@@ -166,6 +166,9 @@ def : SysReg<"scause", 0x142>;
 def : SysReg<"stval", 0x143>;
 def : DeprecatedSysRegName<"sbadaddr", 0x143>;
 def : SysReg<"sip", 0x144>;
+def : SysReg<"sistatus", 0x146>;
+def : SysReg<"sithreshold", 0x147>;
+def : SysReg<"stopsi", 0x148>;
 def : SysReg<"sspcs", 0x149>;
 def : SysReg<"siph", 0x154, RV32Only=true>;
 def : SysReg<"stopei", 0x15C>;
@@ -192,6 +195,8 @@ foreach i = 4...6 in {
 
 def : SysReg<"satp", 0x180>;
 def : DeprecatedSysRegName<"sptbr", 0x180>;
+def : SysReg<"spmpen", 0x183>;
+def : SysReg<"spmpenh", 0x193, RV32Only=true>;
 
 //===----------------------------------------------------------------------===//
 // Supervisor Timer Compare
@@ -219,6 +224,12 @@ def : SysReg<"srmcfg", 0x181>;
 foreach i = 0...3 in {
   def : SysReg<"sstateen"#i, !add(0x10C, i)>;
 }
+
+//===----------------------------------------------------------------------===//
+// Supervisor Worlds Registers
+//===----------------------------------------------------------------------===//
+
+def : SysReg<"slwid", 0x190>;
 
 //===----------------------------------------------------------------------===//
 // Supervisor Control Transfer Records Configuration
@@ -379,6 +390,9 @@ def : SysReg<"mcause", 0x342>;
 def : SysReg<"mtval", 0x343>;
 def : DeprecatedSysRegName<"mbadaddr", 0x343>;
 def : SysReg<"mip", 0x344>;
+def : SysReg<"mistatus", 0x346>;
+def : SysReg<"mithreshold", 0x347>;
+def : SysReg<"mtopsi", 0x348>;
 def : SysReg<"mspcs", 0x349>;
 def : SysReg<"mtinst", 0x34A>;
 def : SysReg<"mtval2", 0x34B>;
@@ -413,6 +427,8 @@ def : SysReg<"mseccfgh", 0x757, RV32Only=true>;
 // Machine Memory Protection
 //===----------------------------------------------------------------------===//
 
+def : SysReg<"mpmpdeleg", 0x316>;
+
 // pmpcfg0-pmpcfg15 at 0x3A0-0x3AF. Odd-numbered registers are RV32-only.
 foreach i = 0...15 in {
   def : SysReg<"pmpcfg"#i, !add(0x3A0, i), RV32Only=!and(i, 1)>;
@@ -421,6 +437,15 @@ foreach i = 0...15 in {
 // pmpaddr0-pmpaddr63 at 0x3B0-0x3EF.
 foreach i = 0...63 in
   def : SysReg<"pmpaddr"#i, !add(0x3B0, i)>;
+
+//===----------------------------------------------------------------------===//
+// Machine Worlds Registers
+//===----------------------------------------------------------------------===//
+
+def : SysReg<"mlwid", 0x390>;
+def : SysReg<"mwiddeleg", 0x748>;
+def : SysReg<"mwid", 0x749>;
+def : SysReg<"mlwidlist", 0x74A>;
 
 //===----------------------------------------------------------------------===//
 // Machine State Enable Registers
@@ -563,6 +588,12 @@ foreach i = 0 - 3 in {
   def : SysReg<"qc.mwpendaddr" # i,   !add(0x7D4, i), RV32Only=true>;
 }
 } // FeatureVendorXqciint
+
+// Xqccmi
+let FeaturesRequired = [{ {RISCV::FeatureVendorXqccmi} }] in {
+def : SysReg<"qc.itba", 0x800, RV32Only=true>;
+def : SysReg<"qc.itdec", 0x801, RV32Only=true>;
+}
 
 // XAIFET
 let FeaturesRequired = [{ {RISCV::FeatureVendorXAIFET} }] in {

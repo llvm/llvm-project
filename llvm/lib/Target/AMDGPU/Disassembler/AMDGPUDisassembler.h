@@ -22,6 +22,7 @@
 #include "llvm/MC/MCInst.h"
 #include "llvm/MC/MCInstrInfo.h"
 #include "llvm/Support/DataExtractor.h"
+#include "llvm/TargetParser/AMDGPUTargetParser.h"
 #include <memory>
 
 namespace llvm {
@@ -47,6 +48,7 @@ private:
   mutable uint64_t Literal;
   mutable bool HasLiteral;
   mutable std::optional<bool> EnableWavefrontSize32;
+  mutable AMDGPU::TargetID TargetID;
   unsigned CodeObjectVersion;
   const MCExpr *UCVersionW64Expr;
   const MCExpr *UCVersionW32Expr;
@@ -174,8 +176,6 @@ public:
 
   int getTTmpIdx(unsigned Val) const;
 
-  const MCInstrInfo *getMCII() const { return MCII.get(); }
-
   bool isVI() const;
   bool isGFX9() const;
   bool isGFX90A() const;
@@ -188,6 +188,7 @@ public:
   bool isGFX12() const;
   bool isGFX12Plus() const;
   bool isGFX1250() const;
+  bool isGFX1260Only() const;
   bool isGFX1250Plus() const;
   bool isGFX13() const;
   bool isGFX13Plus() const;

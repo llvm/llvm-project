@@ -32,6 +32,12 @@ define i32 @printSomething(ptr %arr, i32 %len) #0 {
 ; RV32-NEXT:  .LBB0_3: # %for.cond.cleanup
 ; RV32-NEXT:    mv a0, s0
 ; RV32-NEXT:    cm.pop {ra, s0-s3}, 32
+; RV32-NEXT:    .cfi_restore ra
+; RV32-NEXT:    .cfi_restore s0
+; RV32-NEXT:    .cfi_restore s1
+; RV32-NEXT:    .cfi_restore s2
+; RV32-NEXT:    .cfi_restore s3
+; RV32-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-NEXT:    sspopchk ra
 ; RV32-NEXT:    ret
 entry:
@@ -54,4 +60,4 @@ for.body:                                         ; preds = %entry, %for.body
 ; Function Attrs: nofree nounwind
 declare dso_local noundef i32 @printf(ptr noundef readonly captures(none), ...) local_unnamed_addr #0
 
-attributes #0 = { "hw-shadow-stack" "target-features"="+experimental-zicfiss,+zcmop,+zcmp" }
+attributes #0 = { "hw-shadow-stack" "target-features"="+zimop,+zcmop,+zcmp" }

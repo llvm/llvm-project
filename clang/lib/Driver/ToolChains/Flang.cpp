@@ -130,35 +130,45 @@ static void renderDependencyGenerationOptions(Compilation &C,
 
 void Flang::addFortranDialectOptions(const ArgList &Args,
                                      ArgStringList &CmdArgs) const {
-  Args.addAllArgs(CmdArgs, {options::OPT_ffixed_form,
-                            options::OPT_ffree_form,
-                            options::OPT_ffixed_line_length_EQ,
-                            options::OPT_fopenacc,
-                            options::OPT_finput_charset_EQ,
-                            options::OPT_fimplicit_none,
-                            options::OPT_fimplicit_none_ext,
-                            options::OPT_fno_implicit_none,
-                            options::OPT_fbackslash,
-                            options::OPT_fno_backslash,
-                            options::OPT_flogical_abbreviations,
-                            options::OPT_fno_logical_abbreviations,
-                            options::OPT_fxor_operator,
-                            options::OPT_fno_xor_operator,
-                            options::OPT_falternative_parameter_statement,
-                            options::OPT_fdefault_integer_4,
-                            options::OPT_fdefault_real_4,
-                            options::OPT_fdefault_real_8,
-                            options::OPT_fdefault_integer_8,
-                            options::OPT_fdefault_double_8,
-                            options::OPT_flarge_sizes,
-                            options::OPT_fno_automatic,
-                            options::OPT_fhermetic_module_files,
-                            options::OPT_frealloc_lhs,
-                            options::OPT_fno_realloc_lhs,
-                            options::OPT_fsave_main_program,
-                            options::OPT_fd_lines_as_code,
-                            options::OPT_fd_lines_as_comments,
-                            options::OPT_fno_save_main_program});
+  Args.addAllArgs(CmdArgs,
+                  {options::OPT_ffixed_form,
+                   options::OPT_ffree_form,
+                   options::OPT_ffixed_line_length_EQ,
+                   options::OPT_fopenacc,
+                   options::OPT_finput_charset_EQ,
+                   options::OPT_fimplicit_none,
+                   options::OPT_fimplicit_none_ext,
+                   options::OPT_fimplicit_module_prefix,
+                   options::OPT_fno_implicit_none,
+                   options::OPT_fno_implicit_module_prefix,
+                   options::OPT_fbackslash,
+                   options::OPT_fno_backslash,
+                   options::OPT_flogical_abbreviations,
+                   options::OPT_fno_logical_abbreviations,
+                   options::OPT_fxor_operator,
+                   options::OPT_fno_xor_operator,
+                   options::OPT_falternative_parameter_statement,
+                   options::OPT_fdefault_integer_4,
+                   options::OPT_fdefault_real_4,
+                   options::OPT_fdefault_real_8,
+                   options::OPT_fdefault_integer_8,
+                   options::OPT_fdefault_double_8,
+                   options::OPT_flarge_sizes,
+                   options::OPT_fno_automatic,
+                   options::OPT_fhermetic_module_files,
+                   options::OPT_fcheck_already_allocated,
+                   options::OPT_fno_check_already_allocated,
+                   options::OPT_frealloc_lhs,
+                   options::OPT_fno_realloc_lhs,
+                   options::OPT_fsave_main_program,
+                   options::OPT_fd_lines_as_code,
+                   options::OPT_fd_lines_as_comments,
+                   options::OPT_fno_save_main_program,
+                   options::OPT_fprefer_intrinsic_module_use_association,
+                   options::OPT_fno_prefer_intrinsic_module_use_association});
+
+  if (Args.hasArg(options::OPT_fopenacc))
+    Args.AddLastArg(CmdArgs, options::OPT_fexperimental_openacc_exec);
 }
 
 void Flang::addPreprocessingOptions(const ArgList &Args,
@@ -170,13 +180,13 @@ void Flang::addPreprocessingOptions(const ArgList &Args,
 
 /// @C shouldLoopVersion
 ///
-/// Check if Loop Versioning should be enabled.
+/// Check if a loop versioning pass should be enabled.
 /// We look for the last of one of the following:
-///   -Ofast, -O4, -O<number> and -f[no-]version-loops-for-stride.
-/// Loop versioning is disabled if the last option is
-///  -fno-version-loops-for-stride.
+///   -Ofast, -O4, -O<number>, -O0 and the pass's -f[no-]version-loops-for-*
+///   flag.
+/// Loop versioning is disabled if the last option is the -fno- flag or -O0.
 /// Loop versioning is enabled if the last option is one of:
-///  -floop-versioning
+///  the -f flag
 ///  -Ofast
 ///  -O4
 ///  -O3
@@ -185,17 +195,19 @@ void Flang::addPreprocessingOptions(const ArgList &Args,
 /// The gfortran compiler automatically enables the option for -O3 or -Ofast.
 ///
 /// @return true if loop-versioning should be enabled, otherwise false.
-static bool shouldLoopVersion(const ArgList &Args) {
-  const Arg *LoopVersioningArg = Args.getLastArg(
-      options::OPT_Ofast, options::OPT_O, options::OPT_O4,
-      options::OPT_floop_versioning, options::OPT_fno_loop_versioning);
+static bool shouldLoopVersion(const ArgList &Args, options::ID PosFlag,
+                              options::ID NegFlag) {
+  const Arg *LoopVersioningArg =
+      Args.getLastArg(options::OPT_Ofast, options::OPT_O, options::OPT_O4,
+                      options::OPT_O0, PosFlag, NegFlag);
   if (!LoopVersioningArg)
     return false;
 
-  if (LoopVersioningArg->getOption().matches(options::OPT_fno_loop_versioning))
+  if (LoopVersioningArg->getOption().matches(NegFlag) ||
+      LoopVersioningArg->getOption().matches(options::OPT_O0))
     return false;
 
-  if (LoopVersioningArg->getOption().matches(options::OPT_floop_versioning))
+  if (LoopVersioningArg->getOption().matches(PosFlag))
     return true;
 
   if (LoopVersioningArg->getOption().matches(options::OPT_Ofast) ||
@@ -217,25 +229,78 @@ static bool shouldLoopVersion(const ArgList &Args) {
   return false;
 }
 
+/// Return the kind of split DWARF that \p JA generates, or None if it generates
+/// none. Diagnoses a -gsplit-dwarf that cannot be honoured.
+static DwarfFissionKind
+getSplitDWARFKind(const ArgList &Args, const JobAction &JA, const ToolChain &TC,
+                  llvm::codegenoptions::DebugInfoKind DebugInfoKind) {
+  const Driver &D = TC.getDriver();
+  if (Args.hasArg(options::OPT_gsplit_dwarf) ||
+      Args.hasArg(options::OPT_gsplit_dwarf_EQ)) {
+    // FIXME: -gsplit-dwarf on AIX is currently unimplemented.
+    if (TC.getTriple().isOSAIX()) {
+      D.Diag(diag::err_drv_unsupported_opt_for_target)
+          << Args.getLastArg(options::OPT_gsplit_dwarf)->getSpelling()
+          << TC.getTriple().str();
+      return DwarfFissionKind::None;
+    }
+    if (DebugInfoKind == llvm::codegenoptions::NoDebugInfo)
+      return DwarfFissionKind::None;
+
+    Arg *SplitDWARFArg;
+    DwarfFissionKind DwarfFission = getDebugFissionKind(D, Args, SplitDWARFArg);
+
+    if (DwarfFission == DwarfFissionKind::None ||
+        !checkDebugInfoOption(SplitDWARFArg, Args, D, TC))
+      return DwarfFissionKind::None;
+
+    if (!TC.getTriple().isOSBinFormatELF() &&
+        !TC.getTriple().isOSBinFormatWasm() &&
+        !TC.getTriple().isOSBinFormatCOFF()) {
+      D.Diag(diag::warn_drv_unsupported_debug_info_opt_for_target)
+          << SplitDWARFArg->getSpelling() << TC.getTriple().str();
+      return DwarfFissionKind::None;
+    }
+
+    if (!isa<AssembleJobAction>(JA) && !isa<CompileJobAction>(JA) &&
+        isa<BackendJobAction>(JA))
+      return DwarfFissionKind::None;
+
+    return DwarfFission;
+  }
+  return DwarfFissionKind::None;
+}
+
 void Flang::addDebugOptions(const llvm::opt::ArgList &Args, const JobAction &JA,
                             const InputInfo &Output, const InputInfo &Input,
                             llvm::opt::ArgStringList &CmdArgs) const {
   const auto &TC = getToolChain();
   const Driver &D = TC.getDriver();
   Args.addAllArgs(CmdArgs,
-                  {options::OPT_module_dir, options::OPT_fdebug_module_writer,
-                   options::OPT_fintrinsic_modules_path, options::OPT_pedantic,
-                   options::OPT_std_EQ, options::OPT_W_Joined,
-                   options::OPT_fconvert_EQ, options::OPT_fpass_plugin_EQ,
-                   options::OPT_funderscoring, options::OPT_fno_underscoring,
-                   options::OPT_funsigned, options::OPT_fno_unsigned,
-                   options::OPT_fenumeration_type,
-                   options::OPT_fno_enumeration_type,
+                  {options::OPT_module_dir,
+                   options::OPT_fdebug_module_writer,
+                   options::OPT_fintrinsic_modules_path,
+                   options::OPT_pedantic,
+                   options::OPT_std_EQ,
+                   options::OPT_W_Joined,
+                   options::OPT_fconvert_EQ,
+                   options::OPT_fpass_plugin_EQ,
+                   options::OPT_fpass_plugin_arg_EQ,
+                   options::OPT_funderscoring,
+                   options::OPT_fno_underscoring,
+                   options::OPT_funsigned,
+                   options::OPT_fno_unsigned,
+                   options::OPT_fout_of_bounds_subscripts,
+                   options::OPT_fno_out_of_bounds_subscripts,
                    options::OPT_fopenacc_default_none_scalars_strict,
                    options::OPT_fno_openacc_default_none_scalars_strict,
                    options::OPT_fopenacc_multiple_names_in_routine,
                    options::OPT_fno_openacc_multiple_names_in_routine,
                    options::OPT_finstrument_functions});
+
+  // Forward whichever of -fbacktrace/-fno-backtrace appears last. Pass
+  // neither when the user did not specify one; the frontend default is on.
+  Args.addLastArg(CmdArgs, options::OPT_fbacktrace, options::OPT_fno_backtrace);
 
   llvm::codegenoptions::DebugInfoKind DebugInfoKind;
   bool hasDwarfNArg = getDwarfNArg(Args) != nullptr;
@@ -248,42 +313,22 @@ void Flang::addDebugOptions(const llvm::opt::ArgList &Args, const JobAction &JA,
     DebugInfoKind = llvm::codegenoptions::NoDebugInfo;
   }
   addDebugInfoKind(CmdArgs, DebugInfoKind);
-  if (hasDwarfNArg) {
+  // Pass on the DWARF version when debug information is being generated, or
+  // when -gdwarf-N names a version. Leaving it out means the version stays
+  // unset and the backend falls back to dwarf::DWARF_VERSION (4) instead of
+  // honouring toolchain default like clang does.
+  //
+  // Note that both conditions are needed to match clang for cases like
+  // "-gdwarf-5 -g0".
+  if (hasDwarfNArg || DebugInfoKind != llvm::codegenoptions::NoDebugInfo) {
     const unsigned DwarfVersion = getDwarfVersion(getToolChain(), Args);
     CmdArgs.push_back(
         Args.MakeArgString("-dwarf-version=" + Twine(DwarfVersion)));
   }
-  if (Args.hasArg(options::OPT_gsplit_dwarf) ||
-      Args.hasArg(options::OPT_gsplit_dwarf_EQ)) {
-    // FIXME: -gsplit-dwarf on AIX is currently unimplemented.
-    if (TC.getTriple().isOSAIX()) {
-      D.Diag(diag::err_drv_unsupported_opt_for_target)
-          << Args.getLastArg(options::OPT_gsplit_dwarf)->getSpelling()
-          << TC.getTriple().str();
-      return;
-    }
-    if (DebugInfoKind == llvm::codegenoptions::NoDebugInfo)
-      return;
 
-    Arg *SplitDWARFArg;
-    DwarfFissionKind DwarfFission = getDebugFissionKind(D, Args, SplitDWARFArg);
-
-    if (DwarfFission == DwarfFissionKind::None ||
-        !checkDebugInfoOption(SplitDWARFArg, Args, D, TC))
-      return;
-
-    if (!TC.getTriple().isOSBinFormatELF() &&
-        !TC.getTriple().isOSBinFormatWasm() &&
-        !TC.getTriple().isOSBinFormatCOFF()) {
-      D.Diag(diag::warn_drv_unsupported_debug_info_opt_for_target)
-          << SplitDWARFArg->getSpelling() << TC.getTriple().str();
-      return;
-    }
-
-    if (!isa<AssembleJobAction>(JA) && !isa<CompileJobAction>(JA) &&
-        isa<BackendJobAction>(JA))
-      return;
-
+  DwarfFissionKind DwarfFission =
+      getSplitDWARFKind(Args, JA, TC, DebugInfoKind);
+  if (DwarfFission != DwarfFissionKind::None) {
     const char *SplitDWARFOut = SplitDebugName(JA, Args, Input, Output);
     CmdArgs.push_back("-split-dwarf-file");
     CmdArgs.push_back(SplitDWARFOut);
@@ -291,6 +336,22 @@ void Flang::addDebugOptions(const llvm::opt::ArgList &Args, const JobAction &JA,
       CmdArgs.push_back("-split-dwarf-output");
       CmdArgs.push_back(SplitDWARFOut);
     }
+  }
+
+  // Handle name table requests (-gpubnames, -ggnu-pubnames). As in clang,
+  // split DWARF implies -ggnu-pubnames unless one of these says otherwise.
+  // TODO: Clang does not imply it when tuning for LLDB. Add that exception once
+  // flang has debugger tuning options (-glldb, -ggdb).
+  const Arg *PubnamesArg =
+      Args.getLastArg(options::OPT_ggnu_pubnames, options::OPT_gno_gnu_pubnames,
+                      options::OPT_gpubnames, options::OPT_gno_pubnames);
+  if (DwarfFission != DwarfFissionKind::None ||
+      (PubnamesArg && checkDebugInfoOption(PubnamesArg, Args, D, TC))) {
+    if (!PubnamesArg ||
+        PubnamesArg->getOption().matches(options::OPT_ggnu_pubnames))
+      CmdArgs.push_back("-ggnu-pubnames");
+    else if (PubnamesArg->getOption().matches(options::OPT_gpubnames))
+      CmdArgs.push_back("-gpubnames");
   }
 
   // Handle compressed debug sections (-gz).
@@ -337,15 +398,24 @@ void Flang::addCodegenOptions(const ArgList &Args,
 
   Args.addOptInFlag(CmdArgs, options::OPT_fexperimental_loop_fusion,
                     options::OPT_fno_experimental_loop_fusion);
-  Args.addOptInFlag(CmdArgs, options::OPT_ffp_sum_reassociation,
-                    options::OPT_fno_fp_sum_reassociation);
+  Args.AddLastArg(CmdArgs, options::OPT_ffp_sum_reassociation,
+                  options::OPT_fno_fp_sum_reassociation);
+
+  Args.AddLastArg(CmdArgs, options::OPT_fcompensated_sum);
+
+  Args.addOptInFlag(CmdArgs, options::OPT_funique_internal_linkage_names,
+                    options::OPT_fno_unique_internal_linkage_names);
 
   handleInterchangeLoopsArgs(Args, CmdArgs);
   handleVectorizeLoopsArgs(Args, CmdArgs);
   handleVectorizeSLPArgs(Args, CmdArgs);
 
-  if (shouldLoopVersion(Args))
+  if (shouldLoopVersion(Args, options::OPT_floop_versioning,
+                        options::OPT_fno_loop_versioning))
     CmdArgs.push_back("-fversion-loops-for-stride");
+  if (shouldLoopVersion(Args, options::OPT_floop_tripcount_versioning,
+                        options::OPT_fno_loop_tripcount_versioning))
+    CmdArgs.push_back("-fversion-loops-for-trip-count");
 
   for (const auto &arg :
        Args.getAllArgValues(options::OPT_frepack_arrays_contiguity_EQ))
@@ -359,15 +429,24 @@ void Flang::addCodegenOptions(const ArgList &Args,
       {options::OPT_fdo_concurrent_to_openmp_EQ,
        options::OPT_fno_ppc_native_vec_elem_order,
        options::OPT_fppc_native_vec_elem_order, options::OPT_finit_global_zero,
-       options::OPT_fno_init_global_zero, options::OPT_frepack_arrays,
-       options::OPT_fno_repack_arrays,
+       options::OPT_fno_init_global_zero, options::OPT_finit_local_EQ,
+       options::OPT_frepack_arrays, options::OPT_fno_repack_arrays,
        options::OPT_frepack_arrays_contiguity_EQ,
        options::OPT_fstack_repack_arrays, options::OPT_fno_stack_repack_arrays,
        options::OPT_ftime_report, options::OPT_ftime_report_EQ,
        options::OPT_funroll_loops, options::OPT_fno_unroll_loops,
        options::OPT_relaxed_c_loc});
 
+  Args.addOptOutFlag(CmdArgs, options::OPT_foptimize_sibling_calls,
+                     options::OPT_fno_optimize_sibling_calls);
+
+  renderUnwindTableArgs(getToolChain(), Args, CmdArgs);
+
   const llvm::Triple &Triple = getToolChain().getEffectiveTriple();
+  // Only ELF x86 and AArch64 use -fno-plt. The default is PLT,
+  // so only an explicit -fno-plt (last flag wins) is forwarded.
+  if (Triple.isOSBinFormatELF() && (Triple.isAArch64() || Triple.isX86()))
+    Args.addOptOutFlag(CmdArgs, options::OPT_fplt, options::OPT_fno_plt);
   addSeparateSectionFlags(Triple, Args, CmdArgs);
 
   if (Args.hasArg(options::OPT_fcoarray))
@@ -705,7 +784,6 @@ void Flang::addTargetOptions(const ArgList &Args, ArgStringList &CmdArgs,
     AddAArch64TargetArgs(Args, CmdArgs);
     break;
   case llvm::Triple::amdgpu:
-  case llvm::Triple::r600:
     getTargetFeatures(D, Triple, Args, CmdArgs, /*ForAs*/ false);
     AddAMDGPUTargetArgs(Args, CmdArgs, BA, DeviceOffloadKind);
     break;
@@ -760,7 +838,7 @@ void Flang::addTargetOptions(const ArgList &Args, ArgStringList &CmdArgs,
     }
 
     if (Triple.isOSDarwin()) {
-      // flang doesn't currently suport nostdlib, nodefaultlibs. Adding these
+      // flang doesn't currently support nostdlib, nodefaultlibs. Adding these
       // here incase they are added someday
       if (!Args.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs)) {
         if (A->getValue() == StringRef{"Accelerate"}) {
@@ -801,6 +879,7 @@ void Flang::addOffloadOptions(Compilation &C, const InputInfoList &Inputs,
                               const JobAction &JA, const ArgList &Args,
                               ArgStringList &CmdArgs) const {
   bool IsOpenMPDevice = JA.isDeviceOffloading(Action::OFK_OpenMP);
+  bool IsHostCompilation = JA.isDeviceOffloading(Action::OFK_None);
   bool IsHostOffloadingAction = JA.isHostOffloading(Action::OFK_OpenMP) ||
                                 JA.isHostOffloading(C.getActiveOffloadKinds());
 
@@ -837,30 +916,56 @@ void Flang::addOffloadOptions(Compilation &C, const InputInfoList &Inputs,
     }
   }
 
+  // -fopenmp-target-fast (enabled by default with -Ofast) implies
+  // -fopenmp-assume-teams-oversubscription,
+  // -fopenmp-assume-threads-oversubscription, -fopenmp-assume-no-thread-state
+  // and -fopenmp-assume-no-nested-parallelism, and forces -O3 on the device
+  // unless an explicit optimization level was requested. Like Clang, only do
+  // this when generating OpenMP code for the host or an OpenMP device with a
+  // runtime library that Flang can generate OpenMP code for. The runtime is
+  // only looked up when OpenMP is enabled, since the lookup diagnoses invalid
+  // -fopenmp= values.
+  bool TargetFastUsed = false;
+  if (Args.hasFlag(options::OPT_fopenmp, options::OPT_fopenmp_EQ,
+                   options::OPT_fno_openmp, false) &&
+      (IsHostCompilation || IsOpenMPDevice)) {
+    Driver::OpenMPRuntimeKind OMPRuntime =
+        getToolChain().getDriver().getOpenMPRuntime(Args);
+    bool HasOMPTargetFast = Args.hasFlag(options::OPT_fopenmp_target_fast,
+                                         options::OPT_fno_openmp_target_fast,
+                                         isOptimizationLevelFast(Args));
+    TargetFastUsed = (OMPRuntime == Driver::OMPRT_OMP ||
+                      OMPRuntime == Driver::OMPRT_IOMP5) &&
+                     HasOMPTargetFast;
+  }
+
   // When in OpenMP offloading mode, forward assumptions information about
   // thread and team counts in the target device. The host needs to know about
   // this to prevent the SPMD to SPMD-no-loop promotion being done differently
   // for host and device on the same target region.
   if (Args.hasFlag(options::OPT_fopenmp_assume_teams_oversubscription,
                    options::OPT_fno_openmp_assume_teams_oversubscription,
-                   /*Default=*/false))
+                   /*Default=*/TargetFastUsed))
     CmdArgs.push_back("-fopenmp-assume-teams-oversubscription");
   if (Args.hasFlag(options::OPT_fopenmp_assume_threads_oversubscription,
                    options::OPT_fno_openmp_assume_threads_oversubscription,
-                   /*Default=*/false))
+                   /*Default=*/TargetFastUsed))
     CmdArgs.push_back("-fopenmp-assume-threads-oversubscription");
+
+  // This forwards the option to switch off/on mapper generation for scenarios
+  // where the compiler considers it neccessary to generate a mapper to cover
+  // implicit allocatable member mapping inside of derived types to adhere to
+  // specification compliance.
+  if (!Args.hasFlag(
+          options::OPT_fimplicit_default_mapper_allocatable_members,
+          options::OPT_fno_implicit_default_mapper_allocatable_members,
+          /*Default=*/true))
+    CmdArgs.push_back("-fno-implicit-default-mapper-allocatable-members");
 
   if (IsOpenMPDevice) {
     // -fopenmp-is-target-device is passed along to tell the frontend that it is
     // generating code for a device, so that only the relevant code is emitted.
     CmdArgs.push_back("-fopenmp-is-target-device");
-
-    // -fopenmp-target-fast implies -fopenmp-assume-no-thread-state and
-    // -fopenmp-assume-no-nested-parallelism, and forces -O3 unless an
-    // explicit optimization level was requested.
-    bool TargetFastUsed =
-        Args.hasFlag(options::OPT_fopenmp_target_fast,
-                     options::OPT_fno_openmp_target_fast, false);
 
     if (TargetFastUsed && !Args.hasArg(options::OPT_O_Group))
       CmdArgs.push_back("-O3");
@@ -1030,6 +1135,32 @@ static void addFloatingPointOptions(const Driver &D, const ArgList &Args,
       setComplexRange(D, A->getSpelling(),
                       LangOptions::ComplexRangeKind::CX_None,
                       LastComplexRangeOption, Range);
+      LastFpContractOverrideOption = "";
+      break;
+    // -funsafe-math-optimizations turns on the value-changing parts of
+    // -ffast-math but keeps NaN/Inf handling, as clang does.
+    case options::OPT_funsafe_math_optimizations:
+      AssociativeMath = true;
+      ReciprocalMath = true;
+      SignedZeros = false;
+      ApproxFunc = true;
+      FPContract = "fast";
+      LastFpContractOverrideOption = "-funsafe-math-optimizations";
+      break;
+    // -fno-unsafe-math-optimizations turns off only associative and
+    // reciprocal math, approx-func and no-signed-zeros, so NaN/Inf flags set
+    // by an earlier -ffast-math stay on.
+    // The contract mode goes back to the user's -ffp-contract= value, or to
+    // the default, the same way -fno-fast-math restores it.
+    case options::OPT_fno_unsafe_math_optimizations:
+      AssociativeMath = false;
+      ReciprocalMath = false;
+      SignedZeros = true;
+      ApproxFunc = false;
+      if (LastSeenFfpContractOption != "")
+        FPContract = LastSeenFfpContractOption;
+      else
+        FPContract = "";
       LastFpContractOverrideOption = "";
       break;
     }
@@ -1233,6 +1364,19 @@ static void addPGOAndCoverageFlags(const ToolChain &TC, const JobAction &JA,
   if (Args.hasFlag(options::OPT_fpseudo_probe_for_profiling,
                    options::OPT_fno_pseudo_probe_for_profiling, false))
     CmdArgs.push_back("-fpseudo-probe-for-profiling");
+
+  // TODO: Consider reusing Clang's addPGOAndCoverageFlags() for
+  // -fprofile-generate and other similar options handling instead of
+  // duplicating driver logic here.
+  if (Arg *PGOGenerateArg = Args.getLastArg(
+          options::OPT_fprofile_generate, options::OPT_fprofile_generate_EQ,
+          options::OPT_fno_profile_generate)) {
+    if (!PGOGenerateArg->getOption().matches(options::OPT_fno_profile_generate))
+      PGOGenerateArg->render(Args, CmdArgs);
+  }
+
+  addSplitMachineFunctionsArgs(TC.getDriver(), Args, CmdArgs, TC.getTriple());
+  Args.addAllArgs(CmdArgs, {options::OPT_fprofile_use_EQ});
 }
 
 void Flang::ConstructJob(Compilation &C, const JobAction &JA,
@@ -1300,6 +1444,23 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
     A->claim();
   }
 
+  // -fkeep-inline-functions/-fno-keep-inline-functions are real Clang options
+  // but are not supported by Flang; warn and ignore them.
+  for (options::ID Opt : {options::OPT_fkeep_inline_functions,
+                          options::OPT_fno_keep_inline_functions}) {
+    if (const Arg *A = Args.getLastArg(Opt)) {
+      D.Diag(diag::warn_ignored_gcc_optimization) << A->getAsString(Args);
+      A->claim();
+    }
+  }
+
+  // Reject AIX-specific link option on other targets.
+  if (!Triple.isOSAIX()) {
+    if (const Arg *A = Args.getLastArg(options::OPT_b))
+      D.Diag(diag::err_drv_unsupported_opt_for_target)
+          << A->getSpelling() << Triple.str();
+  }
+
   const InputInfo &Input = Inputs[0];
   types::ID InputType = Input.getType();
 
@@ -1324,6 +1485,9 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
 
   handleColorDiagnosticsArgs(D, Args, CmdArgs);
 
+  if (Args.hasArg(options::OPT_fdiagnostics_absolute_paths))
+    CmdArgs.push_back("-fdiagnostics-absolute-paths");
+
   addLTOOptions(Args, CmdArgs);
 
   // -fPIC and related options.
@@ -1335,6 +1499,10 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
   // Initial floating-point exception halting mode. Handled separately so it is
   // not skipped by the -ffast-math fast path in addFloatingPointOptions().
   addIEEEFPModesOptions(D, Args, CmdArgs, Triple);
+
+  // Integer MOD/MODULO zero-divisor check. Forwarded here with -ffpe-trap=
+  // rather than in addFloatingPointOptions() so -ffast-math does not drop it.
+  Args.AddLastArg(CmdArgs, options::OPT_fcheck_integer_mod_zero_divisor);
 
   // Add target args, features, etc.
   addTargetOptions(Args, CmdArgs, JA.getOffloadingArch(),
@@ -1364,10 +1532,6 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
   // Disable all warnings
   // TODO: Handle interactions between -w, -pedantic, -Wall, -WOption
   Args.AddLastArg(CmdArgs, options::OPT_w);
-
-  // recognise options: fprofile-generate -fprofile-use=
-  Args.addAllArgs(
-      CmdArgs, {options::OPT_fprofile_generate, options::OPT_fprofile_use_EQ});
 
   addPGOAndCoverageFlags(TC, JA, Args, CmdArgs);
 
@@ -1485,6 +1649,10 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
     A->claim();
     A->render(Args, CmdArgs);
   }
+
+  // Fortran has no framework headers, so -F only matters to the MachO linker.
+  if (getToolChain().getTriple().isOSBinFormatMachO())
+    Args.ClaimAllArgs(options::OPT_F);
 
   // Remove any unsupported gfortran diagnostic options
   for (const Arg *A : Args.filtered(options::OPT_flang_ignored_w_Group)) {

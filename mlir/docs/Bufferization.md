@@ -225,9 +225,10 @@ func.func @test_matmul(%A: memref<1x17x19xf32>,
 
   %A_tensor = bufferization.to_tensor %A restrict : memref<1x17x19xf32> to tensor<1x17x19xf32>
   %B_tensor = bufferization.to_tensor %B restrict : memref<1x19x29xf32> to tensor<1x19x29xf32>
+  %zp = tosa.const values(dense<0.0> : tensor<1xf32>) : () -> tensor<1xf32>
 
-  %0 = tosa.matmul %A_tensor, %B_tensor
-      : (tensor<1x17x19xf32>, tensor<1x19x29xf32>) ->
+  %0 = tosa.matmul %A_tensor, %B_tensor, %zp, %zp
+      : (tensor<1x17x19xf32>, tensor<1x19x29xf32>, tensor<1xf32>, tensor<1xf32>) ->
          tensor<1x17x29xf32>
 
   bufferization.materialize_in_destination
@@ -456,11 +457,11 @@ func.func @test(%arg0: f32, %arg1: f32, %arg2: index, %arg3: index) -> (f32, mem
   %c2 = arith.constant 2 : index
   %c1 = arith.constant 1 : index
   %c0 = arith.constant 0 : index
-  %alloc = memref.alloc() {alignment = 64 : i64} : memref<3xf32>
+  %alloc = memref.alloc() alignment = 64 : memref<3xf32>
   memref.store %arg0, %alloc[%c0] : memref<3xf32>
   memref.store %arg0, %alloc[%c1] : memref<3xf32>
   memref.store %arg0, %alloc[%c2] : memref<3xf32>
-  %alloc_0 = memref.alloc() {alignment = 64 : i64} : memref<3xf32>
+  %alloc_0 = memref.alloc() alignment = 64 : memref<3xf32>
   memref.copy %alloc, %alloc_0 : memref<3xf32> to memref<3xf32>
   memref.store %arg1, %alloc_0[%arg2] : memref<3xf32>
   %0 = memref.load %alloc[%arg3] : memref<3xf32>

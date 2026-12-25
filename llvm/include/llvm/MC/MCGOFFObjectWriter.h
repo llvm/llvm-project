@@ -32,6 +32,8 @@ public:
     Reloc_Type_QCon = 0x3,  // Offset of symbol in class.
     Reloc_Type_VCon = 0x4,  // Address of external symbol.
     Reloc_Type_RCon = 0x5,  // PSECT of symbol.
+    Reloc_Type_JCon = 0x6,  // Length of element or part.
+    Reloc_Type_LDCon = 0x7, // 20-bit long displacement.
   };
 
   ~MCGOFFObjectTargetWriter() override = default;
@@ -80,6 +82,9 @@ class LLVM_ABI GOFFObjectWriter : public MCObjectWriter {
   // The stream used to write the GOFF records.
   raw_pwrite_stream &OS;
 
+  // The stream used to write the split DWARF file.
+  raw_pwrite_stream *DwoOS = nullptr;
+
   // The RootSD section.
   MCSectionGOFF *RootSD = nullptr;
 
@@ -89,6 +94,8 @@ class LLVM_ABI GOFFObjectWriter : public MCObjectWriter {
 public:
   GOFFObjectWriter(std::unique_ptr<MCGOFFObjectTargetWriter> MOTW,
                    raw_pwrite_stream &OS);
+  GOFFObjectWriter(std::unique_ptr<MCGOFFObjectTargetWriter> MOTW,
+                   raw_pwrite_stream &OS, raw_pwrite_stream &DwoOS);
   ~GOFFObjectWriter() override;
 
   void reset() override;
@@ -110,6 +117,10 @@ public:
 LLVM_ABI std::unique_ptr<MCObjectWriter>
 createGOFFObjectWriter(std::unique_ptr<MCGOFFObjectTargetWriter> MOTW,
                        raw_pwrite_stream &OS);
+
+LLVM_ABI std::unique_ptr<MCObjectWriter>
+createGOFFObjectWriter(std::unique_ptr<MCGOFFObjectTargetWriter> MOTW,
+                       raw_pwrite_stream &OS, raw_pwrite_stream &DwoOS);
 } // namespace llvm
 
 #endif

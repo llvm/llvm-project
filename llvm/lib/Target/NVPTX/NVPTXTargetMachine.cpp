@@ -13,21 +13,17 @@
 #include "NVPTXTargetMachine.h"
 #include "NVPTX.h"
 #include "NVPTXAliasAnalysis.h"
-#include "NVPTXAsmPrinter.h"
-#include "NVPTXCtorDtorLowering.h"
 #include "NVPTXMachineFunctionInfo.h"
 #include "NVPTXTargetObjectFile.h"
 #include "NVPTXTargetTransformInfo.h"
 #include "TargetInfo/NVPTXTargetInfo.h"
-#include "llvm/Analysis/KernelInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/IntrinsicsNVPTX.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Option/LibraryOptions.h"
 #include "llvm/Pass.h"
-#include "llvm/Passes/PassBuilder.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Target/TargetOptions.h"
@@ -42,55 +38,11 @@
 
 using namespace llvm;
 
-// LSV is still relatively new; this switch lets us turn it off in case we
-// encounter (or suspect) a bug.
-static cl::opt<bool>
-    DisableLoadStoreVectorizer("disable-nvptx-load-store-vectorizer",
-                               cl::desc("Disable load/store vectorizer"),
-                               cl::init(false), cl::Hidden);
-
-// NVPTX IR Peephole is a new pass; this option will lets us turn it off in case
-// we encounter some issues.
-static cl::opt<bool>
-    DisableNVPTXIRPeephole("disable-nvptx-ir-peephole",
-                           cl::desc("Disable NVPTX IR Peephole"),
-                           cl::init(false), cl::Hidden);
-
-// TODO: Remove this flag when we are confident with no regressions.
-static cl::opt<bool> DisableRequireStructuredCFG(
-    "disable-nvptx-require-structured-cfg",
-    cl::desc("Transitional flag to turn off NVPTX's requirement on preserving "
-             "structured CFG. The requirement should be disabled only when "
-             "unexpected regressions happen."),
-    cl::init(false), cl::Hidden);
-
-// byval arguments in NVPTX are special. We're only allowed to read from them
-// using a special instruction, and if we ever need to write to them or take an
-// address, we must make a local copy and use it, instead.
-//
-// The problem is that local copies are very expensive, and we create them very
-// late in the compilation pipeline, so LLVM does not have much of a chance to
-// eliminate them, if they turn out to be unnecessary.
-//
-// One way around that is to create such copies early on, and let them percolate
-// through the optimizations. The copying itself will never trigger creation of
-// another copy later on, as the reads are allowed. If LLVM can eliminate it,
-// it's a win. It the full optimization pipeline can't remove the copy, that's
-// as good as it gets in terms of the effort we could've done, and it's
-// certainly a much better effort than what we do now.
-//
-// This early injection of the copies has potential to create undesireable
-// side-effects, so it's disabled by default, for now, until it sees more
-// testing.
-static cl::opt<bool> EarlyByValArgsCopy(
-    "nvptx-early-byval-copy",
-    cl::desc("Create a copy of byval function arguments early."),
-    cl::init(false), cl::Hidden);
-
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeNVPTXTarget() {
   // Register the target.
   RegisterTargetMachine<NVPTXTargetMachine> X(getTheNVPTXTarget32());
   RegisterTargetMachine<NVPTXTargetMachine> Y(getTheNVPTXTarget64());
+  static opt::RegisterLibraryOptions<NVPTXOptions> O;
 
   PassRegistry &PR = *PassRegistry::getPassRegistry();
   // FIXME: This pass is really intended to be invoked during IR optimization,
@@ -102,9 +54,9 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeNVPTXTarget() {
   initializeNVPTXAsmPrinterPass(PR);
   initializeNVPTXAssignValidGlobalNamesLegacyPassPass(PR);
   initializeNVPTXAtomicLowerLegacyPassPass(PR);
+  initializeNVPTXCanonicalizeDynamicSharedLegacyPassPass(PR);
   initializeNVPTXLowerArgsLegacyPassPass(PR);
   initializeNVPTXPromoteParamAlignLegacyPassPass(PR);
-  initializeNVPTXMarkKernelPtrsGlobalLegacyPassPass(PR);
   initializeNVPTXLowerAllocaLegacyPassPass(PR);
   initializeNVPTXLowerUnreachableLegacyPassPass(PR);
   initializeNVPTXCtorDtorLoweringLegacyPass(PR);
@@ -129,14 +81,17 @@ NVPTXTargetMachine::NVPTXTargetMachine(const Target &T, const Triple &TT,
                                        CodeGenOptLevel OL, bool JIT)
     // The pic relocation model is used regardless of what the client has
     // specified, as it is the only relocation model currently supported.
-    : CodeGenTargetMachineImpl(T,
-                               TT.computeDataLayout(Options.MCOptions.ABIName),
-                               TT, CPU, FS, Options, Reloc::PIC_,
+    : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options, Reloc::PIC_,
                                getEffectiveCodeModel(CM, CodeModel::Small), OL),
+      CLOpts(cl::LibraryOptionsContext::get<NVPTXOptions>(
+          Options.MCOptions.LibraryOptions)),
       TLOF(std::make_unique<NVPTXTargetObjectFile>()),
-      Subtarget(TT, CPU, FS, *this), StrPool(StrAlloc) {
-  if (!DisableRequireStructuredCFG)
+      Subtarget(TT, CPU, FS, *this) {
+  if (!CLOpts.disable_nvptx_require_structured_cfg)
     setRequiresStructuredCFG(true);
+  // NVPTX does not produce verifier-clean MIR yet; see isMachineVerifierClean()
+  // for the legacy pass manager equivalent.
+  setEnableDefaultMachineVerifier(false);
   initAsmInfo();
 }
 
@@ -144,10 +99,15 @@ NVPTXTargetMachine::~NVPTXTargetMachine() = default;
 
 namespace {
 
+/// NVPTXPassConfig mirrors the NewPM implementation in NVPTXCodeGenPassBuilder
+/// in NVPTXCodeGenPassBuilder.cpp; the two must be kept in sync until this path
+/// is removed.
 class NVPTXPassConfig : public TargetPassConfig {
+  const NVPTXOptions &CLOpts;
+
 public:
   NVPTXPassConfig(NVPTXTargetMachine &TM, PassManagerBase &PM)
-      : TargetPassConfig(TM, PM) {}
+      : TargetPassConfig(TM, PM), CLOpts(TM.getCLOpts()) {}
 
   NVPTXTargetMachine &getNVPTXTargetMachine() const {
     return getTM<NVPTXTargetMachine>();
@@ -158,17 +118,7 @@ public:
   void addPreRegAlloc() override;
   void addPostRegAlloc() override;
 
-  FunctionPass *createTargetRegisterAllocator(bool) override;
-  void addFastRegAlloc() override;
   void addOptimizedRegAlloc() override;
-
-  bool addRegAssignAndRewriteFast() override {
-    llvm_unreachable("should not be used");
-  }
-
-  bool addRegAssignAndRewriteOptimized() override {
-    llvm_unreachable("should not be used");
-  }
 
 private:
   // If the opt level is aggressive, add GVN; otherwise, add EarlyCSE. This
@@ -197,36 +147,6 @@ MachineFunctionInfo *NVPTXTargetMachine::createMachineFunctionInfo(
 
 void NVPTXTargetMachine::registerEarlyDefaultAliasAnalyses(AAManager &AAM) {
   AAM.registerFunctionAnalysis<NVPTXAA>();
-}
-
-void NVPTXTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB) {
-#define GET_PASS_REGISTRY "NVPTXPassRegistry.def"
-#include "llvm/Passes/TargetPassRegistry.inc"
-
-  PB.registerPipelineStartEPCallback(
-      [this](ModulePassManager &PM, OptimizationLevel Level) {
-        // We do not want to fold out calls to nvvm.reflect early if the user
-        // has not provided a target architecture just yet.
-        if (Subtarget.hasTargetName())
-          PM.addPass(NVVMReflectPass(Subtarget.getSmVersion()));
-
-        FunctionPassManager FPM;
-        // Note: NVVMIntrRangePass was causing numerical discrepancies at one
-        // point, if issues crop up, consider disabling.
-        FPM.addPass(NVVMIntrRangePass());
-        if (EarlyByValArgsCopy)
-          FPM.addPass(NVPTXCopyByValArgsPass());
-        PM.addPass(createModuleToFunctionPassAdaptor(std::move(FPM)));
-      });
-
-  if (!NoKernelInfoEndLTO) {
-    PB.registerFullLinkTimeOptimizationLastEPCallback(
-        [this](ModulePassManager &PM, OptimizationLevel Level) {
-          FunctionPassManager FPM;
-          FPM.addPass(KernelInfoPrinter(this));
-          PM.addPass(createModuleToFunctionPassAdaptor(std::move(FPM)));
-        });
-  }
 }
 
 TargetTransformInfo
@@ -294,22 +214,16 @@ void NVPTXPassConfig::addStraightLineScalarOptimizationPasses() {
 }
 
 void NVPTXPassConfig::addIRPasses() {
-  // The following passes are known to not play well with virtual regs hanging
-  // around after register allocation (which in our case, is *all* registers).
-  // We explicitly disable them here.  We do, however, need some functionality
-  // of the PrologEpilogCodeInserter pass, so we emulate that behavior in the
-  // NVPTXPrologEpilog pass (see NVPTXPrologEpilogPass.cpp).
+  // We need some functionality of the PrologEpilogCodeInserter pass, so we
+  // emulate that behavior in the NVPTXPrologEpilog pass (see
+  // NVPTXPrologEpilogPass.cpp).
   disablePass(&PrologEpilogCodeInserterID);
-  disablePass(&MachineLateInstrsCleanupID);
-  disablePass(&MachineCopyPropagationID);
   disablePass(&TailDuplicateLegacyID);
-  disablePass(&StackMapLivenessID);
-  disablePass(&PostRAMachineSinkingID);
-  disablePass(&PostRASchedulerID);
-  disablePass(&FuncletLayoutID);
-  disablePass(&PatchableFunctionID);
-  disablePass(&ShrinkWrapID);
-  disablePass(&RemoveLoadsIntoFakeUsesID);
+
+  // Leave block placement to ptxas. Its CFG transformations can invalidate
+  // layout decisions made at the PTX level, and block placement here can
+  // interfere with ptxas analyses.
+  disablePass(&MachineBlockPlacementID);
 
   addPass(createNVPTXAAWrapperPass());
   addPass(createNVPTXExternalAAWrapperPass());
@@ -320,6 +234,7 @@ void NVPTXPassConfig::addIRPasses() {
   // call addEarlyAsPossiblePasses.
   const NVPTXSubtarget &ST = *getTM<NVPTXTargetMachine>().getSubtargetImpl();
   addPass(createNVVMReflectPass(ST.getSmVersion()));
+  addPass(createNVPTXCanonicalizeDynamicSharedLegacyPass());
 
   if (getOptLevel() != CodeGenOptLevel::None)
     addPass(createNVPTXImageOptimizerLegacyPass());
@@ -331,8 +246,6 @@ void NVPTXPassConfig::addIRPasses() {
 
   // NVPTXLowerArgs is required for correctness and should be run right
   // before the address space inference passes.
-  if (getNVPTXTargetMachine().getDrvInterface() == NVPTX::CUDA)
-    addPass(createNVPTXMarkKernelPtrsGlobalPass());
   addPass(createNVPTXPromoteParamAlignPass());
   addPass(createNVPTXLowerArgsPass());
   if (getOptLevel() != CodeGenOptLevel::None) {
@@ -362,12 +275,12 @@ void NVPTXPassConfig::addIRPasses() {
   // but EarlyCSE can do neither of them.
   if (getOptLevel() != CodeGenOptLevel::None) {
     addEarlyCSEOrGVNPass();
-    if (!DisableLoadStoreVectorizer)
+    if (!CLOpts.disable_nvptx_load_store_vectorizer)
       addPass(createLoadStoreVectorizerPass());
     addPass(createSROAPass(/*PreserveCFG=*/true,
                            /*AggregateToVector=*/true));
     addPass(createNVPTXTagInvariantLoadsPass());
-    if (!DisableNVPTXIRPeephole)
+    if (!CLOpts.disable_nvptx_ir_peephole)
       addPass(createNVPTXIRPeepholePass());
   }
 
@@ -407,18 +320,8 @@ void NVPTXPassConfig::addPostRegAlloc() {
   }
 }
 
-FunctionPass *NVPTXPassConfig::createTargetRegisterAllocator(bool) {
-  return nullptr; // No reg alloc
-}
-
-void NVPTXPassConfig::addFastRegAlloc() {
-  addPass(&PHIEliminationID);
-  addPass(&TwoAddressInstructionPassID);
-}
-
 void NVPTXPassConfig::addOptimizedRegAlloc() {
   addPass(&ProcessImplicitDefsID);
-  addPass(&LiveVariablesID);
   addPass(&MachineLoopInfoID);
   addPass(&PHIEliminationID);
 

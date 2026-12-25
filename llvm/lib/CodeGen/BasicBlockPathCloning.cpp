@@ -32,10 +32,12 @@
 // actually-cloned blocks.
 //===----------------------------------------------------------------------===//
 
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/CodeGen/BasicBlockSectionUtils.h"
 #include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
+#include "llvm/CodeGen/MachineBlockHashInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/Passes.h"
@@ -170,8 +172,9 @@ bool ApplyCloning(MachineFunction &MF,
   for (const auto &ClonePath : ClonePaths) {
     if (!IsValidCloning(MF, BBIDToBlock, ClonePath)) {
       // We still need to increment the number of clones so we can map
-      // to the cluster info correctly.
-      for (unsigned BBID : ClonePath)
+      // to the cluster info correctly. Skip ClonePath[0], which is the
+      // predecessor block and is never cloned.
+      for (unsigned BBID : llvm::drop_begin(ClonePath))
         ++NClonesForBBID[BBID];
       continue;
     }
@@ -212,8 +215,6 @@ class BasicBlockPathCloning : public MachineFunctionPass {
 public:
   static char ID;
 
-  BasicBlockSectionsProfileReaderWrapperPass *BBSectionsProfileReader = nullptr;
-
   BasicBlockPathCloning() : MachineFunctionPass(ID) {}
 
   StringRef getPassName() const override { return "Basic Block Path Cloning"; }
@@ -250,8 +251,8 @@ bool BasicBlockPathCloning::runOnMachineFunction(MachineFunction &MF) {
 }
 
 void BasicBlockPathCloning::getAnalysisUsage(AnalysisUsage &AU) const {
-  AU.setPreservesAll();
   AU.addRequired<BasicBlockSectionsProfileReaderWrapperPass>();
+  AU.addPreserved<MachineBlockHashInfo>();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 

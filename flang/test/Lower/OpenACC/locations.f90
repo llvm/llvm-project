@@ -53,7 +53,7 @@ module acc_locations
     !CHECK: acc.loop
 
     !CHECK:        acc.yield loc("{{.*}}locations.f90":44:11)
-    !CHECK-NEXT: } attributes {{.*}} loc(fused<#acc.loop_loc<directive = loc("{{[^"]*}}locations.f90":44:11), loops = loc("{{[^"]*}}locations.f90":45:5)>>["{{[^"]*}}locations.f90":44:11, "{{[^"]*}}locations.f90":45:5])
+    !CHECK-NEXT: } {{.*}} loc(fused<#acc.loop_loc<directive = loc("{{[^"]*}}locations.f90":44:11), loops = loc("{{[^"]*}}locations.f90":45:5)>>["{{[^"]*}}locations.f90":44:11, "{{[^"]*}}locations.f90":45:5])
 
     !CHECK:        acc.yield loc("{{.*}}locations.f90":43:11)
     !CHECK-NEXT: } loc("{{.*}}locations.f90":43:11)
@@ -169,7 +169,7 @@ module acc_locations
 
 ! CHECK-LABEL: func.func @_QMacc_locationsPacc_loop_fused_locations
 ! CHECK: acc.loop
-! CHECK: } attributes {collapse = [3]{{.*}}} loc(fused<#acc.loop_loc<directive = loc("{{[^"]*}}locations.f90":160:11), loops = loc("{{[^"]*}}locations.f90":161:5), loc("{{[^"]*}}locations.f90":162:7), loc("{{[^"]*}}locations.f90":163:9)>>["{{[^"]*}}locations.f90":160:11, "{{[^"]*}}locations.f90":161:5, "{{[^"]*}}locations.f90":162:7, "{{[^"]*}}locations.f90":163:9])
+! CHECK: } {{.*}}collapse([3]){{.*}} loc(fused<#acc.loop_loc<directive = loc("{{[^"]*}}locations.f90":160:11), loops = loc("{{[^"]*}}locations.f90":161:5), loc("{{[^"]*}}locations.f90":162:7), loc("{{[^"]*}}locations.f90":163:9)>>["{{[^"]*}}locations.f90":160:11, "{{[^"]*}}locations.f90":161:5, "{{[^"]*}}locations.f90":162:7, "{{[^"]*}}locations.f90":163:9])
 
   subroutine data_end_locations(arr)
     real, dimension(10) :: arr
@@ -196,5 +196,43 @@ module acc_locations
 
 ! CHECK-LABEL: func.func @_QMacc_locationsPacc_kernel_with_loop_locations
 ! CHECK: acc.loop
-! CHECK: } attributes {{.*}} loc(fused<#acc.loop_loc<loops = loc("{{[^"]*}}locations.f90":191:5)>>["{{[^"]*}}locations.f90":191:5])
+! CHECK: } {{.*}} loc(fused<#acc.loop_loc<loops = loc("{{[^"]*}}locations.f90":191:5)>>["{{[^"]*}}locations.f90":191:5])
+
+  ! The DO CONCURRENT is lowered unstructured, so the acc.loop has no bounds;
+  ! its location still holds the DO CONCURRENT's location.
+  subroutine acc_loop_unstructured_do_concurrent_locations(a)
+    integer :: a(10, 4)
+    integer :: i, j
+    !$acc parallel loop private(j)
+    do concurrent (i = 1:10)
+      j = 1
+10    continue
+      a(i, j) = i + j
+      j = j + 1
+      if (j <= 4) goto 10
+    end do
+  end subroutine
+
+! CHECK-LABEL: func.func @_QMacc_locationsPacc_loop_unstructured_do_concurrent_locations
+! CHECK: acc.loop
+! CHECK: } {{.*}} loc(fused<#acc.loop_loc<directive = loc("{{[^"]*}}locations.f90":206:11), loops = loc("{{[^"]*}}locations.f90":207:5)>>["{{[^"]*}}locations.f90":206:11, "{{[^"]*}}locations.f90":207:5])
+
+  ! A DO WHILE has no bounds either; its location still holds the DO WHILE's
+  ! location.
+  subroutine acc_loop_do_while_locations(a)
+    integer :: a(4)
+    integer :: i
+    i = 1
+    !$acc serial copy(a)
+    !$acc loop seq
+    do while (i <= 4)
+      a(i) = i
+      i = i + 1
+    end do
+    !$acc end serial
+  end subroutine
+
+! CHECK-LABEL: func.func @_QMacc_locationsPacc_loop_do_while_locations
+! CHECK: acc.loop
+! CHECK: } {{.*}} loc(fused<#acc.loop_loc<directive = loc("{{[^"]*}}locations.f90":227:11), loops = loc("{{[^"]*}}locations.f90":228:5)>>["{{[^"]*}}locations.f90":227:11, "{{[^"]*}}locations.f90":228:5])
 end module

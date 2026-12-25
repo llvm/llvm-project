@@ -10,10 +10,9 @@
 #include "ProfiledBinary.h"
 #include "llvm/ADT/SCCIterator.h"
 #include "llvm/ADT/Statistic.h"
-#include "llvm/DebugInfo/Symbolize/SymbolizableModule.h"
 #include "llvm/Transforms/IPO/SampleProfile.h"
 #include <cstdint>
-#include <queue>
+#include <map>
 
 #define DEBUG_TYPE "cs-preinliner"
 
@@ -24,6 +23,9 @@ STATISTIC(PreInlNumCSInlined,
           "Number of functions inlined with context sensitive profile");
 STATISTIC(PreInlNumCSNotInlined,
           "Number of functions not inlined with context sensitive profile");
+STATISTIC(PreInlNumCSICPRejected,
+          "Number of indirect call target contexts not inlined because the "
+          "pre-inliner ICP checks rejected them");
 STATISTIC(PreInlNumCSInlinedHitMinLimit,
           "Number of functions with FDO inline stopped due to min size limit");
 STATISTIC(PreInlNumCSInlinedHitMaxLimit,
@@ -44,6 +46,12 @@ cl::opt<bool> EnableCSPreInliner(
 cl::opt<bool> UseContextCostForPreInliner(
     "use-context-cost-for-preinliner", cl::Hidden, cl::init(true),
     cl::desc("Use context-sensitive byte size cost for preinliner decisions"));
+
+cl::opt<bool> CSPreinlHonorICPLimits(
+    "csspgo-preinliner-honor-icp-limits", cl::Hidden, cl::init(true),
+    cl::desc("Apply indirect-call promotion checks when selecting contexts "
+             "for pre-inlining (see "
+             "-sample-profile-icp-relative-hotness)."));
 } // namespace llvm
 
 static cl::opt<bool> SamplePreInlineReplay(
@@ -66,12 +74,25 @@ CSPreInliner::CSPreInliner(SampleContextTracker &Tracker,
       ContextTracker(Tracker), Binary(Binary), Summary(Summary) {
   // Set default preinliner hot/cold call site threshold tuned with CSSPGO.
   // for good performance with reasonable profile size.
-  if (!SampleHotCallSiteThreshold.getNumOccurrences())
-    SampleHotCallSiteThreshold = 1500;
-  if (!SampleColdCallSiteThreshold.getNumOccurrences())
-    SampleColdCallSiteThreshold = 0;
-  if (!ProfileInlineLimitMax.getNumOccurrences())
-    ProfileInlineLimitMax = 50000;
+  SampleProfileInlineOptions Defaults;
+  Defaults.HotCallSiteThreshold = 1500;
+  Defaults.ColdCallSiteThreshold = 0;
+  Defaults.LimitMax = 50000;
+  InlineOpts = SampleProfileLoaderPass::getInlineOptions(
+      Binary.getLibraryOptions(), Defaults);
+
+  // Use the contextless summary computed before pre-inlining. The loader uses
+  // the emitted nested profile, whose summary depends on our inline decisions
+  // and can give a lower hot threshold.
+  //
+  // We deliberately keep the contextless threshold here. Using a lower estimate
+  // could allow more indirect targets to consume the caller's inline size
+  // budget, leaving less room for other profitable callees. Rejecting a context
+  // here leaves it on the existing base-profile merge path, so its samples can
+  // still guide optimization of the out-of-line function. The loader continues
+  // to apply its own hotness check.
+  HotCountThreshold = ProfileSummaryBuilder::getHotCountThreshold(
+      Summary->getDetailedSummary());
 }
 
 std::vector<FunctionId> CSPreInliner::buildTopDownOrder() {
@@ -88,7 +109,7 @@ std::vector<FunctionId> CSPreInliner::buildTopDownOrder() {
   scc_iterator<ProfiledCallGraph *> I = scc_begin(&ProfiledCG);
   while (!I.isAtEnd()) {
     auto Range = *I;
-    if (SortProfiledSCC) {
+    if (InlineOpts.SortProfiledSCC) {
       // Sort nodes in one SCC based on callsite hotness.
       scc_member_iterator<ProfiledCallGraph *> SI(*I);
       Range = *SI;
@@ -104,6 +125,105 @@ std::vector<FunctionId> CSPreInliner::buildTopDownOrder() {
   return Order;
 }
 
+// Find indirect call targets to exclude from the pre-inline plan. Apply the
+// loader's promotion limits, using the contextless hot threshold as described
+// in the constructor. The loader (see
+// inlineHotFunctionsWithPriority) walks a call's targets from hottest to
+// coldest and promotes one only if it's hot, is at least
+// ICPRelativeHotness percent of the site total (once the first
+// ICPRelativeHotnessSkip targets are promoted), and fewer than
+// ICPMaxProm targets have been promoted so far. Keep rejected targets
+// out of the caller's inline size budget and leave their contexts for merging
+// into their base profiles.
+//
+// Inlining a target in the profile replaces its call-target count with its
+// head-sample estimate. This can change the total used by the percentage check.
+// Accept the target only if it and all previously accepted targets still pass.
+// Otherwise, reject this target and the remaining, colder targets.
+DenseSet<const ContextTrieNode *>
+CSPreInliner::getICPRejectedCallees(ContextTrieNode *CallerNode,
+                                    const FunctionSamples *CallerSamples) {
+  DenseSet<const ContextTrieNode *> Rejected;
+  // Only a pseudo probe identifies a single call instruction. With line-based
+  // profiles, distinct direct calls on one source line share a call site, so
+  // several targets there do not imply an indirect call.
+  if (!CSPreinlHonorICPLimits || SamplePreInlineReplay ||
+      !FunctionSamples::ProfileIsProbeBased)
+    return Rejected;
+
+  struct Target {
+    ContextTrieNode *Node;
+    uint64_t HeadCount;
+    uint64_t CallTargetCount = 0;
+  };
+  uint64_t CallerGUID = CallerNode->getFuncName().getHashCode();
+  std::map<LineLocation, SmallVector<Target, 4>> CallSites;
+  for (auto &Child : CallerNode->getAllChildContext()) {
+    ContextTrieNode *CalleeNode = &Child.second;
+    FunctionSamples *CalleeSamples = CalleeNode->getFunctionSamples();
+    if (!CalleeSamples)
+      continue;
+    // Apply ICP checks only when a decoded probe identifies an indirect call.
+    // Multiple targets alone are not enough: a direct call can record several
+    // functions when inline frames are lost. Without a matching probe, leave
+    // the inline decision to the existing size and hotness checks.
+    LineLocation CallSite = CalleeNode->getCallSiteLoc();
+    if (!Binary.isIndirectCallProbe(CallerGUID, CallSite.LineOffset))
+      continue;
+    CallSites[CallSite].push_back(
+        {CalleeNode, CalleeSamples->getHeadSamplesEstimate()});
+  }
+
+  for (auto &[CallSite, Callees] : CallSites) {
+    // Site total with every target outlined, i.e. the raw call target map.
+    uint64_t SiteTotal = 0;
+    if (auto CallTargets = CallerSamples->findCallTargetMapAt(CallSite)) {
+      for (const auto &[Name, Count] : *CallTargets)
+        SiteTotal += Count;
+      for (Target &T : Callees) {
+        auto It = CallTargets->find(T.Node->getFuncName());
+        if (It != CallTargets->end())
+          T.CallTargetCount = It->second;
+      }
+    }
+
+    llvm::sort(Callees, [](const Target &L, const Target &R) {
+      if (L.HeadCount != R.HeadCount)
+        return L.HeadCount > R.HeadCount;
+      return L.Node->getFunctionSamples()->getGUID() <
+             R.Node->getFunctionSamples()->getGUID();
+    });
+    LLVM_DEBUG(dbgs() << "  Indirect call site " << CallSite.LineOffset << "."
+                      << CallSite.Discriminator << ": " << Callees.size()
+                      << " profiled targets, total count " << SiteTotal
+                      << "\n");
+    size_t MaxAccepted =
+        std::min<size_t>(Callees.size(), InlineOpts.ICPMaxProm);
+    size_t NumAccepted = 0;
+    for (; NumAccepted < MaxAccepted; ++NumAccepted) {
+      const Target &T = Callees[NumAccepted];
+      if (T.HeadCount < HotCountThreshold)
+        break;
+      uint64_t NewTotal = SiteTotal - T.CallTargetCount + T.HeadCount;
+      // Callees are sorted by head count, so if this target passes, so do the
+      // previously accepted ones.
+      if (NumAccepted >= InlineOpts.ICPRelativeHotnessSkip &&
+          T.HeadCount * 100 < NewTotal * InlineOpts.ICPRelativeHotness)
+        break;
+      SiteTotal = NewTotal;
+    }
+    for (size_t I = NumAccepted; I < Callees.size(); ++I) {
+      const Target &T = Callees[I];
+      Rejected.insert(T.Node);
+      LLVM_DEBUG(dbgs() << "    Rejected by pre-inliner ICP checks: "
+                        << ContextTracker.getContextString(T.Node) << " (head "
+                        << T.HeadCount << ", site total " << SiteTotal
+                        << ")\n");
+    }
+  }
+  return Rejected;
+}
+
 bool CSPreInliner::getInlineCandidates(ProfiledCandidateQueue &CQueue,
                                        const FunctionSamples *CallerSamples) {
   assert(CallerSamples && "Expect non-null caller samples");
@@ -114,6 +234,8 @@ bool CSPreInliner::getInlineCandidates(ProfiledCandidateQueue &CQueue,
   // targets from function profile.
   ContextTrieNode *CallerNode =
       ContextTracker.getContextNodeForProfile(CallerSamples);
+  DenseSet<const ContextTrieNode *> ICPRejected =
+      getICPRejectedCallees(CallerNode, CallerSamples);
 
   bool HasNewCandidate = false;
   for (auto &Child : CallerNode->getAllChildContext()) {
@@ -121,6 +243,12 @@ bool CSPreInliner::getInlineCandidates(ProfiledCandidateQueue &CQueue,
     FunctionSamples *CalleeSamples = CalleeNode->getFunctionSamples();
     if (!CalleeSamples)
       continue;
+    // A target rejected by the ICP checks is never inlined, so leave it out of
+    // the queue. Its context is merged into its base profile.
+    if (ICPRejected.contains(CalleeNode)) {
+      ++PreInlNumCSICPRejected;
+      continue;
+    }
 
     // Call site count is more reliable, so we look up the corresponding call
     // target profile in caller's context profile to retrieve call site count.
@@ -159,12 +287,12 @@ bool CSPreInliner::shouldInline(ProfiledInlineCandidate &Candidate) {
   if (SamplePreInlineReplay)
     return WasInlined;
 
-  unsigned int SampleThreshold = SampleColdCallSiteThreshold;
+  unsigned int SampleThreshold = InlineOpts.ColdCallSiteThreshold;
   uint64_t ColdCountThreshold = ProfileSummaryBuilder::getColdCountThreshold(
       (Summary->getDetailedSummary()));
 
   if (Candidate.CallsiteCount <= ColdCountThreshold)
-    SampleThreshold = SampleColdCallSiteThreshold;
+    SampleThreshold = InlineOpts.ColdCallSiteThreshold;
   else {
     // Linearly adjust threshold based on normalized hotness, i.e, a value in
     // [0,1]. Use 10% cutoff instead of the max count as the normalization
@@ -180,10 +308,11 @@ bool CSPreInliner::shouldInline(ProfiledInlineCandidate &Candidate) {
     if (NormalizedHotness > 1.0)
       NormalizedHotness = 1.0;
     // Add 1 to ensure hot callsites get a non-zero threshold, which could
-    // happen when SampleColdCallSiteThreshold is 0. This is when we do not
+    // happen when the cold call site threshold is 0. This is when we do not
     // want any inlining for cold callsites.
-    SampleThreshold = SampleHotCallSiteThreshold * NormalizedHotness * 100 +
-                      SampleColdCallSiteThreshold + 1;
+    SampleThreshold =
+        InlineOpts.HotCallSiteThreshold * NormalizedHotness * 100 +
+        InlineOpts.ColdCallSiteThreshold + 1;
     // Bump up the threshold to favor previous compiler inline decision. The
     // compiler has more insight and knowledge about functions based on their IR
     // and attribures and should be able to make a more reasonable inline
@@ -203,9 +332,9 @@ void CSPreInliner::processFunction(const FunctionId Name) {
   unsigned FuncSize =
       getFuncSize(ContextTracker.getContextNodeForProfile(FSamples));
   unsigned FuncFinalSize = FuncSize;
-  unsigned SizeLimit = FuncSize * ProfileInlineGrowthLimit;
-  SizeLimit = std::min(SizeLimit, (unsigned)ProfileInlineLimitMax);
-  SizeLimit = std::max(SizeLimit, (unsigned)ProfileInlineLimitMin);
+  unsigned SizeLimit = FuncSize * InlineOpts.GrowthLimit;
+  SizeLimit = std::min(SizeLimit, InlineOpts.LimitMax);
+  SizeLimit = std::max(SizeLimit, InlineOpts.LimitMin);
 
   LLVM_DEBUG(dbgs() << "Process " << Name
                     << " for context-sensitive pre-inlining (pre-inline size: "
@@ -239,9 +368,9 @@ void CSPreInliner::processFunction(const FunctionId Name) {
   }
 
   if (!CQueue.empty()) {
-    if (SizeLimit == (unsigned)ProfileInlineLimitMax)
+    if (SizeLimit == InlineOpts.LimitMax)
       ++PreInlNumCSInlinedHitMaxLimit;
-    else if (SizeLimit == (unsigned)ProfileInlineLimitMin)
+    else if (SizeLimit == InlineOpts.LimitMin)
       ++PreInlNumCSInlinedHitMinLimit;
     else
       ++PreInlNumCSInlinedHitGrowthLimit;

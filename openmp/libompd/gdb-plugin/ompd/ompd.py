@@ -7,7 +7,6 @@ from ompd_handles import ompd_thread, ompd_task, ompd_parallel
 from frame_filter import FrameFilter
 from enum import Enum
 
-
 addr_space = None
 ff = None
 icv_map = None
@@ -57,13 +56,15 @@ class ompd_init(gdb.Command):
             lib_list = gdb.parse_and_eval("(char**)ompd_dll_locations")
 
             i = 0
+            last_dl_error = None
             while lib_list[i]:
                 ret = ompdModule.ompd_open(lib_list[i].string())
                 if ret == -1:
                     raise ValueError("Handle of OMPD library is not a valid string!")
                 if ret == -2:
+                    last_dl_error = ompdModule.ompd_get_dl_error()
                     print("ret == -2")
-                    pass  # It's ok to fail on dlopen
+                    pass  # It's ok to fail on dlopen; try the next path
                 if ret == -3:
                     print("ret == -3")
                     pass  # It's ok to fail on dlsym
@@ -80,6 +81,8 @@ class ompd_init(gdb.Command):
                     return
                 i = i + 1
 
+            if last_dl_error:
+                raise ValueError("OMPD library could not be loaded: %s" % last_dl_error)
             raise ValueError("OMPD library could not be loaded!")
         except:
             traceback.print_exc()
@@ -532,7 +535,7 @@ class ompd_bt(gdb.Command):
                 tup = ompdModule.call_ompd_enumerate_icvs(
                     addr_space.addr_space, current
                 )
-                (current, next_icv, next_scope, more) = tup
+                current, next_icv, next_scope, more = tup
                 icv_map[next_icv] = (current, next_scope, ompd_scope_map[next_scope])
             print('Initialized ICV map successfully for filtering "bt".')
 
@@ -592,7 +595,7 @@ class ompd_taskframes(gdb.Command):
                     break
                 if not isinstance(frames, tuple):
                     break
-                (ompd_enter_frame, ompd_exit_frame) = frames
+                ompd_enter_frame, ompd_exit_frame = frames
                 print(hex(ompd_enter_frame), hex(ompd_exit_frame))
                 curr_task_handle = ompdModule.call_ompd_get_scheduling_task_handle(
                     curr_task_handle

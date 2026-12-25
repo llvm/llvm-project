@@ -90,26 +90,6 @@ func.func @alloca_ownership_indicator_is_false() {
 
 // -----
 
-func.func @dealloc_existing_clones(%arg0: memref<?x?xf64>, %arg1: memref<?x?xf64>) -> memref<?x?xf64> {
-  %0 = bufferization.clone %arg0 : memref<?x?xf64> to memref<?x?xf64>
-  %1 = bufferization.clone %arg1 : memref<?x?xf64> to memref<?x?xf64>
-  return %0 : memref<?x?xf64>
-}
-
-// CHECK-LABEL: func @dealloc_existing_clones
-//       CHECK: (%[[ARG0:.*]]: memref<?x?xf64>, %[[ARG1:.*]]: memref<?x?xf64>)
-//       CHECK: %[[RES0:.*]] = bufferization.clone %[[ARG0]]
-//       CHECK: %[[RES1:.*]] = bufferization.clone %[[ARG1]]
-//  CHECK-NEXT: bufferization.dealloc (%[[RES1]] :{{.*}}) if (%true{{[0-9_]*}})
-//   CHECK-NOT: retain
-//  CHECK-NEXT: return %[[RES0]]
-
-// TODO: The retain operand could be dropped to avoid runtime aliasing checks
-// since We can guarantee at compile-time that it will never alias with the
-// dealloc operand
-
-// -----
-
 memref.global "private" constant @__constant_4xf32 : memref<4xf32> = dense<[1.000000e+00, 2.000000e+00, 3.000000e+00, 4.000000e+00]>
 
 func.func @op_without_aliasing_and_allocation() -> memref<4xf32> {
@@ -121,7 +101,8 @@ func.func @op_without_aliasing_and_allocation() -> memref<4xf32> {
 //       CHECK:   [[GLOBAL:%.+]] = memref.get_global @__constant_4xf32
 //       CHECK:   [[RES:%.+]] = scf.if %false
 //       CHECK:     scf.yield [[GLOBAL]] :
-//       CHECK:     [[CLONE:%.+]] = bufferization.clone [[GLOBAL]]
+//       CHECK:     [[CLONE:%.+]] = memref.alloc()
+//  CHECK-NEXT:     memref.copy [[GLOBAL]], [[CLONE]]
 //       CHECK:     scf.yield [[CLONE]] :
 //       CHECK:   return [[RES]] :
 
@@ -162,14 +143,14 @@ func.func @manual_deallocation(%c: i1, %f: f32, %idx: index) -> f32 {
 // CHECK-LABEL: func.func private @properly_creates_deallocations_in_execute_region(
 // CHECK:           %[[true:.*]] = arith.constant true
 // CHECK:           scf.execute_region no_inline {
-// CHECK:             %[[alloc:.*]] = memref.alloc() {alignment = 64 : i64} : memref<1x63x378x16xui8>
+// CHECK:             %[[alloc:.*]] = memref.alloc() alignment = 64 : memref<1x63x378x16xui8>
 // CHECK:             bufferization.dealloc (%[[alloc]] : memref<1x63x378x16xui8>) if (%[[true]])
 
 func.func private @properly_creates_deallocations_in_execute_region(%arg1: memref<1x16x252x380xui8> ) -> (memref<1x250x378x16xui8> )  {
-  %alloc = memref.alloc() {alignment = 64 : i64} : memref<1x250x378x16xui8>
+  %alloc = memref.alloc() alignment = 64 : memref<1x250x378x16xui8>
   scf.execute_region no_inline {
     %subview = memref.subview %arg1[0, 0, 0, 0] [1, 16, 65, 380] [1, 1, 1, 1] : memref<1x16x252x380xui8> to memref<1x16x65x380xui8, strided<[1532160, 95760, 380, 1]>>
-    %alloc_3 = memref.alloc() {alignment = 64 : i64} : memref<1x63x378x16xui8>    
+    %alloc_3 = memref.alloc() alignment = 64 : memref<1x63x378x16xui8>
     test.buffer_based in(%subview: memref<1x16x65x380xui8, strided<[1532160, 95760, 380, 1]>>) out(%alloc_3: memref<1x63x378x16xui8>)
     %subview_7 = memref.subview %alloc[0, 0, 0, 0] [1, 63, 378, 16] [1, 1, 1, 1] : memref<1x250x378x16xui8> to memref<1x63x378x16xui8, strided<[1512000, 6048, 16, 1]>>
     test.copy(%alloc_3, %subview_7) : (memref<1x63x378x16xui8>, memref<1x63x378x16xui8, strided<[1512000, 6048, 16, 1]>>)

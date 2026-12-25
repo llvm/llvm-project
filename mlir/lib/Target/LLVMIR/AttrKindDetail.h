@@ -9,7 +9,7 @@
 #ifndef ATTRKINDDETAIL_H_
 #define ATTRKINDDETAIL_H_
 
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "llvm/IR/Attributes.h"
 
 namespace mlir {
@@ -41,9 +41,11 @@ getAttrKindToNameMapping() {
       {llvm::Attribute::AttrKind::InReg, LLVMDialect::getInRegAttrName()},
       {llvm::Attribute::AttrKind::Nest, LLVMDialect::getNestAttrName()},
       {llvm::Attribute::AttrKind::NoAlias, LLVMDialect::getNoAliasAttrName()},
-      {llvm::Attribute::AttrKind::Captures,
-       LLVMDialect::getNoCaptureAttrName()},
+      {llvm::Attribute::AttrKind::Captures, LLVMDialect::getCapturesAttrName()},
+      {llvm::Attribute::AttrKind::NoExt, LLVMDialect::getNoExtAttrName()},
       {llvm::Attribute::AttrKind::NoFree, LLVMDialect::getNoFreeAttrName()},
+      {llvm::Attribute::AttrKind::NoFreeObj,
+       LLVMDialect::getNoFreeObjAttrName()},
       {llvm::Attribute::AttrKind::NonNull, LLVMDialect::getNonNullAttrName()},
       {llvm::Attribute::AttrKind::Preallocated,
        LLVMDialect::getPreallocatedAttrName()},
@@ -79,6 +81,8 @@ getAttrNameToKindMapping() {
     for (auto kindNamePair : getAttrKindToNameMapping()) {
       nameKindMap.insert({kindNamePair.second, kindNamePair.first});
     }
+    // Accept the deprecated spelling on export only.
+    nameKindMap.insert({kNoCaptureAttrName, llvm::Attribute::Captures});
     return nameKindMap;
   }();
   return attrNameToKindMapping;

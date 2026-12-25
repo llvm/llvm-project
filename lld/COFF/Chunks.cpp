@@ -16,6 +16,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/COFF.h"
+#include "llvm/DebugInfo/PDB/Native/RawTypes.h"
 #include "llvm/Object/COFF.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Endian.h"
@@ -198,9 +199,10 @@ void applyMOV32T(uint8_t *off, uint32_t v) {
 static void applyBranch20T(uint8_t *off, int32_t v) {
   if (!isInt<21>(v))
     error("relocation out of range");
+  // Encoding T3: the offset is S:J2:J1:imm6:imm11:'0'.
   uint32_t s = v < 0 ? 1 : 0;
-  uint32_t j1 = (v >> 19) & 1;
-  uint32_t j2 = (v >> 18) & 1;
+  uint32_t j1 = (v >> 18) & 1;
+  uint32_t j2 = (v >> 19) & 1;
   or16(off, (s << 10) | ((v >> 12) & 0x3f));
   or16(off + 2, (j1 << 13) | (j2 << 11) | ((v >> 1) & 0x7ff));
 }
@@ -368,6 +370,46 @@ void SectionChunk::applyRelARM64(uint8_t *off, uint16_t type, OutputSection *os,
   }
 }
 
+static void applyMipsBranch(uint8_t *off, int64_t v) {
+  if (v & 3)
+    error("misaligned jmp offset");
+  add32(off, (v >> 2) & 0x03FFFFFC);
+}
+
+void SectionChunk::applyRelMIPS(uint8_t *off, uint16_t type, OutputSection *os,
+                                uint64_t s, uint64_t p,
+                                uint64_t imageBase) const {
+  switch (type) {
+  case IMAGE_REL_MIPS_REFWORD:
+    add32(off, s + imageBase);
+    break;
+  case IMAGE_REL_MIPS_JMPADDR:
+    applyMipsBranch(off, s + imageBase);
+    break;
+  case IMAGE_REL_MIPS_REFHI:
+    add16(off, (s + imageBase) >> 16);
+    break;
+  case IMAGE_REL_MIPS_REFLO:
+    add16(off, s + imageBase);
+    break;
+  case IMAGE_REL_MIPS_PAIR:
+    // Nothing to do
+    break;
+  case IMAGE_REL_MIPS_REFWORDNB:
+    add32(off, s);
+    break;
+  case IMAGE_REL_MIPS_SECTION:
+    applySecIdx(off, os, file->symtab.ctx.outputSections.size());
+    break;
+  case IMAGE_REL_MIPS_SECREL:
+    applySecRel(this, off, os, s);
+    break;
+  default:
+    error("unsupported relocation type 0x" + Twine::utohexstr(type) + " in " +
+          toString(file));
+  }
+}
+
 static void maybeReportRelocationToDiscarded(const SectionChunk *fromChunk,
                                              Defined *sym,
                                              const coff_relocation &rel,
@@ -466,6 +508,9 @@ void SectionChunk::applyRelocation(uint8_t *off,
   case Triple::aarch64:
     applyRelARM64(off, rel.Type, os, s, p, imageBase);
     break;
+  case Triple::mipsel:
+    applyRelMIPS(off, rel.Type, os, s, p, imageBase);
+    break;
   default:
     llvm_unreachable("unknown machine type");
   }
@@ -551,6 +596,8 @@ static uint8_t getBaserelType(const coff_relocation &rel,
   case Triple::aarch64:
     if (rel.Type == IMAGE_REL_ARM64_ADDR64)
       return IMAGE_REL_BASED_DIR64;
+    return IMAGE_REL_BASED_ABSOLUTE;
+  case Triple::mipsel:
     return IMAGE_REL_BASED_ABSOLUTE;
   default:
     llvm_unreachable("unknown machine type");
@@ -809,20 +856,39 @@ ImportThunkChunkX64::ImportThunkChunkX64(COFFLinkerContext &ctx, Defined *s)
   setAlignment(16);
 }
 
+static constexpr uint32_t importThunkOperandOffset = 2;
+
 void ImportThunkChunkX64::writeTo(uint8_t *buf) const {
   memcpy(buf, importThunkX86, sizeof(importThunkX86));
   // The first two bytes is a JMP instruction. Fill its operand.
-  write32le(buf + 2, impSymbol->getRVA() - rva - getSize());
+  write32le(buf + importThunkOperandOffset,
+            impSymbol->getRVA() - rva - getSize());
+}
+
+void ImportThunkChunkX64::getFixups(const COFFLinkerContext &linkerCtx,
+                                    std::vector<pdb::FixupRecord> &out) const {
+  uint16_t flags =
+      isArm64EC(linkerCtx.config.machine) ? pdb::FixupRecord::Guest : 0;
+  out.push_back({IMAGE_REL_AMD64_REL32, flags,
+                 getRVA() + importThunkOperandOffset,
+                 static_cast<uint32_t>(impSymbol->getRVA())});
 }
 
 void ImportThunkChunkX86::getBaserels(std::vector<Baserel> *res) {
-  res->emplace_back(getRVA() + 2, ctx.config.machine);
+  res->emplace_back(getRVA() + importThunkOperandOffset, ctx.config.machine);
 }
 
 void ImportThunkChunkX86::writeTo(uint8_t *buf) const {
   memcpy(buf, importThunkX86, sizeof(importThunkX86));
   // The first two bytes is a JMP instruction. Fill its operand.
-  write32le(buf + 2, impSymbol->getRVA() + ctx.config.imageBase);
+  write32le(buf + importThunkOperandOffset,
+            impSymbol->getRVA() + ctx.config.imageBase);
+}
+
+void ImportThunkChunkX86::getFixups(const COFFLinkerContext &,
+                                    std::vector<pdb::FixupRecord> &out) const {
+  out.emplace_back(IMAGE_REL_I386_DIR32, 0, getRVA() + importThunkOperandOffset,
+                   static_cast<uint32_t>(impSymbol->getRVA()));
 }
 
 void ImportThunkChunkARM::getBaserels(std::vector<Baserel> *res) {
@@ -840,6 +906,13 @@ void ImportThunkChunkARM64::writeTo(uint8_t *buf) const {
   memcpy(buf, importThunkARM64, sizeof(importThunkARM64));
   applyArm64Addr(buf, impSymbol->getRVA(), rva, 12);
   applyArm64Ldr(buf + 4, off);
+}
+
+void ImportThunkChunkARM64::getFixups(
+    const COFFLinkerContext &, std::vector<pdb::FixupRecord> &out) const {
+  uint32_t targetRVA = static_cast<uint32_t>(impSymbol->getRVA());
+  out.push_back({IMAGE_REL_ARM64_PAGEBASE_REL21, 0, getRVA(), targetRVA});
+  out.push_back({IMAGE_REL_ARM64_PAGEOFFSET_12L, 0, getRVA() + 4, targetRVA});
 }
 
 // A Thumb2, PIC, non-interworking range extension thunk.
@@ -878,6 +951,15 @@ void RangeExtensionThunkARM64::writeTo(uint8_t *buf) const {
   applyArm64Imm(buf + 4, target->getRVA() & 0xfff, 0);
 }
 
+void RangeExtensionThunkARM64::getFixups(
+    const COFFLinkerContext &, std::vector<pdb::FixupRecord> &out) const {
+  uint32_t targetRVA = static_cast<uint32_t>(target->getRVA());
+  out.push_back({IMAGE_REL_ARM64_PAGEBASE_REL21, pdb::FixupRecord::Code,
+                 getRVA(), targetRVA});
+  out.push_back({IMAGE_REL_ARM64_PAGEOFFSET_12A, pdb::FixupRecord::Code,
+                 getRVA() + 4, targetRVA});
+}
+
 void SameAddressThunkARM64EC::setDynamicRelocs(COFFLinkerContext &ctx) const {
   // Add ARM64X relocations replacing adrp/add instructions with a version using
   // the hybrid target.
@@ -906,7 +988,47 @@ void LocalImportChunk::writeTo(uint8_t *buf) const {
   if (ctx.config.is64()) {
     write64le(buf, sym->getRVA() + ctx.config.imageBase);
   } else {
-    write32le(buf, sym->getRVA() + ctx.config.imageBase);
+    uint32_t bit = 0;
+    // Pointer to thumb code must have the LSB set, so adjust it. Only code is
+    // adjusted: dllimport of a locally defined variable is valid, and the
+    // pointer to such a variable must stay unmodified.
+    if (ctx.config.machine == ARMNT && sym->getChunk() &&
+        (sym->getChunk()->getOutputCharacteristics() & IMAGE_SCN_MEM_EXECUTE))
+      bit = 1;
+    write32le(buf, (sym->getRVA() + ctx.config.imageBase) | bit);
+  }
+}
+
+uint16_t getAddr32NBRelocType(MachineTypes machine) {
+  switch (machine) {
+  case AMD64:
+    return IMAGE_REL_AMD64_ADDR32NB;
+  case I386:
+    return IMAGE_REL_I386_DIR32NB;
+  case ARM64:
+  case ARM64EC:
+  case ARM64X:
+    return IMAGE_REL_ARM64_ADDR32NB;
+  case ARMNT:
+    return IMAGE_REL_ARM_ADDR32NB;
+  default:
+    llvm_unreachable("unsupported image machine");
+  }
+}
+
+void RVATableChunk::getFixups(const COFFLinkerContext &ctx,
+                              std::vector<pdb::FixupRecord> &out) const {
+  std::vector<uint32_t> targets;
+  targets.reserve(syms.size());
+  for (const ChunkAndOffset &co : syms)
+    targets.push_back(co.inputChunk->getRVA() + co.offset);
+  llvm::sort(targets);
+  uint16_t type = getAddr32NBRelocType(ctx.config.machine);
+  uint32_t siteRVA = getRVA();
+  out.reserve(out.size() + targets.size());
+  for (uint32_t target : targets) {
+    out.push_back({type, pdb::FixupRecord::Function, siteRVA, target});
+    siteRVA += sizeof(uint32_t);
   }
 }
 

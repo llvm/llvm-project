@@ -67,6 +67,8 @@ static void addEdge(SmallVectorImpl<LazyCallGraph::Edge> &Edges,
   Edges.emplace_back(LazyCallGraph::Edge(N, EK));
 }
 
+StringRef LazyCallGraph::Node::getName() const { return F->getName(); }
+
 LazyCallGraph::EdgeSequence &LazyCallGraph::Node::populateSlow() {
   assert(!Edges && "Must not have already populated the edges for this node!");
 
@@ -106,10 +108,9 @@ LazyCallGraph::EdgeSequence &LazyCallGraph::Node::populateSlow() {
                       LazyCallGraph::Edge::Call);
             }
 
-      for (Value *Op : I.operand_values())
-        if (Constant *C = dyn_cast<Constant>(Op))
-          if (Visited.insert(C).second)
-            Worklist.push_back(C);
+      for (auto *C : make_isa_range<Constant>(I.operand_values()))
+        if (Visited.insert(C).second)
+          Worklist.push_back(C);
     }
 
   // We've collected all the constant (and thus potentially function or
@@ -142,12 +143,10 @@ LLVM_DUMP_METHOD void LazyCallGraph::Node::dump() const {
 #endif
 
 static bool isKnownLibFunction(Function &F, TargetLibraryInfo &TLI) {
-  LibFunc LF;
-
   // Either this is a normal library function or a "vectorizable"
   // function.  Not using the VFDatabase here because this query
   // is related only to libraries handled via the TLI.
-  return TLI.getLibFunc(F, LF) ||
+  return TLI.getLibFunc(F) != NotLibFunc ||
          TLI.isKnownVectorFunctionInLibrary(F.getName());
 }
 
@@ -1596,12 +1595,9 @@ static LazyCallGraph::Edge::Kind getEdgeKind(Function &OriginalFunction,
       }
     }
 #ifndef NDEBUG
-    for (Value *Op : I.operand_values()) {
-      if (Constant *C = dyn_cast<Constant>(Op)) {
-        if (Visited.insert(C).second)
-          Worklist.push_back(C);
-      }
-    }
+    for (auto *C : make_isa_range<Constant>(I.operand_values()))
+      if (Visited.insert(C).second)
+        Worklist.push_back(C);
 #endif
   }
 
@@ -1730,6 +1726,17 @@ void LazyCallGraph::addSplitRefRecursiveFunctions(
     }
   }
 
+  // The new functions need not reference each other directly (for example,
+  // the splitter may have already pruned unreachable code from them), but
+  // they are treated as mutually ref-recursive. Link them with a cycle of
+  // (possibly spurious) ref edges so that they form a valid RefSCC.
+  for (auto [I, NewFunction] : enumerate(NewFunctions)) {
+    Node &NewN = get(*NewFunction);
+    Node &NextN = get(*NewFunctions[(I + 1) % NewFunctions.size()]);
+    if (&NextN != &NewN && !NewN->lookup(NextN))
+      NewN->insertEdgeInternal(NextN, Edge::Kind::Ref);
+  }
+
   RefSCC *NewRC;
   if (ExistsRefToOriginalRefSCC) {
     // If there is any edge from any new function to any function in the
@@ -1773,8 +1780,8 @@ void LazyCallGraph::addSplitRefRecursiveFunctions(
       if (F1 == F2)
         continue;
       Node &N2 = get(*F2);
-      assert(!N1->lookup(N2)->isCall() &&
-             "Edges between new functions must be ref edges");
+      if (Edge *E = N1->lookup(N2))
+        assert(!E->isCall() && "Edges between new functions must be ref edges");
     }
   }
 #endif
@@ -1992,6 +1999,15 @@ void LazyCallGraph::visitReferences(SmallVectorImpl<Constant *> &Worklist,
 }
 
 AnalysisKey LazyCallGraphAnalysis::Key;
+
+LazyCallGraph LazyCallGraphAnalysis::run(Module &M, ModuleAnalysisManager &AM) {
+  FunctionAnalysisManager &FAM =
+      AM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
+  auto GetTLI = [&FAM](Function &F) -> TargetLibraryInfo & {
+    return FAM.getResult<TargetLibraryAnalysis>(F);
+  };
+  return LazyCallGraph(M, GetTLI);
+}
 
 LazyCallGraphPrinterPass::LazyCallGraphPrinterPass(raw_ostream &OS) : OS(OS) {}
 

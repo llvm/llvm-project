@@ -34,7 +34,6 @@
 #include "llvm/MC/MCSymbol.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/ErrorHandling.h"
-#include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/VirtualFileSystem.h"
@@ -99,11 +98,8 @@ void AsmPrinter::emitInlineAsm(StringRef Str, const MCSubtargetInfo &STI,
   unsigned BufNum = addInlineAsmDiagBuffer(Str, LocMDNode);
   SourceMgr &SrcMgr = *MMI->getContext().getInlineSourceManager();
   SrcMgr.setIncludeDirs(MCOptions.IASSearchPaths);
-  SrcMgr.setVirtualFileSystem([] {
-    // FIXME(sandboxing): Propagating vfs::FileSystem here is lots of work.
-    auto BypassSandbox = sys::sandbox::scopedDisable();
-    return vfs::getRealFileSystem();
-  }());
+  SrcMgr.setVirtualFileSystem(
+      MMI->getModule()->getContext().getVirtualFileSystemPtr());
 
   std::unique_ptr<MCAsmParser> Parser(
       createMCAsmParser(SrcMgr, OutContext, *OutStreamer, MAI, BufNum));
@@ -194,9 +190,13 @@ static void EmitInlineAsmStr(const char *AsmStr, const MachineInstr *MI,
         break;
       case '(':        // $( -> same as GCC's { character.
         ++LastEmitted; // Consume '(' character.
-        if (CurVariant != -1)
-          report_fatal_error("Nested variants found in inline asm string: '" +
-                             Twine(AsmStr) + "'");
+        if (CurVariant != -1) {
+          const Function &Fn = MI->getMF()->getFunction();
+          Fn.getContext().diagnose(DiagnosticInfoInlineAsm(
+              LocCookie, "nested variants found in inline asm string: '" +
+                             Twine(AsmStr) + "'"));
+          break;
+        }
         CurVariant = 0; // We're in the first variant now.
         break;
       case '|':
@@ -283,16 +283,15 @@ static void EmitInlineAsmStr(const char *AsmStr, const MachineInstr *MI,
 
         // Scan to find the machine operand number for the operand.
         for (; Val; --Val) {
-          if (OpNo >= MI->getNumOperands())
+          if (OpNo >= NumOperands || !MI->getOperand(OpNo).isImm())
             break;
           const InlineAsm::Flag F(MI->getOperand(OpNo).getImm());
           OpNo += F.getNumOperandRegisters() + 1;
         }
 
-        // We may have a location metadata attached to the end of the
-        // instruction, and at no point should see metadata at any
-        // other point while processing. It's an error if so.
-        if (OpNo >= MI->getNumOperands() || MI->getOperand(OpNo).isMetadata()) {
+        // The operand groups may be followed by location metadata and implicit
+        // register operands. It's an error to refer to those.
+        if (OpNo >= NumOperands || !MI->getOperand(OpNo).isImm()) {
           Error = true;
         } else {
           const InlineAsm::Flag F(MI->getOperand(OpNo).getImm());

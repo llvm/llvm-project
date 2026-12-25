@@ -12,11 +12,14 @@
 
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringTable.h"
-#include "llvm/IR/Constants.h"
 #include "llvm/IR/Module.h"
+#include "llvm/IR/RuntimeLibcalls.h"
 #include "llvm/IR/SystemLibraries.h"
+#include "llvm/IR/VFABIDemangler.h"
+#include "llvm/IR/VectorTypeUtils.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/TargetParser/Triple.h"
 using namespace llvm;
@@ -25,10 +28,12 @@ using namespace llvm;
 #include "llvm/Analysis/TargetLibraryInfo.inc"
 
 std::string VecDesc::getVectorFunctionABIVariantString() const {
-  assert(!VectorFnName.empty() && "Vector function name must not be empty.");
+  assert(!getVectorFnName().empty() &&
+         "Vector function name must not be empty.");
   SmallString<256> Buffer;
   llvm::raw_svector_ostream Out(Buffer);
-  Out << VABIPrefix << "_" << ScalarFnName << "(" << VectorFnName << ")";
+  Out << getVABIPrefix() << "_" << getScalarFnName() << "(" << getVectorFnName()
+      << ")";
   return std::string(Out.str());
 }
 
@@ -60,7 +65,7 @@ static bool hasBcmp(const Triple &TT) {
     return TT.isGNUEnvironment() || TT.isMusl();
   // Both NetBSD and OpenBSD are planning to remove the function. Windows does
   // not have it.
-  return TT.isOSFreeBSD() || TT.isOSSolaris();
+  return TT.isOSFreeBSD() || TT.isOSDragonFly() || TT.isOSSolaris();
 }
 
 static bool isCallingConvCCompatible(CallingConv::ID CC, const Triple &TT,
@@ -104,6 +109,23 @@ bool TargetLibraryInfoImpl::isCallingConvCCompatible(Function *F) {
   return ::isCallingConvCCompatible(F->getCallingConv(),
                                     F->getParent()->getTargetTriple(),
                                     F->getFunctionType());
+}
+
+void TargetLibraryInfo::initExtensionsForTriple(bool &ShouldExtI32Param,
+                                                bool &ShouldExtI32Return,
+                                                bool &ShouldSignExtI32Param,
+                                                bool &ShouldSignExtI32Return,
+                                                const Triple &T) {
+  RTLIB::RuntimeLibcallsInfo::initExtensionsForTriple(
+      ShouldExtI32Param, ShouldExtI32Return, ShouldSignExtI32Param,
+      ShouldSignExtI32Return, T);
+}
+
+void TargetLibraryInfo::initBoolExtensionsForTriple(bool &ShouldZExtBoolParam,
+                                                    bool &ShouldZExtBoolReturn,
+                                                    const Triple &T) {
+  RTLIB::RuntimeLibcallsInfo::initBoolExtensionsForTriple(
+      ShouldZExtBoolParam, ShouldZExtBoolReturn, T);
 }
 
 static void initializeBase(TargetLibraryInfoImpl &TLI, const Triple &T) {
@@ -188,6 +210,8 @@ static void initializeLibCalls(TargetLibraryInfoImpl &TLI, const Triple &T,
     TLI.setUnavailable(LibFunc_sinpif);
     TLI.setUnavailable(LibFunc_cospi);
     TLI.setUnavailable(LibFunc_cospif);
+    TLI.setUnavailable(LibFunc_sincos_stret);
+    TLI.setUnavailable(LibFunc_sincosf_stret);
     TLI.setUnavailable(LibFunc_sincospi_stret);
     TLI.setUnavailable(LibFunc_sincospif_stret);
   }
@@ -554,8 +578,8 @@ static void initializeLibCalls(TargetLibraryInfoImpl &TLI, const Triple &T,
     TLI.setUnavailable(LibFunc_exp10l);
   }
 
-  // ffsl is available on at least Darwin, Mac OS X, iOS, FreeBSD, and
-  // Linux (GLIBC):
+  // ffsl is available on at least Darwin, Mac OS X, iOS, FreeBSD, DragonFly,
+  // OpenBSD and Linux (GLIBC):
   // http://developer.apple.com/library/mac/#documentation/Darwin/Reference/ManPages/man3/ffsl.3.html
   // http://svn.freebsd.org/base/head/lib/libc/string/ffsl.c
   // http://www.gnu.org/software/gnulib/manual/html_node/ffsl.html
@@ -567,13 +591,16 @@ static void initializeLibCalls(TargetLibraryInfoImpl &TLI, const Triple &T,
   case Triple::WatchOS:
   case Triple::XROS:
   case Triple::FreeBSD:
+  case Triple::DragonFly:
+  case Triple::OpenBSD:
   case Triple::Linux:
     break;
   default:
     TLI.setUnavailable(LibFunc_ffsl);
   }
 
-  // ffsll is available on at least FreeBSD and Linux (GLIBC):
+  // ffsll is available on at least FreeBSD, DragonFly, OpenBSD and Linux
+  // (GLIBC):
   // http://svn.freebsd.org/base/head/lib/libc/string/ffsll.c
   // http://www.gnu.org/software/gnulib/manual/html_node/ffsll.html
   switch (T.getOS()) {
@@ -584,17 +611,22 @@ static void initializeLibCalls(TargetLibraryInfoImpl &TLI, const Triple &T,
   case Triple::WatchOS:
   case Triple::XROS:
   case Triple::FreeBSD:
+  case Triple::DragonFly:
+  case Triple::OpenBSD:
   case Triple::Linux:
     break;
   default:
     TLI.setUnavailable(LibFunc_ffsll);
   }
 
-  // The following functions are available on at least FreeBSD:
+  // The following functions are available on at least FreeBSD and DragonFly:
   // http://svn.freebsd.org/base/head/lib/libc/string/fls.c
   // http://svn.freebsd.org/base/head/lib/libc/string/flsl.c
   // http://svn.freebsd.org/base/head/lib/libc/string/flsll.c
-  if (!T.isOSFreeBSD()) {
+  // https://gitweb.dragonflybsd.org/?p=dragonfly.git;a=blob;f=lib/libc/string/fls.c
+  // https://gitweb.dragonflybsd.org/?p=dragonfly.git;a=blob;f=lib/libc/string/flsl.c
+  // https://gitweb.dragonflybsd.org/?p=dragonfly.git;a=blob;f=lib/libc/string/flsll.c
+  if (!T.isOSFreeBSD() && !T.isOSDragonFly()) {
     TLI.setUnavailable(LibFunc_fls);
     TLI.setUnavailable(LibFunc_flsl);
     TLI.setUnavailable(LibFunc_flsll);
@@ -820,10 +852,17 @@ static void initializeLibCalls(TargetLibraryInfoImpl &TLI, const Triple &T,
   if (T.isOSFreeBSD()) {
     TLI.setAvailable(LibFunc_dunder_strtok_r);
     TLI.setAvailable(LibFunc_memalign);
+  }
+
+  if (T.isOSFreeBSD() || T.isOSDragonFly()) {
     TLI.setAvailable(LibFunc_fputc_unlocked);
     TLI.setAvailable(LibFunc_fputs_unlocked);
     TLI.setAvailable(LibFunc_fread_unlocked);
     TLI.setAvailable(LibFunc_fwrite_unlocked);
+  }
+
+  if (T.isOSFreeBSD() || T.isOSDragonFly() || T.isOSNetBSD() ||
+      T.isOSOpenBSD()) {
     TLI.setAvailable(LibFunc_getc_unlocked);
     TLI.setAvailable(LibFunc_getchar_unlocked);
     TLI.setAvailable(LibFunc_putc_unlocked);
@@ -883,6 +922,11 @@ static void initializeLibCalls(TargetLibraryInfoImpl &TLI, const Triple &T,
   if (T.isOSAIX())
     TLI.setUnavailable(LibFunc_memrchr);
 
+  if (T.getOS() != Triple::CheriotRTOS) {
+    TLI.setUnavailable(LibFunc_cheriot_heap_allocate);
+    TLI.setUnavailable(LibFunc_cheriot_heap_free);
+  }
+
   TLI.addVectorizableFunctionsFromVecLib(VecLib, T);
 }
 
@@ -896,8 +940,19 @@ static void initialize(TargetLibraryInfoImpl &TLI, const Triple &T,
   initializeLibCalls(TLI, T, StandardNames, VecLib);
 }
 
+static bool initializeIsErrnoFunctionCall(const Triple &T) {
+  // Assume errno is implemented as a function call on the following
+  // known environments.
+  // TODO: Could refine them.
+  return T.isOSDarwin() || T.isAndroid() || T.isGNUEnvironment() ||
+         T.isMusl() || T.getEnvironment() == Triple::LLVM ||
+         T.getEnvironment() == Triple::Mlibc ||
+         T.getEnvironment() == Triple::MSVC;
+}
+
 TargetLibraryInfoImpl::TargetLibraryInfoImpl(const Triple &T,
-                                             VectorLibrary VecLib) {
+                                             VectorLibrary VecLib)
+    : IsErrnoFunctionCall(initializeIsErrnoFunctionCall(T)) {
   // Default to everything being available.
   memset(AvailableArray, -1, sizeof(AvailableArray));
 
@@ -909,7 +964,7 @@ TargetLibraryInfoImpl::TargetLibraryInfoImpl(const TargetLibraryInfoImpl &TLI)
       ShouldExtI32Return(TLI.ShouldExtI32Return),
       ShouldSignExtI32Param(TLI.ShouldSignExtI32Param),
       ShouldSignExtI32Return(TLI.ShouldSignExtI32Return),
-      SizeOfInt(TLI.SizeOfInt) {
+      SizeOfInt(TLI.SizeOfInt), IsErrnoFunctionCall(TLI.IsErrnoFunctionCall) {
   memcpy(AvailableArray, TLI.AvailableArray, sizeof(AvailableArray));
   VectorDescs = TLI.VectorDescs;
   ScalarDescs = TLI.ScalarDescs;
@@ -921,7 +976,7 @@ TargetLibraryInfoImpl::TargetLibraryInfoImpl(TargetLibraryInfoImpl &&TLI)
       ShouldExtI32Return(TLI.ShouldExtI32Return),
       ShouldSignExtI32Param(TLI.ShouldSignExtI32Param),
       ShouldSignExtI32Return(TLI.ShouldSignExtI32Return),
-      SizeOfInt(TLI.SizeOfInt) {
+      SizeOfInt(TLI.SizeOfInt), IsErrnoFunctionCall(TLI.IsErrnoFunctionCall) {
   std::move(std::begin(TLI.AvailableArray), std::end(TLI.AvailableArray),
             AvailableArray);
   VectorDescs = TLI.VectorDescs;
@@ -935,6 +990,7 @@ TargetLibraryInfoImpl &TargetLibraryInfoImpl::operator=(const TargetLibraryInfoI
   ShouldSignExtI32Param = TLI.ShouldSignExtI32Param;
   ShouldSignExtI32Return = TLI.ShouldSignExtI32Return;
   SizeOfInt = TLI.SizeOfInt;
+  IsErrnoFunctionCall = TLI.IsErrnoFunctionCall;
   memcpy(AvailableArray, TLI.AvailableArray, sizeof(AvailableArray));
   return *this;
 }
@@ -946,6 +1002,7 @@ TargetLibraryInfoImpl &TargetLibraryInfoImpl::operator=(TargetLibraryInfoImpl &&
   ShouldSignExtI32Param = TLI.ShouldSignExtI32Param;
   ShouldSignExtI32Return = TLI.ShouldSignExtI32Return;
   SizeOfInt = TLI.SizeOfInt;
+  IsErrnoFunctionCall = TLI.IsErrnoFunctionCall;
   std::move(std::begin(TLI.AvailableArray), std::end(TLI.AvailableArray),
             AvailableArray);
   return *this;
@@ -972,25 +1029,37 @@ buildIndexMap(const llvm::StringTable &StandardNames) {
   return Indices;
 }
 
-bool TargetLibraryInfoImpl::getLibFunc(StringRef funcName, LibFunc &F) const {
+LibFunc TargetLibraryInfoImpl::getLibFunc(StringRef funcName) const {
   funcName = sanitizeFunctionName(funcName);
   if (funcName.empty())
-    return false;
+    return NotLibFunc;
 
   static const DenseMap<StringRef, LibFunc> Indices =
       buildIndexMap(StandardNamesStrTable);
 
-  if (auto Loc = Indices.find(funcName); Loc != Indices.end()) {
-    F = Loc->second;
-    return true;
+  if (auto Loc = Indices.find(funcName); Loc != Indices.end())
+    return Loc->second;
+  return NotLibFunc;
+}
+
+// Return the address space of data pointers in the C library ABI of M's target.
+static unsigned getLibCallAddressSpace(const Module &M) {
+  const Triple &T = M.getTargetTriple();
+  if (T.isRISCV()) {
+    StringRef ABIName = M.getTargetABIFromMD();
+    // CHERI purecap uses the capability address space here. The globals,
+    // alloca and program address spaces are all set to it, so query one.
+    if (ABIName.starts_with("il32pc64") || ABIName.starts_with("l64pc128") ||
+        ABIName.starts_with("cheriot"))
+      return M.getDataLayout().getDefaultGlobalsAddressSpace();
   }
-  return false;
+  return 0;
 }
 
 // Return true if ArgTy matches Ty.
 
 static bool matchType(FuncArgTypeID ArgTy, const Type *Ty, unsigned IntBits,
-                      unsigned SizeTBits) {
+                      unsigned SizeTBits, const Module &M) {
   switch (ArgTy) {
   case Void:
     return Ty->isVoidTy();
@@ -1026,7 +1095,11 @@ static bool matchType(FuncArgTypeID ArgTy, const Type *Ty, unsigned IntBits,
   case Floating:
     return Ty->isFloatingPointTy();
   case Ptr:
-    return Ty->isPointerTy();
+    return Ty->isPointerTy() &&
+           Ty->getPointerAddressSpace() == getLibCallAddressSpace(M);
+  case FuncPtr:
+    return Ty->isPointerTy() && Ty->getPointerAddressSpace() ==
+                                    M.getDataLayout().getProgramAddressSpace();
   case Struct:
     return Ty->isStructTy();
   default:
@@ -1073,10 +1146,14 @@ static bool isValidProtoForSizeReturningNew(const FunctionType &FTy, LibFunc F,
   }
 
   auto &Context = M.getContext();
-  PointerType *PtrTy = PointerType::get(Context, 0);
-  StructType *SizedPtrTy = StructType::get(
-      Context, {PtrTy, Type::getIntNTy(Context, SizeTSizeBits)});
-  return FTy.getReturnType() == SizedPtrTy;
+  PointerType *PtrTy = PointerType::get(Context, getLibCallAddressSpace(M));
+  Type *SizeTTy = Type::getIntNTy(Context, SizeTSizeBits);
+  Type *RetTy = FTy.getReturnType();
+  // Return type struct __sized_ptr_t { void*, size_t } is lowered to
+  // { ptr, iN } on some targets (e.g. x86_64) and [2 x iN] on others (e.g.
+  // AArch64).
+  return RetTy == StructType::get(Context, {PtrTy, SizeTTy}) ||
+         RetTy == ArrayType::get(SizeTTy, 2);
 }
 
 bool TargetLibraryInfoImpl::isValidProtoForLibFunc(const FunctionType &FTy,
@@ -1105,8 +1182,10 @@ bool TargetLibraryInfoImpl::isValidProtoForLibFunc(const FunctionType &FTy,
 
     return false;
   }
-    // Special handling for the sincospi functions that return either
-    // a struct or vector:
+    // Special handling for the sincos and sincospi functions that return
+    // either a struct or vector:
+  case LibFunc_sincos_stret:
+  case LibFunc_sincosf_stret:
   case LibFunc_sincospi_stret:
   case LibFunc_sincospif_stret: {
     if (NumParams != 1)
@@ -1168,7 +1247,7 @@ bool TargetLibraryInfoImpl::isValidProtoForLibFunc(const FunctionType &FTy,
       if (Ty != LastTy)
         return false;
     } else {
-      if (!Ty || !matchType(TyID, Ty, IntBits, SizeTBits))
+      if (!Ty || !matchType(TyID, Ty, IntBits, SizeTBits, M))
         return false;
       LastTy = Ty;
     }
@@ -1188,35 +1267,34 @@ bool TargetLibraryInfoImpl::isValidProtoForLibFunc(const FunctionType &FTy,
   return Idx == NumParams + 1 && !FTy.isFunctionVarArg();
 }
 
-bool TargetLibraryInfoImpl::getLibFunc(const Function &FDecl,
-                                       LibFunc &F) const {
+LibFunc TargetLibraryInfoImpl::getLibFunc(const Function &FDecl) const {
   // Intrinsics don't overlap w/libcalls; if our module has a large number of
   // intrinsics, this ends up being an interesting compile time win since we
   // avoid string normalization and comparison.
-  if (FDecl.isIntrinsic()) return false;
+  if (FDecl.isIntrinsic())
+    return NotLibFunc;
 
   const Module *M = FDecl.getParent();
   assert(M && "Expecting FDecl to be connected to a Module.");
 
   if (FDecl.LibFuncCache == Function::UnknownLibFunc)
-    if (!getLibFunc(FDecl.getName(), FDecl.LibFuncCache))
-      FDecl.LibFuncCache = NotLibFunc;
+    FDecl.LibFuncCache = getLibFunc(FDecl.getName());
 
   if (FDecl.LibFuncCache == NotLibFunc)
-    return false;
+    return NotLibFunc;
 
-  F = FDecl.LibFuncCache;
-  return isValidProtoForLibFunc(*FDecl.getFunctionType(), F, *M);
+  if (!isValidProtoForLibFunc(*FDecl.getFunctionType(), FDecl.LibFuncCache, *M))
+    return NotLibFunc;
+
+  return FDecl.LibFuncCache;
 }
 
-bool TargetLibraryInfoImpl::getLibFunc(unsigned int Opcode, Type *Ty,
-                                       LibFunc &F) const {
+LibFunc TargetLibraryInfoImpl::getLibFunc(unsigned int Opcode, Type *Ty) const {
   // Must be a frem instruction with float or double arguments.
   if (Opcode != Instruction::FRem || (!Ty->isDoubleTy() && !Ty->isFloatTy()))
-    return false;
+    return NotLibFunc;
 
-  F = Ty->isDoubleTy() ? LibFunc_fmod : LibFunc_fmodf;
-  return true;
+  return Ty->isDoubleTy() ? LibFunc_fmod : LibFunc_fmodf;
 }
 
 void TargetLibraryInfoImpl::disableAllFunctions() {
@@ -1228,14 +1306,20 @@ static bool compareByScalarFnName(const VecDesc &LHS, const VecDesc &RHS) {
 }
 
 static bool compareByVectorFnName(const VecDesc &LHS, const VecDesc &RHS) {
-  return LHS.getVectorFnName() < RHS.getVectorFnName();
+  return std::pair(LHS.getVectorFnName(), LHS.getScalarFnName()) <
+         std::pair(RHS.getVectorFnName(), RHS.getScalarFnName());
 }
 
 static bool compareWithScalarFnName(const VecDesc &LHS, StringRef S) {
   return LHS.getScalarFnName() < S;
 }
 
-void TargetLibraryInfoImpl::addVectorizableFunctions(ArrayRef<VecDesc> Fns) {
+static bool compareWithVectorFnName(const VecDesc &LHS, StringRef S) {
+  return LHS.getVectorFnName() < S;
+}
+
+void TargetLibraryInfoImpl::addVectorizableFunctions(
+    EnumStrings<VecDescData, 3> Fns) {
   llvm::append_range(VectorDescs, Fns);
   llvm::sort(VectorDescs, compareByScalarFnName);
 
@@ -1243,89 +1327,111 @@ void TargetLibraryInfoImpl::addVectorizableFunctions(ArrayRef<VecDesc> Fns) {
   llvm::sort(ScalarDescs, compareByVectorFnName);
 }
 
-static const VecDesc VecFuncs_Accelerate[] = {
+// The VecDesc tables should be constant-initialized and not contain any
+// pointers to avoid startup cost through global ctors or dynamic relocations.
+constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_Accelerate[] = {
 #define TLI_DEFINE_ACCELERATE_VECFUNCS
 #include "llvm/Analysis/VecFuncs.def"
 #undef TLI_DEFINE_ACCELERATE_VECFUNCS
 };
+constexpr auto VecFuncs_Accelerate = BUILD_ENUM_STRINGS(VecFuncDefs_Accelerate);
 
-static const VecDesc VecFuncs_DarwinLibSystemM[] = {
+constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_DarwinLibSystemM[] = {
 #define TLI_DEFINE_DARWIN_LIBSYSTEM_M_VECFUNCS
 #include "llvm/Analysis/VecFuncs.def"
 #undef TLI_DEFINE_DARWIN_LIBSYSTEM_M_VECFUNCS
 };
+constexpr auto VecFuncs_DarwinLibSystemM =
+    BUILD_ENUM_STRINGS(VecFuncDefs_DarwinLibSystemM);
 
-static const VecDesc VecFuncs_LIBMVEC_X86[] = {
+constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_LIBMVEC_X86[] = {
 #define TLI_DEFINE_LIBMVEC_X86_VECFUNCS
 #include "llvm/Analysis/VecFuncs.def"
 #undef TLI_DEFINE_LIBMVEC_X86_VECFUNCS
 };
+constexpr auto VecFuncs_LIBMVEC_X86 =
+    BUILD_ENUM_STRINGS(VecFuncDefs_LIBMVEC_X86);
 
-static const VecDesc VecFuncs_LIBMVEC_AARCH64[] = {
+constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_LIBMVEC_AARCH64[] = {
 #define TLI_DEFINE_LIBMVEC_AARCH64_VECFUNCS
 #define TLI_DEFINE_VECFUNC(SCAL, VEC, VF, MASK, VABI_PREFIX, CC)               \
-  {SCAL, VEC, VF, MASK, VABI_PREFIX, CC},
+  {{SCAL, VEC, VABI_PREFIX}, {VF, MASK, CC}},
 #include "llvm/Analysis/VecFuncs.def"
 #undef TLI_DEFINE_LIBMVEC_AARCH64_VECFUNCS
 };
+constexpr auto VecFuncs_LIBMVEC_AARCH64 =
+    BUILD_ENUM_STRINGS(VecFuncDefs_LIBMVEC_AARCH64);
 
-static const VecDesc VecFuncs_MASSV[] = {
+constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_MASSV[] = {
 #define TLI_DEFINE_MASSV_VECFUNCS
 #include "llvm/Analysis/VecFuncs.def"
 #undef TLI_DEFINE_MASSV_VECFUNCS
 };
+constexpr auto VecFuncs_MASSV = BUILD_ENUM_STRINGS(VecFuncDefs_MASSV);
 
-static const VecDesc VecFuncs_SVML[] = {
+constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_SVML[] = {
 #define TLI_DEFINE_SVML_VECFUNCS
 #include "llvm/Analysis/VecFuncs.def"
 #undef TLI_DEFINE_SVML_VECFUNCS
 };
+constexpr auto VecFuncs_SVML = BUILD_ENUM_STRINGS(VecFuncDefs_SVML);
 
-static const VecDesc VecFuncs_SLEEFGNUABI_VF2[] = {
+constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_SLEEFGNUABI_VF2[] = {
 #define TLI_DEFINE_SLEEFGNUABI_VF2_VECFUNCS
 #define TLI_DEFINE_VECFUNC(SCAL, VEC, VF, VABI_PREFIX)                         \
-  {SCAL, VEC, VF, /* MASK = */ false, VABI_PREFIX, /* CC = */ std::nullopt},
+  {{SCAL, VEC, VABI_PREFIX}, {VF, /*MASK=*/false, /*CC=*/std::nullopt}},
 #include "llvm/Analysis/VecFuncs.def"
 #undef TLI_DEFINE_SLEEFGNUABI_VF2_VECFUNCS
 };
-static const VecDesc VecFuncs_SLEEFGNUABI_VF4[] = {
+constexpr auto VecFuncs_SLEEFGNUABI_VF2 =
+    BUILD_ENUM_STRINGS(VecFuncDefs_SLEEFGNUABI_VF2);
+constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_SLEEFGNUABI_VF4[] = {
 #define TLI_DEFINE_SLEEFGNUABI_VF4_VECFUNCS
 #define TLI_DEFINE_VECFUNC(SCAL, VEC, VF, VABI_PREFIX)                         \
-  {SCAL, VEC, VF, /* MASK = */ false, VABI_PREFIX, /* CC = */ std::nullopt},
+  {{SCAL, VEC, VABI_PREFIX}, {VF, /*MASK=*/false, /*CC=*/std::nullopt}},
 #include "llvm/Analysis/VecFuncs.def"
 #undef TLI_DEFINE_SLEEFGNUABI_VF4_VECFUNCS
 };
-static const VecDesc VecFuncs_SLEEFGNUABI_VFScalable[] = {
+constexpr auto VecFuncs_SLEEFGNUABI_VF4 =
+    BUILD_ENUM_STRINGS(VecFuncDefs_SLEEFGNUABI_VF4);
+constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_SLEEFGNUABI_VFScalable[] = {
 #define TLI_DEFINE_SLEEFGNUABI_SCALABLE_VECFUNCS
 #define TLI_DEFINE_VECFUNC(SCAL, VEC, VF, MASK, VABI_PREFIX)                   \
-  {SCAL, VEC, VF, MASK, VABI_PREFIX, /* CC = */ std::nullopt},
+  {{SCAL, VEC, VABI_PREFIX}, {VF, MASK, /*CC=*/std::nullopt}},
 #include "llvm/Analysis/VecFuncs.def"
 #undef TLI_DEFINE_SLEEFGNUABI_SCALABLE_VECFUNCS
 };
+constexpr auto VecFuncs_SLEEFGNUABI_VFScalable =
+    BUILD_ENUM_STRINGS(VecFuncDefs_SLEEFGNUABI_VFScalable);
 
-static const VecDesc VecFuncs_SLEEFGNUABI_VFScalableRISCV[] = {
+constexpr EnumStringDef<VecDescData, 3>
+    VecFuncDefs_SLEEFGNUABI_VFScalableRISCV[] = {
 #define TLI_DEFINE_SLEEFGNUABI_SCALABLE_VECFUNCS_RISCV
 #define TLI_DEFINE_VECFUNC(SCAL, VEC, VF, MASK, VABI_PREFIX)                   \
-  {SCAL, VEC, VF, MASK, VABI_PREFIX, /* CC = */ std::nullopt},
+  {{SCAL, VEC, VABI_PREFIX}, {VF, MASK, /*CC=*/std::nullopt}},
 #include "llvm/Analysis/VecFuncs.def"
 #undef TLI_DEFINE_SLEEFGNUABI_SCALABLE_VECFUNCS_RISCV
 };
+constexpr auto VecFuncs_SLEEFGNUABI_VFScalableRISCV =
+    BUILD_ENUM_STRINGS(VecFuncDefs_SLEEFGNUABI_VFScalableRISCV);
 
-static const VecDesc VecFuncs_ArmPL[] = {
+constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_ArmPL[] = {
 #define TLI_DEFINE_ARMPL_VECFUNCS
 #define TLI_DEFINE_VECFUNC(SCAL, VEC, VF, MASK, VABI_PREFIX, CC)               \
-  {SCAL, VEC, VF, MASK, VABI_PREFIX, CC},
+  {{SCAL, VEC, VABI_PREFIX}, {VF, MASK, CC}},
 #include "llvm/Analysis/VecFuncs.def"
 #undef TLI_DEFINE_ARMPL_VECFUNCS
 };
+constexpr auto VecFuncs_ArmPL = BUILD_ENUM_STRINGS(VecFuncDefs_ArmPL);
 
-const VecDesc VecFuncs_AMDLIBM[] = {
+constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_AMDLIBM[] = {
 #define TLI_DEFINE_AMDLIBM_VECFUNCS
 #define TLI_DEFINE_VECFUNC(SCAL, VEC, VF, MASK, VABI_PREFIX)                   \
-  {SCAL, VEC, VF, MASK, VABI_PREFIX, /* CC = */ std::nullopt},
+  {{SCAL, VEC, VABI_PREFIX}, {VF, MASK, /*CC=*/std::nullopt}},
 #include "llvm/Analysis/VecFuncs.def"
 #undef TLI_DEFINE_AMDLIBM_VECFUNCS
 };
+constexpr auto VecFuncs_AMDLIBM = BUILD_ENUM_STRINGS(VecFuncDefs_AMDLIBM);
 
 void TargetLibraryInfoImpl::addVectorizableFunctionsFromVecLib(
     enum VectorLibrary VecLib, const llvm::Triple &TargetTriple) {
@@ -1432,18 +1538,87 @@ TargetLibraryInfoImpl::getVectorMappingInfo(StringRef F, const ElementCount &VF,
   return nullptr;
 }
 
+const VecDesc *
+TargetLibraryInfo::getScalarizedMappingInfo(const CallBase &CB) const {
+  const std::vector<VecDesc> &ScalarDescs = Impl->ScalarDescs;
+  if (ScalarDescs.empty())
+    return nullptr;
+  FunctionType *FTy = CB.getFunctionType();
+  if (FTy->isVarArg() || FTy->getNumParams() == 0)
+    return nullptr;
+  auto *VecTy = dyn_cast<FixedVectorType>(FTy->getParamType(0));
+  if (!VecTy)
+    return nullptr;
+  const Function *Callee = CB.getCalledFunction();
+  if (!Callee || Callee->isIntrinsic() || Callee->hasLocalLinkage() ||
+      CB.getCallingConv() != Callee->getCallingConv() || CB.isNoBuiltin())
+    return nullptr;
+  StringRef F = sanitizeFunctionName(Callee->getName());
+  if (F.empty())
+    return nullptr;
+  std::vector<VecDesc>::const_iterator I =
+      llvm::lower_bound(ScalarDescs, F, compareWithVectorFnName);
+  if (I == ScalarDescs.end() || I->getVectorFnName() != F)
+    return nullptr;
+  // The result is void, the vector or the structure of vectors, the remaining
+  // arguments are the vectors or the scalars.
+  Type *RetTy = FTy->getReturnType();
+  bool ValidReturnTy = RetTy->isVoidTy() ||
+                       (isVectorizedTy(RetTy) &&
+                        getVectorizedTypeVF(RetTy) == VecTy->getElementCount());
+  bool ValidParamTys = all_of(drop_begin(FTy->params()), [](Type *Ty) {
+    return isa<FixedVectorType>(Ty) || VectorType::isValidElementType(Ty);
+  });
+  if (!ValidReturnTy || !ValidParamTys)
+    return nullptr;
+  // ABI-altering parameter attributes change the call convention and memory
+  // semantics of the vector function.
+  if (any_of(seq<unsigned>(FTy->getNumParams()), [&](unsigned Idx) {
+        return CB.isPassPointeeByValueArgument(Idx) ||
+               CB.paramHasAttr(Idx, Attribute::ByRef) ||
+               CB.paramHasAttr(Idx, Attribute::StructRet) ||
+               CB.paramHasAttr(Idx, Attribute::Nest) ||
+               CB.paramHasAttr(Idx, Attribute::SwiftSelf) ||
+               CB.paramHasAttr(Idx, Attribute::SwiftError) ||
+               CB.paramHasAttr(Idx, Attribute::SwiftAsync);
+      }))
+    return nullptr;
+  // The scalarized call must match the prototypes of all the library functions,
+  // mapped to the vector function. Only they validate the types of the call.
+  // None of them may be disabled for the caller and one must be available.
+  FunctionType *ScalarFTy = nullptr;
+  const VecDesc *VD = nullptr;
+  for (; I != ScalarDescs.end() && I->getVectorFnName() == F; ++I) {
+    if (I->isMasked() ||
+        I->getVectorizationFactor() != VecTy->getElementCount() ||
+        I->getCallingConv().value_or(CallingConv::C) != CB.getCallingConv())
+      return nullptr;
+    LibFunc LF = getLibFunc(I->getScalarFnName());
+    if (LF == NotLibFunc)
+      continue;
+    if (!ScalarFTy)
+      ScalarFTy = toScalarizedFunctionTy(FTy);
+    if (OverrideAsUnavailable[LF] ||
+        !isValidProtoForLibFunc(*ScalarFTy, LF, *Callee->getParent()))
+      return nullptr;
+    if (has(LF))
+      VD = &*I;
+  }
+  if (!VD)
+    return nullptr;
+  // The call must match the prototype of the vector function.
+  std::optional<VFInfo> Info = VFABI::tryDemangleForVFABI(
+      VD->getVectorFunctionABIVariantString(), ScalarFTy);
+  if (!Info || VFABI::createFunctionType(*Info, ScalarFTy) != FTy)
+    return nullptr;
+  return VD;
+}
+
 TargetLibraryInfo TargetLibraryAnalysis::run(const Function &F,
                                              FunctionAnalysisManager &) {
   if (!BaselineInfoImpl)
     BaselineInfoImpl = TargetLibraryInfoImpl(F.getParent()->getTargetTriple());
   return TargetLibraryInfo(*BaselineInfoImpl, &F);
-}
-
-unsigned TargetLibraryInfoImpl::getWCharSize(const Module &M) const {
-  if (auto *ShortWChar = cast_or_null<ConstantAsMetadata>(
-      M.getModuleFlag("wchar_size")))
-    return cast<ConstantInt>(ShortWChar->getValue())->getZExtValue();
-  return Triple(M.getTargetTriple()).getDefaultWCharSize();
 }
 
 unsigned TargetLibraryInfoImpl::getSizeTSize(const Module &M) const {

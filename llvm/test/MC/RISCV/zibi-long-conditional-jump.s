@@ -1,8 +1,8 @@
-# RUN: llvm-mc -filetype=obj --mattr=+experimental-zibi -triple=riscv32 %s \
-# RUN:     | llvm-objdump --mattr=+experimental-zibi -d -M no-aliases - \
+# RUN: llvm-mc -filetype=obj --mattr=+zibi -triple=riscv32 %s \
+# RUN:     | llvm-objdump --mattr=+zibi -d -M no-aliases - \
 # RUN:     | FileCheck --check-prefix=CHECK-INST %s
-# RUN: llvm-mc -filetype=obj -triple=riscv32 -mattr=+relax,+experimental-zibi %s \
-# RUN:     | llvm-objdump --mattr=+experimental-zibi -dr -M no-aliases - \
+# RUN: llvm-mc -filetype=obj -triple=riscv32 -mattr=+relax,+zibi %s \
+# RUN:     | llvm-objdump --mattr=+zibi -dr -M no-aliases - \
 # RUN:     | FileCheck --check-prefix=CHECK-INST-RELAX %s
 
 # Tests that are forward in range.
@@ -60,7 +60,8 @@ bnei_in_range_backward:
 # CHECK-INST-NEXT:  jal zero, {{.*}}
 
 # CHECK-INST-RELAX-LABEL: beqi_out_of_range_forward
-# CHECK-INST-RELAX:       bnei a0, 0xa, {{.*}}+0x8
+# CHECK-INST-RELAX:       bnei a0, 0xa, {{.*}}
+# CHECK-INST-RELAX-NEXT:  R_RISCV_BRANCH .L0 {{$}}
 # CHECK-INST-RELAX-NEXT:  jal zero, {{.*}}
 beqi_out_of_range_forward:
    beqi a0, 10, .L5
@@ -73,7 +74,8 @@ beqi_out_of_range_forward:
 # CHECK-INST-NEXT:  jal zero, {{.*}}
 
 # CHECK-INST-RELAX-LABEL: bnei_out_of_range_forward
-# CHECK-INST-RELAX:       beqi a0, 0xa, {{.*}}+0x8
+# CHECK-INST-RELAX:       beqi a0, 0xa, {{.*}}
+# CHECK-INST-RELAX-NEXT:  R_RISCV_BRANCH .L0 {{$}}
 # CHECK-INST-RELAX-NEXT:  jal zero, {{.*}}
 bnei_out_of_range_forward:
    bnei a0, 10, .L6
@@ -88,7 +90,8 @@ bnei_out_of_range_forward:
 # CHECK-INST-NEXT:  jal zero, {{.*}}
 
 # CHECK-INST-RELAX-LABEL: beqi_out_of_range_backward
-# CHECK-INST-RELAX:       bnei a0, 0xa, {{.*}}+0x1458
+# CHECK-INST-RELAX:       bnei a0, 0xa, {{.*}}
+# CHECK-INST-RELAX-NEXT:  R_RISCV_BRANCH .L0 {{$}}
 # CHECK-INST-RELAX-NEXT:  jal zero, {{.*}}
 beqi_out_of_range_backward:
 .L7:
@@ -101,7 +104,8 @@ beqi_out_of_range_backward:
 # CHECK-INST-NEXT:  jal zero, {{.*}}
 
 # CHECK-INST-RELAX-LABEL: bnei_out_of_range_backward
-# CHECK-INST-RELAX:       beqi a0, 0xa, {{.*}}+0x1458
+# CHECK-INST-RELAX:       beqi a0, 0xa, {{.*}}
+# CHECK-INST-RELAX-NEXT:  R_RISCV_BRANCH .L0 {{$}}
 # CHECK-INST-RELAX-NEXT:  jal zero, {{.*}}
 bnei_out_of_range_backward:
 .L8:

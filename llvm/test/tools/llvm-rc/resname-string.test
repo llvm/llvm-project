@@ -3,3 +3,5 @@
 
 ; CHECK: Resource name (string): STRINGNAME
 ; CHECK: Resource name (string): NAME-WITH-DASHES/AND/SLASHES
+; CHECK: Resource name (string): LIBC++.DLL
+; CHECK: Resource name (string): A+B.BIN

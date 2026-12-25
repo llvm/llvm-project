@@ -66,3 +66,148 @@ bb11:                                             ; preds = %bb11, %bb6
   %tmp24 = icmp eq i64 %tmp23, %tmp7
   br i1 %tmp24, label %bb8, label %bb11
 }
+
+; Logical or selects with branch weights feeding a branch. With CR bits, jumps
+; are expensive on PowerPC, so SelectionDAGBuilder does not split a branch on a
+; logical or: it combines the conditions with cror, and PPCReduceCRLogicals may
+; split the branch later.
+
+define i64 @logical_or_br(i64 %gas, ptr %m, i64 %n) nounwind {
+; CHECK-LABEL: logical_or_br:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ld 6, 0(4)
+; CHECK-NEXT:    addi 6, 6, 32
+; CHECK-NEXT:    cmpld 5, 6
+; CHECK-NEXT:    bgt 0, .LBB1_3
+; CHECK-NEXT:  # %bb.1: # %select.false
+; CHECK-NEXT:    ld 7, 8(4)
+; CHECK-NEXT:    cmpld 6, 7
+; CHECK-NEXT:    bc 12, 1, .LBB1_4
+; CHECK-NEXT:  # %bb.2: # %fast
+; CHECK-NEXT:    addi 3, 3, -3
+; CHECK-NEXT:    std 6, 0(4)
+; CHECK-NEXT:    blr
+; CHECK-NEXT:  .LBB1_3:
+; CHECK-NEXT:  .LBB1_4: # %slow
+; CHECK-NEXT:    sub 3, 3, 5
+; CHECK-NEXT:    blr
+  %size = load i64, ptr %m, align 8
+  %s = add i64 %size, 32
+  %c1 = icmp ugt i64 %n, %s
+  %capp = getelementptr inbounds nuw i8, ptr %m, i64 8
+  %cap = load i64, ptr %capp, align 8
+  %c2 = icmp ugt i64 %s, %cap
+  %or = select i1 %c1, i1 true, i1 %c2, !prof !0
+  br i1 %or, label %slow, label %fast, !prof !0
+
+common.ret:
+  %common.ret.op = phi i64 [ %r, %fast ], [ %t, %slow ]
+  ret i64 %common.ret.op
+
+fast:
+  store i64 %s, ptr %m, align 8
+  %r = add nsw i64 %gas, -3
+  br label %common.ret
+
+slow:
+  %t = sub i64 %gas, %n
+  br label %common.ret
+}
+
+define i64 @logical_or3_br(i64 %gas, ptr %m, i64 %n, i64 %k) nounwind {
+; CHECK-LABEL: logical_or3_br:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ld 7, 0(4)
+; CHECK-NEXT:    addi 7, 7, 32
+; CHECK-NEXT:    cmpld 5, 7
+; CHECK-NEXT:    bgt 0, .LBB2_3
+; CHECK-NEXT:  # %bb.1: # %select.false
+; CHECK-NEXT:    ld 8, 8(4)
+; CHECK-NEXT:    cmpld 7, 8
+; CHECK-NEXT:    cmpld 1, 6, 7
+; CHECK-NEXT:    cror 20, 5, 1
+; CHECK-NEXT:    bc 12, 20, .LBB2_4
+; CHECK-NEXT:  .LBB2_2: # %fast
+; CHECK-NEXT:    addi 3, 3, -3
+; CHECK-NEXT:    std 7, 0(4)
+; CHECK-NEXT:    blr
+; CHECK-NEXT:  .LBB2_3:
+; CHECK-NEXT:    creqv 1, 1, 1
+; CHECK-NEXT:    cmpld 1, 6, 7
+; CHECK-NEXT:    cror 20, 5, 1
+; CHECK-NEXT:    bc 4, 20, .LBB2_2
+; CHECK-NEXT:  .LBB2_4: # %slow
+; CHECK-NEXT:    sub 3, 3, 5
+; CHECK-NEXT:    blr
+  %size = load i64, ptr %m, align 8
+  %s = add i64 %size, 32
+  %c1 = icmp ugt i64 %n, %s
+  %capp = getelementptr inbounds nuw i8, ptr %m, i64 8
+  %cap = load i64, ptr %capp, align 8
+  %c2 = icmp ugt i64 %s, %cap
+  %or = select i1 %c1, i1 true, i1 %c2, !prof !0
+  %c3 = icmp ugt i64 %k, %s
+  %or3 = or i1 %c3, %or
+  br i1 %or3, label %slow, label %fast, !prof !0
+
+common.ret:
+  %common.ret.op = phi i64 [ %r, %fast ], [ %t, %slow ]
+  ret i64 %common.ret.op
+
+fast:
+  store i64 %s, ptr %m, align 8
+  %r = add nsw i64 %gas, -3
+  br label %common.ret
+
+slow:
+  %t = sub i64 %gas, %n
+  br label %common.ret
+}
+
+; PowerPC does not support a select of vectors on a scalar condition, so it is
+; expanded even with two constant operands and no branch weights.
+define <4 x i32> @select_vector_consts(i32 %a) nounwind {
+; CHECK-LABEL: select_vector_consts:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    cmplwi 3, 10
+; CHECK-NEXT:    ble 0, .LBB3_2
+; CHECK-NEXT:  # %bb.1:
+; CHECK-NEXT:    addis 3, 2, .LCPI3_0@toc@ha
+; CHECK-NEXT:    addi 3, 3, .LCPI3_0@toc@l
+; CHECK-NEXT:    lxv 34, 0(3)
+; CHECK-NEXT:    blr
+; CHECK-NEXT:  .LBB3_2: # %select.false
+; CHECK-NEXT:    xxlxor 34, 34, 34
+; CHECK-NEXT:    blr
+entry:
+  %c = icmp ugt i32 %a, 10
+  %s = select i1 %c, <4 x i32> <i32 1, i32 2, i32 3, i32 4>, <4 x i32> zeroinitializer
+  ret <4 x i32> %s
+}
+
+; A logical and comes before a select of vectors on the same condition.
+define <4 x i32> @logical_and_then_vector_select(i32 %a, i1 %b, <4 x i32> %v, <4 x i32> %w, ptr %o) nounwind {
+; CHECK-LABEL: logical_and_then_vector_select:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    clrldi 5, 3, 32
+; CHECK-NEXT:    li 6, 10
+; CHECK-NEXT:    cmplwi 3, 10
+; CHECK-NEXT:    clrldi 3, 4, 63
+; CHECK-NEXT:    sub 5, 6, 5
+; CHECK-NEXT:    rldicl 5, 5, 1, 63
+; CHECK-NEXT:    and 3, 5, 3
+; CHECK-NEXT:    bc 12, 1, .LBB4_2
+; CHECK-NEXT:  # %bb.1: # %entry
+; CHECK-NEXT:    vmr 2, 3
+; CHECK-NEXT:  .LBB4_2: # %entry
+; CHECK-NEXT:    stb 3, 0(9)
+; CHECK-NEXT:    blr
+entry:
+  %c = icmp ugt i32 %a, 10
+  %and = select i1 %c, i1 %b, i1 false
+  %s = select i1 %c, <4 x i32> %v, <4 x i32> %w
+  store i1 %and, ptr %o
+  ret <4 x i32> %s
+}
+
+!0 = !{!"branch_weights", i32 1, i32 100}

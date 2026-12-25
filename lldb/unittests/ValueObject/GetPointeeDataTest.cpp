@@ -57,7 +57,8 @@ struct SentinelProcess : Process {
   Status DoDestroy() override { return {}; }
   void RefreshStateAfterStop() override {}
   bool DoUpdateThreadList(ThreadList &, ThreadList &) override { return false; }
-  size_t DoReadMemory(addr_t, void *buf, size_t size, Status &error) override {
+  size_t DoReadMemory(const ProcessAddress &, void *buf, size_t size,
+                      Status &error) override {
     if (fail_reads) {
       error = Status::FromErrorString("no live memory at this address");
       return 0;
@@ -151,8 +152,7 @@ Sections:
                            endian::InlHostByteOrder(), sizeof(void *));
     ExecutionContext exe_ctx(process_sp);
     ValueObjectSP ptr_sp = ValueObjectConstResult::Create(
-        exe_ctx.GetBestExecutionContextScope(), int_ptr_type, ConstString("p"),
-        ptr_data);
+        exe_ctx.GetBestExecutionContextScope(), int_ptr_type, "p", ptr_data);
     ASSERT_TRUE(ptr_sp);
 
     // Read four ints (item_count > 1) through GetPointeeData.

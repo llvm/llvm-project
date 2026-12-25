@@ -41,22 +41,23 @@ namespace CodeGen {
 
 /// Abstract information about a function or function prototype.
 class CGCalleeInfo {
-  /// The function prototype of the callee.
-  const FunctionProtoType *CalleeProtoTy;
+  /// The function type of the callee.
+  const FunctionType *CalleeFunctionTy;
   /// The function declaration of the callee.
   GlobalDecl CalleeDecl;
 
 public:
-  explicit CGCalleeInfo() : CalleeProtoTy(nullptr) {}
-  CGCalleeInfo(const FunctionProtoType *calleeProtoTy, GlobalDecl calleeDecl)
-      : CalleeProtoTy(calleeProtoTy), CalleeDecl(calleeDecl) {}
-  CGCalleeInfo(const FunctionProtoType *calleeProtoTy)
-      : CalleeProtoTy(calleeProtoTy) {}
+  explicit CGCalleeInfo() : CalleeFunctionTy(nullptr) {}
+  CGCalleeInfo(const FunctionType *calleeFunctionTy, GlobalDecl calleeDecl)
+      : CalleeFunctionTy(calleeFunctionTy), CalleeDecl(calleeDecl) {}
+  CGCalleeInfo(const FunctionType *calleeFunctionTy)
+      : CalleeFunctionTy(calleeFunctionTy) {}
   CGCalleeInfo(GlobalDecl calleeDecl)
-      : CalleeProtoTy(nullptr), CalleeDecl(calleeDecl) {}
+      : CalleeFunctionTy(nullptr), CalleeDecl(calleeDecl) {}
 
+  const FunctionType *getCalleeFunctionType() const { return CalleeFunctionTy; }
   const FunctionProtoType *getCalleeFunctionProtoType() const {
-    return CalleeProtoTy;
+    return dyn_cast_or_null<FunctionProtoType>(CalleeFunctionTy);
   }
   const GlobalDecl getCalleeDecl() const { return CalleeDecl; }
 };
@@ -412,7 +413,10 @@ enum class FnInfoOpts {
   IsInstanceMethod = 1 << 0,
   IsChainCall = 1 << 1,
   IsDelegateCall = 1 << 2,
-  LLVM_MARK_AS_BITMASK_ENUM(/*LargestValue=*/IsDelegateCall)
+  // ABIInfoFD describes the function being arranged rather than the caller, so
+  // its parameter attributes may affect ABI classification.
+  IsFunctionDeclaration = 1 << 3,
+  LLVM_MARK_AS_BITMASK_ENUM(/*LargestValue=*/IsFunctionDeclaration)
 };
 
 struct DisableDebugLocationUpdates {

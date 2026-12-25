@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "RISCV.h"
-#include "../Clang.h"
 #include "clang/Basic/DiagnosticDriver.h"
 #include "clang/Driver/CommonArgs.h"
 #include "clang/Driver/Driver.h"
@@ -176,6 +175,14 @@ void riscv::getRISCVTargetFeatures(const Driver &D, const llvm::Triple &Triple,
     }
   } else if (CPUFastVectorUnaligned || Triple.isAndroid()) {
     Features.push_back("+unaligned-vector-mem");
+  }
+
+  if (const Arg *A = Args.getLastArg(options::OPT_mfix_sifive_mal_9174,
+                                     options::OPT_mno_fix_sifive_mal_9174)) {
+    if (A->getOption().matches(options::OPT_mfix_sifive_mal_9174))
+      Features.push_back("+fix-sifive-mal-9174");
+    else
+      Features.push_back("-fix-sifive-mal-9174");
   }
 
   if (Triple.isRISCV32()) {
@@ -457,14 +464,20 @@ riscv::getRISCVTuneCPU(const Driver &D, const llvm::opt::ArgList &Args,
     TuneCPU = TuneCPU.slice(0, Idx);
   }
 
-  if (!TuneFeatures || TFString.empty())
-    return TuneCPU;
-  if (auto E = llvm::RISCV::parseTuneFeatureString(TuneCPU, TFString,
-                                                   *TuneFeatures)) {
-    D.Diag(diag::err_drv_invalid_riscv_mtune_string)
-        << 1 << TFString << llvm::toString(std::move(E));
-    return std::nullopt;
+  if (TuneFeatures && !TFString.empty()) {
+    if (auto E = llvm::RISCV::parseTuneFeatureString(TuneCPU, TFString,
+                                                     *TuneFeatures)) {
+      D.Diag(diag::err_drv_invalid_riscv_mtune_string)
+          << 1 << TFString << llvm::toString(std::move(E));
+      return std::nullopt;
+    }
   }
+
+  // Apply -mtune=native after applying features. Not all features apply to
+  // all CPUs so an -mtune=native:<feature> may fail depending on what the
+  // native was expanded to.
+  if (TuneCPU == "native")
+    TuneCPU = llvm::sys::getHostCPUName();
 
   return TuneCPU;
 }

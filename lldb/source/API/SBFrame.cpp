@@ -268,8 +268,14 @@ lldb::addr_t SBFrame::GetCFA() const {
     return LLDB_INVALID_ADDRESS;
   }
 
-  if (StackFrame *frame = exe_ctx->GetFramePtr())
-    return frame->GetStackID().GetCallFrameAddressWithoutMetadata();
+  if (StackFrame *frame = exe_ctx->GetFramePtr()) {
+    const StackID &id = frame->GetStackID();
+    // A tail call frame's StackID borrows the CFA of the frame that replaced
+    // it.
+    if (id.GetTailCallDepth())
+      return LLDB_INVALID_ADDRESS;
+    return id.GetCallFrameAddressWithoutMetadata();
+  }
   return LLDB_INVALID_ADDRESS;
 }
 
@@ -365,8 +371,7 @@ void SBFrame::Clear() {
   m_opaque_sp->Clear();
 }
 
-lldb::SBValue SBFrame::GetValueForVariablePath(const char *var_path,
-                                               lldb::DILMode mode) {
+lldb::SBValue SBFrame::GetValueForVariablePath(const char *var_path) {
   LLDB_INSTRUMENT_VA(this, var_path);
 
   SBValue sb_value;
@@ -380,15 +385,63 @@ lldb::SBValue SBFrame::GetValueForVariablePath(const char *var_path,
   if (StackFrame *frame = exe_ctx->GetFramePtr()) {
     lldb::DynamicValueType use_dynamic =
         frame->CalculateTarget()->GetPreferDynamicValue();
-    sb_value = GetValueForVariablePath(var_path, use_dynamic, mode);
+    sb_value = GetValueForVariablePath(var_path, use_dynamic);
   }
   return sb_value;
 }
 
 lldb::SBValue SBFrame::GetValueForVariablePath(const char *var_path,
-                                               DynamicValueType use_dynamic,
-                                               lldb::DILMode mode) {
+                                               DynamicValueType use_dynamic) {
   LLDB_INSTRUMENT_VA(this, var_path, use_dynamic);
+
+  SBValue sb_value;
+  if (var_path == nullptr || var_path[0] == '\0') {
+    return sb_value;
+  }
+
+  llvm::Expected<StoppedExecutionContext> exe_ctx =
+      GetStoppedExecutionContext(m_opaque_sp);
+  if (!exe_ctx) {
+    LLDB_LOG_ERROR(GetLog(LLDBLog::API), exe_ctx.takeError(), "{0}");
+    return sb_value;
+  }
+
+  if (StackFrame *frame = exe_ctx->GetFramePtr()) {
+    VariableSP var_sp;
+    Status error;
+    ValueObjectSP value_sp(frame->GetValueForVariableExpressionPath(
+        var_path, eNoDynamicValues,
+        StackFrame::eExpressionPathOptionCheckPtrVsMember |
+            StackFrame::eExpressionPathOptionsAllowDirectIVarAccess,
+        var_sp, error, lldb::eDILModeFull));
+    sb_value.SetSP(value_sp, use_dynamic);
+  }
+  return sb_value;
+}
+
+lldb::SBValue SBFrame::GetValueForVariablePathWithMode(const char *var_path,
+                                                       lldb::DILMode mode) {
+  LLDB_INSTRUMENT_VA(this, var_path, mode);
+
+  SBValue sb_value;
+  llvm::Expected<StoppedExecutionContext> exe_ctx =
+      GetStoppedExecutionContext(m_opaque_sp);
+  if (!exe_ctx) {
+    LLDB_LOG_ERROR(GetLog(LLDBLog::API), exe_ctx.takeError(), "{0}");
+    return sb_value;
+  }
+
+  if (StackFrame *frame = exe_ctx->GetFramePtr()) {
+    lldb::DynamicValueType use_dynamic =
+        frame->CalculateTarget()->GetPreferDynamicValue();
+    sb_value = GetValueForVariablePathWithMode(var_path, mode, use_dynamic);
+  }
+  return sb_value;
+}
+
+lldb::SBValue SBFrame::GetValueForVariablePathWithMode(
+    const char *var_path, lldb::DILMode mode, DynamicValueType use_dynamic) {
+  LLDB_INSTRUMENT_VA(this, var_path, mode, use_dynamic);
 
   SBValue sb_value;
   if (var_path == nullptr || var_path[0] == '\0') {
@@ -569,9 +622,8 @@ SBValue SBFrame::FindValue(const char *name, ValueType value_type,
   } break;
 
   case eValueTypeConstResult: { // constant result variables
-    ConstString const_name(name);
     Target *target = exe_ctx->GetTargetPtr();
-    ExpressionVariableSP expr_var_sp(target->GetPersistentVariable(const_name));
+    ExpressionVariableSP expr_var_sp(target->GetPersistentVariable(name));
     if (expr_var_sp) {
       value_sp = expr_var_sp->GetValueObject();
       sb_value.SetSP(value_sp, use_dynamic);
@@ -632,7 +684,8 @@ const char *SBFrame::Disassemble() const {
   }
 
   if (auto *frame = exe_ctx->GetFramePtr())
-    return ConstString(frame->Disassemble()).GetCString();
+    return GetDebuggerStringPool(exe_ctx->GetTargetRef())
+        .Intern(frame->Disassemble());
 
   return nullptr;
 }
@@ -1235,7 +1288,8 @@ const char *SBFrame::GetFunctionName() const {
   }
 
   if (StackFrame *frame = exe_ctx->GetFramePtr())
-    return frame->GetFunctionName();
+    return GetDebuggerStringPool(exe_ctx->GetTargetRef())
+        .Intern(frame->GetFunctionName());
   return nullptr;
 }
 
@@ -1250,6 +1304,7 @@ const char *SBFrame::GetDisplayFunctionName() {
   }
 
   if (StackFrame *frame = exe_ctx->GetFramePtr())
-    return frame->GetDisplayFunctionName();
+    return GetDebuggerStringPool(exe_ctx->GetTargetRef())
+        .Intern(frame->GetDisplayFunctionName());
   return nullptr;
 }

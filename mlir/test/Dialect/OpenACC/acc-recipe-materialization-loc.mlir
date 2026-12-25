@@ -47,12 +47,12 @@ acc.reduction.recipe @reduction_add_memref_index : memref<index> reduction_opera
 
 func.func @private_loc(%arg0: memref<index>) {
   %c1 = arith.constant 1 : index
-  %0 = acc.private varPtr(%arg0 : memref<index>) recipe(@privatization_memref_index) -> memref<index> {implicit = true, name = "priv0"}
+  %0 = acc.private varPtr(%arg0 : memref<index>) recipe(@privatization_memref_index) implicit(true) name("priv0") -> memref<index>
   acc.parallel private(%0 : memref<index>) {
     memref.store %c1, %0[] : memref<index>
     acc.yield
   } attributes {independent = [#acc.device_type<none>]}
-  %1 = acc.private varPtr(%arg0 : memref<index>) recipe(@privatization_memref_index) -> memref<index> {implicit = true, name = "priv1"}
+  %1 = acc.private varPtr(%arg0 : memref<index>) recipe(@privatization_memref_index) implicit(true) name("priv1") -> memref<index>
   acc.parallel private(%1 : memref<index>) {
     memref.store %c1, %1[] : memref<index>
     acc.yield
@@ -73,12 +73,12 @@ func.func @firstprivate_loc() {
   %c1 = arith.constant 1 : index
   %alloca = memref.alloca() : memref<index>
   memref.store %c0, %alloca[] : memref<index>
-  %0 = acc.firstprivate varPtr(%alloca : memref<index>) recipe(@firstprivatization_memref_index) -> memref<index> {implicit = true, name = "firstpriv0"}
+  %0 = acc.firstprivate varPtr(%alloca : memref<index>) recipe(@firstprivatization_memref_index) implicit(true) name("firstpriv0") -> memref<index>
   acc.parallel firstprivate(%0 : memref<index>) {
     memref.store %c1, %0[] : memref<index>
     acc.yield
   }
-  %1 = acc.firstprivate varPtr(%alloca : memref<index>) recipe(@firstprivatization_memref_index) -> memref<index> {implicit = true, name = "firstpriv1"}
+  %1 = acc.firstprivate varPtr(%alloca : memref<index>) recipe(@firstprivatization_memref_index) implicit(true) name("firstpriv1") -> memref<index>
   acc.parallel firstprivate(%1 : memref<index>) {
     memref.store %c1, %1[] : memref<index>
     acc.yield
@@ -99,12 +99,12 @@ func.func @firstprivate_loc() {
 
 func.func @reduction_loc(%arg0: memref<index>) {
   %c1 = arith.constant 1 : index
-  %0 = acc.reduction varPtr(%arg0 : memref<index>) recipe(@reduction_add_memref_index) -> memref<index> {name = "r0"}
+  %0 = acc.reduction varPtr(%arg0 : memref<index>) recipe(@reduction_add_memref_index) name("r0") -> memref<index>
   acc.parallel reduction(%0 : memref<index>) {
     memref.store %c1, %0[] : memref<index>
     acc.yield
   }
-  %1 = acc.reduction varPtr(%arg0 : memref<index>) recipe(@reduction_add_memref_index) -> memref<index> {name = "r1"}
+  %1 = acc.reduction varPtr(%arg0 : memref<index>) recipe(@reduction_add_memref_index) name("r1") -> memref<index>
   acc.parallel reduction(%1 : memref<index>) {
     memref.store %c1, %1[] : memref<index>
     acc.yield
@@ -123,7 +123,8 @@ func.func @reduction_loc(%arg0: memref<index>) {
   // CHECK-NEXT:    [[ADD0:%.*]] = arith.addi [[LOADX]], [[LOADY]]{{.*}}:102
   // CHECK-NEXT:    memref.store [[ADD0]]{{.*}}:102
   // CHECK-NEXT:  } {{.*}}:102
-  // CHECK:       memref.dealloc [[INIT0]]{{.*}}:102
+  // CHECK:       acc.reduction_destroy [[INIT0]] {{.*}} {
+  // CHECK-NEXT:    memref.dealloc [[INIT0]]{{.*}}:102
   // CHECK:       acc.parallel
   // CHECK:       [[INIT1:%.*]] = acc.reduction_init {{.*}} {
   // CHECK:         [[ZERO1:%.*]] = arith.constant 0 : index {{.*}}:107
@@ -137,6 +138,7 @@ func.func @reduction_loc(%arg0: memref<index>) {
   // CHECK-NEXT:    [[ADD1:%.*]] = arith.addi [[LOADA]], [[LOADB]]{{.*}}:107
   // CHECK-NEXT:    memref.store [[ADD1]]{{.*}}:107
   // CHECK-NEXT:  } {{.*}}:107
-  // CHECK:       memref.dealloc [[INIT1]]{{.*}}:107
+  // CHECK:       acc.reduction_destroy [[INIT1]] {{.*}} {
+  // CHECK-NEXT:    memref.dealloc [[INIT1]]{{.*}}:107
   return
 }

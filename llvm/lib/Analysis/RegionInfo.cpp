@@ -10,7 +10,6 @@
 
 #include "llvm/Analysis/RegionInfo.h"
 #include "llvm/ADT/Statistic.h"
-#include "llvm/Analysis/DominanceFrontier.h"
 #include "llvm/InitializePasses.h"
 #ifndef NDEBUG
 #include "llvm/Analysis/RegionPrinter.h"
@@ -28,9 +27,9 @@ using namespace llvm;
 
 namespace llvm {
 
-template class LLVM_TEMPLATE_ABI RegionBase<RegionTraits<Function>>;
-template class LLVM_TEMPLATE_ABI RegionNodeBase<RegionTraits<Function>>;
-template class LLVM_TEMPLATE_ABI RegionInfoBase<RegionTraits<Function>>;
+template class LLVM_EXPORT_TEMPLATE RegionBase<RegionTraits<Function>>;
+template class LLVM_EXPORT_TEMPLATE RegionNodeBase<RegionTraits<Function>>;
+template class LLVM_EXPORT_TEMPLATE RegionInfoBase<RegionTraits<Function>>;
 
 } // end namespace llvm
 
@@ -55,6 +54,20 @@ static cl::opt<Region::PrintStyle, true> printStyleX("print-region-style",
                "print regions in detail with block_iterator"),
     clEnumValN(Region::PrintRN, "rn",
                "print regions in detail with element_iterator")));
+
+//===----------------------------------------------------------------------===//
+// RegionTraits<Function> implementation
+//
+
+void RegionTraits<Function>::updateStatistics(Region *R) {
+  ++numRegions;
+
+#if LLVM_ENABLE_STATS
+  // Only scan the boundary blocks when we need the simple-region count.
+  if (AreStatisticsEnabled() && R->isSimple())
+    ++numSimpleRegions;
+#endif
+}
 
 //===----------------------------------------------------------------------===//
 // Region implementation
@@ -86,24 +99,13 @@ bool RegionInfo::invalidate(Function &F, const PreservedAnalyses &PA,
            PAC.preservedSet<CFGAnalyses>());
 }
 
-void RegionInfo::updateStatistics(Region *R) {
-  ++numRegions;
-
-  // TODO: Slow. Should only be enabled if -stats is used.
-  if (R->isSimple())
-    ++numSimpleRegions;
-}
-
 void RegionInfo::recalculate(Function &F, DominatorTree *DT_,
-                             PostDominatorTree *PDT_, DominanceFrontier *DF_) {
+                             PostDominatorTree *PDT_) {
   DT = DT_;
-  PDT = PDT_;
-  DF = DF_;
 
-  TopLevelRegion = new Region(&F.getEntryBlock(), nullptr,
-                              this, DT, nullptr);
-  updateStatistics(TopLevelRegion);
-  calculate(F);
+  TopLevelRegion = new Region(&F.getEntryBlock(), nullptr, this, DT, nullptr);
+  RegionTraits<Function>::updateStatistics(TopLevelRegion);
+  calculate(F, *PDT_);
 }
 
 #ifndef NDEBUG
@@ -125,9 +127,8 @@ bool RegionInfoPass::runOnFunction(Function &F) {
 
   auto DT = &getAnalysis<DominatorTreeWrapperPass>().getDomTree();
   auto PDT = &getAnalysis<PostDominatorTreeWrapperPass>().getPostDomTree();
-  auto DF = &getAnalysis<DominanceFrontierWrapperPass>().getDominanceFrontier();
 
-  RI.recalculate(F, DT, PDT, DF);
+  RI.recalculate(F, DT, PDT);
   return false;
 }
 
@@ -143,7 +144,6 @@ void RegionInfoPass::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesAll();
   AU.addRequiredTransitive<DominatorTreeWrapperPass>();
   AU.addRequired<PostDominatorTreeWrapperPass>();
-  AU.addRequired<DominanceFrontierWrapperPass>();
 }
 
 void RegionInfoPass::print(raw_ostream &OS, const Module *) const {
@@ -162,7 +162,6 @@ INITIALIZE_PASS_BEGIN(RegionInfoPass, "regions",
                 "Detect single entry single exit regions", true, true)
 INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(PostDominatorTreeWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(DominanceFrontierWrapperPass)
 INITIALIZE_PASS_END(RegionInfoPass, "regions",
                 "Detect single entry single exit regions", true, true)
 
@@ -188,9 +187,8 @@ RegionInfo RegionInfoAnalysis::run(Function &F, FunctionAnalysisManager &AM) {
   RegionInfo RI;
   auto *DT = &AM.getResult<DominatorTreeAnalysis>(F);
   auto *PDT = &AM.getResult<PostDominatorTreeAnalysis>(F);
-  auto *DF = &AM.getResult<DominanceFrontierAnalysis>(F);
 
-  RI.recalculate(F, DT, PDT, DF);
+  RI.recalculate(F, DT, PDT);
   return RI;
 }
 

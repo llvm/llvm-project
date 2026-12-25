@@ -349,7 +349,7 @@ define double @pow_inf_base(double %e) {
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call nnan ninf afn double @pow(double +inf, double [[E:%.*]])
 ; CHECK-NEXT:    ret double [[CALL]]
 ;
-  %call = tail call afn nnan ninf double @pow(double 0x7FF0000000000000, double %e)
+  %call = tail call afn nnan ninf double @pow(double +inf, double %e)
   ret double %call
 }
 
@@ -358,7 +358,7 @@ define double @pow_nan_base(double %e) {
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call nnan ninf afn double @pow(double +qnan, double [[E:%.*]])
 ; CHECK-NEXT:    ret double [[CALL]]
 ;
-  %call = tail call afn nnan ninf double @pow(double 0x7FF8000000000000, double %e)
+  %call = tail call afn nnan ninf double @pow(double +qnan, double %e)
   ret double %call
 }
 
@@ -434,7 +434,7 @@ define float @powf_inf_base(float %e) {
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call nnan ninf afn float @powf(float +inf, float [[E:%.*]])
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
-  %call = tail call afn nnan ninf float @powf(float 0x7FF0000000000000, float %e)
+  %call = tail call afn nnan ninf float @powf(float +inf, float %e)
   ret float %call
 }
 
@@ -443,7 +443,7 @@ define float @powf_nan_base(float %e) {
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call nnan ninf afn float @powf(float +qnan, float [[E:%.*]])
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
-  %call = tail call afn nnan ninf float @powf(float 0x7FF8000000000000, float %e)
+  %call = tail call afn nnan ninf float @powf(float +qnan, float %e)
   ret float %call
 }
 
@@ -484,6 +484,29 @@ define fp128 @powl_long_dbl_no_fold(fp128 %e) {
 ;
   %call = tail call afn nnan ninf fp128 @powl(fp128 0xL00000000000000005001000000000000, fp128 %e)
   ret fp128 %call
+}
+
+define double @pow_exp_nobuiltin(double %x, double %y) {
+; CHECK-LABEL: @pow_exp_nobuiltin(
+; CHECK-NEXT:    [[CALL:%.*]] = call fast double @exp(double [[X:%.*]]) #[[NOBUILTIN:[0-9]+]]
+; CHECK-NEXT:    [[POW:%.*]] = call fast double @pow(double [[CALL]], double [[Y:%.*]])
+; CHECK-NEXT:    ret double [[POW]]
+;
+  %call = call fast double @exp(double %x) nobuiltin
+  %pow = call fast double @pow(double %call, double %y)
+  ret double %pow
+}
+
+define double @pow_exp2_nobuiltin(double %x, double %y) {
+; CHECK-LABEL: @pow_exp2_nobuiltin(
+; CHECK-NEXT:    [[CALL:%.*]] = call fast double @exp2(double [[X:%.*]]) #[[NOBUILTIN]]
+; CHECK-NEXT:    [[POW:%.*]] = call fast double @pow(double [[CALL]], double [[Y:%.*]])
+; CHECK-NEXT:    ret double [[POW]]
+; CHECK: attributes #[[NOBUILTIN]] = { nobuiltin }
+;
+  %call = call fast double @exp2(double %x) nobuiltin
+  %pow = call fast double @pow(double %call, double %y)
+  ret double %pow
 }
 
 declare float @expf(float)

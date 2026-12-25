@@ -268,14 +268,12 @@ def testBlockArgumentList():
 def testOperationOperands():
     with Context() as ctx:
         ctx.allow_unregistered_dialects = True
-        module = Module.parse(
-            r"""
+        module = Module.parse(r"""
       func.func @f1(%arg0: i32) {
         %0 = "test.producer"() : () -> i64
         "test.consumer"(%arg0, %0) : (i32, i64) -> ()
         return
-      }"""
-        )
+      }""")
         func_op = module.body.operations[0]
         entry_block = func_op.regions[0].blocks[0]
         consumer = entry_block.operations[1]
@@ -310,8 +308,7 @@ def testOperationOperands():
 def testOperationOperandsSlice():
     with Context() as ctx:
         ctx.allow_unregistered_dialects = True
-        module = Module.parse(
-            r"""
+        module = Module.parse(r"""
       func.func @f1() {
         %0 = "test.producer0"() : () -> i64
         %1 = "test.producer1"() : () -> i64
@@ -320,8 +317,7 @@ def testOperationOperandsSlice():
         %4 = "test.producer4"() : () -> i64
         "test.consumer"(%0, %1, %2, %3, %4) : (i64, i64, i64, i64, i64) -> ()
         return
-      }"""
-        )
+      }""")
         func = module.body.operations[0]
         entry_block = func.regions[0].blocks[0]
         consumer = entry_block.operations[5]
@@ -368,16 +364,14 @@ def testOperationOperandsSlice():
 def testOperationOperandsSet():
     with Context() as ctx, Location.unknown(ctx):
         ctx.allow_unregistered_dialects = True
-        module = Module.parse(
-            r"""
+        module = Module.parse(r"""
       func.func @f1() {
         %0 = "test.producer0"() : () -> i64
         %1 = "test.producer1"() : () -> i64
         %2 = "test.producer2"() : () -> i64
         "test.consumer"(%0) : (i64) -> ()
         return
-      }"""
-        )
+      }""")
         func = module.body.operations[0]
         entry_block = func.regions[0].blocks[0]
         producer1 = entry_block.operations[1]
@@ -481,14 +475,12 @@ def testOperationWithRegion():
         # accessing op1.
         # TODO: Also verify accessing the terminator once both parents are nulled
         # out.
-        module = Module.parse(
-            r"""
+        module = Module.parse(r"""
       func.func @f1(%arg0: i32) -> i32 {
         %1 = "custom.addi"(%arg0, %arg0) : (i32, i32) -> i32
         return %1 : i32
       }
-    """
-        )
+    """)
         func = module.body.operations[0]
         entry_block = func.regions[0].blocks[0]
         ip = InsertionPoint.at_block_begin(entry_block)
@@ -565,14 +557,12 @@ def testOperationResultList():
 def testOperationResultListSlice():
     with Context() as ctx:
         ctx.allow_unregistered_dialects = True
-        module = Module.parse(
-            r"""
+        module = Module.parse(r"""
       func.func @f1() {
         "some.op"() : () -> (i1, i2, i3, i4, i5)
         return
       }
-    """
-        )
+    """)
         func = module.body.operations[0]
         entry_block = func.regions[0].blocks[0]
         producer = entry_block.operations[0]
@@ -852,14 +842,12 @@ def testOperationPrint():
 def testKnownOpView():
     with Context(), Location.unknown():
         Context.current.allow_unregistered_dialects = True
-        module = Module.parse(
-            r"""
+        module = Module.parse(r"""
       %1 = "custom.f32"() : () -> f32
       %2 = "custom.f32"() : () -> f32
       %3 = arith.addf %1, %2 : f32
       %4 = arith.constant 0 : i32
-    """
-        )
+    """)
         print(module)
 
         # addf should map to a known OpView class in the arithmetic dialect.
@@ -926,13 +914,11 @@ def testFailedGenericOperationCreationReportsError():
 def testSingleResultProperty():
     with Context(), Location.unknown():
         Context.current.allow_unregistered_dialects = True
-        module = Module.parse(
-            r"""
+        module = Module.parse(r"""
       "custom.no_result"() : () -> ()
       %0:2 = "custom.two_result"() : () -> (f32, f32)
       %1 = "custom.one_result"() : () -> f32
-    """
-        )
+    """)
         print(module)
 
     try:
@@ -1143,17 +1129,37 @@ def testOperationLoc():
         print(op.location)
 
 
+# CHECK-LABEL: TEST: testIsAncestor
+@run
+def testIsAncestor():
+    with Context():
+        module = Module.parse("""
+      func.func @foo() {
+        return
+      }
+      func.func private @bar()
+    """)
+        foo = module.body.operations[0]
+        bar = module.body.operations[1]
+        ret = foo.regions[0].blocks[0].operations[0]
+        assert module.operation.is_ancestor(ret)
+        assert module.operation.is_proper_ancestor(ret)
+        assert foo.is_ancestor(ret)
+        assert foo.is_ancestor(foo)
+        assert not foo.is_proper_ancestor(foo)
+        assert not ret.is_ancestor(foo)
+        assert not bar.is_ancestor(ret)
+
+
 # CHECK-LABEL: TEST: testModuleMerge
 @run
 def testModuleMerge():
     with Context():
         m1 = Module.parse("func.func private @foo()")
-        m2 = Module.parse(
-            """
+        m2 = Module.parse("""
       func.func private @bar()
       func.func private @qux()
-    """
-        )
+    """)
         foo = m1.body.operations[0]
         bar = m2.body.operations[0]
         qux = m2.body.operations[1]
@@ -1229,6 +1235,160 @@ def testOperationHash():
             op2 = Operation.create("custom.op2")
             custom_op2 = module.body.operations[0]
             assert hash(op2) == hash(custom_op2)
+
+
+# CHECK-LABEL: TEST: test_structural_equivalence
+@run
+def test_structural_equivalence():
+    ctx = Context()
+    with ctx:
+        module = Module.parse(
+            r"""
+        func.func @f() -> i32 {
+          %0 = arith.constant 42 : i32
+          %1 = arith.constant 42 : i32
+          %2 = arith.constant 7 : i32
+          %3 = arith.subi %0, %2 : i32
+          %4 = arith.subi %0, %2 : i32
+          %5 = arith.subi %0, %2 {dialect.discardable} : i32
+          %6 = arith.addi %0, %2 : i32
+          %7 = arith.addi %2, %0 : i32
+          return %0 : i32
+        }
+      """,
+            ctx,
+        )
+        operations = list(module.body.operations[0].regions[0].blocks[0].operations)
+        c42a, c42b, c7, sub3, sub4, sub5, add6, add7, *_ = operations
+
+        assert not c42a.is_structurally_equivalent(c42b)
+        assert c42a.is_structurally_equivalent(
+            c42b, OperationEquivalenceFlags.IGNORE_LOCATIONS
+        )
+
+        assert not c42a.is_structurally_equivalent(
+            c7, OperationEquivalenceFlags.IGNORE_LOCATIONS
+        )
+
+        assert c42a.is_structurally_equivalent(
+            c42a, OperationEquivalenceFlags.IGNORE_LOCATIONS
+        )
+
+        assert sub3.is_structurally_equivalent(
+            sub4, OperationEquivalenceFlags.IGNORE_LOCATIONS
+        )
+
+        assert not c42a.is_structurally_equivalent(
+            sub3, OperationEquivalenceFlags.IGNORE_LOCATIONS
+        )
+
+        discardable_flags = (
+            OperationEquivalenceFlags.IGNORE_LOCATIONS
+            | OperationEquivalenceFlags.IGNORE_DISCARDABLE_ATTRS
+        )
+
+        assert not sub3.is_structurally_equivalent(
+            sub5, OperationEquivalenceFlags.IGNORE_LOCATIONS
+        )
+        assert sub3.is_structurally_equivalent(sub5, discardable_flags)
+
+        assert add6.is_structurally_equivalent(
+            add7, OperationEquivalenceFlags.IGNORE_LOCATIONS
+        )
+        assert not add6.is_structurally_equivalent(
+            add7,
+            OperationEquivalenceFlags.IGNORE_LOCATIONS
+            | OperationEquivalenceFlags.IGNORE_COMMUTATIVITY,
+        )
+
+        properties_flags = (
+            OperationEquivalenceFlags.IGNORE_LOCATIONS
+            | OperationEquivalenceFlags.IGNORE_PROPERTIES
+        )
+
+        assert c42a.is_structurally_equivalent(c7, properties_flags)
+
+        # CHECK: structural equivalence passed
+        print("structural equivalence passed")
+
+
+# CHECK-LABEL: TEST: test_structural_hash
+@run
+def test_structural_hash():
+    ctx = Context()
+    with ctx:
+        module = Module.parse(
+            r"""
+        func.func @f() -> i32 {
+          %0 = arith.constant 42 : i32
+          %1 = arith.constant 42 : i32
+          %2 = arith.constant 7 : i32
+          %3 = arith.subi %0, %2 : i32
+          %4 = arith.subi %0, %2 : i32
+          %5 = arith.subi %0, %2 {dialect.discardable} : i32
+          %6 = arith.addi %0, %2 : i32
+          %7 = arith.addi %2, %0 : i32
+          return %0 : i32
+        }
+      """,
+            ctx,
+        )
+        operations = list(module.body.operations[0].regions[0].blocks[0].operations)
+        c42a, c42b, c7, sub3, sub4, sub5, add6, add7, *_ = operations
+
+        discardable_flags = (
+            OperationEquivalenceFlags.IGNORE_LOCATIONS
+            | OperationEquivalenceFlags.IGNORE_DISCARDABLE_ATTRS
+        )
+
+        properties_flags = (
+            OperationEquivalenceFlags.IGNORE_LOCATIONS
+            | OperationEquivalenceFlags.IGNORE_PROPERTIES
+        )
+
+        c42a_hash = c42a.structural_hash()
+        c42b_hash = c42b.structural_hash()
+        assert c42a_hash != c42b_hash
+
+        c42a_hash = c42a.structural_hash(OperationEquivalenceFlags.IGNORE_LOCATIONS)
+        c42b_hash = c42b.structural_hash(OperationEquivalenceFlags.IGNORE_LOCATIONS)
+        assert c42a_hash == c42b_hash
+
+        sub3_hash = sub3.structural_hash(OperationEquivalenceFlags.IGNORE_LOCATIONS)
+        sub5_hash = sub5.structural_hash(OperationEquivalenceFlags.IGNORE_LOCATIONS)
+        assert sub3_hash != sub5_hash
+
+        sub3_hash = sub3.structural_hash(OperationEquivalenceFlags.IGNORE_LOCATIONS)
+        sub4_hash = sub4.structural_hash(OperationEquivalenceFlags.IGNORE_LOCATIONS)
+        assert sub3_hash == sub4_hash
+
+        sub3_hash = sub3.structural_hash(discardable_flags)
+        sub5_hash = sub5.structural_hash(discardable_flags)
+        assert sub3_hash == sub5_hash
+
+        add6_hash = add6.structural_hash(OperationEquivalenceFlags.IGNORE_LOCATIONS)
+        add7_hash = add7.structural_hash(OperationEquivalenceFlags.IGNORE_LOCATIONS)
+        assert add6_hash == add7_hash
+
+        commutative_flags = (
+            OperationEquivalenceFlags.IGNORE_LOCATIONS
+            | OperationEquivalenceFlags.IGNORE_COMMUTATIVITY
+        )
+
+        add6_hash = add6.structural_hash(commutative_flags)
+        add7_hash = add7.structural_hash(commutative_flags)
+        assert add6_hash != add7_hash
+
+        c42a_hash = c42a.structural_hash(OperationEquivalenceFlags.IGNORE_LOCATIONS)
+        c7_hash = c7.structural_hash(OperationEquivalenceFlags.IGNORE_LOCATIONS)
+        assert c42a_hash != c7_hash
+
+        c42a_hash = c42a.structural_hash(properties_flags)
+        c7_hash = c7.structural_hash(properties_flags)
+        assert c42a_hash == c7_hash
+
+        # CHECK: structural hash passed
+        print("structural hash passed")
 
 
 # CHECK-LABEL: TEST: testOperationParse
@@ -1521,8 +1681,7 @@ def testGetParentOfType():
 @run
 def test_get_ops_of_type():
     with Context(), Location.unknown():
-        module = Module.parse(
-            r"""
+        module = Module.parse(r"""
     module {
       func.func @f() {
         func.return
@@ -1531,8 +1690,7 @@ def test_get_ops_of_type():
         func.return
       }
     }
-  """
-        )
+  """)
 
         # CHECK: get_ops_of_type func.func count: 2
         results = get_ops_of_type(module, func.FuncOp)

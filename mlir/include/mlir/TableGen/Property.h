@@ -57,6 +57,10 @@ public:
            StringRef writeToMlirBytecodeCall, StringRef hashPropertyCall,
            StringRef defaultValue, StringRef storageTypeValueOverride);
 
+  /// Whether this property has a TableGen definition. Builtin segment-size
+  /// properties may be synthesized without one.
+  bool hasDef() const { return def != nullptr; }
+
   // Returns the summary (for error messages) of this property's type.
   StringRef getSummary() const { return summary; }
 
@@ -93,6 +97,10 @@ public:
 
   // Returns the method call which parses this property from textual MLIR.
   StringRef getParserCall() const { return parserCall; }
+
+  // Returns true if this property uses the parser inherited from the base
+  // Property class.
+  bool usesDefaultParser() const;
 
   // Returns true if this property has defined an optional parser.
   bool hasOptionalParser() const { return !optionalParserCall.empty(); }

@@ -30,6 +30,9 @@ class ScalarEvolution;
 class SCEV;
 class SCEVPredicate;
 class StoreInst;
+enum class SCEVFlags;
+template <typename SCEVPtrT> struct SCEVUseT;
+using SCEVUse = SCEVUseT<const SCEV *>;
 
 /// These are the kinds of recurrences that we support.
 enum class RecurKind {
@@ -59,7 +62,7 @@ enum class RecurKind {
   FMinimumNum, ///< FP min with llvm.minimumnum semantics
   FMaximumNum, ///< FP max with llvm.maximumnum semantics
   FMulAdd,  ///< Sum of float products with llvm.fmuladd(a * b + sum).
-  AnyOf,    ///< AnyOf reduction with select(cmp(),x,y) where one of (x,y) is
+  AnyOf,    ///< AnyOf reduction with select(cond,x,y) where one of (x,y) is
             ///< loop invariant, and both x and y are integer type.
   FindIV,   ///< FindIV reduction with select(icmp(),x,y) where one of (x,y) is
             ///< a loop induction variable (increasing or decreasing), and both
@@ -91,29 +94,24 @@ public:
 
   RecurrenceDescriptor(Value *Start, Instruction *Exit, StoreInst *Store,
                        RecurKind K, FastMathFlags FMF, Instruction *ExactFP,
-                       Type *RT, bool Signed, bool Ordered,
-                       SmallPtrSetImpl<Instruction *> &CI,
-                       unsigned MinWidthCastToRecurTy,
-                       bool PhiHasUsesOutsideReductionChain = false)
+                       Type *RT, bool PhiHasUsesOutsideReductionChain = false,
+                       bool Signed = false, bool Ordered = false,
+                       SmallPtrSetImpl<Instruction *> *CI = nullptr,
+                       Type *MinWidthCastToRecurTy = nullptr)
       : IntermediateStore(Store), StartValue(Start), LoopExitInstr(Exit),
         Kind(K), FMF(FMF), ExactFPMathInst(ExactFP), RecurrenceType(RT),
         IsSigned(Signed), IsOrdered(Ordered),
         PhiHasUsesOutsideReductionChain(PhiHasUsesOutsideReductionChain),
         MinWidthCastToRecurrenceType(MinWidthCastToRecurTy) {
-    CastInsts.insert_range(CI);
+    if (CI)
+      CastInsts.insert_range(*CI);
     assert(
         (!PhiHasUsesOutsideReductionChain || isMinMaxRecurrenceKind(K)) &&
         "Only min/max recurrences are allowed to have multiple uses currently");
+    assert((!Exit == PhiHasUsesOutsideReductionChain) &&
+           "A recurrence lacks an exit instruction iff it has uses "
+           "outside the chain");
   }
-
-  /// Simpler constructor for min/max recurrences that don't track cast
-  /// instructions.
-  RecurrenceDescriptor(Value *Start, Instruction *Exit, StoreInst *Store,
-                       RecurKind K, FastMathFlags FMF, Instruction *ExactFP,
-                       Type *RT, bool IsMultiUse = false)
-      : IntermediateStore(Store), StartValue(Start), LoopExitInstr(Exit),
-        Kind(K), FMF(FMF), ExactFPMathInst(ExactFP), RecurrenceType(RT),
-        PhiHasUsesOutsideReductionChain(IsMultiUse) {}
 
   /// This POD struct holds information about a potential recurrence operation.
   class InstDesc {
@@ -168,9 +166,8 @@ public:
   LLVM_ABI static bool areAllUsesIn(Instruction *I,
                                     SmallPtrSetImpl<Instruction *> &Set);
 
-  /// Returns a struct describing whether the instruction is either a
-  ///   Select(ICmp(A, B), X, Y), or
-  ///   Select(FCmp(A, B), X, Y)
+  /// Returns a struct describing whether the instruction is a
+  ///   Select(Cond, X, Y)
   /// where one of (X, Y) is a loop invariant integer and the other is a PHI
   /// value. \p Prev specifies the description of an already processed select
   /// instruction, so its corresponding cmp can be matched to it.
@@ -277,7 +274,7 @@ public:
   }
 
   /// Returns true if the recurrence kind is of the form
-  ///   select(cmp(),x,y) where one of (x,y) is loop invariant.
+  ///   select(cond,x,y) where one of (x,y) is loop invariant.
   static bool isAnyOfRecurrenceKind(RecurKind Kind) {
     return Kind == RecurKind::AnyOf;
   }
@@ -307,8 +304,9 @@ public:
   /// recurrence.
   const SmallPtrSet<Instruction *, 8> &getCastInsts() const { return CastInsts; }
 
-  /// Returns the minimum width used by the recurrence in bits.
-  unsigned getMinWidthCastToRecurrenceTypeInBits() const {
+  /// Returns the scalar source type of the narrowest cast to the recurrence
+  /// type, or null if there is no such cast.
+  Type *getMinWidthCastToRecurrenceType() const {
     return MinWidthCastToRecurrenceType;
   }
 
@@ -367,8 +365,8 @@ private:
   bool PhiHasUsesOutsideReductionChain = false;
   // Instructions used for type-promoting the recurrence.
   SmallPtrSet<Instruction *, 8> CastInsts;
-  // The minimum width used by the recurrence.
-  unsigned MinWidthCastToRecurrenceType;
+  // The scalar source type of the narrowest cast to the recurrence type.
+  Type *MinWidthCastToRecurrenceType = nullptr;
 };
 
 /// A struct for saving information about induction variables.
@@ -395,7 +393,7 @@ public:
   InductionKind getKind() const { return IK; }
   const SCEV *getStep() const { return Step; }
   BinaryOperator *getInductionBinOp() const { return InductionBinOp; }
-  LLVM_ABI ConstantInt *getConstIntStepValue() const;
+  LLVM_ABI std::optional<APInt> getConstStepValue() const;
 
   /// Returns true if \p Phi is an induction in the loop \p L. If \p Phi is an
   /// induction, the induction descriptor \p D will contain the data describing
@@ -436,7 +434,7 @@ public:
   /// Returns floating-point induction operator that does not allow
   /// reassociation (transforming the induction requires an override of normal
   /// floating-point rules).
-  Instruction *getExactFPMathInst() {
+  Instruction *getExactFPMathInst() const {
     if (IK == IK_FpInduction && InductionBinOp &&
         !InductionBinOp->hasAllowReassoc())
       return InductionBinOp;
@@ -480,6 +478,74 @@ private:
   SmallVector<Instruction *, 2> RedundantCasts;
   // SCEV predicates checking overflow needed for this induction.
   SmallVector<const SCEVPredicate *, 2> NoWrapPredicates;
+};
+
+/// Describes a conditional induction variable: an induction variable that is
+/// updated only on loop iterations for which a certain predicate is satisfied.
+/// Its step must be loop-invariant.
+class ConditionalInductionDescriptor {
+public:
+  ConditionalInductionDescriptor() = default;
+
+  /// Returns true if \p PN is a conditional induction variable in the loop
+  /// \p L. If it is, \p Desc will contain the data describing the PHI.
+  LLVM_ABI static bool
+  isConditionalInductionPHI(PHINode *PN, const Loop *L,
+                            ConditionalInductionDescriptor &Desc,
+                            ScalarEvolution &SE);
+
+  /// Returns the header PHI described by this descriptor.
+  PHINode *getHeaderPHI() const { return HeaderPHI; }
+
+  /// Returns the backedge PHI that selects between StepInst and the HeaderPHI.
+  PHINode *getBackedgePHI() const { return BackedgePHI; }
+
+  /// Returns the instruction that updates the conditional induction PHI.
+  Instruction *getStepInst() const { return StepInst; }
+
+  /// Returns a SCEV expression for the initial value of the conditional
+  /// induction PHI.
+  const SCEV *getStartSCEV() const { return StartSCEV; }
+
+  /// Returns a SCEV expression for the step of the conditional induction PHI.
+  /// This is the value it increments by when the predicate is satisfied.
+  const SCEV *getStepSCEV() const { return StepSCEV; }
+
+  /// Returns the SCEV no-wrap flags that apply to StepInst.
+  SCEVFlags getSCEVNoWrapFlags() const { return NoWrapFlags; }
+
+  /// Returns an over-approximation of the conditional induction as a SCEVAddRec
+  /// assuming the condition is always true. The loop \p L must be the loop
+  /// containing the conditional induction.
+  LLVM_ABI SCEVUse getUnconditionalAddRec(ScalarEvolution &SE,
+                                          const Loop &L) const;
+
+private:
+  ConditionalInductionDescriptor(PHINode *HeaderPHI, PHINode *BackedgePHI,
+                                 Instruction *StepInst, const SCEV *StartSCEV,
+                                 const SCEV *StepSCEV, SCEVFlags NoWrapFlags)
+      : HeaderPHI(HeaderPHI), BackedgePHI(BackedgePHI), StepInst(StepInst),
+        StartSCEV(StartSCEV), StepSCEV(StepSCEV), NoWrapFlags(NoWrapFlags) {}
+
+  /// The header PHI (this is the PHI described by the descriptor).
+  PHINode *HeaderPHI = nullptr;
+
+  /// The backedge PHI that selects between StepInst and the HeaderPHI.
+  PHINode *BackedgePHI = nullptr;
+
+  /// The instruction that updates the conditional induction PHI.
+  Instruction *StepInst = nullptr;
+
+  /// SCEV expression representing the start value for the conditional
+  /// induction PHI.
+  const SCEV *StartSCEV = nullptr;
+
+  /// SCEV expression representing the step value for the conditional induction
+  /// PHI.
+  const SCEV *StepSCEV = nullptr;
+
+  /// The SCEV no-wrap flags that apply to StepInst.
+  SCEVFlags NoWrapFlags{};
 };
 
 } // end namespace llvm

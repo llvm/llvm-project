@@ -505,11 +505,11 @@ Value *DbgVariableRecord::getAddress() const {
 }
 
 DIAssignID *DbgVariableRecord::getAssignID() const {
-  return cast<DIAssignID>(DebugValues[2]);
+  return cast<DIAssignID>(DebugValues[AssignIDIdx]);
 }
 
 void DbgVariableRecord::setAssignId(DIAssignID *New) {
-  resetDebugValue(2, New);
+  resetDebugValue(AssignIDIdx, New);
 }
 
 void DbgVariableRecord::setKillAddress() {
@@ -648,7 +648,6 @@ void DbgMarker::removeMarker() {
   Instruction *Owner = MarkedInstr;
   if (StoredDbgRecords.empty()) {
     eraseFromParent();
-    Owner->DebugMarker = nullptr;
     return;
   }
 
@@ -666,17 +665,17 @@ void DbgMarker::removeMarker() {
     BasicBlock::iterator NextIt = std::next(Owner->getIterator());
     if (NextIt == getParent()->end()) {
       getParent()->setTrailingDbgRecords(this);
+      Owner->clearDbgMarker();
       MarkedInstr = nullptr;
     } else {
-      NextIt->DebugMarker = this;
+      NextIt->takeDbgMarker(*Owner);
       MarkedInstr = &*NextIt;
     }
   }
-  Owner->DebugMarker = nullptr;
 }
 
 void DbgMarker::removeFromParent() {
-  MarkedInstr->DebugMarker = nullptr;
+  MarkedInstr->clearDbgMarker();
   MarkedInstr = nullptr;
 }
 

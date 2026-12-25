@@ -25,7 +25,7 @@ entry:
 !11 = !DILocation(line: 4, column: 28, scope: !8)
 !12 = !DILocation(line: 4, column: 21, scope: !8)
 
-; Check the emitted section definition
-; CHECK: D_ABREV CATTR ALIGN(3),FILL(0),NOLOAD,RMODE(64)
-; CHECK: D_INFO CATTR ALIGN(3),FILL(0),NOLOAD,RMODE(64)
-; CHECK: D_STR CATTR ALIGN(3),FILL(0),NOLOAD,RMODE(64)
+; Check the emitted section definition. The debug classes are removable.
+; CHECK: D_ABREV CATTR ALIGN(3),FILL(0),NOLOAD,RENT,REMOVABLE,RMODE(64)
+; CHECK: D_INFO CATTR ALIGN(3),FILL(0),NOLOAD,RENT,REMOVABLE,RMODE(64)
+; CHECK: D_STR CATTR ALIGN(3),FILL(0),NOLOAD,RENT,REMOVABLE,RMODE(64)

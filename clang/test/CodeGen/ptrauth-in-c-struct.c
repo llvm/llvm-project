@@ -115,7 +115,7 @@ void test_move_assignment_SA(SA *p) {
   *p = getSA();
 }
 
-// CHECK: define void @test_parameter_SA(ptr nofree noundef align 8 dead_on_return dereferenceable(16) %{{.*}})
+// CHECK: define void @test_parameter_SA(ptr nofreeobj noundef align 8 dead_on_return dereferenceable(16) %{{.*}})
 // CHECK-NOT: call
 // CHECK: ret void
 
@@ -128,7 +128,7 @@ void test_parameter_SA(SA a) {
 // CHECK: store ptr %[[A]], ptr %[[A_ADDR]], align 8
 // CHECK: %[[V0:.*]] = load ptr, ptr %[[A_ADDR]], align 8
 // CHECK: call void @__copy_constructor_8_8_t0w4_pa1_50_8(ptr %[[AGG_TMP]], ptr %[[V0]])
-// CHECK: call void @calleeSA(ptr nofree noundef align 8 dead_on_return dereferenceable(16) %[[AGG_TMP]])
+// CHECK: call void @calleeSA(ptr nofreeobj noundef align 8 dead_on_return dereferenceable(16) %[[AGG_TMP]])
 // CHECK-NOT: call
 // CHECK: ret void
 
@@ -166,13 +166,13 @@ void test_parameter_SI(SI a) {
 }
 
 // CHECK-LABEL: define void @test_array(
-// CHECK: %[[F1:.*]] = getelementptr inbounds nuw %[[STRUCT_SA]], ptr %{{.*}}, i32 0, i32 1
+// CHECK: %[[F1:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // CHECK: %[[V0:.*]] = ptrtoint ptr %[[F1]] to i64
 // CHECK: %[[V1:.*]] = call i64 @llvm.ptrauth.blend(i64 %[[V0]], i64 50)
 // CHECK: %[[V2:.*]] = call i64 @llvm.ptrauth.sign(i64 ptrtoint (ptr @g0 to i64), i32 1, i64 %[[V1]])
 // CHECK: %[[V3:.*]] = inttoptr i64 %[[V2]] to ptr
 // CHECK: store ptr %[[V3]], ptr %[[F1]], align 8
-// CHECK: %[[F12:.*]] = getelementptr inbounds nuw %[[STRUCT_SA]], ptr %{{.*}}, i32 0, i32 1
+// CHECK: %[[F12:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // CHECK: %[[V4:.*]] = ptrtoint ptr %[[F12]] to i64
 // CHECK: %[[V5:.*]] = call i64 @llvm.ptrauth.blend(i64 %[[V4]], i64 50)
 // CHECK: %[[V6:.*]] = call i64 @llvm.ptrauth.sign(i64 ptrtoint (ptr @g0 to i64), i32 1, i64 %[[V5]])

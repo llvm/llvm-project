@@ -33,6 +33,10 @@ int test_dot_int3(int3 p0, int3 p1) { return dot(p0, p1); }
 // CHECK: ret i32 %hlsl.dot
 int test_dot_int4(int4 p0, int4 p1) { return dot(p0, p1); }
 
+// CHECK: %hlsl.dot = call i32 @llvm.[[ICF]].sdot.v5i32(<5 x i32>
+// CHECK: ret i32 %hlsl.dot
+int test_dot_int5(vector<int, 5> p0, vector<int, 5> p1) { return dot(p0, p1); }
+
 // CHECK: %hlsl.dot = mul i32
 // CHECK: ret i32 %hlsl.dot
 uint test_dot_uint(uint p0, uint p1) { return dot(p0, p1); }
@@ -48,6 +52,10 @@ uint test_dot_uint3(uint3 p0, uint3 p1) { return dot(p0, p1); }
 // CHECK: %hlsl.dot = call i32 @llvm.[[ICF]].udot.v4i32(<4 x i32>
 // CHECK: ret i32 %hlsl.dot
 uint test_dot_uint4(uint4 p0, uint4 p1) { return dot(p0, p1); }
+
+// CHECK: %hlsl.dot = call i32 @llvm.[[ICF]].udot.v5i32(<5 x i32>
+// CHECK: ret i32 %hlsl.dot
+uint test_dot_uint5(vector<uint, 5> p0, vector<uint, 5> p1) { return dot(p0, p1); }
 
 // CHECK: %hlsl.dot = mul i64
 // CHECK: ret i64 %hlsl.dot
@@ -115,47 +123,51 @@ uint16_t test_dot_ushort3(uint16_t3 p0, uint16_t3 p1) { return dot(p0, p1); }
 uint16_t test_dot_ushort4(uint16_t4 p0, uint16_t4 p1) { return dot(p0, p1); }
 #endif
 
-// NATIVE_HALF: %hlsl.dot = fmul reassoc nnan ninf nsz arcp afn half
+// NATIVE_HALF: %hlsl.dot = fmul fast half
 // NATIVE_HALF: ret half %hlsl.dot
-// NO_HALF: %hlsl.dot = fmul reassoc nnan ninf nsz arcp afn float
+// NO_HALF: %hlsl.dot = fmul fast float
 // NO_HALF: ret float %hlsl.dot
 half test_dot_half(half p0, half p1) { return dot(p0, p1); }
 
-// NATIVE_HALF: %hlsl.dot = call reassoc nnan ninf nsz arcp afn half @llvm.[[ICF]].fdot.v2f16(<2 x half>
+// NATIVE_HALF: %hlsl.dot = call fast half @llvm.[[ICF]].fdot.v2f16(<2 x half>
 // NATIVE_HALF: ret half %hlsl.dot
-// NO_HALF: %hlsl.dot = call reassoc nnan ninf nsz arcp afn float @llvm.[[ICF]].fdot.v2f32(<2 x float>
+// NO_HALF: %hlsl.dot = call fast float @llvm.[[ICF]].fdot.v2f32(<2 x float>
 // NO_HALF: ret float %hlsl.dot
 half test_dot_half2(half2 p0, half2 p1) { return dot(p0, p1); }
 
-// NATIVE_HALF: %hlsl.dot = call reassoc nnan ninf nsz arcp afn half @llvm.[[ICF]].fdot.v3f16(<3 x half>
+// NATIVE_HALF: %hlsl.dot = call fast half @llvm.[[ICF]].fdot.v3f16(<3 x half>
 // NATIVE_HALF: ret half %hlsl.dot
-// NO_HALF: %hlsl.dot = call reassoc nnan ninf nsz arcp afn float @llvm.[[ICF]].fdot.v3f32(<3 x float>
+// NO_HALF: %hlsl.dot = call fast float @llvm.[[ICF]].fdot.v3f32(<3 x float>
 // NO_HALF: ret float %hlsl.dot
 half test_dot_half3(half3 p0, half3 p1) { return dot(p0, p1); }
 
-// NATIVE_HALF: %hlsl.dot = call reassoc nnan ninf nsz arcp afn half @llvm.[[ICF]].fdot.v4f16(<4 x half>
+// NATIVE_HALF: %hlsl.dot = call fast half @llvm.[[ICF]].fdot.v4f16(<4 x half>
 // NATIVE_HALF: ret half %hlsl.dot
-// NO_HALF: %hlsl.dot = call reassoc nnan ninf nsz arcp afn float @llvm.[[ICF]].fdot.v4f32(<4 x float>
+// NO_HALF: %hlsl.dot = call fast float @llvm.[[ICF]].fdot.v4f32(<4 x float>
 // NO_HALF: ret float %hlsl.dot
 half test_dot_half4(half4 p0, half4 p1) { return dot(p0, p1); }
 
-// CHECK: %hlsl.dot = fmul reassoc nnan ninf nsz arcp afn float
+// CHECK: %hlsl.dot = fmul fast float
 // CHECK: ret float %hlsl.dot
 float test_dot_float(float p0, float p1) { return dot(p0, p1); }
 
-// CHECK: %hlsl.dot = call reassoc nnan ninf nsz arcp afn float @llvm.[[ICF]].fdot.v2f32(<2 x float>
+// CHECK: %hlsl.dot = call fast float @llvm.[[ICF]].fdot.v2f32(<2 x float>
 // CHECK: ret float %hlsl.dot
 float test_dot_float2(float2 p0, float2 p1) { return dot(p0, p1); }
 
-// CHECK: %hlsl.dot = call reassoc nnan ninf nsz arcp afn float @llvm.[[ICF]].fdot.v3f32(<3 x float>
+// CHECK: %hlsl.dot = call fast float @llvm.[[ICF]].fdot.v3f32(<3 x float>
 // CHECK: ret float %hlsl.dot
 float test_dot_float3(float3 p0, float3 p1) { return dot(p0, p1); }
 
-// CHECK: %hlsl.dot = call reassoc nnan ninf nsz arcp afn float @llvm.[[ICF]].fdot.v4f32(<4 x float>
+// CHECK: %hlsl.dot = call fast float @llvm.[[ICF]].fdot.v4f32(<4 x float>
 // CHECK: ret float %hlsl.dot
 float test_dot_float4(float4 p0, float4 p1) { return dot(p0, p1); }
 
-// CHECK: %hlsl.dot = fmul reassoc nnan ninf nsz arcp afn double
+// CHECK: %hlsl.dot = call fast float @llvm.[[ICF]].fdot.v5f32(<5 x float>
+// CHECK: ret float %hlsl.dot
+float test_dot_float5(vector<float, 5> p0, vector<float, 5> p1) { return dot(p0, p1); }
+
+// CHECK: %hlsl.dot = fmul fast double
 // CHECK: ret double %hlsl.dot
 double test_dot_double(double p0, double p1) { return dot(p0, p1); }
 

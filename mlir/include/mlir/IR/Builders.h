@@ -117,10 +117,12 @@ public:
 
   // Returns a 0-valued attribute of the given `type`. This function only
   // supports boolean, integer, and 16-/32-/64-bit float types, and vector or
-  // ranked tensor of them. Returns null attribute otherwise.
+  // ranked tensor of them. Also supports `mxi8`, returning a signless i8
+  // attribute containing its raw bits. Returns null attribute otherwise.
   TypedAttr getZeroAttr(Type type);
   // Returns a 1-valued attribute of the given `type`.
-  // Type constraints are the same as `getZeroAttr`.
+  // Type constraints are the same as `getZeroAttr`, except `mxi8` is
+  // unsupported.
   TypedAttr getOneAttr(Type type);
 
   // Convenience methods for fixed types.
@@ -511,9 +513,8 @@ public:
                          getCheckRegisteredInfo<OpTy>(location.getContext()));
     OpTy::build(*this, state, std::forward<Args>(args)...);
     auto *op = create(state);
-    auto result = dyn_cast<OpTy>(op);
-    assert(result && "builder didn't return the right type");
-    return result;
+    assert((isa<OpTy>(op)) && "builder didn't return the right type");
+    return cast<OpTy>(op);
   }
 
   /// Create an operation of specific op type at the current insertion point,

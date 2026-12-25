@@ -12,7 +12,6 @@
 #include "IntegralAP.h"
 #include "Opcode.h"
 #include "Program.h"
-#include "clang/AST/ASTLambda.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/DeclCXX.h"
 #include <type_traits>
@@ -26,10 +25,16 @@ void ByteCodeEmitter::compileFunc(const FunctionDecl *FuncDecl,
   assert(Func);
   assert(FuncDecl->isThisDeclarationADefinition());
 
-  // Manually created functions that haven't been assigned proper
-  // parameters yet.
-  if (!FuncDecl->param_empty() && !FuncDecl->param_begin())
+  Func->setDefined(true);
+  // Lambda static invokers are a special case that we emit custom code for.
+  bool IsEligibleForCompilation = Func->isLambdaStaticInvoker() ||
+                                  FuncDecl->isConstexpr() ||
+                                  FuncDecl->hasAttr<MSConstexprAttr>();
+
+  if (!IsEligibleForCompilation) {
+    Func->setIsFullyCompiled(true);
     return;
+  }
 
   // Set up lambda captures.
   if (Func->isLambdaCallOperator()) {
@@ -64,15 +69,8 @@ void ByteCodeEmitter::compileFunc(const FunctionDecl *FuncDecl,
     this->Params.insert({PD, {ParamIndex, Ctx.canClassify(PD->getType())}});
   }
 
-  Func->setDefined(true);
-
-  // Lambda static invokers are a special case that we emit custom code for.
-  bool IsEligibleForCompilation = Func->isLambdaStaticInvoker() ||
-                                  FuncDecl->isConstexpr() ||
-                                  FuncDecl->hasAttr<MSConstexprAttr>();
-
   // Compile the function body.
-  if (!IsEligibleForCompilation || !visitFunc(FuncDecl)) {
+  if (!visitFunc(FuncDecl)) {
     Func->setIsFullyCompiled(true);
     return;
   }
@@ -89,14 +87,15 @@ void ByteCodeEmitter::compileFunc(const FunctionDecl *FuncDecl,
   Func->setIsFullyCompiled(true);
 }
 
-Scope::Local ByteCodeEmitter::createLocal(Descriptor *D) {
+Scope::Local ByteCodeEmitter::createLocal(const Descriptor *D, bool) {
   NextLocalOffset += sizeof(Block);
   unsigned Location = NextLocalOffset;
-  NextLocalOffset += align(D->getAllocSize());
-  return {Location, D};
+  assert(aligned(Block::getMetadataSize(Block::Local) + D->getAllocSize()));
+  NextLocalOffset += Block::getMetadataSize(Block::Local) + D->getAllocSize();
+  return {D, Location};
 }
 
-void ByteCodeEmitter::emitLabel(LabelTy Label) {
+void ByteCodeEmitter::emitLabel(uint32_t Label) {
   const size_t Target = Code.size();
   LabelOffsets.insert({Label, Target});
 
@@ -114,7 +113,7 @@ void ByteCodeEmitter::emitLabel(LabelTy Label) {
   }
 }
 
-int32_t ByteCodeEmitter::getOffset(LabelTy Label) {
+int32_t ByteCodeEmitter::getOffset(uint32_t Label) {
   // Compute the PC offset which the jump is relative to.
   const int64_t Position =
       Code.size() + align(sizeof(Opcode)) + align(sizeof(int32_t));
@@ -130,48 +129,41 @@ int32_t ByteCodeEmitter::getOffset(LabelTy Label) {
 }
 
 /// Helper to write bytecode and bail out if 32-bit offsets become invalid.
-/// Pointers will be automatically marshalled as 32-bit IDs.
 template <typename T>
-static void emit(Program &P, llvm::SmallVectorImpl<std::byte> &Code,
-                 const T &Val, bool &Success) {
+static bool emit(llvm::SmallVectorImpl<std::byte> &Code, const T &Val) {
   size_t ValPos = Code.size();
   size_t Size;
 
   if constexpr (std::is_pointer_v<T>)
-    Size = align(sizeof(uint32_t));
+    Size = align(sizeof(uintptr_t));
   else
     Size = align(sizeof(T));
 
-  if (ValPos + Size > std::numeric_limits<unsigned>::max()) {
-    Success = false;
-    return;
-  }
+  if (ValPos + Size > std::numeric_limits<unsigned>::max())
+    return false;
 
   // Access must be aligned!
   assert(aligned(ValPos));
   assert(aligned(ValPos + Size));
   Code.resize_for_overwrite(ValPos + Size);
 
-  if constexpr (!std::is_pointer_v<T>) {
+  if constexpr (std::is_pointer_v<T>)
+    new (Code.data() + ValPos) uintptr_t(reinterpret_cast<uintptr_t>(Val));
+  else
     new (Code.data() + ValPos) T(Val);
-  } else {
-    uint32_t ID = P.getOrCreateNativePointer(Val);
-    new (Code.data() + ValPos) uint32_t(ID);
-  }
+  return true;
 }
 
 /// Emits a serializable value. These usually (potentially) contain
 /// heap-allocated memory and aren't trivially copyable.
 template <typename T>
-static void emitSerialized(llvm::SmallVectorImpl<std::byte> &Code, const T &Val,
-                           bool &Success) {
+static bool emitSerialized(llvm::SmallVectorImpl<std::byte> &Code,
+                           const T &Val) {
   size_t ValPos = Code.size();
   size_t Size = align(Val.bytesToSerialize());
 
-  if (ValPos + Size > std::numeric_limits<unsigned>::max()) {
-    Success = false;
-    return;
-  }
+  if (ValPos + Size > std::numeric_limits<unsigned>::max())
+    return false;
 
   // Access must be aligned!
   assert(aligned(ValPos));
@@ -179,66 +171,61 @@ static void emitSerialized(llvm::SmallVectorImpl<std::byte> &Code, const T &Val,
   Code.resize_for_overwrite(ValPos + Size);
 
   Val.serialize(Code.data() + ValPos);
+  return true;
 }
 
 template <>
-void emit(Program &P, llvm::SmallVectorImpl<std::byte> &Code,
-          const Floating &Val, bool &Success) {
-  emitSerialized(Code, Val, Success);
+bool emit(llvm::SmallVectorImpl<std::byte> &Code, const Floating &Val) {
+  return emitSerialized(Code, Val);
 }
 
 template <>
-void emit(Program &P, llvm::SmallVectorImpl<std::byte> &Code,
-          const IntegralAP<false> &Val, bool &Success) {
-  emitSerialized(Code, Val, Success);
+bool emit(llvm::SmallVectorImpl<std::byte> &Code,
+          const IntegralAP<false> &Val) {
+  return emitSerialized(Code, Val);
 }
 
 template <>
-void emit(Program &P, llvm::SmallVectorImpl<std::byte> &Code,
-          const IntegralAP<true> &Val, bool &Success) {
-  emitSerialized(Code, Val, Success);
+bool emit(llvm::SmallVectorImpl<std::byte> &Code, const IntegralAP<true> &Val) {
+  return emitSerialized(Code, Val);
 }
 
 template <>
-void emit(Program &P, llvm::SmallVectorImpl<std::byte> &Code,
-          const FixedPoint &Val, bool &Success) {
-  emitSerialized(Code, Val, Success);
+bool emit(llvm::SmallVectorImpl<std::byte> &Code, const FixedPoint &Val) {
+  return emitSerialized(Code, Val);
 }
 
 template <typename... Tys>
 bool ByteCodeEmitter::emitOp(Opcode Op, const Tys &...Args, SourceInfo SI) {
-  bool Success = true;
-
   // The opcode is followed by arguments. The source info is
   // attached to the address after the opcode.
-  emit(P, Code, Op, Success);
-  if (LocOverride)
-    SrcMap.push(Code.size(), *LocOverride);
-  else if (SI)
+  emit(Code, Op);
+
+  SI = LocOverride.value_or(SI);
+  if (SrcMap.empty() || SrcMap.back() != SI)
     SrcMap.push(Code.size(), SI);
 
-  (..., emit(P, Code, Args, Success));
-  return Success;
+  return (emit(Code, Args) && ...);
 }
 
-bool ByteCodeEmitter::jumpTrue(const LabelTy &Label, SourceInfo SI) {
+bool ByteCodeEmitter::jumpTrue(uint32_t Label, SourceInfo SI) {
   return emitJt(getOffset(Label), SI);
 }
 
-bool ByteCodeEmitter::jumpFalse(const LabelTy &Label, SourceInfo SI) {
+bool ByteCodeEmitter::jumpFalse(uint32_t Label, SourceInfo SI) {
   return emitJf(getOffset(Label), SI);
 }
 
-bool ByteCodeEmitter::jump(const LabelTy &Label, SourceInfo SI) {
+bool ByteCodeEmitter::jump(uint32_t Label, SourceInfo SI) {
   return emitJmp(getOffset(Label), SI);
 }
 
-bool ByteCodeEmitter::fallthrough(const LabelTy &Label) {
+bool ByteCodeEmitter::fallthrough(uint32_t Label) {
   emitLabel(Label);
   return true;
 }
 
-bool ByteCodeEmitter::speculate(const CallExpr *E, const LabelTy &EndLabel) {
+bool ByteCodeEmitter::speculate(const CallExpr *E, uint32_t EndLabel) {
   const Expr *Arg = E->getArg(0);
   PrimType T = Ctx.classify(Arg->getType()).value_or(PT_Ptr);
   if (!this->emitBCP(getOffset(EndLabel), T, E))

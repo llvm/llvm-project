@@ -206,13 +206,15 @@ TEST(VerifierTest, CrossModuleRef) {
 TEST(VerifierTest, InvalidVariableLinkage) {
   LLVMContext C;
   Module M("M", C);
-  new GlobalVariable(M, Type::getInt8Ty(C), false,
-                     GlobalValue::LinkOnceODRLinkage, nullptr, "Some Global");
+  new GlobalVariable(M, Type::getInt8Ty(C), false, GlobalValue::InternalLinkage,
+                     nullptr, "Some Global");
   std::string Error;
   raw_string_ostream ErrorOS(Error);
   EXPECT_TRUE(verifyModule(M, &ErrorOS));
-  EXPECT_TRUE(StringRef(Error).starts_with("Global is external, but doesn't "
-                                           "have external or weak linkage!"));
+  EXPECT_EQ(Error, "Global declaration has 'internal' linkage. "
+                   "A declaration must have 'external' or 'extern_weak' "
+                   "linkage.\n"
+                   "ptr @\"Some Global\"\n");
 }
 
 TEST(VerifierTest, InvalidFunctionLinkage) {
@@ -224,8 +226,10 @@ TEST(VerifierTest, InvalidFunctionLinkage) {
   std::string Error;
   raw_string_ostream ErrorOS(Error);
   EXPECT_TRUE(verifyModule(M, &ErrorOS));
-  EXPECT_TRUE(StringRef(Error).starts_with("Global is external, but doesn't "
-                                           "have external or weak linkage!"));
+  EXPECT_EQ(Error, "Global declaration has 'linkonce_odr' linkage. "
+                   "A declaration must have 'external' or 'extern_weak' "
+                   "linkage.\n"
+                   "ptr @foo\n");
 }
 
 TEST(VerifierTest, DetectInvalidDebugInfo) {
@@ -708,6 +712,117 @@ TEST(VerifierTest, ElementwiseLoadOddSizedVector) {
   EXPECT_TRUE(verifyFunction(*F, &ErrorOS));
   EXPECT_TRUE(StringRef(Error).starts_with(
       "atomic memory access' operand must have a power-of-two size"))
+      << Error;
+}
+
+TEST(VerifierTest, ElementwiseStoreNonAtomic) {
+  LLVMContext C;
+  Module M("M", C);
+  FunctionType *FTy = FunctionType::get(Type::getVoidTy(C), /*isVarArg=*/false);
+  Function *F = Function::Create(FTy, Function::ExternalLinkage, "foo", M);
+  BasicBlock *Entry = BasicBlock::Create(C, "entry", F);
+  Value *Ptr = PoisonValue::get(PointerType::get(C, 0));
+
+  Type *I32Ty = Type::getInt32Ty(C);
+  Constant *Value = ConstantVector::getSplat(ElementCount::getFixed(4),
+                                             ConstantInt::get(I32Ty, 0));
+
+  new StoreInst(Value, Ptr,
+                LoadStoreInstProperties{/*IsVolatile=*/false, Align(4),
+                                        AtomicOrdering::NotAtomic,
+                                        SyncScope::System,
+                                        /*IsElementwise=*/true},
+                Entry);
+  ReturnInst::Create(C, Entry);
+
+  std::string Error;
+  raw_string_ostream ErrorOS(Error);
+  EXPECT_TRUE(verifyFunction(*F, &ErrorOS));
+  EXPECT_TRUE(
+      StringRef(Error).starts_with("non-atomic store cannot be elementwise"))
+      << Error;
+}
+
+TEST(VerifierTest, ElementwiseStoreScalar) {
+  LLVMContext C;
+  Module M("M", C);
+  FunctionType *FTy = FunctionType::get(Type::getVoidTy(C), /*isVarArg=*/false);
+  Function *F = Function::Create(FTy, Function::ExternalLinkage, "foo", M);
+  BasicBlock *Entry = BasicBlock::Create(C, "entry", F);
+  Value *Ptr = PoisonValue::get(PointerType::get(C, 0));
+
+  Type *I32Ty = Type::getInt32Ty(C);
+  Constant *Value = ConstantInt::get(I32Ty, 0);
+
+  new StoreInst(Value, Ptr,
+                LoadStoreInstProperties{/*IsVolatile=*/false, Align(4),
+                                        AtomicOrdering::Monotonic,
+                                        SyncScope::System,
+                                        /*IsElementwise=*/true},
+                Entry);
+  ReturnInst::Create(C, Entry);
+
+  std::string Error;
+  raw_string_ostream ErrorOS(Error);
+  EXPECT_TRUE(verifyFunction(*F, &ErrorOS));
+  EXPECT_TRUE(StringRef(Error).starts_with(
+      "atomic elementwise store operand must have fixed vector type!"))
+      << Error;
+}
+
+TEST(VerifierTest, ElementwiseStoreOddSizedVector) {
+  LLVMContext C;
+  Module M("M", C);
+  FunctionType *FTy = FunctionType::get(Type::getVoidTy(C), /*isVarArg=*/false);
+  Function *F = Function::Create(FTy, Function::ExternalLinkage, "foo", M);
+  BasicBlock *Entry = BasicBlock::Create(C, "entry", F);
+  Value *Ptr = PoisonValue::get(PointerType::get(C, 0));
+
+  Type *I32Ty = Type::getInt32Ty(C);
+  Constant *Value = ConstantVector::getSplat(ElementCount::getFixed(5),
+                                             ConstantInt::get(I32Ty, 0));
+
+  new StoreInst(Value, Ptr,
+                LoadStoreInstProperties{/*IsVolatile=*/false, Align(4),
+                                        AtomicOrdering::Monotonic,
+                                        SyncScope::System,
+                                        /*IsElementwise=*/true},
+                Entry);
+  ReturnInst::Create(C, Entry);
+
+  std::string Error;
+  raw_string_ostream ErrorOS(Error);
+  EXPECT_TRUE(verifyFunction(*F, &ErrorOS));
+  EXPECT_TRUE(StringRef(Error).starts_with(
+      "atomic memory access' operand must have a power-of-two size"))
+      << Error;
+}
+
+TEST(VerifierTest, ElementwiseStoreSequentiallyConsistent) {
+  LLVMContext C;
+  Module M("M", C);
+  FunctionType *FTy = FunctionType::get(Type::getVoidTy(C), false);
+  Function *F = Function::Create(FTy, Function::ExternalLinkage, "foo", M);
+  BasicBlock *Entry = BasicBlock::Create(C, "entry", F);
+  Value *Ptr = PoisonValue::get(PointerType::get(C, 0));
+
+  Type *I32Ty = Type::getInt32Ty(C);
+  Constant *Value = ConstantVector::getSplat(ElementCount::getFixed(4),
+                                             ConstantInt::get(I32Ty, 0));
+
+  new StoreInst(Value, Ptr,
+                LoadStoreInstProperties{/*IsVolatile=*/false, Align(4),
+                                        AtomicOrdering::SequentiallyConsistent,
+                                        SyncScope::System,
+                                        /*IsElementwise=*/true},
+                Entry);
+  ReturnInst::Create(C, Entry);
+
+  std::string Error;
+  raw_string_ostream ErrorOS(Error);
+  EXPECT_TRUE(verifyFunction(*F, &ErrorOS));
+  EXPECT_TRUE(StringRef(Error).starts_with(
+      "atomic elementwise store cannot be sequentially consistent."))
       << Error;
 }
 
