@@ -1327,6 +1327,16 @@ MCSymbol *BinaryContext::registerNameAtAddress(StringRef Name, uint64_t Address,
   return Symbol;
 }
 
+MCSymbol *BinaryContext::getDataSymbolForSectionOffset(uint64_t Address,
+                                                       uint64_t Offset) {
+  BinaryData *BD = getBinaryDataAtAddress(Address);
+  if (!BD || BD->isJumpTable() || BD->getSection().isText() ||
+      BD->getSection().isTLS() || !BD->getSection().isAllocatable() ||
+      isInternalSymbolName(BD->getName()) || BD->getOffset() != Offset)
+    return nullptr;
+  return BD->getSymbol();
+}
+
 const BinaryData *
 BinaryContext::getBinaryDataContainingAddressImpl(uint64_t Address) const {
   auto NI = BinaryDataMap.lower_bound(Address);

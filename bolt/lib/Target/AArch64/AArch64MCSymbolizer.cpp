@@ -11,6 +11,7 @@
 #include "bolt/Core/BinaryFunction.h"
 #include "bolt/Core/MCPlusBuilder.h"
 #include "bolt/Core/Relocation.h"
+#include "llvm/MC/MCDisassembler/MCDisassembler.h"
 #include "llvm/MC/MCInst.h"
 #include "llvm/Support/Debug.h"
 
@@ -20,6 +21,48 @@ namespace llvm {
 namespace bolt {
 
 AArch64MCSymbolizer::~AArch64MCSymbolizer() {}
+
+// Neither the page nor the low 12 bits alone identify a data object. Follow
+// the page register to its first use and require the ADD to overwrite it so
+// that changing the page cannot affect another use.
+MCSymbol *AArch64MCSymbolizer::resolvePageReference(const Relocation &Page,
+                                                    const MCInst &Adrp) {
+  BinaryContext &BC = Function.getBinaryContext();
+  const MCPlusBuilder &MIB = *BC.MIB;
+  auto Data = Function.getData();
+  if (!Data)
+    return nullptr;
+
+  const MCRegister Reg = Adrp.getOperand(0).getReg();
+  BitVector Touched(BC.MRI->getNumRegs());
+  for (uint64_t Off = Page.Offset + 4; Off + 4 <= Function.getSize();
+       Off += 4) {
+    const uint64_t PC = Function.getAddress() + Off;
+    MCInst Inst;
+    uint64_t Size;
+    if (Function.isInConstantIsland(PC) ||
+        BC.DisAsm->getInstruction(Inst, Size, Data->slice(Off), PC, nulls()) !=
+            MCDisassembler::Success ||
+        MIB.isTerminator(Inst) || MIB.isCall(Inst))
+      break;
+
+    MIB.getTouchedRegs(Inst, Touched);
+    if (!Touched.test(Reg))
+      continue;
+    const Relocation *Low = Function.getRelocationAt(Off);
+    if (!Low || Low->Symbol || Low->Type != ELF::R_AARCH64_ADD_ABS_LO12_NC ||
+        Low->Addend != Page.Addend || !MIB.matchAdrpAddPair(Adrp, Inst) ||
+        Inst.getOperand(0).getReg() != Reg || Inst.getOperand(3).getImm())
+      break;
+
+    MCSymbol *Symbol =
+        BC.getDataSymbolForSectionOffset(Page.Value + Low->Value, Page.Addend);
+    if (Symbol)
+      PairedAdds[Off] = Symbol;
+    return Symbol;
+  }
+  return nullptr;
+}
 
 bool AArch64MCSymbolizer::tryAddingSymbolicOperand(
     MCInst &Inst, raw_ostream &CStream, int64_t Value, uint64_t InstAddress,
@@ -48,6 +91,15 @@ bool AArch64MCSymbolizer::tryAddingSymbolicOperand(
   if (Relocation) {
     auto AdjustedRel = adjustRelocation(*Relocation, Inst);
     if (AdjustedRel) {
+      if (!AdjustedRel->Symbol) {
+        MCSymbol *Sym = BC.MIB->isADRP(Inst)
+                            ? resolvePageReference(*AdjustedRel, Inst)
+                            : PairedAdds.lookup(InstOffset);
+        // Without a matching pair, preserve the linked page or low bits.
+        AdjustedRel->Symbol =
+            Sym ? Sym : BC.getOrCreateGlobalSymbol(0, "DATAat");
+        AdjustedRel->Addend = Sym ? 0 : AdjustedRel->Value;
+      }
       addOperand(AdjustedRel->Symbol, AdjustedRel->Addend, AdjustedRel->Type);
       return true;
     }

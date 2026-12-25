@@ -3377,6 +3377,33 @@ void RewriteInstance::handleRelocation(const SectionRef &RelocatedSection,
     return;
   }
 
+  // A linker may omit a section symbol from --emit-relocs. For split
+  // addresses, defer symbolization until we can inspect both instructions.
+  if (IsFromCode && Rel.getSymbol() == InputFile->symbol_end()) {
+    // The x86 symbolizer already handles RIP-relative operands without a
+    // relocation, including displacements followed by another immediate.
+    if (IsX86 && RType == ELF::R_X86_64_PC32)
+      return;
+
+    if ((IsAArch64 && (RType == ELF::R_AARCH64_ADR_PREL_PG_HI21 ||
+                       RType == ELF::R_AARCH64_ADR_PREL_PG_HI21_NC ||
+                       RType == ELF::R_AARCH64_ADD_ABS_LO12_NC)) ||
+        (BC->isRISCV() && RType == ELF::R_RISCV_PCREL_HI20)) {
+      const uint64_t PC = Rel.getOffset();
+      BinaryFunction *BF = BC->getBinaryFunctionContainingAddress(PC);
+      if (BF && !BF->isInConstantIsland(PC) &&
+          !BC->getDynamicRelocationAt(PC)) {
+        if (auto Bytes =
+                BC->getUnsignedValueAtAddress(PC, RH.getSizeForType(RType))) {
+          BF->addRelocation(PC, nullptr, RType,
+                            getRelocationAddend(InputFile, Rel),
+                            RH.extractValue(RType, *Bytes, PC));
+          return;
+        }
+      }
+    }
+  }
+
   std::string SymbolName;
   uint64_t SymbolAddress;
   int64_t Addend;

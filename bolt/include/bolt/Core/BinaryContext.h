@@ -571,6 +571,10 @@ public:
   /// A mutex that is used to control parallel accesses to SymbolToFunctionMap
   mutable llvm::sys::RWMutex SymbolToFunctionMapMutex;
 
+  /// Resolve a reference whose section symbol was lost at link time. The
+  /// decoded address and the section-relative addend must agree.
+  MCSymbol *getDataSymbolForSectionOffset(uint64_t Address, uint64_t Offset);
+
   /// Look up the symbol entry that contains the given \p Address (based on
   /// the start address and size for each symbol).  Returns a pointer to
   /// the BinaryData for that symbol.  If no data is found, nullptr is returned.
