@@ -27,9 +27,11 @@ namespace unittests {
 
 class ScopedBinaryRegistration {
 public:
-  explicit ScopedBinaryRegistration(llvm::ArrayRef<llvm::StringRef> KernelNames,
-                                    llvm::StringRef Triple = DefaultImageTriple)
-      : MBinary(createSYCLDeviceBinary(KernelNames, llvm::object::IMG_SPIRV,
+  explicit ScopedBinaryRegistration(
+      llvm::ArrayRef<llvm::StringRef> KernelNames,
+      llvm::StringRef Triple = DefaultImageTriple,
+      llvm::object::ImageKind ImageKind = llvm::object::IMG_SPIRV)
+      : MBinary(createSYCLDeviceBinary(KernelNames, ImageKind,
                                        llvm::object::OFK_SYCL, Triple)) {
     sycl::detail::ProgramAndKernelManager::getInstance().registerFatBin(
         MBinary.data(), MBinary.size());
@@ -46,10 +48,11 @@ private:
 
 class ScopedKernelRegistration {
 public:
-  explicit ScopedKernelRegistration(std::string KernelName,
-                                    llvm::StringRef Triple = DefaultImageTriple)
+  explicit ScopedKernelRegistration(
+      std::string KernelName, llvm::StringRef Triple = DefaultImageTriple,
+      llvm::object::ImageKind ImageKind = llvm::object::IMG_SPIRV)
       : MKernelName(std::move(KernelName)),
-        MRegistration(createKernelNames(MKernelName), Triple) {}
+        MRegistration(createKernelNames(MKernelName), Triple, ImageKind) {}
 
 private:
   static std::array<llvm::StringRef, 1>
