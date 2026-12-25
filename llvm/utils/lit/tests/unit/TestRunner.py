@@ -381,6 +381,22 @@ class TestApplySubtitutions(unittest.TestCase):
             except AssertionError:
                 pass
 
+    def test_assume_if_true(self):
+        script = [
+            "%if feat %{ echo yes %}",
+            "%if feat %{ echo yes %} %else %{ echo no %}",
+            "%if !feat %{ echo negated %}",
+            "echo %if a %{ %if b %{ nested %} %} %else %{ skipped %}",
+        ]
+        self.assertEqual(
+            lit.TestRunner.applySubstitutions(script, []),
+            ["", "echo no", "echo negated", "echo  skipped"],
+        )
+        self.assertEqual(
+            lit.TestRunner.applySubstitutions(script, [], assume_if_true=True),
+            ["echo yes", "echo yes", "echo negated", "echo   nested"],
+        )
+
 
 if __name__ == "__main__":
     TestIntegratedTestKeywordParser.load_keyword_parser_lit_tests()
