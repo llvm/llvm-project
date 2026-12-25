@@ -233,3 +233,10 @@ void test_incomplete_enum(enum Enum2 *ea, v2u v2ua) {
   (void)(v2ua + *ea); // expected-error{{cannot convert between vector and non-scalar values}}
   (void)(*ea + v2ua); // expected-error{{cannot convert between vector and non-scalar values}}
 }
+
+void test_complex_scalar(v2u v2ua, v2f v2fa, _Complex float c) {
+  (void)(v2ua + c); // expected-error{{cannot convert between vector and non-scalar values}}
+  (void)(c - v2fa); // expected-error{{cannot convert between vector and non-scalar values}}
+  (void)(v2ua == c); // expected-error{{cannot convert between vector and non-scalar values}}
+  v2fa += c; // expected-error{{cannot convert between vector and non-scalar values}}
+}
