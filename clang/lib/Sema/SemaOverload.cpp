@@ -7689,7 +7689,8 @@ void Sema::AddFunctionCandidates(const UnresolvedSetImpl &Fns,
     FunctionDecl *FD =
         FunTmpl ? FunTmpl->getTemplatedDecl() : cast<FunctionDecl>(D);
 
-    if (isa<CXXMethodDecl>(FD) && !cast<CXXMethodDecl>(FD)->isStatic()) {
+    if (isa<CXXMethodDecl>(FD) && !cast<CXXMethodDecl>(FD)->isStatic() &&
+        !isa<CXXConstructorDecl>(FD)) {
       QualType ObjectType;
       Expr::Classification ObjectClassification;
       if (Args.size() > 0) {
@@ -7719,14 +7720,15 @@ void Sema::AddFunctionCandidates(const UnresolvedSetImpl &Fns,
                            SuppressUserConversions, PartialOverloading);
       }
     } else {
-      // This branch handles both standalone functions and static methods.
+      // This branch handles standalone functions, static methods, and
+      // constructors.
 
-      // Slice the first argument (which is the base) when we access
-      // static method as non-static.
       if (Args.size() > 0 &&
-          (!Args[0] || (FirstArgumentIsBase && isa<CXXMethodDecl>(FD) &&
-                        !isa<CXXConstructorDecl>(FD)))) {
-        assert(cast<CXXMethodDecl>(FD)->isStatic());
+          (!Args[0] || (FirstArgumentIsBase && isa<CXXMethodDecl>(FD)))) {
+        // Slice the first argument, which is either the base when we access a
+        // static method as non-static, or the implicit `this` of a constructor.
+        assert(cast<CXXMethodDecl>(FD)->isStatic() ||
+               isa<CXXConstructorDecl>(FD));
         FunctionArgs = Args.slice(1);
       }
       if (FunTmpl) {
@@ -11794,7 +11796,7 @@ void Sema::NoteOverloadCandidate(const NamedDecl *Found, const FunctionDecl *Fn,
       ClassifyOverloadCandidate(*this, Found, Fn, RewriteKind, FnDesc);
   PartialDiagnostic PD = PDiag(diag::note_ovl_candidate)
                          << (unsigned)KSPair.first << (unsigned)KSPair.second
-                         << Fn << FnDesc;
+                         << Fn << std::move(FnDesc);
 
   HandleFunctionTypeMismatch(PD, Fn->getType(), DestType);
   Diag(Fn->getLocation(), PD);
@@ -12243,7 +12245,7 @@ static void DiagnoseArityMismatch(Sema &S, NamedDecl *Found, Decl *D,
   else
     S.Diag(Fn->getLocation(), diag::note_ovl_candidate_arity)
         << (unsigned)FnKindPair.first << (unsigned)FnKindPair.second
-        << Description << mode << modeCount << NumFormalArgs
+        << std::move(Description) << mode << modeCount << NumFormalArgs
         << HasExplicitObjectParam << Fn->getParametersSourceRange();
 
   MaybeEmitInheritedConstructorNote(S, Found);
@@ -12272,6 +12274,16 @@ static void DiagnoseBadDeduction(Sema &S, NamedDecl *Found, Decl *Templated,
                                  unsigned NumArgs, bool TakingCandidateAddress,
                                  TemplateSpecCandidateSetKind CandidateSetKind =
                                      TemplateSpecCandidateSetKind::Normal) {
+  // Every diagnostic emitted here is a SFINAE_Suppress note. When inside a
+  // SFINAE context whose notes will be discarded, avoid formatting them.
+  if (S.IsLastErrorImmediate) {
+    if (Sema::SFINAETrap *Trap = S.getSFINAEContext()) {
+      TemplateDeductionInfo *Info = Trap->getDeductionInfo();
+      if (!Info || Info->hasSFINAEDiagnostic())
+        return;
+    }
+  }
+
   TemplateParameter Param = DeductionFailure.getTemplateParameter();
   NamedDecl *ParamD = dyn_cast_if_present<TemplateTypeParmDecl *>(Param);
   if (!ParamD)
@@ -12454,9 +12466,12 @@ static void DiagnoseBadDeduction(Sema &S, NamedDecl *Found, Decl *Templated,
     // We found a specific requirement that disabled the enable_if.
     if (PDiag && PDiag->second.getDiagID() ==
         diag::err_typename_nested_not_found_requirement) {
+      assert(PDiag->second.getArgKind(0) == DiagnosticsEngine::ak_expr);
       S.Diag(Templated->getLocation(),
              diag::note_ovl_candidate_disabled_by_requirement)
-        << PDiag->second.getStringArg(0) << TemplateArgString;
+          << reinterpret_cast<const Expr *>(
+                 static_cast<uintptr_t>(PDiag->second.getRawArg(0)))
+          << TemplateArgString;
       return;
     }
 
@@ -12764,7 +12779,8 @@ static void NoteFunctionCandidate(Sema &S, OverloadCandidate *Cand,
                                     Cand->getRewriteKind(), FnDesc);
 
       S.Diag(Fn->getLocation(), diag::note_ovl_candidate_deleted)
-          << (unsigned)FnKindPair.first << (unsigned)FnKindPair.second << FnDesc
+          << (unsigned)FnKindPair.first << (unsigned)FnKindPair.second
+          << std::move(FnDesc)
           << (Fn->isDeleted()
                   ? (Fn->getCanonicalDecl()->isDeletedAsWritten() ? 1 : 2)
                   : 0);
@@ -12940,7 +12956,7 @@ static void NoteBuiltinOperatorCandidate(Sema &S, StringRef Opc,
     TypeStr += ", ";
     TypeStr += Cand->BuiltinParamTypes[1].getAsString();
     TypeStr += ")";
-    S.Diag(OpLoc, diag::note_ovl_builtin_candidate) << TypeStr;
+    S.Diag(OpLoc, diag::note_ovl_builtin_candidate) << std::move(TypeStr);
   }
 }
 
@@ -13169,7 +13185,7 @@ private:
       auto LS = L.IgnoreObjectArgument && I == 0
                     ? ConversionSignals::ForObjectArgument()
                     : ConversionSignals::ForSequence(L.Conversions[I]);
-      auto RS = R.IgnoreObjectArgument
+      auto RS = R.IgnoreObjectArgument && I == 0
                     ? ConversionSignals::ForObjectArgument()
                     : ConversionSignals::ForSequence(R.Conversions[I]);
       if (std::tie(LS.KindRank, LS.Rank) != std::tie(RS.KindRank, RS.Rank))

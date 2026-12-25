@@ -1772,9 +1772,6 @@ public:
   ConstantInt *TheTrueVal = nullptr;
   ConstantInt *TheFalseVal = nullptr;
 
-  ConstantByte *TheTrueByteVal = nullptr;
-  ConstantByte *TheFalseByteVal = nullptr;
-
   // Basic type instances.
   Type VoidTy, LabelTy, HalfTy, BFloatTy, FloatTy, DoubleTy, MetadataTy,
       TokenTy;

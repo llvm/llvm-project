@@ -1012,3 +1012,49 @@ void test() {
 }
 
 } // namespace GH121391
+
+namespace lifetime_extended_reference {
+struct X {};
+void captureInt(const int &i [[clang::lifetime_capture_by(x)]], X &x);
+const std::string &id(const std::string &s [[clang::lifetimebound]]);
+
+void safe() {
+  const int &r = 1;
+  X x;
+  captureInt(r, x);
+  use(x);
+
+  const std::string &s = std::string();
+  const std::pair<std::string, int> &p = std::pair<std::string, int>();
+  std::vector<std::string_view> v;
+  v.emplace_back(s);
+  v.push_back(s);
+  v.emplace_back(id(s));
+  v.emplace_back(p.first);
+  use(v);
+}
+
+void scope_order() {
+  std::vector<std::string_view> v;
+  {
+    const std::string &s = std::string(); // cfg-warning {{temporary object does not live long enough}}
+    v.emplace_back(s);
+  }                                       // cfg-note {{destroyed here}}
+  use(v);                                 // cfg-note {{later used here}}
+}
+
+void still_dangling() {
+  std::vector<std::string_view> v;
+  v.emplace_back(std::pair<std::string, int>().first); // expected-warning {{object whose reference is captured by 'v' will be destroyed at the end of the full-expression}} \
+                                                       // cfg-warning {{temporary object does not live long enough}} \
+                                                       // cfg-note {{destroyed here}}
+  use(v);                                              // cfg-note {{later used here}}
+
+  const std::string &bad = id(std::string()); // expected-warning {{temporary bound to local reference 'bad' will be destroyed at the end of the full-expression}} \
+                                              // cfg-warning {{temporary object does not live long enough}} \
+                                              // cfg-note {{destroyed here}} \
+                                              // cfg-note {{result of call to 'id' aliases the storage of temporary object}}
+  v.emplace_back(bad);                        // cfg-note {{later used here}}
+  use(v);
+}
+} // namespace lifetime_extended_reference

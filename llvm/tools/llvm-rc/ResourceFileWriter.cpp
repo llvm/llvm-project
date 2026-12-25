@@ -1497,11 +1497,11 @@ Error ResourceFileWriter::writeVersionInfoValue(const VersionInfoValue &Val) {
   // ValueLength defined in structure referenced below is then the total
   // number of bytes taken by these integers.
   //
-  // If strings are to be written: characters are always WORDs.
-  // Moreover, '\0' character is written after the last string, and between
-  // every two strings separated by comma (if strings are not comma-separated,
-  // they're simply concatenated). ValueLength is equal to the number of WORDs
-  // written (that is, half of the bytes written).
+  // If strings are to be written: characters are always WORDs. Adjacent strings
+  // without a comma are concatenated, and each non-empty comma-separated string
+  // group is terminated with '\0' (empty groups, such as "" or "\0", omit it to
+  // match rc.exe). ValueLength is equal to the number of WORDs written (that
+  // is, half of the bytes written).
   //
   // Ref: msdn.microsoft.com/en-us/library/windows/desktop/ms646994.aspx
   bool HasStrings = false, HasInts = false;
@@ -1521,6 +1521,7 @@ Error ResourceFileWriter::writeVersionInfoValue(const VersionInfoValue &Val) {
   padStream(sizeof(uint32_t));
 
   auto DataLoc = tell();
+  auto StringStartLoc = DataLoc;
   for (size_t Id = 0; Id < Val.Values.size(); ++Id) {
     auto &Item = Val.Values[Id];
     if (Item.isInt()) {
@@ -1530,10 +1531,19 @@ Error ResourceFileWriter::writeVersionInfoValue(const VersionInfoValue &Val) {
       continue;
     }
 
-    bool WriteTerminator =
-        Id == Val.Values.size() - 1 || Val.HasPrecedingComma[Id + 1];
-    RETURN_IF_ERROR(writeCString(Item.getString(), WriteTerminator));
+    // Separate comma-separated string groups (e.g. `VALUE "K", "a" "b", "c"`)
+    // with a NUL terminator, omitting the terminator for empty groups (such as
+    // "" or "\0") to match rc.exe.
+    if (Val.HasPrecedingComma[Id] && tell() > StringStartLoc) {
+      writeInt<uint16_t>(0);
+      StringStartLoc = tell();
+    }
+    RETURN_IF_ERROR(writeCString(Item.getString(), /*WriteTerminator=*/false));
   }
+
+  // Write the final NUL terminator if the last string group is non-empty.
+  if (HasStrings && tell() > StringStartLoc)
+    writeInt<uint16_t>(0);
 
   auto CurLoc = tell();
   auto ValueLength = CurLoc - DataLoc;

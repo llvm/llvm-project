@@ -5,12 +5,6 @@
   map = (d0, d1) -> (d0 : dense, d1 : compressed)
 }>
 
-// CHECK-LABEL: func @test_clone
-func.func @test_clone(%buf : memref<*xf32>) -> memref<*xf32> {
-  %clone = bufferization.clone %buf : memref<*xf32> to memref<*xf32>
-  return %clone : memref<*xf32>
-}
-
 // CHECK-LABEL: test_to_buffer
 func.func @test_to_buffer(%arg0: tensor<?xi64>, %arg1: tensor<*xi64>)
     -> (memref<?xi64, affine_map<(d0) -> (d0 + 7)>>, memref<*xi64, 1>) {
@@ -84,17 +78,14 @@ func.func @test_dealloc_op(%arg0: memref<2xf32>, %arg1: memref<4xi32>,
   return %0#0, %0#1 : i1, i1
 }
 
-// CHECK-LABEL: func @test_buffer_like_clone_and_dealloc
-func.func @test_buffer_like_clone_and_dealloc(
+// CHECK-LABEL: func @test_buffer_like_dealloc
+func.func @test_buffer_like_dealloc(
     %arg0: !test.test_memref<[4], f32>, %arg1: i1,
-    %arg2: !test.test_memref<[8], i32>) -> (!test.test_memref<[4], f32>, i1) {
-  // CHECK: bufferization.clone %{{.*}} : !test.test_memref<[4], f32> to !test.test_memref<[4], f32>
-  %0 = bufferization.clone %arg0
-    : !test.test_memref<[4], f32> to !test.test_memref<[4], f32>
+    %arg2: !test.test_memref<[8], i32>) -> i1 {
   // CHECK: bufferization.dealloc (%{{.*}} : !test.test_memref<[4], f32>) if (%{{.*}}) retain (%{{.*}} : !test.test_memref<[8], i32>)
-  %1 = bufferization.dealloc (%arg0 : !test.test_memref<[4], f32>) if (%arg1)
+  %0 = bufferization.dealloc (%arg0 : !test.test_memref<[4], f32>) if (%arg1)
     retain (%arg2 : !test.test_memref<[8], i32>)
-  return %0, %1 : !test.test_memref<[4], f32>, i1
+  return %0 : i1
 }
 
 // CHECK: func.func @test_builtin_custom_builtin_type_conversion

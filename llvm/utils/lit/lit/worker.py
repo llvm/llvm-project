@@ -5,6 +5,7 @@ Exception: in single process mode _execute is called directly.
 For efficiency, we copy all data needed to execute all tests into each worker
 and store it in global variables. This reduces the cost of each task.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -19,7 +20,6 @@ import lit.LitConfig
 import lit.Test
 import lit.util
 from lit.TestRunner import TestUpdaterException
-
 
 _lit_config: lit.LitConfig.LitConfig | None = None
 _parallelism_semaphores: Mapping[str, AbstractContextManager[bool | None]] | None = None

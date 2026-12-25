@@ -47,7 +47,6 @@ class LLVM_LIBRARY_VISIBILITY AMDGPUTargetInfo final : public TargetInfo {
   /// If the target ID contains feature-, map it to false.
   /// If the target ID does not contain a feature (default), do not map it.
   llvm::StringMap<bool> OffloadArchFeatures;
-  std::string TargetID;
 
   /// Has fast fma f32
   bool hasFastFMAF() const {

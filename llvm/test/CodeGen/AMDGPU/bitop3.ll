@@ -202,27 +202,6 @@ define amdgpu_ps float @test_12(i32 %a, i32 %b) {
   ret float %ret_cast
 }
 
-define amdgpu_ps float @test_63(i32 %a, i32 %b) {
-; GFX950-LABEL: test_63:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    v_bitop3_b32 v0, v0, v1, v0 bitop3:0x3f
-; GFX950-NEXT:    ; return to shader part epilog
-;
-; GFX1250-LABEL: test_63:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    v_bitop3_b32 v0, v0, v1, v0 bitop3:0x3f
-; GFX1250-NEXT:    ; return to shader part epilog
-  %nota = xor i32 %a, -1
-  %notb = xor i32 %b, -1
-  %or = or i32 %nota, %notb
-  %ret_cast = bitcast i32 %or to float
-  ret float %ret_cast
-}
-
 define amdgpu_ps float @test_59(i32 %a, i32 %b, i32 %c) {
 ; GFX950-LABEL: test_59:
 ; GFX950:       ; %bb.0:
@@ -352,69 +331,6 @@ define amdgpu_ps float @test_100_src_overflow(i32 %a, i32 %b, i32 %c) {
   %or2 = or i32 %and1, %and3
   %or3 = or i32 %or2, %and5
   %ret_cast = bitcast i32 %or3 to float
-  ret float %ret_cast
-}
-
-; ========= Ternary logical operations take precedence =========
-
-define amdgpu_ps float @test_xor3(i32 %a, i32 %b, i32 %c) {
-; GFX950-LABEL: test_xor3:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    v_xor_b32_e32 v0, v0, v1
-; GFX950-NEXT:    v_xor_b32_e32 v0, v0, v2
-; GFX950-NEXT:    ; return to shader part epilog
-;
-; GFX1250-LABEL: test_xor3:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    v_xor3_b32 v0, v0, v1, v2
-; GFX1250-NEXT:    ; return to shader part epilog
-  %xor1 = xor i32 %a, %b
-  %xor2 = xor i32 %xor1, %c
-  %ret_cast = bitcast i32 %xor2 to float
-  ret float %ret_cast
-}
-
-define amdgpu_ps float @test_or3(i32 %a, i32 %b, i32 %c) {
-; GFX950-LABEL: test_or3:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    v_or3_b32 v0, v0, v1, v2
-; GFX950-NEXT:    ; return to shader part epilog
-;
-; GFX1250-LABEL: test_or3:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    v_or3_b32 v0, v0, v1, v2
-; GFX1250-NEXT:    ; return to shader part epilog
-  %or1 = or i32 %a, %b
-  %or2 = or i32 %or1, %c
-  %ret_cast = bitcast i32 %or2 to float
-  ret float %ret_cast
-}
-
-define amdgpu_ps float @test_and_or(i32 %a, i32 %b, i32 %c) {
-; GFX950-LABEL: test_and_or:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    v_and_or_b32 v0, v0, v1, v2
-; GFX950-NEXT:    ; return to shader part epilog
-;
-; GFX1250-LABEL: test_and_or:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    v_and_or_b32 v0, v0, v1, v2
-; GFX1250-NEXT:    ; return to shader part epilog
-  %and1 = and i32 %a, %b
-  %or1 = or i32 %and1, %c
-  %ret_cast = bitcast i32 %or1 to float
   ret float %ret_cast
 }
 
@@ -644,8 +560,7 @@ define amdgpu_ps half @not_and_and_not_and_b16(i16 %a, i16 %b, i16 %c) {
 define amdgpu_ps half @test_xor3_b16(i16 %a, i16 %b, i16 %c) {
 ; GFX950-LABEL: test_xor3_b16:
 ; GFX950:       ; %bb.0:
-; GFX950-NEXT:    v_xor_b32_e32 v0, v0, v1
-; GFX950-NEXT:    v_xor_b32_e32 v0, v0, v2
+; GFX950-NEXT:    v_bitop3_b32 v0, v0, v2, v1 bitop3:0x96
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: test_xor3_b16:
@@ -761,39 +676,22 @@ define amdgpu_ps half @test_and_or_b16(i16 %a, i16 %b, i16 %c) {
 ; A <2 x i16> tree is 32 bits wide and must use the b32 opcode.
 
 define amdgpu_ps float @test_and_or_xor_v2i16(<2 x i16> %a, <2 x i16> %b, <2 x i16> %c) {
-; GFX950-SDAG-LABEL: test_and_or_xor_v2i16:
-; GFX950-SDAG:       ; %bb.0:
-; GFX950-SDAG-NEXT:    v_bitop3_b32 v0, v0, v2, v1 bitop3:0x5c
-; GFX950-SDAG-NEXT:    v_and_or_b32 v0, v0, v1, v2
-; GFX950-SDAG-NEXT:    ; return to shader part epilog
+; GFX950-LABEL: test_and_or_xor_v2i16:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    v_bitop3_b32 v0, v0, v2, v1 bitop3:0x5c
+; GFX950-NEXT:    v_and_or_b32 v0, v0, v1, v2
+; GFX950-NEXT:    ; return to shader part epilog
 ;
-; GFX950-GISEL-LABEL: test_and_or_xor_v2i16:
-; GFX950-GISEL:       ; %bb.0:
-; GFX950-GISEL-NEXT:    v_bitop3_b32 v0, v0, v1, v2 bitop3:8
-; GFX950-GISEL-NEXT:    v_or_b32_e32 v0, v0, v2
-; GFX950-GISEL-NEXT:    ; return to shader part epilog
-;
-; GFX1250-SDAG-LABEL: test_and_or_xor_v2i16:
-; GFX1250-SDAG:       ; %bb.0:
-; GFX1250-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-SDAG-NEXT:    v_nop
-; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    v_bitop3_b32 v0, v0, v2, v1 bitop3:0x5c
-; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-SDAG-NEXT:    v_and_or_b32 v0, v0, v1, v2
-; GFX1250-SDAG-NEXT:    ; return to shader part epilog
-;
-; GFX1250-GISEL-LABEL: test_and_or_xor_v2i16:
-; GFX1250-GISEL:       ; %bb.0:
-; GFX1250-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-GISEL-NEXT:    v_nop
-; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    v_bitop3_b32 v0, v0, v1, v2 bitop3:8
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-GISEL-NEXT:    v_or_b32_e32 v0, v0, v2
-; GFX1250-GISEL-NEXT:    ; return to shader part epilog
+; GFX1250-LABEL: test_and_or_xor_v2i16:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-NEXT:    v_nop
+; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-NEXT:    v_bitop3_b32 v0, v0, v2, v1 bitop3:0x5c
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_and_or_b32 v0, v0, v1, v2
+; GFX1250-NEXT:    ; return to shader part epilog
   %and1 = and <2 x i16> %a, %b
   %or1 = or <2 x i16> %a, %c
   %xor1 = xor <2 x i16> %and1, %or1
@@ -804,14 +702,23 @@ define amdgpu_ps float @test_and_or_xor_v2i16(<2 x i16> %a, <2 x i16> %b, <2 x i
 }
 
 define half @test_xor3_b16_vgpr16(half %a, half %b, half %c) {
-; GFX950-LABEL: test_xor3_b16_vgpr16:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_add_f16_e32 v0, v0, v0
-; GFX950-NEXT:    v_add_f16_e32 v1, v1, v1
-; GFX950-NEXT:    v_add_f16_e32 v2, v2, v2
-; GFX950-NEXT:    v_bitop3_b16 v0, v0, v2, v1 bitop3:0x96
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: test_xor3_b16_vgpr16:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_add_f16_e32 v0, v0, v0
+; GFX950-SDAG-NEXT:    v_add_f16_e32 v1, v1, v1
+; GFX950-SDAG-NEXT:    v_add_f16_e32 v2, v2, v2
+; GFX950-SDAG-NEXT:    v_bitop3_b16 v0, v0, v2, v1 bitop3:0x96
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: test_xor3_b16_vgpr16:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_add_f16_e32 v0, v0, v0
+; GFX950-GISEL-NEXT:    v_add_f16_e32 v1, v1, v1
+; GFX950-GISEL-NEXT:    v_add_f16_e32 v2, v2, v2
+; GFX950-GISEL-NEXT:    v_bitop3_b32 v0, v0, v2, v1 bitop3:0x96
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: test_xor3_b16_vgpr16:
 ; GFX1250-SDAG-FAKE16:       ; %bb.0:
@@ -843,7 +750,7 @@ define half @test_xor3_b16_vgpr16(half %a, half %b, half %c) {
 ; GFX1250-GISEL-FAKE16-NEXT:    v_add_f16_e32 v1, v1, v1
 ; GFX1250-GISEL-FAKE16-NEXT:    v_add_f16_e32 v2, v2, v2
 ; GFX1250-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-GISEL-FAKE16-NEXT:    v_bitop3_b16 v0, v0, v2, v1 bitop3:0x96
+; GFX1250-GISEL-FAKE16-NEXT:    v_xor3_b32 v0, v0, v1, v2
 ; GFX1250-GISEL-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-TRUE16-LABEL: test_xor3_b16_vgpr16:

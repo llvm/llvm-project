@@ -928,7 +928,7 @@ bool AppleObjCRuntimeV2::GetDynamicTypeAndAddress(
       address.SetRawAddress(object_ptr);
 
       ConstString class_name(objc_class_sp->GetClassName());
-      class_type_or_name.SetName(class_name);
+      class_type_or_name.SetName(class_name.GetString());
       TypeSP type_sp(objc_class_sp->GetType());
       if (type_sp)
         class_type_or_name.SetTypeSP(type_sp);
@@ -1287,8 +1287,8 @@ AppleObjCRuntimeV2::CreateExceptionResolver(const BreakpointSP &bkpt,
 
   if (throw_bp)
     resolver_sp = std::make_shared<BreakpointResolverName>(
-        bkpt, std::get<1>(GetExceptionThrowLocation()).AsCString(nullptr),
-        eFunctionNameTypeBase, eLanguageTypeUnknown, Breakpoint::Exact, 0,
+        bkpt, std::get<1>(GetExceptionThrowLocation()), eFunctionNameTypeBase,
+        eLanguageTypeUnknown, Breakpoint::Exact, 0,
         /*offset_is_insn_count = */ false, eLazyBoolNo);
   // FIXME: We don't do catch breakpoints for ObjC yet.
   // Should there be some way for the runtime to specify what it can do in this
@@ -3674,9 +3674,9 @@ class ObjCExceptionThrowFrameRecognizer : public StackFrameRecognizer {
 
 static void RegisterObjCExceptionRecognizer(Process *process) {
   FileSpec module;
-  ConstString function;
+  llvm::StringRef function;
   std::tie(module, function) = AppleObjCRuntime::GetExceptionThrowLocation();
-  std::vector<ConstString> symbols = {function};
+  std::vector<std::string> symbols = {function.str()};
 
   process->GetTarget().GetFrameRecognizerManager().AddRecognizer(
       StackFrameRecognizerSP(new ObjCExceptionThrowFrameRecognizer()),

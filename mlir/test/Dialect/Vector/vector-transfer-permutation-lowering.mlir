@@ -236,15 +236,18 @@ func.func @xfer_write_non_minor_identity_with_mask_scalable(
   return
 }
 
-// Masked version is not supported
+// The mask of vector.mask gets the same unit dims as the vector.
 
 // CHECK-LABEL: func @xfer_write_non_minor_identity_masked
 //  CHECK-SAME:   %[[DEST:.*]]: tensor<?x?xf32>,
 //  CHECK-SAME:   %[[VEC:.*]]: vector<16xf32>,
 //  CHECK-SAME:   %[[IDX:.*]]: index,
 //  CHECK-SAME:   %[[MASK:.*]]: vector<16xi1>
-//   CHECK-NOT:   vector.transpose
-//       CHECK:   vector.mask %[[MASK]] { vector.transfer_write %[[VEC]], %[[DEST]]{{.*}} vector<16xf32>, tensor<?x?xf32> } : vector<16xi1> -> tensor<?x?xf32>
+//       CHECK:   %[[BC_VEC:.*]] = vector.broadcast %[[VEC]] : vector<16xf32> to vector<1x16xf32>
+//       CHECK:   %[[BC_MASK:.*]] = vector.broadcast %[[MASK]] : vector<16xi1> to vector<1x16xi1>
+//       CHECK:   %[[TR_MASK:.*]] = vector.transpose %[[BC_MASK]], [1, 0] : vector<1x16xi1> to vector<16x1xi1>
+//       CHECK:   %[[TR_VEC:.*]] = vector.transpose %[[BC_VEC]], [1, 0] : vector<1x16xf32> to vector<16x1xf32>
+//       CHECK:   vector.mask %[[TR_MASK]] { vector.transfer_write %[[TR_VEC]], %[[DEST]]{{.*}} : vector<16x1xf32>, tensor<?x?xf32> } : vector<16x1xi1> -> tensor<?x?xf32>
 func.func @xfer_write_non_minor_identity_masked(
     %dest: tensor<?x?xf32>,
     %vec: vector<16xf32>,
@@ -265,8 +268,11 @@ func.func @xfer_write_non_minor_identity_masked(
 //  CHECK-SAME:   %[[DEST:.*]]: tensor<?x?x?x?xi16>,
 //  CHECK-SAME:   %[[MASK:.*]]: vector<4x[8]xi1>
 //  CHECK-SAME:   -> tensor<?x?x?x?xi16> {
-//   CHECK-NOT:   vector.transpose
-//       CHECK:   vector.mask %[[MASK]] { vector.transfer_write %[[VEC]], %[[DEST]]{{.*}} : vector<4x[8]xi16>, tensor<?x?x?x?xi16> } : vector<4x[8]xi1> -> tensor<?x?x?x?xi16>
+//       CHECK:   %[[BC_VEC:.*]] = vector.broadcast %[[VEC]] : vector<4x[8]xi16> to vector<1x4x[8]xi16>
+//       CHECK:   %[[BC_MASK:.*]] = vector.broadcast %[[MASK]] : vector<4x[8]xi1> to vector<1x4x[8]xi1>
+//       CHECK:   %[[TR_MASK:.*]] = vector.transpose %[[BC_MASK]], [1, 2, 0] : vector<1x4x[8]xi1> to vector<4x[8]x1xi1>
+//       CHECK:   %[[TR_VEC:.*]] = vector.transpose %[[BC_VEC]], [1, 2, 0] : vector<1x4x[8]xi16> to vector<4x[8]x1xi16>
+//       CHECK:   vector.mask %[[TR_MASK]] { vector.transfer_write %[[TR_VEC]], %[[DEST]]{{.*}} : vector<4x[8]x1xi16>, tensor<?x?x?x?xi16> } : vector<4x[8]x1xi1> -> tensor<?x?x?x?xi16>
 func.func @xfer_write_non_minor_identity_masked_scalable(
     %vec: vector<4x[8]xi16>,
     %dest: tensor<?x?x?x?xi16>,
@@ -284,15 +290,19 @@ func.func @xfer_write_non_minor_identity_masked_scalable(
   return %res : tensor<?x?x?x?xi16>
 }
 
-// Masked version is not supported
+// The missing dim (d2) is between the dims that are written to, so the mask
+// gets its unit dim in the middle as well.
 
 // CHECK-LABEL: func @xfer_write_non_minor_identity_masked_2
 //  CHECK-SAME:   %[[DEST:.*]]: tensor<?x?x?x?xf32>
 //  CHECK-SAME:   %[[VEC:.*]]: vector<14x8x16xf32>
 //  CHECK-SAME:   %[[MASK:.*]]: vector<14x8x16xi1>
 //  CHECK-SAME:   %[[DIM:.*]]: index
-//   CHECK-NOT:   vector.broadcast
-//       CHECK:   vector.mask %[[MASK]] { vector.transfer_write %[[VEC]], %[[DEST]]{{.*}} : vector<14x8x16xf32>, tensor<?x?x?x?xf32> } : vector<14x8x16xi1> -> tensor<?x?x?x?xf32>
+//       CHECK:   %[[BC_VEC:.*]] = vector.broadcast %[[VEC]] : vector<14x8x16xf32> to vector<1x14x8x16xf32>
+//       CHECK:   %[[BC_MASK:.*]] = vector.broadcast %[[MASK]] : vector<14x8x16xi1> to vector<1x14x8x16xi1>
+//       CHECK:   %[[TR_MASK:.*]] = vector.transpose %[[BC_MASK]], [1, 2, 0, 3] : vector<1x14x8x16xi1> to vector<14x8x1x16xi1>
+//       CHECK:   %[[TR_VEC:.*]] = vector.transpose %[[BC_VEC]], [1, 2, 0, 3] : vector<1x14x8x16xf32> to vector<14x8x1x16xf32>
+//       CHECK:   vector.mask %[[TR_MASK]] { vector.transfer_write %[[TR_VEC]], %[[DEST]]{{.*}} {in_bounds = [false, false, true, true]} : vector<14x8x1x16xf32>, tensor<?x?x?x?xf32> } : vector<14x8x1x16xi1> -> tensor<?x?x?x?xf32>
 func.func @xfer_write_non_minor_identity_masked_2(
     %dest : tensor<?x?x?x?xf32>,
     %vec : vector<14x8x16xf32>,
@@ -372,8 +382,9 @@ func.func @xfer_read_minor_identity_transposed_with_mask_scalable(
 //  CHECK-SAME:   %[[DEST:.*]]: tensor<?x?xf32>,
 //  CHECK-SAME:   %[[MASK:.*]]: vector<2x4xi1>
 //  CHECK-SAME:   %[[IDX:.*]]: index
-//       CHECK:   %[[T_READ:.*]] = vector.mask %[[MASK]] { vector.transfer_read %[[DEST]]{{.*}}: tensor<?x?xf32>, vector<8x2x4xf32> } : vector<2x4xi1> -> vector<8x2x4xf32>
-//       CHECK:   vector.transpose %[[T_READ]], [0, 2, 1] : vector<8x2x4xf32> to vector<8x4x2xf32>
+//       CHECK:   %[[T_READ:.*]] = vector.mask %[[MASK]] { vector.transfer_read %[[DEST]]{{.*}}: tensor<?x?xf32>, vector<2x4xf32> } : vector<2x4xi1> -> vector<2x4xf32>
+//       CHECK:   %[[BC:.*]] = vector.broadcast %[[T_READ]] : vector<2x4xf32> to vector<8x2x4xf32>
+//       CHECK:   vector.transpose %[[BC]], [0, 2, 1] : vector<8x2x4xf32> to vector<8x4x2xf32>
 func.func @xfer_read_minor_identity_transposed_masked(
     %dest: tensor<?x?xf32>,
     %mask: vector<2x4xi1>,
@@ -394,8 +405,9 @@ func.func @xfer_read_minor_identity_transposed_masked(
 // CHECK-LABEL:  func.func @xfer_read_minor_identity_transposed_masked_scalable(
 //  CHECK-SAME:    %[[DEST:.*]]: tensor<?x?xf32>,
 //  CHECK-SAME:    %[[MASK:.*]]: vector<2x[4]xi1>
-//       CHECK:    %[[T_READ:.*]] = vector.mask %[[MASK]] { vector.transfer_read %[[DEST]]{{.*}} : tensor<?x?xf32>, vector<8x2x[4]xf32> } : vector<2x[4]xi1> -> vector<8x2x[4]xf32>
-//       CHECK:    vector.transpose %[[T_READ]], [0, 2, 1] : vector<8x2x[4]xf32> to vector<8x[4]x2xf32>
+//       CHECK:    %[[T_READ:.*]] = vector.mask %[[MASK]] { vector.transfer_read %[[DEST]]{{.*}} : tensor<?x?xf32>, vector<2x[4]xf32> } : vector<2x[4]xi1> -> vector<2x[4]xf32>
+//       CHECK:    %[[BC:.*]] = vector.broadcast %[[T_READ]] : vector<2x[4]xf32> to vector<8x2x[4]xf32>
+//       CHECK:    vector.transpose %[[BC]], [0, 2, 1] : vector<8x2x[4]xf32> to vector<8x[4]x2xf32>
 func.func @xfer_read_minor_identity_transposed_masked_scalable(
   %dest: tensor<?x?xf32>,
   %mask: vector<2x[4]xi1>,
@@ -532,14 +544,15 @@ func.func @xfer_read_minor_identitiy_bcast_dims_with_mask_scalable(
   return %res : vector<8x[4]x2x3xf32>
 }
 
-// Masked version is not supported
+// The mask has no dim for the broadcast dims,so the lower-rank read keeps it.
 
 // CHECK-LABEL:   func.func @xfer_read_minor_identitiy_bcast_dims_masked
 //  CHECK-SAME:     %[[MEM:.*]]: memref<?x?x?x?xf32>,
 //  CHECK-SAME:     %[[MASK:.*]]: vector<4x3xi1>
 //  CHECK-SAME:     %[[IDX:.*]]: index) -> vector<8x4x2x3xf32> {
-//   CHECK-NOT:     vector.broadcast
-//       CHECK:     vector.mask %[[MASK]] { vector.transfer_read %[[MEM]]{{.*}} : memref<?x?x?x?xf32>, vector<8x4x2x3xf32> } : vector<4x3xi1> -> vector<8x4x2x3xf32>
+//       CHECK:     %[[T_READ:.*]] = vector.mask %[[MASK]] { vector.transfer_read %[[MEM]]{{.*}} permutation_map = #[[$MAP]]} : memref<?x?x?x?xf32>, vector<4x2x3xf32> } : vector<4x3xi1> -> vector<4x2x3xf32>
+//       CHECK:     %[[BC:.*]] = vector.broadcast %[[T_READ]] : vector<4x2x3xf32> to vector<8x4x2x3xf32>
+//       CHECK:     return %[[BC]] : vector<8x4x2x3xf32>
 func.func @xfer_read_minor_identitiy_bcast_dims_masked(
     %mem: memref<?x?x?x?xf32>,
     %mask: vector<4x3xi1>,
@@ -555,6 +568,24 @@ func.func @xfer_read_minor_identitiy_bcast_dims_masked(
   } : vector<4x3xi1> -> vector<8x4x2x3xf32>
 
   return %res : vector<8x4x2x3xf32>
+}
+
+// The passthru, due to the permutation_map, has the leading broadcast dim, 
+// so the read is not reduced.
+
+// CHECK-LABEL:   func.func @negative_xfer_read_bcast_dim_masked_with_passthru
+//   CHECK-NOT:     vector.broadcast
+//       CHECK:     vector.mask %{{.*}}, %{{.*}} { vector.transfer_read {{.*}} : memref<?x?xf32>, vector<2x4xf32> } : vector<4xi1> -> vector<2x4xf32>
+func.func @negative_xfer_read_bcast_dim_masked_with_passthru(
+    %mem: memref<?x?xf32>, %mask: vector<4xi1>, %passthru: vector<2x4xf32>,
+    %idx: index) -> vector<2x4xf32> {
+  %pad = arith.constant 0.0 : f32
+  %res = vector.mask %mask, %passthru {
+    vector.transfer_read %mem[%idx, %idx], %pad {
+      permutation_map = affine_map<(d0, d1) -> (0, d1)>
+    } : memref<?x?xf32>, vector<2x4xf32>
+  } : vector<4xi1> -> vector<2x4xf32>
+  return %res : vector<2x4xf32>
 }
 
 ///----------------------------------------------------------------------------------------

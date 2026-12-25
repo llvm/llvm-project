@@ -16,42 +16,42 @@
 #define R7 long r7 = number
 #define SYSCALL_INSTR(input_constraint)                                        \
   int temp;                                                                    \
-  LIBC_INLINE_ASM(R"(
+  asm volatile(R"(
     mov %[temp], r7
     mov r7, %2
     svc #0
     mov r7, %[temp]
-  )"                                                          \
-                  : "=r"(r0), [temp] "=&r"(temp)                               \
-                  : input_constraint                                           \
-                  : "memory", "cc")
+  )"                                                             \
+               : "=r"(r0), [temp] "=&r"(temp)                                  \
+               : input_constraint                                              \
+               : "memory", "cc")
 #else
 #define R7 register long r7 asm("r7") = number
 #define SYSCALL_INSTR(input_constraint)                                        \
-  LIBC_INLINE_ASM("svc 0" : "=r"(r0) : input_constraint : "memory", "cc")
+  asm volatile("svc 0" : "=r"(r0) : input_constraint : "memory", "cc")
 #endif
 
 #define REGISTER_DECL_0                                                        \
   R7;                                                                          \
-  register long r0 __asm__("r0");
+  register long r0 asm("r0");
 #define REGISTER_DECL_1                                                        \
   R7;                                                                          \
-  register long r0 __asm__("r0") = arg1;
+  register long r0 asm("r0") = arg1;
 #define REGISTER_DECL_2                                                        \
   REGISTER_DECL_1                                                              \
-  register long r1 __asm__("r1") = arg2;
+  register long r1 asm("r1") = arg2;
 #define REGISTER_DECL_3                                                        \
   REGISTER_DECL_2                                                              \
-  register long r2 __asm__("r2") = arg3;
+  register long r2 asm("r2") = arg3;
 #define REGISTER_DECL_4                                                        \
   REGISTER_DECL_3                                                              \
-  register long r3 __asm__("r3") = arg4;
+  register long r3 asm("r3") = arg4;
 #define REGISTER_DECL_5                                                        \
   REGISTER_DECL_4                                                              \
-  register long r4 __asm__("r4") = arg5;
+  register long r4 asm("r4") = arg5;
 #define REGISTER_DECL_6                                                        \
   REGISTER_DECL_5                                                              \
-  register long r5 __asm__("r5") = arg6;
+  register long r5 asm("r5") = arg6;
 
 #define REGISTER_CONSTRAINT_0 "r"(r7)
 #define REGISTER_CONSTRAINT_1 REGISTER_CONSTRAINT_0, "r"(r0)

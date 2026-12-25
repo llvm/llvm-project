@@ -11,7 +11,9 @@
 
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/IndexedMap.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/UniqueVector.h"
 #include "llvm/CodeGen/LexicalScopes.h"
@@ -28,6 +30,11 @@ class TransferTracker;
 
 // Forward dec of unit test class, so that we can peer into the LDV object.
 class InstrRefLDVTest;
+
+namespace llvm {
+class MachineInstrBuilder;
+class TargetLowering;
+} // namespace llvm
 
 namespace LiveDebugValues {
 
@@ -692,7 +699,6 @@ public:
   MachineFunction &MF;
   const TargetInstrInfo &TII;
   const TargetRegisterInfo &TRI;
-  const TargetLowering &TLI;
 
   /// IndexedMap type, mapping from LocIdx to ValueIDNum.
   using LocToValueType = IndexedMap<ValueIDNum, LocIdxToIndexFunctor>;

@@ -75,6 +75,48 @@ define <4 x float> @freeze_insertps(<4 x float> %a0, <4 x float> %a1) {
   ret <4 x float> %s1
 }
 
+define <4 x float> @freeze_movsldup(<4 x float> %a0) {
+; SSE-LABEL: freeze_movsldup:
+; SSE:       # %bb.0:
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: freeze_movsldup:
+; AVX:       # %bb.0:
+; AVX-NEXT:    retq
+  %s0 = call <4 x float> @llvm.x86.sse41.insertps(<4 x float> poison, <4 x float> %a0, i8 16)
+  %f0 = freeze <4 x float> %s0
+  %s1 = call <4 x float> @llvm.x86.sse41.insertps(<4 x float> %a0, <4 x float> %f0, i8 64)
+  ret <4 x float> %s1
+}
+
+define <4 x float> @freeze_movshdup(<4 x float> %a0) {
+; SSE-LABEL: freeze_movshdup:
+; SSE:       # %bb.0:
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: freeze_movshdup:
+; AVX:       # %bb.0:
+; AVX-NEXT:    retq
+  %s0 = call <4 x float> @llvm.x86.sse41.insertps(<4 x float> poison, <4 x float> %a0, i8 64)
+  %f0 = freeze <4 x float> %s0
+  %s1 = call <4 x float> @llvm.x86.sse41.insertps(<4 x float> %a0, <4 x float> %f0, i8 16)
+  ret <4 x float> %s1
+}
+
+define <4 x float> @freeze_movddup(<4 x float> %a0) {
+; SSE-LABEL: freeze_movddup:
+; SSE:       # %bb.0:
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: freeze_movddup:
+; AVX:       # %bb.0:
+; AVX-NEXT:    retq
+  %s0 = call <4 x float> @llvm.x86.sse41.insertps(<4 x float> poison, <4 x float> %a0, i8 32)
+  %f0 = freeze <4 x float> %s0
+  %s1 = call <4 x float> @llvm.x86.sse41.insertps(<4 x float> %a0, <4 x float> %f0, i8 128)
+  ret <4 x float> %s1
+}
+
 define <16 x i8> @PR50049(ptr %p1, ptr %p2) {
 ; SSE-LABEL: PR50049:
 ; SSE:       # %bb.0:

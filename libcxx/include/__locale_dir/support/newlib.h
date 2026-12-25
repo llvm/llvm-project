@@ -18,6 +18,7 @@
 #include <ctype.h>
 #include <langinfo.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <string.h>
 #include <time.h>
 #if _LIBCPP_HAS_WIDE_CHARACTERS
@@ -81,6 +82,40 @@ inline __lconv_t* __localeconv(__locale_t& __loc) {
 
 inline const char* __get_locale_encoding(__locale_t __loc) { return ::nl_langinfo_l(CODESET, __loc); }
 #endif // _LIBCPP_BUILDING_LIBRARY
+
+//
+// ctype masks
+//
+
+struct __ctype_base {
+  // Same type as Newlib's _ctype_ array in newlib/libc/include/ctype.h.
+  using mask                         = char;
+  using __regex_mask _LIBCPP_NODEBUG = uint16_t;
+  // In case char is signed, static_cast is needed to avoid warning on
+  // positive value becomming negative.
+  static const mask space  = static_cast<mask>(_S);
+  static const mask print  = static_cast<mask>(_P | _U | _L | _N | _B);
+  static const mask cntrl  = static_cast<mask>(_C);
+  static const mask upper  = static_cast<mask>(_U);
+  static const mask lower  = static_cast<mask>(_L);
+  static const mask alpha  = static_cast<mask>(_U | _L);
+  static const mask digit  = static_cast<mask>(_N);
+  static const mask punct  = static_cast<mask>(_P);
+  static const mask xdigit = static_cast<mask>(_X | _N);
+  static const mask blank  = static_cast<mask>(_B);
+  // mask is already fully saturated, use a different type in regex_type_traits.
+  static const __regex_mask __regex_word = 0x100;
+#define _LIBCPP_CTYPE_MASK_IS_COMPOSITE_PRINT
+#define _LIBCPP_CTYPE_MASK_IS_COMPOSITE_ALPHA
+#define _LIBCPP_CTYPE_MASK_IS_COMPOSITE_XDIGIT
+};
+
+#ifdef _LIBCPP_BUILDING_LIBRARY
+inline const __ctype_base::mask* __classic_table() noexcept {
+  // Newlib has a 257-entry table in ctype_.c, where (char)0 starts at [1].
+  return _ctype_ + 1;
+}
+#endif
 
 //
 // Strtonum functions
@@ -243,8 +278,6 @@ inline _LIBCPP_ATTRIBUTE_FORMAT(__printf__, 3, 4) int __asprintf(
 }
 } // namespace __locale
 _LIBCPP_END_NAMESPACE_STD
-
-#define _LIBCPP_PROVIDES_DEFAULT_RUNE_TABLE 0
 
 #include <__locale_dir/support/default/get_c_locale.h>
 

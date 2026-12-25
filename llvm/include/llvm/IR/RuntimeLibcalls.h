@@ -153,6 +153,9 @@ private:
   /// Whether math library calls may write errno.
   bool MathErrno = true;
 
+  /// Whether calls to libcall functions should avoid the PLT.
+  bool NonLazyBind = false;
+
   std::string ABIName;
 
   /// Lower a returned C struct of two \p EltTy values for the target ABI.
@@ -172,7 +175,8 @@ public:
       ExceptionHandling ExceptionModel = ExceptionHandling::Default,
       unsigned WCharSize = 0, FloatABI::ABIType FloatABI = FloatABI::Default,
       std::optional<LongDoubleFormat> LDblFormat = std::nullopt,
-      StringRef ABIName = "", VectorLibrary VecLib = VectorLibrary::NoLibrary);
+      StringRef ABIName = "", VectorLibrary VecLib = VectorLibrary::NoLibrary,
+      bool NonLazyBind = false);
 
   // FIXME: The exception model, floating-point ABI and long double format are
   // read from the "exception-model", "float-abi" and "long-double-type" module
@@ -298,7 +302,8 @@ public:
                                                    const Triple &T);
 
   /// Get the C-type function signature of the Libcall if provided,
-  /// and convert it to IR FunctionType and Attributes.
+  /// and convert it to IR FunctionType and Attributes. The function is
+  /// nonlazybind if the module has the RtLibUseGOT flag.
   /// If the C-type function signature is not provided, return nullptr.
   LLVM_ABI std::pair<FunctionType *, AttributeList>
   getDefaultFunctionTy(LLVMContext &Ctx, const Triple &TT, const DataLayout &DL,

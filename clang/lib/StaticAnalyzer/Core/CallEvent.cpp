@@ -321,8 +321,7 @@ ProgramStateRef CallEvent::invalidateRegions(unsigned BlockCount,
   // Invalidate designated regions using the batch invalidation API.
   // NOTE: Even if RegionsToInvalidate is empty, we may still invalidate
   //  global variables.
-  return State->invalidateRegions(ValuesToInvalidate, getCFGElementRef(),
-                                  BlockCount, getStackFrame(),
+  return State->invalidateRegions(ValuesToInvalidate, getStackFrame(),
                                   /*CausedByPointerEscape*/ true,
                                   /*Symbols=*/nullptr, this, &ETraits);
 }

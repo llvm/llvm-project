@@ -37,12 +37,7 @@
 //
 // constexpr bool is_exhaustive() const noexcept;
 //
-// Returns:
-//   - true if rank_ is 0.
-//   - Otherwise, true if there is a permutation P of the integers in the range [0, rank_) such that
-//     stride(p0) equals 1, and stride(pi) equals stride(pi_1) * extents().extent(pi_1) for i in the
-//     range [1, rank_), where pi is the ith element of P.
-//   - Otherwise, false.
+// Returns: required_span_size() == extents().fwd-prod-of-extents(rank_).
 
 #include <array>
 #include <cassert>

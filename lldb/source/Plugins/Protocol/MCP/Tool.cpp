@@ -13,10 +13,13 @@
 #include "lldb/Interpreter/CommandInterpreter.h"
 #include "lldb/Interpreter/CommandReturnObject.h"
 #include "lldb/Protocol/MCP/Protocol.h"
+#include "lldb/Target/ExecutionContext.h"
+#include "lldb/Target/Target.h"
 #include "lldb/Utility/FileSpec.h"
 #include "lldb/Utility/UriParser.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/MathExtras.h"
 #include <cstdint>
 #include <optional>
 
@@ -33,13 +36,15 @@ static constexpr StringLiteral kSchemeAndHost = "lldb-mcp://debugger/";
 struct CommandToolArguments {
   /// Either an id like '1' or a uri like 'lldb-mcp://debugger/1'.
   std::string debugger;
+  /// An index into the target list of the debugger.
+  std::optional<uint64_t> target;
   std::string command;
 };
 
 bool fromJSON(const json::Value &V, CommandToolArguments &A, json::Path P) {
   json::ObjectMapper O(V, P);
   return O && O.mapOptional("debugger", A.debugger) &&
-         O.mapOptional("command", A.command);
+         O.map("target", A.target) && O.mapOptional("command", A.command);
 }
 
 /// Helper function to create a CallToolResult from a string output.
@@ -91,10 +96,37 @@ CommandTool::Call(const lldb_protocol::mcp::ToolArguments &args) {
   if (!debugger_sp)
     return createStringError("no debugger found");
 
+  TargetList &target_list = debugger_sp->GetTargetList();
+  TargetSP target_sp;
+  if (arguments.target) {
+    if (isUInt<32>(*arguments.target))
+      target_sp = target_list.GetTargetAtIndex(*arguments.target);
+    if (!target_sp)
+      return createStringError(
+          formatv("no target at index {0}", *arguments.target));
+  } else {
+    target_sp = target_list.GetSelectedTarget();
+  }
+
+  TargetAPIMutex api_lock;
+  std::unique_lock<TargetAPIMutex> guard;
+  if (target_sp) {
+    api_lock = TargetAPIMutex(target_sp->GetAPIMutex());
+    guard = std::unique_lock<TargetAPIMutex>(api_lock);
+  }
+
   // FIXME: Disallow certain commands and their aliases.
   CommandReturnObject result(/*colors=*/false);
-  debugger_sp->GetCommandInterpreter().HandleCommand(arguments.command.c_str(),
-                                                     eLazyBoolYes, result);
+  CommandInterpreter &interpreter = debugger_sp->GetCommandInterpreter();
+  // An override context holds for nested commands too, even after one of them
+  // selects another target. Only pin the target when the caller asked for it.
+  if (arguments.target)
+    interpreter.HandleCommand(arguments.command.c_str(), eLazyBoolYes,
+                              ExecutionContext(ExecutionContextRef(
+                                  target_sp.get(), /*adopt_selected=*/true)),
+                              result);
+  else
+    interpreter.HandleCommand(arguments.command.c_str(), eLazyBoolYes, result);
 
   std::string output;
   StringRef output_str = result.GetOutputString();
@@ -119,6 +151,11 @@ std::optional<json::Value> CommandTool::GetSchema() const {
               {"description",
                "The debugger ID or URI to a specific debug session. If not "
                "specified, the first debugger will be used."}}},
+      {"target",
+       Object{{"type", "integer"},
+              {"description",
+               "The index of the target to run the command against. If not "
+               "specified, the selected target will be used."}}},
       {"command",
        Object{{"type", "string"}, {"description", "An lldb command to run."}}}};
   Object schema{{"type", "object"}, {"properties", std::move(properties)}};

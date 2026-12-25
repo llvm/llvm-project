@@ -8,7 +8,7 @@
 // Affinity clause
 // --------------------------------------------------------------------
 
-llvm.func @task_affinity_iterator_1d(%arr: !llvm.ptr {llvm.nocapture}) {
+llvm.func @task_affinity_iterator_1d(%arr: !llvm.ptr {llvm.captures = #llvm.captures<none>}) {
   %c1  = llvm.mlir.constant(1 : i64) : i64
   %c4  = llvm.mlir.constant(4 : i64) : i64
   %c6  = llvm.mlir.constant(6 : i64) : i64
@@ -71,7 +71,7 @@ llvm.func @task_affinity_iterator_1d(%arr: !llvm.ptr {llvm.nocapture}) {
 // CHECK: [[NEXT]] = add nuw i64 [[IV]], 1
 // CHECK: br label %omp_iterator.header
 
-llvm.func @task_affinity_iterator_3d(%arr: !llvm.ptr {llvm.nocapture}) {
+llvm.func @task_affinity_iterator_3d(%arr: !llvm.ptr {llvm.captures = #llvm.captures<none>}) {
   %c1  = llvm.mlir.constant(1 : i64) : i64
   %c2  = llvm.mlir.constant(2 : i64) : i64
   %c4  = llvm.mlir.constant(4 : i64) : i64
@@ -136,7 +136,7 @@ llvm.func @task_affinity_iterator_3d(%arr: !llvm.ptr {llvm.nocapture}) {
 // CHECK: [[NEXT]] = add nuw i64 [[IV]], 1
 // CHECK: br label %omp_iterator.header
 
-llvm.func @task_affinity_iterator_multiple(%arr: !llvm.ptr {llvm.nocapture}) {
+llvm.func @task_affinity_iterator_multiple(%arr: !llvm.ptr {llvm.captures = #llvm.captures<none>}) {
   %c1  = llvm.mlir.constant(1 : i64) : i64
   %c3  = llvm.mlir.constant(3 : i64) : i64
   %c4  = llvm.mlir.constant(4 : i64) : i64
@@ -239,7 +239,7 @@ llvm.func @task_affinity_iterator_multiple(%arr: !llvm.ptr {llvm.nocapture}) {
 
 // Makes sure affinity list only created after dynamic count
 llvm.func @task_affinity_iterator_dynamic_tripcount(
-    %arr: !llvm.ptr {llvm.nocapture}, %lb: i64, %ub: i64, %step: i64,
+    %arr: !llvm.ptr {llvm.captures = #llvm.captures<none>}, %lb: i64, %ub: i64, %step: i64,
     %len: i64) {
   omp.parallel {
     omp.single {
@@ -269,7 +269,7 @@ llvm.func @task_affinity_iterator_dynamic_tripcount(
 // CHECK: [[SCALED:%.*]] = mul i64 1, [[TRIPS]]
 // CHECK: [[AFFLIST:%.*]] = alloca { i64, i64, i32 }, i64 [[SCALED]]
 
-llvm.func @task_affinity_iterator_negative_step(%arr: !llvm.ptr {llvm.nocapture}) {
+llvm.func @task_affinity_iterator_negative_step(%arr: !llvm.ptr {llvm.captures = #llvm.captures<none>}) {
   %c4 = llvm.mlir.constant(4 : i64) : i64
   %c1 = llvm.mlir.constant(1 : i64) : i64
   %cn1 = llvm.mlir.constant(-1 : i64) : i64
@@ -305,7 +305,7 @@ llvm.func @task_affinity_iterator_negative_step(%arr: !llvm.ptr {llvm.nocapture}
 // CHECK: [[LENPTR:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 8
 // CHECK: store i64 [[PHYSIV]], ptr [[LENPTR]]
 
-llvm.func @task_affinity_iterator_empty(%arr: !llvm.ptr {llvm.nocapture}) {
+llvm.func @task_affinity_iterator_empty(%arr: !llvm.ptr {llvm.captures = #llvm.captures<none>}) {
   %c1 = llvm.mlir.constant(1 : i64) : i64
   %c5 = llvm.mlir.constant(5 : i64) : i64
   %len = llvm.mlir.constant(4 : i64) : i64
