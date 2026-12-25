@@ -2775,8 +2775,8 @@ size_t Process::ReadScalarIntegerFromMemory(addr_t addr, uint32_t byte_size,
 Status Process::WriteObjectFile(std::vector<ObjectFile::LoadableData> entries) {
   Status error;
   for (const auto &Entry : entries) {
-    WriteMemory(Entry.Dest, Entry.Contents.data(), Entry.Contents.size(),
-                error);
+    WriteMemory(Entry.Dest, Entry.Contents.GetDataStart(),
+                Entry.Contents.GetByteSize(), error);
     if (!error.Success())
       break;
   }

@@ -97,7 +97,7 @@ public:
 
   struct LoadableData {
     lldb::addr_t Dest;
-    llvm::ArrayRef<uint8_t> Contents;
+    DataExtractor Contents;
   };
 
   /// Construct with a parent module, offset, and header data.
