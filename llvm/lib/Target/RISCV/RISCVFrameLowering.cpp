@@ -2179,6 +2179,59 @@ RISCVFrameLowering::getDwarfFrameBase(const MachineFunction &MF) const {
   return FrameBase;
 }
 
+// Return whether any vector registers need saving. Before PEI, we only
+// need to know whether to realign the stack and can stop at the first match.
+static bool determineRVVCalleeSaves(const MachineRegisterInfo &MRI,
+                                    const RISCVRegisterInfo &TRI,
+                                    const MCPhysReg *CSRegs,
+                                    BitVector *SavedRegs) {
+  bool Found = false;
+  for (; *CSRegs; ++CSRegs) {
+    MCRegister Reg = *CSRegs;
+    if (!RISCV::VRRegClass.contains(getRVVBaseRegister(TRI, Reg)))
+      continue;
+
+    // Undo the generic marking of aliases. Defining v24 alone shouldn't
+    // cause us to save v24m2, v24m4 or v24m8.
+    if (SavedRegs)
+      SavedRegs->reset(Reg);
+    if (MRI.def_empty(Reg) && !MRI.getUsedPhysRegsMask().test(Reg))
+      continue;
+
+    if (!SavedRegs)
+      return true;
+    Found = true;
+    for (MCRegister SubReg : TRI.subregs_inclusive(Reg))
+      SavedRegs->set(SubReg);
+  }
+  return Found;
+}
+
+bool RISCVFrameLowering::hasRVVCalleeSave(const MachineFunction &MF) const {
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  return determineRVVCalleeSaves(MRI, *STI.getRegisterInfo(),
+                                 MRI.getCalleeSavedRegs(), nullptr);
+}
+
+static bool hasScalableVectorObject(const MachineFrameInfo &MFI) {
+  for (int FI = 0, E = MFI.getObjectIndexEnd(); FI != E; ++FI)
+    if (!MFI.isDeadObjectIndex(FI) &&
+        MFI.getStackID(FI) == TargetStackID::ScalableVector)
+      return true;
+  return false;
+}
+
+// Account for scalable locals before reserving the frame and base pointers.
+bool RISCVFrameLowering::updateRVVStackAlignment(MachineFrameInfo &MFI) const {
+  if (!STI.hasVInstructions() || MFI.getStackAlign() >= MinRVVStackAlign ||
+      !MFI.isStackRealignable() || MFI.getMaxAlign() >= MinRVVStackAlign ||
+      !hasScalableVectorObject(MFI))
+    return false;
+
+  MFI.ensureMaxAlignment(MinRVVStackAlign);
+  return true;
+}
+
 // Return true if an interrupt handler needs a scratch GPR saved because SP
 // adjustments should not spill via the register scavenger.
 static bool interruptNeedsScratchGPR(const MachineFunction &MF,
@@ -2207,12 +2260,7 @@ static bool interruptNeedsScratchGPR(const MachineFunction &MF,
     return true;
 
   // Scalable vector objects on the stack also need a vlenb-based SP adjustment.
-  for (int FI = 0, E = MFI.getObjectIndexEnd(); FI != E; ++FI)
-    if (!MFI.isDeadObjectIndex(FI) &&
-        MFI.getStackID(FI) == TargetStackID::ScalableVector)
-      return true;
-
-  return false;
+  return hasScalableVectorObject(MFI);
 }
 
 void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
@@ -2220,33 +2268,10 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
                                               RegScavenger *RS) const {
   TargetFrameLowering::determineCalleeSaves(MF, SavedRegs, RS);
 
-  // In TargetFrameLowering::determineCalleeSaves, any vector register is marked
-  // as saved if any of its subregister is clobbered, this is not correct in
-  // vector registers. We only want the vector register to be marked as saved
-  // if all of its subregisters are clobbered.
-  // For example:
-  // Original behavior: If v24 is marked, v24m2, v24m4, v24m8 are also marked.
-  // Correct behavior: v24m2 is marked only if v24 and v25 are marked.
   MachineRegisterInfo &MRI = MF.getRegInfo();
   const MCPhysReg *CSRegs = MRI.getCalleeSavedRegs();
   const RISCVRegisterInfo &TRI = *STI.getRegisterInfo();
-  for (unsigned i = 0; CSRegs[i]; ++i) {
-    unsigned CSReg = CSRegs[i];
-    // Only vector registers need special care.
-    if (!RISCV::VRRegClass.contains(getRVVBaseRegister(TRI, CSReg)))
-      continue;
-
-    SavedRegs.reset(CSReg);
-
-    auto SubRegs = TRI.subregs(CSReg);
-    // Set the register and all its subregisters.
-    if (!MRI.def_empty(CSReg) || MRI.getUsedPhysRegsMask().test(CSReg)) {
-      SavedRegs.set(CSReg);
-      for (unsigned Reg : SubRegs)
-        SavedRegs.set(Reg);
-    }
-
-  }
+  determineRVVCalleeSaves(MRI, TRI, CSRegs, &SavedRegs);
 
   // Unconditionally spill RA and FP only if the function uses a frame
   // pointer.
@@ -2522,8 +2547,7 @@ RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
                    RVVCSI[RVVCSI.size() - 1].getFrameIdx() + 1);
   pushRVVObjects(Locals, 0, MFI.getObjectIndexEnd() - RVVCSI.size());
 
-  // The minimum alignment is 16 bytes.
-  Align RVVStackAlign(16);
+  Align RVVStackAlign = MinRVVStackAlign;
   const auto &ST = MF.getSubtarget<RISCVSubtarget>();
 
   if (!ST.hasVInstructions()) {
@@ -2536,15 +2560,17 @@ RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
   for (int FI : concat<const int>(CalleeSaved, Locals))
     RVVStackAlign = std::max(RVVStackAlign, getRVVObjectAlign(MFI, FI));
 
-  // Ensure the entire stack is aligned to at least the RVV requirement: some
-  // scalable-vector object alignments are not considered by the
-  // target-independent code. This can change hasStackRealignment below.
-  MFI.ensureMaxAlignment(RVVStackAlign);
+  // Don't introduce a new need for an FP or BP after callee saves have been
+  // determined. shouldRealignStack already accounts for the RVV area.
+  const TargetRegisterInfo *RI = ST.getRegisterInfo();
+  bool RealignStack = RI->hasStackRealignment(MF);
+  if (RealignStack)
+    MFI.ensureMaxAlignment(RVVStackAlign);
+
   // RVV objects are addressed from above the area (FP) or from below it (SP
   // or BP), see getFrameIndexReference. In a realigned frame the callee saved
   // ones are still addressed from FP, but they need no extra alignment.
-  const TargetRegisterInfo *RI = ST.getRegisterInfo();
-  bool FromTop = hasFP(MF) && !RI->hasStackRealignment(MF);
+  bool FromTop = hasFP(MF) && !RealignStack;
 
   if (Locals.size() > 1)
     Locals = orderRVVLocals(MF, CalleeSaved, Locals, FromTop);

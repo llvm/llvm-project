@@ -91,6 +91,8 @@ struct RISCVRegisterInfo : public RISCVGenRegisterInfo {
 
   BitVector getReservedRegs(const MachineFunction &MF) const override;
 
+  bool shouldRealignStack(const MachineFunction &MF) const override;
+
   /// Returns true if \p Reg is, or overlaps, a register reserved by the
   /// reserve-xN features, e.g. X10_W, X10_H or a GPRPair containing X10.
   bool isRegisterReservedByUser(MCRegister Reg) const {

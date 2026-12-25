@@ -31867,6 +31867,7 @@ bool RISCVTargetLowering::isIntDivCheap(EVT VT, AttributeList Attr) const {
 
 void RISCVTargetLowering::finalizeLowering(MachineFunction &MF) const {
   MF.getFrameInfo().computeMaxCallFrameSize(MF);
+  Subtarget.getFrameLowering()->updateRVVStackAlignment(MF.getFrameInfo());
   TargetLoweringBase::finalizeLowering(MF);
 }
 
