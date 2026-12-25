@@ -604,9 +604,7 @@ llvm::Error DAP::RunLLDBCommands(llvm::StringRef name,
                                  llvm::ArrayRef<String> commands,
                                  const lldb::SBExecutionContext &context,
                                  bool stop_on_error) {
-  // TODO(da-viper): I intend to add an lldb-dap option (quiet) to silence
-  // most of the commands similar to the lldb CLI option 'source-quietly'.
-  const bool quiet = false;
+  const bool quiet = options.quiet;
 
   std::string output;
   llvm::raw_string_ostream strm(output);

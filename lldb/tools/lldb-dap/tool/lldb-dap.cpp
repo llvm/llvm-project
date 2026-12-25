@@ -826,6 +826,7 @@ int main(int argc, char *argv[]) {
   }
 
   options.load_lldbinit = !input_args.hasArg(OPT_no_lldbinit);
+  options.quiet = input_args.hasArg(OPT_quiet);
 
   if (!connection.empty()) {
     auto maybeProtoclAndName = validateConnection(connection);
