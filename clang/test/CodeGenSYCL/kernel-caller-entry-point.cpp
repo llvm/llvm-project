@@ -295,7 +295,7 @@ int main() {
 // CHECK-HOST-WINDOWS-NEXT:   ret void
 // CHECK-HOST-WINDOWS-NEXT: }
 
-// CHECK-HOST-WINDOWS:      define internal void @"??$kernel_entry_point@UKN@?1??main@@9@V<lambda_3>@?0??2@9@@handler@@QEAAXV<lambda_3>@?0??main@@9@HH@Z"(ptr noundef nonnull align 1 dereferenceable(1) %this, i32 %k.coerce, i32 noundef %a, i32 noundef %b) #{{[0-9]+}} align 2
+// CHECK-HOST-WINDOWS:      define internal void @"??$kernel_entry_point@UKN@?1??main@@9@V<lambda_3>@?0??2@9@@handler@@QEAAXV<lambda_3>@?0??main@@9@HH@Z"(ptr noundef nonnull align 1 %this, i32 %k.coerce, i32 noundef %a, i32 noundef %b) #{{[0-9]+}} align 2
 // CHECK-HOST-WINDOWS-NEXT: entry:
 // CHECK-HOST-WINDOWS-NEXT:   %k = alloca %class.anon.1, align 4
 // CHECK-HOST-WINDOWS-NEXT:   %b.addr = alloca i32, align 4
@@ -315,7 +315,7 @@ int main() {
 // CHECK-HOST-WINDOWS-NEXT:   %coerce.dive3 = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   %coerce.dive4 = getelementptr inbounds nuw i8, ptr %coerce.dive3, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   %2 = load i32, ptr %coerce.dive4, align 4
-// CHECK-HOST-WINDOWS-NEXT:   call void @"??$sycl_kernel_launch@V?$__sycl_kernel_info@UKN@?1??main@@9@@@V<lambda_3>@?0??main@@9@HH@handler@@AEAAXV<lambda_3>@?0??main@@9@HH@Z"(ptr noundef nonnull align 1 dereferenceable(1) %this2, i32 %2, i32 noundef %1, i32 noundef %0)
+// CHECK-HOST-WINDOWS-NEXT:   call void @"??$sycl_kernel_launch@V?$__sycl_kernel_info@UKN@?1??main@@9@@@V<lambda_3>@?0??main@@9@HH@handler@@AEAAXV<lambda_3>@?0??main@@9@HH@Z"(ptr noundef nonnull align 1 %this2, i32 %2, i32 noundef %1, i32 noundef %0)
 // CHECK-HOST-WINDOWS-NEXT:   call void @"??1<lambda_3>@?0??main@@9@QEAA@XZ"(ptr noundef nonnull align 4 dead_on_return(4) dereferenceable(4) %k) #{{[0-9]+}}
 // CHECK-HOST-WINDOWS-NEXT:   ret void
 // CHECK-HOST-WINDOWS-NEXT: }
