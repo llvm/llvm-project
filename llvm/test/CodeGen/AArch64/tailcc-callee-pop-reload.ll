@@ -10,6 +10,7 @@
 ; RUN: llc -mtriple=arm64-apple-macosx -O0 -global-isel=0 -fast-isel < %s | FileCheck %s
 ; RUN: llc -mtriple=arm64-apple-macosx -O0 -global-isel=0 -fast-isel=0 < %s | FileCheck %s
 ; RUN: llc -mtriple=arm64-apple-macosx -O2 < %s | FileCheck %s
+; RUN: llc -mtriple=aarch64-linux-gnu -O2 < %s | FileCheck %s --check-prefix=ELF
 ; RUN: llc -mtriple=aarch64-linux-gnu -O0 < %s | FileCheck %s --check-prefix=ELF
 ; RUN: llc -mtriple=aarch64-linux-gnu -O0 -global-isel=0 -fast-isel < %s | FileCheck %s --check-prefix=ELF
 
@@ -80,4 +81,34 @@ body:
   br i1 %done, label %exit, label %body
 exit:
   ret i64 %acc1
+}
+
+; The greedy allocator split the live range of %p2 and reloaded it between the
+; call and the call frame destroy (#247777). The reload's frame index is
+; resolved against the reserved SP, which is still higher by the popped amount.
+declare tailcc void @pops([9 x i64])
+declare tailcc void @other()
+declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
+
+define tailcc void @split(ptr %p0, ptr %p1, ptr %p2, ptr %p3, ptr %p4, ptr %p5, ptr %p6, ptr %p7, i64 %a, [9 x i64] %on.stack, ptr %p8, i1 %skip, i32 %b, ptr %p9, ptr %c, ptr %out) {
+; CHECK-LABEL: _split:
+; CHECK:       bl _pops
+; CHECK-NEXT:  sub sp, sp, #80
+; ELF-LABEL:   split:
+; ELF:         bl pops
+; ELF-NEXT:    sub sp, sp, #80
+entry:
+  store i64 0, ptr %p0, align 8
+  br i1 %skip, label %done, label %call
+call:
+  call tailcc void @other()
+  call tailcc void @pops([9 x i64] %on.stack)
+  br label %done
+done:
+  store i64 %a, ptr %p0, align 8
+  store i32 %b, ptr %p9, align 1
+  store ptr %c, ptr %p8, align 8
+  store ptr %p1, ptr %p2, align 8
+  call void @llvm.memcpy.p0.p0.i64(ptr %out, ptr %p0, i64 72, i1 false)
+  ret void
 }
