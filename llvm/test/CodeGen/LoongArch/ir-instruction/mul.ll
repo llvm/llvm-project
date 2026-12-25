@@ -2416,3 +2416,160 @@ define i64 @mulhu_i32_high_zext(i32 %a, i32 %b) {
   %h = lshr i64 %p, 32
   ret i64 %h
 }
+
+;; MULH.WU only reads the low 32 bits of its operands, so the constant can be
+;; materialized sign-extended, without lu32i.d.
+define signext i32 @mulhu_i32_const_bit31_set(i32 signext %a) {
+; LA32R-LABEL: mulhu_i32_const_bit31_set:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    lu12i.w $a1, -349526
+; LA32R-NEXT:    ori $a1, $a1, 2731
+; LA32R-NEXT:    mulh.wu $a0, $a0, $a1
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: mulhu_i32_const_bit31_set:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    lu12i.w $a1, -349526
+; LA32S-NEXT:    ori $a1, $a1, 2731
+; LA32S-NEXT:    mulh.wu $a0, $a0, $a1
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: mulhu_i32_const_bit31_set:
+; LA64:       # %bb.0:
+; LA64-NEXT:    lu12i.w $a1, -349526
+; LA64-NEXT:    ori $a1, $a1, 2731
+; LA64-NEXT:    mulw.d.wu $a0, $a0, $a1
+; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    ret
+  %x = zext i32 %a to i64
+  %p = mul i64 %x, 2863311531
+  %h = lshr i64 %p, 32
+  %r = trunc i64 %h to i32
+  ret i32 %r
+}
+
+;; The zero-extended constant is needed anyway, reuse it.
+define i64 @mulhu_i32_const_bit31_set_shared(i32 signext %a, ptr %out) {
+; LA32R-LABEL: mulhu_i32_const_bit31_set_shared:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    st.w $zero, $a1, 4
+; LA32R-NEXT:    lu12i.w $a2, -349526
+; LA32R-NEXT:    ori $a3, $a2, 2731
+; LA32R-NEXT:    mulh.wu $a0, $a0, $a3
+; LA32R-NEXT:    srai.w $a2, $a0, 31
+; LA32R-NEXT:    st.w $a3, $a1, 0
+; LA32R-NEXT:    move $a1, $a2
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: mulhu_i32_const_bit31_set_shared:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    st.w $zero, $a1, 4
+; LA32S-NEXT:    lu12i.w $a2, -349526
+; LA32S-NEXT:    ori $a3, $a2, 2731
+; LA32S-NEXT:    mulh.wu $a0, $a0, $a3
+; LA32S-NEXT:    srai.w $a2, $a0, 31
+; LA32S-NEXT:    st.w $a3, $a1, 0
+; LA32S-NEXT:    move $a1, $a2
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: mulhu_i32_const_bit31_set_shared:
+; LA64:       # %bb.0:
+; LA64-NEXT:    lu12i.w $a2, -349526
+; LA64-NEXT:    ori $a2, $a2, 2731
+; LA64-NEXT:    lu32i.d $a2, 0
+; LA64-NEXT:    mulw.d.wu $a0, $a0, $a2
+; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    st.d $a2, $a1, 0
+; LA64-NEXT:    ret
+  store i64 2863311531, ptr %out
+  %x = zext i32 %a to i64
+  %p = mul i64 %x, 2863311531
+  %h = ashr i64 %p, 32
+  ret i64 %h
+}
+
+;; Keep ALSL + SLLI for 17 << 8.
+define i64 @mulh_i32_alsl_slli(i32 signext %a) {
+; LA32R-LABEL: mulh_i32_alsl_slli:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    lu12i.w $a1, 1
+; LA32R-NEXT:    ori $a1, $a1, 256
+; LA32R-NEXT:    mulh.w $a0, $a0, $a1
+; LA32R-NEXT:    srai.w $a1, $a0, 31
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: mulh_i32_alsl_slli:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    lu12i.w $a1, 1
+; LA32S-NEXT:    ori $a1, $a1, 256
+; LA32S-NEXT:    mulh.w $a0, $a0, $a1
+; LA32S-NEXT:    srai.w $a1, $a0, 31
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: mulh_i32_alsl_slli:
+; LA64:       # %bb.0:
+; LA64-NEXT:    alsl.d $a0, $a0, $a0, 4
+; LA64-NEXT:    slli.d $a0, $a0, 8
+; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    ret
+  %x = sext i32 %a to i64
+  %p = mul i64 %x, 4352
+  %h = ashr i64 %p, 32
+  ret i64 %h
+}
+
+;; Keep ALSL + ALSL for 17 * 17.
+define i64 @mulh_i32_alsl_alsl(i32 signext %a) {
+; LA32R-LABEL: mulh_i32_alsl_alsl:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    ori $a1, $zero, 289
+; LA32R-NEXT:    mulh.w $a0, $a0, $a1
+; LA32R-NEXT:    srai.w $a1, $a0, 31
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: mulh_i32_alsl_alsl:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    ori $a1, $zero, 289
+; LA32S-NEXT:    mulh.w $a0, $a0, $a1
+; LA32S-NEXT:    srai.w $a1, $a0, 31
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: mulh_i32_alsl_alsl:
+; LA64:       # %bb.0:
+; LA64-NEXT:    alsl.d $a0, $a0, $a0, 4
+; LA64-NEXT:    alsl.d $a0, $a0, $a0, 4
+; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    ret
+  %x = sext i32 %a to i64
+  %p = mul i64 %x, 289
+  %h = ashr i64 %p, 32
+  ret i64 %h
+}
+
+;; Keep ALSL + SLLI for 3 << 30.
+define i64 @mulhu_i32_alsl_slli(i32 zeroext %a) {
+; LA32R-LABEL: mulhu_i32_alsl_slli:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    lu12i.w $a1, -262144
+; LA32R-NEXT:    mulh.wu $a0, $a0, $a1
+; LA32R-NEXT:    srai.w $a1, $a0, 31
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: mulhu_i32_alsl_slli:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    lu12i.w $a1, -262144
+; LA32S-NEXT:    mulh.wu $a0, $a0, $a1
+; LA32S-NEXT:    srai.w $a1, $a0, 31
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: mulhu_i32_alsl_slli:
+; LA64:       # %bb.0:
+; LA64-NEXT:    alsl.d $a0, $a0, $a0, 1
+; LA64-NEXT:    slli.d $a0, $a0, 30
+; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    ret
+  %x = zext i32 %a to i64
+  %p = mul i64 %x, 3221225472
+  %h = ashr i64 %p, 32
+  ret i64 %h
+}
