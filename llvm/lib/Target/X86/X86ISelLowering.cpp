@@ -52376,6 +52376,8 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   bool FitsUnsigned = HasLegalLookupTable && IsSigned && EltBits > 8 &&
                       FitsUnsignedBits(Dividend, 8) &&
                       FitsUnsignedBits(Divisor, 8);
+  // TODO: Extend the lookup to wider signed operands when both absolute
+  // values fit in an unsigned byte.
   bool CanUseLookupTable =
       HasLegalLookupTable && (EltBits == 8 || FitsUnsigned ||
                               (FitsBits(Dividend, 8) && FitsBits(Divisor, 8)));
