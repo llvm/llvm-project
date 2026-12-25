@@ -7,7 +7,6 @@
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/MathExtras.h"
-#include "llvm/Support/StringSaver.h"
 #include "llvm/Support/raw_ostream.h"
 
 namespace llvm {
@@ -17,9 +16,9 @@ std::pair<StringRef, uint64_t>
 DataAccessProfData::saveStringToMap(StringRef Str) {
   auto [Iter, Inserted] = StrToIndexMap.try_emplace(Str, Strings.size());
   if (Inserted) {
-    // Replace the key with an owned copy. Safe because the saved StringRef has
-    // identical contents, hash, and equality.
-    StringRef Saved = Saver.save(Str);
+    // Replace the key with an owned copy in `Allocator`. Safe because the
+    // copied StringRef has identical contents, hash, and equality.
+    StringRef Saved = Str.copy(Allocator);
     Iter->first = Saved;
     Strings.push_back(Saved);
   }

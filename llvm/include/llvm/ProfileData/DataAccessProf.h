@@ -27,7 +27,6 @@
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Error.h"
-#include "llvm/Support/StringSaver.h"
 
 #include <cstdint>
 #include <memory>
@@ -104,7 +103,7 @@ struct DataAccessProfRecordRef {
 // SymbolID is either a string representing symbol name if the symbol has
 // stable mangled name relative to source code, or a uint64_t representing the
 // content hash of a string literal (with unstable name patterns like
-// `.str.N[.llvm.hash]`). The StringRef is owned by the class's saver object.
+// `.str.N[.llvm.hash]`). The StringRef is owned by `DataAccessProfData`.
 using SymbolHandleRef = std::variant<StringRef, uint64_t>;
 
 // The senamtic is the same as `SymbolHandleRef` above. The strings are owned.
@@ -149,8 +148,6 @@ struct YamlDataAccessProfData {
 /// deserialization.
 class DataAccessProfData {
 public:
-  DataAccessProfData() : Saver(Allocator) {}
-
   /// Serialize profile data to the output stream.
   /// Storage layout:
   /// - Serialized strings.
@@ -242,10 +239,9 @@ private:
   std::pair<StringRef, uint64_t> saveStringToMap(StringRef Str);
 
   // Keeps owned copies of the input strings.
-  // NOTE: Keep `Saver` initialized before other class members that reference
-  // its string copies and destructed after they are destructed.
+  // NOTE: Keep `Allocator` initialized before other class members that
+  // reference its string copies and destructed after they are destructed.
   llvm::BumpPtrAllocator Allocator;
-  llvm::UniqueStringSaver Saver;
 
   // `Records` stores the records.
   MapVector<SymbolHandleRef, internal::DataAccessProfRecordRef> Records;
