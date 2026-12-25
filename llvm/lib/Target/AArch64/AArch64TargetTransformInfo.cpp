@@ -6301,9 +6301,34 @@ InstructionCost AArch64TTIImpl::getInterleavedMemoryOpCost(
 
   // Scalable VFs emit vector.[de]interleave intrinsics, for which the target
   // supports factors up to the maximum supported interleave factor.
+  ElementCount EC = VecVTy->getElementCount();
+  auto *SubVecTy =
+      VectorType::get(VecVTy->getElementType(), EC.divideCoefficientBy(Factor));
   if (VecTy->isScalableTy()) {
-    if (Factor > TLI->getMaxSupportedInterleaveFactor())
-      return InstructionCost::getInvalid();
+    if (Factor > TLI->getMaxSupportedInterleaveFactor()) {
+      if (Factor != 6 && Factor != 8)
+        return InstructionCost::getInvalid();
+
+      if (UseMaskForCond)
+        return BaseT::getInterleavedMemoryOpCost(
+            Opcode, VecTy, Factor, Indices, Alignment, AddressSpace, CostKind,
+            UseMaskForCond, UseMaskForGaps);
+
+      // Scalable VF's can use SVE STx/LDx instructions. For even factors
+      // greater than 4, and divisible by already existing LDx/STx instructions,
+      // pairs of half factor interleave group's and a tree of zip/uzp
+      // instructions are used to fulfill the operation of larger factor
+      // interleave groups.
+      unsigned HalfFactor = Factor / 2;
+      Type *HalfVecTy = VectorType::get(
+          VecTy->getScalarType(), EC.divideCoefficientBy(2).getKnownMinValue(),
+          VecTy->isScalableTy());
+      InstructionCost HalfFactorInterleaveCost = getInterleavedMemoryOpCost(
+          Opcode, HalfVecTy, HalfFactor, Indices.take_front(HalfFactor),
+          Alignment, AddressSpace, CostKind);
+      std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(SubVecTy);
+      return (2 * HalfFactorInterleaveCost) + (Factor * (2 * LT.first));
+    }
 
     if (Factor == 3 &&
         DL.getTypeSizeInBits(VecTy).getKnownMinValue() != (3 * 128))
@@ -6322,10 +6347,6 @@ InstructionCost AArch64TTIImpl::getInterleavedMemoryOpCost(
     return InstructionCost::getInvalid();
 
   if (!UseMaskForGaps && Factor <= MaxNativeInterleaveFactor) {
-    ElementCount EC = VecVTy->getElementCount();
-    auto *SubVecTy = VectorType::get(VecVTy->getElementType(),
-                                     EC.divideCoefficientBy(Factor));
-
     // ldN/stN only support legal vector types of size 64 or 128 in bits.
     // Accesses having vector types that are a multiple of 128 bits can be
     // matched to more than one ldN/stN instruction.
