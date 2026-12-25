@@ -226,15 +226,16 @@ def LoopLikeOpInterface : OpInterface<"LoopLikeOpInterface"> {
     >,
     InterfaceMethod<[{
         Append the specified additional "init" operands: replace this loop with
-        a new loop that has the additional init operands. The loop body of
-        this loop is moved over to the new loop.
+        a new loop that has the additional init operands. The regions of this
+        loop are moved over to the new loop.
 
         `newInitOperands` specifies the additional "init" operands.
         `newYieldValuesFn` is a function that returns the yielded values (which
-        can be computed based on the additional region iter_args). If
+        can be computed based on the newly added block arguments of the region
+        that contains the yielding terminator). If
         `replaceInitOperandUsesInLoop` is set, all uses of the additional init
         operands inside of this loop are replaced with the corresponding, newly
-        added region iter_args.
+        added block arguments of the region that contains the use.
 
         Note: Loops that do not support init/iter_args should return "failure".
       }],
@@ -352,10 +353,11 @@ def LoopLikeOpInterface : OpInterface<"LoopLikeOpInterface"> {
     }
 
     /// Append the specified additional "init" operands: replace this loop with
-    /// a new loop that has the additional init operands. The loop body of this
-    /// loop is moved over to the new loop.
+    /// a new loop that has the additional init operands. The regions of this
+    /// loop are moved over to the new loop.
     ///
-    /// The newly added region iter_args are yielded from the loop.
+    /// The newly added block arguments of the region that contains the
+    /// yielding terminator are yielded from the loop.
     ::mlir::FailureOr<::mlir::LoopLikeOpInterface>
         replaceWithAdditionalIterOperands(::mlir::RewriterBase &rewriter,
                                           ::mlir::ValueRange newInitOperands,

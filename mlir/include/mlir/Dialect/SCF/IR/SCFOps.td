@@ -1025,7 +1025,8 @@ def WhileOp : SCF_Op<"while",
     [DeclareOpInterfaceMethods<RegionBranchOpInterface,
         ["getEntrySuccessorOperands", "getSuccessorInputs"]>,
      DeclareOpInterfaceMethods<LoopLikeOpInterface,
-        ["getRegionIterArgs", "getYieldedValuesMutable"]>,
+        ["getRegionIterArgs", "getYieldedValuesMutable",
+         "replaceWithAdditionalYields"]>,
      DeclareOpInterfaceMethods<PromotableRegionOpInterface>,
      RecursiveMemoryEffects, SingleBlock]> {
   let summary = "a generic 'while' loop";
@@ -1163,6 +1164,24 @@ def WhileOp : SCF_Op<"while",
     Block::BlockArgListType getAfterArguments();
     Block *getBeforeBody() { return &getBefore().front(); }
     Block *getAfterBody() { return &getAfter().front(); }
+
+    /// Append the specified additional "init" operands: replace this loop with
+    /// a new loop that has the additional loop-carried values. Each one has the
+    /// type of its init operand in both regions and in the results. The regions
+    /// of this loop are moved over to the new loop.
+    ///
+    /// `newInitOperands` specifies the additional "init" operands.
+    /// `newConditionValuesFn` and `newYieldValuesFn` are functions that return
+    /// the values passed by `scf.condition` and `scf.yield`, respectively (both
+    /// sets of values can be computed based on the newly added block arguments
+    /// in the respective region). If `replaceInitOperandUsesInLoop` is set, all
+    /// uses of the additional init operands inside of this loop are replaced
+    /// with the corresponding, newly added block arguments of each region.
+    WhileOp replaceWithAdditionalYields(
+        RewriterBase &rewriter, ValueRange newInitOperands,
+        bool replaceInitOperandUsesInLoop,
+        const NewYieldValuesFn &newConditionValuesFn,
+        const NewYieldValuesFn &newYieldValuesFn);
   }];
 
   let hasCanonicalizer = 1;

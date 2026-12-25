@@ -195,3 +195,68 @@ TEST_F(SCFLoopLikeTest, testForallNormalize) {
   arith::BitcastOp ivUser = *bitcastOps.begin();
   ASSERT_NE(ivUser.getIn(), normalizedForallOp->getInductionVar(0));
 }
+
+TEST_F(SCFLoopLikeTest, testWhileReplaceWithAdditionalYields) {
+  OwningOpRef<arith::ConstantOp> cond =
+      arith::ConstantOp::create(b, loc, b.getBoolAttr(true));
+  OwningOpRef<arith::ConstantOp> init =
+      arith::ConstantOp::create(b, loc, b.getF32FloatAttr(1.0f));
+  auto initResult = init->getResult();
+
+  // Loop with no inits or results, using an external value in both regions.
+  arith::NegFOp beforeUse;
+  arith::NegFOp afterUse;
+  auto whileOp = scf::WhileOp::create(
+      b, loc, TypeRange{}, ValueRange{},
+      [&](OpBuilder &builder, Location l, ValueRange) {
+        beforeUse = arith::NegFOp::create(builder, l, initResult);
+        scf::ConditionOp::create(builder, l, cond->getResult(), ValueRange{});
+      },
+      [&](OpBuilder &builder, Location l, ValueRange) {
+        afterUse = arith::NegFOp::create(builder, l, initResult);
+        scf::YieldOp::create(builder, l);
+      });
+
+  // Thread the value through the loop, with a different op in each region.
+  IRRewriter rewriter(b);
+  auto newConditionValuesFn =
+      [](OpBuilder &builder, Location l,
+         ArrayRef<BlockArgument> newBbArgs) -> SmallVector<Value> {
+    return {arith::AddFOp::create(builder, l, newBbArgs[0], newBbArgs[0])};
+  };
+  auto newYieldValuesFn =
+      [](OpBuilder &builder, Location l,
+         ArrayRef<BlockArgument> newBbArgs) -> SmallVector<Value> {
+    return {arith::MulFOp::create(builder, l, newBbArgs[0], newBbArgs[0])};
+  };
+  OwningOpRef<scf::WhileOp> newWhile = whileOp.replaceWithAdditionalYields(
+      rewriter, ValueRange{initResult},
+      /*replaceInitOperandUsesInLoop=*/true, newConditionValuesFn,
+      newYieldValuesFn);
+
+  ASSERT_EQ(newWhile->getInits().size(), 1u);
+  EXPECT_EQ(newWhile->getInits()[0], initResult);
+  ASSERT_EQ(newWhile->getNumResults(), 1u);
+  EXPECT_EQ(newWhile->getResultTypes()[0], b.getF32Type());
+
+  ASSERT_EQ(newWhile->getBeforeArguments().size(), 1u);
+  ASSERT_EQ(newWhile->getAfterArguments().size(), 1u);
+  auto newBeforeArg = newWhile->getBeforeArguments()[0];
+  auto newAfterArg = newWhile->getAfterArguments()[0];
+  EXPECT_EQ(beforeUse.getOperand(), newBeforeArg);
+  EXPECT_EQ(afterUse.getOperand(), newAfterArg);
+
+  auto condArgs = newWhile->getConditionOp().getArgs();
+  ASSERT_EQ(condArgs.size(), 1u);
+  auto condAdd = condArgs[0].getDefiningOp<arith::AddFOp>();
+  ASSERT_TRUE(condAdd);
+  EXPECT_EQ(condAdd.getLhs(), newBeforeArg);
+  EXPECT_EQ(condAdd.getRhs(), newBeforeArg);
+
+  auto yieldResults = newWhile->getYieldOp().getResults();
+  ASSERT_EQ(yieldResults.size(), 1u);
+  auto yieldMul = yieldResults[0].getDefiningOp<arith::MulFOp>();
+  ASSERT_TRUE(yieldMul);
+  EXPECT_EQ(yieldMul.getLhs(), newAfterArg);
+  EXPECT_EQ(yieldMul.getRhs(), newAfterArg);
+}
