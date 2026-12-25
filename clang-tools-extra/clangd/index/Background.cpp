@@ -198,11 +198,9 @@ void BackgroundIndex::update(
       elog("Failed to resolve URI: {0}", AbsPath.takeError());
       continue;
     }
-    const auto DigestIt = ShardVersionsSnapshot.find(*AbsPath);
-    // File has different contents, or indexing was successful this time.
-    if (DigestIt == ShardVersionsSnapshot.end() ||
-        DigestIt->getValue().Digest != IGN.Digest ||
-        (DigestIt->getValue().HadErrors && !HadErrors))
+    const auto It = ShardVersionsSnapshot.find(*AbsPath);
+    if (It == ShardVersionsSnapshot.end() ||
+        It->getValue().needsUpdate(IGN.Digest, HadErrors))
       FilesToUpdate[IGN.URI] = {std::move(*AbsPath), IGN.Digest};
   }
 
@@ -212,43 +210,52 @@ void BackgroundIndex::update(
   // Build and store new slabs for each updated file.
   for (const auto &FileIt : FilesToUpdate) {
     auto Uri = FileIt.first();
-    auto IF = ShardedIndex.getShard(Uri);
-    assert(IF && "no shard for file in Index.Sources?");
     PathRef Path = FileIt.getValue().first;
+    const auto &Digest = FileIt.getValue().second;
+
+    {
+      std::unique_lock<std::mutex> Lock(ShardVersionsMu);
+      // SV reference stays valid during the wait: StringMap entries never move.
+      auto &SV = ShardVersions[Path];
+
+      // Another TU may already be storing this file. Wait only if our result
+      // must replace the one being stored.
+      ShardStoreCV.wait(Lock, [&] {
+        return !SV.BeingStored || !SV.needsUpdate(Digest, HadErrors);
+      });
+      if (!SV.needsUpdate(Digest, HadErrors))
+        continue;
+      SV = {Digest, HadErrors, /*BeingStored=*/true};
+    }
+
+    auto Shard = ShardedIndex.getShard(Uri);
+    assert(Shard && "no shard for file in Index.Sources?");
 
     // Only store command line hash for main files of the TU, since our
     // current model keeps only one version of a header file.
     if (Path != MainFile)
-      IF->Cmd.reset();
+      Shard->Cmd.reset();
 
     // We need to store shards before updating the index, since the latter
     // consumes slabs.
-    // FIXME: Also skip serializing the shard if it is already up-to-date.
-    if (auto Error = IndexStorageFactory(Path)->storeShard(Path, *IF))
+    if (auto Error = IndexStorageFactory(Path)->storeShard(Path, *Shard))
       elog("Failed to write background-index shard for file {0}: {1}", Path,
            std::move(Error));
 
     {
       std::lock_guard<std::mutex> Lock(ShardVersionsMu);
-      const auto &Hash = FileIt.getValue().second;
-      auto DigestIt = ShardVersions.try_emplace(Path);
-      ShardVersion &SV = DigestIt.first->second;
-      // Skip if file is already up to date, unless previous index was broken
-      // and this one is not.
-      if (!DigestIt.second && SV.Digest == Hash && SV.HadErrors && !HadErrors)
-        continue;
-      SV.Digest = Hash;
-      SV.HadErrors = HadErrors;
+      ShardVersions[Path] = {Digest, HadErrors, /*BeingStored=*/false};
 
       // This can override a newer version that is added in another thread, if
       // this thread sees the older version but finishes later. This should be
       // rare in practice.
       IndexedSymbols.update(
-          Uri, std::make_unique<SymbolSlab>(std::move(*IF->Symbols)),
-          std::make_unique<RefSlab>(std::move(*IF->Refs)),
-          std::make_unique<RelationSlab>(std::move(*IF->Relations)),
+          Uri, std::make_unique<SymbolSlab>(std::move(*Shard->Symbols)),
+          std::make_unique<RefSlab>(std::move(*Shard->Refs)),
+          std::make_unique<RelationSlab>(std::move(*Shard->Relations)),
           Path == MainFile);
     }
+    ShardStoreCV.notify_all();
   }
 }
 
@@ -372,6 +379,11 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
     for (auto &LS : Result) {
       if (!LS.Shard)
         continue;
+      auto &SV = ShardVersions[LS.AbsolutePath];
+      // Another TU may be updating this shard, or may have updated it since we
+      // read it from disk.
+      if (SV.BeingStored || !SV.needsUpdate(LS.Digest, LS.HadErrors))
+        continue;
       auto SS =
           LS.Shard->Symbols
               ? std::make_unique<SymbolSlab>(std::move(*LS.Shard->Symbols))
@@ -383,7 +395,6 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
           LS.Shard->Relations
               ? std::make_unique<RelationSlab>(std::move(*LS.Shard->Relations))
               : nullptr;
-      ShardVersion &SV = ShardVersions[LS.AbsolutePath];
       SV.Digest = LS.Digest;
       SV.HadErrors = LS.HadErrors;
       ++LoadedShards;
