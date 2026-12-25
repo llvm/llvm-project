@@ -1,5 +1,6 @@
 # RUN: llc -mtriple=aarch64--- -run-pass=machine-outliner %s -o - | FileCheck %s
 # RUN: llc -mtriple=aarch64--- -outliner-benefit-threshold=10 -run-pass=machine-outliner %s -o - | FileCheck %s -check-prefix=THRESHOLD
+# RUN: llc -mtriple=aarch64--- -outliner-benefit-threshold=0 -run-pass=machine-outliner %s -o - | FileCheck %s -check-prefix=ZERO
 --- |
 
   define void @baz() #0 {
@@ -110,3 +111,7 @@ body:             |
 
 # THRESHOLD-LABEL: name:            OUTLINED_FUNCTION_{{[0-9]}}
 # THRESHOLD-NOT:   name:            OUTLINED_FUNCTION_{{[1-9]}}
+
+# A zero threshold also allows outlining the remaining ORRWri pairs in bb.1.
+# ZERO-COUNT-3: name:            OUTLINED_FUNCTION_
+# ZERO-NOT:     name:            OUTLINED_FUNCTION_
