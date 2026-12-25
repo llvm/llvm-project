@@ -825,8 +825,8 @@ llvm::Error ProcessElfCore::parseFreeBSDNotes(llvm::ArrayRef<CoreNote> notes) {
       break;
     }
     case ELF::NT_FREEBSD_PROCSTAT_AUXV:
-      // FIXME: FreeBSD sticks an int at the beginning of the note
-      m_auxv = DataExtractor(note.data, 4, note.data.GetByteSize() - 4);
+      // FreeBSD prefixes the vector with sizeof(Elf_Auxinfo) as a 32-bit int.
+      m_auxv = DataExtractor(note.data, 4, note.data.BytesLeft(4));
       break;
     default:
       thread_data.notes.push_back(note);

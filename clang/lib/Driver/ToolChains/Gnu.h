@@ -409,6 +409,12 @@ protected:
   void addSYCLIncludeArgs(const llvm::opt::ArgList &DriverArgs,
                           llvm::opt::ArgStringList &CC1Args) const override;
 
+  /// Add the HIP or SYCL runtime libraries for the active offload kinds, for
+  /// the ELF toolchains that support linking them (see addOffloadRTLibs()).
+  void addGenericOffloadRTLibs(unsigned ActiveKinds,
+                               const llvm::opt::ArgList &Args,
+                               llvm::opt::ArgStringList &CmdArgs) const;
+
   virtual void
   addLibCxxIncludePaths(const llvm::opt::ArgList &DriverArgs,
                         llvm::opt::ArgStringList &CC1Args) const;
