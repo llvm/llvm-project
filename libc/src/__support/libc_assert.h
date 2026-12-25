@@ -28,7 +28,13 @@
 #ifndef LIBC_FULL_BUILD
 #ifdef LIBC_TARGET_OS_IS_LINUX
 // __assert_fail is in Linux Standard Base (LSB), hence we should always be able
-// to use it here.
+// to use it here. glibc only declares it if NDEBUG is not defined, so undefine
+// NDEBUG for the declaration. The second inclusion makes assert() follow NDEBUG
+// again.
+#pragma push_macro("NDEBUG")
+#undef NDEBUG
+#include <assert.h>
+#pragma pop_macro("NDEBUG")
 #include <assert.h>
 #define LIBC_REQUIRE(COND, MSG)                                                \
   do {                                                                         \
