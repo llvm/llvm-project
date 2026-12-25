@@ -380,8 +380,8 @@
 
 - `--use-gnu-stack`
 
-  Use GNU_STACK program header for new segment (workaround for issues with
-  strip/objcopy)
+  Use GNU_STACK program header for new segment (deprecated; workaround for
+  issues with strip/objcopy fixed in binutils 2.44+)
 
 - `--use-old-text`
 
