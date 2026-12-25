@@ -1,0 +1,45 @@
+! Test lowering of conditional arguments (F2023 R1526 to R1528) in CUDA
+! Fortran.
+! RUN: bbc -emit-hlfir -fcuda %s -o - | FileCheck %s
+
+module m
+  interface
+    subroutine takes_int(x)
+      integer, intent(in) :: x
+    end subroutine
+  end interface
+contains
+  function pinned_result(n) result(r)
+    integer, intent(in) :: n
+    integer, allocatable, pinned :: r
+    allocate(r)
+    r = n
+  end function
+end module
+
+! An ALLOCATABLE function result with a CUDA data attribute is kept in memory,
+! and the clean-up of its consequent-arg releases it. Its value is copied to a
+! temporary before that.
+! CHECK-LABEL: func.func @_QPtest_function_result(
+subroutine test_function_result(flag, y)
+  use m
+  logical :: flag
+  integer :: y
+  ! CHECK-DAG: %[[RESULT:.*]] = fir.alloca !fir.box<!fir.heap<i32>> <{bindc_name = ".result"}>
+  ! CHECK-DAG: %[[TMP:.*]] = fir.alloca i32 {{.*}}.cond.arg.tmp
+  ! CHECK-DAG: %[[Y:.*]]:2 = hlfir.declare {{.*}}test_function_resultEy"
+
+  call takes_int((flag ? pinned_result(3) : y))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK:   fir.call @_QMmPpinned_result(
+  ! CHECK:   %[[HEAP:.*]]:2 = hlfir.declare %{{.*}} uniq_name(".tmp.func_result") : (!fir.heap<i32>)
+  ! CHECK:   %[[VALUE:.*]] = fir.load %[[HEAP]]#0 : !fir.heap<i32>
+  ! CHECK:   fir.store %[[VALUE]] to %[[TMP]] : !fir.ref<i32>
+  ! CHECK:   cuf.deallocate %[[RESULT]] : !fir.ref<!fir.box<!fir.heap<i32>>> data_attr(pinned)
+  ! CHECK:   fir.result %[[TMP]] : !fir.ref<i32>
+  ! CHECK: } else {
+  ! CHECK:   fir.result %[[Y]]#0 : !fir.ref<i32>
+  ! CHECK: }
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPtakes_int(%[[VAR]]#0)
+end subroutine

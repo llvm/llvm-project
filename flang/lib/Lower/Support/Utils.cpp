@@ -214,6 +214,13 @@ public:
   static unsigned getHashValue(const Fortran::evaluate::ActualArgument &x) {
     if (const Fortran::evaluate::Symbol *sym = x.GetAssumedTypeDummy())
       return getHashValue(*sym);
+    if (const auto *condArg = x.GetConditionalArg()) {
+      // The first consequent-arg stands for the whole argument: equal
+      // conditional arguments have equal first consequent-args.
+      const Fortran::lower::SomeExpr *expr = condArg->FirstNonNilConsequent();
+      assert(expr && "conditional argument without a consequent-arg");
+      return getHashValue(*expr) * 157u;
+    }
     return getHashValue(*x.UnwrapExpr());
   }
   static unsigned
@@ -482,7 +489,12 @@ public:
         return isEqual(*xs, *ys);
       return false;
     }
-    return !y.GetAssumedTypeDummy() &&
+    if (const auto *xc = x.GetConditionalArg()) {
+      if (const auto *yc = y.GetConditionalArg())
+        return *xc == *yc;
+      return false;
+    }
+    return !y.GetAssumedTypeDummy() && !y.isConditionalArg() &&
            isEqual(*x.UnwrapExpr(), *y.UnwrapExpr());
   }
   static bool isEqual(const Fortran::evaluate::ProcedureDesignator &x,
