@@ -2150,8 +2150,9 @@ void SubtargetEmitter::emitGetMacroFusions(const std::string &ClassName,
      << "::getMacroFusions() const {\n";
   OS.indent(2) << "std::vector<MacroFusionPredTy> Fusions;\n";
   for (auto *Fusion : TGT.getMacroFusions()) {
+    StringRef Feature = CodeGenTarget::getMacroFusionFeature(Fusion)->getName();
     StringRef Name = CodeGenTarget::getMacroFusionName(Fusion);
-    OS.indent(2) << "if (hasFeature(" << Target << "::" << Name
+    OS.indent(2) << "if (hasFeature(" << Target << "::" << Feature
                  << ")) Fusions.push_back(llvm::is" << Name << ");\n";
   }
 

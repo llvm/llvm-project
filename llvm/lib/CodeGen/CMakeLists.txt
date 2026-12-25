@@ -189,6 +189,7 @@ add_llvm_component_library(LLVMCodeGen
   MIRPrinter.cpp
   MIRPrintingPass.cpp
   MacroFusion.cpp
+  MacroFusionHelpers.cpp
   NonRelocatableStringpool.cpp
   OptimizePHIs.cpp
   PeepholeOptimizer.cpp
