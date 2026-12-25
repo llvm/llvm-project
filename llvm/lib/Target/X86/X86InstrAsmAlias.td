@@ -261,6 +261,13 @@ def : MnemonicAlias<"cqo",  "cqto", "att">;
 def : MnemonicAlias<"lret", "lretw", "att">, Requires<[In16BitMode]>;
 def : MnemonicAlias<"lret", "lretl", "att">, Requires<[Not16BitMode]>;
 
+// GNU as also takes retf, the Intel syntax name, for lret.
+def : MnemonicAlias<"retf",  "lretw", "att">, Requires<[In16BitMode]>;
+def : MnemonicAlias<"retf",  "lretl", "att">, Requires<[Not16BitMode]>;
+def : MnemonicAlias<"retfw", "lretw", "att">;
+def : MnemonicAlias<"retfl", "lretl", "att">;
+def : MnemonicAlias<"retfq", "lretq", "att">;
+
 def : MnemonicAlias<"leavel", "leave", "att">, Requires<[Not64BitMode]>;
 def : MnemonicAlias<"leaveq", "leave", "att">, Requires<[In64BitMode]>;
 
@@ -334,6 +341,7 @@ def : MnemonicAlias<"ud2bw", "ud1w", "att">;
 def : MnemonicAlias<"ud2bl", "ud1l", "att">;
 def : MnemonicAlias<"ud2bq", "ud1q", "att">;
 def : MnemonicAlias<"verrw", "verr", "att">;
+def : MnemonicAlias<"xlat",  "xlatb", "intel">;
 
 // MS recognizes 'xacquire'/'xrelease' as 'acquire'/'release'
 def : MnemonicAlias<"acquire", "xacquire", "intel">;
