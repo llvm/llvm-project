@@ -67,14 +67,16 @@ define void @gather_slice_bittest_or_i1(ptr %out, <8 x i32> %va, i1 %k0, i1 %k1,
 ; CHECK-LABEL: define void @gather_slice_bittest_or_i1(
 ; CHECK-SAME: ptr [[OUT:%.*]], <8 x i32> [[VA:%.*]], i1 [[K0:%.*]], i1 [[K1:%.*]], i1 [[K2:%.*]], <4 x i32> [[VP:%.*]], <4 x i32> [[VQ:%.*]], <4 x i32> [[VX:%.*]], <4 x i32> [[VY:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[A3:%.*]] = extractelement <8 x i32> [[VA]], i64 3
 ; CHECK-NEXT:    [[PP2:%.*]] = extractelement <4 x i32> [[VP]], i64 2
 ; CHECK-NEXT:    [[QQ2:%.*]] = extractelement <4 x i32> [[VQ]], i64 2
-; CHECK-NEXT:    [[TR3:%.*]] = trunc i32 [[A3]] to i1
+; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i32 [[PP2]], [[QQ2]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <4 x i32> [[VP]], <4 x i32> [[VQ]], <2 x i32> <i32 0, i32 5>
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[VQ]], <4 x i32> [[VP]], <2 x i32> <i32 0, i32 5>
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp slt <2 x i32> [[TMP0]], [[TMP1]]
-; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i32 [[PP2]], [[QQ2]]
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <2 x i1> poison, i1 [[K0]], i64 0
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <2 x i1> [[TMP3]], i1 [[K1]], i64 1
+; CHECK-NEXT:    [[TMP5:%.*]] = or <2 x i1> [[TMP2]], [[TMP4]]
+; CHECK-NEXT:    [[Z2:%.*]] = or i1 [[C2]], [[K2]]
 ; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i32> [[VX]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>
 ; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[VY]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>
 ; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq <2 x i32> [[TMP6]], [[TMP7]]
@@ -85,29 +87,17 @@ define void @gather_slice_bittest_or_i1(ptr %out, <8 x i32> %va, i1 %k0, i1 %k1,
 ; CHECK-NEXT:    [[TMP13:%.*]] = icmp slt <2 x i32> [[TMP11]], [[TMP12]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = icmp ugt <2 x i32> [[TMP11]], [[TMP12]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = shufflevector <2 x i1> [[TMP13]], <2 x i1> [[TMP14]], <2 x i32> <i32 0, i32 3>
-; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <8 x i32> [[VA]], <8 x i32> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>
-; CHECK-NEXT:    [[TMP29:%.*]] = shufflevector <8 x i32> [[VA]], <8 x i32> <i32 poison, i32 poison, i32 poison, i32 -1, i32 poison, i32 poison, i32 poison, i32 poison>, <8 x i32> <i32 0, i32 1, i32 2, i32 11, i32 4, i32 5, i32 6, i32 7>
-; CHECK-NEXT:    [[TMP30:%.*]] = shufflevector <4 x i32> [[TMP18]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP31:%.*]] = shufflevector <8 x i32> [[TMP29]], <8 x i32> [[VA]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
-; CHECK-NEXT:    [[TMP16:%.*]] = and <8 x i32> <i32 1, i32 1, i32 1, i32 0, i32 1, i32 1, i32 1, i32 1>, [[TMP31]]
+; CHECK-NEXT:    [[TMP16:%.*]] = and <8 x i32> [[VA]], splat (i32 1)
 ; CHECK-NEXT:    [[TMP17:%.*]] = icmp eq <8 x i32> [[TMP16]], zeroinitializer
-; CHECK-NEXT:    [[TMP19:%.*]] = insertelement <8 x i1> <i1 false, i1 false, i1 false, i1 poison, i1 false, i1 false, i1 false, i1 false>, i1 [[TR3]], i64 3
-; CHECK-NEXT:    [[TMP20:%.*]] = or <8 x i1> <i1 true, i1 true, i1 true, i1 false, i1 true, i1 true, i1 true, i1 true>, [[TMP19]]
-; CHECK-NEXT:    [[TMP21:%.*]] = shufflevector <2 x i1> [[TMP2]], <2 x i1> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP32:%.*]] = insertelement <4 x i1> [[TMP21]], i1 [[C2]], i64 2
-; CHECK-NEXT:    [[TMP35:%.*]] = insertelement <4 x i1> [[TMP32]], i1 [[TR3]], i64 3
-; CHECK-NEXT:    [[TMP36:%.*]] = insertelement <4 x i1> <i1 poison, i1 poison, i1 poison, i1 false>, i1 [[K0]], i64 0
-; CHECK-NEXT:    [[TMP37:%.*]] = insertelement <4 x i1> [[TMP36]], i1 [[K1]], i64 1
-; CHECK-NEXT:    [[TMP38:%.*]] = insertelement <4 x i1> [[TMP37]], i1 [[K2]], i64 2
-; CHECK-NEXT:    [[TMP39:%.*]] = or <4 x i1> [[TMP35]], [[TMP38]]
-; CHECK-NEXT:    [[TMP28:%.*]] = select <8 x i1> [[TMP17]], <8 x i1> [[TMP20]], <8 x i1> <i1 true, i1 true, i1 true, i1 poison, i1 true, i1 true, i1 true, i1 true>
+; CHECK-NEXT:    [[TMP18:%.*]] = select <8 x i1> [[TMP17]], <8 x i1> <i1 true, i1 true, i1 true, i1 false, i1 true, i1 true, i1 true, i1 true>, <8 x i1> splat (i1 true)
+; CHECK-NEXT:    [[TMP19:%.*]] = shufflevector <2 x i1> [[TMP5]], <2 x i1> poison, <8 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP20:%.*]] = shufflevector <8 x i1> [[TMP18]], <8 x i1> [[TMP19]], <8 x i32> <i32 8, i32 9, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; CHECK-NEXT:    [[TMP21:%.*]] = insertelement <8 x i1> [[TMP20]], i1 [[Z2]], i64 2
 ; CHECK-NEXT:    [[TMP22:%.*]] = shufflevector <2 x i1> [[TMP10]], <2 x i1> poison, <8 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP23:%.*]] = shufflevector <8 x i1> [[TMP22]], <8 x i1> poison, <8 x i32> <i32 poison, i32 poison, i32 poison, i32 poison, i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP23:%.*]] = shufflevector <8 x i1> [[TMP21]], <8 x i1> [[TMP22]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 6, i32 7>
 ; CHECK-NEXT:    [[TMP24:%.*]] = shufflevector <2 x i1> [[TMP15]], <2 x i1> poison, <8 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP25:%.*]] = shufflevector <8 x i1> [[TMP23]], <8 x i1> [[TMP24]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 8, i32 9>
-; CHECK-NEXT:    [[TMP33:%.*]] = shufflevector <4 x i1> [[TMP39]], <4 x i1> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP34:%.*]] = shufflevector <8 x i1> [[TMP25]], <8 x i1> [[TMP33]], <8 x i32> <i32 8, i32 9, i32 10, i32 11, i32 4, i32 5, i32 6, i32 7>
-; CHECK-NEXT:    [[TMP26:%.*]] = xor <8 x i1> [[TMP28]], [[TMP34]]
+; CHECK-NEXT:    [[TMP26:%.*]] = xor <8 x i1> [[TMP18]], [[TMP25]]
 ; CHECK-NEXT:    [[TMP27:%.*]] = zext <8 x i1> [[TMP26]] to <8 x i32>
 ; CHECK-NEXT:    store <8 x i32> [[TMP27]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    ret void
