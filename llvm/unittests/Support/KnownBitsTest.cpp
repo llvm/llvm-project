@@ -733,8 +733,7 @@ TEST(KnownBitsTest, NonZeroDenomSDiv) {
 
   KnownBits Result = KnownBits::sdiv(Num, Denom);
 
-  KnownBits Answer(4);
-  Answer.One.setHighBits(3);
+  KnownBits Answer = KnownBits::makeConstant(APInt(4, -2, true));
 
   EXPECT_EQ(Result, Answer);
 }
@@ -778,8 +777,7 @@ TEST(KnownBitsTest, NonZeroDenomSDivI8) {
 
     KnownBits Result = KnownBits::sdiv(Num, Denom);
 
-    KnownBits Answer(8);
-    Answer.One.setHighBits(1);
+    KnownBits Answer = KnownBits::makeConstant(APInt(8, -128, true));
 
     EXPECT_EQ(Result, Answer);
   }
@@ -793,6 +791,7 @@ TEST(KnownBitsTest, NonZeroDenomSDivI8) {
     KnownBits Result = KnownBits::sdiv(Num, Denom);
 
     KnownBits Answer(8);
+    Answer.Zero = APInt(8, 0b00101001);
     Answer.One.setHighBits(1);
 
     EXPECT_EQ(Result, Answer);
@@ -807,6 +806,7 @@ TEST(KnownBitsTest, NonZeroDenomSDivI8) {
     KnownBits Result = KnownBits::sdiv(Num, Denom);
 
     KnownBits Answer(8);
+    Answer.Zero = APInt(8, 0b00011000);
     Answer.One.setHighBits(1);
 
     EXPECT_EQ(Result, Answer);
@@ -820,8 +820,7 @@ TEST(KnownBitsTest, NonZeroDenomSDivI8) {
 
     KnownBits Result = KnownBits::sdiv(Num, Denom);
 
-    KnownBits Answer(8);
-    Answer.One.setHighBits(2);
+    KnownBits Answer = KnownBits::makeConstant(APInt(8, -64, true));
 
     EXPECT_EQ(Result, Answer);
   }
@@ -834,8 +833,7 @@ TEST(KnownBitsTest, NonZeroDenomSDivI8) {
 
     KnownBits Result = KnownBits::sdiv(Num, Denom);
 
-    KnownBits Answer(8);
-    Answer.One.setHighBits(7);
+    KnownBits Answer = KnownBits::makeConstant(APInt(8, -2, true));
 
     EXPECT_EQ(Result, Answer);
   }
@@ -850,8 +848,7 @@ TEST(KnownBitsTest, NonZeroDenomSDivI32) {
 
   KnownBits Result = KnownBits::sdiv(Num, Denom);
 
-  KnownBits Answer(32);
-  Answer.One.setHighBits(2);
+  KnownBits Answer = KnownBits::makeConstant(APInt(32, INT32_MIN / 2, true));
 
   EXPECT_EQ(Result, Answer);
 }
