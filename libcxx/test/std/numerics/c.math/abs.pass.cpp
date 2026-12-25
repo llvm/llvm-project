@@ -40,7 +40,7 @@ void test_big() {
 }
 
 // std::abs has __int128/_BitInt(N) overloads as a libc++ extension.
-// Narrow signed types stay on the abs(int) promotion path.
+// Standard signed types stay on the abs(int) promotion path.
 template <class T>
 struct unpromoted_abs : std::is_same<decltype(std::abs(T(0))), T> {};
 static_assert(!unpromoted_abs<signed char>::value, "");
