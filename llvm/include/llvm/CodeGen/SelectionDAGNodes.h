@@ -92,25 +92,13 @@ namespace ISD {
 /// \p SplatValue.
 LLVM_ABI bool isConstantSplatVector(SDValue V, APInt &SplatValue);
 
-/// Return true if the specified value is a BUILD_VECTOR or SPLAT_VECTOR where
-/// all of the elements are ~0 or undef. If \p BuildVectorOnly is set to
-/// true, it only checks BUILD_VECTOR.
-LLVM_ABI bool isConstantSplatVectorAllOnes(SDValue V,
-                                           bool BuildVectorOnly = false);
+/// Return true if the specified value is a constant vector where
+/// all of the elements are ~0 or undef.
+LLVM_ABI bool isConstantSplatVectorAllOnes(SDValue V);
 
-/// Return true if the specified value is a BUILD_VECTOR or SPLAT_VECTOR where
-/// all of the elements are 0 or undef. If \p BuildVectorOnly is set to true, it
-/// only checks BUILD_VECTOR.
-LLVM_ABI bool isConstantSplatVectorAllZeros(SDValue V,
-                                            bool BuildVectorOnly = false);
-
-/// Return true if the specified value is a BUILD_VECTOR where all of the
-/// elements are ~0 or undef.
-LLVM_ABI bool isBuildVectorAllOnes(SDValue V);
-
-/// Return true if the specified value is a BUILD_VECTOR where all of the
-/// elements are 0 or undef.
-LLVM_ABI bool isBuildVectorAllZeros(SDValue V);
+/// Return true if the specified value is a constant vector where
+/// all of the elements are 0 or undef.
+LLVM_ABI bool isConstantSplatVectorAllZeros(SDValue V);
 
 /// Return true if the specified value is a BUILD_VECTOR node of all
 /// ConstantSDNode or undef.
