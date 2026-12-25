@@ -6,6 +6,7 @@
 ; RUN: opt < %s -mtriple=x86_64-unknown-linux-gnu -passes="print<cost-model>" -disable-output -cost-kind=all -mattr=+avx2 2>&1 | FileCheck %s --check-prefix=AVX2
 ; RUN: opt < %s -mtriple=x86_64-unknown-linux-gnu -passes="print<cost-model>" -disable-output -cost-kind=all -mattr=+avx512f 2>&1 | FileCheck %s --check-prefix=AVX512F
 ; RUN: opt < %s -mtriple=x86_64-unknown-linux-gnu -passes="print<cost-model>" -disable-output -cost-kind=all -mattr=+avx512f,+avx512bw 2>&1 | FileCheck %s --check-prefix=AVX512BW
+; RUN: opt < %s -mtriple=x86_64-unknown-linux-gnu -passes="print<cost-model>" -disable-output -cost-kind=all -mcpu=znver5 2>&1 | FileCheck %s --check-prefix=AVX512VBMI
 ; RUN: opt < %s -mtriple=x86_64-unknown-linux-gnu -passes="print<cost-model>" -disable-output -cost-kind=all -mattr=+avx512f,+avx512dq 2>&1 | FileCheck %s --check-prefix=AVX512DQ
 ; RUN: opt < %s -mtriple=x86_64-unknown-linux-gnu -passes="print<cost-model>" -disable-output -cost-kind=all -mcpu=slm 2>&1 | FileCheck %s --check-prefix=SLM
 ; RUN: opt < %s -mtriple=x86_64-unknown-linux-gnu -passes="print<cost-model>" -disable-output -cost-kind=all -mcpu=goldmont 2>&1 | FileCheck %s --check-prefix=SSE42
@@ -101,6 +102,11 @@ define void @udiv() {
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:21 CodeSize:5 Lat:5 SizeLat:5 for: %V32i8 = call <32 x i8> @llvm.masked.udiv.v32i8(<32 x i8> poison, <32 x i8> poison, <32 x i1> poison)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:41 CodeSize:5 Lat:5 SizeLat:5 for: %V64i8 = call <64 x i8> @llvm.masked.udiv.v64i8(<64 x i8> poison, <64 x i8> poison, <64 x i1> poison)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret void
+;
+; AVX512VBMI-LABEL: 'udiv'
+; AVX512VBMI:       Cost Model: Found costs of RThru:9 CodeSize:18 Lat:30 SizeLat:25 for: %V16i8 = call <16 x i8> @llvm.masked.udiv.v16i8(<16 x i8> poison, <16 x i8> poison, <16 x i1> poison)
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:18 Lat:38 SizeLat:29 for: %V32i8 = call <32 x i8> @llvm.masked.udiv.v32i8(<32 x i8> poison, <32 x i8> poison, <32 x i1> poison)
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:22 Lat:34 SizeLat:28 for: %V64i8 = call <64 x i8> @llvm.masked.udiv.v64i8(<64 x i8> poison, <64 x i8> poison, <64 x i1> poison)
 ;
 ; AVX512DQ-LABEL: 'udiv'
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:5 Lat:5 SizeLat:5 for: %V2i64 = call <2 x i64> @llvm.masked.udiv.v2i64(<2 x i64> poison, <2 x i64> poison, <2 x i1> poison)
@@ -241,6 +247,11 @@ define void @sdiv() {
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:41 CodeSize:5 Lat:5 SizeLat:5 for: %V64i8 = call <64 x i8> @llvm.masked.sdiv.v64i8(<64 x i8> poison, <64 x i8> poison, <64 x i1> poison)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret void
 ;
+; AVX512VBMI-LABEL: 'sdiv'
+; AVX512VBMI:       Cost Model: Found costs of RThru:8 CodeSize:21 Lat:29 SizeLat:26 for: %V16i8 = call <16 x i8> @llvm.masked.sdiv.v16i8(<16 x i8> poison, <16 x i8> poison, <16 x i1> poison)
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:21 Lat:38 SizeLat:29 for: %V32i8 = call <32 x i8> @llvm.masked.sdiv.v32i8(<32 x i8> poison, <32 x i8> poison, <32 x i1> poison)
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:23 Lat:34 SizeLat:28 for: %V64i8 = call <64 x i8> @llvm.masked.sdiv.v64i8(<64 x i8> poison, <64 x i8> poison, <64 x i1> poison)
+;
 ; AVX512DQ-LABEL: 'sdiv'
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:5 Lat:5 SizeLat:5 for: %V2i64 = call <2 x i64> @llvm.masked.sdiv.v2i64(<2 x i64> poison, <2 x i64> poison, <2 x i1> poison)
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:5 Lat:5 SizeLat:5 for: %V4i64 = call <4 x i64> @llvm.masked.sdiv.v4i64(<4 x i64> poison, <4 x i64> poison, <4 x i1> poison)
@@ -380,6 +391,11 @@ define void @urem() {
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:41 CodeSize:5 Lat:5 SizeLat:5 for: %V64i8 = call <64 x i8> @llvm.masked.urem.v64i8(<64 x i8> poison, <64 x i8> poison, <64 x i1> poison)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret void
 ;
+; AVX512VBMI-LABEL: 'urem'
+; AVX512VBMI:       Cost Model: Found costs of RThru:10 CodeSize:20 Lat:35 SizeLat:26 for: %V16i8 = call <16 x i8> @llvm.masked.urem.v16i8(<16 x i8> poison, <16 x i8> poison, <16 x i1> poison)
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:13 CodeSize:20 Lat:43 SizeLat:30 for: %V32i8 = call <32 x i8> @llvm.masked.urem.v32i8(<32 x i8> poison, <32 x i8> poison, <32 x i1> poison)
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:26 Lat:39 SizeLat:31 for: %V64i8 = call <64 x i8> @llvm.masked.urem.v64i8(<64 x i8> poison, <64 x i8> poison, <64 x i1> poison)
+;
 ; AVX512DQ-LABEL: 'urem'
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:5 Lat:5 SizeLat:5 for: %V2i64 = call <2 x i64> @llvm.masked.urem.v2i64(<2 x i64> poison, <2 x i64> poison, <2 x i1> poison)
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:5 Lat:5 SizeLat:5 for: %V4i64 = call <4 x i64> @llvm.masked.urem.v4i64(<4 x i64> poison, <4 x i64> poison, <4 x i1> poison)
@@ -518,6 +534,11 @@ define void @srem() {
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:21 CodeSize:5 Lat:5 SizeLat:5 for: %V32i8 = call <32 x i8> @llvm.masked.srem.v32i8(<32 x i8> poison, <32 x i8> poison, <32 x i1> poison)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:41 CodeSize:5 Lat:5 SizeLat:5 for: %V64i8 = call <64 x i8> @llvm.masked.srem.v64i8(<64 x i8> poison, <64 x i8> poison, <64 x i1> poison)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret void
+;
+; AVX512VBMI-LABEL: 'srem'
+; AVX512VBMI:       Cost Model: Found costs of RThru:9 CodeSize:22 Lat:34 SizeLat:27 for: %V16i8 = call <16 x i8> @llvm.masked.srem.v16i8(<16 x i8> poison, <16 x i8> poison, <16 x i1> poison)
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:22 Lat:43 SizeLat:30 for: %V32i8 = call <32 x i8> @llvm.masked.srem.v32i8(<32 x i8> poison, <32 x i8> poison, <32 x i1> poison)
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:13 CodeSize:26 Lat:39 SizeLat:31 for: %V64i8 = call <64 x i8> @llvm.masked.srem.v64i8(<64 x i8> poison, <64 x i8> poison, <64 x i1> poison)
 ;
 ; AVX512DQ-LABEL: 'srem'
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:5 Lat:5 SizeLat:5 for: %V2i64 = call <2 x i64> @llvm.masked.srem.v2i64(<2 x i64> poison, <2 x i64> poison, <2 x i1> poison)
