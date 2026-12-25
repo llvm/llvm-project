@@ -1091,6 +1091,15 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   if (!GV || !GV->isConstant() || !GV->hasDefinitiveInitializer())
     return std::nullopt;
 
+  return fromLoadInstOfGlobal(LI, *GV);
+}
+
+std::optional<ConstGlobalLoad>
+ConstGlobalLoad::fromLoadInstOfGlobal(LoadInst *LI, GlobalVariable &GV) {
+  assert(!LI->isVolatile() && "Cannot describe a volatile load");
+  assert(GV.isConstant() && GV.hasDefinitiveInitializer() &&
+         "Expected a constant global with a definitive initializer");
+
   const DataLayout &DL = LI->getDataLayout();
 
   Type *EltTy = LI->getType();
@@ -1098,11 +1107,12 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   if (EltSize.isScalable())
     return std::nullopt;
 
-  LinearExpression Expr = decomposeLinearExpression(DL, Ptr);
-  if (!Expr.Index || Expr.BasePtr != GV || Expr.Offset.getBitWidth() > 64)
+  LinearExpression Expr =
+      decomposeLinearExpression(DL, LI->getPointerOperand());
+  if (!Expr.Index || Expr.BasePtr != &GV || Expr.Offset.getBitWidth() > 64)
     return std::nullopt;
 
-  Constant *Init = GV->getInitializer();
+  Constant *Init = GV.getInitializer();
   TypeSize GlobalSize = DL.getTypeAllocSize(Init->getType());
 
   const APInt &Stride = Expr.Scale;
@@ -1135,7 +1145,7 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   uint64_t ArrayElementCount =
       Offset < Size ? divideCeil(Size - Offset, Stride.getZExtValue()) : 0;
 
-  return ConstGlobalLoad(DL, Expr, ArrayElementCount, GV, EltTy);
+  return ConstGlobalLoad(DL, Expr, ArrayElementCount, &GV, EltTy);
 }
 
 Constant *ConstGlobalLoad::getElementAt(uint64_t Idx) const {
