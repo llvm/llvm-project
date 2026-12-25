@@ -250,9 +250,9 @@ class ProfiledBinary {
   std::unique_ptr<MCDisassembler> DisAsm;
   std::unique_ptr<const MCInstrAnalysis> MIA;
   std::unique_ptr<MCInstPrinter> IPrinter;
-  // A list of text sections sorted by start RVA and size. Used to check
-  // if a given RVA is a valid code address.
-  std::set<std::pair<uint64_t, uint64_t>> TextSections;
+  // Executable text sections represented as sorted, non-overlapping preferred
+  // virtual address intervals [Start, End). Used to validate function ranges.
+  RangesTy TextSections;
 
   // A map of mapping function name to BinaryFunction info.
   StringMap<BinaryFunction> BinaryFunctions;
@@ -400,6 +400,14 @@ class ProfiledBinary {
                                         StringRef FileName);
   void setPreferredTextSegmentAddresses(const object::COFFObjectFile *Obj,
                                         StringRef FileName);
+
+  // Collect preferred virtual address intervals of executable text sections
+  // from the executable binary.
+  void collectTextSections(const object::ObjectFile *Obj);
+
+  // Return true if [Start, End) is a non-empty address range fully contained
+  // in an executable text section.
+  bool isValidTextRange(uint64_t Start, uint64_t End) const;
 
   // Return true if pseudo probe in Obj is usable.
   bool checkPseudoProbe(const object::ObjectFile *Obj, StringRef ObjPath);

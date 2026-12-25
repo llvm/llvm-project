@@ -22,6 +22,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Format.h"
 #include "llvm/TargetParser/Triple.h"
+#include <limits>
 #include <optional>
 
 #define DEBUG_TYPE "load-binary"
@@ -262,6 +263,10 @@ void ProfiledBinary::load(StringRef TripleStr) {
   // Find the preferred load address for text sections.
   setPreferredTextSegmentAddresses(Obj);
 
+  // Collect executable text section ranges so that function symbols and DWARF
+  // ranges can be validated against actual code sections.
+  collectTextSections(Obj);
+
   // For shared libraries, read build ID to filter perfscript addresses
   // in [buildid:]addr format. Main executables (including PIE) use empty
   // FilterBuildID since their addresses have no buildid prefix.
@@ -468,6 +473,56 @@ void ProfiledBinary::setPreferredTextSegmentAddresses(const ObjectFile *Obj) {
     setPreferredTextSegmentAddresses(COFFObj, Obj->getFileName());
   else
     llvm_unreachable("invalid object format");
+}
+
+static bool isExecutableTextSection(const SectionRef &Section) {
+  if (!Section.isText())
+    return false;
+  // ELF SectionRef::isText() only checks SHF_EXECINSTR; require SHF_ALLOC as
+  // well so non-allocated sections are not treated as runtime code.
+  if (isa<ELFObjectFileBase>(Section.getObject()))
+    return ELFSectionRef(Section).getFlags() & ELF::SHF_ALLOC;
+  return true;
+}
+
+void ProfiledBinary::collectTextSections(const ObjectFile *Obj) {
+  for (const SectionRef &Section : Obj->sections()) {
+    if (!isExecutableTextSection(Section))
+      continue;
+    const uint64_t Size = Section.getSize();
+    if (Size == 0)
+      continue;
+    const uint64_t Start = Section.getAddress();
+    // Skip sections whose end address cannot be represented.
+    if (Start > std::numeric_limits<uint64_t>::max() - Size)
+      continue;
+    TextSections.emplace_back(Start, Start + Size);
+  }
+
+  llvm::sort(TextSections);
+  // Merge overlapping or adjacent intervals.
+  RangesTy Merged;
+  for (const auto &Range : TextSections) {
+    if (!Merged.empty() && Range.first <= Merged.back().second)
+      Merged.back().second = std::max(Merged.back().second, Range.second);
+    else
+      Merged.push_back(Range);
+  }
+  TextSections = std::move(Merged);
+}
+
+bool ProfiledBinary::isValidTextRange(uint64_t Start, uint64_t End) const {
+  if (Start >= End)
+    return false;
+  auto It =
+      llvm::upper_bound(TextSections, Start,
+                        [](uint64_t Addr, const RangesTy::value_type &Range) {
+                          return Addr < Range.first;
+                        });
+  if (It == TextSections.begin())
+    return false;
+  --It;
+  return End <= It->second;
 }
 
 bool ProfiledBinary::checkPseudoProbe(const ObjectFile *Obj,
@@ -848,17 +903,12 @@ void ProfiledBinary::disassemble(const ObjectFile *Obj) {
   for (section_iterator SI = Obj->section_begin(), SE = Obj->section_end();
        SI != SE; ++SI) {
     const SectionRef &Section = *SI;
-    if (!Section.isText())
+    if (!isExecutableTextSection(Section))
       continue;
 
-    uint64_t ImageLoadAddr = getPreferredBaseAddress();
-    uint64_t SectionAddress = Section.getAddress() - ImageLoadAddr;
     uint64_t SectSize = Section.getSize();
     if (!SectSize)
       continue;
-
-    // Register the text section.
-    TextSections.insert({SectionAddress, SectSize});
 
     StringRef SectionName = unwrapOrError(Section.getName(), FileName);
 
@@ -962,6 +1012,12 @@ void ProfiledBinary::loadSymbolsFromSymtab(const ObjectFile *Obj) {
 
   for (const SymbolRef &Symbol : Obj->symbols()) {
     const SymbolRef::Type Type = unwrapOrError(Symbol.getType(), FileName);
+    if (Type != SymbolRef::ST_Function)
+      continue;
+    section_iterator SecI = unwrapOrError(Symbol.getSection(), FileName);
+    if (SecI == Obj->section_end() || !isExecutableTextSection(*SecI))
+      continue;
+
     const uint64_t StartAddr = unwrapOrError(Symbol.getAddress(), FileName);
     const StringRef Name = unwrapOrError(Symbol.getName(), FileName);
     uint64_t Size = 0;
@@ -977,14 +1033,14 @@ void ProfiledBinary::loadSymbolsFromSymtab(const ObjectFile *Obj) {
       }
     }
 
-    if (Size == 0 || Type != SymbolRef::ST_Function)
+    if (Size == 0)
       continue;
 
     const uint64_t EndAddr = StartAddr + Size;
+    if (!isValidTextRange(StartAddr, EndAddr))
+      continue;
     const StringRef SymName =
         FunctionSamples::getCanonicalFnName(Name, CanonicalSuffixes);
-    assert(StartAddr < EndAddr && StartAddr >= getPreferredBaseAddress() &&
-           "Function range is invalid.");
 
     auto Range = findFuncRange(StartAddr);
     if (!Range) {
@@ -1069,28 +1125,31 @@ void ProfiledBinary::loadSymbolsFromDWARFUnit(DWARFUnit &CompilationUnit) {
       continue;
 
     // Different DWARF symbols can have same function name, search or create
-    // BinaryFunction indexed by the name.
-    auto Ret = BinaryFunctions.try_emplace(CanonName);
-    auto &Func = Ret.first->second;
-    if (Ret.second)
-      Func.FuncName = Ret.first->first();
-
+    // BinaryFunction indexed by the name after at least one valid range is
+    // found.
+    BinaryFunction *Func = nullptr;
     for (const auto &Range : Ranges) {
       uint64_t StartAddress = Range.LowPC;
       uint64_t EndAddress = Range.HighPC;
 
-      if (EndAddress <= StartAddress ||
-          StartAddress < getPreferredBaseAddress())
+      if (!isValidTextRange(StartAddress, EndAddress))
         continue;
+
+      if (!Func) {
+        auto Ret = BinaryFunctions.try_emplace(CanonName);
+        Func = &Ret.first->second;
+        if (Ret.second)
+          Func->FuncName = Ret.first->first();
+      }
 
       // We may want to know all ranges for one function. Here group the
       // ranges and store them into BinaryFunction.
-      Func.Ranges.emplace_back(StartAddress, EndAddress);
+      Func->Ranges.emplace_back(StartAddress, EndAddress);
 
       auto R = StartAddrToFuncRangeMap.emplace(StartAddress, FuncRange());
       if (R.second) {
         FuncRange &FRange = R.first->second;
-        FRange.Func = &Func;
+        FRange.Func = Func;
         FRange.StartAddress = StartAddress;
         FRange.EndAddress = EndAddress;
       } else {
