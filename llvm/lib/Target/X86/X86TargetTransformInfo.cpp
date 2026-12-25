@@ -840,7 +840,8 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
 
     // Codegen narrows the whole vector before legalizing the wide result.
     MVT ByteVT = MVT::getVectorVT(MVT::i8, VecTy->getNumElements());
-    if (!TLI->shouldUseVBMIForByteDiv(ByteVT))
+    if (!ST->hasVBMI() || !TLI->isTypeLegal(MVT::v64i8) ||
+        (ByteVT != MVT::v16i8 && ByteVT != MVT::v32i8 && ByteVT != MVT::v64i8))
       return std::nullopt;
 
     bool IsPromoted = Ty->getScalarSizeInBits() > 8;

@@ -52184,12 +52184,6 @@ static SDValue combineInt64DivRemViaFPReciprocal(SDNode *N, bool IsSigned,
                        Mag);
 }
 
-bool X86TargetLowering::shouldUseVBMIForByteDiv(MVT VT) const {
-  // The reciprocal tables require ZMM registers even for narrower vectors.
-  return Subtarget.hasVBMI() && isTypeLegal(MVT::v64i8) &&
-         (VT == MVT::v16i8 || VT == MVT::v32i8 || VT == MVT::v64i8);
-}
-
 static SDValue combineByteDivRemViaVBMI(SDValue Dividend, SDValue Divisor,
                                         EVT ResultVT, bool IsSigned, bool IsRem,
                                         SelectionDAG &DAG, const SDLoc &DL) {
@@ -52362,10 +52356,12 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
 
   unsigned NumElts = VT.getVectorNumElements();
   MVT ByteVT = MVT::getVectorVT(MVT::i8, NumElts);
-  // Avoid the lookup tables when optimizing for size.
+  // The lookups require ZMM registers even for narrower vectors. Avoid the
+  // tables when optimizing for size.
   bool UseByteDiv =
-      EltBits >= 8 &&
-      Subtarget.getTargetLowering()->shouldUseVBMIForByteDiv(ByteVT) &&
+      EltBits >= 8 && Subtarget.hasVBMI() &&
+      DAG.getTargetLoweringInfo().isTypeLegal(MVT::v64i8) &&
+      (ByteVT == MVT::v16i8 || ByteVT == MVT::v32i8 || ByteVT == MVT::v64i8) &&
       !DAG.shouldOptForSize();
   bool IsSignedByteDiv = IsSigned;
   if (UseByteDiv && EltBits > 8) {
