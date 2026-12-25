@@ -3765,6 +3765,51 @@ void Parser::ParseDeclarationSpecifiers(
       continue;
     }
 
+    case tok::l_splice:
+      ParseSpliceSpecifier();
+      continue;
+
+    case tok::annot_splice: {
+      // TODO(Reflection): add support for splice-specialization-specifier.
+      // For now, this function will detect if a splice is followed by a '<',
+      // and then issue diagnostics.
+      DiagnoseAndSkipSpliceTemplateArgs();
+
+      // TODO(Reflection): add support for splice in
+      // nested-name-specifier.
+      if (NextToken().is(tok::coloncolon)) {
+        if (TryAnnotateCXXScopeToken(EnteringContext)) {
+          DS.SetTypeSpecError();
+          goto DoneWithDeclSpec;
+        }
+        continue;
+      }
+
+      SourceLocation EndLoc = Tok.getAnnotationEndLoc();
+
+      if (AllowImplicitTypename == ImplicitTypenameContext::No &&
+          getSpliceAnnotation(Tok).isUsable())
+        Diag(Loc, diag::err_splice_typename_missing)
+            << SourceRange(Loc, EndLoc);
+
+      TypeResult T = ParseCXXSpliceAsType(/*TypenameKWLoc=*/SourceLocation());
+      if (T.isInvalid()) {
+        DS.SetTypeSpecError();
+        DS.SetRangeEnd(EndLoc);
+        goto DoneWithDeclSpec;
+      }
+
+      isInvalid = DS.SetTypeSpecType(DeclSpec::TST_typename, Loc, PrevSpec,
+                                     DiagID, T, Policy);
+      if (isInvalid) {
+        ConsumedEnd = EndLoc;
+        break;
+      }
+
+      DS.SetRangeEnd(EndLoc);
+      continue;
+    }
+
     case tok::annot_typename: {
       // If we've previously seen a tag definition, we were almost surely
       // missing a semicolon after it.
@@ -5942,6 +5987,17 @@ bool Parser::isDeclarationSpecifier(
   case tok::kw_pipe:
     return getLangOpts().OpenCL &&
            getLangOpts().getOpenCLCompatibleVersion() >= 200;
+
+  case tok::l_splice:
+    ParseSpliceSpecifier();
+    return isDeclarationSpecifier(AllowImplicitTypename,
+                                  DisambiguatingWithExpression);
+
+  case tok::annot_splice:
+    // C++26 [dcl.type.splice]: A splice-specifier not preceded by 'typename'
+    // is only interpreted as a splice-type-specifier within a type-only context.
+    return AllowImplicitTypename == ImplicitTypenameContext::Yes ||
+           NextToken().isOneOf(tok::identifier, tok::coloncolon);
 
   case tok::identifier:   // foo::bar
     // Unfortunate hack to support "Class.factoryMethod" notation.

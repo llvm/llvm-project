@@ -78,6 +78,7 @@ namespace clang {
   using ExpectedStmt = llvm::Expected<Stmt *>;
   using ExpectedExpr = llvm::Expected<Expr *>;
   using ExpectedDecl = llvm::Expected<Decl *>;
+  using ExpectedSplice = llvm::Expected<SpliceSpecifier *>;
   using ExpectedSLoc = llvm::Expected<SourceLocation>;
   using ExpectedName = llvm::Expected<DeclarationName>;
 
@@ -1752,6 +1753,19 @@ ExpectedType ASTNodeImporter::VisitDecltypeType(const DecltypeType *T) {
 
   return Importer.getToContext().getDecltypeType(
       *ToExprOrErr, *ToUnderlyingTypeOrErr);
+}
+
+ExpectedType ASTNodeImporter::VisitSpliceType(const SpliceType *T) {
+  ExpectedSplice ToSpliceOrErr = import(T->getSpliceSpecifier());
+  if (!ToSpliceOrErr)
+    return ToSpliceOrErr.takeError();
+
+  ExpectedType ToUnderlyingTypeOrErr = import(T->getUnderlyingType());
+  if (!ToUnderlyingTypeOrErr)
+    return ToUnderlyingTypeOrErr.takeError();
+
+  return Importer.getToContext().getSpliceType(*ToSpliceOrErr,
+                                               *ToUnderlyingTypeOrErr);
 }
 
 ExpectedType
@@ -10130,6 +10144,24 @@ Expected<Decl *> ASTImporter::Import(Decl *FromD) {
   updateFlags(FromD, ToD);
   SavedImportPaths.erase(FromD);
   return ToDOrErr;
+}
+
+llvm::Expected<SpliceSpecifier *> ASTImporter::Import(SpliceSpecifier *FromSS) {
+  if (!FromSS)
+    return nullptr;
+
+  ExpectedSLoc ToLSpliceLocOrErr = Import(FromSS->getLSpliceLoc());
+  if (!ToLSpliceLocOrErr)
+    return ToLSpliceLocOrErr.takeError();
+  ExpectedExpr ToOperandOrErr = Import(FromSS->getOperand());
+  if (!ToOperandOrErr)
+    return ToOperandOrErr.takeError();
+  ExpectedSLoc ToRSpliceLocOrErr = Import(FromSS->getRSpliceLoc());
+  if (!ToRSpliceLocOrErr)
+    return ToRSpliceLocOrErr.takeError();
+
+  return SpliceSpecifier::Create(ToContext, *ToLSpliceLocOrErr, *ToOperandOrErr,
+                                 *ToRSpliceLocOrErr);
 }
 
 llvm::Expected<InheritedConstructor>

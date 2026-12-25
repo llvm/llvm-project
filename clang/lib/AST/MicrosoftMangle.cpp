@@ -3920,6 +3920,12 @@ void MicrosoftCXXNameMangler::mangleType(const PackExpansionType *T, Qualifiers,
   Error(Range.getBegin(), "pack expansion") << Range;
 }
 
+void MicrosoftCXXNameMangler::mangleType(const SpliceType *T, Qualifiers,
+                                         SourceRange Range) {
+  // TODO(Reflection): implement mangling rules for splice in msvc.
+  Error(Range.getBegin(), "splice type") << Range;
+}
+
 void MicrosoftCXXNameMangler::mangleType(const PackIndexingType *T,
                                          Qualifiers Quals, SourceRange Range) {
   manglePointerCVQualifiers(Quals);

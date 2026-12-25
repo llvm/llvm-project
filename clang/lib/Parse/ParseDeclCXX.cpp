@@ -1362,11 +1362,14 @@ bool Parser::MaybeParseTypeTransformTypeSpecifier(DeclSpec &DS) {
 
 TypeResult Parser::ParseBaseTypeSpecifier(SourceLocation &BaseLoc,
                                           SourceLocation &EndLocation) {
-  // Ignore attempts to use typename
+  // A base type specifier could  be a splice-type-specifier,
+  // which might be preceeded by the keyword 'typename'.
+  SourceLocation TypenameLoc;
   if (Tok.is(tok::kw_typename)) {
-    Diag(Tok, diag::err_expected_class_name_not_template)
-        << FixItHint::CreateRemoval(Tok.getLocation());
-    ConsumeToken();
+    if (!NextToken().isOneOf(tok::l_splice, tok::annot_splice))
+      Diag(Tok, diag::err_expected_class_name_not_template)
+          << FixItHint::CreateRemoval(Tok.getLocation());
+    TypenameLoc = ConsumeToken();
   }
 
   // Parse optional nested-name-specifier
@@ -1401,6 +1404,18 @@ TypeResult Parser::ParseBaseTypeSpecifier(SourceLocation &BaseLoc,
     Declarator DeclaratorInfo(DS, ParsedAttributesView::none(),
                               DeclaratorContext::TypeName);
     return Actions.ActOnTypeName(DeclaratorInfo);
+  }
+
+  if (Tok.is(tok::annot_splice)) {
+    // Uses of splicers will already have been converted to
+    // annot_splice by ParseOptionalCXXScopeSpecifier at this point.
+
+    // TODO(Reflection): add support for splice-specialization-specifier.
+    // For now, this function will detect if a splice is followed by a '<',
+    // and then issue diagnostics.
+    DiagnoseAndSkipSpliceTemplateArgs();
+    EndLocation = Tok.getAnnotationEndLoc();
+    return ParseCXXSpliceAsType(TypenameLoc);
   }
 
   // Check whether we have a template-id that names a type.
@@ -3930,6 +3945,15 @@ MemInitResult Parser::ParseMemInitializer(Decl *ConstructorDecl) {
     // Uses of T...[N] will already have been converted to
     // annot_pack_indexing_type by ParseOptionalCXXScopeSpecifier at this point.
     ParsePackIndexingType(DS);
+  } else if (Tok.is(tok::annot_splice)) {
+    // Uses of splicers will already have been converted to
+    // annot_splice by ParseOptionalCXXScopeSpecifier at this point.
+
+    // TODO(Reflection): add support for splice-specialization-specifier.
+    // For now, this function will detect if a splice is followed by a '<',
+    // and then issue diagnostics.
+    DiagnoseAndSkipSpliceTemplateArgs();
+    TemplateTypeTy = ParseCXXSpliceAsType(/*TypenameKWLoc=*/ SourceLocation());
   } else {
     TemplateIdAnnotation *TemplateId = Tok.is(tok::annot_template_id)
                                            ? takeTemplateIdAnnotation(Tok)

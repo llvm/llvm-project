@@ -2774,6 +2774,43 @@ public:
   }
 };
 
+struct SpliceTypeLocInfo {
+  SourceLocation TypenameKWLoc;
+};
+
+class SpliceTypeLoc : public ConcreteTypeLoc<UnqualTypeLoc, SpliceTypeLoc,
+                                             SpliceType, SpliceTypeLocInfo> {
+public:
+  SpliceSpecifier *getSpliceSpecifier() const {
+    return getTypePtr()->getSpliceSpecifier();
+  }
+
+  SourceLocation getTypenameKWLoc() const {
+    return getLocalData()->TypenameKWLoc;
+  }
+  void setTypenameKWLoc(SourceLocation Loc) {
+    getLocalData()->TypenameKWLoc = Loc;
+  }
+
+  SourceLocation getLSpliceLoc() const {
+    return getSpliceSpecifier()->getLSpliceLoc();
+  }
+  SourceLocation getRSpliceLoc() const {
+    return getSpliceSpecifier()->getRSpliceLoc();
+  }
+
+  void initializeLocal(ASTContext &Context, SourceLocation Loc) {
+    setTypenameKWLoc(SourceLocation());
+  }
+
+  SourceRange getLocalSourceRange() const {
+    SourceLocation Begin = getTypenameKWLoc();
+    if (Begin.isInvalid())
+      Begin = getLSpliceLoc();
+    return SourceRange(Begin, getRSpliceLoc());
+  }
+};
+
 struct AtomicTypeLocInfo {
   SourceLocation KWLoc, LParenLoc, RParenLoc;
 };

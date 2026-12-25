@@ -484,6 +484,7 @@ public:
            (Tok.is(tok::identifier) || Tok.is(tok::coloncolon) ||
             (Tok.is(tok::annot_template_id) &&
              NextToken().is(tok::coloncolon)) ||
+            (Tok.is(tok::annot_splice) && NextToken().is(tok::coloncolon)) ||
             Tok.is(tok::kw_decltype) || Tok.is(tok::kw___super));
   }
   bool TryAnnotateOptionalCXXScopeToken(bool EnteringContext = false) {
@@ -858,6 +859,14 @@ private:
   /// token.
   static void setExprAnnotation(Token &Tok, ExprResult ER) {
     Tok.setAnnotationValue(ER.getAsOpaquePointer());
+  }
+
+  static SpliceResult getSpliceAnnotation(const Token &Tok) {
+    return SpliceResult::getFromOpaquePointer(Tok.getAnnotationValue());
+  }
+
+  static void setSpliceAnnotation(Token &Tok, SpliceResult SR) {
+    Tok.setAnnotationValue(SR.getAsOpaquePointer());
   }
 
   /// Attempt to classify the name at the current token position. This may
@@ -5274,6 +5283,32 @@ private:
   /// \returns on success, an expression holding the constructed CXXReflectExpr;
   ///          on failure, an ExprError.
   ExprResult ParseCXXReflectExpression();
+
+  /// ParseSpliceSpecifier - parses a splice specifier
+  ///
+  /// \returns true if the splice specifier is invalid;
+  ///          false on success.
+  bool ParseSpliceSpecifier();
+
+  /// TODO(Reflection): this function is a temporary solution
+  /// to issue diagnostics for splice-specialization-specifier,
+  /// which is not supported yet. The function is a no-op if
+  /// splice-specifier is followsed by a '<' keyword.
+  /// This funciton will be removed after splicers are fully
+  /// implemented.
+  void DiagnoseAndSkipSpliceTemplateArgs();
+
+  /// ParseCXXSpliceAsType - Parses the splice specifier as a type.
+  ///                        This function will consume the splice
+  ///                        annotation tokens.
+  ///
+  /// \param TypenameKWLoc The location of the 'typename' keyword,
+  ///                      invalid location if there is none.
+  ///
+  /// \returns on success, a type resulting from the evaluation of
+  ///          the splice specifier;
+  ///          on failure, a TypeError.
+  TypeResult ParseCXXSpliceAsType(SourceLocation TypenameKWLoc);
 
   //
   //

@@ -1897,6 +1897,7 @@ void CIRGenFunction::emitVariablyModifiedType(QualType type) {
     case Type::Decltype:
     case Type::Auto:
     case Type::DeducedTemplateSpecialization:
+    case Type::Splice:
       // Stop walking: nothing to do.
       return;
 

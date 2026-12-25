@@ -947,9 +947,9 @@ ASTContext::ASTContext(LangOptions &LOpts, SourceManager &SM,
       DependentSizedMatrixTypes(this_()),
       FunctionProtoTypes(this_(), FunctionProtoTypesLog2InitSize),
       DependentTypeOfExprTypes(this_()), DependentDecltypeTypes(this_()),
-      DependentPackIndexingTypes(this_()), TemplateSpecializationTypes(this_()),
-      AttributedTypes(this_()), DependentBitIntTypes(this_()),
-      HLSLAttributedResourceTypes(this_()),
+      DependentPackIndexingTypes(this_()), DependentSpliceTypes(this_()),
+      TemplateSpecializationTypes(this_()), AttributedTypes(this_()),
+      DependentBitIntTypes(this_()), HLSLAttributedResourceTypes(this_()),
       SubstTemplateTemplateParmPacks(this_()), DeducedTemplates(this_()),
       PackIndexingTemplates(this_()), ArrayParameterTypes(this_()),
       CanonTemplateTemplateParms(this_()), SourceMgr(SM), LangOpts(LOpts),
@@ -4417,6 +4417,7 @@ QualType ASTContext::getVariableArrayDecayedType(QualType type) const {
   case Type::DeducedTemplateSpecialization:
   case Type::PackExpansion:
   case Type::PackIndexing:
+  case Type::Splice:
   case Type::BitInt:
   case Type::DependentBitInt:
   case Type::ArrayParameter:
@@ -6434,6 +6435,32 @@ QualType ASTContext::getPackExpansionType(QualType Pattern,
       PackExpansionType(Pattern, Canon, NumExpansions);
   addType(T);
   PackExpansionTypes.insert(T, Token);
+  return QualType(T, 0);
+}
+
+QualType ASTContext::getSpliceType(SpliceSpecifier *Splice,
+                                   QualType UnderlyingType) const {
+  QualType Canon;
+  if (UnderlyingType->isDependentType()) {
+    UnderlyingType = DependentTy;
+    llvm::FoldingSetNodeID ID;
+    SpliceType::Profile(ID, *this, Splice->getOperand());
+    llvm::FoldingSetInsertToken Token;
+    SpliceType *CanonTy = DependentSpliceTypes.lookup(ID, Token);
+    if (!CanonTy) {
+      CanonTy = new (*this, alignof(SpliceType))
+          SpliceType(Splice, UnderlyingType, QualType());
+      DependentSpliceTypes.insert(CanonTy, Token);
+      addType(CanonTy);
+    }
+    Canon = QualType(CanonTy, 0);
+  } else {
+    Canon = getCanonicalType(UnderlyingType);
+  }
+
+  auto *T = new (*this, alignof(SpliceType))
+      SpliceType(Splice, UnderlyingType, Canon);
+  addType(T);
   return QualType(T, 0);
 }
 
@@ -15189,6 +15216,17 @@ static QualType getCommonNonSugarTypeNode(const ASTContext &Ctx, const Type *X,
     assert(Ctx.hasSameExpr(DX->getIndexExpr(), DY->getIndexExpr()));
     return QualType(DX, 0);
   }
+  case Type::Splice: {
+    const auto *SX = cast<SpliceType>(X);
+    [[maybe_unused]] const auto *SY = cast<SpliceType>(Y);
+    assert(SX->isDependentType());
+    assert(SY->isDependentType());
+    assert(Ctx.hasSameExpr(SX->getSpliceSpecifier()->getOperand(),
+                           SY->getSpliceSpecifier()->getOperand()));
+    // As SpliceType sugar is not uniqued, building a common type would be
+    // wasteful.
+    return QualType(SX, 0);
+  }
   case Type::DependentName: {
     const auto *NX = cast<DependentNameType>(X),
                *NY = cast<DependentNameType>(Y);
@@ -15360,6 +15398,15 @@ static QualType getCommonSugarTypeNode(const ASTContext &Ctx, const Type *X,
   case Type::PackIndexing:
   case Type::Decltype:
     return QualType();
+  case Type::Splice: {
+    // SpliceType is not uniqued; only keep the sugar if both refer to the
+    // same splice-specifier.
+    const auto *SX = cast<SpliceType>(X), *SY = cast<SpliceType>(Y);
+    if (SX->getSpliceSpecifier() != SY->getSpliceSpecifier())
+      return QualType();
+    return Ctx.getSpliceType(SX->getSpliceSpecifier(),
+                             Ctx.getQualifiedType(Underlying));
+  }
   case Type::DeducedTemplateSpecialization:
     // FIXME: Try to merge these.
     return QualType();

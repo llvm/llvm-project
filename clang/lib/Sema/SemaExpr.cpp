@@ -12,6 +12,7 @@
 
 #include "CheckExprLifetime.h"
 #include "TreeTransform.h"
+#include "TypeLocBuilder.h"
 #include "UsedDeclVisitor.h"
 #include "clang/AST/ASTConsumer.h"
 #include "clang/AST/ASTContext.h"
@@ -31,6 +32,7 @@
 #include "clang/AST/HLSLResource.h"
 #include "clang/AST/MangleNumberingContext.h"
 #include "clang/AST/OperationKinds.h"
+#include "clang/AST/SpliceSpecifier.h"
 #include "clang/AST/StmtVisitor.h"
 #include "clang/AST/Type.h"
 #include "clang/AST/TypeLoc.h"
@@ -4772,6 +4774,9 @@ static void forEachVariableArrayType(
       break;
     case Type::PackIndexing:
       T = cast<PackIndexingType>(Ty)->desugar();
+      break;
+    case Type::Splice:
+      T = cast<SpliceType>(Ty)->desugar();
       break;
     case Type::Using:
       T = cast<UsingType>(Ty)->desugar();
@@ -18947,9 +18952,84 @@ ExprResult Sema::ActOnCXXReflectExpr(SourceLocation CaretCaretLoc,
   return BuildCXXReflectExpr(CaretCaretLoc, TSI);
 }
 
+SpliceResult Sema::ActOnSpliceSpecifier(SourceLocation LSpliceLoc,
+                                        Expr *Operand,
+                                        SourceLocation RSpliceLoc) {
+  return BuildSpliceSpecifier(LSpliceLoc, Operand, RSpliceLoc);
+}
+
+TypeResult Sema::ActOnCXXSpliceTypeSpecifier(SourceLocation TypenameKWLoc,
+                                             SpliceSpecifier *Splice) {
+  QualType SpliceTy = BuildSpliceType(Splice);
+  if (SpliceTy.isNull())
+    return TypeError();
+
+  TypeLocBuilder TLB;
+  SpliceTypeLoc TL = TLB.push<SpliceTypeLoc>(SpliceTy);
+  TL.setTypenameKWLoc(TypenameKWLoc);
+  return CreateParsedType(SpliceTy, TLB.getTypeSourceInfo(Context, SpliceTy));
+}
+
 ExprResult Sema::BuildCXXReflectExpr(SourceLocation CaretCaretLoc,
                                      TypeSourceInfo *TSI) {
   return CXXReflectExpr::Create(Context, CaretCaretLoc, TSI);
+}
+
+SpliceResult Sema::BuildSpliceSpecifier(SourceLocation LSpliceLoc,
+                                        Expr *Operand,
+                                        SourceLocation RSpliceLoc) {
+  ExprResult Result = DefaultLvalueConversion(Operand);
+  if (Result.isInvalid())
+    return SpliceError();
+  Operand = Result.get();
+
+  if (!Operand->isTypeDependent() && Operand->getType() != Context.MetaInfoTy) {
+    Result = PerformImplicitConversion(Operand, Context.MetaInfoTy,
+                                       AssignmentAction::Converting, false);
+    if (Result.isInvalid())
+      return SpliceError();
+    Operand = Result.get();
+  }
+  return SpliceSpecifier::Create(Context, LSpliceLoc, Operand, RSpliceLoc);
+}
+
+QualType Sema::BuildSpliceType(SpliceSpecifier *Splice) {
+  Expr *Operand = Splice->getOperand();
+
+  if (Operand->isInstantiationDependent())
+    return Context.getSpliceType(Splice, Context.DependentTy);
+
+  SmallVector<PartialDiagnosticAt, 8> Notes;
+  Expr::EvalResult ER;
+  ER.Diag = &Notes;
+
+  if (!Operand->EvaluateAsConstantExpr(ER, Context) || !Notes.empty()) {
+    Diag(Operand->getExprLoc(), diag::err_splice_operand_not_constant)
+        << Operand->getSourceRange();
+    for (const PartialDiagnosticAt &Note : Notes)
+      Diag(Note.first, Note.second);
+    return QualType();
+  }
+
+  // TODO(Reflection): handle class templates and alias templates once
+  // they are supported.
+  if (ER.Val.isReflection()) {
+    switch (ER.Val.getReflectionOperandKind()) {
+    case ReflectionKind::Type: {
+      const auto *TSI = static_cast<const TypeSourceInfo *>(
+          ER.Val.getReflectionOpaqueOperand());
+      return Context.getSpliceType(Splice, TSI->getType());
+    }
+    case ReflectionKind::Null:
+      break;
+    }
+  }
+
+  bool IsNull = !ER.Val.isReflection() ||
+                ER.Val.getReflectionOperandKind() == ReflectionKind::Null;
+  Diag(Operand->getExprLoc(), diag::err_splice_operand_not_type)
+      << !IsNull << Operand->getSourceRange();
+  return QualType();
 }
 
 namespace {

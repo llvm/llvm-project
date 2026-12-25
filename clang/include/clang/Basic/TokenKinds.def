@@ -202,7 +202,9 @@ TOK(utf32_string_literal)// U"foo"
 
 // C99 6.4.6: Punctuators.
 PUNCTUATOR(l_square,            "[")
+PUNCTUATOR(l_splice,       "[:")
 PUNCTUATOR(r_square,            "]")
+PUNCTUATOR(r_splice,       ":]")
 PUNCTUATOR(l_paren,             "(")
 PUNCTUATOR(r_paren,             ")")
 PUNCTUATOR(l_brace,             "{")
@@ -768,6 +770,8 @@ ANNOTATION(decltype)     // annotation for a decltype expression,
                          // e.g., "decltype(foo.bar())"
 ANNOTATION(pack_indexing_type) // annotation for an indexed pack of type,
                               // e.g., "T...[expr]"
+
+ANNOTATION(splice)       // annotation for a splice specifier
 
 // Annotation for #pragma unused(...)
 // For each argument inside the parentheses the pragma handler will produce

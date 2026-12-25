@@ -4406,6 +4406,9 @@ static QualType UnwrapTypeForDebugInfo(QualType T, const ASTContext &C) {
       T = cast<PackIndexingType>(T)->getSelectedType();
       break;
     }
+    case Type::Splice:
+      T = cast<SpliceType>(T)->getUnderlyingType();
+      break;
     case Type::Adjusted:
     case Type::Decayed:
       // Decayed and adjusted types use the adjusted type in LLVM and DWARF.
@@ -4602,6 +4605,7 @@ llvm::DIType *CGDebugInfo::CreateTypeNode(QualType Ty, llvm::DIFile *Unit) {
   case Type::TypeOf:
   case Type::Decltype:
   case Type::PackIndexing:
+  case Type::Splice:
   case Type::UnaryTransform:
     break;
   }

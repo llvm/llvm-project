@@ -2671,6 +2671,7 @@ void CodeGenFunction::EmitVariablyModifiedType(QualType type) {
     case Type::Auto:
     case Type::DeducedTemplateSpecialization:
     case Type::PackIndexing:
+    case Type::Splice:
       // Stop walking: nothing to do.
       return;
 

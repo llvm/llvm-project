@@ -19,6 +19,7 @@
 
 #include "clang/AST/DependenceFlags.h"
 #include "clang/AST/NestedNameSpecifierBase.h"
+#include "clang/AST/SpliceSpecifier.h"
 #include "clang/AST/TemplateName.h"
 #include "clang/Basic/AddressSpaces.h"
 #include "clang/Basic/AttrKinds.h"
@@ -8002,6 +8003,39 @@ public:
   static bool classof(const Type *T) {
     return T->getTypeClass() == PackExpansion;
   }
+};
+
+/// Represents the type designated by a splice-type-specifier (C++26).
+class SpliceType : public Type, public llvm::FoldingSetNode {
+  SpliceSpecifier *SpliceSpec;
+  QualType UnderlyingTy;
+
+  static TypeDependence computeDependence(QualType UnderlyingTy,
+                                          SpliceSpecifier *Splice);
+
+protected:
+  friend class ASTContext;
+
+  SpliceType(SpliceSpecifier *SpliceSpec, QualType UnderlyingTy,
+             QualType Canon);
+
+public:
+  SpliceSpecifier *getSpliceSpecifier() const { return SpliceSpec; }
+
+  QualType getUnderlyingType() const { return UnderlyingTy; }
+
+  bool isSugared() const { return !isDependentType(); }
+  QualType desugar() const {
+    return isSugared() ? UnderlyingTy : QualType(this, 0);
+  }
+
+  void Profile(llvm::FoldingSetNodeID &ID, const ASTContext &Context) {
+    Profile(ID, Context, SpliceSpec->getOperand());
+  }
+  static void Profile(llvm::FoldingSetNodeID &ID, const ASTContext &Context,
+                      Expr *Operand);
+
+  static bool classof(const Type *T) { return T->getTypeClass() == Splice; }
 };
 
 /// This class wraps the list of protocol qualifiers. For types that can
