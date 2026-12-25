@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "OutputSections.h"
 #include "RelocScan.h"
 #include "Symbols.h"
 #include "SyntheticSections.h"
@@ -34,6 +35,14 @@ public:
                        unsigned shard) override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
+
+private:
+  void addUnalignedAbs64Reloc(InputSection &sec, uint64_t offset, Symbol &sym,
+                              int64_t addend, unsigned shard);
+
+  // Section symbols in .dynsym, for R_SPARC_UA64 against non-preemptible
+  // symbols. Guarded by ctx.relocMutex.
+  DenseMap<OutputSection *, Defined *> dynSectionSyms;
 };
 } // namespace
 
@@ -82,14 +91,43 @@ RelExpr SPARCV9::getRelExpr(RelType type, const Symbol &s,
 }
 
 RelType SPARCV9::getDynRel(RelType type) const {
-  if (type == R_SPARC_64)
+  if (type == R_SPARC_64 || type == R_SPARC_UA64)
     return type;
   return R_SPARC_NONE;
+}
+
+// An R_SPARC_UA64 against a non-preemptible symbol in a PIC output.
+// R_SPARC_RELATIVE needs an aligned location. Otherwise use R_SPARC_UA64
+// against the section symbol of the output section, with S + A as the
+// addend; the dynamic linker adds the load base to it.
+void SPARCV9::addUnalignedAbs64Reloc(InputSection &sec, uint64_t offset,
+                                     Symbol &sym, int64_t addend,
+                                     unsigned shard) {
+  if (sec.isDirectToOS() && sec.addralign() % 8 == 0 && offset % 8 == 0) {
+    ctx.in.relaDyn->addRelativeReloc<true>(relativeRel, sec, offset, sym,
+                                           addend, R_SPARC_UA64, R_ABS, shard);
+    return;
+  }
+
+  std::lock_guard<std::mutex> lock(ctx.relocMutex);
+  OutputSection *osec = sym.getOutputSection();
+  Defined *&secSym = dynSectionSyms[osec];
+  if (!secSym) {
+    secSym = makeDefined(ctx.internalFile, "", STB_LOCAL, STV_DEFAULT,
+                         STT_SECTION, 0, 0, &osec->anchor);
+    ctx.in.dynSymTab->addSymbol(secSym);
+  }
+  if (ctx.arg.writeAddends)
+    sec.addReloc({R_ABS, R_SPARC_UA64, offset, addend, &sym});
+  ctx.in.relaDyn->addReloc({R_SPARC_UA64, &sec, offset,
+                            /*isAgainstSymbol=*/true, sym, addend, R_ABS,
+                            /*useSectionSymbol=*/true});
 }
 
 int64_t SPARCV9::getImplicitAddend(const uint8_t *buf, RelType type) const {
   switch (type) {
   case R_SPARC_64:
+  case R_SPARC_UA64:
   case R_SPARC_GLOB_DAT:
   case R_SPARC_RELATIVE:
   case R_SPARC_TLS_TPOFF64:
@@ -124,6 +162,17 @@ void SPARCV9::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
     case R_SPARC_TLS_IE_ADD:
       continue;
 
+    case R_SPARC_UA64:
+      if (ctx.arg.isPic && (sec.flags & SHF_ALLOC) &&
+          ((sec.flags & SHF_WRITE) || !ctx.arg.zText) && !sym.isPreemptible &&
+          !isAbsolute(sym) && !sym.isGnuIFunc() && !sym.isTls() &&
+          sym.getOutputSection()) {
+        addUnalignedAbs64Reloc(sec, offset, sym, addend, shard);
+        continue;
+      }
+      expr = R_ABS;
+      break;
+
     // Absolute relocations:
     case R_SPARC_8:
     case R_SPARC_16:
@@ -131,7 +180,6 @@ void SPARCV9::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
     case R_SPARC_32:
     case R_SPARC_UA32:
     case R_SPARC_64:
-    case R_SPARC_UA64:
     case R_SPARC_H34:
     case R_SPARC_H44:
     case R_SPARC_M44:
