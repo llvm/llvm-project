@@ -6,7 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// Utilities for converting OpenACC loop operations.
+// Utilities for converting OpenACC loop operations, and for lifting the CFGs
+// of scf.execute_region operations.
 //
 //===----------------------------------------------------------------------===//
 
@@ -18,6 +19,8 @@
 #include "mlir/IR/IRMapping.h"
 
 namespace mlir {
+class CFGToSCFInterface;
+
 namespace acc {
 
 /// Clone an ACC region into a destination block at the given insertion point.
@@ -76,6 +79,19 @@ scf::ParallelOp convertACCLoopToSCFParallel(LoopOp loopOp,
 scf::ExecuteRegionOp
 convertUnstructuredACCLoopToSCFExecuteRegion(LoopOp loopOp,
                                              RewriterBase &rewriter);
+
+/// Lift the CFG of each scf.execute_region nested in an operation to SCF
+/// operations, and inline each region that then has a single block into its
+/// parent. A region marked no_inline keeps its CFG, but the regions in it are
+/// lifted. A region whose CFG transformCFGToSCF does not lift completely keeps
+/// its blocks, and a region whose control flow never reaches its end, such as
+/// an infinite loop, is lifted but not inlined.
+/// @param root The operation whose nested scf.execute_region ops are lifted
+/// @param interface The interface that creates the SCF operations, such as
+///        ControlFlowToSCFTransformation for a CFG of cf operations. It must
+///        not fail, since transformCFGToSCF leaves the IR in an unspecified
+///        state when it does.
+void liftExecuteRegionCFGs(Operation *root, CFGToSCFInterface &interface);
 
 /// Calculate trip count for a loop: (ub - lb + step) / step.
 /// If \p inclusiveUpperbound is false, subtracts 1 from \p ub first.

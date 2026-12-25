@@ -41,11 +41,15 @@
 //    - Independent (in parallel/kernels): scf.parallel with par_dims from
 //      gang/worker/vector mapping (e.g. block_x).
 //
+// Before acc.loop is converted, the CFGs held by scf.execute_region ops in
+// compute constructs and compute regions are lifted to SCF operations.
+//
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
 
+#include "mlir/Conversion/ControlFlowToSCF/ControlFlowToSCF.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/OpenACC/Analysis/OpenACCSupport.h"
@@ -54,6 +58,7 @@
 #include "mlir/Dialect/OpenACC/OpenACCUtils.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtilsCG.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtilsLoop.h"
+#include "mlir/Dialect/UB/IR/UBOps.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Matchers.h"
@@ -511,6 +516,23 @@ public:
     OpenACCSupport &accSupport = getAnalysis<OpenACCSupport>();
     if (failed(fillSizedLevelMap(op, deviceType, sizedLevelMap, accSupport)))
       return signalPassFailure();
+
+    // Lift the CFGs held by scf.execute_region ops in compute constructs and
+    // compute regions, such as that of a structured Fortran SELECT CASE
+    // construct, so that the conversions below and later passes see structured
+    // control flow. This runs before the loop conversion, so the regions it
+    // creates for unstructured loops keep their CFGs.
+    ControlFlowToSCFTransformation transformation;
+    SmallVector<Operation *> computeOps;
+    op->walk<WalkOrder::PreOrder>([&](Operation *nested) {
+      if (!isa<ACC_COMPUTE_CONSTRUCT_OPS, ComputeRegionOp>(nested))
+        return WalkResult::advance();
+
+      computeOps.push_back(nested);
+      return WalkResult::skip();
+    });
+    for (Operation *computeOp : computeOps)
+      liftExecuteRegionCFGs(computeOp, transformation);
 
     // Part 1: Convert acc.loop to scf.parallel/scf.for while the parent
     // compute construct is still present (needed to determine conversion
