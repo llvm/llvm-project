@@ -881,20 +881,35 @@ static void expandFPToI(Instruction *FPToI, bool IsSaturating, bool IsSigned) {
 /// Replace integer to fp with generated code.
 static void expandIToFP(Instruction *IToFP) {
   // clang-format on
+  Type *Ty = IToFP->getType();
+  // The expansion assembles a single sign, exponent and fraction bit pattern,
+  // which cannot represent a pair of doubles such as ppc_fp128.
+  if (!Ty->isIEEELikeFPTy() && !Ty->isX86_FP80Ty()) {
+    IToFP->getContext().emitError(
+        IToFP, "unsupported floating-point type in integer to floating-point "
+               "conversion expansion");
+    IToFP->replaceAllUsesWith(PoisonValue::get(Ty));
+    IToFP->eraseFromParent();
+    return;
+  }
+
   IRBuilder<> Builder(IToFP);
   auto *IntVal = IToFP->getOperand(0);
   IntegerType *IntTy = cast<IntegerType>(IntVal->getType());
 
   unsigned BitWidth = IntVal->getType()->getIntegerBitWidth();
-  unsigned FPMantissaWidth = IToFP->getType()->getFPMantissaWidth() - 1;
-  // fp80 conversion is implemented by conversion tp fp128 first following
-  // a fptrunc to fp80.
-  FPMantissaWidth = FPMantissaWidth == 63 ? 112 : FPMantissaWidth;
-  // FIXME: As there is no related builtins added in compliler-rt,
-  // here currently utilized the fp32 <-> fp16 lib calls to implement.
-  FPMantissaWidth = FPMantissaWidth == 10 ? 23 : FPMantissaWidth;
-  FPMantissaWidth = FPMantissaWidth == 7 ? 23 : FPMantissaWidth;
-  unsigned FloatWidth = PowerOf2Ceil(FPMantissaWidth);
+  // The result's bit pattern is assembled directly at its own precision so
+  // that the integer is rounded exactly once. Every format is a sign, a biased
+  // exponent and a fraction, except x87 extended precision, which stores the
+  // integer bit explicitly between the fraction and the exponent.
+  unsigned PatternWidth = Ty->getPrimitiveSizeInBits();
+  unsigned FPMantissaWidth = Ty->getFPMantissaWidth() - 1; // fraction bits
+  bool HasExplicitIntBit = Ty->getFltSemantics().hasExplicitIntegerBit;
+  unsigned ExponentWidth =
+      PatternWidth - FPMantissaWidth - 1 - HasExplicitIntBit;
+  // The pattern is assembled in at least 32 bits so that the exponent and sign
+  // arithmetic cannot overflow, then narrowed to PatternWidth.
+  unsigned FloatWidth = std::max(32u, PatternWidth);
   bool IsSigned = IToFP->getOpcode() == Instruction::SIToFP;
 
   // We're going to introduce branches on the value, so freeze it.
@@ -955,19 +970,19 @@ static void expandIToFP(Instruction *IToFP) {
 
   // if.end:
   Builder.SetInsertPoint(IfEnd);
-  Value *Shr =
+  Value *SignMask =
       Builder.CreateAShr(IntVal, Builder.getIntN(BitWidth, BitWidth - 1));
-  Value *Xor = Builder.CreateXor(Shr, IntVal);
-  Value *Sub = Builder.CreateSub(Xor, Shr);
+  Value *Xor = Builder.CreateXor(SignMask, IntVal);
+  Value *Sub = Builder.CreateSub(Xor, SignMask);
   Value *Call = Builder.CreateCall(CTLZ, {IsSigned ? Sub : IntVal, True});
   Value *Cast = Builder.CreateTrunc(Call, Builder.getInt32Ty());
   int BitWidthNew = FloatWidth == 128 ? BitWidth : 32;
-  Value *Sub1 = Builder.CreateSub(Builder.getIntN(BitWidthNew, BitWidth),
-                                  FloatWidth == 128 ? Call : Cast);
-  Value *Sub2 = Builder.CreateSub(Builder.getIntN(BitWidthNew, BitWidth - 1),
-                                  FloatWidth == 128 ? Call : Cast);
+  Value *SigBits = Builder.CreateSub(Builder.getIntN(BitWidthNew, BitWidth),
+                                     FloatWidth == 128 ? Call : Cast);
+  Value *Exp = Builder.CreateSub(Builder.getIntN(BitWidthNew, BitWidth - 1),
+                                 FloatWidth == 128 ? Call : Cast);
   Value *Cmp3 = Builder.CreateICmpSGT(
-      Sub1, Builder.getIntN(BitWidthNew, FPMantissaWidth + 1));
+      SigBits, Builder.getIntN(BitWidthNew, FPMantissaWidth + 1));
   // This branch handles the rare case where rounding the mantissa causes a
   // carry-out at the most significant bit, necessitating an increment of the
   // exponent. This is rare case, so the True path is mared as likely.
@@ -980,7 +995,7 @@ static void expandIToFP(Instruction *IToFP) {
 
   // if.then4:
   Builder.SetInsertPoint(IfThen4);
-  SwitchInst *SI = Builder.CreateSwitch(Sub1, SwDefault);
+  SwitchInst *SI = Builder.CreateSwitch(SigBits, SwDefault);
   SI->addCase(Builder.getIntN(BitWidthNew, FPMantissaWidth + 2), SwBB);
   SI->addCase(Builder.getIntN(BitWidthNew, FPMantissaWidth + 3), SwEpilog);
   // Add branch weights to the SwitchInst. The weights are provided for the
@@ -1034,20 +1049,25 @@ static void expandIToFP(Instruction *IToFP) {
   Value *Conv16 = Builder.CreateZExt(A2, IntTy);
   Value *Or17 = Builder.CreateOr(AAddr0, Conv16);
   Value *Inc = Builder.CreateAdd(Or17, Builder.getIntN(BitWidth, 1));
-  Value *Shr18 = nullptr;
+  Value *Rounded = nullptr;
   if (IsSigned)
-    Shr18 = Builder.CreateAShr(Inc, Builder.getIntN(BitWidth, 2));
+    Rounded = Builder.CreateAShr(Inc, Builder.getIntN(BitWidth, 2));
   else
-    Shr18 = Builder.CreateLShr(Inc, Builder.getIntN(BitWidth, 2));
+    Rounded = Builder.CreateLShr(Inc, Builder.getIntN(BitWidth, 2));
   Value *A3 = Builder.CreateAnd(Inc, Temp1, "a3");
   Value *PosOrNeg = Builder.CreateICmpEQ(A3, Builder.getIntN(BitWidth, 0));
-  Value *ExtractT60 = Builder.CreateTrunc(Shr18, Builder.getIntNTy(FloatWidth));
-  Value *Extract63 = Builder.CreateLShr(Shr18, Builder.getIntN(BitWidth, 32));
-  Value *ExtractT64 = nullptr;
-  if (FloatWidth > 80)
-    ExtractT64 = Builder.CreateTrunc(Sub2, Builder.getInt64Ty());
-  else
-    ExtractT64 = Builder.CreateTrunc(Extract63, Builder.getInt32Ty());
+  Value *ExtractT60 =
+      Builder.CreateTrunc(Rounded, Builder.getIntNTy(FloatWidth));
+  Value *RoundedHigh = nullptr;
+  // x87 assembles the full-width significand and does not use a second word.
+  if (!HasExplicitIntBit) {
+    if (FloatWidth > 80)
+      RoundedHigh = Builder.CreateTrunc(Exp, Builder.getInt64Ty());
+    else
+      RoundedHigh = Builder.CreateTrunc(
+          Builder.CreateLShr(Rounded, Builder.getIntN(BitWidth, 32)),
+          Builder.getInt32Ty());
+  }
   // Rounding usually keeps the exponent within its current magnitude and
   // overflow is rare. The False path is unlikely to be taken.
   Value *CondBrSwEpilog = Builder.CreateCondBr(PosOrNeg, IfEnd26, IfThen20);
@@ -1059,18 +1079,22 @@ static void expandIToFP(Instruction *IToFP) {
 
   // if.then20
   Builder.SetInsertPoint(IfThen20);
-  Value *Shr21 = nullptr;
+  Value *RoundedCarry = nullptr;
   if (IsSigned)
-    Shr21 = Builder.CreateAShr(Inc, Builder.getIntN(BitWidth, 3));
+    RoundedCarry = Builder.CreateAShr(Inc, Builder.getIntN(BitWidth, 3));
   else
-    Shr21 = Builder.CreateLShr(Inc, Builder.getIntN(BitWidth, 3));
-  Value *ExtractT = Builder.CreateTrunc(Shr21, Builder.getIntNTy(FloatWidth));
-  Value *Extract = Builder.CreateLShr(Shr21, Builder.getIntN(BitWidth, 32));
-  Value *ExtractT62 = nullptr;
-  if (FloatWidth > 80)
-    ExtractT62 = Builder.CreateTrunc(Sub1, Builder.getInt64Ty());
-  else
-    ExtractT62 = Builder.CreateTrunc(Extract, Builder.getInt32Ty());
+    RoundedCarry = Builder.CreateLShr(Inc, Builder.getIntN(BitWidth, 3));
+  Value *ExtractT =
+      Builder.CreateTrunc(RoundedCarry, Builder.getIntNTy(FloatWidth));
+  Value *RoundedCarryHigh = nullptr;
+  if (!HasExplicitIntBit) {
+    if (FloatWidth > 80)
+      RoundedCarryHigh = Builder.CreateTrunc(SigBits, Builder.getInt64Ty());
+    else
+      RoundedCarryHigh = Builder.CreateTrunc(
+          Builder.CreateLShr(RoundedCarry, Builder.getIntN(BitWidth, 32)),
+          Builder.getInt32Ty());
+  }
   Builder.CreateBr(IfEnd26);
 
   // if.else:
@@ -1080,112 +1104,142 @@ static void expandIToFP(Instruction *IToFP) {
       ConstantInt::getSigned(Builder.getIntNTy(BitWidthNew),
                              -(int)(BitWidth - FPMantissaWidth - 1)));
   Value *ShProm25 = Builder.CreateZExt(Sub24, IntTy);
-  Value *Shl26 = Builder.CreateShl(IsSigned ? Sub : IntVal,
-                                   FloatWidth == 128 ? Sub24 : ShProm25);
-  Value *ExtractT61 = Builder.CreateTrunc(Shl26, Builder.getIntNTy(FloatWidth));
-  Value *Extract65 = Builder.CreateLShr(Shl26, Builder.getIntN(BitWidth, 32));
-  Value *ExtractT66 = nullptr;
-  if (FloatWidth > 80)
-    ExtractT66 = Builder.CreateTrunc(Sub2, Builder.getInt64Ty());
-  else
-    ExtractT66 = Builder.CreateTrunc(Extract65, Builder.getInt32Ty());
+  Value *Normalized = Builder.CreateShl(IsSigned ? Sub : IntVal,
+                                        FloatWidth == 128 ? Sub24 : ShProm25);
+  Value *ExtractT61 =
+      Builder.CreateTrunc(Normalized, Builder.getIntNTy(FloatWidth));
+  Value *NormalizedHigh = nullptr;
+  if (!HasExplicitIntBit) {
+    if (FloatWidth > 80)
+      NormalizedHigh = Builder.CreateTrunc(Exp, Builder.getInt64Ty());
+    else
+      NormalizedHigh = Builder.CreateTrunc(
+          Builder.CreateLShr(Normalized, Builder.getIntN(BitWidth, 32)),
+          Builder.getInt32Ty());
+  }
   Builder.CreateBr(IfEnd26);
 
   // if.end26:
   Builder.SetInsertPoint(IfEnd26);
-  PHINode *AAddr1Off0 = Builder.CreatePHI(Builder.getIntNTy(FloatWidth), 3);
-  AAddr1Off0->addIncoming(ExtractT, IfThen20);
-  AAddr1Off0->addIncoming(ExtractT60, SwEpilog);
-  AAddr1Off0->addIncoming(ExtractT61, IfElse);
-  PHINode *AAddr1Off32 = nullptr;
-  if (FloatWidth > 32) {
-    AAddr1Off32 =
+  PHINode *Significand = Builder.CreatePHI(Builder.getIntNTy(FloatWidth), 3);
+  Significand->addIncoming(ExtractT, IfThen20);
+  Significand->addIncoming(ExtractT60, SwEpilog);
+  Significand->addIncoming(ExtractT61, IfElse);
+  PHINode *HighWord = nullptr;
+  // x87 assembles the full-width significand and does not use a second word.
+  if (FloatWidth > 32 && !HasExplicitIntBit) {
+    HighWord =
         Builder.CreatePHI(Builder.getIntNTy(FloatWidth > 80 ? 64 : 32), 3);
-    AAddr1Off32->addIncoming(ExtractT62, IfThen20);
-    AAddr1Off32->addIncoming(ExtractT64, SwEpilog);
-    AAddr1Off32->addIncoming(ExtractT66, IfElse);
+    HighWord->addIncoming(RoundedCarryHigh, IfThen20);
+    HighWord->addIncoming(RoundedHigh, SwEpilog);
+    HighWord->addIncoming(NormalizedHigh, IfElse);
   }
-  PHINode *E0 = nullptr;
+  PHINode *FinalExp = nullptr;
   if (FloatWidth <= 80) {
-    E0 = Builder.CreatePHI(Builder.getIntNTy(BitWidthNew), 3);
-    E0->addIncoming(Sub1, IfThen20);
-    E0->addIncoming(Sub2, SwEpilog);
-    E0->addIncoming(Sub2, IfElse);
+    FinalExp = Builder.CreatePHI(Builder.getIntNTy(BitWidthNew), 3);
+    FinalExp->addIncoming(SigBits, IfThen20);
+    FinalExp->addIncoming(Exp, SwEpilog);
+    FinalExp->addIncoming(Exp, IfElse);
   }
-  Value *And29 = nullptr;
-  if (FloatWidth > 80) {
-    Value *Temp2 = Builder.CreateShl(Builder.getIntN(BitWidth, 1),
-                                     Builder.getIntN(BitWidth, 63));
-    And29 = Builder.CreateAnd(Shr, Temp2, "and29");
+  Value *Pattern = nullptr;
+  if (HasExplicitIntBit) {
+    // x87 stores the integer bit explicitly, so Significand already holds the
+    // significand, with the integer bit at FPMantissaWidth. The exponent
+    // starts above it and the sign is at the top of the pattern. Integers are
+    // always normal in x87 extended precision, so there is no subnormal case.
+    IntegerType *PatternTy = Builder.getIntNTy(FloatWidth);
+    unsigned Bias = (1u << (ExponentWidth - 1)) - 1;
+    Value *BiasedExp = Builder.CreateAdd(FinalExp, Builder.getInt32(Bias));
+    Value *ExpBits =
+        Builder.CreateShl(Builder.CreateZExt(BiasedExp, PatternTy),
+                          Builder.getIntN(FloatWidth, FPMantissaWidth + 1));
+    Pattern = Builder.CreateOr(Significand, ExpBits);
+    if (IsSigned) {
+      Value *IsNegative =
+          Builder.CreateICmpSLT(IntVal, ConstantInt::getNullValue(IntTy));
+      Value *SignBits =
+          Builder.CreateShl(Builder.CreateZExt(IsNegative, PatternTy),
+                            Builder.getIntN(FloatWidth, PatternWidth - 1));
+      Pattern = Builder.CreateOr(Pattern, SignBits);
+    }
   } else {
-    Value *Conv28 = Builder.CreateTrunc(Shr, Builder.getInt32Ty());
-    And29 = Builder.CreateAnd(
-        Conv28, ConstantInt::get(Builder.getContext(), APInt::getSignMask(32)));
+    Value *SignBit = nullptr;
+    if (FloatWidth > 80) {
+      Value *SignBitMask = Builder.CreateShl(Builder.getIntN(BitWidth, 1),
+                                             Builder.getIntN(BitWidth, 63));
+      SignBit = Builder.CreateAnd(SignMask, SignBitMask, "and29");
+    } else {
+      Value *SignWord = Builder.CreateTrunc(SignMask, Builder.getInt32Ty());
+      // The sign is at bit PatternWidth - 1 when the pattern fits in the low
+      // word; double is assembled from two words, with the sign at bit 31 of
+      // the upper one.
+      unsigned SignPos = std::min(PatternWidth, 32u) - 1;
+      SignBit = Builder.CreateAnd(SignWord, Builder.getInt32(1u << SignPos));
+    }
+    unsigned ExpShift = FPMantissaWidth % 32;
+    if (FloatWidth > 80) {
+      // fp128 is assembled as its upper 64 bits, holding the sign and the
+      // biased exponent, or'ed with the fraction below them.
+      ExpShift += 32;
+      uint64_t BiasBits = ((1ull << (62ull - ExpShift)) - 1ull) << ExpShift;
+      Value *ExpField = Builder.CreateShl(HighWord, Builder.getInt64(ExpShift));
+      Value *BiasedExpBits =
+          Builder.CreateAdd(ExpField, Builder.getInt64(BiasBits));
+      Value *ExpBits128 =
+          Builder.CreateZExt(BiasedExpBits, Builder.getInt128Ty());
+      Value *SignBit128 = Builder.CreateTrunc(SignBit, Builder.getInt128Ty());
+      Value *SignAndExp = Builder.CreateOr(SignBit128, ExpBits128);
+      Value *HighBits = Builder.CreateShl(SignAndExp, Builder.getIntN(128, 64));
+      Value *ImplicitBit = Builder.CreateShl(
+          Builder.getIntN(128, 1), Builder.getIntN(128, FPMantissaWidth));
+      Value *FractionMask =
+          Builder.CreateSub(ImplicitBit, Builder.getIntN(128, 1));
+      Value *FractionBits = Builder.CreateAnd(Significand, FractionMask);
+      Pattern = Builder.CreateOr(HighBits, FractionBits);
+    } else {
+      Value *ExpField = Builder.CreateShl(FinalExp, Builder.getInt32(ExpShift));
+      unsigned Bias = (1u << (ExponentWidth - 1)) - 1;
+      Value *BiasedExpBits =
+          Builder.CreateAdd(ExpField, Builder.getInt32(Bias << ExpShift));
+      Value *FractionBits =
+          Builder.CreateAnd(FloatWidth > 32 ? HighWord : Significand,
+                            Builder.getInt32((1 << ExpShift) - 1));
+      Value *SignAndFraction = Builder.CreateOr(FractionBits, SignBit);
+      Pattern = Builder.CreateOr(IsSigned ? SignAndFraction : FractionBits,
+                                 BiasedExpBits);
+    }
   }
-  unsigned TempMod = FPMantissaWidth % 32;
-  Value *And34 = nullptr;
-  Value *Shl30 = nullptr;
-  if (FloatWidth > 80) {
-    TempMod += 32;
-    Value *Add = Builder.CreateShl(AAddr1Off32, Builder.getInt64(TempMod));
-    Shl30 = Builder.CreateAdd(
-        Add, Builder.getInt64(((1ull << (62ull - TempMod)) - 1ull) << TempMod));
-    And34 = Builder.CreateZExt(Shl30, Builder.getInt128Ty());
-  } else {
-    Value *Add = Builder.CreateShl(E0, Builder.getInt32(TempMod));
-    Shl30 = Builder.CreateAdd(
-        Add, Builder.getInt32(((1 << (30 - TempMod)) - 1) << TempMod));
-    And34 = Builder.CreateAnd(FloatWidth > 32 ? AAddr1Off32 : AAddr1Off0,
-                              Builder.getInt32((1 << TempMod) - 1));
-  }
-  Value *Or35 = nullptr;
-  if (FloatWidth > 80) {
-    Value *And29Trunc = Builder.CreateTrunc(And29, Builder.getInt128Ty());
-    Value *Or31 = Builder.CreateOr(And29Trunc, And34);
-    Value *Or34 = Builder.CreateShl(Or31, Builder.getIntN(128, 64));
-    Value *Temp3 = Builder.CreateShl(Builder.getIntN(128, 1),
-                                     Builder.getIntN(128, FPMantissaWidth));
-    Value *Temp4 = Builder.CreateSub(Temp3, Builder.getIntN(128, 1));
-    Value *A6 = Builder.CreateAnd(AAddr1Off0, Temp4);
-    Or35 = Builder.CreateOr(Or34, A6);
-  } else {
-    Value *Or31 = Builder.CreateOr(And34, And29);
-    Or35 = Builder.CreateOr(IsSigned ? Or31 : And34, Shl30);
-  }
-  Value *A4 = nullptr;
-  if (IToFP->getType()->isDoubleTy()) {
-    Value *ZExt1 = Builder.CreateZExt(Or35, Builder.getIntNTy(FloatWidth));
+
+  Value *Result = nullptr;
+  if (PatternWidth < FloatWidth) {
+    // half and bfloat are assembled in a wider integer, then narrowed.
+    Value *NarrowPattern =
+        Builder.CreateTrunc(Pattern, Builder.getIntNTy(PatternWidth));
+    Result = Builder.CreateBitCast(NarrowPattern, Ty);
+  } else if (PatternWidth == 64) {
+    // double is assembled from two 32-bit words: Pattern holds the upper one.
+    Value *ZExt1 = Builder.CreateZExt(Pattern, Builder.getIntNTy(FloatWidth));
     Value *Shl1 = Builder.CreateShl(ZExt1, Builder.getIntN(FloatWidth, 32));
     Value *And1 =
-        Builder.CreateAnd(AAddr1Off0, Builder.getIntN(FloatWidth, 0xFFFFFFFF));
-    Value *Or1 = Builder.CreateOr(Shl1, And1);
-    A4 = Builder.CreateBitCast(Or1, IToFP->getType());
-  } else if (IToFP->getType()->isX86_FP80Ty()) {
-    Value *A40 =
-        Builder.CreateBitCast(Or35, Type::getFP128Ty(Builder.getContext()));
-    A4 = Builder.CreateFPTrunc(A40, IToFP->getType());
-  } else if (IToFP->getType()->isHalfTy() || IToFP->getType()->isBFloatTy()) {
-    // Deal with "half" situation. This is a workaround since we don't have
-    // floattihf.c currently as referring.
-    Value *A40 =
-        Builder.CreateBitCast(Or35, Type::getFloatTy(Builder.getContext()));
-    A4 = Builder.CreateFPTrunc(A40, IToFP->getType());
-  } else // float type
-    A4 = Builder.CreateBitCast(Or35, IToFP->getType());
+        Builder.CreateAnd(Significand, Builder.getIntN(FloatWidth, 0xFFFFFFFF));
+    Value *DoubleBits = Builder.CreateOr(Shl1, And1);
+    Result = Builder.CreateBitCast(DoubleBits, Ty);
+  } else
+    // float, x87 and fp128 patterns are assembled directly.
+    Result = Builder.CreateBitCast(Pattern, Ty);
 
-  // Sub2 is the unbiased exponent (the index of the top set bit in the input).
+  // Exp is the unbiased exponent (the index of the top set bit in the input).
   // The exponent arithmetic above wraps to garbage instead of inf once it
   // overflows the exponent field, so saturate to a correctly-signed infinity
-  // when Sub2 reaches 1 << (ExponentWidth - 1). Sub2 is at most BitWidth - 1,
+  // when Exp reaches 1 << (ExponentWidth - 1). Exp is at most BitWidth - 1,
   // so skip the check entirely when even that can't reach the threshold.
-  // (Values that round *up* into inf, e.g. 2^n - 1, keep Sub2 = BitWidth - 1;
+  // (Values that round *up* into inf, e.g. 2^n - 1, keep Exp = BitWidth - 1;
   // these are handled by the conversion's own rounding, not by this
   // saturation.)
-  unsigned ExponentWidth = FloatWidth - FPMantissaWidth - 1;
   uint64_t MinInfExp = 1ULL << (ExponentWidth - 1);
   if (BitWidth - 1 >= MinInfExp) {
     Value *MinInfExpVal = Builder.getIntN(BitWidthNew, MinInfExp);
-    Value *Overflow = Builder.CreateICmpUGE(Sub2, MinInfExpVal);
+    Value *Overflow = Builder.CreateICmpUGE(Exp, MinInfExpVal);
     Value *Inf = ConstantFP::getInfinity(IToFP->getType(), /*Negative=*/false);
     if (IsSigned) {
       Value *NegInf =
@@ -1195,9 +1249,9 @@ static void expandIToFP(Instruction *IToFP) {
       Inf = Builder.CreateSelectWithUnknownProfile(IsNeg, NegInf, Inf,
                                                    DEBUG_TYPE);
     }
-    A4 = Builder.CreateSelect(Overflow, Inf, A4);
+    Result = Builder.CreateSelect(Overflow, Inf, Result);
     // We consider overflow to be an unlikely case.
-    applyProfMetadataIfEnabled(A4, [&](Instruction *Inst) {
+    applyProfMetadataIfEnabled(Result, [&](Instruction *Inst) {
       Inst->setMetadata(
           LLVMContext::MD_prof,
           MDBuilder(Inst->getContext()).createUnlikelyBranchWeights());
@@ -1208,7 +1262,7 @@ static void expandIToFP(Instruction *IToFP) {
   // return:
   Builder.SetInsertPoint(End->begin());
   PHINode *Retval0 = Builder.CreatePHI(IToFP->getType(), 2);
-  Retval0->addIncoming(A4, IfEnd26);
+  Retval0->addIncoming(Result, IfEnd26);
   Retval0->addIncoming(ConstantFP::getZero(IToFP->getType(), false), Entry);
 
   IToFP->replaceAllUsesWith(Retval0);

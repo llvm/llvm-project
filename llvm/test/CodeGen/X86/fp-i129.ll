@@ -104,12 +104,12 @@ define i257 @fptosi_half(half %a) nounwind {
   ret i257 %res
 }
 
+; The result is assembled directly in half precision, without a float
+; intermediate and a truncation libcall.
 define half @uitofp_half(i257 %a) nounwind {
-; X86-LABEL: uitofp_half:
-; X86: __truncsfhf2
-;
-; X64-LABEL: uitofp_half:
-; X64: __truncsfhf2
+; CHECK-LABEL: uitofp_half:
+; CHECK-NOT: call
+; CHECK: .Lfunc_end
   %res = uitofp i257 %a to half
   ret half %res
 }
@@ -122,9 +122,12 @@ define i257 @fptoui_x86_fp80(x86_fp80 %a) nounwind {
   ret i257 %res
 }
 
+; The result is assembled directly in x86_fp80, without an fp128 intermediate
+; and a truncation libcall.
 define x86_fp80 @sitofp_x86_fp80(i257 %a) nounwind {
 ; CHECK-LABEL: sitofp_x86_fp80:
-; CHECK: __trunctfxf2
+; CHECK-NOT: call
+; CHECK: .Lfunc_end
   %res = sitofp i257 %a to x86_fp80
   ret x86_fp80 %res
 }
