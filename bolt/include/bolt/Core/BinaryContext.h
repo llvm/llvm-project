@@ -433,6 +433,15 @@ public:
       FilterIterator<binary_data_const_iterator>;
   using FilteredBinaryDataIterator = FilterIterator<binary_data_iterator>;
 
+  /// Objects that must move together.
+  BinaryDataUnion BinaryDataUnions;
+
+  /// Sections with a boundary the groups cannot preserve.
+  DenseSet<const BinarySection *> SectionsWithUnresolvedDataBoundaries;
+
+  /// Sections at either end of a PC-relative data reference.
+  DenseSet<const BinarySection *> SectionsWithPCRelativeDataRefs;
+
   StringRef getFilename() const { return Filename; }
   void setFilename(StringRef Name) { Filename = std::string(Name); }
 
@@ -520,6 +529,9 @@ public:
   uint64_t getJumpTableEntrySize(JumpTable::JumpTableType Type) const {
     return Type == JumpTable::JTT_PIC ? 4 : AsmInfo->getCodePointerSize();
   }
+
+  /// Return true if this range overlap a known jump table.
+  bool overlapsJumpTable(uint64_t Start, uint64_t End) const;
 
   /// Return JumpTable containing a given \p Address.
   JumpTable *getJumpTableContainingAddress(uint64_t Address) {
