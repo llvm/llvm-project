@@ -3887,6 +3887,8 @@ void GNUELFDumper<ELFT>::printRelRelaReloc(const Relocation<ELFT> &R,
     }
     Addend += utohexstr(RelAddend, /*LowerCase=*/true);
   }
+  if (std::optional<int64_t> A = this->Obj.getSparcOLO10SecondAddend(R.Type))
+    Addend += " + " + utohexstr(uint64_t(*A), /*LowerCase=*/true);
   OS << Addend << "\n";
 }
 
@@ -7710,6 +7712,8 @@ void LLVMELFDumper<ELFT>::printExpandedRelRelaReloc(const Relocation<ELFT> &R,
   W.printNumber("Symbol", !SymbolName.empty() ? SymbolName : "-", R.Symbol);
   if (R.Addend)
     W.printHex("Addend", (uintX_t)*R.Addend);
+  if (std::optional<int64_t> A = this->Obj.getSparcOLO10SecondAddend(R.Type))
+    W.printHex("SecondAddend", (uintX_t)*A);
 }
 
 template <class ELFT>
@@ -7721,6 +7725,8 @@ void LLVMELFDumper<ELFT>::printDefaultRelRelaReloc(const Relocation<ELFT> &R,
      << (!SymbolName.empty() ? SymbolName : "-");
   if (R.Addend)
     OS << " " << W.hex((uintX_t)*R.Addend);
+  if (std::optional<int64_t> A = this->Obj.getSparcOLO10SecondAddend(R.Type))
+    OS << " + " << W.hex((uintX_t)*A);
   OS << "\n";
 }
 
