@@ -1225,7 +1225,7 @@ define i8 @pre_load_no_reuse_stronger_zext_flags(ptr %base, i32 %q, ptr %out, i1
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[LEFT:%.*]], label [[RIGHT:%.*]]
 ; CHECK:       left:
-; CHECK-NEXT:    [[Q_EXT:%.*]] = zext nneg i32 [[Q:%.*]] to i64
+; CHECK-NEXT:    [[Q_EXT:%.*]] = zext i32 [[Q:%.*]] to i64
 ; CHECK-NEXT:    store i64 [[Q_EXT]], ptr [[OUT:%.*]], align 8
 ; CHECK-NEXT:    [[ADDR_PHI_TRANS_INSERT:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 [[Q_EXT]]
 ; CHECK-NEXT:    [[V_PRE:%.*]] = load i8, ptr [[ADDR_PHI_TRANS_INSERT]], align 1
@@ -1265,7 +1265,7 @@ define i8 @pre_load_no_reuse_stronger_trunc_flags(ptr %base, i64 %q, ptr %out, i
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[LEFT:%.*]], label [[RIGHT:%.*]]
 ; CHECK:       left:
-; CHECK-NEXT:    [[Q_TR:%.*]] = trunc nuw nsw i64 [[Q:%.*]] to i32
+; CHECK-NEXT:    [[Q_TR:%.*]] = trunc i64 [[Q:%.*]] to i32
 ; CHECK-NEXT:    store i32 [[Q_TR]], ptr [[OUT:%.*]], align 4
 ; CHECK-NEXT:    [[ADDR_PHI_TRANS_INSERT:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i32 [[Q_TR]]
 ; CHECK-NEXT:    [[V_PRE:%.*]] = load i8, ptr [[ADDR_PHI_TRANS_INSERT]], align 1

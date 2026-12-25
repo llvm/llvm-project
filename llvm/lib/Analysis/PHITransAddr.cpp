@@ -36,6 +36,15 @@ static bool canPHITrans(Instruction *Inst) {
   return false;
 }
 
+static bool castFlagsAreSubset(const CastInst *ReplCast, const CastInst *Orig) {
+  if (isa<PossiblyNonNegInst>(ReplCast))
+    return !ReplCast->hasNonNeg() || Orig->hasNonNeg();
+  if (isa<TruncInst>(ReplCast))
+    return (!ReplCast->hasNoUnsignedWrap() || Orig->hasNoUnsignedWrap()) &&
+           (!ReplCast->hasNoSignedWrap() || Orig->hasNoSignedWrap());
+  return !ReplCast->hasPoisonGeneratingFlags();
+}
+
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 LLVM_DUMP_METHOD void PHITransAddr::dump() const {
   if (!Addr) {
@@ -208,6 +217,7 @@ Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,
         if (CastInst *CastI = dyn_cast<CastInst>(U))
           if (CastI->getOpcode() == Cast->getOpcode() &&
               CastI->getType() == Cast->getType() &&
+              castFlagsAreSubset(CastI, Cast) &&
               (!DT || DT->dominates(CastI->getParent(), PredBB)))
             return CastI;
       }
