@@ -92,6 +92,9 @@ LanguageRuntime *GNUstepObjCRuntime::CreateInstance(Process *process,
       return nullptr;
   }
 
+  if (IsBlockedByTypeSystemClangThreadSafety(*process))
+    return nullptr;
+
   return new GNUstepObjCRuntime(process);
 }
 
@@ -149,12 +152,12 @@ GNUstepObjCRuntime::FixUpDynamicType(const TypeAndOrName &type_and_or_name,
   } else {
     // If we are here we need to adjust our dynamic type name to include the
     // correct & or * symbol
-    std::string corrected_name(type_and_or_name.GetName().GetCString());
+    std::string corrected_name = type_and_or_name.GetName();
     if (static_type_flags.AllSet(eTypeIsPointer))
       corrected_name.append(" *");
     // the parent type should be a correctly pointer'ed or referenc'ed type
     ret.SetCompilerType(static_type);
-    ret.SetName(corrected_name.c_str());
+    ret.SetName(std::move(corrected_name));
   }
   return ret;
 }

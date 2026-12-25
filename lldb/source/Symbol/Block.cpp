@@ -263,7 +263,7 @@ bool Block::GetRangeContainingAddress(const Address &addr,
   return false;
 }
 
-bool Block::GetRangeContainingLoadAddress(lldb::addr_t load_addr,
+bool Block::GetRangeContainingLoadAddress(const ProcessAddress &load_addr,
                                           Target &target, AddressRange &range) {
   Address load_address;
   load_address.SetLoadAddress(load_addr, &target);

@@ -28,9 +28,10 @@
 //    of the recipe result with the materialized alloca. Optional destroy
 //    region is cloned before the region terminator.
 //
-// 3. Reduction: Creates acc.reduction_init (init region inlined) and
-//    acc.reduction_combine_region (combiner region inlined). Uses within
-//    the region are updated to the reduction init result.
+// 3. Reduction: Creates acc.reduction_init (init region inlined),
+//    acc.reduction_combine_region (combiner region inlined) and, when the
+//    recipe has a destroy region, acc.reduction_destroy (destroy region
+//    inlined). Uses within the region are updated to the reduction init result.
 //    In addition, creates appropriate acc.copyin/copyout around
 //    the compute region; the reduction's initial value is taken
 //    from the copied in variable, and the final reduction value
@@ -70,12 +71,8 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCRECIPEMATERIALIZATION
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-recipe-materialization"
 
@@ -475,8 +472,12 @@ LogicalResult ACCRecipeMaterialization::materialize(
     if (!recipe.getDestroyRegion().empty()) {
       SmallVector<Value> results{origPtr, reductionOp.getResult()};
       results.append(triples);
-      Block::iterator ip = std::next(Block::iterator(combineRegionOp));
-      cloneDestroy(loc, recipe, combineRegionOp->getBlock(), ip, results);
+      b.setInsertionPointAfter(combineRegionOp);
+      auto destroyOp = acc::ReductionDestroyOp::create(b, op.getLoc(),
+                                                       reductionOp.getResult());
+      Block *destroyBlock = b.createBlock(&destroyOp.getRegion());
+      auto yieldOp = acc::YieldOp::create(b, op.getLoc(), ValueRange{});
+      cloneDestroy(loc, recipe, destroyBlock, yieldOp->getIterator(), results);
     }
   } else {
     llvm_unreachable("unexpected op type");
@@ -490,7 +491,7 @@ template <typename OpTy>
 LogicalResult ACCRecipeMaterialization::materializeForACCOp(
     OpTy accOp, acc::OpenACCSupport &accSupport,
     acc::ACCToGPUMappingPolicy &policy) const {
-  assert(isa<ACC_COMPUTE_CONSTRUCT_AND_LOOP_OPS>(accOp));
+  assert((isa<ACC_COMPUTE_CONSTRUCT_AND_LOOP_OPS>(accOp)));
 
   // Reduction recipes use the original variable both to initialize the
   // private reduction value and to combine the result. Preserve copy semantics

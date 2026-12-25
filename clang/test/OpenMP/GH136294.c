@@ -47,6 +47,8 @@ void exch_data(double *a, int nx, int ny);
 // The example of the OpenMP Examples document: the boundary columns of a
 // pointer shaped as a (nx) x (ny+2) array.
 // CHECK-LABEL: define {{.*}}void @array_ing(
+// CHECK:       [[DIMS:%.+]] = alloca [3 x [[DESC:%struct.descriptor_dim[.0-9]*]]]
+// CHECK-NEXT:  [[DIMS2:%.+]] = alloca [3 x [[DESC]]]
 // CHECK:       store ptr %a, ptr [[A_ADDR:%.+]],
 // CHECK-NEXT:  store i32 %nx, ptr [[NX_ADDR:%.+]],
 // CHECK-NEXT:  store i32 %ny, ptr [[NY_ADDR:%.+]],
@@ -66,8 +68,8 @@ void array_ing(double *a, int nx, int ny) {
     // The section pointer is &a[0][1] of the shaped array.
     // CHECK-NEXT: [[A:%.+]] = load ptr, ptr [[A_ADDR]],
     // CHECK-NEXT: [[ROW0:%.+]] = mul nsw i64 0, [[NY2_64]]
-    // CHECK-NEXT: [[ROW0_PTR:%.+]] = getelementptr inbounds nuw double, ptr [[A]], i64 [[ROW0]]
-    // CHECK-NEXT: [[COL1_PTR:%.+]] = getelementptr inbounds nuw double, ptr [[ROW0_PTR]], i64 1
+    // CHECK-NEXT: [[ROW0_PTR:%.+]] = getelementptr inbounds nuw [8 x i8], ptr [[A]], i64 [[ROW0]]
+    // CHECK-NEXT: [[COL1_PTR:%.+]] = getelementptr inbounds nuw i8, ptr [[ROW0_PTR]], i64 8
     // Descriptor of the outer dimension: offset 0, count nx, stride (ny+2)*8.
     // CHECK-NEXT: [[NY_B:%.+]] = load i32, ptr [[NY_ADDR]],
     // CHECK-NEXT: [[NY2_B:%.+]] = add nsw i32 [[NY_B]], 2
@@ -89,8 +91,8 @@ void array_ing(double *a, int nx, int ny) {
     // CHECK-NEXT: [[NY2_D64:%.+]] = zext i32 [[NY2_D]] to i64
     // CHECK-NEXT: [[A2:%.+]] = load ptr, ptr [[A_ADDR]],
     // CHECK-NEXT: [[ROW0_2:%.+]] = mul nsw i64 0, [[NY2_D64]]
-    // CHECK-NEXT: [[ROW0_PTR2:%.+]] = getelementptr inbounds nuw double, ptr [[A2]], i64 [[ROW0_2]]
-    // CHECK-NEXT: [[COLNY_PTR:%.+]] = getelementptr inbounds nuw double, ptr [[ROW0_PTR2]], i64 [[NY_IDX]]
+    // CHECK-NEXT: [[ROW0_PTR2:%.+]] = getelementptr inbounds nuw [8 x i8], ptr [[A2]], i64 [[ROW0_2]]
+    // CHECK-NEXT: [[COLNY_PTR:%.+]] = getelementptr inbounds nuw [8 x i8], ptr [[ROW0_PTR2]], i64 [[NY_IDX]]
     // Its inner dimension starts at offset ny*8.
     // CHECK-NEXT: [[NY_E:%.+]] = load i32, ptr [[NY_ADDR]],
     // CHECK-NEXT: [[NY2_E:%.+]] = add nsw i32 [[NY_E]], 2
@@ -109,46 +111,46 @@ void array_ing(double *a, int nx, int ny) {
     // CHECK:      store ptr [[COLNY_PTR]], ptr
 
     // Descriptor of the first list item: [0:nx] x [1] x element.
-    // CHECK:      [[DIM0:%.+]] = getelementptr inbounds [3 x [[DESC:%struct.descriptor_dim[.0-9]*]]], ptr [[DIMS:%.+]], i64 0, i64 0
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM0]], i32 0, i32 0
+    // CHECK:      [[DIM0:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], i64 0
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM0]], i64 0
     // CHECK-NEXT: store i64 [[OFFSET0]], ptr [[F]],
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM0]], i32 0, i32 1
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM0]], i64 8
     // CHECK-NEXT: store i64 [[COUNT0]], ptr [[F]],
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM0]], i32 0, i32 2
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM0]], i64 16
     // CHECK-NEXT: store i64 [[STRIDE0]], ptr [[F]],
-    // CHECK-NEXT: [[DIM1:%.+]] = getelementptr inbounds [3 x [[DESC]]], ptr [[DIMS]], i64 0, i64 1
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM1]], i32 0, i32 0
+    // CHECK-NEXT: [[DIM1:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], i64 24
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM1]], i64 0
     // CHECK-NEXT: store i64 8, ptr [[F]],
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM1]], i32 0, i32 1
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM1]], i64 8
     // CHECK-NEXT: store i64 1, ptr [[F]],
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM1]], i32 0, i32 2
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM1]], i64 16
     // CHECK-NEXT: store i64 8, ptr [[F]],
-    // CHECK-NEXT: [[DIM2:%.+]] = getelementptr inbounds [3 x [[DESC]]], ptr [[DIMS]], i64 0, i64 2
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM2]], i32 0, i32 0
+    // CHECK-NEXT: [[DIM2:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], i64 48
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM2]], i64 0
     // CHECK-NEXT: store i64 0, ptr [[F]],
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM2]], i32 0, i32 1
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM2]], i64 8
     // CHECK-NEXT: store i64 8, ptr [[F]],
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM2]], i32 0, i32 2
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM2]], i64 16
     // CHECK-NEXT: store i64 1, ptr [[F]],
-    // CHECK-NEXT: [[PTR0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[PTRS:%.+]], i32 0, i32 0
+    // CHECK-NEXT: [[PTR0:%.+]] = getelementptr inbounds i8, ptr [[PTRS:%.+]], i64 0
     // CHECK-NEXT: store ptr [[DIMS]], ptr [[PTR0]],
 
     // Descriptor of the second list item: [0:nx] x [ny] x element.
-    // CHECK-NEXT: [[DIM0_2:%.+]] = getelementptr inbounds [3 x [[DESC]]], ptr [[DIMS2:%.+]], i64 0, i64 0
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM0_2]], i32 0, i32 0
+    // CHECK-NEXT: [[DIM0_2:%.+]] = getelementptr inbounds i8, ptr [[DIMS2]], i64 0
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM0_2]], i64 0
     // CHECK-NEXT: store i64 [[OFFSET0_2]], ptr [[F]],
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM0_2]], i32 0, i32 1
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM0_2]], i64 8
     // CHECK-NEXT: store i64 [[COUNT0_2]], ptr [[F]],
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM0_2]], i32 0, i32 2
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM0_2]], i64 16
     // CHECK-NEXT: store i64 [[STRIDE0_2]], ptr [[F]],
-    // CHECK-NEXT: [[DIM1_2:%.+]] = getelementptr inbounds [3 x [[DESC]]], ptr [[DIMS2]], i64 0, i64 1
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM1_2]], i32 0, i32 0
+    // CHECK-NEXT: [[DIM1_2:%.+]] = getelementptr inbounds i8, ptr [[DIMS2]], i64 24
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM1_2]], i64 0
     // CHECK-NEXT: store i64 [[OFFSET1_2]], ptr [[F]],
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM1_2]], i32 0, i32 1
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM1_2]], i64 8
     // CHECK-NEXT: store i64 1, ptr [[F]],
-    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[DESC]], ptr [[DIM1_2]], i32 0, i32 2
+    // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM1_2]], i64 16
     // CHECK-NEXT: store i64 8, ptr [[F]],
-    // CHECK:      [[PTR1:%.+]] = getelementptr inbounds [2 x ptr], ptr [[PTRS]], i32 0, i32 1
+    // CHECK:      [[PTR1:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 8
     // CHECK-NEXT: store ptr [[DIMS2]], ptr [[PTR1]],
     // CHECK:      call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr %{{.+}}, ptr %{{.+}}, ptr [[FROM2_SIZES]], ptr [[FROM2_TYPES]], ptr null, ptr null)
 #pragma omp target update from((([nx][ny + 2])a)[0:nx][1], (([nx][ny + 2])a)[0:nx][ny])
@@ -167,14 +169,15 @@ void array_ing(double *a, int nx, int ny) {
 // section is transferred through a descriptor as well (one entry, not whole
 // rows).
 // CHECK-LABEL: define {{.*}}void @vla_control(
+// CHECK:       [[VDIMS:%.+]] = alloca [3 x [[VDESC:%struct.descriptor_dim[.0-9]*]]]
 // CHECK:       store i32 %nx, ptr [[VNX_ADDR:%.+]],
 // CHECK-NEXT:  store i32 %ny, ptr [[VNY_ADDR:%.+]],
 void vla_control(int nx, int ny) {
   double c[nx][ny + 2];
   // CHECK:      [[VLA:%.+]] = alloca double, i64
   // CHECK:      [[VROW0:%.+]] = mul nsw i64 0, [[VNY2_64:%.+]]
-  // CHECK-NEXT: [[VROW0_PTR:%.+]] = getelementptr inbounds nuw double, ptr [[VLA]], i64 [[VROW0]]
-  // CHECK-NEXT: [[VCOL1_PTR:%.+]] = getelementptr inbounds nuw double, ptr [[VROW0_PTR]], i64 1
+  // CHECK-NEXT: [[VROW0_PTR:%.+]] = getelementptr inbounds nuw [8 x i8], ptr [[VLA]], i64 [[VROW0]]
+  // CHECK-NEXT: [[VCOL1_PTR:%.+]] = getelementptr inbounds nuw i8, ptr [[VROW0_PTR]], i64 8
   // CHECK-NEXT: [[VNY_B:%.+]] = load i32, ptr [[VNY_ADDR]],
   // CHECK-NEXT: [[VNY2_B:%.+]] = add nsw i32 [[VNY_B]], 2
   // CHECK-NEXT: [[VNY2_B64:%.+]] = zext i32 [[VNY2_B]] to i64
@@ -184,19 +187,19 @@ void vla_control(int nx, int ny) {
   // CHECK-NEXT: [[VOFFSET0:%.+]] = mul nuw i64 [[VSTRIDE0]], 0
   // CHECK:      store ptr [[VLA]], ptr
   // CHECK:      store ptr [[VCOL1_PTR]], ptr
-  // CHECK:      [[VDIM0:%.+]] = getelementptr inbounds [3 x [[VDESC:%struct.descriptor_dim[.0-9]*]]], ptr [[VDIMS:%.+]], i64 0, i64 0
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[VDESC]], ptr [[VDIM0]], i32 0, i32 0
+  // CHECK:      [[VDIM0:%.+]] = getelementptr inbounds i8, ptr [[VDIMS]], i64 0
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[VDIM0]], i64 0
   // CHECK-NEXT: store i64 [[VOFFSET0]], ptr [[F]],
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[VDESC]], ptr [[VDIM0]], i32 0, i32 1
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[VDIM0]], i64 8
   // CHECK-NEXT: store i64 [[VCOUNT0]], ptr [[F]],
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[VDESC]], ptr [[VDIM0]], i32 0, i32 2
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[VDIM0]], i64 16
   // CHECK-NEXT: store i64 [[VSTRIDE0]], ptr [[F]],
-  // CHECK-NEXT: [[VDIM1:%.+]] = getelementptr inbounds [3 x [[VDESC]]], ptr [[VDIMS]], i64 0, i64 1
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[VDESC]], ptr [[VDIM1]], i32 0, i32 0
+  // CHECK-NEXT: [[VDIM1:%.+]] = getelementptr inbounds i8, ptr [[VDIMS]], i64 24
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[VDIM1]], i64 0
   // CHECK-NEXT: store i64 8, ptr [[F]],
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[VDESC]], ptr [[VDIM1]], i32 0, i32 1
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[VDIM1]], i64 8
   // CHECK-NEXT: store i64 1, ptr [[F]],
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[VDESC]], ptr [[VDIM1]], i32 0, i32 2
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[VDIM1]], i64 16
   // CHECK-NEXT: store i64 8, ptr [[F]],
   // CHECK:      store ptr [[VDIMS]], ptr
   // CHECK:      call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr %{{.+}}, ptr %{{.+}}, ptr [[VLA_SIZES]], ptr [[VLA_TYPES]], ptr null, ptr null)
@@ -205,38 +208,39 @@ void vla_control(int nx, int ny) {
 
 // Constant dimensions: the descriptors are compile-time constants.
 // CHECK-LABEL: define {{.*}}void @const_dims(
+// CHECK:       [[CDIMS:%.+]] = alloca [3 x [[CDESC:%struct.descriptor_dim[.0-9]*]]]
 // CHECK:       store ptr %p, ptr [[P_ADDR:%.+]],
 void const_dims(double *p) {
   // &p[0][1] of the shaped double[3][4].
   // CHECK:      [[CBP:%.+]] = load ptr, ptr [[P_ADDR]],
   // CHECK-NEXT: [[CP:%.+]] = load ptr, ptr [[P_ADDR]],
-  // CHECK-NEXT: [[CROW0:%.+]] = getelementptr inbounds nuw [4 x double], ptr [[CP]], i64 0
-  // CHECK-NEXT: [[CDECAY:%.+]] = getelementptr inbounds [4 x double], ptr [[CROW0]], i64 0, i64 0
-  // CHECK-NEXT: [[CCOL1:%.+]] = getelementptr inbounds nuw double, ptr [[CDECAY]], i64 1
+  // CHECK-NEXT: [[CROW0:%.+]] = getelementptr inbounds nuw i8, ptr [[CP]], i64 0
+  // CHECK-NEXT: [[CDECAY:%.+]] = getelementptr inbounds i8, ptr [[CROW0]], i64 0
+  // CHECK-NEXT: [[CCOL1:%.+]] = getelementptr inbounds nuw i8, ptr [[CDECAY]], i64 8
   // CHECK:      store ptr [[CBP]], ptr
   // CHECK:      store ptr [[CCOL1]], ptr
   // [0:3]: offset 0, count 3, stride 4*8; [1]: offset 8, count 1, stride 8;
   // element: offset 0, count 8 bytes, stride 1.
-  // CHECK:      [[CDIM0:%.+]] = getelementptr inbounds [3 x [[CDESC:%struct.descriptor_dim[.0-9]*]]], ptr [[CDIMS:%.+]], i64 0, i64 0
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[CDESC]], ptr [[CDIM0]], i32 0, i32 0
+  // CHECK:      [[CDIM0:%.+]] = getelementptr inbounds i8, ptr [[CDIMS]], i64 0
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[CDIM0]], i64 0
   // CHECK-NEXT: store i64 0, ptr [[F]],
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[CDESC]], ptr [[CDIM0]], i32 0, i32 1
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[CDIM0]], i64 8
   // CHECK-NEXT: store i64 3, ptr [[F]],
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[CDESC]], ptr [[CDIM0]], i32 0, i32 2
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[CDIM0]], i64 16
   // CHECK-NEXT: store i64 32, ptr [[F]],
-  // CHECK-NEXT: [[CDIM1:%.+]] = getelementptr inbounds [3 x [[CDESC]]], ptr [[CDIMS]], i64 0, i64 1
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[CDESC]], ptr [[CDIM1]], i32 0, i32 0
+  // CHECK-NEXT: [[CDIM1:%.+]] = getelementptr inbounds i8, ptr [[CDIMS]], i64 24
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[CDIM1]], i64 0
   // CHECK-NEXT: store i64 8, ptr [[F]],
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[CDESC]], ptr [[CDIM1]], i32 0, i32 1
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[CDIM1]], i64 8
   // CHECK-NEXT: store i64 1, ptr [[F]],
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[CDESC]], ptr [[CDIM1]], i32 0, i32 2
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[CDIM1]], i64 16
   // CHECK-NEXT: store i64 8, ptr [[F]],
-  // CHECK-NEXT: [[CDIM2:%.+]] = getelementptr inbounds [3 x [[CDESC]]], ptr [[CDIMS]], i64 0, i64 2
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[CDESC]], ptr [[CDIM2]], i32 0, i32 0
+  // CHECK-NEXT: [[CDIM2:%.+]] = getelementptr inbounds i8, ptr [[CDIMS]], i64 48
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[CDIM2]], i64 0
   // CHECK-NEXT: store i64 0, ptr [[F]],
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[CDESC]], ptr [[CDIM2]], i32 0, i32 1
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[CDIM2]], i64 8
   // CHECK-NEXT: store i64 8, ptr [[F]],
-  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw [[CDESC]], ptr [[CDIM2]], i32 0, i32 2
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[CDIM2]], i64 16
   // CHECK-NEXT: store i64 1, ptr [[F]],
   // CHECK:      store ptr [[CDIMS]], ptr
   // CHECK:      call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr %{{.+}}, ptr %{{.+}}, ptr [[CONST_SIZES]], ptr [[CONST_TYPES]], ptr null, ptr null)
@@ -246,9 +250,9 @@ void const_dims(double *p) {
   // &p[1][0], 4 doubles.
   // CHECK:      [[RBP:%.+]] = load ptr, ptr [[P_ADDR]],
   // CHECK-NEXT: [[RP:%.+]] = load ptr, ptr [[P_ADDR]],
-  // CHECK-NEXT: [[RROW1:%.+]] = getelementptr inbounds nuw [4 x double], ptr [[RP]], i64 1
-  // CHECK-NEXT: [[RDECAY:%.+]] = getelementptr inbounds [4 x double], ptr [[RROW1]], i64 0, i64 0
-  // CHECK-NEXT: [[RCOL0:%.+]] = getelementptr inbounds nuw double, ptr [[RDECAY]], i64 0
+  // CHECK-NEXT: [[RROW1:%.+]] = getelementptr inbounds nuw i8, ptr [[RP]], i64 32
+  // CHECK-NEXT: [[RDECAY:%.+]] = getelementptr inbounds i8, ptr [[RROW1]], i64 0
+  // CHECK-NEXT: [[RCOL0:%.+]] = getelementptr inbounds nuw i8, ptr [[RDECAY]], i64 0
   // CHECK:      store ptr [[RBP]], ptr
   // CHECK:      store ptr [[RCOL0]], ptr
   // CHECK:      call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr %{{.+}}, ptr %{{.+}}, ptr [[ROW_SIZES]], ptr [[ROW_TYPES]], ptr null, ptr null)
@@ -265,20 +269,23 @@ double *g;
 // pointer of the entry, and only the sections of the shaped array are
 // dimensions of the descriptor.
 // CHECK-LABEL: define {{.*}}void @other_bases(
+// CHECK:       [[MEMBER_DIMS:%.+]] = alloca [3 x %struct.descriptor_dim{{.*}}]
+// CHECK:       [[GLOBAL_DIMS:%.+]] = alloca [3 x %struct.descriptor_dim{{.*}}]
+// CHECK:       [[ELEMENT_DIMS:%.+]] = alloca [3 x %struct.descriptor_dim{{.*}}]
 void other_bases(struct S s, double **pp, int n, int m) {
   // CHECK:      [[SP:%.+]] = load ptr, ptr [[SP_ADDR:%.+]],
   // CHECK:      store ptr [[SP]], ptr
-  // CHECK:      getelementptr inbounds [3 x %struct.descriptor_dim{{.*}}], ptr %{{.+}}, i64 0, i64 0
+  // CHECK:      getelementptr inbounds i8, ptr [[MEMBER_DIMS]], i64 0
   // CHECK:      call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr %{{.+}}, ptr %{{.+}}, ptr [[MEMBER_SIZES]], ptr [[MEMBER_TYPES]], ptr null, ptr null)
 #pragma omp target update from((([n][m])s.p)[0:n][1])
   // CHECK:      [[G:%.+]] = load ptr, ptr @g,
   // CHECK:      store ptr [[G]], ptr
   // CHECK:      call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr %{{.+}}, ptr %{{.+}}, ptr [[GLOBAL_SIZES]], ptr [[GLOBAL_TYPES]], ptr null, ptr null)
 #pragma omp target update from((([n][m])g)[0:n][1])
-  // CHECK:      [[PP3_ADDR:%.+]] = getelementptr inbounds ptr, ptr %{{.+}}, i64 3
+  // CHECK:      [[PP3_ADDR:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i64 24
   // CHECK-NEXT: [[PP3:%.+]] = load ptr, ptr [[PP3_ADDR]],
   // CHECK:      store ptr [[PP3]], ptr
-  // CHECK:      getelementptr inbounds [3 x %struct.descriptor_dim{{.*}}], ptr %{{.+}}, i64 0, i64 0
+  // CHECK:      getelementptr inbounds i8, ptr [[ELEMENT_DIMS]], i64 0
   // CHECK:      call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr %{{.+}}, ptr %{{.+}}, ptr [[ELEMENT_SIZES]], ptr [[ELEMENT_TYPES]], ptr null, ptr null)
 #pragma omp target update to((([n][m])pp[3])[0:n][1])
   // A contiguous section keeps the pointer-attachment path: the member is the
@@ -331,7 +338,7 @@ void row_sections(double *p, int n, int m) {
 // The base pointer is the shifted pointer, not 'p'.
 // CHECK-LABEL: define {{.*}}void @offset_base(
 void offset_base(double *p) {
-  // CHECK:      [[OB_BASE:%.+]] = getelementptr inbounds{{.*}} double, ptr %{{.+}}, i64 8
+  // CHECK:      [[OB_BASE:%.+]] = getelementptr inbounds{{.*}} i8, ptr %{{.+}}, i64 64
   // CHECK:      store ptr [[OB_BASE]], ptr
   // CHECK:      call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr %{{.+}}, ptr %{{.+}}, ptr @{{.+}}, ptr @{{.+}}, ptr null, ptr null)
 #pragma omp target update to((([2][4])(p + 8))[0:2][1])
@@ -352,13 +359,56 @@ void member_and_shaped(struct T t, int n, int m) {
 
 // A shaped array of pointers: the base pointer is 'pp', not a section of it.
 // CHECK-LABEL: define {{.*}}void @pointer_array(
+// CHECK:       [[PA_DIMS:%.+]] = alloca [3 x %struct.descriptor_dim{{.*}}]
 // CHECK:       store ptr %pp, ptr [[PA_PP_ADDR:%.+]],
 void pointer_array(double **pp, int n) {
   // CHECK:      [[PA_BP:%.+]] = load ptr, ptr [[PA_PP_ADDR]],
   // CHECK:      store ptr [[PA_BP]], ptr
-  // CHECK:      getelementptr inbounds [3 x %struct.descriptor_dim{{.*}}], ptr %{{.+}}, i64 0, i64 0
+  // CHECK:      getelementptr inbounds i8, ptr [[PA_DIMS]], i64 0
   // CHECK:      call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr %{{.+}}, ptr %{{.+}}, ptr @{{.+}}, ptr @{{.+}}, ptr null, ptr null)
 #pragma omp target update to((([n])pp)[0:n][1])
+}
+
+// A pointer to a variable length array: the pointer is the outermost dimension
+// and needs no size of its own.
+// CHECK-LABEL: define {{.*}}void @pointer_to_vla(
+// CHECK:       [[PV_DIMS:%.+]] = alloca [5 x %struct.descriptor_dim{{.*}}]
+// CHECK:       store ptr %u, ptr [[PV_U_ADDR:%.+]],
+void pointer_to_vla(int t, int x, int y, int z, int (*u)[x][y][z]) {
+  // CHECK:      [[PV_U:%.+]] = load ptr, ptr [[PV_U_ADDR]],
+  // CHECK:      store ptr [[PV_U]], ptr
+  // CHECK:      getelementptr inbounds i8, ptr [[PV_DIMS]], i64 0
+  // CHECK:      call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr %{{.+}}, ptr %{{.+}}, ptr @{{.+}}, ptr @{{.+}}, ptr null, ptr null)
+#pragma omp target update from(u[0:t][0:x][0:y][0:z])
+}
+
+// A pointer to a constant size array: the same descriptor as for double[3][4].
+// CHECK-LABEL: define {{.*}}void @pointer_to_array(
+// CHECK:       [[PB_DIMS:%.+]] = alloca [3 x [[PB_DESC:%struct.descriptor_dim[.0-9]*]]]
+void pointer_to_array(double (*b)[4]) {
+  // CHECK:      [[PB_DIM0:%.+]] = getelementptr inbounds i8, ptr [[PB_DIMS]], i64 0
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[PB_DIM0]], i64 0
+  // CHECK-NEXT: store i64 0, ptr [[F]],
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[PB_DIM0]], i64 8
+  // CHECK-NEXT: store i64 3, ptr [[F]],
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[PB_DIM0]], i64 16
+  // CHECK-NEXT: store i64 32, ptr [[F]],
+  // CHECK-NEXT: [[PB_DIM1:%.+]] = getelementptr inbounds i8, ptr [[PB_DIMS]], i64 24
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[PB_DIM1]], i64 0
+  // CHECK-NEXT: store i64 8, ptr [[F]],
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[PB_DIM1]], i64 8
+  // CHECK-NEXT: store i64 1, ptr [[F]],
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[PB_DIM1]], i64 16
+  // CHECK-NEXT: store i64 8, ptr [[F]],
+  // CHECK-NEXT: [[PB_DIM2:%.+]] = getelementptr inbounds i8, ptr [[PB_DIMS]], i64 48
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[PB_DIM2]], i64 0
+  // CHECK-NEXT: store i64 0, ptr [[F]],
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[PB_DIM2]], i64 8
+  // CHECK-NEXT: store i64 8, ptr [[F]],
+  // CHECK-NEXT: [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[PB_DIM2]], i64 16
+  // CHECK-NEXT: store i64 1, ptr [[F]],
+  // CHECK:      call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr %{{.+}}, ptr %{{.+}}, ptr @{{.+}}, ptr @{{.+}}, ptr null, ptr null)
+#pragma omp target update from(b[0:3][1])
 }
 
 #endif // HEADER

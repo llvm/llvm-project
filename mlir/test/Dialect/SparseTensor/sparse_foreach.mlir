@@ -200,3 +200,36 @@ func.func @sparse_crd_translate_mixed_block(%l0: index, %l1: index, %l2: index) 
   %d0, %d1 = sparse_tensor.crd_translate lvl_to_dim [%l0, %l1, %l2] as #MixedBlock : index, index
   return %d0, %d1 : index, index
 }
+
+// -----
+
+// A foreach over an unannotated dense tensor lowers through
+// bufferization.to_buffer, so the pass has to depend on the Bufferization
+// dialect.
+//
+// CHECK-LABEL: func.func @foreach_dense(
+// CHECK-SAME:    %[[A:.*]]: tensor<2x3xi64>,
+// CHECK-SAME:    %[[INIT:.*]]: i64) -> i64 {
+// CHECK-DAG:     %[[C1:.*]] = arith.constant 1 : index
+// CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
+// CHECK-DAG:     %[[C3:.*]] = arith.constant 3 : index
+// CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
+// CHECK:         %[[BUF:.*]] = bufferization.to_buffer %[[A]] : tensor<2x3xi64> to memref<2x3xi64>
+// CHECK:         %[[OUT:.*]] = scf.for %[[I:.*]] = %[[C0]] to %[[C2]] step %[[C1]] iter_args(%[[ACC0:.*]] = %[[INIT]]) -> (i64) {
+// CHECK:           %[[IN:.*]] = scf.for %[[J:.*]] = %[[C0]] to %[[C3]] step %[[C1]] iter_args(%[[ACC1:.*]] = %[[ACC0]]) -> (i64) {
+// CHECK:             %[[V:.*]] = memref.load %[[BUF]]{{\[}}%[[I]], %[[J]]] : memref<2x3xi64>
+// CHECK:             %[[S:.*]] = arith.addi %[[ACC1]], %[[V]] : i64
+// CHECK:             scf.yield %[[S]] : i64
+// CHECK:           }
+// CHECK:           scf.yield %[[IN]] : i64
+// CHECK:         }
+// CHECK:         return %[[OUT]] : i64
+func.func @foreach_dense(%t: tensor<2x3xi64>, %init: i64) -> i64 {
+  %r = sparse_tensor.foreach in %t init(%init)
+      : tensor<2x3xi64>, i64 -> i64 do {
+  ^bb0(%i: index, %j: index, %v: i64, %acc: i64):
+    %s = arith.addi %acc, %v : i64
+    sparse_tensor.yield %s : i64
+  }
+  return %r : i64
+}

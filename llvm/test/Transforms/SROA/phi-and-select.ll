@@ -759,7 +759,7 @@ define void @PR20822(i1 %c1, i1 %c2, ptr %ptr) {
 ; CHECK-PRESERVE-CFG-LABEL: @PR20822(
 ; CHECK-PRESERVE-CFG-NEXT:  entry:
 ; CHECK-PRESERVE-CFG-NEXT:    [[F_SROA_0:%.*]] = alloca i32, align 4
-; CHECK-PRESERVE-CFG-NEXT:    [[F1_SROA_GEP:%.*]] = getelementptr inbounds [[STRUCT_S:%.*]], ptr [[PTR:%.*]], i32 0, i32 0
+; CHECK-PRESERVE-CFG-NEXT:    [[F1_SROA_GEP:%.*]] = getelementptr inbounds i8, ptr [[PTR:%.*]], i64 0
 ; CHECK-PRESERVE-CFG-NEXT:    br i1 [[C1:%.*]], label [[IF_END:%.*]], label [[FOR_COND:%.*]]
 ; CHECK-PRESERVE-CFG:       for.cond:
 ; CHECK-PRESERVE-CFG-NEXT:    br label [[IF_END]]
@@ -775,7 +775,7 @@ define void @PR20822(i1 %c1, i1 %c2, ptr %ptr) {
 ;
 ; CHECK-MODIFY-CFG-LABEL: @PR20822(
 ; CHECK-MODIFY-CFG-NEXT:  entry:
-; CHECK-MODIFY-CFG-NEXT:    [[F1_SROA_GEP:%.*]] = getelementptr inbounds [[STRUCT_S:%.*]], ptr [[PTR:%.*]], i32 0, i32 0
+; CHECK-MODIFY-CFG-NEXT:    [[F1_SROA_GEP:%.*]] = getelementptr inbounds i8, ptr [[PTR:%.*]], i64 0
 ; CHECK-MODIFY-CFG-NEXT:    br i1 [[C1:%.*]], label [[IF_END:%.*]], label [[FOR_COND:%.*]]
 ; CHECK-MODIFY-CFG:       for.cond:
 ; CHECK-MODIFY-CFG-NEXT:    br label [[IF_END]]

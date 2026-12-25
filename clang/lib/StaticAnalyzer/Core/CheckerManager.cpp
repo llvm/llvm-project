@@ -35,19 +35,103 @@
 using namespace clang;
 using namespace ento;
 
+/// The checkers registered for each kind of callback.
+struct CheckerManager::CallbackLists {
+  struct DeclCheckerInfo {
+    CheckDeclFunc CheckFn;
+    HandlesDeclFunc IsForDeclFn;
+  };
+  std::vector<DeclCheckerInfo> DeclCheckers;
+
+  std::vector<CheckDeclFunc> BodyCheckers;
+
+  using CachedDeclCheckers = SmallVector<CheckDeclFunc, 4>;
+  using CachedDeclCheckersMapTy = llvm::DenseMap<unsigned, CachedDeclCheckers>;
+  CachedDeclCheckersMapTy CachedDeclCheckersMap;
+
+  struct StmtCheckerInfo {
+    CheckStmtFunc CheckFn;
+    HandlesStmtFunc IsForStmtFn;
+    bool IsPreVisit;
+  };
+  std::vector<StmtCheckerInfo> StmtCheckers;
+
+  using CachedStmtCheckers = SmallVector<CheckStmtFunc, 4>;
+  using CachedStmtCheckersMapTy = llvm::DenseMap<unsigned, CachedStmtCheckers>;
+  CachedStmtCheckersMapTy CachedStmtCheckersMap;
+
+  const CachedStmtCheckers &getCachedStmtCheckersFor(const Stmt *S,
+                                                     bool isPreVisit);
+
+  /// Returns the checkers that have registered for callbacks of the
+  /// given \p Kind.
+  const std::vector<CheckObjCMessageFunc> &
+  getObjCMessageCheckers(ObjCMessageVisitKind Kind) const;
+
+  std::vector<CheckObjCMessageFunc> PreObjCMessageCheckers;
+  std::vector<CheckObjCMessageFunc> PostObjCMessageCheckers;
+  std::vector<CheckObjCMessageFunc> ObjCMessageNilCheckers;
+
+  std::vector<CheckCallFunc> PreCallCheckers;
+  std::vector<CheckCallFunc> PostCallCheckers;
+
+  std::vector<CheckLifetimeEndFunc> LifetimeEndCheckers;
+
+  std::vector<CheckLocationFunc> LocationCheckers;
+
+  std::vector<CheckBindFunc> BindCheckers;
+
+  std::vector<CheckBlockEntranceFunc> BlockEntranceCheckers;
+
+  std::vector<CheckEndAnalysisFunc> EndAnalysisCheckers;
+
+  std::vector<CheckBeginFunctionFunc> BeginFunctionCheckers;
+  std::vector<CheckEndFunctionFunc> EndFunctionCheckers;
+
+  std::vector<CheckBranchConditionFunc> BranchConditionCheckers;
+
+  std::vector<CheckNewAllocatorFunc> NewAllocatorCheckers;
+
+  std::vector<CheckLiveSymbolsFunc> LiveSymbolsCheckers;
+
+  std::vector<CheckDeadSymbolsFunc> DeadSymbolsCheckers;
+
+  std::vector<CheckRegionChangesFunc> RegionChangesCheckers;
+
+  std::vector<CheckPointerEscapeFunc> PointerEscapeCheckers;
+
+  std::vector<EvalAssumeFunc> EvalAssumeCheckers;
+
+  std::vector<EvalCallFunc> EvalCallCheckers;
+
+  std::vector<CheckEndOfTranslationUnit> EndOfTranslationUnitCheckers;
+};
+
+void CheckerManager::CallbackListsDeleter::operator()(
+    CallbackLists *Lists) const {
+  delete Lists;
+}
+
+CheckerManager::CallbackLists *CheckerManager::createCallbackLists() {
+  return new CallbackLists;
+}
+
 bool CheckerManager::hasPathSensitiveCheckers() const {
   const auto IfAnyAreNonEmpty = [](const auto &...Callbacks) -> bool {
     return (!Callbacks.empty() || ...);
   };
   return IfAnyAreNonEmpty(
-      StmtCheckers, PreObjCMessageCheckers, ObjCMessageNilCheckers,
-      PostObjCMessageCheckers, PreCallCheckers, PostCallCheckers,
-      LifetimeEndCheckers, LocationCheckers, BindCheckers,
-      BlockEntranceCheckers, EndAnalysisCheckers, BeginFunctionCheckers,
-      EndFunctionCheckers, BranchConditionCheckers, NewAllocatorCheckers,
-      LiveSymbolsCheckers, DeadSymbolsCheckers, RegionChangesCheckers,
-      PointerEscapeCheckers, EvalAssumeCheckers, EvalCallCheckers,
-      EndOfTranslationUnitCheckers);
+      Lists->StmtCheckers, Lists->PreObjCMessageCheckers,
+      Lists->ObjCMessageNilCheckers, Lists->PostObjCMessageCheckers,
+      Lists->PreCallCheckers, Lists->PostCallCheckers,
+      Lists->LifetimeEndCheckers, Lists->LocationCheckers, Lists->BindCheckers,
+      Lists->BlockEntranceCheckers, Lists->EndAnalysisCheckers,
+      Lists->BeginFunctionCheckers, Lists->EndFunctionCheckers,
+      Lists->BranchConditionCheckers, Lists->NewAllocatorCheckers,
+      Lists->LiveSymbolsCheckers, Lists->DeadSymbolsCheckers,
+      Lists->RegionChangesCheckers, Lists->PointerEscapeCheckers,
+      Lists->EvalAssumeCheckers, Lists->EvalCallCheckers,
+      Lists->EndOfTranslationUnitCheckers);
 }
 
 void CheckerManager::reportInvalidCheckerOptionValue(
@@ -59,6 +143,15 @@ void CheckerManager::reportInvalidCheckerOptionValue(
       << ExpectedValueDesc;
 }
 
+std::unique_ptr<CheckerBackend> &
+CheckerManager::getCheckerSlot(CheckerTag Tag) {
+  return CheckerTags[Tag];
+}
+
+bool CheckerManager::hasCheckerWithTag(CheckerTag Tag) const {
+  return CheckerTags.contains(Tag);
+}
+
 //===----------------------------------------------------------------------===//
 // Functions for running checkers for AST traversing..
 //===----------------------------------------------------------------------===//
@@ -68,11 +161,11 @@ void CheckerManager::runCheckersOnASTDecl(const Decl *D, AnalysisManager& mgr,
   assert(D);
 
   unsigned DeclKind = D->getKind();
-  auto [CCI, Inserted] = CachedDeclCheckersMap.try_emplace(DeclKind);
-  CachedDeclCheckers *checkers = &(CCI->second);
+  auto [CCI, Inserted] = Lists->CachedDeclCheckersMap.try_emplace(DeclKind);
+  CallbackLists::CachedDeclCheckers *checkers = &(CCI->second);
   if (Inserted) {
     // Find the checkers that should run for this Decl and cache them.
-    for (const auto &info : DeclCheckers)
+    for (const auto &info : Lists->DeclCheckers)
       if (info.IsForDeclFn(D))
         checkers->push_back(info.CheckFn);
   }
@@ -86,7 +179,7 @@ void CheckerManager::runCheckersOnASTBody(const Decl *D, AnalysisManager& mgr,
                                           BugReporter &BR) {
   assert(D && D->hasBody());
 
-  for (const auto &BodyChecker : BodyCheckers)
+  for (const auto &BodyChecker : Lists->BodyCheckers)
     BodyChecker(D, mgr, BR);
 }
 
@@ -195,7 +288,7 @@ void CheckerManager::runCheckersForStmt(bool isPreVisit,
                                         const Stmt *S,
                                         ExprEngine &Eng,
                                         bool WasInlined) {
-  CheckStmtContext C(isPreVisit, getCachedStmtCheckersFor(S, isPreVisit),
+  CheckStmtContext C(isPreVisit, Lists->getCachedStmtCheckersFor(S, isPreVisit),
                      S, Eng, WasInlined);
   auto TimeScope = timeTraceScope(
       *this, isPreVisit ? "CheckerManager::runCheckersForStmt (Pre)"
@@ -255,7 +348,7 @@ void CheckerManager::runCheckersForObjCMessage(ObjCMessageVisitKind visitKind,
                                                const ObjCMethodCall &msg,
                                                ExprEngine &Eng,
                                                bool WasInlined) {
-  const auto &checkers = getObjCMessageCheckers(visitKind);
+  const auto &checkers = Lists->getObjCMessageCheckers(visitKind);
   CheckObjCMessageContext C(visitKind, checkers, msg, Eng, WasInlined);
   auto TimeScope =
       timeTraceScope(*this, "CheckerManager::runCheckersForObjCMessage");
@@ -263,7 +356,8 @@ void CheckerManager::runCheckersForObjCMessage(ObjCMessageVisitKind visitKind,
 }
 
 const std::vector<CheckerManager::CheckObjCMessageFunc> &
-CheckerManager::getObjCMessageCheckers(ObjCMessageVisitKind Kind) const {
+CheckerManager::CallbackLists::getObjCMessageCheckers(
+    ObjCMessageVisitKind Kind) const {
   switch (Kind) {
   case ObjCMessageVisitKind::Pre:
     return PreObjCMessageCheckers;
@@ -316,10 +410,9 @@ void CheckerManager::runCheckersForCallEvent(bool isPreVisit,
                                              const CallEvent &Call,
                                              ExprEngine &Eng,
                                              bool WasInlined) {
-  CheckCallContext C(isPreVisit,
-                     isPreVisit ? PreCallCheckers
-                                : PostCallCheckers,
-                     Call, Eng, WasInlined);
+  CheckCallContext C(
+      isPreVisit, isPreVisit ? Lists->PreCallCheckers : Lists->PostCallCheckers,
+      Call, Eng, WasInlined);
   auto TimeScope = timeTraceScope(
       *this, isPreVisit ? "CheckerManager::runCheckersForCallEvent (Pre)"
                         : "CheckerManager::runCheckersForCallEvent (Post)");
@@ -360,7 +453,7 @@ void CheckerManager::runCheckersForLifetimeEnd(ExplodedNodeSet &Dst,
                                                ExprEngine &Eng) {
   auto TimeScope =
       timeTraceScope(*this, "CheckerManager::runCheckersForLifetimeEnd");
-  CheckLifetimeEndContext C(LifetimeEndCheckers, Decl, Eng);
+  CheckLifetimeEndContext C(Lists->LifetimeEndCheckers, Decl, Eng);
   expandGraphWithCheckers(C, Dst, Src);
 }
 
@@ -408,7 +501,7 @@ void CheckerManager::runCheckersForLocation(ExplodedNodeSet &Dst,
                                             const Stmt *NodeEx,
                                             const Stmt *BoundEx,
                                             ExprEngine &Eng) {
-  CheckLocationContext C(LocationCheckers, location, isLoad, NodeEx,
+  CheckLocationContext C(Lists->LocationCheckers, location, isLoad, NodeEx,
                          BoundEx, Eng);
   auto TimeScope = timeTraceScope(
       *this, isLoad ? "CheckerManager::runCheckersForLocation (Load)"
@@ -464,7 +557,8 @@ void CheckerManager::runCheckersForBind(ExplodedNodeSet &Dst,
                                         SVal location, SVal val, const Stmt *S,
                                         bool AtDeclInit, ExprEngine &Eng,
                                         const ProgramPoint &PP) {
-  CheckBindContext C(BindCheckers, location, val, S, AtDeclInit, Eng, PP);
+  CheckBindContext C(Lists->BindCheckers, location, val, S, AtDeclInit, Eng,
+                     PP);
   auto TimeScope =
       timeTraceScope(*this, "CheckerManager::runCheckersForBind",
                      [&val]() { return getTimeTraceBindMetadata(val); });
@@ -502,7 +596,7 @@ void CheckerManager::runCheckersForBlockEntrance(ExplodedNodeSet &Dst,
                                                  const ExplodedNodeSet &Src,
                                                  const BlockEntrance &Entrance,
                                                  ExprEngine &Eng) const {
-  CheckBlockEntranceContext C(BlockEntranceCheckers, Entrance, Eng);
+  CheckBlockEntranceContext C(Lists->BlockEntranceCheckers, Entrance, Eng);
   auto TimeScope =
       timeTraceScope(*this, "CheckerManager::runCheckersForBlockEntrance");
   expandGraphWithCheckers(C, Dst, Src);
@@ -511,7 +605,7 @@ void CheckerManager::runCheckersForBlockEntrance(ExplodedNodeSet &Dst,
 void CheckerManager::runCheckersForEndAnalysis(ExplodedGraph &G,
                                                BugReporter &BR,
                                                ExprEngine &Eng) {
-  for (const auto &EndAnalysisChecker : EndAnalysisCheckers)
+  for (const auto &EndAnalysisChecker : Lists->EndAnalysisCheckers)
     EndAnalysisChecker(G, BR, Eng);
 }
 
@@ -549,7 +643,7 @@ void CheckerManager::runCheckersForBeginFunction(ExplodedNodeSet &Dst,
                                                  ExprEngine &Eng) {
   ExplodedNodeSet Src;
   Src.insert(Pred);
-  CheckBeginFunctionContext C(BeginFunctionCheckers, Eng, L);
+  CheckBeginFunctionContext C(Lists->BeginFunctionCheckers, Eng, L);
   auto TimeScope =
       timeTraceScope(*this, "CheckerManager::runCheckersForBeginFunction");
   expandGraphWithCheckers(C, Dst, Src);
@@ -592,7 +686,7 @@ void CheckerManager::runCheckersForEndFunction(ExplodedNodeSet &Dst,
                                                const ReturnStmt *RS) {
   ExplodedNodeSet Src;
   Src.insert(Pred);
-  CheckEndFunctionContext C(EndFunctionCheckers, RS, Eng);
+  CheckEndFunctionContext C(Lists->EndFunctionCheckers, RS, Eng);
   auto TimeScope =
       timeTraceScope(*this, "CheckerManager::runCheckersForEndFunction");
   expandGraphWithCheckers(C, Dst, Src);
@@ -634,7 +728,7 @@ void CheckerManager::runCheckersForBranchCondition(const Stmt *Condition,
                                                    ExprEngine &Eng) {
   ExplodedNodeSet Src;
   Src.insert(Pred);
-  CheckBranchConditionContext C(BranchConditionCheckers, Condition, Eng);
+  CheckBranchConditionContext C(Lists->BranchConditionCheckers, Condition, Eng);
   auto TimeScope =
       timeTraceScope(*this, "CheckerManager::runCheckersForBranchCondition");
   expandGraphWithCheckers(C, Dst, Src);
@@ -678,7 +772,8 @@ void CheckerManager::runCheckersForNewAllocator(const CXXAllocatorCall &Call,
                                                 bool WasInlined) {
   ExplodedNodeSet Src;
   Src.insert(Pred);
-  CheckNewAllocatorContext C(NewAllocatorCheckers, Call, WasInlined, Eng);
+  CheckNewAllocatorContext C(Lists->NewAllocatorCheckers, Call, WasInlined,
+                             Eng);
   auto TimeScope =
       timeTraceScope(*this, "CheckerManager::runCheckersForNewAllocator");
   expandGraphWithCheckers(C, Dst, Src);
@@ -687,7 +782,7 @@ void CheckerManager::runCheckersForNewAllocator(const CXXAllocatorCall &Call,
 /// Run checkers for live symbols.
 void CheckerManager::runCheckersForLiveSymbols(ProgramStateRef state,
                                                SymbolReaper &SymReaper) {
-  for (const auto &LiveSymbolsChecker : LiveSymbolsCheckers)
+  for (const auto &LiveSymbolsChecker : Lists->LiveSymbolsCheckers)
     LiveSymbolsChecker(state, SymReaper);
 }
 
@@ -734,7 +829,7 @@ void CheckerManager::runCheckersForDeadSymbols(ExplodedNodeSet &Dst,
                                                const Stmt *S,
                                                ExprEngine &Eng,
                                                ProgramPoint::Kind K) {
-  CheckDeadSymbolsContext C(DeadSymbolsCheckers, SymReaper, S, Eng, K);
+  CheckDeadSymbolsContext C(Lists->DeadSymbolsCheckers, SymReaper, S, Eng, K);
   auto TimeScope =
       timeTraceScope(*this, "CheckerManager::runCheckersForDeadSymbols");
   expandGraphWithCheckers(C, Dst, Src);
@@ -746,7 +841,7 @@ ProgramStateRef CheckerManager::runCheckersForRegionChanges(
     ArrayRef<const MemRegion *> ExplicitRegions,
     ArrayRef<const MemRegion *> Regions, const StackFrame *SF,
     const CallEvent *Call) {
-  for (const auto &RegionChangesChecker : RegionChangesCheckers) {
+  for (const auto &RegionChangesChecker : Lists->RegionChangesCheckers) {
     // If any checker declares the state infeasible (or if it starts that way),
     // bail out.
     if (!state)
@@ -768,7 +863,7 @@ CheckerManager::runCheckersForPointerEscape(ProgramStateRef State,
           (Kind != PSK_DirectEscapeOnCall &&
            Kind != PSK_IndirectEscapeOnCall)) &&
          "Call must not be NULL when escaping on call");
-  for (const auto &PointerEscapeChecker : PointerEscapeCheckers) {
+  for (const auto &PointerEscapeChecker : Lists->PointerEscapeCheckers) {
     // If any checker declares the state infeasible (or if it starts that
     //  way), bail out.
     if (!State)
@@ -782,7 +877,7 @@ CheckerManager::runCheckersForPointerEscape(ProgramStateRef State,
 ProgramStateRef
 CheckerManager::runCheckersForEvalAssume(ProgramStateRef state,
                                          SVal Cond, bool Assumption) {
-  for (const auto &EvalAssumeChecker : EvalAssumeCheckers) {
+  for (const auto &EvalAssumeChecker : Lists->EvalAssumeCheckers) {
     // If any checker declares the state infeasible (or if it starts that way),
     // bail out.
     if (!state)
@@ -808,7 +903,7 @@ void CheckerManager::runCheckersForEvalCall(ExplodedNodeSet &Dst,
     CallEventRef<> UpdatedCall = Call.cloneWithState(State);
 
     // Check if any of the EvalCall callbacks can evaluate the call.
-    for (const auto &EvalCallChecker : EvalCallCheckers) {
+    for (const auto &EvalCallChecker : Lists->EvalCallCheckers) {
       // TODO: Support the situation when the call doesn't correspond
       // to any Expr.
       ProgramPoint L = ProgramPoint::getProgramPoint(
@@ -854,7 +949,8 @@ void CheckerManager::runCheckersOnEndOfTranslationUnit(
                                                   const TranslationUnitDecl *TU,
                                                   AnalysisManager &mgr,
                                                   BugReporter &BR) {
-  for (const auto &EndOfTranslationUnitChecker : EndOfTranslationUnitCheckers)
+  for (const auto &EndOfTranslationUnitChecker :
+       Lists->EndOfTranslationUnitCheckers)
     EndOfTranslationUnitChecker(TU, mgr, BR);
 }
 
@@ -919,12 +1015,12 @@ void CheckerManager::runCheckersForPrintStateJson(raw_ostream &Out,
 
 void CheckerManager::_registerForDecl(CheckDeclFunc checkfn,
                                       HandlesDeclFunc isForDeclFn) {
-  DeclCheckerInfo info = { checkfn, isForDeclFn };
-  DeclCheckers.push_back(info);
+  CallbackLists::DeclCheckerInfo info = {checkfn, isForDeclFn};
+  Lists->DeclCheckers.push_back(info);
 }
 
 void CheckerManager::_registerForBody(CheckDeclFunc checkfn) {
-  BodyCheckers.push_back(checkfn);
+  Lists->BodyCheckers.push_back(checkfn);
 }
 
 //===----------------------------------------------------------------------===//
@@ -933,112 +1029,115 @@ void CheckerManager::_registerForBody(CheckDeclFunc checkfn) {
 
 void CheckerManager::_registerForPreStmt(CheckStmtFunc checkfn,
                                          HandlesStmtFunc isForStmtFn) {
-  StmtCheckerInfo info = { checkfn, isForStmtFn, /*IsPreVisit*/true };
-  StmtCheckers.push_back(info);
+  CallbackLists::StmtCheckerInfo info = {checkfn, isForStmtFn,
+                                         /*IsPreVisit*/ true};
+  Lists->StmtCheckers.push_back(info);
 }
 
 void CheckerManager::_registerForPostStmt(CheckStmtFunc checkfn,
                                           HandlesStmtFunc isForStmtFn) {
-  StmtCheckerInfo info = { checkfn, isForStmtFn, /*IsPreVisit*/false };
-  StmtCheckers.push_back(info);
+  CallbackLists::StmtCheckerInfo info = {checkfn, isForStmtFn,
+                                         /*IsPreVisit*/ false};
+  Lists->StmtCheckers.push_back(info);
 }
 
 void CheckerManager::_registerForPreObjCMessage(CheckObjCMessageFunc checkfn) {
-  PreObjCMessageCheckers.push_back(checkfn);
+  Lists->PreObjCMessageCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForObjCMessageNil(CheckObjCMessageFunc checkfn) {
-  ObjCMessageNilCheckers.push_back(checkfn);
+  Lists->ObjCMessageNilCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForPostObjCMessage(CheckObjCMessageFunc checkfn) {
-  PostObjCMessageCheckers.push_back(checkfn);
+  Lists->PostObjCMessageCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForPreCall(CheckCallFunc checkfn) {
-  PreCallCheckers.push_back(checkfn);
+  Lists->PreCallCheckers.push_back(checkfn);
 }
 void CheckerManager::_registerForPostCall(CheckCallFunc checkfn) {
-  PostCallCheckers.push_back(checkfn);
+  Lists->PostCallCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForLifetimeEnd(CheckLifetimeEndFunc checkfn) {
-  LifetimeEndCheckers.push_back(checkfn);
+  Lists->LifetimeEndCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForLocation(CheckLocationFunc checkfn) {
-  LocationCheckers.push_back(checkfn);
+  Lists->LocationCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForBind(CheckBindFunc checkfn) {
-  BindCheckers.push_back(checkfn);
+  Lists->BindCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForBlockEntrance(CheckBlockEntranceFunc checkfn) {
-  BlockEntranceCheckers.push_back(checkfn);
+  Lists->BlockEntranceCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForEndAnalysis(CheckEndAnalysisFunc checkfn) {
-  EndAnalysisCheckers.push_back(checkfn);
+  Lists->EndAnalysisCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForBeginFunction(CheckBeginFunctionFunc checkfn) {
-  BeginFunctionCheckers.push_back(checkfn);
+  Lists->BeginFunctionCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForEndFunction(CheckEndFunctionFunc checkfn) {
-  EndFunctionCheckers.push_back(checkfn);
+  Lists->EndFunctionCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForBranchCondition(
                                              CheckBranchConditionFunc checkfn) {
-  BranchConditionCheckers.push_back(checkfn);
+  Lists->BranchConditionCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForNewAllocator(CheckNewAllocatorFunc checkfn) {
-  NewAllocatorCheckers.push_back(checkfn);
+  Lists->NewAllocatorCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForLiveSymbols(CheckLiveSymbolsFunc checkfn) {
-  LiveSymbolsCheckers.push_back(checkfn);
+  Lists->LiveSymbolsCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForDeadSymbols(CheckDeadSymbolsFunc checkfn) {
-  DeadSymbolsCheckers.push_back(checkfn);
+  Lists->DeadSymbolsCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForRegionChanges(CheckRegionChangesFunc checkfn) {
-  RegionChangesCheckers.push_back(checkfn);
+  Lists->RegionChangesCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForPointerEscape(CheckPointerEscapeFunc checkfn){
-  PointerEscapeCheckers.push_back(checkfn);
+  Lists->PointerEscapeCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForConstPointerEscape(
                                           CheckPointerEscapeFunc checkfn) {
-  PointerEscapeCheckers.push_back(checkfn);
+  Lists->PointerEscapeCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForEvalAssume(EvalAssumeFunc checkfn) {
-  EvalAssumeCheckers.push_back(checkfn);
+  Lists->EvalAssumeCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForEvalCall(EvalCallFunc checkfn) {
-  EvalCallCheckers.push_back(checkfn);
+  Lists->EvalCallCheckers.push_back(checkfn);
 }
 
 void CheckerManager::_registerForEndOfTranslationUnit(
                                             CheckEndOfTranslationUnit checkfn) {
-  EndOfTranslationUnitCheckers.push_back(checkfn);
+  Lists->EndOfTranslationUnitCheckers.push_back(checkfn);
 }
 
 //===----------------------------------------------------------------------===//
 // Implementation details.
 //===----------------------------------------------------------------------===//
 
-const CheckerManager::CachedStmtCheckers &
-CheckerManager::getCachedStmtCheckersFor(const Stmt *S, bool isPreVisit) {
+const CheckerManager::CallbackLists::CachedStmtCheckers &
+CheckerManager::CallbackLists::getCachedStmtCheckersFor(const Stmt *S,
+                                                        bool isPreVisit) {
   assert(S);
 
   unsigned Key = (S->getStmtClass() << 1) | unsigned(isPreVisit);

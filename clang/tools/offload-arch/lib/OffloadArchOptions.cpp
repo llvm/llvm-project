@@ -11,12 +11,4 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "llvm/Support/CommandLine.h"
-
-using namespace llvm;
-
-// Mark all our options with this category.
-cl::OptionCategory OffloadArchCategory("offload-arch options");
-
-cl::opt<bool> Verbose("verbose", cl::desc("Enable verbose output"),
-                      cl::init(false), cl::cat(OffloadArchCategory));
+bool Verbose = false;

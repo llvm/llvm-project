@@ -22,12 +22,10 @@
 
 namespace llvm {
 class MCStreamer;
-class MCSymbolGOFF;
 class MachineFunction;
 class MachineInstr;
 class MachineOperand;
 class Module;
-class raw_ostream;
 
 class LLVM_LIBRARY_VISIBILITY SystemZXPLINKAsmPrinter
     : public SystemZAsmPrinter {
@@ -127,6 +125,7 @@ public:
   void emitFunctionBodyEnd() override;
   void emitStartOfAsmFile(Module &M) override;
   void emitGlobalAlias(const Module &M, const GlobalAlias &GA) override;
+  void emitGlobalVariable(const GlobalVariable *GV) override;
   const MCExpr *lowerConstant(const Constant *CV,
                               const Constant *BaseCV = nullptr,
                               uint64_t Offset = 0) override;

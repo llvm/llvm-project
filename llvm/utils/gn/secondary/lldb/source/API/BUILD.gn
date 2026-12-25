@@ -98,6 +98,7 @@ target(liblldb_type, "liblldb") {
     "SBSection.cpp",
     "SBSourceManager.cpp",
     "SBStatisticsOptions.cpp",
+    "SBStopReturnValue.cpp",
     "SBStream.cpp",
     "SBStringList.cpp",
     "SBStructuredData.cpp",

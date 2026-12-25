@@ -241,6 +241,7 @@ class WaitcntGeneratorPreGFX12 final : public WaitcntGenerator {
       WaitEventMaskForInstWithoutVscnt[AMDGPU::NUM_INST_CNTS] = {
           // LOAD_CNT
           HWEvents::VMEM_READ_ACCESS | HWEvents::VMEM_SAMPLER_READ_ACCESS |
+              HWEvents::VMEM_IMAGE_ACCESS | HWEvents::VMEM_FORMAT_ACCESS |
               HWEvents::VMEM_BVH_READ_ACCESS | HWEvents::VMEM_INV_ACCESS |
               HWEvents::VMEM_WRITE_ACCESS | HWEvents::SCRATCH_WRITE_ACCESS,
           // DS_CNT
@@ -259,6 +260,7 @@ class WaitcntGeneratorPreGFX12 final : public WaitcntGenerator {
       WaitEventMaskForInstWithVscnt[AMDGPU::NUM_INST_CNTS] = {
           // LOAD_CNT
           HWEvents::VMEM_READ_ACCESS | HWEvents::VMEM_SAMPLER_READ_ACCESS |
+              HWEvents::VMEM_IMAGE_ACCESS | HWEvents::VMEM_FORMAT_ACCESS |
               HWEvents::VMEM_BVH_READ_ACCESS | HWEvents::VMEM_INV_ACCESS,
           // DS_CNT
           HWEvents::SMEM_ACCESS | HWEvents::LDS_ACCESS | HWEvents::GDS_ACCESS |
@@ -298,19 +300,21 @@ protected:
   bool IsExpertMode;
   static constexpr const HWEvents
       WaitEventMaskForInstGFX12Plus[AMDGPU::NUM_INST_CNTS] = {
-          HWEvents::VMEM_READ_ACCESS | HWEvents::VMEM_INV_ACCESS,
+          HWEvents::VMEM_READ_ACCESS | HWEvents::VMEM_INV_ACCESS |
+              HWEvents::VMEM_IMAGE_ACCESS | HWEvents::VMEM_FORMAT_ACCESS,
           HWEvents::LDS_ACCESS | HWEvents::GDS_ACCESS,
           HWEvents::EXP_GPR_LOCK | HWEvents::GDS_GPR_LOCK |
               HWEvents::VMW_GPR_LOCK | HWEvents::EXP_PARAM_ACCESS |
               HWEvents::EXP_POS_ACCESS | HWEvents::EXP_LDS_ACCESS,
 
-          HWEvents::VMEM_WRITE_ACCESS | HWEvents::SCRATCH_WRITE_ACCESS,
+          HWEvents::VMEM_WRITE_ACCESS | HWEvents::SCRATCH_WRITE_ACCESS |
+              HWEvents::IMAGE_WRITE_ACCESS,
           HWEvents::VMEM_SAMPLER_READ_ACCESS,
           HWEvents::VMEM_BVH_READ_ACCESS,
 
           HWEvents::SMEM_ACCESS | HWEvents::SQ_MESSAGE | HWEvents::SCC_WRITE,
           HWEvents::VMEM_GROUP | HWEvents::SMEM_GROUP,
-          HWEvents::ASYNC_ACCESS,
+          HWEvents::ASYNC_WRITE | HWEvents::ASYNC_READ,
           HWEvents::TENSOR_ACCESS,
           HWEvents::VGPR_CSMACC_READ | HWEvents::VGPR_DPMACC_READ |
               HWEvents::VGPR_TRANS_READ | HWEvents::VGPR_XDL_READ,
@@ -659,6 +663,17 @@ public:
     }
   }
 
+  // Forget that the VGPR \p Reg is a source of a pending X_CNT operation.
+  void clearVGPRXcntScore(MCRegister Reg) {
+    for (MCRegUnit RU : regunits(Reg)) {
+      if (auto It = VMem.find(toVMEMID(RU)); It != VMem.end()) {
+        It->second.Scores[AMDGPU::X_CNT] = 0;
+        if (It->second.empty())
+          VMem.erase(It);
+      }
+    }
+  }
+
   void setStateOnFunctionEntryOrReturn() {
     setScoreUB(AMDGPU::STORE_CNT,
                getScoreUB(AMDGPU::STORE_CNT) + getLimit(AMDGPU::STORE_CNT));
@@ -765,7 +780,7 @@ private:
   unsigned LastFlatLoadCnt = 0;
   // Remember the last VMEM operation that increments xcnt but neither loadcnt
   // nor storecnt, such as a prefetch or an LDS-only FLAT. Async LDS DMA is
-  // excluded: it is covered by ASYNC_ACCESS instead.
+  // excluded: it is covered by ASYNC_READ | ASYNC_WRITE instead.
   unsigned LastXcntOnlyVmem = 0;
   // Remember the last GDS operation.
   unsigned LastGDS = 0;
@@ -1073,7 +1088,7 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
           // defs.
           assert(TRI.isVectorRegister(MRI, Op.getReg()));
           HWEvents VGPRContext =
-              AMDGPU::getSimplifiedVMEMEventsFor(Inst, Context->TII);
+              AMDGPU::getSimplifiedVMEMEventsFor(Inst, Context->ST);
           // If instruction can have Point Sample Accel applied, we have to flag
           // this with another potential dependency
           if (hasPointSampleAccel(Inst))
@@ -1376,12 +1391,14 @@ void WaitcntBrackets::simplifyXcnt(const AMDGPU::Waitcnt &CheckWait,
   if (CheckWait.get(AMDGPU::LOAD_CNT) != ~0u &&
       hasPendingEvent(HWEvents::VMEM_GROUP) &&
       !hasPendingEvent(AMDGPU::STORE_CNT) && !hasPendingXcntOnlyVmem() &&
-      !hasPendingEvent(HWEvents::ASYNC_ACCESS) &&
+      !hasPendingEvent(HWEvents::ASYNC_READ) &&
+      !hasPendingEvent(HWEvents::ASYNC_WRITE) &&
       CheckWait.get(AMDGPU::X_CNT) >= CheckWait.get(AMDGPU::LOAD_CNT))
     UpdateWait.set(AMDGPU::X_CNT, ~0u);
   // asynccnt==0 completes every async op, which also drains their xcnt.
   if (CheckWait.get(AMDGPU::ASYNC_CNT) == 0 &&
-      hasPendingEvent(HWEvents::ASYNC_ACCESS) &&
+      (hasPendingEvent(HWEvents::ASYNC_READ) ||
+       hasPendingEvent(HWEvents::ASYNC_WRITE)) &&
       !hasPendingNonAsyncXcnt(CheckWait))
     UpdateWait.set(AMDGPU::X_CNT, ~0u);
   simplifyWaitcnt(UpdateWait, AMDGPU::X_CNT);
@@ -1648,7 +1665,8 @@ void WaitcntBrackets::applyWaitcnt(AMDGPU::InstCounterType T, unsigned Count) {
   }
   if (T == AMDGPU::LOAD_CNT && hasPendingEvent(HWEvents::VMEM_GROUP) &&
       !hasPendingEvent(AMDGPU::STORE_CNT) && !hasPendingXcntOnlyVmem() &&
-      !hasPendingEvent(HWEvents::ASYNC_ACCESS)) {
+      !hasPendingEvent(HWEvents::ASYNC_READ) &&
+      !hasPendingEvent(HWEvents::ASYNC_WRITE)) {
     if (!hasMixedPendingEvents(AMDGPU::X_CNT))
       applyWaitcnt(AMDGPU::X_CNT, Count);
     else if (Count == 0)
@@ -1694,10 +1712,12 @@ bool WaitcntBrackets::counterOutOfOrder(AMDGPU::InstCounterType T) const {
       Events |= HWEvents::VMEM_READ_ACCESS;
     }
 
-    // GLOBAL_INV/BUFFER_INV complete in-order with VMEM_READ_ACCESS, so mixing
-    // VMEM_INV_ACCESS with other LOAD_CNT events does not cause out-of-order
-    // completion.
-    Events -= HWEvents::VMEM_INV_ACCESS;
+    // GLOBAL_INV/BUFFER_INV complete in-order with VMEM_READ_ACCESS, so treat
+    // them as VMEM_READ_ACCESS when checking for a mix of LOAD_CNT events.
+    if (Events & HWEvents::VMEM_INV_ACCESS) {
+      Events -= HWEvents::VMEM_INV_ACCESS;
+      Events |= HWEvents::VMEM_READ_ACCESS;
+    }
 
     return Events.size() > 1;
   }
@@ -1800,16 +1820,17 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
       }
       Wait = Wait.combined(OldWait);
 
-      // Merge consecutive waitcnt of the same type by erasing multiples.
-      if (WaitcntInstr) {
+      if (TrySimplify) {
+        // What a soft wait needs depends on the incoming state, which can
+        // still grow through a loop back edge. Keep it unchanged so later
+        // visits see the original request, let a hard wait carry what is
+        // needed now, and erase the soft wait once the fixpoint is reached.
+        DeferredErasures.insert(&II);
+      } else if (WaitcntInstr) {
+        // Merge consecutive waitcnt of the same type by erasing multiples.
         DeferredErasures.erase(&II);
         II.eraseFromParent();
         Modified = true;
-      } else if (!Wait.hasWaitExceptStoreCnt() && TrySimplify) {
-        // Might or might not be redundant, depending on if there's a loop
-        // carried dependency. Stash it away so we can erase it if nothing saves
-        // it.
-        DeferredErasures.insert(&II);
       } else {
         WaitcntInstr = &II;
         DeferredErasures.erase(&II);
@@ -1828,7 +1849,7 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
       // the callee eventually calls createNewWaitcnt on it. We test this
       // possibility in an articial MIR test since such a situation cannot be
       // recreated by running the memory legalizer.
-      II.eraseFromParent();
+      DeferredErasures.insert(&II);
     } else if (Opcode == AMDGPU::WAIT_ASYNCMARK) {
       unsigned N = static_cast<unsigned>(II.getOperand(0).getImm());
       LLVM_DEBUG(dbgs() << "Processing WAIT_ASYNCMARK: " << II << '\n';);
@@ -1846,13 +1867,13 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
       Wait.set(AMDGPU::STORE_CNT,
                std::min(Wait.get(AMDGPU::STORE_CNT), OldVSCnt));
 
-      if (WaitcntVsCntInstr) {
+      if (TrySimplify) {
+        // See the S_WAITCNT case above.
+        DeferredErasures.insert(&II);
+      } else if (WaitcntVsCntInstr) {
         DeferredErasures.erase(&II);
         II.eraseFromParent();
         Modified = true;
-      } else if (!Wait.hasWaitStoreCnt() && TrySimplify) {
-        // Loop-carried dependencies guard, see S_WAITCNT case above.
-        DeferredErasures.insert(&II);
       } else {
         WaitcntVsCntInstr = &II;
         DeferredErasures.erase(&II);
@@ -2615,7 +2636,7 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
           // might be applied.
           if (Op.isUse() || !updateVMCntOnly(MI) ||
               ScoreBrackets.hasDifferentVGPRPendingEvents(
-                  Reg, AMDGPU::getSimplifiedVMEMEventsFor(MI, TII)) ||
+                  Reg, AMDGPU::getSimplifiedVMEMEventsFor(MI, ST)) ||
               ScoreBrackets.hasPointSamplePendingVmemTypes(MI, Reg) ||
               !ST.hasVmemWriteVgprInOrder()) {
             ScoreBrackets.determineWaitForPhysReg(AMDGPU::LOAD_CNT, Reg, Wait,
@@ -2684,12 +2705,15 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
     Wait.set(AMDGPU::VA_VDST_WR, ~0u);
   }
 
-  // Since the translation for VMEM addresses occur in-order, we can apply the
-  // XCnt if the current instruction is of VMEM type and has a memory
-  // dependency with another VMEM instruction in flight.
+  // A VMEM instruction writes its results only after its own address
+  // translation, and translation is in order, so it needs no X_CNT wait for
+  // its defs and they stop being sources that an older instruction may still
+  // replay from. Issuing it does not translate the older instructions, so the
+  // rest of the X_CNT bracket stays.
   if (Wait.get(AMDGPU::X_CNT) != ~0u && isVmemAccess(MI)) {
-    ScoreBrackets.applyWaitcnt(Wait, AMDGPU::X_CNT);
     Wait.set(AMDGPU::X_CNT, ~0u);
+    for (const MachineOperand &Op : MI.defs())
+      ScoreBrackets.clearVGPRXcntScore(Op.getReg().asMCReg());
   }
 
   // When forcing emit, we need to skip terminators because that would break the
@@ -2838,7 +2862,8 @@ void SIInsertWaitcnts::updateEventWaitcntAfter(MachineInstr &Inst,
   } else if (TII.isFLAT(Inst)) {
     if (InstEvents.contains(HWEvents::VMEM_GROUP) &&
         !TII.mayAccessVMEMThroughFlat(Inst) &&
-        !InstEvents.contains(HWEvents::ASYNC_ACCESS))
+        !InstEvents.contains(HWEvents::ASYNC_READ) &&
+        !InstEvents.contains(HWEvents::ASYNC_WRITE))
       ScoreBrackets->setPendingXcntOnlyVmem();
 
     if (Inst.mayLoadOrStore() && TII.mayAccessVMEMThroughFlat(Inst) &&
@@ -3631,9 +3656,8 @@ bool SIInsertWaitcnts::run() {
 
     // TODO: Could insert earlier and schedule more liberally with operations
     // that only use caller preserved registers.
-    MachineBasicBlock::iterator I = EntryBB.begin();
-    while (I != EntryBB.end() && I->isMetaInstruction())
-      ++I;
+    MachineBasicBlock::iterator I =
+        skipMetaInstructionsForward(EntryBB.begin(), EntryBB.end());
 
     if (ST.hasExtendedWaitCounts()) {
       BuildMI(EntryBB, I, DebugLoc(), TII.get(AMDGPU::S_WAIT_LOADCNT_DSCNT))
@@ -3804,9 +3828,8 @@ bool SIInsertWaitcnts::run() {
     // and to allow calls between function with different expert scheduling
     // settings, disable it around calls and before returns.
 
-    MachineBasicBlock::iterator I = EntryBB.begin();
-    while (I != EntryBB.end() && I->isMetaInstruction())
-      ++I;
+    MachineBasicBlock::iterator I =
+        skipMetaInstructionsForward(EntryBB.begin(), EntryBB.end());
     setSchedulingMode(EntryBB, I, true);
 
     for (MachineInstr *MI : CallInsts) {

@@ -104,3 +104,14 @@ void bar(Deferred d) {
 
 #endif
 }
+
+#if __cplusplus >= 202002L
+namespace GH76415 {
+struct Any {
+  template <typename T>
+    requires __is_constructible(T, const T &)
+  operator T();
+};
+static_assert(__is_constructible(Any, const Any &), "");
+} // namespace GH76415
+#endif

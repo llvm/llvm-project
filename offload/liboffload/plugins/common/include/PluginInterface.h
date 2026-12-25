@@ -11,6 +11,7 @@
 #ifndef OFFLOAD_PLUGIN_COMMON_PLUGININTERFACE_H
 #define OFFLOAD_PLUGIN_COMMON_PLUGININTERFACE_H
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -689,12 +690,45 @@ public:
   }
 };
 
-/// Description of an allocation: owning device, kind, base address and size.
+/// Description of an allocation recorded inside of an AllocationRegistryTy.
 struct PluginAllocInfoTy {
   GenericDeviceTy *Device;
   ol_alloc_type_t Kind;
+  /// The address the allocation was returned at. [Base, Base + Size) is the
+  /// range handed to the user.
   void *Base;
   size_t Size;
+};
+
+/// Registry of the live allocations of a plugin context, keyed by base
+/// address.
+class AllocationRegistryTy {
+public:
+  /// Add the allocation of \p Size bytes of \p Kind memory at \p Ptr,
+  /// requested on \p Device. Must be called once per allocation, pooled or
+  /// not.
+  void add(void *Ptr, size_t Size, ol_alloc_type_t Kind,
+           GenericDeviceTy *Device);
+
+  /// Remove the allocation at \p Ptr and return it. Fails with NOT_FOUND when
+  /// \p Ptr is not the base of a live allocation. Must be called prior to the
+  /// actual deallocation, before an allocation on another thread has a chance
+  /// to reuse \p Ptr.
+  llvm::Expected<PluginAllocInfoTy> remove(void *Ptr);
+
+  /// Look up the live allocation containing \p Ptr, which may point anywhere
+  /// inside it. Fails with NOT_FOUND when there is none.
+  llvm::Expected<PluginAllocInfoTy> find(const void *Ptr) const;
+
+private:
+  struct EntryTy {
+    size_t Size;
+    ol_alloc_type_t Kind;
+    GenericDeviceTy *Device;
+  };
+
+  std::map<void *, EntryTy, std::less<>> Allocs;
+  mutable std::mutex Mutex;
 };
 
 /// Memory manager that allocates through a plugin context, so that pooled
@@ -749,36 +783,21 @@ struct PluginContextTy {
   allocateImpl(GenericDeviceTy &Device, int64_t Size, ol_alloc_type_t Kind,
                size_t Alignment, GenericProfilerTy *ProfilerPtr = nullptr);
 
-  /// Free a pointer returned by allocate; resolves owner/kind via
-  /// getAllocInfo. Requires a non-empty device set, so this is only valid on
-  /// user-created contexts (not on the per-plugin default context, which
-  /// carries no devices).
+  /// Free an allocation made through allocate. \p Ptr must be the address the
+  /// allocation was returned at; returns NOT_FOUND when it is not that of a
+  /// live allocation of this context.
   llvm::Error deallocate(void *Ptr, GenericProfilerTy *ProfilerPtr = nullptr);
-
-  /// Free a pointer when the caller already knows the owning device and kind.
-  llvm::Error deallocate(GenericDeviceTy &Device, void *Ptr,
-                         ol_alloc_type_t Kind,
-                         GenericProfilerTy *ProfilerPtr = nullptr);
 
   /// Serve the deallocation requested through deallocate.
   virtual llvm::Error deallocateImpl(GenericDeviceTy &Device, void *Ptr,
                                      ol_alloc_type_t Kind,
                                      GenericProfilerTy *ProfilerPtr = nullptr);
 
-  /// Record that \p Ptr is a live allocation of \p Size bytes of \p Kind
-  /// memory on \p Device. Called once per allocation served through allocate,
-  /// pooled or not, so that an implementation's registry tracks what the user
-  /// asked for and not how it was served.
-  virtual void trackAllocation(GenericDeviceTy &Device, void *Ptr, int64_t Size,
-                               ol_alloc_type_t Kind) {}
-
-  /// Record that \p Ptr is no longer live. Called before the deallocation is
-  /// served, as serving it may hand \p Ptr back out to another thread.
-  virtual void untrackAllocation(void *Ptr) {}
-
-  /// Look up the allocation containing Ptr. Returns NOT_FOUND when Ptr is not
-  /// known to this context. Only valid on user-created contexts.
-  virtual llvm::Expected<PluginAllocInfoTy> getAllocInfo(const void *Ptr) = 0;
+  /// Look up the allocation containing \p Ptr, which may
+  /// point anywhere inside it. Returns NOT_FOUND when there is none.
+  llvm::Expected<PluginAllocInfoTy> getAllocInfo(const void *Ptr) const {
+    return AllocsRegistry.find(Ptr);
+  }
 
   /// Return the backend-native handle of this context, reinterpreted as a
   /// void pointer.
@@ -814,6 +833,9 @@ private:
       DeviceMemoryManagers;
   MemoryPoolTy HostMemoryManager;
   std::mutex MemoryManagersMutex;
+
+  /// The live allocations of this context.
+  AllocationRegistryTy AllocsRegistry;
 };
 
 /// Class implementing common functionalities of offload devices. Each plugin
@@ -1104,6 +1126,16 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   virtual Error waitEventImpl(void *EventPtr,
                               AsyncInfoWrapperTy &AsyncInfoWrapper) = 0;
 
+  /// Wait for a set of events to finish.
+  Error waitEvents(llvm::ArrayRef<void *> Events, __tgt_async_info *AsyncInfo);
+  virtual Error waitEventsImpl(llvm::ArrayRef<void *> Events,
+                               AsyncInfoWrapperTy &AsyncInfoWrapper) {
+    for (void *EventPtr : Events)
+      if (auto Err = waitEventImpl(EventPtr, AsyncInfoWrapper))
+        return Err;
+    return Plugin::success();
+  }
+
   /// Check if the event enqueued to AsyncInfo is complete
   Expected<bool> isEventComplete(void *Event, __tgt_async_info *AsyncInfo);
   virtual Expected<bool>
@@ -1173,6 +1205,7 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   virtual uint64_t getMaxDirectWriteSize() const { return 0; }
 
   /// Get the RPC server running on this device.
+  /// Null until an image that uses RPC is loaded.
   RPCServerTy *getRPCServer() const { return RPCServer; }
 
   /// The number of parallel RPC ports to use on the device. In general, this
@@ -1300,6 +1333,12 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   /// deallocated by the allocator.
   llvm::SmallVector<DeviceImageTy *> LoadedImages;
 
+  /// Protects LoadedImages.
+  std::mutex LoadedImagesMutex;
+
+  /// Id of the next loaded image.
+  std::atomic<int32_t> NextImageId = 0;
+
   /// Per device setting of MemoryManager's Threshold
   virtual size_t getMemoryManagerSizeThreshold() { return 0; }
 
@@ -1364,7 +1403,7 @@ protected:
 
   /// A pointer to an RPC server instance attached to this device if present.
   /// This is used to run the RPC server during task synchronization.
-  RPCServerTy *RPCServer;
+  std::atomic<RPCServerTy *> RPCServer;
 
   /// The total per-block native shared memory that a kernel may use.
   size_t MaxBlockSharedMemSize = 0;
@@ -1429,12 +1468,14 @@ struct GenericPluginTy {
 
   /// Allocate a structure using the internal allocator.
   template <typename Ty> Ty *allocate() {
+    std::lock_guard<std::mutex> Lock(AllocatorMutex);
     return reinterpret_cast<Ty *>(Allocator.Allocate(sizeof(Ty), alignof(Ty)));
   }
 
   /// Destroy and deallocate a structure allocated with the internal allocator.
   template <typename Ty> void free(Ty *Mem) {
     Mem->~Ty();
+    std::lock_guard<std::mutex> Lock(AllocatorMutex);
     Allocator.Deallocate(Mem);
   }
 
@@ -1552,6 +1593,9 @@ private:
 
   /// Internal allocator for different structures.
   BumpPtrAllocator Allocator;
+
+  /// Protects Allocator.
+  std::mutex AllocatorMutex;
 
   /// The JIT engine shared by all devices connected to this plugin.
   JITEngine JIT;

@@ -16,6 +16,7 @@
 #include "clang/AST/DynamicRecursiveASTVisitor.h"
 #include "clang/AST/ParentMap.h"
 #include "clang/Analysis/Analyses/LiveVariables.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/Lex/Lexer.h"
 #include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugReporter.h"
@@ -126,6 +127,16 @@ public:
                         BugReporter &BR) const;
 };
 
+// The object referenced by a variable with the precise lifetime attribute
+// stays alive until the end of the enclosing scope instead of being released
+// early, so the checker should not consider its store dead.
+bool isIntentionallyUnused(const VarDecl *VD, const ASTContext &Ctx) {
+  // FIXME: Extend the function with the `BlocksAttr`.
+  return !(VD->hasAttr<UnusedAttr>() ||
+           VD->hasAttr<ObjCPreciseLifetimeAttr>() ||
+           VD->isPlaceholderVar(Ctx.getLangOpts()));
+}
+
 class DeadStoreObs : public LiveVariables::Observer {
   const CFG &cfg;
   ASTContext &Ctx;
@@ -190,7 +201,7 @@ public:
 
   void Report(const VarDecl *V, DeadStoreKind dsk,
               PathDiagnosticLocation L, SourceRange R) {
-    if (Escaped.count(V))
+    if (Escaped.contains(V))
       return;
 
     // Compute reachable blocks within the CFG for trivial cases
@@ -272,10 +283,8 @@ public:
     if (VD->getType()->getAs<ReferenceType>())
       return;
 
-    if (!isLive(Live, VD) &&
-        !(VD->hasAttr<UnusedAttr>() || VD->hasAttr<BlocksAttr>() ||
-          VD->hasAttr<ObjCPreciseLifetimeAttr>())) {
-
+    if (!(isLive(Live, VD) || VD->hasAttr<BlocksAttr>()) &&
+        isIntentionallyUnused(VD, Ctx)) {
       PathDiagnosticLocation ExLoc =
         PathDiagnosticLocation::createBegin(Ex, BR.getSourceManager(), AC);
       Report(VD, dsk, ExLoc, Val->getSourceRange());
@@ -397,10 +406,9 @@ public:
 
             // A dead initialization is a variable that is dead after it
             // is initialized.  We don't flag warnings for those variables
-            // marked 'unused' or 'objc_precise_lifetime'.
-            if (!isLive(Live, V) &&
-                !V->hasAttr<UnusedAttr>() &&
-                !V->hasAttr<ObjCPreciseLifetimeAttr>()) {
+            // marked 'unused' or 'objc_precise_lifetime', or for
+            // placeholder variables.
+            if (!isLive(Live, V) && isIntentionallyUnused(V, Ctx)) {
               // Special case: check for initializations with constants.
               //
               //  e.g. : int x = 0;

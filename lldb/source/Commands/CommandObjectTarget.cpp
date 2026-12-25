@@ -869,7 +869,7 @@ public:
   ~CommandObjectTargetVariable() override = default;
 
   void DumpValueObject(Stream &s, VariableSP &var_sp, ValueObjectSP &valobj_sp,
-                       const char *root_name) {
+                       llvm::StringRef root_name) {
     DumpValueObjectOptions options(m_varobj_options.GetAsDumpOptions());
 
     if (!valobj_sp->GetTargetSP()->GetDisplayRuntimeSupportValues() &&
@@ -917,7 +917,7 @@ public:
     if (format != eFormatDefault)
       options.SetFormat(format);
 
-    options.SetRootValueObjectName(root_name);
+    options.SetRootValueObjectName(root_name.str());
 
     if (llvm::Error error = valobj_sp->Dump(s, options))
       s << "error: " << toString(std::move(error));
@@ -962,7 +962,7 @@ protected:
 
       if (valobj_sp) {
         result.GetValueObjectList().Append(valobj_sp);
-        DumpValueObject(s, var_sp, valobj_sp, var_sp->GetName().GetCString());
+        DumpValueObject(s, var_sp, valobj_sp, var_sp->GetName());
       }
     }
   }
@@ -1012,8 +1012,7 @@ protected:
 
               if (valobj_sp)
                 DumpValueObject(result.GetOutputStream(), var_sp, valobj_sp,
-                                use_var_name ? var_sp->GetName().GetCString()
-                                             : arg.c_str());
+                                use_var_name ? var_sp->GetName() : arg.ref());
             }
           }
         }
@@ -1794,9 +1793,8 @@ static size_t LookupFunctionInModule(CommandInterpreter &interpreter,
       RegularExpression function_name_regex((llvm::StringRef(name)));
       module->FindFunctions(function_name_regex, options, sc_list);
     } else {
-      ConstString function_name(name);
-      module->FindFunctions(function_name, CompilerDeclContext(),
-                            eFunctionNameTypeAuto, options, sc_list);
+      module->FindFunctions(name, CompilerDeclContext(), eFunctionNameTypeAuto,
+                            options, sc_list);
     }
     num_matches = sc_list.GetSize();
     if (num_matches) {
@@ -1852,8 +1850,7 @@ static size_t LookupTypeInModule(Target *target,
       TypeSP typedefed_type_sp(typedef_type_sp->GetTypedefType());
       while (typedefed_type_sp) {
         strm.EOL();
-        strm.Printf("     typedef '%s': ",
-                    typedef_type_sp->GetName().GetCString());
+        strm.Printf("     typedef '%s': ", typedef_type_sp->GetName().c_str());
         typedefed_type_sp->GetFullCompilerType();
         typedefed_type_sp->GetDescription(&strm, eDescriptionLevelFull, true,
                                           target);
@@ -1896,8 +1893,7 @@ static size_t LookupTypeHere(Target *target, CommandInterpreter &interpreter,
     TypeSP typedefed_type_sp(typedef_type_sp->GetTypedefType());
     while (typedefed_type_sp) {
       strm.EOL();
-      strm.Printf("     typedef '%s': ",
-                  typedef_type_sp->GetName().GetCString());
+      strm.Printf("     typedef '%s': ", typedef_type_sp->GetName().c_str());
       typedefed_type_sp->GetFullCompilerType();
       typedefed_type_sp->GetDescription(&strm, eDescriptionLevelFull, true,
                                         target);

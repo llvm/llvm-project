@@ -10,8 +10,13 @@
 #define MLIR_DIALECT_OPENACC_OPENACCUTILS_H_
 
 #include "mlir/Dialect/OpenACC/OpenACC.h"
+#include "mlir/Dialect/Utils/StaticValueUtils.h"
+#include "mlir/IR/Builders.h"
+#include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/Diagnostics.h"
+#include "mlir/IR/Location.h"
 #include "mlir/IR/Remarks.h"
+#include "mlir/IR/ValueRange.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/Twine.h"
@@ -22,7 +27,6 @@ namespace mlir {
 class DominanceInfo;
 class PostDominanceInfo;
 namespace acc {
-
 /// Used to obtain the enclosing compute construct operation that contains
 /// the provided `region`. Returns nullptr if no compute construct operation
 /// is found. The returned operation is one of types defined by
@@ -80,6 +84,17 @@ llvm::StringLiteral getVarNamePlaceholder();
 /// Get the recipe name for a given recipe kind and type.
 /// Returns an empty string if not possible to generate a recipe name.
 std::string getRecipeName(mlir::acc::RecipeKind kind, mlir::Type type);
+
+/// Returns the firstprivate recipe named \p recipeName in \p module. When none
+/// exists, creates one at the start of \p module and populates it from \p var.
+/// \p varName names the allocation in the init region. \p bounds are the
+/// subscripts of an array section. Returns nullopt when \p var cannot be
+/// privatized.
+std::optional<mlir::acc::FirstprivateRecipeOp>
+getOrCreateFirstprivateRecipe(mlir::OpBuilder &builder, mlir::Location loc,
+                              mlir::ModuleOp module, llvm::StringRef recipeName,
+                              mlir::Value var, llvm::StringRef varName = "",
+                              mlir::ValueRange bounds = {});
 
 // Get the base entity from partial entity access. This is used for getting
 // the base `struct` from an operation that only accesses a field or the
@@ -192,6 +207,34 @@ emitRemark(mlir::Operation *op, const llvm::Twine &message,
       category);
 }
 
+/// Follow `arith.index_cast` and `arith.index_castui` to the value being cast.
+inline mlir::Value stripIndexCasts(mlir::Value value) {
+  while (mlir::isa_and_nonnull<arith::IndexCastOp, arith::IndexCastUIOp>(
+      value.getDefiningOp()))
+    value = value.getDefiningOp()->getOperand(0);
+  return value;
+}
+
+/// Return true when every gang, worker, and vector size on `op` is the
+/// constant 1.
+template <typename ComputeOpT>
+bool isGangWorkerVectorAllOne(ComputeOpT op) {
+  auto numGangs = op.getNumGangsValues();
+  if (numGangs.empty())
+    return false;
+  for (mlir::Value gangSize : numGangs) {
+    if (!mlir::isConstantIntValue(stripIndexCasts(gangSize), 1))
+      return false;
+  }
+  mlir::Value numWorkers = op.getNumWorkersValue();
+  if (!numWorkers)
+    return false;
+  mlir::Value vectorLength = op.getVectorLengthValue();
+  if (!vectorLength)
+    return false;
+  return mlir::isConstantIntValue(stripIndexCasts(numWorkers), 1) &&
+         mlir::isConstantIntValue(stripIndexCasts(vectorLength), 1);
+}
 } // namespace acc
 } // namespace mlir
 

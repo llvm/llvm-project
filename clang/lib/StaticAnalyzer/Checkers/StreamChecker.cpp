@@ -812,14 +812,13 @@ protected:
     using namespace clang::ast_matchers;
 
     auto Matches = match(findAll(callExpr().bind("call")), *Body, ACtx);
-    for (BoundNodes Match : Matches) {
-      if (const auto *Call = Match.getNodeAs<CallExpr>("call"))
-        if (isClosingCallAsWritten(*Call))
-          return true;
-    }
+    auto IsClosingCallAsWritten = [this](const BoundNodes &Match) {
+      const auto *Call = Match.getNodeAs<CallExpr>("call");
+      return Call && isClosingCallAsWritten(*Call);
+    };
     // TODO: Ownership might change with an attempt to store stream object, not
     // only through closing it. Check for attempted stores as well.
-    return false;
+    return llvm::any_of(Matches, IsClosingCallAsWritten);
   }
 
   bool hasResourceStateChanged(ProgramStateRef CallEnterState,
@@ -900,10 +899,10 @@ escapeByStartIndexAndCount(ProgramStateRef State, const CallEvent &Call,
     EscapingVals.push_back(loc::MemRegionVal(Element));
     ITraits.setTrait(Element, DoNotInvalidateSuperRegion);
   }
-  return State->invalidateRegions(
-      EscapingVals, Call.getCFGElementRef(), BlockCount, SF,
-      /*CausesPointerEscape=*/false,
-      /*InvalidatedSymbols=*/nullptr, &Call, &ITraits);
+  return State->invalidateRegions(EscapingVals, SF,
+                                  /*CausesPointerEscape=*/false,
+                                  /*InvalidatedSymbols=*/nullptr, &Call,
+                                  &ITraits);
 }
 
 static ProgramStateRef escapeArgs(ProgramStateRef State, CheckerContext &C,
@@ -911,8 +910,7 @@ static ProgramStateRef escapeArgs(ProgramStateRef State, CheckerContext &C,
                                   ArrayRef<unsigned int> EscapingArgs) {
   auto GetArgSVal = [&Call](int Idx) { return Call.getArgSVal(Idx); };
   auto EscapingVals = to_vector(map_range(EscapingArgs, GetArgSVal));
-  State = State->invalidateRegions(EscapingVals, Call.getCFGElementRef(),
-                                   C.blockCount(), C.getStackFrame(),
+  State = State->invalidateRegions(EscapingVals, C.getStackFrame(),
                                    /*CausesPointerEscape=*/false,
                                    /*InvalidatedSymbols=*/nullptr);
   return State;
@@ -1440,9 +1438,7 @@ void StreamChecker::evalFscanf(const FnDescription *Desc, const CallEvent &Call,
 
     if (auto const *Callee = Call.getCalleeIdentifier();
         !Callee || Callee->getName() != "vfscanf") {
-      SmallVector<unsigned int> EscArgs;
-      for (auto EscArg : llvm::seq(2u, Call.getNumArgs()))
-        EscArgs.push_back(EscArg);
+      auto EscArgs = llvm::to_vector(llvm::seq(2u, Call.getNumArgs()));
       StateNotFailed = escapeArgs(StateNotFailed, C, Call, EscArgs);
     }
 

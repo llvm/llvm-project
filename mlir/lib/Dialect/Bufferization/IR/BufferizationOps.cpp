@@ -66,10 +66,8 @@ FailureOr<Value> mlir::bufferization::castOrReallocMemRefValue(
   // ensure that we only generate casts that always succeed at runtime, we check
   // a few extra conditions in `isGuaranteedCastCompatible`.
   if (memref::CastOp::areCastCompatible(srcType, destType) &&
-      isGuaranteedCastCompatible(srcType, destType)) {
-    Value casted = *options.castFn(b, value.getLoc(), destType, value);
-    return casted;
-  }
+      isGuaranteedCastCompatible(srcType, destType))
+    return options.castFn(b, value.getLoc(), destType, value);
 
   auto loc = value.getLoc();
   SmallVector<Value, 4> dynamicOperands;
@@ -252,7 +250,7 @@ struct ReplaceStaticShapeDims : OpRewritePattern<AllocTensorOp> {
       if (matchPattern(value, m_ConstantInt(&intVal))) {
         int64_t dim = intVal.getSExtValue();
         if (dim >= 0)
-          newShape[i] = intVal.getSExtValue();
+          newShape[i] = dim;
         else
           newDynamicSizes.push_back(value);
       } else {
@@ -263,8 +261,10 @@ struct ReplaceStaticShapeDims : OpRewritePattern<AllocTensorOp> {
         newShape, type.getElementType(), type.getEncoding());
     if (newType == type)
       return failure();
-    auto newOp = AllocTensorOp::create(rewriter, op.getLoc(), newType,
-                                       newDynamicSizes, /*copy=*/Value());
+
+    auto newOp = AllocTensorOp::create(
+        rewriter, op.getLoc(), newType, newDynamicSizes, /*copy=*/Value(),
+        op.getSizeHint(), op.getMemorySpaceAttr());
     rewriter.replaceOpWithNewOp<tensor::CastOp>(op, type, newOp);
     return success();
   }
@@ -411,107 +411,6 @@ Value AllocTensorOp::getDynamicSize(OpBuilder &b, unsigned idx) {
   if (getCopy())
     return tensor::DimOp::create(b, getLoc(), getCopy(), idx);
   return getOperand(getIndexOfDynamicSize(idx));
-}
-
-//===----------------------------------------------------------------------===//
-// CloneOp
-//===----------------------------------------------------------------------===//
-
-OpFoldResult CloneOp::fold(FoldAdaptor adaptor) {
-  return succeeded(memref::foldMemRefCast(*this)) ? getResult() : Value();
-}
-
-namespace {
-
-/// Merge the clone and its source (by converting the clone to a cast) when
-/// possible.
-struct SimplifyClones : public OpRewritePattern<CloneOp> {
-  using OpRewritePattern<CloneOp>::OpRewritePattern;
-
-  LogicalResult matchAndRewrite(CloneOp cloneOp,
-                                PatternRewriter &rewriter) const override {
-    if (cloneOp.use_empty()) {
-      rewriter.eraseOp(cloneOp);
-      return success();
-    }
-
-    Value source = cloneOp.getInput();
-    if (source.getType() != cloneOp.getType() &&
-        !memref::CastOp::areCastCompatible({source.getType()},
-                                           {cloneOp.getType()}))
-      return failure();
-
-    // Aims to find the dealloc op for the canonical source
-    // which otherwise could prevent removal of unnecessary allocs.
-    Value canonicalSource = source;
-    while (auto iface = dyn_cast_or_null<ViewLikeOpInterface>(
-               canonicalSource.getDefiningOp())) {
-      if (canonicalSource != iface.getViewDest()) {
-        break;
-      }
-      canonicalSource = iface.getViewSource();
-    }
-
-    std::optional<Operation *> maybeCloneDeallocOp =
-        memref::findDealloc(cloneOp.getOutput());
-    // Skip if either of them has > 1 deallocate operations.
-    if (!maybeCloneDeallocOp.has_value())
-      return failure();
-    std::optional<Operation *> maybeSourceDeallocOp =
-        memref::findDealloc(canonicalSource);
-    if (!maybeSourceDeallocOp.has_value())
-      return failure();
-    Operation *cloneDeallocOp = *maybeCloneDeallocOp;
-    Operation *sourceDeallocOp = *maybeSourceDeallocOp;
-
-    // If both are deallocated in the same block, their in-block lifetimes
-    // might not fully overlap, so we cannot decide which one to drop.
-    if (cloneDeallocOp && sourceDeallocOp &&
-        cloneDeallocOp->getBlock() == sourceDeallocOp->getBlock())
-      return failure();
-
-    Block *currentBlock = cloneOp->getBlock();
-    Operation *redundantDealloc = nullptr;
-    if (cloneDeallocOp && cloneDeallocOp->getBlock() == currentBlock) {
-      redundantDealloc = cloneDeallocOp;
-    } else if (sourceDeallocOp && sourceDeallocOp->getBlock() == currentBlock) {
-      redundantDealloc = sourceDeallocOp;
-    }
-
-    if (!redundantDealloc)
-      return failure();
-
-    // Safety check that there are no other deallocations inbetween
-    // cloneOp and redundantDealloc, as otherwise we might deallocate an alias
-    // of source before the uses of the clone. With alias information, we could
-    // restrict this to only fail of the dealloc's operand is an alias
-    // of the source.
-    for (Operation *pos = cloneOp->getNextNode(); pos != redundantDealloc;
-         pos = pos->getNextNode()) {
-      // Bail if we run out of operations while looking for a deallocation op.
-      if (!pos)
-        return failure();
-      auto effectInterface = dyn_cast<MemoryEffectOpInterface>(pos);
-      if (!effectInterface)
-        continue;
-      if (effectInterface.hasEffect<MemoryEffects::Free>())
-        return failure();
-    }
-
-    if (source.getType() != cloneOp.getType())
-      source = memref::CastOp::create(rewriter, cloneOp.getLoc(),
-                                      cloneOp.getType(), source);
-    rewriter.replaceOp(cloneOp, source);
-    rewriter.eraseOp(redundantDealloc);
-    return success();
-  }
-};
-
-} // namespace
-
-void CloneOp::getCanonicalizationPatterns(RewritePatternSet &results,
-                                          MLIRContext *context) {
-  results.add<SimplifyClones>(context);
 }
 
 //===----------------------------------------------------------------------===//
@@ -771,18 +670,6 @@ void ToBufferOp::getCanonicalizationPatterns(RewritePatternSet &results,
                                              MLIRContext *context) {
   results.add<DimOfCastOp, LoadOfToBuffer, ToBufferOfCast,
               ToBufferToTensorFolding>(context);
-}
-
-std::optional<Operation *> CloneOp::buildDealloc(OpBuilder &builder,
-                                                 Value alloc) {
-  if (!isa<BaseMemRefType>(alloc.getType()))
-    return std::nullopt;
-  return memref::DeallocOp::create(builder, alloc.getLoc(), alloc)
-      .getOperation();
-}
-
-std::optional<Value> CloneOp::buildClone(OpBuilder &builder, Value alloc) {
-  return CloneOp::create(builder, alloc.getLoc(), alloc).getResult();
 }
 
 //===----------------------------------------------------------------------===//

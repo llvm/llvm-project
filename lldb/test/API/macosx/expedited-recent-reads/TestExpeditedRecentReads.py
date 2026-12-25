@@ -6,6 +6,9 @@ The value under test lives on the heap, so a read served without a packet at the
 second stop can only come from the recent-reads expedite.  Disabling lldb's
 memory cache brings the read back, which shows the saving comes from the seeded
 cache rather than from lldb not asking.
+
+Reads of at most 8 bytes are sent in the stop reply instead, and do not take
+slots in the ring of recent reads.
 """
 
 import os
@@ -42,7 +45,7 @@ class TestExpeditedRecentReads(TestBase):
         self.build()
         logfile = self.packet_log("stack-reads-packets")
 
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "break here", lldb.SBFileSpec("main.c")
         )
         self.runCmd("settings set target.process.disable-memory-cache false")
@@ -67,6 +70,105 @@ class TestExpeditedRecentReads(TestBase):
             "elements [0x%x,0x%x); reads: %s"
             % (stack_addr, stack_addr + stack_size, self.describe(second)),
         )
+
+    @requireDarwin
+    def test_short_read_expedited_in_the_stop_reply(self):
+        """An 8-byte read at one stop is in the next stop reply, so the next
+        stop reads it without a packet."""
+        self.build()
+        logfile = self.packet_log("short-read-packets")
+
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
+            self, "break here", lldb.SBFileSpec("main.c")
+        )
+        addr = self.distant_address(thread, 40)
+        self.read_uncached(process, [addr])
+
+        self.runCmd("process plugin packet send StartShortContinue", check=False)
+        process.Continue()
+        self.assertState(process.GetState(), lldb.eStateStopped)
+        self.runCmd("process plugin packet send EndShortContinue", check=False)
+
+        lldbutil.require_qsupported_capability(self, "ExpediteShortReads+")
+        stop_replies = [
+            body
+            for direction, body in parse_packet_log(
+                self.window_between_markers(logfile, "ShortContinue").splitlines()
+            )
+            if direction == PacketDirection.RECV and body.startswith("T")
+        ]
+        self.assertTrue(
+            any("memory:0x%x=" % addr in body for body in stop_replies),
+            "no stop reply expedites the 8 bytes at 0x%x" % addr,
+        )
+
+        self.runCmd("process plugin packet send StartShortSecondStop", check=False)
+        error = lldb.SBError()
+        process.ReadMemory(addr, 8, error)
+        self.assertSuccess(error)
+        self.runCmd("process plugin packet send EndShortSecondStop", check=False)
+        second = self.ranges_between_markers(logfile, "ShortSecondStop")
+        self.assertEqual(
+            self.covering(second, addr, 8),
+            [],
+            "the second stop should read no memory covering [0x%x,0x%x); reads: %s"
+            % (addr, addr + 8, self.describe(second)),
+        )
+
+    @requireDarwin
+    def test_short_reads_keep_the_recent_reads(self):
+        """More 8-byte reads than the ring has slots do not push out the heap
+        buffer read before them."""
+        self.build()
+        logfile = self.packet_log("short-reads-ring-packets")
+
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
+            self, "break here", lldb.SBFileSpec("main.c")
+        )
+        self.runCmd("settings set target.process.disable-memory-cache false")
+
+        heap_addr, heap_size = self.heap_range(thread)
+        first = self.examine_heap(logfile, thread, "FirstRingStop")
+        self.assertNotEqual(
+            self.covering(first, heap_addr, heap_size),
+            [],
+            "the first stop should read the heap buffer from the stub; reads: %s"
+            % self.describe(first),
+        )
+        self.read_uncached(
+            process, [self.distant_address(thread, i) for i in range(40, 60)]
+        )
+
+        process.Continue()
+        self.assertState(process.GetState(), lldb.eStateStopped)
+        thread = process.GetSelectedThread()
+
+        second = self.examine_heap(logfile, thread, "SecondRingStop")
+        lldbutil.require_qsupported_capability(self, "ExpediteShortReads+")
+        self.assertEqual(
+            self.covering(second, heap_addr, heap_size),
+            [],
+            "the second stop should read no memory covering the heap buffer "
+            "[0x%x,0x%x); reads: %s"
+            % (heap_addr, heap_addr + heap_size, self.describe(second)),
+        )
+
+    @staticmethod
+    def distant_address(thread, index):
+        """The address of distant[index], far below the stack that the stop
+        reply and jThreadsInfo expedite for frame 0."""
+        local = thread.GetFrameAtIndex(0).FindVariable("distant")
+        return local.GetChildAtIndex(index).GetLoadAddress()
+
+    def read_uncached(self, process, addresses):
+        """Read 8 bytes at each address with lldb's memory cache off, so each
+        read is one 8-byte packet."""
+        self.runCmd("settings set target.process.disable-memory-cache true")
+        error = lldb.SBError()
+        for addr in addresses:
+            process.ReadMemory(addr, 8, error)
+            self.assertSuccess(error)
+        self.runCmd("settings set target.process.disable-memory-cache false")
 
     def packet_log(self, name):
         """Enable packet logging to a scratch file, removed on teardown."""
@@ -112,7 +214,7 @@ class TestExpeditedRecentReads(TestBase):
         suffix = "nocache" if disable_memory_cache else "cached"
         logfile = self.packet_log("heap-reads-%s-packets" % suffix)
 
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "break here", lldb.SBFileSpec("main.c")
         )
         self.runCmd(
@@ -181,13 +283,17 @@ class TestExpeditedRecentReads(TestBase):
         self.runCmd("process plugin packet send End%s" % marker, check=False)
         return self.ranges_between_markers(logfile, marker)
 
-    def ranges_between_markers(self, logfile, marker):
-        """The memory ranges requested between the two marker packets."""
+    def window_between_markers(self, logfile, marker):
+        """The packet log text between the two marker packets."""
         self.assertTrue(os.path.exists(logfile), "packet log was created")
         log_text = open(logfile).read()
         self.assertIn("Start%s" % marker, log_text, "start marker not logged")
         self.assertIn("End%s" % marker, log_text, "end marker not logged")
-        window = log_text.split("Start%s" % marker, 1)[-1].split("End%s" % marker, 1)[0]
+        return log_text.split("Start%s" % marker, 1)[-1].split("End%s" % marker, 1)[0]
+
+    def ranges_between_markers(self, logfile, marker):
+        """The memory ranges requested between the two marker packets."""
+        window = self.window_between_markers(logfile, marker)
 
         ranges = []
         for direction, body in parse_packet_log(window.splitlines()):

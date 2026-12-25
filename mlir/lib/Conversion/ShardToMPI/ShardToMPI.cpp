@@ -41,10 +41,8 @@
 
 #define DEBUG_TYPE "shard-to-mpi"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTSHARDTOMPIPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace shard;
@@ -804,8 +802,8 @@ struct ConvertAllGatherOp : public CommOpPattern<AllGatherOp> {
             "Result and input shapes must match along non-gather axes.");
     if (inputDimOnAxis == 0)
       return op.emitError("Input size along the gather axis must be non-zero.");
-    if (inputDimOnAxis == 1) {
-      assert(outputDimOnAxis == inputDimOnAxis);
+    if (ShapedType::isStatic(inputDimOnAxis) &&
+        inputDimOnAxis == outputDimOnAxis) {
       rewriter.replaceOp(op, adaptor.getInput());
       return success();
     }

@@ -99,6 +99,8 @@ StringRef Triple::getArchTypeName(ArchType Kind) {
     return "nvptx64";
   case nvptx:
     return "nvptx";
+  case pisa:
+    return "pisa";
   case ppc64:
     return "powerpc64";
   case ppc64le:
@@ -141,6 +143,8 @@ StringRef Triple::getArchTypeName(ArchType Kind) {
     return "spirv64";
   case systemz:
     return "s390x";
+  case systemz32:
+    return "s390";
   case tce:
     return "tce";
   case tcele:
@@ -316,6 +320,7 @@ StringRef Triple::getArchTypePrefix(ArchType Kind) {
     return "sparc";
 
   case systemz:
+  case systemz32:
     return "s390";
 
   case x86:
@@ -372,6 +377,9 @@ StringRef Triple::getArchTypePrefix(ArchType Kind) {
   case loongarch32:
   case loongarch64:
     return "loongarch";
+
+  case pisa:
+    return "pisa";
 
   case dxil:
     return "dx";
@@ -497,7 +505,9 @@ Triple::ArchType Triple::getArchTypeForLLVMName(StringRef Name) {
       .Case("sparcel", sparcel)
       .Case("sparcv9", sparcv9)
       .Case("s390x", systemz)
+      .Case("s390", systemz32)
       .Case("systemz", systemz)
+      .Case("systemz32", systemz32)
       .Case("tce", tce)
       .Case("tcele", tcele)
       .Case("tcele64", tcele64)
@@ -509,6 +519,7 @@ Triple::ArchType Triple::getArchTypeForLLVMName(StringRef Name) {
       .Case("xcore", xcore)
       .Case("nvptx", nvptx)
       .Case("nvptx64", nvptx64)
+      .Case("pisa", pisa)
       .Case("amdil", amdil)
       .Case("amdil64", amdil64)
       .Case("hsail", hsail)
@@ -648,6 +659,7 @@ Triple::ArchType Triple::parseArch(StringRef ArchName) {
           .Case("riscv64be", Triple::riscv64be)
           .Case("hexagon", Triple::hexagon)
           .Cases({"s390x", "systemz"}, Triple::systemz)
+          .Cases({"s390", "systemz32"}, Triple::systemz32)
           .Case("sparc", Triple::sparc)
           .Case("sparcel", Triple::sparcel)
           .Cases({"sparcv9", "sparc64"}, Triple::sparcv9)
@@ -657,6 +669,7 @@ Triple::ArchType Triple::parseArch(StringRef ArchName) {
           .Case("xcore", Triple::xcore)
           .Case("nvptx", Triple::nvptx)
           .Case("nvptx64", Triple::nvptx64)
+          .Case("pisa", Triple::pisa)
           .Case("amdil", Triple::amdil)
           .Case("amdil64", Triple::amdil64)
           .Case("hsail", Triple::hsail)
@@ -854,6 +867,7 @@ Triple::SubArchType Triple::parseSubArch(StringRef SubArchName) {
         .Case("12.50", Triple::AMDGPUSubArch1250)
         .Case("12.50s", Triple::AMDGPUSubArch1250S)
         .Case("12.51", Triple::AMDGPUSubArch1251)
+        .Case("12.60", Triple::AMDGPUSubArch1260)
         .Case("13", Triple::AMDGPUSubArch13)
         .Case("13.10", Triple::AMDGPUSubArch1310)
         .Default(Triple::NoSubArch);
@@ -972,6 +986,9 @@ static Triple::ObjectFormatType getDefaultFormat(const Triple &T) {
     default:
       return T.isOSDarwin() ? Triple::MachO : Triple::ELF;
     }
+  case Triple::riscv32:
+  case Triple::riscv64:
+    return T.isOSDarwin() ? Triple::MachO : Triple::ELF;
   case Triple::aarch64_be:
   case Triple::amdgpu:
   case Triple::amdil64:
@@ -997,13 +1014,12 @@ static Triple::ObjectFormatType getDefaultFormat(const Triple &T) {
   case Triple::nanomips:
   case Triple::nvptx64:
   case Triple::nvptx:
+  case Triple::pisa:
   case Triple::ppc64le:
   case Triple::ppcle:
   case Triple::r600:
   case Triple::renderscript32:
   case Triple::renderscript64:
-  case Triple::riscv32:
-  case Triple::riscv64:
   case Triple::riscv32be:
   case Triple::riscv64be:
   case Triple::shave:
@@ -1038,6 +1054,11 @@ static Triple::ObjectFormatType getDefaultFormat(const Triple &T) {
     if (T.isOSzOS())
       return Triple::GOFF;
     return Triple::ELF;
+
+  case Triple::systemz32:
+    if (T.isOSzOS())
+      return Triple::GOFF;
+    return Triple::UnknownObjectFormat;
 
   case Triple::wasm32:
   case Triple::wasm64:
@@ -1780,6 +1801,7 @@ unsigned Triple::getArchPointerBitWidth(llvm::Triple::ArchType Arch) {
   case llvm::Triple::sparcel:
   case llvm::Triple::spir:
   case llvm::Triple::spirv32:
+  case llvm::Triple::systemz32:
   case llvm::Triple::tce:
   case llvm::Triple::tcele:
   case llvm::Triple::thumb:
@@ -1801,6 +1823,7 @@ unsigned Triple::getArchPointerBitWidth(llvm::Triple::ArchType Arch) {
   case llvm::Triple::mips64:
   case llvm::Triple::mips64el:
   case llvm::Triple::nvptx64:
+  case llvm::Triple::pisa:
   case llvm::Triple::ppc64:
   case llvm::Triple::ppc64le:
   case llvm::Triple::renderscript64:
@@ -1859,7 +1882,7 @@ Triple Triple::get32BitArchVariant() const {
   case Triple::bpfeb:
   case Triple::bpfel:
   case Triple::msp430:
-  case Triple::systemz:
+  case Triple::pisa:
   case Triple::ve:
     T.setArch(UnknownArch);
     break;
@@ -1892,6 +1915,7 @@ Triple Triple::get32BitArchVariant() const {
   case Triple::sparcel:
   case Triple::spir:
   case Triple::spirv32:
+  case Triple::systemz32:
   case Triple::tce:
   case Triple::tcele:
   case Triple::thumb:
@@ -1944,6 +1968,12 @@ Triple Triple::get32BitArchVariant() const {
     break;
   case Triple::sparcv9:
     T.setArch(Triple::sparc);
+    break;
+  case Triple::systemz:
+    if (isOSzOS())
+      T.setArch(Triple::systemz32);
+    else
+      T.setArch(UnknownArch);
     break;
   case Triple::spir64:
     T.setArch(Triple::spir);
@@ -1999,6 +2029,7 @@ Triple Triple::get64BitArchVariant() const {
   case Triple::mips64:
   case Triple::mips64el:
   case Triple::nvptx64:
+  case Triple::pisa:
   case Triple::ppc64:
   case Triple::ppc64le:
   case Triple::renderscript64:
@@ -2063,6 +2094,9 @@ Triple Triple::get64BitArchVariant() const {
   case Triple::spir:
     T.setArch(Triple::spir64);
     break;
+  case Triple::systemz32:
+    T.setArch(Triple::systemz);
+    break;
   case Triple::spirv:
   case Triple::spirv32:
     T.setArch(Triple::spirv64, getSubArch());
@@ -2108,6 +2142,7 @@ Triple Triple::getBigEndianArchVariant() const {
   case Triple::nanomips:
   case Triple::nvptx64:
   case Triple::nvptx:
+  case Triple::pisa:
   case Triple::r600:
   case Triple::renderscript32:
   case Triple::renderscript64:
@@ -2180,6 +2215,7 @@ Triple Triple::getLittleEndianArchVariant() const {
   case Triple::lanai:
   case Triple::sparcv9:
   case Triple::systemz:
+  case Triple::systemz32:
   case Triple::m68k:
 
   // ARM is intentionally unsupported here, changing the architecture would
@@ -2249,6 +2285,7 @@ bool Triple::isLittleEndian() const {
   case Triple::nanomips:
   case Triple::nvptx64:
   case Triple::nvptx:
+  case Triple::pisa:
   case Triple::ppcle:
   case Triple::ppc64le:
   case Triple::r600:
@@ -2521,6 +2558,60 @@ bool Triple::isValidVersionForOS(OSType OSKind, const VersionTuple &Version) {
   llvm_unreachable("unexpected or invalid os version");
 }
 
+Reloc::Model Triple::getDefaultRelocModel() const {
+  switch (getArch()) {
+  case Triple::aarch64:
+  case Triple::aarch64_be:
+  case Triple::aarch64_32:
+    return isOSDarwin() || isOSWindowsOrUEFI() ? Reloc::PIC_ : Reloc::Static;
+  case Triple::arm:
+  case Triple::armeb:
+  case Triple::thumb:
+  case Triple::thumbeb:
+  case Triple::riscv32:
+  case Triple::riscv64:
+  case Triple::riscv32be:
+  case Triple::riscv64be:
+    return isOSBinFormatMachO() ? Reloc::PIC_ : Reloc::Static;
+  case Triple::ppc:
+  case Triple::ppcle:
+  case Triple::ppc64le:
+    // AIX only supports PIC.
+    return isOSAIX() ? Reloc::PIC_ : Reloc::Static;
+  case Triple::ppc64:
+    // Big endian PPC64 defaults to PIC.
+    return Reloc::PIC_;
+  case Triple::systemz:
+  case Triple::systemz32:
+    return isOSzOS() ? Reloc::DynamicNoPIC : Reloc::Static;
+  case Triple::x86:
+    // Darwin defaults to PIC in 64 bit mode and dynamic-no-pic in 32 bit mode.
+    return isOSDarwin() ? Reloc::DynamicNoPIC : Reloc::Static;
+  case Triple::x86_64:
+    // Win64 requires rip-rel addressing, so it is always PIC.
+    return isOSDarwin() || isOSWindows() ? Reloc::PIC_ : Reloc::Static;
+  case Triple::amdgpu:
+  case Triple::r600:
+  case Triple::bpfel:
+  case Triple::bpfeb:
+  case Triple::lanai:
+  case Triple::nvptx:
+  case Triple::nvptx64:
+  case Triple::pisa:
+  case Triple::spirv:
+  case Triple::spirv32:
+  case Triple::spirv64:
+    return Reloc::PIC_;
+  case Triple::wasm32:
+  case Triple::wasm64:
+    // Static should always be more optimal than PIC since the static linker
+    // can determine all global addresses and assume direct function calls.
+    return Reloc::Static;
+  default:
+    return Reloc::Static;
+  }
+}
+
 ExceptionHandling Triple::getDefaultExceptionHandling() const {
   if (isOSBinFormatCOFF()) {
     if (getArch() == Triple::x86 &&
@@ -2612,6 +2703,7 @@ LongDoubleFormat Triple::getDefaultLongDoubleFormat() const {
   case riscv32be:
   case riscv64be:
   case sparcv9:
+  case systemz32:
   case systemz:
   case ve:
   case wasm32:
@@ -2678,6 +2770,8 @@ DebuggerKind Triple::getDefaultDebuggerTuning() const {
     return DebuggerKind::SCE;
   if (isOSAIX())
     return DebuggerKind::DBX;
+  if (isOSzOS())
+    return DebuggerKind::Default;
   return DebuggerKind::GDB;
 }
 
