@@ -207,10 +207,13 @@ LIBC_ALWAYS_INLINE ExceptionalResult check_exceptional_cases(double x,
   uint64_t x_a = x_abs.uintval();
   uint64_t y_a = y_abs.uintval();
 
-  // If x or y is signaling NaN
-  if (x_abs.is_signaling_nan() || y_abs.is_signaling_nan()) {
-    fputil::raise_except_if_required(FE_INVALID);
-    return {FPBits::quiet_nan().get_val(), 0};
+  // If x or y is signaling NaN. Test for any NaN first so common exceptional
+  // inputs only pay for the cheaper check.
+  if (LIBC_UNLIKELY(x_abs.is_nan() || y_abs.is_nan())) {
+    if (x_abs.is_signaling_nan() || y_abs.is_signaling_nan()) {
+      fputil::raise_except_if_required(FE_INVALID);
+      return {FPBits::quiet_nan().get_val(), 0};
+    }
   }
 
   if (x == 1.0 || y == 0.0)

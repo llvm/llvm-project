@@ -99,12 +99,16 @@ LIBC_ALWAYS_INLINE cpp::optional<double> check_special_inputs(double x,
   FPBits x_abs = xbits.abs();
   FPBits y_abs = ybits.abs();
 
+  uint64_t x_u = xbits.uintval();
   uint64_t y_a = y_abs.uintval();
 
-  // If x or y is signaling NaN
-  if (x_abs.is_signaling_nan() || y_abs.is_signaling_nan()) {
-    fputil::raise_except_if_required(FE_INVALID);
-    return FPBits::quiet_nan().get_val();
+  // If x or y is signaling NaN. Test for any NaN first so common special
+  // inputs only pay for the cheaper check.
+  if (LIBC_UNLIKELY(x_abs.is_nan() || y_abs.is_nan())) {
+    if (x_abs.is_signaling_nan() || y_abs.is_signaling_nan()) {
+      fputil::raise_except_if_required(FE_INVALID);
+      return FPBits::quiet_nan().get_val();
+    }
   }
 
   if (x == 1.0 || y == 0.0)
@@ -115,7 +119,10 @@ LIBC_ALWAYS_INLINE cpp::optional<double> check_special_inputs(double x,
       return y;
     if (y_abs.is_inf())
       return y_sign ? FPBits::inf().get_val() : 0.0;
-    bool out_is_neg = x_sign && fputil::is_odd_integer(y);
+    // Only -0 needs to know whether y is an odd integer.
+    bool out_is_neg = false;
+    if (LIBC_UNLIKELY(x_sign))
+      out_is_neg = fputil::is_odd_integer(y);
     if (y_sign) {
       // pow(0, negative number) = inf
       fputil::set_errno_if_required(ERANGE);
@@ -124,6 +131,32 @@ LIBC_ALWAYS_INLINE cpp::optional<double> check_special_inputs(double x,
     }
     // pow(0, positive number) = 0
     return out_is_neg ? -0.0 : 0.0;
+  }
+
+  // Exact results for x = 10 or positive normal x = 2^e_x with small integer y
+  // (|y| < 2^20 so y and e_x * y fit in an int).
+  if ((x_u << 14) == 0 && y_a < 0x4130'0000'0000'0000ULL) {
+    uint32_t x_exp = static_cast<uint32_t>(x_u >> FPBits::FRACTION_LEN);
+    bool is_pos_pow2 = ((x_u << 12) == 0) && ((x_exp - 1U) < 2046U);
+    if (is_pos_pow2) {
+      // Test with integer operations first: converting a non-integer y to int
+      // would raise FE_INEXACT.
+      if (fputil::is_integer(y)) {
+        int n = static_cast<int>(y);
+        int e_out = (static_cast<int>(x_exp) - FPBits::EXP_BIAS) * n;
+        if (e_out >= -1022 && e_out <= 1023)
+          return FPBits(static_cast<uint64_t>(e_out + FPBits::EXP_BIAS)
+                        << FPBits::FRACTION_LEN)
+              .get_val();
+        if (e_out >= -1074 && e_out < -1022)
+          return FPBits(uint64_t(1) << (e_out + 1074)).get_val();
+      }
+    } else if (x == 10.0 && fputil::is_integer(y)) {
+      int n = static_cast<int>(y);
+      // 10^1, ..., 10^22 are exactly representable.
+      if (static_cast<unsigned>(n - 1) < 22U)
+        return double_eval::EXP10_EXACT[n - 1];
+    }
   }
 
   if (y == 1.0)
