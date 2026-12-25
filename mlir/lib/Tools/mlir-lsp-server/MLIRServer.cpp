@@ -266,6 +266,17 @@ static lsp::Diagnostic getLspDiagnoticFromDiag(llvm::SourceMgr &sourceMgr,
   }
   lspDiag.message = diag.str();
 
+  // Downgrade errors for unregistered dialects from Error to Warning. Unlike a
+  // syntax or verifier failure, an unregistered dialect is often just a dialect
+  // not linked into this LSP server rather than a problem in the user's IR. We
+  // still report a Warning (rather than Information) because parsing could not
+  // continue past this op and the unknown dialect name might be a typo.
+  if (lspDiag.severity == llvm::lsp::DiagnosticSeverity::Error) {
+    StringRef msg(lspDiag.message);
+    if (msg.starts_with("Dialect `") && msg.contains("not found for custom op"))
+      lspDiag.severity = llvm::lsp::DiagnosticSeverity::Warning;
+  }
+
   // Attach any notes to the main diagnostic as related information.
   std::vector<llvm::lsp::DiagnosticRelatedInformation> relatedDiags;
   for (Diagnostic &note : diag.getNotes()) {
