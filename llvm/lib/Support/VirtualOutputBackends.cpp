@@ -221,6 +221,7 @@ public:
 
   Error initializeFile(std::optional<int> &FD);
   Error initializeStream();
+  Error keepImpl();
   Error reset();
 
   OnDiskOutputFile(StringRef OutputPath, std::optional<OutputConfig> Config,
@@ -462,6 +463,16 @@ Error OnDiskOutputFile::reset() {
 }
 
 Error OnDiskOutputFile::keep() {
+  Error E = keepImpl();
+  // A fatal signal handler on another thread may have removed our temporary
+  // file. Let it finish, which normally terminates the process, instead of
+  // reporting a secondary error.
+  if (E)
+    sys::WaitForFatalSignalHandler();
+  return E;
+}
+
+Error OnDiskOutputFile::keepImpl() {
   auto BypassSandbox = sys::sandbox::scopedDisable();
 
   if (auto E = reset())
@@ -558,10 +569,10 @@ Error OnDiskOutputFile::keep() {
   // FIXME: TempPath should be in the same directory as OutputPath but try to
   // copy the output to see if makes any difference. If this path is used,
   // investigate why we need to copy.
-  RenameEC = sys::fs::copy_file(*TempPath, OutputPath);
+  std::error_code CopyEC = sys::fs::copy_file(*TempPath, OutputPath);
   (void)sys::fs::remove(*TempPath);
 
-  if (!RenameEC)
+  if (!CopyEC)
     return Error::success();
 
   return make_error<TempFileOutputError>(*TempPath, OutputPath, RenameEC);
