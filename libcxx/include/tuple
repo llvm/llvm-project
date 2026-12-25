@@ -230,6 +230,7 @@ template <class... Types>
 #  include <__fwd/tuple.h>
 #  include <__memory/allocator_arg_t.h>
 #  include <__memory/uses_allocator.h>
+#  include <__tuple/apply.h>
 #  include <__tuple/find_index.h>
 #  include <__tuple/ignore.h>
 #  include <__tuple/tuple_element.h>
@@ -431,6 +432,9 @@ struct __forward_args {};
 struct __value_init {};
 struct __from_tuple {};
 
+template <class _Ap, class _Bp>
+using __tuple_forward _LIBCPP_NODEBUG = _If<is_lvalue_reference<_Bp>::value, _Bp, __copy_cvref_t<_Ap, _Bp>>;
+
 template <size_t... _Indx, class... _Tp>
 struct _LIBCPP_DECLSPEC_EMPTY_BASES
     __tuple_impl<__index_sequence<_Indx...>, _Tp...> : public __tuple_leaf<_Indx, _Tp>... {
@@ -482,6 +486,14 @@ struct _LIBCPP_DECLSPEC_EMPTY_BASES
     ((void)swap(static_cast<const __tuple_leaf<_Indx, _Tp>&>(*this).__value_,
                 static_cast<const __tuple_leaf<_Indx, _Tp>&>(__t).__value_),
      ...);
+  }
+
+  template <class _Self, class _Func>
+  static constexpr __direct_invoke_result_t<_Func, __tuple_forward<_Self, _Tp>...>
+  __apply(_Self&& __self, _Func&& __func) noexcept(__is_nothrow_invocable_v<_Func, __tuple_forward<_Self, _Tp>...>) {
+    return std::__invoke(std::forward<_Func>(__func),
+                         static_cast<__tuple_forward<_Self, _Tp>&&>(
+                             static_cast<__copy_cvref_t<_Self, __tuple_leaf<_Indx, _Tp>>&&>(__self).__value_)...);
   }
 };
 
@@ -937,6 +949,14 @@ public:
         __x, __y, index_sequence_for<_Tp...>{});
   }
 #    endif   // _LIBCPP_STD_VER >= 23
+
+  template <class _Self, class _Func>
+  static constexpr auto __apply(_Self&& __self, _Func&& __func) noexcept(noexcept(
+      _BaseT::__apply(std::forward<__copy_cvref_t<_Self, _BaseT>>(__self.__base_), std::forward<_Func>(__func))))
+      -> decltype(_BaseT::__apply(std::forward<__copy_cvref_t<_Self, _BaseT>>(__self.__base_),
+                                  std::forward<_Func>(__func))) {
+    return _BaseT::__apply(std::forward<__copy_cvref_t<_Self, _BaseT>>(__self.__base_), std::forward<_Func>(__func));
+  }
 };
 
 _LIBCPP_DIAGNOSTIC_PUSH
@@ -974,6 +994,11 @@ public:
     return strong_ordering::equal;
   }
 #    endif
+
+  template <class _Self, class _Func>
+  static constexpr decltype(auto) __apply(_Self&&, _Func&& __func) noexcept(__is_nothrow_invocable_v<_Func>) {
+    return std::__invoke(std::forward<_Func>(__func));
+  }
 };
 _LIBCPP_DIAGNOSTIC_POP
 
@@ -1287,21 +1312,6 @@ template <class... _Tp, class _Alloc>
 struct uses_allocator<tuple<_Tp...>, _Alloc> : true_type {};
 
 #    if _LIBCPP_STD_VER >= 17
-#      define _LIBCPP_NOEXCEPT_RETURN(...)                                                                             \
-        noexcept(noexcept(__VA_ARGS__)) { return __VA_ARGS__; }                                                        \
-        static_assert(true)
-
-template <class _Fn, class _Tuple, size_t... _Id>
-inline constexpr decltype(auto) __apply_tuple_impl(_Fn&& __f, _Tuple&& __t, index_sequence<_Id...>)
-    _LIBCPP_NOEXCEPT_RETURN(std::__invoke(std::forward<_Fn>(__f), std::get<_Id>(std::forward<_Tuple>(__t))...));
-
-template <class _Fn, class _Tuple>
-inline constexpr decltype(auto) apply(_Fn&& __f, _Tuple&& __t) _LIBCPP_NOEXCEPT_RETURN(std::__apply_tuple_impl(
-    std::forward<_Fn>(__f),
-    std::forward<_Tuple>(__t),
-    make_index_sequence<tuple_size_v<remove_reference_t<_Tuple>>>()));
-#      undef _LIBCPP_NOEXCEPT_RETURN
-
 template <class _Tp, class _Tuple, class _Seq = make_index_sequence<tuple_size_v<__remove_cvref_t<_Tuple>>>>
 inline constexpr bool __can_make_from_tuple_v = false;
 

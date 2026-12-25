@@ -23,8 +23,10 @@
 #include <__type_traits/common_reference.h>
 #include <__type_traits/common_type.h>
 #include <__type_traits/conditional.h>
+#include <__type_traits/copy_cvref.h>
 #include <__type_traits/enable_if.h>
 #include <__type_traits/integral_constant.h>
+#include <__type_traits/invoke.h>
 #include <__type_traits/is_assignable.h>
 #include <__type_traits/is_constructible.h>
 #include <__type_traits/is_convertible.h>
@@ -427,6 +429,18 @@ private:
        __index_sequence<_I2...>)
       : first(std::forward<_Args1>(std::get<_I1>(__first_args))...),
         second(std::forward<_Args2>(std::get<_I2>(__second_args))...) {}
+
+public:
+  template <class _Self, class _Func>
+  static constexpr __direct_invoke_result_t<_Func,
+                                            __copy_cvref_t<_Self, first_type>,
+                                            __copy_cvref_t<_Self, second_type>>
+  __apply(_Self&& __self, _Func&& __func) noexcept(
+      __is_nothrow_invocable_v<_Func, __copy_cvref_t<_Self, first_type>, __copy_cvref_t<_Self, second_type>>) {
+    return std::__invoke(std::forward<_Func>(__func),
+                         std::forward<__copy_cvref_t<_Self, first_type>>(__self.first),
+                         std::forward<__copy_cvref_t<_Self, second_type>>(__self.second));
+  }
 #endif
 };
 
