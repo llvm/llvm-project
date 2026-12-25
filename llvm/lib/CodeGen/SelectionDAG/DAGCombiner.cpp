@@ -11089,6 +11089,17 @@ SDValue DAGCombiner::visitRotate(SDNode *N) {
       EVT ShiftVT = N1.getValueType();
       bool SameSide = (N->getOpcode() == NextOp);
       unsigned CombineOp = SameSide ? ISD::ADD : ISD::SUB;
+      // The amount arithmetic below is done in ShiftVT and can reach
+      // 2 * Bitsize - 2 (ADD) or 2 * Bitsize - 1 (SUB). If that does not fit
+      // in ShiftVT the result wraps around. This is harmless only when Bitsize
+      // is a power of 2 (the wrap-around is then a multiple of Bitsize), so
+      // skip the fold otherwise.
+      unsigned AmtBits = ShiftVT.getScalarSizeInBits();
+      APInt MaxAmt = APInt::getMaxValue(AmtBits);
+      uint64_t MaxVal = 2ULL * Bitsize - (SameSide ? 2 : 1);
+      bool MayOverflow = !isPowerOf2_32(Bitsize) && MaxAmt.ult(MaxVal);
+      if (MayOverflow || MaxAmt.ult(Bitsize))
+        return SDValue();
       SDValue BitsizeC = DAG.getConstant(Bitsize, dl, ShiftVT);
       SDValue Norm1 = DAG.FoldConstantArithmetic(ISD::UREM, dl, ShiftVT,
                                                  {N1, BitsizeC});
@@ -11097,8 +11108,11 @@ SDValue DAGCombiner::visitRotate(SDNode *N) {
       if (Norm1 && Norm2)
         if (SDValue CombinedShift = DAG.FoldConstantArithmetic(
                 CombineOp, dl, ShiftVT, {Norm1, Norm2})) {
-          CombinedShift = DAG.FoldConstantArithmetic(ISD::ADD, dl, ShiftVT,
-                                                     {CombinedShift, BitsizeC});
+          if (!SameSide)
+            CombinedShift = DAG.FoldConstantArithmetic(
+                ISD::ADD, dl, ShiftVT, {CombinedShift, BitsizeC});
+          if (!CombinedShift)
+            return SDValue();
           SDValue CombinedShiftNorm = DAG.FoldConstantArithmetic(
               ISD::UREM, dl, ShiftVT, {CombinedShift, BitsizeC});
           return DAG.getNode(N->getOpcode(), dl, VT, N0->getOperand(0),
