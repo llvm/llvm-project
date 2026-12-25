@@ -43,9 +43,13 @@ thread::~thread() {
 void thread::join() {
   int ec = EINVAL;
   if (!__libcpp_thread_isnull(&__t_)) {
-    ec = __libcpp_thread_join(&__t_);
-    if (ec == 0)
-      __t_ = _LIBCPP_NULL_THREAD;
+    if (__libcpp_thread_id_equal(__libcpp_thread_get_id(&__t_), __libcpp_thread_get_current_id())) {
+      ec = EDEADLK;
+    } else {
+      ec = __libcpp_thread_join(&__t_);
+      if (ec == 0)
+        __t_ = _LIBCPP_NULL_THREAD;
+    }
   }
 
   if (ec)
