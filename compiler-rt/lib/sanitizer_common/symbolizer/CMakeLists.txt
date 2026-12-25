@@ -11,7 +11,8 @@ else()
 endif()
 
 set(COMPILER_RT_INTERNAL_SYMBOLIZER_ZLIB_SRC "$ENV{ZLIB_SRC}" CACHE PATH
-    "Path to a local copy of zlib source for the internal symbolizer")
+    "Path to a local copy of zlib source for the internal symbolizer. If empty, \
+zlib is downloaded. The default is $ZLIB_SRC from the first configure.")
 mark_as_advanced(COMPILER_RT_INTERNAL_SYMBOLIZER_ZLIB_SRC)
 
 # The tools run on the host.
@@ -76,9 +77,13 @@ endif()
 if(COMPILER_RT_INTERNAL_SYMBOLIZER_ZLIB_SRC)
   get_filename_component(SYMBOLIZER_ZLIB_SRC
                          "${COMPILER_RT_INTERNAL_SYMBOLIZER_ZLIB_SRC}" REALPATH)
+  # zlib is copied again if these change.
+  file(GLOB SYMBOLIZER_ZLIB_SRC_FILES CONFIGURE_DEPENDS
+       "${SYMBOLIZER_ZLIB_SRC}/*.[ch]" "${SYMBOLIZER_ZLIB_SRC}/CMakeLists.txt")
   set(SYMBOLIZER_ZLIB_SRC_DEP "")
 else()
   set(SYMBOLIZER_ZLIB_SRC "${CMAKE_CURRENT_BINARY_DIR}/zlib-src")
+  set(SYMBOLIZER_ZLIB_SRC_FILES)
   set(SYMBOLIZER_ZLIB_SRC_DEP "RTSanitizerCommonSymbolizerInternalZlibSrc")
   ExternalProject_Add(${SYMBOLIZER_ZLIB_SRC_DEP}
     PREFIX "${CMAKE_CURRENT_BINARY_DIR}/zlib-download"
@@ -93,6 +98,19 @@ else()
     INSTALL_COMMAND ""
     EXCLUDE_FROM_ALL TRUE
   )
+endif()
+
+# Rebuild if the tools change. In other builds the tools may not exist yet, and
+# there may be no rules to build them.
+set(SYMBOLIZER_COMPILE_TOOLS)
+set(SYMBOLIZER_LINK_TOOLS)
+set(SYMBOLIZER_OPT_TOOLS)
+set(SYMBOLIZER_CODEGEN_TOOLS)
+if(LLVM_RUNTIMES_BUILD OR COMPILER_RT_STANDALONE_BUILD)
+  set(SYMBOLIZER_COMPILE_TOOLS "${SYMBOLIZER_CXX}")
+  set(SYMBOLIZER_LINK_TOOLS "${SYMBOLIZER_LINK}")
+  set(SYMBOLIZER_OPT_TOOLS "${SYMBOLIZER_OPT}")
+  set(SYMBOLIZER_CODEGEN_TOOLS "${SYMBOLIZER_CC}" "${SYMBOLIZER_OBJCOPY}" "${SYMBOLIZER_NM}")
 endif()
 
 set(SYMBOLIZER_LLVM_LIBS
@@ -165,8 +183,8 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
   set(ZLIB_INSTALL "${WORK_DIR}/zlib-install")
   set(ZLIB_LIB "${ZLIB_INSTALL}/lib/libz.a")
   set(LIBCXX_INSTALL "${WORK_DIR}/libcxx")
-  # Includes libc++abi.
   set(LIBCXX_LIB "${LIBCXX_INSTALL}/lib/libc++.a")
+  set(LIBCXXABI_LIB "${LIBCXX_INSTALL}/lib/libc++abi.a")
   set(LLVM_DIR "${WORK_DIR}/llvm")
   set(LLVM_BUILD "${LLVM_DIR}/build")
   set(SYMBOLIZER_BUILD "${WORK_DIR}/symbolizer")
@@ -209,14 +227,17 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
     USES_TERMINAL_INSTALL TRUE
     EXCLUDE_FROM_ALL TRUE
   )
+  ExternalProject_Add_StepDependencies(${ZLIB_TARGET} download
+                                       ${SYMBOLIZER_ZLIB_SRC_FILES})
 
   set(LIBCXX_FLAGS_STR "${BASE_FLAGS_STR} -Wno-macro-redefined")
   set(LIBCXX_TARGET "RTSanitizerCommonSymbolizerInternalLibcxx.${arch}")
   add_custom_libcxx(${LIBCXX_TARGET} "${LIBCXX_INSTALL}"
     ${SYMBOLIZER_LIBCXX_GENERATOR}
-    # Override the flags and the target of the main build.
+    # Override the flags, the target and the toolchain of the main build.
     CMAKE_ARGS ${SYMBOLIZER_PASSTHROUGH_ARGS}
                ${SYMBOLIZER_PYTHON_ARGS}
+               -DCMAKE_TOOLCHAIN_FILE=
                -DCMAKE_C_COMPILER_TARGET=${TARGET_TRIPLE}
                -DCMAKE_CXX_COMPILER_TARGET=${TARGET_TRIPLE}
                "-DCMAKE_C_FLAGS=${TARGET_FLAGS_STR}"
@@ -233,6 +254,10 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
                -DLIBCXXABI_ENABLE_EXCEPTIONS=OFF
                -DLIBCXX_ENABLE_EXCEPTIONS=OFF
                -DLIBCXX_ENABLE_RTTI=OFF
+               # The symbols are internalized later.
+               -DLIBCXXABI_HERMETIC_STATIC_LIBRARY=OFF
+               -DLIBCXX_HERMETIC_STATIC_LIBRARY=OFF
+               -DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=OFF
   )
 
   set(CODEGEN_FLAGS ${TARGET_FLAGS} ${BASE_FLAGS} -fno-rtti -fno-exceptions)
@@ -270,13 +295,7 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
                "-DCMAKE_CXX_FLAGS_RELEASE=${LLVM_CXXFLAGS_STR}"
                "-DCMAKE_EXE_LINKER_FLAGS=${LINK_FLAGS} -stdlib=libc++ -L${LIBCXX_INSTALL}/lib"
                -DLLVM_TABLEGEN=${SYMBOLIZER_TBLGEN}
-               -DLLVM_LIBDIR_SUFFIX=
-               -DLLVM_TARGETS_TO_BUILD=
                -DLLVM_INCLUDE_TESTS=OFF
-               -DLLVM_INCLUDE_BENCHMARKS=OFF
-               -DLLVM_INCLUDE_EXAMPLES=OFF
-               -DLLVM_INCLUDE_DOCS=OFF
-               -DLLVM_INCLUDE_UTILS=OFF
                -DLLVM_ENABLE_ZLIB=FORCE_ON
                -DHAVE_ZLIB=1
                "-DZLIB_INCLUDE_DIR=${ZLIB_INSTALL}/include"
@@ -295,6 +314,20 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
     USES_TERMINAL_BUILD TRUE
     EXCLUDE_FROM_ALL TRUE
   )
+
+  # The nested builds do not track the compiler, and precompiled headers from
+  # another compiler are errors.
+  if(SYMBOLIZER_COMPILE_TOOLS)
+    foreach(target IN ITEMS ${ZLIB_TARGET} ${LIBCXX_TARGET} ${LLVM_TARGET})
+      ExternalProject_Add_Step(${target} clean-old-compiler
+        COMMAND ${SYMBOLIZER_BUILD_TARGETS} clean
+        WORKING_DIRECTORY <BINARY_DIR>
+        DEPENDS ${SYMBOLIZER_COMPILE_TOOLS}
+        DEPENDEES configure
+        DEPENDERS build
+      )
+    endforeach()
+  endif()
 
   set(SYMBOLIZER_CXX_FLAGS
     -isystem "${LIBCXX_INSTALL}/include"
@@ -324,7 +357,9 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
               ${LIBCXX_TARGET}
               ${ZLIB_TARGET}
               ${LLVM_TARGET}
+              ${SYMBOLIZER_COMPILE_TOOLS}
       COMMENT "Compiling internal symbolizer ${src} (${arch})"
+      VERBATIM
     )
     list(APPEND SYMBOLIZER_OBJS "${obj}")
   endforeach()
@@ -334,16 +369,20 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
     OUTPUT "${ALL_BC}"
     COMMAND "${SYMBOLIZER_LINK}"
             "${LIBCXX_LIB}"
+            "${LIBCXXABI_LIB}"
             ${LLVM_ARCHIVES}
             "${ZLIB_LIB}"
             ${SYMBOLIZER_OBJS}
             -ignore-non-bitcode
             -o "${ALL_BC}"
     DEPENDS ${SYMBOLIZER_OBJS}
+            ${SYMBOLIZER_LINK_TOOLS}
             "${LIBCXX_LIB}"
+            "${LIBCXXABI_LIB}"
             ${LLVM_ARCHIVES}
             "${ZLIB_LIB}"
     COMMENT "Linking internal symbolizer bitcode (${arch})"
+    VERBATIM
   )
 
   set(OPT_BC "${SYMBOLIZER_BUILD}/opt.bc")
@@ -354,8 +393,9 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
             "-internalize-public-api-list=${SYMBOLIZER_API_CSV}"
             "${ALL_BC}"
             -o "${OPT_BC}"
-    DEPENDS "${ALL_BC}"
+    DEPENDS "${ALL_BC}" ${SYMBOLIZER_OPT_TOOLS}
     COMMENT "Internalizing internal symbolizer symbols (${arch})"
+    VERBATIM
   )
 
   set(SYMBOLIZER_OBJ "${SYMBOLIZER_BUILD}/symbolizer.o")
@@ -374,10 +414,12 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
             -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_global_symbols.cmake"
     COMMAND "${CMAKE_COMMAND}" -E copy "${SYMBOLIZER_OBJ}" "${OUTPUT_OBJ}"
     DEPENDS "${OPT_BC}"
+            ${SYMBOLIZER_CODEGEN_TOOLS}
             "${SYMBOLIZER_API_FILE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/global_symbols.txt"
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_global_symbols.cmake"
     COMMENT "Building and verifying internal symbolizer object (${arch})"
+    VERBATIM
   )
 
   add_custom_target(RTSanitizerCommonSymbolizerInternalObj.${arch}
