@@ -33,19 +33,26 @@ using namespace llvm;
 
 #define DEBUG_TYPE "NVPTXtti"
 
-// Whether the given intrinsic reads threadIdx.x/y/z.
-static bool readsThreadIndex(const IntrinsicInst *II) {
+// Whether the intrinsic reads a special register whose value can differ
+// across lanes of a warp. The warp shares %warpid and %smid, but either can
+// change if the warp is rescheduled between reads by different lanes.
+static bool readsDivergentSReg(const IntrinsicInst *II) {
   switch (II->getIntrinsicID()) {
-    default: return false;
-    case Intrinsic::nvvm_read_ptx_sreg_tid_x:
-    case Intrinsic::nvvm_read_ptx_sreg_tid_y:
-    case Intrinsic::nvvm_read_ptx_sreg_tid_z:
-      return true;
+  default:
+    return false;
+  case Intrinsic::nvvm_read_ptx_sreg_tid_x:
+  case Intrinsic::nvvm_read_ptx_sreg_tid_y:
+  case Intrinsic::nvvm_read_ptx_sreg_tid_z:
+  case Intrinsic::nvvm_read_ptx_sreg_laneid:
+  case Intrinsic::nvvm_read_ptx_sreg_lanemask_eq:
+  case Intrinsic::nvvm_read_ptx_sreg_lanemask_le:
+  case Intrinsic::nvvm_read_ptx_sreg_lanemask_lt:
+  case Intrinsic::nvvm_read_ptx_sreg_lanemask_ge:
+  case Intrinsic::nvvm_read_ptx_sreg_lanemask_gt:
+  case Intrinsic::nvvm_read_ptx_sreg_warpid:
+  case Intrinsic::nvvm_read_ptx_sreg_smid:
+    return true;
   }
-}
-
-static bool readsLaneId(const IntrinsicInst *II) {
-  return II->getIntrinsicID() == Intrinsic::nvvm_read_ptx_sreg_laneid;
 }
 
 bool NVPTXTTIImpl::isSourceOfDivergence(const Value *V) const {
@@ -73,9 +80,12 @@ bool NVPTXTTIImpl::isSourceOfDivergence(const Value *V) const {
     if (I->isAtomic())
       return true;
     if (const IntrinsicInst *II = dyn_cast<IntrinsicInst>(I)) {
-      // Instructions that read threadIdx are obviously divergent.
-      if (readsThreadIndex(II) || readsLaneId(II))
+      if (readsDivergentSReg(II))
         return true;
+      // For the remaining intrinsics, uniform operands give a uniform result
+      // unless the intrinsic may access memory or depend on which lanes
+      // participate. Memory effects cover clocks and performance counters.
+      return !II->doesNotAccessMemory() || II->isConvergent();
     }
     // Conservatively consider the return value of function calls as divergent.
     // We could analyze callees with bodies more precisely using
