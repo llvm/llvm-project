@@ -13291,13 +13291,13 @@ bool VectorExprEvaluator::VisitCallExpr(const CallExpr *E) {
   case clang::X86::BI__builtin_ia32_bmacxor16x16x16_v32hi: {
     // Bit Matrix Multiply and Accumulate (AVX512BMM). Each 256-bit lane holds
     // a 16x16 bit matrix as 16 x i16 elements; element i is row i and bit j of
-    // that element is entry [i][j]. The accumulator (third argument, src1 in
+    // that element is entry [i][j]. The accumulator (first argument, src1 in
     // the AMD ISA) provides the initial value of each result bit, into which
-    // the bit-matrix product of the first two arguments (src2 * src3) is
+    // the bit-matrix product of the last two arguments (src2 * src3) is
     // reduced with OR (vbmacor) or XOR (vbmacxor):
     //   for i in 0..15, j in 0..15:
-    //     bit = C[16*i+j]
-    //     for k in 0..15: bit OP= A[16*i+k] & B[16*k+j]
+    //     bit = A[16*i+j]
+    //     for k in 0..15: bit OP= B[16*i+k] & C[16*k+j]
     //     dest[16*i+j] = bit
     APValue SourceA, SourceB, SourceC;
     if (!EvaluateAsRValue(Info, E->getArg(0), SourceA) ||
@@ -13319,20 +13319,20 @@ bool VectorExprEvaluator::VisitCallExpr(const CallExpr *E) {
     SmallVector<APValue, 32> ResultElements(SourceLen);
     for (unsigned Lane = 0; Lane != SourceLen; Lane += 16) {
       for (unsigned I = 0; I != 16; ++I) {
-        uint16_t A =
-            (uint16_t)SourceA.getVectorElt(Lane + I).getInt().getZExtValue();
         uint16_t Dst =
-            (uint16_t)SourceC.getVectorElt(Lane + I).getInt().getZExtValue();
+            (uint16_t)SourceA.getVectorElt(Lane + I).getInt().getZExtValue();
+        uint16_t B =
+            (uint16_t)SourceB.getVectorElt(Lane + I).getInt().getZExtValue();
         for (unsigned J = 0; J != 16; ++J) {
           // Seed the reduction with the accumulator bit, then fold in each
           // product term with the same operator (OR for vbmacor, XOR for
           // vbmacxor).
           unsigned Bit = (Dst >> J) & 1u;
           for (unsigned K = 0; K != 16; ++K) {
-            uint16_t B = (uint16_t)SourceB.getVectorElt(Lane + K)
+            uint16_t C = (uint16_t)SourceC.getVectorElt(Lane + K)
                              .getInt()
                              .getZExtValue();
-            unsigned Product = ((A >> K) & 1u) & ((B >> J) & 1u);
+            unsigned Product = ((B >> K) & 1u) & ((C >> J) & 1u);
             Bit = IsXor ? (Bit ^ Product) : (Bit | Product);
           }
           Dst = (Dst & ~(uint16_t(1) << J)) | (uint16_t(Bit) << J);

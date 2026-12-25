@@ -1817,6 +1817,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - The mask argument of `_mm_mask_sqrt_sh` and `_mm_maskz_sqrt_sh` is now
   `__mmask8` instead of `__mmask32`, matching GCC and the Intel Intrinsics
   Guide.
+- Constant evaluation of `_mm256_bmacor16x16x16`, `_mm256_bmacxor16x16x16`,
+  `_mm512_bmacor16x16x16` and `_mm512_bmacxor16x16x16` now treats the first
+  argument as the accumulator, matching the generated instructions and GCC.
+  Previously the third argument was used.
 - `-march=razorlake` is now supported.
 
 #### Arm and AArch64 Support
