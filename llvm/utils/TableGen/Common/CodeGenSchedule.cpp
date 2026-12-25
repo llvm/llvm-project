@@ -79,6 +79,50 @@ struct InstRegexOp : public SetTheory::Operator {
     return Result;
   }
 
+  // Parse the alternatives at the start of Pat, up to an unmatched ), and
+  // return strings such that every match starts with one of them. Clear Exact
+  // if parsing stopped at a construct that is not expanded.
+  static std::vector<std::string> getPrefixes(StringRef &Pat, bool &Exact) {
+    std::vector<std::string> Result;
+    do {
+      std::vector<std::string> Prefixes = {""};
+      while (!Pat.empty() && Pat[0] != '|' && Pat[0] != ')') {
+        // The strings that the next atom matches.
+        std::vector<std::string> Atom;
+        if (Pat.consume_front("(")) {
+          Atom = getPrefixes(Pat, Exact);
+          Exact &= Pat.consume_front(")");
+        } else if (Pat.consume_front("[")) {
+          auto [Set, Rest] = Pat.split(']');
+          Exact = !Set.empty() && Set.find_first_of("^-[") == StringRef::npos;
+          for (char C : Set)
+            Atom.emplace_back(1, C);
+          Pat = Rest;
+        } else {
+          Exact = Regex::isLiteralERE(Pat.take_front());
+          Atom.push_back(Pat.take_front().str());
+          Pat = Pat.drop_front();
+        }
+
+        if (Pat.consume_front("?"))
+          Atom.push_back("");
+        else if (Pat.starts_with("*") || Pat.starts_with("{"))
+          Exact = false;
+        Exact &= Prefixes.size() * Atom.size() <= 64;
+        if (!Exact)
+          return Prefixes;
+
+        std::vector<std::string> NewPrefixes;
+        for (const std::string &Prefix : Prefixes)
+          for (const std::string &A : Atom)
+            NewPrefixes.push_back(Prefix + A);
+        Prefixes = std::move(NewPrefixes);
+      }
+      llvm::append_range(Result, Prefixes);
+    } while (Pat.consume_front("|"));
+    return Result;
+  }
+
   void apply(SetTheory &ST, const DagInit *Expr, SetTheory::RecSet &Elts,
              ArrayRef<SMLoc> Loc) override {
     ArrayRef<const CodeGenInstruction *> Generics =
@@ -104,55 +148,39 @@ struct InstRegexOp : public SetTheory::Operator {
       // Drop an explicit ^ anchor to not interfere with prefix search.
       bool HadAnchor = Original.consume_front("^");
 
-      // Extract a prefix that we can binary search on.
-      static const char RegexMetachars[] = "()^$|*+?.[]\\{}";
-      auto FirstMeta = Original.find_first_of(RegexMetachars);
-      if (FirstMeta != StringRef::npos && FirstMeta > 0) {
-        // If we have a regex like ABC* we can only use AB as the prefix, as
-        // the * acts on C.
-        switch (Original[FirstMeta]) {
-        case '+':
-        case '*':
-        case '?':
-          --FirstMeta;
-          break;
-        default:
-          break;
-        }
-      }
-
-      // Look for top-level |. We cannot optimize them to binary search. A ?
-      // only applies to the preceding atom, which is not part of the prefix.
-      if (removeParens(Original).find('|') != std::string::npos)
-        FirstMeta = 0;
-
+      // Use a python-style prefix match. If we had an anchor originally, don't
+      // need the group.
       std::optional<Regex> Regexpr;
-      StringRef Prefix = Original.substr(0, FirstMeta);
-      StringRef PatStr = Original.substr(FirstMeta);
-      if (!PatStr.empty()) {
-        // For the rest use a python-style prefix match.
-        std::string pat = PatStr.str();
-        // Add ^ anchor. If we had one originally, don't need the group.
-        if (HadAnchor) {
-          pat.insert(0, "^");
-        } else {
-          pat.insert(0, "^(");
-          pat.insert(pat.end(), ')');
-        }
-        Regexpr = Regex(pat);
+      if (!Regex::isLiteralERE(Original))
+        Regexpr.emplace(HadAnchor ? ("^" + Original).str()
+                                  : ("^(" + Original + ")").str());
+
+      // Extract prefixes that we can binary search on. A top-level | is not
+      // optimized, as an anchor only applies to its first alternative.
+      std::vector<std::string> Prefixes = {""};
+      if (removeParens(Original).find('|') == std::string::npos) {
+        StringRef Pat = Original;
+        bool Exact = true;
+        Prefixes = getPrefixes(Pat, Exact);
+        llvm::sort(Prefixes);
+        Prefixes.erase(llvm::unique(Prefixes), Prefixes.end());
       }
+
+      auto AddIfMatch = [&](const CodeGenInstruction *Inst) {
+        if (!Regexpr || Regexpr->match(Inst->getName()))
+          Matched.push_back(Inst->TheDef);
+      };
 
       // The generic opcodes are unsorted, handle them manually.
-      for (auto *Inst : Generics) {
-        StringRef InstName = Inst->getName();
-        if (InstName.starts_with(Prefix) &&
-            (!Regexpr || Regexpr->match(InstName.substr(Prefix.size()))))
-          Matched.push_back(Inst->TheDef);
-      }
+      for (const CodeGenInstruction *Inst : Generics)
+        if (any_of(Prefixes, [&](StringRef Prefix) {
+              return Inst->getName().starts_with(Prefix);
+            }))
+          AddIfMatch(Inst);
 
       // Target instructions are split into two ranges: pseudo instructions
       // first, then non-pseudos. Each range is in lexicographical order
-      // sorted by name. Find the sub-ranges that start with our prefix.
+      // sorted by name. Find the sub-ranges that start with our prefixes.
       struct Comp {
         bool operator()(const CodeGenInstruction *LHS, StringRef RHS) {
           return LHS->getName() < RHS;
@@ -161,20 +189,11 @@ struct InstRegexOp : public SetTheory::Operator {
           return LHS < RHS->getName() && !RHS->getName().starts_with(LHS);
         }
       };
-      auto Range1 =
-          std::equal_range(Pseudos.begin(), Pseudos.end(), Prefix, Comp());
-      auto Range2 = std::equal_range(NonPseudos.begin(), NonPseudos.end(),
-                                     Prefix, Comp());
-
-      // For these ranges we know that instruction names start with the prefix.
-      // Check if there's a regex that needs to be checked.
-      const auto HandleNonGeneric = [&](const CodeGenInstruction *Inst) {
-        StringRef InstName = Inst->getName();
-        if (!Regexpr || Regexpr->match(InstName.substr(Prefix.size())))
-          Matched.push_back(Inst->TheDef);
-      };
-      std::for_each(Range1.first, Range1.second, HandleNonGeneric);
-      std::for_each(Range2.first, Range2.second, HandleNonGeneric);
+      for (ArrayRef<const CodeGenInstruction *> Insts : {Pseudos, NonPseudos})
+        for (StringRef Prefix : Prefixes)
+          for_each(make_range(std::equal_range(Insts.begin(), Insts.end(),
+                                               Prefix, Comp())),
+                   AddIfMatch);
 
       if (Matched.empty())
         PrintFatalError(Loc, "instregex has no matches: " + Original);
