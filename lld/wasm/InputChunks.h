@@ -114,6 +114,17 @@ public:
   // Signals the chunk was discarded by COMDAT handling.
   unsigned discarded : 1;
 
+  // For custom sections, the flags from the WASM_CUSTOM_SECTION_INFO linking
+  // subsection.
+  uint32_t customSectionFlags = 0;
+
+  // Custom sections flagged WASM_SECTION_FLAG_EXCLUDE are only meaningful to
+  // tools that consume object files, so they are only copied into relocatable
+  // output.
+  bool isExcluded() const {
+    return customSectionFlags & llvm::wasm::WASM_SECTION_FLAG_EXCLUDE;
+  }
+
 protected:
   InputChunk(ObjFile *f, Kind k, StringRef name, uint32_t alignment = 0,
              uint32_t flags = 0)

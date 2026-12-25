@@ -83,6 +83,7 @@ private:
   void calculateImports();
   void calculateExports();
   void calculateCustomSections();
+  void checkExcludedSectionReferences(const InputChunk *section);
   void calculateTypes();
   void createOutputSegments();
   void allocateCommonSymbols();
@@ -145,6 +146,10 @@ void Writer::calculateCustomSections() {
       // Exclude COMDAT sections that are not selected for inclusion
       if (section->discarded)
         continue;
+      // Sections flagged WASM_SECTION_FLAG_EXCLUDE only survive into another
+      // object file.
+      if (section->isExcluded() && !ctx.arg.relocatable)
+        continue;
       // Ignore empty custom sections.  In particular objcopy/strip will
       // sometimes replace stripped sections with empty custom sections to
       // avoid section re-numbering.
@@ -168,7 +173,29 @@ void Writer::calculateCustomSections() {
       // Otherwise include custom sections by default and concatenate their
       // contents.
       customSectionMapping[name].push_back(section);
+      // Section symbols are always local, so only files with excluded
+      // sections can refer to one.
+      if (!ctx.arg.relocatable && file->hasExcludedCustomSections)
+        checkExcludedSectionReferences(section);
     }
+  }
+}
+
+// Report relocations from a section that is part of the output against a
+// section that is excluded from it, since there is no meaningful value to
+// resolve them to. Debug sections are allowed to refer to excluded sections;
+// such references are resolved to a tombstone value, as for sections discarded
+// by COMDAT handling.
+void Writer::checkExcludedSectionReferences(const InputChunk *section) {
+  if (section->name.starts_with(".debug_"))
+    return;
+  for (const WasmRelocation &rel : section->getRelocations()) {
+    if (rel.Type != R_WASM_SECTION_OFFSET_I32)
+      continue;
+    auto *sym = dyn_cast_or_null<SectionSymbol>(section->file->getSymbol(rel));
+    if (sym && sym->section->isExcluded())
+      error(toString(section) + ": relocation refers to excluded section " +
+            sym->section->name);
   }
 }
 
@@ -185,6 +212,17 @@ void Writer::createCustomSections() {
       sec->sectionSym = sym;
     }
     addSection(sec);
+    // Keep a flag in relocatable output only if every merged input section
+    // had it, so that merging in an object that does not use the flag never
+    // causes its data to be dropped later.  Excluded sections only reach here
+    // in relocatable links.
+    if (ctx.arg.relocatable) {
+      uint32_t flags = ~0u;
+      for (const InputChunk *c : pair.second)
+        flags &= c->customSectionFlags;
+      if (flags)
+        out.linkingSec->addCustomSectionInfo(sec, flags);
+    }
   }
 }
 
@@ -991,8 +1029,13 @@ static void scanRelocations() {
       scanRelocations(chunk);
     for (InputChunk *chunk : file->segments)
       scanRelocations(chunk);
-    for (auto &p : file->customSections)
-      scanRelocations(p);
+    for (InputChunk *chunk : file->customSections) {
+      // Excluded sections are not written to the output, so their relocations
+      // must not pull anything (e.g. table entries) into it.
+      if (chunk->isExcluded() && !ctx.arg.relocatable)
+        continue;
+      scanRelocations(chunk);
+    }
   }
 }
 

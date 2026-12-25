@@ -814,6 +814,16 @@ void LinkingSection::writeBody() {
     sub.writeTo(os);
   }
 
+  if (!customSectionInfos.empty()) {
+    SubSection sub(WASM_CUSTOM_SECTION_INFO);
+    writeUleb128(sub.os, customSectionInfos.size(), "num custom sections");
+    for (const auto &[sec, flags] : customSectionInfos) {
+      writeUleb128(sub.os, sec->sectionIndex, "section index");
+      writeUleb128(sub.os, flags, "section flags");
+    }
+    sub.writeTo(os);
+  }
+
   {
     SubSection sub(WASM_TARGET_ARCH);
     writeStr(sub.os, ctx.arg.is64.value_or(false) ? "wasm64" : "wasm32",
