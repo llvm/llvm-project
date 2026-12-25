@@ -52190,13 +52190,17 @@ static SDValue combineIntDivRemViaLookupTable(SDValue Dividend, SDValue Divisor,
                                               const SDLoc &DL) {
   EVT ResultVT = Dividend.getValueType();
   unsigned NumElts = ResultVT.getVectorNumElements();
+  MVT TableVT = MVT::v64i8;
+  unsigned TableElts = TableVT.getVectorNumElements();
+  // Leave wider byte vectors for type legalization to split.
+  if (NumElts > TableElts)
+    return SDValue();
+
   MVT VT = MVT::getVectorVT(MVT::i8, NumElts);
   Dividend = DAG.getZExtOrTrunc(Dividend, DL, VT);
   Divisor = DAG.getZExtOrTrunc(Divisor, DL, VT);
-  MVT TableVT = MVT::v64i8;
   unsigned ByteBits = VT.getScalarSizeInBits();
   unsigned Scale = 1U << (2 * ByteBits);
-  unsigned TableElts = TableVT.getVectorNumElements();
 
   // For nonzero d, rounding Scale / d up changes x / d by at most
   // x / Scale < 1 / d, so the multiply-high gives the exact quotient.
@@ -52365,7 +52369,7 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   // The lookups require ZMM registers even for narrower vectors.
   bool HasLegalLookupTable =
       Subtarget.hasVBMI() &&
-      DAG.getTargetLoweringInfo().isTypeLegal(MVT::v64i8) && NumElts <= 64 &&
+      DAG.getTargetLoweringInfo().isTypeLegal(MVT::v64i8) &&
       isPowerOf2_32(NumElts) && EltBits >= 8;
   // Masked signed div/rem can have zero-extended unsigned byte operands.
   bool FitsUnsigned = HasLegalLookupTable && IsSigned && EltBits > 8 &&
