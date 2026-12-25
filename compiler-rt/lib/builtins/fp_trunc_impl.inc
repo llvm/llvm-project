@@ -32,7 +32,8 @@
 //    target platform.
 //
 // 2. Quiet NaNs, if supported, are indicated by the leading bit of the
-//    significand field being set.
+//    significand field being set, or with the legacy MIPS NaN encoding, being
+//    clear.
 //
 //===----------------------------------------------------------------------===//
 
@@ -105,11 +106,21 @@ static __inline dst_t __truncXfYf2__(src_t a) {
     }
   } else if (srcExp == srcInfExp && srcSigFrac) {
     // a is NaN.
-    // Conjure the result by beginning with infinity, setting the qNaN
-    // bit and inserting the (truncated) trailing NaN field.
+    // Conjure the result by beginning with infinity, making it quiet and
+    // inserting the (truncated) trailing NaN field.
     dstExp = dstInfExp;
+#if defined(CRT_HAS_LEGACY_NAN)
+    // The qNaN bit is clear for a quiet NaN. If no payload is left, use the
+    // default NaN.
+    dstSigFrac = ((srcSigFrac & srcNaNCode) >> sigFracTailBits) & dstNaNCode;
+    if (!dstSigFrac) {
+      dstSign = 0;
+      dstSigFrac = dstNaNCode;
+    }
+#else
     dstSigFrac = dstQNaN;
     dstSigFrac |= ((srcSigFrac & srcNaNCode) >> sigFracTailBits) & dstNaNCode;
+#endif
   } else if ((int)srcExp >= overflowExponent) {
     dstExp = dstInfExp;
     dstSigFrac = 0;

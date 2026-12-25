@@ -31,7 +31,8 @@
 //    target platform.
 //
 // 2. Quiet NaNs, if supported, are indicated by the leading bit of the
-//    significand field being set.
+//    significand field being set, or with the legacy MIPS NaN encoding, being
+//    clear.
 //
 //===----------------------------------------------------------------------===//
 
