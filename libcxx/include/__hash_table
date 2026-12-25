@@ -13,6 +13,7 @@
 #include <__algorithm/fill_n.h>
 #include <__algorithm/max.h>
 #include <__algorithm/min.h>
+#include <__algorithm/next_prime.h>
 #include <__assert>
 #include <__bit/countl.h>
 #include <__config>
@@ -21,6 +22,7 @@
 #include <__functional/hash.h>
 #include <__iterator/iterator_traits.h>
 #include <__math/rounding_functions.h>
+#include <__math/traits.h>
 #include <__memory/addressof.h>
 #include <__memory/allocator_traits.h>
 #include <__memory/compressed_pair.h>
@@ -51,9 +53,6 @@
 #include <__utility/try_key_extraction.h>
 #include <limits>
 
-#include <algorithm>
-#include <stdexcept>
-
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
 #endif
@@ -77,112 +76,6 @@ struct __is_hash_value_type : false_type {};
 
 template <class _One>
 struct __is_hash_value_type<_One> : __is_hash_value_type_imp<__remove_cvref_t<_One> > {};
-
-_LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
-_LIBCPP_EXPORTED_FROM_ABI size_t __next_prime(size_t __n);
-_LIBCPP_END_EXPLICIT_ABI_ANNOTATIONS
-
-inline void __check_for_overflow(size_t N) {
-  if constexpr (sizeof(size_t) == 4) {
-    if (N > 0xFFFFFFFB)
-      std::__throw_overflow_error("__next_prime overflow");
-  } else {
-    if (N > 0xFFFFFFFFFFFFFFC5ull)
-      std::__throw_overflow_error("__next_prime overflow");
-  }
-}
-
-_LIBCPP_CONSTEXPR_SINCE_CXX26 inline size_t __next_prime_impl(size_t n) {
-  // the contents from existing libcxx/src/hash.cpp
-  // note that we should __uglify names and transform goto into something other
-
-  // handle all next_prime(i) for i in [1, 210), special case 0
-  const unsigned small_primes[] = {
-      0,   2,   3,   5,   7,   11,  13,  17,  19,  23,  29,  31,  37,  41,  43,  47,
-      53,  59,  61,  67,  71,  73,  79,  83,  89,  97,  101, 103, 107, 109, 113, 127,
-      131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211};
-
-  // potential primes = 210*k + indices[i], k >= 1
-  //   these numbers are not divisible by 2, 3, 5 or 7
-  //   (or any integer 2 <= j <= 10 for that matter).
-  const unsigned indices[] = {
-      1,   11,  13,  17,  19,  23,  29,  31,  37,  41,  43,  47,  53,  59,  61,  67,
-      71,  73,  79,  83,  89,  97,  101, 103, 107, 109, 113, 121, 127, 131, 137, 139,
-      143, 149, 151, 157, 163, 167, 169, 173, 179, 181, 187, 191, 193, 197, 199, 209};
-
-  // These are the amount we increment by when checking for potential
-  // primes in the  loop in __next_prime.
-  const uint8_t increments[] = {
-      0, 10, 2, 4, 2, 4, 6, 2, 6, 4, 2, 4, 6, 6, 2, 6, 4, 2, 6, 4, 6, 8, 4, 2,
-      4, 2,  4, 8, 6, 4, 6, 2, 4, 6, 2, 6, 6, 4, 2, 4, 6, 2, 6, 4, 2, 4, 2, 10,
-  };
-
-  const size_t L = 210;
-  const size_t N = sizeof(small_primes) / sizeof(small_primes[0]);
-  // If n is small enough, search in small_primes
-  if (n <= small_primes[N - 1])
-    return *std::lower_bound(small_primes, small_primes + N, n);
-  // Else n > largest small_primes
-  // Check for overflow
-  __check_for_overflow(n);
-  // Start searching list of potential primes: L * k0 + indices[in]
-  const size_t M = sizeof(indices) / sizeof(indices[0]);
-  // Select first potential prime >= n
-  //   Known a-priori n >= L
-  size_t k0 = n / L;
-  size_t in = static_cast<size_t>(std::lower_bound(indices, indices + M, n - k0 * L) - indices);
-  n         = L * k0 + indices[in];
-  while (true) {
-    // Divide n by all primes or potential primes (i) until:
-    //    1.  The division is even, so try next potential prime.
-    //    2.  The i > sqrt(n), in which case n is prime.
-    // It is known a-priori that n is not divisible by 2, 3, 5 or 7,
-    //    so don't test those (j == 5 ->  divide by 11 first).  And the
-    //    potential primes start with 211, so don't test against the last
-    //    small prime.
-    for (size_t j = 5; j < N - 1; ++j) {
-      const std::size_t p = small_primes[j];
-      const std::size_t q = n / p;
-      if (q < p)
-        return n;
-      if (n == q * p)
-        goto next;
-    }
-    // n wasn't divisible by small primes, try potential primes
-    {
-      size_t i = 211;
-      while (true) {
-        for (auto inc : increments) {
-          i += inc;
-          std::size_t q = n / i;
-          if (q < i)
-            return n;
-          if (n == q * i)
-            goto next;
-        }
-
-        // This will loop i to the next "plane" of potential primes
-        i += 2;
-      }
-    }
-  next:
-    // n is not prime.  Increment n to next potential prime.
-    if (++in == M) {
-      ++k0;
-      in = 0;
-    }
-    n = L * k0 + indices[in];
-  }
-}
-
-_LIBCPP_CONSTEXPR_SINCE_CXX26 inline size_t __constexpr_next_prime(size_t __n) {
-#if _LIBCPP_STD_VER >= 26
-  if consteval {
-    return std::__next_prime_impl(__n);
-  }
-#endif
-  return std::__next_prime(__n);
-}
 
 template <class _NodePtr>
 struct __hash_node_base {
@@ -272,6 +165,22 @@ public:
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 ~__hash_node() {}
 };
+
+// https://llvm.org/PR105174
+// TODO: Use __math::ceil() instead once it becomes constexpr.
+_LIBCPP_CONSTEXPR_SINCE_CXX23 static float __ceilf_helper(float __f) _NOEXCEPT {
+#if _LIBCPP_STD_VER >= 23
+  if consteval {
+    if (__f == 0.0f || !__math::isfinite(__f) || __builtin_fabsf(__f) >= 8388608.0f)
+      return __f;
+
+    auto __truncated = static_cast<int32_t>(__f);
+    return static_cast<float>(__truncated + (__f < 0.0f || static_cast<float>(__truncated) == __f ? 0 : 1));
+  }
+#endif
+
+  return __math::ceil(__f);
+}
 
 _LIBCPP_CONSTEXPR_SINCE_CXX26 inline bool __is_hash_power2(size_t __bc) { return __bc > 2 && !(__bc & (__bc - 1)); }
 
@@ -936,21 +845,8 @@ public:
           {
             __node_holder __h = __construct_node_hash(__hash, std::forward<_Args>(__args2)...);
             if (size() + 1 > __bc * max_load_factor()) {
-
-#if _LIBCPP_STD_VER >= 26
-              if consteval {
-                // need ceil to be constexpr,
-                // https://llvm.org/PR105174
-                __rehash_unique(std::max<size_type>(
-                    2 * __bc + !std::__is_hash_power2(__bc),
-                    size_type(/*__builtin_ceilf*/ (float(size() + 1) / max_load_factor()))));
-              } else {
-#endif
-                __rehash_unique(std::max<size_type>(2 * __bc + !std::__is_hash_power2(__bc),
-                                                    size_type(__math::ceil(float(size() + 1) / max_load_factor()))));
-#if _LIBCPP_STD_VER >= 26
-              }
-#endif
+              __rehash_unique(std::max<size_type>(2 * __bc + !std::__is_hash_power2(__bc),
+                                                  size_type(__ceilf_helper(float(size() + 1) / max_load_factor()))));
 
               __bc    = bucket_count();
               __chash = std::__constrain_hash(__hash, __bc);

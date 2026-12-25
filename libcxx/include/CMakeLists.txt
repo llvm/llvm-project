@@ -63,6 +63,7 @@ set(files
   __algorithm/move.h
   __algorithm/move_backward.h
   __algorithm/next_permutation.h
+  __algorithm/next_prime.h
   __algorithm/none_of.h
   __algorithm/nth_element.h
   __algorithm/out_value_result.h

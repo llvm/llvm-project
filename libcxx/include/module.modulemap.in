@@ -463,6 +463,9 @@ module std {
       export std.algorithm.in_out_result
     }
     module next_permutation                       { header "__algorithm/next_permutation.h" }
+    module next_prime                             { header "__algorithm/next_prime.h" 
+    // TODO: fix this if needed with a module based build
+    }
     module none_of                                { header "__algorithm/none_of.h" }
     module nth_element                            { header "__algorithm/nth_element.h" }
     module out_value_result                       { header "__algorithm/out_value_result.h" }
