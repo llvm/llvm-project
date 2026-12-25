@@ -556,6 +556,9 @@
 # CHECK: Unsupported redirect:
 # CHECK: ***
 
+# Invalid UTF-8 outside a RUN line should not prevent parsing the test.
+# CHECK: PASS: shtest-shell :: input-encoding.txt
+
 # CHECK: FAIL: shtest-shell :: mkdir-error-0.txt
 # CHECK: *** TEST 'shtest-shell :: mkdir-error-0.txt' FAILED ***
 # CHECK: mkdir -p temp | rm -rf temp
