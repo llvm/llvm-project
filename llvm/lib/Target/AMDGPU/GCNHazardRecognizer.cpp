@@ -2681,11 +2681,34 @@ bool GCNHazardRecognizer::fixVALUTransCoexecutionHazards(MachineInstr *MI) {
     return SIInstrInfo::isVALU(I, /*AllowLDSDMA=*/true);
   };
 
+  const MachineInstr *Producer = nullptr;
+  auto IsProducerFn = [&](const MachineInstr &I) {
+    if (!IsTransHazardFn(I))
+      return false;
+    Producer = &I;
+    return true;
+  };
+
   const int HasVALU = std::numeric_limits<int>::max();
-  if (::getWaitStatesSince(IsTransHazardFn, MI, IsExpiredFn) == HasVALU)
+  if (::getWaitStatesSince(IsProducerFn, MI, IsExpiredFn) == HasVALU)
     return false;
 
-  BuildMI(*MI->getParent(), MI, MI->getDebugLoc(), TII->get(AMDGPU::V_NOP_e32));
+  // A V_NOP inside a hard clause breaks the clause, so put it before the
+  // bundle when it can go there. The search visits the earlier instructions of
+  // the bundle first, so a producer in the bundle is the one it found.
+  MachineBasicBlock::instr_iterator InsertPt = MI->getIterator();
+  if (MI->isBundledWithPred()) {
+    MachineBasicBlock::instr_iterator Start = getBundleStart(InsertPt);
+    bool ProducerInBundle = getBundleStart(Producer->getIterator()) == Start;
+    // Inline asm may hold a TRANS.
+    bool AsmInBundle =
+        any_of(make_range(Start, InsertPt),
+               [](const MachineInstr &I) { return I.isInlineAsm(); });
+    if (!ProducerInBundle && !AsmInBundle && !Start->isTerminator())
+      InsertPt = Start;
+  }
+  BuildMI(*MI->getParent(), InsertPt, MI->getDebugLoc(),
+          TII->get(AMDGPU::V_NOP_e32));
   return true;
 }
 
