@@ -440,6 +440,7 @@ constexpr const char textCoalNt[] = "__textcoal_nt";
 constexpr const char text[] = "__text";
 constexpr const char threadVars[] = "__thread_vars";
 constexpr const char unwindInfo[] = "__unwind_info";
+constexpr const char threadStarts[] = "__thread_starts";
 constexpr const char weakBinding[] = "__weak_binding";
 constexpr const char zeroFill[] = "__zerofill";
 constexpr const char addrSig[] = "__llvm_addrsig";

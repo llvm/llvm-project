@@ -258,6 +258,12 @@ struct Configuration {
 
   std::vector<std::pair<llvm::StringRef, llvm::StringRef>> aliasedSymbols;
 
+  // -threaded_starts_section: emit a __TEXT,__thread_starts section listing
+  // the chains of arm64e "threaded rebase" fixups in the image -- the format
+  // XNU's rebase_threaded_starts() walks at boot for a static kernel. The
+  // pointers themselves are re-encoded in place with the 11-bit next-delta
+  // chain format.
+  bool threadedStartsSection = false;
   SymtabPresence localSymbolsPresence = SymtabPresence::All;
   SymbolPatterns localSymbolPatterns;
   llvm::SmallVector<llvm::StringRef, 0> mllvmOpts;

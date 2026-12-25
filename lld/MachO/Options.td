@@ -1482,9 +1482,7 @@ def source_version : Flag<["-"], "source_version">,
     Flags<[HelpHidden]>,
     Group<grp_undocumented>;
 def threaded_starts_section : Flag<["-"], "threaded_starts_section">,
-    HelpText<"This option is undocumented in ld64">,
-    Flags<[HelpHidden]>,
-    Group<grp_undocumented>;
+    HelpText<"Emit a __TEXT,__thread_starts section listing arm64e threaded-rebase fixup chains (used by XNU-style static kernels)">;
 def verbose_optimization_hints : Flag<["-"], "verbose_optimization_hints">,
     HelpText<"This option is undocumented in ld64">,
     Flags<[HelpHidden]>,
