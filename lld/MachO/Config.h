@@ -258,6 +258,9 @@ struct Configuration {
 
   std::vector<std::pair<llvm::StringRef, llvm::StringRef>> aliasedSymbols;
 
+  // -version_load_command: static output opts in to carrying a version load
+  // command (ld64: "static code must opt-in").
+  bool versionLoadCommand = false;
   SymtabPresence localSymbolsPresence = SymtabPresence::All;
   SymbolPatterns localSymbolPatterns;
   llvm::SmallVector<llvm::StringRef, 0> mllvmOpts;

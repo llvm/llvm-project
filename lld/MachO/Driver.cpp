@@ -2432,6 +2432,9 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     config->staticLink = (arg->getOption().getID() == OPT_static);
   config->preload = args.hasArg(OPT_preload);
 
+  // ld64 only emits a version load command for static output when the user
+  // opts in via -version_load_command ("static code must opt-in").
+  config->versionLoadCommand = args.hasArg(OPT_version_load_command);
   if (const Arg *arg =
           args.getLastArg(OPT_flat_namespace, OPT_twolevel_namespace))
     config->namespaceKind = arg->getOption().getID() == OPT_twolevel_namespace
