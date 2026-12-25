@@ -957,6 +957,12 @@ void RelocScan::process(RelExpr expr, RelType type, uint64_t offset,
       // Many LoongArch TLS relocs reuse the RE_LOONGARCH_GOT type, in which
       // case the NEEDS_GOT flag shouldn't get set.
       sym.setFlags(NEEDS_GOT);
+      // R_GOT_OFF is an offset from .got. A non-preemptible ifunc may only have
+      // an IGOTPLT slot, which getGotOffset does not support and which may be
+      // out of range. Redirect the symbol to its IPLT entry, so that .got gets
+      // an entry too.
+      if (LLVM_UNLIKELY(isIfunc) && expr == R_GOT_OFF)
+        sym.setFlags(HAS_DIRECT_RELOC);
     }
   } else if (needsPlt(expr)) {
     sym.setFlags(NEEDS_PLT);
