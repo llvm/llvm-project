@@ -25,7 +25,6 @@
 #include "test_iterators.h"
 
 constexpr bool test() {
-  std::vector<int> vector_0 = {};
   std::vector<int> vector_1 = {1};
   std::vector<int> vector_8 = {1, 2, 3, 4, 5, 6, 7, 8};
 
