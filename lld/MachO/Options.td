@@ -262,7 +262,9 @@ def dynamic : Flag<["-"], "dynamic">,
     Group<grp_kind>;
 def static : Flag<["-"], "static">,
     HelpText<"Link statically">,
-    Flags<[HelpHidden]>,
+    Group<grp_kind>;
+def kernel : Flag<["-"], "kernel">,
+    HelpText<"Generate a static kernel image: no dyld load commands; the entry point is described by LC_UNIXTHREAD. Must be used with -static">,
     Group<grp_kind>;
 def preload : Flag<["-"], "preload">,
     HelpText<"Produce an unsegmented binary for embedded systems">,

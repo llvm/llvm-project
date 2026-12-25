@@ -2432,6 +2432,16 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     config->staticLink = (arg->getOption().getID() == OPT_static);
   config->preload = args.hasArg(OPT_preload);
 
+  if (args.hasArg(OPT_kernel)) {
+    if (!config->staticLink) {
+      error("-kernel must be used with -static");
+    } else {
+      config->outputIsKernel = true;
+      if (args.hasArg(OPT_fixup_chains))
+        error("-fixup_chains is not yet supported with -kernel");
+    }
+  }
+
   if (const Arg *arg =
           args.getLastArg(OPT_flat_namespace, OPT_twolevel_namespace))
     config->namespaceKind = arg->getOption().getID() == OPT_twolevel_namespace
@@ -2578,7 +2588,10 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
 
   config->adhocCodesign = args.hasFlag(
       OPT_adhoc_codesign, OPT_no_adhoc_codesign,
-      shouldAdhocSignByDefault(config->arch(), config->platform()));
+      // A kernel image is not loaded by dyld and gets its signature from
+      // the kernel-collection tooling, not from the linker.
+      !config->outputIsKernel &&
+          shouldAdhocSignByDefault(config->arch(), config->platform()));
 
   if (args.hasArg(OPT_v)) {
     message(getLLDVersion(), ctx->e.errs());

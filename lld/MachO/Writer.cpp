@@ -295,6 +295,49 @@ class LCMain final : public LoadCommand {
   }
 };
 
+// A static executable (e.g. a kernel linked with -kernel) is not loaded by
+// dyld, so its entry point cannot be described by LC_MAIN. Like ld64, we
+// emit LC_UNIXTHREAD with the entry address in the thread state instead.
+class LCUnixthread final : public LoadCommand {
+  uint32_t getSize() const override {
+    return sizeof(thread_command) + threadStateSize();
+  }
+
+  void writeTo(uint8_t *buf) const override {
+    auto *c = reinterpret_cast<thread_command *>(buf);
+    c->cmd = LC_UNIXTHREAD;
+    c->cmdsize = getSize();
+    // The thread command is followed by a thread-state header
+    // ({flavor, count} as a pair of uint32s) and then the state itself.
+    // Like LCMain, the entry address is only known at write time, after
+    // the addresses have been finalized.
+    uint64_t entryAddr = config->entry->isInStubs()
+                             ? in.stubs->addr +
+                                   config->entry->stubsIndex * target->stubSize
+                             : config->entry->getVA();
+    auto *state = reinterpret_cast<uint32_t *>(buf + sizeof(thread_command));
+    if (config->arch() == AK_x86_64 || config->arch() == AK_x86_64h) {
+      state[0] = x86_THREAD_STATE64;
+      state[1] = sizeof(x86_thread_state64_t) / sizeof(uint32_t);
+      reinterpret_cast<x86_thread_state64_t *>(state + 2)->rip = entryAddr;
+    } else {
+      assert(config->arch() == AK_arm64 || config->arch() == AK_arm64e);
+      state[0] = ARM_THREAD_STATE64;
+      state[1] = sizeof(arm_thread_state64_t) / sizeof(uint32_t);
+      reinterpret_cast<arm_thread_state64_t *>(state + 2)->pc = entryAddr;
+    }
+  }
+
+  static uint32_t threadStateSize() {
+    uint32_t stateSize =
+        (config->arch() == AK_x86_64 || config->arch() == AK_x86_64h)
+            ? sizeof(x86_thread_state64_t)
+            : sizeof(arm_thread_state64_t);
+    // flavor + count header precedes the state.
+    return 2 * sizeof(uint32_t) + stateSize;
+  }
+};
+
 class LCSymtab final : public LoadCommand {
 public:
   LCSymtab(SymtabSection *symtabSection, StringTableSection *stringTableSection)
@@ -945,12 +988,16 @@ template <class LP> void Writer::createLoadCommands() {
     seg->index = segIndex++;
   }
 
-  if (config->emitChainedFixups) {
-    in.header->addLoadCommand(make<LCChainedFixups>(in.chainedFixups));
-    in.header->addLoadCommand(make<LCExportsTrie>(in.exports));
-  } else {
-    in.header->addLoadCommand(make<LCDyldInfo>(
-        in.rebase, in.binding, in.weakBinding, in.lazyBinding, in.exports));
+  // A kernel image is not loaded by dyld: it carries no dyld info, no
+  // export trie, and no dylib load commands.
+  if (!config->outputIsKernel) {
+    if (config->emitChainedFixups) {
+      in.header->addLoadCommand(make<LCChainedFixups>(in.chainedFixups));
+      in.header->addLoadCommand(make<LCExportsTrie>(in.exports));
+    } else {
+      in.header->addLoadCommand(make<LCDyldInfo>(
+          in.rebase, in.binding, in.weakBinding, in.lazyBinding, in.exports));
+    }
   }
   in.header->addLoadCommand(make<LCSymtab>(symtabSection, stringTableSection));
   in.header->addLoadCommand(
@@ -964,7 +1011,8 @@ template <class LP> void Writer::createLoadCommands() {
 
   switch (config->outputType) {
   case MH_EXECUTE:
-    in.header->addLoadCommand(make<LCLoadDylinker>());
+    if (!config->outputIsKernel)
+      in.header->addLoadCommand(make<LCLoadDylinker>());
     break;
   case MH_DYLIB:
     in.header->addLoadCommand(make<LCDylib>(LC_ID_DYLIB, config->installName,
@@ -995,8 +1043,18 @@ template <class LP> void Writer::createLoadCommands() {
   }
 
   // This is down here to match ld64's load command order.
-  if (config->outputType == MH_EXECUTE)
-    in.header->addLoadCommand(make<LCMain>());
+  if (config->outputType == MH_EXECUTE) {
+    if (config->outputIsKernel) {
+      if (!is_contained({AK_x86_64, AK_x86_64h, AK_arm64, AK_arm64e},
+                       config->arch()))
+        error("LC_UNIXTHREAD generation is only implemented for x86_64 and "
+              "arm64 targets");
+      else
+        in.header->addLoadCommand(make<LCUnixthread>());
+    } else {
+      in.header->addLoadCommand(make<LCMain>());
+    }
+  }
 
   // See ld64's OutputFile::buildDylibOrdinalMapping for the corresponding
   // library ordinal computation code in ld64.
