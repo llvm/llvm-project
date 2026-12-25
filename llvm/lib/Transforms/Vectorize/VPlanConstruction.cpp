@@ -1072,8 +1072,11 @@ void VPlanTransforms::createInLoopReductionRecipes(VPlan &Plan,
       continue;
 
     RecurKind Kind = PhiR->getRecurrenceKind();
-    assert(!RecurrenceDescriptor::isFindLastRecurrenceKind(Kind) &&
-           !RecurrenceDescriptor::isAnyOfRecurrenceKind(Kind) &&
+    // FindLast reductions are handled by handleFindLastReductions.
+    if (RecurrenceDescriptor::isFindLastRecurrenceKind(Kind))
+      continue;
+
+    assert(!RecurrenceDescriptor::isAnyOfRecurrenceKind(Kind) &&
            !RecurrenceDescriptor::isFindIVRecurrenceKind(Kind) &&
            "AnyOf and Find reductions are not allowed for in-loop reductions");
 
@@ -2048,13 +2051,16 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
     VPValue *BackedgeSelect = PhiR->getBackedgeValue();
     VPValue *CondSelect = BackedgeSelect;
 
-    // If there's a header mask, the backedge select will not be the find-last
-    // select.
+    // With a header mask, the out of loop findlast requires a guarding select.
+    // The in loop variant can feed the update directly into the phi.
     if (HeaderMask &&
         !match(BackedgeSelect,
                m_SelectLike(m_Specific(HeaderMask), m_VPValue(CondSelect),
-                            m_Specific(PhiR))))
-      return false;
+                            m_Specific(PhiR)))) {
+      if (!PhiR->isInLoop())
+        return false;
+      CondSelect = BackedgeSelect;
+    }
 
     VPValue *Cond = nullptr, *Op1 = nullptr, *Op2 = nullptr;
 
@@ -2102,11 +2108,8 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
         findSingleUser<VPInstruction::ComputeReductionResult>(BackedgeSelect);
     assert(RdxResult && "Could not find reduction result");
 
-    // Add mask phi.
-    VPBuilder Builder = VPBuilder::getToInsertAfter(PhiR);
-    auto *MaskPHI = Builder.createWidenPhi(Plan.getFalse());
-
     // Add select for mask.
+    VPBuilder Builder = VPBuilder::getToInsertAfter(PhiR);
     Builder.setInsertPoint(SelectR);
 
     if (Op1 == PhiR) {
@@ -2121,24 +2124,37 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
       Cond = Builder.createLogicalAnd(HeaderMask, Cond);
 
     Cond = Builder.createFreeze(Cond);
-    VPValue *AnyOf = Builder.createNaryOp(VPInstruction::AnyOf, Cond);
-    VPValue *MaskSelect = Builder.createSelect(AnyOf, Cond, MaskPHI);
-    MaskPHI->addIncoming(MaskSelect);
 
-    // Replace select for data.
-    VPValue *DataSelect =
-        Builder.createSelect(AnyOf, Op1, Op2, SelectR->getDebugLoc());
-    SelectR->replaceAllUsesWith(DataSelect);
-    PhiR->setBackedgeValue(DataSelect);
-    SelectR->eraseFromParent();
+    if (!PhiR->isInLoop()) {
+      VPBuilder HeaderBuilder = VPBuilder::getToInsertAfter(PhiR);
+      auto *MaskPHI = HeaderBuilder.createWidenPhi(Plan.getFalse());
 
-    Builder.setInsertPoint(RdxResult);
-    auto *ExtractLastActive =
-        Builder.createNaryOp(VPInstruction::ExtractLastActive,
-                             {PhiR->getStartValue(), DataSelect, MaskSelect},
-                             RdxResult->getDebugLoc());
-    RdxResult->replaceAllUsesWith(ExtractLastActive);
-    RdxResult->eraseFromParent();
+      VPValue *AnyOf = Builder.createNaryOp(VPInstruction::AnyOf, Cond);
+      VPValue *MaskSelect = Builder.createSelect(AnyOf, Cond, MaskPHI);
+      MaskPHI->addIncoming(MaskSelect);
+
+      // Replace select for data.
+      VPValue *DataSelect =
+          Builder.createSelect(AnyOf, Op1, Op2, SelectR->getDebugLoc());
+      SelectR->replaceAllUsesWith(DataSelect);
+      PhiR->setBackedgeValue(DataSelect);
+      SelectR->eraseFromParent();
+
+      Builder.setInsertPoint(RdxResult);
+      auto *ExtractLastActive =
+          Builder.createNaryOp(VPInstruction::ExtractLastActive,
+                               {PhiR->getStartValue(), DataSelect, MaskSelect},
+                               RdxResult->getDebugLoc());
+      RdxResult->replaceAllUsesWith(ExtractLastActive);
+      RdxResult->eraseFromParent();
+    } // Extract last match IN-LOOP
+    else {
+      VPValue *Extract =
+          Builder.createNaryOp(VPInstruction::ExtractLastActive,
+                               {PhiR, Op1, Cond}, SelectR->getDebugLoc());
+      SelectR->replaceAllUsesWith(Extract);
+      SelectR->eraseFromParent();
+    }
   }
 
   return true;
