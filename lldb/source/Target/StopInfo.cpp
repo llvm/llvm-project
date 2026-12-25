@@ -1562,6 +1562,18 @@ public:
 
   ~StopInfoFork() override = default;
 
+  bool ShouldStopSynchronous(Event *event_ptr) override {
+    // Detach the child before stepping plans remove temporary breakpoints
+    // from the parent's site list. The child still has its own copy.
+    if (ThreadSP thread_sp = m_thread_wp.lock()) {
+      ProcessSP process_sp = thread_sp->GetProcess();
+      if (process_sp && process_sp->GetFollowForkMode() == eFollowParent &&
+          !process_sp->GetModIDRef().IsRunningExpression())
+        PerformAction(event_ptr);
+    }
+    return true;
+  }
+
   bool ShouldStop(Event *event_ptr) override {
     // During expression evaluation, return true so that the fork event
     // reaches RunThreadPlan as a real stop (not auto-restarted by
