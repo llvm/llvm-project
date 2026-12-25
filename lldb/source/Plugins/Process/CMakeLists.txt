@@ -23,6 +23,7 @@ elseif (CMAKE_SYSTEM_NAME MATCHES "Windows")
 endif()
 
 add_subdirectory(FreeBSD-Kernel-Core)
+add_subdirectory(OpenBSD-Kernel-Core)
 add_subdirectory(MacOSX-Kernel)
 add_subdirectory(scripted)
 add_subdirectory(gdb-remote)
