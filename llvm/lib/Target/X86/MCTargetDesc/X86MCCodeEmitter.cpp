@@ -43,9 +43,9 @@ enum PrefixKind { None, REX, REX2 };
 
 constexpr uint8_t NoOperand = 0xff;
 
-// Fits an instruction over the 15-byte limit, diagnosed after encoding, and the
-// 8-byte write of emitConstant.
-constexpr unsigned MaxEncodedSize = 48;
+// Larger than the 15-byte limit, which is checked after encoding, plus the up
+// to 7 bytes emitConstant writes past the end.
+constexpr unsigned EncodeBufferSize = 48;
 
 // Where the operands of an opcode are encoded, derived from its MCInstrDesc.
 struct EncodingInfo {
@@ -72,7 +72,7 @@ struct EncodingInfo {
   EncodingInfo(const MCInstrDesc &Desc);
 };
 
-// Encodes one instruction into a buffer of MaxEncodedSize bytes.
+// Encodes one instruction into a buffer of EncodeBufferSize bytes.
 class InstEncoder {
   // REX (1 byte)
   // +-----+ +------+
@@ -440,6 +440,7 @@ EncodingInfo::EncodingInfo(const MCInstrDesc &Desc)
     --NumOps;
   if (TSFlags & X86II::TwoConditionalOps)
     NumOps -= 2;
+  assert(Next <= NumOps && "Form consumes more operands than the opcode has");
   assert((!X86II::hasImm(TSFlags) || HasVEX_I8Reg || Next < NumOps) &&
          "TSFlags indicates immediate but no operand provides it");
 
@@ -1069,7 +1070,7 @@ void X86MCCodeEmitter::emitPrefix(const MCInst &MI, SmallVectorImpl<char> &CB,
   if (X86II::isPseudo(Info.TSFlags))
     return;
 
-  uint8_t Buf[MaxEncodedSize];
+  uint8_t Buf[EncodeBufferSize];
   uint8_t *End = InstEncoder(Ctx, MI, Info, STI, Buf).emitPrefix(Buf);
   CB.append(Buf, End);
 }
@@ -1089,7 +1090,7 @@ void X86MCCodeEmitter::encodeInstruction(const MCInst &MI,
   if (X86II::isPseudo(Info.TSFlags))
     return;
 
-  uint8_t Buf[MaxEncodedSize];
+  uint8_t Buf[EncodeBufferSize];
   InstEncoder Encoder(Ctx, MI, Info, STI, Buf);
   uint8_t *End = Encoder.emitBody(Encoder.emitPrefix(Buf), Fixups);
   if (End - Buf > 15)
