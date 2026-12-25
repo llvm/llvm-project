@@ -57,8 +57,9 @@ namespace std2 {
 //   std2::println("{}: {}", name, value);
 //
 // The format string must be a literal. It is checked against the argument
-// types when the call is compiled, by std's own checker, so a call that
-// compiles can't fail to format.
+// types when the call is compiled, by std's own checker. A call that compiles
+// fails, with a panic, only when a width or precision that is itself an
+// argument is negative or too large, or when memory runs out.
 //
 // An argument is formatted by std::format itself when, under any borrows,
 // it is a number, bool, char, an owning std::string or a pointer value
@@ -148,7 +149,7 @@ public:
     : unsafe text_(text), size_(N - 1)
   {
     unsafe {
-      std::format_string<const detail::format_arg_t<Args>&...> check(text);
+      std::format_string<const detail::format_arg_t<Args>&...> check(std::string_view(text, N - 1));
     }
   }
 
@@ -159,9 +160,9 @@ public:
 namespace detail {
 
 // The engine: std::vformat over the arguments. The format string was
-// checked against these argument types at compile time, so the only way
-// this can fail is by running out of memory, which panics as every other
-// allocation failure in std2 does. Text that isn't well-formed UTF-8 (a
+// checked against these argument types at compile time, which leaves a width
+// or precision taken from an argument, and running out of memory: both
+// panic. Text that isn't well-formed UTF-8 (a
 // char above 0x7F, or a std::string's bytes) is decoded with U+FFFD in
 // place of each ill-formed part, as Rust's from_utf8_lossy.
 template<class... Args>

@@ -200,6 +200,10 @@ private:
   /// For an end marker in a region, the constraint that put it there.
   llvm::DenseMap<std::pair<RegionId, unsigned>, unsigned> EndCause;
   RegionId StaticRegion = 0;
+  /// In the body of a lambda with captures, the universal region (an index
+  /// into Universals) of the borrow through which the call operator reaches
+  /// the closure object. No lifetime of the signature names it.
+  std::optional<unsigned> ClosureObject;
   llvm::BitVector Universal;
   std::vector<llvm::BitVector> RegionValues;
   /// The locals with regions, and each local's index among them or -1.

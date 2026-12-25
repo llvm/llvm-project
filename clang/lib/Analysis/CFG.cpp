@@ -3125,7 +3125,12 @@ CFGBlock *CFGBuilder::VisitSafeCxxMatchExpr(SafeCxxMatchExpr *M,
     if (Arm.Body) {
       Succ = ConfluenceBlock;
       Block = nullptr;
-      if (CFGBlock *BodyBlock = Visit(Arm.Body, AlwaysAdd))
+      // The arm's value outlives the arm, as the match's.
+      auto *EWC = dyn_cast<ExprWithCleanups>(Arm.Body);
+      if (CFGBlock *BodyBlock =
+              EWC ? VisitExprWithCleanups(EWC, AlwaysAdd,
+                                          /*ExternallyDestructed=*/true)
+                  : Visit(Arm.Body, AlwaysAdd))
         Entry = BodyBlock;
       if (badCFG)
         return nullptr;
@@ -5319,6 +5324,13 @@ tryAgain:
       // Don't recurse into statement expressions; any cleanups inside them
       // will be wrapped in their own ExprWithCleanups.
       return Block;
+
+    case Stmt::SafeCxxMatchExprClass:
+      // Nor into the guards and arms of a match. Its operand's temporaries
+      // live as long as those around the match.
+      E = cast<SafeCxxMatchExpr>(E)->getOperandVar()->getInit();
+      ExternallyDestructed = false;
+      goto tryAgain;
 
     case Stmt::CXXDefaultArgExprClass:
       E = cast<CXXDefaultArgExpr>(E)->getExpr();

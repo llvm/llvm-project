@@ -39,6 +39,7 @@
 #include "clang/Sema/Template.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/PointerIntPair.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringSwitch.h"
@@ -4491,6 +4492,11 @@ public:
 bool Sema::ActOnSafeCxxMatchArmPattern(Scope *Sc, Stmt *Operand,
                                        SafeCxxPattern *Pattern, Expr *&Cond) {
   Cond = nullptr;
+  // A pattern's values and holding variables are full-expressions of their
+  // own, which reset what is known about the one the match is in: that it
+  // has temporaries to destroy, those of the operand for one.
+  llvm::scope_exit KeepCleanups(
+      [this, Before = Cleanup] { Cleanup.mergeFrom(Before); });
   auto *Var = cast<DecompositionDecl>(cast<DeclStmt>(Operand)->getSingleDecl());
   SafeCxxPatternChecker Checker(*this, Var);
   SafeCxxPatternChecker::Path Path;
@@ -5127,7 +5133,20 @@ ExprResult Sema::BuildSafeCxxMatchExpr(
     TypeSourceInfo *ResultType, SourceLocation LBraceLoc,
     MutableArrayRef<SafeCxxMatchExpr::Arm> Arms, bool Concise,
     SourceLocation RBraceLoc) {
+  // The temporaries of a guard and of an arm's expression end with it, as in
+  // Rust: whether they exist depends on the arm that was chosen. An arm that
+  // doesn't complete has none left to end.
+  auto EndTemporaries = [&](Expr *&E) {
+    if (E && Cleanup.exprNeedsCleanups() && !E->isTypeDependent() &&
+        !isa<ExprWithCleanups>(E) && !SafeCxxMatchExpr::armDiverges(E))
+      E = ExprWithCleanups::Create(Context, E,
+                                   Cleanup.cleanupsHaveSideEffects(), {});
+  };
   auto Create = [&](QualType Ty, ExprValueKind VK) {
+    for (SafeCxxMatchExpr::Arm &A : Arms) {
+      EndTemporaries(A.Guard);
+      EndTemporaries(A.Body);
+    }
     return SafeCxxMatchExpr::Create(Context, Ty, VK, MatchLoc, LParenLoc,
                                     Operand, RParenLoc, ArrowLoc, ResultType,
                                     LBraceLoc, Arms, Concise, RBraceLoc);
@@ -5175,6 +5194,9 @@ ExprResult Sema::BuildSafeCxxMatchExpr(
         return ExprError();
       A.Body = Converted.get();
     }
+    if (VK == VK_PRValue && Ty->isSafeCxxUnsizedType() &&
+        RequireCompleteType(MatchLoc, Ty, diag::err_incomplete_type))
+      return ExprError();
     return Create(Ty, VK);
   }
 
@@ -5215,6 +5237,12 @@ ExprResult Sema::BuildSafeCxxMatchExpr(
   if (Invalid)
     return ExprError();
   QualType Ty = Common ? *Common : Context.VoidTy;
+
+  // A slice has no size, so it can't be a value.
+  if (Ty->isSafeCxxUnsizedType() &&
+      RequireCompleteType(CommonArm->getBeginLoc(), Ty,
+                          diag::err_incomplete_type))
+    return ExprError();
 
   // A class result is initialized from each arm, copying an lvalue.
   if (Ty->isRecordType()) {
@@ -7692,8 +7720,12 @@ QualType Sema::getSafeCxxDynConversion(QualType FromType, QualType ToType,
         !checkSafeCxxDynInterface(Interface, Loc, /*Diagnose=*/false) ||
         !isSafeCxxImplemented(T, Interface, Loc))
       return QualType();
+    // A borrow may refer to an object of a class derived from T, whose other
+    // members T doesn't show: then only the borrow says whether it is send.
+    QualType Shown = ToBorrow ? Context.getBorrowType(T) : T;
     for (bool Sync : {false, true})
-      if (hasSafeCxxDynMarker(Dyn, Sync) && !isSafeCxxSendOrSync(Loc, T, Sync))
+      if (hasSafeCxxDynMarker(Dyn, Sync) &&
+          !isSafeCxxSendOrSync(Loc, Shown, Sync))
         return QualType();
   }
 

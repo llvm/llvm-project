@@ -1678,6 +1678,8 @@ llvm::Value *CodeGenFunction::EmitNonNullRValueCheck(RValue RV, QualType T) {
   llvm::Value *V = RV.getScalarVal();
   if (auto MPT = T->getAs<MemberPointerType>())
     return CGM.getCXXABI().EmitMemberPointerIsNotNull(*this, V, MPT);
+  if (T->isSafeCxxFatPointerType())
+    V = Builder.CreateExtractValue(V, 0);
   return Builder.CreateICmpNE(V, llvm::Constant::getNullValue(V->getType()));
 }
 
@@ -1868,10 +1870,15 @@ LValue CodeGenFunction::EmitLValueHelper(const Expr *E,
       // cleanups.
       Address Addr = LV.getAddress();
       llvm::Value *V = Addr.getBasePointer();
-      Scope.ForceCleanup({&V});
+      llvm::Value *Length = LV.getSafeCxxSliceLength();
+      if (Length)
+        Scope.ForceCleanup({&V, &Length});
+      else
+        Scope.ForceCleanup({&V});
       Addr.replaceBasePointer(V);
       return LValue::MakeAddr(Addr, LV.getType(), getContext(),
-                              LV.getBaseInfo(), LV.getTBAAInfo());
+                              LV.getBaseInfo(), LV.getTBAAInfo())
+          .setSafeCxxSliceLength(Length);
     }
     // FIXME: Is it possible to create an ExprWithCleanups that produces a
     // bitfield lvalue or some other non-simple lvalue?
@@ -6155,6 +6162,8 @@ LValue CodeGenFunction::EmitLValueForField(LValue base, const FieldDecl *field,
         MakeAddrLValue(addr, FieldType, FieldBaseInfo, FieldTBAAInfo);
     if (RecordCVR & Qualifiers::Volatile)
       RefLVal.getQuals().addVolatile();
+    if (FieldType->isSafeCxxFatPointerType())
+      return EmitLoadOfReferenceLValue(RefLVal);
     addr = EmitLoadOfReference(RefLVal, &FieldBaseInfo, &FieldTBAAInfo);
 
     // Qualifiers on the struct don't apply to the referencee.
@@ -6337,6 +6346,15 @@ ConditionalInfo EmitConditionalBlocks(CodeGenFunction &CGF,
 }
 } // namespace
 
+/// The element count of the slice lvalue \p LV, emitted from \p E.
+static llvm::Value *getSafeCxxSliceLength(CodeGenFunction &CGF, LValue LV,
+                                          const Expr *E) {
+  if (llvm::Value *Length = LV.getSafeCxxSliceLength())
+    return Length;
+  CGF.CGM.ErrorUnsupported(E, "slice expression");
+  return llvm::PoisonValue::get(CGF.SizeTy);
+}
+
 void CodeGenFunction::EmitIgnoredConditionalOperator(
     const AbstractConditionalOperator *E) {
   if (!E->isGLValue()) {
@@ -6389,8 +6407,17 @@ LValue CodeGenFunction::EmitConditionalOperatorLValue(
                  Info.RHS->getBaseInfo().getAlignmentSource());
     TBAAAccessInfo TBAAInfo = CGM.mergeTBAAInfoForConditionalOperator(
         Info.LHS->getTBAAInfo(), Info.RHS->getTBAAInfo());
-    return MakeAddrLValue(result, expr->getType(), LValueBaseInfo(alignSource),
-                          TBAAInfo);
+    LValue Merged = MakeAddrLValue(result, expr->getType(),
+                                   LValueBaseInfo(alignSource), TBAAInfo);
+    if (expr->getType()->isSafeCxxUnsizedType()) {
+      llvm::PHINode *Length = Builder.CreatePHI(SizeTy, 2, "cond.length");
+      Length->addIncoming(getSafeCxxSliceLength(*this, *Info.LHS, expr),
+                          Info.lhsBlock);
+      Length->addIncoming(getSafeCxxSliceLength(*this, *Info.RHS, expr),
+                          Info.rhsBlock);
+      Merged.setSafeCxxSliceLength(Length);
+    }
+    return Merged;
   } else {
     assert((Info.LHS || Info.RHS) &&
            "both operands of glvalue conditional are throw-expressions?");
@@ -6567,31 +6594,42 @@ LValue CodeGenFunction::EmitSafeCxxMatchLValue(const SafeCxxMatchExpr *M) {
   if (!M->isGLValue())
     return EmitAggExprToLValue(M);
   QualType T = M->getType();
+  // The address of a slice or a 'dyn' object has its length or table with it.
+  bool IsFat = T->isSafeCxxUnsizedType();
+  llvm::Type *AddressTy =
+      IsFat ? ConvertType(getContext().getPointerType(T))
+            : static_cast<llvm::Type *>(Builder.getPtrTy());
+  auto EmitAddress = [&](const Expr *Body) {
+    return IsFat ? EmitSafeCxxSliceAddress(Body)
+                 : EmitLValue(Body).getPointer(*this);
+  };
+  auto MakeResult = [&](llvm::Value *V) {
+    return IsFat ? MakeSafeCxxSliceLValue(V, T)
+                 : MakeNaturalAlignAddrLValue(V, T);
+  };
   if (safeCxxMatchArmsHaveCleanups(M)) {
     RawAddress Slot =
-        CreateDefaultAlignTempAlloca(Builder.getPtrTy(), "match.lvalue.slot");
+        CreateDefaultAlignTempAlloca(AddressTy, "match.lvalue.slot");
     EmitSafeCxxMatch(M, [&](const Expr *Body) {
-      LValue LV = EmitLValue(Body);
+      llvm::Value *V = EmitAddress(Body);
       if (HaveInsertPoint())
-        Builder.CreateStore(LV.getPointer(*this), Slot);
+        Builder.CreateStore(V, Slot);
     });
-    return MakeNaturalAlignAddrLValue(
-        Builder.CreateLoad(Slot, "match.lvalue"), T);
+    return MakeResult(Builder.CreateLoad(Slot, "match.lvalue"));
   }
   SmallVector<std::pair<llvm::Value *, llvm::BasicBlock *>, 4> Incoming;
   EmitSafeCxxMatch(M, [&](const Expr *Body) {
-    LValue LV = EmitLValue(Body);
+    llvm::Value *V = EmitAddress(Body);
     if (HaveInsertPoint())
-      Incoming.push_back({LV.getPointer(*this), Builder.GetInsertBlock()});
+      Incoming.push_back({V, Builder.GetInsertBlock()});
   });
   if (Incoming.empty())
-    return MakeNaturalAlignAddrLValue(
-        llvm::PoisonValue::get(Builder.getPtrTy()), T);
+    return MakeResult(llvm::PoisonValue::get(AddressTy));
   llvm::PHINode *Phi = Builder.CreatePHI(Incoming.front().first->getType(),
                                          Incoming.size(), "match.lvalue");
   for (auto &[V, BB] : Incoming)
     Phi->addIncoming(V, BB);
-  return MakeNaturalAlignAddrLValue(Phi, T);
+  return MakeResult(Phi);
 }
 
 /// EmitCastLValue - Casts are never lvalues unless that cast is to a reference
@@ -6762,7 +6800,8 @@ LValue CodeGenFunction::EmitCastLValue(const CastExpr *E) {
                                 E->getBeginLoc());
 
     return MakeAddrLValue(V, E->getType(), LV.getBaseInfo(),
-                          CGM.getTBAAInfoForSubobject(LV, E->getType()));
+                          CGM.getTBAAInfoForSubobject(LV, E->getType()))
+        .setSafeCxxSliceLength(LV.getSafeCxxSliceLength());
   }
   case CK_AddressSpaceConversion: {
     LValue LV = EmitLValue(E->getSubExpr());
@@ -6771,7 +6810,8 @@ LValue CodeGenFunction::EmitCastLValue(const CastExpr *E) {
         performAddrSpaceCast(LV.getPointer(*this), ConvertType(DestTy));
     return MakeAddrLValue(Address(V, ConvertTypeForMem(E->getType()),
                                   LV.getAddress().getAlignment()),
-                          E->getType(), LV.getBaseInfo(), LV.getTBAAInfo());
+                          E->getType(), LV.getBaseInfo(), LV.getTBAAInfo())
+        .setSafeCxxSliceLength(LV.getSafeCxxSliceLength());
   }
   case CK_ObjCObjectLValueCast: {
     LValue LV = EmitLValue(E->getSubExpr());
@@ -7968,15 +8008,6 @@ LValue CodeGenFunction::MakeSafeCxxSliceLValue(llvm::Value *Fat,
       .setSafeCxxSliceLength(Length);
 }
 
-/// The element count of the slice lvalue \p LV, emitted from \p E.
-static llvm::Value *getSafeCxxSliceLength(CodeGenFunction &CGF, LValue LV,
-                                          const Expr *E) {
-  if (llvm::Value *Length = LV.getSafeCxxSliceLength())
-    return Length;
-  CGF.CGM.ErrorUnsupported(E, "slice expression");
-  return llvm::PoisonValue::get(CGF.SizeTy);
-}
-
 llvm::Value *CodeGenFunction::EmitSafeCxxSliceAddress(const Expr *E) {
   LValue LV = EmitLValue(E);
   return EmitSafeCxxFatPointer(LV.getPointer(*this),
@@ -8082,8 +8113,13 @@ void CodeGenFunction::EmitSafeCxxDynDestroy(llvm::Value *Fat) {
                              : VoidTy;
   llvm::FunctionType *FnTy =
       llvm::FunctionType::get(ResultTy, Int8PtrTy, /*isVarArg=*/false);
-  EmitRuntimeCallOrInvoke(llvm::FunctionCallee(FnTy, Destroy),
-                          Builder.CreateExtractValue(Fat, 0, "dyn.ptr"));
+  llvm::CallBase *Call = EmitRuntimeCallOrInvoke(
+      llvm::FunctionCallee(FnTy, Destroy),
+      Builder.CreateExtractValue(Fat, 0, "dyn.ptr"));
+  // The convention of member functions, which 32-bit Windows has.
+  Call->setCallingConv(CGM.getTypes().ClangCallConvToLLVMCallConv(
+      getContext().getDefaultCallingConvention(/*IsVariadic=*/false,
+                                               /*IsCXXMethod=*/true)));
   EmitBlock(DoneBB);
 }
 

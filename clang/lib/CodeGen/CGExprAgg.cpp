@@ -1603,6 +1603,12 @@ void AggExprEmitter::VisitAbstractConditionalOperator(
 /// Each arm initializes the destination; only one runs.
 void AggExprEmitter::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M) {
   bool IsExternallyDestructed = Dest.isExternallyDestructed();
+  // The value of a match lives as long as the temporaries around the match,
+  // not only until the end of its arm. An unused value is destroyed by its
+  // arm.
+  bool Destroy = !IsExternallyDestructed && !Dest.isIgnored() &&
+                 M->getType().isDestructedType() == QualType::DK_cxx_destructor;
+  IsExternallyDestructed |= Destroy;
   CGF.EmitSafeCxxMatch(M, [&](const Expr *Body) {
     // An arm emitted into a slot it had to create mustn't make the next
     // arm think the slot is already destructed.
@@ -1610,6 +1616,9 @@ void AggExprEmitter::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M) {
     Visit(const_cast<Expr *>(Body));
   });
   Dest.setExternallyDestructed(IsExternallyDestructed);
+  if (Destroy)
+    CGF.pushDestroy(QualType::DK_cxx_destructor, Dest.getAddress(),
+                    M->getType());
 }
 
 void AggExprEmitter::VisitChooseExpr(const ChooseExpr *CE) {

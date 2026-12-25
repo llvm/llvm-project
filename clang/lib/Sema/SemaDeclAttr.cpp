@@ -1359,6 +1359,10 @@ static void handleNoSpecializations(Sema &S, Decl *D, const ParsedAttr &AL) {
 bool Sema::isValidPointerAttrType(QualType T, bool RefOkay) {
   if (T->isDependentType())
     return true;
+  // LLVM has these attributes for a single address, which a pointer to a
+  // slice or a 'dyn' type isn't.
+  if (T->isSafeCxxFatPointerType())
+    return false;
   if (RefOkay) {
     if (T->isReferenceType())
       return true;
@@ -1891,7 +1895,8 @@ static void handleTLSModelAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
 
 static void handleRestrictAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
   QualType ResultType = getFunctionOrMethodResultType(D);
-  if (!ResultType->isAnyPointerType() && !ResultType->isBlockPointerType()) {
+  if ((!ResultType->isAnyPointerType() && !ResultType->isBlockPointerType()) ||
+      ResultType->isSafeCxxFatPointerType()) {
     S.Diag(AL.getLoc(), diag::warn_attribute_return_pointers_only)
         << AL << getFunctionOrMethodResultSourceRange(D);
     return;

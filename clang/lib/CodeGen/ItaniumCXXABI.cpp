@@ -3388,7 +3388,9 @@ LValue ItaniumCXXABI::EmitThreadLocalVarDeclLValue(CodeGenFunction &CGF,
   CallVal->setCallingConv(Wrapper->getCallingConv());
 
   LValue LV;
-  if (VD->getType()->isReferenceType())
+  if (VD->getType()->isSafeCxxFatPointerType())
+    LV = CGF.MakeSafeCxxSliceLValue(CallVal, LValType);
+  else if (VD->getType()->isReferenceType())
     LV = CGF.MakeNaturalAlignRawAddrLValue(CallVal, LValType);
   else
     LV = CGF.MakeRawAddrLValue(CallVal, LValType,

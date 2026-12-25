@@ -82,6 +82,27 @@ constexpr std::memory_order store_order(std::memory_order order) noexcept safe {
   return any_order(order);
 }
 
+// a + b and a - b, wrapping around as the atomic operations do.
+template<class T>
+T wrapped_add(T a, T b) noexcept {
+  if constexpr (std::is_integral_v<T>) {
+    __builtin_add_overflow(a, b, &a);
+    return a;
+  } else {
+    return a + b;
+  }
+}
+
+template<class T>
+T wrapped_sub(T a, T b) noexcept {
+  if constexpr (std::is_integral_v<T>) {
+    __builtin_sub_overflow(a, b, &a);
+    return a;
+  } else {
+    return a - b;
+  }
+}
+
 } // namespace detail
 
 // load and exchange hand out copies of T to any thread that shares the
@@ -113,11 +134,17 @@ public:
   }
 
   T add_fetch(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
-    unsafe { return  self->t_.get()&->fetch_add(op, detail::any_order(memory_order)) + op; }
+    unsafe {
+      return detail::wrapped_add(
+          self->t_.get()&->fetch_add(op, detail::any_order(memory_order)), op);
+    }
   }
 
   T sub_fetch(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
-    unsafe { return  self->t_.get()&->fetch_sub(op, detail::any_order(memory_order)) - op; }
+    unsafe {
+      return detail::wrapped_sub(
+          self->t_.get()&->fetch_sub(op, detail::any_order(memory_order)), op);
+    }
   }
 
   void store(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
@@ -150,6 +177,67 @@ public:
     unsafe { bool done = self->t_.get()&->compare_exchange_weak(mut found, desired, detail::any_order(memory_order)); }
     *expected = found;
     return done;
+  }
+
+  // As above, with one memory order for a success and another for a failure,
+  // which only loads. Panics if a load can't have failure.
+  bool compare_exchange_strong(self const^, T^ expected, T desired,
+      std::memory_order success, std::memory_order failure) noexcept safe {
+    T found = *expected;
+    unsafe {
+      bool done = self->t_.get()&->compare_exchange_strong(mut found, desired,
+        detail::any_order(success), detail::load_order(failure));
+    }
+    *expected = found;
+    return done;
+  }
+
+  bool compare_exchange_weak(self const^, T^ expected, T desired,
+      std::memory_order success, std::memory_order failure) noexcept safe {
+    T found = *expected;
+    unsafe {
+      bool done = self->t_.get()&->compare_exchange_weak(mut found, desired,
+        detail::any_order(success), detail::load_order(failure));
+    }
+    *expected = found;
+    return done;
+  }
+
+  // Stores the greater or the lesser of the value and op, and returns the
+  // value held before.
+  T fetch_max(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe
+  requires(std::is_arithmetic_v<T>) {
+    T found = self.load(std::memory_order_relaxed);
+    while (true) {
+      T next = found < op ? op : found;
+      if (self.compare_exchange_weak(^found, next, memory_order, std::memory_order_relaxed))
+        return found;
+    }
+  }
+
+  T fetch_min(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe
+  requires(std::is_arithmetic_v<T>) {
+    T found = self.load(std::memory_order_relaxed);
+    while (true) {
+      T next = op < found ? op : found;
+      if (self.compare_exchange_weak(^found, next, memory_order, std::memory_order_relaxed))
+        return found;
+    }
+  }
+
+  // Blocks until the value isn't old; returns at once if it already isn't.
+  // A thread that changes the value then calls notify_one or notify_all to
+  // wake those that wait for it.
+  void wait(self const^, T old, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
+    unsafe { self->t_.get()&->wait(old, detail::load_order(memory_order)); }
+  }
+
+  void notify_one(self const^) noexcept safe {
+    unsafe { self->t_.get()&->notify_one(); }
+  }
+
+  void notify_all(self const^) noexcept safe {
+    unsafe { self->t_.get()&->notify_all(); }
   }
 
   T fetch_and(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
@@ -276,7 +364,7 @@ public:
     weak(weak const^ rhs) safe
       : p_(rhs->p_)
     {
-      ++p_->weak_;
+      unsafe { detail::one_more(p_->weak_.fetch_add(1)); }
     }
 
     ~weak() safe
@@ -293,7 +381,7 @@ public:
       while (n != 0) {
         // Counts up only from a value that isn't zero, so a value whose
         // destruction has begun is never handed out.
-        std::size_t more = n + 1;
+        std::size_t more = detail::one_more(n);
         if (self->p_->strong_.compare_exchange_weak(^n, more)) {
           unsafe { return .some(arc(self->p_, adopt{})); }
         }
@@ -315,7 +403,7 @@ public:
   arc(arc const^ rhs) safe
     : p_(rhs->p_)
   {
-    ++p_->strong_;
+    unsafe { detail::one_more(p_->strong_.fetch_add(1)); }
   }
 
   [[unsafe::drop_only(T)]]
@@ -351,7 +439,7 @@ public:
         unsafe { std::this_thread::yield(); }
         continue;
       }
-      std::size_t more = current + 1;
+      std::size_t more = detail::one_more(current);
       if (self->p_->weak_.compare_exchange_weak(^current, more)) break;
     }
     unsafe { return weak(self->p_); }
@@ -493,7 +581,7 @@ public:
     weak(weak const^ rhs) safe
       : p_(rhs->p_)
     {
-      unsafe { ++detail::shared_dyn_counts<count>(p_)[1]; }
+      unsafe { detail::one_more(detail::shared_dyn_counts<count>(p_)[1].fetch_add(1)); }
     }
 
     ~weak() safe
@@ -509,7 +597,7 @@ public:
         while (n != 0) {
           // Counts up only from a value that isn't zero, so an object whose
           // destruction has begun is never handed out.
-          std::size_t more = n + 1;
+          std::size_t more = detail::one_more(n);
           if (strong->compare_exchange_weak(^n, more))
             return .some(arc(self->p_));
         }
@@ -536,7 +624,7 @@ public:
   arc(arc const^ rhs) safe
     : p_(rhs->p_)
   {
-    unsafe { ++detail::shared_dyn_counts<count>(p_)[0]; }
+    unsafe { detail::one_more(detail::shared_dyn_counts<count>(p_)[0].fetch_add(1)); }
   }
 
   // Destroying the object may use what it borrows.
@@ -571,7 +659,7 @@ public:
           std::this_thread::yield();
           continue;
         }
-        std::size_t more = current + 1;
+        std::size_t more = detail::one_more(current);
         if (refs->compare_exchange_weak(^current, more)) break;
       }
       return weak(self->p_);
@@ -724,6 +812,36 @@ public:
     T* p = self->p_.load(std::memory_order_acquire);
     return p ? p : self.make();
   }
+
+  // For the destructor of what holds the box: the object if there is one, and
+  // letting go of it without destroying it.
+  T* if_made(self const^) { return self->p_.load(std::memory_order_acquire); }
+  void leak(self const^) { mut self->p_.store(nullptr, std::memory_order_relaxed); }
+};
+
+// The operating system's lock M of a mutex. A guard that was forgotten leaves
+// it locked, by this thread or another; destroying a locked mutex is
+// undefined, and the thread's list of held locks still has its address, so
+// then it is leaked and its address isn't used again (as Rust does).
+template<class M>
+class lazy_lock_box
+{
+  lazy_box<M> box_;
+
+public:
+  constexpr lazy_lock_box() noexcept : box_() { }
+  lazy_lock_box(lazy_lock_box const^) = delete;
+
+  ~lazy_lock_box() safe {
+    unsafe {
+      M* m = box_.if_made();
+      if (!m) return;
+      if (lock_is_held(m) || !mut m->try_lock()) box_.leak();
+      else mut m->unlock();
+    }
+  }
+
+  M* get(self const^) { return self->box_.get(); }
 };
 
 // Room for a T, and whether one is there. An optional<T> would do, but a T
@@ -868,7 +986,7 @@ class
 mutex
 {
   unsafe_cell<T> data_;
-  detail::lazy_box<std::mutex> mtx_;
+  detail::lazy_lock_box<std::mutex> mtx_;
 
 
 public:
@@ -974,7 +1092,7 @@ class
 shared_mutex
 {
   unsafe_cell<T> data_;
-  detail::lazy_box<std::shared_mutex> mtx_;
+  detail::lazy_lock_box<std::shared_mutex> mtx_;
 
 public:
   // The thread that locked must be the one that unlocks, so a guard is
@@ -1901,7 +2019,7 @@ public:
       bool started = false;
       try {
         mut threads.reserve(sizeof...(F));
-        started = (start(&threads, &run_scoped<F>, &fs, nullptr) && ...);
+        started = (start(&threads, &run_scoped<F>, addr fs, nullptr) && ...);
       } catch (...) {
       }
       join_all(&threads);
@@ -1934,7 +2052,7 @@ public:
       } catch (...) {
         started = false;
       }
-      const void* fp = &f;
+      const void* fp = addr f;
       manually_drop<item_type>* p = (mut items).data();
       for (std::size_t i = 0; started && i < items.size(); ++i)
         started = start(&threads, &run_scoped_each<F, item_type>, fp, p + i);

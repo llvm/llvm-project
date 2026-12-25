@@ -95,7 +95,7 @@ void CodeGen::AssignToArrayRange(CodeGen::CGBuilderTy &Builder,
 
 bool CodeGen::isAggregateTypeForABI(QualType T) {
   return !CodeGenFunction::hasScalarEvaluationKind(T) ||
-         T->isMemberFunctionPointerType();
+         T->isMemberFunctionPointerType() || T->isSafeCxxFatPointerType();
 }
 
 llvm::Type *CodeGen::getVAListElementType(CodeGenFunction &CGF) {

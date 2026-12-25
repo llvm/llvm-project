@@ -3599,9 +3599,11 @@ RValue X86_64ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAListAddr,
 RValue X86_64ABIInfo::EmitMSVAArg(CodeGenFunction &CGF, Address VAListAddr,
                                   QualType Ty, AggValueSlot Slot) const {
   // MS x64 ABI requirement: "Any argument that doesn't fit in 8 bytes, or is
-  // not 1, 2, 4, or 8 bytes, must be passed by reference."
+  // not 1, 2, 4, or 8 bytes, must be passed by reference." A pointer to a slice
+  // or a 'dyn' type is two arguments, its address and its length or table.
   uint64_t Width = getContext().getTypeSize(Ty);
-  bool IsIndirect = Width > 64 || !llvm::isPowerOf2_64(Width);
+  bool IsIndirect = !Ty->isSafeCxxFatPointerType() &&
+                    (Width > 64 || !llvm::isPowerOf2_64(Width));
 
   return emitVoidPtrVAArg(CGF, VAListAddr, Ty, IsIndirect,
                           CGF.getContext().getTypeInfoInChars(Ty),
@@ -3862,9 +3864,11 @@ void WinX86_64ABIInfo::computeInfo(CGFunctionInfo &FI) const {
 RValue WinX86_64ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAListAddr,
                                    QualType Ty, AggValueSlot Slot) const {
   // MS x64 ABI requirement: "Any argument that doesn't fit in 8 bytes, or is
-  // not 1, 2, 4, or 8 bytes, must be passed by reference."
+  // not 1, 2, 4, or 8 bytes, must be passed by reference." A pointer to a slice
+  // or a 'dyn' type is two arguments, its address and its length or table.
   uint64_t Width = getContext().getTypeSize(Ty);
-  bool IsIndirect = Width > 64 || !llvm::isPowerOf2_64(Width);
+  bool IsIndirect = !Ty->isSafeCxxFatPointerType() &&
+                    (Width > 64 || !llvm::isPowerOf2_64(Width));
 
   return emitVoidPtrVAArg(CGF, VAListAddr, Ty, IsIndirect,
                           CGF.getContext().getTypeInfoInChars(Ty),

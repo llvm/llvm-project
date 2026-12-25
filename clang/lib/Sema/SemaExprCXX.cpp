@@ -4253,7 +4253,7 @@ Sema::ActOnCXXDelete(SourceLocation StartLoc, bool UseGlobal,
           << (LangOpts.CPlusPlus26 ? Pointee : Type)
           << Ex.get()->getSourceRange();
     } else if (Pointee->isFunctionType() || Pointee->isVoidType() ||
-               Pointee->isSizelessType()) {
+               Pointee->isSizelessType() || Pointee->isSafeCxxSliceType()) {
       return ExprError(Diag(StartLoc, diag::err_delete_operand)
         << Type << Ex.get()->getSourceRange());
     } else if (!Pointee->isDependentType()) {

@@ -4740,6 +4740,8 @@ void CodeGenFunction::EmitReturnValueCheck(llvm::Value *RV) {
   EmitBlock(Check);
 
   // Now do the null check.
+  if (FnRetTy->isSafeCxxFatPointerType())
+    RV = Builder.CreateExtractValue(RV, 0);
   llvm::Value *Cond = Builder.CreateIsNotNull(RV);
   llvm::Constant *StaticData[] = {EmitCheckSourceLocation(AttrLoc)};
   llvm::Value *DynamicData[] = {SLocPtr};

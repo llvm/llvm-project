@@ -6484,6 +6484,8 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
   case Builtin::BIaddressof:
   case Builtin::BI__addressof:
   case Builtin::BI__builtin_addressof:
+    if (E->getArg(0)->getType()->isSafeCxxUnsizedType())
+      return RValue::get(EmitSafeCxxSliceAddress(E->getArg(0)));
     return RValue::get(EmitLValue(E->getArg(0)).getPointer(*this));
   case Builtin::BI__builtin_function_start:
     return RValue::get(CGM.GetFunctionStart(
@@ -6731,6 +6733,8 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
   case Builtin::BIforward:
   case Builtin::BIforward_like:
   case Builtin::BIas_const:
+    if (E->getArg(0)->getType()->isSafeCxxUnsizedType())
+      return RValue::get(EmitSafeCxxSliceAddress(E->getArg(0)));
     return RValue::get(EmitLValue(E->getArg(0)).getPointer(*this));
   case Builtin::BI__GetExceptionInfo: {
     if (llvm::GlobalVariable *GV =

@@ -125,10 +125,18 @@ std::basic_string_view<CharT> to_std_view(basic_string_view<CharT> s) safe {
 // requires of its elements anyway; a type that only relocates, such as a
 // std2 container, can't be an element of a std::vector.
 
-// The elements of v, moved out in order. v is left empty, with its
-// capacity.
+namespace detail {
+
+// T's move constructor may be called in a safe context.
 template<class T>
-vector<T> from_std(std::vector<T>^ v) safe {
+concept moves_safely = requires(T t) { requires safe(T(static_cast<T&&>(t))); };
+
+} // namespace detail
+
+// The elements of v, moved out in order. v is left empty, with its
+// capacity. Safe when T's move constructor is.
+template<class T>
+vector<T> from_std(std::vector<T>^ v) safe(detail::moves_safely<T>) {
   unsafe {
     std::size_t n = v->size();
     vector<T> out = vector<T>::with_capacity(n);
@@ -139,9 +147,10 @@ vector<T> from_std(std::vector<T>^ v) safe {
   }
 }
 
-// The elements of v, moved into a std::vector in order.
+// The elements of v, moved into a std::vector in order. Safe when T's move
+// constructor is.
 template<class T>
-std::vector<T> to_std(vector<T> v) safe {
+std::vector<T> to_std(vector<T> v) safe(detail::moves_safely<T>) {
   unsafe {
     std::vector<T> out;
     mut out.reserve(v.size());

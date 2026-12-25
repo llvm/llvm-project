@@ -200,6 +200,23 @@ collectParamClassPositions(const ASTContext &Ctx, const FunctionDecl *FD,
                         PVD->isExplicitObjectParameter(), NumRegions, Out);
 }
 
+/// The member of the closure object that the variable \p L stands for in the
+/// body of the lambda it is captured by; null for any other local.
+static const FieldDecl *captureFieldOf(const Body &B, const Local &L) {
+  const auto *MD = dyn_cast_or_null<CXXMethodDecl>(B.Function);
+  if (L.K != Local::NonLocal || !L.Decl || !MD || !MD->getParent()->isLambda())
+    return nullptr;
+  auto Field = MD->getParent()->field_begin();
+  for (const LambdaCapture &C : MD->getParent()->captures()) {
+    if (Field == MD->getParent()->field_end())
+      return nullptr;
+    if (C.capturesVariable() && C.getCapturedVar() == L.Decl)
+      return *Field;
+    ++Field;
+  }
+  return nullptr;
+}
+
 static const FunctionLifetimeInfo *lifetimeInfoOf(const FunctionDecl *FD) {
   // A function whose declarator is still being parsed (a lambda in the
   // signature of another lambda) has no type yet.
@@ -333,6 +350,12 @@ ConstraintBuilder::PlaceInfo ConstraintBuilder::placeInfo(const Place &P) {
   const Local &L = B.Locals[P.Local];
   Info.Type = L.Type;
   Info.Regions.assign(L.Regions.begin(), L.Regions.end());
+  // A captured copy is part of the closure object, which the call operator
+  // reaches through a borrow, as a member function does its object.
+  if (RI.ClosureObject)
+    if (const FieldDecl *Capture = captureFieldOf(B, L);
+        Capture && !Capture->getType()->isReferenceType())
+      Info.DerefRegions.push_back(RI.Universals[*RI.ClosureObject].Region);
   for (const Projection &Proj : P.Projections) {
     switch (Proj.K) {
     case Projection::Deref:
@@ -1420,6 +1443,14 @@ void RegionInference::createUniversalRegions() {
   llvm::SmallVector<Binding, 8> Bindings;
   // Implied bounds: what a borrow of the signature refers to outlives it.
   llvm::SmallVector<std::pair<unsigned, unsigned>, 8> Implied;
+  if (Class && Class->isLambda() && Class->capture_size() != 0) {
+    ClosureObject = Universals.size();
+    Universals.push_back(
+        {UniversalRegion::Unrelated, 0, 0, "the lifetime of the closure"});
+    // What the closure holds outlives it.
+    for (unsigned U = FirstClassParam; U != *ClosureObject; ++U)
+      Implied.push_back({U, *ClosureObject});
+  }
   for (const Local &L : B.Locals) {
     if (L.Regions.empty() ||
         (L.K != Local::Return && L.K != Local::Param && L.K != Local::NonLocal))
@@ -1427,7 +1458,15 @@ void RegionInference::createUniversalRegions() {
     llvm::ArrayRef<LifetimeArg> Args;
     bool IsThis = false;
     llvm::SmallVector<std::optional<unsigned>, 4> ClassPositions;
-    if (L.K == Local::Return) {
+    // A captured variable has the lifetimes of the closure's member; any other
+    // variable from outside the function is static.
+    llvm::SmallVector<LifetimeArg, 4> CaptureArgs;
+    const FieldDecl *Capture = captureFieldOf(B, L);
+    if (Capture) {
+      Ctx.collectMemberLifetimeArgs(Capture->getType().getNonReferenceType(),
+                                    CaptureArgs, Class);
+      Args = CaptureArgs;
+    } else if (L.K == Local::Return) {
       if (HaveSlices)
         Args = ResultArgs;
       if (FD)
@@ -1449,7 +1488,7 @@ void RegionInference::createUniversalRegions() {
                       : std::string("'this'"));
     for (size_t K = 0; K < L.Regions.size(); ++K) {
       std::optional<unsigned> U;
-      if (L.K == Local::NonLocal) {
+      if (L.K == Local::NonLocal && !Capture) {
         U = 0;
       } else if (IsThis) {
         if (FirstClassParam + K < EndClassParam)
@@ -1462,11 +1501,14 @@ void RegionInference::createUniversalRegions() {
         if (A.getKind() == LifetimeArg::Static)
           U = 0;
         else if (auto It = ClassLifetimeOfParam.find(A.getIndex());
-                 A.getKind() == LifetimeArg::FunctionParam &&
+                 !Capture && A.getKind() == LifetimeArg::FunctionParam &&
                  A.getDepth() == 0 && It != ClassLifetimeOfParam.end())
           U = It->second;
         else if (A.getKind() == LifetimeArg::FunctionParam)
-          U = paramUniversal(findLifetimeBinder(FD, A), A.getIndex());
+          U = paramUniversal(
+              findLifetimeBinder(
+                  Capture ? static_cast<const DeclContext *>(Class) : FD, A),
+              A.getIndex());
         else if (A.getKind() == LifetimeArg::ClassParam && Class &&
                  FirstClassParam + A.getIndex() < EndClassParam)
           U = FirstClassParam + A.getIndex();
@@ -1476,7 +1518,8 @@ void RegionInference::createUniversalRegions() {
         Universals.push_back(
             {UniversalRegion::Unrelated, 0, 0, "the lifetime of " + Owner});
       }
-      if (Universals[*U].Name.empty())
+      // What a closure holds is named by the capture that holds it.
+      if (Universals[*U].Name.empty() && !(IsThis && Class->isLambda()))
         Universals[*U].Name = "the lifetime of " + Owner;
       Bindings.push_back({L.Regions[K], *U});
     }

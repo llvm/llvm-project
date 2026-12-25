@@ -41,8 +41,10 @@
 
 #feature on safety
 
+#include <atomic>
 #include <cerrno>
 #include <charconv>
+#include <clocale>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -194,6 +196,12 @@ public:
   }
 
 private:
+  // Only current() makes one, so that the names are never null.
+  constexpr source_location() noexcept safe
+    : unsafe _file_name(""), unsafe _function_name(""), _line(0), _column(0)
+  {
+  }
+
   static consteval void require_terminated(char const* text) noexcept safe {
     unsafe { while (*text) ++text; }
   }
@@ -554,6 +562,18 @@ public:
       return basic_string_view(
         slice_from_raw_parts(self.data() + pos, len), no_utf_check{});
     }
+  }
+
+  // Shortens this view by its first (remove_prefix) or last (remove_suffix) n
+  // code units. Panics if n is more than the size or if the view would then
+  // start or end inside a character.
+  void remove_prefix(self^, size_type n) safe {
+    self->p_ = self->substr(n).p_;
+  }
+
+  void remove_suffix(self^, size_type n) safe {
+    if (n > self->size()) panic_impl("remove_suffix of more than the size");
+    self->p_ = self->substr(0, self->size() - n).p_;
   }
 
   // The position of the first occurrence of needle that starts at or after
@@ -1387,6 +1407,8 @@ public:
   }
 
   optional<T^/a> next(self^) noexcept safe {
+    // The ends of a range of elements of size zero (a GNU extension) are equal.
+    static_assert(sizeof(T) != 0, "a slice of elements of size zero can't be iterated");
     if (self->p_ == self->end_) { return .none; }
     return .some(^*self->p_++);
   }
@@ -1854,6 +1876,16 @@ impl [T; N] : make_iter {
 
 namespace detail {
 
+// Whether an object of class U made by a new expression has storage from the
+// global allocation functions, so that free_array can free it: no operator
+// new of the class can be called in any of the forms a new expression uses.
+template<class U>
+concept uses_global_new =
+  !requires { U::operator new(sizeof(U)); } &&
+  !requires { U::operator new(sizeof(U), std::nothrow); } &&
+  !requires { U::operator new(sizeof(U), std::align_val_t(alignof(U))); } &&
+  !requires { U::operator new(sizeof(U), std::align_val_t(alignof(U)), std::nothrow); };
+
 // Whether a T* or a T^ may refer to the base of an object of another class
 // with virtual functions.
 template<class T>
@@ -1941,7 +1973,7 @@ public:
   static
   box make_default() safe requires(safe(T()))
   {
-    unsafe { return box(new T()); }
+    unsafe { return box(allocated_or_panic(new(std::nothrow) T())); }
   }
 
   T^ borrow(self^) noexcept safe {
@@ -1979,8 +2011,11 @@ public:
   }
 
   // The value, freeing the allocation. Not for a T that can be the base of the
-  // object, of which it would take a part.
-  T into_inner(self) noexcept safe requires(!detail::may_be_base<T>) {
+  // object, of which it would take a part, nor for one with an operator new
+  // of its own, whose storage free_array can't free.
+  T into_inner(self) noexcept safe
+  requires(!detail::may_be_base<T> && detail::uses_global_new<T>)
+  {
     unsafe { T t = __rel_read(self.p_); }
     unsafe { free_array(self.p_, alignof(T)); }
     forget(rel self);
@@ -1993,13 +2028,6 @@ namespace detail {
 // A 'dyn I', whose size is only known at run time.
 template<class T>
 concept is_dyn = requires(T* p) { __dyn_size(p); };
-
-// Whether an object of class U made by a new expression has storage from the
-// global allocation functions, which the owner of a 'dyn I' frees it with.
-template<class U>
-concept uses_global_new =
-  !requires { &U::operator new; } && !requires { &U::operator delete; } &&
-  !requires(void* p) { U::operator delete(p); };
 
 // A U that can be used as the dyn type T: it has an impl of the interface,
 // and is send and sync where T says so.
@@ -2018,7 +2046,10 @@ inline constexpr bool is_box<box<U>> = true;
 } // namespace detail
 
 // A box of an object used only through the interface I (Rust's Box<dyn I>).
-// box<U> converts to box<dyn I> when U implements I. What the object borrows
+// box<U> converts to box<dyn I> when U implements I and the object is known to
+// be a U: a box of a class with virtual functions that isn't final may own an
+// object of a derived class, whose destructor, address and storage the table
+// for U doesn't describe. What the object borrows
 // outlives the lifetime of the dyn type, which is /static where it is not
 // written in a member or a return type.
 template<class T+>
@@ -2036,7 +2067,7 @@ public:
   }
 
   template<class U+>
-  requires(detail::owned_as_dyn<U, T>)
+  requires(detail::owned_as_dyn<U, T> && (detail::is_dyn<U> || !detail::may_be_base<U>))
   box/(where U: T)(box<U> b) noexcept safe
     : p_((rel b).leak())
   {
@@ -2364,6 +2395,7 @@ public:
   }
 
   std::size_t size(const self^) noexcept safe {
+    static_assert(sizeof(T) != 0, "an initializer_list of a type of size zero");
     return (std::size_t)(self->_end - self->_cur);
   }
 
@@ -2467,6 +2499,11 @@ basic_string
     return self.str() == rhs.str();
   }
 
+  // Also compares with a literal: `s == "text"`.
+  bool operator==(self const^, basic_string_view<value_type> rhs) noexcept safe {
+    return self.str() == rhs;
+  }
+
   bool operator<(self const^, basic_string const^ rhs) noexcept safe {
     return self.compare(rhs) < 0;
   }
@@ -2504,6 +2541,49 @@ basic_string
     self.grow_for(rhs.size());
     unsafe { std::memcpy(self->p_ + self.size(), rhs.data(), rhs.size() * sizeof(value_type)); };
     self->size_ += rhs.size();
+  }
+
+  // Replaces the text, keeping the capacity: `s = "text"`.
+  void assign(self^, basic_string_view<value_type> rhs) safe {
+    self->size_ = 0;
+    self.append(rhs);
+  }
+
+  void operator=(self^, basic_string_view<value_type> rhs) safe {
+    self.assign(rhs);
+  }
+
+  // Makes the size n: removes the code units past n, or appends copies of c.
+  // Panics, changing nothing, if n splits a character or if c is part of a
+  // longer character.
+  void resize(self^, size_type n, value_type c = value_type()) safe {
+    size_type old = self->size_;
+    if (n <= old) {
+      if (!self.str().is_char_boundary(n)) panic("string resize splits a character");
+      self->size_ = n;
+      return;
+    }
+    char32_t u = static_cast<char32_t>(static_cast<std::make_unsigned_t<value_type>>(c));
+    if (sizeof(value_type) == 1 ? u >= 0x80 : (u >= 0xD800 && u <= 0xDFFF) || u > 0x10FFFF)
+      panic("string resize with a code unit that is not a whole character");
+    self.grow_for(n - old);
+    unsafe { for (size_type i = old; i < n; ++i) self->p_[i] = c; }
+    self->size_ = n;
+  }
+
+  // Gives back the unused capacity.
+  void shrink_to_fit(self^) safe {
+    if (self->capacity_ == self->size_) return;
+    value_type* p = nullptr;
+    if (self->size_ != 0) {
+      unsafe {
+        p = static_cast<value_type*>(allocate_array(self->size_, sizeof(value_type)));
+        std::memcpy(p, self->p_, self->size_ * sizeof(value_type));
+      }
+    }
+    unsafe { ::operator delete(self->p_); }
+    self->p_ = p;
+    self->capacity_ = self->size_;
   }
 
   void operator+=(self^, basic_string_view<value_type> rhs) safe {
@@ -2729,28 +2809,27 @@ inline string string_from_ascii(const char* p, std::size_t n) {
   return string(view(slice_from_raw_parts(p, n), view::no_utf_check{}));
 }
 
-// The text of a finite long double, for standard libraries whose to_chars
-// converts it to double (libc++): the shortest digits that read back as the
-// same value, in fixed notation.
-inline string long_double_to_string(long double value) {
-  using limits = std::numeric_limits<long double>;
-  // The shortest precision that reads back, in the form d.ddde+dd.
-  char text[limits::max_digits10 + 16];
-  for (int p = 0; p != limits::max_digits10; ++p) {
-    std::snprintf(text, sizeof(text), "%.*Le", p, value);
-    if (std::strtold(text, nullptr) == value) break;
-  }
-  char digits[limits::max_digits10] = {};
-  int n = 0;
-  const char* t = text;
-  for (; *t != 'e'; ++t)
-    if (*t >= '0' && *t <= '9') digits[n++] = *t;
-  int exponent = std::atoi(t + 1);
-
+// The number written d.ddde+dd at [t, end), a T with no more than the
+// digits that tell any two values apart, in fixed notation. Zeros stand for
+// the digits a large whole number has after those.
+template<class T>
+string fixed_from_scientific(const char* t, const char* end) {
+  using limits = std::numeric_limits<T>;
+  // Room for the digits before the point of the largest value, or the zeros
+  // after the point of the smallest, and the significant digits.
   char buf[limits::max_exponent10 - limits::min_exponent10 +
            limits::max_digits10 + 8];
   char* out = buf;
-  if (text[0] == '-') *out++ = '-';
+  if (*t == '-') *out++ = '-';
+  char digits[limits::max_digits10] = {};
+  int n = 0;
+  for (; *t != 'e'; ++t)
+    if (*t >= '0' && *t <= '9') digits[n++] = *t;
+  bool below_one = *++t == '-';
+  int exponent = 0;
+  for (++t; t != end; ++t) exponent = exponent * 10 + (*t - '0');
+  if (below_one) exponent = -exponent;
+
   if (exponent < 0) {
     *out++ = '0';
     *out++ = '.';
@@ -2765,12 +2844,52 @@ inline string long_double_to_string(long double value) {
   return string_from_ascii(buf, static_cast<std::size_t>(out - buf));
 }
 
+// The text of a finite long double, for standard libraries whose to_chars
+// converts it to double (libc++): the shortest digits that read back as the
+// same value, in fixed notation.
+inline string long_double_to_string(long double value) {
+  using limits = std::numeric_limits<long double>;
+  // The shortest precision that reads back, in the form d.ddde+dd.
+  char text[limits::max_digits10 + 16];
+  for (int p = 0; p != limits::max_digits10; ++p) {
+    std::snprintf(text, sizeof(text), "%.*Le", p, value);
+    if (std::strtold(text, nullptr) == value) break;
+  }
+  return fixed_from_scientific<long double>(text, text + std::strlen(text));
+}
+
 // Whether the standard library's from_chars reads a T. libc++'s has no
 // overload for long double.
 template<class T>
 concept has_from_chars = requires(const char* p, T& value) {
   std::from_chars(p, p, mut value);
 };
+
+// Whether a decimal number that is out of a type's range is too large for it,
+// and not too small: whether its first digit that isn't zero stands before
+// the point, once the exponent has moved the point.
+inline bool is_too_large(const char* first, const char* last) {
+  std::int64_t place = 0;
+  bool after_point = false;
+  bool found = false;
+  const char* p = first;
+  for (; p != last && *p != 'e' && *p != 'E'; ++p) {
+    if (*p == '.') after_point = true;
+    else if (*p >= '0' && *p <= '9') {
+      found = found || *p != '0';
+      if (found && !after_point) ++place;
+      if (!found && after_point) --place;
+    }
+  }
+  std::int64_t exponent = 0;
+  bool negative = false;
+  for (; p != last; ++p) {
+    if (*p == '-') negative = true;
+    else if (*p >= '0' && *p <= '9' && exponent < INT64_MAX / 100)
+      exponent = exponent * 10 + (*p - '0');
+  }
+  return place + (negative ? -exponent : exponent) > 0;
+}
 
 // Reads the floating-point number that is the whole of [first, last), where
 // there is no from_chars for T. False if the text isn't a number. Out-of-range
@@ -2785,10 +2904,26 @@ bool float_from_text(const char* first, const char* last, T& value) {
   if (!((c >= '0' && c <= '9') || c == '.' || c == 'i' || c == 'I' ||
         c == 'n' || c == 'N'))
     return false;
-  for (const char* p = start; p != last; ++p)
-    if (*p == 'x' || *p == 'X' || *p == '(') return false;
-  std::size_t n = static_cast<std::size_t>(last - first);
-  c_text text(first, n);
+  // The C library reads the decimal point of the current locale.
+  const char* point = std::localeconv()->decimal_point;
+  std::size_t point_size = std::strlen(point);
+  c_text text(first, static_cast<std::size_t>(last - first) + point_size);
+  std::size_t n = static_cast<std::size_t>(start - first);
+  bool has_point = false;
+  for (const char* p = start; p != last; ++p) {
+    if (*p == '.') {
+      if (has_point) return false;
+      has_point = true;
+      std::memcpy(text.p + n, point, point_size);
+      n += point_size;
+    } else if ((*p >= '0' && *p <= '9') || *p == '+' || *p == '-' ||
+               std::strchr("aefintyAEFINTY", *p) != nullptr) {
+      text.p[n++] = *p;
+    } else {
+      return false;
+    }
+  }
+  text.p[n] = 0;
   char* end;
   if constexpr (std::is_same_v<T, float>)
     value = std::strtof(text.p, &end);
@@ -2829,16 +2964,13 @@ string to_string(T value) safe requires(std::is_floating_point_v<T>)
     if constexpr (std::is_same_v<T, long double>)
       return detail::long_double_to_string(value);
 #endif
-    // Room for the longest fixed-notation text of T: the digits before the
-    // point of its largest value, or the zeros after the point of its
-    // smallest, and the significant digits.
-    char buf[std::numeric_limits<T>::max_exponent10 -
-             std::numeric_limits<T>::min_exponent10 +
-             std::numeric_limits<T>::max_digits10 + 8];
+    // The scientific form has the shortest digits for every value; the fixed
+    // form of to_chars writes a large whole number out exactly.
+    char buf[std::numeric_limits<T>::max_digits10 + 16];
     auto r = std::to_chars(buf, buf + sizeof(buf), value,
-                           std::chars_format::fixed);
+                           std::chars_format::scientific);
     if (r.ec != std::errc()) panic("to_string: number does not fit");
-    return detail::string_from_ascii(buf, static_cast<std::size_t>(r.ptr - buf));
+    return detail::fixed_from_scientific<T>(buf, r.ptr);
   }
 }
 
@@ -2889,13 +3021,14 @@ requires(std::is_arithmetic_v<T> && !std::is_same_v<T, bool> &&
       auto r = std::from_chars(first, last, mut value);
       if (r.ec == std::errc::result_out_of_range) {
         if constexpr (std::is_floating_point_v<T>) {
-          // strtod rounds to infinity or zero; it reads a copy that ends in a
-          // null character.
-          detail::c_text text(first, static_cast<std::size_t>(last - first));
-          double d = std::strtod(text.p, nullptr);
-          return .ok(static_cast<T>(d));
+          if (r.ptr != last) return .err(parse_error::invalid);
+          T limit = detail::is_too_large(first, last)
+                        ? std::numeric_limits<T>::infinity() : T(0);
+          return .ok(*first == '-' ? -limit : limit);
         } else {
-          return .err(parse_error::overflow);
+          // from_chars reads all the digits there are; what follows them must
+          // be the end for this to be a number.
+          return .err(r.ptr == last ? parse_error::overflow : parse_error::invalid);
         }
       }
       if (r.ec != std::errc() || r.ptr != last) return .err(parse_error::invalid);
@@ -3316,6 +3449,18 @@ inline void println(long double x) noexcept safe {
 ////////////////////////////////////////////////////////////////////////////////
 // rc.h
 
+namespace detail {
+
+// A reference count and one more. It panics long before the count could wrap,
+// as one that did would free a value still in use (Rust aborts).
+inline std::size_t one_more(std::size_t count) noexcept safe {
+  if (count > std::numeric_limits<std::size_t>::max() / 2)
+    panic("too many references");
+  return count + 1;
+}
+
+} // namespace detail
+
 template<class T+>
 class [[unsafe::send(false)]] rc
 {
@@ -3375,7 +3520,7 @@ class [[unsafe::send(false)]] rc
     weak(weak const^ rhs) safe
       : p_(rhs->p_)
     {
-      ++p_->weak_;
+      p_->weak_ = detail::one_more(p_->weak_);
     }
 
     ~weak() safe
@@ -3389,7 +3534,7 @@ class [[unsafe::send(false)]] rc
     // A new rc to the value, if it is still alive.
     optional<rc> upgrade(self const^) noexcept safe {
       if (self->p_->strong_ == 0) return .none;
-      ++self->p_->strong_;
+      self->p_->strong_ = detail::one_more(self->p_->strong_);
       unsafe { return .some(rc(self->p_, adopt{})); }
     }
   };
@@ -3403,7 +3548,7 @@ class [[unsafe::send(false)]] rc
   rc(rc const^ rhs) safe
     : p_(rhs->p_)
   {
-    ++p_->strong_;
+    p_->strong_ = detail::one_more(p_->strong_);
   }
 
   [[unsafe::drop_only(T)]]
@@ -3430,7 +3575,7 @@ class [[unsafe::send(false)]] rc
 
   // A weak reference to the same value.
   weak downgrade(self const^) noexcept safe {
-    ++self->p_->weak_;
+    self->p_->weak_ = detail::one_more(self->p_->weak_);
     unsafe { return weak(self->p_); }
   }
 
@@ -3562,7 +3707,10 @@ public:
     weak(weak const^ rhs) safe
       : p_(rhs->p_)
     {
-      unsafe { ++detail::shared_dyn_counts<std::size_t>(p_)[1]; }
+      unsafe {
+        std::size_t* count = detail::shared_dyn_counts<std::size_t>(p_) + 1;
+        *count = detail::one_more(*count);
+      }
     }
 
     ~weak() safe
@@ -3575,7 +3723,7 @@ public:
       unsafe {
         std::size_t* strong = detail::shared_dyn_counts<std::size_t>(self->p_);
         if (*strong == 0) return .none;
-        ++*strong;
+        *strong = detail::one_more(*strong);
         return .some(rc(self->p_));
       }
     }
@@ -3599,7 +3747,10 @@ public:
   rc(rc const^ rhs) safe
     : p_(rhs->p_)
   {
-    unsafe { ++detail::shared_dyn_counts<std::size_t>(p_)[0]; }
+    unsafe {
+      std::size_t* count = detail::shared_dyn_counts<std::size_t>(p_);
+      *count = detail::one_more(*count);
+    }
   }
 
   // Destroying the object may use what it borrows.
@@ -3625,7 +3776,8 @@ public:
   // A weak reference to the same object.
   weak downgrade(self const^) noexcept safe {
     unsafe {
-      ++detail::shared_dyn_counts<std::size_t>(self->p_)[1];
+      std::size_t* count = detail::shared_dyn_counts<std::size_t>(self->p_) + 1;
+      *count = detail::one_more(*count);
       return weak(self->p_);
     }
   }
@@ -3872,6 +4024,38 @@ bool less_than(const T^ a, const T^ b) safe {
     return *a < *b;
 }
 
+template<class T>
+concept equality = has_equal_impl<T> || requires(const T^ a) { requires safe(*a == *a); };
+template<class T>
+concept orderable =
+    has_ordered_impl<T> || (equality<T> && requires(const T^ a) { requires safe(*a < *a); });
+
+// How two values compare when they need not be ordered, as NaN isn't. Two
+// values of a type without == are equal when neither orders before the other.
+enum class partial : signed char { less = -1, equal = 0, greater = 1, unordered = 2 };
+
+template<class T>
+partial partial_compare(const T^ a, const T^ b) safe {
+  if constexpr (has_ordered_impl<T>)
+    return static_cast<partial>(impl<T, ordered>::cmp(a, b));
+  else {
+    if (*a < *b) return partial::less;
+    if (*b < *a) return partial::greater;
+    if constexpr (equality<T>)
+      return equal_to<T>(a, b) ? partial::equal : partial::unordered;
+    else
+      return partial::equal;
+  }
+}
+
+// Calls a caller's function with borrows of elements reached through a raw
+// pointer. Such a borrow fits any lifetime; as a parameter of a safe function
+// it has one of its own, so a function that would keep it is rejected.
+template<class F, class X>
+bool ask(F^ f, X^ x) safe { return mut (*f)(x); }
+template<class T, class F>
+bool ask_less(F^ less, const T^ a, const T^ b) safe { return mut (*less)(a, b); }
+
 } // namespace detail
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -4105,12 +4289,13 @@ public:
   }
 
   // Lexicographic order: the first differing element decides, and a prefix
-  // orders first (Rust's Ord for Vec).
+  // orders first (Rust's Ord for Vec). An element that is unordered with the
+  // other, as NaN is, makes it false.
   bool operator<(self const^, vector const^ rhs) safe {
     size_type n = self.size() < rhs.size() ? self.size() : rhs.size();
     for (size_type i = 0; i < n; ++i) {
-      if (detail::less_than<T>(^const self[i], ^const (*rhs)[i])) return true;
-      if (detail::less_than<T>(^const (*rhs)[i], ^const self[i])) return false;
+      detail::partial order = detail::partial_compare<T>(^const self[i], ^const (*rhs)[i]);
+      if (order != detail::partial::equal) return order == detail::partial::less;
     }
     return self.size() < rhs.size();
   }
@@ -4312,7 +4497,7 @@ public:
     self->size_ = 0;
     size_type kept = 0;
     for (size_type i = 0; i < old; ++i) {
-      unsafe { bool stays = mut keep(^self->p_[i]); }
+      unsafe { bool stays = detail::ask(^keep, ^self->p_[i]); }
       if (stays) {
         if (kept != i)
           unsafe { std::memcpy(static_cast<void*>(self->p_ + kept), static_cast<void*>(self->p_ + i), sizeof(value_type)); }
@@ -4761,7 +4946,7 @@ inline expected<optional<string>, int> read_line() safe {
       optional<string> none = .none;
       return .ok(rel none);
     }
-    if (!line.empty() && line[line.size() - 1] == '\r') mut line.pop_back();
+    if (c == '\n' && !line.empty() && line[line.size() - 1] == '\r') mut line.pop_back();
     const [char; dyn]^ units = line.slice();
     optional<string_view> text = checked_string_view(units);
     if (text.is_none()) return .err(EILSEQ);
@@ -4796,9 +4981,9 @@ struct pair
   }
 
   bool operator<(self const^, pair const^ rhs) safe {
-    if (self->first < rhs->first) return true;
-    if (rhs->first < self->first) return false;
-    return self->second < rhs->second;
+    detail::partial order = detail::partial_compare<T1>(^const self->first, ^const rhs->first);
+    if (order != detail::partial::equal) return order == detail::partial::less;
+    return detail::less_than<T2>(^const self->second, ^const rhs->second);
   }
 };
 
@@ -4855,8 +5040,8 @@ template<class T, class F>
 void sift_down(T* p, std::size_t root, std::size_t end, F^ less) {
   while (2 * root + 1 < end) {
     std::size_t child = 2 * root + 1;
-    if (child + 1 < end && mut (*less)(p[child], p[child + 1])) ++child;
-    if (!mut (*less)(p[root], p[child])) return;
+    if (child + 1 < end && ask_less<T>(less, ^const p[child], ^const p[child + 1])) ++child;
+    if (!ask_less<T>(less, ^const p[root], ^const p[child])) return;
     swap_elements(p, root, child);
     root = child;
   }
@@ -4882,7 +5067,7 @@ void heap_select(T* p, std::size_t n, std::size_t count, F^ less) {
   for (std::size_t i = count / 2; i > 0; --i)
     sift_down(p, i - 1, count, less);
   for (std::size_t i = count; i < n; ++i) {
-    if (mut (*less)(p[i], p[0])) {
+    if (ask_less<T>(less, ^const p[i], ^const p[0])) {
       swap_elements(p, 0, i);
       sift_down(p, 0, count, less);
     }
@@ -4910,10 +5095,10 @@ void quick_select(T* p, std::size_t n, std::size_t nth, F^ less) {
     }
     // The median of the first, middle and last element goes to p[lo].
     std::size_t mid = lo + (hi - lo) / 2;
-    if (mut (*less)(p[mid], p[lo])) swap_elements(p, mid, lo);
-    if (mut (*less)(p[hi - 1], p[mid])) {
+    if (ask_less<T>(less, ^const p[mid], ^const p[lo])) swap_elements(p, mid, lo);
+    if (ask_less<T>(less, ^const p[hi - 1], ^const p[mid])) {
       swap_elements(p, hi - 1, mid);
-      if (mut (*less)(p[mid], p[lo])) swap_elements(p, mid, lo);
+      if (ask_less<T>(less, ^const p[mid], ^const p[lo])) swap_elements(p, mid, lo);
     }
     swap_elements(p, lo, mid);
     // [lo, lt) orders before the pivot, [lt, i) is equivalent to it with
@@ -4922,11 +5107,11 @@ void quick_select(T* p, std::size_t n, std::size_t nth, F^ less) {
     std::size_t gt = hi;
     std::size_t i = lo + 1;
     while (i < gt) {
-      if (mut (*less)(p[i], p[lt])) {
+      if (ask_less<T>(less, ^const p[i], ^const p[lt])) {
         swap_elements(p, lt, i);
         ++lt;
         ++i;
-      } else if (mut (*less)(p[lt], p[i])) {
+      } else if (ask_less<T>(less, ^const p[lt], ^const p[i])) {
         --gt;
         swap_elements(p, i, gt);
       } else {
@@ -5094,9 +5279,12 @@ void fill([T; dyn]^ s, const T^ value) safe requires(is_clone_v<T>) {
 // Copies each element of src over the element of dst at the same position
 // (std::copy; memcpy for bytes). The slices must have the same length, or it
 // panics, as Rust's copy_from_slice. They can't overlap: dst is borrowed
-// mutably.
+// mutably. A T that holds a mutable borrow can't be copied, though its bytes
+// could.
 template<class T>
-void copy(const [T; dyn]^ src, [T; dyn]^ dst) safe requires(is_clone_v<T>) {
+void copy(const [T; dyn]^ src, [T; dyn]^ dst) safe
+requires(is_clone_v<T> && requires(const T^ x) { T(cpy *x); })
+{
   std::size_t n = (*src)~length;
   if (n != (*dst)~length) panic_bounds("copy between slices of different lengths");
   if constexpr (std::is_trivially_copyable_v<T>) {
@@ -5165,6 +5353,15 @@ auto last/(a)([T; dyn]^/a s) noexcept safe -> optional<T^/a>
   std::size_t n = (*s)~length;
   if (n == 0) return .none;
   return std2::get(s, n - 1);
+}
+
+// Whether an element equals value.
+template<class T>
+bool contains(const [T; dyn]^ s, const T^ value) safe {
+  std::size_t n = (*s)~length;
+  for (std::size_t i = 0; i < n; ++i)
+    if (detail::equal_to<T>(^const s[i], value)) return true;
+  return false;
 }
 
 // What chunks returns. Over mutable elements it can't be copied, as
@@ -5258,6 +5455,79 @@ auto chunks/(a)([T; dyn]^/a s, std::size_t size) noexcept safe
   -> chunks_iterator<T>/a
 {
   return chunks_iterator<T>(s, size);
+}
+
+// What split returns. Over mutable elements it can't be copied, as
+// slice_iterator can't.
+template<class T, class F>
+class split_iterator/(a)
+{
+  T* unsafe p_;
+  std::size_t left_;
+  bool done_;
+  F at_;
+  T^/a __phantom_data;
+
+public:
+  using item_type = [T; dyn]^/a;
+
+  split_iterator([T; dyn]^/a s, F at) safe
+    : p_((*s)~as_pointer), left_((*s)~length), done_(false), at_(rel at)
+  {
+  }
+
+  optional<[T; dyn]^/a> next(self^) safe {
+    if (self->done_) return .none;
+    std::size_t n = self->left_;
+    std::size_t i = 0;
+    unsafe { while (i < n && !detail::ask(^self->at_, ^const self->p_[i])) ++i; }
+    T* p = self->p_;
+    if (i == n) {
+      self->done_ = true;
+    } else {
+      // Past the element that ends the piece.
+      unsafe { self->p_ = p + i + 1; }
+      self->left_ = n - i - 1;
+    }
+    unsafe { return .some(slice_from_raw_parts(p, i)); }
+  }
+};
+
+template<class T, class F>
+impl split_iterator<T, F>: iterator
+{
+  using item_type = [T; dyn]^;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class T, class F>
+impl split_iterator<T, F>: make_iter {
+  using iter_type = split_iterator<T, F>;
+  using iter_mut_type = split_iterator<T, F>;
+  using into_iter_type = split_iterator<T, F>;
+
+  // at may keep state, so only the iterator itself can be iterated.
+  iter_type iter(const self^) safe override {
+    static_assert(false, "iterate a split_iterator by relocating it: 'rel it'");
+  }
+  iter_mut_type iter(self^) safe override {
+    static_assert(false, "iterate a split_iterator by relocating it: 'rel it'");
+  }
+  into_iter_type iter(self) safe override { return rel self; }
+};
+
+// The pieces of the slice between the elements for which at(element) holds,
+// which are in no piece: a slice without one is a single piece, and an empty
+// slice is a single empty piece. The pieces don't overlap (Rust's split and
+// split_mut). at must be callable in a safe context with a shared borrow.
+template<class T, class F>
+requires detail::safe_on_element<F, std::remove_const_t<T>>
+auto split/(a)([T; dyn]^/a s, F at) safe -> split_iterator<T, F>/a
+{
+  return split_iterator<T, F>(s, rel at);
 }
 
 // What windows returns.
@@ -5669,7 +5939,7 @@ void stable_order(const T* p, vector<std::size_t>^ order, F^ less) {
         // before the left one: that is what keeps equal elements in order.
         bool take_right = false;
         if (a == mid) take_right = true;
-        else if (b < hi) take_right = mut (*less)(p[order[b]], p[order[a]]);
+        else if (b < hi) take_right = ask_less<T>(less, ^const p[order[b]], ^const p[order[a]]);
         if (take_right) {
           std::size_t v = order[b];
           mut scratch[out] = v;
@@ -6232,6 +6502,22 @@ T midpoint(T a, T b) noexcept safe {
   return static_cast<T>(static_cast<U>(ua - static_cast<U>(static_cast<U>(ua - ub) / 2)));
 }
 
+// Half-way between a and b, rounded once at most, without overflow
+// (std::midpoint for floating point).
+template<class T>
+requires std::is_floating_point_v<T>
+T midpoint(T a, T b) noexcept safe {
+  constexpr T low = std::numeric_limits<T>::min() * 2;
+  constexpr T high = std::numeric_limits<T>::max() / 2;
+  T size_a = a < 0 ? -a : a;
+  T size_b = b < 0 ? -b : b;
+  if (size_a <= high && size_b <= high) return (a + b) / 2;
+  // Halving a small number could round it.
+  if (size_a < low) return a + b / 2;
+  if (size_b < low) return a / 2 + b;
+  return a / 2 + b / 2;
+}
+
 // Bit operations on unsigned integers, as <bit>.
 template<detail::unsigned_integer T>
 int popcount(T x) noexcept safe {
@@ -6602,7 +6888,7 @@ public:
     size_type child = self->items_.size() - 1;
     while (child > 0) {
       size_type parent = (child - 1) / 2;
-      if (!self->less_(self->items_[parent], self->items_[child])) break;
+      if (!mut self->less_(self->items_[parent], self->items_[child])) break;
       unsafe { detail::swap_elements(self->items_^.data(), parent, child); }
       child = parent;
     }
@@ -6620,8 +6906,8 @@ public:
     size_type root = 0;
     while (2 * root + 1 < end) {
       size_type child = 2 * root + 1;
-      if (child + 1 < end && self->less_(self->items_[child], self->items_[child + 1])) ++child;
-      if (!self->less_(self->items_[root], self->items_[child])) break;
+      if (child + 1 < end && mut self->less_(self->items_[child], self->items_[child + 1])) ++child;
+      if (!mut self->less_(self->items_[root], self->items_[child])) break;
       unsafe { detail::swap_elements(self->items_^.data(), root, child); }
       root = child;
     }
@@ -6809,6 +7095,10 @@ bool key_after(const K^ key, const Q^ q) safe {
 template<class K+, class V+>
 class map
 {
+  static_assert(!std::is_floating_point_v<K>,
+                "a floating-point type has no total order, because of NaN, so "
+                "it can't be the key of a map or a set");
+
 public:
   using key_type = K;
   using mapped_type = V;
@@ -7770,6 +8060,10 @@ struct is_clone<unordered_set<K>> { static constexpr bool value = is_clone_v<K>;
 template<class K+>
 class set
 {
+  static_assert(!std::is_floating_point_v<K>,
+                "a floating-point type has no total order, because of NaN, so "
+                "it can't be the key of a map or a set");
+
 public:
   using key_type = K;
   using key_view_type = typename key_view<K>::type;
@@ -8122,6 +8416,93 @@ public:
     }
   }
 
+  // Inserts t before position i, moving the elements on the shorter side of
+  // it; panics if i is past the end (Rust's VecDeque::insert).
+  void insert(self^, size_type i, T t) safe {
+    size_type n = self->size_;
+    if (i > n) panic_bounds("deque insert index is out-of-bounds");
+    if (i < n - i) {
+      self.push_front(rel t);
+      for (size_type j = 0; j < i; ++j) self.swap(j, j + 1);
+    } else {
+      self.push_back(rel t);
+      for (size_type j = n; j > i; --j) self.swap(j, j - 1);
+    }
+  }
+
+  // Removes and returns the element at position i, moving the elements on
+  // the shorter side of it; panics if i is out of bounds.
+  T remove(self^, size_type i) safe {
+    size_type n = self->size_;
+    if (i >= n) panic_bounds("deque remove index is out-of-bounds");
+    if (i < n - 1 - i) {
+      for (size_type j = i; j > 0; --j) self.swap(j, j - 1);
+      return self.pop_front().or_panic();
+    }
+    for (size_type j = i; j + 1 < n; ++j) self.swap(j, j + 1);
+    return self.pop_back().or_panic();
+  }
+
+  // Drops the elements from position n on, last to first, keeping the
+  // capacity. Does nothing if the deque has n elements or fewer.
+  void truncate(self^, size_type n) safe {
+    while (self->size_ > n) {
+      --self->size_;
+      unsafe { auto t = __rel_read(self->p_ + self.slot(self->size_)); }
+      drp t;
+    }
+  }
+
+  // Makes the size n: drops the elements past n, or appends copies of value.
+  void resize(self^, size_type n, T value) safe requires(is_clone_v<T>) {
+    if (n <= self->size_) {
+      self.truncate(n);
+      return;
+    }
+    self.reserve(n);
+    while (self->size_ + 1 < n) self.push_back(cpy value);
+    self.push_back(rel value);
+  }
+
+  // Makes room for at least n elements in total.
+  void reserve(self^, size_type n) safe {
+    if (n > self->capacity_) self.reallocate(n);
+  }
+
+  size_type capacity(const self^) noexcept safe {
+    return self->capacity_;
+  }
+
+  // Gives back the unused capacity.
+  void shrink_to_fit(self^) safe {
+    if (self->size_ != self->capacity_) self.reallocate(self->size_);
+  }
+
+  // Keeps the elements for which keep(element) holds, in order, and drops
+  // the others. keep must be callable in a safe context with a shared borrow.
+  template<class F>
+  void retain(self^, F keep) safe
+  requires requires(F f, const T^ x) { requires safe(mut f(x)); }
+  {
+    self.retain_mut([k = ^keep](T^ x) mutable safe -> bool { return mut (*k)(^const *x); });
+  }
+
+  // As retain, with a mutable borrow, so that keep can also change the
+  // elements.
+  template<class F>
+  void retain_mut(self^, F keep) safe
+  requires requires(F f, T^ x) { requires safe(mut f(x)); }
+  {
+    // Each element is taken from the front and those that stay go to the
+    // back, so the deque is whole whenever keep or a destructor runs.
+    size_type n = self->size_;
+    for (size_type i = 0; i < n; ++i) {
+      T t = self.pop_front().or_panic();
+      if (mut keep(^t)) self.push_back(rel t);
+      else drp t;
+    }
+  }
+
   // The elements from front to back, for reading or for writing.
   deque_iterator<T> iter(const self^) noexcept safe {
     return deque_iterator<T>(self);
@@ -8169,12 +8550,18 @@ private:
     return at >= self->capacity_ ? at - self->capacity_ : at;
   }
 
-  // Doubles the buffer, moving the elements to its start in order.
   void grow(self^) safe {
+    self.reallocate(self->capacity_ ? 2 * self->capacity_ : 4);
+  }
+
+  // Gives the deque a buffer for ncap elements, no fewer than it has, and
+  // moves the elements to its start in order.
+  void reallocate(self^, size_type ncap) safe {
     static_assert(relocates_as_bytes_v<T>);
-    size_type ncap = self->capacity_ ? 2 * self->capacity_ : 4;
     unsafe {
-      T* p = static_cast<T*>(allocate_array(ncap, sizeof(T), alignof(T)));
+      T* p = nullptr;
+      if (ncap != 0)
+        p = static_cast<T*>(allocate_array(ncap, sizeof(T), alignof(T)));
       for (size_type i = 0; i < self->size_; ++i)
         std::memcpy(static_cast<void*>(p + i),
                     static_cast<const void*>(self->p_ + self.slot(i)), sizeof(T));
@@ -8959,26 +9346,6 @@ impl tuple<Ts...> : hashable {
 // when all of their elements do.
 namespace detail {
 
-// How two values compare when they need not be ordered, as NaN isn't.
-enum class partial : signed char { less = -1, equal = 0, greater = 1, unordered = 2 };
-
-template<class T>
-partial partial_compare(const T^ a, const T^ b) safe {
-  if constexpr (has_ordered_impl<T>)
-    return static_cast<partial>(impl<T, ordered>::cmp(a, b));
-  else {
-    if (*a < *b) return partial::less;
-    if (*b < *a) return partial::greater;
-    return equal_to<T>(a, b) ? partial::equal : partial::unordered;
-  }
-}
-
-template<class T>
-concept equality = has_equal_impl<T> || requires(const T^ a) { requires safe(*a == *a); };
-template<class T>
-concept orderable =
-    has_ordered_impl<T> || (equality<T> && requires(const T^ a) { requires safe(*a < *a); });
-
 template<class... Ts>
 bool tuple_equal(const (Ts...,)^ a, const (Ts...,)^ b) safe {
   unsafe {
@@ -9762,36 +10129,45 @@ zip3_iterator<A, B, C> zip(A a, B b, C c) safe {
   return zip3_iterator<A, B, C>(rel a, rel b, rel c);
 }
 
-// The items of one iterator, then the items of another of the same type.
-// Both sources have one iterator type so that their items share a lifetime.
-template<class I>
+// The items of N iterators, one after the other. The sources have one iterator
+// type so that their items share a lifetime.
+template<class I, std::size_t N>
 class concat_iterator
 {
-  I a_;
-  I b_;
-  bool first_done_;
+  [I; N] its_;
+  std::size_t at_;
 
 public:
   using item_type = typename impl<I, iterator>::item_type;
 
-  concat_iterator(I a, I b) safe
-    : a_(rel a), b_(rel b), first_done_(false)
+  explicit concat_iterator([I; N] its) safe
+    : its_(rel its), at_(0)
   {
   }
 
   optional<item_type> next(self^) safe {
-    if (!self->first_done_) {
-      optional<item_type> x = impl<I, iterator>::next(^self->a_);
+    while (self->at_ < N) {
+      optional<item_type> x = impl<I, iterator>::next(^self->its_[self->at_]);
       if (x.is_some()) return rel x;
-      self->first_done_ = true;
+      ++self->at_;
     }
-    return impl<I, iterator>::next(^self->b_);
+    return .none;
   }
 };
 
 template<iterator I>
-concat_iterator<I> concat(I a, I b) safe {
-  return concat_iterator<I>(rel a, rel b);
+concat_iterator<I, 2> concat(I a, I b) safe {
+  return concat_iterator<I, 2>([I; 2]{rel a, rel b});
+}
+
+template<iterator I>
+concat_iterator<I, 3> concat(I a, I b, I c) safe {
+  return concat_iterator<I, 3>([I; 3]{rel a, rel b, rel c});
+}
+
+template<iterator I>
+concat_iterator<I, 4> concat(I a, I b, I c, I d) safe {
+  return concat_iterator<I, 4>([I; 4]{rel a, rel b, rel c, rel d});
 }
 
 // The items of an iterator that stays where it is, through a mutable borrow
@@ -10537,21 +10913,21 @@ impl views::slide_iterator<I>: make_iter {
   into_iter_type iter(self) safe override { return self; }
 };
 
-template<class I>
-impl views::concat_iterator<I>: iterator
+template<class I, std::size_t N>
+impl views::concat_iterator<I, N>: iterator
 {
-  using item_type = typename views::concat_iterator<I>::item_type;
+  using item_type = typename views::concat_iterator<I, N>::item_type;
 
   optional<item_type> next(self^) safe override {
     return self.next();
   }
 };
 
-template<class I>
-impl views::concat_iterator<I>: make_iter {
-  using iter_type = views::concat_iterator<I>;
-  using iter_mut_type = views::concat_iterator<I>;
-  using into_iter_type = views::concat_iterator<I>;
+template<class I, std::size_t N>
+impl views::concat_iterator<I, N>: make_iter {
+  using iter_type = views::concat_iterator<I, N>;
+  using iter_mut_type = views::concat_iterator<I, N>;
+  using into_iter_type = views::concat_iterator<I, N>;
 
   iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
   iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
@@ -11275,9 +11651,21 @@ inline expected<string, env_error> env_var(string_view name) safe {
 }
 
 // Ends the program with a status, as std::exit: output is flushed and objects
-// with static storage are destroyed, but not the callers' local objects.
+// with static storage are destroyed, but not the callers' local objects. C
+// allows one call. A second thread that calls it waits for the program to
+// end, and a call made while the same thread is exiting, by a destructor,
+// aborts (Rust's std::process::exit).
 [[noreturn]] inline void exit(int status) noexcept safe {
-  unsafe { std::exit(status); }
+  unsafe {
+    static std::atomic<const char*> exiting{nullptr};
+    static thread_local char this_thread = 0;
+    const char* found = nullptr;
+    if (!mut exiting.compare_exchange_strong(mut found, &this_thread)) {
+      if (found == &this_thread) panic("exit called while the program is exiting");
+      while (true) exiting.wait(found);
+    }
+    std::exit(status);
+  }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -11628,12 +12016,14 @@ inline date_time to_utc(time_point<system_clock> t) noexcept safe {
   return out;
 }
 
-// The point of the system clock at a date and time in UTC: none if it isn't
-// valid, or is outside the years 1677 to 2262 that a time_point can hold.
-inline optional<time_point<system_clock>> from_utc(date_time d) noexcept safe {
+namespace detail {
+
+// The point of the system clock at a date and time offset seconds ahead of
+// UTC, if there is one.
+inline optional<time_point<system_clock>> time_at_offset(date_time d, std::int64_t offset) noexcept safe {
   if (!d.is_valid()) return .none;
-  std::int64_t seconds = detail::days_from_date(d.year, d.month, d.day) * 86400 +
-                         d.hour * 3600 + d.minute * 60 + d.second;
+  std::int64_t seconds = days_from_date(d.year, d.month, d.day) * 86400 +
+                         d.hour * 3600 + d.minute * 60 + d.second - offset;
   std::int64_t nanoseconds = d.nanosecond;
   // Counted from the end of the second for a time before the epoch, so that
   // the first time a duration can hold is reached without overflow.
@@ -11648,6 +12038,14 @@ inline optional<time_point<system_clock>> from_utc(date_time d) noexcept safe {
   }
   if (bad) return .none;
   return .some(time_point<system_clock>(duration(ns)));
+}
+
+} // namespace detail
+
+// The point of the system clock at a date and time in UTC: none if it isn't
+// valid, or is outside the years 1677 to 2262 that a time_point can hold.
+inline optional<time_point<system_clock>> from_utc(date_time d) noexcept safe {
+  return detail::time_at_offset(d, 0);
 }
 
 // The day of the week of a date, for a valid one.
@@ -11706,15 +12104,10 @@ inline optional<time_point<system_clock>> parse_utc(string_view text) safe {
     std::int32_t h = digits(i + 1, 2);
     std::int32_t m = digits(i + 4, 2);
     if (h < 0 || h > 23 || m < 0 || m > 59) return .none;
-    offset = h * 60 + m;
+    offset = (h * 60 + m) * 60;
     if (s[i] == '-') offset = -offset;
   }
-  optional<time_point<system_clock>> local = from_utc(d);
-  if (local.is_none() || offset == 0) return local;
-  std::int64_t ns = local.or_panic().time_since_epoch().count();
-  unsafe { bool bad = __builtin_sub_overflow(ns, offset * 60000000000, &ns); }
-  if (bad) return .none;
-  return .some(time_point<system_clock>(duration(ns)));
+  return detail::time_at_offset(d, offset);
 }
 
 } // namespace chrono

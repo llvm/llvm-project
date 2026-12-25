@@ -45,6 +45,9 @@
 #include <filesystem>
 #include <string>
 #include <system_error>
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
 
 namespace std2 {
 
@@ -232,14 +235,39 @@ last_write_time(string_view path) safe {
   if (!detail::valid(path)) return .err(EINVAL);
   unsafe {
     expected<std::int64_t, int> ns = detail::run<std::int64_t>([path](std::error_code& ec) {
+      std::int64_t seconds = 0;
+      std::int64_t rest = 0;
+#if defined(_WIN32)
       auto when = std::filesystem::last_write_time(detail::to_path(path), mut ec);
       if (ec) return std::int64_t(0);
       auto unix_time = std::filesystem::file_time_type::clock::to_sys(when).time_since_epoch();
       auto whole = std::chrono::floor<std::chrono::seconds>(unix_time);
-      auto rest = std::chrono::duration_cast<std::chrono::nanoseconds>(unix_time - whole);
+      seconds = whole.count();
+      rest = std::chrono::duration_cast<std::chrono::nanoseconds>(unix_time - whole).count();
+#else
+      // std::filesystem converts to a count from another epoch without
+      // checking that the time fits it.
+      struct ::stat st;
+      if (::stat(detail::to_path(path).c_str(), &st) != 0) {
+        mut ec = std::error_code(errno, std::generic_category());
+        return std::int64_t(0);
+      }
+      seconds = st.st_mtime;
+#if defined(__APPLE__)
+      rest = st.st_mtimespec.tv_nsec;
+#else
+      rest = st.st_mtim.tv_nsec;
+#endif
+#endif
+      // Counted from the end of the second for a time before the epoch, so
+      // that the first time a duration can hold is reached without overflow.
+      if (seconds < 0 && rest > 0) {
+        ++seconds;
+        rest -= 1000000000;
+      }
       std::int64_t result = 0;
-      if (__builtin_mul_overflow(static_cast<std::int64_t>(whole.count()), std::int64_t(1000000000), &result) ||
-          __builtin_add_overflow(result, static_cast<std::int64_t>(rest.count()), &result))
+      if (__builtin_mul_overflow(seconds, std::int64_t(1000000000), &result) ||
+          __builtin_add_overflow(result, rest, &result))
         mut ec = std::make_error_code(std::errc::value_too_large);
       return result;
     });

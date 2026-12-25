@@ -4372,11 +4372,17 @@ const FunctionLifetimeInfo *ASTContext::getFunctionLifetimeInfo(
 /// The type at the end of the chain of borrows, pointers, references and
 /// arrays that ASTContext::collectLifetimeArgs walks in \p T: the type whose
 /// lifetime arguments come last. Unqualified and canonical.
-static const Type *getLifetimeLeaf(const ASTContext &Ctx, QualType T) {
+static const Type *getLifetimeLeaf(const ASTContext &Ctx, QualType T,
+                                   unsigned *NumBorrows = nullptr) {
+  auto CountBorrow = [&] {
+    if (NumBorrows)
+      ++*NumBorrows;
+  };
   while (!T.isNull()) {
     if (const auto *LBT = dyn_cast<LifetimeBoundType>(T.getTypePtr())) {
       QualType Inner = LBT->getUnderlyingType();
       if (const auto *BT = Inner->getAs<BorrowType>()) {
+        CountBorrow();
         T = BT->getPointeeType();
         continue;
       }
@@ -4391,9 +4397,10 @@ static const Type *getLifetimeLeaf(const ASTContext &Ctx, QualType T) {
     const Type *Ty = T.getTypePtr();
     if (const auto *PE = dyn_cast<PackExpansionType>(Ty))
       T = PE->getPattern();
-    else if (const auto *BT = dyn_cast<BorrowType>(Ty))
+    else if (const auto *BT = dyn_cast<BorrowType>(Ty)) {
+      CountBorrow();
       T = BT->getPointeeType();
-    else if (const auto *PT = dyn_cast<PointerType>(Ty))
+    } else if (const auto *PT = dyn_cast<PointerType>(Ty))
       T = PT->getPointeeType();
     else if (const auto *RT = dyn_cast<ReferenceType>(Ty))
       T = RT->getPointeeType();
@@ -4595,7 +4602,8 @@ static void collectTypeLifetimeOrigins(
   for (unsigned K = 0; K != OldLifetimes.size() && Origins.size() != End; ++K)
     Origins.push_back({false, nullptr, 0});
 
-  const Type *Leaf = getLifetimeLeaf(Ctx, Old);
+  unsigned NumBorrows = 0;
+  const Type *Leaf = getLifetimeLeaf(Ctx, Old, &NumBorrows);
   // A template parameter's lifetimes came with the substitution and are
   // shared with its other positions.
   if (Leaf && isa<TemplateTypeParmType>(Leaf)) {
@@ -4616,7 +4624,12 @@ static void collectTypeLifetimeOrigins(
         NewLeaf ? NewLeaf->getAsCXXRecordDecl() : nullptr);
     if (NewSpec) {
       unsigned Mark = Origins.size();
-      for (unsigned K = 0; K != NumOwn && Origins.size() != End; ++K)
+      // Of the class's own lifetimes, those written on it (the /a of
+      // View<C>/a) are in OldLifetimes, after the borrows.
+      unsigned NumWritten = OldLifetimes.size() > NumBorrows
+                                ? OldLifetimes.size() - NumBorrows
+                                : 0;
+      for (unsigned K = std::min(NumWritten, NumOwn); K != NumOwn && Origins.size() != End; ++K)
         Origins.push_back({false, nullptr, 0});
       bool NestedFailed = false;
       collectTemplateArgsLifetimeOrigins(Ctx, OldArgs,

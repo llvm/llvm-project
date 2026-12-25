@@ -19955,7 +19955,10 @@ EvaluateComparisonBinaryOperator(EvalInfo &Info, const BinaryOperator *E,
 
     // The comparison here must be unsigned, and performed with the same
     // width as the pointer.
-    unsigned PtrSize = Info.Ctx.getTypeSize(LHSTy);
+    unsigned PtrSize =
+        LHSTy->isSafeCxxFatPointerType()
+            ? Info.Ctx.getTargetInfo().getPointerWidth(LangAS::Default)
+            : Info.Ctx.getTypeSize(LHSTy);
     uint64_t CompareLHS = LHSOffset.getQuantity();
     uint64_t CompareRHS = RHSOffset.getQuantity();
     assert(PtrSize <= 64 && "Unexpected pointer width");

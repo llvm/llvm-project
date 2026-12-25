@@ -343,7 +343,7 @@ static bool BuiltinAlignment(Sema &S, CallExpr *TheCall, unsigned ID) {
     SrcTy = S.Context.getDecayedType(SrcTy);
   }
   if ((!SrcTy->isPointerType() && !IsValidIntegerType(SrcTy)) ||
-      SrcTy->isFunctionPointerType()) {
+      SrcTy->isFunctionPointerType() || SrcTy->isSafeCxxFatPointerType()) {
     S.Diag(Source->getExprLoc(), diag::err_typecheck_expect_scalar_operand)
         << SrcTy;
     if (SrcTy->isFloatingType())
@@ -6144,8 +6144,9 @@ ExprResult Sema::BuiltinAtomicOverloaded(ExprResult TheCallResult) {
   }
 
   QualType ValType = pointerType->getPointeeType();
-  if (!ValType->isIntegerType() && !ValType->isAnyPointerType() &&
-      !ValType->isBlockPointerType()) {
+  if ((!ValType->isIntegerType() && !ValType->isAnyPointerType() &&
+       !ValType->isBlockPointerType()) ||
+      ValType->isSafeCxxFatPointerType()) {
     Diag(DRE->getBeginLoc(), diag::err_atomic_builtin_must_be_pointer_intptr)
         << FirstArg->getType() << 0 << FirstArg->getSourceRange();
     return ExprError();

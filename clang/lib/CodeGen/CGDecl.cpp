@@ -797,7 +797,7 @@ void CodeGenFunction::EmitNullabilityCheck(LValue LHS, llvm::Value *RHS,
   if (auto *MPT = LHS.getType()->getAs<MemberPointerType>())
     IsNotNull = CGM.getCXXABI().EmitMemberPointerIsNotNull(*this, RHS, MPT);
   else
-    IsNotNull = Builder.CreateIsNotNull(RHS);
+    IsNotNull = EmitNonNullRValueCheck(RValue::get(RHS), LHS.getType());
 
   llvm::Constant *StaticData[] = {
       EmitCheckSourceLocation(Loc), EmitCheckTypeDescriptor(LHS.getType()),
@@ -3700,7 +3700,8 @@ void CodeGenFunction::EmitParmDecl(const VarDecl &D, ParamValue Arg,
       SanitizerScope SanScope(this);
       RetValNullabilityPrecondition =
           Builder.CreateAnd(RetValNullabilityPrecondition,
-                            Builder.CreateIsNotNull(Arg.getAnyValue()));
+                            EmitNonNullRValueCheck(
+                                RValue::get(Arg.getAnyValue()), Ty));
     }
   }
 }

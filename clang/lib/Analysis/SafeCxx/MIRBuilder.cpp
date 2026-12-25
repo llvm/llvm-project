@@ -385,6 +385,18 @@ static const Expr *stmtExprValue(const Expr *E) {
   return dyn_cast<Expr>(SE->getSubStmt()->body_back());
 }
 
+/// \p E without the parentheses and the markers for the end of temporaries
+/// around it.
+static const Expr *ignoreParensAndCleanups(const Expr *E) {
+  while (true) {
+    E = E->IgnoreParens();
+    const auto *EWC = dyn_cast<ExprWithCleanups>(E);
+    if (!EWC)
+      return E;
+    E = EWC->getSubExpr();
+  }
+}
+
 static const Expr *passThrough(const Expr *E) {
   if (const auto *PE = dyn_cast<ParenExpr>(E))
     return PE->getSubExpr();
@@ -565,10 +577,7 @@ void Builder::prepare(const Stmt *S) {
   if (UnsafeDepth)
     UnsafeStmts.insert(S);
   if (!FullExpr && isa<Expr>(S)) {
-    const Stmt *Root = S;
-    if (const auto *EWC = dyn_cast<ExprWithCleanups>(S))
-      Root = EWC->getSubExpr();
-    FullExpr = Root;
+    FullExpr = ignoreParensAndCleanups(cast<Expr>(S));
     prepare(S);
     FullExpr = nullptr;
     return;
@@ -652,12 +661,19 @@ void Builder::prepare(const Stmt *S) {
         }
         prepare(BD->getBinding());
       }
-      prepare(Arm.Guard);
+      // The temporaries of a guard and of an arm end with it.
+      auto PreparePart = [&](const Expr *Part) {
+        llvm::SaveAndRestore Outer(FullExpr);
+        if (Part && isa<ExprWithCleanups>(Part))
+          FullExpr = ignoreParensAndCleanups(Part);
+        prepare(Part);
+      };
+      PreparePart(Arm.Guard);
       if (HasValue && Arm.Body && !SafeCxxMatchExpr::armDiverges(Arm.Body))
-        MatchArms[Arm.Body->IgnoreParens()] = M;
+        MatchArms[ignoreParensAndCleanups(Arm.Body)] = M;
       bool Unsafe = SafeFunction && Arm.UnsafeLoc.isValid();
       llvm::SaveAndRestore InUnsafe(UnsafeDepth, UnsafeDepth + Unsafe);
-      prepare(Arm.Body);
+      PreparePart(Arm.Body);
     }
     return;
   }
@@ -718,6 +734,11 @@ void Builder::prepare(const Stmt *S) {
     Target T{Target::Temporary};
     T.MTE = MTE;
     setTarget(MTE->getSubExpr(), T);
+    // The CFG has no destructor for the value of a match, only for the
+    // temporaries its arms make on the way to it.
+    if (!MTE->getExtendingDecl() &&
+        isa<SafeCxxMatchExpr>(MTE->getSubExpr()->IgnoreParenImpCasts()))
+      MatchTemporaries[FullExpr].push_back(MTE);
   } else if (const auto *CE = dyn_cast<CallExpr>(S)) {
     // The borrow of a box that is the object argument of its operator* or
     // operator-> isn't evaluated: the call is a place or a borrow of the
@@ -1555,7 +1576,10 @@ Value Builder::lowerBinary(const BinaryOperator *BO) {
 
 Operand Builder::argument(const Expr *Arg, QualType ParamTy) {
   Value V = lower(Arg);
-  if (!ParamTy.isNull() && ParamTy->isReferenceType())
+  // A parameter of a builtin such as __builtin_addressof is a 'void &', which
+  // says nothing of the argument.
+  if (!ParamTy.isNull() && ParamTy->isReferenceType() &&
+      !ParamTy->getPointeeType()->isVoidType())
     return addressOf(toPlace(V, Arg), ParamTy->getPointeeType(), Arg);
   if (Arg->isGLValue())
     return addressOf(toPlace(V, Arg), Arg->getType(), Arg);
