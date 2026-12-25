@@ -193,14 +193,15 @@ cir.func @escape_through_call() {
 // The object an operation the analysis does not model operates on escapes.
 
 !s32i = !cir.int<s, 32>
-!u8i = !cir.int<u, 8>
 cir.func @unmodeled_op() {
   %a = cir.alloca "a" align(4) : !cir.ptr<!s32i>
   %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!s32i>>
+  %q = cir.alloca "q" align(8) : !cir.ptr<!cir.ptr<!s32i>>
   cir.store %a, %p : !cir.ptr<!s32i>, !cir.ptr<!cir.ptr<!s32i>>
+  // expected-remark @below {{the address of q escapes}}
   // expected-remark @below {{the address of p escapes}}
   // expected-remark @below {{the address of a escapes}}
-  %cast = cir.cast bitcast %p : !cir.ptr<!cir.ptr<!s32i>> -> !cir.ptr<!u8i>
+  cir.copy %p to %q : !cir.ptr<!cir.ptr<!s32i>>
   // expected-remark @below {{points to [a, unknown]}}
   %v = cir.load %p : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
   cir.return
@@ -318,8 +319,6 @@ cir.func @store_into_escaped() {
 
 // When the address of a member escapes, the whole object escapes, not only the
 // member: code given the address of `s.b` can get back to `s.a` with offsetof.
-// The analysis does not follow cir.get_member yet, so `s` escapes on the first
-// one.
 
 !s32i = !cir.int<s, 32>
 !rec_S = !cir.struct<"S" {data !s32i, data !s32i}>
@@ -327,10 +326,10 @@ cir.func private @naughty(!cir.ptr<!s32i>)
 cir.func @member_escapes() -> !s32i {
   %s = cir.alloca "s" align(4) : !cir.ptr<!rec_S>
   %zero = cir.const #cir.int<0> : !s32i
-  // expected-remark @below {{the address of s escapes}}
   %a = cir.get_member %s[0] {name = "a"} : !cir.ptr<!rec_S> -> !cir.ptr<!s32i>
   cir.store %zero, %a : !s32i, !cir.ptr<!s32i>
   %b = cir.get_member %s[1] {name = "b"} : !cir.ptr<!rec_S> -> !cir.ptr<!s32i>
+  // expected-remark @below {{the address of s escapes}}
   cir.call @naughty(%b) : (!cir.ptr<!s32i>) -> ()
   %a2 = cir.get_member %s[0] {name = "a"} : !cir.ptr<!rec_S> -> !cir.ptr<!s32i>
   %v = cir.load %a2 : !cir.ptr<!s32i>, !s32i
@@ -380,5 +379,123 @@ cir.func @lifetime() {
   %v = cir.load %p : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
   cir.lifetime.end %p : !cir.ptr<!cir.ptr<!s32i>>
   cir.lifetime.end %a : !cir.ptr<!s32i>
+  cir.return
+}
+
+// -----
+
+// The address of a member points to the whole object, so a pointer stored into
+// one member of `s` may be loaded back from any member.
+
+!s32i = !cir.int<s, 32>
+!rec_P = !cir.struct<"P" {data !cir.ptr<!s32i>, data !cir.ptr<!s32i>}>
+cir.func @member() {
+  %a = cir.alloca "a" align(4) : !cir.ptr<!s32i>
+  %s = cir.alloca "s" align(8) : !cir.ptr<!rec_P>
+  %x = cir.get_member %s[0] {name = "x"} : !cir.ptr<!rec_P> -> !cir.ptr<!cir.ptr<!s32i>>
+  cir.store %a, %x : !cir.ptr<!s32i>, !cir.ptr<!cir.ptr<!s32i>>
+  // expected-remark @below {{points to [a]}}
+  %lx = cir.load %x : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
+  %y = cir.get_member %s[1] {name = "y"} : !cir.ptr<!rec_P> -> !cir.ptr<!cir.ptr<!s32i>>
+  // expected-remark @below {{points to [a]}}
+  %ly = cir.load %y : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
+  cir.return
+}
+
+// -----
+
+// The address of an element points to the whole array, and so does an address
+// computed from it with cir.ptr_stride, or the decayed array.
+
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+cir.func @element(%i: !s64i) {
+  %a = cir.alloca "a" align(4) : !cir.ptr<!s32i>
+  %arr = cir.alloca "arr" align(16) : !cir.ptr<!cir.array<!cir.ptr<!s32i> x 2>>
+  %e = cir.get_element %arr[%i : !s64i] : !cir.ptr<!cir.array<!cir.ptr<!s32i> x 2>> -> !cir.ptr<!cir.ptr<!s32i>>
+  cir.store %a, %e : !cir.ptr<!s32i>, !cir.ptr<!cir.ptr<!s32i>>
+  %d = cir.cast array_to_ptrdecay %arr : !cir.ptr<!cir.array<!cir.ptr<!s32i> x 2>> -> !cir.ptr<!cir.ptr<!s32i>>
+  // expected-remark @below {{points to [a]}}
+  %ld = cir.load %d : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
+  %next = cir.ptr_stride %d, %i : (!cir.ptr<!cir.ptr<!s32i>>, !s64i) -> !cir.ptr<!cir.ptr<!s32i>>
+  // expected-remark @below {{points to [a]}}
+  %ln = cir.load %next : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
+  cir.return
+}
+
+// -----
+
+// A bitcast between pointers and an address space cast give the same address
+// with another type.
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+cir.func @casts() {
+  %a = cir.alloca "a" align(4) : !cir.ptr<!s32i>
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!s32i>>
+  cir.store %a, %p : !cir.ptr<!s32i>, !cir.ptr<!cir.ptr<!s32i>>
+  %b = cir.cast bitcast %p : !cir.ptr<!cir.ptr<!s32i>> -> !cir.ptr<!cir.ptr<!u8i>>
+  // expected-remark @below {{points to [a]}}
+  %lb = cir.load %b : !cir.ptr<!cir.ptr<!u8i>>, !cir.ptr<!u8i>
+  %as = cir.cast address_space %p : !cir.ptr<!cir.ptr<!s32i>> -> !cir.ptr<!cir.ptr<!s32i>, target_address_space(1)>
+  // expected-remark @below {{points to [a]}}
+  %las = cir.load %as : !cir.ptr<!cir.ptr<!s32i>, target_address_space(1)>, !cir.ptr<!s32i>
+  cir.return
+}
+
+// -----
+
+// The address of a base class subobject, and the derived class address
+// computed back from it, point to the whole object.
+
+!s32i = !cir.int<s, 32>
+!rec_B = !cir.struct<"B" {data !cir.ptr<!s32i>}>
+!rec_D = !cir.struct<"D" {data !rec_B, data !s32i}>
+cir.func @base_derived() {
+  %a = cir.alloca "a" align(4) : !cir.ptr<!s32i>
+  %d = cir.alloca "d" align(8) : !cir.ptr<!rec_D>
+  %base = cir.base_class_addr nonnull %d [0] : !cir.ptr<!rec_D> -> !cir.ptr<!rec_B>
+  %bp = cir.get_member %base[0] {name = "p"} : !cir.ptr<!rec_B> -> !cir.ptr<!cir.ptr<!s32i>>
+  cir.store %a, %bp : !cir.ptr<!s32i>, !cir.ptr<!cir.ptr<!s32i>>
+  %derived = cir.derived_class_addr nonnull %base [0] : !cir.ptr<!rec_B> -> !cir.ptr<!rec_D>
+  %dp = cir.cast bitcast %derived : !cir.ptr<!rec_D> -> !cir.ptr<!cir.ptr<!s32i>>
+  // expected-remark @below {{points to [a]}}
+  %ld = cir.load %dp : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
+  cir.return
+}
+
+// -----
+
+// An address computed from an address the analysis doesn't know points to
+// unknown objects, and storing through it makes the stored object escape.
+
+!s32i = !cir.int<s, 32>
+!rec_P = !cir.struct<"P" {data !cir.ptr<!s32i>, data !cir.ptr<!s32i>}>
+cir.func @unknown_source(%arg: !cir.ptr<!rec_P>) {
+  %a = cir.alloca "a" align(4) : !cir.ptr<!s32i>
+  %y = cir.get_member %arg[1] {name = "y"} : !cir.ptr<!rec_P> -> !cir.ptr<!cir.ptr<!s32i>>
+  // expected-remark @below {{the address of a escapes}}
+  cir.store %a, %y : !cir.ptr<!s32i>, !cir.ptr<!cir.ptr<!s32i>>
+  // expected-remark @below {{points to [unknown]}}
+  %ly = cir.load %y : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
+  cir.return
+}
+
+// -----
+
+// A bitcast from a pointer to an integer doesn't give an address, so it makes
+// the object escape, as cir.cast ptr_to_int does.
+
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+cir.func @bitcast_to_int() {
+  %a = cir.alloca "a" align(4) : !cir.ptr<!s32i>
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!s32i>>
+  cir.store %a, %p : !cir.ptr<!s32i>, !cir.ptr<!cir.ptr<!s32i>>
+  // expected-remark @below {{the address of p escapes}}
+  // expected-remark @below {{the address of a escapes}}
+  %int = cir.cast bitcast %p : !cir.ptr<!cir.ptr<!s32i>> -> !s64i
+  // expected-remark @below {{points to [a, unknown]}}
+  %lp = cir.load %p : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
   cir.return
 }
