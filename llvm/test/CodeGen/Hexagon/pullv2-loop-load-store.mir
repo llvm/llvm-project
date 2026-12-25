@@ -1,5 +1,5 @@
-# RUN: llc -enable-global-sched=true -mtriple=hexagon -mattr=+hvxv73,+hvx-length128b \
-# RUN:   -enable-hvx-superblock-heuristic=false -run-pass=global-schedV2 \
+# RUN: llc -hexagon-enable-global-sched=true -mtriple=hexagon -mattr=+hvxv73,+hvx-length128b \
+# RUN:   -hexagon-enable-hvx-superblock-heuristic=false -run-pass=global-schedV2 \
 # RUN:   -verify-machineinstrs %s -o - | FileCheck %s
 #
 # A load in an inner single-block loop is not loop invariant if the loop

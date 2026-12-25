@@ -1,5 +1,5 @@
 # RUN: llc -march=hexagon -mcpu=hexagonv68 -mattr=+hvxv68,+hvx-length128b \
-# RUN: -run-pass hexagon-qfp-optimizer -disable-qfp-opt-mul=false %s -o - | FileCheck %s --check-prefix=MUL-ENABLED
+# RUN: -run-pass hexagon-qfp-optimizer -hexagon-enable-qfp-opt-mul=true %s -o - | FileCheck %s --check-prefix=MUL-ENABLED
 # RUN: llc -march=hexagon -mcpu=hexagonv68 -mattr=+hvxv68,+hvx-length128b \
 # RUN: -run-pass hexagon-qfp-optimizer %s -o - | FileCheck %s --check-prefix=DEFAULT
 # MUL-ENABLED-LABEL: name: qfpAdd32

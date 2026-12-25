@@ -15,6 +15,7 @@
 
 #include "HexagonVectorLoopCarriedReuse.h"
 #include "Hexagon.h"
+#include "HexagonSubtarget.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -37,6 +38,7 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/Transforms/Utils.h"
@@ -51,11 +53,6 @@ using namespace llvm;
 
 STATISTIC(HexagonNumVectorLoopCarriedReuse,
           "Number of values that were reused from a previous iteration.");
-
-static cl::opt<int> HexagonVLCRIterationLim(
-    "hexagon-vlcr-iteration-lim", cl::Hidden,
-    cl::desc("Maximum distance of loop carried dependences that are handled"),
-    cl::init(2));
 
 namespace {
 
@@ -177,7 +174,9 @@ namespace {
   class HexagonVectorLoopCarriedReuse {
   public:
     HexagonVectorLoopCarriedReuse(Loop *L, OptimizationRemarkEmitter &ORE)
-        : CurLoop(L), ORE(ORE) {};
+        : CurLoop(L), ORE(ORE),
+          CLOpts(cl::LibraryOptionsContext::get<HexagonOptions>(
+              &L->getHeader()->getContext().getLibraryOptions())) {};
 
     bool run();
 
@@ -186,6 +185,7 @@ namespace {
     std::set<Instruction *> ReplacedInsts;
     Loop *CurLoop;
     OptimizationRemarkEmitter &ORE;
+    const HexagonOptions &CLOpts;
     ReuseValue ReuseCandidate;
 
     bool doVLCR();
@@ -387,7 +387,7 @@ bool HexagonVectorLoopCarriedReuse::canReplace(Instruction *I) {
 void HexagonVectorLoopCarriedReuse::findValueToReuse() {
   for (auto *D : Dependences) {
     LLVM_DEBUG(dbgs() << "Processing dependence " << *(D->front()) << "\n");
-    if (D->iterations() > HexagonVLCRIterationLim) {
+    if (D->iterations() > CLOpts.vlcr_iteration_lim) {
       LLVM_DEBUG(
           dbgs()
           << ".. Skipping because number of iterations > than the limit\n");

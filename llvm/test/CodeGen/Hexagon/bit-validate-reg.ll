@@ -1,4 +1,5 @@
-; RUN: llc -mtriple=hexagon -hexbit-extract=0 < %s | FileCheck %s
+; RUN: llc -mtriple=hexagon -hexagon-hexbit-extract=0 < %s | FileCheck %s
+; RUN: llc -mtriple=hexagon -hexagon-hexbit-extract=0 -hexbit-keep-tied < %s | FileCheck %s
 
 ; Make sure we don't generate zxtb to transfer a predicate register into
 ; a general purpose register.

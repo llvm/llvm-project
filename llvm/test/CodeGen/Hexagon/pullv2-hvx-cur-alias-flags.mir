@@ -1,5 +1,5 @@
-# RUN: llc -enable-global-sched=true -mtriple=hexagon -mattr=+hvx-length128b,+hvxv79,+v79 \
-# RUN:   -run-pass=global-schedV2 -enable-hvx-superblock-heuristic=false \
+# RUN: llc -hexagon-enable-global-sched=true -mtriple=hexagon -mattr=+hvx-length128b,+hvxv79,+v79 \
+# RUN:   -run-pass=global-schedV2 -hexagon-enable-hvx-superblock-heuristic=false \
 # RUN:   -verify-machineinstrs %s -o - | FileCheck %s
 #
 # Disable the profitability heuristic so these small functions exercise the

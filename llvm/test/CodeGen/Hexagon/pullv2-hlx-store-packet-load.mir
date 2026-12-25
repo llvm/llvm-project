@@ -1,4 +1,4 @@
-# RUN: llc -enable-global-sched=true -mtriple=hexagon -mcpu=hexagonv85 -mattr=+hlx \
+# RUN: llc -hexagon-enable-global-sched=true -mtriple=hexagon -mcpu=hexagonv85 -mattr=+hlx \
 # RUN:   -run-pass=global-schedV2 -verify-machineinstrs %s -o - | FileCheck %s
 #
 # Local pullup moves a .new HLX store into the packet that defines its source.
