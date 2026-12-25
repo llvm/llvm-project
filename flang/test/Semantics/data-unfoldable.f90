@@ -150,3 +150,16 @@ subroutine s16
   !ERROR: DATA statement designator 'a(2_8)' is out of range
   data (a(i), i = 1, 4) / 4*1 /
 end subroutine
+subroutine s17
+  ! A procedure pointer component is a valid object, not an erroneous symbol
+  type t
+    procedure(), pointer, nopass :: f
+    integer, pointer :: d
+  end type
+  type(t) :: a(1), b(1)
+  integer :: i
+  !ERROR: DATA statement designator 'b(1/(i-1))%d' cannot be computed as a constant value
+  data (b(1/(i-1))%d, i = 1, 1) / null() /
+  !ERROR: DATA statement designator 'a(1/(i-1))%f' cannot be computed as a constant value
+  data (a(1/(i-1))%f, i = 1, 1) / null() /
+end subroutine
