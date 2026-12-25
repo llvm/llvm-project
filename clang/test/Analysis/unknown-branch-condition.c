@@ -10,6 +10,7 @@
 void clang_analyzer_eval(int);
 void clang_analyzer_warnIfReached(void);
 char *opaque(char *);
+typedef __UINTPTR_TYPE__ uintptr_t;
 
 void and_in_negated_if(void) {
   char mem[192];
@@ -45,9 +46,9 @@ void nested_value(int x) {
 }
 
 // In C, these conditions have pointer type and are conjured as regions.
-void pointer_typed_operands(unsigned long a) {
+void pointer_typed_operands(uintptr_t a) {
   char mem[4];
-  if (!((char *)(a & (unsigned long)mem) && (char *)(a | (unsigned long)mem)))
+  if (!((char *)(a & (uintptr_t)mem) && (char *)(a | (uintptr_t)mem)))
     return;
   clang_analyzer_warnIfReached(); // expected-warning{{REACHABLE}}
 }
@@ -55,8 +56,8 @@ void pointer_typed_operands(unsigned long a) {
 // The operands do not need to be comparisons.
 void bitwise_operands(void) {
   char mem[4];
-  unsigned long a = (unsigned long)opaque(mem);
-  if (!((a & (unsigned long)mem) && (a | (unsigned long)mem)))
+  uintptr_t a = (uintptr_t)opaque(mem);
+  if (!((a & (uintptr_t)mem) && (a | (uintptr_t)mem)))
     return;
   clang_analyzer_warnIfReached(); // expected-warning{{REACHABLE}}
 }
