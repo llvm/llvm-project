@@ -62,6 +62,7 @@ def TestFusionCommuted
 // CHECK:      bool isTestFusion(const TargetInstrInfo &
 // CHECK-NEXT: bool isTestFusionBoth(const TargetInstrInfo &
 // CHECK-NEXT: bool isTestFusionCommuted(const TargetInstrInfo &
+// CHECK:      #include "llvm/CodeGen/MacroFusionHelpers.h"
 // CHECK:      STATISTIC(NumTestFusionPreRA,
 // CHECK-NEXT: bool isTestFusion(
 // CHECK:        if (SecondMI.getMF()->getProperties().hasNoVRegs())
@@ -70,14 +71,14 @@ def TestFusionCommuted
 // CHECK-NEXT:     return true;
 // CHECK-NEXT:   if (isNonDataDep(Dep))
 // CHECK:          const MachineInstr *MI = FirstMI;
-// CHECK:          if (0 >= (*FirstMI).getNumOperands())
-// CHECK:          const MachineOperand &LHS = (*FirstMI).getOperand(0);
-// CHECK:          const MachineOperand &RHS = SecondMI.getOperand(1);
-// CHECK:          if (LHS.getReg() != RHS.getReg())
+// CHECK:        if (!MacroFusionHelpers::checkSameReg(
+// CHECK-NEXT:       *FirstMI, 0,
+// CHECK-NEXT:       SecondMI, 1))
 // CHECK:        if (![&] {
-// CHECK:              if (!RHS.isImm())
-// CHECK:              if (LHS.getImm() > RHS.getImm())
-// CHECK:              if (Reg.isVirtual() && !MRI.hasOneNonDBGUse(Reg))
+// CHECK:              if (!MacroFusionHelpers::checkImmLE(
+// CHECK-NEXT:             *FirstMI, 2,
+// CHECK-NEXT:             SecondMI, 2))
+// CHECK:              if (!MacroFusionHelpers::checkOneUse(SecondMI, 0, MRI))
 // CHECK:            if (!hasTargetProperty(TII, STI, *FirstMI, SecondMI, Dep))
 // CHECK:        ++NumTestFusionPreRA;
 // CHECK:      STATISTIC(NumTestFusionBothPreRA,
@@ -89,7 +90,9 @@ def TestFusionCommuted
 // CHECK-NEXT:     if (!(MI->getOperand(0).isReg() && MI->getOperand(0).getReg() == Test::R0))
 // CHECK:          const MachineInstr *MI = &SecondMI;
 // CHECK-NEXT:     if (!(MI->getOperand(0).isReg() && MI->getOperand(0).getReg() == Test::R0))
-// CHECK:        !TII.findCommutedOpIndices((*FirstMI), SrcOpIdx1, SrcOpIdx2)
+// CHECK:        if (!MacroFusionHelpers::matchWithCommute(
+// CHECK-NEXT:       TII, *FirstMI, 1,
+// CHECK:              *FirstMI, MacroFusionHelpers::getCommutedOperandIndex(1, SrcOpIdx1, SrcOpIdx2), /*SkipVirtualLHS=*/true))
 // CHECK:        ++NumTestFusionBothPostRA;
 // CHECK:        ++NumTestFusionBothPreRA;
 // CHECK-NOT:  STATISTIC(NumTestFusionCommutedPreRA,
@@ -99,13 +102,14 @@ def TestFusionCommuted
 // CHECK:        if (!FirstMI)
 // CHECK-NEXT:     return true;
 // CHECK-NOT:    isNonDataDep
-// CHECK:        auto Matches = [&](unsigned SrcOpIdx1, unsigned SrcOpIdx2) {
-// CHECK:          unsigned RHSIdx = getCommutedOperandIndex(1);
-// CHECK:          unsigned RHSIdx = getCommutedOperandIndex(1);
-// CHECK:        if (!Matches(SrcOpIdx1, SrcOpIdx1) &&
-// CHECK:            !TII.findCommutedOpIndices(SecondMI, SrcOpIdx1, SrcOpIdx2) ||
-// CHECK-NEXT:       !Matches(SrcOpIdx1, SrcOpIdx2)))
-// CHECK-NEXT:     return false;
+// CHECK:        if (!MacroFusionHelpers::matchWithCommute(
+// CHECK-NEXT:       TII, SecondMI, 1,
+// CHECK:            if (!MacroFusionHelpers::checkSameReg(
+// CHECK-NEXT:           SecondMI, MacroFusionHelpers::getCommutedOperandIndex(0, SrcOpIdx1, SrcOpIdx2),
+// CHECK-NEXT:           SecondMI, MacroFusionHelpers::getCommutedOperandIndex(1, SrcOpIdx1, SrcOpIdx2), /*SkipVirtualLHS=*/true))
+// CHECK:            if (!MacroFusionHelpers::checkSameReg(
+// CHECK-NEXT:           *FirstMI, 0,
+// CHECK-NEXT:           SecondMI, MacroFusionHelpers::getCommutedOperandIndex(1, SrcOpIdx1, SrcOpIdx2)))
 // CHECK:        ++NumTestFusionCommutedPostRA;
 
 // SUBTARGET:      TestGenSubtargetInfo::getMacroFusions() const {

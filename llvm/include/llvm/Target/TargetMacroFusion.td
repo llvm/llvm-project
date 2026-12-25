@@ -40,43 +40,36 @@ class FirstInstPredicate<MCInstPredicate pred>
 class SecondInstPredicate<MCInstPredicate pred>
   : FusionInstPredicate<false, pred>;
 
-// Indicates that the destination register of `FirstMI` should have one use if
-// it is a virtual register.
-class OneUsePred : FusionPredicate;
-def OneUse : OneUsePred;
-
 class OneUseAt<FusionOperand operand> : FusionPredicate {
   FusionOperand Operand = operand;
 }
 
-// Compare registers within one instruction. Skip the comparison when the
-// first operand is virtual.
-class FirstInstHasSameReg<int firstOpIdx, int secondOpIdx> : FusionPredicate {
-  int FirstOpIdx = firstOpIdx;
-  int SecondOpIdx = secondOpIdx;
-}
-class SecondInstHasSameReg<int firstOpIdx, int secondOpIdx> : FusionPredicate {
-  int FirstOpIdx = firstOpIdx;
-  int SecondOpIdx = secondOpIdx;
-}
-
-// Compare register operands of the first and second instructions.
-class TieReg<int firstOpIdx, int secondOpIdx> : FusionPredicate {
-  int FirstOpIdx = firstOpIdx;
-  int SecondOpIdx = secondOpIdx;
-}
+// Require one non-debug use when the first instruction's destination is virtual.
+def OneUse : OneUseAt<FirstOp<0>>;
 
 class FusionOperandComparison<FusionOperand lhs, FusionOperand rhs>
   : FusionPredicate {
   FusionOperand LHS = lhs;
   FusionOperand RHS = rhs;
 }
-class SameReg<FusionOperand lhs, FusionOperand rhs>
-  : FusionOperandComparison<lhs, rhs>;
+class SameReg<FusionOperand lhs, FusionOperand rhs, bit skipVirtualLHS = false>
+  : FusionOperandComparison<lhs, rhs> {
+  bit SkipVirtualLHS = skipVirtualLHS;
+}
 class DifferentReg<FusionOperand lhs, FusionOperand rhs>
   : FusionOperandComparison<lhs, rhs>;
 class ImmLE<FusionOperand lhs, FusionOperand rhs>
   : FusionOperandComparison<lhs, rhs>;
+
+// Compare register operands of the first and second instructions.
+class TieReg<int firstOpIdx, int secondOpIdx>
+  : SameReg<FirstOp<firstOpIdx>, SecondOp<secondOpIdx>>;
+
+// Compare registers within an instruction. A virtual left operand passes.
+class FirstInstHasSameReg<int firstOpIdx, int secondOpIdx>
+  : SameReg<FirstOp<firstOpIdx>, FirstOp<secondOpIdx>, true>;
+class SecondInstHasSameReg<int firstOpIdx, int secondOpIdx>
+  : SameReg<SecondOp<firstOpIdx>, SecondOp<secondOpIdx>, true>;
 
 // The function takes TII, STI, FirstMI and SecondMI by const reference, and
 // Dep by pointer. It returns true if the pair satisfies the predicate.

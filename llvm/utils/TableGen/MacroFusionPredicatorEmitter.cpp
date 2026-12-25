@@ -8,7 +8,8 @@
 //
 // This backend expands FusionFor records into predicates for the MacroFusion
 // DAG mutation. The generated header has separate sections for declarations
-// and implementations. Select them with GET_<TargetName>_MACRO_FUSION_PRED_DECL
+// and implementations. The implementations call common CodeGen helpers.
+// Select the sections with GET_<TargetName>_MACRO_FUSION_PRED_DECL
 // or GET_<TargetName>_MACRO_FUSION_PRED_IMPL.
 //
 // The generated predicator has the following shape. Angle brackets mark
@@ -122,7 +123,7 @@ class FusionPredicateEmitter {
     unsigned Index;
 
     StringRef getInstr() const {
-      return InstSide == Side::First ? "(*FirstMI)" : "SecondMI";
+      return InstSide == Side::First ? "*FirstMI" : "SecondMI";
     }
   };
 
@@ -132,11 +133,7 @@ class FusionPredicateEmitter {
   raw_ostream &OS;
 
   OperandRef getOperand(const Record *Operand) const;
-  void emitOperand(OperandRef Operand, StringRef Name, StringRef IsKind,
-                   unsigned Indent, std::optional<Side> CommuteSide);
-  void emitComparison(OperandRef LHS, OperandRef RHS, StringRef IsKind,
-                      StringRef Compare, bool SkipVirtual, unsigned Indent,
-                      std::optional<Side> CommuteSide);
+  void emitOperandRef(OperandRef Operand, std::optional<Side> CommuteSide);
   void emitPredicate(const Record *Predicate, unsigned Indent,
                      std::optional<Side> CommuteSide);
   void emitCommute(const Record *Predicate, unsigned Indent);
@@ -150,13 +147,6 @@ public:
                       std::optional<Side> CommuteSide = std::nullopt);
 };
 
-unsigned getFusionOperandIndex(const Record *R, StringRef Field) {
-  int64_t Index = R->getValueAsInt(Field);
-  if (Index < 0 || Index > std::numeric_limits<unsigned>::max())
-    PrintFatalError(R->getLoc(), "fusion operand index is out of range");
-  return Index;
-}
-
 FusionPredicateEmitter::OperandRef
 FusionPredicateEmitter::getOperand(const Record *Operand) const {
   Side InstSide =
@@ -167,8 +157,13 @@ FusionPredicateEmitter::getOperand(const Record *Operand) const {
   if (HasIndex == HasName)
     PrintFatalError(Operand->getLoc(),
                     "expected one fusion operand index or name");
-  if (HasIndex)
-    return {InstSide, getFusionOperandIndex(Operand, "Index")};
+  if (HasIndex) {
+    int64_t Index = Operand->getValueAsInt("Index");
+    if (Index < 0 || Index > std::numeric_limits<unsigned>::max())
+      PrintFatalError(Operand->getLoc(),
+                      "fusion operand index is out of range");
+    return {InstSide, static_cast<unsigned>(Index)};
+  }
 
   StringRef Name = Operand->getValueAsString("Name");
   if (Name.empty())
@@ -203,113 +198,59 @@ FusionPredicateEmitter::getOperand(const Record *Operand) const {
   return {InstSide, *Index};
 }
 
-void FusionPredicateEmitter::emitOperand(OperandRef Operand, StringRef Name,
-                                         StringRef IsKind, unsigned Indent,
-                                         std::optional<Side> CommuteSide) {
-  StringRef MI = Operand.getInstr();
-  std::string Index = std::to_string(Operand.Index);
-  if (CommuteSide == Operand.InstSide) {
-    OS.indent(Indent) << "unsigned " << Name << "Idx = getCommutedOperandIndex("
-                      << Index << ");\n";
-    Index = (Name + "Idx").str();
-  }
-  OS.indent(Indent) << "if (" << Index << " >= " << MI
-                    << ".getNumOperands())\n";
-  OS.indent(Indent + 2) << "return false;\n";
-  OS.indent(Indent) << "const MachineOperand &" << Name << " = " << MI
-                    << ".getOperand(" << Index << ");\n";
-  OS.indent(Indent) << "if (!" << Name << "." << IsKind << "())\n";
-  OS.indent(Indent + 2) << "return false;\n";
-}
-
-void FusionPredicateEmitter::emitComparison(OperandRef LHS, OperandRef RHS,
-                                            StringRef IsKind, StringRef Compare,
-                                            bool SkipVirtual, unsigned Indent,
+void FusionPredicateEmitter::emitOperandRef(OperandRef Operand,
                                             std::optional<Side> CommuteSide) {
-  StringRef GetValue = IsKind == "isReg" ? "getReg()" : "getImm()";
-  OS.indent(Indent) << "{\n";
-  unsigned BodyIndent = Indent + 2;
-  emitOperand(LHS, "LHS", IsKind, BodyIndent, CommuteSide);
-  if (SkipVirtual) {
-    OS.indent(BodyIndent) << "if (!LHS.getReg().isVirtual()) {\n";
-    BodyIndent += 2;
-  }
-  emitOperand(RHS, "RHS", IsKind, BodyIndent, CommuteSide);
-  OS.indent(BodyIndent) << "if (LHS." << GetValue << " " << Compare << " RHS."
-                        << GetValue << ")\n";
-  OS.indent(BodyIndent + 2) << "return false;\n";
-  if (SkipVirtual)
-    OS.indent(Indent + 2) << "}\n";
-  OS.indent(Indent) << "}\n";
+  OS << Operand.getInstr() << ", ";
+  if (CommuteSide == Operand.InstSide)
+    OS << "MacroFusionHelpers::getCommutedOperandIndex(" << Operand.Index
+       << ", SrcOpIdx1, SrcOpIdx2)";
+  else
+    OS << Operand.Index;
 }
 
 void FusionPredicateEmitter::emitCommute(const Record *Predicate,
                                          unsigned Indent) {
   OperandRef Operand = getOperand(Predicate->getValueAsDef("Operand"));
-  StringRef MI = Operand.getInstr();
-  OS.indent(Indent) << "{\n";
-  OS.indent(Indent + 2)
-      << "auto Matches = [&](unsigned SrcOpIdx1, unsigned SrcOpIdx2) {\n";
-  OS.indent(Indent + 4) << "[[maybe_unused]] auto getCommutedOperandIndex = "
-                           "[&](unsigned Idx) {\n";
-  OS.indent(Indent + 6) << "if (Idx == SrcOpIdx1)\n";
-  OS.indent(Indent + 8) << "return SrcOpIdx2;\n";
-  OS.indent(Indent + 6) << "if (Idx == SrcOpIdx2)\n";
-  OS.indent(Indent + 8) << "return SrcOpIdx1;\n";
-  OS.indent(Indent + 6) << "return Idx;\n";
-  OS.indent(Indent + 4) << "};\n";
-  emitPredicates(Predicate->getValueAsListOfDefs("Predicates"), Indent + 4,
+  OS.indent(Indent) << "if (!MacroFusionHelpers::matchWithCommute(\n";
+  OS.indent(Indent + 4) << "TII, " << Operand.getInstr() << ", "
+                        << Operand.Index << ",\n";
+  OS.indent(Indent + 4) << "[&]([[maybe_unused]] unsigned SrcOpIdx1,\n";
+  OS.indent(Indent + 8) << "[[maybe_unused]] unsigned SrcOpIdx2) {\n";
+  emitPredicates(Predicate->getValueAsListOfDefs("Predicates"), Indent + 6,
                  Operand.InstSide);
-  OS.indent(Indent + 4) << "return true;\n";
-  OS.indent(Indent + 2) << "};\n";
-  OS.indent(Indent + 2) << "unsigned SrcOpIdx1 = " << Operand.Index << ";\n";
-  OS.indent(Indent + 2)
-      << "unsigned SrcOpIdx2 = TargetInstrInfo::CommuteAnyOperandIndex;\n";
-  OS.indent(Indent + 2) << "if (!Matches(SrcOpIdx1, SrcOpIdx1) &&\n";
-  OS.indent(Indent + 6) << "(" << MI << ".isBundle() ||\n";
-  OS.indent(Indent + 7) << "!" << MI << ".getDesc().isCommutable() ||\n";
-  OS.indent(Indent + 7) << "SrcOpIdx1 >= " << MI << ".getNumOperands() ||\n";
-  OS.indent(Indent + 7) << "!TII.findCommutedOpIndices(" << MI
-                        << ", SrcOpIdx1, SrcOpIdx2) ||\n";
-  OS.indent(Indent + 7) << "!Matches(SrcOpIdx1, SrcOpIdx2)))\n";
-  OS.indent(Indent + 4) << "return false;\n";
-  OS.indent(Indent) << "}\n";
+  OS.indent(Indent + 6) << "return true;\n";
+  OS.indent(Indent + 4) << "}))\n";
+  OS.indent(Indent + 2) << "return false;\n";
 }
 
 void FusionPredicateEmitter::emitPredicate(const Record *Predicate,
                                            unsigned Indent,
                                            std::optional<Side> CommuteSide) {
-  bool Tie = Predicate->isSubClassOf("TieReg");
-  bool FirstSame = Predicate->isSubClassOf("FirstInstHasSameReg");
-  bool SecondSame = Predicate->isSubClassOf("SecondInstHasSameReg");
-  if (Tie || FirstSame || SecondSame) {
-    OperandRef LHS{Tie || FirstSame ? Side::First : Side::Second,
-                   getFusionOperandIndex(Predicate, "FirstOpIdx")};
-    OperandRef RHS{FirstSame ? Side::First : Side::Second,
-                   getFusionOperandIndex(Predicate, "SecondOpIdx")};
-    emitComparison(LHS, RHS, "isReg", "!=", !Tie, Indent, CommuteSide);
-  } else if (Predicate->isSubClassOf("SameReg") ||
-             Predicate->isSubClassOf("DifferentReg") ||
-             Predicate->isSubClassOf("ImmLE")) {
+  bool IsSame = Predicate->isSubClassOf("SameReg");
+  if (IsSame || Predicate->isSubClassOf("DifferentReg") ||
+      Predicate->isSubClassOf("ImmLE")) {
     OperandRef LHS = getOperand(Predicate->getValueAsDef("LHS"));
     OperandRef RHS = getOperand(Predicate->getValueAsDef("RHS"));
-    bool IsImm = Predicate->isSubClassOf("ImmLE");
-    bool IsDifferent = Predicate->isSubClassOf("DifferentReg");
-    StringRef FailureOp = IsImm ? ">" : (IsDifferent ? "==" : "!=");
-    emitComparison(LHS, RHS, IsImm ? "isImm" : "isReg", FailureOp, false,
-                   Indent, CommuteSide);
-  } else if (Predicate->isSubClassOf("OneUsePred") ||
-             Predicate->isSubClassOf("OneUseAt")) {
-    OperandRef Operand = Predicate->isSubClassOf("OneUseAt")
-                             ? getOperand(Predicate->getValueAsDef("Operand"))
-                             : OperandRef{Side::First, 0};
-    OS.indent(Indent) << "{\n";
-    emitOperand(Operand, "Op", "isReg", Indent + 2, CommuteSide);
-    OS.indent(Indent + 2) << "Register Reg = Op.getReg();\n";
-    OS.indent(Indent + 2)
-        << "if (Reg.isVirtual() && !MRI.hasOneNonDBGUse(Reg))\n";
-    OS.indent(Indent + 4) << "return false;\n";
-    OS.indent(Indent) << "}\n";
+    StringRef Check = IsSame ? "checkSameReg"
+                      : Predicate->isSubClassOf("DifferentReg")
+                          ? "checkDifferentReg"
+                          : "checkImmLE";
+    OS.indent(Indent) << "if (!MacroFusionHelpers::" << Check << "(\n";
+    OS.indent(Indent + 4);
+    emitOperandRef(LHS, CommuteSide);
+    OS << ",\n";
+    OS.indent(Indent + 4);
+    emitOperandRef(RHS, CommuteSide);
+    if (IsSame && Predicate->getValueAsBit("SkipVirtualLHS"))
+      OS << ", /*SkipVirtualLHS=*/true";
+    OS << "))\n";
+    OS.indent(Indent + 2) << "return false;\n";
+  } else if (Predicate->isSubClassOf("OneUseAt")) {
+    OperandRef Operand = getOperand(Predicate->getValueAsDef("Operand"));
+    OS.indent(Indent) << "if (!MacroFusionHelpers::checkOneUse(";
+    emitOperandRef(Operand, CommuteSide);
+    OS << ", MRI))\n";
+    OS.indent(Indent + 2) << "return false;\n";
   } else if (Predicate->isSubClassOf("FusionAll")) {
     emitPredicates(Predicate->getValueAsListOfDefs("Predicates"), Indent,
                    CommuteSide);
@@ -384,6 +325,7 @@ void MacroFusionPredicatorEmitter::emitMacroFusionImpl(
     ArrayRef<const Record *> Fusions, PredicateExpander &PE, raw_ostream &OS) {
   IfDefEmitter IfDef(
       OS, ("GET_" + Target.getName() + "_MACRO_FUSION_PRED_IMPL").str());
+  OS << "#include \"llvm/CodeGen/MacroFusionHelpers.h\"\n\n";
   NamespaceEmitter LlvmNS(OS, "llvm");
 
   for (const Record *Fusion : Fusions) {
