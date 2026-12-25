@@ -378,6 +378,39 @@ static void emitVGPRBlockComment(const MachineInstr *MI, const SIInstrInfo *TII,
   OS.emitRawComment(" transferring at most " + TransferredRegs);
 }
 
+void AMDGPUAsmPrinter::emitMCInst(const MCInst &Inst) {
+  const GCNSubtarget &STI = MF->getSubtarget<GCNSubtarget>();
+  EmitToStreamer(*OutStreamer, Inst);
+
+  if (DumpCodeInstEmitter) {
+    // Disassemble instruction/operands to text
+    DisasmLines.resize(DisasmLines.size() + 1);
+    std::string &DisasmLine = DisasmLines.back();
+    raw_string_ostream DisasmStream(DisasmLine);
+
+    AMDGPUInstPrinter InstPrinter(TM.getMCAsmInfo(), *STI.getInstrInfo(),
+                                  *STI.getRegisterInfo());
+    InstPrinter.printInst(&Inst, 0, StringRef(), STI, DisasmStream);
+
+    // Disassemble instruction/operands to hex representation.
+    SmallVector<MCFixup, 4> Fixups;
+    SmallVector<char, 16> CodeBytes;
+
+    DumpCodeInstEmitter->encodeInstruction(Inst, CodeBytes, Fixups,
+                                           MF->getSubtarget<MCSubtargetInfo>());
+    HexLines.resize(HexLines.size() + 1);
+    std::string &HexLine = HexLines.back();
+    raw_string_ostream HexStream(HexLine);
+
+    for (size_t i = 0; i < CodeBytes.size(); i += 4) {
+      unsigned int CodeDWord = support::endian::read32le(CodeBytes.data() + i);
+      HexStream << format("%s%08X", (i > 0 ? " " : ""), CodeDWord);
+    }
+
+    DisasmLineMaxLen = std::max(DisasmLineMaxLen, DisasmLine.size());
+  }
+}
+
 void AMDGPUAsmPrinter::emitInstruction(const MachineInstr *MI) {
   if (MI->isCall())
     collectCallEdge(*MI);
@@ -547,37 +580,7 @@ void AMDGPUAsmPrinter::emitInstruction(const MachineInstr *MI) {
     if (IsReplay)
       AddMove(AMDGPU::EXEC_LO, MCOperand::createReg(SavedExec));
 
-    for (const MCInst &Inst : Insts) {
-      EmitToStreamer(*OutStreamer, Inst);
-
-      if (DumpCodeInstEmitter) {
-        // Disassemble instruction/operands to text
-        DisasmLines.resize(DisasmLines.size() + 1);
-        std::string &DisasmLine = DisasmLines.back();
-        raw_string_ostream DisasmStream(DisasmLine);
-
-        AMDGPUInstPrinter InstPrinter(TM.getMCAsmInfo(), *STI.getInstrInfo(),
-                                      *STI.getRegisterInfo());
-        InstPrinter.printInst(&Inst, 0, StringRef(), STI, DisasmStream);
-
-        // Disassemble instruction/operands to hex representation.
-        SmallVector<MCFixup, 4> Fixups;
-        SmallVector<char, 16> CodeBytes;
-
-        DumpCodeInstEmitter->encodeInstruction(
-            Inst, CodeBytes, Fixups, MF->getSubtarget<MCSubtargetInfo>());
-        HexLines.resize(HexLines.size() + 1);
-        std::string &HexLine = HexLines.back();
-        raw_string_ostream HexStream(HexLine);
-
-        for (size_t i = 0; i < CodeBytes.size(); i += 4) {
-          unsigned int CodeDWord =
-              support::endian::read32le(CodeBytes.data() + i);
-          HexStream << format("%s%08X", (i > 0 ? " " : ""), CodeDWord);
-        }
-
-        DisasmLineMaxLen = std::max(DisasmLineMaxLen, DisasmLine.size());
-      }
-    }
+    for (const MCInst &Inst : Insts)
+      emitMCInst(Inst);
   }
 }
