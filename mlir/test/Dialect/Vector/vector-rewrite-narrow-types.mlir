@@ -153,6 +153,7 @@ func.func @f1ext(%a: vector<5xi8>) -> vector<8xi16> {
   // CHECK-DAG: %[[MASK1:.*]] = arith.constant dense<[0, 3, 0, 15, 1, 0, 7, 0]> : vector<8xi8>
   // CHECK-DAG: %[[SHR0_CST:.*]] = arith.constant dense<[0, 5, 2, 7, 4, 1, 6, 3]> : vector<8xi8>
   // CHECK-DAG: %[[SHL1_CST:.*]] = arith.constant dense<[5, 3, 5, 1, 4, 5, 2, 5]> : vector<8xi8>
+  // CHECK-DAG: %[[SIGN_SHIFT:.*]] = arith.constant dense<3> : vector<8xi8>
   // CHECK: %[[V0:.*]] = vector.shuffle %[[A]], %[[A]] [0, 0, 1, 1, 2, 3, 3, 4] : vector<5xi8>, vector<5xi8>
   // CHECK: %[[A0:.*]] = arith.andi %[[V0]], %[[MASK0]] : vector<8xi8>
   // CHECK: %[[SHR0:.*]] = arith.shrui %[[A0]], %[[SHR0_CST]] : vector<8xi8>
@@ -160,12 +161,35 @@ func.func @f1ext(%a: vector<5xi8>) -> vector<8xi16> {
   // CHECK: %[[A1:.*]] = arith.andi %[[V1]], %[[MASK1]] : vector<8xi8>
   // CHECK: %[[SHL1:.*]] = arith.shli %[[A1]], %[[SHL1_CST]] : vector<8xi8>
   // CHECK: %[[O1:.*]] = arith.ori %[[SHR0]], %[[SHL1]] : vector<8xi8>
-  // CHECK: %[[RES:.*]] = arith.extsi %[[O1]] : vector<8xi8> to vector<8xi16>
+  // CHECK: %[[SIGN_SHL:.*]] = arith.shli %[[O1]], %[[SIGN_SHIFT]] : vector<8xi8>
+  // CHECK: %[[SIGNED:.*]] = arith.shrsi %[[SIGN_SHL]], %[[SIGN_SHIFT]] : vector<8xi8>
+  // CHECK: %[[RES:.*]] = arith.extsi %[[SIGNED]] : vector<8xi8> to vector<8xi16>
   // return %[[RES]] : vector<8xi16>
 
   %0 = vector.bitcast %a : vector<5xi8> to vector<8xi5>
   %1 = arith.extsi %0 : vector<8xi5> to vector<8xi16>
   return %1 : vector<8xi16>
+}
+
+// CHECK-LABEL: func.func @extsi_to_container_type(
+func.func @extsi_to_container_type(%a: vector<5xi8>) -> vector<8xi8> {
+  // CHECK: %[[SIGNED:.*]] = arith.shrsi {{.*}} : vector<8xi8>
+  // CHECK-NOT: arith.trunci
+  // CHECK: return %[[SIGNED]] : vector<8xi8>
+  %0 = vector.bitcast %a : vector<5xi8> to vector<8xi5>
+  %1 = arith.extsi %0 : vector<8xi5> to vector<8xi8>
+  return %1 : vector<8xi8>
+}
+
+// CHECK-LABEL: func.func @extsi_to_type_narrower_than_container(
+func.func @extsi_to_type_narrower_than_container(
+    %a: vector<5xi16>) -> vector<16xi8> {
+  // CHECK: %[[SIGNED:.*]] = arith.shrsi {{.*}} : vector<16xi16>
+  // CHECK: %[[TRUNC:.*]] = arith.trunci %[[SIGNED]] : vector<16xi16> to vector<16xi8>
+  // CHECK: return %[[TRUNC]] : vector<16xi8>
+  %0 = vector.bitcast %a : vector<5xi16> to vector<16xi5>
+  %1 = arith.extsi %0 : vector<16xi5> to vector<16xi8>
+  return %1 : vector<16xi8>
 }
 
 // CHECK-LABEL: func.func @f2ext(
