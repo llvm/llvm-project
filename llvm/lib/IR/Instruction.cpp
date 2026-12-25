@@ -122,12 +122,14 @@ void Instruction::insertBefore(BasicBlock::iterator InsertPos) {
 void Instruction::insertAfter(Instruction *InsertPos) {
   BasicBlock *DestParent = InsertPos->getParent();
 
+  DestParent->assignOrderBefore(*this, std::next(InsertPos->getIterator()));
   DestParent->getInstList().insertAfter(InsertPos->getIterator(), this);
 }
 
 void Instruction::insertAfter(BasicBlock::iterator InsertPos) {
   BasicBlock *DestParent = InsertPos->getParent();
 
+  DestParent->assignOrderBefore(*this, std::next(InsertPos));
   DestParent->getInstList().insertAfter(InsertPos, this);
 }
 
@@ -144,6 +146,7 @@ void Instruction::insertBefore(BasicBlock &BB,
                                InstListType::iterator InsertPos) {
   assert(!DbgMarkerIndex);
 
+  BB.assignOrderBefore(*this, InsertPos);
   BB.getInstList().insert(InsertPos, this);
 
   // We've inserted "this": if InsertAtHead is set then it comes before any
@@ -234,7 +237,10 @@ void Instruction::moveBeforeImpl(BasicBlock &BB, InstListType::iterator I,
   }
 
   // Move this single instruction. Use the list splice method directly, not
-  // the block splicer, which will do more debug-info things.
+  // the block splicer, which will do more debug-info things. The splice does
+  // nothing if the instruction is in place already.
+  if (I != getIterator() && I != std::next(getIterator()))
+    BB.assignOrderBefore(*this, I);
   BB.getInstList().splice(I, getParent()->getInstList(), getIterator());
 
   if (!Preserve) {
