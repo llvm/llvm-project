@@ -22,7 +22,7 @@ void test1() {
 
 // CIR: cir.func {{.*}} @_Z5test1v()
 // CIR:   %[[REF_TMP0:.+]] = cir.alloca "ref.tmp0" {{.*}} : !cir.ptr<!rec_A>
-// CIR:   %[[TMP:.+]]      = cir.alloca "tmp" {{.*}} : !cir.ptr<!rec_A>
+// CIR-NOT: cir.alloca "tmp"
 // CIR:   cir.scope {
 // CIR:     %[[A:.+]] = cir.alloca "a" {{.*}} init : !cir.ptr<!rec_A>
 // CIR:     cir.call @_ZN1AC2Ev(%[[A]]) : (!cir.ptr<!rec_A> {{.*}}) -> ()
@@ -33,7 +33,6 @@ void test1() {
 
 // LLVMCIR: define dso_local void @_Z5test1v()
 // LLVMCIR:   %[[REF_TMP:.+]] = alloca %class.A, 
-// LLVMCIR:   %[[TMP:.+]] = alloca %class.A, 
 // LLVMCIR:   %[[A:.+]] = alloca %class.A, 
 // LLVMCIR:   br label %[[LBL4:.+]]
 // LLVMCIR: [[LBL4]]:
@@ -155,7 +154,6 @@ int test_stmt_expr_lvalue() {
 
 // LLVM-LABEL: define dso_local {{.*}}i32 @_Z21test_stmt_expr_lvaluev()
 // LLVM:         %[[REF_TMP:.*]] = alloca %struct.S
-// LLVMCIR:      %{{.*}} = alloca %struct.S
 // LLVM:         %[[S:.*]] = alloca %struct.S
 // LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[S]], ptr align 4 @__const._Z21test_stmt_expr_lvaluev.s, i64 4, i1 false)
 // LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[REF_TMP]], ptr align 4 %[[S]], i64 4, i1 false)

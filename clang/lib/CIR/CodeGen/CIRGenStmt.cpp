@@ -62,10 +62,10 @@ static clang::AtomicOptions getAdjustedAtomicOptions(clang::AtomicOptions ao,
   return ao;
 }
 
-static mlir::LogicalResult emitStmtWithResult(CIRGenFunction &cgf,
-                                              const Stmt *exprResult,
-                                              AggValueSlot slot,
-                                              Address *lastValue) {
+static mlir::FailureOr<Address>
+emitStmtWithResult(CIRGenFunction &cgf, const Stmt *exprResult,
+                   AggValueSlot slot,
+                   mlir::OpBuilder::InsertPoint retAllocaIp) {
   // We have to special case labels here. They are statements, but when put
   // at the end of a statement expression, they yield the value of their
   // subexpression. Handle this by walking through all labels we encounter,
@@ -89,36 +89,45 @@ static mlir::LogicalResult emitStmtWithResult(CIRGenFunction &cgf,
   QualType exprTy = e->getType();
   if (cgf.hasAggregateEvaluationKind(exprTy)) {
     cgf.emitAggExpr(e, slot);
-  } else {
-    // We can't return an RValue here because there might be cleanups at
-    // the end of the StmtExpr.  Because of that, we have to emit the result
-    // here into a temporary alloca.
-    cgf.emitAnyExprToMem(e, *lastValue, Qualifiers(),
-                         /*IsInit*/ false);
+    return Address::invalid();
   }
 
-  return mlir::success();
+  // We can't return an RValue here because there might be cleanups at
+  // the end of the StmtExpr.  Because of that, we have to emit the result
+  // here into a temporary alloca in the enclosing scope.
+  Address retAlloca = cgf.createMemTemp(exprTy, cgf.getLoc(e->getSourceRange()),
+                                        "tmp", nullptr, retAllocaIp);
+  cgf.emitAnyExprToMem(e, retAlloca, Qualifiers(),
+                       /*IsInit*/ false);
+  return retAlloca;
 }
 
-mlir::LogicalResult CIRGenFunction::emitCompoundStmtWithoutScope(
-    const CompoundStmt &s, Address *lastValue, AggValueSlot slot) {
-  mlir::LogicalResult result = mlir::success();
+mlir::FailureOr<Address> CIRGenFunction::emitCompoundStmtWithoutScope(
+    const CompoundStmt &s, bool getLast, AggValueSlot slot,
+    mlir::OpBuilder::InsertPoint retAllocaIp) {
+  Address retAlloca = Address::invalid();
+  bool failed = false;
   const Stmt *exprResult = s.body_back();
-  assert((!lastValue || (lastValue && exprResult)) &&
-         "If lastValue is not null then the CompoundStmt must have a "
-         "StmtExprResult");
+  assert((!getLast || exprResult) &&
+         "If getLast is set then the CompoundStmt must have a StmtExprResult");
 
   for (const Stmt *curStmt : s.body()) {
-    const bool saveResult = lastValue && exprResult == curStmt;
+    const bool saveResult = getLast && exprResult == curStmt;
     if (saveResult) {
-      if (emitStmtWithResult(*this, exprResult, slot, lastValue).failed())
-        result = mlir::failure();
+      mlir::FailureOr<Address> stmtRes =
+          emitStmtWithResult(*this, exprResult, slot, retAllocaIp);
+      if (mlir::failed(stmtRes))
+        failed = true;
+      else
+        retAlloca = *stmtRes;
     } else {
       if (emitStmt(curStmt, /*useCurrentScope=*/false).failed())
-        result = mlir::failure();
+        failed = true;
     }
   }
-  return result;
+  if (failed)
+    return mlir::failure();
+  return retAlloca;
 }
 
 mlir::LogicalResult
@@ -190,22 +199,28 @@ CIRGenFunction::emitAttributedStmt(const AttributedStmt &s) {
   return result;
 }
 
-mlir::LogicalResult CIRGenFunction::emitCompoundStmt(const CompoundStmt &s,
-                                                     Address *lastValue,
-                                                     AggValueSlot slot) {
+mlir::FailureOr<Address> CIRGenFunction::emitCompoundStmt(const CompoundStmt &s,
+                                                          bool getLast,
+                                                          AggValueSlot slot) {
   // Add local scope to track new declared variables.
   SymTableScopeTy varScope(symbolTable);
   mlir::Location scopeLoc = getLoc(s.getSourceRange());
+  mlir::Block *outerEntry =
+      curLexScope ? curLexScope->getEntryBlock() : getCurFunctionEntryBlock();
   mlir::OpBuilder::InsertPoint scopeInsPt;
   cir::ScopeOp::create(
       builder, scopeLoc,
       [&](mlir::OpBuilder &b, mlir::Type &type, mlir::Location loc) {
         scopeInsPt = b.saveInsertionPoint();
       });
+  auto it = outerEntry->begin();
+  while (it != outerEntry->end() && mlir::isa<cir::AllocaOp>(&*it))
+    ++it;
+  mlir::OpBuilder::InsertPoint outerIp(outerEntry, it);
   mlir::OpBuilder::InsertionGuard guard(builder);
   builder.restoreInsertionPoint(scopeInsPt);
   LexicalScope lexScope(*this, scopeLoc, builder.getInsertionBlock());
-  return emitCompoundStmtWithoutScope(s, lastValue, slot);
+  return emitCompoundStmtWithoutScope(s, getLast, slot, outerIp);
 }
 
 void CIRGenFunction::emitStopPoint(const Stmt *s) {

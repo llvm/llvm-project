@@ -345,11 +345,12 @@ public:
       return {};
     }
 
-    Address retAlloca =
-        cgf.createMemTemp(e->getType(), cgf.getLoc(e->getSourceRange()));
-    (void)cgf.emitCompoundStmt(*e->getSubStmt(), &retAlloca);
+    mlir::FailureOr<Address> retAlloca =
+        cgf.emitCompoundStmt(*e->getSubStmt(), /*getLast=*/true);
+    if (mlir::failed(retAlloca))
+      return {};
 
-    return cgf.emitLoadOfScalar(cgf.makeAddrLValue(retAlloca, e->getType()),
+    return cgf.emitLoadOfScalar(cgf.makeAddrLValue(*retAlloca, e->getType()),
                                 e->getExprLoc());
   }
 

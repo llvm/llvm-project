@@ -95,9 +95,7 @@ public:
   void VisitCallExpr(const CallExpr *e);
   void VisitStmtExpr(const StmtExpr *e) {
     CIRGenFunction::StmtExprEvaluation eval(cgf);
-    Address retAlloca =
-        cgf.createMemTemp(e->getType(), cgf.getLoc(e->getSourceRange()));
-    (void)cgf.emitCompoundStmt(*e->getSubStmt(), &retAlloca, dest);
+    (void)cgf.emitCompoundStmt(*e->getSubStmt(), /*getLast=*/true, dest);
   }
 
   void VisitBinAssign(const BinaryOperator *e) {

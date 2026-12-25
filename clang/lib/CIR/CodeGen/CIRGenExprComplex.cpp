@@ -409,11 +409,12 @@ mlir::Value ComplexExprEmitter::VisitCallExpr(const CallExpr *e) {
 
 mlir::Value ComplexExprEmitter::VisitStmtExpr(const StmtExpr *e) {
   CIRGenFunction::StmtExprEvaluation eval(cgf);
-  Address retAlloca =
-      cgf.createMemTemp(e->getType(), cgf.getLoc(e->getSourceRange()));
-  (void)cgf.emitCompoundStmt(*e->getSubStmt(), &retAlloca);
-  assert(retAlloca.isValid() && "Expected complex return value");
-  return emitLoadOfLValue(cgf.makeAddrLValue(retAlloca, e->getType()),
+  mlir::FailureOr<Address> retAlloca =
+      cgf.emitCompoundStmt(*e->getSubStmt(), /*getLast=*/true);
+  if (mlir::failed(retAlloca))
+    return {};
+  assert(retAlloca->isValid() && "Expected complex return value");
+  return emitLoadOfLValue(cgf.makeAddrLValue(*retAlloca, e->getType()),
                           e->getExprLoc());
 }
 
