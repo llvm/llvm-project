@@ -662,7 +662,6 @@ endmacro()
 # add_custom_libcxx(<name> <prefix>
 #                   DEPS <list of build deps>
 #                   CFLAGS <list of compile flags>
-#                   GENERATOR <CMake generator, same as the main build by default>
 #                   USE_TOOLCHAIN)
 macro(add_custom_libcxx name prefix)
   if(NOT COMPILER_RT_LIBCXX_PATH)
@@ -672,7 +671,7 @@ macro(add_custom_libcxx name prefix)
     message(FATAL_ERROR "libcxxabi not found!")
   endif()
 
-  cmake_parse_arguments(LIBCXX "USE_TOOLCHAIN" "GENERATOR" "DEPS;CFLAGS;CMAKE_ARGS" ${ARGN})
+  cmake_parse_arguments(LIBCXX "USE_TOOLCHAIN" "" "DEPS;CFLAGS;CMAKE_ARGS" ${ARGN})
 
   if(LIBCXX_USE_TOOLCHAIN)
     set(compiler_args -DCMAKE_C_COMPILER=${COMPILER_RT_TEST_COMPILER}
@@ -714,6 +713,7 @@ macro(add_custom_libcxx name prefix)
     CMAKE_MODULE_LINKER_FLAGS
     CMAKE_EXE_LINKER_FLAGS
     CMAKE_INSTALL_PREFIX
+    CMAKE_MAKE_PROGRAM
     CMAKE_LINKER
     CMAKE_AR
     CMAKE_RANLIB
@@ -735,13 +735,6 @@ macro(add_custom_libcxx name prefix)
     Python3_EXECUTABLE
     Python2_EXECUTABLE
     CMAKE_SYSTEM_NAME)
-  set(LIBCXX_GENERATOR_ARGS)
-  if(LIBCXX_GENERATOR)
-    set(LIBCXX_GENERATOR_ARGS CMAKE_GENERATOR "${LIBCXX_GENERATOR}")
-  else()
-    list(APPEND PASSTHROUGH_VARIABLES CMAKE_MAKE_PROGRAM)
-  endif()
-  set(CMAKE_PASSTHROUGH_VARIABLES)
   foreach(variable ${PASSTHROUGH_VARIABLES})
     get_property(is_value_set CACHE ${variable} PROPERTY VALUE SET)
     if(${is_value_set})
@@ -767,7 +760,6 @@ macro(add_custom_libcxx name prefix)
     PREFIX ${prefix}
     SOURCE_DIR ${LLVM_MAIN_SRC_DIR}/../runtimes
     BINARY_DIR ${prefix}/build
-    ${LIBCXX_GENERATOR_ARGS}
     CMAKE_ARGS -DCMAKE_INSTALL_MESSAGE=NEVER
                ${CMAKE_PASSTHROUGH_VARIABLES}
                ${compiler_args}
@@ -801,7 +793,7 @@ macro(add_custom_libcxx name prefix)
     EXCLUDE_FROM_ALL TRUE
     )
 
-  if (CMAKE_GENERATOR MATCHES "Make" AND NOT LIBCXX_GENERATOR)
+  if (CMAKE_GENERATOR MATCHES "Make")
     set(run_clean "$(MAKE)" "-C" "${prefix}" "clean")
   else()
     set(run_clean ${CMAKE_COMMAND} --build ${prefix} --target clean
