@@ -167,19 +167,15 @@ latest release, please see the [Clang Web Site](https://clang.llvm.org) or the
 
 ### Static Analyzer
 
-#### Crash and bug fixes
-
 % comment:
 % This is for the Static Analyzer.
-% Use `####` headings for subsections:
-%   - Crash and bug fixes
+% Subsections (using `####`), in this order, only when they have content:
 %   - New checkers and features
+%   - Crash and bug fixes
 %   - Improvements
 %   - Moved checkers
-
-#### Improvements
-
-#### Moved checkers
+%   - Removed checkers
+%   - Diagnostic changes
 
 (release-notes-sanitizers)=
 

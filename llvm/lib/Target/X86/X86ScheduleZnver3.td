@@ -572,20 +572,24 @@ def Zn3Write3OpsLEA : SchedWriteRes<[Zn3ALU0123]> {
   let NumMicroOps = 2;
 }
 
-// On Znver3, a slow LEA is either a 3Ops LEA (base, index, offset),
-def Zn3SlowLEAPredicate : MCSchedPredicate<
-  CheckAny<[
-    // A 3-operand LEA (base, index, offset).
-    IsThreeOperandsLEAFn,
-  ]>
->;
+// On Znver3, a slow LEA is a 3Ops LEA (base, index, offset).
+def Zn3SlowLEAPredicate : MCSchedPredicate<IsThreeOperandsLEAFn>;
 
 def Zn3WriteLEA : SchedWriteVariant<[
     SchedVar<Zn3SlowLEAPredicate, [Zn3Write3OpsLEA]>,
     SchedVar<NoSchedPred,         [WriteLEA]>
 ]>;
 
-def : InstRW<[Zn3WriteLEA], (instrs LEA32r, LEA64r, LEA64_32r)>;
+def Zn3ReadLEAIndexAdv : SchedReadAdvance<1>;
+
+// A 3-operand LEA (base, index and offset) reads its index one cycle after
+// its base.
+def Zn3ReadLEAIndex : SchedReadVariant<[
+  SchedVar<Zn3SlowLEAPredicate, [Zn3ReadLEAIndexAdv]>,
+  SchedVar<NoSchedPred, [ReadDefault]>]>;
+
+def : InstRW<[Zn3WriteLEA, ReadDefault, ReadDefault, Zn3ReadLEAIndex],
+             (instrs LEA32r, LEA64r, LEA64_32r)>;
 
 def Zn3SlowLEA16r : SchedWriteRes<[Zn3ALU0123]> {
   let Latency = 2; // FIXME: not from llvm-exegesis

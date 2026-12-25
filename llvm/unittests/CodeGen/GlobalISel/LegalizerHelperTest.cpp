@@ -247,6 +247,43 @@ TEST_F(AArch64GISelMITest, LowerBitCountingCTTZ1) {
   EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
 }
 
+// The leftover high bits of a big-endian access are at the base address.
+TEST_F(AArch64GISelMITest, NarrowScalarLoadLeftoverBigEndian) {
+  setUp();
+  if (!TM)
+    GTEST_SKIP();
+
+  std::string Layout = ModuleMMIPair.first->getDataLayoutStr();
+  Layout[0] = 'E';
+  ModuleMMIPair.first->setDataLayout(Layout);
+
+  DefineLegalizerInfo(A, {});
+
+  LLT I96 = LLT::integer(96);
+  auto Ptr = B.buildIntToPtr(LLT::pointer(0, 64), Copies[0]);
+  auto *MMO = MF->getMachineMemOperand(
+      MachinePointerInfo(), MachineMemOperand::MOLoad, I96, Align(16));
+  auto Load = B.buildLoad(I96, Ptr, *MMO);
+
+  AInfo Info(MF->getSubtarget());
+  DummyGISelObserver Observer;
+  LegalizerHelper Helper(*MF, Info, Observer, B);
+  EXPECT_EQ(LegalizerHelper::LegalizeResult::Legalized,
+            Helper.narrowScalar(*Load, 0, LLT::integer(64)));
+
+  const auto *CheckStr = R"(
+  CHECK: [[PTR:%[0-9]+]]:_(p0) = G_INTTOPTR
+  CHECK: [[OFFSET:%[0-9]+]]:_(i64) = G_CONSTANT i64 4
+  CHECK: [[LO_PTR:%[0-9]+]]:_(p0) = nuw inbounds G_PTR_ADD [[PTR]]:_, [[OFFSET]]:_(i64)
+  CHECK: [[LO:%[0-9]+]]:_(i64) = G_LOAD [[LO_PTR]]:_(p0) :: (load (i64) from unknown-address + 4, align 4)
+  CHECK: [[HI:%[0-9]+]]:_(i32) = G_LOAD [[PTR]]:_(p0) :: (load (i32), align 16)
+  CHECK: [[LO0:%[0-9]+]]:_(i32), [[LO1:%[0-9]+]]:_(i32) = G_UNMERGE_VALUES [[LO]]:_(i64)
+  CHECK: G_MERGE_VALUES [[LO0]]:_(i32), [[LO1]]:_(i32), [[HI]]:_(i32)
+  )";
+
+  EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
+}
+
 // CTLZ scalar narrowing
 TEST_F(AArch64GISelMITest, NarrowScalarCTLZ) {
   setUp();

@@ -64,12 +64,14 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include <atomic>
 #include <cassert>
 #include <cinttypes>
 #include <cstdarg>
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <tuple>
 #include <type_traits>
@@ -1743,6 +1745,39 @@ std::string Module::GetCacheKey() {
   return key;
 }
 
+static DataFileCache *GetGlobalDataFileCache() {
+  // The first call can come before the path setting has its final value, so
+  // each path gets a cache of its own.  Reuse a path's cache when the setting
+  // goes back to it: creating a DataFileCache prunes its directory.
+  //
+  // The caches are leaked on purpose, so we don't crash if the global
+  // destructors run while other threads still use one.
+  static std::mutex g_mutex;
+  static auto *g_caches = new std::map<FileSpec, DataFileCache *>();
+  const FileSpec path =
+      ModuleList::GetGlobalModuleListProperties().GetLLDBIndexCachePath();
+  // With an empty path, llvm::localCache() would look for the cache files in
+  // the current working directory.  The path is empty when the host has no
+  // cache directory, or when the setting was emptied.
+  if (!path) {
+    // Get the log before the once_flag, so that a call made before logging is
+    // on doesn't use up the one message.
+    if (Log *log = GetLog(LLDBLog::Modules)) {
+      static std::once_flag g_logged_empty_path;
+      std::call_once(g_logged_empty_path, [&] {
+        LLDB_LOG(log, "the LLDB index cache is disabled because "
+                      "symbols.lldb-index-cache.path is empty");
+      });
+    }
+    return nullptr;
+  }
+  std::lock_guard<std::mutex> guard(g_mutex);
+  DataFileCache *&cache = (*g_caches)[path];
+  if (!cache)
+    cache = new DataFileCache(path.GetPath());
+  return cache;
+}
+
 DataFileCache *Module::GetIndexCache(LLDBIndexType type) {
   ModuleListProperties &properties =
       ModuleList::GetGlobalModuleListProperties();
@@ -1767,11 +1802,7 @@ DataFileCache *Module::GetIndexCache(LLDBIndexType type) {
 
   if (!lldb_index_enabled)
     return nullptr;
-  // NOTE: intentional leak so we don't crash if global destructor chain gets
-  // called as other threads still use the result of this function
-  static DataFileCache *g_data_file_cache =
-      new DataFileCache(properties.GetLLDBIndexCachePath().GetPath());
-  return g_data_file_cache;
+  return GetGlobalDataFileCache();
 }
 
 lldb_private::ModuleSpecList Module::GetSeparateDebugInfoFiles() {
