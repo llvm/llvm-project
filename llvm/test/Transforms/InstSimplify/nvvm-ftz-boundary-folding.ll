@@ -8,13 +8,13 @@
 define void @nvvm_ftz_boundaries(ptr %mul_rn_res, ptr %mul_rp_res, ptr %mul_negative_rn_res, ptr %mul_negative_rm_res, ptr %div_rn_res, ptr %div_rp_res, ptr %div_negative_rn_res, ptr %div_negative_rm_res, ptr %fma_rn_res, ptr %fma_rp_res, ptr %fma_negative_rn_res, ptr %fma_negative_rm_res) {
 ; CHECK-LABEL: define void @nvvm_ftz_boundaries(
 ; CHECK-SAME: ptr [[MUL_RN_RES:%.*]], ptr [[MUL_RP_RES:%.*]], ptr [[MUL_NEGATIVE_RN_RES:%.*]], ptr [[MUL_NEGATIVE_RM_RES:%.*]], ptr [[DIV_RN_RES:%.*]], ptr [[DIV_RP_RES:%.*]], ptr [[DIV_NEGATIVE_RN_RES:%.*]], ptr [[DIV_NEGATIVE_RM_RES:%.*]], ptr [[FMA_RN_RES:%.*]], ptr [[FMA_RP_RES:%.*]], ptr [[FMA_NEGATIVE_RN_RES:%.*]], ptr [[FMA_NEGATIVE_RM_RES:%.*]]) {
-; CHECK-NEXT:    [[MUL_RN:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float f0x00800000, float f0x3F7FFFFF, /* rnd=rn */ i32 1)
+; CHECK-NEXT:    [[MUL_RN:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float f0x00800000, float f0x3F7FFFFF, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
 ; CHECK-NEXT:    store float [[MUL_RN]], ptr [[MUL_RN_RES]], align 4
-; CHECK-NEXT:    [[MUL_RP:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float f0x00800000, float f0x3F7FFFFF, /* rnd=rp */ i32 2)
+; CHECK-NEXT:    [[MUL_RP:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float f0x00800000, float f0x3F7FFFFF, /* rnd=rp */ i32 2, /* contractable= */ i1 false)
 ; CHECK-NEXT:    store float [[MUL_RP]], ptr [[MUL_RP_RES]], align 4
-; CHECK-NEXT:    [[MUL_NEGATIVE_RN:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float f0x80800000, float f0x3F7FFFFF, /* rnd=rn */ i32 1)
+; CHECK-NEXT:    [[MUL_NEGATIVE_RN:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float f0x80800000, float f0x3F7FFFFF, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
 ; CHECK-NEXT:    store float [[MUL_NEGATIVE_RN]], ptr [[MUL_NEGATIVE_RN_RES]], align 4
-; CHECK-NEXT:    [[MUL_NEGATIVE_RM:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float f0x80800000, float f0x3F7FFFFF, /* rnd=rm */ i32 3)
+; CHECK-NEXT:    [[MUL_NEGATIVE_RM:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float f0x80800000, float f0x3F7FFFFF, /* rnd=rm */ i32 3, /* contractable= */ i1 false)
 ; CHECK-NEXT:    store float [[MUL_NEGATIVE_RM]], ptr [[MUL_NEGATIVE_RM_RES]], align 4
 ; CHECK-NEXT:    [[DIV_RN:%.*]] = call float @llvm.nvvm.div.rn.ftz.f(float f0x00FFFFFF, float 2.000000e+00)
 ; CHECK-NEXT:    store float [[DIV_RN]], ptr [[DIV_RN_RES]], align 4

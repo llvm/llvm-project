@@ -42,3 +42,30 @@ define void @test_fadd_unsupported(half %h, bfloat %bf, <2 x float> %v2f32, <4 x
 
   ret void
 }
+
+define void @test_fadd_contractable(float %a) {
+  ; CHECK: llvm.nvvm.fadd can only be contractable with ftz
+  call float @llvm.nvvm.fadd.f32(float %a, float %a, /* rnd=rz */ i32 0, /* contractable= */ i1 true)
+
+  ; CHECK: llvm.nvvm.fadd.ftz can only be contractable with rounding mode rn
+  call float @llvm.nvvm.fadd.ftz.f32(float %a, float %a, /* rnd=rm */ i32 3, /* contractable= */ i1 true)
+
+  ; CHECK: llvm.nvvm.fadd can only be contractable with ftz
+  call float @llvm.nvvm.fadd.f32(float %a, float %a, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
+
+  ; CHECK: llvm.nvvm.fadd can only be contractable with ftz
+  call double @llvm.nvvm.fadd.f64(double 1.0, double 1.0, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
+
+  ; CHECK: llvm.nvvm.fadd.ftz.sat cannot be contractable with sat
+  call float @llvm.nvvm.fadd.ftz.sat.f32(float %a, float %a, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
+
+  ; CHECK: llvm.nvvm.fadd.ftz.sat cannot be contractable with sat
+  call half @llvm.nvvm.fadd.ftz.sat.f16(half 1.0, half 1.0, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
+
+  ; CHECK-NOT: {{can only|cannot}} be contractable
+  call float @llvm.nvvm.fadd.ftz.f32(float %a, float %a, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
+  call float @llvm.nvvm.fadd.f32(float %a, float %a, /* rnd=rz */ i32 0, /* contractable= */ i1 false)
+  call float @llvm.nvvm.fadd.ftz.sat.f32(float %a, float %a, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
+
+  ret void
+}

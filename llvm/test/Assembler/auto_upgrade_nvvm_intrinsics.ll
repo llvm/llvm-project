@@ -789,16 +789,16 @@ define void @nvvm_ex2_approx(float %a, double %b, half %c, <2 x half> %d) {
 }
 
 define void @nvvm_add(float %a, double %b, half %c, <2 x half> %d) {
-; CHECK: call float @llvm.nvvm.fadd.f32(float %a, float %a, /* rnd=rn */ i32 1)
-; CHECK: call float @llvm.nvvm.fadd.ftz.f32(float %a, float %a, /* rnd=rz */ i32 0)
-; CHECK: call float @llvm.nvvm.fadd.sat.f32(float %a, float %a, /* rnd=rm */ i32 3)
-; CHECK: call float @llvm.nvvm.fadd.ftz.sat.f32(float %a, float %a, /* rnd=rp */ i32 2)
-; CHECK: call double @llvm.nvvm.fadd.f64(double %b, double %b, /* rnd=rn */ i32 1)
-; CHECK: call double @llvm.nvvm.fadd.f64(double %b, double %b, /* rnd=rz */ i32 0)
-; CHECK: call half @llvm.nvvm.fadd.sat.f16(half %c, half %c, /* rnd=rn */ i32 1)
-; CHECK: call half @llvm.nvvm.fadd.ftz.sat.f16(half %c, half %c, /* rnd=rn */ i32 1)
-; CHECK: call <2 x half> @llvm.nvvm.fadd.sat.v2f16(<2 x half> %d, <2 x half> %d, /* rnd=rn */ i32 1)
-; CHECK: call <2 x half> @llvm.nvvm.fadd.ftz.sat.v2f16(<2 x half> %d, <2 x half> %d, /* rnd=rn */ i32 1)
+; CHECK: call float @llvm.nvvm.fadd.f32(float %a, float %a, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
+; CHECK: call float @llvm.nvvm.fadd.ftz.f32(float %a, float %a, /* rnd=rz */ i32 0, /* contractable= */ i1 false)
+; CHECK: call float @llvm.nvvm.fadd.sat.f32(float %a, float %a, /* rnd=rm */ i32 3, /* contractable= */ i1 false)
+; CHECK: call float @llvm.nvvm.fadd.ftz.sat.f32(float %a, float %a, /* rnd=rp */ i32 2, /* contractable= */ i1 false)
+; CHECK: call double @llvm.nvvm.fadd.f64(double %b, double %b, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
+; CHECK: call double @llvm.nvvm.fadd.f64(double %b, double %b, /* rnd=rz */ i32 0, /* contractable= */ i1 false)
+; CHECK: call half @llvm.nvvm.fadd.sat.f16(half %c, half %c, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
+; CHECK: call half @llvm.nvvm.fadd.ftz.sat.f16(half %c, half %c, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
+; CHECK: call <2 x half> @llvm.nvvm.fadd.sat.v2f16(<2 x half> %d, <2 x half> %d, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
+; CHECK: call <2 x half> @llvm.nvvm.fadd.ftz.sat.v2f16(<2 x half> %d, <2 x half> %d, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
   %r1 = call float @llvm.nvvm.add.rn.f(float %a, float %a)
   %r2 = call float @llvm.nvvm.add.rz.ftz.f(float %a, float %a)
   %r3 = call float @llvm.nvvm.add.rm.sat.f(float %a, float %a)
@@ -813,16 +813,16 @@ define void @nvvm_add(float %a, double %b, half %c, <2 x half> %d) {
 }
 
 define void @nvvm_mul(float %a, double %b, half %c, <2 x half> %d) {
-; CHECK: call float @llvm.nvvm.fmul.f32(float %a, float %a, /* rnd=rn */ i32 1)
-; CHECK: call float @llvm.nvvm.fmul.ftz.f32(float %a, float %a, /* rnd=rz */ i32 0)
-; CHECK: call float @llvm.nvvm.fmul.f32(float %a, float %a, /* rnd=rm */ i32 3)
-; CHECK: call float @llvm.nvvm.fmul.ftz.f32(float %a, float %a, /* rnd=rp */ i32 2)
-; CHECK: call double @llvm.nvvm.fmul.f64(double %b, double %b, /* rnd=rn */ i32 1)
-; CHECK: call double @llvm.nvvm.fmul.f64(double %b, double %b, /* rnd=rz */ i32 0)
-; CHECK: call half @llvm.nvvm.fmul.sat.f16(half %c, half %c, /* rnd=rn */ i32 1)
-; CHECK: call half @llvm.nvvm.fmul.ftz.sat.f16(half %c, half %c, /* rnd=rn */ i32 1)
-; CHECK: call <2 x half> @llvm.nvvm.fmul.sat.v2f16(<2 x half> %d, <2 x half> %d, /* rnd=rn */ i32 1)
-; CHECK: call <2 x half> @llvm.nvvm.fmul.ftz.sat.v2f16(<2 x half> %d, <2 x half> %d, /* rnd=rn */ i32 1)
+; CHECK: call float @llvm.nvvm.fmul.f32(float %a, float %a, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
+; CHECK: call float @llvm.nvvm.fmul.ftz.f32(float %a, float %a, /* rnd=rz */ i32 0, /* contractable= */ i1 false)
+; CHECK: call float @llvm.nvvm.fmul.f32(float %a, float %a, /* rnd=rm */ i32 3, /* contractable= */ i1 false)
+; CHECK: call float @llvm.nvvm.fmul.ftz.f32(float %a, float %a, /* rnd=rp */ i32 2, /* contractable= */ i1 false)
+; CHECK: call double @llvm.nvvm.fmul.f64(double %b, double %b, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
+; CHECK: call double @llvm.nvvm.fmul.f64(double %b, double %b, /* rnd=rz */ i32 0, /* contractable= */ i1 false)
+; CHECK: call half @llvm.nvvm.fmul.sat.f16(half %c, half %c, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
+; CHECK: call half @llvm.nvvm.fmul.ftz.sat.f16(half %c, half %c, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
+; CHECK: call <2 x half> @llvm.nvvm.fmul.sat.v2f16(<2 x half> %d, <2 x half> %d, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
+; CHECK: call <2 x half> @llvm.nvvm.fmul.ftz.sat.v2f16(<2 x half> %d, <2 x half> %d, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
   %r1 = call float @llvm.nvvm.mul.rn.f(float %a, float %a)
   %r2 = call float @llvm.nvvm.mul.rz.ftz.f(float %a, float %a)
   %r3 = call float @llvm.nvvm.mul.rm.f(float %a, float %a)
@@ -833,6 +833,20 @@ define void @nvvm_mul(float %a, double %b, half %c, <2 x half> %d) {
   %r8 = call half @llvm.nvvm.mul.rn.ftz.sat.f16(half %c, half %c)
   %r9 = call <2 x half> @llvm.nvvm.mul.rn.sat.v2f16(<2 x half> %d, <2 x half> %d)
   %r10 = call <2 x half> @llvm.nvvm.mul.rn.ftz.sat.v2f16(<2 x half> %d, <2 x half> %d)
+  ret void
+}
+
+; fadd and fmul calls written before the contractable operand existed get it
+; set to false.
+define void @nvvm_fadd_fmul_no_contractable(float %a, double %b) {
+; CHECK: call float @llvm.nvvm.fadd.ftz.f32(float %a, float %a, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
+; CHECK: call double @llvm.nvvm.fadd.f64(double %b, double %b, /* rnd=rz */ i32 0, /* contractable= */ i1 false)
+; CHECK: call float @llvm.nvvm.fmul.ftz.sat.f32(float %a, float %a, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
+; CHECK: call double @llvm.nvvm.fmul.f64(double %b, double %b, /* rnd=rp */ i32 2, /* contractable= */ i1 false)
+  %r1 = call float @llvm.nvvm.fadd.ftz.f32(float %a, float %a, i32 1)
+  %r2 = call double @llvm.nvvm.fadd.f64(double %b, double %b, i32 0)
+  %r3 = call float @llvm.nvvm.fmul.ftz.sat.f32(float %a, float %a, i32 1)
+  %r4 = call double @llvm.nvvm.fmul.f64(double %b, double %b, i32 2)
   ret void
 }
 
