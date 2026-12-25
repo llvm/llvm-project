@@ -109,9 +109,7 @@ AArch64LowerHomogeneousPrologEpilogPass::run(Module &M,
   bool Changed = AArch64LowerHomogeneousPrologEpilogImpl(&M, MMI).run();
   if (!Changed)
     return PreservedAnalyses::all();
-  PreservedAnalyses PA;
-  PA.preserve<MachineModuleAnalysis>();
-  return PA;
+  return PreservedAnalyses::none();
 }
 
 bool AArch64LowerHomogeneousPrologEpilogImpl::run() {
