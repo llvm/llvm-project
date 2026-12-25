@@ -126,6 +126,19 @@ static bool violatesDereferenceableBytesAttr(const AnyValue &V, uint64_t Bytes,
          PtrAddr.ugt(MO->getAddress() + MO->getSize() - Bytes);
 }
 
+/// Return true if built-in recognition is disabled for \p CB calling
+/// \p ResolvedCallee. Unlike CallBase::isNoBuiltin(), which only inspects the
+/// statically called function, this also checks \p ResolvedCallee for
+/// declaration-level `nobuiltin` so indirect calls honor it while still letting
+/// a call-site `builtin` attribute override it.
+static bool isResolvedCallNoBuiltin(const CallBase &CB,
+                                    const Function &ResolvedCallee) {
+  if (CB.hasFnAttr(Attribute::Builtin))
+    return false;
+  return CB.isNoBuiltin() ||
+         ResolvedCallee.hasFnAttribute(Attribute::NoBuiltin);
+}
+
 /// Instruction executor using the visitor pattern.
 /// Unlike the Context class that manages the global state,
 /// InstExecutor only maintains the state for call frames.
@@ -2539,7 +2552,7 @@ public:
 
     // Fall back to the built-in library.
     LibFunc LF = CurrentFrame->TLI.getLibFunc(*ResolvedCallee);
-    if (!CB.isNoBuiltin() && LF != NotLibFunc) {
+    if (!isResolvedCallNoBuiltin(CB, *ResolvedCallee) && LF != NotLibFunc) {
       if (auto LibCallRes = Lib.executeLibcall(
               LF, CB.getName(), CB.getFunctionType(), CalleeArgs))
         return *LibCallRes;
