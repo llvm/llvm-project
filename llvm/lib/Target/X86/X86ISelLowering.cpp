@@ -56,7 +56,6 @@
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCExpr.h"
-#include "llvm/MC/MCSchedule.h"
 #include "llvm/MC/MCSymbol.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -52186,31 +52185,9 @@ static SDValue combineInt64DivRemViaFPReciprocal(SDNode *N, bool IsSigned,
 }
 
 bool X86TargetLowering::shouldUseVBMIForByteDiv(MVT VT) const {
-  if (!Subtarget.hasVBMI() || !isTypeLegal(MVT::v64i8))
-    return false;
-  if (VT == MVT::v32i8 || VT == MVT::v64i8)
-    return true;
-  if (VT != MVT::v16i8)
-    return false;
-
-  // A v16i8 FP conversion needs only one ZMM divide. Skip the lookup if the
-  // divider can already keep up with the two table permutes and interleave.
-  const MCSchedModel &SM = Subtarget.getSchedModel();
-  if (!SM.hasInstrSchedModel())
-    return false;
-  const X86InstrInfo &TII = *Subtarget.getInstrInfo();
-  auto Throughput = [&](unsigned Opc) -> std::optional<double> {
-    const MCSchedClassDesc *SC =
-        SM.getSchedClassDesc(TII.get(Opc).getSchedClass());
-    if (!SC->isValid() || SC->isVariant())
-      return std::nullopt;
-    return MCSchedModel::getReciprocalThroughput(Subtarget, *SC);
-  };
-  std::optional<double> Divide = Throughput(X86::VDIVPSZrr);
-  std::optional<double> Lookup = Throughput(X86::VPERMT2BZrm);
-  std::optional<double> Interleave =
-      Throughput(Subtarget.hasVLX() ? X86::VPERMI2BZ256rr : X86::VPERMI2BZrr);
-  return Divide && Lookup && Interleave && *Divide > 2 * *Lookup + *Interleave;
+  // The reciprocal tables require ZMM registers even for narrower vectors.
+  return Subtarget.hasVBMI() && isTypeLegal(MVT::v64i8) &&
+         (VT == MVT::v16i8 || VT == MVT::v32i8 || VT == MVT::v64i8);
 }
 
 static SDValue combineByteDivRemViaVBMI(SDValue Dividend, SDValue Divisor,
@@ -52365,14 +52342,6 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   if (DAG.isConstantIntBuildVectorOrConstantInt(Divisor))
     return SDValue();
 
-  // Avoid the lookup tables when optimizing for size.
-  if (VT.isSimple() &&
-      Subtarget.getTargetLowering()->shouldUseVBMIForByteDiv(
-          VT.getSimpleVT()) &&
-      !DAG.shouldOptForSize())
-    return combineByteDivRemViaVBMI(Dividend, Divisor, IsSigned, IsRem, DAG,
-                                    DL);
-
   unsigned EltBits = VT.getScalarSizeInBits();
   auto FitsFP = [&](SDValue V, const fltSemantics &Sem) {
     unsigned Precision = APFloat::semanticsPrecision(Sem);
@@ -52423,6 +52392,14 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
                      : DAG.WidenVector(Divisor, DL);
     N = DAG.getNode(Opc, DL, WideVT, Dividend, Divisor).getNode();
   }
+
+  // Avoid the lookup tables when optimizing for size.
+  if (VT.isSimple() &&
+      Subtarget.getTargetLowering()->shouldUseVBMIForByteDiv(
+          VT.getSimpleVT()) &&
+      !DAG.shouldOptForSize())
+    return combineByteDivRemViaVBMI(Dividend, Divisor, IsSigned, IsRem, DAG,
+                                    DL);
 
   SDValue Res =
       UseExactFPDiv
