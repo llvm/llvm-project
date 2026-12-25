@@ -281,11 +281,10 @@ static const VFInfo *getPaddedVariant(ArrayRef<VFInfo> Mappings,
   return Padded;
 }
 
-std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
-                                           ArrayRef<Value *> VL,
-                                           ScalarEvolution &SE,
-                                           const TargetLibraryInfo &TLI,
-                                           bool AllowLinear) {
+std::optional<VFInfo>
+getCallVectorVariant(const CallInst *CI, unsigned VF, ArrayRef<Value *> VL,
+                     ScalarEvolution &SE, const TargetLibraryInfo &TLI,
+                     const TargetTransformInfo &TTI, bool AllowLinear) {
   if (CI->isNoBuiltin() || CI->getFunctionType()->isVarArg())
     return std::nullopt;
   // The calls of the vector function, processing LaneVF elements each, use the
@@ -315,11 +314,13 @@ std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
         CI->getModule()->getNamedValue(Info->VectorName);
     const auto *WideF = dyn_cast_if_present<Function>(WideGV);
     CallingConv::ID WideCC = WideVD->getCallingConv().value_or(CallingConv::C);
+    FunctionType *WideTy = VFABI::createFunctionType(*Info, ScalarFTy);
+    if (!TTI.isLegalToCallVectorFunction(WideTy, *Info))
+      return std::nullopt;
     if (!WideGV ? CI->getCalledFunction()->getCallingConv() != WideCC
                 : (!WideF || WideF->hasLocalLinkage() ||
                    WideF->getCallingConv() != WideCC ||
-                   WideF->getFunctionType() !=
-                       VFABI::createFunctionType(*Info, ScalarFTy)))
+                   WideF->getFunctionType() != WideTy))
       return std::nullopt;
     Mappings.push_back(*Info);
   } else if (CI->hasFnAttr(VFABI::MappingsAttrName) &&
@@ -331,7 +332,7 @@ std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
              })) {
     // The vector variants are defined for the scalar functions of the
     // vectorizable types only.
-    Mappings = VFDatabase::getMappings(*CI);
+    Mappings = VFDatabase::getMappings(*CI, &TTI);
   }
   if (Mappings.empty() || any_of(VL, [](Value *V) {
         auto *Call = dyn_cast<CallInst>(V);
@@ -390,25 +391,27 @@ static unsigned getNumCallElements(ArrayRef<Value *> VL) {
 }
 
 unsigned getCallVariantPartVF(ArrayRef<Value *> VL, ScalarEvolution &SE,
-                              const TargetLibraryInfo &TLI) {
+                              const TargetLibraryInfo &TLI,
+                              const TargetTransformInfo &TTI) {
   auto *CI = cast<CallInst>(VL.front());
-  if (getCallVectorVariant(CI, getNumCallElements(VL), VL, SE, TLI))
+  if (getCallVectorVariant(CI, getNumCallElements(VL), VL, SE, TLI, TTI))
     return VL.size();
   if (VL.size() < 4)
     return 0;
   for (unsigned PartVF = bit_floor(VL.size() - 2); PartVF >= 2; PartVF /= 2) {
     ArrayRef<Value *> Part = VL.take_front(PartVF);
-    if (getCallVectorVariant(CI, getNumCallElements(Part), Part, SE, TLI))
-      return getCallVariantPartVF(VL.drop_front(PartVF), SE, TLI) ? PartVF : 0;
+    if (getCallVectorVariant(CI, getNumCallElements(Part), Part, SE, TLI, TTI))
+      return getCallVariantPartVF(VL.drop_front(PartVF), SE, TLI, TTI) ? PartVF
+                                                                       : 0;
   }
   return 0;
 }
 
 unsigned getNumVectorCallArgs(const CallInst *CI, ArrayRef<Value *> VL,
-                              ScalarEvolution &SE,
-                              const TargetLibraryInfo &TLI) {
+                              ScalarEvolution &SE, const TargetLibraryInfo &TLI,
+                              const TargetTransformInfo &TTI) {
   std::optional<VFInfo> Variant =
-      getCallVectorVariant(CI, getNumCallElements(VL), VL, SE, TLI);
+      getCallVectorVariant(CI, getNumCallElements(VL), VL, SE, TLI, TTI);
   if (!Variant)
     return CI->arg_size();
   const auto *It = find_if(Variant->Shape.Parameters, [](const VFParameter &P) {
