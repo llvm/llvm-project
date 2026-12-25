@@ -63,6 +63,14 @@ bool InstructionTemplate::hasImmediateVariables() const {
   });
 }
 
+const Operand &InstructionTemplate::getMemOpReg() const {
+  const auto &Operands = getInstr().Operands;
+  auto It = find_if(
+      Operands, [](const Operand &Op) { return Op.isMemory() && Op.isReg(); });
+  assert(It != Operands.end() && "Expected a memory register operand");
+  return *It;
+}
+
 MCInst InstructionTemplate::build() const {
   MCInst Result;
   Result.setOpcode(Instr->Description.Opcode);

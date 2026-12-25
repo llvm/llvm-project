@@ -220,6 +220,26 @@ template <typename C> static decltype(auto) randomElement(const C &Container) {
   return Container[randomIndex(Container.size() - 1)];
 }
 
+MCRegister
+SnippetGenerator::assignMemoryOperandRegister(const LLVMState &State,
+                                              InstructionTemplate &IT,
+                                              MCRegister Reg, unsigned Offset) {
+  // Some encodings fix the base register, e.g. RISC-V C_LWSP uses X2.
+  const MCOperandInfo &OpInfo = IT.getMemOpReg().getExplicitOperandInfo();
+  int16_t RCID = State.getInstrInfo().getOpRegClassID(
+      OpInfo,
+      State.getSubtargetInfo().getHwMode(MCSubtargetInfo::HwMode_RegInfo));
+  if (RCID >= 0) {
+    const MCRegisterClass &RC = State.getRATC().regInfo().getRegClass(RCID);
+    if (RC.getNumRegs() == 1)
+      Reg = RC.getRegister(0);
+  }
+
+  // The target may need to set other operands such as the displacement.
+  State.getExegesisTarget().fillMemoryOperands(IT, Reg, Offset);
+  return Reg;
+}
+
 static void setRegisterOperandValue(const RegisterOperandAssignment &ROV,
                                     InstructionTemplate &IB) {
   assert(ROV.Op);

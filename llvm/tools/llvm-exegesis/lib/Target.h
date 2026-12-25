@@ -260,6 +260,12 @@ public:
         "targets with target-specific operands should implement this");
   }
 
+  /// Return the stack space needed by the snippet's memory operands.
+  virtual unsigned getStackScratchSpaceBytes(ArrayRef<MCInst> Instructions,
+                                             const MCInstrInfo &MII) const {
+    return 0;
+  }
+
   // Returns true if this instruction is supported as a back-to-back
   // instructions.
   // FIXME: Eventually we should discover this dynamically.
