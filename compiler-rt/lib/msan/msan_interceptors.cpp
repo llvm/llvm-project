@@ -1947,7 +1947,6 @@ void InitializeInterceptors() {
   INTERCEPT_FUNCTION(__libc_thr_keycreate);
 #endif
 
-  INTERCEPT_FUNCTION(pthread_join);
   INTERCEPT_FUNCTION(tzset);
   INTERCEPT_FUNCTION(atexit);
   INTERCEPT_FUNCTION(__cxa_atexit);
