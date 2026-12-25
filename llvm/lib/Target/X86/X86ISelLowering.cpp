@@ -52311,7 +52311,8 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   SDLoc DL(N);
 
   // Vector division never survives op legalization to reach later rounds.
-  if (!VT.isVector() || !Subtarget.hasSSE2())
+  // With soft-float, the FP fallback would call helpers for each lane.
+  if (!VT.isVector() || !Subtarget.hasSSE2() || Subtarget.useSoftFloat())
     return SDValue();
 
   SDValue Dividend = N->getOperand(0);
@@ -52367,8 +52368,9 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
 
   unsigned NumElts = VT.getVectorNumElements();
   // The lookups require ZMM registers even for narrower vectors.
+  // Non-power-of-two lane counts can come from straight-line SLP, where
+  // lookup setup cannot be amortized across loop iterations.
   bool HasLegalLookupTable = Subtarget.hasVBMI() && Subtarget.useAVX512Regs() &&
-                             !Subtarget.useSoftFloat() &&
                              isPowerOf2_32(NumElts) && EltBits >= 8;
   // Masked signed div/rem can have zero-extended unsigned byte operands.
   bool FitsUnsigned = HasLegalLookupTable && IsSigned && EltBits > 8 &&
