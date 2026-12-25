@@ -38,27 +38,25 @@ define <4 x i64> @llrint_v4i64_v4f64(<4 x double> %x) nounwind {
   ret <4 x i64> %r
 }
 
-; Element widths differ, so no single [X]VFTINT instruction applies.
+; Element widths differ, so these are expanded to rint + fptosi.
 define <4 x i32> @lrint_v4i32_v4f64(<4 x double> %x) nounwind {
 ; CHECK-LABEL: lrint_v4i32_v4f64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    ftint.w.d $fa1, $fa0
-; CHECK-NEXT:    movfr2gr.s $a0, $fa1
-; CHECK-NEXT:    vinsgr2vr.w $vr1, $a0, 0
-; CHECK-NEXT:    xvpickve.d $xr2, $xr0, 1
-; CHECK-NEXT:    ftint.w.d $fa2, $fa2
-; CHECK-NEXT:    movfr2gr.s $a0, $fa2
-; CHECK-NEXT:    vinsgr2vr.w $vr1, $a0, 1
-; CHECK-NEXT:    xvpickve.d $xr2, $xr0, 2
-; CHECK-NEXT:    ftint.w.d $fa2, $fa2
-; CHECK-NEXT:    movfr2gr.s $a0, $fa2
-; CHECK-NEXT:    vinsgr2vr.w $vr1, $a0, 2
-; CHECK-NEXT:    xvpickve.d $xr0, $xr0, 3
-; CHECK-NEXT:    ftint.w.d $fa0, $fa0
-; CHECK-NEXT:    movfr2gr.s $a0, $fa0
-; CHECK-NEXT:    vinsgr2vr.w $vr1, $a0, 3
-; CHECK-NEXT:    vori.b $vr0, $vr1, 0
+; CHECK-NEXT:    xvftint.w.d $xr0, $xr0, $xr0
+; CHECK-NEXT:    xvpermi.d $xr0, $xr0, 216
+; CHECK-NEXT:    # kill: def $vr0 killed $vr0 killed $xr0
 ; CHECK-NEXT:    ret
   %r = call <4 x i32> @llvm.lrint.v4i32.v4f64(<4 x double> %x)
   ret <4 x i32> %r
+}
+
+define <4 x i64> @lrint_v4i64_v4f32(<4 x float> %x) nounwind {
+; CHECK-LABEL: lrint_v4i64_v4f32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    # kill: def $vr0 killed $vr0 def $xr0
+; CHECK-NEXT:    xvpermi.d $xr0, $xr0, 216
+; CHECK-NEXT:    xvftintl.l.s $xr0, $xr0
+; CHECK-NEXT:    ret
+  %r = call <4 x i64> @llvm.lrint.v4i64.v4f32(<4 x float> %x)
+  ret <4 x i64> %r
 }

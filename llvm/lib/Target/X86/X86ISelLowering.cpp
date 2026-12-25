@@ -23351,7 +23351,9 @@ SDValue X86TargetLowering::LowerFP_TO_BF16(SDValue Op,
     // FP_TO_BF16 has an integer result after bf16 is softened. Form the
     // equivalent FP_ROUND node to reuse the generic bf16 rounding expansion.
     SDValue Round = DAG.getFPExtendOrRound(Op.getOperand(0), DL, MVT::bf16);
-    return DAG.getBitcast(MVT::i16, expandFP_ROUND(Round.getNode(), DAG));
+    if (Round.getOpcode() == ISD::FP_ROUND)
+      Round = expandFP_ROUND(Round.getNode(), DAG);
+    return DAG.getBitcast(MVT::i16, Round);
   }
 
   MakeLibCallOptions CallOptions;

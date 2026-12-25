@@ -2818,9 +2818,9 @@ static bool isPowerOfTwoRecurrence(const PHINode *PN, bool OrZero,
             Q.IIQ.hasNoSignedWrap(BO)) &&
            isKnownToBeAPowerOfTwo(Step, OrZero, Q, Depth);
   case Instruction::SDiv:
-    // Start value must not be signmask for signed division, so simply being a
-    // power of two is not sufficient, and it has to be a constant.
-    if (!match(Start, m_Power2()) || match(Start, m_SignMask()))
+    // No lane of the start value may be signmask for signed division, so simply
+    // being a power of two is not sufficient, and it has to be a constant.
+    if (!match(Start, m_Power2()) || !match(Start, m_StrictlyPositive()))
       return false;
     [[fallthrough]];
   case Instruction::UDiv:
@@ -2832,7 +2832,7 @@ static bool isPowerOfTwoRecurrence(const PHINode *PN, bool OrZero,
   case Instruction::Shl:
     return OrZero || Q.IIQ.hasNoUnsignedWrap(BO) || Q.IIQ.hasNoSignedWrap(BO);
   case Instruction::AShr:
-    if (!match(Start, m_Power2()) || match(Start, m_SignMask()))
+    if (!match(Start, m_Power2()) || !match(Start, m_StrictlyPositive()))
       return false;
     [[fallthrough]];
   case Instruction::LShr:
@@ -7313,6 +7313,11 @@ static bool programUndefinedIfUndefOrPoison(const Value *V,
       }
     }
 
+    // IRBuilder with InstSimplifyFolder can query ValueTracking while
+    // constructing a basic block before its terminator has been emitted.
+    if (!BB->hasTerminator())
+      break;
+
     BB = BB->getSingleSuccessor();
     if (!BB || !Visited.insert(BB).second)
       break;
@@ -8535,8 +8540,8 @@ isImpliedCondICmps(CmpPredicate LPred, const Value *L0, const Value *L1,
   // (a - b) pred C -> a != b, if 0 pred C is false
   // (ptrtoint(a) - ptrtoint(b)) pred C -> a != b, if 0 pred C is false
   Value *A, *B;
-  if (ICmpInst::isEquality(RPred) && cmpExcludesZero(LPred, L1) &&
-      match(L0, m_Sub(m_Value(A), m_Value(B))) &&
+  if (ICmpInst::isEquality(RPred) && match(L0, m_Sub(m_Value(A), m_Value(B))) &&
+      cmpExcludesZero(LPred, L1) &&
       ((A == R0 && B == R1) || (A == R1 && B == R0) ||
        (match(A, m_PtrToIntOrAddr(m_Specific(R0))) &&
         match(B, m_PtrToIntOrAddr(m_Specific(R1)))) ||

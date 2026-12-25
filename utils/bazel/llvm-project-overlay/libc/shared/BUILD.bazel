@@ -92,6 +92,7 @@ cc_library(
         "//libc/src/__support/FPUtil:except_value_utils",
         "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:float128",
+        "//libc/src/__support/FPUtil:float16",
         "//libc/src/__support/FPUtil:float80",
         "//libc/src/__support/FPUtil:fma",
         "//libc/src/__support/FPUtil:fp_bits",

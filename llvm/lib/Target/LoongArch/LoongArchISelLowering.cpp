@@ -375,6 +375,7 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::FCEIL, VT, Legal);
       setOperationAction(ISD::FFLOOR, VT, Legal);
       setOperationAction(ISD::FTRUNC, VT, Legal);
+      setOperationAction(ISD::FRINT, VT, Legal);
       setOperationAction({ISD::LRINT, ISD::LLRINT}, VT, Custom);
       setOperationAction(ISD::FROUNDEVEN, VT, Legal);
       setOperationAction(ISD::FMINNUM, VT, Legal);
@@ -487,6 +488,7 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::FCEIL, VT, Legal);
       setOperationAction(ISD::FFLOOR, VT, Legal);
       setOperationAction(ISD::FTRUNC, VT, Legal);
+      setOperationAction(ISD::FRINT, VT, Legal);
       setOperationAction({ISD::LRINT, ISD::LLRINT}, VT, Custom);
       setOperationAction(ISD::FROUNDEVEN, VT, Legal);
       setOperationAction(ISD::FMINNUM, VT, Legal);
