@@ -88,6 +88,42 @@ static Attribute getBoolAttribute(Type type, MLIRContext *ctx, bool value) {
   return DenseElementsAttr::get(shapedType, boolAttr);
 }
 
+//===----------------------------------------------------------------------===//
+// AddOp
+//===----------------------------------------------------------------------===//
+OpFoldResult LLVM::AddOp::fold(FoldAdaptor adaptor) {
+  // x + (y - x) = y
+  Value y;
+  if (matchPattern(getRhs(), m_Op<LLVM::SubOp>(matchers::m_Any(&y),
+                                               matchers::m_Val(getLhs()))))
+    return y;
+
+  // (y - x) + x = y
+  if (matchPattern(getLhs(), m_Op<LLVM::SubOp>(matchers::m_Any(&y),
+                                               matchers::m_Val(getRhs()))))
+    return y;
+
+  return {};
+}
+
+//===----------------------------------------------------------------------===//
+// SubOp
+//===----------------------------------------------------------------------===//
+OpFoldResult LLVM::SubOp::fold(FoldAdaptor adaptor) {
+  // (x + y) - y = x
+  Value x;
+  if (matchPattern(getLhs(), m_Op<LLVM::AddOp>(matchers::m_Any(&x),
+                                               matchers::m_Val(getRhs()))))
+    return x;
+
+  // (y + x) - y = x
+  if (matchPattern(getLhs(), m_Op<LLVM::AddOp>(matchers::m_Val(getRhs()),
+                                               matchers::m_Any(&x))))
+    return x;
+
+  return {};
+}
+
 OpFoldResult ICmpOp::fold(FoldAdaptor adaptor) {
   if (getPredicate() != ICmpPredicate::eq &&
       getPredicate() != ICmpPredicate::ne)
@@ -125,7 +161,7 @@ OpFoldResult LLVM::ShlOp::fold(FoldAdaptor adaptor) {
     return {};
 
   if (rhs.getValue().uge(getLhs().getType().getIntOrFloatBitWidth()))
-    return {}; // TODO: Fold into poison.
+    return LLVM::PoisonAttr::get(getContext());
 
   auto lhs = dyn_cast_or_null<IntegerAttr>(adaptor.getLhs());
   if (!lhs)
@@ -165,17 +201,29 @@ Speculation::Speculatability UDivOp::getSpeculatability() {
 //===----------------------------------------------------------------------===//
 // SDivOp
 //===----------------------------------------------------------------------===//
-Speculation::Speculatability SDivOp::getSpeculatability() {
-  // This function conservatively assumes that all signed division by -1 are
-  // not speculatable.
+/// Shared by signed division and remainder. Both are undefined for a zero
+/// divisor and for INT_MIN / -1.
+static Speculation::Speculatability getSignedDivSpeculatability(Value dividend,
+                                                                Value divisor) {
   // X / 0 => UB
-  // INT_MIN / -1 => UB
-  Value divisor = getRhs();
-  if (matchPattern(divisor, m_IntRangeWithoutZeroS()) &&
-      matchPattern(divisor, m_IntRangeWithoutNegOneS()))
+  if (!matchPattern(divisor, m_IntRangeWithoutZeroS()))
+    return Speculation::NotSpeculatable;
+
+  // The divisor can never be -1, so INT_MIN / -1 cannot happen.
+  if (matchPattern(divisor, m_IntRangeWithoutNegOneS()))
+    return Speculation::Speculatable;
+
+  // The divisor may be -1: safe only if the dividend is a known constant that
+  // is not INT_MIN.
+  APInt lhs;
+  if (matchPattern(dividend, m_ConstantInt(&lhs)) && !lhs.isMinSignedValue())
     return Speculation::Speculatable;
 
   return Speculation::NotSpeculatable;
+}
+
+Speculation::Speculatability SDivOp::getSpeculatability() {
+  return getSignedDivSpeculatability(getLhs(), getRhs());
 }
 
 //===----------------------------------------------------------------------===//
@@ -196,14 +244,7 @@ Speculation::Speculatability URemOp::getSpeculatability() {
 //===----------------------------------------------------------------------===//
 
 Speculation::Speculatability SRemOp::getSpeculatability() {
-  // srem(x, 0) => UB
-  // srem(INT_MIN, -1) => UB
-  Value divisor = getRhs();
-  if (matchPattern(divisor, m_IntRangeWithoutZeroS()) &&
-      matchPattern(divisor, m_IntRangeWithoutNegOneS()))
-    return Speculation::Speculatable;
-
-  return Speculation::NotSpeculatable;
+  return getSignedDivSpeculatability(getLhs(), getRhs());
 }
 
 #define GET_OP_CLASSES

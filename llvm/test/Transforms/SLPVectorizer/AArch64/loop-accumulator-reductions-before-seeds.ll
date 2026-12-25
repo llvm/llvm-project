@@ -1036,3 +1036,1690 @@ for.body:                                         ; preds = %for.body.preheader,
   %cmp = icmp samesign ult i64 %indvars.iv.next, %0
   br i1 %cmp, label %for.body, label %for.cond.cleanup.loopexit
 }
+
+define void @uniform_accumulators_lcssa(ptr %r, ptr %x, ptr %y, i32 %n, ptr %out) {
+;
+; CHECK-LABEL: define void @uniform_accumulators_lcssa(
+; CHECK-SAME: ptr [[R:%.*]], ptr [[X:%.*]], ptr [[Y:%.*]], i32 [[N:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[CMP140:%.*]] = icmp sgt i32 [[N]], 0
+; CHECK-NEXT:    br i1 [[CMP140]], label %[[FOR_BODY_PREHEADER:.*]], label %[[FOR_COND_CLEANUP:.*]]
+; CHECK:       [[FOR_BODY_PREHEADER]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = zext nneg i32 [[N]] to i64
+; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
+; CHECK:       [[FOR_COND_CLEANUP_LOOPEXIT:.*]]:
+; CHECK-NEXT:    [[TMP1:%.*]] = phi <2 x float> [ [[TMP34:%.*]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi <2 x float> [ [[TMP35:%.*]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <2 x float> [ [[TMP33:%.*]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP4:%.*]] = phi <2 x float> [ [[TMP32:%.*]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP5:%.*]] = fadd fast <2 x float> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP6:%.*]] = fadd fast <2 x float> [[TMP5]], [[TMP3]]
+; CHECK-NEXT:    [[TMP14:%.*]] = fadd fast <2 x float> [[TMP6]], [[TMP4]]
+; CHECK-NEXT:    br label %[[FOR_COND_CLEANUP]]
+; CHECK:       [[FOR_COND_CLEANUP]]:
+; CHECK-NEXT:    [[TMP15:%.*]] = phi <2 x float> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP14]], %[[FOR_COND_CLEANUP_LOOPEXIT]] ]
+; CHECK-NEXT:    store <2 x float> [[TMP15]], ptr [[OUT]], align 4
+; CHECK-NEXT:    ret void
+; CHECK:       [[FOR_BODY]]:
+; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ 0, %[[FOR_BODY_PREHEADER]] ], [ [[INDVARS_IV_NEXT:%.*]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP9:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_BODY_PREHEADER]] ], [ [[TMP34]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP10:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_BODY_PREHEADER]] ], [ [[TMP35]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP11:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_BODY_PREHEADER]] ], [ [[TMP33]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP12:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_BODY_PREHEADER]] ], [ [[TMP32]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr [[R]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[TMP13:%.*]] = or disjoint i64 [[INDVARS_IV]], 2
+; CHECK-NEXT:    [[ARRAYIDX24:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[X]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[ARRAYIDX30:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[X]], i64 [[TMP13]]
+; CHECK-NEXT:    [[ARRAYIDX35:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Y]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[ARRAYIDX41:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Y]], i64 [[TMP13]]
+; CHECK-NEXT:    [[TMP7:%.*]] = load <4 x i8>, ptr [[ARRAYIDX]], align 1
+; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq <4 x i8> [[TMP7]], zeroinitializer
+; CHECK-NEXT:    [[TMP16:%.*]] = load <2 x float>, ptr [[ARRAYIDX24]], align 4
+; CHECK-NEXT:    [[TMP17:%.*]] = load <2 x float>, ptr [[ARRAYIDX30]], align 4
+; CHECK-NEXT:    [[TMP18:%.*]] = load <2 x float>, ptr [[ARRAYIDX35]], align 4
+; CHECK-NEXT:    [[TMP19:%.*]] = load <2 x float>, ptr [[ARRAYIDX41]], align 4
+; CHECK-NEXT:    [[TMP20:%.*]] = shufflevector <4 x i1> [[TMP8]], <4 x i1> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP21:%.*]] = shufflevector <2 x float> [[TMP16]], <2 x float> [[TMP18]], <2 x i32> <i32 0, i32 2>
+; CHECK-NEXT:    [[TMP22:%.*]] = select <2 x i1> [[TMP20]], <2 x float> [[TMP21]], <2 x float> zeroinitializer
+; CHECK-NEXT:    [[TMP23:%.*]] = shufflevector <4 x i1> [[TMP8]], <4 x i1> poison, <2 x i32> <i32 1, i32 1>
+; CHECK-NEXT:    [[TMP24:%.*]] = shufflevector <2 x float> [[TMP16]], <2 x float> [[TMP18]], <2 x i32> <i32 1, i32 3>
+; CHECK-NEXT:    [[TMP25:%.*]] = select <2 x i1> [[TMP23]], <2 x float> [[TMP24]], <2 x float> zeroinitializer
+; CHECK-NEXT:    [[TMP26:%.*]] = shufflevector <4 x i1> [[TMP8]], <4 x i1> poison, <2 x i32> <i32 2, i32 2>
+; CHECK-NEXT:    [[TMP27:%.*]] = shufflevector <2 x float> [[TMP17]], <2 x float> [[TMP19]], <2 x i32> <i32 0, i32 2>
+; CHECK-NEXT:    [[TMP28:%.*]] = select <2 x i1> [[TMP26]], <2 x float> [[TMP27]], <2 x float> zeroinitializer
+; CHECK-NEXT:    [[TMP29:%.*]] = shufflevector <4 x i1> [[TMP8]], <4 x i1> poison, <2 x i32> <i32 3, i32 3>
+; CHECK-NEXT:    [[TMP30:%.*]] = shufflevector <2 x float> [[TMP17]], <2 x float> [[TMP19]], <2 x i32> <i32 1, i32 3>
+; CHECK-NEXT:    [[TMP31:%.*]] = select <2 x i1> [[TMP29]], <2 x float> [[TMP30]], <2 x float> zeroinitializer
+; CHECK-NEXT:    [[TMP32]] = fadd fast <2 x float> [[TMP22]], [[TMP12]]
+; CHECK-NEXT:    [[TMP33]] = fadd fast <2 x float> [[TMP25]], [[TMP11]]
+; CHECK-NEXT:    [[TMP34]] = fadd fast <2 x float> [[TMP28]], [[TMP9]]
+; CHECK-NEXT:    [[TMP35]] = fadd fast <2 x float> [[TMP31]], [[TMP10]]
+; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i64 [[INDVARS_IV_NEXT]], [[TMP0]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[FOR_BODY]], label %[[FOR_COND_CLEANUP_LOOPEXIT]]
+;
+entry:
+  %cmp140 = icmp sgt i32 %n, 0
+  br i1 %cmp140, label %for.body.preheader, label %for.cond.cleanup
+
+for.body.preheader:
+  %0 = zext nneg i32 %n to i64
+  br label %for.body
+
+for.cond.cleanup.loopexit:
+  %add46.lcssa = phi float [ %add46, %for.body ]
+  %add53.lcssa = phi float [ %add53, %for.body ]
+  %add60.lcssa = phi float [ %add60, %for.body ]
+  %add67.lcssa = phi float [ %add67, %for.body ]
+  %add74.lcssa = phi float [ %add74, %for.body ]
+  %add81.lcssa = phi float [ %add81, %for.body ]
+  %add88.lcssa = phi float [ %add88, %for.body ]
+  %add95.lcssa = phi float [ %add95, %for.body ]
+  %1 = fadd fast float %add60.lcssa, %add67.lcssa
+  %2 = fadd fast float %1, %add53.lcssa
+  %3 = fadd fast float %2, %add46.lcssa
+  %4 = fadd fast float %add88.lcssa, %add95.lcssa
+  %5 = fadd fast float %4, %add81.lcssa
+  %6 = fadd fast float %5, %add74.lcssa
+  br label %for.cond.cleanup
+
+for.cond.cleanup:
+  %add99 = phi float [ 0.000000e+00, %entry ], [ %3, %for.cond.cleanup.loopexit ]
+  %add103 = phi float [ 0.000000e+00, %entry ], [ %6, %for.cond.cleanup.loopexit ]
+  store float %add99, ptr %out, align 4
+  %arrayidx104 = getelementptr inbounds nuw i8, ptr %out, i64 4
+  store float %add103, ptr %arrayidx104, align 4
+  ret void
+
+for.body:
+  %indvars.iv = phi i64 [ 0, %for.body.preheader ], [ %indvars.iv.next, %for.body ]
+  %ax0 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add46, %for.body ]
+  %ax1 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add53, %for.body ]
+  %ax2 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add60, %for.body ]
+  %ax3 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add67, %for.body ]
+  %ay0 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add74, %for.body ]
+  %ay1 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add81, %for.body ]
+  %ay2 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add88, %for.body ]
+  %ay3 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add95, %for.body ]
+  %arrayidx = getelementptr inbounds nuw i8, ptr %r, i64 %indvars.iv
+  %7 = load i8, ptr %arrayidx, align 1
+  %cmp1 = icmp eq i8 %7, 0
+  %8 = or disjoint i64 %indvars.iv, 1
+  %arrayidx4 = getelementptr inbounds nuw i8, ptr %r, i64 %8
+  %9 = load i8, ptr %arrayidx4, align 1
+  %cmp6 = icmp eq i8 %9, 0
+  %10 = or disjoint i64 %indvars.iv, 2
+  %arrayidx11 = getelementptr inbounds nuw i8, ptr %r, i64 %10
+  %11 = load i8, ptr %arrayidx11, align 1
+  %cmp13 = icmp eq i8 %11, 0
+  %12 = or disjoint i64 %indvars.iv, 3
+  %arrayidx18 = getelementptr inbounds nuw i8, ptr %r, i64 %12
+  %13 = load i8, ptr %arrayidx18, align 1
+  %cmp20 = icmp eq i8 %13, 0
+  %arrayidx24 = getelementptr inbounds nuw [4 x i8], ptr %x, i64 %indvars.iv
+  %14 = load float, ptr %arrayidx24, align 4
+  %arrayidx27 = getelementptr inbounds nuw [4 x i8], ptr %x, i64 %8
+  %15 = load float, ptr %arrayidx27, align 4
+  %arrayidx30 = getelementptr inbounds nuw [4 x i8], ptr %x, i64 %10
+  %16 = load float, ptr %arrayidx30, align 4
+  %arrayidx33 = getelementptr inbounds nuw [4 x i8], ptr %x, i64 %12
+  %17 = load float, ptr %arrayidx33, align 4
+  %arrayidx35 = getelementptr inbounds nuw [4 x i8], ptr %y, i64 %indvars.iv
+  %18 = load float, ptr %arrayidx35, align 4
+  %arrayidx38 = getelementptr inbounds nuw [4 x i8], ptr %y, i64 %8
+  %19 = load float, ptr %arrayidx38, align 4
+  %arrayidx41 = getelementptr inbounds nuw [4 x i8], ptr %y, i64 %10
+  %20 = load float, ptr %arrayidx41, align 4
+  %arrayidx44 = getelementptr inbounds nuw [4 x i8], ptr %y, i64 %12
+  %21 = load float, ptr %arrayidx44, align 4
+  %cond45 = select fast i1 %cmp1, float %14, float 0.000000e+00
+  %add46 = fadd fast float %cond45, %ax0
+  %cond52 = select fast i1 %cmp6, float %15, float 0.000000e+00
+  %add53 = fadd fast float %cond52, %ax1
+  %cond59 = select fast i1 %cmp13, float %16, float 0.000000e+00
+  %add60 = fadd fast float %cond59, %ax2
+  %cond66 = select fast i1 %cmp20, float %17, float 0.000000e+00
+  %add67 = fadd fast float %cond66, %ax3
+  %cond73 = select fast i1 %cmp1, float %18, float 0.000000e+00
+  %add74 = fadd fast float %cond73, %ay0
+  %cond80 = select fast i1 %cmp6, float %19, float 0.000000e+00
+  %add81 = fadd fast float %cond80, %ay1
+  %cond87 = select fast i1 %cmp13, float %20, float 0.000000e+00
+  %add88 = fadd fast float %cond87, %ay2
+  %cond94 = select fast i1 %cmp20, float %21, float 0.000000e+00
+  %add95 = fadd fast float %cond94, %ay3
+  %indvars.iv.next = add nuw nsw i64 %indvars.iv, 4
+  %cmp = icmp samesign ult i64 %indvars.iv.next, %0
+  br i1 %cmp, label %for.body, label %for.cond.cleanup.loopexit
+}
+
+; Nested-loop accumulators with outer pass-through PHIs, different per-root
+; update shapes, SoA gather loads indexed by consecutive i8 loads, packed i64
+; lane-id icmp masks, and unrelated minnum/maxnum accumulators must reduce
+; horizontally as <4 x float> instead of transposing to <2 x float>.
+
+define void @nested_loop_gather_accumulators(ptr %idxs, ptr %data_r, ptr %data_g, ptr %counts, i16 %pcount, float %s0, float %a0, float %s1, ptr %out) {
+;
+; CHECK-LABEL: define void @nested_loop_gather_accumulators(
+; CHECK-SAME: ptr [[IDXS:%.*]], ptr [[DATA_R:%.*]], ptr [[DATA_G:%.*]], ptr [[COUNTS:%.*]], i16 [[PCOUNT:%.*]], float [[S0:%.*]], float [[A0:%.*]], float [[S1:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[CMP0:%.*]] = icmp eq i16 [[PCOUNT]], 0
+; CHECK-NEXT:    br i1 [[CMP0]], label %[[EXIT:.*]], label %[[OUTER_PRE:.*]]
+; CHECK:       [[OUTER_PRE]]:
+; CHECK-NEXT:    [[WIDE_P:%.*]] = zext i16 [[PCOUNT]] to i64
+; CHECK-NEXT:    br label %[[OUTER_HDR:.*]]
+; CHECK:       [[OUTER_EXIT:.*]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = fadd fast <2 x float> [[TMP13:%.*]], [[TMP19:%.*]]
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd fast <2 x float> [[TMP0]], [[TMP120:%.*]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd fast <2 x float> [[TMP1]], [[TMP12:%.*]]
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <2 x float> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP2]], %[[OUTER_EXIT]] ]
+; CHECK-NEXT:    store <2 x float> [[TMP3]], ptr [[OUT]], align 4
+; CHECK-NEXT:    ret void
+; CHECK:       [[OUTER_HDR]]:
+; CHECK-NEXT:    [[P:%.*]] = phi i64 [ 0, %[[OUTER_PRE]] ], [ [[P_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; CHECK-NEXT:    [[TMP4:%.*]] = phi <2 x float> [ zeroinitializer, %[[OUTER_PRE]] ], [ [[TMP120]], %[[OUTER_LATCH]] ]
+; CHECK-NEXT:    [[TMP5:%.*]] = phi <2 x float> [ zeroinitializer, %[[OUTER_PRE]] ], [ [[TMP12]], %[[OUTER_LATCH]] ]
+; CHECK-NEXT:    [[TMP6:%.*]] = phi <2 x float> [ zeroinitializer, %[[OUTER_PRE]] ], [ [[TMP13]], %[[OUTER_LATCH]] ]
+; CHECK-NEXT:    [[TMP7:%.*]] = phi <2 x float> [ zeroinitializer, %[[OUTER_PRE]] ], [ [[TMP19]], %[[OUTER_LATCH]] ]
+; CHECK-NEXT:    [[CNT_PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[COUNTS]], i64 [[P]]
+; CHECK-NEXT:    [[CNT:%.*]] = load i8, ptr [[CNT_PTR]], align 1
+; CHECK-NEXT:    [[CNT_I32:%.*]] = zext i8 [[CNT]] to i32
+; CHECK-NEXT:    [[SKIP:%.*]] = icmp eq i8 [[CNT]], 0
+; CHECK-NEXT:    br i1 [[SKIP]], label %[[OUTER_LATCH]], label %[[INNER_PRE:.*]]
+; CHECK:       [[INNER_PRE]]:
+; CHECK-NEXT:    [[WIDE_T:%.*]] = zext i8 [[CNT]] to i64
+; CHECK-NEXT:    [[TMP8:%.*]] = insertelement <2 x float> poison, float [[S0]], i64 0
+; CHECK-NEXT:    [[TMP9:%.*]] = insertelement <2 x float> [[TMP8]], float [[S1]], i64 1
+; CHECK-NEXT:    [[TMP121:%.*]] = shufflevector <2 x float> [[TMP9]], <2 x float> poison, <2 x i32> <i32 1, i32 0>
+; CHECK-NEXT:    br label %[[INNER:.*]]
+; CHECK:       [[INNER_EXIT:.*]]:
+; CHECK-NEXT:    [[MX0:%.*]] = tail call nnan ninf nsz float @llvm.maxnum.f32(float [[HI0:%.*]], float [[HI1:%.*]])
+; CHECK-NEXT:    [[MX1:%.*]] = tail call nnan ninf nsz float @llvm.maxnum.f32(float [[HI2:%.*]], float [[HI3:%.*]])
+; CHECK-NEXT:    [[TMP10:%.*]] = tail call nnan ninf nsz float @llvm.maxnum.f32(float [[MX0]], float [[MX1]])
+; CHECK-NEXT:    [[MN0:%.*]] = tail call nnan ninf nsz float @llvm.minnum.f32(float [[LO0:%.*]], float [[LO1:%.*]])
+; CHECK-NEXT:    [[MN1:%.*]] = tail call nnan ninf nsz float @llvm.minnum.f32(float [[LO2:%.*]], float [[LO3:%.*]])
+; CHECK-NEXT:    [[TMP11:%.*]] = tail call nnan ninf nsz float @llvm.minnum.f32(float [[MN0]], float [[MN1]])
+; CHECK-NEXT:    [[SPAN:%.*]] = fsub fast float [[TMP10]], [[TMP11]]
+; CHECK-NEXT:    br label %[[OUTER_LATCH]]
+; CHECK:       [[OUTER_LATCH]]:
+; CHECK-NEXT:    [[O_SPAN:%.*]] = phi float [ 0.000000e+00, %[[OUTER_HDR]] ], [ [[SPAN]], %[[INNER_EXIT]] ]
+; CHECK-NEXT:    [[TMP120]] = phi <2 x float> [ [[TMP4]], %[[OUTER_HDR]] ], [ [[TMP118:%.*]], %[[INNER_EXIT]] ]
+; CHECK-NEXT:    [[TMP12]] = phi <2 x float> [ [[TMP5]], %[[OUTER_HDR]] ], [ [[TMP119:%.*]], %[[INNER_EXIT]] ]
+; CHECK-NEXT:    [[TMP13]] = phi <2 x float> [ [[TMP6]], %[[OUTER_HDR]] ], [ [[TMP117:%.*]], %[[INNER_EXIT]] ]
+; CHECK-NEXT:    [[TMP19]] = phi <2 x float> [ [[TMP7]], %[[OUTER_HDR]] ], [ [[TMP116:%.*]], %[[INNER_EXIT]] ]
+; CHECK-NEXT:    [[SPAN_PTR:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
+; CHECK-NEXT:    store float [[O_SPAN]], ptr [[SPAN_PTR]], align 4
+; CHECK-NEXT:    [[P_NEXT]] = add nuw nsw i64 [[P]], 1
+; CHECK-NEXT:    [[OUTER_DONE:%.*]] = icmp eq i64 [[P_NEXT]], [[WIDE_P]]
+; CHECK-NEXT:    br i1 [[OUTER_DONE]], label %[[OUTER_EXIT]], label %[[OUTER_HDR]]
+; CHECK:       [[INNER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[INNER_PRE]] ], [ [[IV_NEXT:%.*]], %[[INNER]] ]
+; CHECK-NEXT:    [[L_LO0:%.*]] = phi float [ 1.000000e+10, %[[INNER_PRE]] ], [ [[LO0]], %[[INNER]] ]
+; CHECK-NEXT:    [[L_LO1:%.*]] = phi float [ 1.000000e+10, %[[INNER_PRE]] ], [ [[LO1]], %[[INNER]] ]
+; CHECK-NEXT:    [[L_LO2:%.*]] = phi float [ 1.000000e+10, %[[INNER_PRE]] ], [ [[LO2]], %[[INNER]] ]
+; CHECK-NEXT:    [[L_LO3:%.*]] = phi float [ 1.000000e+10, %[[INNER_PRE]] ], [ [[LO3]], %[[INNER]] ]
+; CHECK-NEXT:    [[L_HI0:%.*]] = phi float [ -1.000000e+10, %[[INNER_PRE]] ], [ [[HI0]], %[[INNER]] ]
+; CHECK-NEXT:    [[L_HI1:%.*]] = phi float [ -1.000000e+10, %[[INNER_PRE]] ], [ [[HI1]], %[[INNER]] ]
+; CHECK-NEXT:    [[L_HI2:%.*]] = phi float [ -1.000000e+10, %[[INNER_PRE]] ], [ [[HI2]], %[[INNER]] ]
+; CHECK-NEXT:    [[L_HI3:%.*]] = phi float [ -1.000000e+10, %[[INNER_PRE]] ], [ [[HI3]], %[[INNER]] ]
+; CHECK-NEXT:    [[TMP15:%.*]] = phi <2 x float> [ [[TMP4]], %[[INNER_PRE]] ], [ [[TMP118]], %[[INNER]] ]
+; CHECK-NEXT:    [[TMP16:%.*]] = phi <2 x float> [ [[TMP5]], %[[INNER_PRE]] ], [ [[TMP119]], %[[INNER]] ]
+; CHECK-NEXT:    [[TMP17:%.*]] = phi <2 x float> [ [[TMP6]], %[[INNER_PRE]] ], [ [[TMP117]], %[[INNER]] ]
+; CHECK-NEXT:    [[TMP18:%.*]] = phi <2 x float> [ [[TMP7]], %[[INNER_PRE]] ], [ [[TMP116]], %[[INNER]] ]
+; CHECK-NEXT:    [[TMP14:%.*]] = phi <2 x i64> [ <i64 4294967296, i64 12884901890>, %[[INNER_PRE]] ], [ [[TMP63:%.*]], %[[INNER]] ]
+; CHECK-NEXT:    [[IP0:%.*]] = getelementptr inbounds nuw i8, ptr [[IDXS]], i64 [[IV]]
+; CHECK-NEXT:    [[I0:%.*]] = load i8, ptr [[IP0]], align 1
+; CHECK-NEXT:    [[Z0:%.*]] = zext i8 [[I0]] to i64
+; CHECK-NEXT:    [[DP0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[DATA_R]], i64 [[Z0]]
+; CHECK-NEXT:    [[D0:%.*]] = load float, ptr [[DP0]], align 4
+; CHECK-NEXT:    [[IP1:%.*]] = getelementptr inbounds nuw i8, ptr [[IP0]], i64 1
+; CHECK-NEXT:    [[I1:%.*]] = load i8, ptr [[IP1]], align 1
+; CHECK-NEXT:    [[Z1:%.*]] = zext i8 [[I1]] to i64
+; CHECK-NEXT:    [[DP1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[DATA_R]], i64 [[Z1]]
+; CHECK-NEXT:    [[D1:%.*]] = load float, ptr [[DP1]], align 4
+; CHECK-NEXT:    [[IP2:%.*]] = getelementptr inbounds nuw i8, ptr [[IP0]], i64 2
+; CHECK-NEXT:    [[I2:%.*]] = load i8, ptr [[IP2]], align 1
+; CHECK-NEXT:    [[Z2:%.*]] = zext i8 [[I2]] to i64
+; CHECK-NEXT:    [[DP2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[DATA_R]], i64 [[Z2]]
+; CHECK-NEXT:    [[D2:%.*]] = load float, ptr [[DP2]], align 4
+; CHECK-NEXT:    [[IP3:%.*]] = getelementptr inbounds nuw i8, ptr [[IP0]], i64 3
+; CHECK-NEXT:    [[I3:%.*]] = load i8, ptr [[IP3]], align 1
+; CHECK-NEXT:    [[Z3:%.*]] = zext i8 [[I3]] to i64
+; CHECK-NEXT:    [[DP3:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[DATA_R]], i64 [[Z3]]
+; CHECK-NEXT:    [[D3:%.*]] = load float, ptr [[DP3]], align 4
+; CHECK-NEXT:    [[GP0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[DATA_G]], i64 [[Z0]]
+; CHECK-NEXT:    [[G0:%.*]] = load float, ptr [[GP0]], align 4
+; CHECK-NEXT:    [[GP1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[DATA_G]], i64 [[Z1]]
+; CHECK-NEXT:    [[G1:%.*]] = load float, ptr [[GP1]], align 4
+; CHECK-NEXT:    [[GP2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[DATA_G]], i64 [[Z2]]
+; CHECK-NEXT:    [[G2:%.*]] = load float, ptr [[GP2]], align 4
+; CHECK-NEXT:    [[GP3:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[DATA_G]], i64 [[Z3]]
+; CHECK-NEXT:    [[G3:%.*]] = load float, ptr [[GP3]], align 4
+; CHECK-NEXT:    [[UD0:%.*]] = fsub fast float [[A0]], [[D0]]
+; CHECK-NEXT:    [[UD1:%.*]] = fsub fast float [[A0]], [[D1]]
+; CHECK-NEXT:    [[UD2:%.*]] = fsub fast float [[A0]], [[D2]]
+; CHECK-NEXT:    [[UD3:%.*]] = fsub fast float [[A0]], [[D3]]
+; CHECK-NEXT:    [[UG_D0:%.*]] = fsub fast float [[A0]], [[G0]]
+; CHECK-NEXT:    [[UG_D1:%.*]] = fsub fast float [[A0]], [[G1]]
+; CHECK-NEXT:    [[UG_D2:%.*]] = fsub fast float [[A0]], [[G2]]
+; CHECK-NEXT:    [[UG_D3:%.*]] = fsub fast float [[A0]], [[G3]]
+; CHECK-NEXT:    [[TMP20:%.*]] = add <2 x i64> [[TMP14]], splat (i64 4)
+; CHECK-NEXT:    [[TMP21:%.*]] = and <2 x i64> [[TMP14]], splat (i64 -4294967296)
+; CHECK-NEXT:    [[TMP22:%.*]] = extractelement <2 x i64> [[TMP14]], i64 0
+; CHECK-NEXT:    [[LID0_HI:%.*]] = lshr i64 [[TMP22]], 32
+; CHECK-NEXT:    [[TMP23:%.*]] = extractelement <2 x i64> [[TMP14]], i64 1
+; CHECK-NEXT:    [[LANE2:%.*]] = trunc i64 [[TMP23]] to i32
+; CHECK-NEXT:    [[LID1_HI:%.*]] = lshr i64 [[TMP23]], 32
+; CHECK-NEXT:    [[LANE3:%.*]] = trunc nuw i64 [[LID1_HI]] to i32
+; CHECK-NEXT:    [[M2:%.*]] = icmp slt i32 [[LANE2]], [[CNT_I32]]
+; CHECK-NEXT:    [[M3:%.*]] = icmp slt i32 [[LANE3]], [[CNT_I32]]
+; CHECK-NEXT:    [[TMP24:%.*]] = insertelement <2 x float> poison, float [[D2]], i64 0
+; CHECK-NEXT:    [[TMP25:%.*]] = shufflevector <2 x float> [[TMP24]], <2 x float> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP26:%.*]] = fmul fast <2 x float> [[TMP25]], [[TMP9]]
+; CHECK-NEXT:    [[TMP27:%.*]] = insertelement <2 x float> poison, float [[G2]], i64 0
+; CHECK-NEXT:    [[TMP28:%.*]] = shufflevector <2 x float> [[TMP27]], <2 x float> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP29:%.*]] = fmul fast <2 x float> [[TMP28]], [[TMP121]]
+; CHECK-NEXT:    [[TMP30:%.*]] = fadd fast <2 x float> [[TMP26]], [[TMP29]]
+; CHECK-NEXT:    [[TMP31:%.*]] = extractelement <2 x float> [[TMP30]], i64 0
+; CHECK-NEXT:    [[LO2]] = tail call fast float @llvm.minnum.f32(float [[TMP31]], float [[L_LO2]])
+; CHECK-NEXT:    [[TMP32:%.*]] = insertelement <2 x float> poison, float [[D3]], i64 0
+; CHECK-NEXT:    [[TMP33:%.*]] = shufflevector <2 x float> [[TMP32]], <2 x float> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP34:%.*]] = fmul fast <2 x float> [[TMP33]], [[TMP9]]
+; CHECK-NEXT:    [[TMP35:%.*]] = insertelement <2 x float> poison, float [[G3]], i64 0
+; CHECK-NEXT:    [[TMP36:%.*]] = shufflevector <2 x float> [[TMP35]], <2 x float> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP37:%.*]] = fmul fast <2 x float> [[TMP36]], [[TMP121]]
+; CHECK-NEXT:    [[TMP38:%.*]] = fadd fast <2 x float> [[TMP34]], [[TMP37]]
+; CHECK-NEXT:    [[TMP39:%.*]] = extractelement <2 x float> [[TMP38]], i64 0
+; CHECK-NEXT:    [[LO3]] = tail call fast float @llvm.minnum.f32(float [[TMP39]], float [[L_LO3]])
+; CHECK-NEXT:    [[HI2]] = tail call fast float @llvm.maxnum.f32(float [[TMP31]], float [[L_HI2]])
+; CHECK-NEXT:    [[HI3]] = tail call fast float @llvm.maxnum.f32(float [[TMP39]], float [[L_HI3]])
+; CHECK-NEXT:    [[TMP40:%.*]] = insertelement <2 x float> [[TMP25]], float [[UD2]], i64 0
+; CHECK-NEXT:    [[TMP41:%.*]] = fadd fast <2 x float> [[TMP30]], [[TMP40]]
+; CHECK-NEXT:    [[TMP42:%.*]] = fsub fast <2 x float> [[TMP30]], [[TMP40]]
+; CHECK-NEXT:    [[TMP43:%.*]] = shufflevector <2 x float> [[TMP41]], <2 x float> [[TMP42]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP44:%.*]] = fmul fast <2 x float> [[TMP43]], [[TMP43]]
+; CHECK-NEXT:    [[TMP45:%.*]] = insertelement <2 x float> poison, float [[UG_D2]], i64 0
+; CHECK-NEXT:    [[TMP46:%.*]] = insertelement <2 x float> [[TMP45]], float [[G2]], i64 1
+; CHECK-NEXT:    [[TMP47:%.*]] = fadd fast <2 x float> [[TMP30]], [[TMP46]]
+; CHECK-NEXT:    [[TMP48:%.*]] = fsub fast <2 x float> [[TMP30]], [[TMP46]]
+; CHECK-NEXT:    [[TMP49:%.*]] = shufflevector <2 x float> [[TMP47]], <2 x float> [[TMP48]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP50:%.*]] = fmul fast <2 x float> [[TMP49]], [[TMP49]]
+; CHECK-NEXT:    [[TMP51:%.*]] = fadd fast <2 x float> [[TMP44]], [[TMP50]]
+; CHECK-NEXT:    [[TMP52:%.*]] = insertelement <2 x i1> poison, i1 [[M2]], i64 0
+; CHECK-NEXT:    [[TMP53:%.*]] = shufflevector <2 x i1> [[TMP52]], <2 x i1> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP54:%.*]] = select <2 x i1> [[TMP53]], <2 x float> [[TMP51]], <2 x float> zeroinitializer
+; CHECK-NEXT:    [[TMP55:%.*]] = insertelement <2 x float> [[TMP33]], float [[UD3]], i64 0
+; CHECK-NEXT:    [[TMP56:%.*]] = fadd fast <2 x float> [[TMP38]], [[TMP55]]
+; CHECK-NEXT:    [[TMP57:%.*]] = fsub fast <2 x float> [[TMP38]], [[TMP55]]
+; CHECK-NEXT:    [[TMP58:%.*]] = shufflevector <2 x float> [[TMP56]], <2 x float> [[TMP57]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP59:%.*]] = fmul fast <2 x float> [[TMP58]], [[TMP58]]
+; CHECK-NEXT:    [[TMP60:%.*]] = insertelement <2 x float> poison, float [[UG_D3]], i64 0
+; CHECK-NEXT:    [[TMP122:%.*]] = insertelement <2 x float> [[TMP60]], float [[G3]], i64 1
+; CHECK-NEXT:    [[TMP123:%.*]] = fadd fast <2 x float> [[TMP38]], [[TMP122]]
+; CHECK-NEXT:    [[TMP124:%.*]] = fsub fast <2 x float> [[TMP38]], [[TMP122]]
+; CHECK-NEXT:    [[TMP64:%.*]] = shufflevector <2 x float> [[TMP123]], <2 x float> [[TMP124]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP65:%.*]] = fmul fast <2 x float> [[TMP64]], [[TMP64]]
+; CHECK-NEXT:    [[TMP66:%.*]] = fadd fast <2 x float> [[TMP59]], [[TMP65]]
+; CHECK-NEXT:    [[TMP67:%.*]] = insertelement <2 x i1> poison, i1 [[M3]], i64 0
+; CHECK-NEXT:    [[TMP68:%.*]] = shufflevector <2 x i1> [[TMP67]], <2 x i1> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP69:%.*]] = select <2 x i1> [[TMP68]], <2 x float> [[TMP66]], <2 x float> zeroinitializer
+; CHECK-NEXT:    [[TMP70:%.*]] = insertelement <2 x float> poison, float [[D0]], i64 0
+; CHECK-NEXT:    [[TMP71:%.*]] = shufflevector <2 x float> [[TMP70]], <2 x float> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP72:%.*]] = fmul fast <2 x float> [[TMP71]], [[TMP9]]
+; CHECK-NEXT:    [[TMP73:%.*]] = insertelement <2 x float> poison, float [[D1]], i64 0
+; CHECK-NEXT:    [[TMP74:%.*]] = shufflevector <2 x float> [[TMP73]], <2 x float> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP75:%.*]] = fmul fast <2 x float> [[TMP74]], [[TMP9]]
+; CHECK-NEXT:    [[TMP76:%.*]] = insertelement <2 x float> poison, float [[G0]], i64 0
+; CHECK-NEXT:    [[TMP77:%.*]] = shufflevector <2 x float> [[TMP76]], <2 x float> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP78:%.*]] = fmul fast <2 x float> [[TMP77]], [[TMP121]]
+; CHECK-NEXT:    [[TMP79:%.*]] = insertelement <2 x float> poison, float [[G1]], i64 0
+; CHECK-NEXT:    [[TMP80:%.*]] = shufflevector <2 x float> [[TMP79]], <2 x float> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP81:%.*]] = fmul fast <2 x float> [[TMP80]], [[TMP121]]
+; CHECK-NEXT:    [[LANE0:%.*]] = trunc i64 [[TMP22]] to i32
+; CHECK-NEXT:    [[LANE1:%.*]] = trunc nuw i64 [[LID0_HI]] to i32
+; CHECK-NEXT:    [[M0:%.*]] = icmp slt i32 [[LANE0]], [[CNT_I32]]
+; CHECK-NEXT:    [[M1:%.*]] = icmp slt i32 [[LANE1]], [[CNT_I32]]
+; CHECK-NEXT:    [[TMP82:%.*]] = fadd fast <2 x float> [[TMP72]], [[TMP78]]
+; CHECK-NEXT:    [[TMP83:%.*]] = extractelement <2 x float> [[TMP82]], i64 0
+; CHECK-NEXT:    [[LO0]] = tail call fast float @llvm.minnum.f32(float [[TMP83]], float [[L_LO0]])
+; CHECK-NEXT:    [[TMP84:%.*]] = fadd fast <2 x float> [[TMP75]], [[TMP81]]
+; CHECK-NEXT:    [[TMP85:%.*]] = extractelement <2 x float> [[TMP84]], i64 0
+; CHECK-NEXT:    [[LO1]] = tail call fast float @llvm.minnum.f32(float [[TMP85]], float [[L_LO1]])
+; CHECK-NEXT:    [[HI0]] = tail call fast float @llvm.maxnum.f32(float [[TMP83]], float [[L_HI0]])
+; CHECK-NEXT:    [[HI1]] = tail call fast float @llvm.maxnum.f32(float [[TMP85]], float [[L_HI1]])
+; CHECK-NEXT:    [[TMP86:%.*]] = insertelement <2 x float> [[TMP71]], float [[UD0]], i64 0
+; CHECK-NEXT:    [[TMP87:%.*]] = fadd fast <2 x float> [[TMP82]], [[TMP86]]
+; CHECK-NEXT:    [[TMP88:%.*]] = fsub fast <2 x float> [[TMP82]], [[TMP86]]
+; CHECK-NEXT:    [[TMP89:%.*]] = shufflevector <2 x float> [[TMP87]], <2 x float> [[TMP88]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP90:%.*]] = fmul fast <2 x float> [[TMP89]], [[TMP89]]
+; CHECK-NEXT:    [[TMP91:%.*]] = insertelement <2 x float> poison, float [[UG_D0]], i64 0
+; CHECK-NEXT:    [[TMP92:%.*]] = insertelement <2 x float> [[TMP91]], float [[G0]], i64 1
+; CHECK-NEXT:    [[TMP93:%.*]] = fadd fast <2 x float> [[TMP82]], [[TMP92]]
+; CHECK-NEXT:    [[TMP94:%.*]] = fsub fast <2 x float> [[TMP82]], [[TMP92]]
+; CHECK-NEXT:    [[TMP95:%.*]] = shufflevector <2 x float> [[TMP93]], <2 x float> [[TMP94]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP96:%.*]] = fmul fast <2 x float> [[TMP95]], [[TMP95]]
+; CHECK-NEXT:    [[TMP97:%.*]] = fadd fast <2 x float> [[TMP90]], [[TMP96]]
+; CHECK-NEXT:    [[TMP98:%.*]] = insertelement <2 x i1> poison, i1 [[M0]], i64 0
+; CHECK-NEXT:    [[TMP99:%.*]] = shufflevector <2 x i1> [[TMP98]], <2 x i1> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP100:%.*]] = select <2 x i1> [[TMP99]], <2 x float> [[TMP97]], <2 x float> zeroinitializer
+; CHECK-NEXT:    [[TMP101:%.*]] = insertelement <2 x float> [[TMP74]], float [[UD1]], i64 0
+; CHECK-NEXT:    [[TMP102:%.*]] = fadd fast <2 x float> [[TMP84]], [[TMP101]]
+; CHECK-NEXT:    [[TMP103:%.*]] = fsub fast <2 x float> [[TMP84]], [[TMP101]]
+; CHECK-NEXT:    [[TMP104:%.*]] = shufflevector <2 x float> [[TMP102]], <2 x float> [[TMP103]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP105:%.*]] = fmul fast <2 x float> [[TMP104]], [[TMP104]]
+; CHECK-NEXT:    [[TMP106:%.*]] = insertelement <2 x float> poison, float [[UG_D1]], i64 0
+; CHECK-NEXT:    [[TMP107:%.*]] = insertelement <2 x float> [[TMP106]], float [[G1]], i64 1
+; CHECK-NEXT:    [[TMP108:%.*]] = fadd fast <2 x float> [[TMP84]], [[TMP107]]
+; CHECK-NEXT:    [[TMP109:%.*]] = fsub fast <2 x float> [[TMP84]], [[TMP107]]
+; CHECK-NEXT:    [[TMP110:%.*]] = shufflevector <2 x float> [[TMP108]], <2 x float> [[TMP109]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP111:%.*]] = fmul fast <2 x float> [[TMP110]], [[TMP110]]
+; CHECK-NEXT:    [[TMP112:%.*]] = fadd fast <2 x float> [[TMP105]], [[TMP111]]
+; CHECK-NEXT:    [[TMP113:%.*]] = insertelement <2 x i1> poison, i1 [[M1]], i64 0
+; CHECK-NEXT:    [[TMP114:%.*]] = shufflevector <2 x i1> [[TMP113]], <2 x i1> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP115:%.*]] = select <2 x i1> [[TMP114]], <2 x float> [[TMP112]], <2 x float> zeroinitializer
+; CHECK-NEXT:    [[TMP116]] = fadd fast <2 x float> [[TMP100]], [[TMP18]]
+; CHECK-NEXT:    [[TMP117]] = fadd fast <2 x float> [[TMP115]], [[TMP17]]
+; CHECK-NEXT:    [[TMP118]] = fadd fast <2 x float> [[TMP54]], [[TMP15]]
+; CHECK-NEXT:    [[TMP119]] = fadd fast <2 x float> [[TMP69]], [[TMP16]]
+; CHECK-NEXT:    [[TMP61:%.*]] = add <2 x i64> [[TMP21]], splat (i64 17179869184)
+; CHECK-NEXT:    [[TMP62:%.*]] = and <2 x i64> [[TMP20]], splat (i64 4294967295)
+; CHECK-NEXT:    [[TMP63]] = or disjoint <2 x i64> [[TMP61]], [[TMP62]]
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
+; CHECK-NEXT:    [[INNER_CONT:%.*]] = icmp samesign ult i64 [[IV_NEXT]], [[WIDE_T]]
+; CHECK-NEXT:    br i1 [[INNER_CONT]], label %[[INNER]], label %[[INNER_EXIT]]
+;
+entry:
+  %cmp0 = icmp eq i16 %pcount, 0
+  br i1 %cmp0, label %exit, label %outer.pre
+
+outer.pre:
+  %wide.p = zext i16 %pcount to i64
+  br label %outer.hdr
+
+outer.exit:
+  %r0.1 = fadd fast float %o.u1, %o.u0
+  %r0.2 = fadd fast float %r0.1, %o.u2
+  %r0.3 = fadd fast float %r0.2, %o.u3
+  %r1.1 = fadd fast float %o.s1, %o.s0
+  %r1.2 = fadd fast float %r1.1, %o.s2
+  %r1.3 = fadd fast float %r1.2, %o.s3
+  br label %exit
+
+exit:
+  %res0 = phi float [ 0.000000e+00, %entry ], [ %r0.3, %outer.exit ]
+  %res1 = phi float [ 0.000000e+00, %entry ], [ %r1.3, %outer.exit ]
+  store float %res0, ptr %out, align 4
+  %out1 = getelementptr inbounds nuw i8, ptr %out, i64 4
+  store float %res1, ptr %out1, align 4
+  ret void
+
+outer.hdr:
+  %p = phi i64 [ 0, %outer.pre ], [ %p.next, %outer.latch ]
+  %pu0 = phi float [ 0.000000e+00, %outer.pre ], [ %o.u0, %outer.latch ]
+  %pu1 = phi float [ 0.000000e+00, %outer.pre ], [ %o.u1, %outer.latch ]
+  %pu2 = phi float [ 0.000000e+00, %outer.pre ], [ %o.u2, %outer.latch ]
+  %pu3 = phi float [ 0.000000e+00, %outer.pre ], [ %o.u3, %outer.latch ]
+  %ps0 = phi float [ 0.000000e+00, %outer.pre ], [ %o.s0, %outer.latch ]
+  %ps1 = phi float [ 0.000000e+00, %outer.pre ], [ %o.s1, %outer.latch ]
+  %ps2 = phi float [ 0.000000e+00, %outer.pre ], [ %o.s2, %outer.latch ]
+  %ps3 = phi float [ 0.000000e+00, %outer.pre ], [ %o.s3, %outer.latch ]
+  %cnt.ptr = getelementptr inbounds nuw i8, ptr %counts, i64 %p
+  %cnt = load i8, ptr %cnt.ptr, align 1
+  %cnt.i32 = zext i8 %cnt to i32
+  %skip = icmp eq i8 %cnt, 0
+  br i1 %skip, label %outer.latch, label %inner.pre
+
+inner.pre:
+  %wide.t = zext i8 %cnt to i64
+  br label %inner
+
+inner.exit:
+  %mx0 = tail call nnan ninf nsz float @llvm.maxnum.f32(float %hi0, float %hi1)
+  %mx1 = tail call nnan ninf nsz float @llvm.maxnum.f32(float %hi2, float %hi3)
+  %mx = tail call nnan ninf nsz float @llvm.maxnum.f32(float %mx0, float %mx1)
+  %mn0 = tail call nnan ninf nsz float @llvm.minnum.f32(float %lo0, float %lo1)
+  %mn1 = tail call nnan ninf nsz float @llvm.minnum.f32(float %lo2, float %lo3)
+  %mn = tail call nnan ninf nsz float @llvm.minnum.f32(float %mn0, float %mn1)
+  %span = fsub fast float %mx, %mn
+  br label %outer.latch
+
+outer.latch:
+  %o.u0 = phi float [ %pu0, %outer.hdr ], [ %u.next0, %inner.exit ]
+  %o.u1 = phi float [ %pu1, %outer.hdr ], [ %u.next1, %inner.exit ]
+  %o.u2 = phi float [ %pu2, %outer.hdr ], [ %u.next2, %inner.exit ]
+  %o.u3 = phi float [ %pu3, %outer.hdr ], [ %u.next3, %inner.exit ]
+  %o.s0 = phi float [ %ps0, %outer.hdr ], [ %s.next0, %inner.exit ]
+  %o.s1 = phi float [ %ps1, %outer.hdr ], [ %s.next1, %inner.exit ]
+  %o.s2 = phi float [ %ps2, %outer.hdr ], [ %s.next2, %inner.exit ]
+  %o.s3 = phi float [ %ps3, %outer.hdr ], [ %s.next3, %inner.exit ]
+  %o.span = phi float [ 0.000000e+00, %outer.hdr ], [ %span, %inner.exit ]
+  %span.ptr = getelementptr inbounds nuw float, ptr %out, i64 2
+  store float %o.span, ptr %span.ptr, align 4
+  %p.next = add nuw nsw i64 %p, 1
+  %outer.done = icmp eq i64 %p.next, %wide.p
+  br i1 %outer.done, label %outer.exit, label %outer.hdr
+
+inner:
+  %iv = phi i64 [ 0, %inner.pre ], [ %iv.next, %inner ]
+  %iu0 = phi float [ %pu0, %inner.pre ], [ %u.next0, %inner ]
+  %iu1 = phi float [ %pu1, %inner.pre ], [ %u.next1, %inner ]
+  %iu2 = phi float [ %pu2, %inner.pre ], [ %u.next2, %inner ]
+  %iu3 = phi float [ %pu3, %inner.pre ], [ %u.next3, %inner ]
+  %is0 = phi float [ %ps0, %inner.pre ], [ %s.next0, %inner ]
+  %is1 = phi float [ %ps1, %inner.pre ], [ %s.next1, %inner ]
+  %is2 = phi float [ %ps2, %inner.pre ], [ %s.next2, %inner ]
+  %is3 = phi float [ %ps3, %inner.pre ], [ %s.next3, %inner ]
+  %lid0 = phi i64 [ 4294967296, %inner.pre ], [ %lid0.next, %inner ]
+  %lid1 = phi i64 [ 12884901890, %inner.pre ], [ %lid1.next, %inner ]
+  %l.lo0 = phi float [ 1.000000e+10, %inner.pre ], [ %lo0, %inner ]
+  %l.lo1 = phi float [ 1.000000e+10, %inner.pre ], [ %lo1, %inner ]
+  %l.lo2 = phi float [ 1.000000e+10, %inner.pre ], [ %lo2, %inner ]
+  %l.lo3 = phi float [ 1.000000e+10, %inner.pre ], [ %lo3, %inner ]
+  %l.hi0 = phi float [ -1.000000e+10, %inner.pre ], [ %hi0, %inner ]
+  %l.hi1 = phi float [ -1.000000e+10, %inner.pre ], [ %hi1, %inner ]
+  %l.hi2 = phi float [ -1.000000e+10, %inner.pre ], [ %hi2, %inner ]
+  %l.hi3 = phi float [ -1.000000e+10, %inner.pre ], [ %hi3, %inner ]
+  %lane0 = trunc i64 %lid0 to i32
+  %lid0.hi = lshr i64 %lid0, 32
+  %lane1 = trunc nuw i64 %lid0.hi to i32
+  %lane2 = trunc i64 %lid1 to i32
+  %lid1.hi = lshr i64 %lid1, 32
+  %lane3 = trunc nuw i64 %lid1.hi to i32
+  %m0 = icmp slt i32 %lane0, %cnt.i32
+  %m1 = icmp slt i32 %lane1, %cnt.i32
+  %m2 = icmp slt i32 %lane2, %cnt.i32
+  %m3 = icmp slt i32 %lane3, %cnt.i32
+  %ip0 = getelementptr inbounds nuw i8, ptr %idxs, i64 %iv
+  %i0 = load i8, ptr %ip0, align 1
+  %z0 = zext i8 %i0 to i64
+  %dp0 = getelementptr inbounds nuw [4 x i8], ptr %data_r, i64 %z0
+  %d0 = load float, ptr %dp0, align 4
+  %ip1 = getelementptr inbounds nuw i8, ptr %ip0, i64 1
+  %i1 = load i8, ptr %ip1, align 1
+  %z1 = zext i8 %i1 to i64
+  %dp1 = getelementptr inbounds nuw [4 x i8], ptr %data_r, i64 %z1
+  %d1 = load float, ptr %dp1, align 4
+  %ip2 = getelementptr inbounds nuw i8, ptr %ip0, i64 2
+  %i2 = load i8, ptr %ip2, align 1
+  %z2 = zext i8 %i2 to i64
+  %dp2 = getelementptr inbounds nuw [4 x i8], ptr %data_r, i64 %z2
+  %d2 = load float, ptr %dp2, align 4
+  %ip3 = getelementptr inbounds nuw i8, ptr %ip0, i64 3
+  %i3 = load i8, ptr %ip3, align 1
+  %z3 = zext i8 %i3 to i64
+  %dp3 = getelementptr inbounds nuw [4 x i8], ptr %data_r, i64 %z3
+  %d3 = load float, ptr %dp3, align 4
+  %gp0 = getelementptr inbounds nuw [4 x i8], ptr %data_g, i64 %z0
+  %g0 = load float, ptr %gp0, align 4
+  %gp1 = getelementptr inbounds nuw [4 x i8], ptr %data_g, i64 %z1
+  %g1 = load float, ptr %gp1, align 4
+  %gp2 = getelementptr inbounds nuw [4 x i8], ptr %data_g, i64 %z2
+  %g2 = load float, ptr %gp2, align 4
+  %gp3 = getelementptr inbounds nuw [4 x i8], ptr %data_g, i64 %z3
+  %g3 = load float, ptr %gp3, align 4
+  %up0 = fmul fast float %d0, %s0
+  %up1 = fmul fast float %d1, %s0
+  %up2 = fmul fast float %d2, %s0
+  %up3 = fmul fast float %d3, %s0
+  %ug0 = fmul fast float %g0, %s1
+  %ug1 = fmul fast float %g1, %s1
+  %ug2 = fmul fast float %g2, %s1
+  %ug3 = fmul fast float %g3, %s1
+  %ut0 = fadd fast float %up0, %ug0
+  %ut1 = fadd fast float %up1, %ug1
+  %ut2 = fadd fast float %up2, %ug2
+  %ut3 = fadd fast float %up3, %ug3
+  %lo0 = tail call fast float @llvm.minnum.f32(float %ut0, float %l.lo0)
+  %lo1 = tail call fast float @llvm.minnum.f32(float %ut1, float %l.lo1)
+  %lo2 = tail call fast float @llvm.minnum.f32(float %ut2, float %l.lo2)
+  %lo3 = tail call fast float @llvm.minnum.f32(float %ut3, float %l.lo3)
+  %hi0 = tail call fast float @llvm.maxnum.f32(float %ut0, float %l.hi0)
+  %hi1 = tail call fast float @llvm.maxnum.f32(float %ut1, float %l.hi1)
+  %hi2 = tail call fast float @llvm.maxnum.f32(float %ut2, float %l.hi2)
+  %hi3 = tail call fast float @llvm.maxnum.f32(float %ut3, float %l.hi3)
+  %ud0 = fsub fast float %a0, %d0
+  %ud1 = fsub fast float %a0, %d1
+  %ud2 = fsub fast float %a0, %d2
+  %ud3 = fsub fast float %a0, %d3
+  %ue0 = fadd fast float %ut0, %ud0
+  %ue1 = fadd fast float %ut1, %ud1
+  %ue2 = fadd fast float %ut2, %ud2
+  %ue3 = fadd fast float %ut3, %ud3
+  %usq0 = fmul fast float %ue0, %ue0
+  %usq1 = fmul fast float %ue1, %ue1
+  %usq2 = fmul fast float %ue2, %ue2
+  %usq3 = fmul fast float %ue3, %ue3
+  %ug_d0 = fsub fast float %a0, %g0
+  %ug_d1 = fsub fast float %a0, %g1
+  %ug_d2 = fsub fast float %a0, %g2
+  %ug_d3 = fsub fast float %a0, %g3
+  %ug_e0 = fadd fast float %ut0, %ug_d0
+  %ug_e1 = fadd fast float %ut1, %ug_d1
+  %ug_e2 = fadd fast float %ut2, %ug_d2
+  %ug_e3 = fadd fast float %ut3, %ug_d3
+  %ug_sq0 = fmul fast float %ug_e0, %ug_e0
+  %ug_sq1 = fmul fast float %ug_e1, %ug_e1
+  %ug_sq2 = fmul fast float %ug_e2, %ug_e2
+  %ug_sq3 = fmul fast float %ug_e3, %ug_e3
+  %usum0 = fadd fast float %usq0, %ug_sq0
+  %usum1 = fadd fast float %usq1, %ug_sq1
+  %usum2 = fadd fast float %usq2, %ug_sq2
+  %usum3 = fadd fast float %usq3, %ug_sq3
+  %usel0 = select fast i1 %m0, float %usum0, float 0.000000e+00
+  %usel1 = select fast i1 %m1, float %usum1, float 0.000000e+00
+  %usel2 = select fast i1 %m2, float %usum2, float 0.000000e+00
+  %usel3 = select fast i1 %m3, float %usum3, float 0.000000e+00
+  %u.next0 = fadd fast float %usel0, %iu0
+  %u.next1 = fadd fast float %usel1, %iu1
+  %u.next2 = fadd fast float %usel2, %iu2
+  %u.next3 = fadd fast float %usel3, %iu3
+  %sp0 = fmul fast float %d0, %s1
+  %sp1 = fmul fast float %d1, %s1
+  %sp2 = fmul fast float %d2, %s1
+  %sp3 = fmul fast float %d3, %s1
+  %sg0 = fmul fast float %g0, %s0
+  %sg1 = fmul fast float %g1, %s0
+  %sg2 = fmul fast float %g2, %s0
+  %sg3 = fmul fast float %g3, %s0
+  %st0 = fadd fast float %sp0, %sg0
+  %st1 = fadd fast float %sp1, %sg1
+  %st2 = fadd fast float %sp2, %sg2
+  %st3 = fadd fast float %sp3, %sg3
+  %se0 = fsub fast float %st0, %d0
+  %se1 = fsub fast float %st1, %d1
+  %se2 = fsub fast float %st2, %d2
+  %se3 = fsub fast float %st3, %d3
+  %ssq0 = fmul fast float %se0, %se0
+  %ssq1 = fmul fast float %se1, %se1
+  %ssq2 = fmul fast float %se2, %se2
+  %ssq3 = fmul fast float %se3, %se3
+  %sg_e0 = fsub fast float %st0, %g0
+  %sg_e1 = fsub fast float %st1, %g1
+  %sg_e2 = fsub fast float %st2, %g2
+  %sg_e3 = fsub fast float %st3, %g3
+  %sg_sq0 = fmul fast float %sg_e0, %sg_e0
+  %sg_sq1 = fmul fast float %sg_e1, %sg_e1
+  %sg_sq2 = fmul fast float %sg_e2, %sg_e2
+  %sg_sq3 = fmul fast float %sg_e3, %sg_e3
+  %ssum0 = fadd fast float %ssq0, %sg_sq0
+  %ssum1 = fadd fast float %ssq1, %sg_sq1
+  %ssum2 = fadd fast float %ssq2, %sg_sq2
+  %ssum3 = fadd fast float %ssq3, %sg_sq3
+  %ssel0 = select fast i1 %m0, float %ssum0, float 0.000000e+00
+  %ssel1 = select fast i1 %m1, float %ssum1, float 0.000000e+00
+  %ssel2 = select fast i1 %m2, float %ssum2, float 0.000000e+00
+  %ssel3 = select fast i1 %m3, float %ssum3, float 0.000000e+00
+  %s.next0 = fadd fast float %ssel0, %is0
+  %s.next1 = fadd fast float %ssel1, %is1
+  %s.next2 = fadd fast float %ssel2, %is2
+  %s.next3 = fadd fast float %ssel3, %is3
+  %lid0.a = add i64 %lid0, 4
+  %lid0.m = and i64 %lid0, -4294967296
+  %lid0.h = add i64 %lid0.m, 17179869184
+  %lid0.l = and i64 %lid0.a, 4294967295
+  %lid0.next = or disjoint i64 %lid0.h, %lid0.l
+  %lid1.a = add i64 %lid1, 4
+  %lid1.m = and i64 %lid1, -4294967296
+  %lid1.h = add i64 %lid1.m, 17179869184
+  %lid1.l = and i64 %lid1.a, 4294967295
+  %lid1.next = or disjoint i64 %lid1.h, %lid1.l
+  %iv.next = add nuw nsw i64 %iv, 4
+  %inner.cont = icmp samesign ult i64 %iv.next, %wide.t
+  br i1 %inner.cont, label %inner, label %inner.exit
+}
+
+; When reduced loop accumulators feed a same-trip-count consumer loop whose
+; exit has LCSSA PHIs, the consumer tree must not transpose the producer loop.
+
+define void @consumer_loop_lcssa_accumulators(ptr %x, ptr %y, ptr %e0, ptr %e1, i32 %n, ptr %o0, ptr %o1) {
+;
+; CHECK-LABEL: define void @consumer_loop_lcssa_accumulators(
+; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]], ptr [[E0:%.*]], ptr [[E1:%.*]], i32 [[N:%.*]], ptr [[O0:%.*]], ptr [[O1:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[CMP0:%.*]] = icmp sgt i32 [[N]], 0
+; CHECK-NEXT:    br i1 [[CMP0]], label %[[FOR_PRE:.*]], label %[[MID:.*]]
+; CHECK:       [[FOR_PRE]]:
+; CHECK-NEXT:    [[WIDE_N:%.*]] = zext nneg i32 [[N]] to i64
+; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
+; CHECK:       [[FOR_EXIT:.*]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <2 x float> [ [[TMP19:%.*]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP1:%.*]] = phi <2 x float> [ [[TMP21:%.*]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi <2 x float> [ [[TMP23:%.*]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <2 x float> [ [[TMP25:%.*]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP4:%.*]] = fadd fast <2 x float> [[TMP0]], [[TMP1]]
+; CHECK-NEXT:    [[TMP5:%.*]] = fadd fast <2 x float> [[TMP4]], [[TMP2]]
+; CHECK-NEXT:    [[TMP6:%.*]] = fadd fast <2 x float> [[TMP5]], [[TMP3]]
+; CHECK-NEXT:    br label %[[MID]]
+; CHECK:       [[MID]]:
+; CHECK-NEXT:    [[TMP7:%.*]] = phi <2 x float> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP6]], %[[FOR_EXIT]] ]
+; CHECK-NEXT:    [[TC:%.*]] = zext i32 [[N]] to i64
+; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <2 x float> [[TMP7]], i64 0
+; CHECK-NEXT:    [[TMP9:%.*]] = extractelement <2 x float> [[TMP7]], i64 1
+; CHECK-NEXT:    br label %[[POST:.*]]
+; CHECK:       [[POST]]:
+; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[MID]] ], [ [[J_NEXT:%.*]], %[[POST]] ]
+; CHECK-NEXT:    [[U_ACC:%.*]] = phi float [ [[TMP8]], %[[MID]] ], [ [[U_NEXT:%.*]], %[[POST]] ]
+; CHECK-NEXT:    [[S_ACC:%.*]] = phi float [ [[TMP9]], %[[MID]] ], [ [[S_NEXT:%.*]], %[[POST]] ]
+; CHECK-NEXT:    [[PE0:%.*]] = getelementptr inbounds float, ptr [[E0]], i64 [[J]]
+; CHECK-NEXT:    [[VE0:%.*]] = load float, ptr [[PE0]], align 4
+; CHECK-NEXT:    [[PE1:%.*]] = getelementptr inbounds float, ptr [[E1]], i64 [[J]]
+; CHECK-NEXT:    [[VE1:%.*]] = load float, ptr [[PE1]], align 4
+; CHECK-NEXT:    [[U_NEXT]] = fadd fast float [[U_ACC]], [[VE0]]
+; CHECK-NEXT:    [[S_NEXT]] = fadd fast float [[S_ACC]], [[VE1]]
+; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 4
+; CHECK-NEXT:    [[POST_DONE:%.*]] = icmp samesign ult i64 [[J_NEXT]], [[TC]]
+; CHECK-NEXT:    br i1 [[POST_DONE]], label %[[POST]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[U_OUT:%.*]] = phi float [ [[U_NEXT]], %[[POST]] ]
+; CHECK-NEXT:    [[S_OUT:%.*]] = phi float [ [[S_NEXT]], %[[POST]] ]
+; CHECK-NEXT:    store float [[U_OUT]], ptr [[O0]], align 4
+; CHECK-NEXT:    store float [[S_OUT]], ptr [[O1]], align 4
+; CHECK-NEXT:    ret void
+; CHECK:       [[FOR_BODY]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[FOR_PRE]] ], [ [[IV_NEXT:%.*]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP10:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_PRE]] ], [ [[TMP19]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP11:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_PRE]] ], [ [[TMP21]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP12:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_PRE]] ], [ [[TMP23]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP13:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_PRE]] ], [ [[TMP25]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[I2:%.*]] = or disjoint i64 [[IV]], 2
+; CHECK-NEXT:    [[PX0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[X]], i64 [[IV]]
+; CHECK-NEXT:    [[PX2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[X]], i64 [[I2]]
+; CHECK-NEXT:    [[PY0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Y]], i64 [[IV]]
+; CHECK-NEXT:    [[PY2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Y]], i64 [[I2]]
+; CHECK-NEXT:    [[TMP14:%.*]] = load <2 x float>, ptr [[PX0]], align 4
+; CHECK-NEXT:    [[TMP15:%.*]] = load <2 x float>, ptr [[PX2]], align 4
+; CHECK-NEXT:    [[TMP16:%.*]] = load <2 x float>, ptr [[PY0]], align 4
+; CHECK-NEXT:    [[TMP17:%.*]] = load <2 x float>, ptr [[PY2]], align 4
+; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <2 x float> [[TMP14]], <2 x float> [[TMP16]], <2 x i32> <i32 0, i32 2>
+; CHECK-NEXT:    [[TMP19]] = fadd fast <2 x float> [[TMP18]], [[TMP10]]
+; CHECK-NEXT:    [[TMP20:%.*]] = shufflevector <2 x float> [[TMP14]], <2 x float> [[TMP16]], <2 x i32> <i32 1, i32 3>
+; CHECK-NEXT:    [[TMP21]] = fadd fast <2 x float> [[TMP20]], [[TMP11]]
+; CHECK-NEXT:    [[TMP22:%.*]] = shufflevector <2 x float> [[TMP15]], <2 x float> [[TMP17]], <2 x i32> <i32 0, i32 2>
+; CHECK-NEXT:    [[TMP23]] = fadd fast <2 x float> [[TMP22]], [[TMP12]]
+; CHECK-NEXT:    [[TMP24:%.*]] = shufflevector <2 x float> [[TMP15]], <2 x float> [[TMP17]], <2 x i32> <i32 1, i32 3>
+; CHECK-NEXT:    [[TMP25]] = fadd fast <2 x float> [[TMP24]], [[TMP13]]
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
+; CHECK-NEXT:    [[CONT:%.*]] = icmp samesign ult i64 [[IV_NEXT]], [[WIDE_N]]
+; CHECK-NEXT:    br i1 [[CONT]], label %[[FOR_BODY]], label %[[FOR_EXIT]]
+;
+entry:
+  %cmp0 = icmp sgt i32 %n, 0
+  br i1 %cmp0, label %for.pre, label %mid
+
+for.pre:
+  %wide.n = zext nneg i32 %n to i64
+  br label %for.body
+
+for.exit:
+  %ax0.l = phi float [ %nx0, %for.body ]
+  %ax1.l = phi float [ %nx1, %for.body ]
+  %ax2.l = phi float [ %nx2, %for.body ]
+  %ax3.l = phi float [ %nx3, %for.body ]
+  %ay0.l = phi float [ %ny0, %for.body ]
+  %ay1.l = phi float [ %ny1, %for.body ]
+  %ay2.l = phi float [ %ny2, %for.body ]
+  %ay3.l = phi float [ %ny3, %for.body ]
+  %rx1 = fadd fast float %ax0.l, %ax1.l
+  %rx2 = fadd fast float %rx1, %ax2.l
+  %rx3 = fadd fast float %rx2, %ax3.l
+  %ry1 = fadd fast float %ay0.l, %ay1.l
+  %ry2 = fadd fast float %ry1, %ay2.l
+  %ry3 = fadd fast float %ry2, %ay3.l
+  br label %mid
+
+mid:
+  %init0 = phi float [ 0.000000e+00, %entry ], [ %rx3, %for.exit ]
+  %init1 = phi float [ 0.000000e+00, %entry ], [ %ry3, %for.exit ]
+  %tc = zext i32 %n to i64
+  br label %post
+
+post:
+  %j = phi i64 [ 0, %mid ], [ %j.next, %post ]
+  %u.acc = phi float [ %init0, %mid ], [ %u.next, %post ]
+  %s.acc = phi float [ %init1, %mid ], [ %s.next, %post ]
+  %pe0 = getelementptr inbounds float, ptr %e0, i64 %j
+  %ve0 = load float, ptr %pe0, align 4
+  %pe1 = getelementptr inbounds float, ptr %e1, i64 %j
+  %ve1 = load float, ptr %pe1, align 4
+  %u.next = fadd fast float %u.acc, %ve0
+  %s.next = fadd fast float %s.acc, %ve1
+  %j.next = add nuw nsw i64 %j, 4
+  %post.done = icmp samesign ult i64 %j.next, %tc
+  br i1 %post.done, label %post, label %exit
+
+exit:
+  %u.out = phi float [ %u.next, %post ]
+  %s.out = phi float [ %s.next, %post ]
+  store float %u.out, ptr %o0, align 4
+  store float %s.out, ptr %o1, align 4
+  ret void
+
+for.body:
+  %iv = phi i64 [ 0, %for.pre ], [ %iv.next, %for.body ]
+  %ax0 = phi float [ 0.000000e+00, %for.pre ], [ %nx0, %for.body ]
+  %ax1 = phi float [ 0.000000e+00, %for.pre ], [ %nx1, %for.body ]
+  %ax2 = phi float [ 0.000000e+00, %for.pre ], [ %nx2, %for.body ]
+  %ax3 = phi float [ 0.000000e+00, %for.pre ], [ %nx3, %for.body ]
+  %ay0 = phi float [ 0.000000e+00, %for.pre ], [ %ny0, %for.body ]
+  %ay1 = phi float [ 0.000000e+00, %for.pre ], [ %ny1, %for.body ]
+  %ay2 = phi float [ 0.000000e+00, %for.pre ], [ %ny2, %for.body ]
+  %ay3 = phi float [ 0.000000e+00, %for.pre ], [ %ny3, %for.body ]
+  %i1 = or disjoint i64 %iv, 1
+  %i2 = or disjoint i64 %iv, 2
+  %i3 = or disjoint i64 %iv, 3
+  %px0 = getelementptr inbounds nuw [4 x i8], ptr %x, i64 %iv
+  %px1 = getelementptr inbounds nuw [4 x i8], ptr %x, i64 %i1
+  %px2 = getelementptr inbounds nuw [4 x i8], ptr %x, i64 %i2
+  %px3 = getelementptr inbounds nuw [4 x i8], ptr %x, i64 %i3
+  %lx0 = load float, ptr %px0, align 4
+  %lx1 = load float, ptr %px1, align 4
+  %lx2 = load float, ptr %px2, align 4
+  %lx3 = load float, ptr %px3, align 4
+  %py0 = getelementptr inbounds nuw [4 x i8], ptr %y, i64 %iv
+  %py1 = getelementptr inbounds nuw [4 x i8], ptr %y, i64 %i1
+  %py2 = getelementptr inbounds nuw [4 x i8], ptr %y, i64 %i2
+  %py3 = getelementptr inbounds nuw [4 x i8], ptr %y, i64 %i3
+  %ly0 = load float, ptr %py0, align 4
+  %ly1 = load float, ptr %py1, align 4
+  %ly2 = load float, ptr %py2, align 4
+  %ly3 = load float, ptr %py3, align 4
+  %nx0 = fadd fast float %lx0, %ax0
+  %nx1 = fadd fast float %lx1, %ax1
+  %nx2 = fadd fast float %lx2, %ax2
+  %nx3 = fadd fast float %lx3, %ax3
+  %ny0 = fadd fast float %ly0, %ay0
+  %ny1 = fadd fast float %ly1, %ay1
+  %ny2 = fadd fast float %ly2, %ay2
+  %ny3 = fadd fast float %ly3, %ay3
+  %iv.next = add nuw nsw i64 %iv, 4
+  %cont = icmp samesign ult i64 %iv.next, %wide.n
+  br i1 %cont, label %for.body, label %for.exit
+}
+
+; Indirect gathers from an AoS base (element stride 8 > load size 4) stay
+; vectorized across the streams as <2 x float> loads.
+
+define void @aos_gather_accumulators(ptr %idxs, ptr %p, i32 %n, ptr %out) {
+;
+; CHECK-LABEL: define void @aos_gather_accumulators(
+; CHECK-SAME: ptr [[IDXS:%.*]], ptr [[P:%.*]], i32 [[N:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[CMP0:%.*]] = icmp sgt i32 [[N]], 0
+; CHECK-NEXT:    br i1 [[CMP0]], label %[[FOR_PRE:.*]], label %[[EXIT:.*]]
+; CHECK:       [[FOR_PRE]]:
+; CHECK-NEXT:    [[WIDE_N:%.*]] = zext nneg i32 [[N]] to i64
+; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
+; CHECK:       [[FOR_EXIT:.*]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = fadd fast <2 x float> [[TMP12:%.*]], [[TMP13:%.*]]
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd fast <2 x float> [[TMP0]], [[TMP14:%.*]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd fast <2 x float> [[TMP1]], [[TMP15:%.*]]
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <2 x float> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP2]], %[[FOR_EXIT]] ]
+; CHECK-NEXT:    store <2 x float> [[TMP3]], ptr [[OUT]], align 4
+; CHECK-NEXT:    ret void
+; CHECK:       [[FOR_BODY]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[FOR_PRE]] ], [ [[IV_NEXT:%.*]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP4:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_PRE]] ], [ [[TMP12]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP5:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_PRE]] ], [ [[TMP13]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP6:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_PRE]] ], [ [[TMP14]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP7:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_PRE]] ], [ [[TMP15]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[IP0:%.*]] = getelementptr inbounds nuw i8, ptr [[IDXS]], i64 [[IV]]
+; CHECK-NEXT:    [[I0:%.*]] = load i8, ptr [[IP0]], align 1
+; CHECK-NEXT:    [[Z0:%.*]] = zext i8 [[I0]] to i64
+; CHECK-NEXT:    [[IP1:%.*]] = getelementptr inbounds nuw i8, ptr [[IP0]], i64 1
+; CHECK-NEXT:    [[I1:%.*]] = load i8, ptr [[IP1]], align 1
+; CHECK-NEXT:    [[Z1:%.*]] = zext i8 [[I1]] to i64
+; CHECK-NEXT:    [[IP2:%.*]] = getelementptr inbounds nuw i8, ptr [[IP0]], i64 2
+; CHECK-NEXT:    [[I2:%.*]] = load i8, ptr [[IP2]], align 1
+; CHECK-NEXT:    [[Z2:%.*]] = zext i8 [[I2]] to i64
+; CHECK-NEXT:    [[IP3:%.*]] = getelementptr inbounds nuw i8, ptr [[IP0]], i64 3
+; CHECK-NEXT:    [[I3:%.*]] = load i8, ptr [[IP3]], align 1
+; CHECK-NEXT:    [[Z3:%.*]] = zext i8 [[I3]] to i64
+; CHECK-NEXT:    [[PX0:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[P]], i64 [[Z0]]
+; CHECK-NEXT:    [[PX1:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[P]], i64 [[Z1]]
+; CHECK-NEXT:    [[PX2:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[P]], i64 [[Z2]]
+; CHECK-NEXT:    [[PX3:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[P]], i64 [[Z3]]
+; CHECK-NEXT:    [[TMP8:%.*]] = load <2 x float>, ptr [[PX0]], align 4
+; CHECK-NEXT:    [[TMP9:%.*]] = load <2 x float>, ptr [[PX1]], align 4
+; CHECK-NEXT:    [[TMP10:%.*]] = load <2 x float>, ptr [[PX2]], align 4
+; CHECK-NEXT:    [[TMP11:%.*]] = load <2 x float>, ptr [[PX3]], align 4
+; CHECK-NEXT:    [[TMP12]] = fadd fast <2 x float> [[TMP8]], [[TMP4]]
+; CHECK-NEXT:    [[TMP13]] = fadd fast <2 x float> [[TMP9]], [[TMP5]]
+; CHECK-NEXT:    [[TMP14]] = fadd fast <2 x float> [[TMP10]], [[TMP6]]
+; CHECK-NEXT:    [[TMP15]] = fadd fast <2 x float> [[TMP11]], [[TMP7]]
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
+; CHECK-NEXT:    [[CONT:%.*]] = icmp samesign ult i64 [[IV_NEXT]], [[WIDE_N]]
+; CHECK-NEXT:    br i1 [[CONT]], label %[[FOR_BODY]], label %[[FOR_EXIT]]
+;
+entry:
+  %cmp0 = icmp sgt i32 %n, 0
+  br i1 %cmp0, label %for.pre, label %exit
+
+for.pre:
+  %wide.n = zext nneg i32 %n to i64
+  br label %for.body
+
+for.exit:
+  %rx1 = fadd fast float %nx0, %nx1
+  %rx2 = fadd fast float %rx1, %nx2
+  %rx3 = fadd fast float %rx2, %nx3
+  %ry1 = fadd fast float %ny0, %ny1
+  %ry2 = fadd fast float %ry1, %ny2
+  %ry3 = fadd fast float %ry2, %ny3
+  br label %exit
+
+exit:
+  %r0 = phi float [ 0.000000e+00, %entry ], [ %rx3, %for.exit ]
+  %r1 = phi float [ 0.000000e+00, %entry ], [ %ry3, %for.exit ]
+  store float %r0, ptr %out, align 4
+  %out1 = getelementptr inbounds nuw i8, ptr %out, i64 4
+  store float %r1, ptr %out1, align 4
+  ret void
+
+for.body:
+  %iv = phi i64 [ 0, %for.pre ], [ %iv.next, %for.body ]
+  %ax0 = phi float [ 0.000000e+00, %for.pre ], [ %nx0, %for.body ]
+  %ax1 = phi float [ 0.000000e+00, %for.pre ], [ %nx1, %for.body ]
+  %ax2 = phi float [ 0.000000e+00, %for.pre ], [ %nx2, %for.body ]
+  %ax3 = phi float [ 0.000000e+00, %for.pre ], [ %nx3, %for.body ]
+  %ay0 = phi float [ 0.000000e+00, %for.pre ], [ %ny0, %for.body ]
+  %ay1 = phi float [ 0.000000e+00, %for.pre ], [ %ny1, %for.body ]
+  %ay2 = phi float [ 0.000000e+00, %for.pre ], [ %ny2, %for.body ]
+  %ay3 = phi float [ 0.000000e+00, %for.pre ], [ %ny3, %for.body ]
+  %ip0 = getelementptr inbounds nuw i8, ptr %idxs, i64 %iv
+  %i0 = load i8, ptr %ip0, align 1
+  %z0 = zext i8 %i0 to i64
+  %ip1 = getelementptr inbounds nuw i8, ptr %ip0, i64 1
+  %i1 = load i8, ptr %ip1, align 1
+  %z1 = zext i8 %i1 to i64
+  %ip2 = getelementptr inbounds nuw i8, ptr %ip0, i64 2
+  %i2 = load i8, ptr %ip2, align 1
+  %z2 = zext i8 %i2 to i64
+  %ip3 = getelementptr inbounds nuw i8, ptr %ip0, i64 3
+  %i3 = load i8, ptr %ip3, align 1
+  %z3 = zext i8 %i3 to i64
+  %px0 = getelementptr inbounds nuw [8 x i8], ptr %p, i64 %z0
+  %lx0 = load float, ptr %px0, align 4
+  %py0 = getelementptr inbounds nuw i8, ptr %px0, i64 4
+  %ly0 = load float, ptr %py0, align 4
+  %px1 = getelementptr inbounds nuw [8 x i8], ptr %p, i64 %z1
+  %lx1 = load float, ptr %px1, align 4
+  %py1 = getelementptr inbounds nuw i8, ptr %px1, i64 4
+  %ly1 = load float, ptr %py1, align 4
+  %px2 = getelementptr inbounds nuw [8 x i8], ptr %p, i64 %z2
+  %lx2 = load float, ptr %px2, align 4
+  %py2 = getelementptr inbounds nuw i8, ptr %px2, i64 4
+  %ly2 = load float, ptr %py2, align 4
+  %px3 = getelementptr inbounds nuw [8 x i8], ptr %p, i64 %z3
+  %lx3 = load float, ptr %px3, align 4
+  %py3 = getelementptr inbounds nuw i8, ptr %px3, i64 4
+  %ly3 = load float, ptr %py3, align 4
+  %nx0 = fadd fast float %lx0, %ax0
+  %nx1 = fadd fast float %lx1, %ax1
+  %nx2 = fadd fast float %lx2, %ax2
+  %nx3 = fadd fast float %lx3, %ax3
+  %ny0 = fadd fast float %ly0, %ay0
+  %ny1 = fadd fast float %ly1, %ay1
+  %ny2 = fadd fast float %ly2, %ay2
+  %ny3 = fadd fast float %ly3, %ay3
+  %iv.next = add nuw nsw i64 %iv, 4
+  %cont = icmp samesign ult i64 %iv.next, %wide.n
+  br i1 %cont, label %for.body, label %for.exit
+}
+
+; Stores of uniform operations on the reductions must not prevent reducing
+; the loop accumulators before the stores.
+
+define void @uniform_accumulators_op_stores(ptr %r, ptr %x, ptr %y, i32 %n, ptr %out) {
+;
+; CHECK-LABEL: define void @uniform_accumulators_op_stores(
+; CHECK-SAME: ptr [[R:%.*]], ptr [[X:%.*]], ptr [[Y:%.*]], i32 [[N:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[CMP140:%.*]] = icmp sgt i32 [[N]], 0
+; CHECK-NEXT:    br i1 [[CMP140]], label %[[FOR_BODY_PREHEADER:.*]], label %[[FOR_COND_CLEANUP:.*]]
+; CHECK:       [[FOR_BODY_PREHEADER]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = zext nneg i32 [[N]] to i64
+; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
+; CHECK:       [[FOR_COND_CLEANUP_LOOPEXIT:.*]]:
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd fast <2 x float> [[TMP30:%.*]], [[TMP31:%.*]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd fast <2 x float> [[TMP1]], [[TMP29:%.*]]
+; CHECK-NEXT:    [[TMP3:%.*]] = fadd fast <2 x float> [[TMP2]], [[TMP28:%.*]]
+; CHECK-NEXT:    [[TMP4:%.*]] = fdiv fast <2 x float> [[TMP3]], splat (float 3.000000e+00)
+; CHECK-NEXT:    store <2 x float> [[TMP4]], ptr [[OUT]], align 4
+; CHECK-NEXT:    br label %[[FOR_COND_CLEANUP]]
+; CHECK:       [[FOR_COND_CLEANUP]]:
+; CHECK-NEXT:    ret void
+; CHECK:       [[FOR_BODY]]:
+; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ 0, %[[FOR_BODY_PREHEADER]] ], [ [[INDVARS_IV_NEXT:%.*]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP10:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_BODY_PREHEADER]] ], [ [[TMP30]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP11:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_BODY_PREHEADER]] ], [ [[TMP31]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP7:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_BODY_PREHEADER]] ], [ [[TMP29]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[TMP8:%.*]] = phi <2 x float> [ zeroinitializer, %[[FOR_BODY_PREHEADER]] ], [ [[TMP28]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr [[R]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[TMP9:%.*]] = or disjoint i64 [[INDVARS_IV]], 2
+; CHECK-NEXT:    [[ARRAYIDX24:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[X]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[ARRAYIDX30:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[X]], i64 [[TMP9]]
+; CHECK-NEXT:    [[ARRAYIDX35:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Y]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[ARRAYIDX41:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Y]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP5:%.*]] = load <4 x i8>, ptr [[ARRAYIDX]], align 1
+; CHECK-NEXT:    [[TMP6:%.*]] = icmp eq <4 x i8> [[TMP5]], zeroinitializer
+; CHECK-NEXT:    [[TMP12:%.*]] = load <2 x float>, ptr [[ARRAYIDX24]], align 4
+; CHECK-NEXT:    [[TMP13:%.*]] = load <2 x float>, ptr [[ARRAYIDX30]], align 4
+; CHECK-NEXT:    [[TMP14:%.*]] = load <2 x float>, ptr [[ARRAYIDX35]], align 4
+; CHECK-NEXT:    [[TMP15:%.*]] = load <2 x float>, ptr [[ARRAYIDX41]], align 4
+; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <4 x i1> [[TMP6]], <4 x i1> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP17:%.*]] = shufflevector <2 x float> [[TMP12]], <2 x float> [[TMP14]], <2 x i32> <i32 0, i32 2>
+; CHECK-NEXT:    [[TMP18:%.*]] = select <2 x i1> [[TMP16]], <2 x float> [[TMP17]], <2 x float> zeroinitializer
+; CHECK-NEXT:    [[TMP19:%.*]] = shufflevector <4 x i1> [[TMP6]], <4 x i1> poison, <2 x i32> <i32 1, i32 1>
+; CHECK-NEXT:    [[TMP20:%.*]] = shufflevector <2 x float> [[TMP12]], <2 x float> [[TMP14]], <2 x i32> <i32 1, i32 3>
+; CHECK-NEXT:    [[TMP21:%.*]] = select <2 x i1> [[TMP19]], <2 x float> [[TMP20]], <2 x float> zeroinitializer
+; CHECK-NEXT:    [[TMP22:%.*]] = shufflevector <4 x i1> [[TMP6]], <4 x i1> poison, <2 x i32> <i32 2, i32 2>
+; CHECK-NEXT:    [[TMP23:%.*]] = shufflevector <2 x float> [[TMP13]], <2 x float> [[TMP15]], <2 x i32> <i32 0, i32 2>
+; CHECK-NEXT:    [[TMP24:%.*]] = select <2 x i1> [[TMP22]], <2 x float> [[TMP23]], <2 x float> zeroinitializer
+; CHECK-NEXT:    [[TMP25:%.*]] = shufflevector <4 x i1> [[TMP6]], <4 x i1> poison, <2 x i32> <i32 3, i32 3>
+; CHECK-NEXT:    [[TMP26:%.*]] = shufflevector <2 x float> [[TMP13]], <2 x float> [[TMP15]], <2 x i32> <i32 1, i32 3>
+; CHECK-NEXT:    [[TMP27:%.*]] = select <2 x i1> [[TMP25]], <2 x float> [[TMP26]], <2 x float> zeroinitializer
+; CHECK-NEXT:    [[TMP28]] = fadd fast <2 x float> [[TMP18]], [[TMP8]]
+; CHECK-NEXT:    [[TMP29]] = fadd fast <2 x float> [[TMP21]], [[TMP7]]
+; CHECK-NEXT:    [[TMP30]] = fadd fast <2 x float> [[TMP24]], [[TMP10]]
+; CHECK-NEXT:    [[TMP31]] = fadd fast <2 x float> [[TMP27]], [[TMP11]]
+; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i64 [[INDVARS_IV_NEXT]], [[TMP0]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[FOR_BODY]], label %[[FOR_COND_CLEANUP_LOOPEXIT]]
+;
+entry:
+  %cmp140 = icmp sgt i32 %n, 0
+  br i1 %cmp140, label %for.body.preheader, label %for.cond.cleanup
+
+for.body.preheader:
+  %0 = zext nneg i32 %n to i64
+  br label %for.body
+
+for.cond.cleanup.loopexit:
+  %1 = fadd fast float %add60, %add67
+  %2 = fadd fast float %1, %add53
+  %3 = fadd fast float %2, %add46
+  %4 = fadd fast float %add88, %add95
+  %5 = fadd fast float %4, %add81
+  %6 = fadd fast float %5, %add74
+  %d0 = fdiv fast float %3, 3.000000e+00
+  %d1 = fdiv fast float %6, 3.000000e+00
+  store float %d0, ptr %out, align 4
+  %o1 = getelementptr inbounds nuw i8, ptr %out, i64 4
+  store float %d1, ptr %o1, align 4
+  br label %for.cond.cleanup
+
+for.cond.cleanup:
+  ret void
+
+for.body:
+  %indvars.iv = phi i64 [ 0, %for.body.preheader ], [ %indvars.iv.next, %for.body ]
+  %ax0 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add46, %for.body ]
+  %ax1 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add53, %for.body ]
+  %ax2 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add60, %for.body ]
+  %ax3 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add67, %for.body ]
+  %ay0 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add74, %for.body ]
+  %ay1 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add81, %for.body ]
+  %ay2 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add88, %for.body ]
+  %ay3 = phi float [ 0.000000e+00, %for.body.preheader ], [ %add95, %for.body ]
+  %arrayidx = getelementptr inbounds nuw i8, ptr %r, i64 %indvars.iv
+  %7 = load i8, ptr %arrayidx, align 1
+  %cmp1 = icmp eq i8 %7, 0
+  %8 = or disjoint i64 %indvars.iv, 1
+  %arrayidx4 = getelementptr inbounds nuw i8, ptr %r, i64 %8
+  %9 = load i8, ptr %arrayidx4, align 1
+  %cmp6 = icmp eq i8 %9, 0
+  %10 = or disjoint i64 %indvars.iv, 2
+  %arrayidx11 = getelementptr inbounds nuw i8, ptr %r, i64 %10
+  %11 = load i8, ptr %arrayidx11, align 1
+  %cmp13 = icmp eq i8 %11, 0
+  %12 = or disjoint i64 %indvars.iv, 3
+  %arrayidx18 = getelementptr inbounds nuw i8, ptr %r, i64 %12
+  %13 = load i8, ptr %arrayidx18, align 1
+  %cmp20 = icmp eq i8 %13, 0
+  %arrayidx24 = getelementptr inbounds nuw [4 x i8], ptr %x, i64 %indvars.iv
+  %14 = load float, ptr %arrayidx24, align 4
+  %arrayidx27 = getelementptr inbounds nuw [4 x i8], ptr %x, i64 %8
+  %15 = load float, ptr %arrayidx27, align 4
+  %arrayidx30 = getelementptr inbounds nuw [4 x i8], ptr %x, i64 %10
+  %16 = load float, ptr %arrayidx30, align 4
+  %arrayidx33 = getelementptr inbounds nuw [4 x i8], ptr %x, i64 %12
+  %17 = load float, ptr %arrayidx33, align 4
+  %arrayidx35 = getelementptr inbounds nuw [4 x i8], ptr %y, i64 %indvars.iv
+  %18 = load float, ptr %arrayidx35, align 4
+  %arrayidx38 = getelementptr inbounds nuw [4 x i8], ptr %y, i64 %8
+  %19 = load float, ptr %arrayidx38, align 4
+  %arrayidx41 = getelementptr inbounds nuw [4 x i8], ptr %y, i64 %10
+  %20 = load float, ptr %arrayidx41, align 4
+  %arrayidx44 = getelementptr inbounds nuw [4 x i8], ptr %y, i64 %12
+  %21 = load float, ptr %arrayidx44, align 4
+  %cond45 = select fast i1 %cmp1, float %14, float 0.000000e+00
+  %add46 = fadd fast float %cond45, %ax0
+  %cond52 = select fast i1 %cmp6, float %15, float 0.000000e+00
+  %add53 = fadd fast float %cond52, %ax1
+  %cond59 = select fast i1 %cmp13, float %16, float 0.000000e+00
+  %add60 = fadd fast float %cond59, %ax2
+  %cond66 = select fast i1 %cmp20, float %17, float 0.000000e+00
+  %add67 = fadd fast float %cond66, %ax3
+  %cond73 = select fast i1 %cmp1, float %18, float 0.000000e+00
+  %add74 = fadd fast float %cond73, %ay0
+  %cond80 = select fast i1 %cmp6, float %19, float 0.000000e+00
+  %add81 = fadd fast float %cond80, %ay1
+  %cond87 = select fast i1 %cmp13, float %20, float 0.000000e+00
+  %add88 = fadd fast float %cond87, %ay2
+  %cond94 = select fast i1 %cmp20, float %21, float 0.000000e+00
+  %add95 = fadd fast float %cond94, %ay3
+  %indvars.iv.next = add nuw nsw i64 %indvars.iv, 4
+  %cmp = icmp samesign ult i64 %indvars.iv.next, %0
+  br i1 %cmp, label %for.body, label %for.cond.cleanup.loopexit
+}
+
+; Unreachable incoming blocks must not trigger seed reduction vectorization.
+define void @unreachable_pred_reductions(ptr %x, ptr %y, ptr %z, i32 %n, ptr %out) {
+; CHECK-LABEL: define void @unreachable_pred_reductions(
+; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]], ptr [[Z:%.*]], i32 [[N:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[C:%.*]] = icmp sgt i32 [[N]], 0
+; CHECK-NEXT:    br i1 [[C]], label %[[PRE:.*]], label %[[EXIT:.*]]
+; CHECK:       [[PRE]]:
+; CHECK-NEXT:    [[WN:%.*]] = zext nneg i32 [[N]] to i64
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[PRE]] ], [ [[IVN:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <8 x i32> [ zeroinitializer, %[[PRE]] ], [ [[TMP6:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[PX0:%.*]] = getelementptr inbounds i32, ptr [[X]], i64 [[IV]]
+; CHECK-NEXT:    [[PY0:%.*]] = getelementptr inbounds i32, ptr [[Y]], i64 [[IV]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PX0]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[PY0]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> [[TMP2]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; CHECK-NEXT:    [[TMP6]] = add <8 x i32> [[TMP5]], [[TMP0]]
+; CHECK-NEXT:    [[IVN]] = add nuw nsw i64 [[IV]], 4
+; CHECK-NEXT:    [[CONT:%.*]] = icmp ult i64 [[IVN]], [[WN]]
+; CHECK-NEXT:    br i1 [[CONT]], label %[[LOOP]], label %[[EXIT]]
+; CHECK:       [[DEAD:.*]]:
+; CHECK-NEXT:    [[Z0:%.*]] = load i32, ptr [[Z]], align 4
+; CHECK-NEXT:    [[PZ1:%.*]] = getelementptr inbounds i32, ptr [[Z]], i64 1
+; CHECK-NEXT:    [[Z1:%.*]] = load i32, ptr [[PZ1]], align 4
+; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <8 x i32> [[TMP6]], i64 0
+; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <8 x i32> [[TMP6]], i64 1
+; CHECK-NEXT:    [[DA0:%.*]] = add i32 [[TMP7]], [[TMP8]]
+; CHECK-NEXT:    [[TMP9:%.*]] = extractelement <8 x i32> [[TMP6]], i64 2
+; CHECK-NEXT:    [[DA1:%.*]] = add i32 [[DA0]], [[TMP9]]
+; CHECK-NEXT:    [[TMP10:%.*]] = extractelement <8 x i32> [[TMP6]], i64 3
+; CHECK-NEXT:    [[DA2:%.*]] = add i32 [[DA1]], [[TMP10]]
+; CHECK-NEXT:    [[DA3:%.*]] = add i32 [[DA2]], [[Z0]]
+; CHECK-NEXT:    [[DA4:%.*]] = add i32 [[DA3]], [[Z1]]
+; CHECK-NEXT:    store i32 [[DA4]], ptr [[Z]], align 4
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[TMP11:%.*]] = phi <2 x i32> [ zeroinitializer, %[[ENTRY]] ], [ <i32 1, i32 2>, %[[LOOP]] ], [ poison, %[[DEAD]] ]
+; CHECK-NEXT:    store <2 x i32> [[TMP11]], ptr [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %c = icmp sgt i32 %n, 0
+  br i1 %c, label %pre, label %exit
+
+pre:
+  %wn = zext nneg i32 %n to i64
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %pre ], [ %ivn, %loop ]
+  %a0 = phi i32 [ 0, %pre ], [ %na0, %loop ]
+  %a1 = phi i32 [ 0, %pre ], [ %na1, %loop ]
+  %a2 = phi i32 [ 0, %pre ], [ %na2, %loop ]
+  %a3 = phi i32 [ 0, %pre ], [ %na3, %loop ]
+  %b0 = phi i32 [ 0, %pre ], [ %nb0, %loop ]
+  %b1 = phi i32 [ 0, %pre ], [ %nb1, %loop ]
+  %b2 = phi i32 [ 0, %pre ], [ %nb2, %loop ]
+  %b3 = phi i32 [ 0, %pre ], [ %nb3, %loop ]
+  %i1 = or disjoint i64 %iv, 1
+  %i2 = or disjoint i64 %iv, 2
+  %i3 = or disjoint i64 %iv, 3
+  %px0 = getelementptr inbounds i32, ptr %x, i64 %iv
+  %px1 = getelementptr inbounds i32, ptr %x, i64 %i1
+  %px2 = getelementptr inbounds i32, ptr %x, i64 %i2
+  %px3 = getelementptr inbounds i32, ptr %x, i64 %i3
+  %lx0 = load i32, ptr %px0, align 4
+  %lx1 = load i32, ptr %px1, align 4
+  %lx2 = load i32, ptr %px2, align 4
+  %lx3 = load i32, ptr %px3, align 4
+  %py0 = getelementptr inbounds i32, ptr %y, i64 %iv
+  %py1 = getelementptr inbounds i32, ptr %y, i64 %i1
+  %py2 = getelementptr inbounds i32, ptr %y, i64 %i2
+  %py3 = getelementptr inbounds i32, ptr %y, i64 %i3
+  %ly0 = load i32, ptr %py0, align 4
+  %ly1 = load i32, ptr %py1, align 4
+  %ly2 = load i32, ptr %py2, align 4
+  %ly3 = load i32, ptr %py3, align 4
+  %na0 = add i32 %lx0, %a0
+  %na1 = add i32 %lx1, %a1
+  %na2 = add i32 %lx2, %a2
+  %na3 = add i32 %lx3, %a3
+  %nb0 = add i32 %ly0, %b0
+  %nb1 = add i32 %ly1, %b1
+  %nb2 = add i32 %ly2, %b2
+  %nb3 = add i32 %ly3, %b3
+  %ivn = add nuw nsw i64 %iv, 4
+  %cont = icmp ult i64 %ivn, %wn
+  br i1 %cont, label %loop, label %exit
+
+dead:
+  %z0 = load i32, ptr %z, align 4
+  %pz1 = getelementptr inbounds i32, ptr %z, i64 1
+  %z1 = load i32, ptr %pz1, align 4
+  %da0 = add i32 %na0, %na1
+  %da1 = add i32 %da0, %na2
+  %da2 = add i32 %da1, %na3
+  %da3 = add i32 %da2, %z0
+  %da4 = add i32 %da3, %z1
+  %db0 = add i32 %nb0, %nb1
+  %db1 = add i32 %db0, %nb2
+  %db2 = add i32 %db1, %nb3
+  %db3 = add i32 %db2, %z0
+  %db4 = add i32 %db3, %z1
+  store i32 %da4, ptr %z, align 4
+  br label %exit
+
+exit:
+  %r0 = phi i32 [ 0, %entry ], [ 1, %loop ], [ %da4, %dead ]
+  %r1 = phi i32 [ 0, %entry ], [ 2, %loop ], [ %db4, %dead ]
+  store i32 %r0, ptr %out, align 4
+  %o1 = getelementptr inbounds i32, ptr %out, i64 1
+  store i32 %r1, ptr %o1, align 4
+  ret void
+}
+
+; Multiple sibling reduction groups sharing masks and loads in one loop, stored
+; into a contiguous output with trailing zero lanes and a computed tail, must
+; vectorize together along the reductions without transposing across streams.
+define void @shared_mask_multi_partition_accumulators(ptr %part, ptr %r, ptr %g, i32 %n, float %tot0, float %tot1, ptr %out) {
+; CHECK-LABEL: define void @shared_mask_multi_partition_accumulators(
+; CHECK-SAME: ptr [[PART:%.*]], ptr [[R:%.*]], ptr [[G:%.*]], i32 [[N:%.*]], float [[TOT0:%.*]], float [[TOT1:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[N]], 0
+; CHECK-NEXT:    br i1 [[CMP]], label %[[PRE:.*]], label %[[EXIT:.*]]
+; CHECK:       [[PRE]]:
+; CHECK-NEXT:    [[WN:%.*]] = zext nneg i32 [[N]] to i64
+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x i32> poison, i32 [[N]], i64 0
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <2 x i32> [[TMP0]], <2 x i32> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[PRE]] ], [ [[IVN:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi <2 x float> [ zeroinitializer, %[[PRE]] ], [ [[TMP43:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <2 x float> [ zeroinitializer, %[[PRE]] ], [ [[TMP44:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP4:%.*]] = phi <2 x float> [ zeroinitializer, %[[PRE]] ], [ [[TMP45:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP5:%.*]] = phi <2 x float> [ zeroinitializer, %[[PRE]] ], [ [[TMP46:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP6:%.*]] = phi <2 x float> [ zeroinitializer, %[[PRE]] ], [ [[TMP55:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP7:%.*]] = phi <2 x float> [ zeroinitializer, %[[PRE]] ], [ [[TMP56:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP8:%.*]] = phi <2 x float> [ zeroinitializer, %[[PRE]] ], [ [[TMP57:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP14:%.*]] = phi <2 x float> [ zeroinitializer, %[[PRE]] ], [ [[TMP58:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <2 x i64> poison, i64 [[IV]], i64 0
+; CHECK-NEXT:    [[TMP24:%.*]] = shufflevector <2 x i64> [[TMP10]], <2 x i64> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP12:%.*]] = or disjoint <2 x i64> [[TMP24]], <i64 1, i64 3>
+; CHECK-NEXT:    [[PP0:%.*]] = getelementptr inbounds nuw i8, ptr [[PART]], i64 [[IV]]
+; CHECK-NEXT:    [[PR0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[R]], i64 [[IV]]
+; CHECK-NEXT:    [[PG0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[G]], i64 [[IV]]
+; CHECK-NEXT:    [[I2:%.*]] = or disjoint i64 [[IV]], 2
+; CHECK-NEXT:    [[TMP13:%.*]] = or disjoint <2 x i64> [[TMP24]], <i64 0, i64 2>
+; CHECK-NEXT:    [[TMP9:%.*]] = load <4 x i8>, ptr [[PP0]], align 1
+; CHECK-NEXT:    [[TMP15:%.*]] = zext <2 x i32> [[TMP1]] to <2 x i64>
+; CHECK-NEXT:    [[TMP16:%.*]] = icmp uge <2 x i64> [[TMP13]], [[TMP15]]
+; CHECK-NEXT:    [[TMP17:%.*]] = shufflevector <2 x i1> [[TMP16]], <2 x i1> poison, <4 x i32> <i32 0, i32 1, i32 0, i32 1>
+; CHECK-NEXT:    [[TMP18:%.*]] = zext <2 x i32> [[TMP1]] to <2 x i64>
+; CHECK-NEXT:    [[TMP19:%.*]] = icmp uge <2 x i64> [[TMP12]], [[TMP18]]
+; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <2 x i1> [[TMP19]], <2 x i1> poison, <4 x i32> <i32 0, i32 1, i32 0, i32 1>
+; CHECK-NEXT:    [[TMP26:%.*]] = shufflevector <4 x i8> [[TMP9]], <4 x i8> poison, <4 x i32> <i32 0, i32 2, i32 0, i32 2>
+; CHECK-NEXT:    [[TMP22:%.*]] = icmp ne <4 x i8> [[TMP26]], <i8 0, i8 0, i8 1, i8 1>
+; CHECK-NEXT:    [[TMP23:%.*]] = shufflevector <4 x i8> [[TMP9]], <4 x i8> poison, <4 x i32> <i32 1, i32 3, i32 1, i32 3>
+; CHECK-NEXT:    [[TMP20:%.*]] = icmp ne <4 x i8> [[TMP23]], <i8 0, i8 0, i8 1, i8 1>
+; CHECK-NEXT:    [[TMP25:%.*]] = or <4 x i1> [[TMP17]], [[TMP22]]
+; CHECK-NEXT:    [[TMP21:%.*]] = select <4 x i1> [[TMP20]], <4 x i1> splat (i1 true), <4 x i1> [[TMP11]]
+; CHECK-NEXT:    [[PR2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[R]], i64 [[I2]]
+; CHECK-NEXT:    [[TMP27:%.*]] = load <2 x float>, ptr [[PR0]], align 4
+; CHECK-NEXT:    [[TMP28:%.*]] = load <2 x float>, ptr [[PR2]], align 4
+; CHECK-NEXT:    [[PG2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[G]], i64 [[I2]]
+; CHECK-NEXT:    [[TMP29:%.*]] = load <2 x float>, ptr [[PG0]], align 4
+; CHECK-NEXT:    [[TMP30:%.*]] = load <2 x float>, ptr [[PG2]], align 4
+; CHECK-NEXT:    [[TMP31:%.*]] = shufflevector <4 x i1> [[TMP25]], <4 x i1> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP32:%.*]] = shufflevector <2 x float> [[TMP27]], <2 x float> [[TMP29]], <2 x i32> <i32 0, i32 2>
+; CHECK-NEXT:    [[TMP33:%.*]] = select <2 x i1> [[TMP31]], <2 x float> zeroinitializer, <2 x float> [[TMP32]]
+; CHECK-NEXT:    [[TMP34:%.*]] = shufflevector <4 x i1> [[TMP21]], <4 x i1> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP35:%.*]] = shufflevector <2 x float> [[TMP27]], <2 x float> [[TMP29]], <2 x i32> <i32 1, i32 3>
+; CHECK-NEXT:    [[TMP36:%.*]] = select <2 x i1> [[TMP34]], <2 x float> zeroinitializer, <2 x float> [[TMP35]]
+; CHECK-NEXT:    [[TMP37:%.*]] = shufflevector <4 x i1> [[TMP25]], <4 x i1> poison, <2 x i32> <i32 1, i32 1>
+; CHECK-NEXT:    [[TMP38:%.*]] = shufflevector <2 x float> [[TMP28]], <2 x float> [[TMP30]], <2 x i32> <i32 0, i32 2>
+; CHECK-NEXT:    [[TMP39:%.*]] = select <2 x i1> [[TMP37]], <2 x float> zeroinitializer, <2 x float> [[TMP38]]
+; CHECK-NEXT:    [[TMP40:%.*]] = shufflevector <4 x i1> [[TMP21]], <4 x i1> poison, <2 x i32> <i32 1, i32 1>
+; CHECK-NEXT:    [[TMP41:%.*]] = shufflevector <2 x float> [[TMP28]], <2 x float> [[TMP30]], <2 x i32> <i32 1, i32 3>
+; CHECK-NEXT:    [[TMP42:%.*]] = select <2 x i1> [[TMP40]], <2 x float> zeroinitializer, <2 x float> [[TMP41]]
+; CHECK-NEXT:    [[TMP43]] = fadd fast <2 x float> [[TMP33]], [[TMP2]]
+; CHECK-NEXT:    [[TMP44]] = fadd fast <2 x float> [[TMP36]], [[TMP3]]
+; CHECK-NEXT:    [[TMP45]] = fadd fast <2 x float> [[TMP39]], [[TMP4]]
+; CHECK-NEXT:    [[TMP46]] = fadd fast <2 x float> [[TMP42]], [[TMP5]]
+; CHECK-NEXT:    [[TMP47:%.*]] = shufflevector <4 x i1> [[TMP25]], <4 x i1> poison, <2 x i32> <i32 2, i32 2>
+; CHECK-NEXT:    [[TMP48:%.*]] = select <2 x i1> [[TMP47]], <2 x float> zeroinitializer, <2 x float> [[TMP32]]
+; CHECK-NEXT:    [[TMP49:%.*]] = shufflevector <4 x i1> [[TMP21]], <4 x i1> poison, <2 x i32> <i32 2, i32 2>
+; CHECK-NEXT:    [[TMP50:%.*]] = select <2 x i1> [[TMP49]], <2 x float> zeroinitializer, <2 x float> [[TMP35]]
+; CHECK-NEXT:    [[TMP51:%.*]] = shufflevector <4 x i1> [[TMP25]], <4 x i1> poison, <2 x i32> <i32 3, i32 3>
+; CHECK-NEXT:    [[TMP52:%.*]] = select <2 x i1> [[TMP51]], <2 x float> zeroinitializer, <2 x float> [[TMP38]]
+; CHECK-NEXT:    [[TMP53:%.*]] = shufflevector <4 x i1> [[TMP21]], <4 x i1> poison, <2 x i32> <i32 3, i32 3>
+; CHECK-NEXT:    [[TMP54:%.*]] = select <2 x i1> [[TMP53]], <2 x float> zeroinitializer, <2 x float> [[TMP41]]
+; CHECK-NEXT:    [[TMP55]] = fadd fast <2 x float> [[TMP48]], [[TMP6]]
+; CHECK-NEXT:    [[TMP56]] = fadd fast <2 x float> [[TMP50]], [[TMP7]]
+; CHECK-NEXT:    [[TMP57]] = fadd fast <2 x float> [[TMP52]], [[TMP8]]
+; CHECK-NEXT:    [[TMP58]] = fadd fast <2 x float> [[TMP54]], [[TMP14]]
+; CHECK-NEXT:    [[IVN]] = add nuw nsw i64 [[IV]], 4
+; CHECK-NEXT:    [[CONT:%.*]] = icmp ult i64 [[IVN]], [[WN]]
+; CHECK-NEXT:    br i1 [[CONT]], label %[[LOOP]], label %[[LEXIT:.*]]
+; CHECK:       [[LEXIT]]:
+; CHECK-NEXT:    [[TMP59:%.*]] = fadd fast <2 x float> [[TMP43]], [[TMP44]]
+; CHECK-NEXT:    [[TMP60:%.*]] = fadd fast <2 x float> [[TMP55]], [[TMP56]]
+; CHECK-NEXT:    [[TMP61:%.*]] = fadd fast <2 x float> [[TMP59]], [[TMP45]]
+; CHECK-NEXT:    [[TMP62:%.*]] = fadd fast <2 x float> [[TMP61]], [[TMP46]]
+; CHECK-NEXT:    [[TMP63:%.*]] = fadd fast <2 x float> [[TMP60]], [[TMP57]]
+; CHECK-NEXT:    [[TMP64:%.*]] = fadd fast <2 x float> [[TMP63]], [[TMP58]]
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[TMP65:%.*]] = phi <2 x float> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP62]], %[[LEXIT]] ]
+; CHECK-NEXT:    [[TMP66:%.*]] = phi <2 x float> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP64]], %[[LEXIT]] ]
+; CHECK-NEXT:    [[TMP67:%.*]] = fadd fast <2 x float> [[TMP65]], [[TMP66]]
+; CHECK-NEXT:    [[E0R:%.*]] = extractelement <2 x float> [[TMP65]], i64 0
+; CHECK-NEXT:    store float [[E0R]], ptr [[OUT]], align 4
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 4
+; CHECK-NEXT:    [[TMP69:%.*]] = shufflevector <2 x float> [[TMP65]], <2 x float> [[TMP66]], <4 x i32> <i32 1, i32 poison, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP70:%.*]] = shufflevector <4 x float> [[TMP69]], <4 x float> <float poison, float 0.000000e+00, float poison, float poison>, <4 x i32> <i32 0, i32 5, i32 2, i32 3>
+; CHECK-NEXT:    store <4 x float> [[TMP70]], ptr [[O1]], align 4
+; CHECK-NEXT:    [[O5:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 20
+; CHECK-NEXT:    store float 0.000000e+00, ptr [[O5]], align 4
+; CHECK-NEXT:    [[O6:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 24
+; CHECK-NEXT:    [[TMP71:%.*]] = insertelement <2 x float> poison, float [[TOT0]], i64 0
+; CHECK-NEXT:    [[TMP72:%.*]] = insertelement <2 x float> [[TMP71]], float [[TOT1]], i64 1
+; CHECK-NEXT:    [[TMP73:%.*]] = fsub fast <2 x float> [[TMP72]], [[TMP67]]
+; CHECK-NEXT:    store <2 x float> [[TMP73]], ptr [[O6]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %cmp = icmp sgt i32 %n, 0
+  br i1 %cmp, label %pre, label %exit
+
+pre:
+  %wn = zext nneg i32 %n to i64
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %pre ], [ %ivn, %loop ]
+  %p0r0 = phi float [ 0.000000e+00, %pre ], [ %np0r0, %loop ]
+  %p0r1 = phi float [ 0.000000e+00, %pre ], [ %np0r1, %loop ]
+  %p0r2 = phi float [ 0.000000e+00, %pre ], [ %np0r2, %loop ]
+  %p0r3 = phi float [ 0.000000e+00, %pre ], [ %np0r3, %loop ]
+  %p0g0 = phi float [ 0.000000e+00, %pre ], [ %np0g0, %loop ]
+  %p0g1 = phi float [ 0.000000e+00, %pre ], [ %np0g1, %loop ]
+  %p0g2 = phi float [ 0.000000e+00, %pre ], [ %np0g2, %loop ]
+  %p0g3 = phi float [ 0.000000e+00, %pre ], [ %np0g3, %loop ]
+  %p1r0 = phi float [ 0.000000e+00, %pre ], [ %np1r0, %loop ]
+  %p1r1 = phi float [ 0.000000e+00, %pre ], [ %np1r1, %loop ]
+  %p1r2 = phi float [ 0.000000e+00, %pre ], [ %np1r2, %loop ]
+  %p1r3 = phi float [ 0.000000e+00, %pre ], [ %np1r3, %loop ]
+  %p1g0 = phi float [ 0.000000e+00, %pre ], [ %np1g0, %loop ]
+  %p1g1 = phi float [ 0.000000e+00, %pre ], [ %np1g1, %loop ]
+  %p1g2 = phi float [ 0.000000e+00, %pre ], [ %np1g2, %loop ]
+  %p1g3 = phi float [ 0.000000e+00, %pre ], [ %np1g3, %loop ]
+  %i1 = or disjoint i64 %iv, 1
+  %i2 = or disjoint i64 %iv, 2
+  %i3 = or disjoint i64 %iv, 3
+  %pp0 = getelementptr inbounds nuw i8, ptr %part, i64 %iv
+  %pp1 = getelementptr inbounds nuw i8, ptr %part, i64 %i1
+  %pp2 = getelementptr inbounds nuw i8, ptr %part, i64 %i2
+  %pp3 = getelementptr inbounds nuw i8, ptr %part, i64 %i3
+  %pv0 = load i8, ptr %pp0, align 1
+  %pv1 = load i8, ptr %pp1, align 1
+  %pv2 = load i8, ptr %pp2, align 1
+  %pv3 = load i8, ptr %pp3, align 1
+  %b0 = icmp uge i64 %iv, %wn
+  %b1 = icmp uge i64 %i1, %wn
+  %b2 = icmp uge i64 %i2, %wn
+  %b3 = icmp uge i64 %i3, %wn
+  %c00 = icmp ne i8 %pv0, 0
+  %c01 = icmp ne i8 %pv1, 0
+  %c02 = icmp ne i8 %pv2, 0
+  %c03 = icmp ne i8 %pv3, 0
+  %m00 = or i1 %b0, %c00
+  %m01 = select i1 %c01, i1 true, i1 %b1
+  %m02 = or i1 %b2, %c02
+  %m03 = select i1 %c03, i1 true, i1 %b3
+  %c10 = icmp ne i8 %pv0, 1
+  %c11 = icmp ne i8 %pv1, 1
+  %c12 = icmp ne i8 %pv2, 1
+  %c13 = icmp ne i8 %pv3, 1
+  %m10 = or i1 %b0, %c10
+  %m11 = select i1 %c11, i1 true, i1 %b1
+  %m12 = or i1 %b2, %c12
+  %m13 = select i1 %c13, i1 true, i1 %b3
+  %pr0 = getelementptr inbounds nuw [4 x i8], ptr %r, i64 %iv
+  %pr1 = getelementptr inbounds nuw [4 x i8], ptr %r, i64 %i1
+  %pr2 = getelementptr inbounds nuw [4 x i8], ptr %r, i64 %i2
+  %pr3 = getelementptr inbounds nuw [4 x i8], ptr %r, i64 %i3
+  %lr0 = load float, ptr %pr0, align 4
+  %lr1 = load float, ptr %pr1, align 4
+  %lr2 = load float, ptr %pr2, align 4
+  %lr3 = load float, ptr %pr3, align 4
+  %pg0 = getelementptr inbounds nuw [4 x i8], ptr %g, i64 %iv
+  %pg1 = getelementptr inbounds nuw [4 x i8], ptr %g, i64 %i1
+  %pg2 = getelementptr inbounds nuw [4 x i8], ptr %g, i64 %i2
+  %pg3 = getelementptr inbounds nuw [4 x i8], ptr %g, i64 %i3
+  %lg0 = load float, ptr %pg0, align 4
+  %lg1 = load float, ptr %pg1, align 4
+  %lg2 = load float, ptr %pg2, align 4
+  %lg3 = load float, ptr %pg3, align 4
+  %s0r0 = select fast i1 %m00, float 0.000000e+00, float %lr0
+  %s0r1 = select fast i1 %m01, float 0.000000e+00, float %lr1
+  %s0r2 = select fast i1 %m02, float 0.000000e+00, float %lr2
+  %s0r3 = select fast i1 %m03, float 0.000000e+00, float %lr3
+  %np0r0 = fadd fast float %s0r0, %p0r0
+  %np0r1 = fadd fast float %s0r1, %p0r1
+  %np0r2 = fadd fast float %s0r2, %p0r2
+  %np0r3 = fadd fast float %s0r3, %p0r3
+  %s0g0 = select fast i1 %m00, float 0.000000e+00, float %lg0
+  %s0g1 = select fast i1 %m01, float 0.000000e+00, float %lg1
+  %s0g2 = select fast i1 %m02, float 0.000000e+00, float %lg2
+  %s0g3 = select fast i1 %m03, float 0.000000e+00, float %lg3
+  %np0g0 = fadd fast float %s0g0, %p0g0
+  %np0g1 = fadd fast float %s0g1, %p0g1
+  %np0g2 = fadd fast float %s0g2, %p0g2
+  %np0g3 = fadd fast float %s0g3, %p0g3
+  %s1r0 = select fast i1 %m10, float 0.000000e+00, float %lr0
+  %s1r1 = select fast i1 %m11, float 0.000000e+00, float %lr1
+  %s1r2 = select fast i1 %m12, float 0.000000e+00, float %lr2
+  %s1r3 = select fast i1 %m13, float 0.000000e+00, float %lr3
+  %np1r0 = fadd fast float %s1r0, %p1r0
+  %np1r1 = fadd fast float %s1r1, %p1r1
+  %np1r2 = fadd fast float %s1r2, %p1r2
+  %np1r3 = fadd fast float %s1r3, %p1r3
+  %s1g0 = select fast i1 %m10, float 0.000000e+00, float %lg0
+  %s1g1 = select fast i1 %m11, float 0.000000e+00, float %lg1
+  %s1g2 = select fast i1 %m12, float 0.000000e+00, float %lg2
+  %s1g3 = select fast i1 %m13, float 0.000000e+00, float %lg3
+  %np1g0 = fadd fast float %s1g0, %p1g0
+  %np1g1 = fadd fast float %s1g1, %p1g1
+  %np1g2 = fadd fast float %s1g2, %p1g2
+  %np1g3 = fadd fast float %s1g3, %p1g3
+  %ivn = add nuw nsw i64 %iv, 4
+  %cont = icmp ult i64 %ivn, %wn
+  br i1 %cont, label %loop, label %lexit
+
+lexit:
+  %r0r1 = fadd fast float %np0r0, %np0r1
+  %r0r2 = fadd fast float %r0r1, %np0r2
+  %r0r3 = fadd fast float %r0r2, %np0r3
+  %r0g1 = fadd fast float %np0g0, %np0g1
+  %r0g2 = fadd fast float %r0g1, %np0g2
+  %r0g3 = fadd fast float %r0g2, %np0g3
+  %r1r1 = fadd fast float %np1r0, %np1r1
+  %r1r2 = fadd fast float %r1r1, %np1r2
+  %r1r3 = fadd fast float %r1r2, %np1r3
+  %r1g1 = fadd fast float %np1g0, %np1g1
+  %r1g2 = fadd fast float %r1g1, %np1g2
+  %r1g3 = fadd fast float %r1g2, %np1g3
+  br label %exit
+
+exit:
+  %e0r = phi float [ 0.000000e+00, %entry ], [ %r0r3, %lexit ]
+  %e0g = phi float [ 0.000000e+00, %entry ], [ %r0g3, %lexit ]
+  %e1r = phi float [ 0.000000e+00, %entry ], [ %r1r3, %lexit ]
+  %e1g = phi float [ 0.000000e+00, %entry ], [ %r1g3, %lexit ]
+  %sumr = fadd fast float %e0r, %e1r
+  %sumg = fadd fast float %e0g, %e1g
+  %remr = fsub fast float %tot0, %sumr
+  %remg = fsub fast float %tot1, %sumg
+  store float %e0r, ptr %out, align 4
+  %o1 = getelementptr inbounds nuw i8, ptr %out, i64 4
+  store float %e0g, ptr %o1, align 4
+  %o2 = getelementptr inbounds nuw i8, ptr %out, i64 8
+  store float 0.000000e+00, ptr %o2, align 4
+  %o3 = getelementptr inbounds nuw i8, ptr %out, i64 12
+  store float %e1r, ptr %o3, align 4
+  %o4 = getelementptr inbounds nuw i8, ptr %out, i64 16
+  store float %e1g, ptr %o4, align 4
+  %o5 = getelementptr inbounds nuw i8, ptr %out, i64 20
+  store float 0.000000e+00, ptr %o5, align 4
+  %o6 = getelementptr inbounds nuw i8, ptr %out, i64 24
+  store float %remr, ptr %o6, align 4
+  %o7 = getelementptr inbounds nuw i8, ptr %out, i64 28
+  store float %remg, ptr %o7, align 4
+  ret void
+}
+
+; Bitwise and i1 and logical select-and i1 lanes vectorize together as vector
+; select, preserving poison semantics without requiring freeze.
+define void @mixed_bitwise_and_logical_and_i1(ptr %p, ptr %q, ptr %x, ptr %out) {
+; CHECK-LABEL: define void @mixed_bitwise_and_logical_and_i1(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[X:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[P]], align 1
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i8> [[TMP0]], zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp slt <4 x i32> [[TMP1]], splat (i32 10)
+; CHECK-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[TMP2]], <4 x i1> [[TMP3]], <4 x i1> zeroinitializer
+; CHECK-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr [[X]], align 4
+; CHECK-NEXT:    [[TMP6:%.*]] = select <4 x i1> [[TMP4]], <4 x float> [[TMP5]], <4 x float> zeroinitializer
+; CHECK-NEXT:    store <4 x float> [[TMP6]], ptr [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %p0 = load i8, ptr %p, align 1
+  %gp1 = getelementptr inbounds i8, ptr %p, i64 1
+  %p1 = load i8, ptr %gp1, align 1
+  %gp2 = getelementptr inbounds i8, ptr %p, i64 2
+  %p2 = load i8, ptr %gp2, align 1
+  %gp3 = getelementptr inbounds i8, ptr %p, i64 3
+  %p3 = load i8, ptr %gp3, align 1
+  %q0 = load i32, ptr %q, align 4
+  %gq1 = getelementptr inbounds i32, ptr %q, i64 1
+  %q1 = load i32, ptr %gq1, align 4
+  %gq2 = getelementptr inbounds i32, ptr %q, i64 2
+  %q2 = load i32, ptr %gq2, align 4
+  %gq3 = getelementptr inbounds i32, ptr %q, i64 3
+  %q3 = load i32, ptr %gq3, align 4
+  %cp0 = icmp eq i8 %p0, 0
+  %cp1 = icmp eq i8 %p1, 0
+  %cp2 = icmp eq i8 %p2, 0
+  %cp3 = icmp eq i8 %p3, 0
+  %cq0 = icmp slt i32 %q0, 10
+  %cq1 = icmp slt i32 %q1, 10
+  %cq2 = icmp slt i32 %q2, 10
+  %cq3 = icmp slt i32 %q3, 10
+  %m0 = and i1 %cq0, %cp0
+  %m1 = select i1 %cp1, i1 %cq1, i1 false
+  %m2 = and i1 %cq2, %cp2
+  %m3 = select i1 %cp3, i1 %cq3, i1 false
+  %x0 = load float, ptr %x, align 4
+  %gx1 = getelementptr inbounds float, ptr %x, i64 1
+  %x1 = load float, ptr %gx1, align 4
+  %gx2 = getelementptr inbounds float, ptr %x, i64 2
+  %x2 = load float, ptr %gx2, align 4
+  %gx3 = getelementptr inbounds float, ptr %x, i64 3
+  %x3 = load float, ptr %gx3, align 4
+  %s0 = select i1 %m0, float %x0, float 0.000000e+00
+  %s1 = select i1 %m1, float %x1, float 0.000000e+00
+  %s2 = select i1 %m2, float %x2, float 0.000000e+00
+  %s3 = select i1 %m3, float %x3, float 0.000000e+00
+  store float %s0, ptr %out, align 4
+  %go1 = getelementptr inbounds float, ptr %out, i64 1
+  store float %s1, ptr %go1, align 4
+  %go2 = getelementptr inbounds float, ptr %out, i64 2
+  store float %s2, ptr %go2, align 4
+  %go3 = getelementptr inbounds float, ptr %out, i64 3
+  store float %s3, ptr %go3, align 4
+  ret void
+}
+
+declare float @llvm.minnum.f32(float, float)
+declare float @llvm.maxnum.f32(float, float)
+declare float @llvm.fmuladd.f32(float, float, float)
+
+define void @mixed_logical_or_same_op_copyable(ptr %p, ptr %q, ptr %out) {
+; CHECK-LABEL: define void @mixed_logical_or_same_op_copyable(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[Q0:%.*]] = load i32, ptr [[Q]], align 4
+; CHECK-NEXT:    [[Q2P:%.*]] = getelementptr i32, ptr [[Q]], i64 2
+; CHECK-NEXT:    [[X0:%.*]] = icmp ne i32 [[Q0]], 5
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[P]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[Q2P]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i32> [[TMP0]], zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp ne <2 x i32> [[TMP1]], splat (i32 5)
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i1> poison, i1 [[X0]], i64 0
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i1> [[TMP2]], <4 x i1> [[TMP4]], <4 x i32> <i32 4, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <2 x i1> [[TMP3]], <2 x i1> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i1> [[TMP5]], <4 x i1> [[TMP6]], <4 x i32> <i32 0, i32 1, i32 4, i32 5>
+; CHECK-NEXT:    [[TMP8:%.*]] = xor <4 x i1> [[TMP7]], <i1 true, i1 false, i1 true, i1 true>
+; CHECK-NEXT:    [[TMP9:%.*]] = select <4 x i1> [[TMP2]], <4 x i1> splat (i1 true), <4 x i1> [[TMP8]]
+; CHECK-NEXT:    [[TMP10:%.*]] = select <4 x i1> [[TMP9]], <4 x i32> <i32 10, i32 11, i32 12, i32 13>, <4 x i32> <i32 20, i32 21, i32 22, i32 23>
+; CHECK-NEXT:    store <4 x i32> [[TMP10]], ptr [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %p0 = load i32, ptr %p, align 4
+  %p1p = getelementptr i32, ptr %p, i64 1
+  %p1 = load i32, ptr %p1p, align 4
+  %p2p = getelementptr i32, ptr %p, i64 2
+  %p2 = load i32, ptr %p2p, align 4
+  %p3p = getelementptr i32, ptr %p, i64 3
+  %p3 = load i32, ptr %p3p, align 4
+  %q0 = load i32, ptr %q, align 4
+  %q2p = getelementptr i32, ptr %q, i64 2
+  %q2 = load i32, ptr %q2p, align 4
+  %q3p = getelementptr i32, ptr %q, i64 3
+  %q3 = load i32, ptr %q3p, align 4
+  %c0 = icmp eq i32 %p0, 0
+  %c1 = icmp eq i32 %p1, 0
+  %c2 = icmp eq i32 %p2, 0
+  %c3 = icmp eq i32 %p3, 0
+  %x0 = icmp ne i32 %q0, 5
+  %x2 = icmp ne i32 %q2, 5
+  %x3 = icmp ne i32 %q3, 5
+  %d0 = xor i1 %x0, true
+  %d2 = xor i1 %x2, true
+  %d3 = xor i1 %x3, true
+  %m0 = select i1 %c0, i1 true, i1 %d0
+  %m1 = or i1 %c1, %c1
+  %m2 = select i1 %c2, i1 true, i1 %d2
+  %m3 = select i1 %c3, i1 true, i1 %d3
+  %r0 = select i1 %m0, i32 10, i32 20
+  %r1 = select i1 %m1, i32 11, i32 21
+  %r2 = select i1 %m2, i32 12, i32 22
+  %r3 = select i1 %m3, i32 13, i32 23
+  store i32 %r0, ptr %out, align 4
+  %o1 = getelementptr i32, ptr %out, i64 1
+  store i32 %r1, ptr %o1, align 4
+  %o2 = getelementptr i32, ptr %out, i64 2
+  store i32 %r2, ptr %o2, align 4
+  %o3 = getelementptr i32, ptr %out, i64 3
+  store i32 %r3, ptr %o3, align 4
+  ret void
+}
+
+define void @fmuladd_accumulators_mixed_load_seed(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n, ptr noalias %out) {
+; CHECK-LABEL: define void @fmuladd_accumulators_mixed_load_seed(
+; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]], i32 [[N:%.*]], ptr noalias [[OUT:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <4 x float> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP6:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP1:%.*]] = phi <4 x float> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP5:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[IDX:%.*]] = zext i32 [[I]] to i64
+; CHECK-NEXT:    [[AP0:%.*]] = getelementptr float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[BP0:%.*]] = getelementptr float, ptr [[B]], i64 [[IDX]]
+; CHECK-NEXT:    [[CP0:%.*]] = getelementptr float, ptr [[C]], i64 [[IDX]]
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr [[BP0]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr [[AP0]], align 4
+; CHECK-NEXT:    [[TMP4:%.*]] = load <4 x float>, ptr [[CP0]], align 4
+; CHECK-NEXT:    [[TMP5]] = call fast <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP3]], <4 x float> [[TMP2]], <4 x float> [[TMP1]])
+; CHECK-NEXT:    [[TMP6]] = call fast <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP3]], <4 x float> [[TMP4]], <4 x float> [[TMP0]])
+; CHECK-NEXT:    [[I_NEXT]] = add nuw i32 [[I]], 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[I_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[TMP7:%.*]] = call fast float @llvm.vector.reduce.fadd.v4f32(float 0.000000e+00, <4 x float> [[TMP5]])
+; CHECK-NEXT:    [[TMP8:%.*]] = call fast float @llvm.vector.reduce.fadd.v4f32(float 0.000000e+00, <4 x float> [[TMP6]])
+; CHECK-NEXT:    [[LD0:%.*]] = load float, ptr [[A]], align 4
+; CHECK-NEXT:    store float [[LD0]], ptr [[OUT]], align 4
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr float, ptr [[OUT]], i64 1
+; CHECK-NEXT:    store float [[TMP7]], ptr [[O1]], align 4
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr float, ptr [[OUT]], i64 2
+; CHECK-NEXT:    store float [[TMP8]], ptr [[O2]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %loop ]
+  %x0 = phi float [ 0.0, %entry ], [ %x0.n, %loop ]
+  %x1 = phi float [ 0.0, %entry ], [ %x1.n, %loop ]
+  %x2 = phi float [ 0.0, %entry ], [ %x2.n, %loop ]
+  %x3 = phi float [ 0.0, %entry ], [ %x3.n, %loop ]
+  %y0 = phi float [ 0.0, %entry ], [ %y0.n, %loop ]
+  %y1 = phi float [ 0.0, %entry ], [ %y1.n, %loop ]
+  %y2 = phi float [ 0.0, %entry ], [ %y2.n, %loop ]
+  %y3 = phi float [ 0.0, %entry ], [ %y3.n, %loop ]
+  %idx = zext i32 %i to i64
+  %ap0 = getelementptr float, ptr %a, i64 %idx
+  %ap1 = getelementptr float, ptr %ap0, i64 1
+  %ap2 = getelementptr float, ptr %ap0, i64 2
+  %ap3 = getelementptr float, ptr %ap0, i64 3
+  %bp0 = getelementptr float, ptr %b, i64 %idx
+  %bp1 = getelementptr float, ptr %bp0, i64 1
+  %bp2 = getelementptr float, ptr %bp0, i64 2
+  %bp3 = getelementptr float, ptr %bp0, i64 3
+  %cp0 = getelementptr float, ptr %c, i64 %idx
+  %cp1 = getelementptr float, ptr %cp0, i64 1
+  %cp2 = getelementptr float, ptr %cp0, i64 2
+  %cp3 = getelementptr float, ptr %cp0, i64 3
+  %av0 = load float, ptr %ap0, align 4
+  %av1 = load float, ptr %ap1, align 4
+  %av2 = load float, ptr %ap2, align 4
+  %av3 = load float, ptr %ap3, align 4
+  %bv0 = load float, ptr %bp0, align 4
+  %bv1 = load float, ptr %bp1, align 4
+  %bv2 = load float, ptr %bp2, align 4
+  %bv3 = load float, ptr %bp3, align 4
+  %cv0 = load float, ptr %cp0, align 4
+  %cv1 = load float, ptr %cp1, align 4
+  %cv2 = load float, ptr %cp2, align 4
+  %cv3 = load float, ptr %cp3, align 4
+  %x0.n = call fast float @llvm.fmuladd.f32(float %av0, float %bv0, float %x0)
+  %x1.n = call fast float @llvm.fmuladd.f32(float %av1, float %bv1, float %x1)
+  %x2.n = call fast float @llvm.fmuladd.f32(float %av2, float %bv2, float %x2)
+  %x3.n = call fast float @llvm.fmuladd.f32(float %av3, float %bv3, float %x3)
+  %y0.n = call fast float @llvm.fmuladd.f32(float %av0, float %cv0, float %y0)
+  %y1.n = call fast float @llvm.fmuladd.f32(float %av1, float %cv1, float %y1)
+  %y2.n = call fast float @llvm.fmuladd.f32(float %av2, float %cv2, float %y2)
+  %y3.n = call fast float @llvm.fmuladd.f32(float %av3, float %cv3, float %y3)
+  %i.next = add nuw i32 %i, 4
+  %cmp = icmp ult i32 %i.next, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  %sx01 = fadd fast float %x0.n, %x1.n
+  %sx012 = fadd fast float %sx01, %x2.n
+  %sx = fadd fast float %sx012, %x3.n
+  %sy01 = fadd fast float %y0.n, %y1.n
+  %sy012 = fadd fast float %sy01, %y2.n
+  %sy = fadd fast float %sy012, %y3.n
+  %ld0 = load float, ptr %a, align 4
+  store float %ld0, ptr %out, align 4
+  %o1 = getelementptr float, ptr %out, i64 1
+  store float %sx, ptr %o1, align 4
+  %o2 = getelementptr float, ptr %out, i64 2
+  store float %sy, ptr %o2, align 4
+  ret void
+}

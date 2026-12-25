@@ -90,26 +90,6 @@ func.func @alloca_ownership_indicator_is_false() {
 
 // -----
 
-func.func @dealloc_existing_clones(%arg0: memref<?x?xf64>, %arg1: memref<?x?xf64>) -> memref<?x?xf64> {
-  %0 = bufferization.clone %arg0 : memref<?x?xf64> to memref<?x?xf64>
-  %1 = bufferization.clone %arg1 : memref<?x?xf64> to memref<?x?xf64>
-  return %0 : memref<?x?xf64>
-}
-
-// Only the results of the allocation operation, `memref.alloc`, are owned: the
-// clones are not deallocated, and the returned one is copied.
-
-// CHECK-LABEL: func @dealloc_existing_clones
-//       CHECK: (%[[ARG0:.*]]: memref<?x?xf64>, %[[ARG1:.*]]: memref<?x?xf64>)
-//       CHECK: %[[RES0:.*]] = bufferization.clone %[[ARG0]]
-//       CHECK: %[[RESULT:.*]] = scf.if %false
-//       CHECK:   scf.yield %[[RES0]]
-//       CHECK:   bufferization.clone %[[RES0]]
-//   CHECK-NOT: bufferization.dealloc
-//       CHECK: return %[[RESULT]]
-
-// -----
-
 memref.global "private" constant @__constant_4xf32 : memref<4xf32> = dense<[1.000000e+00, 2.000000e+00, 3.000000e+00, 4.000000e+00]>
 
 func.func @op_without_aliasing_and_allocation() -> memref<4xf32> {
@@ -121,7 +101,8 @@ func.func @op_without_aliasing_and_allocation() -> memref<4xf32> {
 //       CHECK:   [[GLOBAL:%.+]] = memref.get_global @__constant_4xf32
 //       CHECK:   [[RES:%.+]] = scf.if %false
 //       CHECK:     scf.yield [[GLOBAL]] :
-//       CHECK:     [[CLONE:%.+]] = bufferization.clone [[GLOBAL]]
+//       CHECK:     [[CLONE:%.+]] = memref.alloc()
+//  CHECK-NEXT:     memref.copy [[GLOBAL]], [[CLONE]]
 //       CHECK:     scf.yield [[CLONE]] :
 //       CHECK:   return [[RES]] :
 

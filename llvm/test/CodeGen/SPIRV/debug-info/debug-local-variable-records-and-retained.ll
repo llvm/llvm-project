@@ -3,19 +3,19 @@
 
 ; The same DILocalVariable is listed in retainedNodes and referenced by a #dbg_declare.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32T:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}src{{[/\\]}}debug-local-variable-records-and-retained.c"
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "dup"
-; CHECK-DAG: [[INTNAME:%[0-9]+]] = OpString "int"
-; The trailing anchors keep e.g. [[C3]] from binding to "OpConstant %3 32".
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32T]] 0{{ *$}}
-; CHECK-DAG: [[C3:%[0-9]+]] = OpConstant [[I32T]] 3{{ *$}}
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[INT:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeBasic [[INTNAME]] {{.*}} [[C0]]
-; CHECK-DAG: [[DF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction {{.*}}
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[NAME]] [[INT]] [[DS]] [[C3]] [[C0]] [[DF]] [[C0]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32T:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}src{{[/\\]}}debug-local-variable-records-and-retained.c"
+; CHECK-DAG: %[[#NAME:]] = OpString "dup"
+; CHECK-DAG: %[[#INTNAME:]] = OpString "int"
+; The trailing anchors keep e.g. %[[#C3]] from binding to "OpConstant %3 32".
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32T]] 0{{ *$}}
+; CHECK-DAG: %[[#C3:]] = OpConstant %[[#I32T]] 3{{ *$}}
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#INT:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeBasic %[[#INTNAME]] {{.*}} %[[#C0]]
+; CHECK-DAG: %[[#DF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction {{.*}}
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#NAME]] %[[#INT]] %[[#DS]] %[[#C3]] %[[#C0]] %[[#DF]] %[[#C0]]
 ; CHECK-NOT: DebugLocalVariable
 
 target triple = "spirv64-unknown-unknown"

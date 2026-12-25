@@ -164,6 +164,47 @@ gpu.module @test_kernel {
 
 // -----
 
+// A one-row i4 tile with one byte per lane is lowered to a 1D block read. The
+// read has no boundary check, so a tile that asks for one is rejected.
+
+gpu.module @test_kernel {
+  gpu.func @load_nd_row_one_byte_per_lane_boundary_check(%src: memref<32x512xi4>, %row: index) -> vector<2xi4> {
+    %t = xegpu.create_nd_tdesc %src : memref<32x512xi4> -> !xegpu.tensor_desc<1x32xi4>
+    // expected-error@+1 {{failed to legalize operation 'xegpu.load_nd' that was explicitly marked illegal}}
+    %v = xegpu.load_nd %t[%row, 0] : !xegpu.tensor_desc<1x32xi4> -> vector<2xi4>
+    gpu.return %v : vector<2xi4>
+  }
+}
+
+// -----
+
+// The same row with more than one byte per lane is rejected.
+
+gpu.module @test_kernel {
+  gpu.func @load_nd_row_two_bytes_per_lane(%src: memref<32x512xi4>, %row: index) -> vector<4xi4> {
+    %t = xegpu.create_nd_tdesc %src : memref<32x512xi4> -> !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>>
+    // expected-error@+1 {{failed to legalize operation 'xegpu.load_nd' that was explicitly marked illegal}}
+    %v = xegpu.load_nd %t[%row, 0] : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<4xi4>
+    gpu.return %v : vector<4xi4>
+  }
+}
+
+// -----
+
+// The 1D block read needs a 4 byte aligned address. A column offset of two i4
+// is one byte in, so it is rejected. An odd offset fails the same check.
+
+gpu.module @test_kernel {
+  gpu.func @load_nd_row_unaligned_column(%src: memref<32x512xi4>, %row: index) -> vector<2xi4> {
+    %t = xegpu.create_nd_tdesc %src : memref<32x512xi4> -> !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>>
+    // expected-error@+1 {{failed to legalize operation 'xegpu.load_nd' that was explicitly marked illegal}}
+    %v = xegpu.load_nd %t[%row, 2] : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<2xi4>
+    gpu.return %v : vector<2xi4>
+  }
+}
+
+// -----
+
 // A non-unit leading dim cannot be lowered to a 2D-block op.
 
 gpu.module @test_kernel {
@@ -302,6 +343,75 @@ gpu.module @test_kernel [#xevm.target<chip = "pvc">] {
     // expected-error@+2 {{2D block surface pitch must be at least the surface width, got a pitch of 32 bytes for a surface 64 bytes wide.}}
     // expected-error@+1 {{failed to legalize operation 'xegpu.create_nd_tdesc' that was explicitly marked illegal}}
     %t = xegpu.create_nd_tdesc %src : memref<8x16xf32, strided<[8, 1]>> -> !xegpu.tensor_desc<8x16xf32>
+    gpu.return
+  }
+}
+
+// -----
+
+// Chunk load_matrix lowering requires a supported target uArch.
+
+gpu.module @test_kernel [#xevm.target<chip = "mtl">] {
+  gpu.func @load_matrix_unsupported_target(%arg0: memref<4096xi8, 3>) -> vector<4xf32> {
+    %0 = xegpu.create_mem_desc %arg0 : memref<4096xi8, 3> -> !xegpu.mem_desc<32x32xf32>
+    %c0 = arith.constant 0 : index
+    // expected-error@+1 {{failed to legalize operation 'xegpu.load_matrix' that was explicitly marked illegal}}
+    %1 = xegpu.load_matrix %0[%c0, %c0] : !xegpu.mem_desc<32x32xf32>, index, index -> vector<4xf32>
+    gpu.return %1 : vector<4xf32>
+  }
+}
+
+// -----
+
+// Verify that xegpu.dpas is rejected on pvc-vg (no DPAS support).
+
+gpu.module @test_kernel [#xevm.target<chip = "pvc-vg">] {
+  func.func @dpas(%a_loaded: vector<8xf16>, %b_loaded: vector<16xf16>, %c_loaded: vector<8xf32>) -> vector<8xf32> {
+    // expected-error@+1 {{failed to legalize operation 'xegpu.dpas' that was explicitly marked illegal}}
+    %d = xegpu.dpas %a_loaded, %b_loaded, %c_loaded
+        : vector<8xf16>, vector<16xf16>, vector<8xf32> -> vector<8xf32>
+    return %d : vector<8xf32>
+  }
+}
+
+// -----
+
+// Verify that FP4 xegpu.dpas_mx is rejected on nvl-p.
+
+gpu.module @dpas_mx_e2m1 [#xevm.target<chip = "nvl-p">] {
+  gpu.func @dpas_mx_e2m1(%a: vector<32xf4E2M1FN>, %b: vector<64xf4E2M1FN>, %acc: vector<8xf32>,
+                         %scale_a: vector<2xf8E8M0FNU>, %scale_b: vector<2xf8E8M0FNU>) kernel {
+    // expected-error@+1 {{failed to legalize operation 'xegpu.dpas_mx' that was explicitly marked illegal}}
+    %res = xegpu.dpas_mx %a, %b, %acc scale_a = %scale_a scale_b = %scale_b :
+        (vector<32xf4E2M1FN>, vector<64xf4E2M1FN>, vector<8xf32>, vector<2xf8E8M0FNU>, vector<2xf8E8M0FNU>) -> vector<8xf32>
+    gpu.return
+  }
+}
+
+// -----
+
+// Verify that xegpu.dpas_mx is rejected on pvc.
+
+gpu.module @dpas_mx_bf8 [#xevm.target<chip = "pvc">] {
+  gpu.func @dpas_mx_bf8(%a: vector<16xf8E5M2>, %b: vector<32xf8E5M2>, %acc: vector<8xf32>,
+                         %scale_a: vector<1xf8E8M0FNU>, %scale_b: vector<1xf8E8M0FNU>) kernel {
+    // expected-error@+1 {{failed to legalize operation 'xegpu.dpas_mx' that was explicitly marked illegal}}
+    %res = xegpu.dpas_mx %a, %b, %acc scale_a = %scale_a scale_b = %scale_b :
+        (vector<16xf8E5M2>, vector<32xf8E5M2>, vector<8xf32>, vector<1xf8E8M0FNU>, vector<1xf8E8M0FNU>) -> vector<8xf32>
+    gpu.return
+  }
+}
+
+// -----
+
+// Verify that xegpu.dpas_mx with an unsupported result type is rejected.
+
+gpu.module @dpas_mx_f16_result [#xevm.target<chip = "cri">] {
+  gpu.func @dpas_mx_f16_result(%a: vector<16xf8E5M2>, %b: vector<32xf8E5M2>, %acc: vector<8xf16>,
+                               %scale_a: vector<1xf8E8M0FNU>, %scale_b: vector<1xf8E8M0FNU>) kernel {
+    // expected-error@+1 {{failed to legalize operation 'xegpu.dpas_mx' that was explicitly marked illegal}}
+    %res = xegpu.dpas_mx %a, %b, %acc scale_a = %scale_a scale_b = %scale_b :
+        (vector<16xf8E5M2>, vector<32xf8E5M2>, vector<8xf16>, vector<1xf8E8M0FNU>, vector<1xf8E8M0FNU>) -> vector<8xf16>
     gpu.return
   }
 }

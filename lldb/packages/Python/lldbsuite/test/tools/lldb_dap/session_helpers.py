@@ -605,6 +605,29 @@ class ExpectEval(_ExpectCommon):
     result: Optional[str] = None
 
 
+def auto_summary_pattern(children: list[str], has_more_children: bool = False) -> str:
+    r"""Return a regex matching the expected summary pattern, in full or truncated.
+    Each child is treated as a regex.
+
+    Input ["a", "b", "c"] matches the possible summaries:
+        {a, b, c}
+        {a, b, ...}
+        {a, ...}
+    with the regex r'^(\{a, b, c\}|\{a, b, \.\.\.\}|\{a, \.\.\.\})$'
+    """
+    summaries: list[str] = []
+    max_prefix_len = len(children)
+    if not has_more_children:
+        summaries = [r"\{" + ", ".join(children) + r"\}"]
+        max_prefix_len -= 1
+
+    for prefix_len in range(max_prefix_len, 0, -1):
+        truncated_children = ", ".join(children[:prefix_len])
+        summaries.append(r"\{" + truncated_children + r", \.\.\.\}")
+
+    return "^(" + "|".join(summaries) + ")$"
+
+
 class DAPTestSession(Session):
     """A `Session` bound to a `unittest.TestCase`.
 
@@ -1160,6 +1183,11 @@ class DAPTestSession(Session):
             return self.wait_for_stopped_event(after=response)
 
         return self.verify_stopped(exp_reason, after=response)
+
+    def run_command(
+        self, command: str, *, frameId: Optional[int] = None
+    ) -> EvaluateResponse:
+        return self.evaluate(f"`{command}", frameId=frameId, context="repl")
 
     def evaluate(
         self,

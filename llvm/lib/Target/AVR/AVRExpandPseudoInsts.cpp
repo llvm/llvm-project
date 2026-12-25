@@ -1353,14 +1353,15 @@ bool AVRExpandPseudoImpl::expand<AVR::STDPtrQRr>(Block &MBB, BlockIt MBBI) {
   MachineInstr &MI = *MBBI;
   const AVRSubtarget &STI = MBB.getParent()->getSubtarget<AVRSubtarget>();
 
-  // STDPtrQRr is a real instruction on ordinary AVR devices, but we treat it
-  // as a pseudo instruction on AVR tiny devices.
-  if (!STI.hasTinyEncoding())
-    return false;
-
   Register DstReg = MI.getOperand(0).getReg();
   bool DstIsKill = MI.getOperand(0).isKill();
   unsigned Imm = MI.getOperand(1).getImm();
+
+  // On non-tiny devices, if the displacement fits, leave the instruction as is
+  // so that it's emitted as STD.
+  if (!STI.hasTinyEncoding() && Imm <= 63)
+    return false;
+
   Register SrcReg = MI.getOperand(2).getReg();
   bool SrcIsKill = MI.getOperand(2).isKill();
 

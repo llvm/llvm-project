@@ -2130,6 +2130,10 @@ RuntimeDyldELF::processRelocationRef(
             0);
         Section.advanceStubOffset(getMaxStubSize());
       }
+    } else if (RelType == ELF::R_ARM_NONE) {
+      // R_ARM_NONE only marks a dependency, for example the reference to
+      // __aeabi_unwind_cpp_pr0 from .ARM.exidx. Nothing gets patched, so do
+      // not ask for the symbol to be resolved.
     } else {
       uint32_t *Placeholder =
         reinterpret_cast<uint32_t*>(computePlaceholderAddress(SectionID, Offset));

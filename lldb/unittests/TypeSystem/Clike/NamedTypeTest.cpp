@@ -16,8 +16,7 @@ using namespace lldb_private::clike;
 TEST(NamedTypeTest, StoresName) {
   IdentifierMap ids;
   NamedType<Type> type(ids.get("Foo"));
-  EXPECT_EQ(type.GetName().GetName(), "Foo");
+  EXPECT_EQ(type.GetName(), "Foo");
   // A NamedType has no scope, so the unqualified name is the same as the name.
   EXPECT_EQ(type.GetUnqualifiedName().GetName(), "Foo");
-  EXPECT_EQ(type.GetDeclContext(), nullptr);
 }

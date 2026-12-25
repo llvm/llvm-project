@@ -53,7 +53,9 @@ add_flang_tablegen_target(CUDAKernelOpInterfaceIncGen)
 
 set(LLVM_TARGET_DEFINITIONS CanonicalizationPatterns.td)
 mlir_tablegen(CanonicalizationPatterns.inc -gen-rewriters)
-add_flang_tablegen_target(CanonicalizationPatternsIncGen)
+add_private_tablegen_target(CanonicalizationPatternsIncGen)
+# flang-headers feeds only the header install, which copies every .inc.
+add_dependencies(flang-headers CanonicalizationPatternsIncGen)
 
 add_custom_target(flang-doc)
 set_target_properties(flang-doc PROPERTIES FOLDER "Flang/Docs")

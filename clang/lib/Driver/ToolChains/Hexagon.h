@@ -128,6 +128,7 @@ public:
 
   static std::optional<unsigned>
   getSmallDataThreshold(const llvm::opt::ArgList &Args);
+  static std::string getHexagonLibraryVariant(const llvm::opt::ArgList &Args);
   static std::optional<std::string>
   GetHVXVersion(const llvm::opt::ArgList &Args);
 };

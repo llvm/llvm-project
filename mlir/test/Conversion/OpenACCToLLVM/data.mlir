@@ -159,7 +159,7 @@ func.func @data_if(%arg0: !llvm.ptr, %cond: i1) {
 // CHECK-LABEL: llvm.func @enter_data_wait_all
 // CHECK: %[[WAITNUM:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK: %[[WAITLIST:.*]] = llvm.mlir.zero : !llvm.ptr
-// CHECK: %[[DEFAULT_DEVICE:.*]] = llvm.mlir.constant(0 : i32)
+// CHECK: %[[DEFAULT_DEVICE:.*]] = llvm.mlir.constant(-1 : i32)
 // CHECK: llvm.call @__tgt_acc_wait(%{{[^,]+}}, %{{[^,]+}}, %{{[^,]+}}, %[[DEFAULT_DEVICE]], %[[WAITNUM]], %[[WAITLIST]], {{.*}})
 // CHECK: llvm.call @__tgt_acc_data_enter
 func.func @enter_data_wait_all(%arg0: !llvm.ptr) {

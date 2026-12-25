@@ -685,3 +685,67 @@ entry:
   store <2 x i64> %w, ptr %res2
   ret void
 }
+
+;; The load of %a is also used by an add with an operand in GPRs.
+define void @add_v1i128_gpr_user(ptr %res0, ptr %res1, ptr %a0, ptr %a1, <1 x i128> %c) nounwind {
+; LA32-LABEL: add_v1i128_gpr_user:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    ld.w $a5, $a4, 12
+; LA32-NEXT:    vld $vr0, $a2, 0
+; LA32-NEXT:    ld.w $a2, $a4, 8
+; LA32-NEXT:    ld.w $a6, $a4, 0
+; LA32-NEXT:    ld.w $a4, $a4, 4
+; LA32-NEXT:    vpickve2gr.w $a7, $vr0, 3
+; LA32-NEXT:    vld $vr1, $a3, 0
+; LA32-NEXT:    vpickve2gr.w $a3, $vr0, 2
+; LA32-NEXT:    movfr2gr.s $t0, $fa0
+; LA32-NEXT:    movfrh2gr.s $t1, $fa0
+; LA32-NEXT:    vadd.q $vr0, $vr0, $vr1
+; LA32-NEXT:    add.w $a4, $t1, $a4
+; LA32-NEXT:    add.w $a6, $t0, $a6
+; LA32-NEXT:    sltu $t0, $a6, $t0
+; LA32-NEXT:    add.w $a4, $a4, $t0
+; LA32-NEXT:    sltu $t2, $a4, $t1
+; LA32-NEXT:    xor $t1, $a4, $t1
+; LA32-NEXT:    sltui $t1, $t1, 1
+; LA32-NEXT:    masknez $t2, $t2, $t1
+; LA32-NEXT:    maskeqz $t0, $t0, $t1
+; LA32-NEXT:    or $t0, $t0, $t2
+; LA32-NEXT:    add.w $a2, $a3, $a2
+; LA32-NEXT:    add.w $t0, $a2, $t0
+; LA32-NEXT:    sltu $t1, $t0, $a2
+; LA32-NEXT:    add.w $a5, $a7, $a5
+; LA32-NEXT:    sltu $a2, $a2, $a3
+; LA32-NEXT:    add.w $a2, $a5, $a2
+; LA32-NEXT:    add.w $a2, $a2, $t1
+; LA32-NEXT:    vst $vr0, $a0, 0
+; LA32-NEXT:    st.w $a6, $a1, 0
+; LA32-NEXT:    st.w $a4, $a1, 4
+; LA32-NEXT:    st.w $t0, $a1, 8
+; LA32-NEXT:    st.w $a2, $a1, 12
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: add_v1i128_gpr_user:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    vld $vr0, $a2, 0
+; LA64-NEXT:    vld $vr1, $a3, 0
+; LA64-NEXT:    movfr2gr.d $a2, $fa0
+; LA64-NEXT:    vpickve2gr.d $a3, $vr0, 1
+; LA64-NEXT:    vadd.q $vr0, $vr0, $vr1
+; LA64-NEXT:    add.d $a3, $a3, $a5
+; LA64-NEXT:    add.d $a4, $a2, $a4
+; LA64-NEXT:    sltu $a2, $a4, $a2
+; LA64-NEXT:    add.d $a2, $a3, $a2
+; LA64-NEXT:    vst $vr0, $a0, 0
+; LA64-NEXT:    st.d $a4, $a1, 0
+; LA64-NEXT:    st.d $a2, $a1, 8
+; LA64-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %a0
+  %b = load <1 x i128>, ptr %a1
+  %x = add <1 x i128> %a, %b
+  %y = add <1 x i128> %a, %c
+  store <1 x i128> %x, ptr %res0
+  store <1 x i128> %y, ptr %res1
+  ret void
+}

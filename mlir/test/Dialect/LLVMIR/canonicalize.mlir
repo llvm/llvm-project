@@ -450,6 +450,40 @@ llvm.func @fold_gep_canon(%x : !llvm.ptr) -> !llvm.ptr {
 
 // -----
 
+// CHECK-LABEL: fold_gep_all_zero
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]
+// CHECK-NEXT: llvm.return %[[ARG]] : !llvm.ptr
+llvm.func @fold_gep_all_zero(%x : !llvm.ptr) -> !llvm.ptr {
+  %0 = llvm.getelementptr %x[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(i32, i32)>
+  llvm.return %0 : !llvm.ptr
+}
+
+// -----
+
+// CHECK-LABEL: fold_gep_vector_zero
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]: vector<4x!llvm.ptr>
+// CHECK-NEXT: llvm.return %[[ARG]] : vector<4x!llvm.ptr>
+llvm.func @fold_gep_vector_zero(%p : vector<4x!llvm.ptr>) -> vector<4x!llvm.ptr> {
+  %zero = llvm.mlir.zero : vector<4xi64>
+  %v = llvm.getelementptr %p[%zero] : (vector<4x!llvm.ptr>, vector<4xi64>) -> vector<4x!llvm.ptr>, i8
+  llvm.return %v : vector<4x!llvm.ptr>
+}
+
+// -----
+
+// CHECK-LABEL: fold_gep_vector_splat_neg
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]: !llvm.ptr
+// CHECK-NEXT: %[[ZERO:.*]] = llvm.mlir.zero : vector<4xi64>
+// CHECK-NEXT: %[[RES:.*]] = llvm.getelementptr %[[ARG]][%[[ZERO]]] : (!llvm.ptr, vector<4xi64>) -> vector<4x!llvm.ptr>, i8
+// CHECK-NEXT: llvm.return %[[RES]] : vector<4x!llvm.ptr>
+llvm.func @fold_gep_vector_splat_neg(%x : !llvm.ptr) -> vector<4x!llvm.ptr> {
+  %zero = llvm.mlir.zero : vector<4xi64>
+  %v = llvm.getelementptr %x[%zero] : (!llvm.ptr, vector<4xi64>) -> vector<4x!llvm.ptr>, i8
+  llvm.return %v : vector<4x!llvm.ptr>
+}
+
+// -----
+
 // CHECK-LABEL: fold_shufflevector
 // CHECK-SAME: %[[ARG1:[[:alnum:]]+]]: vector<1xf32>, %[[ARG2:[[:alnum:]]+]]: vector<1xf32>
 llvm.func @fold_shufflevector(%v1 : vector<1xf32>, %v2 : vector<1xf32>) -> vector<1xf32> {
@@ -680,4 +714,60 @@ llvm.func @br_merge_empty_successor(%arg0 : i32) -> i32 {
   llvm.br ^bb1
 ^bb1:
   llvm.return %arg0 : i32
+}
+
+// -----
+
+// Check folder for x + (y - x) = y
+// CHECK-LABEL: llvm.func @fold_add_rhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-SAME: %[[y:[[:alnum:]]+]]
+// CHECK-NOT: %[[x]]
+// CHECK-NEXT: llvm.return %[[y]] : i32
+llvm.func @fold_add_rhs(%arg0: i32, %arg1: i32) -> i32 {
+  %sub = llvm.sub %arg1, %arg0 : i32
+  %add = llvm.add %arg0, %sub : i32
+  llvm.return %add : i32
+}
+
+// -----
+
+// Check folder for (y - x) + x = y
+// CHECK-LABEL: llvm.func @fold_add_lhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-SAME: %[[y:[[:alnum:]]+]]
+// CHECK-NOT: %[[x]]
+// CHECK-NEXT: llvm.return %[[y]] : i32
+llvm.func @fold_add_lhs(%arg0: i32, %arg1: i32) -> i32 {
+  %sub = llvm.sub %arg1, %arg0 : i32
+  %add = llvm.add %sub, %arg0 : i32
+  llvm.return %add : i32
+}
+
+// -----
+
+// Check folder for (x + y) - y = x
+// CHECK-LABEL: llvm.func @fold_sub_part1
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-SAME: %[[y:[[:alnum:]]+]]
+// CHECK-NOT: %[[y]]
+// CHECK-NEXT: llvm.return %[[x]] : i32
+llvm.func @fold_sub_part1(%arg0: i32, %arg1: i32) -> i32 {
+  %add = llvm.add %arg0, %arg1 : i32
+  %sub = llvm.sub %add, %arg1 : i32
+  llvm.return %sub : i32
+}
+
+// -----
+
+// Check folder for (y + x) - y = x
+// CHECK-LABEL: llvm.func @fold_sub_part2
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-SAME: %[[y:[[:alnum:]]+]]
+// CHECK-NOT: %[[y]]
+// CHECK-NEXT: llvm.return %[[x]] : i32
+llvm.func @fold_sub_part2(%arg0: i32, %arg1: i32) -> i32 {
+  %add = llvm.add %arg1, %arg0 : i32
+  %sub = llvm.sub %add, %arg1 : i32
+  llvm.return %sub : i32
 }

@@ -482,7 +482,9 @@ def TestTensorType : Test_Type<"TestTensor",
 }
 
 def TestMemrefType : Test_Type<"TestMemref",
-    [Bufferization_BufferLikeTypeInterface, ShapedTypeInterface]> {
+    [DeclareTypeInterfaceMethods<Bufferization_BufferLikeTypeInterface,
+        ["getAllocationIdentity"]>,
+     ShapedTypeInterface]> {
   let mnemonic = "test_memref";
   let parameters = (ins
     ArrayRefParameter<"int64_t">:$shape,
@@ -521,6 +523,15 @@ def TestTensorLikeWrapperType : Test_Type<"TestTensorLikeWrapper",
     [DeclareTypeInterfaceMethods<Bufferization_TensorLikeTypeInterface,
         ["verifyCompatibleBufferType", "isTensorLike"]>]> {
   let mnemonic = "tensor_like_wrapper";
+  let parameters = (ins "mlir::Type":$inner);
+  let assemblyFormat = "`<` $inner `>`";
+}
+
+// A type that is buffer-like exactly when its inner type is.
+def TestBufferLikeWrapperType : Test_Type<"TestBufferLikeWrapper",
+    [DeclareTypeInterfaceMethods<Bufferization_BufferLikeTypeInterface,
+        ["isBufferLike"]>]> {
+  let mnemonic = "buffer_like_wrapper";
   let parameters = (ins "mlir::Type":$inner);
   let assemblyFormat = "`<` $inner `>`";
 }

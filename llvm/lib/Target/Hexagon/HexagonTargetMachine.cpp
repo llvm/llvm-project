@@ -12,6 +12,7 @@
 
 #include "HexagonTargetMachine.h"
 #include "Hexagon.h"
+#include "HexagonAccVariableExpansion.h"
 #include "HexagonISelLowering.h"
 #include "HexagonLoopIdiomRecognition.h"
 #include "HexagonMachineFunctionInfo.h"
@@ -60,8 +61,9 @@ static MachineSchedRegistry
     SchedCustomRegistry("hexagon", "Run Hexagon's custom scheduler",
                         createVLIWMachineSched);
 
-static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
-  return RM.value_or(Reloc::Static);
+static Reloc::Model getEffectiveRelocModel(const Triple &TT,
+                                           std::optional<Reloc::Model> RM) {
+  return RM ? *RM : TT.getDefaultRelocModel();
 }
 
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
@@ -71,6 +73,7 @@ LLVMInitializeHexagonTarget() {
   static opt::RegisterLibraryOptions<HexagonOptions> O;
 
   PassRegistry &PR = *PassRegistry::getPassRegistry();
+  initializeHexagonAccVariableExpansionLegacyPass(PR);
   initializeHexagonAlignGlobalArraysPass(PR);
   initializeHexagonAsmPrinterPass(PR);
   initializeHexagonBitSimplifyPass(PR);
@@ -132,7 +135,7 @@ HexagonTargetMachine::HexagonTargetMachine(const Target &T, const Triple &TT,
                                            std::optional<CodeModel::Model> CM,
                                            CodeGenOptLevel OL, bool JIT)
     : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options,
-                               getEffectiveRelocModel(RM),
+                               getEffectiveRelocModel(TT, RM),
                                getEffectiveCodeModel(CM, CodeModel::Small),
                                cl::LibraryOptionsContext::get<HexagonOptions>(
                                    Options.MCOptions.LibraryOptions)
@@ -141,7 +144,7 @@ HexagonTargetMachine::HexagonTargetMachine(const Target &T, const Triple &TT,
                                    : OL),
       CLOpts(cl::LibraryOptionsContext::get<HexagonOptions>(
           Options.MCOptions.LibraryOptions)),
-      TLOF(std::make_unique<HexagonTargetObjectFile>()),
+      TLOF(std::make_unique<HexagonTargetObjectFile>(CLOpts)),
       Subtarget(Triple(TT), CPU, FS, *this) {
   initAsmInfo();
 }
@@ -387,6 +390,11 @@ void HexagonPassConfig::addMachineSSAOptimization() {
     addPass(createHexagonGenMemAbsolute());
   if (CLOpts.hwloops)
     addPass(createHexagonHardwareLoops());
+  // Splitting accumulators adds live registers to the loop, so only do it at
+  // -O3. It runs before the machine pipeliner, which benefits from the
+  // shorter recurrence.
+  if (getOptLevel() == CodeGenOptLevel::Aggressive && CLOpts.expand_acc_vars)
+    addPass(createHexagonAccVariableExpansionLegacyPass());
 }
 
 void HexagonPassConfig::addPreRegAlloc() {

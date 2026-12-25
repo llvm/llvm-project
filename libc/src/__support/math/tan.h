@@ -1,9 +1,14 @@
-//===-- Double-precision tan function -------------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Double-precision tan implementation.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_TAN_H
@@ -14,6 +19,7 @@
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/double_double.h"
 #include "src/__support/FPUtil/dyadic_float.h"
+#include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/polyeval.h"
 #include "src/__support/macros/attributes.h"
@@ -135,28 +141,9 @@ LIBC_INLINE double tan(double x) {
   if (LIBC_LIKELY(x_e < FPBits::EXP_BIAS + FAST_PASS_EXPONENT)) {
     // |x| < 2^-7
     if (LIBC_UNLIKELY(x_e < FPBits::EXP_BIAS - 7)) {
-      // |x| < 2^-27, |tan(x) - x| < ulp(x)/2.
-      if (LIBC_UNLIKELY(x_e < FPBits::EXP_BIAS - 27)) {
-        // Signed zeros.
-        if (LIBC_UNLIKELY(x == 0.0))
-          return x + x; // Make sure it works with FTZ/DAZ.
-
-#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-        return fputil::multiply_add(x, 0x1.0p-54, x);
-#else
-        // Without FMA, x * 2^-54 becomes subnormal for |x| < 2^-968 and can
-        // round to ulp(x)/2 (breaking round-to-nearest on odd significands),
-        // flush in directed rounding, or raise spurious FE_UNDERFLOW. Scaling
-        // by 2^55 normalizes all subnormals (2^-1074 * 2^55 = 2^-1019) while
-        // keeping |x| < ulp(x * 2^55)/2 even at powers of 2.
-        double x_scaled = fputil::multiply_add(x, 0x1.0p55, x);
-        double res = x_scaled * 0x1.0p-55;
-        // Restore FE_UNDERFLOW.
-        if (LIBC_UNLIKELY(x_e == 0))
-          fputil::raise_underflow_except_if_required<double>();
-        return res;
-#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-      }
+      // |x| < 2^-27: 0 <= (|tan(x)| - |x|) / |x| ~ x^2 / 3 < 2^-55.
+      if (LIBC_UNLIKELY(x_e < FPBits::EXP_BIAS - 27))
+        return fputil::round_small_away_from_zero(x);
       // No range reduction needed.
       k = 0;
       y.lo = 0.0;

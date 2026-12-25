@@ -71,7 +71,13 @@ TEST(RandomNumber, Real4) { CheckUniformReal<4, float>(); }
 TEST(RandomNumber, Real8) { CheckUniformReal<8, double>(); }
 
 #if HAS_FLOAT80
-TEST(RandomNumber, Real10) { CheckUniformReal<10, long double>(); }
+TEST(RandomNumber, Real10) {
+  unsigned short cw;
+  __asm__ volatile("fnstcw %0" : "=m"(cw));
+  if (((cw >> 8) & 3) != 3)
+    GTEST_SKIP() << "x87 precision control is not 64-bit (e.g. WSL1)";
+  CheckUniformReal<10, long double>();
+}
 #endif
 
 template <int KIND, typename UINT> static void CheckUniformUnsigned() {
