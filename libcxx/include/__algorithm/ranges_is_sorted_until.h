@@ -9,9 +9,9 @@
 #ifndef _LIBCPP__ALGORITHM_RANGES_IS_SORTED_UNTIL_H
 #define _LIBCPP__ALGORITHM_RANGES_IS_SORTED_UNTIL_H
 
+#include <__algorithm/is_sorted_until.h>
 #include <__config>
 #include <__functional/identity.h>
-#include <__functional/invoke.h>
 #include <__functional/ranges_operations.h>
 #include <__iterator/concepts.h>
 #include <__iterator/projected.h>
@@ -35,15 +35,7 @@ namespace ranges {
 
 template <class _Iter, class _Sent, class _Proj, class _Comp>
 constexpr _Iter __is_sorted_until_impl(_Iter __first, _Sent __last, _Comp& __comp, _Proj& __proj) {
-  if (__first == __last)
-    return __first;
-  auto __i = __first;
-  while (++__i != __last) {
-    if (std::invoke(__comp, std::invoke(__proj, *__i), std::invoke(__proj, *__first)))
-      return __i;
-    __first = __i;
-  }
-  return __i;
+  return std::__is_sorted_until_impl(std::move(__first), std::move(__last), __comp, __proj);
 }
 
 struct __is_sorted_until {
