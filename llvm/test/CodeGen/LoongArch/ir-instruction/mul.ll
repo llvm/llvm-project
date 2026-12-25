@@ -2434,8 +2434,7 @@ define signext i32 @mulhu_i32_const_bit31_set(i32 signext %a) {
 ; LA64:       # %bb.0:
 ; LA64-NEXT:    lu12i.w $a1, -349526
 ; LA64-NEXT:    ori $a1, $a1, 2731
-; LA64-NEXT:    mulw.d.wu $a0, $a0, $a1
-; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    mulh.wu $a0, $a0, $a1
 ; LA64-NEXT:    ret
   %x = zext i32 %a to i64
   %p = mul i64 %x, 2863311531
@@ -2473,8 +2472,7 @@ define i64 @mulhu_i32_const_bit31_set_shared(i32 signext %a, ptr %out) {
 ; LA64-NEXT:    lu12i.w $a2, -349526
 ; LA64-NEXT:    ori $a2, $a2, 2731
 ; LA64-NEXT:    lu32i.d $a2, 0
-; LA64-NEXT:    mulw.d.wu $a0, $a0, $a2
-; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    mulh.wu $a0, $a0, $a2
 ; LA64-NEXT:    st.d $a2, $a1, 0
 ; LA64-NEXT:    ret
   store i64 2863311531, ptr %out
