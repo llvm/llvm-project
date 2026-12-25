@@ -927,7 +927,7 @@ public:
   _NodeHandle __node_handle_extract(const_iterator __it);
 #endif
 
-  void clear() _NOEXCEPT;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void clear() _NOEXCEPT;
   _LIBCPP_CONSTEXPR_SINCE_CXX26 void __rehash_unique(size_type __n) { __rehash<true>(__n); }
   void __rehash_multi(size_type __n) { __rehash<false>(__n); }
   void __reserve_unique(size_type __n) {
@@ -1479,7 +1479,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::end() const _NOEXCEPT {
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::clear() _NOEXCEPT {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void __hash_table<_Tp, _Hash, _Equal, _Alloc>::clear() _NOEXCEPT {
   if (size() > 0) {
     __deallocate_node_list(__first_node_.__next_);
     __first_node_.__next_ = nullptr;

@@ -10,6 +10,8 @@
 #define EMPLACEABLE_H
 
 #include <functional>
+
+#include "constexpr_hash.h"
 #include "test_macros.h"
 
 #if TEST_STD_VER >= 11
@@ -51,6 +53,16 @@ struct std::hash<Emplaceable> {
 
   TEST_CONSTEXPR_CXX20 std::size_t operator()(const Emplaceable& x) const { return static_cast<std::size_t>(x.get()); }
 };
+
+#if TEST_STD_VER >= 26
+template <>
+struct support::constexpr_hash<Emplaceable>
+{
+    typedef Emplaceable argument_type;
+    typedef std::size_t result_type;
+    constexpr std::size_t operator()(const Emplaceable& x) const {return static_cast<size_t>(x.get());}
+};
+#endif
 
 #endif // TEST_STD_VER >= 11
 #endif // EMPLACEABLE_H
