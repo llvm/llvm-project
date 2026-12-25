@@ -361,13 +361,14 @@ static Value *getStoreValueForLoadHelper(Value *SrcVal, unsigned Offset,
   else
     ShiftAmt = (StoreSize - LoadSize - Offset) * 8;
 
+  unsigned SrcBits = DL.getTypeSizeInBits(SrcTy).getFixedValue();
+  unsigned LoadBits = DL.getTypeSizeInBits(LoadTy).getFixedValue();
+
   // Extract from a byte type instead of an integer. Integers drop provenance,
   // and one poison bit poisons the whole value.
   if (SrcTy->isByteOrByteVectorTy() ||
       (SrcTy->isPtrOrPtrVectorTy() && LoadTy->isByteOrByteVectorTy()) ||
-      (SrcTy->isVectorTy() && LoadSize != StoreSize)) {
-    unsigned SrcBits = DL.getTypeSizeInBits(SrcTy).getFixedValue();
-    unsigned LoadBits = DL.getTypeSizeInBits(LoadTy).getFixedValue();
+      (SrcTy->isVectorTy() && LoadBits != SrcBits)) {
     // Fold a constant bitextract, as the builder has no DataLayout.
     if (auto *C = dyn_cast<Constant>(SrcVal))
       if (Constant *Res = getConstantValueForLoad(C, Offset, LoadTy, DL))
