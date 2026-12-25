@@ -80,16 +80,18 @@ int int_test(va_list *ap) {
 // CHECK-NEXT:    store ptr [[AP]], ptr [[AP_ADDR]], align 4
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[AP_ADDR]], align 4
 // CHECK-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
-// CHECK-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 32
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 15
+// CHECK-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i32(ptr [[TMP1]], i32 -16)
+// CHECK-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i32 32
 // CHECK-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// CHECK-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
-// CHECK-NEXT:    [[ARGP_CUR_REAL:%.*]] = load fp128, ptr [[ARGP_CUR_REALP]], align 4
-// CHECK-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 16
-// CHECK-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load fp128, ptr [[ARGP_CUR_IMAGP]], align 4
+// CHECK-NEXT:    [[ARGP_CUR_ALIGNED_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 0
+// CHECK-NEXT:    [[ARGP_CUR_ALIGNED_REAL:%.*]] = load fp128, ptr [[ARGP_CUR_ALIGNED_REALP]], align 16
+// CHECK-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 16
+// CHECK-NEXT:    [[ARGP_CUR_ALIGNED_IMAG:%.*]] = load fp128, ptr [[ARGP_CUR_ALIGNED_IMAGP]], align 16
 // CHECK-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // CHECK-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 16
-// CHECK-NEXT:    store fp128 [[ARGP_CUR_REAL]], ptr [[AGG_RESULT_REALP]], align 16
-// CHECK-NEXT:    store fp128 [[ARGP_CUR_IMAG]], ptr [[AGG_RESULT_IMAGP]], align 16
+// CHECK-NEXT:    store fp128 [[ARGP_CUR_ALIGNED_REAL]], ptr [[AGG_RESULT_REALP]], align 16
+// CHECK-NEXT:    store fp128 [[ARGP_CUR_ALIGNED_IMAG]], ptr [[AGG_RESULT_IMAGP]], align 16
 // CHECK-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // CHECK-NEXT:    [[AGG_RESULT_REAL:%.*]] = load fp128, ptr [[AGG_RESULT_REALP1]], align 16
 // CHECK-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 16
