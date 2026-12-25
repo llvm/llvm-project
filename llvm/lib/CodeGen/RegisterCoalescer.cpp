@@ -1809,30 +1809,6 @@ void RegisterCoalescer::updateRegDefsUses(Register SrcReg, Register DstReg,
   bool DstIsPhys = DstReg.isPhysical();
   LiveInterval *DstInt = DstIsPhys ? nullptr : &LIS->getInterval(DstReg);
 
-  if (DstInt && DstReg != SrcReg) {
-    bool HasSubRanges = DstInt->hasSubRanges();
-    for (MachineOperand &MO : MRI->reg_nodbg_operands(DstReg)) {
-      if (MO.isUndef())
-        continue;
-      unsigned SubReg = MO.getSubReg();
-      if (SubReg == 0 && MO.isDef())
-        continue;
-
-      SlotIndex UseIdx =
-          LIS->getInstructionIndex(*MO.getParent()).getRegSlot(true);
-      if (HasSubRanges) {
-        addUndefFlag(*DstInt, UseIdx, MO, SubReg);
-      } else if (MO.isUse() && SubReg == 0 && !DstInt->liveAt(UseIdx)) {
-        // A full-register use already referencing DstReg (not renamed from
-        // SrcReg) may have no reaching def after the join if its feeding COPY
-        // and erasable IMPLICIT_DEF were removed. Mark such uses undef; the
-        // SrcReg rename loop below only visits SrcReg operands and will miss
-        // these.
-        MO.setIsUndef(true);
-      }
-    }
-  }
-
   SmallPtrSet<MachineInstr *, 8> Visited;
   for (MachineRegisterInfo::reg_instr_iterator I = MRI->reg_instr_begin(SrcReg),
                                                E = MRI->reg_instr_end();
@@ -1903,6 +1879,26 @@ void RegisterCoalescer::updateRegDefsUses(Register SrcReg, Register DstReg,
         dbgs() << LIS->getInstructionIndex(*UseMI) << "\t";
       dbgs() << *UseMI;
     });
+  }
+
+  // Mark operands reading DstReg, including those renamed from SrcReg, undef
+  // if no lane they read is live. Joining %0 into %1:
+  //   %0 = IMPLICIT_DEF  <-- Erased, since %0 is live across FOO
+  //   %1 = COPY %0       <-- Erased
+  //   %1.sub1 = FOO      <-- Becomes: undef %1.sub1 = FOO
+  //   USE %0, %1
+  if (DstInt && DstReg != SrcReg) {
+    bool HasSubRanges = DstInt->hasSubRanges();
+    for (MachineOperand &MO : MRI->reg_nodbg_operands(DstReg)) {
+      if (!MO.readsReg())
+        continue;
+      SlotIndex UseIdx =
+          LIS->getInstructionIndex(*MO.getParent()).getRegSlot(true);
+      if (HasSubRanges)
+        addUndefFlag(*DstInt, UseIdx, MO, MO.getSubReg());
+      else if (!DstInt->liveAt(UseIdx))
+        MO.setIsUndef(true);
+    }
   }
 }
 
