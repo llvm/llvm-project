@@ -696,23 +696,27 @@ func.func @vector_mask_without_maskable_op(%mask: vector<16x2xi1>, %vec: vector<
 // 1D examples - to be moved to the SVE dialect
 //=============================================================================
 
-/// TODO: Handle in_bounds
-
 // CHECK-LABEL:   func.func @xfer_read_scalable_column(
 // CHECK-SAME:      %[[IDX_0:[a-zA-Z0-9]+]]: index,
 // CHECK-SAME:      %[[IDX_1:[a-zA-Z0-9]+]]: index,
 // CHECK-SAME:      %[[PAD:.*]]: f32,
 // CHECK-SAME:      %[[SRC:.*]]: memref<?x?xf32>) -> vector<[4]x1xf32> {
 func.func @xfer_read_scalable_column(%a: index, %b: index, %pad: f32, %src: memref<?x?xf32>) -> (vector<[4]x1xf32>) {
-  // CHECK:           %[[INIT:.*]] = arith.constant dense<0.000000e+00> : vector<[4]xf32>
-  // CHECK:           %[[STEP:.*]] = arith.constant 1 : index
-  // CHECK:           %[[C4:.*]] = arith.constant 4 : index
-  // CHECK:           %[[LB:.*]] = arith.constant 0 : index
+  // CHECK-DAG:       %[[STEP:.*]] = arith.constant 1 : index
+  // CHECK-DAG:       %[[C4:.*]] = arith.constant 4 : index
+  // CHECK-DAG:       %[[LB:.*]] = arith.constant 0 : index
   // CHECK:           %[[VSCALE:.*]] = vector.vscale
   // CHECK:           %[[C4_VSCALE:.*]] = arith.muli %[[VSCALE]], %[[C4]] : index
+  // CHECK:           %[[INIT:.*]] = vector.broadcast %[[PAD]] : f32 to vector<[4]xf32>
+  // CHECK:           %[[NUM_ROWS:.*]] = memref.dim %[[SRC]], %[[LB]] : memref<?x?xf32>
+  // CHECK:           %[[ROWS_LEFT:.*]] = arith.subi %[[NUM_ROWS]], %[[IDX_0]] : index
+  // CHECK:           %[[UB_ROWS:.*]] = index.mins %[[ROWS_LEFT]], %[[C4_VSCALE]]
+  // CHECK:           %[[NUM_COLS:.*]] = memref.dim %[[SRC]], %[[STEP]] : memref<?x?xf32>
+  // CHECK:           %[[COL_IN_BOUNDS:.*]] = arith.cmpi slt, %[[IDX_1]], %[[NUM_COLS]] : index
+  // CHECK:           %[[UB:.*]] = arith.select %[[COL_IN_BOUNDS]], %[[UB_ROWS]], %[[LB]] : index
 
   // <scf.for>
-  // CHECK:           %[[SCF:.*]] = scf.for %[[IND_VAR:.*]] = %[[LB]] to %[[C4_VSCALE]] step %[[STEP]] iter_args(%[[SCF_RES:.*]] = %[[INIT]]) -> (vector<[4]xf32>) {
+  // CHECK:           %[[SCF:.*]] = scf.for %[[IND_VAR:.*]] = %[[LB]] to %[[UB]] step %[[STEP]] iter_args(%[[SCF_RES:.*]] = %[[INIT]]) -> (vector<[4]xf32>) {
   // CHECK:             %[[IDX_0_UPDATED:.*]] = arith.addi %[[IND_VAR]], %[[IDX_0]] : index
   // CHECK:             %[[VAL_10:.*]] = memref.load %[[SRC]][%[[IDX_0_UPDATED]], %[[IDX_1]]] : memref<?x?xf32>
   // CHECK:             %[[RES_UPDATED:.*]] = vector.insert %[[VAL_10]], %[[SCF_RES]] [%[[IND_VAR]]] : f32 into vector<[4]xf32>
@@ -734,15 +738,21 @@ func.func @xfer_read_scalable_column(%a: index, %b: index, %pad: f32, %src: memr
 // CHECK-SAME:      %[[PAD:.*]]: f64,
 // CHECK-SAME:      %[[SRC:.*]]: memref<?x?xf64>) -> vector<[4]x1xf64> {
 func.func @xfer_read_scalable_column_f64(%a: index, %b: index, %pad: f64, %src: memref<?x?xf64>) -> (vector<[4]x1xf64>) {
-  // CHECK:           %[[INIT:.*]] = arith.constant dense<0.000000e+00> : vector<[4]xf64>
-  // CHECK:           %[[STEP:.*]] = arith.constant 1 : index
-  // CHECK:           %[[C4:.*]] = arith.constant 4 : index
-  // CHECK:           %[[LB:.*]] = arith.constant 0 : index
+  // CHECK-DAG:       %[[STEP:.*]] = arith.constant 1 : index
+  // CHECK-DAG:       %[[C4:.*]] = arith.constant 4 : index
+  // CHECK-DAG:       %[[LB:.*]] = arith.constant 0 : index
   // CHECK:           %[[VSCALE:.*]] = vector.vscale
   // CHECK:           %[[C4_VSCALE:.*]] = arith.muli %[[VSCALE]], %[[C4]] : index
+  // CHECK:           %[[INIT:.*]] = vector.broadcast %[[PAD]] : f64 to vector<[4]xf64>
+  // CHECK:           %[[NUM_ROWS:.*]] = memref.dim %[[SRC]], %[[LB]] : memref<?x?xf64>
+  // CHECK:           %[[ROWS_LEFT:.*]] = arith.subi %[[NUM_ROWS]], %[[IDX_0]] : index
+  // CHECK:           %[[UB_ROWS:.*]] = index.mins %[[ROWS_LEFT]], %[[C4_VSCALE]]
+  // CHECK:           %[[NUM_COLS:.*]] = memref.dim %[[SRC]], %[[STEP]] : memref<?x?xf64>
+  // CHECK:           %[[COL_IN_BOUNDS:.*]] = arith.cmpi slt, %[[IDX_1]], %[[NUM_COLS]] : index
+  // CHECK:           %[[UB:.*]] = arith.select %[[COL_IN_BOUNDS]], %[[UB_ROWS]], %[[LB]] : index
 
   // <scf.for>
-  // CHECK:           %[[SCF:.*]] = scf.for %[[IND_VAR:.*]] = %[[LB]] to %[[C4_VSCALE]] step %[[STEP]] iter_args(%[[SCF_RES:.*]] = %[[INIT]]) -> (vector<[4]xf64>) {
+  // CHECK:           %[[SCF:.*]] = scf.for %[[IND_VAR:.*]] = %[[LB]] to %[[UB]] step %[[STEP]] iter_args(%[[SCF_RES:.*]] = %[[INIT]]) -> (vector<[4]xf64>) {
   // CHECK:             %[[IDX_0_UPDATED:.*]] = arith.addi %[[IND_VAR]], %[[IDX_0]] : index
   // CHECK:             %[[VAL_10:.*]] = memref.load %[[SRC]][%[[IDX_0_UPDATED]], %[[IDX_1]]] : memref<?x?xf64>
   // CHECK:             %[[RES_UPDATED:.*]] = vector.insert %[[VAL_10]], %[[SCF_RES]] [%[[IND_VAR]]] : f64 into vector<[4]xf64>
@@ -754,6 +764,28 @@ func.func @xfer_read_scalable_column_f64(%a: index, %b: index, %pad: f64, %src: 
   // CHECK:           return %[[SC]]
   %read = vector.transfer_read %src[%a, %b], %pad : memref<?x?xf64>, vector<[4]x1xf64>
   return %read : vector<[4]x1xf64>
+}
+
+// -----
+
+// An in-bounds read loads every row.
+
+// CHECK-LABEL:   func.func @xfer_read_scalable_column_in_bounds(
+// CHECK-SAME:      %[[IDX_0:[a-zA-Z0-9]+]]: index,
+// CHECK-SAME:      %[[IDX_1:[a-zA-Z0-9]+]]: index,
+// CHECK-SAME:      %[[PAD:.*]]: f32,
+// CHECK-SAME:      %[[SRC:.*]]: memref<?x?xf32>) -> vector<[4]x1xf32> {
+func.func @xfer_read_scalable_column_in_bounds(%a: index, %b: index, %pad: f32, %src: memref<?x?xf32>) -> (vector<[4]x1xf32>) {
+  // CHECK-DAG:       %[[STEP:.*]] = arith.constant 1 : index
+  // CHECK-DAG:       %[[C4:.*]] = arith.constant 4 : index
+  // CHECK-DAG:       %[[LB:.*]] = arith.constant 0 : index
+  // CHECK:           %[[VSCALE:.*]] = vector.vscale
+  // CHECK:           %[[C4_VSCALE:.*]] = arith.muli %[[VSCALE]], %[[C4]] : index
+  // CHECK:           %[[INIT:.*]] = vector.broadcast %[[PAD]] : f32 to vector<[4]xf32>
+  // CHECK-NOT:       memref.dim
+  // CHECK:           scf.for %{{.*}} = %[[LB]] to %[[C4_VSCALE]] step %[[STEP]] iter_args(%{{.*}} = %[[INIT]]) -> (vector<[4]xf32>) {
+  %read = vector.transfer_read %src[%a, %b], %pad {in_bounds = [true, true]} : memref<?x?xf32>, vector<[4]x1xf32>
+  return %read : vector<[4]x1xf32>
 }
 
 // -----

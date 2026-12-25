@@ -908,16 +908,19 @@ struct LowerIllegalTransposeStoreViaZA
 ///
 ///  BEFORE:
 ///  ```
-///  %res = vector.transfer_read %mem[%a, %b] (...)
+///  %res = vector.transfer_read %mem[%a, %b], %pad {in_bounds = [false, true]}
 ///    : memref<?x?xf32>, vector<[4]x1xf32>
 ///  ```
 ///
 ///  AFTER:
 ///  ```
-///    %cst = arith.constant (...) : vector<[4]xf32>
+///    %cst = vector.broadcast %pad : f32 to vector<[4]xf32>
 ///    %vscale = vector.vscale
 ///    %c4_vscale = arith.muli %vscale, %c4 : index
-///    %scf = scf.for %lb = %c0 to %c4_vscale step %c1 iter_args(%arg4 = %cst)
+///    %dim = memref.dim %mem, %c0 : memref<?x?xf32>
+///    %rows_left = arith.subi %dim, %a : index
+///    %ub = index.mins %rows_left, %c4_vscale
+///    %scf = scf.for %lb = %c0 to %ub step %c1 iter_args(%arg4 = %cst)
 ///      -> (vector<[4]xf32>) {
 ///
 ///        %load = memref.load %mem[%arg3 + %a, %b] : memref<?x?xf32>
@@ -929,8 +932,6 @@ struct LowerIllegalTransposeStoreViaZA
 ///
 ///  TODO: This transformation isn't specific to SME - move it to the SVE
 ///  dialect.
-///  TODO: Check the in_bounds attribute and generate vector.maskedload if
-///  required.
 struct LowerColumnTransferReadToLoops
     : public OpRewritePattern<vector::TransferReadOp> {
   using Base::Base;
@@ -976,12 +977,28 @@ struct LowerColumnTransferReadToLoops
     auto lowerBound = arith::ConstantIndexOp::create(rewriter, loc, 0);
     auto createVscaleMultiple =
         vector::makeVscaleConstantBuilder(rewriter, loc);
-    auto upperBound = createVscaleMultiple(numRows);
+    Value upperBound = createVscaleMultiple(numRows);
     auto step = arith::ConstantIndexOp::create(rewriter, loc, 1);
-    Value init = arith::ConstantOp::create(
-        rewriter, loc, newResType,
-        DenseElementsAttr::get(newResType,
-                               rewriter.getZeroAttr(resType.getElementType())));
+    // Rows that may be out-of-bounds are not loaded and keep the padding.
+    Value init = vector::BroadcastOp::create(rewriter, loc, newResType,
+                                             readOp.getPadding());
+    if (!readOp.isDimInBounds(0)) {
+      Value numMemrefRows =
+          memref::DimOp::create(rewriter, loc, readOp.getBase(), 0);
+      Value rowsLeft = arith::SubIOp::create(rewriter, loc, numMemrefRows,
+                                             readOp.getIndices()[0]);
+      upperBound = index::MinSOp::create(rewriter, loc, rowsLeft, upperBound);
+    }
+    if (!readOp.isDimInBounds(1)) {
+      // A column past the end of the memref is all padding.
+      Value numMemrefCols =
+          memref::DimOp::create(rewriter, loc, readOp.getBase(), 1);
+      Value colInBounds =
+          arith::CmpIOp::create(rewriter, loc, arith::CmpIPredicate::slt,
+                                readOp.getIndices()[1], numMemrefCols);
+      upperBound = arith::SelectOp::create(rewriter, loc, colInBounds,
+                                           upperBound, lowerBound);
+    }
 
     scf::ForOp loadLoop;
     {
