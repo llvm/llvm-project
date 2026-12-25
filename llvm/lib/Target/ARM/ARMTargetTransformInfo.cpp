@@ -10,7 +10,9 @@
 #include "ARMSubtarget.h"
 #include "MCTargetDesc/ARMAddressingModes.h"
 #include "llvm/ADT/APInt.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/Analysis/InlineCost.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/CodeGen/CostTable.h"
 #include "llvm/CodeGen/ISDOpcodes.h"
@@ -2264,6 +2266,38 @@ bool ARMTTIImpl::isLoweredToCall(const Function *F) const {
   }
 
   return BaseT::isLoweredToCall(F);
+}
+
+unsigned ARMTTIImpl::getInlineCallPenalty(const Function *F,
+                                          const CallBase &Call,
+                                          unsigned DefaultCallPenalty) const {
+  if (!F->hasMinSize() || !ST->isMClass() || !ST->isThumb1Only() ||
+      ST->genLongCalls())
+    return DefaultCallPenalty;
+
+  // Calls copied into F by inlining still incur the full call cost.
+  if (Call.getCaller() != F)
+    return DefaultCallPenalty;
+
+  auto IsOtherCall = [&](const Instruction &I) {
+    const auto *CB = dyn_cast<CallBase>(&I);
+    return CB && CB != &Call && !CB->isInlineAsm() && !isa<IntrinsicInst>(CB);
+  };
+
+  // A wrapper may simply replace one call with another when inlined.
+  // Keep the usual incentive to remove the extra call in that case.
+  const Function *Callee = Call.getCalledFunction();
+  if (!Callee || Callee->size() != 1 || !Callee->hasNUsesOrMore(4) ||
+      llvm::any_of(Callee->getEntryBlock(), IsOtherCall))
+    return DefaultCallPenalty;
+
+  // getCallsiteCost already counts argument setup and one halfword of BL.
+  // Allow for the other halfword and for saving LR unless there is
+  // another call in the entry block. Calls on other paths may not run.
+  unsigned Penalty = InlineConstants::getInstrCost(F->getContext());
+  if (llvm::none_of(F->getEntryBlock(), IsOtherCall))
+    Penalty *= 2;
+  return std::min(DefaultCallPenalty, Penalty);
 }
 
 bool ARMTTIImpl::maybeLoweredToCall(Instruction &I) const {
