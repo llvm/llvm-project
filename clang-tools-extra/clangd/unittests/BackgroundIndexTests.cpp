@@ -8,6 +8,7 @@
 #include "index/Background.h"
 #include "index/BackgroundRebuild.h"
 #include "index/MemIndex.h"
+#include "support/Threading.h"
 #include "clang/Tooling/ArgumentsAdjusters.h"
 #include "clang/Tooling/CompilationDatabase.h"
 #include "llvm/ADT/STLExtras.h"
@@ -755,6 +756,7 @@ TEST_F(BackgroundIndexTest, HeaderIndexedAgainWithoutErrors) {
   )cpp";
   FS.Files[testPath("A.cc")] = "#include \"A.h\"\nasdf;";
   FS.Files[testPath("B.cc")] = "#define B\n#include \"A.h\"";
+  FS.Files[testPath("C.cc")] = "#include \"A.h\"";
 
   auto IndexFile = [&](llvm::StringRef Name) {
     tooling::CompileCommand Cmd;
@@ -770,6 +772,7 @@ TEST_F(BackgroundIndexTest, HeaderIndexedAgainWithoutErrors) {
       MSS.loadShard(testPath("A.h"))->Sources->lookup("unittest:///A.h"),
       hadErrors());
   EXPECT_THAT(runFuzzyFind(Idx, "fromB"), IsEmpty());
+  auto OldStorage = Storage;
 
   // A.h has not changed, but it is now part of a main file without errors.
   ASSERT_TRUE(IndexFile("B.cc"));
@@ -777,6 +780,52 @@ TEST_F(BackgroundIndexTest, HeaderIndexedAgainWithoutErrors) {
       MSS.loadShard(testPath("A.h"))->Sources->lookup("unittest:///A.h"),
       Not(hadErrors()));
   EXPECT_THAT(runFuzzyFind(Idx, "fromB"), UnorderedElementsAre(named("fromB")));
+
+  // C.cc has nothing to add.
+  ASSERT_TRUE(IndexFile("C.cc"));
+  EXPECT_THAT(*MSS.loadShard(testPath("A.h"))->Symbols,
+              UnorderedElementsAre(named("fromB")));
+
+  // Loading shards that were read before B.cc was indexed changes nothing.
+  Storage = OldStorage;
+  Idx.enqueue({testPath("A.cc")});
+  ASSERT_TRUE(Idx.blockUntilIdleForTest());
+  EXPECT_THAT(runFuzzyFind(Idx, "fromB"), UnorderedElementsAre(named("fromB")));
+}
+
+TEST_F(BackgroundIndexTest, UncompilableTUSkipsHeaderBeingStored) {
+  MockFS FS;
+  FS.Files[testPath("A.h")] = "";
+  FS.Files[testPath("Broken.cc")] = "#include \"A.h\"\n#include \"missing.h\"";
+  FS.Files[testPath("B.cc")] = "#include \"A.h\"";
+  // The first store of A.h lasts until Broken.cc is stored.
+  struct SlowStorage : MemoryShardStorage {
+    using MemoryShardStorage::MemoryShardStorage;
+    llvm::Error storeShard(llvm::StringRef Path,
+                           IndexFileOut Shard) const override {
+      if (Path == testPath("Broken.cc"))
+        BrokenStoreStarted.notify();
+      if (Path == testPath("A.h") && ++HeaderStores == 1) {
+        HeaderStoreStarted.notify();
+        EXPECT_TRUE(BrokenStoreStarted.wait(timeoutSeconds(10)));
+      }
+      return MemoryShardStorage::storeShard(Path, std::move(Shard));
+    }
+    mutable std::atomic<int> HeaderStores = 0;
+    mutable Notification HeaderStoreStarted, BrokenStoreStarted;
+  };
+  llvm::StringMap<std::string> Storage;
+  size_t CacheHits = 0;
+  SlowStorage MSS(Storage, CacheHits);
+  MockCompilationDatabase CDB;
+  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
+                      /*Opts=*/{});
+
+  Idx.enqueue({testPath("B.cc")});
+  ASSERT_TRUE(MSS.HeaderStoreStarted.wait(timeoutSeconds(10)));
+  Idx.enqueue({testPath("Broken.cc")});
+  ASSERT_TRUE(Idx.blockUntilIdleForTest());
+  EXPECT_EQ(MSS.HeaderStores, 1);
 }
 
 TEST_F(BackgroundIndexTest, CmdLineHash) {

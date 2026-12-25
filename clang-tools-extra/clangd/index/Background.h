@@ -188,6 +188,14 @@ private:
   struct ShardVersion {
     FileDigest Digest{{0}};
     bool HadErrors = false;
+    // During a store, Digest and HadErrors describe the pending shard so
+    // other TUs can skip redundant writes without waiting for I/O.
+    bool BeingStored = false;
+
+    // True if the digest changes or HadErrors goes from true to false.
+    bool needsUpdate(FileDigest NewDigest, bool NewHadErrors) const {
+      return Digest != NewDigest || (HadErrors && !NewHadErrors);
+    }
   };
 
   /// Given index results from a TU, only update symbols coming from files with
@@ -209,6 +217,8 @@ private:
   BackgroundIndexRebuilder Rebuilder;
   llvm::StringMap<ShardVersion> ShardVersions; // Key is absolute file path.
   std::mutex ShardVersionsMu;
+  // Writers may be waiting on different shards, so use notify_all().
+  std::condition_variable ShardStoreCV;
 
   BackgroundIndexStorage::Factory IndexStorageFactory;
   // Tries to load shards for the MainFiles and their dependencies.
