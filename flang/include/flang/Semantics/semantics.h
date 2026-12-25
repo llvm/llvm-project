@@ -113,6 +113,8 @@ public:
   bool warningsAreErrors() const { return warningsAreErrors_; }
   bool debugModuleWriter() const { return debugModuleWriter_; }
   bool runtimeTypeInfo() const { return runtimeTypeInfo_; }
+  bool buildingIntrinsicModules() const { return buildingIntrinsicModules_; }
+
   const evaluate::IntrinsicProcTable &intrinsics() const { return intrinsics_; }
   const evaluate::TargetCharacteristics &targetCharacteristics() const {
     return targetCharacteristics_;
@@ -186,6 +188,11 @@ public:
   }
   SemanticsContext &set_runtimeTypeInfo(bool x) {
     runtimeTypeInfo_ = x;
+    return *this;
+  }
+  SemanticsContext &set_buildingIntrinsicModules(bool x) {
+    buildingIntrinsicModules_ = x;
+    foldingContext_.set_buildingIntrinsicModules(x);
     return *this;
   }
   SemanticsContext &set_openAccDefaultNoneScalarsStrictDisableOption(
@@ -484,6 +491,7 @@ private:
   bool warningsAreErrors_{false};
   bool debugModuleWriter_{false};
   bool runtimeTypeInfo_{true};
+  bool buildingIntrinsicModules_{false};
   const evaluate::IntrinsicProcTable intrinsics_;
   evaluate::TargetCharacteristics targetCharacteristics_;
   Scope globalScope_;
