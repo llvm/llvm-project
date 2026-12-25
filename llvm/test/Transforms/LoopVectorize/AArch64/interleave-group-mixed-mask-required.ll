@@ -16,14 +16,61 @@ define void @mixed_mask_required(ptr noalias %dst, ptr noalias %pred) #0 {
 ; FIXED:       [[VECTOR_PH]]:
 ; FIXED-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; FIXED:       [[VECTOR_BODY]]:
-; FIXED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; FIXED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_LOAD_CONTINUE6:.*]] ]
+; FIXED-NEXT:    [[TMP16:%.*]] = add i64 [[INDEX]], 1
+; FIXED-NEXT:    [[TMP36:%.*]] = add i64 [[INDEX]], 2
+; FIXED-NEXT:    [[TMP37:%.*]] = add i64 [[INDEX]], 3
 ; FIXED-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[PRED]], i64 [[INDEX]]
 ; FIXED-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP0]], align 4
 ; FIXED-NEXT:    [[TMP1:%.*]] = icmp ne <4 x i32> [[WIDE_LOAD]], splat (i32 7)
 ; FIXED-NEXT:    [[TMP2:%.*]] = getelementptr inbounds { i32, i32 }, ptr @A, i64 [[INDEX]]
-; FIXED-NEXT:    [[WIDE_VEC:%.*]] = load <8 x i32>, ptr [[TMP2]], align 4
-; FIXED-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <8 x i32> [[WIDE_VEC]], <8 x i32> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
-; FIXED-NEXT:    [[STRIDED_VEC1:%.*]] = shufflevector <8 x i32> [[WIDE_VEC]], <8 x i32> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
+; FIXED-NEXT:    [[TMP6:%.*]] = getelementptr inbounds { i32, i32 }, ptr @A, i64 [[TMP16]]
+; FIXED-NEXT:    [[TMP7:%.*]] = getelementptr inbounds { i32, i32 }, ptr @A, i64 [[TMP36]]
+; FIXED-NEXT:    [[TMP8:%.*]] = getelementptr inbounds { i32, i32 }, ptr @A, i64 [[TMP37]]
+; FIXED-NEXT:    [[TMP9:%.*]] = load i32, ptr [[TMP2]], align 4
+; FIXED-NEXT:    [[TMP10:%.*]] = load i32, ptr [[TMP6]], align 4
+; FIXED-NEXT:    [[TMP11:%.*]] = load i32, ptr [[TMP7]], align 4
+; FIXED-NEXT:    [[TMP12:%.*]] = load i32, ptr [[TMP8]], align 4
+; FIXED-NEXT:    [[TMP13:%.*]] = insertelement <4 x i32> poison, i32 [[TMP9]], i64 0
+; FIXED-NEXT:    [[TMP14:%.*]] = insertelement <4 x i32> [[TMP13]], i32 [[TMP10]], i64 1
+; FIXED-NEXT:    [[TMP15:%.*]] = insertelement <4 x i32> [[TMP14]], i32 [[TMP11]], i64 2
+; FIXED-NEXT:    [[STRIDED_VEC:%.*]] = insertelement <4 x i32> [[TMP15]], i32 [[TMP12]], i64 3
+; FIXED-NEXT:    [[TMP17:%.*]] = extractelement <4 x i1> [[TMP1]], i64 0
+; FIXED-NEXT:    br i1 [[TMP17]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]]
+; FIXED:       [[PRED_LOAD_IF]]:
+; FIXED-NEXT:    [[TMP18:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 4
+; FIXED-NEXT:    [[TMP19:%.*]] = load i32, ptr [[TMP18]], align 4
+; FIXED-NEXT:    [[TMP20:%.*]] = insertelement <4 x i32> poison, i32 [[TMP19]], i64 0
+; FIXED-NEXT:    br label %[[PRED_LOAD_CONTINUE]]
+; FIXED:       [[PRED_LOAD_CONTINUE]]:
+; FIXED-NEXT:    [[TMP21:%.*]] = phi <4 x i32> [ poison, %[[VECTOR_BODY]] ], [ [[TMP20]], %[[PRED_LOAD_IF]] ]
+; FIXED-NEXT:    [[TMP22:%.*]] = extractelement <4 x i1> [[TMP1]], i64 1
+; FIXED-NEXT:    br i1 [[TMP22]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2:.*]]
+; FIXED:       [[PRED_LOAD_IF1]]:
+; FIXED-NEXT:    [[TMP23:%.*]] = getelementptr inbounds i8, ptr [[TMP6]], i64 4
+; FIXED-NEXT:    [[TMP24:%.*]] = load i32, ptr [[TMP23]], align 4
+; FIXED-NEXT:    [[TMP25:%.*]] = insertelement <4 x i32> [[TMP21]], i32 [[TMP24]], i64 1
+; FIXED-NEXT:    br label %[[PRED_LOAD_CONTINUE2]]
+; FIXED:       [[PRED_LOAD_CONTINUE2]]:
+; FIXED-NEXT:    [[TMP26:%.*]] = phi <4 x i32> [ [[TMP21]], %[[PRED_LOAD_CONTINUE]] ], [ [[TMP25]], %[[PRED_LOAD_IF1]] ]
+; FIXED-NEXT:    [[TMP27:%.*]] = extractelement <4 x i1> [[TMP1]], i64 2
+; FIXED-NEXT:    br i1 [[TMP27]], label %[[PRED_LOAD_IF3:.*]], label %[[PRED_LOAD_CONTINUE4:.*]]
+; FIXED:       [[PRED_LOAD_IF3]]:
+; FIXED-NEXT:    [[TMP28:%.*]] = getelementptr inbounds i8, ptr [[TMP7]], i64 4
+; FIXED-NEXT:    [[TMP29:%.*]] = load i32, ptr [[TMP28]], align 4
+; FIXED-NEXT:    [[TMP30:%.*]] = insertelement <4 x i32> [[TMP26]], i32 [[TMP29]], i64 2
+; FIXED-NEXT:    br label %[[PRED_LOAD_CONTINUE4]]
+; FIXED:       [[PRED_LOAD_CONTINUE4]]:
+; FIXED-NEXT:    [[TMP31:%.*]] = phi <4 x i32> [ [[TMP26]], %[[PRED_LOAD_CONTINUE2]] ], [ [[TMP30]], %[[PRED_LOAD_IF3]] ]
+; FIXED-NEXT:    [[TMP32:%.*]] = extractelement <4 x i1> [[TMP1]], i64 3
+; FIXED-NEXT:    br i1 [[TMP32]], label %[[PRED_LOAD_IF5:.*]], label %[[PRED_LOAD_CONTINUE6]]
+; FIXED:       [[PRED_LOAD_IF5]]:
+; FIXED-NEXT:    [[TMP33:%.*]] = getelementptr inbounds i8, ptr [[TMP8]], i64 4
+; FIXED-NEXT:    [[TMP34:%.*]] = load i32, ptr [[TMP33]], align 4
+; FIXED-NEXT:    [[TMP35:%.*]] = insertelement <4 x i32> [[TMP31]], i32 [[TMP34]], i64 3
+; FIXED-NEXT:    br label %[[PRED_LOAD_CONTINUE6]]
+; FIXED:       [[PRED_LOAD_CONTINUE6]]:
+; FIXED-NEXT:    [[STRIDED_VEC1:%.*]] = phi <4 x i32> [ [[TMP31]], %[[PRED_LOAD_CONTINUE4]] ], [ [[TMP35]], %[[PRED_LOAD_IF5]] ]
 ; FIXED-NEXT:    [[TMP3:%.*]] = add <4 x i32> [[STRIDED_VEC]], [[STRIDED_VEC1]]
 ; FIXED-NEXT:    [[TMP4:%.*]] = getelementptr i32, ptr [[DST]], i64 [[INDEX]]
 ; FIXED-NEXT:    call void @llvm.masked.store.v4i32.p0(<4 x i32> [[TMP3]], ptr align 4 [[TMP4]], <4 x i1> [[TMP1]])
@@ -51,8 +98,9 @@ define void @mixed_mask_required(ptr noalias %dst, ptr noalias %pred) #0 {
 ; SCALABLE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[PRED]], i64 [[INDEX]]
 ; SCALABLE-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 4 x i32>, ptr [[TMP2]], align 4
 ; SCALABLE-NEXT:    [[TMP3:%.*]] = icmp ne <vscale x 4 x i32> [[WIDE_LOAD]], splat (i32 7)
-; SCALABLE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds { i32, i32 }, ptr @A, i64 [[INDEX]]
-; SCALABLE-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 8 x i32>, ptr [[TMP4]], align 4
+; SCALABLE-NEXT:    [[TMP4:%.*]] = getelementptr { i32, i32 }, ptr @A, i64 [[INDEX]]
+; SCALABLE-NEXT:    [[INTERLEAVED_MASK:%.*]] = call <vscale x 8 x i1> @llvm.vector.interleave2.nxv8i1(<vscale x 4 x i1> [[TMP3]], <vscale x 4 x i1> [[TMP3]])
+; SCALABLE-NEXT:    [[WIDE_VEC:%.*]] = call <vscale x 8 x i32> @llvm.masked.load.nxv8i32.p0(ptr align 4 [[TMP4]], <vscale x 8 x i1> [[INTERLEAVED_MASK]], <vscale x 8 x i32> poison)
 ; SCALABLE-NEXT:    [[STRIDED_VEC:%.*]] = call { <vscale x 4 x i32>, <vscale x 4 x i32> } @llvm.vector.deinterleave2.nxv8i32(<vscale x 8 x i32> [[WIDE_VEC]])
 ; SCALABLE-NEXT:    [[TMP5:%.*]] = extractvalue { <vscale x 4 x i32>, <vscale x 4 x i32> } [[STRIDED_VEC]], 0
 ; SCALABLE-NEXT:    [[TMP6:%.*]] = extractvalue { <vscale x 4 x i32>, <vscale x 4 x i32> } [[STRIDED_VEC]], 1
@@ -105,20 +153,64 @@ define void @mixed_mask_required_reverse(ptr noalias %dst, ptr noalias %pred) #0
 ; FIXED:       [[VECTOR_PH]]:
 ; FIXED-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; FIXED:       [[VECTOR_BODY]]:
-; FIXED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; FIXED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_LOAD_CONTINUE6:.*]] ]
 ; FIXED-NEXT:    [[TMP0:%.*]] = sub i64 511, [[INDEX]]
+; FIXED-NEXT:    [[TMP5:%.*]] = add i64 [[TMP0]], -1
+; FIXED-NEXT:    [[TMP18:%.*]] = add i64 [[TMP0]], -2
+; FIXED-NEXT:    [[TMP38:%.*]] = add i64 [[TMP0]], -3
 ; FIXED-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[PRED]], i64 [[TMP0]]
 ; FIXED-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 -12
 ; FIXED-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP2]], align 4
 ; FIXED-NEXT:    [[REVERSE:%.*]] = shufflevector <4 x i32> [[WIDE_LOAD]], <4 x i32> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>
 ; FIXED-NEXT:    [[TMP3:%.*]] = icmp ne <4 x i32> [[REVERSE]], splat (i32 7)
 ; FIXED-NEXT:    [[TMP4:%.*]] = getelementptr inbounds { i32, i32 }, ptr @A, i64 [[TMP0]]
-; FIXED-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 -24
-; FIXED-NEXT:    [[WIDE_VEC:%.*]] = load <8 x i32>, ptr [[TMP5]], align 4
-; FIXED-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <8 x i32> [[WIDE_VEC]], <8 x i32> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
-; FIXED-NEXT:    [[REVERSE1:%.*]] = shufflevector <4 x i32> [[STRIDED_VEC]], <4 x i32> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>
-; FIXED-NEXT:    [[STRIDED_VEC2:%.*]] = shufflevector <8 x i32> [[WIDE_VEC]], <8 x i32> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
-; FIXED-NEXT:    [[REVERSE3:%.*]] = shufflevector <4 x i32> [[STRIDED_VEC2]], <4 x i32> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>
+; FIXED-NEXT:    [[TMP39:%.*]] = getelementptr inbounds { i32, i32 }, ptr @A, i64 [[TMP5]]
+; FIXED-NEXT:    [[TMP40:%.*]] = getelementptr inbounds { i32, i32 }, ptr @A, i64 [[TMP18]]
+; FIXED-NEXT:    [[TMP10:%.*]] = getelementptr inbounds { i32, i32 }, ptr @A, i64 [[TMP38]]
+; FIXED-NEXT:    [[TMP11:%.*]] = load i32, ptr [[TMP4]], align 4
+; FIXED-NEXT:    [[TMP12:%.*]] = load i32, ptr [[TMP39]], align 4
+; FIXED-NEXT:    [[TMP13:%.*]] = load i32, ptr [[TMP40]], align 4
+; FIXED-NEXT:    [[TMP14:%.*]] = load i32, ptr [[TMP10]], align 4
+; FIXED-NEXT:    [[TMP15:%.*]] = insertelement <4 x i32> poison, i32 [[TMP11]], i64 0
+; FIXED-NEXT:    [[TMP16:%.*]] = insertelement <4 x i32> [[TMP15]], i32 [[TMP12]], i64 1
+; FIXED-NEXT:    [[TMP17:%.*]] = insertelement <4 x i32> [[TMP16]], i32 [[TMP13]], i64 2
+; FIXED-NEXT:    [[REVERSE1:%.*]] = insertelement <4 x i32> [[TMP17]], i32 [[TMP14]], i64 3
+; FIXED-NEXT:    [[TMP19:%.*]] = extractelement <4 x i1> [[TMP3]], i64 0
+; FIXED-NEXT:    br i1 [[TMP19]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]]
+; FIXED:       [[PRED_LOAD_IF]]:
+; FIXED-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 4
+; FIXED-NEXT:    [[TMP21:%.*]] = load i32, ptr [[TMP20]], align 4
+; FIXED-NEXT:    [[TMP22:%.*]] = insertelement <4 x i32> poison, i32 [[TMP21]], i64 0
+; FIXED-NEXT:    br label %[[PRED_LOAD_CONTINUE]]
+; FIXED:       [[PRED_LOAD_CONTINUE]]:
+; FIXED-NEXT:    [[TMP23:%.*]] = phi <4 x i32> [ poison, %[[VECTOR_BODY]] ], [ [[TMP22]], %[[PRED_LOAD_IF]] ]
+; FIXED-NEXT:    [[TMP24:%.*]] = extractelement <4 x i1> [[TMP3]], i64 1
+; FIXED-NEXT:    br i1 [[TMP24]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2:.*]]
+; FIXED:       [[PRED_LOAD_IF1]]:
+; FIXED-NEXT:    [[TMP25:%.*]] = getelementptr inbounds i8, ptr [[TMP39]], i64 4
+; FIXED-NEXT:    [[TMP26:%.*]] = load i32, ptr [[TMP25]], align 4
+; FIXED-NEXT:    [[TMP27:%.*]] = insertelement <4 x i32> [[TMP23]], i32 [[TMP26]], i64 1
+; FIXED-NEXT:    br label %[[PRED_LOAD_CONTINUE2]]
+; FIXED:       [[PRED_LOAD_CONTINUE2]]:
+; FIXED-NEXT:    [[TMP28:%.*]] = phi <4 x i32> [ [[TMP23]], %[[PRED_LOAD_CONTINUE]] ], [ [[TMP27]], %[[PRED_LOAD_IF1]] ]
+; FIXED-NEXT:    [[TMP29:%.*]] = extractelement <4 x i1> [[TMP3]], i64 2
+; FIXED-NEXT:    br i1 [[TMP29]], label %[[PRED_LOAD_IF3:.*]], label %[[PRED_LOAD_CONTINUE4:.*]]
+; FIXED:       [[PRED_LOAD_IF3]]:
+; FIXED-NEXT:    [[TMP30:%.*]] = getelementptr inbounds i8, ptr [[TMP40]], i64 4
+; FIXED-NEXT:    [[TMP31:%.*]] = load i32, ptr [[TMP30]], align 4
+; FIXED-NEXT:    [[TMP32:%.*]] = insertelement <4 x i32> [[TMP28]], i32 [[TMP31]], i64 2
+; FIXED-NEXT:    br label %[[PRED_LOAD_CONTINUE4]]
+; FIXED:       [[PRED_LOAD_CONTINUE4]]:
+; FIXED-NEXT:    [[TMP33:%.*]] = phi <4 x i32> [ [[TMP28]], %[[PRED_LOAD_CONTINUE2]] ], [ [[TMP32]], %[[PRED_LOAD_IF3]] ]
+; FIXED-NEXT:    [[TMP34:%.*]] = extractelement <4 x i1> [[TMP3]], i64 3
+; FIXED-NEXT:    br i1 [[TMP34]], label %[[PRED_LOAD_IF5:.*]], label %[[PRED_LOAD_CONTINUE6]]
+; FIXED:       [[PRED_LOAD_IF5]]:
+; FIXED-NEXT:    [[TMP35:%.*]] = getelementptr inbounds i8, ptr [[TMP10]], i64 4
+; FIXED-NEXT:    [[TMP36:%.*]] = load i32, ptr [[TMP35]], align 4
+; FIXED-NEXT:    [[TMP37:%.*]] = insertelement <4 x i32> [[TMP33]], i32 [[TMP36]], i64 3
+; FIXED-NEXT:    br label %[[PRED_LOAD_CONTINUE6]]
+; FIXED:       [[PRED_LOAD_CONTINUE6]]:
+; FIXED-NEXT:    [[REVERSE3:%.*]] = phi <4 x i32> [ [[TMP33]], %[[PRED_LOAD_CONTINUE4]] ], [ [[TMP37]], %[[PRED_LOAD_IF5]] ]
 ; FIXED-NEXT:    [[TMP6:%.*]] = add <4 x i32> [[REVERSE1]], [[REVERSE3]]
 ; FIXED-NEXT:    [[TMP7:%.*]] = getelementptr i32, ptr [[DST]], i64 [[TMP0]]
 ; FIXED-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP7]], i64 -12
@@ -144,9 +236,15 @@ define void @mixed_mask_required_reverse(ptr noalias %dst, ptr noalias %pred) #0
 ; SCALABLE-NEXT:    [[N_MOD_VF:%.*]] = urem i64 512, [[TMP1]]
 ; SCALABLE-NEXT:    [[N_VEC:%.*]] = sub i64 512, [[N_MOD_VF]]
 ; SCALABLE-NEXT:    [[TMP2:%.*]] = sub i64 511, [[N_VEC]]
+; SCALABLE-NEXT:    [[TMP9:%.*]] = call <vscale x 4 x i64> @llvm.stepvector.nxv4i64()
+; SCALABLE-NEXT:    [[TMP10:%.*]] = sub nsw <vscale x 4 x i64> splat (i64 511), [[TMP9]]
+; SCALABLE-NEXT:    [[TMP11:%.*]] = sub nsw i64 0, [[TMP1]]
+; SCALABLE-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <vscale x 4 x i64> poison, i64 [[TMP11]], i64 0
+; SCALABLE-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <vscale x 4 x i64> [[BROADCAST_SPLATINSERT]], <vscale x 4 x i64> poison, <vscale x 4 x i32> zeroinitializer
 ; SCALABLE-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; SCALABLE:       [[VECTOR_BODY]]:
 ; SCALABLE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; SCALABLE-NEXT:    [[VEC_IND:%.*]] = phi <vscale x 4 x i64> [ [[TMP10]], %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; SCALABLE-NEXT:    [[TMP3:%.*]] = sub i64 511, [[INDEX]]
 ; SCALABLE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i32, ptr [[PRED]], i64 [[TMP3]]
 ; SCALABLE-NEXT:    [[TMP5:%.*]] = sub nuw nsw i64 [[TMP1]], 1
@@ -155,15 +253,10 @@ define void @mixed_mask_required_reverse(ptr noalias %dst, ptr noalias %pred) #0
 ; SCALABLE-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 4 x i32>, ptr [[TMP7]], align 4
 ; SCALABLE-NEXT:    [[REVERSE:%.*]] = call <vscale x 4 x i32> @llvm.vector.reverse.nxv4i32(<vscale x 4 x i32> [[WIDE_LOAD]])
 ; SCALABLE-NEXT:    [[TMP8:%.*]] = icmp ne <vscale x 4 x i32> [[REVERSE]], splat (i32 7)
-; SCALABLE-NEXT:    [[TMP9:%.*]] = getelementptr inbounds { i32, i32 }, ptr @A, i64 [[TMP3]]
-; SCALABLE-NEXT:    [[TMP10:%.*]] = mul i64 [[TMP5]], -2
-; SCALABLE-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP9]], i64 [[TMP10]]
-; SCALABLE-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 8 x i32>, ptr [[TMP11]], align 4
-; SCALABLE-NEXT:    [[STRIDED_VEC:%.*]] = call { <vscale x 4 x i32>, <vscale x 4 x i32> } @llvm.vector.deinterleave2.nxv8i32(<vscale x 8 x i32> [[WIDE_VEC]])
-; SCALABLE-NEXT:    [[TMP12:%.*]] = extractvalue { <vscale x 4 x i32>, <vscale x 4 x i32> } [[STRIDED_VEC]], 0
-; SCALABLE-NEXT:    [[REVERSE1:%.*]] = call <vscale x 4 x i32> @llvm.vector.reverse.nxv4i32(<vscale x 4 x i32> [[TMP12]])
-; SCALABLE-NEXT:    [[TMP13:%.*]] = extractvalue { <vscale x 4 x i32>, <vscale x 4 x i32> } [[STRIDED_VEC]], 1
-; SCALABLE-NEXT:    [[REVERSE2:%.*]] = call <vscale x 4 x i32> @llvm.vector.reverse.nxv4i32(<vscale x 4 x i32> [[TMP13]])
+; SCALABLE-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @A, <vscale x 4 x i64> [[VEC_IND]]
+; SCALABLE-NEXT:    [[REVERSE1:%.*]] = call <vscale x 4 x i32> @llvm.masked.gather.nxv4i32.nxv4p0(<vscale x 4 x ptr> align 4 [[WIDE_GEP]], <vscale x 4 x i1> splat (i1 true), <vscale x 4 x i32> poison)
+; SCALABLE-NEXT:    [[WIDE_GEP1:%.*]] = getelementptr inbounds i8, <vscale x 4 x ptr> [[WIDE_GEP]], i64 4
+; SCALABLE-NEXT:    [[REVERSE2:%.*]] = call <vscale x 4 x i32> @llvm.masked.gather.nxv4i32.nxv4p0(<vscale x 4 x ptr> align 4 [[WIDE_GEP1]], <vscale x 4 x i1> [[TMP8]], <vscale x 4 x i32> poison)
 ; SCALABLE-NEXT:    [[TMP14:%.*]] = add <vscale x 4 x i32> [[REVERSE1]], [[REVERSE2]]
 ; SCALABLE-NEXT:    [[TMP15:%.*]] = getelementptr i32, ptr [[DST]], i64 [[TMP3]]
 ; SCALABLE-NEXT:    [[TMP16:%.*]] = getelementptr [4 x i8], ptr [[TMP15]], i64 [[TMP6]]
@@ -171,6 +264,7 @@ define void @mixed_mask_required_reverse(ptr noalias %dst, ptr noalias %pred) #0
 ; SCALABLE-NEXT:    [[REVERSE4:%.*]] = call <vscale x 4 x i32> @llvm.vector.reverse.nxv4i32(<vscale x 4 x i32> [[TMP14]])
 ; SCALABLE-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> [[REVERSE4]], ptr align 4 [[TMP16]], <vscale x 4 x i1> [[REVERSE3]])
 ; SCALABLE-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
+; SCALABLE-NEXT:    [[VEC_IND_NEXT]] = add nsw <vscale x 4 x i64> [[VEC_IND]], [[BROADCAST_SPLAT]]
 ; SCALABLE-NEXT:    [[TMP17:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; SCALABLE-NEXT:    br i1 [[TMP17]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; SCALABLE:       [[MIDDLE_BLOCK]]:
