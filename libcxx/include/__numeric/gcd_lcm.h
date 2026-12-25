@@ -20,7 +20,6 @@
 #include <__type_traits/is_signed.h>
 #include <__type_traits/make_unsigned.h>
 #include <__type_traits/remove_cv.h>
-#include <__utility/checked_int.h>
 #include <limits>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
@@ -106,9 +105,8 @@ template <class _Tp, class _Up>
   using _Rp  = common_type_t<_Tp, _Up>;
   _Rp __val1 = std::__abs_in_type<_Rp>(__m) / std::gcd(__m, __n);
   _Rp __val2 = std::__abs_in_type<_Rp>(__n);
-  auto __res = __checked_int(__val1) * __val2;
-  _LIBCPP_ASSERT_ARGUMENT_WITHIN_DOMAIN(!__res.__overflowed(), "Overflow in lcm");
-  return __res.__value();
+  _LIBCPP_ASSERT_ARGUMENT_WITHIN_DOMAIN(__val1 <= (numeric_limits<_Rp>::max() / __val2), "Overflow in lcm");
+  return __val1 * __val2;
 }
 
 #endif // _LIBCPP_STD_VER >= 17
