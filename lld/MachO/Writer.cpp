@@ -430,6 +430,35 @@ private:
   const StringRef path = "/usr/lib/dyld";
 };
 
+// The LC_ID_DYLINKER load command identifies the dynamic linker itself. Like
+// LC_ID_DYLIB for dylibs, it carries the install name, which defaults to the
+// output path and can be overridden with -install_name (the stock dyld is
+// /usr/lib/dyld).
+class LCIdDylinker final : public LoadCommand {
+public:
+  explicit LCIdDylinker(StringRef path) : path(path) {}
+
+  uint32_t getSize() const override {
+    return alignToPowerOf2(sizeof(dylinker_command) + path.size() + 1,
+                           target->wordSize);
+  }
+
+  void writeTo(uint8_t *buf) const override {
+    auto *c = reinterpret_cast<dylinker_command *>(buf);
+    buf += sizeof(dylinker_command);
+
+    c->cmd = LC_ID_DYLINKER;
+    c->cmdsize = getSize();
+    c->name = sizeof(dylinker_command);
+
+    memcpy(buf, path.data(), path.size());
+    buf[path.size()] = '\0';
+  }
+
+private:
+  StringRef path;
+};
+
 class LCRPath final : public LoadCommand {
 public:
   explicit LCRPath(StringRef path) : path(path) {}
@@ -1014,6 +1043,9 @@ template <class LP> void Writer::createLoadCommands() {
     if (!config->outputIsKernel)
       in.header->addLoadCommand(make<LCLoadDylinker>());
     break;
+  case MH_DYLINKER:
+    in.header->addLoadCommand(make<LCIdDylinker>(config->installName));
+    break;
   case MH_DYLIB:
     in.header->addLoadCommand(make<LCDylib>(LC_ID_DYLIB, config->installName,
                                             config->dylibCompatibilityVersion,
@@ -1054,6 +1086,18 @@ template <class LP> void Writer::createLoadCommands() {
     } else {
       in.header->addLoadCommand(make<LCMain>());
     }
+  }
+  // The kernel ignores LC_MAIN for the depth-2 dylinker image
+  // (mach_loader.c processes LC_MAIN only at depth 1), so the dylinker's
+  // entry (__dyld_start) rides an LC_UNIXTHREAD, exactly like a static
+  // kernel's entry.
+  else if (config->outputType == MH_DYLINKER) {
+    if (!is_contained({AK_x86_64, AK_x86_64h, AK_arm64, AK_arm64e},
+                      config->arch()))
+      error("LC_UNIXTHREAD generation is only implemented for x86_64 and "
+            "arm64 targets");
+    else
+      in.header->addLoadCommand(make<LCUnixthread>());
   }
 
   // See ld64's OutputFile::buildDylibOrdinalMapping for the corresponding

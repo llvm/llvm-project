@@ -73,8 +73,9 @@ std::unique_ptr<Configuration> macho::config;
 std::unique_ptr<DependencyTracker> macho::depTracker;
 
 static HeaderFileType getOutputType(const InputArgList &args) {
-  // TODO: -r, -dylinker, -preload...
-  Arg *outputArg = args.getLastArg(OPT_bundle, OPT_dylib, OPT_execute);
+  // TODO: -r, -preload...
+  Arg *outputArg = args.getLastArg(OPT_bundle, OPT_dylib, OPT_execute,
+                                   OPT_dylinker);
   if (outputArg == nullptr)
     return MH_EXECUTE;
 
@@ -85,6 +86,8 @@ static HeaderFileType getOutputType(const InputArgList &args) {
     return MH_DYLIB;
   case OPT_execute:
     return MH_EXECUTE;
+  case OPT_dylinker:
+    return MH_DYLINKER;
   default:
     llvm_unreachable("internal error");
   }
@@ -1274,6 +1277,9 @@ static bool dataConstDefault(const InputArgList &args) {
   switch (config->outputType) {
   case MH_EXECUTE:
     return !(args.hasArg(OPT_no_pie) && supportsNoPie());
+  case MH_DYLINKER:
+    // The dynamic linker carries a __DATA_CONST segment just like a dylib.
+    return true;
   case MH_BUNDLE:
     // FIXME: return false when -final_name ...
     // has prefix "/System/Library/UserEventPlugins/"
@@ -2081,6 +2087,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
 
   config->isPic = config->outputType == MH_DYLIB ||
                   config->outputType == MH_BUNDLE ||
+                  config->outputType == MH_DYLINKER ||
                   (config->outputType == MH_EXECUTE && pie);
 
   // Must be set before any InputSections and Symbols are created.
@@ -2167,7 +2174,8 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
             envPair + "`");
     config->dyldEnvs.push_back(envPair);
   }
-  if (!config->dyldEnvs.empty() && config->outputType != MH_EXECUTE)
+  if (!config->dyldEnvs.empty() && config->outputType != MH_EXECUTE &&
+      config->outputType != MH_DYLINKER)
     error("-dyld_env can only be used when creating executable output");
 
   if (const Arg *arg = args.getLastArg(OPT_umbrella)) {
@@ -2402,13 +2410,15 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
                    is_contained(encryptablePlatforms, config->platform()));
 
   if (const Arg *arg = args.getLastArg(OPT_install_name)) {
-    if (config->warnDylibInstallName && config->outputType != MH_DYLIB)
+    if (config->warnDylibInstallName && config->outputType != MH_DYLIB &&
+        config->outputType != MH_DYLINKER)
       warn(
           arg->getAsString(args) +
           ": ignored, only has effect with -dylib [--warn-dylib-install-name]");
     else
       config->installName = arg->getValue();
-  } else if (config->outputType == MH_DYLIB) {
+  } else if (config->outputType == MH_DYLIB ||
+             config->outputType == MH_DYLINKER) {
     config->installName = config->finalOutput;
   }
 
@@ -2454,6 +2464,14 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     config->entry = symtab->addUndefined(args.getLastArgValue(OPT_e, "_main"),
                                          /*file=*/nullptr,
                                          /*isWeakRef=*/false);
+  else if (config->outputType == MH_DYLINKER)
+    // The kernel ignores LC_MAIN for the depth-2 dylinker image (see
+    // mach_loader.c), so its entry point travels in LC_UNIXTHREAD; dyld's
+    // entry is __dyld_start. Like -e _main for executables, -e overrides.
+    config->entry = symtab->addUndefined(
+        args.getLastArgValue(OPT_e, "__dyld_start"),
+        /*file=*/nullptr,
+        /*isWeakRef=*/false);
 
   config->librarySearchPaths =
       getLibrarySearchPaths(args, config->systemLibraryRoots);

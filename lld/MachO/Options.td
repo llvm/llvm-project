@@ -255,7 +255,6 @@ def r : Flag<["-"], "r">,
     Group<grp_kind>;
 def dylinker : Flag<["-"], "dylinker">,
     HelpText<"Produce a dylinker only used when building dyld">,
-    Flags<[HelpHidden]>,
     Group<grp_kind>;
 def dynamic : Flag<["-"], "dynamic">,
     HelpText<"Link dynamically (default)">,
