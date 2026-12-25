@@ -1143,6 +1143,30 @@ static Instruction *foldLoadOfSelectOfConstPtrs(LoadInst &LI,
                             cast<Instruction>(Base));
 }
 
+/// Return a load that \p LI can be forwarded from without dropping provenance
+/// or spreading poison. If \p EarlierLI cannot be retyped, return null.
+static LoadInst *getLosslessEarlierLoad(InstCombinerImpl &IC,
+                                        LoadInst &EarlierLI, LoadInst &LI) {
+  Type *EarlierTy = EarlierLI.getType();
+  Type *Ty = getLosslessMergedType(EarlierTy, LI.getType(), IC.getDataLayout());
+  // Integers carry no provenance, so they can also be forwarded from a pointer.
+  if (Ty == EarlierTy ||
+      (EarlierTy->isPointerTy() && LI.getType()->isIntegerTy()))
+    return &EarlierLI;
+
+  if (!EarlierLI.isSimple())
+    return nullptr;
+
+  IRBuilderBase::InsertPointGuard Guard(IC.Builder);
+  IC.Builder.SetInsertPoint(&EarlierLI);
+  LoadInst *NewLoad = IC.combineLoadToNewType(EarlierLI, Ty);
+  IC.replaceInstUsesWith(
+      EarlierLI, IC.Builder.CreateBitCast(NewLoad, EarlierTy,
+                                          EarlierLI.getName() + ".cast"));
+  IC.eraseInstFromFunction(EarlierLI);
+  return NewLoad;
+}
+
 Instruction *InstCombinerImpl::visitLoadInst(LoadInst &LI) {
   Value *Op = LI.getOperand(0);
   if (Value *Res = simplifyLoadInst(&LI, Op, SQ.getWithInstruction(&LI)))
@@ -1165,12 +1189,18 @@ Instruction *InstCombinerImpl::visitLoadInst(LoadInst &LI) {
   bool IsLoadCSE = false;
   BatchAAResults BatchAA(*AA);
   if (Value *AvailableVal = FindAvailableLoadedValue(&LI, BatchAA, &IsLoadCSE)) {
-    if (IsLoadCSE)
-      combineMetadataForCSE(cast<LoadInst>(AvailableVal), &LI, false);
+    if (!IsLoadCSE)
+      return replaceInstUsesWith(
+          LI, Builder.CreateBitOrPointerCast(AvailableVal, LI.getType(),
+                                             LI.getName() + ".cast"));
 
-    return replaceInstUsesWith(
-        LI, Builder.CreateBitOrPointerCast(AvailableVal, LI.getType(),
-                                           LI.getName() + ".cast"));
+    if (LoadInst *EarlierLI =
+            getLosslessEarlierLoad(*this, *cast<LoadInst>(AvailableVal), LI)) {
+      combineMetadataForCSE(EarlierLI, &LI, false);
+      return replaceInstUsesWith(
+          LI, Builder.CreateBitOrPointerCast(EarlierLI, LI.getType(),
+                                             LI.getName() + ".cast"));
+    }
   }
 
   // None of the following transforms are legal for volatile/ordered atomic

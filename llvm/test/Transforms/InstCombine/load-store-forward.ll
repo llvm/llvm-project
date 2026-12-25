@@ -545,15 +545,63 @@ define ptr @load_byte_load_ptr(ptr %p, ptr %q) {
   ret ptr %l
 }
 
-; FIXME: This is a miscompile: the first load should be a b64 instead.
 define b64 @load_ptr_load_byte(ptr %p, ptr %q) {
 ; CHECK-LABEL: @load_ptr_load_byte(
-; CHECK-NEXT:    [[A:%.*]] = load ptr, ptr [[P:%.*]], align 8
-; CHECK-NEXT:    [[L:%.*]] = bitcast ptr [[A]] to b64
-; CHECK-NEXT:    store ptr [[A]], ptr [[Q:%.*]], align 8
+; CHECK-NEXT:    [[L:%.*]] = load b64, ptr [[P:%.*]], align 8
+; CHECK-NEXT:    store b64 [[L]], ptr [[Q:%.*]], align 8
 ; CHECK-NEXT:    ret b64 [[L]]
 ;
   %a = load ptr, ptr %p
+  %l = load b64, ptr %p
+  store ptr %a, ptr %q
+  ret b64 %l
+}
+
+define b64 @load_ptr_metadata_load_byte(ptr %p, ptr %q) {
+; CHECK-LABEL: @load_ptr_metadata_load_byte(
+; CHECK-NEXT:    [[L_CAST:%.*]] = load b64, ptr [[P:%.*]], align 8, !noundef [[META0:![0-9]+]]
+; CHECK-NEXT:    store b64 [[L_CAST]], ptr [[Q:%.*]], align 8
+; CHECK-NEXT:    ret b64 [[L_CAST]]
+;
+  %a = load ptr, ptr %p, !nonnull !{}, !align !{i64 8}, !dereferenceable !{i64 8}, !noundef !{}
+  %l = load b64, ptr %p
+  store ptr %a, ptr %q
+  ret b64 %l
+}
+
+define i64 @load_ptr_load_int(ptr %p, ptr %q) {
+; CHECK-LABEL: @load_ptr_load_int(
+; CHECK-NEXT:    [[A:%.*]] = load ptr, ptr [[P:%.*]], align 8, !nonnull [[META0]], !noundef [[META0]]
+; CHECK-NEXT:    [[L_CAST:%.*]] = ptrtoint ptr [[A]] to i64
+; CHECK-NEXT:    store ptr [[A]], ptr [[Q:%.*]], align 8
+; CHECK-NEXT:    ret i64 [[L_CAST]]
+;
+  %a = load ptr, ptr %p, !nonnull !{}, !noundef !{}
+  %l = load i64, ptr %p
+  store ptr %a, ptr %q
+  ret i64 %l
+}
+
+define <2 x i32> @load_int_load_vec(ptr %p, ptr %q) {
+; CHECK-LABEL: @load_int_load_vec(
+; CHECK-NEXT:    [[L_CAST:%.*]] = load <2 x i32>, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    store <2 x i32> [[L_CAST]], ptr [[Q:%.*]], align 4
+; CHECK-NEXT:    ret <2 x i32> [[L_CAST]]
+;
+  %a = load i64, ptr %p
+  %l = load <2 x i32>, ptr %p
+  store i64 %a, ptr %q
+  ret <2 x i32> %l
+}
+
+define b64 @load_volatile_ptr_load_byte(ptr %p, ptr %q) {
+; CHECK-LABEL: @load_volatile_ptr_load_byte(
+; CHECK-NEXT:    [[A:%.*]] = load volatile ptr, ptr [[P:%.*]], align 8
+; CHECK-NEXT:    [[L_CAST:%.*]] = load b64, ptr [[P]], align 4
+; CHECK-NEXT:    store ptr [[A]], ptr [[Q:%.*]], align 8
+; CHECK-NEXT:    ret b64 [[L_CAST]]
+;
+  %a = load volatile ptr, ptr %p
   %l = load b64, ptr %p
   store ptr %a, ptr %q
   ret b64 %l

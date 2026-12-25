@@ -1292,7 +1292,7 @@ declare void @scribble_on_i64(ptr)
 declare void @scribble_on_i128(ptr)
 
 ; Test that we can speculate the load around the select even though they use
-; differently typed pointers and requires inttoptr casts.
+; differently typed pointers and requires a bitcast from bytes.
 define ptr @test83(i1 %flag) {
 ; CHECK-LABEL: define ptr @test83(
 ; CHECK-SAME: i1 [[FLAG:%.*]]) {
@@ -1300,9 +1300,9 @@ define ptr @test83(i1 %flag) {
 ; CHECK-NEXT:    [[Y:%.*]] = alloca i64, align 8
 ; CHECK-NEXT:    call void @scribble_on_i64(ptr nonnull [[X]])
 ; CHECK-NEXT:    call void @scribble_on_i64(ptr nonnull [[Y]])
-; CHECK-NEXT:    [[T:%.*]] = load i64, ptr [[X]], align 4
-; CHECK-NEXT:    store i64 [[T]], ptr [[Y]], align 4
-; CHECK-NEXT:    [[V:%.*]] = inttoptr i64 [[T]] to ptr
+; CHECK-NEXT:    [[T1:%.*]] = load b64, ptr [[X]], align 4
+; CHECK-NEXT:    store b64 [[T1]], ptr [[Y]], align 4
+; CHECK-NEXT:    [[V:%.*]] = bitcast b64 [[T1]] to ptr
 ; CHECK-NEXT:    ret ptr [[V]]
 ;
   %x = alloca ptr
