@@ -1381,6 +1381,12 @@ def shiftMaskGRLen
     : ComplexPattern<GRLenVT, 1, "selectShiftMaskGRLen", [], [], 0>;
 def shiftMask32 : ComplexPattern<i64, 1, "selectShiftMask32", [], [], 0>;
 
+// A single-use mul that isn't selected as ALSL + SLLI or ALSL + ALSL.
+def mul_oneuse_not_alsl : PatFrag<(ops node:$lhs, node:$rhs),
+                                  (mul node:$lhs, node:$rhs), [{
+  return N->hasOneUse() && !isMulImmSelectedAsAlsl(N->getOperand(1));
+}]>;
+
 def sexti32 : ComplexPattern<i64, 1, "selectSExti32">;
 def zexti32 : ComplexPattern<i64, 1, "selectZExti32">;
 
@@ -1447,6 +1453,14 @@ def : PatGprImm<loongarch_rotr_w, ROTRI_W, uimm5>;
 def : PatGprGpr<mul, MUL_D>;
 def : PatGprGpr<mulhs, MULH_D>;
 def : PatGprGpr<mulhu, MULH_DU>;
+// Both MULH.W and MULH.WU sign-extend the high word. Keep the full
+// multiply if it is shared, and the cheaper ALSL sequences for constants.
+def : Pat<(sra (mul_oneuse_not_alsl (sexti32 GPR:$rj), (sexti32 GPR:$rk)),
+               (i64 32)),
+          (MULH_W GPR:$rj, GPR:$rk)>;
+def : Pat<(sra (mul_oneuse_not_alsl (zexti32 GPR:$rj), (zexti32 GPR:$rk)),
+               (i64 32)),
+          (MULH_WU GPR:$rj, GPR:$rk)>;
 // Select MULW_D_W for calculating the full 64 bits product of i32xi32 signed
 // multiplication.
 def : Pat<(i64 (mul (sext_inreg GPR:$rj, i32), (sext_inreg GPR:$rk, i32))),
