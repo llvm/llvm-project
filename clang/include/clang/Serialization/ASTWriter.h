@@ -458,6 +458,12 @@ private:
   SpecializationUpdateMap SpecializationsUpdates;
   SpecializationUpdateMap PartialSpecializationsUpdates;
 
+  /// Implicit instantiations of global module fragment templates that a
+  /// reduced BMI only needs if they are written for another reason. They are
+  /// added to SpecializationsUpdates once all declarations have been written
+  /// if they were.
+  SpecializationUpdateMap DeferredGMFSpecializations;
+
   /// Declarations encountered that might be external
   /// definitions.
   ///

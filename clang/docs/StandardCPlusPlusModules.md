@@ -1082,6 +1082,44 @@ performance.
 To help users to identify such issues, we add a warning `-Wdecls-in-multiple-modules`.
 This warning is disabled by default and it needs to be explicitly enabled or by `-Weverything`.
 
+#### Instantiate commonly used specializations in the module
+
+A Reduced BMI doesn't contain an implicit instantiation of a template from the
+global module fragment if only code that the BMI omits, such as the body of a
+non-inline function, needs it. An importer that needs the specialization then
+instantiates it itself. If you expect many importers to need a specialization
+that is slow to instantiate, instantiate it in the module interface so that they
+can reuse it, either with an explicit instantiation or by using it in an inline
+function:
+
+```c++
+module;
+#include "matrix.h"
+export module matrix;
+export using ::matrix;
+
+// An explicit instantiation definition. This also emits the members of the
+// class in the object file of this module unit.
+template class ::matrix<double>;
+
+// An inline function that uses the specialization. This also keeps the other
+// specializations that the function body needs. It doesn't need to be exported
+// or called.
+inline void instantiate_matrix(const matrix<float> &m) { (void)m.determinant(); }
+```
+
+Prefer the inline function for templates from the standard library, because a
+program can only explicitly instantiate those if the declaration depends on a
+program-defined type.
+
+Only do this for specializations that you expect to be widely used: each one makes
+the BMI larger, and importers may have to read it from every module that contains
+it.
+
+To keep all of a module unit's implicit instantiations of the global module
+fragment templates that its Reduced BMI contains, compile the module unit with
+`-Xclang -fno-modules-elide-unused-gmf-instantiations`.
+
 ### Transitioning to modules
 
 It is best for new code and libraries to use modules from the start if

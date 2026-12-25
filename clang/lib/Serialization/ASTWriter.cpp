@@ -6716,6 +6716,15 @@ void ASTWriter::WriteDeclAndTypes(ASTContext &Context) {
                       FunctionToLambdaMapAbbrev);
   }
 
+  // Implicit instantiations of global module fragment templates whose writing
+  // was deferred: keep those that were written for another reason. An
+  // importer that needs one of the others instantiates it itself.
+  for (const auto &[Template, Specs] : DeferredGMFSpecializations)
+    for (const Decl *Spec : Specs)
+      if (wasDeclEmitted(Spec))
+        SpecializationsUpdates[Template].push_back(Spec);
+  DeferredGMFSpecializations.clear();
+
   if (!SpecializationsUpdates.empty()) {
     WriteSpecializationsUpdates(/*IsPartial=*/false);
     SpecializationsUpdates.clear();
