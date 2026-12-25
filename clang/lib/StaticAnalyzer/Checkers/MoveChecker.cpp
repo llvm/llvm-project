@@ -24,7 +24,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallDescription.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
-#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationRequest.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/MemoryEffects.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringSet.h"
 
@@ -568,8 +568,7 @@ bool MoveChecker::evalCall(const CallEvent &Call, CheckerContext &C) const {
   SVal ReturnVal = SVB.conjureSymbolVal(Call.getResultType());
   State = State->BindExpr(CE, C.getStackFrame(), ReturnVal);
 
-  State =
-      InvalidationRequest::forCall(Call).invalidate(DestRegion).apply(State);
+  State = MemoryEffects::forCall(Call).overwrites(DestRegion).apply(State);
 
   if (shouldBeTracked(OK))
     State = State->set<TrackedContentsMap>(ContainerRegion,

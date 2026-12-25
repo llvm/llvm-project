@@ -26,8 +26,8 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerHelpers.h"
-#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationRequest.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/MemoryEffects.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SVals.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SymExpr.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SymbolManager.h"
@@ -526,9 +526,8 @@ bool SmartPtrModeling::handleOstreamOperator(const CallEvent &Call,
   const MemRegion *StreamThisRegion = StreamVal.getAsRegion();
   if (!StreamThisRegion)
     return false;
-  State = InvalidationRequest::forCall(Call)
-              .invalidate(StreamThisRegion)
-              .apply(State);
+  State =
+      MemoryEffects::forCall(Call).overwrites(StreamThisRegion).apply(State);
   State = State->BindExpr(Call.getOriginExpr(), C.getStackFrame(), StreamVal);
   C.addTransition(State);
   return true;
