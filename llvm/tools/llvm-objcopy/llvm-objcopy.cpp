@@ -122,6 +122,7 @@ static Error executeObjcopyOnRawBinary(ConfigManager &ConfigMgr,
   case FileFormat::IHex:
   case FileFormat::Unspecified:
   case FileFormat::SREC:
+  case FileFormat::Verilog:
     Expected<const ELFConfig &> ELFConfig = ConfigMgr.getELFConfig();
     if (!ELFConfig)
       return ELFConfig.takeError();
@@ -133,8 +134,8 @@ static Error executeObjcopyOnRawBinary(ConfigManager &ConfigMgr,
 }
 
 /// Returns the format name string for explicit file formats (binary, ihex,
-/// srec). Returns "" for all other formats so callers can fall back to the
-/// input object's own format string (e.g. "elf64-x86-64").
+/// srec, verilog). Returns "" for all other formats so callers can fall back to
+/// the input object's own format string (e.g. "elf64-x86-64").
 static StringRef toFileFormatName(FileFormat Fmt) {
   switch (Fmt) {
   case FileFormat::Binary:
@@ -143,6 +144,8 @@ static StringRef toFileFormatName(FileFormat Fmt) {
     return "ihex";
   case FileFormat::SREC:
     return "srec";
+  case FileFormat::Verilog:
+    return "verilog";
   default:
     return "";
   }
