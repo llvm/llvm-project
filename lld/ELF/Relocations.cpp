@@ -1020,6 +1020,12 @@ void RelocScan::processAux(RelExpr expr, RelType type, uint64_t offset,
           return;
         }
       }
+      // For R_PPC_ADDR16_{HA,HI,LO}, a non-preemptible symbol may not be in
+      // .dynsym. Let the addend hold its address.
+      if (ctx.arg.emachine == EM_PPC && !sym.isPreemptible) {
+        ctx.in.relaDyn->addReloc({rel, sec, offset, false, sym, addend, R_ABS});
+        return;
+      }
       ctx.in.relaDyn->addSymbolReloc(rel, *sec, offset, sym, addend, type);
 
       // MIPS ABI turns using of GOT and dynamic relocations inside out.

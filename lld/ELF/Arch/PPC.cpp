@@ -261,6 +261,14 @@ RelExpr PPC::getRelExpr(RelType type, const Symbol &s,
 RelType PPC::getDynRel(RelType type) const {
   if (type == R_PPC_ADDR32)
     return type;
+  // The relocatable Linux kernel uses these with -pie -z notext. A halfword
+  // cannot store the whole addend, which excludes -z rel and
+  // --apply-dynamic-relocs. Position-dependent output uses copy relocations and
+  // canonical PLT entries.
+  if (ctx.arg.isPic && !ctx.arg.writeAddends &&
+      (type == R_PPC_ADDR16_HA || type == R_PPC_ADDR16_HI ||
+       type == R_PPC_ADDR16_LO))
+    return type;
   return R_PPC_NONE;
 }
 
