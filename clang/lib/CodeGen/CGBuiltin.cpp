@@ -4257,7 +4257,18 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
       // side-effects.
       return RValue::get(ConstantInt::get(ResultType, 0));
 
-    Value *ArgValue = EmitScalarExpr(Arg);
+    Value *ArgValue;
+    if (ArgType->isComplexType()) {
+      // Complex values are emitted as a pair of scalars.
+      // Combine them into the aggregate that llvm.is.constant is overloaded on.
+      ComplexPairTy Val = EmitComplexExpr(Arg);
+      ArgValue = llvm::PoisonValue::get(ConvertType(ArgType));
+      ArgValue = Builder.CreateInsertValue(ArgValue, Val.first, 0);
+      ArgValue = Builder.CreateInsertValue(ArgValue, Val.second, 1);
+    } else {
+      ArgValue = EmitScalarExpr(Arg);
+    }
+
     if (ArgType->isObjCObjectPointerType()) {
       // Convert Objective-C objects to id because we cannot distinguish between
       // LLVM types for Obj-C classes as they are opaque.

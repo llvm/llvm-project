@@ -1269,6 +1269,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (adding padding bits) continue to report `false`. This also fixes a false
   positive in the `bugprone-suspicious-memory-comparison` clang-tidy check.
 - `__make_unsigned(unsigned _BitInt(1))` is now valid.
+- Fixed an assertion failure and invalid LLVM IR generation
+  when `__builtin_constant_p` is called with a non-constant
+  complex floating-point argument.
 
 #### Bug Fixes to Attribute Support
 
