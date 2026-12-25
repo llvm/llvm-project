@@ -3229,9 +3229,10 @@ unsigned X86::getNFVariantIfClobberRemovable(const MachineInstr &MI,
                                              const TargetRegisterInfo *TRI) {
   if (!MI.registerDefIsDead(X86::EFLAGS, TRI))
     return 0;
-  // Keep GOT accesses out of NF: the NF form is EVEX, so it loses GOTPCRELX
-  // relaxation or gets a GOTTPOFF old linkers mishandle, and
-  // X86SuppressAPXForRelocation only rewrites NDD forms back.
+  // For the instructions with a GOT relocation memory operand, we'll skip the
+  // optimization for replacing non-NF with NF. This is to keep backward
+  // compatiblity with old version of linkers without APX relocation type
+  // support on Linux OS.
   const X86Subtarget &ST = MI.getMF()->getSubtarget<X86Subtarget>();
   if (!ST.getCLOpts().enable_apx_for_relocation && hasGOTRelocMemOperand(MI))
     return 0;
@@ -7777,9 +7778,9 @@ MachineInstr *X86InstrInfo::foldMemoryOperandImpl(
       MI.getOperand(2).getTargetFlags() == X86II::MO_GOT_ABSOLUTE_ADDRESS)
     return nullptr;
 
-  // Unless -x86-enable-apx-for-relocation, don't fold a GOTPCREL load into an
-  // NDD or NF (EVEX) instruction, including an rr made NF before the fold.
-  // GOTTPOFF loads are only folded into ADD64rr, below.
+  // Do not fold a NDD or NF instruction and a memory instruction with
+  // relocation to avoid emit APX relocation when the flag is disabled for
+  // backward compatibility.
   uint64_t TSFlags = MI.getDesc().TSFlags;
   if (!Subtarget.getCLOpts().enable_apx_for_relocation &&
       MOs.size() == X86::AddrNumOperands &&
