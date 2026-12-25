@@ -71,6 +71,9 @@ class StackSlotColoring {
   // become FI0 -> FI1 -> FI2.
   SmallVector<SmallVector<MachineMemOperand *, 8>, 16> SSRefs;
 
+  // ReferencedSlots - Stack objects used as a frame index operand.
+  BitVector ReferencedSlots;
+
   // OrigAlignments - Alignments of stack objects before coloring.
   SmallVector<Align, 16> OrigAlignments;
 
@@ -145,6 +148,7 @@ public:
 private:
   void InitializeSlots();
   void ScanForSpillSlotRefs(MachineFunction &MF);
+  bool RemoveUnreferencedSlots();
   int ColorSlot(LiveInterval *li);
   bool ColorSlots(MachineFunction &MF);
   void RewriteInstruction(MachineInstr &MI, SmallVectorImpl<int> &SlotMapping,
@@ -208,6 +212,7 @@ struct IntervalSorter {
 /// references and update spill slot weights.
 void StackSlotColoring::ScanForSpillSlotRefs(MachineFunction &MF) {
   SSRefs.resize(MFI->getObjectIndexEnd());
+  ReferencedSlots.resize(MFI->getObjectIndexEnd());
 
   // FIXME: Need the equivalent of MachineRegisterInfo for frameindex operands.
   for (MachineBasicBlock &MBB : MF) {
@@ -218,6 +223,7 @@ void StackSlotColoring::ScanForSpillSlotRefs(MachineFunction &MF) {
         int FI = MO.getIndex();
         if (FI < 0)
           continue;
+        ReferencedSlots.set(FI);
         if (!LS->hasInterval(FI))
           continue;
         LiveInterval &li = LS->getInterval(FI);
@@ -236,6 +242,24 @@ void StackSlotColoring::ScanForSpillSlotRefs(MachineFunction &MF) {
       }
     }
   }
+}
+
+/// RemoveUnreferencedSlots - Delete spill slots that no instruction uses. The
+/// spiller assigns a slot before it knows whether any spill code is needed, so
+/// a slot can be left unused, e.g. when rematerialization made all remaining
+/// defs of the spilled register dead.
+bool StackSlotColoring::RemoveUnreferencedSlots() {
+  bool Changed = false;
+  for (auto &I : *LS) {
+    int FI = I.second.reg().stackSlotIndex();
+    if (MFI->isDeadObjectIndex(FI) || ReferencedSlots.test(FI))
+      continue;
+    LLVM_DEBUG(dbgs() << "Removing unreferenced stack object fi#" << FI
+                      << "\n");
+    MFI->RemoveStackObject(FI);
+    Changed = true;
+  }
+  return Changed;
 }
 
 /// InitializeSlots - Process all spill stack slot liveintervals and add them
@@ -539,8 +563,9 @@ bool StackSlotColoring::run(MachineFunction &MF) {
 
   // Gather spill slot references
   ScanForSpillSlotRefs(MF);
+  Changed = RemoveUnreferencedSlots();
   InitializeSlots();
-  Changed = ColorSlots(MF);
+  Changed |= ColorSlots(MF);
 
   for (int &Next : NextColors)
     Next = -1;
@@ -549,6 +574,7 @@ bool StackSlotColoring::run(MachineFunction &MF) {
   for (auto &RefMMOs : SSRefs)
     RefMMOs.clear();
   SSRefs.clear();
+  ReferencedSlots.clear();
   OrigAlignments.clear();
   OrigSizes.clear();
   AllColors.clear();
