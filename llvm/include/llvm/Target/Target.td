@@ -1761,7 +1761,9 @@ class AsmParser {
   // should be generated even if there are duplicate register names. For
   // duplicate names, these functions return the first matching register in
   // enum order. The target is responsible for coercing aliased registers as
-  // necessary (e.g. via CoerceFromRegClass or in validateTargetOperandClass).
+  // necessary (e.g. via CoerceFromRegClass or a RegisterClass RenderMethod).
+  // validateTargetOperandClass can only accept or reject the parsed register;
+  // it cannot coerce it.
   bit AllowDuplicateRegisterNames = false;
 
   // HasMnemonicFirst - Set to false if target instructions don't always
@@ -1784,24 +1786,6 @@ class AsmParser {
   // missing extension rather than an operand mismatch.
   // Only effective when ReportMultipleNearMisses is also 1.
   bit PrioritizeFeatureInMultiMismatchFallback = false;
-
-  // OperandParserMethod - If non-empty, this is the name of a custom
-  // member function of the AsmParser class to call for every custom instruction
-  // operand to be parsed. If unset, this defaults to calling the generated
-  // `tryCustomParseOperand` implementation.
-  //
-  // This will be invoked with the following signature, on the target's
-  // `AsmParser` subclass. The `MCK` operand represents the generated
-  // Match Class Kind.
-  // ```
-  //   ParseStatus OperandParserMethod(OperandVector &Operands, unsigned MCK);
-  // ```
-  string OperandParserMethod = "";
-
-  // CallCustomParserForAllOperands - Set to true if the custom parser
-  // method shall be called for all operands as opposed to only those
-  // that have their own specified custom parsers.
-  bit CallCustomParserForAllOperands = false;
 
   // PreferSmallerInstructions - Should the assembly matcher prefer the smaller
   // instructions.

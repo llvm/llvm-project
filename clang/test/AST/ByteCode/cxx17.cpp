@@ -205,3 +205,20 @@ namespace NonCastExprInvalidCast {
     auto [a, b] = s1;
   }
 }
+
+namespace UnknownSizeArray {
+  struct S {
+    int foo[(long)1e19]; // both-error {{fields must have a constant size}} \
+                         // both-warning {{Clang extension}} \
+                         // both-note {{value 1.0E+19 is outside the range of representable values of type 'long'}}
+  };
+  S s = S();
+}
+
+namespace ReferenceLambdaCapture {
+  constexpr int g(const int& r) {
+      return [&]() { return r; }();
+  }
+  constexpr auto x = g(3);
+  static_assert(x == 3, "");
+}

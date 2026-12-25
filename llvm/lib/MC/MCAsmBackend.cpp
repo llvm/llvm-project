@@ -85,10 +85,6 @@ MCAsmBackend::createDwoObjectWriter(raw_pwrite_stream &OS,
   }
 }
 
-std::optional<MCFixupKind> MCAsmBackend::getFixupKind(StringRef Name) const {
-  return std::nullopt;
-}
-
 MCFixupKindInfo MCAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
   // clang-format off
   static const MCFixupKindInfo Builtins[] = {
@@ -114,6 +110,12 @@ bool MCAsmBackend::fixupNeedsRelaxationAdvanced(const MCFragment &,
                                                 const MCValue &, uint64_t,
                                                 bool Resolved) const {
   return !Resolved;
+}
+
+void MCAsmBackend::relaxInstruction(MCFragment &F) const {
+  MCInst Inst = F.getInst();
+  relaxInstruction(Inst, *F.getSubtargetInfo());
+  F.setInst(Inst);
 }
 
 void MCAsmBackend::maybeAddReloc(const MCFragment &F, const MCFixup &Fixup,

@@ -20,6 +20,7 @@
 #include "clang/Serialization/ASTReader.h"
 #include "clang/Serialization/ObjectFilePCHContainerReader.h"
 #include "clang/UnifiedSymbolResolution/USRGeneration.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/PrettyStackTrace.h"
@@ -36,48 +37,9 @@ using namespace llvm;
 extern "C" int indextest_core_main(int argc, const char **argv);
 extern "C" int indextest_perform_shell_execution(const char *command_line);
 
-namespace {
-
-enum class ActionType {
-  None,
-  PrintSourceSymbols,
-};
-
-namespace options {
-
-static cl::OptionCategory IndexTestCoreCategory("index-test-core options");
-
-static cl::opt<ActionType>
-Action(cl::desc("Action:"), cl::init(ActionType::None),
-       cl::values(
-          clEnumValN(ActionType::PrintSourceSymbols,
-                     "print-source-symbols", "Print symbols from source")),
-       cl::cat(IndexTestCoreCategory));
-
-static cl::extrahelp MoreHelp(
-  "\nAdd \"-- <compiler arguments>\" at the end to setup the compiler "
-  "invocation\n"
-);
-
-static cl::opt<bool>
-DumpModuleImports("dump-imported-module-files",
-               cl::desc("Print symbols and input files from imported modules"));
-
-static cl::opt<bool>
-IncludeLocals("include-locals", cl::desc("Print local symbols"));
-
-static cl::opt<bool> IgnoreMacros("ignore-macros",
-                                  cl::desc("Skip indexing macros"));
-
-static cl::opt<std::string>
-ModuleFilePath("module-file",
-               cl::desc("Path to module file to print symbols from"));
-static cl::opt<std::string>
-  ModuleFormat("fmodule-format", cl::init("raw"),
-        cl::desc("Container format for clang modules and PCH, 'raw' or 'obj'"));
-
-}
-} // anonymous namespace
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
+#include "Opts.inc"
 
 static void printSymbolInfo(SymbolInfo SymInfo, raw_ostream &OS);
 static void printSymbolNameAndUSR(const Decl *D, ASTContext &Ctx,
@@ -362,29 +324,39 @@ int indextest_core_main(int argc, const char **argv) {
     argc = DoubleDash - argv;
   }
 
-  cl::HideUnrelatedOptions(options::IndexTestCoreCategory);
-  cl::ParseCommandLineOptions(argc, argv, "index-test-core");
+  BumpPtrAllocator Alloc;
+  IndexTestCoreOptions Opts;
+  SmallVector<StringRef, 0> Inputs;
+  if (Error E = opt::parseToolArgs(Opts, argc, argv, Alloc, Inputs)) {
+    errs() << "error: " << toString(std::move(E)) << '\n';
+    return 1;
+  }
+  if (Opts.help) {
+    IndexTestCoreOptions::optTable().printHelp(
+        outs(), "c-index-test core [options]", "index-test-core");
+    outs() << "\nAdd \"-- <compiler arguments>\" at the end to setup the "
+              "compiler invocation\n";
+    return 0;
+  }
+  if (!Inputs.empty()) {
+    errs() << "error: unexpected positional argument '" << Inputs[0] << "'\n";
+    return 1;
+  }
 
-  if (options::Action == ActionType::None) {
+  if (!Opts.print_source_symbols) {
     errs() << "error: action required; pass '-help' for options\n";
     return 1;
   }
 
-  if (options::Action == ActionType::PrintSourceSymbols) {
-    if (!options::ModuleFilePath.empty()) {
-      return printSourceSymbolsFromModule(options::ModuleFilePath,
-                                          options::ModuleFormat);
-    }
-    if (CompArgs.empty()) {
-      errs() << "error: missing compiler args; pass '-- <compiler arguments>'\n";
-      return 1;
-    }
-    return printSourceSymbols(Executable.c_str(), CompArgs,
-                              options::DumpModuleImports,
-                              options::IncludeLocals, options::IgnoreMacros);
+  if (!Opts.module_file.empty())
+    return printSourceSymbolsFromModule(Opts.module_file, Opts.fmodule_format);
+  if (CompArgs.empty()) {
+    errs() << "error: missing compiler args; pass '-- <compiler arguments>'\n";
+    return 1;
   }
-
-  return 0;
+  return printSourceSymbols(Executable.c_str(), CompArgs,
+                            Opts.dump_imported_module_files,
+                            Opts.include_locals, Opts.ignore_macros);
 }
 
 //===----------------------------------------------------------------------===//

@@ -16,11 +16,10 @@
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCTargetOptions.h"
+#include "llvm/MC/MCValue.h"
 #include "llvm/TargetParser/Triple.h"
 
 using namespace llvm;
-
-void SparcELFMCAsmInfo::anchor() {}
 
 SparcELFMCAsmInfo::SparcELFMCAsmInfo(const Triple &TheTriple,
                                      const MCTargetOptions &Options)
@@ -44,11 +43,31 @@ SparcELFMCAsmInfo::SparcELFMCAsmInfo(const Triple &TheTriple,
 
   SpecifierExprPrintFn = [](const MCAsmInfo &MAI, raw_ostream &OS,
                             const MCSpecifierExpr &Expr) {
+    if (Expr.getSpecifier() == ELF::R_SPARC_OLO10) {
+      OS << "%lo(";
+      MAI.printExpr(OS, *Sparc::getOLO10Operand(&Expr));
+      int64_t Addend = Sparc::getOLO10Addend(&Expr);
+      OS << ')' << (Addend < 0 ? "" : "+") << Addend;
+      return;
+    }
     StringRef S = Sparc::getSpecifierName(Expr.getSpecifier());
     if (!S.empty())
       OS << '%' << S << '(';
     MAI.printExpr(OS, *Expr.getSubExpr());
     if (!S.empty())
       OS << ')';
+  };
+
+  // The secondary addend of R_SPARC_OLO10 is not part of the value that the
+  // relocation is applied to.
+  SpecifierExprEvaluateFn = [](const MCSpecifierExpr &Expr, MCValue &Res,
+                               const MCAssembler *Asm) {
+    const MCExpr *Sub = Expr.getSpecifier() == ELF::R_SPARC_OLO10
+                            ? Sparc::getOLO10Operand(&Expr)
+                            : Expr.getSubExpr();
+    if (!Sub->evaluateAsRelocatable(Res, Asm))
+      return false;
+    Res.setSpecifier(Expr.getSpecifier());
+    return !Res.getSubSym();
   };
 }

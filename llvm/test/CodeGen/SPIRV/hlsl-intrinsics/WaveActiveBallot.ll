@@ -11,7 +11,7 @@
 define <4 x i32> @test_wave_ballot(i1 %p1) #0 {
 entry:
 ; CHECK: %[[#param:]] = OpFunctionParameter %[[#bool]]
-; CHECK: %{{.+}} = OpGroupNonUniformBallot %[[#bitmask]] %[[#scope]] %[[#param]]
+; CHECK: %[[#]] = OpGroupNonUniformBallot %[[#bitmask]] %[[#scope]] %[[#param]]
   %0 = call token @llvm.experimental.convergence.entry()
   %ret = call <4 x i32> @llvm.spv.subgroup.ballot(i1 %p1) [ "convergencectrl"(token %0) ]
   ret <4 x i32> %ret

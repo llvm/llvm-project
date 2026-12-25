@@ -129,6 +129,7 @@ def LoopVectorizeAttr : LLVM_Attr<"LoopVectorize", "loop_vectorize"> {
     OptionalParameter<"BoolAttr">:$predicateEnable,
     OptionalParameter<"BoolAttr">:$scalableEnable,
     OptionalParameter<"IntegerAttr">:$width,
+    OptionalParameter<"BoolAttr">:$fpUnsafeEnable,
     OptionalParameter<"LoopAnnotationAttr">:$followupVectorized,
     OptionalParameter<"LoopAnnotationAttr">:$followupEpilogue,
     OptionalParameter<"LoopAnnotationAttr">:$followupAll
@@ -1100,6 +1101,55 @@ def LLVM_MemoryEffectsAttr : LLVM_Attr<"MemoryEffects", "memory_effects"> {
 }
 
 //===----------------------------------------------------------------------===//
+// CapturesAttr
+//===----------------------------------------------------------------------===//
+
+def LLVM_CaptureComponentsParameter : AttrParameter<
+    "::llvm::CaptureComponents", "captured pointer components"> {
+  list<string> cppIncludes = ["llvm/Support/ModRef.h"];
+}
+
+def LLVM_CapturesAttr : LLVM_Attr<"Captures", "captures"> {
+  let summary = "Components of a pointer that may be captured";
+  let description = [{
+    Corresponds to the `captures(...)` parameter attribute of LLVM IR.
+    `other` holds the components of the pointer that may be captured other
+    than through the return value, and `ret` the components that may be
+    captured through the return value.
+
+    The syntax is the one of LLVM IR: the components captured through the
+    return value follow `ret:`, and are the same as the other components when
+    `ret:` is absent. Components captured only through the return value
+    require a pointer result.
+
+    Use `llvm.captures = #llvm.captures<none>` for a pointer that cannot be
+    captured. LLVM IR export also accepts the deprecated unit attribute
+    `llvm.nocapture` for this case. An argument cannot have both attributes.
+
+    Example:
+
+    ```mlir
+    llvm.func @f(!llvm.ptr {llvm.captures = #llvm.captures<address>})
+    llvm.func @g(!llvm.ptr {llvm.captures = #llvm.captures<address_is_null, ret: address, provenance>}) -> !llvm.ptr
+    ```
+  }];
+  let parameters = (ins LLVM_CaptureComponentsParameter:$other,
+                        LLVM_CaptureComponentsParameter:$ret);
+  let builders = [
+    AttrBuilder<(ins "::llvm::CaptureInfo":$captureInfo), [{
+      return $_get($_ctxt, captureInfo.getOtherComponents(),
+                   captureInfo.getRetComponents());
+    }]>
+  ];
+  let extraClassDeclaration = [{
+    ::llvm::CaptureInfo getCaptureInfo() const {
+      return ::llvm::CaptureInfo(getOther(), getRet());
+    }
+  }];
+  let hasCustomAssemblyFormat = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // DenormalFPEnvAttr
 //===----------------------------------------------------------------------===//
 
@@ -1119,12 +1169,15 @@ def LLVM_AliasScopeDomainAttr : LLVM_Attr<"AliasScopeDomain",
                                           "alias_scope_domain"> {
   let parameters = (ins
     "Attribute":$id,
+    DefaultValuedParameter<"bool", "false">:$disjointScopes,
     OptionalParameter<"StringAttr">:$description
   );
 
   let builders = [
-    AttrBuilder<(ins CArg<"StringAttr", "{}">:$description), [{
-      return $_get($_ctxt, DistinctAttr::create(UnitAttr::get($_ctxt)), description);
+    AttrBuilder<(ins CArg<"StringAttr", "{}">:$description,
+                     CArg<"bool", "false">:$disjointScopes), [{
+      return $_get($_ctxt, DistinctAttr::create(UnitAttr::get($_ctxt)),
+                   disjointScopes, description);
     }]>
   ];
 
@@ -1132,6 +1185,18 @@ def LLVM_AliasScopeDomainAttr : LLVM_Attr<"AliasScopeDomain",
 
   let description = [{
     Defines a domain that may be associated with an alias scope.
+
+    If `disjointScopes` is set, the scopes of this domain are disjoint: an
+    operation listing some of them in its `alias_scopes` is implicitly in the
+    `noalias_scopes` of every other scope of this domain, so those complements
+    need not be spelled out.
+
+    Example:
+    ```mlir
+    #domain = #llvm.alias_scope_domain<id = distinct[0]<>, disjointScopes = true>
+    #scope1 = #llvm.alias_scope<id = distinct[1]<>, domain = #domain>
+    #scope2 = #llvm.alias_scope<id = distinct[2]<>, domain = #domain>
+    ```
 
     See the following link for more details:
     https://llvm.org/docs/LangRef.html#noalias-and-alias-scope-metadata

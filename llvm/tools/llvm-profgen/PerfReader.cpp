@@ -451,8 +451,8 @@ Error PerfReaderBase::parseDataAccessPerfTraces(
       if (DataSymbol.starts_with("_ZTV")) {
         uint64_t IP = 0;
         Fields[2].getAsInteger(16, IP);
-        Counter.recordDataAccessCount(Binary->canonicalizeVirtualAddress(IP),
-                                      DataSymbol, 1);
+        Counter.recordVTableAccessCount(Binary->canonicalizeVirtualAddress(IP),
+                                        DataSymbol, 1);
       }
     }
   }
@@ -820,11 +820,12 @@ bool PerfScriptReader::extractLBRStack(TraceStream &TraceIt,
     // Canonicalize to use preferred load address as base address.
     Src = Binary->canonicalizeVirtualAddress(Src);
     Dst = Binary->canonicalizeVirtualAddress(Dst);
+    bool SrcIsCode = Binary->addressIsCode(Src);
+    bool DstIsCode = Binary->addressIsCode(Dst);
+    checkLBREntry(Src, SrcBuildID, SrcIsCode, Dst, DstBuildID, DstIsCode);
     // Filter by build ID.
-    bool SrcIsInternal =
-        SrcBuildID == BinaryBuildID && Binary->addressIsCode(Src);
-    bool DstIsInternal =
-        DstBuildID == BinaryBuildID && Binary->addressIsCode(Dst);
+    bool SrcIsInternal = SrcBuildID == BinaryBuildID && SrcIsCode;
+    bool DstIsInternal = DstBuildID == BinaryBuildID && DstIsCode;
     if (!SrcIsInternal)
       Src = ExternalAddr;
     if (!DstIsInternal)
@@ -1048,6 +1049,22 @@ void PerfScriptReader::writeUnsymbolizedProfile(raw_fd_ostream &OS) {
   }
 }
 
+static void skipCommentLines(TraceStream &TraceIt) {
+  while (!TraceIt.isAtEoF() &&
+         TraceIt.getCurrentLine().ltrim().starts_with("//"))
+    TraceIt.advance();
+}
+
+[[noreturn]] static void
+exitWithErrorForTraceLine(TraceStream &TraceIt, StringRef Hint = StringRef()) {
+  if (TraceIt.isAtEoF())
+    exitWithError("Invalid raw profile!", /*Whence=*/StringRef(), Hint);
+  exitWithError("Invalid raw profile at line " +
+                    Twine(TraceIt.getLineNumber()) + ": " +
+                    TraceIt.getCurrentLine(),
+                /*Whence=*/StringRef(), Hint);
+}
+
 // Format of input:
 // number of entries in RangeCounter
 // from_1-to_1:count_1
@@ -1061,15 +1078,8 @@ void PerfScriptReader::writeUnsymbolizedProfile(raw_fd_ostream &OS) {
 // src_n->dst_n:count_n
 void UnsymbolizedProfileReader::readSampleCounters(TraceStream &TraceIt,
                                                    SampleCounter &SCounters) {
-  auto exitWithErrorForTraceLine = [](TraceStream &TraceIt) {
-    std::string Msg = TraceIt.isAtEoF()
-                          ? "Invalid raw profile!"
-                          : "Invalid raw profile at line " +
-                                Twine(TraceIt.getLineNumber()).str() + ": " +
-                                TraceIt.getCurrentLine().str();
-    exitWithError(Msg);
-  };
   auto ReadNumber = [&](uint64_t &Num) {
+    skipCommentLines(TraceIt);
     if (TraceIt.isAtEoF())
       exitWithErrorForTraceLine(TraceIt);
     if (TraceIt.getCurrentLine().ltrim().getAsInteger(10, Num))
@@ -1081,6 +1091,7 @@ void UnsymbolizedProfileReader::readSampleCounters(TraceStream &TraceIt,
     uint64_t Num = 0;
     ReadNumber(Num);
     while (Num--) {
+      skipCommentLines(TraceIt);
       if (TraceIt.isAtEoF())
         exitWithErrorForTraceLine(TraceIt);
       StringRef Line = TraceIt.getCurrentLine().ltrim();
@@ -1118,10 +1129,27 @@ void UnsymbolizedProfileReader::readSampleCounters(TraceStream &TraceIt,
 
 void UnsymbolizedProfileReader::readUnsymbolizedProfile(StringRef FileName) {
   TraceStream TraceIt(FileName);
-  while (!TraceIt.isAtEoF()) {
+  while (true) {
+    skipCommentLines(TraceIt);
+    if (TraceIt.isAtEoF())
+      break;
+    StringRef Line = TraceIt.getCurrentLine();
+    // Non-CS profiles only contain a single counter block; once read, only
+    // trailing comment lines may appear before EOF. In CS profiles, every
+    // block must begin with a `[context]` header.
+    if (!SampleCounters.empty()) {
+      if (!ProfileIsCS)
+        exitWithErrorForTraceLine(
+            TraceIt,
+            "Unexpected content after the single sample counter block in a "
+            "non-CS profile; only '//' comments may follow");
+      if (!Line.starts_with("["))
+        exitWithErrorForTraceLine(
+            TraceIt,
+            "Expected a '[context]' header in a CS unsymbolized profile");
+    }
     std::shared_ptr<StringBasedCtxKey> Key =
         std::make_shared<StringBasedCtxKey>();
-    StringRef Line = TraceIt.getCurrentLine();
     // Read context stack for CS profile.
     if (Line.starts_with("[")) {
       ProfileIsCS = true;
@@ -1131,6 +1159,14 @@ void UnsymbolizedProfileReader::readUnsymbolizedProfile(StringRef FileName) {
     }
     auto Ret = SampleCounters.try_emplace(Hashable<ContextKey>(Key));
     readSampleCounters(TraceIt, Ret.first->second);
+  }
+  // Initialize an empty counter entry when the input has no sample blocks
+  // (e.g. an empty or comment-only file), matching PerfScriptReader and
+  // ETMReader so non-CS ProfileGenerator always sees a single entry.
+  if (SampleCounters.empty()) {
+    std::shared_ptr<StringBasedCtxKey> Key =
+        std::make_shared<StringBasedCtxKey>();
+    SampleCounters.try_emplace(Hashable<ContextKey>(Key));
   }
 }
 
@@ -1499,40 +1535,41 @@ void PerfScriptReader::warnInvalidRange() {
       "range end acrossing the unconditinal jmp.");
 }
 
+void PerfScriptReader::checkLBREntry(uint64_t Source, StringRef SourceBuildID,
+                                     bool SourceIsCode, uint64_t Target,
+                                     StringRef TargetBuildID,
+                                     bool TargetIsCode) {
+  StringRef BinaryBuildID = getFilterBuildID(Binary);
+  // An address with the binary's build ID is the binary's. Without build IDs,
+  // only code addresses are known to be the binary's.
+  auto InBinary = [&](StringRef BuildID, bool IsCode) {
+    return BuildID == BinaryBuildID && (!BinaryBuildID.empty() || IsCode);
+  };
+  bool SourceInBinary = InBinary(SourceBuildID, SourceIsCode);
+  bool TargetInBinary = InBinary(TargetBuildID, TargetIsCode);
+  if (!SourceInBinary && !TargetInBinary)
+    return;
+  TotalSamples++;
+
+  // Validate Branch sources are Call/Branch/Indirect Branch
+  if (SourceInBinary && !Binary->addressIsTransfer(Source))
+    MismatchedBranches++;
+
+  if (!TargetInBinary)
+    return;
+
+  // Validate Indirect Branch targets landed in code. This may over estimate
+  // the vaid targets only because there's no good way to determine jump
+  // table targets
+  if (SourceInBinary && Binary->addressIsIndirectBranch(Source)) {
+    if (!TargetIsCode)
+      MismatchedIndirectTargets++;
+  } else if (!TargetIsCode || (!Binary->addressIsBranchTarget(Target) &&
+                               !Binary->findFuncRangeForStartAddr(Target)))
+    MismatchedTargets++;
+}
+
 void PerfScriptReader::warnIfBranchTargetMismatch() {
-  // Collect unique branch source and target addresses from LBR samples,
-  // then check what percentage don't match known instructions in the binary.
-
-  uint64_t MismatchedBranches = 0;
-  uint64_t MismatchedIndirectTargets = 0;
-  uint64_t MismatchedTargets = 0;
-  uint64_t TotalSamples = 0;
-
-  for (const auto &Item : AggregatedSamples) {
-    const PerfSample *Sample = Item.first.getPtr();
-    for (const LBREntry &LBR : Sample->LBRStack) {
-      uint64_t Source = LBR.Source;
-      uint64_t Target = LBR.Target;
-      if (Source == ExternalAddr || Target == ExternalAddr)
-        continue;
-      TotalSamples++;
-
-      // Validate Branch sources are Call/Branch/Indirect Branch
-      if (!Binary->addressIsTransfer(Source))
-        MismatchedBranches++;
-
-      // Validate Indirect Branch targets landed in code. This may over estimate
-      // the vaid targets only because there's no good way to determine jump
-      // table targets
-      if (Binary->addressIsIndirectBranch(Source)) {
-        if (!Binary->addressIsCode(Target))
-          MismatchedIndirectTargets++;
-      } else if (!Binary->addressIsBranchTarget(Target) &&
-                 !Binary->findFuncRangeForStartAddr(Target))
-        MismatchedTargets++;
-    }
-  }
-
   emitWarningSummary(MismatchedBranches, TotalSamples,
                      "of branch samples do not match the binary.");
   emitWarningSummary(MismatchedTargets, TotalSamples,
@@ -1544,6 +1581,7 @@ void PerfScriptReader::warnIfBranchTargetMismatch() {
 void PerfScriptReader::parsePerfTraces() {
   // Parse perf traces and do aggregation.
   parseAndAggregateTrace();
+  warnIfBranchTargetMismatch();
   if (Binary->isKernel() && !Binary->getIsLoadedByMMap()) {
     exitWithError(
         "Kernel is requested, but no kernel is found in mmap events.");
@@ -1557,7 +1595,6 @@ void PerfScriptReader::parsePerfTraces() {
   // Generate unsymbolized profile.
   warnTruncatedStack();
   warnInvalidRange();
-  warnIfBranchTargetMismatch();
   generateUnsymbolizedProfile();
   AggregatedSamples.clear();
 
@@ -1567,11 +1604,17 @@ void PerfScriptReader::parsePerfTraces() {
 
 SmallVector<CleanupInstaller, 2> PerfScriptReader::TempFileCleanups;
 
-void ETMReader::recordProcessedRange(uint64_t Start, uint64_t End,
-                                     uint64_t Count) {
+void ETMReader::recordInstructionRange(uint64_t Start, uint64_t End,
+                                       uint64_t Count) {
   assert(!Counters.empty() && "Counters should not be empty!");
   auto &Counter = Counters.begin()->second;
   Counter.recordRangeCount(Start, End, Count);
+}
+
+void ETMReader::recordDataAddress(uint64_t Address, uint64_t Count) {
+  assert(!Counters.empty() && "Counters should not be empty!");
+  auto &Counter = Counters.begin()->second;
+  Counter.recordDataAccessCount(Address, Count);
 }
 
 class ETMCallback : public ETMDecoder::Callback {
@@ -1580,7 +1623,10 @@ class ETMCallback : public ETMDecoder::Callback {
 public:
   ETMCallback(ETMReader *R) : Reader(R) {}
   void processInstructionRange(uint64_t Start, uint64_t End) override {
-    Reader->recordProcessedRange(Start, End, 1);
+    Reader->recordInstructionRange(Start, End, 1);
+  }
+  void processDataAddress(uint64_t Address) override {
+    Reader->recordDataAddress(Address, 1);
   }
 };
 
@@ -1599,25 +1645,15 @@ void ETMReader::parseETMTraces() {
   auto Key = std::make_shared<StringBasedCtxKey>();
   Counters.try_emplace(Hashable<ContextKey>(Key));
 
-  // The protocol utilizes a 0x80 byte as an initial synchronization header.
-  // Perform a manual search for this sync point to discard any leading
-  // padding or truncated packets before decoding begins.
-  size_t StartIdx = 0;
-  while (StartIdx < Data.size() && Data[StartIdx] != 0x80)
-    StartIdx++;
-  if (StartIdx >= Data.size())
-    exitWithError("No synchronization header (0x80) found in the bitstream.");
-  ArrayRef<uint8_t> TraceSlice = Data.slice(StartIdx);
-
   auto DecoderOrErr = ETMDecoder::create(
-      Binary->getBinary(), Binary->getTriple(), static_cast<uint8_t>(TraceID));
+      Binary->getBinary(), Binary->getTriple(), ETMTraceID, ITMTraceID);
 
   if (!DecoderOrErr)
     exitWithError(toString(DecoderOrErr.takeError()));
   auto Decoder = std::move(*DecoderOrErr);
 
   ETMCallback CB(this);
-  if (Error E = Decoder->processTrace(TraceSlice, CB))
+  if (Error E = Decoder->processTrace(Data, CB))
     exitWithError(toString(std::move(E)));
 }
 

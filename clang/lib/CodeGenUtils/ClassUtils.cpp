@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/CodeGenUtils/ClassUtils.h"
+#include "clang/AST/Attr.h"
 #include "clang/AST/EvaluatedExprVisitor.h"
 
 namespace clang::CodeGenUtils {
@@ -112,6 +113,75 @@ bool canSkipVTablePointerInitialization(ASTContext &Ctx,
 bool isInitializerOfDynamicClass(const CXXCtorInitializer *BaseInit) {
   const Type *BaseType = BaseInit->getBaseClass();
   return BaseType->castAsCXXRecordDecl()->isDynamicClass();
+}
+
+bool alwaysHasLTOVisibilityPublic(const CXXRecordDecl *RD,
+                                  const CodeGenOptions &CGOpts) {
+  if (RD->hasAttr<LTOVisibilityPublicAttr>() || RD->hasAttr<UuidAttr>() ||
+      RD->hasAttr<DLLExportAttr>() || RD->hasAttr<DLLImportAttr>())
+    return true;
+
+  if (!CGOpts.LTOVisibilityPublicStd)
+    return false;
+
+  const DeclContext *DC = RD;
+  while (true) {
+    auto *D = cast<Decl>(DC);
+    DC = DC->getParent();
+    if (isa<TranslationUnitDecl>(DC->getRedeclContext())) {
+      if (auto *ND = dyn_cast<NamespaceDecl>(D))
+        if (const IdentifierInfo *II = ND->getIdentifier())
+          if (II->isStr("std") || II->isStr("stdext"))
+            return true;
+      break;
+    }
+  }
+
+  return false;
+}
+
+bool hasHiddenLTOVisibility(const CXXRecordDecl *RD,
+                            const CodeGenOptions &CGOpts,
+                            const llvm::Triple &Triple) {
+  LinkageInfo LV = RD->getLinkageAndVisibility();
+  if (!isExternallyVisible(LV.getLinkage()))
+    return true;
+
+  if (!Triple.isOSBinFormatCOFF() && LV.getVisibility() != HiddenVisibility)
+    return false;
+
+  return !alwaysHasLTOVisibilityPublic(RD, CGOpts);
+}
+
+VCallVisibility
+getVCallVisibilityLevel(const CXXRecordDecl *RD, const CodeGenOptions &CGOpts,
+                        const llvm::Triple &Triple,
+                        llvm::DenseSet<const CXXRecordDecl *> &Visited) {
+  if (!Visited.insert(RD).second)
+    return VCallVisibility::TranslationUnit;
+
+  LinkageInfo LV = RD->getLinkageAndVisibility();
+  VCallVisibility TypeVis;
+  if (!isExternallyVisible(LV.getLinkage()))
+    TypeVis = VCallVisibility::TranslationUnit;
+  else if (hasHiddenLTOVisibility(RD, CGOpts, Triple))
+    TypeVis = VCallVisibility::LinkageUnit;
+  else
+    TypeVis = VCallVisibility::Public;
+
+  for (const auto &B : RD->bases())
+    if (B.getType()->getAsCXXRecordDecl()->isDynamicClass())
+      TypeVis = std::min(
+          TypeVis, getVCallVisibilityLevel(B.getType()->getAsCXXRecordDecl(),
+                                           CGOpts, Triple, Visited));
+
+  for (const auto &B : RD->vbases())
+    if (B.getType()->getAsCXXRecordDecl()->isDynamicClass())
+      TypeVis = std::min(
+          TypeVis, getVCallVisibilityLevel(B.getType()->getAsCXXRecordDecl(),
+                                           CGOpts, Triple, Visited));
+
+  return TypeVis;
 }
 
 } // namespace clang::CodeGenUtils

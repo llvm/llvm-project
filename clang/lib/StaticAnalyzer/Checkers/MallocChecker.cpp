@@ -1170,11 +1170,8 @@ public:
 
     // scanReachableSymbols is expensive, so we use a single visitor for all
     // roots
-    SmallVector<const MemRegion *, 10> Regions;
+    SmallVector<const MemRegion *, 10> Regions = llvm::to_vector<10>(Roots);
     EscapeTrackedCallback Visitor(State);
-    for (const MemRegion *R : Roots) {
-      Regions.push_back(R);
-    }
     State->scanReachableSymbols(Regions, Visitor);
     return Visitor.State;
   }
@@ -1230,11 +1227,11 @@ bool MallocChecker::isFreeingOwnershipAttrCall(const CallEvent &Call) {
 
 bool MallocChecker::isFreeingOwnershipAttrCall(const FunctionDecl *Func) {
   if (Func->hasAttrs()) {
-    for (const auto *I : Func->specific_attrs<OwnershipAttr>()) {
+    auto IsFreeing = [](const OwnershipAttr *I) {
       OwnershipAttr::OwnershipKind OwnKind = I->getOwnKind();
-      if (OwnKind == OwnershipAttr::Takes || OwnKind == OwnershipAttr::Holds)
-        return true;
-    }
+      return OwnKind == OwnershipAttr::Takes || OwnKind == OwnershipAttr::Holds;
+    };
+    return llvm::any_of(Func->specific_attrs<OwnershipAttr>(), IsFreeing);
   }
   return false;
 }
@@ -1253,12 +1250,10 @@ bool MallocChecker::isAllocatingOwnershipAttrCall(const CallEvent &Call) {
 }
 
 bool MallocChecker::isAllocatingOwnershipAttrCall(const FunctionDecl *Func) {
-  for (const auto *I : Func->specific_attrs<OwnershipAttr>()) {
-    if (I->getOwnKind() == OwnershipAttr::Returns)
-      return true;
-  }
-
-  return false;
+  auto IsAllocating = [](const OwnershipAttr *I) {
+    return I->getOwnKind() == OwnershipAttr::Returns;
+  };
+  return llvm::any_of(Func->specific_attrs<OwnershipAttr>(), IsAllocating);
 }
 
 bool MallocChecker::isMemCall(const CallEvent &Call) const {
@@ -1988,10 +1983,8 @@ ProgramStateRef MallocChecker::MallocBindRetVal(CheckerContext &C,
   unsigned Count = C.blockCount();
   SValBuilder &SVB = C.getSValBuilder();
   const StackFrame *SF = C.getPredecessor()->getStackFrame();
-  DefinedSVal RetVal =
-      isAlloca ? SVB.getAllocaRegionVal(CE, SF, Count)
-               : SVB.getConjuredHeapSymbolVal(Call.getCFGElementRef(), SF,
-                                              CE->getType(), Count);
+  DefinedSVal RetVal = isAlloca ? SVB.getAllocaRegionVal(CE, SF, Count)
+                                : SVB.getConjuredHeapSymbolVal(CE->getType());
   return State->BindExpr(CE, C.getStackFrame(), RetVal);
 }
 
@@ -2155,11 +2148,19 @@ ProgramStateRef MallocChecker::FreeMemAttr(CheckerContext &C,
 
   bool IsKnownToBeAllocated = false;
 
+  const bool Hold = Att->getOwnKind() == OwnershipAttr::Holds;
   for (const auto &Arg : Att->args()) {
-    ProgramStateRef StateI =
-        FreeMemAux(C, Call, State, Arg.getASTIndex(),
-                   Att->getOwnKind() == OwnershipAttr::Holds,
-                   IsKnownToBeAllocated, Family);
+    ProgramStateRef StateI;
+    if (Arg.isThis()) {
+      // The implicit object is not among the call arguments.
+      const auto &IC = cast<CXXInstanceCall>(Call);
+      StateI = FreeMemAux(C, IC.getCXXThisExpr(), Call, State, Hold,
+                          IsKnownToBeAllocated, Family,
+                          /*ReturnsNullOnFailure=*/false, IC.getCXXThisVal());
+    } else {
+      StateI = FreeMemAux(C, Call, State, Arg.getASTIndex(), Hold,
+                          IsKnownToBeAllocated, Family);
+    }
     if (StateI)
       State = StateI;
   }
@@ -2479,8 +2480,7 @@ MallocChecker::FreeMemAux(CheckerContext &C, const Expr *ArgExpr,
   // Assume that after memory is freed, it contains unknown values. This
   // conforts languages standards, since reading from freed memory is considered
   // UB and may result in arbitrary value.
-  State = State->invalidateRegions({location}, Call.getCFGElementRef(),
-                                   C.blockCount(), C.getStackFrame(),
+  State = State->invalidateRegions({location}, C.getStackFrame(),
                                    /*CausesPointerEscape=*/false,
                                    /*InvalidatedSymbols=*/nullptr);
 
@@ -3422,8 +3422,7 @@ ProgramStateRef MallocChecker::handleSmartPointerRelatedCalls(
 
   // Escape symbols reachable from smart pointer fields
   if (!SmartPtrFieldRoots.empty()) {
-    SmallVector<const MemRegion *, 8> SmartPtrFieldRootsVec(
-        SmartPtrFieldRoots.begin(), SmartPtrFieldRoots.end());
+    auto SmartPtrFieldRootsVec = llvm::to_vector<8>(SmartPtrFieldRoots);
     State = EscapeTrackedCallback::EscapeTrackedRegionsReachableFrom(
         SmartPtrFieldRootsVec, State);
   }
@@ -3925,13 +3924,21 @@ ProgramStateRef MallocChecker::checkPointerEscapeAux(
       return State;
   }
 
+  // In most allocation families an escape can only lead to releasing memory if
+  // a pointer to non-const escaped or a pointer (to const) escaped to a call
+  // that is heuristically suspected to cast away or ignore constness.
+  // FIXME: 'argumentsMayEscape' is poorly named and used only in this checker;
+  // its implementation should be moved to this file.
+  bool MayReleaseAnyFamily =
+      !IsConstPointerEscape || (Call && Call->argumentsMayEscape());
+
   for (SymbolRef sym : Escaped) {
     if (EscapingSymbol && EscapingSymbol != sym)
       continue;
 
     if (const RefState *RS = State->get<RegionState>(sym))
       if (RS->isAllocated())
-        if (!IsConstPointerEscape || checkIfNewOrNewArrayFamily(RS))
+        if (MayReleaseAnyFamily || checkIfNewOrNewArrayFamily(RS))
           State = State->set<RegionState>(sym, RefState::getEscaped(RS));
   }
   return State;

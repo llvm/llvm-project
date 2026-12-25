@@ -74,8 +74,9 @@ void LoopVersioning::versionLoop(
                                      VersionedLoop, AliasChecks, Exp2);
 
   SCEVExpander Exp(*SE, "scev.check");
-  SCEVRuntimeCheck =
-      Exp.expandCodeForPredicate(&Preds, RuntimeCheckBB->getTerminator());
+  SCEVRuntimeCheck = Exp.expandCodeForPredicate(
+      &Preds, RuntimeCheckBB->getTerminator(),
+      /*NeedsFreeze=*/RtPtrChecking.hasCompressedPtrs());
 
   IRBuilder<InstSimplifyFolder> Builder(
       *RuntimeCheckBB->getModule(),
@@ -110,7 +111,8 @@ void LoopVersioning::versionLoop(
   NonVersionedLoop =
       cloneLoopWithPreheader(PH, RuntimeCheckBB, VersionedLoop, VMap,
                              ".lver.orig", LI, DT, NonVersionedLoopBlocks);
-  remapInstructionsInBlocks(NonVersionedLoopBlocks, VMap);
+  remapInstructionsInBlocks(NonVersionedLoopBlocks, VMap,
+                            LAI.getDepChecker().getAC());
 
   // Insert the conditional branch based on the result of the memchecks.
   Instruction *OrigTerm = RuntimeCheckBB->getTerminator();

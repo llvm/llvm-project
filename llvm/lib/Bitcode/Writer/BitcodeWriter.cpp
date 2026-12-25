@@ -1396,6 +1396,7 @@ static uint64_t getEncodedFFlags(FunctionSummary::FFlags Flags) {
   RawFlags |= (Flags.MayThrow << 7);
   RawFlags |= (Flags.HasUnknownCall << 8);
   RawFlags |= (Flags.MustBeUnreachable << 9);
+  RawFlags |= (Flags.HasEscapingBlockAddress << 10);
   return RawFlags;
 }
 
@@ -1914,7 +1915,49 @@ void ModuleBitcodeWriter::writeMDTuple(const MDTuple *N,
 void ModuleBitcodeWriter::writeMDFunctionLocalContext(
     const MDFunctionLocalContext *N, SmallVectorImpl<uint64_t> &Record,
     unsigned &Abbrev) {
-  report_fatal_error("!MDFunctionLocalContext bitcode not yet implemented");
+  // Don't record distinctness, since MDFunctionLocalContext is always distinct,
+  // but use a spare bit in the version record to record isNonDebug.
+  const uint64_t Version = 1 << 1;
+  Record.push_back((uint64_t)N->isNonDebug() | Version);
+  // Also do not record MaxAtomGroup, as it is a transient field.
+  // Print each array separately, leading with a length-field. Since we have no
+  // abbreviation, each record uses the default VBR6, and therefore we aim to
+  // keep the representation simple here, writing each field separately.
+
+  // We don't write Scopes or SrcLocs for nodebug contexts.
+  if (!N->isNonDebug()) {
+    // Scopes
+    Record.push_back(N->getScopes().size());
+    for (const FLScope &Scope : N->getScopes())
+      Record.push_back(VE.getMetadataID(Scope.get()));
+    // SrcLocs
+    Record.push_back(N->getSrcLocs().size());
+    for (const FLSrcLoc &SrcLoc : N->getSrcLocs()) {
+      Record.push_back(SrcLoc.Line);
+      Record.push_back(SrcLoc.Column);
+      // Raw FLIndex is more efficiently encoded than the underlying value.
+      Record.push_back(SrcLoc.ScopeIdx.asRaw());
+    }
+  }
+  // InlinedCalls
+  Record.push_back(N->getInlinedCalls().size());
+  for (const FLInlinedCall &InlinedCall : N->getInlinedCalls()) {
+    Record.push_back(InlinedCall.SrcLocIdx.asRaw());
+    // Since Uniquable is 1 bit of information, but we can't use an abbreviation
+    // to give it a fixed 1-bit record, we instead share the InlinedAt and
+    // Uniquable fields in a single record; InlinedAt is the most likely field
+    // to fit in 4 bits, which gives a good chance that we can store both in a
+    // single record, and at worst we use the same number of records as the
+    // split version.
+    uint32_t InlinedAtUniquable =
+        ((uint32_t)InlinedCall.InlinedAtIdx.asRaw() << 1) |
+        InlinedCall.Uniquable;
+    Record.push_back(InlinedAtUniquable);
+    // Don't record MaxAtomGroup, as it is a transient field.
+    Record.push_back(VE.getMetadataID(InlinedCall.InlineeContext));
+  }
+  Stream.EmitRecord(bitc::METADATA_FLMD, Record, Abbrev);
+  Record.clear();
 }
 
 unsigned ModuleBitcodeWriter::createDILocationAbbrev(bool WithIRLayers) {
@@ -2814,6 +2857,19 @@ void ModuleBitcodeWriter::writeModuleMetadata() {
   for (const Function &F : M)
     if (F.isDeclaration() && F.hasMetadata())
       AddDeclAttachedMetadata(F);
+  // Write !kcfi_type of function definitions here too, instead of with the
+  // function body (see writeFunctionMetadataAttachment), so that it is loaded
+  // without materializing the function. ThinLTO importing needs it to put
+  // !kcfi_type on the declarations it creates.
+  for (const Function &F : M) {
+    if (F.isDeclaration())
+      continue;
+    if (const MDNode *MD = F.getMetadata(LLVMContext::MD_kcfi_type)) {
+      const uint64_t Record[] = {VE.getValueID(&F), LLVMContext::MD_kcfi_type,
+                                 VE.getMetadataID(MD)};
+      Stream.EmitRecord(bitc::METADATA_GLOBAL_DECL_ATTACHMENT, Record);
+    }
+  }
   for (const GlobalIFunc &GI : M.ifuncs())
     if (GI.hasMetadata())
       AddDeclAttachedMetadata(GI);
@@ -2856,8 +2912,18 @@ void ModuleBitcodeWriter::writeFunctionMetadataAttachment(const Function &F) {
 
   SmallVector<uint64_t, 64> Record;
 
-  if (F.hasMetadata()) {
-    pushGlobalMetadataAttachment(Record, F);
+  // !kcfi_type is written as a module-level attachment instead (see
+  // writeModuleMetadata). The reader adds attachments rather than replacing
+  // them, so it must not be written in both places.
+  SmallVector<std::pair<unsigned, MDNode *>, 4> FnMDs;
+  F.getAllMetadata(FnMDs);
+  for (const auto &[Kind, MD] : FnMDs) {
+    if (Kind == LLVMContext::MD_kcfi_type)
+      continue;
+    Record.push_back(Kind);
+    Record.push_back(VE.getMetadataID(MD));
+  }
+  if (!Record.empty()) {
     Stream.EmitRecord(bitc::METADATA_ATTACHMENT, Record, 0);
     Record.clear();
   }
@@ -3108,15 +3174,8 @@ void ModuleBitcodeWriter::writeConstants(unsigned FirstVal, unsigned LastVal,
     } else if (const ConstantDataSequential *CDS =
                    dyn_cast<ConstantDataSequential>(C)) {
       Code = bitc::CST_CODE_DATA;
-      Type *EltTy = CDS->getElementType();
-      if (isa<IntegerType>(EltTy) || isa<ByteType>(EltTy)) {
-        for (uint64_t i = 0, e = CDS->getNumElements(); i != e; ++i)
-          Record.push_back(CDS->getElementAsInteger(i));
-      } else {
-        for (uint64_t i = 0, e = CDS->getNumElements(); i != e; ++i)
-          Record.push_back(
-              CDS->getElementAsAPFloat(i).bitcastToAPInt().getLimitedValue());
-      }
+      for (uint64_t i = 0, e = CDS->getNumElements(); i != e; ++i)
+        Record.push_back(CDS->getElementAsInteger(i));
     } else if (isa<ConstantAggregate>(C)) {
       Code = bitc::CST_CODE_AGGREGATE;
       for (const Value *Op : C->operands())
@@ -5127,6 +5186,14 @@ void ModuleBitcodeWriterBase::writePerModuleGlobalValueSummary() {
     Stream.EmitRecord(bitc::FS_BLOCK_COUNT,
                       ArrayRef<uint64_t>{Index->getBlockCount()});
 
+  for (const auto &Entry : Index->sectionInfos()) {
+    NameVals.push_back(Entry.first); // GUID
+    NameVals.push_back(StrtabBuilder.add(Entry.second.OutputSectionName));
+    NameVals.push_back(Entry.second.OutputSectionName.size());
+    Stream.EmitRecord(bitc::FS_SECTION_INFO, NameVals);
+    NameVals.clear();
+  }
+
   Stream.ExitBlock();
 }
 
@@ -5544,6 +5611,16 @@ void IndexBitcodeWriter::writeCombinedGlobalValueSummary() {
   if (Index.getBlockCount())
     Stream.EmitRecord(bitc::FS_BLOCK_COUNT,
                       ArrayRef<uint64_t>{Index.getBlockCount()});
+
+  for (const auto &Entry : Index.sectionInfos()) {
+    if (ModuleToSummariesForIndex && !DefOrUseGUIDs.contains(Entry.first))
+      continue;
+    NameVals.push_back(Entry.first); // GUID
+    NameVals.push_back(StrtabBuilder.add(Entry.second.OutputSectionName));
+    NameVals.push_back(Entry.second.OutputSectionName.size());
+    Stream.EmitRecord(bitc::FS_SECTION_INFO, NameVals);
+    NameVals.clear();
+  }
 
   Stream.ExitBlock();
 }

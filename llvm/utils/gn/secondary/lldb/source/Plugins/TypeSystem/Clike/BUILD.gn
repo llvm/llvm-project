@@ -1,0 +1,23 @@
+static_library("Clike") {
+  output_name = "lldbPluginTypeSystemClike"
+  configs += [
+    "//llvm/utils/gn/build:clang_code",
+    "//llvm/utils/gn/build:lldb_code",
+  ]
+  deps = [
+    "//clang/lib/Basic",
+    "//lldb/source/Core",
+    "//lldb/source/Symbol",
+    "//lldb/source/Utility",
+    "//llvm/lib/Support",
+  ]
+  sources = [
+    "BuiltinTypes.cpp",
+    "Context.cpp",
+    "DeclarationContext.cpp",
+    "Identifier.cpp",
+    "LanguageOpts.cpp",
+    "Type.cpp",
+    "TypeSystemClike.cpp",
+  ]
+}

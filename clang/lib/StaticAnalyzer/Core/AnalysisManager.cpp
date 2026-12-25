@@ -9,6 +9,8 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/AnalysisManager.h"
 #include "clang/Basic/DiagnosticDriver.h"
 #include "clang/Basic/SourceManager.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringSwitch.h"
 
 using namespace clang;
@@ -79,9 +81,11 @@ bool AnalysisManager::isInCodeFile(SourceLocation SL) const {
   // Treat configured included source files #include "foo.cpp" same as the
   // main file.
   StringRef FileName = SM.getFilename(SL);
-  for (StringRef Extension : UnityBuildFileExtensions)
-    if (FileName.ends_with(Extension))
-      return true;
+  auto EndsWithExtension = [FileName](StringRef Extension) {
+    return FileName.ends_with(Extension);
+  };
+  if (llvm::any_of(UnityBuildFileExtensions, EndsWithExtension))
+    return true;
 
   // Support the "unified sources" compilation method (eg. WebKit) that
   // involves producing non-header files that include other non-header files.

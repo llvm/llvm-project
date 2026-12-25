@@ -191,6 +191,7 @@ struct OMPNoChildClause : public OMPClause {
 
 template <OpenMPClauseKind ClauseKind, class Base>
 class OMPOneStmtClause : public Base {
+  friend class OMPClauseReader;
 
   /// Location of '('.
   SourceLocation LParenLoc;
@@ -201,6 +202,9 @@ class OMPOneStmtClause : public Base {
 protected:
   void setStmt(Stmt *S) { this->S = S; }
 
+  /// Sets the location of '('.
+  void setLParenLoc(SourceLocation Loc) { LParenLoc = Loc; }
+
 public:
   OMPOneStmtClause(Stmt *S, SourceLocation StartLoc, SourceLocation LParenLoc,
                    SourceLocation EndLoc)
@@ -210,9 +214,6 @@ public:
 
   /// Return the associated statement, potentially casted to \p T.
   template <typename T> T *getStmtAs() const { return cast_or_null<T>(S); }
-
-  /// Sets the location of '('.
-  void setLParenLoc(SourceLocation Loc) { LParenLoc = Loc; }
 
   /// Returns the location of '('.
   SourceLocation getLParenLoc() const { return LParenLoc; }
@@ -2397,6 +2398,88 @@ public:
 
   static bool classof(const OMPClause *T) {
     return T->getClauseKind() == llvm::omp::OMPC_severity;
+  }
+};
+
+/// This represents the 'memscope' clause in the '#pragma omp atomic' and
+/// '#pragma omp flush' directives.
+///
+/// \code
+/// #pragma omp flush release memscope(all)
+/// \endcode
+/// In this example directive '#pragma omp flush' has simple 'memscope' clause
+/// with scope specifier 'all'.
+class OMPMemscopeClause final : public OMPClause {
+  friend class OMPClauseReader;
+
+  /// Location of '('
+  SourceLocation LParenLoc;
+
+  /// A kind of the 'memscope' clause.
+  OpenMPMemscopeClauseKind Kind = OMPC_MEMSCOPE_unknown;
+
+  /// Start location of the kind in source code.
+  SourceLocation KindKwLoc;
+
+  /// Set kind of the clause.
+  ///
+  /// \param K Kind of clause.
+  void setMemscopeKind(OpenMPMemscopeClauseKind K) { Kind = K; }
+
+  /// Set clause kind location.
+  ///
+  /// \param KLoc Kind location.
+  void setMemscopeKindKwLoc(SourceLocation KLoc) { KindKwLoc = KLoc; }
+
+  /// Sets the location of '('.
+  void setLParenLoc(SourceLocation Loc) { LParenLoc = Loc; }
+
+public:
+  /// Build 'memscope' clause with argument \a A ('all', 'cgroup' or
+  /// 'device').
+  ///
+  /// \param A Argument of the clause ('all', 'cgroup' or 'device').
+  /// \param ALoc Starting location of the argument.
+  /// \param StartLoc Starting location of the clause.
+  /// \param LParenLoc Location of '('.
+  /// \param EndLoc Ending location of the clause.
+  OMPMemscopeClause(OpenMPMemscopeClauseKind A, SourceLocation ALoc,
+                    SourceLocation StartLoc, SourceLocation LParenLoc,
+                    SourceLocation EndLoc)
+      : OMPClause(llvm::omp::OMPC_memscope, StartLoc, EndLoc),
+        LParenLoc(LParenLoc), Kind(A), KindKwLoc(ALoc) {}
+
+  /// Build an empty clause.
+  OMPMemscopeClause()
+      : OMPClause(llvm::omp::OMPC_memscope, SourceLocation(),
+                  SourceLocation()) {}
+
+  /// Returns the location of '('.
+  SourceLocation getLParenLoc() const { return LParenLoc; }
+
+  /// Returns kind of the clause.
+  OpenMPMemscopeClauseKind getMemscopeKind() const { return Kind; }
+
+  /// Returns location of clause kind.
+  SourceLocation getMemscopeKindKwLoc() const { return KindKwLoc; }
+
+  child_range children() {
+    return child_range(child_iterator(), child_iterator());
+  }
+
+  const_child_range children() const {
+    return const_child_range(const_child_iterator(), const_child_iterator());
+  }
+
+  child_range used_children() {
+    return child_range(child_iterator(), child_iterator());
+  }
+  const_child_range used_children() const {
+    return const_child_range(const_child_iterator(), const_child_iterator());
+  }
+
+  static bool classof(const OMPClause *T) {
+    return T->getClauseKind() == llvm::omp::OMPC_memscope;
   }
 };
 
@@ -7082,6 +7165,18 @@ public:
   static OMPMapClause *CreateEmpty(const ASTContext &C,
                                    const OMPMappableExprListSizeTy &Sizes);
 
+  /// Return the class whose vtable is registered for offloading when \p E is
+  /// mapped, and the mapped variable. Either may be null.
+  static std::pair<CXXRecordDecl *, const VarDecl *>
+  getVTableDecl(const Expr *E);
+
+  /// Call \p Fn on \p RD and on each dynamic class reachable through the
+  /// fields and bases of a dynamic class; these are the vtables registered
+  /// for offloading. Sema and CodeGen share this so they agree on the set.
+  static void
+  forEachOffloadVTable(CXXRecordDecl *RD,
+                       llvm::function_ref<void(CXXRecordDecl *)> Fn);
+
   /// Fetches Expr * of iterator modifier.
   Expr *getIteratorModifier() {
     return getTrailingObjects<Expr *>()[2 * varlist_size()];
@@ -7593,40 +7688,57 @@ public:
 /// This represents 'nogroup' clause in the '#pragma omp ...' directive.
 ///
 /// \code
-/// #pragma omp taskloop nogroup
+/// #pragma omp taskloop nogroup (cond)
 /// \endcode
-/// In this example directive '#pragma omp taskloop' has 'nogroup' clause.
-class OMPNogroupClause : public OMPClause {
-public:
-  /// Build 'nogroup' clause.
-  ///
-  /// \param StartLoc Starting location of the clause.
-  /// \param EndLoc Ending location of the clause.
-  OMPNogroupClause(SourceLocation StartLoc, SourceLocation EndLoc)
-      : OMPClause(llvm::omp::OMPC_nogroup, StartLoc, EndLoc) {}
+/// In this example directive '#pragma omp taskloop' has 'nogroup' clause with
+/// condition 'cond'.
+class OMPNogroupClause final
+    : public OMPOneStmtClause<llvm::omp::OMPC_nogroup, OMPClause>,
+      public OMPClauseWithPreInit {
+  friend class OMPClauseReader;
 
-  /// Build an empty clause.
-  OMPNogroupClause()
-      : OMPClause(llvm::omp::OMPC_nogroup, SourceLocation(), SourceLocation()) {
+  /// Set condition.
+  void setCondition(Expr *Cond) { setStmt(Cond); }
+
+public:
+  /// Build 'nogroup' clause with condition \a Cond.
+  ///
+  /// \param Cond Condition of the clause.
+  /// \param HelperCond Helper condition for the construct.
+  /// \param CaptureRegion Innermost OpenMP region where expressions in this
+  /// clause must be captured.
+  /// \param StartLoc Starting location of the clause.
+  /// \param LParenLoc Location of '('.
+  /// \param EndLoc Ending location of the clause.
+  OMPNogroupClause(Expr *Cond, Stmt *HelperCond,
+                   OpenMPDirectiveKind CaptureRegion, SourceLocation StartLoc,
+                   SourceLocation LParenLoc, SourceLocation EndLoc)
+      : OMPOneStmtClause(Cond, StartLoc, LParenLoc, EndLoc),
+        OMPClauseWithPreInit(this) {
+    setPreInitStmt(HelperCond, CaptureRegion);
   }
 
+  /// Build an empty clause.
+  OMPNogroupClause() : OMPOneStmtClause(), OMPClauseWithPreInit(this) {}
+
+  /// Returns condition.
+  Expr *getCondition() const { return getStmtAs<Expr>(); }
+
   child_range children() {
+    if (getCondition())
+      return OMPOneStmtClause::children();
     return child_range(child_iterator(), child_iterator());
   }
 
   const_child_range children() const {
+    if (getCondition())
+      return OMPOneStmtClause::children();
     return const_child_range(const_child_iterator(), const_child_iterator());
   }
 
-  child_range used_children() {
-    return child_range(child_iterator(), child_iterator());
-  }
+  child_range used_children();
   const_child_range used_children() const {
-    return const_child_range(const_child_iterator(), const_child_iterator());
-  }
-
-  static bool classof(const OMPClause *T) {
-    return T->getClauseKind() == llvm::omp::OMPC_nogroup;
+    return const_cast<OMPNogroupClause *>(this)->used_children();
   }
 };
 

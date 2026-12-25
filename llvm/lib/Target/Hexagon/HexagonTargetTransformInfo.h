@@ -38,6 +38,7 @@ class HexagonTTIImpl final : public BasicTTIImplBase<HexagonTTIImpl> {
 
   const HexagonSubtarget &ST;
   const HexagonTargetLowering &TLI;
+  CodeGenOptLevel OptLevel;
   // Set when the function is annotated `hexagon_hmx`, meaning it is intended
   // to run on a thread dedicated to HMX work. See areInlineCompatible for why
   // HVX must be kept out of such a function.
@@ -48,24 +49,37 @@ class HexagonTTIImpl final : public BasicTTIImplBase<HexagonTTIImpl> {
 
   bool useHVX() const;
   bool isHVXVectorType(Type *Ty) const;
+  // True for <2 x float> when it is a legal type and the V83 audio extension
+  // provides instructions for it on the scalar core.
+  bool isScalarSIMDFloatVectorType(Type *Ty) const;
+  // Cost of a shuffle of \p VecTy expanded one lane at a time.
+  InstructionCost getPerLaneShuffleCost(FixedVectorType *VecTy,
+                                        TTI::TargetCostKind CostKind) const;
 
   // Returns the number of vector elements of Ty, if Ty is a vector type,
   // or 1 if Ty is a scalar type. It is incorrect to call this function
   // with any other type.
   unsigned getTypeNumElements(Type *Ty) const;
 
+  // True when \p I is a narrow integer extension that Hexagon's load absorbs
+  // (memub/memb/memuh/memh deliver an extended value), or a truncation whose
+  // only uses are stores of the truncated value (memb/memh/memw store the low
+  // bits).  Either way no instruction is emitted.  getInstructionCost and
+  // getCastInstrCost both consult these, so a cast is priced the same no
+  // matter which entry point asks.
+  bool isIntExtFoldedIntoLoad(const Instruction *I) const;
+  bool isIntTruncFoldedIntoStore(const Instruction *I) const;
+
 public:
   explicit HexagonTTIImpl(const HexagonTargetMachine *TM, const Function &F)
       : BaseT(TM, F.getDataLayout()), ST(*TM->getSubtargetImpl(F)),
-        TLI(*ST.getTargetLowering()), IsHMX(F.hasFnAttribute("hexagon_hmx")) {}
+        TLI(*ST.getTargetLowering()), OptLevel(TM->getOptLevel()),
+        IsHMX(F.hasFnAttribute("hexagon_hmx")) {}
 
   /// \name Scalar TTI Implementations
   /// @{
 
-  TTI::PopcntSupportKind
-  getPopcntSupport(unsigned IntTyWidthInBit) const override;
-
-  // The Hexagon target can unroll loops with run-time trip counts.
+  // Partial unrolling is enabled only at -O3. Runtime unrolling is disabled.
   void getUnrollingPreferences(Loop *L, ScalarEvolution &SE,
                                TTI::UnrollingPreferences &UP,
                                OptimizationRemarkEmitter *ORE) const override;
@@ -80,6 +94,13 @@ public:
   // L1 cache prefetch.
   unsigned getPrefetchDistance() const override;
   unsigned getCacheLineSize() const override;
+
+  bool isLegalAddressingMode(Type *Ty, GlobalValue *BaseGV, int64_t BaseOffset,
+                             bool HasBaseReg, int64_t Scale,
+                             unsigned AddrSpace = 0, Instruction *I = nullptr,
+                             int64_t ScalableOffset = 0) const override;
+
+  bool LSRWithInstrQueries() const override;
 
   /// @}
 
@@ -96,6 +117,15 @@ public:
 
   bool shouldMaximizeVectorBandwidth(TargetTransformInfo::VectorKind K,
                                      Type *ElementTy) const override {
+    // On the scalar-SIMD path the widest vector register is the 64-bit
+    // register pair.  Maximizing bandwidth derives MaxVF from the smallest
+    // type in the loop, so i16 loads feeding i32 arithmetic would get VF=4
+    // and produce <4 x i32>, which is illegal here and splits into two v2i32
+    // whose operands are re-assembled from scalar loads.  Derive MaxVF from
+    // the widest type instead.  Loops with a single element width are not
+    // affected.
+    if (!useHVX() && ST.useScalarSIMD())
+      return false;
     return true;
   }
   bool supportsEfficientVectorElementLoadStore() const override {
