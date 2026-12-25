@@ -8957,7 +8957,7 @@ static Instruction *foldFabsWithFcmpZero(FCmpInst &I, InstCombinerImpl &IC) {
     return nullptr;
 
   if (!C->isPosZero()) {
-    if (!C->isSmallestNormalized())
+    if (C->isNegative() || !C->isSmallestNormalized())
       return nullptr;
 
     const Function *F = I.getFunction();
