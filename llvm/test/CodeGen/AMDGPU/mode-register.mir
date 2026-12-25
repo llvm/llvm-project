@@ -112,6 +112,24 @@ body: |
     S_ENDPGM 0
 ...
 ---
+# The denormal setreg leaves DP_ROUND RNE from entry, so the F64 instruction
+# needs no setreg.
+# CHECK-LABEL: name: rtn_after_denorm_setreg
+# CHECK-LABEL: bb.0:
+# CHECK: S_SETREG_IMM32_B32 3, 2305
+# CHECK-NOT: S_SETREG_IMM32_B32
+# CHECK: S_ENDPGM
+
+name: rtn_after_denorm_setreg
+
+body: |
+  bb.0:
+    liveins: $vgpr1_vgpr2
+    S_SETREG_IMM32_B32 3, 2305, implicit-def $mode, implicit $mode
+    $vgpr1_vgpr2 = V_FRACT_F64_e32 killed $vgpr1_vgpr2, implicit $mode, implicit $exec
+    S_ENDPGM 0
+...
+---
 # CHECK-LABEL: name: rtz_from_rtn
 # CHECK-LABEL: bb.1:
 # CHECK: S_SETREG_IMM32_B32 3, 2177
@@ -550,6 +568,24 @@ name: entry_self_loop_require
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr1_vgpr2
+    $vgpr1_vgpr2 = V_FRACT_F64_e32 $vgpr1_vgpr2, implicit $mode, implicit $exec
+    $vgpr3 = V_INTERP_P1LL_F16 0, $vgpr0, 2, 1, 0, 0, 0, implicit $mode, implicit $m0, implicit $exec
+    S_BRANCH %bb.0
+...
+---
+# The denormal setreg leaves DP_ROUND at RTZ on the back edge.
+# CHECK-LABEL: name: entry_self_loop_after_denorm
+# CHECK: S_SETREG_IMM32_B32 3, 2305
+# CHECK-NEXT: S_SETREG_IMM32_B32 0, 2177
+# CHECK-NEXT: V_FRACT_F64
+# CHECK-NEXT: S_SETREG_IMM32_B32 3, 2177
+# CHECK-NEXT: V_INTERP_P1LL_F16
+
+name: entry_self_loop_after_denorm
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1_vgpr2
+    S_SETREG_IMM32_B32 3, 2305, implicit-def $mode, implicit $mode
     $vgpr1_vgpr2 = V_FRACT_F64_e32 $vgpr1_vgpr2, implicit $mode, implicit $exec
     $vgpr3 = V_INTERP_P1LL_F16 0, $vgpr0, 2, 1, 0, 0, 0, implicit $mode, implicit $m0, implicit $exec
     S_BRANCH %bb.0
