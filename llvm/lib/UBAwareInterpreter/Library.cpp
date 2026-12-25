@@ -141,9 +141,9 @@ AnyValue Library::executeFree(const AnyValue &PtrVal, unsigned AS) {
     return AnyValue();
   }
 
-  // TODO: Check for mismatched "alloc-family" between allocation and
-  // deallocation (e.g., freeing memory from one alloc-family such as "malloc"
-  // or "_Znwm" with a deallocator from a different family).
+  // Currently we don't check for cases where a memory allocated with C
+  // allocation family (malloc, calloc, etc.) is freed with a different free
+  // function comes from a different family (C++ delete, etc.)
 
   if (!Ctx.free(*Obj)) {
     Executor.reportImmediateUB() << "freeing an invalid pointer at 0x"
