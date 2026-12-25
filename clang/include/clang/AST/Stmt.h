@@ -75,6 +75,7 @@ enum class CXXNewInitializationStyle;
 enum class PredefinedIdentKind;
 enum class SourceLocIdentKind;
 enum class StringLiteralKind;
+enum class TypeTraitReturnType;
 
 //===----------------------------------------------------------------------===//
 // AST classes for statements.
@@ -992,11 +993,8 @@ protected:
     LLVM_PREFERRED_TYPE(TypeTrait)
     unsigned Kind : 8;
 
-    LLVM_PREFERRED_TYPE(bool)
-    unsigned IsBooleanTypeTrait : 1;
-
-    LLVM_PREFERRED_TYPE(bool)
-    unsigned IsComparisonResult : 1;
+    LLVM_PREFERRED_TYPE(TypeTraitReturnType)
+    unsigned ReturnType : 2;
 
     /// If this expression is a non value-dependent boolean trait,
     /// this indicates whether the trait evaluated true or false.
@@ -2184,8 +2182,9 @@ public:
   SourceLocation getBeginLoc() const { return getIdentLoc(); }
   SourceLocation getEndLoc() const LLVM_READONLY { return SubStmt->getEndLoc();}
 
-  /// Look through nested labels and return the first non-label statement; e.g.
-  /// if this is 'a:' in 'a: b: c: for(;;)', this returns the for loop.
+  /// Look through nested labeled-statements ([stmt.label]) from outer to inner
+  /// and return the first non-labeled-statement; e.g. if this is 'a:' in
+  /// 'a: default: b: for(;;)', this returns the for loop.
   const Stmt *getInnermostLabeledStmt() const;
   Stmt *getInnermostLabeledStmt() {
     return const_cast<Stmt *>(

@@ -41,6 +41,7 @@
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
+#include <set>
 using namespace llvm;
 
 #define DEBUG_TYPE "aarch64-a57-fp-load-balancing"
@@ -98,7 +99,6 @@ public:
 
 private:
   const AArch64Options *CLOpts;
-  MachineRegisterInfo *MRI;
   const TargetRegisterInfo *TRI;
   RegisterClassInfo *RCI = nullptr;
 
@@ -306,7 +306,6 @@ bool AArch64A57FPLoadBalancingImpl::run(MachineFunction &MF) {
   bool Changed = false;
   LLVM_DEBUG(dbgs() << "***** AArch64A57FPLoadBalancing *****\n");
 
-  MRI = &MF.getRegInfo();
   TRI = MF.getRegInfo().getTargetRegisterInfo();
 
   for (auto &MBB : MF) {

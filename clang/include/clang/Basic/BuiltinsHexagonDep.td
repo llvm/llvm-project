@@ -950,6 +950,21 @@ let Features = V68.Features in {
   def Y6_dmwait : HexagonBuiltin<"int()">;
 }
 
+// V83 Scalar Instructions.
+
+let Features = V83.Features in {
+  def A2_nop_rb : HexagonBuiltin<"void()">;
+  def F7_vsfadd : HexagonBuiltin<"double(double, double)">;
+  def F7_vsffma : HexagonBuiltin<"double(double, double, double)">;
+  def F7_vsffms : HexagonBuiltin<"double(double, double, double)">;
+  def F7_vsfmpy : HexagonBuiltin<"double(double, double)">;
+  def F7_vsfsub : HexagonBuiltin<"double(double, double)">;
+  def V2_vallocframe_imm : HexagonBuiltin<"void(unsigned _Constant int)">;
+  def V2_vallocframe_reg : HexagonBuiltin<"void(int)">;
+  def V2_vdeallocframe_imm : HexagonBuiltin<"void(unsigned _Constant int)">;
+  def V2_vdeallocframe_reg : HexagonBuiltin<"void(int)">;
+}
+
 // V60 HVX Instructions.
 
 let Features = HVXV60.Features in {
@@ -2005,6 +2020,7 @@ let Features = HVXV79.Features in {
 }
 
 // V81 HVX Instructions.
+
 let Features = HVXV81.Features in {
   def V6_vabs_qf16_hf : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>)">;
   def V6_vabs_qf16_hf_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>)">;
@@ -2070,21 +2086,6 @@ let Features = HVXV81.Features in {
   def V6_vsub_sf_mix_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
 }
 
-// V83 Scalar Instructions.
-
-let Features = V83.Features in {
-  def A2_nop_rb : HexagonBuiltin<"void()">;
-  def F7_vsfadd : HexagonBuiltin<"double(double, double)">;
-  def F7_vsffma : HexagonBuiltin<"double(double, double, double)">;
-  def F7_vsffms : HexagonBuiltin<"double(double, double, double)">;
-  def F7_vsfmpy : HexagonBuiltin<"double(double, double)">;
-  def F7_vsfsub : HexagonBuiltin<"double(double, double)">;
-  def V2_vallocframe_imm : HexagonBuiltin<"void(unsigned _Constant int)">;
-  def V2_vallocframe_reg : HexagonBuiltin<"void(int)">;
-  def V2_vdeallocframe_imm : HexagonBuiltin<"void(unsigned _Constant int)">;
-  def V2_vdeallocframe_reg : HexagonBuiltin<"void(int)">;
-}
-
 // V83 HVX Instructions.
 
 let Features = HVXV83.Features in {
@@ -2144,4 +2145,347 @@ let Features = HVXV83.Features in {
   def V6_vsubuhhsat_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
   def V6_vsubuwwsat_dv : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
   def V6_vsubuwwsat_dv_128B : HexagonBuiltin<"_Vector<64, int>(_Vector<64, int>, _Vector<64, int>)">;
+}
+
+// V68 HMX Instructions.
+
+let Features = V68.Features in {
+  def M8_mxclracc : HexagonBuiltin<"void()">;
+  def M8_mxclracc_hf : HexagonBuiltin<"void()">;
+  def M8_mxcvta_sat_uh : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvta_sat_uh_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvta_uh : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvta_uh_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_sat_uh : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_sat_uh_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_uh : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_uh_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_dm_sat_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_dm_sat_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_dm_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_dm_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_sat_hf : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_sat_hf_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_sat_pos_hf : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_sat_pos_hf_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_sat_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_sat_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_dm_sat_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_dm_sat_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_dm_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_dm_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_sat_hf : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_sat_hf_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_sat_pos_hf : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_sat_pos_hf_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_sat_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_sat_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxmem2_bias : HexagonBuiltin<"void(void *)">;
+  def M8_mxmem2_st_bias : HexagonBuiltin<"void(void *)">;
+  def M8_mxmem_bias : HexagonBuiltin<"void(void *)">;
+  def M8_mxmem_blk_dm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_blk_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_blk_sm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_dm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_sm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_st_bias : HexagonBuiltin<"void(void *)">;
+  def M8_mxmem_wei_b : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_b1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_c : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_n : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_sb1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_sc : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_sm : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_b : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_b1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_c : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_n : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_sb1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_sc : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_sm : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemd_blk_dm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemd_blk_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemd_blk_sm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_b : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_b1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_c : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_n : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_sb1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_sc : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_sm : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_b : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_b1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_c : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_n : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_sb1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_sc : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_sm : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_b : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_b1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_c : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_n : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_sb1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_sc : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_sm : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_blk_dm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_blk_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_blk_sm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_b : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_b1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_c : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_n : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_sb1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_sc : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_sm : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemu_blk_dm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemu_blk_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemu_blk_sm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxswap : HexagonBuiltin<"void()">;
+  def M8_mxswap_hf : HexagonBuiltin<"void()">;
+}
+
+// V69 HMX Instructions.
+
+let Features = V69.Features in {
+  def M8_mxcvta_sat_uh2x2 : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvta_sat_uh2x2_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvta_uh2x2 : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvta_uh2x2_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_sat_uh2x2 : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_sat_uh2x2_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_uh2x2 : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_uh2x2_r : HexagonBuiltin<"void(void *, int)">;
+}
+
+// V73 HMX Instructions.
+
+let Features = V73.Features in {
+  def M8_cvt_rs_hf : HexagonBuiltin<"void(int)">;
+  def M8_cvt_rs_ub : HexagonBuiltin<"void(int)">;
+  def M8_cvt_rs_ub_sc0 : HexagonBuiltin<"void(int)">;
+  def M8_cvt_rs_ub_sc1 : HexagonBuiltin<"void(int)">;
+  def M8_cvt_rs_uh_2x1 : HexagonBuiltin<"void(int)">;
+  def M8_cvt_rs_uh_2x2 : HexagonBuiltin<"void(int)">;
+  def M8_mxmem : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxmem_2x2 : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxmem_cm : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxmem_wei_n_2x : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_n_2x : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_n_2x : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_n_2x : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_n_2x : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_n_2x : HexagonBuiltin<"void(unsigned int, int)">;
+}
+
+// V79 HMX Instructions.
+
+let Features = V79.Features in {
+  def M8_mxmem_blk_sm_act_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_cm_deep : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxmem_deep : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxmem_sm_act_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemd_blk_sm_act_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_blk_sm_act_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemu_blk_sm_act_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+}
+
+// V81 HMX Instructions.
+
+let Features = V81.Features in {
+  def M8_cvt_rs_f8 : HexagonBuiltin<"void(int)">;
+  def M8_mxmem_deep_f8 : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxmem_f8 : HexagonBuiltin<"void(void *, int)">;
+}
+
+// V83 HMX Instructions.
+
+let Features = V83.Features in {
+  def M8_cvt_rs_uh_2x1_sc0 : HexagonBuiltin<"void(int)">;
+  def M8_cvt_rs_uh_2x1_sc1 : HexagonBuiltin<"void(int)">;
+}
+
+// V85 HLX Instructions.
+
+let Features = V85.Features in {
+  def LX_L16b_tmp : HexagonBuiltin<"_Vector<1024, short>(void *)">;
+  def LX_LL16b_tmp : HexagonBuiltin<"_Vector<1024, int>(void *)">;
+  def LX_S16b_new : HexagonBuiltin<"void(void *, _Vector<1024, short>)">;
+  def LX_SS16b_new : HexagonBuiltin<"void(void *, _Vector<1024, int>)">;
+  def LX_abs_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>)">;
+  def LX_abs_uh_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>)">;
+  def LX_abs_uhp : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>)">;
+  def LX_abs_uhp_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>)">;
+  def LX_abs_uw : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>)">;
+  def LX_abs_uw_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>)">;
+  def LX_absdiff_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_absdiff_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_absdiff_uw : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_absdiff_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_add_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_add_h_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_add_hp : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_add_hp_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_add_uh_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_add_uhh_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_add_uhp_h_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_add_uhp_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_add_uw_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_add_uw_w_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_add_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_add_w_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_add_wuh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_add_wwh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_add_wwuh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_and : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_and_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_andn : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_andn_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_assign : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>)">;
+  def LX_assign_r : HexagonBuiltin<"_Vector<1024, short>(int)">;
+  def LX_assign_rw : HexagonBuiltin<"_Vector<1024, int>(int)">;
+  def LX_assign_s : HexagonBuiltin<"_Vector<1024, short>(_Constant int)">;
+  def LX_assign_u : HexagonBuiltin<"_Vector<1024, short>(unsigned _Constant int)">;
+  def LX_assign_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>)">;
+  def LX_avg_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_avg_h_rnd : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_avg_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_avg_uh_rnd : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_avg_uw : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_avg_uw_rnd : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_avg_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_avg_w_rnd : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_cmp_gt_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_cmp_gt_hp : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_cmp_gt_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_cmp_gt_uhp : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_cmp_gt_uw : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_cmp_gt_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_combine_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_conv_b_h_hi : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_conv_b_h_lo : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_conv_h_b_hi : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>)">;
+  def LX_conv_h_b_lo : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>)">;
+  def LX_conv_uw_uh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>)">;
+  def LX_conv_w_h : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>)">;
+  def LX_hi : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>)">;
+  def LX_lo : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>)">;
+  def LX_lut4 : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, long long int)">;
+  def LX_lut4_mask : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, long long int)">;
+  def LX_lut4_sh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, long long int)">;
+  def LX_lut4_sh_neg : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, long long int)">;
+  def LX_max_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_max_hp : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_max_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_max_uhp : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_max_uw : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_max_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_min_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_min_hp : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_min_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_min_uhp : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_min_uw : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_min_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_mpa_uwuhuw_si : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_mpa_wh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_mpa_wh_hi : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, short>, _Vector<1024, int>)">;
+  def LX_mpa_whuh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_mpa_whuh_lo : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, short>, _Vector<1024, int>)">;
+  def LX_mpa_wuh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_mpa_wuh_hi : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, short>, _Vector<1024, int>)">;
+  def LX_mpa_wuh_lo : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, short>, _Vector<1024, int>)">;
+  def LX_mpa_wuhw_si : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_mpar_uwuhuw_si : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, int>, int)">;
+  def LX_mpar_wh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, short>, int)">;
+  def LX_mpar_wh_hi : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, int, _Vector<1024, int>)">;
+  def LX_mpar_whuh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, short>, int)">;
+  def LX_mpar_whuh_lo : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, int, _Vector<1024, int>)">;
+  def LX_mpar_wuh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, short>, int)">;
+  def LX_mpar_wuh_hi : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, int, _Vector<1024, int>)">;
+  def LX_mpar_wuh_lo : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, int, _Vector<1024, int>)">;
+  def LX_mpar_wuhw_si : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, int>, int)">;
+  def LX_mpy_uw_uh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_mpy_w_h : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_mpy_w_huh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_mpyr_uw_uh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, int)">;
+  def LX_mpyr_w_h : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, int)">;
+  def LX_mpyr_w_huh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, int)">;
+  def LX_mux_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_navg_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_navg_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_navg_uw : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_navg_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_not : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>)">;
+  def LX_not_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>)">;
+  def LX_or : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_or_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_orn : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_orn_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_shr_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_shr_h_w_rnd_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_shr_h_w_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_shr_h_w_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_shr_uh_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_shr_uh_uw_rnd_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_shr_uh_uw_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_shr_uh_w_rnd_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_shr_uh_w_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_shr_uw_uw : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_shr_w_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_shra_h_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_shra_h_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_shra_w_uw : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_shra_w_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_shrar_h_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>, int)">;
+  def LX_shrar_h_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>, int)">;
+  def LX_shrar_w_uw : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>, int)">;
+  def LX_shrar_w_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>, int)">;
+  def LX_shrr_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, int)">;
+  def LX_shrr_h_w_rnd_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, int)">;
+  def LX_shrr_h_w_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, int)">;
+  def LX_shrr_h_w_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, int)">;
+  def LX_shrr_uh_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, int)">;
+  def LX_shrr_uh_uw_rnd_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, int)">;
+  def LX_shrr_uh_uw_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, int)">;
+  def LX_shrr_uh_w_rnd_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, int)">;
+  def LX_shrr_uh_w_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, int)">;
+  def LX_shrr_uw_uw : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, int)">;
+  def LX_shrr_w_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, int)">;
+  def LX_sub_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_sub_h_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_sub_hp : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_sub_hp_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_sub_ilog2_h : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, unsigned _Constant int)">;
+  def LX_sub_ilog2_uh : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, unsigned _Constant int)">;
+  def LX_sub_ilog2_uw : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, unsigned _Constant int)">;
+  def LX_sub_ilog2_w : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, int>, unsigned _Constant int)">;
+  def LX_sub_uh_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_sub_uhh_sat : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_sub_uhp_h_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_sub_uhp_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_sub_uw_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_sub_uw_w_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_sub_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_sub_w_sat : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
+  def LX_sub_wuh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_sub_wwh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_sub_wwuh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, short>)">;
+  def LX_xor : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
+  def LX_xor_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
 }

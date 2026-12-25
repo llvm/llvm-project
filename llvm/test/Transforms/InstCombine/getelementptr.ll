@@ -125,7 +125,7 @@ define void @test_overaligned_vec(i8 %B) {
 
 define ptr @test_overaligned_vec_dyn(ptr %p, i64 %idx) {
 ; CHECK-LABEL: @test_overaligned_vec_dyn(
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr <2 x half>, ptr [[P:%.*]], i64 0, i64 [[IDX:%.*]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [2 x i8], ptr [[P:%.*]], i64 [[IDX:%.*]]
 ; CHECK-NEXT:    ret ptr [[GEP]]
 ;
   %gep = getelementptr <2 x half>, ptr %p, i64 0, i64 %idx
@@ -2231,6 +2231,17 @@ loop:
 
 exit:
   ret <2 x ptr> %iv
+}
+
+define ptr addrspace(2) @gep_nusw_nneg_idx_neg_scale(ptr addrspace(2) %ptr, i16 %idx) {
+; CHECK-LABEL: @gep_nusw_nneg_idx_neg_scale(
+; CHECK-NEXT:    [[IDX_EXT:%.*]] = zext i16 [[IDX:%.*]] to i32
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr nusw [2147483648 x i8], ptr addrspace(2) [[PTR:%.*]], i32 [[IDX_EXT]]
+; CHECK-NEXT:    ret ptr addrspace(2) [[GEP]]
+;
+  %idx.ext = zext i16 %idx to i32
+  %gep = getelementptr nusw [2147483648 x i8], ptr addrspace(2) %ptr, i32 %idx.ext
+  ret ptr addrspace(2) %gep
 }
 
 !0 = !{!"branch_weights", i32 2, i32 10}

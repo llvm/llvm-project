@@ -1,18 +1,28 @@
-//===-- Utilities for double-double data type. ------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Utilities for double-double data type.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_DOUBLE_DOUBLE_H
 #define LLVM_LIBC_SRC___SUPPORT_FPUTIL_DOUBLE_DOUBLE_H
 
-#include "multiply_add.h"
-#include "src/__support/common.h"
+#include "src/__support/CPP/bit.h"
+#include "src/__support/CPP/type_traits.h"
+#include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/fp_bitwise.h"
+#include "src/__support/FPUtil/multiply_add.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
-#include "src/__support/macros/properties/cpu_features.h" // LIBC_TARGET_CPU_HAS_FMA
+#include "src/__support/macros/optimization.h" // LIBC_DO_NOT_OPTIMIZE_ROUNDING
+#include "src/__support/macros/properties/cpu_features.h" // TargetCpuHasFma
 #include "src/__support/number_pair.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -106,6 +116,40 @@ LIBC_INLINE constexpr NumberPair<T> add(const NumberPair<T> &a, T b) {
   return exact_add<FAST2SUM>(r.hi, r_lo);
 }
 
+// Assumption: when FAST2SUM = true, |a| >= |b.hi|.
+template <bool FAST2SUM = true, typename T>
+LIBC_INLINE constexpr NumberPair<T> add(T a, const NumberPair<T> &b) {
+  NumberPair<T> r = exact_add<FAST2SUM>(a, b.hi);
+  T r_lo = r.lo + b.lo;
+  return exact_add<FAST2SUM>(r.hi, r_lo);
+}
+
+// Assumption: when FAST2SUM = true, |a.hi| >= |b.hi|.
+template <bool FAST2SUM = true, typename T>
+LIBC_INLINE constexpr NumberPair<T> sub(const NumberPair<T> &a,
+                                        const NumberPair<T> &b) {
+  NumberPair<T> r = exact_sub<FAST2SUM>(a.hi, b.hi);
+  T lo = a.lo - b.lo;
+  T r_lo = r.lo + lo;
+  return exact_add<FAST2SUM>(r.hi, r_lo);
+}
+
+// Assumption: when FAST2SUM = true, |a.hi| >= |b|.
+template <bool FAST2SUM = true, typename T>
+LIBC_INLINE constexpr NumberPair<T> sub(const NumberPair<T> &a, T b) {
+  NumberPair<T> r = exact_sub<FAST2SUM>(a.hi, b);
+  T r_lo = r.lo + a.lo;
+  return exact_add<FAST2SUM>(r.hi, r_lo);
+}
+
+// Assumption: when FAST2SUM = true, |a| >= |b.hi|.
+template <bool FAST2SUM = true, typename T>
+LIBC_INLINE constexpr NumberPair<T> sub(T a, const NumberPair<T> &b) {
+  NumberPair<T> r = exact_sub<FAST2SUM>(a, b.hi);
+  T r_lo = r.lo - b.lo;
+  return exact_add<FAST2SUM>(r.hi, r_lo);
+}
+
 // Veltkamp's Splitting for double precision.
 // Note: This is proved to be correct for all rounding modes:
 //   Zimmermann, P., "Note on the Veltkamp/Dekker Algorithms with Directed
@@ -140,26 +184,6 @@ LIBC_INLINE constexpr NumberPair<T> exact_mult(const NumberPair<T> &as, T a,
   return r;
 }
 
-// The templated exact multiplication needs template version of
-// LIBC_TARGET_CPU_HAS_FMA_* macro to correctly select the implementation.
-// These can be moved to "src/__support/macros/properties/cpu_features.h" if
-// other part of libc needed.
-template <typename T> struct TargetHasFmaInstruction {
-  static constexpr bool VALUE = false;
-};
-
-#ifdef LIBC_TARGET_CPU_HAS_FMA_FLOAT
-template <> struct TargetHasFmaInstruction<float> {
-  static constexpr bool VALUE = true;
-};
-#endif // LIBC_TARGET_CPU_HAS_FMA_FLOAT
-
-#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-template <> struct TargetHasFmaInstruction<double> {
-  static constexpr bool VALUE = true;
-};
-#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-
 // Note: When FMA instruction is not available, the `exact_mult` function is
 // only correct for round-to-nearest mode.  See:
 //   Zimmermann, P., "Note on the Veltkamp/Dekker Algorithms with Directed
@@ -168,12 +192,16 @@ template <> struct TargetHasFmaInstruction<double> {
 // the generated constants to precision <= 51, and splitting it by 2^28 + 1,
 // then a * b = r.hi + r.lo is exact for all rounding modes.
 template <typename T = double, size_t SPLIT_B = DefaultSplit<T>::VALUE>
-LIBC_INLINE LIBC_CONSTEXPR NumberPair<T> exact_mult(T a, T b) {
+LIBC_INLINE constexpr NumberPair<T> exact_mult(T a, T b) {
   NumberPair<T> r;
 
-  if constexpr (TargetHasFmaInstruction<T>::VALUE) {
+  if constexpr (TargetCpuHasFma<T>::VALUE) {
     r.hi = a * b;
-    r.lo = fputil::multiply_add(a, b, -r.hi);
+    // Prevent `-r.hi` inside `multiply_sub` from being rewritten into
+    // `a * (-b)` when `a * b` is duplicated (e.g. by SLP vectorization), which
+    // breaks directed rounding modes (`RU(a * (-b)) != -RU(a * b)`).
+    LIBC_DO_NOT_OPTIMIZE_ROUNDING(r.hi);
+    r.lo = fputil::multiply_sub(a, b, r.hi);
   } else {
     // Dekker's Product.
     NumberPair<T> as = split(a);
@@ -185,7 +213,7 @@ LIBC_INLINE LIBC_CONSTEXPR NumberPair<T> exact_mult(T a, T b) {
 }
 
 template <typename T = double>
-LIBC_INLINE NumberPair<T> quick_mult(T a, const NumberPair<T> &b) {
+LIBC_INLINE constexpr NumberPair<T> quick_mult(T a, const NumberPair<T> &b) {
   NumberPair<T> r = exact_mult(a, b.hi);
   r.lo = multiply_add(a, b.lo, r.lo);
   return r;
@@ -203,10 +231,73 @@ LIBC_INLINE constexpr DoubleDouble quick_mult(const DoubleDouble &a,
 
 // Assuming |c| >= |a * b|.
 template <>
-LIBC_INLINE DoubleDouble multiply_add<DoubleDouble>(const DoubleDouble &a,
+LIBC_INLINE constexpr DoubleDouble
+multiply_add<DoubleDouble>(const DoubleDouble &a, const DoubleDouble &b,
+                           const DoubleDouble &c) {
+  return add(c, quick_mult(a, b));
+}
+
+// Assuming |a * b| >= |c|.
+template <>
+LIBC_INLINE DoubleDouble multiply_sub<DoubleDouble>(const DoubleDouble &a,
                                                     const DoubleDouble &b,
                                                     const DoubleDouble &c) {
-  return add(c, quick_mult(a, b));
+  return sub(quick_mult(a, b), c);
+}
+
+// Assuming |a| >= |b * c|.
+template <>
+LIBC_INLINE DoubleDouble sub_multiply<DoubleDouble>(const DoubleDouble &a,
+                                                    const DoubleDouble &b,
+                                                    const DoubleDouble &c) {
+  return sub(a, quick_mult(b, c));
+}
+
+// Compute a * b ~ r.hi + r.lo using bitmask splitting when FMA is not
+// available. Assuming no overflow or underflow, without FMA:
+// - When ACCURATE is true (default):
+//   - float: a * b = r.hi + r.lo is exact for all rounding modes.
+//   - double: |(a * b) - (r.hi + r.lo)| <= 2^-104 * |a * b| for all rounding
+//     modes, and a * b = r.hi + r.lo is exact for all rounding modes if either
+//     input has precision <= 52 (or prec(a) + prec(b) <= 105).
+// - When ACCURATE is false:
+//   - float:  |(a * b) - (r.hi + r.lo)| <= 2^-33 * |a * b| for all rounding
+//     modes.
+//   - double: |(a * b) - (r.hi + r.lo)| <= 2^-75 * |a * b| for all rounding
+//     modes.
+template <bool ACCURATE = true, typename T = double,
+          cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
+LIBC_ALWAYS_INLINE LIBC_CONSTEXPR NumberPair<T> mul_dd(T a, T b) {
+  if constexpr (TargetCpuHasFma<T>::VALUE) {
+    return exact_mult(a, b);
+  } else {
+    using StorageType = typename FPBits<T>::StorageType;
+    constexpr StorageType HI_MASK_U =
+        ~((StorageType(1) << DefaultSplit<T>::VALUE) - 1);
+    LIBC_BIT_CAST_CONSTEXPR_VAR T HI_MASK = cpp::bit_cast<T>(HI_MASK_U);
+    // Split a = a_hi + a_lo and b = b_hi + b_lo so a_hi * b_hi is exact:
+    T a_hi = fp_and(a, HI_MASK);
+    T a_lo = a - a_hi;
+    T b_hi = fp_and(b, HI_MASK);
+    T b_lo = b - b_hi;
+    T p_hh = a_hi * b_hi;
+    T p_hl = a_hi * b_lo;
+    if constexpr (ACCURATE) {
+      // Accurate path: r.hi = a * b, r.lo ~ (a_hi * b_hi - r.hi) +
+      // a_hi * b_lo + a_lo * b_hi + a_lo * b_lo.
+      T r_hi = a * b;
+      T t1 = (p_hh - r_hi) + p_hl;
+      T p_lh = a_lo * b_hi;
+      T t2 = p_lh + t1;
+      T p_ll = a_lo * b_lo;
+      T r_lo = p_ll + t2;
+      return {r_lo, r_hi};
+    } else {
+      // Fast path: r.hi = a_hi * b_hi, r.lo ~ a_hi * b_lo + a_lo * b.
+      T p_l = a_lo * b;
+      return {p_hl + p_l, p_hh};
+    }
+  }
 }
 
 // Accurate double-double division, following Karp-Markstein's trick for
@@ -227,14 +318,16 @@ LIBC_INLINE DoubleDouble multiply_add<DoubleDouble>(const DoubleDouble &a,
 // as accurate as possible, then the error is bounded by:
 //   |(ah + al) / (bh + bl) - (rh + rl)| < O(bl/bh) * (2^-52 + al/ah + bl/bh)
 template <typename T>
-LIBC_INLINE NumberPair<T> div(const NumberPair<T> &a, const NumberPair<T> &b) {
+LIBC_INLINE constexpr NumberPair<T> div(const NumberPair<T> &a,
+                                        const NumberPair<T> &b) {
   NumberPair<T> r;
   T q = T(1) / b.hi;
   r.hi = a.hi * q;
+  LIBC_DO_NOT_OPTIMIZE_ROUNDING(r.hi);
 
 #ifdef LIBC_TARGET_CPU_HAS_FMA
-  T e_hi = fputil::multiply_add(b.hi, -r.hi, a.hi);
-  T e_lo = fputil::multiply_add(b.lo, -r.hi, a.lo);
+  T e_hi = fputil::sub_multiply(a.hi, b.hi, r.hi);
+  T e_lo = fputil::sub_multiply(a.lo, b.lo, r.hi);
 #else
   NumberPair<T> b_hi_r_hi = fputil::exact_mult(b.hi, -r.hi);
   NumberPair<T> b_lo_r_hi = fputil::exact_mult(b.lo, -r.hi);

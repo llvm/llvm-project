@@ -268,6 +268,8 @@ void VETargetLowering::initSPUActions() {
   setMaxAtomicSizeInBitsSupported(64);
   setMinCmpXchgSizeInBits(32);
   setSupportsUnalignedAtomics(false);
+  for (MVT VT : {MVT::i32, MVT::i64})
+    setAtomicLoadExtAction(ISD::EXTLOAD, VT, {MVT::i8, MVT::i16}, Legal);
 
   // Use custom inserter for ATOMIC_FENCE.
   setOperationAction(ISD::ATOMIC_FENCE, MVT::Other, Custom);
@@ -278,20 +280,20 @@ void VETargetLowering::initSPUActions() {
     setOperationAction(ISD::ATOMIC_SWAP, VT, Custom);
 
     // FIXME: Support "atmam" instructions.
-    setOperationAction(ISD::ATOMIC_LOAD_ADD, VT, Expand);
+    setOperationAction(ISD::ATOMIC_LOAD_ADD, VT, LibCall);
     setOperationAction(ISD::ATOMIC_LOAD_SUB, VT, Expand);
-    setOperationAction(ISD::ATOMIC_LOAD_AND, VT, Expand);
-    setOperationAction(ISD::ATOMIC_LOAD_OR, VT, Expand);
+    setOperationAction(ISD::ATOMIC_LOAD_AND, VT, LibCall);
+    setOperationAction(ISD::ATOMIC_LOAD_OR, VT, LibCall);
 
     // VE doesn't have follwing instructions.
     setOperationAction(ISD::ATOMIC_CMP_SWAP_WITH_SUCCESS, VT, Expand);
     setOperationAction(ISD::ATOMIC_LOAD_CLR, VT, Expand);
-    setOperationAction(ISD::ATOMIC_LOAD_XOR, VT, Expand);
-    setOperationAction(ISD::ATOMIC_LOAD_NAND, VT, Expand);
-    setOperationAction(ISD::ATOMIC_LOAD_MIN, VT, Expand);
-    setOperationAction(ISD::ATOMIC_LOAD_MAX, VT, Expand);
-    setOperationAction(ISD::ATOMIC_LOAD_UMIN, VT, Expand);
-    setOperationAction(ISD::ATOMIC_LOAD_UMAX, VT, Expand);
+    setOperationAction(ISD::ATOMIC_LOAD_XOR, VT, LibCall);
+    setOperationAction(ISD::ATOMIC_LOAD_NAND, VT, LibCall);
+    setOperationAction(ISD::ATOMIC_LOAD_MIN, VT, LibCall);
+    setOperationAction(ISD::ATOMIC_LOAD_MAX, VT, LibCall);
+    setOperationAction(ISD::ATOMIC_LOAD_UMIN, VT, LibCall);
+    setOperationAction(ISD::ATOMIC_LOAD_UMAX, VT, LibCall);
   }
 
   /// } Atomic instructions

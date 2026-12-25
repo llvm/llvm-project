@@ -12,7 +12,7 @@ entry:
 ; CHECK-NEXT: landingpad
 ; CHECK: br label %catch
 
-; CHECK: catch.preheader.split-lp:
+; CHECK: catch.preheader.split-lp.backedge:
 ; CHECK-NEXT: landingpad
 ; CHECK: br label %catch
 

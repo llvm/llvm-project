@@ -19,10 +19,12 @@
 #include "M68kMachineFunction.h"
 #include "M68kSubtarget.h"
 
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/Passes.h" // For IDs of passes that are preserved.
+#include "llvm/IR/Analysis.h"
 #include "llvm/IR/EHPersonalities.h"
 #include "llvm/IR/GlobalValue.h"
 
@@ -32,10 +34,24 @@ using namespace llvm;
 #define PASS_NAME "M68k pseudo instruction expansion pass"
 
 namespace {
-class M68kExpandPseudo : public MachineFunctionPass {
+class M68kExpandPseudoImpl {
+public:
+  const M68kSubtarget *STI = nullptr;
+  const M68kInstrInfo *TII = nullptr;
+  const M68kMachineFunctionInfo *MFI = nullptr;
+  const M68kFrameLowering *FL = nullptr;
+
+  bool run(MachineFunction &MF);
+
+private:
+  bool expandMI(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI);
+  bool expandMBB(MachineBasicBlock &MBB);
+};
+
+class M68kExpandPseudoLegacy : public MachineFunctionPass {
 public:
   static char ID;
-  M68kExpandPseudo() : MachineFunctionPass(ID) {}
+  M68kExpandPseudoLegacy() : MachineFunctionPass(ID) {}
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
@@ -44,32 +60,24 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
-  const M68kSubtarget *STI;
-  const M68kInstrInfo *TII;
-  const M68kRegisterInfo *TRI;
-  const M68kMachineFunctionInfo *MFI;
-  const M68kFrameLowering *FL;
-
-  bool runOnMachineFunction(MachineFunction &Fn) override;
+  bool runOnMachineFunction(MachineFunction &Fn) override {
+    return M68kExpandPseudoImpl().run(Fn);
+  }
 
   MachineFunctionProperties getRequiredProperties() const override {
     return MachineFunctionProperties().setNoVRegs();
   }
-
-private:
-  bool ExpandMI(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI);
-  bool ExpandMBB(MachineBasicBlock &MBB);
 };
-char M68kExpandPseudo::ID = 0;
+char M68kExpandPseudoLegacy::ID = 0;
 } // End anonymous namespace.
 
-INITIALIZE_PASS(M68kExpandPseudo, DEBUG_TYPE, PASS_NAME, false, false)
+INITIALIZE_PASS(M68kExpandPseudoLegacy, DEBUG_TYPE, PASS_NAME, false, false)
 
 /// If \p MBBI is a pseudo instruction, this method expands
 /// it to the corresponding (sequence of) actual instruction(s).
 /// \returns true if \p MBBI has been expanded.
-bool M68kExpandPseudo::ExpandMI(MachineBasicBlock &MBB,
-                                MachineBasicBlock::iterator MBBI) {
+bool M68kExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
+                                    MachineBasicBlock::iterator MBBI) {
   MachineInstr &MI = *MBBI;
   MachineInstrBuilder MIB(*MI.getParent()->getParent(), MI);
   unsigned Opcode = MI.getOpcode();
@@ -365,34 +373,43 @@ bool M68kExpandPseudo::ExpandMI(MachineBasicBlock &MBB,
 
 /// Expand all pseudo instructions contained in \p MBB.
 /// \returns true if any expansion occurred for \p MBB.
-bool M68kExpandPseudo::ExpandMBB(MachineBasicBlock &MBB) {
+bool M68kExpandPseudoImpl::expandMBB(MachineBasicBlock &MBB) {
   bool Modified = false;
 
   // MBBI may be invalidated by the expansion.
   MachineBasicBlock::iterator MBBI = MBB.begin(), E = MBB.end();
   while (MBBI != E) {
     MachineBasicBlock::iterator NMBBI = std::next(MBBI);
-    Modified |= ExpandMI(MBB, MBBI);
+    Modified |= expandMI(MBB, MBBI);
     MBBI = NMBBI;
   }
 
   return Modified;
 }
 
-bool M68kExpandPseudo::runOnMachineFunction(MachineFunction &MF) {
+bool M68kExpandPseudoImpl::run(MachineFunction &MF) {
   STI = &MF.getSubtarget<M68kSubtarget>();
   TII = STI->getInstrInfo();
-  TRI = STI->getRegisterInfo();
   MFI = MF.getInfo<M68kMachineFunctionInfo>();
   FL = STI->getFrameLowering();
 
   bool Modified = false;
   for (MachineBasicBlock &MBB : MF)
-    Modified |= ExpandMBB(MBB);
+    Modified |= expandMBB(MBB);
   return Modified;
 }
 
+PreservedAnalyses M68kExpandPseudoPass::run(MachineFunction &MF,
+                                            MachineFunctionAnalysisManager &) {
+  MFPropsModifier _(*this, MF);
+  if (!M68kExpandPseudoImpl().run(MF))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
+}
+
 /// Returns an instance of the pseudo instruction expansion pass.
-FunctionPass *llvm::createM68kExpandPseudoPass() {
-  return new M68kExpandPseudo();
+FunctionPass *llvm::createM68kExpandPseudoLegacyPass() {
+  return new M68kExpandPseudoLegacy();
 }

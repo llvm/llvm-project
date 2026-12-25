@@ -18,6 +18,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/Support/Compiler.h"
@@ -71,6 +72,9 @@ LLVM_ABI void DeleteDeadBlock(BasicBlock *BB, DomTreeUpdater *DTU = nullptr,
 LLVM_ABI void DeleteDeadBlocks(ArrayRef<BasicBlock *> BBs,
                                DomTreeUpdater *DTU = nullptr,
                                bool KeepOneInputPHIs = false);
+
+/// Compute the blocks reachable from \p Entry, indexed by block number.
+LLVM_ABI SmallVector<bool> computeReachableBlocks(const BasicBlock &Entry);
 
 /// Delete all basic blocks from \p F that are not reachable from its entry
 /// node. If \p KeepOneInputPHIs is true, one-input Phis in successors of
@@ -287,8 +291,6 @@ LLVM_ABI BasicBlock *SplitEdge(BasicBlock *From, BasicBlock *To,
 ///                       dominator tree
 /// \param CI             optional \p CycleInfo for updating cycle membership
 /// \param LI             optional \p LoopInfo for updating loop membership
-/// \param UpdatedLI      optional output flag indicating if \p LoopInfo has
-///                       been updated
 ///
 /// \returns newly created intermediate target block
 ///
@@ -297,8 +299,7 @@ LLVM_ABI BasicBlock *SplitEdge(BasicBlock *From, BasicBlock *To,
 LLVM_ABI BasicBlock *
 SplitMultiBrEdge(BasicBlock *MultiBrBlock, BasicBlock *Succ, unsigned SuccIdx,
                  BasicBlock *BrTarget = nullptr, DomTreeUpdater *DTU = nullptr,
-                 CycleInfo *CI = nullptr, LoopInfo *LI = nullptr,
-                 bool *UpdatedLI = nullptr);
+                 CycleInfo *CI = nullptr, LoopInfo *LI = nullptr);
 
 /// Sets the unwind edge of an instruction to a particular successor.
 LLVM_ABI void setUnwindEdgeTo(Instruction *TI, BasicBlock *Succ);
@@ -376,8 +377,9 @@ inline BasicBlock *splitBlockBefore(BasicBlock *Old, Instruction *SplitPt,
 /// given a suffix of 'Suffix'. Returns new basic block to which predecessors
 /// from Preds are now pointing.
 ///
-/// If BB is a landingpad block then additional basicblock might be introduced.
-/// It will have Suffix+".split_lp". See SplitLandingPadPredecessors for more
+/// If BB is a landingpad block then one or two additional basic blocks might be
+/// introduced, with the suffixes Suffix+".split-lp" and
+/// Suffix+".split-lp.backedge". See SplitLandingPadPredecessors for more
 /// details on this case.
 ///
 /// This currently updates the LLVM IR, DominatorTree, LoopInfo, and LCCSA but
@@ -397,8 +399,9 @@ LLVM_ABI BasicBlock *SplitBlockPredecessors(
 /// given a suffix of 'Suffix'. Returns new basic block to which predecessors
 /// from Preds are now pointing.
 ///
-/// If BB is a landingpad block then additional basicblock might be introduced.
-/// It will have Suffix+".split_lp". See SplitLandingPadPredecessors for more
+/// If BB is a landingpad block then one or two additional basic blocks might be
+/// introduced, with the suffixes Suffix+".split-lp" and
+/// Suffix+".split-lp.backedge". See SplitLandingPadPredecessors for more
 /// details on this case.
 ///
 /// This currently updates the LLVM IR, DominatorTree, LoopInfo, and LCCSA but
@@ -410,12 +413,26 @@ LLVM_ABI BasicBlock *SplitBlockPredecessors(
     DomTreeUpdater *DTU = nullptr, LoopInfo *LI = nullptr,
     MemorySSAUpdater *MSSAU = nullptr, bool PreserveLCSSA = false);
 
-/// This method transforms the landing pad, OrigBB, by introducing two new basic
-/// blocks into the function. One of those new basic blocks gets the
-/// predecessors listed in Preds. The other basic block gets the remaining
-/// predecessors of OrigBB. The landingpad instruction OrigBB is clone into both
-/// of the new basic blocks. The new blocks are given the suffixes 'Suffix1' and
-/// 'Suffix2', and are returned in the NewBBs vector.
+/// This method transforms the landing pad, OrigBB, by introducing new basic
+/// blocks into the function. The first new block gets the predecessors listed
+/// in Preds. The second new block gets the remaining predecessors of OrigBB,
+/// if there are any. The landingpad instruction of OrigBB is cloned into each
+/// new block. The new blocks are given the suffixes 'Suffix1' and 'Suffix2',
+/// and are returned in the NewBBs vector.
+///
+/// If LI is given, and OrigBB is the header of a loop, there might be a third
+/// new block for its backedges. It is given the suffix Suffix2 + ".backedge".
+/// The result depends on what's passed in Preds:
+///  - Only loop predecessors, or only backedges: backedges not in \p Preds go
+///    to the third new block, and OrigBB stays the loop header.
+///  - All predecessors of OrigBB: the first new block becomes the header.
+///  - Loop predecessors and backedges, but not all loop predecessors: the loop
+///    becomes irreducible, with entries at the first and the second new block.
+///    If Preds lists all backedges, the entries are the first new block and
+///    OrigBB instead.
+///  - All loop predecessors and some backedges: the loop becomes two nested
+///    loops. The first new block is the header of the outer one, and OrigBB is
+///    the header of the inner one.
 ///
 /// This currently updates the LLVM IR, DominatorTree, LoopInfo, and LCCSA but
 /// no other analyses. In particular, it does not preserve LoopSimplify
@@ -575,18 +592,6 @@ inline void SplitBlockAndInsertIfThenElse(Value *Cond, Instruction *SplitBefore,
 /// PHINode for the induction variable (i.e. "i" above).
 LLVM_ABI std::pair<Instruction *, Value *>
 SplitBlockAndInsertSimpleForLoop(Value *End, BasicBlock::iterator SplitBefore);
-
-/// Utility function for performing a given action on each lane of a vector
-/// with \p EC elements.  To simplify porting legacy code, this defaults to
-/// unrolling the implied loop for non-scalable element counts, but this is
-/// not considered to be part of the contract of this routine, and is
-/// expected to change in the future. The callback takes as arguments an
-/// IRBuilder whose insert point is correctly set for instantiating the
-/// given index, and a value which is (at runtime) the index to access.
-/// This index *may* be a constant.
-LLVM_ABI void SplitBlockAndInsertForEachLane(
-    ElementCount EC, Type *IndexTy, BasicBlock::iterator InsertBefore,
-    std::function<void(IRBuilderBase &, Value *)> Func);
 
 /// Utility function for performing a given action on each lane of a vector
 /// with \p EVL effective length. EVL is assumed > 0. To simplify porting legacy

@@ -9,17 +9,28 @@
 #include "lldb/Core/ModuleList.h"
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/TestUtilities.h"
+#include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleSpec.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Host/FileSystem.h"
+#include "lldb/Host/HostInfo.h"
 #include "lldb/Symbol/SymbolLocator.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/UUID.h"
+#include "llvm/Support/ThreadPool.h"
 
 #include "Plugins/ObjectFile/ELF/ObjectFileELF.h"
+#include "Plugins/SymbolFile/Symtab/SymbolFileSymtab.h"
 
+#include "llvm/ADT/SmallString.h"
+#include "llvm/Support/Path.h"
+#include "llvm/Support/Process.h"
 #include "gtest/gtest.h"
+
+#include <cstdlib>
+#include <optional>
+#include <string>
 
 using namespace lldb;
 using namespace lldb_private;
@@ -245,4 +256,129 @@ TEST(ModuleListTest, AppendModuleWithoutObjectFile) {
   list.Append(std::make_shared<Module>(ModuleSpec()));
 
   EXPECT_EQ(list.GetSize(), 2U);
+}
+
+// Check that preloading reaches every module, serially and in parallel, with
+// more modules than the debugger's thread pool has threads.
+TEST(ModuleListTest, PreloadSymbols) {
+  SubsystemRAII<FileSystem, HostInfo, ObjectFileELF, SymbolFileSymtab>
+      subsystems;
+  std::call_once(TestUtilities::g_debugger_initialize_flag,
+                 []() { Debugger::Initialize(nullptr); });
+
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_DYN
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    AddressAlign:    0x0000000000000010
+    Size:            0x10
+Symbols:
+  - Name:            main
+    Type:            STT_FUNC
+    Section:         .text
+    Size:            0x10
+    Binding:         STB_GLOBAL
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+
+  const size_t num_modules =
+      3 * Debugger::GetThreadPool().getMaxConcurrency() + 1;
+  for (bool parallelize : {false, true}) {
+    SCOPED_TRACE(parallelize ? "parallel" : "serial");
+    ModuleList module_list;
+    for (size_t i = 0; i < num_modules; ++i)
+      module_list.Append(std::make_shared<Module>(ExpectedFile->moduleSpec()));
+
+    // A module's symbol table exists once its symbols are loaded.
+    auto count_loaded = [&module_list] {
+      size_t count = 0;
+      for (const ModuleSP &module_sp : module_list.Modules())
+        if (module_sp->GetSymtab(/*can_create=*/false))
+          ++count;
+      return count;
+    };
+    ASSERT_EQ(count_loaded(), 0u);
+    module_list.PreloadSymbols(parallelize);
+    EXPECT_EQ(count_loaded(), num_modules);
+  }
+}
+
+namespace {
+/// Set an environment variable for the life of this object, or unset it if
+/// \a value is null.
+class ScopedEnvironmentVariable {
+public:
+  ScopedEnvironmentVariable(const char *name, const char *value)
+      : m_name(name), m_saved(llvm::sys::Process::GetEnv(name)) {
+    Set(value);
+  }
+  ~ScopedEnvironmentVariable() { Set(m_saved ? m_saved->c_str() : nullptr); }
+
+private:
+  void Set(const char *value) {
+#ifdef _WIN32
+    // _putenv_s() removes the variable when the value is empty, so on Windows
+    // an empty value can't be tested.
+    _putenv_s(m_name, value ? value : "");
+#else
+    if (value)
+      setenv(m_name, value, 1);
+    else
+      unsetenv(m_name);
+#endif
+  }
+
+  const char *m_name;
+  std::optional<std::string> m_saved;
+};
+} // namespace
+
+// Test that a non-empty LLDB_DEFAULT_INDEX_CACHE_DIR replaces the platform's
+// cache directory as the default index cache path, which clearing the setting
+// goes back to.  A ModuleListProperties reads the variable when it is created,
+// so each case makes a new one rather than using the global one.
+TEST(ModuleListTest, IndexCacheDirectoryEnvironmentVariable) {
+  SubsystemRAII<FileSystem> subsystems;
+  const char *name = "LLDB_DEFAULT_INDEX_CACHE_DIR";
+  const FileSpec override_dir("/lldb-index-cache-override");
+  {
+    ScopedEnvironmentVariable env(name, override_dir.GetPath().c_str());
+    ModuleListProperties properties;
+    EXPECT_EQ(properties.GetLLDBIndexCachePath().GetPath(),
+              override_dir.GetPath());
+
+    const FileSpec set_dir("/lldb-index-cache-set");
+    properties.SetLLDBIndexCachePath(set_dir);
+    EXPECT_EQ(properties.GetLLDBIndexCachePath().GetPath(), set_dir.GetPath());
+
+    EXPECT_TRUE(properties
+                    .SetPropertyValue(nullptr, eVarSetOperationClear,
+                                      "lldb-index-cache.path", "")
+                    .Success());
+    EXPECT_EQ(properties.GetLLDBIndexCachePath().GetPath(),
+              override_dir.GetPath());
+  }
+
+  // Unset or empty, it leaves the platform's cache directory as the default.
+  FileSpec platform_dir;
+  llvm::SmallString<128> path;
+  if (llvm::sys::path::cache_directory(path)) {
+    llvm::sys::path::append(path, "lldb", "IndexCache");
+    platform_dir = FileSpec(path);
+  }
+  for (const char *value : {static_cast<const char *>(nullptr), ""}) {
+    SCOPED_TRACE(value ? "empty" : "unset");
+    ScopedEnvironmentVariable env(name, value);
+    ModuleListProperties properties;
+    EXPECT_EQ(properties.GetLLDBIndexCachePath().GetPath(),
+              platform_dir.GetPath());
+  }
 }

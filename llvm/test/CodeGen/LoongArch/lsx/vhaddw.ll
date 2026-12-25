@@ -5,12 +5,12 @@
 define void @vhaddw_h_b_illegal(ptr %a, ptr %b, ptr %r) nounwind {
 ; LA32-LABEL: vhaddw_h_b_illegal:
 ; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    ld.w $a3, $a0, 4
 ; LA32-NEXT:    fld.s $fa0, $a0, 0
-; LA32-NEXT:    ld.w $a0, $a1, 4
+; LA32-NEXT:    ld.w $a0, $a0, 4
 ; LA32-NEXT:    fld.s $fa1, $a1, 0
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a3, 1
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 1
+; LA32-NEXT:    ld.w $a1, $a1, 4
+; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 1
+; LA32-NEXT:    vinsgr2vr.w $vr1, $a1, 1
 ; LA32-NEXT:    vpickod.b $vr0, $vr0, $vr0
 ; LA32-NEXT:    vpickev.b $vr1, $vr1, $vr1
 ; LA32-NEXT:    vsllwil.h.b $vr0, $vr0, 0
@@ -170,5 +170,1542 @@ entry:
   %5 = zext <2 x i32> %3 to <2 x i64>
   %6 = add <2 x i64> %4, %5
   store <2 x i64> %6, ptr %r
+  ret void
+}
+
+define <8 x i16> @vhaddw_h_b_shift(<16 x i8> %a, <16 x i8> %b) nounwind {
+; CHECK-LABEL: vhaddw_h_b_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.h.b $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <16 x i8> %a to <8 x i16>
+  %x = ashr <8 x i16> %a1, splat (i16 8)
+  %b1 = bitcast <16 x i8> %b to <8 x i16>
+  %b2 = shl <8 x i16> %b1, splat (i16 8)
+  %y = ashr exact <8 x i16> %b2, splat (i16 8)
+  %r = add <8 x i16> %x, %y
+  ret <8 x i16> %r
+}
+
+define <8 x i16> @vhaddw_h_b_mixed(<16 x i8> %a, <16 x i8> %b) nounwind {
+; CHECK-LABEL: vhaddw_h_b_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.h.b $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <16 x i8> %a, <16 x i8> poison, <8 x i32> <i32 1, i32 3, i32 5, i32 7, i32 9, i32 11, i32 13, i32 15>
+  %x = sext <8 x i8> %a1 to <8 x i16>
+  %b1 = bitcast <16 x i8> %b to <8 x i16>
+  %b2 = shl <8 x i16> %b1, splat (i16 8)
+  %y = ashr exact <8 x i16> %b2, splat (i16 8)
+  %r = add <8 x i16> %y, %x
+  ret <8 x i16> %r
+}
+
+define <4 x i32> @vhaddw_w_h_shift(<8 x i16> %a, <8 x i16> %b) nounwind {
+; CHECK-LABEL: vhaddw_w_h_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.w.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <8 x i16> %a to <4 x i32>
+  %x = ashr <4 x i32> %a1, splat (i32 16)
+  %b1 = bitcast <8 x i16> %b to <4 x i32>
+  %b2 = shl <4 x i32> %b1, splat (i32 16)
+  %y = ashr exact <4 x i32> %b2, splat (i32 16)
+  %r = add <4 x i32> %x, %y
+  ret <4 x i32> %r
+}
+
+define <4 x i32> @vhaddw_w_h_mixed(<8 x i16> %a, <8 x i16> %b) nounwind {
+; CHECK-LABEL: vhaddw_w_h_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.w.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <8 x i16> %a, <8 x i16> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
+  %x = sext <4 x i16> %a1 to <4 x i32>
+  %b1 = bitcast <8 x i16> %b to <4 x i32>
+  %b2 = shl <4 x i32> %b1, splat (i32 16)
+  %y = ashr exact <4 x i32> %b2, splat (i32 16)
+  %r = add <4 x i32> %y, %x
+  ret <4 x i32> %r
+}
+
+define <2 x i64> @vhaddw_d_w_shift(<4 x i32> %a, <4 x i32> %b) nounwind {
+; CHECK-LABEL: vhaddw_d_w_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.d.w $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <4 x i32> %a to <2 x i64>
+  %x = ashr <2 x i64> %a1, splat (i64 32)
+  %b1 = bitcast <4 x i32> %b to <2 x i64>
+  %b2 = shl <2 x i64> %b1, splat (i64 32)
+  %y = ashr exact <2 x i64> %b2, splat (i64 32)
+  %r = add <2 x i64> %x, %y
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @vhaddw_d_w_mixed(<4 x i32> %a, <4 x i32> %b) nounwind {
+; CHECK-LABEL: vhaddw_d_w_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.d.w $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <4 x i32> %a, <4 x i32> poison, <2 x i32> <i32 1, i32 3>
+  %x = sext <2 x i32> %a1 to <2 x i64>
+  %b1 = bitcast <4 x i32> %b to <2 x i64>
+  %b2 = shl <2 x i64> %b1, splat (i64 32)
+  %y = ashr exact <2 x i64> %b2, splat (i64 32)
+  %r = add <2 x i64> %y, %x
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @vhaddw_q_d_shift(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vhaddw_q_d_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.q.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <2 x i64> %a to <1 x i128>
+  %x = ashr <1 x i128> %a1, splat (i128 64)
+  %b1 = bitcast <2 x i64> %b to <1 x i128>
+  %b2 = shl <1 x i128> %b1, splat (i128 64)
+  %y = ashr exact <1 x i128> %b2, splat (i128 64)
+  %r = add <1 x i128> %x, %y
+  %c = bitcast <1 x i128> %r to <2 x i64>
+  ret <2 x i64> %c
+}
+
+define <2 x i64> @vhaddw_q_d_shuffle(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vhaddw_q_d_shuffle:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.q.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
+  %x = sext <1 x i64> %a1 to <1 x i128>
+  %b1 = shufflevector <2 x i64> %b, <2 x i64> poison, <1 x i32> <i32 0>
+  %y = sext <1 x i64> %b1 to <1 x i128>
+  %r = add <1 x i128> %x, %y
+  %c = bitcast <1 x i128> %r to <2 x i64>
+  ret <2 x i64> %c
+}
+
+define <2 x i64> @vhaddw_q_d_mixed(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vhaddw_q_d_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.q.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
+  %x = sext <1 x i64> %a1 to <1 x i128>
+  %b1 = bitcast <2 x i64> %b to <1 x i128>
+  %b2 = shl <1 x i128> %b1, splat (i128 64)
+  %y = ashr exact <1 x i128> %b2, splat (i128 64)
+  %r = add <1 x i128> %y, %x
+  %c = bitcast <1 x i128> %r to <2 x i64>
+  ret <2 x i64> %c
+}
+
+define <8 x i16> @vhaddw_hu_bu_shift(<16 x i8> %a, <16 x i8> %b) nounwind {
+; CHECK-LABEL: vhaddw_hu_bu_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.hu.bu $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <16 x i8> %a to <8 x i16>
+  %x = lshr <8 x i16> %a1, splat (i16 8)
+  %b1 = bitcast <16 x i8> %b to <8 x i16>
+  %y = and <8 x i16> %b1, splat (i16 255)
+  %r = add <8 x i16> %x, %y
+  ret <8 x i16> %r
+}
+
+define <8 x i16> @vhaddw_hu_bu_mixed(<16 x i8> %a, <16 x i8> %b) nounwind {
+; CHECK-LABEL: vhaddw_hu_bu_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.hu.bu $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <16 x i8> %a, <16 x i8> poison, <8 x i32> <i32 1, i32 3, i32 5, i32 7, i32 9, i32 11, i32 13, i32 15>
+  %x = zext <8 x i8> %a1 to <8 x i16>
+  %b1 = bitcast <16 x i8> %b to <8 x i16>
+  %y = and <8 x i16> %b1, splat (i16 255)
+  %r = add <8 x i16> %y, %x
+  ret <8 x i16> %r
+}
+
+define <4 x i32> @vhaddw_wu_hu_shift(<8 x i16> %a, <8 x i16> %b) nounwind {
+; CHECK-LABEL: vhaddw_wu_hu_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.wu.hu $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <8 x i16> %a to <4 x i32>
+  %x = lshr <4 x i32> %a1, splat (i32 16)
+  %b1 = bitcast <8 x i16> %b to <4 x i32>
+  %y = and <4 x i32> %b1, splat (i32 65535)
+  %r = add <4 x i32> %x, %y
+  ret <4 x i32> %r
+}
+
+define <4 x i32> @vhaddw_wu_hu_mixed(<8 x i16> %a, <8 x i16> %b) nounwind {
+; CHECK-LABEL: vhaddw_wu_hu_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.wu.hu $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <8 x i16> %a, <8 x i16> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
+  %x = zext <4 x i16> %a1 to <4 x i32>
+  %b1 = bitcast <8 x i16> %b to <4 x i32>
+  %y = and <4 x i32> %b1, splat (i32 65535)
+  %r = add <4 x i32> %y, %x
+  ret <4 x i32> %r
+}
+
+define <2 x i64> @vhaddw_du_wu_shift(<4 x i32> %a, <4 x i32> %b) nounwind {
+; CHECK-LABEL: vhaddw_du_wu_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.du.wu $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <4 x i32> %a to <2 x i64>
+  %x = lshr <2 x i64> %a1, splat (i64 32)
+  %b1 = bitcast <4 x i32> %b to <2 x i64>
+  %y = and <2 x i64> %b1, splat (i64 4294967295)
+  %r = add <2 x i64> %x, %y
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @vhaddw_du_wu_mixed(<4 x i32> %a, <4 x i32> %b) nounwind {
+; CHECK-LABEL: vhaddw_du_wu_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.du.wu $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <4 x i32> %a, <4 x i32> poison, <2 x i32> <i32 1, i32 3>
+  %x = zext <2 x i32> %a1 to <2 x i64>
+  %b1 = bitcast <4 x i32> %b to <2 x i64>
+  %y = and <2 x i64> %b1, splat (i64 4294967295)
+  %r = add <2 x i64> %y, %x
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @vhaddw_qu_du_shift(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <2 x i64> %a to <1 x i128>
+  %x = lshr <1 x i128> %a1, splat (i128 64)
+  %b1 = bitcast <2 x i64> %b to <1 x i128>
+  %y = and <1 x i128> %b1, splat (i128 18446744073709551615)
+  %r = add <1 x i128> %x, %y
+  %c = bitcast <1 x i128> %r to <2 x i64>
+  ret <2 x i64> %c
+}
+
+define <2 x i64> @vhaddw_qu_du_shuffle(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_shuffle:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
+  %x = zext <1 x i64> %a1 to <1 x i128>
+  %b1 = shufflevector <2 x i64> %b, <2 x i64> poison, <1 x i32> <i32 0>
+  %y = zext <1 x i64> %b1 to <1 x i128>
+  %r = add <1 x i128> %x, %y
+  %c = bitcast <1 x i128> %r to <2 x i64>
+  ret <2 x i64> %c
+}
+
+define <2 x i64> @vhaddw_qu_du_mixed(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
+  %x = zext <1 x i64> %a1 to <1 x i128>
+  %b1 = bitcast <2 x i64> %b to <1 x i128>
+  %y = and <1 x i128> %b1, splat (i128 18446744073709551615)
+  %r = add <1 x i128> %y, %x
+  %c = bitcast <1 x i128> %r to <2 x i64>
+  ret <2 x i64> %c
+}
+
+;; Negative tests: mismatched signedness, shift amount and mask.
+define <8 x i16> @vhaddw_h_b_mixed_sign(<8 x i16> %a, <8 x i16> %b) nounwind {
+; CHECK-LABEL: vhaddw_h_b_mixed_sign:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vsrai.h $vr0, $vr0, 8
+; CHECK-NEXT:    vrepli.h $vr2, 255
+; CHECK-NEXT:    vand.v $vr1, $vr1, $vr2
+; CHECK-NEXT:    vadd.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %x = ashr <8 x i16> %a, splat (i16 8)
+  %y = and <8 x i16> %b, splat (i16 255)
+  %r = add <8 x i16> %x, %y
+  ret <8 x i16> %r
+}
+
+define <8 x i16> @vhaddw_hu_bu_wrong_shift(<8 x i16> %a, <8 x i16> %b) nounwind {
+; CHECK-LABEL: vhaddw_hu_bu_wrong_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vsrli.h $vr0, $vr0, 7
+; CHECK-NEXT:    vrepli.h $vr2, 255
+; CHECK-NEXT:    vand.v $vr1, $vr1, $vr2
+; CHECK-NEXT:    vadd.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %x = lshr <8 x i16> %a, splat (i16 7)
+  %y = and <8 x i16> %b, splat (i16 255)
+  %r = add <8 x i16> %x, %y
+  ret <8 x i16> %r
+}
+
+define <8 x i16> @vhaddw_hu_bu_wrong_mask(<8 x i16> %a, <8 x i16> %b) nounwind {
+; CHECK-LABEL: vhaddw_hu_bu_wrong_mask:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vsrli.h $vr0, $vr0, 8
+; CHECK-NEXT:    vrepli.h $vr2, 127
+; CHECK-NEXT:    vand.v $vr1, $vr1, $vr2
+; CHECK-NEXT:    vadd.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %x = lshr <8 x i16> %a, splat (i16 8)
+  %y = and <8 x i16> %b, splat (i16 127)
+  %r = add <8 x i16> %x, %y
+  ret <8 x i16> %r
+}
+
+;; Wider than a vector register.
+define void @vhaddw_qu_du_split(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_split:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a1, 16
+; CHECK-NEXT:    vld $vr2, $a2, 16
+; CHECK-NEXT:    vld $vr3, $a2, 0
+; CHECK-NEXT:    vhaddw.qu.du $vr1, $vr1, $vr2
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr3
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    vst $vr1, $a0, 16
+; CHECK-NEXT:    ret
+entry:
+  %a = load <4 x i64>, ptr %pa
+  %b = load <4 x i64>, ptr %pb
+  %a1 = bitcast <4 x i64> %a to <2 x i128>
+  %b1 = bitcast <4 x i64> %b to <2 x i128>
+  %x = lshr <2 x i128> %a1, splat (i128 64)
+  %y = and <2 x i128> %b1, splat (i128 18446744073709551615)
+  %s = add <2 x i128> %x, %y
+  store <2 x i128> %s, ptr %r
+  ret void
+}
+
+;; The sources are built from GPRs, keep the addition in GPRs.
+define <1 x i128> @vhaddw_qu_du_gpr(i64 %a0, i64 %a1, i64 %b0, i64 %b1) nounwind {
+; LA32-LABEL: vhaddw_qu_du_gpr:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    add.w $a1, $a4, $a6
+; LA32-NEXT:    add.w $a2, $a3, $a5
+; LA32-NEXT:    sltu $a3, $a2, $a3
+; LA32-NEXT:    add.w $a1, $a1, $a3
+; LA32-NEXT:    sltu $a5, $a1, $a4
+; LA32-NEXT:    xor $a4, $a1, $a4
+; LA32-NEXT:    sltui $a4, $a4, 1
+; LA32-NEXT:    masknez $a5, $a5, $a4
+; LA32-NEXT:    maskeqz $a3, $a3, $a4
+; LA32-NEXT:    or $a3, $a3, $a5
+; LA32-NEXT:    st.w $zero, $a0, 12
+; LA32-NEXT:    st.w $a2, $a0, 0
+; LA32-NEXT:    st.w $a1, $a0, 4
+; LA32-NEXT:    st.w $a3, $a0, 8
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: vhaddw_qu_du_gpr:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    add.d $a0, $a1, $a2
+; LA64-NEXT:    sltu $a1, $a0, $a1
+; LA64-NEXT:    ret
+entry:
+  %a.0 = insertelement <2 x i64> poison, i64 %a0, i32 0
+  %a = insertelement <2 x i64> %a.0, i64 %a1, i32 1
+  %b.0 = insertelement <2 x i64> poison, i64 %b0, i32 0
+  %b = insertelement <2 x i64> %b.0, i64 %b1, i32 1
+  %a2 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
+  %x = zext <1 x i64> %a2 to <1 x i128>
+  %b2 = shufflevector <2 x i64> %b, <2 x i64> poison, <1 x i32> <i32 0>
+  %y = zext <1 x i64> %b2 to <1 x i128>
+  %r = add <1 x i128> %x, %y
+  ret <1 x i128> %r
+}
+
+;; The vNi128 sources are loaded directly.
+define void @vhaddw_q_d_load(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhaddw_q_d_load:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vhaddw.q.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = ashr <1 x i128> %a, splat (i128 64)
+  %b2 = shl <1 x i128> %b, splat (i128 64)
+  %y = ashr exact <1 x i128> %b2, splat (i128 64)
+  %s = add <1 x i128> %x, %y
+  store <1 x i128> %s, ptr %r
+  ret void
+}
+
+define void @vhaddw_qu_du_load(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_load:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  store <1 x i128> %s, ptr %r
+  ret void
+}
+
+define void @vhaddw_qu_du_load_same(ptr %r, ptr %pa) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_load_same:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %a, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  store <1 x i128> %s, ptr %r
+  ret void
+}
+
+;; The other user of the loaded value needs it in vector registers as well.
+define void @vhaddw_qu_du_load_store(ptr %r, ptr %pa, ptr %pb, ptr %q) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_load_store:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vhaddw.qu.du $vr1, $vr0, $vr1
+; CHECK-NEXT:    vst $vr1, $a0, 0
+; CHECK-NEXT:    vst $vr0, $a3, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  store <1 x i128> %s, ptr %r
+  store <1 x i128> %a, ptr %q
+  ret void
+}
+
+;; The other user of the loaded value needs it in GPRs.
+define void @vhaddw_qu_du_load_gpr(ptr %r, ptr %pa, ptr %pb, ptr %q) nounwind {
+; LA32-LABEL: vhaddw_qu_du_load_gpr:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    ld.w $a4, $a1, 8
+; LA32-NEXT:    ld.w $a5, $a1, 12
+; LA32-NEXT:    ld.w $a6, $a2, 4
+; LA32-NEXT:    ld.w $a2, $a2, 0
+; LA32-NEXT:    ld.w $a7, $a1, 0
+; LA32-NEXT:    ld.w $a1, $a1, 4
+; LA32-NEXT:    add.w $a6, $a5, $a6
+; LA32-NEXT:    add.w $a2, $a4, $a2
+; LA32-NEXT:    sltu $t0, $a2, $a4
+; LA32-NEXT:    add.w $a6, $a6, $t0
+; LA32-NEXT:    sltu $t1, $a6, $a5
+; LA32-NEXT:    xor $t2, $a6, $a5
+; LA32-NEXT:    sltui $t2, $t2, 1
+; LA32-NEXT:    masknez $t1, $t1, $t2
+; LA32-NEXT:    maskeqz $t0, $t0, $t2
+; LA32-NEXT:    or $t0, $t0, $t1
+; LA32-NEXT:    st.w $a2, $a0, 0
+; LA32-NEXT:    st.w $a6, $a0, 4
+; LA32-NEXT:    st.w $zero, $a0, 12
+; LA32-NEXT:    st.w $t0, $a0, 8
+; LA32-NEXT:    ori $a0, $zero, 3
+; LA32-NEXT:    mulh.wu $a2, $a1, $a0
+; LA32-NEXT:    mulh.wu $a6, $a7, $a0
+; LA32-NEXT:    alsl.w $a1, $a1, $a1, 1
+; LA32-NEXT:    add.w $a6, $a1, $a6
+; LA32-NEXT:    sltu $a1, $a6, $a1
+; LA32-NEXT:    add.w $a1, $a2, $a1
+; LA32-NEXT:    alsl.w $a2, $a4, $a4, 1
+; LA32-NEXT:    add.w $a2, $a1, $a2
+; LA32-NEXT:    sltu $a1, $a2, $a1
+; LA32-NEXT:    mulh.wu $a0, $a4, $a0
+; LA32-NEXT:    alsl.w $a4, $a5, $a5, 1
+; LA32-NEXT:    add.w $a0, $a0, $a4
+; LA32-NEXT:    add.w $a0, $a0, $a1
+; LA32-NEXT:    alsl.w $a1, $a7, $a7, 1
+; LA32-NEXT:    st.w $a1, $a3, 0
+; LA32-NEXT:    st.w $a6, $a3, 4
+; LA32-NEXT:    st.w $a0, $a3, 12
+; LA32-NEXT:    st.w $a2, $a3, 8
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: vhaddw_qu_du_load_gpr:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    ld.d $a4, $a1, 8
+; LA64-NEXT:    ld.d $a2, $a2, 0
+; LA64-NEXT:    ld.d $a1, $a1, 0
+; LA64-NEXT:    add.d $a2, $a4, $a2
+; LA64-NEXT:    sltu $a5, $a2, $a4
+; LA64-NEXT:    st.d $a2, $a0, 0
+; LA64-NEXT:    st.d $a5, $a0, 8
+; LA64-NEXT:    ori $a0, $zero, 3
+; LA64-NEXT:    mulh.du $a0, $a1, $a0
+; LA64-NEXT:    alsl.d $a2, $a4, $a4, 1
+; LA64-NEXT:    add.d $a0, $a0, $a2
+; LA64-NEXT:    alsl.d $a1, $a1, $a1, 1
+; LA64-NEXT:    st.d $a1, $a3, 0
+; LA64-NEXT:    st.d $a0, $a3, 8
+; LA64-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  store <1 x i128> %s, ptr %r
+  %m = mul <1 x i128> %a, splat (i128 3)
+  store <1 x i128> %m, ptr %q
+  ret void
+}
+
+;; The loads are shared by two horizontal operations.
+define void @vhaddw_qu_du_load_shared(ptr %r, ptr %pa, ptr %pb, ptr %q) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_load_shared:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vhaddw.qu.du $vr2, $vr0, $vr1
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr1, $vr0
+; CHECK-NEXT:    vst $vr2, $a0, 0
+; CHECK-NEXT:    vst $vr0, $a3, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  %z = lshr <1 x i128> %b, splat (i128 64)
+  %w = and <1 x i128> %a, splat (i128 18446744073709551615)
+  %t = add <1 x i128> %z, %w
+  store <1 x i128> %s, ptr %r
+  store <1 x i128> %t, ptr %q
+  ret void
+}
+
+define void @vhaddw_vhsubw_load_shared(ptr %r, ptr %pa, ptr %pb, ptr %q) nounwind {
+; CHECK-LABEL: vhaddw_vhsubw_load_shared:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vhaddw.qu.du $vr2, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.q.d $vr0, $vr1, $vr0
+; CHECK-NEXT:    vst $vr2, $a0, 0
+; CHECK-NEXT:    vst $vr0, $a3, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  %z = ashr <1 x i128> %b, splat (i128 64)
+  %w0 = shl <1 x i128> %a, splat (i128 64)
+  %w = ashr exact <1 x i128> %w0, splat (i128 64)
+  %t = sub <1 x i128> %z, %w
+  store <1 x i128> %s, ptr %r
+  store <1 x i128> %t, ptr %q
+  ret void
+}
+
+;; The loads are shared with a regular add.
+define void @vhaddw_qu_du_load_shared_add(ptr %r, ptr %pa, ptr %pb, ptr %q) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_load_shared_add:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vhaddw.qu.du $vr2, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vst $vr2, $a0, 0
+; CHECK-NEXT:    vst $vr0, $a3, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  %t = add <1 x i128> %a, %b
+  store <1 x i128> %s, ptr %r
+  store <1 x i128> %t, ptr %q
+  ret void
+}
+
+;; The loads are shared with an operation that can't be combined.
+define void @vhaddw_qu_du_load_shared_wrong_shift(ptr %r, ptr %pa, ptr %pb, ptr %q) nounwind {
+; LA32-LABEL: vhaddw_qu_du_load_shared_wrong_shift:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    ld.w $a4, $a1, 4
+; LA32-NEXT:    ld.w $a5, $a1, 0
+; LA32-NEXT:    ld.w $a6, $a1, 8
+; LA32-NEXT:    ld.w $a1, $a1, 12
+; LA32-NEXT:    ld.w $a7, $a2, 4
+; LA32-NEXT:    ld.w $t0, $a2, 0
+; LA32-NEXT:    ld.w $t1, $a2, 12
+; LA32-NEXT:    ld.w $a2, $a2, 8
+; LA32-NEXT:    add.w $t2, $a1, $a7
+; LA32-NEXT:    add.w $t0, $a6, $t0
+; LA32-NEXT:    sltu $a6, $t0, $a6
+; LA32-NEXT:    add.w $t2, $t2, $a6
+; LA32-NEXT:    sltu $t3, $t2, $a1
+; LA32-NEXT:    xor $a1, $t2, $a1
+; LA32-NEXT:    sltui $a1, $a1, 1
+; LA32-NEXT:    masknez $t3, $t3, $a1
+; LA32-NEXT:    maskeqz $a1, $a6, $a1
+; LA32-NEXT:    or $a1, $a1, $t3
+; LA32-NEXT:    srli.w $a6, $a2, 31
+; LA32-NEXT:    slli.w $t3, $t1, 1
+; LA32-NEXT:    or $a6, $t3, $a6
+; LA32-NEXT:    slli.w $a2, $a2, 1
+; LA32-NEXT:    srli.w $a7, $a7, 31
+; LA32-NEXT:    or $a2, $a7, $a2
+; LA32-NEXT:    srli.w $a7, $t1, 31
+; LA32-NEXT:    add.w $a5, $a2, $a5
+; LA32-NEXT:    sltu $a2, $a5, $a2
+; LA32-NEXT:    add.w $a4, $a6, $a4
+; LA32-NEXT:    add.w $a4, $a4, $a2
+; LA32-NEXT:    sltu $t1, $a4, $a6
+; LA32-NEXT:    xor $a6, $a4, $a6
+; LA32-NEXT:    sltui $a6, $a6, 1
+; LA32-NEXT:    masknez $t1, $t1, $a6
+; LA32-NEXT:    maskeqz $a2, $a2, $a6
+; LA32-NEXT:    or $a2, $a2, $t1
+; LA32-NEXT:    add.w $a2, $a7, $a2
+; LA32-NEXT:    sltu $a6, $a2, $a7
+; LA32-NEXT:    st.w $t0, $a0, 0
+; LA32-NEXT:    st.w $t2, $a0, 4
+; LA32-NEXT:    st.w $a1, $a0, 8
+; LA32-NEXT:    st.w $zero, $a0, 12
+; LA32-NEXT:    st.w $a5, $a3, 0
+; LA32-NEXT:    st.w $a4, $a3, 4
+; LA32-NEXT:    st.w $a2, $a3, 8
+; LA32-NEXT:    st.w $a6, $a3, 12
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: vhaddw_qu_du_load_shared_wrong_shift:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    ld.d $a4, $a1, 8
+; LA64-NEXT:    ld.d $a5, $a2, 0
+; LA64-NEXT:    ld.d $a2, $a2, 8
+; LA64-NEXT:    ld.d $a1, $a1, 0
+; LA64-NEXT:    add.d $a6, $a4, $a5
+; LA64-NEXT:    sltu $a4, $a6, $a4
+; LA64-NEXT:    slli.d $a7, $a2, 1
+; LA64-NEXT:    srli.d $a5, $a5, 63
+; LA64-NEXT:    or $a5, $a5, $a7
+; LA64-NEXT:    srli.d $a2, $a2, 63
+; LA64-NEXT:    add.d $a1, $a5, $a1
+; LA64-NEXT:    sltu $a5, $a1, $a5
+; LA64-NEXT:    add.d $a2, $a2, $a5
+; LA64-NEXT:    st.d $a6, $a0, 0
+; LA64-NEXT:    st.d $a4, $a0, 8
+; LA64-NEXT:    st.d $a1, $a3, 0
+; LA64-NEXT:    st.d $a2, $a3, 8
+; LA64-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  %z = lshr <1 x i128> %b, splat (i128 63)
+  %w = and <1 x i128> %a, splat (i128 18446744073709551615)
+  %t = add <1 x i128> %z, %w
+  store <1 x i128> %s, ptr %r
+  store <1 x i128> %t, ptr %q
+  ret void
+}
+
+;; The extension of the odd elements is shared by two horizontal operations.
+define void @vhaddw_hu_bu_shared_odd(ptr %r, ptr %q, <8 x i16> %a, <8 x i16> %b, <8 x i16> %c) nounwind {
+; CHECK-LABEL: vhaddw_hu_bu_shared_odd:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.hu.bu $vr1, $vr0, $vr1
+; CHECK-NEXT:    vhaddw.hu.bu $vr0, $vr0, $vr2
+; CHECK-NEXT:    vst $vr1, $a0, 0
+; CHECK-NEXT:    vst $vr0, $a1, 0
+; CHECK-NEXT:    ret
+entry:
+  %x = lshr <8 x i16> %a, splat (i16 8)
+  %y = and <8 x i16> %b, splat (i16 255)
+  %z = and <8 x i16> %c, splat (i16 255)
+  %s = add <8 x i16> %x, %y
+  %t = add <8 x i16> %x, %z
+  store <8 x i16> %s, ptr %r
+  store <8 x i16> %t, ptr %q
+  ret void
+}
+
+define void @vhaddw_q_d_shared_odd(ptr %r, ptr %q, <2 x i64> %a0, <2 x i64> %b0, <2 x i64> %c0) nounwind {
+; CHECK-LABEL: vhaddw_q_d_shared_odd:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.q.d $vr1, $vr0, $vr1
+; CHECK-NEXT:    vhaddw.q.d $vr0, $vr0, $vr2
+; CHECK-NEXT:    vst $vr1, $a0, 0
+; CHECK-NEXT:    vst $vr0, $a1, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = bitcast <2 x i64> %a0 to <1 x i128>
+  %b = bitcast <2 x i64> %b0 to <1 x i128>
+  %c = bitcast <2 x i64> %c0 to <1 x i128>
+  %x = ashr <1 x i128> %a, splat (i128 64)
+  %y0 = shl <1 x i128> %b, splat (i128 64)
+  %y = ashr exact <1 x i128> %y0, splat (i128 64)
+  %z0 = shl <1 x i128> %c, splat (i128 64)
+  %z = ashr exact <1 x i128> %z0, splat (i128 64)
+  %s = add <1 x i128> %x, %y
+  %t = add <1 x i128> %x, %z
+  store <1 x i128> %s, ptr %r
+  store <1 x i128> %t, ptr %q
+  ret void
+}
+
+define void @vhaddw_qu_du_load_shared_odd(ptr %r, ptr %q, ptr %pa, ptr %pb, ptr %pc) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_load_shared_odd:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a2, 0
+; CHECK-NEXT:    vld $vr1, $a3, 0
+; CHECK-NEXT:    vld $vr2, $a4, 0
+; CHECK-NEXT:    vhaddw.qu.du $vr1, $vr0, $vr1
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr2
+; CHECK-NEXT:    vst $vr1, $a0, 0
+; CHECK-NEXT:    vst $vr0, $a1, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %c = load <1 x i128>, ptr %pc
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %z = and <1 x i128> %c, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  %t = add <1 x i128> %x, %z
+  store <1 x i128> %s, ptr %r
+  store <1 x i128> %t, ptr %q
+  ret void
+}
+
+;; Both extensions are shared by two horizontal operations.
+define void @vhaddw_vhsubw_w_h_shared(ptr %r, ptr %q, <4 x i32> %a, <4 x i32> %b) nounwind {
+; CHECK-LABEL: vhaddw_vhsubw_w_h_shared:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhaddw.w.h $vr2, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.w.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    vst $vr2, $a0, 0
+; CHECK-NEXT:    vst $vr0, $a1, 0
+; CHECK-NEXT:    ret
+entry:
+  %x = ashr <4 x i32> %a, splat (i32 16)
+  %y0 = shl <4 x i32> %b, splat (i32 16)
+  %y = ashr exact <4 x i32> %y0, splat (i32 16)
+  %s = add <4 x i32> %x, %y
+  %t = sub <4 x i32> %x, %y
+  store <4 x i32> %s, ptr %r
+  store <4 x i32> %t, ptr %q
+  ret void
+}
+
+define void @vhaddw_vhsubw_qu_du_load_shared(ptr %r, ptr %q, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhaddw_vhsubw_qu_du_load_shared:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a2, 0
+; CHECK-NEXT:    vld $vr1, $a3, 0
+; CHECK-NEXT:    vhaddw.qu.du $vr2, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    vst $vr2, $a0, 0
+; CHECK-NEXT:    vst $vr0, $a1, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  %t = sub <1 x i128> %x, %y
+  store <1 x i128> %s, ptr %r
+  store <1 x i128> %t, ptr %q
+  ret void
+}
+
+;; The extension of the odd elements is needed by another operation.
+define void @vhaddw_hu_bu_shared_other(ptr %r, ptr %q, <8 x i16> %a, <8 x i16> %b) nounwind {
+; CHECK-LABEL: vhaddw_hu_bu_shared_other:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vsrli.h $vr0, $vr0, 8
+; CHECK-NEXT:    vrepli.h $vr2, 255
+; CHECK-NEXT:    vand.v $vr1, $vr1, $vr2
+; CHECK-NEXT:    vadd.h $vr2, $vr0, $vr1
+; CHECK-NEXT:    vxor.v $vr0, $vr0, $vr1
+; CHECK-NEXT:    vst $vr2, $a0, 0
+; CHECK-NEXT:    vst $vr0, $a1, 0
+; CHECK-NEXT:    ret
+entry:
+  %x = lshr <8 x i16> %a, splat (i16 8)
+  %y = and <8 x i16> %b, splat (i16 255)
+  %s = add <8 x i16> %x, %y
+  %t = xor <8 x i16> %x, %y
+  store <8 x i16> %s, ptr %r
+  store <8 x i16> %t, ptr %q
+  ret void
+}
+
+;; The sources are loaded and the result is needed in GPRs, use scalar loads.
+define <1 x i128> @vhaddw_qu_du_load_ret(ptr %pa, ptr %pb) nounwind {
+; LA32-LABEL: vhaddw_qu_du_load_ret:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    vld $vr0, $a1, 0
+; LA32-NEXT:    vld $vr1, $a2, 0
+; LA32-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr1
+; LA32-NEXT:    vst $vr0, $a0, 0
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: vhaddw_qu_du_load_ret:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    ld.d $a2, $a0, 8
+; LA64-NEXT:    ld.d $a0, $a1, 0
+; LA64-NEXT:    add.d $a0, $a2, $a0
+; LA64-NEXT:    sltu $a1, $a0, $a2
+; LA64-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  ret <1 x i128> %s
+}
+
+define <1 x i128> @vhaddw_qu_du_load_shuffle_ret(ptr %pa, ptr %pb) nounwind {
+; LA32-LABEL: vhaddw_qu_du_load_shuffle_ret:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    vld $vr0, $a1, 0
+; LA32-NEXT:    vld $vr1, $a2, 0
+; LA32-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr1
+; LA32-NEXT:    vst $vr0, $a0, 0
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: vhaddw_qu_du_load_shuffle_ret:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    ld.d $a2, $a0, 8
+; LA64-NEXT:    ld.d $a0, $a1, 0
+; LA64-NEXT:    add.d $a0, $a2, $a0
+; LA64-NEXT:    sltu $a1, $a0, $a2
+; LA64-NEXT:    ret
+entry:
+  %a = load <2 x i64>, ptr %pa
+  %b = load <2 x i64>, ptr %pb
+  %a1 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
+  %x = zext <1 x i64> %a1 to <1 x i128>
+  %b1 = shufflevector <2 x i64> %b, <2 x i64> poison, <1 x i32> <i32 0>
+  %y = zext <1 x i64> %b1 to <1 x i128>
+  %s = add <1 x i128> %x, %y
+  ret <1 x i128> %s
+}
+
+;; The loaded value is also used by an add with an operand in GPRs.
+define void @vhaddw_qu_du_load_add_gpr(ptr %r, ptr %pa, ptr %pb, ptr %q, <1 x i128> %c) nounwind {
+; LA32-LABEL: vhaddw_qu_du_load_add_gpr:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    ld.w $a5, $a4, 12
+; LA32-NEXT:    vld $vr0, $a1, 0
+; LA32-NEXT:    ld.w $a1, $a4, 8
+; LA32-NEXT:    ld.w $a6, $a4, 0
+; LA32-NEXT:    ld.w $a4, $a4, 4
+; LA32-NEXT:    vpickve2gr.w $a7, $vr0, 3
+; LA32-NEXT:    vld $vr1, $a2, 0
+; LA32-NEXT:    vpickve2gr.w $a2, $vr0, 2
+; LA32-NEXT:    movfr2gr.s $t0, $fa0
+; LA32-NEXT:    movfrh2gr.s $t1, $fa0
+; LA32-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr1
+; LA32-NEXT:    add.w $a4, $t1, $a4
+; LA32-NEXT:    add.w $a6, $t0, $a6
+; LA32-NEXT:    sltu $t0, $a6, $t0
+; LA32-NEXT:    add.w $a4, $a4, $t0
+; LA32-NEXT:    sltu $t2, $a4, $t1
+; LA32-NEXT:    xor $t1, $a4, $t1
+; LA32-NEXT:    sltui $t1, $t1, 1
+; LA32-NEXT:    masknez $t2, $t2, $t1
+; LA32-NEXT:    maskeqz $t0, $t0, $t1
+; LA32-NEXT:    or $t0, $t0, $t2
+; LA32-NEXT:    add.w $a1, $a2, $a1
+; LA32-NEXT:    add.w $t0, $a1, $t0
+; LA32-NEXT:    sltu $t1, $t0, $a1
+; LA32-NEXT:    add.w $a5, $a7, $a5
+; LA32-NEXT:    sltu $a1, $a1, $a2
+; LA32-NEXT:    add.w $a1, $a5, $a1
+; LA32-NEXT:    add.w $a1, $a1, $t1
+; LA32-NEXT:    vst $vr0, $a0, 0
+; LA32-NEXT:    st.w $a6, $a3, 0
+; LA32-NEXT:    st.w $a4, $a3, 4
+; LA32-NEXT:    st.w $t0, $a3, 8
+; LA32-NEXT:    st.w $a1, $a3, 12
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: vhaddw_qu_du_load_add_gpr:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    vld $vr0, $a1, 0
+; LA64-NEXT:    vld $vr1, $a2, 0
+; LA64-NEXT:    movfr2gr.d $a1, $fa0
+; LA64-NEXT:    vpickve2gr.d $a2, $vr0, 1
+; LA64-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr1
+; LA64-NEXT:    add.d $a2, $a2, $a5
+; LA64-NEXT:    add.d $a4, $a1, $a4
+; LA64-NEXT:    sltu $a1, $a4, $a1
+; LA64-NEXT:    add.d $a1, $a2, $a1
+; LA64-NEXT:    vst $vr0, $a0, 0
+; LA64-NEXT:    st.d $a4, $a3, 0
+; LA64-NEXT:    st.d $a1, $a3, 8
+; LA64-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  %t = add <1 x i128> %a, %c
+  store <1 x i128> %s, ptr %r
+  store <1 x i128> %t, ptr %q
+  ret void
+}
+
+;; The result is a source of another horizontal operation.
+define void @vhaddw_qu_du_load_chain(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_load_chain:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  %z = lshr <1 x i128> %s, splat (i128 64)
+  %w = and <1 x i128> %s, splat (i128 18446744073709551615)
+  %t = add <1 x i128> %z, %w
+  store <1 x i128> %t, ptr %r
+  ret void
+}
+
+;; The source is the result of a regular add.
+define void @vhaddw_qu_du_vadd_q(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_vadd_q:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %c = add <1 x i128> %a, %b
+  %x = lshr <1 x i128> %c, splat (i128 64)
+  %y = and <1 x i128> %c, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  store <1 x i128> %s, ptr %r
+  ret void
+}
+
+;; The result is used by an add with an operand in GPRs, use scalar loads.
+define void @vhaddw_qu_du_load_result_add_gpr(ptr %r, ptr %pa, ptr %pb, <1 x i128> %c) nounwind {
+; LA32-LABEL: vhaddw_qu_du_load_result_add_gpr:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    ld.w $a4, $a3, 4
+; LA32-NEXT:    ld.w $a5, $a3, 0
+; LA32-NEXT:    ld.w $a6, $a1, 8
+; LA32-NEXT:    ld.w $a1, $a1, 12
+; LA32-NEXT:    ld.w $a7, $a2, 4
+; LA32-NEXT:    ld.w $a2, $a2, 0
+; LA32-NEXT:    ld.w $t0, $a3, 12
+; LA32-NEXT:    ld.w $a3, $a3, 8
+; LA32-NEXT:    add.w $a7, $a1, $a7
+; LA32-NEXT:    add.w $a2, $a6, $a2
+; LA32-NEXT:    sltu $a6, $a2, $a6
+; LA32-NEXT:    add.w $a7, $a7, $a6
+; LA32-NEXT:    sltu $t1, $a7, $a1
+; LA32-NEXT:    xor $a1, $a7, $a1
+; LA32-NEXT:    sltui $a1, $a1, 1
+; LA32-NEXT:    masknez $t1, $t1, $a1
+; LA32-NEXT:    maskeqz $a1, $a6, $a1
+; LA32-NEXT:    or $a1, $a1, $t1
+; LA32-NEXT:    add.w $a3, $a1, $a3
+; LA32-NEXT:    sltu $a1, $a3, $a1
+; LA32-NEXT:    add.w $a1, $t0, $a1
+; LA32-NEXT:    add.w $a5, $a2, $a5
+; LA32-NEXT:    sltu $a2, $a5, $a2
+; LA32-NEXT:    add.w $a4, $a7, $a4
+; LA32-NEXT:    add.w $a4, $a4, $a2
+; LA32-NEXT:    sltu $a6, $a4, $a7
+; LA32-NEXT:    xor $a7, $a4, $a7
+; LA32-NEXT:    sltui $a7, $a7, 1
+; LA32-NEXT:    masknez $a6, $a6, $a7
+; LA32-NEXT:    maskeqz $a2, $a2, $a7
+; LA32-NEXT:    or $a2, $a2, $a6
+; LA32-NEXT:    add.w $a2, $a3, $a2
+; LA32-NEXT:    sltu $a3, $a2, $a3
+; LA32-NEXT:    add.w $a1, $a1, $a3
+; LA32-NEXT:    st.w $a5, $a0, 0
+; LA32-NEXT:    st.w $a4, $a0, 4
+; LA32-NEXT:    st.w $a2, $a0, 8
+; LA32-NEXT:    st.w $a1, $a0, 12
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: vhaddw_qu_du_load_result_add_gpr:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    ld.d $a1, $a1, 8
+; LA64-NEXT:    ld.d $a2, $a2, 0
+; LA64-NEXT:    add.d $a2, $a1, $a2
+; LA64-NEXT:    sltu $a1, $a2, $a1
+; LA64-NEXT:    add.d $a3, $a2, $a3
+; LA64-NEXT:    sltu $a2, $a3, $a2
+; LA64-NEXT:    add.d $a1, $a1, $a4
+; LA64-NEXT:    add.d $a1, $a1, $a2
+; LA64-NEXT:    st.d $a3, $a0, 0
+; LA64-NEXT:    st.d $a1, $a0, 8
+; LA64-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  %t = add <1 x i128> %s, %c
+  store <1 x i128> %t, ptr %r
+  ret void
+}
+
+;; The result is extracted to a GPR, use scalar loads.
+define i64 @vhaddw_qu_du_load_extract(ptr %pa, ptr %pb) nounwind {
+; LA32-LABEL: vhaddw_qu_du_load_extract:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    vld $vr0, $a0, 0
+; LA32-NEXT:    vld $vr1, $a1, 0
+; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
+; LA32-NEXT:    vpickve2gr.w $a1, $vr0, 3
+; LA32-NEXT:    movfr2gr.s $a2, $fa1
+; LA32-NEXT:    movfrh2gr.s $a3, $fa1
+; LA32-NEXT:    add.w $a3, $a1, $a3
+; LA32-NEXT:    add.w $a2, $a0, $a2
+; LA32-NEXT:    sltu $a0, $a2, $a0
+; LA32-NEXT:    add.w $a2, $a3, $a0
+; LA32-NEXT:    sltu $a3, $a2, $a1
+; LA32-NEXT:    xor $a1, $a2, $a1
+; LA32-NEXT:    sltui $a1, $a1, 1
+; LA32-NEXT:    masknez $a2, $a3, $a1
+; LA32-NEXT:    maskeqz $a0, $a0, $a1
+; LA32-NEXT:    or $a0, $a0, $a2
+; LA32-NEXT:    move $a1, $zero
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: vhaddw_qu_du_load_extract:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    ld.d $a0, $a0, 8
+; LA64-NEXT:    ld.d $a1, $a1, 0
+; LA64-NEXT:    add.d $a1, $a0, $a1
+; LA64-NEXT:    sltu $a0, $a1, $a0
+; LA64-NEXT:    ret
+entry:
+  %a = load <2 x i64>, ptr %pa
+  %b = load <2 x i64>, ptr %pb
+  %a1 = bitcast <2 x i64> %a to <1 x i128>
+  %b1 = bitcast <2 x i64> %b to <1 x i128>
+  %x = lshr <1 x i128> %a1, splat (i128 64)
+  %y = and <1 x i128> %b1, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  %v = bitcast <1 x i128> %s to <2 x i64>
+  %e = extractelement <2 x i64> %v, i64 1
+  ret i64 %e
+}
+
+;; The chain is longer than the number of operations checked at once.
+define void @vhaddw_qu_du_vadd_q_long_chain(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_vadd_q_long_chain:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %s1 = add <1 x i128> %a, %b
+  %s2 = add <1 x i128> %s1, %b
+  %s3 = add <1 x i128> %s2, %b
+  %s4 = add <1 x i128> %s3, %b
+  %s5 = add <1 x i128> %s4, %b
+  %s6 = add <1 x i128> %s5, %b
+  %s7 = add <1 x i128> %s6, %b
+  %s8 = add <1 x i128> %s7, %b
+  %x = lshr <1 x i128> %s8, splat (i128 64)
+  %y = and <1 x i128> %s8, splat (i128 18446744073709551615)
+  %s9 = add <1 x i128> %x, %y
+  store <1 x i128> %s9, ptr %r
+  ret void
+}
+
+define void @vhsubw_q_d_vadd_q_long_chain(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhsubw_q_d_vadd_q_long_chain:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.q.d $vr0, $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %s1 = add <1 x i128> %a, %b
+  %s2 = add <1 x i128> %s1, %b
+  %s3 = add <1 x i128> %s2, %b
+  %s4 = add <1 x i128> %s3, %b
+  %s5 = add <1 x i128> %s4, %b
+  %s6 = add <1 x i128> %s5, %b
+  %s7 = add <1 x i128> %s6, %b
+  %s8 = add <1 x i128> %s7, %b
+  %x = ashr <1 x i128> %s8, splat (i128 64)
+  %l = shl <1 x i128> %s8, splat (i128 64)
+  %y = ashr <1 x i128> %l, splat (i128 64)
+  %s9 = sub <1 x i128> %x, %y
+  store <1 x i128> %s9, ptr %r
+  ret void
+}
+
+;; The result is added to the result of an add done in GPRs.
+define void @vhaddw_qu_du_load_add_gpr_add(ptr %r, ptr %pa, ptr %pb, <1 x i128> %c, <1 x i128> %d) nounwind {
+; LA32-LABEL: vhaddw_qu_du_load_add_gpr_add:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    ld.w $a5, $a4, 12
+; LA32-NEXT:    ld.w $a6, $a3, 12
+; LA32-NEXT:    ld.w $a7, $a4, 8
+; LA32-NEXT:    ld.w $t0, $a3, 8
+; LA32-NEXT:    ld.w $t1, $a4, 0
+; LA32-NEXT:    ld.w $t2, $a3, 0
+; LA32-NEXT:    ld.w $t3, $a1, 8
+; LA32-NEXT:    ld.w $a1, $a1, 12
+; LA32-NEXT:    ld.w $t4, $a2, 4
+; LA32-NEXT:    ld.w $a2, $a2, 0
+; LA32-NEXT:    ld.w $a4, $a4, 4
+; LA32-NEXT:    ld.w $a3, $a3, 4
+; LA32-NEXT:    add.w $t4, $a1, $t4
+; LA32-NEXT:    add.w $a2, $t3, $a2
+; LA32-NEXT:    sltu $t3, $a2, $t3
+; LA32-NEXT:    add.w $t4, $t4, $t3
+; LA32-NEXT:    sltu $t5, $t4, $a1
+; LA32-NEXT:    xor $a1, $t4, $a1
+; LA32-NEXT:    sltui $a1, $a1, 1
+; LA32-NEXT:    masknez $t5, $t5, $a1
+; LA32-NEXT:    maskeqz $a1, $t3, $a1
+; LA32-NEXT:    or $a1, $a1, $t5
+; LA32-NEXT:    add.w $a4, $a3, $a4
+; LA32-NEXT:    add.w $t1, $t2, $t1
+; LA32-NEXT:    sltu $t2, $t1, $t2
+; LA32-NEXT:    add.w $a4, $a4, $t2
+; LA32-NEXT:    sltu $t3, $a4, $a3
+; LA32-NEXT:    xor $a3, $a4, $a3
+; LA32-NEXT:    sltui $a3, $a3, 1
+; LA32-NEXT:    masknez $t3, $t3, $a3
+; LA32-NEXT:    maskeqz $a3, $t2, $a3
+; LA32-NEXT:    or $a3, $a3, $t3
+; LA32-NEXT:    add.w $a7, $t0, $a7
+; LA32-NEXT:    add.w $a3, $a7, $a3
+; LA32-NEXT:    sltu $t2, $a3, $a7
+; LA32-NEXT:    add.w $a5, $a6, $a5
+; LA32-NEXT:    sltu $a6, $a7, $t0
+; LA32-NEXT:    add.w $a5, $a5, $a6
+; LA32-NEXT:    add.w $a5, $a5, $t2
+; LA32-NEXT:    add.w $a4, $t4, $a4
+; LA32-NEXT:    add.w $a6, $a2, $t1
+; LA32-NEXT:    sltu $a2, $a6, $a2
+; LA32-NEXT:    add.w $a4, $a4, $a2
+; LA32-NEXT:    sltu $a7, $a4, $t4
+; LA32-NEXT:    xor $t0, $a4, $t4
+; LA32-NEXT:    sltui $t0, $t0, 1
+; LA32-NEXT:    masknez $a7, $a7, $t0
+; LA32-NEXT:    maskeqz $a2, $a2, $t0
+; LA32-NEXT:    or $a2, $a2, $a7
+; LA32-NEXT:    add.w $a3, $a1, $a3
+; LA32-NEXT:    add.w $a2, $a3, $a2
+; LA32-NEXT:    sltu $a7, $a2, $a3
+; LA32-NEXT:    sltu $a1, $a3, $a1
+; LA32-NEXT:    add.w $a1, $a5, $a1
+; LA32-NEXT:    add.w $a1, $a1, $a7
+; LA32-NEXT:    st.w $a6, $a0, 0
+; LA32-NEXT:    st.w $a4, $a0, 4
+; LA32-NEXT:    st.w $a2, $a0, 8
+; LA32-NEXT:    st.w $a1, $a0, 12
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: vhaddw_qu_du_load_add_gpr_add:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    ld.d $a1, $a1, 8
+; LA64-NEXT:    ld.d $a2, $a2, 0
+; LA64-NEXT:    add.d $a2, $a1, $a2
+; LA64-NEXT:    sltu $a1, $a2, $a1
+; LA64-NEXT:    add.d $a4, $a4, $a6
+; LA64-NEXT:    add.d $a5, $a3, $a5
+; LA64-NEXT:    sltu $a3, $a5, $a3
+; LA64-NEXT:    add.d $a3, $a4, $a3
+; LA64-NEXT:    add.d $a4, $a2, $a5
+; LA64-NEXT:    sltu $a2, $a4, $a2
+; LA64-NEXT:    add.d $a1, $a1, $a3
+; LA64-NEXT:    add.d $a1, $a1, $a2
+; LA64-NEXT:    st.d $a4, $a0, 0
+; LA64-NEXT:    st.d $a1, $a0, 8
+; LA64-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = add <1 x i128> %x, %y
+  %e = add <1 x i128> %c, %d
+  %t = add <1 x i128> %s, %e
+  store <1 x i128> %t, ptr %r
+  ret void
+}
+
+; Like the long chains above, but the elements are extended with sext/zext.
+define void @vhaddw_qu_du_vadd_q_long_chain_zext(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_vadd_q_long_chain_zext:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vadd.q $vr2, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr3, $vr2, $vr2
+; CHECK-NEXT:    vadd.q $vr1, $vr1, $vr3
+; CHECK-NEXT:    vadd.q $vr1, $vr2, $vr1
+; CHECK-NEXT:    vadd.q $vr1, $vr2, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr1, $vr0
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %s1 = add <1 x i128> %a, %b
+  %s2 = add <1 x i128> %s1, %b
+  %s3 = add <1 x i128> %s2, %a
+  %s4 = add <1 x i128> %s3, %b
+  %s5 = add <1 x i128> %s4, %a
+  %s6 = add <1 x i128> %s5, %b
+  %s7 = add <1 x i128> %s6, %a
+  %s8 = add <1 x i128> %s7, %b
+  %s9 = add <1 x i128> %s8, %a
+  %v = bitcast <1 x i128> %s9 to <2 x i64>
+  %odd = shufflevector <2 x i64> %v, <2 x i64> poison, <1 x i32> <i32 1>
+  %even = shufflevector <2 x i64> %v, <2 x i64> poison, <1 x i32> <i32 0>
+  %hi = zext <1 x i64> %odd to <1 x i128>
+  %lo = zext <1 x i64> %even to <1 x i128>
+  %x = add <1 x i128> %hi, %lo
+  store <1 x i128> %x, ptr %r
+  ret void
+}
+
+define void @vhaddw_q_d_vadd_q_long_chain_sext(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhaddw_q_d_vadd_q_long_chain_sext:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vadd.q $vr2, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr3, $vr2, $vr2
+; CHECK-NEXT:    vadd.q $vr1, $vr1, $vr3
+; CHECK-NEXT:    vadd.q $vr1, $vr2, $vr1
+; CHECK-NEXT:    vadd.q $vr1, $vr2, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr1, $vr0
+; CHECK-NEXT:    vhaddw.q.d $vr0, $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %s1 = add <1 x i128> %a, %b
+  %s2 = add <1 x i128> %s1, %b
+  %s3 = add <1 x i128> %s2, %a
+  %s4 = add <1 x i128> %s3, %b
+  %s5 = add <1 x i128> %s4, %a
+  %s6 = add <1 x i128> %s5, %b
+  %s7 = add <1 x i128> %s6, %a
+  %s8 = add <1 x i128> %s7, %b
+  %s9 = add <1 x i128> %s8, %a
+  %v = bitcast <1 x i128> %s9 to <2 x i64>
+  %odd = shufflevector <2 x i64> %v, <2 x i64> poison, <1 x i32> <i32 1>
+  %even = shufflevector <2 x i64> %v, <2 x i64> poison, <1 x i32> <i32 0>
+  %hi = sext <1 x i64> %odd to <1 x i128>
+  %lo = sext <1 x i64> %even to <1 x i128>
+  %x = add <1 x i128> %hi, %lo
+  store <1 x i128> %x, ptr %r
+  ret void
+}
+
+; InstCombine freezes the source if it is used more than once.
+define void @vhaddw_qu_du_freeze(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_freeze:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %s = add <1 x i128> %a, %b
+  %f = freeze <1 x i128> %s
+  %hi = lshr <1 x i128> %f, splat (i128 64)
+  %lo = and <1 x i128> %f, splat (i128 18446744073709551615)
+  %x = add <1 x i128> %hi, %lo
+  store <1 x i128> %x, ptr %r
+  ret void
+}
+
+define void @vhsubw_qu_du_freeze(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhsubw_qu_du_freeze:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vadd.q $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.qu.du $vr0, $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %s = add <1 x i128> %a, %b
+  %f = freeze <1 x i128> %s
+  %hi = lshr <1 x i128> %f, splat (i128 64)
+  %lo = and <1 x i128> %f, splat (i128 18446744073709551615)
+  %x = sub <1 x i128> %hi, %lo
+  store <1 x i128> %x, ptr %r
+  ret void
+}
+
+define void @vhaddw_qu_du_freeze_long_chain(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_freeze_long_chain:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vadd.q $vr2, $vr0, $vr1
+; CHECK-NEXT:    vadd.q $vr3, $vr2, $vr2
+; CHECK-NEXT:    vadd.q $vr1, $vr1, $vr3
+; CHECK-NEXT:    vadd.q $vr1, $vr2, $vr1
+; CHECK-NEXT:    vadd.q $vr1, $vr2, $vr1
+; CHECK-NEXT:    vadd.q $vr0, $vr1, $vr0
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %s1 = add <1 x i128> %a, %b
+  %s2 = add <1 x i128> %s1, %b
+  %s3 = add <1 x i128> %s2, %a
+  %s4 = add <1 x i128> %s3, %b
+  %s5 = add <1 x i128> %s4, %a
+  %s6 = add <1 x i128> %s5, %b
+  %s7 = add <1 x i128> %s6, %a
+  %s8 = add <1 x i128> %s7, %b
+  %s9 = add <1 x i128> %s8, %a
+  %f = freeze <1 x i128> %s9
+  %hi = lshr <1 x i128> %f, splat (i128 64)
+  %lo = and <1 x i128> %f, splat (i128 18446744073709551615)
+  %x = add <1 x i128> %hi, %lo
+  store <1 x i128> %x, ptr %r
+  ret void
+}
+
+define void @vhaddw_qu_du_freeze_load(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_freeze_load:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %fa = freeze <1 x i128> %a
+  %fb = freeze <1 x i128> %b
+  %hi = lshr <1 x i128> %fa, splat (i128 64)
+  %lo = and <1 x i128> %fb, splat (i128 18446744073709551615)
+  %x = add <1 x i128> %hi, %lo
+  store <1 x i128> %x, ptr %r
+  ret void
+}
+
+; All users of the freeze must see the same value.
+define void @vhaddw_qu_du_freeze_load_shared(ptr %r, ptr %pa, ptr %pb, ptr %q) nounwind {
+; CHECK-LABEL: vhaddw_qu_du_freeze_load_shared:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vadd.q $vr1, $vr0, $vr1
+; CHECK-NEXT:    vhaddw.qu.du $vr0, $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    vst $vr1, $a3, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %f = freeze <1 x i128> %a
+  %hi = lshr <1 x i128> %f, splat (i128 64)
+  %lo = and <1 x i128> %f, splat (i128 18446744073709551615)
+  %y = add <1 x i128> %f, %b
+  %x = add <1 x i128> %hi, %lo
+  store <1 x i128> %x, ptr %r
+  store <1 x i128> %y, ptr %q
+  ret void
+}
+
+; The mask repeats every 192 bits, but it is not a splat of an i128 element.
+define void @vhaddw_qu_du_v3i128_not_splat(ptr %r, ptr %pa, ptr %pb) nounwind {
+; LA32-LABEL: vhaddw_qu_du_v3i128_not_splat:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    ld.w $a3, $a1, 44
+; LA32-NEXT:    ld.w $a4, $a1, 8
+; LA32-NEXT:    ld.w $a5, $a1, 12
+; LA32-NEXT:    ld.w $a6, $a1, 24
+; LA32-NEXT:    ld.w $a7, $a1, 28
+; LA32-NEXT:    ld.w $t0, $a2, 44
+; LA32-NEXT:    ld.w $t1, $a2, 40
+; LA32-NEXT:    ld.w $t2, $a2, 0
+; LA32-NEXT:    ld.w $t3, $a2, 4
+; LA32-NEXT:    ld.w $t4, $a2, 20
+; LA32-NEXT:    ld.w $t5, $a2, 16
+; LA32-NEXT:    ld.w $t6, $a2, 28
+; LA32-NEXT:    ld.w $a2, $a2, 24
+; LA32-NEXT:    add.w $t4, $a7, $t4
+; LA32-NEXT:    add.w $t5, $a6, $t5
+; LA32-NEXT:    sltu $a6, $t5, $a6
+; LA32-NEXT:    add.w $t4, $t4, $a6
+; LA32-NEXT:    sltu $t7, $t4, $a7
+; LA32-NEXT:    xor $a7, $t4, $a7
+; LA32-NEXT:    sltui $a7, $a7, 1
+; LA32-NEXT:    masknez $t7, $t7, $a7
+; LA32-NEXT:    maskeqz $a6, $a6, $a7
+; LA32-NEXT:    or $a6, $a6, $t7
+; LA32-NEXT:    add.w $a6, $a2, $a6
+; LA32-NEXT:    sltu $a2, $a6, $a2
+; LA32-NEXT:    add.w $a2, $t6, $a2
+; LA32-NEXT:    add.w $a7, $a5, $t3
+; LA32-NEXT:    add.w $t2, $a4, $t2
+; LA32-NEXT:    sltu $a4, $t2, $a4
+; LA32-NEXT:    add.w $a7, $a7, $a4
+; LA32-NEXT:    sltu $t3, $a7, $a5
+; LA32-NEXT:    xor $a5, $a7, $a5
+; LA32-NEXT:    sltui $a5, $a5, 1
+; LA32-NEXT:    fld.s $fa0, $a1, 40
+; LA32-NEXT:    masknez $a1, $t3, $a5
+; LA32-NEXT:    maskeqz $a4, $a4, $a5
+; LA32-NEXT:    or $a1, $a4, $a1
+; LA32-NEXT:    vinsgr2vr.w $vr0, $a3, 1
+; LA32-NEXT:    vinsgr2vr.w $vr0, $t1, 2
+; LA32-NEXT:    vinsgr2vr.w $vr0, $t0, 3
+; LA32-NEXT:    vst $vr0, $a0, 32
+; LA32-NEXT:    vrepli.b $vr0, 0
+; LA32-NEXT:    vinsgr2vr.w $vr0, $t2, 0
+; LA32-NEXT:    vinsgr2vr.w $vr0, $a7, 1
+; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 2
+; LA32-NEXT:    vst $vr0, $a0, 0
+; LA32-NEXT:    vinsgr2vr.w $vr0, $t5, 0
+; LA32-NEXT:    vinsgr2vr.w $vr0, $t4, 1
+; LA32-NEXT:    vinsgr2vr.w $vr0, $a6, 2
+; LA32-NEXT:    vinsgr2vr.w $vr0, $a2, 3
+; LA32-NEXT:    vst $vr0, $a0, 16
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: vhaddw_qu_du_v3i128_not_splat:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    ld.d $a3, $a1, 8
+; LA64-NEXT:    ld.d $a4, $a1, 24
+; LA64-NEXT:    ld.d $a5, $a2, 16
+; LA64-NEXT:    ld.d $a6, $a2, 40
+; LA64-NEXT:    ld.d $a7, $a2, 0
+; LA64-NEXT:    ld.d $a2, $a2, 24
+; LA64-NEXT:    add.d $a5, $a4, $a5
+; LA64-NEXT:    sltu $a4, $a5, $a4
+; LA64-NEXT:    fld.d $fa0, $a1, 40
+; LA64-NEXT:    add.d $a1, $a2, $a4
+; LA64-NEXT:    add.d $a2, $a3, $a7
+; LA64-NEXT:    sltu $a3, $a2, $a3
+; LA64-NEXT:    vinsgr2vr.d $vr0, $a6, 1
+; LA64-NEXT:    vst $vr0, $a0, 32
+; LA64-NEXT:    vinsgr2vr.d $vr0, $a2, 0
+; LA64-NEXT:    vinsgr2vr.d $vr0, $a3, 1
+; LA64-NEXT:    vst $vr0, $a0, 0
+; LA64-NEXT:    vinsgr2vr.d $vr0, $a5, 0
+; LA64-NEXT:    vinsgr2vr.d $vr0, $a1, 1
+; LA64-NEXT:    vst $vr0, $a0, 16
+; LA64-NEXT:    ret
+entry:
+  %a = load <3 x i128>, ptr %pa
+  %b = load <3 x i128>, ptr %pb
+  %x = lshr <3 x i128> %a, splat (i128 64)
+  %y = and <3 x i128> %b, <i128 18446744073709551615, i128 -1, i128 -18446744073709551616>
+  %s = add <3 x i128> %x, %y
+  store <3 x i128> %s, ptr %r
   ret void
 }

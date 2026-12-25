@@ -41,16 +41,16 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializeM68kTarget() {
   initializeGlobalISel(*PR);
   initializeM68kAsmPrinterPass(*PR);
   initializeM68kDAGToDAGISelLegacyPass(*PR);
-  initializeM68kExpandPseudoPass(*PR);
-  initializeM68kGlobalBaseRegPass(*PR);
-  initializeM68kCollapseMOVEMPass(*PR);
+  initializeM68kExpandPseudoLegacyPass(*PR);
+  initializeM68kGlobalBaseRegLegacyPass(*PR);
+  initializeM68kCollapseMOVEMLegacyPass(*PR);
 }
 
 namespace {
 
-Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
-  // If not defined we default to static
-  return RM.value_or(Reloc::Static);
+Reloc::Model getEffectiveRelocModel(const Triple &TT,
+                                    std::optional<Reloc::Model> RM) {
+  return RM ? *RM : TT.getDefaultRelocModel();
 }
 
 CodeModel::Model getEffectiveCodeModel(std::optional<CodeModel::Model> CM,
@@ -71,7 +71,7 @@ M68kTargetMachine::M68kTargetMachine(const Target &T, const Triple &TT,
                                      std::optional<CodeModel::Model> CM,
                                      CodeGenOptLevel OL, bool JIT)
     : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options,
-                               getEffectiveRelocModel(RM),
+                               getEffectiveRelocModel(TT, RM),
                                ::getEffectiveCodeModel(CM, JIT), OL),
       CLOpts(cl::LibraryOptionsContext::get<M68kOptions>(
           Options.MCOptions.LibraryOptions)),
@@ -84,15 +84,26 @@ M68kTargetMachine::~M68kTargetMachine() {}
 
 const M68kSubtarget *
 M68kTargetMachine::getSubtargetImpl(const Function &F) const {
-  Attribute CPUAttr = F.getFnAttribute("target-cpu");
-  Attribute FSAttr = F.getFnAttribute("target-features");
+  AttributeSet FnAttrs = F.getAttributes().getFnAttrs();
+  const Module *M = F.getParent();
+  if (const M68kSubtarget *ST = LastSubtarget.lookup(FnAttrs, M))
+    return ST;
 
-  auto CPU = CPUAttr.isValid() ? CPUAttr.getValueAsString().str() : TargetCPU;
-  auto FS = FSAttr.isValid() ? FSAttr.getValueAsString().str() : TargetFS;
+  SubtargetAttrs Attrs;
+  Attrs.CPU = FnAttrs.getAttribute("target-cpu");
+  Attrs.FS = FnAttrs.getAttribute("target-features");
+
+  if (const M68kSubtarget *ST = LastSubtarget.lookup(FnAttrs, M, Attrs))
+    return ST;
+
+  auto CPU =
+      Attrs.CPU.isValid() ? Attrs.CPU.getValueAsString().str() : TargetCPU;
+  auto FS = Attrs.FS.isValid() ? Attrs.FS.getValueAsString().str() : TargetFS;
 
   auto &I = SubtargetMap[CPU + FS];
   if (!I)
     I = std::make_unique<M68kSubtarget>(TargetTriple, CPU, FS, *this);
+  LastSubtarget.set(FnAttrs, M, Attrs, I.get());
   return I.get();
 }
 
@@ -142,8 +153,8 @@ void M68kPassConfig::addIRPasses() {
 
 bool M68kPassConfig::addInstSelector() {
   // Install an instruction selector.
-  addPass(createM68kISelDag(getM68kTargetMachine()));
-  addPass(createM68kGlobalBaseRegPass());
+  addPass(createM68kISelDagLegacyPass(getM68kTargetMachine()));
+  addPass(createM68kGlobalBaseRegLegacyPass());
   return false;
 }
 
@@ -167,8 +178,10 @@ bool M68kPassConfig::addGlobalInstructionSelect() {
   return false;
 }
 
-void M68kPassConfig::addPreSched2() { addPass(createM68kExpandPseudoPass()); }
+void M68kPassConfig::addPreSched2() {
+  addPass(createM68kExpandPseudoLegacyPass());
+}
 
 void M68kPassConfig::addPreEmitPass() {
-  addPass(createM68kCollapseMOVEMPass());
+  addPass(createM68kCollapseMOVEMLegacyPass());
 }

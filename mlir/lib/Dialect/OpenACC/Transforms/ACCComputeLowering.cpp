@@ -63,12 +63,8 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCCOMPUTELOWERING
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-compute-lowering"
 
@@ -257,6 +253,21 @@ static ChunkSizeAttr getChunkSizeFromStatic(LoopOp loopOp,
   return ChunkSizeAttr::get(loopOp->getContext(), chunkSize.value_or(-1));
 }
 
+/// Record the `static` and `unroll` schedules of \p loopOp on \p op, the loop
+/// it was converted to.
+static void setScheduleAttrs(Operation *op, LoopOp loopOp,
+                             DeviceType deviceType) {
+  if (ChunkSizeAttr chunkSize = getChunkSizeFromStatic(loopOp, deviceType))
+    setChunkSizeAttr(op, chunkSize);
+  DeviceType loopDeviceType = getGangWorkerVectorDeviceType(loopOp, deviceType);
+  if (std::optional<int64_t> chunkSize =
+          loopOp.getVectorStaticValue(loopDeviceType))
+    setVectorChunkSizeAttr(op, *chunkSize);
+  if (std::optional<int64_t> factor =
+          loopOp.getVectorUnrollValue(loopDeviceType))
+    setVectorUnrollAttr(op, *factor);
+}
+
 /// Build `acc.compute_region` launch operands: one sequential `acc.par_width`
 /// for `acc.serial`, for `acc.parallel` / `acc.kernels` when every num_gangs
 /// operand and num_workers / vector_length are the constant 1, and otherwise
@@ -393,9 +404,7 @@ public:
         auto parDimsAttr =
             GPUParallelDimsAttr::get(loopOp->getContext(), parDims);
         setParDimsAttr(forOp, parDimsAttr);
-        if (ChunkSizeAttr chunkSize =
-                getChunkSizeFromStatic(loopOp, deviceType))
-          setChunkSizeAttr(forOp, chunkSize);
+        setScheduleAttrs(forOp, loopOp, deviceType);
       }
       rewriter.replaceOp(loopOp, forOp);
     } else if (!isOpInComputeRegion(loopOp) &&
@@ -421,9 +430,7 @@ public:
         auto parDimsAttr =
             GPUParallelDimsAttr::get(loopOp->getContext(), parDims);
         setParDimsAttr(parallelOp, parDimsAttr);
-        if (ChunkSizeAttr chunkSize =
-                getChunkSizeFromStatic(loopOp, deviceType))
-          setChunkSizeAttr(parallelOp, chunkSize);
+        setScheduleAttrs(parallelOp, loopOp, deviceType);
       }
       rewriter.replaceOp(loopOp, parallelOp);
     }
@@ -458,10 +465,14 @@ public:
     SetVector<Value> liveInValues;
     getUsedValuesDefinedAbove(region, region, liveInValues);
     materializeConstantLiveInsIntoRegion(region, liveInValues, rewriter);
+    ParMapping parMapping = std::is_same_v<ComputeConstructT, KernelsOp>
+                                ? ParMapping::descriptive
+                                : ParMapping::prescriptive;
     IRMapping mapping;
     auto computeRegion = buildComputeRegion(
         computeOp->getLoc(), launchArgs, liveInValues.getArrayRef(),
-        ComputeConstructT::getOperationName(), region, rewriter, mapping);
+        ComputeConstructT::getOperationName(), parMapping, region, rewriter,
+        mapping);
     if (!computeRegion) {
       rewriter.eraseOp(kernelEnv);
       return failure();
@@ -491,7 +502,7 @@ public:
   }
 
   void runOnOperation() override {
-    auto op = getOperation();
+    FunctionOpInterface op = getOperation();
     auto *context = op.getContext();
 
     DefaultACCToGPUMappingPolicy policy;

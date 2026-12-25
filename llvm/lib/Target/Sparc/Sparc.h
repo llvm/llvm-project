@@ -16,6 +16,7 @@
 
 #include "MCTargetDesc/SparcMCTargetDesc.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/PassManager.h"
@@ -23,10 +24,7 @@
 #include "llvm/Target/TargetMachine.h"
 
 namespace llvm {
-class AsmPrinter;
 class FunctionPass;
-class MCInst;
-class MachineInstr;
 class PassRegistry;
 class SparcTargetMachine;
 
@@ -51,26 +49,31 @@ public:
 
 FunctionPass *createSparcDelaySlotFillerLegacyPass();
 
-class SparcInsertNOPLoadPass
-    : public RequiredPassInfoMixin<SparcInsertNOPLoadPass> {
+class SparcFPWARRenamePass
+    : public OptionalPassInfoMixin<SparcFPWARRenamePass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs().setTracksLiveness();
+  }
 };
 
-class SparcDetectRoundChangePass
-    : public RequiredPassInfoMixin<SparcDetectRoundChangePass> {
+FunctionPass *createSparcFPWARRenameLegacyPass();
+
+class SparcLeon5LoopAlignPass
+    : public OptionalPassInfoMixin<SparcLeon5LoopAlignPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
-class SparcFixAllFDIVSQRTPass
-    : public RequiredPassInfoMixin<SparcFixAllFDIVSQRTPass> {
-public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
-};
+FunctionPass *createSparcLeon5LoopAlignLegacyPass();
 
 class SparcErrataWorkaroundPass
     : public RequiredPassInfoMixin<SparcErrataWorkaroundPass> {
@@ -82,6 +85,8 @@ public:
 void initializeSparcAsmPrinterPass(PassRegistry &);
 void initializeSparcDAGToDAGISelLegacyPass(PassRegistry &);
 void initializeSparcErrataWorkaroundLegacyPass(PassRegistry &);
+void initializeSparcFPWARRenameLegacyPass(PassRegistry &);
+void initializeSparcLeon5LoopAlignLegacyPass(PassRegistry &);
 } // namespace llvm
 
 namespace llvm {

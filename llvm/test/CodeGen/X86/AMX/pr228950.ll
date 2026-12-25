@@ -22,8 +22,8 @@ define void @insert_at_block_start_debug(i16 %r, i16 %c, i1 %cond, ptr %p, ptr %
 ; CHECK-NEXT:    movb %al, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    tilezero %tmm0
-; CHECK-NEXT:    movl $64, %ecx
-; CHECK-NEXT:    tilestored %tmm0, (%r8,%rcx)
+; CHECK-NEXT:    movl $64, %eax
+; CHECK-NEXT:    tilestored %tmm0, (%r8,%rax)
 ; CHECK-NEXT:    tilerelease
 ; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq
@@ -72,8 +72,8 @@ define void @insert_at_block_start(i16 %r, i16 %c, i1 %cond, ptr %p, ptr %q) {
 ; CHECK-NEXT:    movb %al, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    tilezero %tmm0
-; CHECK-NEXT:    movl $64, %ecx
-; CHECK-NEXT:    tilestored %tmm0, (%r8,%rcx)
+; CHECK-NEXT:    movl $64, %eax
+; CHECK-NEXT:    tilestored %tmm0, (%r8,%rax)
 ; CHECK-NEXT:    tilerelease
 ; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq

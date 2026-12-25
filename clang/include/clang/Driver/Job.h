@@ -74,6 +74,10 @@ struct ResponseFileSupport {
   /// file.
   const char *ResponseFlag;
 
+  /// Whether the tool reads response files with Windows quoting rules, as
+  /// link.exe and lld-link do. Otherwise it reads GNU quoting rules.
+  bool WindowsQuoting = false;
+
   /// Returns a ResponseFileSupport indicating that response files are not
   /// supported.
   static constexpr ResponseFileSupport None() {
@@ -94,11 +98,11 @@ struct ResponseFileSupport {
     return {RF_Full, llvm::sys::WEM_CurrentCodePage, "@"};
   }
 
-  /// Returns a ResponseFileSupport indicating that response files are
-  /// supported, using the @file syntax. On windows, the file is written in the
-  /// UTF-16 encoding. On other OSes, no re-encoding occurs.
-  static constexpr ResponseFileSupport AtFileUTF16() {
-    return {RF_Full, llvm::sys::WEM_UTF16, "@"};
+  /// Returns a ResponseFileSupport for MSVC-style tools such as link.exe,
+  /// using the @file syntax and Windows quoting. On Windows, the file is
+  /// written in the UTF-16 encoding.
+  static constexpr ResponseFileSupport AtFileMSVC() {
+    return {RF_Full, llvm::sys::WEM_UTF16, "@", /*WindowsQuoting=*/true};
   }
 };
 
@@ -238,6 +242,8 @@ public:
 
   void replaceExecutable(const char *Exe) { Executable = Exe; }
 
+  void setWindowsQuoting(bool Value) { ResponseSupport.WindowsQuoting = Value; }
+
   const char *getExecutable() const { return Executable; }
 
   const llvm::opt::ArgStringList &getArguments() const { return Arguments; }
@@ -259,13 +265,7 @@ protected:
 
 /// Use the CC1 tool callback when available, to avoid creating a new process
 class CC1Command : public Command {
-  static bool CanRunAgain;
-
 public:
-  /// Whether this process can run cc1 again after crash recovery.
-  /// Embedding hosts must discard it if this returns false.
-  static bool canRunAgain();
-
   CC1Command(const Action &Source, const Tool &Creator,
              ResponseFileSupport ResponseSupport, const char *Executable,
              const llvm::opt::ArgStringList &Arguments,

@@ -15,14 +15,20 @@
 
 #include "ARMBaseInstrInfo.h"
 #include "ARMMachineFunctionInfo.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Support/MathExtras.h"
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 
 namespace llvm {
 
 struct BasicBlockInfo;
 using BBInfoVector = SmallVectorImpl<BasicBlockInfo>;
+
+inline Align getEmittedBlockAlignment(const MachineBasicBlock &MBB) {
+  return std::min(MBB.getAlignment(), Align(1ULL << 31));
+}
 
 /// UnknownPadding - Return the worst case padding that could result from
 /// unknown offset bits.  This does not include alignment padding caused by
@@ -30,7 +36,7 @@ using BBInfoVector = SmallVectorImpl<BasicBlockInfo>;
 ///
 /// @param Alignment alignment
 /// @param KnownBits Number of known low offset bits.
-inline unsigned UnknownPadding(Align Alignment, unsigned KnownBits) {
+inline uint64_t UnknownPadding(Align Alignment, unsigned KnownBits) {
   if (KnownBits < Log2(Alignment))
     return Alignment.value() - (1ull << KnownBits);
   return 0;
@@ -79,16 +85,17 @@ struct BasicBlockInfo {
     unsigned Bits = Unalign ? Unalign : KnownBits;
     // If the block size isn't a multiple of the known bits, assume the
     // worst case padding.
-    if (Size & ((1u << Bits) - 1))
+    if (Size & ((uint64_t(1) << Bits) - 1))
       Bits = llvm::countr_zero(Size);
     return Bits;
   }
 
   /// Compute the offset immediately following this block.  If Align is
   /// specified, return the offset the successor block will get if it has
-  /// this alignment.
-  unsigned postOffset(Align Alignment = Align(1)) const {
-    unsigned PO = Offset + Size;
+  /// this alignment. This is not truncated to the width of Offset, so an
+  /// offset which does not fit can be diagnosed.
+  uint64_t postOffset(Align Alignment = Align(1)) const {
+    uint64_t PO = uint64_t(Offset) + Size;
     const Align PA = std::max(PostAlign, Alignment);
     if (PA == Align(1))
       return PO;
@@ -107,12 +114,37 @@ struct BasicBlockInfo {
 };
 
 class ARMBasicBlockUtils {
+public:
+  /// A size, offset or alignment which is too large for the function layout
+  /// to be tracked in the 32-bit fields of BasicBlockInfo.
+  struct LayoutOverflow {
+    StringRef Resource;
+    uint64_t Value;
+    uint64_t Limit;
+  };
 
 private:
   MachineFunction &MF;
   bool isThumb = false;
   const ARMBaseInstrInfo *TII = nullptr;
   SmallVector<BasicBlockInfo, 8> BBInfo;
+
+  /// The first value computed that was out of range. Values computed after
+  /// this are derived from truncated offsets, so only the first is recorded.
+  std::optional<LayoutOverflow> Overflow;
+
+  void noteLimit(StringRef Resource, uint64_t Value, uint64_t Limit) {
+    if (Value > Limit && !Overflow)
+      Overflow = {Resource, Value, Limit};
+  }
+
+  void noteSize(uint64_t Size) {
+    noteLimit("basic block size", Size, UINT32_MAX);
+  }
+
+  void noteOffset(uint64_t Offset) {
+    noteLimit("basic block offset", Offset, UINT32_MAX);
+  }
 
 public:
   ARMBasicBlockUtils(MachineFunction &MF) : MF(MF) {
@@ -138,7 +170,10 @@ public:
   void adjustBBOffsetsAfter(MachineBasicBlock *MBB);
 
   void adjustBBSize(MachineBasicBlock *MBB, int Size) {
-    BBInfo[MBB->getNumber()].Size += Size;
+    BasicBlockInfo &BBI = BBInfo[MBB->getNumber()];
+    uint64_t NewSize = uint64_t(BBI.Size) + Size;
+    noteSize(NewSize);
+    BBI.Size = NewSize;
   }
 
   bool isBBInRange(MachineInstr *MI, MachineBasicBlock *DestBB,
@@ -148,7 +183,21 @@ public:
     BBInfo.insert(BBInfo.begin() + BBNum, BBI);
   }
 
-  void clear() { BBInfo.clear(); }
+  void clear() {
+    BBInfo.clear();
+    Overflow.reset();
+  }
+
+  /// Record the alignment of the function. An alignment which does not fit in
+  /// 32 bits cannot be laid out.
+  void noteAlignment(Align Alignment) {
+    noteLimit("alignment", Alignment.value(), uint64_t(1) << 31);
+  }
+
+  /// If the layout of the function did not fit in the 32-bit fields of
+  /// BasicBlockInfo, return the first value that was out of range. The stored
+  /// offsets are not meaningful in this case.
+  const std::optional<LayoutOverflow> &getOverflow() const { return Overflow; }
 
   BBInfoVector &getBBInfo() { return BBInfo; }
 

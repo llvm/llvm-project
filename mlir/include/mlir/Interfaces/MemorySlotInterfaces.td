@@ -110,7 +110,9 @@ def PromotableMemOpInterface : OpInterface<"PromotableMemOpInterface"> {
       (ins "const ::mlir::MemorySlot &":$slot)
     >,
     InterfaceMethod<[{
-        Gets whether this operation stores to the specified slot.
+        Gets whether this operation stores to the specified slot. Must only
+        return true if this operation or an operation nested in it holds a
+        blocking use of the slot.
 
         No IR mutation is allowed in this method.
       }],
@@ -183,6 +185,26 @@ def PromotableMemOpInterface : OpInterface<"PromotableMemOpInterface"> {
            "::mlir::OpBuilder &":$builder,
            "::mlir::Value":$reachingDefinition,
            "const ::mlir::DataLayout &":$dataLayout)
+    >,
+    InterfaceMethod<[{
+        Returns whether this operation owns the blocking uses of a single
+        wrapped `PromotableMemOpInterface` operation. If true, it must have one
+        single-block region containing only that operation and a terminator.
+        All blocking uses must belong to the wrapped operation, not this
+        operation or its terminator. Only a single level of nesting is
+        supported.
+
+        Promotion calls this operation's interface methods with the wrapped
+        operation's operands in `blockingUses`, without consulting
+        `PromotableRegionOpInterface` for its region. The builder inserts IR
+        outside the region, before or after this operation.
+
+        The results of this operation must not alias the slot.
+
+        No IR mutation is allowed in this method.
+      }],
+      "bool", "ownsWrappedBlockingUses", (ins), [{}],
+      /*defaultImplementation=*/[{ return false; }]
     >,
   ];
 }
@@ -390,8 +412,8 @@ def PromotableRegionOpInterface
 
         `setupPromotion` is allowed to mutate
         the operation in place, including its nested regions, but cannot
-        delete existing operations or modify successor-bearing terminators.
-        Other mutations are not allowed.
+        delete existing operations, move them to other blocks, or modify
+        successor-bearing terminators. Other mutations are not allowed.
 
         The `hasValueStores` flag indicates whether the regions contain
         `store`-like operations that write to the memory slot. This field can be

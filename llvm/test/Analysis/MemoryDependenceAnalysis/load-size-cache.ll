@@ -19,7 +19,8 @@ define i8 @f(i1 %arg0, i1 %arg1, i1 %arg2) {
 ; CHECK:       [[BB5]]:
 ; CHECK-NEXT:    br i1 [[ARG1]], label %[[BB7:.*]], label %[[BB6:.*]]
 ; CHECK:       [[BB6]]:
-; CHECK-NEXT:    call void @use(i64 undef)
+; CHECK-NEXT:    [[LOAD:%.*]] = load i64, ptr [[CALL]], align 4
+; CHECK-NEXT:    call void @use(i64 [[LOAD]])
 ; CHECK-NEXT:    br label %[[BB9:.*]]
 ; CHECK:       [[BB7]]:
 ; CHECK-NEXT:    [[LOAD8:%.*]] = load i8, ptr [[CALL]], align 4
@@ -63,5 +64,5 @@ bb9:
   ret i8 %phi10
 }
 
-declare ptr @_Znwm(i64)
+declare ptr @_Znwm(i64) allockind("alloc,uninitialized") allocsize(0)
 declare void @use(i64)

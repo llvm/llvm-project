@@ -417,7 +417,7 @@ TEST_F(OpenMPContextTest, ScoringMatchAnyWithoutMatchingConstructs) {
 TEST_F(OpenMPContextTest, ScoringInvalidProperty) {
   OMPContext Context(false, Triple("x86_64-unknown-linux"), Triple(), -1);
   VariantMatchInfo Unknown;
-  Unknown.addTrait(TraitProperty::invalid, "bogus_vendor");
+  Unknown.addUnknownTrait(TraitSelector::implementation_vendor);
   EXPECT_FALSE(isVariantApplicableInContext(Unknown, Context));
   Unknown.addTrait(TraitProperty::implementation_extension_match_none, "");
   EXPECT_TRUE(isVariantApplicableInContext(Unknown, Context));
@@ -432,6 +432,35 @@ TEST_F(OpenMPContextTest, ScoringInvalidProperty) {
   APInt Score(64, 1);
   Candidates[1].addTrait(TraitProperty::user_condition_true, "", &Score);
   EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 1);
+
+  // A selector with only unknown properties keeps its score: 1 + 2 beats 1 + 1.
+  APInt UnknownScore(64, 2);
+  Candidates[0] = VariantMatchInfo();
+  Candidates[0].addUnknownTrait(TraitSelector::implementation_vendor,
+                                &UnknownScore);
+  Candidates[0].addTrait(TraitProperty::implementation_extension_match_none,
+                         "");
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
+}
+
+TEST_F(OpenMPContextTest, ScoringUnknownDeviceProperties) {
+  OMPContext Context(false, Triple("x86_64-unknown-linux"), Triple(), -1);
+  Context.addTrait(TraitProperty::construct_parallel_parallel);
+  // With one enclosing construct, kind is worth 2 and arch 4, matched or not.
+  for (auto [Selector, Weight] : {std::pair(TraitSelector::device_kind, 2u),
+                                  std::pair(TraitSelector::device_arch, 4u)}) {
+    SCOPED_TRACE(unsigned(Selector));
+    VariantMatchInfo Unknown, Scored;
+    Unknown.addUnknownTrait(Selector);
+    Unknown.addTrait(TraitProperty::implementation_extension_match_none, "");
+    APInt Score(64, Weight - 1);
+    Scored.addTrait(TraitProperty::user_condition_true, "", &Score);
+    SmallVector<VariantMatchInfo, 2> Candidates{Scored, Unknown};
+    EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 1);
+    Score = APInt(64, Weight);
+    Candidates[0].addTrait(TraitProperty::user_condition_true, "", &Score);
+    EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
+  }
 }
 
 TEST_F(OpenMPContextTest, ScoringUserScoreOncePerSelector) {
@@ -447,6 +476,14 @@ TEST_F(OpenMPContextTest, ScoringUserScoreOncePerSelector) {
 
   // The vendor score counts once: 1 + 10 loses to 1 + 11.
   SmallVector<VariantMatchInfo, 2> Candidates{TwoVendors, Scored};
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 1);
+
+  // The same holds when one of the vendors is unknown.
+  VariantMatchInfo Mixed;
+  Mixed.addTrait(TraitProperty::implementation_vendor_llvm, "", &VendorScore);
+  Mixed.addUnknownTrait(TraitSelector::implementation_vendor, &VendorScore);
+  Mixed.addTrait(TraitProperty::implementation_extension_match_any, "");
+  Candidates[0] = Mixed;
   EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 1);
 }
 
@@ -541,6 +578,34 @@ TEST_F(OpenMPContextTest, ScoringDeviceWeights) {
       EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
     }
   }
+}
+
+TEST_F(OpenMPContextTest, ScoringUnknownConstructs) {
+  OMPContext Context(false, Triple("x86_64-unknown-linux"), Triple(), -1);
+  Context.addTrait(TraitProperty::construct_parallel_parallel);
+  Context.addUnknownConstruct();
+
+  APInt Score(64, 3);
+  VariantMatchInfo Scored, Device;
+  Scored.addTrait(TraitProperty::implementation_vendor_llvm, "", &Score);
+  Device.addTrait(TraitProperty::device_kind_cpu, "");
+  SmallVector<VariantMatchInfo, 2> Candidates{Scored, Device};
+  // Both enclosing constructs contribute to the device weight: 1 + 2^2.
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 1);
+
+  OMPContext UnknownThenParallel(false, Triple("x86_64-unknown-linux"),
+                                 Triple(), -1);
+  UnknownThenParallel.addUnknownConstruct();
+  UnknownThenParallel.addTrait(TraitProperty::construct_parallel_parallel);
+  APInt LowerScore(64, 1);
+  VariantMatchInfo LowerScored, Parallel;
+  LowerScored.addTrait(TraitProperty::implementation_vendor_llvm, "",
+                       &LowerScore);
+  Parallel.addTrait(TraitProperty::construct_parallel_parallel, "");
+  // The unknown construct occupies position one, so PARALLEL scores 1 + 2.
+  EXPECT_TRUE(isVariantApplicableInContext(Parallel, UnknownThenParallel));
+  Candidates = {LowerScored, Parallel};
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, UnknownThenParallel), 1);
 }
 
 TEST_F(OpenMPContextTest, ScoringWideTotals) {
@@ -697,6 +762,31 @@ TEST_F(OpenMPContextTest, RepeatedConstructWithConditionOrISA) {
       EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
     }
   }
+
+  // With the same runtime condition, the longer construct sequence wins.
+  VariantMatchInfo ParallelFor, ParallelForParallel;
+  ParallelFor.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
+  ParallelFor.addTrait(TraitProperty::user_condition_true, "");
+  ParallelFor.addTrait(TraitProperty::construct_parallel_parallel, "");
+  ParallelFor.addTrait(TraitProperty::construct_for_for, "");
+  ParallelFor.UserCondition = "a";
+  ParallelForParallel.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  ParallelForParallel.addTrait(TraitProperty::user_condition_true, "");
+  ParallelForParallel.addTrait(TraitProperty::construct_parallel_parallel, "");
+  ParallelForParallel.addTrait(TraitProperty::construct_for_for, "");
+  ParallelForParallel.addTrait(TraitProperty::construct_parallel_parallel, "");
+  ParallelForParallel.UserCondition = "a";
+  SmallVector<VariantMatchInfo, 2> Candidates{ParallelFor, ParallelForParallel};
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 1);
+  std::swap(Candidates[0], Candidates[1]);
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
+
+  // Different runtime conditions keep clause order.
+  ParallelForParallel.UserCondition = "b";
+  Candidates = {ParallelFor, ParallelForParallel};
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
+  std::swap(Candidates[0], Candidates[1]);
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
 }
 
 TEST_F(OpenMPContextTest, ConstructOrderInStrictSubset) {
@@ -751,6 +841,222 @@ TEST_F(OpenMPContextTest, ConstructOrderInStrictSubset) {
     EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
     std::swap(Candidates[0], Candidates[1]);
     EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
+  }
+}
+
+TEST_F(OpenMPContextTest, StrictSubsetOfLaterTiedVariant) {
+  OMPContext HostLinux(false, Triple("x86_64-unknown-linux"), Triple(), -1);
+  APInt Three(64, 3), Four(64, 4);
+  VariantMatchInfo Subset, Other, Superset;
+  Subset.addTrait(TraitProperty::user_condition_true, "");
+  Subset.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
+  Other.addTrait(TraitProperty::device_kind_cpu, "");
+  Other.addTrait(TraitProperty::implementation_vendor_llvm, "", &Three);
+  Superset.addTrait(TraitProperty::user_condition_true, "");
+  Superset.addTrait(TraitProperty::device_kind_host, "");
+  Superset.addTrait(TraitProperty::implementation_vendor_llvm, "", &Three);
+
+  auto Best = [&](std::initializer_list<VariantMatchInfo> VMIs) {
+    return getBestVariantMatchForContext(SmallVector<VariantMatchInfo, 3>(VMIs),
+                                         HostLinux);
+  };
+
+  // All three score 5. Subset is a strict subset of Superset, and the first of
+  // the other two wins.
+  EXPECT_EQ(Best({Subset, Other, Superset}), 1);
+  EXPECT_EQ(Best({Subset, Superset, Other}), 1);
+}
+
+TEST_F(OpenMPContextTest, StrictSubsetsOfAlternatingTiedSupersets) {
+  OMPContext HostLinux(false, Triple("x86_64-unknown-linux"), Triple(), -1);
+  APInt Three(64, 3);
+  VariantMatchInfo Host, CPU, HostSuperset, CPUSuperset;
+  Host.addTrait(TraitProperty::device_kind_host, "");
+  Host.addTrait(TraitProperty::implementation_vendor_llvm, "", &Three);
+  CPU.addTrait(TraitProperty::device_kind_cpu, "");
+  CPU.addTrait(TraitProperty::implementation_vendor_llvm, "", &Three);
+  HostSuperset = Host;
+  HostSuperset.addTrait(TraitProperty::user_condition_true, "");
+  CPUSuperset = CPU;
+  CPUSuperset.addTrait(TraitProperty::user_condition_true, "");
+
+  auto Best = [&](std::initializer_list<VariantMatchInfo> VMIs) {
+    return getBestVariantMatchForContext(SmallVector<VariantMatchInfo, 6>(VMIs),
+                                         HostLinux);
+  };
+
+  // All score 5. Host and CPU are strict subsets of different supersets, so
+  // the supersets they lose to alternate. The first variant that isn't a strict
+  // subset of another one wins.
+  EXPECT_EQ(Best({Host, CPU, Host, CPU, HostSuperset, CPUSuperset}), 4);
+  EXPECT_EQ(Best({Host, CPU, Host, CPU, CPUSuperset, HostSuperset}), 4);
+  EXPECT_EQ(Best({Host, CPU, Host, HostSuperset}), 1);
+}
+
+TEST_F(OpenMPContextTest, UserConditionInStrictSubset) {
+  OMPContext Context(false, Triple("x86_64-unknown-linux"), Triple(), -1);
+  APInt Three(64, 3), Four(64, 4), Five(64, 5);
+  VariantMatchInfo A, B;
+  A.addTrait(TraitProperty::user_condition_true, "");
+  A.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
+  B.addTrait(TraitProperty::user_condition_true, "");
+  B.addTrait(TraitProperty::implementation_vendor_llvm, "", &Three);
+  B.addTrait(TraitProperty::device_kind_host, "");
+  auto Best = [&](const VariantMatchInfo &First,
+                  const VariantMatchInfo &Second) {
+    return getBestVariantMatchForContext(
+        SmallVector<VariantMatchInfo, 2>{First, Second}, Context);
+  };
+
+  // Both score 5. Constant conditions are compared by their trait alone.
+  EXPECT_EQ(Best(A, B), 1);
+  EXPECT_EQ(Best(B, A), 0);
+
+  // Different runtime conditions keep clause order.
+  A.UserCondition = "a";
+  B.UserCondition = "b";
+  EXPECT_EQ(Best(A, B), 0);
+  EXPECT_EQ(Best(B, A), 0);
+
+  // The same runtime condition still makes A a strict subset of B.
+  B.UserCondition = "a";
+  EXPECT_EQ(Best(A, B), 1);
+  EXPECT_EQ(Best(B, A), 0);
+
+  // A higher score wins regardless of the conditions.
+  B.UserCondition = "b";
+  A.ScoreMap[TraitProperty::implementation_vendor_llvm] = Five;
+  EXPECT_EQ(Best(A, B), 0);
+  EXPECT_EQ(Best(B, A), 1);
+
+  // A constant condition is different from a runtime condition.
+  VariantMatchInfo C;
+  C.addTrait(TraitProperty::user_condition_true, "");
+  C.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
+  EXPECT_EQ(Best(C, B), 0);
+
+  // The same holds with the runtime condition first.
+  C.UserCondition = "c";
+  VariantMatchInfo D;
+  D.addTrait(TraitProperty::user_condition_true, "");
+  D.addTrait(TraitProperty::implementation_vendor_llvm, "", &Three);
+  D.addTrait(TraitProperty::device_kind_host, "");
+  EXPECT_EQ(Best(C, D), 0);
+
+  // A selector without a condition can be a strict subset of one with a
+  // runtime condition.
+  VariantMatchInfo G;
+  G.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
+  EXPECT_EQ(Best(G, B), 1);
+  EXPECT_EQ(Best(B, G), 0);
+
+  // Once the first tied variant is eliminated, a later one without a condition
+  // still searches all tied variants for a superset.
+  VariantMatchInfo A1;
+  A1.addTrait(TraitProperty::user_condition_true, "");
+  A1.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
+  A1.UserCondition = "b";
+  EXPECT_EQ(getBestVariantMatchForContext(
+                SmallVector<VariantMatchInfo, 3>{A1, G, B}, Context),
+            2);
+}
+
+TEST_F(OpenMPContextTest, ISANamesInStrictSubset) {
+  struct ISAContext : OMPContext {
+    using OMPContext::OMPContext;
+    bool matchesISATrait(StringRef) const override { return true; }
+  } Context(false, Triple("x86_64-unknown-linux"), Triple(), -1);
+  APInt Three(64, 3), Four(64, 4);
+  VariantMatchInfo SSE, AVX;
+  SSE.addTrait(TraitProperty::device_isa___ANY, "sse");
+  SSE.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
+  AVX.addTrait(TraitProperty::device_isa___ANY, "avx");
+  AVX.addTrait(TraitProperty::implementation_vendor_llvm, "", &Three);
+  AVX.addTrait(TraitProperty::device_kind_host, "");
+  auto Best = [&](const VariantMatchInfo &First,
+                  const VariantMatchInfo &Second) {
+    return getBestVariantMatchForContext(
+        SmallVector<VariantMatchInfo, 2>{First, Second}, Context);
+  };
+
+  // Both score 9. AVX requires more traits, but not the `sse` ISA name.
+  EXPECT_EQ(Best(SSE, AVX), 0);
+  EXPECT_EQ(Best(AVX, SSE), 0);
+
+  // With all of SSE's ISA names, AVX is a strict superset.
+  AVX.addTrait(TraitProperty::device_isa___ANY, "sse");
+  EXPECT_EQ(Best(SSE, AVX), 1);
+  EXPECT_EQ(Best(AVX, SSE), 0);
+}
+
+TEST_F(OpenMPContextTest, OrderedVariantMatchGroups) {
+  OMPContext Context(false, Triple("x86_64-unknown-linux"), Triple(), -1);
+  APInt Three(64, 3);
+  VariantMatchInfo Plain, Vendor, NoMatch, Scored;
+  Plain.addTrait(TraitProperty::user_condition_true, "");
+  Vendor.addTrait(TraitProperty::user_condition_true, "");
+  Vendor.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  NoMatch.addTrait(TraitProperty::user_condition_false, "");
+  Scored.addTrait(TraitProperty::implementation_vendor_llvm, "", &Three);
+
+  // Scored has the highest score, so it is alone in the first group. Plain and
+  // Vendor tie and keep their order, even though Plain is a strict subset of
+  // Vendor. NoMatch is dropped.
+  SmallVector<VariantMatchInfo, 4> Candidates{Plain, Vendor, NoMatch, Scored};
+  EXPECT_EQ(getOrderedVariantMatchGroupsForContext(Candidates, Context),
+            (SmallVector<SmallVector<unsigned>>{{3}, {0, 1}}));
+}
+
+TEST_F(OpenMPContextTest, StrictSubsetWithUserCondition) {
+  VariantMatchInfo Plain, Vendor;
+  Plain.addTrait(TraitProperty::user_condition_true, "");
+  Vendor.addTrait(TraitProperty::user_condition_true, "");
+  Vendor.addTrait(TraitProperty::implementation_vendor_llvm, "");
+
+  // Same runtime condition: Plain is a strict subset of Vendor.
+  Plain.UserCondition = "a";
+  Vendor.UserCondition = "a";
+  EXPECT_TRUE(isStrictSubset(Plain, Vendor));
+  EXPECT_FALSE(isStrictSubset(Vendor, Plain));
+  // Different runtime conditions: no subset.
+  Vendor.UserCondition = "b";
+  EXPECT_FALSE(isStrictSubset(Plain, Vendor));
+  // A runtime condition and a constant one are different: no subset.
+  Vendor.UserCondition = "";
+  EXPECT_FALSE(isStrictSubset(Plain, Vendor));
+
+  // Without a condition, a selector can be a subset of one with a runtime
+  // condition.
+  VariantMatchInfo NoCond, VendorCond;
+  NoCond.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  VendorCond.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  VendorCond.addTrait(TraitProperty::user_condition_true, "");
+  VendorCond.UserCondition = "a";
+  EXPECT_TRUE(isStrictSubset(NoCond, VendorCond));
+  EXPECT_FALSE(isStrictSubset(VendorCond, NoCond));
+}
+
+TEST_F(OpenMPContextTest, GetConstructTraits) {
+  using TP = TraitProperty;
+  // Leaves appear in source order. DISTRIBUTE has no selector property, so a
+  // placeholder keeps its nesting level.
+  EXPECT_EQ(getConstructTraits(OMPD_target_teams_distribute_parallel_do_simd),
+            (SmallVector<TP, 8>{
+                TP::construct_target_target, TP::construct_teams_teams,
+                TP::invalid, TP::construct_parallel_parallel,
+                TP::construct_for_for, TP::construct_simd_simd}));
+  EXPECT_EQ(getConstructTraits(OMPD_task), (SmallVector<TP, 8>{TP::invalid}));
+  EXPECT_EQ(getConstructTraits(OMPD_fuse), (SmallVector<TP, 8>{TP::invalid}));
+  EXPECT_EQ(getConstructTraits(OMPD_dispatch),
+            (SmallVector<TP, 8>{TP::construct_dispatch_dispatch}));
+  // Only executable directives with an associated block or loop are
+  // constructs.
+  for (Directive D :
+       {OMPD_section, OMPD_nothing, OMPD_metadirective, OMPD_requires,
+        OMPD_assume, OMPD_begin_metadirective, OMPD_error, OMPD_scan,
+        OMPD_declare_target, OMPD_barrier, OMPD_target_update}) {
+    SCOPED_TRACE(getOpenMPDirectiveName(D));
+    EXPECT_TRUE(getConstructTraits(D).empty());
   }
 }
 

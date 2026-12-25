@@ -965,21 +965,21 @@ define amdgpu_kernel void @mul_v4i8(ptr addrspace(1) %out, ptr addrspace(1) %ina
 ; GFX10-NEXT:    global_load_dword v1, v0, s[2:3]
 ; GFX10-NEXT:    global_load_dword v2, v0, s[6:7]
 ; GFX10-NEXT:    s_waitcnt vmcnt(1)
-; GFX10-NEXT:    v_lshrrev_b16 v0, 8, v1
-; GFX10-NEXT:    v_lshrrev_b32_e32 v3, 24, v1
+; GFX10-NEXT:    v_lshrrev_b32_e32 v0, 24, v1
+; GFX10-NEXT:    v_lshrrev_b16 v3, 8, v1
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    v_lshrrev_b32_e32 v4, 24, v2
-; GFX10-NEXT:    v_lshrrev_b16 v5, 8, v2
+; GFX10-NEXT:    v_lshrrev_b16 v4, 8, v2
+; GFX10-NEXT:    v_lshrrev_b32_e32 v5, 24, v2
 ; GFX10-NEXT:    v_mul_lo_u16 v3, v3, v4
 ; GFX10-NEXT:    v_mul_lo_u16 v0, v0, v5
-; GFX10-NEXT:    v_mul_lo_u16 v4, v1, v2 op_sel:[1,1,0]
-; GFX10-NEXT:    v_mul_lo_u16 v1, v1, v2
+; GFX10-NEXT:    v_mul_lo_u16 v4, v1, v2
+; GFX10-NEXT:    v_mul_lo_u16 v1, v1, v2 op_sel:[1,1,0]
 ; GFX10-NEXT:    v_lshlrev_b16 v2, 8, v3
 ; GFX10-NEXT:    v_lshlrev_b16 v0, 8, v0
-; GFX10-NEXT:    v_or_b32_sdwa v2, v4, v2 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
+; GFX10-NEXT:    v_or_b32_sdwa v2, v4, v2 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
 ; GFX10-NEXT:    v_or_b32_sdwa v0, v1, v0 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
 ; GFX10-NEXT:    v_mov_b32_e32 v1, 0
-; GFX10-NEXT:    v_or_b32_sdwa v0, v2, v0 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
+; GFX10-NEXT:    v_perm_b32 v0, v0, v2, 0x5040100
 ; GFX10-NEXT:    global_store_dword v1, v0, s[0:1]
 ; GFX10-NEXT:    s_endpgm
 entry:
@@ -1125,34 +1125,34 @@ define amdgpu_kernel void @mul_v8i8(ptr addrspace(1) %out, ptr addrspace(1) %ina
 ; GFX10-NEXT:    global_load_dwordx2 v[0:1], v4, s[2:3]
 ; GFX10-NEXT:    global_load_dwordx2 v[2:3], v4, s[6:7]
 ; GFX10-NEXT:    s_waitcnt vmcnt(1)
-; GFX10-NEXT:    v_lshrrev_b16 v4, 8, v1
-; GFX10-NEXT:    v_lshrrev_b32_e32 v5, 24, v1
-; GFX10-NEXT:    v_lshrrev_b32_e32 v6, 24, v0
-; GFX10-NEXT:    v_lshrrev_b16 v7, 8, v0
+; GFX10-NEXT:    v_lshrrev_b32_e32 v4, 24, v0
+; GFX10-NEXT:    v_lshrrev_b16 v5, 8, v0
+; GFX10-NEXT:    v_lshrrev_b32_e32 v6, 24, v1
+; GFX10-NEXT:    v_lshrrev_b16 v7, 8, v1
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    v_lshrrev_b16 v8, 8, v3
-; GFX10-NEXT:    v_lshrrev_b32_e32 v9, 24, v3
-; GFX10-NEXT:    v_lshrrev_b16 v10, 8, v2
-; GFX10-NEXT:    v_lshrrev_b32_e32 v11, 24, v2
-; GFX10-NEXT:    v_mul_lo_u16 v12, v0, v2
+; GFX10-NEXT:    v_lshrrev_b32_e32 v8, 24, v2
+; GFX10-NEXT:    v_lshrrev_b16 v9, 8, v2
+; GFX10-NEXT:    v_lshrrev_b16 v10, 8, v3
+; GFX10-NEXT:    v_lshrrev_b32_e32 v11, 24, v3
+; GFX10-NEXT:    v_mul_lo_u16 v12, v1, v3
 ; GFX10-NEXT:    v_mul_lo_u16 v4, v4, v8
 ; GFX10-NEXT:    v_mul_lo_u16 v5, v5, v9
 ; GFX10-NEXT:    v_mul_lo_u16 v7, v7, v10
 ; GFX10-NEXT:    v_mul_lo_u16 v6, v6, v11
+; GFX10-NEXT:    v_mul_lo_u16 v1, v1, v3 op_sel:[1,1,0]
+; GFX10-NEXT:    v_mul_lo_u16 v3, v0, v2
 ; GFX10-NEXT:    v_mul_lo_u16 v0, v0, v2 op_sel:[1,1,0]
-; GFX10-NEXT:    v_mul_lo_u16 v2, v1, v3 op_sel:[1,1,0]
-; GFX10-NEXT:    v_mul_lo_u16 v1, v1, v3
-; GFX10-NEXT:    v_lshlrev_b16 v3, 8, v7
+; GFX10-NEXT:    v_lshlrev_b16 v2, 8, v7
 ; GFX10-NEXT:    v_lshlrev_b16 v6, 8, v6
 ; GFX10-NEXT:    v_lshlrev_b16 v5, 8, v5
 ; GFX10-NEXT:    v_lshlrev_b16 v4, 8, v4
-; GFX10-NEXT:    v_or_b32_sdwa v3, v12, v3 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
-; GFX10-NEXT:    v_or_b32_sdwa v0, v0, v6 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
-; GFX10-NEXT:    v_or_b32_sdwa v2, v2, v5 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
-; GFX10-NEXT:    v_or_b32_sdwa v1, v1, v4 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
+; GFX10-NEXT:    v_or_b32_sdwa v2, v12, v2 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
+; GFX10-NEXT:    v_or_b32_sdwa v1, v1, v6 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
+; GFX10-NEXT:    v_or_b32_sdwa v3, v3, v5 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
+; GFX10-NEXT:    v_or_b32_sdwa v0, v0, v4 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
 ; GFX10-NEXT:    v_mov_b32_e32 v4, 0
-; GFX10-NEXT:    v_or_b32_sdwa v0, v0, v3 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
-; GFX10-NEXT:    v_or_b32_sdwa v1, v2, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
+; GFX10-NEXT:    v_perm_b32 v1, v1, v2, 0x5040100
+; GFX10-NEXT:    v_perm_b32 v0, v0, v3, 0x5040100
 ; GFX10-NEXT:    global_store_dwordx2 v4, v[0:1], s[0:1]
 ; GFX10-NEXT:    s_endpgm
 entry:
@@ -1421,21 +1421,22 @@ define amdgpu_kernel void @add_bb_v2i16(ptr addrspace(1) %out, ptr addrspace(1) 
 ; NOSDWA-NEXT:    v_mov_b32_e32 v1, s3
 ; NOSDWA-NEXT:    v_add_u32_e32 v0, vcc, s2, v2
 ; NOSDWA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; NOSDWA-NEXT:    flat_load_dword v3, v[0:1]
-; NOSDWA-NEXT:    v_mov_b32_e32 v1, s5
-; NOSDWA-NEXT:    v_add_u32_e32 v0, vcc, s4, v2
-; NOSDWA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; NOSDWA-NEXT:    flat_load_dword v1, v[0:1]
-; NOSDWA-NEXT:    v_mov_b32_e32 v0, s0
+; NOSDWA-NEXT:    flat_load_dword v0, v[0:1]
+; NOSDWA-NEXT:    v_mov_b32_e32 v3, s5
+; NOSDWA-NEXT:    v_add_u32_e32 v1, vcc, s4, v2
+; NOSDWA-NEXT:    v_addc_u32_e32 v2, vcc, 0, v3, vcc
+; NOSDWA-NEXT:    flat_load_dword v1, v[1:2]
+; NOSDWA-NEXT:    s_waitcnt vmcnt(1)
+; NOSDWA-NEXT:    v_lshrrev_b32_e32 v3, 16, v0
 ; NOSDWA-NEXT:    s_waitcnt vmcnt(0)
-; NOSDWA-NEXT:    v_add_u16_e32 v2, v3, v1
-; NOSDWA-NEXT:    v_lshrrev_b32_e32 v1, 16, v1
-; NOSDWA-NEXT:    v_lshrrev_b32_e32 v3, 16, v3
-; NOSDWA-NEXT:    v_add_u16_e32 v1, v3, v1
-; NOSDWA-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
-; NOSDWA-NEXT:    v_or_b32_e32 v2, v2, v1
-; NOSDWA-NEXT:    v_mov_b32_e32 v1, s1
-; NOSDWA-NEXT:    flat_store_dword v[0:1], v2
+; NOSDWA-NEXT:    v_lshrrev_b32_e32 v2, 16, v1
+; NOSDWA-NEXT:    v_add_u16_e32 v2, v3, v2
+; NOSDWA-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
+; NOSDWA-NEXT:    v_add_u16_e32 v0, v0, v1
+; NOSDWA-NEXT:    v_or_b32_e32 v0, v0, v2
+; NOSDWA-NEXT:    v_mov_b32_e32 v1, s0
+; NOSDWA-NEXT:    v_mov_b32_e32 v2, s1
+; NOSDWA-NEXT:    flat_store_dword v[1:2], v0
 ; NOSDWA-NEXT:    s_endpgm
 ;
 ; GFX89-LABEL: add_bb_v2i16:
@@ -1447,30 +1448,30 @@ define amdgpu_kernel void @add_bb_v2i16(ptr addrspace(1) %out, ptr addrspace(1) 
 ; GFX89-NEXT:    v_mov_b32_e32 v1, s3
 ; GFX89-NEXT:    v_add_u32_e32 v0, vcc, s2, v2
 ; GFX89-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; GFX89-NEXT:    flat_load_dword v3, v[0:1]
-; GFX89-NEXT:    v_mov_b32_e32 v1, s5
-; GFX89-NEXT:    v_add_u32_e32 v0, vcc, s4, v2
-; GFX89-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; GFX89-NEXT:    flat_load_dword v1, v[0:1]
-; GFX89-NEXT:    v_mov_b32_e32 v0, s0
+; GFX89-NEXT:    flat_load_dword v0, v[0:1]
+; GFX89-NEXT:    v_mov_b32_e32 v3, s5
+; GFX89-NEXT:    v_add_u32_e32 v1, vcc, s4, v2
+; GFX89-NEXT:    v_addc_u32_e32 v2, vcc, 0, v3, vcc
+; GFX89-NEXT:    flat_load_dword v1, v[1:2]
 ; GFX89-NEXT:    s_waitcnt vmcnt(0)
-; GFX89-NEXT:    v_add_u16_e32 v2, v3, v1
-; GFX89-NEXT:    v_add_u16_sdwa v1, v3, v1 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:WORD_1 src1_sel:WORD_1
-; GFX89-NEXT:    v_or_b32_e32 v2, v2, v1
-; GFX89-NEXT:    v_mov_b32_e32 v1, s1
-; GFX89-NEXT:    flat_store_dword v[0:1], v2
+; GFX89-NEXT:    v_add_u16_sdwa v2, v0, v1 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:WORD_1 src1_sel:WORD_1
+; GFX89-NEXT:    v_add_u16_e32 v0, v0, v1
+; GFX89-NEXT:    v_or_b32_e32 v0, v0, v2
+; GFX89-NEXT:    v_mov_b32_e32 v1, s0
+; GFX89-NEXT:    v_mov_b32_e32 v2, s1
+; GFX89-NEXT:    flat_store_dword v[1:2], v0
 ; GFX89-NEXT:    s_endpgm
 ;
 ; GFX9-LABEL: add_bb_v2i16:
 ; GFX9:       ; %bb.0: ; %entry
 ; GFX9-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
 ; GFX9-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x34
-; GFX9-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; GFX9-NEXT:    v_lshlrev_b32_e32 v2, 2, v0
 ; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-NEXT:    global_load_dword v1, v0, s[2:3]
-; GFX9-NEXT:    global_load_dword v2, v0, s[6:7]
+; GFX9-NEXT:    global_load_dword v0, v2, s[2:3]
+; GFX9-NEXT:    global_load_dword v1, v2, s[6:7]
 ; GFX9-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-NEXT:    v_pk_add_u16 v0, v1, v2
+; GFX9-NEXT:    v_pk_add_u16 v0, v0, v1
 ; GFX9-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX9-NEXT:    global_store_dword v1, v0, s[0:1]
 ; GFX9-NEXT:    s_endpgm
@@ -1480,13 +1481,13 @@ define amdgpu_kernel void @add_bb_v2i16(ptr addrspace(1) %out, ptr addrspace(1) 
 ; GFX10-NEXT:    s_clause 0x1
 ; GFX10-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
 ; GFX10-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x34
-; GFX10-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; GFX10-NEXT:    v_lshlrev_b32_e32 v2, 2, v0
 ; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX10-NEXT:    s_clause 0x1
-; GFX10-NEXT:    global_load_dword v1, v0, s[2:3]
-; GFX10-NEXT:    global_load_dword v2, v0, s[6:7]
+; GFX10-NEXT:    global_load_dword v0, v2, s[2:3]
+; GFX10-NEXT:    global_load_dword v1, v2, s[6:7]
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    v_pk_add_u16 v0, v1, v2
+; GFX10-NEXT:    v_pk_add_u16 v0, v0, v1
 ; GFX10-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX10-NEXT:    global_store_dword v1, v0, s[0:1]
 ; GFX10-NEXT:    s_endpgm
@@ -1586,7 +1587,7 @@ define amdgpu_kernel void @sdwa_crash_inlineasm_def() #0 {
 ; NOSDWA-LABEL: sdwa_crash_inlineasm_def:
 ; NOSDWA:       ; %bb.0: ; %bb
 ; NOSDWA-NEXT:    s_mov_b32 s0, 0xffff
-; NOSDWA-NEXT:    s_and_b64 vcc, exec, -1
+; NOSDWA-NEXT:    s_mov_b64 vcc, exec
 ; NOSDWA-NEXT:    ; implicit-def: $vgpr0_vgpr1
 ; NOSDWA-NEXT:  .LBB21_1: ; %bb1
 ; NOSDWA-NEXT:    ; =>This Inner Loop Header: Depth=1
@@ -1604,7 +1605,7 @@ define amdgpu_kernel void @sdwa_crash_inlineasm_def() #0 {
 ; GFX89-LABEL: sdwa_crash_inlineasm_def:
 ; GFX89:       ; %bb.0: ; %bb
 ; GFX89-NEXT:    s_mov_b32 s0, 0xffff
-; GFX89-NEXT:    s_and_b64 vcc, exec, -1
+; GFX89-NEXT:    s_mov_b64 vcc, exec
 ; GFX89-NEXT:    ; implicit-def: $vgpr0_vgpr1
 ; GFX89-NEXT:  .LBB21_1: ; %bb1
 ; GFX89-NEXT:    ; =>This Inner Loop Header: Depth=1
@@ -1622,7 +1623,7 @@ define amdgpu_kernel void @sdwa_crash_inlineasm_def() #0 {
 ; GFX9-LABEL: sdwa_crash_inlineasm_def:
 ; GFX9:       ; %bb.0: ; %bb
 ; GFX9-NEXT:    s_mov_b32 s0, 0xffff
-; GFX9-NEXT:    s_and_b64 vcc, exec, -1
+; GFX9-NEXT:    s_mov_b64 vcc, exec
 ; GFX9-NEXT:    ; implicit-def: $vgpr0_vgpr1
 ; GFX9-NEXT:  .LBB21_1: ; %bb1
 ; GFX9-NEXT:    ; =>This Inner Loop Header: Depth=1
@@ -1679,7 +1680,7 @@ define void @crash_lshlrevb16_not_reg_op() {
 ; NOSDWA-NEXT:    s_bitset1_b32 s4, 8
 ; NOSDWA-NEXT:    s_and_b32 s6, s4, 0x1ff
 ; NOSDWA-NEXT:    s_mov_b64 s[4:5], 0
-; NOSDWA-NEXT:    s_and_b64 vcc, exec, -1
+; NOSDWA-NEXT:    s_mov_b64 vcc, exec
 ; NOSDWA-NEXT:  .LBB22_1: ; %bb1
 ; NOSDWA-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; NOSDWA-NEXT:    s_lshl_b32 s7, s4, 3
@@ -1701,7 +1702,7 @@ define void @crash_lshlrevb16_not_reg_op() {
 ; GFX89-NEXT:    s_bitset1_b32 s4, 8
 ; GFX89-NEXT:    s_and_b32 s6, s4, 0x1ff
 ; GFX89-NEXT:    s_mov_b64 s[4:5], 0
-; GFX89-NEXT:    s_and_b64 vcc, exec, -1
+; GFX89-NEXT:    s_mov_b64 vcc, exec
 ; GFX89-NEXT:  .LBB22_1: ; %bb1
 ; GFX89-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX89-NEXT:    s_lshl_b32 s7, s4, 3
@@ -1723,7 +1724,7 @@ define void @crash_lshlrevb16_not_reg_op() {
 ; GFX9-NEXT:    s_bitset1_b32 s4, 8
 ; GFX9-NEXT:    s_and_b32 s6, s4, 0x1ff
 ; GFX9-NEXT:    s_mov_b64 s[4:5], 0
-; GFX9-NEXT:    s_and_b64 vcc, exec, -1
+; GFX9-NEXT:    s_mov_b64 vcc, exec
 ; GFX9-NEXT:  .LBB22_1: ; %bb1
 ; GFX9-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX9-NEXT:    s_lshl_b32 s7, s4, 3

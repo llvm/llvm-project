@@ -2,6 +2,16 @@
 
 ! RUN: %flang_fc1 -fopenmp -emit-hlfir -fopenmp-version=50 %s -o - | FileCheck %s
 
+! A SIMD selector without properties requires an enclosing SIMD construct.
+! CHECK-LABEL: func.func @_QPtest_construct_simd_absent()
+! CHECK-NOT:     omp.barrier
+! CHECK:         omp.taskyield
+! CHECK-NOT:     omp.barrier
+! CHECK:         return
+subroutine test_construct_simd_absent()
+  !$omp metadirective when(construct={simd}: barrier) default(taskyield)
+end subroutine
+
 ! CHECK-LABEL: func.func @_QPtest_construct_parallel()
 ! CHECK:         omp.parallel
 ! CHECK:           omp.barrier
@@ -251,6 +261,34 @@ subroutine test_repeated_construct_superset_first()
   !$omp end parallel do
 end subroutine
 
+! All three candidates score 8. Neither of the first two is a subset of the
+! other, but both are strict subsets of the third.
+! CHECK-LABEL: func.func @_QPtest_repeated_construct_three_way_tie()
+! CHECK:         omp.parallel
+! CHECK:           omp.wsloop
+! CHECK:             omp.parallel
+! CHECK-NOT:           omp.taskyield
+! CHECK-NOT:           omp.taskwait
+! CHECK:               omp.barrier
+! CHECK:         return
+subroutine test_repeated_construct_three_way_tie()
+  integer :: i
+  !$omp parallel
+  !$omp do
+  do i = 1, 1
+    !$omp parallel
+      !$omp metadirective &
+      !$omp & when(construct={parallel do, parallel}: taskyield) &
+      !$omp & when(construct={parallel do}, &
+      !$omp &      implementation={vendor(score(4): llvm)}: taskwait) &
+      !$omp & when(construct={parallel do, parallel}, &
+      !$omp &      implementation={vendor(score(0): llvm)}: barrier)
+    !$omp end parallel
+  end do
+  !$omp end do
+  !$omp end parallel
+end subroutine
+
 ! The conditions differ, so neither selector is a subset and `a` is tested
 ! first.
 ! CHECK-LABEL: func.func @_QPtest_repeated_construct_conditions(
@@ -276,6 +314,65 @@ subroutine test_repeated_construct_conditions(a, b)
       !$omp &      implementation={vendor(score(4): llvm)}: taskyield) &
       !$omp & when(construct={parallel do, parallel}, user={condition(b)}, &
       !$omp &      implementation={vendor(llvm)}: taskwait)
+    !$omp end parallel
+  end do
+  !$omp end parallel do
+end subroutine
+
+! Both candidates score 8 and have the same condition, so the first selector is
+! a strict subset of the second because the second repeats PARALLEL.
+! CHECK-LABEL: func.func @_QPtest_repeated_construct_same_condition(
+! CHECK-SAME:    %[[ARG0:[^,]*]]: !fir.ref<!fir.logical<4>>
+! CHECK:         %[[A:.*]]:2 = hlfir.declare %[[ARG0]]
+! CHECK:         omp.wsloop
+! CHECK:           omp.parallel
+! CHECK:             %[[LOADA:.*]] = fir.load %[[A]]#0
+! CHECK:             %[[CONDA:.*]] = fir.convert %[[LOADA]]
+! CHECK:             fir.if %[[CONDA]] {
+! CHECK-NEXT:          omp.taskwait
+! CHECK-NEXT:        } else {
+! CHECK-NEXT:        }
+! CHECK-NOT:         omp.taskyield
+! CHECK:         return
+subroutine test_repeated_construct_same_condition(a)
+  logical :: a
+  integer :: i
+  !$omp parallel do
+  do i = 1, 2
+    !$omp parallel
+      !$omp metadirective &
+      !$omp & when(construct={parallel do}, user={condition(a)}, &
+      !$omp &      implementation={vendor(score(4): llvm)}: taskyield) &
+      !$omp & when(construct={parallel do, parallel}, user={condition(a)}, &
+      !$omp &      implementation={vendor(llvm)}: taskwait)
+    !$omp end parallel
+  end do
+  !$omp end parallel do
+end subroutine
+
+! Under match_any, both WHEN clauses also match through `vendor(llvm)` when `a`
+! is false. Either way the first selector is a strict subset of the second, so
+! TASKWAIT is always selected.
+! CHECK-LABEL: func.func @_QPtest_repeated_construct_same_condition_match_any(
+! CHECK:         omp.wsloop
+! CHECK:           omp.parallel
+! CHECK-NOT:         {{fir.if|omp.taskyield}}
+! CHECK:             omp.taskwait
+! CHECK-NOT:         {{fir.if|omp.taskyield}}
+! CHECK:         return
+subroutine test_repeated_construct_same_condition_match_any(a)
+  logical :: a
+  integer :: i
+  !$omp parallel do
+  do i = 1, 2
+    !$omp parallel
+      !$omp metadirective &
+      !$omp & when(construct={parallel do}, user={condition(a)}, &
+      !$omp &      implementation={vendor(score(4): llvm), &
+      !$omp &      extension(match_any)}: taskyield) &
+      !$omp & when(construct={parallel do, parallel}, user={condition(a)}, &
+      !$omp &      implementation={vendor(llvm), extension(match_any)}: &
+      !$omp &      taskwait)
     !$omp end parallel
   end do
   !$omp end parallel do

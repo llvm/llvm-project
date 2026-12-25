@@ -28,10 +28,10 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/KnownBits.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include <cassert>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 namespace llvm {
 
@@ -127,9 +127,7 @@ public:
         TLI(TLI), DT(DT), DL(DL),
         SQ(DL, &TLI, &DT, &AC, nullptr, /*UseInstrInfo*/ true,
            /*CanUseUndef*/ true, &DC),
-        ORE(ORE), BFI(BFI), BPI(BPI), PSI(PSI), RPOT(RPOT) {
-    Builder.enableGEPCanonicalization();
-  }
+        ORE(ORE), BFI(BFI), BPI(BPI), PSI(PSI), RPOT(RPOT) {}
 
   virtual ~InstCombiner() = default;
 
@@ -488,16 +486,17 @@ public:
     return llvm::MaskedValueIsZero(V, Mask, SQ.getWithInstruction(CtxI), Depth);
   }
 
-  unsigned ComputeNumSignBits(const Value *Op,
+  unsigned computeNumSignBits(const Value *Op,
                               const Instruction *CtxI = nullptr,
                               unsigned Depth = 0) const {
-    return llvm::ComputeNumSignBits(Op, DL, &AC, CtxI, &DT, Depth);
+    return llvm::computeNumSignBits(Op, SQ.getWithInstruction(CtxI), Depth);
   }
 
   unsigned ComputeMaxSignificantBits(const Value *Op,
                                      const Instruction *CtxI = nullptr,
                                      unsigned Depth = 0) const {
-    return llvm::ComputeMaxSignificantBits(Op, DL, &AC, CtxI, &DT, Depth);
+    return llvm::ComputeMaxSignificantBits(Op, SQ.getWithInstruction(CtxI),
+                                           Depth);
   }
 
   /// Return true if the cast from integer to FP can be proven to be exact

@@ -370,3 +370,40 @@ end subroutine
 
 ! CHECK-LABEL: func.func @_QPmanaged_char_func_result()
 ! CHECK-NOT: cuf.data_transfer
+
+! A character assignment pads, truncates or reallocates to the length of the
+! left-hand side, which a transfer does not do.
+subroutine managed_char_array_assign(c, ha)
+  character(len=*) :: c
+  character(len=*) :: ha(4)
+  character(len=3) :: c3
+  character(len=10), allocatable, managed :: e(:)
+  character(len=:), allocatable, managed :: d(:)
+  character(len=10), pointer, managed :: p(:)
+  character(len=10), managed :: f(4), g(8)
+  character(len=3), managed :: ms
+  e = c       ! explicit length allocatable = assumed length scalar
+  e = ha      ! explicit length allocatable = assumed length array
+  d = c       ! deferred length allocatable = assumed length scalar
+  e = 'abc'   ! constant
+  e = c3      ! fixed length scalar
+  p = c       ! pointer
+  f = c       ! explicit shape = scalar
+  f = ha      ! explicit shape = array
+  f = ms      ! managed scalar
+  f = g(1:4)  ! managed section
+end subroutine
+
+! CHECK-LABEL: func.func @_QPmanaged_char_array_assign(
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %{{[^ ]*}} to %{{[^ ]*}} realloc keep_lhs_len : !fir.boxchar<1>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,10>>>>>
+! CHECK: hlfir.assign %{{[^ ]*}} to %{{[^ ]*}} realloc keep_lhs_len : !fir.box<!fir.array<4x!fir.char<1,?>>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,10>>>>>
+! CHECK: hlfir.assign %{{[^ ]*}} to %{{[^ ]*}} realloc : !fir.boxchar<1>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,?>>>>>
+! CHECK: hlfir.assign %{{[^ ]*}} to %{{[^ ]*}} realloc keep_lhs_len : !fir.ref<!fir.char<1,3>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,10>>>>>
+! CHECK: hlfir.assign %{{[^ ]*}} to %{{[^ ]*}} realloc keep_lhs_len : !fir.ref<!fir.char<1,3>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,10>>>>>
+! CHECK: hlfir.assign %{{[^ ]*}} to %{{[^ ]*}} : !fir.boxchar<1>, !fir.box<!fir.ptr<!fir.array<?x!fir.char<1,10>>>>
+! CHECK: hlfir.assign %{{[^ ]*}} to %{{[^ ]*}} : !fir.boxchar<1>, !fir.ref<!fir.array<4x!fir.char<1,10>>>
+! CHECK: hlfir.assign %{{[^ ]*}} to %{{[^ ]*}} : !fir.box<!fir.array<4x!fir.char<1,?>>>, !fir.ref<!fir.array<4x!fir.char<1,10>>>
+! CHECK: hlfir.assign %{{[^ ]*}} to %{{[^ ]*}} : !fir.ref<!fir.char<1,3>>, !fir.ref<!fir.array<4x!fir.char<1,10>>>
+! CHECK: hlfir.assign %{{[^ ]*}} to %{{[^ ]*}} : !fir.ref<!fir.array<4x!fir.char<1,10>>>, !fir.ref<!fir.array<4x!fir.char<1,10>>>
+! CHECK-NOT: cuf.data_transfer

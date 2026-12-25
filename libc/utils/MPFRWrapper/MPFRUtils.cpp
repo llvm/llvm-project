@@ -12,6 +12,7 @@
 #include "src/__support/CPP/array.h"
 #include "src/__support/CPP/stringstream.h"
 #include "src/__support/FPUtil/bfloat16.h"
+#include "src/__support/FPUtil/float16.h"
 #include "src/__support/FPUtil/fpbits_str.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/properties/types.h"
@@ -287,6 +288,10 @@ template void explain_unary_operation_single_output_error(Operation op,
 template void explain_unary_operation_single_output_error(Operation op,
                                                           bfloat16, bfloat16,
                                                           double, RoundingMode);
+template void explain_unary_operation_single_output_error(Operation op,
+                                                          fputil::Float16,
+                                                          fputil::Float16,
+                                                          double, RoundingMode);
 
 template <typename T>
 void explain_unary_operation_two_outputs_error(
@@ -449,6 +454,8 @@ template void explain_binary_operation_one_output_error(
     defined(LIBC_TYPES_FLOAT128_IS_NOT_LONG_DOUBLE)
 template void explain_binary_operation_one_output_error(
     Operation, const BinaryInput<float128> &, float128, double, RoundingMode);
+template void explain_binary_operation_one_output_error(
+    Operation, const BinaryInput<float128> &, double, double, RoundingMode);
 #endif
 template void explain_binary_operation_one_output_error(
     Operation, const BinaryInput<bfloat16> &, bfloat16, double, RoundingMode);
@@ -603,6 +610,9 @@ template bool compare_unary_operation_single_output(Operation, float128,
 template bool compare_unary_operation_single_output(Operation, bfloat16,
                                                     bfloat16, double,
                                                     RoundingMode);
+template bool compare_unary_operation_single_output(Operation, fputil::Float16,
+                                                    fputil::Float16, double,
+                                                    RoundingMode);
 
 template <typename T>
 bool compare_unary_operation_two_outputs(Operation op, T input,
@@ -742,6 +752,9 @@ template bool compare_binary_operation_one_output(Operation,
                                                   const BinaryInput<float128> &,
                                                   float128, double,
                                                   RoundingMode);
+template bool compare_binary_operation_one_output(Operation,
+                                                  const BinaryInput<float128> &,
+                                                  double, double, RoundingMode);
 #endif
 template bool compare_binary_operation_one_output(Operation,
                                                   const BinaryInput<bfloat16> &,

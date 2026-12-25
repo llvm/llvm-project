@@ -1,9 +1,14 @@
-//===-- Implementation header for round -------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for round.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ROUND_H
@@ -13,7 +18,6 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
-#include "src/__support/macros/properties/architectures.h"
 #include "src/__support/macros/properties/compiler.h"
 #include "src/__support/macros/properties/cpu_features.h"
 
@@ -50,10 +54,9 @@ LIBC_INLINE LIBC_CONSTEXPR double round(double x) {
 #if __has_builtin(__builtin_round) && !defined(LIBC_USE_CONSTEXPR) &&          \
     (defined(__LIBC_USE_BUILTIN_ROUND) ||                                      \
      (defined(LIBC_COMPILER_IS_CLANG) &&                                       \
-      defined(LIBC_TARGET_CPU_HAS_FPU_DOUBLE) &&                               \
-      (!defined(__ARM_ARCH) || (__ARM_ARCH >= 8)) &&                           \
-      (!defined(LIBC_TARGET_ARCH_IS_X86) ||                                    \
-       defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY))))
+      (defined(LIBC_TARGET_CPU_HAS_ROUND_DOUBLE) ||                            \
+       (defined(LIBC_TARGET_CPU_HAS_SSE4_1) &&                                 \
+        defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)))))
   return __builtin_round(x);
 #else
   return fputil::round(x);

@@ -46,6 +46,7 @@ add_mlir_dialect_library(MLIRMemRefTransforms
   MLIRTransforms
   MLIRValueBoundsOpInterface
   MLIRVectorDialect
+  MLIRVectorUtils
 )
 
 add_mlir_dialect_library(MLIRMemRefAllocationOpInterfaceImpl
@@ -55,9 +56,11 @@ add_mlir_dialect_library(MLIRMemRefAllocationOpInterfaceImpl
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/MemRef
 
   LINK_LIBS PUBLIC
+  MLIRArithDialect
   MLIRBufferizationDialect
   MLIRIR
   MLIRMemRefDialect
+  MLIRSCFDialect
 )
 
 add_mlir_dialect_library(MLIRMemRefBufferViewFlowOpInterfaceImpl

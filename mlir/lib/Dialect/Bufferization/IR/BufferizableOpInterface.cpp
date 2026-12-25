@@ -161,8 +161,6 @@ Operation *bufferization::getOwnerOfValue(Value value) {
   return llvm::cast<BlockArgument>(value).getOwner()->getParentOp();
 }
 
-// TODO: Properly support with options, for now it is hardcoded to builtin
-// Tensor/MemRef types based approach
 /// Create an AllocTensorOp for the given shaped value. If `copy` is set, the
 /// shaped value is copied. Otherwise, a tensor with undefined contents is
 /// allocated.
@@ -170,10 +168,8 @@ FailureOr<Value> bufferization::allocateTensorForShapedValue(
     OpBuilder &b, Location loc, Value shapedValue,
     const BufferizationOptions &options, const BufferizationState &state,
     bool copy) {
-  Value tensor;
-  if (llvm::isa<RankedTensorType>(shapedValue.getType())) {
-    tensor = shapedValue;
-  } else if (llvm::isa<MemRefType>(shapedValue.getType())) {
+  Value tensor = shapedValue;
+  if (llvm::isa<MemRefType>(shapedValue.getType())) {
     tensor = ToTensorOp::create(
         b, loc, memref::getTensorTypeFromMemRefType(shapedValue.getType()),
         shapedValue);
@@ -181,12 +177,13 @@ FailureOr<Value> bufferization::allocateTensorForShapedValue(
              llvm::isa<UnrankedMemRefType>(shapedValue.getType())) {
     return getOwnerOfValue(shapedValue)
         ->emitError("copying of unranked tensors is not implemented");
-  } else {
-    llvm_unreachable("expected RankedTensorType or MemRefType");
   }
-  RankedTensorType tensorType = llvm::cast<RankedTensorType>(tensor.getType());
+  auto tensorType = llvm::cast<TensorLikeType>(tensor.getType());
   SmallVector<Value> dynamicSizes;
-  if (!copy) {
+  // Only a ranked tensor result takes sizes; any other result has the shape of
+  // its buffer type.
+  auto rankedTensorType = dyn_cast<RankedTensorType>(tensorType);
+  if (!copy && rankedTensorType) {
     // Compute the dynamic part of the shape.
     // First try to query the shape via ReifyRankedShapedTypeOpInterface.
     bool reifiedShapes = false;
@@ -198,7 +195,7 @@ FailureOr<Value> bufferization::allocateTensorForShapedValue(
         reifiedShapes = true;
         auto &shape =
             resultDims[llvm::cast<OpResult>(shapedValue).getResultNumber()];
-        for (const auto &dim : enumerate(tensorType.getShape())) {
+        for (const auto &dim : enumerate(rankedTensorType.getShape())) {
           if (ShapedType::isDynamic(dim.value())) {
             dynamicSizes.push_back(
                 getValueOrCreateConstantIndexOp(b, loc, shape[dim.index()]));
@@ -219,11 +216,13 @@ FailureOr<Value> bufferization::allocateTensorForShapedValue(
   // Add 'memory_space' attribute. Not needed if 'copy' operand is specified.
   if (copy)
     return allocTensorOp.getResult();
-  auto copyBufferType =
-      detail::asMemRefType(getBufferType(tensor, options, state));
+  auto copyBufferType = getBufferType(tensor, options, state);
   if (failed(copyBufferType))
     return failure();
-  std::optional<Attribute> memorySpace = copyBufferType->getMemorySpace();
+  // A buffer that is not a memref has no memory space to inherit.
+  std::optional<Attribute> memorySpace;
+  if (auto copyMemRefType = dyn_cast<BaseMemRefType>(*copyBufferType))
+    memorySpace = copyMemRefType.getMemorySpace();
   if (!memorySpace)
     memorySpace =
         options.defaultMemorySpaceFn(cast<TensorLikeType>(tensorType));
@@ -232,8 +231,6 @@ FailureOr<Value> bufferization::allocateTensorForShapedValue(
   return allocTensorOp.getResult();
 }
 
-// TODO: Properly support with options, for now it is hardcoded to builtin
-// Tensor/MemRef types based approach
 LogicalResult BufferizableOpInterface::resolveTensorOpOperandConflicts(
     RewriterBase &rewriter, const AnalysisState &analysisState,
     const BufferizationState &bufferizationState) {
@@ -247,7 +244,7 @@ LogicalResult BufferizableOpInterface::resolveTensorOpOperandConflicts(
   // Find all out-of-place OpOperands.
   for (OpOperand &opOperand : op->getOpOperands()) {
     Type operandType = opOperand.get().getType();
-    if (!llvm::isa<TensorType>(operandType))
+    if (!llvm::isa<TensorLikeType>(operandType))
       continue;
     if (analysisState.isInPlace(opOperand))
       continue;
@@ -377,12 +374,13 @@ LogicalResult defaultCreateMemCpy(OpBuilder &b, Location loc, Value from,
   return success();
 }
 
+/// Create a `memref.cast` between two cast-compatible memrefs; refuse any
+/// other pair.
 FailureOr<Value> defaultCreateCast(OpBuilder &b, Location loc, Type dest,
                                    Value value) {
-  assert(isa<BaseMemRefType>(dest) && "expected BaseMemRefType");
-  assert(isa<BaseMemRefType>(value.getType()) && "expected BaseMemRefType");
-  assert(memref::CastOp::areCastCompatible(value.getType(), dest) &&
-         "cast incompatible");
+  if (!isa<BaseMemRefType>(dest) || !isa<BaseMemRefType>(value.getType()) ||
+      !memref::CastOp::areCastCompatible(value.getType(), dest))
+    return failure();
   return memref::CastOp::create(b, loc, dest, value).getResult();
 }
 
@@ -501,6 +499,8 @@ static void setInsertionPointAfter(OpBuilder &b, Value value) {
 /// Determine which OpOperand* will alias with `value` if the op is bufferized
 /// in place. Return all tensor OpOperand* if the op is not bufferizable.
 AliasingOpOperandList AnalysisState::getAliasingOpOperands(Value value) const {
+  assert(llvm::isa<TensorLikeType>(value.getType()) &&
+         "expected TensorLikeType");
   if (Operation *op = getOwnerOfValue(value))
     if (auto bufferizableOp = getOptions().dynCastBufferizableOp(op))
       return bufferizableOp.getAliasingOpOperands(value, *this);
@@ -512,6 +512,8 @@ AliasingOpOperandList AnalysisState::getAliasingOpOperands(Value value) const {
 /// Determine which Values will alias with `opOperand` if the op is bufferized
 /// in place. Return all tensor Values if the op is not bufferizable.
 AliasingValueList AnalysisState::getAliasingValues(OpOperand &opOperand) const {
+  assert(llvm::isa<TensorLikeType>(opOperand.get().getType()) &&
+         "expected TensorLikeType");
   if (auto bufferizableOp =
           getOptions().dynCastBufferizableOp(opOperand.getOwner()))
     return bufferizableOp.getAliasingValues(opOperand, *this);
@@ -523,6 +525,8 @@ AliasingValueList AnalysisState::getAliasingValues(OpOperand &opOperand) const {
 /// Return true if `opOperand` bufferizes to a memory read. Return `true` if the
 /// op is not bufferizable.
 bool AnalysisState::bufferizesToMemoryRead(OpOperand &opOperand) const {
+  assert(llvm::isa<TensorLikeType>(opOperand.get().getType()) &&
+         "expected TensorLikeType");
   if (auto bufferizableOp =
           getOptions().dynCastBufferizableOp(opOperand.getOwner()))
     return bufferizableOp.bufferizesToMemoryRead(opOperand, *this);
@@ -535,6 +539,8 @@ bool AnalysisState::bufferizesToMemoryRead(OpOperand &opOperand) const {
 /// Return true if `opOperand` bufferizes to a memory write. Return
 /// `true` if the op is not bufferizable.
 bool AnalysisState::bufferizesToMemoryWrite(OpOperand &opOperand) const {
+  assert(llvm::isa<TensorLikeType>(opOperand.get().getType()) &&
+         "expected TensorLikeType");
   if (auto bufferizableOp =
           getOptions().dynCastBufferizableOp(opOperand.getOwner()))
     return bufferizableOp.bufferizesToMemoryWrite(opOperand, *this);
@@ -547,6 +553,8 @@ bool AnalysisState::bufferizesToMemoryWrite(OpOperand &opOperand) const {
 /// Return true if `opOperand` does neither read nor write but bufferizes to an
 /// alias. Return false if the op is not bufferizable.
 bool AnalysisState::bufferizesToAliasOnly(OpOperand &opOperand) const {
+  assert(llvm::isa<TensorLikeType>(opOperand.get().getType()) &&
+         "expected TensorLikeType");
   if (auto bufferizableOp =
           getOptions().dynCastBufferizableOp(opOperand.getOwner()))
     return bufferizableOp.bufferizesToAliasOnly(opOperand, *this);
@@ -557,6 +565,8 @@ bool AnalysisState::bufferizesToAliasOnly(OpOperand &opOperand) const {
 }
 
 bool AnalysisState::bufferizesToMemoryWrite(Value value) const {
+  assert(llvm::isa<TensorLikeType>(value.getType()) &&
+         "expected TensorLikeType");
   auto opResult = llvm::dyn_cast<OpResult>(value);
   if (!opResult)
     return true;
@@ -603,6 +613,8 @@ llvm::SetVector<Value> AnalysisState::findValueInReverseUseDefChain(
     OpOperand *opOperand, llvm::function_ref<bool(Value)> condition,
     TraversalConfig config,
     llvm::DenseSet<OpOperand *> *visitedOpOperands) const {
+  assert(llvm::isa<TensorLikeType>(opOperand->get().getType()) &&
+         "expected TensorLikeType");
   llvm::DenseSet<Value> visited;
   llvm::SetVector<Value> result, workingSet;
   workingSet.insert(opOperand->get());
@@ -664,7 +676,7 @@ llvm::SetVector<Value> AnalysisState::findValueInReverseUseDefChain(
       if (config.followSameTypeOrCastsOnly &&
           a.opOperand->get().getType() != value.getType() &&
           !value.getDefiningOp<CastOpInterface>()) {
-        // Stop iterating if `followSameTypeOrCastsOnly` is set but the alias is
+        // Stop iterating if `followSameTypeOrCastsOnly` is set but the alias
         // has a different type and the op is not a cast.
         if (config.alwaysIncludeLeaves)
           result.insert(value);
@@ -751,10 +763,8 @@ bool AnalysisState::hasUndefinedContents(OpOperand *opOperand) const {
 FailureOr<Value> bufferization::getBuffer(RewriterBase &rewriter, Value value,
                                           const BufferizationOptions &options,
                                           const BufferizationState &state) {
-#ifndef NDEBUG
-  auto tensorType = llvm::dyn_cast<TensorLikeType>(value.getType());
-  assert(tensorType && "unexpected non-tensor type");
-#endif // NDEBUG
+  assert(llvm::isa<TensorLikeType>(value.getType()) &&
+         "unexpected non-tensor type");
 
   // Replace "%t = to_tensor %m" with %m.
   if (auto toTensorOp = value.getDefiningOp<bufferization::ToTensorOp>())
@@ -770,6 +780,18 @@ FailureOr<Value> bufferization::getBuffer(RewriterBase &rewriter, Value value,
   return bufferization::ToBufferOp::create(rewriter, value.getLoc(),
                                            *bufferType, value)
       .getResult();
+}
+
+FailureOr<Value>
+bufferization::castBuffer(OpBuilder &b, Location loc, Value buffer, Type type,
+                          const BufferizationOptions &options) {
+  if (buffer.getType() == type)
+    return buffer;
+  FailureOr<Value> casted = options.castFn(b, loc, type, buffer);
+  if (failed(casted))
+    return emitError(loc) << "cannot cast a buffer of type " << buffer.getType()
+                          << " to " << type;
+  return casted;
 }
 
 /// Return the buffer type for a given Value (tensor) after bufferization.
@@ -886,6 +908,8 @@ bufferization::getMemRefTypeWithStaticIdentityLayout(TensorType tensorType,
 
 bool bufferization::detail::defaultResultBufferizesToMemoryWrite(
     OpResult opResult, const AnalysisState &state) {
+  assert(llvm::isa<TensorLikeType>(opResult.getType()) &&
+         "expected TensorLikeType");
   auto bufferizableOp = cast<BufferizableOpInterface>(opResult.getDefiningOp());
   AliasingOpOperandList opOperands =
       bufferizableOp.getAliasingOpOperands(opResult, state);

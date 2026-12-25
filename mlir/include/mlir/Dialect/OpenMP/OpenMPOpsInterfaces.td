@@ -403,11 +403,11 @@ def DeclareTargetInterface : OpInterface<"DeclareTargetInterface"> {
       /*methodName=*/"setDeclareTarget",
       (ins "mlir::omp::DeclareTargetDeviceType":$deviceType,
            "mlir::omp::DeclareTargetCaptureClause":$captureClause,
-           "bool":$automap, "bool":$implicit), [{}], [{
+           "bool":$automap, "bool":$implicit, "bool":$indirect), [{}], [{
         $_op->setDiscardableAttr("omp.declare_target",
                   mlir::omp::DeclareTargetAttr::get(
                       $_op->getContext(), deviceType, captureClause, automap,
-                      implicit));
+                      implicit, indirect));
       }]>,
     InterfaceMethod<
       /*description=*/[{

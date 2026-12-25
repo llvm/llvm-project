@@ -16,6 +16,7 @@
 #include "flang-rt/runtime/terminator.h"
 #include "flang/Runtime/CUDA/allocator.h"
 #include "flang/Runtime/CUDA/common.h"
+#include "flang/Runtime/CUDA/graph.h"
 #include "flang/Support/Fortran.h"
 
 namespace Fortran::runtime::cuda {
@@ -41,7 +42,7 @@ int RTDEF(CUFStreamSynchronizeNull)() {
 
 int RTDEF(CUFStreamDestroy)(cudaStream_t stream) {
   CUFResetStream(stream);
-  return cudaStreamDestroy(stream);
+  return CUFStreamDestroyAndEndCapture(stream);
 }
 }
 

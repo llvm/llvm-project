@@ -22,8 +22,6 @@
 
 namespace llvm {
 
-class MCExpr;
-
 class LLVM_ABI MCSectionGOFF final : public MCSection {
   StringRef ExternalName; // Alternate external name.
 
@@ -120,6 +118,11 @@ public:
       return getParent()->getEDAttributes().TextStyle;
     // Virtual sections have no data, so byte orientation is fine.
     return GOFF::ESD_TS_ByteOriented;
+  }
+
+  void setSortKey(uint32_t Key) {
+    assert(isPR() && "Not a PR section");
+    PRAttributes.SortKey = Key;
   }
 
   bool requiresNonZeroLength() const { return RequiresNonZeroLength; }

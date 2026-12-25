@@ -20,8 +20,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     container:
       image: ${{ (startsWith(matrix.os, 'ubuntu-26.04-arm') &&
-        'ghcr.io/llvm/arm64v8/libc-ubuntu-26.04:latest@sha256:d17a6266bd50c96c7c6bd03abf55cb70ae7b5aaa8743e656904d71f9470ed0be') ||
-        'ghcr.io/llvm/libc-ubuntu-26.04:latest@sha256:28aa84faf663cb4f4b9b01a0fd64e39a7701b6cf7844b8f24fcecdca680752f7' }}
+        'ghcr.io/llvm/arm64v8/libc-ubuntu-26.04:latest@sha256:1a16216c5a907af87d8119ad8db49adff615a1fa7a3abacfba4e3f918023600c') ||
+        'ghcr.io/llvm/libc-ubuntu-26.04:latest@sha256:3e1b8bb36de5fd67099023a1ef19cd4028dc78bb8162cc7cd30838deebc46c72' }}
     strategy:
       fail-fast: false
       matrix:
@@ -39,13 +39,13 @@ jobs:
             -S runtimes \
             -DLLVM_ENABLE_RUNTIMES=compiler-rt \
             -G Ninja \
-            -DCMAKE_C_COMPILER=clang-23 \
-            -DCMAKE_CXX_COMPILER=clang++-23 \
+            -DCMAKE_C_COMPILER=clang-24 \
+            -DCMAKE_CXX_COMPILER=clang++-24 \
             -DCMAKE_BUILD_TYPE=Release \
             -DLLVM_ENABLE_ASSERTIONS=ON \
             -DCOMPILER_RT_STANDALONE_BUILD=ON \
             -DCOMPILER_RT_USE_LIBC_MATH=ON \
-            -DLLVM_EXTERNAL_LIT=$(which lit-23) \
+            -DLLVM_EXTERNAL_LIT=$(which lit-24) \
             -DCOMPILER_RT_INCLUDE_TESTS=ON
 
       - name: Test compiler-rt builtins
