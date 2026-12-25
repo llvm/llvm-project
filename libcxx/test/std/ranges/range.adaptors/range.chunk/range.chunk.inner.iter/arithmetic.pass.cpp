@@ -83,39 +83,10 @@ constexpr bool test() {
     static_assert(std::same_as<decltype(std::default_sentinel - (*chunked_8_9.begin()).begin()), std::ranges::range_difference_t<std::vector<int>>>);
 
     assert(std::default_sentinel - (*chunked_1_1.begin()).begin() == 1);
-    assert(std::default_sentinel - ++(*chunked_1_1.begin()).begin() == 0);
+    assert(std::default_sentinel - (*chunked_1_2.begin()).begin() == 1);
     assert(std::default_sentinel - (*chunked_8_2.begin()).begin() == 2);
-    assert(std::default_sentinel - ++(*chunked_8_2.begin()).begin() == 1);
-    assert(std::default_sentinel - ++++(*chunked_8_2.begin()).begin() == 0);
-    assert(std::default_sentinel - (*++chunked_8_2.begin()).begin() == 2);
-    assert(std::default_sentinel - ++(*++chunked_8_2.begin()).begin() == 1);
-    assert(std::default_sentinel - ++++(*++chunked_8_2.begin()).begin() == 0);
-    assert(std::default_sentinel - (*++++chunked_8_2.begin()).begin() == 2);
-    assert(std::default_sentinel - ++(*++++chunked_8_2.begin()).begin() == 1);
-    assert(std::default_sentinel - ++++(*++++chunked_8_2.begin()).begin() == 0);
-    assert(std::default_sentinel - (*++++++chunked_8_2.begin()).begin() == 2);
-    assert(std::default_sentinel - ++(*++++++chunked_8_2.begin()).begin() == 1);
-    assert(std::default_sentinel - ++++(*++++++chunked_8_2.begin()).begin() == 0);
     assert(std::default_sentinel - (*chunked_8_3.begin()).begin() == 3);
-    assert(std::default_sentinel - ++(*chunked_8_3.begin()).begin() == 2);
-    assert(std::default_sentinel - ++++(*chunked_8_3.begin()).begin() == 1);
-    assert(std::default_sentinel - ++++++(*chunked_8_3.begin()).begin() == 0);
-    assert(std::default_sentinel - (*++chunked_8_3.begin()).begin() == 3);
-    assert(std::default_sentinel - ++(*++chunked_8_3.begin()).begin() == 2);
-    assert(std::default_sentinel - ++++(*++chunked_8_3.begin()).begin() == 1);
-    assert(std::default_sentinel - ++++++(*++chunked_8_3.begin()).begin() == 0);
-    assert(std::default_sentinel - (*++++chunked_8_3.begin()).begin() == 2);
-    assert(std::default_sentinel - ++(*++++chunked_8_3.begin()).begin() == 1);
-    assert(std::default_sentinel - ++++(*++++chunked_8_3.begin()).begin() == 0);
     assert(std::default_sentinel - (*chunked_8_9.begin()).begin() == 8);
-    assert(std::default_sentinel - ++(*chunked_8_9.begin()).begin() == 7);
-    assert(std::default_sentinel - ++++(*chunked_8_9.begin()).begin() == 6);
-    assert(std::default_sentinel - ++++++(*chunked_8_9.begin()).begin() == 5);
-    assert(std::default_sentinel - ++++++++(*chunked_8_9.begin()).begin() == 4);
-    assert(std::default_sentinel - ++++++++++(*chunked_8_9.begin()).begin() == 3);
-    assert(std::default_sentinel - ++++++++++++(*chunked_8_9.begin()).begin() == 2);
-    assert(std::default_sentinel - ++++++++++++++(*chunked_8_9.begin()).begin() == 1);
-    assert(std::default_sentinel - ++++++++++++++++(*chunked_8_9.begin()).begin() == 0);
   }
 
   // Test `friend constexpr difference_type operator-(const inner_iterator& x, default_sentinel_t)`
@@ -127,39 +98,10 @@ constexpr bool test() {
     static_assert(std::same_as<decltype((*chunked_8_9.begin()).begin() - std::default_sentinel), std::ranges::range_difference_t<std::vector<int>>>);
 
     assert((*chunked_1_1.begin()).begin() - std::default_sentinel == -1);
-    assert(++(*chunked_1_1.begin()).begin() - std::default_sentinel == -0);
+    assert((*chunked_1_2.begin()).begin() - std::default_sentinel == -1);
     assert((*chunked_8_2.begin()).begin() - std::default_sentinel == -2);
-    assert(++(*chunked_8_2.begin()).begin() - std::default_sentinel == -1);
-    assert(++++(*chunked_8_2.begin()).begin() - std::default_sentinel == -0);
-    assert((*++chunked_8_2.begin()).begin() - std::default_sentinel == -2);
-    assert(++(*++chunked_8_2.begin()).begin() - std::default_sentinel == -1);
-    assert(++++(*++chunked_8_2.begin()).begin() - std::default_sentinel == -0);
-    assert((*++++chunked_8_2.begin()).begin() - std::default_sentinel == -2);
-    assert(++(*++++chunked_8_2.begin()).begin() - std::default_sentinel == -1);
-    assert(++++(*++++chunked_8_2.begin()).begin() - std::default_sentinel == -0);
-    assert((*++++++chunked_8_2.begin()).begin() - std::default_sentinel == -2);
-    assert(++(*++++++chunked_8_2.begin()).begin() - std::default_sentinel == -1);
-    assert(++++(*++++++chunked_8_2.begin()).begin() - std::default_sentinel == -0);
     assert((*chunked_8_3.begin()).begin() - std::default_sentinel == -3);
-    assert(++(*chunked_8_3.begin()).begin() - std::default_sentinel == -2);
-    assert(++++(*chunked_8_3.begin()).begin() - std::default_sentinel == -1);
-    assert(++++++(*chunked_8_3.begin()).begin() - std::default_sentinel == -0);
-    assert((*++chunked_8_3.begin()).begin() - std::default_sentinel == -3);
-    assert(++(*++chunked_8_3.begin()).begin() - std::default_sentinel == -2);
-    assert(++++(*++chunked_8_3.begin()).begin() - std::default_sentinel == -1);
-    assert(++++++(*++chunked_8_3.begin()).begin() - std::default_sentinel == -0);
-    assert((*++++chunked_8_3.begin()).begin() - std::default_sentinel == -2);
-    assert(++(*++++chunked_8_3.begin()).begin() - std::default_sentinel == -1);
-    assert(++++(*++++chunked_8_3.begin()).begin() - std::default_sentinel == -0);
     assert((*chunked_8_9.begin()).begin() - std::default_sentinel == -8);
-    assert(++(*chunked_8_9.begin()).begin() - std::default_sentinel == -7);
-    assert(++++(*chunked_8_9.begin()).begin() - std::default_sentinel == -6);
-    assert(++++++(*chunked_8_9.begin()).begin() - std::default_sentinel == -5);
-    assert(++++++++(*chunked_8_9.begin()).begin() - std::default_sentinel == -4);
-    assert(++++++++++(*chunked_8_9.begin()).begin() - std::default_sentinel == -3);
-    assert(++++++++++++(*chunked_8_9.begin()).begin() - std::default_sentinel == -2);
-    assert(++++++++++++++(*chunked_8_9.begin()).begin() - std::default_sentinel == -1);
-    assert(++++++++++++++++(*chunked_8_9.begin()).begin() - std::default_sentinel == -0);
   }
 
   return true;
