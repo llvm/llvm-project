@@ -720,8 +720,12 @@ public:
   };
 
 private:
+  friend class Record;
+
   StringRef Value;
   StringFormat Format;
+  // The index at which a record last stored a field with this name.
+  mutable unsigned FieldIndexHint = 0;
 
   explicit StringInit(RecordKeeper &RK, StringRef V, StringFormat Fmt)
       : TypedInit(IK_StringInit, StringRecTy::get(RK)), Value(V), Format(Fmt) {}
@@ -1714,6 +1718,8 @@ private:
   SmallVector<RecordVal, 0> TemplateArgs;
   // Fields, including the ones inherited from superclasses.
   SmallVector<RecordVal, 0> Values;
+  // A Bloom filter of the names in Values.
+  uint64_t ValueNameFilter = 0;
   SmallVector<AssertionInfo, 0> Assertions;
   SmallVector<DumpInfo, 0> Dumps;
 
@@ -1747,9 +1753,36 @@ private:
     // Later superclasses override earlier ones. Superclasses are never
     // sparse, so they store all of their fields.
     for (const Record *SC : reverse(make_first_range(DirectSuperClasses)))
-      for (const RecordVal &Val : SC->Values)
-        if (Val.Name == Name)
-          return &Val;
+      if (const RecordVal *Val = SC->findStoredValue(Name))
+        return Val;
+    return nullptr;
+  }
+
+  static uint64_t getNameFilterBit(const Init *Name) {
+    return uint64_t(1) << (DenseMapInfo<const Init *>::getHashValue(Name) % 64);
+  }
+
+  void storeValue(const RecordVal &RV) {
+    ValueNameFilter |= getNameFilterBit(RV.Name);
+    Values.push_back(RV);
+  }
+
+  // Return the field with the given name if it is stored in this record.
+  const RecordVal *findStoredValue(const Init *Name) const {
+    if (!(ValueNameFilter & getNameFilterBit(Name)))
+      return nullptr;
+    // Records of the same class usually store a field at the same index.
+    const auto *Str = dyn_cast<StringInit>(Name);
+    if (Str && Str->FieldIndexHint < Values.size() &&
+        Values[Str->FieldIndexHint].Name == Name)
+      return &Values[Str->FieldIndexHint];
+    for (const RecordVal &Val : Values) {
+      if (Val.Name == Name) {
+        if (Str)
+          Str->FieldIndexHint = &Val - Values.data();
+        return &Val;
+      }
+    }
     return nullptr;
   }
 
@@ -1772,8 +1805,8 @@ public:
   Record(const Record &O)
       : Name(O.Name), Locs(O.Locs), ValueReferenceLocs(O.ValueReferenceLocs),
         TemplateArgs(O.TemplateArgs), Values(O.Values),
-        Assertions(O.Assertions), Dumps(O.Dumps),
-        DirectSuperClasses(O.DirectSuperClasses),
+        ValueNameFilter(O.ValueNameFilter), Assertions(O.Assertions),
+        Dumps(O.Dumps), DirectSuperClasses(O.DirectSuperClasses),
         TrackedRecords(O.TrackedRecords), ID(getNewUID(O.getRecords())),
         Kind(O.Kind), Sparse(O.Sparse) {}
 
@@ -1918,8 +1951,8 @@ public:
   /// Return the field with the given name, or null if there is none. Use
   /// getTemplateArg() to look up template arguments.
   const RecordVal *getValue(const Init *Name) const {
-    for (const RecordVal &Val : Values)
-      if (Val.Name == Name) return &Val;
+    if (const RecordVal *Val = findStoredValue(Name))
+      return Val;
     return Sparse ? getInheritedValue(Name) : nullptr;
   }
 
@@ -1945,7 +1978,7 @@ public:
   void addValue(const RecordVal &RV) {
     assert(!RV.isTemplateArg() && "Use addTemplateArg for template arguments");
     assert(getValue(RV.getNameInit()) == nullptr && "Value already added!");
-    Values.push_back(RV);
+    storeValue(RV);
   }
 
   /// Remove one of this record's own fields. For a sparse record, an

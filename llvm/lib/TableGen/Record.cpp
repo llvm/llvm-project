@@ -2948,15 +2948,14 @@ void Record::getAllValues(SmallVectorImpl<const RecordVal *> &Vals) const {
 }
 
 RecordVal *Record::getMutableValue(const Init *Name) {
-  for (RecordVal &Val : Values)
-    if (Val.Name == Name)
-      return &Val;
+  if (const RecordVal *Val = findStoredValue(Name))
+    return const_cast<RecordVal *>(Val);
   if (!Sparse)
     return nullptr;
   const RecordVal *InheritedVal = getInheritedValue(Name);
   if (!InheritedVal)
     return nullptr;
-  Values.push_back(*InheritedVal);
+  storeValue(*InheritedVal);
   return &Values.back();
 }
 
