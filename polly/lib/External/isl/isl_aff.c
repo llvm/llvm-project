@@ -142,6 +142,15 @@ error:
 	return NULL;
 }
 
+__isl_give isl_aff *isl_aff_copy(__isl_keep isl_aff *aff)
+{
+	if (!aff)
+		return NULL;
+
+	aff->ref++;
+	return aff;
+}
+
 __isl_give isl_aff *isl_aff_dup(__isl_keep isl_aff *aff)
 {
 	if (!aff)
@@ -151,10 +160,16 @@ __isl_give isl_aff *isl_aff_dup(__isl_keep isl_aff *aff)
 					    isl_vec_copy(aff->v));
 }
 
-#undef TYPE
-#define TYPE	isl_aff
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_aff *isl_aff_cow(__isl_take isl_aff *aff)
+{
+	if (!aff)
+		return NULL;
+
+	if (aff->ref == 1)
+		return aff;
+	aff->ref--;
+	return isl_aff_dup(aff);
+}
 
 /* Return a copy of the rational affine expression of "aff".
  */
@@ -2331,14 +2346,6 @@ __isl_give isl_basic_set *isl_aff_pos_basic_set(__isl_take isl_aff *aff)
 	return isl_aff_nonneg_basic_set(aff);
 }
 
-/* Return a set containing those elements in the domain space
- * of "aff" where it is positive.
- */
-__isl_give isl_set *isl_aff_pos_set(__isl_take isl_aff *aff)
-{
-	return isl_set_from_basic_set(isl_aff_pos_basic_set(aff));
-}
-
 /* Return a basic set containing those elements in the domain space
  * of aff where it is negative.
  */
@@ -2346,14 +2353,6 @@ __isl_give isl_basic_set *isl_aff_neg_basic_set(__isl_take isl_aff *aff)
 {
 	aff = isl_aff_neg(aff);
 	return isl_aff_pos_basic_set(aff);
-}
-
-/* Return a set containing those elements in the domain space
- * of aff where it is negative.
- */
-__isl_give isl_set *isl_aff_neg_set(__isl_take isl_aff *aff)
-{
-	return isl_set_from_basic_set(isl_aff_neg_basic_set(aff));
 }
 
 /* Return a basic set containing those elements in the space
@@ -2391,14 +2390,6 @@ static __isl_give isl_basic_set *aff_zero_basic_set(__isl_take isl_aff *aff,
 __isl_give isl_basic_set *isl_aff_zero_basic_set(__isl_take isl_aff *aff)
 {
 	return aff_zero_basic_set(aff, 0, NULL);
-}
-
-/* Return a set containing those elements in the space
- * of aff where it is zero.
- */
-__isl_give isl_set *isl_aff_zero_set(__isl_take isl_aff *aff)
-{
-	return isl_set_from_basic_set(isl_aff_zero_basic_set(aff));
 }
 
 /* Return a basic set containing those elements in the shared space
@@ -2915,19 +2906,6 @@ static isl_bool isl_pw_aff_domain_is_product(__isl_keep isl_pw_aff *pa)
 #define TYPE	isl_pw_aff
 #include <isl_domain_factor_templ.c>
 
-/* Subtract "locus" from "set" and return the result,
- * checking that "rational" is not set.
- */
-static __isl_give isl_set *locus_subtract(__isl_take isl_set *set,
-	__isl_take isl_set *locus, int rational)
-{
-	if (rational)
-		isl_die(isl_set_get_ctx(set), isl_error_unsupported,
-			"rational sets not supported",
-			locus = isl_set_free(locus));
-	return isl_set_subtract(set, locus);
-}
-
 /* Return a set containing those elements in the domain
  * of "pwaff" where it satisfies "fn" (if complement is 0) or
  * does not satisfy "fn" (if complement is 1).
@@ -2951,23 +2929,17 @@ static __isl_give isl_set *pw_aff_locus(__isl_take isl_pw_aff *pwaff,
 	for (i = 0; i < pwaff->n; ++i) {
 		isl_basic_set *bset;
 		isl_set *set_i, *locus;
-		isl_bool nan, rational;
+		isl_bool rational;
 
-		nan = isl_aff_is_nan(pwaff->p[i].aff);
-		rational = isl_set_has_rational(pwaff->p[i].set);
-		if (nan < 0 || rational < 0) {
-			set = isl_set_free(set);
-			break;
-		}
-
-		if (nan)
+		if (isl_aff_is_nan(pwaff->p[i].aff))
 			continue;
 
+		rational = isl_set_has_rational(pwaff->p[i].set);
 		bset = fn(isl_aff_copy(pwaff->p[i].aff), rational, user);
 		locus = isl_set_from_basic_set(bset);
 		set_i = isl_set_copy(pwaff->p[i].set);
 		if (complement)
-			set_i = locus_subtract(set_i, locus, rational);
+			set_i = isl_set_subtract(set_i, locus);
 		else
 			set_i = isl_set_intersect(set_i, locus);
 		set = isl_set_union_disjoint(set, set_i);
@@ -2984,23 +2956,6 @@ static __isl_give isl_set *pw_aff_locus(__isl_take isl_pw_aff *pwaff,
 __isl_give isl_set *isl_pw_aff_pos_set(__isl_take isl_pw_aff *pa)
 {
 	return pw_aff_locus(pa, &aff_pos_basic_set, 0, NULL);
-}
-
-/* Return a set containing those elements in the domain
- * of "pa" where it is negative.
- */
-__isl_give isl_set *isl_pw_aff_neg_set(__isl_take isl_pw_aff *pa)
-{
-	return isl_pw_aff_pos_set(isl_pw_aff_neg(pa));
-}
-
-/* Return a set containing those elements in the domain
- * of "pa" where it is non-positive.
- */
-__isl_give isl_set *isl_pw_aff_nonpos_set(__isl_take isl_pw_aff *pa)
-{
-	pa = isl_pw_aff_neg(pa);
-	return pw_aff_locus(pa, &aff_nonneg_basic_set, 0, NULL);
 }
 
 /* Return a set containing those elements in the domain
@@ -3081,12 +3036,48 @@ __isl_give isl_set *isl_pw_aff_bind_id(__isl_take isl_pw_aff *pa,
 }
 
 /* Return a set containing those elements in the shared domain
+ * of pwaff1 and pwaff2 where pwaff1 is greater than (or equal) to pwaff2.
+ *
+ * We compute the difference on the shared domain and then construct
+ * the set of values where this difference is non-negative.
+ * If strict is set, we first subtract 1 from the difference.
+ * If equal is set, we only return the elements where pwaff1 and pwaff2
+ * are equal.
+ */
+static __isl_give isl_set *pw_aff_gte_set(__isl_take isl_pw_aff *pwaff1,
+	__isl_take isl_pw_aff *pwaff2, int strict, int equal)
+{
+	isl_set *set1, *set2;
+
+	set1 = isl_pw_aff_domain(isl_pw_aff_copy(pwaff1));
+	set2 = isl_pw_aff_domain(isl_pw_aff_copy(pwaff2));
+	set1 = isl_set_intersect(set1, set2);
+	pwaff1 = isl_pw_aff_intersect_domain(pwaff1, isl_set_copy(set1));
+	pwaff2 = isl_pw_aff_intersect_domain(pwaff2, isl_set_copy(set1));
+	pwaff1 = isl_pw_aff_add(pwaff1, isl_pw_aff_neg(pwaff2));
+
+	if (strict) {
+		isl_space *space = isl_set_get_space(set1);
+		isl_aff *aff;
+		aff = isl_aff_zero_on_domain(isl_local_space_from_space(space));
+		aff = isl_aff_add_constant_si(aff, -1);
+		pwaff1 = isl_pw_aff_add(pwaff1, isl_pw_aff_alloc(set1, aff));
+	} else
+		isl_set_free(set1);
+
+	if (equal)
+		return isl_pw_aff_zero_set(pwaff1);
+	return isl_pw_aff_nonneg_set(pwaff1);
+}
+
+/* Return a set containing those elements in the shared domain
  * of pwaff1 and pwaff2 where pwaff1 is equal to pwaff2.
  */
 __isl_give isl_set *isl_pw_aff_eq_set(__isl_take isl_pw_aff *pwaff1,
 	__isl_take isl_pw_aff *pwaff2)
 {
-	return isl_pw_aff_zero_set(isl_pw_aff_sub(pwaff1, pwaff2));
+	isl_pw_aff_align_params_bin(&pwaff1, &pwaff2);
+	return pw_aff_gte_set(pwaff1, pwaff2, 0, 1);
 }
 
 /* Return a set containing those elements in the shared domain
@@ -3095,7 +3086,8 @@ __isl_give isl_set *isl_pw_aff_eq_set(__isl_take isl_pw_aff *pwaff1,
 __isl_give isl_set *isl_pw_aff_ge_set(__isl_take isl_pw_aff *pwaff1,
 	__isl_take isl_pw_aff *pwaff2)
 {
-	return isl_pw_aff_nonneg_set(isl_pw_aff_sub(pwaff1, pwaff2));
+	isl_pw_aff_align_params_bin(&pwaff1, &pwaff2);
+	return pw_aff_gte_set(pwaff1, pwaff2, 0, 0);
 }
 
 /* Return a set containing those elements in the shared domain
@@ -3104,7 +3096,8 @@ __isl_give isl_set *isl_pw_aff_ge_set(__isl_take isl_pw_aff *pwaff1,
 __isl_give isl_set *isl_pw_aff_gt_set(__isl_take isl_pw_aff *pwaff1,
 	__isl_take isl_pw_aff *pwaff2)
 {
-	return isl_pw_aff_pos_set(isl_pw_aff_sub(pwaff1, pwaff2));
+	isl_pw_aff_align_params_bin(&pwaff1, &pwaff2);
+	return pw_aff_gte_set(pwaff1, pwaff2, 1, 0);
 }
 
 __isl_give isl_set *isl_pw_aff_le_set(__isl_take isl_pw_aff *pwaff1,
@@ -3290,7 +3283,13 @@ __isl_give isl_set *isl_pw_aff_list_gt_set(__isl_take isl_pw_aff_list *list1,
 __isl_give isl_set *isl_pw_aff_ne_set(__isl_take isl_pw_aff *pwaff1,
 	__isl_take isl_pw_aff *pwaff2)
 {
-	return isl_pw_aff_non_zero_set(isl_pw_aff_sub(pwaff1, pwaff2));
+	isl_set *set_lt, *set_gt;
+
+	isl_pw_aff_align_params_bin(&pwaff1, &pwaff2);
+	set_lt = isl_pw_aff_lt_set(isl_pw_aff_copy(pwaff1),
+				   isl_pw_aff_copy(pwaff2));
+	set_gt = isl_pw_aff_gt_set(pwaff1, pwaff2);
+	return isl_set_union_disjoint(set_lt, set_gt);
 }
 
 __isl_give isl_pw_aff *isl_pw_aff_scale_down(__isl_take isl_pw_aff *pwaff,

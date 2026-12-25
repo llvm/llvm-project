@@ -506,6 +506,41 @@ fragment is disabled by default. These checks can be enabled by specifying
 and you encounter incorrect or missing diagnostics, please report them via the
 [community issue tracker](https://github.com/llvm/llvm-project/issues/).
 
+#### Reproducible BMIs across build directories
+
+A BMI records the paths of the source files it was built from. By default
+these are absolute paths, so building the same module unit in two different
+build directories produces two different BMIs. This hurts compiler caches that
+share results between build directories (for example, `sccache` or `ccache`
+configured with a base directory): since the BMI is an input to every
+importer, a BMI that differs only by build directory causes cache misses for
+all of its importers.
+
+`-ffile-prefix-map=<old>=<new>` also remaps the paths recorded in BMIs. To
+make BMIs independent of the build directory, map it to a fixed prefix:
+
+```console
+$ clang++ -std=c++20 -ffile-prefix-map=$PWD=. --precompile M.cppm -o M.pcm
+```
+
+If `<new>` is a relative path such as `.`, the recorded paths are resolved
+against the working directory of the compilation that imports the BMI. As long
+as the sources are found at the same location relative to the working
+directory, such a BMI can be used from a different build directory, and
+diagnostics that refer to declarations in the module still find its source
+files. If `<new>` is a path that does not exist (for example, `/build`), the
+BMI can still be imported, but Clang cannot show source lines from the module's
+source files in diagnostics.
+
+If multiple `-ffile-prefix-map` options match a path, the last one is used.
+
+The remapping is only applied to BMIs of named modules, whose source files
+Clang does not require to exist when importing them. It is not applied to
+header units or precompiled headers, whose source files must be found at their
+recorded paths, nor to Clang modules (modules built from a module map), whose
+recorded paths are stored relative to the directory of the module map
+instead.
+
 (modules-driver)=
 
 #### Compiling Modules using the Clang Modules-Driver
@@ -1046,6 +1081,44 @@ performance.
 
 To help users to identify such issues, we add a warning `-Wdecls-in-multiple-modules`.
 This warning is disabled by default and it needs to be explicitly enabled or by `-Weverything`.
+
+#### Instantiate commonly used specializations in the module
+
+A Reduced BMI doesn't contain an implicit instantiation of a template from the
+global module fragment if only code that the BMI omits, such as the body of a
+non-inline function, needs it. An importer that needs the specialization then
+instantiates it itself. If you expect many importers to need a specialization
+that is slow to instantiate, instantiate it in the module interface so that they
+can reuse it, either with an explicit instantiation or by using it in an inline
+function:
+
+```c++
+module;
+#include "matrix.h"
+export module matrix;
+export using ::matrix;
+
+// An explicit instantiation definition. This also emits the members of the
+// class in the object file of this module unit.
+template class ::matrix<double>;
+
+// An inline function that uses the specialization. This also keeps the other
+// specializations that the function body needs. It doesn't need to be exported
+// or called.
+inline void instantiate_matrix(const matrix<float> &m) { (void)m.determinant(); }
+```
+
+Prefer the inline function for templates from the standard library, because a
+program can only explicitly instantiate those if the declaration depends on a
+program-defined type.
+
+Only do this for specializations that you expect to be widely used: each one makes
+the BMI larger, and importers may have to read it from every module that contains
+it.
+
+To keep all of a module unit's implicit instantiations of the global module
+fragment templates that its Reduced BMI contains, compile the module unit with
+`-Xclang -fno-modules-elide-unused-gmf-instantiations`.
 
 ### Transitioning to modules
 

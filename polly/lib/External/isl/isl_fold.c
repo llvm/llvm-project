@@ -895,6 +895,16 @@ __isl_give isl_qpolynomial_fold *isl_qpolynomial_fold_alloc(
 	return qpolynomial_fold_alloc(type, space, list);
 }
 
+__isl_give isl_qpolynomial_fold *isl_qpolynomial_fold_copy(
+	__isl_keep isl_qpolynomial_fold *fold)
+{
+	if (!fold)
+		return NULL;
+
+	fold->ref++;
+	return fold;
+}
+
 __isl_give isl_qpolynomial_fold *isl_qpolynomial_fold_dup(
 	__isl_keep isl_qpolynomial_fold *fold)
 {
@@ -908,10 +918,17 @@ __isl_give isl_qpolynomial_fold *isl_qpolynomial_fold_dup(
 	return qpolynomial_fold_alloc(type, space, list);
 }
 
-#undef TYPE
-#define TYPE	isl_qpolynomial_fold
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_qpolynomial_fold *isl_qpolynomial_fold_cow(
+	__isl_take isl_qpolynomial_fold *fold)
+{
+	if (!fold)
+		return NULL;
+
+	if (fold->ref == 1)
+		return fold;
+	fold->ref--;
+	return isl_qpolynomial_fold_dup(fold);
+}
 
 __isl_null isl_qpolynomial_fold *isl_qpolynomial_fold_free(
 	__isl_take isl_qpolynomial_fold *fold)
@@ -1823,16 +1840,16 @@ struct isl_apply_fold_data {
 static isl_stat pw_qpolynomial_fold_apply(
 	__isl_take isl_pw_qpolynomial_fold *pwf, void *user)
 {
-	isl_space *map_space;
-	isl_space *pwf_space;
+	isl_space *map_dim;
+	isl_space *pwf_dim;
 	struct isl_apply_fold_data *data = user;
 	isl_bool ok;
 
-	map_space = isl_map_get_space(data->map);
-	pwf_space = isl_pw_qpolynomial_fold_get_space(pwf);
-	ok = join_compatible(map_space, pwf_space);
-	isl_space_free(map_space);
-	isl_space_free(pwf_space);
+	map_dim = isl_map_get_space(data->map);
+	pwf_dim = isl_pw_qpolynomial_fold_get_space(pwf);
+	ok = join_compatible(map_dim, pwf_dim);
+	isl_space_free(map_dim);
+	isl_space_free(pwf_dim);
 
 	if (ok < 0)
 		return isl_stat_error;

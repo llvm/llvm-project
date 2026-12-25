@@ -173,7 +173,7 @@ let Features = "avx512fp16", Attributes = [NoThrow, Const, RequiredVectorWidth<1
 }
 
 let Features = "movdiri", Attributes = [NoThrow] in {
-  def directstore_u64 : X86Builtin<"void(unsigned long int *, unsigned long int)">;
+  def directstore_u64 : X86Builtin<"void(unsigned long long int *, unsigned long long int)">;
 }
 
 let Features = "avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
