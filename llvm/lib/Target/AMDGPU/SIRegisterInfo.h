@@ -61,7 +61,22 @@ private:
   // Second index is 32 different dword offsets.
   static std::array<std::array<uint16_t, 32>, 9> SubRegFromChannelTable;
 
+  // The registers of the SGPR, VGPR and AGPR base classes that getReservedRegs
+  // reserves when they extend past the register limit, precomputed so that
+  // getReservedRegs does not have to walk all the register classes. All holds
+  // every such register; ByEnd lists them sorted by one past their last 32-bit
+  // register index.
+  struct LimitedRegs {
+    BitVector All;
+    SmallVector<std::pair<unsigned, MCPhysReg>, 0> ByEnd;
+  };
+  LimitedRegs LimitedSGPRs, LimitedVGPRs, LimitedAGPRs;
+
   void reserveRegisterTuples(BitVector &, MCRegister Reg) const;
+  void reserveRegsPastLimit(BitVector &Reserved, const LimitedRegs &Regs,
+                            unsigned Limit) const;
+  BitVector computeBaseReservedRegs(unsigned MaxNumSGPRs, unsigned MaxNumVGPRs,
+                                    unsigned MaxNumAGPRs) const;
 
   /// True if assigning Reg would fit in the current occupancy VGPR budget.
   bool isRegWithinOccupancyBudget(MCPhysReg Reg, unsigned NumVGPRs,
