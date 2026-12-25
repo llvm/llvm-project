@@ -51,9 +51,18 @@ void local_from_call() { Buf b = makeBuf(); use(&b); }
 //--- Outgoing by-value arguments ----------------------------------------------
 
 // cl.exe builds the copy in the outgoing argument area, which the cookie does
-// not reach, so a trivial argument is not classified.
-// CHECK-LABEL: @"?pass_trivial@@YAXXZ"
+// not reach, so an argument that is a fresh temporary is not classified.
+// CHECK-LABEL: @"?pass_temporary@@YAXXZ"
 // CHECK:         alloca %struct.Buf, align 1, !stack-protector ![[NOTBUF]]
+void pass_temporary() { takeBuf(Buf()); }
+
+// A copy of an existing object is filled by a memcpy from it, and passes such as
+// SROA merge the two allocas when the source dies at the call. The copy is
+// therefore classified like the source, so that a merge cannot leave the
+// caller without a cookie.
+// CHECK-LABEL: @"?pass_trivial@@YAXXZ"
+// CHECK:         alloca %struct.Buf, align 1, !stack-protector ![[FORCE]], !stack-protector-layout ![[LARGE]]
+// CHECK:         alloca %struct.Buf, align 1, !stack-protector ![[FORCE]], !stack-protector-layout ![[LARGE]]
 void pass_trivial() { Buf b; takeBuf(b); }
 
 // With a non-trivial type it builds a real object first. It can only then copy
