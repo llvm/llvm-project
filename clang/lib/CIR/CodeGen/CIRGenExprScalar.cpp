@@ -1059,8 +1059,7 @@ public:
     return builder.getBool(e->getValue(), cgf.getLoc(e->getExprLoc()));
   }
   mlir::Value VisitCXXPseudoDestructorExpr(const CXXPseudoDestructorExpr *e) {
-    cgf.cgm.errorNYI(e->getSourceRange(),
-                     "ScalarExprEmitter: cxx pseudo destructor");
+    cgf.emitScalarExpr(e->getBase());
     return {};
   }
   mlir::Value VisitCXXThrowExpr(const CXXThrowExpr *e) {
