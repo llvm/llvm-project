@@ -2,11 +2,11 @@
 ! RUN: %if aarch64-registered-target %{ %python %S/test_errors.py %s %flang --target=aarch64-pc-windows-msvc -Werror %}
 
 subroutine uid
-  !WARNING: User IDs do not exist on Windows. This function will always return 1
+  !WARNING: User IDs do not exist on Windows. This function will always return 1 [-Werror]
   i = getuid()
 end subroutine uid
 
 subroutine gid
-  !WARNING: Group IDs do not exist on Windows. This function will always return 1
+  !WARNING: Group IDs do not exist on Windows. This function will always return 1 [-Werror]
   i = getgid()
 end subroutine gid

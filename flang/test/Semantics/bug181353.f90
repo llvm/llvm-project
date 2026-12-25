@@ -23,7 +23,7 @@ module m
  contains
   pure subroutine test(outer)
     type(outer_t), intent(inout) :: outer
-    !WARNING: 'inner' has impure FINAL procedure 'finalize' and must be definable in this pure context
+    !WARNING: 'inner' has impure FINAL procedure 'finalize' and must be definable in this pure context [-Werror]
     call outer%inner%set()
   end
 end

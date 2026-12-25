@@ -87,8 +87,20 @@ actual_per_line = dict()
 for line in log.split("\n"):
     m = re.search(r"[^:]*:(\d+:).*(?:error|warning|portability|because):(.*)", line)
     if m:
-        if re.search(r"warning: .*fold.*host", line):
-            continue  # ignore host-dependent folding warnings
+        # Skip warnings about constant folding on the host. Whether they appear
+        # depends on the machine that built flang, so tests can't expect them.
+        #
+        # -Werror prints these warnings as errors that end with
+        # "[-Werror,-Wfolding-failure]". Match that whole suffix so that other
+        # errors that mention folding on the host are still checked.
+        #
+        # If a host-folding warning is added under a different -W name, add that
+        # name to the second pattern. Otherwise, tests that use -Werror may pass
+        # on some machines and fail on others.
+        if re.search(r"warning: .*fold.*host", line) or re.search(
+            r"error: .*fold.*host.*\[-Werror,-Wfolding-failure\]$", line
+        ):
+            continue
         line_colon = m.expand(r"\1")
         actual_per_line[line_colon] = actual_per_line.get(line_colon, []) + [
             m.expand(r"\2")

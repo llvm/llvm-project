@@ -307,7 +307,9 @@ static std::string HintLanguageControlFlag(
       return (promotedToError ? " [-Werror,-W" : " [-W") + flag + "]";
     }
   }
-  return "";
+  // A promoted message with no group name (such as #warning) still says that
+  // -Werror is what made it an error.
+  return promotedToError ? " [-Werror]" : "";
 }
 
 static constexpr int MAX_CONTEXTS_EMITTED{2};

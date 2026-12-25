@@ -305,9 +305,10 @@ public:
   std::string ToString() const;
   std::optional<ProvenanceRange> GetProvenanceRange(
       const AllCookedSources &) const;
-  // If warningsAreErrors is true, a warning is labeled "error:" rather than
-  // "warning:". This is how a warning promoted by -Werror is shown, since the
-  // severity recorded in the message does not change.
+  // If warningsAreErrors is true, a warning or portability message is labeled
+  // "error:" rather than "warning:" or "portability:". This is how a message
+  // promoted by -Werror is shown, since the severity recorded in the message
+  // does not change.
   void Emit(llvm::raw_ostream &, const AllCookedSources &,
       bool echoSourceLine = true,
       const common::LanguageFeatureControl *hintFlags = nullptr,

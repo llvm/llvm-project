@@ -126,7 +126,7 @@ integer function defdBySize()
 end
 
 character(40) function defdByIomsg()
-  !WARNING: IOMSG= is useless without either ERR= or IOSTAT=
+  !WARNING: IOMSG= is useless without either ERR= or IOSTAT= [-Werror]
   write(123,*,iomsg=defdByIomsg)
 end
 
