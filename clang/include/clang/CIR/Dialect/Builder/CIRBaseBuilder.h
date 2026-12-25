@@ -1037,17 +1037,12 @@ public:
   }
 
   /// Compares \p lhs and \p rhs element-wise, producing \p resultTy, which
-  /// must be a vector of integers or bools with as many elements as \p lhs.
-  /// The result element width can then differ from the operand element's
-  /// bit width.
-  cir::VecCmpOp createVecCompare(mlir::Location loc, VectorType resultTy,
+  /// must be a vector/matrix of integers or bools with as many elements
+  /// as \p lhs. The result element width can then differ from the operand
+  /// element's bit width.
+  cir::VecCmpOp createVecCompare(mlir::Location loc, mlir::Type resultTy,
                                  cir::CmpOpKind kind, mlir::Value lhs,
                                  mlir::Value rhs) {
-    assert(mlir::cast<VectorType>(lhs.getType()).getSize() ==
-               resultTy.getSize() &&
-           cir::isIntOrBoolType(resultTy.getElementType()) &&
-           "vector compare result must be an int or bool vector of the "
-           "operand length");
     return cir::VecCmpOp::create(*this, loc, resultTy, kind, lhs, rhs);
   }
 
@@ -1072,17 +1067,12 @@ public:
   }
 
   /// Compares \p lhs and \p rhs element-wise, producing \p resultTy, which
-  /// must be a vector of integers or bools with as many elements as \p lhs.
-  /// The result element width can then differ from the operand element's
+  /// must be a vector/matrix of integers or bools with as many elements as \p
+  /// lhs. The result element width can then differ from the operand element's
   /// bit width, as for FP80, whose result elements are 128 bits.
-  cir::VecFCmpOp createVecFCompare(mlir::Location loc, VectorType resultTy,
+  cir::VecFCmpOp createVecFCompare(mlir::Location loc, mlir::Type resultTy,
                                    cir::FCmpOpKind kind, mlir::Value lhs,
                                    mlir::Value rhs, bool signaling = false) {
-    assert(mlir::cast<VectorType>(lhs.getType()).getSize() ==
-               resultTy.getSize() &&
-           cir::isIntOrBoolType(resultTy.getElementType()) &&
-           "vector compare result must be an int or bool vector of the "
-           "operand length");
     return cir::VecFCmpOp::create(*this, loc, resultTy, kind, lhs, rhs,
                                   signaling, getConstrainedFPAttr());
   }
