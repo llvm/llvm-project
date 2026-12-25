@@ -253,7 +253,7 @@ enum class E {};
 const E glob[] = {{}};
 void initlistWithinInitlist() {
   // no-crash
-  clang_analyzer_dump(glob[0]); // expected-warning-re {{reg_${{[0-9]+}}<enum E Element{glob,0 S64b,enum E}>}}
+  clang_analyzer_dump(glob[0]); // expected-warning {{0 S32b}}
 }
 
 const int glob_arr_cross[4][3] = {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}, {10, 11, 12}};
