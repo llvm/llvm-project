@@ -272,8 +272,8 @@ _mm512_cvts_ph_epu4(__m512h __A) {
 /// \returns
 ///    A 128-bit vector whose lower 64 bits hold [16 x bf4] containing the
 ///    converted elements; upper bits are zeroed.
-static __inline__ __m128i __DEFAULT_FN_ATTRS128
-_mm_cvts_2ph_bf4(__m128h __A, __m128h __B) {
+static __inline__ __m128i __DEFAULT_FN_ATTRS128 _mm_cvts_2ph_bf4(__m128h __A,
+                                                                 __m128h __B) {
   return (__m128i)__builtin_ia32_vcvt2ph2bf4s_128((__v8hf)__A, (__v8hf)__B);
 }
 
@@ -370,8 +370,8 @@ _mm512_cvts_2ph_bf4(__m512h __A, __m512h __B) {
 /// \returns
 ///    A 128-bit vector whose lower 64 bits hold [16 x int4] containing the
 ///    converted elements; upper bits are zeroed.
-static __inline__ __m128i __DEFAULT_FN_ATTRS128
-_mm_cvts_2ph_epi4(__m128h __A, __m128h __B) {
+static __inline__ __m128i __DEFAULT_FN_ATTRS128 _mm_cvts_2ph_epi4(__m128h __A,
+                                                                  __m128h __B) {
   return (__m128i)__builtin_ia32_vcvt2ph2sns_128((__v8hf)__A, (__v8hf)__B);
 }
 
@@ -470,8 +470,8 @@ _mm512_cvts_2ph_epi4(__m512h __A, __m512h __B) {
 /// \returns
 ///    A 128-bit vector whose lower 64 bits hold [16 x uint4] containing the
 ///    converted elements; upper bits are zeroed.
-static __inline__ __m128i __DEFAULT_FN_ATTRS128
-_mm_cvts_2ph_epu4(__m128h __A, __m128h __B) {
+static __inline__ __m128i __DEFAULT_FN_ATTRS128 _mm_cvts_2ph_epu4(__m128h __A,
+                                                                  __m128h __B) {
   return (__m128i)__builtin_ia32_vcvt2ph2uns_128((__v8hf)__A, (__v8hf)__B);
 }
 
