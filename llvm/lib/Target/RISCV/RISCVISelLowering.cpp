@@ -2036,6 +2036,12 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
   if (Subtarget.hasStdExtFOrZfinx())
     setTargetDAGCombine({ISD::ZERO_EXTEND, ISD::FP_TO_SINT, ISD::FP_TO_UINT,
                          ISD::FP_TO_SINT_SAT, ISD::FP_TO_UINT_SAT});
+
+  if (Subtarget.is64Bit() && Subtarget.isLittleEndian() &&
+      Subtarget.hasStdExtZmmul() && !Subtarget.hasVInstructions() &&
+      !Subtarget.hasStdExtP())
+    setTargetDAGCombine({ISD::ABDU, ISD::VECREDUCE_ADD});
+
   if (Subtarget.hasVInstructions())
     setTargetDAGCombine({ISD::FCOPYSIGN,
                          ISD::VECTOR_MATCH,
@@ -25401,6 +25407,106 @@ static SDValue foldReduceOperandViaVDOT4A(SDValue InVec, const SDLoc &DL,
       {DAG.getConstant(0, DL, ResVT), A.getOperand(0), B.getOperand(0)});
 }
 
+// Compute four absolute differences in 16-bit fields. For byte difference
+// T and incoming borrow B, each field holds T - B in [-256, 255]. Its sign
+// bit is the outgoing borrow. Adding 0xffff to fields with the sign
+// bit set reproduces the borrows as carries. Each field becomes T or
+// T - 1. XOR with the mask gives abs(T), even when T == 0 and B == 1.
+static SDValue getByteAbsDiff4(SDValue X, SDValue Y, SDValue Ones,
+                               const SDLoc &DL, SelectionDAG &DAG) {
+  SDValue ByteMask = DAG.getConstant(0x00ff00ff00ff00ffULL, DL, MVT::i64);
+  X = DAG.getNode(ISD::AND, DL, MVT::i64, X, ByteMask);
+  Y = DAG.getNode(ISD::AND, DL, MVT::i64, Y, ByteMask);
+  SDValue Diff = DAG.getNode(ISD::SUB, DL, MVT::i64, X, Y);
+  SDValue Bits = DAG.getNode(ISD::SRL, DL, MVT::i64, Diff,
+                             DAG.getConstant(15, DL, MVT::i64));
+  Bits = DAG.getNode(ISD::AND, DL, MVT::i64, Bits, Ones);
+  SDValue Mask = DAG.getNode(ISD::MUL, DL, MVT::i64, Bits,
+                             DAG.getConstant(65535, DL, MVT::i64));
+  Diff = DAG.getNode(ISD::ADD, DL, MVT::i64, Diff, Mask);
+  return DAG.getNode(ISD::XOR, DL, MVT::i64, Diff, Mask);
+}
+
+static SDValue getByteSADPairs(SDValue X, SDValue Y, SDValue Ones,
+                               const SDLoc &DL, SelectionDAG &DAG) {
+  // Use the same value for even and odd bytes if a load contains undef.
+  X = DAG.getFreeze(X);
+  Y = DAG.getFreeze(Y);
+  SDValue Even = getByteAbsDiff4(X, Y, Ones, DL, DAG);
+  SDValue Shift = DAG.getConstant(8, DL, MVT::i64);
+  X = DAG.getNode(ISD::SRL, DL, MVT::i64, X, Shift);
+  Y = DAG.getNode(ISD::SRL, DL, MVT::i64, Y, Shift);
+  SDValue Odd = getByteAbsDiff4(X, Y, Ones, DL, DAG);
+  return DAG.getNode(ISD::ADD, DL, MVT::i64, Even, Odd);
+}
+
+// Sum 8 or 16 unsigned byte differences in RV64 integer registers.
+static SDValue lowerByteSADToSWAR(SDValue X, SDValue Y, const SDLoc &DL,
+                                  SelectionDAG &DAG) {
+  SDValue Ones = DAG.getConstant(0x0001000100010001ULL, DL, MVT::i64);
+  SDValue Sum;
+  if (X.getValueType() == MVT::v16i8) {
+    // A vector bitcast to v2i64 can still be split into individual byte
+    // loads for align 1. Expose the two scalar halves before legalization.
+    auto [XLo, XHi] =
+        DAG.SplitScalar(DAG.getBitcast(MVT::i128, X), DL, MVT::i64, MVT::i64);
+    auto [YLo, YHi] =
+        DAG.SplitScalar(DAG.getBitcast(MVT::i128, Y), DL, MVT::i64, MVT::i64);
+    SDValue Lo = getByteSADPairs(XLo, YLo, Ones, DL, DAG);
+    SDValue Hi = getByteSADPairs(XHi, YHi, Ones, DL, DAG);
+    Sum = DAG.getNode(ISD::ADD, DL, MVT::i64, Lo, Hi);
+  } else {
+    Sum = getByteSADPairs(DAG.getBitcast(MVT::i64, X),
+                          DAG.getBitcast(MVT::i64, Y), Ones, DL, DAG);
+  }
+
+  // Multiplication by Ones forms prefix sums of the four fields. Even
+  // the full sum (at most 16 * 255) fits in the high 16 bits.
+  SDValue Total = DAG.getNode(ISD::MUL, DL, MVT::i64, Sum, Ones);
+  Total = DAG.getNode(ISD::SRL, DL, MVT::i64, Total,
+                      DAG.getConstant(48, DL, MVT::i64));
+  return DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, Total);
+}
+
+// Match a full unsigned byte SAD before type legalization splits the reduction.
+// Keep the original loads and let the bitcast combines preserve their chains.
+static SDValue combineScalarByteSAD(SDNode *N, SelectionDAG &DAG,
+                                    const RISCVTargetLowering &TLI) {
+  // With minsize, outlining repeated scalar sequences can be smaller.
+  if (DAG.getMachineFunction().getFunction().hasMinSize())
+    return SDValue();
+
+  SDValue Ext = N->getOperand(0);
+  if (N->getValueType(0) != MVT::i32 || Ext.getOpcode() != ISD::ZERO_EXTEND ||
+      !Ext.hasOneUse() || Ext.getValueType().getScalarType() != MVT::i32)
+    return SDValue();
+
+  SDValue Diff = Ext.getOperand(0);
+  if (Diff.getOpcode() != ISD::ABDU || !Diff.hasOneUse() ||
+      (Diff.getValueType() != MVT::v8i8 && Diff.getValueType() != MVT::v16i8))
+    return SDValue();
+
+  for (SDValue Op : Diff->ops()) {
+    if (!Op.hasOneUse() || !ISD::isNormalLoad(Op.getNode()))
+      return SDValue();
+    auto *LD = cast<LoadSDNode>(Op);
+    if (!LD->isSimple() || LD->getAddressSpace() != 0)
+      return SDValue();
+    if (LD->getAlign() >= Align(8))
+      continue;
+
+    unsigned Fast = 0;
+    if (!TLI.allowsMisalignedMemoryAccesses(
+            MVT::i64, LD->getAddressSpace(), LD->getAlign(),
+            LD->getMemOperand()->getFlags(), &Fast) ||
+        !Fast)
+      return SDValue();
+  }
+
+  return lowerByteSADToSWAR(Diff.getOperand(0), Diff.getOperand(1), SDLoc(N),
+                            DAG);
+}
+
 static SDValue performVECREDUCECombine(SDNode *N, SelectionDAG &DAG,
                                        const RISCVSubtarget &Subtarget,
                                        const RISCVTargetLowering &TLI) {
@@ -27726,7 +27832,23 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
 
     return SDValue();
   }
+  case ISD::ABDU:
+    // The reduction may already have been visited when the unsigned
+    // min/max subtraction below its zext folds to ABDU.
+    if (DCI.isBeforeLegalize() && N->hasOneUse() &&
+        (N->getValueType(0) == MVT::v8i8 || N->getValueType(0) == MVT::v16i8)) {
+      SDNode *Ext = *N->user_begin();
+      if (Ext->getOpcode() == ISD::ZERO_EXTEND && Ext->hasOneUse() &&
+          Ext->user_begin()->getOpcode() == ISD::VECREDUCE_ADD)
+        DCI.AddToWorklist(*Ext->user_begin());
+    }
+    break;
   case ISD::VECREDUCE_ADD:
+    if (!Subtarget.hasVInstructions()) {
+      if (DCI.isBeforeLegalize())
+        return combineScalarByteSAD(N, DAG, *this);
+      break;
+    }
     if (SDValue V = performVECREDUCECombine(N, DAG, Subtarget, *this))
       return V;
     [[fallthrough]];
