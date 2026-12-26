@@ -171,6 +171,25 @@ public:
     return BlockRef(const_cast<cpp::byte *>(bytes - HEADER_SIZE));
   }
 
+  /// @returns Whether this is a block inside of `region`, other than the last
+  /// one, with a size that leaves space for the header of the next block.
+  ///
+  /// This method can be called for a block made from an arbitrary pointer: the
+  /// header is only read if it is aligned and inside of `region`. It takes
+  /// constant time, so user data that looks like a block header is accepted.
+  LIBC_INLINE bool is_valid_in(ByteSpan region) const {
+    uintptr_t region_start = reinterpret_cast<uintptr_t>(region.data());
+    uintptr_t start = addr();
+    if (start < region_start || start - region_start >= region.size())
+      return false;
+    size_t available = region.size() - (start - region_start);
+    if (available < HEADER_SIZE || (start + HEADER_SIZE) % MIN_ALIGN != 0)
+      return false;
+    size_t size = outer_size();
+    return next() && size >= HEADER_SIZE && size % MIN_ALIGN == 0 &&
+           size <= available - HEADER_SIZE;
+  }
+
   /// @returns The total size of the block in bytes, including the header.
   LIBC_INLINE size_t outer_size() const { return load_next() & SIZE_MASK; }
 

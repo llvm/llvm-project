@@ -86,6 +86,15 @@ private:
 
   bool is_valid_ptr(const void *ptr) const { return ptr >= begin && ptr < end; }
 
+  /// @returns The block for a pointer to its usable space, which must have been
+  /// returned by one of the allocation functions.
+  LIBC_INLINE BlockRef block_from_ptr(const void *ptr) const {
+    BlockRef block = BlockRef::from_usable_space(ptr);
+    LIBC_HEAP_POINTER_CHECK(block.is_valid_in(region()),
+                            "invalid pointer or corrupted block header");
+    return block;
+  }
+
   /// The store that allocations are served from.
   LIBC_INLINE FreeStore &active_free_store() { return free_stores[active]; }
 
@@ -230,20 +239,15 @@ LIBC_INLINE void FreeListHeap::free(void *ptr) {
   if (ptr == nullptr)
     return;
 
-  cpp::byte *bytes = static_cast<cpp::byte *>(ptr);
-
-  LIBC_ASSERT(is_valid_ptr(bytes) && "Invalid pointer");
-
-  BlockRef block = BlockRef::from_usable_space(bytes);
-  LIBC_ASSERT(block.next() && "sentinel last block cannot be freed");
-  LIBC_ASSERT(block.used() && "double free");
+  BlockRef block = block_from_ptr(ptr);
+  LIBC_HEAP_POINTER_CHECK(block.used(), "double free");
   insert(block, quarantine_store_index());
 }
 
 LIBC_INLINE size_t FreeListHeap::allocation_size(const void *ptr) const {
   if (!is_valid_ptr(ptr))
     return 0;
-  BlockRef block = BlockRef::from_usable_space(ptr);
+  BlockRef block = block_from_ptr(ptr);
   if (!block.used())
     return 0;
   return block.inner_size();
@@ -284,12 +288,10 @@ LIBC_INLINE void *FreeListHeap::realloc(void *ptr, size_t size) {
   if (ptr == nullptr)
     return allocate(size);
 
-  cpp::byte *bytes = static_cast<cpp::byte *>(ptr);
-
-  if (!is_valid_ptr(bytes))
+  if (!is_valid_ptr(ptr))
     return nullptr;
 
-  BlockRef block = BlockRef::from_usable_space(bytes);
+  BlockRef block = block_from_ptr(ptr);
   if (!block.used())
     return nullptr;
   size_t old_size = block.inner_size();
