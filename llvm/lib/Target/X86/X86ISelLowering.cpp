@@ -49996,6 +49996,74 @@ static SDValue commuteSelect(SDNode *N, SelectionDAG &DAG, const SDLoc &DL,
   return DAG.getSelect(DL, LHS.getValueType(), NewCond, RHS, LHS);
 }
 
+/// Return true if \p Cond compares the shift amount \p Amt against the element
+/// width BW using \p CC (SETULT or SETUGE). If amt = srl(y,C), InstCombine
+/// folds the shift into the compare, so match both of:
+///   setcc(amt, BW, CC)
+///   setcc(y, BW << C, CC)
+static bool isShiftAmountRangeCheck(SDValue Cond, ISD::CondCode CC,
+                                    SDValue Amt) {
+  using namespace llvm::SDPatternMatch;
+  unsigned BW = Amt.getScalarValueSizeInBits();
+  if (sd_match(Cond, m_SpecificSetCC(CC, m_Specific(Amt), m_SpecificInt(BW))))
+    return true;
+
+  SDValue Y, ShAmt;
+  if (!sd_match(Amt, m_Srl(m_Value(Y), m_Value(ShAmt))))
+    return false;
+
+  // Don't use m_ConstInt as it allows undef elements: those elements of amt are
+  // undef, but the select still returns zero for them if y is out of range.
+  // BW << C must not overflow.
+  ConstantSDNode *C = isConstOrConstSplat(ShAmt);
+  if (!C || C->getAPIntValue().uge(BW - Log2_32(BW)))
+    return false;
+  APInt Limit = APInt(BW, BW).shl(C->getZExtValue());
+  return sd_match(Cond,
+                  m_SpecificSetCC(CC, m_Specific(Y), m_SpecificInt(Limit)));
+}
+
+/// Unlike the generic SHL/SRL nodes, AVX2 VSHLV/VSRLV return zero for elements
+/// with an out of range shift amount. Fold a vselect between \p V and zero to
+/// VSHLV/VSRLV if it only zeroes those elements, i.e. if \p Cond compares the
+/// shift amount against the element width using \p CC.
+static SDValue combineClampedShift(SDValue Cond, ISD::CondCode CC, SDValue V,
+                                   const SDLoc &DL, SelectionDAG &DAG,
+                                   const X86Subtarget &Subtarget) {
+  EVT VT = V.getValueType();
+  auto IsClampedShift = [&](SDValue Shift) {
+    unsigned Opc = Shift.getOpcode();
+    return (Opc == ISD::SHL || Opc == ISD::SRL) &&
+           supportedVectorVarShift(VT, Subtarget, Opc) &&
+           isShiftAmountRangeCheck(Cond, CC, Shift.getOperand(1));
+  };
+  auto GetVarShift = [&](SDValue Shift) {
+    return DAG.getNode(Shift.getOpcode() == ISD::SHL ? X86ISD::VSHLV
+                                                     : X86ISD::VSRLV,
+                       DL, VT, Shift.getOperand(0), Shift.getOperand(1));
+  };
+
+  if (IsClampedShift(V))
+    return GetVarShift(V);
+
+  // Look through a mask of the shift, zero elements stay zero. The select no
+  // longer hides poison mask elements, so the mask must be frozen.
+  if (V.getOpcode() == ISD::AND) {
+    SDValue N0 = V.getOperand(0);
+    SDValue N1 = V.getOperand(1);
+    bool IsShift0 = IsClampedShift(N0);
+    bool IsShift1 = IsClampedShift(N1);
+    // If both operands are shifts, wait for and(shl(x,amt),shl(y,amt)) to be
+    // folded to shl(and(x,y),amt).
+    if (IsShift0 && !IsShift1)
+      return DAG.getNode(ISD::AND, DL, VT, GetVarShift(N0), DAG.getFreeze(N1));
+    if (IsShift1 && !IsShift0)
+      return DAG.getNode(ISD::AND, DL, VT, GetVarShift(N1), DAG.getFreeze(N0));
+  }
+
+  return SDValue();
+}
+
 /// Do target-specific dag combines on SELECT and VSELECT nodes.
 static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
                              TargetLowering::DAGCombinerInfo &DCI,
@@ -50360,38 +50428,19 @@ static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
 
   // Exploits AVX2 VSHLV/VSRLV instructions for efficient unsigned vector shifts
   // with out-of-bounds clamping.
-
-  // Unlike general shift instructions (SHL/SRL), AVX2's VSHLV/VSRLV handle
-  // shift amounts exceeding the element bitwidth. VSHLV/VSRLV clamps the amount
-  // to bitwidth-1 for unsigned shifts, effectively performing a maximum left
-  // shift of bitwidth-1 positions. and returns zero for unsigned right shifts
-  // exceeding bitwidth-1.
   if (N->getOpcode() == ISD::VSELECT) {
-    using namespace llvm::SDPatternMatch;
     // fold select(icmp_ult(amt,BW),shl(x,amt),0) -> avx2 psllv(x,amt)
     // fold select(icmp_ult(amt,BW),srl(x,amt),0) -> avx2 psrlv(x,amt)
-    if ((LHS.getOpcode() == ISD::SRL || LHS.getOpcode() == ISD::SHL) &&
-        supportedVectorVarShift(VT, Subtarget, LHS.getOpcode()) &&
-        ISD::isConstantSplatVectorAllZeros(RHS) &&
-        sd_match(Cond,
-                 m_SpecificSetCC(ISD::SETULT, m_Specific(LHS.getOperand(1)),
-                                 m_SpecificInt(VT.getScalarSizeInBits())))) {
-      return DAG.getNode(LHS.getOpcode() == ISD::SRL ? X86ISD::VSRLV
-                                                     : X86ISD::VSHLV,
-                         DL, VT, LHS.getOperand(0), LHS.getOperand(1));
-    }
+    if (ISD::isConstantSplatVectorAllZeros(RHS))
+      if (SDValue V =
+              combineClampedShift(Cond, ISD::SETULT, LHS, DL, DAG, Subtarget))
+        return V;
     // fold select(icmp_uge(amt,BW),0,shl(x,amt)) -> avx2 psllv(x,amt)
     // fold select(icmp_uge(amt,BW),0,srl(x,amt)) -> avx2 psrlv(x,amt)
-    if ((RHS.getOpcode() == ISD::SRL || RHS.getOpcode() == ISD::SHL) &&
-        supportedVectorVarShift(VT, Subtarget, RHS.getOpcode()) &&
-        ISD::isConstantSplatVectorAllZeros(LHS) &&
-        sd_match(Cond,
-                 m_SpecificSetCC(ISD::SETUGE, m_Specific(RHS.getOperand(1)),
-                                 m_SpecificInt(VT.getScalarSizeInBits())))) {
-      return DAG.getNode(RHS.getOpcode() == ISD::SRL ? X86ISD::VSRLV
-                                                     : X86ISD::VSHLV,
-                         DL, VT, RHS.getOperand(0), RHS.getOperand(1));
-    }
+    if (ISD::isConstantSplatVectorAllZeros(LHS))
+      if (SDValue V =
+              combineClampedShift(Cond, ISD::SETUGE, RHS, DL, DAG, Subtarget))
+        return V;
   }
 
   // Early exit check
