@@ -433,8 +433,7 @@ define i256 @lshr_i256(i256 %a0, i256 %a1) nounwind {
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:    shrb $5, %al
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    shrl $5, %eax
 ; X86-NEXT:    movl 40(%esp,%eax,4), %edx
 ; X86-NEXT:    movl 36(%esp,%eax,4), %esi
 ; X86-NEXT:    movl %esi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
@@ -456,6 +455,7 @@ define i256 @lshr_i256(i256 %a0, i256 %a1) nounwind {
 ; X86-NEXT:    shrdl %cl, %eax, %edx
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %edi # 4-byte Reload
 ; X86-NEXT:    shrdl %cl, %edi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Folded Spill
+; X86-NEXT:    # kill: def $cl killed $cl killed $ecx
 ; X86-NEXT:    shrl %cl, %eax
 ; X86-NEXT:    movl 8(%ebp), %ecx
 ; X86-NEXT:    movl %eax, 28(%ecx)
@@ -673,8 +673,7 @@ define i256 @ashr_i256(i256 %a0, i256 %a1) nounwind {
 ; X86-NEXT:    movl %esi, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %esi, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:    shrb $5, %al
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    shrl $5, %eax
 ; X86-NEXT:    movl 40(%esp,%eax,4), %edx
 ; X86-NEXT:    movl 36(%esp,%eax,4), %esi
 ; X86-NEXT:    movl %esi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
@@ -696,6 +695,7 @@ define i256 @ashr_i256(i256 %a0, i256 %a1) nounwind {
 ; X86-NEXT:    shrdl %cl, %eax, %edx
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %edi # 4-byte Reload
 ; X86-NEXT:    shrdl %cl, %edi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Folded Spill
+; X86-NEXT:    # kill: def $cl killed $cl killed $ecx
 ; X86-NEXT:    sarl %cl, %eax
 ; X86-NEXT:    movl 8(%ebp), %ecx
 ; X86-NEXT:    movl %eax, 28(%ecx)
@@ -1146,8 +1146,7 @@ define i256 @lshr_i256_load(ptr %p0, i256 %a1) nounwind {
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:    shrb $5, %al
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    shrl $5, %eax
 ; X86-NEXT:    movl 40(%esp,%eax,4), %edx
 ; X86-NEXT:    movl 36(%esp,%eax,4), %esi
 ; X86-NEXT:    movl %esi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
@@ -1169,6 +1168,7 @@ define i256 @lshr_i256_load(ptr %p0, i256 %a1) nounwind {
 ; X86-NEXT:    shrdl %cl, %eax, %edx
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %edi # 4-byte Reload
 ; X86-NEXT:    shrdl %cl, %edi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Folded Spill
+; X86-NEXT:    # kill: def $cl killed $cl killed $ecx
 ; X86-NEXT:    shrl %cl, %eax
 ; X86-NEXT:    movl 8(%ebp), %ecx
 ; X86-NEXT:    movl %eax, 28(%ecx)
@@ -1403,8 +1403,7 @@ define i256 @ashr_i256_load(ptr %p0, i256 %a1) nounwind {
 ; X86-NEXT:    movl %eax, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %eax, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:    shrb $5, %al
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    shrl $5, %eax
 ; X86-NEXT:    movl 40(%esp,%eax,4), %edx
 ; X86-NEXT:    movl 36(%esp,%eax,4), %esi
 ; X86-NEXT:    movl %esi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
@@ -1426,6 +1425,7 @@ define i256 @ashr_i256_load(ptr %p0, i256 %a1) nounwind {
 ; X86-NEXT:    shrdl %cl, %eax, %edx
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %edi # 4-byte Reload
 ; X86-NEXT:    shrdl %cl, %edi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Folded Spill
+; X86-NEXT:    # kill: def $cl killed $cl killed $ecx
 ; X86-NEXT:    sarl %cl, %eax
 ; X86-NEXT:    movl 8(%ebp), %ecx
 ; X86-NEXT:    movl %eax, 28(%ecx)
@@ -2282,8 +2282,7 @@ define i256 @lshr_signbit_i256(i256 %a0) nounwind {
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:    shrb $5, %al
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    shrl $5, %eax
 ; X86-NEXT:    movl 40(%esp,%eax,4), %edx
 ; X86-NEXT:    movl 36(%esp,%eax,4), %esi
 ; X86-NEXT:    movl %esi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
@@ -2305,6 +2304,7 @@ define i256 @lshr_signbit_i256(i256 %a0) nounwind {
 ; X86-NEXT:    shrdl %cl, %eax, %edx
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %edi # 4-byte Reload
 ; X86-NEXT:    shrdl %cl, %edi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Folded Spill
+; X86-NEXT:    # kill: def $cl killed $cl killed $ecx
 ; X86-NEXT:    shrl %cl, %eax
 ; X86-NEXT:    movl 8(%ebp), %ecx
 ; X86-NEXT:    movl %eax, 28(%ecx)
@@ -2496,8 +2496,7 @@ define i256 @ashr_signbit_i256(i256 %a0) nounwind {
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:    shrb $5, %al
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    shrl $5, %eax
 ; X86-NEXT:    movl 40(%esp,%eax,4), %edx
 ; X86-NEXT:    movl 36(%esp,%eax,4), %esi
 ; X86-NEXT:    movl %esi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
@@ -2519,6 +2518,7 @@ define i256 @ashr_signbit_i256(i256 %a0) nounwind {
 ; X86-NEXT:    shrdl %cl, %eax, %edx
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %edi # 4-byte Reload
 ; X86-NEXT:    shrdl %cl, %edi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Folded Spill
+; X86-NEXT:    # kill: def $cl killed $cl killed $ecx
 ; X86-NEXT:    sarl %cl, %eax
 ; X86-NEXT:    movl 8(%ebp), %ecx
 ; X86-NEXT:    movl %eax, 28(%ecx)
@@ -2940,8 +2940,7 @@ define i256 @lshr_allbits_i256(i256 %a0) nounwind {
 ; X86-NEXT:    movl $-1, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $-1, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:    shrb $5, %al
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    shrl $5, %eax
 ; X86-NEXT:    movl 40(%esp,%eax,4), %edx
 ; X86-NEXT:    movl 36(%esp,%eax,4), %esi
 ; X86-NEXT:    movl %esi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
@@ -2963,6 +2962,7 @@ define i256 @lshr_allbits_i256(i256 %a0) nounwind {
 ; X86-NEXT:    shrdl %cl, %eax, %edx
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %edi # 4-byte Reload
 ; X86-NEXT:    shrdl %cl, %edi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Folded Spill
+; X86-NEXT:    # kill: def $cl killed $cl killed $ecx
 ; X86-NEXT:    shrl %cl, %eax
 ; X86-NEXT:    movl 8(%ebp), %ecx
 ; X86-NEXT:    movl %eax, 28(%ecx)
@@ -3111,14 +3111,14 @@ define i64 @lshr_extract_i256_i64(i256 %a0, i256 %a1) nounwind {
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
-; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:    shrb $5, %al
-; X86-NEXT:    movzbl %al, %edx
+; X86-NEXT:    movl %ecx, %edx
+; X86-NEXT:    shrl $5, %edx
 ; X86-NEXT:    movl 8(%esp,%edx,4), %esi
 ; X86-NEXT:    movl (%esp,%edx,4), %eax
 ; X86-NEXT:    movl 4(%esp,%edx,4), %edi
 ; X86-NEXT:    movl %edi, %edx
 ; X86-NEXT:    shrdl %cl, %esi, %edx
+; X86-NEXT:    # kill: def $cl killed $cl killed $ecx
 ; X86-NEXT:    shrdl %cl, %edi, %eax
 ; X86-NEXT:    leal -8(%ebp), %esp
 ; X86-NEXT:    popl %esi
@@ -3185,14 +3185,14 @@ define i64 @ashr_extract_i256_i64(i256 %a0, i256 %a1) nounwind {
 ; X86-NEXT:    movl %esi, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %esi, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %esi, {{[0-9]+}}(%esp)
-; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:    shrb $5, %al
-; X86-NEXT:    movzbl %al, %edx
+; X86-NEXT:    movl %ecx, %edx
+; X86-NEXT:    shrl $5, %edx
 ; X86-NEXT:    movl 8(%esp,%edx,4), %esi
 ; X86-NEXT:    movl (%esp,%edx,4), %eax
 ; X86-NEXT:    movl 4(%esp,%edx,4), %edi
 ; X86-NEXT:    movl %edi, %edx
 ; X86-NEXT:    shrdl %cl, %esi, %edx
+; X86-NEXT:    # kill: def $cl killed $cl killed $ecx
 ; X86-NEXT:    shrdl %cl, %edi, %eax
 ; X86-NEXT:    leal -8(%ebp), %esp
 ; X86-NEXT:    popl %esi
@@ -3330,14 +3330,14 @@ define i64 @lshr_extract_load_i256_i64(ptr %p0, i256 %a1) nounwind {
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
-; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:    shrb $5, %al
-; X86-NEXT:    movzbl %al, %edx
+; X86-NEXT:    movl %ecx, %edx
+; X86-NEXT:    shrl $5, %edx
 ; X86-NEXT:    movl 24(%esp,%edx,4), %esi
 ; X86-NEXT:    movl 16(%esp,%edx,4), %eax
 ; X86-NEXT:    movl 20(%esp,%edx,4), %edi
 ; X86-NEXT:    movl %edi, %edx
 ; X86-NEXT:    shrdl %cl, %esi, %edx
+; X86-NEXT:    # kill: def $cl killed $cl killed $ecx
 ; X86-NEXT:    shrdl %cl, %edi, %eax
 ; X86-NEXT:    leal -12(%ebp), %esp
 ; X86-NEXT:    popl %esi
@@ -3461,14 +3461,14 @@ define i64 @ashr_extract_load_i256_i64(ptr %p0, i256 %a1) nounwind {
 ; X86-NEXT:    movl %eax, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %eax, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %eax, {{[0-9]+}}(%esp)
-; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:    shrb $5, %al
-; X86-NEXT:    movzbl %al, %edx
+; X86-NEXT:    movl %ecx, %edx
+; X86-NEXT:    shrl $5, %edx
 ; X86-NEXT:    movl 24(%esp,%edx,4), %esi
 ; X86-NEXT:    movl 16(%esp,%edx,4), %eax
 ; X86-NEXT:    movl 20(%esp,%edx,4), %edi
 ; X86-NEXT:    movl %edi, %edx
 ; X86-NEXT:    shrdl %cl, %esi, %edx
+; X86-NEXT:    # kill: def $cl killed $cl killed $ecx
 ; X86-NEXT:    shrdl %cl, %edi, %eax
 ; X86-NEXT:    leal -12(%ebp), %esp
 ; X86-NEXT:    popl %esi
@@ -3491,13 +3491,11 @@ define i64 @lshr_extract_idx_load_i256_i64(ptr %p0, i256 %a1) nounwind {
 ;
 ; X86-LABEL: lshr_extract_idx_load_i256_i64:
 ; X86:       # %bb.0:
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    shlb $6, %al
-; X86-NEXT:    movzbl %al, %edx
-; X86-NEXT:    shrl $3, %edx
-; X86-NEXT:    movl (%ecx,%edx), %eax
-; X86-NEXT:    movl 4(%ecx,%edx), %edx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    andl $3, %edx
+; X86-NEXT:    movl (%ecx,%edx,8), %eax
+; X86-NEXT:    movl 4(%ecx,%edx,8), %edx
 ; X86-NEXT:    retl
   %a0 = load i256, ptr %p0
   %m1 = mul i256 %a1, 64

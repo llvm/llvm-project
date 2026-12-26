@@ -1262,67 +1262,67 @@ define i64 @reduce_ctpop_v8i64(<8 x i64> %a0) nounwind {
 ; X86-SSE2-NEXT:    movl %esp, %ebp
 ; X86-SSE2-NEXT:    andl $-16, %esp
 ; X86-SSE2-NEXT:    subl $16, %esp
-; X86-SSE2-NEXT:    movdqa 8(%ebp), %xmm6
-; X86-SSE2-NEXT:    movdqa %xmm1, %xmm3
+; X86-SSE2-NEXT:    movdqa 8(%ebp), %xmm5
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm3
 ; X86-SSE2-NEXT:    psrlw $1, %xmm3
 ; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
 ; X86-SSE2-NEXT:    pand %xmm4, %xmm3
-; X86-SSE2-NEXT:    psubb %xmm3, %xmm1
+; X86-SSE2-NEXT:    psubb %xmm3, %xmm2
 ; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm3 = [51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51]
-; X86-SSE2-NEXT:    movdqa %xmm1, %xmm5
-; X86-SSE2-NEXT:    pand %xmm3, %xmm5
-; X86-SSE2-NEXT:    psrlw $2, %xmm1
-; X86-SSE2-NEXT:    pand %xmm3, %xmm1
-; X86-SSE2-NEXT:    paddb %xmm5, %xmm1
-; X86-SSE2-NEXT:    movdqa %xmm1, %xmm7
-; X86-SSE2-NEXT:    psrlw $4, %xmm7
-; X86-SSE2-NEXT:    paddb %xmm1, %xmm7
-; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm1 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-SSE2-NEXT:    pand %xmm1, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm6, %xmm5
-; X86-SSE2-NEXT:    psrlw $1, %xmm5
-; X86-SSE2-NEXT:    pand %xmm4, %xmm5
-; X86-SSE2-NEXT:    psubb %xmm5, %xmm6
-; X86-SSE2-NEXT:    movdqa %xmm6, %xmm5
-; X86-SSE2-NEXT:    pand %xmm3, %xmm5
-; X86-SSE2-NEXT:    psrlw $2, %xmm6
-; X86-SSE2-NEXT:    pand %xmm3, %xmm6
-; X86-SSE2-NEXT:    paddb %xmm5, %xmm6
-; X86-SSE2-NEXT:    movdqa %xmm6, %xmm5
-; X86-SSE2-NEXT:    psrlw $4, %xmm5
-; X86-SSE2-NEXT:    paddb %xmm6, %xmm5
-; X86-SSE2-NEXT:    pand %xmm1, %xmm5
-; X86-SSE2-NEXT:    paddb %xmm7, %xmm5
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm6
-; X86-SSE2-NEXT:    psrlw $1, %xmm6
-; X86-SSE2-NEXT:    pand %xmm4, %xmm6
-; X86-SSE2-NEXT:    psubb %xmm6, %xmm2
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm6
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm6
 ; X86-SSE2-NEXT:    psrlw $2, %xmm2
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm2
 ; X86-SSE2-NEXT:    paddb %xmm6, %xmm2
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm6
-; X86-SSE2-NEXT:    psrlw $4, %xmm6
-; X86-SSE2-NEXT:    paddb %xmm2, %xmm6
-; X86-SSE2-NEXT:    pand %xmm1, %xmm6
-; X86-SSE2-NEXT:    movdqa %xmm0, %xmm2
-; X86-SSE2-NEXT:    psrlw $1, %xmm2
-; X86-SSE2-NEXT:    pand %xmm4, %xmm2
-; X86-SSE2-NEXT:    psubb %xmm2, %xmm0
-; X86-SSE2-NEXT:    movdqa %xmm0, %xmm2
-; X86-SSE2-NEXT:    pand %xmm3, %xmm2
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm7
+; X86-SSE2-NEXT:    psrlw $4, %xmm7
+; X86-SSE2-NEXT:    paddb %xmm2, %xmm7
+; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm2 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
+; X86-SSE2-NEXT:    pand %xmm2, %xmm7
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm6
+; X86-SSE2-NEXT:    psrlw $1, %xmm6
+; X86-SSE2-NEXT:    pand %xmm4, %xmm6
+; X86-SSE2-NEXT:    psubb %xmm6, %xmm0
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm6
+; X86-SSE2-NEXT:    pand %xmm3, %xmm6
 ; X86-SSE2-NEXT:    psrlw $2, %xmm0
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm0
-; X86-SSE2-NEXT:    paddb %xmm2, %xmm0
-; X86-SSE2-NEXT:    movdqa %xmm0, %xmm2
-; X86-SSE2-NEXT:    psrlw $4, %xmm2
-; X86-SSE2-NEXT:    paddb %xmm0, %xmm2
-; X86-SSE2-NEXT:    pand %xmm1, %xmm2
-; X86-SSE2-NEXT:    paddb %xmm6, %xmm2
-; X86-SSE2-NEXT:    paddb %xmm5, %xmm2
+; X86-SSE2-NEXT:    paddb %xmm6, %xmm0
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm6
+; X86-SSE2-NEXT:    psrlw $4, %xmm6
+; X86-SSE2-NEXT:    paddb %xmm0, %xmm6
+; X86-SSE2-NEXT:    pand %xmm2, %xmm6
+; X86-SSE2-NEXT:    paddb %xmm7, %xmm6
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm0
+; X86-SSE2-NEXT:    psrlw $1, %xmm0
+; X86-SSE2-NEXT:    pand %xmm4, %xmm0
+; X86-SSE2-NEXT:    psubb %xmm0, %xmm5
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm0
+; X86-SSE2-NEXT:    pand %xmm3, %xmm0
+; X86-SSE2-NEXT:    psrlw $2, %xmm5
+; X86-SSE2-NEXT:    pand %xmm3, %xmm5
+; X86-SSE2-NEXT:    paddb %xmm0, %xmm5
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm0
+; X86-SSE2-NEXT:    psrlw $4, %xmm0
+; X86-SSE2-NEXT:    paddb %xmm5, %xmm0
+; X86-SSE2-NEXT:    pand %xmm2, %xmm0
+; X86-SSE2-NEXT:    movdqa %xmm1, %xmm5
+; X86-SSE2-NEXT:    psrlw $1, %xmm5
+; X86-SSE2-NEXT:    pand %xmm4, %xmm5
+; X86-SSE2-NEXT:    psubb %xmm5, %xmm1
+; X86-SSE2-NEXT:    movdqa %xmm1, %xmm4
+; X86-SSE2-NEXT:    pand %xmm3, %xmm4
+; X86-SSE2-NEXT:    psrlw $2, %xmm1
+; X86-SSE2-NEXT:    pand %xmm3, %xmm1
+; X86-SSE2-NEXT:    paddb %xmm4, %xmm1
+; X86-SSE2-NEXT:    movdqa %xmm1, %xmm3
+; X86-SSE2-NEXT:    psrlw $4, %xmm3
+; X86-SSE2-NEXT:    paddb %xmm1, %xmm3
+; X86-SSE2-NEXT:    pand %xmm2, %xmm3
+; X86-SSE2-NEXT:    paddb %xmm0, %xmm3
+; X86-SSE2-NEXT:    paddb %xmm6, %xmm3
 ; X86-SSE2-NEXT:    pxor %xmm0, %xmm0
-; X86-SSE2-NEXT:    psadbw %xmm2, %xmm0
+; X86-SSE2-NEXT:    psadbw %xmm3, %xmm0
 ; X86-SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
 ; X86-SSE2-NEXT:    paddq %xmm0, %xmm1
 ; X86-SSE2-NEXT:    movd %xmm1, %eax
@@ -1406,45 +1406,45 @@ define i64 @reduce_ctpop_v8i64(<8 x i64> %a0) nounwind {
 ; X86-SSE4-NEXT:    subl $16, %esp
 ; X86-SSE4-NEXT:    movdqa 8(%ebp), %xmm5
 ; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm4 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-SSE4-NEXT:    movdqa %xmm1, %xmm6
+; X86-SSE4-NEXT:    movdqa %xmm2, %xmm6
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm6
 ; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm3 = [0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4]
 ; X86-SSE4-NEXT:    movdqa %xmm3, %xmm7
 ; X86-SSE4-NEXT:    pshufb %xmm6, %xmm7
-; X86-SSE4-NEXT:    psrlw $4, %xmm1
-; X86-SSE4-NEXT:    pand %xmm4, %xmm1
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm6
-; X86-SSE4-NEXT:    pshufb %xmm1, %xmm6
-; X86-SSE4-NEXT:    paddb %xmm7, %xmm6
-; X86-SSE4-NEXT:    movdqa %xmm5, %xmm1
-; X86-SSE4-NEXT:    pand %xmm4, %xmm1
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm7
-; X86-SSE4-NEXT:    pshufb %xmm1, %xmm7
-; X86-SSE4-NEXT:    psrlw $4, %xmm5
-; X86-SSE4-NEXT:    pand %xmm4, %xmm5
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm1
-; X86-SSE4-NEXT:    pshufb %xmm5, %xmm1
-; X86-SSE4-NEXT:    paddb %xmm7, %xmm1
-; X86-SSE4-NEXT:    paddb %xmm6, %xmm1
-; X86-SSE4-NEXT:    movdqa %xmm2, %xmm5
-; X86-SSE4-NEXT:    pand %xmm4, %xmm5
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm6
-; X86-SSE4-NEXT:    pshufb %xmm5, %xmm6
 ; X86-SSE4-NEXT:    psrlw $4, %xmm2
-; X86-SSE4-NEXT:    pand %xmm4, %xmm2
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm5
-; X86-SSE4-NEXT:    pshufb %xmm2, %xmm5
-; X86-SSE4-NEXT:    paddb %xmm6, %xmm5
-; X86-SSE4-NEXT:    movdqa %xmm0, %xmm2
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm2
 ; X86-SSE4-NEXT:    movdqa %xmm3, %xmm6
 ; X86-SSE4-NEXT:    pshufb %xmm2, %xmm6
+; X86-SSE4-NEXT:    paddb %xmm7, %xmm6
+; X86-SSE4-NEXT:    movdqa %xmm0, %xmm2
+; X86-SSE4-NEXT:    pand %xmm4, %xmm2
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm7
+; X86-SSE4-NEXT:    pshufb %xmm2, %xmm7
 ; X86-SSE4-NEXT:    psrlw $4, %xmm0
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm0
-; X86-SSE4-NEXT:    pshufb %xmm0, %xmm3
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm2
+; X86-SSE4-NEXT:    pshufb %xmm0, %xmm2
+; X86-SSE4-NEXT:    paddb %xmm7, %xmm2
+; X86-SSE4-NEXT:    paddb %xmm6, %xmm2
+; X86-SSE4-NEXT:    movdqa %xmm5, %xmm0
+; X86-SSE4-NEXT:    pand %xmm4, %xmm0
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm6
+; X86-SSE4-NEXT:    pshufb %xmm0, %xmm6
+; X86-SSE4-NEXT:    psrlw $4, %xmm5
+; X86-SSE4-NEXT:    pand %xmm4, %xmm5
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm0
+; X86-SSE4-NEXT:    pshufb %xmm5, %xmm0
+; X86-SSE4-NEXT:    paddb %xmm6, %xmm0
+; X86-SSE4-NEXT:    movdqa %xmm1, %xmm5
+; X86-SSE4-NEXT:    pand %xmm4, %xmm5
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm6
+; X86-SSE4-NEXT:    pshufb %xmm5, %xmm6
+; X86-SSE4-NEXT:    psrlw $4, %xmm1
+; X86-SSE4-NEXT:    pand %xmm4, %xmm1
+; X86-SSE4-NEXT:    pshufb %xmm1, %xmm3
 ; X86-SSE4-NEXT:    paddb %xmm6, %xmm3
-; X86-SSE4-NEXT:    paddb %xmm5, %xmm3
-; X86-SSE4-NEXT:    paddb %xmm1, %xmm3
+; X86-SSE4-NEXT:    paddb %xmm0, %xmm3
+; X86-SSE4-NEXT:    paddb %xmm2, %xmm3
 ; X86-SSE4-NEXT:    pxor %xmm0, %xmm0
 ; X86-SSE4-NEXT:    psadbw %xmm3, %xmm0
 ; X86-SSE4-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
@@ -1684,96 +1684,95 @@ define i32 @reduce_ctpop_v16i32(<16 x i32> %a0) nounwind {
 ; X86-SSE2-NEXT:    movl %esp, %ebp
 ; X86-SSE2-NEXT:    andl $-16, %esp
 ; X86-SSE2-NEXT:    subl $16, %esp
-; X86-SSE2-NEXT:    movdqa %xmm0, %xmm4
-; X86-SSE2-NEXT:    movdqa %xmm1, %xmm3
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm3
 ; X86-SSE2-NEXT:    psrlw $1, %xmm3
-; X86-SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm3
-; X86-SSE2-NEXT:    psubb %xmm3, %xmm1
+; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
+; X86-SSE2-NEXT:    pand %xmm4, %xmm3
+; X86-SSE2-NEXT:    psubb %xmm3, %xmm2
 ; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm3 = [51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51]
-; X86-SSE2-NEXT:    movdqa %xmm1, %xmm5
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm5
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm5
-; X86-SSE2-NEXT:    psrlw $2, %xmm1
-; X86-SSE2-NEXT:    pand %xmm3, %xmm1
-; X86-SSE2-NEXT:    paddb %xmm5, %xmm1
-; X86-SSE2-NEXT:    movdqa %xmm1, %xmm7
-; X86-SSE2-NEXT:    psrlw $4, %xmm7
-; X86-SSE2-NEXT:    paddb %xmm1, %xmm7
-; X86-SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm7
-; X86-SSE2-NEXT:    pxor %xmm1, %xmm1
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm6
-; X86-SSE2-NEXT:    punpckhdq {{.*#+}} xmm6 = xmm6[2],xmm1[2],xmm6[3],xmm1[3]
-; X86-SSE2-NEXT:    psadbw %xmm1, %xmm6
-; X86-SSE2-NEXT:    punpckldq {{.*#+}} xmm7 = xmm7[0],xmm1[0],xmm7[1],xmm1[1]
-; X86-SSE2-NEXT:    psadbw %xmm1, %xmm7
-; X86-SSE2-NEXT:    packuswb %xmm6, %xmm7
-; X86-SSE2-NEXT:    movdqa 8(%ebp), %xmm6
-; X86-SSE2-NEXT:    movdqa %xmm6, %xmm0
-; X86-SSE2-NEXT:    psrlw $1, %xmm0
-; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm5 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
-; X86-SSE2-NEXT:    pand %xmm5, %xmm0
-; X86-SSE2-NEXT:    psubb %xmm0, %xmm6
-; X86-SSE2-NEXT:    movdqa %xmm6, %xmm0
-; X86-SSE2-NEXT:    pand %xmm3, %xmm0
-; X86-SSE2-NEXT:    psrlw $2, %xmm6
-; X86-SSE2-NEXT:    pand %xmm3, %xmm6
-; X86-SSE2-NEXT:    paddb %xmm0, %xmm6
-; X86-SSE2-NEXT:    movdqa %xmm6, %xmm0
-; X86-SSE2-NEXT:    psrlw $4, %xmm0
-; X86-SSE2-NEXT:    paddb %xmm6, %xmm0
-; X86-SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
-; X86-SSE2-NEXT:    movdqa %xmm0, %xmm6
-; X86-SSE2-NEXT:    punpckhdq {{.*#+}} xmm6 = xmm6[2],xmm1[2],xmm6[3],xmm1[3]
-; X86-SSE2-NEXT:    psadbw %xmm1, %xmm6
-; X86-SSE2-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1]
-; X86-SSE2-NEXT:    psadbw %xmm1, %xmm0
-; X86-SSE2-NEXT:    packuswb %xmm6, %xmm0
-; X86-SSE2-NEXT:    paddd %xmm7, %xmm0
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm6
-; X86-SSE2-NEXT:    psrlw $1, %xmm6
-; X86-SSE2-NEXT:    pand %xmm5, %xmm6
-; X86-SSE2-NEXT:    psubb %xmm6, %xmm2
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm6
-; X86-SSE2-NEXT:    pand %xmm3, %xmm6
 ; X86-SSE2-NEXT:    psrlw $2, %xmm2
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm2
-; X86-SSE2-NEXT:    paddb %xmm6, %xmm2
+; X86-SSE2-NEXT:    paddb %xmm5, %xmm2
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm7
 ; X86-SSE2-NEXT:    psrlw $4, %xmm7
 ; X86-SSE2-NEXT:    paddb %xmm2, %xmm7
-; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm6 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-SSE2-NEXT:    pand %xmm6, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm2
-; X86-SSE2-NEXT:    punpckhdq {{.*#+}} xmm2 = xmm2[2],xmm1[2],xmm2[3],xmm1[3]
-; X86-SSE2-NEXT:    psadbw %xmm1, %xmm2
-; X86-SSE2-NEXT:    punpckldq {{.*#+}} xmm7 = xmm7[0],xmm1[0],xmm7[1],xmm1[1]
-; X86-SSE2-NEXT:    psadbw %xmm1, %xmm7
-; X86-SSE2-NEXT:    packuswb %xmm2, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm4, %xmm2
-; X86-SSE2-NEXT:    psrlw $1, %xmm2
-; X86-SSE2-NEXT:    pand %xmm5, %xmm2
-; X86-SSE2-NEXT:    psubb %xmm2, %xmm4
-; X86-SSE2-NEXT:    movdqa %xmm4, %xmm2
-; X86-SSE2-NEXT:    pand %xmm3, %xmm2
-; X86-SSE2-NEXT:    psrlw $2, %xmm4
-; X86-SSE2-NEXT:    pand %xmm3, %xmm4
-; X86-SSE2-NEXT:    paddb %xmm2, %xmm4
-; X86-SSE2-NEXT:    movdqa %xmm4, %xmm2
-; X86-SSE2-NEXT:    psrlw $4, %xmm2
-; X86-SSE2-NEXT:    paddb %xmm4, %xmm2
-; X86-SSE2-NEXT:    pand %xmm6, %xmm2
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm3
-; X86-SSE2-NEXT:    punpckhdq {{.*#+}} xmm3 = xmm3[2],xmm1[2],xmm3[3],xmm1[3]
-; X86-SSE2-NEXT:    psadbw %xmm1, %xmm3
-; X86-SSE2-NEXT:    punpckldq {{.*#+}} xmm2 = xmm2[0],xmm1[0],xmm2[1],xmm1[1]
-; X86-SSE2-NEXT:    psadbw %xmm1, %xmm2
-; X86-SSE2-NEXT:    packuswb %xmm3, %xmm2
-; X86-SSE2-NEXT:    paddd %xmm7, %xmm2
-; X86-SSE2-NEXT:    paddd %xmm0, %xmm2
-; X86-SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm2[2,3,2,3]
-; X86-SSE2-NEXT:    paddd %xmm2, %xmm0
-; X86-SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[1,1,1,1]
+; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm5 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
+; X86-SSE2-NEXT:    pand %xmm5, %xmm7
+; X86-SSE2-NEXT:    pxor %xmm2, %xmm2
+; X86-SSE2-NEXT:    movdqa %xmm7, %xmm6
+; X86-SSE2-NEXT:    punpckhdq {{.*#+}} xmm6 = xmm6[2],xmm2[2],xmm6[3],xmm2[3]
+; X86-SSE2-NEXT:    psadbw %xmm2, %xmm6
+; X86-SSE2-NEXT:    punpckldq {{.*#+}} xmm7 = xmm7[0],xmm2[0],xmm7[1],xmm2[1]
+; X86-SSE2-NEXT:    psadbw %xmm2, %xmm7
+; X86-SSE2-NEXT:    packuswb %xmm6, %xmm7
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm6
+; X86-SSE2-NEXT:    psrlw $1, %xmm6
+; X86-SSE2-NEXT:    pand %xmm4, %xmm6
+; X86-SSE2-NEXT:    psubb %xmm6, %xmm0
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm6
+; X86-SSE2-NEXT:    pand %xmm3, %xmm6
+; X86-SSE2-NEXT:    psrlw $2, %xmm0
+; X86-SSE2-NEXT:    pand %xmm3, %xmm0
+; X86-SSE2-NEXT:    paddb %xmm6, %xmm0
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm6
+; X86-SSE2-NEXT:    psrlw $4, %xmm6
+; X86-SSE2-NEXT:    paddb %xmm0, %xmm6
+; X86-SSE2-NEXT:    pand %xmm5, %xmm6
+; X86-SSE2-NEXT:    movdqa %xmm6, %xmm0
+; X86-SSE2-NEXT:    punpckhdq {{.*#+}} xmm0 = xmm0[2],xmm2[2],xmm0[3],xmm2[3]
+; X86-SSE2-NEXT:    psadbw %xmm2, %xmm0
+; X86-SSE2-NEXT:    punpckldq {{.*#+}} xmm6 = xmm6[0],xmm2[0],xmm6[1],xmm2[1]
+; X86-SSE2-NEXT:    psadbw %xmm2, %xmm6
+; X86-SSE2-NEXT:    packuswb %xmm0, %xmm6
+; X86-SSE2-NEXT:    movdqa 8(%ebp), %xmm0
+; X86-SSE2-NEXT:    paddd %xmm7, %xmm6
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm7
+; X86-SSE2-NEXT:    psrlw $1, %xmm7
+; X86-SSE2-NEXT:    pand %xmm4, %xmm7
+; X86-SSE2-NEXT:    psubb %xmm7, %xmm0
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm7
+; X86-SSE2-NEXT:    pand %xmm3, %xmm7
+; X86-SSE2-NEXT:    psrlw $2, %xmm0
+; X86-SSE2-NEXT:    pand %xmm3, %xmm0
+; X86-SSE2-NEXT:    paddb %xmm7, %xmm0
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm7
+; X86-SSE2-NEXT:    psrlw $4, %xmm7
+; X86-SSE2-NEXT:    paddb %xmm0, %xmm7
+; X86-SSE2-NEXT:    pand %xmm5, %xmm7
+; X86-SSE2-NEXT:    movdqa %xmm7, %xmm0
+; X86-SSE2-NEXT:    punpckhdq {{.*#+}} xmm0 = xmm0[2],xmm2[2],xmm0[3],xmm2[3]
+; X86-SSE2-NEXT:    psadbw %xmm2, %xmm0
+; X86-SSE2-NEXT:    punpckldq {{.*#+}} xmm7 = xmm7[0],xmm2[0],xmm7[1],xmm2[1]
+; X86-SSE2-NEXT:    psadbw %xmm2, %xmm7
+; X86-SSE2-NEXT:    packuswb %xmm0, %xmm7
+; X86-SSE2-NEXT:    movdqa %xmm1, %xmm0
+; X86-SSE2-NEXT:    psrlw $1, %xmm0
+; X86-SSE2-NEXT:    pand %xmm4, %xmm0
+; X86-SSE2-NEXT:    psubb %xmm0, %xmm1
+; X86-SSE2-NEXT:    movdqa %xmm1, %xmm0
+; X86-SSE2-NEXT:    pand %xmm3, %xmm0
+; X86-SSE2-NEXT:    psrlw $2, %xmm1
+; X86-SSE2-NEXT:    pand %xmm3, %xmm1
+; X86-SSE2-NEXT:    paddb %xmm0, %xmm1
+; X86-SSE2-NEXT:    movdqa %xmm1, %xmm0
+; X86-SSE2-NEXT:    psrlw $4, %xmm0
+; X86-SSE2-NEXT:    paddb %xmm1, %xmm0
+; X86-SSE2-NEXT:    pand %xmm5, %xmm0
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm1
+; X86-SSE2-NEXT:    punpckhdq {{.*#+}} xmm1 = xmm1[2],xmm2[2],xmm1[3],xmm2[3]
+; X86-SSE2-NEXT:    psadbw %xmm2, %xmm1
+; X86-SSE2-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1]
+; X86-SSE2-NEXT:    psadbw %xmm2, %xmm0
+; X86-SSE2-NEXT:    packuswb %xmm1, %xmm0
+; X86-SSE2-NEXT:    paddd %xmm7, %xmm0
+; X86-SSE2-NEXT:    paddd %xmm6, %xmm0
+; X86-SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
 ; X86-SSE2-NEXT:    paddd %xmm0, %xmm1
-; X86-SSE2-NEXT:    movd %xmm1, %eax
+; X86-SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[1,1,1,1]
+; X86-SSE2-NEXT:    paddd %xmm1, %xmm0
+; X86-SSE2-NEXT:    movd %xmm0, %eax
 ; X86-SSE2-NEXT:    movl %ebp, %esp
 ; X86-SSE2-NEXT:    popl %ebp
 ; X86-SSE2-NEXT:    retl
@@ -1876,76 +1875,73 @@ define i32 @reduce_ctpop_v16i32(<16 x i32> %a0) nounwind {
 ; X86-SSE4-NEXT:    movl %esp, %ebp
 ; X86-SSE4-NEXT:    andl $-16, %esp
 ; X86-SSE4-NEXT:    subl $16, %esp
-; X86-SSE4-NEXT:    movdqa %xmm0, %xmm4
-; X86-SSE4-NEXT:    movdqa 8(%ebp), %xmm5
-; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm3 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-SSE4-NEXT:    movdqa %xmm1, %xmm6
-; X86-SSE4-NEXT:    pand %xmm3, %xmm6
-; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm7 = [0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4]
-; X86-SSE4-NEXT:    movdqa %xmm7, %xmm0
-; X86-SSE4-NEXT:    pshufb %xmm6, %xmm0
-; X86-SSE4-NEXT:    psrlw $4, %xmm1
-; X86-SSE4-NEXT:    pand %xmm3, %xmm1
-; X86-SSE4-NEXT:    movdqa %xmm7, %xmm3
-; X86-SSE4-NEXT:    pshufb %xmm1, %xmm3
-; X86-SSE4-NEXT:    paddb %xmm0, %xmm3
-; X86-SSE4-NEXT:    pxor %xmm1, %xmm1
-; X86-SSE4-NEXT:    pmovzxdq {{.*#+}} xmm6 = xmm3[0],zero,xmm3[1],zero
-; X86-SSE4-NEXT:    punpckhdq {{.*#+}} xmm3 = xmm3[2],xmm1[2],xmm3[3],xmm1[3]
-; X86-SSE4-NEXT:    psadbw %xmm1, %xmm3
-; X86-SSE4-NEXT:    psadbw %xmm1, %xmm6
-; X86-SSE4-NEXT:    packuswb %xmm3, %xmm6
-; X86-SSE4-NEXT:    movdqa %xmm5, %xmm0
-; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm3 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-SSE4-NEXT:    pand %xmm3, %xmm0
-; X86-SSE4-NEXT:    movdqa %xmm7, %xmm3
-; X86-SSE4-NEXT:    pshufb %xmm0, %xmm3
-; X86-SSE4-NEXT:    psrlw $4, %xmm5
-; X86-SSE4-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm5
-; X86-SSE4-NEXT:    movdqa %xmm7, %xmm0
-; X86-SSE4-NEXT:    pshufb %xmm5, %xmm0
-; X86-SSE4-NEXT:    paddb %xmm3, %xmm0
-; X86-SSE4-NEXT:    pmovzxdq {{.*#+}} xmm5 = xmm0[0],zero,xmm0[1],zero
-; X86-SSE4-NEXT:    punpckhdq {{.*#+}} xmm0 = xmm0[2],xmm1[2],xmm0[3],xmm1[3]
-; X86-SSE4-NEXT:    psadbw %xmm1, %xmm0
-; X86-SSE4-NEXT:    psadbw %xmm1, %xmm5
-; X86-SSE4-NEXT:    packuswb %xmm0, %xmm5
-; X86-SSE4-NEXT:    paddd %xmm6, %xmm5
-; X86-SSE4-NEXT:    movdqa %xmm2, %xmm0
-; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm6 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-SSE4-NEXT:    pand %xmm6, %xmm0
-; X86-SSE4-NEXT:    movdqa %xmm7, %xmm3
-; X86-SSE4-NEXT:    pshufb %xmm0, %xmm3
+; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm4 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
+; X86-SSE4-NEXT:    movdqa %xmm2, %xmm3
+; X86-SSE4-NEXT:    pand %xmm4, %xmm3
+; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm5 = [0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4]
+; X86-SSE4-NEXT:    movdqa %xmm5, %xmm6
+; X86-SSE4-NEXT:    pshufb %xmm3, %xmm6
 ; X86-SSE4-NEXT:    psrlw $4, %xmm2
-; X86-SSE4-NEXT:    pand %xmm6, %xmm2
-; X86-SSE4-NEXT:    movdqa %xmm7, %xmm0
-; X86-SSE4-NEXT:    pshufb %xmm2, %xmm0
-; X86-SSE4-NEXT:    paddb %xmm3, %xmm0
-; X86-SSE4-NEXT:    pmovzxdq {{.*#+}} xmm2 = xmm0[0],zero,xmm0[1],zero
-; X86-SSE4-NEXT:    punpckhdq {{.*#+}} xmm0 = xmm0[2],xmm1[2],xmm0[3],xmm1[3]
-; X86-SSE4-NEXT:    psadbw %xmm1, %xmm0
-; X86-SSE4-NEXT:    psadbw %xmm1, %xmm2
-; X86-SSE4-NEXT:    packuswb %xmm0, %xmm2
-; X86-SSE4-NEXT:    movdqa %xmm4, %xmm0
-; X86-SSE4-NEXT:    pand %xmm6, %xmm0
-; X86-SSE4-NEXT:    movdqa %xmm7, %xmm3
+; X86-SSE4-NEXT:    pand %xmm4, %xmm2
+; X86-SSE4-NEXT:    movdqa %xmm5, %xmm7
+; X86-SSE4-NEXT:    pshufb %xmm2, %xmm7
+; X86-SSE4-NEXT:    paddb %xmm6, %xmm7
+; X86-SSE4-NEXT:    pxor %xmm2, %xmm2
+; X86-SSE4-NEXT:    pmovzxdq {{.*#+}} xmm3 = xmm7[0],zero,xmm7[1],zero
+; X86-SSE4-NEXT:    punpckhdq {{.*#+}} xmm7 = xmm7[2],xmm2[2],xmm7[3],xmm2[3]
+; X86-SSE4-NEXT:    psadbw %xmm2, %xmm7
+; X86-SSE4-NEXT:    psadbw %xmm2, %xmm3
+; X86-SSE4-NEXT:    packuswb %xmm7, %xmm3
+; X86-SSE4-NEXT:    movdqa %xmm0, %xmm6
+; X86-SSE4-NEXT:    pand %xmm4, %xmm6
+; X86-SSE4-NEXT:    movdqa %xmm5, %xmm7
+; X86-SSE4-NEXT:    pshufb %xmm6, %xmm7
+; X86-SSE4-NEXT:    psrlw $4, %xmm0
+; X86-SSE4-NEXT:    pand %xmm4, %xmm0
+; X86-SSE4-NEXT:    movdqa %xmm5, %xmm6
+; X86-SSE4-NEXT:    pshufb %xmm0, %xmm6
+; X86-SSE4-NEXT:    movdqa 8(%ebp), %xmm0
+; X86-SSE4-NEXT:    paddb %xmm7, %xmm6
+; X86-SSE4-NEXT:    pmovzxdq {{.*#+}} xmm7 = xmm6[0],zero,xmm6[1],zero
+; X86-SSE4-NEXT:    punpckhdq {{.*#+}} xmm6 = xmm6[2],xmm2[2],xmm6[3],xmm2[3]
+; X86-SSE4-NEXT:    psadbw %xmm2, %xmm6
+; X86-SSE4-NEXT:    psadbw %xmm2, %xmm7
+; X86-SSE4-NEXT:    packuswb %xmm6, %xmm7
+; X86-SSE4-NEXT:    paddd %xmm3, %xmm7
+; X86-SSE4-NEXT:    movdqa %xmm0, %xmm3
+; X86-SSE4-NEXT:    pand %xmm4, %xmm3
+; X86-SSE4-NEXT:    movdqa %xmm5, %xmm6
+; X86-SSE4-NEXT:    pshufb %xmm3, %xmm6
+; X86-SSE4-NEXT:    psrlw $4, %xmm0
+; X86-SSE4-NEXT:    pand %xmm4, %xmm0
+; X86-SSE4-NEXT:    movdqa %xmm5, %xmm3
 ; X86-SSE4-NEXT:    pshufb %xmm0, %xmm3
-; X86-SSE4-NEXT:    psrlw $4, %xmm4
-; X86-SSE4-NEXT:    pand %xmm6, %xmm4
-; X86-SSE4-NEXT:    pshufb %xmm4, %xmm7
-; X86-SSE4-NEXT:    paddb %xmm3, %xmm7
-; X86-SSE4-NEXT:    pmovzxdq {{.*#+}} xmm0 = xmm7[0],zero,xmm7[1],zero
-; X86-SSE4-NEXT:    punpckhdq {{.*#+}} xmm7 = xmm7[2],xmm1[2],xmm7[3],xmm1[3]
-; X86-SSE4-NEXT:    psadbw %xmm1, %xmm7
-; X86-SSE4-NEXT:    psadbw %xmm1, %xmm0
-; X86-SSE4-NEXT:    packuswb %xmm7, %xmm0
-; X86-SSE4-NEXT:    paddd %xmm2, %xmm0
-; X86-SSE4-NEXT:    paddd %xmm5, %xmm0
-; X86-SSE4-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
+; X86-SSE4-NEXT:    paddb %xmm6, %xmm3
+; X86-SSE4-NEXT:    pmovzxdq {{.*#+}} xmm0 = xmm3[0],zero,xmm3[1],zero
+; X86-SSE4-NEXT:    punpckhdq {{.*#+}} xmm3 = xmm3[2],xmm2[2],xmm3[3],xmm2[3]
+; X86-SSE4-NEXT:    psadbw %xmm2, %xmm3
+; X86-SSE4-NEXT:    psadbw %xmm2, %xmm0
+; X86-SSE4-NEXT:    packuswb %xmm3, %xmm0
+; X86-SSE4-NEXT:    movdqa %xmm1, %xmm3
+; X86-SSE4-NEXT:    pand %xmm4, %xmm3
+; X86-SSE4-NEXT:    movdqa %xmm5, %xmm6
+; X86-SSE4-NEXT:    pshufb %xmm3, %xmm6
+; X86-SSE4-NEXT:    psrlw $4, %xmm1
+; X86-SSE4-NEXT:    pand %xmm4, %xmm1
+; X86-SSE4-NEXT:    pshufb %xmm1, %xmm5
+; X86-SSE4-NEXT:    paddb %xmm6, %xmm5
+; X86-SSE4-NEXT:    pmovzxdq {{.*#+}} xmm1 = xmm5[0],zero,xmm5[1],zero
+; X86-SSE4-NEXT:    punpckhdq {{.*#+}} xmm5 = xmm5[2],xmm2[2],xmm5[3],xmm2[3]
+; X86-SSE4-NEXT:    psadbw %xmm2, %xmm5
+; X86-SSE4-NEXT:    psadbw %xmm2, %xmm1
+; X86-SSE4-NEXT:    packuswb %xmm5, %xmm1
 ; X86-SSE4-NEXT:    paddd %xmm0, %xmm1
-; X86-SSE4-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[1,1,1,1]
+; X86-SSE4-NEXT:    paddd %xmm7, %xmm1
+; X86-SSE4-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[2,3,2,3]
 ; X86-SSE4-NEXT:    paddd %xmm1, %xmm0
-; X86-SSE4-NEXT:    movd %xmm0, %eax
+; X86-SSE4-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[1,1,1,1]
+; X86-SSE4-NEXT:    paddd %xmm0, %xmm1
+; X86-SSE4-NEXT:    movd %xmm1, %eax
 ; X86-SSE4-NEXT:    movl %ebp, %esp
 ; X86-SSE4-NEXT:    popl %ebp
 ; X86-SSE4-NEXT:    retl
@@ -2169,133 +2165,129 @@ define i64 @reduce_ctpop_v16i64(<16 x i64> %a0) nounwind {
 ; X86-SSE2-NEXT:    movl %esp, %ebp
 ; X86-SSE2-NEXT:    andl $-16, %esp
 ; X86-SSE2-NEXT:    subl $16, %esp
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm4
-; X86-SSE2-NEXT:    movdqa %xmm0, %xmm3
 ; X86-SSE2-NEXT:    movdqa 72(%ebp), %xmm5
-; X86-SSE2-NEXT:    movdqa 40(%ebp), %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm1, %xmm0
-; X86-SSE2-NEXT:    psrlw $1, %xmm0
-; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm6 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
-; X86-SSE2-NEXT:    pand %xmm6, %xmm0
-; X86-SSE2-NEXT:    psubb %xmm0, %xmm1
-; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm2 = [51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51]
-; X86-SSE2-NEXT:    movdqa %xmm1, %xmm0
-; X86-SSE2-NEXT:    pand %xmm2, %xmm0
-; X86-SSE2-NEXT:    psrlw $2, %xmm1
-; X86-SSE2-NEXT:    pand %xmm2, %xmm1
-; X86-SSE2-NEXT:    paddb %xmm0, %xmm1
-; X86-SSE2-NEXT:    movdqa %xmm1, %xmm0
-; X86-SSE2-NEXT:    psrlw $4, %xmm0
-; X86-SSE2-NEXT:    paddb %xmm1, %xmm0
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm1
-; X86-SSE2-NEXT:    psrlw $1, %xmm1
-; X86-SSE2-NEXT:    pand %xmm6, %xmm1
-; X86-SSE2-NEXT:    psubb %xmm1, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm1
-; X86-SSE2-NEXT:    pand %xmm2, %xmm1
-; X86-SSE2-NEXT:    psrlw $2, %xmm7
-; X86-SSE2-NEXT:    pand %xmm2, %xmm7
-; X86-SSE2-NEXT:    paddb %xmm1, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm6
-; X86-SSE2-NEXT:    psrlw $4, %xmm6
+; X86-SSE2-NEXT:    movdqa 40(%ebp), %xmm6
+; X86-SSE2-NEXT:    movdqa %xmm6, %xmm3
+; X86-SSE2-NEXT:    psrlw $1, %xmm3
+; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
+; X86-SSE2-NEXT:    pand %xmm4, %xmm3
+; X86-SSE2-NEXT:    psubb %xmm3, %xmm6
+; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm3 = [51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51]
+; X86-SSE2-NEXT:    movdqa %xmm6, %xmm7
+; X86-SSE2-NEXT:    pand %xmm3, %xmm7
+; X86-SSE2-NEXT:    psrlw $2, %xmm6
+; X86-SSE2-NEXT:    pand %xmm3, %xmm6
 ; X86-SSE2-NEXT:    paddb %xmm7, %xmm6
+; X86-SSE2-NEXT:    movdqa %xmm6, %xmm7
+; X86-SSE2-NEXT:    psrlw $4, %xmm7
+; X86-SSE2-NEXT:    paddb %xmm6, %xmm7
+; X86-SSE2-NEXT:    movdqa %xmm1, %xmm6
+; X86-SSE2-NEXT:    psrlw $1, %xmm6
+; X86-SSE2-NEXT:    pand %xmm4, %xmm6
+; X86-SSE2-NEXT:    psubb %xmm6, %xmm1
+; X86-SSE2-NEXT:    movdqa %xmm1, %xmm6
+; X86-SSE2-NEXT:    pand %xmm3, %xmm6
+; X86-SSE2-NEXT:    psrlw $2, %xmm1
+; X86-SSE2-NEXT:    pand %xmm3, %xmm1
+; X86-SSE2-NEXT:    paddb %xmm6, %xmm1
+; X86-SSE2-NEXT:    movdqa %xmm1, %xmm6
+; X86-SSE2-NEXT:    psrlw $4, %xmm6
+; X86-SSE2-NEXT:    paddb %xmm1, %xmm6
 ; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm1 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-SSE2-NEXT:    pand %xmm1, %xmm0
+; X86-SSE2-NEXT:    pand %xmm1, %xmm7
 ; X86-SSE2-NEXT:    pand %xmm1, %xmm6
+; X86-SSE2-NEXT:    paddb %xmm7, %xmm6
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm7
+; X86-SSE2-NEXT:    psrlw $1, %xmm7
+; X86-SSE2-NEXT:    pand %xmm4, %xmm7
+; X86-SSE2-NEXT:    psubb %xmm7, %xmm5
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm7
+; X86-SSE2-NEXT:    pand %xmm3, %xmm7
+; X86-SSE2-NEXT:    psrlw $2, %xmm5
+; X86-SSE2-NEXT:    pand %xmm3, %xmm5
+; X86-SSE2-NEXT:    paddb %xmm7, %xmm5
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm7
+; X86-SSE2-NEXT:    psrlw $4, %xmm7
+; X86-SSE2-NEXT:    paddb %xmm5, %xmm7
+; X86-SSE2-NEXT:    movdqa 8(%ebp), %xmm5
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm1
+; X86-SSE2-NEXT:    psrlw $1, %xmm1
+; X86-SSE2-NEXT:    pand %xmm4, %xmm1
+; X86-SSE2-NEXT:    psubb %xmm1, %xmm5
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm1
+; X86-SSE2-NEXT:    pand %xmm3, %xmm1
+; X86-SSE2-NEXT:    psrlw $2, %xmm5
+; X86-SSE2-NEXT:    pand %xmm3, %xmm5
+; X86-SSE2-NEXT:    paddb %xmm1, %xmm5
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm1
+; X86-SSE2-NEXT:    psrlw $4, %xmm1
+; X86-SSE2-NEXT:    paddb %xmm5, %xmm1
+; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
+; X86-SSE2-NEXT:    pand %xmm4, %xmm7
+; X86-SSE2-NEXT:    pand %xmm4, %xmm1
+; X86-SSE2-NEXT:    paddb %xmm7, %xmm1
+; X86-SSE2-NEXT:    movdqa 24(%ebp), %xmm5
+; X86-SSE2-NEXT:    paddb %xmm6, %xmm1
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm6
+; X86-SSE2-NEXT:    psrlw $1, %xmm6
+; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
+; X86-SSE2-NEXT:    pand %xmm4, %xmm6
+; X86-SSE2-NEXT:    psubb %xmm6, %xmm5
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm6
+; X86-SSE2-NEXT:    pand %xmm3, %xmm6
+; X86-SSE2-NEXT:    psrlw $2, %xmm5
+; X86-SSE2-NEXT:    pand %xmm3, %xmm5
+; X86-SSE2-NEXT:    paddb %xmm6, %xmm5
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm7
+; X86-SSE2-NEXT:    psrlw $4, %xmm7
+; X86-SSE2-NEXT:    paddb %xmm5, %xmm7
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm5
+; X86-SSE2-NEXT:    psrlw $1, %xmm5
+; X86-SSE2-NEXT:    pand %xmm4, %xmm5
+; X86-SSE2-NEXT:    psubb %xmm5, %xmm0
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm5
+; X86-SSE2-NEXT:    pand %xmm3, %xmm5
+; X86-SSE2-NEXT:    psrlw $2, %xmm0
+; X86-SSE2-NEXT:    pand %xmm3, %xmm0
+; X86-SSE2-NEXT:    paddb %xmm5, %xmm0
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm6
+; X86-SSE2-NEXT:    psrlw $4, %xmm6
 ; X86-SSE2-NEXT:    paddb %xmm0, %xmm6
+; X86-SSE2-NEXT:    movdqa 56(%ebp), %xmm5
+; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
+; X86-SSE2-NEXT:    pand %xmm4, %xmm7
+; X86-SSE2-NEXT:    pand %xmm4, %xmm6
+; X86-SSE2-NEXT:    paddb %xmm7, %xmm6
 ; X86-SSE2-NEXT:    movdqa %xmm5, %xmm0
 ; X86-SSE2-NEXT:    psrlw $1, %xmm0
 ; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm7 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
 ; X86-SSE2-NEXT:    pand %xmm7, %xmm0
 ; X86-SSE2-NEXT:    psubb %xmm0, %xmm5
 ; X86-SSE2-NEXT:    movdqa %xmm5, %xmm0
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm1
-; X86-SSE2-NEXT:    pand %xmm2, %xmm0
+; X86-SSE2-NEXT:    pand %xmm3, %xmm0
 ; X86-SSE2-NEXT:    psrlw $2, %xmm5
-; X86-SSE2-NEXT:    pand %xmm2, %xmm5
+; X86-SSE2-NEXT:    pand %xmm3, %xmm5
 ; X86-SSE2-NEXT:    paddb %xmm0, %xmm5
 ; X86-SSE2-NEXT:    movdqa %xmm5, %xmm0
 ; X86-SSE2-NEXT:    psrlw $4, %xmm0
 ; X86-SSE2-NEXT:    paddb %xmm5, %xmm0
-; X86-SSE2-NEXT:    movdqa 8(%ebp), %xmm2
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm5
 ; X86-SSE2-NEXT:    psrlw $1, %xmm5
 ; X86-SSE2-NEXT:    pand %xmm7, %xmm5
 ; X86-SSE2-NEXT:    psubb %xmm5, %xmm2
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm5
-; X86-SSE2-NEXT:    pand %xmm1, %xmm5
+; X86-SSE2-NEXT:    pand %xmm3, %xmm5
 ; X86-SSE2-NEXT:    psrlw $2, %xmm2
-; X86-SSE2-NEXT:    pand %xmm1, %xmm2
-; X86-SSE2-NEXT:    paddb %xmm5, %xmm2
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm5
-; X86-SSE2-NEXT:    psrlw $4, %xmm5
-; X86-SSE2-NEXT:    paddb %xmm2, %xmm5
-; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm2 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-SSE2-NEXT:    pand %xmm2, %xmm0
-; X86-SSE2-NEXT:    pand %xmm2, %xmm5
-; X86-SSE2-NEXT:    paddb %xmm0, %xmm5
-; X86-SSE2-NEXT:    movdqa 24(%ebp), %xmm7
-; X86-SSE2-NEXT:    paddb %xmm6, %xmm5
-; X86-SSE2-NEXT:    movdqa %xmm3, %xmm0
-; X86-SSE2-NEXT:    psrlw $1, %xmm0
-; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm6 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
-; X86-SSE2-NEXT:    pand %xmm6, %xmm0
-; X86-SSE2-NEXT:    psubb %xmm0, %xmm3
-; X86-SSE2-NEXT:    movdqa %xmm3, %xmm0
-; X86-SSE2-NEXT:    pand %xmm1, %xmm0
-; X86-SSE2-NEXT:    psrlw $2, %xmm3
-; X86-SSE2-NEXT:    pand %xmm1, %xmm3
-; X86-SSE2-NEXT:    paddb %xmm0, %xmm3
-; X86-SSE2-NEXT:    movdqa %xmm3, %xmm2
-; X86-SSE2-NEXT:    psrlw $4, %xmm2
-; X86-SSE2-NEXT:    paddb %xmm3, %xmm2
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm0
-; X86-SSE2-NEXT:    psrlw $1, %xmm0
-; X86-SSE2-NEXT:    pand %xmm6, %xmm0
-; X86-SSE2-NEXT:    movdqa %xmm6, %xmm3
-; X86-SSE2-NEXT:    psubb %xmm0, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm0
-; X86-SSE2-NEXT:    pand %xmm1, %xmm0
-; X86-SSE2-NEXT:    psrlw $2, %xmm7
-; X86-SSE2-NEXT:    pand %xmm1, %xmm7
-; X86-SSE2-NEXT:    paddb %xmm0, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm0
-; X86-SSE2-NEXT:    psrlw $4, %xmm0
-; X86-SSE2-NEXT:    paddb %xmm7, %xmm0
-; X86-SSE2-NEXT:    movdqa 56(%ebp), %xmm6
-; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm7 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-SSE2-NEXT:    pand %xmm7, %xmm2
-; X86-SSE2-NEXT:    pand %xmm7, %xmm0
-; X86-SSE2-NEXT:    paddb %xmm2, %xmm0
-; X86-SSE2-NEXT:    movdqa %xmm4, %xmm2
-; X86-SSE2-NEXT:    psrlw $1, %xmm2
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm2
-; X86-SSE2-NEXT:    psubb %xmm2, %xmm4
-; X86-SSE2-NEXT:    movdqa %xmm4, %xmm2
-; X86-SSE2-NEXT:    pand %xmm1, %xmm2
-; X86-SSE2-NEXT:    psrlw $2, %xmm4
-; X86-SSE2-NEXT:    pand %xmm1, %xmm4
-; X86-SSE2-NEXT:    paddb %xmm2, %xmm4
-; X86-SSE2-NEXT:    movdqa %xmm4, %xmm2
-; X86-SSE2-NEXT:    psrlw $4, %xmm2
-; X86-SSE2-NEXT:    paddb %xmm4, %xmm2
-; X86-SSE2-NEXT:    movdqa %xmm6, %xmm3
-; X86-SSE2-NEXT:    psrlw $1, %xmm3
-; X86-SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm3
-; X86-SSE2-NEXT:    psubb %xmm3, %xmm6
-; X86-SSE2-NEXT:    movdqa %xmm6, %xmm3
-; X86-SSE2-NEXT:    pand %xmm1, %xmm3
-; X86-SSE2-NEXT:    psrlw $2, %xmm6
-; X86-SSE2-NEXT:    pand %xmm1, %xmm6
-; X86-SSE2-NEXT:    paddb %xmm3, %xmm6
-; X86-SSE2-NEXT:    movdqa %xmm6, %xmm3
+; X86-SSE2-NEXT:    paddb %xmm5, %xmm2
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm3
 ; X86-SSE2-NEXT:    psrlw $4, %xmm3
-; X86-SSE2-NEXT:    paddb %xmm6, %xmm3
-; X86-SSE2-NEXT:    pand %xmm7, %xmm2
-; X86-SSE2-NEXT:    pand %xmm7, %xmm3
 ; X86-SSE2-NEXT:    paddb %xmm2, %xmm3
+; X86-SSE2-NEXT:    pand %xmm4, %xmm0
+; X86-SSE2-NEXT:    pand %xmm4, %xmm3
 ; X86-SSE2-NEXT:    paddb %xmm0, %xmm3
-; X86-SSE2-NEXT:    paddb %xmm5, %xmm3
+; X86-SSE2-NEXT:    paddb %xmm6, %xmm3
+; X86-SSE2-NEXT:    paddb %xmm1, %xmm3
 ; X86-SSE2-NEXT:    pxor %xmm0, %xmm0
 ; X86-SSE2-NEXT:    psadbw %xmm3, %xmm0
 ; X86-SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
@@ -2437,92 +2429,92 @@ define i64 @reduce_ctpop_v16i64(<16 x i64> %a0) nounwind {
 ; X86-SSE4-NEXT:    subl $16, %esp
 ; X86-SSE4-NEXT:    movaps %xmm2, (%esp) # 16-byte Spill
 ; X86-SSE4-NEXT:    movdqa %xmm0, %xmm2
-; X86-SSE4-NEXT:    movdqa 40(%ebp), %xmm6
+; X86-SSE4-NEXT:    movdqa 40(%ebp), %xmm5
 ; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm4 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
+; X86-SSE4-NEXT:    movdqa %xmm5, %xmm6
+; X86-SSE4-NEXT:    pand %xmm4, %xmm6
+; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm3 = [0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4]
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm7
+; X86-SSE4-NEXT:    pshufb %xmm6, %xmm7
+; X86-SSE4-NEXT:    psrlw $4, %xmm5
+; X86-SSE4-NEXT:    pand %xmm4, %xmm5
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm6
+; X86-SSE4-NEXT:    pshufb %xmm5, %xmm6
+; X86-SSE4-NEXT:    paddb %xmm7, %xmm6
 ; X86-SSE4-NEXT:    movdqa %xmm1, %xmm5
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm5
-; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm3 = [0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4]
 ; X86-SSE4-NEXT:    movdqa %xmm3, %xmm7
 ; X86-SSE4-NEXT:    pshufb %xmm5, %xmm7
 ; X86-SSE4-NEXT:    psrlw $4, %xmm1
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm1
 ; X86-SSE4-NEXT:    movdqa %xmm3, %xmm5
 ; X86-SSE4-NEXT:    pshufb %xmm1, %xmm5
+; X86-SSE4-NEXT:    movdqa 72(%ebp), %xmm1
 ; X86-SSE4-NEXT:    paddb %xmm7, %xmm5
-; X86-SSE4-NEXT:    movdqa %xmm6, %xmm1
-; X86-SSE4-NEXT:    pand %xmm4, %xmm1
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm0
-; X86-SSE4-NEXT:    pshufb %xmm1, %xmm0
-; X86-SSE4-NEXT:    psrlw $4, %xmm6
+; X86-SSE4-NEXT:    paddb %xmm6, %xmm5
+; X86-SSE4-NEXT:    movdqa %xmm1, %xmm6
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm6
 ; X86-SSE4-NEXT:    movdqa %xmm3, %xmm7
 ; X86-SSE4-NEXT:    pshufb %xmm6, %xmm7
-; X86-SSE4-NEXT:    movdqa 72(%ebp), %xmm1
-; X86-SSE4-NEXT:    paddb %xmm0, %xmm7
-; X86-SSE4-NEXT:    paddb %xmm5, %xmm7
-; X86-SSE4-NEXT:    movdqa %xmm1, %xmm0
-; X86-SSE4-NEXT:    pand %xmm4, %xmm0
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm5
-; X86-SSE4-NEXT:    pshufb %xmm0, %xmm5
 ; X86-SSE4-NEXT:    psrlw $4, %xmm1
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm1
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm6
+; X86-SSE4-NEXT:    pshufb %xmm1, %xmm6
+; X86-SSE4-NEXT:    movdqa 8(%ebp), %xmm1
+; X86-SSE4-NEXT:    paddb %xmm7, %xmm6
+; X86-SSE4-NEXT:    movdqa %xmm1, %xmm7
+; X86-SSE4-NEXT:    pand %xmm4, %xmm7
 ; X86-SSE4-NEXT:    movdqa %xmm3, %xmm0
-; X86-SSE4-NEXT:    pshufb %xmm1, %xmm0
-; X86-SSE4-NEXT:    movdqa 8(%ebp), %xmm6
-; X86-SSE4-NEXT:    paddb %xmm5, %xmm0
-; X86-SSE4-NEXT:    movdqa %xmm6, %xmm1
+; X86-SSE4-NEXT:    pshufb %xmm7, %xmm0
+; X86-SSE4-NEXT:    psrlw $4, %xmm1
+; X86-SSE4-NEXT:    pand %xmm4, %xmm1
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm7
+; X86-SSE4-NEXT:    pshufb %xmm1, %xmm7
+; X86-SSE4-NEXT:    paddb %xmm0, %xmm7
+; X86-SSE4-NEXT:    movdqa 24(%ebp), %xmm0
+; X86-SSE4-NEXT:    paddb %xmm6, %xmm7
+; X86-SSE4-NEXT:    paddb %xmm5, %xmm7
+; X86-SSE4-NEXT:    movdqa %xmm0, %xmm1
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm1
 ; X86-SSE4-NEXT:    movdqa %xmm3, %xmm5
 ; X86-SSE4-NEXT:    pshufb %xmm1, %xmm5
-; X86-SSE4-NEXT:    psrlw $4, %xmm6
-; X86-SSE4-NEXT:    pand %xmm4, %xmm6
+; X86-SSE4-NEXT:    psrlw $4, %xmm0
+; X86-SSE4-NEXT:    pand %xmm4, %xmm0
 ; X86-SSE4-NEXT:    movdqa %xmm3, %xmm1
-; X86-SSE4-NEXT:    pshufb %xmm6, %xmm1
+; X86-SSE4-NEXT:    pshufb %xmm0, %xmm1
 ; X86-SSE4-NEXT:    paddb %xmm5, %xmm1
-; X86-SSE4-NEXT:    movdqa 24(%ebp), %xmm6
-; X86-SSE4-NEXT:    paddb %xmm0, %xmm1
-; X86-SSE4-NEXT:    paddb %xmm7, %xmm1
 ; X86-SSE4-NEXT:    movdqa %xmm2, %xmm0
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm0
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm5
-; X86-SSE4-NEXT:    pshufb %xmm0, %xmm5
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm6
+; X86-SSE4-NEXT:    pshufb %xmm0, %xmm6
 ; X86-SSE4-NEXT:    psrlw $4, %xmm2
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm2
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm7
-; X86-SSE4-NEXT:    pshufb %xmm2, %xmm7
-; X86-SSE4-NEXT:    paddb %xmm5, %xmm7
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm5
+; X86-SSE4-NEXT:    pshufb %xmm2, %xmm5
+; X86-SSE4-NEXT:    movdqa 56(%ebp), %xmm0
+; X86-SSE4-NEXT:    paddb %xmm6, %xmm5
+; X86-SSE4-NEXT:    paddb %xmm1, %xmm5
+; X86-SSE4-NEXT:    movdqa %xmm0, %xmm1
+; X86-SSE4-NEXT:    pand %xmm4, %xmm1
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm2
+; X86-SSE4-NEXT:    pshufb %xmm1, %xmm2
+; X86-SSE4-NEXT:    psrlw $4, %xmm0
+; X86-SSE4-NEXT:    pand %xmm4, %xmm0
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm1
+; X86-SSE4-NEXT:    pshufb %xmm0, %xmm1
+; X86-SSE4-NEXT:    paddb %xmm2, %xmm1
+; X86-SSE4-NEXT:    movdqa (%esp), %xmm6 # 16-byte Reload
 ; X86-SSE4-NEXT:    movdqa %xmm6, %xmm0
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm0
 ; X86-SSE4-NEXT:    movdqa %xmm3, %xmm2
 ; X86-SSE4-NEXT:    pshufb %xmm0, %xmm2
 ; X86-SSE4-NEXT:    psrlw $4, %xmm6
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm6
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm0
-; X86-SSE4-NEXT:    pshufb %xmm6, %xmm0
-; X86-SSE4-NEXT:    movdqa 56(%ebp), %xmm5
-; X86-SSE4-NEXT:    paddb %xmm2, %xmm0
-; X86-SSE4-NEXT:    paddb %xmm7, %xmm0
-; X86-SSE4-NEXT:    movdqa (%esp), %xmm7 # 16-byte Reload
-; X86-SSE4-NEXT:    movdqa %xmm7, %xmm2
-; X86-SSE4-NEXT:    pand %xmm4, %xmm2
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm6
-; X86-SSE4-NEXT:    pshufb %xmm2, %xmm6
-; X86-SSE4-NEXT:    psrlw $4, %xmm7
-; X86-SSE4-NEXT:    pand %xmm4, %xmm7
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm2
-; X86-SSE4-NEXT:    pshufb %xmm7, %xmm2
-; X86-SSE4-NEXT:    paddb %xmm6, %xmm2
-; X86-SSE4-NEXT:    movdqa %xmm5, %xmm6
-; X86-SSE4-NEXT:    pand %xmm4, %xmm6
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm7
-; X86-SSE4-NEXT:    pshufb %xmm6, %xmm7
-; X86-SSE4-NEXT:    psrlw $4, %xmm5
-; X86-SSE4-NEXT:    pand %xmm4, %xmm5
-; X86-SSE4-NEXT:    pshufb %xmm5, %xmm3
-; X86-SSE4-NEXT:    paddb %xmm7, %xmm3
+; X86-SSE4-NEXT:    pshufb %xmm6, %xmm3
 ; X86-SSE4-NEXT:    paddb %xmm2, %xmm3
-; X86-SSE4-NEXT:    paddb %xmm0, %xmm3
 ; X86-SSE4-NEXT:    paddb %xmm1, %xmm3
+; X86-SSE4-NEXT:    paddb %xmm5, %xmm3
+; X86-SSE4-NEXT:    paddb %xmm7, %xmm3
 ; X86-SSE4-NEXT:    pxor %xmm0, %xmm0
 ; X86-SSE4-NEXT:    psadbw %xmm3, %xmm0
 ; X86-SSE4-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
@@ -2628,33 +2620,32 @@ define i64 @reduce_ctpop_v16i64(<16 x i64> %a0) nounwind {
 ; X86-AVX1-NEXT:    movl %esp, %ebp
 ; X86-AVX1-NEXT:    andl $-32, %esp
 ; X86-AVX1-NEXT:    subl $32, %esp
-; X86-AVX1-NEXT:    vmovaps 8(%ebp), %ymm5
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm1, %xmm6
+; X86-AVX1-NEXT:    vextractf128 $1, %ymm2, %xmm5
 ; X86-AVX1-NEXT:    vbroadcastss {{.*#+}} xmm3 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm6, %xmm7
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm6
 ; X86-AVX1-NEXT:    vmovdqa {{.*#+}} xmm4 = [0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4]
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
+; X86-AVX1-NEXT:    vpsrlw $4, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
+; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm6
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm6, %xmm7
 ; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm6, %xmm6
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm6, %xmm6
 ; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
 ; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm5, %xmm7
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm7, %xmm5
-; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
-; X86-AVX1-NEXT:    vpsrlw $4, %xmm7, %xmm7
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm7, %xmm7
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
-; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm7, %xmm5
 ; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm6, %xmm5
 ; X86-AVX1-NEXT:    vmovdqa %xmm5, (%esp) # 16-byte Spill
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm2, %xmm6
+; X86-AVX1-NEXT:    vmovdqa 24(%ebp), %xmm6
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm6, %xmm7
 ; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm6, %xmm6
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm6, %xmm6
 ; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
 ; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm7
+; X86-AVX1-NEXT:    vextractf128 $1, %ymm1, %xmm7
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm7, %xmm5
 ; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm7, %xmm7
@@ -2662,36 +2653,36 @@ define i64 @reduce_ctpop_v16i64(<16 x i64> %a0) nounwind {
 ; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
 ; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm7, %xmm5
 ; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm5, %xmm5
-; X86-AVX1-NEXT:    vpaddb (%esp), %xmm5, %xmm6 # 16-byte Folded Reload
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm5
-; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
-; X86-AVX1-NEXT:    vpsrlw $4, %xmm1, %xmm1
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm1
-; X86-AVX1-NEXT:    vpshufb %xmm1, %xmm4, %xmm1
-; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm1, %xmm1
-; X86-AVX1-NEXT:    vmovdqa 8(%ebp), %ymm7
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm7, %xmm5
-; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
-; X86-AVX1-NEXT:    vpsrlw $4, %xmm7, %xmm7
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm7, %xmm7
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
-; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm7, %xmm5
-; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm1, %xmm1
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm2, %xmm5
-; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
+; X86-AVX1-NEXT:    vpaddb (%esp), %xmm5, %xmm5 # 16-byte Folded Reload
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm2, %xmm6
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm2, %xmm2
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm2, %xmm2
 ; X86-AVX1-NEXT:    vpshufb %xmm2, %xmm4, %xmm2
-; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm2, %xmm2
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm5
+; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm2, %xmm2
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm6
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm0, %xmm0
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm3
 ; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm4, %xmm0
-; X86-AVX1-NEXT:    vpaddb %xmm3, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpaddb %xmm2, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpaddb %xmm1, %xmm0, %xmm0
 ; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vmovdqa 8(%ebp), %xmm6
+; X86-AVX1-NEXT:    vpaddb %xmm2, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm6, %xmm2
+; X86-AVX1-NEXT:    vpshufb %xmm2, %xmm4, %xmm2
+; X86-AVX1-NEXT:    vpsrlw $4, %xmm6, %xmm6
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm6, %xmm6
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
+; X86-AVX1-NEXT:    vpaddb %xmm2, %xmm6, %xmm2
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm6
+; X86-AVX1-NEXT:    vpsrlw $4, %xmm1, %xmm1
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm1
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm3
+; X86-AVX1-NEXT:    vpshufb %xmm1, %xmm4, %xmm1
+; X86-AVX1-NEXT:    vpaddb %xmm3, %xmm1, %xmm1
+; X86-AVX1-NEXT:    vpaddb %xmm2, %xmm1, %xmm1
+; X86-AVX1-NEXT:    vpaddb %xmm1, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm0, %xmm0
 ; X86-AVX1-NEXT:    vpxor %xmm1, %xmm1, %xmm1
 ; X86-AVX1-NEXT:    vpsadbw %xmm1, %xmm0, %xmm0
 ; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
@@ -2782,34 +2773,34 @@ define i64 @reduce_ctpop_v16i64(<16 x i64> %a0) nounwind {
 ; X86-AVX2-NEXT:    subl $32, %esp
 ; X86-AVX2-NEXT:    vmovdqa 8(%ebp), %ymm5
 ; X86-AVX2-NEXT:    vpbroadcastb {{.*#+}} ymm3 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-AVX2-NEXT:    vpand %ymm3, %ymm1, %ymm6
+; X86-AVX2-NEXT:    vpand %ymm3, %ymm2, %ymm6
 ; X86-AVX2-NEXT:    vbroadcasti128 {{.*#+}} ymm4 = [0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4,0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4]
 ; X86-AVX2-NEXT:    # ymm4 = mem[0,1,0,1]
 ; X86-AVX2-NEXT:    vpshufb %ymm6, %ymm4, %ymm6
-; X86-AVX2-NEXT:    vpsrlw $4, %ymm1, %ymm1
-; X86-AVX2-NEXT:    vpand %ymm3, %ymm1, %ymm1
-; X86-AVX2-NEXT:    vpshufb %ymm1, %ymm4, %ymm1
-; X86-AVX2-NEXT:    vpaddb %ymm6, %ymm1, %ymm1
-; X86-AVX2-NEXT:    vpand %ymm3, %ymm5, %ymm6
-; X86-AVX2-NEXT:    vpshufb %ymm6, %ymm4, %ymm6
-; X86-AVX2-NEXT:    vpsrlw $4, %ymm5, %ymm5
-; X86-AVX2-NEXT:    vpand %ymm3, %ymm5, %ymm5
-; X86-AVX2-NEXT:    vpshufb %ymm5, %ymm4, %ymm5
-; X86-AVX2-NEXT:    vpaddb %ymm6, %ymm5, %ymm5
-; X86-AVX2-NEXT:    vpaddb %ymm5, %ymm1, %ymm1
-; X86-AVX2-NEXT:    vpand %ymm3, %ymm2, %ymm5
-; X86-AVX2-NEXT:    vpshufb %ymm5, %ymm4, %ymm5
 ; X86-AVX2-NEXT:    vpsrlw $4, %ymm2, %ymm2
 ; X86-AVX2-NEXT:    vpand %ymm3, %ymm2, %ymm2
 ; X86-AVX2-NEXT:    vpshufb %ymm2, %ymm4, %ymm2
-; X86-AVX2-NEXT:    vpaddb %ymm5, %ymm2, %ymm2
-; X86-AVX2-NEXT:    vpand %ymm3, %ymm0, %ymm5
-; X86-AVX2-NEXT:    vpshufb %ymm5, %ymm4, %ymm5
+; X86-AVX2-NEXT:    vpaddb %ymm6, %ymm2, %ymm2
+; X86-AVX2-NEXT:    vpand %ymm3, %ymm0, %ymm6
+; X86-AVX2-NEXT:    vpshufb %ymm6, %ymm4, %ymm6
 ; X86-AVX2-NEXT:    vpsrlw $4, %ymm0, %ymm0
 ; X86-AVX2-NEXT:    vpand %ymm3, %ymm0, %ymm0
 ; X86-AVX2-NEXT:    vpshufb %ymm0, %ymm4, %ymm0
-; X86-AVX2-NEXT:    vpaddb %ymm5, %ymm0, %ymm0
+; X86-AVX2-NEXT:    vpaddb %ymm6, %ymm0, %ymm0
 ; X86-AVX2-NEXT:    vpaddb %ymm2, %ymm0, %ymm0
+; X86-AVX2-NEXT:    vpand %ymm3, %ymm5, %ymm2
+; X86-AVX2-NEXT:    vpshufb %ymm2, %ymm4, %ymm2
+; X86-AVX2-NEXT:    vpsrlw $4, %ymm5, %ymm5
+; X86-AVX2-NEXT:    vpand %ymm3, %ymm5, %ymm5
+; X86-AVX2-NEXT:    vpshufb %ymm5, %ymm4, %ymm5
+; X86-AVX2-NEXT:    vpaddb %ymm2, %ymm5, %ymm2
+; X86-AVX2-NEXT:    vpand %ymm3, %ymm1, %ymm5
+; X86-AVX2-NEXT:    vpshufb %ymm5, %ymm4, %ymm5
+; X86-AVX2-NEXT:    vpsrlw $4, %ymm1, %ymm1
+; X86-AVX2-NEXT:    vpand %ymm3, %ymm1, %ymm1
+; X86-AVX2-NEXT:    vpshufb %ymm1, %ymm4, %ymm1
+; X86-AVX2-NEXT:    vpaddb %ymm5, %ymm1, %ymm1
+; X86-AVX2-NEXT:    vpaddb %ymm2, %ymm1, %ymm1
 ; X86-AVX2-NEXT:    vpaddb %ymm1, %ymm0, %ymm0
 ; X86-AVX2-NEXT:    vpxor %xmm1, %xmm1, %xmm1
 ; X86-AVX2-NEXT:    vpsadbw %ymm1, %ymm0, %ymm0
@@ -2959,49 +2950,50 @@ define <4 x i64> @reduce_ctpop_v4i64_buildvector_v4i64(<4 x i64> %a0, <4 x i64> 
 ; X86-SSE2-NEXT:    pand %xmm5, %xmm1
 ; X86-SSE2-NEXT:    pand %xmm5, %xmm4
 ; X86-SSE2-NEXT:    paddb %xmm1, %xmm4
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm1
+; X86-SSE2-NEXT:    movdqa %xmm7, %xmm1
 ; X86-SSE2-NEXT:    psrlw $1, %xmm1
 ; X86-SSE2-NEXT:    pand %xmm0, %xmm1
-; X86-SSE2-NEXT:    psubb %xmm1, %xmm2
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm1
+; X86-SSE2-NEXT:    psubb %xmm1, %xmm7
+; X86-SSE2-NEXT:    movdqa %xmm7, %xmm1
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm1
+; X86-SSE2-NEXT:    psrlw $2, %xmm7
+; X86-SSE2-NEXT:    pand %xmm3, %xmm7
+; X86-SSE2-NEXT:    paddb %xmm1, %xmm7
+; X86-SSE2-NEXT:    movdqa %xmm7, %xmm1
+; X86-SSE2-NEXT:    psrlw $4, %xmm1
+; X86-SSE2-NEXT:    paddb %xmm7, %xmm1
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm7
+; X86-SSE2-NEXT:    psrlw $1, %xmm7
+; X86-SSE2-NEXT:    pand %xmm0, %xmm7
+; X86-SSE2-NEXT:    psubb %xmm7, %xmm2
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm7
+; X86-SSE2-NEXT:    pand %xmm3, %xmm7
 ; X86-SSE2-NEXT:    psrlw $2, %xmm2
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm2
-; X86-SSE2-NEXT:    paddb %xmm1, %xmm2
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm1
-; X86-SSE2-NEXT:    psrlw $4, %xmm1
-; X86-SSE2-NEXT:    paddb %xmm2, %xmm1
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm2
-; X86-SSE2-NEXT:    psrlw $1, %xmm2
-; X86-SSE2-NEXT:    pand %xmm0, %xmm2
-; X86-SSE2-NEXT:    psubb %xmm2, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm2
-; X86-SSE2-NEXT:    pand %xmm3, %xmm2
-; X86-SSE2-NEXT:    psrlw $2, %xmm7
-; X86-SSE2-NEXT:    pand %xmm3, %xmm7
-; X86-SSE2-NEXT:    paddb %xmm2, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm2
-; X86-SSE2-NEXT:    psrlw $4, %xmm2
 ; X86-SSE2-NEXT:    paddb %xmm7, %xmm2
-; X86-SSE2-NEXT:    movdqa 40(%ebp), %xmm7
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm7
+; X86-SSE2-NEXT:    psrlw $4, %xmm7
+; X86-SSE2-NEXT:    paddb %xmm2, %xmm7
+; X86-SSE2-NEXT:    movdqa 40(%ebp), %xmm2
 ; X86-SSE2-NEXT:    pand %xmm5, %xmm1
-; X86-SSE2-NEXT:    pand %xmm5, %xmm2
-; X86-SSE2-NEXT:    paddb %xmm1, %xmm2
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm0
+; X86-SSE2-NEXT:    pand %xmm5, %xmm7
+; X86-SSE2-NEXT:    paddb %xmm1, %xmm7
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm0
 ; X86-SSE2-NEXT:    psrlw $1, %xmm0
 ; X86-SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
-; X86-SSE2-NEXT:    psubb %xmm0, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm0
+; X86-SSE2-NEXT:    psubb %xmm0, %xmm2
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm0
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm0
-; X86-SSE2-NEXT:    psrlw $2, %xmm7
-; X86-SSE2-NEXT:    pand %xmm3, %xmm7
-; X86-SSE2-NEXT:    paddb %xmm0, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm0
+; X86-SSE2-NEXT:    psrlw $2, %xmm2
+; X86-SSE2-NEXT:    pand %xmm3, %xmm2
+; X86-SSE2-NEXT:    paddb %xmm0, %xmm2
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm0
 ; X86-SSE2-NEXT:    psrlw $4, %xmm0
-; X86-SSE2-NEXT:    paddb %xmm7, %xmm0
+; X86-SSE2-NEXT:    paddb %xmm2, %xmm0
 ; X86-SSE2-NEXT:    movdqa %xmm6, %xmm1
 ; X86-SSE2-NEXT:    psrlw $1, %xmm1
-; X86-SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm1
+; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm2 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
+; X86-SSE2-NEXT:    pand %xmm2, %xmm1
 ; X86-SSE2-NEXT:    psubb %xmm1, %xmm6
 ; X86-SSE2-NEXT:    movdqa %xmm6, %xmm1
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm1
@@ -3011,46 +3003,46 @@ define <4 x i64> @reduce_ctpop_v4i64_buildvector_v4i64(<4 x i64> %a0, <4 x i64> 
 ; X86-SSE2-NEXT:    movdqa %xmm6, %xmm1
 ; X86-SSE2-NEXT:    psrlw $4, %xmm1
 ; X86-SSE2-NEXT:    paddb %xmm6, %xmm1
-; X86-SSE2-NEXT:    movdqa 72(%ebp), %xmm7
+; X86-SSE2-NEXT:    movdqa 72(%ebp), %xmm6
 ; X86-SSE2-NEXT:    pand %xmm5, %xmm0
 ; X86-SSE2-NEXT:    pand %xmm5, %xmm1
 ; X86-SSE2-NEXT:    paddb %xmm0, %xmm1
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm0
+; X86-SSE2-NEXT:    movdqa %xmm6, %xmm0
 ; X86-SSE2-NEXT:    psrlw $1, %xmm0
-; X86-SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
-; X86-SSE2-NEXT:    psubb %xmm0, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm0
+; X86-SSE2-NEXT:    pand %xmm2, %xmm0
+; X86-SSE2-NEXT:    psubb %xmm0, %xmm6
+; X86-SSE2-NEXT:    movdqa %xmm6, %xmm0
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm0
-; X86-SSE2-NEXT:    psrlw $2, %xmm7
-; X86-SSE2-NEXT:    pand %xmm3, %xmm7
-; X86-SSE2-NEXT:    paddb %xmm0, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm7, %xmm6
-; X86-SSE2-NEXT:    psrlw $4, %xmm6
-; X86-SSE2-NEXT:    paddb %xmm7, %xmm6
+; X86-SSE2-NEXT:    psrlw $2, %xmm6
+; X86-SSE2-NEXT:    pand %xmm3, %xmm6
+; X86-SSE2-NEXT:    paddb %xmm0, %xmm6
+; X86-SSE2-NEXT:    movdqa %xmm6, %xmm2
+; X86-SSE2-NEXT:    psrlw $4, %xmm2
+; X86-SSE2-NEXT:    paddb %xmm6, %xmm2
 ; X86-SSE2-NEXT:    movdqa 56(%ebp), %xmm0
-; X86-SSE2-NEXT:    movdqa %xmm0, %xmm7
-; X86-SSE2-NEXT:    psrlw $1, %xmm7
-; X86-SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm7
-; X86-SSE2-NEXT:    psubb %xmm7, %xmm0
-; X86-SSE2-NEXT:    movdqa %xmm0, %xmm7
-; X86-SSE2-NEXT:    pand %xmm3, %xmm7
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm6
+; X86-SSE2-NEXT:    psrlw $1, %xmm6
+; X86-SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm6
+; X86-SSE2-NEXT:    psubb %xmm6, %xmm0
+; X86-SSE2-NEXT:    movdqa %xmm0, %xmm6
+; X86-SSE2-NEXT:    pand %xmm3, %xmm6
 ; X86-SSE2-NEXT:    psrlw $2, %xmm0
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm0
-; X86-SSE2-NEXT:    paddb %xmm7, %xmm0
+; X86-SSE2-NEXT:    paddb %xmm6, %xmm0
 ; X86-SSE2-NEXT:    movdqa %xmm0, %xmm3
 ; X86-SSE2-NEXT:    psrlw $4, %xmm3
 ; X86-SSE2-NEXT:    paddb %xmm0, %xmm3
-; X86-SSE2-NEXT:    pand %xmm5, %xmm6
+; X86-SSE2-NEXT:    pand %xmm5, %xmm2
 ; X86-SSE2-NEXT:    pand %xmm5, %xmm3
-; X86-SSE2-NEXT:    paddb %xmm6, %xmm3
+; X86-SSE2-NEXT:    paddb %xmm2, %xmm3
 ; X86-SSE2-NEXT:    pxor %xmm0, %xmm0
 ; X86-SSE2-NEXT:    psadbw %xmm0, %xmm4
-; X86-SSE2-NEXT:    psadbw %xmm0, %xmm2
+; X86-SSE2-NEXT:    psadbw %xmm0, %xmm7
 ; X86-SSE2-NEXT:    psadbw %xmm0, %xmm1
 ; X86-SSE2-NEXT:    psadbw %xmm0, %xmm3
 ; X86-SSE2-NEXT:    movdqa %xmm4, %xmm0
-; X86-SSE2-NEXT:    punpckhqdq {{.*#+}} xmm0 = xmm0[1],xmm2[1]
-; X86-SSE2-NEXT:    punpcklqdq {{.*#+}} xmm4 = xmm4[0],xmm2[0]
+; X86-SSE2-NEXT:    punpckhqdq {{.*#+}} xmm0 = xmm0[1],xmm7[1]
+; X86-SSE2-NEXT:    punpcklqdq {{.*#+}} xmm4 = xmm4[0],xmm7[0]
 ; X86-SSE2-NEXT:    paddq %xmm0, %xmm4
 ; X86-SSE2-NEXT:    movdqa %xmm1, %xmm0
 ; X86-SSE2-NEXT:    punpckhqdq {{.*#+}} xmm0 = xmm0[1],xmm3[1]
@@ -3221,63 +3213,63 @@ define <4 x i64> @reduce_ctpop_v4i64_buildvector_v4i64(<4 x i64> %a0, <4 x i64> 
 ; X86-SSE4-NEXT:    movdqa 8(%ebp), %xmm1
 ; X86-SSE4-NEXT:    paddb %xmm2, %xmm7
 ; X86-SSE4-NEXT:    paddb %xmm0, %xmm7
-; X86-SSE4-NEXT:    movdqa %xmm5, %xmm0
+; X86-SSE4-NEXT:    movdqa %xmm1, %xmm0
 ; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm3 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
 ; X86-SSE4-NEXT:    pand %xmm3, %xmm0
 ; X86-SSE4-NEXT:    movdqa %xmm4, %xmm2
 ; X86-SSE4-NEXT:    pshufb %xmm0, %xmm2
-; X86-SSE4-NEXT:    psrlw $4, %xmm5
-; X86-SSE4-NEXT:    pand %xmm3, %xmm5
-; X86-SSE4-NEXT:    movdqa %xmm4, %xmm0
-; X86-SSE4-NEXT:    pshufb %xmm5, %xmm0
-; X86-SSE4-NEXT:    paddb %xmm2, %xmm0
-; X86-SSE4-NEXT:    movdqa %xmm1, %xmm2
-; X86-SSE4-NEXT:    pand %xmm3, %xmm2
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm5
-; X86-SSE4-NEXT:    movdqa %xmm4, %xmm3
-; X86-SSE4-NEXT:    pshufb %xmm2, %xmm3
 ; X86-SSE4-NEXT:    psrlw $4, %xmm1
-; X86-SSE4-NEXT:    pand %xmm5, %xmm1
+; X86-SSE4-NEXT:    pand %xmm3, %xmm1
+; X86-SSE4-NEXT:    movdqa %xmm4, %xmm0
+; X86-SSE4-NEXT:    pshufb %xmm1, %xmm0
+; X86-SSE4-NEXT:    paddb %xmm2, %xmm0
+; X86-SSE4-NEXT:    movdqa %xmm5, %xmm1
+; X86-SSE4-NEXT:    pand %xmm3, %xmm1
 ; X86-SSE4-NEXT:    movdqa %xmm4, %xmm2
 ; X86-SSE4-NEXT:    pshufb %xmm1, %xmm2
-; X86-SSE4-NEXT:    movdqa 40(%ebp), %xmm1
-; X86-SSE4-NEXT:    paddb %xmm3, %xmm2
-; X86-SSE4-NEXT:    paddb %xmm0, %xmm2
-; X86-SSE4-NEXT:    movdqa %xmm1, %xmm0
-; X86-SSE4-NEXT:    pand %xmm5, %xmm0
+; X86-SSE4-NEXT:    psrlw $4, %xmm5
+; X86-SSE4-NEXT:    pand %xmm3, %xmm5
 ; X86-SSE4-NEXT:    movdqa %xmm4, %xmm3
-; X86-SSE4-NEXT:    pshufb %xmm0, %xmm3
+; X86-SSE4-NEXT:    pshufb %xmm5, %xmm3
+; X86-SSE4-NEXT:    movdqa 40(%ebp), %xmm1
+; X86-SSE4-NEXT:    paddb %xmm2, %xmm3
+; X86-SSE4-NEXT:    paddb %xmm0, %xmm3
+; X86-SSE4-NEXT:    movdqa %xmm1, %xmm0
+; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm5 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
+; X86-SSE4-NEXT:    pand %xmm5, %xmm0
+; X86-SSE4-NEXT:    movdqa %xmm4, %xmm2
+; X86-SSE4-NEXT:    pshufb %xmm0, %xmm2
 ; X86-SSE4-NEXT:    psrlw $4, %xmm1
 ; X86-SSE4-NEXT:    pand %xmm5, %xmm1
 ; X86-SSE4-NEXT:    movdqa %xmm4, %xmm0
 ; X86-SSE4-NEXT:    pshufb %xmm1, %xmm0
-; X86-SSE4-NEXT:    paddb %xmm3, %xmm0
+; X86-SSE4-NEXT:    paddb %xmm2, %xmm0
 ; X86-SSE4-NEXT:    movdqa %xmm6, %xmm1
 ; X86-SSE4-NEXT:    pand %xmm5, %xmm1
-; X86-SSE4-NEXT:    movdqa %xmm4, %xmm3
-; X86-SSE4-NEXT:    pshufb %xmm1, %xmm3
+; X86-SSE4-NEXT:    movdqa %xmm4, %xmm2
+; X86-SSE4-NEXT:    pshufb %xmm1, %xmm2
 ; X86-SSE4-NEXT:    psrlw $4, %xmm6
 ; X86-SSE4-NEXT:    pand %xmm5, %xmm6
 ; X86-SSE4-NEXT:    movdqa %xmm4, %xmm1
 ; X86-SSE4-NEXT:    pshufb %xmm6, %xmm1
 ; X86-SSE4-NEXT:    movdqa 72(%ebp), %xmm5
-; X86-SSE4-NEXT:    paddb %xmm3, %xmm1
+; X86-SSE4-NEXT:    paddb %xmm2, %xmm1
 ; X86-SSE4-NEXT:    paddb %xmm0, %xmm1
 ; X86-SSE4-NEXT:    movdqa %xmm5, %xmm0
 ; X86-SSE4-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
-; X86-SSE4-NEXT:    movdqa %xmm4, %xmm3
-; X86-SSE4-NEXT:    pshufb %xmm0, %xmm3
+; X86-SSE4-NEXT:    movdqa %xmm4, %xmm2
+; X86-SSE4-NEXT:    pshufb %xmm0, %xmm2
 ; X86-SSE4-NEXT:    psrlw $4, %xmm5
 ; X86-SSE4-NEXT:    movdqa {{.*#+}} xmm6 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
 ; X86-SSE4-NEXT:    pand %xmm6, %xmm5
 ; X86-SSE4-NEXT:    movdqa %xmm4, %xmm0
 ; X86-SSE4-NEXT:    pshufb %xmm5, %xmm0
 ; X86-SSE4-NEXT:    movdqa 56(%ebp), %xmm5
-; X86-SSE4-NEXT:    paddb %xmm3, %xmm0
-; X86-SSE4-NEXT:    movdqa %xmm5, %xmm3
-; X86-SSE4-NEXT:    pand %xmm6, %xmm3
+; X86-SSE4-NEXT:    paddb %xmm2, %xmm0
+; X86-SSE4-NEXT:    movdqa %xmm5, %xmm2
+; X86-SSE4-NEXT:    pand %xmm6, %xmm2
 ; X86-SSE4-NEXT:    movdqa %xmm4, %xmm6
-; X86-SSE4-NEXT:    pshufb %xmm3, %xmm6
+; X86-SSE4-NEXT:    pshufb %xmm2, %xmm6
 ; X86-SSE4-NEXT:    psrlw $4, %xmm5
 ; X86-SSE4-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm5
 ; X86-SSE4-NEXT:    pshufb %xmm5, %xmm4
@@ -3285,12 +3277,12 @@ define <4 x i64> @reduce_ctpop_v4i64_buildvector_v4i64(<4 x i64> %a0, <4 x i64> 
 ; X86-SSE4-NEXT:    paddb %xmm0, %xmm4
 ; X86-SSE4-NEXT:    pxor %xmm0, %xmm0
 ; X86-SSE4-NEXT:    psadbw %xmm0, %xmm7
-; X86-SSE4-NEXT:    psadbw %xmm0, %xmm2
+; X86-SSE4-NEXT:    psadbw %xmm0, %xmm3
 ; X86-SSE4-NEXT:    psadbw %xmm0, %xmm1
 ; X86-SSE4-NEXT:    psadbw %xmm0, %xmm4
 ; X86-SSE4-NEXT:    movdqa %xmm7, %xmm0
-; X86-SSE4-NEXT:    punpckhqdq {{.*#+}} xmm0 = xmm0[1],xmm2[1]
-; X86-SSE4-NEXT:    punpcklqdq {{.*#+}} xmm7 = xmm7[0],xmm2[0]
+; X86-SSE4-NEXT:    punpckhqdq {{.*#+}} xmm0 = xmm0[1],xmm3[1]
+; X86-SSE4-NEXT:    punpcklqdq {{.*#+}} xmm7 = xmm7[0],xmm3[0]
 ; X86-SSE4-NEXT:    paddq %xmm0, %xmm7
 ; X86-SSE4-NEXT:    movdqa %xmm1, %xmm0
 ; X86-SSE4-NEXT:    punpckhqdq {{.*#+}} xmm0 = xmm0[1],xmm4[1]
@@ -3402,63 +3394,63 @@ define <4 x i64> @reduce_ctpop_v4i64_buildvector_v4i64(<4 x i64> %a0, <4 x i64> 
 ; X86-AVX1-NEXT:    movl %esp, %ebp
 ; X86-AVX1-NEXT:    andl $-32, %esp
 ; X86-AVX1-NEXT:    subl $32, %esp
-; X86-AVX1-NEXT:    vmovdqa 8(%ebp), %ymm3
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm6
-; X86-AVX1-NEXT:    vbroadcastss {{.*#+}} xmm4 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm6, %xmm7
-; X86-AVX1-NEXT:    vmovdqa {{.*#+}} xmm5 = [0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4]
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm5, %xmm7
-; X86-AVX1-NEXT:    vpsrlw $4, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm5, %xmm6
-; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm0, %xmm7
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm5, %xmm7
+; X86-AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm5
+; X86-AVX1-NEXT:    vbroadcastss {{.*#+}} xmm3 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm6
+; X86-AVX1-NEXT:    vmovdqa {{.*#+}} xmm4 = [0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4]
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
+; X86-AVX1-NEXT:    vpsrlw $4, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
+; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm6
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm5, %xmm0
-; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm4, %xmm0
 ; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm1, %xmm6
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm6, %xmm7
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm5, %xmm7
-; X86-AVX1-NEXT:    vpsrlw $4, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm5, %xmm6
-; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm1, %xmm7
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm5, %xmm7
+; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vextractf128 $1, %ymm1, %xmm5
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm6
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
+; X86-AVX1-NEXT:    vpsrlw $4, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
+; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm6
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm1, %xmm1
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm1, %xmm1
-; X86-AVX1-NEXT:    vpshufb %xmm1, %xmm5, %xmm1
-; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm1, %xmm1
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm1
+; X86-AVX1-NEXT:    vpshufb %xmm1, %xmm4, %xmm1
 ; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm1, %xmm1
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm2, %xmm6
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm6, %xmm7
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm5, %xmm7
-; X86-AVX1-NEXT:    vpsrlw $4, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm5, %xmm6
-; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm2, %xmm7
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm5, %xmm7
+; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm1, %xmm1
+; X86-AVX1-NEXT:    vextractf128 $1, %ymm2, %xmm5
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm6
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
+; X86-AVX1-NEXT:    vpsrlw $4, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
+; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm2, %xmm6
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm2, %xmm2
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm2, %xmm2
-; X86-AVX1-NEXT:    vpshufb %xmm2, %xmm5, %xmm2
-; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm2, %xmm2
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm2, %xmm2
+; X86-AVX1-NEXT:    vpshufb %xmm2, %xmm4, %xmm2
 ; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm2, %xmm2
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm3, %xmm6
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm6, %xmm7
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm5, %xmm7
+; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm2, %xmm2
+; X86-AVX1-NEXT:    vmovdqa 8(%ebp), %xmm5
+; X86-AVX1-NEXT:    vmovdqa 24(%ebp), %xmm6
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm6, %xmm7
+; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm5, %xmm6
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm6, %xmm6
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
 ; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm3, %xmm7
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm5, %xmm7
-; X86-AVX1-NEXT:    vpsrlw $4, %xmm3, %xmm3
-; X86-AVX1-NEXT:    vpand %xmm4, %xmm3, %xmm3
-; X86-AVX1-NEXT:    vpshufb %xmm3, %xmm5, %xmm3
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm7
+; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
+; X86-AVX1-NEXT:    vpsrlw $4, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm3
+; X86-AVX1-NEXT:    vpshufb %xmm3, %xmm4, %xmm3
 ; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm3, %xmm3
 ; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm3, %xmm3
 ; X86-AVX1-NEXT:    vpxor %xmm4, %xmm4, %xmm4
@@ -3590,12 +3582,12 @@ define <4 x i64> @reduce_ctpop_v4i64_buildvector_v4i64(<4 x i64> %a0, <4 x i64> 
 ; X86-AVX2-NEXT:    vpshufb %ymm3, %ymm5, %ymm3
 ; X86-AVX2-NEXT:    vpaddb %ymm7, %ymm3, %ymm3
 ; X86-AVX2-NEXT:    vpsadbw %ymm6, %ymm3, %ymm3
-; X86-AVX2-NEXT:    vperm2i128 {{.*#+}} ymm4 = ymm0[2,3],ymm2[2,3]
-; X86-AVX2-NEXT:    vinserti128 $1, %xmm2, %ymm0, %ymm0
-; X86-AVX2-NEXT:    vpaddq %ymm4, %ymm0, %ymm0
-; X86-AVX2-NEXT:    vperm2i128 {{.*#+}} ymm2 = ymm1[2,3],ymm3[2,3]
+; X86-AVX2-NEXT:    vperm2i128 {{.*#+}} ymm4 = ymm1[2,3],ymm3[2,3]
 ; X86-AVX2-NEXT:    vinserti128 $1, %xmm3, %ymm1, %ymm1
-; X86-AVX2-NEXT:    vpaddq %ymm2, %ymm1, %ymm1
+; X86-AVX2-NEXT:    vpaddq %ymm4, %ymm1, %ymm1
+; X86-AVX2-NEXT:    vperm2i128 {{.*#+}} ymm3 = ymm0[2,3],ymm2[2,3]
+; X86-AVX2-NEXT:    vinserti128 $1, %xmm2, %ymm0, %ymm0
+; X86-AVX2-NEXT:    vpaddq %ymm3, %ymm0, %ymm0
 ; X86-AVX2-NEXT:    vpunpckhqdq {{.*#+}} ymm2 = ymm0[1],ymm1[1],ymm0[3],ymm1[3]
 ; X86-AVX2-NEXT:    vpunpcklqdq {{.*#+}} ymm0 = ymm0[0],ymm1[0],ymm0[2],ymm1[2]
 ; X86-AVX2-NEXT:    vpaddq %ymm2, %ymm0, %ymm0
@@ -3759,43 +3751,44 @@ define <8 x i32> @reduce_ctpop_v4i64_buildvector_v8i32(<4 x i64> %a0, <4 x i64> 
 ; X86-SSE2-NEXT:    movdqa %xmm7, %xmm6
 ; X86-SSE2-NEXT:    psrlw $4, %xmm6
 ; X86-SSE2-NEXT:    paddb %xmm6, %xmm7
-; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm6 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-SSE2-NEXT:    pand %xmm6, %xmm1
-; X86-SSE2-NEXT:    pand %xmm6, %xmm7
-; X86-SSE2-NEXT:    paddb %xmm1, %xmm7
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm1
-; X86-SSE2-NEXT:    psrlw $1, %xmm1
-; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
+; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
 ; X86-SSE2-NEXT:    pand %xmm4, %xmm1
-; X86-SSE2-NEXT:    psubb %xmm1, %xmm2
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm1
-; X86-SSE2-NEXT:    pand %xmm3, %xmm1
-; X86-SSE2-NEXT:    psrlw $2, %xmm2
-; X86-SSE2-NEXT:    pand %xmm3, %xmm2
-; X86-SSE2-NEXT:    paddb %xmm1, %xmm2
-; X86-SSE2-NEXT:    movdqa %xmm2, %xmm1
-; X86-SSE2-NEXT:    psrlw $4, %xmm1
-; X86-SSE2-NEXT:    paddb %xmm2, %xmm1
-; X86-SSE2-NEXT:    movdqa %xmm5, %xmm2
-; X86-SSE2-NEXT:    psrlw $1, %xmm2
-; X86-SSE2-NEXT:    pand %xmm4, %xmm2
-; X86-SSE2-NEXT:    psubb %xmm2, %xmm5
-; X86-SSE2-NEXT:    movdqa %xmm5, %xmm2
-; X86-SSE2-NEXT:    pand %xmm3, %xmm2
-; X86-SSE2-NEXT:    psrlw $2, %xmm5
-; X86-SSE2-NEXT:    pand %xmm3, %xmm5
-; X86-SSE2-NEXT:    paddb %xmm2, %xmm5
-; X86-SSE2-NEXT:    movdqa %xmm5, %xmm2
-; X86-SSE2-NEXT:    psrlw $4, %xmm2
-; X86-SSE2-NEXT:    paddb %xmm5, %xmm2
-; X86-SSE2-NEXT:    movdqa 40(%ebp), %xmm5
-; X86-SSE2-NEXT:    pand %xmm6, %xmm1
-; X86-SSE2-NEXT:    pand %xmm6, %xmm2
-; X86-SSE2-NEXT:    paddb %xmm1, %xmm2
-; X86-SSE2-NEXT:    movdqa %xmm2, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
+; X86-SSE2-NEXT:    pand %xmm4, %xmm7
+; X86-SSE2-NEXT:    paddb %xmm1, %xmm7
 ; X86-SSE2-NEXT:    movdqa %xmm5, %xmm1
 ; X86-SSE2-NEXT:    psrlw $1, %xmm1
-; X86-SSE2-NEXT:    pand %xmm4, %xmm1
+; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm6 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
+; X86-SSE2-NEXT:    pand %xmm6, %xmm1
+; X86-SSE2-NEXT:    psubb %xmm1, %xmm5
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm1
+; X86-SSE2-NEXT:    pand %xmm3, %xmm1
+; X86-SSE2-NEXT:    psrlw $2, %xmm5
+; X86-SSE2-NEXT:    pand %xmm3, %xmm5
+; X86-SSE2-NEXT:    paddb %xmm1, %xmm5
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm1
+; X86-SSE2-NEXT:    psrlw $4, %xmm1
+; X86-SSE2-NEXT:    paddb %xmm5, %xmm1
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm5
+; X86-SSE2-NEXT:    psrlw $1, %xmm5
+; X86-SSE2-NEXT:    pand %xmm6, %xmm5
+; X86-SSE2-NEXT:    psubb %xmm5, %xmm2
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm5
+; X86-SSE2-NEXT:    pand %xmm3, %xmm5
+; X86-SSE2-NEXT:    psrlw $2, %xmm2
+; X86-SSE2-NEXT:    pand %xmm3, %xmm2
+; X86-SSE2-NEXT:    paddb %xmm5, %xmm2
+; X86-SSE2-NEXT:    movdqa %xmm2, %xmm4
+; X86-SSE2-NEXT:    psrlw $4, %xmm4
+; X86-SSE2-NEXT:    paddb %xmm2, %xmm4
+; X86-SSE2-NEXT:    movdqa 40(%ebp), %xmm5
+; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm2 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
+; X86-SSE2-NEXT:    pand %xmm2, %xmm1
+; X86-SSE2-NEXT:    pand %xmm2, %xmm4
+; X86-SSE2-NEXT:    paddb %xmm1, %xmm4
+; X86-SSE2-NEXT:    movdqa %xmm4, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
+; X86-SSE2-NEXT:    movdqa %xmm5, %xmm1
+; X86-SSE2-NEXT:    psrlw $1, %xmm1
+; X86-SSE2-NEXT:    pand %xmm6, %xmm1
 ; X86-SSE2-NEXT:    psubb %xmm1, %xmm5
 ; X86-SSE2-NEXT:    movdqa %xmm5, %xmm1
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm1
@@ -3807,7 +3800,7 @@ define <8 x i32> @reduce_ctpop_v4i64_buildvector_v8i32(<4 x i64> %a0, <4 x i64> 
 ; X86-SSE2-NEXT:    paddb %xmm5, %xmm2
 ; X86-SSE2-NEXT:    movdqa %xmm0, %xmm1
 ; X86-SSE2-NEXT:    psrlw $1, %xmm1
-; X86-SSE2-NEXT:    pand %xmm4, %xmm1
+; X86-SSE2-NEXT:    pand %xmm6, %xmm1
 ; X86-SSE2-NEXT:    psubb %xmm1, %xmm0
 ; X86-SSE2-NEXT:    movdqa %xmm0, %xmm1
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm1
@@ -3818,13 +3811,14 @@ define <8 x i32> @reduce_ctpop_v4i64_buildvector_v8i32(<4 x i64> %a0, <4 x i64> 
 ; X86-SSE2-NEXT:    psrlw $4, %xmm1
 ; X86-SSE2-NEXT:    paddb %xmm0, %xmm1
 ; X86-SSE2-NEXT:    movdqa 72(%ebp), %xmm5
-; X86-SSE2-NEXT:    pand %xmm6, %xmm2
-; X86-SSE2-NEXT:    pand %xmm6, %xmm1
+; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
+; X86-SSE2-NEXT:    pand %xmm4, %xmm2
+; X86-SSE2-NEXT:    pand %xmm4, %xmm1
 ; X86-SSE2-NEXT:    paddb %xmm2, %xmm1
 ; X86-SSE2-NEXT:    movdqa %xmm1, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
 ; X86-SSE2-NEXT:    movdqa %xmm5, %xmm0
 ; X86-SSE2-NEXT:    psrlw $1, %xmm0
-; X86-SSE2-NEXT:    pand %xmm4, %xmm0
+; X86-SSE2-NEXT:    pand %xmm6, %xmm0
 ; X86-SSE2-NEXT:    psubb %xmm0, %xmm5
 ; X86-SSE2-NEXT:    movdqa %xmm5, %xmm0
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm0
@@ -3837,7 +3831,7 @@ define <8 x i32> @reduce_ctpop_v4i64_buildvector_v8i32(<4 x i64> %a0, <4 x i64> 
 ; X86-SSE2-NEXT:    movdqa 56(%ebp), %xmm2
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm5
 ; X86-SSE2-NEXT:    psrlw $1, %xmm5
-; X86-SSE2-NEXT:    pand %xmm4, %xmm5
+; X86-SSE2-NEXT:    pand %xmm6, %xmm5
 ; X86-SSE2-NEXT:    psubb %xmm5, %xmm2
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm5
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm5
@@ -3847,14 +3841,14 @@ define <8 x i32> @reduce_ctpop_v4i64_buildvector_v8i32(<4 x i64> %a0, <4 x i64> 
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm1
 ; X86-SSE2-NEXT:    psrlw $4, %xmm1
 ; X86-SSE2-NEXT:    paddb %xmm2, %xmm1
-; X86-SSE2-NEXT:    pand %xmm6, %xmm0
-; X86-SSE2-NEXT:    pand %xmm6, %xmm1
+; X86-SSE2-NEXT:    pand %xmm4, %xmm0
+; X86-SSE2-NEXT:    pand %xmm4, %xmm1
 ; X86-SSE2-NEXT:    paddb %xmm0, %xmm1
 ; X86-SSE2-NEXT:    movdqa %xmm1, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
 ; X86-SSE2-NEXT:    movdqa 104(%ebp), %xmm2
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm0
 ; X86-SSE2-NEXT:    psrlw $1, %xmm0
-; X86-SSE2-NEXT:    pand %xmm4, %xmm0
+; X86-SSE2-NEXT:    pand %xmm6, %xmm0
 ; X86-SSE2-NEXT:    psubb %xmm0, %xmm2
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm0
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm0
@@ -3867,7 +3861,7 @@ define <8 x i32> @reduce_ctpop_v4i64_buildvector_v8i32(<4 x i64> %a0, <4 x i64> 
 ; X86-SSE2-NEXT:    movdqa 88(%ebp), %xmm2
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm5
 ; X86-SSE2-NEXT:    psrlw $1, %xmm5
-; X86-SSE2-NEXT:    pand %xmm4, %xmm5
+; X86-SSE2-NEXT:    pand %xmm6, %xmm5
 ; X86-SSE2-NEXT:    psubb %xmm5, %xmm2
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm5
 ; X86-SSE2-NEXT:    pand %xmm3, %xmm5
@@ -3878,15 +3872,13 @@ define <8 x i32> @reduce_ctpop_v4i64_buildvector_v8i32(<4 x i64> %a0, <4 x i64> 
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm3
 ; X86-SSE2-NEXT:    psrlw $4, %xmm3
 ; X86-SSE2-NEXT:    paddb %xmm2, %xmm3
-; X86-SSE2-NEXT:    movdqa %xmm6, %xmm4
-; X86-SSE2-NEXT:    pand %xmm6, %xmm0
-; X86-SSE2-NEXT:    pand %xmm6, %xmm3
+; X86-SSE2-NEXT:    pand %xmm4, %xmm0
+; X86-SSE2-NEXT:    pand %xmm4, %xmm3
 ; X86-SSE2-NEXT:    paddb %xmm0, %xmm3
 ; X86-SSE2-NEXT:    movdqa %xmm3, (%esp) # 16-byte Spill
 ; X86-SSE2-NEXT:    movdqa 136(%ebp), %xmm2
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm0
 ; X86-SSE2-NEXT:    psrlw $1, %xmm0
-; X86-SSE2-NEXT:    movdqa {{.*#+}} xmm6 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
 ; X86-SSE2-NEXT:    pand %xmm6, %xmm0
 ; X86-SSE2-NEXT:    psubb %xmm0, %xmm2
 ; X86-SSE2-NEXT:    movdqa %xmm2, %xmm0
@@ -4305,27 +4297,27 @@ define <8 x i32> @reduce_ctpop_v4i64_buildvector_v8i32(<4 x i64> %a0, <4 x i64> 
 ; X86-SSE4-NEXT:    paddb %xmm7, %xmm1
 ; X86-SSE4-NEXT:    paddb %xmm5, %xmm1
 ; X86-SSE4-NEXT:    movdqa %xmm1, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
-; X86-SSE4-NEXT:    movdqa %xmm2, %xmm1
+; X86-SSE4-NEXT:    movdqa %xmm0, %xmm1
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm1
 ; X86-SSE4-NEXT:    movdqa %xmm3, %xmm5
 ; X86-SSE4-NEXT:    pshufb %xmm1, %xmm5
-; X86-SSE4-NEXT:    psrlw $4, %xmm2
-; X86-SSE4-NEXT:    pand %xmm4, %xmm2
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm1
-; X86-SSE4-NEXT:    pshufb %xmm2, %xmm1
-; X86-SSE4-NEXT:    paddb %xmm5, %xmm1
-; X86-SSE4-NEXT:    movdqa %xmm0, %xmm2
-; X86-SSE4-NEXT:    pand %xmm4, %xmm2
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm5
-; X86-SSE4-NEXT:    pshufb %xmm2, %xmm5
 ; X86-SSE4-NEXT:    psrlw $4, %xmm0
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm0
-; X86-SSE4-NEXT:    movdqa %xmm3, %xmm2
-; X86-SSE4-NEXT:    pshufb %xmm0, %xmm2
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm1
+; X86-SSE4-NEXT:    pshufb %xmm0, %xmm1
+; X86-SSE4-NEXT:    paddb %xmm5, %xmm1
+; X86-SSE4-NEXT:    movdqa %xmm2, %xmm0
+; X86-SSE4-NEXT:    pand %xmm4, %xmm0
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm5
+; X86-SSE4-NEXT:    pshufb %xmm0, %xmm5
+; X86-SSE4-NEXT:    psrlw $4, %xmm2
+; X86-SSE4-NEXT:    pand %xmm4, %xmm2
+; X86-SSE4-NEXT:    movdqa %xmm3, %xmm7
+; X86-SSE4-NEXT:    pshufb %xmm2, %xmm7
 ; X86-SSE4-NEXT:    movdqa 40(%ebp), %xmm0
-; X86-SSE4-NEXT:    paddb %xmm5, %xmm2
-; X86-SSE4-NEXT:    paddb %xmm1, %xmm2
-; X86-SSE4-NEXT:    movdqa %xmm2, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
+; X86-SSE4-NEXT:    paddb %xmm5, %xmm7
+; X86-SSE4-NEXT:    paddb %xmm1, %xmm7
+; X86-SSE4-NEXT:    movdqa %xmm7, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
 ; X86-SSE4-NEXT:    movdqa %xmm0, %xmm1
 ; X86-SSE4-NEXT:    pand %xmm4, %xmm1
 ; X86-SSE4-NEXT:    movdqa %xmm3, %xmm2
@@ -4696,77 +4688,77 @@ define <8 x i32> @reduce_ctpop_v4i64_buildvector_v8i32(<4 x i64> %a0, <4 x i64> 
 ; X86-AVX1-NEXT:    movl %esp, %ebp
 ; X86-AVX1-NEXT:    andl $-32, %esp
 ; X86-AVX1-NEXT:    subl $96, %esp
-; X86-AVX1-NEXT:    vmovdqa 8(%ebp), %ymm5
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm6
+; X86-AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm5
 ; X86-AVX1-NEXT:    vbroadcastss {{.*#+}} xmm3 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm6, %xmm7
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm6
 ; X86-AVX1-NEXT:    vmovdqa {{.*#+}} xmm4 = [0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4]
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
-; X86-AVX1-NEXT:    vpsrlw $4, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm6, %xmm6
 ; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
-; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm7
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
-; X86-AVX1-NEXT:    vpsrlw $4, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm4, %xmm0
-; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vmovdqa %xmm0, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm1, %xmm0
+; X86-AVX1-NEXT:    vpsrlw $4, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm5
+; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
+; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm5, %xmm5
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm6
 ; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm0, %xmm0
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm0
 ; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm4, %xmm0
 ; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm6
-; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
+; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vmovdqa %xmm0, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
+; X86-AVX1-NEXT:    vextractf128 $1, %ymm1, %xmm0
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm5
+; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
+; X86-AVX1-NEXT:    vpsrlw $4, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm4, %xmm0
+; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm5
+; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm1, %xmm1
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm1
 ; X86-AVX1-NEXT:    vpshufb %xmm1, %xmm4, %xmm1
-; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm1, %xmm1
+; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm1, %xmm1
 ; X86-AVX1-NEXT:    vpaddb %xmm0, %xmm1, %xmm0
 ; X86-AVX1-NEXT:    vmovdqa %xmm0, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
 ; X86-AVX1-NEXT:    vextractf128 $1, %ymm2, %xmm0
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm6
-; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm5
+; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm0, %xmm0
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm0
 ; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm4, %xmm0
-; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm2, %xmm6
-; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
+; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm2, %xmm5
+; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm2, %xmm2
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm2, %xmm2
 ; X86-AVX1-NEXT:    vpshufb %xmm2, %xmm4, %xmm2
-; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm2, %xmm2
+; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm2, %xmm2
 ; X86-AVX1-NEXT:    vpaddb %xmm0, %xmm2, %xmm0
 ; X86-AVX1-NEXT:    vmovdqa %xmm0, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm5, %xmm0
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm6
-; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
-; X86-AVX1-NEXT:    vpsrlw $4, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm4, %xmm0
-; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vmovdqa 8(%ebp), %xmm0
+; X86-AVX1-NEXT:    vmovdqa 24(%ebp), %xmm5
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm6
 ; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm5, %xmm5
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm5, %xmm5
 ; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
 ; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm5, %xmm5
-; X86-AVX1-NEXT:    vmovdqa 40(%ebp), %ymm6
-; X86-AVX1-NEXT:    vpaddb %xmm0, %xmm5, %xmm0
-; X86-AVX1-NEXT:    vmovdqa %xmm0, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm6, %xmm0
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm7
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm6
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm0, %xmm0
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm0
 ; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm4, %xmm0
-; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vmovdqa %xmm0, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
+; X86-AVX1-NEXT:    vmovdqa 56(%ebp), %xmm0
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm6
+; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
+; X86-AVX1-NEXT:    vpsrlw $4, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm4, %xmm0
+; X86-AVX1-NEXT:    vpaddb %xmm6, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vmovdqa 40(%ebp), %xmm6
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm6, %xmm7
 ; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm6, %xmm6
@@ -4774,81 +4766,81 @@ define <8 x i32> @reduce_ctpop_v4i64_buildvector_v8i32(<4 x i64> %a0, <4 x i64> 
 ; X86-AVX1-NEXT:    vpshufb %xmm6, %xmm4, %xmm6
 ; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm6, %xmm6
 ; X86-AVX1-NEXT:    vpaddb %xmm0, %xmm6, %xmm6
-; X86-AVX1-NEXT:    vmovdqa 72(%ebp), %ymm0
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm7
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm7, %xmm1
-; X86-AVX1-NEXT:    vpshufb %xmm1, %xmm4, %xmm1
-; X86-AVX1-NEXT:    vpsrlw $4, %xmm7, %xmm7
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm7, %xmm7
-; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
-; X86-AVX1-NEXT:    vpaddb %xmm1, %xmm7, %xmm1
+; X86-AVX1-NEXT:    vmovdqa 88(%ebp), %xmm0
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm7
 ; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm0, %xmm0
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm0
 ; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm4, %xmm0
 ; X86-AVX1-NEXT:    vpaddb %xmm7, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpaddb %xmm1, %xmm0, %xmm7
-; X86-AVX1-NEXT:    vmovdqa 104(%ebp), %ymm0
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm1
+; X86-AVX1-NEXT:    vmovdqa 72(%ebp), %xmm7
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm7, %xmm1
+; X86-AVX1-NEXT:    vpshufb %xmm1, %xmm4, %xmm1
+; X86-AVX1-NEXT:    vpsrlw $4, %xmm7, %xmm7
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm7, %xmm7
+; X86-AVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
+; X86-AVX1-NEXT:    vpaddb %xmm1, %xmm7, %xmm1
+; X86-AVX1-NEXT:    vpaddb %xmm0, %xmm1, %xmm7
+; X86-AVX1-NEXT:    vmovdqa 120(%ebp), %xmm0
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm1
+; X86-AVX1-NEXT:    vpshufb %xmm1, %xmm4, %xmm1
+; X86-AVX1-NEXT:    vpsrlw $4, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm4, %xmm0
+; X86-AVX1-NEXT:    vpaddb %xmm1, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vmovdqa 104(%ebp), %xmm1
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm2
 ; X86-AVX1-NEXT:    vpshufb %xmm2, %xmm4, %xmm2
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm1, %xmm1
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm1
 ; X86-AVX1-NEXT:    vpshufb %xmm1, %xmm4, %xmm1
 ; X86-AVX1-NEXT:    vpaddb %xmm2, %xmm1, %xmm1
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm2
+; X86-AVX1-NEXT:    vpaddb %xmm0, %xmm1, %xmm5
+; X86-AVX1-NEXT:    vmovdqa 152(%ebp), %xmm1
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm2
 ; X86-AVX1-NEXT:    vpshufb %xmm2, %xmm4, %xmm2
-; X86-AVX1-NEXT:    vpsrlw $4, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm4, %xmm0
-; X86-AVX1-NEXT:    vpaddb %xmm2, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpaddb %xmm1, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vmovdqa 136(%ebp), %ymm1
-; X86-AVX1-NEXT:    vextractf128 $1, %ymm1, %xmm2
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm2, %xmm5
-; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm5
-; X86-AVX1-NEXT:    vpsrlw $4, %xmm2, %xmm2
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm2, %xmm2
-; X86-AVX1-NEXT:    vpshufb %xmm2, %xmm4, %xmm2
-; X86-AVX1-NEXT:    vpaddb %xmm5, %xmm2, %xmm2
-; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm5
 ; X86-AVX1-NEXT:    vpsrlw $4, %xmm1, %xmm1
 ; X86-AVX1-NEXT:    vpand %xmm3, %xmm1, %xmm1
-; X86-AVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm3
 ; X86-AVX1-NEXT:    vpshufb %xmm1, %xmm4, %xmm1
-; X86-AVX1-NEXT:    vpaddb %xmm3, %xmm1, %xmm1
 ; X86-AVX1-NEXT:    vpaddb %xmm2, %xmm1, %xmm1
-; X86-AVX1-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; X86-AVX1-NEXT:    vpsadbw %xmm2, %xmm6, %xmm3
+; X86-AVX1-NEXT:    vmovdqa 136(%ebp), %xmm2
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm2, %xmm0
+; X86-AVX1-NEXT:    vpsrlw $4, %xmm2, %xmm2
+; X86-AVX1-NEXT:    vpand %xmm3, %xmm2, %xmm2
+; X86-AVX1-NEXT:    vpshufb %xmm0, %xmm4, %xmm0
+; X86-AVX1-NEXT:    vpshufb %xmm2, %xmm4, %xmm2
+; X86-AVX1-NEXT:    vpaddb %xmm0, %xmm2, %xmm0
+; X86-AVX1-NEXT:    vpaddb %xmm1, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X86-AVX1-NEXT:    vpsadbw %xmm1, %xmm6, %xmm2
+; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm3 = xmm2[2,3,2,3]
+; X86-AVX1-NEXT:    vpaddq %xmm3, %xmm2, %xmm2
+; X86-AVX1-NEXT:    vpsadbw %xmm1, %xmm7, %xmm3
 ; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm4 = xmm3[2,3,2,3]
 ; X86-AVX1-NEXT:    vpaddq %xmm4, %xmm3, %xmm3
-; X86-AVX1-NEXT:    vpsadbw %xmm2, %xmm7, %xmm4
-; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm5 = xmm4[2,3,2,3]
-; X86-AVX1-NEXT:    vpaddq %xmm5, %xmm4, %xmm4
-; X86-AVX1-NEXT:    vpunpckldq {{.*#+}} xmm3 = xmm3[0],xmm4[0],xmm3[1],xmm4[1]
-; X86-AVX1-NEXT:    vpsadbw %xmm2, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm4 = xmm0[2,3,2,3]
-; X86-AVX1-NEXT:    vpaddq %xmm4, %xmm0, %xmm0
-; X86-AVX1-NEXT:    vpsadbw {{[-0-9]+}}(%e{{[sb]}}p), %xmm2, %xmm4 # 16-byte Folded Reload
-; X86-AVX1-NEXT:    vpsadbw {{[-0-9]+}}(%e{{[sb]}}p), %xmm2, %xmm5 # 16-byte Folded Reload
-; X86-AVX1-NEXT:    vpsadbw {{[-0-9]+}}(%e{{[sb]}}p), %xmm2, %xmm6 # 16-byte Folded Reload
-; X86-AVX1-NEXT:    vpsadbw {{[-0-9]+}}(%e{{[sb]}}p), %xmm2, %xmm7 # 16-byte Folded Reload
-; X86-AVX1-NEXT:    vpsadbw %xmm2, %xmm1, %xmm1
-; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm2 = xmm1[2,3,2,3]
-; X86-AVX1-NEXT:    vpaddq %xmm2, %xmm1, %xmm1
-; X86-AVX1-NEXT:    vpunpckldq {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1]
-; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm1 = xmm5[2,3,2,3]
-; X86-AVX1-NEXT:    vpaddq %xmm1, %xmm5, %xmm1
-; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm2 = xmm4[2,3,2,3]
-; X86-AVX1-NEXT:    vpaddq %xmm2, %xmm4, %xmm2
-; X86-AVX1-NEXT:    vpunpckldq {{.*#+}} xmm1 = xmm2[0],xmm1[0],xmm2[1],xmm1[1]
+; X86-AVX1-NEXT:    vpunpckldq {{.*#+}} xmm3 = xmm2[0],xmm3[0],xmm2[1],xmm3[1]
+; X86-AVX1-NEXT:    vpsadbw %xmm1, %xmm5, %xmm2
+; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm4 = xmm2[2,3,2,3]
+; X86-AVX1-NEXT:    vpaddq %xmm4, %xmm2, %xmm2
+; X86-AVX1-NEXT:    vpsadbw {{[-0-9]+}}(%e{{[sb]}}p), %xmm1, %xmm4 # 16-byte Folded Reload
+; X86-AVX1-NEXT:    vpsadbw {{[-0-9]+}}(%e{{[sb]}}p), %xmm1, %xmm5 # 16-byte Folded Reload
+; X86-AVX1-NEXT:    vpsadbw {{[-0-9]+}}(%e{{[sb]}}p), %xmm1, %xmm6 # 16-byte Folded Reload
+; X86-AVX1-NEXT:    vpsadbw {{[-0-9]+}}(%e{{[sb]}}p), %xmm1, %xmm7 # 16-byte Folded Reload
+; X86-AVX1-NEXT:    vpsadbw %xmm1, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
+; X86-AVX1-NEXT:    vpaddq %xmm1, %xmm0, %xmm0
+; X86-AVX1-NEXT:    vpunpckldq {{.*#+}} xmm0 = xmm2[0],xmm0[0],xmm2[1],xmm0[1]
+; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm1 = xmm7[2,3,2,3]
+; X86-AVX1-NEXT:    vpaddq %xmm1, %xmm7, %xmm1
 ; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm2 = xmm6[2,3,2,3]
 ; X86-AVX1-NEXT:    vpaddq %xmm2, %xmm6, %xmm2
-; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm4 = xmm7[2,3,2,3]
-; X86-AVX1-NEXT:    vpaddq %xmm4, %xmm7, %xmm4
-; X86-AVX1-NEXT:    vpunpckldq {{.*#+}} xmm2 = xmm2[0],xmm4[0],xmm2[1],xmm4[1]
-; X86-AVX1-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm2[0]
+; X86-AVX1-NEXT:    vpunpckldq {{.*#+}} xmm1 = xmm2[0],xmm1[0],xmm2[1],xmm1[1]
+; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm2 = xmm5[2,3,2,3]
+; X86-AVX1-NEXT:    vpaddq %xmm2, %xmm5, %xmm2
+; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm5 = xmm4[2,3,2,3]
+; X86-AVX1-NEXT:    vpaddq %xmm5, %xmm4, %xmm4
+; X86-AVX1-NEXT:    vpunpckldq {{.*#+}} xmm2 = xmm4[0],xmm2[0],xmm4[1],xmm2[1]
+; X86-AVX1-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm2[0],xmm1[0]
 ; X86-AVX1-NEXT:    vinsertf128 $1, %xmm3, %ymm0, %ymm2
 ; X86-AVX1-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[0,1,0,1]
 ; X86-AVX1-NEXT:    vinsertf128 $1, %xmm0, %ymm0, %ymm0
@@ -5082,9 +5074,9 @@ define <8 x i32> @reduce_ctpop_v4i64_buildvector_v8i32(<4 x i64> %a0, <4 x i64> 
 ; X86-AVX2-NEXT:    vmovdqa %ymm0, {{[-0-9]+}}(%e{{[sb]}}p) # 32-byte Spill
 ; X86-AVX2-NEXT:    vpxor %xmm1, %xmm1, %xmm1
 ; X86-AVX2-NEXT:    vpsadbw {{[-0-9]+}}(%e{{[sb]}}p), %ymm1, %ymm3 # 32-byte Folded Reload
-; X86-AVX2-NEXT:    vpsadbw (%esp), %ymm1, %ymm0 # 32-byte Folded Reload
-; X86-AVX2-NEXT:    vpsadbw %ymm1, %ymm2, %ymm2
-; X86-AVX2-NEXT:    vpsadbw %ymm1, %ymm5, %ymm4
+; X86-AVX2-NEXT:    vpsadbw (%esp), %ymm1, %ymm4 # 32-byte Folded Reload
+; X86-AVX2-NEXT:    vpsadbw %ymm1, %ymm2, %ymm0
+; X86-AVX2-NEXT:    vpsadbw %ymm1, %ymm5, %ymm2
 ; X86-AVX2-NEXT:    vpsadbw %ymm1, %ymm6, %ymm5
 ; X86-AVX2-NEXT:    vpsadbw %ymm1, %ymm7, %ymm6
 ; X86-AVX2-NEXT:    vpsadbw {{[-0-9]+}}(%e{{[sb]}}p), %ymm1, %ymm7 # 32-byte Folded Reload
@@ -5092,42 +5084,42 @@ define <8 x i32> @reduce_ctpop_v4i64_buildvector_v8i32(<4 x i64> %a0, <4 x i64> 
 ; X86-AVX2-NEXT:    vmovdqa %ymm1, (%esp) # 32-byte Spill
 ; X86-AVX2-NEXT:    vextracti128 $1, %ymm3, %xmm1
 ; X86-AVX2-NEXT:    vpaddq %xmm1, %xmm3, %xmm3
-; X86-AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm1
-; X86-AVX2-NEXT:    vpaddq %xmm1, %xmm0, %xmm1
-; X86-AVX2-NEXT:    vextracti128 $1, %ymm2, %xmm0
-; X86-AVX2-NEXT:    vpaddq %xmm0, %xmm2, %xmm0
-; X86-AVX2-NEXT:    vextracti128 $1, %ymm4, %xmm2
-; X86-AVX2-NEXT:    vpaddq %xmm2, %xmm4, %xmm4
-; X86-AVX2-NEXT:    vextracti128 $1, %ymm5, %xmm2
-; X86-AVX2-NEXT:    vpaddq %xmm2, %xmm5, %xmm5
-; X86-AVX2-NEXT:    vextracti128 $1, %ymm6, %xmm2
-; X86-AVX2-NEXT:    vpaddq %xmm2, %xmm6, %xmm6
-; X86-AVX2-NEXT:    vextracti128 $1, %ymm7, %xmm2
-; X86-AVX2-NEXT:    vpaddq %xmm2, %xmm7, %xmm2
-; X86-AVX2-NEXT:    vmovdqa %xmm2, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
-; X86-AVX2-NEXT:    vmovdqa (%esp), %ymm7 # 32-byte Reload
-; X86-AVX2-NEXT:    vextracti128 $1, %ymm7, %xmm2
-; X86-AVX2-NEXT:    vpaddq %xmm2, %xmm7, %xmm2
-; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm7 = xmm1[2,3,2,3]
-; X86-AVX2-NEXT:    vpaddq %xmm7, %xmm1, %xmm1
-; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm7 = xmm3[2,3,2,3]
-; X86-AVX2-NEXT:    vpaddq %xmm7, %xmm3, %xmm3
-; X86-AVX2-NEXT:    vpunpckldq {{.*#+}} xmm1 = xmm3[0],xmm1[0],xmm3[1],xmm1[1]
-; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm3 = xmm0[2,3,2,3]
-; X86-AVX2-NEXT:    vpaddq %xmm3, %xmm0, %xmm0
-; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm3 = xmm4[2,3,2,3]
-; X86-AVX2-NEXT:    vpaddq %xmm3, %xmm4, %xmm3
-; X86-AVX2-NEXT:    vpbroadcastd %xmm0, %xmm0
-; X86-AVX2-NEXT:    vpbroadcastd %xmm3, %xmm3
-; X86-AVX2-NEXT:    vpunpckldq {{.*#+}} xmm0 = xmm0[0],xmm3[0],xmm0[1],xmm3[1]
-; X86-AVX2-NEXT:    vpblendd {{.*#+}} xmm0 = xmm1[0,1],xmm0[2,3]
-; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm1 = xmm6[2,3,2,3]
-; X86-AVX2-NEXT:    vpaddq %xmm1, %xmm6, %xmm1
-; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm3 = xmm5[2,3,2,3]
-; X86-AVX2-NEXT:    vpaddq %xmm3, %xmm5, %xmm3
+; X86-AVX2-NEXT:    vextracti128 $1, %ymm4, %xmm1
+; X86-AVX2-NEXT:    vpaddq %xmm1, %xmm4, %xmm1
+; X86-AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm4
+; X86-AVX2-NEXT:    vpaddq %xmm4, %xmm0, %xmm0
+; X86-AVX2-NEXT:    vextracti128 $1, %ymm2, %xmm4
+; X86-AVX2-NEXT:    vpaddq %xmm4, %xmm2, %xmm2
+; X86-AVX2-NEXT:    vextracti128 $1, %ymm5, %xmm4
+; X86-AVX2-NEXT:    vpaddq %xmm4, %xmm5, %xmm5
+; X86-AVX2-NEXT:    vextracti128 $1, %ymm6, %xmm4
+; X86-AVX2-NEXT:    vpaddq %xmm4, %xmm6, %xmm4
+; X86-AVX2-NEXT:    vextracti128 $1, %ymm7, %xmm6
+; X86-AVX2-NEXT:    vpaddq %xmm6, %xmm7, %xmm6
+; X86-AVX2-NEXT:    vmovdqa %xmm6, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
+; X86-AVX2-NEXT:    vmovdqa (%esp), %ymm6 # 32-byte Reload
+; X86-AVX2-NEXT:    vextracti128 $1, %ymm6, %xmm7
+; X86-AVX2-NEXT:    vpaddq %xmm7, %xmm6, %xmm7
+; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm6 = xmm1[2,3,2,3]
+; X86-AVX2-NEXT:    vpaddq %xmm6, %xmm1, %xmm1
+; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm6 = xmm3[2,3,2,3]
+; X86-AVX2-NEXT:    vpaddq %xmm6, %xmm3, %xmm3
 ; X86-AVX2-NEXT:    vpunpckldq {{.*#+}} xmm1 = xmm3[0],xmm1[0],xmm3[1],xmm1[1]
 ; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm3 = xmm2[2,3,2,3]
 ; X86-AVX2-NEXT:    vpaddq %xmm3, %xmm2, %xmm2
+; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm3 = xmm0[2,3,2,3]
+; X86-AVX2-NEXT:    vpaddq %xmm3, %xmm0, %xmm0
+; X86-AVX2-NEXT:    vpbroadcastd %xmm2, %xmm2
+; X86-AVX2-NEXT:    vpbroadcastd %xmm0, %xmm0
+; X86-AVX2-NEXT:    vpunpckldq {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1]
+; X86-AVX2-NEXT:    vpblendd {{.*#+}} xmm0 = xmm1[0,1],xmm0[2,3]
+; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm1 = xmm4[2,3,2,3]
+; X86-AVX2-NEXT:    vpaddq %xmm1, %xmm4, %xmm1
+; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm2 = xmm5[2,3,2,3]
+; X86-AVX2-NEXT:    vpaddq %xmm2, %xmm5, %xmm2
+; X86-AVX2-NEXT:    vpunpckldq {{.*#+}} xmm1 = xmm2[0],xmm1[0],xmm2[1],xmm1[1]
+; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm2 = xmm7[2,3,2,3]
+; X86-AVX2-NEXT:    vpaddq %xmm2, %xmm7, %xmm2
 ; X86-AVX2-NEXT:    vmovdqa {{[-0-9]+}}(%e{{[sb]}}p), %xmm4 # 16-byte Reload
 ; X86-AVX2-NEXT:    vpshufd {{.*#+}} xmm3 = xmm4[2,3,2,3]
 ; X86-AVX2-NEXT:    vpaddq %xmm3, %xmm4, %xmm3
