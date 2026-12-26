@@ -523,7 +523,8 @@ static bool hasNestedSPMDDirective(ASTContext &Ctx,
   const auto *CS = D.getInnermostCapturedStmt();
   const auto *Body =
       CS->getCapturedStmt()->IgnoreContainers(/*IgnoreCaptured=*/true);
-  const Stmt *ChildStmt = CGOpenMPRuntime::getSingleCompoundChild(Ctx, Body);
+  const Stmt *ChildStmt =
+      OMPExecutableDirective::getSingleCompoundChild(Ctx, Body);
 
   if (const auto *NestedDir =
           dyn_cast_or_null<OMPExecutableDirective>(ChildStmt)) {
@@ -537,7 +538,7 @@ static bool hasNestedSPMDDirective(ASTContext &Ctx,
             /*IgnoreCaptured=*/true);
         if (!Body)
           return false;
-        ChildStmt = CGOpenMPRuntime::getSingleCompoundChild(Ctx, Body);
+        ChildStmt = OMPExecutableDirective::getSingleCompoundChild(Ctx, Body);
         if (const auto *NND =
                 dyn_cast_or_null<OMPExecutableDirective>(ChildStmt)) {
           DKind = NND->getDirectiveKind();
@@ -754,9 +755,10 @@ void CGOpenMPRuntimeGPU::checkAndSetPromotableLoopDirective(
     const Stmt *Body =
         Nested->getInnermostCapturedStmt()->getCapturedStmt()->IgnoreContainers(
             /*IgnoreCaptured=*/true);
-    Nested = Body ? dyn_cast_or_null<OMPExecutableDirective>(
-                        CGOpenMPRuntime::getSingleCompoundChild(Ctx, Body))
-                  : nullptr;
+    Nested =
+        Body ? dyn_cast_or_null<OMPExecutableDirective>(
+                   OMPExecutableDirective::getSingleCompoundChild(Ctx, Body))
+             : nullptr;
     if (!Nested)
       return;
   }
@@ -1100,7 +1102,7 @@ getDistributeLastprivateVars(ASTContext &Ctx, const OMPExecutableDirective &D,
          "expected teams directive.");
   const OMPExecutableDirective *Dir = &D;
   if (!isOpenMPDistributeDirective(D.getDirectiveKind())) {
-    if (const Stmt *S = CGOpenMPRuntime::getSingleCompoundChild(
+    if (const Stmt *S = OMPExecutableDirective::getSingleCompoundChild(
             Ctx,
             D.getInnermostCapturedStmt()->getCapturedStmt()->IgnoreContainers(
                 /*IgnoreCaptured=*/true))) {
