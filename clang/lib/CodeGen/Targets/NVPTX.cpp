@@ -99,7 +99,7 @@ public:
   // Adds a NamedMDNode with GV, Name, and Operand as operands, and adds the
   // resulting MDNode to the nvvm.annotations MDNode.
   static void addNVVMMetadata(llvm::GlobalValue *GV, StringRef Name,
-                              int Operand);
+                              int Operand, bool Deduplicate = false);
 
 private:
   static void emitBuiltinSurfTexDeviceCopy(CodeGenFunction &CGF, LValue Dst,
@@ -254,9 +254,18 @@ RValue NVPTXABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAListAddr,
 
 void NVPTXTargetCodeGenInfo::setTargetAttributes(
     const Decl *D, llvm::GlobalValue *GV, CodeGen::CodeGenModule &M) const {
+  const VarDecl *VD = dyn_cast_or_null<VarDecl>(D);
+  // nvlink asserts managed attribute match in decl and def. A managed variable
+  // that is both declared and defined in this TU reaches here for each
+  // declaration, so avoid emitting duplicate annotations.
+  if (VD && VD->hasAttr<HIPManagedAttr>() && M.getLangOpts().CUDA) {
+    addNVVMMetadata(GV, "managed", 1, /*Deduplicate=*/true);
+    return;
+  }
+
   if (GV->isDeclaration())
     return;
-  const VarDecl *VD = dyn_cast_or_null<VarDecl>(D);
+
   if (VD) {
     if (M.getLangOpts().CUDA) {
       if (VD->getType()->isCUDADeviceBuiltinSurfaceType())
@@ -293,7 +302,8 @@ void NVPTXTargetCodeGenInfo::setTargetAttributes(
 }
 
 void NVPTXTargetCodeGenInfo::addNVVMMetadata(llvm::GlobalValue *GV,
-                                             StringRef Name, int Operand) {
+                                             StringRef Name, int Operand,
+                                             bool Deduplicate) {
   llvm::Module *M = GV->getParent();
   llvm::LLVMContext &Ctx = M->getContext();
 
@@ -306,7 +316,9 @@ void NVPTXTargetCodeGenInfo::addNVVMMetadata(llvm::GlobalValue *GV,
           llvm::ConstantInt::get(llvm::Type::getInt32Ty(Ctx), Operand))};
 
   // Append metadata to nvvm.annotations
-  MD->addOperand(llvm::MDNode::get(Ctx, MDVals));
+  llvm::MDNode *Node = llvm::MDNode::get(Ctx, MDVals);
+  if (!Deduplicate || !llvm::is_contained(MD->operands(), Node))
+    MD->addOperand(Node);
 }
 
 bool NVPTXTargetCodeGenInfo::shouldEmitStaticExternCAliases() const {

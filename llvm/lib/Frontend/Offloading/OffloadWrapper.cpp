@@ -367,11 +367,19 @@ Function *createRegisterGlobalsFunction(Module &M, bool IsHIP,
   FunctionCallee RegVar = M.getOrInsertFunction(
       IsHIP ? "__hipRegisterVar" : "__cudaRegisterVar", RegVarTy);
 
-  // Get the __cudaRegisterSurface function declaration.
+  // Get the __cudaRegisterManagedVar function declaration.
+  SmallVector<llvm::Type *, 8> RegisterManagedVarParams;
+  if (IsHIP)
+    RegisterManagedVarParams = {Int8PtrPtrTy,  Int8PtrTy,
+                                Int8PtrTy,     Int8PtrTy,
+                                getSizeTTy(M), Type::getInt32Ty(C)};
+  else
+    RegisterManagedVarParams = {Int8PtrPtrTy,        Int8PtrPtrTy,
+                                Int8PtrTy,           Int8PtrTy,
+                                Type::getInt32Ty(C), getSizeTTy(M),
+                                Type::getInt32Ty(C), Type::getInt32Ty(C)};
   FunctionType *RegManagedVarTy =
-      FunctionType::get(Type::getVoidTy(C),
-                        {Int8PtrPtrTy, Int8PtrTy, Int8PtrTy, Int8PtrTy,
-                         getSizeTTy(M), Type::getInt32Ty(C)},
+      FunctionType::get(Type::getVoidTy(C), RegisterManagedVarParams,
                         /*isVarArg=*/false);
   FunctionCallee RegManagedVar = M.getOrInsertFunction(
       IsHIP ? "__hipRegisterManagedVar" : "__cudaRegisterManagedVar",
@@ -509,8 +517,13 @@ Function *createRegisterGlobalsFunction(Module &M, bool IsHIP,
 
   // Create managed variable registration code.
   Builder.SetInsertPoint(SwManagedBB);
-  Builder.CreateCall(RegManagedVar, {RegGlobalsFn->arg_begin(), AuxAddr, Addr,
-                                     Name, Size, Data});
+  if (IsHIP)
+    Builder.CreateCall(RegManagedVar, {RegGlobalsFn->arg_begin(), AuxAddr, Addr,
+                                       Name, Size, Data});
+  else
+    Builder.CreateCall(RegManagedVar,
+                       {RegGlobalsFn->arg_begin(), AuxAddr, Name, Name, Extern,
+                        Size, Const, ConstantInt::get(Type::getInt32Ty(C), 0)});
   Builder.CreateBr(IfEndBB);
   Switch->addCase(Builder.getInt32(llvm::offloading::OffloadGlobalManagedEntry),
                   SwManagedBB);
@@ -543,6 +556,56 @@ Function *createRegisterGlobalsFunction(Module &M, bool IsHIP,
   Builder.CreateRetVoid();
 
   return RegGlobalsFn;
+}
+
+// Create the hidden slow path of the per-TU lazy managed runtime initializer.
+// It is hidden so a main executable and a dlopen'ed DSO bind to their own
+// copy. This assumes a single linked image per module (cross-DSO extern
+// __managed__ is unsupported; see HIPManagedAttrDocs).
+static void createInitManagedRtFunction(Module &M,
+                                        GlobalVariable *BinaryHandleGlobal) {
+  if (M.getFunction("__cuda_init_managed_rt_module"))
+    return;
+
+  LLVMContext &C = M.getContext();
+  auto *PtrTy = PointerType::getUnqual(C);
+  Type *Int8Ty = Type::getInt8Ty(C);
+
+  auto *Inited = new GlobalVariable(
+      M, Int8Ty, /*isConstant=*/false, GlobalValue::InternalLinkage,
+      ConstantInt::get(Int8Ty, 0), "__cuda_managed_rt_module_inited");
+  auto *Fn = Function::Create(FunctionType::get(Int8Ty, /*isVarArg=*/false),
+                              GlobalValue::ExternalLinkage,
+                              "__cuda_init_managed_rt_module", &M);
+  Fn->setVisibility(GlobalValue::HiddenVisibility);
+  Fn->setDoesNotThrow();
+
+  auto *EntryBB = BasicBlock::Create(C, "entry", Fn);
+  auto *InitBB = BasicBlock::Create(C, "init", Fn);
+  auto *ExitBB = BasicBlock::Create(C, "exit", Fn);
+  IRBuilder<> Builder(EntryBB);
+  // Acquire/release orders the managed pointer writes done by
+  // __cudaInitModule before subsequent accesses; concurrent first accesses
+  // are fine because __cudaInitModule is idempotent and thread-safe.
+  LoadInst *InitedV = Builder.CreateLoad(Int8Ty, Inited);
+  InitedV->setAtomic(AtomicOrdering::Acquire);
+  Builder.CreateCondBr(
+      Builder.CreateICmpNE(InitedV, ConstantInt::get(Int8Ty, 0)), ExitBB,
+      InitBB);
+  Builder.SetInsertPoint(InitBB);
+  Value *Handle = Builder.CreateAlignedLoad(
+      PtrTy, BinaryHandleGlobal,
+      Align(M.getDataLayout().getPointerTypeSize(PtrTy)));
+  FunctionCallee InitModule = M.getOrInsertFunction(
+      "__cudaInitModule", FunctionType::get(Int8Ty, PtrTy, false));
+  Value *Result = Builder.CreateCall(InitModule, Handle);
+  Builder.CreateStore(Result, Inited)->setAtomic(AtomicOrdering::Release);
+  Builder.CreateBr(ExitBB);
+  Builder.SetInsertPoint(ExitBB);
+  PHINode *Phi = Builder.CreatePHI(Int8Ty, 2);
+  Phi->addIncoming(InitedV, EntryBB);
+  Phi->addIncoming(Result, InitBB);
+  Builder.CreateRet(Phi);
 }
 
 // Create the constructor and destructor to register the fatbinary with the CUDA
@@ -607,6 +670,10 @@ void createRegisterFatbinFunction(Module &M, GlobalVariable *FatbinDesc,
     CtorBuilder.CreateCall(RegFatbinEnd, Handle);
   CtorBuilder.CreateCall(AtExit, DtorFunc);
   CtorBuilder.CreateRetVoid();
+
+  // Hidden slow path called by the per-TU lazy managed init helper.
+  if (!IsHIP)
+    createInitManagedRtFunction(M, BinaryHandleGlobal);
 
   // Create the destructor to unregister the image with the runtime. We cannot
   // use a standard global destructor after CUDA 9.2 so this must be called by
