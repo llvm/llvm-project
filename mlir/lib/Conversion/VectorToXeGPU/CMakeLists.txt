@@ -17,4 +17,5 @@ add_mlir_conversion_library(MLIRVectorToXeGPU
   MLIRVectorToGPU
   MLIRXeGPUDialect
   MLIRXeGPUUtils
+  MLIRXeGPUuArch
   )

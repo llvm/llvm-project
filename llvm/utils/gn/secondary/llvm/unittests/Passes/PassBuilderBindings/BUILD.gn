@@ -1,4 +1,5 @@
 import("//third-party/unittest/unittest.gni")
+
 unittest("PassesBindingsTests") {
   deps = [
     "//llvm/include/llvm/Config:config",

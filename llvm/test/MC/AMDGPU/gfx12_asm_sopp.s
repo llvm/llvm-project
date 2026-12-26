@@ -411,7 +411,7 @@ s_wait_event { export_ready: 0 }
 // GFX1200: s_wait_event { export_ready: 0 }        ; encoding: [0x00,0x00,0x8b,0xbf]
 
 s_wait_event { export_ready: 1 }
-// GFX1200: s_wait_event 0x1                        ; encoding: [0x01,0x00,0x8b,0xbf]
+// GFX1200: s_wait_event { export_ready: 1 }        ; encoding: [0x02,0x00,0x8b,0xbf]
 
 s_wait_event { }
 // GFX1200: s_wait_event { export_ready: 0 }        ; encoding: [0x00,0x00,0x8b,0xbf]

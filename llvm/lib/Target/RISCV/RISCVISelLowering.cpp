@@ -12504,22 +12504,23 @@ static SDValue lowerVectorIntrinsicScalars(SDValue Op, SelectionDAG &DAG,
   assert(XLenVT == MVT::i32 && OpVT == MVT::i64 &&
          VT.getVectorElementType() == MVT::i64 && "Unexpected VTs!");
 
-  // vclmul.vx and vclmulh.vx zero extend the scalar when SEW>XLEN instead of
-  // sign extending it like most other instructions.
-  bool ZExtScalar = false;
+  // Use the scalar form if extending the low 32 bits reproduces the operand.
+  bool CanTruncate;
   switch (IntNo) {
   case Intrinsic::riscv_vclmul:
   case Intrinsic::riscv_vclmul_mask:
   case Intrinsic::riscv_vclmulh:
   case Intrinsic::riscv_vclmulh_mask:
-    ZExtScalar = true;
+    // vclmul.vx and vclmulh.vx zero-extend the scalar when SEW > XLEN.
+    CanTruncate =
+        DAG.MaskedValueIsZero(ScalarOp, APInt::getHighBitsSet(64, 32));
+    break;
+  default:
+    CanTruncate = DAG.ComputeNumSignBits(ScalarOp) > 32;
     break;
   }
 
-  // If this is a sign-extended 32-bit value and ZExtScalar is false,
-  // we can truncate it and rely on the instruction to extend since SEW>XLEN.
-  // FIXME: Check MaskedValueIsZero for ZExtScalar.
-  if (!ZExtScalar && DAG.ComputeNumSignBits(ScalarOp) > 32) {
+  if (CanTruncate) {
     ScalarOp = DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, ScalarOp);
     return DAG.getNode(Op->getOpcode(), DL, Op->getVTList(), Operands);
   }
@@ -29254,12 +29255,16 @@ static MachineBasicBlock *emitFROUND(MachineInstr &MI, MachineBasicBlock *MBB,
   // Convert to integer.
   Register F2IReg = MRI.createVirtualRegister(&RISCV::GPRRegClass);
   MIB = BuildMI(CvtMBB, DL, TII.get(F2IOpc), F2IReg).addReg(SrcReg).addImm(FRM);
+  if (FRM == RISCVFPRndMode::DYN)
+    MIB.addReg(RISCV::FRM, RegState::Implicit);
   if (MI.getFlag(MachineInstr::MIFlag::NoFPExcept))
     MIB->setFlag(MachineInstr::MIFlag::NoFPExcept);
 
   // Convert back to FP.
   Register I2FReg = MRI.createVirtualRegister(RC);
   MIB = BuildMI(CvtMBB, DL, TII.get(I2FOpc), I2FReg).addReg(F2IReg).addImm(FRM);
+  if (FRM == RISCVFPRndMode::DYN)
+    MIB.addReg(RISCV::FRM, RegState::Implicit);
   if (MI.getFlag(MachineInstr::MIFlag::NoFPExcept))
     MIB->setFlag(MachineInstr::MIFlag::NoFPExcept);
 
@@ -32097,7 +32102,8 @@ bool RISCVTargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
       Op == Instruction::LShr || Op == Instruction::AShr ||
       Op == Instruction::ICmp || Op == Instruction::ZExt ||
       Op == Instruction::SExt || Op == Instruction::ExtractElement ||
-      Op == Instruction::Select || Op == Instruction::FCmp)
+      Op == Instruction::Select || Op == Instruction::FCmp ||
+      Op == Instruction::FPExt || Op == Instruction::FPTrunc)
     return false;
 
   if (auto *II = dyn_cast<IntrinsicInst>(&Inst)) {

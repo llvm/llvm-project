@@ -8,6 +8,13 @@
 
 ; NOSYMLIST: ProfileSymbolListSection {{.*}} Size: 0
 
+;; Verify that -show-prof-sym-list correctly handles profiles without ProfileSymbolList.
+; RUN: llvm-profdata show -sample -show-prof-sym-list %t.5.output | FileCheck %s -check-prefix=EMPTY-SYMLIST
+; RUN: llvm-profdata show -sample -show-prof-sym-list %S/Inputs/sample-profile.proftext | FileCheck %s -check-prefix=EMPTY-SYMLIST
+
+; EMPTY-SYMLIST: Function: main:
+; EMPTY-SYMLIST-NOT: Dump profile symbol list
+
 ;; Verify that -md5-prof-sym-list records the md5 section flag for ProfileSymbolListSection
 ;; and that profiles with MD5 ProfileSymbolListSection can be merged.
 ; RUN: llvm-profdata merge -sample -extbinary -md5-prof-sym-list -prof-sym-list=%S/Inputs/profile-symbol-list-1.text %S/Inputs/sample-profile.proftext -o %t.md5.1.output

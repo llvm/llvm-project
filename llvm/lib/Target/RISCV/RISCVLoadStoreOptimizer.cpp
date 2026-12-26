@@ -844,15 +844,22 @@ void RISCVLoadStoreOptImpl::splitLdSdIntoTwo(MachineBasicBlock &MBB,
     ++NumLD2LW;
     LLVM_DEBUG(dbgs() << "Split LD back to two LW instructions\n");
   } else {
-    assert(
-        FirstReg != SecondReg &&
-        "First register and second register is impossible to be same register");
+    // Unlike loads, the two source registers of a store may be identical.
+    // RISCVPreAllocZilsdOpt only requires them to be distinct virtual
+    // registers; if they hold the same value (e.g. %1 = COPY %0), the register
+    // coalescer can merge them, giving after RA:
+    //   PseudoSD_RV32_OPT killed $x12, $x12, killed $x10, 40
+    // SD needs an even/odd pair, so split into two SWs. Both SWs read the
+    // register, so only the second may carry the kill flag.
+    bool SameReg = FirstReg == SecondReg;
+    bool FirstKill = FirstOp.isKill() && !SameReg;
+    bool SecondKill = SecondOp.isKill() || (SameReg && FirstOp.isKill());
     MIB1 = BuildMI(MBB, MBBI, DL, TII->get(Opc))
-               .addReg(FirstReg, getKillRegState(FirstOp.isKill()))
+               .addReg(FirstReg, getKillRegState(FirstKill))
                .addReg(BaseReg);
 
     MIB2 = BuildMI(MBB, MBBI, DL, TII->get(Opc))
-               .addReg(SecondReg, getKillRegState(SecondOp.isKill()))
+               .addReg(SecondReg, getKillRegState(SecondKill))
                .addReg(BaseReg, getKillRegState(BaseOp.isKill()));
 
     ++NumSD2SW;

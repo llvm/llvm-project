@@ -54,3 +54,22 @@ func.func @transfer_read_2d_used_as_insert_dest(%A : tensor<?x?xf32>,
   %r = vector.insert %s, %f [1, 2] : f32 into vector<2x3xf32>
   return %r : vector<2x3xf32>
 }
+
+// -----
+
+// CHECK-LABEL: func @transfer_write_2d_masked(
+//  CHECK-SAME:   %[[A:.*]]: tensor<?x?xf32>, %[[VEC:.*]]: vector<2x3xf32>, %{{.*}}: index, %{{.*}}: index, %[[MASK:.*]]: vector<2x3xi1>
+//       CHECK:   %[[V0:.*]] = vector.extract %[[VEC]][0] : vector<3xf32> from vector<2x3xf32>
+//       CHECK:   %[[M0:.*]] = vector.extract %[[MASK]][0] : vector<3xi1> from vector<2x3xi1>
+//       CHECK:   %[[T0:.*]] = vector.mask %[[M0]] { vector.transfer_write %[[V0]], %[[A]][{{.*}}] {in_bounds = [true]} : vector<3xf32>, tensor<?x?xf32> } : vector<3xi1> -> tensor<?x?xf32>
+//       CHECK:   %[[V1:.*]] = vector.extract %[[VEC]][1] : vector<3xf32> from vector<2x3xf32>
+//       CHECK:   %[[M1:.*]] = vector.extract %[[MASK]][1] : vector<3xi1> from vector<2x3xi1>
+//       CHECK:   %[[T1:.*]] = vector.mask %[[M1]] { vector.transfer_write %[[V1]], %[[T0]][{{.*}}] {in_bounds = [true]} : vector<3xf32>, tensor<?x?xf32> } : vector<3xi1> -> tensor<?x?xf32>
+//       CHECK:   return %[[T1]] : tensor<?x?xf32>
+func.func @transfer_write_2d_masked(%A : tensor<?x?xf32>, %vec : vector<2x3xf32>,
+                                    %base1 : index, %base2 : index,
+                                    %mask : vector<2x3xi1>) -> (tensor<?x?xf32>) {
+  %t = vector.mask %mask { vector.transfer_write %vec, %A[%base1, %base2] {in_bounds = [true, true]} :
+    vector<2x3xf32>, tensor<?x?xf32> } : vector<2x3xi1> -> tensor<?x?xf32>
+  return %t : tensor<?x?xf32>
+}

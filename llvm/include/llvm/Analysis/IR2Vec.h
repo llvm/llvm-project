@@ -437,6 +437,8 @@ public:
     return MaxOpcodes + static_cast<unsigned>(getCanonicalTypeID(TypeID));
   }
 
+  static unsigned getIndex(const Type &T) { return getIndex(T.getTypeID()); }
+
   static unsigned getIndex(const Value &Op) {
     if (Intrinsic::ID IID = getIntrinsicID(Op))
       return IntrinsicBaseOffset + IID - 1;
@@ -458,6 +460,10 @@ public:
   const ir2vec::Embedding &operator[](Type::TypeID TypeID) const {
     unsigned LocalIndex = static_cast<unsigned>(getCanonicalTypeID(TypeID));
     return Storage[static_cast<unsigned>(Section::CanonicalTypes)][LocalIndex];
+  }
+
+  const ir2vec::Embedding &operator[](const Type &T) const {
+    return (*this)[T.getTypeID()];
   }
 
   const ir2vec::Embedding &operator[](const Value &Arg) const {

@@ -274,6 +274,8 @@ void freebsd::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   addLinkerCompressDebugSectionsOption(ToolChain, Args, CmdArgs);
   AddLinkerInputs(ToolChain, Inputs, Args, CmdArgs, JA);
 
+  ToolChain.addOffloadRTLibs(C.getActiveOffloadKinds(), Args, CmdArgs);
+
   unsigned Major = ToolChain.getTriple().getOSMajorVersion();
   bool Profiling = Args.hasArg(options::OPT_pg) && Major != 0 && Major < 14;
   if (!Args.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs,
@@ -451,6 +453,11 @@ void FreeBSD::AddHIPIncludeArgs(const ArgList &DriverArgs,
 void FreeBSD::AddHIPIncludeArgsLate(const ArgList &DriverArgs,
                                     ArgStringList &CC1Args) const {
   RocmInstallation->AddHIPIncludeArgsLate(DriverArgs, CC1Args);
+}
+
+void FreeBSD::addOffloadRTLibs(unsigned ActiveKinds, const ArgList &Args,
+                               ArgStringList &CmdArgs) const {
+  addGenericOffloadRTLibs(ActiveKinds, Args, CmdArgs);
 }
 
 Tool *FreeBSD::buildAssembler() const {

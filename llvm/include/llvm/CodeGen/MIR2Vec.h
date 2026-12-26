@@ -321,6 +321,12 @@ private:
                 const TargetInstrInfo &TII, const TargetRegisterInfo &TRI);
 };
 
+/// Returns true for instructions without an embedding. Debug info and profiling
+/// options should not change embeddings, and a BUNDLE header emits no code.
+inline bool shouldSkipInstr(const MachineInstr &MI) {
+  return MI.isDebugOrPseudoInstr() || MI.isCFIInstruction() || MI.isBundle();
+}
+
 /// Base class for MIR embedders
 class MIREmbedder {
 protected:

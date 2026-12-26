@@ -19,6 +19,7 @@
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/bfloat16.h"
 #include "src/__support/FPUtil/dyadic_float.h"
+#include "src/__support/FPUtil/float16.h"
 #include "src/__support/big_int.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
@@ -126,6 +127,7 @@ TEST_EDGE_RANGES(LongDouble, long double);
 #ifdef LIBC_TYPES_HAS_FLOAT16
 TEST_EDGE_RANGES(Float16, float16);
 #endif
+TEST_EDGE_RANGES(SoftFloat16, LIBC_NAMESPACE::fputil::Float16);
 
 template <typename T> void check_generic_as_exceptions() {
   using Bits = LIBC_NAMESPACE::fputil::FPBits<T>;

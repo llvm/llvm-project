@@ -21,16 +21,16 @@ x:
   .short 0xc00f
   rjmp .+4094
 
-; CHECK: rjmp .Ltmp0+2+2    ; encoding: [A,0b1100AAAA]
-; CHECK: rjmp .Ltmp1-2+2    ; encoding: [A,0b1100AAAA]
+; CHECK: rjmp .Ltmp0+2    ; encoding: [A,0b1100AAAA]
+; CHECK: rjmp .Ltmp1-2    ; encoding: [A,0b1100AAAA]
 ; CHECK: rjmp foo             ; encoding: [A,0b1100AAAA]
-; CHECK: rjmp .Ltmp2+8+2    ; encoding: [A,0b1100AAAA]
+; CHECK: rjmp .Ltmp2+8    ; encoding: [A,0b1100AAAA]
 ; CHECK: rjmp end             ; encoding: [A,0b1100AAAA]
-; CHECK: rjmp .Ltmp3+0+2    ; encoding: [A,0b1100AAAA]
-; CHECK: rjmp .Ltmp4-4+2    ; encoding: [A,0b1100AAAA]
-; CHECK: rjmp .Ltmp5-6+2    ; encoding: [A,0b1100AAAA]
+; CHECK: rjmp .Ltmp3+0    ; encoding: [A,0b1100AAAA]
+; CHECK: rjmp .Ltmp4-4    ; encoding: [A,0b1100AAAA]
+; CHECK: rjmp .Ltmp5-6    ; encoding: [A,0b1100AAAA]
 ; CHECK: rjmp x               ; encoding: [A,0b1100AAAA]
-; CHECK: rjmp .Ltmp6+4094+2 ; encoding: [A,0b1100AAAA]
+; CHECK: rjmp .Ltmp6+4094 ; encoding: [A,0b1100AAAA]
 
 ; INST-LABEL: <foo>:
 ; INST-NEXT: ff cf      rjmp  .-2

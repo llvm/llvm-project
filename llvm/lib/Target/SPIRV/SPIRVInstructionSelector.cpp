@@ -365,6 +365,8 @@ private:
                         MachineInstr &I) const;
   bool selectInsertElt(Register ResVReg, SPIRVTypeInst ResType,
                        MachineInstr &I) const;
+  Register clampVectorIndex(Register VecReg, Register IdxReg,
+                            MachineInstr &I) const;
   bool selectGEP(Register ResVReg, SPIRVTypeInst ResType,
                  MachineInstr &I) const;
 
@@ -2312,8 +2314,7 @@ bool SPIRVInstructionSelector::selectStore(MachineInstr &I) const {
 
   SPIRVTypeInst PointeeTy = GR.getPointeeType(GR.getSPIRVTypeForVReg(Ptr));
   SPIRVTypeInst StoreTy = GR.getSPIRVTypeForVReg(StoreVal);
-  if (PointeeTy && PointeeTy->getOpcode() == SPIRV::OpTypeVectorIdEXT &&
-      StoreTy->getOpcode() != SPIRV::OpTypeVectorIdEXT &&
+  if (PointeeTy && isVectorType(PointeeTy) && !isVectorType(StoreTy) &&
       GR.getScalarOrVectorComponentCount(PointeeTy) == 1) {
     MachineInstr *StoreValDef = getVRegDef(*MRI, StoreVal);
     Register Reg = StoreValDef->getOperand(0).getReg();
@@ -5114,7 +5115,7 @@ bool SPIRVInstructionSelector::selectConst(Register ResVReg,
     MachineBasicBlock &DepMBB = I.getMF()->front();
     MachineIRBuilder MIRBuilder(DepMBB, DepMBB.getFirstNonPHI());
     Reg = GR.getOrCreateConstNullPtr(MIRBuilder, ResType);
-  } else if (TpOpcode == SPIRV::OpTypeVectorIdEXT) {
+  } else if (isVectorType(ResType)) {
     // We ended up here coming from a splat on a <1 x T> type, which
     // IRTranslator translated into a scalar, so we have to restore the
     // vectorness.
@@ -5188,18 +5189,49 @@ bool SPIRVInstructionSelector::selectExtractVal(Register ResVReg,
   return true;
 }
 
+// An out-of-range index is poison in LLVM IR, but undefined behavior for
+// OpVectorExtractDynamic and OpVectorInsertDynamic, so clamp it to the last
+// component unless every value of the index type is in range. A poison index
+// is undefined behavior too, so freeze it first when SPV_KHR_poison_freeze is
+// available.
+Register SPIRVInstructionSelector::clampVectorIndex(Register VecReg,
+                                                    Register IdxReg,
+                                                    MachineInstr &I) const {
+  SPIRVTypeInst IdxType = GR.getSPIRVTypeForVReg(IdxReg);
+  if (STI.canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze)) {
+    Register FrozenReg = MRI->createVirtualRegister(GR.getRegClass(IdxType));
+    selectOpWithSrcs(FrozenReg, IdxType, I, {IdxReg}, SPIRV::OpFreezeKHR);
+    IdxReg = FrozenReg;
+  }
+  unsigned NumElts =
+      GR.getScalarOrVectorComponentCount(GR.getSPIRVTypeForVReg(VecReg));
+  if (!isUIntN(GR.getScalarOrVectorBitWidth(IdxType), NumElts))
+    return IdxReg;
+  Register MaxIdxReg = GR.getOrCreateConstInt(NumElts - 1, I, IdxType, TII);
+  Register ClampedReg = MRI->createVirtualRegister(GR.getRegClass(IdxType));
+  if (!selectExtInst(ClampedReg, IdxType, I, CL::u_min, GL::UMin,
+                     /*setMIFlags=*/false, /*useMISrc=*/false,
+                     {IdxReg, MaxIdxReg}))
+    return Register();
+  return ClampedReg;
+}
+
 bool SPIRVInstructionSelector::selectInsertElt(Register ResVReg,
                                                SPIRVTypeInst ResType,
                                                MachineInstr &I) const {
   if (getImm(I.getOperand(4), MRI))
     return selectInsertVal(ResVReg, ResType, I);
+  Register IdxReg =
+      clampVectorIndex(I.getOperand(2).getReg(), I.getOperand(4).getReg(), I);
+  if (!IdxReg.isValid())
+    return false;
   MachineBasicBlock &BB = *I.getParent();
   BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpVectorInsertDynamic))
       .addDef(ResVReg)
       .addUse(GR.getSPIRVTypeID(ResType))
       .addUse(I.getOperand(2).getReg())
       .addUse(I.getOperand(3).getReg())
-      .addUse(I.getOperand(4).getReg())
+      .addUse(IdxReg)
       .constrainAllUses(TII, TRI, RBI);
   return true;
 }
@@ -5209,12 +5241,16 @@ bool SPIRVInstructionSelector::selectExtractElt(Register ResVReg,
                                                 MachineInstr &I) const {
   if (getImm(I.getOperand(3), MRI))
     return selectExtractVal(ResVReg, ResType, I);
+  Register IdxReg =
+      clampVectorIndex(I.getOperand(2).getReg(), I.getOperand(3).getReg(), I);
+  if (!IdxReg.isValid())
+    return false;
   MachineBasicBlock &BB = *I.getParent();
   BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpVectorExtractDynamic))
       .addDef(ResVReg)
       .addUse(GR.getSPIRVTypeID(ResType))
       .addUse(I.getOperand(2).getReg())
-      .addUse(I.getOperand(3).getReg())
+      .addUse(IdxReg)
       .constrainAllUses(TII, TRI, RBI);
   return true;
 }
@@ -5628,8 +5664,11 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
     MIB.constrainAllUses(TII, TRI, RBI);
     return true;
   }
+  // Merges are terminators and must follow all intervening instructions,
+  // including debug values.
   case Intrinsic::spv_loop_merge: {
-    auto MIB = BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpLoopMerge));
+    auto MIB = BuildMI(BB, BB.getFirstTerminator(), I.getDebugLoc(),
+                       TII.get(SPIRV::OpLoopMerge));
     for (unsigned i = 1; i < I.getNumExplicitOperands(); ++i) {
       if (I.getOperand(i).isMBB())
         MIB.addMBB(I.getOperand(i).getMBB());
@@ -5640,16 +5679,16 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
     return true;
   }
   case Intrinsic::spv_loop_control_intel: {
-    auto MIB =
-        BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpLoopControlINTEL));
+    auto MIB = BuildMI(BB, BB.getFirstTerminator(), I.getDebugLoc(),
+                       TII.get(SPIRV::OpLoopControlINTEL));
     for (unsigned J = 1; J < I.getNumExplicitOperands(); ++J)
       MIB.addImm(foldImm(I.getOperand(J), MRI));
     MIB.constrainAllUses(TII, TRI, RBI);
     return true;
   }
   case Intrinsic::spv_selection_merge: {
-    auto MIB =
-        BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpSelectionMerge));
+    auto MIB = BuildMI(BB, BB.getFirstTerminator(), I.getDebugLoc(),
+                       TII.get(SPIRV::OpSelectionMerge));
     assert(I.getOperand(1).isMBB() &&
            "operand 1 to spv_selection_merge must be a basic block");
     MIB.addMBB(I.getOperand(1).getMBB());

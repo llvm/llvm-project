@@ -75,12 +75,6 @@ elseif(UNIX)
     )
 endif()
 
-if(COMPILER_RT_INTERCEPT_LIBDISPATCH)
-  list(APPEND TSAN_SOURCES
-    tsan_interceptors_libdispatch.cpp
-    )
-endif()
-
 set(TSAN_HEADERS
   tsan_defs.h
   tsan_dense_alloc.h
@@ -108,6 +102,15 @@ set(TSAN_HEADERS
   tsan_trace.h
   tsan_vector_clock.h
   )
+
+if(COMPILER_RT_INTERCEPT_LIBDISPATCH)
+  list(APPEND TSAN_SOURCES
+    tsan_interceptors_libdispatch.cpp
+    )
+  list(APPEND TSAN_HEADERS
+    tsan_interceptors_libdispatch.h
+    )
+endif()
 
 set(TSAN_RUNTIME_LIBRARIES)
 add_compiler_rt_component(tsan)

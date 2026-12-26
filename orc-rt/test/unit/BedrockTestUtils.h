@@ -44,6 +44,13 @@ public:
     T();
   }
   void shutdown() override {}
+
+private:
+  void ensureProgressUntil(
+      move_only_function<bool() const noexcept> Ready) noexcept override {
+    EXPECT_TRUE(Ready())
+        << "Result should always be ready for a no-dispatch session";
+  }
 };
 
 /// TaskDispatcher that runs tasks on the current thread.
@@ -51,6 +58,13 @@ class InlineDispatcher : public TaskDispatcher {
 public:
   void dispatch(Task T) override { T(); }
   void shutdown() override {}
+
+private:
+  void ensureProgressUntil(
+      move_only_function<bool() const noexcept> Ready) noexcept override {
+    EXPECT_TRUE(Ready())
+        << "Result should always be ready for an inline dispatcher";
+  }
 };
 
 /// Returns a NoDispatcher, for use as a Session's TaskDispatcher.

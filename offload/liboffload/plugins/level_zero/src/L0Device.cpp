@@ -751,6 +751,10 @@ Expected<bool> L0DeviceTy::isAccessiblePtrImpl(const void *Ptr, size_t Size) {
 
 Error L0DeviceTy::createEventImpl(void **EventPtrStorage,
                                   bool EnableProfiling) {
+  if (EnableProfiling)
+    return Plugin::error(error::ErrorCode::UNSUPPORTED,
+                         "event profiling is not supported");
+
   auto EventOrErr = getEventObject();
   if (!EventOrErr)
     return EventOrErr.takeError();

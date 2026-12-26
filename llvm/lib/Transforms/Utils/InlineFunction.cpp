@@ -911,11 +911,11 @@ static void propagateMemProfMetadata(CallBase &CB, bool ContainsMemProfMetadata,
                                      Function::iterator FStart,
                                      Function::iterator FEnd,
                                      OptimizationRemarkEmitter *ORE) {
-  MDNode *CallsiteMD = CB.getMetadata(LLVMContext::MD_callsite);
-  // Only need to update if the inlined callsite had callsite metadata, or if
-  // there was any memprof metadata inlined.
-  if (!CallsiteMD && !ContainsMemProfMetadata)
+  // Only need to update if there was any memprof metadata inlined.
+  if (!ContainsMemProfMetadata)
     return;
+
+  MDNode *CallsiteMD = CB.getMetadata(LLVMContext::MD_callsite);
 
   // Propagate metadata onto the cloned calls in the inlined callee. Iterate the
   // newly inlined blocks rather than VMap, because a call in the callee that
