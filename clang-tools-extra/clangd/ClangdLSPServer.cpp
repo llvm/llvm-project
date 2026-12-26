@@ -730,8 +730,8 @@ void ClangdLSPServer::onDocumentDidOpen(
     const DidOpenTextDocumentParams &Params) {
   PathRef File = Params.textDocument.uri.file();
   StringRef TrailingComponent = llvm::sys::path::filename(File);
-  if (llvm::sys::path::is_separator(File.back())
-      || TrailingComponent == ".." || TrailingComponent == ".") {
+  if (llvm::sys::path::is_separator(File.back()) || TrailingComponent == ".." ||
+      TrailingComponent == ".") {
     elog("Ignoring didOpen for directory: {0}", File);
     return;
   }
