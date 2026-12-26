@@ -33,3 +33,9 @@ add_header(
     libc.include.llvm-libc-macros.net_if_macros
     libc.include.llvm-libc-types.struct_sockaddr
 )
+
+add_header(
+  struct_msqid_ds
+  HDR
+    struct_msqid_ds.h
+)
