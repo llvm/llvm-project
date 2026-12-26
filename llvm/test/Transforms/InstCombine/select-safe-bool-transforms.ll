@@ -591,6 +591,53 @@ define i1 @extract_implied_poison_scalar_cond(<2 x i1> %v) {
   ret i1 %r
 }
 
+; Lane 0 of %d is poison if bit 7 of %b is poison.
+define <8 x i1> @neg_bitextract_implied_poison(b8 %b, <8 x i1> noundef %x) {
+; CHECK-LABEL: @neg_bitextract_implied_poison(
+; CHECK-NEXT:    [[C:%.*]] = bitcast b8 [[B:%.*]] to <8 x i1>
+; CHECK-NEXT:    [[E:%.*]] = bitextract i1, b8 [[B]], i32 7
+; CHECK-NEXT:    [[D:%.*]] = insertelement <8 x i1> [[X:%.*]], i1 [[E]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = select <8 x i1> [[C]], <8 x i1> [[D]], <8 x i1> zeroinitializer
+; CHECK-NEXT:    ret <8 x i1> [[R]]
+;
+  %c = bitcast b8 %b to <8 x i1>
+  %e = bitextract i1, b8 %b, i32 7
+  %d = insertelement <8 x i1> %x, i1 %e, i32 0
+  %r = select <8 x i1> %c, <8 x i1> %d, <8 x i1> zeroinitializer
+  ret <8 x i1> %r
+}
+
+define <2 x i1> @bitextract_vector_implied_poison(<2 x b8> %b) {
+; CHECK-LABEL: @bitextract_vector_implied_poison(
+; CHECK-NEXT:    [[I:%.*]] = bitcast <2 x b8> [[B:%.*]] to <2 x i8>
+; CHECK-NEXT:    [[C:%.*]] = icmp ugt <2 x i8> [[I]], splat (i8 7)
+; CHECK-NEXT:    [[D:%.*]] = bitextract <2 x i1>, <2 x b8> [[B]], <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i1> [[D]], <2 x i1> zeroinitializer
+; CHECK-NEXT:    ret <2 x i1> [[R]]
+;
+  %i = bitcast <2 x b8> %b to <2 x i8>
+  %c = icmp ugt <2 x i8> %i, splat (i8 7)
+  %d = bitextract <2 x i1>, <2 x b8> %b, <2 x i32> zeroinitializer
+  %r = select <2 x i1> %c, <2 x i1> %d, <2 x i1> zeroinitializer
+  ret <2 x i1> %r
+}
+
+; %c is poison if any bit of %b is poison.
+define i1 @bitextract_implied_poison_scalar_cond(b8 %b) {
+; CHECK-LABEL: @bitextract_implied_poison_scalar_cond(
+; CHECK-NEXT:    [[I:%.*]] = bitcast b8 [[B:%.*]] to i8
+; CHECK-NEXT:    [[C:%.*]] = icmp ugt i8 [[I]], 7
+; CHECK-NEXT:    [[D:%.*]] = bitextract i1, b8 [[B]], i32 0
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], i1 [[D]], i1 false
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %i = bitcast b8 %b to i8
+  %c = icmp ugt i8 %i, 7
+  %d = bitextract i1, b8 %b, i32 0
+  %r = select i1 %c, i1 %d, i1 false
+  ret i1 %r
+}
+
 !0 = !{!"function_entry_count", i64 1000}
 !1 = !{!"branch_weights", i32 2, i32 3}
 !2 = !{!"branch_weights", i32 5, i32 7}
