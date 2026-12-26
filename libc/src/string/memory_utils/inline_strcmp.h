@@ -15,14 +15,32 @@
 
 namespace LIBC_NAMESPACE_DECL {
 
+namespace internal {
+namespace element {
+
 template <typename Comp>
 LIBC_INLINE constexpr int inline_strcmp(const char *left, const char *right,
                                         Comp &&comp) {
-  // TODO: Look at benefits for comparing words at a time.
   for (; *left && !comp(*left, *right); ++left, ++right)
     ;
   return comp(*reinterpret_cast<const unsigned char *>(left),
               *reinterpret_cast<const unsigned char *>(right));
+}
+
+LIBC_INLINE int strcmp(const char *left, const char *right) {
+  auto comp = [](char l, char r) -> int {
+    return static_cast<unsigned char>(l) - static_cast<unsigned char>(r);
+  };
+  return inline_strcmp(left, right, comp);
+}
+
+} // namespace element
+} // namespace internal
+
+template <typename Comp>
+LIBC_INLINE constexpr int inline_strcmp(const char *left, const char *right,
+                                        Comp &&comp) {
+  return internal::element::inline_strcmp(left, right, comp);
 }
 
 template <typename Comp>
