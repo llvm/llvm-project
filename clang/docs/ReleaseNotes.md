@@ -1238,6 +1238,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   Previously the output could fail to compile.
 - Fixed `#pragma push_macro` and `#pragma pop_macro` losing macros imported from
   a module. (#GH255107)
+- Fixed a C23 rejects-valid where casting a floating-point `constexpr` variable or
+  member to an integer type was not an integer constant expression. (#GH254654)
 
 #### Bug Fixes to Compiler Builtins
 
