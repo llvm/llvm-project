@@ -153,3 +153,20 @@ void test15(void) {
   int a, b;
   (void)__builtin_constant_p((a = b, test15_f()));
 }
+
+/* --- Complex types */
+
+int test16(_Complex float f) {
+  // CHECK-LABEL: test16
+  // CHECK: [[ADD:%.*]] = fadd float {{%.*}}, 1.000000e+00
+  // CHECK: [[REAL:%.*]] = insertvalue { float, float } poison, float [[ADD]], 0
+  // CHECK: [[VAL:%.*]] = insertvalue { float, float } [[REAL]], float {{%.*}}, 1
+  // CHECK: call i1 @llvm.is.constant.sl_f32f32s({ float, float } [[VAL]])
+  return __builtin_constant_p(f + 1.0f);
+}
+
+int test17(void) {
+  // CHECK-LABEL: test17
+  // CHECK: ret i32 1
+  return __builtin_constant_p(1.0f + 2.0fi);
+}
