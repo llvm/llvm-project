@@ -427,6 +427,11 @@ public:
     if (!ST->isLittleEndian())
       return false;
 
+    // LDNP/STNP require 16-byte alignment. Under +strict-align, do not treat
+    // weaker alignments as legal nontemporal accesses.
+    if (ST->requiresStrictAlign() && Alignment < Align(16))
+      return false;
+
     // NOTE: The logic below is mostly geared towards LV, which calls it with
     //       vectors with 2 elements. We might want to improve that, if other
     //       users show up.
