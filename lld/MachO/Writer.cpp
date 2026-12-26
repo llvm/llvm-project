@@ -1290,9 +1290,39 @@ void Writer::finalizeAddresses() {
   // Note that at this point, __LINKEDIT sections are empty, but we need to
   // determine addresses of other segments/sections before generating its
   // contents.
+  bool firstSegmentPlaced = false;
   for (OutputSegment *seg : outputSegments) {
     if (seg == linkEditSegment)
       continue;
+    if (!firstSegmentPlaced && seg->name != segment_names::pageZero) {
+      // -image_base fixes the address of the first segment after
+      // __PAGEZERO (the one carrying the Mach header).
+      if (config->imageBase != 0) {
+        if (config->imageBase < addr) {
+          error("-image_base 0x" + utohexstr(config->imageBase) +
+                " overlaps the segments placed before it (ending at 0x" +
+                utohexstr(addr) + ")");
+        } else {
+          addr = config->imageBase;
+        }
+      }
+      firstSegmentPlaced = true;
+    }
+    // -segaddr fixes the start address of a named segment.
+    auto segStartIt = llvm::find_if(config->segmentStartAddresses,
+                                    [&](const SegmentStart &s) {
+                                      return s.name == seg->name;
+                                    });
+    if (segStartIt != config->segmentStartAddresses.end()) {
+      if (segStartIt->address < addr) {
+        warn("-segaddr for " + seg->name + " (0x" +
+             utohexstr(segStartIt->address) +
+             ") is below the current address 0x" + utohexstr(addr) +
+             "; ignoring");
+      } else {
+        addr = segStartIt->address;
+      }
+    }
     seg->addr = addr;
     assignAddresses(seg);
     // codesign / libstuff checks for segment ordering by verifying that
@@ -1301,7 +1331,13 @@ void Writer::finalizeAddresses() {
     // that the segments are contiguous. We handle addr / vmSize similarly for
     // the same reason.
     fileOff = alignToPowerOf2(fileOff, segmentAlignment);
-    addr = alignToPowerOf2(addr, segmentAlignment);
+    // -seg_page_size <segment> <size> makes a segment's size a multiple
+    // of its page size; the global -segalign minimum stays the floor.
+    uint64_t segPageSize = segmentAlignment;
+    for (const SegmentPageSize &sps : config->segmentPageSizes)
+      if (sps.name == seg->name)
+        segPageSize = std::max(segPageSize, sps.size);
+    addr = alignToPowerOf2(addr, segPageSize);
     seg->vmSize = addr - seg->addr;
     seg->fileSize = fileOff - seg->fileOff;
     seg->assignAddressesToStartEndSymbols();

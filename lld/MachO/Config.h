@@ -92,6 +92,16 @@ struct SegmentProtection {
   uint32_t initProt;
 };
 
+struct SegmentStart {
+  llvm::StringRef name;
+  uint64_t address;
+};
+
+struct SegmentPageSize {
+  llvm::StringRef name;
+  uint64_t size;
+};
+
 class SymbolPatterns {
 public:
   // GlobPattern can also match literals,
@@ -257,6 +267,15 @@ struct Configuration {
   SymbolPatterns whyLive;
 
   std::vector<std::pair<llvm::StringRef, llvm::StringRef>> aliasedSymbols;
+
+  // Base address of the first segment after __PAGEZERO (-image_base /
+  // -seg1addr). ld64 only honors it for -static and -preload output.
+  uint64_t imageBase = 0;
+  // Fixed start address for a named segment (-segaddr).
+  std::vector<SegmentStart> segmentStartAddresses;
+  // Page size for a named segment (-seg_page_size): the segment's size is
+  // rounded up to a multiple of its page size.
+  std::vector<SegmentPageSize> segmentPageSizes;
 
   SymtabPresence localSymbolsPresence = SymtabPresence::All;
   SymbolPatterns localSymbolPatterns;
