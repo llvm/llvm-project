@@ -1333,7 +1333,7 @@ void Sema::ProcessAPINotes(Decl *D) {
       }
 
       if (auto Impl = dyn_cast<ObjCCategoryImplDecl>(ObjCContainer)) {
-        if (auto Cat = Impl->getCategoryDecl())
+        if (auto Cat = ObjC().GetCategoryDecl(Impl))
           ObjCContainer = Cat->getClassInterface();
         else
           return std::nullopt;

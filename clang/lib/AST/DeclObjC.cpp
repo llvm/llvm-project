@@ -86,17 +86,8 @@ ObjCContainerDecl::getIvarDecl(IdentifierInfo *Id) const {
 }
 
 // Get the local instance/class method declared in this interface.
-ObjCMethodDecl *
-ObjCContainerDecl::getMethod(Selector Sel, bool isInstance,
-                             bool AllowHidden) const {
-  // If this context is a hidden protocol definition, don't find any
-  // methods there.
-  if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(this)) {
-    if (const ObjCProtocolDecl *Def = Proto->getDefinition())
-      if (!Def->getASTContext().isDeclVisible(Def) && !AllowHidden)
-        return nullptr;
-  }
-
+ObjCMethodDecl *ObjCContainerDecl::getMethod(Selector Sel,
+                                             bool isInstance) const {
   // Since instance & class methods can have the same name, the loop below
   // ensures we get the correct method.
   //
@@ -121,80 +112,74 @@ ObjCContainerDecl::getMethod(Selector Sel, bool isInstance,
 /// category's 'readwrite' property.
 bool ObjCContainerDecl::HasUserDeclaredSetterMethod(
     const ObjCPropertyDecl *Property) const {
-  Selector Sel = Property->getSetterName();
-  lookup_result R = lookup(Sel);
-  for (lookup_iterator Meth = R.begin(), MethEnd = R.end();
-       Meth != MethEnd; ++Meth) {
-    auto *MD = dyn_cast<ObjCMethodDecl>(*Meth);
-    if (MD && MD->isInstanceMethod() && !MD->isImplicit())
-      return true;
-  }
-
-  if (const auto *ID = dyn_cast<ObjCInterfaceDecl>(this)) {
-    // Also look into categories, including class extensions, looking
-    // for a user declared instance method.
-    for (const auto *Cat : ID->visible_categories()) {
-      if (ObjCMethodDecl *MD = Cat->getInstanceMethod(Sel))
-        if (!MD->isImplicit())
-          return true;
-      if (Cat->IsClassExtension())
-        continue;
-      // Also search through the categories looking for a 'readwrite'
-      // declaration of this property. If one found, presumably a setter will
-      // be provided (properties declared in categories will not get
-      // auto-synthesized).
-      for (const auto *P : Cat->properties())
-        if (P->getIdentifier() == Property->getIdentifier()) {
-          if (P->getPropertyAttributes() &
-              ObjCPropertyAttribute::kind_readwrite)
-            return true;
-          break;
-        }
-    }
-
-    // Also look into protocols, for a user declared instance method.
-    for (const auto *Proto : ID->all_referenced_protocols())
-      if (Proto->HasUserDeclaredSetterMethod(Property))
-        return true;
-
-    // And in its super class.
-    ObjCInterfaceDecl *OSC = ID->getSuperClass();
-    while (OSC) {
-      if (OSC->HasUserDeclaredSetterMethod(Property))
-        return true;
-      OSC = OSC->getSuperClass();
-    }
-  }
+  auto Search = [&](const ObjCContainerDecl *Container,
+                    const ObjCCategoryDecl *Category) {
+    return searchForUserDeclaredSetter(Container, Category, Property);
+  };
+  if (const auto *ID = dyn_cast<ObjCInterfaceDecl>(this))
+    return ID->lookupInContainers(Search);
   if (const auto *PD = dyn_cast<ObjCProtocolDecl>(this))
-    for (const auto *PI : PD->protocols())
-      if (PI->HasUserDeclaredSetterMethod(Property))
-        return true;
-  return false;
+    return PD->lookupInContainers(Search);
+  return Search(this, nullptr) == ObjCLookupAction::Stop;
+}
+
+ObjCLookupAction ObjCContainerDecl::searchForUserDeclaredSetter(
+    const ObjCContainerDecl *Container, const ObjCCategoryDecl *Category,
+    const ObjCPropertyDecl *Property) {
+  // The protocols that categories adopt aren't searched, only those that
+  // classes and class extensions do.
+  if (Category && Container != Category && !Category->IsClassExtension())
+    return ObjCLookupAction::SkipProtocols;
+
+  Selector Sel = Property->getSetterName();
+  if (Container != Category) {
+    for (const NamedDecl *D : Container->lookup(Sel)) {
+      const auto *MD = dyn_cast<ObjCMethodDecl>(D);
+      if (MD && MD->isInstanceMethod() && !MD->isImplicit())
+        return ObjCLookupAction::Stop;
+    }
+    return ObjCLookupAction::Continue;
+  }
+
+  if (ObjCMethodDecl *MD = Category->getInstanceMethod(Sel))
+    if (!MD->isImplicit())
+      return ObjCLookupAction::Stop;
+  if (Category->IsClassExtension())
+    return ObjCLookupAction::Continue;
+  // Also search through the categories looking for a 'readwrite'
+  // declaration of this property. If one found, presumably a setter will
+  // be provided (properties declared in categories will not get
+  // auto-synthesized).
+  for (const auto *P : Category->properties())
+    if (P->getIdentifier() == Property->getIdentifier()) {
+      if (P->getPropertyAttributes() & ObjCPropertyAttribute::kind_readwrite)
+        return ObjCLookupAction::Stop;
+      break;
+    }
+  return ObjCLookupAction::Continue;
 }
 
 ObjCPropertyDecl *
 ObjCPropertyDecl::findPropertyDecl(const DeclContext *DC,
                                    const IdentifierInfo *propertyID,
                                    ObjCPropertyQueryKind queryKind) {
-  // If this context is a hidden protocol definition, don't find any
-  // property.
-  if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(DC)) {
-    if (const ObjCProtocolDecl *Def = Proto->getDefinition())
-      if (!Def->getASTContext().isDeclVisible(Def))
-        return nullptr;
-  }
-
-  // If context is class, then lookup property in its visible extensions.
+  // If context is class, then lookup property in its extensions.
   // This comes before property is looked up in primary class.
   if (auto *IDecl = dyn_cast<ObjCInterfaceDecl>(DC)) {
-    for (const auto *Ext : IDecl->visible_extensions())
+    for (const auto *Ext : IDecl->known_extensions())
       if (ObjCPropertyDecl *PD = ObjCPropertyDecl::findPropertyDecl(Ext,
                                                        propertyID,
                                                        queryKind))
         return PD;
   }
 
-  DeclContext::lookup_result R = DC->lookup(propertyID);
+  return cast<ObjCContainerDecl>(DC)->findLocalPropertyDecl(propertyID,
+                                                            queryKind);
+}
+
+ObjCPropertyDecl *ObjCContainerDecl::findLocalPropertyDecl(
+    const IdentifierInfo *propertyID, ObjCPropertyQueryKind queryKind) const {
+  DeclContext::lookup_result R = lookup(propertyID);
   ObjCPropertyDecl *classProp = nullptr;
   for (DeclContext::lookup_iterator I = R.begin(), E = R.end(); I != E;
        ++I)
@@ -242,88 +227,81 @@ ObjCPropertyDecl *ObjCContainerDecl::getProperty(const IdentifierInfo *Id,
   return nullptr;
 }
 
+/// Whether a lookup in the AST searches \p Container. The AST doesn't decide
+/// visibility, that's up to Sema (see SemaObjC::isSearchedByLookup), so every
+/// container is searched except for protocols without a definition.
+static bool isSearchedByASTLookup(const ObjCContainerDecl *Container) {
+  if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(Container))
+    return Proto->hasDefinition();
+  return true;
+}
+
+bool ObjCContainerDecl::lookupPropertyInContainers(
+    ObjCContainerVisitor Visit, bool PrimaryClassOnly) const {
+  if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(this))
+    return Proto->lookupInContainers(Visit);
+
+  if (const auto *Cat = dyn_cast<ObjCCategoryDecl>(this)) {
+    ObjCLookupAction Action = Visit(Cat, Cat);
+    if (Action == ObjCLookupAction::Stop)
+      return true;
+    // Look through protocols, but not those of class extensions.
+    if (Action == ObjCLookupAction::Continue && !Cat->IsClassExtension())
+      for (const auto *I : Cat->protocols())
+        if (I->lookupInContainers(Visit, Cat))
+          return true;
+    return false;
+  }
+
+  const auto *OID = dyn_cast<ObjCInterfaceDecl>(this);
+  if (!OID)
+    return Visit(this, nullptr) == ObjCLookupAction::Stop;
+
+  for (; OID; OID = PrimaryClassOnly ? nullptr : OID->getSuperClass()) {
+    // Search the extensions of a class first; they override what's in
+    // the class itself.
+    for (const auto *Ext : OID->known_extensions())
+      if (Visit(Ext, Ext) == ObjCLookupAction::Stop)
+        return true;
+
+    ObjCLookupAction ClassAction = Visit(OID, nullptr);
+    if (ClassAction == ObjCLookupAction::Stop)
+      return true;
+
+    // Look through categories (but not extensions; they were handled above).
+    if (!PrimaryClassOnly)
+      for (const auto *Cat : OID->known_categories())
+        if (!Cat->isInvalidDecl() && !Cat->IsClassExtension() &&
+            Cat->lookupPropertyInContainers(Visit))
+          return true;
+
+    // Look through protocols.
+    if (ClassAction == ObjCLookupAction::Continue)
+      for (const auto *I : OID->all_referenced_protocols())
+        if (I->lookupInContainers(Visit))
+          return true;
+
+    // Finally, check the super class.
+  }
+  return false;
+}
+
 /// FindPropertyDeclaration - Finds declaration of the property given its name
 /// in 'PropertyId' and returns it. It returns 0, if not found.
 ObjCPropertyDecl *ObjCContainerDecl::FindPropertyDeclaration(
-    const IdentifierInfo *PropertyId,
-    ObjCPropertyQueryKind QueryKind) const {
-  // Don't find properties within hidden protocol definitions.
-  if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(this)) {
-    if (const ObjCProtocolDecl *Def = Proto->getDefinition())
-      if (!Def->getASTContext().isDeclVisible(Def))
-        return nullptr;
-  }
-
-  // Search the extensions of a class first; they override what's in
-  // the class itself.
-  if (const auto *ClassDecl = dyn_cast<ObjCInterfaceDecl>(this)) {
-    for (const auto *Ext : ClassDecl->visible_extensions()) {
-      if (auto *P = Ext->FindPropertyDeclaration(PropertyId, QueryKind))
-        return P;
-    }
-  }
-
-  if (ObjCPropertyDecl *PD =
-        ObjCPropertyDecl::findPropertyDecl(cast<DeclContext>(this), PropertyId,
-                                           QueryKind))
-    return PD;
-
-  switch (getKind()) {
-    default:
-      break;
-    case Decl::ObjCProtocol: {
-      const auto *PID = cast<ObjCProtocolDecl>(this);
-      for (const auto *I : PID->protocols())
-        if (ObjCPropertyDecl *P = I->FindPropertyDeclaration(PropertyId,
-                                                             QueryKind))
-          return P;
-      break;
-    }
-    case Decl::ObjCInterface: {
-      const auto *OID = cast<ObjCInterfaceDecl>(this);
-      // Look through categories (but not extensions; they were handled above).
-      for (const auto *Cat : OID->visible_categories()) {
-        if (!Cat->IsClassExtension())
-          if (ObjCPropertyDecl *P = Cat->FindPropertyDeclaration(
-                                             PropertyId, QueryKind))
-            return P;
-      }
-
-      // Look through protocols.
-      for (const auto *I : OID->all_referenced_protocols())
-        if (ObjCPropertyDecl *P = I->FindPropertyDeclaration(PropertyId,
-                                                             QueryKind))
-          return P;
-
-      // Finally, check the super class.
-      if (const ObjCInterfaceDecl *superClass = OID->getSuperClass())
-        return superClass->FindPropertyDeclaration(PropertyId, QueryKind);
-      break;
-    }
-    case Decl::ObjCCategory: {
-      const auto *OCD = cast<ObjCCategoryDecl>(this);
-      // Look through protocols.
-      if (!OCD->IsClassExtension())
-        for (const auto *I : OCD->protocols())
-          if (ObjCPropertyDecl *P = I->FindPropertyDeclaration(PropertyId,
-                                                               QueryKind))
-            return P;
-      break;
-    }
-  }
-  return nullptr;
+    const IdentifierInfo *PropertyId, ObjCPropertyQueryKind QueryKind) const {
+  ObjCPropertyDecl *PD = nullptr;
+  lookupPropertyInContainers(
+      [&](const ObjCContainerDecl *Container, const ObjCCategoryDecl *) {
+        if (!isSearchedByASTLookup(Container))
+          return ObjCLookupAction::SkipProtocols;
+        PD = Container->findLocalPropertyDecl(PropertyId, QueryKind);
+        return PD ? ObjCLookupAction::Stop : ObjCLookupAction::Continue;
+      });
+  return PD;
 }
 
 void ObjCInterfaceDecl::anchor() {}
-
-bool ObjCInterfaceDecl::isVisibleCategory(ObjCCategoryDecl *Cat) {
-  return !Cat->isInvalidDecl() && Cat->getASTContext().isDeclVisible(Cat);
-}
-
-bool ObjCInterfaceDecl::isVisibleExtension(ObjCCategoryDecl *Cat) {
-  return !Cat->isInvalidDecl() && Cat->IsClassExtension() &&
-         Cat->getASTContext().isDeclVisible(Cat);
-}
 
 ObjCTypeParamList *ObjCInterfaceDecl::getTypeParamList() const {
   // If this particular declaration has a type parameter list, return it.
@@ -391,21 +369,16 @@ ObjCPropertyDecl *ObjCInterfaceDecl::FindPropertyVisibleInPrimaryClass(
   if (!hasDefinition())
     return nullptr;
 
-  if (data().ExternallyCompleted)
-    LoadExternalDefinition();
-
-  if (ObjCPropertyDecl *PD =
-      ObjCPropertyDecl::findPropertyDecl(cast<DeclContext>(this), PropertyId,
-                                         QueryKind))
-    return PD;
-
-  // Look through protocols.
-  for (const auto *I : all_referenced_protocols())
-    if (ObjCPropertyDecl *P = I->FindPropertyDeclaration(PropertyId,
-                                                         QueryKind))
-      return P;
-
-  return nullptr;
+  ObjCPropertyDecl *PD = nullptr;
+  lookupPropertyInContainers(
+      [&](const ObjCContainerDecl *Container, const ObjCCategoryDecl *) {
+        if (!isSearchedByASTLookup(Container))
+          return ObjCLookupAction::SkipProtocols;
+        PD = Container->findLocalPropertyDecl(PropertyId, QueryKind);
+        return PD ? ObjCLookupAction::Stop : ObjCLookupAction::Continue;
+      },
+      /*PrimaryClassOnly=*/true);
+  return PD;
 }
 
 void ObjCInterfaceDecl::collectPropertiesToImplement(PropertyMap &PM) const {
@@ -504,7 +477,7 @@ static bool isIntroducingInitializers(const ObjCInterfaceDecl *D) {
     if (MD->getMethodFamily() == OMF_init && !MD->isOverriding())
       return true;
   }
-  for (const auto *Ext : D->visible_extensions()) {
+  for (const auto *Ext : D->known_extensions()) {
     for (const auto *MD : Ext->instance_methods()) {
       if (MD->getMethodFamily() == OMF_init && !MD->isOverriding())
         return true;
@@ -551,65 +524,24 @@ bool ObjCInterfaceDecl::inheritsDesignatedInitializers() const {
   llvm_unreachable("unexpected InheritedDesignatedInitializers value");
 }
 
-void ObjCInterfaceDecl::getDesignatedInitializers(
-    llvm::SmallVectorImpl<const ObjCMethodDecl *> &Methods) const {
-  // Check for a complete definition and recover if not so.
-  if (!isThisDeclarationADefinition())
-    return;
-  if (data().ExternallyCompleted)
-    LoadExternalDefinition();
-
-  const ObjCInterfaceDecl *IFace= findInterfaceWithDesignatedInitializers();
-  if (!IFace)
-    return;
-
-  for (const auto *MD : IFace->instance_methods())
-    if (MD->isThisDeclarationADesignatedInitializer())
-      Methods.push_back(MD);
-  for (const auto *Ext : IFace->visible_extensions()) {
-    for (const auto *MD : Ext->instance_methods())
-      if (MD->isThisDeclarationADesignatedInitializer())
-        Methods.push_back(MD);
-  }
-}
-
-bool ObjCInterfaceDecl::isDesignatedInitializer(Selector Sel,
-                                      const ObjCMethodDecl **InitMethod) const {
-  bool HasCompleteDef = isThisDeclarationADefinition();
-  // During deserialization the data record for the ObjCInterfaceDecl could
-  // be made invariant by reusing the canonical decl. Take this into account
-  // when checking for the complete definition.
-  if (!HasCompleteDef && getCanonicalDecl()->hasDefinition() &&
-      getCanonicalDecl()->getDefinition() == getDefinition())
-    HasCompleteDef = true;
-
-  // Check for a complete definition and recover if not so.
-  if (!HasCompleteDef)
+bool ObjCInterfaceDecl::lookupInDesignatedInitializerContainers(
+    ObjCContainerVisitor Visit) const {
+  // FIXME: Should make sure no callers ever do this.
+  if (!hasDefinition())
     return false;
 
   if (data().ExternallyCompleted)
     LoadExternalDefinition();
 
-  const ObjCInterfaceDecl *IFace= findInterfaceWithDesignatedInitializers();
+  const ObjCInterfaceDecl *IFace = findInterfaceWithDesignatedInitializers();
   if (!IFace)
     return false;
 
-  if (const ObjCMethodDecl *MD = IFace->getInstanceMethod(Sel)) {
-    if (MD->isThisDeclarationADesignatedInitializer()) {
-      if (InitMethod)
-        *InitMethod = MD;
+  if (Visit(IFace, nullptr) == ObjCLookupAction::Stop)
+    return true;
+  for (const auto *Ext : IFace->known_extensions())
+    if (Visit(Ext, Ext) == ObjCLookupAction::Stop)
       return true;
-    }
-  }
-  for (const auto *Ext : IFace->visible_extensions()) {
-    if (const ObjCMethodDecl *MD = Ext->getInstanceMethod(Sel)) {
-      if (MD->isThisDeclarationADesignatedInitializer()) {
-        if (InitMethod)
-          *InitMethod = MD;
-        return true;
-      }
-    }
-  }
   return false;
 }
 
@@ -642,30 +574,24 @@ void ObjCInterfaceDecl::mergeDuplicateDefinitionWithCommon(
 
 ObjCIvarDecl *ObjCInterfaceDecl::lookupInstanceVariable(IdentifierInfo *ID,
                                               ObjCInterfaceDecl *&clsDeclared) {
-  // FIXME: Should make sure no callers ever do this.
-  if (!hasDefinition())
-    return nullptr;
-
-  if (data().ExternallyCompleted)
-    LoadExternalDefinition();
-
-  ObjCInterfaceDecl* ClassDecl = this;
-  while (ClassDecl != nullptr) {
-    if (ObjCIvarDecl *I = ClassDecl->getIvarDecl(ID)) {
-      clsDeclared = ClassDecl;
-      return I;
-    }
-
-    for (const auto *Ext : ClassDecl->visible_extensions()) {
-      if (ObjCIvarDecl *I = Ext->getIvarDecl(ID)) {
-        clsDeclared = ClassDecl;
-        return I;
-      }
-    }
-
-    ClassDecl = ClassDecl->getSuperClass();
-  }
-  return nullptr;
+  ObjCIvarDecl *Ivar = nullptr;
+  const ObjCInterfaceDecl *ClassDecl = nullptr;
+  lookupInContainers(
+      [&](const ObjCContainerDecl *Container, const ObjCCategoryDecl *Cat) {
+        // Instance variables are declared in classes and class extensions,
+        // never in categories or protocols. The class is visited before its
+        // extensions.
+        if (!Cat)
+          ClassDecl = cast<ObjCInterfaceDecl>(Container);
+        else if (!Cat->IsClassExtension())
+          return ObjCLookupAction::SkipProtocols;
+        if ((Ivar = Container->getIvarDecl(ID))) {
+          clsDeclared = const_cast<ObjCInterfaceDecl *>(ClassDecl);
+          return ObjCLookupAction::Stop;
+        }
+        return ObjCLookupAction::SkipProtocols;
+      });
+  return Ivar;
 }
 
 /// lookupInheritedClass - This method returns ObjCInterfaceDecl * of the super
@@ -698,62 +624,74 @@ ObjCInterfaceDecl::lookupNestedProtocol(IdentifierInfo *Name) {
   return SuperClass ? SuperClass->lookupNestedProtocol(Name) : nullptr;
 }
 
-/// lookupMethod - This method returns an instance/class method by looking in
-/// the class, its categories, and its super classes (using a linear search).
-/// When argument category "C" is specified, any implicit method found
-/// in this category is ignored.
-ObjCMethodDecl *ObjCInterfaceDecl::lookupMethod(Selector Sel,
-                                                bool isInstance,
-                                                bool shallowCategoryLookup,
-                                                bool followSuper,
-                                                const ObjCCategoryDecl *C) const
-{
+bool ObjCInterfaceDecl::lookupInContainers(ObjCContainerVisitor Visit,
+                                           bool ShallowCategoryLookup,
+                                           bool FollowSuper) const {
   // FIXME: Should make sure no callers ever do this.
   if (!hasDefinition())
-    return nullptr;
-
-  const ObjCInterfaceDecl* ClassDecl = this;
-  ObjCMethodDecl *MethodDecl = nullptr;
+    return false;
 
   if (data().ExternallyCompleted)
     LoadExternalDefinition();
 
-  while (ClassDecl) {
+  SmallVector<const ObjCCategoryDecl *, 4> SearchedCategories;
+  for (const ObjCInterfaceDecl *ClassDecl = this; ClassDecl;
+       ClassDecl = FollowSuper ? ClassDecl->getSuperClass() : nullptr) {
     // 1. Look through primary class.
-    if ((MethodDecl = ClassDecl->getMethod(Sel, isInstance)))
-      return MethodDecl;
+    ObjCLookupAction ClassAction = Visit(ClassDecl, nullptr);
+    if (ClassAction == ObjCLookupAction::Stop)
+      return true;
 
     // 2. Didn't find one yet - now look through categories.
-    for (const auto *Cat : ClassDecl->visible_categories())
-      if ((MethodDecl = Cat->getMethod(Sel, isInstance)))
-        if (C != Cat || !MethodDecl->isImplicit())
-          return MethodDecl;
+    SearchedCategories.clear();
+    for (const auto *Cat : ClassDecl->known_categories()) {
+      if (Cat->isInvalidDecl())
+        continue;
+      ObjCLookupAction CatAction = Visit(Cat, Cat);
+      if (CatAction == ObjCLookupAction::Stop)
+        return true;
+      if (CatAction == ObjCLookupAction::Continue)
+        SearchedCategories.push_back(Cat);
+    }
 
     // 3. Didn't find one yet - look through primary class's protocols.
-    for (const auto *I : ClassDecl->protocols())
-      if ((MethodDecl = I->lookupMethod(Sel, isInstance)))
-        return MethodDecl;
+    if (ClassAction == ObjCLookupAction::Continue)
+      for (const auto *I : ClassDecl->protocols())
+        if (I->lookupInContainers(Visit))
+          return true;
 
     // 4. Didn't find one yet - now look through categories' protocols
-    if (!shallowCategoryLookup)
-      for (const auto *Cat : ClassDecl->visible_categories()) {
-        // Didn't find one yet - look through protocols.
-        const ObjCList<ObjCProtocolDecl> &Protocols =
-          Cat->getReferencedProtocols();
-        for (auto *Protocol : Protocols)
-          if ((MethodDecl = Protocol->lookupMethod(Sel, isInstance)))
-            if (C != Cat || !MethodDecl->isImplicit())
-              return MethodDecl;
-      }
-
-
-    if (!followSuper)
-      return nullptr;
-
-    // 5. Get to the super class (if any).
-    ClassDecl = ClassDecl->getSuperClass();
+    if (!ShallowCategoryLookup)
+      for (const auto *Cat : SearchedCategories)
+        for (const auto *Protocol : Cat->getReferencedProtocols())
+          if (Protocol->lookupInContainers(Visit, Cat))
+            return true;
   }
-  return nullptr;
+  return false;
+}
+
+/// lookupMethod - This method returns an instance/class method by looking in
+/// the class, its categories, and its super classes (using a linear search).
+/// When argument category "C" is specified, any implicit method found
+/// in this category is ignored.
+ObjCMethodDecl *
+ObjCInterfaceDecl::lookupMethod(Selector Sel, bool isInstance,
+                                bool shallowCategoryLookup, bool followSuper,
+                                const ObjCCategoryDecl *C) const {
+  ObjCMethodDecl *MethodDecl = nullptr;
+  lookupInContainers(
+      [&](const ObjCContainerDecl *Container, const ObjCCategoryDecl *Cat) {
+        if (!isSearchedByASTLookup(Container))
+          return ObjCLookupAction::SkipProtocols;
+        ObjCMethodDecl *MD = Container->getMethod(Sel, isInstance);
+        if (MD && (!Cat || C != Cat || !MD->isImplicit())) {
+          MethodDecl = MD;
+          return ObjCLookupAction::Stop;
+        }
+        return ObjCLookupAction::Continue;
+      },
+      shallowCategoryLookup, followSuper);
+  return MethodDecl;
 }
 
 // Will search "local" class/category implementations for a method decl.
@@ -913,18 +851,6 @@ bool ObjCMethodDecl::definedInNSObject(const ASTContext &Ctx) const {
   return false;
 }
 
-bool ObjCMethodDecl::isDesignatedInitializerForTheInterface(
-    const ObjCMethodDecl **InitMethod) const {
-  if (getMethodFamily() != OMF_init)
-    return false;
-  const DeclContext *DC = getDeclContext();
-  if (isa<ObjCProtocolDecl>(DC))
-    return false;
-  if (const ObjCInterfaceDecl *ID = getClassInterface())
-    return ID->isDesignatedInitializer(getSelector(), InitMethod);
-  return false;
-}
-
 bool ObjCMethodDecl::hasParamDestroyedInCallee() const {
   for (auto *param : parameters()) {
     if (param->isDestroyedInCallee())
@@ -1029,8 +955,7 @@ ObjCMethodDecl *ObjCMethodDecl::getNextRedeclarationImpl() {
   if (!Redecl && isRedeclaration()) {
     // This is the last redeclaration, go back to the first method.
     return cast<ObjCContainerDecl>(CtxD)->getMethod(getSelector(),
-                                                    isInstanceMethod(),
-                                                    /*AllowHidden=*/true);
+                                                    isInstanceMethod());
   }
 
   return Redecl ? Redecl : this;
@@ -1063,8 +988,7 @@ ObjCMethodDecl *ObjCMethodDecl::getCanonicalDecl() {
   if (isRedeclaration()) {
     // It is possible that we have not done deserializing the ObjCMethod yet.
     ObjCMethodDecl *MD =
-        cast<ObjCContainerDecl>(CtxD)->getMethod(Sel, isInstanceMethod(),
-                                                 /*AllowHidden=*/true);
+        cast<ObjCContainerDecl>(CtxD)->getMethod(Sel, isInstanceMethod());
     return MD ? MD : this;
   }
 
@@ -1291,10 +1215,8 @@ static void CollectOverriddenMethodsRecurse(const ObjCContainerDecl *Container,
     // Check whether we have a matching method at this category but only if we
     // are at the super class level.
     if (MovedToSuper)
-      if (ObjCMethodDecl *
-            Overridden = Container->getMethod(Method->getSelector(),
-                                              Method->isInstanceMethod(),
-                                              /*AllowHidden=*/true))
+      if (ObjCMethodDecl *Overridden = Container->getMethod(
+              Method->getSelector(), Method->isInstanceMethod()))
         if (Method != Overridden) {
           // We found an override at this category; there is no need to look
           // into its protocols.
@@ -1308,10 +1230,8 @@ static void CollectOverriddenMethodsRecurse(const ObjCContainerDecl *Container,
   }
 
   // Check whether we have a matching method at this level.
-  if (const ObjCMethodDecl *
-        Overridden = Container->getMethod(Method->getSelector(),
-                                          Method->isInstanceMethod(),
-                                          /*AllowHidden=*/true))
+  if (const ObjCMethodDecl *Overridden = Container->getMethod(
+          Method->getSelector(), Method->isInstanceMethod()))
     if (Method != Overridden) {
       // We found an override at this level; there is no need to look
       // into other protocols or categories.
@@ -1359,9 +1279,8 @@ static void collectOverriddenMethodsSlow(const ObjCMethodDecl *Method,
       return;
     // Start searching for overridden methods using the method from the
     // interface as starting point.
-    if (const ObjCMethodDecl *IFaceMeth = ID->getMethod(Method->getSelector(),
-                                                    Method->isInstanceMethod(),
-                                                    /*AllowHidden=*/true))
+    if (const ObjCMethodDecl *IFaceMeth =
+            ID->getMethod(Method->getSelector(), Method->isInstanceMethod()))
       Method = IFaceMeth;
     CollectOverriddenMethods(ID, Method, overridden);
 
@@ -1372,9 +1291,8 @@ static void collectOverriddenMethodsSlow(const ObjCMethodDecl *Method,
       return;
     // Start searching for overridden methods using the method from the
     // interface as starting point.
-    if (const ObjCMethodDecl *IFaceMeth = ID->getMethod(Method->getSelector(),
-                                                     Method->isInstanceMethod(),
-                                                     /*AllowHidden=*/true))
+    if (const ObjCMethodDecl *IFaceMeth =
+            ID->getMethod(Method->getSelector(), Method->isInstanceMethod()))
       Method = IFaceMeth;
     CollectOverriddenMethods(ID, Method, overridden);
 
@@ -1391,8 +1309,7 @@ void ObjCMethodDecl::getOverriddenMethods(
 
   if (Method->isRedeclaration()) {
     Method = cast<ObjCContainerDecl>(Method->getDeclContext())
-                 ->getMethod(Method->getSelector(), Method->isInstanceMethod(),
-                             /*AllowHidden=*/true);
+                 ->getMethod(Method->getSelector(), Method->isInstanceMethod());
   }
 
   if (Method->isOverriding()) {
@@ -1458,8 +1375,8 @@ ObjCMethodDecl::findPropertyDecl(bool CheckOverrides) const {
     }
     assert(ClassDecl && "Failed to find main class");
 
-    // If we have a class, check its visible extensions.
-    for (const auto *Ext : ClassDecl->visible_extensions()) {
+    // If we have a class, check its extensions.
+    for (const auto *Ext : ClassDecl->known_extensions()) {
       if (Ext == Container)
         continue;
       if (const auto *Found = findMatchingProperty(Ext))
@@ -1782,8 +1699,8 @@ ObjCCategoryDecl *ObjCInterfaceDecl::FindCategoryDeclaration(
   if (data().ExternallyCompleted)
     LoadExternalDefinition();
 
-  for (auto *Cat : visible_categories())
-    if (Cat->getIdentifier() == CategoryId)
+  for (auto *Cat : known_categories())
+    if (!Cat->isInvalidDecl() && Cat->getIdentifier() == CategoryId)
       return Cat;
 
   return nullptr;
@@ -1791,7 +1708,9 @@ ObjCCategoryDecl *ObjCInterfaceDecl::FindCategoryDeclaration(
 
 ObjCMethodDecl *
 ObjCInterfaceDecl::getCategoryInstanceMethod(Selector Sel) const {
-  for (const auto *Cat : visible_categories()) {
+  for (const auto *Cat : known_categories()) {
+    if (Cat->isInvalidDecl())
+      continue;
     if (ObjCCategoryImplDecl *Impl = Cat->getImplementation())
       if (ObjCMethodDecl *MD = Impl->getInstanceMethod(Sel))
         return MD;
@@ -1801,7 +1720,9 @@ ObjCInterfaceDecl::getCategoryInstanceMethod(Selector Sel) const {
 }
 
 ObjCMethodDecl *ObjCInterfaceDecl::getCategoryClassMethod(Selector Sel) const {
-  for (const auto *Cat : visible_categories()) {
+  for (const auto *Cat : known_categories()) {
+    if (Cat->isInvalidDecl())
+      continue;
     if (ObjCCategoryImplDecl *Impl = Cat->getImplementation())
       if (ObjCMethodDecl *MD = Impl->getClassMethod(Sel))
         return MD;
@@ -1816,40 +1737,31 @@ ObjCMethodDecl *ObjCInterfaceDecl::getCategoryClassMethod(Selector Sel) const {
 bool ObjCInterfaceDecl::ClassImplementsProtocol(ObjCProtocolDecl *lProto,
                                     bool lookupCategory,
                                     bool RHSIsQualifiedID) {
-  if (!hasDefinition())
-    return false;
-
-  ObjCInterfaceDecl *IDecl = this;
-  // 1st, look up the class.
-  for (auto *PI : IDecl->protocols()){
-    if (getASTContext().ProtocolCompatibleWithProtocol(lProto, PI))
-      return true;
-    // This is dubious and is added to be compatible with gcc.  In gcc, it is
-    // also allowed assigning a protocol-qualified 'id' type to a LHS object
-    // when protocol in qualified LHS is in list of protocols in the rhs 'id'
-    // object. This IMO, should be a bug.
-    // FIXME: Treat this as an extension, and flag this as an error when GCC
-    // extensions are not enabled.
-    if (RHSIsQualifiedID &&
-        getASTContext().ProtocolCompatibleWithProtocol(PI, lProto))
-      return true;
-  }
-
-  // 2nd, look up the category.
-  if (lookupCategory)
-    for (const auto *Cat : visible_categories()) {
-      for (auto *PI : Cat->protocols())
-        if (getASTContext().ProtocolCompatibleWithProtocol(lProto, PI))
-          return true;
-    }
-
-  // 3rd, look up the super class(s)
-  if (IDecl->getSuperClass())
-    return
-  IDecl->getSuperClass()->ClassImplementsProtocol(lProto, lookupCategory,
-                                                  RHSIsQualifiedID);
-
-  return false;
+  ASTContext &Context = getASTContext();
+  // Look through the protocols that the class, its superclasses and, if
+  // lookupCategory, their categories adopt.
+  return lookupInContainers(
+      [&](const ObjCContainerDecl *Container, const ObjCCategoryDecl *Cat) {
+        auto *PI = const_cast<ObjCProtocolDecl *>(
+            dyn_cast<ObjCProtocolDecl>(Container));
+        if (!PI)
+          return ObjCLookupAction::Continue;
+        if (Context.ProtocolCompatibleWithProtocol(lProto, PI))
+          return ObjCLookupAction::Stop;
+        // This is dubious and is added to be compatible with gcc.  In gcc, it
+        // is also allowed assigning a protocol-qualified 'id' type to a LHS
+        // object when protocol in qualified LHS is in list of protocols in the
+        // rhs 'id' object. This IMO, should be a bug.
+        // FIXME: Treat this as an extension, and flag this as an error when
+        // GCC extensions are not enabled.
+        if (!Cat && RHSIsQualifiedID &&
+            Context.ProtocolCompatibleWithProtocol(PI, lProto))
+          return ObjCLookupAction::Stop;
+        // ProtocolCompatibleWithProtocol() already looked through the
+        // protocols that this one inherits.
+        return ObjCLookupAction::SkipProtocols;
+      },
+      /*ShallowCategoryLookup=*/!lookupCategory);
 }
 
 //===----------------------------------------------------------------------===//
@@ -2020,25 +1932,31 @@ ObjCProtocolDecl *ObjCProtocolDecl::lookupProtocolNamed(IdentifierInfo *Name) {
   return nullptr;
 }
 
+bool ObjCProtocolDecl::lookupInContainers(
+    ObjCContainerVisitor Visit, const ObjCCategoryDecl *Category) const {
+  ObjCLookupAction Action = Visit(this, Category);
+  if (Action == ObjCLookupAction::Stop)
+    return true;
+  if (Action == ObjCLookupAction::Continue)
+    for (const auto *I : protocols())
+      if (I->lookupInContainers(Visit, Category))
+        return true;
+  return false;
+}
+
 // lookupMethod - Lookup a instance/class method in the protocol and protocols
 // it inherited.
 ObjCMethodDecl *ObjCProtocolDecl::lookupMethod(Selector Sel,
                                                bool isInstance) const {
   ObjCMethodDecl *MethodDecl = nullptr;
-
-  // If there is no definition or the definition is hidden, we don't find
-  // anything.
-  const ObjCProtocolDecl *Def = getDefinition();
-  if (!Def || !Def->getASTContext().isDeclVisible(Def))
-    return nullptr;
-
-  if ((MethodDecl = getMethod(Sel, isInstance)))
-    return MethodDecl;
-
-  for (const auto *I : protocols())
-    if ((MethodDecl = I->lookupMethod(Sel, isInstance)))
-      return MethodDecl;
-  return nullptr;
+  lookupInContainers(
+      [&](const ObjCContainerDecl *Container, const ObjCCategoryDecl *) {
+        if (!isSearchedByASTLookup(Container))
+          return ObjCLookupAction::SkipProtocols;
+        MethodDecl = Container->getMethod(Sel, isInstance);
+        return MethodDecl ? ObjCLookupAction::Stop : ObjCLookupAction::Continue;
+      });
+  return MethodDecl;
 }
 
 void ObjCProtocolDecl::allocateDefinitionData() {
