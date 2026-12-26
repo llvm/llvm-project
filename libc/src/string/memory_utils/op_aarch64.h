@@ -13,7 +13,7 @@
 #ifndef LLVM_LIBC_SRC_STRING_MEMORY_UTILS_OP_AARCH64_H
 #define LLVM_LIBC_SRC_STRING_MEMORY_UTILS_OP_AARCH64_H
 
-#include "src/__support/macros/attributes.h" // LIBC_INLINE
+#include "src/__support/macros/attributes.h" // LIBC_ALWAYS_INLINE, LIBC_INLINE
 #include "src/__support/macros/config.h"     // LIBC_NAMESPACE_DECL
 #include "src/__support/macros/is_defined.h"
 #include "src/__support/macros/properties/architectures.h"
@@ -154,8 +154,8 @@ template <size_t Size> struct Bcmp {
     return BcmpReturnType::zero();
   }
 
-  LIBC_INLINE static BcmpReturnType loop_and_tail(CPtr p1, CPtr p2,
-                                                  size_t count) {
+  LIBC_ALWAYS_INLINE static BcmpReturnType loop_and_tail(CPtr p1, CPtr p2,
+                                                         size_t count) {
     static_assert(Size > 1, "a loop of size 1 does not need tail");
     size_t offset = 0;
     do {
