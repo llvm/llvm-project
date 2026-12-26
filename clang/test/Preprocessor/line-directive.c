@@ -1,9 +1,5 @@
 // RUN: %clang_cc1 -std=c99 -fsyntax-only -verify -pedantic %s
-// RUN: not %clang_cc1 -E %s 2>&1 | grep 'blonk.c:98:2: error: ABC'
-// RUN: not %clang_cc1 -E %s 2>&1 | grep 'blonk.c:99:2: error: DEF'
-// RUN: not %clang_cc1 -E %s 2>&1 | grep 'line-directive.c:26:2: error: MAIN7'
-// RUN: not %clang_cc1 -E %s 2>&1 | grep 'enter-1:244:2: error: ENTER1'
-// RUN: not %clang_cc1 -E %s 2>&1 | grep 'main:250:2: error: MAIN2'
+// RUN: not %clang_cc1 -E %s -o /dev/null 2>&1 | FileCheck %s
 
 // expected-error@+1{{cannot pop empty include stack}}
 # 18 "" 2
@@ -148,3 +144,9 @@ int line_max_2[__LINE__ == 4294967295U ? 1 : -1];
 // expected-error@-1{{MAXLINE}}
 // CHECK-MAX: max.c:4294967295:2: error: MAXLINE
 // CHECK-MAX-NEXT: {{^}} 4294967295 | #error MAXLINE
+
+// CHECK: line-directive.c:26:2: error: MAIN7
+// CHECK: blonk.c:98:2: error: ABC
+// CHECK: blonk.c:99:2: error: DEF
+// CHECK: enter-1:244:2: error: ENTER1
+// CHECK: main:250:2: error: MAIN2

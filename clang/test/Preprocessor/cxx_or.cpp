@@ -1,7 +1,12 @@
-// RUN: %clang_cc1 -DA -DB -E %s | grep 'int a = 37 == 37'
-// RUN: %clang_cc1 -DA -E %s | grep 'int a = 37 == 37'
-// RUN: %clang_cc1 -DB -E %s | grep 'int a = 37 == 37'
-// RUN: %clang_cc1 -E %s | grep 'int a = 927 == 927'
+// RUN: %clang_cc1 -DA -DB -E %s | FileCheck --check-prefix=IF %s
+// RUN: %clang_cc1 -DA -E %s | FileCheck --check-prefix=IF %s
+// RUN: %clang_cc1 -DB -E %s | FileCheck --check-prefix=IF %s
+// RUN: %clang_cc1 -E %s | FileCheck --check-prefix=ELSE %s
+
+// IF: int a = 37 == 37
+
+// ELSE: int a = 927 == 927
+
 #if defined(A) or defined(B)
 #define X 37
 #else
