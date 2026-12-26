@@ -844,6 +844,30 @@ define <4 x i64> @uabd_v4i64_pr233087(<4 x i64> %a, <4 x i64> %b) {
   ret <4 x i64> %r
 }
 
+; Pushing the freeze through %cmp freezes %shift. Replacing %x with %fx
+; then merges %other into %shift. To form UABDL, %b and %cmp must use
+; the same frozen value of %shift.
+define <4 x i32> @uabd_4s_freeze_cse(ptr %p, <4 x i16> %n) #0 {
+; CHECK-LABEL: uabd_4s_freeze_cse:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ldr d1, [x0]
+; CHECK-NEXT:    ushl v0.4h, v1.4h, v0.4h
+; CHECK-NEXT:    uabdl v0.4s, v0.4h, v1.4h
+; CHECK-NEXT:    ret
+  %x = load <4 x i16>, ptr %p
+  %fx = freeze <4 x i16> %x
+  %shift = shl <4 x i16> %fx, %n
+  %other = shl <4 x i16> %x, %n
+  %cmp = icmp ult <4 x i16> %shift, %fx
+  %cond = freeze <4 x i1> %cmp
+  %a = zext <4 x i16> %fx to <4 x i32>
+  %b = zext <4 x i16> %other to <4 x i32>
+  %ab = sub <4 x i32> %a, %b
+  %ba = sub <4 x i32> %b, %a
+  %diff = select <4 x i1> %cond, <4 x i32> %ab, <4 x i32> %ba
+  ret <4 x i32> %diff
+}
+
 declare <8 x i8> @llvm.abs.v8i8(<8 x i8>, i1)
 declare <16 x i8> @llvm.abs.v16i8(<16 x i8>, i1)
 
