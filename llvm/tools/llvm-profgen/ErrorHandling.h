@@ -9,39 +9,87 @@
 #ifndef LLVM_TOOLS_LLVM_PROFGEN_ERRORHANDLING_H
 #define LLVM_TOOLS_LLVM_PROFGEN_ERRORHANDLING_H
 
+#include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/Twine.h"
-#include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
-#include "llvm/Support/ErrorOr.h"
+#include "llvm/Support/Format.h"
 #include "llvm/Support/WithColor.h"
+#include <string>
 #include <system_error>
 
 namespace llvm {
 
-inline void reportError(const Twine &Message, StringRef Whence = StringRef(),
-                        StringRef Hint = StringRef()) {
-  WithColor::error(errs(), "llvm-profgen");
-  if (!Whence.empty())
-    errs() << Whence.str() << ": ";
-  errs() << Message << "\n";
-  if (!Hint.empty())
-    WithColor::note() << Hint.str() << "\n";
+class ProfgenError : public ErrorInfo<ProfgenError> {
+public:
+  inline static char ID = 0;
+
+  ProfgenError(const Twine &Message, StringRef Whence = StringRef(),
+               StringRef Hint = StringRef())
+      : Message(Message.str()), Whence(Whence.str()), Hint(Hint.str()) {}
+
+  void log(raw_ostream &OS) const override {
+    if (!Whence.empty())
+      OS << Whence << ": ";
+    OS << Message;
+  }
+
+  void print() const {
+    WithColor::error(errs(), "llvm-profgen");
+    log(errs());
+    errs() << "\n";
+    if (!Hint.empty())
+      WithColor::note() << Hint << "\n";
+  }
+
+  std::error_code convertToErrorCode() const override {
+    return inconvertibleErrorCode();
+  }
+
+private:
+  std::string Message;
+  std::string Whence;
+  std::string Hint;
+};
+
+inline Error makeProfgenError(const Twine &Message,
+                              StringRef Whence = StringRef(),
+                              StringRef Hint = StringRef()) {
+  return make_error<ProfgenError>(Message, Whence, Hint);
+}
+
+inline Error makeProfgenError(std::error_code EC,
+                              StringRef Whence = StringRef()) {
+  return makeProfgenError(EC.message(), Whence);
+}
+
+inline Error makeProfgenError(Error E, StringRef Whence) {
+  return makeProfgenError(toString(std::move(E)), Whence);
+}
+
+inline void reportError(Error E) {
+  handleAllErrors(
+      std::move(E), [](const ProfgenError &PE) { PE.print(); },
+      [](const ErrorInfoBase &EIB) {
+        WithColor::error(errs(), "llvm-profgen") << EIB.message() << "\n";
+      });
 }
 
 [[noreturn]] inline void exitWithError(const Twine &Message,
                                        StringRef Whence = StringRef(),
                                        StringRef Hint = StringRef()) {
-  reportError(Message, Whence, Hint);
+  reportError(makeProfgenError(Message, Whence, Hint));
   ::exit(EXIT_FAILURE);
 }
 
 [[noreturn]] inline void exitWithError(std::error_code EC,
                                        StringRef Whence = StringRef()) {
-  exitWithError(EC.message(), Whence);
+  reportError(makeProfgenError(EC, Whence));
+  ::exit(EXIT_FAILURE);
 }
 
 [[noreturn]] inline void exitWithError(Error E, StringRef Whence) {
-  exitWithError(toString(std::move(E)), Whence);
+  reportError(makeProfgenError(std::move(E), Whence));
+  ::exit(EXIT_FAILURE);
 }
 
 template <typename T, typename... Ts>
