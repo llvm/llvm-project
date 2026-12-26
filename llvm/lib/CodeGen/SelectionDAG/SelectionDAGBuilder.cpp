@@ -6635,6 +6635,20 @@ bool SelectionDAGBuilder::EmitFuncArgumentDbgValue(
     // Create a DBG_VALUE for each decomposed value in ArgRegs to cover Reg
     auto splitMultiRegDbgValue =
         [&](ArrayRef<std::pair<Register, TypeSize>> SplitRegs) -> bool {
+      // For a dbg.declare, the registers hold pieces of the variable's
+      // address, not of the variable, so they can't be its fragments. Describe
+      // the variable with the address that the DAG puts together instead.
+      if (Kind != FuncArgumentDbgValueKind::Value) {
+        if (!N.getNode())
+          return false;
+
+        SDDbgValue *SDV =
+            DAG.getDbgValue(Variable, Expr, N.getNode(), N.getResNo(),
+                            /*IsIndirect=*/true, DL, SDNodeOrder);
+        DAG.AddDbgValue(SDV, /*isParameter=*/true);
+        return true;
+      }
+
       unsigned Offset = 0;
       for (const auto &[Reg, RegSizeInBits] : SplitRegs) {
         // FIXME: Scalable sizes are not supported in fragment expressions.
