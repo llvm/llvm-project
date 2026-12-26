@@ -2963,7 +2963,8 @@ public:
   std::optional<QualType>
   BuiltinVectorMath(CallExpr *TheCall,
                     EltwiseBuiltinArgTyRestriction ArgTyRestr =
-                        EltwiseBuiltinArgTyRestriction::None);
+                        EltwiseBuiltinArgTyRestriction::None,
+                    bool AllowSizeless = false);
   bool BuiltinVectorToScalarMath(CallExpr *TheCall);
 
   void checkLifetimeCaptureBy(FunctionDecl *FDecl, bool IsMemberFunction,
@@ -3196,7 +3197,8 @@ private:
   /// \param FPOnly restricts the arguments to floating-point types.
   bool BuiltinElementwiseMath(CallExpr *TheCall,
                               EltwiseBuiltinArgTyRestriction ArgTyRestr =
-                                  EltwiseBuiltinArgTyRestriction::None);
+                                  EltwiseBuiltinArgTyRestriction::None,
+                              bool AllowSizeless = false);
   bool PrepareBuiltinReduceMathOneArgCall(CallExpr *TheCall);
 
   bool BuiltinNonDeterministicValue(CallExpr *TheCall);

@@ -1799,6 +1799,8 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
           (Subtarget->hasSVE2p3() || (Subtarget->hasSME2p3()))) {
         setOperationAction(ISD::VECREDUCE_FMINIMUMNUM, VT, Custom);
         setOperationAction(ISD::VECREDUCE_FMAXIMUMNUM, VT, Custom);
+        setOperationAction(ISD::FMINIMUMNUM, VT, Custom);
+        setOperationAction(ISD::FMAXIMUMNUM, VT, Custom);
       }
       setOperationAction(ISD::VECREDUCE_FMUL, VT, Custom);
       setOperationAction(ISD::VECTOR_SPLICE_LEFT, VT, Custom);
@@ -9143,6 +9145,10 @@ SDValue AArch64TargetLowering::LowerOperation(SDValue Op,
   case ISD::AND:
   case ISD::SUB:
     return LowerToScalableOp(Op, DAG);
+  case ISD::FMAXIMUMNUM:
+    return LowerToPredicatedOp(Op, DAG, AArch64ISD::FMAXINM_PRED);
+  case ISD::FMINIMUMNUM:
+    return LowerToPredicatedOp(Op, DAG, AArch64ISD::FMININM_PRED);
   case ISD::FMAXIMUM:
     return LowerToPredicatedOp(Op, DAG, AArch64ISD::FMAX_PRED);
   case ISD::STRICT_FMAXIMUM:
@@ -26171,6 +26177,9 @@ static SDValue performIntrinsicCombine(SDNode *N,
   case Intrinsic::aarch64_sve_fmaxnm_u:
     return DAG.getNode(AArch64ISD::FMAXNM_PRED, SDLoc(N), N->getValueType(0),
                        N->getOperand(1), N->getOperand(2), N->getOperand(3));
+  case Intrinsic::aarch64_sve_fmaxinm_u:
+    return DAG.getNode(AArch64ISD::FMAXINM_PRED, SDLoc(N), N->getValueType(0),
+                       N->getOperand(1), N->getOperand(2), N->getOperand(3));
   case Intrinsic::aarch64_sve_fmla_u:
     return DAG.getNode(AArch64ISD::FMA_PRED, SDLoc(N), N->getValueType(0),
                        N->getOperand(1), N->getOperand(3), N->getOperand(4),
@@ -26180,6 +26189,9 @@ static SDValue performIntrinsicCombine(SDNode *N,
                        N->getOperand(1), N->getOperand(2), N->getOperand(3));
   case Intrinsic::aarch64_sve_fminnm_u:
     return DAG.getNode(AArch64ISD::FMINNM_PRED, SDLoc(N), N->getValueType(0),
+                       N->getOperand(1), N->getOperand(2), N->getOperand(3));
+  case Intrinsic::aarch64_sve_fmininm_u:
+    return DAG.getNode(AArch64ISD::FMININM_PRED, SDLoc(N), N->getValueType(0),
                        N->getOperand(1), N->getOperand(2), N->getOperand(3));
   case Intrinsic::aarch64_sve_fmul_u:
     return DAG.getNode(AArch64ISD::FMUL_PRED, SDLoc(N), N->getValueType(0),
