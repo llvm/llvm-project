@@ -120,6 +120,11 @@ void DwarfCFIException::beginBasicBlockSection(const MachineBasicBlock &MBB) {
 
   Asm->OutStreamer->emitCFIStartProc(/*IsSimple=*/false);
 
+  // Emit CFI overriding the CIE return column, if specified by the
+  // MachineFunction.
+  if (auto RetCol = MBB.getParent()->getCFIReturnColumn())
+    Asm->OutStreamer->emitCFIReturnColumn(*RetCol);
+
   // Indicate personality routine, if any.
   if (!shouldEmitPersonality)
     return;

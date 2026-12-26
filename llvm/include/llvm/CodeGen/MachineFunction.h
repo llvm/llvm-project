@@ -232,6 +232,9 @@ class LLVM_ABI MachineFunction {
   /// by debug and exception handling consumers.
   std::vector<MCCFIInstruction> FrameInstructions;
 
+  /// Optionally overide the return column in the DWARF CIE.
+  std::optional<unsigned> CFIReturnColumn;
+
   /// List of basic blocks immediately following calls to _setjmp. Used to
   /// construct a table of valid longjmp targets for Windows Control Flow Guard.
   std::vector<MCSymbol *> LongjmpTargets;
@@ -1122,6 +1125,12 @@ public:
   const std::vector<MCCFIInstruction> &getFrameInstructions() const {
     return FrameInstructions;
   }
+
+  /// Get the overridden return column in the DWARF CIE, if specified.
+  std::optional<unsigned> getCFIReturnColumn() const { return CFIReturnColumn; }
+
+  /// Override the default return address column in the DWARF CIE.
+  void setCFIReturnColumn(unsigned Column) { CFIReturnColumn = Column; }
 
   [[nodiscard]] unsigned addFrameInst(const MCCFIInstruction &Inst);
 
