@@ -573,6 +573,11 @@ private:
         continue;
       if (!SwitchOuterLoop->contains(IncomingBB))
         continue;
+      // Threading redirects the terminator of IncomingBB to a clone of the next
+      // block. An indirectbr cannot be redirected: it jumps to the address of
+      // the original block.
+      if (isa<IndirectBrInst>(IncomingBB->getTerminator()))
+        continue;
 
       Value *IncomingValue = Phi->getIncomingValueForBlock(IncomingBB);
       // We found the determinator. This is the start of our path.
@@ -662,6 +667,11 @@ private:
       });
       return Res;
     }
+
+    // See getPathsFromStateDefMap(): a block that ends in an indirectbr cannot
+    // be on a path.
+    if (isa<IndirectBrInst>(BB->getTerminator()))
+      return Res;
 
     Visited.insert(BB);
     if (++NumVisited > Opts.dfa_max_num_visited_paths)
