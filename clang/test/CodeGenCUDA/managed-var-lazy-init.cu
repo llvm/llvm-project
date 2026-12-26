@@ -122,8 +122,7 @@ __device__ __host__ int load_g() { return g; }
 // DEV-DAG: ![[G:[0-9]+]] = !{ptr addrspace(1) @g, !"managed", i32 1}
 // DEV-DAG: ![[U:[0-9]+]] = !{ptr addrspace(1) @unused_g, !"managed", i32 1}
 
-// HIP keeps the old behavior: the module constructor is emitted with the
-// default priority and no lazy initializer is generated.
+// HIP keeps the old behavior: no lazy initializer is generated.
 // HIP: @llvm.global_ctors = appending global [1 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @__hip_module_ctor, ptr null }]
 // HIP-DAG: __hipRegisterManagedVar({{.*}}, ptr @g, ptr @g.managed
 // HIP-NOT: __cuda_init_managed_rt

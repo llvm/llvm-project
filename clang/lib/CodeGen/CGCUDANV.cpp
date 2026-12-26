@@ -757,7 +757,7 @@ llvm::Function *CGNVCUDARuntime::makeRegisterGlobalsFn() {
   for (auto &&Info : DeviceVars) {
     llvm::GlobalVariable *Var = Info.Var;
     assert((!Var->isDeclaration() || Info.Flags.isManaged()) &&
-           "External variables should not show up here, except HIP managed "
+           "External variables should not show up here, except managed "
            "variables");
     llvm::Constant *VarName = makeConstantString(getDeviceSideName(Info.D));
     switch (Info.Flags.getKind()) {
