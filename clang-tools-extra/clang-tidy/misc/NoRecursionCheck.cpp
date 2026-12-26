@@ -65,7 +65,10 @@ static CallStackTy pathfindSomeCycle(ArrayRef<CallGraphNode *> SCC) {
 static const Decl *getDefinitionOrDecl(const CallGraphNode *Node) {
   if (const FunctionDecl *Definition = Node->getDefinition())
     return Definition;
-  return Node->getDecl();
+  const Decl *Declaration = Node->getDecl();
+  assert((isa<FunctionDecl, ObjCMethodDecl, BlockDecl>(Declaration)) &&
+         "Unexpected declaration in the call graph");
+  return Declaration;
 }
 
 void NoRecursionCheck::registerMatchers(MatchFinder *Finder) {
