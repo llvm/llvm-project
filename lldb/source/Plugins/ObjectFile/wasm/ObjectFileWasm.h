@@ -117,6 +117,12 @@ public:
   bool SetLoadAddress(lldb_private::Target &target, lldb::addr_t value,
                       bool value_is_offset) override;
 
+  /// The Code section is at file address 0, so its range overlaps the linear
+  /// memory addresses of the data segments. Resolve against the sections that
+  /// live in linear memory only.
+  bool ResolveDataFileAddress(lldb::addr_t file_addr,
+                              lldb_private::Address &so_addr) override;
+
   /// A global has no bytes in the module to read, so serve its initial value
   /// when there is no process to ask for the current one.
   size_t ReadSectionData(Section *section, lldb::offset_t section_offset,
