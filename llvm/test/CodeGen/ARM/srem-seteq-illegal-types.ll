@@ -114,88 +114,82 @@ define i1 @test_srem_odd(i29 %X) nounwind {
 define i1 @test_srem_even(i4 %X) nounwind {
 ; ARM5-LABEL: test_srem_even:
 ; ARM5:       @ %bb.0:
-; ARM5-NEXT:    lsl r1, r0, #28
-; ARM5-NEXT:    asr r1, r1, #28
-; ARM5-NEXT:    add r1, r1, r1, lsl #1
-; ARM5-NEXT:    lsr r2, r1, #4
-; ARM5-NEXT:    add r1, r2, r1, lsr #31
-; ARM5-NEXT:    add r1, r1, r1, lsl #1
-; ARM5-NEXT:    sub r0, r0, r1, lsl #1
-; ARM5-NEXT:    and r0, r0, #15
-; ARM5-NEXT:    sub r0, r0, #1
-; ARM5-NEXT:    clz r0, r0
-; ARM5-NEXT:    lsr r0, r0, #5
+; ARM5-NEXT:    mov r1, #11
+; ARM5-NEXT:    mul r2, r0, r1
+; ARM5-NEXT:    add r0, r2, #5
+; ARM5-NEXT:    and r1, r0, #14
+; ARM5-NEXT:    lsr r1, r1, #1
+; ARM5-NEXT:    orr r0, r1, r0, lsl #3
+; ARM5-NEXT:    and r1, r0, #15
+; ARM5-NEXT:    mov r0, #0
+; ARM5-NEXT:    cmp r1, #2
+; ARM5-NEXT:    movlo r0, #1
 ; ARM5-NEXT:    bx lr
 ;
 ; ARM6-LABEL: test_srem_even:
 ; ARM6:       @ %bb.0:
-; ARM6-NEXT:    lsl r1, r0, #28
-; ARM6-NEXT:    asr r1, r1, #28
-; ARM6-NEXT:    add r1, r1, r1, lsl #1
-; ARM6-NEXT:    lsr r2, r1, #4
-; ARM6-NEXT:    add r1, r2, r1, lsr #31
-; ARM6-NEXT:    add r1, r1, r1, lsl #1
-; ARM6-NEXT:    sub r0, r0, r1, lsl #1
-; ARM6-NEXT:    and r0, r0, #15
-; ARM6-NEXT:    sub r0, r0, #1
-; ARM6-NEXT:    clz r0, r0
-; ARM6-NEXT:    lsr r0, r0, #5
+; ARM6-NEXT:    mov r1, #11
+; ARM6-NEXT:    mul r0, r0, r1
+; ARM6-NEXT:    add r0, r0, #5
+; ARM6-NEXT:    and r1, r0, #14
+; ARM6-NEXT:    lsr r1, r1, #1
+; ARM6-NEXT:    orr r0, r1, r0, lsl #3
+; ARM6-NEXT:    and r1, r0, #15
+; ARM6-NEXT:    mov r0, #0
+; ARM6-NEXT:    cmp r1, #2
+; ARM6-NEXT:    movlo r0, #1
 ; ARM6-NEXT:    bx lr
 ;
 ; ARM7-LABEL: test_srem_even:
 ; ARM7:       @ %bb.0:
-; ARM7-NEXT:    sbfx r1, r0, #0, #4
-; ARM7-NEXT:    add r1, r1, r1, lsl #1
-; ARM7-NEXT:    lsr r2, r1, #4
-; ARM7-NEXT:    add r1, r2, r1, lsr #31
-; ARM7-NEXT:    add r1, r1, r1, lsl #1
-; ARM7-NEXT:    sub r0, r0, r1, lsl #1
-; ARM7-NEXT:    and r0, r0, #15
-; ARM7-NEXT:    sub r0, r0, #1
-; ARM7-NEXT:    clz r0, r0
-; ARM7-NEXT:    lsr r0, r0, #5
+; ARM7-NEXT:    mov r1, #11
+; ARM7-NEXT:    mul r0, r0, r1
+; ARM7-NEXT:    add r0, r0, #5
+; ARM7-NEXT:    ubfx r1, r0, #1, #3
+; ARM7-NEXT:    orr r0, r1, r0, lsl #3
+; ARM7-NEXT:    and r1, r0, #15
+; ARM7-NEXT:    mov r0, #0
+; ARM7-NEXT:    cmp r1, #2
+; ARM7-NEXT:    movwlo r0, #1
 ; ARM7-NEXT:    bx lr
 ;
 ; ARM8-LABEL: test_srem_even:
 ; ARM8:       @ %bb.0:
-; ARM8-NEXT:    sbfx r1, r0, #0, #4
-; ARM8-NEXT:    add r1, r1, r1, lsl #1
-; ARM8-NEXT:    lsr r2, r1, #4
-; ARM8-NEXT:    add r1, r2, r1, lsr #31
-; ARM8-NEXT:    add r1, r1, r1, lsl #1
-; ARM8-NEXT:    sub r0, r0, r1, lsl #1
-; ARM8-NEXT:    and r0, r0, #15
-; ARM8-NEXT:    sub r0, r0, #1
-; ARM8-NEXT:    clz r0, r0
-; ARM8-NEXT:    lsr r0, r0, #5
+; ARM8-NEXT:    mov r1, #11
+; ARM8-NEXT:    mul r0, r0, r1
+; ARM8-NEXT:    add r0, r0, #5
+; ARM8-NEXT:    ubfx r1, r0, #1, #3
+; ARM8-NEXT:    orr r0, r1, r0, lsl #3
+; ARM8-NEXT:    and r1, r0, #15
+; ARM8-NEXT:    mov r0, #0
+; ARM8-NEXT:    cmp r1, #2
+; ARM8-NEXT:    movwlo r0, #1
 ; ARM8-NEXT:    bx lr
 ;
 ; NEON7-LABEL: test_srem_even:
 ; NEON7:       @ %bb.0:
-; NEON7-NEXT:    sbfx r1, r0, #0, #4
-; NEON7-NEXT:    add r1, r1, r1, lsl #1
-; NEON7-NEXT:    lsr r2, r1, #4
-; NEON7-NEXT:    add r1, r2, r1, lsr #31
-; NEON7-NEXT:    add r1, r1, r1, lsl #1
-; NEON7-NEXT:    sub r0, r0, r1, lsl #1
-; NEON7-NEXT:    and r0, r0, #15
-; NEON7-NEXT:    sub r0, r0, #1
-; NEON7-NEXT:    clz r0, r0
-; NEON7-NEXT:    lsr r0, r0, #5
+; NEON7-NEXT:    mov r1, #11
+; NEON7-NEXT:    mul r0, r0, r1
+; NEON7-NEXT:    add r0, r0, #5
+; NEON7-NEXT:    ubfx r1, r0, #1, #3
+; NEON7-NEXT:    orr r0, r1, r0, lsl #3
+; NEON7-NEXT:    and r1, r0, #15
+; NEON7-NEXT:    mov r0, #0
+; NEON7-NEXT:    cmp r1, #2
+; NEON7-NEXT:    movwlo r0, #1
 ; NEON7-NEXT:    bx lr
 ;
 ; NEON8-LABEL: test_srem_even:
 ; NEON8:       @ %bb.0:
-; NEON8-NEXT:    sbfx r1, r0, #0, #4
-; NEON8-NEXT:    add r1, r1, r1, lsl #1
-; NEON8-NEXT:    lsr r2, r1, #4
-; NEON8-NEXT:    add r1, r2, r1, lsr #31
-; NEON8-NEXT:    add r1, r1, r1, lsl #1
-; NEON8-NEXT:    sub r0, r0, r1, lsl #1
-; NEON8-NEXT:    and r0, r0, #15
-; NEON8-NEXT:    sub r0, r0, #1
-; NEON8-NEXT:    clz r0, r0
-; NEON8-NEXT:    lsr r0, r0, #5
+; NEON8-NEXT:    mov r1, #11
+; NEON8-NEXT:    mul r0, r0, r1
+; NEON8-NEXT:    add r0, r0, #5
+; NEON8-NEXT:    ubfx r1, r0, #1, #3
+; NEON8-NEXT:    orr r0, r1, r0, lsl #3
+; NEON8-NEXT:    and r1, r0, #15
+; NEON8-NEXT:    mov r0, #0
+; NEON8-NEXT:    cmp r1, #2
+; NEON8-NEXT:    movwlo r0, #1
 ; NEON8-NEXT:    bx lr
   %srem = srem i4 %X, 6
   %cmp = icmp eq i4 %srem, 1
@@ -272,385 +266,459 @@ define i1 @test_srem_pow2_setne(i6 %X) nounwind {
 define <3 x i1> @test_srem_vec(<3 x i33> %X) nounwind {
 ; ARM5-LABEL: test_srem_vec:
 ; ARM5:       @ %bb.0:
-; ARM5-NEXT:    push {r4, r5, r6, lr}
-; ARM5-NEXT:    and r1, r1, #1
-; ARM5-NEXT:    mov r5, r3
-; ARM5-NEXT:    rsb r1, r1, #0
-; ARM5-NEXT:    mov r6, r2
-; ARM5-NEXT:    mov r2, #9
-; ARM5-NEXT:    mov r3, #0
-; ARM5-NEXT:    bl __moddi3
-; ARM5-NEXT:    eor r0, r0, #3
-; ARM5-NEXT:    mov r2, #9
-; ARM5-NEXT:    orrs r4, r0, r1
-; ARM5-NEXT:    and r0, r5, #1
-; ARM5-NEXT:    rsb r1, r0, #0
-; ARM5-NEXT:    mov r0, r6
-; ARM5-NEXT:    mov r3, #0
-; ARM5-NEXT:    movne r4, #1
-; ARM5-NEXT:    bl __moddi3
-; ARM5-NEXT:    mov r2, #1
-; ARM5-NEXT:    bic r1, r2, r1
-; ARM5-NEXT:    mvn r2, #2
-; ARM5-NEXT:    eor r0, r0, r2
-; ARM5-NEXT:    orrs r5, r0, r1
-; ARM5-NEXT:    ldr r0, [sp, #20]
-; ARM5-NEXT:    mvn r2, #8
-; ARM5-NEXT:    mvn r3, #0
+; ARM5-NEXT:    push {r4, r5, r6, r7, r8, lr}
+; ARM5-NEXT:    ldr r12, .LCPI3_0
+; ARM5-NEXT:    subs r0, r0, #3
+; ARM5-NEXT:    sbc r1, r1, #0
+; ARM5-NEXT:    ldr r8, .LCPI3_1
+; ARM5-NEXT:    umull lr, r4, r0, r12
+; ARM5-NEXT:    add r0, r4, r1
+; ARM5-NEXT:    subs r4, r8, lr
 ; ARM5-NEXT:    and r0, r0, #1
-; ARM5-NEXT:    movne r5, #1
-; ARM5-NEXT:    rsb r1, r0, #0
-; ARM5-NEXT:    ldr r0, [sp, #16]
-; ARM5-NEXT:    bl __moddi3
-; ARM5-NEXT:    eor r0, r0, #3
-; ARM5-NEXT:    orrs r2, r0, r1
-; ARM5-NEXT:    mov r0, r4
-; ARM5-NEXT:    movne r2, #1
-; ARM5-NEXT:    mov r1, r5
-; ARM5-NEXT:    pop {r4, r5, r6, pc}
+; ARM5-NEXT:    ldr r4, [sp, #24]
+; ARM5-NEXT:    rscs r0, r0, #0
+; ARM5-NEXT:    ldr lr, [sp, #28]
+; ARM5-NEXT:    mov r0, #0
+; ARM5-NEXT:    mov r1, #0
+; ARM5-NEXT:    movlo r0, #1
+; ARM5-NEXT:    subs r4, r4, #3
+; ARM5-NEXT:    sbc r5, lr, #0
+; ARM5-NEXT:    umull r6, r7, r4, r12
+; ARM5-NEXT:    mov r12, #0
+; ARM5-NEXT:    add r7, r7, r5
+; ARM5-NEXT:    subs r6, r8, r6
+; ARM5-NEXT:    and r7, r7, #1
+; ARM5-NEXT:    mvn r6, #2
+; ARM5-NEXT:    rscs r7, r7, #0
+; ARM5-NEXT:    ldr r7, .LCPI3_2
+; ARM5-NEXT:    movlo r12, #1
+; ARM5-NEXT:    subs r2, r2, r6
+; ARM5-NEXT:    sbc r3, r3, #1
+; ARM5-NEXT:    umull r6, r5, r2, r7
+; ARM5-NEXT:    add r2, r5, r2
+; ARM5-NEXT:    add r2, r2, r3
+; ARM5-NEXT:    subs r3, r8, r6
+; ARM5-NEXT:    and r2, r2, #1
+; ARM5-NEXT:    rscs r2, r2, #0
+; ARM5-NEXT:    movlo r1, #1
+; ARM5-NEXT:    mov r2, r12
+; ARM5-NEXT:    pop {r4, r5, r6, r7, r8, pc}
+; ARM5-NEXT:    .p2align 2
+; ARM5-NEXT:  @ %bb.1:
+; ARM5-NEXT:  .LCPI3_0:
+; ARM5-NEXT:    .long 954437177 @ 0x38e38e39
+; ARM5-NEXT:  .LCPI3_1:
+; ARM5-NEXT:    .long 477218588 @ 0x1c71c71c
+; ARM5-NEXT:  .LCPI3_2:
+; ARM5-NEXT:    .long 3340530119 @ 0xc71c71c7
 ;
 ; ARM6-LABEL: test_srem_vec:
 ; ARM6:       @ %bb.0:
-; ARM6-NEXT:    push {r4, r5, r6, lr}
-; ARM6-NEXT:    and r1, r1, #1
-; ARM6-NEXT:    mov r5, r3
-; ARM6-NEXT:    rsb r1, r1, #0
-; ARM6-NEXT:    mov r6, r2
-; ARM6-NEXT:    mov r2, #9
-; ARM6-NEXT:    mov r3, #0
-; ARM6-NEXT:    bl __moddi3
-; ARM6-NEXT:    eor r0, r0, #3
-; ARM6-NEXT:    mov r2, #9
-; ARM6-NEXT:    orrs r4, r0, r1
-; ARM6-NEXT:    and r0, r5, #1
-; ARM6-NEXT:    rsb r1, r0, #0
-; ARM6-NEXT:    mov r0, r6
-; ARM6-NEXT:    mov r3, #0
-; ARM6-NEXT:    movne r4, #1
-; ARM6-NEXT:    bl __moddi3
-; ARM6-NEXT:    mov r2, #1
-; ARM6-NEXT:    bic r1, r2, r1
-; ARM6-NEXT:    mvn r2, #2
-; ARM6-NEXT:    eor r0, r0, r2
-; ARM6-NEXT:    orrs r5, r0, r1
-; ARM6-NEXT:    ldr r0, [sp, #20]
-; ARM6-NEXT:    mvn r2, #8
-; ARM6-NEXT:    mvn r3, #0
+; ARM6-NEXT:    push {r4, r5, r6, r7, r11, lr}
+; ARM6-NEXT:    ldr r12, .LCPI3_0
+; ARM6-NEXT:    subs r0, r0, #3
+; ARM6-NEXT:    sbc r1, r1, #0
+; ARM6-NEXT:    ldr r7, .LCPI3_1
+; ARM6-NEXT:    umull lr, r0, r0, r12
+; ARM6-NEXT:    add r0, r0, r1
+; ARM6-NEXT:    subs r4, r7, lr
 ; ARM6-NEXT:    and r0, r0, #1
-; ARM6-NEXT:    movne r5, #1
-; ARM6-NEXT:    rsb r1, r0, #0
-; ARM6-NEXT:    ldr r0, [sp, #16]
-; ARM6-NEXT:    bl __moddi3
-; ARM6-NEXT:    eor r0, r0, #3
-; ARM6-NEXT:    orrs r2, r0, r1
-; ARM6-NEXT:    mov r0, r4
-; ARM6-NEXT:    movne r2, #1
-; ARM6-NEXT:    mov r1, r5
-; ARM6-NEXT:    pop {r4, r5, r6, pc}
+; ARM6-NEXT:    ldr r4, [sp, #24]
+; ARM6-NEXT:    rscs r0, r0, #0
+; ARM6-NEXT:    ldr lr, [sp, #28]
+; ARM6-NEXT:    mov r0, #0
+; ARM6-NEXT:    mov r1, #0
+; ARM6-NEXT:    movlo r0, #1
+; ARM6-NEXT:    subs r4, r4, #3
+; ARM6-NEXT:    sbc r5, lr, #0
+; ARM6-NEXT:    umull r4, r6, r4, r12
+; ARM6-NEXT:    mov r12, #0
+; ARM6-NEXT:    add r6, r6, r5
+; ARM6-NEXT:    subs r5, r7, r4
+; ARM6-NEXT:    and r6, r6, #1
+; ARM6-NEXT:    mvn r5, #2
+; ARM6-NEXT:    rscs r6, r6, #0
+; ARM6-NEXT:    ldr r6, .LCPI3_2
+; ARM6-NEXT:    movlo r12, #1
+; ARM6-NEXT:    subs r2, r2, r5
+; ARM6-NEXT:    sbc r3, r3, #1
+; ARM6-NEXT:    umull r6, r5, r2, r6
+; ARM6-NEXT:    add r2, r5, r2
+; ARM6-NEXT:    add r2, r2, r3
+; ARM6-NEXT:    subs r3, r7, r6
+; ARM6-NEXT:    and r2, r2, #1
+; ARM6-NEXT:    rscs r2, r2, #0
+; ARM6-NEXT:    movlo r1, #1
+; ARM6-NEXT:    mov r2, r12
+; ARM6-NEXT:    pop {r4, r5, r6, r7, r11, pc}
+; ARM6-NEXT:    .p2align 2
+; ARM6-NEXT:  @ %bb.1:
+; ARM6-NEXT:  .LCPI3_0:
+; ARM6-NEXT:    .long 954437177 @ 0x38e38e39
+; ARM6-NEXT:  .LCPI3_1:
+; ARM6-NEXT:    .long 477218588 @ 0x1c71c71c
+; ARM6-NEXT:  .LCPI3_2:
+; ARM6-NEXT:    .long 3340530119 @ 0xc71c71c7
 ;
 ; ARM7-LABEL: test_srem_vec:
 ; ARM7:       @ %bb.0:
-; ARM7-NEXT:    push {r4, r5, r6, r7, r11, lr}
-; ARM7-NEXT:    vpush {d8, d9}
-; ARM7-NEXT:    and r1, r1, #1
-; ARM7-NEXT:    mov r4, r3
-; ARM7-NEXT:    rsb r1, r1, #0
-; ARM7-NEXT:    mov r5, r2
-; ARM7-NEXT:    mov r2, #9
-; ARM7-NEXT:    mov r3, #0
-; ARM7-NEXT:    bl __moddi3
-; ARM7-NEXT:    mov r6, r0
-; ARM7-NEXT:    and r0, r4, #1
-; ARM7-NEXT:    mov r7, r1
-; ARM7-NEXT:    rsb r1, r0, #0
-; ARM7-NEXT:    mov r0, r5
-; ARM7-NEXT:    mov r2, #9
-; ARM7-NEXT:    mov r3, #0
-; ARM7-NEXT:    bl __moddi3
-; ARM7-NEXT:    vmov.32 d9[0], r0
-; ARM7-NEXT:    ldr r0, [sp, #44]
-; ARM7-NEXT:    ldr r2, [sp, #40]
-; ARM7-NEXT:    mov r4, r1
-; ARM7-NEXT:    and r0, r0, #1
-; ARM7-NEXT:    mvn r3, #0
-; ARM7-NEXT:    rsb r1, r0, #0
-; ARM7-NEXT:    vmov.32 d8[0], r6
-; ARM7-NEXT:    mov r0, r2
-; ARM7-NEXT:    mvn r2, #8
-; ARM7-NEXT:    bl __moddi3
+; ARM7-NEXT:    push {r4, r5, r6, lr}
 ; ARM7-NEXT:    vmov.32 d16[0], r0
 ; ARM7-NEXT:    adr r0, .LCPI3_0
-; ARM7-NEXT:    vmov.32 d8[1], r7
-; ARM7-NEXT:    vmov.32 d9[1], r4
-; ARM7-NEXT:    vld1.64 {d18, d19}, [r0:128]
-; ARM7-NEXT:    adr r0, .LCPI3_1
-; ARM7-NEXT:    vand q11, q4, q9
+; ARM7-NEXT:    movw lr, #36409
+; ARM7-NEXT:    add r4, sp, #20
+; ARM7-NEXT:    vmov.32 d17[0], r2
+; ARM7-NEXT:    movt lr, #14563
 ; ARM7-NEXT:    vmov.32 d16[1], r1
-; ARM7-NEXT:    vld1.64 {d20, d21}, [r0:128]
-; ARM7-NEXT:    adr r0, .LCPI3_2
-; ARM7-NEXT:    vand q8, q8, q9
+; ARM7-NEXT:    vmov.32 d17[1], r3
+; ARM7-NEXT:    add r3, sp, #16
 ; ARM7-NEXT:    vld1.64 {d18, d19}, [r0:128]
-; ARM7-NEXT:    vceq.i32 q10, q11, q10
-; ARM7-NEXT:    vceq.i32 q8, q8, q9
-; ARM7-NEXT:    vrev64.32 q9, q10
-; ARM7-NEXT:    vrev64.32 q11, q8
-; ARM7-NEXT:    vand q9, q10, q9
-; ARM7-NEXT:    vand q8, q8, q11
-; ARM7-NEXT:    vmvn q9, q9
-; ARM7-NEXT:    vmvn q8, q8
-; ARM7-NEXT:    vmovn.i64 d18, q9
-; ARM7-NEXT:    vmovn.i64 d19, q8
-; ARM7-NEXT:    vmovn.i32 d16, q9
+; ARM7-NEXT:    vsub.i64 q8, q8, q9
+; ARM7-NEXT:    vmov r0, r1, d16
+; ARM7-NEXT:    vmov r2, r12, d17
+; ARM7-NEXT:    vld1.32 {d16[0]}, [r3:32]
+; ARM7-NEXT:    vld1.32 {d16[1]}, [r4:32]
+; ARM7-NEXT:    adr r4, .LCPI3_1
+; ARM7-NEXT:    vld1.64 {d18, d19}, [r4:128]
+; ARM7-NEXT:    vsub.i64 q8, q8, q9
+; ARM7-NEXT:    umull r0, r3, r0, lr
+; ARM7-NEXT:    mla r1, r1, lr, r3
+; ARM7-NEXT:    movw r3, #29127
+; ARM7-NEXT:    movt r3, #50972
+; ARM7-NEXT:    umull r4, r5, r2, r3
+; ARM7-NEXT:    add r2, r5, r2
+; ARM7-NEXT:    vmov r5, r6, d16
+; ARM7-NEXT:    mla r2, r12, r3, r2
+; ARM7-NEXT:    vmov.32 d16[0], r0
+; ARM7-NEXT:    vmov.32 d17[0], r4
+; ARM7-NEXT:    mov r4, #0
+; ARM7-NEXT:    vmov.32 d16[1], r1
+; ARM7-NEXT:    vmov.32 d17[1], r2
+; ARM7-NEXT:    adr r2, .LCPI3_2
+; ARM7-NEXT:    vld1.64 {d18, d19}, [r2:128]
+; ARM7-NEXT:    vand q8, q8, q9
+; ARM7-NEXT:    umull r0, r3, r5, lr
+; ARM7-NEXT:    movw r5, #50972
+; ARM7-NEXT:    movt r5, #7281
+; ARM7-NEXT:    mla r1, r6, lr, r3
+; ARM7-NEXT:    vmov.32 d20[0], r0
+; ARM7-NEXT:    vmov r0, r2, d16
+; ARM7-NEXT:    vmov.32 d20[1], r1
+; ARM7-NEXT:    vmov r1, r3, d17
+; ARM7-NEXT:    vand q8, q10, q9
+; ARM7-NEXT:    vmov r6, r12, d16
+; ARM7-NEXT:    subs r0, r5, r0
+; ARM7-NEXT:    rscs r0, r2, #0
+; ARM7-NEXT:    mov r0, #0
+; ARM7-NEXT:    movwlo r0, #1
+; ARM7-NEXT:    cmp r0, #0
+; ARM7-NEXT:    mvnne r0, #0
+; ARM7-NEXT:    subs r1, r5, r1
+; ARM7-NEXT:    rscs r1, r3, #0
+; ARM7-NEXT:    vmov.32 d16[0], r0
+; ARM7-NEXT:    mov r1, #0
+; ARM7-NEXT:    movwlo r1, #1
+; ARM7-NEXT:    subs r2, r5, r6
+; ARM7-NEXT:    rscs r2, r12, #0
+; ARM7-NEXT:    movwlo r4, #1
+; ARM7-NEXT:    cmp r4, #0
+; ARM7-NEXT:    mvnne r4, #0
+; ARM7-NEXT:    cmp r1, #0
+; ARM7-NEXT:    vmov.32 d17[0], r4
+; ARM7-NEXT:    mvnne r1, #0
+; ARM7-NEXT:    vmov.32 d16[1], r1
+; ARM7-NEXT:    vmovn.i32 d16, q8
 ; ARM7-NEXT:    vmov.u16 r0, d16[0]
 ; ARM7-NEXT:    vmov.u16 r1, d16[1]
 ; ARM7-NEXT:    vmov.u16 r2, d16[2]
-; ARM7-NEXT:    vpop {d8, d9}
-; ARM7-NEXT:    pop {r4, r5, r6, r7, r11, pc}
+; ARM7-NEXT:    pop {r4, r5, r6, pc}
 ; ARM7-NEXT:    .p2align 4
 ; ARM7-NEXT:  @ %bb.1:
 ; ARM7-NEXT:  .LCPI3_0:
-; ARM7-NEXT:    .long 4294967295 @ 0xffffffff
-; ARM7-NEXT:    .long 1 @ 0x1
-; ARM7-NEXT:    .long 4294967295 @ 0xffffffff
-; ARM7-NEXT:    .long 1 @ 0x1
-; ARM7-NEXT:  .LCPI3_1:
 ; ARM7-NEXT:    .long 3 @ 0x3
 ; ARM7-NEXT:    .long 0 @ 0x0
 ; ARM7-NEXT:    .long 4294967293 @ 0xfffffffd
 ; ARM7-NEXT:    .long 1 @ 0x1
-; ARM7-NEXT:  .LCPI3_2:
+; ARM7-NEXT:  .LCPI3_1:
 ; ARM7-NEXT:    .long 3 @ 0x3
 ; ARM7-NEXT:    .long 0 @ 0x0
-; ARM7-NEXT:    .long 0 @ 0x0
-; ARM7-NEXT:    .long 0 @ 0x0
+; ARM7-NEXT:    .zero 4
+; ARM7-NEXT:    .zero 4
+; ARM7-NEXT:  .LCPI3_2:
+; ARM7-NEXT:    .long 4294967295 @ 0xffffffff
+; ARM7-NEXT:    .long 1 @ 0x1
+; ARM7-NEXT:    .long 4294967295 @ 0xffffffff
+; ARM7-NEXT:    .long 1 @ 0x1
 ;
 ; ARM8-LABEL: test_srem_vec:
 ; ARM8:       @ %bb.0:
-; ARM8-NEXT:    push {r4, r5, r6, r7, r11, lr}
-; ARM8-NEXT:    vpush {d8, d9}
-; ARM8-NEXT:    and r1, r1, #1
-; ARM8-NEXT:    mov r4, r3
-; ARM8-NEXT:    rsb r1, r1, #0
-; ARM8-NEXT:    mov r5, r2
-; ARM8-NEXT:    mov r2, #9
-; ARM8-NEXT:    mov r3, #0
-; ARM8-NEXT:    bl __moddi3
-; ARM8-NEXT:    mov r6, r0
-; ARM8-NEXT:    and r0, r4, #1
-; ARM8-NEXT:    mov r7, r1
-; ARM8-NEXT:    rsb r1, r0, #0
-; ARM8-NEXT:    mov r0, r5
-; ARM8-NEXT:    mov r2, #9
-; ARM8-NEXT:    mov r3, #0
-; ARM8-NEXT:    bl __moddi3
-; ARM8-NEXT:    vmov.32 d9[0], r0
-; ARM8-NEXT:    ldr r0, [sp, #44]
-; ARM8-NEXT:    ldr r2, [sp, #40]
-; ARM8-NEXT:    mov r4, r1
-; ARM8-NEXT:    and r0, r0, #1
-; ARM8-NEXT:    mvn r3, #0
-; ARM8-NEXT:    rsb r1, r0, #0
-; ARM8-NEXT:    vmov.32 d8[0], r6
-; ARM8-NEXT:    mov r0, r2
-; ARM8-NEXT:    mvn r2, #8
-; ARM8-NEXT:    bl __moddi3
+; ARM8-NEXT:    push {r4, r5, r6, lr}
 ; ARM8-NEXT:    vmov.32 d16[0], r0
 ; ARM8-NEXT:    adr r0, .LCPI3_0
-; ARM8-NEXT:    vmov.32 d8[1], r7
-; ARM8-NEXT:    vmov.32 d9[1], r4
-; ARM8-NEXT:    vld1.64 {d18, d19}, [r0:128]
-; ARM8-NEXT:    adr r0, .LCPI3_1
-; ARM8-NEXT:    vand q11, q4, q9
+; ARM8-NEXT:    movw lr, #36409
+; ARM8-NEXT:    add r4, sp, #20
+; ARM8-NEXT:    vmov.32 d17[0], r2
+; ARM8-NEXT:    movt lr, #14563
 ; ARM8-NEXT:    vmov.32 d16[1], r1
-; ARM8-NEXT:    vld1.64 {d20, d21}, [r0:128]
-; ARM8-NEXT:    adr r0, .LCPI3_2
-; ARM8-NEXT:    vand q8, q8, q9
+; ARM8-NEXT:    vmov.32 d17[1], r3
+; ARM8-NEXT:    add r3, sp, #16
 ; ARM8-NEXT:    vld1.64 {d18, d19}, [r0:128]
-; ARM8-NEXT:    vceq.i32 q10, q11, q10
-; ARM8-NEXT:    vceq.i32 q8, q8, q9
-; ARM8-NEXT:    vrev64.32 q9, q10
-; ARM8-NEXT:    vrev64.32 q11, q8
-; ARM8-NEXT:    vand q9, q10, q9
-; ARM8-NEXT:    vand q8, q8, q11
-; ARM8-NEXT:    vmvn q9, q9
-; ARM8-NEXT:    vmvn q8, q8
-; ARM8-NEXT:    vmovn.i64 d18, q9
-; ARM8-NEXT:    vmovn.i64 d19, q8
-; ARM8-NEXT:    vmovn.i32 d16, q9
+; ARM8-NEXT:    vsub.i64 q8, q8, q9
+; ARM8-NEXT:    vmov r0, r1, d16
+; ARM8-NEXT:    vmov r2, r12, d17
+; ARM8-NEXT:    vld1.32 {d16[0]}, [r3:32]
+; ARM8-NEXT:    vld1.32 {d16[1]}, [r4:32]
+; ARM8-NEXT:    adr r4, .LCPI3_1
+; ARM8-NEXT:    vld1.64 {d18, d19}, [r4:128]
+; ARM8-NEXT:    vsub.i64 q8, q8, q9
+; ARM8-NEXT:    umull r0, r3, r0, lr
+; ARM8-NEXT:    mla r1, r1, lr, r3
+; ARM8-NEXT:    movw r3, #29127
+; ARM8-NEXT:    movt r3, #50972
+; ARM8-NEXT:    umull r4, r5, r2, r3
+; ARM8-NEXT:    add r2, r5, r2
+; ARM8-NEXT:    vmov r5, r6, d16
+; ARM8-NEXT:    mla r2, r12, r3, r2
+; ARM8-NEXT:    vmov.32 d16[0], r0
+; ARM8-NEXT:    vmov.32 d17[0], r4
+; ARM8-NEXT:    mov r4, #0
+; ARM8-NEXT:    vmov.32 d16[1], r1
+; ARM8-NEXT:    vmov.32 d17[1], r2
+; ARM8-NEXT:    adr r2, .LCPI3_2
+; ARM8-NEXT:    vld1.64 {d18, d19}, [r2:128]
+; ARM8-NEXT:    vand q8, q8, q9
+; ARM8-NEXT:    umull r0, r3, r5, lr
+; ARM8-NEXT:    movw r5, #50972
+; ARM8-NEXT:    movt r5, #7281
+; ARM8-NEXT:    mla r1, r6, lr, r3
+; ARM8-NEXT:    vmov.32 d20[0], r0
+; ARM8-NEXT:    vmov r0, r2, d16
+; ARM8-NEXT:    vmov.32 d20[1], r1
+; ARM8-NEXT:    vmov r1, r3, d17
+; ARM8-NEXT:    vand q8, q10, q9
+; ARM8-NEXT:    vmov r6, r12, d16
+; ARM8-NEXT:    subs r0, r5, r0
+; ARM8-NEXT:    rscs r0, r2, #0
+; ARM8-NEXT:    mov r0, #0
+; ARM8-NEXT:    movwlo r0, #1
+; ARM8-NEXT:    cmp r0, #0
+; ARM8-NEXT:    mvnne r0, #0
+; ARM8-NEXT:    subs r1, r5, r1
+; ARM8-NEXT:    rscs r1, r3, #0
+; ARM8-NEXT:    vmov.32 d16[0], r0
+; ARM8-NEXT:    mov r1, #0
+; ARM8-NEXT:    movwlo r1, #1
+; ARM8-NEXT:    subs r2, r5, r6
+; ARM8-NEXT:    rscs r2, r12, #0
+; ARM8-NEXT:    movwlo r4, #1
+; ARM8-NEXT:    cmp r4, #0
+; ARM8-NEXT:    mvnne r4, #0
+; ARM8-NEXT:    cmp r1, #0
+; ARM8-NEXT:    vmov.32 d17[0], r4
+; ARM8-NEXT:    mvnne r1, #0
+; ARM8-NEXT:    vmov.32 d16[1], r1
+; ARM8-NEXT:    vmovn.i32 d16, q8
 ; ARM8-NEXT:    vmov.u16 r0, d16[0]
 ; ARM8-NEXT:    vmov.u16 r1, d16[1]
 ; ARM8-NEXT:    vmov.u16 r2, d16[2]
-; ARM8-NEXT:    vpop {d8, d9}
-; ARM8-NEXT:    pop {r4, r5, r6, r7, r11, pc}
+; ARM8-NEXT:    pop {r4, r5, r6, pc}
 ; ARM8-NEXT:    .p2align 4
 ; ARM8-NEXT:  @ %bb.1:
 ; ARM8-NEXT:  .LCPI3_0:
-; ARM8-NEXT:    .long 4294967295 @ 0xffffffff
-; ARM8-NEXT:    .long 1 @ 0x1
-; ARM8-NEXT:    .long 4294967295 @ 0xffffffff
-; ARM8-NEXT:    .long 1 @ 0x1
-; ARM8-NEXT:  .LCPI3_1:
 ; ARM8-NEXT:    .long 3 @ 0x3
 ; ARM8-NEXT:    .long 0 @ 0x0
 ; ARM8-NEXT:    .long 4294967293 @ 0xfffffffd
 ; ARM8-NEXT:    .long 1 @ 0x1
-; ARM8-NEXT:  .LCPI3_2:
+; ARM8-NEXT:  .LCPI3_1:
 ; ARM8-NEXT:    .long 3 @ 0x3
 ; ARM8-NEXT:    .long 0 @ 0x0
-; ARM8-NEXT:    .long 0 @ 0x0
-; ARM8-NEXT:    .long 0 @ 0x0
+; ARM8-NEXT:    .zero 4
+; ARM8-NEXT:    .zero 4
+; ARM8-NEXT:  .LCPI3_2:
+; ARM8-NEXT:    .long 4294967295 @ 0xffffffff
+; ARM8-NEXT:    .long 1 @ 0x1
+; ARM8-NEXT:    .long 4294967295 @ 0xffffffff
+; ARM8-NEXT:    .long 1 @ 0x1
 ;
 ; NEON7-LABEL: test_srem_vec:
 ; NEON7:       @ %bb.0:
-; NEON7-NEXT:    push {r4, r5, r6, r7, r11, lr}
-; NEON7-NEXT:    vpush {d8, d9}
-; NEON7-NEXT:    and r1, r1, #1
-; NEON7-NEXT:    mov r4, r3
-; NEON7-NEXT:    rsb r1, r1, #0
-; NEON7-NEXT:    mov r5, r2
-; NEON7-NEXT:    mov r2, #9
-; NEON7-NEXT:    mov r3, #0
-; NEON7-NEXT:    bl __moddi3
-; NEON7-NEXT:    mov r6, r0
-; NEON7-NEXT:    and r0, r4, #1
-; NEON7-NEXT:    mov r7, r1
-; NEON7-NEXT:    rsb r1, r0, #0
-; NEON7-NEXT:    mov r0, r5
-; NEON7-NEXT:    mov r2, #9
-; NEON7-NEXT:    mov r3, #0
-; NEON7-NEXT:    bl __moddi3
-; NEON7-NEXT:    vmov.32 d9[0], r0
-; NEON7-NEXT:    ldr r0, [sp, #44]
-; NEON7-NEXT:    ldr r2, [sp, #40]
-; NEON7-NEXT:    mov r4, r1
-; NEON7-NEXT:    and r0, r0, #1
-; NEON7-NEXT:    mvn r3, #0
-; NEON7-NEXT:    rsb r1, r0, #0
-; NEON7-NEXT:    vmov.32 d8[0], r6
-; NEON7-NEXT:    mov r0, r2
-; NEON7-NEXT:    mvn r2, #8
-; NEON7-NEXT:    bl __moddi3
+; NEON7-NEXT:    push {r4, r5, r6, lr}
 ; NEON7-NEXT:    vmov.32 d16[0], r0
 ; NEON7-NEXT:    adr r0, .LCPI3_0
-; NEON7-NEXT:    vmov.32 d8[1], r7
-; NEON7-NEXT:    vmov.32 d9[1], r4
-; NEON7-NEXT:    vld1.64 {d18, d19}, [r0:128]
-; NEON7-NEXT:    adr r0, .LCPI3_1
-; NEON7-NEXT:    vand q11, q4, q9
+; NEON7-NEXT:    movw lr, #36409
+; NEON7-NEXT:    add r4, sp, #20
+; NEON7-NEXT:    vmov.32 d17[0], r2
+; NEON7-NEXT:    movt lr, #14563
 ; NEON7-NEXT:    vmov.32 d16[1], r1
-; NEON7-NEXT:    vld1.64 {d20, d21}, [r0:128]
-; NEON7-NEXT:    adr r0, .LCPI3_2
-; NEON7-NEXT:    vand q8, q8, q9
+; NEON7-NEXT:    vmov.32 d17[1], r3
+; NEON7-NEXT:    add r3, sp, #16
 ; NEON7-NEXT:    vld1.64 {d18, d19}, [r0:128]
-; NEON7-NEXT:    vceq.i32 q10, q11, q10
-; NEON7-NEXT:    vceq.i32 q8, q8, q9
-; NEON7-NEXT:    vrev64.32 q9, q10
-; NEON7-NEXT:    vrev64.32 q11, q8
-; NEON7-NEXT:    vand q9, q10, q9
-; NEON7-NEXT:    vand q8, q8, q11
-; NEON7-NEXT:    vmvn q9, q9
-; NEON7-NEXT:    vmvn q8, q8
-; NEON7-NEXT:    vmovn.i64 d18, q9
-; NEON7-NEXT:    vmovn.i64 d19, q8
-; NEON7-NEXT:    vmovn.i32 d16, q9
+; NEON7-NEXT:    vsub.i64 q8, q8, q9
+; NEON7-NEXT:    vmov r0, r1, d16
+; NEON7-NEXT:    vmov r2, r12, d17
+; NEON7-NEXT:    vld1.32 {d16[0]}, [r3:32]
+; NEON7-NEXT:    vld1.32 {d16[1]}, [r4:32]
+; NEON7-NEXT:    adr r4, .LCPI3_1
+; NEON7-NEXT:    vld1.64 {d18, d19}, [r4:128]
+; NEON7-NEXT:    vsub.i64 q8, q8, q9
+; NEON7-NEXT:    umull r0, r3, r0, lr
+; NEON7-NEXT:    mla r1, r1, lr, r3
+; NEON7-NEXT:    movw r3, #29127
+; NEON7-NEXT:    movt r3, #50972
+; NEON7-NEXT:    umull r4, r5, r2, r3
+; NEON7-NEXT:    add r2, r5, r2
+; NEON7-NEXT:    vmov r5, r6, d16
+; NEON7-NEXT:    mla r2, r12, r3, r2
+; NEON7-NEXT:    vmov.32 d16[0], r0
+; NEON7-NEXT:    vmov.32 d17[0], r4
+; NEON7-NEXT:    mov r4, #0
+; NEON7-NEXT:    vmov.32 d16[1], r1
+; NEON7-NEXT:    vmov.32 d17[1], r2
+; NEON7-NEXT:    adr r2, .LCPI3_2
+; NEON7-NEXT:    vld1.64 {d18, d19}, [r2:128]
+; NEON7-NEXT:    vand q8, q8, q9
+; NEON7-NEXT:    umull r0, r3, r5, lr
+; NEON7-NEXT:    movw r5, #50972
+; NEON7-NEXT:    movt r5, #7281
+; NEON7-NEXT:    mla r1, r6, lr, r3
+; NEON7-NEXT:    vmov.32 d20[0], r0
+; NEON7-NEXT:    vmov r0, r2, d16
+; NEON7-NEXT:    vmov.32 d20[1], r1
+; NEON7-NEXT:    vmov r1, r3, d17
+; NEON7-NEXT:    vand q8, q10, q9
+; NEON7-NEXT:    vmov r6, r12, d16
+; NEON7-NEXT:    subs r0, r5, r0
+; NEON7-NEXT:    rscs r0, r2, #0
+; NEON7-NEXT:    mov r0, #0
+; NEON7-NEXT:    movwlo r0, #1
+; NEON7-NEXT:    cmp r0, #0
+; NEON7-NEXT:    mvnne r0, #0
+; NEON7-NEXT:    subs r1, r5, r1
+; NEON7-NEXT:    rscs r1, r3, #0
+; NEON7-NEXT:    vmov.32 d16[0], r0
+; NEON7-NEXT:    mov r1, #0
+; NEON7-NEXT:    movwlo r1, #1
+; NEON7-NEXT:    subs r2, r5, r6
+; NEON7-NEXT:    rscs r2, r12, #0
+; NEON7-NEXT:    movwlo r4, #1
+; NEON7-NEXT:    cmp r4, #0
+; NEON7-NEXT:    mvnne r4, #0
+; NEON7-NEXT:    cmp r1, #0
+; NEON7-NEXT:    vmov.32 d17[0], r4
+; NEON7-NEXT:    mvnne r1, #0
+; NEON7-NEXT:    vmov.32 d16[1], r1
+; NEON7-NEXT:    vmovn.i32 d16, q8
 ; NEON7-NEXT:    vmov.u16 r0, d16[0]
 ; NEON7-NEXT:    vmov.u16 r1, d16[1]
 ; NEON7-NEXT:    vmov.u16 r2, d16[2]
-; NEON7-NEXT:    vpop {d8, d9}
-; NEON7-NEXT:    pop {r4, r5, r6, r7, r11, pc}
+; NEON7-NEXT:    pop {r4, r5, r6, pc}
 ; NEON7-NEXT:    .p2align 4
 ; NEON7-NEXT:  @ %bb.1:
 ; NEON7-NEXT:  .LCPI3_0:
-; NEON7-NEXT:    .long 4294967295 @ 0xffffffff
-; NEON7-NEXT:    .long 1 @ 0x1
-; NEON7-NEXT:    .long 4294967295 @ 0xffffffff
-; NEON7-NEXT:    .long 1 @ 0x1
-; NEON7-NEXT:  .LCPI3_1:
 ; NEON7-NEXT:    .long 3 @ 0x3
 ; NEON7-NEXT:    .long 0 @ 0x0
 ; NEON7-NEXT:    .long 4294967293 @ 0xfffffffd
 ; NEON7-NEXT:    .long 1 @ 0x1
-; NEON7-NEXT:  .LCPI3_2:
+; NEON7-NEXT:  .LCPI3_1:
 ; NEON7-NEXT:    .long 3 @ 0x3
 ; NEON7-NEXT:    .long 0 @ 0x0
-; NEON7-NEXT:    .long 0 @ 0x0
-; NEON7-NEXT:    .long 0 @ 0x0
+; NEON7-NEXT:    .zero 4
+; NEON7-NEXT:    .zero 4
+; NEON7-NEXT:  .LCPI3_2:
+; NEON7-NEXT:    .long 4294967295 @ 0xffffffff
+; NEON7-NEXT:    .long 1 @ 0x1
+; NEON7-NEXT:    .long 4294967295 @ 0xffffffff
+; NEON7-NEXT:    .long 1 @ 0x1
 ;
 ; NEON8-LABEL: test_srem_vec:
 ; NEON8:       @ %bb.0:
-; NEON8-NEXT:    push {r4, r5, r6, r7, r11, lr}
-; NEON8-NEXT:    vpush {d8, d9}
-; NEON8-NEXT:    and r1, r1, #1
-; NEON8-NEXT:    mov r4, r3
-; NEON8-NEXT:    rsb r1, r1, #0
-; NEON8-NEXT:    mov r5, r2
-; NEON8-NEXT:    mov r2, #9
-; NEON8-NEXT:    mov r3, #0
-; NEON8-NEXT:    bl __moddi3
-; NEON8-NEXT:    mov r6, r0
-; NEON8-NEXT:    and r0, r4, #1
-; NEON8-NEXT:    mov r7, r1
-; NEON8-NEXT:    rsb r1, r0, #0
-; NEON8-NEXT:    mov r0, r5
-; NEON8-NEXT:    mov r2, #9
-; NEON8-NEXT:    mov r3, #0
-; NEON8-NEXT:    bl __moddi3
-; NEON8-NEXT:    vmov.32 d9[0], r0
-; NEON8-NEXT:    ldr r0, [sp, #44]
-; NEON8-NEXT:    ldr r2, [sp, #40]
-; NEON8-NEXT:    mov r4, r1
-; NEON8-NEXT:    and r0, r0, #1
-; NEON8-NEXT:    mvn r3, #0
-; NEON8-NEXT:    rsb r1, r0, #0
-; NEON8-NEXT:    vmov.32 d8[0], r6
-; NEON8-NEXT:    mov r0, r2
-; NEON8-NEXT:    mvn r2, #8
-; NEON8-NEXT:    bl __moddi3
+; NEON8-NEXT:    push {r4, r5, r6, lr}
 ; NEON8-NEXT:    vmov.32 d16[0], r0
 ; NEON8-NEXT:    adr r0, .LCPI3_0
-; NEON8-NEXT:    vmov.32 d8[1], r7
-; NEON8-NEXT:    vmov.32 d9[1], r4
-; NEON8-NEXT:    vld1.64 {d18, d19}, [r0:128]
-; NEON8-NEXT:    adr r0, .LCPI3_1
-; NEON8-NEXT:    vand q11, q4, q9
+; NEON8-NEXT:    movw lr, #36409
+; NEON8-NEXT:    add r4, sp, #20
+; NEON8-NEXT:    vmov.32 d17[0], r2
+; NEON8-NEXT:    movt lr, #14563
 ; NEON8-NEXT:    vmov.32 d16[1], r1
-; NEON8-NEXT:    vld1.64 {d20, d21}, [r0:128]
-; NEON8-NEXT:    adr r0, .LCPI3_2
-; NEON8-NEXT:    vand q8, q8, q9
+; NEON8-NEXT:    vmov.32 d17[1], r3
+; NEON8-NEXT:    add r3, sp, #16
 ; NEON8-NEXT:    vld1.64 {d18, d19}, [r0:128]
-; NEON8-NEXT:    vceq.i32 q10, q11, q10
-; NEON8-NEXT:    vceq.i32 q8, q8, q9
-; NEON8-NEXT:    vrev64.32 q9, q10
-; NEON8-NEXT:    vrev64.32 q11, q8
-; NEON8-NEXT:    vand q9, q10, q9
-; NEON8-NEXT:    vand q8, q8, q11
-; NEON8-NEXT:    vmvn q9, q9
-; NEON8-NEXT:    vmvn q8, q8
-; NEON8-NEXT:    vmovn.i64 d18, q9
-; NEON8-NEXT:    vmovn.i64 d19, q8
-; NEON8-NEXT:    vmovn.i32 d16, q9
+; NEON8-NEXT:    vsub.i64 q8, q8, q9
+; NEON8-NEXT:    vmov r0, r1, d16
+; NEON8-NEXT:    vmov r2, r12, d17
+; NEON8-NEXT:    vld1.32 {d16[0]}, [r3:32]
+; NEON8-NEXT:    vld1.32 {d16[1]}, [r4:32]
+; NEON8-NEXT:    adr r4, .LCPI3_1
+; NEON8-NEXT:    vld1.64 {d18, d19}, [r4:128]
+; NEON8-NEXT:    vsub.i64 q8, q8, q9
+; NEON8-NEXT:    umull r0, r3, r0, lr
+; NEON8-NEXT:    mla r1, r1, lr, r3
+; NEON8-NEXT:    movw r3, #29127
+; NEON8-NEXT:    movt r3, #50972
+; NEON8-NEXT:    umull r4, r5, r2, r3
+; NEON8-NEXT:    add r2, r5, r2
+; NEON8-NEXT:    vmov r5, r6, d16
+; NEON8-NEXT:    mla r2, r12, r3, r2
+; NEON8-NEXT:    vmov.32 d16[0], r0
+; NEON8-NEXT:    vmov.32 d17[0], r4
+; NEON8-NEXT:    mov r4, #0
+; NEON8-NEXT:    vmov.32 d16[1], r1
+; NEON8-NEXT:    vmov.32 d17[1], r2
+; NEON8-NEXT:    adr r2, .LCPI3_2
+; NEON8-NEXT:    vld1.64 {d18, d19}, [r2:128]
+; NEON8-NEXT:    vand q8, q8, q9
+; NEON8-NEXT:    umull r0, r3, r5, lr
+; NEON8-NEXT:    movw r5, #50972
+; NEON8-NEXT:    movt r5, #7281
+; NEON8-NEXT:    mla r1, r6, lr, r3
+; NEON8-NEXT:    vmov.32 d20[0], r0
+; NEON8-NEXT:    vmov r0, r2, d16
+; NEON8-NEXT:    vmov.32 d20[1], r1
+; NEON8-NEXT:    vmov r1, r3, d17
+; NEON8-NEXT:    vand q8, q10, q9
+; NEON8-NEXT:    vmov r6, r12, d16
+; NEON8-NEXT:    subs r0, r5, r0
+; NEON8-NEXT:    rscs r0, r2, #0
+; NEON8-NEXT:    mov r0, #0
+; NEON8-NEXT:    movwlo r0, #1
+; NEON8-NEXT:    cmp r0, #0
+; NEON8-NEXT:    mvnne r0, #0
+; NEON8-NEXT:    subs r1, r5, r1
+; NEON8-NEXT:    rscs r1, r3, #0
+; NEON8-NEXT:    vmov.32 d16[0], r0
+; NEON8-NEXT:    mov r1, #0
+; NEON8-NEXT:    movwlo r1, #1
+; NEON8-NEXT:    subs r2, r5, r6
+; NEON8-NEXT:    rscs r2, r12, #0
+; NEON8-NEXT:    movwlo r4, #1
+; NEON8-NEXT:    cmp r4, #0
+; NEON8-NEXT:    mvnne r4, #0
+; NEON8-NEXT:    cmp r1, #0
+; NEON8-NEXT:    vmov.32 d17[0], r4
+; NEON8-NEXT:    mvnne r1, #0
+; NEON8-NEXT:    vmov.32 d16[1], r1
+; NEON8-NEXT:    vmovn.i32 d16, q8
 ; NEON8-NEXT:    vmov.u16 r0, d16[0]
 ; NEON8-NEXT:    vmov.u16 r1, d16[1]
 ; NEON8-NEXT:    vmov.u16 r2, d16[2]
-; NEON8-NEXT:    vpop {d8, d9}
-; NEON8-NEXT:    pop {r4, r5, r6, r7, r11, pc}
+; NEON8-NEXT:    pop {r4, r5, r6, pc}
 ; NEON8-NEXT:    .p2align 4
 ; NEON8-NEXT:  @ %bb.1:
 ; NEON8-NEXT:  .LCPI3_0:
-; NEON8-NEXT:    .long 4294967295 @ 0xffffffff
-; NEON8-NEXT:    .long 1 @ 0x1
-; NEON8-NEXT:    .long 4294967295 @ 0xffffffff
-; NEON8-NEXT:    .long 1 @ 0x1
-; NEON8-NEXT:  .LCPI3_1:
 ; NEON8-NEXT:    .long 3 @ 0x3
 ; NEON8-NEXT:    .long 0 @ 0x0
 ; NEON8-NEXT:    .long 4294967293 @ 0xfffffffd
 ; NEON8-NEXT:    .long 1 @ 0x1
-; NEON8-NEXT:  .LCPI3_2:
+; NEON8-NEXT:  .LCPI3_1:
 ; NEON8-NEXT:    .long 3 @ 0x3
 ; NEON8-NEXT:    .long 0 @ 0x0
-; NEON8-NEXT:    .long 0 @ 0x0
-; NEON8-NEXT:    .long 0 @ 0x0
+; NEON8-NEXT:    .zero 4
+; NEON8-NEXT:    .zero 4
+; NEON8-NEXT:  .LCPI3_2:
+; NEON8-NEXT:    .long 4294967295 @ 0xffffffff
+; NEON8-NEXT:    .long 1 @ 0x1
+; NEON8-NEXT:    .long 4294967295 @ 0xffffffff
+; NEON8-NEXT:    .long 1 @ 0x1
   %srem = srem <3 x i33> %X, <i33 9, i33 9, i33 -9>
   %cmp = icmp ne <3 x i33> %srem, <i33 3, i33 -3, i33 3>
   ret <3 x i1> %cmp

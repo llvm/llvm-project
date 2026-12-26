@@ -134,102 +134,86 @@ define i1 @test_srem_odd(i29 %X) nounwind {
 define i1 @test_srem_even(i4 %X) nounwind {
 ; RV32-LABEL: test_srem_even:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi sp, sp, -16
-; RV32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32-NEXT:    slli a0, a0, 28
-; RV32-NEXT:    srai a0, a0, 28
-; RV32-NEXT:    li a1, 6
-; RV32-NEXT:    call __modsi3
-; RV32-NEXT:    addi a0, a0, -1
-; RV32-NEXT:    seqz a0, a0
-; RV32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32-NEXT:    addi sp, sp, 16
+; RV32-NEXT:    addi a0, a0, 15
+; RV32-NEXT:    slli a1, a0, 2
+; RV32-NEXT:    add a0, a1, a0
+; RV32-NEXT:    neg a1, a0
+; RV32-NEXT:    slli a1, a1, 28
+; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    srli a1, a1, 29
+; RV32-NEXT:    sub a1, a1, a0
+; RV32-NEXT:    andi a1, a1, 15
+; RV32-NEXT:    sltiu a0, a1, 2
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_srem_even:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    addi sp, sp, -16
-; RV64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    slli a0, a0, 60
-; RV64-NEXT:    srai a0, a0, 60
-; RV64-NEXT:    li a1, 6
-; RV64-NEXT:    call __moddi3
-; RV64-NEXT:    addi a0, a0, -1
-; RV64-NEXT:    seqz a0, a0
-; RV64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64-NEXT:    addi sp, sp, 16
+; RV64-NEXT:    addi a0, a0, 15
+; RV64-NEXT:    slli a1, a0, 2
+; RV64-NEXT:    add a0, a1, a0
+; RV64-NEXT:    neg a1, a0
+; RV64-NEXT:    slli a1, a1, 60
+; RV64-NEXT:    slli a0, a0, 3
+; RV64-NEXT:    srli a1, a1, 61
+; RV64-NEXT:    sub a1, a1, a0
+; RV64-NEXT:    andi a1, a1, 15
+; RV64-NEXT:    sltiu a0, a1, 2
 ; RV64-NEXT:    ret
 ;
 ; RV32M-LABEL: test_srem_even:
 ; RV32M:       # %bb.0:
-; RV32M-NEXT:    slli a1, a0, 28
-; RV32M-NEXT:    srai a1, a1, 28
-; RV32M-NEXT:    slli a2, a1, 1
-; RV32M-NEXT:    add a1, a2, a1
-; RV32M-NEXT:    srli a2, a1, 31
-; RV32M-NEXT:    srli a1, a1, 4
-; RV32M-NEXT:    add a1, a1, a2
-; RV32M-NEXT:    slli a2, a1, 1
-; RV32M-NEXT:    slli a1, a1, 2
-; RV32M-NEXT:    add a1, a1, a2
-; RV32M-NEXT:    sub a0, a0, a1
-; RV32M-NEXT:    andi a0, a0, 15
-; RV32M-NEXT:    addi a0, a0, -1
-; RV32M-NEXT:    seqz a0, a0
+; RV32M-NEXT:    addi a0, a0, 15
+; RV32M-NEXT:    slli a1, a0, 2
+; RV32M-NEXT:    add a0, a1, a0
+; RV32M-NEXT:    neg a1, a0
+; RV32M-NEXT:    slli a1, a1, 28
+; RV32M-NEXT:    slli a0, a0, 3
+; RV32M-NEXT:    srli a1, a1, 29
+; RV32M-NEXT:    sub a1, a1, a0
+; RV32M-NEXT:    andi a1, a1, 15
+; RV32M-NEXT:    sltiu a0, a1, 2
 ; RV32M-NEXT:    ret
 ;
 ; RV64M-LABEL: test_srem_even:
 ; RV64M:       # %bb.0:
-; RV64M-NEXT:    slli a1, a0, 60
-; RV64M-NEXT:    srai a1, a1, 60
-; RV64M-NEXT:    slli a2, a1, 1
-; RV64M-NEXT:    add a1, a2, a1
-; RV64M-NEXT:    srli a2, a1, 63
-; RV64M-NEXT:    srli a1, a1, 4
-; RV64M-NEXT:    add a1, a1, a2
-; RV64M-NEXT:    slli a2, a1, 1
-; RV64M-NEXT:    slli a1, a1, 2
-; RV64M-NEXT:    add a1, a1, a2
-; RV64M-NEXT:    sub a0, a0, a1
-; RV64M-NEXT:    andi a0, a0, 15
-; RV64M-NEXT:    addi a0, a0, -1
-; RV64M-NEXT:    seqz a0, a0
+; RV64M-NEXT:    addi a0, a0, 15
+; RV64M-NEXT:    slli a1, a0, 2
+; RV64M-NEXT:    add a0, a1, a0
+; RV64M-NEXT:    neg a1, a0
+; RV64M-NEXT:    slli a1, a1, 60
+; RV64M-NEXT:    slli a0, a0, 3
+; RV64M-NEXT:    srli a1, a1, 61
+; RV64M-NEXT:    sub a1, a1, a0
+; RV64M-NEXT:    andi a1, a1, 15
+; RV64M-NEXT:    sltiu a0, a1, 2
 ; RV64M-NEXT:    ret
 ;
 ; RV32MV-LABEL: test_srem_even:
 ; RV32MV:       # %bb.0:
-; RV32MV-NEXT:    slli a1, a0, 28
-; RV32MV-NEXT:    srai a1, a1, 28
-; RV32MV-NEXT:    slli a2, a1, 1
-; RV32MV-NEXT:    add a1, a2, a1
-; RV32MV-NEXT:    srli a2, a1, 31
-; RV32MV-NEXT:    srli a1, a1, 4
-; RV32MV-NEXT:    add a1, a1, a2
-; RV32MV-NEXT:    slli a2, a1, 1
-; RV32MV-NEXT:    slli a1, a1, 2
-; RV32MV-NEXT:    add a1, a1, a2
-; RV32MV-NEXT:    sub a0, a0, a1
-; RV32MV-NEXT:    andi a0, a0, 15
-; RV32MV-NEXT:    addi a0, a0, -1
-; RV32MV-NEXT:    seqz a0, a0
+; RV32MV-NEXT:    addi a0, a0, 15
+; RV32MV-NEXT:    slli a1, a0, 2
+; RV32MV-NEXT:    add a0, a1, a0
+; RV32MV-NEXT:    neg a1, a0
+; RV32MV-NEXT:    slli a1, a1, 28
+; RV32MV-NEXT:    slli a0, a0, 3
+; RV32MV-NEXT:    srli a1, a1, 29
+; RV32MV-NEXT:    sub a1, a1, a0
+; RV32MV-NEXT:    andi a1, a1, 15
+; RV32MV-NEXT:    sltiu a0, a1, 2
 ; RV32MV-NEXT:    ret
 ;
 ; RV64MV-LABEL: test_srem_even:
 ; RV64MV:       # %bb.0:
-; RV64MV-NEXT:    slli a1, a0, 60
-; RV64MV-NEXT:    srai a1, a1, 60
-; RV64MV-NEXT:    slli a2, a1, 1
-; RV64MV-NEXT:    add a1, a2, a1
-; RV64MV-NEXT:    srli a2, a1, 63
-; RV64MV-NEXT:    srli a1, a1, 4
-; RV64MV-NEXT:    add a1, a1, a2
-; RV64MV-NEXT:    slli a2, a1, 1
-; RV64MV-NEXT:    slli a1, a1, 2
-; RV64MV-NEXT:    add a1, a1, a2
-; RV64MV-NEXT:    sub a0, a0, a1
-; RV64MV-NEXT:    andi a0, a0, 15
-; RV64MV-NEXT:    addi a0, a0, -1
-; RV64MV-NEXT:    seqz a0, a0
+; RV64MV-NEXT:    addi a0, a0, 15
+; RV64MV-NEXT:    slli a1, a0, 2
+; RV64MV-NEXT:    add a0, a1, a0
+; RV64MV-NEXT:    neg a1, a0
+; RV64MV-NEXT:    slli a1, a1, 60
+; RV64MV-NEXT:    slli a0, a0, 3
+; RV64MV-NEXT:    srli a1, a1, 61
+; RV64MV-NEXT:    sub a1, a1, a0
+; RV64MV-NEXT:    andi a1, a1, 15
+; RV64MV-NEXT:    sltiu a0, a1, 2
 ; RV64MV-NEXT:    ret
   %srem = srem i4 %X, 6
   %cmp = icmp eq i4 %srem, 1
@@ -326,65 +310,90 @@ define void @test_srem_vec(ptr %X) nounwind {
 ; RV32-NEXT:    sw s5, 4(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sw s6, 0(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    mv s0, a0
-; RV32-NEXT:    lw a1, 8(a0)
-; RV32-NEXT:    lbu a2, 12(a0)
-; RV32-NEXT:    lw a3, 4(a0)
+; RV32-NEXT:    lw s6, 8(a0)
+; RV32-NEXT:    lbu a1, 12(a0)
+; RV32-NEXT:    lw a2, 4(a0)
 ; RV32-NEXT:    lw a0, 0(a0)
-; RV32-NEXT:    slli a4, a2, 30
-; RV32-NEXT:    srli s1, a1, 2
-; RV32-NEXT:    slli a5, a1, 31
-; RV32-NEXT:    srli a6, a3, 1
-; RV32-NEXT:    or s1, s1, a4
-; RV32-NEXT:    or s2, a6, a5
-; RV32-NEXT:    srli a2, a2, 2
-; RV32-NEXT:    srli a1, a1, 1
-; RV32-NEXT:    slli a2, a2, 31
-; RV32-NEXT:    slli a1, a1, 31
-; RV32-NEXT:    srai s3, a2, 31
-; RV32-NEXT:    slli a3, a3, 31
-; RV32-NEXT:    srai s4, a1, 31
-; RV32-NEXT:    srai a1, a3, 31
-; RV32-NEXT:    li a2, 6
+; RV32-NEXT:    slli s3, s6, 31
+; RV32-NEXT:    slli a3, a1, 30
+; RV32-NEXT:    srli s1, s6, 2
+; RV32-NEXT:    or s1, s1, a3
+; RV32-NEXT:    srli s4, a2, 1
+; RV32-NEXT:    slli s6, s6, 30
+; RV32-NEXT:    slli a1, a1, 29
+; RV32-NEXT:    srli s2, a1, 31
+; RV32-NEXT:    andi a1, a2, 1
+; RV32-NEXT:    lui a2, 699051
+; RV32-NEXT:    addi a2, a2, -1365
 ; RV32-NEXT:    li a3, 0
-; RV32-NEXT:    call __moddi3
-; RV32-NEXT:    mv s5, a0
-; RV32-NEXT:    mv s6, a1
-; RV32-NEXT:    li a2, 7
-; RV32-NEXT:    mv a0, s2
-; RV32-NEXT:    mv a1, s4
-; RV32-NEXT:    li a3, 0
-; RV32-NEXT:    call __moddi3
-; RV32-NEXT:    mv s2, a0
-; RV32-NEXT:    mv s4, a1
-; RV32-NEXT:    li a2, -5
-; RV32-NEXT:    li a3, -1
+; RV32-NEXT:    call __muldi3
+; RV32-NEXT:    lui a2, 349525
+; RV32-NEXT:    addi a2, a2, 1364
+; RV32-NEXT:    add a3, a0, a2
+; RV32-NEXT:    andi s5, a3, 1
+; RV32-NEXT:    bnez s5, .LBB3_2
+; RV32-NEXT:  # %bb.1:
+; RV32-NEXT:    sltu a0, a3, a0
+; RV32-NEXT:    add a0, a1, a0
+; RV32-NEXT:    slli a0, a0, 31
+; RV32-NEXT:    srli a3, a3, 1
+; RV32-NEXT:    or a0, a0, a3
+; RV32-NEXT:    sltu s5, a2, a0
+; RV32-NEXT:  .LBB3_2:
+; RV32-NEXT:    or s3, s4, s3
+; RV32-NEXT:    srli s4, s6, 31
+; RV32-NEXT:    lui a2, 838861
+; RV32-NEXT:    addi a2, a2, -819
 ; RV32-NEXT:    mv a0, s1
-; RV32-NEXT:    mv a1, s3
-; RV32-NEXT:    call __moddi3
-; RV32-NEXT:    or a2, s5, s6
-; RV32-NEXT:    snez a2, a2
-; RV32-NEXT:    xori a0, a0, 2
-; RV32-NEXT:    xori a3, s2, 1
-; RV32-NEXT:    or a0, a0, a1
-; RV32-NEXT:    or a1, a3, s4
-; RV32-NEXT:    seqz a0, a0
-; RV32-NEXT:    seqz a1, a1
-; RV32-NEXT:    neg a3, a2
-; RV32-NEXT:    addi a0, a0, -1
-; RV32-NEXT:    addi a1, a1, -1
-; RV32-NEXT:    andi a4, a0, 7
-; RV32-NEXT:    srli a5, a1, 31
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    or a0, a5, a0
-; RV32-NEXT:    andi a5, a1, 1
-; RV32-NEXT:    slli a1, a1, 1
-; RV32-NEXT:    slli a5, a5, 1
+; RV32-NEXT:    mv a1, s2
+; RV32-NEXT:    li a3, 0
+; RV32-NEXT:    call __muldi3
+; RV32-NEXT:    lui a2, 419430
+; RV32-NEXT:    addi a2, a2, 1638
+; RV32-NEXT:    add a2, a0, a2
+; RV32-NEXT:    sltu a0, a2, a0
+; RV32-NEXT:    add a0, a1, a0
+; RV32-NEXT:    andi s1, a0, 1
+; RV32-NEXT:    bnez s1, .LBB3_4
+; RV32-NEXT:  # %bb.3:
+; RV32-NEXT:    lui a0, 209715
+; RV32-NEXT:    addi a0, a0, 818
+; RV32-NEXT:    sltu s1, a0, a2
+; RV32-NEXT:  .LBB3_4:
+; RV32-NEXT:    lui a2, 748983
+; RV32-NEXT:    addi a2, a2, -585
+; RV32-NEXT:    li a3, 1
+; RV32-NEXT:    mv a0, s3
+; RV32-NEXT:    mv a1, s4
+; RV32-NEXT:    call __muldi3
+; RV32-NEXT:    lui a2, 299593
+; RV32-NEXT:    addi a2, a2, 585
+; RV32-NEXT:    add a2, a0, a2
+; RV32-NEXT:    sltu a0, a2, a0
+; RV32-NEXT:    add a0, a1, a0
+; RV32-NEXT:    andi a0, a0, 1
+; RV32-NEXT:    bnez a0, .LBB3_6
+; RV32-NEXT:  # %bb.5:
+; RV32-NEXT:    lui a0, 149797
+; RV32-NEXT:    addi a0, a0, -1756
+; RV32-NEXT:    sltu a0, a0, a2
+; RV32-NEXT:  .LBB3_6:
+; RV32-NEXT:    neg a1, a0
+; RV32-NEXT:    andi a2, a1, 1
+; RV32-NEXT:    srli a1, a1, 31
+; RV32-NEXT:    slli a2, a2, 1
+; RV32-NEXT:    neg a3, s1
 ; RV32-NEXT:    or a1, a1, a2
-; RV32-NEXT:    or a0, a0, a5
-; RV32-NEXT:    sw a3, 0(s0)
-; RV32-NEXT:    sw a1, 4(s0)
-; RV32-NEXT:    sw a0, 8(s0)
-; RV32-NEXT:    sb a4, 12(s0)
+; RV32-NEXT:    neg a2, s5
+; RV32-NEXT:    andi a3, a3, 7
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli s1, s1, 2
+; RV32-NEXT:    sub a0, s5, a0
+; RV32-NEXT:    sub a1, a1, s1
+; RV32-NEXT:    sw a2, 0(s0)
+; RV32-NEXT:    sw a0, 4(s0)
+; RV32-NEXT:    sw a1, 8(s0)
+; RV32-NEXT:    sb a3, 12(s0)
 ; RV32-NEXT:    lw ra, 28(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s1, 20(sp) # 4-byte Folded Reload
@@ -398,473 +407,466 @@ define void @test_srem_vec(ptr %X) nounwind {
 ;
 ; RV64-LABEL: test_srem_vec:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    addi sp, sp, -48
-; RV64-NEXT:    sd ra, 40(sp) # 8-byte Folded Spill
-; RV64-NEXT:    sd s0, 32(sp) # 8-byte Folded Spill
-; RV64-NEXT:    sd s1, 24(sp) # 8-byte Folded Spill
-; RV64-NEXT:    sd s2, 16(sp) # 8-byte Folded Spill
-; RV64-NEXT:    sd s3, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    sd s4, 0(sp) # 8-byte Folded Spill
-; RV64-NEXT:    mv s0, a0
-; RV64-NEXT:    lbu a0, 12(a0)
-; RV64-NEXT:    ld s3, 0(s0)
-; RV64-NEXT:    lwu a1, 8(s0)
-; RV64-NEXT:    slli a0, a0, 32
-; RV64-NEXT:    srli a2, s3, 2
-; RV64-NEXT:    or a0, a1, a0
-; RV64-NEXT:    slli a1, a1, 62
-; RV64-NEXT:    or a1, a1, a2
-; RV64-NEXT:    slli a0, a0, 29
-; RV64-NEXT:    slli a2, s3, 31
-; RV64-NEXT:    srai s2, a0, 31
-; RV64-NEXT:    srai a0, a1, 31
-; RV64-NEXT:    srai s4, a2, 31
-; RV64-NEXT:    li a1, 7
-; RV64-NEXT:    call __moddi3
-; RV64-NEXT:    mv s1, a0
-; RV64-NEXT:    li a1, -5
-; RV64-NEXT:    mv a0, s2
-; RV64-NEXT:    call __moddi3
-; RV64-NEXT:    slli a1, s4, 2
-; RV64-NEXT:    slli a2, s4, 4
-; RV64-NEXT:    slli a3, s4, 6
-; RV64-NEXT:    add a1, s4, a1
-; RV64-NEXT:    add a2, a2, a3
-; RV64-NEXT:    slli a3, s4, 8
-; RV64-NEXT:    slli a4, s4, 10
-; RV64-NEXT:    add a3, a3, a4
-; RV64-NEXT:    slli a4, s4, 12
-; RV64-NEXT:    add a1, a1, a2
-; RV64-NEXT:    add a3, a3, a4
-; RV64-NEXT:    slli a2, s4, 14
-; RV64-NEXT:    slli a4, s4, 16
-; RV64-NEXT:    add a2, a2, a4
-; RV64-NEXT:    slli a4, s4, 18
-; RV64-NEXT:    add a2, a2, a4
-; RV64-NEXT:    slli a4, s4, 20
-; RV64-NEXT:    add a1, a1, a3
-; RV64-NEXT:    add a2, a2, a4
-; RV64-NEXT:    slli a3, s4, 22
-; RV64-NEXT:    slli a4, s4, 24
-; RV64-NEXT:    add a3, a3, a4
-; RV64-NEXT:    slli a4, s4, 26
-; RV64-NEXT:    add a3, a3, a4
-; RV64-NEXT:    slli a4, s4, 28
-; RV64-NEXT:    add a3, a3, a4
-; RV64-NEXT:    slli s4, s4, 30
-; RV64-NEXT:    add a1, a1, a2
-; RV64-NEXT:    add a3, a3, s4
-; RV64-NEXT:    add a1, a1, a3
-; RV64-NEXT:    slli a2, s3, 32
-; RV64-NEXT:    slli a3, s3, 34
-; RV64-NEXT:    add a2, a2, a3
-; RV64-NEXT:    slli a3, s3, 36
-; RV64-NEXT:    add a2, a2, a3
-; RV64-NEXT:    slli a3, s3, 38
-; RV64-NEXT:    add a2, a2, a3
-; RV64-NEXT:    slli a3, s3, 40
-; RV64-NEXT:    add a2, a2, a3
-; RV64-NEXT:    slli a3, s3, 42
-; RV64-NEXT:    add a2, a2, a3
-; RV64-NEXT:    slli a3, s3, 44
-; RV64-NEXT:    slli a4, s3, 48
-; RV64-NEXT:    slli a5, s3, 50
-; RV64-NEXT:    add a4, a4, a5
-; RV64-NEXT:    slli a5, s3, 52
-; RV64-NEXT:    add a4, a4, a5
-; RV64-NEXT:    slli a5, s3, 54
-; RV64-NEXT:    add a4, a4, a5
-; RV64-NEXT:    slli a5, s3, 56
-; RV64-NEXT:    add a4, a4, a5
-; RV64-NEXT:    slli a5, s3, 58
-; RV64-NEXT:    add a4, a4, a5
-; RV64-NEXT:    lui a5, %hi(.LCPI3_0)
-; RV64-NEXT:    slli a6, s3, 60
-; RV64-NEXT:    ld a5, %lo(.LCPI3_0)(a5)
-; RV64-NEXT:    add a2, a2, a3
-; RV64-NEXT:    add a4, a4, a6
-; RV64-NEXT:    slli a3, s3, 46
-; RV64-NEXT:    slli s3, s3, 62
-; RV64-NEXT:    add a2, a2, a3
-; RV64-NEXT:    add a4, a4, s3
-; RV64-NEXT:    add a1, a1, a2
-; RV64-NEXT:    sub a2, a5, a4
-; RV64-NEXT:    sub a2, a2, a1
-; RV64-NEXT:    slli a1, a2, 63
-; RV64-NEXT:    srli a2, a2, 1
-; RV64-NEXT:    or a1, a2, a1
-; RV64-NEXT:    sltu a1, a5, a1
-; RV64-NEXT:    addi a0, a0, -2
-; RV64-NEXT:    addi s1, s1, -1
-; RV64-NEXT:    seqz a0, a0
-; RV64-NEXT:    seqz a2, s1
-; RV64-NEXT:    neg a1, a1
-; RV64-NEXT:    addi a2, a2, -1
-; RV64-NEXT:    addi a0, a0, -1
-; RV64-NEXT:    slli a3, a2, 31
-; RV64-NEXT:    slli a4, a0, 2
-; RV64-NEXT:    srli a3, a3, 62
-; RV64-NEXT:    or a3, a3, a4
-; RV64-NEXT:    slli a1, a1, 31
+; RV64-NEXT:    li a1, -1
+; RV64-NEXT:    lbu a2, 12(a0)
+; RV64-NEXT:    lwu a3, 8(a0)
+; RV64-NEXT:    ld a4, 0(a0)
 ; RV64-NEXT:    srli a1, a1, 31
-; RV64-NEXT:    slli a2, a2, 33
-; RV64-NEXT:    slli a0, a0, 29
-; RV64-NEXT:    or a1, a1, a2
-; RV64-NEXT:    srli a0, a0, 61
-; RV64-NEXT:    sd a1, 0(s0)
-; RV64-NEXT:    sw a3, 8(s0)
-; RV64-NEXT:    sb a0, 12(s0)
-; RV64-NEXT:    ld ra, 40(sp) # 8-byte Folded Reload
-; RV64-NEXT:    ld s0, 32(sp) # 8-byte Folded Reload
-; RV64-NEXT:    ld s1, 24(sp) # 8-byte Folded Reload
-; RV64-NEXT:    ld s2, 16(sp) # 8-byte Folded Reload
-; RV64-NEXT:    ld s3, 8(sp) # 8-byte Folded Reload
-; RV64-NEXT:    ld s4, 0(sp) # 8-byte Folded Reload
-; RV64-NEXT:    addi sp, sp, 48
+; RV64-NEXT:    slli a2, a2, 32
+; RV64-NEXT:    and a5, a4, a1
+; RV64-NEXT:    or a2, a3, a2
+; RV64-NEXT:    slli a3, a5, 2
+; RV64-NEXT:    slli a6, a5, 4
+; RV64-NEXT:    slli a7, a5, 6
+; RV64-NEXT:    slli t0, a5, 8
+; RV64-NEXT:    slli t1, a2, 31
+; RV64-NEXT:    add a3, a5, a3
+; RV64-NEXT:    add a6, a6, a7
+; RV64-NEXT:    slli a7, a5, 10
+; RV64-NEXT:    add a7, t0, a7
+; RV64-NEXT:    slli t0, a5, 12
+; RV64-NEXT:    add a3, a3, a6
+; RV64-NEXT:    add a7, a7, t0
+; RV64-NEXT:    slli a6, a5, 14
+; RV64-NEXT:    slli t0, a5, 16
+; RV64-NEXT:    add a6, a6, t0
+; RV64-NEXT:    slli t0, a5, 18
+; RV64-NEXT:    add a6, a6, t0
+; RV64-NEXT:    slli t0, a5, 20
+; RV64-NEXT:    add a3, a3, a7
+; RV64-NEXT:    add a6, a6, t0
+; RV64-NEXT:    srli a7, a4, 33
+; RV64-NEXT:    add a3, a3, a6
+; RV64-NEXT:    slli a6, a5, 22
+; RV64-NEXT:    slli t0, a5, 24
+; RV64-NEXT:    add a6, a6, t0
+; RV64-NEXT:    slli t0, a5, 26
+; RV64-NEXT:    add a6, a6, t0
+; RV64-NEXT:    slli t0, a5, 28
+; RV64-NEXT:    add a6, a6, t0
+; RV64-NEXT:    slli a5, a5, 30
+; RV64-NEXT:    add a5, a6, a5
+; RV64-NEXT:    lui a6, 349525
+; RV64-NEXT:    slli a4, a4, 32
+; RV64-NEXT:    addi a6, a6, 1364
+; RV64-NEXT:    add a3, a3, a5
+; RV64-NEXT:    add a4, a4, a6
+; RV64-NEXT:    or a5, a7, t1
+; RV64-NEXT:    sub a4, a4, a3
+; RV64-NEXT:    slli a3, a4, 32
+; RV64-NEXT:    slli a4, a4, 31
+; RV64-NEXT:    srli a4, a4, 32
+; RV64-NEXT:    slli t0, a5, 3
+; RV64-NEXT:    slli t1, a5, 6
+; RV64-NEXT:    slli t2, a5, 9
+; RV64-NEXT:    add t0, a5, t0
+; RV64-NEXT:    add t1, t1, t2
+; RV64-NEXT:    or a3, a4, a3
+; RV64-NEXT:    add t0, t0, t1
+; RV64-NEXT:    slli a4, a5, 12
+; RV64-NEXT:    slli t1, a5, 15
+; RV64-NEXT:    add a4, a4, t1
+; RV64-NEXT:    slli t1, a5, 18
+; RV64-NEXT:    srli t2, a2, 2
+; RV64-NEXT:    add a4, a4, t1
+; RV64-NEXT:    and a3, a3, a1
+; RV64-NEXT:    add a4, t0, a4
+; RV64-NEXT:    slli t0, a5, 21
+; RV64-NEXT:    slli t1, a5, 24
+; RV64-NEXT:    add t0, t0, t1
+; RV64-NEXT:    slli a5, a5, 27
+; RV64-NEXT:    add a5, t0, a5
+; RV64-NEXT:    slli a7, a7, 30
+; RV64-NEXT:    add a5, a5, a7
+; RV64-NEXT:    lui a7, 299593
+; RV64-NEXT:    add a4, a4, a5
+; RV64-NEXT:    addi a5, a7, 585
+; RV64-NEXT:    sltu a3, a6, a3
+; RV64-NEXT:    sub a5, a5, a4
+; RV64-NEXT:    and a5, a5, a1
+; RV64-NEXT:    lui a4, 149797
+; RV64-NEXT:    addi a4, a4, -1756
+; RV64-NEXT:    andi a2, a2, -4
+; RV64-NEXT:    sub a2, t2, a2
+; RV64-NEXT:    slli a6, t2, 4
+; RV64-NEXT:    slli a7, t2, 6
+; RV64-NEXT:    slli t0, t2, 8
+; RV64-NEXT:    add a2, a2, a6
+; RV64-NEXT:    sub a6, a7, t0
+; RV64-NEXT:    slli a7, t2, 10
+; RV64-NEXT:    slli t0, t2, 12
+; RV64-NEXT:    sub a7, a7, t0
+; RV64-NEXT:    slli t0, t2, 14
+; RV64-NEXT:    sub a2, a2, a6
+; RV64-NEXT:    add a7, a7, t0
+; RV64-NEXT:    slli a6, t2, 16
+; RV64-NEXT:    slli t0, t2, 18
+; RV64-NEXT:    sub a6, a6, t0
+; RV64-NEXT:    slli t0, t2, 20
+; RV64-NEXT:    add a6, a6, t0
+; RV64-NEXT:    slli t0, t2, 22
+; RV64-NEXT:    sub a2, a2, a7
+; RV64-NEXT:    sub a6, a6, t0
+; RV64-NEXT:    sltu a4, a4, a5
+; RV64-NEXT:    add a2, a2, a6
+; RV64-NEXT:    slli a5, t2, 24
+; RV64-NEXT:    slli a6, t2, 26
+; RV64-NEXT:    sub a5, a5, a6
+; RV64-NEXT:    slli a6, t2, 28
+; RV64-NEXT:    add a5, a5, a6
+; RV64-NEXT:    slli a6, t2, 30
+; RV64-NEXT:    sub a5, a5, a6
+; RV64-NEXT:    slli t2, t2, 32
+; RV64-NEXT:    add a5, a5, t2
+; RV64-NEXT:    lui a6, 419430
+; RV64-NEXT:    add a2, a2, a5
+; RV64-NEXT:    addi a5, a6, 1638
+; RV64-NEXT:    add a2, a2, a5
+; RV64-NEXT:    lui a5, 209715
+; RV64-NEXT:    and a2, a2, a1
+; RV64-NEXT:    addi a5, a5, 818
+; RV64-NEXT:    sltu a2, a5, a2
+; RV64-NEXT:    neg a5, a4
+; RV64-NEXT:    neg a3, a3
+; RV64-NEXT:    slli a5, a5, 31
+; RV64-NEXT:    srli a5, a5, 62
+; RV64-NEXT:    slli a6, a2, 2
+; RV64-NEXT:    neg a2, a2
+; RV64-NEXT:    sub a5, a5, a6
+; RV64-NEXT:    and a1, a3, a1
+; RV64-NEXT:    slli a4, a4, 33
+; RV64-NEXT:    slli a2, a2, 29
+; RV64-NEXT:    sub a1, a1, a4
+; RV64-NEXT:    srli a2, a2, 61
+; RV64-NEXT:    sd a1, 0(a0)
+; RV64-NEXT:    sw a5, 8(a0)
+; RV64-NEXT:    sb a2, 12(a0)
 ; RV64-NEXT:    ret
 ;
 ; RV32M-LABEL: test_srem_vec:
 ; RV32M:       # %bb.0:
-; RV32M-NEXT:    addi sp, sp, -32
-; RV32M-NEXT:    sw ra, 28(sp) # 4-byte Folded Spill
-; RV32M-NEXT:    sw s0, 24(sp) # 4-byte Folded Spill
-; RV32M-NEXT:    sw s1, 20(sp) # 4-byte Folded Spill
-; RV32M-NEXT:    sw s2, 16(sp) # 4-byte Folded Spill
-; RV32M-NEXT:    sw s3, 12(sp) # 4-byte Folded Spill
-; RV32M-NEXT:    sw s4, 8(sp) # 4-byte Folded Spill
-; RV32M-NEXT:    sw s5, 4(sp) # 4-byte Folded Spill
-; RV32M-NEXT:    sw s6, 0(sp) # 4-byte Folded Spill
-; RV32M-NEXT:    mv s0, a0
-; RV32M-NEXT:    lw a1, 8(a0)
-; RV32M-NEXT:    lbu a2, 12(a0)
-; RV32M-NEXT:    lw a3, 4(a0)
-; RV32M-NEXT:    lw a0, 0(a0)
-; RV32M-NEXT:    slli a4, a2, 30
-; RV32M-NEXT:    srli s1, a1, 2
-; RV32M-NEXT:    slli a5, a1, 31
-; RV32M-NEXT:    srli a6, a3, 1
-; RV32M-NEXT:    or s1, s1, a4
-; RV32M-NEXT:    or s2, a6, a5
-; RV32M-NEXT:    srli a2, a2, 2
-; RV32M-NEXT:    srli a1, a1, 1
-; RV32M-NEXT:    slli a2, a2, 31
+; RV32M-NEXT:    lui a1, 699051
+; RV32M-NEXT:    lw t0, 0(a0)
+; RV32M-NEXT:    addi t1, a1, -1365
+; RV32M-NEXT:    lw a7, 4(a0)
+; RV32M-NEXT:    lw a3, 8(a0)
+; RV32M-NEXT:    lbu a4, 12(a0)
+; RV32M-NEXT:    mul t3, t0, t1
+; RV32M-NEXT:    slli a5, a3, 31
+; RV32M-NEXT:    lui a1, 349525
+; RV32M-NEXT:    slli a2, a4, 30
+; RV32M-NEXT:    addi t2, a1, 1364
+; RV32M-NEXT:    srli a1, a3, 2
+; RV32M-NEXT:    add t4, t3, t2
+; RV32M-NEXT:    or a6, a1, a2
+; RV32M-NEXT:    andi a1, t4, 1
+; RV32M-NEXT:    srli a2, a7, 1
+; RV32M-NEXT:    srli a4, a4, 2
+; RV32M-NEXT:    bnez a1, .LBB3_2
+; RV32M-NEXT:  # %bb.1:
+; RV32M-NEXT:    mulhu a1, t0, t1
+; RV32M-NEXT:    sltu t0, t4, t3
+; RV32M-NEXT:    add a1, a1, a7
+; RV32M-NEXT:    add a1, a1, t0
 ; RV32M-NEXT:    slli a1, a1, 31
-; RV32M-NEXT:    srai s3, a2, 31
-; RV32M-NEXT:    slli a3, a3, 31
-; RV32M-NEXT:    srai s4, a1, 31
-; RV32M-NEXT:    srai a1, a3, 31
-; RV32M-NEXT:    li a2, 6
-; RV32M-NEXT:    li a3, 0
-; RV32M-NEXT:    call __moddi3
-; RV32M-NEXT:    mv s5, a0
-; RV32M-NEXT:    mv s6, a1
-; RV32M-NEXT:    li a2, 7
-; RV32M-NEXT:    mv a0, s2
-; RV32M-NEXT:    mv a1, s4
-; RV32M-NEXT:    li a3, 0
-; RV32M-NEXT:    call __moddi3
-; RV32M-NEXT:    mv s2, a0
-; RV32M-NEXT:    mv s4, a1
-; RV32M-NEXT:    li a2, -5
-; RV32M-NEXT:    li a3, -1
-; RV32M-NEXT:    mv a0, s1
-; RV32M-NEXT:    mv a1, s3
-; RV32M-NEXT:    call __moddi3
-; RV32M-NEXT:    or a2, s5, s6
-; RV32M-NEXT:    snez a2, a2
-; RV32M-NEXT:    xori a0, a0, 2
-; RV32M-NEXT:    xori a3, s2, 1
-; RV32M-NEXT:    or a0, a0, a1
-; RV32M-NEXT:    or a1, a3, s4
-; RV32M-NEXT:    seqz a0, a0
-; RV32M-NEXT:    seqz a1, a1
+; RV32M-NEXT:    srli a7, t4, 1
+; RV32M-NEXT:    or a1, a1, a7
+; RV32M-NEXT:    sltu a1, t2, a1
+; RV32M-NEXT:  .LBB3_2:
+; RV32M-NEXT:    lui a7, 838861
+; RV32M-NEXT:    addi a7, a7, -819
+; RV32M-NEXT:    mul t0, a6, a7
+; RV32M-NEXT:    mulhu a7, a6, a7
+; RV32M-NEXT:    lui a6, 419430
+; RV32M-NEXT:    addi a6, a6, 1638
+; RV32M-NEXT:    add a6, t0, a6
+; RV32M-NEXT:    sltu t0, a6, t0
+; RV32M-NEXT:    add a4, a7, a4
+; RV32M-NEXT:    add a4, a4, t0
+; RV32M-NEXT:    andi a4, a4, 1
+; RV32M-NEXT:    or a5, a2, a5
+; RV32M-NEXT:    srli a3, a3, 1
+; RV32M-NEXT:    bnez a4, .LBB3_4
+; RV32M-NEXT:  # %bb.3:
+; RV32M-NEXT:    lui a4, 209715
+; RV32M-NEXT:    addi a4, a4, 818
+; RV32M-NEXT:    sltu a4, a4, a6
+; RV32M-NEXT:  .LBB3_4:
+; RV32M-NEXT:    lui a6, 748983
+; RV32M-NEXT:    addi a6, a6, -585
+; RV32M-NEXT:    mul a7, a5, a6
+; RV32M-NEXT:    mulhu a6, a5, a6
+; RV32M-NEXT:    lui a5, 299593
+; RV32M-NEXT:    addi a5, a5, 585
+; RV32M-NEXT:    add a5, a7, a5
+; RV32M-NEXT:    add a2, a2, a3
+; RV32M-NEXT:    sltu a3, a5, a7
+; RV32M-NEXT:    add a2, a6, a2
+; RV32M-NEXT:    add a2, a2, a3
+; RV32M-NEXT:    andi a2, a2, 1
+; RV32M-NEXT:    bnez a2, .LBB3_6
+; RV32M-NEXT:  # %bb.5:
+; RV32M-NEXT:    lui a2, 149797
+; RV32M-NEXT:    addi a2, a2, -1756
+; RV32M-NEXT:    sltu a2, a2, a5
+; RV32M-NEXT:  .LBB3_6:
 ; RV32M-NEXT:    neg a3, a2
-; RV32M-NEXT:    addi a0, a0, -1
-; RV32M-NEXT:    addi a1, a1, -1
-; RV32M-NEXT:    andi a4, a0, 7
-; RV32M-NEXT:    srli a5, a1, 31
-; RV32M-NEXT:    slli a0, a0, 2
-; RV32M-NEXT:    or a0, a5, a0
-; RV32M-NEXT:    andi a5, a1, 1
-; RV32M-NEXT:    slli a1, a1, 1
+; RV32M-NEXT:    andi a5, a3, 1
+; RV32M-NEXT:    srli a3, a3, 31
 ; RV32M-NEXT:    slli a5, a5, 1
-; RV32M-NEXT:    or a1, a1, a2
-; RV32M-NEXT:    or a0, a0, a5
-; RV32M-NEXT:    sw a3, 0(s0)
-; RV32M-NEXT:    sw a1, 4(s0)
-; RV32M-NEXT:    sw a0, 8(s0)
-; RV32M-NEXT:    sb a4, 12(s0)
-; RV32M-NEXT:    lw ra, 28(sp) # 4-byte Folded Reload
-; RV32M-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload
-; RV32M-NEXT:    lw s1, 20(sp) # 4-byte Folded Reload
-; RV32M-NEXT:    lw s2, 16(sp) # 4-byte Folded Reload
-; RV32M-NEXT:    lw s3, 12(sp) # 4-byte Folded Reload
-; RV32M-NEXT:    lw s4, 8(sp) # 4-byte Folded Reload
-; RV32M-NEXT:    lw s5, 4(sp) # 4-byte Folded Reload
-; RV32M-NEXT:    lw s6, 0(sp) # 4-byte Folded Reload
-; RV32M-NEXT:    addi sp, sp, 32
+; RV32M-NEXT:    neg a6, a4
+; RV32M-NEXT:    or a3, a3, a5
+; RV32M-NEXT:    neg a5, a1
+; RV32M-NEXT:    andi a6, a6, 7
+; RV32M-NEXT:    slli a2, a2, 1
+; RV32M-NEXT:    slli a4, a4, 2
+; RV32M-NEXT:    sub a1, a1, a2
+; RV32M-NEXT:    sub a3, a3, a4
+; RV32M-NEXT:    sw a5, 0(a0)
+; RV32M-NEXT:    sw a1, 4(a0)
+; RV32M-NEXT:    sw a3, 8(a0)
+; RV32M-NEXT:    sb a6, 12(a0)
 ; RV32M-NEXT:    ret
 ;
 ; RV64M-LABEL: test_srem_vec:
 ; RV64M:       # %bb.0:
-; RV64M-NEXT:    ld a1, 0(a0)
-; RV64M-NEXT:    lwu a2, 8(a0)
-; RV64M-NEXT:    lbu a3, 12(a0)
-; RV64M-NEXT:    lui a4, %hi(.LCPI3_0)
-; RV64M-NEXT:    lui a5, %hi(.LCPI3_1)
-; RV64M-NEXT:    ld a4, %lo(.LCPI3_0)(a4)
-; RV64M-NEXT:    ld a5, %lo(.LCPI3_1)(a5)
-; RV64M-NEXT:    srli a6, a1, 2
-; RV64M-NEXT:    slli a7, a2, 62
-; RV64M-NEXT:    slli a3, a3, 32
-; RV64M-NEXT:    or a6, a7, a6
-; RV64M-NEXT:    or a2, a2, a3
-; RV64M-NEXT:    srai a3, a6, 31
-; RV64M-NEXT:    slli a2, a2, 29
-; RV64M-NEXT:    mulh a5, a3, a5
-; RV64M-NEXT:    lui a6, 699051
-; RV64M-NEXT:    srai a2, a2, 31
-; RV64M-NEXT:    addi a6, a6, -1365
-; RV64M-NEXT:    mulh a4, a2, a4
-; RV64M-NEXT:    slli a7, a6, 32
-; RV64M-NEXT:    slli a1, a1, 31
-; RV64M-NEXT:    add a6, a6, a7
-; RV64M-NEXT:    srai a1, a1, 31
-; RV64M-NEXT:    lui a7, %hi(.LCPI3_2)
-; RV64M-NEXT:    mul a1, a1, a6
-; RV64M-NEXT:    srli a6, a5, 63
-; RV64M-NEXT:    srai a5, a5, 1
-; RV64M-NEXT:    ld a7, %lo(.LCPI3_2)(a7)
-; RV64M-NEXT:    add a5, a5, a6
-; RV64M-NEXT:    srli a6, a4, 63
-; RV64M-NEXT:    srai a4, a4, 1
-; RV64M-NEXT:    add a3, a3, a5
-; RV64M-NEXT:    slli a5, a5, 3
-; RV64M-NEXT:    add a4, a4, a6
-; RV64M-NEXT:    sub a3, a3, a5
-; RV64M-NEXT:    add a2, a2, a4
-; RV64M-NEXT:    slli a4, a4, 2
-; RV64M-NEXT:    add a2, a2, a4
-; RV64M-NEXT:    addi a3, a3, -1
-; RV64M-NEXT:    seqz a3, a3
-; RV64M-NEXT:    add a1, a1, a7
-; RV64M-NEXT:    slli a4, a1, 63
-; RV64M-NEXT:    srli a1, a1, 1
-; RV64M-NEXT:    addi a2, a2, -2
-; RV64M-NEXT:    or a1, a1, a4
-; RV64M-NEXT:    seqz a2, a2
-; RV64M-NEXT:    sltu a1, a7, a1
-; RV64M-NEXT:    addi a2, a2, -1
-; RV64M-NEXT:    neg a1, a1
-; RV64M-NEXT:    addi a3, a3, -1
-; RV64M-NEXT:    slli a1, a1, 31
-; RV64M-NEXT:    slli a4, a3, 33
+; RV64M-NEXT:    li a1, -1
+; RV64M-NEXT:    lui a2, 171
+; RV64M-NEXT:    ld a3, 0(a0)
+; RV64M-NEXT:    lwu a4, 8(a0)
+; RV64M-NEXT:    lbu a5, 12(a0)
+; RV64M-NEXT:    lui a6, 349525
+; RV64M-NEXT:    addi a2, a2, -1365
 ; RV64M-NEXT:    srli a1, a1, 31
-; RV64M-NEXT:    or a1, a1, a4
-; RV64M-NEXT:    slli a3, a3, 31
-; RV64M-NEXT:    slli a4, a2, 2
-; RV64M-NEXT:    srli a3, a3, 62
-; RV64M-NEXT:    or a3, a3, a4
-; RV64M-NEXT:    slli a2, a2, 29
-; RV64M-NEXT:    srli a2, a2, 61
+; RV64M-NEXT:    slli a2, a2, 12
+; RV64M-NEXT:    addi a2, a2, -1365
+; RV64M-NEXT:    and a7, a3, a1
+; RV64M-NEXT:    slli a5, a5, 32
+; RV64M-NEXT:    mul a2, a7, a2
+; RV64M-NEXT:    lui a7, 205
+; RV64M-NEXT:    or a4, a4, a5
+; RV64M-NEXT:    srli a3, a3, 33
+; RV64M-NEXT:    slli a5, a4, 31
+; RV64M-NEXT:    addi a7, a7, -819
+; RV64M-NEXT:    or a3, a3, a5
+; RV64M-NEXT:    lui a5, 439
+; RV64M-NEXT:    slli a7, a7, 12
+; RV64M-NEXT:    addi a6, a6, 1364
+; RV64M-NEXT:    addi a7, a7, -819
+; RV64M-NEXT:    srli a4, a4, 2
+; RV64M-NEXT:    add a2, a2, a6
+; RV64M-NEXT:    mul a4, a4, a7
+; RV64M-NEXT:    slli a7, a2, 32
+; RV64M-NEXT:    slli a2, a2, 31
+; RV64M-NEXT:    addi a5, a5, -585
+; RV64M-NEXT:    srli a2, a2, 32
+; RV64M-NEXT:    slli a5, a5, 12
+; RV64M-NEXT:    or a2, a2, a7
+; RV64M-NEXT:    addi a5, a5, -585
+; RV64M-NEXT:    mul a3, a3, a5
+; RV64M-NEXT:    lui a5, 419430
+; RV64M-NEXT:    and a2, a2, a1
+; RV64M-NEXT:    addi a5, a5, 1638
+; RV64M-NEXT:    sltu a2, a6, a2
+; RV64M-NEXT:    add a4, a4, a5
+; RV64M-NEXT:    and a4, a4, a1
+; RV64M-NEXT:    lui a5, 209715
+; RV64M-NEXT:    addi a5, a5, 818
+; RV64M-NEXT:    lui a6, 299593
+; RV64M-NEXT:    sltu a4, a5, a4
+; RV64M-NEXT:    addi a5, a6, 585
+; RV64M-NEXT:    add a3, a3, a5
+; RV64M-NEXT:    lui a5, 149797
+; RV64M-NEXT:    and a3, a3, a1
+; RV64M-NEXT:    addi a5, a5, -1756
+; RV64M-NEXT:    sltu a3, a5, a3
+; RV64M-NEXT:    neg a5, a4
+; RV64M-NEXT:    neg a2, a2
+; RV64M-NEXT:    slli a5, a5, 29
+; RV64M-NEXT:    neg a6, a3
+; RV64M-NEXT:    srli a5, a5, 61
+; RV64M-NEXT:    slli a4, a4, 2
+; RV64M-NEXT:    slli a6, a6, 31
+; RV64M-NEXT:    and a1, a2, a1
+; RV64M-NEXT:    slli a3, a3, 33
+; RV64M-NEXT:    srli a2, a6, 62
+; RV64M-NEXT:    sub a1, a1, a3
+; RV64M-NEXT:    sub a2, a2, a4
 ; RV64M-NEXT:    sd a1, 0(a0)
-; RV64M-NEXT:    sw a3, 8(a0)
-; RV64M-NEXT:    sb a2, 12(a0)
+; RV64M-NEXT:    sw a2, 8(a0)
+; RV64M-NEXT:    sb a5, 12(a0)
 ; RV64M-NEXT:    ret
 ;
 ; RV32MV-LABEL: test_srem_vec:
 ; RV32MV:       # %bb.0:
-; RV32MV-NEXT:    addi sp, sp, -64
-; RV32MV-NEXT:    sw ra, 60(sp) # 4-byte Folded Spill
-; RV32MV-NEXT:    sw s0, 56(sp) # 4-byte Folded Spill
-; RV32MV-NEXT:    sw s1, 52(sp) # 4-byte Folded Spill
-; RV32MV-NEXT:    sw s2, 48(sp) # 4-byte Folded Spill
-; RV32MV-NEXT:    sw s3, 44(sp) # 4-byte Folded Spill
-; RV32MV-NEXT:    sw s4, 40(sp) # 4-byte Folded Spill
-; RV32MV-NEXT:    csrr a1, vlenb
-; RV32MV-NEXT:    slli a1, a1, 1
-; RV32MV-NEXT:    sub sp, sp, a1
-; RV32MV-NEXT:    mv s0, a0
-; RV32MV-NEXT:    li a2, 1
-; RV32MV-NEXT:    lbu a1, 12(a0)
+; RV32MV-NEXT:    addi sp, sp, -16
+; RV32MV-NEXT:    lw a1, 0(a0)
+; RV32MV-NEXT:    lw a2, 4(a0)
 ; RV32MV-NEXT:    lw a3, 8(a0)
-; RV32MV-NEXT:    lw a4, 4(a0)
-; RV32MV-NEXT:    lw a0, 0(a0)
-; RV32MV-NEXT:    slli a5, a1, 30
-; RV32MV-NEXT:    srli s1, a3, 2
-; RV32MV-NEXT:    slli a6, a3, 31
-; RV32MV-NEXT:    or s1, s1, a5
-; RV32MV-NEXT:    srli a5, a4, 1
-; RV32MV-NEXT:    srli a1, a1, 2
-; RV32MV-NEXT:    or s2, a5, a6
-; RV32MV-NEXT:    slli a1, a1, 31
-; RV32MV-NEXT:    srli a3, a3, 1
-; RV32MV-NEXT:    srai s3, a1, 31
-; RV32MV-NEXT:    slli a3, a3, 31
-; RV32MV-NEXT:    srai s4, a3, 31
-; RV32MV-NEXT:    slli a1, a4, 31
-; RV32MV-NEXT:    srai a1, a1, 31
-; RV32MV-NEXT:    li a3, -1
-; RV32MV-NEXT:    sw a3, 16(sp)
-; RV32MV-NEXT:    sw a2, 20(sp)
-; RV32MV-NEXT:    li a2, 6
-; RV32MV-NEXT:    li a3, 0
-; RV32MV-NEXT:    call __moddi3
+; RV32MV-NEXT:    lbu a4, 12(a0)
 ; RV32MV-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
-; RV32MV-NEXT:    vmv.v.x v8, a0
+; RV32MV-NEXT:    vmv.v.x v8, a1
+; RV32MV-NEXT:    andi a1, a2, 1
 ; RV32MV-NEXT:    vslide1down.vx v8, v8, a1
-; RV32MV-NEXT:    addi a0, sp, 32
-; RV32MV-NEXT:    vs2r.v v8, (a0) # vscale x 16-byte Folded Spill
-; RV32MV-NEXT:    li a2, 7
-; RV32MV-NEXT:    mv a0, s2
-; RV32MV-NEXT:    mv a1, s4
-; RV32MV-NEXT:    li a3, 0
-; RV32MV-NEXT:    call __moddi3
-; RV32MV-NEXT:    addi a2, sp, 32
-; RV32MV-NEXT:    vl2r.v v8, (a2) # vscale x 16-byte Folded Reload
-; RV32MV-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
-; RV32MV-NEXT:    vslide1down.vx v8, v8, a0
+; RV32MV-NEXT:    slli a1, a3, 31
+; RV32MV-NEXT:    srli a2, a2, 1
+; RV32MV-NEXT:    or a1, a2, a1
 ; RV32MV-NEXT:    vslide1down.vx v8, v8, a1
-; RV32MV-NEXT:    addi a0, sp, 32
-; RV32MV-NEXT:    vs2r.v v8, (a0) # vscale x 16-byte Folded Spill
-; RV32MV-NEXT:    li a2, -5
-; RV32MV-NEXT:    li a3, -1
-; RV32MV-NEXT:    mv a0, s1
-; RV32MV-NEXT:    mv a1, s3
-; RV32MV-NEXT:    call __moddi3
-; RV32MV-NEXT:    addi a2, sp, 32
-; RV32MV-NEXT:    vl2r.v v8, (a2) # vscale x 16-byte Folded Reload
-; RV32MV-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
-; RV32MV-NEXT:    vslide1down.vx v8, v8, a0
+; RV32MV-NEXT:    slli a1, a3, 30
+; RV32MV-NEXT:    srli a1, a1, 31
 ; RV32MV-NEXT:    vslide1down.vx v8, v8, a1
-; RV32MV-NEXT:    addi a0, sp, 16
-; RV32MV-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
-; RV32MV-NEXT:    vlse64.v v10, (a0), zero
-; RV32MV-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; RV32MV-NEXT:    slli a1, a4, 30
+; RV32MV-NEXT:    srli a3, a3, 2
+; RV32MV-NEXT:    or a1, a3, a1
+; RV32MV-NEXT:    vslide1down.vx v8, v8, a1
+; RV32MV-NEXT:    slli a4, a4, 29
+; RV32MV-NEXT:    srli a4, a4, 31
+; RV32MV-NEXT:    vslide1down.vx v8, v8, a4
+; RV32MV-NEXT:    lui a1, %hi(.LCPI3_0)
+; RV32MV-NEXT:    addi a1, a1, %lo(.LCPI3_0)
+; RV32MV-NEXT:    vle32.v v10, (a1)
+; RV32MV-NEXT:    lui a1, %hi(.LCPI3_1)
+; RV32MV-NEXT:    addi a1, a1, %lo(.LCPI3_1)
 ; RV32MV-NEXT:    vslidedown.vi v8, v8, 2
+; RV32MV-NEXT:    vle32.v v12, (a1)
 ; RV32MV-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
-; RV32MV-NEXT:    vand.vv v8, v8, v10
-; RV32MV-NEXT:    vid.v v12
-; RV32MV-NEXT:    vand.vv v10, v12, v10
-; RV32MV-NEXT:    vmsne.vv v0, v8, v10
+; RV32MV-NEXT:    vmadd.vv v12, v8, v10
+; RV32MV-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
+; RV32MV-NEXT:    vmv.v.i v16, 0
+; RV32MV-NEXT:    li a1, 20
+; RV32MV-NEXT:    vmv.s.x v0, a1
+; RV32MV-NEXT:    vmv1r.v v10, v16
+; RV32MV-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
+; RV32MV-NEXT:    vadd.vv v8, v12, v12
+; RV32MV-NEXT:    li a1, 31
+; RV32MV-NEXT:    vsetvli zero, zero, e8, mf4, tu, ma
+; RV32MV-NEXT:    vmv.s.x v10, a1
+; RV32MV-NEXT:    li a1, 32
+; RV32MV-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
+; RV32MV-NEXT:    vmerge.vxm v14, v10, a1, v0
+; RV32MV-NEXT:    li a1, 1
+; RV32MV-NEXT:    li a2, -1
+; RV32MV-NEXT:    sw a1, 12(sp)
+; RV32MV-NEXT:    sw a2, 8(sp)
+; RV32MV-NEXT:    addi a2, sp, 8
+; RV32MV-NEXT:    vsetvli zero, zero, e32, m2, ta, ma
+; RV32MV-NEXT:    vsext.vf4 v10, v14
+; RV32MV-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
+; RV32MV-NEXT:    vlse64.v v14, (a2), zero
+; RV32MV-NEXT:    vsll.vv v8, v8, v10
+; RV32MV-NEXT:    vand.vv v10, v12, v14
+; RV32MV-NEXT:    vsetvli zero, zero, e8, mf4, tu, ma
+; RV32MV-NEXT:    vmv.s.x v16, a1
+; RV32MV-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; RV32MV-NEXT:    vsext.vf4 v12, v16
+; RV32MV-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
+; RV32MV-NEXT:    vsrl.vv v10, v10, v12
+; RV32MV-NEXT:    vor.vv v8, v10, v8
+; RV32MV-NEXT:    lui a1, %hi(.LCPI3_2)
+; RV32MV-NEXT:    addi a1, a1, %lo(.LCPI3_2)
+; RV32MV-NEXT:    vand.vv v8, v8, v14
+; RV32MV-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; RV32MV-NEXT:    vle32.v v10, (a1)
+; RV32MV-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
+; RV32MV-NEXT:    vmsltu.vv v0, v10, v8
 ; RV32MV-NEXT:    vmv.v.i v8, 0
 ; RV32MV-NEXT:    vmerge.vim v8, v8, -1, v0
 ; RV32MV-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
 ; RV32MV-NEXT:    vslidedown.vi v10, v8, 1
-; RV32MV-NEXT:    vmv.x.s a0, v10
-; RV32MV-NEXT:    vslidedown.vi v10, v8, 2
 ; RV32MV-NEXT:    vmv.x.s a1, v10
+; RV32MV-NEXT:    vslidedown.vi v10, v8, 2
+; RV32MV-NEXT:    vmv.x.s a2, v10
 ; RV32MV-NEXT:    vsetivli zero, 1, e32, m2, ta, ma
 ; RV32MV-NEXT:    vslidedown.vi v10, v8, 4
-; RV32MV-NEXT:    vmv.x.s a2, v10
-; RV32MV-NEXT:    vslidedown.vi v10, v8, 5
 ; RV32MV-NEXT:    vmv.x.s a3, v10
+; RV32MV-NEXT:    vslidedown.vi v10, v8, 5
+; RV32MV-NEXT:    vmv.x.s a4, v10
 ; RV32MV-NEXT:    vsetivli zero, 1, e32, m1, ta, ma
 ; RV32MV-NEXT:    vslidedown.vi v9, v8, 3
-; RV32MV-NEXT:    vmv.x.s a4, v9
-; RV32MV-NEXT:    slli a5, a1, 1
-; RV32MV-NEXT:    sub a5, a5, a0
-; RV32MV-NEXT:    srli a0, a2, 30
+; RV32MV-NEXT:    vmv.x.s a5, v9
+; RV32MV-NEXT:    slli a6, a2, 1
+; RV32MV-NEXT:    sub a1, a6, a1
+; RV32MV-NEXT:    srli a6, a3, 30
+; RV32MV-NEXT:    slli a4, a4, 2
+; RV32MV-NEXT:    or a4, a4, a6
+; RV32MV-NEXT:    andi a5, a5, 1
+; RV32MV-NEXT:    srli a2, a2, 31
+; RV32MV-NEXT:    slli a5, a5, 1
+; RV32MV-NEXT:    or a2, a2, a5
+; RV32MV-NEXT:    vse32.v v8, (a0)
+; RV32MV-NEXT:    andi a4, a4, 7
 ; RV32MV-NEXT:    slli a3, a3, 2
-; RV32MV-NEXT:    or a0, a3, a0
-; RV32MV-NEXT:    andi a4, a4, 1
-; RV32MV-NEXT:    srli a1, a1, 31
-; RV32MV-NEXT:    slli a4, a4, 1
-; RV32MV-NEXT:    or a1, a1, a4
-; RV32MV-NEXT:    vse32.v v8, (s0)
-; RV32MV-NEXT:    andi a0, a0, 7
-; RV32MV-NEXT:    slli a2, a2, 2
-; RV32MV-NEXT:    or a1, a1, a2
-; RV32MV-NEXT:    sw a5, 4(s0)
-; RV32MV-NEXT:    sw a1, 8(s0)
-; RV32MV-NEXT:    sb a0, 12(s0)
-; RV32MV-NEXT:    csrr a0, vlenb
-; RV32MV-NEXT:    slli a0, a0, 1
-; RV32MV-NEXT:    add sp, sp, a0
-; RV32MV-NEXT:    lw ra, 60(sp) # 4-byte Folded Reload
-; RV32MV-NEXT:    lw s0, 56(sp) # 4-byte Folded Reload
-; RV32MV-NEXT:    lw s1, 52(sp) # 4-byte Folded Reload
-; RV32MV-NEXT:    lw s2, 48(sp) # 4-byte Folded Reload
-; RV32MV-NEXT:    lw s3, 44(sp) # 4-byte Folded Reload
-; RV32MV-NEXT:    lw s4, 40(sp) # 4-byte Folded Reload
-; RV32MV-NEXT:    addi sp, sp, 64
+; RV32MV-NEXT:    or a2, a2, a3
+; RV32MV-NEXT:    sw a1, 4(a0)
+; RV32MV-NEXT:    sw a2, 8(a0)
+; RV32MV-NEXT:    sb a4, 12(a0)
+; RV32MV-NEXT:    addi sp, sp, 16
 ; RV32MV-NEXT:    ret
 ;
 ; RV64MV-LABEL: test_srem_vec:
 ; RV64MV:       # %bb.0:
-; RV64MV-NEXT:    lui a1, %hi(.LCPI3_1)
-; RV64MV-NEXT:    ld a2, 0(a0)
-; RV64MV-NEXT:    ld a1, %lo(.LCPI3_1)(a1)
-; RV64MV-NEXT:    lwu a3, 8(a0)
-; RV64MV-NEXT:    lbu a4, 12(a0)
-; RV64MV-NEXT:    slli a5, a2, 31
-; RV64MV-NEXT:    srai a5, a5, 31
-; RV64MV-NEXT:    lui a6, %hi(.LCPI3_0)
-; RV64MV-NEXT:    mulh a1, a5, a1
-; RV64MV-NEXT:    ld a6, %lo(.LCPI3_0)(a6)
-; RV64MV-NEXT:    srli a2, a2, 2
-; RV64MV-NEXT:    slli a7, a3, 62
-; RV64MV-NEXT:    or a2, a7, a2
-; RV64MV-NEXT:    lui a7, %hi(.LCPI3_2)
-; RV64MV-NEXT:    slli a4, a4, 32
-; RV64MV-NEXT:    or a3, a3, a4
-; RV64MV-NEXT:    srai a2, a2, 31
-; RV64MV-NEXT:    mulh a4, a2, a6
-; RV64MV-NEXT:    srli a6, a1, 63
-; RV64MV-NEXT:    ld a7, %lo(.LCPI3_2)(a7)
-; RV64MV-NEXT:    add a1, a1, a6
-; RV64MV-NEXT:    slli a6, a1, 1
-; RV64MV-NEXT:    slli a1, a1, 2
-; RV64MV-NEXT:    add a1, a1, a6
-; RV64MV-NEXT:    slli a3, a3, 29
-; RV64MV-NEXT:    sub a5, a5, a1
-; RV64MV-NEXT:    srai a3, a3, 31
-; RV64MV-NEXT:    mulh a1, a3, a7
+; RV64MV-NEXT:    lui a1, %hi(.LCPI3_0)
+; RV64MV-NEXT:    addi a1, a1, %lo(.LCPI3_0)
+; RV64MV-NEXT:    lbu a2, 12(a0)
+; RV64MV-NEXT:    ld a3, 0(a0)
+; RV64MV-NEXT:    lwu a4, 8(a0)
+; RV64MV-NEXT:    slli a2, a2, 32
 ; RV64MV-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
-; RV64MV-NEXT:    vmv.v.x v8, a5
-; RV64MV-NEXT:    srli a5, a4, 63
-; RV64MV-NEXT:    srai a4, a4, 1
-; RV64MV-NEXT:    add a4, a4, a5
-; RV64MV-NEXT:    slli a5, a4, 3
-; RV64MV-NEXT:    add a2, a2, a4
-; RV64MV-NEXT:    sub a2, a2, a5
+; RV64MV-NEXT:    vmv.v.x v8, a3
+; RV64MV-NEXT:    or a2, a4, a2
+; RV64MV-NEXT:    srli a3, a3, 33
+; RV64MV-NEXT:    slli a4, a2, 31
+; RV64MV-NEXT:    or a3, a3, a4
+; RV64MV-NEXT:    vslide1down.vx v8, v8, a3
+; RV64MV-NEXT:    srli a2, a2, 2
 ; RV64MV-NEXT:    vslide1down.vx v8, v8, a2
-; RV64MV-NEXT:    srli a2, a1, 63
-; RV64MV-NEXT:    srai a1, a1, 1
-; RV64MV-NEXT:    add a1, a1, a2
-; RV64MV-NEXT:    slli a2, a1, 2
-; RV64MV-NEXT:    add a1, a3, a1
-; RV64MV-NEXT:    add a1, a1, a2
-; RV64MV-NEXT:    vslide1down.vx v8, v8, a1
 ; RV64MV-NEXT:    vslidedown.vi v8, v8, 1
-; RV64MV-NEXT:    lui a1, 32
-; RV64MV-NEXT:    addi a1, a1, 256
-; RV64MV-NEXT:    vmv.s.x v12, a1
-; RV64MV-NEXT:    vsext.vf8 v10, v12
+; RV64MV-NEXT:    vle64.v v10, (a1)
 ; RV64MV-NEXT:    li a1, -1
+; RV64MV-NEXT:    lui a2, %hi(.LCPI3_1)
+; RV64MV-NEXT:    addi a2, a2, %lo(.LCPI3_1)
 ; RV64MV-NEXT:    srli a1, a1, 31
+; RV64MV-NEXT:    vle64.v v12, (a2)
 ; RV64MV-NEXT:    vand.vx v8, v8, a1
-; RV64MV-NEXT:    vmsne.vv v0, v8, v10
+; RV64MV-NEXT:    lui a2, 4626
+; RV64MV-NEXT:    vmadd.vv v12, v8, v10
+; RV64MV-NEXT:    addi a2, a2, 288
+; RV64MV-NEXT:    vmv.s.x v10, a2
+; RV64MV-NEXT:    vsext.vf8 v8, v10
+; RV64MV-NEXT:    vsll.vv v8, v12, v8
+; RV64MV-NEXT:    vand.vx v10, v12, a1
+; RV64MV-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; RV64MV-NEXT:    vmv.v.i v14, 1
+; RV64MV-NEXT:    vsetvli zero, zero, e64, m2, ta, ma
+; RV64MV-NEXT:    vsext.vf8 v12, v14
+; RV64MV-NEXT:    vsrl.vv v10, v10, v12
+; RV64MV-NEXT:    vor.vv v8, v10, v8
+; RV64MV-NEXT:    lui a2, %hi(.LCPI3_2)
+; RV64MV-NEXT:    addi a2, a2, %lo(.LCPI3_2)
+; RV64MV-NEXT:    vand.vx v8, v8, a1
+; RV64MV-NEXT:    vle64.v v10, (a2)
+; RV64MV-NEXT:    vmsltu.vv v0, v10, v8
 ; RV64MV-NEXT:    vmv.v.i v8, 0
 ; RV64MV-NEXT:    vmerge.vim v8, v8, -1, v0
 ; RV64MV-NEXT:    vmv.x.s a2, v8
-; RV64MV-NEXT:    vslidedown.vi v10, v8, 2
-; RV64MV-NEXT:    vmv.x.s a3, v10
 ; RV64MV-NEXT:    vsetivli zero, 1, e64, m1, ta, ma
-; RV64MV-NEXT:    vslidedown.vi v8, v8, 1
+; RV64MV-NEXT:    vslidedown.vi v10, v8, 1
+; RV64MV-NEXT:    vmv.x.s a3, v10
+; RV64MV-NEXT:    vsetivli zero, 1, e64, m2, ta, ma
+; RV64MV-NEXT:    vslidedown.vi v8, v8, 2
 ; RV64MV-NEXT:    vmv.x.s a4, v8
-; RV64MV-NEXT:    slli a5, a3, 31
-; RV64MV-NEXT:    srli a5, a5, 61
 ; RV64MV-NEXT:    and a1, a2, a1
-; RV64MV-NEXT:    slli a2, a4, 33
+; RV64MV-NEXT:    slli a2, a3, 33
 ; RV64MV-NEXT:    or a1, a1, a2
-; RV64MV-NEXT:    slli a4, a4, 31
-; RV64MV-NEXT:    slli a3, a3, 2
-; RV64MV-NEXT:    srli a4, a4, 62
-; RV64MV-NEXT:    or a3, a4, a3
+; RV64MV-NEXT:    slli a2, a4, 31
+; RV64MV-NEXT:    srli a2, a2, 61
+; RV64MV-NEXT:    slli a3, a3, 31
+; RV64MV-NEXT:    slli a4, a4, 2
+; RV64MV-NEXT:    srli a3, a3, 62
+; RV64MV-NEXT:    or a3, a3, a4
 ; RV64MV-NEXT:    sd a1, 0(a0)
 ; RV64MV-NEXT:    sw a3, 8(a0)
-; RV64MV-NEXT:    sb a5, 12(a0)
+; RV64MV-NEXT:    sb a2, 12(a0)
 ; RV64MV-NEXT:    ret
   %ld = load <3 x i33>, ptr %X
   %srem = srem <3 x i33> %ld, <i33 6, i33 7, i33 -5>
