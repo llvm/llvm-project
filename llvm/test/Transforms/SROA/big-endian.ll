@@ -236,10 +236,7 @@ define <4 x i32> @tree_merge_narrow_slices_wide_alloca_elt(<2 x i32> %a, <2 x i3
 ; CHECK-LABEL: @tree_merge_narrow_slices_wide_alloca_elt(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[R1:%.*]] = add <2 x i32> zeroinitializer, [[B:%.*]]
-; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i32> [[A:%.*]] to <1 x i64>
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x i32> [[R1]] to <1 x i64>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <1 x i64> [[TMP0]], <1 x i64> [[TMP1]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <2 x i64> [[TMP2]] to <4 x i32>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x i32> [[A:%.*]], <2 x i32> [[R1]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    ret <4 x i32> [[TMP3]]
 ;
 entry:

@@ -304,10 +304,7 @@ define <4 x float> @rmw_init_wider_eltty(<2 x double> %init, <2 x float> %a, <2 
 ; CHECK-NEXT:    [[R0:%.*]] = fadd <2 x float> [[TMP0]], [[A]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <1 x i64> [[INIT_EXTRACT1]] to <2 x float>
 ; CHECK-NEXT:    [[R1:%.*]] = fadd <2 x float> [[TMP1]], [[B]]
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x float> [[R0]] to <1 x i64>
-; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <2 x float> [[R1]] to <1 x i64>
-; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <1 x i64> [[TMP2]], <1 x i64> [[TMP3]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[TMP5:%.*]] = bitcast <2 x i64> [[TMP4]] to <4 x float>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x float> [[R0]], <2 x float> [[R1]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    ret <4 x float> [[TMP5]]
 ;
 entry:
@@ -333,10 +330,7 @@ define <4 x i32> @narrow_slices_wide_alloca_elt(<2 x i32> %a, <2 x i32> %b) {
 ; CHECK-SAME: <2 x i32> [[A:%.*]], <2 x i32> [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[R1:%.*]] = add <2 x i32> zeroinitializer, [[B]]
-; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i32> [[A]] to <1 x i64>
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x i32> [[R1]] to <1 x i64>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <1 x i64> [[TMP0]], <1 x i64> [[TMP1]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <2 x i64> [[TMP2]] to <4 x i32>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x i32> [[A]], <2 x i32> [[R1]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    ret <4 x i32> [[TMP3]]
 ;
 entry:
@@ -357,9 +351,8 @@ define <8 x i16> @narrow_slices_wide_alloca_elt_mixed(<4 x i16> %a, <1 x i64> %b
 ; CHECK-SAME: <4 x i16> [[A:%.*]], <1 x i64> [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[R1:%.*]] = add <1 x i64> zeroinitializer, [[B]]
-; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <4 x i16> [[A]] to <1 x i64>
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <1 x i64> [[TMP0]], <1 x i64> [[R1]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x i64> [[TMP1]] to <8 x i16>
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <1 x i64> [[R1]] to <4 x i16>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i16> [[A]], <4 x i16> [[TMP0]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
 ; CHECK-NEXT:    ret <8 x i16> [[TMP2]]
 ;
 entry:
@@ -380,10 +373,8 @@ define <4 x float> @narrow_slices_wide_alloca_elt_fp(<2 x float> %a, <1 x double
 ; CHECK-SAME: <2 x float> [[A:%.*]], <1 x double> [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[R1:%.*]] = fadd <1 x double> zeroinitializer, [[B]]
-; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x float> [[A]] to <1 x i64>
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <1 x double> [[R1]] to <1 x i64>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <1 x i64> [[TMP0]], <1 x i64> [[TMP1]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <2 x i64> [[TMP2]] to <4 x float>
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <1 x double> [[R1]] to <2 x float>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x float> [[A]], <2 x float> [[TMP0]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    ret <4 x float> [[TMP3]]
 ;
 entry:
@@ -404,12 +395,10 @@ define <6 x i32> @narrow_slices_wide_alloca_elt_three(<2 x i32> %a, <1 x i64> %b
 ; CHECK-SAME: <2 x i32> [[A:%.*]], <1 x i64> [[B:%.*]], <2 x i32> [[C:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[R1:%.*]] = add <1 x i64> zeroinitializer, [[B]]
-; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i32> [[A]] to <1 x i64>
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <1 x i64> [[TMP0]], <1 x i64> [[R1]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x i32> [[C]] to <1 x i64>
-; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <1 x i64> [[TMP2]], <1 x i64> poison, <2 x i32> <i32 0, i32 poison>
-; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i64> [[TMP1]], <2 x i64> [[TMP3]], <3 x i32> <i32 0, i32 1, i32 2>
-; CHECK-NEXT:    [[TMP5:%.*]] = bitcast <3 x i64> [[TMP4]] to <6 x i32>
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <1 x i64> [[R1]] to <2 x i32>
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <2 x i32> [[A]], <2 x i32> [[TMP0]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i32> [[C]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> [[TMP2]], <6 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5>
 ; CHECK-NEXT:    ret <6 x i32> [[TMP5]]
 ;
 entry:
@@ -433,12 +422,13 @@ define <2 x i32> @narrow_init_wide_alloca_elt(<4 x i32> %init, <1 x i64> %b) {
 ; CHECK-LABEL: define <2 x i32> @narrow_init_wide_alloca_elt(
 ; CHECK-SAME: <4 x i32> [[INIT:%.*]], <1 x i64> [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[INIT_CAST:%.*]] = bitcast <4 x i32> [[INIT]] to <2 x i64>
-; CHECK-NEXT:    [[INIT_EXTRACT:%.*]] = shufflevector <2 x i64> [[INIT_CAST]], <2 x i64> poison, <1 x i32> zeroinitializer
-; CHECK-NEXT:    [[INIT_EXTRACT1:%.*]] = shufflevector <2 x i64> [[INIT_CAST]], <2 x i64> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <1 x i64> [[INIT_EXTRACT]] to <2 x i32>
+; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <4 x i32> [[INIT]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[INIT_EXTRACT2:%.*]] = shufflevector <4 x i32> [[INIT]], <4 x i32> poison, <2 x i32> <i32 2, i32 3>
+; CHECK-NEXT:    [[INIT_EXTRACT1:%.*]] = bitcast <2 x i32> [[INIT_EXTRACT2]] to <1 x i64>
 ; CHECK-NEXT:    [[R1:%.*]] = add <1 x i64> [[INIT_EXTRACT1]], [[B]]
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <1 x i64> [[INIT_EXTRACT]], <1 x i64> [[R1]], <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <1 x i64> [[R1]] to <2 x i32>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i32> [[TMP0]], <2 x i32> [[TMP3]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x i32> [[TMP2]] to <2 x i64>
 ; CHECK-NEXT:    call void @use.v2i64(<2 x i64> [[TMP1]])
 ; CHECK-NEXT:    ret <2 x i32> [[TMP0]]
 ;
@@ -463,11 +453,11 @@ define <16 x i16> @narrow_slices_wide_alloca_elt_i8_fallback(<4 x i16> %a, <8 x 
 ; CHECK-SAME: <4 x i16> [[A:%.*]], <8 x i24> [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[R1:%.*]] = add <8 x i24> zeroinitializer, [[B]]
-; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <4 x i16> [[A]] to <1 x i64>
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <8 x i24> [[R1]] to <3 x i64>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <1 x i64> [[TMP0]], <1 x i64> poison, <3 x i32> <i32 0, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <3 x i64> [[TMP2]], <3 x i64> [[TMP1]], <4 x i32> <i32 0, i32 3, i32 4, i32 5>
-; CHECK-NEXT:    [[TMP4:%.*]] = bitcast <4 x i64> [[TMP3]] to <16 x i16>
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <4 x i16> [[A]] to <8 x i8>
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <8 x i24> [[R1]] to <24 x i8>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x i8> [[TMP0]], <8 x i8> poison, <24 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <24 x i8> [[TMP2]], <24 x i8> [[TMP1]], <32 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 24, i32 25, i32 26, i32 27, i32 28, i32 29, i32 30, i32 31, i32 32, i32 33, i32 34, i32 35, i32 36, i32 37, i32 38, i32 39, i32 40, i32 41, i32 42, i32 43, i32 44, i32 45, i32 46, i32 47>
+; CHECK-NEXT:    [[TMP4:%.*]] = bitcast <32 x i8> [[TMP3]] to <16 x i16>
 ; CHECK-NEXT:    ret <16 x i16> [[TMP4]]
 ;
 entry:
@@ -489,15 +479,19 @@ define <2 x i32> @narrow_init_wide_alloca_elt_i8_fallback(<8 x i24> %init, <1 x 
 ; CHECK-LABEL: define <2 x i32> @narrow_init_wide_alloca_elt_i8_fallback(
 ; CHECK-SAME: <8 x i24> [[INIT:%.*]], <1 x i64> [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[INIT_CAST:%.*]] = bitcast <8 x i24> [[INIT]] to <3 x i64>
-; CHECK-NEXT:    [[INIT_EXTRACT:%.*]] = shufflevector <3 x i64> [[INIT_CAST]], <3 x i64> poison, <1 x i32> zeroinitializer
-; CHECK-NEXT:    [[INIT_EXTRACT1:%.*]] = shufflevector <3 x i64> [[INIT_CAST]], <3 x i64> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[INIT_EXTRACT2:%.*]] = shufflevector <3 x i64> [[INIT_CAST]], <3 x i64> poison, <1 x i32> <i32 2>
-; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <1 x i64> [[INIT_EXTRACT]] to <2 x i32>
+; CHECK-NEXT:    [[INIT_CAST:%.*]] = bitcast <8 x i24> [[INIT]] to <24 x i8>
+; CHECK-NEXT:    [[INIT_EXTRACT:%.*]] = shufflevector <24 x i8> [[INIT_CAST]], <24 x i8> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; CHECK-NEXT:    [[INIT_EXTRACT3:%.*]] = shufflevector <24 x i8> [[INIT_CAST]], <24 x i8> poison, <8 x i32> <i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    [[INIT_EXTRACT2:%.*]] = shufflevector <24 x i8> [[INIT_CAST]], <24 x i8> poison, <8 x i32> <i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23>
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <8 x i8> [[INIT_EXTRACT]] to <2 x i32>
+; CHECK-NEXT:    [[INIT_EXTRACT1:%.*]] = bitcast <8 x i8> [[INIT_EXTRACT3]] to <1 x i64>
 ; CHECK-NEXT:    [[R1:%.*]] = add <1 x i64> [[INIT_EXTRACT1]], [[B]]
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <1 x i64> [[INIT_EXTRACT]], <1 x i64> [[R1]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <1 x i64> [[B]], <1 x i64> poison, <2 x i32> <i32 0, i32 poison>
-; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x i64> [[TMP1]], <2 x i64> [[TMP2]], <3 x i32> <i32 0, i32 1, i32 2>
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <1 x i64> [[R1]] to <8 x i8>
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <8 x i8> [[INIT_EXTRACT]], <8 x i8> [[TMP2]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    [[TMP4:%.*]] = bitcast <1 x i64> [[B]] to <8 x i8>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <8 x i8> [[TMP4]], <8 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <16 x i8> [[TMP7]], <16 x i8> [[TMP5]], <24 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23>
+; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <24 x i8> [[TMP6]] to <3 x i64>
 ; CHECK-NEXT:    call void @use.v3i64(<3 x i64> [[TMP3]])
 ; CHECK-NEXT:    ret <2 x i32> [[TMP0]]
 ;
@@ -523,9 +517,10 @@ define <12 x i16> @wide_slice_elt_not_multiple_of_alloca_elt(<2 x i48> %a, <3 x 
 ; CHECK-SAME: <2 x i48> [[A:%.*]], <3 x i32> [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[R1:%.*]] = add <3 x i32> zeroinitializer, [[B]]
-; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i48> [[A]] to <3 x i32>
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <3 x i32> [[TMP0]], <3 x i32> [[R1]], <6 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5>
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <6 x i32> [[TMP1]] to <12 x i16>
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i48> [[A]] to <12 x i8>
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <3 x i32> [[R1]] to <12 x i8>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <12 x i8> [[TMP0]], <12 x i8> [[TMP1]], <24 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23>
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <24 x i8> [[TMP3]] to <12 x i16>
 ; CHECK-NEXT:    ret <12 x i16> [[TMP2]]
 ;
 entry:
@@ -546,15 +541,19 @@ define <4 x i16> @wide_init_elt_not_multiple_of_alloca_elt(<4 x i48> %init, <2 x
 ; CHECK-LABEL: define <4 x i16> @wide_init_elt_not_multiple_of_alloca_elt(
 ; CHECK-SAME: <4 x i48> [[INIT:%.*]], <2 x i32> [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[INIT_CAST:%.*]] = bitcast <4 x i48> [[INIT]] to <6 x i32>
-; CHECK-NEXT:    [[INIT_EXTRACT:%.*]] = shufflevector <6 x i32> [[INIT_CAST]], <6 x i32> poison, <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[INIT_EXTRACT1:%.*]] = shufflevector <6 x i32> [[INIT_CAST]], <6 x i32> poison, <2 x i32> <i32 2, i32 3>
-; CHECK-NEXT:    [[INIT_EXTRACT2:%.*]] = shufflevector <6 x i32> [[INIT_CAST]], <6 x i32> poison, <2 x i32> <i32 4, i32 5>
-; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i32> [[INIT_EXTRACT]] to <4 x i16>
+; CHECK-NEXT:    [[INIT_CAST:%.*]] = bitcast <4 x i48> [[INIT]] to <24 x i8>
+; CHECK-NEXT:    [[INIT_EXTRACT:%.*]] = shufflevector <24 x i8> [[INIT_CAST]], <24 x i8> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; CHECK-NEXT:    [[INIT_EXTRACT3:%.*]] = shufflevector <24 x i8> [[INIT_CAST]], <24 x i8> poison, <8 x i32> <i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    [[INIT_EXTRACT2:%.*]] = shufflevector <24 x i8> [[INIT_CAST]], <24 x i8> poison, <8 x i32> <i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23>
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <8 x i8> [[INIT_EXTRACT]] to <4 x i16>
+; CHECK-NEXT:    [[INIT_EXTRACT1:%.*]] = bitcast <8 x i8> [[INIT_EXTRACT3]] to <2 x i32>
 ; CHECK-NEXT:    [[R1:%.*]] = add <2 x i32> [[INIT_EXTRACT1]], [[B]]
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <2 x i32> [[INIT_EXTRACT]], <2 x i32> [[R1]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i32> [[B]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> [[TMP2]], <6 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5>
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x i32> [[R1]] to <8 x i8>
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <8 x i8> [[INIT_EXTRACT]], <8 x i8> [[TMP2]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    [[TMP4:%.*]] = bitcast <2 x i32> [[B]] to <8 x i8>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <8 x i8> [[TMP4]], <8 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <16 x i8> [[TMP7]], <16 x i8> [[TMP5]], <24 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23>
+; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <24 x i8> [[TMP6]] to <6 x i32>
 ; CHECK-NEXT:    call void @use.v6i32(<6 x i32> [[TMP3]])
 ; CHECK-NEXT:    ret <4 x i16> [[TMP0]]
 ;
