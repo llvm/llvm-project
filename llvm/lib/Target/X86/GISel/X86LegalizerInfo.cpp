@@ -1033,8 +1033,9 @@ static void buildByteVectorInRegisters(const GBuildVector &BuildVector,
         }
       }
 
-      Chunk = buildPinsr(B, ChunkTy, Chunk, Value, InsertBytes ? Lane : Lane / 2)
-                  .getReg(0);
+      Chunk =
+          buildPinsr(B, ChunkTy, Chunk, Value, InsertBytes ? Lane : Lane / 2)
+              .getReg(0);
     }
     if (!InsertBytes)
       Chunk = B.buildBitcast(Bytes, Chunk).getReg(0);
