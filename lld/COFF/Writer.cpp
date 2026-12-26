@@ -848,6 +848,8 @@ void Writer::run() {
                 << "); image may not run on Windows [largeimage]";
 
     openFile(ctx.config.outputFile);
+    if (!buffer)
+      return;
     if (ctx.config.is64()) {
       writeHeader<pe32plus_header>();
     } else {
@@ -882,8 +884,8 @@ void Writer::run() {
   llvm::TimeTraceScope timeScope("Commit PE to disk");
   ScopedTimer t2(ctx.outputCommitTimer);
   if (auto e = buffer->commit())
-    Fatal(ctx) << "failed to write output '" << buffer->getPath()
-               << "': " << toString(std::move(e));
+    Err(ctx) << "failed to write output '" << buffer->getPath()
+             << "': " << toString(std::move(e));
 }
 
 static StringRef getOutputSectionName(StringRef name, bool isMinGW) {
@@ -2117,9 +2119,14 @@ template <typename PEHeaderTy> void Writer::writeHeader() {
 }
 
 void Writer::openFile(StringRef path) {
-  buffer = CHECK(
-      FileOutputBuffer::create(path, fileSize, FileOutputBuffer::F_executable),
-      "failed to open " + path);
+  Expected<std::unique_ptr<FileOutputBuffer>> bufferOrErr =
+      FileOutputBuffer::create(path, fileSize, FileOutputBuffer::F_executable);
+  if (!bufferOrErr) {
+    Err(ctx) << "failed to open " << path << ": "
+             << toString(bufferOrErr.takeError());
+    return;
+  }
+  buffer = std::move(*bufferOrErr);
 }
 
 void Writer::createSEHTable() {
