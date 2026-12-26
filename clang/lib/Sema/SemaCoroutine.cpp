@@ -16,6 +16,7 @@
 #include "CoroutineStmtBuilder.h"
 #include "clang/AST/ASTLambda.h"
 #include "clang/AST/Decl.h"
+#include "clang/AST/EvaluatedExprVisitor.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/IgnoreExpr.h"
@@ -2093,4 +2094,146 @@ ClassTemplateDecl *Sema::lookupCoroutineTraits(SourceLocation KwLoc,
   }
 
   return StdCoroutineTraitsCache;
+}
+
+namespace {
+class CoroutineSuspendPointDetector
+    : public ConstEvaluatedExprVisitor<CoroutineSuspendPointDetector> {
+  using Base = ConstEvaluatedExprVisitor<CoroutineSuspendPointDetector>;
+
+public:
+  bool Suspends = false;
+
+  CoroutineSuspendPointDetector(const ASTContext &Ctx) : Base(Ctx) {}
+
+  void Visit(const Expr *E) {
+    if (!E || Suspends)
+      return;
+    Base::Visit(E);
+  }
+
+  void VisitCoawaitExpr(const CoawaitExpr *E) { Suspends = true; }
+  void VisitCoyieldExpr(const CoyieldExpr *E) { Suspends = true; }
+  void VisitDependentCoawaitExpr(const DependentCoawaitExpr *E) {
+    Suspends = true;
+  }
+};
+} // namespace
+
+static bool isWin32InAllocaRecord(ASTContext &Context, QualType Ty) {
+  const llvm::Triple &Triple = Context.getTargetInfo().getTriple();
+  if (Triple.getArch() != llvm::Triple::x86 || !Triple.isOSWindows() ||
+      !Context.getTargetInfo().getCXXABI().isMicrosoft())
+    return false;
+
+  const CXXRecordDecl *RD = Ty->getAsCXXRecordDecl();
+  if (!RD || !RD->isCompleteDefinition() || RD->isDependentType() ||
+      RD->canPassInRegisters())
+    return false;
+
+  TypeInfo Info = Context.getTypeInfo(Context.getCanonicalTagType(RD));
+  return !(Info.isAlignRequired() && Info.Align > 4);
+}
+
+static bool containsCoroutineSuspendPoints(const ASTContext &Ctx,
+                                           const Expr *E) {
+  CoroutineSuspendPointDetector Detector(Ctx);
+  Detector.Visit(E);
+  return Detector.Suspends;
+}
+
+static ExprResult
+wrapCoroutineInAllocaArg(Sema &S, const InitializedEntity &Entity, Expr *Init) {
+  QualType UnqualTy = Entity.getType().getUnqualifiedType();
+  ExprResult Materialized =
+      S.CreateMaterializeTemporaryExpr(UnqualTy, Init, false);
+  if (Materialized.isInvalid())
+    return ExprError();
+  Expr *PreBypassArg = Materialized.get();
+
+  auto *OVE = new (S.Context)
+      OpaqueValueExpr(PreBypassArg->getExprLoc(), PreBypassArg->getType(),
+                      PreBypassArg->getValueKind(),
+                      PreBypassArg->getObjectKind(), PreBypassArg);
+
+  ExprResult ArgE = S.PerformCopyInitialization(Entity, SourceLocation(), OVE);
+  if (ArgE.isInvalid())
+    return ExprError();
+
+  Expr *MoveExpr = ArgE.getAs<Expr>();
+  Expr *Inner = MoveExpr;
+  if (auto *BTE = dyn_cast<CXXBindTemporaryExpr>(Inner))
+    Inner = BTE->getSubExpr();
+  if (auto *CE = dyn_cast<CXXConstructExpr>(Inner))
+    CE->setElidable(false);
+  return CoroutineSuspendParameterBypassExpr::Create(S.Context, PreBypassArg,
+                                                     MoveExpr);
+}
+
+bool Sema::callNeedsCoroutineInAllocaBypass(const FunctionProtoType *Proto,
+                                            unsigned FirstParam,
+                                            ArrayRef<Expr *> Args) {
+  if (!getCurFunction() || !getCurFunction()->isCoroutine())
+    return false;
+  bool HasSuspend = false;
+  for (const Expr *A : Args) {
+    if (A && containsCoroutineSuspendPoints(Context, A)) {
+      HasSuspend = true;
+      break;
+    }
+  }
+  if (!HasSuspend)
+    return false;
+
+  CallingConv ExplicitCC = Proto->getExtInfo().getCC();
+  if (ExplicitCC == CC_Swift || ExplicitCC == CC_SwiftAsync)
+    return false;
+  unsigned NumParams = Proto->getNumParams();
+  for (unsigned i = FirstParam; i < NumParams; i++) {
+    if (isWin32InAllocaRecord(Context, Proto->getParamType(i)))
+      return true;
+  }
+  if (Proto->isVariadic()) {
+    for (size_t i = NumParams - FirstParam; i < Args.size(); i++) {
+      if (Args[i] && isWin32InAllocaRecord(Context, Args[i]->getType()))
+        return true;
+    }
+  }
+  return false;
+}
+
+ExprResult
+Sema::PerformCoroutineInAllocaArgInit(const InitializedEntity &Entity,
+                                      Expr *Arg, bool IsListInitialization,
+                                      bool AllowExplicit) {
+  if (!isWin32InAllocaRecord(Context, Entity.getType()))
+    return PerformCopyInitialization(Entity, SourceLocation(), Arg,
+                                     IsListInitialization, AllowExplicit);
+
+  QualType UnqualTy = Entity.getType().getUnqualifiedType();
+  InitializedEntity TempEntity =
+      InitializedEntity::InitializeTemporary(UnqualTy);
+  ExprResult Init = PerformCopyInitialization(
+      TempEntity, SourceLocation(), Arg, IsListInitialization, AllowExplicit);
+  if (Init.isInvalid())
+    return ExprError();
+  return wrapCoroutineInAllocaArg(*this, Entity, Init.get());
+}
+
+ExprResult Sema::WrapCoroutineInAllocaDefaultArg(ParmVarDecl *Param,
+                                                 QualType ParamType,
+                                                 Expr *Arg) {
+  if (!isWin32InAllocaRecord(Context, ParamType))
+    return Arg;
+  InitializedEntity Entity =
+      InitializedEntity::InitializeParameter(Context, Param, ParamType);
+  return wrapCoroutineInAllocaArg(*this, Entity, Arg);
+}
+
+ExprResult Sema::WrapCoroutineInAllocaVariadicArg(Expr *Arg) {
+  if (!isWin32InAllocaRecord(Context, Arg->getType()))
+    return Arg;
+  InitializedEntity ArgEntity = InitializedEntity::InitializeTemporary(
+      Arg->getType().getUnqualifiedType());
+  return PerformCoroutineInAllocaArgInit(ArgEntity, Arg, false, false);
 }
