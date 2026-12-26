@@ -15,6 +15,7 @@
 #include "index/SymbolOrigin.h"
 #include "clang/Index/IndexSymbol.h"
 #include "llvm/ADT/BitmaskEnum.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/StringSaver.h"
 
@@ -224,6 +225,8 @@ public:
   const_iterator end() const { return Symbols.end(); }
   const_iterator find(const SymbolID &SymID) const;
 
+  std::optional<llvm::StringRef> getSymbolMapping(const SymbolID &SymID) const;
+
   using size_type = size_t;
   size_type size() const { return Symbols.size(); }
   bool empty() const { return Symbols.empty(); }
@@ -252,6 +255,14 @@ public:
       return I == Symbols.end() ? nullptr : &I->second;
     }
 
+    // Some Symbols will have to be stored in a different shard than their
+    // location indicated. An example is implicit instantiation, if the template
+    // is defined in the header but instantiations stretch over multiple cpp
+    // files we would need to write the header every time again, instead we
+    // decide to store a mapping for these so we can tell the index to store
+    // them in a shard we already know we will write anyway.
+    void addSymbolMapping(const SymbolID &ID, llvm::StringRef FID);
+
     /// Consumes the builder to finalize the slab.
     SymbolSlab build() &&;
 
@@ -261,14 +272,19 @@ public:
     llvm::UniqueStringSaver UniqueStrings;
     /// Values are indices into Symbols vector.
     llvm::DenseMap<SymbolID, Symbol> Symbols;
+    /// Symbol mapping to store Symbols in a different file
+    llvm::DenseMap<SymbolID, llvm::StringRef> SymbolMappings;
   };
 
 private:
-  SymbolSlab(llvm::BumpPtrAllocator Arena, std::vector<Symbol> Symbols)
-      : Arena(std::move(Arena)), Symbols(std::move(Symbols)) {}
+  SymbolSlab(llvm::BumpPtrAllocator Arena, std::vector<Symbol> Symbols,
+             llvm::DenseMap<SymbolID, llvm::StringRef> SymbolMappings)
+      : Arena(std::move(Arena)), Symbols(std::move(Symbols)),
+        SymbolMappings(std::move(SymbolMappings)) {}
 
   llvm::BumpPtrAllocator Arena; // Owns Symbol data that the Symbols do not.
   std::vector<Symbol> Symbols;  // Sorted by SymbolID to allow lookup.
+  llvm::DenseMap<SymbolID, llvm::StringRef> SymbolMappings;
 };
 
 llvm::raw_ostream &operator<<(llvm::raw_ostream &OS, const SymbolSlab &Slab);
