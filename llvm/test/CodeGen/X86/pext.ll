@@ -12,61 +12,48 @@ define i8 @pext_i8(i8 %val, i8 %mask) nounwind {
 ;
 ; NOBMI2-LABEL: pext_i8:
 ; NOBMI2:       # %bb.0:
+; NOBMI2-NEXT:    andl %esi, %edi
 ; NOBMI2-NEXT:    movl %esi, %eax
 ; NOBMI2-NEXT:    notb %al
-; NOBMI2-NEXT:    leal (,%rax,4), %ecx
-; NOBMI2-NEXT:    addb %al, %al
+; NOBMI2-NEXT:    leal (%rax,%rax), %ecx
 ; NOBMI2-NEXT:    xorb %al, %cl
 ; NOBMI2-NEXT:    leal (,%rcx,4), %edx
 ; NOBMI2-NEXT:    xorb %cl, %dl
 ; NOBMI2-NEXT:    movl %edx, %ecx
 ; NOBMI2-NEXT:    shlb $4, %cl
 ; NOBMI2-NEXT:    xorb %dl, %cl
-; NOBMI2-NEXT:    movl %ecx, %r8d
-; NOBMI2-NEXT:    notb %r8b
-; NOBMI2-NEXT:    andb %al, %r8b
-; NOBMI2-NEXT:    leal (%r8,%r8), %eax
-; NOBMI2-NEXT:    xorb %r8b, %al
-; NOBMI2-NEXT:    leal (,%rax,4), %r9d
-; NOBMI2-NEXT:    xorb %al, %r9b
-; NOBMI2-NEXT:    movl %r9d, %edx
-; NOBMI2-NEXT:    shlb $4, %dl
-; NOBMI2-NEXT:    xorb %r9b, %dl
+; NOBMI2-NEXT:    movl %ecx, %edx
+; NOBMI2-NEXT:    notb %dl
+; NOBMI2-NEXT:    andb %al, %dl
 ; NOBMI2-NEXT:    movl %edx, %eax
-; NOBMI2-NEXT:    notb %al
-; NOBMI2-NEXT:    andb %r8b, %al
-; NOBMI2-NEXT:    leal (%rax,%rax), %r8d
-; NOBMI2-NEXT:    xorb %al, %r8b
-; NOBMI2-NEXT:    leal (,%r8,4), %eax
-; NOBMI2-NEXT:    xorb %r8b, %al
-; NOBMI2-NEXT:    movl %eax, %r8d
-; NOBMI2-NEXT:    shlb $4, %r8b
-; NOBMI2-NEXT:    xorb %al, %r8b
-; NOBMI2-NEXT:    andb %sil, %cl
-; NOBMI2-NEXT:    andl %esi, %edi
-; NOBMI2-NEXT:    movl %esi, %eax
-; NOBMI2-NEXT:    xorb %cl, %al
-; NOBMI2-NEXT:    movl %ecx, %esi
-; NOBMI2-NEXT:    shrb %sil
-; NOBMI2-NEXT:    orb %al, %sil
-; NOBMI2-NEXT:    andb %sil, %dl
+; NOBMI2-NEXT:    shrb %al
+; NOBMI2-NEXT:    xorb %dl, %al
+; NOBMI2-NEXT:    leal (,%rax,4), %edx
+; NOBMI2-NEXT:    xorb %al, %dl
+; NOBMI2-NEXT:    movl %edx, %esi
+; NOBMI2-NEXT:    shlb $4, %sil
 ; NOBMI2-NEXT:    xorb %dl, %sil
-; NOBMI2-NEXT:    movl %edx, %eax
-; NOBMI2-NEXT:    shrb $2, %al
-; NOBMI2-NEXT:    orb %sil, %al
+; NOBMI2-NEXT:    movl %esi, %edx
+; NOBMI2-NEXT:    notb %dl
+; NOBMI2-NEXT:    andb %al, %dl
+; NOBMI2-NEXT:    movl %edx, %r8d
+; NOBMI2-NEXT:    shrb $2, %r8b
+; NOBMI2-NEXT:    xorb %dl, %r8b
+; NOBMI2-NEXT:    movl %r8d, %eax
+; NOBMI2-NEXT:    shlb $4, %al
+; NOBMI2-NEXT:    xorb %r8b, %al
 ; NOBMI2-NEXT:    andb %dil, %cl
 ; NOBMI2-NEXT:    xorb %cl, %dil
 ; NOBMI2-NEXT:    shrb %cl
-; NOBMI2-NEXT:    orb %dil, %cl
-; NOBMI2-NEXT:    andb %cl, %dl
-; NOBMI2-NEXT:    xorb %dl, %cl
-; NOBMI2-NEXT:    shrb $2, %dl
-; NOBMI2-NEXT:    orb %cl, %dl
-; NOBMI2-NEXT:    andb %dl, %al
-; NOBMI2-NEXT:    andb %r8b, %al
-; NOBMI2-NEXT:    xorb %al, %dl
+; NOBMI2-NEXT:    xorb %dil, %cl
+; NOBMI2-NEXT:    andb %cl, %sil
+; NOBMI2-NEXT:    xorb %sil, %cl
+; NOBMI2-NEXT:    shrb $2, %sil
+; NOBMI2-NEXT:    xorb %cl, %sil
+; NOBMI2-NEXT:    andb %sil, %al
+; NOBMI2-NEXT:    xorb %al, %sil
 ; NOBMI2-NEXT:    shrb $4, %al
-; NOBMI2-NEXT:    orb %dl, %al
+; NOBMI2-NEXT:    xorb %sil, %al
 ; NOBMI2-NEXT:    retq
   %res = call i8 @llvm.pext.i8(i8 %val, i8 %mask)
   ret i8 %res
@@ -82,97 +69,81 @@ define i16 @pext_i16(i16 %val, i16 %mask) nounwind {
 ;
 ; NOBMI2-LABEL: pext_i16:
 ; NOBMI2:       # %bb.0:
-; NOBMI2-NEXT:    pushq %rbx
 ; NOBMI2-NEXT:    movl %esi, %ecx
 ; NOBMI2-NEXT:    notl %ecx
-; NOBMI2-NEXT:    leal (,%rcx,4), %eax
-; NOBMI2-NEXT:    addl %ecx, %ecx
+; NOBMI2-NEXT:    movl %ecx, %eax
+; NOBMI2-NEXT:    andl $32639, %eax # imm = 0x7F7F
+; NOBMI2-NEXT:    addl %eax, %eax
 ; NOBMI2-NEXT:    xorl %ecx, %eax
-; NOBMI2-NEXT:    leal (,%rax,4), %edx
+; NOBMI2-NEXT:    movl %eax, %edx
+; NOBMI2-NEXT:    andl $16191, %edx # imm = 0x3F3F
+; NOBMI2-NEXT:    shll $2, %edx
 ; NOBMI2-NEXT:    xorl %eax, %edx
-; NOBMI2-NEXT:    movl %edx, %r8d
-; NOBMI2-NEXT:    shll $4, %r8d
-; NOBMI2-NEXT:    xorl %edx, %r8d
-; NOBMI2-NEXT:    movl %r8d, %eax
-; NOBMI2-NEXT:    shll $8, %eax
-; NOBMI2-NEXT:    xorl %r8d, %eax
+; NOBMI2-NEXT:    movl %edx, %eax
+; NOBMI2-NEXT:    andl $3855, %eax # imm = 0xF0F
+; NOBMI2-NEXT:    shll $4, %eax
+; NOBMI2-NEXT:    xorl %edx, %eax
 ; NOBMI2-NEXT:    movl %eax, %edx
 ; NOBMI2-NEXT:    notl %edx
 ; NOBMI2-NEXT:    andl %ecx, %edx
-; NOBMI2-NEXT:    leal (%rdx,%rdx), %ecx
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    andl $65278, %ecx # imm = 0xFEFE
+; NOBMI2-NEXT:    shrl %ecx
 ; NOBMI2-NEXT:    xorl %edx, %ecx
-; NOBMI2-NEXT:    leal (,%rcx,4), %r8d
-; NOBMI2-NEXT:    xorl %ecx, %r8d
-; NOBMI2-NEXT:    movl %r8d, %r9d
-; NOBMI2-NEXT:    shll $4, %r9d
-; NOBMI2-NEXT:    xorl %r8d, %r9d
-; NOBMI2-NEXT:    movl %r9d, %ecx
-; NOBMI2-NEXT:    shll $8, %ecx
-; NOBMI2-NEXT:    xorl %r9d, %ecx
-; NOBMI2-NEXT:    movl %ecx, %r8d
-; NOBMI2-NEXT:    notl %r8d
-; NOBMI2-NEXT:    andl %edx, %r8d
-; NOBMI2-NEXT:    leal (%r8,%r8), %edx
-; NOBMI2-NEXT:    xorl %r8d, %edx
-; NOBMI2-NEXT:    leal (,%rdx,4), %r9d
-; NOBMI2-NEXT:    xorl %edx, %r9d
-; NOBMI2-NEXT:    movl %r9d, %r10d
-; NOBMI2-NEXT:    shll $4, %r10d
-; NOBMI2-NEXT:    xorl %r9d, %r10d
-; NOBMI2-NEXT:    movl %r10d, %edx
-; NOBMI2-NEXT:    shll $8, %edx
-; NOBMI2-NEXT:    xorl %r10d, %edx
-; NOBMI2-NEXT:    movl %edx, %r9d
-; NOBMI2-NEXT:    notl %r9d
-; NOBMI2-NEXT:    andl %r8d, %r9d
-; NOBMI2-NEXT:    leal (%r9,%r9), %r8d
-; NOBMI2-NEXT:    xorl %r9d, %r8d
-; NOBMI2-NEXT:    leal (,%r8,4), %r9d
-; NOBMI2-NEXT:    xorl %r8d, %r9d
-; NOBMI2-NEXT:    movl %r9d, %r10d
-; NOBMI2-NEXT:    shll $4, %r10d
-; NOBMI2-NEXT:    xorl %r9d, %r10d
-; NOBMI2-NEXT:    movl %r10d, %r8d
-; NOBMI2-NEXT:    shll $8, %r8d
-; NOBMI2-NEXT:    xorl %r10d, %r8d
-; NOBMI2-NEXT:    andl %esi, %eax
+; NOBMI2-NEXT:    movl %ecx, %edx
+; NOBMI2-NEXT:    andl $16191, %edx # imm = 0x3F3F
+; NOBMI2-NEXT:    shll $2, %edx
+; NOBMI2-NEXT:    xorl %ecx, %edx
+; NOBMI2-NEXT:    movl %edx, %r8d
+; NOBMI2-NEXT:    andl $3855, %r8d # imm = 0xF0F
+; NOBMI2-NEXT:    shll $4, %r8d
+; NOBMI2-NEXT:    xorl %edx, %r8d
+; NOBMI2-NEXT:    movl %r8d, %edx
+; NOBMI2-NEXT:    notl %edx
+; NOBMI2-NEXT:    andl %ecx, %edx
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    andl $64764, %ecx # imm = 0xFCFC
+; NOBMI2-NEXT:    shrl $2, %ecx
+; NOBMI2-NEXT:    xorl %edx, %ecx
+; NOBMI2-NEXT:    movl %ecx, %edx
+; NOBMI2-NEXT:    andl $3855, %edx # imm = 0xF0F
+; NOBMI2-NEXT:    shll $4, %edx
+; NOBMI2-NEXT:    xorl %ecx, %edx
 ; NOBMI2-NEXT:    andl %esi, %edi
-; NOBMI2-NEXT:    xorl %eax, %esi
-; NOBMI2-NEXT:    movzwl %ax, %r9d
-; NOBMI2-NEXT:    shrl %r9d
-; NOBMI2-NEXT:    orl %esi, %r9d
-; NOBMI2-NEXT:    andl %r9d, %ecx
-; NOBMI2-NEXT:    xorl %ecx, %r9d
-; NOBMI2-NEXT:    movzwl %cx, %esi
-; NOBMI2-NEXT:    shrl $2, %esi
-; NOBMI2-NEXT:    orl %r9d, %esi
-; NOBMI2-NEXT:    andl %esi, %edx
-; NOBMI2-NEXT:    xorl %edx, %esi
-; NOBMI2-NEXT:    movzwl %dx, %ebx
-; NOBMI2-NEXT:    shrl $4, %ebx
-; NOBMI2-NEXT:    orl %esi, %ebx
 ; NOBMI2-NEXT:    andl %edi, %eax
 ; NOBMI2-NEXT:    xorl %eax, %edi
-; NOBMI2-NEXT:    movzwl %ax, %eax
+; NOBMI2-NEXT:    andl $65278, %eax # imm = 0xFEFE
 ; NOBMI2-NEXT:    shrl %eax
-; NOBMI2-NEXT:    orl %edi, %eax
-; NOBMI2-NEXT:    andl %eax, %ecx
-; NOBMI2-NEXT:    xorl %ecx, %eax
-; NOBMI2-NEXT:    movzwl %cx, %ecx
-; NOBMI2-NEXT:    shrl $2, %ecx
-; NOBMI2-NEXT:    orl %eax, %ecx
-; NOBMI2-NEXT:    andl %ecx, %edx
-; NOBMI2-NEXT:    xorl %edx, %ecx
-; NOBMI2-NEXT:    movzwl %dx, %edx
+; NOBMI2-NEXT:    xorl %edi, %eax
+; NOBMI2-NEXT:    andl %eax, %r8d
+; NOBMI2-NEXT:    xorl %r8d, %eax
+; NOBMI2-NEXT:    andl $64764, %r8d # imm = 0xFCFC
+; NOBMI2-NEXT:    shrl $2, %r8d
+; NOBMI2-NEXT:    xorl %eax, %r8d
+; NOBMI2-NEXT:    andl %r8d, %edx
+; NOBMI2-NEXT:    xorl %edx, %r8d
+; NOBMI2-NEXT:    andl $61680, %edx # imm = 0xF0F0
 ; NOBMI2-NEXT:    shrl $4, %edx
-; NOBMI2-NEXT:    orl %ecx, %edx
-; NOBMI2-NEXT:    andl %edx, %ebx
-; NOBMI2-NEXT:    andl %r8d, %ebx
-; NOBMI2-NEXT:    xorl %ebx, %edx
-; NOBMI2-NEXT:    movzbl %bh, %eax
-; NOBMI2-NEXT:    orl %edx, %eax
+; NOBMI2-NEXT:    xorl %r8d, %edx
+; NOBMI2-NEXT:    movzbl %dh, %edi
+; NOBMI2-NEXT:    movl %esi, %eax
+; NOBMI2-NEXT:    shrl %eax
+; NOBMI2-NEXT:    andl $21845, %eax # imm = 0x5555
+; NOBMI2-NEXT:    subl %eax, %esi
+; NOBMI2-NEXT:    movl %esi, %eax
+; NOBMI2-NEXT:    andl $13107, %eax # imm = 0x3333
+; NOBMI2-NEXT:    shrl $2, %esi
+; NOBMI2-NEXT:    andl $13107, %esi # imm = 0x3333
+; NOBMI2-NEXT:    addl %esi, %eax
+; NOBMI2-NEXT:    movl %eax, %ecx
+; NOBMI2-NEXT:    shrl $4, %ecx
+; NOBMI2-NEXT:    addl %eax, %ecx
+; NOBMI2-NEXT:    andb $15, %cl
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shll %cl, %edi
+; NOBMI2-NEXT:    movzbl %dl, %eax
+; NOBMI2-NEXT:    orl %edi, %eax
 ; NOBMI2-NEXT:    # kill: def $ax killed $ax killed $eax
-; NOBMI2-NEXT:    popq %rbx
 ; NOBMI2-NEXT:    retq
   %res = call i16 @llvm.pext.i16(i16 %val, i16 %mask)
   ret i16 %res
@@ -188,126 +159,92 @@ define i32 @pext_i32(i32 %val, i32 %mask) nounwind {
 ; NOBMI2:       # %bb.0:
 ; NOBMI2-NEXT:    movl %esi, %eax
 ; NOBMI2-NEXT:    notl %eax
-; NOBMI2-NEXT:    leal (,%rax,4), %ecx
-; NOBMI2-NEXT:    addl %eax, %eax
+; NOBMI2-NEXT:    movl %eax, %ecx
+; NOBMI2-NEXT:    andl $2139062143, %ecx # imm = 0x7F7F7F7F
+; NOBMI2-NEXT:    addl %ecx, %ecx
 ; NOBMI2-NEXT:    xorl %eax, %ecx
-; NOBMI2-NEXT:    leal (,%rcx,4), %edx
+; NOBMI2-NEXT:    movl %ecx, %edx
+; NOBMI2-NEXT:    andl $1061109567, %edx # imm = 0x3F3F3F3F
+; NOBMI2-NEXT:    shll $2, %edx
 ; NOBMI2-NEXT:    xorl %ecx, %edx
 ; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    andl $252645135, %ecx # imm = 0xF0F0F0F
 ; NOBMI2-NEXT:    shll $4, %ecx
 ; NOBMI2-NEXT:    xorl %edx, %ecx
 ; NOBMI2-NEXT:    movl %ecx, %edx
-; NOBMI2-NEXT:    shll $8, %edx
-; NOBMI2-NEXT:    xorl %ecx, %edx
-; NOBMI2-NEXT:    movl %edx, %ecx
-; NOBMI2-NEXT:    shll $16, %ecx
-; NOBMI2-NEXT:    xorl %edx, %ecx
-; NOBMI2-NEXT:    movl %ecx, %r8d
-; NOBMI2-NEXT:    notl %r8d
-; NOBMI2-NEXT:    andl %eax, %r8d
-; NOBMI2-NEXT:    leal (%r8,%r8), %eax
-; NOBMI2-NEXT:    xorl %r8d, %eax
-; NOBMI2-NEXT:    leal (,%rax,4), %edx
-; NOBMI2-NEXT:    xorl %eax, %edx
+; NOBMI2-NEXT:    notl %edx
+; NOBMI2-NEXT:    andl %eax, %edx
 ; NOBMI2-NEXT:    movl %edx, %eax
-; NOBMI2-NEXT:    shll $4, %eax
+; NOBMI2-NEXT:    andl $-16843010, %eax # imm = 0xFEFEFEFE
+; NOBMI2-NEXT:    shrl %eax
 ; NOBMI2-NEXT:    xorl %edx, %eax
-; NOBMI2-NEXT:    movl %eax, %r9d
-; NOBMI2-NEXT:    shll $8, %r9d
-; NOBMI2-NEXT:    xorl %eax, %r9d
-; NOBMI2-NEXT:    movl %r9d, %edx
-; NOBMI2-NEXT:    shll $16, %edx
-; NOBMI2-NEXT:    xorl %r9d, %edx
-; NOBMI2-NEXT:    movl %edx, %eax
-; NOBMI2-NEXT:    notl %eax
-; NOBMI2-NEXT:    andl %r8d, %eax
-; NOBMI2-NEXT:    leal (%rax,%rax), %r8d
-; NOBMI2-NEXT:    xorl %eax, %r8d
-; NOBMI2-NEXT:    leal (,%r8,4), %r9d
-; NOBMI2-NEXT:    xorl %r8d, %r9d
-; NOBMI2-NEXT:    movl %r9d, %r8d
+; NOBMI2-NEXT:    movl %eax, %edx
+; NOBMI2-NEXT:    andl $1061109567, %edx # imm = 0x3F3F3F3F
+; NOBMI2-NEXT:    shll $2, %edx
+; NOBMI2-NEXT:    xorl %eax, %edx
+; NOBMI2-NEXT:    movl %edx, %r8d
+; NOBMI2-NEXT:    andl $252645135, %r8d # imm = 0xF0F0F0F
 ; NOBMI2-NEXT:    shll $4, %r8d
-; NOBMI2-NEXT:    xorl %r9d, %r8d
-; NOBMI2-NEXT:    movl %r8d, %r9d
-; NOBMI2-NEXT:    shll $8, %r9d
-; NOBMI2-NEXT:    xorl %r8d, %r9d
-; NOBMI2-NEXT:    movl %r9d, %r8d
-; NOBMI2-NEXT:    shll $16, %r8d
-; NOBMI2-NEXT:    xorl %r9d, %r8d
-; NOBMI2-NEXT:    movl %r8d, %r10d
-; NOBMI2-NEXT:    notl %r10d
-; NOBMI2-NEXT:    andl %eax, %r10d
-; NOBMI2-NEXT:    leal (%r10,%r10), %eax
-; NOBMI2-NEXT:    xorl %r10d, %eax
-; NOBMI2-NEXT:    leal (,%rax,4), %r9d
-; NOBMI2-NEXT:    xorl %eax, %r9d
+; NOBMI2-NEXT:    xorl %edx, %r8d
+; NOBMI2-NEXT:    movl %r8d, %edx
+; NOBMI2-NEXT:    notl %edx
+; NOBMI2-NEXT:    andl %eax, %edx
+; NOBMI2-NEXT:    movl %edx, %r9d
+; NOBMI2-NEXT:    andl $-50529028, %r9d # imm = 0xFCFCFCFC
+; NOBMI2-NEXT:    shrl $2, %r9d
+; NOBMI2-NEXT:    xorl %edx, %r9d
 ; NOBMI2-NEXT:    movl %r9d, %eax
+; NOBMI2-NEXT:    andl $252645135, %eax # imm = 0xF0F0F0F
 ; NOBMI2-NEXT:    shll $4, %eax
 ; NOBMI2-NEXT:    xorl %r9d, %eax
-; NOBMI2-NEXT:    movl %eax, %r11d
-; NOBMI2-NEXT:    shll $8, %r11d
-; NOBMI2-NEXT:    xorl %eax, %r11d
-; NOBMI2-NEXT:    movl %r11d, %r9d
-; NOBMI2-NEXT:    shll $16, %r9d
-; NOBMI2-NEXT:    xorl %r11d, %r9d
-; NOBMI2-NEXT:    movl %r9d, %eax
-; NOBMI2-NEXT:    notl %eax
-; NOBMI2-NEXT:    andl %r10d, %eax
-; NOBMI2-NEXT:    leal (%rax,%rax), %r10d
-; NOBMI2-NEXT:    xorl %eax, %r10d
-; NOBMI2-NEXT:    leal (,%r10,4), %eax
-; NOBMI2-NEXT:    xorl %r10d, %eax
-; NOBMI2-NEXT:    movl %eax, %r10d
-; NOBMI2-NEXT:    shll $4, %r10d
-; NOBMI2-NEXT:    xorl %eax, %r10d
-; NOBMI2-NEXT:    movl %r10d, %eax
-; NOBMI2-NEXT:    shll $8, %eax
-; NOBMI2-NEXT:    xorl %r10d, %eax
-; NOBMI2-NEXT:    movl %eax, %r10d
-; NOBMI2-NEXT:    shll $16, %r10d
-; NOBMI2-NEXT:    xorl %eax, %r10d
-; NOBMI2-NEXT:    andl %esi, %ecx
 ; NOBMI2-NEXT:    andl %esi, %edi
-; NOBMI2-NEXT:    xorl %ecx, %esi
-; NOBMI2-NEXT:    movl %ecx, %eax
-; NOBMI2-NEXT:    shrl %eax
-; NOBMI2-NEXT:    orl %esi, %eax
-; NOBMI2-NEXT:    andl %eax, %edx
-; NOBMI2-NEXT:    xorl %edx, %eax
-; NOBMI2-NEXT:    movl %edx, %esi
-; NOBMI2-NEXT:    shrl $2, %esi
-; NOBMI2-NEXT:    orl %eax, %esi
-; NOBMI2-NEXT:    andl %esi, %r8d
-; NOBMI2-NEXT:    xorl %r8d, %esi
-; NOBMI2-NEXT:    movl %r8d, %r11d
-; NOBMI2-NEXT:    shrl $4, %r11d
-; NOBMI2-NEXT:    orl %esi, %r11d
-; NOBMI2-NEXT:    andl %r11d, %r9d
-; NOBMI2-NEXT:    xorl %r9d, %r11d
-; NOBMI2-NEXT:    movl %r9d, %eax
-; NOBMI2-NEXT:    shrl $8, %eax
-; NOBMI2-NEXT:    orl %r11d, %eax
 ; NOBMI2-NEXT:    andl %edi, %ecx
 ; NOBMI2-NEXT:    xorl %ecx, %edi
+; NOBMI2-NEXT:    andl $-16843010, %ecx # imm = 0xFEFEFEFE
 ; NOBMI2-NEXT:    shrl %ecx
-; NOBMI2-NEXT:    orl %edi, %ecx
-; NOBMI2-NEXT:    andl %ecx, %edx
-; NOBMI2-NEXT:    xorl %edx, %ecx
-; NOBMI2-NEXT:    shrl $2, %edx
-; NOBMI2-NEXT:    orl %ecx, %edx
-; NOBMI2-NEXT:    andl %edx, %r8d
-; NOBMI2-NEXT:    xorl %r8d, %edx
-; NOBMI2-NEXT:    shrl $4, %r8d
-; NOBMI2-NEXT:    orl %edx, %r8d
-; NOBMI2-NEXT:    andl %r8d, %r9d
-; NOBMI2-NEXT:    xorl %r9d, %r8d
-; NOBMI2-NEXT:    shrl $8, %r9d
-; NOBMI2-NEXT:    orl %r8d, %r9d
-; NOBMI2-NEXT:    andl %r9d, %eax
-; NOBMI2-NEXT:    andl %r10d, %eax
-; NOBMI2-NEXT:    xorl %eax, %r9d
-; NOBMI2-NEXT:    shrl $16, %eax
-; NOBMI2-NEXT:    orl %r9d, %eax
+; NOBMI2-NEXT:    xorl %edi, %ecx
+; NOBMI2-NEXT:    andl %ecx, %r8d
+; NOBMI2-NEXT:    xorl %r8d, %ecx
+; NOBMI2-NEXT:    andl $-50529028, %r8d # imm = 0xFCFCFCFC
+; NOBMI2-NEXT:    shrl $2, %r8d
+; NOBMI2-NEXT:    xorl %ecx, %r8d
+; NOBMI2-NEXT:    andl %r8d, %eax
+; NOBMI2-NEXT:    xorl %eax, %r8d
+; NOBMI2-NEXT:    andl $-252645136, %eax # imm = 0xF0F0F0F0
+; NOBMI2-NEXT:    shrl $4, %eax
+; NOBMI2-NEXT:    xorl %r8d, %eax
+; NOBMI2-NEXT:    movzbl %ah, %edi
+; NOBMI2-NEXT:    movl %esi, %ecx
+; NOBMI2-NEXT:    shrl %ecx
+; NOBMI2-NEXT:    andl $1431655765, %ecx # imm = 0x55555555
+; NOBMI2-NEXT:    subl %ecx, %esi
+; NOBMI2-NEXT:    movl %esi, %ecx
+; NOBMI2-NEXT:    andl $858993459, %ecx # imm = 0x33333333
+; NOBMI2-NEXT:    shrl $2, %esi
+; NOBMI2-NEXT:    andl $858993459, %esi # imm = 0x33333333
+; NOBMI2-NEXT:    addl %ecx, %esi
+; NOBMI2-NEXT:    movl %esi, %ecx
+; NOBMI2-NEXT:    shrl $4, %ecx
+; NOBMI2-NEXT:    addl %esi, %ecx
+; NOBMI2-NEXT:    andl $252645135, %ecx # imm = 0xF0F0F0F
+; NOBMI2-NEXT:    imull $16843009, %ecx, %edx # imm = 0x1010101
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    shll %cl, %edi
+; NOBMI2-NEXT:    movzbl %al, %esi
+; NOBMI2-NEXT:    orl %edi, %esi
+; NOBMI2-NEXT:    movl %eax, %ecx
+; NOBMI2-NEXT:    shrl $16, %ecx
+; NOBMI2-NEXT:    movzbl %cl, %edi
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    shrl $8, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shll %cl, %edi
+; NOBMI2-NEXT:    orl %esi, %edi
+; NOBMI2-NEXT:    shrl $24, %eax
+; NOBMI2-NEXT:    shrl $16, %edx
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    shll %cl, %eax
+; NOBMI2-NEXT:    orl %edi, %eax
 ; NOBMI2-NEXT:    retq
   %res = call i32 @llvm.pext.i32(i32 %val, i32 %mask)
   ret i32 %res
@@ -321,173 +258,132 @@ define i64 @pext_i64(i64 %val, i64 %mask) nounwind {
 ;
 ; NOBMI2-LABEL: pext_i64:
 ; NOBMI2:       # %bb.0:
-; NOBMI2-NEXT:    pushq %rbx
-; NOBMI2-NEXT:    movq %rsi, %rax
-; NOBMI2-NEXT:    notq %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %rcx
+; NOBMI2-NEXT:    movq %rsi, %rdx
+; NOBMI2-NEXT:    notq %rdx
+; NOBMI2-NEXT:    movabsq $9187201950435737471, %rax # imm = 0x7F7F7F7F7F7F7F7F
+; NOBMI2-NEXT:    andq %rdx, %rax
 ; NOBMI2-NEXT:    addq %rax, %rax
-; NOBMI2-NEXT:    xorq %rax, %rcx
-; NOBMI2-NEXT:    leaq (,%rcx,4), %rdx
-; NOBMI2-NEXT:    xorq %rcx, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rcx
-; NOBMI2-NEXT:    shlq $4, %rcx
-; NOBMI2-NEXT:    xorq %rdx, %rcx
-; NOBMI2-NEXT:    movq %rcx, %rdx
-; NOBMI2-NEXT:    shlq $8, %rdx
-; NOBMI2-NEXT:    xorq %rcx, %rdx
+; NOBMI2-NEXT:    xorq %rdx, %rax
+; NOBMI2-NEXT:    movabsq $4557430888798830399, %r8 # imm = 0x3F3F3F3F3F3F3F3F
+; NOBMI2-NEXT:    movq %rax, %r9
+; NOBMI2-NEXT:    andq %r8, %r9
+; NOBMI2-NEXT:    shlq $2, %r9
+; NOBMI2-NEXT:    xorq %rax, %r9
+; NOBMI2-NEXT:    movabsq $1085102592571150095, %rcx # imm = 0xF0F0F0F0F0F0F0F
+; NOBMI2-NEXT:    movq %r9, %rax
+; NOBMI2-NEXT:    andq %rcx, %rax
+; NOBMI2-NEXT:    shlq $4, %rax
+; NOBMI2-NEXT:    xorq %r9, %rax
+; NOBMI2-NEXT:    movq %rax, %r9
+; NOBMI2-NEXT:    notq %r9
+; NOBMI2-NEXT:    andq %rdx, %r9
+; NOBMI2-NEXT:    movabsq $-72340172838076674, %r10 # imm = 0xFEFEFEFEFEFEFEFE
+; NOBMI2-NEXT:    movq %r9, %r11
+; NOBMI2-NEXT:    andq %r10, %r11
+; NOBMI2-NEXT:    shrq %r11
+; NOBMI2-NEXT:    xorq %r9, %r11
+; NOBMI2-NEXT:    andq %r11, %r8
+; NOBMI2-NEXT:    shlq $2, %r8
+; NOBMI2-NEXT:    xorq %r11, %r8
+; NOBMI2-NEXT:    movq %r8, %rdx
+; NOBMI2-NEXT:    andq %rcx, %rdx
+; NOBMI2-NEXT:    shlq $4, %rdx
+; NOBMI2-NEXT:    xorq %r8, %rdx
 ; NOBMI2-NEXT:    movq %rdx, %r8
-; NOBMI2-NEXT:    shlq $16, %r8
-; NOBMI2-NEXT:    xorq %rdx, %r8
-; NOBMI2-NEXT:    movq %r8, %rcx
-; NOBMI2-NEXT:    shlq $32, %rcx
-; NOBMI2-NEXT:    xorq %r8, %rcx
-; NOBMI2-NEXT:    movq %rcx, %r8
 ; NOBMI2-NEXT:    notq %r8
-; NOBMI2-NEXT:    andq %rax, %r8
-; NOBMI2-NEXT:    leaq (%r8,%r8), %rax
-; NOBMI2-NEXT:    xorq %r8, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %rdx
-; NOBMI2-NEXT:    xorq %rax, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rax
-; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %rdx, %rax
-; NOBMI2-NEXT:    movq %rax, %rdx
-; NOBMI2-NEXT:    shlq $8, %rdx
-; NOBMI2-NEXT:    xorq %rax, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rax
-; NOBMI2-NEXT:    shlq $16, %rax
-; NOBMI2-NEXT:    xorq %rdx, %rax
-; NOBMI2-NEXT:    movq %rax, %rdx
-; NOBMI2-NEXT:    shlq $32, %rdx
-; NOBMI2-NEXT:    xorq %rax, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rax
-; NOBMI2-NEXT:    notq %rax
-; NOBMI2-NEXT:    andq %r8, %rax
-; NOBMI2-NEXT:    leaq (%rax,%rax), %r8
-; NOBMI2-NEXT:    xorq %rax, %r8
-; NOBMI2-NEXT:    leaq (,%r8,4), %r9
-; NOBMI2-NEXT:    xorq %r8, %r9
-; NOBMI2-NEXT:    movq %r9, %r8
+; NOBMI2-NEXT:    andq %r11, %r8
+; NOBMI2-NEXT:    movabsq $-217020518514230020, %r9 # imm = 0xFCFCFCFCFCFCFCFC
+; NOBMI2-NEXT:    movq %r8, %r11
+; NOBMI2-NEXT:    andq %r9, %r11
+; NOBMI2-NEXT:    shrq $2, %r11
+; NOBMI2-NEXT:    xorq %r8, %r11
+; NOBMI2-NEXT:    movq %r11, %r8
+; NOBMI2-NEXT:    andq %rcx, %r8
 ; NOBMI2-NEXT:    shlq $4, %r8
-; NOBMI2-NEXT:    xorq %r9, %r8
-; NOBMI2-NEXT:    movq %r8, %r9
-; NOBMI2-NEXT:    shlq $8, %r9
-; NOBMI2-NEXT:    xorq %r8, %r9
-; NOBMI2-NEXT:    movq %r9, %r10
-; NOBMI2-NEXT:    shlq $16, %r10
-; NOBMI2-NEXT:    xorq %r9, %r10
-; NOBMI2-NEXT:    movq %r10, %r8
-; NOBMI2-NEXT:    shlq $32, %r8
-; NOBMI2-NEXT:    xorq %r10, %r8
-; NOBMI2-NEXT:    movq %r8, %r10
-; NOBMI2-NEXT:    notq %r10
-; NOBMI2-NEXT:    andq %rax, %r10
-; NOBMI2-NEXT:    leaq (%r10,%r10), %rax
-; NOBMI2-NEXT:    xorq %r10, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %r9
-; NOBMI2-NEXT:    xorq %rax, %r9
-; NOBMI2-NEXT:    movq %r9, %rax
-; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %r9, %rax
-; NOBMI2-NEXT:    movq %rax, %r9
-; NOBMI2-NEXT:    shlq $8, %r9
-; NOBMI2-NEXT:    xorq %rax, %r9
-; NOBMI2-NEXT:    movq %r9, %rax
-; NOBMI2-NEXT:    shlq $16, %rax
-; NOBMI2-NEXT:    xorq %r9, %rax
-; NOBMI2-NEXT:    movq %rax, %r9
-; NOBMI2-NEXT:    shlq $32, %r9
-; NOBMI2-NEXT:    xorq %rax, %r9
-; NOBMI2-NEXT:    movq %r9, %rax
-; NOBMI2-NEXT:    notq %rax
-; NOBMI2-NEXT:    andq %r10, %rax
-; NOBMI2-NEXT:    leaq (%rax,%rax), %r10
-; NOBMI2-NEXT:    xorq %rax, %r10
-; NOBMI2-NEXT:    leaq (,%r10,4), %r11
-; NOBMI2-NEXT:    xorq %r10, %r11
-; NOBMI2-NEXT:    movq %r11, %r10
-; NOBMI2-NEXT:    shlq $4, %r10
-; NOBMI2-NEXT:    xorq %r11, %r10
-; NOBMI2-NEXT:    movq %r10, %r11
-; NOBMI2-NEXT:    shlq $8, %r11
-; NOBMI2-NEXT:    xorq %r10, %r11
-; NOBMI2-NEXT:    movq %r11, %rbx
-; NOBMI2-NEXT:    shlq $16, %rbx
-; NOBMI2-NEXT:    xorq %r11, %rbx
-; NOBMI2-NEXT:    movq %rbx, %r10
-; NOBMI2-NEXT:    shlq $32, %r10
-; NOBMI2-NEXT:    xorq %rbx, %r10
-; NOBMI2-NEXT:    movq %r10, %r11
-; NOBMI2-NEXT:    notq %r11
-; NOBMI2-NEXT:    andq %rax, %r11
-; NOBMI2-NEXT:    leaq (%r11,%r11), %rax
-; NOBMI2-NEXT:    xorq %r11, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %r11
-; NOBMI2-NEXT:    xorq %rax, %r11
-; NOBMI2-NEXT:    movq %r11, %rax
-; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %r11, %rax
-; NOBMI2-NEXT:    movq %rax, %r11
-; NOBMI2-NEXT:    shlq $8, %r11
-; NOBMI2-NEXT:    xorq %rax, %r11
-; NOBMI2-NEXT:    movq %r11, %rax
-; NOBMI2-NEXT:    shlq $16, %rax
-; NOBMI2-NEXT:    xorq %r11, %rax
-; NOBMI2-NEXT:    movq %rax, %r11
-; NOBMI2-NEXT:    shlq $32, %r11
-; NOBMI2-NEXT:    xorq %rax, %r11
-; NOBMI2-NEXT:    andq %rsi, %rcx
+; NOBMI2-NEXT:    xorq %r11, %r8
 ; NOBMI2-NEXT:    andq %rsi, %rdi
-; NOBMI2-NEXT:    xorq %rcx, %rsi
-; NOBMI2-NEXT:    movq %rcx, %rax
+; NOBMI2-NEXT:    andq %rdi, %rax
+; NOBMI2-NEXT:    xorq %rax, %rdi
+; NOBMI2-NEXT:    andq %r10, %rax
 ; NOBMI2-NEXT:    shrq %rax
-; NOBMI2-NEXT:    orq %rsi, %rax
+; NOBMI2-NEXT:    xorq %rdi, %rax
 ; NOBMI2-NEXT:    andq %rax, %rdx
 ; NOBMI2-NEXT:    xorq %rdx, %rax
-; NOBMI2-NEXT:    movq %rdx, %rsi
-; NOBMI2-NEXT:    shrq $2, %rsi
-; NOBMI2-NEXT:    orq %rax, %rsi
-; NOBMI2-NEXT:    andq %rsi, %r8
-; NOBMI2-NEXT:    xorq %r8, %rsi
-; NOBMI2-NEXT:    movq %r8, %rax
-; NOBMI2-NEXT:    shrq $4, %rax
-; NOBMI2-NEXT:    orq %rsi, %rax
-; NOBMI2-NEXT:    andq %rax, %r9
-; NOBMI2-NEXT:    xorq %r9, %rax
-; NOBMI2-NEXT:    movq %r9, %rsi
-; NOBMI2-NEXT:    shrq $8, %rsi
-; NOBMI2-NEXT:    orq %rax, %rsi
-; NOBMI2-NEXT:    andq %rsi, %r10
-; NOBMI2-NEXT:    xorq %r10, %rsi
-; NOBMI2-NEXT:    movq %r10, %rax
-; NOBMI2-NEXT:    shrq $16, %rax
-; NOBMI2-NEXT:    orq %rsi, %rax
-; NOBMI2-NEXT:    andq %rdi, %rcx
-; NOBMI2-NEXT:    xorq %rcx, %rdi
-; NOBMI2-NEXT:    shrq %rcx
-; NOBMI2-NEXT:    orq %rdi, %rcx
-; NOBMI2-NEXT:    andq %rcx, %rdx
-; NOBMI2-NEXT:    xorq %rdx, %rcx
+; NOBMI2-NEXT:    andq %r9, %rdx
 ; NOBMI2-NEXT:    shrq $2, %rdx
-; NOBMI2-NEXT:    orq %rcx, %rdx
+; NOBMI2-NEXT:    xorq %rax, %rdx
 ; NOBMI2-NEXT:    andq %rdx, %r8
 ; NOBMI2-NEXT:    xorq %r8, %rdx
-; NOBMI2-NEXT:    shrq $4, %r8
-; NOBMI2-NEXT:    orq %rdx, %r8
-; NOBMI2-NEXT:    andq %r8, %r9
-; NOBMI2-NEXT:    xorq %r9, %r8
-; NOBMI2-NEXT:    shrq $8, %r9
-; NOBMI2-NEXT:    orq %r8, %r9
-; NOBMI2-NEXT:    andq %r9, %r10
-; NOBMI2-NEXT:    xorq %r10, %r9
-; NOBMI2-NEXT:    shrq $16, %r10
-; NOBMI2-NEXT:    orq %r9, %r10
-; NOBMI2-NEXT:    andq %r10, %rax
-; NOBMI2-NEXT:    andq %r11, %rax
-; NOBMI2-NEXT:    xorq %rax, %r10
-; NOBMI2-NEXT:    shrq $32, %rax
-; NOBMI2-NEXT:    orq %r10, %rax
-; NOBMI2-NEXT:    popq %rbx
+; NOBMI2-NEXT:    movabsq $-1085102592571150096, %rax # imm = 0xF0F0F0F0F0F0F0F0
+; NOBMI2-NEXT:    andq %r8, %rax
+; NOBMI2-NEXT:    shrq $4, %rax
+; NOBMI2-NEXT:    xorq %rdx, %rax
+; NOBMI2-NEXT:    movzbl %ah, %edi
+; NOBMI2-NEXT:    movq %rsi, %rdx
+; NOBMI2-NEXT:    shrq %rdx
+; NOBMI2-NEXT:    movabsq $6148914691236517205, %r8 # imm = 0x5555555555555555
+; NOBMI2-NEXT:    andq %rdx, %r8
+; NOBMI2-NEXT:    subq %r8, %rsi
+; NOBMI2-NEXT:    movabsq $3689348814741910323, %rdx # imm = 0x3333333333333333
+; NOBMI2-NEXT:    movq %rsi, %r8
+; NOBMI2-NEXT:    andq %rdx, %r8
+; NOBMI2-NEXT:    shrq $2, %rsi
+; NOBMI2-NEXT:    andq %rsi, %rdx
+; NOBMI2-NEXT:    addq %r8, %rdx
+; NOBMI2-NEXT:    movq %rdx, %rsi
+; NOBMI2-NEXT:    shrq $4, %rsi
+; NOBMI2-NEXT:    addq %rdx, %rsi
+; NOBMI2-NEXT:    andq %rcx, %rsi
+; NOBMI2-NEXT:    movabsq $72340172838076673, %rdx # imm = 0x101010101010101
+; NOBMI2-NEXT:    imulq %rsi, %rdx
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    shlq %cl, %rdi
+; NOBMI2-NEXT:    movzbl %al, %esi
+; NOBMI2-NEXT:    orq %rdi, %rsi
+; NOBMI2-NEXT:    movl %eax, %ecx
+; NOBMI2-NEXT:    shrl $16, %ecx
+; NOBMI2-NEXT:    movzbl %cl, %edi
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    shrl $8, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %rdi
+; NOBMI2-NEXT:    orq %rsi, %rdi
+; NOBMI2-NEXT:    movl %eax, %esi
+; NOBMI2-NEXT:    shrl $24, %esi
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    shrl $16, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %rsi
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    shrq $32, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %r8d
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    shrl $24, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %r8
+; NOBMI2-NEXT:    orq %rsi, %r8
+; NOBMI2-NEXT:    orq %rdi, %r8
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    shrq $40, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %esi
+; NOBMI2-NEXT:    movq %rdx, %rcx
+; NOBMI2-NEXT:    shrq $32, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %rsi
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    shrq $48, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %edi
+; NOBMI2-NEXT:    movq %rdx, %rcx
+; NOBMI2-NEXT:    shrq $40, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %rdi
+; NOBMI2-NEXT:    orq %rsi, %rdi
+; NOBMI2-NEXT:    shrq $56, %rax
+; NOBMI2-NEXT:    shrq $48, %rdx
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    shlq %cl, %rax
+; NOBMI2-NEXT:    orq %rdi, %rax
+; NOBMI2-NEXT:    orq %r8, %rax
 ; NOBMI2-NEXT:    retq
   %res = call i64 @llvm.pext.i64(i64 %val, i64 %mask)
   ret i64 %res
@@ -510,372 +406,279 @@ define i128 @pext_i128(i128 %val, i128 %mask) nounwind {
 ;
 ; NOBMI2-LABEL: pext_i128:
 ; NOBMI2:       # %bb.0:
+; NOBMI2-NEXT:    pushq %rbp
 ; NOBMI2-NEXT:    pushq %r15
 ; NOBMI2-NEXT:    pushq %r14
+; NOBMI2-NEXT:    pushq %r13
 ; NOBMI2-NEXT:    pushq %r12
 ; NOBMI2-NEXT:    pushq %rbx
-; NOBMI2-NEXT:    movq %rdx, %r8
-; NOBMI2-NEXT:    notq %r8
-; NOBMI2-NEXT:    leaq (,%r8,4), %rax
-; NOBMI2-NEXT:    addq %r8, %r8
-; NOBMI2-NEXT:    xorq %r8, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %r9
-; NOBMI2-NEXT:    xorq %rax, %r9
-; NOBMI2-NEXT:    movq %r9, %rax
+; NOBMI2-NEXT:    movq %rcx, %r8
+; NOBMI2-NEXT:    movq %rsi, %r9
+; NOBMI2-NEXT:    movq %rdx, %rcx
+; NOBMI2-NEXT:    notq %rcx
+; NOBMI2-NEXT:    movabsq $9187201950435737471, %r14 # imm = 0x7F7F7F7F7F7F7F7F
+; NOBMI2-NEXT:    movq %rcx, %rax
+; NOBMI2-NEXT:    andq %r14, %rax
+; NOBMI2-NEXT:    addq %rax, %rax
+; NOBMI2-NEXT:    xorq %rcx, %rax
+; NOBMI2-NEXT:    movabsq $4557430888798830399, %r10 # imm = 0x3F3F3F3F3F3F3F3F
+; NOBMI2-NEXT:    movq %rax, %r11
+; NOBMI2-NEXT:    andq %r10, %r11
+; NOBMI2-NEXT:    shlq $2, %r11
+; NOBMI2-NEXT:    xorq %rax, %r11
+; NOBMI2-NEXT:    movabsq $1085102592571150095, %r15 # imm = 0xF0F0F0F0F0F0F0F
+; NOBMI2-NEXT:    movq %r11, %rax
+; NOBMI2-NEXT:    andq %r15, %rax
 ; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %r9, %rax
-; NOBMI2-NEXT:    movq %rax, %r9
-; NOBMI2-NEXT:    shlq $8, %r9
-; NOBMI2-NEXT:    xorq %rax, %r9
-; NOBMI2-NEXT:    movq %r9, %r10
-; NOBMI2-NEXT:    shlq $16, %r10
-; NOBMI2-NEXT:    xorq %r9, %r10
-; NOBMI2-NEXT:    movq %r10, %rax
-; NOBMI2-NEXT:    shlq $32, %rax
-; NOBMI2-NEXT:    xorq %r10, %rax
-; NOBMI2-NEXT:    movq %rax, %r10
-; NOBMI2-NEXT:    notq %r10
-; NOBMI2-NEXT:    andq %r8, %r10
-; NOBMI2-NEXT:    leaq (%r10,%r10), %r8
-; NOBMI2-NEXT:    xorq %r10, %r8
-; NOBMI2-NEXT:    leaq (,%r8,4), %r9
-; NOBMI2-NEXT:    xorq %r8, %r9
-; NOBMI2-NEXT:    movq %r9, %r8
-; NOBMI2-NEXT:    shlq $4, %r8
-; NOBMI2-NEXT:    xorq %r9, %r8
-; NOBMI2-NEXT:    movq %r8, %r9
-; NOBMI2-NEXT:    shlq $8, %r9
-; NOBMI2-NEXT:    xorq %r8, %r9
-; NOBMI2-NEXT:    movq %r9, %r8
-; NOBMI2-NEXT:    shlq $16, %r8
-; NOBMI2-NEXT:    xorq %r9, %r8
-; NOBMI2-NEXT:    movq %r8, %r9
-; NOBMI2-NEXT:    shlq $32, %r9
-; NOBMI2-NEXT:    xorq %r8, %r9
-; NOBMI2-NEXT:    movq %r9, %r8
-; NOBMI2-NEXT:    notq %r8
-; NOBMI2-NEXT:    andq %r10, %r8
-; NOBMI2-NEXT:    leaq (%r8,%r8), %r10
-; NOBMI2-NEXT:    xorq %r8, %r10
-; NOBMI2-NEXT:    leaq (,%r10,4), %r11
-; NOBMI2-NEXT:    xorq %r10, %r11
-; NOBMI2-NEXT:    movq %r11, %r10
-; NOBMI2-NEXT:    shlq $4, %r10
-; NOBMI2-NEXT:    xorq %r11, %r10
-; NOBMI2-NEXT:    movq %r10, %r11
-; NOBMI2-NEXT:    shlq $8, %r11
-; NOBMI2-NEXT:    xorq %r10, %r11
+; NOBMI2-NEXT:    xorq %r11, %rax
+; NOBMI2-NEXT:    movq %rax, %r11
+; NOBMI2-NEXT:    notq %r11
+; NOBMI2-NEXT:    andq %rcx, %r11
+; NOBMI2-NEXT:    movabsq $-72340172838076674, %rbp # imm = 0xFEFEFEFEFEFEFEFE
 ; NOBMI2-NEXT:    movq %r11, %rbx
-; NOBMI2-NEXT:    shlq $16, %rbx
+; NOBMI2-NEXT:    andq %rbp, %rbx
+; NOBMI2-NEXT:    shrq %rbx
 ; NOBMI2-NEXT:    xorq %r11, %rbx
-; NOBMI2-NEXT:    movq %rbx, %r10
-; NOBMI2-NEXT:    shlq $32, %r10
-; NOBMI2-NEXT:    xorq %rbx, %r10
-; NOBMI2-NEXT:    movq %r10, %rbx
-; NOBMI2-NEXT:    notq %rbx
-; NOBMI2-NEXT:    andq %r8, %rbx
-; NOBMI2-NEXT:    leaq (%rbx,%rbx), %r8
-; NOBMI2-NEXT:    xorq %rbx, %r8
-; NOBMI2-NEXT:    leaq (,%r8,4), %r11
-; NOBMI2-NEXT:    xorq %r8, %r11
-; NOBMI2-NEXT:    movq %r11, %r8
-; NOBMI2-NEXT:    shlq $4, %r8
-; NOBMI2-NEXT:    xorq %r11, %r8
-; NOBMI2-NEXT:    movq %r8, %r11
-; NOBMI2-NEXT:    shlq $8, %r11
-; NOBMI2-NEXT:    xorq %r8, %r11
-; NOBMI2-NEXT:    movq %r11, %r8
-; NOBMI2-NEXT:    shlq $16, %r8
-; NOBMI2-NEXT:    xorq %r11, %r8
-; NOBMI2-NEXT:    movq %r8, %r11
-; NOBMI2-NEXT:    shlq $32, %r11
-; NOBMI2-NEXT:    xorq %r8, %r11
-; NOBMI2-NEXT:    movq %r11, %r8
-; NOBMI2-NEXT:    notq %r8
-; NOBMI2-NEXT:    andq %rbx, %r8
-; NOBMI2-NEXT:    leaq (%r8,%r8), %rbx
-; NOBMI2-NEXT:    xorq %r8, %rbx
-; NOBMI2-NEXT:    leaq (,%rbx,4), %r14
-; NOBMI2-NEXT:    xorq %rbx, %r14
-; NOBMI2-NEXT:    movq %r14, %rbx
+; NOBMI2-NEXT:    movq %rbx, %r11
+; NOBMI2-NEXT:    andq %r10, %r11
+; NOBMI2-NEXT:    shlq $2, %r11
+; NOBMI2-NEXT:    xorq %rbx, %r11
+; NOBMI2-NEXT:    movq %r11, %rcx
+; NOBMI2-NEXT:    andq %r15, %rcx
+; NOBMI2-NEXT:    shlq $4, %rcx
+; NOBMI2-NEXT:    xorq %r11, %rcx
+; NOBMI2-NEXT:    movq %rcx, %r12
+; NOBMI2-NEXT:    notq %r12
+; NOBMI2-NEXT:    andq %rbx, %r12
+; NOBMI2-NEXT:    movabsq $-217020518514230020, %r11 # imm = 0xFCFCFCFCFCFCFCFC
+; NOBMI2-NEXT:    movq %r12, %r13
+; NOBMI2-NEXT:    andq %r11, %r13
+; NOBMI2-NEXT:    shrq $2, %r13
+; NOBMI2-NEXT:    xorq %r12, %r13
+; NOBMI2-NEXT:    movq %r13, %rbx
+; NOBMI2-NEXT:    andq %r15, %rbx
 ; NOBMI2-NEXT:    shlq $4, %rbx
-; NOBMI2-NEXT:    xorq %r14, %rbx
-; NOBMI2-NEXT:    movq %rbx, %r14
-; NOBMI2-NEXT:    shlq $8, %r14
-; NOBMI2-NEXT:    xorq %rbx, %r14
-; NOBMI2-NEXT:    movq %r14, %r15
-; NOBMI2-NEXT:    shlq $16, %r15
-; NOBMI2-NEXT:    xorq %r14, %r15
-; NOBMI2-NEXT:    movq %r15, %rbx
-; NOBMI2-NEXT:    shlq $32, %rbx
-; NOBMI2-NEXT:    xorq %r15, %rbx
-; NOBMI2-NEXT:    movq %rbx, %r14
-; NOBMI2-NEXT:    notq %r14
-; NOBMI2-NEXT:    andq %r8, %r14
-; NOBMI2-NEXT:    leaq (%r14,%r14), %r8
-; NOBMI2-NEXT:    xorq %r14, %r8
-; NOBMI2-NEXT:    leaq (,%r8,4), %r14
-; NOBMI2-NEXT:    xorq %r8, %r14
-; NOBMI2-NEXT:    movq %r14, %r8
-; NOBMI2-NEXT:    shlq $4, %r8
-; NOBMI2-NEXT:    xorq %r14, %r8
-; NOBMI2-NEXT:    movq %r8, %r14
-; NOBMI2-NEXT:    shlq $8, %r14
-; NOBMI2-NEXT:    xorq %r8, %r14
-; NOBMI2-NEXT:    movq %r14, %r8
-; NOBMI2-NEXT:    shlq $16, %r8
-; NOBMI2-NEXT:    xorq %r14, %r8
-; NOBMI2-NEXT:    movq %r8, %r14
-; NOBMI2-NEXT:    shlq $32, %r14
-; NOBMI2-NEXT:    xorq %r8, %r14
-; NOBMI2-NEXT:    andq %rdx, %rax
-; NOBMI2-NEXT:    movq %rdx, %r8
-; NOBMI2-NEXT:    xorq %rax, %r8
-; NOBMI2-NEXT:    movq %rax, %r15
-; NOBMI2-NEXT:    shrq %r15
-; NOBMI2-NEXT:    orq %r8, %r15
-; NOBMI2-NEXT:    andq %r15, %r9
-; NOBMI2-NEXT:    xorq %r9, %r15
-; NOBMI2-NEXT:    movq %r9, %r8
-; NOBMI2-NEXT:    shrq $2, %r8
-; NOBMI2-NEXT:    orq %r15, %r8
-; NOBMI2-NEXT:    andq %r8, %r10
-; NOBMI2-NEXT:    xorq %r10, %r8
-; NOBMI2-NEXT:    movq %r10, %r15
-; NOBMI2-NEXT:    shrq $4, %r15
-; NOBMI2-NEXT:    orq %r8, %r15
-; NOBMI2-NEXT:    andq %r15, %r11
-; NOBMI2-NEXT:    xorq %r11, %r15
-; NOBMI2-NEXT:    movq %r11, %r12
-; NOBMI2-NEXT:    shrq $8, %r12
-; NOBMI2-NEXT:    orq %r15, %r12
-; NOBMI2-NEXT:    andq %r12, %rbx
-; NOBMI2-NEXT:    xorq %rbx, %r12
-; NOBMI2-NEXT:    movq %rbx, %r8
-; NOBMI2-NEXT:    shrq $16, %r8
-; NOBMI2-NEXT:    orq %r12, %r8
+; NOBMI2-NEXT:    xorq %r13, %rbx
 ; NOBMI2-NEXT:    andq %rdx, %rdi
 ; NOBMI2-NEXT:    andq %rdi, %rax
 ; NOBMI2-NEXT:    xorq %rax, %rdi
+; NOBMI2-NEXT:    andq %rbp, %rax
 ; NOBMI2-NEXT:    shrq %rax
-; NOBMI2-NEXT:    orq %rdi, %rax
-; NOBMI2-NEXT:    andq %rax, %r9
-; NOBMI2-NEXT:    xorq %r9, %rax
-; NOBMI2-NEXT:    shrq $2, %r9
-; NOBMI2-NEXT:    orq %rax, %r9
-; NOBMI2-NEXT:    andq %r9, %r10
-; NOBMI2-NEXT:    xorq %r10, %r9
-; NOBMI2-NEXT:    shrq $4, %r10
-; NOBMI2-NEXT:    orq %r9, %r10
-; NOBMI2-NEXT:    andq %r10, %r11
-; NOBMI2-NEXT:    xorq %r11, %r10
-; NOBMI2-NEXT:    shrq $8, %r11
-; NOBMI2-NEXT:    orq %r10, %r11
-; NOBMI2-NEXT:    andq %r11, %rbx
-; NOBMI2-NEXT:    xorq %rbx, %r11
-; NOBMI2-NEXT:    shrq $16, %rbx
-; NOBMI2-NEXT:    orq %r11, %rbx
-; NOBMI2-NEXT:    andq %rbx, %r8
-; NOBMI2-NEXT:    andq %r14, %r8
-; NOBMI2-NEXT:    xorq %r8, %rbx
-; NOBMI2-NEXT:    shrq $32, %r8
-; NOBMI2-NEXT:    orq %rbx, %r8
-; NOBMI2-NEXT:    movq %rcx, %rdi
-; NOBMI2-NEXT:    notq %rdi
-; NOBMI2-NEXT:    leaq (,%rdi,4), %rax
-; NOBMI2-NEXT:    addq %rdi, %rdi
 ; NOBMI2-NEXT:    xorq %rdi, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %r9
-; NOBMI2-NEXT:    xorq %rax, %r9
-; NOBMI2-NEXT:    movq %r9, %rax
-; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %r9, %rax
-; NOBMI2-NEXT:    movq %rax, %r9
-; NOBMI2-NEXT:    shlq $8, %r9
-; NOBMI2-NEXT:    xorq %rax, %r9
-; NOBMI2-NEXT:    movq %r9, %r10
-; NOBMI2-NEXT:    shlq $16, %r10
-; NOBMI2-NEXT:    xorq %r9, %r10
-; NOBMI2-NEXT:    movq %r10, %rax
-; NOBMI2-NEXT:    shlq $32, %rax
-; NOBMI2-NEXT:    xorq %r10, %rax
-; NOBMI2-NEXT:    movq %rax, %r9
-; NOBMI2-NEXT:    notq %r9
-; NOBMI2-NEXT:    andq %rdi, %r9
-; NOBMI2-NEXT:    leaq (%r9,%r9), %rdi
-; NOBMI2-NEXT:    xorq %r9, %rdi
-; NOBMI2-NEXT:    leaq (,%rdi,4), %r10
-; NOBMI2-NEXT:    xorq %rdi, %r10
-; NOBMI2-NEXT:    movq %r10, %rdi
-; NOBMI2-NEXT:    shlq $4, %rdi
-; NOBMI2-NEXT:    xorq %r10, %rdi
-; NOBMI2-NEXT:    movq %rdi, %r10
-; NOBMI2-NEXT:    shlq $8, %r10
-; NOBMI2-NEXT:    xorq %rdi, %r10
-; NOBMI2-NEXT:    movq %r10, %r11
-; NOBMI2-NEXT:    shlq $16, %r11
-; NOBMI2-NEXT:    xorq %r10, %r11
-; NOBMI2-NEXT:    movq %r11, %rdi
-; NOBMI2-NEXT:    shlq $32, %rdi
-; NOBMI2-NEXT:    xorq %r11, %rdi
-; NOBMI2-NEXT:    movq %rdi, %r10
-; NOBMI2-NEXT:    notq %r10
-; NOBMI2-NEXT:    andq %r9, %r10
-; NOBMI2-NEXT:    leaq (%r10,%r10), %r9
-; NOBMI2-NEXT:    xorq %r10, %r9
-; NOBMI2-NEXT:    leaq (,%r9,4), %r11
-; NOBMI2-NEXT:    xorq %r9, %r11
-; NOBMI2-NEXT:    movq %r11, %r9
-; NOBMI2-NEXT:    shlq $4, %r9
-; NOBMI2-NEXT:    xorq %r11, %r9
-; NOBMI2-NEXT:    movq %r9, %r11
-; NOBMI2-NEXT:    shlq $8, %r11
-; NOBMI2-NEXT:    xorq %r9, %r11
-; NOBMI2-NEXT:    movq %r11, %rbx
-; NOBMI2-NEXT:    shlq $16, %rbx
-; NOBMI2-NEXT:    xorq %r11, %rbx
-; NOBMI2-NEXT:    movq %rbx, %r9
-; NOBMI2-NEXT:    shlq $32, %r9
-; NOBMI2-NEXT:    xorq %rbx, %r9
-; NOBMI2-NEXT:    movq %r9, %r11
-; NOBMI2-NEXT:    notq %r11
-; NOBMI2-NEXT:    andq %r10, %r11
-; NOBMI2-NEXT:    leaq (%r11,%r11), %r10
-; NOBMI2-NEXT:    xorq %r11, %r10
-; NOBMI2-NEXT:    leaq (,%r10,4), %rbx
-; NOBMI2-NEXT:    xorq %r10, %rbx
-; NOBMI2-NEXT:    movq %rbx, %r10
-; NOBMI2-NEXT:    shlq $4, %r10
-; NOBMI2-NEXT:    xorq %rbx, %r10
-; NOBMI2-NEXT:    movq %r10, %rbx
-; NOBMI2-NEXT:    shlq $8, %rbx
-; NOBMI2-NEXT:    xorq %r10, %rbx
-; NOBMI2-NEXT:    movq %rbx, %r14
-; NOBMI2-NEXT:    shlq $16, %r14
-; NOBMI2-NEXT:    xorq %rbx, %r14
-; NOBMI2-NEXT:    movq %r14, %r10
-; NOBMI2-NEXT:    shlq $32, %r10
-; NOBMI2-NEXT:    xorq %r14, %r10
-; NOBMI2-NEXT:    movq %r10, %rbx
-; NOBMI2-NEXT:    notq %rbx
-; NOBMI2-NEXT:    andq %r11, %rbx
-; NOBMI2-NEXT:    leaq (%rbx,%rbx), %r11
-; NOBMI2-NEXT:    xorq %rbx, %r11
-; NOBMI2-NEXT:    leaq (,%r11,4), %r14
-; NOBMI2-NEXT:    xorq %r11, %r14
-; NOBMI2-NEXT:    movq %r14, %r11
-; NOBMI2-NEXT:    shlq $4, %r11
-; NOBMI2-NEXT:    xorq %r14, %r11
-; NOBMI2-NEXT:    movq %r11, %r14
-; NOBMI2-NEXT:    shlq $8, %r14
-; NOBMI2-NEXT:    xorq %r11, %r14
-; NOBMI2-NEXT:    movq %r14, %r15
-; NOBMI2-NEXT:    shlq $16, %r15
-; NOBMI2-NEXT:    xorq %r14, %r15
-; NOBMI2-NEXT:    movq %r15, %r11
-; NOBMI2-NEXT:    shlq $32, %r11
-; NOBMI2-NEXT:    xorq %r15, %r11
-; NOBMI2-NEXT:    movq %r11, %r14
-; NOBMI2-NEXT:    notq %r14
-; NOBMI2-NEXT:    andq %rbx, %r14
-; NOBMI2-NEXT:    leaq (%r14,%r14), %rbx
-; NOBMI2-NEXT:    xorq %r14, %rbx
-; NOBMI2-NEXT:    leaq (,%rbx,4), %r14
-; NOBMI2-NEXT:    xorq %rbx, %r14
-; NOBMI2-NEXT:    movq %r14, %rbx
-; NOBMI2-NEXT:    shlq $4, %rbx
-; NOBMI2-NEXT:    xorq %r14, %rbx
-; NOBMI2-NEXT:    movq %rbx, %r14
-; NOBMI2-NEXT:    shlq $8, %r14
-; NOBMI2-NEXT:    xorq %rbx, %r14
-; NOBMI2-NEXT:    movq %r14, %rbx
-; NOBMI2-NEXT:    shlq $16, %rbx
-; NOBMI2-NEXT:    xorq %r14, %rbx
-; NOBMI2-NEXT:    movq %rbx, %r14
-; NOBMI2-NEXT:    shlq $32, %r14
-; NOBMI2-NEXT:    xorq %rbx, %r14
-; NOBMI2-NEXT:    andq %rcx, %rax
-; NOBMI2-NEXT:    andq %rcx, %rsi
-; NOBMI2-NEXT:    xorq %rax, %rcx
-; NOBMI2-NEXT:    movq %rax, %rbx
-; NOBMI2-NEXT:    shrq %rbx
-; NOBMI2-NEXT:    orq %rcx, %rbx
-; NOBMI2-NEXT:    andq %rbx, %rdi
-; NOBMI2-NEXT:    xorq %rdi, %rbx
-; NOBMI2-NEXT:    movq %rdi, %rcx
+; NOBMI2-NEXT:    andq %rax, %rcx
+; NOBMI2-NEXT:    xorq %rcx, %rax
+; NOBMI2-NEXT:    andq %r11, %rcx
 ; NOBMI2-NEXT:    shrq $2, %rcx
-; NOBMI2-NEXT:    orq %rbx, %rcx
-; NOBMI2-NEXT:    andq %rcx, %r9
-; NOBMI2-NEXT:    xorq %r9, %rcx
-; NOBMI2-NEXT:    movq %r9, %rbx
+; NOBMI2-NEXT:    xorq %rax, %rcx
+; NOBMI2-NEXT:    andq %rcx, %rbx
+; NOBMI2-NEXT:    xorq %rbx, %rcx
+; NOBMI2-NEXT:    movabsq $-1085102592571150096, %rax # imm = 0xF0F0F0F0F0F0F0F0
+; NOBMI2-NEXT:    andq %rax, %rbx
 ; NOBMI2-NEXT:    shrq $4, %rbx
-; NOBMI2-NEXT:    orq %rcx, %rbx
-; NOBMI2-NEXT:    andq %rbx, %r10
-; NOBMI2-NEXT:    xorq %r10, %rbx
-; NOBMI2-NEXT:    movq %r10, %rcx
-; NOBMI2-NEXT:    shrq $8, %rcx
-; NOBMI2-NEXT:    orq %rbx, %rcx
-; NOBMI2-NEXT:    andq %rcx, %r11
-; NOBMI2-NEXT:    xorq %r11, %rcx
-; NOBMI2-NEXT:    movq %r11, %rbx
-; NOBMI2-NEXT:    shrq $16, %rbx
-; NOBMI2-NEXT:    orq %rcx, %rbx
-; NOBMI2-NEXT:    andq %rsi, %rax
-; NOBMI2-NEXT:    xorq %rax, %rsi
-; NOBMI2-NEXT:    shrq %rax
-; NOBMI2-NEXT:    orq %rsi, %rax
-; NOBMI2-NEXT:    andq %rax, %rdi
-; NOBMI2-NEXT:    xorq %rdi, %rax
-; NOBMI2-NEXT:    shrq $2, %rdi
-; NOBMI2-NEXT:    orq %rax, %rdi
-; NOBMI2-NEXT:    andq %rdi, %r9
-; NOBMI2-NEXT:    xorq %r9, %rdi
-; NOBMI2-NEXT:    shrq $4, %r9
-; NOBMI2-NEXT:    orq %rdi, %r9
-; NOBMI2-NEXT:    andq %r9, %r10
-; NOBMI2-NEXT:    xorq %r10, %r9
-; NOBMI2-NEXT:    shrq $8, %r10
-; NOBMI2-NEXT:    orq %r9, %r10
-; NOBMI2-NEXT:    andq %r10, %r11
-; NOBMI2-NEXT:    xorq %r11, %r10
-; NOBMI2-NEXT:    shrq $16, %r11
-; NOBMI2-NEXT:    orq %r10, %r11
-; NOBMI2-NEXT:    andq %r11, %rbx
-; NOBMI2-NEXT:    andq %r14, %rbx
-; NOBMI2-NEXT:    xorq %rbx, %r11
-; NOBMI2-NEXT:    shrq $32, %rbx
-; NOBMI2-NEXT:    orq %r11, %rbx
-; NOBMI2-NEXT:    movq %rdx, %rax
-; NOBMI2-NEXT:    shrq %rax
-; NOBMI2-NEXT:    movabsq $6148914691236517205, %rcx # imm = 0x5555555555555555
-; NOBMI2-NEXT:    andq %rax, %rcx
-; NOBMI2-NEXT:    subq %rcx, %rdx
-; NOBMI2-NEXT:    movabsq $3689348814741910323, %rax # imm = 0x3333333333333333
+; NOBMI2-NEXT:    xorq %rcx, %rbx
+; NOBMI2-NEXT:    movzbl %bh, %eax
 ; NOBMI2-NEXT:    movq %rdx, %rcx
-; NOBMI2-NEXT:    andq %rax, %rcx
+; NOBMI2-NEXT:    shrq %rcx
+; NOBMI2-NEXT:    movabsq $6148914691236517205, %rsi # imm = 0x5555555555555555
+; NOBMI2-NEXT:    andq %rsi, %rcx
+; NOBMI2-NEXT:    subq %rcx, %rdx
+; NOBMI2-NEXT:    movabsq $3689348814741910323, %r12 # imm = 0x3333333333333333
+; NOBMI2-NEXT:    movq %rdx, %rcx
+; NOBMI2-NEXT:    andq %r12, %rcx
 ; NOBMI2-NEXT:    shrq $2, %rdx
-; NOBMI2-NEXT:    andq %rax, %rdx
+; NOBMI2-NEXT:    andq %r12, %rdx
 ; NOBMI2-NEXT:    addq %rcx, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rax
-; NOBMI2-NEXT:    shrq $4, %rax
-; NOBMI2-NEXT:    addq %rdx, %rax
-; NOBMI2-NEXT:    movabsq $1085102592571150095, %rdx # imm = 0xF0F0F0F0F0F0F0F
+; NOBMI2-NEXT:    movq %rdx, %rdi
+; NOBMI2-NEXT:    shrq $4, %rdi
+; NOBMI2-NEXT:    addq %rdx, %rdi
+; NOBMI2-NEXT:    andq %r15, %rdi
+; NOBMI2-NEXT:    movabsq $72340172838076673, %r13 # imm = 0x101010101010101
+; NOBMI2-NEXT:    imulq %r13, %rdi
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shlq %cl, %rax
+; NOBMI2-NEXT:    movzbl %bl, %edx
+; NOBMI2-NEXT:    orq %rax, %rdx
+; NOBMI2-NEXT:    movl %ebx, %eax
+; NOBMI2-NEXT:    shrl $16, %eax
+; NOBMI2-NEXT:    movzbl %al, %esi
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shrl $8, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %rsi
+; NOBMI2-NEXT:    orq %rdx, %rsi
+; NOBMI2-NEXT:    movl %ebx, %edx
+; NOBMI2-NEXT:    shrl $24, %edx
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shrl $16, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %rdx
+; NOBMI2-NEXT:    movq %rbx, %rcx
+; NOBMI2-NEXT:    shrq $32, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %eax
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shrl $24, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %rax
+; NOBMI2-NEXT:    orq %rdx, %rax
+; NOBMI2-NEXT:    orq %rsi, %rax
+; NOBMI2-NEXT:    movq %rbx, %rcx
+; NOBMI2-NEXT:    shrq $40, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %edx
+; NOBMI2-NEXT:    movq %rdi, %rcx
+; NOBMI2-NEXT:    shrq $32, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %rdx
+; NOBMI2-NEXT:    movq %rbx, %rcx
+; NOBMI2-NEXT:    shrq $48, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %esi
+; NOBMI2-NEXT:    movq %rdi, %rcx
+; NOBMI2-NEXT:    shrq $40, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %rsi
+; NOBMI2-NEXT:    orq %rdx, %rsi
+; NOBMI2-NEXT:    shrq $56, %rbx
+; NOBMI2-NEXT:    movq %rdi, %rcx
+; NOBMI2-NEXT:    shrq $48, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %rbx
+; NOBMI2-NEXT:    orq %rsi, %rbx
+; NOBMI2-NEXT:    orq %rax, %rbx
+; NOBMI2-NEXT:    movq %r8, %rax
+; NOBMI2-NEXT:    notq %rax
+; NOBMI2-NEXT:    andq %rax, %r14
+; NOBMI2-NEXT:    addq %r14, %r14
+; NOBMI2-NEXT:    xorq %rax, %r14
+; NOBMI2-NEXT:    movq %r14, %rdx
+; NOBMI2-NEXT:    andq %r10, %rdx
+; NOBMI2-NEXT:    shlq $2, %rdx
+; NOBMI2-NEXT:    xorq %r14, %rdx
+; NOBMI2-NEXT:    movq %rdx, %rcx
+; NOBMI2-NEXT:    andq %r15, %rcx
+; NOBMI2-NEXT:    shlq $4, %rcx
+; NOBMI2-NEXT:    xorq %rdx, %rcx
+; NOBMI2-NEXT:    movq %rcx, %rdx
+; NOBMI2-NEXT:    notq %rdx
 ; NOBMI2-NEXT:    andq %rax, %rdx
-; NOBMI2-NEXT:    movabsq $72340172838076673, %rcx # imm = 0x101010101010101
-; NOBMI2-NEXT:    imulq %rdx, %rcx
-; NOBMI2-NEXT:    shrq $56, %rcx
-; NOBMI2-NEXT:    movq %rbx, %rax
+; NOBMI2-NEXT:    movq %rdx, %rax
+; NOBMI2-NEXT:    andq %rbp, %rax
+; NOBMI2-NEXT:    shrq %rax
+; NOBMI2-NEXT:    xorq %rdx, %rax
+; NOBMI2-NEXT:    andq %rax, %r10
+; NOBMI2-NEXT:    shlq $2, %r10
+; NOBMI2-NEXT:    xorq %rax, %r10
+; NOBMI2-NEXT:    movq %r10, %rdx
+; NOBMI2-NEXT:    andq %r15, %rdx
+; NOBMI2-NEXT:    shlq $4, %rdx
+; NOBMI2-NEXT:    xorq %r10, %rdx
+; NOBMI2-NEXT:    movq %rdx, %rsi
+; NOBMI2-NEXT:    notq %rsi
+; NOBMI2-NEXT:    andq %rax, %rsi
+; NOBMI2-NEXT:    movq %rsi, %r10
+; NOBMI2-NEXT:    andq %r11, %r10
+; NOBMI2-NEXT:    shrq $2, %r10
+; NOBMI2-NEXT:    xorq %rsi, %r10
+; NOBMI2-NEXT:    movq %r10, %rax
+; NOBMI2-NEXT:    andq %r15, %rax
+; NOBMI2-NEXT:    shlq $4, %rax
+; NOBMI2-NEXT:    xorq %r10, %rax
+; NOBMI2-NEXT:    andq %r8, %r9
+; NOBMI2-NEXT:    andq %r9, %rcx
+; NOBMI2-NEXT:    xorq %rcx, %r9
+; NOBMI2-NEXT:    andq %rbp, %rcx
+; NOBMI2-NEXT:    shrq %rcx
+; NOBMI2-NEXT:    xorq %r9, %rcx
+; NOBMI2-NEXT:    andq %rcx, %rdx
+; NOBMI2-NEXT:    xorq %rdx, %rcx
+; NOBMI2-NEXT:    andq %r11, %rdx
+; NOBMI2-NEXT:    shrq $2, %rdx
+; NOBMI2-NEXT:    xorq %rcx, %rdx
+; NOBMI2-NEXT:    andq %rdx, %rax
+; NOBMI2-NEXT:    xorq %rax, %rdx
+; NOBMI2-NEXT:    movabsq $-1085102592571150096, %rcx # imm = 0xF0F0F0F0F0F0F0F0
+; NOBMI2-NEXT:    andq %rcx, %rax
+; NOBMI2-NEXT:    shrq $4, %rax
+; NOBMI2-NEXT:    xorq %rdx, %rax
+; NOBMI2-NEXT:    movq %r8, %rcx
+; NOBMI2-NEXT:    shrq %rcx
+; NOBMI2-NEXT:    movabsq $6148914691236517205, %rdx # imm = 0x5555555555555555
+; NOBMI2-NEXT:    andq %rdx, %rcx
+; NOBMI2-NEXT:    subq %rcx, %r8
+; NOBMI2-NEXT:    movq %r8, %rcx
+; NOBMI2-NEXT:    andq %r12, %rcx
+; NOBMI2-NEXT:    shrq $2, %r8
+; NOBMI2-NEXT:    andq %r12, %r8
+; NOBMI2-NEXT:    movzbl %ah, %esi
+; NOBMI2-NEXT:    addq %rcx, %r8
+; NOBMI2-NEXT:    movq %r8, %rdx
+; NOBMI2-NEXT:    shrq $4, %rdx
+; NOBMI2-NEXT:    addq %r8, %rdx
+; NOBMI2-NEXT:    andq %r15, %rdx
+; NOBMI2-NEXT:    imulq %r13, %rdx
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    shlq %cl, %rsi
+; NOBMI2-NEXT:    movzbl %al, %r8d
+; NOBMI2-NEXT:    orq %rsi, %r8
+; NOBMI2-NEXT:    movl %eax, %ecx
+; NOBMI2-NEXT:    shrl $16, %ecx
+; NOBMI2-NEXT:    movzbl %cl, %esi
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    shrl $8, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %rsi
+; NOBMI2-NEXT:    orq %r8, %rsi
+; NOBMI2-NEXT:    movl %eax, %r8d
+; NOBMI2-NEXT:    shrl $24, %r8d
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    shrl $16, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %r8
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    shrq $32, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %r9d
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    shrl $24, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %r9
+; NOBMI2-NEXT:    orq %r8, %r9
+; NOBMI2-NEXT:    orq %rsi, %r9
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    shrq $40, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %esi
+; NOBMI2-NEXT:    movq %rdx, %rcx
+; NOBMI2-NEXT:    shrq $32, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %rsi
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    shrq $48, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %r8d
+; NOBMI2-NEXT:    movq %rdx, %rcx
+; NOBMI2-NEXT:    shrq $40, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %r8
+; NOBMI2-NEXT:    orq %rsi, %r8
+; NOBMI2-NEXT:    shrq $56, %rax
+; NOBMI2-NEXT:    shrq $48, %rdx
+; NOBMI2-NEXT:    movl %edx, %ecx
 ; NOBMI2-NEXT:    shlq %cl, %rax
 ; NOBMI2-NEXT:    orq %r8, %rax
+; NOBMI2-NEXT:    orq %r9, %rax
+; NOBMI2-NEXT:    shrq $56, %rdi
+; NOBMI2-NEXT:    movq %rax, %rsi
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shlq %cl, %rsi
+; NOBMI2-NEXT:    orq %rbx, %rsi
 ; NOBMI2-NEXT:    xorl %edx, %edx
-; NOBMI2-NEXT:    shldq %cl, %rbx, %rdx
-; NOBMI2-NEXT:    cmpq $64, %rcx
-; NOBMI2-NEXT:    cmoveq %rbx, %rdx
-; NOBMI2-NEXT:    cmoveq %r8, %rax
+; NOBMI2-NEXT:    shldq %cl, %rax, %rdx
+; NOBMI2-NEXT:    cmpq $64, %rdi
+; NOBMI2-NEXT:    cmoveq %rax, %rdx
+; NOBMI2-NEXT:    cmoveq %rbx, %rsi
+; NOBMI2-NEXT:    movq %rsi, %rax
 ; NOBMI2-NEXT:    popq %rbx
 ; NOBMI2-NEXT:    popq %r12
+; NOBMI2-NEXT:    popq %r13
 ; NOBMI2-NEXT:    popq %r14
 ; NOBMI2-NEXT:    popq %r15
+; NOBMI2-NEXT:    popq %rbp
 ; NOBMI2-NEXT:    retq
   %res = call i128 @llvm.pext.i128(i128 %val, i128 %mask)
   ret i128 %res
@@ -960,783 +763,589 @@ define i256 @pext_i256(i256 %val, i256 %mask) nounwind {
 ; NOBMI2-NEXT:    pushq %r13
 ; NOBMI2-NEXT:    pushq %r12
 ; NOBMI2-NEXT:    pushq %rbx
-; NOBMI2-NEXT:    movq %r9, %r14
+; NOBMI2-NEXT:    movq %r9, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; NOBMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; NOBMI2-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; NOBMI2-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; NOBMI2-NEXT:    movq {{[0-9]+}}(%rsp), %rdi
-; NOBMI2-NEXT:    movq %rdi, %rax
-; NOBMI2-NEXT:    notq %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %rdx
-; NOBMI2-NEXT:    addq %rax, %rax
-; NOBMI2-NEXT:    xorq %rax, %rdx
-; NOBMI2-NEXT:    leaq (,%rdx,4), %rsi
-; NOBMI2-NEXT:    xorq %rdx, %rsi
-; NOBMI2-NEXT:    movq %rsi, %rdx
-; NOBMI2-NEXT:    shlq $4, %rdx
-; NOBMI2-NEXT:    xorq %rsi, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rsi
-; NOBMI2-NEXT:    shlq $8, %rsi
-; NOBMI2-NEXT:    xorq %rdx, %rsi
-; NOBMI2-NEXT:    movq %rsi, %rdx
-; NOBMI2-NEXT:    shlq $16, %rdx
-; NOBMI2-NEXT:    xorq %rsi, %rdx
-; NOBMI2-NEXT:    movq %rdx, %r11
-; NOBMI2-NEXT:    shlq $32, %r11
-; NOBMI2-NEXT:    xorq %rdx, %r11
-; NOBMI2-NEXT:    movq %r11, %rdx
-; NOBMI2-NEXT:    notq %rdx
-; NOBMI2-NEXT:    andq %rax, %rdx
-; NOBMI2-NEXT:    leaq (%rdx,%rdx), %rax
-; NOBMI2-NEXT:    xorq %rdx, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %rsi
-; NOBMI2-NEXT:    xorq %rax, %rsi
-; NOBMI2-NEXT:    movq %rsi, %rax
-; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %rsi, %rax
+; NOBMI2-NEXT:    movq {{[0-9]+}}(%rsp), %rax
 ; NOBMI2-NEXT:    movq %rax, %rsi
-; NOBMI2-NEXT:    shlq $8, %rsi
-; NOBMI2-NEXT:    xorq %rax, %rsi
-; NOBMI2-NEXT:    movq %rsi, %rax
-; NOBMI2-NEXT:    shlq $16, %rax
-; NOBMI2-NEXT:    xorq %rsi, %rax
-; NOBMI2-NEXT:    movq %rax, %rbx
-; NOBMI2-NEXT:    shlq $32, %rbx
-; NOBMI2-NEXT:    xorq %rax, %rbx
-; NOBMI2-NEXT:    movq %rbx, %rsi
 ; NOBMI2-NEXT:    notq %rsi
-; NOBMI2-NEXT:    andq %rdx, %rsi
-; NOBMI2-NEXT:    leaq (%rsi,%rsi), %rax
-; NOBMI2-NEXT:    xorq %rsi, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %rdx
-; NOBMI2-NEXT:    xorq %rax, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rax
-; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %rdx, %rax
-; NOBMI2-NEXT:    movq %rax, %rdx
-; NOBMI2-NEXT:    shlq $8, %rdx
-; NOBMI2-NEXT:    xorq %rax, %rdx
-; NOBMI2-NEXT:    movq %rdx, %r9
-; NOBMI2-NEXT:    shlq $16, %r9
-; NOBMI2-NEXT:    xorq %rdx, %r9
-; NOBMI2-NEXT:    movq %r9, %rax
-; NOBMI2-NEXT:    shlq $32, %rax
-; NOBMI2-NEXT:    xorq %r9, %rax
-; NOBMI2-NEXT:    movq %rax, %r9
-; NOBMI2-NEXT:    notq %r9
-; NOBMI2-NEXT:    andq %rsi, %r9
-; NOBMI2-NEXT:    leaq (%r9,%r9), %rdx
-; NOBMI2-NEXT:    xorq %r9, %rdx
-; NOBMI2-NEXT:    leaq (,%rdx,4), %rsi
-; NOBMI2-NEXT:    xorq %rdx, %rsi
+; NOBMI2-NEXT:    movabsq $9187201950435737471, %r11 # imm = 0x7F7F7F7F7F7F7F7F
 ; NOBMI2-NEXT:    movq %rsi, %rdx
+; NOBMI2-NEXT:    andq %r11, %rdx
+; NOBMI2-NEXT:    addq %rdx, %rdx
+; NOBMI2-NEXT:    xorq %rsi, %rdx
+; NOBMI2-NEXT:    movabsq $4557430888798830399, %r14 # imm = 0x3F3F3F3F3F3F3F3F
+; NOBMI2-NEXT:    movq %rdx, %rdi
+; NOBMI2-NEXT:    andq %r14, %rdi
+; NOBMI2-NEXT:    shlq $2, %rdi
+; NOBMI2-NEXT:    xorq %rdx, %rdi
+; NOBMI2-NEXT:    movabsq $1085102592571150095, %r12 # imm = 0xF0F0F0F0F0F0F0F
+; NOBMI2-NEXT:    movq %rdi, %rdx
+; NOBMI2-NEXT:    andq %r12, %rdx
 ; NOBMI2-NEXT:    shlq $4, %rdx
-; NOBMI2-NEXT:    xorq %rsi, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rsi
-; NOBMI2-NEXT:    shlq $8, %rsi
-; NOBMI2-NEXT:    xorq %rdx, %rsi
-; NOBMI2-NEXT:    movq %rsi, %r10
-; NOBMI2-NEXT:    shlq $16, %r10
-; NOBMI2-NEXT:    xorq %rsi, %r10
-; NOBMI2-NEXT:    movq %r10, %rdx
-; NOBMI2-NEXT:    shlq $32, %rdx
-; NOBMI2-NEXT:    xorq %r10, %rdx
-; NOBMI2-NEXT:    movq %rdx, %r10
-; NOBMI2-NEXT:    notq %r10
-; NOBMI2-NEXT:    andq %r9, %r10
-; NOBMI2-NEXT:    leaq (%r10,%r10), %rsi
-; NOBMI2-NEXT:    xorq %r10, %rsi
-; NOBMI2-NEXT:    leaq (,%rsi,4), %r9
-; NOBMI2-NEXT:    xorq %rsi, %r9
-; NOBMI2-NEXT:    movq %r9, %rsi
-; NOBMI2-NEXT:    shlq $4, %rsi
-; NOBMI2-NEXT:    xorq %r9, %rsi
-; NOBMI2-NEXT:    movq %rsi, %r9
-; NOBMI2-NEXT:    shlq $8, %r9
-; NOBMI2-NEXT:    xorq %rsi, %r9
-; NOBMI2-NEXT:    movq %r9, %r15
-; NOBMI2-NEXT:    shlq $16, %r15
-; NOBMI2-NEXT:    xorq %r9, %r15
-; NOBMI2-NEXT:    movq %r15, %rsi
-; NOBMI2-NEXT:    shlq $32, %rsi
-; NOBMI2-NEXT:    xorq %r15, %rsi
-; NOBMI2-NEXT:    movq %rsi, %r9
-; NOBMI2-NEXT:    notq %r9
-; NOBMI2-NEXT:    andq %r10, %r9
-; NOBMI2-NEXT:    leaq (%r9,%r9), %r10
-; NOBMI2-NEXT:    xorq %r9, %r10
-; NOBMI2-NEXT:    leaq (,%r10,4), %r9
-; NOBMI2-NEXT:    xorq %r10, %r9
-; NOBMI2-NEXT:    movq %r9, %r10
-; NOBMI2-NEXT:    shlq $4, %r10
-; NOBMI2-NEXT:    xorq %r9, %r10
-; NOBMI2-NEXT:    movq %r10, %r9
-; NOBMI2-NEXT:    shlq $8, %r9
-; NOBMI2-NEXT:    xorq %r10, %r9
-; NOBMI2-NEXT:    movq %r9, %r10
-; NOBMI2-NEXT:    shlq $16, %r10
-; NOBMI2-NEXT:    xorq %r9, %r10
-; NOBMI2-NEXT:    movq %r10, %r9
-; NOBMI2-NEXT:    shlq $32, %r9
-; NOBMI2-NEXT:    xorq %r10, %r9
-; NOBMI2-NEXT:    andq %rdi, %r11
-; NOBMI2-NEXT:    movq %rdi, %r10
-; NOBMI2-NEXT:    xorq %r11, %r10
-; NOBMI2-NEXT:    movq %r11, %r15
-; NOBMI2-NEXT:    shrq %r15
-; NOBMI2-NEXT:    orq %r10, %r15
-; NOBMI2-NEXT:    andq %r15, %rbx
-; NOBMI2-NEXT:    xorq %rbx, %r15
-; NOBMI2-NEXT:    movq %rbx, %r10
-; NOBMI2-NEXT:    shrq $2, %r10
-; NOBMI2-NEXT:    orq %r15, %r10
-; NOBMI2-NEXT:    andq %r10, %rax
-; NOBMI2-NEXT:    xorq %rax, %r10
-; NOBMI2-NEXT:    movq %rax, %r15
-; NOBMI2-NEXT:    shrq $4, %r15
-; NOBMI2-NEXT:    orq %r10, %r15
-; NOBMI2-NEXT:    andq %r15, %rdx
-; NOBMI2-NEXT:    xorq %rdx, %r15
-; NOBMI2-NEXT:    movq %rdx, %r10
-; NOBMI2-NEXT:    shrq $8, %r10
-; NOBMI2-NEXT:    orq %r15, %r10
-; NOBMI2-NEXT:    andq %r10, %rsi
-; NOBMI2-NEXT:    xorq %rsi, %r10
-; NOBMI2-NEXT:    movq %rsi, %r15
-; NOBMI2-NEXT:    shrq $16, %r15
-; NOBMI2-NEXT:    orq %r10, %r15
-; NOBMI2-NEXT:    movq {{[0-9]+}}(%rsp), %r10
-; NOBMI2-NEXT:    andq %rdi, %rcx
-; NOBMI2-NEXT:    andq %rcx, %r11
-; NOBMI2-NEXT:    xorq %r11, %rcx
-; NOBMI2-NEXT:    shrq %r11
-; NOBMI2-NEXT:    orq %rcx, %r11
-; NOBMI2-NEXT:    andq %r11, %rbx
-; NOBMI2-NEXT:    xorq %rbx, %r11
-; NOBMI2-NEXT:    shrq $2, %rbx
-; NOBMI2-NEXT:    orq %r11, %rbx
-; NOBMI2-NEXT:    andq %rbx, %rax
-; NOBMI2-NEXT:    xorq %rax, %rbx
-; NOBMI2-NEXT:    shrq $4, %rax
-; NOBMI2-NEXT:    orq %rbx, %rax
-; NOBMI2-NEXT:    andq %rax, %rdx
-; NOBMI2-NEXT:    xorq %rdx, %rax
-; NOBMI2-NEXT:    shrq $8, %rdx
-; NOBMI2-NEXT:    orq %rax, %rdx
-; NOBMI2-NEXT:    andq %rdx, %rsi
-; NOBMI2-NEXT:    xorq %rsi, %rdx
-; NOBMI2-NEXT:    shrq $16, %rsi
-; NOBMI2-NEXT:    orq %rdx, %rsi
-; NOBMI2-NEXT:    andq %rsi, %r15
-; NOBMI2-NEXT:    andq %r9, %r15
-; NOBMI2-NEXT:    xorq %r15, %rsi
-; NOBMI2-NEXT:    shrq $32, %r15
-; NOBMI2-NEXT:    orq %rsi, %r15
-; NOBMI2-NEXT:    movq %r10, %rax
-; NOBMI2-NEXT:    notq %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %rcx
-; NOBMI2-NEXT:    addq %rax, %rax
-; NOBMI2-NEXT:    xorq %rax, %rcx
-; NOBMI2-NEXT:    leaq (,%rcx,4), %rdx
-; NOBMI2-NEXT:    xorq %rcx, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rcx
-; NOBMI2-NEXT:    shlq $4, %rcx
-; NOBMI2-NEXT:    xorq %rdx, %rcx
-; NOBMI2-NEXT:    movq %rcx, %rdx
-; NOBMI2-NEXT:    shlq $8, %rdx
-; NOBMI2-NEXT:    xorq %rcx, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rsi
-; NOBMI2-NEXT:    shlq $16, %rsi
-; NOBMI2-NEXT:    xorq %rdx, %rsi
-; NOBMI2-NEXT:    movq %rsi, %rcx
-; NOBMI2-NEXT:    shlq $32, %rcx
-; NOBMI2-NEXT:    xorq %rsi, %rcx
-; NOBMI2-NEXT:    movq %rcx, %rdx
-; NOBMI2-NEXT:    notq %rdx
-; NOBMI2-NEXT:    andq %rax, %rdx
-; NOBMI2-NEXT:    leaq (%rdx,%rdx), %rax
-; NOBMI2-NEXT:    xorq %rdx, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %rsi
-; NOBMI2-NEXT:    xorq %rax, %rsi
-; NOBMI2-NEXT:    movq %rsi, %rax
-; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %rsi, %rax
-; NOBMI2-NEXT:    movq %rax, %rsi
-; NOBMI2-NEXT:    shlq $8, %rsi
-; NOBMI2-NEXT:    xorq %rax, %rsi
-; NOBMI2-NEXT:    movq %rsi, %rax
-; NOBMI2-NEXT:    shlq $16, %rax
-; NOBMI2-NEXT:    xorq %rsi, %rax
-; NOBMI2-NEXT:    movq %rax, %r11
-; NOBMI2-NEXT:    shlq $32, %r11
-; NOBMI2-NEXT:    xorq %rax, %r11
-; NOBMI2-NEXT:    movq %r11, %rsi
-; NOBMI2-NEXT:    notq %rsi
-; NOBMI2-NEXT:    andq %rdx, %rsi
-; NOBMI2-NEXT:    leaq (%rsi,%rsi), %rax
-; NOBMI2-NEXT:    xorq %rsi, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %rdx
-; NOBMI2-NEXT:    xorq %rax, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rax
-; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %rdx, %rax
-; NOBMI2-NEXT:    movq %rax, %rdx
-; NOBMI2-NEXT:    shlq $8, %rdx
-; NOBMI2-NEXT:    xorq %rax, %rdx
-; NOBMI2-NEXT:    movq %rdx, %r9
-; NOBMI2-NEXT:    shlq $16, %r9
-; NOBMI2-NEXT:    xorq %rdx, %r9
-; NOBMI2-NEXT:    movq %r9, %rax
-; NOBMI2-NEXT:    shlq $32, %rax
-; NOBMI2-NEXT:    xorq %r9, %rax
-; NOBMI2-NEXT:    movq %rax, %r9
-; NOBMI2-NEXT:    notq %r9
-; NOBMI2-NEXT:    andq %rsi, %r9
-; NOBMI2-NEXT:    leaq (%r9,%r9), %rdx
-; NOBMI2-NEXT:    xorq %r9, %rdx
-; NOBMI2-NEXT:    leaq (,%rdx,4), %rsi
-; NOBMI2-NEXT:    xorq %rdx, %rsi
-; NOBMI2-NEXT:    movq %rsi, %rdx
-; NOBMI2-NEXT:    shlq $4, %rdx
-; NOBMI2-NEXT:    xorq %rsi, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rsi
-; NOBMI2-NEXT:    shlq $8, %rsi
-; NOBMI2-NEXT:    xorq %rdx, %rsi
-; NOBMI2-NEXT:    movq %rsi, %rbx
-; NOBMI2-NEXT:    shlq $16, %rbx
-; NOBMI2-NEXT:    xorq %rsi, %rbx
-; NOBMI2-NEXT:    movq %rbx, %rdx
-; NOBMI2-NEXT:    shlq $32, %rdx
-; NOBMI2-NEXT:    xorq %rbx, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rbx
-; NOBMI2-NEXT:    notq %rbx
-; NOBMI2-NEXT:    andq %r9, %rbx
-; NOBMI2-NEXT:    leaq (%rbx,%rbx), %rsi
-; NOBMI2-NEXT:    xorq %rbx, %rsi
-; NOBMI2-NEXT:    leaq (,%rsi,4), %r9
-; NOBMI2-NEXT:    xorq %rsi, %r9
-; NOBMI2-NEXT:    movq %r9, %rsi
-; NOBMI2-NEXT:    shlq $4, %rsi
-; NOBMI2-NEXT:    xorq %r9, %rsi
-; NOBMI2-NEXT:    movq %rsi, %r9
-; NOBMI2-NEXT:    shlq $8, %r9
-; NOBMI2-NEXT:    xorq %rsi, %r9
-; NOBMI2-NEXT:    movq %r9, %r12
-; NOBMI2-NEXT:    shlq $16, %r12
-; NOBMI2-NEXT:    xorq %r9, %r12
-; NOBMI2-NEXT:    movq %r12, %rsi
-; NOBMI2-NEXT:    shlq $32, %rsi
-; NOBMI2-NEXT:    xorq %r12, %rsi
-; NOBMI2-NEXT:    movq %rsi, %r9
-; NOBMI2-NEXT:    notq %r9
-; NOBMI2-NEXT:    andq %rbx, %r9
-; NOBMI2-NEXT:    leaq (%r9,%r9), %rbx
-; NOBMI2-NEXT:    xorq %r9, %rbx
-; NOBMI2-NEXT:    leaq (,%rbx,4), %r9
-; NOBMI2-NEXT:    xorq %rbx, %r9
-; NOBMI2-NEXT:    movq %r9, %rbx
-; NOBMI2-NEXT:    shlq $4, %rbx
-; NOBMI2-NEXT:    xorq %r9, %rbx
-; NOBMI2-NEXT:    movq %rbx, %r9
-; NOBMI2-NEXT:    shlq $8, %r9
-; NOBMI2-NEXT:    xorq %rbx, %r9
-; NOBMI2-NEXT:    movq %r9, %r12
-; NOBMI2-NEXT:    shlq $16, %r12
-; NOBMI2-NEXT:    xorq %r9, %r12
-; NOBMI2-NEXT:    movq %r12, %rbx
-; NOBMI2-NEXT:    shlq $32, %rbx
-; NOBMI2-NEXT:    xorq %r12, %rbx
-; NOBMI2-NEXT:    andq %r10, %rcx
-; NOBMI2-NEXT:    andq %r10, %r8
-; NOBMI2-NEXT:    xorq %rcx, %r10
-; NOBMI2-NEXT:    movq %rcx, %r9
-; NOBMI2-NEXT:    shrq %r9
-; NOBMI2-NEXT:    orq %r10, %r9
-; NOBMI2-NEXT:    andq %r9, %r11
-; NOBMI2-NEXT:    xorq %r11, %r9
-; NOBMI2-NEXT:    movq %r11, %r10
-; NOBMI2-NEXT:    shrq $2, %r10
-; NOBMI2-NEXT:    orq %r9, %r10
-; NOBMI2-NEXT:    andq %r10, %rax
-; NOBMI2-NEXT:    xorq %rax, %r10
-; NOBMI2-NEXT:    movq %rax, %r9
-; NOBMI2-NEXT:    shrq $4, %r9
-; NOBMI2-NEXT:    orq %r10, %r9
-; NOBMI2-NEXT:    andq %r9, %rdx
-; NOBMI2-NEXT:    xorq %rdx, %r9
-; NOBMI2-NEXT:    movq %rdx, %r10
-; NOBMI2-NEXT:    shrq $8, %r10
-; NOBMI2-NEXT:    orq %r9, %r10
-; NOBMI2-NEXT:    andq %r10, %rsi
-; NOBMI2-NEXT:    xorq %rsi, %r10
-; NOBMI2-NEXT:    movq %rsi, %r9
-; NOBMI2-NEXT:    shrq $16, %r9
-; NOBMI2-NEXT:    orq %r10, %r9
-; NOBMI2-NEXT:    movq {{[0-9]+}}(%rsp), %r12
-; NOBMI2-NEXT:    andq %r8, %rcx
-; NOBMI2-NEXT:    xorq %rcx, %r8
-; NOBMI2-NEXT:    shrq %rcx
-; NOBMI2-NEXT:    orq %r8, %rcx
-; NOBMI2-NEXT:    andq %rcx, %r11
-; NOBMI2-NEXT:    xorq %r11, %rcx
-; NOBMI2-NEXT:    shrq $2, %r11
-; NOBMI2-NEXT:    orq %rcx, %r11
-; NOBMI2-NEXT:    andq %r11, %rax
-; NOBMI2-NEXT:    xorq %rax, %r11
-; NOBMI2-NEXT:    shrq $4, %rax
-; NOBMI2-NEXT:    orq %r11, %rax
-; NOBMI2-NEXT:    andq %rax, %rdx
-; NOBMI2-NEXT:    xorq %rdx, %rax
-; NOBMI2-NEXT:    shrq $8, %rdx
-; NOBMI2-NEXT:    orq %rax, %rdx
-; NOBMI2-NEXT:    andq %rdx, %rsi
-; NOBMI2-NEXT:    xorq %rsi, %rdx
-; NOBMI2-NEXT:    shrq $16, %rsi
-; NOBMI2-NEXT:    orq %rdx, %rsi
-; NOBMI2-NEXT:    andq %rsi, %r9
-; NOBMI2-NEXT:    andq %rbx, %r9
-; NOBMI2-NEXT:    xorq %r9, %rsi
-; NOBMI2-NEXT:    shrq $32, %r9
-; NOBMI2-NEXT:    orq %rsi, %r9
-; NOBMI2-NEXT:    movq %rdi, %rax
-; NOBMI2-NEXT:    shrq %rax
-; NOBMI2-NEXT:    movabsq $6148914691236517205, %rdx # imm = 0x5555555555555555
-; NOBMI2-NEXT:    andq %rdx, %rax
-; NOBMI2-NEXT:    subq %rax, %rdi
-; NOBMI2-NEXT:    movabsq $3689348814741910323, %rax # imm = 0x3333333333333333
-; NOBMI2-NEXT:    movq %rdi, %rcx
-; NOBMI2-NEXT:    andq %rax, %rcx
-; NOBMI2-NEXT:    shrq $2, %rdi
-; NOBMI2-NEXT:    andq %rax, %rdi
-; NOBMI2-NEXT:    addq %rcx, %rdi
-; NOBMI2-NEXT:    movq %rdi, %rcx
-; NOBMI2-NEXT:    shrq $4, %rcx
-; NOBMI2-NEXT:    addq %rdi, %rcx
-; NOBMI2-NEXT:    movabsq $1085102592571150095, %rsi # imm = 0xF0F0F0F0F0F0F0F
-; NOBMI2-NEXT:    andq %rsi, %rcx
-; NOBMI2-NEXT:    movabsq $72340172838076673, %rdi # imm = 0x101010101010101
-; NOBMI2-NEXT:    imulq %rdi, %rcx
-; NOBMI2-NEXT:    shrq $56, %rcx
-; NOBMI2-NEXT:    movq %r9, %r10
-; NOBMI2-NEXT:    shlq %cl, %r10
-; NOBMI2-NEXT:    orq %r15, %r10
-; NOBMI2-NEXT:    xorl %r11d, %r11d
-; NOBMI2-NEXT:    xorl %ebp, %ebp
-; NOBMI2-NEXT:    shldq %cl, %r9, %rbp
-; NOBMI2-NEXT:    cmpq $64, %rcx
-; NOBMI2-NEXT:    cmoveq %r9, %rbp
-; NOBMI2-NEXT:    cmoveq %r15, %r10
-; NOBMI2-NEXT:    movq %r12, %r8
-; NOBMI2-NEXT:    movq %r12, %rcx
-; NOBMI2-NEXT:    shrq %rcx
-; NOBMI2-NEXT:    andq %rdx, %rcx
-; NOBMI2-NEXT:    subq %rcx, %r8
-; NOBMI2-NEXT:    movq %r8, %rcx
-; NOBMI2-NEXT:    andq %rax, %rcx
-; NOBMI2-NEXT:    shrq $2, %r8
-; NOBMI2-NEXT:    andq %rax, %r8
-; NOBMI2-NEXT:    addq %rcx, %r8
-; NOBMI2-NEXT:    movq %r8, %r15
-; NOBMI2-NEXT:    shrq $4, %r15
-; NOBMI2-NEXT:    addq %r8, %r15
-; NOBMI2-NEXT:    andq %rsi, %r15
-; NOBMI2-NEXT:    imulq %rdi, %r15
-; NOBMI2-NEXT:    shrq $56, %r15
-; NOBMI2-NEXT:    movq %r14, %rcx
-; NOBMI2-NEXT:    shrq %rcx
-; NOBMI2-NEXT:    andq %rdx, %rcx
-; NOBMI2-NEXT:    movq %r14, %rdx
-; NOBMI2-NEXT:    subq %rcx, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rcx
-; NOBMI2-NEXT:    andq %rax, %rcx
-; NOBMI2-NEXT:    shrq $2, %rdx
-; NOBMI2-NEXT:    andq %rax, %rdx
-; NOBMI2-NEXT:    addq %rcx, %rdx
-; NOBMI2-NEXT:    movq %rdx, %r12
-; NOBMI2-NEXT:    shrq $4, %r12
-; NOBMI2-NEXT:    addq %rdx, %r12
-; NOBMI2-NEXT:    andq %rsi, %r12
-; NOBMI2-NEXT:    imulq %rdi, %r12
-; NOBMI2-NEXT:    shrq $56, %r12
-; NOBMI2-NEXT:    addq %r12, %r15
-; NOBMI2-NEXT:    testb $64, %r15b
-; NOBMI2-NEXT:    movq %rbp, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; NOBMI2-NEXT:    movq %rbp, %rax
-; NOBMI2-NEXT:    cmovneq %r10, %rax
-; NOBMI2-NEXT:    movl $0, %edx
-; NOBMI2-NEXT:    cmovneq %rbp, %rdx
-; NOBMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; NOBMI2-NEXT:    movl %r15d, %ecx
-; NOBMI2-NEXT:    shldq %cl, %rax, %rdx
-; NOBMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; NOBMI2-NEXT:    movq %r10, %r13
-; NOBMI2-NEXT:    movq %r10, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; NOBMI2-NEXT:    shldq %cl, %r10, %rbp
-; NOBMI2-NEXT:    shlq %cl, %r13
-; NOBMI2-NEXT:    testb $64, %r15b
-; NOBMI2-NEXT:    cmovneq %r13, %rbp
-; NOBMI2-NEXT:    cmovneq %r11, %r13
-; NOBMI2-NEXT:    movq %r14, %rax
-; NOBMI2-NEXT:    notq %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %rcx
-; NOBMI2-NEXT:    addq %rax, %rax
-; NOBMI2-NEXT:    xorq %rax, %rcx
-; NOBMI2-NEXT:    leaq (,%rcx,4), %rdx
-; NOBMI2-NEXT:    xorq %rcx, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rcx
-; NOBMI2-NEXT:    shlq $4, %rcx
-; NOBMI2-NEXT:    xorq %rdx, %rcx
-; NOBMI2-NEXT:    movq %rcx, %rdx
-; NOBMI2-NEXT:    shlq $8, %rdx
-; NOBMI2-NEXT:    xorq %rcx, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rcx
-; NOBMI2-NEXT:    shlq $16, %rcx
-; NOBMI2-NEXT:    xorq %rdx, %rcx
-; NOBMI2-NEXT:    movq %rcx, %r10
-; NOBMI2-NEXT:    shlq $32, %r10
-; NOBMI2-NEXT:    xorq %rcx, %r10
-; NOBMI2-NEXT:    movq %r10, %rcx
-; NOBMI2-NEXT:    notq %rcx
-; NOBMI2-NEXT:    andq %rax, %rcx
-; NOBMI2-NEXT:    leaq (%rcx,%rcx), %rax
-; NOBMI2-NEXT:    xorq %rcx, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %rdx
-; NOBMI2-NEXT:    xorq %rax, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rax
-; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %rdx, %rax
-; NOBMI2-NEXT:    movq %rax, %rdx
-; NOBMI2-NEXT:    shlq $8, %rdx
-; NOBMI2-NEXT:    xorq %rax, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rax
-; NOBMI2-NEXT:    shlq $16, %rax
-; NOBMI2-NEXT:    xorq %rdx, %rax
-; NOBMI2-NEXT:    movq %rax, %rsi
-; NOBMI2-NEXT:    shlq $32, %rsi
-; NOBMI2-NEXT:    xorq %rax, %rsi
-; NOBMI2-NEXT:    movq %rsi, %rax
-; NOBMI2-NEXT:    notq %rax
-; NOBMI2-NEXT:    andq %rcx, %rax
-; NOBMI2-NEXT:    leaq (%rax,%rax), %rcx
-; NOBMI2-NEXT:    xorq %rax, %rcx
-; NOBMI2-NEXT:    leaq (,%rcx,4), %rdi
-; NOBMI2-NEXT:    xorq %rcx, %rdi
-; NOBMI2-NEXT:    movq %rdi, %rcx
-; NOBMI2-NEXT:    shlq $4, %rcx
-; NOBMI2-NEXT:    xorq %rdi, %rcx
-; NOBMI2-NEXT:    movq %rcx, %rdi
-; NOBMI2-NEXT:    shlq $8, %rdi
-; NOBMI2-NEXT:    xorq %rcx, %rdi
-; NOBMI2-NEXT:    movq %rdi, %r8
-; NOBMI2-NEXT:    shlq $16, %r8
-; NOBMI2-NEXT:    xorq %rdi, %r8
-; NOBMI2-NEXT:    movq %r8, %rdx
-; NOBMI2-NEXT:    shlq $32, %rdx
-; NOBMI2-NEXT:    xorq %r8, %rdx
+; NOBMI2-NEXT:    xorq %rdi, %rdx
 ; NOBMI2-NEXT:    movq %rdx, %rdi
 ; NOBMI2-NEXT:    notq %rdi
-; NOBMI2-NEXT:    andq %rax, %rdi
-; NOBMI2-NEXT:    leaq (%rdi,%rdi), %rax
-; NOBMI2-NEXT:    xorq %rdi, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %r8
-; NOBMI2-NEXT:    xorq %rax, %r8
-; NOBMI2-NEXT:    movq %r8, %rax
-; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %r8, %rax
-; NOBMI2-NEXT:    movq %rax, %r8
-; NOBMI2-NEXT:    shlq $8, %r8
-; NOBMI2-NEXT:    xorq %rax, %r8
-; NOBMI2-NEXT:    movq %r8, %r9
-; NOBMI2-NEXT:    shlq $16, %r9
-; NOBMI2-NEXT:    xorq %r8, %r9
-; NOBMI2-NEXT:    movq %r9, %rcx
-; NOBMI2-NEXT:    shlq $32, %rcx
-; NOBMI2-NEXT:    xorq %r9, %rcx
-; NOBMI2-NEXT:    movq %rcx, %r8
-; NOBMI2-NEXT:    notq %r8
-; NOBMI2-NEXT:    andq %rdi, %r8
-; NOBMI2-NEXT:    leaq (%r8,%r8), %rdi
-; NOBMI2-NEXT:    xorq %r8, %rdi
-; NOBMI2-NEXT:    leaq (,%rdi,4), %r9
-; NOBMI2-NEXT:    xorq %rdi, %r9
-; NOBMI2-NEXT:    movq %r9, %rdi
-; NOBMI2-NEXT:    shlq $4, %rdi
-; NOBMI2-NEXT:    xorq %r9, %rdi
+; NOBMI2-NEXT:    andq %rsi, %rdi
+; NOBMI2-NEXT:    movabsq $-72340172838076674, %r13 # imm = 0xFEFEFEFEFEFEFEFE
 ; NOBMI2-NEXT:    movq %rdi, %r9
-; NOBMI2-NEXT:    shlq $8, %r9
+; NOBMI2-NEXT:    andq %r13, %r9
+; NOBMI2-NEXT:    shrq %r9
 ; NOBMI2-NEXT:    xorq %rdi, %r9
 ; NOBMI2-NEXT:    movq %r9, %rdi
-; NOBMI2-NEXT:    shlq $16, %rdi
+; NOBMI2-NEXT:    andq %r14, %rdi
+; NOBMI2-NEXT:    shlq $2, %rdi
 ; NOBMI2-NEXT:    xorq %r9, %rdi
-; NOBMI2-NEXT:    movq %rdi, %r9
-; NOBMI2-NEXT:    shlq $32, %r9
-; NOBMI2-NEXT:    xorq %rdi, %r9
-; NOBMI2-NEXT:    movq %r9, %rdi
+; NOBMI2-NEXT:    movq %rdi, %rsi
+; NOBMI2-NEXT:    andq %r12, %rsi
+; NOBMI2-NEXT:    shlq $4, %rsi
+; NOBMI2-NEXT:    xorq %rdi, %rsi
+; NOBMI2-NEXT:    movq %rsi, %rdi
 ; NOBMI2-NEXT:    notq %rdi
-; NOBMI2-NEXT:    andq %r8, %rdi
-; NOBMI2-NEXT:    leaq (%rdi,%rdi), %r8
-; NOBMI2-NEXT:    xorq %rdi, %r8
-; NOBMI2-NEXT:    leaq (,%r8,4), %rdi
-; NOBMI2-NEXT:    xorq %r8, %rdi
-; NOBMI2-NEXT:    movq %rdi, %r8
-; NOBMI2-NEXT:    shlq $4, %r8
-; NOBMI2-NEXT:    xorq %rdi, %r8
-; NOBMI2-NEXT:    movq %r8, %rdi
-; NOBMI2-NEXT:    shlq $8, %rdi
-; NOBMI2-NEXT:    xorq %r8, %rdi
-; NOBMI2-NEXT:    movq %rdi, %r8
-; NOBMI2-NEXT:    shlq $16, %r8
-; NOBMI2-NEXT:    xorq %rdi, %r8
-; NOBMI2-NEXT:    movq %r8, %rdi
-; NOBMI2-NEXT:    shlq $32, %rdi
-; NOBMI2-NEXT:    xorq %r8, %rdi
-; NOBMI2-NEXT:    andq %r14, %r10
-; NOBMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r11 # 8-byte Reload
-; NOBMI2-NEXT:    andq %r14, %r11
-; NOBMI2-NEXT:    xorq %r10, %r14
-; NOBMI2-NEXT:    movq %r10, %r8
-; NOBMI2-NEXT:    shrq %r8
-; NOBMI2-NEXT:    orq %r14, %r8
-; NOBMI2-NEXT:    andq %r8, %rsi
-; NOBMI2-NEXT:    xorq %rsi, %r8
-; NOBMI2-NEXT:    movq %rsi, %r14
-; NOBMI2-NEXT:    shrq $2, %r14
-; NOBMI2-NEXT:    orq %r8, %r14
-; NOBMI2-NEXT:    andq %r14, %rdx
-; NOBMI2-NEXT:    xorq %rdx, %r14
-; NOBMI2-NEXT:    movq %rdx, %r8
-; NOBMI2-NEXT:    shrq $4, %r8
-; NOBMI2-NEXT:    orq %r14, %r8
-; NOBMI2-NEXT:    andq %r8, %rcx
-; NOBMI2-NEXT:    xorq %rcx, %r8
-; NOBMI2-NEXT:    movq %rcx, %rax
-; NOBMI2-NEXT:    shrq $8, %rax
-; NOBMI2-NEXT:    orq %r8, %rax
-; NOBMI2-NEXT:    andq %rax, %r9
-; NOBMI2-NEXT:    xorq %r9, %rax
-; NOBMI2-NEXT:    movq %r9, %r14
-; NOBMI2-NEXT:    shrq $16, %r14
-; NOBMI2-NEXT:    orq %rax, %r14
-; NOBMI2-NEXT:    movq %r11, %rax
-; NOBMI2-NEXT:    andq %r11, %r10
-; NOBMI2-NEXT:    xorq %r10, %rax
-; NOBMI2-NEXT:    shrq %r10
-; NOBMI2-NEXT:    orq %rax, %r10
-; NOBMI2-NEXT:    andq %r10, %rsi
-; NOBMI2-NEXT:    xorq %rsi, %r10
-; NOBMI2-NEXT:    shrq $2, %rsi
-; NOBMI2-NEXT:    orq %r10, %rsi
-; NOBMI2-NEXT:    andq %rsi, %rdx
-; NOBMI2-NEXT:    xorq %rdx, %rsi
-; NOBMI2-NEXT:    shrq $4, %rdx
-; NOBMI2-NEXT:    orq %rsi, %rdx
-; NOBMI2-NEXT:    andq %rdx, %rcx
+; NOBMI2-NEXT:    andq %r9, %rdi
+; NOBMI2-NEXT:    movabsq $-217020518514230020, %r10 # imm = 0xFCFCFCFCFCFCFCFC
+; NOBMI2-NEXT:    movq %rdi, %r9
+; NOBMI2-NEXT:    andq %r10, %r9
+; NOBMI2-NEXT:    shrq $2, %r9
+; NOBMI2-NEXT:    xorq %rdi, %r9
+; NOBMI2-NEXT:    movq %r9, %rbx
+; NOBMI2-NEXT:    andq %r12, %rbx
+; NOBMI2-NEXT:    shlq $4, %rbx
+; NOBMI2-NEXT:    xorq %r9, %rbx
+; NOBMI2-NEXT:    andq %rax, %rcx
+; NOBMI2-NEXT:    andq %rcx, %rdx
+; NOBMI2-NEXT:    xorq %rdx, %rcx
+; NOBMI2-NEXT:    andq %r13, %rdx
+; NOBMI2-NEXT:    shrq %rdx
 ; NOBMI2-NEXT:    xorq %rcx, %rdx
-; NOBMI2-NEXT:    shrq $8, %rcx
-; NOBMI2-NEXT:    orq %rdx, %rcx
-; NOBMI2-NEXT:    andq %rcx, %r9
-; NOBMI2-NEXT:    xorq %r9, %rcx
-; NOBMI2-NEXT:    shrq $16, %r9
-; NOBMI2-NEXT:    orq %rcx, %r9
-; NOBMI2-NEXT:    andq %r9, %r14
-; NOBMI2-NEXT:    andq %rdi, %r14
-; NOBMI2-NEXT:    xorq %r14, %r9
-; NOBMI2-NEXT:    shrq $32, %r14
-; NOBMI2-NEXT:    orq %r9, %r14
-; NOBMI2-NEXT:    movq {{[0-9]+}}(%rsp), %rbx
-; NOBMI2-NEXT:    movq %rbx, %rax
+; NOBMI2-NEXT:    andq %rdx, %rsi
+; NOBMI2-NEXT:    xorq %rsi, %rdx
+; NOBMI2-NEXT:    andq %r10, %rsi
+; NOBMI2-NEXT:    movq %r10, %r15
+; NOBMI2-NEXT:    shrq $2, %rsi
+; NOBMI2-NEXT:    xorq %rdx, %rsi
+; NOBMI2-NEXT:    andq %rsi, %rbx
+; NOBMI2-NEXT:    xorq %rbx, %rsi
+; NOBMI2-NEXT:    movabsq $-1085102592571150096, %rcx # imm = 0xF0F0F0F0F0F0F0F0
+; NOBMI2-NEXT:    andq %rcx, %rbx
+; NOBMI2-NEXT:    shrq $4, %rbx
+; NOBMI2-NEXT:    xorq %rsi, %rbx
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    shrq %rcx
+; NOBMI2-NEXT:    movabsq $6148914691236517205, %rdx # imm = 0x5555555555555555
+; NOBMI2-NEXT:    andq %rdx, %rcx
+; NOBMI2-NEXT:    subq %rcx, %rax
+; NOBMI2-NEXT:    movabsq $3689348814741910323, %rdx # imm = 0x3333333333333333
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    andq %rdx, %rcx
+; NOBMI2-NEXT:    shrq $2, %rax
+; NOBMI2-NEXT:    andq %rdx, %rax
+; NOBMI2-NEXT:    addq %rcx, %rax
+; NOBMI2-NEXT:    movq %rax, %rdi
+; NOBMI2-NEXT:    shrq $4, %rdi
+; NOBMI2-NEXT:    addq %rax, %rdi
+; NOBMI2-NEXT:    movq {{[0-9]+}}(%rsp), %r9
+; NOBMI2-NEXT:    movq %r9, %rax
 ; NOBMI2-NEXT:    notq %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %rcx
-; NOBMI2-NEXT:    addq %rax, %rax
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    andq %r11, %rcx
+; NOBMI2-NEXT:    addq %rcx, %rcx
 ; NOBMI2-NEXT:    xorq %rax, %rcx
-; NOBMI2-NEXT:    leaq (,%rcx,4), %rdx
+; NOBMI2-NEXT:    movq %rcx, %rdx
+; NOBMI2-NEXT:    andq %r14, %rdx
+; NOBMI2-NEXT:    shlq $2, %rdx
+; NOBMI2-NEXT:    xorq %rcx, %rdx
+; NOBMI2-NEXT:    movq %rdx, %rbp
+; NOBMI2-NEXT:    andq %r12, %rbp
+; NOBMI2-NEXT:    shlq $4, %rbp
+; NOBMI2-NEXT:    xorq %rdx, %rbp
+; NOBMI2-NEXT:    movq %rbp, %rcx
+; NOBMI2-NEXT:    notq %rcx
+; NOBMI2-NEXT:    andq %rax, %rcx
+; NOBMI2-NEXT:    movq %rcx, %rax
+; NOBMI2-NEXT:    andq %r13, %rax
+; NOBMI2-NEXT:    movq %r13, %r10
+; NOBMI2-NEXT:    shrq %rax
+; NOBMI2-NEXT:    xorq %rcx, %rax
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    andq %r14, %rcx
+; NOBMI2-NEXT:    shlq $2, %rcx
+; NOBMI2-NEXT:    xorq %rax, %rcx
+; NOBMI2-NEXT:    movq %rcx, %rdx
+; NOBMI2-NEXT:    andq %r12, %rdx
+; NOBMI2-NEXT:    shlq $4, %rdx
 ; NOBMI2-NEXT:    xorq %rcx, %rdx
 ; NOBMI2-NEXT:    movq %rdx, %rcx
+; NOBMI2-NEXT:    notq %rcx
+; NOBMI2-NEXT:    andq %rax, %rcx
+; NOBMI2-NEXT:    movq %rcx, %rsi
+; NOBMI2-NEXT:    andq %r15, %rsi
+; NOBMI2-NEXT:    movq %r15, %r11
+; NOBMI2-NEXT:    shrq $2, %rsi
+; NOBMI2-NEXT:    xorq %rcx, %rsi
+; NOBMI2-NEXT:    andq %r12, %rdi
+; NOBMI2-NEXT:    movabsq $72340172838076673, %rax # imm = 0x101010101010101
+; NOBMI2-NEXT:    imulq %rax, %rdi
+; NOBMI2-NEXT:    movzbl %bh, %eax
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shlq %cl, %rax
+; NOBMI2-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; NOBMI2-NEXT:    movl %ebx, %eax
+; NOBMI2-NEXT:    shrl $16, %eax
+; NOBMI2-NEXT:    movzbl %al, %eax
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shrl $8, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %rax
+; NOBMI2-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; NOBMI2-NEXT:    movl %ebx, %r13d
+; NOBMI2-NEXT:    shrl $24, %r13d
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shrl $16, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %r13
+; NOBMI2-NEXT:    movq %rbx, %rax
+; NOBMI2-NEXT:    shrq $32, %rax
+; NOBMI2-NEXT:    movzbl %al, %r14d
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shrl $24, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %r14
+; NOBMI2-NEXT:    movq %rbx, %rax
+; NOBMI2-NEXT:    shrq $40, %rax
+; NOBMI2-NEXT:    movzbl %al, %eax
+; NOBMI2-NEXT:    movq %rdi, %rcx
+; NOBMI2-NEXT:    shrq $32, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %rax
+; NOBMI2-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; NOBMI2-NEXT:    movq %rbx, %rax
+; NOBMI2-NEXT:    shrq $48, %rax
+; NOBMI2-NEXT:    movzbl %al, %r15d
+; NOBMI2-NEXT:    movq %rdi, %rcx
+; NOBMI2-NEXT:    shrq $40, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %r15
+; NOBMI2-NEXT:    movzbl %bl, %eax
+; NOBMI2-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; NOBMI2-NEXT:    shrq $56, %rbx
+; NOBMI2-NEXT:    movq %rdi, %rcx
+; NOBMI2-NEXT:    shrq $48, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %rbx
+; NOBMI2-NEXT:    movq %rsi, %rax
+; NOBMI2-NEXT:    andq %r12, %rax
+; NOBMI2-NEXT:    shlq $4, %rax
+; NOBMI2-NEXT:    xorq %rsi, %rax
+; NOBMI2-NEXT:    andq %r9, %r8
+; NOBMI2-NEXT:    andq %r8, %rbp
+; NOBMI2-NEXT:    xorq %rbp, %r8
+; NOBMI2-NEXT:    andq %r10, %rbp
+; NOBMI2-NEXT:    shrq %rbp
+; NOBMI2-NEXT:    xorq %r8, %rbp
+; NOBMI2-NEXT:    andq %rbp, %rdx
+; NOBMI2-NEXT:    xorq %rdx, %rbp
+; NOBMI2-NEXT:    andq %r11, %rdx
+; NOBMI2-NEXT:    shrq $2, %rdx
+; NOBMI2-NEXT:    xorq %rbp, %rdx
+; NOBMI2-NEXT:    andq %rdx, %rax
+; NOBMI2-NEXT:    xorq %rax, %rdx
+; NOBMI2-NEXT:    movabsq $-1085102592571150096, %rcx # imm = 0xF0F0F0F0F0F0F0F0
+; NOBMI2-NEXT:    andq %rcx, %rax
+; NOBMI2-NEXT:    shrq $4, %rax
+; NOBMI2-NEXT:    xorq %rdx, %rax
+; NOBMI2-NEXT:    movq %r9, %rcx
+; NOBMI2-NEXT:    shrq %rcx
+; NOBMI2-NEXT:    movabsq $6148914691236517205, %rdx # imm = 0x5555555555555555
+; NOBMI2-NEXT:    andq %rdx, %rcx
+; NOBMI2-NEXT:    subq %rcx, %r9
+; NOBMI2-NEXT:    movq %r9, %rcx
+; NOBMI2-NEXT:    movabsq $3689348814741910323, %rdx # imm = 0x3333333333333333
+; NOBMI2-NEXT:    andq %rdx, %rcx
+; NOBMI2-NEXT:    shrq $2, %r9
+; NOBMI2-NEXT:    andq %rdx, %r9
+; NOBMI2-NEXT:    addq %rcx, %r9
+; NOBMI2-NEXT:    movq %r9, %r8
+; NOBMI2-NEXT:    shrq $4, %r8
+; NOBMI2-NEXT:    addq %r9, %r8
+; NOBMI2-NEXT:    andq %r12, %r8
+; NOBMI2-NEXT:    movabsq $72340172838076673, %rcx # imm = 0x101010101010101
+; NOBMI2-NEXT:    imulq %rcx, %r8
+; NOBMI2-NEXT:    movzbl %ah, %edx
+; NOBMI2-NEXT:    movl %r8d, %ecx
+; NOBMI2-NEXT:    shlq %cl, %rdx
+; NOBMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; NOBMI2-NEXT:    movl %eax, %ecx
+; NOBMI2-NEXT:    shrl $16, %ecx
+; NOBMI2-NEXT:    movzbl %cl, %r10d
+; NOBMI2-NEXT:    movl %r8d, %ecx
+; NOBMI2-NEXT:    shrl $8, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %r10
+; NOBMI2-NEXT:    movl %eax, %r9d
+; NOBMI2-NEXT:    shrl $24, %r9d
+; NOBMI2-NEXT:    movl %r8d, %ecx
+; NOBMI2-NEXT:    shrl $16, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %r9
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    shrq $32, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %ebp
+; NOBMI2-NEXT:    movl %r8d, %ecx
+; NOBMI2-NEXT:    shrl $24, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %rbp
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    shrq $40, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %r11d
+; NOBMI2-NEXT:    movq %r8, %rcx
+; NOBMI2-NEXT:    shrq $32, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %r11
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    shrq $48, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %edx
+; NOBMI2-NEXT:    movq %r8, %rcx
+; NOBMI2-NEXT:    shrq $40, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %rdx
+; NOBMI2-NEXT:    movzbl %al, %esi
+; NOBMI2-NEXT:    shrq $56, %rax
+; NOBMI2-NEXT:    shrq $48, %r8
+; NOBMI2-NEXT:    movl %r8d, %ecx
+; NOBMI2-NEXT:    shlq %cl, %rax
+; NOBMI2-NEXT:    orq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Folded Reload
+; NOBMI2-NEXT:    orq %rsi, %r10
+; NOBMI2-NEXT:    orq %r9, %rbp
+; NOBMI2-NEXT:    orq %r10, %rbp
+; NOBMI2-NEXT:    orq %r11, %rdx
+; NOBMI2-NEXT:    orq %rdx, %rax
+; NOBMI2-NEXT:    orq %rbp, %rax
+; NOBMI2-NEXT:    shrq $56, %rdi
+; NOBMI2-NEXT:    movq %rax, %rbp
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shlq %cl, %rbp
+; NOBMI2-NEXT:    xorl %r8d, %r8d
+; NOBMI2-NEXT:    shldq %cl, %rax, %r8
+; NOBMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
+; NOBMI2-NEXT:    orq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Folded Reload
+; NOBMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
+; NOBMI2-NEXT:    orq %rdx, %rcx
+; NOBMI2-NEXT:    orq %r13, %r14
+; NOBMI2-NEXT:    orq %rcx, %r14
+; NOBMI2-NEXT:    orq {{[-0-9]+}}(%r{{[sb]}}p), %r15 # 8-byte Folded Reload
+; NOBMI2-NEXT:    orq %r15, %rbx
+; NOBMI2-NEXT:    orq %r14, %rbx
+; NOBMI2-NEXT:    orq %rbx, %rbp
+; NOBMI2-NEXT:    xorl %r15d, %r15d
+; NOBMI2-NEXT:    cmpq $64, %rdi
+; NOBMI2-NEXT:    cmoveq %rax, %r8
+; NOBMI2-NEXT:    cmoveq %rbx, %rbp
+; NOBMI2-NEXT:    movq {{[0-9]+}}(%rsp), %rcx
+; NOBMI2-NEXT:    movq %rcx, %rax
+; NOBMI2-NEXT:    shrq %rax
+; NOBMI2-NEXT:    movabsq $6148914691236517205, %r10 # imm = 0x5555555555555555
+; NOBMI2-NEXT:    andq %r10, %rax
+; NOBMI2-NEXT:    subq %rax, %rcx
+; NOBMI2-NEXT:    movq %rcx, %rax
+; NOBMI2-NEXT:    movabsq $3689348814741910323, %r9 # imm = 0x3333333333333333
+; NOBMI2-NEXT:    andq %r9, %rax
+; NOBMI2-NEXT:    shrq $2, %rcx
+; NOBMI2-NEXT:    andq %r9, %rcx
+; NOBMI2-NEXT:    addq %rax, %rcx
+; NOBMI2-NEXT:    movq %rcx, %rdi
+; NOBMI2-NEXT:    shrq $4, %rdi
+; NOBMI2-NEXT:    addq %rcx, %rdi
+; NOBMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
+; NOBMI2-NEXT:    movq %rdx, %rax
+; NOBMI2-NEXT:    shrq %rax
+; NOBMI2-NEXT:    andq %r10, %rax
+; NOBMI2-NEXT:    movq %rdx, %rcx
+; NOBMI2-NEXT:    subq %rax, %rcx
+; NOBMI2-NEXT:    movq %rcx, %rax
+; NOBMI2-NEXT:    andq %r9, %rax
+; NOBMI2-NEXT:    shrq $2, %rcx
+; NOBMI2-NEXT:    andq %r9, %rcx
+; NOBMI2-NEXT:    addq %rax, %rcx
+; NOBMI2-NEXT:    movq %rcx, %r11
+; NOBMI2-NEXT:    shrq $4, %r11
+; NOBMI2-NEXT:    addq %rcx, %r11
+; NOBMI2-NEXT:    andq %r12, %rdi
+; NOBMI2-NEXT:    movabsq $72340172838076673, %rax # imm = 0x101010101010101
+; NOBMI2-NEXT:    imulq %rax, %rdi
+; NOBMI2-NEXT:    andq %r12, %r11
+; NOBMI2-NEXT:    imulq %rax, %r11
+; NOBMI2-NEXT:    movq %rdi, %r9
+; NOBMI2-NEXT:    shrq $56, %r9
+; NOBMI2-NEXT:    movq %r11, %r14
+; NOBMI2-NEXT:    shrq $56, %r14
+; NOBMI2-NEXT:    addq %r14, %r9
+; NOBMI2-NEXT:    testb $64, %r9b
+; NOBMI2-NEXT:    movq %r8, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; NOBMI2-NEXT:    movq %r8, %rax
+; NOBMI2-NEXT:    cmovneq %rbp, %rax
+; NOBMI2-NEXT:    movl $0, %r10d
+; NOBMI2-NEXT:    cmovneq %r8, %r10
+; NOBMI2-NEXT:    movq %r10, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; NOBMI2-NEXT:    movl %r9d, %ecx
+; NOBMI2-NEXT:    shldq %cl, %rax, %r10
+; NOBMI2-NEXT:    movq %r10, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; NOBMI2-NEXT:    movq %r8, %r10
+; NOBMI2-NEXT:    movq %rbp, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; NOBMI2-NEXT:    shldq %cl, %rbp, %r10
+; NOBMI2-NEXT:    shlq %cl, %rbp
+; NOBMI2-NEXT:    testb $64, %r9b
+; NOBMI2-NEXT:    cmovneq %rbp, %r10
+; NOBMI2-NEXT:    cmovneq %r15, %rbp
+; NOBMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Reload
+; NOBMI2-NEXT:    andq %rdx, %rsi
+; NOBMI2-NEXT:    movq %rdx, %rax
+; NOBMI2-NEXT:    notq %rax
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    movabsq $9187201950435737471, %rdx # imm = 0x7F7F7F7F7F7F7F7F
+; NOBMI2-NEXT:    andq %rdx, %rcx
+; NOBMI2-NEXT:    addq %rcx, %rcx
+; NOBMI2-NEXT:    xorq %rax, %rcx
+; NOBMI2-NEXT:    movq %rcx, %rdx
+; NOBMI2-NEXT:    movabsq $4557430888798830399, %r8 # imm = 0x3F3F3F3F3F3F3F3F
+; NOBMI2-NEXT:    andq %r8, %rdx
+; NOBMI2-NEXT:    shlq $2, %rdx
+; NOBMI2-NEXT:    xorq %rcx, %rdx
+; NOBMI2-NEXT:    movq %rdx, %rcx
+; NOBMI2-NEXT:    andq %r12, %rcx
 ; NOBMI2-NEXT:    shlq $4, %rcx
 ; NOBMI2-NEXT:    xorq %rdx, %rcx
 ; NOBMI2-NEXT:    movq %rcx, %rdx
-; NOBMI2-NEXT:    shlq $8, %rdx
-; NOBMI2-NEXT:    xorq %rcx, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rcx
-; NOBMI2-NEXT:    shlq $16, %rcx
-; NOBMI2-NEXT:    xorq %rdx, %rcx
-; NOBMI2-NEXT:    movq %rcx, %r11
-; NOBMI2-NEXT:    shlq $32, %r11
-; NOBMI2-NEXT:    xorq %rcx, %r11
-; NOBMI2-NEXT:    movq %r11, %rdx
 ; NOBMI2-NEXT:    notq %rdx
 ; NOBMI2-NEXT:    andq %rax, %rdx
-; NOBMI2-NEXT:    leaq (%rdx,%rdx), %rax
+; NOBMI2-NEXT:    movq %rdx, %rax
+; NOBMI2-NEXT:    movabsq $-72340172838076674, %r13 # imm = 0xFEFEFEFEFEFEFEFE
+; NOBMI2-NEXT:    andq %r13, %rax
+; NOBMI2-NEXT:    shrq %rax
 ; NOBMI2-NEXT:    xorq %rdx, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %rcx
-; NOBMI2-NEXT:    xorq %rax, %rcx
-; NOBMI2-NEXT:    movq %rcx, %rax
-; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %rcx, %rax
-; NOBMI2-NEXT:    movq %rax, %rcx
-; NOBMI2-NEXT:    shlq $8, %rcx
-; NOBMI2-NEXT:    xorq %rax, %rcx
-; NOBMI2-NEXT:    movq %rcx, %rax
-; NOBMI2-NEXT:    shlq $16, %rax
-; NOBMI2-NEXT:    xorq %rcx, %rax
-; NOBMI2-NEXT:    movq %rax, %rdi
-; NOBMI2-NEXT:    shlq $32, %rdi
-; NOBMI2-NEXT:    xorq %rax, %rdi
-; NOBMI2-NEXT:    movq %rdi, %rax
-; NOBMI2-NEXT:    notq %rax
-; NOBMI2-NEXT:    andq %rdx, %rax
-; NOBMI2-NEXT:    leaq (%rax,%rax), %rdx
+; NOBMI2-NEXT:    movq %rax, %rdx
+; NOBMI2-NEXT:    andq %r8, %rdx
+; NOBMI2-NEXT:    shlq $2, %rdx
 ; NOBMI2-NEXT:    xorq %rax, %rdx
-; NOBMI2-NEXT:    leaq (,%rdx,4), %rsi
-; NOBMI2-NEXT:    xorq %rdx, %rsi
-; NOBMI2-NEXT:    movq %rsi, %rdx
-; NOBMI2-NEXT:    shlq $4, %rdx
-; NOBMI2-NEXT:    xorq %rsi, %rdx
-; NOBMI2-NEXT:    movq %rdx, %rsi
-; NOBMI2-NEXT:    shlq $8, %rsi
-; NOBMI2-NEXT:    xorq %rdx, %rsi
-; NOBMI2-NEXT:    movq %rsi, %r8
-; NOBMI2-NEXT:    shlq $16, %r8
-; NOBMI2-NEXT:    xorq %rsi, %r8
-; NOBMI2-NEXT:    movq %r8, %rdx
-; NOBMI2-NEXT:    shlq $32, %rdx
-; NOBMI2-NEXT:    xorq %r8, %rdx
-; NOBMI2-NEXT:    movq %rdx, %r8
-; NOBMI2-NEXT:    notq %r8
-; NOBMI2-NEXT:    andq %rax, %r8
-; NOBMI2-NEXT:    leaq (%r8,%r8), %rax
-; NOBMI2-NEXT:    xorq %r8, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %rsi
-; NOBMI2-NEXT:    xorq %rax, %rsi
-; NOBMI2-NEXT:    movq %rsi, %rax
+; NOBMI2-NEXT:    movq %rdx, %rbx
+; NOBMI2-NEXT:    andq %r12, %rbx
+; NOBMI2-NEXT:    shlq $4, %rbx
+; NOBMI2-NEXT:    xorq %rdx, %rbx
+; NOBMI2-NEXT:    movq %rbx, %rdx
+; NOBMI2-NEXT:    notq %rdx
+; NOBMI2-NEXT:    andq %rax, %rdx
+; NOBMI2-NEXT:    movq %rdx, %r15
+; NOBMI2-NEXT:    movabsq $-217020518514230020, %r8 # imm = 0xFCFCFCFCFCFCFCFC
+; NOBMI2-NEXT:    andq %r8, %r15
+; NOBMI2-NEXT:    shrq $2, %r15
+; NOBMI2-NEXT:    xorq %rdx, %r15
+; NOBMI2-NEXT:    movq %r15, %rax
+; NOBMI2-NEXT:    andq %r12, %rax
 ; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %rsi, %rax
-; NOBMI2-NEXT:    movq %rax, %rsi
-; NOBMI2-NEXT:    shlq $8, %rsi
-; NOBMI2-NEXT:    xorq %rax, %rsi
-; NOBMI2-NEXT:    movq %rsi, %rax
-; NOBMI2-NEXT:    shlq $16, %rax
-; NOBMI2-NEXT:    xorq %rsi, %rax
-; NOBMI2-NEXT:    movq %rax, %rcx
-; NOBMI2-NEXT:    shlq $32, %rcx
-; NOBMI2-NEXT:    xorq %rax, %rcx
-; NOBMI2-NEXT:    movq %rcx, %r9
-; NOBMI2-NEXT:    notq %r9
-; NOBMI2-NEXT:    andq %r8, %r9
-; NOBMI2-NEXT:    leaq (%r9,%r9), %rax
-; NOBMI2-NEXT:    xorq %r9, %rax
-; NOBMI2-NEXT:    leaq (,%rax,4), %r8
-; NOBMI2-NEXT:    xorq %rax, %r8
-; NOBMI2-NEXT:    movq %r8, %rax
-; NOBMI2-NEXT:    shlq $4, %rax
-; NOBMI2-NEXT:    xorq %r8, %rax
-; NOBMI2-NEXT:    movq %rax, %r8
-; NOBMI2-NEXT:    shlq $8, %r8
-; NOBMI2-NEXT:    xorq %rax, %r8
-; NOBMI2-NEXT:    movq %r8, %r10
-; NOBMI2-NEXT:    shlq $16, %r10
-; NOBMI2-NEXT:    xorq %r8, %r10
-; NOBMI2-NEXT:    movq %r10, %rax
-; NOBMI2-NEXT:    shlq $32, %rax
-; NOBMI2-NEXT:    xorq %r10, %rax
-; NOBMI2-NEXT:    movq %rax, %r8
-; NOBMI2-NEXT:    notq %r8
-; NOBMI2-NEXT:    andq %r9, %r8
-; NOBMI2-NEXT:    leaq (%r8,%r8), %r9
-; NOBMI2-NEXT:    xorq %r8, %r9
-; NOBMI2-NEXT:    leaq (,%r9,4), %r8
-; NOBMI2-NEXT:    xorq %r9, %r8
-; NOBMI2-NEXT:    movq %r8, %r9
-; NOBMI2-NEXT:    shlq $4, %r9
-; NOBMI2-NEXT:    xorq %r8, %r9
-; NOBMI2-NEXT:    movq %r9, %r8
-; NOBMI2-NEXT:    shlq $8, %r8
-; NOBMI2-NEXT:    xorq %r9, %r8
-; NOBMI2-NEXT:    movq %r8, %r9
-; NOBMI2-NEXT:    shlq $16, %r9
-; NOBMI2-NEXT:    xorq %r8, %r9
-; NOBMI2-NEXT:    movq %r9, %r8
-; NOBMI2-NEXT:    shlq $32, %r8
-; NOBMI2-NEXT:    xorq %r9, %r8
-; NOBMI2-NEXT:    movq %rbx, %r9
-; NOBMI2-NEXT:    andq %rbx, %r11
-; NOBMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rbx # 8-byte Reload
-; NOBMI2-NEXT:    andq %r9, %rbx
-; NOBMI2-NEXT:    xorq %r11, %r9
-; NOBMI2-NEXT:    movq %r11, %r10
-; NOBMI2-NEXT:    shrq %r10
-; NOBMI2-NEXT:    orq %r9, %r10
-; NOBMI2-NEXT:    andq %r10, %rdi
-; NOBMI2-NEXT:    xorq %rdi, %r10
-; NOBMI2-NEXT:    movq %rdi, %r9
-; NOBMI2-NEXT:    shrq $2, %r9
-; NOBMI2-NEXT:    orq %r10, %r9
-; NOBMI2-NEXT:    andq %r9, %rdx
-; NOBMI2-NEXT:    xorq %rdx, %r9
-; NOBMI2-NEXT:    movq %rdx, %r10
-; NOBMI2-NEXT:    shrq $4, %r10
-; NOBMI2-NEXT:    orq %r9, %r10
-; NOBMI2-NEXT:    andq %r10, %rcx
-; NOBMI2-NEXT:    xorq %rcx, %r10
-; NOBMI2-NEXT:    movq %rcx, %rsi
-; NOBMI2-NEXT:    shrq $8, %rsi
-; NOBMI2-NEXT:    orq %r10, %rsi
+; NOBMI2-NEXT:    xorq %r15, %rax
+; NOBMI2-NEXT:    andq %rsi, %rcx
+; NOBMI2-NEXT:    xorq %rcx, %rsi
+; NOBMI2-NEXT:    andq %r13, %rcx
+; NOBMI2-NEXT:    shrq %rcx
+; NOBMI2-NEXT:    xorq %rsi, %rcx
+; NOBMI2-NEXT:    andq %rcx, %rbx
+; NOBMI2-NEXT:    xorq %rbx, %rcx
+; NOBMI2-NEXT:    andq %r8, %rbx
+; NOBMI2-NEXT:    shrq $2, %rbx
+; NOBMI2-NEXT:    xorq %rcx, %rbx
+; NOBMI2-NEXT:    andq %rbx, %rax
+; NOBMI2-NEXT:    xorq %rax, %rbx
+; NOBMI2-NEXT:    movabsq $-1085102592571150096, %rsi # imm = 0xF0F0F0F0F0F0F0F0
 ; NOBMI2-NEXT:    andq %rsi, %rax
-; NOBMI2-NEXT:    xorq %rax, %rsi
-; NOBMI2-NEXT:    movq %rax, %r9
-; NOBMI2-NEXT:    shrq $16, %r9
-; NOBMI2-NEXT:    orq %rsi, %r9
-; NOBMI2-NEXT:    andq %rbx, %r11
-; NOBMI2-NEXT:    xorq %r11, %rbx
-; NOBMI2-NEXT:    shrq %r11
-; NOBMI2-NEXT:    orq %rbx, %r11
-; NOBMI2-NEXT:    andq %r11, %rdi
-; NOBMI2-NEXT:    xorq %rdi, %r11
-; NOBMI2-NEXT:    shrq $2, %rdi
-; NOBMI2-NEXT:    orq %r11, %rdi
-; NOBMI2-NEXT:    andq %rdi, %rdx
-; NOBMI2-NEXT:    xorq %rdx, %rdi
-; NOBMI2-NEXT:    shrq $4, %rdx
-; NOBMI2-NEXT:    orq %rdi, %rdx
-; NOBMI2-NEXT:    andq %rdx, %rcx
-; NOBMI2-NEXT:    xorq %rcx, %rdx
-; NOBMI2-NEXT:    shrq $8, %rcx
-; NOBMI2-NEXT:    orq %rdx, %rcx
-; NOBMI2-NEXT:    andq %rcx, %rax
-; NOBMI2-NEXT:    xorq %rax, %rcx
-; NOBMI2-NEXT:    shrq $16, %rax
-; NOBMI2-NEXT:    orq %rcx, %rax
-; NOBMI2-NEXT:    andq %rax, %r9
-; NOBMI2-NEXT:    andq %r8, %r9
-; NOBMI2-NEXT:    xorq %r9, %rax
-; NOBMI2-NEXT:    shrq $32, %r9
-; NOBMI2-NEXT:    orq %rax, %r9
-; NOBMI2-NEXT:    movq %r9, %rax
-; NOBMI2-NEXT:    movl %r12d, %ecx
+; NOBMI2-NEXT:    shrq $4, %rax
+; NOBMI2-NEXT:    xorq %rbx, %rax
+; NOBMI2-NEXT:    movzbl %ah, %edx
+; NOBMI2-NEXT:    movl %r11d, %ecx
+; NOBMI2-NEXT:    shlq %cl, %rdx
+; NOBMI2-NEXT:    movzbl %al, %ebx
+; NOBMI2-NEXT:    orq %rdx, %rbx
+; NOBMI2-NEXT:    movl %eax, %ecx
+; NOBMI2-NEXT:    shrl $16, %ecx
+; NOBMI2-NEXT:    movzbl %cl, %r15d
+; NOBMI2-NEXT:    movl %r11d, %ecx
+; NOBMI2-NEXT:    shrl $8, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %r15
+; NOBMI2-NEXT:    orq %rbx, %r15
+; NOBMI2-NEXT:    movl %eax, %ebx
+; NOBMI2-NEXT:    shrl $24, %ebx
+; NOBMI2-NEXT:    movl %r11d, %ecx
+; NOBMI2-NEXT:    shrl $16, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %rbx
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    shrq $32, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %edx
+; NOBMI2-NEXT:    movl %r11d, %ecx
+; NOBMI2-NEXT:    shrl $24, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %rdx
+; NOBMI2-NEXT:    orq %rbx, %rdx
+; NOBMI2-NEXT:    orq %r15, %rdx
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    shrq $40, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %ebx
+; NOBMI2-NEXT:    movq %r11, %rcx
+; NOBMI2-NEXT:    shrq $32, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %rbx
+; NOBMI2-NEXT:    movq %rax, %rcx
+; NOBMI2-NEXT:    shrq $48, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %r15d
+; NOBMI2-NEXT:    movq %r11, %rcx
+; NOBMI2-NEXT:    shrq $40, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %r15
+; NOBMI2-NEXT:    orq %rbx, %r15
+; NOBMI2-NEXT:    shrq $56, %rax
+; NOBMI2-NEXT:    shrq $48, %r11
+; NOBMI2-NEXT:    movl %r11d, %ecx
 ; NOBMI2-NEXT:    shlq %cl, %rax
-; NOBMI2-NEXT:    orq %r14, %rax
+; NOBMI2-NEXT:    orq %r15, %rax
+; NOBMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Reload
+; NOBMI2-NEXT:    movq {{[0-9]+}}(%rsp), %r11
+; NOBMI2-NEXT:    andq %r11, %r13
+; NOBMI2-NEXT:    notq %r11
+; NOBMI2-NEXT:    movabsq $9187201950435737471, %rcx # imm = 0x7F7F7F7F7F7F7F7F
+; NOBMI2-NEXT:    andq %r11, %rcx
+; NOBMI2-NEXT:    addq %rcx, %rcx
+; NOBMI2-NEXT:    xorq %r11, %rcx
+; NOBMI2-NEXT:    movq %rcx, %rbx
+; NOBMI2-NEXT:    movabsq $4557430888798830399, %r15 # imm = 0x3F3F3F3F3F3F3F3F
+; NOBMI2-NEXT:    andq %r15, %rbx
+; NOBMI2-NEXT:    shlq $2, %rbx
+; NOBMI2-NEXT:    xorq %rcx, %rbx
+; NOBMI2-NEXT:    movq %rbx, %rcx
+; NOBMI2-NEXT:    andq %r12, %rcx
+; NOBMI2-NEXT:    shlq $4, %rcx
+; NOBMI2-NEXT:    xorq %rbx, %rcx
+; NOBMI2-NEXT:    movq %rcx, %rbx
+; NOBMI2-NEXT:    notq %rbx
+; NOBMI2-NEXT:    andq %r11, %rbx
+; NOBMI2-NEXT:    movq %rbx, %r11
+; NOBMI2-NEXT:    movabsq $-72340172838076674, %r8 # imm = 0xFEFEFEFEFEFEFEFE
+; NOBMI2-NEXT:    andq %r8, %r11
+; NOBMI2-NEXT:    shrq %r11
+; NOBMI2-NEXT:    xorq %rbx, %r11
+; NOBMI2-NEXT:    andq %r11, %r15
+; NOBMI2-NEXT:    shlq $2, %r15
+; NOBMI2-NEXT:    xorq %r11, %r15
+; NOBMI2-NEXT:    movq %r15, %rbx
+; NOBMI2-NEXT:    andq %r12, %rbx
+; NOBMI2-NEXT:    shlq $4, %rbx
+; NOBMI2-NEXT:    xorq %r15, %rbx
+; NOBMI2-NEXT:    movq %rbx, %r15
+; NOBMI2-NEXT:    notq %r15
+; NOBMI2-NEXT:    andq %r11, %r15
+; NOBMI2-NEXT:    movq %r15, %r11
+; NOBMI2-NEXT:    movabsq $-217020518514230020, %rsi # imm = 0xFCFCFCFCFCFCFCFC
+; NOBMI2-NEXT:    andq %rsi, %r11
+; NOBMI2-NEXT:    shrq $2, %r11
+; NOBMI2-NEXT:    xorq %r15, %r11
+; NOBMI2-NEXT:    andq %r11, %r12
+; NOBMI2-NEXT:    shlq $4, %r12
+; NOBMI2-NEXT:    xorq %r11, %r12
+; NOBMI2-NEXT:    movq %r13, %r11
+; NOBMI2-NEXT:    andq %r13, %rcx
+; NOBMI2-NEXT:    xorq %rcx, %r11
+; NOBMI2-NEXT:    andq %r8, %rcx
+; NOBMI2-NEXT:    shrq %rcx
+; NOBMI2-NEXT:    xorq %r11, %rcx
+; NOBMI2-NEXT:    andq %rcx, %rbx
+; NOBMI2-NEXT:    xorq %rbx, %rcx
+; NOBMI2-NEXT:    andq %rsi, %rbx
+; NOBMI2-NEXT:    shrq $2, %rbx
+; NOBMI2-NEXT:    xorq %rcx, %rbx
+; NOBMI2-NEXT:    movq %r12, %rcx
+; NOBMI2-NEXT:    andq %rbx, %rcx
+; NOBMI2-NEXT:    xorq %rcx, %rbx
+; NOBMI2-NEXT:    movabsq $-1085102592571150096, %rsi # imm = 0xF0F0F0F0F0F0F0F0
+; NOBMI2-NEXT:    andq %rsi, %rcx
+; NOBMI2-NEXT:    shrq $4, %rcx
+; NOBMI2-NEXT:    xorq %rbx, %rcx
+; NOBMI2-NEXT:    movzbl %ch, %ebx
+; NOBMI2-NEXT:    movq %rcx, %r13
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shlq %cl, %rbx
+; NOBMI2-NEXT:    movzbl %r13b, %r11d
+; NOBMI2-NEXT:    orq %rbx, %r11
+; NOBMI2-NEXT:    movl %r13d, %ecx
+; NOBMI2-NEXT:    shrl $16, %ecx
+; NOBMI2-NEXT:    movzbl %cl, %ebx
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shrl $8, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %rbx
+; NOBMI2-NEXT:    orq %r11, %rbx
+; NOBMI2-NEXT:    movl %r13d, %r11d
+; NOBMI2-NEXT:    shrl $24, %r11d
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shrl $16, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %r11
+; NOBMI2-NEXT:    movq %r13, %rcx
+; NOBMI2-NEXT:    shrq $32, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %r15d
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shrl $24, %ecx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; NOBMI2-NEXT:    shlq %cl, %r15
+; NOBMI2-NEXT:    orq %r11, %r15
+; NOBMI2-NEXT:    orq %rbx, %r15
+; NOBMI2-NEXT:    movq %r13, %rcx
+; NOBMI2-NEXT:    shrq $40, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %r11d
+; NOBMI2-NEXT:    movq %rdi, %rcx
+; NOBMI2-NEXT:    shrq $32, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %r11
+; NOBMI2-NEXT:    movq %r13, %rcx
+; NOBMI2-NEXT:    shrq $48, %rcx
+; NOBMI2-NEXT:    movzbl %cl, %ebx
+; NOBMI2-NEXT:    movq %rdi, %rcx
+; NOBMI2-NEXT:    shrq $40, %rcx
+; NOBMI2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; NOBMI2-NEXT:    shlq %cl, %rbx
+; NOBMI2-NEXT:    orq %r11, %rbx
+; NOBMI2-NEXT:    shrq $56, %r13
+; NOBMI2-NEXT:    shrq $48, %rdi
+; NOBMI2-NEXT:    movl %edi, %ecx
+; NOBMI2-NEXT:    shlq %cl, %r13
+; NOBMI2-NEXT:    orq %rbx, %r13
+; NOBMI2-NEXT:    orq %r15, %r13
+; NOBMI2-NEXT:    movq %r13, %rdi
+; NOBMI2-NEXT:    movl %r14d, %ecx
+; NOBMI2-NEXT:    shlq %cl, %rdi
+; NOBMI2-NEXT:    xorl %r11d, %r11d
+; NOBMI2-NEXT:    shldq %cl, %r13, %r11
+; NOBMI2-NEXT:    orq %rdx, %rax
+; NOBMI2-NEXT:    orq %rax, %rdi
+; NOBMI2-NEXT:    cmpq $64, %r14
+; NOBMI2-NEXT:    cmoveq %rax, %rdi
+; NOBMI2-NEXT:    cmoveq %r13, %r11
+; NOBMI2-NEXT:    orq %r11, %r10
+; NOBMI2-NEXT:    orq %rdi, %rbp
+; NOBMI2-NEXT:    movl %r9d, %ecx
 ; NOBMI2-NEXT:    xorl %edx, %edx
-; NOBMI2-NEXT:    shldq %cl, %r9, %rdx
-; NOBMI2-NEXT:    cmpq $64, %r12
-; NOBMI2-NEXT:    cmoveq %r14, %rax
-; NOBMI2-NEXT:    cmoveq %r9, %rdx
-; NOBMI2-NEXT:    orq %rdx, %rbp
-; NOBMI2-NEXT:    orq %rax, %r13
-; NOBMI2-NEXT:    movl %r15d, %ecx
-; NOBMI2-NEXT:    xorl %esi, %esi
-; NOBMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdi # 8-byte Reload
-; NOBMI2-NEXT:    shldq %cl, %rdi, %rsi
-; NOBMI2-NEXT:    cmpq $128, %r15
-; NOBMI2-NEXT:    cmoveq %rax, %r13
-; NOBMI2-NEXT:    cmoveq %rdx, %rbp
+; NOBMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
+; NOBMI2-NEXT:    shldq %cl, %rax, %rdx
+; NOBMI2-NEXT:    cmpq $128, %r9
+; NOBMI2-NEXT:    cmoveq %rdi, %rbp
+; NOBMI2-NEXT:    cmoveq %r11, %r10
 ; NOBMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
 ; NOBMI2-NEXT:    cmoveq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Folded Reload
-; NOBMI2-NEXT:    cmoveq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Folded Reload
+; NOBMI2-NEXT:    cmoveq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Folded Reload
 ; NOBMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
-; NOBMI2-NEXT:    movq %rsi, 24(%rax)
+; NOBMI2-NEXT:    movq %rdx, 24(%rax)
 ; NOBMI2-NEXT:    movq %rcx, 16(%rax)
-; NOBMI2-NEXT:    movq %rbp, 8(%rax)
-; NOBMI2-NEXT:    movq %r13, (%rax)
+; NOBMI2-NEXT:    movq %r10, 8(%rax)
+; NOBMI2-NEXT:    movq %rbp, (%rax)
 ; NOBMI2-NEXT:    popq %rbx
 ; NOBMI2-NEXT:    popq %r12
 ; NOBMI2-NEXT:    popq %r13
