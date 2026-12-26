@@ -1130,6 +1130,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (#GH97741), (#GH132535)
 - Fixed incorrect diagnostic line numbers for `#line 0` at the end of a file
   and for very large `#line` values. (#GH211535)
+- Under `-fdollars-in-identifiers`, `$` is now accepted after a digit
+  separator in a `pp-number` (such as `0'$`). (#GH209516)
 - Fixed a bug in `#pragma include_alias` where filenames containing escaped
   newlines or trigraphs could be corrupted. (#GH196478)
 - Fixed a bug where `-E -dM` stopped dumping macro definitions early in
