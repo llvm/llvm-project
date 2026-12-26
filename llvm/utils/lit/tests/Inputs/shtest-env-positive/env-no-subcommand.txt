@@ -35,3 +35,13 @@
 # MIXED-SET-UNSET-ADD: BAZ=4
 # MIXED-SET-UNSET-ADD: FOO=2
 # MIXED-SET-UNSET-ADD: QUX=3 
+
+## Shell variables are case-sensitive, even on Windows.
+# RUN: env foo=changed | FileCheck --check-prefix=SET-CASE %s
+# RUN: env -u foo | FileCheck --check-prefix=UNSET-CASE %s
+# SET-CASE: FOO=1
+# SET-CASE: foo=changed
+# UNSET-CASE: FOO=1
+
+## POSIX children can receive both spellings.
+# RUN: %if !windows %{ env foo=changed %{python} -c "import os; assert os.environ['FOO'] == '1' and os.environ['foo'] == 'changed'" %}
