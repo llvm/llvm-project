@@ -476,6 +476,23 @@ INTERCEPTOR(char *, strcpy, char *dst, const char *src) {
 #define INIT_STRCPY
 #endif
 
+#if SANITIZER_INTERCEPT___STRCPY_CHK
+INTERCEPTOR(char *, __strcpy_chk, char *dst, const char *src,
+            SIZE_T dest_size) {
+  void *ctx;
+  COMMON_INTERCEPTOR_ENTER(ctx, __strcpy_chk, dst, src, dest_size);
+  SIZE_T length = internal_strlen(src);
+  COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, __strcpy_chk, dst, length + 1, src,
+                                  length + 1);
+  char *res = REAL(__strcpy_chk)(dst, src, dest_size);
+  COMMON_INTERCEPTOR_COPY_RANGE(ctx, dst, src, length + 1);
+  return res;
+}
+#define INIT_STRCPY_CHK COMMON_INTERCEPT_FUNCTION(__strcpy_chk)
+#else
+#define INIT_STRCPY_CHK
+#endif
+
 #if SANITIZER_INTERCEPT_STRNLEN
 INTERCEPTOR(SIZE_T, strnlen, const char *s, SIZE_T maxlen) {
   void *ctx;
@@ -10814,6 +10831,7 @@ static void InitializeCommonInterceptors() {
   INIT_TEXTDOMAIN;
   INIT_STRLEN;
   INIT_STRCPY;
+  INIT_STRCPY_CHK;
   INIT_STRNLEN;
   INIT_STRNDUP;
   INIT___STRNDUP;
