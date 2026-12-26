@@ -451,7 +451,7 @@ private:
   // Make all operands of the GEP available.
   void makeGepsAvailable(Instruction *Repl, BasicBlock *HoistPt,
                          const SmallVecInsn &InstructionsToHoist,
-                         Instruction *Gep) const;
+                         Instruction *Gep, bool IsStoredValue = false) const;
 
   void updateAlignment(Instruction *I, Instruction *Repl);
 
@@ -880,7 +880,7 @@ bool GVNHoist::allGepOperandsAvailable(const Instruction *I,
 
 void GVNHoist::makeGepsAvailable(Instruction *Repl, BasicBlock *HoistPt,
                                  const SmallVecInsn &InstructionsToHoist,
-                                 Instruction *Gep) const {
+                                 Instruction *Gep, bool IsStoredValue) const {
   assert(allGepOperandsAvailable(Gep, HoistPt) && "GEP operands not available");
 
   Instruction *ClonedGep = Gep->clone();
@@ -893,7 +893,8 @@ void GVNHoist::makeGepsAvailable(Instruction *Repl, BasicBlock *HoistPt,
       // As a GEP can refer to other GEPs, recursively make all the operands
       // of this GEP available at HoistPt.
       if (GetElementPtrInst *GepOp = dyn_cast<GetElementPtrInst>(Op))
-        makeGepsAvailable(ClonedGep, HoistPt, InstructionsToHoist, GepOp);
+        makeGepsAvailable(ClonedGep, HoistPt, InstructionsToHoist, GepOp,
+                          IsStoredValue);
     }
 
   // Copy Gep and replace its uses in Repl with ClonedGep.
@@ -906,20 +907,26 @@ void GVNHoist::makeGepsAvailable(Instruction *Repl, BasicBlock *HoistPt,
   // If we have optimization hints which agree with each other along different
   // paths, preserve them.
   for (const Instruction *OtherInst : InstructionsToHoist) {
-    const GetElementPtrInst *OtherGep;
-    if (auto *OtherLd = dyn_cast<LoadInst>(OtherInst))
-      OtherGep = cast<GetElementPtrInst>(OtherLd->getPointerOperand());
-    else
-      OtherGep = cast<GetElementPtrInst>(
-          cast<StoreInst>(OtherInst)->getPointerOperand());
-    ClonedGep->andIRFlags(OtherGep);
+    const Value *OtherOp;
+    if (auto *OtherLd = dyn_cast<LoadInst>(OtherInst)) {
+      OtherOp = OtherLd->getPointerOperand();
+    } else {
+      auto *OtherSt = cast<StoreInst>(OtherInst);
+      OtherOp = IsStoredValue ? OtherSt->getValueOperand()
+                              : OtherSt->getPointerOperand();
+    }
+    if (auto *OtherGep = dyn_cast<GetElementPtrInst>(OtherOp)) {
+      ClonedGep->andIRFlags(OtherGep);
 
-    // Merge debug locations of GEPs, because the hoisted GEP replaces those
-    // in branches. When cloning, ClonedGep preserves the debug location of
-    // Gepd, so Gep is skipped to avoid merging it twice.
-    if (OtherGep != Gep) {
-      ClonedGep->applyMergedLocation(ClonedGep->getDebugLoc(),
-                                     OtherGep->getDebugLoc());
+      // Merge debug locations of GEPs, because the hoisted GEP replaces those
+      // in branches. When cloning, ClonedGep preserves the debug location of
+      // Gepd, so Gep is skipped to avoid merging it twice.
+      if (OtherGep != Gep) {
+        ClonedGep->applyMergedLocation(ClonedGep->getDebugLoc(),
+                                       OtherGep->getDebugLoc());
+      }
+    } else {
+      ClonedGep->dropPoisonGeneratingFlags();
     }
   }
 
@@ -1024,7 +1031,8 @@ bool GVNHoist::makeGepOperandsAvailable(
   makeGepsAvailable(Repl, HoistPt, InstructionsToHoist, Gep);
 
   if (Val && isa<GetElementPtrInst>(Val))
-    makeGepsAvailable(Repl, HoistPt, InstructionsToHoist, Val);
+    makeGepsAvailable(Repl, HoistPt, InstructionsToHoist, Val,
+                      /*IsStoredValue=*/true);
 
   return true;
 }
