@@ -56,6 +56,34 @@ TEST_F(LlvmLibcVecTanhfTest, ExceptionalValues) {
   }
 }
 
+TEST_F(LlvmLibcVecTanhfTest, FastPathBoundariesInMixedLanes) {
+  constexpr float FAST = 0x1p-5f;
+  const float inputs[] = {
+      -0.0f,
+      inf,
+      neg_inf,
+      aNaN,
+      15.0f,
+      -15.0f,
+      0x1p-26f,
+      0x1.000002p-26f,
+      -0x1.000002p-26f,
+      0x1.4p-4f,
+      -0x1.4p-4f,
+      0x1.400002p-4f,
+  };
+  constexpr size_t LANES =
+      LIBC_NAMESPACE::cpp::internal::native_vector_size<float>;
+  for (size_t lane = 0; lane < LANES; ++lane) {
+    for (float x : inputs) {
+      EXPECT_SIMD_EQ(wrap_ref<TanhfOp>(FAST, x, lane),
+                     wrap_vector<TanhfOp>(FAST, x, lane));
+      EXPECT_SIMD_EQ(wrap_ref<TanhfOp>(x, FAST, lane),
+                     wrap_vector<TanhfOp>(x, FAST, lane));
+    }
+  }
+}
+
 TEST_F(LlvmLibcVecTanhfTest, InFloatRange) {
   TEST_MATHVEC_FLOAT_RANGE(TanhfOp);
 }
