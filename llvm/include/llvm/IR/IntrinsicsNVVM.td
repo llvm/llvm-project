@@ -2817,15 +2817,6 @@ multiclass PTXReadSRegIntrinsic_v4i32<list<list<IntrinsicProperty>> properties =
     def suffixes[i] : PTXReadSRegIntrinsic_r32<properties[i]>;
 }
 
-// Same, but without automatic clang builtins. It will be used for
-// registers that require particular GPU or PTX version.
-multiclass PTXReadSRegIntrinsicNB_v4i32<list<list<IntrinsicProperty>> properties = [[], [], [], []]> {
-  assert !eq(!size(properties), 4), "properties must be a list of 4 lists";
-  defvar suffixes = ["_x", "_y", "_z", "_w"];
-  foreach i = !range(suffixes) in
-    def suffixes[i] : PTXReadSRegIntrinsicNB_r32<properties[i]>;
-}
-
 // Intrinsics to read registers with non-constant values. E.g. the values that
 // do change over the kernel lifetime. Such reads should not be CSE'd.
 class PTXReadNCSRegIntrinsic<LLVMType ty>
