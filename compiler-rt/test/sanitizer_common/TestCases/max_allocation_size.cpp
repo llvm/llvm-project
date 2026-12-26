@@ -43,9 +43,6 @@
 // win32 is disabled due to failing errno tests.
 // UNSUPPORTED: ubsan, target={{.*windows-msvc.*}}
 
-// Symbolizer needs to allocated memory when reporting.
-// UNSUPPORTED: internal_symbolizer
-
 // UNSUPPORTED: rtsan
 
 #include <assert.h>
