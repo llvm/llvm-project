@@ -76,7 +76,7 @@ void FunctionPropertiesInfo::updateForBB(const BasicBlock &BB,
       StoreInstCount += Direction;
     }
   }
-  size_t BBSize = BB.size();
+  size_t BBSize = BB.sizeWithoutPseudoProbes();
   TotalInstructionCount += Direction * BBSize;
 
   if (DetailedOpts) {
@@ -129,7 +129,7 @@ void FunctionPropertiesInfo::updateForBB(const BasicBlock &BB,
       SwitchSuccessorCount += Direction * SI->getNumSuccessors();
     }
 
-    for (const Instruction &I : BB) {
+    for (const Instruction &I : BB.instructionsWithoutPseudoProbes()) {
       if (I.isCast())
         CastInstructionCount += Direction;
 

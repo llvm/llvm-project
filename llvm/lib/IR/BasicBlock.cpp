@@ -225,6 +225,29 @@ void BasicBlock::setParent(Function *parent) {
   InstList.setSymTabObject(&Parent, parent);
 }
 
+static bool isNotPseudoProbe(const Instruction &I) {
+  return !isa<PseudoProbeInst>(I);
+}
+
+static bool isNotPseudoProbeNonConst(Instruction &I) {
+  return !isa<PseudoProbeInst>(I);
+}
+
+iterator_range<
+    filter_iterator<BasicBlock::const_iterator, bool (*)(const Instruction &)>>
+BasicBlock::instructionsWithoutPseudoProbes() const {
+  return make_filter_range(*this, isNotPseudoProbe);
+}
+
+iterator_range<filter_iterator<BasicBlock::iterator, bool (*)(Instruction &)>>
+BasicBlock::instructionsWithoutPseudoProbes() {
+  return make_filter_range(*this, isNotPseudoProbeNonConst);
+}
+
+size_t BasicBlock::sizeWithoutPseudoProbes() const {
+  return count_if(*this, isNotPseudoProbe);
+}
+
 void BasicBlock::removeFromParent() {
   getParent()->getBasicBlockList().remove(getIterator());
 }

@@ -8163,7 +8163,7 @@ bool AArch64TTIImpl::preferTailFoldingOverEpilogue(TailFoldingInfo *TFI) const {
   // with an unpredicated loop.
   unsigned NumInsns = 0;
   for (BasicBlock *BB : TFI->LVL->getLoop()->blocks()) {
-    NumInsns += BB->size();
+    NumInsns += BB->sizeWithoutPseudoProbes();
   }
 
   // We expect 4 of these to be a IV PHI, IV add, IV compare and branch.
