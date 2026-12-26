@@ -3581,7 +3581,7 @@ void AMDGPUDAGToDAGISel::SelectSTACKRESTORE(SDNode *N) {
   }
 
   SDValue CopyVal;
-  Register SP = TLI->getStackPointerRegisterToSaveRestore();
+  Register SP = MF->getInfo<SIMachineFunctionInfo>()->getStackPtrOffsetReg();
   SDLoc SL(N);
 
   if (SrcVal.getOpcode() == AMDGPUISD::WAVE_ADDRESS) {

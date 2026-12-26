@@ -6,6 +6,8 @@
 name:            stackrestore_waveaddress_sgpr
 legalized:       true
 regBankSelected: true
+machineFunctionInfo:
+  stackPtrOffsetReg: $sgpr32
 body: |
   bb.0:
     liveins: $sgpr32
@@ -28,6 +30,8 @@ body: |
 name:            stackrestore_direct_sp_sgpr
 legalized:       true
 regBankSelected: true
+machineFunctionInfo:
+  stackPtrOffsetReg: $sgpr32
 body: |
   bb.0:
     liveins: $sgpr10, $sgpr32
@@ -53,6 +57,8 @@ body: |
 name:            stackrestore_any_sgpr
 legalized:       true
 regBankSelected: true
+machineFunctionInfo:
+  stackPtrOffsetReg: $sgpr32
 body: |
   bb.0:
     liveins: $sgpr10
