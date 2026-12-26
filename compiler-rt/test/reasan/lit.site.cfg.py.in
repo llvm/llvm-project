@@ -1,0 +1,14 @@
+@LIT_SITE_CFG_IN_HEADER@
+
+# Tool-specific config options.
+config.name_suffix = "@REASAN_TEST_CONFIG_SUFFIX@"
+config.reasan_lit_source_dir = "@REASAN_LIT_SOURCE_DIR@"
+config.reasan_global_support = @REASAN_GLOBAL_SUPPORT@
+config.target_cflags = "@REASAN_TEST_TARGET_CFLAGS@"
+config.target_arch = "@REASAN_TEST_TARGET_ARCH@"
+
+# Load common config for all compiler-rt lit tests
+lit_config.load_config(config, "@COMPILER_RT_BINARY_DIR@/test/lit.common.configured")
+
+# Load tool-specific config that would do the real work.
+lit_config.load_config(config, "@CMAKE_CURRENT_SOURCE_DIR@/lit.cfg.py")
