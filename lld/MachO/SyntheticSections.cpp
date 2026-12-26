@@ -134,7 +134,9 @@ void MachHeaderSection::writeTo(uint8_t *buf) const {
   hdr->filetype = config->outputType;
   hdr->ncmds = loadCommands.size();
   hdr->sizeofcmds = sizeOfCmds;
-  hdr->flags = MH_DYLDLINK;
+  // A kernel image (-kernel) is not loaded by dyld and is not
+  // two-level-namespace linked.
+  hdr->flags = config->outputIsKernel ? 0 : MH_DYLDLINK;
 
   if (config->namespaceKind == NamespaceKind::twolevel)
     hdr->flags |= MH_NOUNDEFS | MH_TWOLEVEL;

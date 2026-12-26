@@ -258,6 +258,12 @@ struct Configuration {
 
   std::vector<std::pair<llvm::StringRef, llvm::StringRef>> aliasedSymbols;
 
+  // -kernel: generate a static MH_EXECUTE image that is not loaded by
+  // dyld (e.g. the XNU kernel). Kernel output has no dyld load commands
+  // (no LC_DYLD_INFO, no LC_LOAD_DYLINKER, no LC_MAIN); the entry point
+  // is described by LC_UNIXTHREAD instead.
+  bool outputIsKernel = false;
+
   SymtabPresence localSymbolsPresence = SymtabPresence::All;
   SymbolPatterns localSymbolPatterns;
   llvm::SmallVector<llvm::StringRef, 0> mllvmOpts;
