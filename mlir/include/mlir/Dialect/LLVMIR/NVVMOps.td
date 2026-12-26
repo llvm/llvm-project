@@ -6393,7 +6393,7 @@ def NVVM_ClusterLaunchControlTryCancelOp
 
 def NVVM_ClusterLaunchControlQueryCancelOp
     : NVVM_SingleResultIntrinsicOp<"clusterlaunchcontrol.query.cancel",
-              [NVVMRequiresSM<[SM100]>, InferTypeOpAdaptor]> {
+              [NVVMRequiresSM<[SM100]>, InferTypeOpAdaptor, NoMemoryEffect]> {
   let summary = "Query the response of a clusterlaunchcontrol.try.cancel operation";
   let description = [{
     `clusterlaunchcontrol.query.cancel` queries the response of a 
