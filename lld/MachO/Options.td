@@ -657,8 +657,7 @@ def alias : MultiArg<["-"], "alias", 2>,
     Group<grp_resolve>;
 def alias_list : Separate<["-"], "alias_list">,
     MetaVarName<"<file>">,
-    HelpText<"Create symbol aliases specified in <file>">,
-    Flags<[HelpHidden]>,
+    HelpText<"Create symbol aliases specified in <file>: one \"<symbol_name> <alternate_name>\" pair per line">,
     Group<grp_resolve>;
 def flat_namespace : Flag<["-"], "flat_namespace">,
     HelpText<"Resolve symbols from all dylibs, both direct and transitive. Do not record source libraries: dyld must re-search at runtime and use the first definition found">,
