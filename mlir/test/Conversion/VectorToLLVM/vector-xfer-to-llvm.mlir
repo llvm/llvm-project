@@ -206,6 +206,48 @@ func.func @transfer_read_2d_to_1d(%A : memref<?x?xf32>, %base0: index, %base1: i
 //       CHECK: %[[boundVect:.*]] = llvm.shufflevector %[[boundVecInsert]]
 //       CHECK: %[[mask:.*]] = arith.cmpi sgt, %[[boundVect]], %[[linearIndex]]
 
+func.func @transfer_read_2d_to_1d_dim0(%A : memref<?x?xf32>, %base0: index, %base1: index) -> vector<17xf32> {
+  %f7 = arith.constant 7.0: f32
+  %f = vector.transfer_read %A[%base0, %base1], %f7
+      {permutation_map = affine_map<(d0, d1) -> (d0)>} :
+    memref<?x?xf32>, vector<17xf32>
+  return %f: vector<17xf32>
+}
+// CHECK-LABEL: func @transfer_read_2d_to_1d_dim0
+//  CHECK-SAME: %[[BASE_0:[a-zA-Z0-9]*]]: index, %[[BASE_1:[a-zA-Z0-9]*]]: index) -> vector<17xf32>
+//   CHECK-DAG: %[[c0:.*]] = arith.constant 0 : index
+//       CHECK: %[[DIM:.*]] = memref.dim %{{.*}}, %[[c0]] : memref<?x?xf32>
+//       CHECK: %[[BOUND:.*]] = arith.subi %[[DIM]], %[[BASE_0]] : index
+
+func.func @transfer_write_2d_to_1d_dim0(%A : memref<?x?xf32>, %base0: index, %base1: index, %f: vector<17xf32>) {
+  vector.transfer_write %f, %A[%base0, %base1]
+      {permutation_map = affine_map<(d0, d1) -> (d0)>} :
+    vector<17xf32>, memref<?x?xf32>
+  return
+}
+// CHECK-LABEL: func @transfer_write_2d_to_1d_dim0
+//  CHECK-SAME: %[[BASE_0:[a-zA-Z0-9]*]]: index, %[[BASE_1:[a-zA-Z0-9]*]]: index
+//   CHECK-DAG: %[[c0:.*]] = arith.constant 0 : index
+//       CHECK: %[[DIM:.*]] = memref.dim %{{.*}}, %[[c0]] : memref<?x?xf32>
+//       CHECK: %[[BOUND:.*]] = arith.subi %[[DIM]], %[[BASE_0]] : index
+
+func.func @transfer_read_2d_broadcast(%A : memref<?x?xf32>, %base0: index, %base1: index) -> vector<17xf32> {
+  %f7 = arith.constant 7.0: f32
+  %f = vector.transfer_read %A[%base0, %base1], %f7
+      {permutation_map = affine_map<(d0, d1) -> (0)>} :
+    memref<?x?xf32>, vector<17xf32>
+  return %f: vector<17xf32>
+}
+// CHECK-LABEL: func @transfer_read_2d_broadcast
+//  CHECK-SAME: %[[BASE_0:[a-zA-Z0-9]*]]: index, %[[BASE_1:[a-zA-Z0-9]*]]: index) -> vector<17xf32>
+//   CHECK-DAG: %[[c0:.*]] = arith.constant 0 : index
+//   CHECK-DAG: %[[c1:.*]] = arith.constant 1 : index
+//   CHECK-DAG: %[[DIM0:.*]] = memref.dim %{{.*}}, %[[c0]] : memref<?x?xf32>
+//   CHECK-DAG: %[[DIM1:.*]] = memref.dim %{{.*}}, %[[c1]] : memref<?x?xf32>
+//   CHECK-DAG: %[[IN0:.*]] = arith.cmpi slt, %[[BASE_0]], %[[DIM0]] : index
+//   CHECK-DAG: %[[IN1:.*]] = arith.cmpi slt, %[[BASE_1]], %[[DIM1]] : index
+//       CHECK: %[[IN:.*]] = arith.andi %[[IN0]], %[[IN1]] : i1
+
 func.func @transfer_read_2d_to_1d_scalable(%A : memref<?x?xf32>, %base0: index, %base1: index) -> vector<[17]xf32> {
   %f7 = arith.constant 7.0: f32
   %f = vector.transfer_read %A[%base0, %base1], %f7
