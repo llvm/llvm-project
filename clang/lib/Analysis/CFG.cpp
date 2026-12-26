@@ -1521,12 +1521,12 @@ CFGBlock *CFGBuilder::createVABlock(const Type *type) {
       }
     } else if (const auto *arrayTy = dyn_cast<ArrayType>(type)) {
       type = arrayTy->getElementType().getTypePtr();
-    } else if (const auto *pointerTy = type->getAs<clang::PointerType>()) {
+    } else if (const auto *pointerTy = type->getAs<PointerType>()) {
       type = pointerTy->getPointeeType().getTypePtr();
     } else if (const auto *parenTy = dyn_cast<ParenType>(type)) {
       type = parenTy->getInnerType().getTypePtr();
     } else
-      break;
+      return lastBlock;
   }
   return lastBlock;
 }
@@ -3119,8 +3119,8 @@ CFGBlock *CFGBuilder::VisitDeclSubExpr(DeclStmt *DS) {
     appendStmt(Block, DS);
 
     CFGBlock *LastBlock = Block;
-    if (auto block = createVABlock(T)) {
-      LastBlock = block;
+    if (CFGBlock *Block  = createVABlock(T)) {
+      LastBlock = Block;
     }
     return LastBlock;
   }
@@ -3212,8 +3212,8 @@ CFGBlock *CFGBuilder::VisitDeclSubExpr(DeclStmt *DS) {
     }
   }
 
-  if (auto block = createVABlock(VD->getType().getTypePtr())) {
-    LastBlock = block;
+  if (CFGBlock *Block = createVABlock(VD->getType().getTypePtr())) {
+    LastBlock = Block;
   }
 
   maybeAddScopeBeginForVarDecl(Block, VD, DS);
@@ -4479,8 +4479,8 @@ CFGBlock *CFGBuilder::VisitUnaryExprOrTypeTraitExpr(UnaryExprOrTypeTraitExpr *E,
   CFGBlock *lastBlock = Block;
 
   if (E->isArgumentType()) {
-    if (auto block = createVABlock(E->getArgumentType().getTypePtr())) {
-      lastBlock = block;
+    if (CFGBlock *Block = createVABlock(E->getArgumentType().getTypePtr())) {
+      lastBlock = Block;
     }
   }
   return lastBlock;

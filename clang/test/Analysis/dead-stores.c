@@ -678,8 +678,7 @@ long long dead_store_to_parenthesized_variable(int input) {
   return bar + foo + baz;
 }
 
-void non_dead_store_in_sizeexpr_pointer_to_vla ()
-{
+void non_dead_store_in_sizeexpr_pointer_to_vla (){
     int x = 4;
     int y = x;
     
