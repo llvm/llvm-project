@@ -994,6 +994,18 @@ void CudaToolChain::AddCudaIncludeArgs(const ArgList &DriverArgs,
   CudaInstallation.AddCudaIncludeArgs(DriverArgs, CC1Args);
 }
 
+LTOKind CudaToolChain::getLTOMode(const ArgList &Args,
+                                  Action::OffloadKind Kind) const {
+  // The CUDA toolchain does not support LTO without RDC enabled.
+  if (Kind == Action::OFK_Cuda &&
+      !Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false)) {
+    const Arg *A = Args.getLastArg(options::OPT_flto_EQ, options::OPT_fno_lto);
+    if (!A || !A->getAlias())
+      return LTOK_None;
+  }
+  return ToolChain::getLTOMode(Args, Kind);
+}
+
 std::string CudaToolChain::getInputFilename(const InputInfo &Input) const {
   // Only object files are changed, for example assembly files keep their .s
   // extensions. If the user requested device-only compilation don't change it.

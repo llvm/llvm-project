@@ -42,6 +42,7 @@ namespace driver {
 
 class Driver;
 class ToolChain;
+enum LTOKind : int;
 
 /// Compilation - A set of tasks to perform for a single driver
 /// invocation.
@@ -289,6 +290,10 @@ public:
   bool isRequestedIGCATarget(const ToolChain *TC, StringRef Target) const {
     return RequestedIGCATargets.contains({TC, Target});
   }
+
+  /// Resolve the LTO mode for the given toolchain context.
+  LTOKind getLTOMode(const ToolChain &TC, BoundArch BA = {},
+                     Action::OffloadKind DeviceOffloadKind = Action::OFK_None);
 
   /// addTempFile - Add a file to remove on exit, and returns its
   /// argument.
