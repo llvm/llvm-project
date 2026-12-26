@@ -1,0 +1,188 @@
+# DEFINE: %{verify-seh} = llc -mtriple=aarch64-pc-windows-msvc -run-pass=machineverifier -o /dev/null
+# RUN: split-file %s %t
+# RUN: %{verify-seh} %t/valid.mir
+# RUN: %{verify-seh} %t/unexpanded-pauth.mir
+# RUN: %{verify-seh} %t/pending-range.mir
+# RUN: not --crash %{verify-seh} %t/bad-prologue.mir 2>&1 | FileCheck %s --check-prefix=PROLOGUE
+# RUN: not --crash %{verify-seh} %t/bad-epilogue.mir 2>&1 | FileCheck %s --check-prefix=EPILOGUE
+# RUN: not --crash %{verify-seh} %t/bad-scope.mir 2>&1 | FileCheck %s --check-prefix=SCOPE
+# RUN: not --crash %{verify-seh} %t/unclosed-epilogue.mir 2>&1 | FileCheck %s --check-prefix=UNCLOSED
+# RUN: not --crash %{verify-seh} %t/bad-chain.mir 2>&1 | FileCheck %s --check-prefix=CHAIN
+# RUN: not --crash %{verify-seh} %t/bad-range.mir 2>&1 | FileCheck %s --check-prefix=RANGE
+
+#--- valid.mir
+# Grouped no-op slots describe both instructions in MOVi64imm. EMITBKEY and
+# IMPLICIT_DEF emit no bytes. Inherited slots and the epilogue's final return
+# do not count as local slots.
+---
+name: valid
+tracksRegLiveness: true
+hasWinCFI: true
+body: |
+  bb.0:
+    frame-setup SEH_StackAlloc 16
+    frame-setup SEH_EndC
+    frame-setup EMITBKEY
+    $x9 = frame-setup MOVi64imm 305419896
+    $x10 = IMPLICIT_DEF
+    frame-setup SEH_Nop
+    frame-setup SEH_Nop
+    $sp = frame-setup SUBXri $sp, 16, 0
+    frame-setup SEH_StackAlloc 16
+    frame-setup SEH_PrologEnd
+    frame-destroy SEH_EpilogStart
+    $sp = frame-destroy ADDXri $sp, 16, 0
+    frame-destroy SEH_StackAlloc 16
+    frame-destroy SEH_EndC
+    frame-destroy SEH_StackAlloc 16
+    frame-destroy SEH_EpilogEnd
+    RET undef $lr
+...
+
+#--- unexpanded-pauth.mir
+# The pointer-auth pass has not yet emitted the instructions or their unwind
+# slots, so the two pseudos do not contribute to either count.
+---
+name: unexpanded_pauth
+tracksRegLiveness: true
+hasWinCFI: true
+body: |
+  bb.0:
+    liveins: $lr
+    frame-setup PAUTH_PROLOGUE implicit-def $lr, implicit $lr, implicit $sp
+    $sp = frame-setup SUBXri $sp, 16, 0
+    frame-setup SEH_StackAlloc 16
+    frame-setup SEH_PrologEnd
+    frame-destroy SEH_EpilogStart
+    $sp = frame-destroy ADDXri $sp, 16, 0
+    frame-destroy SEH_StackAlloc 16
+    frame-destroy PAUTH_EPILOGUE implicit-def $lr, implicit $lr, implicit $sp
+    frame-destroy SEH_EpilogEnd
+    RET $lr
+...
+
+#--- pending-range.mir
+# The first frame-setup instruction starts the prologue when range insertion
+# has not yet marked the boundary after the frameless prefix.
+---
+name: pending_range
+tracksRegLiveness: true
+hasWinCFI: true
+body: |
+  bb.0:
+    HINT 0
+    $sp = frame-setup SUBXri $sp, 16, 0
+    frame-setup SEH_StackAlloc 16
+    frame-setup SEH_PrologEnd
+    frame-destroy SEH_EpilogStart
+    $sp = frame-destroy ADDXri $sp, 16, 0
+    frame-destroy SEH_StackAlloc 16
+    frame-destroy SEH_EpilogEnd
+    RET undef $lr
+...
+
+#--- bad-prologue.mir
+# MOVi64imm expands to two instructions, but only one SEH_Nop describes it.
+# PROLOGUE: Bad machine code: Windows ARM64 SEH prologue size mismatch: 12 instruction bytes, but unwind codes describe 8 bytes
+# PROLOGUE-NEXT: - function: bad_prologue
+# PROLOGUE-NEXT: - basic block: %bb.0
+# PROLOGUE-NEXT: - instruction: frame-setup SEH_PrologEnd
+---
+name: bad_prologue
+tracksRegLiveness: true
+hasWinCFI: true
+body: |
+  bb.0:
+    $x9 = frame-setup MOVi64imm 305419896
+    frame-setup SEH_Nop
+    $sp = frame-setup SUBXri $sp, 16, 0
+    frame-setup SEH_StackAlloc 16
+    frame-setup SEH_PrologEnd
+    RET undef $lr
+...
+
+#--- bad-epilogue.mir
+# The stack allocation code after SEH_EndC is inherited, so no local unwind
+# code describes the ADDXri.
+# EPILOGUE: Bad machine code: Windows ARM64 SEH epilogue size mismatch: 4 instruction bytes, but unwind codes describe 0 bytes
+# EPILOGUE: - instruction: frame-destroy SEH_EpilogEnd
+---
+name: bad_epilogue
+tracksRegLiveness: true
+hasWinCFI: true
+body: |
+  bb.0:
+    $sp = frame-setup SUBXri $sp, 16, 0
+    frame-setup SEH_StackAlloc 16
+    frame-setup SEH_PrologEnd
+    frame-destroy SEH_EpilogStart
+    $sp = frame-destroy ADDXri $sp, 16, 0
+    frame-destroy SEH_EndC
+    frame-destroy SEH_StackAlloc 16
+    frame-destroy SEH_EpilogEnd
+    RET undef $lr
+...
+
+#--- bad-scope.mir
+# An epilogue end marker cannot appear without a matching start marker.
+# SCOPE: Bad machine code: SEH_EpilogEnd without SEH_EpilogStart
+---
+name: bad_scope
+tracksRegLiveness: true
+hasWinCFI: true
+body: |
+  bb.0:
+    frame-setup SEH_PrologEnd
+    frame-destroy SEH_EpilogEnd
+    RET undef $lr
+...
+
+#--- bad-chain.mir
+# A single scope cannot contain two SEH_EndC directives.
+# CHAIN: Bad machine code: Duplicate SEH_EndC in an SEH scope
+---
+name: bad_chain
+tracksRegLiveness: true
+hasWinCFI: true
+body: |
+  bb.0:
+    frame-setup SEH_EndC
+    frame-setup SEH_EndC
+    frame-setup SEH_PrologEnd
+    RET undef $lr
+...
+
+#--- unclosed-epilogue.mir
+# The function ends while the epilogue scope is still open.
+# UNCLOSED: Bad machine code: Missing SEH_EpilogEnd before end of unwind record
+---
+name: unclosed_epilogue
+tracksRegLiveness: true
+hasWinCFI: true
+body: |
+  bb.0:
+    frame-destroy SEH_EpilogStart
+    RET undef $lr
+...
+
+#--- bad-range.mir
+# Count only the two instructions in the explicit prologue, not the frameless
+# prefix. One unwind slot is missing.
+# RANGE: Bad machine code: Windows ARM64 SEH prologue size mismatch: 8 instruction bytes, but unwind codes describe 4 bytes
+---
+name: bad_range
+tracksRegLiveness: true
+hasWinCFI: true
+machineFunctionInfo:
+  hasExplicitWinCFIRanges: true
+body: |
+  bb.0:
+    HINT 0
+    SEH_StartProc
+    frame-setup HINT 0
+    $sp = frame-setup SUBXri $sp, 16, 0
+    frame-setup SEH_StackAlloc 16
+    frame-setup SEH_PrologEnd
+    SEH_EndProc
+    RET undef $lr
+...
