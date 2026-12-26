@@ -526,7 +526,12 @@ static KnownFPClass fadd_impl(const KnownFPClass &KnownLHS,
     Known.knownNot(fcNan);
 
   // Rule out infinity.
-  if (KnownLHS.isKnownNever(fcPosInf) && KnownRHS.isKnownNever(fcPosInf)) {
+  // +inf + -inf and +inf + NaN don't produce +inf.
+  if ((KnownLHS.isKnownNever(fcPosInf) ||
+       KnownRHS.isKnownNever(fcPosInf | fcFinite)) &&
+      (KnownRHS.isKnownNever(fcPosInf) ||
+       KnownLHS.isKnownNever(fcPosInf | fcFinite))) {
+    // We have ruled out exact positive infinity.
     switch (RM) {
     case RoundingMode::TowardZero:
     case RoundingMode::TowardNegative:
@@ -551,7 +556,12 @@ static KnownFPClass fadd_impl(const KnownFPClass &KnownLHS,
       break;
     }
   }
-  if (KnownLHS.isKnownNever(fcNegInf) && KnownRHS.isKnownNever(fcNegInf)) {
+  // -inf + +inf and -inf + NaN don't produce -inf.
+  if ((KnownLHS.isKnownNever(fcNegInf) ||
+       KnownRHS.isKnownNever(fcNegInf | fcFinite)) &&
+      (KnownRHS.isKnownNever(fcNegInf) ||
+       KnownLHS.isKnownNever(fcNegInf | fcFinite))) {
+    // We have ruled out exact negative infinity.
     switch (RM) {
     case RoundingMode::TowardZero:
     case RoundingMode::TowardPositive:
@@ -578,14 +588,14 @@ static KnownFPClass fadd_impl(const KnownFPClass &KnownLHS,
   }
 
   // pnorm + finite and psub + psub may produce pnorm.
-  if (KnownLHS.isKnownNever(fcPosNormal) &&
-      KnownRHS.isKnownNever(fcPosNormal) &&
+  if ((KnownLHS.isKnownNever(fcPosNormal) || KnownRHS.isKnownNever(fcFinite)) &&
+      (KnownRHS.isKnownNever(fcPosNormal) || KnownLHS.isKnownNever(fcFinite)) &&
       (KnownLHS.isKnownNever(fcPosSubnormal) ||
        KnownRHS.isKnownNever(fcPosSubnormal)))
     Known.knownNot(fcPosNormal);
   // nnorm + finite and nsub + nsub may produce nnorm.
-  if (KnownLHS.isKnownNever(fcNegNormal) &&
-      KnownRHS.isKnownNever(fcNegNormal) &&
+  if ((KnownLHS.isKnownNever(fcNegNormal) || KnownRHS.isKnownNever(fcFinite)) &&
+      (KnownRHS.isKnownNever(fcNegNormal) || KnownLHS.isKnownNever(fcFinite)) &&
       (KnownLHS.isKnownNever(fcNegSubnormal) ||
        KnownRHS.isKnownNever(fcNegSubnormal)))
     Known.knownNot(fcNegNormal);
