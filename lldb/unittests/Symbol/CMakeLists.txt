@@ -25,6 +25,7 @@ add_lldb_unittest(SymbolTests
     lldbSymbol
     lldbUtilityHelpers
     lldbPluginCPlusPlusLanguage
+    lldbPluginObjCLanguage
     lldbPluginObjectFileELF
     lldbPluginObjectFileMachO
     lldbPluginObjectFileWasm
