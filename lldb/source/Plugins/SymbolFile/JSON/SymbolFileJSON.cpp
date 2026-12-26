@@ -96,9 +96,12 @@ bool SymbolFileJSON::AddOrModifySymbols(Symtab &symtab) {
     return false;
 
   // Merge the two symbol tables.
+  json_symtab->LoadSymbolsIfDeferred();
   const size_t num_new_symbols = json_symtab->GetNumSymbols();
   for (size_t i = 0; i < num_new_symbols; ++i) {
     const Symbol *s = json_symtab->SymbolAtIndex(i);
+    if (!s)
+      break;
     symtab.AddSymbol(*s);
   }
   symtab.Finalize();
