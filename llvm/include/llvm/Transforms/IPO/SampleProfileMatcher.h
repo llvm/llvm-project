@@ -19,6 +19,8 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Transforms/Utils/SampleProfileLoaderBaseImpl.h"
+#include <limits>
+#include <optional>
 
 namespace llvm {
 
@@ -42,7 +44,9 @@ class SampleProfileMatcher {
   // For each function, the matcher generates a map, of which each entry is a
   // mapping from the source location of current build to the source location
   // in the profile.
-  StringMap<LocToLocMap> FuncMappings;
+  // Key by GUID: an eliminated function in an MD5 profile need not have an
+  // IR symbol from which the loader can recover its name.
+  DenseMap<uint64_t, LocToLocMap> FuncMappings;
   // Hash mapping cache for matched anchor pairs in stale profile matching
   DenseMap<FunctionId, const Function *> MatchedAnchorCache;
 
@@ -163,7 +167,17 @@ private:
                              AnchorList &FilteredIRAnchorsList,
                              AnchorList &FilteredProfileAnchorList);
   void runOnFunction(Function &F);
+  static std::optional<std::pair<LineLocation, FunctionId>>
+  getIRAnchor(const Instruction &I, const DILocation &DIL);
   void findIRAnchors(const Function &F, AnchorMap &IRAnchors) const;
+  struct InlineFrameAnchors {
+    AnchorMap Anchors;
+    unsigned MinDepth = std::numeric_limits<unsigned>::max();
+  };
+  void collectInlineFrameAnchors(const Function &F,
+                                 const DenseSet<uint64_t> &CandidateGUIDs,
+                                 StringMap<InlineFrameAnchors> &Frames) const;
+  void matchInlinedFunctions(ArrayRef<Function *> Functions);
   void findProfileAnchors(const FunctionSamples &FS,
                           AnchorMap &ProfileAnchors) const;
   bool anchorsMatch(const FunctionId &IRAnchor,
@@ -207,7 +221,7 @@ private:
   void UpdateWithSalvagedProfiles();
 
   LocToLocMap &getIRToProfileLocationMap(const FunctionSamples &FS) {
-    return FuncMappings[FS.getFuncName()];
+    return FuncMappings[FS.getGUID()];
   }
   void distributeIRToProfileLocationMap();
   void distributeIRToProfileLocationMap(FunctionSamples &FS);
@@ -217,7 +231,7 @@ private:
   void matchNonCallsiteLocs(const LocToLocMap &AnchorMatchings,
                             const AnchorMap &IRAnchors,
                             LocToLocMap &IRToProfileLocationMap);
-  void runStaleProfileMatching(const Function &F, const AnchorMap &IRAnchors,
+  void runStaleProfileMatching(StringRef Name, const AnchorMap &IRAnchors,
                                const AnchorMap &ProfileAnchors,
                                LocToLocMap &IRToProfileLocationMap,
                                bool RunCFGMatching, bool RunCGMatching);
