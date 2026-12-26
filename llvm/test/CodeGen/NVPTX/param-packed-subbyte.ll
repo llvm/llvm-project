@@ -9,10 +9,12 @@
 ; Check the sizes of the arguments and return values declared by the callees.
 ; CHECK-DAG: .extern .func (.param .align 1 .b8 func_retval0[1]) callee_v2i4
 ; CHECK-DAG: .param .align 1 .b8 callee_v2i4_param_0[1]
+; CHECK-DAG: .extern .func (.param .align 2 .b8 func_retval0[2]) callee_v4i4
+; CHECK-DAG: .param .align 2 .b8 callee_v4i4_param_0[2]
 ; CHECK-DAG: .extern .func (.param .align 4 .b8 func_retval0[8]) callee_pair
 ; CHECK-DAG: .param .align 4 .b8 callee_pair_param_0[8]
 ; CHECK-DAG: .param .align 4 .b8 take_padded_v4i3_pair_param_0[8]
-; CHECK-DAG: .param .align 2 .b8 take_byval_v4i3_pair_param_0[4]
+; CHECK-DAG: .param .align 4 .b8 take_byval_v4i3_pair_param_0[4]
 ; CHECK-DAG: .param .align 4 .b8 take_byval_v4i4_pair_param_0[4]
 
 ; Read a pair of four-bit lanes as an i8.
@@ -91,6 +93,49 @@ define <2 x i4> @roundtrip_v2i4(<2 x i4> %v) {
   ret <2 x i4> %r
 }
 
+declare <4 x i4> @callee_v4i4(<4 x i4>)
+
+; Bitcast the argument and the returned vector to i16 and store both results.
+; FIXME: NVPTX copies four bytes for each two-byte argument and return value.
+; CHECK-LABEL: .entry returned_bits_v4i4(
+; CHECK: .param .align 2 .b8 returned_bits_v4i4_param_0[2]
+; CHECK-DAG: ld.param.b16 [[ARG_LO:%r[0-9]+]], [returned_bits_v4i4_param_0];
+; CHECK-DAG: ld.param.b16 [[ARG_HI:%r[0-9]+]], [returned_bits_v4i4_param_0+2];
+; CHECK: .param .align 2 .b8 param0[2];
+; CHECK: .param .align 2 .b8 retval0[2];
+; CHECK-DAG: st.param.b16 [param0], [[ARG_LO]];
+; CHECK-DAG: st.param.b16 [param0+2], [[ARG_HI]];
+; CHECK: call.uni (retval0), callee_v4i4, (param0);
+; CHECK-DAG: ld.param.b16 {{%r[0-9]+}}, [retval0];
+; CHECK-DAG: ld.param.b16 {{%r[0-9]+}}, [retval0+2];
+; CHECK: st.global.b64 {{\[}}[[OUT:%rd?[0-9]+]]], {{%rd[0-9]+}};
+; CHECK: st.global.b64 {{\[}}[[OUT]]+8], {{%rd[0-9]+}};
+; CHECK: ret;
+define ptx_kernel void @returned_bits_v4i4(<4 x i4> %v, ptr addrspace(1) %out) {
+  %original = bitcast <4 x i4> %v to i16
+  %r = call <4 x i4> @callee_v4i4(<4 x i4> %v)
+  %bits = bitcast <4 x i4> %r to i16
+  %first = zext i16 %original to i64
+  %second = zext i16 %bits to i64
+  store i64 %first, ptr addrspace(1) %out, align 8
+  %next = getelementptr i64, ptr addrspace(1) %out, i64 1
+  store i64 %second, ptr addrspace(1) %next, align 8
+  ret void
+}
+
+; Return a vector with a single four-bit lane.
+; FIXME: NVPTX reads and writes two bytes for a one-byte vector.
+; CHECK-LABEL: .func (.param .align 1 .b8 func_retval0[1]) identity_v1i4(
+; CHECK: .param .align 1 .b8 identity_v1i4_param_0[1]
+; CHECK-DAG: ld.param.b8 [[BYTE0:%rs[0-9]+]], [identity_v1i4_param_0];
+; CHECK-DAG: ld.param.b8 [[BYTE1:%rs[0-9]+]], [identity_v1i4_param_0+1];
+; CHECK-DAG: st.param.b8 [func_retval0], [[BYTE0]];
+; CHECK-DAG: st.param.b8 [func_retval0+1], [[BYTE1]];
+; CHECK: ret;
+define <1 x i4> @identity_v1i4(<1 x i4> %v) {
+  ret <1 x i4> %v
+}
+
 ; Return all eight four-bit lanes unchanged.
 ; FIXME: NVPTX reads and writes 16 bytes for a four-byte vector.
 ; CHECK-LABEL: .func (.param .align 4 .b8 func_retval0[4]) identity_v8i4(
@@ -128,7 +173,9 @@ define ptx_kernel void @v24i3_param(<24 x i3> %v, ptr addrspace(1) %out) {
 declare %pair @callee_pair(%pair)
 
 ; Pass and return two adjacent two-byte vectors followed by an i32.
-; FIXME: NVPTX reads and writes the second vector past byte 3, overlapping the i32.
+; FIXME: NVPTX reads and writes four bytes for each two-byte vector.
+; The first overlaps the second vector at bytes 2-3, and the second
+; overlaps the i32 at bytes 4-5.
 ; CHECK-LABEL: .func (.param .align 4 .b8 func_retval0[8]) roundtrip_pair(
 ; CHECK: .param .align 4 .b8 roundtrip_pair_param_0[8]
 ; CHECK-DAG: ld.param.b32 [[FIRST:%r[0-9]+]], [roundtrip_pair_param_0];
@@ -175,18 +222,24 @@ define i32 @read_padded_v4i3_pair(%padded_pair %value) {
 
 declare void @take_padded_v4i3_pair(%padded_pair)
 
-; Pass and return two 12-bit vectors followed by an i32.
-; Lane 3 of the second vector starts at bit 25 (16 + 3 * 3).
-; FIXME: The call writes the 1 into the i32 field instead of the second vector.
+; Pass and return this struct.
+;   Bytes 0-1       Bytes 2-3       Bytes 4-7
+;   <4 x i3>        <4 x i3>        i32
+;   <0, 0, 0, 0>    <0, 0, 0, 1>    0
+; FIXME: NVPTX writes the second vector to bytes 2-5 instead of 2-3.
+; Writing the i32 then erases the 1 in byte 5.
 ; CHECK-LABEL: .func (.param .align 4 .b8 func_retval0[8]) pass_and_return_padded_v4i3_pair()
 ; CHECK: .param .align 4 .b8 param0[8];
 ; CHECK-DAG: st.param.b32 [param0], 0;
 ; CHECK-DAG: st.param.b16 [param0+2], 0;
+; The store at offset 4 writes the last two lanes (0, 1) together.
+; The 1 is in the second byte, so it sets bit 8 (2^8 = 256).
 ; CHECK-DAG: st.param.b16 [param0+4], 256;
 ; CHECK-DAG: st.param.b32 [param0+4], 0;
 ; CHECK: call.uni take_padded_v4i3_pair, (param0);
 ; CHECK-DAG: st.param.b32 [func_retval0], 0;
 ; CHECK-DAG: st.param.b16 [func_retval0+2], 0;
+; On return, NVPTX writes 256 then 0 at -O0. At -O3, it writes only 0.
 ; O0-DAG: st.param.b16 [func_retval0+4], 256;
 ; CHECK-DAG: st.param.b32 [func_retval0+4], 0;
 ; CHECK: ret;
@@ -197,20 +250,21 @@ define %padded_pair @pass_and_return_padded_v4i3_pair() {
   ret %padded_pair %value
 }
 
-declare void @take_byval_v4i3_pair(ptr byval([2 x <4 x i3>]) align 2)
+declare void @take_byval_v4i3_pair(ptr byval([2 x <4 x i3>]) align 4)
 
 ; Copy a four-byte array of two 12-bit vectors by value.
+; FIXME: NVPTX merges the two vectors into <8 x i3> and copies only three bytes.
 ; CHECK-LABEL: .func copy_byval_v4i3_pair(
-; CHECK: .param .align 2 .b8 copy_byval_v4i3_pair_param_0[4]
-; CHECK: .param .align 2 .b8 param0[4];
-; CHECK-DAG: ld.param.b16 [[LO:%rs[0-9]+]], [copy_byval_v4i3_pair_param_0];
-; CHECK-DAG: st.param.b16 [param0], [[LO]];
-; CHECK-DAG: ld.param.b16 [[HI:%rs[0-9]+]], [copy_byval_v4i3_pair_param_0+2];
-; CHECK-DAG: st.param.b16 [param0+2], [[HI]];
+; CHECK: .param .align 4 .b8 copy_byval_v4i3_pair_param_0[4]
+; CHECK-DAG: ld.param.b16 {{%r[0-9]+}}, [copy_byval_v4i3_pair_param_0];
+; CHECK-DAG: ld.param.b8 {{%r[0-9]+}}, [copy_byval_v4i3_pair_param_0+2];
+; CHECK: .param .align 4 .b8 param0[4];
+; CHECK-DAG: st.param.b16 [param0], {{%r[0-9]+}};
+; CHECK-DAG: st.param.b8 [param0+2], {{%r[0-9]+}};
 ; CHECK: call.uni take_byval_v4i3_pair, (param0);
 ; CHECK: ret;
-define void @copy_byval_v4i3_pair(ptr byval([2 x <4 x i3>]) align 2 %p) {
-  call void @take_byval_v4i3_pair(ptr byval([2 x <4 x i3>]) align 2 %p)
+define void @copy_byval_v4i3_pair(ptr byval([2 x <4 x i3>]) align 4 %p) {
+  call void @take_byval_v4i3_pair(ptr byval([2 x <4 x i3>]) align 4 %p)
   ret void
 }
 
