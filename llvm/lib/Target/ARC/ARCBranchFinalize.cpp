@@ -10,6 +10,7 @@
 // range conditional branches.
 //===----------------------------------------------------------------------===//
 
+#include "ARC.h"
 #include "ARCInstrInfo.h"
 #include "ARCTargetMachine.h"
 #include "MCTargetDesc/ARCInfo.h"
@@ -26,21 +27,14 @@
 
 using namespace llvm;
 
-namespace llvm {
-
-void initializeARCBranchFinalizePass(PassRegistry &Registry);
-FunctionPass *createARCBranchFinalizePass();
-
-} // end namespace llvm
-
 namespace {
 
-class ARCBranchFinalize : public MachineFunctionPass {
+class ARCBranchFinalizeLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  ARCBranchFinalize() : MachineFunctionPass(ID) {
-    initializeARCBranchFinalizePass(*PassRegistry::getPassRegistry());
+  ARCBranchFinalizeLegacy() : MachineFunctionPass(ID) {
+    initializeARCBranchFinalizeLegacyPass(*PassRegistry::getPassRegistry());
   }
 
   StringRef getPassName() const override {
@@ -48,22 +42,19 @@ public:
   }
 
   bool runOnMachineFunction(MachineFunction &MF) override;
-  void replaceWithBRcc(MachineInstr *MI) const;
-  void replaceWithCmpBcc(MachineInstr *MI) const;
 
-private:
-  const ARCInstrInfo *TII{nullptr};
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
 };
 
-char ARCBranchFinalize::ID = 0;
+char ARCBranchFinalizeLegacy::ID = 0;
 
 } // end anonymous namespace
 
-INITIALIZE_PASS_BEGIN(ARCBranchFinalize, "arc-branch-finalize",
-                      "ARC finalize branches", false, false)
-INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
-INITIALIZE_PASS_END(ARCBranchFinalize, "arc-branch-finalize",
-                    "ARC finalize branches", false, false)
+INITIALIZE_PASS(ARCBranchFinalizeLegacy, DEBUG_TYPE, "ARC finalize branches",
+                false, false)
 
 // BRcc has 6 supported condition codes, which differ from the 16
 // condition codes supported in the predicated instructions:
@@ -111,23 +102,7 @@ static unsigned getCmpForPseudo(MachineInstr *MI) {
   return ARC::CMP_ru6;
 }
 
-void ARCBranchFinalize::replaceWithBRcc(MachineInstr *MI) const {
-  LLVM_DEBUG(dbgs() << "Replacing pseudo branch with BRcc\n");
-  unsigned CC = getCCForBRcc(MI->getOperand(3).getImm());
-  if (CC != -1U) {
-    BuildMI(*MI->getParent(), MI, MI->getDebugLoc(),
-            TII->get(getBRccForPseudo(MI)))
-        .addMBB(MI->getOperand(0).getMBB())
-        .addReg(MI->getOperand(1).getReg())
-        .add(MI->getOperand(2))
-        .addImm(getCCForBRcc(MI->getOperand(3).getImm()));
-    MI->eraseFromParent();
-  } else {
-    replaceWithCmpBcc(MI);
-  }
-}
-
-void ARCBranchFinalize::replaceWithCmpBcc(MachineInstr *MI) const {
+static void replaceWithCmpBcc(MachineInstr *MI, const ARCInstrInfo *TII) {
   LLVM_DEBUG(dbgs() << "Branch: " << *MI << "\n");
   LLVM_DEBUG(dbgs() << "Replacing pseudo branch with Cmp + Bcc\n");
   BuildMI(*MI->getParent(), MI, MI->getDebugLoc(),
@@ -140,13 +115,29 @@ void ARCBranchFinalize::replaceWithCmpBcc(MachineInstr *MI) const {
   MI->eraseFromParent();
 }
 
-bool ARCBranchFinalize::runOnMachineFunction(MachineFunction &MF) {
+static void replaceWithBRcc(MachineInstr *MI, const ARCInstrInfo *TII) {
+  LLVM_DEBUG(dbgs() << "Replacing pseudo branch with BRcc\n");
+  unsigned CC = getCCForBRcc(MI->getOperand(3).getImm());
+  if (CC != -1U) {
+    BuildMI(*MI->getParent(), MI, MI->getDebugLoc(),
+            TII->get(getBRccForPseudo(MI)))
+        .addMBB(MI->getOperand(0).getMBB())
+        .addReg(MI->getOperand(1).getReg())
+        .add(MI->getOperand(2))
+        .addImm(getCCForBRcc(MI->getOperand(3).getImm()));
+    MI->eraseFromParent();
+  } else {
+    replaceWithCmpBcc(MI, TII);
+  }
+}
+
+static bool finalizeBranches(MachineFunction &MF) {
   LLVM_DEBUG(dbgs() << "Running ARC Branch Finalize on " << MF.getName()
                     << "\n");
   std::vector<MachineInstr *> Branches;
   bool Changed = false;
   unsigned MaxSize = 0;
-  TII = MF.getSubtarget<ARCSubtarget>().getInstrInfo();
+  const ARCInstrInfo *TII = MF.getSubtarget<ARCSubtarget>().getInstrInfo();
   std::map<MachineBasicBlock *, unsigned> BlockToPCMap;
   std::vector<std::pair<MachineInstr *, unsigned>> BranchToPCList;
   unsigned PC = 0;
@@ -169,7 +160,8 @@ bool ARCBranchFinalize::runOnMachineFunction(MachineFunction &MF) {
   }
   for (auto P : BranchToPCList) {
     if (isBRccPseudo(P.first))
-      isInt<9>(MaxSize) ? replaceWithBRcc(P.first) : replaceWithCmpBcc(P.first);
+      isInt<9>(MaxSize) ? replaceWithBRcc(P.first, TII)
+                        : replaceWithCmpBcc(P.first, TII);
   }
 
   LLVM_DEBUG(dbgs() << "Estimated function size for " << MF.getName() << ": "
@@ -178,6 +170,20 @@ bool ARCBranchFinalize::runOnMachineFunction(MachineFunction &MF) {
   return Changed;
 }
 
-FunctionPass *llvm::createARCBranchFinalizePass() {
-  return new ARCBranchFinalize();
+bool ARCBranchFinalizeLegacy::runOnMachineFunction(MachineFunction &MF) {
+  return finalizeBranches(MF);
+}
+
+FunctionPass *llvm::createARCBranchFinalizeLegacyPass() {
+  return new ARCBranchFinalizeLegacy();
+}
+
+PreservedAnalyses
+ARCBranchFinalizePass::run(MachineFunction &MF,
+                           MachineFunctionAnalysisManager &MFAM) {
+  if (!finalizeBranches(MF))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }
