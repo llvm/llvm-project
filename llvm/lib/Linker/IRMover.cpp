@@ -655,8 +655,24 @@ GlobalValue *IRLinker::copyGlobalValueProto(const GlobalValue *SGV,
     // Metadata for global variables and function declarations is copied eagerly.
     if (isa<GlobalVariable>(SGV) || SGV->isDeclaration()) {
       NewGO->copyMetadata(cast<GlobalObject>(SGV), 0);
-      if (SGV->isDeclaration() && NewGO->hasMetadata())
-        UnmappedMetadata.insert(NewGO);
+      if (SGV->isDeclaration()) {
+        if (NewGO->hasMetadata())
+          UnmappedMetadata.insert(NewGO);
+      } else if (!ForDefinition) {
+        // This is a variable definition that IRMover links as a declaration.
+        // IRMover does not remap the metadata of this declaration. It remaps
+        // the metadata of a variable only when it links the initializer, or
+        // for a declaration of the source module. Thus, an operand that
+        // refers to a global value of the source module becomes null when
+        // IRMover deletes the source module.
+        //
+        // Keep only !guid and !dbg. !guid identifies the symbol. !dbg gives
+        // the location for the debug info of the variable (for example, a
+        // static local variable of a function that ThinLTO imports).
+        NewGO->eraseMetadataIf([](unsigned Kind, MDNode *) {
+          return Kind != LLVMContext::MD_dbg && Kind != LLVMContext::MD_guid;
+        });
+      }
     }
   }
 
