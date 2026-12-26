@@ -412,7 +412,13 @@ void MipsBranchExpansionImpl::expandToLongBranch(MBBInfo &I) {
   MachineBasicBlock *LongBrMBB = MFp->CreateMachineBasicBlock(BB);
 
   MFp->insert(FallThroughMBB, LongBrMBB);
-  MBB->replaceSuccessor(TgtMBB, LongBrMBB);
+
+  // An INLINEASM_BR in MBB that can go to TgtMBB itself still needs that
+  // edge, so only the branch's share of it moves to LongBrMBB.
+  if (MBB->hasInlineAsmBrTo(TgtMBB))
+    MBB->splitSuccessor(TgtMBB, LongBrMBB, /*NormalizeSuccProbs=*/true);
+  else
+    MBB->replaceSuccessor(TgtMBB, LongBrMBB);
 
   if (IsPIC) {
     MachineBasicBlock *BalTgtMBB = MFp->CreateMachineBasicBlock(BB);
