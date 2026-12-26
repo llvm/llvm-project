@@ -236,9 +236,183 @@ void bar(int N) { // expected-note 2 {{declared here}}
   for (int i = 0; i < 10; ++i) {}
 }
 
+void icv_dims(int C) {
+  // 7. Dimensionality of num_threads must not exceed the thread-limit-var ICV.
+
+  // Combined constructs, with the clauses in either order.
+#pragma omp target parallel thread_limit(dims(2): 4, 4) num_threads(dims(2): 2, 2)
+  foo();
+
+#pragma omp target parallel num_threads(dims(2): 2, 2) thread_limit(dims(2): 4, 4)
+  foo();
+
+#pragma omp target parallel thread_limit(dims(3): 4, 4, 4) num_threads(dims(2): 2, 2)
+  foo();
+
+#pragma omp target parallel num_threads(dims(2): 2, 2) thread_limit(dims(3): 4, 4, 4)
+  foo();
+
+#pragma omp target parallel thread_limit(dims(2): 4, 4) num_threads(dims(3): 2, 2, 2)
+  // expected-error@-1 {{'dims' modifier in 'num_threads' clause specifies 3 dimensions, but the thread-limit-var ICV has 2 dimensions}}
+  // expected-note@-2 {{thread-limit-var ICV is set by this 'thread_limit' clause}}
+  foo();
+
+#pragma omp target parallel num_threads(dims(3): 2, 2, 2) thread_limit(dims(2): 4, 4)
+  // expected-error@-1 {{'dims' modifier in 'num_threads' clause specifies 3 dimensions, but the thread-limit-var ICV has 2 dimensions}}
+  // expected-note@-2 {{thread-limit-var ICV is set by this 'thread_limit' clause}}
+  foo();
+
+#pragma omp target parallel num_threads(dims(1): 2)
+  foo();
+
+#pragma omp target parallel num_threads(dims(2): 2, 2)
+  // expected-error@-1 {{'dims' modifier in 'num_threads' clause specifies 2 dimensions, but the thread-limit-var ICV has 1 dimension}}
+  // expected-note@-2 {{thread-limit-var ICV has 1 dimension because no 'thread_limit' clause is specified for this 'target parallel' construct}}
+  foo();
+
+#pragma omp target teams distribute parallel for thread_limit(4) num_threads(dims(2): 2, 2)
+  // expected-error@-1 {{'dims' modifier in 'num_threads' clause specifies 2 dimensions, but the thread-limit-var ICV has 1 dimension}}
+  // expected-note@-2 {{thread-limit-var ICV is set by this 'thread_limit' clause}}
+  for (int i = 0; i < 10; ++i) {}
+
+#pragma omp target teams distribute parallel for thread_limit(dims(1): 4) num_threads(dims(2): 2, 2)
+  // expected-error@-1 {{'dims' modifier in 'num_threads' clause specifies 2 dimensions, but the thread-limit-var ICV has 1 dimension}}
+  // expected-note@-2 {{thread-limit-var ICV is set by this 'thread_limit' clause}}
+  for (int i = 0; i < 10; ++i) {}
+
+#pragma omp target teams distribute parallel for num_threads(dims(2): 2, 2) thread_limit(dims(1): 4)
+  // expected-error@-1 {{'dims' modifier in 'num_threads' clause specifies 2 dimensions, but the thread-limit-var ICV has 1 dimension}}
+  // expected-note@-2 {{thread-limit-var ICV is set by this 'thread_limit' clause}}
+  for (int i = 0; i < 10; ++i) {}
+
+#pragma omp target teams distribute parallel for num_threads(dims(2): 2, 2)
+  // expected-error@-1 {{'dims' modifier in 'num_threads' clause specifies 2 dimensions, but the thread-limit-var ICV has 1 dimension}}
+  // expected-note@-2 {{thread-limit-var ICV has 1 dimension because no 'thread_limit' clause is specified for this 'target teams distribute parallel for' construct}}
+  for (int i = 0; i < 10; ++i) {}
+
+  // Nested constructs.
+#pragma omp target thread_limit(dims(2): 4, 4)
+#pragma omp parallel num_threads(dims(2): 2, 2)
+  foo();
+
+#pragma omp target // expected-note {{thread-limit-var ICV has 1 dimension because no 'thread_limit' clause is specified for this 'target' construct}}
+#pragma omp parallel num_threads(dims(2): 2, 2) // expected-error {{'dims' modifier in 'num_threads' clause specifies 2 dimensions, but the thread-limit-var ICV has 1 dimension}}
+  foo();
+
+#pragma omp target teams thread_limit(dims(2): 4, 4) // expected-note {{thread-limit-var ICV is set by this 'thread_limit' clause}}
+#pragma omp parallel num_threads(dims(3): 2, 2, 2) // expected-error {{'dims' modifier in 'num_threads' clause specifies 3 dimensions, but the thread-limit-var ICV has 2 dimensions}}
+  foo();
+
+#pragma omp target teams thread_limit(dims(2): 4, 4) // expected-note {{thread-limit-var ICV is set by this 'thread_limit' clause}}
+#pragma omp distribute parallel for num_threads(dims(3): 2, 2, 2) // expected-error {{'dims' modifier in 'num_threads' clause specifies 3 dimensions, but the thread-limit-var ICV has 2 dimensions}}
+  for (int i = 0; i < 10; ++i) {}
+
+#pragma omp target thread_limit(dims(2): 4, 4)
+#pragma omp teams
+#pragma omp parallel num_threads(dims(2): 2, 2)
+  foo();
+
+#pragma omp target // expected-note {{thread-limit-var ICV has 1 dimension because no 'thread_limit' clause is specified for this 'target' construct}}
+#pragma omp teams
+#pragma omp parallel num_threads(dims(2): 2, 2) // expected-error {{'dims' modifier in 'num_threads' clause specifies 2 dimensions, but the thread-limit-var ICV has 1 dimension}}
+  foo();
+
+  // The thread_limit of the nested teams construct takes precedence.
+#pragma omp target thread_limit(dims(3): 4, 4, 4)
+#pragma omp teams thread_limit(dims(1): 4) // expected-note {{thread-limit-var ICV is set by this 'thread_limit' clause}}
+#pragma omp parallel num_threads(dims(2): 2, 2) // expected-error {{'dims' modifier in 'num_threads' clause specifies 2 dimensions, but the thread-limit-var ICV has 1 dimension}}
+  foo();
+
+  // Unused declarations do not count as separate statements.
+#pragma omp target // expected-note {{thread-limit-var ICV has 1 dimension because no 'thread_limit' clause is specified for this 'target' construct}}
+  {
+    int Unused;
+#pragma omp parallel num_threads(dims(2): 2, 2) // expected-error {{'dims' modifier in 'num_threads' clause specifies 2 dimensions, but the thread-limit-var ICV has 1 dimension}}
+    foo();
+  }
+
+  // One-dimensional num_threads is always valid.
+#pragma omp target
+#pragma omp parallel num_threads(dims(1): 2)
+  foo();
+
+#pragma omp target
+#pragma omp teams
+#pragma omp parallel num_threads(dims(1): 2)
+  foo();
+
+#pragma omp target
+#pragma omp parallel num_threads(2)
+  foo();
+
+#pragma omp target
+#pragma omp teams
+#pragma omp parallel num_threads(2)
+  foo();
+
+  // Parallel regions that are not the single child are not checked.
+#pragma omp target teams
+  {
+    if (C) {
+#pragma omp parallel num_threads(dims(3): 10, 10, 10)
+      foo();
+    }
+  }
+
+#pragma omp target
+  {
+    foo();
+#pragma omp parallel num_threads(dims(2): 2, 2)
+    foo();
+  }
+
+#pragma omp target teams
+#pragma omp distribute
+  for (int i = 0; i < 10; ++i) {
+#pragma omp parallel num_threads(dims(2): 2, 2)
+    foo();
+  }
+
+#pragma omp target
+  {
+    int Used = 0;
+#pragma omp parallel num_threads(dims(2): 2, 2)
+    Used++;
+  }
+
+#pragma omp target thread_limit(dims(1): 4)
+  {
+    auto L = [] {
+#pragma omp parallel num_threads(dims(2): 2, 2)
+      foo();
+    };
+    (void)L;
+  }
+
+  // Orphaned parallel regions are not checked.
+#pragma omp parallel num_threads(dims(3): 2, 2, 2)
+  foo();
+}
+
+void orphaned_parallel() {
+#pragma omp parallel num_threads(dims(3): 2, 2, 2)
+  foo();
+}
+
+template <int D>
+void template_icv_dims() {
+#pragma omp target thread_limit(dims(2): 4, 4) // expected-note {{thread-limit-var ICV is set by this 'thread_limit' clause}}
+#pragma omp parallel num_threads(dims(D): 1, 1, 1) // expected-error {{'dims' modifier in 'num_threads' clause specifies 3 dimensions, but the thread-limit-var ICV has 2 dimensions}}
+  foo();
+}
+
+void call_template_icv_dims() {
+  template_icv_dims<3>(); // expected-note {{in instantiation of function template specialization 'template_icv_dims<3>' requested here}}
+}
+
 template <int D>
 void template_test() {
-  // 7. Mismatching number of expressions with template arguments.
+  // 8. Mismatching number of expressions with template arguments.
 
 #pragma omp target teams num_teams(dims(D): 4)
   // expected-error@-1 {{unexpected number of expressions in 'num_teams' clause}}
@@ -269,7 +443,7 @@ void call_templates() {
 
 #ifdef VERSION52
 void version() {
-  // 8. Dims modifier requires OpenMP 6.1.
+  // 9. Dims modifier requires OpenMP 6.1.
 
 #pragma omp target teams num_teams(dims(1): 4) // expected-error {{'dims' modifier in 'num_teams' clause requires OpenMP 6.1 or later}}
   foo();
