@@ -104,8 +104,8 @@ public:
 
   /// Returns the weight of \p MI, or an error if it has no samples.
   ErrorOr<uint64_t> getInstWeight(const MachineInstr &MI) {
-    const DILocation *DIL = MI.getDebugLoc();
-    if (!DIL || DIL->getLine() == 0)
+    DebugLoc DIL = MI.getDebugLoc();
+    if (!DIL || DIL.getLine() == 0)
       return std::error_code();
     // Find the samples of the inlined instance MI comes from.
     auto [It, Inserted] = InlinedSamplesCache.try_emplace(DIL, nullptr);
@@ -113,9 +113,8 @@ public:
       It->second = Samples.findFunctionSamples(DIL, Remapper);
     if (!It->second)
       return std::error_code();
-    uint32_t Discriminator = EnableFSDiscriminator
-                                 ? DIL->getDiscriminator()
-                                 : DIL->getBaseDiscriminator();
+    uint32_t Discriminator = EnableFSDiscriminator ? DIL.getDiscriminator()
+                                                   : DIL.getBaseDiscriminator();
     return It->second->findSamplesAt(FunctionSamples::getOffset(DIL),
                                      Discriminator);
   }
@@ -142,7 +141,7 @@ private:
   const FunctionSamples &Samples;
   SampleProfileReaderItaniumRemapper *Remapper;
   // Samples of the inlined instance each location comes from.
-  DenseMap<const DILocation *, const FunctionSamples *> InlinedSamplesCache;
+  DenseMap<DebugLoc, const FunctionSamples *> InlinedSamplesCache;
 };
 } // namespace
 
