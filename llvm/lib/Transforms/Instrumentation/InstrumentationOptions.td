@@ -790,6 +790,8 @@ defm : BoolField<"sanitizer-coverage-trace-stores", "false",
   "Tracing of store instructions">;
 
 // ThreadSanitizer.cpp
+defm : ValueField<"tsan-capture-max-uses", "unsigned", "1000",
+  "Number of uses of an alloca and of pointers derived from it explored when checking whether it is captured, if larger than -capture-tracking-max-uses-to-explore">;
 defm : BoolField<"tsan-compound-read-before-write", "false",
   "Emit special compound instrumentation for reads-before-writes">;
 defm : BoolField<"tsan-distinguish-volatile", "false",
