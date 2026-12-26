@@ -16,6 +16,7 @@
 #define LLVM_LIB_CODEGEN_CRITICALANTIDEPBREAKER_H
 
 #include "llvm/ADT/BitVector.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/AntiDepBreaker.h"
 #include "llvm/Support/Compiler.h"
 #include <map>
@@ -65,6 +66,12 @@ class LLVM_LIBRARY_VISIBILITY CriticalAntiDepBreaker : public AntiDepBreaker {
     /// A set of registers which are live and cannot be changed to
     /// break anti-dependencies.
     BitVector KeepRegs;
+
+    /// Indices of the loads in the current region, in decreasing order.
+    SmallVector<unsigned> LoadIndices;
+
+    /// Whether to avoid registers that a later load redefines.
+    bool AvoidLoadRedefs;
 
   public:
     CriticalAntiDepBreaker(MachineFunction& MFi, const RegisterClassInfo &RCI);
