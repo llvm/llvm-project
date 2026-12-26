@@ -1175,17 +1175,12 @@ static void insertSpills(const FrameDataInfo &FrameData, coro::Shape &Shape) {
       auto SalvageOneCoro = [&](auto *DDI) {
         // This dbg.declare_value is preserved for all coro-split function
         // fragments. It will be unreachable in the main function, and
-        // processed by coro::salvageDebugInfo() by the Cloner. However, convert
-        // it to a dbg.declare to make sure future passes don't have to deal
-        // with a dbg.declare_value.
-        auto *VAM = ValueAsMetadata::get(CurrentReload);
-        Type *Ty = VAM->getValue()->getType();
-        // If the metadata type is not a pointer, emit a dbg.value instead.
+        // converted to a dbg.declare or dbg.value by coro::salvageDebugInfo()
+        // in the Cloner, which knows how to salvage through the reload.
         DbgVariableRecord *NewDVR = new DbgVariableRecord(
             ValueAsMetadata::get(CurrentReload), DDI->getVariable(),
             DDI->getExpression(), DDI->getDebugLoc(),
-            Ty->isPointerTy() ? DbgVariableRecord::LocationType::Declare
-                              : DbgVariableRecord::LocationType::Value);
+            DbgVariableRecord::LocationType::DeclareValue);
         Builder.GetInsertPoint()->getParent()->insertDbgRecordBefore(
             NewDVR, Builder.GetInsertPoint());
         // This dbg.declare_value is for the main function entry point.  It
@@ -1943,14 +1938,36 @@ salvageDebugInfoImpl(SmallDenseMap<Argument *, AllocaInst *, 4> &ArgToAllocaMap,
   return {{*Storage, *Expr}};
 }
 
+/// Returns \p Expr without its outermost DW_OP_deref, or null if the last
+/// operation is not a DW_OP_deref.
+/// This is necessary when changing a `#dbg_declare_value` (whose result, after
+/// the DIExpression, describes the value) to a `#dbg_declare` (which needs the
+/// address).
+static DIExpression *dropOutermostDeref(DIExpression *Expr) {
+  SmallVector<uint64_t, 8> Elements;
+  std::optional<size_t> OutermostDeref;
+  for (auto Op : Expr->expr_ops()) {
+    if (Op.getOp() != dwarf::DW_OP_LLVM_fragment)
+      OutermostDeref = Op.getOp() == dwarf::DW_OP_deref
+                           ? std::optional<size_t>(Elements.size())
+                           : std::nullopt;
+    Op.appendToVector(Elements);
+  }
+  if (!OutermostDeref)
+    return nullptr;
+  Elements.erase(Elements.begin() + *OutermostDeref);
+  return DIExpression::get(Expr->getContext(), Elements);
+}
+
 void coro::salvageDebugInfo(
     SmallDenseMap<Argument *, AllocaInst *, 4> &ArgToAllocaMap,
     DbgVariableRecord &DVR, bool UseEntryValue) {
 
   Function *F = DVR.getFunction();
   // Follow the pointer arithmetic all the way to the incoming
-  // function argument and convert into a DIExpression.
-  bool SkipOutermostLoad = DVR.isDbgDeclare() || DVR.isDbgDeclareValue();
+  // function argument and convert into a DIExpression. Only
+  // #dbg_declare describes an address, where the outermost load is skipped.
+  bool SkipOutermostLoad = DVR.isDbgDeclare();
   Value *OriginalStorage = DVR.getVariableLocationOp(0);
 
   auto SalvagedInfo =
@@ -1983,17 +2000,17 @@ void coro::salvageDebugInfo(
       InsertPt = F->getEntryBlock().begin();
     if (InsertPt) {
       DVR.removeFromParent();
-      // If there is a dbg.declare_value being reinserted, insert it as a
-      // dbg.declare instead, so that subsequent passes don't have to deal with
-      // a dbg.declare_value.
+      // If there is a #dbg_declare_value being reinserted, insert it as a
+      // #dbg_declare instead if it has a DW_OP_deref, or a #dbg_value
+      // otherwise, so that subsequent passes don't have to deal with a
+      // #dbg_declare_value.
       if (DVR.getType() == DbgVariableRecord::LocationType::DeclareValue) {
-        auto *MD = DVR.getRawLocation();
-        if (auto *VAM = dyn_cast<ValueAsMetadata>(MD)) {
-          Type *Ty = VAM->getValue()->getType();
-          if (Ty->isPointerTy())
-            DVR.Type = DbgVariableRecord::LocationType::Declare;
-          else
-            DVR.Type = DbgVariableRecord::LocationType::Value;
+        DIExpression *AddressExpr = dropOutermostDeref(DVR.getExpression());
+        if (AddressExpr) {
+          DVR.setExpression(AddressExpr);
+          DVR.Type = DbgVariableRecord::LocationType::Declare;
+        } else {
+          DVR.Type = DbgVariableRecord::LocationType::Value;
         }
       }
       (*InsertPt)->getParent()->insertDbgRecordBefore(&DVR, *InsertPt);
