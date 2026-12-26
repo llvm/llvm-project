@@ -4190,6 +4190,37 @@ static bool isVectorOp(Instruction &I) {
          });
 }
 
+/// If \p I, defined in \p BB, has exactly one use, and that use is a non-PHI
+/// instruction in a block reached from \p BB only through blocks with a single
+/// predecessor, return that user. Moving \p I right before it is then always
+/// valid: the operands of \p I dominate \p BB and thus the user, and the user
+/// executes at most as often as \p BB, so we never sink into a loop. Only
+/// instructions without side effects that are safe to speculate qualify, which
+/// keeps the move independent of any memory state.
+static Instruction *getTriviallySinkableUser(Instruction *I, BasicBlock *BB) {
+  if (!I->hasOneUse() || I->isTerminator() || isa<PHINode>(I) ||
+      I->mayHaveSideEffects() || I->mayReadOrWriteMemory() ||
+      !isSafeToSpeculativelyExecute(I))
+    return nullptr;
+
+  auto *User = cast<Instruction>(*I->user_begin());
+  if (isa<PHINode>(User) || User->getParent() == BB)
+    return nullptr;
+
+  // Walk from the user's block up to BB over unique predecessors. The walk is
+  // bounded so that it terminates on unreachable cycles of such blocks.
+  constexpr unsigned MaxSinkDistance = 8;
+  BasicBlock *Cur = User->getParent();
+  for (unsigned Hops = 0; Cur != BB; ++Hops) {
+    if (Hops == MaxSinkDistance)
+      return nullptr;
+    Cur = Cur->getSinglePredecessor();
+    if (!Cur)
+      return nullptr;
+  }
+  return User;
+}
+
 bool llvm::foldBranchingIntoPredecessor(CondBrInst *BI, MemorySSAUpdater *MSSAU,
                                         const TargetTransformInfo *TTI,
                                         AssumptionCache *AC,
@@ -4259,6 +4290,11 @@ bool llvm::foldBranchingIntoPredecessor(CondBrInst *BI, MemorySSAUpdater *MSSAU,
   // each predecessor does not exceed a certain threshold.
   unsigned NumBonusInsts = 0;
   bool SawVectorOp = false;
+  // Instructions that are only used further down a chain of single-predecessor
+  // blocks starting at BB. They don't take part in the condition, so instead of
+  // treating them as bonus instructions we sink them to their user once we know
+  // that the fold will happen.
+  SmallVector<std::pair<Instruction *, Instruction *>, 4> InstsToSink;
   for (Instruction &I : *BB) {
     // Don't check the branch condition comparison itself.
     if (&I == Cond)
@@ -4277,9 +4313,15 @@ bool llvm::foldBranchingIntoPredecessor(CondBrInst *BI, MemorySSAUpdater *MSSAU,
       return UI->getParent() == BB && I.comesBefore(UI);
     };
 
-    // Abort if this instruction requires rewriting uses.
-    if (!all_of(I.uses(), IsBCSSAUse))
+    // Abort if this instruction requires rewriting uses, unless it can simply
+    // be sunk into its only user.
+    if (!all_of(I.uses(), IsBCSSAUse)) {
+      if (Instruction *SinkTarget = getTriviallySinkableUser(&I, BB)) {
+        InstsToSink.emplace_back(&I, SinkTarget);
+        continue;
+      }
       return false;
+    }
 
     // I must be safe to execute unconditionally in the predecessors we fold
     // into.
@@ -4306,6 +4348,11 @@ bool llvm::foldBranchingIntoPredecessor(CondBrInst *BI, MemorySSAUpdater *MSSAU,
       BonusInstThreshold *
           (SawVectorOp ? BranchFoldToCommonDestVectorMultiplier : 1))
     return false;
+
+  // Move the sinkable instructions next to their users. This leaves BB with
+  // only the instructions that the fold knows how to handle.
+  for (auto [I, User] : InstsToSink)
+    I->moveBefore(User->getIterator());
 
   auto *PBI = cast<CondBrInst>(Preds.front()->getTerminator());
   return performFoldBranchingIntoPredecssor(BI, PBI, MSSAU, TTI);
