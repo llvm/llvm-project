@@ -1,5 +1,7 @@
 #include "lldb/DataFormatters/FormatterBytecode.h"
+#include "lldb/Utility/Status.h"
 #include "lldb/Utility/StreamString.h"
+#include "lldb/ValueObject/ValueObjectConstResult.h"
 #include "llvm/ADT/APSInt.h"
 #include "llvm/Testing/Support/Error.h"
 
@@ -792,4 +794,76 @@ TEST_F(FormatterBytecodeTest, DictionaryOps) {
         FailedWithMessage(
             "dict_set would create a reference cycle(opcode=dict_set)"));
   }
+}
+
+// op_if needs a block on the control stack in addition to the one that is
+// running, and op_ifelse needs two. The interpreter must reject them instead
+// of indexing below the start of the control stack.
+TEST_F(FormatterBytecodeTest, IfElseWithoutBlocksFalse) {
+  EXPECT_THAT_ERROR(InterpretFail({op_lit_uint, 0, op_ifelse}),
+                    FailedWithMessage("empty control stack(opcode=ifelse)"));
+}
+
+TEST_F(FormatterBytecodeTest, IfElseWithoutBlocksTrue) {
+  EXPECT_THAT_ERROR(InterpretFail({op_lit_uint, 1, op_ifelse}),
+                    FailedWithMessage("empty control stack(opcode=ifelse)"));
+}
+
+TEST_F(FormatterBytecodeTest, IfElseWithOneBlock) {
+  EXPECT_THAT_ERROR(InterpretFail({op_lit_uint, 1, op_begin, 0, op_ifelse}),
+                    FailedWithMessage("empty control stack(opcode=ifelse)"));
+}
+
+TEST_F(FormatterBytecodeTest, IfWithoutBlock) {
+  EXPECT_THAT_ERROR(InterpretFail({op_lit_uint, 1, op_if}),
+                    FailedWithMessage("empty control stack(opcode=if)"));
+}
+
+// op_if and op_ifelse pop their condition, so the data stack must not be
+// empty.
+TEST_F(FormatterBytecodeTest, IfWithEmptyDataStack) {
+  EXPECT_THAT_ERROR(
+      InterpretFail({op_lit_uint, 0, op_drop, op_begin, 0, op_if}),
+      FailedWithMessage("not enough elements on data stack"));
+}
+
+TEST_F(FormatterBytecodeTest, IfElseWithEmptyDataStack) {
+  EXPECT_THAT_ERROR(InterpretFail({op_lit_uint, 0, op_drop, op_begin, 0,
+                                   op_begin, 0, op_ifelse}),
+                    FailedWithMessage("not enough elements on data stack"));
+}
+
+// INT64_MIN / -1 and INT64_MIN % -1 overflow.
+TEST_F(FormatterBytecodeTest, SignedDivisionOverflow) {
+  for (uint8_t op : {op_div, op_mod}) {
+    std::string name = toString(OpCodes(op));
+    SCOPED_TRACE(name);
+    EXPECT_THAT_ERROR(
+        InterpretFail({op_lit_int, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80,
+                       0x80, 0x80, 0x7f, op_lit_int, 0x7f, op}),
+        FailedWithMessage(name + " overflow(opcode=" + name + ")"));
+  }
+}
+
+// Shifting a 64-bit value by 64 is out of range.
+TEST_F(FormatterBytecodeTest, ShiftByBitWidth) {
+  for (uint8_t op : {op_shl, op_shr}) {
+    std::string name = toString(OpCodes(op));
+    SCOPED_TRACE(name);
+    EXPECT_THAT_ERROR(
+        InterpretFail({op_lit_uint, 1, op_lit_uint, 64, op}),
+        FailedWithMessage("shift out of bounds(opcode=" + name + ")"));
+    EXPECT_THAT_ERROR(
+        InterpretFail({op_lit_int, 1, op_lit_uint, 64, op}),
+        FailedWithMessage("shift out of bounds(opcode=" + name + ")"));
+  }
+}
+
+// @get_value on an object without a value (like a struct) yields an empty
+// string.
+TEST_F(FormatterBytecodeTest, GetValueWithoutValue) {
+  DataStack data(
+      ValueObjectConstResult::Create(nullptr, Status::FromErrorString("none")));
+  ASSERT_TRUE(Interpret({op_lit_selector, sel_get_value, op_call}, data));
+  ASSERT_EQ(data.Pop<std::string>(), "");
 }
