@@ -435,6 +435,21 @@ TEST(MachineOperandTest, PrintPredicate) {
   ASSERT_TRUE(str == "intpred(eq)");
 }
 
+TEST(MachineOperandTest, IdenticalSubRegAndTargetFlags) {
+  MachineOperand Reg = MachineOperand::CreateReg(1, /*isDef=*/false);
+  Reg.setSubReg(1);
+  MachineOperand OtherReg = Reg;
+  EXPECT_TRUE(Reg.isIdenticalTo(OtherReg));
+  OtherReg.setSubReg(2);
+  EXPECT_FALSE(Reg.isIdenticalTo(OtherReg));
+
+  MachineOperand Sym = MachineOperand::CreateES("sym", /*TargetFlags=*/1);
+  MachineOperand OtherSym = Sym;
+  EXPECT_TRUE(Sym.isIdenticalTo(OtherSym));
+  OtherSym.setTargetFlags(2);
+  EXPECT_FALSE(Sym.isIdenticalTo(OtherSym));
+}
+
 TEST(MachineOperandTest, HashValue) {
   char SymName1[] = "test";
   char SymName2[] = "test";
