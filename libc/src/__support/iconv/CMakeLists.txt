@@ -1,0 +1,11 @@
+add_header_library(
+  descriptor
+  HDRS
+    descriptor.h
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.include.llvm-libc-types.iconv_t
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
