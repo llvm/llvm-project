@@ -5883,7 +5883,9 @@ LegalizerHelper::reduceLoadStoreWidth(GLoadStore &LdStMI, unsigned TypeIdx,
   // bits of the value that are already handled. If this is a load, return the
   // new registers in ValRegs. For a store, each elements of ValRegs should be
   // PartTy. Returns the number of low bits handled so far.
-  bool isBigEndian = MIRBuilder.getDataLayout().isBigEndian();
+  // Vector elements are laid out in the same order for both endiannesses.
+  bool IsReversed =
+      MIRBuilder.getDataLayout().isBigEndian() && !ValTy.isVector();
   auto MMO = LdStMI.getMMO();
   auto splitTypePieces = [=](LLT PartTy, SmallVectorImpl<Register> &ValRegs,
                              unsigned NumParts,
@@ -5892,9 +5894,9 @@ LegalizerHelper::reduceLoadStoreWidth(GLoadStore &LdStMI, unsigned TypeIdx,
     unsigned PartSize = PartTy.getSizeInBits();
     for (unsigned Idx = 0, E = NumParts; Idx != E && HandledSize < TotalSize;
          ++Idx) {
-      // Big-endian targets store the low bits at the highest address.
+      // Big-endian scalars have their low bits at the highest address.
       unsigned Offset =
-          isBigEndian ? TotalSize - HandledSize - PartSize : HandledSize;
+          IsReversed ? TotalSize - HandledSize - PartSize : HandledSize;
       unsigned ByteOffset = Offset / 8;
       Register NewAddrReg;
 
