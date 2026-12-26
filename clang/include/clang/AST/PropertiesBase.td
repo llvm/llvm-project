@@ -146,6 +146,7 @@ def QualType : DefaultValuePropertyType;
 def RefQualifierKind : EnumPropertyType;
 def Selector : PropertyType;
 def SourceLocation : PropertyType;
+def SpliceSpecifier : PropertyType<"SpliceSpecifier *">;
 def StmtRef : RefPropertyType<"Stmt"> { let ConstWhenWriting = 1; }
   def ExprRef : SubclassPropertyType<"Expr", StmtRef>;
 def TemplateArgument : PropertyType;

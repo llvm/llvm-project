@@ -1228,6 +1228,10 @@ DEF_TRAVERSE_TYPE(DeducedTemplateSpecializationType, {
   TRY_TO(TraverseType(T->getDeducedType()));
 })
 
+DEF_TRAVERSE_TYPE(SpliceType, {
+  TRY_TO(TraverseStmt(T->getSpliceSpecifier()->getOperand()));
+})
+
 DEF_TRAVERSE_TYPE(PackExpansionType, { TRY_TO(TraverseType(T->getPattern())); })
 
 DEF_TRAVERSE_TYPE(ObjCTypeParamType, {})
@@ -1476,6 +1480,10 @@ DEF_TRAVERSE_TYPELOC(TypeOfType, {
 // FIXME: location of underlying expr
 DEF_TRAVERSE_TYPELOC(DecltypeType, {
   TRY_TO(TraverseStmt(TL.getTypePtr()->getUnderlyingExpr()));
+})
+
+DEF_TRAVERSE_TYPELOC(SpliceType, {
+  TRY_TO(TraverseStmt(TL.getSpliceSpecifier()->getOperand()));
 })
 
 DEF_TRAVERSE_TYPELOC(PackIndexingType, {

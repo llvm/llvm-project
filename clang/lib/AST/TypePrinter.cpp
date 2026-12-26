@@ -223,6 +223,7 @@ bool TypePrinter::canPrefixQualifiers(const Type *T,
     case Type::TypeOfExpr:
     case Type::TypeOf:
     case Type::Decltype:
+    case Type::Splice:
     case Type::UnaryTransform:
     case Type::Record:
     case Type::Enum:
@@ -1822,6 +1823,17 @@ void TypePrinter::printPackExpansionAfter(const PackExpansionType *T,
   printAfter(T->getPattern(), OS);
   OS << "...";
 }
+
+void TypePrinter::printSpliceBefore(const SpliceType *T, raw_ostream &OS) {
+  OS << "typename [: ";
+  PrintingPolicy ExprPolicy = Policy;
+  ExprPolicy.PrintAsCanonical = T->isCanonicalUnqualified();
+  T->getSpliceSpecifier()->getOperand()->printPretty(OS, nullptr, ExprPolicy);
+  OS << " :]";
+  spaceBeforePlaceHolder(OS);
+}
+
+void TypePrinter::printSpliceAfter(const SpliceType *T, raw_ostream &OS) {}
 
 static void printCountAttributedImpl(const CountAttributedType *T,
                                      raw_ostream &OS,

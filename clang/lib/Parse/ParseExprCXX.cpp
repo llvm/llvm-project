@@ -185,6 +185,29 @@ bool Parser::ParseOptionalCXXScopeSpecifier(
     HasScopeSpecifier = true;
   }
 
+  else if (!HasScopeSpecifier &&
+           Tok.isOneOf(tok::l_splice, tok::annot_splice)) {
+    if (Tok.is(tok::l_splice))
+      ParseSpliceSpecifier();
+
+    if (!NextToken().is(tok::coloncolon)) {
+      return false;
+    }
+
+    // TODO(Reflection): Add support for nested name specifier when it involves
+    // splice specifier. Now we will just issue diagnostics.
+
+    SourceLocation SpliceLoc = Tok.getLocation();
+    bool SpliceIsInvalid = getSpliceAnnotation(Tok).isInvalid();
+    ConsumeAnnotationToken();
+    SourceLocation CCLoc = ConsumeToken();
+    if (!SpliceIsInvalid)
+      Diag(SpliceLoc, diag::err_splice_as_nested_name_specifier_unsupported)
+          << SourceRange(SpliceLoc, CCLoc);
+    SS.SetInvalid(SourceRange(SpliceLoc, CCLoc));
+    HasScopeSpecifier = true;
+  }
+
   else if (!HasScopeSpecifier && Tok.is(tok::identifier) &&
            GetLookAheadToken(1).is(tok::ellipsis) &&
            GetLookAheadToken(2).is(tok::l_square) &&
@@ -3455,6 +3478,43 @@ ExprResult Parser::ParseRequiresExpression() {
 
           // We need to consume the typename to allow 'requires { typename a; }'
           SourceLocation TypenameKWLoc = ConsumeToken();
+
+          if (Tok.is(tok::l_splice))
+            ParseSpliceSpecifier();
+          if (Tok.is(tok::annot_splice)) {
+            // TODO(Reflection): add support for splice-specialization-specifier.
+            // For now, this function will detect if a splice is followed by a '<',
+            // and then issue diagnostics.
+            DiagnoseAndSkipSpliceTemplateArgs();
+
+            if (NextToken().is(tok::coloncolon)) {
+              // A splice as a nested-name-specifier is not supported yet. Let
+              // the scope specifier parser diagnose it, then skip the
+              // requirement.
+              TPA.Commit();
+              CXXScopeSpec SpliceSS;
+              ParseOptionalCXXScopeSpecifier(SpliceSS,
+                                                   /*ObjectType=*/nullptr,
+                                                   /*ObjectHasErrors=*/false,
+                                                   /*EnteringContext=*/false);
+              SkipUntil(tok::semi, tok::r_brace,
+                        SkipUntilFlags::StopBeforeMatch);
+              break;
+            }
+
+            if (NextToken().is(tok::semi)) {
+              TPA.Commit();
+              TypeResult T = ParseCXXSpliceAsType(TypenameKWLoc);
+              if (!T.isInvalid()) {
+                TypeSourceInfo *TSI = nullptr;
+                Actions.GetTypeFromParser(T.get(), &TSI);
+                if (TSI)
+                  Requirements.push_back(Actions.BuildTypeRequirement(TSI));
+              }
+              break;
+            }
+          }
+
           if (TryAnnotateOptionalCXXScopeToken()) {
             TPA.Commit();
             SkipUntil(tok::semi, tok::r_brace, SkipUntilFlags::StopBeforeMatch);

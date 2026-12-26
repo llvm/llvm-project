@@ -1024,6 +1024,16 @@ bool Parser::ConsumeAndStoreFunctionPrologue(CachedTokens &Toks) {
         return true;
       }
     }
+    if (Tok.is(tok::l_splice)) {
+      Toks.push_back(Tok);
+      SourceLocation OpenLoc = ConsumeToken();
+      if (!ConsumeAndStoreUntil(tok::r_splice, Toks,
+                                /*StopAtSemi=*/true)) {
+        Diag(Tok.getLocation(), diag::err_expected) << tok::r_splice;
+        Diag(OpenLoc, diag::note_matching) << tok::l_splice;
+        return true;
+      }
+    }
     do {
       // Walk over a component of a nested-name-specifier.
       if (Tok.is(tok::coloncolon)) {

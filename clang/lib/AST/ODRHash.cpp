@@ -1038,6 +1038,11 @@ public:
     VisitDecltypeType(T);
   }
 
+  void VisitSpliceType(const SpliceType *T) {
+    Hash.AddStmt(T->getSpliceSpecifier()->getOperand());
+    VisitType(T);
+  }
+
   void VisitDeducedType(const DeducedType *T) {
     AddQualType(T->getDeducedType());
     VisitType(T);

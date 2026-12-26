@@ -6463,6 +6463,10 @@ bool UnnamedLocalNoLinkageFinder::VisitPackExpansionType(
   return Visit(T->getPattern());
 }
 
+bool UnnamedLocalNoLinkageFinder::VisitSpliceType(const SpliceType *T) {
+  return Visit(T->getUnderlyingType());
+}
+
 bool UnnamedLocalNoLinkageFinder::VisitObjCObjectType(const ObjCObjectType *) {
   return false;
 }

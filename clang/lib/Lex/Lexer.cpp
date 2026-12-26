@@ -4106,6 +4106,28 @@ LexStart:
     break;
   case '[':
     Kind = tok::l_square;
+    if (!LangOpts.Reflection)
+      break;
+
+    Char = getCharAndSize(CurPtr, SizeTmp);
+    if (Char == ':') {
+      // C++26 [lex.pptoken]:
+      //  Otherwise, if the next three characters are [:: and the subsequent
+      //  character is not :, or if the next three characters are [:>, the [
+      //  is treated as a preprocessing token by itself and not as the first
+      //  character of the preprocessing token [:.
+      char After = getCharAndSize(CurPtr + SizeTmp, SizeTmp2);
+      if (LangOpts.Digraphs && After == '>')
+        break;
+      if (After == ':') {
+        unsigned SizeTmp3;
+        if (getCharAndSize(CurPtr + SizeTmp + SizeTmp2, SizeTmp3) != ':')
+          break;
+      }
+
+      CurPtr = ConsumeChar(CurPtr, SizeTmp, Result);
+      Kind = tok::l_splice;
+    }
     break;
   case ']':
     Kind = tok::r_square;
@@ -4428,6 +4450,9 @@ LexStart:
       CurPtr = ConsumeChar(CurPtr, SizeTmp, Result);
     } else if (Char == ':') {
       Kind = tok::coloncolon;
+      CurPtr = ConsumeChar(CurPtr, SizeTmp, Result);
+    } else if (LangOpts.Reflection && Char == ']') {
+      Kind = tok::r_splice;
       CurPtr = ConsumeChar(CurPtr, SizeTmp, Result);
     } else {
       Kind = tok::colon;

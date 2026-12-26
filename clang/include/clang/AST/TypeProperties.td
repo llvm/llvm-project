@@ -842,6 +842,19 @@ let Class = PackExpansionType in {
   }]>;
 }
 
+let Class = SpliceType in {
+  def : Property<"spliceSpecifier", SpliceSpecifier> {
+    let Read = [{ node->getSpliceSpecifier() }];
+  }
+  def : Property<"underlyingType", QualType> {
+    let Read = [{ node->getUnderlyingType() }];
+  }
+
+  def : Creator<[{
+    return ctx.getSpliceType(spliceSpecifier, underlyingType);
+  }]>;
+}
+
 let Class = SubstPackType in {
   def : Property<"replacementPack", TemplateArgument> {
     let Read = [{ node->getArgumentPack() }];

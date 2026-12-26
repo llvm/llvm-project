@@ -1870,6 +1870,11 @@ bool CursorVisitor::VisitPackExpansionTypeLoc(PackExpansionTypeLoc TL) {
   return Visit(TL.getPatternLoc());
 }
 
+bool CursorVisitor::VisitSpliceTypeLoc(SpliceTypeLoc TL) {
+  return Visit(
+      MakeCXCursor(TL.getSpliceSpecifier()->getOperand(), StmtParent, TU));
+}
+
 bool CursorVisitor::VisitDecltypeTypeLoc(DecltypeTypeLoc TL) {
   if (Expr *E = TL.getUnderlyingExpr())
     return Visit(MakeCXCursor(E, StmtParent, TU));

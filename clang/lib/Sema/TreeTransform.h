@@ -704,6 +704,13 @@ public:
                                   TemplateArgumentListInfo &Outputs,
                                   bool Uneval = false);
 
+  /// Transform the given splice-specifier.
+  ///
+  /// By default, transforms the operand in a constant-evaluated context and
+  /// rebuilds the splice-specifier if the operand changed. Subclasses may
+  /// override this function to provide alternate behavior.
+  SpliceResult TransformSpliceSpecifier(SpliceSpecifier *Splice);
+
   template <typename InputIterator>
   bool TransformConceptTemplateArguments(InputIterator First,
                                          InputIterator Last,
@@ -1141,6 +1148,12 @@ public:
   /// By default, performs semantic analysis when building the decltype type.
   /// Subclasses may override this routine to provide different behavior.
   QualType RebuildDecltypeType(Expr *Underlying, SourceLocation Loc);
+
+  /// Build a new C++26 splice type.
+  ///
+  /// By default, performs semantic analysis when building the splice type.
+  /// Subclasses may override this routine to provide different behavior.
+  QualType RebuildSpliceType(SpliceSpecifier *Splice);
 
   QualType RebuildPackIndexingType(QualType Pattern, Expr *IndexExpr,
                                    SourceLocation Loc, bool FullySubstituted,
@@ -7413,6 +7426,42 @@ TreeTransform<Derived>::TransformPackIndexingType(TypeLocBuilder &TLB,
   PackIndexingTypeLoc Loc = TLB.push<PackIndexingTypeLoc>(Out);
   Loc.setEllipsisLoc(TL.getEllipsisLoc());
   return Out;
+}
+
+template <typename Derived>
+SpliceResult
+TreeTransform<Derived>::TransformSpliceSpecifier(SpliceSpecifier *Splice) {
+  EnterExpressionEvaluationContext ConstantEvaluated(
+      SemaRef, Sema::ExpressionEvaluationContext::ConstantEvaluated);
+  ExprResult Operand = getDerived().TransformExpr(Splice->getOperand());
+  if (Operand.isInvalid())
+    return SpliceError();
+
+  if (!getDerived().AlwaysRebuild() && Operand.get() == Splice->getOperand())
+    return Splice;
+
+  return SemaRef.BuildSpliceSpecifier(Splice->getLSpliceLoc(), Operand.get(),
+                                      Splice->getRSpliceLoc());
+}
+
+template <typename Derived>
+QualType TreeTransform<Derived>::TransformSpliceType(TypeLocBuilder &TLB,
+                                                     SpliceTypeLoc TL) {
+  SpliceResult SR =
+      getDerived().TransformSpliceSpecifier(TL.getSpliceSpecifier());
+  if (SR.isInvalid())
+    return QualType();
+
+  QualType Result = TL.getType();
+  if (getDerived().AlwaysRebuild() || SR.get() != TL.getSpliceSpecifier()) {
+    Result = getDerived().RebuildSpliceType(SR.get());
+    if (Result.isNull())
+      return QualType();
+  }
+
+  SpliceTypeLoc NewTL = TLB.push<SpliceTypeLoc>(Result);
+  NewTL.setTypenameKWLoc(TL.getTypenameKWLoc());
+  return Result;
 }
 
 template<typename Derived>
@@ -18508,6 +18557,11 @@ QualType TreeTransform<Derived>::RebuildTypeOfType(QualType Underlying,
 template <typename Derived>
 QualType TreeTransform<Derived>::RebuildDecltypeType(Expr *E, SourceLocation) {
   return SemaRef.BuildDecltypeType(E);
+}
+
+template <typename Derived>
+QualType TreeTransform<Derived>::RebuildSpliceType(SpliceSpecifier *Splice) {
+  return SemaRef.BuildSpliceType(Splice);
 }
 
 template <typename Derived>

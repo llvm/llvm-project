@@ -37,6 +37,7 @@
 #include "clang/AST/OpenACCClause.h"
 #include "clang/AST/OpenMPClause.h"
 #include "clang/AST/RawCommentList.h"
+#include "clang/AST/SpliceSpecifier.h"
 #include "clang/AST/TemplateBase.h"
 #include "clang/AST/TemplateName.h"
 #include "clang/AST/Type.h"
@@ -7910,6 +7911,10 @@ void TypeLocReader::VisitDecltypeTypeLoc(DecltypeTypeLoc TL) {
   TL.setRParenLoc(readSourceLocation());
 }
 
+void TypeLocReader::VisitSpliceTypeLoc(SpliceTypeLoc TL) {
+  TL.setTypenameKWLoc(readSourceLocation());
+}
+
 void TypeLocReader::VisitPackIndexingTypeLoc(PackIndexingTypeLoc TL) {
   TL.setEllipsisLoc(readSourceLocation());
 }
@@ -7931,6 +7936,13 @@ ConceptReference *ASTRecordReader::readConceptReference() {
       getContext(), NNS, TemplateKWLoc, ConceptNameLoc, FoundDecl, NamedConcept,
       (readBool() ? readASTTemplateArgumentListInfo() : nullptr));
   return CR;
+}
+
+SpliceSpecifier *ASTRecordReader::readSpliceSpecifier() {
+  auto LSpliceLoc = readSourceLocation();
+  auto *Operand = readExpr();
+  auto RSpliceLoc = readSourceLocation();
+  return SpliceSpecifier::Create(getContext(), LSpliceLoc, Operand, RSpliceLoc);
 }
 
 void TypeLocReader::VisitAutoTypeLoc(AutoTypeLoc TL) {

@@ -1734,6 +1734,16 @@ def err_placeholder_expected_auto_or_decltype_auto : Error<
 let CategoryName = "Reflection Diagnostics" in {
 def err_cannot_reflect_operand : Error<
   "unknown or unimplemented reflectable entity">;
+def err_splice_as_nested_name_specifier_unsupported : Error<
+  "splice as nested-name-specifier is not yet supported">;
+def err_cannot_splice_as_expression : Error<
+  "unusable or unimplemented splice expression">;
+def err_splice_specialization_unsupported : Error<
+  "splice with a template argument list is not yet supported">;
+def err_splice_typename_missing : Error<
+  "missing 'typename' prior to splice-specifier outside a type-only context">;
+def err_unparenthesized_splice_template_arg : Error<
+  "unparenthesized splice expression cannot be used as a template argument">;
 }
 
 def warn_max_tokens : Warning<

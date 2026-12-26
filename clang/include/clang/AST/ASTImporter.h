@@ -394,6 +394,17 @@ class TypeSourceInfo;
       return FromD;
     }
 
+    /// Import the given splice specifier from the "from" context into the "to"
+    /// context.
+    ///
+    /// \returns The equivalent splice specifier in the "to" context, or the
+    /// import error.
+    llvm::Expected<SpliceSpecifier *> Import(SpliceSpecifier *FromSS);
+    llvm::Expected<const SpliceSpecifier *>
+    Import(const SpliceSpecifier *FromSS) {
+      return Import(const_cast<SpliceSpecifier *>(FromSS));
+    }
+
     /// Import the given declaration context from the "from"
     /// AST context into the "to" AST context.
     ///

@@ -2609,6 +2609,7 @@ bool CXXNameMangler::mangleUnresolvedTypeOrSimpleId(QualType Ty,
   case Type::TypeOf:
   case Type::Decltype:
   case Type::PackIndexing:
+  case Type::Splice:
   case Type::TemplateTypeParm:
   case Type::UnaryTransform:
   unresolvedType:
@@ -4558,6 +4559,20 @@ void CXXNameMangler::mangleType(const PackIndexingType *T) {
   Out << "Dy";
   mangleType(T->getPattern());
   mangleExpression(T->getIndexExpr());
+}
+
+void CXXNameMangler::mangleType(const SpliceType *T) {
+  // TODO(Reflection): Implement mangling for dependent splices.
+  // For now, its an open question on 
+  // https://github.com/itanium-cxx-abi/cxx-abi/issues/208
+  if (T->isDependentType()) {
+    DiagnosticsEngine &Diags = Context.getDiags();
+    Diags.Report(T->getSpliceSpecifier()->getBeginLoc(),
+                 diag::err_unsupported_itanium_mangling)
+        << UnsupportedItaniumManglingKind::DependentSpliceType;
+    return;
+  }
+  mangleType(T->getUnderlyingType());
 }
 
 void CXXNameMangler::mangleType(const ObjCInterfaceType *T) {

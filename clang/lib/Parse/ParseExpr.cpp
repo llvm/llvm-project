@@ -1236,6 +1236,43 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
     Res = ParseCXXReflectExpression();
     break;
   }
+  case tok::kw_template:
+    if (!NextToken().isOneOf(tok::l_splice, tok::annot_splice))
+      goto ExpectedExpression;
+    ConsumeToken(); // 'template'
+    if (Tok.is(tok::l_splice))
+      ParseSpliceSpecifier();
+
+    // TODO(Reflection): add support for splice-specialization-specifier.
+    // For now, this function will detect if a splice is followed by a '<',
+    // and then issue diagnostics.
+    DiagnoseAndSkipSpliceTemplateArgs();
+    [[fallthrough]];
+  case tok::l_splice:
+    if (Tok.is(tok::l_splice))
+      ParseSpliceSpecifier();
+    [[fallthrough]];
+  case tok::annot_splice: {
+    SourceLocation SpliceLoc = Tok.getLocation();
+    SourceLocation EndLoc = Tok.getAnnotationEndLoc();
+    if (getSpliceAnnotation(Tok).isInvalid()) {
+      ConsumeAnnotationToken();
+      return ExprError();
+    }
+
+    ConsumeAnnotationToken();
+
+    if (Tok.is(tok::coloncolon)) {
+      SourceLocation CCLoc = ConsumeToken();
+      Diag(SpliceLoc, diag::err_splice_as_nested_name_specifier_unsupported)
+          << SourceRange(SpliceLoc, CCLoc);
+      return ExprError();
+    }
+
+    Diag(SpliceLoc, diag::err_cannot_splice_as_expression)
+        << SourceRange(SpliceLoc, EndLoc);
+    return ExprError();
+  }
   case tok::ampamp: {      // unary-expression: '&&' identifier
     if (NotPrimaryExpression)
       *NotPrimaryExpression = true;

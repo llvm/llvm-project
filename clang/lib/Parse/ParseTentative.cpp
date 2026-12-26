@@ -1192,6 +1192,11 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
     return isCXXDeclarationSpecifier(ImplicitTypenameContext::Yes,
                                      BracedCastResult, InvalidAsDeclSpec);
 
+  case tok::l_splice:
+    ParseSpliceSpecifier();
+    return isCXXDeclarationSpecifier(AllowImplicitTypename, BracedCastResult,
+                                     InvalidAsDeclSpec);
+
   case tok::kw_auto: {
     if (NextToken().is(tok::l_brace))
       return TPResult::False;
@@ -1536,6 +1541,28 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
 
     [[fallthrough]];
 
+  case tok::annot_splice:
+    // TODO(Reflection): Add support for nested-name-specifier.
+    // If we have a splice annotation and it is followed by
+    // tok::coloncolon, then we have the form [:R:]::, which is
+    // not supported yet.
+    if (Tok.is(tok::annot_splice) && NextToken().is(tok::coloncolon)) {
+      if (TryAnnotateCXXScopeToken())
+        return TPResult::Error;
+      return isCXXDeclarationSpecifier(AllowImplicitTypename, BracedCastResult,
+                                       InvalidAsDeclSpec);
+    }
+
+    // C++26 [dcl.type.splice]: A splice-specifier not preceded by 'typename'
+    // is only interpreted as a splice-type-specifier within a type-only context.
+    if (Tok.is(tok::annot_splice) &&
+        AllowImplicitTypename == ImplicitTypenameContext::No) {
+      if (NextToken().is(tok::identifier))
+        return TPResult::True;
+      return TPResult::False;
+    }
+    [[fallthrough]];
+
   case tok::kw_char:
   case tok::kw_wchar_t:
   case tok::kw_char8_t:
@@ -1661,6 +1688,7 @@ bool Parser::isCXXDeclarationSpecifierAType() {
     // typename-specifier
   case tok::annot_decltype:
   case tok::annot_pack_indexing_type:
+  case tok::annot_splice:
   case tok::annot_template_id:
   case tok::annot_typename:
   case tok::kw_typeof:

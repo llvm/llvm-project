@@ -164,6 +164,13 @@ static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
   return true;
 }
 
+static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
+                                     const SpliceSpecifier *Splice1,
+                                     const SpliceSpecifier *Splice2) {
+  return IsStructurallyEquivalent(Context, Splice1->getOperand(),
+                                  Splice2->getOperand());
+}
+
 namespace {
 /// Encapsulates Stmt comparison logic.
 class StmtComparer {
@@ -1494,6 +1501,13 @@ bool ASTStructuralEquivalence::isEquivalent(
     if (!IsStructurallyEquivalent(Context,
                                   cast<PackExpansionType>(T1)->getPattern(),
                                   cast<PackExpansionType>(T2)->getPattern()))
+      return false;
+    break;
+
+  case Type::Splice:
+    if (!IsStructurallyEquivalent(Context,
+                                  cast<SpliceType>(T1)->getSpliceSpecifier(),
+                                  cast<SpliceType>(T2)->getSpliceSpecifier()))
       return false;
     break;
 

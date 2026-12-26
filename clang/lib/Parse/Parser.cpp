@@ -1934,7 +1934,7 @@ bool Parser::TryAnnotateTypeOrScopeToken(
                                        /*EnteringContext=*/false, nullptr,
                                        /*IsTypename*/ true))
       return true;
-    if (SS.isEmpty()) {
+    if (SS.isEmpty() && !Tok.is(tok::annot_splice)) {
       if (Tok.is(tok::identifier) || Tok.is(tok::annot_template_id) ||
           Tok.is(tok::annot_decltype)) {
         // Attempt to recover by skipping the invalid 'typename'
@@ -1991,6 +1991,17 @@ bool Parser::TryAnnotateTypeOrScopeToken(
                      TemplateId->Template, TemplateId->Name,
                      TemplateId->TemplateNameLoc, TemplateId->LAngleLoc,
                      TemplateArgsPtr, TemplateId->RAngleLoc);
+    } else if (Tok.is(tok::annot_splice)) {
+      // TODO(Reflection): add support for splice-specialization-specifier.
+      // For now, this function will detect if a splice is followed by a '<',
+      // and then issue diagnostics.
+      DiagnoseAndSkipSpliceTemplateArgs();
+      // The splice annotation is replaced below by an annot_typename that
+      // also covers the 'typename' keyword.
+      SpliceResult SR = getSpliceAnnotation(Tok);
+      Ty = SR.isInvalid()
+               ? TypeError()
+               : Actions.ActOnCXXSpliceTypeSpecifier(TypenameLoc, SR.get());
     } else {
       Diag(Tok, diag::err_expected_type_name_after_typename)
         << SS.getRange();

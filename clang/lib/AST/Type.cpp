@@ -4599,6 +4599,24 @@ void PackIndexingType::Profile(llvm::FoldingSetNodeID &ID,
   }
 }
 
+TypeDependence SpliceType::computeDependence(QualType UnderlyingTy,
+                                             SpliceSpecifier *Splice) {
+  TypeDependence Result = UnderlyingTy->getDependence();
+  if (Splice->getOperand()->containsUnexpandedParameterPack())
+    Result |= TypeDependence::UnexpandedPack;
+  return Result;
+}
+
+SpliceType::SpliceType(SpliceSpecifier *SpliceSpec, QualType UnderlyingTy,
+                       QualType Canon)
+    : Type(Splice, Canon, computeDependence(UnderlyingTy, SpliceSpec)),
+      SpliceSpec(SpliceSpec), UnderlyingTy(UnderlyingTy) {}
+
+void SpliceType::Profile(llvm::FoldingSetNodeID &ID, const ASTContext &Context,
+                         Expr *Operand) {
+  Operand->Profile(ID, Context, /*Canonical=*/true);
+}
+
 UnaryTransformType::UnaryTransformType(QualType BaseType,
                                        QualType UnderlyingType, UTTKind UKind,
                                        QualType CanonicalType)
@@ -5395,6 +5413,7 @@ bool Type::canHaveNullability(bool ResultIfUnknown) const {
   case Type::TypeOf:
   case Type::Decltype:
   case Type::PackIndexing:
+  case Type::Splice:
   case Type::UnaryTransform:
   case Type::TemplateTypeParm:
   case Type::SubstTemplateTypeParmPack:

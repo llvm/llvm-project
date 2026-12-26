@@ -15236,6 +15236,17 @@ public:
   ExprResult BuildCXXReflectExpr(SourceLocation OperatorLoc,
                                  TypeSourceInfo *TSI);
 
+  SpliceResult ActOnSpliceSpecifier(SourceLocation LSpliceLoc, Expr *Operand,
+                                    SourceLocation RSpliceLoc);
+
+  TypeResult ActOnCXXSpliceTypeSpecifier(SourceLocation TypenameKWLoc,
+                                         SpliceSpecifier *Splice);
+
+  SpliceResult BuildSpliceSpecifier(SourceLocation LSpliceLoc, Expr *Operand,
+                                    SourceLocation RSpliceLoc);
+
+  QualType BuildSpliceType(SpliceSpecifier *Splice);
+
   //
   //
   // -------------------------------------------------------------------------
