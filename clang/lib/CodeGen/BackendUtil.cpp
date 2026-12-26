@@ -144,8 +144,6 @@ class EmitAssemblyHelper {
   llvm::Module *TheModule;
   IntrusiveRefCntPtr<llvm::vfs::FileSystem> VFS;
 
-  std::unique_ptr<raw_pwrite_stream> OS;
-
   Triple TargetTriple;
 
   TargetIRAnalysis getTargetIRAnalysis() const {
@@ -1397,6 +1395,7 @@ runThinLTOBackend(CompilerInstance &CI, ModuleSummaryIndex *CombinedIndex,
   Conf.ProfileRemapping = std::move(ProfileRemapping);
   Conf.DebugPassManager = CGOpts.DebugPassManager;
   Conf.VerifyEach = CGOpts.VerifyEach;
+  Conf.DisableVerify = !CGOpts.VerifyModule;
   Conf.RemarksWithHotness = CGOpts.DiagnosticsWithHotness;
   Conf.RemarksFilename = CGOpts.OptRecordFile;
   Conf.RemarksPasses = CGOpts.OptRecordPasses;
@@ -1439,9 +1438,8 @@ runThinLTOBackend(CompilerInstance &CI, ModuleSummaryIndex *CombinedIndex,
           ModuleToDefinedGVSummaries[M->getModuleIdentifier()],
           /*ModuleMap=*/nullptr, Conf.CodeGenOnly, /*BitcodeLibFuncs=*/{},
           /*IRAddStream=*/nullptr, CGOpts.CmdArgs, FS)) {
-    handleAllErrors(std::move(E), [&](ErrorInfoBase &EIB) {
-      errs() << "Error running ThinLTO backend: " << EIB.message() << '\n';
-    });
+    Diags.Report(diag::err_fe_error_backend)
+        << "Error running ThinLTO backend: " + toString(std::move(E));
   }
 }
 

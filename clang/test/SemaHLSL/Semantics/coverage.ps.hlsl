@@ -1,8 +1,8 @@
 // RUN: %clang_cc1 -fnative-half-type -fnative-int16-type -triple dxil-pc-shadermodel6.3-library -finclude-default-header -x hlsl -verify -o - %s
 // RUN: %clang_cc1 -fnative-half-type -fnative-int16-type -triple spirv-pc-vulkan1.3-library -finclude-default-header -x hlsl -verify -o - %s
 
-// Type and index checks for SV_Coverage, a scalar 32-bit int or uint, both as
-// a pixel input and as a pixel output. These are independent of the shader
+// Type and index checks for SV_Coverage: scalar 32-bit int or uint as a pixel
+// input, and 32-bit uint as a pixel output. These are independent of the shader
 // stage and IO direction, which are covered by coverage.stages.hlsl.
 
 [shader("pixel")]
@@ -54,25 +54,32 @@ float4 bad_input_matrix(uint1x1 c : SV_Coverage) : SV_Target {
 
 [shader("pixel")]
 float bad_output_float(float4 p : SV_Position) : SV_Coverage {
-// expected-error@-1 {{semantic 'SV_Coverage' must be a scalar of 32 bit integer type (was 'float')}}
+// expected-error@-1 {{semantic 'SV_Coverage' must be a scalar of 32 bit unsigned integer type (was 'float')}}
   return p.x;
 }
 
 [shader("pixel")]
-int ok_output_signed(float4 p : SV_Position) : SV_Coverage {
+int bad_output_signed(float4 p : SV_Position) : SV_Coverage {
+// expected-error@-1 {{semantic 'SV_Coverage' must be a scalar of 32 bit unsigned integer type (was 'int')}}
+  return 0;
+}
+
+[shader("pixel")]
+uint16_t bad_output_u16(float4 p : SV_Position) : SV_Coverage {
+// expected-error@-1 {{semantic 'SV_Coverage' must be a scalar of 32 bit unsigned integer type (was 'uint16_t' (aka 'unsigned short'))}}
   return 0;
 }
 
 [shader("pixel")]
 uint2 bad_output_vector(float4 p : SV_Position) : SV_Coverage {
-// expected-error@-1 {{semantic 'SV_Coverage' must be a scalar of 32 bit integer type (was 'uint2' (aka 'vector<uint, 2>'))}}
+// expected-error@-1 {{semantic 'SV_Coverage' must be a scalar of 32 bit unsigned integer type (was 'uint2' (aka 'vector<uint, 2>'))}}
   return 0;
 }
 
 struct BadOutput {
   float4 Color : SV_Target;
   half Mask : SV_Coverage;
-// expected-error@-1 {{semantic 'SV_Coverage' must be a scalar of 32 bit integer type (was 'half')}}
+// expected-error@-1 {{semantic 'SV_Coverage' must be a scalar of 32 bit unsigned integer type (was 'half')}}
 };
 
 [shader("pixel")]

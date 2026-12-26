@@ -1451,3 +1451,24 @@ func.func @negative_memref_view_extract_aligned_pointer(%arg0: memref<?xi8>) -> 
   %1 = memref.extract_aligned_pointer_as_index %0: memref<f32> -> index
   return %1 : index
 }
+
+// -----
+
+// The alignment assumption is kept when a subview of an `assume_alignment`
+// result is expanded.
+
+//   CHECK-DAG: #[[$OFFSET_MAP:.*]] = affine_map<()[s0] -> (s0 * 8)>
+// CHECK-LABEL: func @extract_strided_metadata_of_subview_of_assume_alignment
+//  CHECK-SAME: (%[[ARG:.*]]: memref<64x8xf32>, %[[I:.*]]: index)
+//       CHECK: %[[ALIGNED:.*]] = memref.assume_alignment %[[ARG]], 32 : memref<64x8xf32>
+//       CHECK: %[[BASE:.*]], %[[OFFSET:.*]], %[[SIZES:.*]]:2, %[[STRIDES:.*]]:2 = memref.extract_strided_metadata %[[ALIGNED]] : memref<64x8xf32> -> memref<f32>, index, index, index, index, index
+//       CHECK: %[[NEW_OFFSET:.*]] = affine.apply #[[$OFFSET_MAP]]()[%[[I]]]
+//       CHECK: %[[VIEW:.*]] = memref.reinterpret_cast %[[BASE]] to offset: [%[[NEW_OFFSET]]], sizes: [4, 8], strides: [8, 1] : memref<f32> to memref<4x8xf32, strided<[8, 1], offset: ?>>
+//       CHECK: return %[[VIEW]] : memref<4x8xf32, strided<[8, 1], offset: ?>>
+func.func @extract_strided_metadata_of_subview_of_assume_alignment(
+    %arg0: memref<64x8xf32>, %i: index) -> memref<4x8xf32, strided<[8, 1], offset: ?>> {
+  %0 = memref.assume_alignment %arg0, 32 : memref<64x8xf32>
+  %1 = memref.subview %0[%i, 0] [4, 8] [1, 1]
+    : memref<64x8xf32> to memref<4x8xf32, strided<[8, 1], offset: ?>>
+  return %1 : memref<4x8xf32, strided<[8, 1], offset: ?>>
+}

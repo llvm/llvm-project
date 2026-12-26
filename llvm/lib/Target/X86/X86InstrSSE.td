@@ -5450,22 +5450,24 @@ let Constraints = "$src1 = $dst" in
 
 multiclass SS41I_insert32<bits<8> opc, string asm, bit Is2Addr = 1> {
   def rri : SS4AIi8<opc, MRMSrcReg, (outs VR128:$dst),
-      (ins VR128:$src1, GR32:$src2, u8imm:$src3),
+      (ins VR128:$src1, GR32:$src2, vecidximm:$src3),
       !if(Is2Addr,
         !strconcat(asm, "\t{$src3, $src2, $dst|$dst, $src2, $src3}"),
         !strconcat(asm,
                    "\t{$src3, $src2, $src1, $dst|$dst, $src1, $src2, $src3}")),
       [(set VR128:$dst,
-        (v4i32 (insertelt VR128:$src1, GR32:$src2, imm:$src3)))]>,
+        (v4i32 (insertelt VR128:$src1, GR32:$src2,
+                          (X86VecIdxVT imm:$src3))))]>,
       Sched<[WriteVecInsert, ReadDefault, ReadInt2Fpu]>;
   def rmi : SS4AIi8<opc, MRMSrcMem, (outs VR128:$dst),
-      (ins VR128:$src1, i32mem:$src2, u8imm:$src3),
+      (ins VR128:$src1, i32mem:$src2, vecidximm:$src3),
       !if(Is2Addr,
         !strconcat(asm, "\t{$src3, $src2, $dst|$dst, $src2, $src3}"),
         !strconcat(asm,
                    "\t{$src3, $src2, $src1, $dst|$dst, $src1, $src2, $src3}")),
       [(set VR128:$dst,
-        (v4i32 (insertelt VR128:$src1, (loadi32 addr:$src2), imm:$src3)))]>,
+        (v4i32 (insertelt VR128:$src1, (loadi32 addr:$src2),
+                          (X86VecIdxVT imm:$src3))))]>,
                    Sched<[WriteVecInsert.Folded, WriteVecInsert.ReadAfterFold]>;
 }
 
@@ -5476,22 +5478,24 @@ let Constraints = "$src1 = $dst" in
 
 multiclass SS41I_insert64<bits<8> opc, string asm, bit Is2Addr = 1> {
   def rri : SS4AIi8<opc, MRMSrcReg, (outs VR128:$dst),
-      (ins VR128:$src1, GR64:$src2, u8imm:$src3),
+      (ins VR128:$src1, GR64:$src2, vecidximm:$src3),
       !if(Is2Addr,
         !strconcat(asm, "\t{$src3, $src2, $dst|$dst, $src2, $src3}"),
         !strconcat(asm,
                    "\t{$src3, $src2, $src1, $dst|$dst, $src1, $src2, $src3}")),
       [(set VR128:$dst,
-        (v2i64 (insertelt VR128:$src1, GR64:$src2, imm:$src3)))]>,
+        (v2i64 (insertelt VR128:$src1, GR64:$src2,
+                          (X86VecIdxVT imm:$src3))))]>,
       Sched<[WriteVecInsert, ReadDefault, ReadInt2Fpu]>;
   def rmi : SS4AIi8<opc, MRMSrcMem, (outs VR128:$dst),
-      (ins VR128:$src1, i64mem:$src2, u8imm:$src3),
+      (ins VR128:$src1, i64mem:$src2, vecidximm:$src3),
       !if(Is2Addr,
         !strconcat(asm, "\t{$src3, $src2, $dst|$dst, $src2, $src3}"),
         !strconcat(asm,
                    "\t{$src3, $src2, $src1, $dst|$dst, $src1, $src2, $src3}")),
       [(set VR128:$dst,
-        (v2i64 (insertelt VR128:$src1, (loadi64 addr:$src2), imm:$src3)))]>,
+        (v2i64 (insertelt VR128:$src1, (loadi64 addr:$src2),
+                          (X86VecIdxVT imm:$src3))))]>,
                    Sched<[WriteVecInsert.Folded, WriteVecInsert.ReadAfterFold]>;
 }
 
@@ -7174,6 +7178,8 @@ def : Pat<(v16i8 (X86insertqi VR128:$src,VR128:$src2, timm:$len, timm:$idx)),
           (INSERTQI VR128:$src,VR128:$src2, timm:$len, timm:$idx)>;
 def : Pat<(v8i16 (X86insertqi VR128:$src,VR128:$src2, timm:$len, timm:$idx)),
           (INSERTQI VR128:$src,VR128:$src2, timm:$len, timm:$idx)>;
+def : Pat<(v4i32 (X86insertqi VR128:$src,VR128:$src2, timm:$len, timm:$idx)),
+          (INSERTQI VR128:$src,VR128:$src2, timm:$len, timm:$idx)>;
 
 // Non-temporal (unaligned) scalar stores.
 let AddedComplexity = 400 in { // Prefer non-temporal versions
@@ -7851,6 +7857,16 @@ let Predicates = [HasAVX2, NoVLX_Or_NoBWI] in {
             (VPBROADCASTWrr (COPY_TO_REGCLASS FR16:$src, VR128))>;
   def : Pat<(v16f16 (X86VBroadcast (f16 FR16:$src))),
             (VPBROADCASTWYrr (COPY_TO_REGCLASS FR16:$src, VR128))>;
+
+  def : Pat<(v8bf16 (X86VBroadcastld16 addr:$src)),
+            (VPBROADCASTWrm addr:$src)>;
+  def : Pat<(v16bf16 (X86VBroadcastld16 addr:$src)),
+            (VPBROADCASTWYrm addr:$src)>;
+
+  def : Pat<(v8bf16 (X86VBroadcast (v8bf16 VR128:$src))),
+            (VPBROADCASTWrr VR128:$src)>;
+  def : Pat<(v16bf16 (X86VBroadcast (v8bf16 VR128:$src))),
+            (VPBROADCASTWYrr VR128:$src)>;
 }
 let Predicates = [HasAVX2, NoVLX] in {
   def : Pat<(v4i32 (X86VBroadcast GR32:$src)),

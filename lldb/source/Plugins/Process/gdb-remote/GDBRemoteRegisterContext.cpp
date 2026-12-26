@@ -146,9 +146,11 @@ bool GDBRemoteRegisterContext::PrivateSetRegisterValue(
   InvalidateIfNeeded(false);
 
   const size_t reg_byte_size = reg_info->byte_size;
-  memcpy(const_cast<uint8_t *>(
-             m_reg_data.PeekData(reg_info->byte_offset, reg_byte_size)),
-         data.data(), std::min(data.size(), reg_byte_size));
+  uint8_t *dst = const_cast<uint8_t *>(
+      m_reg_data.PeekData(reg_info->byte_offset, reg_byte_size));
+  if (!dst)
+    return false;
+  memcpy(dst, data.data(), std::min(data.size(), reg_byte_size));
   bool success = data.size() >= reg_byte_size;
   if (success) {
     SetRegisterIsValid(reg);
@@ -372,10 +374,13 @@ bool GDBRemoteRegisterContext::SetPrimordialRegister(
   // Invalidate just this register
   SetRegisterIsUnfetched(reg);
 
-  return gdb_comm.WriteRegister(
-      m_thread.GetProtocolID(), reg_info->kinds[eRegisterKindProcessPlugin],
-      {m_reg_data.PeekData(reg_info->byte_offset, reg_info->byte_size),
-       reg_info->byte_size});
+  const uint8_t *src =
+      m_reg_data.PeekData(reg_info->byte_offset, reg_info->byte_size);
+  if (!src)
+    return false;
+  return gdb_comm.WriteRegister(m_thread.GetProtocolID(),
+                                reg_info->kinds[eRegisterKindProcessPlugin],
+                                {src, reg_info->byte_size});
 }
 
 bool GDBRemoteRegisterContext::WriteRegisterBytes(const RegisterInfo *reg_info,
@@ -770,6 +775,9 @@ bool GDBRemoteRegisterContext::WriteAllRegisterValues(
                                   strcmp(reg_info->name, "fpcr") == 0)) {
           continue;
         }
+        if (uint64_t(reg_info->byte_offset) + reg_info->byte_size >
+            data_sp->GetByteSize())
+          continue;
 
         SetRegisterIsUnfetched(reg_info);
         if (gdb_comm.WriteRegister(m_thread.GetProtocolID(),

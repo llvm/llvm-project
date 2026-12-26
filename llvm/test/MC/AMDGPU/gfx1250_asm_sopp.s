@@ -34,10 +34,6 @@ s_wait_xcnt 0xf
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): s_wait_xcnt
 // GFX1250: s_wait_xcnt 0xf                         ; encoding: [0x0f,0x00,0xc5,0xbf]
 
-s_setprio_inc_wg 100
-// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): s_setprio_inc_wg
-// GFX1250: s_setprio_inc_wg 0x64                   ; encoding: [0x64,0x00,0xbe,0xbf]
-
 s_set_vgpr_msb 10
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): s_set_vgpr_msb
 // GFX1250: s_set_vgpr_msb 10                       ; encoding: [0x0a,0x00,0x86,0xbf]

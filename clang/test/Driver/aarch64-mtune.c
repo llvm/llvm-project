@@ -12,6 +12,9 @@
 // RUN: %clang -### -c --target=aarch64 %s -mtune=neoverse-n1 2>&1 | FileCheck %s --check-prefixes=GENERIC-CPU,NEOVERSE-N1
 // NEOVERSE-N1: "-tune-cpu" "neoverse-n1"
 
+// RUN: %clang -### -c --target=aarch64 %s -mtune=neoverse-n4 2>&1 | FileCheck %s --check-prefixes=GENERIC-CPU,NEOVERSE-N4
+// NEOVERSE-N4: "-tune-cpu" "neoverse-n4"
+
 // RUN: %clang -### -c --target=aarch64 %s -mtune=c2-pro 2>&1 | FileCheck %s --check-prefixes=GENERIC-CPU,C2-PRO
 // C2-PRO: "-tune-cpu" "c2-pro"
 

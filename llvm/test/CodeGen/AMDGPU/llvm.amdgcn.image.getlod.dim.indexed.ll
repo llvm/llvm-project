@@ -25,10 +25,12 @@ define amdgpu_ps <4 x float> @getlod_1d_nonuniform(i32 %rsrc, <4 x i32> inreg %s
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s4, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s4
-; GFX13-NEXT:    image_get_lod v[0:3], v5, rsrcidx(v4), s[0:3] dmask:0xf dim:SQ_RSRC_IMG_1D
+; GFX13-NEXT:    image_get_lod v[2:5], v1, rsrcidx(v0), s[0:3] dmask:0xf dim:SQ_RSRC_IMG_1D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v2 :: v_dual_mov_b32 v1, v3
+; GFX13-NEXT:    v_dual_mov_b32 v2, v4 :: v_dual_mov_b32 v3, v5
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %r = call <4 x float> @llvm.amdgcn.image.getlod.1d.v4f32.f32(i32 15, float %s, i32 %rsrc, <4 x i32> %samp, i1 0, i32 0, i32 0)

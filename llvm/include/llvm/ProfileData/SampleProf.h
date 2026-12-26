@@ -155,6 +155,7 @@ enum SecType {
   SecCSNameTable = 6,
   // Function offset table used by the composite profile representation.
   SecCompositeFuncOffsetTable = 7,
+  SecDataAccessProfile = 8,
   // marker for the first type of profile.
   SecFuncProfileFirst = 32,
   SecLBRProfile = SecFuncProfileFirst,
@@ -180,6 +181,8 @@ static inline std::string getSecName(SecType Type) {
     return "CSNameTableSection";
   case SecCompositeFuncOffsetTable:
     return "CompositeFuncOffsetTableSection";
+  case SecDataAccessProfile:
+    return "DataAccessProfileSection";
   case SecLBRProfile:
     return "LBRProfileSection";
   case SecCompositeProfile:
@@ -1437,6 +1440,29 @@ public:
       SampleProfileReaderItaniumRemapper *Remapper = nullptr,
       const HashKeyMap<DenseMap, FunctionId, FunctionId>
           *FuncNameToProfNameMap = nullptr) const LLVM_LIFETIME_BOUND;
+
+  /// A call site in the caller and the inlinee named by the debug location.
+  /// Keep the original name: findFunctionSamplesAt handles canonicalization
+  /// and remapping for nested lookup.
+  struct InlineCallSite {
+    LineLocation Location;
+    StringRef CalleeName;
+
+    /// Frame must have an inlined-at location in its caller.
+    LLVM_ABI explicit InlineCallSite(const DILocation &Frame);
+  };
+
+  /// Collect inline frames, innermost first, excluding the enclosing function.
+  LLVM_ABI static SmallVector<const DILocation *, 10>
+  getInlineFrames(const DILocation *DIL);
+
+  /// Pop matching frames from the back of Frames. Return the last matched
+  /// profile; if Frames is not empty, its back is the first missing inlinee.
+  LLVM_ABI const FunctionSamples *findLastViableFunctionSamples(
+      SmallVectorImpl<const DILocation *> &Frames,
+      SampleProfileReaderItaniumRemapper *Remapper,
+      const HashKeyMap<DenseMap, FunctionId, FunctionId> *FuncNameToProfNameMap)
+      const LLVM_LIFETIME_BOUND;
 
   SampleContext &getContext() const LLVM_LIFETIME_BOUND { return Context; }
 

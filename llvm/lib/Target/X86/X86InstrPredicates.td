@@ -79,6 +79,8 @@ def HasAVX10_1   : Predicate<"Subtarget->hasAVX10_1()">;
 def HasAVX10_2   : Predicate<"Subtarget->hasAVX10_2()">;
 def NoAVX10_2    : Predicate<"!Subtarget->hasAVX10_2()">;
 def HasAVX10_V2_AUX : Predicate<"Subtarget->hasAVX10_V2_AUX()">;
+def HasAVX10_3   : Predicate<"Subtarget->hasAVX10_3()">;
+def HasAVX10VPMLDSABFLYDQ : Predicate<"Subtarget->hasAVX10VPMLDSABFLYDQ()">;
 def HasAVX512    : Predicate<"Subtarget->hasAVX512()">;
 def UseAVX       : Predicate<"Subtarget->hasAVX() && !Subtarget->hasAVX512()">;
 def UseAVX2      : Predicate<"Subtarget->hasAVX2() && !Subtarget->hasAVX512()">;
@@ -193,6 +195,8 @@ def HasAMXFP8    : Predicate<"Subtarget->hasAMXFP8()">;
 def HasAMXMOVRS  : Predicate<"Subtarget->hasAMXMOVRS()">;
 def HasAMXAVX512 : Predicate<"Subtarget->hasAMXAVX512()">;
 def HasACEV1     : Predicate<"Subtarget->hasACEV1()">;
+def HasACE_OP_FP16 : Predicate<"Subtarget->hasACE_OP_FP16()">;
+def HasACE_OP_FP32 : Predicate<"Subtarget->hasACE_OP_FP32()">;
 def HasAMXTILE_Or_ACEV1 : Predicate<"Subtarget->hasAMXTILE() || Subtarget->hasACEV1()">;
 def HasAMXAVX512_Or_ACEV1 : Predicate<"(Subtarget->hasAMXAVX512() && Subtarget->hasAVX10_2()) || Subtarget->hasACEV1()">;
 def HasUINTR     : Predicate<"Subtarget->hasUINTR()">;
@@ -275,3 +279,7 @@ def NotUseIndirectThunkCalls : Predicate<"!Subtarget->useIndirectThunkCalls()">;
 defvar X86_32 = DefaultMode;
 def X86_64 : HwMode<[In64BitMode, NotX32Mode]>;
 def X86_64_X32 : HwMode<[IsX32Mode]>;
+
+// Type of the vector element index matching getVectorIdxWidth.
+def X86VecIdxVT : ValueTypeByHwMode<[X86_32, X86_64, X86_64_X32],
+                                    [i32,    i64,    i32]>;

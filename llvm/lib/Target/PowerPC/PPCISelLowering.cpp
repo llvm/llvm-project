@@ -1396,6 +1396,8 @@ PPCTargetLowering::PPCTargetLowering(const PPCTargetMachine &TM,
     setBooleanVectorContents(ZeroOrNegativeOneBooleanContent);
   }
 
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
+
   if (shouldInlineQuadwordAtomics())
     setMaxAtomicSizeInBitsSupported(128);
   else if (isPPC64)
@@ -11618,10 +11620,10 @@ SDValue PPCTargetLowering::LowerINTRINSIC_VOID(SDValue Op,
     unsigned Opcode = Subtarget.isPPC64() ? PPC::CFENCE8 : PPC::CFENCE;
     return SDValue(
         DAG.getMachineNode(
-            Opcode, DL, MVT::Other,
+            Opcode, DL, MVT::i32, MVT::Other,
             DAG.getNode(ISD::ANY_EXTEND, DL, Subtarget.getScalarIntVT(), Val),
             Op.getOperand(0)),
-        0);
+        1);
   }
   case Intrinsic::ppc_disassemble_dmr: {
     assert(ArgStart == 1 &&
@@ -18823,7 +18825,9 @@ void PPCTargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
 }
 
 Align PPCTargetLowering::getPrefLoopAlignment(
-    MachineLoop *ML, const MachineBasicBlock *BlockToAlign) const {
+    const MachineFunction &MF, MachineLoop *ML,
+    const MachineBasicBlock *BlockToAlign) const {
+  const Align PrefAlign = TargetLowering::getPrefLoopAlignment(MF, ML);
   switch (Subtarget.getCPUDirective()) {
   default: break;
   case PPC::DIR_970:
@@ -18847,7 +18851,7 @@ Align PPCTargetLowering::getPrefLoopAlignment(
       // Actual alignment of the loop will depend on the hotness check and other
       // logic in alignBlocks.
       if (ML->getLoopDepth() > 1 && ML->getSubLoops().empty())
-        return Align(32);
+        return std::max(PrefAlign, Align(32));
     }
 
     const PPCInstrInfo *TII = Subtarget.getInstrInfo();
@@ -18863,13 +18867,13 @@ Align PPCTargetLowering::getPrefLoopAlignment(
       }
 
     if (LoopSize > 16 && LoopSize <= 32)
-      return Align(32);
+      return std::max(PrefAlign, Align(32));
 
     break;
   }
   }
 
-  return TargetLowering::getPrefLoopAlignment(ML);
+  return PrefAlign;
 }
 
 /// getConstraintType - Given a constraint, return the type of
@@ -21277,4 +21281,19 @@ SDValue PPCTargetLowering::LowerVecSplatSmallFP(SDValue Op, SelectionDAG &DAG,
         DAG.getConstant(Intrinsic::ppc_vsx_xvcvsxwdp, dl, MVT::i32), IntSplat);
 
   return DAG.getNode(PPCISD::XVCVSXWSP, dl, MVT::v4f32, IntSplat);
+}
+
+bool PPCTargetLowering::shouldReduceLoadWidth(
+    SDNode *Load, ISD::LoadExtType ExtTy, EVT NewVT,
+    std::optional<unsigned> ByteOffset) const {
+
+  // Avoid reducing a GOT indirect access.
+  SDValue BasePtr = cast<LoadSDNode>(Load)->getBasePtr();
+  if (BasePtr.getOpcode() == PPCISD::MAT_PCREL_ADDR)
+    if (const auto *GA = dyn_cast<GlobalAddressSDNode>(BasePtr.getOperand(0)))
+      if (PPCInstrInfo::hasGOTFlag(GA->getTargetFlags()))
+        return false;
+
+  return TargetLoweringBase::shouldReduceLoadWidth(Load, ExtTy, NewVT,
+                                                   ByteOffset);
 }

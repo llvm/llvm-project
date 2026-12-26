@@ -3233,7 +3233,7 @@ multiclass operation_subvector_mask_lowering<RegisterClass subRC, ValueType subV
   def : Pat<(subVT (extract_subvector (VT RC:$src), (iPTR 0))),
             (subVT (COPY_TO_REGCLASS RC:$src, subRC))>;
 
-  def : Pat<(VT (insert_subvector undef, subRC:$src, (iPTR 0))),
+  def : Pat<(VT (insert_subvector undef_or_freeze_undef, subRC:$src, (iPTR 0))),
             (VT (COPY_TO_REGCLASS subRC:$src, RC))>;
 }
 defm : operation_subvector_mask_lowering<VK1,  v1i1,  VK2,  v2i1>;
@@ -11195,9 +11195,9 @@ multiclass avx512_valign_common<string OpcodeStr, X86SchedWriteWidths sched,
   }
 }
 
-defm VALIGND: avx512_valign_common<"valignd", SchedWriteShuffle,
+defm VALIGND: avx512_valign_common<"valignd", SchedWriteShuffle256,
                                    avx512vl_i32_info>, EVEX_CD8<32, CD8VF>;
-defm VALIGNQ: avx512_valign_common<"valignq", SchedWriteShuffle,
+defm VALIGNQ: avx512_valign_common<"valignq", SchedWriteShuffle256,
                                    avx512vl_i64_info>, EVEX_CD8<64, CD8VF>,
                                    REX_W;
 
@@ -11647,13 +11647,15 @@ defm VPEXTRQZ : avx512_extract_elt_dq<"vpextrq", v2i64x_info, GR64>, REX_W;
 
 multiclass avx512_insert_elt_m<bits<8> opc, string OpcodeStr, SDNode OpNode,
                                             X86VectorVTInfo _, PatFrag LdFrag,
-                                            SDPatternOperator immoperator> {
+                                            SDPatternOperator immoperator,
+                                            Operand ImmOp = u8imm> {
   let mayLoad = 1 in
   def rmi : AVX512Ii8<opc, MRMSrcMem, (outs _.RC:$dst),
-      (ins _.RC:$src1,  _.ScalarMemOp:$src2, u8imm:$src3),
+      (ins _.RC:$src1, _.ScalarMemOp:$src2, ImmOp:$src3),
       OpcodeStr#"\t{$src3, $src2, $src1, $dst|$dst, $src1, $src2, $src3}",
       [(set _.RC:$dst,
-          (_.VT (OpNode _.RC:$src1, (LdFrag addr:$src2), immoperator:$src3)))]>,
+          (_.VT (OpNode _.RC:$src1, (LdFrag addr:$src2),
+                        (ImmOp.Type immoperator:$src3))))]>,
       EVEX, VVVV, EVEX_CD8<_.EltSize, CD8VT1>, Sched<[WriteVecInsert.Folded, WriteVecInsert.ReadAfterFold]>;
 }
 
@@ -11675,14 +11677,15 @@ multiclass avx512_insert_elt_dq<bits<8> opc, string OpcodeStr,
                                          X86VectorVTInfo _, RegisterClass GRC> {
   let Predicates = [HasDQI] in {
     def rri : AVX512Ii8<opc, MRMSrcReg, (outs _.RC:$dst),
-        (ins _.RC:$src1, GRC:$src2, u8imm:$src3),
+        (ins _.RC:$src1, GRC:$src2, vecidximm:$src3),
         OpcodeStr#"\t{$src3, $src2, $src1, $dst|$dst, $src1, $src2, $src3}",
         [(set _.RC:$dst,
-            (_.VT (insertelt _.RC:$src1, GRC:$src2, imm:$src3)))]>,
+            (_.VT (insertelt _.RC:$src1, GRC:$src2,
+                             (X86VecIdxVT imm:$src3))))]>,
         EVEX, VVVV, TA, PD, Sched<[WriteVecInsert]>;
 
     defm NAME : avx512_insert_elt_m<opc, OpcodeStr, insertelt, _,
-                                    _.ScalarLdFrag, imm>, TA, PD;
+                                    _.ScalarLdFrag, imm, vecidximm>, TA, PD;
   }
 }
 
@@ -12740,6 +12743,44 @@ defm VPDPWSSD   : VNNI_common<0x52, "vpdpwssd", X86Vpdpwssd, SchedWriteVecIMul, 
                               [HasVNNI, HasVLX], [HasVNNI]>, PD;
 defm VPDPWSSDS  : VNNI_common<0x53, "vpdpwssds", X86Vpdpwssds, SchedWriteVecIMul, 1,
                               [HasVNNI, HasVLX], [HasVNNI]>, PD;
+
+multiclass avx512_ternary_lowering<string InstrStr, SDNode OpNode,
+                                   AVX512VLVectorVTInfo _, Predicate prd> {
+  let Predicates = [prd, NoVLX] in {
+    def : Pat<(_.info256.VT (OpNode (_.info256.VT _.info256.RC:$acc),
+                                    _.info256.RC:$src1,
+                                    _.info256.RC:$src2)),
+              (EXTRACT_SUBREG
+                (!cast<Instruction>(InstrStr # "Zrr")
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info256.RC:$acc, _.info256.SubRegIdx),
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info256.RC:$src1, _.info256.SubRegIdx),
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info256.RC:$src2, _.info256.SubRegIdx)),
+              _.info256.SubRegIdx)>;
+
+    def : Pat<(_.info128.VT (OpNode (_.info128.VT _.info128.RC:$acc),
+                                    _.info128.RC:$src1,
+                                    _.info128.RC:$src2)),
+              (EXTRACT_SUBREG
+                (!cast<Instruction>(InstrStr # "Zrr")
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info128.RC:$acc, _.info128.SubRegIdx),
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info128.RC:$src1, _.info128.SubRegIdx),
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info128.RC:$src2, _.info128.SubRegIdx)),
+              _.info128.SubRegIdx)>;
+  }
+}
+
+// Use the 512-bit VPDPBUSD/VPDPBUSDS/VPDPWSSD/VPDPWSSDS forms to implement the
+// 128/256-bit ones in case NoVLX.
+defm : avx512_ternary_lowering<"VPDPBUSD", X86Vpdpbusd, avx512vl_i32_info, HasVNNI>;
+defm : avx512_ternary_lowering<"VPDPBUSDS", X86Vpdpbusds, avx512vl_i32_info, HasVNNI>;
+defm : avx512_ternary_lowering<"VPDPWSSD", X86Vpdpwssd, avx512vl_i32_info, HasVNNI>;
+defm : avx512_ternary_lowering<"VPDPWSSDS", X86Vpdpwssds, avx512vl_i32_info, HasVNNI>;
 
 // Patterns to match VPDPWSSD from existing instructions/intrinsics.
 let Predicates = [HasVNNI] in {

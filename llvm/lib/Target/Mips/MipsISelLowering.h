@@ -57,8 +57,6 @@ using TargetRegisterClass = MCRegisterClass;
   //===--------------------------------------------------------------------===//
 
   class MipsTargetLowering : public TargetLowering  {
-    bool isMicroMips;
-
   public:
     explicit MipsTargetLowering(const MipsTargetMachine &TM,
                                 const MipsSubtarget &STI);
@@ -359,6 +357,7 @@ using TargetRegisterClass = MCRegisterClass;
                             TargetLowering::CallLoweringInfo &CLI) const;
 
     // Lower Operand specifics
+    SDValue lowerR5900FPCmp(SDValue Op, SelectionDAG &DAG) const;
     SDValue lowerBRCOND(SDValue Op, SelectionDAG &DAG) const;
     SDValue lowerConstantPool(SDValue Op, SelectionDAG &DAG) const;
     SDValue lowerGlobalAddress(SDValue Op, SelectionDAG &DAG) const;

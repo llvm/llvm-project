@@ -558,17 +558,19 @@ End:
 declare void @dummy(ptr, i32)
 declare void @dummy2(i32, i32)
 
+@const_global = constant [2 x i32] zeroinitializer
+
 ; Make sure we remove the non-nullness on constant paramater.
 ;
 ;CHECK-LABEL: @caller2
 ;CHECK-LABEL: Top1.split:
-;CHECK: call i32 @callee(ptr inttoptr (i64 4643 to ptr)
+;CHECK: call i32 @callee(ptr @const_global
 define void @caller2(i32 %c, ptr %a_elt, ptr %b_elt) {
 entry:
   br label %Top0
 
 Top0:
-  %tobool1 = icmp eq ptr %a_elt, inttoptr (i64 4643 to  ptr)
+  %tobool1 = icmp eq ptr %a_elt, @const_global
   br i1 %tobool1, label %Top1, label %NextCond
 
 Top1:

@@ -97,7 +97,7 @@ TypeAndOrName MicrosoftABIRuntime::GetTypeInfo(
   if (!any_found)
     return TypeAndOrName(); // Type is not dynamic.
 
-  type_info.SetName(class_name);
+  type_info.SetName(class_name.GetString());
   if (type_sp) {
     LLDB_LOG(log,
              "static-type = '{0}' has dynamic type: uid={1:x}, type-name='{2}'",
@@ -140,8 +140,7 @@ std::optional<int64_t> MicrosoftABIRuntime::GetOffsetToTop(
   }
   if (!type.GetCompleteType()) {
     LLDB_LOG(log, "{0:x16}: {1} is not a complete type",
-             in_value.GetPointerValue().address,
-             type.GetTypeName().GetCString());
+             in_value.GetPointerValue().address, type.GetTypeName());
     return std::nullopt;
   }
 

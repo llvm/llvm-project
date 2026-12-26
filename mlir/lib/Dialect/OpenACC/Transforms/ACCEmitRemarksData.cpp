@@ -16,15 +16,12 @@
 #include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
+#include "mlir/Interfaces/FunctionInterfaces.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCEMITREMARKSDATA
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-emit-remarks-data"
 
@@ -235,7 +232,7 @@ public:
   }
 
   void runOnOperation() override {
-    func::FuncOp func = getOperation();
+    FunctionOpInterface func = getOperation();
 
     auto cachedAnalysis = getCachedParentAnalysis<acc::OpenACCSupport>();
     acc::OpenACCSupport &accSupport = cachedAnalysis

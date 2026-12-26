@@ -61,6 +61,15 @@ using namespace llvm;
 // are not in the public header file...
 template class LLVM_EXPORT_TEMPLATE llvm::SymbolTableListTraits<BasicBlock>;
 
+void Function::renumberInstructions() {
+  validateInstructionNumbers();
+
+  NextInstNum = 0;
+  for (Instruction &I : instructions(*this))
+    I.Number = NextInstNum++;
+  ++InstNumEpoch;
+}
+
 void Function::renumberBlocks() {
   validateBlockNumbers();
 
@@ -78,6 +87,18 @@ void Function::validateBlockNumbers() const {
     assert(Num < NextBlockNum && "out of range block number");
     assert(!Numbers[Num] && "duplicate block numbers");
     Numbers.set(Num);
+  }
+#endif
+}
+
+void Function::validateInstructionNumbers() const {
+#ifndef NDEBUG
+  SmallVector<bool, 0> Numbers(NextInstNum);
+  for (const Instruction &I : instructions(*this)) {
+    unsigned Num = I.getNumber();
+    assert(Num < NextInstNum && "out of range instruction number");
+    assert(!Numbers[Num] && "duplicate instruction numbers");
+    Numbers[Num] = 1;
   }
 #endif
 }
@@ -111,14 +132,14 @@ void Argument::setParent(Function *parent) {
 }
 
 bool Argument::hasNonNullAttr(bool AllowUndefOrPoison) const {
-  if (!getType()->isPointerTy()) return false;
+  if (!getType()->isPtrOrPtrVectorTy())
+    return false;
   AttributeSet Attrs = getAttributes();
   if (Attrs.hasAttribute(Attribute::NonNull) &&
       (AllowUndefOrPoison || Attrs.hasAttribute(Attribute::NoUndef)))
     return true;
-  else if (getDereferenceableBytes() > 0 &&
-           !NullPointerIsDefined(getParent(),
-                                 getType()->getPointerAddressSpace()))
+  if (getType()->isPointerTy() && getDereferenceableBytes() > 0 &&
+      !NullPointerIsDefined(getParent(), getType()->getPointerAddressSpace()))
     return true;
   return false;
 }
@@ -936,7 +957,7 @@ void Function::updateAfterNameChange() {
 
 /// hasAddressTaken - returns true if there are any uses of this function
 /// other than direct calls or invokes to it. Optionally ignores callback
-/// uses, assume like pointer annotation calls, and references in llvm.used
+/// uses, uses in llvm.assume calls, and references in llvm.used
 /// and llvm.compiler.used variables.
 bool Function::hasAddressTaken(const User **PutOffender,
                                bool IgnoreCallbackUses,
@@ -955,11 +976,7 @@ bool Function::hasAddressTaken(const User **PutOffender,
     if (!Call) {
       if (IgnoreAssumeLikeCalls &&
           isa<BitCastOperator, AddrSpaceCastOperator>(FU) &&
-          all_of(FU->users(), [](const User *U) {
-            if (const auto *I = dyn_cast<IntrinsicInst>(U))
-              return I->isAssumeLikeIntrinsic();
-            return false;
-          })) {
+          all_of(FU->users(), IsaPred<AssumeInst>)) {
         continue;
       }
 
@@ -982,11 +999,8 @@ bool Function::hasAddressTaken(const User **PutOffender,
       return true;
     }
 
-    if (IgnoreAssumeLikeCalls) {
-      if (const auto *I = dyn_cast<IntrinsicInst>(Call))
-        if (I->isAssumeLikeIntrinsic())
-          continue;
-    }
+    if (IgnoreAssumeLikeCalls && isa<AssumeInst>(Call))
+      continue;
 
     if (!Call->isCallee(&U) || (!IgnoreCastedDirectCall &&
                                 Call->getFunctionType() != getFunctionType())) {

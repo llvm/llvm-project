@@ -149,6 +149,18 @@ def XeGPU_LaneShuffleModeAttr:
                     subgroup size.}];
 }
 
+//===----------------------------------------------------------------------===//
+// XeGPU Prefetch Placement Enums.
+//===----------------------------------------------------------------------===//
+def XeGPU_PrefetchPlacementNearLoad: I32EnumAttrCase<"NearLoad", 0, "near_load">;
+def XeGPU_PrefetchPlacementLoopStart: I32EnumAttrCase<"LoopStart", 1, "loop_start">;
+def XeGPU_PrefetchPlacement: I32EnumAttr<"PrefetchPlacement",
+      "Where xegpu-insert-prefetch places an in-loop prefetch.",
+      [XeGPU_PrefetchPlacementNearLoad, XeGPU_PrefetchPlacementLoopStart]> {
+  let genSpecializedAttr = 0;
+  let cppNamespace = "::mlir::xegpu";
+}
+
 def DistributeLayoutAttr: AttrInterface<"DistributeLayoutAttr"> {
   let cppNamespace = "::mlir::xegpu";
   let description = [{
@@ -189,15 +201,49 @@ def DistributeLayoutAttr: AttrInterface<"DistributeLayoutAttr"> {
     InterfaceMethod<"Get the effective LaneData of the layout attribute as integer array",
                     "SmallVector<int64_t>",
                     "getEffectiveLaneDataAsInt">,
-    InterfaceMethod<"Get the effective order of the layout attribute as integer array",
+    InterfaceMethod<[{Get the effective order of the layout attribute as integer array.
+                      For a SliceAttr this is the parent order with the sliced dims
+                      removed, which loses where the sliced dims sit in the order; see
+                      `getIdStrides`.}],
                     "SmallVector<int64_t>",
                     "getEffectiveOrderAsInt">,
+    InterfaceMethod<[{Get the stride of each dim in the linear id at `kind` level
+                      (Subgroup or Lane): the id is delinearized so that dim `d` gets
+                      coordinate `id / stride[d] % layout[d]`. For a SliceAttr these are
+                      the parent's strides on the kept dims, which, unlike the effective
+                      order, account for the sliced dims. Example:
+                      slice<lane_layout = [4, 2], dims = [1]> (default order) has stride
+                      [2], so lane `l` owns row `l / 2`, while lane_layout = [4] has
+                      stride [1]. Empty when there is no layout at `kind` level.}],
+                    "SmallVector<int64_t>",
+                    "getIdStrides",
+                    (ins "xegpu::LayoutKind": $kind)>,
     InterfaceMethod<"Derive a new layout by dropping sgLayout and sgData",
                     "xegpu::DistributeLayoutAttr",
                     "dropSgLayoutAndData">,
     InterfaceMethod<"Derive a new layout by dropping InstData",
                     "xegpu::DistributeLayoutAttr",
                     "dropInstData">,
+    InterfaceMethod<"Derive a new layout by dropping LaneLayout and LaneData",
+                    "xegpu::DistributeLayoutAttr",
+                    "dropLaneLayoutAndData">,
+    InterfaceMethod<[{Derive a new layout by replacing SgLayout and SgData, given
+                      per data dim. The sliced dims of a slice get 1.}],
+                    "xegpu::DistributeLayoutAttr",
+                    "setSgLayoutAndData",
+                    (ins "ArrayRef<int64_t>": $sgLayout,
+                          "ArrayRef<int64_t>": $sgData)>,
+    InterfaceMethod<[{Derive a new layout by replacing InstData, given per data dim.
+                      The sliced dims of a slice get 1.}],
+                    "xegpu::DistributeLayoutAttr",
+                    "setInstData",
+                    (ins "ArrayRef<int64_t>": $instData)>,
+    InterfaceMethod<[{Derive a new layout by replacing LaneLayout and LaneData, given
+                      per data dim. The sliced dims of a slice get 1.}],
+                    "xegpu::DistributeLayoutAttr",
+                    "setLaneLayoutAndData",
+                    (ins "ArrayRef<int64_t>": $laneLayout,
+                          "ArrayRef<int64_t>": $laneData)>,
     InterfaceMethod<"Derive a new layout with sg_data, inst_data and lane_data set to 1 for the specified unit dims",
                     "xegpu::DistributeLayoutAttr",
                     "setUnitDimData",
@@ -227,7 +273,9 @@ def DistributeLayoutAttr: AttrInterface<"DistributeLayoutAttr"> {
                     (ins "SmallVector<int64_t>": $dimGroup)>,
     InterfaceMethod<[{Derive a new layout by collapsing dimensions.
                       `dimGroup` specifies a group of adjacent dimensions that are collapsed into
-                       a single dimension in the derived layout.}],
+                       a single dimension in the derived layout. At each level, the group's
+                       distributed dims must be walked contiguously from the innermost to the
+                       outermost. Returns null otherwise.}],
                     "xegpu::DistributeLayoutAttr",
                     "collapseDims",
                     (ins "SmallVector<int64_t>": $dimGroup)>,
@@ -536,24 +584,9 @@ def XeGPU_LayoutAttr : XeGPUAttr<"Layout", "layout", [DistributeLayoutAttr]> {
       return 0;
     }
 
-    LayoutAttr dropSgLayoutAndData() const{
-      // avoid every field of the attribute is nullptr, which may lead to segment fault
-      if (!getInstData() && !getLaneLayout())
-        return nullptr;
-      // Only preserve order if lane_layout remains, since order requires
-      // sg_layout or lane_layout to be present.
-      auto order = getLaneLayout() ? getOrder() : nullptr;
-      return LayoutAttr::get(getContext(), nullptr, nullptr, getInstData(),
-                             getLaneLayout(), getLaneData(), order);
-    }
-
-    LayoutAttr dropInstData() const{
-      // avoid every field of the attribute is nullptr, which may lead to segment fault
-      if (!getSgLayout() && !getLaneLayout())
-        return nullptr;
-      return LayoutAttr::get(getContext(), getSgLayout(), getSgData(), nullptr,
-                             getLaneLayout(), getLaneData(), getOrder());
-    }
+    LayoutAttr dropSgLayoutAndData() const;
+    LayoutAttr dropInstData() const;
+    LayoutAttr dropLaneLayoutAndData() const;
 
     SmallVector<int64_t> getEffectiveSgLayoutAsInt() const {
       if (DenseI32ArrayAttr layout = getSgLayout())
@@ -607,6 +640,17 @@ def XeGPU_LayoutAttr : XeGPUAttr<"Layout", "layout", [DistributeLayoutAttr]> {
     // preserves its original value.
     DistributeLayoutAttr setDimData(int64_t dim, int64_t sgData, int64_t instData, int64_t laneData);
 
+    // Derive a new layout by replacing sg_layout and sg_data, given per data
+    // dim.
+    DistributeLayoutAttr setSgLayoutAndData(ArrayRef<int64_t> sgLayout, ArrayRef<int64_t> sgData);
+
+    // Derive a new layout by replacing inst_data, given per data dim.
+    DistributeLayoutAttr setInstData(ArrayRef<int64_t> instData);
+
+    // Derive a new layout by replacing lane_layout and lane_data, given per data
+    // dim.
+    DistributeLayoutAttr setLaneLayoutAndData(ArrayRef<int64_t> laneLayout, ArrayRef<int64_t> laneData);
+
     // Derive a new layout by removing dimensions.
     // `dimGroup` specifies a group of dimensions to be removed in the derived layout.
     DistributeLayoutAttr dropDims(SmallVector<int64_t> dimGroup);
@@ -645,6 +689,9 @@ def XeGPU_LayoutAttr : XeGPUAttr<"Layout", "layout", [DistributeLayoutAttr]> {
 
     /// Check if this is slice of some other layout.
     bool isSliceOf(const xegpu::DistributeLayoutAttr &other) { return false; }
+
+    /// Get the stride of each dim in the linear id at `kind` level.
+    SmallVector<int64_t> getIdStrides(xegpu::LayoutKind kind) const;
 
     /// Check if this layout is equal to another layout.
     bool isEqualTo(const xegpu::DistributeLayoutAttr &other);
@@ -707,6 +754,9 @@ def XeGPU_SliceAttr : XeGPUAttr<"Slice", "slice", [DistributeLayoutAttr]> {
       return getParent().getNumSubgroups();
     }
 
+    /// Note: returns the order of the flattened parent, whose rank is the
+    /// parent rank, not getRank(). Use getEffectiveOrderAsInt() for an order
+    /// over this layout's dims.
     DenseI32ArrayAttr getOrder() const {
       SliceAttr attr = flatten();
       auto parent = dyn_cast<LayoutAttr>(attr.getParent());
@@ -816,23 +866,9 @@ def XeGPU_SliceAttr : XeGPUAttr<"Slice", "slice", [DistributeLayoutAttr]> {
       return result;
     }
 
-    SliceAttr dropSgLayoutAndData() const{
-      SliceAttr attr = flatten();
-      auto parent = dyn_cast<LayoutAttr>(attr.getParent());
-      parent = parent.dropSgLayoutAndData();
-      if (!parent)
-        return nullptr;
-      return SliceAttr::get(getContext(), parent, attr.getDims());
-    }
-
-    SliceAttr dropInstData() const{
-      SliceAttr attr = flatten();
-      auto parent = dyn_cast<LayoutAttr>(attr.getParent());
-      parent = parent.dropInstData();
-      if (!parent)
-        return nullptr;
-      return SliceAttr::get(getContext(), parent, attr.getDims());
-    }
+    SliceAttr dropSgLayoutAndData() const;
+    SliceAttr dropInstData() const;
+    SliceAttr dropLaneLayoutAndData() const;
 
     //set the layout for the sepcified unit dims: sg_data, inst_data and lane_data to 1
     DistributeLayoutAttr setUnitDimData(SmallVector<int64_t> unitDims) const;
@@ -844,6 +880,17 @@ def XeGPU_SliceAttr : XeGPUAttr<"Slice", "slice", [DistributeLayoutAttr]> {
     // specified values for the given dimension. Passing -1 for any parameter
     // preserves its original value.
     DistributeLayoutAttr setDimData(int64_t dim, int64_t sgData, int64_t instData, int64_t laneData);
+
+    // Derive a new layout by replacing sg_layout and sg_data, given per data
+    // dim.
+    DistributeLayoutAttr setSgLayoutAndData(ArrayRef<int64_t> sgLayout, ArrayRef<int64_t> sgData);
+
+    // Derive a new layout by replacing inst_data, given per data dim.
+    DistributeLayoutAttr setInstData(ArrayRef<int64_t> instData);
+
+    // Derive a new layout by replacing lane_layout and lane_data, given per data
+    // dim.
+    DistributeLayoutAttr setLaneLayoutAndData(ArrayRef<int64_t> laneLayout, ArrayRef<int64_t> laneData);
 
     // Derive a new layout by removing dimensions.
     // `dimGroup` specifies a group of dimensions to be removed in the derived layout.
@@ -889,6 +936,10 @@ def XeGPU_SliceAttr : XeGPUAttr<"Slice", "slice", [DistributeLayoutAttr]> {
 
     /// Check if this is slice of some other layout.
     bool isSliceOf(const xegpu::DistributeLayoutAttr &other);
+
+    /// Get the stride of each dim in the linear id at `kind` level: the
+    /// parent's strides on the kept dims.
+    SmallVector<int64_t> getIdStrides(xegpu::LayoutKind kind) const;
 
     /// Check if this layout is equal to another layout.
     bool isEqualTo(const xegpu::DistributeLayoutAttr &other);
@@ -936,6 +987,48 @@ def XeGPU_RangeAttr : XeGPUAttr<"Range", "range"> {
   ];
 
   let assemblyFormat = "`<` `[`$start `,` $end `]` `>`";
+  let genVerifyDecl = 1;
+}
+
+def XeGPU_PrefetchPolicyAttr : XeGPUAttr<"PrefetchPolicy", "prefetch_policy"> {
+  let summary = [{Specifies how to prefetch the tiles read by loads in a loop}];
+  let description = [{
+    `PrefetchPolicyAttr` configures the `xegpu-insert-prefetch` pass. It is
+    attached as the discardable attribute `xegpu.prefetch` to an `scf.for`,
+    where it sets the defaults for the `xegpu.load_nd` ops in the loop body,
+    or to one of these loads, where it overrides the loop's fields. Fields
+    that a load does not set are inherited from the loop.
+
+    All parameters are optional:
+      - `distance`: how many iterations ahead to prefetch. 0 disables
+        prefetching. Defaults to 1.
+      - `placement`: where the in-loop prefetch goes. `near_load` (default)
+        places it right before its load, `loop_start` at the start of the
+        loop body.
+      - `layout`: the workgroup layout of the inserted prefetches,
+        independent of the load's layout. It may cover fewer subgroups than
+        execute the load, in which case only that many subgroups prefetch.
+        If `sg_data` covers the whole tile in a dimension where `sg_layout` is
+        above 1, those subgroups prefetch the same data. Only valid on a load.
+
+    Example:
+    ```mlir
+    scf.for %iv = %lb to %ub step %step {
+      %a = xegpu.load_nd %desc_a[0, %iv] : ...
+      %b = xegpu.load_nd %desc_b[0, %iv] {xegpu.prefetch =
+          #xegpu.prefetch_policy<distance = 3, layout = #xegpu.layout<
+              sg_layout = [8, 1], sg_data = [4, 32]>>} : ...
+    } {xegpu.prefetch = #xegpu.prefetch_policy<distance = 2, placement = loop_start>}
+    ```
+  }];
+
+  let parameters = (ins
+    OptionalParameter<"std::optional<int64_t>">:$distance,
+    OptionalParameter<"std::optional<PrefetchPlacement>">:$placement,
+    OptionalParameter<"LayoutAttr">:$layout
+  );
+
+  let assemblyFormat = "`<` struct(params) `>`";
   let genVerifyDecl = 1;
 }
 

@@ -63,6 +63,7 @@ def G_PINSR : X86GenericInstruction {
 
 def : GINodeEquiv<G_PINSR, X86pinsrb>;
 def : GINodeEquiv<G_PINSR, X86pinsrw>;
+def : GINodeEquiv<G_INSERT_VECTOR_ELT, insertelt>;
 
 class X86PackedShiftImm : X86GenericInstruction {
   let OutOperandList = (outs type0:$dst);

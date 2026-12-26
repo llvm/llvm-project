@@ -99,7 +99,6 @@ void CSKYTargetInfo::getTargetDefines(const LangOptions &Opts,
 bool CSKYTargetInfo::hasFeature(StringRef Feature) const {
   return llvm::StringSwitch<bool>(Feature)
       .Case("hard-float", HardFloat)
-      .Case("hard-float-abi", HardFloatABI)
       .Case("fpuv2_sf", FPUV2_SF)
       .Case("fpuv2_df", FPUV2_DF)
       .Case("fpuv3_sf", FPUV3_SF)
@@ -116,8 +115,6 @@ bool CSKYTargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
   for (const auto &Feature : Features) {
     if (Feature == "+hard-float")
       HardFloat = true;
-    if (Feature == "+hard-float-abi")
-      HardFloatABI = true;
     if (Feature == "+fpuv2_sf")
       FPUV2_SF = true;
     if (Feature == "+fpuv2_df")

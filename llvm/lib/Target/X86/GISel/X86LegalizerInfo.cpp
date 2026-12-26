@@ -40,12 +40,14 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   bool HasCMOV = Subtarget.canUseCMOV();
   bool HasSSE1 = Subtarget.hasSSE1();
   bool HasSSE2 = Subtarget.hasSSE2();
+  bool HasSSSE3 = Subtarget.hasSSSE3();
   bool HasSSE41 = Subtarget.hasSSE41();
   bool HasAVX = Subtarget.hasAVX();
   bool HasAVX2 = Subtarget.hasAVX2();
   bool HasAVX512 = Subtarget.hasAVX512();
   bool HasDQI = Subtarget.hasAVX512() && Subtarget.hasDQI();
   bool HasBWI = Subtarget.hasAVX512() && Subtarget.hasBWI();
+  bool HasCDI = Subtarget.hasCDI();
   bool UseX87 = !Subtarget.useSoftFloat() && Subtarget.hasX87();
   bool HasPOPCNT = Subtarget.hasPOPCNT();
   bool HasLZCNT = Subtarget.hasLZCNT();
@@ -208,6 +210,24 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .widenScalarToNextPow2(0, /*Min=*/32)
       .lower();
 
+  // integer absolute value
+  getActionDefinitionsBuilder(G_ABS)
+      .legalFor(HasSSSE3, {v16s8, v8s16, v4s32})
+      .legalFor(HasAVX2, {v32s8, v16s16, v8s32})
+      .legalFor(HasAVX512, {v2s64, v4s64, v16s32, v8s64})
+      .legalFor(HasBWI, {v64s8, v32s16})
+      .clampMinNumElements(0, s8, 16)
+      .clampMinNumElements(0, s16, 8)
+      .clampMinNumElements(0, s32, 4)
+      .clampMinNumElements(0, s64, 2)
+      .clampMaxNumElements(0, s8, HasBWI ? 64 : (HasAVX2 ? 32 : 16))
+      .clampMaxNumElements(0, s16, HasBWI ? 32 : (HasAVX2 ? 16 : 8))
+      .clampMaxNumElements(0, s32, HasAVX512 ? 16 : (HasAVX2 ? 8 : 4))
+      .clampMaxNumElements(0, s64, HasAVX512 ? 8 : (HasAVX2 ? 4 : 2))
+      .widenScalarToNextPow2(0, /*Min=*/8)
+      .scalarize(0)
+      .lower();
+
   // integer addition/subtraction
   getActionDefinitionsBuilder({G_ADD, G_SUB})
       .legalFor({s8, s16, s32})
@@ -267,6 +287,11 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   getActionDefinitionsBuilder({G_SMULH, G_UMULH})
       .legalFor({s8, s16, s32})
       .legalFor(Is64Bit, {s64})
+      .legalFor(HasSSE2, {v8s16})
+      .legalFor(HasAVX2, {v16s16})
+      .legalFor(HasBWI, {v32s16})
+      .clampMinNumElements(0, s16, 8)
+      .clampMaxNumElements(0, s16, HasBWI ? 32 : (HasAVX2 ? 16 : 8))
       .widenScalarToNextPow2(0, /*Min=*/32)
       .clampScalar(0, s8, sMaxScalar)
       .scalarize(0);
@@ -347,6 +372,12 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   getActionDefinitionsBuilder(G_CTLZ)
       .legalFor(HasLZCNT, {{s16, s16}, {s32, s32}})
       .legalFor(HasLZCNT && Is64Bit, {{s64, s64}})
+      .legalFor(HasCDI, {{v4s32, v4s32},
+                         {v8s32, v8s32},
+                         {v16s32, v16s32},
+                         {v2s64, v2s64},
+                         {v4s64, v4s64},
+                         {v8s64, v8s64}})
       .widenScalarToNextPow2(1, /*Min=*/16)
       .clampScalar(1, s16, sMaxScalar)
       .scalarSameSizeAs(0, 1);
@@ -649,6 +680,12 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .clampNumElements(0, v2s64, s64MaxVector)
       .moreElementsToNextPow2(0);
 
+  getActionDefinitionsBuilder(G_INSERT_VECTOR_ELT)
+      .customFor(HasSSE2, {v8s16})
+      .customFor(HasSSE41, {v16s8, v4s32})
+      .customFor(HasSSE41 && Is64Bit, {v2s64})
+      .unsupported();
+
   getActionDefinitionsBuilder({G_EXTRACT, G_INSERT})
       .legalIf([=](const LegalityQuery &Query) {
         unsigned SubIdx = Query.Opcode == G_EXTRACT ? 0 : 1;
@@ -727,6 +764,8 @@ bool X86LegalizerInfo::legalizeCustom(LegalizerHelper &Helper, MachineInstr &MI,
     return false;
   case TargetOpcode::G_BUILD_VECTOR:
     return legalizeBuildVector(MI, MRI, Helper);
+  case TargetOpcode::G_INSERT_VECTOR_ELT:
+    return legalizeInsertVectorElt(MI, MRI, Helper);
   case TargetOpcode::G_MUL:
     return legalizeMul(MI, MRI, Helper);
   case TargetOpcode::G_EXTRACT_VECTOR_ELT: {
@@ -894,6 +933,13 @@ bool X86LegalizerInfo::legalizeMul(MachineInstr &MI, MachineRegisterInfo &MRI,
   return true;
 }
 
+// PINSRB and PINSRW both take the low bits of a 32-bit GPR.
+static MachineInstrBuilder buildPinsr(MachineIRBuilder &B, const DstOp &Dst,
+                                      Register Vec, Register Scalar,
+                                      unsigned Lane) {
+  return B.buildInstr(X86::G_PINSR, {Dst}, {Vec, Scalar}).addImm(Lane);
+}
+
 // Build 128-bit chunks in registers, then concatenate them at native widths.
 static void buildByteVectorInRegisters(const GBuildVector &BuildVector,
                                        const X86Subtarget &Subtarget,
@@ -936,8 +982,7 @@ static void buildByteVectorInRegisters(const GBuildVector &BuildVector,
         }
       }
 
-      Chunk = B.buildInstr(X86::G_PINSR, {ChunkTy}, {Chunk, Value})
-                  .addImm(InsertBytes ? Lane : Lane / 2)
+      Chunk = buildPinsr(B, ChunkTy, Chunk, Value, InsertBytes ? Lane : Lane / 2)
                   .getReg(0);
     }
     if (!InsertBytes)
@@ -963,37 +1008,71 @@ bool X86LegalizerInfo::legalizeBuildVector(MachineInstr &MI,
   uint64_t DstTySize = DstTy.getScalarSizeInBits();
 
   SmallVector<Constant *, 4> CstIdxs;
+  SmallVector<unsigned, 4> VariableLanes;
+  SmallVector<unsigned, 4> DefinedLanes;
+  Type *EltTy = Type::getIntNTy(Ctx, DstTySize);
   for (unsigned i = 0; i < BuildVector.getNumSources(); ++i) {
     Register Source = BuildVector.getSourceReg(i);
 
-    auto ValueAndReg = getIConstantVRegValWithLookThrough(Source, MRI);
-    if (ValueAndReg) {
+    if (getOpcodeDef<GImplicitDef>(Source, MRI)) {
+      CstIdxs.emplace_back(PoisonValue::get(EltTy));
+      continue;
+    }
+
+    DefinedLanes.push_back(i);
+    if (auto ValueAndReg = getIConstantVRegValWithLookThrough(Source, MRI)) {
       CstIdxs.emplace_back(ConstantInt::get(Ctx, ValueAndReg->Value));
       continue;
     }
 
-    auto FPValueAndReg = getFConstantVRegValWithLookThrough(Source, MRI);
-    if (FPValueAndReg) {
+    if (auto FPValueAndReg = getFConstantVRegValWithLookThrough(Source, MRI)) {
       CstIdxs.emplace_back(ConstantFP::get(Ctx, FPValueAndReg->Value));
       continue;
     }
 
-    if (getOpcodeDef<GImplicitDef>(Source, MRI)) {
-      CstIdxs.emplace_back(UndefValue::get(Type::getIntNTy(Ctx, DstTySize)));
-      continue;
-    }
-    const unsigned NumLanes = BuildVector.getNumSources();
+    VariableLanes.push_back(i);
+    CstIdxs.emplace_back(PoisonValue::get(EltTy));
+  }
+
+  const LLT IdxTy = Subtarget.getTargetLowering()->getVectorIdxLLT(
+      MIRBuilder.getDataLayout());
+  // Constant builds can always use the constant-pool path. For a variable
+  // lane, only emit insertions that this target knows how to legalize.
+  if (!VariableLanes.empty() &&
+      !isLegalOrCustom(
+          {G_INSERT_VECTOR_ELT, {DstTy, DstTy.getElementType(), IdxTy}})) {
+    // SSE2 needs pairs of bytes packed into words. Wider byte vectors
+    // need multiple 128-bit chunks even when byte inserts are available.
+    unsigned NumLanes = BuildVector.getNumSources();
     if (DstTySize != 8 ||
         !((NumLanes == 16 && Subtarget.hasSSE2()) ||
           (NumLanes == 32 && Subtarget.hasAVX2()) ||
           (NumLanes == 64 && Subtarget.hasAVX512() && Subtarget.hasBWI())))
       return false;
-
     buildByteVectorInRegisters(BuildVector, Subtarget, MIRBuilder, MRI);
     MI.eraseFromParent();
     return true;
   }
 
+  auto InsertLane = [&](const DstOp &Result, Register Vec, unsigned Lane) {
+    auto Idx = MIRBuilder.buildConstant(IdxTy, Lane);
+    return MIRBuilder.buildInsertVectorElement(
+        Result, Vec, BuildVector.getSourceReg(Lane), Idx);
+  };
+
+  // Build the vector with insertions when there is no useful constant base.
+  if (VariableLanes.size() > 1 ||
+      (VariableLanes.size() == 1 && DefinedLanes.size() == 1)) {
+    Register Vec = MIRBuilder.buildUndef(DstTy).getReg(0);
+    for (unsigned Lane : ArrayRef<unsigned>(DefinedLanes).drop_back())
+      Vec = InsertLane(DstTy, Vec, Lane).getReg(0);
+    InsertLane(Dst, Vec, DefinedLanes.back());
+    MI.eraseFromParent();
+    return true;
+  }
+
+  // For a single variable element, load the constant part of the vector
+  // and replace the variable lane with one insertion.
   Constant *ConstVal = ConstantVector::get(CstIdxs);
 
   const DataLayout &DL = MIRBuilder.getDataLayout();
@@ -1006,7 +1085,33 @@ bool X86LegalizerInfo::legalizeBuildVector(MachineInstr &MI,
       MF.getMachineMemOperand(MachinePointerInfo::getConstantPool(MF),
                               MachineMemOperand::MOLoad, DstTy, Alignment);
 
-  MIRBuilder.buildLoad(Dst, Addr, *MMO);
+  Register ConstDst =
+      VariableLanes.empty() ? Dst : MRI.createGenericVirtualRegister(DstTy);
+  MIRBuilder.buildLoad(ConstDst, Addr, *MMO);
+  if (!VariableLanes.empty())
+    InsertLane(Dst, ConstDst, VariableLanes.front());
+  MI.eraseFromParent();
+  return true;
+}
+
+bool X86LegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
+                                               MachineRegisterInfo &MRI,
+                                               LegalizerHelper &Helper) const {
+  const auto &Insert = cast<GInsertVectorElement>(MI);
+  Register Dst = Insert.getReg(0);
+  LLT DstTy = MRI.getType(Dst);
+  auto Index = getIConstantVRegValWithLookThrough(Insert.getIndexReg(), MRI);
+  if (!Index || Index->Value.uge(DstTy.getNumElements()))
+    return false;
+
+  // Select dword and qword inserts using the shared insertelt patterns.
+  if (DstTy.getScalarSizeInBits() >= 32)
+    return true;
+
+  MachineIRBuilder &MIRBuilder = Helper.MIRBuilder;
+  auto Scalar = MIRBuilder.buildAnyExt(LLT::scalar(32), Insert.getElementReg());
+  buildPinsr(MIRBuilder, Dst, Insert.getVectorReg(), Scalar.getReg(0),
+             Index->Value.getZExtValue());
   MI.eraseFromParent();
   return true;
 }

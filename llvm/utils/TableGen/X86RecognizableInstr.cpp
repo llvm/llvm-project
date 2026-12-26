@@ -113,7 +113,8 @@ RecognizableInstrBase::RecognizableInstrBase(const CodeGenInstruction &insn) {
       byteFromRec(Rec, "explicitOpPrefixBits") == X86Local::ExplicitREX2;
 
   EncodeRC = HasEVEX_B &&
-             (Form == X86Local::MRMDestReg || Form == X86Local::MRMSrcReg);
+             (Form == X86Local::MRMDestReg || Form == X86Local::MRMSrcReg ||
+              Form == X86Local::MRMSrcReg4VOp3);
 }
 
 bool RecognizableInstrBase::shouldBeEmitted() const {
@@ -1037,6 +1038,7 @@ OperandType RecognizableInstr::typeFromString(StringRef Str, bool hasREX_W,
           .Case("i8imm", TYPE_IMM)
           .Case("u4imm", TYPE_UIMM8)
           .Case("u8imm", TYPE_UIMM8)
+          .Case("vecidximm", TYPE_UIMM8)
           .Case("i16u8imm", TYPE_UIMM8)
           .Case("i32u8imm", TYPE_UIMM8)
           .Case("i64u8imm", TYPE_UIMM8)
@@ -1174,6 +1176,7 @@ OperandEncoding RecognizableInstr::immediateEncodingFromString(StringRef Str,
           .Case("cflags", ENCODING_CF)
           .Case("u4imm", ENCODING_IB)
           .Case("u8imm", ENCODING_IB)
+          .Case("vecidximm", ENCODING_IB)
           .Case("i16u8imm", ENCODING_IB)
           .Case("i32u8imm", ENCODING_IB)
           .Case("i64u8imm", ENCODING_IB)
@@ -1435,6 +1438,7 @@ RecognizableInstr::relocationEncodingFromString(StringRef Str, uint8_t OpSize) {
           .Case("i64i8imm", ENCODING_IB)
           .Case("i8imm", ENCODING_IB)
           .Case("u8imm", ENCODING_IB)
+          .Case("vecidximm", ENCODING_IB)
           .Case("i16u8imm", ENCODING_IB)
           .Case("i32u8imm", ENCODING_IB)
           .Case("i64u8imm", ENCODING_IB)

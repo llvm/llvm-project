@@ -39,6 +39,10 @@ public:
 private:
   bool legalizeBuildVector(MachineInstr &MI, MachineRegisterInfo &MRI,
                            LegalizerHelper &Helper) const;
+
+  bool legalizeInsertVectorElt(MachineInstr &MI, MachineRegisterInfo &MRI,
+                               LegalizerHelper &Helper) const;
+
   bool legalizeMul(MachineInstr &MI, MachineRegisterInfo &MRI,
                    LegalizerHelper &Helper) const;
 

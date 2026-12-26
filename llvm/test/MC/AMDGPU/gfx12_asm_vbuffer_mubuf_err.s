@@ -103,6 +103,9 @@ buffer_atomic_xor_b64 v[5:6], v0, null, s3 idxen
 buffer_load_b128 v[5:8], v0, null, s3 offen offset:4095
 // NOGFX12: :[[@LINE-1]]:30: error: invalid operand for instruction
 
+buffer_load_b32 v1, v2, s[4:7], s1 nooffen
+// NOGFX12: :[[@LINE-1]]:36: error: invalid operand for instruction
+
 buffer_load_b32 v5, v0, null, s3 offen offset:4095
 // NOGFX12: :[[@LINE-1]]:25: error: invalid operand for instruction
 

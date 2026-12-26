@@ -19,7 +19,7 @@ using namespace lldb;
 using namespace lldb_private;
 
 BreakpointSite::BreakpointSite(const BreakpointLocationSP &constituent,
-                               lldb::addr_t addr, bool use_hardware)
+                               const ProcessAddress &addr, bool use_hardware)
     : StoppointSite(GetNextID(), addr, 0, use_hardware),
       m_type(eSoftware), // Process subclasses need to set this correctly using
                          // SetType()
@@ -77,8 +77,8 @@ void BreakpointSite::Dump(Stream *s) const {
 
   s->Printf("BreakpointSite %u: addr = 0x%8.8" PRIx64
             "  type = %s breakpoint  hit_count = %-4u",
-            GetID(), (uint64_t)m_addr, IsHardware() ? "hardware" : "software",
-            GetHitCount());
+            GetID(), (uint64_t)GetLoadAddress(),
+            IsHardware() ? "hardware" : "software", GetHitCount());
 }
 
 void BreakpointSite::GetDescription(Stream *s, lldb::DescriptionLevel level) {
@@ -199,31 +199,32 @@ bool BreakpointSite::IntersectsRange(lldb::addr_t addr, size_t size,
   if (m_byte_size == 0)
     return false;
 
-  const lldb::addr_t bp_end_addr = m_addr + m_byte_size;
+  const lldb::addr_t site_addr = GetLoadAddress();
+  const lldb::addr_t bp_end_addr = site_addr + m_byte_size;
   const lldb::addr_t end_addr = addr + size;
   // Is the breakpoint end address before the passed in start address?
   if (bp_end_addr <= addr)
     return false;
 
   // Is the breakpoint start address after passed in end address?
-  if (end_addr <= m_addr)
+  if (end_addr <= site_addr)
     return false;
 
   if (intersect_addr || intersect_size || opcode_offset) {
-    if (m_addr < addr) {
+    if (site_addr < addr) {
       if (intersect_addr)
         *intersect_addr = addr;
       if (intersect_size)
         *intersect_size =
             std::min<lldb::addr_t>(bp_end_addr, end_addr) - addr;
       if (opcode_offset)
-        *opcode_offset = addr - m_addr;
+        *opcode_offset = addr - site_addr;
     } else {
       if (intersect_addr)
-        *intersect_addr = m_addr;
+        *intersect_addr = site_addr;
       if (intersect_size)
         *intersect_size =
-            std::min<lldb::addr_t>(bp_end_addr, end_addr) - m_addr;
+            std::min<lldb::addr_t>(bp_end_addr, end_addr) - site_addr;
       if (opcode_offset)
         *opcode_offset = 0;
     }

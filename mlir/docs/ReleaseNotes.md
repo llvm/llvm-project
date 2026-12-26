@@ -10,6 +10,106 @@ specifically, it is a snapshot of the MLIR development at the time of the releas
 
 ## LLVM 24
 
+### TableGen positional substitutions
+
+MLIR TableGen reads positional substitution indices as decimal, including
+indices with leading zeroes. `$010` now selects index 10. If a template relied
+on the former octal interpretation, write `$8` to keep selecting index 8.
+
+`FmtContext::addSubst("_self", ...)` and `addSubst("_builder", ...)` now set
+the same bindings as `withSelf()` and `withBuilder()`, with the last
+registration winning. They were previously ignored when expanding `$_self` and
+`$_builder`. `FmtContext::getSubstFor("_self")` likewise returns that binding
+instead of nothing.
+
+Operation trait predicates with unavailable substitutions now fail during
+TableGen generation with a source diagnostic instead of leaving
+`<no-subst-found>` in generated C++. Out-of-tree `.td` files must provide the
+required bindings. In particular, use `$_op` to refer to the operation in a
+trait predicate, or `!subst` to replace `$_self` with the intended expression.
+
+When PDLL imports ODS attribute and type constraints, a predicate whose only
+unavailable substitution is `$_op` is skipped until referenced. Any other
+unavailable substitution, such as `$_builder`, now fails the include with a
+diagnostic instead of leaving `<no-subst-found>` in the imported constraint.
+
+### TableGen formatting API deprecations
+
+The following C++ APIs in `mlir::tblgen` are deprecated and remain temporarily
+available for compatibility. Out-of-tree TableGen generators should migrate
+to the checked formatting APIs:
+
+- The pointer-taking `tgfmt` and `tgfmtv` overloads in
+  `mlir/TableGen/Format.h`: pass a `FmtContext` reference instead of a pointer
+  and handle the returned `llvm::Expected<std::string>`. Use `FmtContext{}`
+  instead of `nullptr` for positional-only formatting. Formatting is eager;
+  successful results own their text, and invalid substitutions return an
+  error instead of embedding `<no-subst-found>` in generated C++.
+- `FmtReplacement`, `FmtObjectBase`, `FmtObject`, and `FmtStrVecObject`: use
+  the checked formatting functions and store the resulting owned string
+  instead of a lazy formatting object. Replace `.str()` and implicit string
+  conversions with explicit success/error handling.
+- `FmtContext::PHKind`, `getSubstFor(PHKind)`, and `getPlaceHolderKind`: use
+  `getSubstFor(StringRef)` with names such as `"_self"` or `"_builder"`, without
+  the leading `$`, instead of classifying names into placeholder kinds.
+- `buildErrorStreamingString` in `mlir/TableGen/CodeGenHelpers.h`: use
+  `buildErrorStreamingStringChecked` and handle its
+  `llvm::Expected<std::string>`, or use `buildErrorStreamingStringOrFatal` at a
+  generator boundary that terminates on invalid input.
+
+For example, replace `tgfmt("return $0;", nullptr, value).str()` with explicit
+error handling:
+
+```cpp
+auto result = tgfmt("return $0;", FmtContext{}, value);
+if (!result)
+  return result.takeError();
+return std::move(*result);
+```
+
+At a generator boundary that terminates on invalid input, `tgfmtOrFatal` and
+`tgfmtvOrFatal` accept a `FmtOrigin` to report source-aware diagnostics. See
+[Format templates in a generator](DefiningDialects/Operations.md#format-templates-in-a-generator)
+for guidance on choosing and using the checked APIs.
+
+### CMake generated-header dependencies
+
+Object libraries used to wait for their public link providers as whole
+targets. They now wait for generated headers published by the providers.
+On a clean parallel build, a header generated outside the owning library's
+`DEPENDS` can be missing when a consumer compiles. List the custom generator
+in the owner's `DEPENDS`. Custom targets are published by default. Set
+`LLVM_GENERATED_HEADER_TARGET` to `FALSE` for source-only generators.
+
+`mlir_target_link_libraries` no longer links `obj.<target>`, so compile
+definitions and options of its listed targets no longer reach the object
+library.
+
+Add compile-only links through `LINK_LIBS`. For raw `target_link_libraries`
+calls, wrap the link in `$<BUILD_LOCAL_INTERFACE:...>` to keep it out of
+exports. Libraries created by `llvm_add_library` also order generation for
+compile-only dependencies inherited through another target's link interface.
+
+The `add_mlir_dialect_library`, `add_mlir_conversion_library`,
+`add_mlir_extension_library`, and `add_mlir_translation_library` helpers no
+longer depend on `mlir-headers` by default. `add_mlir_library` and
+`add_mlir_example_library` no longer depend on `mlir-generic-headers` by
+default. This breaks downstream builds that relied on either implicit
+dependency. Clean parallel builds can fail with missing generated headers.
+
+To migrate, list each library's own generators in `DEPENDS` and link the
+libraries that own the other generated headers it uses. If a consumer needs
+another library's headers without linking its implementation, use
+`"$<COMPILE_ONLY:Lib>"` in `LINK_LIBS`. If a generator has no owning library,
+list it in the consumer's `DEPENDS`.
+
+Both aggregate targets remain available. When building against MLIR from
+source, downstream projects can temporarily restore the old ordering by
+adding `mlir-headers` or `mlir-generic-headers` to `DEPENDS`, as appropriate.
+See the [generated-header dependency guide][generated-header guide].
+
+[generated-header guide]: CMakeInfrastructure.md#generated-header-dependencies
+
 ### Context Locking Without Parallel Execution
 
 Clients that access an `MLIRContext` from their own threads can enable
@@ -42,6 +142,15 @@ this setting must migrate their declarative assembly formats to bind every
 inherent attribute and property directly or include `prop-dict`. Under the
 default rules, `attr-dict` contains only discardable attributes. See
 [the guide](DefiningDialects/_index.md/#strict-property-assembly-formats).
+
+### LLVM Dialect Pointer Captures
+
+The LLVM dialect now supports the full LLVM IR `captures(...)` parameter
+attribute. LLVM IR export still accepts the deprecated `llvm.nocapture` unit
+attribute. Replace it with `llvm.captures = #llvm.captures<none>`. C++ callers
+should replace the deprecated
+`LLVMDialect::getNoCaptureAttrName()` with `LLVMDialect::getCapturesAttrName()`
+and use `CapturesAttr::get(ctx, llvm::CaptureInfo::none())` as the value.
 
 ### GPU/AMDGPU Changes
 

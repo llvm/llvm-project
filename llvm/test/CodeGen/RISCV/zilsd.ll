@@ -58,8 +58,8 @@ define void @store(ptr %a, i64 %b) nounwind {
 define void @store_align4(ptr %a, i64 %b) nounwind {
 ; SLOW-LABEL: store_align4:
 ; SLOW:       # %bb.0:
-; SLOW-NEXT:    sw a2, 92(a0)
 ; SLOW-NEXT:    sw a1, 88(a0)
+; SLOW-NEXT:    sw a2, 92(a0)
 ; SLOW-NEXT:    ret
 ;
 ; FAST-LABEL: store_align4:
@@ -142,18 +142,18 @@ define void @store_unaligned(ptr %p, i64 %v) {
 ; SLOW:       # %bb.0:
 ; SLOW-NEXT:    srli a3, a2, 24
 ; SLOW-NEXT:    srli a4, a2, 16
+; SLOW-NEXT:    srli a5, a2, 8
+; SLOW-NEXT:    sb a2, 4(a0)
+; SLOW-NEXT:    sb a5, 5(a0)
 ; SLOW-NEXT:    sb a4, 6(a0)
 ; SLOW-NEXT:    sb a3, 7(a0)
-; SLOW-NEXT:    srli a3, a2, 8
-; SLOW-NEXT:    srli a4, a1, 16
-; SLOW-NEXT:    srli a5, a1, 24
-; SLOW-NEXT:    sb a4, 2(a0)
-; SLOW-NEXT:    sb a5, 3(a0)
-; SLOW-NEXT:    sb a2, 4(a0)
-; SLOW-NEXT:    sb a3, 5(a0)
-; SLOW-NEXT:    srli a2, a1, 8
+; SLOW-NEXT:    srli a2, a1, 24
+; SLOW-NEXT:    srli a3, a1, 16
+; SLOW-NEXT:    srli a4, a1, 8
 ; SLOW-NEXT:    sb a1, 0(a0)
-; SLOW-NEXT:    sb a2, 1(a0)
+; SLOW-NEXT:    sb a4, 1(a0)
+; SLOW-NEXT:    sb a3, 2(a0)
+; SLOW-NEXT:    sb a2, 3(a0)
 ; SLOW-NEXT:    ret
 ;
 ; FAST-LABEL: store_unaligned:
@@ -167,18 +167,18 @@ define void @store_unaligned(ptr %p, i64 %v) {
 ; 4BYTEALIGN:       # %bb.0:
 ; 4BYTEALIGN-NEXT:    srli a3, a2, 24
 ; 4BYTEALIGN-NEXT:    srli a4, a2, 16
+; 4BYTEALIGN-NEXT:    srli a5, a2, 8
+; 4BYTEALIGN-NEXT:    sb a2, 4(a0)
+; 4BYTEALIGN-NEXT:    sb a5, 5(a0)
 ; 4BYTEALIGN-NEXT:    sb a4, 6(a0)
 ; 4BYTEALIGN-NEXT:    sb a3, 7(a0)
-; 4BYTEALIGN-NEXT:    srli a3, a2, 8
-; 4BYTEALIGN-NEXT:    srli a4, a1, 16
-; 4BYTEALIGN-NEXT:    srli a5, a1, 24
-; 4BYTEALIGN-NEXT:    sb a4, 2(a0)
-; 4BYTEALIGN-NEXT:    sb a5, 3(a0)
-; 4BYTEALIGN-NEXT:    sb a2, 4(a0)
-; 4BYTEALIGN-NEXT:    sb a3, 5(a0)
-; 4BYTEALIGN-NEXT:    srli a2, a1, 8
+; 4BYTEALIGN-NEXT:    srli a2, a1, 24
+; 4BYTEALIGN-NEXT:    srli a3, a1, 16
+; 4BYTEALIGN-NEXT:    srli a4, a1, 8
 ; 4BYTEALIGN-NEXT:    sb a1, 0(a0)
-; 4BYTEALIGN-NEXT:    sb a2, 1(a0)
+; 4BYTEALIGN-NEXT:    sb a4, 1(a0)
+; 4BYTEALIGN-NEXT:    sb a3, 2(a0)
+; 4BYTEALIGN-NEXT:    sb a2, 3(a0)
 ; 4BYTEALIGN-NEXT:    ret
   store i64 %v, ptr %p, align 1
   ret void
@@ -298,9 +298,9 @@ define void @no_coalesce() #0 {
 ; CHECK-NEXT:  .LBB12_1: # %crash
 ; CHECK-NEXT:    # in Loop: Header=BB12_2 Depth=1
 ; CHECK-NEXT:    sd a0, 0(zero)
+; CHECK-NEXT:    sw a1, 0(zero)
 ; CHECK-NEXT:    sw a1, 4(zero)
 ; CHECK-NEXT:    sw a1, 8(zero)
-; CHECK-NEXT:    sw a1, 0(zero)
 ; CHECK-NEXT:  .LBB12_2: # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    bnez a1, .LBB12_1
@@ -324,5 +324,66 @@ crash:
   br label %loop
 
 exit:
+  ret void
+}
+
+; Two adjacent stores of the same value. RISCVPreAllocZilsdOpt pairs them into
+; PseudoSD_RV32_OPT, then the register coalescer gives both source operands the
+; same physical register. That is not an even/odd pair, so RISCVLoadStoreOpt
+; must split it back into two SWs with valid kill flags.
+; With 4-byte alignment the stores are only paired when +zilsd-word-align or
+; +unaligned-scalar-mem is enabled.
+; With 8-byte alignment they are always paired.
+define void @store_same_value_align4(ptr %p) nounwind {
+; SLOW-LABEL: store_same_value_align4:
+; SLOW:       # %bb.0: # %entry
+; SLOW-NEXT:    li a1, 1
+; SLOW-NEXT:    sw a1, 40(a0)
+; SLOW-NEXT:    sw a1, 44(a0)
+; SLOW-NEXT:    ret
+;
+; FAST-LABEL: store_same_value_align4:
+; FAST:       # %bb.0: # %entry
+; FAST-NEXT:    li a2, 1
+; FAST-NEXT:    sw a2, 40(a0)
+; FAST-NEXT:    sw a2, 44(a0)
+; FAST-NEXT:    ret
+;
+; 4BYTEALIGN-LABEL: store_same_value_align4:
+; 4BYTEALIGN:       # %bb.0: # %entry
+; 4BYTEALIGN-NEXT:    li a2, 1
+; 4BYTEALIGN-NEXT:    sw a2, 40(a0)
+; 4BYTEALIGN-NEXT:    sw a2, 44(a0)
+; 4BYTEALIGN-NEXT:    ret
+entry:
+  %a = add i32 0, 1
+  %b = add i32 0, 1
+  br label %next
+
+next:
+  %p0 = getelementptr i8, ptr %p, i32 40
+  store i32 %a, ptr %p0, align 4
+  %p1 = getelementptr i8, ptr %p, i32 44
+  store i32 %b, ptr %p1, align 4
+  ret void
+}
+
+define void @store_same_value_align8(ptr %p) nounwind {
+; CHECK-LABEL: store_same_value_align8:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    li a2, 1
+; CHECK-NEXT:    sw a2, 40(a0)
+; CHECK-NEXT:    sw a2, 44(a0)
+; CHECK-NEXT:    ret
+entry:
+  %a = add i32 0, 1
+  %b = add i32 0, 1
+  br label %next
+
+next:
+  %p0 = getelementptr i8, ptr %p, i32 40
+  store i32 %a, ptr %p0, align 8
+  %p1 = getelementptr i8, ptr %p, i32 44
+  store i32 %b, ptr %p1, align 4
   ret void
 }
