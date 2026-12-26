@@ -132,17 +132,16 @@ export class MLIRContext implements vscode.Disposable {
 
       // Otherwise, try to resolve each of the paths.
     } else {
-      for await (let database of databases) {
-        database = await this.resolvePath(database, '', workspaceFolder);
-      }
+      databases = await Promise.all(databases.map(
+          (database) => this.resolvePath(database, '', workspaceFolder)));
     }
 
+    databases = databases.filter(database => database !== '');
     configsToWatch.push(`${languageName}_compilation_databases`);
     pathsToWatch.push(...databases);
 
     // Setup the compilation databases as additional arguments to pass to the
     // server.
-    databases.filter(database => database !== '');
     additionalServerArgs.push(...databases.map(
         (database) => `--${languageName}-compilation-database=${database}`));
   }
@@ -335,6 +334,13 @@ export class MLIRContext implements vscode.Disposable {
    */
   async resolvePath(filePath: string, defaultPath: string,
                     workspaceFolder: vscode.WorkspaceFolder): Promise<string> {
+    // Expand `${workspaceFolder}` since VS Code doesn't substitute variables in
+    // extension settings automatically.
+    if (workspaceFolder) {
+      filePath = filePath.replace(/\$\{workspaceFolder\}/g,
+                                  workspaceFolder.uri.fsPath);
+    }
+
     const configPath = filePath;
 
     // If the path is already fully resolved, there is nothing to do.
