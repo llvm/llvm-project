@@ -487,6 +487,14 @@ static bool canHideTag(const NamedDecl *D) {
 
 /// Resolves the result kind of this lookup.
 void LookupResult::resolveKind() {
+  // Everything found by name lookup counts as a use of the module that owns
+  // it, for -Wunused-module-import. Lookups for an external redeclaration can
+  // also find declarations that are not visible; those don't count.
+  if (getSema().isTrackingModuleImportUses())
+    for (NamedDecl *D : Decls)
+      if (!isForExternalRedeclaration() || isVisible(getSema(), D))
+        getSema().noteDeclUseForModuleImports(D);
+
   unsigned N = Decls.size();
 
   // Fast case: no possible ambiguity.
