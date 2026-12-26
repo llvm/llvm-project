@@ -498,7 +498,7 @@ public:
                        InsertLocCache &Cache);
 
   /// Return DebugLoc of this UserValue.
-  const DebugLoc &getDebugLoc() { return dl; }
+  DebugLoc getDebugLoc() { return dl; }
 
   void print(raw_ostream &, const TargetRegisterInfo *);
 };
@@ -540,7 +540,7 @@ public:
   }
 
   /// Return DebugLoc of this UserLabel.
-  const DebugLoc &getDebugLoc() { return dl; }
+  DebugLoc getDebugLoc() { return dl; }
 
   void print(raw_ostream &, const TargetRegisterInfo *);
 };
