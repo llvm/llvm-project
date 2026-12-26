@@ -1590,7 +1590,8 @@ private:
       if (Line.MustBeDeclaration && Contexts.size() == 1 &&
           !Contexts.back().IsExpression && !Line.startsWith(TT_ObjCProperty) &&
           !Line.startsWith(tok::l_paren) &&
-          Tok->isNoneOf(TT_TypeDeclarationParen, TT_RequiresExpressionLParen)) {
+          Tok->isNoneOf(TT_TypeDeclarationParen, TT_RequiresExpressionLParen,
+                        TT_FunctionTypeLParen, TT_ObjCBlockLParen)) {
         if (!Prev ||
             (!Prev->isAttribute() &&
              Prev->isNoneOf(TT_RequiresClause, TT_LeadingJavaAnnotation,
