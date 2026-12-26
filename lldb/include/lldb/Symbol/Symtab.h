@@ -134,6 +134,10 @@ public:
             Mangled::NamePreference name_preference =
                 Mangled::ePreferDemangled) const;
   uint32_t GetIndexForSymbol(const Symbol *symbol) const;
+
+  /// Return the mutex that protects this symbol table.  Reserve(), Resize(),
+  /// AddSymbol() and SymbolAtIndex() don't lock it, so that a caller that adds
+  /// or looks at many symbols can lock it once around all of them.
   std::recursive_mutex &GetMutex() { return m_mutex; }
   Symbol *FindSymbolByID(lldb::user_id_t uid) const;
   Symbol *SymbolAtIndex(size_t idx);
