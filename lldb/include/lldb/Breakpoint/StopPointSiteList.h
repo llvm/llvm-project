@@ -221,8 +221,10 @@ public:
         lower->first >= Key(LLDB_DEFAULT_ADDRESS_SPACE_ID, upper_bound))
       return !bp_site_list.IsEmpty();
 
+    // upper_bound is not in the range, so stop at the first site at or after
+    // upper_bound.
     upper =
-        m_site_list.upper_bound({LLDB_DEFAULT_ADDRESS_SPACE_ID, upper_bound});
+        m_site_list.lower_bound({LLDB_DEFAULT_ADDRESS_SPACE_ID, upper_bound});
 
     for (pos = lower; pos != upper; pos++)
       if (pos->second->GetByteSize() != 0)
