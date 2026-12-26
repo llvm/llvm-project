@@ -105,8 +105,8 @@ v_dot2c_f32_f16_dpp v5, v255, v2 quad_perm:[0,1,2,3] row_mask:0x0 bank_mask:0x0
 v_dot2c_f32_f16_dpp v5, |v1|, v2 quad_perm:[0,1,2,3] row_mask:0x0 bank_mask:0x0
 // CHECK: v_dot2c_f32_f16_dpp v5, |v1|, v2 quad_perm:[0,1,2,3] row_mask:0x0 bank_mask:0x0 ; encoding: [0xfa,0x04,0x0a,0x6e,0x01,0xe4,0x20,0x00]
 
-v_dot2c_f32_f16_e64 v255, -|src_scc|, -1 clamp div:2
-// CHECK: v_dot2c_f32_f16_e64 v255, -|src_scc|, -1 clamp div:2 ; encoding: [0xff,0x81,0x37,0xd1,0xfd,0x82,0x01,0x38]
+v_dot2c_f32_f16_e64 v255, -|src_scc|, -1
+// CHECK: v_dot2c_f32_f16_e64 v255, -|src_scc|, -1 ; encoding: [0xff,0x01,0x37,0xd1,0xfd,0x82,0x01,0x20]
 
 v_dot2c_f32_f16_e64 v5, -1, flat_scratch_lo
 // CHECK: v_dot2c_f32_f16_e64 v5, -1, flat_scratch_lo ; encoding: [0x05,0x00,0x37,0xd1,0xc1,0xcc,0x00,0x00]
@@ -117,8 +117,8 @@ v_dot2c_f32_f16_e64 v5, 0.5, -|flat_scratch_hi|
 v_dot2c_f32_f16_e64 v5, s101, s101
 // CHECK: v_dot2c_f32_f16_e64 v5, s101, s101      ; encoding: [0x05,0x00,0x37,0xd1,0x65,0xca,0x00,0x00]
 
-v_dot2c_f32_f16_e64 v5, src_execz, 0.5 mul:4
-// CHECK: v_dot2c_f32_f16_e64 v5, src_execz, 0.5 mul:4 ; encoding: [0x05,0x00,0x37,0xd1,0xfc,0xe0,0x01,0x10]
+v_dot2c_f32_f16_e64 v5, src_execz, 0.5
+// CHECK: v_dot2c_f32_f16_e64 v5, src_execz, 0.5 ; encoding: [0x05,0x00,0x37,0xd1,0xfc,0xe0,0x01,0x00]
 
 v_dot2c_f32_f16_e64 v5, v1, src_scc
 // CHECK: v_dot2c_f32_f16_e64 v5, v1, src_scc     ; encoding: [0x05,0x00,0x37,0xd1,0x01,0xfb,0x01,0x00]
