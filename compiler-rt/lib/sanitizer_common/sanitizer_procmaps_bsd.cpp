@@ -37,7 +37,7 @@ void GetMemoryProfile(fill_profile_f cb, uptr *stats) {
   uptr Size = Len;
   InfoProc = (struct kinfo_proc *)MmapOrDie(Size, "GetMemoryProfile()");
   CHECK_EQ(
-      internal_sysctl(Mib, ARRAY_SIZE(Mib), nullptr, (uptr *)InfoProc, &Len, 0),
+      internal_sysctl(Mib, ARRAY_SIZE(Mib), (uptr*)InfoProc, &Len, nullptr, 0),
       0);
   cb(0, InfoProc->ki_rssize * GetPageSizeCached(), false, stats);
   UnmapOrDie(InfoProc, Size, true);
@@ -51,7 +51,7 @@ void GetMemoryProfile(fill_profile_f cb, uptr *stats) {
                      getpid(), (int)Size,  1};
   InfoProc = (struct kinfo_proc2 *)MmapOrDie(Size, "GetMemoryProfile()");
   CHECK_EQ(
-      internal_sysctl(Mib, ARRAY_SIZE(Mib), nullptr, (uptr *)InfoProc, &Len, 0),
+      internal_sysctl(Mib, ARRAY_SIZE(Mib), (uptr*)InfoProc, &Len, nullptr, 0),
       0);
   cb(0, InfoProc->p_vm_rssize * GetPageSizeCached(), false, stats);
   UnmapOrDie(InfoProc, Size, true);
