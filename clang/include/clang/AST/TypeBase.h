@@ -5176,24 +5176,6 @@ public:
     RISCVNew = 5,
   };
 
-  static const char *ToRISCVStateString(RISCVStateValue St) {
-    switch (St) {
-    case RISCVNone:
-      return "none";
-    case RISCVIn:
-      return "__riscv_in";
-    case RISCVOut:
-      return "__riscv_out";
-    case RISCVInOut:
-      return "__riscv_inout";
-    case RISCVPreserves:
-      return "__riscv_preserves";
-    case RISCVNew:
-      return "__riscv_new";
-    }
-    llvm_unreachable("Invalid RISC-V state value");
-  }
-
   static ArmStateValue getArmZAState(unsigned AttrBits) {
     return static_cast<ArmStateValue>((AttrBits & SME_ZAMask) >> SME_ZAShift);
   }
