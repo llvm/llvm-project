@@ -1,0 +1,79 @@
+# RUN: llc %s -mtriple=arm64-apple-macosx -run-pass=live-debug-values -o - \
+# RUN:   | FileCheck %s
+
+# The argument "p" arrives in $x0 and is described relative to its entry
+# value. Register pressure caused $x0 to be spilled to %stack.0. On one path
+# the stack slot is reused for another value, and both paths then merge in bb.2
+# where $x0 is reloaded from the slot. The reloaded value is therefore a PHI of
+# the stack slot, i.e. a value whose defining location is a spill slot and not
+# a register.
+#
+# The stack slot is then overwritten and $x0 is clobbered, so on entry to bb.3
+# the value is in no location and LiveDebugValues tries to recover "p" as an
+# entry value. As the expression is already a DW_OP_LLVM_entry_value, it used
+# the value's defining location as the entry value register. For a spill slot
+# that is not a register number, which produced an invalid DBG_VALUE. No entry
+# value location must be emitted in that case.
+
+# CHECK-LABEL: bb.2:
+# CHECK:       DBG_PHI $x0, 1
+# CHECK-NEXT:  DBG_INSTR_REF ![[VAR:[0-9]+]], !DIExpression(DW_OP_LLVM_arg, 0, DW_OP_LLVM_entry_value, 1), dbg-instr-ref(1, 0)
+# CHECK-NEXT:  DBG_VALUE_LIST ![[VAR]], !DIExpression(DW_OP_LLVM_arg, 0, DW_OP_LLVM_entry_value, 1), $x0
+# CHECK-NEXT:  $x0 = MOVZXi 1, 0
+# CHECK-LABEL: bb.3:
+# CHECK-NEXT:  RET_ReallyLR
+
+--- |
+  define void @foo(ptr %p, ptr %q, i1 %c) !dbg !3 {
+    ret void
+  }
+  !llvm.module.flags = !{!0}
+  !llvm.dbg.cu = !{!1}
+  !0 = !{i32 2, !"Debug Info Version", i32 3}
+  !1 = distinct !DICompileUnit(language: DW_LANG_C, file: !2, emissionKind: FullDebug)
+  !2 = !DIFile(filename: "t", directory: "")
+  !3 = distinct !DISubprogram(unit: !1, type: !4, spFlags: DISPFlagDefinition)
+  !4 = !DISubroutineType(types: !{})
+  !5 = !DILocalVariable(name: "p", arg: 1, scope: !3)
+  !6 = !DILocation(line: 0, scope: !3)
+...
+---
+name: foo
+tracksRegLiveness: true
+debugInstrRef: true
+liveins:
+  - { reg: '$x0' }
+  - { reg: '$x1' }
+  - { reg: '$w2' }
+frameInfo:
+  stackSize: 16
+  isCalleeSavedInfoValid: true
+machineFunctionInfo:
+  stackSizePPR: 0
+stack:
+  - { id: 0, type: spill-slot, offset: -8, size: 8, alignment: 8 }
+body: |
+  bb.0:
+    liveins: $x0, $x1, $w2
+
+    ; Spill the argument.
+    STRXui $x0, $sp, 1 :: (store (s64) into %stack.0)
+    CBZW $w2, %bb.2
+
+  bb.1:
+    liveins: $x1
+
+    ; The stack slot is reused for another value on this path.
+    STRXui $x1, $sp, 1 :: (store (s64) into %stack.0)
+
+  bb.2:
+    ; Reload the argument. Its value is a PHI of %stack.0.
+    $x0 = LDRXui $sp, 1 :: (load (s64) from %stack.0)
+    STRXui $xzr, $sp, 1 :: (store (s64) into %stack.0)
+    DBG_PHI $x0, 1
+    DBG_INSTR_REF !5, !DIExpression(DW_OP_LLVM_arg, 0, DW_OP_LLVM_entry_value, 1), dbg-instr-ref(1, 0), debug-location !6
+    $x0 = MOVZXi 1, 0, debug-location !6
+
+  bb.3:
+    RET_ReallyLR debug-location !6
+...
