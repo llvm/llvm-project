@@ -547,6 +547,8 @@ static bool isSignSensitiveOp(const MachineInstr &MI) {
   case TargetOpcode::G_SITOFP:
   case TargetOpcode::G_SMIN:
   case TargetOpcode::G_SMAX:
+  case TargetOpcode::G_ABS:
+  case TargetOpcode::G_SCMP:
     return true;
   case TargetOpcode::G_ICMP:
     return CmpInst::isSigned(
