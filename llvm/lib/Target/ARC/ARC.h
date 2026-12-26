@@ -42,8 +42,17 @@ public:
 
 FunctionPass *createARCExpandPseudosLegacyPass();
 FunctionPass *createARCOptAddrMode();
-FunctionPass *createARCBranchFinalizePass();
+
+class ARCBranchFinalizePass
+    : public RequiredPassInfoMixin<ARCBranchFinalizePass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createARCBranchFinalizeLegacyPass();
 void initializeARCAsmPrinterPass(PassRegistry &);
+void initializeARCBranchFinalizeLegacyPass(PassRegistry &);
 void initializeARCDAGToDAGISelLegacyPass(PassRegistry &);
 
 } // end namespace llvm

@@ -55,7 +55,7 @@ void ARCCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
 }
 
 void ARCCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add ARCBranchFinalizePass
+  addMachineFunctionPass(ARCBranchFinalizePass(), PMW);
 }
 
 void ARCCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {
