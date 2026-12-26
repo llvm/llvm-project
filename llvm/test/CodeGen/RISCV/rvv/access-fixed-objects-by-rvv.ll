@@ -80,11 +80,10 @@ define <vscale x 1 x i64> @probe_fixed_and_vector_objects(ptr %val, <vscale x 1 
 ; RV64IV-NEXT:    sd zero, 0(sp)
 ; RV64IV-NEXT:    ld a0, 520(sp)
 ; RV64IV-NEXT:    addi a1, sp, 528
-; RV64IV-NEXT:    vsetvli zero, a0, e64, m1, ta, ma
+; RV64IV-NEXT:    vsetvli zero, a0, e64, m1, tu, ma
 ; RV64IV-NEXT:    vle64.v v9, (a1)
 ; RV64IV-NEXT:    addi a0, sp, 8
 ; RV64IV-NEXT:    vle64.v v10, (a0)
-; RV64IV-NEXT:    vsetvli zero, zero, e64, m1, tu, ma
 ; RV64IV-NEXT:    vadd.vv v8, v10, v9
 ; RV64IV-NEXT:    csrr a0, vlenb
 ; RV64IV-NEXT:    add sp, sp, a0

@@ -313,6 +313,12 @@ DemandedFields getDemanded(const MachineInstr &MI, const RISCVSubtarget *ST) {
     Res.MaskPolicy = false;
   }
 
+  if (RISCVII::hasSEWOp(TSFlags) && RISCV::hasUndefinedPassthru(MI)) {
+    // An undefined passthru leaves tail elements unconstrained, so either
+    // tail policy is legal.
+    Res.TailPolicy = false;
+  }
+
   Res.AltFmt = RISCVII::getAltFmtType(MI.getDesc().TSFlags) !=
                RISCVII::AltFmtType::DontCare;
   Res.TWiden = RISCVII::hasTWidenOp(MI.getDesc().TSFlags) ||

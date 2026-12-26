@@ -181,9 +181,8 @@ define <vscale x 32 x i8> @test_vpaire_mask_i8m4(<vscale x 32 x i8> %passthru, <
 define <vscale x 64 x i8> @test_vpaire_i8m8(<vscale x 64 x i8> %passthru, <vscale x 64 x i8> %arg1, <vscale x 64 x i8> %arg2, iXLen %vl) nounwind {
 ; CHECK-LABEL: test_vpaire_i8m8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a1, e8, m8, ta, ma
+; CHECK-NEXT:    vsetvli zero, a1, e8, m8, tu, ma
 ; CHECK-NEXT:    vle8.v v24, (a0)
-; CHECK-NEXT:    vsetvli zero, zero, e8, m8, tu, ma
 ; CHECK-NEXT:    vpaire.vv v8, v16, v24
 ; CHECK-NEXT:    ret
   %a = call <vscale x 64 x i8> @llvm.riscv.vpaire(
@@ -358,9 +357,8 @@ define <vscale x 16 x i16> @test_vpaire_mask_i16m4(<vscale x 16 x i16> %passthru
 define <vscale x 32 x i16> @test_vpaire_i16m8(<vscale x 32 x i16> %passthru, <vscale x 32 x i16> %arg1, <vscale x 32 x i16> %arg2, iXLen %vl) nounwind {
 ; CHECK-LABEL: test_vpaire_i16m8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a1, e16, m8, ta, ma
+; CHECK-NEXT:    vsetvli zero, a1, e16, m8, tu, ma
 ; CHECK-NEXT:    vle16.v v24, (a0)
-; CHECK-NEXT:    vsetvli zero, zero, e16, m8, tu, ma
 ; CHECK-NEXT:    vpaire.vv v8, v16, v24
 ; CHECK-NEXT:    ret
   %a = call <vscale x 32 x i16> @llvm.riscv.vpaire(
@@ -506,9 +504,8 @@ define <vscale x 8 x i32> @test_vpaire_mask_i32m4(<vscale x 8 x i32> %passthru, 
 define <vscale x 16 x i32> @test_vpaire_i32m8(<vscale x 16 x i32> %passthru, <vscale x 16 x i32> %arg1, <vscale x 16 x i32> %arg2, iXLen %vl) nounwind {
 ; CHECK-LABEL: test_vpaire_i32m8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a1, e32, m8, ta, ma
+; CHECK-NEXT:    vsetvli zero, a1, e32, m8, tu, ma
 ; CHECK-NEXT:    vle32.v v24, (a0)
-; CHECK-NEXT:    vsetvli zero, zero, e32, m8, tu, ma
 ; CHECK-NEXT:    vpaire.vv v8, v16, v24
 ; CHECK-NEXT:    ret
   %a = call <vscale x 16 x i32> @llvm.riscv.vpaire(
@@ -625,9 +622,8 @@ define <vscale x 4 x i64> @test_vpaire_mask_i64m4(<vscale x 4 x i64> %passthru, 
 define <vscale x 8 x i64> @test_vpaire_i64m8(<vscale x 8 x i64> %passthru, <vscale x 8 x i64> %arg1, <vscale x 8 x i64> %arg2, iXLen %vl) nounwind {
 ; CHECK-LABEL: test_vpaire_i64m8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a1, e64, m8, ta, ma
+; CHECK-NEXT:    vsetvli zero, a1, e64, m8, tu, ma
 ; CHECK-NEXT:    vle64.v v24, (a0)
-; CHECK-NEXT:    vsetvli zero, zero, e64, m8, tu, ma
 ; CHECK-NEXT:    vpaire.vv v8, v16, v24
 ; CHECK-NEXT:    ret
   %a = call <vscale x 8 x i64> @llvm.riscv.vpaire(
@@ -810,9 +806,8 @@ define <vscale x 16 x half> @test_vpaire_mask_f16m4(<vscale x 16 x half> %passth
 define <vscale x 32 x half> @test_vpaire_f16m8(<vscale x 32 x half> %passthru, <vscale x 32 x half> %a1, <vscale x 32 x half> %a2, iXLen %vl) nounwind {
 ; CHECK-LABEL: test_vpaire_f16m8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a1, e16, m8, ta, ma
+; CHECK-NEXT:    vsetvli zero, a1, e16, m8, tu, ma
 ; CHECK-NEXT:    vle16.v v24, (a0)
-; CHECK-NEXT:    vsetvli zero, zero, e16, m8, tu, ma
 ; CHECK-NEXT:    vpaire.vv v8, v16, v24
 ; CHECK-NEXT:    ret
   %r = call <vscale x 32 x half> @llvm.riscv.vpaire(
@@ -994,9 +989,8 @@ define <vscale x 16 x bfloat> @test_vpaire_mask_bf16m4(<vscale x 16 x bfloat> %p
 define <vscale x 32 x bfloat> @test_vpaire_bf16m8(<vscale x 32 x bfloat> %passthru, <vscale x 32 x bfloat> %a1, <vscale x 32 x bfloat> %a2, iXLen %vl) nounwind {
 ; CHECK-LABEL: test_vpaire_bf16m8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a1, e16, m8, ta, ma
+; CHECK-NEXT:    vsetvli zero, a1, e16, m8, tu, ma
 ; CHECK-NEXT:    vle16.v v24, (a0)
-; CHECK-NEXT:    vsetvli zero, zero, e16, m8, tu, ma
 ; CHECK-NEXT:    vpaire.vv v8, v16, v24
 ; CHECK-NEXT:    ret
   %r = call <vscale x 32 x bfloat> @llvm.riscv.vpaire(
@@ -1148,9 +1142,8 @@ define <vscale x 8 x float> @test_vpaire_mask_f32m4(<vscale x 8 x float> %passth
 define <vscale x 16 x float> @test_vpaire_f32m8(<vscale x 16 x float> %passthru, <vscale x 16 x float> %a1, <vscale x 16 x float> %a2, iXLen %vl) nounwind {
 ; CHECK-LABEL: test_vpaire_f32m8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a1, e32, m8, ta, ma
+; CHECK-NEXT:    vsetvli zero, a1, e32, m8, tu, ma
 ; CHECK-NEXT:    vle32.v v24, (a0)
-; CHECK-NEXT:    vsetvli zero, zero, e32, m8, tu, ma
 ; CHECK-NEXT:    vpaire.vv v8, v16, v24
 ; CHECK-NEXT:    ret
   %r = call <vscale x 16 x float> @llvm.riscv.vpaire(
@@ -1272,9 +1265,8 @@ define <vscale x 4 x double> @test_vpaire_mask_f64m4(<vscale x 4 x double> %pass
 define <vscale x 8 x double> @test_vpaire_f64m8(<vscale x 8 x double> %passthru, <vscale x 8 x double> %a1, <vscale x 8 x double> %a2, iXLen %vl) nounwind {
 ; CHECK-LABEL: test_vpaire_f64m8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a1, e64, m8, ta, ma
+; CHECK-NEXT:    vsetvli zero, a1, e64, m8, tu, ma
 ; CHECK-NEXT:    vle64.v v24, (a0)
-; CHECK-NEXT:    vsetvli zero, zero, e64, m8, tu, ma
 ; CHECK-NEXT:    vpaire.vv v8, v16, v24
 ; CHECK-NEXT:    ret
   %r = call <vscale x 8 x double> @llvm.riscv.vpaire(

@@ -54,7 +54,7 @@ define <2 x b64> @test_bitinsert_v2f32(<2 x b64> %base, <2 x float> %val) {
 ;
 ; RV64-LABEL: test_bitinsert_v2f32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
+; RV64-NEXT:    vsetivli zero, 2, e64, m1, tu, ma
 ; RV64-NEXT:    vid.v v10
 ; RV64-NEXT:    li a0, -1
 ; RV64-NEXT:    vsll.vi v10, v10, 5
@@ -62,9 +62,7 @@ define <2 x b64> @test_bitinsert_v2f32(<2 x b64> %base, <2 x float> %val) {
 ; RV64-NEXT:    vmv.v.x v11, a1
 ; RV64-NEXT:    vzext.vf2 v12, v9
 ; RV64-NEXT:    slli a0, a0, 32
-; RV64-NEXT:    vsetvli zero, zero, e64, m1, tu, ma
 ; RV64-NEXT:    vmv.s.x v11, a0
-; RV64-NEXT:    vsetvli zero, zero, e64, m1, ta, ma
 ; RV64-NEXT:    vsll.vv v9, v12, v10
 ; RV64-NEXT:    vand.vv v8, v8, v11
 ; RV64-NEXT:    vor.vv v8, v8, v9

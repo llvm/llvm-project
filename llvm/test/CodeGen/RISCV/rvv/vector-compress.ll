@@ -349,11 +349,10 @@ define <vscale x 4 x i32> @vector_compress_nxv4i32_passthru(<vscale x 4 x i32> %
 define <vscale x 4 x i32> @test_compress_nvx8f64_knownbits(<vscale x 4 x i16> %vec, <vscale x 4 x i1> %mask, <vscale x 4 x i32> %passthru) nounwind {
 ; CHECK-LABEL: test_compress_nvx8f64_knownbits:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, tu, ma
 ; CHECK-NEXT:    vmv1r.v v12, v8
 ; CHECK-NEXT:    vand.vi v8, v10, 3
 ; CHECK-NEXT:    vzext.vf2 v10, v12
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
 ; CHECK-NEXT:    vcompress.vm v8, v10, v0
 ; CHECK-NEXT:    ret
   %xvec = zext <vscale x 4 x i16> %vec to <vscale x 4 x i32>
@@ -366,11 +365,10 @@ define <vscale x 4 x i32> @test_compress_nvx8f64_knownbits(<vscale x 4 x i16> %v
 define <vscale x 4 x i32> @test_compress_nv8xf64_numsignbits(<vscale x 4 x i16> %vec, <vscale x 4 x i1> %mask, <vscale x 4 x i32> %passthru) nounwind {
 ; CHECK-LABEL: test_compress_nv8xf64_numsignbits:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, tu, ma
 ; CHECK-NEXT:    vmv1r.v v12, v8
 ; CHECK-NEXT:    vand.vi v8, v10, 3
 ; CHECK-NEXT:    vsext.vf2 v10, v12
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
 ; CHECK-NEXT:    vcompress.vm v8, v10, v0
 ; CHECK-NEXT:    ret
   %xvec = sext <vscale x 4 x i16> %vec to <vscale x 4 x i32>

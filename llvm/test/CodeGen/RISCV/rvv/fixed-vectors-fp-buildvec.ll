@@ -1777,17 +1777,15 @@ define <4 x float> @buildvec_vfredusum_slideup(float %start, <8 x float> %arg1, 
 define <8 x float> @buildvec_vfredusum_slideup_leading_undef(float %start, <8 x float> %arg1, <8 x float> %arg2, <8 x float> %arg3, <8 x float> %arg4) nounwind {
 ; CHECK-LABEL: buildvec_vfredusum_slideup_leading_undef:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; CHECK-NEXT:    vsetivli zero, 8, e32, m2, tu, ma
 ; CHECK-NEXT:    vfmv.s.f v17, fa0
 ; CHECK-NEXT:    vfredusum.vs v16, v8, v17
 ; CHECK-NEXT:    vfredusum.vs v8, v12, v17
 ; CHECK-NEXT:    vfredusum.vs v10, v10, v17
 ; CHECK-NEXT:    vfredusum.vs v12, v14, v17
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
 ; CHECK-NEXT:    vslideup.vi v8, v12, 1
 ; CHECK-NEXT:    vslideup.vi v10, v8, 1
 ; CHECK-NEXT:    vslideup.vi v16, v10, 1
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, ta, ma
 ; CHECK-NEXT:    vslideup.vi v8, v16, 4
 ; CHECK-NEXT:    ret
   %252 = tail call reassoc float @llvm.vector.reduce.fadd.v8f32(float %start, <8 x float> %arg1)
@@ -1804,13 +1802,12 @@ define <8 x float> @buildvec_vfredusum_slideup_leading_undef(float %start, <8 x 
 define <8 x float> @buildvec_vfredusum_slideup_trailing_undef(float %start, <8 x float> %arg1, <8 x float> %arg2, <8 x float> %arg3, <8 x float> %arg4) nounwind {
 ; CHECK-LABEL: buildvec_vfredusum_slideup_trailing_undef:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; CHECK-NEXT:    vsetivli zero, 8, e32, m2, tu, ma
 ; CHECK-NEXT:    vfmv.s.f v16, fa0
 ; CHECK-NEXT:    vfredusum.vs v8, v8, v16
 ; CHECK-NEXT:    vfredusum.vs v12, v12, v16
 ; CHECK-NEXT:    vfredusum.vs v10, v10, v16
 ; CHECK-NEXT:    vfredusum.vs v14, v14, v16
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
 ; CHECK-NEXT:    vslideup.vi v12, v14, 1
 ; CHECK-NEXT:    vslideup.vi v10, v12, 1
 ; CHECK-NEXT:    vslideup.vi v8, v10, 1
@@ -1856,17 +1853,14 @@ define <8 x float> @buildvec_vfredusum_slideup_not_extract_first(float %start, <
 define <8 x float> @buildvec_vfredusum_slideup_mid_undef(float %start, <8 x float> %arg1, <8 x float> %arg2, <8 x float> %arg3, <8 x float> %arg4) nounwind {
 ; CHECK-LABEL: buildvec_vfredusum_slideup_mid_undef:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; CHECK-NEXT:    vsetivli zero, 8, e32, m2, tu, ma
 ; CHECK-NEXT:    vfmv.s.f v16, fa0
 ; CHECK-NEXT:    vfredusum.vs v8, v8, v16
 ; CHECK-NEXT:    vfredusum.vs v12, v12, v16
 ; CHECK-NEXT:    vfredusum.vs v10, v10, v16
 ; CHECK-NEXT:    vfredusum.vs v14, v14, v16
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
 ; CHECK-NEXT:    vslideup.vi v12, v14, 1
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, ta, ma
 ; CHECK-NEXT:    vslideup.vi v14, v12, 4
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
 ; CHECK-NEXT:    vslideup.vi v10, v14, 1
 ; CHECK-NEXT:    vslideup.vi v8, v10, 1
 ; CHECK-NEXT:    ret

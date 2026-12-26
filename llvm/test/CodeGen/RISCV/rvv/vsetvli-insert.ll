@@ -333,9 +333,8 @@ entry:
 define <vscale x 1 x double> @test18(<vscale x 1 x double> %a, double %b) nounwind {
 ; CHECK-LABEL: test18:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vsetivli zero, 6, e64, m1, ta, ma
+; CHECK-NEXT:    vsetivli zero, 6, e64, m1, tu, ma
 ; CHECK-NEXT:    vfadd.vv v9, v8, v8
-; CHECK-NEXT:    vsetvli zero, zero, e64, m1, tu, ma
 ; CHECK-NEXT:    vfmv.s.f v8, fa0
 ; CHECK-NEXT:    vfmv.s.f v9, fa0
 ; CHECK-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
@@ -475,15 +474,14 @@ entry:
   ret i64 %vl
 }
 
-; Fault first loads can modify VL.
-; TODO: The VSETVLI of vadd could be removed here.
+; The fault-only-first load can use the TU policy required by vadd.
+; vadd must use the VL produced by the load.
 define <vscale x 1 x i64> @vleNff(ptr %str, i64 %n, i64 %x) {
 ; CHECK-LABEL: vleNff:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vsetvli a1, a1, e8, m4, ta, ma
-; CHECK-NEXT:    vsetvli zero, a1, e64, m1, ta, ma
+; CHECK-NEXT:    vsetvli zero, a1, e64, m1, tu, ma
 ; CHECK-NEXT:    vle64ff.v v8, (a0)
-; CHECK-NEXT:    vsetvli zero, zero, e64, m1, tu, ma
 ; CHECK-NEXT:    vadd.vx v8, v8, a2
 ; CHECK-NEXT:    ret
 entry:
@@ -496,8 +494,7 @@ entry:
   ret <vscale x 1 x i64> %5
 }
 
-; Similiar test case, but use same policy for vleff and vadd.
-; Note: The test may be redundant if we could fix the TODO of @vleNff.
+; As in @vleNff, but both instructions have a poison passthru and can use TA.
 define <vscale x 1 x i64> @vleNff2(ptr %str, i64 %n, i64 %x) {
 ; CHECK-LABEL: vleNff2:
 ; CHECK:       # %bb.0: # %entry
@@ -848,4 +845,24 @@ vector.body:
   %1 = tail call <vscale x 4 x i1> @llvm.experimental.vp.splice(<vscale x 4 x i1> zeroinitializer, <vscale x 4 x i1> zeroinitializer, i32 0, <vscale x 4 x i1> zeroinitializer, i32 %prev.evl, i32 0)
   tail call void @llvm.vp.store(<vscale x 4 x float> zeroinitializer, ptr align 4 %p, <vscale x 4 x i1> %1, i32 %0)
   br label %vector.body
+}
+
+; vzext has an undefined passthru and can share the TU configuration that
+; vor needs to preserve the tail of %acc.
+define <vscale x 4 x i32> @coalesce_tail_policy_vzext(<vscale x 4 x i32> %acc, <vscale x 4 x i8> %lhs, <vscale x 4 x i8> %rhs, i32 zeroext %vl) {
+; CHECK-LABEL: coalesce_tail_policy_vzext:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli zero, a0, e8, mf2, ta, ma
+; CHECK-NEXT:    vxor.vv v12, v10, v11
+; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
+; CHECK-NEXT:    vzext.vf4 v10, v12
+; CHECK-NEXT:    vor.vv v8, v8, v10
+; CHECK-NEXT:    ret
+  %x = xor <vscale x 4 x i8> %lhs, %rhs
+  %z = zext <vscale x 4 x i8> %x to <vscale x 4 x i32>
+  %or = or <vscale x 4 x i32> %acc, %z
+  %merged = call <vscale x 4 x i32> @llvm.vp.merge.nxv4i32(
+    <vscale x 4 x i1> splat (i1 true), <vscale x 4 x i32> %or,
+    <vscale x 4 x i32> %acc, i32 %vl)
+  ret <vscale x 4 x i32> %merged
 }
