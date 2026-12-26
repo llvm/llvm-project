@@ -6,13 +6,22 @@
 define <8 x i8> @inserti8_first(ptr %p) {
 ; CHECKLE-LABEL: inserti8_first:
 ; CHECKLE:       @ %bb.0:
+; CHECKLE-NEXT:    .pad #8
+; CHECKLE-NEXT:    sub sp, #8
 ; CHECKLE-NEXT:    vldrb.u16 q0, [r0]
+; CHECKLE-NEXT:    mov r1, sp
+; CHECKLE-NEXT:    vstrb.16 q0, [r1]
+; CHECKLE-NEXT:    vpop {d0}
 ; CHECKLE-NEXT:    bx lr
 ;
 ; CHECKBE-LABEL: inserti8_first:
 ; CHECKBE:       @ %bb.0:
-; CHECKBE-NEXT:    vldrb.u16 q1, [r0]
-; CHECKBE-NEXT:    vrev64.16 q0, q1
+; CHECKBE-NEXT:    .pad #8
+; CHECKBE-NEXT:    sub sp, #8
+; CHECKBE-NEXT:    vldrb.u16 q0, [r0]
+; CHECKBE-NEXT:    mov r1, sp
+; CHECKBE-NEXT:    vstrb.16 q0, [r1]
+; CHECKBE-NEXT:    vpop {d0}
 ; CHECKBE-NEXT:    bx lr
   %q = getelementptr inbounds i8, ptr %p, i32 1
   %l1 = load <8 x i8>, ptr %q
@@ -25,13 +34,22 @@ define <8 x i8> @inserti8_first(ptr %p) {
 define <8 x i8> @inserti8_last(ptr %p) {
 ; CHECKLE-LABEL: inserti8_last:
 ; CHECKLE:       @ %bb.0:
+; CHECKLE-NEXT:    .pad #8
+; CHECKLE-NEXT:    sub sp, #8
 ; CHECKLE-NEXT:    vldrb.u16 q0, [r0, #1]
+; CHECKLE-NEXT:    mov r1, sp
+; CHECKLE-NEXT:    vstrb.16 q0, [r1]
+; CHECKLE-NEXT:    vpop {d0}
 ; CHECKLE-NEXT:    bx lr
 ;
 ; CHECKBE-LABEL: inserti8_last:
 ; CHECKBE:       @ %bb.0:
-; CHECKBE-NEXT:    vldrb.u16 q1, [r0, #1]
-; CHECKBE-NEXT:    vrev64.16 q0, q1
+; CHECKBE-NEXT:    .pad #8
+; CHECKBE-NEXT:    sub sp, #8
+; CHECKBE-NEXT:    vldrb.u16 q0, [r0, #1]
+; CHECKBE-NEXT:    mov r1, sp
+; CHECKBE-NEXT:    vstrb.16 q0, [r1]
+; CHECKBE-NEXT:    vpop {d0}
 ; CHECKBE-NEXT:    bx lr
   %q = getelementptr inbounds i8, ptr %p, i32 8
   %l1 = load <8 x i8>, ptr %p

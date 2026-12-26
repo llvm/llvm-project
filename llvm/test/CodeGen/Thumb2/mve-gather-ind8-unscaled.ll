@@ -18,8 +18,13 @@ entry:
 define arm_aapcs_vfpcc <8 x i8> @unscaled_v8i8_i8(ptr %base, ptr %offptr) {
 ; CHECK-LABEL: unscaled_v8i8_i8:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vldrb.u16 q1, [r1]
-; CHECK-NEXT:    vldrb.u16 q0, [r0, q1]
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
+; CHECK-NEXT:    vldrb.u16 q0, [r1]
+; CHECK-NEXT:    mov r2, sp
+; CHECK-NEXT:    vldrb.u16 q1, [r0, q0]
+; CHECK-NEXT:    vstrb.16 q1, [r2]
+; CHECK-NEXT:    vpop {d0}
 ; CHECK-NEXT:    bx lr
 entry:
   %offs = load <8 x i8>, ptr %offptr, align 1
