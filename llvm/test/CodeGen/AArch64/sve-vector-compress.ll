@@ -538,3 +538,307 @@ define <vscale x 4 x i32> @test_compress_nxv4i32_with_const_passthru(<vscale x 4
     %out = call <vscale x 4 x i32> @llvm.experimental.vector.compress(<vscale x 4 x i32> %vec, <vscale x 4 x i1> %mask, <vscale x 4 x i32> splat(i32 5))
     ret <vscale x 4 x i32> %out
 }
+
+define <8 x i64> @test_compress_v8i64_with_sve(<8 x i64> %vec, <8 x i1> %mask) {
+; CHECK-SVE-LABEL: test_compress_v8i64_with_sve:
+; CHECK-SVE:       // %bb.0:
+; CHECK-SVE-NEXT:    sub sp, sp, #128
+; CHECK-SVE-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-SVE-NEXT:    // kill: def $d4 killed $d4 def $q4
+; CHECK-SVE-NEXT:    mov b5, v4.b[0]
+; CHECK-SVE-NEXT:    mov b7, v4.b[2]
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
+; CHECK-SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
+; CHECK-SVE-NEXT:    mov x9, sp
+; CHECK-SVE-NEXT:    mov b6, v4.b[4]
+; CHECK-SVE-NEXT:    mov b16, v4.b[6]
+; CHECK-SVE-NEXT:    ptrue p0.d, vl2
+; CHECK-SVE-NEXT:    mov v5.b[4], v4.b[1]
+; CHECK-SVE-NEXT:    mov v7.b[4], v4.b[3]
+; CHECK-SVE-NEXT:    mov v6.b[4], v4.b[5]
+; CHECK-SVE-NEXT:    mov v16.b[4], v4.b[7]
+; CHECK-SVE-NEXT:    ushll v17.2d, v5.2s, #0
+; CHECK-SVE-NEXT:    ushll v7.2d, v7.2s, #0
+; CHECK-SVE-NEXT:    and z5.s, z5.s, #0x1
+; CHECK-SVE-NEXT:    ushll v18.2d, v6.2s, #0
+; CHECK-SVE-NEXT:    ushll v16.2d, v16.2s, #0
+; CHECK-SVE-NEXT:    and z6.s, z6.s, #0x1
+; CHECK-SVE-NEXT:    shl v17.2d, v17.2d, #63
+; CHECK-SVE-NEXT:    shl v7.2d, v7.2d, #63
+; CHECK-SVE-NEXT:    addp v5.2s, v5.2s, v5.2s
+; CHECK-SVE-NEXT:    shl v18.2d, v18.2d, #63
+; CHECK-SVE-NEXT:    shl v16.2d, v16.2d, #63
+; CHECK-SVE-NEXT:    addp v6.2s, v6.2s, v6.2s
+; CHECK-SVE-NEXT:    cmpne p1.d, p0/z, z17.d, #0
+; CHECK-SVE-NEXT:    cmpne p3.d, p0/z, z7.d, #0
+; CHECK-SVE-NEXT:    fmov w8, s5
+; CHECK-SVE-NEXT:    cmpne p2.d, p0/z, z18.d, #0
+; CHECK-SVE-NEXT:    cmpne p4.d, p0/z, z16.d, #0
+; CHECK-SVE-NEXT:    fmov w10, s6
+; CHECK-SVE-NEXT:    and x8, x8, #0x3
+; CHECK-SVE-NEXT:    compact z0.d, p1, z0.d
+; CHECK-SVE-NEXT:    compact z1.d, p3, z1.d
+; CHECK-SVE-NEXT:    lsl x8, x8, #3
+; CHECK-SVE-NEXT:    compact z2.d, p2, z2.d
+; CHECK-SVE-NEXT:    and x10, x10, #0x3
+; CHECK-SVE-NEXT:    compact z3.d, p4, z3.d
+; CHECK-SVE-NEXT:    zip1 v4.8b, v4.8b, v0.8b
+; CHECK-SVE-NEXT:    str q0, [sp]
+; CHECK-SVE-NEXT:    str q1, [x9, x8]
+; CHECK-SVE-NEXT:    lsl x8, x10, #3
+; CHECK-SVE-NEXT:    add x9, sp, #32
+; CHECK-SVE-NEXT:    str q2, [sp, #32]
+; CHECK-SVE-NEXT:    str q3, [x9, x8]
+; CHECK-SVE-NEXT:    add x9, sp, #64
+; CHECK-SVE-NEXT:    and z4.h, z4.h, #0x1
+; CHECK-SVE-NEXT:    ldp q1, q7, [sp]
+; CHECK-SVE-NEXT:    uaddlv s0, v4.4h
+; CHECK-SVE-NEXT:    stp q1, q7, [sp, #64]
+; CHECK-SVE-NEXT:    fmov w8, s0
+; CHECK-SVE-NEXT:    ldr q0, [sp, #48]
+; CHECK-SVE-NEXT:    and x8, x8, #0x7
+; CHECK-SVE-NEXT:    add x8, x9, x8, lsl #3
+; CHECK-SVE-NEXT:    str q0, [x8, #16]
+; CHECK-SVE-NEXT:    ldr q0, [sp, #32]
+; CHECK-SVE-NEXT:    str q0, [x8]
+; CHECK-SVE-NEXT:    ldp q0, q1, [sp, #64]
+; CHECK-SVE-NEXT:    ldp q2, q3, [sp, #96]
+; CHECK-SVE-NEXT:    add sp, sp, #128
+; CHECK-SVE-NEXT:    ret
+;
+; CHECK-SME2p2-LABEL: test_compress_v8i64_with_sve:
+; CHECK-SME2p2:       // %bb.0:
+; CHECK-SME2p2-NEXT:    sub sp, sp, #128
+; CHECK-SME2p2-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-SME2p2-NEXT:    mov z5.b, z4.b[1]
+; CHECK-SME2p2-NEXT:    mov z6.b, z4.b[3]
+; CHECK-SME2p2-NEXT:    mov x8, sp
+; CHECK-SME2p2-NEXT:    mov z7.b, z4.b[2]
+; CHECK-SME2p2-NEXT:    mov z16.b, z4.b[5]
+; CHECK-SME2p2-NEXT:    mov z17.b, z4.b[4]
+; CHECK-SME2p2-NEXT:    mov z19.b, z4.b[7]
+; CHECK-SME2p2-NEXT:    mov z20.b, z4.b[6]
+; CHECK-SME2p2-NEXT:    ptrue p0.d, vl2
+; CHECK-SME2p2-NEXT:    zip1 z18.s, z4.s, z5.s
+; CHECK-SME2p2-NEXT:    zip1 z4.h, z4.h, z5.h
+; CHECK-SME2p2-NEXT:    ptrue p1.s, vl2
+; CHECK-SME2p2-NEXT:    zip1 z16.s, z17.s, z16.s
+; CHECK-SME2p2-NEXT:    zip1 z17.s, z7.s, z6.s
+; CHECK-SME2p2-NEXT:    zip1 z6.h, z7.h, z6.h
+; CHECK-SME2p2-NEXT:    zip1 z19.s, z20.s, z19.s
+; CHECK-SME2p2-NEXT:    uunpklo z21.d, z18.s
+; CHECK-SME2p2-NEXT:    and z18.s, z18.s, #0x1
+; CHECK-SME2p2-NEXT:    uunpklo z17.d, z17.s
+; CHECK-SME2p2-NEXT:    uunpklo z20.d, z16.s
+; CHECK-SME2p2-NEXT:    zip1 z4.s, z4.s, z6.s
+; CHECK-SME2p2-NEXT:    uunpklo z19.d, z19.s
+; CHECK-SME2p2-NEXT:    and z16.s, z16.s, #0x1
+; CHECK-SME2p2-NEXT:    lsl z21.d, z21.d, #63
+; CHECK-SME2p2-NEXT:    and z4.h, z4.h, #0x1
+; CHECK-SME2p2-NEXT:    lsl z17.d, z17.d, #63
+; CHECK-SME2p2-NEXT:    lsl z20.d, z20.d, #63
+; CHECK-SME2p2-NEXT:    lsl z7.d, z19.d, #63
+; CHECK-SME2p2-NEXT:    asr z5.d, z21.d, #63
+; CHECK-SME2p2-NEXT:    uunpklo z4.s, z4.h
+; CHECK-SME2p2-NEXT:    asr z17.d, z17.d, #63
+; CHECK-SME2p2-NEXT:    asr z19.d, z20.d, #63
+; CHECK-SME2p2-NEXT:    asr z6.d, z7.d, #63
+; CHECK-SME2p2-NEXT:    uaddv d7, p1, z16.s
+; CHECK-SME2p2-NEXT:    cmpne p2.d, p0/z, z5.d, #0
+; CHECK-SME2p2-NEXT:    uaddv d5, p1, z18.s
+; CHECK-SME2p2-NEXT:    cmpne p4.d, p0/z, z17.d, #0
+; CHECK-SME2p2-NEXT:    cmpne p3.d, p0/z, z19.d, #0
+; CHECK-SME2p2-NEXT:    cmpne p1.d, p0/z, z6.d, #0
+; CHECK-SME2p2-NEXT:    ptrue p0.s, vl4
+; CHECK-SME2p2-NEXT:    fmov x10, d7
+; CHECK-SME2p2-NEXT:    compact z0.d, p2, z0.d
+; CHECK-SME2p2-NEXT:    fmov x9, d5
+; CHECK-SME2p2-NEXT:    compact z1.d, p4, z1.d
+; CHECK-SME2p2-NEXT:    compact z2.d, p3, z2.d
+; CHECK-SME2p2-NEXT:    and x10, x10, #0x3
+; CHECK-SME2p2-NEXT:    compact z3.d, p1, z3.d
+; CHECK-SME2p2-NEXT:    and x9, x9, #0x3
+; CHECK-SME2p2-NEXT:    lsl x9, x9, #3
+; CHECK-SME2p2-NEXT:    str q0, [sp]
+; CHECK-SME2p2-NEXT:    uaddv d0, p0, z4.s
+; CHECK-SME2p2-NEXT:    str q1, [x8, x9]
+; CHECK-SME2p2-NEXT:    lsl x8, x10, #3
+; CHECK-SME2p2-NEXT:    add x9, sp, #32
+; CHECK-SME2p2-NEXT:    str q2, [sp, #32]
+; CHECK-SME2p2-NEXT:    str q3, [x9, x8]
+; CHECK-SME2p2-NEXT:    fmov x8, d0
+; CHECK-SME2p2-NEXT:    add x9, sp, #64
+; CHECK-SME2p2-NEXT:    ldp q1, q2, [sp]
+; CHECK-SME2p2-NEXT:    ldr q0, [sp, #48]
+; CHECK-SME2p2-NEXT:    and x8, x8, #0x7
+; CHECK-SME2p2-NEXT:    add x8, x9, x8, lsl #3
+; CHECK-SME2p2-NEXT:    stp q1, q2, [sp, #64]
+; CHECK-SME2p2-NEXT:    str q0, [x8, #16]
+; CHECK-SME2p2-NEXT:    ldr q0, [sp, #32]
+; CHECK-SME2p2-NEXT:    str q0, [x8]
+; CHECK-SME2p2-NEXT:    ldp q0, q1, [sp, #64]
+; CHECK-SME2p2-NEXT:    ldp q2, q3, [sp, #96]
+; CHECK-SME2p2-NEXT:    add sp, sp, #128
+; CHECK-SME2p2-NEXT:    ret
+    %out = call <8 x i64> @llvm.experimental.vector.compress(<8 x i64> %vec, <8 x i1> %mask, <8 x i64> poison)
+    ret <8 x i64> %out
+}
+
+define <16 x i32> @test_compress_v16i32_with_sve(<16 x i32> %vec, <16 x i1> %mask) {
+; CHECK-SVE-LABEL: test_compress_v16i32_with_sve:
+; CHECK-SVE:       // %bb.0:
+; CHECK-SVE-NEXT:    sub sp, sp, #128
+; CHECK-SVE-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-SVE-NEXT:    mov d5, v4.d[1]
+; CHECK-SVE-NEXT:    zip1 v6.8b, v4.8b, v0.8b
+; CHECK-SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
+; CHECK-SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
+; CHECK-SVE-NEXT:    mov x8, sp
+; CHECK-SVE-NEXT:    zip2 v4.8b, v4.8b, v0.8b
+; CHECK-SVE-NEXT:    ptrue p0.s, vl4
+; CHECK-SVE-NEXT:    zip1 v7.8b, v5.8b, v0.8b
+; CHECK-SVE-NEXT:    ushll v16.4s, v6.4h, #0
+; CHECK-SVE-NEXT:    zip2 v5.8b, v5.8b, v0.8b
+; CHECK-SVE-NEXT:    ushll v17.4s, v4.4h, #0
+; CHECK-SVE-NEXT:    and z6.h, z6.h, #0x1
+; CHECK-SVE-NEXT:    and z4.h, z4.h, #0x1
+; CHECK-SVE-NEXT:    shl v16.4s, v16.4s, #31
+; CHECK-SVE-NEXT:    ushll v18.4s, v7.4h, #0
+; CHECK-SVE-NEXT:    ushll v5.4s, v5.4h, #0
+; CHECK-SVE-NEXT:    and z7.h, z7.h, #0x1
+; CHECK-SVE-NEXT:    shl v17.4s, v17.4s, #31
+; CHECK-SVE-NEXT:    cmpne p1.s, p0/z, z16.s, #0
+; CHECK-SVE-NEXT:    uaddlv s16, v6.4h
+; CHECK-SVE-NEXT:    mov v6.d[1], v4.d[0]
+; CHECK-SVE-NEXT:    shl v18.4s, v18.4s, #31
+; CHECK-SVE-NEXT:    shl v5.4s, v5.4s, #31
+; CHECK-SVE-NEXT:    uaddlv s7, v7.4h
+; CHECK-SVE-NEXT:    cmpne p2.s, p0/z, z17.s, #0
+; CHECK-SVE-NEXT:    cmpne p3.s, p0/z, z18.s, #0
+; CHECK-SVE-NEXT:    fmov w9, s16
+; CHECK-SVE-NEXT:    cmpne p4.s, p0/z, z5.s, #0
+; CHECK-SVE-NEXT:    compact z0.s, p1, z0.s
+; CHECK-SVE-NEXT:    fmov w10, s7
+; CHECK-SVE-NEXT:    compact z1.s, p2, z1.s
+; CHECK-SVE-NEXT:    and x9, x9, #0x7
+; CHECK-SVE-NEXT:    compact z2.s, p3, z2.s
+; CHECK-SVE-NEXT:    lsl x9, x9, #2
+; CHECK-SVE-NEXT:    and x10, x10, #0x7
+; CHECK-SVE-NEXT:    str q0, [sp]
+; CHECK-SVE-NEXT:    compact z0.s, p4, z3.s
+; CHECK-SVE-NEXT:    str q1, [x8, x9]
+; CHECK-SVE-NEXT:    lsl x8, x10, #2
+; CHECK-SVE-NEXT:    add x9, sp, #32
+; CHECK-SVE-NEXT:    str q2, [sp, #32]
+; CHECK-SVE-NEXT:    str q0, [x9, x8]
+; CHECK-SVE-NEXT:    uaddlv s0, v6.8h
+; CHECK-SVE-NEXT:    add x9, sp, #64
+; CHECK-SVE-NEXT:    ldp q1, q3, [sp]
+; CHECK-SVE-NEXT:    fmov w8, s0
+; CHECK-SVE-NEXT:    ldr q0, [sp, #48]
+; CHECK-SVE-NEXT:    stp q1, q3, [sp, #64]
+; CHECK-SVE-NEXT:    and x8, x8, #0xf
+; CHECK-SVE-NEXT:    add x8, x9, x8, lsl #2
+; CHECK-SVE-NEXT:    str q0, [x8, #16]
+; CHECK-SVE-NEXT:    ldr q0, [sp, #32]
+; CHECK-SVE-NEXT:    str q0, [x8]
+; CHECK-SVE-NEXT:    ldp q0, q1, [sp, #64]
+; CHECK-SVE-NEXT:    ldp q2, q3, [sp, #96]
+; CHECK-SVE-NEXT:    add sp, sp, #128
+; CHECK-SVE-NEXT:    ret
+;
+; CHECK-SME2p2-LABEL: test_compress_v16i32_with_sve:
+; CHECK-SME2p2:       // %bb.0:
+; CHECK-SME2p2-NEXT:    sub sp, sp, #128
+; CHECK-SME2p2-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-SME2p2-NEXT:    mov z16.b, z4.b[1]
+; CHECK-SME2p2-NEXT:    mov z17.b, z4.b[2]
+; CHECK-SME2p2-NEXT:    mov x9, sp
+; CHECK-SME2p2-NEXT:    mov z18.b, z4.b[3]
+; CHECK-SME2p2-NEXT:    mov z6.b, z4.b[11]
+; CHECK-SME2p2-NEXT:    mov z7.b, z4.b[10]
+; CHECK-SME2p2-NEXT:    mov z5.b, z4.b[15]
+; CHECK-SME2p2-NEXT:    mov z19.b, z4.b[9]
+; CHECK-SME2p2-NEXT:    mov z20.b, z4.b[8]
+; CHECK-SME2p2-NEXT:    zip1 z16.h, z4.h, z16.h
+; CHECK-SME2p2-NEXT:    mov z21.b, z4.b[4]
+; CHECK-SME2p2-NEXT:    mov z22.b, z4.b[5]
+; CHECK-SME2p2-NEXT:    zip1 z17.h, z17.h, z18.h
+; CHECK-SME2p2-NEXT:    mov z23.b, z4.b[6]
+; CHECK-SME2p2-NEXT:    mov z24.b, z4.b[7]
+; CHECK-SME2p2-NEXT:    mov z18.b, z4.b[14]
+; CHECK-SME2p2-NEXT:    zip1 z6.h, z7.h, z6.h
+; CHECK-SME2p2-NEXT:    mov z7.b, z4.b[13]
+; CHECK-SME2p2-NEXT:    mov z4.b, z4.b[12]
+; CHECK-SME2p2-NEXT:    zip1 z19.h, z20.h, z19.h
+; CHECK-SME2p2-NEXT:    zip1 z21.h, z21.h, z22.h
+; CHECK-SME2p2-NEXT:    zip1 z16.s, z16.s, z17.s
+; CHECK-SME2p2-NEXT:    zip1 z20.h, z23.h, z24.h
+; CHECK-SME2p2-NEXT:    ptrue p0.s, vl4
+; CHECK-SME2p2-NEXT:    zip1 z5.h, z18.h, z5.h
+; CHECK-SME2p2-NEXT:    zip1 z4.h, z4.h, z7.h
+; CHECK-SME2p2-NEXT:    zip1 z6.s, z19.s, z6.s
+; CHECK-SME2p2-NEXT:    uunpklo z17.s, z16.h
+; CHECK-SME2p2-NEXT:    zip1 z7.s, z21.s, z20.s
+; CHECK-SME2p2-NEXT:    and z16.h, z16.h, #0x1
+; CHECK-SME2p2-NEXT:    zip1 z4.s, z4.s, z5.s
+; CHECK-SME2p2-NEXT:    uunpklo z5.s, z6.h
+; CHECK-SME2p2-NEXT:    and z6.h, z6.h, #0x1
+; CHECK-SME2p2-NEXT:    uunpklo z18.s, z7.h
+; CHECK-SME2p2-NEXT:    uunpklo z16.s, z16.h
+; CHECK-SME2p2-NEXT:    and z7.h, z7.h, #0x1
+; CHECK-SME2p2-NEXT:    lsl z17.s, z17.s, #31
+; CHECK-SME2p2-NEXT:    uunpklo z4.s, z4.h
+; CHECK-SME2p2-NEXT:    uunpklo z6.s, z6.h
+; CHECK-SME2p2-NEXT:    lsl z5.s, z5.s, #31
+; CHECK-SME2p2-NEXT:    asr z17.s, z17.s, #31
+; CHECK-SME2p2-NEXT:    lsl z18.s, z18.s, #31
+; CHECK-SME2p2-NEXT:    lsl z4.s, z4.s, #31
+; CHECK-SME2p2-NEXT:    asr z5.s, z5.s, #31
+; CHECK-SME2p2-NEXT:    cmpne p1.s, p0/z, z17.s, #0
+; CHECK-SME2p2-NEXT:    asr z18.s, z18.s, #31
+; CHECK-SME2p2-NEXT:    uaddv d17, p0, z16.s
+; CHECK-SME2p2-NEXT:    asr z4.s, z4.s, #31
+; CHECK-SME2p2-NEXT:    cmpne p2.s, p0/z, z5.s, #0
+; CHECK-SME2p2-NEXT:    uaddv d5, p0, z6.s
+; CHECK-SME2p2-NEXT:    cmpne p3.s, p0/z, z18.s, #0
+; CHECK-SME2p2-NEXT:    compact z0.s, p1, z0.s
+; CHECK-SME2p2-NEXT:    fmov x8, d17
+; CHECK-SME2p2-NEXT:    cmpne p1.s, p0/z, z4.s, #0
+; CHECK-SME2p2-NEXT:    uunpklo z4.s, z7.h
+; CHECK-SME2p2-NEXT:    fmov x10, d5
+; CHECK-SME2p2-NEXT:    compact z2.s, p2, z2.s
+; CHECK-SME2p2-NEXT:    and x8, x8, #0x7
+; CHECK-SME2p2-NEXT:    compact z1.s, p3, z1.s
+; CHECK-SME2p2-NEXT:    str q0, [sp]
+; CHECK-SME2p2-NEXT:    lsl x8, x8, #2
+; CHECK-SME2p2-NEXT:    add z0.s, z16.s, z4.s
+; CHECK-SME2p2-NEXT:    and x10, x10, #0x7
+; CHECK-SME2p2-NEXT:    compact z3.s, p1, z3.s
+; CHECK-SME2p2-NEXT:    str q1, [x9, x8]
+; CHECK-SME2p2-NEXT:    lsl x8, x10, #2
+; CHECK-SME2p2-NEXT:    add x9, sp, #32
+; CHECK-SME2p2-NEXT:    str q2, [sp, #32]
+; CHECK-SME2p2-NEXT:    uaddv d0, p0, z0.s
+; CHECK-SME2p2-NEXT:    str q3, [x9, x8]
+; CHECK-SME2p2-NEXT:    add x9, sp, #64
+; CHECK-SME2p2-NEXT:    ldp q1, q2, [sp]
+; CHECK-SME2p2-NEXT:    fmov x8, d0
+; CHECK-SME2p2-NEXT:    ldr q0, [sp, #48]
+; CHECK-SME2p2-NEXT:    stp q1, q2, [sp, #64]
+; CHECK-SME2p2-NEXT:    and x8, x8, #0xf
+; CHECK-SME2p2-NEXT:    add x8, x9, x8, lsl #2
+; CHECK-SME2p2-NEXT:    str q0, [x8, #16]
+; CHECK-SME2p2-NEXT:    ldr q0, [sp, #32]
+; CHECK-SME2p2-NEXT:    str q0, [x8]
+; CHECK-SME2p2-NEXT:    ldp q0, q1, [sp, #64]
+; CHECK-SME2p2-NEXT:    ldp q2, q3, [sp, #96]
+; CHECK-SME2p2-NEXT:    add sp, sp, #128
+; CHECK-SME2p2-NEXT:    ret
+    %out = call <16 x i32> @llvm.experimental.vector.compress(<16 x i32> %vec, <16 x i1> %mask, <16 x i32> poison)
+    ret <16 x i32> %out
+}
