@@ -383,7 +383,7 @@ class ProfiledBinary {
   // For main executables, kept empty (addresses have no buildid prefix).
   std::string FilterBuildID;
 
-  void setPreferredTextSegmentAddresses(const object::ObjectFile *O);
+  Error setPreferredTextSegmentAddresses(const object::ObjectFile *O);
 
   // LLVMSymbolizer's symbolize{Code, Data} interfaces requires a section index
   // for each address to be symbolized. This is a helper function to
@@ -396,35 +396,36 @@ class ProfiledBinary {
   }
 
   template <class ELFT>
-  void setPreferredTextSegmentAddresses(const object::ELFFile<ELFT> &Obj,
-                                        StringRef FileName);
-  void setPreferredTextSegmentAddresses(const object::COFFObjectFile *Obj,
-                                        StringRef FileName);
+  Error setPreferredTextSegmentAddresses(const object::ELFFile<ELFT> &Obj,
+                                         StringRef FileName);
+  Error setPreferredTextSegmentAddresses(const object::COFFObjectFile *Obj,
+                                         StringRef FileName);
 
   // Return true if pseudo probe in Obj is usable.
-  bool checkPseudoProbe(const object::ObjectFile *Obj, StringRef ObjPath);
+  Expected<bool> checkPseudoProbe(const object::ObjectFile *Obj,
+                                  StringRef ObjPath);
 
-  void decodePseudoProbe(const object::ObjectFile *Obj);
+  Error decodePseudoProbe(const object::ObjectFile *Obj);
 
   void checkUseFSDiscriminator(
       const object::ObjectFile *Obj,
       std::map<object::SectionRef, SectionSymbolsTy> &AllSymbols);
 
   // Set up disassembler and related components.
-  void setUpDisassembler(const object::ObjectFile *Obj);
+  Error setUpDisassembler(const object::ObjectFile *Obj);
   symbolize::LLVMSymbolizer::Options getSymbolizerOpts() const;
 
   // Load debug info of subprograms from DWARF section.
-  void loadSymbolsFromDWARF(object::ObjectFile &Obj);
+  Error loadSymbolsFromDWARF(object::ObjectFile &Obj);
 
   // Load debug info from DWARF unit.
-  void loadSymbolsFromDWARFUnit(DWARFUnit &CompilationUnit);
+  Error loadSymbolsFromDWARFUnit(DWARFUnit &CompilationUnit);
 
   // Create symbol to its start address mapping.
-  void populateSymbolAddressList(const object::ObjectFile *O);
+  Error populateSymbolAddressList(const object::ObjectFile *O);
 
   // Load functions from its symbol table (when DWARF info is missing).
-  void loadSymbolsFromSymtab(const object::ObjectFile *O);
+  Error loadSymbolsFromSymtab(const object::ObjectFile *O);
 
   // A function may be spilt into multiple non-continuous address ranges. We use
   // this to set whether start a function range is the real entry of the
@@ -435,12 +436,12 @@ class ProfiledBinary {
   void warnNoFuncEntry();
 
   /// Dissassemble the text section and build various address maps.
-  void disassemble(const object::ObjectFile *O);
+  Error disassemble(const object::ObjectFile *O);
 
   /// Helper function to dissassemble the symbol and extract info for unwinding
-  bool dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
-                          SectionSymbolsTy &Symbols,
-                          const object::SectionRef &Section);
+  Error dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
+                           SectionSymbolsTy &Symbols,
+                           const object::SectionRef &Section);
   /// Symbolize a given instruction pointer and return a full call context.
   FrameLocationStack symbolize(const InstructionPointer &IP,
                                bool UseCanonicalFnName = false,
@@ -458,7 +459,7 @@ public:
   ///   2. The .debug_line section, used by Dwarf-based profile generation.
   ///   3. Pseudo probe related sections, used by probe-based profile
   ///   generation.
-  void load(StringRef TripleStr = "");
+  Error load(StringRef TripleStr = "");
 
   /// Symbolize a data address and return the DIGlobal info.
   DIGlobal symbolizeData(uint64_t Address);
