@@ -127,8 +127,7 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
       setOperationAction(ISD::BITCAST, VecTy, Legal);
     }
 
-    setTargetDAGCombine(
-        {ISD::SHL, ISD::SRA, ISD::SRL, ISD::SETCC, ISD::VSELECT});
+    setTargetDAGCombine({ISD::SHL, ISD::SRA, ISD::SRL});
 
     if (Subtarget.hasMips32r2()) {
       setOperationAction(ISD::ADDC, MVT::i32, Legal);
@@ -162,7 +161,7 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     setOperationAction(ISD::FP_TO_FP16, MVT::f32, Custom);
 
     setTargetDAGCombine(
-        {ISD::AND, ISD::OR, ISD::SRA, ISD::VSELECT, ISD::XOR, ISD::FP_TO_UINT});
+        {ISD::AND, ISD::OR, ISD::SRA, ISD::XOR, ISD::FP_TO_UINT});
   }
 
   if (!Subtarget.useSoftFloat()) {
@@ -1142,54 +1141,6 @@ static SDValue performSRLCombine(SDNode *N, SelectionDAG &DAG,
   return performDSPShiftCombine(MipsISD::SHRL_DSP, N, Ty, DAG, Subtarget);
 }
 
-static bool isLegalDSPCondCode(EVT Ty, ISD::CondCode CC) {
-  bool IsV216 = (Ty == MVT::v2i16);
-
-  switch (CC) {
-  case ISD::SETEQ:
-  case ISD::SETNE:  return true;
-  case ISD::SETLT:
-  case ISD::SETLE:
-  case ISD::SETGT:
-  case ISD::SETGE:  return IsV216;
-  case ISD::SETULT:
-  case ISD::SETULE:
-  case ISD::SETUGT:
-  case ISD::SETUGE: return !IsV216;
-  default:          return false;
-  }
-}
-
-static SDValue performSETCCCombine(SDNode *N, SelectionDAG &DAG) {
-  EVT Ty = N->getValueType(0);
-
-  if ((Ty != MVT::v2i16) && (Ty != MVT::v4i8))
-    return SDValue();
-
-  if (!isLegalDSPCondCode(Ty, N->getOperandCondCode(2)))
-    return SDValue();
-
-  return DAG.getNode(MipsISD::SETCC_DSP, SDLoc(N), Ty, N->getOperand(0),
-                     N->getOperand(1), N->getOperand(2));
-}
-
-static SDValue performVSELECTCombine(SDNode *N, SelectionDAG &DAG) {
-  EVT Ty = N->getValueType(0);
-
-  if (Ty == MVT::v2i16 || Ty == MVT::v4i8) {
-    SDValue SetCC = N->getOperand(0);
-
-    if (SetCC.getOpcode() != MipsISD::SETCC_DSP)
-      return SDValue();
-
-    return DAG.getNode(MipsISD::SELECT_CC_DSP, SDLoc(N), Ty,
-                       SetCC.getOperand(0), SetCC.getOperand(1),
-                       N->getOperand(1), N->getOperand(2), SetCC.getOperand(2));
-  }
-
-  return SDValue();
-}
-
 static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
                                  const MipsSubtarget &Subtarget) {
   EVT Ty = N->getValueType(0);
@@ -1277,13 +1228,8 @@ MipsSETargetLowering::PerformDAGCombine(SDNode *N, DAGCombinerInfo &DCI) const {
     return performSRACombine(N, DAG, DCI, Subtarget);
   case ISD::SRL:
     return performSRLCombine(N, DAG, DCI, Subtarget);
-  case ISD::VSELECT:
-    return performVSELECTCombine(N, DAG);
   case ISD::XOR:
     Val = performXORCombine(N, DAG, Subtarget);
-    break;
-  case ISD::SETCC:
-    Val = performSETCCCombine(N, DAG);
     break;
   case ISD::FP_TO_UINT:
     Val = performFP_TO_UINTCombine(N, DAG);

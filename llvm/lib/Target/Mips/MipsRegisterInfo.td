@@ -607,8 +607,6 @@ def ACC64DSP : RegisterClass<"Mips", [untyped], 64, (sequence "AC%u", 0, 3)> {
   let Size = 64;
 }
 
-def DSPCC : RegisterClass<"Mips", [v4i8, v2i16], 32, (add DSPCCond)>;
-
 // Coprocessor 0 registers.
 // Ordered by selector, then register number; see MIPS_MC::getCOP0Register.
 def COP0 : RegisterClass<"Mips", [i32], 32, (add
