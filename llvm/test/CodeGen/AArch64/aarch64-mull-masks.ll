@@ -1071,7 +1071,7 @@ define i64 @smull_sext_ashr32(i32 %a, i64 %b) nounwind {
 ;
 ; CHECK-GI-LABEL: smull_sext_ashr32:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    asr x8, x1, #32
+; CHECK-GI-NEXT:    lsr x8, x1, #32
 ; CHECK-GI-NEXT:    smull x0, w0, w8
 ; CHECK-GI-NEXT:    ret
 entry:

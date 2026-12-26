@@ -303,6 +303,9 @@ public:
   /// Returns false if N is a bit extraction pattern of (X >> C) & Mask.
   bool isDesirableToCommuteXorWithShift(const SDNode *N) const override;
 
+  /// GlobalISel version of the above for a G_XOR of a G_SHL or G_LSHR.
+  bool isDesirableToCommuteXorWithShift(const MachineInstr &MI) const override;
+
   /// Return true if it is profitable to fold a pair of shifts into a mask.
   bool shouldFoldConstantShiftPairToMask(const SDNode *N) const override;
 
