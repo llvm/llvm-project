@@ -61,7 +61,7 @@ static CallStackTy pathfindSomeCycle(ArrayRef<CallGraphNode *> SCC) {
   return CallStack;
 }
 
-// Objective-C methods and blocks are not FunctionDecls.
+// Returns the FunctionDecl, ObjCMethodDecl or BlockDecl for the given node.
 static const Decl *getDefinitionOrDecl(const CallGraphNode *Node) {
   if (const FunctionDecl *Definition = Node->getDefinition())
     return Definition;
