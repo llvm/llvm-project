@@ -125,14 +125,19 @@ OpFoldResult LLVM::SubOp::fold(FoldAdaptor adaptor) {
 }
 
 OpFoldResult ICmpOp::fold(FoldAdaptor adaptor) {
+  // cmpi(*, x, x) -> true/false
+  bool strict = ((getPredicate() == ICmpPredicate::ne)  ||
+                 (getPredicate() == ICmpPredicate::slt) ||
+                 (getPredicate() == ICmpPredicate::sgt) ||
+                 (getPredicate() == ICmpPredicate::ult) ||
+                 (getPredicate() == ICmpPredicate::ugt) );
+  
+  if (getLhs() == getRhs())
+    return getBoolAttribute(getType(), getContext(), !strict);
+
   if (getPredicate() != ICmpPredicate::eq &&
       getPredicate() != ICmpPredicate::ne)
     return {};
-
-  // cmpi(eq/ne, x, x) -> true/false
-  if (getLhs() == getRhs())
-    return getBoolAttribute(getType(), getContext(),
-                            getPredicate() == ICmpPredicate::eq);
 
   // cmpi(eq/ne, alloca, null) -> false/true
   if (getLhs().getDefiningOp<AllocaOp>() && getRhs().getDefiningOp<ZeroOp>())
