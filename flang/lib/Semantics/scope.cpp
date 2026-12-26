@@ -83,6 +83,46 @@ Scope::size_type Scope::erase(const SourceName &name) {
     return 0;
   }
 }
+Symbol *Scope::FindHostAssocSymbol(const Symbol &ultimate) const {
+  auto it{hostAssocSymbols_.find(&ultimate)};
+  if (it == hostAssocSymbols_.end()) {
+    return nullptr;
+  }
+  return &*it->second;
+}
+
+Symbol *Scope::FindHostAssocSymbolInScopeChain(
+    const Symbol &ultimate, const SourceName &name) const {
+  // The top-level scope's parent is itself, so the walk has to stop on
+  // IsTopLevel() rather than on a null parent.
+  for (const Scope *scope{this}; scope;
+      scope = scope->IsTopLevel() ? nullptr : &scope->parent()) {
+    if (Symbol * found{scope->FindHostAssocSymbol(ultimate)}) {
+      return found;
+    }
+    // Name resolution records some host associations under the source name
+    // only, so also accept a same-named association for this entity. Look in
+    // this scope's own name map: FindSymbol() would search enclosing scopes.
+    auto it{scope->find(name)};
+    if (it != scope->end()) {
+      Symbol &found{*it->second};
+      if (const auto *assoc{found.detailsIf<HostAssocDetails>()};
+          assoc && &assoc->symbol().GetUltimate() == &ultimate) {
+        return &found;
+      }
+    }
+  }
+  return nullptr;
+}
+
+void Scope::AddHostAssocSymbol(const Symbol &ultimate, Symbol &assoc) {
+  hostAssocSymbols_.insert_or_assign(&ultimate, assoc);
+}
+
+bool Scope::InsertSymbolIfAbsent(const SourceName &name, Symbol &symbol) {
+  return symbols_.emplace(name, symbol).second;
+}
+
 Symbol *Scope::FindSymbol(const SourceName &name) const {
   auto it{find(name)};
   if (it != end()) {
