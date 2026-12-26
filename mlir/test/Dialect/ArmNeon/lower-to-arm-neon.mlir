@@ -536,6 +536,39 @@ func.func @vector_arm_neon_masked_contract_not_lowered(
   return %res : vector<4x4xi32>
 }
 
+// A square RHS can have the expected shape but index K along its first axis.
+// CHECK-LABEL: func.func @matmul_rhs_not_transposed(
+// CHECK: %[[RES:.*]] = vector.contract
+// CHECK: return %[[RES]]
+func.func @matmul_rhs_not_transposed(%lhs: vector<2x8xi8>, %rhs: vector<8x8xi8>,
+                                     %acc: vector<2x8xi32>) -> vector<2x8xi32> {
+  %res = vector.contract {
+    indexing_maps = [affine_map<(m, n, k) -> (m, k)>,
+                     affine_map<(m, n, k) -> (k, n)>,
+                     affine_map<(m, n, k) -> (m, n)>],
+    iterator_types = ["parallel", "parallel", "reduction"]
+  } %lhs, %rhs, %acc : vector<2x8xi8>, vector<8x8xi8> into vector<2x8xi32>
+  return %res : vector<2x8xi32>
+}
+
+// -----
+
+// CHECK-LABEL: func.func @contract_maxsi(
+// CHECK: %[[RES:.*]] = vector.contract
+// CHECK-SAME: kind = #vector.kind<maxsi>
+// CHECK: return %[[RES]]
+func.func @contract_maxsi(%lhs: vector<2x8xi8>, %rhs: vector<2x8xi8>,
+                          %acc: vector<2x2xi32>) -> vector<2x2xi32> {
+  %res = vector.contract {
+    indexing_maps = [affine_map<(m, n, k) -> (m, k)>,
+                     affine_map<(m, n, k) -> (n, k)>,
+                     affine_map<(m, n, k) -> (m, n)>],
+    iterator_types = ["parallel", "parallel", "reduction"],
+    kind = #vector.kind<maxsi>
+  } %lhs, %rhs, %acc : vector<2x8xi8>, vector<2x8xi8> into vector<2x2xi32>
+  return %res : vector<2x2xi32>
+}
+
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%module: !transform.any_op {transform.readonly}) {
     %func = transform.structured.match ops{["func.func"]} in %module : (!transform.any_op) -> !transform.op<"func.func">
