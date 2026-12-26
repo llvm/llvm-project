@@ -1113,6 +1113,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `S::f(...)` naming static member functions, are now ordered by the quality of
   their argument conversions, as candidates for free functions already were.
 
+- Clang now diagnoses calls to the Microsoft SEH builtin
+  `__abnormal_termination` (and its `_abnormal_termination` spelling) outside
+  of a `__finally` block instead of crashing during code generation. The
+  builtin is now also available in Borland mode. (#GH213060)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
