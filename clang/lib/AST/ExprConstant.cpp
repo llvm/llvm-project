@@ -23057,7 +23057,6 @@ static ICEDiag CheckEvalInICE(const Expr* E, const ASTContext &Ctx) {
   return NoDiag();
 }
 
-/// Whether E names a C23 constexpr variable or a member of one.
 static bool isC23NamedConstant(const Expr *E, const ASTContext &Ctx) {
   if (!Ctx.getLangOpts().C23)
     return false;
