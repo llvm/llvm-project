@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/Analysis/FlowSensitive/Models/UncheckedExpectedAccessModel.h"
+#include "GtestModelHelpers.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/ExprCXX.h"
@@ -180,6 +181,12 @@ auto expectedErrorAssignment() {
 }
 
 auto isCallReturningExpected() { return callExpr(hasExpectedType()); }
+
+auto assertionResultConstructFromExpected() {
+  return cxxConstructExpr(
+      hasType(recordDecl(hasName("testing::AssertionResult"))),
+      hasArgument(0, hasExpectedType()));
+}
 
 /// Ensures that `E` is mapped to a `BoolValue` and returns its formula.
 const Formula &forceBoolValue(Environment &Env, const Expr &E) {
@@ -390,6 +397,21 @@ void transferCallReturningExpected(const CallExpr *E,
   getHasValue(State.Env, Loc);
 }
 
+StorageLocation &
+locForAssertionResultSuccess(RecordStorageLocation &AssertionResultLoc) {
+  return AssertionResultLoc.getSyntheticField("success");
+}
+
+void transferAssertionResultConstructFromExpected(
+    const CXXConstructExpr *E, const MatchFinder::MatchResult &,
+    LatticeTransferState &State) {
+  if (BoolValue *HasValueVal = getHasValue(
+          State.Env, State.Env.get<RecordStorageLocation>(*E->getArg(0))))
+    State.Env.setValue(
+        locForAssertionResultSuccess(State.Env.getResultObjectLocation(*E)),
+        *HasValueVal);
+}
+
 // FIXME: Model `swap`.
 auto buildTransferMatchSwitch() {
   return CFGMatchSwitchBuilder<LatticeTransferState>()
@@ -434,6 +456,31 @@ auto buildTransferMatchSwitch() {
       // other cases of returning expected
       .CaseOfCFGStmt<CallExpr>(isCallReturningExpected(),
                                transferCallReturningExpected)
+      // gtest
+      .CaseOfCFGStmt<CXXConstructExpr>(
+          gtest::isAssertionResultConstructFromBoolCall(),
+          [](const CXXConstructExpr *E, const MatchFinder::MatchResult &,
+             LatticeTransferState &State) {
+            gtest::transferAssertionResultConstructFromBoolCall(
+                E, State.Env, locForAssertionResultSuccess);
+          })
+      .CaseOfCFGStmt<CXXConstructExpr>(
+          assertionResultConstructFromExpected(),
+          transferAssertionResultConstructFromExpected)
+      .CaseOfCFGStmt<CXXMemberCallExpr>(
+          gtest::isAssertionResultOperatorBoolCall(),
+          [](const CXXMemberCallExpr *E, const MatchFinder::MatchResult &,
+             LatticeTransferState &State) {
+            gtest::transferAssertionResultOperatorBoolCall(
+                E, State.Env, locForAssertionResultSuccess);
+          })
+      .CaseOfCFGStmt<CXXMemberCallExpr>(
+          gtest::isAssertionResultExpectationOperatorBoolCall(),
+          [](const CXXMemberCallExpr *E, const MatchFinder::MatchResult &,
+             LatticeTransferState &State) {
+            gtest::transferAssertionResultExpectationOperatorBoolCall(
+                E, State.Env, locForAssertionResultSuccess);
+          })
       .Build();
 }
 
@@ -523,9 +570,11 @@ UncheckedExpectedAccessModel::UncheckedExpectedAccessModel(ASTContext &Ctx,
       TransferMatchSwitch(buildTransferMatchSwitch()) {
   Env.getDataflowAnalysisContext().setSyntheticFieldCallback(
       [&Ctx](QualType Ty) -> llvm::StringMap<QualType> {
-        if (!isExpectedType(Ty))
-          return {};
-        return {{"has_value", Ctx.BoolTy}};
+        if (gtest::isAssertionResultType(Ty))
+          return {{"success", Ctx.BoolTy}};
+        if (isExpectedType(Ty))
+          return {{"has_value", Ctx.BoolTy}};
+        return {};
       });
 }
 

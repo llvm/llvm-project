@@ -331,21 +331,6 @@ static auto isPredicateFormatterFromStatusOrMatcherCall() {
       hasArgument(2, hasType(statusOrType())));
 }
 
-static auto isAssertionResultOperatorBoolCall() {
-  using namespace ::clang::ast_matchers;
-  return cxxMemberCallExpr(
-      on(expr(unless(cxxThisExpr()))),
-      callee(cxxMethodDecl(hasName("operator bool"),
-                           ofClass(hasName("testing::AssertionResult")))));
-}
-
-static auto isAssertionResultConstructFromBoolCall() {
-  using namespace ::clang::ast_matchers;
-  return cxxConstructExpr(
-      hasType(recordDecl(hasName("testing::AssertionResult"))),
-      hasArgument(0, hasType(booleanType())));
-}
-
 static auto isStatusOrReturningCall() {
   using namespace ::clang::ast_matchers;
   return callExpr(
@@ -492,10 +477,6 @@ static bool isPredicateFormatterFromMatcherType(QualType Type) {
                      "PredicateFormatterFromMatcher");
 }
 
-static bool isAssertionResultType(QualType Type) {
-  return isTypeNamed(Type, {"testing"}, "AssertionResult");
-}
-
 static bool isStatusIsMatcherType(QualType Type) {
   return isTypeNamed(Type, {"testing", "status", "internal_status"},
                      "StatusIsMatcher") ||
@@ -519,7 +500,7 @@ llvm::StringMap<QualType> getSyntheticFields(QualType Ty, QualType StatusType,
   if (isStatusType(Ty) || (RD.hasDefinition() &&
                            RD.isDerivedFrom(StatusType->getAsCXXRecordDecl())))
     return {{"ok", RD.getASTContext().BoolTy}};
-  if (isAssertionResultType(Ty))
+  if (gtest::isAssertionResultType(Ty))
     return {{"ok", RD.getASTContext().BoolTy}};
   if (isPredicateFormatterFromMatcherType(Ty))
     return {{"ok_predicate", RD.getASTContext().BoolTy}};
@@ -1080,38 +1061,6 @@ transferPredicateFormatterMatcherCall(const CXXOperatorCallExpr *Expr,
   State.Env.setValue(locForOk(State.Env.getResultObjectLocation(*Expr)), Res);
 }
 
-static void
-transferAssertionResultConstructFromBoolCall(const CXXConstructExpr *Expr,
-                                             const MatchFinder::MatchResult &,
-                                             LatticeTransferState &State) {
-  assert(Expr->getNumArgs() > 0);
-
-  auto *StatusAdaptorLoc = State.Env.get<StorageLocation>(*Expr->getArg(0));
-  if (StatusAdaptorLoc == nullptr)
-    return;
-  BoolValue *OkVal = State.Env.get<BoolValue>(*StatusAdaptorLoc);
-  if (OkVal == nullptr)
-    return;
-  State.Env.setValue(locForOk(State.Env.getResultObjectLocation(*Expr)),
-                     *OkVal);
-}
-
-static void
-transferAssertionResultOperatorBoolCall(const CXXMemberCallExpr *Expr,
-                                        const MatchFinder::MatchResult &,
-                                        LatticeTransferState &State) {
-  auto *RecordLoc = getImplicitObjectLocation(*Expr, State.Env);
-  if (RecordLoc == nullptr)
-    return;
-  BoolValue *OkVal = State.Env.get<BoolValue>(locForOk(*RecordLoc));
-  if (OkVal == nullptr)
-    return;
-  auto &A = State.Env.arena();
-  auto &Res = State.Env.makeAtomicBoolValue();
-  State.Env.assume(A.makeEquals(OkVal->formula(), Res.formula()));
-  State.Env.setValue(*Expr, Res);
-}
-
 static void transferDerefCall(const CXXOperatorCallExpr *Expr,
                               const MatchFinder::MatchResult &,
                               LatticeTransferState &State) {
@@ -1239,10 +1188,19 @@ buildTransferMatchSwitch(ASTContext &Ctx,
                                                   /*IsStatusOr=*/false);
           })
       .CaseOfCFGStmt<CXXConstructExpr>(
-          isAssertionResultConstructFromBoolCall(),
-          transferAssertionResultConstructFromBoolCall)
-      .CaseOfCFGStmt<CXXMemberCallExpr>(isAssertionResultOperatorBoolCall(),
-                                        transferAssertionResultOperatorBoolCall)
+          gtest::isAssertionResultConstructFromBoolCall(),
+          [](const CXXConstructExpr *Expr, const MatchFinder::MatchResult &,
+             LatticeTransferState &State) {
+            gtest::transferAssertionResultConstructFromBoolCall(Expr, State.Env,
+                                                                locForOk);
+          })
+      .CaseOfCFGStmt<CXXMemberCallExpr>(
+          gtest::isAssertionResultOperatorBoolCall(),
+          [](const CXXMemberCallExpr *Expr, const MatchFinder::MatchResult &,
+             LatticeTransferState &State) {
+            gtest::transferAssertionResultOperatorBoolCall(Expr, State.Env,
+                                                           locForOk);
+          })
       .CaseOfCFGStmt<CXXMemberCallExpr>(
           gtest::isAssertionResultExpectationOperatorBoolCall(),
           [](const CXXMemberCallExpr *Expr, const MatchFinder::MatchResult &,
