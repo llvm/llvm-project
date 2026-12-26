@@ -137,6 +137,12 @@ public:
   lldb::SBSymbolContextList
   FindCompileUnits(const lldb::SBFileSpec &sb_file_spec);
 
+  /// Return the number of symbols in the module's symbol table.
+  ///
+  /// If lldb deferred loading the symbols, this is the number that the index
+  /// cache recorded, and it doesn't load them.  It can differ from the number
+  /// of symbols once they are loaded, so a count taken before then doesn't
+  /// bound later GetSymbolAtIndex() calls.
   size_t GetNumSymbols();
 
   lldb::SBSymbol GetSymbolAtIndex(size_t idx);
