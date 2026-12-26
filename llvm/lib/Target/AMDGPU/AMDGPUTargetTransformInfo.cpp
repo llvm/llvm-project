@@ -2481,6 +2481,12 @@ bool GCNTTIImpl::shouldDropLSRSolutionIfLessProfitable() const {
   return true;
 }
 
+bool GCNTTIImpl::preferNoSignedWrapOverReassociation() const {
+  // SeparateConstOffsetFromGEP, SLSR and the LoadStoreVectorizer need nsw on
+  // sign-extended address arithmetic to merge adjacent loads.
+  return true;
+}
+
 bool GCNTTIImpl::isUniform(const Instruction *I,
                            const SmallBitVector &UniformArgs) const {
   const IntrinsicInst *Intrinsic = cast<IntrinsicInst>(I);
