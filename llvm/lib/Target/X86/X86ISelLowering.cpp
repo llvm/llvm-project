@@ -7052,7 +7052,7 @@ static bool getFauxShuffleMask(SDValue N, const APInt &DemandedElts,
         return false;
     }
 
-    bool IsUnary = (N0 == N1);
+    bool IsUnary = N0 == N1 && Offset0 == Offset1;
 
     Ops.push_back(N0);
     if (!IsUnary)
