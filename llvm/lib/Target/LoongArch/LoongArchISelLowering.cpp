@@ -11439,19 +11439,22 @@ static ConstantRange maskConstantRange(const ConstantRange &Range,
                                        const APInt &Mask) {
   // If the bits of X above those of a contiguous mask are constant, the result
   // is monotonic. This is more precise than binaryAnd().
-  APInt Min = Range.getUnsignedMin();
-  APInt Max = Range.getUnsignedMax();
-  if (!Range.isEmptySet() && Mask.isShiftedMask() &&
-      (Min ^ Max).countl_zero() >= Mask.countl_zero())
-    return ConstantRange::getNonEmpty(Min & Mask, (Max & Mask) + 1);
+  if (!Range.isEmptySet() && Mask.isShiftedMask()) {
+    APInt Min = Range.getUnsignedMin();
+    APInt Max = Range.getUnsignedMax();
+    if ((Min ^ Max).countl_zero() >= Mask.countl_zero())
+      return ConstantRange::getNonEmpty(Min & Mask, (Max & Mask) + 1);
+  }
   return Range.binaryAnd(Mask);
 }
 
 // Evaluate the elements of V, an integer vector computed from the bits of X,
-// for elements of X within XRange. Return the full set if V is unknown.
-static ConstantRange evaluateVectorForInput(SDValue V, SDValue X,
-                                            const ConstantRange &XRange,
-                                            unsigned Depth = 0) {
+// for elements of X within XRange. Return the full set if V is unknown. Cache
+// holds the ranges of the operands visited so far, for the same X and XRange.
+static ConstantRange
+evaluateVectorForInput(SDValue V, SDValue X, const ConstantRange &XRange,
+                       SmallDenseMap<SDValue, ConstantRange, 16> &Cache,
+                       unsigned Depth = 0) {
   constexpr unsigned MaxDepth = 12;
   unsigned EltBits = V.getScalarValueSizeInBits();
   ConstantRange Unknown = ConstantRange::getFull(EltBits);
@@ -11467,7 +11470,13 @@ static ConstantRange evaluateVectorForInput(SDValue V, SDValue X,
     return Unknown;
 
   auto Evaluate = [&](unsigned OpIdx) {
-    return evaluateVectorForInput(V.getOperand(OpIdx), X, XRange, Depth + 1);
+    SDValue Op = V.getOperand(OpIdx);
+    if (auto It = Cache.find(Op); It != Cache.end())
+      return It->second;
+    ConstantRange Range =
+        evaluateVectorForInput(Op, X, XRange, Cache, Depth + 1);
+    Cache.try_emplace(Op, Range);
+    return Range;
   };
 
   switch (V.getOpcode()) {
@@ -11598,7 +11607,8 @@ static SDValue combineVectorFClass(SDNode *N, SelectionDAG &DAG) {
   };
 
   auto IsMaskFor = [&](const ConstantRange &Range, unsigned Mask) {
-    return evaluateVectorForInput(SDValue(N, 0), X, Range) ==
+    SmallDenseMap<SDValue, ConstantRange, 16> Cache;
+    return evaluateVectorForInput(SDValue(N, 0), X, Range, Cache) ==
            APInt(EltBits, Mask);
   };
   for (const auto &Class : Classes)
