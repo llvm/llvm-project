@@ -3124,7 +3124,7 @@ static bool CheckCompatibleArgument(bool isElemental,
                 !x.type.attrs().test(
                     characteristics::TypeAndShape::Attr::AssumedRank) &&
                 !x.ignoreTKR.test(common::IgnoreTKR::Rank) &&
-                !(x.type.type().IsAssumedType() &&
+                !(actual.Rank() > 0 && x.type.type().IsAssumedType() &&
                     x.type.attrs().test(
                         characteristics::TypeAndShape::Attr::AssumedSize))) {
               return false;

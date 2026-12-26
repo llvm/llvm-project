@@ -3,7 +3,6 @@ module m
   interface generic1 ! ok
     module procedure :: sub1
   end interface
-  !ERROR: Generic 'generic2' may not have specific procedures 'sub1' and 'sub2' as their interfaces are not distinguishable
   interface generic2
     module procedure :: sub1, sub2
   end interface
@@ -25,8 +24,7 @@ program test
   character(3) :: foo = "abc"
   !PORTABILITY: A scalar actual argument for an assumed-size TYPE(*) dummy is not portable [-Wassumed-type-size-dummy]
   call sub1(foo, 3) ! ok
-  !PORTABILITY: A scalar actual argument for an assumed-size TYPE(*) dummy is not portable [-Wassumed-type-size-dummy]
+  !ERROR: No specific subroutine of generic 'generic1' matches the actual arguments
   call generic1(foo, 3) ! ok
-  !ERROR: The actual arguments to the generic procedure 'generic2' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
   call generic2(foo, 3)
 end
