@@ -19,6 +19,7 @@ set(SANITIZER_UNITTESTS
   sanitizer_bvgraph_test.cpp
   sanitizer_chained_origin_depot_test.cpp
   sanitizer_common_test.cpp
+  sanitizer_mac_crashreport_test.cpp
   sanitizer_deadlock_detector_test.cpp
   sanitizer_dense_map_test.cpp
   sanitizer_flags_test.cpp
