@@ -406,7 +406,6 @@ void llvm::PointerMayBeCaptured(const Value *V, CaptureTracker *Tracker,
     MaxUsesToExplore = DefaultMaxUsesToExplore;
 
   SmallVector<const Use *, 20> Worklist;
-  Worklist.reserve(getDefaultMaxUsesToExploreForCaptureTracking());
   SmallPtrSet<const Use *, 20> Visited;
 
   auto AddUses = [&](const Value *V) {
