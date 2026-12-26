@@ -43,6 +43,9 @@ def main(builtin_params={}):
         pass_env=opts.pass_env,
         per_test_coverage=opts.per_test_coverage,
         gtest_sharding=opts.gtest_sharding,
+        xfail=opts.xfail,
+        xfail_not=opts.xfail_not,
+        filter_out=opts.filter_out,
         maxRetriesPerTest=opts.maxRetriesPerTest,
         update_tests=opts.update_tests,
         maxIndividualTestTime=opts.maxIndividualTestTime,
@@ -226,12 +229,7 @@ def filter_by_shard(tests, run, shards, lit_config):
 
 def mark_xfail(selected_tests, opts):
     for t in selected_tests:
-        test_file = os.sep.join(t.path_in_suite)
-        test_full_name = t.getFullName()
-        if test_file in opts.xfail or test_full_name in opts.xfail:
-            t.xfails += "*"
-        if test_file in opts.xfail_not or test_full_name in opts.xfail_not:
-            t.xfail_not = True
+        t.applyXfailOptions(opts)
         if opts.exclude_xfail:
             t.exclude_xfail = True
 
