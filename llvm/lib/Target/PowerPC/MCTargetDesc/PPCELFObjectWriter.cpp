@@ -504,6 +504,9 @@ bool PPCELFObjectWriter::needsRelocateWithSymbol(const MCValue &V,
       return (Other & ELF::STO_PPC64_LOCAL_MASK) != 0;
     }
 
+    // These refer to a GOT or PLT entry of the symbol. The section with an
+    // addend cannot replace it.
+    case ELF::R_PPC_PLTREL24:
     case ELF::R_PPC64_GOT16:
     case ELF::R_PPC64_GOT16_DS:
     case ELF::R_PPC64_GOT16_LO:
