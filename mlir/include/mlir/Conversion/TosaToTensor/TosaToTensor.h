@@ -24,6 +24,9 @@ class TypeConverter;
 
 namespace mlir {
 namespace tosa {
+/// Converts '!tosa.shape<N>' to 'tensor<Nxindex>', the representation used by
+/// the patterns that lower shape operations.
+void populateTosaShapeToTensorTypeConversion(TypeConverter &converter);
 
 void populateTosaToTensorConversionPatterns(const TypeConverter &converter,
                                             RewritePatternSet *patterns);
