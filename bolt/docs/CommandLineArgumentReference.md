@@ -380,8 +380,9 @@
 
 - `--use-gnu-stack`
 
-  Use GNU_STACK program header for new segment (deprecated; workaround for
-  issues with strip/objcopy fixed in binutils 2.44+)
+  Use GNU_STACK program header for new segment (deprecated; drops PT_GNU_STACK,
+  breaking dlopen on glibc 2.41+; strip/objcopy workaround fixed in binutils
+  2.44, but still needed with a far --custom-allocation-vma)
 
 - `--use-old-text`
 

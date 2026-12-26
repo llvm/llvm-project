@@ -296,16 +296,19 @@ static cl::opt<bool> AccurateDebugRanges(
 
 static cl::opt<bool> UseGnuStack(
     "use-gnu-stack",
-    cl::desc(
-        "use GNU_STACK program header for new segment (deprecated; "
-        "workaround for issues with strip/objcopy fixed in binutils 2.44+)"),
+    cl::desc("use GNU_STACK program header for new segment (deprecated; drops "
+             "PT_GNU_STACK, breaking dlopen on glibc 2.41+; strip/objcopy "
+             "workaround fixed in binutils 2.44, but still needed with a far "
+             "--custom-allocation-vma)"),
     cl::callback([](const bool &V) {
       if (!V)
         return;
       errs()
-          << "BOLT-WARNING: '-use-gnu-stack' is deprecated; the strip/objcopy "
-             "issue it works around was fixed in binutils 2.44, so use the "
-             "default program header layout instead.\n";
+          << "BOLT-WARNING: '-use-gnu-stack' is deprecated; it drops the "
+             "PT_GNU_STACK program header, which breaks dlopen on glibc 2.41+. "
+             "The strip/objcopy issue it works around is fixed in binutils "
+             "2.44, but the flag is still needed to avoid a huge output file "
+             "with a far --custom-allocation-vma.\n";
     }),
     cl::cat(BoltCategory));
 

@@ -1,0 +1,41 @@
+# Check that -use-gnu-stack is still needed (and warns) when new code is placed
+# far from the original segments: it updates the program header table in place,
+# avoiding a multi-gigabyte output file.
+
+REQUIRES: system-linux
+
+RUN: split-file %s %t
+RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown --large-code-model \
+RUN:   %t/main.s -o %t.o
+RUN: ld.lld %t.o -o %t.exe -q --eh-frame-hdr
+
+RUN: llvm-bolt %t.exe -o %t.far.bolt --custom-allocation-vma=0x100200000 \
+RUN:   --use-gnu-stack >%t.far.log 2>&1
+RUN: FileCheck %s --check-prefix=WARNING < %t.far.log
+RUN: llvm-readelf -l %t.far.bolt | FileCheck %s --check-prefix=PHDR
+
+WARNING: BOLT-WARNING: '-use-gnu-stack' is deprecated; it drops the PT_GNU_STACK program header, which breaks dlopen on glibc 2.41+. The strip/objcopy issue it works around is fixed in binutils 2.44, but the flag is still needed to avoid a huge output file with a far --custom-allocation-vma.
+
+# The program header table stays in place at offset 64 instead of moving to the
+# far-away new segment, which would otherwise pad the file to ~4 GiB.
+PHDR: There are {{[0-9]+}} program headers, starting at offset 64
+PHDR-NOT: GNU_STACK
+
+#--- main.s
+  .text
+  .globl _start
+  .type _start, @function
+_start:
+  .cfi_startproc
+  call foo
+  ret
+  .cfi_endproc
+  .size _start, .-_start
+
+  .globl foo
+  .type foo, @function
+foo:
+  .cfi_startproc
+  ret
+  .cfi_endproc
+  .size foo, .-foo
