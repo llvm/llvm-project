@@ -744,6 +744,97 @@ static Value *canoncalizeSelectICmpMinMax(const ICmpInst *Cmp, Value *TVal,
   return nullptr;
 }
 
+/// Check if Lo <= Hi is guaranteed by min/max intrinsic lattice dominance
+/// (signed when IsSigned is true, unsigned otherwise), e.g.:
+///   min(A, B) <= A, A <= max(A, B), and min(A, B) <= A <= max(A, D).
+static bool isKnownMinMaxLatticeLE(const Value *Lo, const Value *Hi,
+                                   bool IsSigned) {
+  if (Lo == Hi)
+    return true;
+  Intrinsic::ID MinID = IsSigned ? Intrinsic::smin : Intrinsic::umin;
+  Intrinsic::ID MaxID = IsSigned ? Intrinsic::smax : Intrinsic::umax;
+
+  const auto *LoMM = dyn_cast<MinMaxIntrinsic>(Lo);
+  if (LoMM && LoMM->getIntrinsicID() != MinID)
+    LoMM = nullptr;
+  const auto *HiMM = dyn_cast<MinMaxIntrinsic>(Hi);
+  if (HiMM && HiMM->getIntrinsicID() != MaxID)
+    HiMM = nullptr;
+
+  if (LoMM && (Hi == LoMM->getLHS() || Hi == LoMM->getRHS()))
+    return true;
+  if (HiMM && (Lo == HiMM->getLHS() || Lo == HiMM->getRHS()))
+    return true;
+  if (LoMM && HiMM)
+    return LoMM->getLHS() == HiMM->getLHS() ||
+           LoMM->getLHS() == HiMM->getRHS() ||
+           LoMM->getRHS() == HiMM->getLHS() || LoMM->getRHS() == HiMM->getRHS();
+  return false;
+}
+
+/// Fold redundant select over min/max lattice absorption:
+///   (Lo >  Z) ? Hi : max(Hi, Z) --> max(Hi, Z)  when Lo <= Hi
+///   (Lo >= Z) ? Hi : max(Hi, Z) --> max(Hi, Z)  when Lo <= Hi
+///   (Hi <  Z) ? Lo : min(Lo, Z) --> min(Lo, Z)  when Lo <= Hi
+///   (Hi <= Z) ? Lo : min(Lo, Z) --> min(Lo, Z)  when Lo <= Hi
+static Value *foldSelectICmpMinMaxLattice(const ICmpInst *Cmp, Value *TVal,
+                                          Value *FVal) {
+  ICmpInst::Predicate BasePred = Cmp->getPredicate();
+  if (!ICmpInst::isRelational(BasePred))
+    return nullptr;
+
+  bool IsSigned = ICmpInst::isSigned(BasePred);
+  Intrinsic::ID MinID = IsSigned ? Intrinsic::smin : Intrinsic::umin;
+  Intrinsic::ID MaxID = IsSigned ? Intrinsic::smax : Intrinsic::umax;
+  Value *CmpOp0 = Cmp->getOperand(0);
+  Value *CmpOp1 = Cmp->getOperand(1);
+
+  for (unsigned Arm = 0; Arm < 2; ++Arm) {
+    ICmpInst::Predicate EffPred =
+        Arm == 0 ? BasePred : ICmpInst::getInversePredicate(BasePred);
+    Value *KnownArm = Arm == 0 ? TVal : FVal;
+    Value *AbsorbArm = Arm == 0 ? FVal : TVal;
+
+    auto *MMI = dyn_cast<MinMaxIntrinsic>(AbsorbArm);
+    if (!MMI)
+      continue;
+    Intrinsic::ID IID = MMI->getIntrinsicID();
+    if (IID != MaxID && IID != MinID)
+      continue;
+
+    Value *Z = nullptr;
+    if (MMI->getLHS() == KnownArm)
+      Z = MMI->getRHS();
+    else if (MMI->getRHS() == KnownArm)
+      Z = MMI->getLHS();
+    else
+      continue;
+
+    Value *BoundVal = nullptr;
+    ICmpInst::Predicate RelPred = EffPred;
+    if (CmpOp1 == Z) {
+      BoundVal = CmpOp0;
+    } else if (CmpOp0 == Z) {
+      BoundVal = CmpOp1;
+      RelPred = ICmpInst::getSwappedPredicate(EffPred);
+    } else {
+      continue;
+    }
+
+    if (IID == MaxID && (ICmpInst::isGT(RelPred) || ICmpInst::isGE(RelPred)) &&
+        isKnownMinMaxLatticeLE(BoundVal, KnownArm, IsSigned)) {
+      MMI->dropPoisonGeneratingAnnotations();
+      return MMI;
+    }
+    if (IID == MinID && (ICmpInst::isLT(RelPred) || ICmpInst::isLE(RelPred)) &&
+        isKnownMinMaxLatticeLE(KnownArm, BoundVal, IsSigned)) {
+      MMI->dropPoisonGeneratingAnnotations();
+      return MMI;
+    }
+  }
+  return nullptr;
+}
+
 /// Try to fold a select to a min/max intrinsic. Many cases are already handled
 /// by matchDecomposedSelectPattern but here we handle the cases where more
 /// extensive modification of the IR is required.
@@ -751,6 +842,9 @@ static Value *foldSelectICmpMinMax(const ICmpInst *Cmp, Value *TVal,
                                    Value *FVal,
                                    InstCombiner::BuilderTy &Builder,
                                    const SimplifyQuery &SQ) {
+  if (Value *V = foldSelectICmpMinMaxLattice(Cmp, TVal, FVal))
+    return V;
+
   Value *CmpLHS = Cmp->getOperand(0);
   Value *CmpRHS = Cmp->getOperand(1);
   ICmpInst::Predicate Pred = Cmp->getPredicate();
