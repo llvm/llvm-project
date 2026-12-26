@@ -299,6 +299,22 @@ public:
   bool checkSubRegInterference(Register RegA, unsigned SubA, Register RegB,
                                unsigned SubB) const;
 
+  /// Returns how many registers of \p Order overlap \p Reg.
+  unsigned getNumOverlappingRegs(MCRegister Reg,
+                                 ArrayRef<MCPhysReg> Order) const;
+
+  /// Returns how many registers of \p RC, whose allocation order is \p Order,
+  /// a register of \p OtherRC, whose allocation order is \p OtherOrder, can
+  /// take: one if either class contains the other, and otherwise as many as
+  /// any register of OtherOrder overlaps. Counting an operand of OtherRC as
+  /// that many registers of RC tells whether an instruction's operands can
+  /// leave a register of RC free, as an i686 GR32 register can take two GR8
+  /// registers.
+  unsigned getOverlapWeight(const TargetRegisterClass &RC,
+                            ArrayRef<MCPhysReg> Order,
+                            const TargetRegisterClass &OtherRC,
+                            ArrayRef<MCPhysReg> OtherOrder) const;
+
   /// Returns true if Reg contains RegUnit.
   bool hasRegUnit(MCRegister Reg, MCRegUnit RegUnit) const {
     return llvm::is_contained(regunits(Reg), RegUnit);

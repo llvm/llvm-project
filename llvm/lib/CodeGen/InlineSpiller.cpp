@@ -15,11 +15,13 @@
 #include "AllocationOrder.h"
 #include "SplitKit.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/LiveDebugVariables.h"
@@ -824,8 +826,52 @@ void InlineSpiller::markValueUsed(LiveInterval *LI, VNInfo *VNI) {
   } while (!WorkList.empty());
 }
 
+/// Return true if the inline asm \p MI leaves a register of \p VReg's class
+/// for VReg whatever registers its other operands get. Each other virtual
+/// register operand is counted as the most registers of the class that one of
+/// its registers overlaps, so the answer errs toward false.
+static bool inlineAsmLeavesRegisterFor(const MachineInstr &MI, Register VReg) {
+  const MachineFunction &MF = *MI.getMF();
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
+  const TargetRegisterClass &RC = *MRI.getRegClass(VReg);
+  ArrayRef<MCPhysReg> Order = TRI.getRawAllocationOrder(RC, MF);
+  SmallSet<Register, 8> OtherVRegs;
+  unsigned OtherWeight = 0;
+  BitVector Taken(TRI.getNumRegs());
+  for (const MachineOperand &MO : MI.operands()) {
+    if (!MO.isReg() || !MO.getReg() || MO.getReg() == VReg)
+      continue;
+
+    // A register of another class can take more than one register of RC, as
+    // an i686 GR32 register takes two GR8 registers.
+    if (MO.getReg().isVirtual()) {
+      if (OtherVRegs.insert(MO.getReg()).second) {
+        const TargetRegisterClass &OtherRC = *MRI.getRegClass(MO.getReg());
+        OtherWeight += TRI.getOverlapWeight(
+            RC, Order, OtherRC, TRI.getRawAllocationOrder(OtherRC, MF));
+      }
+      continue;
+    }
+
+    for (MCRegAliasIterator AI(MO.getReg(), &TRI, /*IncludeSelf=*/true);
+         AI.isValid(); ++AI)
+      Taken.set(*AI);
+  }
+
+  unsigned Free = count_if(
+      Order, [&](MCPhysReg R) { return !MRI.isReserved(R) && !Taken.test(R); });
+  return Free > OtherWeight;
+}
+
 bool llvm::canGuaranteeAssignmentAfterRemat(Register VReg,
                                             const MachineInstr &MI) {
+  // An inline asm that can access VReg in its stack slot (an "rm" operand)
+  // falls back on that when registers run out. A register rematerialized for
+  // it can't be spilled again, so it has to be one the asm leaves free.
+  if (MI.isInlineAsm() && MI.mayFoldInlineAsmReg(VReg))
+    return inlineAsmLeavesRegisterFor(MI, VReg);
+
   if (!RestrictStatepointRemat)
     return true;
   // Here's a quick explanation of the problem we're trying to handle here:
@@ -1027,6 +1073,14 @@ bool InlineSpiller::reMaterializeFor(LiveInterval &VirtReg, MachineInstr &MI) {
       MO.setReg(NewVReg);
   }
   LLVM_DEBUG(dbgs() << "\t        " << UseIdx << '\t' << MI << '\n');
+
+  // Like a reload's register, NewVReg can't be spilled again: the remat has
+  // left the original value dead at MI. canGuaranteeAssignmentAfterRemat()
+  // made sure that an inline asm leaves a register for it, but its spill
+  // weight keeps an interval that an inline asm can fold spillable, however
+  // short, so say so here.
+  if (MI.isInlineAsm() && MI.mayFoldInlineAsmReg(NewVReg))
+    LIS.getInterval(NewVReg).markNotSpillable();
 
   ++NumRemats;
   return true;

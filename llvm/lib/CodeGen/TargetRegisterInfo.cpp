@@ -633,6 +633,26 @@ bool TargetRegisterInfo::checkSubRegInterference(Register RegA, unsigned SubA,
   llvm_unreachable("mixed virtual and physical registers");
 }
 
+unsigned
+TargetRegisterInfo::getNumOverlappingRegs(MCRegister Reg,
+                                          ArrayRef<MCPhysReg> Order) const {
+  return count_if(Order,
+                  [&](MCPhysReg Other) { return regsOverlap(Reg, Other); });
+}
+
+unsigned TargetRegisterInfo::getOverlapWeight(
+    const TargetRegisterClass &RC, ArrayRef<MCPhysReg> Order,
+    const TargetRegisterClass &OtherRC, ArrayRef<MCPhysReg> OtherOrder) const {
+  if (RC.hasSubClassEq(&OtherRC) || OtherRC.hasSubClassEq(&RC))
+    return 1;
+
+  unsigned Max = 0;
+  for (MCPhysReg Reg : OtherOrder)
+    Max = std::max(Max, getNumOverlappingRegs(Reg, Order));
+
+  return Max;
+}
+
 unsigned TargetRegisterInfo::getSubRegIdxSize(unsigned Idx) const {
   assert(Idx && Idx < getNumSubRegIndices() &&
          "This is not a subregister index");
