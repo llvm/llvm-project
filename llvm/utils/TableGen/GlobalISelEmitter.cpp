@@ -2689,10 +2689,9 @@ void GlobalISelEmitter::run(raw_ostream &OS) {
 
   AllPatFrags = RK.getAllDerivedDefinitions("PatFrags");
 
-  emitSourceFileHeader(
-      concat("Global Instruction Selector for the ", Target.getName(),
-             " target"),
-      OS);
+  emitSourceFileHeader(concat("Global Instruction Selector for the ",
+                              Target.getName(), " target"),
+                       OS);
   std::vector<RuleMatcher> Rules;
   // Look through the SelectionDAG patterns we found, possibly emitting some.
   for (const PatternToMatch &Pat : CGP.ptms()) {
