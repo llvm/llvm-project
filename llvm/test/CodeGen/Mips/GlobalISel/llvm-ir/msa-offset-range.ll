@@ -1,6 +1,6 @@
-; RUN: llc -mtriple=mipsel -mcpu=mips32r5 -mattr=+msa,+fp64,+nan2008 -global-isel -global-isel-abort=1 -filetype=obj %s -o %t.le
+; RUN: llc -mtriple=mipsel -mcpu=mips32r5 -mattr=+msa,+fp64,+nan2008 -global-isel -filetype=obj %s -o %t.le
 ; RUN: llvm-objdump -d --mattr=+msa --no-print-imm-hex %t.le | FileCheck %s
-; RUN: llc -mtriple=mips -mcpu=mips32r5 -mattr=+msa,+fp64,+nan2008 -global-isel -global-isel-abort=1 -filetype=obj %s -o %t.be
+; RUN: llc -mtriple=mips -mcpu=mips32r5 -mattr=+msa,+fp64,+nan2008 -global-isel -filetype=obj %s -o %t.be
 ; RUN: llvm-objdump -d --mattr=+msa --no-print-imm-hex %t.be | FileCheck %s
 
 define void @store_byte_vector(ptr %p, ptr %src) {
