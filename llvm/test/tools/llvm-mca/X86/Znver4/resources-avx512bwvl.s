@@ -1623,34 +1623,34 @@ vpunpcklwd         (%rax), %ymm17, %ymm19 {z}{k1}
 # CHECK-NEXT:  1      2     0.50                        vpmovsxbw	%xmm16, %ymm19 {%k1} {z}
 # CHECK-NEXT:  1      11    1.50    *                   vpmovsxbw	(%rax), %ymm19 {%k1} {z}
 # CHECK-NEXT:  1      2     0.50                        vpmovswb	%xmm16, %xmm19
-# CHECK-NEXT:  1      11    1.50           *            vpmovswb	%xmm16, (%rax)
+# CHECK-NEXT:  2      3     1.00           *            vpmovswb	%xmm16, (%rax)
 # CHECK-NEXT:  1      2     0.50                        vpmovswb	%xmm16, %xmm19 {%k1}
-# CHECK-NEXT:  1      11    1.50           *            vpmovswb	%xmm16, (%rax) {%k1}
+# CHECK-NEXT:  2      3     1.00           *            vpmovswb	%xmm16, (%rax) {%k1}
 # CHECK-NEXT:  1      2     0.50                        vpmovswb	%xmm16, %xmm19 {%k1} {z}
 # CHECK-NEXT:  1      2     0.50                        vpmovswb	%ymm16, %xmm19
-# CHECK-NEXT:  1      11    1.50           *            vpmovswb	%ymm16, (%rax)
+# CHECK-NEXT:  2      5     1.00           *            vpmovswb	%ymm16, (%rax)
 # CHECK-NEXT:  1      2     0.50                        vpmovswb	%ymm16, %xmm19 {%k1}
-# CHECK-NEXT:  1      11    1.50           *            vpmovswb	%ymm16, (%rax) {%k1}
+# CHECK-NEXT:  2      5     1.00           *            vpmovswb	%ymm16, (%rax) {%k1}
 # CHECK-NEXT:  1      2     0.50                        vpmovswb	%ymm16, %xmm19 {%k1} {z}
 # CHECK-NEXT:  1      2     0.50                        vpmovuswb	%xmm16, %xmm19
-# CHECK-NEXT:  1      11    1.50           *            vpmovuswb	%xmm16, (%rax)
+# CHECK-NEXT:  2      3     1.00           *            vpmovuswb	%xmm16, (%rax)
 # CHECK-NEXT:  1      2     0.50                        vpmovuswb	%xmm16, %xmm19 {%k1}
-# CHECK-NEXT:  1      11    1.50           *            vpmovuswb	%xmm16, (%rax) {%k1}
+# CHECK-NEXT:  2      3     1.00           *            vpmovuswb	%xmm16, (%rax) {%k1}
 # CHECK-NEXT:  1      2     0.50                        vpmovuswb	%xmm16, %xmm19 {%k1} {z}
 # CHECK-NEXT:  1      2     0.50                        vpmovuswb	%ymm16, %xmm19
-# CHECK-NEXT:  1      11    1.50           *            vpmovuswb	%ymm16, (%rax)
+# CHECK-NEXT:  2      5     1.00           *            vpmovuswb	%ymm16, (%rax)
 # CHECK-NEXT:  1      2     0.50                        vpmovuswb	%ymm16, %xmm19 {%k1}
-# CHECK-NEXT:  1      11    1.50           *            vpmovuswb	%ymm16, (%rax) {%k1}
+# CHECK-NEXT:  2      5     1.00           *            vpmovuswb	%ymm16, (%rax) {%k1}
 # CHECK-NEXT:  1      2     0.50                        vpmovuswb	%ymm16, %xmm19 {%k1} {z}
 # CHECK-NEXT:  1      2     0.50                        vpmovwb	%xmm16, %xmm19
-# CHECK-NEXT:  1      11    1.50           *            vpmovwb	%xmm16, (%rax)
+# CHECK-NEXT:  2      3     1.00           *            vpmovwb	%xmm16, (%rax)
 # CHECK-NEXT:  1      2     0.50                        vpmovwb	%xmm16, %xmm19 {%k1}
-# CHECK-NEXT:  1      11    1.50           *            vpmovwb	%xmm16, (%rax) {%k1}
+# CHECK-NEXT:  2      3     1.00           *            vpmovwb	%xmm16, (%rax) {%k1}
 # CHECK-NEXT:  1      2     0.50                        vpmovwb	%xmm16, %xmm19 {%k1} {z}
 # CHECK-NEXT:  1      2     0.50                        vpmovwb	%ymm16, %xmm19
-# CHECK-NEXT:  1      11    1.50           *            vpmovwb	%ymm16, (%rax)
+# CHECK-NEXT:  2      5     1.00           *            vpmovwb	%ymm16, (%rax)
 # CHECK-NEXT:  1      2     0.50                        vpmovwb	%ymm16, %xmm19 {%k1}
-# CHECK-NEXT:  1      11    1.50           *            vpmovwb	%ymm16, (%rax) {%k1}
+# CHECK-NEXT:  2      5     1.00           *            vpmovwb	%ymm16, (%rax) {%k1}
 # CHECK-NEXT:  1      2     0.50                        vpmovwb	%ymm16, %xmm19 {%k1} {z}
 # CHECK-NEXT:  1      2     0.50                        vpmovzxbw	%xmm16, %xmm19
 # CHECK-NEXT:  1      8     0.50    *                   vpmovzxbw	(%rax), %xmm19
@@ -2048,7 +2048,7 @@ vpunpcklwd         (%rax), %ymm17, %ymm19 {z}{k1}
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12.0] [12.1] [13]   [14.0] [14.1] [14.2] [15.0] [15.1] [15.2] [16.0] [16.1]
-# CHECK-NEXT:  -      -      -     1.00   1.00   1.00   1.00    -     227.00 393.50 288.50 140.00 226.00 226.00 8.00   150.67 150.67 150.67 148.00 148.00 148.00 4.00   4.00
+# CHECK-NEXT:  -      -      -     1.00   1.00   1.00   1.00    -     227.00 381.50 276.50 140.00 226.00 226.00 20.00  150.67 150.67 150.67 144.00 144.00 144.00 10.00  10.00
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12.0] [12.1] [13]   [14.0] [14.1] [14.2] [15.0] [15.1] [15.2] [16.0] [16.1] Instructions:
@@ -2577,34 +2577,34 @@ vpunpcklwd         (%rax), %ymm17, %ymm19 {z}{k1}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovsxbw	%xmm16, %ymm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.50   1.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovsxbw	(%rax), %ymm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovswb	%xmm16, %xmm19
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.50   1.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovswb	%xmm16, (%rax)
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.50   0.50   1.00   0.33   0.33   0.33    -      -      -     0.50   0.50   vpmovswb	%xmm16, (%rax)
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovswb	%xmm16, %xmm19 {%k1}
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.50   1.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovswb	%xmm16, (%rax) {%k1}
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.50   0.50   1.00   0.33   0.33   0.33    -      -      -     0.50   0.50   vpmovswb	%xmm16, (%rax) {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovswb	%xmm16, %xmm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovswb	%ymm16, %xmm19
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.50   1.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovswb	%ymm16, (%rax)
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.50   0.50   1.00   0.33   0.33   0.33    -      -      -     0.50   0.50   vpmovswb	%ymm16, (%rax)
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovswb	%ymm16, %xmm19 {%k1}
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.50   1.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovswb	%ymm16, (%rax) {%k1}
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.50   0.50   1.00   0.33   0.33   0.33    -      -      -     0.50   0.50   vpmovswb	%ymm16, (%rax) {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovswb	%ymm16, %xmm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovuswb	%xmm16, %xmm19
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.50   1.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovuswb	%xmm16, (%rax)
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.50   0.50   1.00   0.33   0.33   0.33    -      -      -     0.50   0.50   vpmovuswb	%xmm16, (%rax)
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovuswb	%xmm16, %xmm19 {%k1}
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.50   1.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovuswb	%xmm16, (%rax) {%k1}
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.50   0.50   1.00   0.33   0.33   0.33    -      -      -     0.50   0.50   vpmovuswb	%xmm16, (%rax) {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovuswb	%xmm16, %xmm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovuswb	%ymm16, %xmm19
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.50   1.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovuswb	%ymm16, (%rax)
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.50   0.50   1.00   0.33   0.33   0.33    -      -      -     0.50   0.50   vpmovuswb	%ymm16, (%rax)
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovuswb	%ymm16, %xmm19 {%k1}
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.50   1.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovuswb	%ymm16, (%rax) {%k1}
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.50   0.50   1.00   0.33   0.33   0.33    -      -      -     0.50   0.50   vpmovuswb	%ymm16, (%rax) {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovuswb	%ymm16, %xmm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovwb	%xmm16, %xmm19
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.50   1.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovwb	%xmm16, (%rax)
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.50   0.50   1.00   0.33   0.33   0.33    -      -      -     0.50   0.50   vpmovwb	%xmm16, (%rax)
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovwb	%xmm16, %xmm19 {%k1}
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.50   1.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovwb	%xmm16, (%rax) {%k1}
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.50   0.50   1.00   0.33   0.33   0.33    -      -      -     0.50   0.50   vpmovwb	%xmm16, (%rax) {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovwb	%xmm16, %xmm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovwb	%ymm16, %xmm19
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.50   1.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovwb	%ymm16, (%rax)
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.50   0.50   1.00   0.33   0.33   0.33    -      -      -     0.50   0.50   vpmovwb	%ymm16, (%rax)
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovwb	%ymm16, %xmm19 {%k1}
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.50   1.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovwb	%ymm16, (%rax) {%k1}
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.50   0.50   1.00   0.33   0.33   0.33    -      -      -     0.50   0.50   vpmovwb	%ymm16, (%rax) {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovwb	%ymm16, %xmm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -     vpmovzxbw	%xmm16, %xmm19
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpmovzxbw	(%rax), %xmm19
