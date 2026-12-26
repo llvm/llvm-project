@@ -8,6 +8,7 @@
 
 #include "mlir/Dialect/PDL/IR/PDLTypes.h"
 #include "mlir/Dialect/PDL/IR/PDL.h"
+#include "mlir/IR/Operation.h"
 
 using namespace mlir;
 using namespace mlir::pdl;
@@ -51,6 +52,16 @@ Type pdl::getRangeElementTypeOrSelf(Type type) {
   return type;
 }
 
+LogicalResult pdl::verifyValueGroupResultType(Operation *op, bool hasIndex,
+                                              Type resultType) {
+  if (!hasIndex && isa<ValueType>(resultType)) {
+    return op->emitOpError() << "expected `pdl.range<value>` result type when "
+                                "no index is specified, but got: "
+                             << resultType;
+  }
+  return success();
+}
+
 //===----------------------------------------------------------------------===//
 // RangeType
 //===----------------------------------------------------------------------===//
@@ -70,7 +81,7 @@ Type RangeType::parse(AsmParser &parser) {
         << elementType;
     return Type();
   }
-  return RangeType::get(elementType);
+  return parser.getChecked<RangeType>(elementLoc, elementType);
 }
 
 void RangeType::print(AsmPrinter &printer) const {
@@ -81,7 +92,8 @@ void RangeType::print(AsmPrinter &printer) const {
 
 LogicalResult RangeType::verify(function_ref<InFlightDiagnostic()> emitError,
                                 Type elementType) {
-  if (!llvm::isa<PDLType>(elementType) || llvm::isa<RangeType>(elementType)) {
+  if (!llvm::isa<AttributeType, OperationType, TypeType, ValueType>(
+          elementType)) {
     return emitError()
            << "expected element of pdl.range to be one of [!pdl.attribute, "
               "!pdl.operation, !pdl.type, !pdl.value], but got "

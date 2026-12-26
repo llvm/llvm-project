@@ -166,6 +166,43 @@ pdl.pattern : benefit(1) {
 
 // -----
 
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  %block = pdl.block 0 of %region
+  rewrite %root {
+    // expected-error@below {{cannot specify a parent block when nested within a `pdl.rewrite`}}
+    %inner = operation "test.inner" in %block
+  }
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.root"
+  // expected-error@below {{expected a bindable user when defined in the matcher body of a `pdl.pattern`}}
+  %other = operation "test.other"
+  %region = pdl.region 0 of %other
+  rewrite %root with "rewriter"
+}
+
+// -----
+
+// An op placed in a block binds the op holding the block, but the pair must
+// still be connected to the rest of the pattern.
+// expected-error@below {{the operations must form a connected component}}
+pdl.pattern : benefit(1) {
+  %root = operation "test.root"
+  // expected-note@below {{see a disconnected value / operation here}}
+  %other = operation "test.other"
+  %region = pdl.region 0 of %other
+  %block = pdl.block 0 of %region
+  %inner = operation "test.inner" in %block
+  rewrite %root with "rewriter"
+}
+
+// -----
+
 //===----------------------------------------------------------------------===//
 // pdl::PatternOp
 //===----------------------------------------------------------------------===//
@@ -221,6 +258,21 @@ pdl.pattern : benefit(1) {
 
 // -----
 
+// expected-error@below {{the operations must form a connected component}}
+pdl.pattern : benefit(1) {
+  %root = operation "test.root"
+  // expected-note@below {{see a disconnected value / operation here}}
+  %other = operation "test.other"
+  %region = pdl.region 0 of %other
+  %block = pdl.block 0 of %region
+  %inner1 = operation "test.inner1" in %block
+  %res = result 0 of %inner1
+  %inner2 = operation "test.inner2"(%res : !pdl.value) in %block
+  rewrite %root with "rewriter"
+}
+
+// -----
+
 pdl.pattern : benefit(1) {
   %type = type : i32
   %root = operation "foo.op" -> (%type : !pdl.type)
@@ -249,6 +301,31 @@ pdl.pattern : benefit(1) {
   rewrite %root {
     // expected-error @below {{expected operand to have element type '!pdl.value', but got '!pdl.type'}}
     %range = pdl.range %operand, %resultType : !pdl.value, !pdl.type
+  }
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = pdl.operation "test.op"
+  %region = pdl.region 0 of %root
+
+  rewrite %root {
+    // expected-error @below {{expected element of pdl.range to be one of [!pdl.attribute, !pdl.operation, !pdl.type, !pdl.value], but got '!pdl.region'}}
+    %range = pdl.range %region : !pdl.region
+  }
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = pdl.operation "test.op"
+  %region = pdl.region 0 of %root
+  %block = pdl.block 0 of %region
+
+  rewrite %root {
+    // expected-error @below {{expected element of pdl.range to be one of [!pdl.attribute, !pdl.operation, !pdl.type, !pdl.value], but got '!pdl.block'}}
+    %range = pdl.range %block : !pdl.block
   }
 }
 
@@ -333,4 +410,260 @@ pdl.pattern : benefit(1) {
 
   %op = operation "foo.op"
   rewrite %op with "rewriter"
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// pdl::BlockArgsOp
+//===----------------------------------------------------------------------===//
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  %block = pdl.block 0 of %region
+  // expected-error@below {{expected `pdl.range<value>` result type when no index is specified, but got: '!pdl.value'}}
+  %arg = "pdl.block_args"(%block) : (!pdl.block) -> !pdl.value
+  %op = operation "foo.op"(%arg : !pdl.value)
+  rewrite %op with "rewriter"
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  %block = pdl.block 0 of %region
+  %types = pdl.types : [i32]
+  // expected-error@below {{expected `pdl.range<value>` result type when a value type range constraint is specified, but got: '!pdl.value'}}
+  %arg = pdl.block_args 0 of %block : %types -> !pdl.value
+  rewrite %root with "rewriter"
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  %block = pdl.block 0 of %region args(2)
+  // expected-error@below {{index 2 is out of range for a block with exactly 2 argument(s)}}
+  %arg = pdl.block_args 2 of %block -> !pdl.value
+  rewrite %root with "rewriter"
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  %block = pdl.block 0 of %region args(2)
+  // expected-error@below {{index 3 is out of range for a block with exactly 2 argument(s)}}
+  %args = pdl.block_args 3 of %block -> !pdl.range<value>
+  rewrite %root with "rewriter"
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  %block = pdl.block 0 of %region
+  rewrite %root {
+    // expected-error@below {{cannot be used within a `pdl.rewrite`}}
+    // expected-note@below {{extract block arguments in the matcher}}
+    %args = pdl.block_args of %block
+  }
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// pdl::BlockArgOp
+//===----------------------------------------------------------------------===//
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  %block = pdl.block 0 of %region args(1)
+  // expected-error@below {{index 1 is out of range for a block with exactly 1 argument(s)}}
+  %arg = pdl.block_arg 1 of %block
+  rewrite %root with "rewriter"
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  %block = pdl.block 0 of %region
+  rewrite %root {
+    // expected-error@below {{cannot be used within a `pdl.rewrite`}}
+    // expected-note@below {{extract block arguments in the matcher}}
+    %arg = pdl.block_arg 0 of %block
+  }
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// pdl::BlockOp
+//===----------------------------------------------------------------------===//
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  // expected-error@below {{expected an argument count when `at_least` is set}}
+  %block = "pdl.block"(%region) <{index = 0 : i32, argCountAtLeast}> : (!pdl.region) -> !pdl.block
+  rewrite %root with "rewriter"
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  // expected-note@below {{see region defined here}}
+  %region = pdl.region 0 of %root empty
+  // expected-error@below {{cannot navigate into a region that is required to be empty}}
+  %block = pdl.block 0 of %region
+  rewrite %root with "rewriter"
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  rewrite %root {
+    // expected-error@below {{cannot be used within a `pdl.rewrite`}}
+    // expected-note@below {{navigate blocks in the matcher}}
+    %block = pdl.block 0 of %region
+  }
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// pdl::MoveBlockOp
+//===----------------------------------------------------------------------===//
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  %block = pdl.block 0 of %region
+  rewrite %root {
+    %other = apply_native_rewrite "getBlock"(%root : !pdl.operation) : !pdl.block
+    // expected-error@below {{expected the source block to be defined in the matcher}}
+    move_block %other before %block
+  }
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  %block = pdl.block 0 of %region
+  rewrite %root {
+    %other = apply_native_rewrite "getBlock"(%root : !pdl.operation) : !pdl.block
+    // expected-error@below {{expected the destination block to be defined in the matcher}}
+    move_block %block before %other
+  }
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// pdl::OperationOp (rewrite-only parts)
+//===----------------------------------------------------------------------===//
+
+pdl.pattern : benefit(1) {
+  // expected-error@below {{can only specify a region count when nested within a `pdl.rewrite`}}
+  %root = operation "test.op" regions(1)
+  rewrite %root with "rewriter"
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %other = operation "test.other"
+  // expected-error@below {{can only specify an insertion point when nested within a `pdl.rewrite`}}
+  %root = operation "test.op" before %other
+  rewrite %root with "rewriter"
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// pdl::RegionOp
+//===----------------------------------------------------------------------===//
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  rewrite %root {
+    // expected-error@below {{within a `pdl.rewrite`, expected the parent to be a `pdl.operation` created in the rewrite}}
+    // expected-note@below {{navigate regions of matched operations in the matcher}}
+    %region = pdl.region 0 of %root
+  }
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  rewrite %root {
+    %new = operation "test.new" regions(1)
+    // expected-error@below {{index 1 is out of range for an operation created with 1 region(s)}}
+    %region = pdl.region 1 of %new
+  }
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  rewrite %root {
+    %new = operation "test.new"
+    // expected-error@below {{index 0 is out of range for an operation created with 0 region(s)}}
+    %region = pdl.region 0 of %new
+  }
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  rewrite %root {
+    %new = operation "test.new" regions(1)
+    // expected-error@below {{cannot require an empty region within a `pdl.rewrite`}}
+    %region = pdl.region 0 of %new empty
+  }
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// pdl::TakeRegionOp
+//===----------------------------------------------------------------------===//
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  rewrite %root {
+    %new = operation "test.new" regions(1)
+    %newRegion = pdl.region 0 of %new
+    // expected-error@below {{expected the source region to be defined in the matcher}}
+    take_region %newRegion before %region
+  }
+}
+
+// -----
+
+pdl.pattern : benefit(1) {
+  %root = operation "test.op"
+  %region = pdl.region 0 of %root
+  rewrite %root {
+    %other = apply_native_rewrite "getRegion"(%root : !pdl.operation) : !pdl.region
+    // expected-error@below {{expected the destination region to be defined in the matcher or to be a region of an operation created in the rewrite}}
+    take_region %region before %other
+  }
 }
