@@ -363,6 +363,11 @@ infrastructure are described first, followed by tool-specific sections.
   nested expressions involving different macros or a mix of macro and
   non-macro operands.
 
+- Fixed false positives in {doc}`misc-static-assert
+  <clang-tidy/checks/misc/static-assert>` when the `assert` macro contains an
+  auxiliary conditional expression with a constant condition, such as glibc's
+  variadic `assert`.
+
 - Improved {doc}`misc-static-initialization-cycle
   <clang-tidy/checks/misc/static-initialization-cycle>` check by fixing a
   crash while using it with {program}`clangd` when the initializer of a
