@@ -1,0 +1,75 @@
+// RUN: cir-opt %s -cir-to-llvm --split-input-file -o - | FileCheck %s --check-prefix=MLIR
+// RUN: cir-translate %s -cir-to-llvmir --disable-cc-lowering --split-input-file | FileCheck %s --check-prefix=LLVM
+
+!s32i = !cir.int<s, 32>
+
+module attributes {cir.triple = "x86_64-pc-windows-msvc"} {
+  cir.global "private" external dllimport @imp_var : !s32i align(4)
+  cir.global constant available_externally dllimport @imp_avail_var = #cir.int<42> : !s32i align(4)
+  cir.global external dso_local dllexport @exp_var = #cir.int<7> : !s32i align(4)
+  cir.global external dso_local dllexport @exp_alias alias(@exp_var) : !s32i
+  cir.func private dllimport @imp_fn()
+  cir.func dso_local dllexport @exp_fn() {
+    cir.return
+  }
+  cir.func dso_local dllexport @exp_fn_alias() alias(@exp_fn)
+}
+
+// MLIR: llvm.mlir.global external dllimport @imp_var() {addr_space = 0 : i32, alignment = 4 : i64} : i32
+// MLIR: llvm.mlir.global available_externally dllimport constant @imp_avail_var(42 : i32) {addr_space = 0 : i32, alignment = 4 : i64} : i32
+// MLIR: llvm.mlir.global external dllexport @exp_var(7 : i32) {addr_space = 0 : i32, alignment = 4 : i64, dso_local} : i32
+// MLIR: llvm.mlir.alias external dllexport @exp_alias {dso_local} : i32
+// MLIR: llvm.func dllimport @imp_fn()
+// MLIR: llvm.func dllexport @exp_fn() attributes {dso_local}
+// MLIR: llvm.mlir.alias external dllexport @exp_fn_alias {dso_local} : !llvm.func<void ()>
+
+// LLVM: @imp_var = external dllimport global i32, align 4
+// LLVM: @imp_avail_var = available_externally dllimport constant i32 42, align 4
+// LLVM: @exp_var = dso_local dllexport global i32 7, align 4
+// LLVM: @exp_alias = dso_local dllexport alias i32, ptr @exp_var
+// LLVM: @exp_fn_alias = dso_local dllexport alias void (), ptr @exp_fn
+// LLVM: declare dllimport void @imp_fn()
+// LLVM: define dso_local dllexport void @exp_fn()
+
+// -----
+
+!u8i = !cir.int<u, 8>
+!rec_vt = !cir.struct<{data !cir.array<!cir.vtable_entry x 3>}>
+
+module attributes {
+    cir.triple = "x86_64-scei-ps4",
+    cir.lowering_options = #cir.lowering_options<
+      exceptions = false, threadsafe_statics = false, cuda = false,
+      cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
+      gpu_rdc = false, openmp = false, openmp_is_target_device = false,
+      clang_abi_compat = 0, long_double_size = 64, sanitize_address = false,
+      sanitize_kernel_address = false, sanitize_hwaddress = false,
+      enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 0>,
+    dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
+  cir.func private @_ZN1A1fEv()
+  cir.func private @_ZN1B1gEv()
+  cir.global "private" external @_ZTI1A : !cir.ptr<!u8i>
+  cir.global "private" external @_ZTI1B : !cir.ptr<!u8i>
+
+  cir.global constant external dllexport @_ZTV1A = #cir.vtable<{
+      #cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry,
+                        #cir.global_view<@_ZTI1A> : !cir.vtable_entry,
+                        #cir.global_view<@_ZN1A1fEv> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 3>
+    }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_vt align(4)
+
+  cir.global constant linkonce_odr comdat dllexport @_ZTV1B = #cir.vtable<{
+      #cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry,
+                        #cir.global_view<@_ZTI1B> : !cir.vtable_entry,
+                        #cir.global_view<@_ZN1B1gEv> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 3>
+    }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_vt align(4)
+}
+
+// MLIR: llvm.mlir.global internal constant @_ZTV1A.local() {addr_space = 0 : i32, alignment = 4 : i64, dso_local}
+// MLIR: llvm.mlir.alias external @_ZTV1A : !llvm.struct<(array<3 x i32>)>
+// MLIR: llvm.mlir.global linkonce_odr hidden constant @_ZTV1B.local() comdat(@__llvm_comdat::@_ZTV1B) {addr_space = 0 : i32, alignment = 4 : i64, dso_local}
+// MLIR: llvm.mlir.alias linkonce_odr @_ZTV1B : !llvm.struct<(array<3 x i32>)>
+
+// LLVM: @_ZTV1A.local = internal constant { [3 x i32] }
+// LLVM: @_ZTV1B.local = linkonce_odr hidden constant { [3 x i32] } {{.*}}, comdat($_ZTV1B), align 4
+// LLVM: @_ZTV1A = alias { [3 x i32] }, ptr @_ZTV1A.local
+// LLVM: @_ZTV1B = linkonce_odr alias { [3 x i32] }, ptr @_ZTV1B.local

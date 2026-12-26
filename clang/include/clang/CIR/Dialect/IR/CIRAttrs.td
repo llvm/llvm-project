@@ -1759,6 +1759,20 @@ def CIR_VisibilityKind : CIR_I32Enum<"VisibilityKind", "C/C++ visibility", [
 ]>;
 
 //===----------------------------------------------------------------------===//
+// DLLStorageClass
+//===----------------------------------------------------------------------===//
+
+def CIR_DLLStorageClassDefault : I32EnumCase<"Default", 0, "default">;
+def CIR_DLLStorageClassDLLImport : I32EnumCase<"DLLImport", 1, "dllimport">;
+def CIR_DLLStorageClassDLLExport : I32EnumCase<"DLLExport", 2, "dllexport">;
+
+def CIR_DLLStorageClass : CIR_I32Enum<"DLLStorageClass", "DLL storage class", [
+  CIR_DLLStorageClassDefault,
+  CIR_DLLStorageClassDLLImport,
+  CIR_DLLStorageClassDLLExport
+]>;
+
+//===----------------------------------------------------------------------===//
 // UnwindTableKind
 //===----------------------------------------------------------------------===//
 def CIR_UnwindTableKind : CIR_I32Enum<"UnwindTableKind", "Unwind Table Kind", [
