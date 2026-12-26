@@ -333,6 +333,19 @@ llvm.func @llrint_test(%arg0 : f32, %arg1 : f64,
   llvm.return
 }
 
+// CHECK-LABEL: @fptoi_sat
+llvm.func @fptoi_sat(%s: f32, %v: vector<4xf32>, %sv: vector<[2]xf64>) {
+  // CHECK: call i32 @llvm.fptosi.sat.i32.f32
+  %si = llvm.intr.fptosi.sat(%s) : (f32) -> i32
+  // CHECK: call i64 @llvm.fptoui.sat.i64.f32
+  %ui = llvm.intr.fptoui.sat(%s) : (f32) -> i64
+  // CHECK: call <4 x i8> @llvm.fptosi.sat.v4i8.v4f32
+  %vsi = llvm.intr.fptosi.sat(%v) : (vector<4xf32>) -> vector<4xi8>
+  // CHECK: call <vscale x 2 x i32> @llvm.fptoui.sat.nxv2i32.nxv2f64
+  %svui = llvm.intr.fptoui.sat(%sv) : (vector<[2]xf64>) -> vector<[2]xi32>
+  llvm.return
+}
+
 // CHECK-LABEL: @bitreverse_test
 llvm.func @bitreverse_test(%arg0: i32, %arg1: vector<8xi32>) {
   // CHECK: call i32 @llvm.bitreverse.i32
@@ -2116,6 +2129,10 @@ llvm.func @vector_scmp(%a: vector<4 x i32>, %b: vector<4 x i32>) -> vector<4 x i
 // CHECK-DAG: declare i64 @llvm.lrint.i64.f64(double)
 // CHECK-DAG: declare i64 @llvm.llrint.i64.f32(float)
 // CHECK-DAG: declare i64 @llvm.llrint.i64.f64(double)
+// CHECK-DAG: declare i32 @llvm.fptosi.sat.i32.f32(float)
+// CHECK-DAG: declare i64 @llvm.fptoui.sat.i64.f32(float)
+// CHECK-DAG: declare <4 x i8> @llvm.fptosi.sat.v4i8.v4f32(<4 x float>)
+// CHECK-DAG: declare <vscale x 2 x i32> @llvm.fptoui.sat.nxv2i32.nxv2f64(<vscale x 2 x double>)
 // CHECK-DAG: declare <12 x float> @llvm.matrix.multiply.v12f32.v64f32.v48f32(<64 x float>, <48 x float>, i32 immarg, i32 immarg, i32 immarg)
 // CHECK-DAG: declare <48 x float> @llvm.matrix.transpose.v48f32(<48 x float>, i32 immarg, i32 immarg)
 // CHECK-DAG: declare <48 x float> @llvm.matrix.column.major.load.v48f32.i64(ptr captures(none), i64, i1 immarg, i32 immarg, i32 immarg)
