@@ -8,6 +8,11 @@
 // RUN: %clang_cc1 -x c++ -flax-vector-conversions=none -ffreestanding %s -triple=x86_64-apple-darwin -target-feature +avx512bmm -target-feature +avx512vl -emit-llvm -o - -Wall -Werror -fexperimental-new-constant-interpreter | FileCheck %s
 // RUN: %clang_cc1 -x c++ -flax-vector-conversions=none -ffreestanding %s -triple=i386-apple-darwin -target-feature +avx512bmm -target-feature +avx512vl -emit-llvm -o - -Wall -Werror -fexperimental-new-constant-interpreter | FileCheck %s
 
+// RUN: %clang_cc1 -x c -flax-vector-conversions=none -ffreestanding %s -triple=x86_64-apple-darwin -target-feature +avx10bmm -emit-llvm -o - -Wall -Werror | FileCheck %s
+// RUN: %clang_cc1 -x c -flax-vector-conversions=none -ffreestanding %s -triple=i386-apple-darwin -target-feature +avx10bmm -emit-llvm -o - -Wall -Werror | FileCheck %s
+// RUN: %clang_cc1 -x c++ -flax-vector-conversions=none -ffreestanding %s -triple=x86_64-apple-darwin -target-feature +avx10bmm -emit-llvm -o - -Wall -Werror | FileCheck %s
+// RUN: %clang_cc1 -x c++ -flax-vector-conversions=none -ffreestanding %s -triple=x86_64-apple-darwin -target-feature +avx10bmm -emit-llvm -o - -Wall -Werror -fexperimental-new-constant-interpreter | FileCheck %s
+
 #include <immintrin.h>
 #include "builtin_test_helpers.h"
 
@@ -122,5 +127,44 @@ TEST_CONSTEXPR(match_v32qi(_mm256_maskz_bitrev_epi8((__mmask32)0x55555555,
                        0x00, (char)0xFF, 0x0F, (char)0xF0, 0x33, (char)0xCC, 0x55, (char)0xAA}),
     (char)0x80, 0x00, 0x20, 0x00, 0x08, 0x00, 0x02, 0x00,
     0x00, 0x00, (char)0xF0, 0x00, (char)0xCC, 0x00, (char)0xAA, 0x00,
+    (char)0x80, 0x00, 0x20, 0x00, 0x08, 0x00, 0x02, 0x00,
+    0x00, 0x00, (char)0xF0, 0x00, (char)0xCC, 0x00, (char)0xAA, 0x00));
+
+__m128i test_mm_bitrev_epi8(__m128i __A) {
+  // CHECK-LABEL: test_mm_bitrev_epi8
+  // CHECK: @llvm.bitreverse.v16i8
+  return _mm_bitrev_epi8(__A);
+}
+TEST_CONSTEXPR(match_v16qi(_mm_bitrev_epi8((__m128i)(__v16qi){
+    0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, (char)0x80,
+    0x00, (char)0xFF, 0x0F, (char)0xF0, 0x33, (char)0xCC, 0x55, (char)0xAA}),
+    (char)0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01,
+    0x00, (char)0xFF, (char)0xF0, 0x0F, (char)0xCC, 0x33, (char)0xAA, 0x55));
+
+__m128i test_mm_mask_bitrev_epi8(__mmask16 __U, __m128i __A, __m128i __B) {
+  // CHECK-LABEL: test_mm_mask_bitrev_epi8
+  // CHECK: @llvm.bitreverse.v16i8
+  // CHECK: select <16 x i1> %{{[0-9]+}}, <16 x i8> %{{.*}}, <16 x i8> %{{.*}}
+  return _mm_mask_bitrev_epi8(__U, __A, __B);
+}
+// Mask 0x5555: even bytes take the bit-reversed value, odd bytes pass __B through.
+TEST_CONSTEXPR(match_v16qi(_mm_mask_bitrev_epi8((__mmask16)0x5555,
+    (__m128i)(__v16qi){0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, (char)0x80,
+                       0x00, (char)0xFF, 0x0F, (char)0xF0, 0x33, (char)0xCC, 0x55, (char)0xAA},
+    (__m128i)(__v16qi){(char)0x99, (char)0x99, (char)0x99, (char)0x99, (char)0x99, (char)0x99, (char)0x99, (char)0x99,
+                       (char)0x99, (char)0x99, (char)0x99, (char)0x99, (char)0x99, (char)0x99, (char)0x99, (char)0x99}),
+    (char)0x80, (char)0x99, 0x20, (char)0x99, 0x08, (char)0x99, 0x02, (char)0x99,
+    0x00, (char)0x99, (char)0xF0, (char)0x99, (char)0xCC, (char)0x99, (char)0xAA, (char)0x99));
+
+__m128i test_mm_maskz_bitrev_epi8(__mmask16 __U, __m128i __A) {
+  // CHECK-LABEL: test_mm_maskz_bitrev_epi8
+  // CHECK: @llvm.bitreverse.v16i8
+  // CHECK: select <16 x i1> %{{[0-9]+}}, <16 x i8> %{{.*}}, <16 x i8> %{{.*}}
+  return _mm_maskz_bitrev_epi8(__U, __A);
+}
+// Mask 0x5555: even bytes take the bit-reversed value, odd bytes are zeroed.
+TEST_CONSTEXPR(match_v16qi(_mm_maskz_bitrev_epi8((__mmask16)0x5555,
+    (__m128i)(__v16qi){0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, (char)0x80,
+                       0x00, (char)0xFF, 0x0F, (char)0xF0, 0x33, (char)0xCC, 0x55, (char)0xAA}),
     (char)0x80, 0x00, 0x20, 0x00, 0x08, 0x00, 0x02, 0x00,
     0x00, 0x00, (char)0xF0, 0x00, (char)0xCC, 0x00, (char)0xAA, 0x00));

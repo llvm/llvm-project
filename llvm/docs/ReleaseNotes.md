@@ -507,6 +507,7 @@ Makes programs 10x faster by doing Special New Thing.
 * Added assembler and code generation support for ACE FP16/FP32 outer product instructions (`TOP2PHPS`, `TOP1PS`).
 * Added `avx10.3` target feature and assembler and code generation support for
   the AVX10.3 `VPINTERLEAVE` instructions.
+* Added the `avx10bmm` target feature, which implies `avx10.1` and `avx512bmm`.
 * Added assembler and code generation support for the `AVX10_VPMLDSABFLYDQ`
   instruction set.
 * AMD Bulldozer CPUs (bdver1/2/3/4) now only vectorize to 128-bit vector widths

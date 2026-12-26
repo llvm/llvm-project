@@ -366,6 +366,10 @@ def FeatureAVX10_V2_AUX : SubtargetFeature<"avx10v2aux", "HasAVX10_V2_AUX", "tru
 def FeatureAVX10_3 : SubtargetFeature<"avx10.3", "HasAVX10_3", "true",
                                       "Support AVX10.3 instructions",
                                       [FeatureAVX10_2, FeatureAVX10_V2_AUX]>;
+// AVX10BMM has the same instructions as AVX512BMM with AVX512VL.
+def FeatureAVX10BMM : SubtargetFeature<"avx10bmm", "HasAVX10BMM", "true",
+                                       "Support AVX10 Bit Matrix Multiply instructions",
+                                       [FeatureAVX10_1, FeatureBMM]>;
 def FeatureAVX10VPMLDSABFLYDQ
     : SubtargetFeature<"avx10vpmldsabflydq", "HasAVX10VPMLDSABFLYDQ", "true",
                        "Support AVX10 VPMLDSABFLYDQ instructions",
