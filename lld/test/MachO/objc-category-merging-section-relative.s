@@ -11,7 +11,7 @@
 
 # CHECK-LABEL: Contents of (__DATA_CONST,__objc_catlist) section
 # CHECK-NEXT: __OBJC_$_CATEGORY_Foo(A|B)
-# CHECK-NEXT: name {{.*}} A|B{{$}}
+# CHECK-NEXT: name {{.*}} A{{$}}
 # CHECK: instanceMethods
 # CHECK: count 2
 # CHECK: name {{.*}} methodB
