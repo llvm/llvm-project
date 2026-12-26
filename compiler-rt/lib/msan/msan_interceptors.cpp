@@ -1521,10 +1521,16 @@ int OnExit() {
     return __msan_memcpy(to, from, size);                   \
   }
 
-#define COMMON_INTERCEPTOR_COPY_STRING(ctx, to, from, size) \
+#define COMMON_INTERCEPTOR_COPY_RANGE(ctx, to, from, size) \
   do {                                                      \
+    (void)(ctx);                                            \
     GET_STORE_STACK_TRACE;                                  \
     CopyShadowAndOrigin(to, from, size, &stack);            \
+  } while (false)
+
+#define COMMON_INTERCEPTOR_COPY_STRING(ctx, to, from, size) \
+  do {                                                      \
+    COMMON_INTERCEPTOR_COPY_RANGE(ctx, to, from, size);     \
     __msan_unpoison(to + size, 1);                          \
   } while (false)
 
