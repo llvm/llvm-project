@@ -110,18 +110,43 @@ LIBC_INLINE cpp::simd<float, N> cosf(cpp::simd<float, N> x) {
     return cpp::simd_cast<float>(cospif_poly(x_d * inv_pi));
   }
 
-  // Computes the main reduction pass
-  Reduction<N> reduce = fast_reduction(x_d);
+  Reduction<N> reduce;
 
   // Large inputs require a more involved reduction, as well as inf handling.
   cpp::simd<bool, N> has_large_reduction = ax > 0x1.90bdfap+20f;
   if (LIBC_UNLIKELY(cpp::any_of(has_large_reduction))) {
     cpp::simd<bool, N> is_finite = ax < FPBits::inf().get_val();
+#ifndef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+    using U = cpp::simd<uint32_t, N>;
+    using D = cpp::simd<double, N>;
+    const U bits = cpp::bit_cast<U>(ax);
+    // Choose the split 1/pi expansion per lane, then reduce the vector
+    // once. For small lanes q=0, so no exponent adjustment is needed.
+    // floor((unbiased_exponent - 25)/8) = (bits >> 26) - 19.
+    // Unsigned subtraction represents q=-1 modulo 2^32.
+    const U q = has_large_reduction ? ((bits >> 26) - 19U) : 0U;
+    const U idx = q & 15U;
+    const D xr = cpp::simd_cast<double>(
+        cpp::bit_cast<cpp::simd<float, N>>(bits - (q << 26)));
+    const D hi = xr * cpp::gather<D>(true, idx, INV_PI_HI);
+    const D mid = xr * cpp::gather<D>(true, idx, INV_PI_MID);
+    // Preserve the fast reducer's low coefficient and rounding order.
+    const D lo =
+        xr * (has_large_reduction ? cpp::gather<D>(true, idx, INV_PI_LO)
+                                  : D(-0x1.80f62a0b82b00p-63));
+    const D sum = hi + mid;
+    const D biased = 0x1.8p52 + (has_large_reduction ? sum + lo : sum);
+    reduce.r = ((hi - (biased - 0x1.8p52)) + mid) + lo;
+    reduce.odd = cpp::bit_cast<cpp::simd<int64_t, N>>(biased);
+#else
+    reduce = fast_reduction(x_d);
     Reduction<N> large_reduce = large_reduction(x_d);
     reduce.r = has_large_reduction ? large_reduce.r : reduce.r;
-    reduce.r = is_finite ? reduce.r : FPBits::quiet_nan().get_val();
     reduce.odd = has_large_reduction ? large_reduce.odd : reduce.odd;
-  }
+#endif
+    reduce.r = is_finite ? reduce.r : FPBits::quiet_nan().get_val();
+  } else
+    reduce = fast_reduction(x_d);
 
   // Both reduction paths feed into a single polynomial evaluation + sign
   // correction.
