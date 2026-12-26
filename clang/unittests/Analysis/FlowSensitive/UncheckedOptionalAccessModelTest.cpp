@@ -3021,6 +3021,17 @@ TEST_P(UncheckedOptionalAccessTest, AssertTrueGtestMacro) {
   )cc");
 }
 
+TEST_P(UncheckedOptionalAccessTest, AssertTrueGtestMacroWithTemporary) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_optional_access_test.h"
+
+    void target($ns::$optional<int> opt) {
+      ASSERT_TRUE($ns::$optional<int>(opt));
+      opt.value();
+    }
+  )cc");
+}
+
 TEST_P(UncheckedOptionalAccessTest, AssertFalseGtestMacroWithNullableValue) {
   ExpectDiagnosticsFor(R"cc(
     #include "unchecked_optional_access_test.h"
