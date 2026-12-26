@@ -3871,3 +3871,177 @@ define i1 @complicated_zero_equality_test(i64 %v1) {
   %v5 = and i1 %v4, %v3
   ret i1 %v5
 }
+
+declare i32 @llvm.bswap.i32(i32)
+declare <4 x i32> @llvm.bswap.v4i32(<4 x i32>)
+declare i32 @llvm.bitreverse.i32(i32)
+declare i8 @llvm.bitreverse.i8(i8)
+
+define i1 @and_ne_zero_bswap_ult(i32 %x) {
+; CHECK-LABEL: @and_ne_zero_bswap_ult(
+; CHECK-NEXT:    [[BS:%.*]] = call i32 @llvm.bswap.i32(i32 [[X:%.*]])
+; CHECK-NEXT:    [[NZ:%.*]] = icmp ne i32 [[X]], 0
+; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[BS]], 1048577
+; CHECK-NEXT:    [[R:%.*]] = and i1 [[NZ]], [[LT]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %bs = call i32 @llvm.bswap.i32(i32 %x)
+  %nz = icmp ne i32 %x, 0
+  %lt = icmp ult i32 %bs, 1048577
+  %r = and i1 %nz, %lt
+  ret i1 %r
+}
+
+define i1 @and_ne_zero_bswap_ult_commuted(i32 %x) {
+; CHECK-LABEL: @and_ne_zero_bswap_ult_commuted(
+; CHECK-NEXT:    [[BS:%.*]] = call i32 @llvm.bswap.i32(i32 [[X:%.*]])
+; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[BS]], 1048577
+; CHECK-NEXT:    [[NZ:%.*]] = icmp ne i32 [[X]], 0
+; CHECK-NEXT:    [[R:%.*]] = and i1 [[LT]], [[NZ]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %bs = call i32 @llvm.bswap.i32(i32 %x)
+  %lt = icmp ult i32 %bs, 1048577
+  %nz = icmp ne i32 %x, 0
+  %r = and i1 %lt, %nz
+  ret i1 %r
+}
+
+define i1 @or_eq_zero_bswap_uge(i32 %x) {
+; CHECK-LABEL: @or_eq_zero_bswap_uge(
+; CHECK-NEXT:    [[BS:%.*]] = call i32 @llvm.bswap.i32(i32 [[X:%.*]])
+; CHECK-NEXT:    [[Z:%.*]] = icmp eq i32 [[X]], 0
+; CHECK-NEXT:    [[GE:%.*]] = icmp ugt i32 [[BS]], 1048576
+; CHECK-NEXT:    [[R:%.*]] = or i1 [[Z]], [[GE]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %bs = call i32 @llvm.bswap.i32(i32 %x)
+  %z = icmp eq i32 %x, 0
+  %ge = icmp uge i32 %bs, 1048577
+  %r = or i1 %z, %ge
+  ret i1 %r
+}
+
+define i1 @and_ne_nonzero_bswap_ult(i32 %x) {
+; CHECK-LABEL: @and_ne_nonzero_bswap_ult(
+; CHECK-NEXT:    [[BS:%.*]] = call i32 @llvm.bswap.i32(i32 [[X:%.*]])
+; CHECK-NEXT:    [[NE:%.*]] = icmp ne i32 [[X]], 67108864
+; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[BS]], 5
+; CHECK-NEXT:    [[R:%.*]] = and i1 [[NE]], [[LT]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %bs = call i32 @llvm.bswap.i32(i32 %x)
+  %ne = icmp ne i32 %x, 67108864
+  %lt = icmp ult i32 %bs, 5
+  %r = and i1 %ne, %lt
+  ret i1 %r
+}
+
+define i1 @and_ne_zero_bitreverse_ult(i32 %x) {
+; CHECK-LABEL: @and_ne_zero_bitreverse_ult(
+; CHECK-NEXT:    [[REV:%.*]] = call i32 @llvm.bitreverse.i32(i32 [[X:%.*]])
+; CHECK-NEXT:    [[NZ:%.*]] = icmp ne i32 [[X]], 0
+; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[REV]], 100
+; CHECK-NEXT:    [[R:%.*]] = and i1 [[NZ]], [[LT]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %rev = call i32 @llvm.bitreverse.i32(i32 %x)
+  %nz = icmp ne i32 %x, 0
+  %lt = icmp ult i32 %rev, 100
+  %r = and i1 %nz, %lt
+  ret i1 %r
+}
+
+define i1 @or_eq_nonzero_bitreverse_i8(i8 %x) {
+; CHECK-LABEL: @or_eq_nonzero_bitreverse_i8(
+; CHECK-NEXT:    [[REV:%.*]] = call i8 @llvm.bitreverse.i8(i8 [[X:%.*]])
+; CHECK-NEXT:    [[EQ:%.*]] = icmp eq i8 [[X]], 64
+; CHECK-NEXT:    [[LT:%.*]] = icmp ult i8 [[REV]], 2
+; CHECK-NEXT:    [[R:%.*]] = or i1 [[EQ]], [[LT]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %rev = call i8 @llvm.bitreverse.i8(i8 %x)
+  %eq = icmp eq i8 %x, 64
+  %lt = icmp ult i8 %rev, 2
+  %r = or i1 %eq, %lt
+  ret i1 %r
+}
+
+define i1 @logical_and_ne_zero_bswap_ult(i32 %x) {
+; CHECK-LABEL: @logical_and_ne_zero_bswap_ult(
+; CHECK-NEXT:    [[BS:%.*]] = call i32 @llvm.bswap.i32(i32 [[X:%.*]])
+; CHECK-NEXT:    [[NZ:%.*]] = icmp ne i32 [[X]], 0
+; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[BS]], 1048577
+; CHECK-NEXT:    [[R:%.*]] = and i1 [[NZ]], [[LT]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %bs = call i32 @llvm.bswap.i32(i32 %x)
+  %nz = icmp ne i32 %x, 0
+  %lt = icmp ult i32 %bs, 1048577
+  %r = select i1 %nz, i1 %lt, i1 false
+  ret i1 %r
+}
+
+define <4 x i1> @and_ne_zero_bswap_ult_vec(<4 x i32> %x) {
+; CHECK-LABEL: @and_ne_zero_bswap_ult_vec(
+; CHECK-NEXT:    [[BS:%.*]] = call <4 x i32> @llvm.bswap.v4i32(<4 x i32> [[X:%.*]])
+; CHECK-NEXT:    [[NZ:%.*]] = icmp ne <4 x i32> [[X]], zeroinitializer
+; CHECK-NEXT:    [[LT:%.*]] = icmp ult <4 x i32> [[BS]], splat (i32 1048577)
+; CHECK-NEXT:    [[R:%.*]] = and <4 x i1> [[NZ]], [[LT]]
+; CHECK-NEXT:    ret <4 x i1> [[R]]
+;
+  %bs = call <4 x i32> @llvm.bswap.v4i32(<4 x i32> %x)
+  %nz = icmp ne <4 x i32> %x, zeroinitializer
+  %lt = icmp ult <4 x i32> %bs, splat (i32 1048577)
+  %r = and <4 x i1> %nz, %lt
+  ret <4 x i1> %r
+}
+
+define i1 @and_ne_zero_bswap_ult_multiuse(i32 %x) {
+; CHECK-LABEL: @and_ne_zero_bswap_ult_multiuse(
+; CHECK-NEXT:    [[BS:%.*]] = call i32 @llvm.bswap.i32(i32 [[X:%.*]])
+; CHECK-NEXT:    [[NZ:%.*]] = icmp ne i32 [[X]], 0
+; CHECK-NEXT:    call void @use(i1 [[NZ]])
+; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[BS]], 1048577
+; CHECK-NEXT:    call void @use(i1 [[LT]])
+; CHECK-NEXT:    [[R:%.*]] = and i1 [[NZ]], [[LT]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %bs = call i32 @llvm.bswap.i32(i32 %x)
+  %nz = icmp ne i32 %x, 0
+  call void @use(i1 %nz)
+  %lt = icmp ult i32 %bs, 1048577
+  call void @use(i1 %lt)
+  %r = and i1 %nz, %lt
+  ret i1 %r
+}
+
+define i1 @and_ult_bswap_ult_negative(i32 %x) {
+; CHECK-LABEL: @and_ult_bswap_ult_negative(
+; CHECK-NEXT:    [[BS:%.*]] = call i32 @llvm.bswap.i32(i32 [[X:%.*]])
+; CHECK-NEXT:    [[C1:%.*]] = icmp ult i32 [[X]], 10
+; CHECK-NEXT:    [[C2:%.*]] = icmp ult i32 [[BS]], 100
+; CHECK-NEXT:    [[R:%.*]] = and i1 [[C1]], [[C2]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %bs = call i32 @llvm.bswap.i32(i32 %x)
+  %c1 = icmp ult i32 %x, 10
+  %c2 = icmp ult i32 %bs, 100
+  %r = and i1 %c1, %c2
+  ret i1 %r
+}
+
+define i1 @and_ne_zero_bswap_diff_var_negative(i32 %x, i32 %y) {
+; CHECK-LABEL: @and_ne_zero_bswap_diff_var_negative(
+; CHECK-NEXT:    [[BS:%.*]] = call i32 @llvm.bswap.i32(i32 [[Y:%.*]])
+; CHECK-NEXT:    [[NZ:%.*]] = icmp ne i32 [[X:%.*]], 0
+; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[BS]], 1048577
+; CHECK-NEXT:    [[R:%.*]] = and i1 [[NZ]], [[LT]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %bs = call i32 @llvm.bswap.i32(i32 %y)
+  %nz = icmp ne i32 %x, 0
+  %lt = icmp ult i32 %bs, 1048577
+  %r = and i1 %nz, %lt
+  ret i1 %r
+}
