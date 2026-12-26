@@ -3263,18 +3263,125 @@ define i1 @zext_range_check_mergable(i8 %x) {
   ret i1 %cond
 }
 
-; Negative tests
-
 define i1 @sext_range_check_ult(i8 %x) {
 ; CHECK-LABEL: @sext_range_check_ult(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[CONV:%.*]] = sext i8 [[X:%.*]] to i32
+; CHECK-NEXT:    [[TMP0:%.*]] = add i8 [[X:%.*]], -4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[TMP0]], 3
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+entry:
+  %conv = sext i8 %x to i32
+  %add = add i32 %conv, -4
+  %cmp = icmp ult i32 %add, 3
+  ret i1 %cmp
+}
+
+define i1 @sext_range_check_ult_nsw(i8 %x) {
+; CHECK-LABEL: @sext_range_check_ult_nsw(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = add i8 [[X:%.*]], -48
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[TMP0]], 10
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+entry:
+  %conv = sext i8 %x to i32
+  %add = add nsw i32 %conv, -48
+  %cmp = icmp ult i32 %add, 10
+  ret i1 %cmp
+}
+
+define i1 @sext_range_check_slt(i8 %x) {
+; CHECK-LABEL: @sext_range_check_slt(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i8 [[X:%.*]], 7
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+entry:
+  %conv = sext i8 %x to i32
+  %add = add i32 %conv, -4
+  %cmp = icmp slt i32 %add, 3
+  ret i1 %cmp
+}
+
+define i1 @sext_range_check_lower_bound(i8 %x) {
+; CHECK-LABEL: @sext_range_check_lower_bound(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i8 [[X:%.*]], -122
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+entry:
+  %s = sext i8 %x to i32
+  %a = add i32 %s, 130
+  %c = icmp ult i32 %a, 8
+  ret i1 %c
+}
+
+define i1 @sext_range_check_ult_empty(i8 %x) {
+; CHECK-LABEL: @sext_range_check_ult_empty(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %conv = sext i8 %x to i32
+  %add = add i32 %conv, -200
+  %cmp = icmp ult i32 %add, 100
+  ret i1 %cmp
+}
+
+define i1 @sext_range_check_ult_full(i8 %x) {
+; CHECK-LABEL: @sext_range_check_ult_full(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %conv = sext i8 %x to i32
+  %add = add i32 %conv, 256
+  %cmp = icmp ult i32 %add, 512
+  ret i1 %cmp
+}
+
+define i1 @sext_range_check_ult_wrapped(i8 %x) {
+; CHECK-LABEL: @sext_range_check_ult_wrapped(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = add i8 [[X:%.*]], 100
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[TMP0]], -106
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+entry:
+  %s = sext i8 %x to i32
+  %a = add i32 %s, 100
+  %c = icmp ult i32 %a, 150
+  ret i1 %c
+}
+
+; Negative tests
+
+define i1 @sext_range_check_split(i8 %x) {
+; CHECK-LABEL: @sext_range_check_split(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[S:%.*]] = sext i8 [[X:%.*]] to i32
+; CHECK-NEXT:    [[A:%.*]] = add nsw i32 [[S]], -7
+; CHECK-NEXT:    [[C:%.*]] = icmp ult i32 [[A]], -3
+; CHECK-NEXT:    ret i1 [[C]]
+;
+entry:
+  %s = sext i8 %x to i32
+  %a = add i32 %s, -7
+  %c = icmp ult i32 %a, -3
+  ret i1 %c
+}
+
+define i1 @sext_range_check_ult_illegal_type(i7 %x) {
+; CHECK-LABEL: @sext_range_check_ult_illegal_type(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CONV:%.*]] = sext i7 [[X:%.*]] to i32
 ; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[CONV]], -4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[ADD]], 3
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
 entry:
-  %conv = sext i8 %x to i32
+  %conv = sext i7 %x to i32
   %add = add i32 %conv, -4
   %cmp = icmp ult i32 %add, 3
   ret i1 %cmp
