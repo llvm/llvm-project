@@ -2145,6 +2145,11 @@ bool LoopVectorizationCostModel::interleavedAccessCanBeWidened(
         ScalarTy->getPointerAddressSpace() !=
             MemberTy->getPointerAddressSpace())
       return false;
+    // In early-exit loops with side effects, only the load of the exit
+    // condition does not require a mask. It cannot be grouped with other
+    // accesses, as they are masked or skipped depending on it.
+    if (Legal->hasUncountableExitWithSideEffects() && !isMaskRequired(Member))
+      return false;
   }
 
   // Check if masking is required.
