@@ -83,8 +83,8 @@ static bool isValidRegUse(const MachineOperand &MO) {
   return isValidReg(MO) && MO.isUse();
 }
 
-static bool isValidRegUseOf(const MachineOperand &MO, MCRegUnit Unit,
-                            const TargetRegisterInfo *TRI) {
+static bool isValidRegUnitUse(const MachineOperand &MO, MCRegUnit Unit,
+                              const TargetRegisterInfo *TRI) {
   return isValidRegUse(MO) && TRI->hasRegUnit(MO.getReg(), Unit);
 }
 
@@ -99,8 +99,8 @@ static bool isValidRegDefOf(const MachineOperand &MO, Register Reg,
   return TRI->regsOverlap(MO.getReg(), Reg);
 }
 
-static bool isValidRegDefOf(const MachineOperand &MO, MCRegUnit Unit,
-                            const TargetRegisterInfo *TRI) {
+static bool isValidRegUnitDef(const MachineOperand &MO, MCRegUnit Unit,
+                              const TargetRegisterInfo *TRI) {
   return isValidRegDef(MO) && TRI->hasRegUnit(MO.getReg(), Unit);
 }
 
@@ -430,7 +430,8 @@ void ReachingDefInfo::traverse() {
 #endif
 }
 
-int ReachingDefInfo::getReachingDef(MachineInstr *MI, MCRegUnit Unit) const {
+int ReachingDefInfo::getReachingDefForUnit(MachineInstr *MI,
+                                           MCRegUnit Unit) const {
   assert(InstIds.count(MI) && "Unexpected machine instruction.");
   int InstId = InstIds.lookup(MI);
   unsigned MBBNumber = MI->getParent()->getNumber();
@@ -471,7 +472,7 @@ int ReachingDefInfo::getReachingDef(MachineInstr *MI, Register Reg) const {
   }
 
   for (MCRegUnit Unit : TRI->regunits(Reg))
-    LatestDef = std::max(LatestDef, getReachingDef(MI, Unit));
+    LatestDef = std::max(LatestDef, getReachingDefForUnit(MI, Unit));
   return LatestDef;
 }
 
@@ -521,8 +522,9 @@ bool ReachingDefInfo::hasLocalDefBefore(MachineInstr *MI, Register Reg) const {
   return getReachingDef(MI, Reg) >= 0;
 }
 
-void ReachingDefInfo::getReachingLocalUses(MachineInstr *Def, MCRegUnit Unit,
-                                           InstSet &Uses) const {
+void ReachingDefInfo::getReachingLocalUsesForUnit(MachineInstr *Def,
+                                                  MCRegUnit Unit,
+                                                  InstSet &Uses) const {
   MachineBasicBlock *MBB = Def->getParent();
   MachineBasicBlock::iterator MI = MachineBasicBlock::iterator(Def);
   while (++MI != MBB->end()) {
@@ -531,11 +533,11 @@ void ReachingDefInfo::getReachingLocalUses(MachineInstr *Def, MCRegUnit Unit,
 
     // If/when we find a new reaching def, we know that there's no more uses
     // of 'Def'.
-    if (getInstFromId(MBB, getReachingDef(&*MI, Unit)) != Def)
+    if (getInstFromId(MBB, getReachingDefForUnit(&*MI, Unit)) != Def)
       return;
 
     for (auto &MO : MI->operands()) {
-      if (!isValidRegUseOf(MO, Unit, TRI))
+      if (!isValidRegUnitUse(MO, Unit, TRI))
         continue;
 
       Uses.insert(&*MI);
@@ -548,17 +550,18 @@ void ReachingDefInfo::getReachingLocalUses(MachineInstr *Def, MCRegUnit Unit,
 void ReachingDefInfo::getReachingLocalUses(MachineInstr *Def, Register Reg,
                                            InstSet &Uses) const {
   for (MCRegUnit Unit : TRI->regunits(Reg))
-    getReachingLocalUses(Def, Unit, Uses);
+    getReachingLocalUsesForUnit(Def, Unit, Uses);
 }
 
-bool ReachingDefInfo::getLiveInUses(MachineBasicBlock *MBB, MCRegUnit Unit,
-                                    InstSet &Uses) const {
+bool ReachingDefInfo::getLiveInUsesForUnit(MachineBasicBlock *MBB,
+                                           MCRegUnit Unit,
+                                           InstSet &Uses) const {
   for (MachineInstr &MI :
        instructionsWithoutDebug(MBB->instr_begin(), MBB->instr_end())) {
     for (auto &MO : MI.operands()) {
-      if (!isValidRegUseOf(MO, Unit, TRI))
+      if (!isValidRegUnitUse(MO, Unit, TRI))
         continue;
-      if (getReachingDef(&MI, Unit) >= 0)
+      if (getReachingDefForUnit(&MI, Unit) >= 0)
         return false;
       Uses.insert(&MI);
     }
@@ -566,14 +569,14 @@ bool ReachingDefInfo::getLiveInUses(MachineBasicBlock *MBB, MCRegUnit Unit,
   auto Last = MBB->getLastNonDebugInstr();
   if (Last == MBB->end())
     return true;
-  return isReachingDefLiveOut(&*Last, Unit);
+  return isReachingDefLiveOutForUnit(&*Last, Unit);
 }
 
 bool ReachingDefInfo::getLiveInUses(MachineBasicBlock *MBB, Register Reg,
                                     InstSet &Uses) const {
   bool LiveOut = false;
   for (MCRegUnit Unit : TRI->regunits(Reg))
-    LiveOut |= getLiveInUses(MBB, Unit, Uses);
+    LiveOut |= getLiveInUsesForUnit(MBB, Unit, Uses);
   return LiveOut;
 }
 
@@ -583,10 +586,10 @@ void ReachingDefInfo::getGlobalUses(MachineInstr *MI, Register Reg,
 
   for (MCRegUnit Unit : TRI->regunits(Reg)) {
     // Collect the uses that each def touches within the block.
-    getReachingLocalUses(MI, Unit, Uses);
+    getReachingLocalUsesForUnit(MI, Unit, Uses);
 
     // Handle live-out values.
-    if (auto *LiveOut = getLocalLiveOutMIDef(MBB, Unit)) {
+    if (auto *LiveOut = getLocalLiveOutMIDefForUnit(MBB, Unit)) {
       if (LiveOut != MI)
         continue;
 
@@ -596,7 +599,7 @@ void ReachingDefInfo::getGlobalUses(MachineInstr *MI, Register Reg,
         MachineBasicBlock *Succ = ToVisit.pop_back_val();
         if (Visited.count(Succ) || !isRegUnitLiveIn(Succ, Unit, TRI))
           continue;
-        if (getLiveInUses(Succ, Unit, Uses))
+        if (getLiveInUsesForUnit(Succ, Unit, Uses))
           llvm::append_range(ToVisit, Succ->successors());
         Visited.insert(Succ);
       }
@@ -704,20 +707,20 @@ bool ReachingDefInfo::isRegDefinedAfter(MachineInstr *MI, Register Reg) const {
   return false;
 }
 
-bool ReachingDefInfo::isReachingDefLiveOut(MachineInstr *MI,
-                                           MCRegUnit Unit) const {
+bool ReachingDefInfo::isReachingDefLiveOutForUnit(MachineInstr *MI,
+                                                  MCRegUnit Unit) const {
   MachineBasicBlock *MBB = MI->getParent();
   if (!isRegUnitLiveOut(MBB, Unit, TRI))
     return false;
 
   auto Last = MBB->getLastNonDebugInstr();
-  int Def = getReachingDef(MI, Unit);
-  if (Last != MBB->end() && getReachingDef(&*Last, Unit) != Def)
+  int Def = getReachingDefForUnit(MI, Unit);
+  if (Last != MBB->end() && getReachingDefForUnit(&*Last, Unit) != Def)
     return false;
 
   // Finally check that the last instruction doesn't redefine the register unit.
   for (auto &MO : Last->operands())
-    if (isValidRegDefOf(MO, Unit, TRI))
+    if (isValidRegUnitDef(MO, Unit, TRI))
       return false;
 
   return true;
@@ -744,8 +747,9 @@ bool ReachingDefInfo::isReachingDefLiveOut(MachineInstr *MI,
   return true;
 }
 
-MachineInstr *ReachingDefInfo::getLocalLiveOutMIDef(MachineBasicBlock *MBB,
-                                                    MCRegUnit Unit) const {
+MachineInstr *
+ReachingDefInfo::getLocalLiveOutMIDefForUnit(MachineBasicBlock *MBB,
+                                             MCRegUnit Unit) const {
   if (!isRegUnitLiveOut(MBB, Unit, TRI))
     return nullptr;
 
@@ -754,10 +758,10 @@ MachineInstr *ReachingDefInfo::getLocalLiveOutMIDef(MachineBasicBlock *MBB,
     return nullptr;
 
   for (auto &MO : Last->operands())
-    if (isValidRegDefOf(MO, Unit, TRI))
+    if (isValidRegUnitDef(MO, Unit, TRI))
       return &*Last;
 
-  int Def = getReachingDef(&*Last, Unit);
+  int Def = getReachingDefForUnit(&*Last, Unit);
   return Def < 0 ? nullptr : getInstFromId(MBB, Def);
 }
 
@@ -775,7 +779,7 @@ MachineInstr *ReachingDefInfo::getLocalLiveOutMIDef(MachineBasicBlock *MBB,
 
   MachineInstr *LatestDef = nullptr;
   for (MCRegUnit Unit : TRI->regunits(Reg)) {
-    MachineInstr *Def = getLocalLiveOutMIDef(MBB, Unit);
+    MachineInstr *Def = getLocalLiveOutMIDefForUnit(MBB, Unit);
     if (Def && (!LatestDef || InstIds.lookup(Def) > InstIds.lookup(LatestDef)))
       LatestDef = Def;
   }
