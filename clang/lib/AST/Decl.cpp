@@ -1746,15 +1746,23 @@ void NamedDecl::printNestedNameSpecifier(raw_ostream &OS,
       Ctx = CI;
   }
 
-  if (Ctx->isFunctionOrMethod())
+  if (Ctx->isFunctionOrMethod()) {
+    if (P.Callbacks)
+      P.Callbacks->printFunctionLocalScope(OS, this);
     return;
+  }
 
   using ContextsTy = SmallVector<const DeclContext *, 8>;
   ContextsTy Contexts;
 
-  // Collect named contexts.
+  // Collect named contexts. Child is the declaration directly inside Ctx.
   DeclarationName NameInScope = getDeclName();
-  for (; Ctx; Ctx = Ctx->getParent()) {
+  for (const Decl *Child = this; Ctx;
+       Child = Decl::castFromDeclContext(Ctx), Ctx = Ctx->getParent()) {
+    if (Ctx->isFunctionOrMethod() && P.Callbacks && isa<NamedDecl>(Child) &&
+        P.Callbacks->printFunctionLocalScope(OS, cast<NamedDecl>(Child)))
+      break;
+
     if (P.Callbacks && P.Callbacks->isScopeVisible(Ctx))
       continue;
 
