@@ -158,9 +158,9 @@ define i32 @sdiv() {
 
 define i32 @udiv() {
 ; AVX512VBMI-LABEL: 'udiv'
-; AVX512VBMI:       Cost Model: Found costs of RThru:8 CodeSize:17 Lat:29 SizeLat:24 for: %V16i8 = udiv <16 x i8> undef, undef
-; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:17 Lat:37 SizeLat:28 for: %V32i8 = udiv <32 x i8> undef, undef
-; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:21 Lat:33 SizeLat:27 for: %V64i8 = udiv <64 x i8> undef, undef
+; AVX512VBMI:       Cost Model: Found costs of RThru:9 CodeSize:19 Lat:39 SizeLat:27 for: %V16i8 = udiv <16 x i8> undef, undef
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:19 Lat:43 SizeLat:31 for: %V32i8 = udiv <32 x i8> undef, undef
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:22 Lat:39 SizeLat:31 for: %V64i8 = udiv <64 x i8> undef, undef
 ;
 ; SSE-LABEL: 'udiv'
 ; SSE-NEXT:  Cost Model: Found costs of RThru:41 CodeSize:2 Lat:24 SizeLat:4 for: %I64 = udiv i64 undef, undef
@@ -2374,7 +2374,7 @@ define void @promoted_byte_divrem(<16 x i8> %x16, <16 x i8> %y16,
 ; AVX512VBMI:  Cost Model: Found costs of RThru:16 CodeSize:24 Lat:35 SizeLat:29 for: %q64 = sdiv <64 x i16> %sx64, %sy64
 ; AVX512VBMI:  Cost Model: Found costs of RThru:18 CodeSize:27 Lat:40 SizeLat:32 for: %r64 = srem <64 x i16> %sy64, %sx64
 ; AVX512VBMI:  Cost Model: Found costs of RThru:2 CodeSize:3 Lat:6 SizeLat:6 for: %bytes = trunc <64 x i16> %q64 to <64 x i8>
-; AVX512VBMI:  Cost Model: Found costs of RThru:12 CodeSize:21 Lat:36 SizeLat:27 for: %unsigned.r = srem <16 x i16> %zx, %zy
+; AVX512VBMI:  Cost Model: Found costs of RThru:13 CodeSize:22 Lat:45 SizeLat:31 for: %unsigned.r = srem <16 x i16> %zx, %zy
 ; AVX512VBMI:  Cost Model: Found costs of RThru:10 CodeSize:4 Lat:4 SizeLat:4 for: %wide.q = sdiv <16 x i16> %sx16, %wide
 ;
   %sx16 = sext <16 x i8> %x16 to <16 x i16>
