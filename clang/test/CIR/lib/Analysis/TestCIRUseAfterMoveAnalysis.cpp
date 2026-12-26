@@ -40,7 +40,8 @@ struct TestCIRUseAfterMoveAnalysisPass
           if (finding.memberIndex)
             diag << "member " << *finding.memberIndex << " of ";
           diag << "'" << variable.getName() << "'";
-          diag.attachNote(finding.move->getLoc()) << "moved from here";
+          for (const cir::UseAfterMoveEvent &move : finding.moves)
+            diag.attachNote(move.call->getLoc()) << "moved from here";
           return true;
         });
     markAllAnalysesPreserved();

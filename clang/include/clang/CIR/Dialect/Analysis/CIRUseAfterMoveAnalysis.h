@@ -18,6 +18,7 @@
 
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
+#include "llvm/ADT/SmallVector.h"
 
 #include <optional>
 
@@ -27,10 +28,17 @@ class ModuleOp;
 
 namespace cir {
 
+/// A move constructor call that may have left an object moved-from.
+struct UseAfterMoveEvent {
+  cir::CallOp call;
+  bool fromEarlierIteration = false;
+};
+
 /// An object that is used after it was moved from.
 struct UseAfterMoveFinding {
-  /// The call of the move constructor that moved from the object.
-  cir::CallOp move;
+  /// The calls of the move constructors that moved from the object, at least
+  /// one. Every path to the use went through one of them.
+  llvm::SmallVector<UseAfterMoveEvent, 2> moves;
   /// The call that uses the moved-from object. It is never null, and for now
   /// it is always the call of a copy constructor that copies the object.
   cir::CallOp use;
@@ -57,9 +65,15 @@ struct UseAfterMoveFinding {
 /// - Changes: the analysis forgets what it knows about an object when the
 ///   object is assigned to or destroyed, and when its address is used in a way
 ///   the analysis does not model.
-/// - Control flow: the analysis only follows the operations of a function in
-///   the order CIRGen emitted them, as long as control falls through, so it
-///   stops at the first branch, loop or exit.
+/// - Control flow: the analysis follows the structured control flow of each
+///   function. A copy is reported if the object is moved-from on every path to
+///   it, in the first iteration of the loops around it or in all their later
+///   ones, possibly by a move in an earlier iteration. The analysis gives up
+///   on the rest of a function with loops nested so deeply that following them
+///   takes too long. It does not follow switches or exception handlers, and
+///   the objects that their code uses are no longer tracked after them.
+///   Functions with labels are not analyzed, since a goto can reach a label
+///   from anywhere.
 /// - Order: the analysis only knows the order in which CIRGen emitted the
 ///   calls, also for the arguments of a call, whose order is unspecified. A
 ///   client that reports a finding to users has to establish that C++
