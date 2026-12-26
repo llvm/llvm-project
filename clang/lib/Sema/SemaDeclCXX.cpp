@@ -5113,6 +5113,9 @@ BuildImplicitMemberInitializer(Sema &SemaRef, CXXConstructorDecl *Constructor,
   SourceLocation Loc = Constructor->getLocation();
 
   if (ImplicitInitKind == IIK_Copy || ImplicitInitKind == IIK_Move) {
+    // The new object's reference member refers to what the old one's does.
+    // The compiler wrote the initializer, so there is no place for a 'mut'.
+    llvm::SaveAndRestore AllowMutable(SemaRef.SafeCxxAllowMutableBinding, true);
     bool Moving = ImplicitInitKind == IIK_Move;
     ParmVarDecl *Param = Constructor->getParamDecl(0);
     QualType ParamType = Param->getType().getNonReferenceType();

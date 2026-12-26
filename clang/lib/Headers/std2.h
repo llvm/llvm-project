@@ -47,6 +47,7 @@
 //                     algorithms, interfaces, views, time, files
 //   <std2/sync.h>     atomic, arc, mutex, condition_variable, thread
 //   <std2/format.h>   format, and print with a format string
+//   <std2/generator.h>  generator, a coroutine that is an iterator
 //   <std2/interop.h>  overloads taking std types
 //
 // <std2/filesystem.h>, files and directories by name, is included on its own,
@@ -58,6 +59,7 @@
 #include <std2/core.h>
 #include <std2/sync.h>
 #include <std2/format.h>
+#include <std2/generator.h>
 #include <std2/interop.h>
 
 #endif // __CLANG_SAFECXX_STD2_H

@@ -4231,6 +4231,10 @@ def err_safe_context_unsafe_operation : Error<
   "virtual functions and is not 'final',|"
   "naming, other than to call it, a member function whose signature uses the "
   "lifetimes of its class, which a function pointer does not keep track of,|"
+  "resuming the coroutine that 'await_suspend' returns a handle to, which may "
+  "have been destroyed,|"
+  "using the 'this' that a lambda captured, which may outlive the object it "
+  "points to,|"
   "calling a function that is not 'safe'}0 "
   "is unsafe in a safe context">;
 def err_safe_context_unsafe_call : Error<
@@ -4351,6 +4355,21 @@ def err_safecxx_ctor_member_uninitialized : Error<
 def err_safecxx_missing_return : Error<
   "%select{safe function %1|safe lambda}0 can reach its end without returning "
   "a value">;
+def err_safecxx_coroutine_falls_off : Error<
+  "%select{coroutine %1|coroutine lambda}0 can reach its end without "
+  "'co_return', which is undefined because its promise type %2 has no "
+  "'return_void'">;
+def err_safecxx_coroutine_object : Error<
+  "a safe coroutine can't be %select{a member function that uses 'this'|a "
+  "lambda with captures}0, because the coroutine may run after the object it "
+  "is called on is gone; %select{declare an explicit 'self' parameter|pass the "
+  "captured values as parameters}0">;
+def err_safecxx_coroutine_parameter : Error<
+  "the coroutine keeps parameter %0 until it is destroyed, but %1 doesn't "
+  "outlive a lifetime of the type it returns, %2">;
+def note_safecxx_destroyed_at_suspension : Note<
+  "the coroutine is suspended here, and its variables end if it is destroyed "
+  "instead of resumed">;
 def note_safecxx_switch_not_exhaustive : Note<
   "this switch has a case for every enumerator, but an enumeration can hold "
   "other values; add a 'default'">;
@@ -4407,6 +4426,10 @@ def note_safecxx_loan_used : Note<
   "borrow later returned here}0">;
 def note_safecxx_loan_created : Note<
   "%select{mutable|shared}0 borrow of %select{'%2'|a temporary}1 created here">;
+def note_safecxx_reference_capture : Note<
+  "a safe lambda holds a shared borrow of %0, which it captures by reference; "
+  "to change %0, capture a mutable borrow, as in '[p = ^%1]', and declare the "
+  "lambda 'mutable'">;
 def err_safecxx_mutable_binding : Error<
   "binding a mutable reference of type %0 to an lvalue requires 'mut' or "
   "'&'">;

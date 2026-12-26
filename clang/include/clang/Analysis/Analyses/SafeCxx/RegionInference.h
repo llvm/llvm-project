@@ -184,6 +184,12 @@ public:
   void checkUniversalRegions(
       llvm::function_ref<void(const FreeRegionError &)> Report) const;
 
+  /// For a coroutine, reports each parameter that holds a lifetime (an index
+  /// into getUniversalRegions()) which may end while the object the coroutine
+  /// returned is in use: one that outlives no lifetime of that object's type.
+  void checkCoroutineParameters(
+      llvm::function_ref<void(const ParmVarDecl *, unsigned)> Report) const;
+
   void print(llvm::raw_ostream &OS, const ASTContext &Ctx) const;
 
 private:
@@ -194,16 +200,23 @@ private:
   /// Points, then one end marker per universal region.
   unsigned NumElements = 0;
   std::vector<UniversalRegion> Universals;
+  /// The universal region that each region of the signature's locals (the
+  /// return value and the parameters) is.
+  llvm::DenseMap<RegionId, unsigned> SignatureUniversals;
   /// Outlives-constraints between universal regions that the signature
   /// declares or that its types imply.
   std::vector<llvm::SmallVector<unsigned, 2>> DeclaredEdges;
   /// For an end marker in a region, the constraint that put it there.
   llvm::DenseMap<std::pair<RegionId, unsigned>, unsigned> EndCause;
   RegionId StaticRegion = 0;
-  /// In the body of a lambda with captures, the universal region (an index
-  /// into Universals) of the borrow through which the call operator reaches
-  /// the closure object. No lifetime of the signature names it.
-  std::optional<unsigned> ClosureObject;
+  /// In the body of a lambda with captures or of a member function that has
+  /// 'this', the universal region (an index into Universals) of the borrow
+  /// through which it reaches the closure object or '*this'. No lifetime of
+  /// the signature names it.
+  std::optional<unsigned> ImplicitObject;
+  /// In the body of a lambda whose closure has a lifetime parameter, the
+  /// universal region of that parameter.
+  std::optional<unsigned> ClosureLifetime;
   llvm::BitVector Universal;
   std::vector<llvm::BitVector> RegionValues;
   /// The locals with regions, and each local's index among them or -1.

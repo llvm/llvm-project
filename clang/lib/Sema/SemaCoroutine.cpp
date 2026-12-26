@@ -300,6 +300,16 @@ static ExprResult buildMemberCall(Sema &S, Expr *Base, SourceLocation Loc,
                                   StringRef Name, MultiExprArg Args) {
   DeclarationNameInfo NameInfo(&S.PP.getIdentifierTable().get(Name), Loc);
 
+  // The promise and the awaiter are the coroutine's own objects, so these
+  // calls may change them without 'mut'.
+  if (S.isSafeCxxSafetyOn(Loc) && Base->isLValue() &&
+      !Base->isTypeDependent()) {
+    ExprResult Mut = S.BuildSafeCxxMutExpr(Loc, Base);
+    if (Mut.isInvalid())
+      return ExprError();
+    Base = Mut.get();
+  }
+
   // FIXME: Fix BuildMemberReferenceExpr to take a const CXXScopeSpec&.
   CXXScopeSpec SS;
   ExprResult Result = S.BuildMemberReferenceExpr(
@@ -553,7 +563,12 @@ VarDecl *Sema::buildCoroutinePromise(SourceLocation Loc) {
     // assembling an argument list  q_1 ... q_n . If a viable constructor is
     // found ([over.match.viable]), then promise-constructor-arguments is ( q_1
     // , ...,  q_n ), otherwise promise-constructor-arguments is empty.
-    if (InitSeq) {
+    // The parenthesized initialization of an aggregate calls no constructor.
+    bool IsAggregateInit =
+        InitSeq && llvm::any_of(InitSeq.steps(), [](const auto &Step) {
+          return Step.Kind == InitializationSequence::SK_ParenthesizedListInit;
+        });
+    if (InitSeq && !IsAggregateInit) {
       ExprResult Result = InitSeq.Perform(*this, Entity, Kind, CtorArgExprs);
       if (Result.isInvalid()) {
         VD->setInvalidDecl();
@@ -2004,6 +2019,28 @@ static VarDecl *buildVarDecl(Sema &S, SourceLocation Loc, QualType Type,
   return Decl;
 }
 
+/// Safe C++: the initializer that relocates a parameter, which \p Ref names,
+/// into the copy that a coroutine keeps of it. Used where the callee destroys
+/// the parameter, as for `return x;`, and for a class that can't be copied or
+/// moved. Returns null for a parameter that is copied the C++ way.
+static Expr *relocateSafeCxxParameter(Sema &S, SourceLocation Loc, Expr *Ref) {
+  QualType T = Ref->getType();
+  CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+  if (!S.isSafeCxxSafetyOn(Loc) || !RD || !RD->hasDefinition() ||
+      RD->isUnion() || T.isVolatileQualified() ||
+      S.getSafeCxxRelocation(T) == Sema::SafeCxxRelocation::Deleted)
+    return nullptr;
+  auto Unusable = [](const CXXConstructorDecl *Ctor) {
+    return !Ctor || Ctor->isDeleted();
+  };
+  if (!(RD->hasNonTrivialDestructor() && RD->isParamDestroyedInCallee()) &&
+      !(Unusable(S.LookupCopyingConstructor(RD, Qualifiers::Const)) &&
+        Unusable(S.LookupMovingConstructor(RD, 0))))
+    return nullptr;
+  ExprResult Rel = S.BuildSafeCxxRelocation(Loc, Ref, /*IsDrop=*/false);
+  return Rel.isUsable() ? Rel.get() : nullptr;
+}
+
 // Build statements that move coroutine function parameters to the coroutine
 // frame, and store them on the function scope info.
 bool Sema::buildCoroutineParameterMoves(SourceLocation Loc) {
@@ -2036,7 +2073,11 @@ bool Sema::buildCoroutineParameterMoves(SourceLocation Loc) {
       return false;
 
     Expr *CExpr = nullptr;
-    if (PD->getType()->getAsCXXRecordDecl() ||
+    if (Expr *Rel = PD->getType()->isReferenceType()
+                        ? nullptr
+                        : relocateSafeCxxParameter(*this, Loc, PDRefExpr.get()))
+      CExpr = Rel;
+    else if (PD->getType()->getAsCXXRecordDecl() ||
         PD->getType()->isRValueReferenceType())
       CExpr = castForMoving(*this, PDRefExpr.get());
     else

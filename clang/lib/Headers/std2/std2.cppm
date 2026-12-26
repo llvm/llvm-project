@@ -58,11 +58,13 @@ module;
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <coroutine>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <exception>
 #include <filesystem>
 #include <format>
 #include <initializer_list>
@@ -90,6 +92,7 @@ export extern "C++" {
 #include <std2/core.h>
 #include <std2/filesystem.h>
 #include <std2/format.h>
+#include <std2/generator.h>
 #include <std2/interop.h>
 #include <std2/sync.h>
 }

@@ -6089,10 +6089,23 @@ static bool inheritsEnclosingLifetimes(const CXXRecordDecl *RD) {
   return !RD->isLambda() && !RD->isImplicit() && RD->getIdentifier();
 }
 
+bool ASTContext::closureBorrowsReferences(const CXXRecordDecl *RD) const {
+  if (!RD->isLambda())
+    return false;
+  const CXXMethodDecl *Call = RD->getLambdaCallOperator();
+  if (!Call || Call->getType().isNull())
+    return false;
+  const auto *FPT = Call->getType()->getAs<FunctionProtoType>();
+  return FPT && FPT->isSafe();
+}
+
 unsigned ASTContext::getNumClassLifetimeParams(const CXXRecordDecl *RD) const {
   // Without borrow types or classes with lifetime parameters, no class has
   // lifetime parameters. This keeps ordinary C++ code off the paths below.
-  if (BorrowTypes.empty() && SafeCxxClassLifetimeParams.empty())
+  // The closure of a safe lambda has one without either.
+  if (BorrowTypes.empty() && SafeCxxClassLifetimeParams.empty() &&
+      !(LangOpts.CPlusPlus && RD->isLambda() && RD->isCompleteDefinition() &&
+        closureBorrowsReferences(RD)))
     return 0;
   // A closure has one lifetime parameter for the lifetimes of its captures,
   // as a Rust closure's type is generic over them, once its captures are
@@ -6104,6 +6117,11 @@ unsigned ASTContext::getNumClassLifetimeParams(const CXXRecordDecl *RD) const {
     if (It != SafeCxxInventedClassLifetimes.end())
       return It->second;
     unsigned Num = 0;
+    if (closureBorrowsReferences(RD) &&
+        llvm::any_of(RD->captures(), [](const LambdaCapture &C) {
+          return C.capturesVariable() && C.getCaptureKind() == LCK_ByRef;
+        }))
+      Num = 1;
     SmallVector<LifetimeArg, 4> Scratch;
     for (const FieldDecl *F : RD->fields()) {
       Scratch.clear();

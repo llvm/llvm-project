@@ -18,6 +18,7 @@ set(core_files
   std2/core.h
   std2/filesystem.h
   std2/format.h
+  std2/generator.h
   std2/interop.h
   std2/std2.cppm
   std2/sync.h

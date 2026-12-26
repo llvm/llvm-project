@@ -20,6 +20,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/Analysis/Analyses/SafeCxx/MIR.h"
+#include "clang/AST/ASTLambda.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
@@ -173,6 +174,17 @@ private:
   /// in use, so `^(c ? x : y)` keeps both x and y borrowed.
   llvm::DenseMap<const AbstractConditionalOperator *, bool>
       GlvalueConditionals;
+  /// The promise of the coroutine being lowered, and the expression that
+  /// makes the object its caller receives.
+  const VarDecl *Promise = nullptr;
+  const Expr *CoroutineResult = nullptr;
+  /// The end of the coroutine's body as written.
+  SourceLocation CoroutineEnd;
+  /// The location at which \p VD ends, where the CFG gives \p Trigger as what
+  /// ends its scope.
+  SourceLocation scopeEndLoc(const Stmt *Trigger, const VarDecl *VD) const;
+  /// Emits a use of the promise if \p VD is it.
+  void usePromise(const VarDecl *VD, SourceLocation Loc);
   /// The glvalue conditional operators whose result is only read, as a
   /// value of a type that can carry lifetimes, and whether a mutable borrow
   /// read this way is converted straight to a shared one. The read is made
@@ -400,6 +412,10 @@ static const Expr *ignoreParensAndCleanups(const Expr *E) {
 static const Expr *passThrough(const Expr *E) {
   if (const auto *PE = dyn_cast<ParenExpr>(E))
     return PE->getSubExpr();
+  // The CFG has lowered what comes before the result: the awaiter and the
+  // calls that suspend the coroutine.
+  if (const auto *CSE = dyn_cast<CoroutineSuspendExpr>(E))
+    return CSE->getResumeExpr();
   if (const auto *EWC = dyn_cast<ExprWithCleanups>(E))
     return EWC->getSubExpr();
   if (const auto *CE = dyn_cast<ConstantExpr>(E))
@@ -593,6 +609,14 @@ void Builder::prepare(const Stmt *S) {
   if (isa<UnaryExprOrTypeTraitExpr, CXXSafeExpr, CXXNoexceptExpr,
           RequiresExpr, ConceptSpecializationExpr, BlockExpr>(S))
     return;
+  // The operand as written is part of the common expression.
+  if (const auto *CSE = dyn_cast<CoroutineSuspendExpr>(S)) {
+    prepare(CSE->getCommonExpr());
+    prepare(CSE->getReadyExpr());
+    prepare(CSE->getSuspendExpr());
+    prepare(CSE->getResumeExpr());
+    return;
+  }
   if (const auto *TE = dyn_cast<CXXTypeidExpr>(S);
       TE && !TE->isPotentiallyEvaluated())
     return;
@@ -1140,6 +1164,13 @@ Value Builder::lowerImpl(const Expr *E) {
   }
 
   if (isa<CXXThisExpr>(E)) {
+    // In the body of a lambda, 'this' is a pointer that the closure holds.
+    if (HasThis && isLambdaCallOperator(B.Function)) {
+      Rvalue RV;
+      RV.K = Rvalue::Opaque;
+      RV.Operands.push_back(Operand::copy(Place(ThisLocal)));
+      return finishPrvalue(E, std::move(RV));
+    }
     if (HasThis)
       return Value::operand(Operand::copy(Place(ThisLocal)));
     return lowerOpaque(E);
@@ -1333,14 +1364,26 @@ Value Builder::lowerImpl(const Expr *E) {
   if (const auto *LE = dyn_cast<LambdaExpr>(E)) {
     Rvalue RV;
     RV.K = Rvalue::Aggregate;
+    bool Borrows = Ctx.closureBorrowsReferences(LE->getLambdaClass());
     for (const Expr *Init : LE->capture_inits()) {
       if (!Init)
         continue;
       Value V = lower(Init);
-      if (Init->isGLValue())
+      if (Init->isGLValue() && Borrows) {
+        Rvalue Borrow;
+        Borrow.K = Rvalue::SharedBorrow;
+        Borrow.P = toPlace(V, Init);
+        Borrow.LoanRegion = B.newRegion();
+        Borrow.Origin = Init;
+        LocalId T =
+            newTemp(Ctx.getBorrowType(Init->getType().withConst()), Init);
+        emitAssign(Place(T), std::move(Borrow), Init->getExprLoc(), Init);
+        RV.Operands.push_back(Operand::move(Place(T)));
+      } else if (Init->isGLValue()) {
         RV.Operands.push_back(addressOf(toPlace(V, Init), Init->getType(), Init));
-      else
+      } else {
         RV.Operands.push_back(toOperand(V, Init));
+      }
     }
     return finishPrvalue(E, std::move(RV));
   }
@@ -1603,9 +1646,14 @@ std::optional<Place> Builder::callDest(const Expr *E, bool &IsGlvalue) {
 
 /// Where the scope of \p VD ends: the closing brace of its block, or the
 /// statement that leaves it (return, break, continue, goto).
-static SourceLocation scopeEndLoc(const Stmt *Trigger, const VarDecl *VD) {
+SourceLocation Builder::scopeEndLoc(const Stmt *Trigger,
+                                    const VarDecl *VD) const {
   if (const auto *CS = dyn_cast_or_null<CompoundStmt>(Trigger))
     return CS->getRBracLoc();
+  // What a coroutine does after its body has the location of its name.
+  if (const auto *Coreturn = dyn_cast_or_null<CoreturnStmt>(Trigger);
+      Coreturn && Coreturn->isImplicit())
+    return CoroutineEnd;
   if (Trigger)
     return Trigger->getBeginLoc();
   return VD->getEndLoc();
@@ -1858,6 +1906,25 @@ void Builder::lowerAsm(const GCCAsmStmt *AS) {
   }
 }
 
+/// The last thing a coroutine does with its promise. After its body,
+/// 'final_suspend' is called on it, and at any suspension the caller may use
+/// it, so what the promise borrows must live until the coroutine ends.
+void Builder::usePromise(const VarDecl *VD, SourceLocation Loc) {
+  if (!Promise || VD != Promise)
+    return;
+  Rvalue RV;
+  RV.K = Rvalue::AddressOf;
+  RV.P = Place(localFor(VD));
+  RV.Mutable = true;
+  LocalId T = newTemp(Ctx.getPointerType(VD->getType()), nullptr);
+  Statement S;
+  S.K = Statement::Assign;
+  S.Dest = Place(T);
+  S.Value = std::move(RV);
+  S.Loc = Loc;
+  emit(std::move(S));
+}
+
 void Builder::lowerElement(const CFGElement &Elt) {
   switch (Elt.getKind()) {
   case CFGElement::Statement:
@@ -1866,6 +1933,9 @@ void Builder::lowerElement(const CFGElement &Elt) {
     const Stmt *S = Elt.castAs<CFGStmt>().getStmt();
     if (const auto *E = dyn_cast<Expr>(S)) {
       Value V = lower(E);
+      if (E == CoroutineResult && !E->getType()->isVoidType())
+        initialize(Place(0), E, FD->getReturnType()->isReferenceType(),
+                   E->getExprLoc(), E);
       // An expression statement reads the place it names.
       if (V.K == Value::PlaceValue && StatementExprs.contains(E) &&
           !E->getType()->isVoidType() && !E->getType()->isFunctionType()) {
@@ -1902,6 +1972,8 @@ void Builder::lowerElement(const CFGElement &Elt) {
     return;
   case CFGElement::AutomaticObjectDtor: {
     const VarDecl *VD = Elt.castAs<CFGAutomaticObjDtor>().getVarDecl();
+    usePromise(VD, scopeEndLoc(
+                       Elt.castAs<CFGAutomaticObjDtor>().getTriggerStmt(), VD));
     Place P(localFor(VD));
     if (VD->getType()->isReferenceType()) {
       // The destructor is the lifetime-extended temporary's.
@@ -1920,6 +1992,8 @@ void Builder::lowerElement(const CFGElement &Elt) {
     const VarDecl *VD = Elt.castAs<CFGLifetimeEnds>().getVarDecl();
     SourceLocation End =
         scopeEndLoc(Elt.castAs<CFGLifetimeEnds>().getTriggerStmt(), VD);
+    if (!VD->getType().isDestructedType())
+      usePromise(VD, End);
     LocalId L = localFor(VD);
     if (isa<ParmVarDecl>(VD))
       if (const CXXRecordDecl *RD = VD->getType()->getAsCXXRecordDecl();
@@ -2056,7 +2130,12 @@ static void computeReturns(const CFG &Cfg, Body &B) {
           dyn_cast_or_null<SwitchStmt>(Blk->getTerminatorStmt());
       if (Switch && !Switch->isAllEnumCasesCovered())
         Switch = nullptr;
+      // A coroutine destroyed at a suspension doesn't reach its end.
+      bool Suspends =
+          isa_and_nonnull<CoroutineSuspendExpr>(Blk->getTerminatorStmt());
       for (const CFGBlock::AdjacentBlock &Succ : Blk->succs()) {
+        if (Suspends && &Succ != &*Blk->succ_begin())
+          continue;
         const CFGBlock *S = followedSuccessor(Cfg, Blk, Succ);
         if (!S)
           continue;
@@ -2080,9 +2159,45 @@ static void computeReturns(const CFG &Cfg, Body &B) {
     B.FallsOffAtSwitch = Uncovered.front();
 }
 
+/// The statements that a coroutine runs, in order: it makes its promise and
+/// the object its caller receives, suspends for the first time, runs the body
+/// as written with what follows its end, and suspends for the last time. The
+/// expression that makes the object is stored in \p Result.
+static Stmt *coroutineStatements(ASTContext &Ctx, const CoroutineBodyStmt *S,
+                                 const Expr *&Result) {
+  llvm::SmallVector<Stmt *, 8> Stmts{S->getPromiseDeclStmt()};
+  if (Stmt *Decl = S->getResultDecl())
+    Stmts.push_back(Decl);
+  if (Expr *Returned = S->getReturnValue()) {
+    Stmts.push_back(Returned);
+    Result = ignoreParensAndCleanups(Returned);
+  }
+  Stmts.push_back(S->getInitSuspendStmt());
+  Stmts.push_back(S->getBody());
+  if (Stmt *Handler = S->getFallthroughHandler())
+    Stmts.push_back(Handler);
+  Stmts.push_back(S->getFinalSuspendStmt());
+  return CompoundStmt::Create(Ctx, Stmts, FPOptionsOverride(),
+                              S->getBeginLoc(), S->getEndLoc());
+}
+
 bool Builder::build(Stmt *BodyStmt) {
   if (!BodyStmt)
     return false;
+
+  // The copies a coroutine makes of its parameters, in order.
+  ArrayRef<const Stmt *> ParamCopies;
+  if (const auto *Coroutine = dyn_cast<CoroutineBodyStmt>(BodyStmt)) {
+    B.IsCoroutine = true;
+    ParamCopies = Coroutine->getParamMoves();
+    Promise = Coroutine->getPromiseDecl();
+    CoroutineEnd = Coroutine->getEndLoc();
+    BodyStmt = coroutineStatements(Ctx, Coroutine, CoroutineResult);
+    if (CoroutineResult && CoroutineResult->isPRValue() &&
+        !FD->getReturnType()->isReferenceType() &&
+        !CoroutineResult->getType()->isVoidType())
+      setTarget(CoroutineResult, {Target::Return});
+  }
 
   CFG::BuildOptions Opts;
   Opts.PruneTriviallyFalseEdges = true;
@@ -2094,6 +2209,9 @@ bool Builder::build(Stmt *BodyStmt) {
   Opts.AddCXXDefaultInitExprInCtors = true;
   // Such a function can return, so what follows a call to it is checked.
   Opts.IgnoreAnalyzerNoReturn = true;
+  // A coroutine can be destroyed wherever it is suspended, which ends the
+  // borrows and the objects in scope there.
+  Opts.AddCoroutineDestroyEdges = true;
   // An enumeration can hold values that are none of its enumerators, so a
   // switch with a case for each may still match none.
   Opts.AssumeReachableDefaultInSwitchStatements = true;
@@ -2114,6 +2232,12 @@ bool Builder::build(Stmt *BodyStmt) {
   }
   for (const ParmVarDecl *P : FD->parameters())
     DeclLocals[P] = newLocal(Local::Param, P->getType(), P, nullptr);
+  // A parameter and its copy are one variable: the promise's constructor is
+  // given the copies, and the body names the parameters.
+  if (ParamCopies.size() == FD->getNumParams())
+    for (auto [Copy, P] : llvm::zip(ParamCopies, FD->parameters()))
+      DeclLocals[cast<VarDecl>(cast<DeclStmt>(Copy)->getSingleDecl())] =
+          DeclLocals[P];
 
   if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD))
     for (const CXXCtorInitializer *I : Ctor->inits()) {
@@ -2183,8 +2307,14 @@ bool Builder::build(Stmt *BodyStmt) {
     for (const CFGBlock::AdjacentBlock &Succ : Blk->succs())
       if (const CFGBlock *S = followedSuccessor(*Cfg, Blk, Succ))
         T.Targets.push_back(Ids[S]);
-    if (const Stmt *TS = Blk->getTerminatorStmt())
+    if (const Stmt *TS = Blk->getTerminatorStmt()) {
       T.Loc = TS->getBeginLoc();
+      // Such a block goes to where the coroutine resumes, then to where it is
+      // destroyed.
+      if (isa<CoroutineSuspendExpr>(TS) && T.Targets.size() == 2 &&
+          T.Targets[1] != Ids[&Cfg->getExit()])
+        B.Blocks[T.Targets[1]].DestroysCoroutine = true;
+    }
     if (T.Targets.empty()) {
       T.K = Terminator::Unreachable;
     } else if (T.Targets.size() == 1) {
@@ -2237,8 +2367,8 @@ bool clang::safecxx::mir::isModelled(const ASTContext &Ctx, const Stmt *S) {
     return isa<CompoundStmt, NullStmt, IfStmt, SwitchStmt, SwitchCase,
                WhileStmt, DoStmt, ForStmt, CXXForRangeStmt, ReturnStmt,
                BreakStmt, ContinueStmt, GotoStmt, LabelStmt, AttributedStmt,
-               CXXTryStmt, CXXCatchStmt, UnsafeStmt, SafeCxxPattern, AsmStmt>(
-        S);
+               CXXTryStmt, CXXCatchStmt, UnsafeStmt, SafeCxxPattern, AsmStmt,
+               CoroutineBodyStmt, CoreturnStmt>(S);
   }
 
   // An expression that holds an error has been diagnosed, and the function
@@ -2247,10 +2377,8 @@ bool clang::safecxx::mir::isModelled(const ASTContext &Ctx, const Stmt *S) {
   if (E->containsErrors() || E->isTypeDependent() || isa<OverloadExpr>(E))
     return true;
 
-  // A coroutine keeps its locals, and the borrows in them, in a frame that
-  // outlives the call; a block is a function of its own.
-  if (isa<CoroutineSuspendExpr, DependentCoawaitExpr, BlockExpr,
-          PseudoObjectExpr>(E))
+  // A block is a function of its own.
+  if (isa<DependentCoawaitExpr, BlockExpr, PseudoObjectExpr>(E))
     return false;
   if (const auto *UO = dyn_cast<UnaryOperator>(E))
     return UO->getOpcode() != UO_Coawait &&
@@ -2275,7 +2403,7 @@ bool clang::safecxx::mir::isModelled(const ASTContext &Ctx, const Stmt *S) {
           AbstractConditionalOperator, SafeCxxMatchExpr, ChooseExpr,
           GenericSelectionExpr, CXXDefaultInitExpr, CXXDefaultArgExpr,
           InitListExpr, SafeCxxChoiceExpr, CXXParenListInitExpr, LambdaExpr,
-          CXXTypeidExpr, CXXUuidofExpr>(E))
+          CXXTypeidExpr, CXXUuidofExpr, CoroutineSuspendExpr>(E))
     return true;
 
   // Anything else is lowered as a value read from its operands, which is

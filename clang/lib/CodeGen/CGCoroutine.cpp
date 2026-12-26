@@ -1002,10 +1002,19 @@ void CodeGenFunction::EmitCoroutineBody(const CoroutineBodyStmt &S) {
         ParmAlloca->setMetadata(llvm::LLVMContext::MD_coro_outside_frame,
                                 llvm::MDNode::get(CGM.getLLVMContext(), {}));
       }
+      // So does the flag that says whether it is still to be destroyed: the
+      // call reads it after the frame may be gone.
+      if (auto It = SafeCxxDropFlags.find(Parm); It != SafeCxxDropFlags.end())
+        if (auto *FlagAlloca =
+                dyn_cast<llvm::AllocaInst>(It->second.getPointer()))
+          FlagAlloca->setMetadata(
+              llvm::LLVMContext::MD_coro_outside_frame,
+              llvm::MDNode::get(CGM.getLLVMContext(), {}));
     }
     for (auto *PM : S.getParamMoves()) {
       EmitStmt(PM);
       ParamReplacer.addCopy(cast<DeclStmt>(PM));
+      useSafeCxxFlagsOfParameterCopy(cast<DeclStmt>(PM));
       // TODO: if(CoroParam(...)) need to surround ctor and dtor
       // for the copy, so that llvm can elide it if the copy is
       // not needed.

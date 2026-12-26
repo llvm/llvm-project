@@ -211,6 +211,31 @@ static bool isComparisonCategoryFunction(const FunctionDecl *FD) {
                              .Default(false));
 }
 
+/// Whether \p RD is the class \p Name of the standard library, or a
+/// specialization of it.
+static bool isStdClass(const CXXRecordDecl *RD, StringRef Name) {
+  return RD && RD->isInStdNamespace() && RD->getDeclName().isIdentifier() &&
+         RD->getName() == Name;
+}
+
+/// Whether \p FD is a member of <coroutine>'s classes that only answers a
+/// constant or copies a handle. A handle is a pointer to a coroutine: it can
+/// be copied, but resuming or destroying the coroutine is unsafe.
+static bool isSafeCoroutineFunction(const FunctionDecl *FD) {
+  const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+  if (!MD)
+    return false;
+  const CXXRecordDecl *RD = MD->getParent();
+  if (isStdClass(RD, "suspend_always") || isStdClass(RD, "suspend_never"))
+    return true;
+  if (!isStdClass(RD, "coroutine_handle"))
+    return false;
+  if (isa<CXXConstructorDecl, CXXConversionDecl>(MD))
+    return true;
+  return MD->getDeclName().isIdentifier() &&
+         MD->getName() == "address";
+}
+
 /// Returns whether \p FD is a function of the C++ standard library that a safe
 /// context may call although it isn't declared 'safe': every call is free of
 /// undefined behaviour, for every argument. It takes and returns numbers or
@@ -220,7 +245,7 @@ static bool isSafeStdFunction(Sema &S, const FunctionDecl *FD) {
   const FunctionDecl *First = FD->getCanonicalDecl();
   if (!S.getSourceManager().isInSystemHeader(First->getLocation()))
     return false;
-  if (isComparisonCategoryFunction(FD))
+  if (isComparisonCategoryFunction(FD) || isSafeCoroutineFunction(FD))
     return true;
 
   const DeclContext *DC = First->getDeclContext()->getRedeclContext();
@@ -645,6 +670,8 @@ enum class UnsafeOpKind {
   ExplicitDestructorCall,
   ReplacePolymorphic,
   ClassLifetimePointer,
+  ResumeHandle,
+  CapturedThis,
   IndirectCall,
   Call,
   Construct,
@@ -715,13 +742,18 @@ public:
   /// supplies a live object.
   const FunctionDecl *TrustedParamsOf = nullptr;
 
+  /// Whether the search is of the body of a lambda, where 'this' is a pointer
+  /// that the closure holds. No lifetime says how long its object lives, so
+  /// using it is unsafe.
+  bool InLambda = false;
+
   UnsafeOperationFinder(Sema &S, bool StopAtFirst)
       : Inherited(S.Context), SemaRef(S), Ctx(S.Context),
         StopAtFirst(StopAtFirst) {}
 
   void found(const Stmt *S, SourceLocation Loc, UnsafeOpKind Kind,
              const FunctionDecl *Callee = nullptr) {
-    if (StopAtFirst && !Found.empty())
+    if ((StopAtFirst && !Found.empty()) || (S && CoroutineCalls.count(S)))
       return;
     if (UseLoc.isValid())
       Loc = UseLoc;
@@ -892,11 +924,82 @@ public:
     Inherited::VisitStmt(S);
   }
 
+  /// The calls the compiler makes for a coroutine that are exempt: those that
+  /// make the handle passed to 'await_suspend', which is the coroutine's own
+  /// and so valid, and the call of the promise's 'get_return_object', whose
+  /// precondition is that the promise is a coroutine's.
+  llvm::SmallPtrSet<const Stmt *, 4> CoroutineCalls;
+
   void VisitCoroutineBodyStmt(const CoroutineBodyStmt *S) {
-    // The promise and awaiter machinery is not checked, and the frame
-    // keeps the body's borrows across suspension.
-    found(S, S->getBeginLoc(), UnsafeOpKind::Unmodelled);
+    for (const Stmt *Move : S->getParamMoves())
+      visitIfPresent(Move);
+    visitIfPresent(S->getPromiseDeclStmt());
+    if (const Expr *Made = S->getReturnValueInit()) {
+      Made = Made->IgnoreImplicit();
+      if (const auto *CE = dyn_cast<CallExpr>(Made))
+        CoroutineCalls.insert(CE);
+    }
+    visitIfPresent(S->getResultDecl());
+    visitIfPresent(S->getReturnValue() ? S->getReturnValue()
+                                       : S->getReturnValueInit());
+    visitIfPresent(S->getInitSuspendStmt());
     visitIfPresent(S->getBody());
+    visitIfPresent(S->getFallthroughHandler());
+    visitIfPresent(S->getExceptionHandler());
+    visitIfPresent(S->getFinalSuspendStmt());
+    // As for a new-expression, the global allocation functions are safe. The
+    // promise type can replace them. The deallocation function gets what the
+    // allocation function gave, which is all it can ask for.
+    if (const Expr *E = S->getAllocate()) {
+      const auto *CE = dyn_cast<CallExpr>(E->IgnoreImplicit());
+      const FunctionDecl *FD = CE ? CE->getDirectCallee() : nullptr;
+      if (FD && isa<CXXMethodDecl>(FD) && !isSafeToCall(SemaRef, FD))
+        found(E, S->getPromiseDecl()->getLocation(), UnsafeOpKind::Allocate,
+              FD);
+    }
+    // What the caller gets if there is no memory for the frame isn't tied to
+    // the coroutine.
+    if (const Stmt *Failure = S->getReturnStmtOnAllocFailure())
+      found(Failure, S->getPromiseDecl()->getLocation(),
+            UnsafeOpKind::Unmodelled);
+  }
+
+  void VisitCoreturnStmt(const CoreturnStmt *S) {
+    // The operand is an argument of the call, unless it is void.
+    if (const Expr *E = S->getOperand();
+        E && E->getType()->isVoidType() && !isa<InitListExpr>(E))
+      Visit(E);
+    visitIfPresent(S->getPromiseCall());
+  }
+
+  void VisitCoroutineSuspendExpr(const CoroutineSuspendExpr *E) {
+    checkModelled(E);
+    // The operand as written is part of the common expression.
+    visitIfPresent(E->getCommonExpr());
+    visitIfPresent(E->getReadyExpr());
+    if (const Expr *Suspend = E->getSuspendExpr()) {
+      collectHandleCalls(Suspend);
+      Visit(Suspend);
+      if (Suspend->getType()->isVoidPointerType())
+        found(E, E->getKeywordLoc(), UnsafeOpKind::ResumeHandle);
+    }
+    visitIfPresent(E->getResumeExpr());
+  }
+
+  /// Finds the handle in \p S, a call of 'await_suspend': the frame of the
+  /// coroutine and the calls it is passed to. Returns whether \p S has it.
+  bool collectHandleCalls(const Stmt *S) {
+    const auto *CE = dyn_cast<CallExpr>(S);
+    const FunctionDecl *FD = CE ? CE->getDirectCallee() : nullptr;
+    bool Has = FD && FD->getBuiltinID() == Builtin::BI__builtin_coro_frame;
+    for (const Stmt *Child : S->children())
+      if (Child)
+        Has |= collectHandleCalls(Child);
+    const auto *MD = dyn_cast_or_null<CXXMethodDecl>(FD);
+    if (Has && ((FD && FD->getBuiltinID()) ||
+                (MD && isStdClass(MD->getParent(), "coroutine_handle"))))
+      CoroutineCalls.insert(S);
+    return Has;
   }
 
   void VisitDeclStmt(const DeclStmt *S) {
@@ -1190,6 +1293,18 @@ public:
     if (MD->isExplicitObjectMemberFunction() ||
         !SemaRef.Context.getClassLifetimeOutlives(MD->getParent()).empty())
       found(E, UnsafeOpKind::ClassLifetimePointer);
+  }
+
+  void VisitCXXThisExpr(const CXXThisExpr *E) {
+    if (InLambda)
+      found(E, UnsafeOpKind::CapturedThis);
+  }
+
+  void VisitLambdaExpr(const LambdaExpr *E) {
+    // Capturing 'this' only makes a pointer.
+    for (const Expr *Init : E->capture_inits())
+      if (Init && !isa<CXXThisExpr>(Init->IgnoreParenImpCasts()))
+        Visit(Init);
   }
 
   void VisitDeclRefExpr(const DeclRefExpr *E) {
@@ -1637,6 +1752,7 @@ static void findUnsafeOperationsInDefinition(UnsafeOperationFinder &Finder,
                                              Sema &S,
                                              const FunctionDecl *FD,
                                              const Stmt *Body) {
+  Finder.InLambda = isLambdaCallOperator(FD);
   if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD)) {
     for (const CXXCtorInitializer *Init : Ctor->inits()) {
       const Expr *E = Init->getInit();
@@ -1916,6 +2032,7 @@ static void diagnoseUnusedUnsafeRegions(Sema &S, const FunctionDecl *FD,
     UnsafeOperationFinder Search(S, /*StopAtFirst=*/true);
     Search.SearchUnsafeRegions = true;
     Search.CountInitializingBorrowsIn = FD;
+    Search.InLambda = isLambdaCallOperator(FD);
     Search.Visit(Region);
     if (!Search.Found.empty())
       continue;
@@ -2421,8 +2538,16 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
       if (MIR->CanReturn)
         Diag(Body->getEndLoc(), diag::err_safecxx_noreturn_returns)
             << IsLambda << FD;
+    } else if (const auto *Coroutine = dyn_cast<CoroutineBodyStmt>(Body)) {
+      if (MIR->FallsOffEnd)
+        Diag(Body->getEndLoc(), diag::err_safecxx_coroutine_falls_off)
+            << IsLambda << FD << Coroutine->getPromiseDecl()->getType();
+      if (const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+          MD && MD->isImplicitObjectMemberFunction() &&
+          !(IsLambda && !MD->getParent()->capture_size()))
+        Diag(FD->getLocation(), diag::err_safecxx_coroutine_object) << IsLambda;
     } else if (MIR->FallsOffEnd && !FD->getReturnType()->isVoidType() &&
-               !FD->isMain() && !isa<CoroutineBodyStmt>(Body)) {
+               !FD->isMain()) {
       Diag(Body->getEndLoc(), diag::err_safecxx_missing_return)
           << IsLambda << FD;
       if (MIR->FallsOffAtSwitch)
@@ -2527,9 +2652,14 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
             Note << *Fix;
         }
       });
+  Regions.checkCoroutineParameters(
+      [&](const ParmVarDecl *P, unsigned Universal) {
+        Diag(P->getLocation(), diag::err_safecxx_coroutine_parameter)
+            << P << Regions.getUniversalRegions()[Universal].Name
+            << FD->getReturnType();
+      });
 
-  safecxx::mir::checkBorrows(
-      Regions, [&](const safecxx::mir::BorrowConflict &C) {
+  auto ReportConflict = [&](const safecxx::mir::BorrowConflict &C) {
         if (!C.ThroughSharedBorrow)
           Verdict.LoanErrors.push_back(C.Point);
         if (C.Repeat)
@@ -2539,6 +2669,14 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
           Diag(C.Loc, diag::err_safecxx_change_through_shared_borrow)
               << static_cast<unsigned>(C.Access) << Accessed.empty()
               << Accessed;
+          const ValueDecl *Root = MIR->Locals[C.AccessPlace.Local].Decl;
+          const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+          if (Root && MD && MD->getParent()->isLambda())
+            for (const LambdaCapture &LC : MD->getParent()->captures())
+              if (LC.capturesVariable() && LC.getCapturedVar() == Root &&
+                  LC.getCaptureKind() == LCK_ByRef)
+                Diag(LC.getLocation(), diag::note_safecxx_reference_capture)
+                    << Root << Root->getName();
           return;
         }
         const safecxx::mir::Loan &L = Regions.getLoans()[C.Loan];
@@ -2573,7 +2711,30 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
           }
           Diag(C.UseLoc, diag::note_safecxx_loan_used) << Kind << Name;
         }
+  };
+  // A borrow that outlives a variable at the end of its scope mostly does so
+  // at each suspension in the scope too. The end of the scope is reported if
+  // it is one of them, and otherwise the first suspension.
+  llvm::SmallVector<safecxx::mir::BorrowConflict, 2> AtSuspensions;
+  llvm::SmallDenseSet<unsigned, 4> ReportedLoans;
+  safecxx::mir::checkBorrows(
+      Regions, [&](const safecxx::mir::BorrowConflict &C) {
+        if (!C.ThroughSharedBorrow &&
+            MIR->Blocks[Regions.location(C.Point).Block].DestroysCoroutine) {
+          AtSuspensions.push_back(C);
+          return;
+        }
+        if (!C.ThroughSharedBorrow)
+          ReportedLoans.insert(C.Loan);
+        ReportConflict(C);
       });
+  for (safecxx::mir::BorrowConflict &C : AtSuspensions) {
+    if (!ReportedLoans.insert(C.Loan).second)
+      C.Repeat = true;
+    ReportConflict(C);
+    if (!C.Repeat)
+      Diag(C.Loc, diag::note_safecxx_destroyed_at_suspension);
+  }
 
   if (const std::string &Root = getLangOpts().SafeCxxPoloniusFacts;
       !Root.empty()) {

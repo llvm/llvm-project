@@ -1332,6 +1332,11 @@ public:
     /// Let control continue after a call to an 'analyzer_noreturn' function,
     /// which may return.
     bool IgnoreAnalyzerNoReturn = false;
+    /// Give each suspension of a coroutine an edge on which the coroutine is
+    /// destroyed instead of resumed: it destroys the objects in scope and
+    /// goes to the exit block. The block that ends in the suspension has the
+    /// CoroutineSuspendExpr as its terminator and the resumption first.
+    bool AddCoroutineDestroyEdges = false;
 
     BuildOptions() = default;
 

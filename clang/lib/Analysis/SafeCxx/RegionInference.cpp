@@ -351,14 +351,23 @@ ConstraintBuilder::PlaceInfo ConstraintBuilder::placeInfo(const Place &P) {
   Info.Type = L.Type;
   Info.Regions.assign(L.Regions.begin(), L.Regions.end());
   // A captured copy is part of the closure object, which the call operator
-  // reaches through a borrow, as a member function does its object.
-  if (RI.ClosureObject)
-    if (const FieldDecl *Capture = captureFieldOf(B, L);
-        Capture && !Capture->getType()->isReferenceType())
-      Info.DerefRegions.push_back(RI.Universals[*RI.ClosureObject].Region);
+  // reaches through a borrow, as a member function does its object. A
+  // variable captured by reference is reached through the shared borrow that
+  // the closure holds.
+  if (RI.ImplicitObject)
+    if (const FieldDecl *Capture = captureFieldOf(B, L)) {
+      if (!Capture->getType()->isReferenceType())
+        Info.DerefRegions.push_back(RI.Universals[*RI.ImplicitObject].Region);
+      else if (RI.ClosureLifetime)
+        Info.DerefRegions.push_back(RI.Universals[*RI.ClosureLifetime].Region);
+    }
+  bool IsThis = L.K == Local::Param && !L.Decl;
   for (const Projection &Proj : P.Projections) {
+    bool ThroughThis = std::exchange(IsThis, false);
     switch (Proj.K) {
     case Projection::Deref:
+      if (ThroughThis && RI.ImplicitObject)
+        Info.DerefRegions.push_back(RI.Universals[*RI.ImplicitObject].Region);
       if (const auto *BT = Info.Type.isNull()
                                ? nullptr
                                : Info.Type->getAs<BorrowType>();
@@ -1443,13 +1452,19 @@ void RegionInference::createUniversalRegions() {
   llvm::SmallVector<Binding, 8> Bindings;
   // Implied bounds: what a borrow of the signature refers to outlives it.
   llvm::SmallVector<std::pair<unsigned, unsigned>, 8> Implied;
-  if (Class && Class->isLambda() && Class->capture_size() != 0) {
-    ClosureObject = Universals.size();
+  bool IsClosure = Class && Class->isLambda() && Class->capture_size() != 0;
+  if (IsClosure || (MD && !Class->isLambda() &&
+                    MD->isImplicitObjectMemberFunction())) {
+    ImplicitObject = Universals.size();
     Universals.push_back(
-        {UniversalRegion::Unrelated, 0, 0, "the lifetime of the closure"});
-    // What the closure holds outlives it.
-    for (unsigned U = FirstClassParam; U != *ClosureObject; ++U)
-      Implied.push_back({U, *ClosureObject});
+        {UniversalRegion::Unrelated, 0, 0,
+         IsClosure ? "the lifetime of the closure" : "the lifetime of '*this'"});
+    // What the object holds outlives it.
+    unsigned End = IsClosure ? *ImplicitObject : EndClassParam;
+    for (unsigned U = FirstClassParam; U != End; ++U)
+      Implied.push_back({U, *ImplicitObject});
+    if (IsClosure && FirstClassParam != EndClassParam)
+      ClosureLifetime = FirstClassParam;
   }
   for (const Local &L : B.Locals) {
     if (L.Regions.empty() ||
@@ -1556,7 +1571,10 @@ void RegionInference::createUniversalRegions() {
         Implied.push_back({Longer, Shorter});
     }
   for (UniversalRegion &U : Universals)
-    if (U.Name.empty())
+    if (U.Name.empty() && ClosureLifetime &&
+        &U == &Universals[*ClosureLifetime])
+      U.Name = "the lifetime of what the closure captured";
+    else if (U.Name.empty())
       U.Name = U.K == UniversalRegion::ClassParam
                    ? "lifetime parameter " + std::to_string(U.Index) +
                          " of the class"
@@ -1579,6 +1597,7 @@ void RegionInference::createUniversalRegions() {
   Location Signature{OutlivesConstraint::NoBlock, 0};
   for (const Binding &Bd : Bindings) {
     RegionId UR = Universals[Bd.Universal].Region;
+    SignatureUniversals[Bd.Local] = Bd.Universal;
     Constraints.push_back({Bd.Local, UR, Signature});
     Constraints.push_back({UR, Bd.Local, Signature});
   }
@@ -1792,6 +1811,32 @@ void RegionInference::checkUniversalRegions(
                         (V == 0 || Universals[V].K ==
                                        UniversalRegion::FunctionParam);
       Report({U, V, Loc, CanDeclare});
+    }
+  }
+}
+
+void RegionInference::checkCoroutineParameters(
+    llvm::function_ref<void(const ParmVarDecl *, unsigned)> Report) const {
+  if (!B.IsCoroutine)
+    return;
+  // Whoever holds the returned object keeps every lifetime of its type alive,
+  // so a parameter is safe if what it borrows outlives one of them.
+  const std::vector<RegionId> Result(B.Locals[0].Regions.begin(),
+                                     B.Locals[0].Regions.end());
+  for (const Local &L : B.Locals) {
+    const auto *PVD = dyn_cast_or_null<ParmVarDecl>(L.Decl);
+    if (L.K != Local::Param || !PVD)
+      continue;
+    llvm::SmallDenseSet<unsigned, 4> Reported;
+    for (RegionId R : L.Regions) {
+      unsigned U = SignatureUniversals.lookup(R);
+      if (isDeclaredOutlives(U, 0) ||
+          llvm::any_of(Result, [&](RegionId Returned) {
+            return isDeclaredOutlives(U, SignatureUniversals.lookup(Returned));
+          }))
+        continue;
+      if (Reported.insert(U).second)
+        Report(PVD, U);
     }
   }
 }

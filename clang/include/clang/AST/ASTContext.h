@@ -1629,6 +1629,11 @@ public:
   /// name their template parameters (`ref_cell<T>::ref` holds a `T*`).
   unsigned getNumClassLifetimeParams(const CXXRecordDecl *RD) const;
 
+  /// Whether \p RD is the closure type of a safe lambda, which holds a shared
+  /// borrow of each variable that it captures by reference. The lifetime
+  /// parameter of the closure type is the lifetime of those borrows too.
+  bool closureBorrowsReferences(const CXXRecordDecl *RD) const;
+
   /// Safe C++: append the lifetime arguments on \p T to \p Args, in the order
   /// described for FunctionLifetimeInfo.
   ///

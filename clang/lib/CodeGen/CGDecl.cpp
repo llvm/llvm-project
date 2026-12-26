@@ -2509,17 +2509,83 @@ static void collectSafeCxxEndedVars(
   }
 }
 
+/// The parameter that \p Move, a statement of
+/// CoroutineBodyStmt::getParamMoves, copies into the coroutine's frame, and
+/// in \p Relocates, whether `rel` ends the parameter itself. Null if it isn't
+/// a variable's initialization from a parameter.
+static const ParmVarDecl *getCopiedParameter(const Stmt *Move,
+                                             bool &Relocates) {
+  Relocates = false;
+  const auto *Copy = cast<VarDecl>(cast<DeclStmt>(Move)->getSingleDecl());
+  SmallVector<const Stmt *, 4> Work{Copy->getInit()};
+  while (!Work.empty()) {
+    const Stmt *S = Work.pop_back_val();
+    if (!S)
+      continue;
+    if (const auto *UO = dyn_cast<UnaryOperator>(S))
+      Relocates |= UO->getOpcode() == UO_Rel;
+    if (const auto *DRE = dyn_cast<DeclRefExpr>(S))
+      if (const auto *PVD = dyn_cast<ParmVarDecl>(DRE->getDecl()))
+        return PVD;
+    Work.append(S->child_begin(), S->child_end());
+  }
+  return nullptr;
+}
+
 void CodeGenFunction::collectSafeCxxEndedVarsOnce() {
   if (SafeCxxEndedVars)
     return;
   SafeCxxEndedVars.emplace();
   if (const Decl *Code = CurCodeDecl) {
-    collectSafeCxxEndedVars(getContext(), Code->getBody(), *SafeCxxEndedVars,
-                            SafeCxxEndedFields, SafeCxxEndedBindingFields);
+    auto Collect = [&](const Stmt *S) {
+      collectSafeCxxEndedVars(getContext(), S, *SafeCxxEndedVars,
+                              SafeCxxEndedFields, SafeCxxEndedBindingFields);
+    };
+    if (const auto *Coroutine =
+            dyn_cast_or_null<CoroutineBodyStmt>(Code->getBody())) {
+      // What the coroutine does to a parameter, it does to the copy in its
+      // frame. The parameter itself ends where it is relocated into the copy.
+      ArrayRef<const Stmt *> Moves = Coroutine->getParamMoves();
+      for (const Stmt *Child : Coroutine->children())
+        if (!llvm::is_contained(Moves, Child))
+          Collect(Child);
+      for (const Stmt *Move : Moves) {
+        bool Relocates;
+        const ParmVarDecl *Param = getCopiedParameter(Move, Relocates);
+        const auto *Copy = cast<VarDecl>(cast<DeclStmt>(Move)->getSingleDecl());
+        if (SafeCxxEndedVars->erase(Param))
+          SafeCxxEndedVars->insert(Copy);
+        if (auto It = SafeCxxEndedFields.find(Param);
+            It != SafeCxxEndedFields.end()) {
+          auto Paths = std::move(It->second);
+          SafeCxxEndedFields.erase(It);
+          SafeCxxEndedFields[Copy] = std::move(Paths);
+        }
+        if (Relocates && Param)
+          SafeCxxEndedVars->insert(Param);
+      }
+    } else {
+      Collect(Code->getBody());
+    }
     if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(Code))
       for (const CXXCtorInitializer *Init : Ctor->inits())
-        collectSafeCxxEndedVars(getContext(), Init->getInit(), *SafeCxxEndedVars,
-                                SafeCxxEndedFields, SafeCxxEndedBindingFields);
+        Collect(Init->getInit());
+  }
+}
+
+void CodeGenFunction::useSafeCxxFlagsOfParameterCopy(const DeclStmt *Copy) {
+  bool Relocates;
+  const ParmVarDecl *Param = getCopiedParameter(Copy, Relocates);
+  const auto *VD = cast<VarDecl>(Copy->getSingleDecl());
+  SafeCxxDropFlags.erase(Param);
+  if (auto It = SafeCxxDropFlags.find(VD); It != SafeCxxDropFlags.end()) {
+    RawAddress Flag = It->second;
+    SafeCxxDropFlags.insert({Param, Flag});
+  }
+  if (auto It = SafeCxxFieldDropFlags.find(VD);
+      It != SafeCxxFieldDropFlags.end()) {
+    auto Flags = It->second;
+    SafeCxxFieldDropFlags[Param] = std::move(Flags);
   }
 }
 

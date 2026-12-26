@@ -1701,6 +1701,10 @@ private:
 
   void collectSafeCxxEndedVarsOnce();
 
+  /// Make `rel` and `drp` of the parameter of a coroutine clear the drop flags
+  /// of the copy in the coroutine's frame, which \p Copy has just declared.
+  void useSafeCxxFlagsOfParameterCopy(const DeclStmt *Copy);
+
 public:
   /// Safe C++: whether `rel` or `drp` can end a member subobject of \p D.
   /// \p D's destructor cleanup is then pushSafeCxxPartialDestroy.

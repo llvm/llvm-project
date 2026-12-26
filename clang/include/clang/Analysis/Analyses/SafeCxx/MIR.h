@@ -322,6 +322,9 @@ struct BasicBlock {
   Terminator Term;
   /// Whether the block is reachable from the entry block.
   bool Reachable = true;
+  /// Whether the block is where a coroutine is destroyed at a suspension. It
+  /// destroys what is in scope there.
+  bool DestroysCoroutine = false;
 };
 
 /// The MIR of one function definition.
@@ -344,6 +347,10 @@ public:
   /// enumerators, the first switch without a default that such a value would
   /// pass through.
   const SwitchStmt *FallsOffAtSwitch = nullptr;
+  /// Whether the function is a coroutine. The body covers it from the call
+  /// until its frame is destroyed, so its parameters live past the return of
+  /// the call, for as long as the object it returned may be used.
+  bool IsCoroutine = false;
 
   RegionId newRegion() { return NumRegions++; }
 

@@ -198,18 +198,21 @@ static bool isBehindSharedBorrow(const Body &B, const Place &P) {
   return false;
 }
 
-/// Whether \p L is a by-copy capture named in the body of a lambda whose call
-/// operator is const: the closure object is reached through a shared borrow
-/// there.
-static bool isCaptureOfConstClosure(const Body &B, const Local &L) {
+/// Whether \p L is a capture that the body of a lambda reaches through a
+/// shared borrow: one by copy when the call operator is const, since the
+/// closure object is reached through one there, and any by reference in a safe
+/// lambda, whose closure holds a shared borrow of the variable.
+static bool isSharedCapture(const Body &B, const Local &L) {
   if (L.K != Local::NonLocal || !L.Decl)
     return false;
   const auto *MD = dyn_cast_or_null<CXXMethodDecl>(B.Function);
-  if (!MD || !MD->isConst() || !MD->getParent()->isLambda())
+  if (!MD || !MD->getParent()->isLambda())
     return false;
   for (const LambdaCapture &C : MD->getParent()->captures())
     if (C.capturesVariable() && C.getCapturedVar() == L.Decl)
-      return C.getCaptureKind() == LCK_ByCopy;
+      return C.getCaptureKind() == LCK_ByCopy
+                 ? MD->isConst()
+                 : MD->getASTContext().closureBorrowsReferences(MD->getParent());
   return false;
 }
 
@@ -220,7 +223,7 @@ static bool isCaptureOfConstClosure(const Body &B, const Local &L) {
 static bool isImmutableThroughSharedBorrow(const Body &B, const Place &P) {
   const Local &Root = B.Locals[P.Local];
   QualType T = Root.Type;
-  bool Shared = isCaptureOfConstClosure(B, Root);
+  bool Shared = isSharedCapture(B, Root);
   bool IsThis = Root.K == Local::Param && !Root.Decl;
   for (const Projection &Proj : P.Projections) {
     if (T.isNull())

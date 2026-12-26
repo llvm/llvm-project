@@ -3540,7 +3540,7 @@ CFGBlock *CFGBuilder::VisitCoroutineSuspendExpr(CoroutineSuspendExpr *E,
                                                 AddStmtChoice asc) {
   // We're modelling the pre-coro-xform CFG. Thus just evalate the various
   // active components of the co_await or co_yield. Note we do not model the
-  // edge from the builtin_suspend to the exit node.
+  // edge from the builtin_suspend to the exit node unless asked to.
   if (asc.alwaysAdd(*this, E)) {
     autoCreateBlock();
     appendStmt(Block, E);
@@ -3548,6 +3548,23 @@ CFGBlock *CFGBuilder::VisitCoroutineSuspendExpr(CoroutineSuspendExpr *E,
   CFGBlock *B = Block;
   if (auto *R = Visit(E->getResumeExpr()))
     B = R;
+  if (BuildOpts.AddCoroutineDestroyEdges) {
+    if (badCFG)
+      return nullptr;
+    CFGBlock *Resume = Block ? Block : Succ;
+    Block = createBlock(false);
+    addAutomaticObjHandling(ScopePos, LocalScope::const_iterator(), E);
+    if (!Block->hasNoReturnElement())
+      addSuccessor(Block, &cfg->getExit());
+    CFGBlock *Destroy = Block;
+
+    Block = createBlock(false);
+    Block->setTerminator(E);
+    addSuccessor(Block, Resume);
+    addSuccessor(Block, Destroy);
+    Succ = Resume;
+    B = Block;
+  }
   if (auto *R = Visit(E->getSuspendExpr()))
     B = R;
   if (auto *R = Visit(E->getReadyExpr()))
@@ -5243,6 +5260,21 @@ tryAgain:
 
     case Stmt::InitListExprClass:
       return VisitChildrenForTemporaries(E, ExternallyDestructed, Context);
+
+    case Stmt::CoawaitExprClass:
+    case Stmt::CoyieldExprClass: {
+      // The operand as written is part of the common expression, whose
+      // temporaries would otherwise be destroyed twice.
+      auto *Suspend = cast<CoroutineSuspendExpr>(E);
+      CFGBlock *B = Block;
+      for (Stmt *Child : {Suspend->getCommonExpr(), Suspend->getReadyExpr(),
+                          Suspend->getSuspendExpr(), Suspend->getResumeExpr()})
+        if (Child)
+          if (CFGBlock *R = VisitForTemporaries(
+                  Child, /*ExternallyDestructed=*/false, Context))
+            B = R;
+      return B;
+    }
 
     case Stmt::BinaryOperatorClass:
     case Stmt::CompoundAssignOperatorClass:
