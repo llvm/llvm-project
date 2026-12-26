@@ -699,6 +699,7 @@ alias(
         "floorl",
         "floorf128",
         "floorf16",
+        "floorf80",
         "fma",
         "fmaf",
         "fmaf16",
