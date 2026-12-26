@@ -216,6 +216,7 @@ struct MMapEvent {
 
 class ProfiledBinary {
   const cl::LibraryOptionsContext &LibraryOptions;
+
   // The executable binary file.
   object::OwningBinary<object::Binary> OBinary;
   // Absolute path of the executable binary.
@@ -286,6 +287,13 @@ class ProfiledBinary {
   // relevant info. Currently to determine if the offset of ELF/COFF is the
   // start of a real function, we leverage the function range info from DWARF.
   std::map<uint64_t, FuncRange> StartAddrToFuncRangeMap;
+  using FuncRangeIterator = decltype(StartAddrToFuncRangeMap)::const_iterator;
+
+  // For overlapping function ranges, map each nested range to the enclosing
+  // range with the farthest end. The enclosing range starts earlier and ends
+  // later. Build the map on demand.
+  std::optional<DenseMap<const FuncRange *, const FuncRange *>>
+      EnclosingFuncRanges;
 
   // Address to context location map. Used to expand the context.
   // getCachedFrameLocationStack returns references to the mapped values while
@@ -299,6 +307,10 @@ class ProfiledBinary {
   // An array of Addresses of all instructions sorted in increasing order. The
   // sorting is needed to fast advance to the next forward/backward instruction.
   std::vector<uint64_t> CodeAddressVec;
+  // Map each inferred end to the earliest known start. All instructions in
+  // the cached range have the same inferred end. Create the map when
+  // inserting the first range.
+  std::optional<std::map<uint64_t, uint64_t>> RangeStartByEnd;
   // A set of call instruction addresses. Used by virtual unwinding.
   DenseSet<uint64_t> CallAddressSet;
   // A set of return instruction addresses. Used by virtual unwinding.
@@ -311,6 +323,13 @@ class ProfiledBinary {
   DenseSet<uint64_t> IndirectBranchAddressSet;
   // A set of branch target addresses (destinations of branches/calls).
   DenseSet<uint64_t> BranchTargetAddressSet;
+  // Traps, barriers, and named stops in known functions that end inferred
+  // ranges. Kept separate from the unwinder's call, return, and branch
+  // classifications.
+  DenseSet<uint64_t> RangeStopAddressSet;
+
+  // Sorted MC opcode names for additional range ends on the decoder's target.
+  ArrayRef<StringRef> RangeStopNames;
 
   // Estimate and track function prolog and epilog ranges.
   PrologEpilogTracker ProEpilogTracker;
@@ -358,6 +377,9 @@ class ProfiledBinary {
   DenseSet<std::pair<uint64_t, uint32_t>> IndirectCallProbes;
 
   bool UseFSDiscriminator = false;
+
+  // Whether to infer leaf ranges from decoded instructions.
+  bool EnableRangeEndAnalysis;
 
   // Whether we need to symbolize all instructions to get function context size.
   bool TrackFuncContextSize = false;
@@ -434,6 +456,22 @@ class ProfiledBinary {
   // Warn if no entry range exists in the function.
   void warnNoFuncEntry();
 
+  // Find the farthest-ending range starting no later than Range's start.
+  // Break ties in favor of the later start.
+  const FuncRange *getFarthestRange(const FuncRange &Range);
+
+  // Find a range covering Address. If Following is supplied and Address is
+  // covered, return the farthest-ending covering range and set Following to
+  // the first range starting after Address, or to the end of the map.
+  const FuncRange *findCoveringRange(uint64_t Address,
+                                     FuncRangeIterator *Following = nullptr);
+
+  // Check whether Func covers Address. Address must be covered by a function
+  // range. Following points to the first range starting after Address, or to
+  // the end of the map.
+  bool isCoveredByFunction(uint64_t Address, FuncRangeIterator Following,
+                           const BinaryFunction *Func);
+
   /// Dissassemble the text section and build various address maps.
   void disassemble(const object::ObjectFile *O);
 
@@ -441,14 +479,17 @@ class ProfiledBinary {
   bool dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
                           SectionSymbolsTy &Symbols,
                           const object::SectionRef &Section);
+
   /// Symbolize a given instruction pointer and return a full call context.
   FrameLocationStack symbolize(const InstructionPointer &IP,
                                bool UseCanonicalFnName = false,
                                bool UseProbeDiscriminator = false);
 
 public:
+  // EnableRangeEndAnalysis requests range-end analysis on AArch64 and X86.
   ProfiledBinary(const cl::LibraryOptionsContext &LibraryOptions,
-                 const StringRef ExeBinPath, const StringRef DebugBinPath);
+                 const StringRef ExeBinPath, const StringRef DebugBinPath,
+                 bool EnableRangeEndAnalysis);
   ~ProfiledBinary();
 
   /// Decode the interesting parts of the binary and build internal data
@@ -537,6 +578,16 @@ public:
            CallAddressSet.count(Address);
   }
 
+  bool isRangeEndAnalysisEnabled() const { return EnableRangeEndAnalysis; }
+
+  // Infer the inclusive end of straight-line execution from decoded Address.
+  // Requires range-end analysis. To avoid redundant work, optionally pass
+  // StartIndex from getIndexForAddr(Address). If supplied, EndIndex is set
+  // when the walk uses StartIndex and reaches a later end.
+  uint64_t findRangeEnd(uint64_t Address,
+                        std::optional<uint64_t> StartIndex = std::nullopt,
+                        std::optional<uint64_t> *EndIndex = nullptr);
+
   bool rangeCrossUncondBranch(uint64_t Start, uint64_t End) {
     if (Start >= End)
       return false;
@@ -586,7 +637,7 @@ public:
     return &I->second;
   }
 
-  // Binary search the function range which includes the input address.
+  // Check the range with the closest start at or before Address.
   FuncRange *findFuncRange(uint64_t Address) {
     auto I = StartAddrToFuncRangeMap.upper_bound(Address);
     if (I == StartAddrToFuncRangeMap.begin())

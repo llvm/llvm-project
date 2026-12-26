@@ -9,6 +9,7 @@
 #include "ErrorHandling.h"
 #include "Options.h"
 #include "ProfileGenerator.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ProfileData/ETMTraceDecoder.h"
 #include "llvm/Support/FileSystem.h"
@@ -308,13 +309,42 @@ bool VirtualUnwinder::unwind(const PerfSample *Sample, uint64_t Repeat) {
   UnwindState State(Sample, Binary);
 
   NumTotalBranches += State.LBRStack.size();
+
+  // Infer the leaf range starting at the newest LBR target, using the sampled
+  // stack to supply its caller context.
+  if (Binary->isRangeEndAnalysisEnabled()) {
+    uint64_t LeafStart = State.getCurrentLBRTarget();
+    if (LeafStart != ExternalAddr) {
+      auto SavedIP = State.InstPtr;
+      bool UsePseudoProbes = Binary->usePseudoProbes();
+      std::optional<uint64_t> LeafEndIndex;
+      uint64_t LeafEnd = Binary->findRangeEnd(
+          LeafStart, SavedIP.Index, UsePseudoProbes ? nullptr : &LeafEndIndex);
+      if (LeafEnd != SavedIP.Address) {
+        if (LeafEndIndex) {
+          State.InstPtr.Address = LeafEnd;
+          State.InstPtr.Index = *LeafEndIndex;
+        } else if (UsePseudoProbes) {
+          // The probe path records the range by address.
+          State.InstPtr.Address = LeafEnd;
+        } else {
+          State.InstPtr.update(LeafEnd);
+        }
+      }
+      unwindLinear(State, Repeat);
+      // With pseudo probes, unwindLinear leaves the IP at LeafEnd. Restore
+      // the IP to the newest LBR target before unwinding recorded branches.
+      State.InstPtr = SavedIP;
+    }
+  }
+
   // Now process the LBR samples in parrallel with stack sample
   // Note that we do not reverse the LBR entry order so we can
   // unwind the sample stack as we walk through LBR entries.
   while (State.hasNextLBR()) {
     State.checkStateConsistency();
 
-    // Do not attempt linear unwind for the leaf range as it's incomplete.
+    // Only unwind ranges bounded by two recorded branches here.
     if (!State.IsLastLBR()) {
       // Unwind implicit calls/returns from inlining, along the linear path,
       // break into smaller sub section each with its own calling context.
@@ -1178,6 +1208,9 @@ void PerfScriptReader::computeCounterFromLBR(const PerfSample *Sample,
                                              uint64_t Repeat) {
   SampleCounter &Counter = SampleCounters.begin()->second;
   uint64_t EndAddress = 0;
+  if (Binary->isRangeEndAnalysisEnabled() && !Sample->LBRStack.empty() &&
+      Sample->LBRStack.front().Target != ExternalAddr)
+    EndAddress = Binary->findRangeEnd(Sample->LBRStack.front().Target);
   for (const LBREntry &LBR : Sample->LBRStack) {
     uint64_t SourceAddress = LBR.Source;
     uint64_t TargetAddress = LBR.Target;
@@ -1189,8 +1222,8 @@ void PerfScriptReader::computeCounterFromLBR(const PerfSample *Sample,
       Counter.recordBranchCount(SourceAddress, TargetAddress, Repeat);
     }
 
-    // If this not the first LBR, update the range count between TO of current
-    // LBR and FROM of next LBR.
+    // Update the range count between TO of the current LBR and FROM of the
+    // previous (newer) LBR. The first LBR can use an inferred end.
     uint64_t StartAddress = TargetAddress;
     if (Binary->addressIsCode(StartAddress) &&
         Binary->addressIsCode(EndAddress) &&

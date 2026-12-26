@@ -11,6 +11,7 @@
 #include "MissingFrameInferrer.h"
 #include "Options.h"
 #include "ProfileGenerator.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/DebugInfo/PDB/IPDBSession.h"
@@ -22,7 +23,9 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Format.h"
 #include "llvm/TargetParser/Triple.h"
+#include <algorithm>
 #include <optional>
+#include <utility>
 
 #define DEBUG_TYPE "load-binary"
 
@@ -94,12 +97,11 @@ static constexpr StringRef CanonicalSuffixes[] = {
     ".llvm.", ".part.", ".isra.", ".constprop.", ".lto_priv."};
 static const StringRef CoroSuffixes[] = {".cleanup", ".destroy", ".resume"};
 
-static const Target *getTarget(const ObjectFile *Obj) {
-  Triple TheTriple = Obj->makeTriple();
+static const Target *getTarget(const ObjectFile *Obj, Triple &ObjectTriple) {
   std::string Error;
   std::string ArchName;
   const Target *TheTarget =
-      TargetRegistry::lookupTarget(ArchName, TheTriple, Error);
+      TargetRegistry::lookupTarget(ArchName, ObjectTriple, Error);
   if (!TheTarget)
     exitWithError(Error, Obj->getFileName());
   return TheTarget;
@@ -197,11 +199,13 @@ void BinarySizeContextTracker::trackInlineesOptimizedAway(
 
 ProfiledBinary::ProfiledBinary(const cl::LibraryOptionsContext &LibraryOptions,
                                const StringRef ExeBinPath,
-                               const StringRef DebugBinPath)
+                               const StringRef DebugBinPath,
+                               bool EnableRangeEndAnalysis)
     : LibraryOptions(LibraryOptions), Path(ExeBinPath),
       DebugBinaryPath(DebugBinPath), SymbolizerOpts(getSymbolizerOpts()),
       ProEpilogTracker(this),
       Symbolizer(std::make_unique<symbolize::LLVMSymbolizer>(SymbolizerOpts)),
+      EnableRangeEndAnalysis(EnableRangeEndAnalysis),
       TrackFuncContextSize(EnableCSPreInliner && UseContextCostForPreInliner) {
   // Point to executable binary if debug info binary is not specified.
   SymbolizerPath = DebugBinPath.empty() ? ExeBinPath : DebugBinPath;
@@ -608,6 +612,32 @@ void ProfiledBinary::setIsFuncEntry(FuncRange *FuncRange,
     FuncRange->IsFuncEntry = true;
 }
 
+// Return the sorted MC opcode names for additional range ends on this target.
+static ArrayRef<StringRef> getRangeStopNames(const Triple &ObjectTriple) {
+  // TODO: Replace these tables with queries to a new or extended MC interface
+  // for classifying control-flow effects.
+
+  // Keep both tables sorted by instruction name for binary search.
+  static constexpr StringRef AArch64Stops[] = {
+      "CFLTEQWi", "CFLTEQWr", "CFLTEQXi", "CFLTEQXr", "CFLTGEWr", "CFLTGEXr",
+      "CFLTGTWi", "CFLTGTWr", "CFLTGTXi", "CFLTGTXr", "CFLTHIWi", "CFLTHIWr",
+      "CFLTHIXi", "CFLTHIXr", "CFLTHSWr", "CFLTHSXr", "CFLTLOWi", "CFLTLOXi",
+      "CFLTLTWi", "CFLTLTXi", "CFLTNEWi", "CFLTNEWr", "CFLTNEXi", "CFLTNEXr",
+      "DCPS1",    "DCPS2",    "DCPS3",    "FLTcc",    "HLT",      "HVC",
+      "SMC",      "SVC",      "TENTER",   "TEXIT",    "TFLTNZ",   "TFLTZ"};
+  static constexpr StringRef X86Stops[] = {
+      "BOUNDS16rm", "BOUNDS32rm", "ENCLU",    "ERETS",   "ERETU",     "GETSEC",
+      "HLT",        "INT",        "INT3",     "INTO",    "JMPABS64i", "RSM",
+      "SEAMCALL",   "SEAMRET",    "SKINIT",   "SYSCALL", "SYSENTER",  "SYSEXIT",
+      "SYSEXIT64",  "SYSRET",     "SYSRET64", "TDCALL",  "UIRET",     "VMCALL",
+      "VMLAUNCH",   "VMMCALL",    "VMRESUME", "VMRUN32", "VMRUN64",   "XABORT"};
+  if (ObjectTriple.isAArch64())
+    return AArch64Stops;
+  if (ObjectTriple.isX86())
+    return X86Stops;
+  return {};
+}
+
 bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
                                         SectionSymbolsTy &Symbols,
                                         const SectionRef &Section) {
@@ -641,6 +671,9 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
   // Size of a consecutive invalid instruction range starting from Address -1
   // backwards.
   uint64_t InvalidInstLength = 0;
+  // Reuse function coverage as stop addresses advance through this symbol.
+  const FuncRange *StopRange = FRange;
+
   while (Address < NextStartAddress) {
     MCInst Inst;
     uint64_t Size;
@@ -693,6 +726,22 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
         if (MCDesc.isUnconditionalBranch())
           UncondBranchAddrSet.insert(Address);
         BranchAddressSet.insert(Address);
+      } else if (EnableRangeEndAnalysis) {
+        bool IsRangeStop = MCDesc.isTrap() || MCDesc.isBarrier();
+        if (!IsRangeStop && MCDesc.hasUnmodeledSideEffects()) {
+          // Transfers such as SVC have unmodeled side effects but lack
+          // branch/call/return flags. Use hasUnmodeledSideEffects() to limit
+          // name lookups.
+          StringRef Name = MII->getName(Inst.getOpcode());
+          IsRangeStop = llvm::binary_search(RangeStopNames, Name);
+        }
+
+        if (IsRangeStop) {
+          if (!StopRange || Address >= StopRange->EndAddress)
+            StopRange = findCoveringRange(Address);
+          if (StopRange)
+            RangeStopAddressSet.insert(Address);
+        }
       }
 
       if (MCDesc.isIndirectBranch()) {
@@ -767,8 +816,17 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
 }
 
 void ProfiledBinary::setUpDisassembler(const ObjectFile *Obj) {
-  const Target *TheTarget = getTarget(Obj);
+  Triple ObjectTriple = Obj->makeTriple();
+  const Target *TheTarget = getTarget(Obj, ObjectTriple);
   StringRef FileName = Obj->getFileName();
+
+  // Match stop opcodes to the architecture of the MC decoder.
+  // TODO: Remove the AArch64/X86 restriction once MC provides the required
+  // control transfer classification.
+  if (EnableRangeEndAnalysis) {
+    RangeStopNames = getRangeStopNames(ObjectTriple);
+    EnableRangeEndAnalysis = !RangeStopNames.empty();
+  }
 
   MRI.reset(TheTarget->createMCRegInfo(TheTriple));
   if (!MRI)
@@ -885,6 +943,13 @@ void ProfiledBinary::disassemble(const ObjectFile *Obj) {
         exitWithError("disassembling error", FileName);
     }
   }
+
+  // Binary search and sequential traversal through CodeAddressVec require
+  // increasing addresses. Instructions are collected in section-header order,
+  // which an object file need not keep sorted, so establish the invariant once
+  // after decoding every text section.
+  if (!llvm::is_sorted(CodeAddressVec))
+    llvm::sort(CodeAddressVec);
 
   if (!AddrsWithInvalidInstruction.empty()) {
     if (ShowDetailedWarning) {
@@ -1346,6 +1411,149 @@ void ProfiledBinary::inferMissingFrames(
     const SmallVectorImpl<uint64_t> &Context,
     SmallVectorImpl<uint64_t> &NewContext) {
   MissingContextInferrer->inferMissingFrames(Context, NewContext);
+}
+
+const FuncRange *ProfiledBinary::getFarthestRange(const FuncRange &Range) {
+  if (!EnclosingFuncRanges) {
+    EnclosingFuncRanges.emplace();
+    const FuncRange *Farthest = nullptr;
+    for (const auto &[Start, Candidate] : StartAddrToFuncRangeMap) {
+      if (!Farthest || Candidate.EndAddress >= Farthest->EndAddress)
+        Farthest = &Candidate;
+      else
+        EnclosingFuncRanges->try_emplace(&Candidate, Farthest);
+    }
+  }
+
+  if (const FuncRange *Enclosing = EnclosingFuncRanges->lookup(&Range))
+    return Enclosing;
+  return &Range;
+}
+
+const FuncRange *
+ProfiledBinary::findCoveringRange(uint64_t Address,
+                                  FuncRangeIterator *Following) {
+  auto I = StartAddrToFuncRangeMap.upper_bound(Address);
+  if (I == StartAddrToFuncRangeMap.begin())
+    return nullptr;
+
+  const FuncRange &Closest = std::prev(I)->second;
+  if (!Following && Address < Closest.EndAddress)
+    return &Closest;
+
+  const FuncRange *Range = getFarthestRange(Closest);
+  if (Address >= Range->EndAddress)
+    return nullptr;
+  if (Following)
+    *Following = I;
+  return Range;
+}
+
+bool ProfiledBinary::isCoveredByFunction(uint64_t Address,
+                                         FuncRangeIterator Following,
+                                         const BinaryFunction *Func) {
+  do {
+    const FuncRange &Range = (--Following)->second;
+    if (Address < Range.EndAddress) {
+      if (Range.Func == Func)
+        return true;
+    } else if (Address >= getFarthestRange(Range)->EndAddress) {
+      // All earlier ranges end before or at Address.
+      break;
+    }
+  } while (Following != StartAddrToFuncRangeMap.begin());
+  return false;
+}
+
+uint64_t ProfiledBinary::findRangeEnd(uint64_t Address,
+                                      std::optional<uint64_t> StartIndex,
+                                      std::optional<uint64_t> *EndIndex) {
+  assert(EnableRangeEndAnalysis && "static range-end analysis was not enabled");
+
+  std::map<uint64_t, uint64_t>::iterator Cached;
+  bool HasCached = false;
+  if (RangeStartByEnd) {
+    Cached = RangeStartByEnd->lower_bound(Address);
+    HasCached = Cached != RangeStartByEnd->end();
+    if (HasCached && Cached->second <= Address)
+      return Cached->first;
+  }
+
+  FuncRangeIterator FollowingRange;
+  const FuncRange *CurrentRange = findCoveringRange(Address, &FollowingRange);
+  if (!CurrentRange)
+    return Address;
+
+  // getIndexForAddr can truncate indices that do not fit in 32 bits.
+  constexpr uint64_t MaxIndexedInstructions = uint64_t{UINT32_MAX} + 1;
+  bool CanReuseIndex =
+      StartIndex && CodeAddressVec.size() <= MaxIndexedInstructions;
+  assert((!CanReuseIndex || *StartIndex < CodeAddressVec.size()) &&
+         "expected an index in the code address table");
+  auto I = CanReuseIndex ? CodeAddressVec.begin() + *StartIndex
+                         : llvm::lower_bound(CodeAddressVec, Address);
+  assert(I != CodeAddressVec.end() && *I == Address &&
+         "expected the address of a decoded instruction");
+  const FuncRangeIterator RangesEnd = StartAddrToFuncRangeMap.end();
+  for (;; ++I) {
+    uint64_t Current = *I;
+    // Once the walk reaches a cached start, it shares that range's end.
+    if (HasCached && Current == Cached->second) {
+      // For a singleton, the iterator already points to the end.
+      if (CanReuseIndex && EndIndex && Current == Cached->first)
+        *EndIndex = I - CodeAddressVec.begin();
+      Cached->second = Address;
+      return Cached->first;
+    }
+    if (addressIsTransfer(Current) || RangeStopAddressSet.count(Current))
+      break;
+
+    auto Next = std::next(I);
+    if (Next == CodeAddressVec.end() || *Next - Current != getInstSize(Current))
+      break;
+
+    if (*Next < CurrentRange->EndAddress)
+      continue;
+
+    // A range that starts at or before Current can cover both instructions.
+    if (FollowingRange != RangesEnd && FollowingRange->first <= Current) {
+      do {
+        ++FollowingRange;
+      } while (FollowingRange != RangesEnd && FollowingRange->first <= Current);
+      CurrentRange = getFarthestRange(std::prev(FollowingRange)->second);
+      if (*Next < CurrentRange->EndAddress)
+        continue;
+    }
+
+    if (FollowingRange == RangesEnd || FollowingRange->first > *Next)
+      break;
+
+    // Consider the farthest-ending new range. Break ties by later start.
+    const FuncRangeIterator FirstNextRange = FollowingRange;
+    const FuncRange *NextRange = &FollowingRange->second;
+    ++FollowingRange;
+    while (FollowingRange != RangesEnd && FollowingRange->first <= *Next) {
+      const FuncRange &Range = FollowingRange->second;
+      if (Range.EndAddress >= NextRange->EndAddress)
+        NextRange = &Range;
+      ++FollowingRange;
+    }
+    // No range covers both instructions. Require a non-entry fragment of a
+    // function covering Current.
+    if (*Next >= NextRange->EndAddress || NextRange->IsFuncEntry ||
+        (NextRange->Func != CurrentRange->Func &&
+         !isCoveredByFunction(Current, FirstNextRange, NextRange->Func)))
+      break;
+
+    CurrentRange = NextRange;
+  }
+
+  if (!RangeStartByEnd)
+    Cached = RangeStartByEnd.emplace().end();
+  RangeStartByEnd->emplace_hint(Cached, *I, Address);
+  if (CanReuseIndex && EndIndex && *I != Address)
+    *EndIndex = I - CodeAddressVec.begin();
+  return *I;
 }
 
 InstructionPointer::InstructionPointer(const ProfiledBinary *Binary,

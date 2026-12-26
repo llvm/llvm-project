@@ -114,27 +114,28 @@
 # VTABLE-NEXT:   4: 1
 # VTABLE-NEXT: }
 
-# CS:      [outer]:5:2
-# CS-NEXT:  1: 1
-# CS-NEXT:  2: 2 mid:1 peer:1
+# CS:      [outer]:10:2
+# CS-NEXT:  1: 2
+# CS-NEXT:  2: 4 mid:2 peer:2
 # CS-NEXT:  4: 2 outer:2
-# CS-NEXT: [leaf_zero]:4:1
+# CS-NEXT: [leaf_zero]:7:1
 # CS-NEXT:  2: 1
+# CS-NEXT:  4: 1
+# CS-NEXT: [outer:2 @ mid]:4:0
+# CS-NEXT:  3: 2
+# CS-NEXT:  !Attributes: 1
 # CS-NEXT: [callee]:3:1
 # CS-NEXT:  0: 1
 # CS-NEXT:  1: 1
 # CS-NEXT:  2: 1
-# CS-NEXT: [outer:2 @ mid]:2:0
-# CS-NEXT:  3: 1
-# CS-NEXT:  !Attributes: 1
-# CS-NEXT: [outer:2 @ peer]:1:0
-# CS-NEXT:  7: 1
+# CS-NEXT: [outer:2 @ peer]:2:0
+# CS-NEXT:  7: 2
 # CS-NEXT:  !Attributes: 1
 
-# CS-PREINL: [leaf_zero]:4:1
+# CS-PREINL: [leaf_zero]:7:1
+# CS-PREINL: [outer:2 @ mid]:4:0
 # CS-PREINL: [callee]:3:1
-# CS-PREINL: [outer:2 @ mid]:2:0
-# CS-PREINL: [outer:2 @ peer]:1:0
+# CS-PREINL: [outer:2 @ peer]:2:0
 
 #--- binary.yaml
 --- !ELF
