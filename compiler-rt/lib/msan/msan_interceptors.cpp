@@ -1432,9 +1432,9 @@ int OnExit() {
 #define COMMON_INTERCEPTOR_READ_RANGE(ctx, ptr, size) \
   CHECK_UNPOISONED_CTX(ctx, ptr, size)
 #define COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, func, to, to_size, from, \
-                                        from_size)                       \
-  COMMON_INTERCEPTOR_READ_RANGE(                                        \
-      ctx, from + from_size - 1, common_flags()->strict_string_checks ? 1 : 0)
+                                        from_size)                    \
+  COMMON_INTERCEPTOR_READ_RANGE(ctx, from + from_size - 1,            \
+                                common_flags()->strict_string_checks ? 1 : 0)
 #define COMMON_INTERCEPTOR_INITIALIZE_RANGE(ptr, size) \
   __msan_unpoison(ptr, size)
 #define COMMON_INTERCEPTOR_ENTER(ctx, func, ...)              \
@@ -1500,10 +1500,10 @@ int OnExit() {
   }
 
 #define COMMON_INTERCEPTOR_COPY_RANGE(ctx, to, from, size) \
-  do {                                                      \
-    (void)(ctx);                                            \
-    GET_STORE_STACK_TRACE;                                  \
-    CopyShadowAndOrigin(to, from, size, &stack);            \
+  do {                                                     \
+    (void)(ctx);                                           \
+    GET_STORE_STACK_TRACE;                                 \
+    CopyShadowAndOrigin(to, from, size, &stack);           \
   } while (false)
 
 #define COMMON_INTERCEPTOR_COPY_STRING(ctx, to, from, size) \

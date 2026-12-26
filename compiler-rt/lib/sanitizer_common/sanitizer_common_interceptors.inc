@@ -357,18 +357,20 @@ extern const short *_tolower_tab_;
 
 // Propagate metadata for a non-overlapping copy.
 #ifndef COMMON_INTERCEPTOR_COPY_RANGE
-#define COMMON_INTERCEPTOR_COPY_RANGE(ctx, to, from, size) {}
+#  define COMMON_INTERCEPTOR_COPY_RANGE(ctx, to, from, size) \
+    {                                                        \
+    }
 #endif
 
 #ifndef COMMON_INTERCEPTOR_COPY_STR_PRE
 // Pre-copy handling for a string copy. Tools whose WRITE_RANGE hook has
 // effects unsuitable before the copy should override this hook.
-#define COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, func, to, to_size, from,       \
-                                        from_size)                           \
-  do {                                                                      \
-    COMMON_INTERCEPTOR_READ_RANGE(ctx, from, from_size);                    \
-    COMMON_INTERCEPTOR_WRITE_RANGE(ctx, to, to_size);                       \
-  } while (false)
+#  define COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, func, to, to_size, from, \
+                                          from_size)                    \
+    do {                                                                \
+      COMMON_INTERCEPTOR_READ_RANGE(ctx, from, from_size);              \
+      COMMON_INTERCEPTOR_WRITE_RANGE(ctx, to, to_size);                 \
+    } while (false)
 #endif
 
 #ifndef COMMON_INTERCEPTOR_STRNDUP_IMPL
@@ -461,36 +463,35 @@ INTERCEPTOR(SIZE_T, strlen, const char *s) {
 #endif
 
 #if SANITIZER_INTERCEPT_STRCPY
-INTERCEPTOR(char *, strcpy, char *dst, const char *src) {
-  void *ctx;
+INTERCEPTOR(char*, strcpy, char* dst, const char* src) {
+  void* ctx;
   COMMON_INTERCEPTOR_ENTER(ctx, strcpy, dst, src);
   SIZE_T length = internal_strlen(src);
   COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, strcpy, dst, length + 1, src,
                                   length + 1);
-  char *res = REAL(strcpy)(dst, src);
+  char* res = REAL(strcpy)(dst, src);
   COMMON_INTERCEPTOR_COPY_RANGE(ctx, dst, src, length + 1);
   return res;
 }
-#define INIT_STRCPY COMMON_INTERCEPT_FUNCTION(strcpy)
+#  define INIT_STRCPY COMMON_INTERCEPT_FUNCTION(strcpy)
 #else
-#define INIT_STRCPY
+#  define INIT_STRCPY
 #endif
 
 #if SANITIZER_INTERCEPT___STRCPY_CHK
-INTERCEPTOR(char *, __strcpy_chk, char *dst, const char *src,
-            SIZE_T dest_size) {
-  void *ctx;
+INTERCEPTOR(char*, __strcpy_chk, char* dst, const char* src, SIZE_T dest_size) {
+  void* ctx;
   COMMON_INTERCEPTOR_ENTER(ctx, __strcpy_chk, dst, src, dest_size);
   SIZE_T length = internal_strlen(src);
   COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, __strcpy_chk, dst, length + 1, src,
                                   length + 1);
-  char *res = REAL(__strcpy_chk)(dst, src, dest_size);
+  char* res = REAL(__strcpy_chk)(dst, src, dest_size);
   COMMON_INTERCEPTOR_COPY_RANGE(ctx, dst, src, length + 1);
   return res;
 }
-#define INIT_STRCPY_CHK COMMON_INTERCEPT_FUNCTION(__strcpy_chk)
+#  define INIT_STRCPY_CHK COMMON_INTERCEPT_FUNCTION(__strcpy_chk)
 #else
-#define INIT_STRCPY_CHK
+#  define INIT_STRCPY_CHK
 #endif
 
 #if SANITIZER_INTERCEPT_STRNLEN

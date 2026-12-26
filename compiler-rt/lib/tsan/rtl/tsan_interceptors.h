@@ -132,10 +132,10 @@ inline bool MustIgnoreInterceptor(ThreadState *thr) {
                     false)
 
 #define COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, func, dst, dst_size, src, \
-                                        src_size)                     \
-  do {                                                                \
-    COMMON_INTERCEPTOR_WRITE_RANGE(ctx, dst, dst_size);               \
-    COMMON_INTERCEPTOR_READ_RANGE(ctx, src, src_size);                \
+                                        src_size)                      \
+  do {                                                                 \
+    COMMON_INTERCEPTOR_WRITE_RANGE(ctx, dst, dst_size);                \
+    COMMON_INTERCEPTOR_READ_RANGE(ctx, src, src_size);                 \
   } while (false)
 
 #define COMMON_INTERCEPTOR_ENTER(ctx, func, ...) \
