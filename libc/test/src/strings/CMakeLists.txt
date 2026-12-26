@@ -116,13 +116,20 @@ add_libc_test(
   SRCS
     wide_read_memory_test.cpp
   DEPENDS
+    libc.hdr.signal_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.sys_auxv_macros
     libc.hdr.sys_mman_macros
+    libc.src.string.memory_utils.memory_utils
     libc.src.string.string_utils
+    libc.src.sys.auxv.getauxval
     libc.src.sys.mman.mmap
     libc.src.sys.mman.mprotect
     libc.src.sys.mman.munmap
+    libc.src.sys.prctl.prctl
     libc.src.unistd.linux.getpagesize
     libc.src.__support.CPP.array
+    libc.src.__support.macros.properties.architectures
 )
 
 add_libc_multi_impl_test(bcmp libc-strings-tests SRCS bcmp_test.cpp)

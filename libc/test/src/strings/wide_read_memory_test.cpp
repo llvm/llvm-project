@@ -21,9 +21,13 @@
 // unreadable, the middle usable normally. By placing test data at the edges
 // between the middle page and the others, we can test for bad accesses.
 
+#include "hdr/signal_macros.h"
+#include "hdr/stdint_proxy.h"
 #include "hdr/sys_mman_macros.h"
 #include "src/__support/CPP/array.h"
+#include "src/__support/macros/properties/architectures.h"
 #include "src/string/memory_utils/inline_memset.h"
+#include "src/string/memory_utils/utils.h"
 #include "src/string/string_utils.h"
 #include "src/sys/mman/mmap.h"
 #include "src/sys/mman/mprotect.h"
@@ -31,6 +35,12 @@
 #include "src/unistd/getpagesize.h"
 #include "test/UnitTest/MemoryMatcher.h"
 #include "test/UnitTest/Test.h"
+
+#if defined(LIBC_TARGET_ARCH_IS_AARCH64) && defined(__linux__)
+#include "hdr/sys_auxv_macros.h"
+#include "src/sys/auxv/getauxval.h"
+#include "src/sys/prctl/prctl.h"
+#endif // LIBC_TARGET_ARCH_IS_AARCH64 && __linux__
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -225,5 +235,164 @@ TEST_F(LlvmLibcWideAccessMemoryTest, FindFirstCharStopsBeforePageBoundary) {
     }
   }
 }
+
+#if defined(LIBC_TARGET_ARCH_IS_AARCH64) && defined(__linux__)
+
+// Linux AArch64 MTE ABI constants (defined here for compatibility with older
+// kernel headers).
+static constexpr int kProtMte = 0x20;
+static constexpr unsigned long kHwcap2Mte = 1UL << 18;
+static constexpr int kPrSetTaggedAddrCtrl = 55;
+static constexpr int kPrGetTaggedAddrCtrl = 56;
+static constexpr unsigned long kPrTaggedAddrEnable = 1UL << 0;
+static constexpr unsigned long kPrMteTcfSync = 1UL << 1;
+static constexpr unsigned long kPrMteTagShift = 3;
+
+static constexpr size_t kMteGranuleSize = 16;
+static constexpr uint8_t kMteActiveTag = 1;
+static constexpr uint8_t kMteGuardTag = 2;
+
+static_assert(SAFE_OVERREAD_GRANULE == kMteGranuleSize,
+              "SAFE_OVERREAD_GRANULE must match the AArch64 MTE granule size");
+
+// Tests wide-reading string functions against live synchronous AArch64 MTE
+// 16-byte tag granules. On non-MTE hardware/kernels, setup detects the absence
+// of HWCAP2_MTE or PROT_MTE and each test returns cleanly.
+class LlvmLibcMteMemoryTest : public testing::Test {
+protected:
+  char *mte_page_ = nullptr;
+  size_t page_size_ = 0;
+  int prev_tagged_ctrl_ = -1;
+  bool mte_enabled_ = false;
+
+  static char *with_tag(void *ptr, uint8_t tag) {
+    uintptr_t addr = reinterpret_cast<uintptr_t>(ptr);
+    addr = (addr & ~(uintptr_t(0xF) << 56)) |
+           (static_cast<uintptr_t>(tag & 0xF) << 56);
+    return reinterpret_cast<char *>(addr);
+  }
+
+  static void set_granule_tag(void *aligned_granule, uint8_t tag) {
+    char *tagged = with_tag(aligned_granule, tag);
+    asm volatile(".arch_extension memtag\n\t"
+                 "stg %0, [%0]"
+                 :
+                 : "r"(tagged)
+                 : "memory");
+  }
+
+  void tag_range(size_t start_granule, size_t num_granules, uint8_t tag) {
+    for (size_t g = 0; g < num_granules; ++g)
+      set_granule_tag(mte_page_ + (start_granule + g) * kMteGranuleSize, tag);
+  }
+
+  // Tags only the granules intersecting [start_granule*16 + offset, +len) with
+  // kMteActiveTag while keeping all surrounding granules at kMteGuardTag.
+  // Returns a kMteActiveTag-tagged pointer to the start of the window.
+  char *open_window(size_t start_granule, size_t offset, size_t len,
+                    size_t &tagged_granules_out) {
+    size_t num_granules =
+        len == 0 ? 0 : (offset + len + kMteGranuleSize - 1) / kMteGranuleSize;
+    tag_range(start_granule, num_granules, kMteActiveTag);
+    tagged_granules_out = num_granules;
+    return with_tag(mte_page_ + start_granule * kMteGranuleSize + offset,
+                    kMteActiveTag);
+  }
+
+  void close_window(size_t start_granule, size_t tagged_granules) {
+    tag_range(start_granule, tagged_granules, kMteGuardTag);
+  }
+
+public:
+  void SetUp() override {
+    page_size_ = LIBC_NAMESPACE::getpagesize();
+    if ((LIBC_NAMESPACE::getauxval(AT_HWCAP2) & kHwcap2Mte) == 0)
+      return;
+
+    prev_tagged_ctrl_ =
+        LIBC_NAMESPACE::prctl(kPrGetTaggedAddrCtrl, 0UL, 0UL, 0UL, 0UL);
+    if (prev_tagged_ctrl_ < 0)
+      return;
+    unsigned long ctrl =
+        kPrTaggedAddrEnable | kPrMteTcfSync | (0xfffeUL << kPrMteTagShift);
+    if (LIBC_NAMESPACE::prctl(kPrSetTaggedAddrCtrl, ctrl, 0UL, 0UL, 0UL) != 0)
+      return;
+
+    void *mem = LIBC_NAMESPACE::mmap(nullptr, page_size_,
+                                     PROT_READ | PROT_WRITE | kProtMte,
+                                     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    ASSERT_NE(mem, MAP_FAILED);
+
+    mte_page_ = static_cast<char *>(mem);
+    tag_range(0, page_size_ / kMteGranuleSize, kMteGuardTag);
+    mte_enabled_ = true;
+  }
+
+  void TearDown() override {
+    if (mte_page_ != nullptr) {
+      LIBC_NAMESPACE::munmap(mte_page_, page_size_);
+      mte_page_ = nullptr;
+    }
+    if (prev_tagged_ctrl_ >= 0) {
+      LIBC_NAMESPACE::prctl(kPrSetTaggedAddrCtrl,
+                            static_cast<unsigned long>(prev_tagged_ctrl_), 0UL,
+                            0UL, 0UL);
+      prev_tagged_ctrl_ = -1;
+    }
+    mte_enabled_ = false;
+  }
+};
+
+TEST_F(LlvmLibcMteMemoryTest, GranuleFaultSelfTest) {
+  if (!mte_enabled_)
+    return;
+
+  // Verify that crossing 1 byte before or after the active 16-byte granule
+  // triggers a synchronous MTE tag fault (SIGSEGV).
+  size_t num_g = 0;
+  char *s =
+      open_window(/*start_granule=*/2, /*offset=*/0, kMteGranuleSize, num_g);
+  inline_memset(s, 'x', kMteGranuleSize);
+  ASSERT_EQ(s[0], 'x');
+  ASSERT_EQ(s[kMteGranuleSize - 1], 'x');
+  EXPECT_DEATH(
+      [s]() {
+        volatile char c = s[-1];
+        (void)c;
+      },
+      WITH_SIGNAL(SIGSEGV));
+  EXPECT_DEATH(
+      [s]() {
+        volatile char c = s[kMteGranuleSize];
+        (void)c;
+      },
+      WITH_SIGNAL(SIGSEGV));
+  close_window(/*start_granule=*/2, num_g);
+}
+
+TEST_F(LlvmLibcMteMemoryTest, StringLengthGranuleSafety) {
+  if (!mte_enabled_)
+    return;
+
+  // Test starting granules at all alignments mod 64 (so 4x-unrolled 64-byte
+  // aligned loops are also exercised against a 1-granule string) and every
+  // byte offset 0..15 within the first granule.
+  const size_t start_granules[] = {1, 2, 3, 4};
+  for (size_t start_g : start_granules) {
+    for (size_t off = 0; off < kMteGranuleSize; ++off) {
+      for (size_t len = 0; len <= 160; ++len) {
+        size_t num_g = 0;
+        char *s = open_window(start_g, off, len + 1, num_g);
+        inline_memset(s, 'a', len);
+        s[len] = '\0';
+        for (auto fn : STRING_LENGTH_IMPLS)
+          ASSERT_EQ(fn(s), len);
+        close_window(start_g, num_g);
+      }
+    }
+  }
+}
+
+#endif // LIBC_TARGET_ARCH_IS_AARCH64 && __linux__
 
 } // namespace LIBC_NAMESPACE_DECL
