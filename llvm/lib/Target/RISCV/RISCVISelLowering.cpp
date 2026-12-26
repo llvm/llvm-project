@@ -517,6 +517,7 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
                          Custom);
       setOperationAction(ISD::INSERT_SUBVECTOR, {MVT::v2i16, MVT::v4i8},
                          Custom);
+      setOperationAction(ISD::VECREDUCE_ADD, {MVT::v2i16, MVT::v4i8}, Custom);
     } else {
       VTs = P32VecVTs;
     }
@@ -543,6 +544,7 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         {ISD::AVGFLOORS, ISD::AVGFLOORU, ISD::AVGSUBFLOORS, ISD::AVGSUBFLOORU},
         VTs, Legal);
     setOperationAction(ISD::BITREVERSE, VTs, Legal);
+    setOperationAction(ISD::VECREDUCE_ADD, VTs, Legal);
     setOperationAction(ISD::VECTOR_SHUFFLE, VTs, Custom);
     setOperationAction(ISD::VECTOR_REVERSE, VTs, Legal);
     for (MVT VT : VTs) {
@@ -612,6 +614,7 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
                          {MVT::v4i16, MVT::v8i8}, Legal);
       setOperationAction({ISD::SHL, ISD::SRL, ISD::SRA}, P64VecVTs, Custom);
       setOperationAction(ISD::SSHLSAT, {MVT::v2i32, MVT::v4i16}, Custom);
+      setOperationAction(ISD::VECREDUCE_ADD, {MVT::v4i16, MVT::v8i8}, Legal);
       setOperationAction(ISD::BSWAP, MVT::v4i16, Legal);
       setOperationAction(ISD::BITREVERSE, MVT::v4i16, Legal);
       setOperationAction(ISD::BITREVERSE, MVT::v8i8, Custom);
@@ -15019,6 +15022,14 @@ SDValue RISCVTargetLowering::lowerVECREDUCE(SDValue Op,
   SDLoc DL(Op);
   SDValue Vec = Op.getOperand(0);
   EVT VecEVT = Vec.getValueType();
+
+  // predsum sums the whole register, so zero the upper half.
+  if (Subtarget.hasStdExtP() && Subtarget.is64Bit() &&
+      (VecEVT == MVT::v4i8 || VecEVT == MVT::v2i16)) {
+    MVT WideVT = VecEVT.getSimpleVT().getDoubleNumVectorElementsVT();
+    Vec = widenPackedVectorWithZeros(DAG, DL, Vec, WideVT);
+    return DAG.getNode(ISD::VECREDUCE_ADD, DL, Op.getValueType(), Vec);
+  }
 
   unsigned BaseOpc = ISD::getVecReduceBaseOpcode(Op.getOpcode());
 

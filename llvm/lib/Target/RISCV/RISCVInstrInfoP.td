@@ -1777,6 +1777,17 @@ class PatRedSumPair<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT>
     : Pat<(i32 (OpNode (VecVT GPRPair:$rs1), (i32 GPR:$rs2))),
           (Inst GPRPair:$rs1, GPR:$rs2)>;
 
+def vecreduce_add_oneuse : unop_oneuse<vecreduce_add>;
+
+// Generic add reduction, optionally accumulating a scalar.
+multiclass PatVecReduceAdd<RVInst Inst, ValueType VecVT,
+                           RegisterClass RC = GPR> {
+  def : Pat<(XLenVT (vecreduce_add (VecVT RC:$rs1))),
+            (Inst RC:$rs1, (XLenVT X0))>;
+  def : Pat<(XLenVT (add (vecreduce_add_oneuse (VecVT RC:$rs1)), GPR:$rs2)),
+            (Inst RC:$rs1, GPR:$rs2)>;
+}
+
 // Absolute difference sum, optionally accumulating into rd.
 class PatAbdSum<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT>
     : Pat<(XLenVT (OpNode (VecVT GPR:$rs1), (VecVT GPR:$rs2))),
@@ -3212,6 +3223,11 @@ let append Predicates = [IsRV32] in {
   def : PatRedSumPair<int_riscv_predsum, PREDSUM_DHS, v4i16>;
   def : PatRedSumPair<int_riscv_predsumu, PREDSUMU_DHS, v4i16>;
 
+  defm : PatVecReduceAdd<PREDSUM_BS, v4i8>;
+  defm : PatVecReduceAdd<PREDSUM_HS, v2i16>;
+  defm : PatVecReduceAdd<PREDSUM_DBS, v8i8, GPRPair>;
+  defm : PatVecReduceAdd<PREDSUM_DHS, v4i16, GPRPair>;
+
   // [s|u]min/[s|u]max patterns
   def : PatGprPairGprPair<smin, PMIN_DB, v8i8>;
   def : PatGprPairGprPair<umin, PMINU_DB, v8i8>;
@@ -3758,6 +3774,10 @@ let append Predicates = [IsRV64] in {
   // 32-bit reduction sum patterns
   def : PatRedSum<int_riscv_predsum, PREDSUM_WS, v2i32>;
   def : PatRedSum<int_riscv_predsumu, PREDSUMU_WS, v2i32>;
+
+  defm : PatVecReduceAdd<PREDSUM_BS, v8i8>;
+  defm : PatVecReduceAdd<PREDSUM_HS, v4i16>;
+  defm : PatVecReduceAdd<PREDSUM_WS, v2i32>;
 
   // 32-bit [s|u]min/[s|u]max patterns
   def : PatGprGpr<smin, PMIN_W, v2i32>;
