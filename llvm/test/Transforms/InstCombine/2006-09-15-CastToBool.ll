@@ -1,6 +1,8 @@
-; RUN: opt < %s -passes=instcombine -S | grep and
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 ; PR913
 
+; CHECK-LABEL: define{{.*}} @test(
+; CHECK: %.lobit = and i32 %1, 1
 define i32 @test(ptr %tmp1) {
         %tmp.i = load i32, ptr %tmp1                ; <i32> [#uses=1]
         %tmp = bitcast i32 %tmp.i to i32                ; <i32> [#uses=1]

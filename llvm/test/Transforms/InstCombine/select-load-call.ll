@@ -1,7 +1,9 @@
-; RUN: opt < %s -passes=instcombine -S | grep "ret i32 1"
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
 declare void @test2()
 
+; CHECK-LABEL: define{{.*}} @test(
+; CHECK: ret i32 1
 define i32 @test(i1 %cond, ptr %P) {
   %A = alloca i32
   store i32 1, ptr %P

@@ -1,4 +1,7 @@
-; RUN: opt < %s -passes=instcombine -S | grep "16" | count 1
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
+
+; CHECK: 16
+; CHECK-NOT: 16
 
 define ptr @bork(ptr %qux) {
   %tmp275 = load ptr, ptr %qux, align 1

@@ -1,4 +1,7 @@
-; RUN: opt < %s -passes=instcombine -S | grep and | count 2
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
+
+; CHECK-COUNT-2: and
+; CHECK-NOT: and
 
 ; Should be optimized to one and.
 define i1 @test1(i33 %a, i33 %b) {

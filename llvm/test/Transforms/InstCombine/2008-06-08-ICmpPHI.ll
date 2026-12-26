@@ -1,4 +1,7 @@
-; RUN: opt < %s -passes=instcombine -S | grep "phi i32" | count 2
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
+
+; CHECK-COUNT-2: phi i32
+; CHECK-NOT: phi i32
 
 define void @test() nounwind  {
 entry:

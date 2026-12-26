@@ -1,6 +1,4 @@
-; RUN: opt < %s -passes=simplifycfg,instcombine -S | grep "+qnan" | count 12
-; RUN: opt < %s -passes=simplifycfg,instcombine -S | grep "0\.0" | count 3
-; RUN: opt < %s -passes=simplifycfg,instcombine -S | grep "3\.5" | count 1
+; RUN: opt < %s -passes=simplifycfg,instcombine -S | FileCheck %s
 ;
 
 ; ModuleID = 'apf.c'
@@ -8,6 +6,8 @@ target datalayout = "e-p:32:32:32-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:32:64-f3
 target triple = "i386-apple-darwin9.6"
 @"\01LC" = internal constant [4 x i8] c"%f\0A\00"		; <ptr> [#uses=1]
 
+; CHECK-LABEL: define{{.*}} @foo1(
+; CHECK: @printf({{.*}}, double +qnan)
 define void @foo1() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -29,6 +29,8 @@ return:		; preds = %entry
 
 declare i32 @printf(ptr, ...) nounwind
 
+; CHECK-LABEL: define{{.*}} @foo2(
+; CHECK: @printf({{.*}}, double +qnan)
 define void @foo2() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -48,6 +50,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo3(
+; CHECK: @printf({{.*}}, double +qnan)
 define void @foo3() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -67,6 +71,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo4(
+; CHECK: @printf({{.*}}, double +qnan)
 define void @foo4() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -86,6 +92,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo5(
+; CHECK: @printf({{.*}}, double +qnan)
 define void @foo5() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -105,6 +113,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo6(
+; CHECK: @printf({{.*}}, double +qnan)
 define void @foo6() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -124,6 +134,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo7(
+; CHECK: @printf({{.*}}, double +qnan)
 define void @foo7() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -143,6 +155,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo8(
+; CHECK: @printf({{.*}}, double +qnan)
 define void @foo8() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -162,6 +176,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo9(
+; CHECK: @printf({{.*}}, double +qnan)
 define void @foo9() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -181,6 +197,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo10(
+; CHECK: @printf({{.*}}, double 0.000000e+00)
 define void @foo10() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -200,6 +218,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo11(
+; CHECK: @printf({{.*}}, double +qnan)
 define void @foo11() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -219,6 +239,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo12(
+; CHECK: @printf({{.*}}, double 0.000000e+00)
 define void @foo12() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -238,6 +260,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo13(
+; CHECK: @printf({{.*}}, double +qnan)
 define void @foo13() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -257,6 +281,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo14(
+; CHECK: @printf({{.*}}, double 3.500000e+00)
 define void @foo14() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -276,6 +302,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo15(
+; CHECK: @printf({{.*}}, double +qnan)
 define void @foo15() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]
@@ -295,6 +323,8 @@ return:		; preds = %entry
 	ret void
 }
 
+; CHECK-LABEL: define{{.*}} @foo16(
+; CHECK: @printf({{.*}}, double 0.000000e+00)
 define void @foo16() nounwind {
 entry:
 	%y = alloca float		; <ptr> [#uses=2]

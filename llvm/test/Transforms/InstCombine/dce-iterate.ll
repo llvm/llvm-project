@@ -1,5 +1,7 @@
-; RUN: opt < %s -passes=instcombine -S | grep "ret double .sy"
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
+; CHECK-LABEL: define{{.*}} @ScaleObjectAdd(
+; CHECK: ret double %sy
 define internal double @ScaleObjectAdd(double %sx, double %sy, double %sz) nounwind {
 entry:
         %sx34 = bitcast double %sx to i64               ; <i64> [#uses=1]
