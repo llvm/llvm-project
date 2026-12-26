@@ -443,6 +443,15 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the MIPS Backend
 
+### Changes to the NVPTX Backend
+
+* NVPTX now generates loads and stores for Boolean vectors (`<N x i1>`) that
+  preserve their packed memory layout, previously treating each Boolean lane
+  as a separate byte. This changes the ABI for device-function arguments and
+  return values. Separately compiled objects built with different LLVM versions
+  may disagree on the layout of these vectors. Recompile the caller and callee
+  with the same LLVM version.
+
 ### Changes to the PowerPC Backend
 
 ### Changes to the RISC-V Backend
