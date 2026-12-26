@@ -119,6 +119,18 @@ namespace llvm {
   /// return value has 'i8*' type.
   LLVM_ABI Value *emitStrChr(Value *Ptr, char C, IRBuilderBase &B,
                              const TargetLibraryInfo *TLI);
+  
+  /// Emit a call to the strpbrk function to the builder.
+  LLVM_ABI Value *emitStrPBrk(Value *Ptr, Value* Breakset, IRBuilderBase &B,
+                        const TargetLibraryInfo *TLI);
+
+  /// Emit a call to the strspn function to the builder.
+  LLVM_ABI Value *emitStrSpn(Value *Ptr, Value* Breakset, IRBuilderBase &B,
+                        const TargetLibraryInfo *TLI);
+  
+  /// Emit a call to the strspn function to the builder.
+  LLVM_ABI Value *emitStrCSpn(Value *Ptr, Value* Breakset, IRBuilderBase &B,
+                        const TargetLibraryInfo *TLI);
 
   /// Emit a call to the strncmp function to the builder.
   LLVM_ABI Value *emitStrNCmp(Value *Ptr1, Value *Ptr2, Value *Len,
