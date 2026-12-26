@@ -45,8 +45,8 @@ define amdgpu_gfx void @test_wave_id_callable(ptr addrspace(1) %out) {
 ; GFX9-LABEL: test_wave_id_callable:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    s_bfe_u32 s34, ttmp8, 0x50019
-; GFX9-NEXT:    v_mov_b32_e32 v2, s34
+; GFX9-NEXT:    s_bfe_u32 s35, ttmp8, 0x50019
+; GFX9-NEXT:    v_mov_b32_e32 v2, s35
 ; GFX9-NEXT:    global_store_dword v[0:1], v2, off
 ; GFX9-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
