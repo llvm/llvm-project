@@ -1733,6 +1733,18 @@ bool AMDGPUCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
   handleImplicitCallArguments(MIRBuilder, MIB, ST, *MFI, Info.CallConv,
                               ImplicitArgRegs);
 
+  // Callees expect the stack pointer in s32, but entry functions may relocate
+  // theirs to a different register.
+  Register SPReg = MFI->getStackPtrOffsetReg();
+  assert(SPReg != AMDGPU::SP_REG && "Unexpected SP value");
+  bool HasRelocatedSP = SPReg != AMDGPU::SGPR32;
+  const LLT PtrTy = LLT::pointer(AMDGPUAS::PRIVATE_ADDRESS, 32);
+  if (HasRelocatedSP) {
+    auto SP = MIRBuilder.buildCopy(PtrTy, SPReg);
+    MIRBuilder.buildCopy(Register(AMDGPU::SGPR32), SP);
+    MIB.addReg(AMDGPU::SGPR32, RegState::Implicit);
+  }
+
   // Get a count of how many bytes are to be pushed on the stack.
   unsigned NumBytes = CCInfo.getStackSize();
 
@@ -1751,6 +1763,14 @@ bool AMDGPUCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
 
   // Now we can add the actual call instruction to the correct position.
   MIRBuilder.insertInstr(MIB);
+
+  // The relocated SP might land in a register that's clobbered by the call.
+  // Make sure to restore it from s32 if that's the case.
+  if (HasRelocatedSP && MachineOperand::clobbersPhysReg(Mask, SPReg)) {
+    MIB.addDef(AMDGPU::SGPR32, RegState::Implicit);
+    auto SP = MIRBuilder.buildCopy(PtrTy, Register(AMDGPU::SGPR32));
+    MIRBuilder.buildCopy(SPReg, SP);
+  }
 
   // Finally we can copy the returned value back into its virtual-register. In
   // symmetry with the arguments, the physical register must be an
