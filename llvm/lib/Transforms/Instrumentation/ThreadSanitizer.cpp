@@ -21,14 +21,20 @@
 #include "llvm/Transforms/Instrumentation/ThreadSanitizer.h"
 #include "InstrumentationOptions.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/CaptureTracking.h"
+#include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/IR/CFG.h"
 #include "llvm/IR/DataLayout.h"
+#include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instructions.h"
@@ -39,6 +45,7 @@
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Type.h"
 #include "llvm/ProfileData/InstrProf.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/EscapeEnumerator.h"
@@ -61,6 +68,14 @@ STATISTIC(NumOmittedReadsFromConstantGlobals,
           "Number of reads from constant globals");
 STATISTIC(NumOmittedReadsFromVtable, "Number of vtable reads");
 STATISTIC(NumOmittedNonCaptured, "Number of accesses ignored due to capturing");
+STATISTIC(NumOmittedReadsByDominance,
+          "Number of reads ignored due to dominance");
+STATISTIC(NumDominanceAccessLimit,
+          "Number of accesses whose dominance search hit the step limit");
+STATISTIC(NumDominanceFunctionLimit,
+          "Number of functions whose dominance analysis hit the step limit");
+STATISTIC(MaxDominanceFunctionSteps,
+          "Largest number of dominance analysis steps used by one function");
 
 const char kTsanModuleCtorName[] = "tsan.module_ctor";
 const char kTsanInitName[] = "__tsan_init";
@@ -74,7 +89,9 @@ namespace {
 /// ensures the __tsan_init function is in the list of global constructors for
 /// the module.
 struct ThreadSanitizer {
-  ThreadSanitizer(const InstrumentationOptions &Opts) : Opts(Opts) {
+  ThreadSanitizer(const InstrumentationOptions &Opts,
+                  FunctionAnalysisManager *FAM)
+      : Opts(Opts), FAM(FAM) {
     // Check options and warn user.
     if (Opts.tsan_instrument_read_before_write &&
         Opts.tsan_compound_read_before_write) {
@@ -100,6 +117,8 @@ private:
     unsigned Flags = 0;
   };
 
+  friend class DominanceBasedElimination;
+
   void initialize(Module &M, const TargetLibraryInfo &TLI);
   bool instrumentLoadOrStore(const InstructionInfo &II, const DataLayout &DL);
   bool instrumentAtomic(Instruction *I, const DataLayout &DL);
@@ -112,6 +131,10 @@ private:
   void InsertRuntimeIgnores(Function &F);
 
   const InstrumentationOptions &Opts;
+  /// Non-null exactly when dominance-based elimination may run on this
+  /// function.
+  FunctionAnalysisManager *FAM;
+
   Type *IntptrTy;
   FunctionCallee TsanFuncEntry;
   FunctionCallee TsanFuncExit;
@@ -153,7 +176,25 @@ void insertModuleCtor(Module &M) {
 
 PreservedAnalyses ThreadSanitizerPass::run(Function &F,
                                            FunctionAnalysisManager &FAM) {
-  ThreadSanitizer TSan(getInstrumentationOptions(F));
+  const InstrumentationOptions &Opts = getInstrumentationOptions(F);
+  bool UseDominance = false;
+
+  // Dominance-based elimination only drops accesses that would otherwise be
+  // instrumented, so neither it nor its analyses run when none are. It also
+  // relies on the happens-before runtime in compiler-rt, which has no
+  // __tsan_read_write* or __tsan_volatile_* entry points; the options that
+  // emit them imply another runtime. The kernel's KCSAN passes both, and
+  // samples accesses with watchpoints instead of tracking happens-before, so
+  // a dominating access does not cover a later one there.
+  if (Opts.tsan_omit_by_dominance && Opts.tsan_instrument_memory_accesses &&
+      !Opts.tsan_compound_read_before_write &&
+      !Opts.tsan_distinguish_volatile &&
+      F.hasFnAttribute(Attribute::SanitizeThread) &&
+      !F.hasFnAttribute(Attribute::Naked) &&
+      !F.hasFnAttribute(Attribute::DisableSanitizerInstrumentation))
+    UseDominance = true;
+
+  ThreadSanitizer TSan(Opts, UseDominance ? &FAM : nullptr);
   if (TSan.sanitizeFunction(F, FAM.getResult<TargetLibraryAnalysis>(F)))
     return PreservedAnalyses::none();
   return PreservedAnalyses::all();
@@ -315,7 +356,7 @@ void ThreadSanitizer::initialize(Module &M, const TargetLibraryInfo &TLI) {
       IRB.getPtrTy(), IRB.getPtrTy(), IRB.getInt32Ty(), IntptrTy);
 }
 
-static bool isVtableAccess(Instruction *I) {
+static bool isVtableAccess(const Instruction *I) {
   if (MDNode *Tag = I->getMetadata(LLVMContext::MD_tbaa))
     return Tag->isTBAAVtableAccess();
   return false;
@@ -452,6 +493,641 @@ static bool isTsanAtomic(const Instruction *I) {
   return true;
 }
 
+/// Returns the index into the per-size runtime function tables for an access
+/// of type OrigTy, or -1 if accesses of that type are not instrumented.
+static int getAccessSizeIndex(Type *OrigTy, const DataLayout &DL) {
+  assert(OrigTy->isSized());
+  if (OrigTy->isScalableTy()) {
+    // FIXME: support vscale.
+    return -1;
+  }
+  uint32_t SizeInBits = DL.getTypeStoreSizeInBits(OrigTy);
+  if (SizeInBits != 8 && SizeInBits != 16 && SizeInBits != 32 &&
+      SizeInBits != 64 && SizeInBits != 128)
+    return -1;
+  return llvm::countr_zero(SizeInBits / 8);
+}
+
+namespace {
+/// Eliminates redundant TSan instrumentation using dominance analysis.
+///
+/// The check of a read B is omitted if a prior access A to the same location
+/// covers it:
+///   (1) A dominates B;
+///   (2) A and B MustAlias, and A's size is at least B's;
+///   (3) B is a read: a write keeps its check, since after a reported race
+///       the runtime keeps no record of the reporting access;
+///   (4) no instruction on any path from A to B may synchronize (see
+///       isInstrSafe).
+/// A must itself be checked against shadow memory (see canCover), and both A
+/// and B must lie within one 8-byte shadow cell: the runtime checks a wider or
+/// unaligned access cell by cell and stops at the first cell that reports.
+///
+/// Plain loads, stores and divisions are not synchronization here, although
+/// they can raise a synchronous signal (SIGSEGV, SIGBUS, SIGFPE) whose handler
+/// the runtime runs at once and which may synchronize. The read-before-write
+/// rule of chooseInstructionsToInstrument makes the same assumption within a
+/// block.
+///
+/// Cost. B looks only at candidates with the same underlying object in the
+/// blocks that dominate it (see getCandidateKey). A candidate whose address
+/// has the same root and the same scaled variable indices as B's is decided
+/// by the constant offsets alone (see computeAddress); any other takes an
+/// alias query, at most -tsan-omit-by-dominance-alias-query-limit per access.
+/// Synchronization is counted per block once per function. The remaining work
+/// is counted in steps: one per strictly dominating block visited, per
+/// candidate tried, and per block and per CFG edge visited by the reachability
+/// and path searches. The search for one access stops after
+/// -tsan-omit-by-dominance-access-step-limit steps, and the elimination stops
+/// for the rest of the function after
+/// -tsan-omit-by-dominance-function-step-limit steps; an access whose search
+/// stops keeps its instrumentation.
+class DominanceBasedElimination {
+  using InstructionInfo = ThreadSanitizer::InstructionInfo;
+
+public:
+  DominanceBasedElimination(const InstrumentationOptions &Opts,
+                            SmallVectorImpl<InstructionInfo> &AllInstr,
+                            DominatorTree &DT, AAResults &AA)
+      : Opts(Opts), AllInstr(AllInstr), DT(DT), BAA(AA),
+        FunctionSteps(Opts.tsan_omit_by_dominance_function_step_limit) {}
+
+  void run();
+
+private:
+  /// Facts about one access in AllInstr, computed once per function.
+  struct AccessInfo {
+    /// Key that groups the access with its candidates (see getCandidateKey).
+    const Value *Key = nullptr;
+    /// Position of the access in its block.
+    unsigned Pos = 0;
+    /// Number of instructions before the access in its block that may
+    /// synchronize.
+    unsigned UnsafeBefore = 0;
+    /// The access's address as AddrIds[AddrId] + AddrOffset, where the first
+    /// term is the root pointer and the variable GEP indices with their
+    /// scales (see computeAddress); 0 if not computed.
+    unsigned AddrId = 0;
+    APInt AddrOffset;
+  };
+
+  /// Returns true if the instruction cannot cause inter-thread synchronization.
+  static bool isInstrSafe(const Instruction *Inst);
+
+  /// Returns true if Inst will be instrumented with a call that checks shadow
+  /// memory.
+  static bool willBeChecked(const Instruction *Inst);
+
+  /// Returns true if the IR claims that Inst lies within one 8-byte shadow
+  /// cell: at most 8 bytes, aligned to its size.
+  static bool isWithinOneCell(const Instruction *Inst);
+
+  /// Returns true if Inst will be checked in a way that can cover a later
+  /// access to the same location.
+  static bool canCover(const Instruction *Inst);
+
+  /// Computes AI.AddrId and AI.AddrOffset for the address Ptr.
+  void computeAddress(const Value *Ptr, const DataLayout &DL, AccessInfo &AI);
+
+  /// Fills NumUnsafe, Coverers, NumCoverers and Accesses.
+  void computeFunctionInfo(Function &F);
+
+  /// Takes one step from the access and the function limits. Returns false if
+  /// either is spent.
+  bool spend();
+
+  /// Computes the set of blocks from which BB is reachable (BB included).
+  /// Returns false if the step limit is reached first.
+  bool computeCanReachEnd(const BasicBlock *BB,
+                          SmallPtrSetImpl<const BasicBlock *> &CanReachEnd);
+
+  /// Returns true if no synchronization exists on any CFG path from
+  /// AllInstr[DomIdx] to AllInstr[CurrIdx]. Returns false if the step limit is
+  /// reached.
+  bool isPathClear(size_t DomIdx, size_t CurrIdx);
+
+  /// Searches for an access that covers AllInstr[i]. Returns true if one is
+  /// found.
+  bool findCoveringAccess(size_t i, const SmallVectorImpl<bool> &ToRemove);
+
+  const InstrumentationOptions &Opts;
+  SmallVectorImpl<InstructionInfo> &AllInstr;
+  DominatorTree &DT;
+  BatchAAResults BAA;
+  /// Number of instructions in each block that may synchronize.
+  DenseMap<const BasicBlock *, unsigned> NumUnsafe;
+  /// For each block, the indices into AllInstr of its accesses that can cover
+  /// a later access, grouped by candidate key, in program order.
+  DenseMap<const BasicBlock *,
+           SmallDenseMap<const Value *, SmallVector<size_t, 2>, 4>>
+      Coverers;
+  /// Number of accesses in Coverers for each candidate key.
+  DenseMap<const Value *, unsigned> NumCoverers;
+  SmallVector<AccessInfo, 16> Accesses;
+  /// Ids of the variable parts of addresses (see computeAddress), and the
+  /// storage of their keys.
+  BumpPtrAllocator KeyAlloc;
+  DenseMap<ArrayRef<uint64_t>, unsigned> AddrIds;
+  /// Steps left for the current access and for the function.
+  unsigned AccessSteps = 0;
+  unsigned FunctionSteps;
+  bool AccessLimitHit = false;
+  bool FunctionLimitHit = false;
+};
+} // namespace
+
+bool DominanceBasedElimination::isInstrSafe(const Instruction *Inst) {
+  // Atomics with inter-thread scope establish happens-before between threads
+  // (e.g., a release store followed by an acquire load synchronizes the two
+  // threads). Any such operation on the path from A to B would allow another
+  // thread to "see" the state after A but before B, potentially racing with B
+  // while A does not observe the race.
+  if (isTsanAtomic(Inst))
+    return false;
+
+  // A call may synchronize, and even a nosync one may enter the runtime: the
+  // runtime intercepts library functions that LLVM marks nosync (strlen,
+  // strchr, ...), and an interceptor delivers pending signals on its way out,
+  // to a handler that may synchronize. Intrinsics can become such calls too
+  // (llvm.memcpy, llvm.modf, llvm.sincos). So only the intrinsics below, which
+  // never become a call into the runtime or an intercepted function, are
+  // safe; an invoke never is.
+  if (const auto *CB = dyn_cast<CallBase>(Inst)) {
+    const auto *II = dyn_cast<IntrinsicInst>(CB);
+    if (!II)
+      return false;
+    if (isa<DbgInfoIntrinsic>(II))
+      return true;
+    switch (II->getIntrinsicID()) {
+    case Intrinsic::abs:
+    case Intrinsic::annotation:
+    case Intrinsic::assume:
+    case Intrinsic::bitreverse:
+    case Intrinsic::bswap:
+    case Intrinsic::copysign:
+    case Intrinsic::ctlz:
+    case Intrinsic::ctpop:
+    case Intrinsic::cttz:
+    case Intrinsic::donothing:
+    case Intrinsic::experimental_noalias_scope_decl:
+    case Intrinsic::fabs:
+    case Intrinsic::fmuladd: // Never a call into the runtime.
+    case Intrinsic::fshl:
+    case Intrinsic::fshr:
+    case Intrinsic::lifetime_end:
+    case Intrinsic::lifetime_start:
+    case Intrinsic::ptr_annotation:
+    case Intrinsic::smax:
+    case Intrinsic::smin:
+    case Intrinsic::umax:
+    case Intrinsic::umin:
+    case Intrinsic::var_annotation:
+      return true;
+    default:
+      return false;
+    }
+  }
+
+  // Fences are handled by isTsanAtomic above. All remaining instructions
+  // (arithmetic, branches, GEPs, etc.) cannot establish inter-thread
+  // happens-before and are safe to cross.
+  return true;
+}
+
+bool DominanceBasedElimination::willBeChecked(const Instruction *Inst) {
+  // Same conditions as instrumentLoadOrStore: a swifterror slot or an
+  // unsupported size gets no instrumentation at all.
+  if (getLoadStorePointerOperand(Inst)->isSwiftError())
+    return false;
+  return getAccessSizeIndex(getLoadStoreType(Inst), Inst->getDataLayout()) >= 0;
+}
+
+bool DominanceBasedElimination::canCover(const Instruction *Inst) {
+  if (!willBeChecked(Inst))
+    return false;
+  // A vtable pointer load becomes __tsan_vptr_read, an ordinary read check,
+  // and can cover. A vtable pointer store becomes __tsan_vptr_update, which
+  // returns without touching shadow when the stored value is unchanged.
+  if (isa<StoreInst>(Inst) && isVtableAccess(Inst))
+    return false;
+  return isWithinOneCell(Inst);
+}
+
+bool DominanceBasedElimination::isWithinOneCell(const Instruction *Inst) {
+  const uint64_t Size =
+      Inst->getDataLayout().getTypeStoreSize(getLoadStoreType(Inst));
+  return Size <= 8 && getLoadStoreAlignment(Inst).value() >= Size;
+}
+
+/// The object that groups the candidates for an access to Ptr: the one
+/// underlying object found by looking through at most a few selects and phis,
+/// or else getUnderlyingObject(Ptr). The search is bounded so that its cost per
+/// access is constant.
+static const Value *getCandidateKey(const Value *Ptr) {
+  constexpr unsigned MaxValues = 8;
+  const Value *Base = getUnderlyingObject(Ptr);
+  const Value *Object = nullptr;
+  SmallVector<const Value *, MaxValues> Worklist = {Base};
+  SmallPtrSet<const Value *, MaxValues> Visited;
+  while (!Worklist.empty()) {
+    const Value *V = getUnderlyingObject(Worklist.pop_back_val());
+    if (!Visited.insert(V).second)
+      continue;
+    if (Visited.size() > MaxValues)
+      return Base;
+    if (const auto *Sel = dyn_cast<SelectInst>(V)) {
+      Worklist.push_back(Sel->getTrueValue());
+      Worklist.push_back(Sel->getFalseValue());
+      continue;
+    }
+    if (const auto *Phi = dyn_cast<PHINode>(V)) {
+      if (Phi->getNumIncomingValues() > MaxValues)
+        return Base;
+      append_range(Worklist, Phi->incoming_values());
+      continue;
+    }
+    if (Object && Object != V)
+      return Base;
+    Object = V;
+  }
+  return Object ? Object : Base;
+}
+
+void DominanceBasedElimination::computeAddress(const Value *Ptr,
+                                               const DataLayout &DL,
+                                               AccessInfo &AI) {
+  // The address is Root + sum of Scale * Index + Offset, from the chain of
+  // GEPs that leads to Ptr. Two accesses whose Root and scaled indices are
+  // the same Values compute the same address up to the constant offset: each
+  // Value's definition dominates both accesses, so it has the same value at
+  // the dominating access A and at B.
+  unsigned AS = Ptr->getType()->getPointerAddressSpace();
+  unsigned BW = DL.getIndexSizeInBits(AS);
+  if (BW > 64)
+    return;
+  // A chain longer than this gets no key and is left to AA. The bound also
+  // ends a GEP cycle, which only unreachable code can hold.
+  constexpr unsigned MaxChain = 8;
+  APInt Offset(BW, 0);
+  SmallMapVector<Value *, APInt, 4> Indices;
+  const Value *Root = Ptr;
+  for (unsigned Depth = 0; const auto *GEP = dyn_cast<GEPOperator>(Root);
+       ++Depth) {
+    if (Depth == MaxChain || !GEP->collectOffset(DL, BW, Indices, Offset))
+      return;
+    Root = GEP->getPointerOperand();
+  }
+  SmallVector<std::pair<const Value *, uint64_t>, 4> Terms;
+  for (const auto &[V, Scale] : Indices)
+    if (!Scale.isZero())
+      Terms.emplace_back(V, Scale.getZExtValue());
+  sort(Terms);
+  SmallVector<uint64_t, 8> Key = {AS, reinterpret_cast<uintptr_t>(Root)};
+  for (const auto &[V, Scale] : Terms) {
+    Key.push_back(reinterpret_cast<uintptr_t>(V));
+    Key.push_back(Scale);
+  }
+  auto It = AddrIds.find(Key);
+  if (It == AddrIds.end()) {
+    uint64_t *Copy = KeyAlloc.Allocate<uint64_t>(Key.size());
+    llvm::copy(Key, Copy);
+    It = AddrIds.try_emplace(ArrayRef(Copy, Key.size()), AddrIds.size() + 1)
+             .first;
+  }
+  AI.AddrId = It->second;
+  AI.AddrOffset = Offset;
+}
+
+void DominanceBasedElimination::computeFunctionInfo(Function &F) {
+  const DataLayout &DL = F.getDataLayout();
+  DenseMap<const Instruction *, size_t> Index;
+  Index.reserve(AllInstr.size());
+  for (size_t i = 0; i < AllInstr.size(); ++i)
+    Index[AllInstr[i].Inst] = i;
+  Accesses.resize(AllInstr.size());
+  // One pass over the function; its cost is linear and not counted in steps.
+  for (const BasicBlock &BB : F) {
+    unsigned &BBUnsafe = NumUnsafe[&BB];
+    unsigned Pos = 0;
+    // An access in unreachable code is neither covered nor a coverer, and its
+    // address may be a cycle of GEPs.
+    const bool Reachable = DT.isReachableFromEntry(&BB);
+    for (const Instruction &I : BB) {
+      auto It = Index.find(&I);
+      if (Reachable && It != Index.end()) {
+        AccessInfo &AI = Accesses[It->second];
+        AI.Key = getCandidateKey(getLoadStorePointerOperand(&I));
+        computeAddress(getLoadStorePointerOperand(&I), DL, AI);
+        AI.Pos = Pos;
+        AI.UnsafeBefore = BBUnsafe;
+        if (canCover(&I)) {
+          Coverers[&BB][AI.Key].push_back(It->second);
+          ++NumCoverers[AI.Key];
+        }
+      }
+      if (!isInstrSafe(&I))
+        ++BBUnsafe;
+      ++Pos;
+    }
+  }
+}
+
+bool DominanceBasedElimination::spend() {
+  if (FunctionSteps == 0) {
+    FunctionLimitHit = true;
+    return false;
+  }
+  if (AccessSteps == 0) {
+    AccessLimitHit = true;
+    return false;
+  }
+  --FunctionSteps;
+  --AccessSteps;
+  return true;
+}
+
+bool DominanceBasedElimination::computeCanReachEnd(
+    const BasicBlock *BB, SmallPtrSetImpl<const BasicBlock *> &CanReachEnd) {
+  SmallVector<const BasicBlock *, 16> Worklist;
+  CanReachEnd.insert(BB);
+  Worklist.push_back(BB);
+  while (!Worklist.empty()) {
+    if (!spend())
+      return false;
+    const BasicBlock *Cur = Worklist.pop_back_val();
+    for (const BasicBlock *Pred : predecessors(Cur)) {
+      if (!spend())
+        return false;
+      if (CanReachEnd.insert(Pred).second)
+        Worklist.push_back(Pred);
+    }
+  }
+  return true;
+}
+
+bool DominanceBasedElimination::isPathClear(size_t DomIdx, size_t CurrIdx) {
+  // The accesses themselves are plain loads and stores, which never
+  // synchronize, so the counts below need no adjustment for them.
+  const BasicBlock *DomBB = AllInstr[DomIdx].Inst->getParent();
+  const BasicBlock *CurrBB = AllInstr[CurrIdx].Inst->getParent();
+  const AccessInfo &Dom = Accesses[DomIdx];
+  const AccessInfo &Curr = Accesses[CurrIdx];
+  const unsigned CurrBBUnsafe = NumUnsafe.lookup(CurrBB);
+
+  // Intra-BB: only the instructions strictly between DomInst and CurrInst
+  // can introduce synchronization. A loop around CurrBB is irrelevant here:
+  // DomInst and CurrInst share a block with DomInst first, so every dynamic
+  // execution of CurrInst is immediately preceded by DomInst within the same
+  // iteration.
+  if (DomBB == CurrBB)
+    return Curr.UnsafeBefore == Dom.UnsafeBefore;
+
+  // Inter-BB: every path from DomInst to CurrInst is covered by four regions.
+  //
+  // Region 1 - suffix of DomBB (instructions after DomInst in DomInst's block).
+  // These execute on every path from DomInst before leaving the block.
+  if (NumUnsafe.lookup(DomBB) != Dom.UnsafeBefore)
+    return false;
+
+  // Region 2 - prefix of CurrBB (instructions before CurrInst in CurrInst's
+  // block). These execute on every path that arrives at CurrInst.
+  // findCoveringAccess tries no candidate in another block in that case; the
+  // check keeps this function correct on its own.
+  if (Curr.UnsafeBefore)
+    return false;
+
+  // The reverse-reachability set of CurrBB, for the searches below. It is
+  // computed only after the two checks above, which cost no step.
+  SmallPtrSet<const BasicBlock *, 32> CanReachEnd;
+  if (!computeCanReachEnd(CurrBB, CanReachEnd))
+    return false;
+
+  // Forward search that visits every block reachable from the given seed
+  // successors while staying inside the cone (CanReachEnd) and never passing
+  // back through CurrBB. Returns false if any visited block synchronizes.
+  // Restricting traversal to CanReachEnd (the reverse-reachability set of
+  // CurrBB) ensures we only inspect blocks that lie on a path to CurrBB;
+  // blocks on diverging paths that never reach CurrBB must not veto the
+  // elimination.
+  auto ConeBlocksClear = [&](auto Seeds) {
+    SmallPtrSet<const BasicBlock *, 32> Visited;
+    SmallVector<const BasicBlock *, 16> Worklist;
+    auto Enqueue = [&](const BasicBlock *BB) {
+      if (CanReachEnd.count(BB) && BB != CurrBB && Visited.insert(BB).second)
+        Worklist.push_back(BB);
+    };
+    for (const BasicBlock *Succ : Seeds) {
+      if (!spend())
+        return false;
+      Enqueue(Succ);
+    }
+    while (!Worklist.empty()) {
+      if (!spend())
+        return false;
+      const BasicBlock *BB = Worklist.pop_back_val();
+      if (NumUnsafe.lookup(BB))
+        return false;
+      for (const BasicBlock *Succ : successors(BB)) {
+        if (!spend())
+          return false;
+        Enqueue(Succ);
+      }
+    }
+    return true;
+  };
+
+  // Region 3 - intermediate blocks on a loop-free path from DomBB to CurrBB.
+  if (!ConeBlocksClear(successors(DomBB)))
+    return false;
+
+  // Region 4 - loop back-edge. If CurrInst can be reached again from itself,
+  // then between two consecutive dynamic executions of CurrInst the program
+  // runs CurrInst -> (suffix of CurrBB) -> ... -> (prefix of CurrBB) ->
+  // CurrInst. DomInst dominates CurrInst but, lying outside the loop, may
+  // execute only once and therefore cannot cover the later executions of
+  // CurrInst unless this back-edge path is itself synchronization-free. (When
+  // DomInst is inside the loop it re-executes every iteration and covers
+  // CurrInst directly; this check may then reject soundly-eliminable cases,
+  // but it is never unsound.) The cycle exists iff some successor of CurrBB can
+  // still reach CurrBB, i.e. is in CanReachEnd.
+  bool CurrInCycle = false;
+  for (const BasicBlock *Succ : successors(CurrBB)) {
+    if (!spend())
+      return false;
+    if (CanReachEnd.count(Succ)) {
+      CurrInCycle = true;
+      break;
+    }
+  }
+  if (CurrInCycle) {
+    // Suffix of CurrBB (instructions after CurrInst), which executes before the
+    // back-edge re-enters CurrBB. CurrBB's prefix is already covered by
+    // Region 2, so the two checks together cover the whole block.
+    if (CurrBBUnsafe != Curr.UnsafeBefore)
+      return false;
+    // Blocks on the CurrBB -> CurrBB back-edge path.
+    if (!ConeBlocksClear(successors(CurrBB)))
+      return false;
+  }
+
+  return true;
+}
+
+bool DominanceBasedElimination::findCoveringAccess(
+    size_t i, const SmallVectorImpl<bool> &ToRemove) {
+  const InstructionInfo &CurrII = AllInstr[i];
+  Instruction *CurrInst = CurrII.Inst;
+  LLVM_DEBUG(dbgs() << "\nAnalyzing: " << *CurrInst << "\n");
+  const BasicBlock *CurrBB = CurrInst->getParent();
+  const AccessInfo &Curr = Accesses[i];
+
+  const DomTreeNode *CurrDTNode = DT.getNode(CurrBB);
+  if (!CurrDTNode)
+    return false;
+
+  const MemoryLocation CurrLoc = MemoryLocation::get(CurrInst);
+
+  // A dominating access A must be in a block that is an ancestor of CurrBB in
+  // the dominator tree (condition 1). Walking up from CurrBB's node to the
+  // tree root visits exactly those blocks, and in each only the accesses with
+  // CurrInst's candidate key that can cover are tried. Unseen counts the
+  // accesses with that key in blocks not yet visited; once it is zero, no
+  // block higher up holds a candidate. A candidate in another block has no
+  // clear path if an instruction before CurrInst in CurrBB may synchronize
+  // (Region 2 in isPathClear), so then the walk does not leave CurrBB.
+  unsigned Unseen = NumCoverers.lookup(Curr.Key);
+  unsigned AliasQueries = 0;
+  for (const DomTreeNode *IDomNode = CurrDTNode; IDomNode;
+       IDomNode = IDomNode->getIDom()) {
+    const BasicBlock *DomBB = IDomNode->getBlock();
+    if (DomBB != CurrBB && (Unseen == 0 || Curr.UnsafeBefore || !spend()))
+      return false;
+
+    auto BIt = Coverers.find(DomBB);
+    if (BIt == Coverers.end())
+      continue;
+    auto CIt = BIt->second.find(Curr.Key);
+    if (CIt == BIt->second.end())
+      continue;
+    Unseen -= CIt->second.size();
+
+    // Try the candidates nearest to CurrInst first: covering is transitive,
+    // so the nearest coverer is enough, and the search stops at the first
+    // candidate whose path is not clear (see below). When DomBB == CurrBB,
+    // only the accesses before CurrInst in program order dominate it; the
+    // list is in program order, so they are a prefix of it.
+    ArrayRef<size_t> Cands = CIt->second;
+    if (DomBB == CurrBB) {
+      const size_t *End = partition_point(
+          Cands, [&](size_t D) { return Accesses[D].Pos < Curr.Pos; });
+      Cands = Cands.take_front(End - Cands.begin());
+    }
+    for (size_t DomIndex : reverse(Cands)) {
+      if (!spend())
+        return false;
+      if (ToRemove[DomIndex])
+        continue; // already eliminated
+
+      const InstructionInfo &DomII = AllInstr[DomIndex];
+      Instruction *DomInst = DomII.Inst;
+      LLVM_DEBUG(dbgs() << "Candidate: " << *DomInst << "\n");
+
+      // Condition (2): same memory location.
+      // MustAlias means the locations start at the same address; it does NOT
+      // compare access sizes - two MemoryLocations with the same pointer but
+      // different sizes both return MustAlias. We therefore check sizes
+      // separately: DomInst must cover at least as many bytes as CurrInst,
+      // otherwise races on the extra bytes in CurrInst's range would not be
+      // detected by DomInst's instrumentation call.
+      // The same address computation decides without an alias query: the same
+      // location if and only if the constant offsets agree. Otherwise ask AA,
+      // at most -tsan-omit-by-dominance-alias-query-limit times per access.
+      const MemoryLocation DomLoc = MemoryLocation::get(DomInst);
+      const AccessInfo &Dom = Accesses[DomIndex];
+      if (Curr.AddrId && Curr.AddrId == Dom.AddrId) {
+        if (Curr.AddrOffset != Dom.AddrOffset)
+          continue;
+      } else {
+        if (AliasQueries == Opts.tsan_omit_by_dominance_alias_query_limit)
+          continue;
+        ++AliasQueries;
+        if (!BAA.isMustAlias(CurrLoc, DomLoc))
+          continue;
+      }
+      // Require both sizes to be known, non-scalable, and DomSize >= CurrSize.
+      if (!DomLoc.Size.hasValue() || !CurrLoc.Size.hasValue() ||
+          DomLoc.Size.isScalable() || CurrLoc.Size.isScalable() ||
+          DomLoc.Size.getValue().getFixedValue() <
+              CurrLoc.Size.getValue().getFixedValue())
+        continue;
+
+      // Condition (4): synchronization-free path (checked last because it
+      // involves CFG traversal and is the most expensive test). It is checked
+      // for at most one candidate per access, so nothing is cached.
+      if (isPathClear(DomIndex, i)) {
+        LLVM_DEBUG(dbgs() << "TSAN: Omitting " << *CurrInst << " (dominated by "
+                          << *DomInst << ")\n");
+        return true;
+      }
+      // Either a step limit was reached, or isPathClear found an instruction
+      // that may synchronize. It would find one for every farther candidate F
+      // as well: F dominates DomInst, the checks of CurrBB's prefix and of the
+      // back-edge paths do not depend on the candidate, and every instruction
+      // checked after DomInst lies after F in F's block, in a block of F's
+      // cone, or in CurrBB's prefix. (DomInst's block is in F's cone: a path
+      // from F to it need not pass CurrBB, since that block dominates CurrBB.)
+      return false;
+    }
+  }
+  return false;
+}
+
+void DominanceBasedElimination::run() {
+  LLVM_DEBUG(dbgs() << "Starting dominance-based elimination\n");
+  if (AllInstr.empty())
+    return;
+
+  computeFunctionInfo(*AllInstr.front().Inst->getFunction());
+  SmallVector<bool, 16> ToRemove(AllInstr.size(), false);
+  unsigned RemovedCount = 0;
+
+  for (size_t i = 0; i < AllInstr.size(); ++i) {
+    // Condition (3): only reads are omitted. An access that gets no
+    // instrumentation has nothing to save, and one that may span two cells is
+    // not covered by any coverer.
+    if (isa<StoreInst>(AllInstr[i].Inst) || !willBeChecked(AllInstr[i].Inst) ||
+        !isWithinOneCell(AllInstr[i].Inst))
+      continue;
+    AccessSteps = Opts.tsan_omit_by_dominance_access_step_limit;
+    AccessLimitHit = false;
+    if (findCoveringAccess(i, ToRemove)) {
+      ToRemove[i] = true;
+      RemovedCount++;
+    }
+    if (AccessLimitHit)
+      NumDominanceAccessLimit++;
+    if (FunctionLimitHit) {
+      // Keep the instrumentation of every access not yet decided.
+      NumDominanceFunctionLimit++;
+      break;
+    }
+  }
+  MaxDominanceFunctionSteps.updateMax(
+      Opts.tsan_omit_by_dominance_function_step_limit - FunctionSteps);
+
+  LLVM_DEBUG(dbgs() << "\nFinal instruction status:\n";
+             for (size_t i = 0; i < AllInstr.size(); ++i) dbgs()
+             << "[" << (ToRemove[i] ? "REMOVED" : "KEPT") << "]\t"
+             << *AllInstr[i].Inst << "\n");
+
+  if (RemovedCount > 0) {
+    auto It = ToRemove.begin();
+    erase_if(AllInstr, [&](const InstructionInfo &) { return *It++; });
+    NumOmittedReadsByDominance += RemovedCount;
+  }
+  LLVM_DEBUG(dbgs() << "Dominance elimination complete\n");
+}
+
 void ThreadSanitizer::InsertRuntimeIgnores(Function &F) {
   InstrumentationIRBuilder IRB(F.getEntryBlock().getFirstNonPHIIt());
   IRB.CreateCall(TsanIgnoreBegin);
@@ -511,6 +1187,18 @@ bool ThreadSanitizer::sanitizeFunction(Function &F,
       }
     }
     chooseInstructionsToInstrument(LocalLoadsAndStores, AllLoadsAndStores, DL);
+  }
+
+  // Only a read can be covered, and only by another access, so the analyses
+  // are not computed for a function with fewer than two accesses or no read.
+  if (FAM && AllLoadsAndStores.size() > 1 &&
+      any_of(AllLoadsAndStores, [](const InstructionInfo &II) {
+        return !isa<StoreInst>(II.Inst);
+      })) {
+    DominanceBasedElimination DBE(Opts, AllLoadsAndStores,
+                                  FAM->getResult<DominatorTreeAnalysis>(F),
+                                  FAM->getResult<AAManager>(F));
+    DBE.run();
   }
 
   // We have collected all loads and stores.
@@ -780,19 +1468,13 @@ bool ThreadSanitizer::instrumentAtomic(Instruction *I, const DataLayout &DL) {
 
 int ThreadSanitizer::getMemoryAccessFuncIndex(Type *OrigTy, Value *Addr,
                                               const DataLayout &DL) {
-  assert(OrigTy->isSized());
-  if (OrigTy->isScalableTy()) {
-    // FIXME: support vscale.
-    return -1;
-  }
-  uint32_t TypeSize = DL.getTypeStoreSizeInBits(OrigTy);
-  if (TypeSize != 8  && TypeSize != 16 &&
-      TypeSize != 32 && TypeSize != 64 && TypeSize != 128) {
-    NumAccessesWithBadSize++;
+  int Idx = getAccessSizeIndex(OrigTy, DL);
+  if (Idx < 0) {
     // Ignore all unusual sizes.
+    if (!OrigTy->isScalableTy())
+      NumAccessesWithBadSize++;
     return -1;
   }
-  size_t Idx = llvm::countr_zero(TypeSize / 8);
-  assert(Idx < kNumberOfAccessSizes);
+  assert(static_cast<size_t>(Idx) < kNumberOfAccessSizes);
   return Idx;
 }
