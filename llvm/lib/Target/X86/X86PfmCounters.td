@@ -401,5 +401,21 @@ def ZnVer4PfmCounters : ProcPfmCounters {
   let ValidationCounters = DefaultAMDPfmValidationCounters;
 }
 def : PfmCountersBinding<"znver4", ZnVer4PfmCounters>;
-def : PfmCountersBinding<"znver5", ZnVer4PfmCounters>;
+
+// The dispatch counters include loads, stores and eliminated moves.
+def ZnVer5PfmCounters : ProcPfmCounters {
+  let CycleCounter = PfmCounter<"cycles_not_in_halt">;
+  let UopsCounter = PfmCounter<"retired_ops">;
+  let IssueCounters = [
+    PfmIssueCounter<"Zn5ALU", "ops_type_dispatched_from_decoder:integer_dispatch">,
+    PfmIssueCounter<"Zn5FP0123", "ops_type_dispatched_from_decoder:fp_dispatch">,
+    PfmIssueCounter<"Zn5Load", "ls_dispatch:ld_dispatch + ls_dispatch:ld_st_dispatch">,
+    PfmIssueCounter<"Zn5Store", "ls_dispatch:store_dispatch + ls_dispatch:ld_st_dispatch">,
+    PfmIssueCounter<"Zn5Divider", "div_op_count">,
+    PfmIssueCounter<"Zn5AGU", "ls_dispatch:ld_st_dispatch + ls_dispatch:ld_dispatch + ls_dispatch:store_dispatch">
+  ];
+  let ValidationCounters = DefaultAMDPfmValidationCounters;
+}
+def : PfmCountersBinding<"znver5", ZnVer5PfmCounters>;
+
 def : PfmCountersBinding<"znver6", ZnVer4PfmCounters>;

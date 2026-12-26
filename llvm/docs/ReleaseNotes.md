@@ -518,6 +518,8 @@ Makes programs 10x faster by doing Special New Thing.
   argument. Before, each one could read and write any memory, so loads of
   loop-invariant values weren't hoisted out of loops of tile operations.
 * `-mcpu=razorlake` is now supported.
+* `-mcpu=znver5` now uses a scheduling model of its own instead of the one for
+  `znver4`.
 
 * Non-temporal stores (`!nontemporal` metadata) now have the same
   memory-ordering semantics as normal stores, as is required by the LLVM IR
