@@ -102,7 +102,7 @@ exit:
 }
 
 define i64 @rotate_needed_to_vectorize(ptr noalias %scan, ptr noalias %match) {
-; CHECK-LABEL: define i64 @rotate_needed_to_vectorize(
+; CHECK-LABEL: define range(i64 0, -9223372036854775808) i64 @rotate_needed_to_vectorize(
 ; CHECK-SAME: ptr noalias nofree readonly captures(none) [[SCAN:%.*]], ptr noalias nofree readonly captures(none) [[MATCH:%.*]]) local_unnamed_addr #[[ATTR1:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[HEADER:.*]]

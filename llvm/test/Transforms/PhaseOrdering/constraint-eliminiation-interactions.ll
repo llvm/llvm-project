@@ -173,7 +173,7 @@ define void @shl_flags(i32 %n) {
 ; CHECK:       [[LOOP_HEADER]]:
 ; CHECK-NEXT:    [[EXT:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], %[[CALL_BB:.*]] ], [ [[TMP2]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[IV:%.*]] = trunc nuw i64 [[EXT]] to i32
-; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[IV]], 1
+; CHECK-NEXT:    [[SHL:%.*]] = shl nuw i32 [[IV]], 1
 ; CHECK-NEXT:    [[POS:%.*]] = icmp sgt i32 [[SHL]], 0
 ; CHECK-NEXT:    br i1 [[POS]], label %[[CALL_BB]], label %[[EXIT:.*]]
 ; CHECK:       [[CALL_BB]]:

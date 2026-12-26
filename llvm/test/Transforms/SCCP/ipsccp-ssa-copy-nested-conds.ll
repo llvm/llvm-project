@@ -29,10 +29,10 @@ define i32 @check(ptr %node) {
 ; CHECK-NEXT:    [[CMP6:%.*]] = icmp sgt i32 [[CALL]], [[CALL1]]
 ; CHECK-NEXT:    br i1 [[CMP6]], label [[IF_THEN7:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then7:
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[CALL]], 1
+; CHECK-NEXT:    [[ADD:%.*]] = add nuw nsw i32 [[CALL]], 1
 ; CHECK-NEXT:    br label [[CLEANUP]]
 ; CHECK:       if.else:
-; CHECK-NEXT:    [[ADD8:%.*]] = add nsw i32 [[CALL1]], 1
+; CHECK-NEXT:    [[ADD8:%.*]] = add nuw nsw i32 [[CALL1]], 1
 ; CHECK-NEXT:    br label [[CLEANUP]]
 ; CHECK:       cleanup:
 ; CHECK-NEXT:    [[RETVAL_0:%.*]] = phi i32 [ 0, [[IF_THEN]] ], [ [[ADD]], [[IF_THEN7]] ], [ [[ADD8]], [[IF_ELSE]] ]
