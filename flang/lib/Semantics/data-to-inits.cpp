@@ -118,18 +118,62 @@ private:
   bool Scan(const parser::DataIDoObject &);
 
   // Initializes all elements of a designator, which can be an array or section.
-  bool InitDesignator(const SomeExpr &, const Scope &);
+  bool InitDesignator(
+      const SomeExpr &, const Scope &, parser::CharBlock source);
   // Initializes a single scalar object.
   bool InitElement(const evaluate::OffsetSymbol &, const SomeExpr &designator,
       const Scope &);
   // If the returned flag is true, emit a warning about CHARACTER misusage.
   std::optional<std::pair<SomeExpr, bool>> ConvertElement(
       const SomeExpr &, const evaluate::DynamicType &);
+  // Reports an expression that did not fold to a constant, quoting its source,
+  // unless an error has already been reported for something that it refers to.
+  void SayNotConstant(
+      const char *what, parser::CharBlock source, const SomeExpr &folded);
 
   DataInitializations &inits_;
   evaluate::ExpressionAnalyzer &exprAnalyzer_;
   ValueListIterator<DSV> values_;
 };
+
+// Returns true when an expression that could not be folded refers to a symbol
+// whose own error must have been reported already: a named constant without a
+// value, or a name that is neither a data object nor a procedure pointer of
+// this scope, e.g. in an interface body, which may not have a DATA statement.
+// A valid named constant can also remain in an expression after folding, e.g.
+// as an array with a subscript that could not be folded.
+static bool RefersToErroneousSymbol(
+    SemanticsContext &context, const SomeExpr &expr) {
+  if (context.AnyFatalError()) {
+    for (const Symbol &symbol : evaluate::CollectSymbols(expr)) {
+      const Symbol &ultimate{symbol.GetUltimate()};
+      if (IsNamedConstant(ultimate)) {
+        const auto *object{ultimate.detailsIf<ObjectEntityDetails>()};
+        if (object && !object->init()) {
+          return true;
+        }
+      } else if (!symbol.has<ObjectEntityDetails>() &&
+          !IsProcedurePointer(symbol)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+template <typename DSV>
+void DataInitializationCompiler<DSV>::SayNotConstant(
+    const char *what, parser::CharBlock source, const SomeExpr &folded) {
+  if (!RefersToErroneousSymbol(exprAnalyzer_.context(), folded)) {
+    auto &message{exprAnalyzer_.context().Say(source,
+        "DATA statement %s '%s' cannot be computed as a constant value"_err_en_US,
+        what, source)};
+    if (std::string evaluated{folded.AsFortran()};
+        evaluated != source.ToString()) {
+      message.Attach(source, "Evaluated as '%s'"_en_US, evaluated);
+    }
+  }
+}
 
 template <typename DSV>
 bool DataInitializationCompiler<DSV>::Scan(
@@ -149,7 +193,7 @@ bool DataInitializationCompiler<DSV>::Scan(const parser::Variable &var) {
   if (const auto *expr{GetExpr(exprAnalyzer_.context(), var)}) {
     parser::CharBlock at{var.GetSource()};
     exprAnalyzer_.GetFoldingContext().messages().SetLocation(at);
-    if (InitDesignator(*expr, exprAnalyzer_.context().FindScope(at))) {
+    if (InitDesignator(*expr, exprAnalyzer_.context().FindScope(at), at)) {
       return true;
     }
   }
@@ -159,19 +203,25 @@ bool DataInitializationCompiler<DSV>::Scan(const parser::Variable &var) {
 template <typename DSV>
 bool DataInitializationCompiler<DSV>::Scan(
     const parser::Designator &designator) {
+  parser::CharBlock at{parser::FindSourceLocation(designator)};
+  auto &messages{exprAnalyzer_.GetContextualMessages()};
+  parser::Messages buffer;
   MaybeExpr expr;
-  { // The out-of-range subscript errors from the designator folder are a
+  { // The out-of-range subscript errors from the designator folder are
     // more specific than the default ones from expression semantics, so
-    // disable those to avoid piling on.
-    auto restorer{exprAnalyzer_.GetContextualMessages().DiscardMessages()};
+    // drop the latter to avoid piling on, unless the analysis fails, e.g.
+    // for an out-of-range substring; then there is nothing to fold.
+    auto restoreLocation{messages.SetLocation(at)};
+    auto restoreMessages{messages.SetMessages(buffer)};
     expr = exprAnalyzer_.Analyze(designator);
   }
   if (expr) {
-    parser::CharBlock at{parser::FindSourceLocation(designator)};
     exprAnalyzer_.GetFoldingContext().messages().SetLocation(at);
-    if (InitDesignator(*expr, exprAnalyzer_.context().FindScope(at))) {
+    if (InitDesignator(*expr, exprAnalyzer_.context().FindScope(at), at)) {
       return true;
     }
+  } else if (auto *contextMessages{messages.messages()}) {
+    contextMessages->Annex(std::move(buffer));
   }
   return false;
 }
@@ -195,7 +245,13 @@ bool DataInitializationCompiler<DSV>::Scan(const parser::DataImpliedDo &ido) {
     std::int64_t stepVal{1};
     if (stepExpr) {
       auto foldedStep{evaluate::Fold(context, SomeExpr{*stepExpr})};
-      stepVal = ToInt64(foldedStep).value_or(1);
+      auto step{ToInt64(foldedStep)};
+      if (!step) {
+        SayNotConstant("implied DO loop step",
+            parser::UnwrapRef<parser::Expr>(bounds.Step()).source, foldedStep);
+        return false;
+      }
+      stepVal = *step;
       if (stepVal == 0) {
         exprAnalyzer_.Say(name.source,
             "DATA statement implied DO loop has a step value of zero"_err_en_US);
@@ -204,32 +260,40 @@ bool DataInitializationCompiler<DSV>::Scan(const parser::DataImpliedDo &ido) {
     }
     auto foldedLower{evaluate::Fold(context, SomeExpr{*lowerExpr})};
     auto lower{ToInt64(foldedLower)};
+    if (!lower) {
+      SayNotConstant("implied DO loop lower bound",
+          parser::UnwrapRef<parser::Expr>(bounds.Lower()).source, foldedLower);
+      return false;
+    }
     auto foldedUpper{evaluate::Fold(context, SomeExpr{*upperExpr})};
     auto upper{ToInt64(foldedUpper)};
-    if (lower && upper) {
-      int kind{evaluate::ResultKind<evaluate::ImpliedDoIndex>};
-      if (const auto dynamicType{evaluate::DynamicType::From(*name.symbol)}) {
-        if (dynamicType->category() == TypeCategory::Integer) {
-          kind = dynamicType->kind();
-        }
+    if (!upper) {
+      SayNotConstant("implied DO loop upper bound",
+          parser::UnwrapRef<parser::Expr>(bounds.Upper()).source, foldedUpper);
+      return false;
+    }
+    int kind{evaluate::ResultKind<evaluate::ImpliedDoIndex>};
+    if (const auto dynamicType{evaluate::DynamicType::From(*name.symbol)}) {
+      if (dynamicType->category() == TypeCategory::Integer) {
+        kind = dynamicType->kind();
       }
-      if (exprAnalyzer_.AddImpliedDo(name.source, kind)) {
-        auto &value{context.StartImpliedDo(name.source, *lower)};
-        bool result{true};
-        for (auto n{(*upper - value + stepVal) / stepVal}; n > 0;
-             --n, value += stepVal) {
-          for (const auto &object :
-              std::get<std::list<parser::DataIDoObject>>(ido.t)) {
-            if (!Scan(object)) {
-              result = false;
-              break;
-            }
+    }
+    if (exprAnalyzer_.AddImpliedDo(name.source, kind)) {
+      auto &value{context.StartImpliedDo(name.source, *lower)};
+      bool result{true};
+      for (auto n{(*upper - value + stepVal) / stepVal}; n > 0 && result;
+          --n, value += stepVal) {
+        for (const auto &object :
+            std::get<std::list<parser::DataIDoObject>>(ido.t)) {
+          if (!Scan(object)) {
+            result = false;
+            break;
           }
         }
-        context.EndImpliedDo(name.source);
-        exprAnalyzer_.RemoveImpliedDo(name.source);
-        return result;
       }
+      context.EndImpliedDo(name.source);
+      exprAnalyzer_.RemoveImpliedDo(name.source);
+      return result;
     }
   }
   return false;
@@ -255,12 +319,12 @@ template <typename DSV>
 bool DataInitializationCompiler<DSV>::Scan(const Symbol &symbol) {
   auto designator{exprAnalyzer_.Designate(evaluate::DataRef{symbol})};
   CHECK(designator.has_value());
-  return InitDesignator(*designator, symbol.owner());
+  return InitDesignator(*designator, symbol.owner(), symbol.name());
 }
 
 template <typename DSV>
 bool DataInitializationCompiler<DSV>::InitDesignator(
-    const SomeExpr &designator, const Scope &scope) {
+    const SomeExpr &designator, const Scope &scope, parser::CharBlock source) {
   evaluate::FoldingContext &context{exprAnalyzer_.GetFoldingContext()};
   evaluate::DesignatorFolder folder{context};
   while (auto offsetSymbol{folder.FoldDesignator(designator)}) {
@@ -281,7 +345,11 @@ bool DataInitializationCompiler<DSV>::InitDesignator(
       ++values_;
     }
   }
-  return folder.isEmpty();
+  if (folder.isEmpty()) {
+    return true; // all elements have been initialized
+  }
+  SayNotConstant("designator", source, designator);
+  return false;
 }
 
 template <typename DSV>
