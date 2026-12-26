@@ -30,3 +30,22 @@ subroutine with_error
   ! ERROR: Reference to 'foo' is ambiguous
   res = foo()
 end subroutine with_error
+
+! Regression test for a crash while reporting an ambiguous reference: the
+! ultimate symbol of one of the use-associated names is in a module whose
+! declaration had an unresolved derived type, so its owner scope has no name.
+module m1
+  type t
+  end type
+end
+
+module m2
+  !ERROR: Derived type 't' not found
+  !ERROR: Must be a constant value
+  type(t) :: tt = t()
+  end
+  use m1
+  use m2
+  !ERROR: Reference to 't' is ambiguous
+  type(t) t
+end
