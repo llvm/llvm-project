@@ -669,6 +669,26 @@ static void DoEmitAvailabilityWarning(Sema &S, AvailabilityResult K,
   bool ShouldAllowWarningInSystemHeader =
       InstantiationLoc != Loc &&
       !S.getSourceManager().isInSystemHeader(InstantiationLoc);
+  // Still honor a diagnostic pragma at the point of instantiation (GH219685).
+  if (ShouldAllowWarningInSystemHeader &&
+      S.getSourceManager().isInSystemHeader(Loc)) {
+    unsigned UsedDiag;
+    if (!Message.empty())
+      UsedDiag = diag_message;
+    else if (!UnknownObjCClass)
+      UsedDiag = diag;
+    else
+      UsedDiag = diag_fwdclass_message;
+    for (const Sema::CodeSynthesisContext &CSC : S.CodeSynthesisContexts) {
+      if (!CSC.isInstantiationRecord() || CSC.PointOfInstantiation.isInvalid())
+        continue;
+      if (!S.getSourceManager().isInSystemHeader(CSC.PointOfInstantiation) &&
+          S.getDiagnostics().isIgnoredByPragma(UsedDiag,
+                                               CSC.PointOfInstantiation))
+        ShouldAllowWarningInSystemHeader = false;
+      break;
+    }
+  }
   ForceSystemWarningsRAII SystemWarningOverrideRAII(
       S.getDiagnostics(), ShouldAllowWarningInSystemHeader);
 
