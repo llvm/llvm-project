@@ -413,6 +413,13 @@ defvar IIT_all_VectorTypes = !filter(iit, IIT_all,
 // Types used by intrinsics.
 //===----------------------------------------------------------------------===//
 
+class IITTypeSig<list<IIT_Base> vector, bit scalable, list<int> element> {
+  list<int> Sig = !listconcat(
+    !foreach(iit, vector, iit.Number),
+    !if(scalable, [IIT_SCALABLE_VEC.Number], []),
+    element);
+}
+
 class LLVMType<ValueType vt> {
   ValueType VT = vt;
 
@@ -433,10 +440,8 @@ class LLVMType<ValueType vt> {
   assert !or(!not(vt.isVector), !not(!empty(IIT_Vecs))),
          "Invalid IIT encoding for vector type v" # vt.nElem # vt.ElementType;
 
-  list<int> Sig = !listconcat(
-    !foreach(iit, IIT_Vecs, iit.Number),
-    !if(vt.isScalable, [IIT_SCALABLE_VEC.Number], []),
-    !foreach(iit, IITs,     iit.Number));
+  list<int> Sig = IITTypeSig<IIT_Vecs, vt.isScalable,
+                      !foreach(iit, IITs, iit.Number)>.Sig;
 }
 
 class LLVMAnyType<ValueType vt, int VecKind, int ElemKind> : LLVMType<vt> {
@@ -468,6 +473,11 @@ class LLVMQualPointerType<int addrspace>
     ], [
       IIT_PTR.Number,
     ]);
+}
+
+class LLVMVectorOfPointers<IIT_Vec lanes, bit scalable,
+                           LLVMQualPointerType element> : LLVMType<OtherVT> {
+  let Sig = IITTypeSig<[lanes], scalable, element.Sig>.Sig;
 }
 
 // Dependent types: These are types that depend on another LLVMAnyType overload
@@ -865,6 +875,60 @@ class DefaultAttrsIntrinsic<list<LLVMType> ret_types,
                 : Intrinsic<ret_types, param_types,
                             intr_properties, name,
                             sd_properties, /*disable_default_attributes*/ 0> {}
+
+// A feature guard describes a set of required target features under which an
+// intrinsic is valid.
+// A feature guard is active if its Predicate evaluates to `true`.
+class FeatureGuard<string features, string name = ""> {
+  // Features is checked against subtarget features plus ImpliedFeatures.
+  // The supported feature expression allows parentheses and uses `,`
+  // for conjunction and `|` for disjunction.
+  string Features = features;
+  // Optional label used for diagnostics.
+  string Name = name;
+  // Evaluates with the subtarget named ST. If Predicate evaluates to false,
+  // this guard is ignored.
+  code Predicate = [{true}];
+  // Comma-separated features treated as available when checking this guard.
+  string ImpliedFeatures = "";
+}
+
+// A guarded variant of an intrinsic describes for which feature guards and
+// overload types the intrinsic is valid.
+//
+// * A variant must contain at least one feature guard.
+// * If a variant has an empty overload list, then the feature guard applies to
+//   all types.
+// * `[[]<LLVMType>]` can be used as overload type if the intrinsic is not
+//   overloaded.
+// * An intrinsic is valid when all active feature guards are satisfied.
+class GuardedVariant<list<FeatureGuard> guards,
+                     list<list<LLVMType>> overloads = []> {
+  list<FeatureGuard> Guards = guards;
+  list<list<LLVMType>> Overloads = overloads;
+}
+
+// A guarded intrinsic has an explicit list of allowed variants
+// that describe when the intrinsic is valid.
+class GuardedIntrinsic<list<LLVMType> ret_types,
+                       list<LLVMType> param_types = [],
+                       list<IntrinsicProperty> intr_properties = [],
+                       string name = "",
+                       list<SDNodeProperty> sd_properties = [],
+                       bit disable_default_attributes = true>
+    : Intrinsic<ret_types, param_types, intr_properties, name, sd_properties,
+                disable_default_attributes> {
+  list<GuardedVariant> GuardedVariants = [];
+}
+
+// A guarded intrinsic with default attributes enabled.
+class GuardedDefaultIntrinsic<list<LLVMType> ret_types,
+                              list<LLVMType> param_types = [],
+                              list<IntrinsicProperty> intr_properties = [],
+                              string name = "",
+                              list<SDNodeProperty> sd_properties = []>
+    : GuardedIntrinsic<ret_types, param_types, intr_properties, name,
+                       sd_properties, 0>;
 
 /// ClangBuiltin - If this intrinsic exactly corresponds to a Clang builtin,
 /// this specifies the name of the builtin. This provides automatic CBE and CFE
