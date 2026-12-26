@@ -3880,9 +3880,8 @@ declare i8 @llvm.bitreverse.i8(i8)
 define i1 @and_ne_zero_bswap_ult(i32 %x) {
 ; CHECK-LABEL: @and_ne_zero_bswap_ult(
 ; CHECK-NEXT:    [[BS:%.*]] = call i32 @llvm.bswap.i32(i32 [[X:%.*]])
-; CHECK-NEXT:    [[NZ:%.*]] = icmp ne i32 [[X]], 0
-; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[BS]], 1048577
-; CHECK-NEXT:    [[R:%.*]] = and i1 [[NZ]], [[LT]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[BS]], -1
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i32 [[TMP1]], 1048576
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %bs = call i32 @llvm.bswap.i32(i32 %x)
@@ -3895,9 +3894,8 @@ define i1 @and_ne_zero_bswap_ult(i32 %x) {
 define i1 @and_ne_zero_bswap_ult_commuted(i32 %x) {
 ; CHECK-LABEL: @and_ne_zero_bswap_ult_commuted(
 ; CHECK-NEXT:    [[BS:%.*]] = call i32 @llvm.bswap.i32(i32 [[X:%.*]])
-; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[BS]], 1048577
-; CHECK-NEXT:    [[NZ:%.*]] = icmp ne i32 [[X]], 0
-; CHECK-NEXT:    [[R:%.*]] = and i1 [[LT]], [[NZ]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[BS]], -1
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i32 [[TMP1]], 1048576
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %bs = call i32 @llvm.bswap.i32(i32 %x)
@@ -3910,9 +3908,8 @@ define i1 @and_ne_zero_bswap_ult_commuted(i32 %x) {
 define i1 @or_eq_zero_bswap_uge(i32 %x) {
 ; CHECK-LABEL: @or_eq_zero_bswap_uge(
 ; CHECK-NEXT:    [[BS:%.*]] = call i32 @llvm.bswap.i32(i32 [[X:%.*]])
-; CHECK-NEXT:    [[Z:%.*]] = icmp eq i32 [[X]], 0
-; CHECK-NEXT:    [[GE:%.*]] = icmp ugt i32 [[BS]], 1048576
-; CHECK-NEXT:    [[R:%.*]] = or i1 [[Z]], [[GE]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[BS]], -1048577
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i32 [[TMP1]], -1048576
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %bs = call i32 @llvm.bswap.i32(i32 %x)
@@ -3925,9 +3922,7 @@ define i1 @or_eq_zero_bswap_uge(i32 %x) {
 define i1 @and_ne_nonzero_bswap_ult(i32 %x) {
 ; CHECK-LABEL: @and_ne_nonzero_bswap_ult(
 ; CHECK-NEXT:    [[BS:%.*]] = call i32 @llvm.bswap.i32(i32 [[X:%.*]])
-; CHECK-NEXT:    [[NE:%.*]] = icmp ne i32 [[X]], 67108864
-; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[BS]], 5
-; CHECK-NEXT:    [[R:%.*]] = and i1 [[NE]], [[LT]]
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i32 [[BS]], 4
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %bs = call i32 @llvm.bswap.i32(i32 %x)
@@ -3940,9 +3935,8 @@ define i1 @and_ne_nonzero_bswap_ult(i32 %x) {
 define i1 @and_ne_zero_bitreverse_ult(i32 %x) {
 ; CHECK-LABEL: @and_ne_zero_bitreverse_ult(
 ; CHECK-NEXT:    [[REV:%.*]] = call i32 @llvm.bitreverse.i32(i32 [[X:%.*]])
-; CHECK-NEXT:    [[NZ:%.*]] = icmp ne i32 [[X]], 0
-; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[REV]], 100
-; CHECK-NEXT:    [[R:%.*]] = and i1 [[NZ]], [[LT]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[REV]], -1
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i32 [[TMP1]], 99
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %rev = call i32 @llvm.bitreverse.i32(i32 %x)
@@ -3955,9 +3949,7 @@ define i1 @and_ne_zero_bitreverse_ult(i32 %x) {
 define i1 @or_eq_nonzero_bitreverse_i8(i8 %x) {
 ; CHECK-LABEL: @or_eq_nonzero_bitreverse_i8(
 ; CHECK-NEXT:    [[REV:%.*]] = call i8 @llvm.bitreverse.i8(i8 [[X:%.*]])
-; CHECK-NEXT:    [[EQ:%.*]] = icmp eq i8 [[X]], 64
-; CHECK-NEXT:    [[LT:%.*]] = icmp ult i8 [[REV]], 2
-; CHECK-NEXT:    [[R:%.*]] = or i1 [[EQ]], [[LT]]
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i8 [[REV]], 3
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %rev = call i8 @llvm.bitreverse.i8(i8 %x)
@@ -3970,9 +3962,8 @@ define i1 @or_eq_nonzero_bitreverse_i8(i8 %x) {
 define i1 @logical_and_ne_zero_bswap_ult(i32 %x) {
 ; CHECK-LABEL: @logical_and_ne_zero_bswap_ult(
 ; CHECK-NEXT:    [[BS:%.*]] = call i32 @llvm.bswap.i32(i32 [[X:%.*]])
-; CHECK-NEXT:    [[NZ:%.*]] = icmp ne i32 [[X]], 0
-; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[BS]], 1048577
-; CHECK-NEXT:    [[R:%.*]] = and i1 [[NZ]], [[LT]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[BS]], -1
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i32 [[TMP1]], 1048576
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %bs = call i32 @llvm.bswap.i32(i32 %x)
@@ -3985,9 +3976,8 @@ define i1 @logical_and_ne_zero_bswap_ult(i32 %x) {
 define <4 x i1> @and_ne_zero_bswap_ult_vec(<4 x i32> %x) {
 ; CHECK-LABEL: @and_ne_zero_bswap_ult_vec(
 ; CHECK-NEXT:    [[BS:%.*]] = call <4 x i32> @llvm.bswap.v4i32(<4 x i32> [[X:%.*]])
-; CHECK-NEXT:    [[NZ:%.*]] = icmp ne <4 x i32> [[X]], zeroinitializer
-; CHECK-NEXT:    [[LT:%.*]] = icmp ult <4 x i32> [[BS]], splat (i32 1048577)
-; CHECK-NEXT:    [[R:%.*]] = and <4 x i1> [[NZ]], [[LT]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add <4 x i32> [[BS]], splat (i32 -1)
+; CHECK-NEXT:    [[R:%.*]] = icmp ult <4 x i32> [[TMP1]], splat (i32 1048576)
 ; CHECK-NEXT:    ret <4 x i1> [[R]]
 ;
   %bs = call <4 x i32> @llvm.bswap.v4i32(<4 x i32> %x)
@@ -4004,7 +3994,8 @@ define i1 @and_ne_zero_bswap_ult_multiuse(i32 %x) {
 ; CHECK-NEXT:    call void @use(i1 [[NZ]])
 ; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[BS]], 1048577
 ; CHECK-NEXT:    call void @use(i1 [[LT]])
-; CHECK-NEXT:    [[R:%.*]] = and i1 [[NZ]], [[LT]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[BS]], -1
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i32 [[TMP1]], 1048576
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %bs = call i32 @llvm.bswap.i32(i32 %x)

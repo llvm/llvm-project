@@ -1387,8 +1387,37 @@ Value *InstCombinerImpl::foldAndOrOfICmpsUsingRanges(
 
   auto &[V1, CR1] = *RC1;
   auto &[V2, CR2] = *RC2;
-  if (V1 != V2)
-    return nullptr;
+  if (V1 != V2) {
+    // Handle (X ==/!= C) &&/|| (bswap(X) pred C2) and bitreverse.
+    auto TranslateRange = [](Value *&FromV, ConstantRange &FromCR,
+                             Value *ToV) -> bool {
+      const APInt *C = FromCR.getSingleElement();
+      bool IsEq = C != nullptr;
+      if (!IsEq)
+        C = FromCR.getSingleMissingElement();
+      if (!C)
+        return false;
+
+      APInt NewC;
+      if (match(ToV, m_BSwap(m_Specific(FromV))) ||
+          match(FromV, m_BSwap(m_Specific(ToV))))
+        NewC = C->byteSwap();
+      else if (match(ToV, m_BitReverse(m_Specific(FromV))) ||
+               match(FromV, m_BitReverse(m_Specific(ToV))))
+        NewC = C->reverseBits();
+      else
+        return false;
+
+      FromV = ToV;
+      FromCR = ConstantRange(NewC);
+      if (!IsEq)
+        FromCR = FromCR.inverse();
+      return true;
+    };
+
+    if (!TranslateRange(V1, CR1, V2) && !TranslateRange(V2, CR2, V1))
+      return nullptr;
+  }
 
   // For 'and', we use the De Morgan's Laws to simplify the implementation.
   if (IsAnd) {
