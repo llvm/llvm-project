@@ -65,6 +65,8 @@ public:
                                     raw_ostream &OS);
   void EmitIntrinsicToScalarizableTable(const CodeGenIntrinsicTable &Ints,
                                         raw_ostream &OS);
+  void EmitIntrinsicToVectorizableTable(const CodeGenIntrinsicTable &Ints,
+                                        raw_ostream &OS);
   void EmitIntrinsicToPrettyPrintTable(const CodeGenIntrinsicTable &Ints,
                                        raw_ostream &OS);
   void EmitIntrinsicBitTable(
@@ -125,6 +127,9 @@ void IntrinsicEmitter::run(raw_ostream &OS, bool Enums) {
 
     // Emit the intrinsic ID -> trivially scalarizable table.
     EmitIntrinsicToScalarizableTable(Ints, OS);
+
+    // Emit the intrinsic ID -> trivially vectorizable table.
+    EmitIntrinsicToVectorizableTable(Ints, OS);
 
     // Emit the intrinsic declaration generator.
     EmitGenerator(Ints, OS);
@@ -371,6 +376,14 @@ void IntrinsicEmitter::EmitIntrinsicToScalarizableTable(
       Ints, OS, "GET_INTRINSIC_SCALARIZABLE_TABLE", "STable",
       "Intrinsic ID to trivially scalarizable bitset.",
       [](const CodeGenIntrinsic &Int) { return Int.isTriviallyScalarizable; });
+}
+
+void IntrinsicEmitter::EmitIntrinsicToVectorizableTable(
+    const CodeGenIntrinsicTable &Ints, raw_ostream &OS) {
+  EmitIntrinsicBitTable(
+      Ints, OS, "GET_INTRINSIC_VECTORIZABLE_TABLE", "VTable",
+      "Intrinsic ID to trivially vectorizable bitset.",
+      [](const CodeGenIntrinsic &Int) { return Int.isTriviallyVectorizable; });
 }
 
 using TypeSigTy = SmallVector<unsigned char>;
