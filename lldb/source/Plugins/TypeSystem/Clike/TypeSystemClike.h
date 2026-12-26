@@ -11,6 +11,11 @@
 
 #include "lldb/Symbol/CompilerType.h"
 #include "lldb/Symbol/TypeSystem.h"
+#include "llvm/TargetParser/Triple.h"
+
+#include "Context.h"
+
+#include <memory>
 
 namespace lldb_private {
 
@@ -20,8 +25,26 @@ class TypeSystemClike : public TypeSystem {
   static char ID;
 
 public:
-  TypeSystemClike();
+  TypeSystemClike(clike::LanguageOpts opts);
   ~TypeSystemClike() override;
+
+  /// The type system for \p triple.
+  ///
+  /// Returns an error if language options cannot be derived for that target.
+  static llvm::Expected<lldb::TypeSystemSP> Create(llvm::Triple triple);
+
+  /// Wrap one of our own Type nodes into a CompilerType owned by this system.
+  CompilerType GetCompilerType(clike::Type *type);
+
+  /// Recover the Type node backing a CompilerType created by this system.
+  static clike::Type *GetClikeType(lldb::opaque_compiler_type_t type) {
+    return static_cast<clike::Type *>(type);
+  }
+
+  /// The target triple this type system was created for.
+  const llvm::Triple &GetTriple() const {
+    return m_context.GetLanguageOpts().GetTriple();
+  }
 
   // PluginInterface
   static void Initialize();
@@ -197,6 +220,9 @@ public:
   CompilerType GetNonReferenceType(lldb::opaque_compiler_type_t type) override;
   bool IsReferenceType(lldb::opaque_compiler_type_t type,
                        CompilerType *pointee_type, bool *is_rvalue) override;
+
+private:
+  clike::Context m_context;
 };
 
 } // namespace lldb_private
