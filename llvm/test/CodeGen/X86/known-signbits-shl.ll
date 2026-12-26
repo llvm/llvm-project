@@ -157,3 +157,22 @@ define void @computeNumSignBits_shl_zext_vec_3(<2 x i8> %x, ptr %p) nounwind {
   store volatile <2 x i16> %tmp1, ptr %p
   ret void
 }
+
+; The shift amount %a is poison (an exact shift of an odd value by a non-zero
+; amount), so its known bits conflict. Don't assert on the empty range of shift
+; amounts that this gives.
+define <2 x i128> @computeNumSignBits_shl_poison_amount(<2 x i128> %x, <2 x i128> %y) nounwind {
+; X64-LABEL: computeNumSignBits_shl_poison_amount:
+; X64:       # %bb.0:
+; X64-NEXT:    movq %rdi, %rax
+; X64-NEXT:    xorps %xmm0, %xmm0
+; X64-NEXT:    movaps %xmm0, 16(%rdi)
+; X64-NEXT:    movaps %xmm0, (%rdi)
+; X64-NEXT:    retq
+  %m = and <2 x i128> %x, splat (i128 62)
+  %o = or <2 x i128> %m, splat (i128 170141183460469231731687303715884105729)
+  %a = lshr exact <2 x i128> %o, <i128 1, i128 2>
+  %s = shl <2 x i128> %y, %a
+  %r = ashr <2 x i128> %s, splat (i128 1)
+  ret <2 x i128> %r
+}
