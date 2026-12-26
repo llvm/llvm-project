@@ -1,3 +1,5 @@
+// RUN: %clang_cc1 -fsyntax-only -verify -std=gnu89 -Wno-unused %s
+// RUN: %clang_cc1 -fsyntax-only -verify -std=c99 -Wno-unused %s
 // RUN: %clang_cc1 -fsyntax-only -verify -std=c11 -Wno-unused %s
 
 int f(int, int);
@@ -5,6 +7,10 @@ int f(int, int);
 typedef struct A {
   int x, y;
 } A;
+
+typedef struct B {
+  A p, q;
+} B;
 
 void test(void) {
   int a;
@@ -37,8 +43,15 @@ void test(void) {
   a = ++a; // expected-warning {{multiple unsequenced modifications}}
   a += ++a; // expected-warning {{unsequenced modification and access}}
 
-  A agg1 = { a++, a++ }; // expected-warning {{multiple unsequenced modifications}}
+  A agg1 = { a++, a++ }; // ok (C11 6.7.9p23)
   A agg2 = { a++ + a, a++ }; // expected-warning {{unsequenced modification and access}}
+  A agg3 = { .x = a++, .y = a++ }; // ok
+  A agg4 = { .x = a++, .x = a }; // expected-warning {{initializer overrides prior initialization of this subobject}}
+                                 // expected-note@-1 {{previous initialization with side effects is here (side effects will not occur at run time)}}
+  B agg5 = { { a++ }, { a++ } }; // ok
+  B agg6 = { { a++, a++ }, { a++ + a } }; // expected-warning {{unsequenced modification and access}}
+  agg1 = (A){ a++, a++ }; // ok
+  (A){ a++, 0 }.x + a; // expected-warning {{unsequenced modification and access}}
 
   (xs[2] && (a = 0)) + a; // expected-warning {{unsequenced modification and access to 'a'}}
   (0 && (a = 0)) + a; // ok
