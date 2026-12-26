@@ -13,8 +13,8 @@
 
 #ifdef LIBC_TYPES_HAS_FLOAT16
 
-#include "src/__support/FPUtil/NearestIntegerOperations.h"
 #include "src/__support/FPUtil/cast.h"
+#include "src/__support/FPUtil/nearest_integer_operations.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/properties/cpu_features.h"
 
