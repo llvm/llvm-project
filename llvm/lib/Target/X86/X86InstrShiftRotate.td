@@ -254,6 +254,16 @@ foreach m = ["shl", "shr", "sar", "rol", "ror", "rcl", "rcr"] in
 foreach m = ["shl", "shr", "sar", "rol", "ror"] in
   defm !toupper(m) : ShiftRotateBy1NDAliases<m, "_NF_ND">;
 
+// Shift by one and expose the shifted-out bit in CF.
+let Predicates = [NoNDD] in {
+  def : Pat<(X86shr1_flag GR32:$src), (SHR32r1 GR32:$src)>;
+  def : Pat<(X86shr1_flag GR64:$src), (SHR64r1 GR64:$src)>;
+}
+let Predicates = [HasNDD] in {
+  def : Pat<(X86shr1_flag GR32:$src), (SHR32r1_ND GR32:$src)>;
+  def : Pat<(X86shr1_flag GR64:$src), (SHR64r1_ND GR64:$src)>;
+}
+
 // Use the opposite rotate if allows us to use the rotate by 1 instruction.
 let Predicates = [NoNDD] in {
   def : Pat<(rotl GR8:$src1,  (i8 7)),  (ROR8r1  GR8:$src1)>;
