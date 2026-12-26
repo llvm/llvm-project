@@ -1086,24 +1086,15 @@ unsigned ASTSelectorLookupTrait::ComputeHash(Selector Sel) {
 LocalDeclID LocalDeclID::get(ASTReader &Reader, ModuleFile &MF, DeclID Value) {
   LocalDeclID ID(Value);
 #ifndef NDEBUG
-  if (!MF.ModuleOffsetMap.empty())
-    Reader.ReadModuleOffsetMap(MF);
+  ModuleFile &OwningModuleFile =
+      Reader.getModuleFileByIndex(MF, ID.getModuleFileIndex());
 
-  unsigned ModuleFileIndex = ID.getModuleFileIndex();
-  unsigned LocalDeclID = ID.getLocalDeclIndex();
+  unsigned LocalNumDecls = OwningModuleFile.LocalNumDecls;
 
-  assert(ModuleFileIndex <= MF.TransitiveImports.size());
-
-  ModuleFile *OwningModuleFile =
-      ModuleFileIndex == 0 ? &MF : MF.TransitiveImports[ModuleFileIndex - 1];
-  assert(OwningModuleFile);
-
-  unsigned LocalNumDecls = OwningModuleFile->LocalNumDecls;
-
-  if (!ModuleFileIndex)
+  if (!ID.getModuleFileIndex())
     LocalNumDecls += NUM_PREDEF_DECL_IDS;
 
-  assert(LocalDeclID < LocalNumDecls);
+  assert(ID.getLocalDeclIndex() < LocalNumDecls);
 #endif
   (void)Reader;
   (void)MF;
@@ -2363,14 +2354,9 @@ MacroInfo *ASTReader::ReadMacroRecord(ModuleFile &F, uint64_t Offset) {
 PreprocessedEntityID
 ASTReader::getGlobalPreprocessedEntityID(ModuleFile &M,
                                          PreprocessedEntityID LocalID) const {
-  if (!M.ModuleOffsetMap.empty())
-    ReadModuleOffsetMap(M);
-
   unsigned ModuleFileIndex = LocalID >> 32;
   LocalID &= llvm::maskTrailingOnes<PreprocessedEntityID>(32);
-  ModuleFile *MF =
-      ModuleFileIndex ? M.TransitiveImports[ModuleFileIndex - 1] : &M;
-  assert(MF && "malformed identifier ID encoding?");
+  ModuleFile *MF = &getModuleFileByIndex(M, ModuleFileIndex);
 
   if (!ModuleFileIndex) {
     assert(LocalID >= NUM_PREDEF_PP_ENTITY_IDS);
@@ -4355,7 +4341,8 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
     }
 
     case MODULE_OFFSET_MAP:
-      F.ModuleOffsetMap = Blob;
+      if (llvm::Error Err = ReadModuleOffsetMap(F, Blob))
+        return Err;
       break;
 
     case SOURCE_MANAGER_LINE_TABLE:
@@ -4780,13 +4767,10 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
   }
 }
 
-void ASTReader::ReadModuleOffsetMap(ModuleFile &F) const {
-  assert(!F.ModuleOffsetMap.empty() && "no module offset map to read");
-
+llvm::Error ASTReader::ReadModuleOffsetMap(ModuleFile &F, StringRef Blob) {
   // Additional remapping information.
-  const unsigned char *Data = (const unsigned char*)F.ModuleOffsetMap.data();
-  const unsigned char *DataEnd = Data + F.ModuleOffsetMap.size();
-  F.ModuleOffsetMap = StringRef();
+  const unsigned char *Data = (const unsigned char *)Blob.data();
+  const unsigned char *DataEnd = Data + Blob.size();
 
   using RemapBuilder = ContinuousRangeMap<uint32_t, int, 2>::Builder;
   RemapBuilder SubmoduleRemap(F.SubmoduleRemap);
@@ -4813,10 +4797,9 @@ void ASTReader::ReadModuleOffsetMap(ModuleFile &F) const {
     if (!OM)
       OM = ModuleMgr.lookupByFileName(ModuleFileName::makeInMemory(Name));
     if (!OM) {
-      std::string Msg = "refers to unknown module, cannot find ";
-      Msg.append(std::string(Name));
-      Error(Msg);
-      return;
+      Diag(diag::err_module_file_offset_map_module_not_loaded)
+          << F.FileName << Name;
+      return llvm::make_error<AlreadyReportedDiagnosticError>();
     }
 
     ImportedModuleVector.push_back(OM);
@@ -4837,6 +4820,7 @@ void ASTReader::ReadModuleOffsetMap(ModuleFile &F) const {
     mapOffset(SubmoduleIDOffset, OM->BaseSubmoduleID, SubmoduleRemap);
     mapOffset(SelectorIDOffset, OM->BaseSelectorID, SelectorRemap);
   }
+  return llvm::Error::success();
 }
 
 ASTReader::ASTReadResult
@@ -8481,17 +8465,13 @@ serialization::TypeID ASTReader::getGlobalTypeID(ModuleFile &F,
   if (isPredefinedType(LocalID))
     return LocalID;
 
-  if (!F.ModuleOffsetMap.empty())
-    ReadModuleOffsetMap(F);
-
   unsigned ModuleFileIndex = getModuleFileIndexForTypeID(LocalID);
   LocalID &= llvm::maskTrailingOnes<TypeID>(32);
 
   if (ModuleFileIndex == 0)
     LocalID -= NUM_PREDEF_TYPE_IDS << Qualifiers::FastWidth;
 
-  ModuleFile &MF =
-      ModuleFileIndex ? *F.TransitiveImports[ModuleFileIndex - 1] : F;
+  ModuleFile &MF = getModuleFileByIndex(F, ModuleFileIndex);
   ModuleFileIndex = MF.Index + 1;
   return ((uint64_t)ModuleFileIndex << 32) | LocalID;
 }
@@ -8702,18 +8682,12 @@ GlobalDeclID ASTReader::getGlobalDeclID(ModuleFile &F,
   unsigned OwningModuleFileIndex = LocalID.getModuleFileIndex();
   DeclID ID = LocalID.getLocalDeclIndex();
 
-  if (!F.ModuleOffsetMap.empty())
-    ReadModuleOffsetMap(F);
-
-  ModuleFile *OwningModuleFile =
-      OwningModuleFileIndex == 0
-          ? &F
-          : F.TransitiveImports[OwningModuleFileIndex - 1];
+  ModuleFile &OwningModuleFile = getModuleFileByIndex(F, OwningModuleFileIndex);
 
   if (OwningModuleFileIndex == 0)
     ID -= NUM_PREDEF_DECL_IDS;
 
-  uint64_t NewModuleFileIndex = OwningModuleFile->Index + 1;
+  uint64_t NewModuleFileIndex = OwningModuleFile.Index + 1;
   return GlobalDeclID(NewModuleFileIndex, ID);
 }
 
@@ -8940,9 +8914,6 @@ LocalDeclID ASTReader::mapGlobalIDToModuleFileGlobalID(ModuleFile &M,
                                                        GlobalDeclID GlobalID) {
   if (GlobalID < NUM_PREDEF_DECL_IDS)
     return LocalDeclID::get(*this, M, GlobalID.getRawValue());
-
-  if (!M.ModuleOffsetMap.empty())
-    ReadModuleOffsetMap(M);
 
   ModuleFile *Owner = getOwningModuleFile(GlobalID);
   DeclID ID = GlobalID.getLocalDeclIndex();
@@ -10282,14 +10253,9 @@ IdentifierID ASTReader::getGlobalIdentifierID(ModuleFile &M, uint64_t LocalID) {
   if (LocalID < NUM_PREDEF_IDENT_IDS)
     return LocalID;
 
-  if (!M.ModuleOffsetMap.empty())
-    ReadModuleOffsetMap(M);
-
   unsigned ModuleFileIndex = LocalID >> 32;
   LocalID &= llvm::maskTrailingOnes<IdentifierID>(32);
-  ModuleFile *MF =
-      ModuleFileIndex ? M.TransitiveImports[ModuleFileIndex - 1] : &M;
-  assert(MF && "malformed identifier ID encoding?");
+  ModuleFile *MF = &getModuleFileByIndex(M, ModuleFileIndex);
 
   if (!ModuleFileIndex)
     LocalID -= NUM_PREDEF_IDENT_IDS;
@@ -10340,14 +10306,9 @@ MacroID ASTReader::getGlobalMacroID(ModuleFile &M, MacroID LocalID) {
   if (LocalID < NUM_PREDEF_MACRO_IDS)
     return LocalID;
 
-  if (!M.ModuleOffsetMap.empty())
-    ReadModuleOffsetMap(M);
-
   unsigned ModuleFileIndex = LocalID >> 32;
   LocalID &= llvm::maskTrailingOnes<MacroID>(32);
-  ModuleFile *MF =
-      ModuleFileIndex ? M.TransitiveImports[ModuleFileIndex - 1] : &M;
-  assert(MF && "malformed identifier ID encoding?");
+  ModuleFile *MF = &getModuleFileByIndex(M, ModuleFileIndex);
 
   if (!ModuleFileIndex) {
     assert(LocalID >= NUM_PREDEF_MACRO_IDS);
@@ -10361,9 +10322,6 @@ serialization::SubmoduleID
 ASTReader::getGlobalSubmoduleID(ModuleFile &M, unsigned LocalID) const {
   if (LocalID < NUM_PREDEF_SUBMODULE_IDS)
     return LocalID;
-
-  if (!M.ModuleOffsetMap.empty())
-    ReadModuleOffsetMap(M);
 
   ContinuousRangeMap<uint32_t, int, 2>::iterator I
     = M.SubmoduleRemap.find(LocalID - NUM_PREDEF_SUBMODULE_IDS);
@@ -10490,9 +10448,6 @@ serialization::SelectorID
 ASTReader::getGlobalSelectorID(ModuleFile &M, unsigned LocalID) const {
   if (LocalID < NUM_PREDEF_SELECTOR_IDS)
     return LocalID;
-
-  if (!M.ModuleOffsetMap.empty())
-    ReadModuleOffsetMap(M);
 
   ContinuousRangeMap<uint32_t, int, 2>::iterator I
     = M.SelectorRemap.find(LocalID - NUM_PREDEF_SELECTOR_IDS);
@@ -11068,8 +11023,6 @@ void ASTReader::finishPendingActions() {
             return;
           PendingMacroInfo Saved = Info;
           Info.M = nullptr;
-          if (!Saved.M->ModuleOffsetMap.empty())
-            ReadModuleOffsetMap(*Saved.M);
           for (ModuleFile *Dep : Saved.M->TransitiveImports) {
             auto It = PendingByMod.find(Dep);
             if (It != PendingByMod.end() && It->second->M)

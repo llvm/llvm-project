@@ -21,6 +21,7 @@
 #include "llvm/ADT/SmallString.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/Process.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -615,6 +616,110 @@ TEST_F(ModuleCacheTest, TwoFrameworkCopiesInOneBuildSession) {
         [&](const auto &E) { return StringRef(E.second).contains(Substr); });
   };
   EXPECT_TRUE(HasError("module 'Base' is defined in both"));
+  EXPECT_FALSE(HasError("which is not loaded"));
+}
+
+// Check that when a module's offset map refers to a module that isn't loaded,
+// reading the module fails instead of continuing with an incomplete list of
+// transitive imports, which used to crash while translating its IDs. Here, both
+// module files for Base are new in the same read, so the control-block conflict
+// check can't catch it: neither is associated with the module Base yet. The
+// conflict is only found in the AST block, after which nothing is removed. Q2
+// then stays loaded without its module being associated with it.
+TEST_F(ModuleCacheTest, ConflictingModuleFilesNewInTheSameRead) {
+  addFile("src/module.modulemap", R"(
+    module Base { header "Base.h" export * }
+    module Q1 { header "Q1.h" export * }
+    module Q2 { header "Q2.h" export * }
+    module P { header "P.h" export * }
+    module R { header "R.h" export * }
+  )");
+  addFile("src/Base.h", "int base_fn(int);\n");
+  addFile("src/Q1.h", "#include \"Base.h\"\nint q1_fn(int);\n");
+  addFile("src/Q2.h", "#include \"Base.h\"\nint q2_fn(int);\n");
+  addFile("src/P.h", "#include \"Q1.h\"\n#include \"Q2.h\"\nint p_fn(int);\n");
+  addFile("src/R.h", "#include \"Q2.h\"\nint r_fn(int);\n");
+  addFile("tu.m", "");
+  auto Path = [&](StringRef Rel) {
+    SmallString<256> P(TestDir);
+    sys::path::append(P, Rel);
+    return std::string(P);
+  };
+  ASSERT_FALSE(sys::fs::create_directories(Path("B1")));
+  ASSERT_FALSE(sys::fs::create_directories(Path("B2")));
+
+  DiagnosticOptions DiagOpts;
+  auto RunCC1 = [&](std::vector<std::string> Args, FrontendAction &Action,
+                    DiagnosticConsumer *Consumer = nullptr) {
+    IntrusiveRefCntPtr<DiagnosticsEngine> Diags =
+        CompilerInstance::createDiagnostics(*vfs::getRealFileSystem(), DiagOpts,
+                                            Consumer,
+                                            /*ShouldOwnClient=*/!Consumer);
+    if (Consumer)
+      Diags->setFatalsAsError(true);
+    Args.insert(Args.begin(),
+                {"-fmodules", "-fno-implicit-modules", "-x", "objective-c"});
+    std::vector<const char *> CArgs;
+    for (const std::string &A : Args)
+      CArgs.push_back(A.c_str());
+    auto Invocation = std::make_shared<CompilerInvocation>();
+    EXPECT_TRUE(CompilerInvocation::CreateFromArgs(*Invocation, CArgs, *Diags));
+    CompilerInstance Instance(std::move(Invocation));
+    Instance.setDiagnostics(Diags);
+    Instance.createVirtualFileSystem(vfs::getRealFileSystem());
+    Instance.ExecuteAction(Action);
+    return Diags->hasErrorOccurred();
+  };
+  auto EmitModule = [&](StringRef Name, StringRef Out,
+                        std::vector<std::string> Extra = {}) {
+    Extra.insert(Extra.end(), {"-emit-module", "-fmodule-name=" + Name.str(),
+                               Path("src/module.modulemap"), "-o", Path(Out)});
+    GenerateModuleFromModuleMapAction Action;
+    return RunCC1(Extra, Action);
+  };
+
+  ASSERT_FALSE(EmitModule("Base", "B1/Base.pcm"));
+  // Q2 and P are built while B2/Base.pcm is the same file as B1/Base.pcm.
+  ASSERT_FALSE(sys::fs::create_link(Path("B1/Base.pcm"), Path("B2/Base.pcm")));
+  ASSERT_FALSE(
+      EmitModule("Q1", "Q1.pcm", {"-fmodule-file=" + Path("B1/Base.pcm")}));
+  ASSERT_FALSE(
+      EmitModule("Q2", "Q2.pcm", {"-fmodule-file=" + Path("B2/Base.pcm")}));
+  ASSERT_FALSE(EmitModule(
+      "P", "P.pcm",
+      {"-fmodule-file=" + Path("Q1.pcm"), "-fmodule-file=" + Path("Q2.pcm")}));
+  // Then it becomes a copy, with the same contents and modification time.
+  ASSERT_FALSE(sys::fs::remove(Path("B2/Base.pcm")));
+  ASSERT_FALSE(sys::fs::copy_file(Path("B1/Base.pcm"), Path("B2/Base.pcm")));
+  {
+    sys::fs::file_status Status;
+    ASSERT_FALSE(sys::fs::status(Path("B1/Base.pcm"), Status));
+    int FD;
+    ASSERT_FALSE(sys::fs::openFileForWrite(
+        Path("B2/Base.pcm"), FD, sys::fs::CD_OpenExisting, sys::fs::OF_Append));
+    ASSERT_FALSE(sys::fs::setLastAccessAndModificationTime(
+        FD, Status.getLastModificationTime()));
+    sys::Process::SafelyCloseFileDescriptor(FD);
+  }
+  ASSERT_FALSE(EmitModule("R", "R.pcm", {"-fmodule-file=" + Path("Q2.pcm")}));
+
+  // Reading P fails in Base's AST block, which leaves Q2 loaded. Reading R
+  // then fails because its offset map refers to Q2.
+  TextDiagnosticBuffer Errors;
+  StringRef ModuleNames[] = {"P", "R"};
+  LoadModulesAction Action(ModuleNames);
+  RunCC1({"-fsyntax-only", "-fmodule-file=P=" + Path("P.pcm"),
+          "-fmodule-file=R=" + Path("R.pcm"), Path("tu.m")},
+         Action, &Errors);
+
+  EXPECT_EQ(Action.Loaded, (SmallVector<bool>{false, false}));
+  auto HasError = [&](StringRef Substr) {
+    return llvm::any_of(
+        llvm::make_range(Errors.err_begin(), Errors.err_end()),
+        [&](const auto &E) { return StringRef(E.second).contains(Substr); });
+  };
+  EXPECT_TRUE(HasError("module 'Base' is defined in both"));
+  EXPECT_TRUE(HasError("was built against module 'Q2', which is not loaded"));
 }
 
 } // anonymous namespace
