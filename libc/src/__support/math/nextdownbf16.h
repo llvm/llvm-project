@@ -9,8 +9,8 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_NEXTDOWNBF16_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_NEXTDOWNBF16_H
 
-#include "src/__support/FPUtil/ManipulationFunctions.h"
 #include "src/__support/FPUtil/bfloat16.h"
+#include "src/__support/FPUtil/manipulation_functions.h"
 #include "src/__support/macros/config.h"
 
 namespace LIBC_NAMESPACE_DECL {

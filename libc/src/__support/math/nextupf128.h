@@ -13,7 +13,7 @@
 
 #ifdef LIBC_TYPES_HAS_NATIVE_FLOAT128
 
-#include "src/__support/FPUtil/ManipulationFunctions.h"
+#include "src/__support/FPUtil/manipulation_functions.h"
 #include "src/__support/macros/config.h"
 
 namespace LIBC_NAMESPACE_DECL {

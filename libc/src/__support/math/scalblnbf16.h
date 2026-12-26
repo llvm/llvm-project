@@ -10,8 +10,8 @@
 #define LLVM_LIBC_SRC___SUPPORT_MATH_SCALBLNBF16_H
 
 #include "hdr/float_macros.h"
-#include "src/__support/FPUtil/ManipulationFunctions.h"
 #include "src/__support/FPUtil/bfloat16.h"
+#include "src/__support/FPUtil/manipulation_functions.h"
 #include "src/__support/macros/config.h"
 
 #if FLT_RADIX != 2

@@ -6,8 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_MANIPULATIONFUNCTIONS_H
-#define LLVM_LIBC_SRC___SUPPORT_FPUTIL_MANIPULATIONFUNCTIONS_H
+#ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_MANIPULATION_FUNCTIONS_H
+#define LLVM_LIBC_SRC___SUPPORT_FPUTIL_MANIPULATION_FUNCTIONS_H
 
 #include "hdr/errno_macros.h"
 #include "hdr/fenv_macros.h"
@@ -261,4 +261,4 @@ LIBC_INLINE constexpr T nextupdown(T x) {
 #include "src/__support/FPUtil/x86_64/NextUpDownLongDouble.h"
 #endif // LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
 
-#endif // LLVM_LIBC_SRC___SUPPORT_FPUTIL_MANIPULATIONFUNCTIONS_H
+#endif // LLVM_LIBC_SRC___SUPPORT_FPUTIL_MANIPULATION_FUNCTIONS_H
