@@ -251,6 +251,62 @@ define void @test_store_i16_uptr(ptr addrspace(271) %p, i16 %v) {
   ret void
 }
 
+define i32 @test_atomic_load_sptr(ptr addrspace(270) %p) {
+; CHECK-LABEL: test_atomic_load_sptr:
+; CHECK:       sxtw x[[REG:[0-9]+]], w0
+; CHECK-NEXT:  ldar w0, [x[[REG]]]
+; CHECK-NEXT:  ret
+  %v = load atomic i32, ptr addrspace(270) %p seq_cst, align 4
+  ret i32 %v
+}
+
+define void @test_atomic_store_sptr(ptr addrspace(270) %p, i32 %v) {
+; CHECK-LABEL: test_atomic_store_sptr:
+; CHECK:       sxtw x[[REG:[0-9]+]], w0
+; CHECK-NEXT:  stlr w1, [x[[REG]]]
+; CHECK-NEXT:  dmb ish
+; CHECK-NEXT:  ret
+  store atomic i32 %v, ptr addrspace(270) %p seq_cst, align 4
+  ret void
+}
+
+define i32 @test_atomic_load_uptr(ptr addrspace(271) %p) {
+; CHECK-LABEL: test_atomic_load_uptr:
+; CHECK:       mov w[[REG:[0-9]+]], w0
+; CHECK-NEXT:  ldar w0, [x[[REG]]]
+; CHECK-NEXT:  ret
+  %v = load atomic i32, ptr addrspace(271) %p seq_cst, align 4
+  ret i32 %v
+}
+
+define void @test_atomic_store_uptr(ptr addrspace(271) %p, i32 %v) {
+; CHECK-LABEL: test_atomic_store_uptr:
+; CHECK:       mov w[[REG:[0-9]+]], w0
+; CHECK-NEXT:  stlr w1, [x[[REG]]]
+; CHECK-NEXT:  dmb ish
+; CHECK-NEXT:  ret
+  store atomic i32 %v, ptr addrspace(271) %p seq_cst, align 4
+  ret void
+}
+
+define i32 @test_atomic_load_monotonic_sptr(ptr addrspace(270) %p) {
+; CHECK-LABEL: test_atomic_load_monotonic_sptr:
+; CHECK:       sxtw x[[REG:[0-9]+]], w0
+; CHECK-NEXT:  ldr w0, [x[[REG]]]
+; CHECK-NEXT:  ret
+  %v = load atomic i32, ptr addrspace(270) %p monotonic, align 4
+  ret i32 %v
+}
+
+define void @test_atomic_store_monotonic_sptr(ptr addrspace(270) %p, i32 %v) {
+; CHECK-LABEL: test_atomic_store_monotonic_sptr:
+; CHECK:       sxtw x[[REG:[0-9]+]], w0
+; CHECK-NEXT:  str w1, [x[[REG]]]
+; CHECK-NEXT:  ret
+  store atomic i32 %v, ptr addrspace(270) %p monotonic, align 4
+  ret void
+}
+
 define void @test_copy6_uptr(ptr addrspace(271) %dst, ptr %src) {
 ; CHECK-LABEL: test_copy6_uptr:
 ; CHECK:       str w{{[0-9]+}}, [x{{[0-9]+}}]
