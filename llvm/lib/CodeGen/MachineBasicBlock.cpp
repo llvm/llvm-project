@@ -312,6 +312,18 @@ bool MachineBasicBlock::mayHaveInlineAsmBr() const {
   return false;
 }
 
+bool MachineBasicBlock::hasInlineAsmBrTo(const MachineBasicBlock *Succ) const {
+  if (!Succ->isInlineAsmBrIndirectTarget())
+    return false;
+
+  return any_of(instrs(), [Succ](const MachineInstr &MI) {
+    return MI.getOpcode() == TargetOpcode::INLINEASM_BR &&
+           any_of(MI.operands(), [Succ](const MachineOperand &MO) {
+             return MO.isMBB() && MO.getMBB() == Succ;
+           });
+  });
+}
+
 bool MachineBasicBlock::isLegalToHoistInto() const {
   if (isReturnBlock() || hasEHPadSuccessor() || mayHaveInlineAsmBr())
     return false;
