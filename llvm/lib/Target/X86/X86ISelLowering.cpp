@@ -52244,8 +52244,8 @@ static SDValue combineInt64DivRemViaFPRefine(SDNode *N, bool IsSigned,
     // EFLAGS, which stops MachineLICM hoisting the divide out of the loop. The
     // b >= 2^63 -> 1 substitution isn't needed here: those lanes divide 0 or 1
     // by 1, and with r <= 2^-63 the final correction gets them right.
-    // fabs(sitofp(b)) equals uitofp(|b|) since rounding to nearest is symmetric,
-    // so no integer abs is needed either.
+    // fabs(sitofp(b)) equals uitofp(|b|) since rounding to nearest is
+    // symmetric, so no integer abs is needed either.
     SDValue FB =
         IsSigned ? DAG.getNode(ISD::FABS, DL, MVT::f64,
                                DAG.getNode(ISD::SINT_TO_FP, DL, MVT::f64, SclB))
