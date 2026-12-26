@@ -1,8 +1,15 @@
 ; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_INTEL_function_pointers %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_INTEL_function_pointers %s -o - -filetype=obj | spirv-val %}
+; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-amd-amdhsa %s -o - | FileCheck %s --check-prefixes=CHECK,UNTYPED
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa %s -o - -filetype=obj | spirv-val %}
+; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-amd-amdhsa --spirv-ext=-SPV_KHR_untyped_pointers %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-ext=-SPV_KHR_untyped_pointers %s -o - -filetype=obj | spirv-val %}
 
-; Function pointers in constant composites take the type of the member.
+; Function pointers in global initializers and constant composites take the type
+; of the variable or member.
 
+; CHECK-DAG: OpName %[[#G:]] "g"
+; CHECK-DAG: OpName %[[#S:]] "s"
 ; CHECK-DAG: OpName %[[#D:]] "d"
 ; CHECK-DAG: %[[#Int:]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[#FnTy:]] = OpTypeFunction %[[#]]{{$}}
@@ -18,22 +25,27 @@
 ; CHECK-DAG: %[[#CodeTy:]] = OpTypeStruct %[[#CodeCFnPtrTy]] %[[#Int]]
 ; CHECK-DAG: %[[#APfn:]] = OpConstantFunctionPointerINTEL %[[#CodeFnPtrTy]] %[[#]]
 ; CHECK-DAG: %[[#BPfn:]] = OpConstantFunctionPointerINTEL %[[#CodeFnPtrTy]] %[[#]]
-; CHECK-DAG: %[[#ACast:]] = OpSpecConstantOp %[[#GenFnPtrTy]] Bitcast %[[#APfn]]
-; CHECK-DAG: %[[#BCast:]] = OpSpecConstantOp %[[#GenFnPtrTy]] Bitcast %[[#BPfn]]
-; CHECK-DAG: %[[#]] = OpSpecConstantComposite %[[#StructTy]] %[[#ACast]] %[[#BCast]]
+; CHECK-DAG: %[[#ACast:]] = OpSpecConstantOp %[[#GenFnPtrTy]] PtrCastToGeneric %[[#APfn]]
+; CHECK-DAG: %[[#BCast:]] = OpSpecConstantOp %[[#GenFnPtrTy]] PtrCastToGeneric %[[#BPfn]]
+; CHECK-DAG: %[[#SInit:]] = OpSpecConstantComposite %[[#StructTy]] %[[#ACast]] %[[#BCast]]
 ; CHECK-DAG: %[[#]] = OpSpecConstantComposite %[[#ArrTy]] %[[#BCast]] %[[#ACast]]
 ; CHECK-DAG: %[[#CPfn:]] = OpConstantFunctionPointerINTEL %[[#]] %[[#]]
-; CHECK-DAG: %[[#CCast:]] = OpSpecConstantOp %[[#GenCFnPtrTy]] Bitcast %[[#CPfn]]
-; CHECK-DAG: %[[#ACCast:]] = OpSpecConstantOp %[[#GenCFnPtrTy]] Bitcast %[[#APfn]]
+; CHECK-DAG: %[[#CCast:]] = OpSpecConstantOp %[[#GenCFnPtrTy]] PtrCastToGeneric %[[#CPfn]]
+; CHECK-DAG: %[[#ACCast:]] = OpSpecConstantOp %[[#GenCFnPtrTy]] Bitcast %[[#ACast]]
 ; CHECK-DAG: %[[#]] = OpSpecConstantComposite %[[#CArrTy]] %[[#CCast]] %[[#ACCast]]
 ; CHECK-DAG: %[[#]] = OpSpecConstantComposite %[[#MixTy]] %[[#]] %[[#ACast]]
 ; CHECK-DAG: %[[#DPfn:]] = OpConstantFunctionPointerINTEL %[[#CodeCFnPtrTy]] %[[#D]]
 ; CHECK-DAG: %[[#]] = OpSpecConstantComposite %[[#CodeTy]] %[[#DPfn]] %[[#]]
 
+; UNTYPED-DAG: %[[#G]] = OpUntypedVariableKHR %[[#]] CrossWorkgroup %[[#GenFnPtrTy]] %[[#ACast]]
+; UNTYPED-DAG: %[[#S]] = OpUntypedVariableKHR %[[#]] CrossWorkgroup %[[#StructTy]] %[[#SInit]]
+; TYPED-DAG: %[[#G]] = OpVariable %[[#]] CrossWorkgroup %[[#ACast]]
+
 %struct.F = type { ptr addrspace(4), ptr addrspace(4) }
 %struct.Mix = type { i32, ptr addrspace(4) }
 %struct.Code = type { ptr addrspace(9), i32 }
 
+@g = addrspace(1) global ptr addrspace(4) @a
 @s = addrspace(1) global %struct.F { ptr addrspace(4) @a, ptr addrspace(4) @b }
 @arr = addrspace(1) global [2 x ptr addrspace(4)] [ptr addrspace(4) @b, ptr addrspace(4) @a]
 @arr2 = addrspace(1) global [2 x ptr addrspace(4)] [ptr addrspace(4) @c, ptr addrspace(4) @a]

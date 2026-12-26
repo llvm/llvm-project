@@ -526,6 +526,8 @@ private:
   Register bitcastConstPtrToI8(MachineInstr &I, Register Src) const;
   MachineInstrBuilder buildConstGenericPtr(MachineInstr &I, Register SrcPtr,
                                            SPIRVTypeInst SrcPtrTy) const;
+  Register buildConstCast(MachineInstr &I, Register Src,
+                          SPIRVTypeInst DstType) const;
   Register buildPointerToResource(SPIRVTypeInst ResType,
                                   SPIRV::StorageClass::StorageClass SC,
                                   uint32_t Set, uint32_t Binding,
@@ -3052,6 +3054,38 @@ SPIRVInstructionSelector::buildConstGenericPtr(MachineInstr &I, Register SrcPtr,
   return MIB;
 }
 
+// Cast constant Src to DstType with OpSpecConstantOp, reusing the cast cached
+// for Src.
+Register SPIRVInstructionSelector::buildConstCast(MachineInstr &I, Register Src,
+                                                  SPIRVTypeInst DstType) const {
+  MachineInstr *SrcDef = MRI->getVRegDef(Src);
+  Register Res = GR.find(SrcDef, I.getMF());
+  // A function pointer cast may be typed for another use.
+  if (Res.isValid() && GR.getSPIRVTypeForVReg(Res) == DstType)
+    return Res;
+  SPIRVTypeInst SrcType = GR.getSPIRVTypeForVReg(Src);
+  if (SrcType.isPointer() &&
+      GR.getPointerStorageClass(SrcType) ==
+          SPIRV::StorageClass::CodeSectionINTEL &&
+      DstType.isPointer() &&
+      GR.getPointerStorageClass(DstType) == SPIRV::StorageClass::Generic) {
+    MachineInstrBuilder GenericPtr = buildConstGenericPtr(I, Src, SrcType);
+    GenericPtr.constrainAllUses(TII, TRI, RBI);
+    Src = GenericPtr->getOperand(0).getReg();
+    if (GR.getSPIRVTypeForVReg(Src) == DstType) {
+      GR.add(SrcDef, GenericPtr);
+      return Src;
+    }
+  }
+  Res = createTempVReg(DstType);
+  MachineInstrBuilder MIB =
+      buildSpecConstantOp(I, Res, Src, GR.getSPIRVTypeID(DstType),
+                          static_cast<uint32_t>(SPIRV::Opcode::Bitcast));
+  GR.add(SrcDef, MIB);
+  MIB.constrainAllUses(TII, TRI, RBI);
+  return Res;
+}
+
 // In SPIR-V address space casting can only happen to and from the Generic
 // storage class. We can also only cast Workgroup, CrossWorkgroup, or Function
 // pointers to and from Generic pointers. As such, we can convert e.g. from
@@ -5416,24 +5450,7 @@ bool SPIRVInstructionSelector::wrapIntoSpecConstantOp(
         continue;
       }
     }
-    MachineFunction *MF = I.getMF();
-    Register WrapReg = GR.find(OpDefine, MF);
-    // A function pointer wrapper may be typed for another member.
-    if (WrapReg.isValid() && GR.getSPIRVTypeForVReg(WrapReg) == WrapType) {
-      CompositeArgs.push_back(WrapReg);
-      continue;
-    }
-    WrapReg = createTempVReg(WrapType);
-    CompositeArgs.push_back(WrapReg);
-    // Decorate the wrapper register and generate a new instruction
-    auto MIB = BuildMI(*I.getParent(), I, I.getDebugLoc(),
-                       TII.get(SPIRV::OpSpecConstantOp))
-                   .addDef(WrapReg)
-                   .addUse(GR.getSPIRVTypeID(WrapType))
-                   .addImm(static_cast<uint32_t>(SPIRV::Opcode::Bitcast))
-                   .addUse(OpReg);
-    GR.add(OpDefine, MIB);
-    MIB.constrainAllUses(TII, TRI, RBI);
+    CompositeArgs.push_back(buildConstCast(I, OpReg, WrapType));
   }
   return true;
 }
@@ -7707,6 +7724,19 @@ bool SPIRVInstructionSelector::selectGlobalValue(
       addressSpaceToStorageClass(AddrSpace, STI);
   SPIRVTypeInst ResType =
       GR.getOrCreateSPIRVPointerType(GVType, I, StorageClass);
+  // A function pointer initializer takes the type of the variable it
+  // initializes.
+  SPIRVTypeInst InitType =
+      Init ? GR.getSPIRVTypeForVReg(Init->getOperand(0).getReg()) : nullptr;
+  if (InitType && InitType->getOpcode() == SPIRV::OpTypePointer &&
+      GR.getPointerStorageClass(InitType) ==
+          SPIRV::StorageClass::CodeSectionINTEL) {
+    SPIRVTypeInst DataType = GR.getOrCreateSPIRVType(
+        GVType, MIRBuilder, SPIRV::AccessQualifier::ReadWrite, false);
+    if (DataType != InitType)
+      Init = MRI->getVRegDef(
+          buildConstCast(I, Init->getOperand(0).getReg(), DataType));
+  }
   Register Reg = GR.buildGlobalVariable(
       ResVReg, ResType, GlobalIdent, GV, StorageClass, Init,
       GlobalVar->isConstant(), LnkType, MIRBuilder, true);
