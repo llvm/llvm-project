@@ -44,3 +44,8 @@ C lvalue_with_imag_float_with_typedef()
   __imag__ f = 0;   // expected-error {{'__imag' operator with non-complex operand type 'C' (aka 'float') is not assignable}}
   return f;
 }
+
+void gh173623() {
+  float r = 3.14f;
+  __asm__("" : "=rm"(__imag__ r)); // expected-error {{invalid lvalue in asm output}}
+}

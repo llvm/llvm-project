@@ -40,12 +40,9 @@ LIBC_INLINE float tanhf(float x) {
   if (LIBC_UNLIKELY((x_abs >= 0x4170'0000U) || (x_abs <= 0x3da0'0000U))) {
     if (x_abs <= 0x3da0'0000U) {
       // |x| <= 0.078125
-      if (LIBC_UNLIKELY(x_abs <= 0x3280'0000U)) {
-        // |x| <= 2^-26
-        return (x_abs != 0)
-                   ? static_cast<float>(x - 0x1.5555555555555p-2 * x * x * x)
-                   : x;
-      }
+      // |x| <= 2^-26: 0 <= (|x| - |tanh(x)|) / |x| ~ x^2 / 3 < 2^-53.
+      if (LIBC_UNLIKELY(x_abs <= 0x3280'0000U))
+        return fputil::round_small_toward_zero(x);
 
       const double TAYLOR[] = {-0x1.5555555555555p-2, 0x1.1111111111111p-3,
                                -0x1.ba1ba1ba1ba1cp-5, 0x1.664f4882c10fap-6,

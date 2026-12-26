@@ -5405,7 +5405,12 @@ bool AMDGPUAsmParser::validateTHAndScopeBits(const MCInst &Inst,
       (!(TH & AMDGPU::CPol::TH_ATOMIC_RETURN)))
     return PrintError("instruction must use th:TH_ATOMIC_RETURN");
 
-  if (TH == 0)
+  bool IsPrefetch = AMDGPU::isVmemPrefetch(Inst.getOpcode());
+  if ((CPol & AMDGPU::CPol::TH_TYPE_PREFETCH) && !IsPrefetch)
+    return PrintError("invalid th value for non-prefetch instructions");
+
+  if (TH == 0 ||
+      (CPol & AMDGPU::CPol::TH_TYPE_RAW) == AMDGPU::CPol::TH_TYPE_RAW)
     return true;
 
   if (SIInstrFlags::isSMRD(MII, Inst) &&
@@ -5413,7 +5418,8 @@ bool AMDGPUAsmParser::validateTHAndScopeBits(const MCInst &Inst,
        (TH == AMDGPU::CPol::TH_NT_HT)))
     return PrintError("invalid th value for SMEM instruction");
 
-  if (TH == AMDGPU::CPol::TH_BYPASS) {
+  // TH=3 on a prefetch is a non-speculative HT prefetch, not a bypass.
+  if (TH == AMDGPU::CPol::TH_BYPASS && !IsPrefetch) {
     if ((Scope != AMDGPU::CPol::SCOPE_SYS &&
          CPol & AMDGPU::CPol::TH_REAL_BYPASS) ||
         (Scope == AMDGPU::CPol::SCOPE_SYS &&
@@ -7551,11 +7557,23 @@ ParseStatus AMDGPUAsmParser::parseScope(OperandVector &Operands,
 ParseStatus AMDGPUAsmParser::parseTH(OperandVector &Operands, int64_t &TH) {
   TH = AMDGPU::CPol::TH_RT; // default
 
-  StringRef Value;
-  SMLoc StringLoc;
-  ParseStatus Res = parseStringWithPrefix("th", Value, StringLoc);
-  if (!Res.isSuccess())
-    return Res;
+  if (!trySkipId("th", AsmToken::Colon))
+    return ParseStatus::NoMatch;
+
+  SMLoc StringLoc = getLoc();
+
+  // Reserved values are printed as the raw integer.
+  if (!isToken(AsmToken::Identifier)) {
+    if (!parseExpr(TH))
+      return ParseStatus::Failure;
+    if (!isUInt<3>(TH))
+      return Error(StringLoc, "invalid th value");
+    TH |= AMDGPU::CPol::TH_TYPE_RAW;
+    return ParseStatus::Success;
+  }
+
+  StringRef Value = getTokenStr();
+  lex();
 
   if (Value == "TH_DEFAULT")
     TH = AMDGPU::CPol::TH_RT;
@@ -7568,6 +7586,39 @@ ParseStatus AMDGPUAsmParser::parseTH(OperandVector &Operands, int64_t &TH) {
     TH = AMDGPU::CPol::TH_TYPE_LOAD;
   } else if (Value.consume_front("TH_STORE_")) {
     TH = AMDGPU::CPol::TH_TYPE_STORE;
+  } else if (Value.consume_front("TH_PREFETCH_")) {
+    int64_t PrefetchTH =
+        StringSwitch<int64_t>(Value)
+            .Case("RT_SPEC", AMDGPU::CPol::PREFETCH_RT_SPEC)
+            .Case("RT_NONSPEC", AMDGPU::CPol::PREFETCH_RT_NONSPEC)
+            .Case("HT_SPEC", AMDGPU::CPol::PREFETCH_HT_SPEC)
+            .Case("HT_NONSPEC", AMDGPU::CPol::PREFETCH_HT_NONSPEC)
+            .Case("NT_RT_SPEC", AMDGPU::CPol::PREFETCH_NT_RT_SPEC)
+            .Case("RT_NT_SPEC", AMDGPU::CPol::PREFETCH_RT_NT_SPEC)
+            .Case("NT_HT_SPEC", AMDGPU::CPol::PREFETCH_NT_HT_SPEC)
+            .Default(-1);
+    if (PrefetchTH < 0) {
+      PrefetchTH =
+          StringSwitch<int64_t>(Value)
+              .Case("RT_SPEC_256B", AMDGPU::CPol::PREFETCH_RT_SPEC_256B)
+              .Case("RT_NONSPEC_256B", AMDGPU::CPol::PREFETCH_RT_NONSPEC_256B)
+              .Case("HT_SPEC_256B", AMDGPU::CPol::PREFETCH_HT_SPEC_256B)
+              .Case("HT_NONSPEC_256B", AMDGPU::CPol::PREFETCH_HT_NONSPEC_256B)
+              .Case("RT_SPEC_512B", AMDGPU::CPol::PREFETCH_RT_SPEC_512B)
+              .Case("RT_NONSPEC_512B", AMDGPU::CPol::PREFETCH_RT_NONSPEC_512B)
+              .Case("HT_SPEC_512B", AMDGPU::CPol::PREFETCH_HT_SPEC_512B)
+              .Case("HT_NONSPEC_512B", AMDGPU::CPol::PREFETCH_HT_NONSPEC_512B)
+              .Default(-1);
+      if (PrefetchTH >= 0 &&
+          !getSTI().hasFeature(AMDGPU::FeatureVMEMPrefetch512B))
+        return Error(StringLoc, "th value is not supported on this GPU");
+    }
+
+    if (PrefetchTH < 0)
+      return Error(StringLoc, "invalid th value");
+    TH = AMDGPU::CPol::TH_TYPE_LOAD | AMDGPU::CPol::TH_TYPE_PREFETCH |
+         PrefetchTH;
+    return ParseStatus::Success;
   } else {
     return Error(StringLoc, "invalid th value");
   }
@@ -8550,7 +8601,8 @@ ParseStatus AMDGPUAsmParser::parseWaitEvent(OperandVector &Operands) {
   else if (Res.isSuccess()) {
     if (!validateStructuredOpFields({TargetBitfield}))
       return ParseStatus::Failure;
-    ImmVal = TargetBitfield->Val;
+    if (TargetBitfield->Val)
+      ImmVal = isGFX11() ? DONT_WAIT_EXPORT_READY : EXPORT_READY;
   }
 
   if (!Res.isSuccess())

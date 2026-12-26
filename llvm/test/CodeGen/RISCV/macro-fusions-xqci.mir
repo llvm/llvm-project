@@ -1,11 +1,10 @@
 # REQUIRES: asserts
 # RUN: llc -mtriple=riscv32-linux-gnu -x=mir < %s \
 # RUN:   -debug-only=machine-scheduler -run-pass=machine-scheduler 2>&1 \
-# RUN:   -mattr=+xqcilia,+xqcili,+xqcilo,+zmmul,+fusion-xqci-movimm-alu \
-# RUN:   -mattr=+fusion-xqci-movimm-mul,+fusion-xqci-movimm-ldst \
+# RUN:   -mattr=+xqcilia,+xqcili,+xqcilo,+zmmul,+zba,+fusion-xqci-movimm-alu \
+# RUN:   -mattr=+fusion-xqci-movimm-ldst,+fusion-xqci-indexed-ldst \
 # RUN:   -mattr=+fusion-xqci-movimm-jump \
-# RUN:   -mattr=+fusion-xqci-movimm-longlogical \
-# RUN:   -mattr=+fusion-xqci-mov-longlogical \
+# RUN:   -mattr=+fusion-xqci-mov-acc-xqci \
 # RUN:   | FileCheck %s
 
 # CHECK: movimm_alu_xqci:%bb.0
@@ -26,6 +25,7 @@ body:             |
 
 # CHECK: movimm_mul_xqci:%bb.0
 # CHECK: Macro fuse: {{.*}}QC_LI - MUL
+---
 name: movimm_mul_xqci
 body:             |
   bb.0.entry:
@@ -41,6 +41,7 @@ body:             |
 
 # CHECK: movimm_ldst_xqci:%bb.0
 # CHECK: Macro fuse: {{.*}}QC_LI - QC_E_LW
+---
 name: movimm_ldst_xqci
 body:             |
   bb.0.entry:
@@ -54,23 +55,71 @@ body:             |
     PseudoRET
 ...
 
+
 # CHECK: movimm_jump_xqci:%bb.0
-# CHECK: Macro fuse: {{.*}}QC_E_LI - JALR
+# CHECK: Macro fuse: {{.*}}QC_E_LI - PseudoTAILIndirect
+---
 name: movimm_jump_xqci
 body:             |
   bb.0.entry:
-    liveins: $x10
+    %1:gprtcnonx7 = QC_E_LI 536875024
+    $x10 = ADDI $x0, 32
+    PseudoTAILIndirect %1:gprtcnonx7, csr_ilp32_lp64, implicit $x2, implicit $x10
+...
+
+
+# CHECK: scaled_load_xqci:%bb.0
+# CHECK: Macro fuse: {{.*}}SH2ADD - LW
+---
+name: scaled_load_xqci
+body:             |
+  bb.0.entry:
+    liveins: $x10, $x11
     %1:gpr = COPY $x10
-    %2:gprnox0 = QC_E_LI 1
-    %3:gpr = XORI %1, 2
-    %4:gpr = JALR %2, 0
-    $x10 = COPY %3
-    $x11 = COPY %4
+    %2:gpr = COPY $x11
+    %3:gpr = SH2ADD %1, %2
+    %4:gpr = XORI %2, 3
+    %5:gpr = LW %3, 0
+    $x10 = COPY %4
+    $x11 = COPY %5
+    PseudoRET
+...
+
+# CHECK: scaled_store_xqci:%bb.0
+# CHECK: Macro fuse: {{.*}}SH3ADD - SW
+---
+name: scaled_store_xqci
+body:             |
+  bb.0.entry:
+    liveins: $x10, $x11
+    %1:gpr = COPY $x10
+    %2:gpr = COPY $x11
+    %3:gpr = SH3ADD %1, %2
+    %4:gpr = XORI %2, 3
+    SW %4, %3, 0
+    PseudoRET
+...
+
+# CHECK: scaled_load_nonzero_offset_xqci:%bb.0
+# CHECK-NOT: Macro fuse:
+---
+name: scaled_load_nonzero_offset_xqci
+body:             |
+  bb.0.entry:
+    liveins: $x10, $x11
+    %1:gpr = COPY $x10
+    %2:gpr = COPY $x11
+    %3:gpr = SH2ADD %1, %2
+    %4:gpr = XORI %2, 3
+    %5:gpr = LW %3, 4
+    $x10 = COPY %4
+    $x11 = COPY %5
     PseudoRET
 ...
 
 # CHECK: movimm_longaccum_xqci:%bb.0
 # CHECK: Macro fuse: {{.*}}QC_LI - QC_E_XORAI
+---
 name: movimm_longaccum_xqci
 body:             |
   bb.0.entry:
@@ -85,6 +134,7 @@ body:             |
 
 # CHECK: mov_longaccum_xqci:%bb.0
 # CHECK: Macro fuse: {{.*}}ADDI - QC_E_XORAI
+---
 name: mov_longaccum_xqci
 body:             |
   bb.0.entry:
@@ -98,6 +148,7 @@ body:             |
 
 # CHECK: movimm_alu_xqci_frameindex
 ## No Reg in the ADDI, needs to not crash
+---
 name: movimm_alu_xqci_frameindex
 stack:
   - { id: 0, size: 4, alignment: 4 }

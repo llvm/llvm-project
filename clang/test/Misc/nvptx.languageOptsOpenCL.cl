@@ -49,17 +49,15 @@
 #pragma OPENCL EXTENSION cl_khr_fp16: enable
 // expected-warning@-1{{unsupported OpenCL extension 'cl_khr_fp16' - ignoring}}
 
-#ifdef cl_khr_int64_base_atomics
-#error "Incorrect cl_khr_int64_base_atomics define"
+#ifndef cl_khr_int64_base_atomics
+#error "Missing cl_khr_int64_base_atomics define"
 #endif
 #pragma OPENCL EXTENSION cl_khr_int64_base_atomics: enable
-// expected-warning@-1{{unsupported OpenCL extension 'cl_khr_int64_base_atomics' - ignoring}}
 
-#ifdef cl_khr_int64_extended_atomics
-#error "Incorrect cl_khr_int64_extended_atomics define"
+#ifndef cl_khr_int64_extended_atomics
+#error "Missing cl_khr_int64_extended_atomics define"
 #endif
 #pragma OPENCL EXTENSION cl_khr_int64_extended_atomics: enable
-// expected-warning@-1{{unsupported OpenCL extension 'cl_khr_int64_extended_atomics' - ignoring}}
 
 // Core features in CL 1.1
 

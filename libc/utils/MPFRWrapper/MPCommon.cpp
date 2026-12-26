@@ -12,6 +12,7 @@
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/FPUtil/bfloat16.h"
 #include "src/__support/FPUtil/cast.h"
+#include "src/__support/FPUtil/float16.h"
 #include "src/__support/FPUtil/float80.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/properties/types.h"
@@ -729,6 +730,10 @@ template <> float16 MPFRNumber::as<float16>() const {
   return mpfr_to_binary16<float16>(value, mpfr_rounding);
 }
 #endif
+
+template <> fputil::Float16 MPFRNumber::as<fputil::Float16>() const {
+  return mpfr_to_binary16<fputil::Float16>(value, mpfr_rounding);
+}
 
 #ifdef LIBC_TYPES_FLOAT128_IS_NOT_LONG_DOUBLE
 template <> float128 MPFRNumber::as<float128>() const {

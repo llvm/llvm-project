@@ -663,6 +663,17 @@ public:
     }
   }
 
+  // Forget that the VGPR \p Reg is a source of a pending X_CNT operation.
+  void clearVGPRXcntScore(MCRegister Reg) {
+    for (MCRegUnit RU : regunits(Reg)) {
+      if (auto It = VMem.find(toVMEMID(RU)); It != VMem.end()) {
+        It->second.Scores[AMDGPU::X_CNT] = 0;
+        if (It->second.empty())
+          VMem.erase(It);
+      }
+    }
+  }
+
   void setStateOnFunctionEntryOrReturn() {
     setScoreUB(AMDGPU::STORE_CNT,
                getScoreUB(AMDGPU::STORE_CNT) + getLimit(AMDGPU::STORE_CNT));
@@ -2694,12 +2705,15 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
     Wait.set(AMDGPU::VA_VDST_WR, ~0u);
   }
 
-  // Since the translation for VMEM addresses occur in-order, we can apply the
-  // XCnt if the current instruction is of VMEM type and has a memory
-  // dependency with another VMEM instruction in flight.
+  // A VMEM instruction writes its results only after its own address
+  // translation, and translation is in order, so it needs no X_CNT wait for
+  // its defs and they stop being sources that an older instruction may still
+  // replay from. Issuing it does not translate the older instructions, so the
+  // rest of the X_CNT bracket stays.
   if (Wait.get(AMDGPU::X_CNT) != ~0u && isVmemAccess(MI)) {
-    ScoreBrackets.applyWaitcnt(Wait, AMDGPU::X_CNT);
     Wait.set(AMDGPU::X_CNT, ~0u);
+    for (const MachineOperand &Op : MI.defs())
+      ScoreBrackets.clearVGPRXcntScore(Op.getReg().asMCReg());
   }
 
   // When forcing emit, we need to skip terminators because that would break the

@@ -38,6 +38,7 @@
 ; O0-NEXT: function
 ; O0-NEXT:   machine-function
 ; O0-NEXT:     ppc-isel
+; O0-NEXT:     ppc-vsx-wacc-copy
 ; O0-NEXT:     finalize-isel
 ; O0-NEXT:     localstackalloc
 ; O0-NEXT:     ppc-toc-reg-deps
@@ -106,6 +107,7 @@
 ; O3-NEXT: function
 ; O3-NEXT:   machine-function
 ; O3-NEXT:     ppc-isel
+; O3-NEXT:     ppc-vsx-wacc-copy
 ; O3-NEXT:     finalize-isel
 ; O3-NEXT:     early-tailduplication
 ; O3-NEXT:     opt-phis

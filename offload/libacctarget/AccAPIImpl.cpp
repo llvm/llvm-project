@@ -10,8 +10,10 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "AccPrint.h"
 #include "Debug.h"
 #include "DeviceManager.h"
+#include "QueueManager.h"
 
 #include "ISO_Fortran_binding.h"
 #include "openacc.h"
@@ -23,19 +25,42 @@ namespace llvm::acc::impl::f {
 } // namespace llvm::acc::impl::f
 
 using namespace llvm::acc::target;
+using namespace llvm::acc::target::debug;
 
 /// Report that this runtime API routine is not yet implemented.
 #define ACC_API_NYI() ACC_NYI() << __FUNCTION__
 
+/// acc_wait_any and acc_wait_any_device: the index (1-based, as in Fortran) of
+/// a completed queue, or -1 if all are acc_async_sync.
+static int fortranWaitAny(DeviceTy &Device, int Count, const int64_t *WaitArg) {
+  if (Count < 0)
+    REPORT_FATAL() << "acc_wait_any with negative count " << Count;
+  ODBG(ADT_APITrace) << "wait_arg = "
+                     << llvm::acc::print::AsyncArray{WaitArg, Count};
+  int Index = getQM().waitAny(Device, llvm::ArrayRef(WaitArg, Count));
+  if (Index < 0)
+    return Index;
+  // Adjust indexing for fortran
+  return Index + 1;
+}
+
 namespace llvm::acc::impl::f {
 
-int acc_async_test(int64_t wait_arg) { ACC_API_NYI(); }
+int acc_async_test(int64_t wait_arg) {
+  return getQM().test(getDM().getDeviceOrAbort(), wait_arg);
+}
 
-int acc_async_test_all(void) { ACC_API_NYI(); }
+int acc_async_test_all(void) {
+  return getQM().testAll(getDM().getDeviceOrAbort());
+}
 
-int acc_async_test_all_device(int dev_num) { ACC_API_NYI(); }
+int acc_async_test_all_device(int dev_num) {
+  return getQM().testAll(getDM().getDeviceOrAbort(dev_num));
+}
 
-int acc_async_test_device(int64_t wait_arg, int dev_num) { ACC_API_NYI(); }
+int acc_async_test_device(int64_t wait_arg, int dev_num) {
+  return getQM().test(getDM().getDeviceOrAbort(dev_num), wait_arg);
+}
 
 void acc_copyin(void *data_arg, size_t bytes) { ACC_API_NYI(); }
 
@@ -79,7 +104,7 @@ void *acc_deviceptr(void *data_arg) { ACC_API_NYI(); }
 
 void acc_free(void *data_dev) { ACC_API_NYI(); }
 
-int64_t acc_get_default_async(void) { ACC_API_NYI(); }
+int64_t acc_get_default_async(void) { return getQM().getDefaultAsync(); }
 
 int acc_get_device_num(acc_device_t dev_type) {
   return getDM().getDeviceNum(dev_type);
@@ -158,7 +183,9 @@ void acc_memcpy_to_device_async(void *data_dev_dest, void *data_host_src,
 
 int acc_on_device(acc_device_t dev_type) { ACC_API_NYI(); }
 
-void acc_set_default_async(int64_t async_arg) { ACC_API_NYI(); }
+void acc_set_default_async(int64_t async_arg) {
+  getQM().setDefaultAsync(async_arg);
+}
 
 void acc_set_device_num(int dev_num, acc_device_t dev_type) {
   getDM().setDeviceNum(dev_type, dev_num);
@@ -186,30 +213,42 @@ void acc_update_self_async(void *data_arg, size_t bytes, int64_t async_arg) {
   ACC_API_NYI();
 }
 
-void acc_wait(int64_t wait_arg) { ACC_API_NYI(); }
+void acc_wait(int64_t wait_arg) {
+  getQM().wait(getDM().getDeviceOrAbort(), wait_arg);
+}
 
-void acc_wait_all(void) { ACC_API_NYI(); }
+void acc_wait_all(void) { getQM().waitAll(getDM().getDeviceOrAbort()); }
 
-void acc_wait_all_async(int64_t async_arg) { ACC_API_NYI(); }
+void acc_wait_all_async(int64_t async_arg) {
+  getQM().waitAllAsync(getDM().getDeviceOrAbort(), async_arg);
+}
 
-void acc_wait_all_device(int dev_num) { ACC_API_NYI(); }
+void acc_wait_all_device(int dev_num) {
+  getQM().waitAll(getDM().getDeviceOrAbort(dev_num));
+}
 
 void acc_wait_all_device_async(int64_t async_arg, int dev_num) {
-  ACC_API_NYI();
+  getQM().waitAllAsync(getDM().getDeviceOrAbort(dev_num), async_arg);
 }
 
-int acc_wait_any(int count, int64_t *wait_arg) { ACC_API_NYI(); }
+int acc_wait_any(int count, int64_t *wait_arg) {
+  return fortranWaitAny(getDM().getDeviceOrAbort(), count, wait_arg);
+}
 
 int acc_wait_any_device(int count, int64_t *wait_arg, int dev_num) {
-  ACC_API_NYI();
+  return fortranWaitAny(getDM().getDeviceOrAbort(dev_num), count, wait_arg);
 }
 
-void acc_wait_async(int64_t wait_arg, int64_t async_arg) { ACC_API_NYI(); }
+void acc_wait_async(int64_t wait_arg, int64_t async_arg) {
+  getQM().waitAsync(getDM().getDeviceOrAbort(), wait_arg, async_arg);
+}
 
-void acc_wait_device(int64_t wait_arg, int dev_num) { ACC_API_NYI(); }
+void acc_wait_device(int64_t wait_arg, int dev_num) {
+  getQM().wait(getDM().getDeviceOrAbort(dev_num), wait_arg);
+}
 
 void acc_wait_device_async(int64_t wait_arg, int64_t async_arg, int dev_num) {
-  ACC_API_NYI();
+  getQM().waitAsync(getDM().getDeviceOrAbort(dev_num), wait_arg, async_arg);
 }
 
 void cfi_acc_attach(const CFI_cdesc_t *ptr_addr) { ACC_API_NYI(); }

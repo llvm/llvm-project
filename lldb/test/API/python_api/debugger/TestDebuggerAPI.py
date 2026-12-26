@@ -319,6 +319,25 @@ class DebuggerAPITestCase(TestBase):
             ],
         )
 
+    def test_logging_callback_exception(self):
+        """An exception raised by a logging callback must not be left pending."""
+        self.addTearDownHook(lambda: self.dbg.SetLoggingCallback(None))
+        self.addTearDownHook(
+            lambda: self.runCmd("log disable lldb script", check=False)
+        )
+        self.dbg.SetLoggingCallback(lambda _: 1 / 0)
+        self.runCmd("log enable lldb script")
+        self.runCmd("script 1 + 1")
+
+    def test_destroy_callback_exception(self):
+        """An exception raised by a destroy callback must not escape Destroy."""
+
+        def raise_error(_):
+            raise RuntimeError("destroy callback error")
+
+        self.dbg.AddDestroyCallback(raise_error)
+        lldb.SBDebugger.Destroy(self.dbg)
+
     def test_version(self):
         instance_str = self.dbg.GetVersionString()
         class_str = lldb.SBDebugger.GetVersionString()

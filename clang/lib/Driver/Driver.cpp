@@ -6729,8 +6729,10 @@ llvm::Error driver::expandResponseFiles(SmallVectorImpl<const char *> &Args,
   // clang-cl or cl, or --driver-mode=cl is on the command line. The normal
   // command line parsing can't happen until after response file parsing, so we
   // have to manually search for a --driver-mode=cl argument the hard way.
-  // Finally, our -cc1 tools don't care which tokenization mode we use because
-  // response files written by clang will tokenize the same way in either mode.
+  // Finally, clang writes -cc1 response files with GNU quoting, which matches
+  // the default here, even on Windows.
+  // FIXME: In CL mode, the -cc1 job reads them with Windows quoting, so the
+  // driver should write them with Windows quoting too.
   enum { Default, POSIX, Windows } RSPQuoting = Default;
   for (const char *F : Args) {
     if (strcmp(F, "--rsp-quoting=posix") == 0)

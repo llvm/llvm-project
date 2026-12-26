@@ -1093,17 +1093,12 @@ Instruction *InstCombinerImpl::SliceUpIllegalIntegerPHI(PHINode &FirstPhi) {
       }
 
       // Otherwise it must be a lshr which can only be used by one trunc.
-      if (UserI->getOpcode() != Instruction::LShr ||
-          !UserI->hasOneUse() || !isa<TruncInst>(UserI->user_back()) ||
-          !isa<ConstantInt>(UserI->getOperand(1)))
-        return nullptr;
-
       // Bail on out of range shifts.
-      unsigned SizeInBits = UserI->getType()->getScalarSizeInBits();
-      if (cast<ConstantInt>(UserI->getOperand(1))->getValue().uge(SizeInBits))
+      uint64_t Shift;
+      if (!match(UserI, m_OneUse(m_LShr(m_Value(), m_ShiftAmt(Shift)))) ||
+          !isa<TruncInst>(UserI->user_back()))
         return nullptr;
 
-      unsigned Shift = cast<ConstantInt>(UserI->getOperand(1))->getZExtValue();
       PHIUsers.push_back(PHIUsageRecord(PHIId, Shift, UserI->user_back()));
     }
   }
@@ -1469,6 +1464,7 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
           !CmpInst->isEquality() || !match(CmpInst->getOperand(1), m_Zero())) {
         return false;
       }
+      DropPoisonFlags.push_back(CmpInst);
       return true;
     });
     // All uses of PHI results in a compare with zero.
@@ -1483,7 +1479,7 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
             NonZeroConst = getAnyNonZeroConstInt(PN);
           if (NonZeroConst != VA) {
             replaceOperand(PN, I, NonZeroConst);
-            // The "disjoint" flag may no longer hold after the transform.
+            // The "disjoint" and "samesign" flags may no longer hold.
             for (Instruction *I : DropPoisonFlags)
               I->dropPoisonGeneratingFlags();
             MadeChange = true;

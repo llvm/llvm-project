@@ -15,6 +15,7 @@
 #include "hdr/fenv_macros.h"
 #include "hdr/math_macros.h"
 #include "hdr/stdint_proxy.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
@@ -89,6 +90,41 @@ public:
     EXPECT_FP_EQ_WITH_EXCEPTION(-min_denormal, func(-min_denormal),
                                 FE_UNDERFLOW);
     EXPECT_MATH_ERRNO(ERANGE);
+
+    // |tanh(+/-min_normal)| < min_normal, but rounds to +/-min_normal in
+    // FE_TONEAREST.
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+    constexpr int IEEE_EXCEPT =
+        FE_INVALID | FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW | FE_INEXACT;
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    [[maybe_unused]] int expected_exc =
+        LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING
+            ? FE_INEXACT
+            : (FE_UNDERFLOW | FE_INEXACT);
+    [[maybe_unused]] int expected_err =
+        LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING ? 0 : ERANGE;
+
+    libc_errno = 0;
+    LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+    volatile double pos_min = min_normal;
+    EXPECT_FP_EQ(min_normal, func(pos_min));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+    if (math_errhandling & MATH_ERREXCEPT) {
+      EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), expected_exc);
+    }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    EXPECT_MATH_ERRNO(expected_err);
+
+    libc_errno = 0;
+    LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+    volatile double neg_min = -min_normal;
+    EXPECT_FP_EQ(-min_normal, func(neg_min));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+    if (math_errhandling & MATH_ERREXCEPT) {
+      EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), expected_exc);
+    }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    EXPECT_MATH_ERRNO(expected_err);
   }
 
   void test_accurate_pass(double (*func)(double)) {

@@ -61,6 +61,10 @@ LIBC_INLINE float log1pf(float x) {
   uint32_t x_a = x_u & 0x7fff'ffffU;
 
   if (x_a <= 0x3c80'0000U) {
+    // |x| < 2^-25: 0 <= x - log(1 + x) ~ x^2 / 2 < ulp(x) / 2.
+    if (LIBC_UNLIKELY(x_a < 0x3300'0000U))
+      return fputil::round_small_down(x);
+
     // |x| <= 2^-6.
 #ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
     // Hard-to round cases.

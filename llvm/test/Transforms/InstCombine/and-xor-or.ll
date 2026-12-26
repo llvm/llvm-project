@@ -2602,6 +2602,46 @@ define i32 @and_not_or_or_not_or_xor_use6(i32 %a, i32 %b, i32 %c) {
   ret i32 %or3
 }
 
+; Test (~(A | B) & C) | ~(C | (A ^ B)) when the first not has -1 on the LHS
+; (learned via a loop PHI that simplifies to -1 mid-InstCombine).
+define i8 @and_not_or_or_not_or_xor_commuted_not(i8 %a, i8 %b, i8 %c, i8 %y, i1 %cond) {
+; CHECK-LABEL: define {{[^@]+}}@and_not_or_or_not_or_xor_commuted_not
+; CHECK-SAME: (i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]], i8 [[Y:%.*]], i1 [[COND:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 [[COND]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[AB:%.*]] = or i8 [[A]], [[B]]
+; CHECK-NEXT:    [[AXB:%.*]] = xor i8 [[A]], [[B]]
+; CHECK-NEXT:    [[CY:%.*]] = or i8 [[C]], [[AXB]]
+; CHECK-NEXT:    [[TMP0:%.*]] = and i8 [[AB]], [[CY]]
+; CHECK-NEXT:    [[R:%.*]] = xor i8 [[TMP0]], -1
+; CHECK-NEXT:    ret i8 [[R]]
+;
+entry:
+  br label %loop
+
+loop:
+  %p = phi i8 [ -1, %entry ], [ %pn, %loop ]
+  %ab = or i8 %a, %b
+  %axb = xor i8 %a, %b
+  %cy = or i8 %c, %axb
+  %noty = xor i8 %cy, -1
+  %q2 = and i8 %p, %noty
+  %x = xor i8 %p, %ab
+  %op0 = and i8 %x, %c
+  %r = or i8 %op0, %q2
+  %a1 = and i8 %p, %y
+  %ny = xor i8 %y, -1
+  %a2 = and i8 %p, %ny
+  %pn = or i8 %a1, %a2
+  br i1 %cond, label %loop, label %exit
+
+exit:
+  ret i8 %r
+}
+
 ; (a | ~(b & c)) & ~(a & (b ^ c)) --> ~(a | b) | (a ^ b ^ c)
 ; This pattern is not handled because the result is more undefined than a source.
 ; It is invalid as is, but feezing %a and %b will make it valid.

@@ -230,37 +230,3 @@ add_lldb_library(lldbHost NO_PLUGIN_DEPENDENCIES
     lldbUtility
     lldbHostMacOSXObjCXX
   )
-
-if (WIN32 AND LLDB_ENABLE_PYTHON)
-  if (DEFINED LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME)
-    target_compile_definitions(lldbHost PRIVATE
-      LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME="${LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME}")
-    message(STATUS "lldbHost: -DLLDB_PYTHON_RUNTIME_LIBRARY_FILENAME=\"${LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME}\"")
-  else()
-    message(STATUS "lldbHost: LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME is NOT defined in this scope")
-  endif()
-  if (DEFINED LLDB_PYTHON_DLL_RELATIVE_PATH)
-    target_compile_definitions(lldbHost PRIVATE
-      LLDB_PYTHON_DLL_RELATIVE_PATH="${LLDB_PYTHON_DLL_RELATIVE_PATH}")
-    message(STATUS "lldbHost: -DLLDB_PYTHON_DLL_RELATIVE_PATH=\"${LLDB_PYTHON_DLL_RELATIVE_PATH}\"")
-  else()
-    message(STATUS "lldbHost: LLDB_PYTHON_DLL_RELATIVE_PATH is NOT defined in this scope")
-  endif()
-endif()
-
-if (LLDB_ENABLE_LIBXML2)
-  if ((WIN32 OR LLVM_USE_STATIC_LIBXML2) AND TARGET LibXml2::LibXml2Static)
-    set(LLDB_LIBXML2_LIB LibXml2::LibXml2Static)
-  else()
-    set(LLDB_LIBXML2_LIB LibXml2::LibXml2)
-  endif()
-  # Only common/XML.cpp includes libxml2, so keep libxml2's compile definitions
-  # scoped to that file to be able to use PCH for other lldbHost sources.
-  target_link_libraries(lldbHost PRIVATE $<LINK_ONLY:${LLDB_LIBXML2_LIB}>)
-  target_include_directories(lldbHost SYSTEM PRIVATE
-    $<TARGET_PROPERTY:${LLDB_LIBXML2_LIB},INTERFACE_INCLUDE_DIRECTORIES>)
-  set_source_files_properties(common/XML.cpp PROPERTIES
-    SKIP_PRECOMPILE_HEADERS ON
-    COMPILE_DEFINITIONS "$<TARGET_PROPERTY:${LLDB_LIBXML2_LIB},INTERFACE_COMPILE_DEFINITIONS>"
-    COMPILE_OPTIONS "$<TARGET_PROPERTY:${LLDB_LIBXML2_LIB},INTERFACE_COMPILE_OPTIONS>")
-endif()

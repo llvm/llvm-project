@@ -16,7 +16,7 @@
 # RUN: llvm-mc -filetype=obj -triple=x86_64 -defsym ADDEND=2147483649 %t/addend.s -o %t/3.o
 
 # RUN: ld.lld --image-base=0 --section-start=.text=0x0 %t/1.o -o %t/1out
-# RUN: ld.lld --image-base=0 --section-start=.text=0x0 %t/2.o -o %t/2out
+# RUN: ld.lld -pie --image-base=0 --section-start=.text=0x0 %t/2.o -o %t/2out
 # RUN: not ld.lld --image-base=0 --section-start=.text=0x0 %t/3.o -o /dev/null 2>&1 | FileCheck %s --check-prefix RANGE
 
 # RANGE: relocation R_X86_64_PC32 out of range
@@ -24,7 +24,7 @@
 # RUN: llvm-readelf --hex-dump=.text %t/1out | FileCheck %s -DADDEND=ffffffff --check-prefix DUMP
 # RUN: llvm-readelf --hex-dump=.text %t/2out | FileCheck %s -DADDEND=00000080 --check-prefix DUMP
 
-# DUMP:  0x00000000 [[ADDEND]]
+# DUMP:  0x00000000 [[ADDEND]] fc0f0000
 
 #--- shared.s
 .data
@@ -36,4 +36,7 @@
 .globl _start
 _start:
     .reloc ., R_X86_64_PC32, .text-ADDEND
+    .space 4
+    ## Symbol index 0
+    .reloc ., R_X86_64_PC32, 0x1000
     .space 4

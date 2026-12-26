@@ -898,6 +898,13 @@ bool isTensorStore(unsigned Opc) {
          Opc == TENSOR_STORE_FROM_LDS_d4_gfx1250;
 }
 
+bool isVmemPrefetch(unsigned Opc) {
+  return Opc == FLAT_PREFETCH_B8_gfx1250 ||
+         Opc == FLAT_PREFETCH_B8_SADDR_gfx1250 ||
+         Opc == GLOBAL_PREFETCH_B8_gfx1250 ||
+         Opc == GLOBAL_PREFETCH_B8_SADDR_gfx1250;
+}
+
 unsigned getTemporalHintType(const MCInstrDesc TID) {
   if (SIInstrFlags::isAtomic(TID))
     return CPol::TH_TYPE_ATOMIC;

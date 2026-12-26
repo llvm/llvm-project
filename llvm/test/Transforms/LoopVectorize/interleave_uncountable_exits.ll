@@ -210,6 +210,9 @@ define void @loop_contains_store_i8_iv(ptr dereferenceable(40) noalias %array, p
 ; VF4IC2:       [[MIDDLE_BLOCK]]:
 ; VF4IC2-NEXT:    br label %[[SCALAR_PH:.*]]
 ; VF4IC2:       [[VECTOR_EARLY_EXIT]]:
+; VF4IC2-NEXT:    [[TMP24:%.*]] = extractelement <4 x i8> [[VEC_IND]], i64 0
+; VF4IC2-NEXT:    [[TMP25:%.*]] = extractelement <4 x i8> [[STEP_ADD]], i64 -4
+; VF4IC2-NEXT:    [[TMP26:%.*]] = select i1 false, i8 [[TMP25]], i8 [[TMP24]]
 ; VF4IC2-NEXT:    [[TMP17:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v4i1(<4 x i1> [[TMP6]], i1 false)
 ; VF4IC2-NEXT:    [[TMP18:%.*]] = add i64 4, [[TMP17]]
 ; VF4IC2-NEXT:    [[TMP19:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v4i1(<4 x i1> [[TMP5]], i1 false)
@@ -217,9 +220,6 @@ define void @loop_contains_store_i8_iv(ptr dereferenceable(40) noalias %array, p
 ; VF4IC2-NEXT:    [[TMP21:%.*]] = icmp ne i64 [[TMP19]], 4
 ; VF4IC2-NEXT:    [[TMP22:%.*]] = select i1 [[TMP21]], i64 [[TMP20]], i64 [[TMP18]]
 ; VF4IC2-NEXT:    [[TMP23:%.*]] = trunc i64 [[TMP22]] to i8
-; VF4IC2-NEXT:    [[TMP24:%.*]] = extractelement <4 x i8> [[VEC_IND]], i64 0
-; VF4IC2-NEXT:    [[TMP25:%.*]] = extractelement <4 x i8> [[STEP_ADD]], i64 -4
-; VF4IC2-NEXT:    [[TMP26:%.*]] = select i1 false, i8 [[TMP25]], i8 [[TMP24]]
 ; VF4IC2-NEXT:    [[TMP27:%.*]] = add i8 [[TMP26]], [[TMP23]]
 ; VF4IC2-NEXT:    br label %[[SCALAR_PH]]
 ; VF4IC2:       [[SCALAR_PH]]:
@@ -291,8 +291,8 @@ define void @loop_contains_store_i8_iv(ptr dereferenceable(40) noalias %array, p
 ; VF1IC2:       [[MIDDLE_BLOCK]]:
 ; VF1IC2-NEXT:    br label %[[EXIT:.*]]
 ; VF1IC2:       [[VECTOR_EARLY_EXIT]]:
-; VF1IC2-NEXT:    [[TMP26:%.*]] = trunc i64 [[TMP18]] to i8
 ; VF1IC2-NEXT:    [[TMP27:%.*]] = select i1 false, i8 [[TMP2]], i8 [[TMP1]]
+; VF1IC2-NEXT:    [[TMP26:%.*]] = trunc i64 [[TMP18]] to i8
 ; VF1IC2-NEXT:    [[TMP28:%.*]] = add i8 [[TMP27]], [[TMP26]]
 ; VF1IC2-NEXT:    br label %[[SCALAR_PH:.*]]
 ; VF1IC2:       [[SCALAR_PH]]:

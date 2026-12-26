@@ -273,3 +273,91 @@ llvm.func @invalid_mask_i64(%bar: !llvm.ptr<7>, %mask: i64) {
   nvvm.mbarrier.arrive %bar multicast_mask = %mask : !llvm.ptr<7>
   llvm.return
 }
+
+// -----
+
+llvm.func @test_wait_conditional_state(%bar: !llvm.ptr<3>, %state: i64) {
+  // expected-error @below {{conditional-phase waits require an i32 phase parity operand}}
+  %0 = nvvm.mbarrier.test.wait %bar, %state phase = conditional : !llvm.ptr<3>, i64 -> i1
+  llvm.return
+}
+
+// -----
+
+llvm.func @try_wait_conditional_state(%bar: !llvm.ptr<3>, %state: i64) {
+  // expected-error @below {{conditional-phase waits require an i32 phase parity operand}}
+  %0 = nvvm.mbarrier.try_wait %bar, %state phase = conditional : !llvm.ptr<3>, i64 -> i1
+  llvm.return
+}
+
+// -----
+
+llvm.func @test_wait_conditional_pair(%bar: !llvm.ptr<3>, %phase: i32) {
+  // expected-error @below {{only primary-phase waits may return a struct}}
+  %0 = nvvm.mbarrier.test.wait %bar, %phase phase = conditional : !llvm.ptr<3>, i32 -> !llvm.struct<(i1, i1)>
+  llvm.return
+}
+
+// -----
+
+llvm.func @try_wait_conditional_pair(%bar: !llvm.ptr<3>, %phase: i32) {
+  // expected-error @below {{only primary-phase waits may return a struct}}
+  %0 = nvvm.mbarrier.try_wait %bar, %phase phase = conditional : !llvm.ptr<3>, i32 -> !llvm.struct<(i1, i1)>
+  llvm.return
+}
+
+// -----
+
+llvm.func @test_wait_unqualified_triple(%bar: !llvm.ptr<3>, %state: i64) {
+  // expected-error @below {{only primary-phase waits may return a struct}}
+  %0 = nvvm.mbarrier.test.wait %bar, %state : !llvm.ptr<3>, i64 -> !llvm.struct<(i1, i1, i32)>
+  llvm.return
+}
+
+// -----
+
+llvm.func @try_wait_unqualified_triple(%bar: !llvm.ptr<3>, %state: i64) {
+  // expected-error @below {{only primary-phase waits may return a struct}}
+  %0 = nvvm.mbarrier.try_wait %bar, %state : !llvm.ptr<3>, i64 -> !llvm.struct<(i1, i1, i32)>
+  llvm.return
+}
+
+// -----
+
+llvm.func @test_wait_primary_invalid_body(%bar: !llvm.ptr<3>, %state: i64) {
+  // expected-error @below {{primary-phase struct result must be !llvm.struct<(i1, i1)> or !llvm.struct<(i1, i1, i32)>}}
+  %0 = nvvm.mbarrier.test.wait %bar, %state phase = primary : !llvm.ptr<3>, i64 -> !llvm.struct<(i1, i8)>
+  llvm.return
+}
+
+// -----
+
+llvm.func @try_wait_primary_invalid_body(%bar: !llvm.ptr<3>, %state: i64) {
+  // expected-error @below {{primary-phase struct result must be !llvm.struct<(i1, i1)> or !llvm.struct<(i1, i1, i32)>}}
+  %0 = nvvm.mbarrier.try_wait %bar, %state phase = primary : !llvm.ptr<3>, i64 -> !llvm.struct<(i1, i1, i64)>
+  llvm.return
+}
+
+// -----
+
+llvm.func @test_wait_primary_packed(%bar: !llvm.ptr<3>, %state: i64) {
+  // expected-error @below {{primary-phase struct result must be !llvm.struct<(i1, i1)> or !llvm.struct<(i1, i1, i32)>}}
+  %0 = nvvm.mbarrier.test.wait %bar, %state phase = primary : !llvm.ptr<3>, i64 -> !llvm.struct<packed (i1, i1, i32)>
+  llvm.return
+}
+
+// -----
+
+llvm.func @try_wait_primary_identified(%bar: !llvm.ptr<3>, %state: i64) {
+  // expected-error @below {{primary-phase struct result must be !llvm.struct<(i1, i1)> or !llvm.struct<(i1, i1, i32)>}}
+  %0 = nvvm.mbarrier.try_wait %bar, %state phase = primary : !llvm.ptr<3>, i64 -> !llvm.struct<"try_wait_report", (i1, i1, i32)>
+  llvm.return
+}
+
+// -----
+
+llvm.func @try_wait_conditional_shared_cluster_pointer(%bar: !llvm.ptr<7>, %phase: i32) {
+  // expected-error @below {{operand #0 must be LLVM pointer in address space 0 or LLVM pointer in address space 3}}
+  %0 = nvvm.mbarrier.try_wait %bar, %phase scope = cluster phase = conditional : !llvm.ptr<7>, i32 -> i1
+  llvm.return
+}

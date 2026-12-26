@@ -708,6 +708,19 @@ func.func @complex_sqrt_nnan_ninf(%arg: complex<f32>) -> complex<f32> {
 
 // -----
 
+// CHECK-LABEL: func @complex_sqrt_ninf
+// CHECK-SAME: %[[ARG:.*]]: complex<f32>
+func.func @complex_sqrt_ninf(%arg: complex<f32>) -> complex<f32> {
+  %sqrt = complex.sqrt %arg fastmath<ninf> : complex<f32>
+  return %sqrt : complex<f32>
+}
+
+// No Infinity checks when ninf is set.
+// CHECK-NOT: arith.ori
+// CHECK: complex.create
+
+// -----
+
 // The thresholds and the scale factors follow the element type.
 // CHECK-LABEL: func @complex_sqrt_f64
 func.func @complex_sqrt_f64(%arg: complex<f64>) -> complex<f64> {
@@ -856,6 +869,18 @@ func.func @complex_rsqrt(%arg: complex<f32>) -> complex<f32> {
 func.func @complex_rsqrt_nnan_ninf(%arg: complex<f32>) -> complex<f32> {
   %sqrt = complex.rsqrt %arg fastmath<nnan,ninf> : complex<f32>
   return %sqrt : complex<f32>
+}
+
+// CHECK-COUNT-3: arith.select
+// CHECK-NOT: arith.select
+
+// -----
+
+// CHECK-LABEL: func @complex_rsqrt_ninf
+// CHECK-SAME: %[[ARG:.*]]: complex<f32>
+func.func @complex_rsqrt_ninf(%arg: complex<f32>) -> complex<f32> {
+  %rsqrt = complex.rsqrt %arg fastmath<ninf> : complex<f32>
+  return %rsqrt : complex<f32>
 }
 
 // CHECK-COUNT-3: arith.select
@@ -1623,7 +1648,7 @@ func.func @complex_tan_with_fmf(%arg: complex<f32>) -> complex<f32> {
 // CHECK: %[[IMAG_NOT_FINITE:.*]] = arith.cmpf uge, %[[ABS_IMAG]], %[[INF]] : f32
 // CHECK: %[[IMAG_ZERO:.*]] = arith.cmpf oeq, %[[IMAG]], %[[ZERO]] : f32
 // CHECK: %[[ABS_REAL:.*]] = math.absf %[[REAL]] fastmath<nnan,contract> : f32
-// CHECK: %[[ABS_REAL_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] : f32
+// CHECK: %[[ABS_REAL_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] fastmath<nnan,contract> : f32
 // CHECK: %true = arith.constant true
 // CHECK: %[[ABS_REAL_NOT_INF:.*]] = arith.xori %[[ABS_REAL_INF]], %true : i1
 // CHECK: %[[REAL_IS_NAN:.*]] = arith.andi %[[IMAG_NOT_FINITE]], %[[ABS_REAL_NOT_INF]] : i1
@@ -1674,7 +1699,7 @@ func.func @complex_tanh_with_fmf(%arg: complex<f32>) -> complex<f32> {
 // CHECK: %[[IMAG_NOT_FINITE:.*]] = arith.cmpf uge, %[[ABS_IMAG]], %[[INF]] : f32
 // CHECK: %[[IMAG_ZERO:.*]] = arith.cmpf oeq, %[[IMAG]], %[[ZERO]] : f32
 // CHECK: %[[ABS_REAL:.*]] = math.absf %[[REAL]] fastmath<nnan,contract> : f32
-// CHECK: %[[ABS_REAL_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] : f32
+// CHECK: %[[ABS_REAL_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] fastmath<nnan,contract> : f32
 // CHECK: %true = arith.constant true
 // CHECK: %[[ABS_REAL_NOT_INF:.*]] = arith.xori %[[ABS_REAL_INF]], %true : i1
 // CHECK: %[[REAL_IS_NAN:.*]] = arith.andi %[[IMAG_NOT_FINITE]], %[[ABS_REAL_NOT_INF]] : i1
@@ -1721,7 +1746,7 @@ func.func @complex_tanh_ninf(%arg: complex<f32>) -> complex<f32> {
 // CHECK: %[[NAN:.*]] = arith.constant 0x7FC00000 : f32
 // CHECK: %[[IMAG_NOT_FINITE:.*]] = arith.cmpf uno, %[[IMAG]], %[[IMAG]] : f32
 // CHECK: %[[IMAG_ZERO:.*]] = arith.cmpf oeq, %[[IMAG]], %[[ZERO]] : f32
-// CHECK-NOT: math.absf
+// CHECK-NOT: arith.cmpf oeq, %{{.*}}, %[[INF]]
 // CHECK: %[[RESULT_REAL3:.*]] = arith.select %[[IMAG_NOT_FINITE]], %[[NAN]], %[[RESULT_REAL2]] : f32
 // CHECK: %[[RESULT_IMAG2:.*]] = arith.select %[[IMAG_ZERO]], %[[ZERO]], %[[RESULT_IMAG]] : f32
 // CHECK: %[[RESULT:.*]] = complex.create %[[RESULT_REAL3]], %[[RESULT_IMAG2]] : complex<f32>

@@ -7,13 +7,14 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Unittests for LIBC_DO_NOT_OPTIMIZE and double-double utilities.
+/// Unittests for double-double utilities.
 ///
 //===----------------------------------------------------------------------===//
 
 #include "src/__support/FPUtil/double_double.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
+#include "src/__support/macros/properties/cpu_features.h"
 #include "test/UnitTest/FEnvSafeTest.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/RoundingModeUtils.h"
@@ -23,73 +24,11 @@ using LIBC_NAMESPACE::fputil::DoubleDouble;
 using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
 using LIBC_NAMESPACE::fputil::testing::RoundingMode;
 
-namespace {
-
-#if LIBC_HAS_CONSTANT_EVALUATION
-constexpr float constexpr_barrier_check_f(float x) {
-  LIBC_DO_NOT_OPTIMIZE(x);
-  LIBC_DO_NOT_OPTIMIZE_ROUNDING(x);
-  return x + 1.0f;
-}
-constexpr double constexpr_barrier_check_d(double x) {
-  LIBC_DO_NOT_OPTIMIZE(x);
-  LIBC_DO_NOT_OPTIMIZE_ROUNDING(x);
-  return x + 1.0;
-}
-static_assert(constexpr_barrier_check_f(2.5f) == 3.5f);
-static_assert(constexpr_barrier_check_d(2.5) == 3.5);
-#endif
-
-} // namespace
-
 class LlvmLibcDoubleDoubleTest : public LIBC_NAMESPACE::testing::FEnvSafeTest {
 };
 
-TEST_F(LlvmLibcDoubleDoubleTest, DoNotOptimizeFloatAndDouble) {
-  float f = 1.5f;
-  LIBC_DO_NOT_OPTIMIZE(f);
-  LIBC_DO_NOT_OPTIMIZE_ROUNDING(f);
-  EXPECT_FP_EQ(f, 1.5f);
-
-  double d = -2.25;
-  LIBC_DO_NOT_OPTIMIZE(d);
-  LIBC_DO_NOT_OPTIMIZE_ROUNDING(d);
-  EXPECT_FP_EQ(d, -2.25);
-}
-
-#if !defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY) &&                       \
-    !defined(LIBC_COMPILER_IS_MSVC)
-TEST_F(LlvmLibcDoubleDoubleTest, DoNotOptimizeBlocksConstantFolding) {
-  {
-    ForceRoundingMode r(RoundingMode::Upward);
-    if (r.success) {
-      float one_f = 1.0f;
-      LIBC_DO_NOT_OPTIMIZE(one_f);
-      EXPECT_FP_EQ(one_f + 0x1.0p-50f, 0x1.000002p0f);
-
-      double one_d = 1.0;
-      LIBC_DO_NOT_OPTIMIZE_ROUNDING(one_d);
-      EXPECT_FP_EQ(one_d + 0x1.0p-100, 0x1.0000000000001p0);
-    }
-  }
-  {
-    ForceRoundingMode r(RoundingMode::Downward);
-    if (r.success) {
-      float neg_one_f = -1.0f;
-      LIBC_DO_NOT_OPTIMIZE(neg_one_f);
-      EXPECT_FP_EQ(neg_one_f - 0x1.0p-50f, -0x1.000002p0f);
-
-      double neg_one_d = -1.0;
-      LIBC_DO_NOT_OPTIMIZE_ROUNDING(neg_one_d);
-      EXPECT_FP_EQ(neg_one_d - 0x1.0p-100, -0x1.0000000000001p0);
-    }
-  }
-}
-#endif
-
 TEST_F(LlvmLibcDoubleDoubleTest, ExactMultDirectedRounding) {
-  if constexpr (LIBC_NAMESPACE::fputil::TargetHasFmaInstruction<
-                    double>::VALUE) {
+  if constexpr (LIBC_NAMESPACE::TargetCpuHasFma<double>::VALUE) {
     // Exact product: (1 + 2^-52)^2 = (1 + 2^-51) + 2^-104
     //                              = (1 + 3*2^-52) + (-2^-52 + 2^-104).
     auto check_square = [](RoundingMode mode, double expected_hi,
@@ -135,14 +74,7 @@ TEST_F(LlvmLibcDoubleDoubleTest, ExactMultDirectedRounding) {
       double b2 = 1.0 + 0x1.0p-50;
       double a3 = 1.0 + 0x1.0p-49;
       double b3 = -(1.0 + 0x1.0p-49);
-      LIBC_DO_NOT_OPTIMIZE(a0);
-      LIBC_DO_NOT_OPTIMIZE(b0);
-      LIBC_DO_NOT_OPTIMIZE(a1);
-      LIBC_DO_NOT_OPTIMIZE(b1);
-      LIBC_DO_NOT_OPTIMIZE(a2);
-      LIBC_DO_NOT_OPTIMIZE(b2);
-      LIBC_DO_NOT_OPTIMIZE(a3);
-      LIBC_DO_NOT_OPTIMIZE(b3);
+      LIBC_DO_NOT_OPTIMIZE(a0, b0, a1, b1, a2, b2, a3, b3);
 
       DoubleDouble p0 = LIBC_NAMESPACE::fputil::exact_mult(a0, b0);
       DoubleDouble p1 = LIBC_NAMESPACE::fputil::exact_mult(a1, b1);
@@ -168,5 +100,91 @@ TEST_F(LlvmLibcDoubleDoubleTest, ExactMultDirectedRounding) {
     check_four_way(RoundingMode::TowardZero, -0x1.0000000000001p-51,
                    -0x1.0000000000006p-49);
 #endif
+  }
+}
+
+TEST_F(LlvmLibcDoubleDoubleTest, MulDdAllRoundingModes) {
+  constexpr RoundingMode MODES[] = {
+      RoundingMode::Nearest,
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+      RoundingMode::Upward,
+      RoundingMode::Downward,
+      RoundingMode::TowardZero,
+#endif
+  };
+
+  for (RoundingMode mode : MODES) {
+    ForceRoundingMode r(mode);
+    if (!r.success)
+      continue;
+
+    // Half-ULP boundary with 52-bit x 53-bit full-mantissa inputs (same-sign
+    // and opposite-sign):
+    //   (1 + 2^-51) * (2 - 2^-52) = (2 + 2^-51) + (2^-52 - 2^-103),
+    // which is exact for mul_dd<true> for all rounding modes (FMA and non-FMA).
+    double a = 1.0 + 0x1.0p-51;
+    double b = 0x1.fffffffffffffp0;
+    double neg_b = -b;
+    LIBC_DO_NOT_OPTIMIZE(a);
+    LIBC_DO_NOT_OPTIMIZE(b);
+    LIBC_DO_NOT_OPTIMIZE(neg_b);
+    DoubleDouble p = LIBC_NAMESPACE::fputil::mul_dd</*ACCURATE=*/true>(a, b);
+    DoubleDouble err_hi =
+        LIBC_NAMESPACE::fputil::exact_add(p.hi, -(2.0 + 0x1.0p-51));
+    double residual = (err_hi.hi - 0x1.ffffffffffffcp-53) + err_hi.lo + p.lo;
+    EXPECT_TRUE(residual == 0.0);
+
+    DoubleDouble p_neg =
+        LIBC_NAMESPACE::fputil::mul_dd</*ACCURATE=*/true>(a, neg_b);
+    DoubleDouble err_neg_hi =
+        LIBC_NAMESPACE::fputil::exact_add(p_neg.hi, 2.0 + 0x1.0p-51);
+    double residual_neg =
+        (err_neg_hi.hi + 0x1.ffffffffffffcp-53) + err_neg_hi.lo + p_neg.lo;
+    EXPECT_TRUE(residual_neg == 0.0);
+
+    // Full 53-bit x 53-bit mantissas:
+    //   (2 - 2^-52)^2 = (4 - 2^-50) + 2^-104.
+    // Error is <= 2^-104 * |a * b| = 2^-102 for all rounding modes.
+    DoubleDouble sq = LIBC_NAMESPACE::fputil::mul_dd</*ACCURATE=*/true>(b, b);
+    DoubleDouble sq_diff =
+        LIBC_NAMESPACE::fputil::exact_add(sq.hi, -(4.0 - 0x1.0p-50));
+    double sq_err = (sq_diff.hi + sq_diff.lo + sq.lo) - 0x1.0p-104;
+    EXPECT_TRUE(sq_err >= -0x1.0p-102 && sq_err <= 0x1.0p-102);
+
+    // Fast mul_dd<false> on full-mantissa opposite-sign inputs:
+    //   |(a * b) - (r.hi + r.lo)| <= 2^-75 * |a * b|.
+    double c = -0x1.5555555555555p0;
+    LIBC_DO_NOT_OPTIMIZE(c);
+    DoubleDouble ref = LIBC_NAMESPACE::fputil::mul_dd</*ACCURATE=*/true>(b, c);
+    DoubleDouble fast =
+        LIBC_NAMESPACE::fputil::mul_dd</*ACCURATE=*/false>(b, c);
+    DoubleDouble d_hi = LIBC_NAMESPACE::fputil::exact_add(fast.hi, -ref.hi);
+    double fast_err = (d_hi.hi + d_hi.lo) + (fast.lo - ref.lo);
+    EXPECT_TRUE(fast_err >= -0x1.0p-73 && fast_err <= 0x1.0p-73);
+
+    // Single-precision mul_dd: exact for ACCURATE=true and <= 2^-33 * |a * b|
+    // for ACCURATE=false on full 24-bit mantissas (same- and opposite-sign).
+    float fa = 0x1.fffffep0f;
+    float fb = -0x1.555556p0f;
+    LIBC_DO_NOT_OPTIMIZE(fa);
+    LIBC_DO_NOT_OPTIMIZE(fb);
+
+    auto fsq = LIBC_NAMESPACE::fputil::mul_dd</*ACCURATE=*/true>(fa, fa);
+    double fsq_exact = static_cast<double>(fa) * static_cast<double>(fa);
+    EXPECT_TRUE((static_cast<double>(fsq.hi) - fsq_exact) +
+                    static_cast<double>(fsq.lo) ==
+                0.0);
+
+    auto fneg = LIBC_NAMESPACE::fputil::mul_dd</*ACCURATE=*/true>(fa, fb);
+    double fneg_exact = static_cast<double>(fa) * static_cast<double>(fb);
+    EXPECT_TRUE((static_cast<double>(fneg.hi) - fneg_exact) +
+                    static_cast<double>(fneg.lo) ==
+                0.0);
+
+    auto ffast = LIBC_NAMESPACE::fputil::mul_dd</*ACCURATE=*/false>(fa, fb);
+    double ffast_err = (static_cast<double>(ffast.hi) - fneg_exact) +
+                       static_cast<double>(ffast.lo);
+    double ffast_bound = -fneg_exact * 0x1.0p-33;
+    EXPECT_TRUE(ffast_err >= -ffast_bound && ffast_err <= ffast_bound);
   }
 }

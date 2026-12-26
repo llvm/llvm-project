@@ -468,6 +468,36 @@ NativeProcessLinux::NativeProcessLinux(::pid_t pid, int terminal_fd,
   SetState(StateType::eStateStopped, false);
 }
 
+// Wait for the SIGSTOP caused by PTRACE_ATTACH. If we attached while the
+// thread was in execve, it may first stop for the SIGTRAP sent at the end of
+// the exec, with the SIGSTOP still pending. Resume it past such stops, so that
+// the SIGSTOP does not stop the process again once it is resumed. A SIGCONT
+// discards a pending SIGSTOP, so stop waiting if one arrives instead.
+static ::pid_t WaitForAttachStop(::pid_t tid) {
+  Log *log = GetLog(POSIXLog::Process);
+  while (true) {
+    int status;
+    // Need to use __WALL otherwise we receive an error with errno=ECHILD.
+    ::pid_t wpid =
+        llvm::sys::RetryAfterSignal(-1, ::waitpid, tid, &status, __WALL);
+    if (wpid < 0 || !WIFSTOPPED(status) || WSTOPSIG(status) == SIGSTOP ||
+        WSTOPSIG(status) == SIGCONT)
+      return wpid;
+
+    LLDB_LOG(log, "tid {0} stopped with signal {1} before the attach SIGSTOP",
+             tid, WSTOPSIG(status));
+    // Do not deliver the exec SIGTRAP. Pass any other signal on.
+    int signo = WSTOPSIG(status) == SIGTRAP ? 0 : WSTOPSIG(status);
+    Status error = NativeProcessLinux::PtraceWrapper(
+        PTRACE_CONT, tid, nullptr,
+        reinterpret_cast<void *>(static_cast<intptr_t>(signo)));
+    if (error.Fail()) {
+      errno = error.GetError();
+      return -1;
+    }
+  }
+}
+
 llvm::Expected<std::vector<::pid_t>> NativeProcessLinux::Attach(::pid_t pid) {
   Log *log = GetLog(POSIXLog::Process);
 
@@ -498,10 +528,8 @@ llvm::Expected<std::vector<::pid_t>> NativeProcessLinux::Attach(::pid_t pid) {
           return status.ToError();
         }
 
-        int wpid =
-            llvm::sys::RetryAfterSignal(-1, ::waitpid, tid, nullptr, __WALL);
-        // Need to use __WALL otherwise we receive an error with errno=ECHLD At
-        // this point we should have a thread stopped if waitpid succeeds.
+        // At this point we should have a thread stopped if waitpid succeeds.
+        int wpid = WaitForAttachStop(tid);
         if (wpid < 0) {
           // No such thread. The thread may have exited. More error handling
           // may be needed.

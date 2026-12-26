@@ -20,6 +20,7 @@
 #include "orc-rt/bedrock/sps/SessionSPSCI.h"
 #include "orc-rt/bedrock/sps/SimpleNativeMemoryMapSPSCI.h"
 #include "orc-rt/bedrock/sps/StandaloneMachOUnwindInfoRegistrarSPSCI.h"
+#include "orc-rt/bedrock/sps/sys/posix/LoaderEngineDlfcnAdapterSPSCI.h"
 
 namespace orc_rt::sps::ci {
 
@@ -33,6 +34,7 @@ Error addAll(SimpleSymbolTable &ST) {
       addNativeDylibManager,
       addSession,
       addSimpleNativeMemoryMap,
+      addLoaderEngineDlfcnAdapter,
 #if defined(__APPLE__)
       // DWARFEHFrameRegistrar is also built on Darwin, but
       // StandaloneMachOUnwindInfoRegistrar is preferred there.

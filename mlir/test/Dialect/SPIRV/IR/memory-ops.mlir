@@ -12,6 +12,14 @@ func.func @access_chain_struct() -> () {
   return
 }
 
+func.func @access_chain_struct_unsigned_index() -> () {
+  %0 = spirv.Constant 1: ui32
+  %1 = spirv.Variable : !spirv.ptr<!spirv.struct<(f32, i32)>, Function>
+  // CHECK: spirv.AccessChain {{.*}}[{{.*}}] : !spirv.ptr<!spirv.struct<(f32, i32)>, Function>, ui32 -> !spirv.ptr<i32, Function>
+  %2 = spirv.AccessChain %1[%0] : !spirv.ptr<!spirv.struct<(f32, i32)>, Function>, ui32 -> !spirv.ptr<i32, Function>
+  return
+}
+
 func.func @access_chain_1D_array(%arg0 : i32) -> () {
   %0 = spirv.Variable : !spirv.ptr<!spirv.array<4xf32>, Function>
   // CHECK: spirv.AccessChain {{.*}}[{{.*}}] : !spirv.ptr<!spirv.array<4 x f32>, Function>
@@ -145,6 +153,26 @@ func.func @access_chain_out_of_bounds() -> () {
   %0 = spirv.Variable : !spirv.ptr<!spirv.struct<(f32, !spirv.array<4xf32>)>, Function>
   // expected-error @+1 {{'spirv.AccessChain' op index 12 out of bounds for '!spirv.struct<(f32, !spirv.array<4 x f32>)>'}}
   %1 = spirv.AccessChain %0[%index0, %index0] : !spirv.ptr<!spirv.struct<(f32, !spirv.array<4xf32>)>, Function>, i32, i32 -> !spirv.ptr<f32, Function>
+  return
+}
+
+// -----
+
+func.func @access_chain_out_of_bounds_i64() -> () {
+  %index0 = spirv.Constant 4294967297: i64
+  %0 = spirv.Variable : !spirv.ptr<!spirv.struct<(f32, i32)>, Function>
+  // expected-error @+1 {{'spirv.AccessChain' op index 4294967297 out of bounds for '!spirv.struct<(f32, i32)>'}}
+  %1 = spirv.AccessChain %0[%index0] : !spirv.ptr<!spirv.struct<(f32, i32)>, Function>, i64 -> !spirv.ptr<i32, Function>
+  return
+}
+
+// -----
+
+func.func @access_chain_out_of_bounds_ui32() -> () {
+  %index0 = spirv.Constant 4294967295: ui32
+  %0 = spirv.Variable : !spirv.ptr<!spirv.struct<(f32, i32)>, Function>
+  // expected-error @+1 {{'spirv.AccessChain' op index -1 out of bounds for '!spirv.struct<(f32, i32)>'}}
+  %1 = spirv.AccessChain %0[%index0] : !spirv.ptr<!spirv.struct<(f32, i32)>, Function>, ui32 -> !spirv.ptr<i32, Function>
   return
 }
 

@@ -7,7 +7,10 @@ load("compiler-rt.bzl", "make_filtered_builtins_srcs_groups")
 
 package(
     default_visibility = ["//visibility:public"],
-    features = ["layering_check"],
+    features = [
+        "layering_check",
+        "-use_header_modules",
+    ],
 )
 
 licenses(["notice"])

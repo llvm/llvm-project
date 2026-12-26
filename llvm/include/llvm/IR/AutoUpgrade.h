@@ -98,7 +98,9 @@ namespace llvm {
 
   /// If the given !tbaa.struct node has old-style scalar field tags, return an
   /// equivalent node with each field tag upgraded to the struct-path aware
-  /// format. Otherwise return the node itself.
+  /// format. If field offsets are not non-decreasing (as older Clang emitted
+  /// for unions), return nullptr to drop the metadata. Otherwise return the
+  /// node itself.
   LLVM_ABI MDNode *UpgradeTBAAStructNode(MDNode &TBAAStructNode);
 
   /// Mark any domains from scopes in \p ScopeList that don't have a

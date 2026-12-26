@@ -24,3 +24,24 @@ define void @i32(ptr %p) {
   call void @llvm.experimental.memset.pattern.p0.i32.i64(ptr %p, i32 0, i64 4, i1 false)
   ret void
 }
+
+; CHECK: zero-sized types cannot be used as memset patterns
+; CHECK-NEXT: call void @llvm.experimental.memset.pattern.p0.sl_s.i64(
+define void @empty_struct(ptr %p, i64 %n) {
+  call void @llvm.experimental.memset.pattern(ptr %p, {} zeroinitializer, i64 %n, i1 false)
+  ret void
+}
+
+; CHECK: zero-sized types cannot be used as memset patterns
+; CHECK-NEXT: call void @llvm.experimental.memset.pattern.p0.a0i8.i64(
+define void @zero_array(ptr %p, i64 %n) {
+  call void @llvm.experimental.memset.pattern(ptr %p, [0 x i8] zeroinitializer, i64 %n, i1 false)
+  ret void
+}
+
+; CHECK: zero-sized types cannot be used as memset patterns
+; CHECK-NEXT: call void @llvm.experimental.memset.pattern.p0.sl_sl_sa0i8s.i64(
+define void @nested_empty(ptr %p, i64 %n) {
+  call void @llvm.experimental.memset.pattern(ptr %p, { {}, [0 x i8] } zeroinitializer, i64 %n, i1 false)
+  ret void
+}

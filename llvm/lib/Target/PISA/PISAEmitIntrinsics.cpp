@@ -26,7 +26,7 @@
 using namespace llvm;
 
 namespace llvm {
-void initializePISAEmitIntrinsicsPass(PassRegistry &);
+void initializePISAEmitIntrinsicsLegacyPass(PassRegistry &);
 } // namespace llvm
 
 // Helper that answers two related questions about the SNaN/QNaN payload of
@@ -297,31 +297,35 @@ public:
 };
 
 namespace {
-class PISAEmitIntrinsics : public FunctionPass,
-                           public InstVisitor<PISAEmitIntrinsics> {
-
+class PISAEmitIntrinsicsImpl : public InstVisitor<PISAEmitIntrinsicsImpl> {
   IRBuilder<> *IRB = nullptr;
   bool Changed = false;
   SNaNPayloadAnalysis SNaNAnalysis;
 
 public:
+  bool run(Function &F);
+  void visitIntrinsicInst(IntrinsicInst &I);
+};
+
+class PISAEmitIntrinsicsLegacy : public FunctionPass {
+public:
   static char ID;
-  PISAEmitIntrinsics() : FunctionPass(ID) {
-    initializePISAEmitIntrinsicsPass(*PassRegistry::getPassRegistry());
+  PISAEmitIntrinsicsLegacy() : FunctionPass(ID) {
+    initializePISAEmitIntrinsicsLegacyPass(*PassRegistry::getPassRegistry());
   }
 
-  bool runOnFunction(Function &F) override;
+  bool runOnFunction(Function &F) override {
+    return PISAEmitIntrinsicsImpl().run(F);
+  }
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
   }
-
-  void visitIntrinsicInst(IntrinsicInst &I);
 };
 } // namespace
 
-char PISAEmitIntrinsics::ID = 0;
-INITIALIZE_PASS(PISAEmitIntrinsics, DEBUG_TYPE, DEBUG_NAME, false, false)
+char PISAEmitIntrinsicsLegacy::ID = 0;
+INITIALIZE_PASS(PISAEmitIntrinsicsLegacy, DEBUG_TYPE, DEBUG_NAME, false, false)
 
 // given a metadata node, return CmpInst::Predicate representation
 static CmpInst::Predicate getPredicateFromName(StringRef Name) {
@@ -404,7 +408,7 @@ static void replaceRoundingModeMD(IntrinsicInst *II, Intrinsic::ID IID,
   II->eraseFromParent();
 }
 
-void PISAEmitIntrinsics::visitIntrinsicInst(IntrinsicInst &I) {
+void PISAEmitIntrinsicsImpl::visitIntrinsicInst(IntrinsicInst &I) {
   IRB->SetInsertPoint(&I);
   Intrinsic::ID II = I.getIntrinsicID();
   switch (II) {
@@ -557,7 +561,7 @@ void PISAEmitIntrinsics::visitIntrinsicInst(IntrinsicInst &I) {
   }
 }
 
-bool PISAEmitIntrinsics::runOnFunction(Function &Func) {
+bool PISAEmitIntrinsicsImpl::run(Function &Func) {
   SNaNAnalysis = SNaNPayloadAnalysis();
   IRBuilder<> LocalIRB(*Func.getParent());
 
@@ -569,6 +573,16 @@ bool PISAEmitIntrinsics::runOnFunction(Function &Func) {
   return Changed;
 }
 
-FunctionPass *llvm::createPISAEmitIntrinsicsPass() {
-  return new PISAEmitIntrinsics();
+FunctionPass *llvm::createPISAEmitIntrinsicsLegacyPass() {
+  return new PISAEmitIntrinsicsLegacy();
+}
+
+PreservedAnalyses PISAEmitIntrinsicsPass::run(Function &F,
+                                              FunctionAnalysisManager &) {
+  if (!PISAEmitIntrinsicsImpl().run(F))
+    return PreservedAnalyses::all();
+
+  PreservedAnalyses PA;
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }

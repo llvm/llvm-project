@@ -2419,10 +2419,6 @@ def TuneMOVIMMALUXqciFusion
     : RISCVFusionFeature<"xqci-movimm-alu", "HasMOVIMMALUXqciFusion",
                          "Enable MOVIMM + ALU operations macrofusion">;
 
-def TuneMOVIMMMULXqciFusion
-    : RISCVFusionFeature<"xqci-movimm-mul", "HasMOVIMMMULXqciFusion",
-                         "Enable MOVIMM + multiply macrofusion">;
-
 def TuneMOVIMMLoadStoreXqciFusion
     : RISCVFusionFeature<"xqci-movimm-ldst", "HasMOVIMMLoadStoreXqciFusion",
                          "Enable MOVIMM + long Load/Store macrofusion">;
@@ -2431,13 +2427,13 @@ def TuneMOVIMMJumpXqciFusion
     : RISCVFusionFeature<"xqci-movimm-jump", "HasMOVIMMJumpXqciFusion",
                          "Enable MOVIMM + Jump macrofusion">;
 
-def TuneMOVIMMLongAccumXciFusion
-    : RISCVFusionFeature<"xqci-movimm-longlogical", "HasMOVIMMLongAccumXqciFusion",
-                         "Enable MOVIMM + long accumulate macrofusion">;
+def TuneIndexedLoadStoreXqciFusion
+    : RISCVFusionFeature<"xqci-indexed-ldst", "HasIndexedLoadStoreXqciFusion",
+                         "Enable Xqci Indexed Load/Store macrofusion">;
 
-def TuneMovALUXqciFusion
-    : RISCVFusionFeature<"xqci-mov-longlogical", "HasMovALUXqciFusion",
-                         "Enable MOV + long accumulate macrofusion">;
+def TuneMovAccXqciFusion
+    : RISCVFusionFeature<"xqci-mov-acc-xqci", "HasMovAccXqciFusion",
+                         "Enable MOV Accumulate macrofusion">;
 
 //===----------------------------------------------------------------------===//
 // CPU Families (alphabetized by vendor).

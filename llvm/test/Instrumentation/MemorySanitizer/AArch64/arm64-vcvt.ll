@@ -1324,7 +1324,7 @@ define void @autogen_SD28458(<8 x double> %val.f64, ptr %addr.f32) #0 {
 ; CHECK-NEXT:    unreachable
 ; CHECK:       6:
 ; CHECK-NEXT:    [[TMP6:%.*]] = ptrtoint ptr [[ADDR_F32]] to i64
-; CHECK-NEXT:    [[TMP7:%.*]] = xor i64 [[TMP6]], 193514046488576
+; CHECK-NEXT:    [[TMP7:%.*]] = xor i64 [[TMP6]], 105553116266496
 ; CHECK-NEXT:    [[TMP8:%.*]] = inttoptr i64 [[TMP7]] to ptr
 ; CHECK-NEXT:    store <8 x i32> [[TMP3]], ptr [[TMP8]], align 32
 ; CHECK-NEXT:    store <8 x float> [[TR53]], ptr [[ADDR_F32]], align 32
@@ -1349,7 +1349,7 @@ define void @autogen_SD19225(ptr %addr.f64, ptr %addr.f32) #0 {
 ; CHECK:       4:
 ; CHECK-NEXT:    [[A:%.*]] = load <8 x float>, ptr [[ADDR_F32]], align 32
 ; CHECK-NEXT:    [[TMP5:%.*]] = ptrtoint ptr [[ADDR_F32]] to i64
-; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 193514046488576
+; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 105553116266496
 ; CHECK-NEXT:    [[TMP7:%.*]] = inttoptr i64 [[TMP6]] to ptr
 ; CHECK-NEXT:    [[_MSLD:%.*]] = load <8 x i32>, ptr [[TMP7]], align 32
 ; CHECK-NEXT:    [[TMP9:%.*]] = icmp ne <8 x i32> [[_MSLD]], zeroinitializer
@@ -1362,7 +1362,7 @@ define void @autogen_SD19225(ptr %addr.f64, ptr %addr.f32) #0 {
 ; CHECK-NEXT:    unreachable
 ; CHECK:       11:
 ; CHECK-NEXT:    [[TMP11:%.*]] = ptrtoint ptr [[ADDR_F64]] to i64
-; CHECK-NEXT:    [[TMP12:%.*]] = xor i64 [[TMP11]], 193514046488576
+; CHECK-NEXT:    [[TMP12:%.*]] = xor i64 [[TMP11]], 105553116266496
 ; CHECK-NEXT:    [[TMP13:%.*]] = inttoptr i64 [[TMP12]] to ptr
 ; CHECK-NEXT:    store <8 x i64> [[TMP8]], ptr [[TMP13]], align 64
 ; CHECK-NEXT:    store <8 x double> [[TR53]], ptr [[ADDR_F64]], align 64

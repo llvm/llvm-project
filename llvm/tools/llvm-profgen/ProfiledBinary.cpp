@@ -1061,7 +1061,8 @@ void ProfiledBinary::loadSymbolsFromDWARFUnit(DWARFUnit &CompilationUnit) {
     auto CanonName = FunctionSamples::getCanonicalCoroFnName(Name);
     auto RangesOrError = Die.getAddressRanges();
     if (!RangesOrError)
-      continue;
+      exitWithError(RangesOrError.takeError(),
+                    CompilationUnit.getContext().getDWARFObj().getFileName());
     const DWARFAddressRangesVector &Ranges = RangesOrError.get();
 
     if (Ranges.empty())
@@ -1105,10 +1106,12 @@ void ProfiledBinary::loadSymbolsFromDWARFUnit(DWARFUnit &CompilationUnit) {
 }
 
 void ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
+  auto ErrorHandler = [&](Error Err) {
+    exitWithError(std::move(Err), Obj.getFileName());
+  };
   auto DebugContext = llvm::DWARFContext::create(
-      Obj, DWARFContext::ProcessDebugRelocations::Process, nullptr, DWPPath);
-  if (!DebugContext)
-    exitWithError("Error creating the debug info context", Path);
+      Obj, DWARFContext::ProcessDebugRelocations::Process, nullptr, DWPPath,
+      ErrorHandler);
 
   for (const auto &CompilationUnit : DebugContext->compile_units())
     loadSymbolsFromDWARFUnit(*CompilationUnit);

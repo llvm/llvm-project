@@ -75,17 +75,21 @@ cmake -G Ninja -S $llvm/llvm -B $build_llvm \
       -DCMAKE_INSTALL_PREFIX=$installprefix \
       -DLLVM_ENABLE_RUNTIMES="offload;openmp;libsycl" \
       -DCMAKE_BUILD_TYPE=Release \
-      # must be default and configured in liboffload,
-      # requires level zero, see offload/cmake/Modules/LibomptargetGetDependencies.cmake
       -DLIBOMPTARGET_PLUGINS_TO_BUILD=level_zero
 
 ninja -C $build_llvm install
 ```
 
+`LIBOMPTARGET_PLUGINS_TO_BUILD` selects the liboffload plugins to build. Libsycl
+currently supports only the Level Zero backend, so only the `level_zero` plugin
+is needed. On Linux, the default is `all`. On Windows, no device plugins are
+built by default, so this option must be set explicitly.
+
 ## Limitations
 
-Libsycl is not currently supported on Windows because it depends on liboffload
-which doesn't currently support Windows.
+On Windows, both libsycl and the applications that link with it must use a DLL
+version of the MSVC run-time library (`/MD` or `/MDd`). CMake uses it by default
+when building libsycl.
 
 ## TODO for added SYCL classes
 

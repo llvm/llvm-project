@@ -15,6 +15,14 @@
 #include "Interface.h"
 #include "RuntimeState.h"
 
-EXTERN void __tgt_acc_rtl_init() { initAccRuntime(); }
+using namespace llvm::acc::target;
 
-EXTERN void __tgt_acc_rtl_deinit() { deinitAccRuntime(); }
+EXTERN void __tgt_acc_rtl_init() { initRuntime(/*InitAllDevices=*/true); }
+
+EXTERN void __tgt_acc_rtl_deinit() { deinitRuntime(); }
+
+EXTERN void __tgt_acc_register_lib(__tgt_bin_desc *Desc) { registerLib(Desc); }
+
+EXTERN void __tgt_acc_unregister_lib(__tgt_bin_desc *Desc) {
+  unregisterLib(Desc);
+}

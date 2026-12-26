@@ -15,6 +15,7 @@
 
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/TableGenBackend.h"
@@ -52,6 +53,59 @@ std::string makeDoubleBackticks(StringRef R) {
   return S;
 }
 
+// Collect the full names of all enumerators, such as OL_ERRC_SUCCESS.
+StringSet<> collectEnumerators(const RecordKeeper &Records) {
+  StringSet<> Enumerators;
+  for (const Record *E : Records.getAllDerivedDefinitions("Enum")) {
+    EnumRec Enum{E};
+    for (const EnumValueRec &Value : Enum.getValues())
+      Enumerators.insert(Enum.getEnumValNamePrefix() + "_" + Value.getName());
+  }
+  return Enumerators;
+}
+
+// Turn every `name` in Text that names an API function, type, macro or
+// enumerator into a link to it. Self, the object being documented, is not
+// linked.
+std::string addLinks(StringRef Text, StringRef Self,
+                     const RecordKeeper &Records,
+                     const StringSet<> &Enumerators) {
+  auto GetRole = [&](StringRef Name) -> StringRef {
+    if (Enumerators.contains(Name))
+      return ":c:enumerator:";
+    const Record *Rec = Records.getDef(Name);
+    if (!Rec || Name == Self)
+      return "";
+    if (Rec->isSubClassOf("Macro"))
+      return ":c:macro:";
+    if (Rec->isSubClassOf("Function"))
+      return ":c:func:";
+    if (Rec->isSubClassOf("Enum"))
+      return ":c:enum:";
+    if (Rec->isSubClassOf("Struct"))
+      return ":c:struct:";
+    if (Rec->isSubClassOf("Handle") || Rec->isSubClassOf("Typedef") ||
+        Rec->isSubClassOf("FptrTypedef"))
+      return ":c:type:";
+    return "";
+  };
+
+  std::string S;
+  while (!Text.empty()) {
+    size_t Open = Text.find('`');
+    size_t Close =
+        Open == StringRef::npos ? StringRef::npos : Text.find('`', Open + 1);
+    if (Close == StringRef::npos)
+      break;
+    S += Text.take_front(Open);
+    S += GetRole(Text.slice(Open + 1, Close));
+    S += Text.slice(Open, Close + 1);
+    Text = Text.drop_front(Close + 1);
+  }
+  S += Text;
+  return S;
+}
+
 void processMacro(const MacroRec &M, raw_ostream &OS) {
   OS << formatv(".. c:macro:: {0}\n\n", M.getNameWithArgs());
   OS << "  " << M.getDesc() << "\n\n";
@@ -84,7 +138,7 @@ void processFptrTypedef(const FptrTypedefRec &F, raw_ostream &OS) {
 void processEnum(const EnumRec &E, raw_ostream &OS) {
   OS << formatv(".. c:enum:: {0}\n\n", E.getName());
   OS << "  " << E.getDesc() << "\n\n";
-  for (const EnumValueRec Etor : E.getValues()) {
+  for (const EnumValueRec &Etor : E.getValues()) {
     OS << formatv("  .. c:enumerator:: {0}_{1}\n\n", E.getEnumValNamePrefix(),
                   Etor.getName());
     OS << "    ";
@@ -151,12 +205,17 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
   OS << "Offload API\n";
   OS << "===========\n\n";
 
+  StringSet<> Enumerators = collectEnumerators(Records);
+
   ArrayRef<const Record *> Macros = Records.getAllDerivedDefinitions("Macro");
   if (!Macros.empty()) {
     OS << "Macros\n";
     OS << "------\n\n";
     for (const Record *M : Macros) {
-      processMacro(MacroRec{M}, OS);
+      MacroRec Macro{M};
+      Macro.setDesc(
+          addLinks(Macro.getDesc(), Macro.getName(), Records, Enumerators));
+      processMacro(Macro, OS);
     }
   }
 
@@ -169,13 +228,25 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
     OS << "Type Definitions\n";
     OS << "----------------\n\n";
     for (const Record *H : Handles) {
-      processHandle(HandleRec{H}, OS);
+      HandleRec Handle{H};
+      Handle.setDesc(
+          addLinks(Handle.getDesc(), Handle.getName(), Records, Enumerators));
+      processHandle(Handle, OS);
     }
     for (const Record *T : Typedefs) {
-      processTypedef(TypedefRec{T}, OS);
+      TypedefRec Typedef{T};
+      Typedef.setDesc(
+          addLinks(Typedef.getDesc(), Typedef.getName(), Records, Enumerators));
+      processTypedef(Typedef, OS);
     }
     for (const Record *F : FptrTypedefs) {
-      processFptrTypedef(FptrTypedefRec{F}, OS);
+      FptrTypedefRec Typedef{F};
+      Typedef.setDesc(
+          addLinks(Typedef.getDesc(), Typedef.getName(), Records, Enumerators));
+      for (ParamRec &Param : Typedef.getParams())
+        Param.setDesc(
+            addLinks(Param.getDesc(), Typedef.getName(), Records, Enumerators));
+      processFptrTypedef(Typedef, OS);
     }
   }
 
@@ -184,7 +255,13 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
   OS << "-----\n\n";
   if (!Enums.empty()) {
     for (const Record *E : Enums) {
-      processEnum(EnumRec{E}, OS);
+      EnumRec Enum{E};
+      Enum.setDesc(
+          addLinks(Enum.getDesc(), Enum.getName(), Records, Enumerators));
+      for (EnumValueRec &Value : Enum.getValues())
+        Value.setDesc(
+            addLinks(Value.getDesc(), Enum.getName(), Records, Enumerators));
+      processEnum(Enum, OS);
     }
   }
 
@@ -193,7 +270,13 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
     OS << "Structs\n";
     OS << "-------\n\n";
     for (const Record *S : Structs) {
-      processStruct(StructRec{S}, OS);
+      StructRec Struct{S};
+      Struct.setDesc(
+          addLinks(Struct.getDesc(), Struct.getName(), Records, Enumerators));
+      for (StructMemberRec &Member : Struct.getMembers())
+        Member.setDesc(
+            addLinks(Member.getDesc(), Struct.getName(), Records, Enumerators));
+      processStruct(Struct, OS);
     }
   }
 
@@ -203,7 +286,18 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
     OS << "Functions\n";
     OS << "---------\n\n";
     for (const Record *F : Functions) {
-      processFunction(FunctionRec{F}, OS);
+      FunctionRec Function{F};
+      Function.setDesc(addLinks(Function.getDesc(), Function.getName(), Records,
+                                Enumerators));
+      for (ParamRec &Param : Function.getParams())
+        Param.setDesc(addLinks(Param.getDesc(), Function.getName(), Records,
+                               Enumerators));
+      std::vector<std::string> Details;
+      for (StringRef Detail : Function.getDetails())
+        Details.push_back(
+            addLinks(Detail, Function.getName(), Records, Enumerators));
+      Function.setDetails(std::move(Details));
+      processFunction(Function, OS);
     }
   }
 }

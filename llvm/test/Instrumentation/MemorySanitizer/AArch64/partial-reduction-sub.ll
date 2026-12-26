@@ -603,7 +603,7 @@ define void @wide_fixed_umlslbt_i8_i16(ptr %acc.ptr, ptr %a.ptr, ptr %b.ptr, ptr
 ; CHECK:       [[BB6]]:
 ; CHECK-NEXT:    [[A:%.*]] = load <32 x i8>, ptr [[A_PTR]], align 32
 ; CHECK-NEXT:    [[TMP7:%.*]] = ptrtoint ptr [[A_PTR]] to i64
-; CHECK-NEXT:    [[TMP8:%.*]] = xor i64 [[TMP7]], 193514046488576
+; CHECK-NEXT:    [[TMP8:%.*]] = xor i64 [[TMP7]], 105553116266496
 ; CHECK-NEXT:    [[TMP9:%.*]] = inttoptr i64 [[TMP8]] to ptr
 ; CHECK-NEXT:    [[_MSLD:%.*]] = load <32 x i8>, ptr [[TMP9]], align 32
 ; CHECK-NEXT:    [[_MSCMP6:%.*]] = icmp ne i64 [[TMP2]], 0
@@ -614,7 +614,7 @@ define void @wide_fixed_umlslbt_i8_i16(ptr %acc.ptr, ptr %a.ptr, ptr %b.ptr, ptr
 ; CHECK:       [[BB11]]:
 ; CHECK-NEXT:    [[B:%.*]] = load <32 x i8>, ptr [[B_PTR]], align 32
 ; CHECK-NEXT:    [[TMP12:%.*]] = ptrtoint ptr [[B_PTR]] to i64
-; CHECK-NEXT:    [[TMP13:%.*]] = xor i64 [[TMP12]], 193514046488576
+; CHECK-NEXT:    [[TMP13:%.*]] = xor i64 [[TMP12]], 105553116266496
 ; CHECK-NEXT:    [[TMP14:%.*]] = inttoptr i64 [[TMP13]] to ptr
 ; CHECK-NEXT:    [[_MSLD1:%.*]] = load <32 x i8>, ptr [[TMP14]], align 32
 ; CHECK-NEXT:    [[_MSCMP7:%.*]] = icmp ne i64 [[TMP3]], 0
@@ -625,7 +625,7 @@ define void @wide_fixed_umlslbt_i8_i16(ptr %acc.ptr, ptr %a.ptr, ptr %b.ptr, ptr
 ; CHECK:       [[BB16]]:
 ; CHECK-NEXT:    [[ACC:%.*]] = load <16 x i16>, ptr [[ACC_PTR]], align 32
 ; CHECK-NEXT:    [[TMP17:%.*]] = ptrtoint ptr [[ACC_PTR]] to i64
-; CHECK-NEXT:    [[TMP18:%.*]] = xor i64 [[TMP17]], 193514046488576
+; CHECK-NEXT:    [[TMP18:%.*]] = xor i64 [[TMP17]], 105553116266496
 ; CHECK-NEXT:    [[TMP19:%.*]] = inttoptr i64 [[TMP18]] to ptr
 ; CHECK-NEXT:    [[_MSLD2:%.*]] = load <16 x i16>, ptr [[TMP19]], align 32
 ; CHECK-NEXT:    [[_MSPROP:%.*]] = zext <32 x i8> [[_MSLD]] to <32 x i16>
@@ -651,7 +651,7 @@ define void @wide_fixed_umlslbt_i8_i16(ptr %acc.ptr, ptr %a.ptr, ptr %b.ptr, ptr
 ; CHECK-NEXT:    unreachable
 ; CHECK:       [[BB25]]:
 ; CHECK-NEXT:    [[TMP26:%.*]] = ptrtoint ptr [[DEST_PTR]] to i64
-; CHECK-NEXT:    [[TMP27:%.*]] = xor i64 [[TMP26]], 193514046488576
+; CHECK-NEXT:    [[TMP27:%.*]] = xor i64 [[TMP26]], 105553116266496
 ; CHECK-NEXT:    [[TMP28:%.*]] = inttoptr i64 [[TMP27]] to ptr
 ; CHECK-NEXT:    store <16 x i16> [[TMP29]], ptr [[TMP28]], align 32
 ; CHECK-NEXT:    store <16 x i16> [[RES]], ptr [[DEST_PTR]], align 32

@@ -153,6 +153,11 @@ private:
   /// The base directory for any relative paths we emit.
   std::string BaseDirectory;
 
+  /// Whether -fmodule-serialization-prefix-map applies to the AST file being
+  /// written. It only does for C++20 named modules, whose input files the
+  /// reader does not require to exist at their recorded paths.
+  bool ApplySerializationPrefixMap = false;
+
   /// Indicates whether timestamps should be written to the produced
   /// module file. This is the case for files implicitly written to the
   /// module cache, where we need the timestamps to determine if the module
@@ -452,6 +457,12 @@ private:
       llvm::MapVector<const NamedDecl *, SmallVector<const Decl *>>;
   SpecializationUpdateMap SpecializationsUpdates;
   SpecializationUpdateMap PartialSpecializationsUpdates;
+
+  /// Implicit instantiations of global module fragment templates that a
+  /// reduced BMI only needs if they are written for another reason. They are
+  /// added to SpecializationsUpdates once all declarations have been written
+  /// if they were.
+  SpecializationUpdateMap DeferredGMFSpecializations;
 
   /// Declarations encountered that might be external
   /// definitions.
@@ -857,13 +868,16 @@ public:
                      SmallVectorImpl<char> &Blob);
 
   /// Convert a path from this build process into one that is appropriate
-  /// for emission in the module file.
-  bool PreparePathForOutput(SmallVectorImpl<char> &Path);
+  /// for emission in the module file. \p IsSourcePath is false for paths that
+  /// are not subject to -fmodule-serialization-prefix-map, such as the paths
+  /// of imported module files.
+  bool PreparePathForOutput(SmallVectorImpl<char> &Path,
+                            bool IsSourcePath = true);
 
   /// Add a path to the given record.
   void AddPath(StringRef Path, RecordDataImpl &Record);
   void AddPathBlob(StringRef Str, RecordDataImpl &Record,
-                   SmallVectorImpl<char> &Blob);
+                   SmallVectorImpl<char> &Blob, bool IsSourcePath = true);
 
   /// Emit the current record with the given path as a blob.
   void EmitRecordWithPath(unsigned Abbrev, RecordDataRef Record,

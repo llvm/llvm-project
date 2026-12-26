@@ -37482,6 +37482,13 @@ bool AArch64TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case AArch64ISD::VLSHR:
   case AArch64ISD::VSHL:
     return false;
+  case AArch64ISD::SMAXV:
+  case AArch64ISD::SMINV:
+  case AArch64ISD::UMAXV:
+  case AArch64ISD::UMINV:
+    return DemandedElts.ugt(1);
+    // These reduction ops only produce a defined result in lane 0; upper lanes
+    // are not guaranteed to be free of undef/poison if demanded.
   }
   return TargetLowering::canCreateUndefOrPoisonForTargetNode(
       Op, DemandedElts, DAG, Kind, ConsiderFlags, Depth);

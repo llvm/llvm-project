@@ -1604,7 +1604,7 @@ std::string VPSlotTracker::getOrCreateName(const VPValue *V) const {
 }
 
 bool LoopVectorizationPlanner::getDecisionAndClampRange(
-    const std::function<bool(ElementCount)> &Predicate, VFRange &Range) {
+    function_ref<bool(ElementCount)> Predicate, VFRange &Range) {
   assert(!Range.isEmpty() && "Trying to test an empty VF range.");
   bool PredicateAtRangeStart = Predicate(Range.Start);
 
@@ -1787,12 +1787,9 @@ void LoopVectorizationPlanner::printPlans(raw_ostream &O) {
 
 bool llvm::canConstantBeExtended(const APInt *C, Type *NarrowType,
                                  TTI::PartialReductionExtendKind ExtKind) {
-  APInt TruncatedVal = C->trunc(NarrowType->getScalarSizeInBits());
-  unsigned WideSize = C->getBitWidth();
-  APInt ExtendedVal = ExtKind == TTI::PR_SignExtend
-                          ? TruncatedVal.sext(WideSize)
-                          : TruncatedVal.zext(WideSize);
-  return ExtendedVal == *C;
+  unsigned N = NarrowType->getScalarSizeInBits();
+  assert(N <= C->getBitWidth() && "NarrowType must be narrower than constant");
+  return ExtKind == TTI::PR_SignExtend ? C->isSignedIntN(N) : C->isIntN(N);
 }
 
 TargetTransformInfo::OperandValueInfo

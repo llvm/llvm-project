@@ -28,3 +28,15 @@ class CommandOverrideCallback(TestBase):
         self.assertTrue(ci.SetCommandOverrideCallback("breakpoint set", foo))
         self.expect("breakpoint set -n main")
         self.assertTrue(command_arg == "breakpoint")
+
+    def test_command_override_callback_exception(self):
+        ci = self.dbg.GetCommandInterpreter()
+        self.assertTrue(ci, VALID_COMMAND_INTERPRETER)
+
+        def foo(*command_args):
+            raise RuntimeError("command override error")
+
+        self.assertTrue(ci.SetCommandOverrideCallback("version", foo))
+        result = lldb.SBCommandReturnObject()
+        ci.HandleCommand("version", result, False)
+        self.assertTrue(result.Succeeded(), result.GetError())
