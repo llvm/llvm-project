@@ -1,4 +1,8 @@
-// RUN: %clang_cc1 -emit-llvm -o - %s | grep memcpy
+// RUN: %clang_cc1 -emit-llvm -o - %s | FileCheck %s
+
+// CHECK-LABEL: @check(
+// CHECK: call void @llvm.memcpy.p0.p0.i{{32|64}}(ptr align 4 %{{.*}}, ptr align 4 %{{.*}}, i{{32|64}} 8, i1 false)
+
 // PR1421
 
 struct A {

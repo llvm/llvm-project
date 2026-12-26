@@ -1,16 +1,16 @@
-// RUN: %clang_cc1 -triple i386-pc-linux-gnu -emit-llvm -o %t %s
+// RUN: %clang_cc1 -triple i386-pc-linux-gnu -emit-llvm -o - %s | FileCheck %s
 
-// RUN: grep '@g0_ext = extern_weak global i32' %t
+// CHECK-DAG: @g0_ext = extern_weak global i32
 extern int g0_ext __attribute__((weak));
-// RUN: grep 'declare extern_weak i32 @g1_ext()' %t
+// CHECK-DAG: declare extern_weak i32 @g1_ext()
 extern int __attribute__((weak)) g1_ext (void);
 
-// RUN: grep '@g0_common = weak global i32' %t
+// CHECK-DAG: @g0_common = weak global i32
 int g0_common __attribute__((weak));
 
-// RUN: grep '@g0_def = weak global i32' %t
+// CHECK-DAG: @g0_def = weak global i32
 int g0_def __attribute__((weak)) = 52;
-// RUN: grep 'define weak i32 @g1_def()' %t
+// CHECK-DAG: define weak i32 @g1_def()
 int __attribute__((weak)) g1_def (void) { return 0; }
 
 // Force _ext references

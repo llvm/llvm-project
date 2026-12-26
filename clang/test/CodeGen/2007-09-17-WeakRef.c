@@ -1,4 +1,9 @@
-// RUN: %clang_cc1 -O1 -emit-llvm %s -o - | grep icmp
+// RUN: %clang_cc1 -O1 -emit-llvm %s -o - | FileCheck %s
+
+// CHECK-LABEL: @active(
+// CHECK: icmp ne ptr @B, null
+// CHECK: declare extern_weak {{.*}}void @B()
+
 // PR1678
 
 extern void B (void);

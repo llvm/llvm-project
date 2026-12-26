@@ -1,9 +1,14 @@
-// RUN: %clang_cc1 -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o %t %s
-// RUN: not grep objc_assign_ivar %t
-// RUN: grep objc_assign_strongCast %t | count 8
-// RUN: %clang_cc1 -x objective-c++ -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o %t %s
-// RUN: not grep objc_assign_ivar %t
-// RUN: grep objc_assign_strongCast %t | count 8
+// RUN: %clang_cc1 -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o - %s | FileCheck --implicit-check-not=objc_assign_ivar --implicit-check-not=objc_assign_strongCast %s
+// RUN: %clang_cc1 -x objective-c++ -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o - %s | FileCheck --implicit-check-not=objc_assign_ivar --implicit-check-not=objc_assign_strongCast %s
+
+// CHECK: objc_assign_strongCast
+// CHECK: objc_assign_strongCast
+// CHECK: objc_assign_strongCast
+// CHECK: objc_assign_strongCast
+// CHECK: objc_assign_strongCast
+// CHECK: objc_assign_strongCast
+// CHECK: objc_assign_strongCast
+// CHECK: objc_assign_strongCast
 
 @interface TestUnarchiver 
 {

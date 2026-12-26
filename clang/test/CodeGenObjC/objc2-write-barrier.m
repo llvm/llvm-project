@@ -1,9 +1,5 @@
-// RUN: %clang_cc1 -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o %t %s
-// RUN: grep -F '@objc_assign_global' %t  | count 21
-// RUN: grep -F '@objc_assign_ivar' %t  | count 11
-// RUN: %clang_cc1 -x objective-c++ -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o %t %s
-// RUN: grep -F '@objc_assign_global' %t  | count 21
-// RUN: grep -F '@objc_assign_ivar' %t  | count 11
+// RUN: %clang_cc1 -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o - %s | FileCheck --implicit-check-not=@objc_assign_ %s
+// RUN: %clang_cc1 -x objective-c++ -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o - %s | FileCheck --implicit-check-not=@objc_assign_ %s
 
 
 typedef const struct __CFDictionary * CFDictionaryRef;
@@ -114,3 +110,39 @@ int testIvars(void) {
 
   return counter;
 }
+
+// CHECK-LABEL: define {{.*}}testGlobals
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @GlobalId)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @GlobalArray)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @GlobalObject)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @GlobalObjectArray)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @Gdict)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr {{.*}}@Gdictarray,
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @GlobalStruct)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr {{.*}}@GlobalStruct,
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr {{.*}}@GlobalStruct,
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr {{.*}}@GlobalStruct,
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @{{.*}}staticGlobalId)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @{{.*}}staticGlobalArray)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @{{.*}}staticGlobalObject)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @{{.*}}staticGlobalObjectArray)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @{{.*}}staticGdict)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr {{.*}}staticGdictarray,
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @{{.*}}staticGlobalStruct)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr {{.*}}staticGlobalStruct,
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr {{.*}}staticGlobalStruct,
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr {{.*}}staticGlobalStruct,
+// CHECK: declare ptr @objc_assign_global(
+
+// CHECK-LABEL: define {{.*}}testIvars
+// CHECK: call ptr @objc_assign_ivar(
+// CHECK: call ptr @objc_assign_ivar(
+// CHECK: call ptr @objc_assign_ivar(
+// CHECK: call ptr @objc_assign_ivar(
+// CHECK: call ptr @objc_assign_ivar(
+// CHECK: call ptr @objc_assign_ivar(
+// CHECK: call ptr @objc_assign_ivar(
+// CHECK: call ptr @objc_assign_ivar(
+// CHECK: call ptr @objc_assign_ivar(
+// CHECK: call ptr @objc_assign_ivar(
+// CHECK: declare ptr @objc_assign_ivar(

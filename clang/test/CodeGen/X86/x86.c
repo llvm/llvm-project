@@ -1,12 +1,6 @@
-// RUN: %clang_cc1 %s -triple=i686-pc-linux-gnu -emit-llvm -o - > %t1
-// RUN: grep "ax" %t1
-// RUN: grep "bx" %t1
-// RUN: grep "cx" %t1
-// RUN: grep "dx" %t1
-// RUN: grep "di" %t1
-// RUN: grep "si" %t1
-// RUN: grep "st" %t1
-// RUN: grep "st(1)" %t1
+// RUN: %clang_cc1 %s -triple=i686-pc-linux-gnu -emit-llvm -o - | FileCheck %s
+
+// CHECK: asm "", "={ax},={bx},{cx},{dx},{si},{di},{st},{st(1)},
 
 void test1(void) {
   int d1, d2;

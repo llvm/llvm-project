@@ -1,8 +1,21 @@
-// RUN: %clang -emit-llvm -S -o %t %s
-// RUN: not grep '@f0' %t
-// RUN: not grep 'call ' %t
-// RUN: %clang -Xclang -disable-llvm-passes -emit-llvm -S -o %t %s
-// RUN: grep '@f0' %t | count 2
+// RUN: %clang -emit-llvm -S -o - %s | FileCheck %s
+// RUN: %clang -Xclang -disable-llvm-passes -emit-llvm -S -o - %s | FileCheck --check-prefix=NOPASSES %s
+
+// CHECK-NOT: @f0
+// CHECK-LABEL: @f1(
+// CHECK-NOT: call{{ }}
+// CHECK: ret i32 1
+// CHECK-LABEL: @f3(
+// CHECK-NOT: call{{ }}
+// CHECK: ret i32 7
+// CHECK-NOT: @f0
+
+// NOPASSES-LABEL: @f1(
+// NOPASSES: call {{.*}}i32 @f0()
+// NOPASSES-LABEL: @f3(
+// NOPASSES: call {{.*}}i32 @f2()
+// NOPASSES: define internal {{.*}}i32 @f0()
+// NOPASSES-NOT: @f0
 
 //static int f0() { 
 static int __attribute__((always_inline)) f0() { 

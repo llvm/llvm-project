@@ -1,5 +1,13 @@
-// RUN: %clang_cc1 -O2 -emit-llvm %s -o - | not grep alloca
-// RUN: %clang_cc1 -triple i686-pc-linux-gnu -O2 -emit-llvm %s -o - | not grep store
+// RUN: %clang_cc1 -O2 -emit-llvm %s -o - | FileCheck %s
+// RUN: %clang_cc1 -triple i686-pc-linux-gnu -O2 -emit-llvm %s -o - | FileCheck --check-prefix=I686 %s
+
+// CHECK-LABEL: @bar(
+// CHECK-NOT: alloca
+// CHECK: ret i32
+
+// I686-LABEL: @bar(
+// I686-NOT: store
+// I686: ret i32
 
 enum {
  PP_C,

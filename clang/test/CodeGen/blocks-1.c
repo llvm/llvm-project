@@ -1,20 +1,8 @@
-// RUN: %clang_cc1 -triple thumbv7-apple-ios %s -emit-llvm -o %t -fblocks
-// RUN: grep "_Block_object_dispose" %t | count 12
-// RUN: grep "__copy_helper_block_" %t | count 9
-// RUN: grep "__destroy_helper_block_" %t | count 9
-// RUN: grep "__Block_byref_object_copy_" %t | count 2
-// RUN: grep "__Block_byref_object_dispose_" %t | count 2
-// RUN: grep "i32 135)" %t | count 2
-// RUN: grep "_Block_object_assign" %t | count 5
-
-// RUN: %clang_cc1 -triple thumbv7-unknown-windows %s -emit-llvm -o %t -fblocks
-// RUN: grep "_Block_object_dispose" %t | count 12
-// RUN: grep "__copy_helper_block_" %t | count 11
-// RUN: grep "__destroy_helper_block_" %t | count 11
-// RUN: grep "__Block_byref_object_copy_" %t | count 2
-// RUN: grep "__Block_byref_object_dispose_" %t | count 2
-// RUN: grep "i32 135)" %t | count 2
-// RUN: grep "_Block_object_assign" %t | count 5
+// RUN: %clang_cc1 -triple thumbv7-apple-ios %s -emit-llvm -o - -fblocks | \
+// RUN:   FileCheck --implicit-check-not='{{_Block_object_|__(copy|destroy)_helper_block_|__Block_byref_object_}}' %s
+// RUN: %clang_cc1 -triple thumbv7-unknown-windows %s -emit-llvm -o - -fblocks | \
+// RUN:   FileCheck --implicit-check-not='{{_Block_object_|__(copy|destroy)_helper_block_|__Block_byref_object_}}' \
+// RUN:   --check-prefixes=CHECK,WINDOWS %s
 
 int printf(const char *, ...);
 
@@ -85,3 +73,58 @@ int main(void) {
   test5();
   return rv;
 }
+
+// WINDOWS: $__copy_helper_block_4_20r = comdat any
+// WINDOWS: $__destroy_helper_block_4_20r = comdat any
+// WINDOWS: $__copy_helper_block_4_20r24r = comdat any
+// WINDOWS: $__destroy_helper_block_4_20r24r = comdat any
+// CHECK: __block_descriptor_{{.*}} ptr @__copy_helper_block_4_20r, ptr @__destroy_helper_block_4_20r,
+// CHECK: __block_descriptor_{{.*}} ptr @__copy_helper_block_4_20r, ptr @__destroy_helper_block_4_20r,
+// CHECK: __block_descriptor_{{.*}} ptr @__copy_helper_block_4_20r, ptr @__destroy_helper_block_4_20r,
+// CHECK: __block_descriptor_{{.*}} ptr @__copy_helper_block_4_20r24r, ptr @__destroy_helper_block_4_20r24r,
+// CHECK: __block_descriptor_{{.*}} ptr @__copy_helper_block_4_20r, ptr @__destroy_helper_block_4_20r,
+// CHECK: __block_descriptor_{{.*}} ptr @__copy_helper_block_4_20r, ptr @__destroy_helper_block_4_20r,
+// CHECK: __block_descriptor_{{.*}} ptr @__copy_helper_block_4_20r, ptr @__destroy_helper_block_4_20r,
+
+// CHECK-LABEL: define {{.*}}@test1(
+// CHECK: call {{.*}}@_Block_object_dispose(ptr {{.*}}, i32 8)
+
+// CHECK: define {{.*}}@__copy_helper_block_4_20r(
+// CHECK: call {{.*}}@_Block_object_assign(ptr {{.*}}, i32 8)
+// CHECK: declare {{.*}}@_Block_object_assign(
+
+// CHECK: define {{.*}}@__destroy_helper_block_4_20r(
+// CHECK: call {{.*}}@_Block_object_dispose(ptr {{.*}}, i32 8)
+// CHECK: declare {{.*}}@_Block_object_dispose(
+
+// CHECK-LABEL: define {{.*}}@test2(
+// CHECK: call {{.*}}@_Block_object_dispose(ptr {{.*}}, i32 8)
+
+// CHECK-LABEL: define {{.*}}@test3(
+// CHECK: store ptr @__Block_byref_object_copy_,
+// CHECK: store ptr @__Block_byref_object_dispose_,
+// CHECK: call {{.*}}@_Block_object_dispose(ptr {{.*}}, i32 8)
+// CHECK: call {{.*}}@_Block_object_dispose(ptr {{.*}}, i32 8)
+
+// CHECK: define {{.*}}@__Block_byref_object_copy_(
+// CHECK: call {{.*}}@_Block_object_assign(ptr {{.*}}, i32 135)
+
+// CHECK: define {{.*}}@__Block_byref_object_dispose_(
+// CHECK: call {{.*}}@_Block_object_dispose(ptr {{.*}}, i32 135)
+
+// CHECK: define {{.*}}@__copy_helper_block_4_20r24r(
+// CHECK: call {{.*}}@_Block_object_assign(ptr {{.*}}, i32 8)
+// CHECK: call {{.*}}@_Block_object_assign(ptr {{.*}}, i32 8)
+
+// CHECK: define {{.*}}@__destroy_helper_block_4_20r24r(
+// CHECK: call {{.*}}@_Block_object_dispose(ptr {{.*}}, i32 8)
+// CHECK: call {{.*}}@_Block_object_dispose(ptr {{.*}}, i32 8)
+
+// CHECK-LABEL: define {{.*}}@test5(
+// CHECK: call {{.*}}@_Block_object_dispose(ptr {{.*}}, i32 8)
+
+// CHECK-LABEL: define {{.*}}@test6(
+// CHECK: call {{.*}}@_Block_object_dispose(ptr {{.*}}, i32 8)
+
+// CHECK-LABEL: define {{.*}}@__test7_block_invoke(
+// CHECK: call {{.*}}@_Block_object_dispose(ptr {{.*}}, i32 8)

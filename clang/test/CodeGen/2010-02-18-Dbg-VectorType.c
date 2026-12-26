@@ -1,4 +1,8 @@
-// RUN: %clang -emit-llvm -S -O0 -g %s -o - | grep DW_TAG_typedef | grep float4
+// RUN: %clang -emit-llvm -S -O0 -g %s -o - | FileCheck %s
+
+// CHECK: !DIDerivedType(tag: DW_TAG_typedef, name: "float4", {{.*}}baseType: ![[VEC:[0-9]+]])
+// CHECK: ![[VEC]] = !DICompositeType(tag: DW_TAG_array_type, {{.*}}size: 128, flags: DIFlagVector
+
 typedef float float4 __attribute__((vector_size(16)));
 
 int main(void){

@@ -1,5 +1,7 @@
-// RUN: %clang_cc1 -triple i386-apple-darwin9 -fobjc-runtime=macosx-fragile-10.5 -O3 -emit-llvm -o %t %s
-// RUN: grep 'ret i32 385' %t
+// RUN: %clang_cc1 -triple i386-apple-darwin9 -fobjc-runtime=macosx-fragile-10.5 -O3 -emit-llvm -o - %s | FileCheck %s
+
+// CHECK-LABEL: @g0(
+// CHECK: ret i32 385
 
 void *alloca(unsigned);
 

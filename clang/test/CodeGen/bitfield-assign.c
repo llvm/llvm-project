@@ -4,14 +4,21 @@
 /* Check that we get one load for each simple assign and two for the
    compound assign (load the old value before the add then load again
    to store back). Also check that our g0 pattern is good. */
-// RUN: %clang_cc1 -triple i386-unknown-unknown -emit-llvm -o %t %s
-// RUN: grep 'load ' %t | count 5
-// RUN: grep "@g0" %t | count 4
+// RUN: %clang_cc1 -triple i386-unknown-unknown -emit-llvm -o - %s | FileCheck --implicit-check-not="load{{ .*}}" --implicit-check-not=@g0 --check-prefix=O0 %s
 
 // Check that we got the right value.
-// RUN: %clang_cc1 -triple i386-unknown-unknown -O3 -emit-llvm -o %t %s
-// RUN: not grep 'load ' %t
-// RUN: not grep "@g0" %t
+// RUN: %clang_cc1 -triple i386-unknown-unknown -O3 -emit-llvm -o - %s | FileCheck --check-prefix=O3 %s
+
+// O0: load{{ .*}}
+// O0-COUNT-2: @g0
+// O0: load{{ .*}}
+// O0: @g0
+// O0: load{{ .*}}
+// O0: @g0
+// O0-COUNT-2: load{{ .*}}
+
+// O3-NOT: load{{ }}
+// O3-NOT: @g0
 
 struct s0 {
   int f0 : 2;

@@ -1,22 +1,17 @@
-// RUN: %clang_cc1 -emit-llvm -triple i686-apple-darwin8 -fobjc-runtime=macosx-fragile-10.5 -o %t %s
+// RUN: %clang_cc1 -emit-llvm -triple i686-apple-darwin8 -fobjc-runtime=macosx-fragile-10.5 -o - %s | \
+// RUN:   FileCheck --implicit-check-not='OBJC_PROTOCOL_{{(INSTANCE_METHODS_)?}}P' %s
 
 // No object generated
-// RUN: not grep OBJC_PROTOCOL_P0 %t
 @protocol P0;
 
 // No object generated
-// RUN: not grep OBJC_PROTOCOL_P1 %t
 @protocol P1 -im1; @end
 
 // Definition triggered by protocol reference.
-// RUN: grep OBJC_PROTOCOL_P2 %t | count 3
-// RUN: grep OBJC_PROTOCOL_INSTANCE_METHODS_P2 %t | count 3
 @protocol P2 -im1; @end
 void f0(void) { id x = @protocol(P2); }
 
 // Forward definition triggered by protocol reference.
-// RUN: grep OBJC_PROTOCOL_P3 %t | count 3
-// RUN: not grep OBJC_PROTOCOL_INSTANCE_METHODS_P3 %t
 @protocol P3;
 @interface UserP3<P3>
 @end
@@ -24,15 +19,11 @@ void f0(void) { id x = @protocol(P2); }
 @end
 
 // Definition triggered by class reference.
-// RUN: grep OBJC_PROTOCOL_P4 %t | count 3
-// RUN: grep OBJC_PROTOCOL_INSTANCE_METHODS_P4 %t | count 3
 @protocol P4 -im1; @end
 @interface I0<P4> @end
 @implementation I0 -im1 { return 0; }; @end
 
 // Definition following forward reference.
-// RUN: grep OBJC_PROTOCOL_P5 %t | count 3
-// RUN: grep OBJC_PROTOCOL_INSTANCE_METHODS_P5 %t | count 3
 @protocol P5;
 @interface UserP5<P5> // This generates a forward
                       // reference, which has to be
@@ -46,10 +37,33 @@ void f0(void) { id x = @protocol(P2); }
 @end
 
 // Protocol reference following definition.
-// RUN: grep OBJC_PROTOCOL_P6 %t | count 4
-// RUN: grep OBJC_PROTOCOL_INSTANCE_METHODS_P6 %t | count 3
 @protocol P6 -im1; @end
 @interface I1<P6> @end
 @implementation I1 -im1 { return 0; }; @end
 void f3(void) { id x = @protocol(P6); }
 
+// CHECK: @OBJC_PROTOCOL_INSTANCE_METHODS_P2 =
+// CHECK: @OBJC_PROTOCOL_P2 = {{.*}}ptr @OBJC_PROTOCOL_INSTANCE_METHODS_P2,
+// CHECK: @OBJC_PROTOCOL_P3 = {{.*}}{ ptr null, ptr @OBJC_CLASS_NAME_{{.*}}, ptr null, ptr null, ptr null }
+// CHECK: @OBJC_CLASS_PROTOCOLS_UserP3 = {{.*}}ptr @OBJC_PROTOCOL_P3,
+// CHECK: @OBJC_PROTOCOL_INSTANCE_METHODS_P4 =
+// CHECK: @OBJC_PROTOCOL_P4 = {{.*}}ptr @OBJC_PROTOCOL_INSTANCE_METHODS_P4,
+// CHECK: @OBJC_CLASS_PROTOCOLS_I0 = {{.*}}ptr @OBJC_PROTOCOL_P4,
+// CHECK: @OBJC_PROTOCOL_INSTANCE_METHODS_P5 =
+// CHECK: @OBJC_PROTOCOL_P5 = {{.*}}ptr @OBJC_PROTOCOL_INSTANCE_METHODS_P5,
+// CHECK: @OBJC_CLASS_PROTOCOLS_UserP5 = {{.*}}ptr @OBJC_PROTOCOL_P5,
+// CHECK: @OBJC_PROTOCOL_INSTANCE_METHODS_P6 =
+// CHECK: @OBJC_PROTOCOL_P6 = {{.*}}ptr @OBJC_PROTOCOL_INSTANCE_METHODS_P6,
+// CHECK: @OBJC_CLASS_PROTOCOLS_I1 = {{.*}}ptr @OBJC_PROTOCOL_P6,
+// CHECK: @llvm.compiler.used =
+// CHECK-SAME: ptr @OBJC_PROTOCOL_INSTANCE_METHODS_P2,
+// CHECK-SAME: ptr @OBJC_PROTOCOL_P2,
+// CHECK-SAME: ptr @OBJC_PROTOCOL_INSTANCE_METHODS_P4,
+// CHECK-SAME: ptr @OBJC_PROTOCOL_P4,
+// CHECK-SAME: ptr @OBJC_PROTOCOL_INSTANCE_METHODS_P5,
+// CHECK-SAME: ptr @OBJC_PROTOCOL_P5,
+// CHECK-SAME: ptr @OBJC_PROTOCOL_INSTANCE_METHODS_P6,
+// CHECK-SAME: ptr @OBJC_PROTOCOL_P6,
+// CHECK-SAME: ptr @OBJC_PROTOCOL_P3]
+// CHECK: store ptr @OBJC_PROTOCOL_P2,
+// CHECK: store ptr @OBJC_PROTOCOL_P6,

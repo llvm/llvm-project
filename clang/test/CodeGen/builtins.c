@@ -1,7 +1,5 @@
-// RUN: %clang_cc1 -emit-llvm -o %t %s
-// RUN: not grep __builtin %t
-// RUN: %clang_cc1 -emit-llvm -triple armv7 -o %t %s
-// RUN: not grep __builtin %t
+// RUN: %clang_cc1 -emit-llvm -o - %s | FileCheck --check-prefix=NOBUILTIN %s
+// RUN: %clang_cc1 -emit-llvm -triple armv7 -o - %s | FileCheck --check-prefix=NOBUILTIN %s
 
 // RUN: %clang_cc1 -emit-llvm -triple armv7-darwin-apple  -o - %s | FileCheck %s --check-prefixes=CHECK,LD64,LONG32
 // RUN: %clang_cc1 -emit-llvm -triple arm64-darwin-apple  -o - %s | FileCheck %s --check-prefixes=CHECK,LD64,I128,LONG64,BITCOUNTG,BITCOUNTG-LE
@@ -9,6 +7,8 @@
 // RUN: %clang_cc1 -emit-llvm -triple x86_64-darwin-apple -o - %s -fexperimental-new-constant-interpreter | FileCheck --check-prefixes=CHECK,LD80,I128,LONG64,BITCOUNTG,BITCOUNTG-LE %s
 // RUN: %clang_cc1 -emit-llvm -triple aarch64_be-apple-darwin -mlong-double-64 -o - %s | FileCheck %s --check-prefixes=CHECK,LD64,I128,LONG64,BITCOUNTG,BITCOUNTG-BE
 // RUN: %clang_cc1 -emit-llvm -triple aarch64_be-apple-darwin -mlong-double-64 -O1 -o - %s | FileCheck %s --check-prefix=POPCOUNTG-BE-O1
+
+// NOBUILTIN-NOT: __builtin
 
 int printf(const char *, ...);
 

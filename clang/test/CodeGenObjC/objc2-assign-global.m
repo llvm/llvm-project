@@ -1,5 +1,7 @@
-// RUN: %clang_cc1 -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o %t %s
-// RUN: grep -F '@objc_assign_global' %t  | count 26
+// RUN: %clang_cc1 -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o - %s | FileCheck %s
+
+// CHECK-COUNT-26: @objc_assign_global
+// CHECK-NOT: @objc_assign_global
 
 @class NSObject;
 typedef const struct __CFDictionary * CFDictionaryRef;

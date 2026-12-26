@@ -1,11 +1,5 @@
-// RUN: %clang_cc1 -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o %t %s
-// RUN: grep -F '@objc_assign_global' %t  | count 7
-// RUN: grep -F '@objc_assign_ivar' %t  | count 5
-// RUN: grep -F '@objc_assign_strongCast' %t  | count 8
-// RUN: %clang_cc1 -x objective-c++ -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o %t %s
-// RUN: grep -F '@objc_assign_global' %t  | count 7
-// RUN: grep -F '@objc_assign_ivar' %t  | count 5
-// RUN: grep -F '@objc_assign_strongCast' %t  | count 8
+// RUN: %clang_cc1 -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o - %s | FileCheck --implicit-check-not=@objc_assign_ %s
+// RUN: %clang_cc1 -x objective-c++ -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o - %s | FileCheck --implicit-check-not=@objc_assign_ %s
 
 extern id **somefunc(void);
 extern id *somefunc2(void);
@@ -82,3 +76,30 @@ __strong CFStringRef *_documentNames;
 }
 @end
 
+// CHECK-LABEL: define {{.*}}@{{.*}}func
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @W)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @{{.*}}w)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @X)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @{{.*}}x)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @Y)
+// CHECK: call ptr @objc_assign_global(ptr %{{.*}}, ptr @{{.*}}y)
+// CHECK: declare ptr @objc_assign_global(
+
+// CHECK-LABEL: define {{.*}}[something amethod]"(
+// CHECK: call ptr @objc_assign_ivar(
+// CHECK: call ptr @objc_assign_ivar(
+// CHECK: call ptr @objc_assign_ivar(
+// CHECK: declare ptr @objc_assign_ivar(
+
+// CHECK-LABEL: define {{.*}}funct2
+// CHECK: call ptr @objc_assign_strongCast(
+// CHECK: call ptr @objc_assign_strongCast(
+// CHECK: call ptr @objc_assign_strongCast(
+// CHECK: declare ptr @objc_assign_strongCast(
+
+// CHECK-LABEL: define {{.*}}[DSATextSearch filter]"(
+// CHECK: call ptr @objc_assign_strongCast(
+// CHECK: call ptr @objc_assign_strongCast(
+// CHECK: call ptr @objc_assign_strongCast(
+// CHECK: call ptr @objc_assign_strongCast(
+// CHECK: call ptr @objc_assign_ivar(

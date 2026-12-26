@@ -1,5 +1,6 @@
-// RUN: %clang_cc1 -triple x86_64-apple-darwin9 -emit-llvm -o %t %s
-// RUN: grep 'float +qnan, float +qnan, float +nan(0x1), float +qnan, float +nan(0xF), float +nan(0xF0), float +nan(0xF00), float +nan(0xF000), float +nan(0xF0000), float +nan(0x3FFFFF)' %t
+// RUN: %clang_cc1 -triple x86_64-apple-darwin9 -emit-llvm -o - %s | FileCheck %s
+
+// CHECK: float +qnan, float +qnan, float +nan(0x1), float +qnan, float +nan(0xF), float +nan(0xF0), float +nan(0xF00), float +nan(0xF000), float +nan(0xF0000), float +nan(0x3FFFFF)
 
 float n[] = {
   __builtin_nanf("0"),

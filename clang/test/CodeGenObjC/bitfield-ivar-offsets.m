@@ -1,12 +1,12 @@
-// RUN: %clang_cc1 -triple x86_64-apple-darwin10 -emit-llvm -o %t %s
-// RUN: grep -F '@"OBJC_IVAR_$_I0._b0" = global i64 0, section "__DATA, __objc_ivar", align 8' %t
-// RUN: grep -F '@"OBJC_IVAR_$_I0._b1" = global i64 0, section "__DATA, __objc_ivar", align 8' %t
-// RUN: grep -F '@"OBJC_IVAR_$_I0._b2" = global i64 1, section "__DATA, __objc_ivar", align 8' %t
-// RUN: grep -F '@"OBJC_IVAR_$_I0._x" = global i64 2, section "__DATA, __objc_ivar", align 8' %t
-// RUN: grep -F '@"OBJC_IVAR_$_I0._b3" = global i64 4, section "__DATA, __objc_ivar", align 8' %t
-// RUN: grep -F '@"OBJC_IVAR_$_I0._y" = global i64 6, section "__DATA, __objc_ivar", align 8' %t
-// RUN: grep -F '@"OBJC_IVAR_$_I0._b4" = global i64 7, section "__DATA, __objc_ivar", align 8' %t
-// RUN: not grep -F '@"OBJC_IVAR_$_I0." = global' %t
+// RUN: %clang_cc1 -triple x86_64-apple-darwin10 -emit-llvm -o - %s | FileCheck --implicit-check-not='@"OBJC_IVAR_$_I0." = global' %s
+
+// CHECK: @"OBJC_IVAR_$_I0._b0" = global i64 0, section "__DATA, __objc_ivar", align 8
+// CHECK: @"OBJC_IVAR_$_I0._b1" = global i64 0, section "__DATA, __objc_ivar", align 8
+// CHECK: @"OBJC_IVAR_$_I0._b2" = global i64 1, section "__DATA, __objc_ivar", align 8
+// CHECK: @"OBJC_IVAR_$_I0._x" = global i64 2, section "__DATA, __objc_ivar", align 8
+// CHECK: @"OBJC_IVAR_$_I0._b3" = global i64 4, section "__DATA, __objc_ivar", align 8
+// CHECK: @"OBJC_IVAR_$_I0._y" = global i64 6, section "__DATA, __objc_ivar", align 8
+// CHECK: @"OBJC_IVAR_$_I0._b4" = global i64 7, section "__DATA, __objc_ivar", align 8
 
 @interface SuperClass
 @end
