@@ -129,9 +129,11 @@ void acc_get_property_string(int dev_num, acc_device_t dev_type,
 
 void *acc_hostptr(void *data_dev) { ACC_API_NYI(); }
 
-void acc_init(acc_device_t dev_type) { ACC_API_NYI(); }
+void acc_init(acc_device_t dev_type) { getDM().initDevices(dev_type); }
 
-void acc_init_device(int dev_num, acc_device_t dev_type) { ACC_API_NYI(); }
+void acc_init_device(int dev_num, acc_device_t dev_type) {
+  getDM().initDevice(dev_type, dev_num);
+}
 
 int acc_is_present(void *data_arg, size_t bytes) { ACC_API_NYI(); }
 
@@ -195,9 +197,11 @@ void acc_set_device_type(acc_device_t dev_type) {
   getDM().setDeviceType(dev_type);
 }
 
-void acc_shutdown(acc_device_t dev_type) { ACC_API_NYI(); }
+void acc_shutdown(acc_device_t dev_type) { getDM().shutdownDevices(dev_type); }
 
-void acc_shutdown_device(int dev_num, acc_device_t dev_type) { ACC_API_NYI(); }
+void acc_shutdown_device(int dev_num, acc_device_t dev_type) {
+  getDM().shutdownDevice(dev_type, dev_num);
+}
 
 void acc_unmap_data(void *data_arg) { ACC_API_NYI(); }
 
