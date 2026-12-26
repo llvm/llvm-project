@@ -266,7 +266,7 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .legalFor(HasAVX512, {v16s32})
       .legalFor(HasDQI, {v2s64, v4s64, v8s64})
       .legalFor(HasBWI, {v32s16})
-      .customFor(HasSSE2, {v16s8})
+      .customFor(HasSSE2, {v8s8, v16s8})
       .customFor(HasAVX2, {v32s8})
       .customFor(HasBWI, {v64s8})
       .clampMinNumElements(0, s8, 16)
@@ -506,7 +506,8 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
     if (Is64Bit)
       Action.legalForTypesWithMemDesc(
           {{s64, p0, s8, 1}, {s64, p0, s16, 1}, {s64, p0, s32, 1}});
-    // TODO - SSE41/AVX2/AVX512F/AVX512BW vector extensions
+    if (HasSSE41 && Op == G_ZEXTLOAD)
+      Action.legalForTypesWithMemDesc({{v8s16, p0, v8s8, 1}});
   }
 
   for (unsigned Op : {G_FPEXTLOAD, G_FPTRUNCSTORE}) {
@@ -912,6 +913,56 @@ bool X86LegalizerInfo::legalizeMul(MachineInstr &MI, MachineRegisterInfo &MRI,
                                    LegalizerHelper &Helper) const {
   MachineIRBuilder &MIRBuilder = Helper.MIRBuilder;
   const auto [Dst, DstTy, LHS, LHSTy, RHS, RHSTy] = MI.getFirst3RegLLTs();
+  if (DstTy == LLT::fixed_vector(8, 8)) {
+    const LLT Bytes = LLT::fixed_vector(16, 8);
+    const LLT Words = LLT::fixed_vector(8, 16);
+    SmallVector<MachineInstr *, 2> FoldedLoads;
+    auto Unpack = [&](Register Src) {
+      // Extend at the original load so intervening stores cannot change it.
+      if (Subtarget.hasSSE41() && MRI.hasOneNonDBGUse(Src)) {
+        auto *Load = dyn_cast<GLoad>(MRI.getVRegDef(Src));
+        if (Load && Load->isSimple() &&
+            Load->getMMO().getMemoryType() == LLT::fixed_vector(8, 8) &&
+            MRI.getType(Load->getPointerReg()).getAddressSpace() == 0) {
+          MachineIRBuilder B(*Load, Helper.Observer);
+          FoldedLoads.push_back(Load);
+          return B.buildLoadInstr(G_ZEXTLOAD, Words, Load->getPointerReg(),
+                                  Load->getMMO());
+        }
+      }
+      // Duplicating each byte in a word preserves the product modulo 256.
+      auto V = MIRBuilder.buildPadVectorWithUndefElements(Bytes, Src);
+      auto Wide = MIRBuilder.buildInstr(X86::G_UNPCKL, {Bytes}, {V, V});
+      return MIRBuilder.buildBitcast(Words, Wide);
+    };
+    auto L = Unpack(LHS);
+    auto R = Unpack(RHS);
+    auto Product = MIRBuilder.buildMul(Words, L, R);
+    if (Subtarget.hasSSSE3()) {
+      // Gather the low bytes without a separate mask and saturating pack.
+      SmallVector<Register, 16> Indices;
+      for (unsigned I = 0; I != 16; ++I)
+        Indices.push_back(
+            MIRBuilder.buildConstant(LLT::scalar(8), 2 * (I % 8)).getReg(0));
+      auto Mask = MIRBuilder.buildBuildVector(Bytes, Indices);
+      auto V = MIRBuilder.buildBitcast(Bytes, Product);
+      auto Packed = MIRBuilder.buildInstr(X86::G_PSHUFB, {Bytes}, {V, Mask});
+      MIRBuilder.buildDeleteTrailingVectorElements(Dst, Packed);
+      MI.eraseFromParent();
+      for (MachineInstr *Load : FoldedLoads)
+        Load->eraseFromParent();
+      return true;
+    }
+
+    // Mask before the saturating pack so all words are in [0, 255].
+    auto Mask = MIRBuilder.buildConstant(Words, 255);
+    auto Low = MIRBuilder.buildAnd(Words, Product, Mask);
+    auto Packed = MIRBuilder.buildInstr(X86::G_PACKUS, {Bytes}, {Low, Low});
+    MIRBuilder.buildDeleteTrailingVectorElements(Dst, Packed);
+    MI.eraseFromParent();
+    return true;
+  }
+
   const LLT Words = LLT::fixed_vector(DstTy.getNumElements() / 2, 16);
   auto Shift = [&](unsigned Opcode, const SrcOp &Vec) {
     return MIRBuilder.buildInstr(Opcode, {Words}, {Vec}).addImm(8);
