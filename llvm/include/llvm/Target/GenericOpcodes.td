@@ -610,6 +610,20 @@ def G_CLMULR : GenericInstruction {
   let isCommutable = true;
 }
 
+// Generic parallel bit extract.
+def G_PEXT : GenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type0:$src, type0:$mask);
+  let hasSideEffects = false;
+}
+
+// Generic parallel bit deposit.
+def G_PDEP : GenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type0:$src, type0:$mask);
+  let hasSideEffects = false;
+}
+
 
 //------------------------------------------------------------------------------
 // Overflow ops

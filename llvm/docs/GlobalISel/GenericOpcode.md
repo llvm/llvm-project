@@ -333,6 +333,26 @@ The destination and both sources have the same type.
 %dst:_(s32) = G_CLMULR %src0:_(s32), %src1:_(s32)
 ```
 
+### G_PEXT
+
+Extract the bits of the first operand at the positions of the set bits of
+the second operand and pack them contiguously into the low bits of the
+result. The remaining high bits are zero. Same as `llvm.pext`.
+
+```none
+%dst:_(s32) = G_PEXT %src:_(s32), %mask:_(s32)
+```
+
+### G_PDEP
+
+Deposit the low bits of the first operand at the positions of the set bits
+of the second operand. The remaining result bits are zero. Same as
+`llvm.pdep`.
+
+```none
+%dst:_(s32) = G_PDEP %src:_(s32), %mask:_(s32)
+```
+
 ### G_SDIVREM, G_UDIVREM
 
 Perform integer division and remainder thereby producing two results.

@@ -75,6 +75,8 @@ def : GINodeEquiv<G_MUL, mul>;
 def : GINodeEquiv<G_CLMUL, clmul>;
 def : GINodeEquiv<G_CLMULH, clmulh>;
 def : GINodeEquiv<G_CLMULR, clmulr>;
+def : GINodeEquiv<G_PEXT, pext>;
+def : GINodeEquiv<G_PDEP, pdep>;
 def : GINodeEquiv<G_UMULH, mulhu>;
 def : GINodeEquiv<G_SMULH, mulhs>;
 def : GINodeEquiv<G_SDIV, sdiv>;
