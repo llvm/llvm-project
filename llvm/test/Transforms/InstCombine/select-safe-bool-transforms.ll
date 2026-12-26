@@ -612,7 +612,7 @@ define <2 x i1> @bitextract_vector_implied_poison(<2 x b8> %b) {
 ; CHECK-NEXT:    [[I:%.*]] = bitcast <2 x b8> [[B:%.*]] to <2 x i8>
 ; CHECK-NEXT:    [[C:%.*]] = icmp ugt <2 x i8> [[I]], splat (i8 7)
 ; CHECK-NEXT:    [[D:%.*]] = bitextract <2 x i1>, <2 x b8> [[B]], <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i1> [[D]], <2 x i1> zeroinitializer
+; CHECK-NEXT:    [[R:%.*]] = and <2 x i1> [[C]], [[D]]
 ; CHECK-NEXT:    ret <2 x i1> [[R]]
 ;
   %i = bitcast <2 x b8> %b to <2 x i8>
@@ -628,7 +628,7 @@ define i1 @bitextract_implied_poison_scalar_cond(b8 %b) {
 ; CHECK-NEXT:    [[I:%.*]] = bitcast b8 [[B:%.*]] to i8
 ; CHECK-NEXT:    [[C:%.*]] = icmp ugt i8 [[I]], 7
 ; CHECK-NEXT:    [[D:%.*]] = bitextract i1, b8 [[B]], i32 0
-; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], i1 [[D]], i1 false
+; CHECK-NEXT:    [[R:%.*]] = and i1 [[C]], [[D]]
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %i = bitcast b8 %b to i8
