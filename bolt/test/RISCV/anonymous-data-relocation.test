@@ -1,0 +1,11 @@
+# REQUIRES: system-linux
+
+## auipc a0, 1; addi a0, a0, 32; ret
+# RUN: yaml2obj %S/../Inputs/anonymous-data.yaml \
+# RUN:   -DMACHINE=EM_RISCV -DCODE=171500001305050267800000 \
+# RUN:   -D'HI=Offset: 0x10000, Type: R_RISCV_PCREL_HI20, Addend: 32' \
+# RUN:   -D'LO=- { Offset: 0x10004, Type: R_RISCV_PCREL_LO12_I, Symbol: _start }' -o %t
+# RUN: llvm-bolt %t --print-cfg -o %t.out | FileCheck %s
+
+# CHECK: auipc a0, %pcrel_hi(object) # Label: [[HI:\.Ltmp[0-9]+]]
+# CHECK-NEXT: addi a0, a0, %pcrel_lo([[HI]])

@@ -10,6 +10,7 @@
 #define BOLT_TARGET_AARCH64_AARCH64MCSYMBOLIZER_H
 
 #include "bolt/Core/BinaryFunction.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/MC/MCDisassembler/MCSymbolizer.h"
 #include <optional>
 
@@ -20,6 +21,11 @@ class AArch64MCSymbolizer : public MCSymbolizer {
 protected:
   BinaryFunction &Function;
   bool CreateNewSymbols{true};
+
+  /// Anonymous low relocations resolved while symbolizing the defining ADRP.
+  SmallDenseMap<uint64_t, MCSymbol *, 2> PairedAdds;
+
+  MCSymbol *resolvePageReference(const Relocation &Page, const MCInst &Adrp);
 
   /// Modify relocation \p Rel based on type of the relocation and the
   /// instruction it was applied to. Return the new relocation info, or

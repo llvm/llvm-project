@@ -350,10 +350,7 @@ bool BinaryContext::forceSymbolRelocations(StringRef SymbolName) const {
       (SymbolName == "__hot_data_start" || SymbolName == "__hot_data_end"))
     return true;
 
-  if (SymbolName == "_end")
-    return true;
-
-  return false;
+  return SymbolName == "_end" || RequiredRelocationSymbols.contains(SymbolName);
 }
 
 namespace {
@@ -1325,6 +1322,16 @@ MCSymbol *BinaryContext::registerNameAtAddress(StringRef Name, uint64_t Address,
     VTableMap.try_emplace(Address, BD);
 
   return Symbol;
+}
+
+MCSymbol *BinaryContext::getDataSymbolForSectionOffset(uint64_t Address,
+                                                       uint64_t Offset) {
+  BinaryData *BD = getBinaryDataAtAddress(Address);
+  if (!BD || BD->isJumpTable() || BD->getSection().isText() ||
+      BD->getSection().isTLS() || !BD->getSection().isAllocatable() ||
+      isInternalSymbolName(BD->getName()) || BD->getOffset() != Offset)
+    return nullptr;
+  return BD->getSymbol();
 }
 
 const BinaryData *
