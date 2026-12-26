@@ -79,12 +79,26 @@ struct unary {
 	const char *res;
 };
 
+/* The type used to represent type T in a test.
+ * By default, this is "const char *".
+ * However, a bool is represented by itself.
+ */
+template <typename T>
+struct input {
+	using type = const char *;
+};
+template <>
+struct input<bool> {
+	using type = bool;
+};
+
 /* A description of the inputs and the output of a binary operation.
  */
+template <typename R>
 struct binary {
 	const char *arg1;
 	const char *arg2;
-	const char *res;
+	R res;
 };
 
 /* A description of the inputs and the output of a ternary operation.
@@ -104,6 +118,8 @@ struct ternary {
  *
  * Since isl::multi_val has both an is_equal and a plain_is_equal,
  * use a specific overload for isl::multi_val that calls is_equal.
+ *
+ * If the objects are boolean values, then compare them directly.
  */
 template <typename T, typename std::decay<decltype(
 	std::declval<T>().is_equal(std::declval<T>()))>::type = true>
@@ -120,6 +136,10 @@ static bool is_equal(const T &a, const T &b)
 static bool is_equal(const isl::multi_val &a, const isl::multi_val &b)
 {
 	return a.is_equal(b);
+}
+static bool is_equal(bool a, bool b)
+{
+	return a == b;
 }
 
 /* A helper macro for throwing an isl::exception_invalid with message "msg".
@@ -176,18 +196,34 @@ static void test(isl::ctx ctx, R (T::*fn)() const, const std::string &name,
 	}
 }
 
+/* Create an object of type "T" from representation "arg".
+ * This usually creates an isl object from a string representation,
+ * but if the representation is a boolean then the object
+ * is simply that boolean value.
+ */
+template <typename T, typename I>
+T create(isl::ctx ctx, I arg)
+{
+	return T(ctx, arg);
+}
+template <>
+bool create(isl::ctx ctx, bool arg)
+{
+	return arg;
+}
+
 /* Run a sequence of tests of method "fn" with stringification "name" and
  * with inputs and output described by "test",
  * throwing an exception when an unexpected result is produced.
  */
 template <typename R, typename T, typename A1>
 static void test(isl::ctx ctx, R (T::*fn)(A1) const, const std::string &name,
-	const std::vector<binary> &tests)
+	const std::vector<binary<typename input<R>::type>> &tests)
 {
 	for (const auto &test : tests) {
 		T obj(ctx, test.arg1);
-		A1 arg1(ctx, test.arg2);
-		R expected(ctx, test.res);
+		typename std::remove_reference<A1>::type arg1(ctx, test.arg2);
+		auto expected = create<R>(ctx, test.res);
 		const auto &res = (obj.*fn)(arg1);
 		std::ostringstream ss;
 
@@ -195,7 +231,7 @@ static void test(isl::ctx ctx, R (T::*fn)(A1) const, const std::string &name,
 			continue;
 
 		ss << name << "(" << test.arg1 << ", " << test.arg2 << ") =\n"
-		   << res << "\n"
+		   << std::boolalpha << res << "\n"
 		   << "expecting:\n"
 		   << expected;
 		THROW_INVALID(ss.str().c_str());
@@ -977,6 +1013,43 @@ static void test_id_to_id(isl::ctx ctx)
 	});
 }
 
+/* Perform some basic isl::id_set tests.
+ */
+static void test_id_set(isl::ctx ctx)
+{
+	C(&isl::id_set::is_equal, {
+	{ "{ }", "{ }", true },
+	{ "{ }", "{ a }", false },
+	{ "{ a }", "{ }", false },
+	{ "{ a, b }", "{ b, a }", true },
+	{ "{ a, b }", "{ a }", false },
+	{ "{ a, b }", "{ b }", false },
+	{ "{ a, b }", "{ a, c }", false },
+	});
+
+	C((arg<isl::id>(&isl::id_set::insert)), {
+	{ "{ }", "a",
+	  "{ a }" },
+	{ "{ a }", "a",
+	  "{ a }" },
+	{ "{ a, c }", "a",
+	  "{ a, c }" },
+	{ "{ b }", "a",
+	  "{ a, b }" },
+	});
+
+	C((arg<isl::id>(&isl::id_set::drop)), {
+	{ "{ }", "a",
+	  "{ }" },
+	{ "{ a }", "a",
+	  "{ }" },
+	{ "{ b }", "a",
+	  "{ b }" },
+	{ "{ a, b }", "a",
+	  "{ b }" },
+	});
+}
+
 /* The list of tests to perform.
  */
 static std::vector<std::pair<const char *, void (*)(isl::ctx)>> tests =
@@ -994,6 +1067,7 @@ static std::vector<std::pair<const char *, void (*)(isl::ctx)>> tests =
 	{ "reverse", &test_reverse },
 	{ "scale", &test_scale },
 	{ "id-to-id", &test_id_to_id },
+	{ "id-set", &test_id_set },
 };
 
 /* Perform some basic checks by means of the C++ bindings.

@@ -363,7 +363,7 @@ class NDSRVInstSDGP<bits<3> funct3, string opcodestr>
 }
 
 class NDSRVInstVSINTLN<bits<5> funct5, string opcodestr>
-    : RVInst<(outs VR:$vd), (ins GPRMemZeroOffset:$rs1),
+    : RVInst<(outs VR:$vd), (ins BasePtrZeroOffset:$rs1),
              opcodestr, "$vd, ${rs1}", [], InstFormatR>,
       VLESchedMC {
   bits<5> rs1;
@@ -490,7 +490,7 @@ class NDSRVInstVBFHCvt<bits<5> vs1, string opcodestr>
 }
 
 class NDSRVInstVLN<bits<5> funct5, string opcodestr>
-    : RVInst<(outs VR:$vd), (ins GPRMemZeroOffset:$rs1, VMaskOp:$vm),
+    : RVInst<(outs VR:$vd), (ins BasePtrZeroOffset:$rs1, VMaskOp:$vm),
              opcodestr, "$vd, ${rs1}$vm", [], InstFormatR>,
       VLESchedMC {
   bits<5> rs1;
@@ -517,7 +517,7 @@ class NDSRVInstVLN<bits<5> funct5, string opcodestr>
 class VPseudoVLN8NoMask<VReg RetClass, bit U> :
       RISCVVPseudo<(outs RetClass:$rd),
                    (ins RetClass:$passthru,
-                        GPRMemZeroOffset:$rs1,
+                        BasePtrZeroOffset:$rs1,
                         AVL:$vl, sew:$sew, vec_policy:$policy), []>,
       RISCVNDSVLN</*Masked*/0, /*Unsigned*/U, !logtwo(8), VLMul> {
   let mayLoad = 1;
@@ -532,7 +532,7 @@ class VPseudoVLN8NoMask<VReg RetClass, bit U> :
 class VPseudoVLN8Mask<VReg RetClass, bit U> :
       RISCVVPseudo<(outs GetVRegNoV0<RetClass>.R:$rd),
                    (ins GetVRegNoV0<RetClass>.R:$passthru,
-                        GPRMemZeroOffset:$rs1,
+                        BasePtrZeroOffset:$rs1,
                         VMV0:$vm, AVL:$vl, sew:$sew, vec_policy:$policy),
                    []>,
       RISCVNDSVLN</*Masked*/1, /*Unsigned*/U, !logtwo(8), VLMul> {

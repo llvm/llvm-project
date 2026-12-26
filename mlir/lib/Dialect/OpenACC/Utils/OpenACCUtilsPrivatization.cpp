@@ -13,10 +13,12 @@
 #include "mlir/Dialect/OpenACC/OpenACCUtilsPrivatization.h"
 
 #include "mlir/Dialect/OpenACC/OpenACC.h"
+#include "mlir/Dialect/OpenACC/OpenACCUtils.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Interfaces/ViewLikeInterface.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
 
 using namespace mlir;
 
@@ -175,4 +177,74 @@ Value acc::findAllocationRoot(Value v, const SymbolTable *symTab,
 
     return nullptr;
   }
+}
+
+/// Returns the value \p value is one step from in getCanonicalBase, or a null
+/// value if \p value is the base.
+static Value getCanonicalBaseStep(Value value, bool followCompleteView) {
+  if (Value operand = acc::getACCOperandForBlockArg(value))
+    return operand;
+
+  Operation *defOp = value.getDefiningOp();
+  if (!defOp)
+    return {};
+
+  if (auto partial = dyn_cast<acc::PartialEntityAccessOpInterface>(defOp)) {
+    if (!partial.isCompleteView() || !followCompleteView)
+      return {};
+    Value base = partial.getBaseEntity();
+    return base != value ? base : Value{};
+  }
+
+  if (auto view = dyn_cast<ViewLikeOpInterface>(defOp)) {
+    Value source = view.getViewSource();
+    return source != value ? source : Value{};
+  }
+
+  if (Value clauseVar = acc::getVar(defOp); clauseVar && clauseVar != value)
+    return clauseVar;
+  return {};
+}
+
+Value acc::getCanonicalBase(Value value, bool followCompleteView) {
+  llvm::SmallPtrSet<Value, 4> seen;
+  while (value && seen.insert(value).second) {
+    Value next = getCanonicalBaseStep(value, followCompleteView);
+    if (!next)
+      return value;
+    value = next;
+  }
+  return value;
+}
+
+ModRefResult acc::getNonRecursiveModRef(AliasAnalysis &aa, Operation *op,
+                                        Value location) {
+  auto interface = dyn_cast<MemoryEffectOpInterface>(op);
+  if (!interface) {
+    if (op->hasTrait<OpTrait::HasRecursiveMemoryEffects>())
+      return ModRefResult::getNoModRef();
+    return ModRefResult::getModAndRef();
+  }
+
+  SmallVector<MemoryEffects::EffectInstance> effects;
+  interface.getEffects(effects);
+
+  ModRefResult result = ModRefResult::getNoModRef();
+  for (const MemoryEffects::EffectInstance &effect : effects) {
+    // A compute construct writes a resource that is not addressable to keep
+    // itself alive; no pointer can reach it.
+    Value effectValue = effect.getValue();
+    bool reachesLocation = effectValue ? !aa.alias(effectValue, location).isNo()
+                                       : effect.getResource()->isAddressable();
+    if (!reachesLocation)
+      continue;
+
+    if (isa<MemoryEffects::Read>(effect.getEffect()))
+      result = result.merge(ModRefResult::getRef());
+    else
+      result = result.merge(ModRefResult::getMod());
+    if (result.isModAndRef())
+      break;
+  }
+  return result;
 }

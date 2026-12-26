@@ -54,6 +54,8 @@ public:
 
   Status Signal(int signo) override;
 
+  Status Interrupt() override;
+
   Status Kill() override;
 
   Status GetMemoryRegionInfo(lldb::addr_t load_addr,
@@ -64,11 +66,6 @@ public:
 
   Status DoWriteMemory(lldb::addr_t addr, const void *buf, size_t size,
                        size_t &bytes_written) override;
-
-  llvm::Expected<lldb::addr_t> AllocateMemory(size_t size,
-                                              uint32_t permissions) override;
-
-  llvm::Error DeallocateMemory(lldb::addr_t addr) override;
 
   size_t UpdateThreads() override;
 

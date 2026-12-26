@@ -31,7 +31,7 @@ inline unsigned getBitWidth(Type type) {
 void printVariableDecorations(Operation *op, OpAsmPrinter &printer,
                               SmallVectorImpl<StringRef> &elidedAttrs);
 
-LogicalResult extractValueFromConstOp(Operation *op, int32_t &value);
+LogicalResult extractValueFromConstOp(Operation *op, int64_t &value);
 
 LogicalResult verifyMemorySemantics(Operation *op,
                                     spirv::MemorySemantics memorySemantics);

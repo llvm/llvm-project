@@ -739,6 +739,10 @@ defm : BoolField<"print-after-isel", "false",
   "Print machine instrs after ISel">;
 defm : BoolField<"print-isel-input", "false",
   "Print LLVM IR input to isel pass">;
+defm : BoolField<"print-mir2vec", "false",
+  "Print MIR2Vec embeddings for functions">;
+defm : BoolField<"print-mir2vec-vocab", "false",
+  "Print MIR2Vec vocabulary contents">;
 defm : BoolField<"print-regusage", "false",
   "Print register usage details collected for IPRA">;
 defm : OptionalBoolField<"regalloc-fast-tied",

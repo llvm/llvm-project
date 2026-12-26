@@ -58,11 +58,11 @@ namespace {
 
 // =====================  Pass boilerplate  =====================
 
-class PISALegalizePredicates : public MachineFunctionPass {
+class PISALegalizePredicatesLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  PISALegalizePredicates() : MachineFunctionPass(ID) {}
+  PISALegalizePredicatesLegacy() : MachineFunctionPass(ID) {}
   StringRef getPassName() const override { return DEBUG_NAME; }
   void getAnalysisUsage(AnalysisUsage &AU) const override;
   bool runOnMachineFunction(MachineFunction &MF) override;
@@ -975,12 +975,12 @@ void PISALegalizePredicatesImpl::eraseDeadOriginals() {
 // Pass plumbing.
 // -----------------------------------------------------------------------------
 
-void PISALegalizePredicates::getAnalysisUsage(AnalysisUsage &AU) const {
+void PISALegalizePredicatesLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesCFG();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
-bool PISALegalizePredicates::runOnMachineFunction(MachineFunction &MF) {
+bool PISALegalizePredicatesLegacy::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
   // No FailedISel guard: this pass runs in addPreLegalizeMachineIR(), before
@@ -991,9 +991,22 @@ bool PISALegalizePredicates::runOnMachineFunction(MachineFunction &MF) {
   return Impl.run();
 }
 
-char PISALegalizePredicates::ID = 0;
-INITIALIZE_PASS(PISALegalizePredicates, DEBUG_TYPE, DEBUG_NAME, false, false)
+char PISALegalizePredicatesLegacy::ID = 0;
+INITIALIZE_PASS(PISALegalizePredicatesLegacy, DEBUG_TYPE, DEBUG_NAME, false,
+                false)
 
-MachineFunctionPass *llvm::createPISALegalizePredicatesPass() {
-  return new PISALegalizePredicates();
+MachineFunctionPass *llvm::createPISALegalizePredicatesLegacyPass() {
+  return new PISALegalizePredicatesLegacy();
+}
+
+PreservedAnalyses
+PISALegalizePredicatesPass::run(MachineFunction &MF,
+                                MachineFunctionAnalysisManager &) {
+  PISALegalizePredicatesImpl Impl(MF);
+  if (!Impl.run())
+    return PreservedAnalyses::all();
+
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }

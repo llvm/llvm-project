@@ -70,6 +70,9 @@ body:             |
       $rcx = MOV64ri 0
       $rdx = MOV64ri 1
     }
+    CFI_INSTRUCTION def_cfa_offset 16
+    PSEUDO_PROBE 1, 1, 0, 0
+    DBG_PHI $eax, 1
     RET 0
 ...
 # CHECK: MIR2Vec embeddings for machine function add_function:
@@ -107,7 +110,8 @@ body:             |
 # CHECK: Machine instruction: $ecx = COPY_LANEMASK $eax, lanemask(0x0000000000000002)
 # CHECK-NEXT:  [ 5.51  5.62  5.73 ]
 
-# Instructions inside a BUNDLE are embedded, the BUNDLE header is not.
+# Instructions inside a BUNDLE are embedded. The BUNDLE header, CFI, pseudo
+# probes and debug instructions are not.
 
 # CHECK: MIR2Vec embeddings for machine function bundle:
 # CHECK-NEXT: Function vector:  [ 2.10  2.40  2.70 ]

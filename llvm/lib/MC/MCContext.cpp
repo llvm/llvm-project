@@ -165,6 +165,7 @@ void MCContext::reset() {
   ELFUniquingMap.clear();
   Allocator.Reset();
   Instances.clear();
+  LocalSymbols.clear();
   CompilationDir.clear();
   MainFileName.clear();
   MCDwarfLineTablesCUMap.clear();

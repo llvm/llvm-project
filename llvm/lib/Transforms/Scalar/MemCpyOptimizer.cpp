@@ -1942,9 +1942,11 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
     return true;
   }
 
-  MemoryUseOrDef *MA = MSSA->getMemoryAccess(M);
-  if (!MA)
-    // Degenerate case: memcpy marked as not accessing memory.
+  // The remaining transformations require a MemoryDef.
+  auto *MemCpyDef = dyn_cast_if_present<MemoryDef>(MSSA->getMemoryAccess(M));
+  if (!MemCpyDef)
+    // Degenerate case: memcpy marked as not accessing memory or only reading
+    // memory.
     return false;
 
   // If copying from a constant, try to turn the memcpy into a memset.
@@ -1956,9 +1958,8 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
         Instruction *NewM = createMemSet(
             Builder, M->getRawDest(), ByteVal, M->getLength(),
             M->getDestAlign(), M->isForceInlined(), M->getAAMetadata());
-        auto *LastDef = cast<MemoryDef>(MA);
         auto *NewAccess =
-            MSSAU->createMemoryAccessAfter(NewM, nullptr, LastDef);
+            MSSAU->createMemoryAccessAfter(NewM, nullptr, MemCpyDef);
         MSSAU->insertDef(cast<MemoryDef>(NewAccess), /*RenameUses=*/true);
 
         eraseInstruction(M);
@@ -1968,7 +1969,7 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
 
   BatchAAResults BAA(*AA, EEA);
   // FIXME: Not using getClobberingMemoryAccess() here due to PR54682.
-  MemoryAccess *AnyClobber = MA->getDefiningAccess();
+  MemoryAccess *AnyClobber = MemCpyDef->getDefiningAccess();
   MemoryLocation DestLoc = MemoryLocation::getForDest(M);
   const MemoryAccess *DestClobber =
       MSSA->getWalker()->getClobberingMemoryAccess(AnyClobber, DestLoc, BAA);

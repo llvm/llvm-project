@@ -992,7 +992,7 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
       getActionDefinitionsBuilder({G_STRICT_FADD, G_STRICT_FMUL, G_STRICT_FMA})
           .legalFor({F32, F64});
   auto &TrigActions =
-      getActionDefinitionsBuilder({G_FSIN, G_FCOS}).customFor({F32, F64});
+      getActionDefinitionsBuilder({G_FSIN, G_FCOS}).customFor({F32});
   auto &FDIVActions = getActionDefinitionsBuilder(G_FDIV).customFor({F32, F64});
 
   // There is no sincos instruction; always split it into separate sin and cos,
@@ -2083,9 +2083,10 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
 
                      const unsigned TargetEltSize =
                          DstEltSize % 64 == 0 ? 64 : 32;
-                     return std::pair(VecTypeIdx,
-                                      LLT::fixed_vector(VecSize / TargetEltSize,
-                                                        TargetEltSize));
+                     return std::pair(
+                         VecTypeIdx,
+                         LLT::fixed_vector(VecSize / TargetEltSize,
+                                           LLT::integer(TargetEltSize)));
                    })
         .clampScalar(EltTypeIdx, S32, S64)
         .clampScalar(VecTypeIdx, S32, S64)

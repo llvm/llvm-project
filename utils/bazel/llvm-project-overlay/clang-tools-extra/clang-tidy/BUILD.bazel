@@ -88,14 +88,22 @@ run_binary(
 cc_library(
     name = "confusables",
     hdrs = [":confusables_inc"],
+    features = ["-header_modules"],
     include_prefix = ".",
 )
 
 clang_tidy_library(
     name = "lib",
-    srcs = glob(["*.cpp"]) + [":config"],
-    hdrs = glob(["*.h"]),
+    srcs = glob(["*.cpp"]),
+    hdrs = glob(
+        ["*.h"],
+        exclude = ["ClangTidyForceLinker.h"],
+    ),
     includes = ["."],
+    textual_hdrs = [
+        "ClangTidyForceLinker.h",
+        ":config",
+    ],
     deps = [
         "//clang:analysis",
         "//clang:format",

@@ -227,6 +227,7 @@ bool SemaX86::CheckBuiltinRoundingOrSAE(unsigned BuiltinID, CallExpr *TheCall) {
   case X86::BI__builtin_ia32_vcvtph2iubs512_mask:
   case X86::BI__builtin_ia32_vcvtps2ibs512_mask:
   case X86::BI__builtin_ia32_vcvtps2iubs512_mask:
+  case X86::BI__builtin_ia32_top1ps_round:
     ArgNum = 3;
     HasRC = true;
     break;
@@ -305,6 +306,10 @@ bool SemaX86::CheckBuiltinRoundingOrSAE(unsigned BuiltinID, CallExpr *TheCall) {
   case X86::BI__builtin_ia32_vfcmulcph512_mask:
   case X86::BI__builtin_ia32_vcvt2ps2phx512_mask:
     ArgNum = 4;
+    HasRC = true;
+    break;
+  case X86::BI__builtin_ia32_top1ps_internal:
+    ArgNum = 5;
     HasRC = true;
     break;
   case X86::BI__builtin_ia32_vcvttpd2dqs512_round_mask:
@@ -591,6 +596,8 @@ bool SemaX86::CheckBuiltinTileArguments(unsigned BuiltinID, CallExpr *TheCall) {
   case X86::BI__builtin_ia32_top4busd:
   case X86::BI__builtin_ia32_top4bssd:
   case X86::BI__builtin_ia32_top4bsud:
+  case X86::BI__builtin_ia32_top2phps:
+  case X86::BI__builtin_ia32_top1ps_round:
     return CheckBuiltinTileArgumentsRange(TheCall, 0);
   // The row reads take the index as their second argument, the inserts as
   // their third. It is not an ImmArg, so it is checked separately.

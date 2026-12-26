@@ -4,9 +4,9 @@ static_library("Linux") {
   deps = [
     "//lldb/source/Core",
     "//lldb/source/Host",
-    "//lldb/source/Plugins/Register/Native",
     "//lldb/source/Plugins/Process/POSIX",
     "//lldb/source/Plugins/Process/Utility",
+    "//lldb/source/Plugins/Register/Native",
     "//lldb/source/Symbol",
     "//lldb/source/Target",
     "//lldb/source/Utility",

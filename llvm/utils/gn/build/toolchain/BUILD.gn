@@ -134,6 +134,7 @@ template("unix_toolchain") {
                   _copydir + "; else " + unix_copy_command + "; fi"
         description = "COPY_BUNDLE_DATA {{source}} {{output}}"
       }
+
       tool("compile_xcassets") {
         command = "false"
         description = "The LLVM build doesn't use any xcasset files"

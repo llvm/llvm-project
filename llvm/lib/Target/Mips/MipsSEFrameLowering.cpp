@@ -773,21 +773,14 @@ bool MipsSEFrameLowering::spillCalleeSavedRegisters(
       MBB.addLiveIn(Reg);
 
     // ISRs require HI/LO to be spilled into kernel registers to be then
-    // spilled to the stack frame.
-    bool IsLOHI = (Reg == Mips::LO0 || Reg == Mips::LO0_64 ||
-                   Reg == Mips::HI0 || Reg == Mips::HI0_64);
+    // spilled to the stack frame. Interrupt handlers are only supported for
+    // O32 on MIPS32, so HI and LO are 32 bits.
+    bool IsLOHI = (Reg == Mips::LO0 || Reg == Mips::HI0);
     const Function &Func = MBB.getParent()->getFunction();
     if (IsLOHI && Func.hasFnAttribute("interrupt")) {
       DebugLoc DL = MI->getDebugLoc();
-
-      unsigned Op = 0;
-      if (!STI.getABI().ArePtrs64bit()) {
-        Op = (Reg == Mips::HI0) ? Mips::MFHI : Mips::MFLO;
-        Reg = Mips::R26;
-      } else {
-        Op = (Reg == Mips::HI0) ? Mips::MFHI64 : Mips::MFLO64;
-        Reg = Mips::R26_64;
-      }
+      unsigned Op = (Reg == Mips::HI0) ? Mips::MFHI : Mips::MFLO;
+      Reg = Mips::R26;
       BuildMI(MBB, MI, DL, TII.get(Op), Mips::R26)
           .setMIFlag(MachineInstr::FrameSetup);
     } else if (Func.hasFnAttribute("interrupt") &&

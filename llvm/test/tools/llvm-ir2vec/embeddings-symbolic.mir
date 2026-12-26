@@ -57,6 +57,9 @@ body:             |
       $rcx = MOV64ri 0
       $rdx = MOV64ri 1
     }
+    CFI_INSTRUCTION def_cfa_offset 16
+    PSEUDO_PROBE 1, 1, 0, 0
+    DBG_PHI $eax, 1
     RET 0
 ...
 # CHECK-DEFAULT: MIR2Vec embeddings for machine function add_function:
@@ -97,7 +100,8 @@ body:             |
 # CHECK-INST-LEVEL: RET 0, $eax
 # CHECK-INST-LEVEL-NEXT:  ->  [ 1.10  1.20  1.30 ]
 
-# Instructions inside a BUNDLE are embedded, the BUNDLE header is not.
+# Instructions inside a BUNDLE are embedded. The BUNDLE header, CFI, pseudo
+# probes and debug instructions are not.
 # CHECK-INST-BUNDLE: MIR2Vec embeddings for machine function bundle:
 # CHECK-INST-BUNDLE-NEXT: Instruction vectors:
 # CHECK-INST-BUNDLE-NEXT: $rcx = MOV64ri 0

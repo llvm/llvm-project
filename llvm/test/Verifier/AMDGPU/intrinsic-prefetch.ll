@@ -7,10 +7,10 @@ entry:
   ret void
 }
 
-define amdgpu_ps void @global_prefetch_reserved_th(ptr addrspace(1) %ptr) {
-  ; CHECK: immarg value 7 for arg 1 out of range set
-  ; CHECK-NEXT: call void @llvm.amdgcn.global.prefetch(ptr addrspace(1) %ptr, i32 7)
-  call void @llvm.amdgcn.global.prefetch(ptr addrspace(1) %ptr, i32 7)
+define amdgpu_ps void @global_prefetch_extra_cpol_bits(ptr addrspace(1) %ptr) {
+  ; CHECK: immarg value 64 for arg 1 out of range set
+  ; CHECK-NEXT: call void @llvm.amdgcn.global.prefetch(ptr addrspace(1) %ptr, i32 64)
+  call void @llvm.amdgcn.global.prefetch(ptr addrspace(1) %ptr, i32 64)
   ret void
 }
 

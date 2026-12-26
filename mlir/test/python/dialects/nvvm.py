@@ -424,3 +424,14 @@ def test_mbarrier_wait_results():
 # CHECK-NEXT: nvvm.mbarrier.try_wait %{{.*}}, %{{.*}} phase = primary : !llvm.ptr<3>, i64 -> i1
 # CHECK-NEXT: nvvm.mbarrier.try_wait %{{.*}}, %{{.*}} phase = primary : !llvm.ptr<3>, i64 -> !llvm.struct<(i1, i1)>
 # CHECK-NEXT: nvvm.mbarrier.try_wait %{{.*}}, %{{.*}} phase = primary : !llvm.ptr<3>, i64 -> !llvm.struct<(i1, i1, i32)>
+
+
+# CHECK-LABEL: TEST: test_confined_enum_attr
+@constructAndPrintInModule
+def test_confined_enum_attr():
+    @func.FuncOp.from_py_func(T.f32())
+    def sqrt(x):
+        # `rnd` is a named `ConfinedAttr` of `FPRoundingModeAttr` and is built
+        # with the builder of the latter.
+        # CHECK: nvvm.sqrt %{{.*}}, rnd = <rn> : f32
+        nvvm.sqrt(x, nvvm.FPRoundingMode.RN)

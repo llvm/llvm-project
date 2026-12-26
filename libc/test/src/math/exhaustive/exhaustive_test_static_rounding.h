@@ -60,14 +60,15 @@ struct StaticallyRoundedUnaryOpChecker
 
     StorageType bits = start;
     uint64_t failed = 0;
+    thread_local int logged_failures = 0;
 
     do {
       FPBits xbits(bits);
       FloatType x = xbits.get_val();
       bool correct = TEST_FP_EQ(BaselineFunc(x), Func(x, fenv_rounding));
       failed += (!correct);
-      // Uncomment to print out failed values.
-      if (!correct) {
+      if (!correct && logged_failures < LIBC_TEST_MAX_LOG_FAILURES_PER_THREAD) {
+        ++logged_failures;
         EXPECT_FP_EQ_ROUNDING_MODE(BaselineFunc(x), Func(x, fenv_rounding),
                                    rounding);
       }
@@ -134,6 +135,7 @@ struct LlvmLibcExhaustiveStaticallyRoundedMathTest
 
     for (int i = 0; i < n_threads; ++i) {
       thread_list.emplace_back([&, this]() {
+        int logged_ranges = 0;
         while (true) {
           StorageType range_begin, range_end;
           int new_percent = -1;
@@ -165,14 +167,16 @@ struct LlvmLibcExhaustiveStaticallyRoundedMathTest
           uint64_t failed_in_range = Checker::check(
               range_begin, range_end, extra_range_bounds..., rounding);
           if (failed_in_range > 0) {
-            std::stringstream msg;
-            msg << "Test failed for " << std::dec << failed_in_range
-                << " inputs in range: ";
-            explain_failed_range(msg, range_begin, range_end,
-                                 extra_range_bounds...);
-            msg << "\n";
-            std::cerr << msg.str() << std::flush;
-
+            if (logged_ranges < LIBC_TEST_MAX_LOG_FAILURES_PER_THREAD) {
+              ++logged_ranges;
+              std::stringstream msg;
+              msg << "Test failed for " << std::dec << failed_in_range
+                  << " inputs in range: ";
+              explain_failed_range(msg, range_begin, range_end,
+                                   extra_range_bounds...);
+              msg << "\n";
+              std::cerr << msg.str() << std::flush;
+            }
             failed.fetch_add(failed_in_range);
           }
         }

@@ -199,6 +199,7 @@ inline size manage(isl_size val)
 } // namespace isl
 
 #include <isl/id.h>
+#include <isl/id_set.h>
 #include <isl/id_to_id.h>
 #include <isl/space.h>
 #include <isl/val.h>
@@ -264,6 +265,7 @@ class basic_set;
 class fixed_box;
 class id;
 class id_list;
+class id_set;
 class id_to_ast_expr;
 class id_to_id;
 class map;
@@ -1832,6 +1834,40 @@ class id_list {
   inline class size size() const;
 };
 
+// declarations for isl::id_set
+inline id_set manage(__isl_take isl_id_set *ptr);
+inline id_set manage_copy(__isl_keep isl_id_set *ptr);
+
+class id_set {
+  friend inline id_set manage(__isl_take isl_id_set *ptr);
+  friend inline id_set manage_copy(__isl_keep isl_id_set *ptr);
+
+ protected:
+  isl_id_set *ptr = nullptr;
+
+  inline explicit id_set(__isl_take isl_id_set *ptr);
+
+ public:
+  inline /* implicit */ id_set();
+  inline /* implicit */ id_set(const id_set &obj);
+  inline explicit id_set(isl::checked::ctx ctx, int min_size);
+  inline explicit id_set(isl::checked::ctx ctx, const std::string &str);
+  inline id_set &operator=(id_set obj);
+  inline ~id_set();
+  inline __isl_give isl_id_set *copy() const &;
+  inline __isl_give isl_id_set *copy() && = delete;
+  inline __isl_keep isl_id_set *get() const;
+  inline __isl_give isl_id_set *release();
+  inline bool is_null() const;
+  inline isl::checked::ctx ctx() const;
+
+  inline isl::checked::id_set drop(isl::checked::id key) const;
+  inline isl::checked::id_set drop(const std::string &key) const;
+  inline isl::checked::id_set insert(isl::checked::id el) const;
+  inline isl::checked::id_set insert(const std::string &el) const;
+  inline boolean is_equal(const isl::checked::id_set &hbase2) const;
+};
+
 // declarations for isl::id_to_ast_expr
 inline id_to_ast_expr manage(__isl_take isl_id_to_ast_expr *ptr);
 inline id_to_ast_expr manage_copy(__isl_keep isl_id_to_ast_expr *ptr);
@@ -1859,7 +1895,9 @@ class id_to_ast_expr {
   inline bool is_null() const;
   inline isl::checked::ctx ctx() const;
 
-  inline boolean is_equal(const isl::checked::id_to_ast_expr &hmap2) const;
+  inline isl::checked::id_to_ast_expr drop(isl::checked::id key) const;
+  inline isl::checked::id_to_ast_expr drop(const std::string &key) const;
+  inline boolean is_equal(const isl::checked::id_to_ast_expr &hbase2) const;
   inline isl::checked::id_to_ast_expr set(isl::checked::id key, isl::checked::ast_expr val) const;
   inline isl::checked::id_to_ast_expr set(const std::string &key, const isl::checked::ast_expr &val) const;
 };
@@ -1891,7 +1929,9 @@ class id_to_id {
   inline bool is_null() const;
   inline isl::checked::ctx ctx() const;
 
-  inline boolean is_equal(const isl::checked::id_to_id &hmap2) const;
+  inline isl::checked::id_to_id drop(isl::checked::id key) const;
+  inline isl::checked::id_to_id drop(const std::string &key) const;
+  inline boolean is_equal(const isl::checked::id_to_id &hbase2) const;
   inline isl::checked::id_to_id set(isl::checked::id key, isl::checked::id val) const;
   inline isl::checked::id_to_id set(const isl::checked::id &key, const std::string &val) const;
   inline isl::checked::id_to_id set(const std::string &key, const isl::checked::id &val) const;
@@ -9396,6 +9436,111 @@ inline std::ostream &operator<<(std::ostream &os, const id_list &obj)
   return os;
 }
 
+// implementations for isl::id_set
+id_set manage(__isl_take isl_id_set *ptr) {
+  return id_set(ptr);
+}
+id_set manage_copy(__isl_keep isl_id_set *ptr) {
+  ptr = isl_id_set_copy(ptr);
+  return id_set(ptr);
+}
+
+id_set::id_set(__isl_take isl_id_set *ptr)
+    : ptr(ptr) {}
+
+id_set::id_set()
+    : ptr(nullptr) {}
+
+id_set::id_set(const id_set &obj)
+    : ptr(nullptr)
+{
+  ptr = obj.copy();
+}
+
+id_set::id_set(isl::checked::ctx ctx, int min_size)
+{
+  auto res = isl_id_set_alloc(ctx.release(), min_size);
+  ptr = res;
+}
+
+id_set::id_set(isl::checked::ctx ctx, const std::string &str)
+{
+  auto res = isl_id_set_read_from_str(ctx.release(), str.c_str());
+  ptr = res;
+}
+
+id_set &id_set::operator=(id_set obj) {
+  std::swap(this->ptr, obj.ptr);
+  return *this;
+}
+
+id_set::~id_set() {
+  if (ptr)
+    isl_id_set_free(ptr);
+}
+
+__isl_give isl_id_set *id_set::copy() const & {
+  return isl_id_set_copy(ptr);
+}
+
+__isl_keep isl_id_set *id_set::get() const {
+  return ptr;
+}
+
+__isl_give isl_id_set *id_set::release() {
+  isl_id_set *tmp = ptr;
+  ptr = nullptr;
+  return tmp;
+}
+
+bool id_set::is_null() const {
+  return ptr == nullptr;
+}
+
+isl::checked::ctx id_set::ctx() const {
+  return isl::checked::ctx(isl_id_set_get_ctx(ptr));
+}
+
+isl::checked::id_set id_set::drop(isl::checked::id key) const
+{
+  auto res = isl_id_set_drop(copy(), key.release());
+  return manage(res);
+}
+
+isl::checked::id_set id_set::drop(const std::string &key) const
+{
+  return this->drop(isl::checked::id(ctx(), key));
+}
+
+isl::checked::id_set id_set::insert(isl::checked::id el) const
+{
+  auto res = isl_id_set_insert(copy(), el.release());
+  return manage(res);
+}
+
+isl::checked::id_set id_set::insert(const std::string &el) const
+{
+  return this->insert(isl::checked::id(ctx(), el));
+}
+
+boolean id_set::is_equal(const isl::checked::id_set &hbase2) const
+{
+  auto res = isl_id_set_is_equal(get(), hbase2.get());
+  return manage(res);
+}
+
+inline std::ostream &operator<<(std::ostream &os, const id_set &obj)
+{
+  char *str = isl_id_set_to_str(obj.get());
+  if (!str) {
+    os.setstate(std::ios_base::badbit);
+    return os;
+  }
+  os << str;
+  free(str);
+  return os;
+}
+
 // implementations for isl::id_to_ast_expr
 id_to_ast_expr manage(__isl_take isl_id_to_ast_expr *ptr) {
   return id_to_ast_expr(ptr);
@@ -9461,9 +9606,20 @@ isl::checked::ctx id_to_ast_expr::ctx() const {
   return isl::checked::ctx(isl_id_to_ast_expr_get_ctx(ptr));
 }
 
-boolean id_to_ast_expr::is_equal(const isl::checked::id_to_ast_expr &hmap2) const
+isl::checked::id_to_ast_expr id_to_ast_expr::drop(isl::checked::id key) const
 {
-  auto res = isl_id_to_ast_expr_is_equal(get(), hmap2.get());
+  auto res = isl_id_to_ast_expr_drop(copy(), key.release());
+  return manage(res);
+}
+
+isl::checked::id_to_ast_expr id_to_ast_expr::drop(const std::string &key) const
+{
+  return this->drop(isl::checked::id(ctx(), key));
+}
+
+boolean id_to_ast_expr::is_equal(const isl::checked::id_to_ast_expr &hbase2) const
+{
+  auto res = isl_id_to_ast_expr_is_equal(get(), hbase2.get());
   return manage(res);
 }
 
@@ -9555,9 +9711,20 @@ isl::checked::ctx id_to_id::ctx() const {
   return isl::checked::ctx(isl_id_to_id_get_ctx(ptr));
 }
 
-boolean id_to_id::is_equal(const isl::checked::id_to_id &hmap2) const
+isl::checked::id_to_id id_to_id::drop(isl::checked::id key) const
 {
-  auto res = isl_id_to_id_is_equal(get(), hmap2.get());
+  auto res = isl_id_to_id_drop(copy(), key.release());
+  return manage(res);
+}
+
+isl::checked::id_to_id id_to_id::drop(const std::string &key) const
+{
+  return this->drop(isl::checked::id(ctx(), key));
+}
+
+boolean id_to_id::is_equal(const isl::checked::id_to_id &hbase2) const
+{
+  auto res = isl_id_to_id_is_equal(get(), hbase2.get());
   return manage(res);
 }
 

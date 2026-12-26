@@ -90,6 +90,9 @@ def MOVI : RRI8_Inst<0x02, (outs AR:$t), (ins imm12m:$imm),
                     [(set AR:$t, imm12m:$imm)]> {
   bits<12> imm;
 
+  let isReMaterializable = 1;
+  let isAsCheapAsAMove = 1;
+
   let imm8{7-0} = imm{7-0};
   let s{3-0} = imm{11-8};
   let r = 0xa;
@@ -672,7 +675,10 @@ def : InstAlias<"mov\t $t, $s", (OR AR:$t, AR:$s, AR:$s)>;
 
 def MOVI_N : RI7_Inst<0xc, 0x0, (outs AR:$s), (ins imm32n_95:$imm7),
                      "movi.n\t$s, $imm7",
-                     [(set AR:$s, imm32n_95:$imm7)]>, Requires<[HasDensity]>;
+                     [(set AR:$s, imm32n_95:$imm7)]>, Requires<[HasDensity]> {
+  let isReMaterializable = 1;
+  let isAsCheapAsAMove = 1;
+}
 
 def : InstAlias<"_movi.n\t$s, $imm7", (MOVI_N AR:$s, imm32n_95:$imm7)>;
 

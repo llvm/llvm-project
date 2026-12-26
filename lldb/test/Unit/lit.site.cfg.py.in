@@ -8,6 +8,8 @@ config.llvm_build_mode = lit_config.substitute("@LLVM_BUILD_MODE@")
 config.lit_tools_dir = "@LLVM_LIT_TOOLS_DIR@"
 config.lldb_obj_root = "@LLDB_BINARY_DIR@"
 config.lldb_src_root = "@LLDB_SOURCE_DIR@"
+# The unit tests use their own index cache.
+config.lldb_index_cache = os.path.join("@LLDB_TEST_INDEX_CACHE@", "lldb-unit")
 config.target_triple = "@LLVM_TARGET_TRIPLE@"
 config.llvm_use_sanitizer = "@LLVM_USE_SANITIZER@"
 config.lldb_test_extra_tsan_options = "@LLDB_TEST_EXTRA_TSAN_OPTIONS@"

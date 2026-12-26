@@ -12,11 +12,10 @@ body: |
     ; LEGAL-LABEL: name: test_store
     ; LEGAL: [[C:%[0-9]+]]:_(p1) = G_CONSTANT i64 0
     ; LEGAL-NEXT: [[DEF:%[0-9]+]]:_(i128) = G_IMPLICIT_DEF
-    ; LEGAL-NEXT: [[DEF1:%[0-9]+]]:_(i128) = G_IMPLICIT_DEF
     ; LEGAL-NEXT: [[BITCAST:%[0-9]+]]:_(<4 x i32>) = G_BITCAST [[DEF]](i128)
-    ; LEGAL-NEXT: [[BITCAST1:%[0-9]+]]:_(<4 x i32>) = G_BITCAST [[DEF1]](i128)
-    ; LEGAL-NEXT: [[DEF2:%[0-9]+]]:_(<8 x i32>) = IMPLICIT_DEF
-    ; LEGAL-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<8 x i32>) = G_INSERT_SUBVECTOR [[DEF2]], [[BITCAST]](<4 x i32>), 0
+    ; LEGAL-NEXT: [[BITCAST1:%[0-9]+]]:_(<4 x i32>) = G_BITCAST [[DEF]](i128)
+    ; LEGAL-NEXT: [[DEF1:%[0-9]+]]:_(<8 x i32>) = IMPLICIT_DEF
+    ; LEGAL-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<8 x i32>) = G_INSERT_SUBVECTOR [[DEF1]], [[BITCAST]](<4 x i32>), 0
     ; LEGAL-NEXT: [[INSERT_SUBVECTOR1:%[0-9]+]]:_(<8 x i32>) = G_INSERT_SUBVECTOR [[INSERT_SUBVECTOR]], [[BITCAST1]](<4 x i32>), 4
     ; LEGAL-NEXT: [[COPY:%[0-9]+]]:_(<8 x i32>) = COPY [[INSERT_SUBVECTOR1]](<8 x i32>)
     ; LEGAL-NEXT: G_STORE [[COPY]](<8 x i32>), [[C]](p1) :: (store (<8 x i32>) into `ptr addrspace(1) null`, addrspace 1)
@@ -50,11 +49,10 @@ body: |
     ; LEGAL-LABEL: name: test_store_align4
     ; LEGAL: [[C:%[0-9]+]]:_(p1) = G_CONSTANT i64 0
     ; LEGAL-NEXT: [[DEF:%[0-9]+]]:_(i128) = G_IMPLICIT_DEF
-    ; LEGAL-NEXT: [[DEF1:%[0-9]+]]:_(i128) = G_IMPLICIT_DEF
     ; LEGAL-NEXT: [[BITCAST:%[0-9]+]]:_(<4 x i32>) = G_BITCAST [[DEF]](i128)
-    ; LEGAL-NEXT: [[BITCAST1:%[0-9]+]]:_(<4 x i32>) = G_BITCAST [[DEF1]](i128)
-    ; LEGAL-NEXT: [[DEF2:%[0-9]+]]:_(<8 x i32>) = IMPLICIT_DEF
-    ; LEGAL-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<8 x i32>) = G_INSERT_SUBVECTOR [[DEF2]], [[BITCAST]](<4 x i32>), 0
+    ; LEGAL-NEXT: [[BITCAST1:%[0-9]+]]:_(<4 x i32>) = G_BITCAST [[DEF]](i128)
+    ; LEGAL-NEXT: [[DEF1:%[0-9]+]]:_(<8 x i32>) = IMPLICIT_DEF
+    ; LEGAL-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<8 x i32>) = G_INSERT_SUBVECTOR [[DEF1]], [[BITCAST]](<4 x i32>), 0
     ; LEGAL-NEXT: [[INSERT_SUBVECTOR1:%[0-9]+]]:_(<8 x i32>) = G_INSERT_SUBVECTOR [[INSERT_SUBVECTOR]], [[BITCAST1]](<4 x i32>), 4
     ; LEGAL-NEXT: [[COPY:%[0-9]+]]:_(<8 x i32>) = COPY [[INSERT_SUBVECTOR1]](<8 x i32>)
     ; LEGAL-NEXT: G_STORE [[COPY]](<8 x i32>), [[C]](p1) :: (store (<8 x i32>) into `ptr addrspace(1) null`, align 4, addrspace 1)
@@ -70,11 +68,10 @@ body: |
     ; LEGAL-LABEL: name: test_store_align8
     ; LEGAL: [[C:%[0-9]+]]:_(p1) = G_CONSTANT i64 0
     ; LEGAL-NEXT: [[DEF:%[0-9]+]]:_(i128) = G_IMPLICIT_DEF
-    ; LEGAL-NEXT: [[DEF1:%[0-9]+]]:_(i128) = G_IMPLICIT_DEF
     ; LEGAL-NEXT: [[BITCAST:%[0-9]+]]:_(<4 x i32>) = G_BITCAST [[DEF]](i128)
-    ; LEGAL-NEXT: [[BITCAST1:%[0-9]+]]:_(<4 x i32>) = G_BITCAST [[DEF1]](i128)
-    ; LEGAL-NEXT: [[DEF2:%[0-9]+]]:_(<8 x i32>) = IMPLICIT_DEF
-    ; LEGAL-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<8 x i32>) = G_INSERT_SUBVECTOR [[DEF2]], [[BITCAST]](<4 x i32>), 0
+    ; LEGAL-NEXT: [[BITCAST1:%[0-9]+]]:_(<4 x i32>) = G_BITCAST [[DEF]](i128)
+    ; LEGAL-NEXT: [[DEF1:%[0-9]+]]:_(<8 x i32>) = IMPLICIT_DEF
+    ; LEGAL-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<8 x i32>) = G_INSERT_SUBVECTOR [[DEF1]], [[BITCAST]](<4 x i32>), 0
     ; LEGAL-NEXT: [[INSERT_SUBVECTOR1:%[0-9]+]]:_(<8 x i32>) = G_INSERT_SUBVECTOR [[INSERT_SUBVECTOR]], [[BITCAST1]](<4 x i32>), 4
     ; LEGAL-NEXT: [[COPY:%[0-9]+]]:_(<8 x i32>) = COPY [[INSERT_SUBVECTOR1]](<8 x i32>)
     ; LEGAL-NEXT: G_STORE [[COPY]](<8 x i32>), [[C]](p1) :: (store (<8 x i32>) into `ptr addrspace(1) null`, align 8, addrspace 1)

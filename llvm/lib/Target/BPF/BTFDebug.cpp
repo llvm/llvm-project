@@ -1066,15 +1066,6 @@ void BTFDebug::visitArrayType(const DICompositeType *CTy, uint32_t &TypeId) {
   uint32_t ElemTypeId = 0;
   const DIType *ElemType = tryRemoveAtomicType(CTy->getBaseType());
   visitTypeEntry(ElemType, ElemTypeId, false, false);
-  if (!ElemTypeId) {
-    SmallString<128> Message;
-    raw_svector_ostream Err(Message);
-    Err << "unsupported BTF array element type";
-    if (ElemType && !ElemType->getName().empty())
-      Err << " '" << ElemType->getName() << '\'';
-    OS.getContext().reportError({}, Message);
-    // Still register the array so enclosing types can resolve their references.
-  }
 
   // Visit array dimensions.
   DINodeArray Elements = CTy->getElements();
@@ -1239,6 +1230,7 @@ void BTFDebug::visitDerivedType(const DIDerivedType *DTy, uint32_t &TypeId,
 /// will be generated.
 void BTFDebug::visitTypeEntry(const DIType *Ty, uint32_t &TypeId,
                               bool CheckPointer, bool SeenPointer) {
+  TypeId = 0;
   if (!Ty || DIToIdMap.find(Ty) != DIToIdMap.end()) {
     TypeId = DIToIdMap[Ty];
 
@@ -1309,6 +1301,19 @@ void BTFDebug::visitTypeEntry(const DIType *Ty, uint32_t &TypeId,
     visitDerivedType(DTy, TypeId, CheckPointer, SeenPointer);
   else
     llvm_unreachable("Unknown DIType");
+
+  // Members and atomic qualifiers have no BTF record of their own.
+  if (TypeId || Ty->getTag() == dwarf::DW_TAG_member ||
+      Ty->getTag() == dwarf::DW_TAG_atomic_type)
+    return;
+
+  // Record ID zero for error recovery so subsequent visits and references
+  // to the same type resolve without another diagnostic.
+  DIToIdMap[Ty] = 0;
+  SmallString<128> Message("unsupported BTF type");
+  if (StringRef Name = Ty->getName(); !Name.empty())
+    raw_svector_ostream(Message) << " '" << Name << "'";
+  OS.getContext().reportError({}, Message);
 }
 
 void BTFDebug::visitTypeEntry(const DIType *Ty) {

@@ -319,21 +319,16 @@ void MipsSEInstrInfo::storeRegToStack(MachineBasicBlock &MBB,
     Opc = Mips::SWDSP;
 
   // Hi, Lo are normally caller save but they are callee save
-  // for interrupt handling.
+  // for interrupt handling. Interrupt handlers are only supported for O32
+  // on MIPS32, so HI and LO are 32 bits.
   const Function &Func = MBB.getParent()->getFunction();
   if (Func.hasFnAttribute("interrupt")) {
     if (Mips::HI32RegClass.hasSubClassEq(RC)) {
       BuildMI(MBB, I, DL, get(Mips::MFHI), Mips::R26);
       SrcReg = Mips::R26;
-    } else if (Mips::HI64RegClass.hasSubClassEq(RC)) {
-      BuildMI(MBB, I, DL, get(Mips::MFHI64), Mips::R26_64);
-      SrcReg = Mips::R26_64;
     } else if (Mips::LO32RegClass.hasSubClassEq(RC)) {
       BuildMI(MBB, I, DL, get(Mips::MFLO), Mips::R26);
       SrcReg = Mips::R26;
-    } else if (Mips::LO64RegClass.hasSubClassEq(RC)) {
-      BuildMI(MBB, I, DL, get(Mips::MFLO64), Mips::R26_64);
-      SrcReg = Mips::R26_64;
     }
   }
 
@@ -359,8 +354,7 @@ void MipsSEInstrInfo::loadRegFromStack(MachineBasicBlock &MBB,
                        Mips::LO32DSPRegClass.contains(DestReg));
   bool ReqIndirectLoad =
       Func.hasFnAttribute("interrupt") &&
-      (DestReg == Mips::LO0 || DestReg == Mips::LO0_64 ||
-       DestReg == Mips::HI0 || DestReg == Mips::HI0_64 || IsDSPAccHalf);
+      (DestReg == Mips::LO0 || DestReg == Mips::HI0 || IsDSPAccHalf);
 
   if (Mips::GPR32RegClass.hasSubClassEq(RC))
     Opc = Subtarget.hasNanoMips() ? Mips::LW_NM : Mips::LW;
@@ -427,14 +421,6 @@ void MipsSEInstrInfo::loadRegFromStack(MachineBasicBlock &MBB,
     unsigned LdOp = Mips::MTLO;
     if (DestReg == Mips::HI0)
       LdOp = Mips::MTHI;
-
-    if (Subtarget.getABI().ArePtrs64bit()) {
-      Reg = Mips::R26_64;
-      if (DestReg == Mips::HI0_64)
-        LdOp = Mips::MTHI64;
-      else
-        LdOp = Mips::MTLO64;
-    }
 
     BuildMI(MBB, I, DL, get(Opc), Reg)
         .addFrameIndex(FI)

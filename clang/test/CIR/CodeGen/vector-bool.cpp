@@ -386,31 +386,8 @@ void vec_bool_dynamic_shuffling() {
 // SHARED: %[[TMP_A_VEC:.*]] = bitcast i8 %[[TMP_A]] to <8 x i1>
 // SHARED: %[[TMP_B:.*]] = load <8 x i32>, ptr %[[B_ADDR]], align 32
 // SHARED: %[[MASK:.*]] = and <8 x i32> %[[TMP_B]], splat (i32 7)
-// SHARED: %[[SHUF_IDX_0:.*]] = extractelement <8 x i32> %[[MASK]], i64 0
-// SHARED: %[[SHUF_ELT_0:.*]] = extractelement <8 x i1> %[[TMP_A_VEC]], i32 %[[SHUF_IDX_0]]
-// SHARED: %[[SHUF_INS_0:.*]] = insertelement <8 x i1> {{.*}}, i1 %[[SHUF_ELT_0]], i64 0
-// SHARED: %[[SHUF_IDX_1:.*]] = extractelement <8 x i32> %[[MASK]], i64 1
-// SHARED: %[[SHUF_ELT_1:.*]] = extractelement <8 x i1> %[[TMP_A_VEC]], i32 %[[SHUF_IDX_1]]
-// SHARED: %[[SHUF_INS_1:.*]] = insertelement <8 x i1> %[[SHUF_INS_0]], i1 %[[SHUF_ELT_1]], i64 1
-// SHARED: %[[SHUF_IDX_2:.*]] = extractelement <8 x i32> %[[MASK]], i64 2
-// SHARED: %[[SHUF_ELT_2:.*]] = extractelement <8 x i1> %[[TMP_A_VEC]], i32 %[[SHUF_IDX_2]]
-// SHARED: %[[SHUF_INS_2:.*]] = insertelement <8 x i1> %[[SHUF_INS_1]], i1 %[[SHUF_ELT_2]], i64 2
-// SHARED: %[[SHUF_IDX_3:.*]] = extractelement <8 x i32> %[[MASK]], i64 3
-// SHARED: %[[SHUF_ELT_3:.*]] = extractelement <8 x i1> %[[TMP_A_VEC]], i32 %[[SHUF_IDX_3]]
-// SHARED: %[[SHUF_INS_3:.*]] = insertelement <8 x i1> %[[SHUF_INS_2]], i1 %[[SHUF_ELT_3]], i64 3
-// SHARED: %[[SHUF_IDX_4:.*]] = extractelement <8 x i32> %[[MASK]], i64 4
-// SHARED: %[[SHUF_ELT_4:.*]] = extractelement <8 x i1> %[[TMP_A_VEC]], i32 %[[SHUF_IDX_4]]
-// SHARED: %[[SHUF_INS_4:.*]] = insertelement <8 x i1> %[[SHUF_INS_3]], i1 %[[SHUF_ELT_4]], i64 4
-// SHARED: %[[SHUF_IDX_5:.*]] = extractelement <8 x i32> %[[MASK]], i64 5
-// SHARED: %[[SHUF_ELT_5:.*]] = extractelement <8 x i1> %[[TMP_A_VEC]], i32 %[[SHUF_IDX_5]]
-// SHARED: %[[SHUF_INS_5:.*]] = insertelement <8 x i1> %[[SHUF_INS_4]], i1 %[[SHUF_ELT_5]], i64 5
-// SHARED: %[[SHUF_IDX_6:.*]] = extractelement <8 x i32> %[[MASK]], i64 6
-// SHARED: %[[SHUF_ELT_6:.*]] = extractelement <8 x i1> %[[TMP_A_VEC]], i32 %[[SHUF_IDX_6]]
-// SHARED: %[[SHUF_INS_6:.*]] = insertelement <8 x i1> %[[SHUF_INS_5]], i1 %[[SHUF_ELT_6]], i64 6
-// SHARED: %[[SHUF_IDX_7:.*]] = extractelement <8 x i32> %[[MASK]], i64 7
-// SHARED: %[[SHUF_ELT_7:.*]] = extractelement <8 x i1> %[[TMP_A_VEC]], i32 %[[SHUF_IDX_7]]
-// SHARED: %[[SHUF_INS_7:.*]] = insertelement <8 x i1> %[[SHUF_INS_6]], i1 %[[SHUF_ELT_7]], i64 7
-// SHARED: %[[RESULT_I8:.*]] = bitcast <8 x i1> %[[SHUF_INS_7]] to i8
+// SHARED: %[[SHUF_RESULT:.*]] = call <8 x i1> @llvm.vector.shuffle.v8i1.v8i32(<8 x i1> %[[TMP_A_VEC]], <8 x i32> %[[MASK]])
+// SHARED: %[[RESULT_I8:.*]] = bitcast <8 x i1> %[[SHUF_RESULT]] to i8
 // SHARED: store i8 %[[RESULT_I8]], ptr %[[C_ADDR]], align 1
 
 void vec_bool_minus_op() {

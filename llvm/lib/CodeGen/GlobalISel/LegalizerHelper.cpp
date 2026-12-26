@@ -3789,6 +3789,38 @@ LegalizerHelper::lowerFConstant(MachineInstr &MI) {
   return Legalized;
 }
 
+/// Build a cast from \p SrcReg to \p DstTy for one piece of a split vector
+/// bitcast. G_BITCAST cannot convert between pointer and non-pointer types, so
+/// when exactly one side is a pointer (or pointer vector) go through an
+/// integer of the same size using G_PTRTOINT / G_INTTOPTR.
+static Register buildBitcastAcrossPointers(MachineIRBuilder &B,
+                                           MachineRegisterInfo &MRI, LLT DstTy,
+                                           Register SrcReg) {
+  const LLT SrcTy = MRI.getType(SrcReg);
+  const bool DstIsPtr = DstTy.isPointerOrPointerVector();
+  const bool SrcIsPtr = SrcTy.isPointerOrPointerVector();
+
+  if (DstIsPtr == SrcIsPtr)
+    return B.buildBitcast(DstTy, SrcReg).getReg(0);
+
+  if (SrcIsPtr) {
+    // p0 -> <2 x i32>: G_PTRTOINT to i64, then bitcast.
+    LLT IntTy =
+        SrcTy.changeElementType(LLT::integer(SrcTy.getScalarSizeInBits()));
+    auto AsInt = B.buildPtrToInt(IntTy, SrcReg);
+    if (IntTy == DstTy)
+      return AsInt.getReg(0);
+    return B.buildBitcast(DstTy, AsInt).getReg(0);
+  }
+
+  // <2 x i32> -> p0: bitcast to i64, then G_INTTOPTR.
+  LLT IntTy =
+      DstTy.changeElementType(LLT::integer(DstTy.getScalarSizeInBits()));
+  Register AsInt =
+      IntTy == SrcTy ? SrcReg : B.buildBitcast(IntTy, SrcReg).getReg(0);
+  return B.buildIntToPtr(DstTy, AsInt).getReg(0);
+}
+
 LegalizerHelper::LegalizeResult
 LegalizerHelper::lowerBitcast(MachineInstr &MI) {
   auto [Dst, DstTy, Src, SrcTy] = MI.getFirst2RegLLTs();
@@ -3877,7 +3909,7 @@ LegalizerHelper::lowerBitcast(MachineInstr &MI) {
 
       getUnmergePieces(SrcRegs, MIRBuilder, Src, SrcPartTy);
       for (Register &SrcReg : SrcRegs)
-        SrcReg = MIRBuilder.buildBitcast(DstCastTy, SrcReg).getReg(0);
+        SrcReg = buildBitcastAcrossPointers(MIRBuilder, MRI, DstCastTy, SrcReg);
     } else
       getUnmergePieces(SrcRegs, MIRBuilder, Src, SrcEltTy);
 
@@ -4080,6 +4112,45 @@ LegalizerHelper::bitcastInsertVectorElt(MachineInstr &MI, unsigned TypeIdx,
   unsigned OldNumElts = VecTy.getNumElements();
 
   Register CastVec = MIRBuilder.buildBitcast(CastTy, SrcVec).getReg(0);
+  if (NewNumElts > OldNumElts) {
+    // Decreasing the element size, so each old element spans a run of
+    // NewNumElts / OldNumElts new ones: bitcast the inserted value the same
+    // way and write it across that run, starting at idx * NewNumElts /
+    // OldNumElts. Mirrors the same case in bitcastExtractVectorElt.
+    if (NewNumElts % OldNumElts != 0)
+      return UnableToLegalize;
+
+    // Type holding one old element's worth of new elements.
+    const unsigned NewEltsPerOldElt = NewNumElts / OldNumElts;
+    LLT MidTy =
+        CastTy.changeElementCount(ElementCount::getFixed(NewEltsPerOldElt));
+
+    // Val is bitcast to MidTy below. Bail out rather than build a G_BITCAST
+    // the verifier would reject.
+    if (ValTy.getSizeInBits() != MidTy.getSizeInBits() ||
+        ValTy.isPointerOrPointerVector() || MidTy.isPointerOrPointerVector())
+      return UnableToLegalize;
+
+    auto NewEltsPerOldEltK = MIRBuilder.buildConstant(IdxTy, NewEltsPerOldElt);
+    auto NewBaseIdx = MIRBuilder.buildMul(IdxTy, Idx, NewEltsPerOldEltK);
+    auto CastVal = MIRBuilder.buildBitcast(MidTy, Val);
+    auto ValElts = MIRBuilder.buildUnmerge(NewEltTy, CastVal);
+
+    Register CurVec = CastVec;
+    for (unsigned I = 0; I < NewEltsPerOldElt; ++I) {
+      auto IdxOffset = MIRBuilder.buildConstant(IdxTy, I);
+      auto TmpIdx = MIRBuilder.buildAdd(IdxTy, NewBaseIdx, IdxOffset);
+      CurVec = MIRBuilder
+                   .buildInsertVectorElement(CastTy, CurVec, ValElts.getReg(I),
+                                             TmpIdx)
+                   .getReg(0);
+    }
+
+    MIRBuilder.buildBitcast(Dst, CurVec);
+    MI.eraseFromParent();
+    return Legalized;
+  }
+
   if (NewNumElts < OldNumElts) {
     if (NewEltSize % OldEltSize != 0)
       return UnableToLegalize;
@@ -5808,18 +5879,22 @@ LegalizerHelper::reduceLoadStoreWidth(GLoadStore &LdStMI, unsigned TypeIdx,
 
   unsigned TotalSize = ValTy.getSizeInBits();
 
-  // Split the load/store into PartTy sized pieces starting at Offset. If this
-  // is a load, return the new registers in ValRegs. For a store, each elements
-  // of ValRegs should be PartTy. Returns the next offset that needs to be
-  // handled.
+  // Split the load/store into PartTy sized pieces, skipping the HandledSize low
+  // bits of the value that are already handled. If this is a load, return the
+  // new registers in ValRegs. For a store, each elements of ValRegs should be
+  // PartTy. Returns the number of low bits handled so far.
   bool isBigEndian = MIRBuilder.getDataLayout().isBigEndian();
   auto MMO = LdStMI.getMMO();
   auto splitTypePieces = [=](LLT PartTy, SmallVectorImpl<Register> &ValRegs,
-                             unsigned NumParts, unsigned Offset) -> unsigned {
+                             unsigned NumParts,
+                             unsigned HandledSize) -> unsigned {
     MachineFunction &MF = MIRBuilder.getMF();
     unsigned PartSize = PartTy.getSizeInBits();
-    for (unsigned Idx = 0, E = NumParts; Idx != E && Offset < TotalSize;
+    for (unsigned Idx = 0, E = NumParts; Idx != E && HandledSize < TotalSize;
          ++Idx) {
+      // Big-endian targets store the low bits at the highest address.
+      unsigned Offset =
+          isBigEndian ? TotalSize - HandledSize - PartSize : HandledSize;
       unsigned ByteOffset = Offset / 8;
       Register NewAddrReg;
 
@@ -5836,19 +5911,17 @@ LegalizerHelper::reduceLoadStoreWidth(GLoadStore &LdStMI, unsigned TypeIdx,
       } else {
         MIRBuilder.buildStore(ValRegs[Idx], NewAddrReg, *NewMMO);
       }
-      Offset = isBigEndian ? Offset - PartSize : Offset + PartSize;
+      HandledSize += PartSize;
     }
 
-    return Offset;
+    return HandledSize;
   };
 
-  unsigned Offset = isBigEndian ? TotalSize - NarrowTy.getSizeInBits() : 0;
-  unsigned HandledOffset =
-      splitTypePieces(NarrowTy, NarrowRegs, NumParts, Offset);
+  unsigned HandledSize = splitTypePieces(NarrowTy, NarrowRegs, NumParts, 0);
 
   // Handle the rest of the register if this isn't an even type breakdown.
   if (LeftoverTy.isValid())
-    splitTypePieces(LeftoverTy, NarrowLeftoverRegs, NumLeftover, HandledOffset);
+    splitTypePieces(LeftoverTy, NarrowLeftoverRegs, NumLeftover, HandledSize);
 
   if (IsLoad) {
     insertParts(ValReg, ValTy, NarrowTy, NarrowRegs,

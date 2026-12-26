@@ -428,3 +428,9 @@ template <const int &R> void is_first_ref() {
 template void is_first_ref<a.x[1]>(); // expected-error@#is-first-ref {{static assertion failed due to requirement '&a.x[1] == &a.x[0]'}} \
                                       // expected-note {{in instantiation of function template specialization 'SubstitutedSubobject::is_first_ref<a.x[1]>' requested here}}
 }
+
+namespace GH51052 {
+template<typename T1, T1 ptr1> struct A; // expected-note {{template is declared here}}
+template<typename T2, T2** ptr2> struct A<T2*, ptr2>;
+// expected-error@-1 {{class template partial specialization is not more specialized than the primary template}}
+} // namespace GH51052
