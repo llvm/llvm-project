@@ -1253,6 +1253,22 @@ static bool parseDiagArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
     }
   }
 
+  // -fmax-errors=<N>
+  if (const llvm::opt::Arg *arg =
+          args.getLastArg(clang::options::OPT_fmax_errors_EQ)) {
+    llvm::StringRef value{arg->getValue()};
+    std::size_t maxErrors{0};
+    if (value.getAsInteger(/*Radix=*/10, maxErrors)) {
+      diags.Report(clang::diag::err_drv_invalid_value)
+          << arg->getAsString(args) << value;
+    } else if (res.getMaxErrors() == 0) {
+      // -Wfatal-errors is equivalent to -fmax-errors=1 and was handled above.
+      // It takes precedence over `-fmax-errors`, so only set the limit if
+      // it has not already been set.
+      res.setMaxErrors(maxErrors);
+    }
+  }
+
   // -w
   if (args.hasArg(clang::options::OPT_w)) {
     features.DisableAllWarnings();
