@@ -2193,7 +2193,9 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
                                             VectorType *Ty,
                                             uint64_t ElementBits,
                                             const DataLayout &DL,
-                                            unsigned VScale) {
+                                            unsigned VScale,
+                                            bool &HasIncompatibleLoad,
+                                            bool &HasIncompatibleStore) {
   // First validate the slice offsets. Slices are byte-aligned, but elements
   // may be narrower than a byte.
   uint64_t BeginBit =
@@ -2217,6 +2219,11 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
 
   Type *SplitIntTy =
       Type::getIntNTy(Ty->getContext(), NumElements * ElementBits);
+  auto IsIncompatibleEltWidth = [&](Type *ValTy) {
+    return DL.getTypeSizeInBits(ValTy->getScalarType()).getFixedValue() %
+               ElementBits !=
+           0;
+  };
 
   Use *U = S.getUse();
 
@@ -2233,6 +2240,9 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
           Ty->getContext(), DL.getTypeSizeInBits(SplatDstTy).getFixedValue());
       if (!canConvertValue(DL, SplatTy, SplatDstTy, VScale))
         return false;
+    } else if (auto *MTI = dyn_cast<MemTransferInst>(MI)) {
+      if (&MTI->getRawDestUse() == U && ElementBits > 8)
+        HasIncompatibleStore = true;
     }
   } else if (IntrinsicInst *II = dyn_cast<IntrinsicInst>(U->getUser())) {
     if (!II->isLifetimeStartOrEnd() && !II->isDroppable())
@@ -2250,6 +2260,7 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
     }
     if (!canConvertValue(DL, SliceTy, LTy, VScale))
       return false;
+    HasIncompatibleLoad |= IsIncompatibleEltWidth(LTy);
   } else if (StoreInst *SI = dyn_cast<StoreInst>(U->getUser())) {
     if (SI->isVolatile())
       return false;
@@ -2263,6 +2274,7 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
     }
     if (!canConvertValue(DL, STy, SliceTy, VScale))
       return false;
+    HasIncompatibleStore |= IsIncompatibleEltWidth(STy);
   } else {
     return false;
   }
@@ -2364,15 +2376,24 @@ checkVectorTypesForPromotion(Partition &P, const DataLayout &DL,
     if (ElementBits > 8 && ElementBits % 8)
       return false;
 
+    bool HasIncompatibleLoad = false;
+    bool HasIncompatibleStore = false;
     for (const Slice &S : P)
-      if (!isVectorPromotionViableForSlice(P, S, VTy, ElementBits, DL, VScale))
+      if (!isVectorPromotionViableForSlice(P, S, VTy, ElementBits, DL, VScale,
+                                           HasIncompatibleLoad,
+                                           HasIncompatibleStore))
         return false;
 
     for (const Slice *S : P.splitSliceTails())
-      if (!isVectorPromotionViableForSlice(P, *S, VTy, ElementBits, DL, VScale))
+      if (!isVectorPromotionViableForSlice(P, *S, VTy, ElementBits, DL, VScale,
+                                           HasIncompatibleLoad,
+                                           HasIncompatibleStore))
         return false;
 
-    return true;
+    // Avoid round-tripping narrower or non-multiple element types through a
+    // wider/incompatible vector element type, as bitcasting merges adjacent
+    // elements and smears per-lane poison across lanes.
+    return !(HasIncompatibleLoad && HasIncompatibleStore);
   });
   return VTy != CandidateTys.end() ? *VTy : nullptr;
 }
