@@ -2656,6 +2656,10 @@ public:
   /// replaced with D.
   void makeDeclVisibleInContext(NamedDecl *D);
 
+  /// Remove D from name lookup in this context without removing the declaration
+  /// from its lexical context.
+  void removeDeclFromLookup(NamedDecl *D);
+
   /// all_lookups_iterator - An iterator that provides a view over the results
   /// of looking up every possible name.
   class all_lookups_iterator;

@@ -55,6 +55,9 @@ public:
   /// A new declaration with name has been added to a DeclContext.
   virtual void AddedVisibleDecl(const DeclContext *DC, const Decl *D) {}
 
+  /// A declaration was removed from name lookup in a DeclContext.
+  virtual void RemovedVisibleDecl(const DeclContext *DC, const NamedDecl *D) {}
+
   /// An implicit member was added after the definition was completed.
   virtual void AddedCXXImplicitMember(const CXXRecordDecl *RD, const Decl *D) {}
 

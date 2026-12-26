@@ -1597,8 +1597,17 @@ void Sema::PushOnScopeChains(NamedDecl *D, Scope *S, bool AddToContext) {
   // Add scoped declarations into their context, so that they can be
   // found later. Declarations without a context won't be inserted
   // into any context.
-  if (AddToContext)
-    CurContext->addDecl(D);
+  if (AddToContext) {
+    DeclContext *DC = CurContext;
+    if (getLangOpts().IncrementalExtensions && getLangOpts().CPlusPlus &&
+        isa<VarDecl>(D)) {
+      DeclContext *LexicalDC = D->getLexicalDeclContext();
+      if (LexicalDC->isInlineNamespace() &&
+          cast<NamespaceDecl>(LexicalDC)->isImplicit())
+        DC = LexicalDC;
+    }
+    DC->addDecl(D);
+  }
 
   // Out-of-line definitions shouldn't be pushed into scope in C++, unless they
   // are function-local declarations.
@@ -7867,6 +7876,74 @@ void Sema::CheckAsmLabel(Scope *S, Expr *E, StorageClass SC,
   }
 }
 
+static bool isIncrementalInput(const SourceManager &SM, SourceLocation Loc) {
+  FileID FID = SM.getFileID(SM.getExpansionLoc(Loc));
+  const FileEntry *File = SM.getFileEntryForID(FID);
+  return File && SM.isFileOverridden(File) &&
+         SM.getFileID(SM.getIncludeLoc(FID)) == SM.getMainFileID();
+}
+
+static bool isIncrementalVariable(const VarDecl *VD) {
+  const DeclContext *DC = VD->getDeclContext();
+  return DC->isTranslationUnit() ||
+         (DC->isInlineNamespace() && cast<NamespaceDecl>(DC)->isImplicit());
+}
+
+static void maybeRedefineVariable(Sema &S, VarDecl *NewVD, const Declarator &D,
+                                  LookupResult &Previous,
+                                  DeclContext *&OriginalDC) {
+  if (!NewVD->getDeclContext()->isTranslationUnit() ||
+      !NewVD->getLexicalDeclContext()->isTranslationUnit() ||
+      NewVD->isInvalidDecl() || NewVD->hasAttr<AsmLabelAttr>() ||
+      NewVD->getDescribedVarTemplate() ||
+      isa<DecompositionDecl, VarTemplateSpecializationDecl>(NewVD))
+    return;
+
+  auto *Old = Previous.getAsSingle<VarDecl>();
+  const SourceManager &SM = S.getSourceManager();
+  if (!Old || Old->isInvalidDecl() || !isIncrementalVariable(Old) ||
+      Old->isExternC() || Old->hasAttr<AsmLabelAttr>() ||
+      Old->getDescribedVarTemplate() ||
+      isa<DecompositionDecl, VarTemplateSpecializationDecl>(Old) ||
+      !isIncrementalInput(SM, Old->getCanonicalDecl()->getLocation()) ||
+      !isIncrementalInput(SM, Old->getLocation()) ||
+      !isIncrementalInput(SM, NewVD->getLocation()))
+    return;
+
+  ASTContext &Context = S.getASTContext();
+  auto *TU = Context.getTranslationUnitDecl();
+  auto *Definition = Old->getDefinition();
+
+  FileID FID = SM.getFileID(SM.getExpansionLoc(NewVD->getLocation()));
+  if ((!NewVD->hasExternalStorage() || D.hasInitializer()) && Definition &&
+      isIncrementalInput(SM, Definition->getLocation()) &&
+      SM.getFileID(SM.getExpansionLoc(Old->getLocation())) != FID &&
+      SM.getFileID(SM.getExpansionLoc(Definition->getLocation())) != FID) {
+    // A separate namespace gives the new object a distinct linkage name.
+    IdentifierInfo *II = &Context.Idents.get(
+        "__clang_repl_" + std::to_string(FID.getHashValue()));
+    NamespaceDecl *NS = nullptr;
+    if (auto Names = TU->lookup(II); !Names.empty())
+      NS = cast<NamespaceDecl>(Names.front());
+    else {
+      NS = NamespaceDecl::Create(Context, TU, /*Inline=*/true, SourceLocation(),
+                                 SourceLocation(), II, nullptr,
+                                 /*Nested=*/false);
+      NS->setImplicit();
+      TU->addDecl(NS);
+    }
+
+    TU->removeDeclFromLookup(Old);
+    NewVD->setDeclContext(NS);
+    Previous.clear();
+  } else if (Old->getDeclContext()->isInlineNamespace()) {
+    // Normal redeclarations still refer to the current definition.
+    OriginalDC = Old->getDeclContext();
+    NewVD->setDeclContext(OriginalDC);
+    NewVD->setLexicalDeclContext(TU);
+  }
+}
+
 NamedDecl *Sema::ActOnVariableDeclarator(
     Scope *S, Declarator &D, DeclContext *DC, TypeSourceInfo *TInfo,
     LookupResult &Previous, MultiTemplateParamsArg TemplateParamLists,
@@ -8431,6 +8508,10 @@ NamedDecl *Sema::ActOnVariableDeclarator(
   // host or device in a CUDA context. The device has other registers than
   // host and we must know where the function will be placed.
   CheckAsmLabel(S, D.getAsmLabel(), SC, TInfo, NewVD);
+
+  if (getLangOpts().IncrementalExtensions && getLangOpts().CPlusPlus &&
+      D.getCXXScopeSpec().isEmpty())
+    maybeRedefineVariable(*this, NewVD, D, Previous, OriginalDC);
 
   // Find the shadowed declaration before filtering for scope.
   NamedDecl *ShadowedDecl = D.getCXXScopeSpec().isEmpty()

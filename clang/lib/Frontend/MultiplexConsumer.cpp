@@ -95,6 +95,7 @@ public:
   MultiplexASTMutationListener(ArrayRef<ASTMutationListener*> L);
   void CompletedTagDefinition(const TagDecl *D) override;
   void AddedVisibleDecl(const DeclContext *DC, const Decl *D) override;
+  void RemovedVisibleDecl(const DeclContext *DC, const NamedDecl *D) override;
   void AddedCXXImplicitMember(const CXXRecordDecl *RD, const Decl *D) override;
   void AddedCXXTemplateSpecialization(const ClassTemplateDecl *TD,
                             const ClassTemplateSpecializationDecl *D) override;
@@ -149,6 +150,12 @@ void MultiplexASTMutationListener::AddedVisibleDecl(
     const DeclContext *DC, const Decl *D) {
   for (size_t i = 0, e = Listeners.size(); i != e; ++i)
     Listeners[i]->AddedVisibleDecl(DC, D);
+}
+
+void MultiplexASTMutationListener::RemovedVisibleDecl(const DeclContext *DC,
+                                                      const NamedDecl *D) {
+  for (auto *Listener : Listeners)
+    Listener->RemovedVisibleDecl(DC, D);
 }
 
 void MultiplexASTMutationListener::AddedCXXImplicitMember(

@@ -12,5 +12,4 @@ char* ptr = get_int();
 int y = ;
 // expected-error {{expected expression}}
 
-const char* a = "test"; // expected-note {{previous definition is here}}
-const char* a = ""; // expected-error {{redefinition of 'a'}}
+const char* a = "test"; const char* a = ""; // expected-note {{previous definition is here}} expected-error {{redefinition of 'a'}}
