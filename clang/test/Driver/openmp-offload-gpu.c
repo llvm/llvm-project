@@ -403,6 +403,25 @@
 // THINLTO-SM52: --device-compiler=nvptx64-nvidia-cuda=-flto=thin
 
 //
+// Check that the host LTO mode reaches only the host link.
+//
+// RUN:   %clang -### --target=x86_64-unknown-linux-gnu -fopenmp=libomp \
+// RUN:     --offload-arch=sm_52 -flto=thin -nogpulib -nogpuinc %s 2>&1 \
+// RUN:   | FileCheck --check-prefix=HOST-THINLTO-SM52 %s
+// HOST-THINLTO-SM52: clang-linker-wrapper
+// HOST-THINLTO-SM52-NOT: --device-compiler=nvptx64-nvidia-cuda=-flto
+// HOST-THINLTO-SM52-SAME: "-plugin-opt=thinlto"
+//
+// RUN:   %clang -### --target=x86_64-unknown-linux-gnu -fopenmp=libomp \
+// RUN:     --offload-arch=gfx906 -flto=thin -nogpulib -nogpuinc %s 2>&1 \
+// RUN:   | FileCheck --check-prefix=HOST-THINLTO-GFX906 %s
+// HOST-THINLTO-GFX906: clang-linker-wrapper
+// HOST-THINLTO-GFX906-NOT: --device-compiler=amdgpu-amd-amdhsa=-flto=thin
+// HOST-THINLTO-GFX906: --device-compiler=amdgpu-amd-amdhsa=-flto=full
+// HOST-THINLTO-GFX906-NOT: --device-compiler=amdgpu-amd-amdhsa=-flto=thin
+// HOST-THINLTO-GFX906-SAME: "-plugin-opt=thinlto"
+
+//
 // Check the requested architecture is passed if provided.
 //
 // RUN:   %clang -### --target=x86_64-unknown-linux-gnu -fopenmp=libomp \
