@@ -91,10 +91,13 @@ public:
   // LoopVectorizer's unrolling heuristics.
   unsigned getNumberOfRegisters(unsigned ClassID) const override { return 1; }
 
-  // Only <2 x half> should be vectorized, so always return 32 for the vector
-  // register size.
+  // Packed vector registers are 64-bit when f32x2 is available, 32-bit
+  // otherwise.
   TypeSize
   getRegisterBitWidth(TargetTransformInfo::RegisterKind K) const override {
+    if (K == TargetTransformInfo::RGK_FixedWidthVector &&
+        ST->hasF32x2Instructions())
+      return TypeSize::getFixed(64);
     return TypeSize::getFixed(32);
   }
   unsigned getMinVectorRegisterBitWidth() const override { return 32; }
@@ -129,6 +132,14 @@ public:
       ArrayRef<const Value *> Args = {}, const Instruction *CtxI = nullptr,
       const TargetLibraryInfo *TLibInfo = nullptr,
       ArrayRef<const Value *> Scalars = {}) const override;
+
+  InstructionCost
+  getShuffleCost(TTI::ShuffleKind Kind, VectorType *DstTy, VectorType *SrcTy,
+                 TTI::TargetCostKind CostKind, ArrayRef<int> Mask, int Index,
+                 VectorType *SubTp, ArrayRef<const Value *> Args = {},
+                 const Instruction *CtxI = nullptr,
+                 TTI::VectorInstrContext VIC =
+                     TTI::VectorInstrContext::None) const override;
 
   InstructionCost
   getScalarizationOverhead(VectorType *InTy, const APInt &DemandedElts,
