@@ -2,37 +2,49 @@
 # RUN: mkdir -p %t/dir
 # RUN: echo '-xc' > %t/compile_flags.txt
 
-# RUN: sed -e "s|EXISTING_DIR_REQ|%/t/dir/|g" \
-# RUN:     -e "s|MISSING_DIR_REQ|%/t/missing/|g" \
+# RUN: sed -e "s|EXISTING|%/t/dir/|g" \
+# RUN:     -e "s|MISSING|%/t/missing/|g" \
+# RUN:     -e "s|TRAILING_DOTDOT|%/t/dir/..|g" \
+# RUN:     -e "s|TRAILING_DOT|%/t/dir/.|g" \
 # RUN:     %s > %t/request.1
 # RUN: sed -E -e "s|file://([a-zA-Z]):/|file:///\1:/|g" %t/request.1 > %t/request.2
 
-# RUN: sed -e "s|EXISTING_DIR_CHECK|%/t/dir/|g" \
-# RUN:     -e "s|MISSING_DIR_CHECK|%/t/missing/|g" \
-# RUN:     %s > %t/check.1
-# RUN: echo 's|/|{{/\|\\\\}}|g' > %t/replace_slash
-# RUN: sed -f %t/replace_slash %t/check.1 > %t/check.2
-
-# RUN: clangd -lit-test < %t/request.2 2>&1 > /dev/null | FileCheck %t/check.2
+# RUN: clangd -lit-test < %t/request.2 2>&1 > /dev/null | FileCheck %s
 
 {"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}
 ---
 {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
-  "uri":"file://EXISTING_DIR_REQ",
+  "uri":"file://EXISTING",
   "languageId":"c",
   "version":1,
   "text":""
 }}}
-#      CHECK: E[{{.*}}] Ignoring didOpen for directory: EXISTING_DIR_CHECK
+#      CHECK: E[{{.*}}] Ignoring didOpen for directory: {{.*[/\\]dir[/\\]$}}
 ---
 {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
-  "uri":"file://MISSING_DIR_REQ",
+  "uri":"file://MISSING",
   "languageId":"c",
   "version":1,
   "text":""
 }}}
-#      CHECK: E[{{.*}}] Ignoring didOpen for directory: MISSING_DIR_CHECK
+#      CHECK: E[{{.*}}] Ignoring didOpen for directory: {{.*[/\\]missing[/\\]$}}
 ---
-{"jsonrpc":"2.0","id":3,"method":"shutdown"}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+  "uri":"file://TRAILING_DOT",
+  "languageId":"c",
+  "version":1,
+  "text":""
+}}}
+---
+#      CHECK: E[{{.*}}] Ignoring didOpen for directory: {{.*[/\\]\.$}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+  "uri":"file://TRAILING_DOTDOT",
+  "languageId":"c",
+  "version":1,
+  "text":""
+}}}
+#      CHECK: E[{{.*}}] Ignoring didOpen for directory: {{.*[/\\]\.\.$}}
+---
+{"jsonrpc":"2.0","id":5,"method":"shutdown"}
 ---
 {"jsonrpc":"2.0","method":"exit"}
