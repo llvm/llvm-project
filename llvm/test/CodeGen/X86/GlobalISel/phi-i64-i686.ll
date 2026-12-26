@@ -46,6 +46,30 @@ exit:
   ret i64 %next
 }
 
+; The low half is also used by a truncation. Both users must fold the merge.
+define i64 @phi_trunc_and_return(i64 %x, i64 %y, i1 %c, ptr %out) {
+; LEGALIZE-LABEL: name: phi_trunc_and_return
+; LEGALIZE: [[LO:%[0-9]+]]:_(s32) = G_PHI
+; LEGALIZE-NEXT: [[HI:%[0-9]+]]:_(s32) = G_PHI
+; LEGALIZE-NOT: G_MERGE_VALUES
+; LEGALIZE: G_STORE [[LO]](s32)
+; LEGALIZE: $eax = COPY [[LO]](s32)
+; LEGALIZE-NEXT: $edx = COPY [[HI]](s32)
+; CHECK-LABEL: phi_trunc_and_return:
+; CHECK: retl
+entry:
+  br i1 %c, label %a, label %b
+a:
+  br label %tail
+b:
+  br label %tail
+tail:
+  %r = phi i64 [ %x, %a ], [ %y, %b ]
+  %low = trunc i64 %r to i32
+  store i32 %low, ptr %out, align 4
+  ret i64 %r
+}
+
 ; With SSE2, a double PHI can stay in XMM registers through the comparison.
 define i1 @phi_f64_compare(i1 %c) #0 {
 ; LEGALIZE-LABEL: name: phi_f64_compare

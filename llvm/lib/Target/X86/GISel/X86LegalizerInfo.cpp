@@ -665,20 +665,14 @@ bool X86LegalizerInfo::legalizeCustom(LegalizerHelper &Helper, MachineInstr &MI,
     return false;
   case TargetOpcode::G_PHI: {
     Register Dst = MI.getOperand(0).getReg();
-    // Bitwise operations on i386 are split by the legalizer. These users
-    // and existing two-part unmerges can fold away the PHI's result merge.
+    // Only split an s64 PHI if every use can fold the resulting merge.
+    // Keep the value intact for FP consumers such as G_FCMP.
     auto Uses = MRI.use_nodbg_instructions(Dst);
     if (Uses.empty() || !all_of(Uses, [&](const MachineInstr &Use) {
-          switch (Use.getOpcode()) {
-          case TargetOpcode::G_AND:
-          case TargetOpcode::G_OR:
-          case TargetOpcode::G_XOR:
-            return true;
-          case TargetOpcode::G_UNMERGE_VALUES:
-            return MRI.getType(Use.getOperand(0).getReg()) == LLT::scalar(32);
-          default:
-            return false;
-          }
+          if (Use.getOpcode() == TargetOpcode::G_TRUNC)
+            return MRI.getType(Use.getOperand(0).getReg()).getSizeInBits() <= 32;
+          return Use.getOpcode() == TargetOpcode::G_UNMERGE_VALUES &&
+                 MRI.getType(Use.getOperand(0).getReg()) == LLT::scalar(32);
         }))
       return true;
     return Helper.narrowScalar(MI, 0, LLT::scalar(32)) ==
