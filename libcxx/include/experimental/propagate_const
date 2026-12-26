@@ -150,10 +150,10 @@ template <class _Tp>
 class propagate_const;
 
 template <class _Up>
-inline constexpr const _Up& get_underlying(const propagate_const<_Up>& __pu) _NOEXCEPT;
+inline constexpr const _Up& get_underlying(_LIBCPP_LIFETIMEBOUND const propagate_const<_Up>& __pu) _NOEXCEPT;
 
 template <class _Up>
-inline constexpr _Up& get_underlying(propagate_const<_Up>& __pu) _NOEXCEPT;
+inline constexpr _Up& get_underlying(_LIBCPP_LIFETIMEBOUND propagate_const<_Up>& __pu) _NOEXCEPT;
 
 template <class _Tp>
 class propagate_const {
@@ -169,22 +169,22 @@ public:
 
 private:
   template <class _Up>
-  static constexpr element_type* __get_pointer(_Up* __u) {
+  static constexpr element_type* __get_pointer(_LIBCPP_LIFETIMEBOUND _Up* __u) {
     return __u;
   }
 
   template <class _Up>
-  static constexpr element_type* __get_pointer(_Up& __u) {
+  static constexpr element_type* __get_pointer(_LIBCPP_LIFETIMEBOUND _Up& __u) {
     return __get_pointer(__u.get());
   }
 
   template <class _Up>
-  static constexpr const element_type* __get_pointer(const _Up* __u) {
+  static constexpr const element_type* __get_pointer(_LIBCPP_LIFETIMEBOUND const _Up* __u) {
     return __u;
   }
 
   template <class _Up>
-  static constexpr const element_type* __get_pointer(const _Up& __u) {
+  static constexpr const element_type* __get_pointer(_LIBCPP_LIFETIMEBOUND const _Up& __u) {
     return __get_pointer(__u.get());
   }
 
@@ -198,9 +198,11 @@ private:
 
 public:
   template <class _Up>
-  friend constexpr const _Up& experimental::fundamentals_v2::get_underlying(const propagate_const<_Up>& __pu) _NOEXCEPT;
+  friend constexpr const _Up&
+  experimental::fundamentals_v2::get_underlying(_LIBCPP_LIFETIMEBOUND const propagate_const<_Up>& __pu) _NOEXCEPT;
   template <class _Up>
-  friend constexpr _Up& experimental::fundamentals_v2::get_underlying(propagate_const<_Up>& __pu) _NOEXCEPT;
+  friend constexpr _Up&
+  experimental::fundamentals_v2::get_underlying(_LIBCPP_LIFETIMEBOUND propagate_const<_Up>& __pu) _NOEXCEPT;
 
   constexpr propagate_const() = default;
 
@@ -245,29 +247,29 @@ public:
     return *this;
   }
 
-  constexpr const element_type* get() const { return __get_pointer(__t_); }
+  constexpr const element_type* get() const _LIBCPP_LIFETIMEBOUND { return __get_pointer(__t_); }
 
-  constexpr element_type* get() { return __get_pointer(__t_); }
+  constexpr element_type* get() _LIBCPP_LIFETIMEBOUND { return __get_pointer(__t_); }
 
   explicit constexpr operator bool() const { return get() != nullptr; }
 
-  constexpr const element_type* operator->() const { return get(); }
+  constexpr const element_type* operator->() const _LIBCPP_LIFETIMEBOUND { return get(); }
 
   template <class _Dummy = _Tp, class _Up = enable_if_t<is_convertible< const _Dummy, const element_type*>::value>>
-  constexpr operator const element_type*() const {
+  constexpr operator const element_type*() const _LIBCPP_LIFETIMEBOUND {
     return get();
   }
 
-  constexpr const element_type& operator*() const { return *get(); }
+  constexpr const element_type& operator*() const _LIBCPP_LIFETIMEBOUND { return *get(); }
 
-  constexpr element_type* operator->() { return get(); }
+  constexpr element_type* operator->() _LIBCPP_LIFETIMEBOUND { return get(); }
 
   template <class _Dummy = _Tp, class _Up = enable_if_t< is_convertible<_Dummy, element_type*>::value>>
-  constexpr operator element_type*() {
+  constexpr operator element_type*() _LIBCPP_LIFETIMEBOUND {
     return get();
   }
 
-  constexpr element_type& operator*() { return *get(); }
+  constexpr element_type& operator*() _LIBCPP_LIFETIMEBOUND { return *get(); }
 
   constexpr void swap(propagate_const& __pt) noexcept(__is_nothrow_swappable_v<_Tp>) {
     using std::swap;
@@ -391,12 +393,12 @@ constexpr void swap(propagate_const<_Tp>& __pc1, propagate_const<_Tp>& __pc2) no
 }
 
 template <class _Tp>
-constexpr const _Tp& get_underlying(const propagate_const<_Tp>& __pt) _NOEXCEPT {
+constexpr const _Tp& get_underlying(_LIBCPP_LIFETIMEBOUND const propagate_const<_Tp>& __pt) _NOEXCEPT {
   return __pt.__t_;
 }
 
 template <class _Tp>
-constexpr _Tp& get_underlying(propagate_const<_Tp>& __pt) _NOEXCEPT {
+constexpr _Tp& get_underlying(_LIBCPP_LIFETIMEBOUND propagate_const<_Tp>& __pt) _NOEXCEPT {
   return __pt.__t_;
 }
 
