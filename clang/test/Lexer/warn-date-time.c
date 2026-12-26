@@ -1,6 +1,9 @@
 // RUN: %clang_cc1 -Wdate-time -Wno-builtin-macro-redefined %s -verify -E
 // RUN: %clang_cc1 -Wdate-time -Wno-builtin-macro-redefined %s -DIS_SYSHEADER -verify -E
-// RUN: not %clang_cc1 -Werror=date-time -Wno-builtin-macro-redefined %s -DIS_SYSHEADER -E 2>&1 | grep 'error: expansion' | count 3
+// RUN: not %clang_cc1 -Werror=date-time -Wno-builtin-macro-redefined %s -DIS_SYSHEADER -E 2>&1 | FileCheck %s
+
+// CHECK-COUNT-3: error: expansion
+// CHECK-NOT: error: expansion
 
 
 #ifdef IS_HEADER
