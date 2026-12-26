@@ -1339,9 +1339,7 @@ def no_source_version : Flag<["-"], "no_source_version">,
     Flags<[HelpHidden]>,
     Group<grp_undocumented>;
 def add_split_seg_info : Flag<["-"], "add_split_seg_info">,
-    HelpText<"This option is undocumented in ld64">,
-    Flags<[HelpHidden]>,
-    Group<grp_undocumented>;
+    HelpText<"Mark the output as eligible for shared-region splitting (accepted; lld does not emit LC_SEGMENT_SPLIT_INFO yet)">;
 def allow_dead_duplicates : Flag<["-"], "allow_dead_duplicates">,
     HelpText<"This option is undocumented in ld64">,
     Flags<[HelpHidden]>,
@@ -1490,9 +1488,7 @@ def verbose_optimization_hints : Flag<["-"], "verbose_optimization_hints">,
     Flags<[HelpHidden]>,
     Group<grp_undocumented>;
 def version_load_command : Flag<["-"], "version_load_command">,
-    HelpText<"This option is undocumented in ld64">,
-    Flags<[HelpHidden]>,
-    Group<grp_undocumented>;
+    HelpText<"Emit a version load command for static output (ld64: static code must opt in)">;
 
 def grp_ignored : OptionGroup<"ignored">, HelpText<"IGNORED">;
 

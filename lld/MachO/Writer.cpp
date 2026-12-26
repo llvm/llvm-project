@@ -984,10 +984,14 @@ template <class LP> void Writer::createLoadCommands() {
     in.header->addLoadCommand(uuidCommand);
   }
 
-  if (useLCBuildVersion(config->platformInfo))
-    in.header->addLoadCommand(make<LCBuildVersion>(config->platformInfo));
-  else
-    in.header->addLoadCommand(make<LCMinVersion>(config->platformInfo));
+  // ld64 only emits version load commands for static output when the user
+  // opts in via -version_load_command ("static code must opt-in").
+  if (!config->staticLink || config->versionLoadCommand) {
+    if (useLCBuildVersion(config->platformInfo))
+      in.header->addLoadCommand(make<LCBuildVersion>(config->platformInfo));
+    else
+      in.header->addLoadCommand(make<LCMinVersion>(config->platformInfo));
+  }
 
   if (config->secondaryPlatformInfo) {
     in.header->addLoadCommand(
