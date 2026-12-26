@@ -29,6 +29,7 @@
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
+#include "llvm/CodeGen/ISDOpcodes.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -52235,21 +52236,27 @@ static SDValue combineInt64DivRemViaFPRefine(SDNode *N, bool IsSigned,
   SDValue A1 = Sel(BigB, Sel(AGeB, One, Zero), A);
   SDValue B1 = Sel(BigB, One, B);
 
-  // r = 1.0 / double(b), round to nearest.
-  SDValue FB = DAG.getNode(ISD::UINT_TO_FP, DL, FPVT, B1);
   SDValue R;
-  if (FPVT == MVT::v4f64 && DAG.getSplatValue(Divisor)) {
-    // Every lane of a uniform b is the same. A 256-bit vdivpd holds the
-    // divider twice as long as vdivsd, so divide lane 0 and broadcast, as the
-    // reciprocal path does.
-    SDValue FB0 = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::f64, FB,
-                              DAG.getVectorIdxConstant(0, DL));
+  if (SDValue SclB = DAG.getSplatValue(Divisor)) {
+    // A uniform b needs one scalar divide. Build it from the splat's scalar so
+    // every vector width emits the same sequence, which lets MachineCSE share
+    // it between a loop and its epilogue. Keep it select-free: a cmov reads
+    // EFLAGS, which stops MachineLICM hoisting the divide out of the loop. The
+    // b >= 2^63 -> 1 substitution isn't needed here: those lanes divide 0 or 1
+    // by 1, and with r <= 2^-63 the final correction gets them right.
+    // fabs(sitofp(b)) equals uitofp(|b|) since rounding to nearest is symmetric,
+    // so no integer abs is needed either.
+    SDValue FB =
+        IsSigned ? DAG.getNode(ISD::FABS, DL, MVT::f64,
+                               DAG.getNode(ISD::SINT_TO_FP, DL, MVT::f64, SclB))
+                 : DAG.getNode(ISD::UINT_TO_FP, DL, MVT::f64, SclB);
     R = DAG.getSplatBuildVector(
         FPVT, DL,
         DAG.getNode(ISD::FDIV, DL, MVT::f64,
-                    DAG.getConstantFP(1.0, DL, MVT::f64), FB0));
+                    DAG.getConstantFP(1.0, DL, MVT::f64), FB));
   } else {
-    R = DAG.getNode(ISD::FDIV, DL, FPVT, DAG.getConstantFP(1.0, DL, FPVT), FB);
+    R = DAG.getNode(ISD::FDIV, DL, FPVT, DAG.getConstantFP(1.0, DL, FPVT),
+                    DAG.getNode(ISD::UINT_TO_FP, DL, FPVT, B1));
   }
 
   // q1 = trunc(double(a) * r). With b == 1, double (a) can round up to 2^64,
