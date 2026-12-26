@@ -76,6 +76,18 @@
 // ASM: :[[@LINE-1]]:{{[0-9]+}}: error: extrasgprs expression expects 3 operands
 // ASM: :[[@LINE-2]]:{{[0-9]+}}: error: missing expression
 
+.set hwreg_no_comma, hwreg(1 2, 3)
+// ASM: :[[@LINE-1]]:{{[0-9]+}}: error: expected a comma or a closing parenthesis
+// ASM: :[[@LINE-2]]:{{[0-9]+}}: error: missing expression
+
+.set hwreg_no_second_comma, hwreg(1, 2 3)
+// ASM: :[[@LINE-1]]:{{[0-9]+}}: error: expected a comma or a closing parenthesis
+// ASM: :[[@LINE-2]]:{{[0-9]+}}: error: missing expression
+
+.set hwreg_missing_paren, hwreg(1, 2, 3
+// ASM: :[[@LINE-1]]:{{[0-9]+}}: error: expected a closing parenthesis
+// ASM: :[[@LINE-2]]:{{[0-9]+}}: error: missing expression
+
 .set four, 4
 .set five, 5
 

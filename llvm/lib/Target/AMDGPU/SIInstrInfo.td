@@ -1456,7 +1456,7 @@ def CBSZ : NamedIntOperand<"cbsz"> {
 def ABID : NamedIntOperand<"abid"> {
   let Validator = "isUInt<4>";
 }
-def hwreg : CustomOperand<0, "Hwreg"> {
+def hwreg : ImmOperand<i32, "Hwreg"> {
   let EncoderMethod =
     "[this](const MCInst &MI, unsigned OpNo, APInt &Op, "#
     "SmallVectorImpl<MCFixup> &Fixups, const MCSubtargetInfo &STI) { "#

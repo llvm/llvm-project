@@ -35,7 +35,7 @@ image_msaa_load v[1:4], v5, s[8:15] dmask:0xf dim:SQ_RSRC_IMG_1D glc
 // GFX1212: :[[@LINE-2]]:1: error: instruction not supported on this GPU (gfx1012): image_msaa_load
 
 s_getreg_b32 s2, hwreg(HW_REG_SHADER_CYCLES)
-// GFX10: :[[@LINE-1]]:24: error: expected a register name or an absolute expression
+// GFX10: :[[@LINE-1]]:24: error: expected absolute expression
 
 v_dot8c_i32_i4 v5, v1, v2
 // GFX1011: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1011): v_dot8c_i32_i4
