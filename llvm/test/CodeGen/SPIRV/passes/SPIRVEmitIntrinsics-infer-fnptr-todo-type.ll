@@ -9,8 +9,10 @@ define void @test() addrspace(4) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = call addrspace(4) ptr addrspace(4) @llvm.spv.ptrcast.p4.p4(ptr addrspace(4) null, metadata ptr poison, i32 4)
 ; CHECK-NEXT:    call addrspace(4) void @llvm.spv.assign.ptr.type.p4(ptr addrspace(4) [[TMP0]], metadata ptr poison, i32 4)
 ; CHECK-NEXT:    [[A:%.*]] = call addrspace(4) ptr addrspace(4) (i1, ptr addrspace(4), ...) @llvm.spv.gep.p4.p4(i1 false, ptr addrspace(4) [[TMP0]], i64 42)
-; CHECK-NEXT:    call addrspace(4) void @llvm.spv.assign.ptr.type.p4(ptr addrspace(4) [[A]], metadata target("spirv.$TypedPointerType", i8, 4) (i64) poison, i32 4)
-; CHECK-NEXT:    [[B:%.*]] = call spir_func addrspace(4) ptr addrspace(4) [[A]](i64 0)
+; CHECK-NEXT:    [[TMP1:%.*]] = call addrspace(4) ptr addrspace(4) @llvm.spv.ptrcast.p4.p4(ptr addrspace(4) [[A]], metadata target("spirv.$TypedPointerType", i8, 4) (i64) poison, i32 4)
+; CHECK-NEXT:    call addrspace(4) void @llvm.spv.assign.ptr.type.p4(ptr addrspace(4) [[TMP1]], metadata target("spirv.$TypedPointerType", i8, 4) (i64) poison, i32 4)
+; CHECK-NEXT:    call addrspace(4) void @llvm.spv.assign.ptr.type.p4(ptr addrspace(4) [[A]], metadata ptr poison, i32 4)
+; CHECK-NEXT:    [[B:%.*]] = call spir_func addrspace(4) ptr addrspace(4) [[TMP1]](i64 0)
 ; CHECK-NEXT:    call addrspace(4) void @llvm.spv.assign.ptr.type.p4(ptr addrspace(4) [[B]], metadata i8 poison, i32 4)
 ; CHECK-NEXT:    ret void
 ;
