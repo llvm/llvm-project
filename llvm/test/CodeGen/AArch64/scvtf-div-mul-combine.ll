@@ -197,7 +197,9 @@ define <2 x double> @uitofp_v2f64_fdiv_16(<2 x i64> %in) {
 define <4 x half> @uitofp_v4f16_fdiv_8(<4 x i16> %in) {
 ; CHECK-SD-LABEL: uitofp_v4f16_fdiv_8:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    ucvtf.4h v0, v0, #3
+; CHECK-SD-NEXT:    movi.4h v1, #48, lsl #8
+; CHECK-SD-NEXT:    ucvtf.4h v0, v0
+; CHECK-SD-NEXT:    fmul.4h v0, v0, v1
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: uitofp_v4f16_fdiv_8:
@@ -214,7 +216,9 @@ define <4 x half> @uitofp_v4f16_fdiv_8(<4 x i16> %in) {
 define <8 x half> @uitofp_v8f16_fdiv_4(<8 x i16> %in) {
 ; CHECK-SD-LABEL: uitofp_v8f16_fdiv_4:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    ucvtf.8h v0, v0, #2
+; CHECK-SD-NEXT:    movi.8h v1, #52, lsl #8
+; CHECK-SD-NEXT:    ucvtf.8h v0, v0
+; CHECK-SD-NEXT:    fmul.8h v0, v0, v1
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: uitofp_v8f16_fdiv_4:
@@ -263,7 +267,9 @@ define <2 x double> @uitofp_v2f64_fmul_eighth(<2 x i64> %in) {
 define <4 x half> @uitofp_v4f16_fmul_half(<4 x i16> %in) {
 ; CHECK-LABEL: uitofp_v4f16_fmul_half:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ucvtf.4h v0, v0, #1
+; CHECK-NEXT:    movi.4h v1, #56, lsl #8
+; CHECK-NEXT:    ucvtf.4h v0, v0
+; CHECK-NEXT:    fmul.4h v0, v0, v1
 ; CHECK-NEXT:    ret
   %conv = uitofp <4 x i16> %in to <4 x half>
   %mul = fmul <4 x half> %conv, <half 0xH3800, half 0xH3800, half 0xH3800, half 0xH3800>
@@ -273,10 +279,66 @@ define <4 x half> @uitofp_v4f16_fmul_half(<4 x i16> %in) {
 define <8 x half> @uitofp_v8f16_fmul_quarter(<8 x i16> %in) {
 ; CHECK-LABEL: uitofp_v8f16_fmul_quarter:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ucvtf.8h v0, v0, #2
+; CHECK-NEXT:    movi.8h v1, #52, lsl #8
+; CHECK-NEXT:    ucvtf.8h v0, v0
+; CHECK-NEXT:    fmul.8h v0, v0, v1
 ; CHECK-NEXT:    ret
   %conv = uitofp <8 x i16> %in to <8 x half>
   %mul = fmul <8 x half> %conv, <half 0xH3400, half 0xH3400, half 0xH3400, half 0xH3400, half 0xH3400, half 0xH3400, half 0xH3400, half 0xH3400>
+  ret <8 x half> %mul
+}
+
+define <4 x half> @uitofp_v4f16_fdiv_8_ninf(<4 x i16> %in) {
+; CHECK-SD-LABEL: uitofp_v4f16_fdiv_8_ninf:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    ucvtf.4h v0, v0, #3
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: uitofp_v4f16_fdiv_8_ninf:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    movi.4h v1, #72, lsl #8
+; CHECK-GI-NEXT:    ucvtf.4h v0, v0
+; CHECK-GI-NEXT:    fdiv.4h v0, v0, v1
+; CHECK-GI-NEXT:    ret
+  %conv = uitofp <4 x i16> %in to <4 x half>
+  %div = fdiv ninf <4 x half> %conv, <half 8.0, half 8.0, half 8.0, half 8.0>
+  ret <4 x half> %div
+}
+
+define <8 x half> @uitofp_v8f16_fdiv_4_ninf(<8 x i16> %in) {
+; CHECK-SD-LABEL: uitofp_v8f16_fdiv_4_ninf:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    ucvtf.8h v0, v0, #2
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: uitofp_v8f16_fdiv_4_ninf:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    movi.8h v1, #68, lsl #8
+; CHECK-GI-NEXT:    ucvtf.8h v0, v0
+; CHECK-GI-NEXT:    fdiv.8h v0, v0, v1
+; CHECK-GI-NEXT:    ret
+  %conv = uitofp <8 x i16> %in to <8 x half>
+  %div = fdiv ninf <8 x half> %conv, <half 4.0, half 4.0, half 4.0, half 4.0, half 4.0, half 4.0, half 4.0, half 4.0>
+  ret <8 x half> %div
+}
+
+define <4 x half> @uitofp_v4f16_fmul_half_ninf(<4 x i16> %in) {
+; CHECK-LABEL: uitofp_v4f16_fmul_half_ninf:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ucvtf.4h v0, v0, #1
+; CHECK-NEXT:    ret
+  %conv = uitofp <4 x i16> %in to <4 x half>
+  %mul = fmul ninf <4 x half> %conv, <half 0xH3800, half 0xH3800, half 0xH3800, half 0xH3800>
+  ret <4 x half> %mul
+}
+
+define <8 x half> @uitofp_v8f16_fmul_quarter_ninf(<8 x i16> %in) {
+; CHECK-LABEL: uitofp_v8f16_fmul_quarter_ninf:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ucvtf.8h v0, v0, #2
+; CHECK-NEXT:    ret
+  %conv = uitofp <8 x i16> %in to <8 x half>
+  %mul = fmul ninf <8 x half> %conv, <half 0xH3400, half 0xH3400, half 0xH3400, half 0xH3400, half 0xH3400, half 0xH3400, half 0xH3400, half 0xH3400>
   ret <8 x half> %mul
 }
 
@@ -291,8 +353,8 @@ define <2 x float> @sitofp_v2f32_fdiv_max(<2 x i32> %in) {
 ; CHECK-GI-LABEL: sitofp_v2f32_fdiv_max:
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    scvtf.2s v0, v0
-; CHECK-GI-NEXT:    adrp x8, .LCPI20_0
-; CHECK-GI-NEXT:    ldr d1, [x8, :lo12:.LCPI20_0]
+; CHECK-GI-NEXT:    adrp x8, .LCPI24_0
+; CHECK-GI-NEXT:    ldr d1, [x8, :lo12:.LCPI24_0]
 ; CHECK-GI-NEXT:    fdiv.2s v0, v0, v1
 ; CHECK-GI-NEXT:    ret
   ; 2^32 = 4294967296.0 — max valid shift for i32
@@ -310,8 +372,8 @@ define <2 x double> @sitofp_v2f64_fdiv_max(<2 x i64> %in) {
 ; CHECK-GI-LABEL: sitofp_v2f64_fdiv_max:
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    scvtf.2d v0, v0
-; CHECK-GI-NEXT:    adrp x8, .LCPI21_0
-; CHECK-GI-NEXT:    ldr q1, [x8, :lo12:.LCPI21_0]
+; CHECK-GI-NEXT:    adrp x8, .LCPI25_0
+; CHECK-GI-NEXT:    ldr q1, [x8, :lo12:.LCPI25_0]
 ; CHECK-GI-NEXT:    fdiv.2d v0, v0, v1
 ; CHECK-GI-NEXT:    ret
   ; 2^64 — max valid shift for i64
@@ -393,8 +455,8 @@ define <2 x double> @neg_sitofp_v2f64_fdiv_too_large(<2 x i64> %in) {
 ; CHECK-GI-LABEL: neg_sitofp_v2f64_fdiv_too_large:
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    scvtf.2d v0, v0
-; CHECK-GI-NEXT:    adrp x8, .LCPI25_0
-; CHECK-GI-NEXT:    ldr q1, [x8, :lo12:.LCPI25_0]
+; CHECK-GI-NEXT:    adrp x8, .LCPI29_0
+; CHECK-GI-NEXT:    ldr q1, [x8, :lo12:.LCPI29_0]
 ; CHECK-GI-NEXT:    fdiv.2d v0, v0, v1
 ; CHECK-GI-NEXT:    ret
   ; 2^65 — exceeds i64 range, should NOT match
@@ -418,8 +480,8 @@ define <2 x float> @neg_v2f32_fmul_non_pow2(<2 x i32> %in) {
 ; CHECK-GI-LABEL: neg_v2f32_fmul_non_pow2:
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    scvtf.2s v0, v0
-; CHECK-GI-NEXT:    adrp x8, .LCPI26_0
-; CHECK-GI-NEXT:    ldr d1, [x8, :lo12:.LCPI26_0]
+; CHECK-GI-NEXT:    adrp x8, .LCPI30_0
+; CHECK-GI-NEXT:    ldr d1, [x8, :lo12:.LCPI30_0]
 ; CHECK-GI-NEXT:    fmul.2s v0, v0, v1
 ; CHECK-GI-NEXT:    ret
   %conv = sitofp <2 x i32> %in to <2 x float>
@@ -440,8 +502,8 @@ define <4 x float> @neg_v4f32_fmul_non_pow2(<4 x i32> %in) {
 ; CHECK-GI-LABEL: neg_v4f32_fmul_non_pow2:
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    scvtf.4s v0, v0
-; CHECK-GI-NEXT:    adrp x8, .LCPI27_0
-; CHECK-GI-NEXT:    ldr q1, [x8, :lo12:.LCPI27_0]
+; CHECK-GI-NEXT:    adrp x8, .LCPI31_0
+; CHECK-GI-NEXT:    ldr q1, [x8, :lo12:.LCPI31_0]
 ; CHECK-GI-NEXT:    fmul.4s v0, v0, v1
 ; CHECK-GI-NEXT:    ret
   %conv = sitofp <4 x i32> %in to <4 x float>
@@ -464,8 +526,8 @@ define <2 x double> @neg_v2f64_fmul_non_pow2(<2 x i64> %in) {
 ; CHECK-GI-LABEL: neg_v2f64_fmul_non_pow2:
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    scvtf.2d v0, v0
-; CHECK-GI-NEXT:    adrp x8, .LCPI28_0
-; CHECK-GI-NEXT:    ldr d1, [x8, :lo12:.LCPI28_0]
+; CHECK-GI-NEXT:    adrp x8, .LCPI32_0
+; CHECK-GI-NEXT:    ldr d1, [x8, :lo12:.LCPI32_0]
 ; CHECK-GI-NEXT:    fmul.2d v0, v0, v1[0]
 ; CHECK-GI-NEXT:    ret
   %conv = sitofp <2 x i64> %in to <2 x double>

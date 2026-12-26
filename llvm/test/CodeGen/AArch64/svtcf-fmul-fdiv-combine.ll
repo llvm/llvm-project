@@ -4,7 +4,9 @@
 define half @scvtf_f16_2(i32 %state) {
 ; CHECK-LABEL: scvtf_f16_2:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    scvtf h0, w0, #1
+; CHECK-NEXT:    scvtf h0, w0
+; CHECK-NEXT:    fmov h1, #0.50000000
+; CHECK-NEXT:    fmul h0, h0, h1
 ; CHECK-NEXT:    ret
 entry:
   %conv = sitofp i32 %state to half
@@ -15,7 +17,9 @@ entry:
 define half @scvtf_f16_4(i32 %state) {
 ; CHECK-LABEL: scvtf_f16_4:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    scvtf h0, w0, #2
+; CHECK-NEXT:    scvtf h0, w0
+; CHECK-NEXT:    fmov h1, #0.25000000
+; CHECK-NEXT:    fmul h0, h0, h1
 ; CHECK-NEXT:    ret
 entry:
   %conv = sitofp i32 %state to half
@@ -26,7 +30,9 @@ entry:
 define half @scvtf_f16_8(i32 %state) {
 ; CHECK-LABEL: scvtf_f16_8:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    scvtf h0, w0, #3
+; CHECK-NEXT:    scvtf h0, w0
+; CHECK-NEXT:    fmov h1, #0.12500000
+; CHECK-NEXT:    fmul h0, h0, h1
 ; CHECK-NEXT:    ret
 entry:
   %conv = sitofp i32 %state to half
@@ -37,7 +43,10 @@ entry:
 define half @scvtf_f16_16(i32 %state) {
 ; CHECK-LABEL: scvtf_f16_16:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    scvtf h0, w0, #4
+; CHECK-NEXT:    mov w8, #11264 // =0x2c00
+; CHECK-NEXT:    scvtf h0, w0
+; CHECK-NEXT:    fmov h1, w8
+; CHECK-NEXT:    fmul h0, h0, h1
 ; CHECK-NEXT:    ret
 entry:
   %conv = sitofp i32 %state to half
@@ -48,11 +57,36 @@ entry:
 define half @scvtf_f16_32(i32 %state) {
 ; CHECK-LABEL: scvtf_f16_32:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    scvtf h0, w0, #5
+; CHECK-NEXT:    mov w8, #10240 // =0x2800
+; CHECK-NEXT:    scvtf h0, w0
+; CHECK-NEXT:    fmov h1, w8
+; CHECK-NEXT:    fmul h0, h0, h1
 ; CHECK-NEXT:    ret
 entry:
   %conv = sitofp i32 %state to half
   %div = fmul half %conv, 3.125000e-02
+  ret half %div
+}
+
+define half @scvtf_f16_2_ninf(i32 %state) {
+; CHECK-LABEL: scvtf_f16_2_ninf:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    scvtf h0, w0, #1
+; CHECK-NEXT:    ret
+entry:
+  %conv = sitofp i32 %state to half
+  %div = fmul ninf half %conv, 5.000000e-01
+  ret half %div
+}
+
+define half @scvtf_f16_16_ninf(i32 %state) {
+; CHECK-LABEL: scvtf_f16_16_ninf:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    scvtf h0, w0, #4
+; CHECK-NEXT:    ret
+entry:
+  %conv = sitofp i32 %state to half
+  %div = fmul ninf half %conv, 6.250000e-02
   ret half %div
 }
 
