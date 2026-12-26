@@ -41,6 +41,7 @@ MACHINE_FUNCTION_PASS("x86-cleanup-local-dynamic-tls", X86CleanupLocalDynamicTLS
 MACHINE_FUNCTION_PASS("x86-cmov-conversion", X86CmovConversionPass())
 MACHINE_FUNCTION_PASS("x86-compress-evex", X86CompressEVEXPass())
 MACHINE_FUNCTION_PASS("x86-domain-reassignment", X86DomainReassignmentPass())
+MACHINE_FUNCTION_PASS("x86-broadcast-canonicalize", X86BroadcastCanonicalizePass())
 MACHINE_FUNCTION_PASS("x86-dyn-alloca-expander", X86DynAllocaExpanderPass())
 MACHINE_FUNCTION_PASS("x86-expand-pseudo", X86ExpandPseudoPass())
 MACHINE_FUNCTION_PASS("x86-fast-pre-tile-config", X86FastPreTileConfigPass())

@@ -331,6 +331,15 @@ public:
 
 FunctionPass *createX86DomainReassignmentLegacyPass();
 
+class X86BroadcastCanonicalizePass
+    : public OptionalPassInfoMixin<X86BroadcastCanonicalizePass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createX86BroadcastCanonicalizeLegacyPass();
+
 /// This pass compress instructions from EVEX space to legacy/VEX/EVEX space when
 /// possible in order to reduce code size or facilitate HW decoding.
 class X86CompressEVEXPass : public OptionalPassInfoMixin<X86CompressEVEXPass> {
@@ -553,6 +562,7 @@ void initializeX86CallFrameOptimizationLegacyPass(PassRegistry &);
 void initializeX86CmovConversionLegacyPass(PassRegistry &);
 void initializeX86DAGToDAGISelLegacyPass(PassRegistry &);
 void initializeX86DomainReassignmentLegacyPass(PassRegistry &);
+void initializeX86BroadcastCanonicalizeLegacyPass(PassRegistry &);
 void initializeX86DynAllocaExpanderLegacyPass(PassRegistry &);
 void initializeX86ExpandPseudoLegacyPass(PassRegistry &);
 void initializeX86FPStackifierLegacyPass(PassRegistry &);
