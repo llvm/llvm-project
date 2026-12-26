@@ -661,8 +661,9 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .lower();
 
   // vfwcvt.f.f.v and vfncvt.f.f.w convert between FP elements where one is
-  // twice the width of the other. f16 and f64 are converted through f32.
-  // vfwcvtbf16.f.f.v and vfncvtbf16.f.f.w convert between bf16 and f32.
+  // twice the width of the other. vfwcvtbf16.f.f.v and vfncvtbf16.f.f.w
+  // convert between bf16 and f32. f16 and bf16 are converted to and from f64
+  // through f32.
   LegalityPredicate FPExtTruncVecPred = [=, &ST](const LegalityQuery &Query) {
     LLT WideEltTy = Query.Types[0].getElementType();
     LLT NarrowEltTy = Query.Types[1].getElementType();
@@ -675,7 +676,9 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
            (NarrowEltTy == f16 && WideEltTy == f64 &&
             ST.hasVInstructionsF16Minimal() && ST.hasVInstructionsF64()) ||
            (NarrowEltTy == bf16 && WideEltTy == f32 &&
-            ST.hasVInstructionsBF16Minimal());
+            ST.hasVInstructionsBF16Minimal()) ||
+           (NarrowEltTy == bf16 && WideEltTy == f64 &&
+            ST.hasVInstructionsBF16Minimal() && ST.hasVInstructionsF64());
   };
 
   getActionDefinitionsBuilder(G_FPTRUNC)
