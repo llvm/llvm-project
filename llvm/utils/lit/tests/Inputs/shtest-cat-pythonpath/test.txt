@@ -1,0 +1,3 @@
+# RUN: %python -c "import os; assert os.environ.get('PYTHONPATH') == 'custom_pythonpath'"
+# RUN: not not --crash cat %s > /dev/null
+# RUN: %python -c "import os; assert os.environ.get('PYTHONPATH') == 'custom_pythonpath'"

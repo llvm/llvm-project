@@ -706,6 +706,13 @@ def _executeShCmd(cmd, shenv, results, timeoutHelper):
             builtin_fn = pipeline_builtins.get(args[0])
             use_inproc = _should_run_inproc(builtin_fn, not_crash, cmd_shenv, shenv)
             if not use_inproc and args[0] in builtin_commands:
+                if cmd_shenv is shenv:
+                    cmd_shenv = ShellEnvironment(
+                        shenv.cwd,
+                        shenv.env,
+                        shenv.umask,
+                        normalize_slashes=shenv.normalize_slashes,
+                    )
                 args.insert(0, sys.executable)
                 cmd_shenv.env["PYTHONPATH"] = os.path.dirname(os.path.abspath(__file__))
                 args[1] = os.path.join(builtin_commands_dir, args[1] + ".py")
