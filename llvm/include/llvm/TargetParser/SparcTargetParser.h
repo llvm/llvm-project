@@ -43,6 +43,12 @@ getSparcDefaultTargetFeatures(StringRef CPU);
 /// Return true if \p Name is a SPARC target feature.
 LLVM_ABI bool isValidFeatureName(StringRef Name);
 
+/// Set \p Feature in \p Features to \p Enabled. As in the backend, enabling
+/// a feature also enables the features it implies, and disabling a feature
+/// also disables the features that imply it.
+LLVM_ABI void updateImpliedFeatures(StringRef Feature, bool Enabled,
+                                    StringMap<bool> &Features);
+
 } // namespace Sparc
 } // namespace llvm
 
