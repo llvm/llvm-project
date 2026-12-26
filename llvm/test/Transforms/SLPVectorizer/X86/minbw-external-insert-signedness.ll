@@ -13,10 +13,11 @@ define void @zext_cached_before_sext() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr @p, align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = sext <4 x i8> [[TMP0]] to <4 x i32>
+; CHECK-NEXT:    [[TMP2:%.*]] = sext <4 x i32> [[TMP1]] to <4 x i64>
 ; CHECK-NEXT:    [[TMP3:%.*]] = zext <4 x i32> [[TMP1]] to <4 x i64>
 ; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i64> [[TMP3]], <4 x i64> poison, <2 x i32> <i32 0, i32 poison>
 ; CHECK-NEXT:    store <2 x i64> [[TMP4]], ptr @o1, align 16
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i64> [[TMP3]], <4 x i64> poison, <2 x i32> <i32 1, i32 poison>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i64> [[TMP2]], <4 x i64> poison, <2 x i32> <i32 1, i32 poison>
 ; CHECK-NEXT:    store <2 x i64> [[TMP5]], ptr @o2, align 16
 ; CHECK-NEXT:    [[TMP6:%.*]] = zext <4 x i32> [[TMP1]] to <4 x i64>
 ; CHECK-NEXT:    store <4 x i64> [[TMP6]], ptr @q, align 16
@@ -51,11 +52,12 @@ define void @sext_cached_before_zext() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr @p, align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = sext <4 x i8> [[TMP0]] to <4 x i32>
+; CHECK-NEXT:    [[TMP2:%.*]] = zext <4 x i32> [[TMP1]] to <4 x i64>
 ; CHECK-NEXT:    [[TMP3:%.*]] = sext <4 x i32> [[TMP1]] to <4 x i64>
 ; CHECK-NEXT:    [[TMP4:%.*]] = add <4 x i32> [[TMP1]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i64> [[TMP3]], <4 x i64> poison, <2 x i32> <i32 1, i32 poison>
 ; CHECK-NEXT:    store <2 x i64> [[TMP5]], ptr @o1, align 16
-; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i64> [[TMP3]], <4 x i64> poison, <2 x i32> <i32 0, i32 poison>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i64> [[TMP2]], <4 x i64> poison, <2 x i32> <i32 0, i32 poison>
 ; CHECK-NEXT:    store <2 x i64> [[TMP6]], ptr @o2, align 16
 ; CHECK-NEXT:    store <4 x i32> [[TMP4]], ptr @q, align 16
 ; CHECK-NEXT:    ret void
@@ -97,8 +99,9 @@ define <2 x i64> @same_buildvector_mixed_signedness() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr @p, align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = sext <4 x i8> [[TMP0]] to <4 x i32>
+; CHECK-NEXT:    [[TMP2:%.*]] = sext <4 x i32> [[TMP1]] to <4 x i64>
 ; CHECK-NEXT:    [[TMP3:%.*]] = zext <4 x i32> [[TMP1]] to <4 x i64>
-; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i64> [[TMP3]], <4 x i64> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i64> [[TMP3]], <4 x i64> [[TMP2]], <2 x i32> <i32 0, i32 4>
 ; CHECK-NEXT:    [[TMP5:%.*]] = zext <4 x i32> [[TMP1]] to <4 x i64>
 ; CHECK-NEXT:    store <4 x i64> [[TMP5]], ptr @q, align 16
 ; CHECK-NEXT:    ret <2 x i64> [[TMP4]]
@@ -129,11 +132,12 @@ define void @cast_noop_mixed_signedness() {
 ; CHECK-LABEL: define void @cast_noop_mixed_signedness() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i16>, ptr @p16, align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = zext <4 x i16> [[TMP0]] to <4 x i64>
 ; CHECK-NEXT:    [[TMP2:%.*]] = sext <4 x i16> [[TMP0]] to <4 x i64>
 ; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i16> [[TMP0]], [[TMP0]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i64> [[TMP2]], <4 x i64> poison, <2 x i32> <i32 0, i32 poison>
 ; CHECK-NEXT:    store <2 x i64> [[TMP4]], ptr @o1, align 16
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i64> [[TMP2]], <4 x i64> poison, <2 x i32> <i32 1, i32 poison>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i64> [[TMP1]], <4 x i64> poison, <2 x i32> <i32 1, i32 poison>
 ; CHECK-NEXT:    store <2 x i64> [[TMP5]], ptr @o2, align 16
 ; CHECK-NEXT:    store <4 x i16> [[TMP3]], ptr @q16, align 8
 ; CHECK-NEXT:    ret void

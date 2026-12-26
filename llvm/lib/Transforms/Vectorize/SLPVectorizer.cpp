@@ -28,6 +28,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/PriorityQueue.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
@@ -29127,7 +29128,8 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
                 DenseMap<BasicBlock *, Value *>>
       StructFieldExtracts;
   SmallDenseSet<Value *, 4> UsedInserts;
-  DenseMap<std::pair<Value *, Type *>, Value *> VectorCasts;
+  SmallDenseMap<std::pair<Value *, PointerIntPair<Type *, 1, bool>>, Value *>
+      VectorCasts;
   SmallDenseSet<Value *, 4> ScalarsWithNullptrUser;
   SmallDenseSet<ExtractElementInst *, 4> IgnoredExtracts;
   // The copyable lanes are equal to their scalars. The vector is reused only
@@ -29418,7 +29420,9 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           if (BWIt != Candidate.MinBWs.end() &&
               Vec->getType() != VU->getType()) {
             auto *ScalarTy = FTy->getElementType();
-            auto Key = std::make_pair(Vec, ScalarTy);
+            bool IsSigned = BWIt->second.second;
+            auto Key = std::make_pair(
+                Vec, PointerIntPair<Type *, 1, bool>(ScalarTy, IsSigned));
             auto VecIt = VectorCasts.find(Key);
             if (VecIt == VectorCasts.end() ||
                 !DT->dominates(VecIt->second, VU)) {
@@ -29443,7 +29447,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
                   getWidenedType(
                       ScalarTy,
                       cast<FixedVectorType>(Vec->getType())->getNumElements()),
-                  BWIt->second.second);
+                  IsSigned);
               VectorCasts.insert_or_assign(Key, Vec);
             } else {
               Vec = VecIt->second;
