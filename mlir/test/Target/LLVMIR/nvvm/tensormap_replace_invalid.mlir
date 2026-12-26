@@ -143,3 +143,19 @@ llvm.func @tensormap_replace_alloc_class_same(%addr : !llvm.ptr<1>) {
   nvvm.tensormap.replace.alloc_class same in %addr : !llvm.ptr<1>
   llvm.return
 }
+
+// -----
+
+llvm.func @tensormap_replace_both_new_values_rank(%addr : !llvm.ptr<1>, %new_val : i32) {
+  // expected-error @+1 {{new_value and new_value_attr cannot both be specified}}
+  "nvvm.tensormap.replace"(%addr, %new_val) <{field = #nvvm.tensormap_field<rank>, new_value_attr = #nvvm.tensormap_elemtype<u8>}> : (!llvm.ptr<1>, i32) -> ()
+  llvm.return
+}
+
+// -----
+
+llvm.func @tensormap_replace_both_new_values_elemtype(%addr : !llvm.ptr<1>, %new_val : i32) {
+  // expected-error @+1 {{new_value and new_value_attr cannot both be specified}}
+  "nvvm.tensormap.replace"(%addr, %new_val) <{field = #nvvm.tensormap_field<elemtype>, new_value_attr = #nvvm.tensormap_elemtype<u8>}> : (!llvm.ptr<1>, i32) -> ()
+  llvm.return
+}
