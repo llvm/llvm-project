@@ -529,7 +529,7 @@ def VAND : VXForm_1<1028, (outs vrrc:$VD), (ins vrrc:$VA, vrrc:$VB),
 def VANDC : VXForm_1<1092, (outs vrrc:$VD), (ins vrrc:$VA, vrrc:$VB),
                      "vandc $VD, $VA, $VB", IIC_VecFP,
                      [(set v4i32:$VD, (and v4i32:$VA,
-                                           (vnot v4i32:$VB)))]>;
+                                           (not v4i32:$VB)))]>;
 
 def VCFSX  : VXForm_1<842, (outs vrrc:$VD), (ins u5imm:$VA, vrrc:$VB),
                       "vcfsx $VD, $VB, $VA", IIC_VecFP,
@@ -692,7 +692,7 @@ let hasSideEffects = 1 in {
 
 def VNOR : VXForm_1<1284, (outs vrrc:$VD), (ins vrrc:$VA, vrrc:$VB),
                     "vnor $VD, $VA, $VB", IIC_VecFP,
-                    [(set v4i32:$VD, (vnot (or v4i32:$VA,
+                    [(set v4i32:$VD, (not (or v4i32:$VA,
                                                v4i32:$VB)))]>;
 let isCommutable = 1 in {
 def VOR : VXForm_1<1156, (outs vrrc:$VD), (ins vrrc:$VA, vrrc:$VB),
@@ -1071,11 +1071,11 @@ def:Pat<(vmrghw_swapped_shuffle v16i8:$vA, v16i8:$vB),
         (VMRGHW $vB, $vA)>;
 
 // Logical Operations
-def : Pat<(vnot v4i32:$vA), (VNOR $vA, $vA)>;
+def : Pat<(not v4i32:$vA), (VNOR $vA, $vA)>;
 
-def : Pat<(vnot (or v4i32:$A, v4i32:$B)),
+def : Pat<(not (or v4i32:$A, v4i32:$B)),
           (VNOR $A, $B)>;
-def : Pat<(and v4i32:$A, (vnot v4i32:$B)),
+def : Pat<(and v4i32:$A, (not v4i32:$B)),
           (VANDC $A, $B)>;
 
 def : Pat<(fmul v4f32:$vA, v4f32:$vB),
@@ -1361,16 +1361,16 @@ let isCommutable = 1 in {
 //           if we find situations where Altivec is really preferred over VSX.
 def VEQV  : VXForm_1<1668, (outs vrrc:$VD), (ins vrrc:$VA, vrrc:$VB),
                      "veqv $VD, $VA, $VB", IIC_VecGeneral,
-                     [(set v4i32:$VD, (vnot (xor v4i32:$VA, v4i32:$VB)))]>;
+                     [(set v4i32:$VD, (not (xor v4i32:$VA, v4i32:$VB)))]>;
 def VNAND : VXForm_1<1412, (outs vrrc:$VD), (ins vrrc:$VA, vrrc:$VB),
                      "vnand $VD, $VA, $VB", IIC_VecGeneral,
-                     [(set v4i32:$VD, (vnot (and v4i32:$VA, v4i32:$VB)))]>;
+                     [(set v4i32:$VD, (not (and v4i32:$VA, v4i32:$VB)))]>;
 } // isCommutable
 
 def VORC : VXForm_1<1348, (outs vrrc:$VD), (ins vrrc:$VA, vrrc:$VB),
                       "vorc $VD, $VA, $VB", IIC_VecGeneral,
                       [(set v4i32:$VD, (or v4i32:$VA,
-                                           (vnot v4i32:$VB)))]>;
+                                           (not v4i32:$VB)))]>;
 
 // i64 element comparisons.
 def VCMPEQUD  : VCMP <199, "vcmpequd $VD, $VA, $VB" , v2i64>;

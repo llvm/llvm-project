@@ -1388,8 +1388,9 @@ def fadd_contract : ContractablePatFrag<(ops node:$a, node:$b),
 def fsub_contract : ContractablePatFrag<(ops node:$a, node:$b),
                                         (fsub node:$a, node:$b)>;
 
-def not  : PatFrag<(ops node:$in), (xor node:$in, -1)>;
-def vnot : PatFrag<(ops node:$in), (xor node:$in, immAllOnesV)>;
+// Resolves to -1 for a scalar type or immAllOnesV for a vector type.
+def immAllOnes : SDPatternOperator;
+def not  : PatFrag<(ops node:$in), (xor node:$in, immAllOnes)>;
 def ineg : PatFrag<(ops node:$in), (sub 0, node:$in)>;
 
 def or_disjoint : PatFrag<(ops node:$lhs, node:$rhs),

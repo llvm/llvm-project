@@ -1770,9 +1770,8 @@ def X86Vfpclass_su : PatFrag<(ops node:$src1, node:$src2),
   return N->hasOneUse();
 }]>;
 
-// These nodes use 'vnot' instead of 'not' to support vectors.
-def vandn : PatFrag<(ops node:$i0, node:$i1), (and (vnot node:$i0), node:$i1)>;
-def vxnor : PatFrag<(ops node:$i0, node:$i1), (vnot (xor node:$i0, node:$i1))>;
+def vandn : PatFrag<(ops node:$i0, node:$i1), (and (not node:$i0), node:$i1)>;
+def vxnor : PatFrag<(ops node:$i0, node:$i1), (not (xor node:$i0, node:$i1))>;
 
 // Used for matching masked operations. Ensures the operation part only has a
 // single use.

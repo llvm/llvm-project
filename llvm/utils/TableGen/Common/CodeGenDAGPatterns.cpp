@@ -2449,8 +2449,9 @@ static TypeSetByHwMode getImplicitType(const Record *R, unsigned ResNo,
   }
 
   if (R->getName() == "node" || R->getName() == "srcvalue" ||
-      R->getName() == "zero_reg" || R->getName() == "immAllOnesV" ||
-      R->getName() == "immAllZerosV" || R->getName() == "undef_tied_input") {
+      R->getName() == "zero_reg" || R->getName() == "immAllOnes" ||
+      R->getName() == "immAllOnesV" || R->getName() == "immAllZerosV" ||
+      R->getName() == "undef_tied_input") {
     // Placeholder.
     return TypeSetByHwMode(); // Unknown.
   }
@@ -3228,9 +3229,37 @@ TreePatternNodePtr TreePattern::ParseTreePattern(const Init *TheInit,
 /// more type generic things and have useless type casts fold away.
 ///
 /// This returns true if any change is made.
-static bool SimplifyTree(TreePatternNodePtr &N) {
-  if (N->isLeaf())
-    return false;
+static bool SimplifyTree(TreePatternNodePtr &N, TreePattern &TP) {
+  if (N->isLeaf()) {
+    // immAllOnes becomes -1 or immAllOnesV once its type is resolved.
+    const auto *Def = dyn_cast<DefInit>(N->getLeafValue());
+    if (!Def || Def->getDef()->getName() != "immAllOnes" ||
+        !N->getExtType(0).isValueTypeByHwMode(true) ||
+        !N->getExtType(0).isPossible())
+      return false;
+
+    const ValueTypeByHwMode VT =
+        N->getExtType(0).getValueTypeByHwMode(/*SkipEmpty=*/true);
+    bool IsVector = VT.begin()->second.isVector();
+    if (any_of(VT, [IsVector](const auto &ModeAndVT) {
+          return ModeAndVT.second.isVector() != IsVector;
+        })) {
+      TP.error("immAllOnes requires a consistently scalar or vector type "
+               "across hardware modes");
+      return false;
+    }
+
+    RecordKeeper &Records = Def->getRecordKeeper();
+    const Init *Val = IsVector
+                          ? static_cast<const Init *>(
+                                Records.getDef("immAllOnesV")->getDefInit())
+                          : IntInit::get(Records, -1);
+    TreePatternNodePtr New = makeIntrusiveRefCnt<TreePatternNode>(Val, 1);
+    New->setName(N->getName());
+    New->setType(0, N->getExtType(0));
+    N = std::move(New);
+    return true;
+  }
 
   // If we have a bitconvert with a resolved type and if the source and
   // destination types are the same, then the bitconvert is useless, remove it.
@@ -3254,14 +3283,14 @@ static bool SimplifyTree(TreePatternNodePtr &N) {
       return false;
     }
     N = N->getChildShared(0);
-    SimplifyTree(N);
+    SimplifyTree(N, TP);
     return true;
   }
 
   // Walk all children.
   bool MadeChange = false;
   for (unsigned i = 0, e = N->getNumChildren(); i != e; ++i)
-    MadeChange |= SimplifyTree(N->getChildSharedPtr(i));
+    MadeChange |= SimplifyTree(N->getChildSharedPtr(i), TP);
 
   return MadeChange;
 }
@@ -3279,7 +3308,7 @@ bool TreePattern::InferAllTypes(
     MadeChange = false;
     for (TreePatternNodePtr &Tree : Trees) {
       MadeChange |= Tree->ApplyTypeConstraints(*this, false);
-      MadeChange |= SimplifyTree(Tree);
+      MadeChange |= SimplifyTree(Tree, *this);
     }
 
     // If there are constraints on our named nodes, apply them.
@@ -4495,6 +4524,9 @@ void CodeGenDAGPatterns::ParseOnePattern(
     Pattern.dump();
     Result.error("Could not infer all types in pattern result!");
   }
+
+  if (Pattern.hasError())
+    return;
 
   // Promote xform function to be an explicit node wherever set.
   TreePatternNodePtr DstShared = PromoteXForms(Result.getOnlyTree());
