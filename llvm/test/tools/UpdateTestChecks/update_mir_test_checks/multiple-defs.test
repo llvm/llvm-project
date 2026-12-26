@@ -5,3 +5,7 @@
 # RUN: cp -f %S/Inputs/multiple-defs.mir %t.mir && %update_mir_test_checks %t.mir
 # RUN: diff -u %S/Inputs/multiple-defs.mir.expected %t.mir
 # RUN: FileCheck %t.mir < %t.mir
+
+# RUN: sed '/^# RUN:/s/$/ --strict-whitespace=true/' %S/Inputs/multiple-defs.mir > %t.mir
+# RUN: %update_mir_test_checks %t.mir
+# RUN: llc -mtriple=x86_64 -run-pass=none %t.mir -o - | FileCheck %t.mir --strict-whitespace
