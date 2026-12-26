@@ -35,9 +35,6 @@ typedef float v8f32_w __attribute__((vector_size(32), aligned(4)));
 typedef double v4f64 __attribute__((vector_size(32), aligned(32)));
 typedef double v4f64_d __attribute__((vector_size(32), aligned(8)));
 
-typedef double v4f64 __attribute__((vector_size(32), aligned(32)));
-typedef double v4f64_d __attribute__((vector_size(32), aligned(8)));
-
 typedef float __m256 __attribute__((__vector_size__(32), __may_alias__));
 typedef long long __m256i __attribute__((__vector_size__(32), __may_alias__));
 typedef double __m256d __attribute__((__vector_size__(32), __may_alias__));
