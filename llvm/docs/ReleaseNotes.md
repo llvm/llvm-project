@@ -710,6 +710,11 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to BOLT
 
+* The `-use-gnu-stack` option is deprecated and emits a warning. It moves the
+  `PT_LOAD` for the new segment into the `PT_GNU_STACK` slot, dropping the
+  non-executable stack marker (which breaks `dlopen` on glibc 2.41+); the
+  `strip`/`objcopy` issue it worked around is fixed in binutils 2.44.
+
 ### Changes to Sanitizers
 
 ### Other Changes

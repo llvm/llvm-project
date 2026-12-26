@@ -299,7 +299,9 @@ static cl::opt<bool> UseGnuStack(
     cl::desc(
         "use GNU_STACK program header for new segment (deprecated; "
         "workaround for issues with strip/objcopy fixed in binutils 2.44+)"),
-    cl::callback([](const bool &) {
+    cl::callback([](const bool &V) {
+      if (!V)
+        return;
       errs()
           << "BOLT-WARNING: '-use-gnu-stack' is deprecated; the strip/objcopy "
              "issue it works around was fixed in binutils 2.44, so use the "
