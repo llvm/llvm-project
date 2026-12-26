@@ -303,20 +303,19 @@ public:
       return;
     }
 
-    // Check for suppression comment. Skip the check for diagnostics not
-    // in the main file, because we don't want that function to query the
-    // source buffer for preamble files. For the same reason, we ask
-    // shouldSuppressDiagnostic to avoid I/O.
+    // Only check diagnostics expanded in the main file. A macro's spelling
+    // location can be in a preamble header whose buffer is not loaded, so
+    // allow the suppression check to read it for macro diagnostics.
     // We let suppression comments take precedence over warning-as-error
     // to match clang-tidy's behaviour.
     bool InsideMainFile =
         Info.hasSourceManager() &&
         isInsideMainFile(Info.getLocation(), Info.getSourceManager());
     llvm::SmallVector<tooling::Diagnostic, 1> SuppressionErrors;
-    if (InsideMainFile &&
-        Context->shouldSuppressDiagnostic(D.Severity, Info, SuppressionErrors,
-                                          /*AllowIO=*/false,
-                                          /*EnableNolintBlocks=*/true)) {
+    if (InsideMainFile && Context->shouldSuppressDiagnostic(
+                              D.Severity, Info, SuppressionErrors,
+                              /*AllowIO=*/Info.getLocation().isMacroID(),
+                              /*EnableNolintBlocks=*/true)) {
       // FIXME: should we expose the suppression error (invalid use of
       // NOLINT comments)?
       D.Severity = DiagnosticsEngine::Ignored;
