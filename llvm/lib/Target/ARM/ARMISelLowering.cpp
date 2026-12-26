@@ -19117,9 +19117,22 @@ ARMTargetLowering::PerformCMOVCombine(SDNode *N, SelectionDAG &DAG) const {
     }
   }
 
+  // On Thumb1, shift the equality result to select a single bit. Prefer
+  // the fold above if the comparison already supplies the selected value.
+  const APInt *EQMask = nullptr;
+  if (!Res && Subtarget->isThumb1Only() && VT == MVT::i32) {
+    if (CC == ARMCC::NE && isNullConstant(TrueVal) &&
+        isPowerOf2Constant(FalseVal)) {
+      std::swap(TrueVal, FalseVal);
+      CC = ARMCC::EQ;
+    }
+    if (CC == ARMCC::EQ)
+      EQMask = isPowerOf2Constant(TrueVal);
+  }
+
   // Materialize a boolean comparison for integers so we can avoid branching.
   if (isNullConstant(FalseVal)) {
-    if (CC == ARMCC::EQ && isOneConstant(TrueVal)) {
+    if (CC == ARMCC::EQ && (isOneConstant(TrueVal) || EQMask)) {
       if (!Subtarget->isThumb1Only() && Subtarget->hasV5TOps()) {
         // If x == y then x - y == 0 and ARM's CLZ will return 32, shifting it
         // right 5 bits will make that 32 be 1, otherwise it will be 0.
@@ -19152,6 +19165,9 @@ ARMTargetLowering::PerformCMOVCombine(SDNode *N, SelectionDAG &DAG) const {
             DAG.getNode(ISD::SUB, dl, MVT::i32,
                         DAG.getConstant(1, dl, MVT::i32), Neg.getValue(1));
         Res = DAG.getNode(ISD::UADDO_CARRY, dl, VTs, Sub, Neg, Carry);
+        if (EQMask && !EQMask->isOne())
+          Res = DAG.getNode(ISD::SHL, dl, VT, Res,
+                            DAG.getConstant(EQMask->logBase2(), dl, MVT::i32));
       }
     } else if (CC == ARMCC::NE && !isNullConstant(RHS) &&
                (!Subtarget->isThumb1Only() || isPowerOf2Constant(TrueVal))) {
