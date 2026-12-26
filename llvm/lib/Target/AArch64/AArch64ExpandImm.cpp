@@ -263,6 +263,13 @@ static bool trySequenceOfOnes(uint64_t UImm,
 //                                =0xffff56780000a987.
 // In any of these cases, the expansion with EOR/EON saves an instruction
 // compared to the default expansion based on MOV and MOVKs.
+//
+// Immediates of the form C & ~(C << N), where the upper half of C is all ones,
+// can be expanded the same way using BIC (shifted register), for example:
+//   mov  x0, #-7282           // =0xffffffffffffe38e
+//   movk x0, #36408, lsl #16  // =0xffffffff8e38e38e
+//   bic  x0, x0, x0, lsl #27  // =0x038e38e38e38e38e.
+// BIC discards bits, so the candidate C is checked exactly before use.
 static bool tryCopyWithNegation(uint64_t Imm, bool AllowThreeSequence,
                                 SmallVectorImpl<ImmInsnModel> &Insn) {
   // Degenerate cases where Imm is a run of ones should be handled separately.
@@ -299,6 +306,11 @@ static bool tryCopyWithNegation(uint64_t Imm, bool AllowThreeSequence,
     // Attempt EON.
     C = 0xffffffff00000000ULL | (Imm ^ ~(~Imm << N));
     if ((C ^ ~(C << N)) == Imm && tryExpansion(AArch64::EONXrs, C, N))
+      return true;
+
+    // Attempt BIC.
+    C = 0xffffffff00000000ULL | (Imm & 0xffffffffULL);
+    if ((C & ~(C << N)) == Imm && tryExpansion(AArch64::BICXrs, C, N))
       return true;
   }
 

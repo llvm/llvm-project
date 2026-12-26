@@ -711,3 +711,27 @@ define i64 @movn_movk_eor_lsl_47() {
 ; CHECK-NEXT:    ret
   ret i64 u0x77777fffabcd1111
 }
+
+;==--------------------------------------------------------------------------==
+; Tests for BIC with MOVN, for constants of the form C & ~(C << N).
+;==--------------------------------------------------------------------------==
+
+define i64 @movn_movk_bic_lsl_25() {
+; CHECK-LABEL: movn_movk_bic_lsl_25:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov x0, #-35747 // =0xffffffffffff745d
+; CHECK-NEXT:    movk x0, #17873, lsl #16
+; CHECK-NEXT:    bic x0, x0, x0, lsl #25
+; CHECK-NEXT:    ret
+  ret i64 u0x01745d1745d1745d
+}
+
+define i64 @movn_movk_bic_lsl_27() {
+; CHECK-LABEL: movn_movk_bic_lsl_27:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov x0, #-7282 // =0xffffffffffffe38e
+; CHECK-NEXT:    movk x0, #36408, lsl #16
+; CHECK-NEXT:    bic x0, x0, x0, lsl #27
+; CHECK-NEXT:    ret
+  ret i64 u0x038e38e38e38e38e
+}
