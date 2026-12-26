@@ -143,6 +143,7 @@ const int PTHREAD_BARRIER_SERIAL_THREAD = 1234567;
 const int PTHREAD_BARRIER_SERIAL_THREAD = -1;
 #endif
 const int MAP_FIXED = 0x10;
+const int MAP_FIXED_NOREPLACE = SANITIZER_LINUX ? 0x100000 : 0;
 typedef long long_t;
 typedef __sanitizer::u16 mode_t;
 
@@ -827,11 +828,11 @@ TSAN_INTERCEPTOR(char*, strdup, const char *str) {
 }
 
 // Zero out addr if it points into shadow memory and was provided as a hint
-// only, i.e., MAP_FIXED is not set.
+// only, i.e., neither MAP_FIXED nor MAP_FIXED_NOREPLACE is set.
 static bool fix_mmap_addr(void **addr, long_t sz, int flags) {
   if (*addr) {
     if (!IsAppMem((uptr)*addr) || !IsAppMem((uptr)*addr + sz - 1)) {
-      if (flags & MAP_FIXED) {
+      if (flags & (MAP_FIXED | MAP_FIXED_NOREPLACE)) {
         errno = errno_EINVAL;
         return false;
       } else {
