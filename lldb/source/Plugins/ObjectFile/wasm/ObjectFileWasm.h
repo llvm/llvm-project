@@ -149,7 +149,24 @@ private:
   /// \}
 
   /// Read a range of bytes from the Wasm module.
-  DataExtractor ReadImageData(lldb::offset_t offset, uint32_t size);
+  ///
+  /// \param[out] incomplete
+  ///     If not null, set to true if a memory module's range couldn't all be
+  ///     read, e.g. from unreadable process memory, or when the process is
+  ///     gone and only the bytes read when the module was created are left.
+  ///     Never set to false.
+  DataExtractor ReadImageData(lldb::offset_t offset, uint32_t size,
+                              bool *incomplete = nullptr);
+
+  /// Build the symbols from the name and export sections, creating the
+  /// sections first if needed.  This runs for every ParseSymtab(), so it
+  /// reads those sections again each time.
+  ///
+  /// \param[out] incomplete
+  ///     Set to true if a memory module's symbols may be incomplete, including
+  ///     when CreateSections() couldn't read or parse a section, see
+  ///     Symtab::SetIsIncomplete().  Never set to false.
+  std::vector<Symbol> BuildSymbols(bool &incomplete);
 
   struct section_info {
     lldb::offset_t offset;
@@ -172,7 +189,12 @@ private:
   uint32_t m_num_imported_functions = 0;
   uint32_t m_num_imported_globals = 0;
   std::vector<WasmGlobal> m_globals;
-  std::vector<Symbol> m_symbols;
+  /// Set by CreateSections() for BuildSymbols().
+  lldb::SectionSP m_global_section_sp;
+  std::vector<lldb::SectionSP> m_memory_sections;
+  bool m_imports_parsed = false;
+  /// Set if a memory module's sections couldn't all be read or parsed.
+  bool m_sections_incomplete = false;
   ArchSpec m_arch;
   UUID m_uuid;
 };

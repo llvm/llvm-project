@@ -188,6 +188,8 @@ bool SymbolFileWasm::AddOrModifySymbols(Symtab &symtab) {
   for (const Symbol &symbol : data_symbols)
     symtab.AddSymbol(symbol);
 
+  // A symbol given a mangled name counts as changed, so the name indexes are
+  // rebuilt, see Symtab::SetSymbolFileAddedSymbols().
   return changed || updated_symbols || !data_symbols.empty();
 }
 
