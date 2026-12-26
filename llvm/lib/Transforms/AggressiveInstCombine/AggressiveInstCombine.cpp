@@ -30,6 +30,7 @@
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/IntrinsicInst.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/IR/ProfDataUtils.h"
@@ -58,6 +59,7 @@ STATISTIC(NumSelectCTLZFolded,
 STATISTIC(NumMemSetsGuarded, "Number of memsets guarded for a zero length");
 STATISTIC(NumTableBasedLowBitsMask,
           "Number of low-bits mask table loads folded to (1 << i) - 1");
+STATISTIC(NumPrefixXorFolded, "Number of prefix xor patterns folded to clmul");
 
 static cl::opt<unsigned> MaxInstrsToScan(
     "aggressive-instcombine-max-scan-instrs", cl::init(64), cl::Hidden,
@@ -2703,6 +2705,58 @@ static bool foldMemSetZeroOrOneLength(Instruction &I, const DataLayout &DL,
   return true;
 }
 
+static std::optional<APInt> matchPrefixXorChain(Value *V, Value *&Root,
+                                                unsigned &Depth) {
+  Value *Op0;
+  ConstantInt *ShiftAmt;
+
+  bool Matched =
+      match(V, m_Xor(m_Value(Op0),
+                     m_Shl(m_Deferred(Op0), m_ConstantInt(ShiftAmt)))) ||
+      match(V, m_Xor(m_Shl(m_Value(Op0), m_ConstantInt(ShiftAmt)),
+                     m_Deferred(Op0)));
+  if (!Matched)
+    return std::nullopt;
+
+  unsigned BitWidth = V->getType()->getScalarSizeInBits();
+  uint64_t S = ShiftAmt->getZExtValue();
+  if (S >= BitWidth)
+    return std::nullopt;
+
+  APInt StepMask = APInt::getOneBitSet(BitWidth, S) + 1;
+
+  Value *SubRoot;
+  unsigned SubDepth = 0;
+  if (auto SubMask = matchPrefixXorChain(Op0, SubRoot, SubDepth)) {
+    Root = SubRoot;
+    Depth = SubDepth + 1;
+    return APIntOps::clmul(*SubMask, StepMask);
+  }
+  Root = Op0;
+  Depth = 1;
+  return StepMask;
+}
+
+static bool foldPrefixXor(Instruction &I) {
+  if (!I.getType()->isIntegerTy())
+    return false;
+
+  Value *Root;
+  unsigned Depth = 0;
+  std::optional<APInt> Mask = matchPrefixXorChain(&I, Root, Depth);
+
+  if (!Mask || Depth < 2)
+    return false;
+
+  IRBuilder<> Builder(&I);
+  Value *MaskConst = ConstantInt::get(I.getType(), *Mask);
+  Value *Clmul =
+      Builder.CreateIntrinsic(Intrinsic::clmul, I.getType(), {Root, MaskConst});
+  I.replaceAllUsesWith(Clmul);
+  ++NumPrefixXorFolded;
+  return true;
+}
+
 /// This is the entry point for folds that could be implemented in regular
 /// InstCombine, but they are separated because they are not expected to
 /// occur frequently and/or have more than a constant-length pattern match.
@@ -2765,6 +2819,9 @@ static bool foldUnusualPatterns(Function &F, DominatorTree &DT,
         }
         if (foldMemSetZeroOrOneLength(I, DL, TLI, AC, DT, MadeCFGChange))
           MadeChange = true;
+        break;
+      case Instruction::Xor:
+        MadeChange |= foldPrefixXor(I);
         break;
       default:;
       }
