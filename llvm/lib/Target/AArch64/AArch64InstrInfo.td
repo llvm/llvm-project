@@ -5979,25 +5979,37 @@ def : Pat<(v1f64 (int_aarch64_neon_frint64x (v1f64 FPR64:$Rn))),
 // not an integer the inexact exception will happen in the FRINTX but not then
 // in the FCVTZS as the output of FRINTX is an integer).
 let Predicates = [HasFullFP16] in {
-  def : Pat<(i32 (any_lrint f16:$Rn)),
+  def : Pat<(i32 (strict_lrint f16:$Rn)),
             (FCVTZSUWHr (FRINTXHr f16:$Rn))>;
-  def : Pat<(i64 (any_lrint f16:$Rn)),
+  def : Pat<(i64 (strict_lrint f16:$Rn)),
             (FCVTZSUXHr (FRINTXHr f16:$Rn))>;
-  def : Pat<(i64 (any_llrint f16:$Rn)),
+  def : Pat<(i64 (strict_llrint f16:$Rn)),
             (FCVTZSUXHr (FRINTXHr f16:$Rn))>;
 }
-def : Pat<(i32 (any_lrint f32:$Rn)),
+def : Pat<(i32 (strict_lrint f32:$Rn)),
           (FCVTZSUWSr (FRINTXSr f32:$Rn))>;
-def : Pat<(i32 (any_lrint f64:$Rn)),
+def : Pat<(i32 (strict_lrint f64:$Rn)),
           (FCVTZSUWDr (FRINTXDr f64:$Rn))>;
-def : Pat<(i64 (any_lrint f32:$Rn)),
+def : Pat<(i64 (strict_lrint f32:$Rn)),
           (FCVTZSUXSr (FRINTXSr f32:$Rn))>;
-def : Pat<(i64 (any_lrint f64:$Rn)),
+def : Pat<(i64 (strict_lrint f64:$Rn)),
           (FCVTZSUXDr (FRINTXDr f64:$Rn))>;
-def : Pat<(i64 (any_llrint f32:$Rn)),
+def : Pat<(i64 (strict_llrint f32:$Rn)),
           (FCVTZSUXSr (FRINTXSr f32:$Rn))>;
-def : Pat<(i64 (any_llrint f64:$Rn)),
+def : Pat<(i64 (strict_llrint f64:$Rn)),
           (FCVTZSUXDr (FRINTXDr f64:$Rn))>;
+
+let Predicates = [HasFullFP16] in {
+  def : Pat<(i32 (lrint f16:$Rn)), (FCVTNSUWHr f16:$Rn)>;
+  def : Pat<(i64 (lrint f16:$Rn)), (FCVTNSUXHr f16:$Rn)>;
+  def : Pat<(i64 (llrint f16:$Rn)), (FCVTNSUXHr f16:$Rn)>;
+}
+def : Pat<(i32 (lrint f32:$Rn)), (FCVTNSUWSr f32:$Rn)>;
+def : Pat<(i32 (lrint f64:$Rn)), (FCVTNSUWDr f64:$Rn)>;
+def : Pat<(i64 (lrint f32:$Rn)), (FCVTNSUXSr f32:$Rn)>;
+def : Pat<(i64 (lrint f64:$Rn)), (FCVTNSUXDr f64:$Rn)>;
+def : Pat<(i64 (llrint f32:$Rn)), (FCVTNSUXSr f32:$Rn)>;
+def : Pat<(i64 (llrint f64:$Rn)), (FCVTNSUXDr f64:$Rn)>;
 
 let Predicates = [HasFullFP16] in {
   def : Pat<(bf16 (fabs (bf16 FPR16:$Rn))),
@@ -6723,6 +6735,40 @@ def : Pat<(AArch64bsp (v8i16 V128:$Rd), V128:$Rn, V128:$Rm),
 def : Pat<(AArch64bsp (v4i32 V128:$Rd), V128:$Rn, V128:$Rm),
           (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
 def : Pat<(AArch64bsp (v2i64 V128:$Rd), V128:$Rn, V128:$Rm),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+
+def : Pat<(v8i8 (select (v8i8 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v4i16 (select (v4i16 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v2i32 (select (v2i32 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v1i64 (select (v1i64 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v4f16 (select (v4i16 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v4bf16 (select (v4i16 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v2f32 (select (v2i32 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v1f64 (select (v1i64 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+
+def : Pat<(v16i8 (select (v16i8 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v8i16 (select (v8i16 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v4i32 (select (v4i32 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v2i64 (select (v2i64 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v8f16 (select (v8i16 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v8bf16 (select (v8i16 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v4f32 (select (v4i32 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v2f64 (select (v2i64 V128:$Rd), V128:$Rn, V128:$Rm)),
           (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
 
 // The following SetCC patterns are used for GlobalISel only
@@ -7571,45 +7617,57 @@ def : Pat<(f64 (bitconvert (i64 (any_llround f64:$Rn)))),
 // For global-isel we can use register classes to determine
 // which FCVT instruction to use.
 let Predicates = [HasFPRCVT] in {
-def : Pat<(i32 (lrint f16:$Rn)),
-          (FCVTZSSHr (FRINTXHr f16:$Rn))>;
-def : Pat<(i32 (lrint f64:$Rn)),
-          (FCVTZSSDr (FRINTXDr f64:$Rn))>;
-def : Pat<(i64 (lrint f16:$Rn)),
-          (FCVTZSDHr (FRINTXHr f16:$Rn))>;
-def : Pat<(i64 (llrint f16:$Rn)),
-          (FCVTZSDHr (FRINTXHr f16:$Rn))>;
-def : Pat<(i64 (lrint f32:$Rn)),
-          (FCVTZSDSr (FRINTXSr f32:$Rn))>;
-def : Pat<(i64 (llrint f32:$Rn)),
-          (FCVTZSDSr (FRINTXSr f32:$Rn))>;
+  def : Pat<(i32 (lrint f16:$Rn)), (FCVTNSSHr f16:$Rn)>;
+  def : Pat<(i32 (lrint f64:$Rn)), (FCVTNSSDr f64:$Rn)>;
+  def : Pat<(i64 (lrint f16:$Rn)), (FCVTNSDHr f16:$Rn)>;
+  def : Pat<(i64 (llrint f16:$Rn)), (FCVTNSDHr f16:$Rn)>;
+  def : Pat<(i64 (lrint f32:$Rn)), (FCVTNSDSr f32:$Rn)>;
+  def : Pat<(i64 (llrint f32:$Rn)), (FCVTNSDSr f32:$Rn)>;
 }
-def : Pat<(i32 (lrint f32:$Rn)),
-          (FCVTZSv1i32 (FRINTXSr f32:$Rn))>;
-def : Pat<(i64 (lrint f64:$Rn)),
-          (FCVTZSv1i64 (FRINTXDr f64:$Rn))>;
-def : Pat<(i64 (llrint f64:$Rn)),
-          (FCVTZSv1i64 (FRINTXDr f64:$Rn))>;
+def : Pat<(i32 (lrint f32:$Rn)), (FCVTNSv1i32 f32:$Rn)>;
+def : Pat<(i64 (lrint f64:$Rn)), (FCVTNSv1i64 f64:$Rn)>;
+def : Pat<(i64 (llrint f64:$Rn)), (FCVTNSv1i64 f64:$Rn)>;
 
 let Predicates = [HasFPRCVT] in {
-def : Pat<(f32 (bitconvert (i32 (any_lrint f16:$Rn)))),
-          (FCVTZSSHr (FRINTXHr f16:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_lrint f16:$Rn)))),
-          (FCVTZSDHr (FRINTXHr f16:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_llrint f16:$Rn)))),
-          (FCVTZSDHr (FRINTXHr f16:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_lrint f32:$Rn)))),
-          (FCVTZSDSr (FRINTXSr f32:$Rn))>;
-def : Pat<(f32 (bitconvert (i32 (any_lrint f64:$Rn)))),
-          (FCVTZSSDr (FRINTXDr f64:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_llrint f32:$Rn)))),
-          (FCVTZSDSr (FRINTXSr f32:$Rn))>;
+  def : Pat<(f32 (bitconvert (i32 (lrint f16:$Rn)))),
+            (FCVTNSSHr f16:$Rn)>;
+  def : Pat<(f64 (bitconvert (i64 (lrint f16:$Rn)))),
+            (FCVTNSDHr f16:$Rn)>;
+  def : Pat<(f64 (bitconvert (i64 (llrint f16:$Rn)))),
+            (FCVTNSDHr f16:$Rn)>;
+  def : Pat<(f64 (bitconvert (i64 (lrint f32:$Rn)))),
+            (FCVTNSDSr f32:$Rn)>;
+  def : Pat<(f32 (bitconvert (i32 (lrint f64:$Rn)))),
+            (FCVTNSSDr f64:$Rn)>;
+  def : Pat<(f64 (bitconvert (i64 (llrint f32:$Rn)))),
+            (FCVTNSDSr f32:$Rn)>;
 }
-def : Pat<(f32 (bitconvert (i32 (any_lrint f32:$Rn)))),
+def : Pat<(f32 (bitconvert (i32 (lrint f32:$Rn)))),
+          (FCVTNSv1i32 f32:$Rn)>;
+def : Pat<(f64 (bitconvert (i64 (lrint f64:$Rn)))),
+          (FCVTNSv1i64 f64:$Rn)>;
+def : Pat<(f64 (bitconvert (i64 (llrint f64:$Rn)))),
+          (FCVTNSv1i64 f64:$Rn)>;
+
+let Predicates = [HasFPRCVT] in {
+  def : Pat<(f32 (bitconvert (i32 (strict_lrint f16:$Rn)))),
+            (FCVTZSSHr (FRINTXHr f16:$Rn))>;
+  def : Pat<(f64 (bitconvert (i64 (strict_lrint f16:$Rn)))),
+            (FCVTZSDHr (FRINTXHr f16:$Rn))>;
+  def : Pat<(f64 (bitconvert (i64 (strict_llrint f16:$Rn)))),
+            (FCVTZSDHr (FRINTXHr f16:$Rn))>;
+  def : Pat<(f64 (bitconvert (i64 (strict_lrint f32:$Rn)))),
+            (FCVTZSDSr (FRINTXSr f32:$Rn))>;
+  def : Pat<(f32 (bitconvert (i32 (strict_lrint f64:$Rn)))),
+            (FCVTZSSDr (FRINTXDr f64:$Rn))>;
+  def : Pat<(f64 (bitconvert (i64 (strict_llrint f32:$Rn)))),
+            (FCVTZSDSr (FRINTXSr f32:$Rn))>;
+}
+def : Pat<(f32 (bitconvert (i32 (strict_lrint f32:$Rn)))),
           (FCVTZSv1i32 (FRINTXSr f32:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_lrint f64:$Rn)))),
+def : Pat<(f64 (bitconvert (i64 (strict_lrint f64:$Rn)))),
           (FCVTZSv1i64 (FRINTXDr f64:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_llrint f64:$Rn)))),
+def : Pat<(f64 (bitconvert (i64 (strict_llrint f64:$Rn)))),
           (FCVTZSv1i64 (FRINTXDr f64:$Rn))>;
 
 
@@ -9471,6 +9529,42 @@ def : InstAlias<"orr.8h $Vd, $imm", (ORRv8i16 V128:$Vd, imm0_255:$imm, 0)>;
 def : InstAlias<"orr.2s $Vd, $imm", (ORRv2i32 V64:$Vd,  imm0_255:$imm, 0)>;
 def : InstAlias<"orr.4s $Vd, $imm", (ORRv4i32 V128:$Vd, imm0_255:$imm, 0)>;
 }
+
+/// An AND with a constant vector whose inverse repeats a shifted MOVI of
+// EltBits lanes can use the BIC immediate form, and an OR with one that does
+// the ORR one, whatever the vector's own element type.
+multiclass NEONBitwiseImmPats<ValueType VT, LLT GITy, RegisterOperand RC,
+                              int EltBits, Instruction BIC, Instruction ORR> {
+  def _bic : ComplexPattern<VT, 2, "SelectNEONBitwiseImm<" # EltBits # ", true>">;
+  def _orr : ComplexPattern<VT, 2, "SelectNEONBitwiseImm<" # EltBits # ", false>">;
+  def _gi_bic
+      : GIComplexOperandMatcher<GITy, "selectNEONBitwiseImm<" # EltBits # ", true>">,
+        GIComplexPatternEquiv<!cast<ComplexPattern>(NAME # "_bic")>;
+  def _gi_orr
+      : GIComplexOperandMatcher<GITy, "selectNEONBitwiseImm<" # EltBits # ", false>">,
+        GIComplexPatternEquiv<!cast<ComplexPattern>(NAME # "_orr")>;
+  let Predicates = [HasNEON] in {
+  def : Pat<(VT (and RC:$Rd, (!cast<ComplexPattern>(NAME # "_bic") i32:$imm8, i32:$shift))),
+            (BIC RC:$Rd, i32:$imm8, i32:$shift)>;
+  def : Pat<(VT (or RC:$Rd, (!cast<ComplexPattern>(NAME # "_orr") i32:$imm8, i32:$shift))),
+            (ORR RC:$Rd, i32:$imm8, i32:$shift)>;
+  }
+}
+
+defm neon_bitwise_imm_v16i8_16 : NEONBitwiseImmPats<v16i8, v16s8, V128, 16, BICv8i16, ORRv8i16>;
+defm neon_bitwise_imm_v8i16_16 : NEONBitwiseImmPats<v8i16, v8s16, V128, 16, BICv8i16, ORRv8i16>;
+defm neon_bitwise_imm_v4i32_16 : NEONBitwiseImmPats<v4i32, v4s32, V128, 16, BICv8i16, ORRv8i16>;
+defm neon_bitwise_imm_v2i64_16 : NEONBitwiseImmPats<v2i64, v2s64, V128, 16, BICv8i16, ORRv8i16>;
+defm neon_bitwise_imm_v16i8_32 : NEONBitwiseImmPats<v16i8, v16s8, V128, 32, BICv4i32, ORRv4i32>;
+defm neon_bitwise_imm_v8i16_32 : NEONBitwiseImmPats<v8i16, v8s16, V128, 32, BICv4i32, ORRv4i32>;
+defm neon_bitwise_imm_v4i32_32 : NEONBitwiseImmPats<v4i32, v4s32, V128, 32, BICv4i32, ORRv4i32>;
+defm neon_bitwise_imm_v2i64_32 : NEONBitwiseImmPats<v2i64, v2s64, V128, 32, BICv4i32, ORRv4i32>;
+defm neon_bitwise_imm_v8i8_16 : NEONBitwiseImmPats<v8i8, v8s8, V64, 16, BICv4i16, ORRv4i16>;
+defm neon_bitwise_imm_v4i16_16 : NEONBitwiseImmPats<v4i16, v4s16, V64, 16, BICv4i16, ORRv4i16>;
+defm neon_bitwise_imm_v2i32_16 : NEONBitwiseImmPats<v2i32, v2s32, V64, 16, BICv4i16, ORRv4i16>;
+defm neon_bitwise_imm_v8i8_32 : NEONBitwiseImmPats<v8i8, v8s8, V64, 32, BICv2i32, ORRv2i32>;
+defm neon_bitwise_imm_v4i16_32 : NEONBitwiseImmPats<v4i16, v4s16, V64, 32, BICv2i32, ORRv2i32>;
+defm neon_bitwise_imm_v2i32_32 : NEONBitwiseImmPats<v2i32, v2s32, V64, 32, BICv2i32, ORRv2i32>;
 
 // AdvSIMD FMOV
 let isReMaterializable = 1, isAsCheapAsAMove = 1 in {

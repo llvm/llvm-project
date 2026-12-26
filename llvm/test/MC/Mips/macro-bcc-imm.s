@@ -105,3 +105,26 @@ foo:
                           # ALL: sltu  $1, $1, $6
                           # ALL: bnezl $1, foo
                           # ALL: # fixup A - offset: 0, value: foo-4, kind: fixup_Mips_PC16
+
+# A likely branch gets only the delay slot nop, and with .set noreorder the
+# next instruction stays in the delay slot.
+    beql $a2, 0, foo      # ALL:      beqzl $6, foo
+                          # ALL-NEXT: # fixup A - offset: 0, value: foo-4, kind: fixup_Mips_PC16
+                          # ALL-NEXT: nop
+                          # ALL-NEXT: .set reorder
+    bnel $a2, 16, foo     # ALL:      addiu $1, $zero, 16
+                          # ALL-NEXT: bnel  $6, $1, foo
+                          # ALL-NEXT: # fixup A - offset: 0, value: foo-4, kind: fixup_Mips_PC16
+                          # ALL-NEXT: nop
+                          # ALL-NEXT: .set reorder
+    .set noreorder
+    beql $a2, 0, foo      # ALL:      beqzl $6, foo
+                          # ALL-NEXT: # fixup A - offset: 0, value: foo-4, kind: fixup_Mips_PC16
+                          # ALL-NEXT: addiu $2, $2, 1
+    addiu $2, $2, 1
+    bnel $a2, 16, foo     # ALL:      addiu $1, $zero, 16
+                          # ALL-NEXT: bnel  $6, $1, foo
+                          # ALL-NEXT: # fixup A - offset: 0, value: foo-4, kind: fixup_Mips_PC16
+                          # ALL-NEXT: addiu $2, $2, 1
+    addiu $2, $2, 1
+    .set reorder

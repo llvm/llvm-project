@@ -142,6 +142,11 @@
 ; RUN: llc -mtriple=riscv32 -mattr=+experimental-smnip %s -o - | FileCheck --check-prefix=RV32SMNIP %s
 ; RUN: llc -mtriple=riscv32 -mattr=+experimental-ssnip %s -o - | FileCheck --check-prefix=RV32SSNIP %s
 ; RUN: llc -mtriple=riscv32 -mattr=+experimental-smpmpmt %s -o - | FileCheck --check-prefixes=CHECK,RV32SMPMPMT %s
+; RUN: llc -mtriple=riscv32 -mattr=+experimental-smwid %s -o - | FileCheck --check-prefix=RV32SMWID %s
+; RUN: llc -mtriple=riscv32 -mattr=+experimental-smlwid %s -o - | FileCheck --check-prefix=RV32SMLWID %s
+; RUN: llc -mtriple=riscv32 -mattr=+experimental-smlwidlist %s -o - | FileCheck --check-prefix=RV32SMLWIDLIST %s
+; RUN: llc -mtriple=riscv32 -mattr=+experimental-smwiddeleg %s -o - | FileCheck --check-prefix=RV32SMWIDDELEG %s
+; RUN: llc -mtriple=riscv32 -mattr=+experimental-sswid %s -o - | FileCheck --check-prefix=RV32SSWID %s
 ; RUN: llc -mtriple=riscv32 -mattr=+smrnmi %s -o - | FileCheck --check-prefixes=CHECK,RV32SMRNMI %s
 ; RUN: llc -mtriple=riscv32 -mattr=+zfbfmin %s -o - | FileCheck --check-prefixes=CHECK,RV32ZFBFMIN %s
 ; RUN: llc -mtriple=riscv32 -mattr=+experimental-zvfbfa %s -o - | FileCheck --check-prefixes=CHECK,RV32ZVFBFA %s
@@ -320,6 +325,11 @@
 ; RUN: llc -mtriple=riscv64 -mattr=+experimental-smnip %s -o - | FileCheck --check-prefix=RV64SMNIP %s
 ; RUN: llc -mtriple=riscv64 -mattr=+experimental-ssnip %s -o - | FileCheck --check-prefix=RV64SSNIP %s
 ; RUN: llc -mtriple=riscv64 -mattr=+experimental-smpmpmt %s -o - | FileCheck --check-prefixes=CHECK,RV64SMPMPMT %s
+; RUN: llc -mtriple=riscv64 -mattr=+experimental-smwid %s -o - | FileCheck --check-prefix=RV64SMWID %s
+; RUN: llc -mtriple=riscv64 -mattr=+experimental-smlwid %s -o - | FileCheck --check-prefix=RV64SMLWID %s
+; RUN: llc -mtriple=riscv64 -mattr=+experimental-smlwidlist %s -o - | FileCheck --check-prefix=RV64SMLWIDLIST %s
+; RUN: llc -mtriple=riscv64 -mattr=+experimental-smwiddeleg %s -o - | FileCheck --check-prefix=RV64SMWIDDELEG %s
+; RUN: llc -mtriple=riscv64 -mattr=+experimental-sswid %s -o - | FileCheck --check-prefix=RV64SSWID %s
 ; RUN: llc -mtriple=riscv64 -mattr=+smrnmi %s -o - | FileCheck --check-prefixes=CHECK,RV64SMRNMI %s
 ; RUN: llc -mtriple=riscv64 -mattr=+zfbfmin %s -o - | FileCheck --check-prefixes=CHECK,RV64ZFBFMIN %s
 ; RUN: llc -mtriple=riscv64 -mattr=+experimental-zvfbfa %s -o - | FileCheck --check-prefixes=CHECK,RV64ZVFBFA %s
@@ -342,9 +352,6 @@
 ; RUN: llc -mtriple=riscv64 -mattr=+sdext  %s -o - | FileCheck --check-prefix=RV64SDEXT %s
 ; RUN: llc -mtriple=riscv64 -mattr=+sdtrig  %s -o - | FileCheck --check-prefix=RV64SDTRIG %s
 ; RUN: llc -mtriple=riscv64 -mattr=+experimental-p %s -o - | FileCheck --check-prefix=RV64P %s
-; RUN: llc -mtriple=riscv64 -mattr=+experimental-y -target-abi lp64 %s -o - | FileCheck --check-prefix=RV64Y %s
-; RUN: llc -mtriple=riscv64 -mattr=+experimental-y,+experimental-zcy -target-abi lp64 %s -o - | FileCheck --check-prefix=RV64Y-ZCY %s
-; RUN: llc -mtriple=riscv64 -mattr=+experimental-y,+experimental-zyhybrid -target-abi lp64 %s -o - | FileCheck --check-prefix=RV64Y-ZYHYBRID %s
 ; RUN: llc -mtriple=riscv64 -mattr=+experimental-zyhybrid -target-abi lp64 %s -o - | FileCheck --check-prefix=RV64I-ZYHYBRID %s
 ; RUN: llc -mtriple=riscv64 -mattr=+zibi %s -o - | FileCheck --check-prefix=RV64ZIBI %s
 ; RUN: llc -mtriple=riscv64 -mattr=+experimental-zilx %s -o - | FileCheck --check-prefix=RV64ZILX %s
@@ -516,6 +523,11 @@
 ; RV32SMNIP: .attribute 5, "rv32i2p1_smaia1p0_smcsrind1p0_smidctrl0p21_smnip0p21"
 ; RV32SSNIP: .attribute 5, "rv32i2p1_ssaia1p0_sscsrind1p0_ssidctrl0p21_ssnip0p21"
 ; RV32SMPMPMT: .attribute 5, "rv32i2p1_smpmpmt0p6"
+; RV32SMWID: .attribute 5, "rv32i2p1_smwid0p9"
+; RV32SMLWID: .attribute 5, "rv32i2p1_smlwid0p9"
+; RV32SMLWIDLIST: .attribute 5, "rv32i2p1_smlwid0p9_smlwidlist0p9_smwid0p9"
+; RV32SMWIDDELEG: .attribute 5, "rv32i2p1_smlwid0p9_smwiddeleg0p9"
+; RV32SSWID: .attribute 5, "rv32i2p1_smlwid0p9_smwiddeleg0p9_sswid0p9"
 ; RV32SMRNMI: .attribute 5, "rv32i2p1_smrnmi1p0"
 ; RV32ZFBFMIN: .attribute 5, "rv32i2p1_f2p2_zicsr2p0_zfbfmin1p0"
 ; RV32ZVFBFA: .attribute 5, "rv32i2p1_f2p2_zicsr2p0_zfbfmin1p0_zve32f1p0_zve32x1p0_zvfbfa0p1_zvl32b1p0"
@@ -691,6 +703,11 @@
 ; RV64SMNIP: .attribute 5, "rv64i2p1_smaia1p0_smcsrind1p0_smidctrl0p21_smnip0p21"
 ; RV64SSNIP: .attribute 5, "rv64i2p1_ssaia1p0_sscsrind1p0_ssidctrl0p21_ssnip0p21"
 ; RV64SMPMPMT: .attribute 5, "rv64i2p1_smpmpmt0p6"
+; RV64SMWID: .attribute 5, "rv64i2p1_smwid0p9"
+; RV64SMLWID: .attribute 5, "rv64i2p1_smlwid0p9"
+; RV64SMLWIDLIST: .attribute 5, "rv64i2p1_smlwid0p9_smlwidlist0p9_smwid0p9"
+; RV64SMWIDDELEG: .attribute 5, "rv64i2p1_smlwid0p9_smwiddeleg0p9"
+; RV64SSWID: .attribute 5, "rv64i2p1_smlwid0p9_smwiddeleg0p9_sswid0p9"
 ; RV64SMRNMI: .attribute 5, "rv64i2p1_smrnmi1p0"
 ; RV64ZFBFMIN: .attribute 5, "rv64i2p1_f2p2_zicsr2p0_zfbfmin1p0"
 ; RV64ZVFBFA: .attribute 5, "rv64i2p1_f2p2_zicsr2p0_zfbfmin1p0_zve32f1p0_zve32x1p0_zvfbfa0p1_zvl32b1p0"
@@ -714,9 +731,6 @@
 ; RV64SDEXT: .attribute 5, "rv64i2p1_sdext1p0"
 ; RV64SDTRIG: .attribute 5, "rv64i2p1_sdtrig1p0"
 ; RV64P: .attribute 5, "rv64i2p1_p0p21_zicsr2p0_zmmul1p0_zba1p0_zbb1p0"
-; RV64Y: .attribute 5, "rv64y0p911"
-; RV64Y-ZCY: .attribute 5, "rv64y0p911_c2p0_zca1p0_zcy0p911"
-; RV64Y-ZYHYBRID: .attribute 5, "rv64y0p911_zyhybrid0p911"
 ; RV64I-ZYHYBRID: .attribute 5, "rv64i2p1_zyhybrid0p911"
 ; RV64ZIBI: .attribute 5, "rv64i2p1_zibi1p0"
 ; RV64ZVQWBDOTA8I: .attribute 5, "rv64i2p1_zicsr2p0_zve32x1p0_zvl32b1p0_zvqwbdota8i0p2"

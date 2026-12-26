@@ -16,10 +16,8 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include <type_traits>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTCOMPLEXTOSTANDARDPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
@@ -767,8 +765,7 @@ struct SqrtOpConversion : public OpConversionPattern<complex::SqrtOp> {
     Value resultReal = arith::SelectOp::create(b, realIsNonNegative, t, u);
     Value resultImag = arith::SelectOp::create(b, realIsNonNegative, u, t);
 
-    if (!arith::bitEnumContainsAll(fmf, arith::FastMathFlags::nnan |
-                                            arith::FastMathFlags::ninf)) {
+    if (!arith::bitEnumContainsAll(fmf, arith::FastMathFlags::ninf)) {
       // sqrt(x + i * inf) = inf + i * inf, even if x is NaN.
       // sqrt(inf + i * NaN) = inf + i * NaN.
       // sqrt(-inf + i * NaN) = NaN + i * inf.
@@ -912,21 +909,16 @@ struct TanTanhOpConversion : public OpConversionPattern<Op> {
       Value imagIsZero =
           arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, imag, zero);
 
-      Value resultRealIsNaN = imagIsNotFinite;
-      Value resultImagIsZero = imagIsZero;
-      if (!noInfs) {
-        Value absReal = math::AbsFOp::create(b, real, fmf);
-        Value absRealIsInf =
-            arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, absReal, inf);
-        Value absRealIsNotInf = arith::XOrIOp::create(
-            b, absRealIsInf,
-            arith::ConstantIntOp::create(b, true, /*width=*/1));
-        resultRealIsNaN =
-            arith::AndIOp::create(b, imagIsNotFinite, absRealIsNotInf);
-        resultImagIsZero = arith::OrIOp::create(
-            b, imagIsZero,
-            arith::AndIOp::create(b, absRealIsInf, imagIsNotFinite));
-      }
+      Value absReal = math::AbsFOp::create(b, real, fmf);
+      Value absRealIsInf = b.createOrFold<arith::CmpFOp>(
+          arith::CmpFPredicate::OEQ, absReal, inf, fmf);
+      Value absRealIsNotInf = b.createOrFold<arith::XOrIOp>(
+          absRealIsInf, arith::ConstantIntOp::create(b, true, /*width=*/1));
+      Value resultRealIsNaN =
+          b.createOrFold<arith::AndIOp>(imagIsNotFinite, absRealIsNotInf);
+      Value resultImagIsZero = b.createOrFold<arith::OrIOp>(
+          imagIsZero,
+          b.createOrFold<arith::AndIOp>(absRealIsInf, imagIsNotFinite));
 
       resultReal = arith::SelectOp::create(b, resultRealIsNaN, nan, resultReal);
       resultImag =
@@ -1153,8 +1145,7 @@ struct RsqrtOpConversion : public OpConversionPattern<complex::RsqrtOp> {
     Value resultReal = arith::MulFOp::create(b, absRsqrt, cos, fmf);
     Value resultImag = arith::MulFOp::create(b, absRsqrt, sin, fmf);
 
-    if (!arith::bitEnumContainsAll(fmf, arith::FastMathFlags::nnan |
-                                            arith::FastMathFlags::ninf)) {
+    if (!arith::bitEnumContainsAll(fmf, arith::FastMathFlags::ninf)) {
       Value realSignedZero = math::CopySignOp::create(b, zero, real, fmf);
       Value imagSignedZero = math::CopySignOp::create(b, zero, imag, fmf);
       Value negImagSignedZero = arith::NegFOp::create(b, imagSignedZero, fmf);
@@ -1164,13 +1155,13 @@ struct RsqrtOpConversion : public OpConversionPattern<complex::RsqrtOp> {
 
       Value absImagIsInf = arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ,
                                                  absImag, inf, fmf);
-      Value realIsNan =
-          arith::CmpFOp::create(b, arith::CmpFPredicate::UNO, real, real, fmf);
+      Value realIsNan = b.createOrFold<arith::CmpFOp>(arith::CmpFPredicate::UNO,
+                                                      real, real, fmf);
       Value realIsInf = arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ,
                                               absReal, inf, fmf);
-      Value inIsNanInf = arith::AndIOp::create(b, absImagIsInf, realIsNan);
+      Value inIsNanInf = b.createOrFold<arith::AndIOp>(absImagIsInf, realIsNan);
 
-      Value resultIsZero = arith::OrIOp::create(b, inIsNanInf, realIsInf);
+      Value resultIsZero = b.createOrFold<arith::OrIOp>(inIsNanInf, realIsInf);
 
       resultReal =
           arith::SelectOp::create(b, resultIsZero, realSignedZero, resultReal);

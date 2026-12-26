@@ -25,6 +25,7 @@
 #include "llvm/IR/GlobalValue.h"
 #include "llvm/IR/ProfileSummary.h"
 #include "llvm/ProfileData/InstrProfData.inc"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/BalancedPartitioning.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
@@ -358,8 +359,15 @@ LLVM_ABI bool needsComdatForCounter(const GlobalObject &GV, const Module &M);
 /// sub-strings. The substrings are separated by `\01` (returned by
 /// InstrProf.h:getInstrProfNameSeparator). This method decodes the string and
 /// calls `NameCallback` for each substring.
+///
+/// By default the substrings passed to `NameCallback` are only valid during
+/// the callback (decompressed data lives in a temporary buffer). If
+/// \p StringStorage is provided, the decoded data is allocated from it instead,
+/// so the substrings remain valid for as long as the allocator does and
+/// callers can keep them without making their own copies.
 LLVM_ABI Error readAndDecodeStrings(
-    StringRef NameStrings, std::function<Error(StringRef)> NameCallback);
+    StringRef NameStrings, std::function<Error(StringRef)> NameCallback,
+    BumpPtrAllocator *StringStorage = nullptr);
 
 /// An enum describing the attributes of an instrumented profile.
 enum class InstrProfKind {

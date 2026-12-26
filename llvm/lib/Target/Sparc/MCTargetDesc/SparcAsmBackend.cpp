@@ -22,6 +22,23 @@
 
 using namespace llvm;
 
+/// Return the number of bits in the word displacement of a branch fixup, or 0
+/// for any other fixup.
+static unsigned getBranchDispBits(unsigned Kind) {
+  switch (Kind) {
+  case ELF::R_SPARC_WDISP10:
+    return 10;
+  case ELF::R_SPARC_WDISP16:
+    return 16;
+  case ELF::R_SPARC_WDISP19:
+    return 19;
+  case ELF::R_SPARC_WDISP22:
+    return 22;
+  default:
+    return 0;
+  }
+}
+
 static unsigned adjustFixupValue(unsigned Kind, uint64_t Value) {
   switch (Kind) {
   default:
@@ -52,9 +69,6 @@ static unsigned adjustFixupValue(unsigned Kind, uint64_t Value) {
   }
 
   case ELF::R_SPARC_WDISP10: {
-    // FIXME this really should be an error reporting check.
-    assert((Value & 0x3) == 0);
-
     // 7.17 Compare and Branch
     // Inst{20-19} = d10hi;
     // Inst{12-5}  = d10lo;
@@ -78,6 +92,7 @@ static unsigned adjustFixupValue(unsigned Kind, uint64_t Value) {
     return Value & 0x3fffff;
 
   case Sparc::fixup_sparc_13:
+  case ELF::R_SPARC_OLO10:
     return Value & 0x1fff;
 
   case ELF::R_SPARC_11:
@@ -87,7 +102,10 @@ static unsigned adjustFixupValue(unsigned Kind, uint64_t Value) {
     return Value & 0x3ff;
 
   case ELF::R_SPARC_7:
-    return Value & 0x7f;
+    // A trap number resolved here fills the whole 8-bit field (see trapnum
+    // in SparcInstrInfo.td). An R_SPARC_7 relocation covers only bits 6:0,
+    // so a trap number left to the linker must be in the range [0, 127].
+    return Value & 0xff;
 
   case ELF::R_SPARC_5:
     return Value & 0x1f;
@@ -270,6 +288,7 @@ MCFixupKindInfo SparcAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     Info = {"", 10, 22, 0};
     break;
   case ELF::R_SPARC_LOX10:
+  case ELF::R_SPARC_OLO10:
     Info = {"", 19, 13, 0};
     break;
   }
@@ -302,6 +321,39 @@ void SparcAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
     return;
   default:
     break;
+  }
+
+  // A trap number known only now, such as a label difference, is range
+  // checked like a constant one.
+  if (Fixup.getKind() == ELF::R_SPARC_7 && !isUInt<8>(Value)) {
+    getContext().reportError(Fixup.getLoc(),
+                             "trap number must be in the range [0, 255]");
+    return;
+  }
+
+  // R_SPARC_OLO10 is the low 10 bits of the value plus the secondary addend,
+  // which must fit the 13-bit immediate field.
+  if (Fixup.getKind() == ELF::R_SPARC_OLO10) {
+    Value = (Value & 0x3ff) + Sparc::getOLO10Addend(Fixup.getValue());
+    if (!isInt<13>(int64_t(Value))) {
+      getContext().reportError(Fixup.getLoc(), "fixup value out of range");
+      return;
+    }
+  }
+
+  // A branch displacement resolved here leaves no relocation for the linker
+  // to check, so reject one that does not fit instead of truncating it.
+  if (unsigned Bits = getBranchDispBits(Fixup.getKind())) {
+    int64_t Disp = Value;
+    if (Disp % 4 != 0) {
+      getContext().reportError(Fixup.getLoc(),
+                               "branch target is not 4-byte aligned");
+      return;
+    }
+    if (!isIntN(Bits, Disp / 4)) {
+      getContext().reportError(Fixup.getLoc(), "branch target out of range");
+      return;
+    }
   }
 
   Value = adjustFixupValue(Fixup.getKind(), Value);

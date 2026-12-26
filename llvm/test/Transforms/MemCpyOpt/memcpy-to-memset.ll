@@ -27,6 +27,16 @@ define void @test_i32x3() nounwind {
   ret void
 }
 
+; Do not convert to memset when the memcpy may only read memory.
+define void @test_i32x3_memory_read(ptr %dst, i64 %len) {
+; CHECK-LABEL: @test_i32x3_memory_read(
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST:%.*]], ptr @i32x3, i64 [[LEN:%.*]], i1 false) #[[ATTR_READ:[0-9]+]]
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr @i32x3, i64 %len, i1 false) memory(read)
+  ret void
+}
+
 @i32x3_undef = internal constant [3 x i32] [i32 -1, i32 undef, i32 -1], align 4
 define void @test_i32x3_undef() nounwind {
 ; CHECK-LABEL: @test_i32x3_undef(

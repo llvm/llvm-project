@@ -49,6 +49,12 @@ class PdbIndex {
   /// The underlying PDB file.
   llvm::pdb::PDBFile *m_file = nullptr;
 
+  /// (record kind, name) -> definition, for Scoped records without a unique
+  /// name. Built on first use by FindFullDeclForForwardRef.
+  std::optional<
+      std::map<std::pair<uint16_t, std::string>, llvm::codeview::TypeIndex>>
+      m_scoped_definitions;
+
   /// The DBI stream.  This contains general high level information about the
   /// features present in the PDB file, compile units (such as the information
   /// necessary to locate full symbol information for each compile unit),
@@ -120,6 +126,12 @@ public:
 
   llvm::pdb::DbiStream &dbi() { return *m_dbi; }
   const llvm::pdb::DbiStream &dbi() const { return *m_dbi; }
+
+  /// Find the definition of the forward reference tag record \p ti, whose
+  /// record is \p cvt, like TpiStream::findFullDeclForForwardRef.
+  llvm::codeview::TypeIndex
+  FindFullDeclForForwardRef(llvm::codeview::TypeIndex ti,
+                            const llvm::codeview::CVType &cvt);
 
   llvm::pdb::TpiStream &tpi() { return *m_tpi; }
   const llvm::pdb::TpiStream &tpi() const { return *m_tpi; }

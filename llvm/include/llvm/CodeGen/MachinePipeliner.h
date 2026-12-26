@@ -305,8 +305,6 @@ class LLVM_ABI SwingSchedulerDAG : public ScheduleDAGInstrs {
   SetVector<SUnit *> NodeOrder;
 
   using NodeSetType = SmallVector<NodeSet, 8>;
-  using ValueMapTy = DenseMap<unsigned, unsigned>;
-  using MBBVectorTy = SmallVectorImpl<MachineBasicBlock *>;
   using InstrMapTy = DenseMap<MachineInstr *, MachineInstr *>;
 
   /// Instructions to change when emitting the final schedule.

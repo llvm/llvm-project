@@ -295,10 +295,10 @@ void MtUnsafeCheck::storeOptions(ClangTidyOptions::OptionMap &Opts) {
 }
 
 void MtUnsafeCheck::registerMatchers(MatchFinder *Finder) {
-  Finder->addMatcher(
-      callExpr(callee(functionDecl(hasAnyMtUnsafeNames(FuncSet))))
-          .bind("mt-unsafe"),
-      this);
+  Finder->addMatcher(callExpr(callee(functionDecl(hasAnyMtUnsafeNames(FuncSet),
+                                                  hasExternalFormalLinkage())))
+                         .bind("mt-unsafe"),
+                     this);
 }
 
 void MtUnsafeCheck::check(const MatchFinder::MatchResult &Result) {

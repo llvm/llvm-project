@@ -863,6 +863,51 @@ TEST_F(PatternMatchTest, CheckedInt) {
   DoVecCheck({std::nullopt, std::nullopt, std::nullopt});
 }
 
+TEST_F(PatternMatchTest, ShiftAmt) {
+  Type *I8 = IRB.getInt8Ty();
+  Type *I128 = IRB.getInt128Ty();
+  auto *VecTy = FixedVectorType::get(I8, 2);
+
+  auto CheckMatch = [](Value *V, uint64_t Expected) {
+    uint64_t Amt = ~Expected;
+    EXPECT_TRUE(match(V, m_ShiftAmt(Amt)));
+    EXPECT_EQ(Amt, Expected);
+  };
+  auto CheckNoMatch = [](Value *V) {
+    // The output must not be modified if the match fails.
+    uint64_t Amt = 42;
+    EXPECT_FALSE(match(V, m_ShiftAmt(Amt)));
+    EXPECT_EQ(Amt, 42u);
+  };
+
+  CheckMatch(ConstantInt::get(I8, 0), 0);
+  CheckMatch(ConstantInt::get(I8, 7), 7);
+  CheckNoMatch(ConstantInt::get(I8, 8));
+  CheckNoMatch(ConstantInt::get(I8, 255));
+
+  // i1 only has a single valid shift amount.
+  CheckMatch(IRB.getFalse(), 0);
+  CheckNoMatch(IRB.getTrue());
+
+  CheckMatch(ConstantInt::get(I128, 127), 127);
+  CheckNoMatch(ConstantInt::get(I128, 128));
+  // Does not fit in uint64_t.
+  CheckNoMatch(ConstantInt::get(I128, APInt::getOneBitSet(128, 64)));
+
+  // Splat vectors.
+  CheckMatch(ConstantInt::get(VecTy, 7), 7);
+  CheckNoMatch(ConstantInt::get(VecTy, 8));
+  CheckMatch(ConstantInt::get(ScalableVectorType::get(I8, 2), 7), 7);
+
+  // Non-splat vectors and splats with poison.
+  Constant *One = ConstantInt::get(I8, 1);
+  CheckNoMatch(ConstantVector::get({One, ConstantInt::get(I8, 2)}));
+  CheckNoMatch(ConstantVector::get({One, PoisonValue::get(I8)}));
+
+  // Non-constants.
+  CheckNoMatch(IRB.CreateLoad(I8, IRB.CreateAlloca(I8)));
+}
+
 TEST_F(PatternMatchTest, Power2) {
   Value *C128 = IRB.getInt32(128);
   Value *CNeg128 = ConstantExpr::getNeg(cast<Constant>(C128));
@@ -1572,6 +1617,22 @@ TEST_F(PatternMatchTest, BitOps) {
       match(BE, m_BitExtract(m_BitInsert(m_Value(), m_Value(), m_Value()),
                              m_SpecificInt(8))));
   EXPECT_FALSE(match(BI, m_BitExtract(m_Value(), m_Value())));
+}
+
+TEST_F(PatternMatchTest, NullPtr) {
+  Type *PtrTy = IRB.getPtrTy();
+  Type *VecPtrTy = FixedVectorType::get(PtrTy, 2);
+
+  EXPECT_TRUE(match(ConstantPointerNull::get(PtrTy), m_NullPtr()));
+  EXPECT_TRUE(match(ConstantPointerNull::get(VecPtrTy), m_NullPtr()));
+  EXPECT_TRUE(match(Constant::getNullValue(VecPtrTy), m_NullPtr()));
+
+  // Integer and floating-point zero, and pointers that are not null.
+  EXPECT_FALSE(match(IRB.getInt64(0), m_NullPtr()));
+  EXPECT_FALSE(match(ConstantFP::getZero(IRB.getDoubleTy()), m_NullPtr()));
+  EXPECT_FALSE(match(PoisonValue::get(PtrTy), m_NullPtr()));
+  EXPECT_FALSE(
+      match(ConstantExpr::getIntToPtr(IRB.getInt64(1), PtrTy), m_NullPtr()));
 }
 
 TEST_F(PatternMatchTest, UndefPoisonMix) {
@@ -2757,8 +2818,7 @@ TEST_F(PatternMatchTest, PtrAdd) {
   Constant *Null = Constant::getNullValue(PtrTy);
   Constant *Offset = ConstantInt::get(IdxTy, 42);
   Value *PtrAdd = IRB.CreatePtrAdd(Null, Offset);
-  IRB.disableGEPCanonicalization();
-  Value *OtherGEP = IRB.CreateGEP(IdxTy, Null, Offset);
+  Value *OtherGEP = IRB.CreateScaledPtrAdd(Null, 8, Offset);
   Value *PtrAddConst = ConstantExpr::getPtrAdd(Null, Offset);
 
   Value *A, *B;

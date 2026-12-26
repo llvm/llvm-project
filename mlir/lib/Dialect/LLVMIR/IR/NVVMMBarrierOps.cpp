@@ -202,11 +202,78 @@ LogicalResult MBarrierCompleteTxOp::verify() {
                                     /*retVal=*/Value{}, getMulticastMask());
 }
 
+static LogicalResult verifyMBarrierWaitResults(Operation *op,
+                                               NVVM::MBarrierPhase phase,
+                                               Type resType,
+                                               Type stateOrPhaseType) {
+  if (phase == NVVM::MBarrierPhase::CONDITIONAL &&
+      !stateOrPhaseType.isSignlessInteger(32))
+    return op->emitError(
+        "conditional-phase waits require an i32 phase parity operand");
+
+  auto structType = dyn_cast<LLVM::LLVMStructType>(resType);
+  if (!structType)
+    return success();
+  if (phase != NVVM::MBarrierPhase::PRIMARY)
+    return op->emitError("only primary-phase waits may return a struct");
+
+  if (!structType.isIdentified() && !structType.isPacked()) {
+    ArrayRef<Type> body = structType.getBody();
+    if (body.size() == 2 && body[0].isSignlessInteger(1) &&
+        body[1].isSignlessInteger(1))
+      return success();
+    if (body.size() == 3 && body[0].isSignlessInteger(1) &&
+        body[1].isSignlessInteger(1) && body[2].isSignlessInteger(32))
+      return success();
+  }
+  return op->emitOpError(
+      "primary-phase struct result must be !llvm.struct<(i1, i1)> or "
+      "!llvm.struct<(i1, i1, i32)>");
+}
+
+LogicalResult MBarrierTestWaitOp::inferReturnTypes(
+    MLIRContext *context, std::optional<Location>, Adaptor,
+    SmallVectorImpl<Type> &inferredReturnTypes) {
+  inferredReturnTypes.push_back(IntegerType::get(context, 1));
+  return success();
+}
+
+bool MBarrierTestWaitOp::isCompatibleReturnTypes(TypeRange inferred,
+                                                 TypeRange actual) {
+  if (inferred.size() != 1 || actual.size() != 1)
+    return false;
+  return inferred == actual || (inferred.front().isSignlessInteger(1) &&
+                                isa<LLVM::LLVMStructType>(actual.front()));
+}
+
 LogicalResult MBarrierTestWaitOp::verify() {
+  if (failed(verifyMBarrierWaitResults(getOperation(), getMbarrierPhase(),
+                                       getRes().getType(),
+                                       getStateOrPhase().getType())))
+    return failure();
   return verifyMBarrierArriveLikeOp(getOperation(), getAddr(), getScope());
 }
 
+LogicalResult MBarrierTryWaitOp::inferReturnTypes(
+    MLIRContext *context, std::optional<Location>, Adaptor,
+    SmallVectorImpl<Type> &inferredReturnTypes) {
+  inferredReturnTypes.push_back(IntegerType::get(context, 1));
+  return success();
+}
+
+bool MBarrierTryWaitOp::isCompatibleReturnTypes(TypeRange inferred,
+                                                TypeRange actual) {
+  if (inferred.size() != 1 || actual.size() != 1)
+    return false;
+  return inferred == actual || (inferred.front().isSignlessInteger(1) &&
+                                isa<LLVM::LLVMStructType>(actual.front()));
+}
+
 LogicalResult MBarrierTryWaitOp::verify() {
+  if (failed(verifyMBarrierWaitResults(getOperation(), getMbarrierPhase(),
+                                       getRes().getType(),
+                                       getStateOrPhase().getType())))
+    return failure();
   return verifyMBarrierArriveLikeOp(getOperation(), getAddr(), getScope());
 }
 
@@ -595,8 +662,41 @@ mlir::NVVM::IDArgPair MBarrierTestWaitOp::getIntrinsicIDAndArgs(
       llvm::Intrinsic::nvvm_mbarrier_test_wait_parity_relaxed_scope_cta_space_cta,
       llvm::Intrinsic::nvvm_mbarrier_test_wait_relaxed_scope_cluster_space_cta,
       llvm::Intrinsic::nvvm_mbarrier_test_wait_parity_relaxed_scope_cluster_space_cta};
+  static constexpr llvm::Intrinsic::ID primaryIDs[] = {
+      llvm::Intrinsic::nvvm_mbarrier_test_wait_primary_scope_cta_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_test_wait_parity_primary_scope_cta_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_test_wait_primary_scope_cluster_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_test_wait_parity_primary_scope_cluster_space_cta};
+  static constexpr llvm::Intrinsic::ID primaryRelaxedIDs[] = {
+      llvm::Intrinsic::nvvm_mbarrier_test_wait_primary_relaxed_scope_cta_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_test_wait_parity_primary_relaxed_scope_cta_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_test_wait_primary_relaxed_scope_cluster_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_test_wait_parity_primary_relaxed_scope_cluster_space_cta};
+  static constexpr llvm::Intrinsic::ID conditionalIDs[] = {
+      notIntrinsic,
+      llvm::Intrinsic::nvvm_mbarrier_test_wait_parity_conditional_scope_cta_space_cta,
+      notIntrinsic,
+      llvm::Intrinsic::nvvm_mbarrier_test_wait_parity_conditional_scope_cluster_space_cta};
+  static constexpr llvm::Intrinsic::ID conditionalRelaxedIDs[] = {
+      notIntrinsic,
+      llvm::Intrinsic::nvvm_mbarrier_test_wait_parity_conditional_relaxed_scope_cta_space_cta,
+      notIntrinsic,
+      llvm::Intrinsic::nvvm_mbarrier_test_wait_parity_conditional_relaxed_scope_cluster_space_cta};
   // clang-format on
-  auto id = thisOp.getRelaxed() ? relaxedIDs[index] : IDs[index];
+  llvm::Intrinsic::ID id = notIntrinsic;
+  switch (thisOp.getMbarrierPhase()) {
+  case NVVM::MBarrierPhase::NONE:
+    id = thisOp.getRelaxed() ? relaxedIDs[index] : IDs[index];
+    break;
+  case NVVM::MBarrierPhase::PRIMARY:
+    id = thisOp.getRelaxed() ? primaryRelaxedIDs[index] : primaryIDs[index];
+    break;
+  case NVVM::MBarrierPhase::CONDITIONAL:
+    id = thisOp.getRelaxed() ? conditionalRelaxedIDs[index]
+                             : conditionalIDs[index];
+    break;
+  }
+  assert(id != notIntrinsic && "invalid mbarrier test.wait intrinsic");
 
   // Tidy-up the Intrinsic Args
   llvm::Value *mbar = mt.lookupValue(thisOp.getAddr());
@@ -639,8 +739,57 @@ mlir::NVVM::IDArgPair MBarrierTryWaitOp::getIntrinsicIDAndArgs(
       llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_tl_relaxed_scope_cta_space_cta,
       llvm::Intrinsic::nvvm_mbarrier_try_wait_tl_relaxed_scope_cluster_space_cta,
       llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_tl_relaxed_scope_cluster_space_cta};
+  static constexpr llvm::Intrinsic::ID primaryIDs[] = {
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_primary_scope_cta_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_primary_scope_cta_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_primary_scope_cluster_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_primary_scope_cluster_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_tl_primary_scope_cta_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_tl_primary_scope_cta_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_tl_primary_scope_cluster_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_tl_primary_scope_cluster_space_cta};
+  static constexpr llvm::Intrinsic::ID primaryRelaxedIDs[] = {
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_primary_relaxed_scope_cta_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_primary_relaxed_scope_cta_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_primary_relaxed_scope_cluster_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_primary_relaxed_scope_cluster_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_tl_primary_relaxed_scope_cta_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_tl_primary_relaxed_scope_cta_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_tl_primary_relaxed_scope_cluster_space_cta,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_tl_primary_relaxed_scope_cluster_space_cta};
+  static constexpr llvm::Intrinsic::ID conditionalIDs[] = {
+      notIntrinsic,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_conditional_scope_cta_space_cta,
+      notIntrinsic,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_conditional_scope_cluster_space_cta,
+      notIntrinsic,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_tl_conditional_scope_cta_space_cta,
+      notIntrinsic,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_tl_conditional_scope_cluster_space_cta};
+  static constexpr llvm::Intrinsic::ID conditionalRelaxedIDs[] = {
+      notIntrinsic,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_conditional_relaxed_scope_cta_space_cta,
+      notIntrinsic,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_conditional_relaxed_scope_cluster_space_cta,
+      notIntrinsic,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_tl_conditional_relaxed_scope_cta_space_cta,
+      notIntrinsic,
+      llvm::Intrinsic::nvvm_mbarrier_try_wait_parity_tl_conditional_relaxed_scope_cluster_space_cta};
   // clang-format on
-  auto id = thisOp.getRelaxed() ? relaxedIDs[index] : IDs[index];
+  llvm::Intrinsic::ID id = notIntrinsic;
+  switch (thisOp.getMbarrierPhase()) {
+  case NVVM::MBarrierPhase::NONE:
+    id = thisOp.getRelaxed() ? relaxedIDs[index] : IDs[index];
+    break;
+  case NVVM::MBarrierPhase::PRIMARY:
+    id = thisOp.getRelaxed() ? primaryRelaxedIDs[index] : primaryIDs[index];
+    break;
+  case NVVM::MBarrierPhase::CONDITIONAL:
+    id = thisOp.getRelaxed() ? conditionalRelaxedIDs[index]
+                             : conditionalIDs[index];
+    break;
+  }
+  assert(id != notIntrinsic && "invalid mbarrier try_wait intrinsic");
 
   // Tidy-up the mbarrier pointer
   llvm::Value *mbar = mt.lookupValue(thisOp.getAddr());

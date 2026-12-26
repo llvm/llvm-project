@@ -40,16 +40,13 @@
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/InterleavedRange.h"
 #include "llvm/Support/LogicalResult.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 
-namespace mlir {
-namespace xegpu {
 #define GEN_PASS_DEF_XEGPUPROPAGATELAYOUT
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
-} // namespace xegpu
-} // namespace mlir
 
 #define DEBUG_TYPE "xegpu-propagate-layout"
 #define DBGS() (llvm::dbgs() << "[" DEBUG_TYPE "]: ")
@@ -258,6 +255,9 @@ private:
 
   bool hasParamsOfLayoutKind(xegpu::DistributeLayoutAttr anchorLayout);
 
+  // Whether subgroup propagation has to fit inst_data the user specified.
+  bool hasUserInstData(xegpu::DistributeLayoutAttr anchorLayout);
+
   // Number of subgroups for `op`. Missing count is fatal in subgroup mode.
   FailureOr<int64_t> getNumSgOrFail(Operation *op, int sgSize,
                                     xegpu::DistributeLayoutAttr consumerLayout);
@@ -369,6 +369,12 @@ bool LayoutPropagation::hasParamsOfLayoutKind(
   return false;
 }
 
+bool LayoutPropagation::hasUserInstData(
+    xegpu::DistributeLayoutAttr anchorLayout) {
+  return layoutKind == xegpu::LayoutKind::Subgroup && anchorLayout &&
+         !anchorLayout.getEffectiveInstDataAsInt().empty();
+}
+
 FailureOr<int64_t>
 LayoutPropagation::getNumSgOrFail(Operation *op, int sgSize,
                                   xegpu::DistributeLayoutAttr consumerLayout) {
@@ -394,13 +400,47 @@ LayoutPropagation::getNumSgOrFail(Operation *op, int sgSize,
   return int64_t{0};
 }
 
+/// Explains why the inst_data of `anchorLayout` cannot be kept: on the subgroup
+/// layout of `consumerLayout` if present, else on any even split of the data
+/// across `numSg` subgroups.
+static std::string
+describeInstDataMismatch(xegpu::DistributeLayoutAttr anchorLayout,
+                         xegpu::DistributeLayoutAttr consumerLayout,
+                         int64_t numSg) {
+  std::string message;
+  llvm::raw_string_ostream os(message);
+  SmallVector<int64_t> instData = anchorLayout.getEffectiveInstDataAsInt();
+  if (!consumerLayout) {
+    os << "The specified inst_data [" << llvm::interleaved(instData)
+       << "] does not fit any even split of the data across " << numSg
+       << " subgroups.";
+    return message;
+  }
+  SmallVector<int64_t> sgData = consumerLayout.getEffectiveSgDataAsInt();
+  if (sgData.size() != instData.size() ||
+      llvm::any_of(llvm::zip_equal(sgData, instData), [](auto sizes) {
+        auto [sgSize, instSize] = sizes;
+        return sgSize % instSize != 0;
+      })) {
+    os << "The specified inst_data [" << llvm::interleaved(instData)
+       << "] does not evenly divide the consumer's sg_data ["
+       << llvm::interleaved(sgData) << "].";
+    return message;
+  }
+  os << "The load_nd order ["
+     << llvm::interleaved(anchorLayout.getEffectiveOrderAsInt())
+     << "] differs from the consumer's order ["
+     << llvm::interleaved(consumerLayout.getEffectiveOrderAsInt()) << "].";
+  return message;
+}
+
 void LayoutPropagation::visitPrefetchNdOp(xegpu::PrefetchNdOp prefetch,
                                           LayoutsMutRef operands,
                                           LayoutsRef results,
                                           AnchorLayouts &anchorLayouts) {
 
   xegpu::DistributeLayoutAttr prefetchLayout;
-  const auto *uArch = xegpu::uArch::getUArch(getChipStr(prefetch).value_or(""));
+  const auto *uArch = xegpu::getUArch(prefetch);
   if (!uArch)
     return;
   xegpu::DistributeLayoutAttr anchorLayout = prefetch.getLayoutAttr();
@@ -408,7 +448,7 @@ void LayoutPropagation::visitPrefetchNdOp(xegpu::PrefetchNdOp prefetch,
     prefetchLayout = anchorLayout;
     if (layoutKind == xegpu::LayoutKind::InstData) {
       const auto *uArchInstruction =
-          dyn_cast<xegpu::uArch::Subgroup2DBlockPrefetchInstruction>(
+          dyn_cast_or_null<xegpu::uArch::Subgroup2DBlockPrefetchInstruction>(
               uArch->getInstruction(
                   xegpu::uArch::InstructionKind::Subgroup2DBlockPrefetch));
       if (!uArchInstruction)
@@ -433,10 +473,15 @@ void LayoutPropagation::visitPrefetchNdOp(xegpu::PrefetchNdOp prefetch,
       return;
 
     auto layoutAttr = xegpu::setupPrefetchNdAnchorLayout(
-        layoutKind, tdescTy, numSgOrErr.value_or(0), uArch);
+        layoutKind, tdescTy, numSgOrErr.value_or(0), uArch, anchorLayout);
     if (!layoutAttr) {
-      markWarning(prefetch,
-                  "Failed to determine required layout for prefetch_nd.");
+      if (hasUserInstData(anchorLayout))
+        markFailure(prefetch,
+                    describeInstDataMismatch(
+                        anchorLayout, /*consumerLayout=*/nullptr, *numSgOrErr));
+      else
+        markWarning(prefetch,
+                    "Failed to determine required layout for prefetch_nd.");
       return;
     }
     prefetchLayout = layoutAttr;
@@ -462,8 +507,7 @@ void LayoutPropagation::visitVectorMultiReductionOp(
   VectorType sourceTy = reduction.getSourceVectorType();
   SmallVector<int64_t> reductionDims(reduction.getReductionDims());
 
-  const auto *uArch =
-      xegpu::uArch::getUArch(xegpu::getChipStr(reduction).value_or(""));
+  const auto *uArch = xegpu::getUArch(reduction);
   if (!uArch)
     return;
 
@@ -493,8 +537,7 @@ void LayoutPropagation::visitVectorReductionOp(vector::ReductionOp reduction,
                                                LayoutsMutRef results) {
 
   VectorType sourceTy = reduction.getSourceVectorType();
-  const auto *uArch =
-      xegpu::uArch::getUArch(xegpu::getChipStr(reduction).value_or(""));
+  const auto *uArch = xegpu::getUArch(reduction);
   if (!uArch)
     return;
 
@@ -532,6 +575,23 @@ void LayoutPropagation::visitVectorBroadCastOp(vector::BroadcastOp broadcast,
   operands[0] = srcLayoutAttr;
 }
 
+/// Returns `layout` without an explicit order, so that it walks dims from the
+/// innermost.
+static xegpu::DistributeLayoutAttr
+withDefaultOrder(xegpu::DistributeLayoutAttr layout) {
+  if (auto slice = dyn_cast<xegpu::SliceAttr>(layout))
+    return xegpu::SliceAttr::get(slice.getContext(),
+                                 withDefaultOrder(slice.getParent()),
+                                 slice.getDims());
+  auto plain = cast<xegpu::LayoutAttr>(layout);
+  if (!plain.getOrder())
+    return layout;
+  return xegpu::LayoutAttr::get(plain.getContext(), plain.getSgLayout(),
+                                plain.getSgData(), plain.getInstData(),
+                                plain.getLaneLayout(), plain.getLaneData(),
+                                /*order=*/nullptr);
+}
+
 void LayoutPropagation::visitShapeCastOp(vector::ShapeCastOp shapeCast,
                                          LayoutsMutRef operands,
                                          LayoutsMutRef results) {
@@ -542,31 +602,47 @@ void LayoutPropagation::visitShapeCastOp(vector::ShapeCastOp shapeCast,
   ArrayRef<int64_t> resShape = shapeCast.getResultVectorType().getShape();
   ArrayRef<int64_t> srcShape = shapeCast.getSourceVectorType().getShape();
 
-  auto requiredResLayoutAttr = xegpu::setupShapeCastResultLayout(
-      layoutKind, shapeCast.getSourceVectorType(),
-      shapeCast.getResultVectorType(), resultLayoutAttr);
-  // The consumer layout cannot be expressed on the source: no lane_data makes
-  // each lane's data a contiguous run of the collapsed source dim. shape_cast
-  // is not an anchor op, so warn and leave the value un-laid-out instead of
-  // propagating a layout that would move data between lanes.
-  if (!requiredResLayoutAttr) {
-    markWarning(shapeCast, "Failed to infer source layout for shape_cast; the "
-                           "result layout required by its consumers cannot be "
-                           "collapsed onto the source shape.");
-    return;
-  }
-  results[0] = requiredResLayoutAttr;
-
-  xegpu::DistributeLayoutAttr srcLayoutAttr = xegpu::inferShapeCastSourceLayout(
-      requiredResLayoutAttr, resShape, srcShape);
-  // shape_cast is not an anchor op: another consumer of the source value may
-  // still supply a valid layout, so warn instead of stopping the propagation.
+  // Derives the result layout for `consumerLayout` and the source layout it
+  // implies. Either is null on failure.
+  auto deriveLayouts = [&](xegpu::DistributeLayoutAttr consumerLayout)
+      -> std::pair<xegpu::DistributeLayoutAttr, xegpu::DistributeLayoutAttr> {
+    auto resLayout = xegpu::setupShapeCastResultLayout(
+        layoutKind, shapeCast.getSourceVectorType(),
+        shapeCast.getResultVectorType(), consumerLayout);
+    if (!resLayout)
+      return {nullptr, nullptr};
+    return {resLayout,
+            xegpu::inferShapeCastSourceLayout(resLayout, resShape, srcShape)};
+  };
+  auto [requiredResLayoutAttr, srcLayoutAttr] = deriveLayouts(resultLayoutAttr);
+  // The consumer's order can keep a split group from collapsing onto the
+  // source. Retry with the default order, which walks the group from the
+  // innermost like the row-major source dim; conflict resolution then
+  // converts the result to the consumer's layout.
   if (!srcLayoutAttr) {
-    markWarning(shapeCast, "Failed to infer source layout for shape_cast; "
-                           "unsupported shape-cast pattern.");
+    xegpu::DistributeLayoutAttr defaultOrderLayout =
+        withDefaultOrder(resultLayoutAttr);
+    if (defaultOrderLayout != resultLayoutAttr)
+      std::tie(requiredResLayoutAttr, srcLayoutAttr) =
+          deriveLayouts(defaultOrderLayout);
+  }
+  // shape_cast is not an anchor op: another consumer of the source value may
+  // still supply a valid layout, so warn and leave the value un-laid-out
+  // instead of stopping the propagation.
+  if (!srcLayoutAttr) {
+    if (!requiredResLayoutAttr)
+      // Even with the default order, the consumer layout's data, subgroups or
+      // lanes do not tile the collapsed source dim contiguously.
+      markWarning(shapeCast, "Failed to infer source layout for shape_cast; "
+                             "the result layout required by its consumers "
+                             "cannot be collapsed onto the source shape.");
+    else
+      markWarning(shapeCast, "Failed to infer source layout for shape_cast; "
+                             "unsupported shape-cast pattern.");
     return;
   }
 
+  results[0] = requiredResLayoutAttr;
   operands[0] = srcLayoutAttr;
 }
 
@@ -578,7 +654,7 @@ void LayoutPropagation::visitDpasOp(xegpu::DpasOp dpas, LayoutsMutRef operands,
   xegpu::DistributeLayoutAttr dpasBLayout;
   xegpu::DistributeLayoutAttr dpasCDLayout;
 
-  const auto *uArch = xegpu::uArch::getUArch(getChipStr(dpas).value_or(""));
+  const auto *uArch = xegpu::getUArch(dpas);
   if (!uArch)
     return;
   VectorType aTy = dpas.getLhsType();
@@ -589,10 +665,30 @@ void LayoutPropagation::visitDpasOp(xegpu::DpasOp dpas, LayoutsMutRef operands,
   if (hasParamsOfLayoutKind(anchorLayoutCD)) {
     xegpu::DistributeLayoutAttr anchorLayoutA = dpas.getLayoutAAttr();
     xegpu::DistributeLayoutAttr anchorLayoutB = dpas.getLayoutBAttr();
-    assert(hasParamsOfLayoutKind(anchorLayoutA) &&
-           "Expected anchor layout for DPAS A operand.");
-    assert(hasParamsOfLayoutKind(anchorLayoutB) &&
-           "Expected anchor layout for DPAS B operand.");
+    // Only layout_cd is specified: derive the A and B layouts from it.
+    if (!anchorLayoutA && !anchorLayoutB) {
+      auto inferred = xegpu::inferDpasABLayoutsFromCD(
+          layoutKind, anchorLayoutCD, aTy, bTy, cdTy, uArch);
+      if (!inferred) {
+        markFailure(dpas, "Failed to derive DPAS A and B layouts from the "
+                          "specified C/D layout.");
+        return;
+      }
+      std::tie(anchorLayoutA, anchorLayoutB) = *inferred;
+      anchorLayouts.emplace_back(dpas.getLayoutAAttrName(), anchorLayoutA);
+      anchorLayouts.emplace_back(dpas.getLayoutBAttrName(), anchorLayoutB);
+    }
+    if (!hasParamsOfLayoutKind(anchorLayoutA) ||
+        !hasParamsOfLayoutKind(anchorLayoutB)) {
+      StringRef fields = layoutKind == xegpu::LayoutKind::Subgroup
+                             ? "sg_layout / sg_data"
+                         : layoutKind == xegpu::LayoutKind::InstData
+                             ? "inst_data"
+                             : "lane_layout / lane_data";
+      markFailure(dpas, "Expected both DPAS A and B layouts to have " + fields +
+                            ", or neither to be given.");
+      return;
+    }
     dpasALayout = anchorLayoutA;
     dpasBLayout = anchorLayoutB;
     dpasCDLayout = anchorLayoutCD;
@@ -668,7 +764,7 @@ void LayoutPropagation::visitDpasMxOp(xegpu::DpasMxOp dpasMx,
   xegpu::DistributeLayoutAttr anchorLayoutB = dpasMx.getLayoutBAttr();
   xegpu::DistributeLayoutAttr anchorLayoutCD = dpasMx.getLayoutCdAttr();
 
-  const auto *uArch = xegpu::uArch::getUArch(getChipStr(dpasMx).value_or(""));
+  const auto *uArch = xegpu::getUArch(dpasMx);
   if (!uArch)
     return;
 
@@ -808,7 +904,7 @@ void LayoutPropagation::visitStoreNdOp(xegpu::StoreNdOp store,
                                        LayoutsRef results,
                                        AnchorLayouts &anchorLayouts) {
   xegpu::DistributeLayoutAttr storeLayout;
-  const auto *uArch = xegpu::uArch::getUArch(getChipStr(store).value_or(""));
+  const auto *uArch = xegpu::getUArch(store);
   if (!uArch)
     return;
   xegpu::DistributeLayoutAttr anchorLayout = store.getLayoutAttr();
@@ -817,7 +913,7 @@ void LayoutPropagation::visitStoreNdOp(xegpu::StoreNdOp store,
     if (layoutKind == xegpu::LayoutKind::InstData) {
 
       const auto *uArchInstruction =
-          dyn_cast<xegpu::uArch::Subgroup2DBlockStoreInstruction>(
+          dyn_cast_or_null<xegpu::uArch::Subgroup2DBlockStoreInstruction>(
               uArch->getInstruction(
                   xegpu::uArch::InstructionKind::Subgroup2DBlockStore));
       if (!uArchInstruction)
@@ -840,9 +936,15 @@ void LayoutPropagation::visitStoreNdOp(xegpu::StoreNdOp store,
       return;
 
     auto layoutAttr = xegpu::setupStoreNdAnchorLayout(
-        layoutKind, store.getValueType(), numSgOrErr.value_or(0), uArch);
+        layoutKind, store.getValueType(), numSgOrErr.value_or(0), uArch,
+        anchorLayout);
     if (!layoutAttr) {
-      markFailure(store, "Failed to determine required layout for store_nd.");
+      if (hasUserInstData(anchorLayout))
+        markFailure(store, describeInstDataMismatch(anchorLayout,
+                                                    /*consumerLayout=*/nullptr,
+                                                    *numSgOrErr));
+      else
+        markFailure(store, "Failed to determine required layout for store_nd.");
       return;
     }
     storeLayout = layoutAttr;
@@ -862,7 +964,7 @@ void LayoutPropagation::visitLoadNdOp(xegpu::LoadNdOp load,
                                       AnchorLayouts &anchorLayouts) {
   xegpu::DistributeLayoutAttr loadLayout;
 
-  const auto *uArch = xegpu::uArch::getUArch(getChipStr(load).value_or(""));
+  const auto *uArch = xegpu::getUArch(load);
   if (!uArch)
     return;
   xegpu::DistributeLayoutAttr consumerLayoutAttr = results[0];
@@ -872,7 +974,7 @@ void LayoutPropagation::visitLoadNdOp(xegpu::LoadNdOp load,
     if (layoutKind == xegpu::LayoutKind::InstData && consumerLayoutAttr &&
         !consumerLayoutAttr.getEffectiveLaneLayoutAsInt().empty()) {
       const auto *uArchInstruction =
-          dyn_cast<xegpu::uArch::Subgroup2DBlockLoadInstruction>(
+          dyn_cast_or_null<xegpu::uArch::Subgroup2DBlockLoadInstruction>(
               uArch->getInstruction(
                   xegpu::uArch::InstructionKind::Subgroup2DBlockLoad));
       if (!uArchInstruction)
@@ -894,15 +996,18 @@ void LayoutPropagation::visitLoadNdOp(xegpu::LoadNdOp load,
         getNumSgOrFail(load, uArch->getSubgroupSize(), consumerLayoutAttr);
     if (failed(numSgOrErr))
       return;
-    auto layoutAttr = xegpu::setupLoadNdAnchorLayout(
+    loadLayout = xegpu::setupLoadNdAnchorLayout(
         layoutKind, load.getType(), consumerLayoutAttr, numSgOrErr.value_or(0),
-        uArch);
-    if (!layoutAttr) {
-      markWarning(load, "Failed to determine required layout for load_nd.");
+        uArch, anchorLayout);
+    if (!loadLayout) {
+      if (hasUserInstData(anchorLayout))
+        markFailure(load, describeInstDataMismatch(
+                              anchorLayout, consumerLayoutAttr, *numSgOrErr));
+      else
+        markWarning(load, "Failed to determine required layout for load_nd.");
       return;
     }
-    loadLayout = layoutAttr;
-    anchorLayouts.emplace_back(load.getLayoutAttrName(), layoutAttr);
+    anchorLayouts.emplace_back(load.getLayoutAttrName(), loadLayout);
   }
   // Propagate the new layout to the tensor descriptor operand.
   operands[0] = loadLayout;
@@ -985,8 +1090,7 @@ void LayoutPropagation::visitVectorBitcastOp(vector::BitCastOp bitcast,
 
   auto srcVecType = bitcast.getSourceVectorType();
   auto resVecType = bitcast.getResultVectorType();
-  const auto *uArch =
-      xegpu::uArch::getUArch(xegpu::getChipStr(bitcast).value_or(""));
+  const auto *uArch = xegpu::getUArch(bitcast);
   if (!uArch)
     return;
   auto requiredResLayoutAttr = setupBitCastResultLayout(
@@ -1017,8 +1121,7 @@ void LayoutPropagation::visitVectorInterleaveOp(vector::InterleaveOp interleave,
 
   auto srcVecType = interleave.getSourceVectorType();
   auto resVecType = interleave.getResultVectorType();
-  const auto *uArch =
-      xegpu::uArch::getUArch(xegpu::getChipStr(interleave).value_or(""));
+  const auto *uArch = xegpu::getUArch(interleave);
   if (!uArch)
     return;
 
@@ -1066,8 +1169,7 @@ void LayoutPropagation::visitInsertStridedSliceOp(
 
   auto srcVecType = insertStridedSlice.getSourceVectorType();
   auto resVecType = insertStridedSlice.getDestVectorType();
-  const auto *uArch = xegpu::uArch::getUArch(
-      xegpu::getChipStr(insertStridedSlice).value_or(""));
+  const auto *uArch = xegpu::getUArch(insertStridedSlice);
   if (!uArch)
     return;
 
@@ -1089,7 +1191,7 @@ void LayoutPropagation::visitLoadGatherOp(xegpu::LoadGatherOp load,
                                           AnchorLayouts &anchorLayouts) {
   xegpu::DistributeLayoutAttr requiredAnchorLayoutAttr;
   xegpu::DistributeLayoutAttr anchorLayoutAttr = load.getLayoutAttr();
-  const auto *uArch = xegpu::uArch::getUArch(getChipStr(load).value_or(""));
+  const auto *uArch = xegpu::getUArch(load);
   if (!uArch)
     return;
   VectorType resVecTy = load.getValueType();
@@ -1103,7 +1205,7 @@ void LayoutPropagation::visitLoadGatherOp(xegpu::LoadGatherOp load,
     if (layoutKind == xegpu::LayoutKind::InstData && consumerLayoutAttr &&
         !consumerLayoutAttr.getEffectiveLaneLayoutAsInt().empty()) {
       const auto uArchInstruction =
-          dyn_cast<xegpu::uArch::LoadGatherInstruction>(
+          dyn_cast_or_null<xegpu::uArch::LoadGatherInstruction>(
               uArch->getInstruction(xegpu::uArch::InstructionKind::LoadGather));
       if (!uArchInstruction)
         return;
@@ -1156,8 +1258,7 @@ void LayoutPropagation::visitStoreScatterOp(xegpu::StoreScatterOp storeScatter,
 
   xegpu::DistributeLayoutAttr requiredAnchorLayoutAttr;
   xegpu::DistributeLayoutAttr anchorLayoutAttr = storeScatter.getLayoutAttr();
-  const auto *uArch =
-      xegpu::uArch::getUArch(getChipStr(storeScatter).value_or(""));
+  const auto *uArch = xegpu::getUArch(storeScatter);
   if (!uArch)
     return;
   VectorType srcVecTy = storeScatter.getValueType();
@@ -1169,8 +1270,9 @@ void LayoutPropagation::visitStoreScatterOp(xegpu::StoreScatterOp storeScatter,
     requiredAnchorLayoutAttr = anchorLayoutAttr;
     if (layoutKind == xegpu::LayoutKind::InstData) {
       const auto uArchInstruction =
-          dyn_cast<xegpu::uArch::StoreScatterInstruction>(uArch->getInstruction(
-              xegpu::uArch::InstructionKind::StoreScatter));
+          dyn_cast_or_null<xegpu::uArch::StoreScatterInstruction>(
+              uArch->getInstruction(
+                  xegpu::uArch::InstructionKind::StoreScatter));
       if (!uArchInstruction)
         return;
       auto completed = xegpu::completeScatterStoreLaneLayoutFromInstData(
@@ -1230,8 +1332,7 @@ void LayoutPropagation::visitLoadMatrixOp(xegpu::LoadMatrixOp loadMatrixOp,
   if (!hasParamsOfLayoutKind(anchorLayout)) {
     VectorType resVecTy =
         llvm::cast<VectorType>(loadMatrixOp.getRes().getType());
-    const auto *uArch =
-        xegpu::uArch::getUArch(getChipStr(loadMatrixOp).value_or(""));
+    const auto *uArch = xegpu::getUArch(loadMatrixOp);
     if (!uArch)
       return;
     int chunkSize =
@@ -1260,16 +1361,16 @@ void LayoutPropagation::visitStoreMatrixOp(xegpu::StoreMatrixOp storeMatrix,
   xegpu::DistributeLayoutAttr requiredAnchorLayoutAttr;
   xegpu::DistributeLayoutAttr anchorLayoutAttr = storeMatrix.getLayoutAttr();
   VectorType srcVecTy = llvm::cast<VectorType>(storeMatrix.getData().getType());
-  const auto *uArch =
-      xegpu::uArch::getUArch(getChipStr(storeMatrix).value_or(""));
+  const auto *uArch = xegpu::getUArch(storeMatrix);
   if (!uArch)
     return;
   if (hasParamsOfLayoutKind(anchorLayoutAttr)) {
     requiredAnchorLayoutAttr = anchorLayoutAttr;
     if (layoutKind == xegpu::LayoutKind::InstData) {
       const auto uArchInstruction =
-          dyn_cast<xegpu::uArch::StoreScatterInstruction>(uArch->getInstruction(
-              xegpu::uArch::InstructionKind::StoreScatter));
+          dyn_cast_or_null<xegpu::uArch::StoreScatterInstruction>(
+              uArch->getInstruction(
+                  xegpu::uArch::InstructionKind::StoreScatter));
       if (!uArchInstruction)
         return;
       auto completed = xegpu::completeScatterStoreLaneLayoutFromInstData(

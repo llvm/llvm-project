@@ -23,8 +23,9 @@
 
 using namespace llvm;
 
-static Reloc::Model getRelocModel(std::optional<Reloc::Model> RM) {
-  return RM.value_or(Reloc::Static);
+static Reloc::Model getRelocModel(const Triple &TT,
+                                  std::optional<Reloc::Model> RM) {
+  return RM ? *RM : TT.getDefaultRelocModel();
 }
 
 /// ARCTargetMachine ctor - Create an ILP32 architecture model
@@ -34,7 +35,7 @@ ARCTargetMachine::ARCTargetMachine(const Target &T, const Triple &TT,
                                    std::optional<Reloc::Model> RM,
                                    std::optional<CodeModel::Model> CM,
                                    CodeGenOptLevel OL, bool JIT)
-    : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options, getRelocModel(RM),
+    : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options, getRelocModel(TT, RM),
                                getEffectiveCodeModel(CM, CodeModel::Small), OL),
       CLOpts(cl::LibraryOptionsContext::get<ARCOptions>(
           Options.MCOptions.LibraryOptions)),
@@ -76,15 +77,15 @@ void ARCPassConfig::addIRPasses() {
 }
 
 bool ARCPassConfig::addInstSelector() {
-  addPass(createARCISelDag(getARCTargetMachine(), getOptLevel()));
+  addPass(createARCISelDagLegacyPass(getARCTargetMachine(), getOptLevel()));
   return false;
 }
 
 void ARCPassConfig::addPreEmitPass() { addPass(createARCBranchFinalizePass()); }
 
 void ARCPassConfig::addPreRegAlloc() {
-    addPass(createARCExpandPseudosPass());
-    addPass(createARCOptAddrMode());
+  addPass(createARCExpandPseudosLegacyPass());
+  addPass(createARCOptAddrMode());
 }
 
 MachineFunctionInfo *ARCTargetMachine::createMachineFunctionInfo(

@@ -21,6 +21,7 @@ from typing import (
     Any,
     ClassVar,
     Dict,
+    FrozenSet,
     List,
     Literal,
     Optional,
@@ -305,6 +306,13 @@ def _prepare_dataclass_fields(cls: Type) -> Dict[str, dataclasses.Field]:
     return {f.name: f for f in _get_dataclass_fields(cls) if f.init}
 
 
+@lru_cache
+def _known_keys(cls: Type) -> FrozenSet[str]:
+    """The JSON keys of cls's fields, including fields with default values."""
+    names = (f.metadata.get("alias", f.name) for f in _get_dataclass_fields(cls))
+    return frozenset(names)
+
+
 def _get_compatible_union_types(data: Any, possible_types: List[Type]) -> List[Type]:
     """Filters a list of candidate types to find those compatible with the given raw data.
 
@@ -483,6 +491,13 @@ def _dict_to_message_impl(
                 f"expected dict for '{cls.__name__}' at {full_path}, "
                 f"got {type(data).__name__}: {data!r}"
             )
+        unknown_keys = data.keys() - _known_keys(cls)
+        if unknown_keys:
+            raise TypeError(
+                f"unexpected field(s) {sorted(unknown_keys)!r} in {data!r} "
+                f"at {full_path!r} for {cls.__name__!r}"
+            )
+
         fields = _prepare_dataclass_fields(cls)
         deserialized = {}
         for key, f in fields.items():
@@ -555,12 +570,10 @@ class ArgsProtocol(Protocol[T]):  # type: ignore[misc]
     __dataclass_fields__: ClassVar[Dict]
 
     @property
-    def response_class_(self) -> Type[T]:
-        ...
+    def response_class_(self) -> Type[T]: ...
 
     @property
-    def command_(self) -> str:
-        ...
+    def command_(self) -> str: ...
 
 
 class Console(StrEnum):
@@ -696,6 +709,9 @@ class FunctionBreakpoint:
     name: str
     condition: Optional[str] = None
     hitCondition: Optional[str] = None
+    modules: Optional[List[str]] = field(
+        metadata={"alias": "$__lldb_modules"}, default=None
+    )
 
 
 @dataclass(frozen=True)
@@ -1870,6 +1886,9 @@ class StoppedEvent(Event, event=EventName.STOPPED):
         text: Optional[str] = None
         allThreadsStopped: Optional[bool] = None
         hitBreakpointIds: Optional[List[int]] = None
+        focusedStackFrameId: Optional[int] = field(
+            metadata={"alias": "$__lldb_focusedStackFrameId"}, default=None
+        )
 
     body: Body
 

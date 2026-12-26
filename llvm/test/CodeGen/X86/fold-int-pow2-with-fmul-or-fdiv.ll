@@ -9,7 +9,7 @@ declare i64 @llvm.umin.i64(i64, i64)
 
 declare <4 x float> @llvm.ldexp.v4f32.v4i32(<4 x float>, <4 x i32>)
 
-define <4 x float> @fmul_pow2_4xfloat(<4 x i32> %i) {
+define <4 x float> @fmul_pow2_4xfloat(<4 x i32> %i) nounwind {
 ; CHECK-SSE-LABEL: fmul_pow2_4xfloat:
 ; CHECK-SSE:       # %bb.0:
 ; CHECK-SSE-NEXT:    pslld $23, %xmm0
@@ -41,11 +41,10 @@ define <4 x float> @fmul_pow2_4xfloat(<4 x i32> %i) {
   ret <4 x float> %r
 }
 
-define <4 x float> @fmul_pow2_ldexp_4xfloat(<4 x i32> %i) {
+define <4 x float> @fmul_pow2_ldexp_4xfloat(<4 x i32> %i) nounwind {
 ; CHECK-SSE-LABEL: fmul_pow2_ldexp_4xfloat:
 ; CHECK-SSE:       # %bb.0:
 ; CHECK-SSE-NEXT:    subq $56, %rsp
-; CHECK-SSE-NEXT:    .cfi_def_cfa_offset 64
 ; CHECK-SSE-NEXT:    movdqa %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
 ; CHECK-SSE-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[3,3,3,3]
 ; CHECK-SSE-NEXT:    movd %xmm1, %edi
@@ -76,13 +75,11 @@ define <4 x float> @fmul_pow2_ldexp_4xfloat(<4 x i32> %i) {
 ; CHECK-SSE-NEXT:    # xmm1 = xmm1[0],mem[0]
 ; CHECK-SSE-NEXT:    movaps %xmm1, %xmm0
 ; CHECK-SSE-NEXT:    addq $56, %rsp
-; CHECK-SSE-NEXT:    .cfi_def_cfa_offset 8
 ; CHECK-SSE-NEXT:    retq
 ;
 ; CHECK-AVX2-LABEL: fmul_pow2_ldexp_4xfloat:
 ; CHECK-AVX2:       # %bb.0:
 ; CHECK-AVX2-NEXT:    subq $40, %rsp
-; CHECK-AVX2-NEXT:    .cfi_def_cfa_offset 48
 ; CHECK-AVX2-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
 ; CHECK-AVX2-NEXT:    vextractps $1, %xmm0, %edi
 ; CHECK-AVX2-NEXT:    vmovss {{.*#+}} xmm0 = [9.0E+0,0.0E+0,0.0E+0,0.0E+0]
@@ -109,7 +106,6 @@ define <4 x float> @fmul_pow2_ldexp_4xfloat(<4 x i32> %i) {
 ; CHECK-AVX2-NEXT:    vmovaps (%rsp), %xmm1 # 16-byte Reload
 ; CHECK-AVX2-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0,1,2],xmm0[0]
 ; CHECK-AVX2-NEXT:    addq $40, %rsp
-; CHECK-AVX2-NEXT:    .cfi_def_cfa_offset 8
 ; CHECK-AVX2-NEXT:    retq
 ;
 ; CHECK-ONLY-AVX512F-LABEL: fmul_pow2_ldexp_4xfloat:
@@ -132,7 +128,7 @@ define <4 x float> @fmul_pow2_ldexp_4xfloat(<4 x i32> %i) {
   ret <4 x float> %r
 }
 
-define <4 x float> @fdiv_pow2_4xfloat(<4 x i32> %i) {
+define <4 x float> @fdiv_pow2_4xfloat(<4 x i32> %i) nounwind {
 ; CHECK-SSE-LABEL: fdiv_pow2_4xfloat:
 ; CHECK-SSE:       # %bb.0:
 ; CHECK-SSE-NEXT:    pslld $23, %xmm0
@@ -155,11 +151,10 @@ define <4 x float> @fdiv_pow2_4xfloat(<4 x i32> %i) {
 
 declare <8 x half> @llvm.ldexp.v8f16.v8i16(<8 x half>, <8 x i16>)
 
-define <8 x half> @fmul_pow2_8xhalf(<8 x i16> %i) {
+define <8 x half> @fmul_pow2_8xhalf(<8 x i16> %i) nounwind {
 ; CHECK-SSE-LABEL: fmul_pow2_8xhalf:
 ; CHECK-SSE:       # %bb.0:
 ; CHECK-SSE-NEXT:    subq $120, %rsp
-; CHECK-SSE-NEXT:    .cfi_def_cfa_offset 128
 ; CHECK-SSE-NEXT:    pxor %xmm1, %xmm1
 ; CHECK-SSE-NEXT:    movdqa %xmm0, %xmm2
 ; CHECK-SSE-NEXT:    punpckhwd {{.*#+}} xmm2 = xmm2[4],xmm1[4],xmm2[5],xmm1[5],xmm2[6],xmm1[6],xmm2[7],xmm1[7]
@@ -274,13 +269,11 @@ define <8 x half> @fmul_pow2_8xhalf(<8 x i16> %i) {
 ; CHECK-SSE-NEXT:    # xmm1 = xmm1[0],mem[0]
 ; CHECK-SSE-NEXT:    movdqa %xmm1, %xmm0
 ; CHECK-SSE-NEXT:    addq $120, %rsp
-; CHECK-SSE-NEXT:    .cfi_def_cfa_offset 8
 ; CHECK-SSE-NEXT:    retq
 ;
 ; CHECK-AVX2-LABEL: fmul_pow2_8xhalf:
 ; CHECK-AVX2:       # %bb.0:
 ; CHECK-AVX2-NEXT:    subq $120, %rsp
-; CHECK-AVX2-NEXT:    .cfi_def_cfa_offset 128
 ; CHECK-AVX2-NEXT:    vpmovzxwd {{.*#+}} ymm0 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero
 ; CHECK-AVX2-NEXT:    vpbroadcastd {{.*#+}} ymm1 = [1,1,1,1,1,1,1,1]
 ; CHECK-AVX2-NEXT:    vpsllvd %ymm0, %ymm1, %ymm0
@@ -383,7 +376,6 @@ define <8 x half> @fmul_pow2_8xhalf(<8 x i16> %i) {
 ; CHECK-AVX2-NEXT:    vpunpcklqdq {{[-0-9]+}}(%r{{[sb]}}p), %xmm0, %xmm0 # 16-byte Folded Reload
 ; CHECK-AVX2-NEXT:    # xmm0 = xmm0[0],mem[0]
 ; CHECK-AVX2-NEXT:    addq $120, %rsp
-; CHECK-AVX2-NEXT:    .cfi_def_cfa_offset 8
 ; CHECK-AVX2-NEXT:    retq
 ;
 ; CHECK-ONLY-AVX512F-LABEL: fmul_pow2_8xhalf:
@@ -420,11 +412,10 @@ define <8 x half> @fmul_pow2_8xhalf(<8 x i16> %i) {
   ret <8 x half> %r
 }
 
-define <8 x half> @fmul_pow2_ldexp_8xhalf(<8 x i16> %i) {
+define <8 x half> @fmul_pow2_ldexp_8xhalf(<8 x i16> %i) nounwind {
 ; CHECK-SSE-LABEL: fmul_pow2_ldexp_8xhalf:
 ; CHECK-SSE:       # %bb.0:
 ; CHECK-SSE-NEXT:    subq $72, %rsp
-; CHECK-SSE-NEXT:    .cfi_def_cfa_offset 80
 ; CHECK-SSE-NEXT:    movdqa %xmm0, (%rsp) # 16-byte Spill
 ; CHECK-SSE-NEXT:    pextrw $7, %xmm0, %eax
 ; CHECK-SSE-NEXT:    movswl %ax, %edi
@@ -495,13 +486,11 @@ define <8 x half> @fmul_pow2_ldexp_8xhalf(<8 x i16> %i) {
 ; CHECK-SSE-NEXT:    punpcklqdq {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
 ; CHECK-SSE-NEXT:    # xmm0 = xmm0[0],mem[0]
 ; CHECK-SSE-NEXT:    addq $72, %rsp
-; CHECK-SSE-NEXT:    .cfi_def_cfa_offset 8
 ; CHECK-SSE-NEXT:    retq
 ;
 ; CHECK-AVX2-LABEL: fmul_pow2_ldexp_8xhalf:
 ; CHECK-AVX2:       # %bb.0:
 ; CHECK-AVX2-NEXT:    subq $72, %rsp
-; CHECK-AVX2-NEXT:    .cfi_def_cfa_offset 80
 ; CHECK-AVX2-NEXT:    vmovdqa %xmm0, (%rsp) # 16-byte Spill
 ; CHECK-AVX2-NEXT:    vpextrw $7, %xmm0, %eax
 ; CHECK-AVX2-NEXT:    movswl %ax, %edi
@@ -572,7 +561,6 @@ define <8 x half> @fmul_pow2_ldexp_8xhalf(<8 x i16> %i) {
 ; CHECK-AVX2-NEXT:    vpunpcklqdq {{[-0-9]+}}(%r{{[sb]}}p), %xmm0, %xmm0 # 16-byte Folded Reload
 ; CHECK-AVX2-NEXT:    # xmm0 = xmm0[0],mem[0]
 ; CHECK-AVX2-NEXT:    addq $72, %rsp
-; CHECK-AVX2-NEXT:    .cfi_def_cfa_offset 8
 ; CHECK-AVX2-NEXT:    retq
 ;
 ; CHECK-AVX512F-LABEL: fmul_pow2_ldexp_8xhalf:
@@ -588,7 +576,7 @@ define <8 x half> @fmul_pow2_ldexp_8xhalf(<8 x i16> %i) {
   ret <8 x half> %r
 }
 
-define <8 x half> @fdiv_pow2_8xhalf(<8 x i16> %i) {
+define <8 x half> @fdiv_pow2_8xhalf(<8 x i16> %i) nounwind {
 ; CHECK-SSE-LABEL: fdiv_pow2_8xhalf:
 ; CHECK-SSE:       # %bb.0:
 ; CHECK-SSE-NEXT:    psllw $10, %xmm0
@@ -1850,7 +1838,7 @@ define float @fdiv_pow_shl_cnt32_okay(i32 %cnt) nounwind {
   ret float %mul
 }
 
-define x86_fp80 @pr128528(i1 %cond) {
+define x86_fp80 @pr128528(i1 %cond) nounwind {
 ; CHECK-SSE-LABEL: pr128528:
 ; CHECK-SSE:       # %bb.0:
 ; CHECK-SSE-NEXT:    testb $1, %dil
@@ -1926,6 +1914,32 @@ define double @fdiv_pow_shl_cnt_knownbits(i64 %cnt) nounwind {
   %conv = uitofp i64 %shl to double
   %mul = fdiv double 2.004168e-292, %conv
   ret double %mul
+}
+
+; [FIXME] Negative: don't peek through (non-nuw) truncate to shl(1,cnt) (PR233686)
+define double @fdiv_pow_trunc_shl_cnt_knownbits(i64 %cnt) nounwind {
+; CHECK-SSE-LABEL: fdiv_pow_trunc_shl_cnt_knownbits:
+; CHECK-SSE:       # %bb.0:
+; CHECK-SSE-NEXT:    movzbl %dil, %eax
+; CHECK-SSE-NEXT:    shlq $52, %rax
+; CHECK-SSE-NEXT:    movabsq $4621256167635550208, %rcx # imm = 0x4022000000000000
+; CHECK-SSE-NEXT:    addq %rax, %rcx
+; CHECK-SSE-NEXT:    movq %rcx, %xmm0
+; CHECK-SSE-NEXT:    retq
+;
+; CHECK-AVX-LABEL: fdiv_pow_trunc_shl_cnt_knownbits:
+; CHECK-AVX:       # %bb.0:
+; CHECK-AVX-NEXT:    movzbl %dil, %eax
+; CHECK-AVX-NEXT:    shlq $52, %rax
+; CHECK-AVX-NEXT:    movabsq $4621256167635550208, %rcx # imm = 0x4022000000000000
+; CHECK-AVX-NEXT:    addq %rax, %rcx
+; CHECK-AVX-NEXT:    vmovq %rcx, %xmm0
+; CHECK-AVX-NEXT:    retq
+  %wide = shl nuw i64 1, %cnt
+  %narrow = trunc i64 %wide to i8
+  %u = uitofp i8 %narrow to double
+  %r = fmul double 9.000000e+00, %u
+  ret double %r
 }
 
 ; Negative: 1010+16=1026 >= 1023

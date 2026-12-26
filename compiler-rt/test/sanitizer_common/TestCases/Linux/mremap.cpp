@@ -145,6 +145,52 @@ static void test_mremap_dontunmap(size_t page_size) {
   assert(munmap(dst, size) == 0);
 }
 
+__attribute__((noinline)) static int dummy_func() {
+  volatile int v = 42;
+  return v;
+}
+
+// MREMAP_DONTUNMAP on a read-only file-backed mapping (.text) whose shadow is
+// mapped read-only by TSan. Supported since Linux 5.13.
+static void test_mremap_dontunmap_text(size_t page_size) {
+  char *src = (char *)((uintptr_t)&dummy_func & ~(page_size - 1));
+  char *dst = (char *)mmap(nullptr, page_size, PROT_NONE,
+                           MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  assert(dst != MAP_FAILED);
+  char *res =
+      (char *)mremap(src, page_size, page_size,
+                     MREMAP_MAYMOVE | MREMAP_FIXED | MREMAP_DONTUNMAP, dst);
+  if (res == MAP_FAILED) {
+    assert(errno == EINVAL);
+    assert(munmap(dst, page_size) == 0);
+    return;
+  }
+  assert(res == dst);
+  assert(dummy_func() == 42);
+  assert(munmap(dst, page_size) == 0);
+}
+
+// Padding in the executable segment, so TSan maps its shadow read-only.
+asm(".pushsection .text\n"
+    "text_padding:\n"
+    ".space 2 * 65536\n"
+    ".popsection\n");
+extern "C" const char text_padding[2 * 65536];
+
+// MREMAP_FIXED moving a writable mapping over a page of .text.
+static void test_mremap_fixed_over_text(size_t page_size) {
+  char *dst =
+      (char *)(((uintptr_t)text_padding + page_size - 1) & ~(page_size - 1));
+  assert(dst + page_size <= text_padding + sizeof(text_padding));
+  char *src = (char *)mmap(nullptr, page_size, PROT_READ | PROT_WRITE,
+                           MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  assert(src != MAP_FAILED);
+  char *res = (char *)mremap(src, page_size, page_size,
+                             MREMAP_MAYMOVE | MREMAP_FIXED, dst);
+  assert(res == dst);
+  memset(res, 0x11, page_size);
+}
+
 struct ShrinkExpandParams {
   char *buf;
   size_t page_size;
@@ -270,6 +316,8 @@ int main(int argc, char **argv) {
   test_mremap_move(page_size, page_size + 1, 2 * page_size + 1);
   test_mremap_move(page_size, 64 * 1024, 256 * 1024);
   test_mremap_dontunmap(page_size);
+  test_mremap_dontunmap_text(page_size);
+  test_mremap_fixed_over_text(page_size);
   test_mremap_shrink_and_expand(page_size);
 
   fprintf(stderr, "DONE\n");

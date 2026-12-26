@@ -393,6 +393,12 @@ unsigned FAddend::drillValueDownOneStep
   }
 
   if (I->getOpcode() == Instruction::FMul) {
+    // Extracting the constant coefficient and merging it into the surrounding
+    // add reassociates this multiply, so 'reassoc' must be on it too, not just
+    // on the root.
+    if (!I->hasAllowReassoc())
+      return 0;
+
     Value *V0 = I->getOperand(0);
     Value *V1 = I->getOperand(1);
     if (ConstantFP *C = dyn_cast<ConstantFP>(V0)) {
@@ -1996,11 +2002,12 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
     return new TruncInst(Builder.CreateAdd(A, B), I.getType());
 
   // ctpop(A >> C) + ctpop(A & M) --> ctpop(A & (M | (-1 << C))) if M < (1 << C)
-  const APInt *C, *M;
-  if (match(&I, m_c_Add(m_OneUse(m_Ctpop(m_LShr(m_Value(A), m_APInt(C)))),
+  uint64_t C;
+  const APInt *M;
+  if (match(&I, m_c_Add(m_OneUse(m_Ctpop(m_LShr(m_Value(A), m_ShiftAmt(C)))),
                         m_OneUse(m_Ctpop(m_And(m_Deferred(A), m_APInt(M)))))) &&
-      C->ult(BitWidth) && M->getActiveBits() <= C->getZExtValue()) {
-    APInt High = APInt::getHighBitsSet(BitWidth, BitWidth - C->getZExtValue());
+      M->getActiveBits() <= C) {
+    APInt High = APInt::getHighBitsSet(BitWidth, BitWidth - C);
     return replaceInstUsesWith(
         I, Builder.CreateUnaryIntrinsic(Intrinsic::ctpop,
                                         Builder.CreateAnd(A, *M | High)));
@@ -2228,9 +2235,12 @@ Instruction *InstCombinerImpl::visitFAdd(BinaryOperator &I) {
     }
 
     // (X * MulC) + X --> X * (MulC + 1.0)
+    // This reassociates the multiply into the add, so 'reassoc' must be on
+    // both of them, not just on the add.
     Constant *MulC;
-    if (match(&I, m_c_FAdd(m_FMul(m_Value(X), m_ImmConstant(MulC)),
-                           m_Deferred(X)))) {
+    if (match(&I,
+              m_c_FAdd(m_AllowReassoc(m_FMul(m_Value(X), m_ImmConstant(MulC))),
+                       m_Deferred(X)))) {
       if (Constant *NewMulC = ConstantFoldBinaryOpOperands(
               Instruction::FAdd, MulC, ConstantFP::get(I.getType(), 1.0), DL))
         return BinaryOperator::CreateFMulFMF(X, NewMulC, &I);

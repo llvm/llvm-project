@@ -15,6 +15,8 @@
 #include "SPIRVGlobalRegistry.h"
 #include "SPIRVSubtarget.h"
 #include "SPIRVUtils.h"
+#include "llvm/ADT/FloatingPointMode.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/LegalizerHelper.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
@@ -44,16 +46,6 @@ LegalityPredicate typeOfLongVectors(unsigned TypeIdx, bool IsLongVecs) {
     const LLT Ty = Query.Types[TypeIdx];
     return IsLongVecs && Ty.isValid() && Ty.isVector();
   };
-}
-
-static bool needsVectorLegalization(const LLT &Ty, const SPIRVSubtarget &ST) {
-  if (!Ty.isVector() ||
-      ST.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector))
-    return false;
-  unsigned NumElements = Ty.getNumElements();
-  unsigned MaxVectorSize = ST.isShader() ? 4 : 16;
-  return (NumElements > 4 && !isPowerOf2_32(NumElements)) ||
-         NumElements > MaxVectorSize;
 }
 
 SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
@@ -270,10 +262,14 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                            0, ElementCount::getFixed(MaxVectorSize)))
       .custom();
 
+  // OpenCL.std fma only accepts 2, 3, 4, 8 or 16 components.
+  bool IsLongVecFma =
+      IsLongVecs && (!ST.canUseExtInstSet(SPIRV::InstructionSet::OpenCL_std) ||
+                     ST.canUseExtension(SPIRV::Extension::SPV_KHR_fma));
   getActionDefinitionsBuilder({G_FMA, G_STRICT_FMA})
       .legalFor(allScalars)
       .legalFor(allowedVectorTypes)
-      .legalIf(typeOfLongVectors(0, IsLongVecs))
+      .legalIf(typeOfLongVectors(0, IsLongVecFma))
       .moreElementsToNextPow2(0)
       .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
                        LegalizeMutations::changeElementCountTo(
@@ -431,8 +427,13 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
 
   getActionDefinitionsBuilder(G_CTPOP)
       .legalForCartesianProduct(allIntScalarsAndVectors)
-      .legalIf(ExtendedScalarsAndVectorsProduct)
-      .legalIf(typeOfLongVectors(0, IsLongVecs));
+      .legalIf(typeOfLongVectors(0, IsLongVecs))
+      .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
+                       LegalizeMutations::changeElementCountTo(
+                           0, ElementCount::getFixed(MaxVectorSize)))
+      .scalarizeIf(
+          all(numElementsNotPow2(0), vectorElementCountIsGreaterThan(0, 4)), 0)
+      .legalIf(ExtendedScalarsAndVectorsProduct);
 
   getActionDefinitionsBuilder({G_TRUNC, G_ZEXT, G_SEXT, G_ANYEXT})
       .legalForCartesianProduct(allowedScalarsAndVectors)
@@ -666,13 +667,19 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
     getActionDefinitionsBuilder(
         {G_CTTZ, G_CTTZ_ZERO_POISON, G_CTLZ, G_CTLZ_ZERO_POISON})
         .legalForCartesianProduct(allIntScalarsAndVectors,
-                                  allIntScalarsAndVectors);
+                                  allIntScalarsAndVectors)
+        .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
+                         LegalizeMutations::changeElementCountTo(
+                             0, ElementCount::getFixed(MaxVectorSize)))
+        .scalarizeIf(numElementsNotPow2(0), 0);
 
     // Struct return types become a single scalar, so cannot easily legalize.
     getActionDefinitionsBuilder({G_SMULH, G_UMULH}).alwaysLegal();
   }
 
   getActionDefinitionsBuilder(G_IS_FPCLASS).lower();
+
+  getActionDefinitionsBuilder(G_GET_ROUNDING).customFor({s32});
 
   getActionDefinitionsBuilder({G_INTRINSIC, G_INTRINSIC_CONVERGENT,
                                G_INTRINSIC_CONVERGENT_W_SIDE_EFFECTS})
@@ -726,6 +733,66 @@ static bool legalizeBoolThreewayCompare(LegalizerHelper &Helper,
   return true;
 }
 
+// Only 32-bit float modes count.
+static RoundingMode getEntryPointRoundingMode(const Function &EP) {
+  const NamedMDNode *Node =
+      EP.getParent()->getNamedMetadata("spirv.ExecutionMode");
+  if (!Node)
+    return RoundingMode::NearestTiesToEven;
+  for (const MDNode *MDN : Node->operands()) {
+    if (MDN->getNumOperands() != 3 ||
+        mdconst::dyn_extract_or_null<Function>(MDN->getOperand(0)) != &EP)
+      continue;
+    auto *EM = mdconst::dyn_extract_or_null<ConstantInt>(MDN->getOperand(1));
+    auto *Width = mdconst::dyn_extract_or_null<ConstantInt>(MDN->getOperand(2));
+    if (!EM || !Width || Width->getZExtValue() != 32)
+      continue;
+    switch (EM->getZExtValue()) {
+    case SPIRV::ExecutionMode::RoundingModeRTZ:
+      return RoundingMode::TowardZero;
+    case SPIRV::ExecutionMode::RoundingModeRTPINTEL:
+      return RoundingMode::TowardPositive;
+    case SPIRV::ExecutionMode::RoundingModeRTNINTEL:
+      return RoundingMode::TowardNegative;
+    }
+  }
+  return RoundingMode::NearestTiesToEven;
+}
+
+// -1 (indeterminable) if reaching entry points disagree or its address is
+// taken.
+static RoundingMode getRoundingMode(const Function &F) {
+  std::optional<RoundingMode> Mode;
+  SmallPtrSet<const Function *, 8> Visited = {&F};
+  SmallVector<const Function *, 8> Worklist = {&F};
+  while (!Worklist.empty()) {
+    const Function *G = Worklist.pop_back_val();
+    if (isEntryPoint(*G)) {
+      RoundingMode RM = getEntryPointRoundingMode(*G);
+      if (Mode && *Mode != RM)
+        return RoundingMode::Invalid;
+      Mode = RM;
+      continue;
+    }
+    for (const Use &U : G->uses()) {
+      const auto *CB = dyn_cast<CallBase>(U.getUser());
+      if (!CB || !CB->isCallee(&U))
+        return RoundingMode::Invalid;
+      if (Visited.insert(CB->getFunction()).second)
+        Worklist.push_back(CB->getFunction());
+    }
+  }
+  return Mode.value_or(RoundingMode::NearestTiesToEven);
+}
+
+static bool legalizeGetRounding(LegalizerHelper &Helper, MachineInstr &MI) {
+  RoundingMode RM = getRoundingMode(MI.getMF()->getFunction());
+  Helper.MIRBuilder.buildConstant(MI.getOperand(0).getReg(),
+                                  static_cast<int64_t>(RM));
+  MI.eraseFromParent();
+  return true;
+}
+
 static Register convertPtrToInt(Register Reg, LLT ConvTy, SPIRVTypeInst SpvType,
                                 LegalizerHelper &Helper,
                                 MachineRegisterInfo &MRI,
@@ -773,15 +840,17 @@ static bool legalizeLoad(LegalizerHelper &Helper, MachineInstr &MI,
 
     MachinePointerInfo EltPtrInfo;
     Align EltAlign = Align(1);
+    MachineMemOperand::Flags EltFlags = MachineMemOperand::MONone;
     if (!MI.memoperands_empty()) {
       MachineMemOperand *MMO = *MI.memoperands_begin();
       EltPtrInfo =
           MMO->getPointerInfo().getWithOffset(i * EltTy.getSizeInBytes());
       EltAlign = commonAlignment(MMO->getAlign(), i * EltTy.getSizeInBytes());
+      EltFlags = MMO->getFlags();
     }
 
     Register EltReg = MRI.createGenericVirtualRegister(EltTy);
-    MIRBuilder.buildLoad(EltReg, EltPtr, EltPtrInfo, EltAlign);
+    MIRBuilder.buildLoad(EltReg, EltPtr, EltPtrInfo, EltAlign, EltFlags);
     SplitRegs.push_back(EltReg);
   }
 
@@ -824,14 +893,16 @@ static bool legalizeStore(LegalizerHelper &Helper, MachineInstr &MI,
 
     MachinePointerInfo EltPtrInfo;
     Align EltAlign = Align(1);
+    MachineMemOperand::Flags EltFlags = MachineMemOperand::MONone;
     if (!MI.memoperands_empty()) {
       MachineMemOperand *MMO = *MI.memoperands_begin();
       EltPtrInfo =
           MMO->getPointerInfo().getWithOffset(i * EltTy.getSizeInBytes());
       EltAlign = commonAlignment(MMO->getAlign(), i * EltTy.getSizeInBytes());
+      EltFlags = MMO->getFlags();
     }
 
-    MIRBuilder.buildStore(SplitRegs[i], EltPtr, EltPtrInfo, EltAlign);
+    MIRBuilder.buildStore(SplitRegs[i], EltPtr, EltPtrInfo, EltAlign, EltFlags);
   }
 
   MI.eraseFromParent();
@@ -858,6 +929,8 @@ bool SPIRVLegalizerInfo::legalizeCustom(
   case TargetOpcode::G_SCMP:
   case TargetOpcode::G_UCMP:
     return legalizeBoolThreewayCompare(Helper, MI);
+  case TargetOpcode::G_GET_ROUNDING:
+    return legalizeGetRounding(Helper, MI);
   case TargetOpcode::G_ICMP: {
     auto &Op0 = MI.getOperand(2);
     auto &Op1 = MI.getOperand(3);

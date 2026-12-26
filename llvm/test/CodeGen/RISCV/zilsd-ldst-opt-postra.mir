@@ -55,6 +55,15 @@
   define i32 @overlapped_first_reg_base_reg() {
     ret i32 0
   }
+
+  define void @expand_pseudosd_same_reg(ptr %0, i32 %1) {
+    ret void
+  }
+
+  define void @expand_pseudosd_same_reg_no_kill(ptr %0, i32 %1) {
+    ret void
+  }
+
 ...
 ---
 # Valid consecutive even/odd register pair - should expand to LD_RV32
@@ -203,6 +212,48 @@ body: |
     ; CHECK-NEXT: PseudoRET implicit $x10
     $x11, $x14 = PseudoLD_RV32_OPT killed $x11, 0
     $x10 = ADD killed $x11, killed $x14
+    PseudoRET implicit $x10
+
+...
+---
+# Both source registers are the same physical register (the register coalescer
+# can produce this when both stored values are copies of one value). This is
+# not an even/odd pair, so it is split into two SWs. Both SWs read $x12, so the
+# kill flag must move to the second SW.
+name: expand_pseudosd_same_reg
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $x10, $x12
+
+    ; CHECK-LABEL: name: expand_pseudosd_same_reg
+    ; CHECK: liveins: $x10, $x12
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: SW $x12, $x10, 40
+    ; CHECK-NEXT: SW killed $x12, killed $x10, 44
+    ; CHECK-NEXT: PseudoRET
+    PseudoSD_RV32_OPT killed renamable $x12, renamable $x12, killed renamable $x10, 40
+    PseudoRET
+
+...
+---
+# Same as above, but $x12 is still live after the store: neither SW may kill
+# it.
+name: expand_pseudosd_same_reg_no_kill
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $x10, $x12
+
+    ; CHECK-LABEL: name: expand_pseudosd_same_reg_no_kill
+    ; CHECK: liveins: $x10, $x12
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: SW $x12, $x10, 0
+    ; CHECK-NEXT: SW $x12, $x10, 4
+    ; CHECK-NEXT: $x10 = ADD killed $x12, killed $x10
+    ; CHECK-NEXT: PseudoRET implicit $x10
+    PseudoSD_RV32_OPT $x12, $x12, $x10, 0
+    $x10 = ADD killed $x12, killed $x10
     PseudoRET implicit $x10
 
 ...

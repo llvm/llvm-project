@@ -136,6 +136,7 @@ static void optimizeCWD(CowCompilerInvocation &BuildInvocation, StringRef CWD) {
   BuildInvocation.getMutFileSystemOpts().WorkingDir.clear();
   BuildInvocation.getMutCodeGenOpts().DebugCompilationDir.clear();
   BuildInvocation.getMutCodeGenOpts().CoverageCompilationDir.clear();
+  BuildInvocation.getMutCodeGenOpts().SanitizeCompilationDir.clear();
 }
 
 static std::vector<std::string> splitString(std::string S, char Separator) {
@@ -185,6 +186,7 @@ void dependencies::resetBenignCodeGenOptions(frontend::ActionKind ProgramAction,
       (ProgramAction == frontend::GenerateModule && !LangOpts.ModulesCodegen)) {
     CGOpts.DebugCompilationDir.clear();
     CGOpts.CoverageCompilationDir.clear();
+    CGOpts.SanitizeCompilationDir.clear();
     CGOpts.CoverageDataFile.clear();
     CGOpts.CoverageNotesFile.clear();
     CGOpts.ProfileInstrumentUsePath.clear();
@@ -257,6 +259,8 @@ makeCommonInvocationForModuleBuild(CompilerInvocation CI) {
   CI.getFrontendOpts().ModuleOutputPath.clear();
   CI.getHeaderSearchOpts().ModulesSkipHeaderSearchPaths = false;
   CI.getHeaderSearchOpts().ModulesSkipDiagnosticOptions = false;
+  // Only applies to C++20 named modules, never to Clang modules.
+  CI.getHeaderSearchOpts().ModuleSerializationPrefixMap.clear();
   // LLVM options are not going to affect the AST
   CI.getFrontendOpts().LLVMArgs.clear();
 

@@ -48,7 +48,7 @@ static bool functionMightHaveBypass(const Stmt *s) {
 CIRGenFunction::CIRGenFunction(CIRGenModule &cgm, CIRGenBuilderTy &builder,
                                bool suppressNewContext)
     : CIRGenTypeCache(cgm), cgm{cgm}, builder(builder),
-      curFPFeatures(cgm.getLangOpts()) {
+      sanOpts(cgm.getLangOpts().Sanitize), curFPFeatures(cgm.getLangOpts()) {
   ehStack.setCGF(this);
   shouldEmitLifetimeMarkers = CodeGenUtils::shouldEmitLifetimeMarkers(
       cgm.getCodeGenOpts(), getContext().getLangOpts());
@@ -386,8 +386,14 @@ cir::ReturnOp CIRGenFunction::LexicalScope::emitReturn(mlir::Location loc) {
     // Load the value from the return slot and return it. Like classic
     // codegen's EmitFunctionEpilog, the cir-forward-return-slot pass later
     // returns the stored value directly and drops the slot.
-    auto value = cir::LoadOp::create(
-        builder, loc, fn.getFunctionType().getReturnType(), *cgf.fnRetAlloca);
+    auto value =
+        mlir::isa<cir::CUDADeviceSurfaceType>(
+            fn.getFunctionType().getReturnType())
+            ? builder.createLoad(loc, Address(*cgf.fnRetAlloca,
+                                              cgf.returnValue.getAlignment()))
+            : cir::LoadOp::create(builder, loc,
+                                  fn.getFunctionType().getReturnType(),
+                                  *cgf.fnRetAlloca);
     return cir::ReturnOp::create(builder, loc,
                                  llvm::ArrayRef(value.getResult()));
   }
@@ -546,8 +552,11 @@ void CIRGenFunction::emitFunctionProlog(const FunctionArgList &args,
     // Location of the store to the param storage tracked as beginning of
     // the function body.
     mlir::Location fnBodyBegin = getLoc(bodyBeginLoc);
-    cir::StoreOp store = builder.CIRBaseBuilderTy::createStore(
-        fnBodyBegin, paramVal, addr.getPointer());
+    cir::StoreOp store =
+        mlir::isa<cir::CUDADeviceSurfaceType>(paramVal.getType())
+            ? builder.createStore(fnBodyBegin, paramVal, addr)
+            : builder.CIRBaseBuilderTy::createStore(fnBodyBegin, paramVal,
+                                                    addr.getPointer());
     if (hasScalarEvaluationKind(paramVar->getType()))
       decorateOperationWithTBAA(store,
                                 cgm.getTBAAAccessInfo(paramVar->getType()));
@@ -572,6 +581,8 @@ void CIRGenFunction::startFunction(GlobalDecl gd, QualType returnType,
   didCallStackSave = false;
   curCodeDecl = d;
   const auto *fd = dyn_cast_or_null<FunctionDecl>(d);
+  if (fd && fd->usesSEHTry())
+    curSEHParent = gd;
   curFuncDecl = (d ? d->getNonClosureContext() : nullptr);
 
   // Recursion is disallowed for C++ main, OpenCL, HLSL, SYCL device code and
@@ -580,8 +591,7 @@ void CIRGenFunction::startFunction(GlobalDecl gd, QualType returnType,
       ((getLangOpts().CPlusPlus && fd->isMain()) || getLangOpts().OpenCL ||
        getLangOpts().HLSL || getLangOpts().SYCLIsDevice ||
        (getLangOpts().CUDA && fd->hasAttr<CUDAGlobalAttr>())))
-    fn->setAttr(cir::CIRDialect::getNoRecurseAttrName(),
-                mlir::UnitAttr::get(fn.getContext()));
+    cir::setUnitAttr(fn, cir::UnitAttrKind::NoRecurse);
 
   // This is an artifact of the legacy handling of constrained floating-point
   // modes. The rounding mode and exception behavior tracked in
@@ -598,8 +608,7 @@ void CIRGenFunction::startFunction(GlobalDecl gd, QualType returnType,
       (!fd && (eb != LangOptions::FPExceptionModeKind::FPE_Ignore ||
                rm != llvm::RoundingMode::NearestTiesToEven))) {
     builder.setIsFPConstrained(true);
-    fn->setAttr(cir::CIRDialect::getStrictFPAttrName(),
-                mlir::UnitAttr::get(fn.getContext()));
+    cir::setUnitAttr(fn, cir::UnitAttrKind::StrictFP);
   }
 
   // Add the vscale_range attribute if the target bounds vscale.
@@ -868,8 +877,7 @@ cir::FuncOp CIRGenFunction::generateCode(clang::GlobalDecl gd, cir::FuncOp fn,
       llvm::append_range(fnArgs, funcDecl->parameters());
 
     if (checkIfFunctionMustProgress())
-      fn->setAttr(cir::CIRDialect::getMustProgressAttrName(),
-                  mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(fn, cir::UnitAttrKind::MustProgress);
 
     if (shouldEmitLifetimeMarkers)
       fnHasBypassStmt = functionMightHaveBypass(body);

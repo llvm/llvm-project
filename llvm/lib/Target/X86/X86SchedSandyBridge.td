@@ -239,19 +239,11 @@ defm : SBWriteResPair<WriteFAdd,    [SBPort1],  3, [1], 1, 6>;
 defm : SBWriteResPair<WriteFAddX,   [SBPort1],  3, [1], 1, 6>;
 defm : SBWriteResPair<WriteFAddY,   [SBPort1],  3, [1], 1, 7>;
 defm : SBWriteResPair<WriteFAddZ,   [SBPort1],  3, [1], 1, 7>; // Unsupported = 1
-defm : SBWriteResPair<WriteFAdd64,  [SBPort1],  3, [1], 1, 6>;
-defm : SBWriteResPair<WriteFAdd64X, [SBPort1],  3, [1], 1, 6>;
-defm : SBWriteResPair<WriteFAdd64Y, [SBPort1],  3, [1], 1, 7>;
-defm : SBWriteResPair<WriteFAdd64Z, [SBPort1],  3, [1], 1, 7>; // Unsupported = 1
 
 defm : SBWriteResPair<WriteFCmp,    [SBPort1],  3, [1], 1, 6>;
 defm : SBWriteResPair<WriteFCmpX,   [SBPort1],  3, [1], 1, 6>;
 defm : SBWriteResPair<WriteFCmpY,   [SBPort1],  3, [1], 1, 7>;
 defm : SBWriteResPair<WriteFCmpZ,   [SBPort1],  3, [1], 1, 7>; // Unsupported = 1
-defm : SBWriteResPair<WriteFCmp64,  [SBPort1],  3, [1], 1, 6>;
-defm : SBWriteResPair<WriteFCmp64X, [SBPort1],  3, [1], 1, 6>;
-defm : SBWriteResPair<WriteFCmp64Y, [SBPort1],  3, [1], 1, 7>;
-defm : SBWriteResPair<WriteFCmp64Z, [SBPort1],  3, [1], 1, 7>; // Unsupported = 1
 
 defm : SBWriteResPair<WriteFCom,    [SBPort1],  3>;
 defm : SBWriteResPair<WriteFComX,   [SBPort1],  3>;
@@ -260,10 +252,6 @@ defm : SBWriteResPair<WriteFMul,    [SBPort0],  5, [1], 1, 6>;
 defm : SBWriteResPair<WriteFMulX,   [SBPort0],  5, [1], 1, 6>;
 defm : SBWriteResPair<WriteFMulY,   [SBPort0],  5, [1], 1, 7>;
 defm : SBWriteResPair<WriteFMulZ,   [SBPort0],  5, [1], 1, 7>; // Unsupported = 1
-defm : SBWriteResPair<WriteFMul64,  [SBPort0],  5, [1], 1, 6>;
-defm : SBWriteResPair<WriteFMul64X, [SBPort0],  5, [1], 1, 6>;
-defm : SBWriteResPair<WriteFMul64Y, [SBPort0],  5, [1], 1, 7>;
-defm : SBWriteResPair<WriteFMul64Z, [SBPort0],  5, [1], 1, 7>; // Unsupported = 1
 
 defm : SBWriteResPair<WriteFDiv,    [SBPort0,SBFPDivider], 14, [1,14], 1, 6>;
 defm : SBWriteResPair<WriteFDivX,   [SBPort0,SBFPDivider], 14, [1,14], 1, 6>;
@@ -430,10 +418,7 @@ defm : SBWriteResPair<WritePack,    [SBPort5], 1, [1], 1, 5>;
 defm : SBWriteResPair<WritePackX,   [SBPort15], 1, [1], 1, 6>;
 defm : SBWriteResPair<WritePackY,   [SBPort5], 1, [1], 1, 7>;
 defm : SBWriteResPair<WritePackZ,   [SBPort5], 1, [1], 1, 7>; // Unsupported = 1
-defm : SBWriteResPair<WritePBLENDDX, [SBPort15], 1, [1], 1, 6>;
-defm : SBWriteResPair<WritePBLENDDY, [SBPort15], 1, [1], 1, 7>;
-defm : SBWriteResPair<WritePBLENDWX, [SBPort15], 1, [1], 1, 6>;
-defm : SBWriteResPair<WritePBLENDWY, [SBPort15], 1, [1], 1, 7>;
+defm : SBWriteResPair<WritePBLENDY, [SBPort15], 1, [1], 1, 7>;
 defm : SBWriteResPair<WriteVarBlend, [SBPort15], 2, [2], 2, 6>;
 defm : SBWriteResPair<WriteVarBlendY,[SBPort15], 2, [2], 2, 7>;
 defm : SBWriteResPair<WriteVarBlendZ,[SBPort15], 2, [2], 2, 7>; // Unsupported = 1

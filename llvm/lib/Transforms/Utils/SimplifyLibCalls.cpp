@@ -2302,9 +2302,7 @@ Value *LibCallSimplifier::replacePowWithExp(CallInst *Pow, IRBuilderBase &B) {
   // TODO: Handle exp10() when more targets have it available.
   CallInst *BaseFn = dyn_cast<CallInst>(Base);
   if (BaseFn && BaseFn->hasOneUse() && BaseFn->isFast() && Pow->isFast()) {
-    Function *CalleeFn = BaseFn->getCalledFunction();
-    LibFunc LibFn =
-        CalleeFn ? TLI->getLibFunc(CalleeFn->getName()) : NotLibFunc;
+    LibFunc LibFn = TLI->getLibFunc(*BaseFn);
     if (isLibFuncEmittable(M, TLI, LibFn)) {
       StringRef ExpName;
       Intrinsic::ID ID;
@@ -3075,8 +3073,7 @@ Value *LibCallSimplifier::optimizeTrigInversionPairs(CallInst *CI,
   // sinh(asinh(x)) -> x
   // asinh(sinh(x)) -> x
   // cosh(acosh(x)) -> x
-  Function *F = OpC->getCalledFunction();
-  LibFunc Func = F ? TLI->getLibFunc(F->getName()) : NotLibFunc;
+  LibFunc Func = TLI->getLibFunc(*OpC);
   if (isLibFuncEmittable(M, TLI, Func)) {
     LibFunc inverseFunc = llvm::StringSwitch<LibFunc>(Callee->getName())
                               .Case("tan", LibFunc_atan)

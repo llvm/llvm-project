@@ -35,6 +35,8 @@ cc_library(
 cc_library(
     name = "include_cleaner_internal",
     hdrs = glob(["lib/*.h"]),
+    # Shares `lib/*.h` with :include_cleaner.
+    features = ["-header_modules"],
     includes = ["lib/"],
     visibility = [":__subpackages__"],
     deps = [

@@ -381,6 +381,51 @@ entry:
   ret void
 }
 
+define void @vec3_load_f64_fmuladd_fptrunc_store(ptr %d, ptr %b, ptr %c, double %x) {
+; CHECK-LABEL: @vec3_load_f64_fmuladd_fptrunc_store(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[B2P:%.*]] = getelementptr double, ptr [[B:%.*]], i64 2
+; CHECK-NEXT:    [[C2P:%.*]] = getelementptr double, ptr [[C:%.*]], i64 2
+; CHECK-NEXT:    [[D2P:%.*]] = getelementptr float, ptr [[D:%.*]], i64 2
+; CHECK-NEXT:    [[B2:%.*]] = load double, ptr [[B2P]], align 8
+; CHECK-NEXT:    [[C2:%.*]] = load double, ptr [[C2P]], align 8
+; CHECK-NEXT:    [[M2:%.*]] = call double @llvm.fmuladd.f64(double [[X:%.*]], double [[B2]], double [[C2]])
+; CHECK-NEXT:    [[T2:%.*]] = fptrunc double [[M2]] to float
+; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[B]], align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[C]], align 8
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x double> poison, double [[X]], i64 0
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x double> [[TMP2]], <2 x double> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP3]], <2 x double> [[TMP0]], <2 x double> [[TMP1]])
+; CHECK-NEXT:    [[TMP5:%.*]] = fptrunc <2 x double> [[TMP4]] to <2 x float>
+; CHECK-NEXT:    store <2 x float> [[TMP5]], ptr [[D]], align 4
+; CHECK-NEXT:    store float [[T2]], ptr [[D2P]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %b1p = getelementptr double, ptr %b, i64 1
+  %b2p = getelementptr double, ptr %b, i64 2
+  %c1p = getelementptr double, ptr %c, i64 1
+  %c2p = getelementptr double, ptr %c, i64 2
+  %d1p = getelementptr float, ptr %d, i64 1
+  %d2p = getelementptr float, ptr %d, i64 2
+  %b0 = load double, ptr %b, align 8
+  %b1 = load double, ptr %b1p, align 8
+  %b2 = load double, ptr %b2p, align 8
+  %c0 = load double, ptr %c, align 8
+  %c1 = load double, ptr %c1p, align 8
+  %c2 = load double, ptr %c2p, align 8
+  %m0 = call double @llvm.fmuladd.f64(double %x, double %b0, double %c0)
+  %m1 = call double @llvm.fmuladd.f64(double %x, double %b1, double %c1)
+  %m2 = call double @llvm.fmuladd.f64(double %x, double %b2, double %c2)
+  %t0 = fptrunc double %m0 to float
+  %t1 = fptrunc double %m1 to float
+  %t2 = fptrunc double %m2 to float
+  store float %t0, ptr %d, align 4
+  store float %t1, ptr %d1p, align 4
+  store float %t2, ptr %d2p, align 4
+  ret void
+}
+
 declare float @llvm.fmuladd.f32(float, float, float)
 
 declare double @llvm.fmuladd.f64(double, double, double)

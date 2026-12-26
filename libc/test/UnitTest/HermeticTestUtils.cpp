@@ -1,9 +1,14 @@
-//===-- Implementation of libc death test executors -----------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Runtime support and bump allocator utilities for hermetic unit tests.
+///
 //===----------------------------------------------------------------------===//
 
 #include "hdr/errno_macros.h"
@@ -74,14 +79,17 @@ void *memset(void *ptr, int value, size_t count) {
 int atexit(void (*func)(void)) { return LIBC_NAMESPACE::atexit(func); }
 
 void *aligned_alloc(size_t align, size_t s) {
-  if (align & (align - 1)) // Must be power of 2
+  if (align == 0 || (align & (align - 1))) // Must be power of 2
     return nullptr;
   uintptr_t ptr_val = reinterpret_cast<uintptr_t>(ptr);
-  uintptr_t aligned_ptr_val = ((ptr_val + align - 1) / align) * align;
-  ptr = reinterpret_cast<uint8_t *>(aligned_ptr_val);
-  void *mem = ptr;
-  ptr += s;
-  return static_cast<uint64_t>(ptr - memory) >= MEMORY_SIZE ? nullptr : mem;
+  const uintptr_t align_mask = static_cast<uintptr_t>(align) - 1;
+  uintptr_t aligned_ptr_val = (ptr_val + align_mask) & ~align_mask;
+  uintptr_t memory_end = reinterpret_cast<uintptr_t>(memory + sizeof(memory));
+  if (aligned_ptr_val < ptr_val || aligned_ptr_val >= memory_end ||
+      s > memory_end - aligned_ptr_val)
+    return nullptr;
+  ptr = reinterpret_cast<uint8_t *>(aligned_ptr_val + s);
+  return reinterpret_cast<void *>(aligned_ptr_val);
 }
 
 void *malloc(size_t s) { return aligned_alloc(ALIGNMENT, s); }

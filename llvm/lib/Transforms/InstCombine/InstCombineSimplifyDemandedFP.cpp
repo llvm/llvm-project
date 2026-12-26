@@ -39,8 +39,9 @@ bool InstCombinerImpl::SimplifyDemandedInstructionFPClass(Instruction &Inst) {
 
 /// For floating-point classes that resolve to a single bit pattern, return that
 /// value.
-static Constant *getFPClassConstant(Type *Ty, FPClassTest Mask,
+static Constant *getFPClassConstant(Type *Ty, const KnownFPClass &Known,
                                     bool IsCanonicalizing = false) {
+  FPClassTest Mask = Known.getKnownFPClasses();
   if (Mask == fcNone)
     return PoisonValue::get(Ty);
 
@@ -99,16 +100,16 @@ static Value *simplifyDemandedFPClassFabs(KnownFPClass &Known, Value *Src,
 /// mask of known valid results for the operator (already computed from the
 /// result, and the known operand inputs in \p Known)
 static FastMathFlags inferFastMathValueFlags(FastMathFlags FMF,
-                                             FPClassTest ValidResults,
+                                             const KnownFPClass &ValidResults,
                                              ArrayRef<KnownFPClass> Known) {
-  if (!FMF.noNaNs() && (ValidResults & fcNan) == fcNone) {
+  if (!FMF.noNaNs() && ValidResults.isKnownNeverNaN()) {
     if (all_of(Known, [](const KnownFPClass KnownSrc) {
           return KnownSrc.isKnownNeverNaN();
         }))
       FMF.setNoNaNs();
   }
 
-  if (!FMF.noInfs() && (ValidResults & fcInf) == fcNone) {
+  if (!FMF.noInfs() && ValidResults.isKnownNeverInfinity()) {
     if (all_of(Known, [](const KnownFPClass KnownSrc) {
           return KnownSrc.isKnownNeverInfinity();
         }))
@@ -133,9 +134,10 @@ static FPClassTest adjustDemandedMaskFromFlags(FPClassTest DemandedMask,
 static Value *simplifyDemandedFPClassResult(Instruction *FPOp,
                                             FastMathFlags FMF,
                                             FPClassTest DemandedMask,
-                                            KnownFPClass &Known,
+                                            const KnownFPClass &Known,
                                             ArrayRef<KnownFPClass> KnownSrcs) {
-  FPClassTest ValidResults = DemandedMask & Known.getKnownFPClasses();
+  KnownFPClass ValidResults = Known;
+  ValidResults.knownNot(~DemandedMask);
   Constant *SingleVal = getFPClassConstant(FPOp->getType(), ValidResults,
                                            /*IsCanonicalizing=*/true);
   if (SingleVal)
@@ -298,7 +300,7 @@ simplifyDemandedFPClassMinMax(KnownFPClass &Known, Intrinsic::ID IID,
   Known = KnownFPClass::minMaxLike(KnownLHS, KnownRHS, OpKind, Mode);
   Known.knownNot(~DemandedMask);
 
-  return getFPClassConstant(CI->getType(), Known.getKnownFPClasses(),
+  return getFPClassConstant(CI->getType(), Known,
                             /*IsCanonicalizing=*/true);
 }
 
@@ -518,7 +520,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
     Known.knownNot(~DemandedMask);
 
-    if (Constant *SingleVal = getFPClassConstant(VTy, Known.getKnownFPClasses(),
+    if (Constant *SingleVal = getFPClassConstant(VTy, Known,
                                                  /*IsCanonicalizing=*/true))
       return SingleVal;
 
@@ -536,8 +538,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
         KnownRHS.isKnownNever(fcNan))
       return I->getOperand(0);
 
-    FastMathFlags InferredFMF = inferFastMathValueFlags(
-        FMF, Known.getKnownFPClasses(), {KnownLHS, KnownRHS});
+    FastMathFlags InferredFMF =
+        inferFastMathValueFlags(FMF, Known, {KnownLHS, KnownRHS});
     if (InferredFMF != FMF) {
       I->setFastMathFlags(InferredFMF);
       return I;
@@ -583,7 +585,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       Known = KnownFPClass::square(KnownLHS, Mode);
       Known.knownNot(~DemandedMask);
 
-      if (Constant *Folded = getFPClassConstant(VTy, Known.getKnownFPClasses(),
+      if (Constant *Folded = getFPClassConstant(VTy, Known,
                                                 /*IsCanonicalizing=*/true))
         return Folded;
 
@@ -701,12 +703,12 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     Known = KnownFPClass::fmul(KnownLHS, KnownRHS, Mode);
     Known.knownNot(~DemandedMask);
 
-    if (Constant *SingleVal = getFPClassConstant(VTy, Known.getKnownFPClasses(),
+    if (Constant *SingleVal = getFPClassConstant(VTy, Known,
                                                  /*IsCanonicalizing=*/true))
       return SingleVal;
 
-    FastMathFlags InferredFMF = inferFastMathValueFlags(
-        FMF, Known.getKnownFPClasses(), {KnownLHS, KnownRHS});
+    FastMathFlags InferredFMF =
+        inferFastMathValueFlags(FMF, Known, {KnownLHS, KnownRHS});
     if (InferredFMF != FMF) {
       I->setFastMathFlags(InferredFMF);
       return I;
@@ -836,12 +838,12 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     Known = KnownFPClass::fdiv(KnownLHS, KnownRHS, Mode);
     Known.knownNot(~DemandedMask);
 
-    if (Constant *SingleVal = getFPClassConstant(VTy, Known.getKnownFPClasses(),
+    if (Constant *SingleVal = getFPClassConstant(VTy, Known,
                                                  /*IsCanonicalizing=*/true))
       return SingleVal;
 
-    FastMathFlags InferredFMF = inferFastMathValueFlags(
-        FMF, Known.getKnownFPClasses(), {KnownLHS, KnownRHS});
+    FastMathFlags InferredFMF =
+        inferFastMathValueFlags(FMF, Known, {KnownLHS, KnownRHS});
     if (InferredFMF != FMF) {
       I->setFastMathFlags(InferredFMF);
       return I;
@@ -1048,7 +1050,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       auto *FPOp = cast<FPMathOperator>(CI);
 
-      FPClassTest ValidResults = DemandedMask & Known.getKnownFPClasses();
+      KnownFPClass ValidResults = Known;
+      ValidResults.knownNot(~DemandedMask);
       FastMathFlags InferredFMF = FMF;
 
       if (!FMF.noSignedZeros()) {
@@ -1061,7 +1064,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
         if (Mode != DenormalMode::getIEEE())
           ZeroMask |= fcSubnormal;
 
-        bool ResultNotLogical0 = (ValidResults & ZeroMask) == fcNone;
+        bool ResultNotLogical0 = ValidResults.isKnownNever(ZeroMask);
         if (ResultNotLogical0 || ((KnownLHS.isKnownNeverLogicalNegZero(Mode) ||
                                    KnownRHS.isKnownNeverLogicalPosZero(Mode)) &&
                                   (KnownLHS.isKnownNeverLogicalPosZero(Mode) ||
@@ -1070,7 +1073,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       }
 
       if (!FMF.noNaNs() &&
-          ((PropagateNaN && (ValidResults & fcNan) == fcNone) ||
+          ((PropagateNaN && ValidResults.isKnownNeverNaN()) ||
            (KnownLHS.isKnownNeverNaN() && KnownRHS.isKnownNeverNaN()))) {
         CI->dropUBImplyingAttrsAndMetadata();
         InferredFMF.setNoNaNs(true);
@@ -1229,6 +1232,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     case Intrinsic::sqrt: {
       Type *EltTy = VTy->getScalarType();
       DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
+      const bool HasNSZ = FMF.noSignedZeros();
 
       // Be explicit about the DemandedSrcMask so we do not miss anything.
       FPClassTest DemandedSrcMask = fcNone;
@@ -1255,6 +1259,15 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       if (DemandedMask & fcPosInf)
         DemandedSrcMask |= fcPosInf;
 
+      // nsz can flip the sign of an input zero, so a demanded zero of either
+      // sign demands both source zeros.
+      if ((DemandedMask & fcZero) && HasNSZ) {
+        DemandedSrcMask |= fcZero;
+        // Any subnormal that can flush to either zero is also demanded.
+        if (Mode.inputsMayBeZero())
+          DemandedSrcMask |= fcSubnormal;
+      }
+
       KnownFPClass KnownSrc;
       if (SimplifyDemandedFPClass(I, 0, DemandedSrcMask, KnownSrc, SQ,
                                   Depth + 1))
@@ -1269,19 +1282,28 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
           KnownSrc.isKnownNeverLogicalZero(Mode))
         return ConstantFP::getQNaN(VTy);
 
-      Known = KnownFPClass::sqrt(KnownSrc, Mode);
+      Known = KnownFPClass::sqrt(KnownSrc, Mode, HasNSZ);
       Known.knownNot(~DemandedMask);
 
-      if (Known.getKnownFPClasses() == fcZero) {
-        if (FMF.noSignedZeros())
+      if (Known == fcZero) {
+        // We don't care if denormal flushing flips the sign under NSZ.
+        if (HasNSZ)
           return ConstantFP::getZero(VTy);
-        IRBuilderBase::InsertPointGuard Guard(Builder);
-        Builder.SetInsertPoint(CI);
 
-        Value *Copysign = Builder.CreateCopySign(ConstantFP::getZero(VTy),
-                                                 CI->getArgOperand(0), FMF);
-        Copysign->takeName(CI);
-        return Copysign;
+        // This copysign fold is only valid if the input does not change sign,
+        // which fails if input denormal flushing can change the sign. This is
+        // the case with negative-subnormals flushing to positive-zero under
+        // DAPZ.
+        if (!Mode.inputsMayBePositiveZero() ||
+            KnownSrc.isKnownNever(fcNegSubnormal)) {
+          IRBuilderBase::InsertPointGuard Guard(Builder);
+          Builder.SetInsertPoint(CI);
+
+          Value *Copysign = Builder.CreateCopySign(ConstantFP::getZero(VTy),
+                                                   CI->getArgOperand(0), FMF);
+          Copysign->takeName(CI);
+          return Copysign;
+        }
       }
 
       // TODO: fold sqrt(x) -> x when x is nan | pinf | zero
@@ -1424,9 +1446,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       Known.knownNot(~DemandedMask);
 
-      if (Constant *SingleVal =
-              getFPClassConstant(VTy, Known.getKnownFPClasses(),
-                                 /*IsCanonicalizing=*/true))
+      if (Constant *SingleVal = getFPClassConstant(VTy, Known,
+                                                   /*IsCanonicalizing=*/true))
         return SingleVal;
 
       if ((IID == Intrinsic::trunc || IsRoundNearestOrTrunc) &&
@@ -1442,8 +1463,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
         return Copysign;
       }
 
-      FastMathFlags InferredFMF =
-          inferFastMathValueFlags(FMF, Known.getKnownFPClasses(), KnownSrc);
+      FastMathFlags InferredFMF = inferFastMathValueFlags(FMF, Known, KnownSrc);
       if (InferredFMF != FMF) {
         CI->dropUBImplyingAttrsAndMetadata();
         CI->setFastMathFlags(InferredFMF);
@@ -1506,8 +1526,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
         Known = KnownFPClass::canonicalize(KnownSrc, Flt, Mode);
         Known.knownNot(~DemandedMask);
 
-        if (Constant *SingleVal =
-                getFPClassConstant(VTy, Known.getKnownFPClasses()))
+        if (Constant *SingleVal = getFPClassConstant(VTy, Known))
           return SingleVal;
 
         // For IEEE handling, there is only a bit change for nan inputs, so we
@@ -1520,7 +1539,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
           return CI->getArgOperand(0);
 
         FastMathFlags InferredFMF =
-            inferFastMathValueFlags(FMF, Known.getKnownFPClasses(), KnownSrc);
+            inferFastMathValueFlags(FMF, Known, KnownSrc);
         if (InferredFMF != FMF) {
           CI->dropUBImplyingAttrsAndMetadata();
           CI->setFastMathFlags(InferredFMF);
@@ -1648,10 +1667,10 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
             return I;
 
           Known = KnownFPClass::frexp_mant(KnownSrc, Mode);
-          Known.setKnownFPClasses(Known.getKnownFPClasses() & DemandedMask);
+          Known.knownNot(~DemandedMask);
 
           if (Constant *SingleVal =
-                  getFPClassConstant(VTy, Known.getKnownFPClasses(),
+                  getFPClassConstant(VTy, Known,
                                      /*IsCanonicalizing=*/true))
             return SingleVal;
 
@@ -1720,7 +1739,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     break;
   }
 
-  return getFPClassConstant(VTy, Known.getKnownFPClasses());
+  return getFPClassConstant(VTy, Known);
 }
 
 /// Helper routine of SimplifyDemandedUseFPClass. It computes Known
@@ -1858,7 +1877,7 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedFPClass(
     break;
   }
 
-  return getFPClassConstant(I->getType(), Known.getKnownFPClasses());
+  return getFPClassConstant(I->getType(), Known);
 }
 
 bool InstCombinerImpl::SimplifyDemandedFPClass(Instruction *I, unsigned OpNo,
@@ -1884,7 +1903,7 @@ bool InstCombinerImpl::SimplifyDemandedFPClass(Instruction *I, unsigned OpNo,
     Known = computeKnownFPClass(V, fcAllFlags, SQ, Depth);
     Known.knownNot(~DemandedMask);
 
-    if (Known.getKnownFPClasses() == fcNone) {
+    if (Known == fcNone) {
       if (isa<PoisonValue>(V))
         return false;
       replaceUse(U, PoisonValue::get(VTy));
@@ -1897,7 +1916,7 @@ bool InstCombinerImpl::SimplifyDemandedFPClass(Instruction *I, unsigned OpNo,
     if (isa<Constant>(V))
       return false;
 
-    Value *FoldedToConst = getFPClassConstant(VTy, Known.getKnownFPClasses());
+    Value *FoldedToConst = getFPClassConstant(VTy, Known);
     if (!FoldedToConst || FoldedToConst == V)
       return false;
 

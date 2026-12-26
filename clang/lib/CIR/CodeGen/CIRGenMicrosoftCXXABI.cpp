@@ -166,7 +166,8 @@ public:
 
   CIRGenCallee getVirtualFunctionPointer(CIRGenFunction &cgf, GlobalDecl gd,
                                          Address thisAddr, mlir::Type ty,
-                                         SourceLocation loc) override {
+                                         SourceLocation loc,
+                                         const CallExpr *ce) override {
     cgf.cgm.errorNYI(loc, "getVirtualFunctionPointer: MSVC ABI");
     return CIRGenCallee();
   }

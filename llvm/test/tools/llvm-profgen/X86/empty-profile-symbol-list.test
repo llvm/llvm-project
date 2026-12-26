@@ -1,0 +1,16 @@
+; RUN: rm -rf %t && mkdir -p %t
+; RUN: touch %t/empty.raw.prof
+
+;; Empty unsymbolized profile: do not populate ProfileSymbolList.
+; RUN: llvm-profgen --format=extbinary --unsymbolized-profile=%t/empty.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/empty-raw.prof --populate-profile-symbol-list=1
+; RUN: llvm-profdata show --sample --show-sec-info-only %t/empty-raw.prof | FileCheck %s --check-prefix=EMPTY-PSL
+
+;; Invalid/empty perfscript producing zero samples: do not populate ProfileSymbolList.
+; RUN: llvm-profgen --format=extbinary --perfscript=%S/Inputs/invalid-short-lbr.perfscript --binary=%S/Inputs/noinline-cs-noprobe.perfbin --output=%t/empty-lbr.prof --populate-profile-symbol-list=1
+; RUN: llvm-profdata show --sample --show-sec-info-only %t/empty-lbr.prof | FileCheck %s --check-prefix=EMPTY-PSL
+
+;; Profile emptied during post-processing (--trim-cold-profile): do not populate ProfileSymbolList.
+; RUN: llvm-profgen --format=extbinary --perfscript=%S/Inputs/inline-noprobe2.perfscript --binary=%S/Inputs/inline-noprobe2.perfbin --output=%t/trimmed.prof --populate-profile-symbol-list=1 --trim-cold-profile --profile-summary-cold-count=1000000
+; RUN: llvm-profdata show --sample --show-sec-info-only %t/trimmed.prof | FileCheck %s --check-prefix=EMPTY-PSL
+
+; EMPTY-PSL: ProfileSymbolListSection {{.*}} Size: 0

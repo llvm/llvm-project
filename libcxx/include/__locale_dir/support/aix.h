@@ -88,6 +88,27 @@ inline __lconv_t* __localeconv(__locale_t& __loc) {
 inline const char* __get_locale_encoding(__locale_t __loc) { return ::nl_langinfo_l(CODESET, __loc); }
 #endif // _LIBCPP_BUILDING_LIBRARY
 
+struct __ctype_base {
+  using mask                         = unsigned int;
+  using __regex_mask _LIBCPP_NODEBUG = mask;
+
+  static const mask space        = _ISSPACE;
+  static const mask print        = _ISPRINT;
+  static const mask cntrl        = _ISCNTRL;
+  static const mask upper        = _ISUPPER;
+  static const mask lower        = _ISLOWER;
+  static const mask alpha        = _ISALPHA;
+  static const mask digit        = _ISDIGIT;
+  static const mask punct        = _ISPUNCT;
+  static const mask xdigit       = _ISXDIGIT;
+  static const mask blank        = _ISBLANK;
+  static const mask __regex_word = 0x8000;
+};
+
+#ifdef _LIBCPP_BUILDING_LIBRARY
+inline const __ctype_base::mask* __classic_table() _NOEXCEPT { return (const unsigned int*)__lc_ctype_ptr->obj->mask; }
+#endif
+
 //
 // Strtonum functions
 //
@@ -228,7 +249,7 @@ inline size_t __mbsrtowcs(wchar_t* __dest, const char** __src, size_t __len, mbs
 _LIBCPP_DIAGNOSTIC_PUSH
 _LIBCPP_CLANG_DIAGNOSTIC_IGNORED("-Wgcc-compat")
 _LIBCPP_GCC_DIAGNOSTIC_IGNORED("-Wformat-nonliteral") // GCC doesn't support [[gnu::format]] on variadic templates
-#ifdef _LIBCPP_COMPILER_CLANG_BASED
+#if _LIBCPP_COMPILER_CLANG_BASED
 #  define _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT(...) _LIBCPP_ATTRIBUTE_FORMAT(__VA_ARGS__)
 #else
 #  define _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT(...) /* nothing */
@@ -276,8 +297,6 @@ _LIBCPP_DIAGNOSTIC_POP
 
 } // namespace __locale
 _LIBCPP_END_NAMESPACE_STD
-
-#define _LIBCPP_PROVIDES_DEFAULT_RUNE_TABLE 0
 
 #include <__locale_dir/support/default/get_c_locale.h>
 

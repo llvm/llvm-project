@@ -1372,10 +1372,28 @@ struct ConvertVectorTransferRead final
         getValueOrCreateConstantIndexOp(rewriter, loc, linearizedIndices),
         newPadding);
 
+    Value readResult = newRead.getResult();
+    // With `origElements % emulatedPerContainerElem == 1`, even offset 0 needs
+    // all `numElements` container elements, so there is nothing to mask.
+    if (!foldedIntraVectorOffset &&
+        origElements % emulatedPerContainerElem != 1) {
+      // `numElements` covers the largest intra offset. Mask off the container
+      // elements that hold no original element, as they may be out of bounds.
+      AffineExpr s0;
+      bindSymbols(rewriter.getContext(), s0);
+      OpFoldResult numNeededElems = affine::makeComposedFoldedAffineApply(
+          rewriter, loc, (s0 + origElements).ceilDiv(emulatedPerContainerElem),
+          {linearizedInfo.intraDataOffset});
+      Value mask = vector::CreateMaskOp::create(
+          rewriter, loc, VectorType::get(numElements, rewriter.getI1Type()),
+          {numNeededElems});
+      readResult = vector::maskOperation(rewriter, newRead, mask)->getResult(0);
+    }
+
     auto bitCast = vector::BitCastOp::create(
         rewriter, loc,
         VectorType::get(numElements * emulatedPerContainerElem, emulatedElemTy),
-        newRead);
+        readResult);
 
     Value result = bitCast->getResult(0);
     if (!foldedIntraVectorOffset) {
@@ -1683,6 +1701,9 @@ static LogicalResult alignedConversionPrecondition(PatternRewriter &rewriter,
   // documented above. Replace with an assert.
   if (!subByteVecTy)
     return rewriter.notifyMatchFailure(op, "not a vector!");
+  // The alignment checks below read the trailing dimension.
+  if (subByteVecTy.getRank() == 0)
+    return rewriter.notifyMatchFailure(op, "0-D vectors are not supported");
 
   unsigned subByteBits = subByteVecTy.getElementTypeBitWidth();
   unsigned containerBits = containerTy.getIntOrFloatBitWidth();

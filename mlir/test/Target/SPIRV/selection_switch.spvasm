@@ -1,4 +1,5 @@
-; RUN: %if spirv-tools %{ spirv-as --target-env spv1.0 %s -o - | mlir-translate --deserialize-spirv - -o - | FileCheck %s %}
+; REQUIRES: spirv-tools
+; RUN: spirv-as --target-env spv1.0 %s -o - | mlir-translate --deserialize-spirv - -o - | FileCheck %s
 
 ; This test is analogous to selection.spv but tests switch op.
 
@@ -18,8 +19,8 @@
 ; CHECK:            spirv.Branch ^[[MERGE]]({{%.*}}: vector<3xf32>)
 ; CHECK-NEXT:     ^[[CASE1]]({{%.*}}: vector<3xf32>):
 ; CHECK:            spirv.Branch ^[[MERGE]]({{%.*}}: vector<3xf32>)
-; CHECK-NEXT:     ^[[MERGE]]({{%.*}}: vector<3xf32>):
-; CHECK-NEXT:       spirv.mlir.merge %8 : vector<3xf32>
+; CHECK-NEXT:     ^[[MERGE]](%[[RES:.+]]: vector<3xf32>):
+; CHECK-NEXT:       spirv.mlir.merge %[[RES]] : vector<3xf32>
 ; CHECK-NEXT:     }
 ; CHECK:          spirv.Return
 ; CHECK-NEXT:   }

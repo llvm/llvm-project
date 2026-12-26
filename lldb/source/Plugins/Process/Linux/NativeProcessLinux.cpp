@@ -468,6 +468,36 @@ NativeProcessLinux::NativeProcessLinux(::pid_t pid, int terminal_fd,
   SetState(StateType::eStateStopped, false);
 }
 
+// Wait for the SIGSTOP caused by PTRACE_ATTACH. If we attached while the
+// thread was in execve, it may first stop for the SIGTRAP sent at the end of
+// the exec, with the SIGSTOP still pending. Resume it past such stops, so that
+// the SIGSTOP does not stop the process again once it is resumed. A SIGCONT
+// discards a pending SIGSTOP, so stop waiting if one arrives instead.
+static ::pid_t WaitForAttachStop(::pid_t tid) {
+  Log *log = GetLog(POSIXLog::Process);
+  while (true) {
+    int status;
+    // Need to use __WALL otherwise we receive an error with errno=ECHILD.
+    ::pid_t wpid =
+        llvm::sys::RetryAfterSignal(-1, ::waitpid, tid, &status, __WALL);
+    if (wpid < 0 || !WIFSTOPPED(status) || WSTOPSIG(status) == SIGSTOP ||
+        WSTOPSIG(status) == SIGCONT)
+      return wpid;
+
+    LLDB_LOG(log, "tid {0} stopped with signal {1} before the attach SIGSTOP",
+             tid, WSTOPSIG(status));
+    // Do not deliver the exec SIGTRAP. Pass any other signal on.
+    int signo = WSTOPSIG(status) == SIGTRAP ? 0 : WSTOPSIG(status);
+    Status error = NativeProcessLinux::PtraceWrapper(
+        PTRACE_CONT, tid, nullptr,
+        reinterpret_cast<void *>(static_cast<intptr_t>(signo)));
+    if (error.Fail()) {
+      errno = error.GetError();
+      return -1;
+    }
+  }
+}
+
 llvm::Expected<std::vector<::pid_t>> NativeProcessLinux::Attach(::pid_t pid) {
   Log *log = GetLog(POSIXLog::Process);
 
@@ -498,10 +528,8 @@ llvm::Expected<std::vector<::pid_t>> NativeProcessLinux::Attach(::pid_t pid) {
           return status.ToError();
         }
 
-        int wpid =
-            llvm::sys::RetryAfterSignal(-1, ::waitpid, tid, nullptr, __WALL);
-        // Need to use __WALL otherwise we receive an error with errno=ECHLD At
-        // this point we should have a thread stopped if waitpid succeeds.
+        // At this point we should have a thread stopped if waitpid succeeds.
+        int wpid = WaitForAttachStop(tid);
         if (wpid < 0) {
           // No such thread. The thread may have exited. More error handling
           // may be needed.
@@ -1042,6 +1070,10 @@ Status NativeProcessLinux::Resume(const ResumeActionList &resume_actions) {
     if (action == nullptr) {
       LLDB_LOG(log, "no action specified for pid {0} tid {1}", GetID(),
                thread->GetID());
+      // The thread stays stopped, but its stop reason belongs to the stop that
+      // this resume ends. Clear it, as resuming a thread clears its own, so
+      // that every stop reason comes from the current stop.
+      static_cast<NativeThreadLinux &>(*thread).ClearStopInfo();
       continue;
     }
 
@@ -1066,6 +1098,7 @@ Status NativeProcessLinux::Resume(const ResumeActionList &resume_actions) {
 
     case eStateSuspended:
     case eStateStopped:
+      static_cast<NativeThreadLinux &>(*thread).ClearStopInfo();
       break;
 
     default:
@@ -1976,6 +2009,44 @@ void NativeProcessLinux::SignalIfAllThreadsStopped() {
 
   // We have a pending notification and all threads have stopped.
   Log *log = GetLog(LLDBLog::Process | LLDBLog::Breakpoints);
+
+  // The thread to report the stop for may have exited instead of stopping:
+  // Interrupt picks a running thread, and that thread, or the whole process,
+  // may be exiting. If so, report the stop for a thread that is still alive.
+  // If no thread is alive, report no stop: the process is exiting, and its
+  // exit, reported once its last thread is gone, answers the interrupt.
+  if (!GetThreadByID(m_pending_notification_tid)) {
+    NativeThreadLinux *alive_thread = nullptr;
+    for (const auto &thread_up : m_threads) {
+      // m_threads keeps a thread until its exit is reported. ptrace fails
+      // with ESRCH for the threads of a killed process, except in the
+      // PTRACE_EVENT_EXIT stop that each makes on its way out.
+      siginfo_t info;
+      Status error = GetSignalInfo(thread_up->GetID(), &info);
+      if (error.GetError() == ESRCH ||
+          (error.Success() &&
+           info.si_code == (SIGTRAP | (PTRACE_EVENT_EXIT << 8))))
+        continue;
+      alive_thread = static_cast<NativeThreadLinux *>(thread_up.get());
+      break;
+    }
+    if (!alive_thread) {
+      LLDB_LOG(log, "pid {0}: tid {1} and all other threads exited", GetID(),
+               m_pending_notification_tid);
+      m_pending_notification_tid = LLDB_INVALID_THREAD_ID;
+      return;
+    }
+    LLDB_LOG(log, "pid {0}: tid {1} exited, reporting the stop for tid {2}",
+             GetID(), m_pending_notification_tid, alive_thread->GetID());
+    // Don't replace a stop reason that the thread already has, such as a
+    // breakpoint that it hit before Interrupt picked another thread.
+    ThreadStopInfo stop_info;
+    std::string description;
+    if (alive_thread->GetStopReason(stop_info, description) &&
+        stop_info.reason == eStopReasonNone)
+      alive_thread->SetStoppedBySignal(SIGSTOP);
+    m_pending_notification_tid = alive_thread->GetID();
+  }
 
   // Clear any temporary breakpoints we used to implement software single
   // stepping.

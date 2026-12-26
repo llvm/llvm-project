@@ -87,6 +87,10 @@ namespace llvm {
   /// Correct any IR that is relying on old function attribute behavior.
   LLVM_ABI void UpgradeFunctionAttributes(Function &F);
 
+  /// Drop `captures` from the arguments of \p CB if it has return-only
+  /// components but \p CB does not return a pointer.
+  LLVM_ABI void UpgradeRetOnlyCaptures(CallBase &CB);
+
   /// If the given TBAA tag uses the scalar TBAA format, create a new node
   /// corresponding to the upgrade to the struct-path aware TBAA format.
   /// Otherwise return the \p TBAANode itself.
@@ -94,7 +98,9 @@ namespace llvm {
 
   /// If the given !tbaa.struct node has old-style scalar field tags, return an
   /// equivalent node with each field tag upgraded to the struct-path aware
-  /// format. Otherwise return the node itself.
+  /// format. If field offsets are not non-decreasing (as older Clang emitted
+  /// for unions), return nullptr to drop the metadata. Otherwise return the
+  /// node itself.
   LLVM_ABI MDNode *UpgradeTBAAStructNode(MDNode &TBAAStructNode);
 
   /// Mark any domains from scopes in \p ScopeList that don't have a

@@ -10,15 +10,19 @@
 
 #include "flang/Common/idioms.h"
 #include "flang/Evaluate/expression.h"
+#include "flang/Parser/unparse.h"
 #include "flang/Semantics/openmp-utils.h"
 #include "flang/Semantics/scope.h"
 #include "flang/Semantics/semantics.h"
 #include "flang/Semantics/tools.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cstring>
 #include <string>
 #include <type_traits>
+#include <utility>
 
 namespace Fortran::semantics {
 
@@ -666,6 +670,18 @@ llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const GenericDetails &x) {
   return os;
 }
 
+llvm::raw_ostream &operator<<(
+    llvm::raw_ostream &os, const UserReductionDetails &x) {
+  // Emit the type list in a stable order.
+  llvm::SmallVector<std::string> parts;
+  for (auto &[type, _] : x.GetTypeMap()) {
+    llvm::raw_string_ostream os(parts.emplace_back());
+    DumpType(os, type); // Adds a space at the beginning.
+  }
+  llvm::sort(parts);
+  return os << llvm::join(parts, "");
+}
+
 llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const Details &details) {
   os << DetailsToString(details);
   common::visit( //
@@ -745,11 +761,7 @@ llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const Details &details) {
           [&](const MiscDetails &x) {
             os << ' ' << MiscDetails::EnumToString(x.kind());
           },
-          [&](const UserReductionDetails &x) {
-            for (auto &type : x.GetTypeList()) {
-              DumpType(os, type);
-            }
-          },
+          [&](const UserReductionDetails &x) { os << x; },
           // Avoid recursive streaming for MapperDetails; nothing more to dump
           [&](const MapperDetails &) {},
           [&](const auto &x) { os << x; },
@@ -1031,11 +1043,56 @@ bool SymbolOffsetCompare::operator()(
   return (*this)(SymbolRef{*x}, SymbolRef{*y});
 }
 
+void UserReductionDetails::AddDecl(
+    const parser::OpenMPDeclarativeConstruct *decl) {
+  if (auto *dspec = parser::Unwrap<parser::OmpDirectiveSpecification>(*decl)) {
+    assert(dspec->DirId() == llvm::omp::OMPD_declare_reduction &&
+        "Unexpected directive");
+    using parser::omp::GetFirstArgument;
+    if (auto *rspec = GetFirstArgument<parser::OmpReductionSpecifier>(*dspec)) {
+      for (auto &type : std::get<parser::OmpTypeNameList>(DEREF(rspec).t).v) {
+        if (auto *t = type.declTypeSpec) {
+          typeMap_[t].insert(decl);
+        }
+      }
+    }
+  }
+}
+
 bool UserReductionDetails::SupportsType(const DeclTypeSpec &type) const {
   // We have to compare the actual type, not the pointer, as some
   // types are not guaranteed to be the same object.
-  return llvm::any_of(typeList_,
-      [&](const DeclTypeSpec *t) { return omp::IsTypeCompatible(*t, type); });
+  return llvm::any_of(typeMap_, [&](const auto &pair) {
+    return omp::IsTypeCompatible(*pair.first, type);
+  });
+}
+
+llvm::SmallVector<const parser::OpenMPDeclarativeConstruct *>
+UserReductionDetails::GetSortedDirectives(SemanticsContext &semaCtx) const {
+  // Sort the directives by their textual representation.
+  llvm::SmallVector<const parser::OpenMPDeclarativeConstruct *> result;
+  using Pair =
+      std::pair<const parser::OpenMPDeclarativeConstruct *, std::string>;
+
+  llvm::SmallVector<Pair> declList;
+  llvm::SmallPtrSet<const parser::OpenMPDeclarativeConstruct *, 8> uniques;
+
+  for (auto &[_, decls] : GetTypeMap()) {
+    for (auto *d : decls) {
+      if (uniques.insert(d).second) {
+        declList.emplace_back(std::make_pair(d, std::string()));
+      }
+    }
+  }
+  for (auto &[decl, str] : declList) {
+    llvm::raw_string_ostream os(str);
+    parser::Unparse(os, *decl, semaCtx.langOptions());
+  }
+  llvm::sort(declList,
+      [](const Pair &a, const Pair &b) { return a.second < b.second; });
+  llvm::transform(declList, std::back_inserter(result),
+      [](const Pair &p) { return p.first; });
+  return result;
 }
 
 } // namespace Fortran::semantics

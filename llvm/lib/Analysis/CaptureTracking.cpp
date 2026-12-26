@@ -363,6 +363,11 @@ UseCaptureInfo llvm::DetermineUseCaptureKind(const Use &U, const Value *Base) {
       return CaptureComponents::All;
     return UseCaptureInfo::passthrough();
   case Instruction::BitCast:
+    // Consider bitcast to <1 x ptr> or byte type as capture, as AA only
+    // works on pointers.
+    if (!I->getType()->isPointerTy())
+      return CaptureComponents::All;
+    return UseCaptureInfo::passthrough();
   case Instruction::PHI:
   case Instruction::Select:
   case Instruction::AddrSpaceCast:

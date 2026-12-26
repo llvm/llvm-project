@@ -16,10 +16,8 @@
 
 using namespace mlir;
 
-namespace mlir {
 #define GEN_PASS_DEF_BUBBLEDOWNMEMORYSPACECASTS
 #include "mlir/Transforms/Passes.h.inc"
-} // namespace mlir
 
 namespace {
 //===----------------------------------------------------------------------===//

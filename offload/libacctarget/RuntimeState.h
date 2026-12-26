@@ -13,12 +13,24 @@
 
 namespace llvm::acc::target {
 extern PluginManager *PM;
-} // namespace llvm::acc::target
+
+inline PluginManager &getPM() {
+  if (!PM)
+    REPORT_FATAL() << "The OpenACC plugin manager is not initialized.";
+  return *PM;
+}
 
 /// Initialize the OpenACC runtime.
-void initAccRuntime();
+void initRuntime(bool InitAllDevices);
 
-/// Completely deinitialize the OpenACC runtime.
-void deinitAccRuntime();
+/// Deinitialize the OpenACC runtime.
+void deinitRuntime();
+
+/// Register the device images in \p Desc.
+void registerLib(__tgt_bin_desc *Desc);
+
+/// Unregister the device images in \p Desc.
+void unregisterLib(__tgt_bin_desc *Desc);
+} // namespace llvm::acc::target
 
 #endif // _LIBACCTARGET_RUNTIMESTATE_H_

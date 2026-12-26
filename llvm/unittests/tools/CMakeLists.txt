@@ -1,4 +1,5 @@
 if(LLVM_TARGETS_TO_BUILD MATCHES "X86")
+  add_subdirectory(dsymutil)
   add_subdirectory(
     llvm-cfi-verify
   )

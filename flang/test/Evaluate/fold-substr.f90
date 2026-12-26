@@ -19,6 +19,11 @@ module m
   logical, parameter :: test_07c = ca(1)(:-1) == ""
   logical, parameter :: test_07d = ca(1)(5:) == ""
   logical, parameter :: test_07e = ca(1)(:) == "abcd"
+  logical, parameter :: test_08a = all(ca(:)(3:2) == "")
+  logical, parameter :: test_08b = len(ca(:)(3:2)) == 0 .and. size(ca(:)(3:2)) == 3
+  character(3), parameter :: c2(2, 2) = reshape(["abc", "def", "ghi", "jkl"], [2, 2])
+  logical, parameter :: test_09a = all(c2(:, :)(2:3) == reshape(["bc", "ef", "hi", "kl"], [2, 2]))
+  logical, parameter :: test_09b = all(c2(2, :)(1:1) == ["d", "j"])
 end module
 
 subroutine foo(x)

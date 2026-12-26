@@ -9,7 +9,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_FMAF_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_FMAF_H
 
-#include "src/__support/FPUtil/FMA.h"
+#include "src/__support/FPUtil/fma.h"
 #include "src/__support/macros/config.h"
 
 namespace LIBC_NAMESPACE_DECL {

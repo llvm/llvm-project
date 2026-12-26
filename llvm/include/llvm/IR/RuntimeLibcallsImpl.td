@@ -12,6 +12,7 @@ include "llvm/TableGen/SetTheory.td"
 // Dag operators for composing predicates.
 def all_of;
 def any_of;
+def none_of;
 def not;
 
 // Composable predicate leaf expressed as a C++ boolean over an
@@ -25,12 +26,12 @@ class LibcallPredicate<code cond> {
 // triple.
 //
 // The condition is expressed as a `dag` of LibcallPredicates combined
-// with the all_of/any_of/not operators, which the emitter lowers to
+// with the all_of/any_of/none_of/not operators, which the emitter lowers to
 // the a boolean function of a Triple named TT (and other constructor
 // arguments of RuntimeLibcallsInfo).
 class RuntimeLibcallAvailability<dag cond = (?)> {
-  // Composable form: (all_of/any_of/not <LibcallPredicate>...). The `(?)`
-  // placeholder default means the libcall is always available.
+  // Composable form: (all_of/any_of/none_of/not <LibcallPredicate>...). The
+  // `(?)` placeholder default means the libcall is always available.
   dag CondDag = cond;
 }
 
@@ -213,10 +214,11 @@ def CapturesNone
     : ValueAttr<[ParamAttr],
                 "Attribute::getWithCaptureInfo(C, CaptureInfo::none())">;
 
-/// Abstract definition for functionality the compiler may need to
-/// emit a call to. Emits the RTLIB::Libcall enum - This enum defines
-/// all of the runtime library calls the backend can emit. The various
-/// long double types cannot be merged, because 80-bit library
+/// Abstract definition for functionality provided by a runtime
+/// library. Emits the RTLIB::Libcall enum - This enum defines all of
+/// the runtime library calls the compiler knows about, both those it
+/// may introduce a call to and those it only recognizes (see Emittable). The
+/// various long double types cannot be merged, because 80-bit library
 /// functions use "xf" and 128-bit use "tf".
 ///
 /// When adding PPCF128 functions here, note that their names generally need
@@ -238,6 +240,11 @@ class RuntimeLibcall<FuncArgType RetType = NoneType,
   /// target's math library supports it. This adds errnomem write
   /// effects to Memory.
   bit MathErrno = false;
+
+  /// Whether the compiler may introduce a reference to this function or
+  /// variable, as opposed to only recognizing it. Only the
+  /// implementations of emittable libcalls are RTLIB::LibcallImpls.
+  bit Emittable = true;
 }
 
 class RuntimeLibcallVariable<FuncArgType Ty, bit threadLocal = false>
@@ -254,6 +261,7 @@ class MaskedRuntimeLibcall<RuntimeLibcall unmasked, FuncArgType mask>
   let ParamAttrs = unmasked.ParamAttrs;
   let ParamPointeeTypes = unmasked.ParamPointeeTypes;
   let MathErrno = unmasked.MathErrno;
+  let Emittable = unmasked.Emittable;
 }
 
 // TODO: NoCallback probably unsafe in general

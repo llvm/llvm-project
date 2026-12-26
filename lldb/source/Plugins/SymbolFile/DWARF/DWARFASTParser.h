@@ -83,6 +83,34 @@ public:
 
   virtual std::string GetDIEClassTemplateParams(DWARFDIE die) = 0;
 
+  /// Returns true if this parser can complete \p compiler_type via an AST
+  /// importer (i.e. the type was minimally imported from another AST).
+  /// The type might not actually be complete in the other AST.
+  virtual bool CanCompleteTypeFromImporter(const CompilerType &compiler_type) {
+    return false;
+  }
+
+  /// Completes \p compiler_type via the parser's AST importer. Returns true if
+  /// the type was completed. Only valid to call when
+  /// CanCompleteTypeFromImporter() returned true.
+  virtual bool CompleteTypeFromImporter(const CompilerType &compiler_type) {
+    return false;
+  }
+
+  /// Records that \p def_die is the definition DIE for the forward-declared
+  /// \p decl_die, so later lookups resolve to the definition.
+  virtual void MapDeclDIEToDefDIE(const DWARFDIE &decl_die,
+                                  const DWARFDIE &def_die) {}
+
+  /// Returns the parser-specific declaration context cached for \p die, or
+  /// nullptr.
+  virtual void *GetCachedDeclContext(const DWARFDIE &die) { return nullptr; }
+
+  /// Associates \p die with the opaque decl context \p decl_ctx previously
+  /// obtained from GetCachedDeclContext.
+  virtual void LinkCachedDeclContextToDIE(void *decl_ctx, const DWARFDIE &die) {
+  }
+
   static std::optional<SymbolFile::ArrayInfo>
   ParseChildArrayInfo(const DWARFDIE &parent_die,
                       const ExecutionContext *exe_ctx = nullptr);

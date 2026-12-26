@@ -330,6 +330,37 @@ func.func @affine_for_iv_multi_result_bounds(%n: index) {
 
 // -----
 
+// Proving %x < %y requires the bounds of both IVs.
+func.func @affine_parallel_multiple_ivs() {
+  affine.parallel (%x, %y) = (0, 4) to (4, 8) {
+    // expected-remark @below{{true}}
+    "test.compare"(%x, %y) {cmp = "LT"} : (index, index) -> ()
+  }
+  return
+}
+
+// -----
+
+// The parallel loop bounds imply 0 <= w - q <= 3, but not w == q.
+func.func @parallel_wave() {
+  %c0 = arith.constant 0 : index
+  %c3 = arith.constant 3 : index
+  affine.for %w = 0 to 6 {
+    affine.parallel (%q) = (max(%w - 3, 0)) to (min(%w + 1, 3)) {
+      %diff = affine.apply affine_map<(d0, d1) -> (d0 - d1)>(%w, %q)
+      // expected-remark @below{{true}}
+      "test.compare"(%diff, %c0) {cmp = "GE"} : (index, index) -> ()
+      // expected-remark @below{{true}}
+      "test.compare"(%diff, %c3) {cmp = "LE"} : (index, index) -> ()
+      // expected-error @below{{unknown}}
+      "test.compare"(%w, %q) {cmp = "EQ"} : (index, index) -> ()
+    }
+  }
+  return
+}
+
+// -----
+
 // Tiled `scf.for` + `affine.min` remainder. `%tile = minui(1, %n)` so
 // `%tile <= 1`, hence `%bytes = affine.min * 64` is `<= 64`. `{constant}`
 // reifies an exclusive UB, so the bound is 65.

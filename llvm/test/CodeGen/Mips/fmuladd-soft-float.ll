@@ -326,18 +326,18 @@ define <4 x float> @fmuladd_contract_v4f32(<4 x float> %a, <4 x float> %b, <4 x 
 ; SOFT-FLOAT-32-NEXT:    .cfi_offset 17, -24
 ; SOFT-FLOAT-32-NEXT:    .cfi_offset 16, -28
 ; SOFT-FLOAT-32-NEXT:    move $17, $7
+; SOFT-FLOAT-32-NEXT:    move $18, $6
 ; SOFT-FLOAT-32-NEXT:    move $16, $4
 ; SOFT-FLOAT-32-NEXT:    lw $4, 64($sp)
-; SOFT-FLOAT-32-NEXT:    lw $5, 80($sp)
 ; SOFT-FLOAT-32-NEXT:    jal __mulsf3
-; SOFT-FLOAT-32-NEXT:    move $18, $6
+; SOFT-FLOAT-32-NEXT:    lw $5, 80($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $5, 96($sp)
 ; SOFT-FLOAT-32-NEXT:    jal __addsf3
 ; SOFT-FLOAT-32-NEXT:    move $4, $2
-; SOFT-FLOAT-32-NEXT:    lw $4, 68($sp)
-; SOFT-FLOAT-32-NEXT:    lw $5, 84($sp)
-; SOFT-FLOAT-32-NEXT:    jal __mulsf3
 ; SOFT-FLOAT-32-NEXT:    move $19, $2
+; SOFT-FLOAT-32-NEXT:    lw $4, 68($sp)
+; SOFT-FLOAT-32-NEXT:    jal __mulsf3
+; SOFT-FLOAT-32-NEXT:    lw $5, 84($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $5, 100($sp)
 ; SOFT-FLOAT-32-NEXT:    jal __addsf3
 ; SOFT-FLOAT-32-NEXT:    move $4, $2
@@ -389,18 +389,18 @@ define <4 x float> @fmuladd_contract_v4f32(<4 x float> %a, <4 x float> %b, <4 x 
 ; SOFT-FLOAT-32R2-NEXT:    .cfi_offset 17, -24
 ; SOFT-FLOAT-32R2-NEXT:    .cfi_offset 16, -28
 ; SOFT-FLOAT-32R2-NEXT:    move $17, $7
+; SOFT-FLOAT-32R2-NEXT:    move $18, $6
 ; SOFT-FLOAT-32R2-NEXT:    move $16, $4
 ; SOFT-FLOAT-32R2-NEXT:    lw $4, 64($sp)
-; SOFT-FLOAT-32R2-NEXT:    lw $5, 80($sp)
 ; SOFT-FLOAT-32R2-NEXT:    jal __mulsf3
-; SOFT-FLOAT-32R2-NEXT:    move $18, $6
+; SOFT-FLOAT-32R2-NEXT:    lw $5, 80($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $5, 96($sp)
 ; SOFT-FLOAT-32R2-NEXT:    jal __addsf3
 ; SOFT-FLOAT-32R2-NEXT:    move $4, $2
-; SOFT-FLOAT-32R2-NEXT:    lw $4, 68($sp)
-; SOFT-FLOAT-32R2-NEXT:    lw $5, 84($sp)
-; SOFT-FLOAT-32R2-NEXT:    jal __mulsf3
 ; SOFT-FLOAT-32R2-NEXT:    move $19, $2
+; SOFT-FLOAT-32R2-NEXT:    lw $4, 68($sp)
+; SOFT-FLOAT-32R2-NEXT:    jal __mulsf3
+; SOFT-FLOAT-32R2-NEXT:    lw $5, 84($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $5, 100($sp)
 ; SOFT-FLOAT-32R2-NEXT:    jal __addsf3
 ; SOFT-FLOAT-32R2-NEXT:    move $4, $2
@@ -540,45 +540,45 @@ define <4 x float> @fmuladd_contract_v4f32(<4 x float> %a, <4 x float> %b, <4 x 
 ; SOFT-FLOAT-64R2-NEXT:    .cfi_offset 17, -64
 ; SOFT-FLOAT-64R2-NEXT:    .cfi_offset 16, -72
 ; SOFT-FLOAT-64R2-NEXT:    move $16, $9
-; SOFT-FLOAT-64R2-NEXT:    move $19, $8
+; SOFT-FLOAT-64R2-NEXT:    move $18, $8
 ; SOFT-FLOAT-64R2-NEXT:    move $17, $7
-; SOFT-FLOAT-64R2-NEXT:    move $20, $6
-; SOFT-FLOAT-64R2-NEXT:    move $18, $5
+; SOFT-FLOAT-64R2-NEXT:    move $19, $6
+; SOFT-FLOAT-64R2-NEXT:    move $20, $5
 ; SOFT-FLOAT-64R2-NEXT:    move $21, $4
 ; SOFT-FLOAT-64R2-NEXT:    sll $4, $21, 0
 ; SOFT-FLOAT-64R2-NEXT:    jal __mulsf3
-; SOFT-FLOAT-64R2-NEXT:    sll $5, $20, 0
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $19, 0
+; SOFT-FLOAT-64R2-NEXT:    sll $5, $18, 0
 ; SOFT-FLOAT-64R2-NEXT:    jal __addsf3
 ; SOFT-FLOAT-64R2-NEXT:    move $4, $2
 ; SOFT-FLOAT-64R2-NEXT:    move $22, $2
-; SOFT-FLOAT-64R2-NEXT:    sll $4, $18, 0
+; SOFT-FLOAT-64R2-NEXT:    sll $4, $20, 0
 ; SOFT-FLOAT-64R2-NEXT:    jal __mulsf3
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $17, 0
 ; SOFT-FLOAT-64R2-NEXT:    move $23, $2
 ; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $21, 32
 ; SOFT-FLOAT-64R2-NEXT:    sll $4, $1, 0
-; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $20, 32
+; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $19, 32
 ; SOFT-FLOAT-64R2-NEXT:    jal __mulsf3
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $1, 0
-; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $19, 32
+; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $18, 32
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $1, 0
-; SOFT-FLOAT-64R2-NEXT:    dext $19, $22, 0, 32
+; SOFT-FLOAT-64R2-NEXT:    dext $18, $22, 0, 32
 ; SOFT-FLOAT-64R2-NEXT:    jal __addsf3
 ; SOFT-FLOAT-64R2-NEXT:    move $4, $2
 ; SOFT-FLOAT-64R2-NEXT:    # kill: def $r2 killed $r2 def $r2_64
 ; SOFT-FLOAT-64R2-NEXT:    dsll $1, $2, 32
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $16, 0
-; SOFT-FLOAT-64R2-NEXT:    or $19, $19, $1
+; SOFT-FLOAT-64R2-NEXT:    or $18, $18, $1
 ; SOFT-FLOAT-64R2-NEXT:    jal __addsf3
 ; SOFT-FLOAT-64R2-NEXT:    move $4, $23
-; SOFT-FLOAT-64R2-NEXT:    move $20, $2
-; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $18, 32
+; SOFT-FLOAT-64R2-NEXT:    move $19, $2
+; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $20, 32
 ; SOFT-FLOAT-64R2-NEXT:    sll $4, $1, 0
 ; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $17, 32
 ; SOFT-FLOAT-64R2-NEXT:    jal __mulsf3
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $1, 0
-; SOFT-FLOAT-64R2-NEXT:    dext $17, $20, 0, 32
+; SOFT-FLOAT-64R2-NEXT:    dext $17, $19, 0, 32
 ; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $16, 32
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $1, 0
 ; SOFT-FLOAT-64R2-NEXT:    jal __addsf3
@@ -586,7 +586,7 @@ define <4 x float> @fmuladd_contract_v4f32(<4 x float> %a, <4 x float> %b, <4 x 
 ; SOFT-FLOAT-64R2-NEXT:    # kill: def $r2 killed $r2 def $r2_64
 ; SOFT-FLOAT-64R2-NEXT:    dsll $1, $2, 32
 ; SOFT-FLOAT-64R2-NEXT:    or $3, $17, $1
-; SOFT-FLOAT-64R2-NEXT:    move $2, $19
+; SOFT-FLOAT-64R2-NEXT:    move $2, $18
 ; SOFT-FLOAT-64R2-NEXT:    ld $16, 8($sp) # 8-byte Folded Reload
 ; SOFT-FLOAT-64R2-NEXT:    ld $17, 16($sp) # 8-byte Folded Reload
 ; SOFT-FLOAT-64R2-NEXT:    ld $18, 24($sp) # 8-byte Folded Reload
@@ -634,33 +634,32 @@ define <4 x double> @fmuladd_contract_v4f64(<4 x double> %a, <4 x double> %b, <4
 ; SOFT-FLOAT-32-NEXT:    lw $4, 88($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $5, 92($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $6, 120($sp)
-; SOFT-FLOAT-32-NEXT:    lw $7, 124($sp)
 ; SOFT-FLOAT-32-NEXT:    jal __muldf3
-; SOFT-FLOAT-32-NEXT:    nop
+; SOFT-FLOAT-32-NEXT:    lw $7, 124($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $6, 152($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $7, 156($sp)
 ; SOFT-FLOAT-32-NEXT:    move $4, $2
 ; SOFT-FLOAT-32-NEXT:    jal __adddf3
 ; SOFT-FLOAT-32-NEXT:    move $5, $3
 ; SOFT-FLOAT-32-NEXT:    move $19, $2
+; SOFT-FLOAT-32-NEXT:    move $20, $3
 ; SOFT-FLOAT-32-NEXT:    lw $4, 96($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $5, 100($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $6, 128($sp)
-; SOFT-FLOAT-32-NEXT:    lw $7, 132($sp)
 ; SOFT-FLOAT-32-NEXT:    jal __muldf3
-; SOFT-FLOAT-32-NEXT:    move $20, $3
+; SOFT-FLOAT-32-NEXT:    lw $7, 132($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $6, 160($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $7, 164($sp)
 ; SOFT-FLOAT-32-NEXT:    move $4, $2
 ; SOFT-FLOAT-32-NEXT:    jal __adddf3
 ; SOFT-FLOAT-32-NEXT:    move $5, $3
 ; SOFT-FLOAT-32-NEXT:    move $21, $2
+; SOFT-FLOAT-32-NEXT:    move $22, $3
 ; SOFT-FLOAT-32-NEXT:    lw $4, 80($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $5, 84($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $6, 112($sp)
-; SOFT-FLOAT-32-NEXT:    lw $7, 116($sp)
 ; SOFT-FLOAT-32-NEXT:    jal __muldf3
-; SOFT-FLOAT-32-NEXT:    move $22, $3
+; SOFT-FLOAT-32-NEXT:    lw $7, 116($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $23, 140($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $fp, 136($sp)
 ; SOFT-FLOAT-32-NEXT:    lw $17, 108($sp)
@@ -731,33 +730,32 @@ define <4 x double> @fmuladd_contract_v4f64(<4 x double> %a, <4 x double> %b, <4
 ; SOFT-FLOAT-32R2-NEXT:    lw $4, 88($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $5, 92($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $6, 120($sp)
-; SOFT-FLOAT-32R2-NEXT:    lw $7, 124($sp)
 ; SOFT-FLOAT-32R2-NEXT:    jal __muldf3
-; SOFT-FLOAT-32R2-NEXT:    nop
+; SOFT-FLOAT-32R2-NEXT:    lw $7, 124($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $6, 152($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $7, 156($sp)
 ; SOFT-FLOAT-32R2-NEXT:    move $4, $2
 ; SOFT-FLOAT-32R2-NEXT:    jal __adddf3
 ; SOFT-FLOAT-32R2-NEXT:    move $5, $3
 ; SOFT-FLOAT-32R2-NEXT:    move $19, $2
+; SOFT-FLOAT-32R2-NEXT:    move $20, $3
 ; SOFT-FLOAT-32R2-NEXT:    lw $4, 96($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $5, 100($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $6, 128($sp)
-; SOFT-FLOAT-32R2-NEXT:    lw $7, 132($sp)
 ; SOFT-FLOAT-32R2-NEXT:    jal __muldf3
-; SOFT-FLOAT-32R2-NEXT:    move $20, $3
+; SOFT-FLOAT-32R2-NEXT:    lw $7, 132($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $6, 160($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $7, 164($sp)
 ; SOFT-FLOAT-32R2-NEXT:    move $4, $2
 ; SOFT-FLOAT-32R2-NEXT:    jal __adddf3
 ; SOFT-FLOAT-32R2-NEXT:    move $5, $3
 ; SOFT-FLOAT-32R2-NEXT:    move $21, $2
+; SOFT-FLOAT-32R2-NEXT:    move $22, $3
 ; SOFT-FLOAT-32R2-NEXT:    lw $4, 80($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $5, 84($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $6, 112($sp)
-; SOFT-FLOAT-32R2-NEXT:    lw $7, 116($sp)
 ; SOFT-FLOAT-32R2-NEXT:    jal __muldf3
-; SOFT-FLOAT-32R2-NEXT:    move $22, $3
+; SOFT-FLOAT-32R2-NEXT:    lw $7, 116($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $23, 140($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $fp, 136($sp)
 ; SOFT-FLOAT-32R2-NEXT:    lw $17, 108($sp)
