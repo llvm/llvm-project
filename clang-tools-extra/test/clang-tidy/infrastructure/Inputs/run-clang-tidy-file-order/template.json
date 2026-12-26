@@ -1,0 +1,27 @@
+[
+{
+  "directory": "test_dir",
+  "command": "clang++ -c test_dir/a.cpp",
+  "file": "test_dir/a.cpp"
+},
+{
+  "directory": "test_dir",
+  "command": "clang++ -c test_dir/b.cpp",
+  "file": "test_dir/b.cpp"
+},
+{
+  "directory": "test_dir",
+  "command": "clang++ -DONE -c test_dir/c.cpp",
+  "file": "test_dir/c.cpp"
+},
+{
+  "directory": "test_dir",
+  "command": "clang++ -DTWO -c test_dir/c.cpp",
+  "file": "test_dir/c.cpp"
+},
+{
+  "directory": "test_dir",
+  "command": "clang++ -DTHREE -c test_dir/c.cpp",
+  "file": "test_dir/c.cpp"
+}
+]
