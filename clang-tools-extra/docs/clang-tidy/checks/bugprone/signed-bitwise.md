@@ -11,6 +11,9 @@ lead to undefined or implementation dependent behavior. In particular, right
 shift a signed integer is implementation dependent, while left shift a signed
 integer may result in undefined behavior.
 
+For shifts, the check considers the signedness of the value being shifted.
+The signedness of the shift count does not trigger a warning.
+
 ```cpp
 int main(){
    int x = -4;
