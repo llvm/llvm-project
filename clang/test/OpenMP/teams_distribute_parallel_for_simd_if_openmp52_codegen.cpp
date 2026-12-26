@@ -614,12 +614,12 @@ int main() {
 // CHECK1-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 64
 // CHECK1-NEXT:    store i64 0, ptr [[TMP30]], align 8
 // CHECK1-NEXT:    [[TMP31:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 72
-// CHECK1-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP31]], align 4
+// CHECK1-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP31]], align 4
 // CHECK1-NEXT:    [[TMP32:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 84
 // CHECK1-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP32]], align 4
 // CHECK1-NEXT:    [[TMP33:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 96
 // CHECK1-NEXT:    store i32 0, ptr [[TMP33]], align 4
-// CHECK1-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z10gtid_test2v_l61.region_id, ptr [[KERNEL_ARGS5]])
+// CHECK1-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z10gtid_test2v_l61.region_id, ptr [[KERNEL_ARGS5]])
 // CHECK1-NEXT:    [[TMP35:%.*]] = icmp ne i32 [[TMP34]], 0
 // CHECK1-NEXT:    br i1 [[TMP35]], label [[OMP_OFFLOAD_FAILED6:%.*]], label [[OMP_OFFLOAD_CONT7:%.*]]
 // CHECK1:       omp_offload.failed6:
@@ -957,8 +957,8 @@ int main() {
 // CHECK1-NEXT:    [[DOTOFFLOAD_PTRS9:%.*]] = alloca [2 x ptr], align 8
 // CHECK1-NEXT:    [[DOTOFFLOAD_MAPPERS10:%.*]] = alloca [2 x ptr], align 8
 // CHECK1-NEXT:    [[DOTCAPTURE_EXPR_:%.*]] = alloca i8, align 1
-// CHECK1-NEXT:    [[_TMP11:%.*]] = alloca i32, align 4
-// CHECK1-NEXT:    [[KERNEL_ARGS12:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
+// CHECK1-NEXT:    [[_TMP12:%.*]] = alloca i32, align 4
+// CHECK1-NEXT:    [[KERNEL_ARGS13:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
 // CHECK1-NEXT:    store i32 0, ptr [[RETVAL]], align 4
 // CHECK1-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS]], i64 0
 // CHECK1-NEXT:    store ptr null, ptr [[TMP0]], align 8
@@ -1026,12 +1026,12 @@ int main() {
 // CHECK1-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 64
 // CHECK1-NEXT:    store i64 0, ptr [[TMP30]], align 8
 // CHECK1-NEXT:    [[TMP31:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 72
-// CHECK1-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP31]], align 4
+// CHECK1-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP31]], align 4
 // CHECK1-NEXT:    [[TMP32:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 84
 // CHECK1-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP32]], align 4
 // CHECK1-NEXT:    [[TMP33:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 96
 // CHECK1-NEXT:    store i32 0, ptr [[TMP33]], align 4
-// CHECK1-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l103.region_id, ptr [[KERNEL_ARGS5]])
+// CHECK1-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 1, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l103.region_id, ptr [[KERNEL_ARGS5]])
 // CHECK1-NEXT:    [[TMP35:%.*]] = icmp ne i32 [[TMP34]], 0
 // CHECK1-NEXT:    br i1 [[TMP35]], label [[OMP_OFFLOAD_FAILED6:%.*]], label [[OMP_OFFLOAD_CONT7:%.*]]
 // CHECK1:       omp_offload.failed6:
@@ -1059,43 +1059,47 @@ int main() {
 // CHECK1-NEXT:    store i8 [[STOREDV]], ptr [[DOTCAPTURE_EXPR_]], align 1
 // CHECK1-NEXT:    [[TMP45:%.*]] = load i8, ptr [[DOTCAPTURE_EXPR_]], align 1
 // CHECK1-NEXT:    [[LOADEDV:%.*]] = icmp ne i8 [[TMP45]], 0
-// CHECK1-NEXT:    [[TMP46:%.*]] = select i1 [[LOADEDV]], i32 0, i32 1
-// CHECK1-NEXT:    [[TMP47:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[TMP46]], 0
-// CHECK1-NEXT:    [[TMP48:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 0
-// CHECK1-NEXT:    store i32 5, ptr [[TMP48]], align 4
-// CHECK1-NEXT:    [[TMP49:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 4
-// CHECK1-NEXT:    store i32 2, ptr [[TMP49]], align 4
-// CHECK1-NEXT:    [[TMP50:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 8
-// CHECK1-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS8]], ptr [[TMP50]], align 8
-// CHECK1-NEXT:    [[TMP51:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 16
-// CHECK1-NEXT:    store ptr [[DOTOFFLOAD_PTRS9]], ptr [[TMP51]], align 8
-// CHECK1-NEXT:    [[TMP52:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 24
-// CHECK1-NEXT:    store ptr @.offload_sizes.12, ptr [[TMP52]], align 8
-// CHECK1-NEXT:    [[TMP53:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 32
-// CHECK1-NEXT:    store ptr @.offload_maptypes.13, ptr [[TMP53]], align 8
-// CHECK1-NEXT:    [[TMP54:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 40
-// CHECK1-NEXT:    store ptr null, ptr [[TMP54]], align 8
-// CHECK1-NEXT:    [[TMP55:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 48
-// CHECK1-NEXT:    store ptr null, ptr [[TMP55]], align 8
-// CHECK1-NEXT:    [[TMP56:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 56
-// CHECK1-NEXT:    store i64 100, ptr [[TMP56]], align 8
-// CHECK1-NEXT:    [[TMP57:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 64
-// CHECK1-NEXT:    store i64 0, ptr [[TMP57]], align 8
-// CHECK1-NEXT:    [[TMP58:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 72
-// CHECK1-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP58]], align 4
-// CHECK1-NEXT:    [[TMP59:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 84
-// CHECK1-NEXT:    store [3 x i32] [[TMP47]], ptr [[TMP59]], align 4
-// CHECK1-NEXT:    [[TMP60:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 96
-// CHECK1-NEXT:    store i32 0, ptr [[TMP60]], align 4
-// CHECK1-NEXT:    [[TMP61:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 [[TMP46]], ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l111.region_id, ptr [[KERNEL_ARGS12]])
-// CHECK1-NEXT:    [[TMP62:%.*]] = icmp ne i32 [[TMP61]], 0
-// CHECK1-NEXT:    br i1 [[TMP62]], label [[OMP_OFFLOAD_FAILED13:%.*]], label [[OMP_OFFLOAD_CONT14:%.*]]
-// CHECK1:       omp_offload.failed13:
+// CHECK1-NEXT:    [[NUM_TEAMS:%.*]] = select i1 [[LOADEDV]], i32 0, i32 1
+// CHECK1-NEXT:    [[TMP46:%.*]] = load i8, ptr [[DOTCAPTURE_EXPR_]], align 1
+// CHECK1-NEXT:    [[LOADEDV11:%.*]] = icmp ne i8 [[TMP46]], 0
+// CHECK1-NEXT:    [[TMP47:%.*]] = select i1 [[LOADEDV11]], i32 0, i32 1
+// CHECK1-NEXT:    [[TMP48:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[NUM_TEAMS]], 0
+// CHECK1-NEXT:    [[TMP49:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[TMP47]], 0
+// CHECK1-NEXT:    [[TMP50:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 0
+// CHECK1-NEXT:    store i32 5, ptr [[TMP50]], align 4
+// CHECK1-NEXT:    [[TMP51:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 4
+// CHECK1-NEXT:    store i32 2, ptr [[TMP51]], align 4
+// CHECK1-NEXT:    [[TMP52:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 8
+// CHECK1-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS8]], ptr [[TMP52]], align 8
+// CHECK1-NEXT:    [[TMP53:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 16
+// CHECK1-NEXT:    store ptr [[DOTOFFLOAD_PTRS9]], ptr [[TMP53]], align 8
+// CHECK1-NEXT:    [[TMP54:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 24
+// CHECK1-NEXT:    store ptr @.offload_sizes.12, ptr [[TMP54]], align 8
+// CHECK1-NEXT:    [[TMP55:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 32
+// CHECK1-NEXT:    store ptr @.offload_maptypes.13, ptr [[TMP55]], align 8
+// CHECK1-NEXT:    [[TMP56:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 40
+// CHECK1-NEXT:    store ptr null, ptr [[TMP56]], align 8
+// CHECK1-NEXT:    [[TMP57:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 48
+// CHECK1-NEXT:    store ptr null, ptr [[TMP57]], align 8
+// CHECK1-NEXT:    [[TMP58:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 56
+// CHECK1-NEXT:    store i64 100, ptr [[TMP58]], align 8
+// CHECK1-NEXT:    [[TMP59:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 64
+// CHECK1-NEXT:    store i64 0, ptr [[TMP59]], align 8
+// CHECK1-NEXT:    [[TMP60:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 72
+// CHECK1-NEXT:    store [3 x i32] [[TMP48]], ptr [[TMP60]], align 4
+// CHECK1-NEXT:    [[TMP61:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 84
+// CHECK1-NEXT:    store [3 x i32] [[TMP49]], ptr [[TMP61]], align 4
+// CHECK1-NEXT:    [[TMP62:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 96
+// CHECK1-NEXT:    store i32 0, ptr [[TMP62]], align 4
+// CHECK1-NEXT:    [[TMP63:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 [[NUM_TEAMS]], i32 [[TMP47]], ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l111.region_id, ptr [[KERNEL_ARGS13]])
+// CHECK1-NEXT:    [[TMP64:%.*]] = icmp ne i32 [[TMP63]], 0
+// CHECK1-NEXT:    br i1 [[TMP64]], label [[OMP_OFFLOAD_FAILED14:%.*]], label [[OMP_OFFLOAD_CONT15:%.*]]
+// CHECK1:       omp_offload.failed14:
 // CHECK1-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l111(i64 [[TMP37]], ptr null) #[[ATTR2]]
-// CHECK1-NEXT:    br label [[OMP_OFFLOAD_CONT14]]
-// CHECK1:       omp_offload.cont14:
-// CHECK1-NEXT:    [[TMP63:%.*]] = load i32, ptr @Arg, align 4
-// CHECK1-NEXT:    [[CALL:%.*]] = call noundef i32 @_Z5tmainIiEiT_(i32 noundef [[TMP63]])
+// CHECK1-NEXT:    br label [[OMP_OFFLOAD_CONT15]]
+// CHECK1:       omp_offload.cont15:
+// CHECK1-NEXT:    [[TMP65:%.*]] = load i32, ptr @Arg, align 4
+// CHECK1-NEXT:    [[CALL:%.*]] = call noundef i32 @_Z5tmainIiEiT_(i32 noundef [[TMP65]])
 // CHECK1-NEXT:    ret i32 [[CALL]]
 //
 //
@@ -1862,8 +1866,8 @@ int main() {
 // CHECK1-NEXT:    [[DOTOFFLOAD_BASEPTRS16:%.*]] = alloca [2 x ptr], align 8
 // CHECK1-NEXT:    [[DOTOFFLOAD_PTRS17:%.*]] = alloca [2 x ptr], align 8
 // CHECK1-NEXT:    [[DOTOFFLOAD_MAPPERS18:%.*]] = alloca [2 x ptr], align 8
-// CHECK1-NEXT:    [[_TMP19:%.*]] = alloca i32, align 4
-// CHECK1-NEXT:    [[KERNEL_ARGS20:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
+// CHECK1-NEXT:    [[_TMP20:%.*]] = alloca i32, align 4
+// CHECK1-NEXT:    [[KERNEL_ARGS21:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
 // CHECK1-NEXT:    store i32 [[ARG]], ptr [[ARG_ADDR]], align 4
 // CHECK1-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS]], i64 0
 // CHECK1-NEXT:    store ptr null, ptr [[TMP0]], align 8
@@ -1931,12 +1935,12 @@ int main() {
 // CHECK1-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 64
 // CHECK1-NEXT:    store i64 0, ptr [[TMP30]], align 8
 // CHECK1-NEXT:    [[TMP31:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 72
-// CHECK1-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP31]], align 4
+// CHECK1-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP31]], align 4
 // CHECK1-NEXT:    [[TMP32:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 84
 // CHECK1-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP32]], align 4
 // CHECK1-NEXT:    [[TMP33:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 96
 // CHECK1-NEXT:    store i32 0, ptr [[TMP33]], align 4
-// CHECK1-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l76.region_id, ptr [[KERNEL_ARGS5]])
+// CHECK1-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 1, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l76.region_id, ptr [[KERNEL_ARGS5]])
 // CHECK1-NEXT:    [[TMP35:%.*]] = icmp ne i32 [[TMP34]], 0
 // CHECK1-NEXT:    br i1 [[TMP35]], label [[OMP_OFFLOAD_FAILED6:%.*]], label [[OMP_OFFLOAD_CONT7:%.*]]
 // CHECK1:       omp_offload.failed6:
@@ -2014,39 +2018,43 @@ int main() {
 // CHECK1-NEXT:    store ptr null, ptr [[TMP69]], align 8
 // CHECK1-NEXT:    [[TMP70:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS18]], i64 8
 // CHECK1-NEXT:    store ptr null, ptr [[TMP70]], align 8
-// CHECK1-NEXT:    [[TMP71:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 0
-// CHECK1-NEXT:    store i32 5, ptr [[TMP71]], align 4
-// CHECK1-NEXT:    [[TMP72:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 4
-// CHECK1-NEXT:    store i32 2, ptr [[TMP72]], align 4
-// CHECK1-NEXT:    [[TMP73:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 8
-// CHECK1-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS16]], ptr [[TMP73]], align 8
-// CHECK1-NEXT:    [[TMP74:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 16
-// CHECK1-NEXT:    store ptr [[DOTOFFLOAD_PTRS17]], ptr [[TMP74]], align 8
-// CHECK1-NEXT:    [[TMP75:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 24
-// CHECK1-NEXT:    store ptr @.offload_sizes.20, ptr [[TMP75]], align 8
-// CHECK1-NEXT:    [[TMP76:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 32
-// CHECK1-NEXT:    store ptr @.offload_maptypes.21, ptr [[TMP76]], align 8
-// CHECK1-NEXT:    [[TMP77:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 40
-// CHECK1-NEXT:    store ptr null, ptr [[TMP77]], align 8
-// CHECK1-NEXT:    [[TMP78:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 48
-// CHECK1-NEXT:    store ptr null, ptr [[TMP78]], align 8
-// CHECK1-NEXT:    [[TMP79:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 56
-// CHECK1-NEXT:    store i64 100, ptr [[TMP79]], align 8
-// CHECK1-NEXT:    [[TMP80:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 64
-// CHECK1-NEXT:    store i64 0, ptr [[TMP80]], align 8
-// CHECK1-NEXT:    [[TMP81:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 72
-// CHECK1-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP81]], align 4
-// CHECK1-NEXT:    [[TMP82:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 84
-// CHECK1-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP82]], align 4
-// CHECK1-NEXT:    [[TMP83:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 96
-// CHECK1-NEXT:    store i32 0, ptr [[TMP83]], align 4
-// CHECK1-NEXT:    [[TMP84:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l86.region_id, ptr [[KERNEL_ARGS20]])
-// CHECK1-NEXT:    [[TMP85:%.*]] = icmp ne i32 [[TMP84]], 0
-// CHECK1-NEXT:    br i1 [[TMP85]], label [[OMP_OFFLOAD_FAILED21:%.*]], label [[OMP_OFFLOAD_CONT22:%.*]]
-// CHECK1:       omp_offload.failed21:
+// CHECK1-NEXT:    [[TMP71:%.*]] = load i32, ptr [[ARG_ADDR]], align 4
+// CHECK1-NEXT:    [[TOBOOL19:%.*]] = icmp ne i32 [[TMP71]], 0
+// CHECK1-NEXT:    [[NUM_TEAMS:%.*]] = select i1 [[TOBOOL19]], i32 0, i32 1
+// CHECK1-NEXT:    [[TMP72:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[NUM_TEAMS]], 0
+// CHECK1-NEXT:    [[TMP73:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 0
+// CHECK1-NEXT:    store i32 5, ptr [[TMP73]], align 4
+// CHECK1-NEXT:    [[TMP74:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 4
+// CHECK1-NEXT:    store i32 2, ptr [[TMP74]], align 4
+// CHECK1-NEXT:    [[TMP75:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 8
+// CHECK1-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS16]], ptr [[TMP75]], align 8
+// CHECK1-NEXT:    [[TMP76:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 16
+// CHECK1-NEXT:    store ptr [[DOTOFFLOAD_PTRS17]], ptr [[TMP76]], align 8
+// CHECK1-NEXT:    [[TMP77:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 24
+// CHECK1-NEXT:    store ptr @.offload_sizes.20, ptr [[TMP77]], align 8
+// CHECK1-NEXT:    [[TMP78:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 32
+// CHECK1-NEXT:    store ptr @.offload_maptypes.21, ptr [[TMP78]], align 8
+// CHECK1-NEXT:    [[TMP79:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 40
+// CHECK1-NEXT:    store ptr null, ptr [[TMP79]], align 8
+// CHECK1-NEXT:    [[TMP80:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 48
+// CHECK1-NEXT:    store ptr null, ptr [[TMP80]], align 8
+// CHECK1-NEXT:    [[TMP81:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 56
+// CHECK1-NEXT:    store i64 100, ptr [[TMP81]], align 8
+// CHECK1-NEXT:    [[TMP82:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 64
+// CHECK1-NEXT:    store i64 0, ptr [[TMP82]], align 8
+// CHECK1-NEXT:    [[TMP83:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 72
+// CHECK1-NEXT:    store [3 x i32] [[TMP72]], ptr [[TMP83]], align 4
+// CHECK1-NEXT:    [[TMP84:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 84
+// CHECK1-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP84]], align 4
+// CHECK1-NEXT:    [[TMP85:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 96
+// CHECK1-NEXT:    store i32 0, ptr [[TMP85]], align 4
+// CHECK1-NEXT:    [[TMP86:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 [[NUM_TEAMS]], i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l86.region_id, ptr [[KERNEL_ARGS21]])
+// CHECK1-NEXT:    [[TMP87:%.*]] = icmp ne i32 [[TMP86]], 0
+// CHECK1-NEXT:    br i1 [[TMP87]], label [[OMP_OFFLOAD_FAILED22:%.*]], label [[OMP_OFFLOAD_CONT23:%.*]]
+// CHECK1:       omp_offload.failed22:
 // CHECK1-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l86(i64 [[TMP64]], ptr null) #[[ATTR2]]
-// CHECK1-NEXT:    br label [[OMP_OFFLOAD_CONT22]]
-// CHECK1:       omp_offload.cont22:
+// CHECK1-NEXT:    br label [[OMP_OFFLOAD_CONT23]]
+// CHECK1:       omp_offload.cont23:
 // CHECK1-NEXT:    ret i32 0
 //
 //
@@ -3199,12 +3207,12 @@ int main() {
 // CHECK3-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 64
 // CHECK3-NEXT:    store i64 0, ptr [[TMP30]], align 8
 // CHECK3-NEXT:    [[TMP31:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 72
-// CHECK3-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP31]], align 4
+// CHECK3-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP31]], align 4
 // CHECK3-NEXT:    [[TMP32:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 84
 // CHECK3-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP32]], align 4
 // CHECK3-NEXT:    [[TMP33:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 96
 // CHECK3-NEXT:    store i32 0, ptr [[TMP33]], align 4
-// CHECK3-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z10gtid_test2v_l61.region_id, ptr [[KERNEL_ARGS5]])
+// CHECK3-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z10gtid_test2v_l61.region_id, ptr [[KERNEL_ARGS5]])
 // CHECK3-NEXT:    [[TMP35:%.*]] = icmp ne i32 [[TMP34]], 0
 // CHECK3-NEXT:    br i1 [[TMP35]], label [[OMP_OFFLOAD_FAILED6:%.*]], label [[OMP_OFFLOAD_CONT7:%.*]]
 // CHECK3:       omp_offload.failed6:
@@ -3542,8 +3550,8 @@ int main() {
 // CHECK3-NEXT:    [[DOTOFFLOAD_PTRS9:%.*]] = alloca [2 x ptr], align 8
 // CHECK3-NEXT:    [[DOTOFFLOAD_MAPPERS10:%.*]] = alloca [2 x ptr], align 8
 // CHECK3-NEXT:    [[DOTCAPTURE_EXPR_:%.*]] = alloca i8, align 1
-// CHECK3-NEXT:    [[_TMP11:%.*]] = alloca i32, align 4
-// CHECK3-NEXT:    [[KERNEL_ARGS12:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
+// CHECK3-NEXT:    [[_TMP12:%.*]] = alloca i32, align 4
+// CHECK3-NEXT:    [[KERNEL_ARGS13:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
 // CHECK3-NEXT:    store i32 0, ptr [[RETVAL]], align 4
 // CHECK3-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS]], i64 0
 // CHECK3-NEXT:    store ptr null, ptr [[TMP0]], align 8
@@ -3611,12 +3619,12 @@ int main() {
 // CHECK3-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 64
 // CHECK3-NEXT:    store i64 0, ptr [[TMP30]], align 8
 // CHECK3-NEXT:    [[TMP31:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 72
-// CHECK3-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP31]], align 4
+// CHECK3-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP31]], align 4
 // CHECK3-NEXT:    [[TMP32:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 84
 // CHECK3-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP32]], align 4
 // CHECK3-NEXT:    [[TMP33:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 96
 // CHECK3-NEXT:    store i32 0, ptr [[TMP33]], align 4
-// CHECK3-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l103.region_id, ptr [[KERNEL_ARGS5]])
+// CHECK3-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 1, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l103.region_id, ptr [[KERNEL_ARGS5]])
 // CHECK3-NEXT:    [[TMP35:%.*]] = icmp ne i32 [[TMP34]], 0
 // CHECK3-NEXT:    br i1 [[TMP35]], label [[OMP_OFFLOAD_FAILED6:%.*]], label [[OMP_OFFLOAD_CONT7:%.*]]
 // CHECK3:       omp_offload.failed6:
@@ -3644,43 +3652,47 @@ int main() {
 // CHECK3-NEXT:    store i8 [[STOREDV]], ptr [[DOTCAPTURE_EXPR_]], align 1
 // CHECK3-NEXT:    [[TMP45:%.*]] = load i8, ptr [[DOTCAPTURE_EXPR_]], align 1
 // CHECK3-NEXT:    [[LOADEDV:%.*]] = icmp ne i8 [[TMP45]], 0
-// CHECK3-NEXT:    [[TMP46:%.*]] = select i1 [[LOADEDV]], i32 0, i32 1
-// CHECK3-NEXT:    [[TMP47:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[TMP46]], 0
-// CHECK3-NEXT:    [[TMP48:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 0
-// CHECK3-NEXT:    store i32 5, ptr [[TMP48]], align 4
-// CHECK3-NEXT:    [[TMP49:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 4
-// CHECK3-NEXT:    store i32 2, ptr [[TMP49]], align 4
-// CHECK3-NEXT:    [[TMP50:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 8
-// CHECK3-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS8]], ptr [[TMP50]], align 8
-// CHECK3-NEXT:    [[TMP51:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 16
-// CHECK3-NEXT:    store ptr [[DOTOFFLOAD_PTRS9]], ptr [[TMP51]], align 8
-// CHECK3-NEXT:    [[TMP52:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 24
-// CHECK3-NEXT:    store ptr @.offload_sizes.12, ptr [[TMP52]], align 8
-// CHECK3-NEXT:    [[TMP53:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 32
-// CHECK3-NEXT:    store ptr @.offload_maptypes.13, ptr [[TMP53]], align 8
-// CHECK3-NEXT:    [[TMP54:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 40
-// CHECK3-NEXT:    store ptr null, ptr [[TMP54]], align 8
-// CHECK3-NEXT:    [[TMP55:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 48
-// CHECK3-NEXT:    store ptr null, ptr [[TMP55]], align 8
-// CHECK3-NEXT:    [[TMP56:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 56
-// CHECK3-NEXT:    store i64 100, ptr [[TMP56]], align 8
-// CHECK3-NEXT:    [[TMP57:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 64
-// CHECK3-NEXT:    store i64 0, ptr [[TMP57]], align 8
-// CHECK3-NEXT:    [[TMP58:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 72
-// CHECK3-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP58]], align 4
-// CHECK3-NEXT:    [[TMP59:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 84
-// CHECK3-NEXT:    store [3 x i32] [[TMP47]], ptr [[TMP59]], align 4
-// CHECK3-NEXT:    [[TMP60:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 96
-// CHECK3-NEXT:    store i32 0, ptr [[TMP60]], align 4
-// CHECK3-NEXT:    [[TMP61:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 [[TMP46]], ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l111.region_id, ptr [[KERNEL_ARGS12]])
-// CHECK3-NEXT:    [[TMP62:%.*]] = icmp ne i32 [[TMP61]], 0
-// CHECK3-NEXT:    br i1 [[TMP62]], label [[OMP_OFFLOAD_FAILED13:%.*]], label [[OMP_OFFLOAD_CONT14:%.*]]
-// CHECK3:       omp_offload.failed13:
+// CHECK3-NEXT:    [[NUM_TEAMS:%.*]] = select i1 [[LOADEDV]], i32 0, i32 1
+// CHECK3-NEXT:    [[TMP46:%.*]] = load i8, ptr [[DOTCAPTURE_EXPR_]], align 1
+// CHECK3-NEXT:    [[LOADEDV11:%.*]] = icmp ne i8 [[TMP46]], 0
+// CHECK3-NEXT:    [[TMP47:%.*]] = select i1 [[LOADEDV11]], i32 0, i32 1
+// CHECK3-NEXT:    [[TMP48:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[NUM_TEAMS]], 0
+// CHECK3-NEXT:    [[TMP49:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[TMP47]], 0
+// CHECK3-NEXT:    [[TMP50:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 0
+// CHECK3-NEXT:    store i32 5, ptr [[TMP50]], align 4
+// CHECK3-NEXT:    [[TMP51:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 4
+// CHECK3-NEXT:    store i32 2, ptr [[TMP51]], align 4
+// CHECK3-NEXT:    [[TMP52:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 8
+// CHECK3-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS8]], ptr [[TMP52]], align 8
+// CHECK3-NEXT:    [[TMP53:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 16
+// CHECK3-NEXT:    store ptr [[DOTOFFLOAD_PTRS9]], ptr [[TMP53]], align 8
+// CHECK3-NEXT:    [[TMP54:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 24
+// CHECK3-NEXT:    store ptr @.offload_sizes.12, ptr [[TMP54]], align 8
+// CHECK3-NEXT:    [[TMP55:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 32
+// CHECK3-NEXT:    store ptr @.offload_maptypes.13, ptr [[TMP55]], align 8
+// CHECK3-NEXT:    [[TMP56:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 40
+// CHECK3-NEXT:    store ptr null, ptr [[TMP56]], align 8
+// CHECK3-NEXT:    [[TMP57:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 48
+// CHECK3-NEXT:    store ptr null, ptr [[TMP57]], align 8
+// CHECK3-NEXT:    [[TMP58:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 56
+// CHECK3-NEXT:    store i64 100, ptr [[TMP58]], align 8
+// CHECK3-NEXT:    [[TMP59:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 64
+// CHECK3-NEXT:    store i64 0, ptr [[TMP59]], align 8
+// CHECK3-NEXT:    [[TMP60:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 72
+// CHECK3-NEXT:    store [3 x i32] [[TMP48]], ptr [[TMP60]], align 4
+// CHECK3-NEXT:    [[TMP61:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 84
+// CHECK3-NEXT:    store [3 x i32] [[TMP49]], ptr [[TMP61]], align 4
+// CHECK3-NEXT:    [[TMP62:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 96
+// CHECK3-NEXT:    store i32 0, ptr [[TMP62]], align 4
+// CHECK3-NEXT:    [[TMP63:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 [[NUM_TEAMS]], i32 [[TMP47]], ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l111.region_id, ptr [[KERNEL_ARGS13]])
+// CHECK3-NEXT:    [[TMP64:%.*]] = icmp ne i32 [[TMP63]], 0
+// CHECK3-NEXT:    br i1 [[TMP64]], label [[OMP_OFFLOAD_FAILED14:%.*]], label [[OMP_OFFLOAD_CONT15:%.*]]
+// CHECK3:       omp_offload.failed14:
 // CHECK3-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l111(i64 [[TMP37]], ptr null) #[[ATTR2]]
-// CHECK3-NEXT:    br label [[OMP_OFFLOAD_CONT14]]
-// CHECK3:       omp_offload.cont14:
-// CHECK3-NEXT:    [[TMP63:%.*]] = load i32, ptr @Arg, align 4
-// CHECK3-NEXT:    [[CALL:%.*]] = call noundef i32 @_Z5tmainIiEiT_(i32 noundef [[TMP63]])
+// CHECK3-NEXT:    br label [[OMP_OFFLOAD_CONT15]]
+// CHECK3:       omp_offload.cont15:
+// CHECK3-NEXT:    [[TMP65:%.*]] = load i32, ptr @Arg, align 4
+// CHECK3-NEXT:    [[CALL:%.*]] = call noundef i32 @_Z5tmainIiEiT_(i32 noundef [[TMP65]])
 // CHECK3-NEXT:    ret i32 [[CALL]]
 //
 //
@@ -4447,8 +4459,8 @@ int main() {
 // CHECK3-NEXT:    [[DOTOFFLOAD_BASEPTRS16:%.*]] = alloca [2 x ptr], align 8
 // CHECK3-NEXT:    [[DOTOFFLOAD_PTRS17:%.*]] = alloca [2 x ptr], align 8
 // CHECK3-NEXT:    [[DOTOFFLOAD_MAPPERS18:%.*]] = alloca [2 x ptr], align 8
-// CHECK3-NEXT:    [[_TMP19:%.*]] = alloca i32, align 4
-// CHECK3-NEXT:    [[KERNEL_ARGS20:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
+// CHECK3-NEXT:    [[_TMP20:%.*]] = alloca i32, align 4
+// CHECK3-NEXT:    [[KERNEL_ARGS21:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
 // CHECK3-NEXT:    store i32 [[ARG]], ptr [[ARG_ADDR]], align 4
 // CHECK3-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS]], i64 0
 // CHECK3-NEXT:    store ptr null, ptr [[TMP0]], align 8
@@ -4516,12 +4528,12 @@ int main() {
 // CHECK3-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 64
 // CHECK3-NEXT:    store i64 0, ptr [[TMP30]], align 8
 // CHECK3-NEXT:    [[TMP31:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 72
-// CHECK3-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP31]], align 4
+// CHECK3-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP31]], align 4
 // CHECK3-NEXT:    [[TMP32:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 84
 // CHECK3-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP32]], align 4
 // CHECK3-NEXT:    [[TMP33:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 96
 // CHECK3-NEXT:    store i32 0, ptr [[TMP33]], align 4
-// CHECK3-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l76.region_id, ptr [[KERNEL_ARGS5]])
+// CHECK3-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 1, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l76.region_id, ptr [[KERNEL_ARGS5]])
 // CHECK3-NEXT:    [[TMP35:%.*]] = icmp ne i32 [[TMP34]], 0
 // CHECK3-NEXT:    br i1 [[TMP35]], label [[OMP_OFFLOAD_FAILED6:%.*]], label [[OMP_OFFLOAD_CONT7:%.*]]
 // CHECK3:       omp_offload.failed6:
@@ -4599,39 +4611,43 @@ int main() {
 // CHECK3-NEXT:    store ptr null, ptr [[TMP69]], align 8
 // CHECK3-NEXT:    [[TMP70:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS18]], i64 8
 // CHECK3-NEXT:    store ptr null, ptr [[TMP70]], align 8
-// CHECK3-NEXT:    [[TMP71:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 0
-// CHECK3-NEXT:    store i32 5, ptr [[TMP71]], align 4
-// CHECK3-NEXT:    [[TMP72:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 4
-// CHECK3-NEXT:    store i32 2, ptr [[TMP72]], align 4
-// CHECK3-NEXT:    [[TMP73:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 8
-// CHECK3-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS16]], ptr [[TMP73]], align 8
-// CHECK3-NEXT:    [[TMP74:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 16
-// CHECK3-NEXT:    store ptr [[DOTOFFLOAD_PTRS17]], ptr [[TMP74]], align 8
-// CHECK3-NEXT:    [[TMP75:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 24
-// CHECK3-NEXT:    store ptr @.offload_sizes.20, ptr [[TMP75]], align 8
-// CHECK3-NEXT:    [[TMP76:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 32
-// CHECK3-NEXT:    store ptr @.offload_maptypes.21, ptr [[TMP76]], align 8
-// CHECK3-NEXT:    [[TMP77:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 40
-// CHECK3-NEXT:    store ptr null, ptr [[TMP77]], align 8
-// CHECK3-NEXT:    [[TMP78:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 48
-// CHECK3-NEXT:    store ptr null, ptr [[TMP78]], align 8
-// CHECK3-NEXT:    [[TMP79:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 56
-// CHECK3-NEXT:    store i64 100, ptr [[TMP79]], align 8
-// CHECK3-NEXT:    [[TMP80:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 64
-// CHECK3-NEXT:    store i64 0, ptr [[TMP80]], align 8
-// CHECK3-NEXT:    [[TMP81:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 72
-// CHECK3-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP81]], align 4
-// CHECK3-NEXT:    [[TMP82:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 84
-// CHECK3-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP82]], align 4
-// CHECK3-NEXT:    [[TMP83:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 96
-// CHECK3-NEXT:    store i32 0, ptr [[TMP83]], align 4
-// CHECK3-NEXT:    [[TMP84:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l86.region_id, ptr [[KERNEL_ARGS20]])
-// CHECK3-NEXT:    [[TMP85:%.*]] = icmp ne i32 [[TMP84]], 0
-// CHECK3-NEXT:    br i1 [[TMP85]], label [[OMP_OFFLOAD_FAILED21:%.*]], label [[OMP_OFFLOAD_CONT22:%.*]]
-// CHECK3:       omp_offload.failed21:
+// CHECK3-NEXT:    [[TMP71:%.*]] = load i32, ptr [[ARG_ADDR]], align 4
+// CHECK3-NEXT:    [[TOBOOL19:%.*]] = icmp ne i32 [[TMP71]], 0
+// CHECK3-NEXT:    [[NUM_TEAMS:%.*]] = select i1 [[TOBOOL19]], i32 0, i32 1
+// CHECK3-NEXT:    [[TMP72:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[NUM_TEAMS]], 0
+// CHECK3-NEXT:    [[TMP73:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 0
+// CHECK3-NEXT:    store i32 5, ptr [[TMP73]], align 4
+// CHECK3-NEXT:    [[TMP74:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 4
+// CHECK3-NEXT:    store i32 2, ptr [[TMP74]], align 4
+// CHECK3-NEXT:    [[TMP75:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 8
+// CHECK3-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS16]], ptr [[TMP75]], align 8
+// CHECK3-NEXT:    [[TMP76:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 16
+// CHECK3-NEXT:    store ptr [[DOTOFFLOAD_PTRS17]], ptr [[TMP76]], align 8
+// CHECK3-NEXT:    [[TMP77:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 24
+// CHECK3-NEXT:    store ptr @.offload_sizes.20, ptr [[TMP77]], align 8
+// CHECK3-NEXT:    [[TMP78:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 32
+// CHECK3-NEXT:    store ptr @.offload_maptypes.21, ptr [[TMP78]], align 8
+// CHECK3-NEXT:    [[TMP79:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 40
+// CHECK3-NEXT:    store ptr null, ptr [[TMP79]], align 8
+// CHECK3-NEXT:    [[TMP80:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 48
+// CHECK3-NEXT:    store ptr null, ptr [[TMP80]], align 8
+// CHECK3-NEXT:    [[TMP81:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 56
+// CHECK3-NEXT:    store i64 100, ptr [[TMP81]], align 8
+// CHECK3-NEXT:    [[TMP82:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 64
+// CHECK3-NEXT:    store i64 0, ptr [[TMP82]], align 8
+// CHECK3-NEXT:    [[TMP83:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 72
+// CHECK3-NEXT:    store [3 x i32] [[TMP72]], ptr [[TMP83]], align 4
+// CHECK3-NEXT:    [[TMP84:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 84
+// CHECK3-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP84]], align 4
+// CHECK3-NEXT:    [[TMP85:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 96
+// CHECK3-NEXT:    store i32 0, ptr [[TMP85]], align 4
+// CHECK3-NEXT:    [[TMP86:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 [[NUM_TEAMS]], i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l86.region_id, ptr [[KERNEL_ARGS21]])
+// CHECK3-NEXT:    [[TMP87:%.*]] = icmp ne i32 [[TMP86]], 0
+// CHECK3-NEXT:    br i1 [[TMP87]], label [[OMP_OFFLOAD_FAILED22:%.*]], label [[OMP_OFFLOAD_CONT23:%.*]]
+// CHECK3:       omp_offload.failed22:
 // CHECK3-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l86(i64 [[TMP64]], ptr null) #[[ATTR2]]
-// CHECK3-NEXT:    br label [[OMP_OFFLOAD_CONT22]]
-// CHECK3:       omp_offload.cont22:
+// CHECK3-NEXT:    br label [[OMP_OFFLOAD_CONT23]]
+// CHECK3:       omp_offload.cont23:
 // CHECK3-NEXT:    ret i32 0
 //
 //
@@ -6600,12 +6616,12 @@ int main() {
 // CHECK9-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 64
 // CHECK9-NEXT:    store i64 0, ptr [[TMP30]], align 8
 // CHECK9-NEXT:    [[TMP31:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 72
-// CHECK9-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP31]], align 4
+// CHECK9-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP31]], align 4
 // CHECK9-NEXT:    [[TMP32:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 84
 // CHECK9-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP32]], align 4
 // CHECK9-NEXT:    [[TMP33:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 96
 // CHECK9-NEXT:    store i32 0, ptr [[TMP33]], align 4
-// CHECK9-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z10gtid_test2v_l61.region_id, ptr [[KERNEL_ARGS5]])
+// CHECK9-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z10gtid_test2v_l61.region_id, ptr [[KERNEL_ARGS5]])
 // CHECK9-NEXT:    [[TMP35:%.*]] = icmp ne i32 [[TMP34]], 0
 // CHECK9-NEXT:    br i1 [[TMP35]], label [[OMP_OFFLOAD_FAILED6:%.*]], label [[OMP_OFFLOAD_CONT7:%.*]]
 // CHECK9:       omp_offload.failed6:
@@ -6943,8 +6959,8 @@ int main() {
 // CHECK9-NEXT:    [[DOTOFFLOAD_PTRS9:%.*]] = alloca [2 x ptr], align 8
 // CHECK9-NEXT:    [[DOTOFFLOAD_MAPPERS10:%.*]] = alloca [2 x ptr], align 8
 // CHECK9-NEXT:    [[DOTCAPTURE_EXPR_:%.*]] = alloca i8, align 1
-// CHECK9-NEXT:    [[_TMP11:%.*]] = alloca i32, align 4
-// CHECK9-NEXT:    [[KERNEL_ARGS12:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
+// CHECK9-NEXT:    [[_TMP12:%.*]] = alloca i32, align 4
+// CHECK9-NEXT:    [[KERNEL_ARGS13:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
 // CHECK9-NEXT:    store i32 0, ptr [[RETVAL]], align 4
 // CHECK9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS]], i64 0
 // CHECK9-NEXT:    store ptr null, ptr [[TMP0]], align 8
@@ -7012,12 +7028,12 @@ int main() {
 // CHECK9-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 64
 // CHECK9-NEXT:    store i64 0, ptr [[TMP30]], align 8
 // CHECK9-NEXT:    [[TMP31:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 72
-// CHECK9-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP31]], align 4
+// CHECK9-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP31]], align 4
 // CHECK9-NEXT:    [[TMP32:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 84
 // CHECK9-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP32]], align 4
 // CHECK9-NEXT:    [[TMP33:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 96
 // CHECK9-NEXT:    store i32 0, ptr [[TMP33]], align 4
-// CHECK9-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l103.region_id, ptr [[KERNEL_ARGS5]])
+// CHECK9-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 1, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l103.region_id, ptr [[KERNEL_ARGS5]])
 // CHECK9-NEXT:    [[TMP35:%.*]] = icmp ne i32 [[TMP34]], 0
 // CHECK9-NEXT:    br i1 [[TMP35]], label [[OMP_OFFLOAD_FAILED6:%.*]], label [[OMP_OFFLOAD_CONT7:%.*]]
 // CHECK9:       omp_offload.failed6:
@@ -7045,43 +7061,47 @@ int main() {
 // CHECK9-NEXT:    store i8 [[STOREDV]], ptr [[DOTCAPTURE_EXPR_]], align 1
 // CHECK9-NEXT:    [[TMP45:%.*]] = load i8, ptr [[DOTCAPTURE_EXPR_]], align 1
 // CHECK9-NEXT:    [[LOADEDV:%.*]] = icmp ne i8 [[TMP45]], 0
-// CHECK9-NEXT:    [[TMP46:%.*]] = select i1 [[LOADEDV]], i32 0, i32 1
-// CHECK9-NEXT:    [[TMP47:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[TMP46]], 0
-// CHECK9-NEXT:    [[TMP48:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 0
-// CHECK9-NEXT:    store i32 5, ptr [[TMP48]], align 4
-// CHECK9-NEXT:    [[TMP49:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 4
-// CHECK9-NEXT:    store i32 2, ptr [[TMP49]], align 4
-// CHECK9-NEXT:    [[TMP50:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 8
-// CHECK9-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS8]], ptr [[TMP50]], align 8
-// CHECK9-NEXT:    [[TMP51:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 16
-// CHECK9-NEXT:    store ptr [[DOTOFFLOAD_PTRS9]], ptr [[TMP51]], align 8
-// CHECK9-NEXT:    [[TMP52:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 24
-// CHECK9-NEXT:    store ptr @.offload_sizes.12, ptr [[TMP52]], align 8
-// CHECK9-NEXT:    [[TMP53:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 32
-// CHECK9-NEXT:    store ptr @.offload_maptypes.13, ptr [[TMP53]], align 8
-// CHECK9-NEXT:    [[TMP54:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 40
-// CHECK9-NEXT:    store ptr null, ptr [[TMP54]], align 8
-// CHECK9-NEXT:    [[TMP55:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 48
-// CHECK9-NEXT:    store ptr null, ptr [[TMP55]], align 8
-// CHECK9-NEXT:    [[TMP56:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 56
-// CHECK9-NEXT:    store i64 100, ptr [[TMP56]], align 8
-// CHECK9-NEXT:    [[TMP57:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 64
-// CHECK9-NEXT:    store i64 0, ptr [[TMP57]], align 8
-// CHECK9-NEXT:    [[TMP58:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 72
-// CHECK9-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP58]], align 4
-// CHECK9-NEXT:    [[TMP59:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 84
-// CHECK9-NEXT:    store [3 x i32] [[TMP47]], ptr [[TMP59]], align 4
-// CHECK9-NEXT:    [[TMP60:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 96
-// CHECK9-NEXT:    store i32 0, ptr [[TMP60]], align 4
-// CHECK9-NEXT:    [[TMP61:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 [[TMP46]], ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l111.region_id, ptr [[KERNEL_ARGS12]])
-// CHECK9-NEXT:    [[TMP62:%.*]] = icmp ne i32 [[TMP61]], 0
-// CHECK9-NEXT:    br i1 [[TMP62]], label [[OMP_OFFLOAD_FAILED13:%.*]], label [[OMP_OFFLOAD_CONT14:%.*]]
-// CHECK9:       omp_offload.failed13:
+// CHECK9-NEXT:    [[NUM_TEAMS:%.*]] = select i1 [[LOADEDV]], i32 0, i32 1
+// CHECK9-NEXT:    [[TMP46:%.*]] = load i8, ptr [[DOTCAPTURE_EXPR_]], align 1
+// CHECK9-NEXT:    [[LOADEDV11:%.*]] = icmp ne i8 [[TMP46]], 0
+// CHECK9-NEXT:    [[TMP47:%.*]] = select i1 [[LOADEDV11]], i32 0, i32 1
+// CHECK9-NEXT:    [[TMP48:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[NUM_TEAMS]], 0
+// CHECK9-NEXT:    [[TMP49:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[TMP47]], 0
+// CHECK9-NEXT:    [[TMP50:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 0
+// CHECK9-NEXT:    store i32 5, ptr [[TMP50]], align 4
+// CHECK9-NEXT:    [[TMP51:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 4
+// CHECK9-NEXT:    store i32 2, ptr [[TMP51]], align 4
+// CHECK9-NEXT:    [[TMP52:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 8
+// CHECK9-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS8]], ptr [[TMP52]], align 8
+// CHECK9-NEXT:    [[TMP53:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 16
+// CHECK9-NEXT:    store ptr [[DOTOFFLOAD_PTRS9]], ptr [[TMP53]], align 8
+// CHECK9-NEXT:    [[TMP54:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 24
+// CHECK9-NEXT:    store ptr @.offload_sizes.12, ptr [[TMP54]], align 8
+// CHECK9-NEXT:    [[TMP55:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 32
+// CHECK9-NEXT:    store ptr @.offload_maptypes.13, ptr [[TMP55]], align 8
+// CHECK9-NEXT:    [[TMP56:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 40
+// CHECK9-NEXT:    store ptr null, ptr [[TMP56]], align 8
+// CHECK9-NEXT:    [[TMP57:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 48
+// CHECK9-NEXT:    store ptr null, ptr [[TMP57]], align 8
+// CHECK9-NEXT:    [[TMP58:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 56
+// CHECK9-NEXT:    store i64 100, ptr [[TMP58]], align 8
+// CHECK9-NEXT:    [[TMP59:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 64
+// CHECK9-NEXT:    store i64 0, ptr [[TMP59]], align 8
+// CHECK9-NEXT:    [[TMP60:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 72
+// CHECK9-NEXT:    store [3 x i32] [[TMP48]], ptr [[TMP60]], align 4
+// CHECK9-NEXT:    [[TMP61:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 84
+// CHECK9-NEXT:    store [3 x i32] [[TMP49]], ptr [[TMP61]], align 4
+// CHECK9-NEXT:    [[TMP62:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 96
+// CHECK9-NEXT:    store i32 0, ptr [[TMP62]], align 4
+// CHECK9-NEXT:    [[TMP63:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 [[NUM_TEAMS]], i32 [[TMP47]], ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l111.region_id, ptr [[KERNEL_ARGS13]])
+// CHECK9-NEXT:    [[TMP64:%.*]] = icmp ne i32 [[TMP63]], 0
+// CHECK9-NEXT:    br i1 [[TMP64]], label [[OMP_OFFLOAD_FAILED14:%.*]], label [[OMP_OFFLOAD_CONT15:%.*]]
+// CHECK9:       omp_offload.failed14:
 // CHECK9-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l111(i64 [[TMP37]], ptr null) #[[ATTR2]]
-// CHECK9-NEXT:    br label [[OMP_OFFLOAD_CONT14]]
-// CHECK9:       omp_offload.cont14:
-// CHECK9-NEXT:    [[TMP63:%.*]] = load i32, ptr @Arg, align 4
-// CHECK9-NEXT:    [[CALL:%.*]] = call noundef i32 @_Z5tmainIiEiT_(i32 noundef [[TMP63]])
+// CHECK9-NEXT:    br label [[OMP_OFFLOAD_CONT15]]
+// CHECK9:       omp_offload.cont15:
+// CHECK9-NEXT:    [[TMP65:%.*]] = load i32, ptr @Arg, align 4
+// CHECK9-NEXT:    [[CALL:%.*]] = call noundef i32 @_Z5tmainIiEiT_(i32 noundef [[TMP65]])
 // CHECK9-NEXT:    ret i32 [[CALL]]
 //
 //
@@ -7848,8 +7868,8 @@ int main() {
 // CHECK9-NEXT:    [[DOTOFFLOAD_BASEPTRS16:%.*]] = alloca [2 x ptr], align 8
 // CHECK9-NEXT:    [[DOTOFFLOAD_PTRS17:%.*]] = alloca [2 x ptr], align 8
 // CHECK9-NEXT:    [[DOTOFFLOAD_MAPPERS18:%.*]] = alloca [2 x ptr], align 8
-// CHECK9-NEXT:    [[_TMP19:%.*]] = alloca i32, align 4
-// CHECK9-NEXT:    [[KERNEL_ARGS20:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
+// CHECK9-NEXT:    [[_TMP20:%.*]] = alloca i32, align 4
+// CHECK9-NEXT:    [[KERNEL_ARGS21:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
 // CHECK9-NEXT:    store i32 [[ARG]], ptr [[ARG_ADDR]], align 4
 // CHECK9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS]], i64 0
 // CHECK9-NEXT:    store ptr null, ptr [[TMP0]], align 8
@@ -7917,12 +7937,12 @@ int main() {
 // CHECK9-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 64
 // CHECK9-NEXT:    store i64 0, ptr [[TMP30]], align 8
 // CHECK9-NEXT:    [[TMP31:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 72
-// CHECK9-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP31]], align 4
+// CHECK9-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP31]], align 4
 // CHECK9-NEXT:    [[TMP32:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 84
 // CHECK9-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP32]], align 4
 // CHECK9-NEXT:    [[TMP33:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 96
 // CHECK9-NEXT:    store i32 0, ptr [[TMP33]], align 4
-// CHECK9-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l76.region_id, ptr [[KERNEL_ARGS5]])
+// CHECK9-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 1, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l76.region_id, ptr [[KERNEL_ARGS5]])
 // CHECK9-NEXT:    [[TMP35:%.*]] = icmp ne i32 [[TMP34]], 0
 // CHECK9-NEXT:    br i1 [[TMP35]], label [[OMP_OFFLOAD_FAILED6:%.*]], label [[OMP_OFFLOAD_CONT7:%.*]]
 // CHECK9:       omp_offload.failed6:
@@ -8000,39 +8020,43 @@ int main() {
 // CHECK9-NEXT:    store ptr null, ptr [[TMP69]], align 8
 // CHECK9-NEXT:    [[TMP70:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS18]], i64 8
 // CHECK9-NEXT:    store ptr null, ptr [[TMP70]], align 8
-// CHECK9-NEXT:    [[TMP71:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 0
-// CHECK9-NEXT:    store i32 5, ptr [[TMP71]], align 4
-// CHECK9-NEXT:    [[TMP72:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 4
-// CHECK9-NEXT:    store i32 2, ptr [[TMP72]], align 4
-// CHECK9-NEXT:    [[TMP73:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 8
-// CHECK9-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS16]], ptr [[TMP73]], align 8
-// CHECK9-NEXT:    [[TMP74:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 16
-// CHECK9-NEXT:    store ptr [[DOTOFFLOAD_PTRS17]], ptr [[TMP74]], align 8
-// CHECK9-NEXT:    [[TMP75:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 24
-// CHECK9-NEXT:    store ptr @.offload_sizes.20, ptr [[TMP75]], align 8
-// CHECK9-NEXT:    [[TMP76:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 32
-// CHECK9-NEXT:    store ptr @.offload_maptypes.21, ptr [[TMP76]], align 8
-// CHECK9-NEXT:    [[TMP77:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 40
-// CHECK9-NEXT:    store ptr null, ptr [[TMP77]], align 8
-// CHECK9-NEXT:    [[TMP78:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 48
-// CHECK9-NEXT:    store ptr null, ptr [[TMP78]], align 8
-// CHECK9-NEXT:    [[TMP79:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 56
-// CHECK9-NEXT:    store i64 100, ptr [[TMP79]], align 8
-// CHECK9-NEXT:    [[TMP80:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 64
-// CHECK9-NEXT:    store i64 0, ptr [[TMP80]], align 8
-// CHECK9-NEXT:    [[TMP81:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 72
-// CHECK9-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP81]], align 4
-// CHECK9-NEXT:    [[TMP82:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 84
-// CHECK9-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP82]], align 4
-// CHECK9-NEXT:    [[TMP83:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 96
-// CHECK9-NEXT:    store i32 0, ptr [[TMP83]], align 4
-// CHECK9-NEXT:    [[TMP84:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l86.region_id, ptr [[KERNEL_ARGS20]])
-// CHECK9-NEXT:    [[TMP85:%.*]] = icmp ne i32 [[TMP84]], 0
-// CHECK9-NEXT:    br i1 [[TMP85]], label [[OMP_OFFLOAD_FAILED21:%.*]], label [[OMP_OFFLOAD_CONT22:%.*]]
-// CHECK9:       omp_offload.failed21:
+// CHECK9-NEXT:    [[TMP71:%.*]] = load i32, ptr [[ARG_ADDR]], align 4
+// CHECK9-NEXT:    [[TOBOOL19:%.*]] = icmp ne i32 [[TMP71]], 0
+// CHECK9-NEXT:    [[NUM_TEAMS:%.*]] = select i1 [[TOBOOL19]], i32 0, i32 1
+// CHECK9-NEXT:    [[TMP72:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[NUM_TEAMS]], 0
+// CHECK9-NEXT:    [[TMP73:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 0
+// CHECK9-NEXT:    store i32 5, ptr [[TMP73]], align 4
+// CHECK9-NEXT:    [[TMP74:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 4
+// CHECK9-NEXT:    store i32 2, ptr [[TMP74]], align 4
+// CHECK9-NEXT:    [[TMP75:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 8
+// CHECK9-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS16]], ptr [[TMP75]], align 8
+// CHECK9-NEXT:    [[TMP76:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 16
+// CHECK9-NEXT:    store ptr [[DOTOFFLOAD_PTRS17]], ptr [[TMP76]], align 8
+// CHECK9-NEXT:    [[TMP77:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 24
+// CHECK9-NEXT:    store ptr @.offload_sizes.20, ptr [[TMP77]], align 8
+// CHECK9-NEXT:    [[TMP78:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 32
+// CHECK9-NEXT:    store ptr @.offload_maptypes.21, ptr [[TMP78]], align 8
+// CHECK9-NEXT:    [[TMP79:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 40
+// CHECK9-NEXT:    store ptr null, ptr [[TMP79]], align 8
+// CHECK9-NEXT:    [[TMP80:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 48
+// CHECK9-NEXT:    store ptr null, ptr [[TMP80]], align 8
+// CHECK9-NEXT:    [[TMP81:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 56
+// CHECK9-NEXT:    store i64 100, ptr [[TMP81]], align 8
+// CHECK9-NEXT:    [[TMP82:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 64
+// CHECK9-NEXT:    store i64 0, ptr [[TMP82]], align 8
+// CHECK9-NEXT:    [[TMP83:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 72
+// CHECK9-NEXT:    store [3 x i32] [[TMP72]], ptr [[TMP83]], align 4
+// CHECK9-NEXT:    [[TMP84:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 84
+// CHECK9-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP84]], align 4
+// CHECK9-NEXT:    [[TMP85:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 96
+// CHECK9-NEXT:    store i32 0, ptr [[TMP85]], align 4
+// CHECK9-NEXT:    [[TMP86:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 [[NUM_TEAMS]], i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l86.region_id, ptr [[KERNEL_ARGS21]])
+// CHECK9-NEXT:    [[TMP87:%.*]] = icmp ne i32 [[TMP86]], 0
+// CHECK9-NEXT:    br i1 [[TMP87]], label [[OMP_OFFLOAD_FAILED22:%.*]], label [[OMP_OFFLOAD_CONT23:%.*]]
+// CHECK9:       omp_offload.failed22:
 // CHECK9-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l86(i64 [[TMP64]], ptr null) #[[ATTR2]]
-// CHECK9-NEXT:    br label [[OMP_OFFLOAD_CONT22]]
-// CHECK9:       omp_offload.cont22:
+// CHECK9-NEXT:    br label [[OMP_OFFLOAD_CONT23]]
+// CHECK9:       omp_offload.cont23:
 // CHECK9-NEXT:    ret i32 0
 //
 //
@@ -9185,12 +9209,12 @@ int main() {
 // CHECK11-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 64
 // CHECK11-NEXT:    store i64 0, ptr [[TMP30]], align 8
 // CHECK11-NEXT:    [[TMP31:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 72
-// CHECK11-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP31]], align 4
+// CHECK11-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP31]], align 4
 // CHECK11-NEXT:    [[TMP32:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 84
 // CHECK11-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP32]], align 4
 // CHECK11-NEXT:    [[TMP33:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 96
 // CHECK11-NEXT:    store i32 0, ptr [[TMP33]], align 4
-// CHECK11-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z10gtid_test2v_l61.region_id, ptr [[KERNEL_ARGS5]])
+// CHECK11-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z10gtid_test2v_l61.region_id, ptr [[KERNEL_ARGS5]])
 // CHECK11-NEXT:    [[TMP35:%.*]] = icmp ne i32 [[TMP34]], 0
 // CHECK11-NEXT:    br i1 [[TMP35]], label [[OMP_OFFLOAD_FAILED6:%.*]], label [[OMP_OFFLOAD_CONT7:%.*]]
 // CHECK11:       omp_offload.failed6:
@@ -9528,8 +9552,8 @@ int main() {
 // CHECK11-NEXT:    [[DOTOFFLOAD_PTRS9:%.*]] = alloca [2 x ptr], align 8
 // CHECK11-NEXT:    [[DOTOFFLOAD_MAPPERS10:%.*]] = alloca [2 x ptr], align 8
 // CHECK11-NEXT:    [[DOTCAPTURE_EXPR_:%.*]] = alloca i8, align 1
-// CHECK11-NEXT:    [[_TMP11:%.*]] = alloca i32, align 4
-// CHECK11-NEXT:    [[KERNEL_ARGS12:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
+// CHECK11-NEXT:    [[_TMP12:%.*]] = alloca i32, align 4
+// CHECK11-NEXT:    [[KERNEL_ARGS13:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
 // CHECK11-NEXT:    store i32 0, ptr [[RETVAL]], align 4
 // CHECK11-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS]], i64 0
 // CHECK11-NEXT:    store ptr null, ptr [[TMP0]], align 8
@@ -9597,12 +9621,12 @@ int main() {
 // CHECK11-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 64
 // CHECK11-NEXT:    store i64 0, ptr [[TMP30]], align 8
 // CHECK11-NEXT:    [[TMP31:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 72
-// CHECK11-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP31]], align 4
+// CHECK11-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP31]], align 4
 // CHECK11-NEXT:    [[TMP32:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 84
 // CHECK11-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP32]], align 4
 // CHECK11-NEXT:    [[TMP33:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 96
 // CHECK11-NEXT:    store i32 0, ptr [[TMP33]], align 4
-// CHECK11-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l103.region_id, ptr [[KERNEL_ARGS5]])
+// CHECK11-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 1, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l103.region_id, ptr [[KERNEL_ARGS5]])
 // CHECK11-NEXT:    [[TMP35:%.*]] = icmp ne i32 [[TMP34]], 0
 // CHECK11-NEXT:    br i1 [[TMP35]], label [[OMP_OFFLOAD_FAILED6:%.*]], label [[OMP_OFFLOAD_CONT7:%.*]]
 // CHECK11:       omp_offload.failed6:
@@ -9630,43 +9654,47 @@ int main() {
 // CHECK11-NEXT:    store i8 [[STOREDV]], ptr [[DOTCAPTURE_EXPR_]], align 1
 // CHECK11-NEXT:    [[TMP45:%.*]] = load i8, ptr [[DOTCAPTURE_EXPR_]], align 1
 // CHECK11-NEXT:    [[LOADEDV:%.*]] = icmp ne i8 [[TMP45]], 0
-// CHECK11-NEXT:    [[TMP46:%.*]] = select i1 [[LOADEDV]], i32 0, i32 1
-// CHECK11-NEXT:    [[TMP47:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[TMP46]], 0
-// CHECK11-NEXT:    [[TMP48:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 0
-// CHECK11-NEXT:    store i32 5, ptr [[TMP48]], align 4
-// CHECK11-NEXT:    [[TMP49:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 4
-// CHECK11-NEXT:    store i32 2, ptr [[TMP49]], align 4
-// CHECK11-NEXT:    [[TMP50:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 8
-// CHECK11-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS8]], ptr [[TMP50]], align 8
-// CHECK11-NEXT:    [[TMP51:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 16
-// CHECK11-NEXT:    store ptr [[DOTOFFLOAD_PTRS9]], ptr [[TMP51]], align 8
-// CHECK11-NEXT:    [[TMP52:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 24
-// CHECK11-NEXT:    store ptr @.offload_sizes.12, ptr [[TMP52]], align 8
-// CHECK11-NEXT:    [[TMP53:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 32
-// CHECK11-NEXT:    store ptr @.offload_maptypes.13, ptr [[TMP53]], align 8
-// CHECK11-NEXT:    [[TMP54:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 40
-// CHECK11-NEXT:    store ptr null, ptr [[TMP54]], align 8
-// CHECK11-NEXT:    [[TMP55:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 48
-// CHECK11-NEXT:    store ptr null, ptr [[TMP55]], align 8
-// CHECK11-NEXT:    [[TMP56:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 56
-// CHECK11-NEXT:    store i64 100, ptr [[TMP56]], align 8
-// CHECK11-NEXT:    [[TMP57:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 64
-// CHECK11-NEXT:    store i64 0, ptr [[TMP57]], align 8
-// CHECK11-NEXT:    [[TMP58:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 72
-// CHECK11-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP58]], align 4
-// CHECK11-NEXT:    [[TMP59:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 84
-// CHECK11-NEXT:    store [3 x i32] [[TMP47]], ptr [[TMP59]], align 4
-// CHECK11-NEXT:    [[TMP60:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS12]], i64 96
-// CHECK11-NEXT:    store i32 0, ptr [[TMP60]], align 4
-// CHECK11-NEXT:    [[TMP61:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 [[TMP46]], ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l111.region_id, ptr [[KERNEL_ARGS12]])
-// CHECK11-NEXT:    [[TMP62:%.*]] = icmp ne i32 [[TMP61]], 0
-// CHECK11-NEXT:    br i1 [[TMP62]], label [[OMP_OFFLOAD_FAILED13:%.*]], label [[OMP_OFFLOAD_CONT14:%.*]]
-// CHECK11:       omp_offload.failed13:
+// CHECK11-NEXT:    [[NUM_TEAMS:%.*]] = select i1 [[LOADEDV]], i32 0, i32 1
+// CHECK11-NEXT:    [[TMP46:%.*]] = load i8, ptr [[DOTCAPTURE_EXPR_]], align 1
+// CHECK11-NEXT:    [[LOADEDV11:%.*]] = icmp ne i8 [[TMP46]], 0
+// CHECK11-NEXT:    [[TMP47:%.*]] = select i1 [[LOADEDV11]], i32 0, i32 1
+// CHECK11-NEXT:    [[TMP48:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[NUM_TEAMS]], 0
+// CHECK11-NEXT:    [[TMP49:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[TMP47]], 0
+// CHECK11-NEXT:    [[TMP50:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 0
+// CHECK11-NEXT:    store i32 5, ptr [[TMP50]], align 4
+// CHECK11-NEXT:    [[TMP51:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 4
+// CHECK11-NEXT:    store i32 2, ptr [[TMP51]], align 4
+// CHECK11-NEXT:    [[TMP52:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 8
+// CHECK11-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS8]], ptr [[TMP52]], align 8
+// CHECK11-NEXT:    [[TMP53:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 16
+// CHECK11-NEXT:    store ptr [[DOTOFFLOAD_PTRS9]], ptr [[TMP53]], align 8
+// CHECK11-NEXT:    [[TMP54:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 24
+// CHECK11-NEXT:    store ptr @.offload_sizes.12, ptr [[TMP54]], align 8
+// CHECK11-NEXT:    [[TMP55:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 32
+// CHECK11-NEXT:    store ptr @.offload_maptypes.13, ptr [[TMP55]], align 8
+// CHECK11-NEXT:    [[TMP56:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 40
+// CHECK11-NEXT:    store ptr null, ptr [[TMP56]], align 8
+// CHECK11-NEXT:    [[TMP57:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 48
+// CHECK11-NEXT:    store ptr null, ptr [[TMP57]], align 8
+// CHECK11-NEXT:    [[TMP58:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 56
+// CHECK11-NEXT:    store i64 100, ptr [[TMP58]], align 8
+// CHECK11-NEXT:    [[TMP59:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 64
+// CHECK11-NEXT:    store i64 0, ptr [[TMP59]], align 8
+// CHECK11-NEXT:    [[TMP60:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 72
+// CHECK11-NEXT:    store [3 x i32] [[TMP48]], ptr [[TMP60]], align 4
+// CHECK11-NEXT:    [[TMP61:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 84
+// CHECK11-NEXT:    store [3 x i32] [[TMP49]], ptr [[TMP61]], align 4
+// CHECK11-NEXT:    [[TMP62:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS13]], i64 96
+// CHECK11-NEXT:    store i32 0, ptr [[TMP62]], align 4
+// CHECK11-NEXT:    [[TMP63:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 [[NUM_TEAMS]], i32 [[TMP47]], ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l111.region_id, ptr [[KERNEL_ARGS13]])
+// CHECK11-NEXT:    [[TMP64:%.*]] = icmp ne i32 [[TMP63]], 0
+// CHECK11-NEXT:    br i1 [[TMP64]], label [[OMP_OFFLOAD_FAILED14:%.*]], label [[OMP_OFFLOAD_CONT15:%.*]]
+// CHECK11:       omp_offload.failed14:
 // CHECK11-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}_main_l111(i64 [[TMP37]], ptr null) #[[ATTR2]]
-// CHECK11-NEXT:    br label [[OMP_OFFLOAD_CONT14]]
-// CHECK11:       omp_offload.cont14:
-// CHECK11-NEXT:    [[TMP63:%.*]] = load i32, ptr @Arg, align 4
-// CHECK11-NEXT:    [[CALL:%.*]] = call noundef i32 @_Z5tmainIiEiT_(i32 noundef [[TMP63]])
+// CHECK11-NEXT:    br label [[OMP_OFFLOAD_CONT15]]
+// CHECK11:       omp_offload.cont15:
+// CHECK11-NEXT:    [[TMP65:%.*]] = load i32, ptr @Arg, align 4
+// CHECK11-NEXT:    [[CALL:%.*]] = call noundef i32 @_Z5tmainIiEiT_(i32 noundef [[TMP65]])
 // CHECK11-NEXT:    ret i32 [[CALL]]
 //
 //
@@ -10433,8 +10461,8 @@ int main() {
 // CHECK11-NEXT:    [[DOTOFFLOAD_BASEPTRS16:%.*]] = alloca [2 x ptr], align 8
 // CHECK11-NEXT:    [[DOTOFFLOAD_PTRS17:%.*]] = alloca [2 x ptr], align 8
 // CHECK11-NEXT:    [[DOTOFFLOAD_MAPPERS18:%.*]] = alloca [2 x ptr], align 8
-// CHECK11-NEXT:    [[_TMP19:%.*]] = alloca i32, align 4
-// CHECK11-NEXT:    [[KERNEL_ARGS20:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
+// CHECK11-NEXT:    [[_TMP20:%.*]] = alloca i32, align 4
+// CHECK11-NEXT:    [[KERNEL_ARGS21:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS]], align 8
 // CHECK11-NEXT:    store i32 [[ARG]], ptr [[ARG_ADDR]], align 4
 // CHECK11-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS]], i64 0
 // CHECK11-NEXT:    store ptr null, ptr [[TMP0]], align 8
@@ -10502,12 +10530,12 @@ int main() {
 // CHECK11-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 64
 // CHECK11-NEXT:    store i64 0, ptr [[TMP30]], align 8
 // CHECK11-NEXT:    [[TMP31:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 72
-// CHECK11-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP31]], align 4
+// CHECK11-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP31]], align 4
 // CHECK11-NEXT:    [[TMP32:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 84
 // CHECK11-NEXT:    store [3 x i32] [i32 1, i32 0, i32 0], ptr [[TMP32]], align 4
 // CHECK11-NEXT:    [[TMP33:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i64 96
 // CHECK11-NEXT:    store i32 0, ptr [[TMP33]], align 4
-// CHECK11-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l76.region_id, ptr [[KERNEL_ARGS5]])
+// CHECK11-NEXT:    [[TMP34:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 1, i32 1, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l76.region_id, ptr [[KERNEL_ARGS5]])
 // CHECK11-NEXT:    [[TMP35:%.*]] = icmp ne i32 [[TMP34]], 0
 // CHECK11-NEXT:    br i1 [[TMP35]], label [[OMP_OFFLOAD_FAILED6:%.*]], label [[OMP_OFFLOAD_CONT7:%.*]]
 // CHECK11:       omp_offload.failed6:
@@ -10585,39 +10613,43 @@ int main() {
 // CHECK11-NEXT:    store ptr null, ptr [[TMP69]], align 8
 // CHECK11-NEXT:    [[TMP70:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS18]], i64 8
 // CHECK11-NEXT:    store ptr null, ptr [[TMP70]], align 8
-// CHECK11-NEXT:    [[TMP71:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 0
-// CHECK11-NEXT:    store i32 5, ptr [[TMP71]], align 4
-// CHECK11-NEXT:    [[TMP72:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 4
-// CHECK11-NEXT:    store i32 2, ptr [[TMP72]], align 4
-// CHECK11-NEXT:    [[TMP73:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 8
-// CHECK11-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS16]], ptr [[TMP73]], align 8
-// CHECK11-NEXT:    [[TMP74:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 16
-// CHECK11-NEXT:    store ptr [[DOTOFFLOAD_PTRS17]], ptr [[TMP74]], align 8
-// CHECK11-NEXT:    [[TMP75:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 24
-// CHECK11-NEXT:    store ptr @.offload_sizes.20, ptr [[TMP75]], align 8
-// CHECK11-NEXT:    [[TMP76:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 32
-// CHECK11-NEXT:    store ptr @.offload_maptypes.21, ptr [[TMP76]], align 8
-// CHECK11-NEXT:    [[TMP77:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 40
-// CHECK11-NEXT:    store ptr null, ptr [[TMP77]], align 8
-// CHECK11-NEXT:    [[TMP78:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 48
-// CHECK11-NEXT:    store ptr null, ptr [[TMP78]], align 8
-// CHECK11-NEXT:    [[TMP79:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 56
-// CHECK11-NEXT:    store i64 100, ptr [[TMP79]], align 8
-// CHECK11-NEXT:    [[TMP80:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 64
-// CHECK11-NEXT:    store i64 0, ptr [[TMP80]], align 8
-// CHECK11-NEXT:    [[TMP81:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 72
-// CHECK11-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP81]], align 4
-// CHECK11-NEXT:    [[TMP82:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 84
-// CHECK11-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP82]], align 4
-// CHECK11-NEXT:    [[TMP83:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS20]], i64 96
-// CHECK11-NEXT:    store i32 0, ptr [[TMP83]], align 4
-// CHECK11-NEXT:    [[TMP84:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 0, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l86.region_id, ptr [[KERNEL_ARGS20]])
-// CHECK11-NEXT:    [[TMP85:%.*]] = icmp ne i32 [[TMP84]], 0
-// CHECK11-NEXT:    br i1 [[TMP85]], label [[OMP_OFFLOAD_FAILED21:%.*]], label [[OMP_OFFLOAD_CONT22:%.*]]
-// CHECK11:       omp_offload.failed21:
+// CHECK11-NEXT:    [[TMP71:%.*]] = load i32, ptr [[ARG_ADDR]], align 4
+// CHECK11-NEXT:    [[TOBOOL19:%.*]] = icmp ne i32 [[TMP71]], 0
+// CHECK11-NEXT:    [[NUM_TEAMS:%.*]] = select i1 [[TOBOOL19]], i32 0, i32 1
+// CHECK11-NEXT:    [[TMP72:%.*]] = insertvalue [3 x i32] zeroinitializer, i32 [[NUM_TEAMS]], 0
+// CHECK11-NEXT:    [[TMP73:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 0
+// CHECK11-NEXT:    store i32 5, ptr [[TMP73]], align 4
+// CHECK11-NEXT:    [[TMP74:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 4
+// CHECK11-NEXT:    store i32 2, ptr [[TMP74]], align 4
+// CHECK11-NEXT:    [[TMP75:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 8
+// CHECK11-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS16]], ptr [[TMP75]], align 8
+// CHECK11-NEXT:    [[TMP76:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 16
+// CHECK11-NEXT:    store ptr [[DOTOFFLOAD_PTRS17]], ptr [[TMP76]], align 8
+// CHECK11-NEXT:    [[TMP77:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 24
+// CHECK11-NEXT:    store ptr @.offload_sizes.20, ptr [[TMP77]], align 8
+// CHECK11-NEXT:    [[TMP78:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 32
+// CHECK11-NEXT:    store ptr @.offload_maptypes.21, ptr [[TMP78]], align 8
+// CHECK11-NEXT:    [[TMP79:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 40
+// CHECK11-NEXT:    store ptr null, ptr [[TMP79]], align 8
+// CHECK11-NEXT:    [[TMP80:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 48
+// CHECK11-NEXT:    store ptr null, ptr [[TMP80]], align 8
+// CHECK11-NEXT:    [[TMP81:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 56
+// CHECK11-NEXT:    store i64 100, ptr [[TMP81]], align 8
+// CHECK11-NEXT:    [[TMP82:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 64
+// CHECK11-NEXT:    store i64 0, ptr [[TMP82]], align 8
+// CHECK11-NEXT:    [[TMP83:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 72
+// CHECK11-NEXT:    store [3 x i32] [[TMP72]], ptr [[TMP83]], align 4
+// CHECK11-NEXT:    [[TMP84:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 84
+// CHECK11-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP84]], align 4
+// CHECK11-NEXT:    [[TMP85:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS21]], i64 96
+// CHECK11-NEXT:    store i32 0, ptr [[TMP85]], align 4
+// CHECK11-NEXT:    [[TMP86:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 [[NUM_TEAMS]], i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l86.region_id, ptr [[KERNEL_ARGS21]])
+// CHECK11-NEXT:    [[TMP87:%.*]] = icmp ne i32 [[TMP86]], 0
+// CHECK11-NEXT:    br i1 [[TMP87]], label [[OMP_OFFLOAD_FAILED22:%.*]], label [[OMP_OFFLOAD_CONT23:%.*]]
+// CHECK11:       omp_offload.failed22:
 // CHECK11-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z5tmainIiEiT__l86(i64 [[TMP64]], ptr null) #[[ATTR2]]
-// CHECK11-NEXT:    br label [[OMP_OFFLOAD_CONT22]]
-// CHECK11:       omp_offload.cont22:
+// CHECK11-NEXT:    br label [[OMP_OFFLOAD_CONT23]]
+// CHECK11:       omp_offload.cont23:
 // CHECK11-NEXT:    ret i32 0
 //
 //
