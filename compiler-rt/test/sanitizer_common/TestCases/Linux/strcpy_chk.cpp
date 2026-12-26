@@ -19,12 +19,16 @@ int main(int argc, char **argv) {
   char src[sizeof("str")];
   char dest[10];
 
+  memcpy(src, "str", sizeof(src));
+
   if (argc > 1 && strcmp(argv[1], "strcpy_uninit") == 0) {
+#if __has_feature(memory_sanitizer)
+    __msan_poison(src, sizeof(src));
+#endif
     __strcpy_chk(dest, src, sizeof(dest));
     // STRCPY_UNINIT: WARNING: MemorySanitizer: use-of-uninitialized-value
     return 0;
   }
-  memcpy(src, "str", sizeof(src));
 
   if (argc > 1 && strcmp(argv[1], "strcpy_chk_fail") == 0) {
     __strcpy_chk(dest, src, sizeof(src) - 1);
