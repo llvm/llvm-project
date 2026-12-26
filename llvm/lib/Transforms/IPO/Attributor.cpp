@@ -1753,7 +1753,8 @@ bool Attributor::checkForAllUses(
     const AbstractAttribute &QueryingAA, const Value &V,
     bool CheckBBLivenessOnly, DepClassTy LivenessDepClass,
     bool IgnoreDroppableUses,
-    function_ref<bool(const Use &OldU, const Use &NewU)> EquivalentUseCB) {
+    function_ref<bool(const Use &OldU, const Use &NewU)> EquivalentUseCB,
+    bool RevisitUses) {
 
   // Check virtual uses first.
   for (VirtualUseCallbackTy &CB : VirtualUseCallbacks.lookup(&V))
@@ -1798,7 +1799,8 @@ bool Attributor::checkForAllUses(
 
   while (!Worklist.empty()) {
     const Use *U = Worklist.pop_back_val();
-    if (canMarkAsVisited(U->getUser()) && !Visited.insert(U).second)
+    bool IsRevisit = !Visited.insert(U).second;
+    if (IsRevisit && (!RevisitUses || canMarkAsVisited(U->getUser())))
       continue;
     DEBUG_WITH_TYPE(VERBOSE_DEBUG_TYPE, {
       if (auto *Fn = dyn_cast<Function>(U->getUser()))
@@ -1823,7 +1825,7 @@ bool Attributor::checkForAllUses(
 
     if (auto *SI = dyn_cast<StoreInst>(U->getUser())) {
       if (&SI->getOperandUse(0) == U) {
-        if (!Visited.insert(U).second)
+        if (IsRevisit)
           continue;
         SmallSetVector<Value *, 4> PotentialCopies;
         if (AA::getPotentialCopiesOfStoredValue(

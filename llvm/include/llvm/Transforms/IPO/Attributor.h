@@ -2214,6 +2214,10 @@ public:
   /// what original used was replaced by a new one (or new ones). The visit is
   /// cut short if \p EquivalentUseCB returns false and the function will return
   /// false as well.
+  /// Every use is visited once, unless \p RevisitUses is set. In that case a
+  /// use in an instruction other than a PHI node is visited once for every
+  /// path that leads to it, which \p Pred only needs if what it derives for a
+  /// use depends on the uses visited before it.
   LLVM_ABI bool checkForAllUses(
       function_ref<bool(const Use &, bool &)> Pred,
       const AbstractAttribute &QueryingAA, const Value &V,
@@ -2221,7 +2225,8 @@ public:
       DepClassTy LivenessDepClass = DepClassTy::OPTIONAL,
       bool IgnoreDroppableUses = true,
       function_ref<bool(const Use &OldU, const Use &NewU)> EquivalentUseCB =
-          nullptr);
+          nullptr,
+      bool RevisitUses = false);
 
   /// Emit a remark generically.
   ///
