@@ -143,7 +143,7 @@ define amdgpu_kernel void @ptr_s_buffer_load_i8_divergent_offset(ptr addrspace(1
 ; GFX1200-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x10
 ; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_and_b32 v0, 0x3ff, v0
 ; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1200-SDAG-NEXT:    buffer_load_u8 v0, v0, s[0:3], null offen
+; GFX1200-SDAG-NEXT:    buffer_load_d16_u8 v0, v0, s[0:3], null offen
 ; GFX1200-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x0
 ; GFX1200-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
