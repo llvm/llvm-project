@@ -817,16 +817,16 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
   // llvm-mca estimates for a standalone divide, including the table loads.
   // clang-format off
   static const CostKindTblEntry AVX512VBMIVarDivCostTable[] = {
-    { ISD::UDIV, MVT::v16i8, {  8, 29, 17, 24 } },
-    { ISD::UREM, MVT::v16i8, {  9, 34, 19, 25 } },
+    { ISD::UDIV, MVT::v16i8, {  9, 39, 19, 27 } },
+    { ISD::UREM, MVT::v16i8, { 10, 43, 20, 29 } },
     { ISD::SDIV, MVT::v16i8, {  7, 28, 20, 25 } },
     { ISD::SREM, MVT::v16i8, {  8, 33, 21, 26 } },
-    { ISD::UDIV, MVT::v32i8, { 11, 37, 17, 28 } },
-    { ISD::UREM, MVT::v32i8, { 12, 42, 19, 29 } },
+    { ISD::UDIV, MVT::v32i8, { 12, 43, 19, 31 } },
+    { ISD::UREM, MVT::v32i8, { 13, 48, 20, 33 } },
     { ISD::SDIV, MVT::v32i8, { 10, 37, 20, 28 } },
     { ISD::SREM, MVT::v32i8, { 11, 42, 21, 29 } },
-    { ISD::UDIV, MVT::v64i8, { 11, 33, 21, 27 } },
-    { ISD::UREM, MVT::v64i8, { 13, 38, 25, 30 } },
+    { ISD::UDIV, MVT::v64i8, { 12, 39, 22, 31 } },
+    { ISD::UREM, MVT::v64i8, { 14, 43, 25, 35 } },
     { ISD::SDIV, MVT::v64i8, { 10, 33, 22, 27 } },
     { ISD::SREM, MVT::v64i8, { 12, 38, 25, 30 } },
   };
