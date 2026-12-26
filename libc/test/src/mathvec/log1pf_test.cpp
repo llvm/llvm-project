@@ -84,6 +84,32 @@ TEST_F(LlvmLibcVecLog1pfTest, TrickyInputs) {
   }
 }
 
+TEST_F(LlvmLibcVecLog1pfTest, MixedSmallAndGeneralInputs) {
+  constexpr float small = 0x1p-8f;
+  constexpr float cutoff = 0x1p-6f;
+  constexpr float above_cutoff = 0x1.000002p-6f;
+  constexpr float hard = 0x1.800006p-21f;
+
+  // Distinct small inputs, including the SIMD path's upper boundary.
+  EXPECT_SIMD_EQ(wrap_ref<Log1pfOp>(small, -cutoff),
+                 wrap_vector<Log1pfOp>(small, -cutoff));
+
+  // Mix small lanes with a regular lane, a hard case, or a special value.
+  // The neighbors of -1 exercise the finite and invalid sides of the pole.
+  const float others[] = {above_cutoff,    hard,  -0.0f,
+                          -0x1.fffffep-1f, -1.0f, -0x1.000002p+0f};
+  constexpr size_t LANES =
+      LIBC_NAMESPACE::cpp::internal::native_vector_size<float>;
+  for (float other : others) {
+    for (size_t lane = 0; lane < LANES; ++lane) {
+      EXPECT_SIMD_EQ(wrap_ref<Log1pfOp>(small, other, lane),
+                     wrap_vector<Log1pfOp>(small, other, lane));
+      EXPECT_SIMD_EQ(wrap_ref<Log1pfOp>(other, small, lane),
+                     wrap_vector<Log1pfOp>(other, small, lane));
+    }
+  }
+}
+
 TEST_F(LlvmLibcVecLog1pfTest, InFloatRange) {
   TEST_MATHVEC_FLOAT_RANGE(Log1pfOp);
 }
