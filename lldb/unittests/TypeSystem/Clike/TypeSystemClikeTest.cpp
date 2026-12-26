@@ -8,6 +8,7 @@
 
 #include "Plugins/TypeSystem/Clike/TypeSystemClike.h"
 
+#include "llvm/Support/Error.h"
 #include "gtest/gtest.h"
 
 using namespace lldb_private;
@@ -15,6 +16,7 @@ using namespace lldb_private;
 TEST(TypeSystemClikeTest, Create) {
   // TypeSystemClike implements all of TypeSystem, including the methods that
   // only exist in builds with assertions.
-  auto type_system = std::make_shared<TypeSystemClike>();
+  auto type_system = std::make_shared<TypeSystemClike>(llvm::cantFail(
+      clike::LanguageOpts::Create(llvm::Triple("x86_64-pc-linux-gnu"))));
   EXPECT_TRUE(llvm::isa<TypeSystemClike>(type_system.get()));
 }
