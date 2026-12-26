@@ -206,8 +206,8 @@ INTERCEPTOR(char *, strcpy, char *to, const char *from) {
   }
   ENSURE_MEMPROF_INITED();
   uptr from_size = internal_strlen(from) + 1;
-  MEMPROF_READ_RANGE(from, from_size);
-  MEMPROF_WRITE_RANGE(to, from_size);
+  COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, strcpy, to, from_size, from,
+                                  from_size);
   return REAL(strcpy)(to, from);
 }
 

@@ -805,10 +805,11 @@ TSAN_INTERCEPTOR(uptr, malloc_usable_size, void *p) {
 #endif
 
 TSAN_INTERCEPTOR(char *, strcpy, char *dst, const char *src) {
-  SCOPED_TSAN_INTERCEPTOR(strcpy, dst, src);
+  void *ctx;
+  COMMON_INTERCEPTOR_ENTER(ctx, strcpy, dst, src);
   uptr srclen = internal_strlen(src);
-  MemoryAccessRange(thr, pc, (uptr)dst, srclen + 1, true);
-  MemoryAccessRange(thr, pc, (uptr)src, srclen + 1, false);
+  COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, strcpy, dst, srclen + 1, src,
+                                  srclen + 1);
   return REAL(strcpy)(dst, src);
 }
 

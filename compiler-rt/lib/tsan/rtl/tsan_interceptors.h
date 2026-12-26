@@ -131,6 +131,13 @@ inline bool MustIgnoreInterceptor(ThreadState *thr) {
                     ((TsanInterceptorContext *) ctx)->pc, (uptr) ptr, size, \
                     false)
 
+#define COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, func, dst, dst_size, src, \
+                                        src_size)                     \
+  do {                                                                \
+    COMMON_INTERCEPTOR_WRITE_RANGE(ctx, dst, dst_size);               \
+    COMMON_INTERCEPTOR_READ_RANGE(ctx, src, src_size);                \
+  } while (false)
+
 #define COMMON_INTERCEPTOR_ENTER(ctx, func, ...) \
   SCOPED_TSAN_INTERCEPTOR(func, __VA_ARGS__);    \
   TsanInterceptorContext _ctx = {thr, pc};       \

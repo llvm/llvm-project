@@ -125,6 +125,15 @@ DECLARE_REAL_AND_INTERCEPTOR(void, free, void*)
     ASAN_WRITE_RANGE(ctx, ptr, size)
 #  define COMMON_INTERCEPTOR_READ_RANGE(ctx, ptr, size) \
     ASAN_READ_RANGE(ctx, ptr, size)
+#  define COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, func, dst, dst_size, src, \
+                                          src_size)                         \
+    do {                                                                    \
+      if (flags()->replace_str) {                                           \
+        CHECK_RANGES_OVERLAP(#func, dst, dst_size, src, src_size);          \
+        COMMON_INTERCEPTOR_READ_RANGE(ctx, src, src_size);                  \
+        COMMON_INTERCEPTOR_WRITE_RANGE(ctx, dst, dst_size);                 \
+      }                                                                     \
+    } while (false)
 #  define COMMON_INTERCEPTOR_ENTER(ctx, func, ...) \
     ASAN_INTERCEPTOR_ENTER(ctx, func);             \
     do {                                           \
@@ -639,9 +648,8 @@ INTERCEPTOR(char*, strcpy, char* to, const char* from) {
 
   if (flags()->replace_str) {
     uptr from_size = internal_strlen(from) + 1;
-    CHECK_RANGES_OVERLAP("strcpy", to, from_size, from, from_size);
-    ASAN_READ_RANGE(ctx, from, from_size);
-    ASAN_WRITE_RANGE(ctx, to, from_size);
+    COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, strcpy, to, from_size, from,
+                                    from_size);
   }
   return REAL(strcpy)(to, from);
 }

@@ -359,6 +359,17 @@ extern const short *_tolower_tab_;
 #define COMMON_INTERCEPTOR_COPY_RANGE(ctx, to, from, size) {}
 #endif
 
+#ifndef COMMON_INTERCEPTOR_COPY_STR_PRE
+// Pre-copy handling for a string copy. Tools whose WRITE_RANGE hook has
+// effects unsuitable before the copy should override this hook.
+#define COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, func, to, to_size, from,       \
+                                        from_size)                           \
+  do {                                                                      \
+    COMMON_INTERCEPTOR_READ_RANGE(ctx, from, from_size);                    \
+    COMMON_INTERCEPTOR_WRITE_RANGE(ctx, to, to_size);                       \
+  } while (false)
+#endif
+
 #ifndef COMMON_INTERCEPTOR_STRNDUP_IMPL
 #define COMMON_INTERCEPTOR_STRNDUP_IMPL(ctx, s, size)                         \
   COMMON_INTERCEPTOR_ENTER(ctx, strndup, s, size);                            \

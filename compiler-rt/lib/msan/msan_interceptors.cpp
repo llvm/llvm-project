@@ -320,16 +320,6 @@ INTERCEPTOR(void, malloc_stats, void) {
 #define MSAN_MAYBE_INTERCEPT_MALLOC_STATS
 #endif
 
-INTERCEPTOR(char*, strcpy, char* dest, const char* src) {
-  ENSURE_MSAN_INITED();
-  GET_STORE_STACK_TRACE;
-  SIZE_T n = internal_strlen(src);
-  CHECK_UNPOISONED_STRING(src + n, 0);
-  char* res = REAL(strcpy)(dest, src);
-  CopyShadowAndOrigin(dest, src, n + 1, &stack);
-  return res;
-}
-
 #if SANITIZER_INTERCEPT___STRCPY_CHK
 INTERCEPTOR(char*, __strcpy_chk, char* dest, const char* src,
             SIZE_T dest_size) {
@@ -1457,6 +1447,10 @@ int OnExit() {
   __msan_unpoison(ptr, size)
 #define COMMON_INTERCEPTOR_READ_RANGE(ctx, ptr, size) \
   CHECK_UNPOISONED_CTX(ctx, ptr, size)
+#define COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, func, to, to_size, from, \
+                                        from_size)                       \
+  COMMON_INTERCEPTOR_READ_RANGE(                                        \
+      ctx, from + from_size - 1, common_flags()->strict_string_checks ? 1 : 0)
 #define COMMON_INTERCEPTOR_INITIALIZE_RANGE(ptr, size) \
   __msan_unpoison(ptr, size)
 #define COMMON_INTERCEPTOR_ENTER(ctx, func, ...)              \
@@ -1539,6 +1533,16 @@ int OnExit() {
   do {                                                                         \
     return mmap_interceptor(REAL(mmap), addr, sz, prot, flags, fd, off);       \
   } while (false)
+
+INTERCEPTOR(char*, strcpy, char* dest, const char* src) {
+  void *ctx;
+  COMMON_INTERCEPTOR_ENTER(ctx, strcpy, dest, src);
+  SIZE_T n = internal_strlen(src);
+  COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, strcpy, dest, n + 1, src, n + 1);
+  char* res = REAL(strcpy)(dest, src);
+  COMMON_INTERCEPTOR_COPY_RANGE(ctx, dest, src, n + 1);
+  return res;
+}
 
 #include "sanitizer_common/sanitizer_platform_interceptors.h"
 #include "sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc"
