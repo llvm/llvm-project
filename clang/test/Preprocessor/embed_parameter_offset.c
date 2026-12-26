@@ -87,3 +87,10 @@ static_assert(
  /* expected-error@-2 {{'defined' cannot appear within this context}}
     pedantic-warning@-2 {{'clang::offset' is a Clang extension}}
   */
+
+static_assert(
+#embed <jk.txt> clang::offset(1 + defined(FOO))
+  == 0); // expected-error {{expected expression}}
+ /* expected-error@-2 {{'defined' cannot appear within this context}}
+    pedantic-warning@-2 {{'clang::offset' is a Clang extension}}
+  */

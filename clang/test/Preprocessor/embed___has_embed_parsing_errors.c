@@ -327,3 +327,35 @@ int a = __has_embed (__FILE__);
    expected-error@+2 {{expected value in expression}}
 #if __has_embed("media/empty" limit(defined(FOO)) prefix())
 #endif
+
+// 'defined' must be diagnosed anywhere inside a limit expression, including
+// binary RHS, unevaluated operands, unary, and parenthesized subexpressions.
+// expected-error@+2 {{'defined' cannot appear within this context}} \
+   expected-error@+2 {{expected value in expression}}
+#if __has_embed("media/empty" limit(1 + defined(FOO)))
+#endif
+
+// expected-error@+2 {{'defined' cannot appear within this context}} \
+   expected-error@+2 {{expected value in expression}}
+#if __has_embed("media/empty" limit(0 && defined(FOO)))
+#endif
+
+// expected-error@+2 {{'defined' cannot appear within this context}} \
+   expected-error@+2 {{expected value in expression}}
+#if __has_embed("media/empty" limit(1 ? 10 : defined(FOO)))
+#endif
+
+// expected-error@+2 {{'defined' cannot appear within this context}} \
+   expected-error@+2 {{expected value in expression}}
+#if __has_embed("media/empty" limit(-defined(FOO)))
+#endif
+
+// expected-error@+2 {{'defined' cannot appear within this context}} \
+   expected-error@+2 {{expected value in expression}}
+#if __has_embed("media/empty" limit(~defined(FOO)))
+#endif
+
+// expected-error@+2 {{'defined' cannot appear within this context}} \
+   expected-error@+2 {{expected value in expression}}
+#if __has_embed("media/empty" limit((defined(FOO) + 1)))
+#endif

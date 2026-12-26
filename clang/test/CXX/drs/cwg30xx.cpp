@@ -22,6 +22,44 @@ void f(
 
 } // namespace cwg3005
 
+namespace cwg3018 { // cwg3018: partial
+#if __cplusplus >= 202400L
+#define CWG3018_FOO
+#define CWG3018_M defined(CWG3018_FOO)
+
+// expected-error@+2 {{'defined' cannot appear within this context}}
+// expected-error@+1 {{expected value in expression}}
+#if __has_embed(__FILE__ limit(1 + defined(CWG3018_FOO)))
+#endif
+
+// expected-error@+2 {{'defined' cannot appear within this context}}
+// expected-error@+1 {{expected value in expression}}
+#if __has_embed(__FILE__ limit(0 && defined(CWG3018_FOO)))
+#endif
+
+// expected-warning@+3 {{macro expansion producing 'defined' has undefined behavior}}
+// expected-error@+2 {{'defined' cannot appear within this context}}
+// expected-error@+1 {{expected value in expression}}
+#if __has_embed(__FILE__ limit(1 + CWG3018_M))
+#endif
+
+#if defined(CWG3018_FOO) && __has_embed(__FILE__ limit(1))
+#endif
+
+// FIXME: Per [cpp.embed.param.limit], the preprocessing token 'defined' is
+// disallowed anywhere in limit's pp-balanced-token-seq, even when not
+// evaluated as a defined-macro-expression.
+const unsigned char data[] = {
+#embed __FILE__ limit(1 + __has_embed(__FILE__ prefix(defined)))
+};
+#if __has_embed(__FILE__ limit(1 + __is_identifier(defined)))
+#endif
+
+#undef CWG3018_M
+#undef CWG3018_FOO
+#endif
+} // namespace cwg3018
+
 namespace cwg3035 { // cwg3035: no
 #if __cplusplus >= 201103L
 static union {
