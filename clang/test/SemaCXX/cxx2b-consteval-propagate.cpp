@@ -863,3 +863,13 @@ template <class T> constexpr int h(int i) {
 }
 static_assert(h<int>(1) == 1);
 } // namespace class_template_members
+
+namespace GH219272 {
+consteval int f() { return 1; }
+struct M { consteval int m(int (&p)()) const { return p(); } };
+constexpr M gm{};
+// The instantiation reuses the immediate invocation; the reference to f
+// inside it must not escalate cg<int>.
+template <typename T> constexpr int cg(T) { return gm.m(f); }
+int (*p)(int) = cg<int>;
+}
