@@ -567,6 +567,12 @@ INTERCEPTORS_STRTO_BASE(long, __isoc23_wcstol, wchar_t)
 INTERCEPTORS_STRTO_BASE(long long, __isoc23_wcstoll, wchar_t)
 INTERCEPTORS_STRTO_BASE(unsigned long, __isoc23_wcstoul, wchar_t)
 INTERCEPTORS_STRTO_BASE(unsigned long long, __isoc23_wcstoull, wchar_t)
+#  if SANITIZER_PPC64V2 && defined(__LONG_DOUBLE_IEEE128__)
+INTERCEPTOR_STRTO(long double, __strtoieee128, char)
+INTERCEPTOR_STRTO_LOC(long double, __strtoieee128_l, char)
+INTERCEPTOR_STRTO(long double, __wcstoieee128, wchar_t)
+INTERCEPTOR_STRTO_LOC(long double, __wcstoieee128_l, wchar_t)
+#  endif
 #endif
 
 #if SANITIZER_NETBSD
@@ -1877,6 +1883,12 @@ void InitializeInterceptors() {
   INTERCEPT_STRTO(__isoc23_wcstoul);
   INTERCEPT_STRTO(__isoc23_wcstoll);
   INTERCEPT_STRTO(__isoc23_wcstoull);
+#  if SANITIZER_PPC64V2 && defined(__LONG_DOUBLE_IEEE128__)
+  INTERCEPT_FUNCTION(__strtoieee128);
+  INTERCEPT_FUNCTION(__strtoieee128_l);
+  INTERCEPT_FUNCTION(__wcstoieee128);
+  INTERCEPT_FUNCTION(__wcstoieee128_l);
+#  endif
 #endif
 
 #ifdef SANITIZER_NLDBL_VERSION
