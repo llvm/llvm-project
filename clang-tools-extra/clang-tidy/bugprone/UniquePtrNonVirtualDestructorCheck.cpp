@@ -13,9 +13,19 @@ using namespace clang::ast_matchers;
 
 namespace clang::tidy::bugprone {
 
+namespace {
+
+AST_MATCHER(FunctionDecl, isDestroyingOperatorDelete) {
+  return Node.isDestroyingOperatorDelete();
+}
+
+} // namespace
+
 void UniquePtrNonVirtualDestructorCheck::registerMatchers(MatchFinder *Finder) {
   const auto UnsafeBase =
-      cxxRecordDecl(unless(hasMethod(cxxDestructorDecl(isVirtual()))))
+      cxxRecordDecl(unless(hasMethod(cxxDestructorDecl(isVirtual()))),
+                    unless(isSameOrDerivedFrom(cxxRecordDecl(
+                        hasMethod(isDestroyingOperatorDelete())))))
           .bind("base");
 
   const auto UniquePtrToBase = classTemplateSpecializationDecl(
