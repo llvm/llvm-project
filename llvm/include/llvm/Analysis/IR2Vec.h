@@ -283,7 +283,9 @@ class Vocabulary {
   // | Opcodes        | [0 .. (MaxOpcodes-1)]                                |
   // | Canonical Types| [MaxOpcodes .. (MaxOpcodes+MaxCanonicalTypeIDs-1)]   |
   // | Operands       | [(MaxOpcodes+MaxCanonicalTypeIDs) .. NumCanEntries-1]|
-  // | Intrinsics     | [NumCanEntries .. (NumEntities-1)]                   |
+  // | Pointer types  | [NumCanEntries .. (NumCanEntries+MaxAddrSpace-1)]    |
+  // | Pointer ops    | [.. (NumCanEntries+2*MaxAddrSpace-1)]                |
+  // | Intrinsics     | [(NumCanEntries+2*MaxAddrSpace) .. (NumEntities-1)]  |
   // +----------------+------------------------------------------------------+
   // Note: MaxOpcodes is the number of unique opcodes supported by LLVM IR.
   //       MaxCanonicalTypeIDs is the number of canonicalized type IDs.
@@ -298,7 +300,9 @@ class Vocabulary {
     CanonicalTypes = 1,
     Operands = 2,
     Predicates = 3,
-    Intrinsics = 4,
+    PointerTypes = 4,
+    PointerOperands = 5,
+    Intrinsics = 6,
     MaxSections
   };
 
@@ -359,6 +363,9 @@ public:
   static constexpr unsigned MaxPredicateKinds =
       NumICmpPredicates + NumFCmpPredicates;
   static constexpr unsigned MaxIntrinsics = Intrinsic::num_intrinsics - 1;
+  // Pointers in address spaces 1 to MaxAddrSpace get their own type and
+  // operand entities. Other pointers use PointerTy and Pointer.
+  static constexpr unsigned MaxAddrSpace = 15;
 
   Vocabulary() = default;
   Vocabulary(VocabStorage &&Storage, float ArgWeight = 1.0f)
@@ -386,11 +393,13 @@ public:
                                                 const LLVMContext &C);
 
   bool isValid() const {
-    return Storage.getNumSections() ==
-               static_cast<unsigned>(Section::MaxSections) &&
-           Storage.size() == NumCanonicalEntries +
-                                 Storage.getSectionSize(static_cast<unsigned>(
-                                     Section::Intrinsics));
+    if (Storage.getNumSections() != static_cast<unsigned>(Section::MaxSections))
+      return false;
+    size_t NumSparseEntries = 0;
+    for (Section S :
+         {Section::PointerTypes, Section::PointerOperands, Section::Intrinsics})
+      NumSparseEntries += Storage.getSectionSize(static_cast<unsigned>(S));
+    return Storage.size() == NumCanonicalEntries + NumSparseEntries;
   }
 
   unsigned getDimension() const {
@@ -437,11 +446,17 @@ public:
     return MaxOpcodes + static_cast<unsigned>(getCanonicalTypeID(TypeID));
   }
 
-  static unsigned getIndex(const Type &T) { return getIndex(T.getTypeID()); }
+  static unsigned getIndex(const Type &T) {
+    if (unsigned AS = getAddrSpace(T))
+      return PointerTypeBaseOffset + AS - 1;
+    return getIndex(T.getTypeID());
+  }
 
   static unsigned getIndex(const Value &Op) {
     if (Intrinsic::ID IID = getIntrinsicID(Op))
       return IntrinsicBaseOffset + IID - 1;
+    if (unsigned AS = getPointerOperandAddrSpace(Op))
+      return PointerOperandBaseOffset + AS - 1;
     unsigned Index = static_cast<unsigned>(getOperandKind(&Op));
     assert(Index < MaxOperandKinds && "Invalid OperandKind");
     return OperandBaseOffset + Index;
@@ -463,6 +478,10 @@ public:
   }
 
   const ir2vec::Embedding &operator[](const Type &T) const {
+    if (unsigned AS = getAddrSpace(T))
+      if (const Embedding *Emb = Storage.find(
+              static_cast<unsigned>(Section::PointerTypes), AS - 1))
+        return *Emb;
     return (*this)[T.getTypeID()];
   }
 
@@ -470,6 +489,10 @@ public:
     if (Intrinsic::ID IID = getIntrinsicID(Arg))
       if (const Embedding *Emb =
               Storage.find(static_cast<unsigned>(Section::Intrinsics), IID - 1))
+        return *Emb;
+    if (unsigned AS = getPointerOperandAddrSpace(Arg))
+      if (const Embedding *Emb = Storage.find(
+              static_cast<unsigned>(Section::PointerOperands), AS - 1))
         return *Emb;
     unsigned LocalIndex = static_cast<unsigned>(getOperandKind(&Arg));
     assert(LocalIndex < MaxOperandKinds && "Invalid OperandKind");
@@ -521,8 +544,24 @@ private:
       MaxOpcodes + MaxCanonicalTypeIDs;
   constexpr static unsigned PredicateBaseOffset =
       OperandBaseOffset + MaxOperandKinds;
-  constexpr static unsigned IntrinsicBaseOffset = NumCanonicalEntries;
+  constexpr static unsigned PointerTypeBaseOffset = NumCanonicalEntries;
+  constexpr static unsigned PointerOperandBaseOffset =
+      PointerTypeBaseOffset + MaxAddrSpace;
+  constexpr static unsigned IntrinsicBaseOffset =
+      PointerOperandBaseOffset + MaxAddrSpace;
   constexpr static unsigned NumEntities = IntrinsicBaseOffset + MaxIntrinsics;
+
+  /// Returns the address space of \p T if it has its own entities, else 0.
+  static unsigned getAddrSpace(const Type &T) {
+    const auto *PT = dyn_cast<PointerType>(&T);
+    unsigned AS = PT ? PT->getAddressSpace() : 0;
+    return AS <= MaxAddrSpace ? AS : 0;
+  }
+
+  static unsigned getPointerOperandAddrSpace(const Value &Op) {
+    unsigned AS = getAddrSpace(*Op.getType());
+    return AS && getOperandKind(&Op) == OperandKind::PointerID ? AS : 0;
+  }
 
   static Intrinsic::ID getIntrinsicID(const Value &Op) {
     const auto *F = dyn_cast<Function>(&Op);

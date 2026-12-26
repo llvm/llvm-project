@@ -80,6 +80,8 @@
         "IntegerTy": [19, 20, 21],
         "FunctionTy": [22, 23, 24],
         "PointerTy": [25, 26, 27],
+        "PointerTy_AS1": [40, 41, 42],
+        "PointerTy_AS3": [50, 51, 52],
         "StructTy": [28, 29, 30],
         "ArrayTy": [31, 32, 33],
         "VectorTy": [34, 35, 36]
