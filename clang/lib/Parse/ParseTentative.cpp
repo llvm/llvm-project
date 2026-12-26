@@ -1992,6 +1992,10 @@ bool Parser::TryAnnotateSafeCxxDynType() {
   if (!Invalid)
     Dyn = Actions.ActOnSafeCxxDynType(StartLoc, Interface, InterfaceLoc, Send,
                                       Sync, EndLoc);
+  else
+    // The annotation ends at the last token consumed, which is not a name
+    // when what follows a '::' or a '+' is missing or unknown.
+    EndLoc = PrevTokLocation;
 
   // Replace the tokens with the annotation, as for decltype.
   if (PP.isBacktrackEnabled())

@@ -2946,6 +2946,11 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
           !SourceMgr.isBeforeInTranslationUnit(End, L))
         return;
     }
+    // The CFG of a constructor or destructor destroys the members and bases,
+    // whose types may be incomplete in an invalid class.
+    if ((isa<CXXConstructorDecl>(FD) || isa<CXXDestructorDecl>(FD)) &&
+        cast<CXXMethodDecl>(FD)->getParent()->isInvalidDecl())
+      return;
     InvalidCodeFinder Finder;
     Finder.Found = isInvalidType(FD->getReturnType());
     for (ParmVarDecl *P : FD->parameters())
