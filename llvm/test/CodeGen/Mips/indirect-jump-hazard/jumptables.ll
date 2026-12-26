@@ -101,9 +101,8 @@ define ptr @_Z3fooi(i32 signext %Letter) {
 ; MIPS32R6-NEXT:    beqz $1, $BB0_6
 ; MIPS32R6-NEXT:    sw $4, 4($sp)
 ; MIPS32R6-NEXT:  # %bb.1: # %entry
-; MIPS32R6-NEXT:    sll $1, $4, 2
-; MIPS32R6-NEXT:    lui $2, %hi($JTI0_0)
-; MIPS32R6-NEXT:    addu $1, $1, $2
+; MIPS32R6-NEXT:    lui $1, %hi($JTI0_0)
+; MIPS32R6-NEXT:    lsa $1, $4, $1, 2
 ; MIPS32R6-NEXT:    lw $1, %lo($JTI0_0)($1)
 ; MIPS32R6-NEXT:    jr.hb $1
 ; MIPS32R6-NEXT:    nop
@@ -255,13 +254,12 @@ define ptr @_Z3fooi(i32 signext %Letter) {
 ; MIPS64R6-NEXT:    beqz $1, .LBB0_6
 ; MIPS64R6-NEXT:    sw $4, 4($sp)
 ; MIPS64R6-NEXT:  # %bb.1: # %entry
-; MIPS64R6-NEXT:    dsll $1, $2, 3
-; MIPS64R6-NEXT:    lui $2, %highest(.LJTI0_0)
-; MIPS64R6-NEXT:    daddiu $2, $2, %higher(.LJTI0_0)
-; MIPS64R6-NEXT:    dsll $2, $2, 16
-; MIPS64R6-NEXT:    daddiu $2, $2, %hi(.LJTI0_0)
-; MIPS64R6-NEXT:    dsll $2, $2, 16
-; MIPS64R6-NEXT:    daddu $1, $1, $2
+; MIPS64R6-NEXT:    lui $1, %highest(.LJTI0_0)
+; MIPS64R6-NEXT:    daddiu $1, $1, %higher(.LJTI0_0)
+; MIPS64R6-NEXT:    dsll $1, $1, 16
+; MIPS64R6-NEXT:    daddiu $1, $1, %hi(.LJTI0_0)
+; MIPS64R6-NEXT:    dsll $1, $1, 16
+; MIPS64R6-NEXT:    dlsa $1, $2, $1, 3
 ; MIPS64R6-NEXT:    ld $1, %lo(.LJTI0_0)($1)
 ; MIPS64R6-NEXT:    jr.hb $1
 ; MIPS64R6-NEXT:    nop
@@ -414,9 +412,8 @@ define ptr @_Z3fooi(i32 signext %Letter) {
 ; PIC-MIPS32R6-NEXT:    beqz $1, $BB0_6
 ; PIC-MIPS32R6-NEXT:    sw $4, 4($sp)
 ; PIC-MIPS32R6-NEXT:  # %bb.1: # %entry
-; PIC-MIPS32R6-NEXT:    sll $1, $4, 2
-; PIC-MIPS32R6-NEXT:    lw $3, %got($JTI0_0)($2)
-; PIC-MIPS32R6-NEXT:    addu $1, $1, $3
+; PIC-MIPS32R6-NEXT:    lw $1, %got($JTI0_0)($2)
+; PIC-MIPS32R6-NEXT:    lsa $1, $4, $1, 2
 ; PIC-MIPS32R6-NEXT:    lw $1, %lo($JTI0_0)($1)
 ; PIC-MIPS32R6-NEXT:    addu $1, $2, $1
 ; PIC-MIPS32R6-NEXT:    jr.hb $1
@@ -540,9 +537,8 @@ define ptr @_Z3fooi(i32 signext %Letter) {
 ; PIC-MIPS64R6-NEXT:    beqz $1, .LBB0_6
 ; PIC-MIPS64R6-NEXT:    sw $4, 4($sp)
 ; PIC-MIPS64R6-NEXT:  # %bb.1: # %entry
-; PIC-MIPS64R6-NEXT:    dsll $1, $3, 3
-; PIC-MIPS64R6-NEXT:    ld $3, %got_page(.LJTI0_0)($2)
-; PIC-MIPS64R6-NEXT:    daddu $1, $1, $3
+; PIC-MIPS64R6-NEXT:    ld $1, %got_page(.LJTI0_0)($2)
+; PIC-MIPS64R6-NEXT:    dlsa $1, $3, $1, 3
 ; PIC-MIPS64R6-NEXT:    ld $1, %got_ofst(.LJTI0_0)($1)
 ; PIC-MIPS64R6-NEXT:    daddu $1, $2, $1
 ; PIC-MIPS64R6-NEXT:    jr.hb $1

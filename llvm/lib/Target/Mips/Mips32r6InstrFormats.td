@@ -512,7 +512,7 @@ class SPECIAL_LSA_FM<OPCODE6 Operation> : MipsR6Inst {
   bits<5> rd;
   bits<5> rs;
   bits<5> rt;
-  bits<2> imm2;
+  bits<2> sa;
 
   bits<32> Inst;
 
@@ -521,7 +521,7 @@ class SPECIAL_LSA_FM<OPCODE6 Operation> : MipsR6Inst {
   let Inst{20-16} = rt;
   let Inst{15-11} = rd;
   let Inst{10-8}  = 0b000;
-  let Inst{7-6}   = imm2;
+  let Inst{7-6}   = sa;
   let Inst{5-0}   = Operation.Value;
 }
 

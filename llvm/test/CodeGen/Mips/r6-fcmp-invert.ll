@@ -13,16 +13,15 @@ define i32 @une_f64(double %a, double %b) {
 ; MIPS32R6-NEXT:    mtc1 $zero, $f0
 ; MIPS32R6-NEXT:    mthc1 $1, $f0
 ; MIPS32R6-NEXT:    cmp.eq.d $f0, $f12, $f0
-; MIPS32R6-NEXT:    lui $1, 16417
-; MIPS32R6-NEXT:    mfc1 $2, $f0
-; MIPS32R6-NEXT:    mtc1 $zero, $f0
-; MIPS32R6-NEXT:    mthc1 $1, $f0
-; MIPS32R6-NEXT:    cmp.eq.d $f0, $f14, $f0
 ; MIPS32R6-NEXT:    mfc1 $1, $f0
-; MIPS32R6-NEXT:    not $1, $1
-; MIPS32R6-NEXT:    andi $1, $1, 1
-; MIPS32R6-NEXT:    sll $1, $1, 1
-; MIPS32R6-NEXT:    addu $1, $1, $2
+; MIPS32R6-NEXT:    lui $2, 16417
+; MIPS32R6-NEXT:    mtc1 $zero, $f0
+; MIPS32R6-NEXT:    mthc1 $2, $f0
+; MIPS32R6-NEXT:    cmp.eq.d $f0, $f14, $f0
+; MIPS32R6-NEXT:    mfc1 $2, $f0
+; MIPS32R6-NEXT:    not $2, $2
+; MIPS32R6-NEXT:    andi $2, $2, 1
+; MIPS32R6-NEXT:    lsa $1, $2, $1, 1
 ; MIPS32R6-NEXT:    jr $ra
 ; MIPS32R6-NEXT:    addiu $2, $1, 1
 ;
@@ -32,16 +31,15 @@ define i32 @une_f64(double %a, double %b) {
 ; MIPS64R6-NEXT:    mtc1 $zero, $f0
 ; MIPS64R6-NEXT:    mthc1 $1, $f0
 ; MIPS64R6-NEXT:    cmp.eq.d $f0, $f12, $f0
-; MIPS64R6-NEXT:    lui $1, 16417
-; MIPS64R6-NEXT:    mfc1 $2, $f0
-; MIPS64R6-NEXT:    mtc1 $zero, $f0
-; MIPS64R6-NEXT:    mthc1 $1, $f0
-; MIPS64R6-NEXT:    cmp.eq.d $f0, $f13, $f0
 ; MIPS64R6-NEXT:    mfc1 $1, $f0
-; MIPS64R6-NEXT:    not $1, $1
-; MIPS64R6-NEXT:    andi $1, $1, 1
-; MIPS64R6-NEXT:    sll $1, $1, 1
-; MIPS64R6-NEXT:    addu $1, $1, $2
+; MIPS64R6-NEXT:    lui $2, 16417
+; MIPS64R6-NEXT:    mtc1 $zero, $f0
+; MIPS64R6-NEXT:    mthc1 $2, $f0
+; MIPS64R6-NEXT:    cmp.eq.d $f0, $f13, $f0
+; MIPS64R6-NEXT:    mfc1 $2, $f0
+; MIPS64R6-NEXT:    not $2, $2
+; MIPS64R6-NEXT:    andi $2, $2, 1
+; MIPS64R6-NEXT:    lsa $1, $2, $1, 1
 ; MIPS64R6-NEXT:    jr $ra
 ; MIPS64R6-NEXT:    addiu $2, $1, 1
   %c0 = fcmp une double %a, 9.0
@@ -65,9 +63,8 @@ define i32 @une_f32(float %a, float %b) {
 ; MIPS32R6-NEXT:    mfc1 $1, $f1
 ; MIPS32R6-NEXT:    not $1, $1
 ; MIPS32R6-NEXT:    andi $1, $1, 1
-; MIPS32R6-NEXT:    sll $1, $1, 1
 ; MIPS32R6-NEXT:    mfc1 $2, $f0
-; MIPS32R6-NEXT:    addu $1, $1, $2
+; MIPS32R6-NEXT:    lsa $1, $1, $2, 1
 ; MIPS32R6-NEXT:    jr $ra
 ; MIPS32R6-NEXT:    addiu $2, $1, 1
 ;
@@ -90,9 +87,8 @@ define i32 @une_f32(float %a, float %b) {
 ; MIPS64R6-NEXT:    mfc1 $1, $f1
 ; MIPS64R6-NEXT:    not $1, $1
 ; MIPS64R6-NEXT:    andi $1, $1, 1
-; MIPS64R6-NEXT:    sll $1, $1, 1
 ; MIPS64R6-NEXT:    mfc1 $2, $f0
-; MIPS64R6-NEXT:    addu $1, $1, $2
+; MIPS64R6-NEXT:    lsa $1, $1, $2, 1
 ; MIPS64R6-NEXT:    jr $ra
 ; MIPS64R6-NEXT:    addiu $2, $1, 1
   %c0 = fcmp une float %a, 9.0
@@ -111,16 +107,15 @@ define i32 @one_f64(double %a, double %b) {
 ; MIPS32R6-NEXT:    mtc1 $zero, $f0
 ; MIPS32R6-NEXT:    mthc1 $1, $f0
 ; MIPS32R6-NEXT:    cmp.ueq.d $f0, $f12, $f0
-; MIPS32R6-NEXT:    lui $1, 16417
-; MIPS32R6-NEXT:    mfc1 $2, $f0
-; MIPS32R6-NEXT:    mtc1 $zero, $f0
-; MIPS32R6-NEXT:    mthc1 $1, $f0
-; MIPS32R6-NEXT:    cmp.ueq.d $f0, $f14, $f0
 ; MIPS32R6-NEXT:    mfc1 $1, $f0
-; MIPS32R6-NEXT:    not $1, $1
-; MIPS32R6-NEXT:    andi $1, $1, 1
-; MIPS32R6-NEXT:    sll $1, $1, 1
-; MIPS32R6-NEXT:    addu $1, $1, $2
+; MIPS32R6-NEXT:    lui $2, 16417
+; MIPS32R6-NEXT:    mtc1 $zero, $f0
+; MIPS32R6-NEXT:    mthc1 $2, $f0
+; MIPS32R6-NEXT:    cmp.ueq.d $f0, $f14, $f0
+; MIPS32R6-NEXT:    mfc1 $2, $f0
+; MIPS32R6-NEXT:    not $2, $2
+; MIPS32R6-NEXT:    andi $2, $2, 1
+; MIPS32R6-NEXT:    lsa $1, $2, $1, 1
 ; MIPS32R6-NEXT:    jr $ra
 ; MIPS32R6-NEXT:    addiu $2, $1, 1
 ;
@@ -130,16 +125,15 @@ define i32 @one_f64(double %a, double %b) {
 ; MIPS64R6-NEXT:    mtc1 $zero, $f0
 ; MIPS64R6-NEXT:    mthc1 $1, $f0
 ; MIPS64R6-NEXT:    cmp.ueq.d $f0, $f12, $f0
-; MIPS64R6-NEXT:    lui $1, 16417
-; MIPS64R6-NEXT:    mfc1 $2, $f0
-; MIPS64R6-NEXT:    mtc1 $zero, $f0
-; MIPS64R6-NEXT:    mthc1 $1, $f0
-; MIPS64R6-NEXT:    cmp.ueq.d $f0, $f13, $f0
 ; MIPS64R6-NEXT:    mfc1 $1, $f0
-; MIPS64R6-NEXT:    not $1, $1
-; MIPS64R6-NEXT:    andi $1, $1, 1
-; MIPS64R6-NEXT:    sll $1, $1, 1
-; MIPS64R6-NEXT:    addu $1, $1, $2
+; MIPS64R6-NEXT:    lui $2, 16417
+; MIPS64R6-NEXT:    mtc1 $zero, $f0
+; MIPS64R6-NEXT:    mthc1 $2, $f0
+; MIPS64R6-NEXT:    cmp.ueq.d $f0, $f13, $f0
+; MIPS64R6-NEXT:    mfc1 $2, $f0
+; MIPS64R6-NEXT:    not $2, $2
+; MIPS64R6-NEXT:    andi $2, $2, 1
+; MIPS64R6-NEXT:    lsa $1, $2, $1, 1
 ; MIPS64R6-NEXT:    jr $ra
 ; MIPS64R6-NEXT:    addiu $2, $1, 1
   %c0 = fcmp one double %a, 9.0
@@ -160,8 +154,7 @@ define i32 @ord_f64(double %a, double %b) {
 ; MIPS32R6-NEXT:    mfc1 $2, $f0
 ; MIPS32R6-NEXT:    not $2, $2
 ; MIPS32R6-NEXT:    andi $2, $2, 1
-; MIPS32R6-NEXT:    sll $2, $2, 1
-; MIPS32R6-NEXT:    addu $1, $2, $1
+; MIPS32R6-NEXT:    lsa $1, $2, $1, 1
 ; MIPS32R6-NEXT:    jr $ra
 ; MIPS32R6-NEXT:    addiu $2, $1, 1
 ;
@@ -173,8 +166,7 @@ define i32 @ord_f64(double %a, double %b) {
 ; MIPS64R6-NEXT:    mfc1 $2, $f0
 ; MIPS64R6-NEXT:    not $2, $2
 ; MIPS64R6-NEXT:    andi $2, $2, 1
-; MIPS64R6-NEXT:    sll $2, $2, 1
-; MIPS64R6-NEXT:    addu $1, $2, $1
+; MIPS64R6-NEXT:    lsa $1, $2, $1, 1
 ; MIPS64R6-NEXT:    jr $ra
 ; MIPS64R6-NEXT:    addiu $2, $1, 1
   %c0 = fcmp ord double %a, %a
@@ -193,16 +185,15 @@ define i32 @ne_f64(double %a, double %b) {
 ; MIPS32R6-NEXT:    mtc1 $zero, $f0
 ; MIPS32R6-NEXT:    mthc1 $1, $f0
 ; MIPS32R6-NEXT:    cmp.eq.d $f0, $f12, $f0
-; MIPS32R6-NEXT:    lui $1, 16417
-; MIPS32R6-NEXT:    mfc1 $2, $f0
-; MIPS32R6-NEXT:    mtc1 $zero, $f0
-; MIPS32R6-NEXT:    mthc1 $1, $f0
-; MIPS32R6-NEXT:    cmp.eq.d $f0, $f14, $f0
 ; MIPS32R6-NEXT:    mfc1 $1, $f0
-; MIPS32R6-NEXT:    not $1, $1
-; MIPS32R6-NEXT:    andi $1, $1, 1
-; MIPS32R6-NEXT:    sll $1, $1, 1
-; MIPS32R6-NEXT:    addu $1, $1, $2
+; MIPS32R6-NEXT:    lui $2, 16417
+; MIPS32R6-NEXT:    mtc1 $zero, $f0
+; MIPS32R6-NEXT:    mthc1 $2, $f0
+; MIPS32R6-NEXT:    cmp.eq.d $f0, $f14, $f0
+; MIPS32R6-NEXT:    mfc1 $2, $f0
+; MIPS32R6-NEXT:    not $2, $2
+; MIPS32R6-NEXT:    andi $2, $2, 1
+; MIPS32R6-NEXT:    lsa $1, $2, $1, 1
 ; MIPS32R6-NEXT:    jr $ra
 ; MIPS32R6-NEXT:    addiu $2, $1, 1
 ;
@@ -212,16 +203,15 @@ define i32 @ne_f64(double %a, double %b) {
 ; MIPS64R6-NEXT:    mtc1 $zero, $f0
 ; MIPS64R6-NEXT:    mthc1 $1, $f0
 ; MIPS64R6-NEXT:    cmp.eq.d $f0, $f12, $f0
-; MIPS64R6-NEXT:    lui $1, 16417
-; MIPS64R6-NEXT:    mfc1 $2, $f0
-; MIPS64R6-NEXT:    mtc1 $zero, $f0
-; MIPS64R6-NEXT:    mthc1 $1, $f0
-; MIPS64R6-NEXT:    cmp.eq.d $f0, $f13, $f0
 ; MIPS64R6-NEXT:    mfc1 $1, $f0
-; MIPS64R6-NEXT:    not $1, $1
-; MIPS64R6-NEXT:    andi $1, $1, 1
-; MIPS64R6-NEXT:    sll $1, $1, 1
-; MIPS64R6-NEXT:    addu $1, $1, $2
+; MIPS64R6-NEXT:    lui $2, 16417
+; MIPS64R6-NEXT:    mtc1 $zero, $f0
+; MIPS64R6-NEXT:    mthc1 $2, $f0
+; MIPS64R6-NEXT:    cmp.eq.d $f0, $f13, $f0
+; MIPS64R6-NEXT:    mfc1 $2, $f0
+; MIPS64R6-NEXT:    not $2, $2
+; MIPS64R6-NEXT:    andi $2, $2, 1
+; MIPS64R6-NEXT:    lsa $1, $2, $1, 1
 ; MIPS64R6-NEXT:    jr $ra
 ; MIPS64R6-NEXT:    addiu $2, $1, 1
   %c0 = fcmp nnan une double %a, 9.0
