@@ -73,6 +73,15 @@ bool MCGOFFStreamer::emitSymbolAttribute(MCSymbol *Sym,
   // the assembler. Otherwise a symbol that is never referenced (e.g. an unused
   // external declaration) would not be written to the object file.
   getAssembler().registerSymbol(*Sym);
+
+  // The writer needs the ED of the ADA of an external data reference, so make
+  // sure that the ADA section is known to the assembler.
+  if (MCSectionGOFF *ADA = static_cast<MCSymbolGOFF *>(Sym)->getADA();
+      ADA && !ADA->isRegistered()) {
+    pushSection();
+    switchSection(ADA);
+    popSection();
+  }
   return static_cast<MCSymbolGOFF *>(Sym)->setSymbolAttribute(Attribute);
 }
 

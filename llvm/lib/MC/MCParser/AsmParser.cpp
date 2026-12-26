@@ -34,6 +34,7 @@
 #include "llvm/MC/MCInstPrinter.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/MC/MCInstrInfo.h"
+#include "llvm/MC/MCObjectFileInfo.h"
 #include "llvm/MC/MCParser/AsmCond.h"
 #include "llvm/MC/MCParser/AsmLexer.h"
 #include "llvm/MC/MCParser/MCAsmParser.h"
@@ -755,10 +756,18 @@ private:
 
   bool parseAsHLASMLabel(StringRef &LabelVal, SMLoc &LabelLoc);
 
-  bool parseDirectiveCSECT(StringRef SDName, SMLoc Loc);
-  bool parseDirectiveEXTRN(StringRef Directive, SMLoc Loc);
-  bool parseDirectiveENTRY(SMLoc Loc);
-  bool parseDirectiveEND();
+  /// Diagnoses an ordinary symbol in the name entry of a directive that only
+  /// allows an optional sequence symbol there. Returns true on error.
+  bool checkNoNameEntry(StringRef Directive, StringRef LabelVal,
+                        SMLoc LabelLoc);
+
+  // LabelVal is the name entry of the statement; it is empty if there is none
+  // or if it is a sequence symbol. LabelLoc is its location.
+  bool parseDirectiveCSECT(StringRef LabelVal, SMLoc LabelLoc);
+  bool parseDirectiveEXTRN(StringRef Directive, StringRef LabelVal,
+                           SMLoc LabelLoc);
+  bool parseDirectiveENTRY(StringRef LabelVal, SMLoc LabelLoc);
+  bool parseDirectiveEND(StringRef LabelVal, SMLoc LabelLoc);
 
 public:
   HLASMAsmParser(SourceMgr &SM, MCContext &Ctx, MCStreamer &Out,
@@ -6548,10 +6557,9 @@ bool HLASMAsmParser::parseAsHLASMLabel(StringRef &LabelVal, SMLoc &LabelLoc) {
     return Error(LabelLoc,
                  "Cannot have just a label for an HLASM inline asm statement");
 
-  if (IsSequenceSymbol)
-    return false;
-
-  LabelVal = getContext().getCanonicalHLASMName(RawLabelVal);
+  // A sequence symbol does not define a label.
+  LabelVal = IsSequenceSymbol ? StringRef()
+                              : getContext().getCanonicalHLASMName(RawLabelVal);
   return false;
 }
 
@@ -6629,26 +6637,16 @@ bool HLASMAsmParser::parseStatement(ParseStatementInfo &Info,
   // any spaces to get to the OperandEntries.
   lexLeadingSpaces();
 
-  // Assembler directives. The name entry of CSECT is the name of the control
-  // section; it is optional, and if it is omitted or is a sequence symbol,
-  // LabelVal is empty. The name entry of the other directives is an optional
-  // sequence symbol, which does not set LabelVal, so an ordinary symbol is not
-  // allowed.
+  // Assembler directives. Each directive validates the name entry itself.
   std::string OpU = OperationEntryVal.upper();
   if (OpU == "CSECT")
-    return parseDirectiveCSECT(
-        LabelVal, LabelLoc.isValid() ? LabelLoc : OperationEntryLoc);
-
-  if (!LabelVal.empty() &&
-      (OpU == "EXTRN" || OpU == "WXTRN" || OpU == "ENTRY" || OpU == "END"))
-    return Error(LabelLoc, "the name entry of " + OpU +
-                               " must be empty or a sequence symbol");
+    return parseDirectiveCSECT(LabelVal, LabelLoc);
   if (OpU == "EXTRN" || OpU == "WXTRN")
-    return parseDirectiveEXTRN(OpU, OperationEntryLoc);
+    return parseDirectiveEXTRN(OpU, LabelVal, LabelLoc);
   if (OpU == "ENTRY")
-    return parseDirectiveENTRY(OperationEntryLoc);
+    return parseDirectiveENTRY(LabelVal, LabelLoc);
   if (OpU == "END")
-    return parseDirectiveEND();
+    return parseDirectiveEND(LabelVal, LabelLoc);
 
   // If there was a label on a regular machine instruction, emit it now.
   if (!LabelVal.empty()) {
@@ -6663,9 +6661,21 @@ bool HLASMAsmParser::parseStatement(ParseStatementInfo &Info,
       Info, OperationEntryVal, OperationEntryTok, OperationEntryLoc);
 }
 
-bool HLASMAsmParser::parseDirectiveCSECT(StringRef SDName, SMLoc Loc) {
-  // If the name field is empty or holds a sequence symbol, SDName is empty and
-  // the statement starts or continues the unnamed control section.
+bool HLASMAsmParser::checkNoNameEntry(StringRef Directive, StringRef LabelVal,
+                                      SMLoc LabelLoc) {
+  // The name entry of the directive is an optional sequence symbol, which does
+  // not set LabelVal, so an ordinary symbol is not allowed.
+  if (!LabelVal.empty())
+    return Error(LabelLoc, "the name entry of " + Directive +
+                               " must be empty or a sequence symbol");
+  return false;
+}
+
+bool HLASMAsmParser::parseDirectiveCSECT(StringRef LabelVal, SMLoc LabelLoc) {
+  // The name entry is the name of the control section. If it is empty or is a
+  // sequence symbol, the statement starts or continues the unnamed control
+  // section.
+  StringRef SDName = LabelVal;
   MCContext &Ctx = getContext();
 
   // Create (or resume) the SD.
@@ -6693,12 +6703,8 @@ bool HLASMAsmParser::parseDirectiveCSECT(StringRef SDName, SMLoc Loc) {
   // later must not define the label again.
   if (!SDName.empty()) {
     MCSymbol *Sym = Ctx.getOrCreateSymbol(SDName);
-    // Mark the symbol as redefinable so that a repeated CSECT (resuming the
-    // same section later in the file) does not produce a "symbol already
-    // defined" error.
-    Sym->setRedefinable(true);
     if (!Sym->isDefined())
-      getStreamer().emitLabel(Sym, Loc);
+      getStreamer().emitLabel(Sym, LabelLoc);
   }
 
   // CSECT has no operands; anything after the operation field is remarks.
@@ -6706,8 +6712,11 @@ bool HLASMAsmParser::parseDirectiveCSECT(StringRef SDName, SMLoc Loc) {
   return false;
 }
 
-bool HLASMAsmParser::parseDirectiveEXTRN(StringRef Directive, SMLoc Loc) {
+bool HLASMAsmParser::parseDirectiveEXTRN(StringRef Directive,
+                                         StringRef LabelVal, SMLoc LabelLoc) {
   // Directive is either EXTRN or WXTRN (in upper case).
+  if (checkNoNameEntry(Directive, LabelVal, LabelLoc))
+    return true;
   bool IsWeak = Directive == "WXTRN";
   lexLeadingSpaces();
 
@@ -6728,15 +6737,12 @@ bool HLASMAsmParser::parseDirectiveEXTRN(StringRef Directive, SMLoc Loc) {
       GOFFSym->setWeak(true);
 
     if (InPart) {
-      // The writer and the HLASM streamer derive the class (ED) of the
-      // external PR from the parent of the symbol's ADA section.
-      auto *CurGOFF =
-          static_cast<MCSectionGOFF *>(getStreamer().getCurrentSectionOnly());
-      if (!CurGOFF || !CurGOFF->isPR())
-        return Error(SymLoc, Directive + " PART(" + SymName +
-                                 ") must follow a CATTR with PART(...)");
+      // An external data reference is associated with the ED of the main ADA
+      // (as the compiler does for external variables), and it must be marked
+      // as a data reference.
+      MCSection *ADASection = getContext().getObjectFileInfo()->getADASection();
       GOFFSym->setCodeData(GOFF::ESD_EXE_DATA);
-      GOFFSym->setADA(CurGOFF);
+      GOFFSym->setADA(static_cast<MCSectionGOFF *>(ADASection));
     }
 
     getStreamer().emitSymbolAttribute(Sym, IsWeak ? MCSA_Weak : MCSA_Global);
@@ -6778,9 +6784,11 @@ bool HLASMAsmParser::parseDirectiveEXTRN(StringRef Directive, SMLoc Loc) {
   return false;
 }
 
-bool HLASMAsmParser::parseDirectiveENTRY(SMLoc Loc) {
+bool HLASMAsmParser::parseDirectiveENTRY(StringRef LabelVal, SMLoc LabelLoc) {
+  if (checkNoNameEntry("ENTRY", LabelVal, LabelLoc))
+    return true;
   if (isEndOfOperands())
-    return Error(Loc, "ENTRY requires a symbol name");
+    return TokError("ENTRY requires a symbol name");
 
   // entry_point[,entry_point...]: every comma must be followed by another
   // entry point. Blanks are not skipped, since a blank ends the operand field.
@@ -6804,7 +6812,9 @@ bool HLASMAsmParser::parseDirectiveENTRY(SMLoc Loc) {
   return false;
 }
 
-bool HLASMAsmParser::parseDirectiveEND() {
+bool HLASMAsmParser::parseDirectiveEND(StringRef LabelVal, SMLoc LabelLoc) {
+  if (checkNoNameEntry("END", LabelVal, LabelLoc))
+    return true;
   // END [expression[,language]]: the expression specifies the point to which
   // control is transferred when loading completes. It is ignored when the
   // GOFF option is in effect, so the operands are skipped like remarks.
