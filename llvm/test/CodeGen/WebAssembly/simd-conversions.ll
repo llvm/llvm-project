@@ -469,3 +469,237 @@ define <4 x float> @convert_u_v4f32_nonneg(<4 x i32> %x) {
   %b = uitofp <4 x i32> %a to <4 x float>
   ret <4 x float> %b
 }
+
+; A BUILD_VECTOR of lane-wise conversions of all four lanes of one v4i32, in
+; order, is a whole-vector conversion. It used to be turned into a v4f32
+; CONVERT_LOW_S/U, which can't be selected (PR255648).
+define <4 x float> @convert_s_v4f32_lanes(<4 x i32> %x) {
+; CHECK-LABEL: convert_s_v4f32_lanes:
+; CHECK:         .functype convert_s_v4f32_lanes (v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    f32x4.convert_i32x4_s
+; CHECK-NEXT:    # fallthrough-return
+  %e0 = extractelement <4 x i32> %x, i64 0
+  %e1 = extractelement <4 x i32> %x, i64 1
+  %e2 = extractelement <4 x i32> %x, i64 2
+  %e3 = extractelement <4 x i32> %x, i64 3
+  %f0 = sitofp i32 %e0 to float
+  %f1 = sitofp i32 %e1 to float
+  %f2 = sitofp i32 %e2 to float
+  %f3 = sitofp i32 %e3 to float
+  %v0 = insertelement <4 x float> poison, float %f0, i64 0
+  %v1 = insertelement <4 x float> %v0, float %f1, i64 1
+  %v2 = insertelement <4 x float> %v1, float %f2, i64 2
+  %v3 = insertelement <4 x float> %v2, float %f3, i64 3
+  ret <4 x float> %v3
+}
+
+define <4 x float> @convert_u_v4f32_lanes(<4 x i32> %x) {
+; CHECK-LABEL: convert_u_v4f32_lanes:
+; CHECK:         .functype convert_u_v4f32_lanes (v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    f32x4.convert_i32x4_u
+; CHECK-NEXT:    # fallthrough-return
+  %e0 = extractelement <4 x i32> %x, i64 0
+  %e1 = extractelement <4 x i32> %x, i64 1
+  %e2 = extractelement <4 x i32> %x, i64 2
+  %e3 = extractelement <4 x i32> %x, i64 3
+  %f0 = uitofp i32 %e0 to float
+  %f1 = uitofp i32 %e1 to float
+  %f2 = uitofp i32 %e2 to float
+  %f3 = uitofp i32 %e3 to float
+  %v0 = insertelement <4 x float> poison, float %f0, i64 0
+  %v1 = insertelement <4 x float> %v0, float %f1, i64 1
+  %v2 = insertelement <4 x float> %v1, float %f2, i64 2
+  %v3 = insertelement <4 x float> %v2, float %f3, i64 3
+  ret <4 x float> %v3
+}
+
+; Lanes out of order: not a whole-vector conversion, so it stays lane-wise.
+define <4 x float> @convert_s_v4f32_lanes_swapped(<4 x i32> %x) {
+; CHECK-LABEL: convert_s_v4f32_lanes_swapped:
+; CHECK:         .functype convert_s_v4f32_lanes_swapped (v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 1
+; CHECK-NEXT:    f32.convert_i32_s
+; CHECK-NEXT:    f32x4.splat
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 0
+; CHECK-NEXT:    f32.convert_i32_s
+; CHECK-NEXT:    f32x4.replace_lane 1
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 2
+; CHECK-NEXT:    f32.convert_i32_s
+; CHECK-NEXT:    f32x4.replace_lane 2
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 3
+; CHECK-NEXT:    f32.convert_i32_s
+; CHECK-NEXT:    f32x4.replace_lane 3
+; CHECK-NEXT:    # fallthrough-return
+  %e0 = extractelement <4 x i32> %x, i64 1
+  %e1 = extractelement <4 x i32> %x, i64 0
+  %e2 = extractelement <4 x i32> %x, i64 2
+  %e3 = extractelement <4 x i32> %x, i64 3
+  %f0 = sitofp i32 %e0 to float
+  %f1 = sitofp i32 %e1 to float
+  %f2 = sitofp i32 %e2 to float
+  %f3 = sitofp i32 %e3 to float
+  %v0 = insertelement <4 x float> poison, float %f0, i64 0
+  %v1 = insertelement <4 x float> %v0, float %f1, i64 1
+  %v2 = insertelement <4 x float> %v1, float %f2, i64 2
+  %v3 = insertelement <4 x float> %v2, float %f3, i64 3
+  ret <4 x float> %v3
+}
+
+; Lanes out of order (unsigned): stays lane-wise.
+define <4 x float> @convert_u_v4f32_lanes_reversed(<4 x i32> %x) {
+; CHECK-LABEL: convert_u_v4f32_lanes_reversed:
+; CHECK:         .functype convert_u_v4f32_lanes_reversed (v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 3
+; CHECK-NEXT:    f32.convert_i32_u
+; CHECK-NEXT:    f32x4.splat
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 2
+; CHECK-NEXT:    f32.convert_i32_u
+; CHECK-NEXT:    f32x4.replace_lane 1
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 1
+; CHECK-NEXT:    f32.convert_i32_u
+; CHECK-NEXT:    f32x4.replace_lane 2
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 0
+; CHECK-NEXT:    f32.convert_i32_u
+; CHECK-NEXT:    f32x4.replace_lane 3
+; CHECK-NEXT:    # fallthrough-return
+  %e0 = extractelement <4 x i32> %x, i64 3
+  %e1 = extractelement <4 x i32> %x, i64 2
+  %e2 = extractelement <4 x i32> %x, i64 1
+  %e3 = extractelement <4 x i32> %x, i64 0
+  %f0 = uitofp i32 %e0 to float
+  %f1 = uitofp i32 %e1 to float
+  %f2 = uitofp i32 %e2 to float
+  %f3 = uitofp i32 %e3 to float
+  %v0 = insertelement <4 x float> poison, float %f0, i64 0
+  %v1 = insertelement <4 x float> %v0, float %f1, i64 1
+  %v2 = insertelement <4 x float> %v1, float %f2, i64 2
+  %v3 = insertelement <4 x float> %v2, float %f3, i64 3
+  ret <4 x float> %v3
+}
+
+; Mixed signed and unsigned conversions: stays lane-wise.
+define <4 x float> @convert_v4f32_lanes_mixed(<4 x i32> %x) {
+; CHECK-LABEL: convert_v4f32_lanes_mixed:
+; CHECK:         .functype convert_v4f32_lanes_mixed (v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 0
+; CHECK-NEXT:    f32.convert_i32_s
+; CHECK-NEXT:    f32x4.splat
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 1
+; CHECK-NEXT:    f32.convert_i32_u
+; CHECK-NEXT:    f32x4.replace_lane 1
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 2
+; CHECK-NEXT:    f32.convert_i32_s
+; CHECK-NEXT:    f32x4.replace_lane 2
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 3
+; CHECK-NEXT:    f32.convert_i32_u
+; CHECK-NEXT:    f32x4.replace_lane 3
+; CHECK-NEXT:    # fallthrough-return
+  %e0 = extractelement <4 x i32> %x, i64 0
+  %e1 = extractelement <4 x i32> %x, i64 1
+  %e2 = extractelement <4 x i32> %x, i64 2
+  %e3 = extractelement <4 x i32> %x, i64 3
+  %f0 = sitofp i32 %e0 to float
+  %f1 = uitofp i32 %e1 to float
+  %f2 = sitofp i32 %e2 to float
+  %f3 = uitofp i32 %e3 to float
+  %v0 = insertelement <4 x float> poison, float %f0, i64 0
+  %v1 = insertelement <4 x float> %v0, float %f1, i64 1
+  %v2 = insertelement <4 x float> %v1, float %f2, i64 2
+  %v3 = insertelement <4 x float> %v2, float %f3, i64 3
+  ret <4 x float> %v3
+}
+
+; Lanes from two different vectors: stays lane-wise.
+define <4 x float> @convert_s_v4f32_lanes_two_srcs(<4 x i32> %x, <4 x i32> %y) {
+; CHECK-LABEL: convert_s_v4f32_lanes_two_srcs:
+; CHECK:         .functype convert_s_v4f32_lanes_two_srcs (v128, v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 0
+; CHECK-NEXT:    f32.convert_i32_s
+; CHECK-NEXT:    f32x4.splat
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.extract_lane 1
+; CHECK-NEXT:    f32.convert_i32_s
+; CHECK-NEXT:    f32x4.replace_lane 1
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i32x4.extract_lane 2
+; CHECK-NEXT:    f32.convert_i32_s
+; CHECK-NEXT:    f32x4.replace_lane 2
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i32x4.extract_lane 3
+; CHECK-NEXT:    f32.convert_i32_s
+; CHECK-NEXT:    f32x4.replace_lane 3
+; CHECK-NEXT:    # fallthrough-return
+  %e0 = extractelement <4 x i32> %x, i64 0
+  %e1 = extractelement <4 x i32> %x, i64 1
+  %e2 = extractelement <4 x i32> %y, i64 2
+  %e3 = extractelement <4 x i32> %y, i64 3
+  %f0 = sitofp i32 %e0 to float
+  %f1 = sitofp i32 %e1 to float
+  %f2 = sitofp i32 %e2 to float
+  %f3 = sitofp i32 %e3 to float
+  %v0 = insertelement <4 x float> poison, float %f0, i64 0
+  %v1 = insertelement <4 x float> %v0, float %f1, i64 1
+  %v2 = insertelement <4 x float> %v1, float %f2, i64 2
+  %v3 = insertelement <4 x float> %v2, float %f3, i64 3
+  ret <4 x float> %v3
+}
+
+; Four f16 lanes promoted to f32: f32x4.promote_low_f16x8 needs +fp16, so
+; without it this must not become a v4f32 PROMOTE_LOW (also unselectable).
+declare float @llvm.convert.from.fp16.f32(i16)
+define <4 x float> @promote_v4f32_lanes_no_fp16(<8 x i16> %x) {
+; CHECK-LABEL: promote_v4f32_lanes_no_fp16:
+; CHECK:         .functype promote_v4f32_lanes_no_fp16 (v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i16x8.extract_lane_u 0
+; CHECK-NEXT:    call __extendhfsf2
+; CHECK-NEXT:    f32x4.splat
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i16x8.extract_lane_u 1
+; CHECK-NEXT:    call __extendhfsf2
+; CHECK-NEXT:    f32x4.replace_lane 1
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i16x8.extract_lane_u 2
+; CHECK-NEXT:    call __extendhfsf2
+; CHECK-NEXT:    f32x4.replace_lane 2
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i16x8.extract_lane_u 3
+; CHECK-NEXT:    call __extendhfsf2
+; CHECK-NEXT:    f32x4.replace_lane 3
+; CHECK-NEXT:    # fallthrough-return
+  %e0 = extractelement <8 x i16> %x, i64 0
+  %e1 = extractelement <8 x i16> %x, i64 1
+  %e2 = extractelement <8 x i16> %x, i64 2
+  %e3 = extractelement <8 x i16> %x, i64 3
+  %f0 = call float @llvm.convert.from.fp16.f32(i16 %e0)
+  %f1 = call float @llvm.convert.from.fp16.f32(i16 %e1)
+  %f2 = call float @llvm.convert.from.fp16.f32(i16 %e2)
+  %f3 = call float @llvm.convert.from.fp16.f32(i16 %e3)
+  %v0 = insertelement <4 x float> poison, float %f0, i64 0
+  %v1 = insertelement <4 x float> %v0, float %f1, i64 1
+  %v2 = insertelement <4 x float> %v1, float %f2, i64 2
+  %v3 = insertelement <4 x float> %v2, float %f3, i64 3
+  ret <4 x float> %v3
+}
