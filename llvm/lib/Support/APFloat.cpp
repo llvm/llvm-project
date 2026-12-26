@@ -5489,78 +5489,25 @@ APFloat::opStatus DoubleAPFloat::convertToSignExtendedInteger(
   const APFloat &IntegralHi = Integral.getFirst();
   const APFloat &IntegralLo = Integral.getSecond();
 
-  // If rounding results in either component being zero, the sum is trivial.
-  // Delegate to the simpler single-APFloat conversion.
-  bool HiIsExact;
-  if (IntegralHi.isZero() || IntegralLo.isZero()) {
-    const opStatus HiStatus =
-        IntegralHi.convertToInteger(Input, Width, IsSigned, RM, &HiIsExact);
-    // The conversion from an integer-valued float to an APInt may fail if the
-    // result would be out of range.  Regardless, taking this path is only
-    // possible if rounding occurred during the initial `roundToIntegral`.
-    return HiStatus == opOK ? opInexact : HiStatus;
-  }
-
-  // A negative number cannot be represented by an unsigned integer.
-  // Since a double-double is canonical, if Hi is negative, the sum is negative.
-  if (!IsSigned && IntegralHi.isNegative())
+  // Compute Hi + Lo exactly. Hi may not fit in Width bits when the sum does, as
+  // in (2^64, -1) for uint64_t. Two more bits hold any Hi for which the sum can
+  // fit, and |Lo| <= ulp(Hi) / 2.
+  APSInt HiInt(Width + 2, /*isUnsigned=*/false);
+  APSInt LoInt(Width + 2, /*isUnsigned=*/false);
+  bool Ignored;
+  if (IntegralHi.convertToInteger(HiInt, rmTowardZero, &Ignored) ==
+          opInvalidOp ||
+      IntegralLo.convertToInteger(LoInt, rmTowardZero, &Ignored) == opInvalidOp)
+    return opInvalidOp;
+  const APInt Sum = HiInt + LoInt;
+  if (IsSigned ? !Sum.isSignedIntN(Width) : !Sum.isIntN(Width))
     return opInvalidOp;
 
-  // Handle the special boundary case where |Hi| is exactly the power of two
-  // that marks the edge of the integer's range (e.g., 2^63 for int64_t). In
-  // this situation, Hi itself won't fit, but the sum Hi + Lo might.
-  // `PositiveOverflowWidth` is the bit number for this boundary (N-1 for
-  // signed, N for unsigned).
-  bool LoIsExact;
-  const int HiExactLog2 = IntegralHi.getExactLog2Abs();
-  const unsigned PositiveOverflowWidth = IsSigned ? Width - 1 : Width;
-  if (HiExactLog2 >= 0 &&
-      static_cast<unsigned>(HiExactLog2) == PositiveOverflowWidth) {
-    // If Hi and Lo have the same sign, |Hi + Lo| > |Hi|, so the sum is
-    // guaranteed to overflow. E.g., for uint128_t, (2^128, 1) overflows.
-    if (IntegralHi.isNegative() == IntegralLo.isNegative())
-      return opInvalidOp;
-
-    // If the signs differ, the sum will fit. We can compute the result using
-    // properties of two's complement arithmetic without a wide intermediate
-    // integer. E.g., for uint128_t, (2^128, -1) should be 2^128 - 1.
-    const opStatus LoStatus = IntegralLo.convertToInteger(
-        Input, Width, /*IsSigned=*/true, RM, &LoIsExact);
-    if (LoStatus == opInvalidOp)
-      return opInvalidOp;
-
-    // Adjust the bit pattern of Lo to account for Hi's value:
-    //  - For unsigned (Hi=2^Width): `2^Width + Lo` in `Width`-bit
-    //    arithmetic is equivalent to just `Lo`. The conversion of `Lo` above
-    //    already produced the correct final bit pattern.
-    //  - For signed (Hi=2^(Width-1)): The sum `2^(Width-1) + Lo` (where Lo<0)
-    //    can be computed by taking the two's complement pattern for `Lo` and
-    //    clearing the sign bit.
-    if (IsSigned && !IntegralHi.isNegative())
-      APInt::tcClearBit(Input.data(), PositiveOverflowWidth);
-    *IsExact = RoundStatus == opOK;
-    return RoundStatus;
-  }
-
-  // Convert Hi into an integer.  This may not fit but that is OK: we know that
-  // Hi + Lo would not fit either in this situation.
-  const opStatus HiStatus = IntegralHi.convertToInteger(
-      Input, Width, IsSigned, rmTowardZero, &HiIsExact);
-  if (HiStatus == opInvalidOp)
-    return HiStatus;
-
-  // Convert Lo into a temporary integer of the same width.
-  APSInt LoResult{Width, /*isUnsigned=*/!IsSigned};
-  const opStatus LoStatus =
-      IntegralLo.convertToInteger(LoResult, rmTowardZero, &LoIsExact);
-  if (LoStatus == opInvalidOp)
-    return LoStatus;
-
-  // Add Lo to Hi. This addition is guaranteed not to overflow because of the
-  // double-double canonicalization rule (`|Lo| <= ulp(Hi)/2`). The only case
-  // where the sum could cross the integer type's boundary is when Hi is a
-  // power of two, which is handled by the special case block above.
-  APInt::tcAdd(Input.data(), LoResult.getRawData(), /*carry=*/0, Input.size());
+  const unsigned DstPartsCount = partCountForBits(Width);
+  assert(DstPartsCount <= Input.size() && "Integer too big");
+  const APInt Result =
+      Sum.sextOrTrunc(DstPartsCount * APInt::APINT_BITS_PER_WORD);
+  APInt::tcAssign(Input.data(), Result.getRawData(), DstPartsCount);
 
   *IsExact = RoundStatus == opOK;
   return RoundStatus;
