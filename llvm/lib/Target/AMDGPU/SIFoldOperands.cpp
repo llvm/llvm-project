@@ -2386,6 +2386,28 @@ bool SIFoldOperandsImpl::tryFoldFoldableCopy(
   FoldableDef Def(OpToFold, DstRC);
   bool Changed = foldInstOperand(MI, Def);
 
+  // Simplify a V_MOV_B16 that still has uses: a move of an undefined value is
+  // undefined, and a move of a 16-bit VGPR is a plain copy that the register
+  // coalescer can remove.
+  if (MI.getOpcode() == AMDGPU::V_MOV_B16_t16_e64 && OpToFold.isReg() &&
+      OpToFold.getReg().isVirtual() && !MRI->use_nodbg_empty(DstReg)) {
+    assert(!TII->hasAnyModifiersSet(MI) && "V_MOV_B16 with modifiers");
+    const MachineInstr *SrcDef = MRI->getVRegDef(OpToFold.getReg());
+    if (SrcDef && SrcDef->isImplicitDef()) {
+      for (unsigned I = MI.getNumOperands() - 1; I > 0; --I)
+        MI.removeOperand(I);
+      MI.setDesc(TII->get(AMDGPU::IMPLICIT_DEF));
+      return true;
+    }
+    const TargetRegisterClass *SrcRC =
+        TRI->getRegClassForOperandReg(*MRI, OpToFold);
+    if (TRI->isVGPRClass(SrcRC) && TRI->getRegSizeInBits(*SrcRC) == 16) {
+      TII->removeModOperands(MI);
+      TII->mutateAndCleanupImplicit(MI, TII->get(AMDGPU::COPY));
+      return true;
+    }
+  }
+
   // If we managed to fold all uses of this copy then we might as well
   // delete it now.
   // The only reason we need to follow chains of copies here is that
