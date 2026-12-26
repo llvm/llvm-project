@@ -116,7 +116,6 @@ const Expr *Expr::skipRValueSubobjectAdjustments(
       }
     } else if (const auto *BO = dyn_cast<BinaryOperator>(E)) {
       if (BO->getOpcode() == BO_PtrMemD) {
-        assert(BO->getRHS()->isPRValue());
         E = BO->getLHS();
         const auto *MPT = BO->getRHS()->getType()->getAs<MemberPointerType>();
         Adjustments.push_back(SubobjectAdjustment(MPT, BO->getRHS()));
