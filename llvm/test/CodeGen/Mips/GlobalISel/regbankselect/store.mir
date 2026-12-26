@@ -6,6 +6,8 @@
   define void @store_i64(ptr %ptr) { entry: ret void }
   define void @store_float(ptr %ptr) { entry: ret void }
   define void @store_double(ptr %ptr) { entry: ret void }
+  define void @store_i8_assert_zext_fpr() { entry: ret void }
+  define void @store_i16_assert_sext_fpr() { entry: ret void }
 
 ...
 ---
@@ -95,6 +97,54 @@ body:             |
     %0:_(s64) = COPY $d6
     %1:_(p0) = COPY $r6
     G_STORE %0(s64), %1(p0) :: (store (s64) into %ir.ptr)
+    RetRA
+
+...
+---
+name:            store_i8_assert_zext_fpr
+alignment:       4
+legalized:       true
+body:             |
+  bb.1.entry:
+    liveins: $r4, $f12
+
+    ; MIPS32-LABEL: name: store_i8_assert_zext_fpr
+    ; MIPS32: liveins: $r4, $f12
+    ; MIPS32-NEXT: {{  $}}
+    ; MIPS32-NEXT: [[COPY:%[0-9]+]]:gprb(p0) = COPY $r4
+    ; MIPS32-NEXT: [[COPY1:%[0-9]+]]:fprb(s32) = COPY $f12
+    ; MIPS32-NEXT: [[ASSERT_ZEXT:%[0-9]+]]:fprb(s32) = G_ASSERT_ZEXT [[COPY1]], 8
+    ; MIPS32-NEXT: [[COPY2:%[0-9]+]]:gprb(s32) = COPY [[ASSERT_ZEXT]](s32)
+    ; MIPS32-NEXT: G_STORE [[COPY2]](s32), [[COPY]](p0) :: (store (s8))
+    ; MIPS32-NEXT: RetRA
+    %0:_(p0) = COPY $r4
+    %1:_(s32) = COPY $f12
+    %2:_(s32) = G_ASSERT_ZEXT %1, 8
+    G_STORE %2(s32), %0(p0) :: (store (s8))
+    RetRA
+
+...
+---
+name:            store_i16_assert_sext_fpr
+alignment:       4
+legalized:       true
+body:             |
+  bb.1.entry:
+    liveins: $r4, $f12
+
+    ; MIPS32-LABEL: name: store_i16_assert_sext_fpr
+    ; MIPS32: liveins: $r4, $f12
+    ; MIPS32-NEXT: {{  $}}
+    ; MIPS32-NEXT: [[COPY:%[0-9]+]]:gprb(p0) = COPY $r4
+    ; MIPS32-NEXT: [[COPY1:%[0-9]+]]:fprb(s32) = COPY $f12
+    ; MIPS32-NEXT: [[ASSERT_SEXT:%[0-9]+]]:fprb(s32) = G_ASSERT_SEXT [[COPY1]], 16
+    ; MIPS32-NEXT: [[COPY2:%[0-9]+]]:gprb(s32) = COPY [[ASSERT_SEXT]](s32)
+    ; MIPS32-NEXT: G_STORE [[COPY2]](s32), [[COPY]](p0) :: (store (s16))
+    ; MIPS32-NEXT: RetRA
+    %0:_(p0) = COPY $r4
+    %1:_(s32) = COPY $f12
+    %2:_(s32) = G_ASSERT_SEXT %1, 16
+    G_STORE %2(s32), %0(p0) :: (store (s16))
     RetRA
 
 ...
