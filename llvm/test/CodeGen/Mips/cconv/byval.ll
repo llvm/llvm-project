@@ -303,11 +303,11 @@ define dso_local void @g2(ptr %a) {
 ; N32-NEXT:    .cfi_offset 16, -24
 ; N32-NEXT:    move $fp, $sp
 ; N32-NEXT:    .cfi_def_cfa_register 30
-; N32-NEXT:    move $5, $4
 ; N32-NEXT:    lui $1, 1
 ; N32-NEXT:    addu $1, $fp, $1
 ; N32-NEXT:    sw $4, 4($1)
 ; N32-NEXT:    addiu $16, $fp, 16
+; N32-NEXT:    sll $5, $4, 0
 ; N32-NEXT:    ori $6, $zero, 65520
 ; N32-NEXT:    jal memcpy
 ; N32-NEXT:    move $4, $16
@@ -451,6 +451,8 @@ define dso_local i32 @g3(ptr %a, ptr %b) #0 {
 ; N32-NEXT:    .cfi_offset 31, -8
 ; N32-NEXT:    sw $5, 0($sp)
 ; N32-NEXT:    sw $4, 4($sp)
+; N32-NEXT:    sll $4, $4, 0
+; N32-NEXT:    sll $5, $5, 0
 ; N32-NEXT:    jal memcpy
 ; N32-NEXT:    ori $6, $zero, 65520
 ; N32-NEXT:    addiu $2, $zero, 4

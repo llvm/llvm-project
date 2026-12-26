@@ -256,6 +256,7 @@ define void @ret_struct_128xi16(ptr sret({[128 x i16]}) %returnval) {
 ; N32-NEXT:    lui $1, %hi(struct_128xi16)
 ; N32-NEXT:    addiu $5, $1, %lo(struct_128xi16)
 ; N32-NEXT:    sll $16, $4, 0
+; N32-NEXT:    sll $4, $4, 0
 ; N32-NEXT:    jal memcpy
 ; N32-NEXT:    daddiu $6, $zero, 256
 ; N32-NEXT:    move $2, $16

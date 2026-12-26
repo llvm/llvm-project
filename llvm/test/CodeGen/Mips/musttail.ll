@@ -31,8 +31,10 @@ define i32 @test_musttail_args(i32 %x, i32 %y, i32 %z) {
 ;
 ; MIPS64-LABEL: test_musttail_args:
 ; MIPS64:       # %bb.0:
+; MIPS64-NEXT:    sll $4, $4, 0
+; MIPS64-NEXT:    sll $5, $5, 0
 ; MIPS64-NEXT:    j callee_args
-; MIPS64-NEXT:    nop
+; MIPS64-NEXT:    sll $6, $6, 0
   %ret = musttail call i32 @callee_args(i32 %x, i32 %y, i32 %z)
   ret i32 %ret
 }
@@ -67,8 +69,15 @@ define i32 @test_musttail_many_args(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e, i32 
 ;
 ; MIPS64-LABEL: test_musttail_many_args:
 ; MIPS64:       # %bb.0:
+; MIPS64-NEXT:    sll $4, $4, 0
+; MIPS64-NEXT:    sll $5, $5, 0
+; MIPS64-NEXT:    sll $6, $6, 0
+; MIPS64-NEXT:    sll $7, $7, 0
+; MIPS64-NEXT:    sll $8, $8, 0
+; MIPS64-NEXT:    sll $9, $9, 0
+; MIPS64-NEXT:    sll $10, $10, 0
 ; MIPS64-NEXT:    j many_args_callee
-; MIPS64-NEXT:    nop
+; MIPS64-NEXT:    sll $11, $11, 0
   %ret = musttail call i32 @many_args_callee(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e, i32 %f, i32 %g, i32 %h)
   ret i32 %ret
 }
@@ -108,9 +117,17 @@ define i32 @test_musttail_struct(%struct.large %s, i32 %x) {
 ;
 ; MIPS64-LABEL: test_musttail_struct:
 ; MIPS64:       # %bb.0:
-; MIPS64-NEXT:    ld $1, 0($sp)
-; MIPS64-NEXT:    j callee_with_struct
+; MIPS64-NEXT:    lw $1, 4($sp)
 ; MIPS64-NEXT:    sd $1, 0($sp)
+; MIPS64-NEXT:    sll $4, $4, 0
+; MIPS64-NEXT:    sll $5, $5, 0
+; MIPS64-NEXT:    sll $6, $6, 0
+; MIPS64-NEXT:    sll $7, $7, 0
+; MIPS64-NEXT:    sll $8, $8, 0
+; MIPS64-NEXT:    sll $9, $9, 0
+; MIPS64-NEXT:    sll $10, $10, 0
+; MIPS64-NEXT:    j callee_with_struct
+; MIPS64-NEXT:    sll $11, $11, 0
   %ret = musttail call i32 @callee_with_struct(%struct.large %s, i32 %x)
   ret i32 %ret
 }
@@ -140,8 +157,10 @@ define float @test_musttail_mixed_args(i32 %a, float %b, i32 %c, float %d, i32 %
 ;
 ; MIPS64-LABEL: test_musttail_mixed_args:
 ; MIPS64:       # %bb.0:
+; MIPS64-NEXT:    sll $4, $4, 0
+; MIPS64-NEXT:    sll $6, $6, 0
 ; MIPS64-NEXT:    j mixed_args_callee
-; MIPS64-NEXT:    nop
+; MIPS64-NEXT:    sll $8, $8, 0
   %ret = musttail call float @mixed_args_callee(i32 %a, float %b, i32 %c, float %d, i32 %e, float %f)
   ret float %ret
 }
@@ -158,7 +177,7 @@ define i32 @test_musttail_fptr(ptr %fptr, i32 %x) {
 ; MIPS64:       # %bb.0:
 ; MIPS64-NEXT:    move $25, $4
 ; MIPS64-NEXT:    jr $25
-; MIPS64-NEXT:    nop
+; MIPS64-NEXT:    sll $5, $5, 0
   %ret = musttail call i32 %fptr(ptr %fptr, i32 %x)
   ret i32 %ret
 }

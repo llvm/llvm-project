@@ -13,20 +13,19 @@ declare void @exit(i32) noreturn
 define void @test_func(ptr %ptr, i32 %val, i1 %cond) nounwind {
 ; R2-O2-LABEL: test_func:
 ; R2-O2:       # %bb.0: # %entry
-; R2-O2-NEXT:    move $2, $4
 ; R2-O2-NEXT:    sll $1, $6, 0
 ; R2-O2-NEXT:    andi $1, $1, 1
 ; R2-O2-NEXT:    beqz $1, .LBB0_4
-; R2-O2-NEXT:    sll $4, $5, 0
+; R2-O2-NEXT:    sll $2, $5, 0
 ; R2-O2-NEXT:  # %bb.1: # %bb5
 ; R2-O2-NEXT:    .insn
 ; R2-O2-NEXT:  .LBB0_2: # %bb5
 ; R2-O2-NEXT:    # =>This Inner Loop Header: Depth=1
-; R2-O2-NEXT:    ll $1, 0($2)
-; R2-O2-NEXT:    sltu $5, $1, $4
+; R2-O2-NEXT:    ll $1, 0($4)
+; R2-O2-NEXT:    sltu $5, $1, $2
 ; R2-O2-NEXT:    move $3, $1
-; R2-O2-NEXT:    movn $3, $4, $5
-; R2-O2-NEXT:    sc $3, 0($2)
+; R2-O2-NEXT:    movn $3, $2, $5
+; R2-O2-NEXT:    sc $3, 0($4)
 ; R2-O2-NEXT:    beqz $3, .LBB0_2
 ; R2-O2-NEXT:    nop
 ; R2-O2-NEXT:  # %bb.3: # %bb5
@@ -36,24 +35,23 @@ define void @test_func(ptr %ptr, i32 %val, i1 %cond) nounwind {
 ; R2-O2-NEXT:    daddiu $sp, $sp, -16
 ; R2-O2-NEXT:    sd $ra, 8($sp) # 8-byte Folded Spill
 ; R2-O2-NEXT:    jal exit
-; R2-O2-NEXT:    nop
+; R2-O2-NEXT:    sll $4, $2, 0
 ;
 ; R2-O3-LABEL: test_func:
 ; R2-O3:       # %bb.0: # %entry
 ; R2-O3-NEXT:    sll $1, $6, 0
-; R2-O3-NEXT:    move $2, $4
 ; R2-O3-NEXT:    andi $1, $1, 1
 ; R2-O3-NEXT:    beqz $1, .LBB0_4
-; R2-O3-NEXT:    sll $4, $5, 0
+; R2-O3-NEXT:    sll $2, $5, 0
 ; R2-O3-NEXT:  # %bb.1: # %bb5
 ; R2-O3-NEXT:    .insn
 ; R2-O3-NEXT:  .LBB0_2: # %bb5
 ; R2-O3-NEXT:    # =>This Inner Loop Header: Depth=1
-; R2-O3-NEXT:    ll $1, 0($2)
-; R2-O3-NEXT:    sltu $5, $1, $4
+; R2-O3-NEXT:    ll $1, 0($4)
+; R2-O3-NEXT:    sltu $5, $1, $2
 ; R2-O3-NEXT:    move $3, $1
-; R2-O3-NEXT:    movn $3, $4, $5
-; R2-O3-NEXT:    sc $3, 0($2)
+; R2-O3-NEXT:    movn $3, $2, $5
+; R2-O3-NEXT:    sc $3, 0($4)
 ; R2-O3-NEXT:    beqz $3, .LBB0_2
 ; R2-O3-NEXT:    nop
 ; R2-O3-NEXT:  # %bb.3: # %bb5
@@ -63,25 +61,24 @@ define void @test_func(ptr %ptr, i32 %val, i1 %cond) nounwind {
 ; R2-O3-NEXT:    daddiu $sp, $sp, -16
 ; R2-O3-NEXT:    sd $ra, 8($sp) # 8-byte Folded Spill
 ; R2-O3-NEXT:    jal exit
-; R2-O3-NEXT:    nop
+; R2-O3-NEXT:    sll $4, $2, 0
 ;
 ; R6-O2-LABEL: test_func:
 ; R6-O2:       # %bb.0: # %entry
-; R6-O2-NEXT:    move $2, $4
 ; R6-O2-NEXT:    sll $1, $6, 0
 ; R6-O2-NEXT:    andi $1, $1, 1
 ; R6-O2-NEXT:    beqz $1, .LBB0_4
-; R6-O2-NEXT:    sll $4, $5, 0
+; R6-O2-NEXT:    sll $2, $5, 0
 ; R6-O2-NEXT:  # %bb.1: # %bb5
 ; R6-O2-NEXT:    .insn
 ; R6-O2-NEXT:  .LBB0_2: # %bb5
 ; R6-O2-NEXT:    # =>This Inner Loop Header: Depth=1
-; R6-O2-NEXT:    ll $1, 0($2)
-; R6-O2-NEXT:    sltu $5, $1, $4
+; R6-O2-NEXT:    ll $1, 0($4)
+; R6-O2-NEXT:    sltu $5, $1, $2
 ; R6-O2-NEXT:    seleqz $3, $1, $5
-; R6-O2-NEXT:    selnez $5, $4, $5
+; R6-O2-NEXT:    selnez $5, $2, $5
 ; R6-O2-NEXT:    or $3, $3, $5
-; R6-O2-NEXT:    sc $3, 0($2)
+; R6-O2-NEXT:    sc $3, 0($4)
 ; R6-O2-NEXT:    beqzc $3, .LBB0_2
 ; R6-O2-NEXT:    nop
 ; R6-O2-NEXT:  # %bb.3: # %bb5
@@ -89,25 +86,25 @@ define void @test_func(ptr %ptr, i32 %val, i1 %cond) nounwind {
 ; R6-O2-NEXT:  .LBB0_4: # %bb4
 ; R6-O2-NEXT:    daddiu $sp, $sp, -16
 ; R6-O2-NEXT:    sd $ra, 8($sp) # 8-byte Folded Spill
+; R6-O2-NEXT:    sll $4, $2, 0
 ; R6-O2-NEXT:    balc exit
 ;
 ; R6-O3-LABEL: test_func:
 ; R6-O3:       # %bb.0: # %entry
 ; R6-O3-NEXT:    sll $1, $6, 0
-; R6-O3-NEXT:    move $2, $4
 ; R6-O3-NEXT:    andi $1, $1, 1
 ; R6-O3-NEXT:    beqz $1, .LBB0_4
-; R6-O3-NEXT:    sll $4, $5, 0
+; R6-O3-NEXT:    sll $2, $5, 0
 ; R6-O3-NEXT:  # %bb.1: # %bb5
 ; R6-O3-NEXT:    .insn
 ; R6-O3-NEXT:  .LBB0_2: # %bb5
 ; R6-O3-NEXT:    # =>This Inner Loop Header: Depth=1
-; R6-O3-NEXT:    ll $1, 0($2)
-; R6-O3-NEXT:    sltu $5, $1, $4
+; R6-O3-NEXT:    ll $1, 0($4)
+; R6-O3-NEXT:    sltu $5, $1, $2
 ; R6-O3-NEXT:    seleqz $3, $1, $5
-; R6-O3-NEXT:    selnez $5, $4, $5
+; R6-O3-NEXT:    selnez $5, $2, $5
 ; R6-O3-NEXT:    or $3, $3, $5
-; R6-O3-NEXT:    sc $3, 0($2)
+; R6-O3-NEXT:    sc $3, 0($4)
 ; R6-O3-NEXT:    beqzc $3, .LBB0_2
 ; R6-O3-NEXT:    nop
 ; R6-O3-NEXT:  # %bb.3: # %bb5
@@ -115,6 +112,7 @@ define void @test_func(ptr %ptr, i32 %val, i1 %cond) nounwind {
 ; R6-O3-NEXT:  .LBB0_4: # %bb4
 ; R6-O3-NEXT:    daddiu $sp, $sp, -16
 ; R6-O3-NEXT:    sd $ra, 8($sp) # 8-byte Folded Spill
+; R6-O3-NEXT:    sll $4, $2, 0
 ; R6-O3-NEXT:    balc exit
 entry:
   br i1 %cond, label %bb5, label %bb4
