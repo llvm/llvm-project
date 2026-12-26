@@ -185,7 +185,7 @@ namespace test_27 {
   template <typename T> struct X {
     static struct { int a; } unnamed;
     static decltype(unnamed) sugared; // expected-note{{forward declaration of template entity is here}}
-    static int value;                 // expected-note 5{{forward declaration of template entity is here}}
+    static int value;                 // expected-note 8{{forward declaration of template entity is here}}
   };
   template <typename T> struct Wrap {
     struct Inner {};
@@ -238,6 +238,21 @@ namespace test_27 {
   int attributed_type() {
     return X<NoReturn>::value; // expected-warning{{instantiation of variable 'test_27::X<void () __attribute__((noreturn))>::value' required here, but no definition is available}}
                                // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<void () __attribute__((noreturn))>::value' is explicitly instantiated in another translation unit}}
+  }
+  int null_pointer_type() {
+    return X<decltype(nullptr)>::value; // expected-warning{{instantiation of variable 'test_27::X<std::nullptr_t>::value' required here, but no definition is available}}
+                                        // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<std::nullptr_t>::value' is explicitly instantiated in another translation unit}}
+  }
+  struct Hidden {};
+  int Hidden();
+  int hidden_type() {
+    return X<struct Hidden>::value; // expected-warning{{instantiation of variable 'test_27::X<test_27::Hidden>::value' required here, but no definition is available}}
+                                    // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<test_27::Hidden>::value' is explicitly instantiated in another translation unit}}
+  }
+  typedef struct Tagged {} Tagged;
+  int type_with_typedef_of_same_name() {
+    return X<Tagged>::value; // expected-warning{{instantiation of variable 'test_27::X<test_27::Tagged>::value' required here, but no definition is available}}
+                             // expected-note@-1{{add an explicit instantiation declaration ('extern template int test_27::X<test_27::Tagged>::value;') to suppress this warning if 'test_27::X<test_27::Tagged>::value' is explicitly instantiated in another translation unit}}
   }
 }
 

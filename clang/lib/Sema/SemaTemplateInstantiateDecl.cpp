@@ -6730,15 +6730,85 @@ void Sema::InstantiateVariableInitializer(
 
 namespace {
 /// Finds what keeps the printed name of a specialization from being usable in
-/// a declaration at namespace scope: unnamed and local entities, which cannot
-/// be named there, and non-type template arguments, whose printed value is
-/// not reliable. Unlike Type::hasUnnamedOrLocalType(), this looks at template
-/// arguments and at all enclosing contexts.
+/// a declaration at namespace scope:
+///   1. unnamed and local entities, which cannot be named there
+///   2. non-type template arguments, whose printed value is not reliable
+///   3. types that are not printed in a form the parser accepts as a template
+///      argument
+/// Unlike Type::hasUnnamedOrLocalType(), this looks at template arguments and
+/// at all enclosing contexts.
 struct UnprintableNameFinder : ConstDynamicRecursiveASTVisitor {
+  const ASTContext &Context;
   bool HasUnprintableName = false;
 
+  explicit UnprintableNameFinder(const ASTContext &Context)
+      : Context(Context) {}
+
+  bool TraverseType(QualType T, bool TraverseQualifier = true) override {
+    // An address space is printed as an attribute after the type, or as a
+    // keyword such as '__ptr32' before it.
+    if (T.hasAddressSpace())
+      HasUnprintableName = true;
+    return ConstDynamicRecursiveASTVisitor::TraverseType(T, TraverseQualifier);
+  }
+
   bool VisitTagType(const TagType *T) override {
-    checkContexts(T->getDecl());
+    // An implicit record such as '__va_list_tag' is not declared under the
+    // name that is printed.
+    const TagDecl *Tag = T->getDecl();
+    if (Tag->isImplicit())
+      HasUnprintableName = true;
+    // A tag that a function or a variable of the same name hides can only be
+    // named with its tag keyword, which is not printed.
+    for (const NamedDecl *D :
+         Tag->getDeclContext()->getRedeclContext()->lookup(Tag->getDeclName()))
+      if (!(D->getIdentifierNamespace() & Decl::IDNS_Type))
+        HasUnprintableName = true;
+    checkContexts(Tag);
+    return true;
+  }
+
+  bool VisitBuiltinType(const BuiltinType *T) override {
+    // The type of 'nullptr' is printed as 'std::nullptr_t', also where that
+    // name is not declared. The Objective-C type 'SEL' is a pointer whose
+    // pointee is printed as 'SEL'.
+    if (T->isNullPtrType() || T->getKind() == BuiltinType::ObjCSel)
+      HasUnprintableName = true;
+    return true;
+  }
+
+  // Vector and matrix types are printed with an attribute after the type.
+  bool VisitVectorType(const VectorType *) override {
+    HasUnprintableName = true;
+    return true;
+  }
+  bool VisitMatrixType(const MatrixType *) override {
+    HasUnprintableName = true;
+    return true;
+  }
+
+  bool VisitFunctionType(const FunctionType *T) override {
+    // Function attributes and calling conventions other than the C one are
+    // printed as an attribute after the type. Parameter attributes such as
+    // 'pass_object_size' are not printed.
+    if (T->getExtInfo() != FunctionType::ExtInfo(CC_C))
+      HasUnprintableName = true;
+    if (const auto *Proto = dyn_cast<FunctionProtoType>(T))
+      if (Proto->hasExtParameterInfos() ||
+          !Proto->getFunctionEffects().empty() ||
+          Proto->hasCFIUncheckedCallee())
+        HasUnprintableName = true;
+    return true;
+  }
+
+  bool VisitMemberPointerType(const MemberPointerType *T) override {
+    // The C calling convention is not printed, also where it is not the
+    // default for member functions.
+    if (const auto *Proto = T->getPointeeType()->getAs<FunctionProtoType>())
+      if (Proto->getCallConv() !=
+          Context.getDefaultCallingConvention(Proto->isVariadic(),
+                                              /*IsCXXMethod=*/true))
+        HasUnprintableName = true;
     return true;
   }
 
@@ -6780,7 +6850,7 @@ static std::string getExplicitInstantiationDeclAsString(const VarDecl *Var,
   if (!Var->isExternallyVisible())
     return {};
 
-  UnprintableNameFinder Finder;
+  UnprintableNameFinder Finder(Var->getASTContext());
   Finder.TraverseType(Var->getType().getCanonicalType());
   if (const auto *Spec = dyn_cast<VarTemplateSpecializationDecl>(Var))
     Finder.TraverseTemplateArguments(Spec->getTemplateArgs().asArray());
@@ -6795,10 +6865,6 @@ static std::string getExplicitInstantiationDeclAsString(const VarDecl *Var,
   llvm::raw_string_ostream OS(Declarator);
   Var->getNameForDiagnostic(OS, Policy, /*Qualified=*/true);
   Var->getType().getAsStringInternal(Declarator, Policy);
-  // Some types are printed with an attribute where the parser does not accept
-  // one, such as 'void () __attribute__((noreturn))' as a template argument.
-  if (StringRef(Declarator).contains("__attribute__"))
-    return {};
   return "extern template " + Declarator + ";";
 }
 
