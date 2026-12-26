@@ -26,7 +26,6 @@ define double @used(double noundef %a, float noundef %b) "zero-call-used-regs"="
 ; 32-BITS-F-NEXT:    call __extendsfdf2
 ; 32-BITS-F-NEXT:    mv a2, s1
 ; 32-BITS-F-NEXT:    mv a3, s0
-; 32-BITS-F-NEXT:    call __muldf3
 ; 32-BITS-F-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; 32-BITS-F-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; 32-BITS-F-NEXT:    lw s1, 4(sp) # 4-byte Folded Reload
@@ -35,9 +34,7 @@ define double @used(double noundef %a, float noundef %b) "zero-call-used-regs"="
 ; 32-BITS-F-NEXT:    .cfi_restore s1
 ; 32-BITS-F-NEXT:    addi sp, sp, 16
 ; 32-BITS-F-NEXT:    .cfi_def_cfa_offset 0
-; 32-BITS-F-NEXT:    li a2, 0
-; 32-BITS-F-NEXT:    li a3, 0
-; 32-BITS-F-NEXT:    ret
+; 32-BITS-F-NEXT:    tail __muldf3
 ;
 ; 32-BITS-D-LABEL: used:
 ; 32-BITS-D:       # %bb.0: # %entry
@@ -66,15 +63,13 @@ define double @used(double noundef %a, float noundef %b) "zero-call-used-regs"="
 ; 64-BITS-F-NEXT:    mv s0, a0
 ; 64-BITS-F-NEXT:    call __extendsfdf2
 ; 64-BITS-F-NEXT:    mv a1, s0
-; 64-BITS-F-NEXT:    call __muldf3
 ; 64-BITS-F-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
 ; 64-BITS-F-NEXT:    ld s0, 0(sp) # 8-byte Folded Reload
 ; 64-BITS-F-NEXT:    .cfi_restore ra
 ; 64-BITS-F-NEXT:    .cfi_restore s0
 ; 64-BITS-F-NEXT:    addi sp, sp, 16
 ; 64-BITS-F-NEXT:    .cfi_def_cfa_offset 0
-; 64-BITS-F-NEXT:    li a1, 0
-; 64-BITS-F-NEXT:    ret
+; 64-BITS-F-NEXT:    tail __muldf3
 ;
 ; 64-BITS-D-LABEL: used:
 ; 64-BITS-D:       # %bb.0: # %entry
@@ -290,16 +285,7 @@ entry:
 define double @used_arg_double(double noundef %a, double noundef %b) "zero-call-used-regs"="used-arg" {
 ; 32-BITS-F-LABEL: used_arg_double:
 ; 32-BITS-F:       # %bb.0: # %entry
-; 32-BITS-F-NEXT:    addi sp, sp, -16
-; 32-BITS-F-NEXT:    .cfi_def_cfa_offset 16
-; 32-BITS-F-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; 32-BITS-F-NEXT:    .cfi_offset ra, -4
-; 32-BITS-F-NEXT:    call __muldf3
-; 32-BITS-F-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; 32-BITS-F-NEXT:    .cfi_restore ra
-; 32-BITS-F-NEXT:    addi sp, sp, 16
-; 32-BITS-F-NEXT:    .cfi_def_cfa_offset 0
-; 32-BITS-F-NEXT:    ret
+; 32-BITS-F-NEXT:    tail __muldf3
 ;
 ; 32-BITS-D-LABEL: used_arg_double:
 ; 32-BITS-D:       # %bb.0: # %entry
@@ -315,16 +301,7 @@ define double @used_arg_double(double noundef %a, double noundef %b) "zero-call-
 ;
 ; 64-BITS-F-LABEL: used_arg_double:
 ; 64-BITS-F:       # %bb.0: # %entry
-; 64-BITS-F-NEXT:    addi sp, sp, -16
-; 64-BITS-F-NEXT:    .cfi_def_cfa_offset 16
-; 64-BITS-F-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; 64-BITS-F-NEXT:    .cfi_offset ra, -8
-; 64-BITS-F-NEXT:    call __muldf3
-; 64-BITS-F-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; 64-BITS-F-NEXT:    .cfi_restore ra
-; 64-BITS-F-NEXT:    addi sp, sp, 16
-; 64-BITS-F-NEXT:    .cfi_def_cfa_offset 0
-; 64-BITS-F-NEXT:    ret
+; 64-BITS-F-NEXT:    tail __muldf3
 ;
 ; 64-BITS-D-LABEL: used_arg_double:
 ; 64-BITS-D:       # %bb.0: # %entry

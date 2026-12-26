@@ -96,16 +96,7 @@ define i64 @test_floor_si64(float %x) {
 ; RV32IF-NEXT:    fcvt.s.w fa5, a0, rdn
 ; RV32IF-NEXT:    fsgnj.s fa0, fa5, fa0
 ; RV32IF-NEXT:  .LBB3_2:
-; RV32IF-NEXT:    addi sp, sp, -16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 16
-; RV32IF-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IF-NEXT:    .cfi_offset ra, -4
-; RV32IF-NEXT:    call __fixsfdi
-; RV32IF-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IF-NEXT:    .cfi_restore ra
-; RV32IF-NEXT:    addi sp, sp, 16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 0
-; RV32IF-NEXT:    ret
+; RV32IF-NEXT:    tail __fixsfdi
 ;
 ; RV64IF-LABEL: test_floor_si64:
 ; RV64IF:       # %bb.0:
@@ -123,16 +114,7 @@ define i64 @test_floor_si64(float %x) {
 ; RV32IZFINX-NEXT:    fcvt.s.w a1, a1, rdn
 ; RV32IZFINX-NEXT:    fsgnj.s a0, a1, a0
 ; RV32IZFINX-NEXT:  .LBB3_2:
-; RV32IZFINX-NEXT:    addi sp, sp, -16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 16
-; RV32IZFINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZFINX-NEXT:    .cfi_offset ra, -4
-; RV32IZFINX-NEXT:    call __fixsfdi
-; RV32IZFINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFINX-NEXT:    .cfi_restore ra
-; RV32IZFINX-NEXT:    addi sp, sp, 16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 0
-; RV32IZFINX-NEXT:    ret
+; RV32IZFINX-NEXT:    tail __fixsfdi
 ;
 ; RV64IZFINX-LABEL: test_floor_si64:
 ; RV64IZFINX:       # %bb.0:
@@ -221,16 +203,7 @@ define signext i32 @test_floor_ui32(float %x) {
 define i64 @test_floor_ui64(float %x) {
 ; RV32IF-LABEL: test_floor_ui64:
 ; RV32IF:       # %bb.0:
-; RV32IF-NEXT:    addi sp, sp, -16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 16
-; RV32IF-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IF-NEXT:    .cfi_offset ra, -4
-; RV32IF-NEXT:    call __fixunssfdi
-; RV32IF-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IF-NEXT:    .cfi_restore ra
-; RV32IF-NEXT:    addi sp, sp, 16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 0
-; RV32IF-NEXT:    ret
+; RV32IF-NEXT:    tail __fixunssfdi
 ;
 ; RV64IF-LABEL: test_floor_ui64:
 ; RV64IF:       # %bb.0:
@@ -239,16 +212,7 @@ define i64 @test_floor_ui64(float %x) {
 ;
 ; RV32IZFINX-LABEL: test_floor_ui64:
 ; RV32IZFINX:       # %bb.0:
-; RV32IZFINX-NEXT:    addi sp, sp, -16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 16
-; RV32IZFINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZFINX-NEXT:    .cfi_offset ra, -4
-; RV32IZFINX-NEXT:    call __fixunssfdi
-; RV32IZFINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFINX-NEXT:    .cfi_restore ra
-; RV32IZFINX-NEXT:    addi sp, sp, 16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 0
-; RV32IZFINX-NEXT:    ret
+; RV32IZFINX-NEXT:    tail __fixunssfdi
 ;
 ; RV64IZFINX-LABEL: test_floor_ui64:
 ; RV64IZFINX:       # %bb.0:
@@ -347,16 +311,7 @@ define i64 @test_ceil_si64(float %x) {
 ; RV32IF-NEXT:    fcvt.s.w fa5, a0, rup
 ; RV32IF-NEXT:    fsgnj.s fa0, fa5, fa0
 ; RV32IF-NEXT:  .LBB11_2:
-; RV32IF-NEXT:    addi sp, sp, -16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 16
-; RV32IF-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IF-NEXT:    .cfi_offset ra, -4
-; RV32IF-NEXT:    call __fixsfdi
-; RV32IF-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IF-NEXT:    .cfi_restore ra
-; RV32IF-NEXT:    addi sp, sp, 16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 0
-; RV32IF-NEXT:    ret
+; RV32IF-NEXT:    tail __fixsfdi
 ;
 ; RV64IF-LABEL: test_ceil_si64:
 ; RV64IF:       # %bb.0:
@@ -374,16 +329,7 @@ define i64 @test_ceil_si64(float %x) {
 ; RV32IZFINX-NEXT:    fcvt.s.w a1, a1, rup
 ; RV32IZFINX-NEXT:    fsgnj.s a0, a1, a0
 ; RV32IZFINX-NEXT:  .LBB11_2:
-; RV32IZFINX-NEXT:    addi sp, sp, -16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 16
-; RV32IZFINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZFINX-NEXT:    .cfi_offset ra, -4
-; RV32IZFINX-NEXT:    call __fixsfdi
-; RV32IZFINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFINX-NEXT:    .cfi_restore ra
-; RV32IZFINX-NEXT:    addi sp, sp, 16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 0
-; RV32IZFINX-NEXT:    ret
+; RV32IZFINX-NEXT:    tail __fixsfdi
 ;
 ; RV64IZFINX-LABEL: test_ceil_si64:
 ; RV64IZFINX:       # %bb.0:
@@ -482,16 +428,7 @@ define i64 @test_ceil_ui64(float %x) {
 ; RV32IF-NEXT:    fcvt.s.w fa5, a0, rup
 ; RV32IF-NEXT:    fsgnj.s fa0, fa5, fa0
 ; RV32IF-NEXT:  .LBB15_2:
-; RV32IF-NEXT:    addi sp, sp, -16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 16
-; RV32IF-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IF-NEXT:    .cfi_offset ra, -4
-; RV32IF-NEXT:    call __fixunssfdi
-; RV32IF-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IF-NEXT:    .cfi_restore ra
-; RV32IF-NEXT:    addi sp, sp, 16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 0
-; RV32IF-NEXT:    ret
+; RV32IF-NEXT:    tail __fixunssfdi
 ;
 ; RV64IF-LABEL: test_ceil_ui64:
 ; RV64IF:       # %bb.0:
@@ -509,16 +446,7 @@ define i64 @test_ceil_ui64(float %x) {
 ; RV32IZFINX-NEXT:    fcvt.s.w a1, a1, rup
 ; RV32IZFINX-NEXT:    fsgnj.s a0, a1, a0
 ; RV32IZFINX-NEXT:  .LBB15_2:
-; RV32IZFINX-NEXT:    addi sp, sp, -16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 16
-; RV32IZFINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZFINX-NEXT:    .cfi_offset ra, -4
-; RV32IZFINX-NEXT:    call __fixunssfdi
-; RV32IZFINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFINX-NEXT:    .cfi_restore ra
-; RV32IZFINX-NEXT:    addi sp, sp, 16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 0
-; RV32IZFINX-NEXT:    ret
+; RV32IZFINX-NEXT:    tail __fixunssfdi
 ;
 ; RV64IZFINX-LABEL: test_ceil_ui64:
 ; RV64IZFINX:       # %bb.0:
@@ -607,16 +535,7 @@ define signext i32 @test_trunc_si32(float %x) {
 define i64 @test_trunc_si64(float %x) {
 ; RV32IF-LABEL: test_trunc_si64:
 ; RV32IF:       # %bb.0:
-; RV32IF-NEXT:    addi sp, sp, -16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 16
-; RV32IF-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IF-NEXT:    .cfi_offset ra, -4
-; RV32IF-NEXT:    call __fixsfdi
-; RV32IF-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IF-NEXT:    .cfi_restore ra
-; RV32IF-NEXT:    addi sp, sp, 16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 0
-; RV32IF-NEXT:    ret
+; RV32IF-NEXT:    tail __fixsfdi
 ;
 ; RV64IF-LABEL: test_trunc_si64:
 ; RV64IF:       # %bb.0:
@@ -625,16 +544,7 @@ define i64 @test_trunc_si64(float %x) {
 ;
 ; RV32IZFINX-LABEL: test_trunc_si64:
 ; RV32IZFINX:       # %bb.0:
-; RV32IZFINX-NEXT:    addi sp, sp, -16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 16
-; RV32IZFINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZFINX-NEXT:    .cfi_offset ra, -4
-; RV32IZFINX-NEXT:    call __fixsfdi
-; RV32IZFINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFINX-NEXT:    .cfi_restore ra
-; RV32IZFINX-NEXT:    addi sp, sp, 16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 0
-; RV32IZFINX-NEXT:    ret
+; RV32IZFINX-NEXT:    tail __fixsfdi
 ;
 ; RV64IZFINX-LABEL: test_trunc_si64:
 ; RV64IZFINX:       # %bb.0:
@@ -723,16 +633,7 @@ define signext i32 @test_trunc_ui32(float %x) {
 define i64 @test_trunc_ui64(float %x) {
 ; RV32IF-LABEL: test_trunc_ui64:
 ; RV32IF:       # %bb.0:
-; RV32IF-NEXT:    addi sp, sp, -16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 16
-; RV32IF-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IF-NEXT:    .cfi_offset ra, -4
-; RV32IF-NEXT:    call __fixunssfdi
-; RV32IF-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IF-NEXT:    .cfi_restore ra
-; RV32IF-NEXT:    addi sp, sp, 16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 0
-; RV32IF-NEXT:    ret
+; RV32IF-NEXT:    tail __fixunssfdi
 ;
 ; RV64IF-LABEL: test_trunc_ui64:
 ; RV64IF:       # %bb.0:
@@ -741,16 +642,7 @@ define i64 @test_trunc_ui64(float %x) {
 ;
 ; RV32IZFINX-LABEL: test_trunc_ui64:
 ; RV32IZFINX:       # %bb.0:
-; RV32IZFINX-NEXT:    addi sp, sp, -16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 16
-; RV32IZFINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZFINX-NEXT:    .cfi_offset ra, -4
-; RV32IZFINX-NEXT:    call __fixunssfdi
-; RV32IZFINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFINX-NEXT:    .cfi_restore ra
-; RV32IZFINX-NEXT:    addi sp, sp, 16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 0
-; RV32IZFINX-NEXT:    ret
+; RV32IZFINX-NEXT:    tail __fixunssfdi
 ;
 ; RV64IZFINX-LABEL: test_trunc_ui64:
 ; RV64IZFINX:       # %bb.0:
@@ -849,16 +741,7 @@ define i64 @test_round_si64(float %x) {
 ; RV32IF-NEXT:    fcvt.s.w fa5, a0, rmm
 ; RV32IF-NEXT:    fsgnj.s fa0, fa5, fa0
 ; RV32IF-NEXT:  .LBB27_2:
-; RV32IF-NEXT:    addi sp, sp, -16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 16
-; RV32IF-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IF-NEXT:    .cfi_offset ra, -4
-; RV32IF-NEXT:    call __fixsfdi
-; RV32IF-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IF-NEXT:    .cfi_restore ra
-; RV32IF-NEXT:    addi sp, sp, 16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 0
-; RV32IF-NEXT:    ret
+; RV32IF-NEXT:    tail __fixsfdi
 ;
 ; RV64IF-LABEL: test_round_si64:
 ; RV64IF:       # %bb.0:
@@ -876,16 +759,7 @@ define i64 @test_round_si64(float %x) {
 ; RV32IZFINX-NEXT:    fcvt.s.w a1, a1, rmm
 ; RV32IZFINX-NEXT:    fsgnj.s a0, a1, a0
 ; RV32IZFINX-NEXT:  .LBB27_2:
-; RV32IZFINX-NEXT:    addi sp, sp, -16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 16
-; RV32IZFINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZFINX-NEXT:    .cfi_offset ra, -4
-; RV32IZFINX-NEXT:    call __fixsfdi
-; RV32IZFINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFINX-NEXT:    .cfi_restore ra
-; RV32IZFINX-NEXT:    addi sp, sp, 16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 0
-; RV32IZFINX-NEXT:    ret
+; RV32IZFINX-NEXT:    tail __fixsfdi
 ;
 ; RV64IZFINX-LABEL: test_round_si64:
 ; RV64IZFINX:       # %bb.0:
@@ -984,16 +858,7 @@ define i64 @test_round_ui64(float %x) {
 ; RV32IF-NEXT:    fcvt.s.w fa5, a0, rmm
 ; RV32IF-NEXT:    fsgnj.s fa0, fa5, fa0
 ; RV32IF-NEXT:  .LBB31_2:
-; RV32IF-NEXT:    addi sp, sp, -16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 16
-; RV32IF-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IF-NEXT:    .cfi_offset ra, -4
-; RV32IF-NEXT:    call __fixunssfdi
-; RV32IF-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IF-NEXT:    .cfi_restore ra
-; RV32IF-NEXT:    addi sp, sp, 16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 0
-; RV32IF-NEXT:    ret
+; RV32IF-NEXT:    tail __fixunssfdi
 ;
 ; RV64IF-LABEL: test_round_ui64:
 ; RV64IF:       # %bb.0:
@@ -1011,16 +876,7 @@ define i64 @test_round_ui64(float %x) {
 ; RV32IZFINX-NEXT:    fcvt.s.w a1, a1, rmm
 ; RV32IZFINX-NEXT:    fsgnj.s a0, a1, a0
 ; RV32IZFINX-NEXT:  .LBB31_2:
-; RV32IZFINX-NEXT:    addi sp, sp, -16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 16
-; RV32IZFINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZFINX-NEXT:    .cfi_offset ra, -4
-; RV32IZFINX-NEXT:    call __fixunssfdi
-; RV32IZFINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFINX-NEXT:    .cfi_restore ra
-; RV32IZFINX-NEXT:    addi sp, sp, 16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 0
-; RV32IZFINX-NEXT:    ret
+; RV32IZFINX-NEXT:    tail __fixunssfdi
 ;
 ; RV64IZFINX-LABEL: test_round_ui64:
 ; RV64IZFINX:       # %bb.0:
@@ -1119,16 +975,7 @@ define i64 @test_roundeven_si64(float %x) {
 ; RV32IF-NEXT:    fcvt.s.w fa5, a0, rne
 ; RV32IF-NEXT:    fsgnj.s fa0, fa5, fa0
 ; RV32IF-NEXT:  .LBB35_2:
-; RV32IF-NEXT:    addi sp, sp, -16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 16
-; RV32IF-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IF-NEXT:    .cfi_offset ra, -4
-; RV32IF-NEXT:    call __fixsfdi
-; RV32IF-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IF-NEXT:    .cfi_restore ra
-; RV32IF-NEXT:    addi sp, sp, 16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 0
-; RV32IF-NEXT:    ret
+; RV32IF-NEXT:    tail __fixsfdi
 ;
 ; RV64IF-LABEL: test_roundeven_si64:
 ; RV64IF:       # %bb.0:
@@ -1146,16 +993,7 @@ define i64 @test_roundeven_si64(float %x) {
 ; RV32IZFINX-NEXT:    fcvt.s.w a1, a1, rne
 ; RV32IZFINX-NEXT:    fsgnj.s a0, a1, a0
 ; RV32IZFINX-NEXT:  .LBB35_2:
-; RV32IZFINX-NEXT:    addi sp, sp, -16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 16
-; RV32IZFINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZFINX-NEXT:    .cfi_offset ra, -4
-; RV32IZFINX-NEXT:    call __fixsfdi
-; RV32IZFINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFINX-NEXT:    .cfi_restore ra
-; RV32IZFINX-NEXT:    addi sp, sp, 16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 0
-; RV32IZFINX-NEXT:    ret
+; RV32IZFINX-NEXT:    tail __fixsfdi
 ;
 ; RV64IZFINX-LABEL: test_roundeven_si64:
 ; RV64IZFINX:       # %bb.0:
@@ -1254,16 +1092,7 @@ define i64 @test_roundeven_ui64(float %x) {
 ; RV32IF-NEXT:    fcvt.s.w fa5, a0, rne
 ; RV32IF-NEXT:    fsgnj.s fa0, fa5, fa0
 ; RV32IF-NEXT:  .LBB39_2:
-; RV32IF-NEXT:    addi sp, sp, -16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 16
-; RV32IF-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IF-NEXT:    .cfi_offset ra, -4
-; RV32IF-NEXT:    call __fixunssfdi
-; RV32IF-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IF-NEXT:    .cfi_restore ra
-; RV32IF-NEXT:    addi sp, sp, 16
-; RV32IF-NEXT:    .cfi_def_cfa_offset 0
-; RV32IF-NEXT:    ret
+; RV32IF-NEXT:    tail __fixunssfdi
 ;
 ; RV64IF-LABEL: test_roundeven_ui64:
 ; RV64IF:       # %bb.0:
@@ -1281,16 +1110,7 @@ define i64 @test_roundeven_ui64(float %x) {
 ; RV32IZFINX-NEXT:    fcvt.s.w a1, a1, rne
 ; RV32IZFINX-NEXT:    fsgnj.s a0, a1, a0
 ; RV32IZFINX-NEXT:  .LBB39_2:
-; RV32IZFINX-NEXT:    addi sp, sp, -16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 16
-; RV32IZFINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZFINX-NEXT:    .cfi_offset ra, -4
-; RV32IZFINX-NEXT:    call __fixunssfdi
-; RV32IZFINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFINX-NEXT:    .cfi_restore ra
-; RV32IZFINX-NEXT:    addi sp, sp, 16
-; RV32IZFINX-NEXT:    .cfi_def_cfa_offset 0
-; RV32IZFINX-NEXT:    ret
+; RV32IZFINX-NEXT:    tail __fixunssfdi
 ;
 ; RV64IZFINX-LABEL: test_roundeven_ui64:
 ; RV64IZFINX:       # %bb.0:

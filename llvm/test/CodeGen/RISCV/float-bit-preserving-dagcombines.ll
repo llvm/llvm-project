@@ -95,12 +95,11 @@ define double @bitcast_double_and(double %a1, double %a2) nounwind {
 ; RV32F-NEXT:    srli a3, a1, 1
 ; RV32F-NEXT:    mv a0, s1
 ; RV32F-NEXT:    mv a1, s0
-; RV32F-NEXT:    call __adddf3
 ; RV32F-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32F-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32F-NEXT:    lw s1, 4(sp) # 4-byte Folded Reload
 ; RV32F-NEXT:    addi sp, sp, 16
-; RV32F-NEXT:    ret
+; RV32F-NEXT:    tail __adddf3
 ;
 ; RV32ZFINX-LABEL: bitcast_double_and:
 ; RV32ZFINX:       # %bb.0:
@@ -116,12 +115,11 @@ define double @bitcast_double_and(double %a1, double %a2) nounwind {
 ; RV32ZFINX-NEXT:    srli a3, a1, 1
 ; RV32ZFINX-NEXT:    mv a0, s1
 ; RV32ZFINX-NEXT:    mv a1, s0
-; RV32ZFINX-NEXT:    call __adddf3
 ; RV32ZFINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32ZFINX-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32ZFINX-NEXT:    lw s1, 4(sp) # 4-byte Folded Reload
 ; RV32ZFINX-NEXT:    addi sp, sp, 16
-; RV32ZFINX-NEXT:    ret
+; RV32ZFINX-NEXT:    tail __adddf3
 ;
 ; RV32FD-LABEL: bitcast_double_and:
 ; RV32FD:       # %bb.0:
@@ -148,14 +146,14 @@ define double @bitcast_double_and(double %a1, double %a2) nounwind {
 ; RV64F-NEXT:    sd s0, 0(sp) # 8-byte Folded Spill
 ; RV64F-NEXT:    mv s0, a0
 ; RV64F-NEXT:    call __adddf3
-; RV64F-NEXT:    slli a0, a0, 1
-; RV64F-NEXT:    srli a1, a0, 1
+; RV64F-NEXT:    mv a1, a0
 ; RV64F-NEXT:    mv a0, s0
-; RV64F-NEXT:    call __adddf3
+; RV64F-NEXT:    slli a1, a1, 1
+; RV64F-NEXT:    srli a1, a1, 1
 ; RV64F-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
 ; RV64F-NEXT:    ld s0, 0(sp) # 8-byte Folded Reload
 ; RV64F-NEXT:    addi sp, sp, 16
-; RV64F-NEXT:    ret
+; RV64F-NEXT:    tail __adddf3
 ;
 ; RV64ZFINX-LABEL: bitcast_double_and:
 ; RV64ZFINX:       # %bb.0:
@@ -164,14 +162,14 @@ define double @bitcast_double_and(double %a1, double %a2) nounwind {
 ; RV64ZFINX-NEXT:    sd s0, 0(sp) # 8-byte Folded Spill
 ; RV64ZFINX-NEXT:    mv s0, a0
 ; RV64ZFINX-NEXT:    call __adddf3
-; RV64ZFINX-NEXT:    slli a0, a0, 1
-; RV64ZFINX-NEXT:    srli a1, a0, 1
+; RV64ZFINX-NEXT:    mv a1, a0
 ; RV64ZFINX-NEXT:    mv a0, s0
-; RV64ZFINX-NEXT:    call __adddf3
+; RV64ZFINX-NEXT:    slli a1, a1, 1
+; RV64ZFINX-NEXT:    srli a1, a1, 1
 ; RV64ZFINX-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
 ; RV64ZFINX-NEXT:    ld s0, 0(sp) # 8-byte Folded Reload
 ; RV64ZFINX-NEXT:    addi sp, sp, 16
-; RV64ZFINX-NEXT:    ret
+; RV64ZFINX-NEXT:    tail __adddf3
 ;
 ; RV64FD-LABEL: bitcast_double_and:
 ; RV64FD:       # %bb.0:

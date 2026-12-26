@@ -18,11 +18,10 @@ define float @float_test(float %a, float %b) nounwind {
 ; RV32IF-NEXT:    mv s0, a1
 ; RV32IF-NEXT:    call __addsf3
 ; RV32IF-NEXT:    mv a1, s0
-; RV32IF-NEXT:    call __divsf3
 ; RV32IF-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32IF-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32IF-NEXT:    addi sp, sp, 16
-; RV32IF-NEXT:    ret
+; RV32IF-NEXT:    tail __divsf3
 ;
 ; RV64IF-LABEL: float_test:
 ; RV64IF:       # %bb.0:
@@ -32,11 +31,10 @@ define float @float_test(float %a, float %b) nounwind {
 ; RV64IF-NEXT:    mv s0, a1
 ; RV64IF-NEXT:    call __addsf3
 ; RV64IF-NEXT:    mv a1, s0
-; RV64IF-NEXT:    call __divsf3
 ; RV64IF-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
 ; RV64IF-NEXT:    ld s0, 0(sp) # 8-byte Folded Reload
 ; RV64IF-NEXT:    addi sp, sp, 16
-; RV64IF-NEXT:    ret
+; RV64IF-NEXT:    tail __divsf3
   %1 = fadd float %a, %b
   %2 = fdiv float %1, %b
   ret float %2
@@ -54,12 +52,11 @@ define double @double_test(double %a, double %b) nounwind {
 ; RV32IF-NEXT:    call __adddf3
 ; RV32IF-NEXT:    mv a2, s1
 ; RV32IF-NEXT:    mv a3, s0
-; RV32IF-NEXT:    call __divdf3
 ; RV32IF-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32IF-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32IF-NEXT:    lw s1, 4(sp) # 4-byte Folded Reload
 ; RV32IF-NEXT:    addi sp, sp, 16
-; RV32IF-NEXT:    ret
+; RV32IF-NEXT:    tail __divdf3
 ;
 ; RV64IF-LABEL: double_test:
 ; RV64IF:       # %bb.0:
@@ -69,11 +66,10 @@ define double @double_test(double %a, double %b) nounwind {
 ; RV64IF-NEXT:    mv s0, a1
 ; RV64IF-NEXT:    call __adddf3
 ; RV64IF-NEXT:    mv a1, s0
-; RV64IF-NEXT:    call __divdf3
 ; RV64IF-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
 ; RV64IF-NEXT:    ld s0, 0(sp) # 8-byte Folded Reload
 ; RV64IF-NEXT:    addi sp, sp, 16
-; RV64IF-NEXT:    ret
+; RV64IF-NEXT:    tail __divdf3
   %1 = fadd double %a, %b
   %2 = fdiv double %1, %b
   ret double %2

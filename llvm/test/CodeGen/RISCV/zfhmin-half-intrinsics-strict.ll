@@ -643,13 +643,8 @@ define iXLen @lround_f16(half %a) nounwind strictfp {
 define i64 @llrint_f16(half %a) nounwind strictfp {
 ; RV32IZFHMIN-LABEL: llrint_f16:
 ; RV32IZFHMIN:       # %bb.0:
-; RV32IZFHMIN-NEXT:    addi sp, sp, -16
-; RV32IZFHMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZFHMIN-NEXT:    fcvt.s.h fa0, fa0
-; RV32IZFHMIN-NEXT:    call llrintf
-; RV32IZFHMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFHMIN-NEXT:    addi sp, sp, 16
-; RV32IZFHMIN-NEXT:    ret
+; RV32IZFHMIN-NEXT:    tail llrintf
 ;
 ; RV64IZFHMIN-LABEL: llrint_f16:
 ; RV64IZFHMIN:       # %bb.0:
@@ -659,13 +654,8 @@ define i64 @llrint_f16(half %a) nounwind strictfp {
 ;
 ; RV32IZHINXMIN-STRICT-LABEL: llrint_f16:
 ; RV32IZHINXMIN-STRICT:       # %bb.0:
-; RV32IZHINXMIN-STRICT-NEXT:    addi sp, sp, -16
-; RV32IZHINXMIN-STRICT-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZHINXMIN-STRICT-NEXT:    fcvt.s.h a0, a0
-; RV32IZHINXMIN-STRICT-NEXT:    call llrintf
-; RV32IZHINXMIN-STRICT-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZHINXMIN-STRICT-NEXT:    addi sp, sp, 16
-; RV32IZHINXMIN-STRICT-NEXT:    ret
+; RV32IZHINXMIN-STRICT-NEXT:    tail llrintf
 ;
 ; RV64IZHINXMIN-STRICT-LABEL: llrint_f16:
 ; RV64IZHINXMIN-STRICT:       # %bb.0:
@@ -675,13 +665,8 @@ define i64 @llrint_f16(half %a) nounwind strictfp {
 ;
 ; RV32IZDINXZHINXMIN-LABEL: llrint_f16:
 ; RV32IZDINXZHINXMIN:       # %bb.0:
-; RV32IZDINXZHINXMIN-NEXT:    addi sp, sp, -16
-; RV32IZDINXZHINXMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZDINXZHINXMIN-NEXT:    fcvt.s.h a0, a0
-; RV32IZDINXZHINXMIN-NEXT:    call llrintf
-; RV32IZDINXZHINXMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZDINXZHINXMIN-NEXT:    addi sp, sp, 16
-; RV32IZDINXZHINXMIN-NEXT:    ret
+; RV32IZDINXZHINXMIN-NEXT:    tail llrintf
 ;
 ; RV64IZDINXZHINXMIN-LABEL: llrint_f16:
 ; RV64IZDINXZHINXMIN:       # %bb.0:
@@ -695,13 +680,8 @@ define i64 @llrint_f16(half %a) nounwind strictfp {
 define i64 @llround_f16(half %a) nounwind strictfp {
 ; RV32IZFHMIN-LABEL: llround_f16:
 ; RV32IZFHMIN:       # %bb.0:
-; RV32IZFHMIN-NEXT:    addi sp, sp, -16
-; RV32IZFHMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZFHMIN-NEXT:    fcvt.s.h fa0, fa0
-; RV32IZFHMIN-NEXT:    call llroundf
-; RV32IZFHMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFHMIN-NEXT:    addi sp, sp, 16
-; RV32IZFHMIN-NEXT:    ret
+; RV32IZFHMIN-NEXT:    tail llroundf
 ;
 ; RV64IZFHMIN-LABEL: llround_f16:
 ; RV64IZFHMIN:       # %bb.0:
@@ -711,13 +691,8 @@ define i64 @llround_f16(half %a) nounwind strictfp {
 ;
 ; RV32IZHINXMIN-STRICT-LABEL: llround_f16:
 ; RV32IZHINXMIN-STRICT:       # %bb.0:
-; RV32IZHINXMIN-STRICT-NEXT:    addi sp, sp, -16
-; RV32IZHINXMIN-STRICT-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZHINXMIN-STRICT-NEXT:    fcvt.s.h a0, a0
-; RV32IZHINXMIN-STRICT-NEXT:    call llroundf
-; RV32IZHINXMIN-STRICT-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZHINXMIN-STRICT-NEXT:    addi sp, sp, 16
-; RV32IZHINXMIN-STRICT-NEXT:    ret
+; RV32IZHINXMIN-STRICT-NEXT:    tail llroundf
 ;
 ; RV64IZHINXMIN-STRICT-LABEL: llround_f16:
 ; RV64IZHINXMIN-STRICT:       # %bb.0:
@@ -727,13 +702,8 @@ define i64 @llround_f16(half %a) nounwind strictfp {
 ;
 ; RV32IZDINXZHINXMIN-LABEL: llround_f16:
 ; RV32IZDINXZHINXMIN:       # %bb.0:
-; RV32IZDINXZHINXMIN-NEXT:    addi sp, sp, -16
-; RV32IZDINXZHINXMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZDINXZHINXMIN-NEXT:    fcvt.s.h a0, a0
-; RV32IZDINXZHINXMIN-NEXT:    call llroundf
-; RV32IZDINXZHINXMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZDINXZHINXMIN-NEXT:    addi sp, sp, 16
-; RV32IZDINXZHINXMIN-NEXT:    ret
+; RV32IZDINXZHINXMIN-NEXT:    tail llroundf
 ;
 ; RV64IZDINXZHINXMIN-LABEL: llround_f16:
 ; RV64IZDINXZHINXMIN:       # %bb.0:

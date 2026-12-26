@@ -76,7 +76,10 @@ define i32 @test_lround_i32_f32(float %x) nounwind {
 ;
 ; X64-LABEL: test_lround_i32_f32:
 ; X64:       # %bb.0:
-; X64-NEXT:    jmp lroundf@PLT # TAILCALL
+; X64-NEXT:    pushq %rax
+; X64-NEXT:    callq lroundf@PLT
+; X64-NEXT:    popq %rcx
+; X64-NEXT:    retq
 ;
 ; GISEL-X86-LABEL: test_lround_i32_f32:
 ; GISEL-X86:       # %bb.0:
@@ -104,7 +107,10 @@ define i32 @test_lround_i32_f64(double %x) nounwind {
 ;
 ; X64-LABEL: test_lround_i32_f64:
 ; X64:       # %bb.0:
-; X64-NEXT:    jmp lround@PLT # TAILCALL
+; X64-NEXT:    pushq %rax
+; X64-NEXT:    callq lround@PLT
+; X64-NEXT:    popq %rcx
+; X64-NEXT:    retq
 ;
 ; GISEL-X86-LABEL: test_lround_i32_f64:
 ; GISEL-X86:       # %bb.0:
@@ -135,7 +141,12 @@ define i32 @test_lround_i32_f80(x86_fp80 %x) nounwind {
 ;
 ; X64-LABEL: test_lround_i32_f80:
 ; X64:       # %bb.0:
-; X64-NEXT:    jmp lroundl@PLT # TAILCALL
+; X64-NEXT:    subq $24, %rsp
+; X64-NEXT:    fldt {{[0-9]+}}(%rsp)
+; X64-NEXT:    fstpt (%rsp)
+; X64-NEXT:    callq lroundl@PLT
+; X64-NEXT:    addq $24, %rsp
+; X64-NEXT:    retq
 ;
 ; GISEL-X86-LABEL: test_lround_i32_f80:
 ; GISEL-X86:       # %bb.0:

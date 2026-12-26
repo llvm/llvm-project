@@ -599,8 +599,8 @@ define i32 @test_fptosi_i32(ptr %p) #0 {
 ; CHECK-NOVFP-NEXT:    push {r11, lr}
 ; CHECK-NOVFP-NEXT:    ldrh r0, [r0]
 ; CHECK-NOVFP-NEXT:    bl __aeabi_h2f
-; CHECK-NOVFP-NEXT:    bl __aeabi_f2iz
-; CHECK-NOVFP-NEXT:    pop {r11, pc}
+; CHECK-NOVFP-NEXT:    pop {r11, lr}
+; CHECK-NOVFP-NEXT:    b __aeabi_f2iz
   %a = load half, ptr %p, align 2
   %r = fptosi half %a to i32
   ret i32 %r
@@ -632,8 +632,8 @@ define i64 @test_fptosi_i64(ptr %p) #0 {
 ; CHECK-NOVFP-NEXT:    push {r11, lr}
 ; CHECK-NOVFP-NEXT:    ldrh r0, [r0]
 ; CHECK-NOVFP-NEXT:    bl __aeabi_h2f
-; CHECK-NOVFP-NEXT:    bl __aeabi_f2lz
-; CHECK-NOVFP-NEXT:    pop {r11, pc}
+; CHECK-NOVFP-NEXT:    pop {r11, lr}
+; CHECK-NOVFP-NEXT:    b __aeabi_f2lz
   %a = load half, ptr %p, align 2
   %r = fptosi half %a to i64
   ret i64 %r
@@ -663,8 +663,8 @@ define i32 @test_fptoui_i32(ptr %p) #0 {
 ; CHECK-NOVFP-NEXT:    push {r11, lr}
 ; CHECK-NOVFP-NEXT:    ldrh r0, [r0]
 ; CHECK-NOVFP-NEXT:    bl __aeabi_h2f
-; CHECK-NOVFP-NEXT:    bl __aeabi_f2uiz
-; CHECK-NOVFP-NEXT:    pop {r11, pc}
+; CHECK-NOVFP-NEXT:    pop {r11, lr}
+; CHECK-NOVFP-NEXT:    b __aeabi_f2uiz
   %a = load half, ptr %p, align 2
   %r = fptoui half %a to i32
   ret i32 %r
@@ -696,8 +696,8 @@ define i64 @test_fptoui_i64(ptr %p) #0 {
 ; CHECK-NOVFP-NEXT:    push {r11, lr}
 ; CHECK-NOVFP-NEXT:    ldrh r0, [r0]
 ; CHECK-NOVFP-NEXT:    bl __aeabi_h2f
-; CHECK-NOVFP-NEXT:    bl __aeabi_f2ulz
-; CHECK-NOVFP-NEXT:    pop {r11, pc}
+; CHECK-NOVFP-NEXT:    pop {r11, lr}
+; CHECK-NOVFP-NEXT:    b __aeabi_f2ulz
   %a = load half, ptr %p, align 2
   %r = fptoui half %a to i64
   ret i64 %r
@@ -885,11 +885,8 @@ define float @test_fpextend_float(ptr %p) {
 ; CHECK-LIBCALL-VFP-NEXT:    pop {r11, pc}
 ;
 ; CHECK-NOVFP-LABEL: test_fpextend_float:
-; CHECK-NOVFP:         .save {r11, lr}
-; CHECK-NOVFP-NEXT:    push {r11, lr}
-; CHECK-NOVFP-NEXT:    ldrh r0, [r0]
-; CHECK-NOVFP-NEXT:    bl __aeabi_h2f
-; CHECK-NOVFP-NEXT:    pop {r11, pc}
+; CHECK-NOVFP:         ldrh r0, [r0]
+; CHECK-NOVFP-NEXT:    b __aeabi_h2f
   %a = load half, ptr %p, align 2
   %r = fpext half %a to float
   ret float %r
@@ -917,8 +914,8 @@ define double @test_fpextend_double(ptr %p) {
 ; CHECK-NOVFP-NEXT:    push {r11, lr}
 ; CHECK-NOVFP-NEXT:    ldrh r0, [r0]
 ; CHECK-NOVFP-NEXT:    bl __aeabi_h2f
-; CHECK-NOVFP-NEXT:    bl __aeabi_f2d
-; CHECK-NOVFP-NEXT:    pop {r11, pc}
+; CHECK-NOVFP-NEXT:    pop {r11, lr}
+; CHECK-NOVFP-NEXT:    b __aeabi_f2d
   %a = load half, ptr %p, align 2
   %r = fpext half %a to double
   ret double %r

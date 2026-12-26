@@ -310,10 +310,7 @@ define i64 @test_lrint_i64_f32_strict(float %x) nounwind {
 ;
 ; CHECK-LABEL: test_lrint_i64_f32_strict:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pushq %rax
-; CHECK-NEXT:    callq lrintf@PLT
-; CHECK-NEXT:    popq %rcx
-; CHECK-NEXT:    retq
+; CHECK-NEXT:    jmp lrintf@PLT # TAILCALL
   %conv = tail call i64 @llvm.experimental.constrained.lrint.i64.f32(float %x, metadata!"round.dynamic", metadata!"fpexcept.strict")
   ret i64 %conv
 }
@@ -347,10 +344,7 @@ define i64 @test_lrint_i64_f64_strict(double %x) nounwind {
 ;
 ; CHECK-LABEL: test_lrint_i64_f64_strict:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pushq %rax
-; CHECK-NEXT:    callq lrint@PLT
-; CHECK-NEXT:    popq %rcx
-; CHECK-NEXT:    retq
+; CHECK-NEXT:    jmp lrint@PLT # TAILCALL
   %conv = tail call i64 @llvm.experimental.constrained.lrint.i64.f64(double %x, metadata!"round.dynamic", metadata!"fpexcept.strict")
   ret i64 %conv
 }
@@ -377,12 +371,7 @@ define i64 @test_lrint_i64_f80_strict(x86_fp80 %x) nounwind {
 ;
 ; CHECK-LABEL: test_lrint_i64_f80_strict:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    subq $24, %rsp
-; CHECK-NEXT:    fldt {{[0-9]+}}(%rsp)
-; CHECK-NEXT:    fstpt (%rsp)
-; CHECK-NEXT:    callq lrintl@PLT
-; CHECK-NEXT:    addq $24, %rsp
-; CHECK-NEXT:    retq
+; CHECK-NEXT:    jmp lrintl@PLT # TAILCALL
   %conv = tail call i64 @llvm.experimental.constrained.lrint.i64.f80(x86_fp80 %x, metadata!"round.dynamic", metadata!"fpexcept.strict")
   ret i64 %conv
 }

@@ -2293,9 +2293,20 @@ void SelectionDAGLegalize::ExpandFPLibCall(SDNode* Node,
     SmallVector<SDValue, 4> Ops(drop_begin(Node->ops()));
     TargetLowering::MakeLibCallOptions CallOptions;
     CallOptions.IsPostTypeLegalization = true;
-    // FIXME: This doesn't support tail calls.
+    SDValue Chain = Node->getOperand(0);
+    CallOptions.IsTailCall =
+        !DAG.hasSwiftErrorArg() &&
+        RetVT.getTypeForEVT(*DAG.getContext()) ==
+            DAG.getMachineFunction().getFunction().getReturnType() &&
+        TLI.isInTailCallPosition(DAG, Node, Chain);
     std::pair<SDValue, SDValue> Tmp = TLI.makeLibCall(
-        DAG, LCImpl, RetVT, Ops, CallOptions, SDLoc(Node), Node->getOperand(0));
+        DAG, LCImpl, RetVT, Ops, CallOptions, SDLoc(Node), Chain);
+    if (CallOptions.IsTailCall && !Tmp.second) {
+      // LowerCallTo installed the tail call as the new root.
+      Results.push_back(DAG.getPOISON(RetVT));
+      Results.push_back(Chain);
+      return;
+    }
     Results.push_back(Tmp.first);
     Results.push_back(Tmp.second);
   } else {

@@ -187,23 +187,13 @@ define float @bfloat_to_float(bfloat %a) nounwind {
 define double @bfloat_to_double(bfloat %a) nounwind {
 ; RV32I-ILP32-LABEL: bfloat_to_double:
 ; RV32I-ILP32:       # %bb.0:
-; RV32I-ILP32-NEXT:    addi sp, sp, -16
-; RV32I-ILP32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32I-ILP32-NEXT:    slli a0, a0, 16
-; RV32I-ILP32-NEXT:    call __extendsfdf2
-; RV32I-ILP32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-ILP32-NEXT:    addi sp, sp, 16
-; RV32I-ILP32-NEXT:    ret
+; RV32I-ILP32-NEXT:    tail __extendsfdf2
 ;
 ; RV64I-LP64-LABEL: bfloat_to_double:
 ; RV64I-LP64:       # %bb.0:
-; RV64I-LP64-NEXT:    addi sp, sp, -16
-; RV64I-LP64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; RV64I-LP64-NEXT:    slliw a0, a0, 16
-; RV64I-LP64-NEXT:    call __extendsfdf2
-; RV64I-LP64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-LP64-NEXT:    addi sp, sp, 16
-; RV64I-LP64-NEXT:    ret
+; RV64I-LP64-NEXT:    tail __extendsfdf2
 ;
 ; RV32ID-ILP32-LABEL: bfloat_to_double:
 ; RV32ID-ILP32:       # %bb.0:

@@ -14,10 +14,7 @@
 define float @recip_f32(float %n, float %d) #0 {
 ; CHECK-LABEL: recip_f32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pushq %rax
-; CHECK-NEXT:    callq __divsf3@PLT
-; CHECK-NEXT:    popq %rcx
-; CHECK-NEXT:    retq
+; CHECK-NEXT:    jmp __divsf3@PLT # TAILCALL
   %q = fdiv arcp ninf float %n, %d
   ret float %q
 }
@@ -266,9 +263,8 @@ define float @rsqrt_f32(float %x) #1 {
 ; CHECK-NEXT:    callq sqrtf@PLT
 ; CHECK-NEXT:    movl $1065353216, %edi # imm = 0x3F800000
 ; CHECK-NEXT:    movl %eax, %esi
-; CHECK-NEXT:    callq __divsf3@PLT
-; CHECK-NEXT:    popq %rcx
-; CHECK-NEXT:    retq
+; CHECK-NEXT:    popq %rax
+; CHECK-NEXT:    jmp __divsf3@PLT # TAILCALL
   %sqrt = call afn ninf float @llvm.sqrt.f32(float %x)
   %q = fdiv arcp ninf float 1.0, %sqrt
   ret float %q

@@ -43,6 +43,27 @@ void DAGTypeLegalizer::PromoteIntegerResult(SDNode *N, unsigned ResNo) {
   LLVM_DEBUG(dbgs() << "Promote integer result: "; N->dump(&DAG));
   SDValue Res = SDValue();
 
+  // Preserve an exact-width soft-float conversion in tail position before
+  // custom lowering emits a normal call or promotion widens the result.
+  unsigned Opc = N->getOpcode();
+  bool IsSigned = Opc == ISD::FP_TO_SINT || Opc == ISD::STRICT_FP_TO_SINT;
+  if ((IsSigned || Opc == ISD::FP_TO_UINT || Opc == ISD::STRICT_FP_TO_UINT) &&
+      N->getValueType(0) == MVT::i32) {
+    EVT SrcVT = N->getOperand(N->isStrictFPOpcode() ? 1 : 0).getValueType();
+    SDValue Chain;
+    if (getTypeAction(SrcVT) == TargetLowering::TypeSoftenFloat &&
+        canTailCallSoftFloatLibCall(N, Chain)) {
+      RTLIB::Libcall LC = IsSigned ? RTLIB::getFPTOSINT(SrcVT, MVT::i32)
+                                   : RTLIB::getFPTOUINT(SrcVT, MVT::i32);
+      if (LC != RTLIB::UNKNOWN_LIBCALL &&
+          DAG.getLibcalls().getLibcallImpl(LC) != RTLIB::Unsupported) {
+        if (SDValue V = SoftenFloatOp_FP_TO_XINT(N))
+          ReplaceValueWith(SDValue(N, 0), V);
+        return;
+      }
+    }
+  }
+
   // See if the target wants to custom expand this node.
   if (CustomLowerNode(N, N->getValueType(ResNo), true)) {
     LLVM_DEBUG(dbgs() << "Node has been custom expanded, done\n");
@@ -4518,8 +4539,8 @@ void DAGTypeLegalizer::ExpandIntRes_FP_TO_XINT(SDNode *N, SDValue &Lo,
     CallOptions.setTypeListBeforeSoften(OpVT, VT);
   else
     CallOptions.setIsSigned(true); // FIXME: Is this needed?
-  std::pair<SDValue, SDValue> Tmp = TLI.makeLibCall(DAG, LC, VT, Op,
-                                                    CallOptions, dl, Chain);
+  std::pair<SDValue, SDValue> Tmp = makeSoftFloatLibCall(
+      N, DAG.getLibcalls().getLibcallImpl(LC), VT, Op, CallOptions, Chain);
   SplitInteger(Tmp.first, Lo, Hi);
 
   if (IsStrict)
@@ -4583,7 +4604,7 @@ void DAGTypeLegalizer::ExpandIntRes_XROUND_XRINT(SDNode *N, SDValue &Lo,
   TargetLowering::MakeLibCallOptions CallOptions;
   CallOptions.setIsSigned(true);
   std::pair<SDValue, SDValue> Tmp =
-      TLI.makeLibCall(DAG, LCImpl, RetVT, Op, CallOptions, dl, Chain);
+      makeSoftFloatLibCall(N, LCImpl, RetVT, Op, CallOptions, Chain);
   SplitInteger(Tmp.first, Lo, Hi);
 
   if (N->isStrictFPOpcode())

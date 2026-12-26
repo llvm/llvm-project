@@ -218,7 +218,8 @@ declare double     @llvm.fmuladd.f64(double %a, double %b, double %c)
 define double @fmuladd_d(double %a, double %b, double %c) {
 ; CHECK-LABEL: fmuladd_d:
 ; SOFT: bl __aeabi_dmul
-; SOFT: bl __aeabi_dadd
+; NONE: b __aeabi_dadd
+; SP: bl __aeabi_dadd
 ; VFP4: vmul.f64
 ; VFP4: vadd.f64
 ; FP-ARMv8: vfma.f64

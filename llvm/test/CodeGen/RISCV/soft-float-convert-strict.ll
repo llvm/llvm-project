@@ -12,10 +12,9 @@ define i32 @fcvt_w_h(half %a) nounwind strictfp {
 ; RV32I-NEXT:    slli a0, a0, 16
 ; RV32I-NEXT:    srli a0, a0, 16
 ; RV32I-NEXT:    call __extendhfsf2
-; RV32I-NEXT:    call __fixsfsi
 ; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail __fixsfsi
 ;
 ; RV64I-LABEL: fcvt_w_h:
 ; RV64I:       # %bb.0:
@@ -40,10 +39,9 @@ define i32 @fcvt_wu_h(half %a) nounwind strictfp {
 ; RV32I-NEXT:    slli a0, a0, 16
 ; RV32I-NEXT:    srli a0, a0, 16
 ; RV32I-NEXT:    call __extendhfsf2
-; RV32I-NEXT:    call __fixunssfsi
 ; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail __fixunssfsi
 ;
 ; RV64I-LABEL: fcvt_wu_h:
 ; RV64I:       # %bb.0:
@@ -63,13 +61,8 @@ define i32 @fcvt_wu_h(half %a) nounwind strictfp {
 define i32 @fcvt_w_bf16(bfloat %a) nounwind strictfp {
 ; RV32I-LABEL: fcvt_w_bf16:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    slli a0, a0, 16
-; RV32I-NEXT:    call __fixsfsi
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail __fixsfsi
 ;
 ; RV64I-LABEL: fcvt_w_bf16:
 ; RV64I:       # %bb.0:

@@ -995,39 +995,33 @@ X86TargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
 }
 
 bool X86TargetLowering::isUsedByReturnOnly(SDNode *N, SDValue &Chain) const {
-  if (N->getNumValues() != 1 || !N->hasNUsesOfValue(1, 0))
-    return false;
-
-  SDValue TCChain = Chain;
-  SDNode *Copy = *N->user_begin();
-  if (Copy->getOpcode() == ISD::CopyToReg) {
-    // If the copy has a glue operand, we conservatively assume it isn't safe to
-    // perform a tail call.
-    if (Copy->getOperand(Copy->getNumOperands()-1).getValueType() == MVT::Glue)
-      return false;
-    TCChain = Copy->getOperand(0);
-  } else if (Copy->getOpcode() != ISD::FP_EXTEND)
-    return false;
-
-  bool HasRet = false;
-  for (const SDNode *U : Copy->users()) {
-    if (U->getOpcode() != X86ISD::RET_GLUE)
-      return false;
-    // If we are returning more than one value, we can definitely
-    // not make a tail call see PR19530
-    if (U->getNumOperands() > 4)
-      return false;
-    if (U->getNumOperands() == 4 &&
-        U->getOperand(U->getNumOperands() - 1).getValueType() != MVT::Glue)
-      return false;
-    HasRet = true;
+  ReturnOnlyInfo Info;
+  Info.RetOpcode = X86ISD::RET_GLUE;
+  Info.LongVT = Subtarget.isTarget64BitLP64() && !Subtarget.isTargetWin64()
+                    ? MVT::i64
+                    : MVT::i32;
+  Info.AllowFPExtend = true;
+  Info.AllowBitcast = Subtarget.useSoftFloat();
+  if (!Subtarget.is64Bit()) {
+    Info.FirstReg = X86::EAX;
+    Info.SecondReg = X86::EDX;
   }
 
-  if (!HasRet)
-    return false;
-
-  Chain = TCChain;
-  return true;
+  // RET_GLUE takes the chain, bytes to pop, and either an x87 value or
+  // the result registers and glue. Reject additional results (PR19530).
+  return isUsedByReturnOnlyImpl(N, Chain, Info, [&Info](SDNode *Ret) {
+    unsigned NumOps = Ret->getNumOperands();
+    if (NumOps == 3)
+      return true;
+    if (Ret->getOperand(NumOps - 1).getValueType() != MVT::Glue)
+      return false;
+    if (NumOps != 5)
+      return NumOps == 4;
+    auto *Lo = dyn_cast<RegisterSDNode>(Ret->getOperand(2));
+    auto *Hi = dyn_cast<RegisterSDNode>(Ret->getOperand(3));
+    return Lo && Hi && Lo->getReg() == Info.FirstReg &&
+           Hi->getReg() == Info.SecondReg;
+  });
 }
 
 EVT X86TargetLowering::getTypeForExtReturn(LLVMContext &Context, EVT VT,

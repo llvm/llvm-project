@@ -19,10 +19,9 @@ define ITy @test_lrint_ixx_f16(half %x) nounwind {
 ; LA32-I32-NEXT:    ori $a1, $a1, 4095
 ; LA32-I32-NEXT:    and $a0, $a0, $a1
 ; LA32-I32-NEXT:    bl __extendhfsf2
-; LA32-I32-NEXT:    bl lrintf
 ; LA32-I32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32-I32-NEXT:    addi.w $sp, $sp, 16
-; LA32-I32-NEXT:    ret
+; LA32-I32-NEXT:    b lrintf
 ;
 ; LA32-I64-LABEL: test_lrint_ixx_f16:
 ; LA32-I64:       # %bb.0:
@@ -124,10 +123,9 @@ define ITy @test_llrint_ixx_f16(half %x) nounwind {
 ; LA32-I64-NEXT:    addi.w $sp, $sp, -16
 ; LA32-I64-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32-I64-NEXT:    bl __extendhfsf2
-; LA32-I64-NEXT:    bl llrintf
 ; LA32-I64-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32-I64-NEXT:    addi.w $sp, $sp, 16
-; LA32-I64-NEXT:    ret
+; LA32-I64-NEXT:    b llrintf
 ;
 ; LA32D-I32-LABEL: test_llrint_ixx_f16:
 ; LA32D-I32:       # %bb.0:
@@ -145,10 +143,9 @@ define ITy @test_llrint_ixx_f16(half %x) nounwind {
 ; LA32D-I64-NEXT:    addi.w $sp, $sp, -16
 ; LA32D-I64-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32D-I64-NEXT:    bl __extendhfsf2
-; LA32D-I64-NEXT:    bl llrintf
 ; LA32D-I64-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32D-I64-NEXT:    addi.w $sp, $sp, 16
-; LA32D-I64-NEXT:    ret
+; LA32D-I64-NEXT:    b llrintf
 ;
 ; LA64F-I32-LABEL: test_llrint_ixx_f16:
 ; LA64F-I32:       # %bb.0:
@@ -203,12 +200,7 @@ define ITy @test_llrint_ixx_f16(half %x) nounwind {
 define ITy @test_lrint_ixx_f32(float %x) nounwind {
 ; LA32-I32-LABEL: test_lrint_ixx_f32:
 ; LA32-I32:       # %bb.0:
-; LA32-I32-NEXT:    addi.w $sp, $sp, -16
-; LA32-I32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32-I32-NEXT:    bl lrintf
-; LA32-I32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32-I32-NEXT:    addi.w $sp, $sp, 16
-; LA32-I32-NEXT:    ret
+; LA32-I32-NEXT:    b lrintf
 ;
 ; LA32-I64-LABEL: test_lrint_ixx_f32:
 ; LA32-I64:       # %bb.0:
@@ -272,12 +264,7 @@ define ITy @test_llrint_ixx_f32(float %x) nounwind {
 ;
 ; LA32-I64-LABEL: test_llrint_ixx_f32:
 ; LA32-I64:       # %bb.0:
-; LA32-I64-NEXT:    addi.w $sp, $sp, -16
-; LA32-I64-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32-I64-NEXT:    bl llrintf
-; LA32-I64-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32-I64-NEXT:    addi.w $sp, $sp, 16
-; LA32-I64-NEXT:    ret
+; LA32-I64-NEXT:    b llrintf
 ;
 ; LA32D-I32-LABEL: test_llrint_ixx_f32:
 ; LA32D-I32:       # %bb.0:
@@ -287,12 +274,7 @@ define ITy @test_llrint_ixx_f32(float %x) nounwind {
 ;
 ; LA32D-I64-LABEL: test_llrint_ixx_f32:
 ; LA32D-I64:       # %bb.0:
-; LA32D-I64-NEXT:    addi.w $sp, $sp, -16
-; LA32D-I64-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32D-I64-NEXT:    bl llrintf
-; LA32D-I64-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32D-I64-NEXT:    addi.w $sp, $sp, 16
-; LA32D-I64-NEXT:    ret
+; LA32D-I64-NEXT:    b llrintf
 ;
 ; LA64F-I32-LABEL: test_llrint_ixx_f32:
 ; LA64F-I32:       # %bb.0:
@@ -323,12 +305,7 @@ define ITy @test_llrint_ixx_f32(float %x) nounwind {
 define ITy @test_lrint_ixx_f64(double %x) nounwind {
 ; LA32-I32-LABEL: test_lrint_ixx_f64:
 ; LA32-I32:       # %bb.0:
-; LA32-I32-NEXT:    addi.w $sp, $sp, -16
-; LA32-I32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32-I32-NEXT:    bl lrint
-; LA32-I32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32-I32-NEXT:    addi.w $sp, $sp, 16
-; LA32-I32-NEXT:    ret
+; LA32-I32-NEXT:    b lrint
 ;
 ; LA32-I64-LABEL: test_lrint_ixx_f64:
 ; LA32-I64:       # %bb.0:
@@ -366,13 +343,8 @@ define ITy @test_lrint_ixx_f64(double %x) nounwind {
 ;
 ; LA64F-I64-LABEL: test_lrint_ixx_f64:
 ; LA64F-I64:       # %bb.0:
-; LA64F-I64-NEXT:    addi.d $sp, $sp, -16
-; LA64F-I64-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64F-I64-NEXT:    pcaddu18i $ra, %call36(lrint)
-; LA64F-I64-NEXT:    jirl $ra, $ra, 0
-; LA64F-I64-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64F-I64-NEXT:    addi.d $sp, $sp, 16
-; LA64F-I64-NEXT:    ret
+; LA64F-I64-NEXT:    pcaddu18i $t8, %call36(lrint)
+; LA64F-I64-NEXT:    jr $t8
 ;
 ; LA64-I32-LABEL: test_lrint_ixx_f64:
 ; LA64-I32:       # %bb.0:
@@ -401,12 +373,7 @@ define ITy @test_llrint_ixx_f64(double %x) nounwind {
 ;
 ; LA32-I64-LABEL: test_llrint_ixx_f64:
 ; LA32-I64:       # %bb.0:
-; LA32-I64-NEXT:    addi.w $sp, $sp, -16
-; LA32-I64-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32-I64-NEXT:    bl llrint
-; LA32-I64-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32-I64-NEXT:    addi.w $sp, $sp, 16
-; LA32-I64-NEXT:    ret
+; LA32-I64-NEXT:    b llrint
 ;
 ; LA32D-I32-LABEL: test_llrint_ixx_f64:
 ; LA32D-I32:       # %bb.0:
@@ -416,12 +383,7 @@ define ITy @test_llrint_ixx_f64(double %x) nounwind {
 ;
 ; LA32D-I64-LABEL: test_llrint_ixx_f64:
 ; LA32D-I64:       # %bb.0:
-; LA32D-I64-NEXT:    addi.w $sp, $sp, -16
-; LA32D-I64-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32D-I64-NEXT:    bl llrint
-; LA32D-I64-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32D-I64-NEXT:    addi.w $sp, $sp, 16
-; LA32D-I64-NEXT:    ret
+; LA32D-I64-NEXT:    b llrint
 ;
 ; LA64F-I32-LABEL: test_llrint_ixx_f64:
 ; LA64F-I32:       # %bb.0:
@@ -435,13 +397,8 @@ define ITy @test_llrint_ixx_f64(double %x) nounwind {
 ;
 ; LA64F-I64-LABEL: test_llrint_ixx_f64:
 ; LA64F-I64:       # %bb.0:
-; LA64F-I64-NEXT:    addi.d $sp, $sp, -16
-; LA64F-I64-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64F-I64-NEXT:    pcaddu18i $ra, %call36(llrint)
-; LA64F-I64-NEXT:    jirl $ra, $ra, 0
-; LA64F-I64-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64F-I64-NEXT:    addi.d $sp, $sp, 16
-; LA64F-I64-NEXT:    ret
+; LA64F-I64-NEXT:    pcaddu18i $t8, %call36(llrint)
+; LA64F-I64-NEXT:    jr $t8
 ;
 ; LA64-I32-LABEL: test_llrint_ixx_f64:
 ; LA64-I32:       # %bb.0:

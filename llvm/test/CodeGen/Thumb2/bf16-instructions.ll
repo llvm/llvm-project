@@ -291,12 +291,9 @@ define float @test_loadext32(ptr %a) {
 define double @test_loadext64(ptr %a) {
 ; CHECK-NOFP-LABEL: test_loadext64:
 ; CHECK-NOFP:       @ %bb.0:
-; CHECK-NOFP-NEXT:    .save {r7, lr}
-; CHECK-NOFP-NEXT:    push {r7, lr}
 ; CHECK-NOFP-NEXT:    ldrh r0, [r0]
 ; CHECK-NOFP-NEXT:    lsls r0, r0, #16
-; CHECK-NOFP-NEXT:    bl __aeabi_f2d
-; CHECK-NOFP-NEXT:    pop {r7, pc}
+; CHECK-NOFP-NEXT:    b __aeabi_f2d
 ;
 ; CHECK-FPNO64-LABEL: test_loadext64:
 ; CHECK-FPNO64:       @ %bb.0:
@@ -1077,11 +1074,8 @@ declare i1 @test_dummy(ptr %p1) #0
 define i32 @test_fptosi_i32(bfloat %a) {
 ; CHECK-NOFP-LABEL: test_fptosi_i32:
 ; CHECK-NOFP:       @ %bb.0:
-; CHECK-NOFP-NEXT:    .save {r7, lr}
-; CHECK-NOFP-NEXT:    push {r7, lr}
 ; CHECK-NOFP-NEXT:    lsls r0, r0, #16
-; CHECK-NOFP-NEXT:    bl __aeabi_f2iz
-; CHECK-NOFP-NEXT:    pop {r7, pc}
+; CHECK-NOFP-NEXT:    b __aeabi_f2iz
 ;
 ; CHECK-FP-LABEL: test_fptosi_i32:
 ; CHECK-FP:       @ %bb.0:
@@ -1098,20 +1092,14 @@ define i32 @test_fptosi_i32(bfloat %a) {
 define i64 @test_fptosi_i64(bfloat %a) {
 ; CHECK-NOFP-LABEL: test_fptosi_i64:
 ; CHECK-NOFP:       @ %bb.0:
-; CHECK-NOFP-NEXT:    .save {r7, lr}
-; CHECK-NOFP-NEXT:    push {r7, lr}
 ; CHECK-NOFP-NEXT:    lsls r0, r0, #16
-; CHECK-NOFP-NEXT:    bl __aeabi_f2lz
-; CHECK-NOFP-NEXT:    pop {r7, pc}
+; CHECK-NOFP-NEXT:    b __aeabi_f2lz
 ;
 ; CHECK-FP-LABEL: test_fptosi_i64:
 ; CHECK-FP:       @ %bb.0:
-; CHECK-FP-NEXT:    .save {r7, lr}
-; CHECK-FP-NEXT:    push {r7, lr}
 ; CHECK-FP-NEXT:    vmov r0, s0
 ; CHECK-FP-NEXT:    lsls r0, r0, #16
-; CHECK-FP-NEXT:    bl __aeabi_f2lz
-; CHECK-FP-NEXT:    pop {r7, pc}
+; CHECK-FP-NEXT:    b __aeabi_f2lz
   %r = fptosi bfloat %a to i64
   ret i64 %r
 }
@@ -1119,11 +1107,8 @@ define i64 @test_fptosi_i64(bfloat %a) {
 define i32 @test_fptoui_i32(bfloat %a) {
 ; CHECK-NOFP-LABEL: test_fptoui_i32:
 ; CHECK-NOFP:       @ %bb.0:
-; CHECK-NOFP-NEXT:    .save {r7, lr}
-; CHECK-NOFP-NEXT:    push {r7, lr}
 ; CHECK-NOFP-NEXT:    lsls r0, r0, #16
-; CHECK-NOFP-NEXT:    bl __aeabi_f2uiz
-; CHECK-NOFP-NEXT:    pop {r7, pc}
+; CHECK-NOFP-NEXT:    b __aeabi_f2uiz
 ;
 ; CHECK-FP-LABEL: test_fptoui_i32:
 ; CHECK-FP:       @ %bb.0:
@@ -1140,20 +1125,14 @@ define i32 @test_fptoui_i32(bfloat %a) {
 define i64 @test_fptoui_i64(bfloat %a) {
 ; CHECK-NOFP-LABEL: test_fptoui_i64:
 ; CHECK-NOFP:       @ %bb.0:
-; CHECK-NOFP-NEXT:    .save {r7, lr}
-; CHECK-NOFP-NEXT:    push {r7, lr}
 ; CHECK-NOFP-NEXT:    lsls r0, r0, #16
-; CHECK-NOFP-NEXT:    bl __aeabi_f2ulz
-; CHECK-NOFP-NEXT:    pop {r7, pc}
+; CHECK-NOFP-NEXT:    b __aeabi_f2ulz
 ;
 ; CHECK-FP-LABEL: test_fptoui_i64:
 ; CHECK-FP:       @ %bb.0:
-; CHECK-FP-NEXT:    .save {r7, lr}
-; CHECK-FP-NEXT:    push {r7, lr}
 ; CHECK-FP-NEXT:    vmov r0, s0
 ; CHECK-FP-NEXT:    lsls r0, r0, #16
-; CHECK-FP-NEXT:    bl __aeabi_f2ulz
-; CHECK-FP-NEXT:    pop {r7, pc}
+; CHECK-FP-NEXT:    b __aeabi_f2ulz
   %r = fptoui bfloat %a to i64
   ret i64 %r
 }
@@ -1388,11 +1367,8 @@ define float @test_fpext_float(bfloat %a) {
 define double @test_fpext_double(bfloat %a) {
 ; CHECK-NOFP-LABEL: test_fpext_double:
 ; CHECK-NOFP:       @ %bb.0:
-; CHECK-NOFP-NEXT:    .save {r7, lr}
-; CHECK-NOFP-NEXT:    push {r7, lr}
 ; CHECK-NOFP-NEXT:    lsls r0, r0, #16
-; CHECK-NOFP-NEXT:    bl __aeabi_f2d
-; CHECK-NOFP-NEXT:    pop {r7, pc}
+; CHECK-NOFP-NEXT:    b __aeabi_f2d
 ;
 ; CHECK-FPNO64-LABEL: test_fpext_double:
 ; CHECK-FPNO64:       @ %bb.0:

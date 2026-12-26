@@ -96,13 +96,8 @@ define i64 @fcvt_l_bf16(bfloat %a) nounwind {
 ;
 ; RV32-LABEL: fcvt_l_bf16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi sp, sp, -16
-; RV32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    nds.fcvt.s.bf16 fa0, fa0
-; RV32-NEXT:    call __fixsfdi
-; RV32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32-NEXT:    addi sp, sp, 16
-; RV32-NEXT:    ret
+; RV32-NEXT:    tail __fixsfdi
 ;
 ; RV64-LABEL: fcvt_l_bf16:
 ; RV64:       # %bb.0:
@@ -117,13 +112,8 @@ define i64 @fcvt_lu_bf16(bfloat %a) nounwind {
 ;
 ; RV32-LABEL: fcvt_lu_bf16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi sp, sp, -16
-; RV32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    nds.fcvt.s.bf16 fa0, fa0
-; RV32-NEXT:    call __fixunssfdi
-; RV32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32-NEXT:    addi sp, sp, 16
-; RV32-NEXT:    ret
+; RV32-NEXT:    tail __fixunssfdi
 ;
 ; RV64-LABEL: fcvt_lu_bf16:
 ; RV64:       # %bb.0:

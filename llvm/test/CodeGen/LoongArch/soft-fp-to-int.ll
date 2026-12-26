@@ -23,13 +23,8 @@ define i32 @fptosi_i32_fp128(fp128 %X) nounwind {
 ;
 ; LA64-LABEL: fptosi_i32_fp128:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $sp, $sp, -16
-; LA64-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64-NEXT:    pcaddu18i $ra, %call36(__fixtfsi)
-; LA64-NEXT:    jirl $ra, $ra, 0
-; LA64-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64-NEXT:    addi.d $sp, $sp, 16
-; LA64-NEXT:    ret
+; LA64-NEXT:    pcaddu18i $t8, %call36(__fixtfsi)
+; LA64-NEXT:    jr $t8
   %tmp = fptosi fp128 %X to i32
   ret i32 %tmp
 }
@@ -37,22 +32,12 @@ define i32 @fptosi_i32_fp128(fp128 %X) nounwind {
 define i32 @fptosi_i32_double(double %X) nounwind {
 ; LA32-LABEL: fptosi_i32_double:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -16
-; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32-NEXT:    bl __fixdfsi
-; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixdfsi
 ;
 ; LA64-LABEL: fptosi_i32_double:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $sp, $sp, -16
-; LA64-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64-NEXT:    pcaddu18i $ra, %call36(__fixdfsi)
-; LA64-NEXT:    jirl $ra, $ra, 0
-; LA64-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64-NEXT:    addi.d $sp, $sp, 16
-; LA64-NEXT:    ret
+; LA64-NEXT:    pcaddu18i $t8, %call36(__fixdfsi)
+; LA64-NEXT:    jr $t8
   %tmp = fptosi double %X to i32
   ret i32 %tmp
 }
@@ -60,22 +45,12 @@ define i32 @fptosi_i32_double(double %X) nounwind {
 define i32 @fptosi_i32_float(float %X) nounwind {
 ; LA32-LABEL: fptosi_i32_float:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -16
-; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32-NEXT:    bl __fixsfsi
-; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixsfsi
 ;
 ; LA64-LABEL: fptosi_i32_float:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $sp, $sp, -16
-; LA64-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64-NEXT:    pcaddu18i $ra, %call36(__fixsfsi)
-; LA64-NEXT:    jirl $ra, $ra, 0
-; LA64-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64-NEXT:    addi.d $sp, $sp, 16
-; LA64-NEXT:    ret
+; LA64-NEXT:    pcaddu18i $t8, %call36(__fixsfsi)
+; LA64-NEXT:    jr $t8
   %tmp = fptosi float %X to i32
   ret i32 %tmp
 }
@@ -101,13 +76,8 @@ define i64 @fptosi_i64_fp128(fp128 %X) nounwind {
 ;
 ; LA64-LABEL: fptosi_i64_fp128:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $sp, $sp, -16
-; LA64-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64-NEXT:    pcaddu18i $ra, %call36(__fixtfdi)
-; LA64-NEXT:    jirl $ra, $ra, 0
-; LA64-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64-NEXT:    addi.d $sp, $sp, 16
-; LA64-NEXT:    ret
+; LA64-NEXT:    pcaddu18i $t8, %call36(__fixtfdi)
+; LA64-NEXT:    jr $t8
   %tmp = fptosi fp128 %X to i64
   ret i64 %tmp
 }
@@ -115,22 +85,12 @@ define i64 @fptosi_i64_fp128(fp128 %X) nounwind {
 define i64 @fptosi_i64_double(double %X) nounwind {
 ; LA32-LABEL: fptosi_i64_double:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -16
-; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32-NEXT:    bl __fixdfdi
-; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixdfdi
 ;
 ; LA64-LABEL: fptosi_i64_double:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $sp, $sp, -16
-; LA64-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64-NEXT:    pcaddu18i $ra, %call36(__fixdfdi)
-; LA64-NEXT:    jirl $ra, $ra, 0
-; LA64-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64-NEXT:    addi.d $sp, $sp, 16
-; LA64-NEXT:    ret
+; LA64-NEXT:    pcaddu18i $t8, %call36(__fixdfdi)
+; LA64-NEXT:    jr $t8
   %tmp = fptosi double %X to i64
   ret i64 %tmp
 }
@@ -138,22 +98,12 @@ define i64 @fptosi_i64_double(double %X) nounwind {
 define i64 @fptosi_i64_float(float %X) nounwind {
 ; LA32-LABEL: fptosi_i64_float:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -16
-; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32-NEXT:    bl __fixsfdi
-; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixsfdi
 ;
 ; LA64-LABEL: fptosi_i64_float:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $sp, $sp, -16
-; LA64-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64-NEXT:    pcaddu18i $ra, %call36(__fixsfdi)
-; LA64-NEXT:    jirl $ra, $ra, 0
-; LA64-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64-NEXT:    addi.d $sp, $sp, 16
-; LA64-NEXT:    ret
+; LA64-NEXT:    pcaddu18i $t8, %call36(__fixsfdi)
+; LA64-NEXT:    jr $t8
   %tmp = fptosi float %X to i64
   ret i64 %tmp
 }

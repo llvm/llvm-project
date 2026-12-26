@@ -34,7 +34,7 @@ define arm_aapcs_vfpcc i64 @t3(double %ti) {
 entry:
 ; CHECK-LABEL: t3:
 ; CHECK-NOT: vmov
-; CHECK: bl ___fixunsdfdi
+; CHECK: b ___fixunsdfdi
   %conv = fptoui double %ti to i64
   ret i64 %conv
 }
@@ -43,7 +43,7 @@ define arm_aapcs_vfpcc i64 @t4(double %ti) {
 entry:
 ; CHECK-LABEL: t4:
 ; CHECK-NOT: vmov
-; CHECK: bl ___fixdfdi
+; CHECK: b ___fixdfdi
   %conv = fptosi double %ti to i64
   ret i64 %conv
 }

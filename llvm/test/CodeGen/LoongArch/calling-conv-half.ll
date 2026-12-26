@@ -1464,10 +1464,9 @@ define i32 @caller_half_ret() nounwind {
 ; LA32S-NEXT:    ori $a1, $a1, 4095
 ; LA32S-NEXT:    and $a0, $a0, $a1
 ; LA32S-NEXT:    bl __extendhfsf2
-; LA32S-NEXT:    bl __fixsfsi
 ; LA32S-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32S-NEXT:    addi.w $sp, $sp, 16
-; LA32S-NEXT:    ret
+; LA32S-NEXT:    b __fixsfsi
 ;
 ; LA32F-ILP32S-LABEL: caller_half_ret:
 ; LA32F-ILP32S:       # %bb.0:

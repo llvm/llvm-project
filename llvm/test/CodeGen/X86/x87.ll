@@ -626,24 +626,15 @@ define i64 @fptosi_f32_i64(float %x) nounwind readnone {
 ;
 ; X86-NOX87-LABEL: fptosi_f32_i64:
 ; X86-NOX87:       # %bb.0:
-; X86-NOX87-NEXT:    pushl {{[0-9]+}}(%esp)
-; X86-NOX87-NEXT:    calll __fixsfdi
-; X86-NOX87-NEXT:    addl $4, %esp
-; X86-NOX87-NEXT:    retl
+; X86-NOX87-NEXT:    jmp __fixsfdi # TAILCALL
 ;
 ; X64-NOX87-LABEL: fptosi_f32_i64:
 ; X64-NOX87:       # %bb.0:
-; X64-NOX87-NEXT:    pushq %rax
-; X64-NOX87-NEXT:    callq __fixsfdi@PLT
-; X64-NOX87-NEXT:    popq %rcx
-; X64-NOX87-NEXT:    retq
+; X64-NOX87-NEXT:    jmp __fixsfdi@PLT # TAILCALL
 ;
 ; X86-SSE1-LABEL: fptosi_f32_i64:
 ; X86-SSE1:       # %bb.0:
-; X86-SSE1-NEXT:    pushl {{[0-9]+}}(%esp)
-; X86-SSE1-NEXT:    calll __fixsfdi
-; X86-SSE1-NEXT:    addl $4, %esp
-; X86-SSE1-NEXT:    retl
+; X86-SSE1-NEXT:    jmp __fixsfdi # TAILCALL
 ;
 ; X64-SSE1-LABEL: fptosi_f32_i64:
 ; X64-SSE1:       # %bb.0:
@@ -715,24 +706,15 @@ define i64 @fptoui_f32_i64(float %x) nounwind readnone {
 ;
 ; X86-NOX87-LABEL: fptoui_f32_i64:
 ; X86-NOX87:       # %bb.0:
-; X86-NOX87-NEXT:    pushl {{[0-9]+}}(%esp)
-; X86-NOX87-NEXT:    calll __fixunssfdi
-; X86-NOX87-NEXT:    addl $4, %esp
-; X86-NOX87-NEXT:    retl
+; X86-NOX87-NEXT:    jmp __fixunssfdi # TAILCALL
 ;
 ; X64-NOX87-LABEL: fptoui_f32_i64:
 ; X64-NOX87:       # %bb.0:
-; X64-NOX87-NEXT:    pushq %rax
-; X64-NOX87-NEXT:    callq __fixunssfdi@PLT
-; X64-NOX87-NEXT:    popq %rcx
-; X64-NOX87-NEXT:    retq
+; X64-NOX87-NEXT:    jmp __fixunssfdi@PLT # TAILCALL
 ;
 ; X86-SSE1-LABEL: fptoui_f32_i64:
 ; X86-SSE1:       # %bb.0:
-; X86-SSE1-NEXT:    pushl {{[0-9]+}}(%esp)
-; X86-SSE1-NEXT:    calll __fixunssfdi
-; X86-SSE1-NEXT:    addl $4, %esp
-; X86-SSE1-NEXT:    retl
+; X86-SSE1-NEXT:    jmp __fixunssfdi # TAILCALL
 ;
 ; X64-SSE1-LABEL: fptoui_f32_i64:
 ; X64-SSE1:       # %bb.0:
@@ -792,10 +774,7 @@ define i64 @fptosi_f64_i64(double %x) nounwind readnone {
 ;
 ; X64-NOX87-LABEL: fptosi_f64_i64:
 ; X64-NOX87:       # %bb.0:
-; X64-NOX87-NEXT:    pushq %rax
-; X64-NOX87-NEXT:    callq __fixdfdi@PLT
-; X64-NOX87-NEXT:    popq %rcx
-; X64-NOX87-NEXT:    retq
+; X64-NOX87-NEXT:    jmp __fixdfdi@PLT # TAILCALL
 ;
 ; X86-SSE1-LABEL: fptosi_f64_i64:
 ; X86-SSE1:       # %bb.0:
@@ -807,10 +786,7 @@ define i64 @fptosi_f64_i64(double %x) nounwind readnone {
 ;
 ; X64-SSE1-LABEL: fptosi_f64_i64:
 ; X64-SSE1:       # %bb.0:
-; X64-SSE1-NEXT:    pushq %rax
-; X64-SSE1-NEXT:    callq __fixdfdi@PLT
-; X64-SSE1-NEXT:    popq %rcx
-; X64-SSE1-NEXT:    retq
+; X64-SSE1-NEXT:    jmp __fixdfdi@PLT # TAILCALL
   %r = fptosi double %x to i64
   ret i64 %r
 }
@@ -885,10 +861,7 @@ define i64 @fptoui_f64_i64(double %x) nounwind readnone {
 ;
 ; X64-NOX87-LABEL: fptoui_f64_i64:
 ; X64-NOX87:       # %bb.0:
-; X64-NOX87-NEXT:    pushq %rax
-; X64-NOX87-NEXT:    callq __fixunsdfdi@PLT
-; X64-NOX87-NEXT:    popq %rcx
-; X64-NOX87-NEXT:    retq
+; X64-NOX87-NEXT:    jmp __fixunsdfdi@PLT # TAILCALL
 ;
 ; X86-SSE1-LABEL: fptoui_f64_i64:
 ; X86-SSE1:       # %bb.0:
@@ -900,10 +873,7 @@ define i64 @fptoui_f64_i64(double %x) nounwind readnone {
 ;
 ; X64-SSE1-LABEL: fptoui_f64_i64:
 ; X64-SSE1:       # %bb.0:
-; X64-SSE1-NEXT:    pushq %rax
-; X64-SSE1-NEXT:    callq __fixunsdfdi@PLT
-; X64-SSE1-NEXT:    popq %rcx
-; X64-SSE1-NEXT:    retq
+; X64-SSE1-NEXT:    jmp __fixunsdfdi@PLT # TAILCALL
   %r = fptoui double %x to i64
   ret i64 %r
 }

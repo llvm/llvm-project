@@ -103,9 +103,8 @@ define float @test_v4f32_reassoc(<4 x float> %a) nounwind {
 ; CHECK-NEXT:    mov r1, r5
 ; CHECK-NEXT:    bl __aeabi_fadd
 ; CHECK-NEXT:    mov r1, r4
-; CHECK-NEXT:    bl __aeabi_fadd
 ; CHECK-NEXT:    pop {r4, r5, r11, lr}
-; CHECK-NEXT:    mov pc, lr
+; CHECK-NEXT:    b __aeabi_fadd
   %b = call reassoc float @llvm.vector.reduce.fadd.f32.v4f32(float -0.0, <4 x float> %a)
   ret float %b
 }
@@ -121,9 +120,8 @@ define float @test_v4f32_seq(<4 x float> %a) nounwind {
 ; CHECK-NEXT:    mov r1, r5
 ; CHECK-NEXT:    bl __aeabi_fadd
 ; CHECK-NEXT:    mov r1, r4
-; CHECK-NEXT:    bl __aeabi_fadd
 ; CHECK-NEXT:    pop {r4, r5, r11, lr}
-; CHECK-NEXT:    mov pc, lr
+; CHECK-NEXT:    b __aeabi_fadd
   %b = call float @llvm.vector.reduce.fadd.f32.v4f32(float -0.0, <4 x float> %a)
   ret float %b
 }
@@ -131,11 +129,7 @@ define float @test_v4f32_seq(<4 x float> %a) nounwind {
 define double @test_v2f64_reassoc(<2 x double> %a) nounwind {
 ; CHECK-LABEL: test_v2f64_reassoc:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    .save {r11, lr}
-; CHECK-NEXT:    push {r11, lr}
-; CHECK-NEXT:    bl __aeabi_dadd
-; CHECK-NEXT:    pop {r11, lr}
-; CHECK-NEXT:    mov pc, lr
+; CHECK-NEXT:    b __aeabi_dadd
   %b = call reassoc double @llvm.vector.reduce.fadd.f64.v2f64(double -0.0, <2 x double> %a)
   ret double %b
 }
@@ -143,11 +137,7 @@ define double @test_v2f64_reassoc(<2 x double> %a) nounwind {
 define double @test_v2f64_seq(<2 x double> %a) nounwind {
 ; CHECK-LABEL: test_v2f64_seq:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    .save {r11, lr}
-; CHECK-NEXT:    push {r11, lr}
-; CHECK-NEXT:    bl __aeabi_dadd
-; CHECK-NEXT:    pop {r11, lr}
-; CHECK-NEXT:    mov pc, lr
+; CHECK-NEXT:    b __aeabi_dadd
   %b = call double @llvm.vector.reduce.fadd.f64.v2f64(double -0.0, <2 x double> %a)
   ret double %b
 }

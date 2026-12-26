@@ -33178,35 +33178,14 @@ SDValue AArch64TargetLowering::PerformDAGCombine(SDNode *N,
 // that the generic analysis code won't necessarily catch.
 bool AArch64TargetLowering::isUsedByReturnOnly(SDNode *N,
                                                SDValue &Chain) const {
-  if (N->getNumValues() != 1)
-    return false;
-  if (!N->hasNUsesOfValue(1, 0))
-    return false;
-
-  SDValue TCChain = Chain;
-  SDNode *Copy = *N->user_begin();
-  if (Copy->getOpcode() == ISD::CopyToReg) {
-    // If the copy has a glue operand, we conservatively assume it isn't safe to
-    // perform a tail call.
-    if (Copy->getOperand(Copy->getNumOperands() - 1).getValueType() ==
-        MVT::Glue)
-      return false;
-    TCChain = Copy->getOperand(0);
-  } else if (Copy->getOpcode() != ISD::FP_EXTEND)
-    return false;
-
-  bool HasRet = false;
-  for (SDNode *Node : Copy->users()) {
-    if (Node->getOpcode() != AArch64ISD::RET_GLUE)
-      return false;
-    HasRet = true;
-  }
-
-  if (!HasRet)
-    return false;
-
-  Chain = TCChain;
-  return true;
+  ReturnOnlyInfo Info;
+  Info.RetOpcode = AArch64ISD::RET_GLUE;
+  Info.LongVT = Subtarget->isTargetILP32() || Subtarget->isTargetWindowsOrUEFI()
+                    ? MVT::i32
+                    : MVT::i64;
+  Info.AllowFPExtend = true;
+  Info.AllowBitcast = !Subtarget->hasFPARMv8();
+  return isUsedByReturnOnlyImpl(N, Chain, Info);
 }
 
 // Return whether the an instruction can potentially be optimized to a tail

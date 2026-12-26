@@ -14,10 +14,7 @@
 define fp128 @fma(fp128 %x, fp128 %y, fp128 %z) nounwind strictfp {
 ; GNU-LABEL: fma:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq fmaf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp fmaf128@PLT # TAILCALL
 ;
 ; X86-LABEL: fma:
 ; X86:       # %bb.0: # %entry
@@ -72,10 +69,7 @@ entry:
 define fp128 @frem(fp128 %x, fp128 %y) nounwind strictfp {
 ; GNU-LABEL: frem:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq fmodf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp fmodf128@PLT # TAILCALL
 ;
 ; X86-LABEL: frem:
 ; X86:       # %bb.0: # %entry
@@ -122,10 +116,7 @@ entry:
 define fp128 @ceil(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: ceil:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq ceilf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp ceilf128@PLT # TAILCALL
 ;
 ; X86-LABEL: ceil:
 ; X86:       # %bb.0: # %entry
@@ -160,10 +151,7 @@ entry:
 define fp128 @acos(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: acos:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq acosf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp acosf128@PLT # TAILCALL
 ;
 ; X86-LABEL: acos:
 ; X86:       # %bb.0: # %entry
@@ -198,10 +186,7 @@ entry:
 define fp128 @cos(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: cos:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq cosf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp cosf128@PLT # TAILCALL
 ;
 ; X86-LABEL: cos:
 ; X86:       # %bb.0: # %entry
@@ -236,10 +221,7 @@ entry:
 define fp128 @cosh(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: cosh:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq coshf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp coshf128@PLT # TAILCALL
 ;
 ; X86-LABEL: cosh:
 ; X86:       # %bb.0: # %entry
@@ -274,10 +256,7 @@ entry:
 define fp128 @exp(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: exp:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq expf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp expf128@PLT # TAILCALL
 ;
 ; X86-LABEL: exp:
 ; X86:       # %bb.0: # %entry
@@ -312,10 +291,7 @@ entry:
 define fp128 @exp2(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: exp2:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq exp2f128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp exp2f128@PLT # TAILCALL
 ;
 ; X86-LABEL: exp2:
 ; X86:       # %bb.0: # %entry
@@ -350,10 +326,7 @@ entry:
 define fp128 @floor(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: floor:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq floorf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp floorf128@PLT # TAILCALL
 ;
 ; X86-LABEL: floor:
 ; X86:       # %bb.0: # %entry
@@ -388,10 +361,7 @@ entry:
 define fp128 @log(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: log:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq logf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp logf128@PLT # TAILCALL
 ;
 ; X86-LABEL: log:
 ; X86:       # %bb.0: # %entry
@@ -426,10 +396,7 @@ entry:
 define fp128 @log10(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: log10:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq log10f128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp log10f128@PLT # TAILCALL
 ;
 ; X86-LABEL: log10:
 ; X86:       # %bb.0: # %entry
@@ -464,10 +431,7 @@ entry:
 define fp128 @log2(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: log2:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq log2f128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp log2f128@PLT # TAILCALL
 ;
 ; X86-LABEL: log2:
 ; X86:       # %bb.0: # %entry
@@ -502,10 +466,7 @@ entry:
 define fp128 @maxnum(fp128 %x, fp128 %y) nounwind strictfp {
 ; GNU-LABEL: maxnum:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq fmaxf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp fmaxf128@PLT # TAILCALL
 ;
 ; X86-LABEL: maxnum:
 ; X86:       # %bb.0: # %entry
@@ -552,10 +513,7 @@ entry:
 define fp128 @minnum(fp128 %x, fp128 %y) nounwind strictfp {
 ; GNU-LABEL: minnum:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq fminf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp fminf128@PLT # TAILCALL
 ;
 ; X86-LABEL: minnum:
 ; X86:       # %bb.0: # %entry
@@ -602,10 +560,7 @@ entry:
 define fp128 @nearbyint(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: nearbyint:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq nearbyintf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp nearbyintf128@PLT # TAILCALL
 ;
 ; X86-LABEL: nearbyint:
 ; X86:       # %bb.0: # %entry
@@ -640,10 +595,7 @@ entry:
 define fp128 @pow(fp128 %x, fp128 %y) nounwind strictfp {
 ; GNU-LABEL: pow:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq powf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp powf128@PLT # TAILCALL
 ;
 ; X86-LABEL: pow:
 ; X86:       # %bb.0: # %entry
@@ -690,10 +642,7 @@ entry:
 define fp128 @rint(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: rint:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq rintf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp rintf128@PLT # TAILCALL
 ;
 ; X86-LABEL: rint:
 ; X86:       # %bb.0: # %entry
@@ -728,10 +677,7 @@ entry:
 define fp128 @round(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: round:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq roundf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp roundf128@PLT # TAILCALL
 ;
 ; X86-LABEL: round:
 ; X86:       # %bb.0: # %entry
@@ -766,10 +712,7 @@ entry:
 define fp128 @roundeven(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: roundeven:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq roundevenf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp roundevenf128@PLT # TAILCALL
 ;
 ; X86-LABEL: roundeven:
 ; X86:       # %bb.0: # %entry
@@ -804,10 +747,7 @@ entry:
 define fp128 @asin(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: asin:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq asinf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp asinf128@PLT # TAILCALL
 ;
 ; X86-LABEL: asin:
 ; X86:       # %bb.0: # %entry
@@ -842,10 +782,7 @@ entry:
 define fp128 @sin(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: sin:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq sinf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp sinf128@PLT # TAILCALL
 ;
 ; X86-LABEL: sin:
 ; X86:       # %bb.0: # %entry
@@ -880,10 +817,7 @@ entry:
 define fp128 @sinh(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: sinh:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq sinhf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp sinhf128@PLT # TAILCALL
 ;
 ; X86-LABEL: sinh:
 ; X86:       # %bb.0: # %entry
@@ -918,10 +852,7 @@ entry:
 define fp128 @sqrt(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: sqrt:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq sqrtf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp sqrtf128@PLT # TAILCALL
 ;
 ; X86-LABEL: sqrt:
 ; X86:       # %bb.0: # %entry
@@ -956,10 +887,7 @@ entry:
 define fp128 @atan(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: atan:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq atanf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp atanf128@PLT # TAILCALL
 ;
 ; X86-LABEL: atan:
 ; X86:       # %bb.0: # %entry
@@ -994,10 +922,7 @@ entry:
 define fp128 @atan2(fp128 %x, fp128 %y) nounwind strictfp {
 ; GNU-LABEL: atan2:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq atan2f128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp atan2f128@PLT # TAILCALL
 ;
 ; X86-LABEL: atan2:
 ; X86:       # %bb.0: # %entry
@@ -1044,10 +969,7 @@ entry:
 define fp128 @tan(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: tan:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq tanf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp tanf128@PLT # TAILCALL
 ;
 ; X86-LABEL: tan:
 ; X86:       # %bb.0: # %entry
@@ -1082,10 +1004,7 @@ entry:
 define fp128 @tanh(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: tanh:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq tanhf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp tanhf128@PLT # TAILCALL
 ;
 ; X86-LABEL: tanh:
 ; X86:       # %bb.0: # %entry
@@ -1120,10 +1039,7 @@ entry:
 define fp128 @trunc(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: trunc:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq truncf128@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp truncf128@PLT # TAILCALL
 ;
 ; X86-LABEL: trunc:
 ; X86:       # %bb.0: # %entry
@@ -1181,10 +1097,7 @@ entry:
 define i64 @llrint(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: llrint:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq llrintf128@PLT
-; GNU-NEXT:    popq %rcx
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp llrintf128@PLT # TAILCALL
 ;
 ; X86-LABEL: llrint:
 ; X86:       # %bb.0: # %entry
@@ -1227,10 +1140,7 @@ entry:
 define i64 @llround(fp128 %x) nounwind strictfp {
 ; GNU-LABEL: llround:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq llroundf128@PLT
-; GNU-NEXT:    popq %rcx
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp llroundf128@PLT # TAILCALL
 ;
 ; X86-LABEL: llround:
 ; X86:       # %bb.0: # %entry
