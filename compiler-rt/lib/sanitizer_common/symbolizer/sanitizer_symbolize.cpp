@@ -12,7 +12,9 @@
 
 #include <inttypes.h>
 #include <stdio.h>
+#include <string.h>
 
+#include <algorithm>
 #include <string>
 
 #include "llvm/DebugInfo/Symbolize/DIPrinter.h"
@@ -53,9 +55,15 @@ static llvm::symbolize::ErrorHandler symbolize_error_handler(
       };
 }
 
-namespace __sanitizer {
-int internal_snprintf(char *buffer, uintptr_t length, const char *format, ...);
-}  // namespace __sanitizer
+// Returns false if the result was truncated.
+static bool copyResult(const std::string &Result, char *Buffer, int MaxLength) {
+  if (MaxLength <= 0)
+    return false;
+  size_t Length = std::min<size_t>(Result.size(), MaxLength - 1);
+  memcpy(Buffer, Result.data(), Length);
+  Buffer[Length] = '\0';
+  return Length == Result.size();
+}
 
 extern "C" {
 
@@ -89,8 +97,7 @@ bool __sanitizer_symbolize_code(const char *ModuleName, uint64_t ModuleOffset,
       Printer->print(Request, ResOrErr.get());
     }
   }
-  return __sanitizer::internal_snprintf(Buffer, MaxLength, "%s",
-                                        Result.c_str()) < MaxLength;
+  return copyResult(Result, Buffer, MaxLength);
 }
 
 bool __sanitizer_symbolize_data(const char *ModuleName, uint64_t ModuleOffset,
@@ -112,8 +119,7 @@ bool __sanitizer_symbolize_data(const char *ModuleName, uint64_t ModuleOffset,
       return false;
     Printer->print(Request, ResOrErr.get());
   }
-  return __sanitizer::internal_snprintf(Buffer, MaxLength, "%s",
-                                        Result.c_str()) < MaxLength;
+  return copyResult(Result, Buffer, MaxLength);
 }
 
 bool __sanitizer_symbolize_frame(const char *ModuleName, uint64_t ModuleOffset,
@@ -135,8 +141,7 @@ bool __sanitizer_symbolize_frame(const char *ModuleName, uint64_t ModuleOffset,
       return false;
     Printer->print(Request, ResOrErr.get());
   }
-  return __sanitizer::internal_snprintf(Buffer, MaxLength, "%s",
-                                        Result.c_str()) < MaxLength;
+  return copyResult(Result, Buffer, MaxLength);
 }
 
 void __sanitizer_symbolize_flush() {
@@ -149,8 +154,7 @@ bool __sanitizer_symbolize_demangle(const char *Name, char *Buffer,
   std::string Result;
   if (!llvm::nonMicrosoftDemangle(Name, Result))
     return false;
-  return __sanitizer::internal_snprintf(Buffer, MaxLength, "%s",
-                                        Result.c_str()) < MaxLength;
+  return copyResult(Result, Buffer, MaxLength);
 }
 
 bool __sanitizer_symbolize_set_demangle(bool Value) {

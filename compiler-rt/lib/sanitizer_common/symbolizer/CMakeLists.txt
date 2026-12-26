@@ -50,6 +50,44 @@ set(SYMBOLIZER_LLVM_LIBS
   LLVMOption
 )
 
+# llvm-libc functions to use instead of the ones from the host libc. Do not add
+# functions which share state with the process, like malloc or pthread.
+set(SYMBOLIZER_LIBC_ENTRYPOINTS
+  libc.src.ctype.isalpha
+  libc.src.fcntl.open
+  libc.src.stdio.snprintf
+  libc.src.stdlib.qsort
+  libc.src.stdlib.strtof
+  libc.src.string.memchr
+  libc.src.string.memcmp
+  libc.src.string.memcpy
+  libc.src.string.memmove
+  libc.src.string.memset
+  libc.src.string.strerror_r
+  libc.src.string.strlen
+  libc.src.strings.bcmp
+  libc.src.sys.auxv.getauxval
+  libc.src.sys.mman.madvise
+  libc.src.sys.mman.mmap
+  libc.src.sys.mman.munmap
+  libc.src.sys.mman.posix_madvise
+  libc.src.sys.stat.fstat
+  libc.src.sys.stat.lstat
+  libc.src.sys.stat.stat
+  libc.src.unistd.access
+  libc.src.unistd.close
+  libc.src.unistd.getcwd
+  libc.src.unistd.isatty
+  libc.src.unistd.lseek
+  libc.src.unistd.pread
+  libc.src.unistd.read
+  libc.src.unistd.readlink
+  libc.src.unistd.syscall
+  libc.src.unistd.unlink
+  libc.src.unistd.write
+)
+string(JOIN "|" SYMBOLIZER_LIBC_ENTRYPOINTS ${SYMBOLIZER_LIBC_ENTRYPOINTS})
+
 set(SYMBOLIZER_API_LIST
   __sanitizer_symbolize_code
   __sanitizer_symbolize_data
@@ -62,6 +100,11 @@ set(SYMBOLIZER_API_LIST
 list(TRANSFORM SYMBOLIZER_API_LIST PREPEND "--undefined="
      OUTPUT_VARIABLE UNDEFINED_SYMBOLS)
 string(JOIN "," SYMBOLIZER_API_LIST ${SYMBOLIZER_API_LIST})
+
+# Calls to these use names even if the functions are private. Rename them to not
+# confuse with interceptors.
+set(RENAME_LIBCALLS memcpy memmove memset)
+list(TRANSFORM RENAME_LIBCALLS REPLACE "(.+)" "--redefine-sym=\\1=__symbolizer_\\1")
 
 set(SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -82,7 +125,9 @@ foreach(arch ${INTERNAL_SYMBOLIZER_SUPPORTED_ARCH})
     # Avoid calls to __aarch64_* helpers from builtins.
     list(APPEND FLAGS -mno-outline-atomics)
   endif()
-  list(APPEND FLAGS -include ${SRC_DIR}/../sanitizer_redefine_builtins.h -DSANITIZER_COMMON_REDEFINE_BUILTINS_IN_STD -Wno-language-extension-token)
+  # llvm-libc with -Oz calls __ashlti3.
+  string(JOIN " " LIBC_FLAGS ${FLAGS})
+  string(REPLACE "-Oz" "-Os" LIBC_FLAGS "${LIBC_FLAGS}")
   string(JOIN " " LIBCXX_FLAGS ${FLAGS} -Wno-macro-redefined)
   string(JOIN " " ZLIB_FLAGS ${FLAGS} -Wno-deprecated-non-prototype -fuse-ld=lld)
 
@@ -172,8 +217,45 @@ foreach(arch ${INTERNAL_SYMBOLIZER_SUPPORTED_ARCH})
     USES_TERMINAL_BUILD TRUE
   )
 
+  # Build llvm-libc.
+  set(LIBC_BUILD ${BUILD_DIR}/libc/build)
+  set(LIBC_ARCHIVE ${LIBC_BUILD}/libc/lib/libllvmsymbolizer.a)
+  ExternalProject_Add(${NAME}Libc.${arch}
+    PREFIX ${BUILD_DIR}/libc
+    SOURCE_DIR ${LLVM_MAIN_SRC_DIR}/../runtimes
+    BINARY_DIR ${LIBC_BUILD}
+    CMAKE_ARGS -DCMAKE_BUILD_TYPE=Release
+               -DLLVM_ENABLE_RUNTIMES=libc
+               -DCMAKE_C_COMPILER_WORKS=ON
+               -DCMAKE_CXX_COMPILER_WORKS=ON
+               -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+               -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+               -DCMAKE_AR=${LLVM_TOOLS_BINARY_DIR}/llvm-ar
+               -DCMAKE_RANLIB=/bin/true
+               "-DCMAKE_C_FLAGS_RELEASE=${LIBC_FLAGS}"
+               "-DCMAKE_CXX_FLAGS_RELEASE=${LIBC_FLAGS}"
+               -DCMAKE_EXE_LINKER_FLAGS=${LINKFLAGS}
+               -DLLVM_INCLUDE_TESTS=OFF
+               # Only the listed functions, compatible with the host libc.
+               -DLLVM_LIBC_FULL_BUILD=OFF
+               -DLLVM_LIBC_ENABLE_MINOR_VARIANT=ON
+               -DLLVM_LIBC_SUBARCHIVE_NAME=symbolizer
+               -DLLVM_LIBC_SUBARCHIVE_ENTRYPOINTS=${SYMBOLIZER_LIBC_ENTRYPOINTS}
+               -DLIBC_CONF_ENABLE_STRONG_STACK_PROTECTOR=OFF
+               # Avoid large tables.
+               -DLIBC_CONF_PRINTF_FLOAT_TO_STR_USE_DYADIC_FLOAT=ON
+               -DLIBC_CONF_PRINTF_FLOAT_TO_STR_NO_SPECIALIZE_LD=ON
+               -DLIBC_CONF_STRTOFLOAT_DISABLE_EISEL_LEMIRE=ON
+    LIST_SEPARATOR |
+    BUILD_COMMAND ${CMAKE_COMMAND} --build . --target symbolizer
+    BUILD_ALWAYS TRUE
+    BUILD_BYPRODUCTS ${LIBC_ARCHIVE}
+    INSTALL_COMMAND ""
+    USES_TERMINAL_BUILD TRUE
+  )
+
   # The nested builds do not notice a new clang.
-  foreach(project ${NAME}Zlib.${arch} ${NAME}Libcxx.${arch} ${NAME}LLVM.${arch})
+  foreach(project ${NAME}Zlib.${arch} ${NAME}Libcxx.${arch} ${NAME}LLVM.${arch} ${NAME}Libc.${arch})
     ExternalProject_Add_Step(${project} clean-old-compiler
       COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target clean
       DEPENDS ${CMAKE_C_COMPILER}
@@ -186,12 +268,14 @@ foreach(arch ${INTERNAL_SYMBOLIZER_SUPPORTED_ARCH})
   set(LIBS ${LIBCXX_INSTALL}/lib/libc++.a
            ${LIBCXX_INSTALL}/lib/libc++abi.a
            ${LLVM_ARCHIVES}
-           ${ZLIB_BUILD}/libz.a)
+           ${ZLIB_BUILD}/libz.a
+           ${LIBC_ARCHIVE})
   add_custom_command(OUTPUT ${OUTPUT}
     DEPENDS sanitizer_elf_only.cpp
             sanitizer_symbolize.cpp
             sanitizer_wrappers.cpp
             ${NAME}LLVM.${arch}
+            ${NAME}Libc.${arch}
             ${LIBS}
             ${CMAKE_CXX_COMPILER}
             ${LLVM_TOOLS_BINARY_DIR}/ld.lld
@@ -201,11 +285,11 @@ foreach(arch ${INTERNAL_SYMBOLIZER_SUPPORTED_ARCH})
     COMMAND ${CMAKE_CXX_COMPILER} ${SYMBOLIZER_FLAGS} ${SRC_DIR}/sanitizer_elf_only.cpp ${SRC_DIR}/sanitizer_symbolize.cpp ${SRC_DIR}/sanitizer_wrappers.cpp -c
     # Merge the object files together. The linker takes only the needed archive
     # members, and libc++ members ask for unavailable dependent libraries.
-    # sanitizer_elf_only.o goes first to override functions from LLVM libraries.
+    # Our object files go first to override functions from the libraries.
     COMMAND ${LLVM_TOOLS_BINARY_DIR}/ld.lld -r --lto-emit-llvm --lto-O0 --no-dependent-libraries --allow-multiple-definition ${UNDEFINED_SYMBOLS} sanitizer_elf_only.o sanitizer_symbolize.o sanitizer_wrappers.o ${LIBS} -o all.bc
     COMMAND ${LLVM_TOOLS_BINARY_DIR}/opt -passes=internalize -internalize-public-api-list=${SYMBOLIZER_API_LIST} all.bc -o opt.bc
     COMMAND ${CMAKE_C_COMPILER} ${FLAGS} -fno-lto -c opt.bc -o ${OUTPUT}
-    COMMAND ${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy --strip-unneeded ${OUTPUT}
+    COMMAND ${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy --strip-unneeded ${RENAME_LIBCALLS} ${OUTPUT}
     COMMENT "Building internal symbolizer for ${arch}"
     VERBATIM
   )
