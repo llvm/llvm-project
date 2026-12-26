@@ -68,6 +68,19 @@ int x_fn(int);
 // Diagnostics after the fatal error are suppressed, so check that Other wasn't
 // built directly.
 // RUN: find %t/cache -name 'Other-*.pcm' | count 0
+
+// Preprocessing alone doesn't run the parser, which also stops at a failed
+// import, so check that too, with a fresh module cache.
+// RUN: %clang_cc1 -fsyntax-only -fmodules -fimplicit-module-maps \
+// RUN:   -fmodules-cache-path=%t/cache-E \
+// RUN:   -fmodules-validate-once-per-build-session -fbuild-session-timestamp=1293840000 \
+// RUN:   -I %t/project -F %t/D2 %t/warm.m
+// RUN: not %clang_cc1 -E -o %t/tu.i -fmodules -fimplicit-module-maps \
+// RUN:   -fmodules-cache-path=%t/cache-E \
+// RUN:   -fmodules-validate-once-per-build-session -fbuild-session-timestamp=1293840000 \
+// RUN:   -I %t/project -F %t/D1 -F %t/D2 %t/tu.m 2>&1 | FileCheck %s
+// RUN: find %t/cache-E -name 'Other-*.pcm' | count 0
+
 //--- tu.m
 @import X;
 @import Top;
