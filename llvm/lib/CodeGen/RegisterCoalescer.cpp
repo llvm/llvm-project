@@ -1915,6 +1915,12 @@ bool RegisterCoalescer::canJoinPhys(const CoalescerPair &CP) {
     return false;
   }
 
+  if (!TRI->shouldCoalesceReservedPhysReg(CP.getSrcReg(),
+                                          CP.getDstReg().asMCReg(), *MRI)) {
+    LLVM_DEBUG(dbgs() << "\tSubtarget bailed on coalescing.\n");
+    return false;
+  }
+
   LiveInterval &JoinVInt = LIS->getInterval(CP.getSrcReg());
   if (JoinVInt.containsOneValue())
     return true;
