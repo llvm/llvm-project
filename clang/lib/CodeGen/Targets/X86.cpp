@@ -479,6 +479,28 @@ getEffectiveSmallIntABICompat(const CodeGenOptions &Opts,
   return Opts.getSmallIntABICompat();
 }
 
+static ABIArgInfo getPromotedIntArg(QualType Ty, llvm::Type *IRTy,
+                                    const CodeGenOptions &Opts,
+                                    const llvm::Triple &T, bool InReg = false) {
+  switch (getEffectiveSmallIntABICompat(Opts, T)) {
+  case CodeGenOptions::SmallIntABICompatKind::Platform:
+    if (Ty->isBooleanType()) {
+      // Bool should be extended to 8-bits. We can't express this right
+      // now, so use conservative extension.
+      return InReg ? ABIArgInfo::getConservativeExtendInReg(Ty, IRTy)
+                   : ABIArgInfo::getConservativeExtend(Ty, IRTy);
+    }
+    return InReg ? ABIArgInfo::getDirectInReg(IRTy)
+                 : ABIArgInfo::getDirect(IRTy);
+  case CodeGenOptions::SmallIntABICompatKind::Clang23:
+    return InReg ? ABIArgInfo::getExtendInReg(Ty, IRTy)
+                 : ABIArgInfo::getExtend(Ty, IRTy);
+  case CodeGenOptions::SmallIntABICompatKind::Both:
+    return InReg ? ABIArgInfo::getConservativeExtendInReg(Ty, IRTy)
+                 : ABIArgInfo::getConservativeExtend(Ty, IRTy);
+  }
+}
+
 ABIArgInfo X86_32ABIInfo::getIndirectReturnResult(QualType RetTy, CCState &State) const {
   // If the return value is indirect, then the hidden argument is consuming one
   // integer register.
@@ -1000,28 +1022,9 @@ ABIArgInfo X86_32ABIInfo::classifyArgumentType(QualType Ty, CCState &State,
 
   bool InReg = shouldPrimitiveUseInReg(Ty, State);
 
-  if (isPromotableIntegerTypeForABI(Ty)) {
-    switch (getEffectiveSmallIntABICompat(getCodeGenOpts(),
-                                          getTarget().getTriple())) {
-    case CodeGenOptions::SmallIntABICompatKind::Platform:
-      if (Ty->isBooleanType()) {
-        // Bool should be extended to 8-bits. We can't express this right now,
-        // so use conservative extension.
-        return InReg
-                   ? ABIArgInfo::getConservativeExtendInReg(Ty,
-                                                            CGT.ConvertType(Ty))
-                   : ABIArgInfo::getConservativeExtend(Ty, CGT.ConvertType(Ty));
-      }
-      break;
-    case CodeGenOptions::SmallIntABICompatKind::Clang23:
-      return InReg ? ABIArgInfo::getExtendInReg(Ty, CGT.ConvertType(Ty))
-                   : ABIArgInfo::getExtend(Ty, CGT.ConvertType(Ty));
-    case CodeGenOptions::SmallIntABICompatKind::Both:
-      return InReg ? ABIArgInfo::getConservativeExtendInReg(Ty,
-                                                            CGT.ConvertType(Ty))
-                   : ABIArgInfo::getConservativeExtend(Ty, CGT.ConvertType(Ty));
-    }
-  }
+  if (isPromotableIntegerTypeForABI(Ty))
+    return getPromotedIntArg(Ty, CGT.ConvertType(Ty), getCodeGenOpts(),
+                             getTarget().getTriple(), InReg);
 
   if (const auto *EIT = Ty->getAs<BitIntType>()) {
     if (EIT->getNumBits() <= 64) {
@@ -2462,8 +2465,10 @@ ABIArgInfo X86_64ABIInfo::getIndirectResult(QualType Ty,
       Ty = ED->getIntegerType();
 
     llvm::Type *IRTy = CGT.ConvertType(Ty);
-    return (isPromotableIntegerTypeForABI(Ty) ? ABIArgInfo::getExtend(Ty, IRTy)
-                                              : ABIArgInfo::getDirect(IRTy));
+    return isPromotableIntegerTypeForABI(Ty)
+               ? getPromotedIntArg(Ty, IRTy, getCodeGenOpts(),
+                                   getTarget().getTriple())
+               : ABIArgInfo::getDirect(IRTy);
   }
 
   if (CGCXXABI::RecordArgABI RAA = getRecordArgABI(Ty, getCXXABI()))
@@ -3023,20 +3028,8 @@ X86_64ABIInfo::classifyArgumentType(QualType Ty, unsigned freeIntRegs,
         Ty = ED->getIntegerType();
       if (Ty->isIntegralOrEnumerationType() &&
           isPromotableIntegerTypeForABI(Ty)) {
-        switch (getEffectiveSmallIntABICompat(getCodeGenOpts(),
-                                              getTarget().getTriple())) {
-        case CodeGenOptions::SmallIntABICompatKind::Platform:
-          if (Ty->isBooleanType()) {
-            // Bool should be extended to 8-bits. We can't express this right
-            // now, so use conservative extension.
-            return ABIArgInfo::getConservativeExtend(Ty, CGT.ConvertType(Ty));
-          }
-          break;
-        case CodeGenOptions::SmallIntABICompatKind::Clang23:
-          return ABIArgInfo::getExtend(Ty, CGT.ConvertType(Ty));
-        case CodeGenOptions::SmallIntABICompatKind::Both:
-          return ABIArgInfo::getConservativeExtend(Ty, CGT.ConvertType(Ty));
-        }
+        return getPromotedIntArg(Ty, CGT.ConvertType(Ty), getCodeGenOpts(),
+                                 getTarget().getTriple());
       }
     }
 

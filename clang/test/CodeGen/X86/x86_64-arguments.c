@@ -81,7 +81,7 @@ struct s13_1 { long long f0[2]; };
 struct s13_0 f13(int a, int b, int c, int d,
                  struct s13_1 e, int f) { while (1) {} }
 
-// CHECK: define{{.*}} void @f14({{.*}}, i8 noundef signext %X)
+// CHECK: define{{.*}} void @f14({{.*}}, i8 noundef %X)
 void f14(int a, int b, int c, int d, int e, int f, char X) {}
 
 // CHECK: define{{.*}} void @f15({{.*}}, ptr noundef %X)
