@@ -530,5 +530,8 @@ void mlir::memref::registerMemorySlotInterfacesExternalModels(
         ReassociativeViewOpAliasModel<memref::CollapseShapeOp>>(*ctx);
     memref::CollapseShapeOp::attachInterface<
         ViewOpPromotableModel<memref::CollapseShapeOp>>(*ctx);
+
+    // Load additional dialects of which ops may get created.
+    ctx->loadDialect<vector::VectorDialect>();
   });
 }
