@@ -24,8 +24,7 @@ declare nofpclass(pinf pnorm psub pzero) float @returns_negative_or_nan()
 define nofpclass(qnan inf norm sub zero) float @ret_only_snan__ldexp(float %x, i32 %exp) {
 ; CHECK-LABEL: define nofpclass(qnan inf zero sub norm) float @ret_only_snan__ldexp(
 ; CHECK-SAME: float [[X:%.*]], i32 [[EXP:%.*]]) {
-; CHECK-NEXT:    [[LDEXP:%.*]] = call ninf float @llvm.ldexp.f32.i32(float [[X]], i32 [[EXP]])
-; CHECK-NEXT:    ret float [[LDEXP]]
+; CHECK-NEXT:    ret float poison
 ;
   %ldexp = call float @llvm.ldexp.f32.i32(float %x, i32 %exp)
   ret float %ldexp
