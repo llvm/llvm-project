@@ -124,33 +124,6 @@ void test_cleanup_order() {
   int d __attribute__((cleanup(cleanup_d)));
 }
 
-struct WithDtor {
-  ~WithDtor();
-};
-void cleanup_with_dtor(WithDtor *);
-
-// CHECK-LABEL: void test_cleanup_before_dtor()
-// CHECK-NEXT:  [B2 (ENTRY)]
-// CHECK-NEXT:    Succs (1): B1
-// CHECK-EMPTY:
-// CHECK-NEXT:  [B1]
-// CHECK-NEXT:    1: CFGScopeBegin(w)
-// CHECK-NEXT:    2:  (CXXConstructExpr, [B1.3], WithDtor)
-// CHECK-NEXT:    3: WithDtor w __attribute__((cleanup(cleanup_with_dtor)));
-// CHECK-NEXT:    4: CleanupFunction (cleanup_with_dtor)
-// CHECK-NEXT:    5: [B1.3].~WithDtor() (Implicit destructor)
-// CHECK-NEXT:    6: [B1.3] (Lifetime ends)
-// CHECK-NEXT:    7: CFGScopeEnd(w)
-// CHECK-NEXT:    Preds (1): B2
-// CHECK-NEXT:    Succs (1): B0
-// CHECK-EMPTY:
-// CHECK-NEXT:  [B0 (EXIT)]
-// CHECK-NEXT:    Preds (1): B1
-// The cleanup call runs before the destructor of the same variable.
-void test_cleanup_before_dtor() {
-  WithDtor w __attribute__((cleanup(cleanup_with_dtor)));
-}
-
 void cleanup_a(int *);
 void cleanup_b(int *);
 

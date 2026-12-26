@@ -170,6 +170,8 @@ public:
         llvm::errs() << "CFGStmt\n";
       else if (LastElement.getAs<CFGAutomaticObjDtor>())
         llvm::errs() << "CFGAutomaticObjDtor\n";
+      else if (LastElement.getAs<CFGCleanupFunction>())
+        llvm::errs() << "CFGCleanupFunction\n";
       else if (LastElement.getAs<CFGLifetimeEnds>())
         llvm::errs() << "CFGLifetimeEnds\n";
     }

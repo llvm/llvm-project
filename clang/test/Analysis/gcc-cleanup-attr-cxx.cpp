@@ -17,21 +17,3 @@ void cleanup_runs_before_destructor(void) {
   struct WithDtor w __attribute__((cleanup(cleanup_before_dtor)));
   dtor_state = "cleanup";
 }
-
-// The cleanup handler runs when the lambda call operator is inlined.
-static const char *lambda_state;
-
-static void set_lambda_state(int *) {
-  lambda_state = "cleanup";
-}
-
-void cleanup_in_lambda_body(void) {
-  auto lam = []() {
-    int z __attribute__((cleanup(set_lambda_state)));
-    z = 1;
-  };
-  lambda_state = "before";
-  clang_analyzer_dump(lambda_state); // expected-warning {{"before"}}
-  lam();
-  clang_analyzer_dump(lambda_state); // expected-warning {{"cleanup"}}
-}

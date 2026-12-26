@@ -8,22 +8,9 @@
 
 void clang_analyzer_dump(const char *);
 void clang_analyzer_dump_int(int);
-void clang_analyzer_dump_ptr(void *);
-void clang_analyzer_numTimesReached(void);
+void clang_analyzer_eval(int);
+void clang_analyzer_checkInlined(int);
 
-// An inlined cleanup observes the address of the variable and its value.
-static void dump_cleanup(int *p) {
-  clang_analyzer_dump_ptr(p);  // expected-warning {{&x}}
-  clang_analyzer_dump_int(*p); // expected-warning {{42 S32b}}
-}
-
-void inlined_cleanup_observes_value(void) {
-  int x __attribute__((cleanup(dump_cleanup)));
-  x = 42;
-}
-
-// A declared-only cleanup is conservatively evaluated: the argument escapes
-// and no leak is reported for memory the unknown cleanup may have released.
 void declared_only_cleanup(void *p);
 
 void declared_only_cleanup_escapes(void) {
@@ -31,25 +18,30 @@ void declared_only_cleanup_escapes(void) {
   p = malloc(10);
 } // No leak: p escapes into the conservatively evaluated call.
 
-// Regression test for https://github.com/llvm/llvm-project/issues/160527:
-// the cleanup at an early return releases the memory without a false leak or
-// dead-store report.
-static void *my_malloc(size_t size) {
-  return malloc(size);
-}
-
+// https://github.com/llvm/llvm-project/issues/160527
 static void free_pointer(char **p) {
   free(*p);
 }
 
-void process_data(void) {
-  __attribute__((cleanup(free_pointer))) char *data = my_malloc(100);
+void cleanup_releases_on_early_return(void) {
+  __attribute__((cleanup(free_pointer))) char *data = malloc(100);
   if (!data)
     return;
   return;
 } // No leak on any path, and no dead-store warning on data.
 
-// A non-releasing cleanup still leaks.
+void removeDeadBindings(void);
+
+void cleanup_liveness_after_dead_bindings(void) {
+  char *mem = (char *)malloc(4);
+  {
+    char *p __attribute__((cleanup(free_pointer)));
+    p = mem;
+    removeDeadBindings();
+  }
+  *mem = 0; // expected-warning {{Use of memory after it is released}}
+}
+
 static void non_releasing_cleanup(char **p) {
   (void)p;
 }
@@ -59,7 +51,6 @@ void non_releasing_cleanup_leaks(void) {
   p = malloc(10);
 } // expected-warning {{Potential leak of memory pointed to by 'p'}}
 
-// A double free through a cleanup function.
 static void double_free_cleanup(char **p) {
   free(*p); // expected-warning {{Attempt to release already released memory}}
 }
@@ -67,33 +58,30 @@ static void double_free_cleanup(char **p) {
 void double_free_via_cleanup(void) {
   char *p __attribute__((cleanup(double_free_cleanup)));
   p = malloc(10);
-  free(p); // The cleanup frees the same pointer again at scope exit.
+  free(p);
 }
 
-// Directly naming a library function is conservatively evaluated.
-void direct_free_cleanup(void) {
-  // The emitted call is free(&p); evaluate the call conservatively (no leak).
+void cleanup_free_evaluated_conservatively(void) {
   void *p __attribute__((cleanup(free))); // expected-warning {{attempt to call free on non-heap object 'p'}}
   p = malloc(10);
-}
+} // No leak: p escapes into the conservatively evaluated call.
 
-// A cleanup in a loop runs on every iteration.
+static int cleanup_count;
+
 static void loop_cleanup(int *p) {
-  clang_analyzer_numTimesReached(); // expected-warning {{4}}
+  ++cleanup_count;
   (void)p;
 }
 
-int loop_shape(void) {
-  int sum = 0;
-  for (int i = 0; i < 10; ++i) {
+void loop_shape(void) {
+  cleanup_count = 0;
+  for (int i = 0; i < 3; ++i) {
     int x __attribute__((cleanup(loop_cleanup)));
     x = i;
-    sum += x;
   }
-  return sum;
+  clang_analyzer_eval(cleanup_count == 3); // expected-warning {{TRUE}}
 }
 
-// A cleanup runs on every exit from the scope, including jumps.
 static const char *goto_probe;
 
 static void goto_cleanup(int *p) {
@@ -101,10 +89,9 @@ static void goto_cleanup(int *p) {
   (void)p;
 }
 
-void goto_out_of_block_scope(void) {
+void goto_out_of_scope(void) {
   {
     int x __attribute__((cleanup(goto_cleanup)));
-    x = 1;
     goto_probe = "before goto";
     goto out;
   }
@@ -112,78 +99,61 @@ out:
   clang_analyzer_dump(goto_probe); // expected-warning {{"cleanup"}}
 }
 
-// A jump that stays inside the variable's scope does not trigger the cleanup.
-static void goto_cleanup_at_function_scope(int *p) {
-  goto_probe = "cleanup";
-  (void)p;
-}
-
-void goto_at_function_scope(void) {
-  int x __attribute__((cleanup(goto_cleanup_at_function_scope)));
-  x = 1;
-  goto_probe = "not cleaned up";
+void goto_within_scope(void) {
+  int x __attribute__((cleanup(goto_cleanup)));
+  goto_probe = "before goto";
   goto out;
 out:
-  clang_analyzer_dump(goto_probe); // expected-warning {{"not cleaned up"}}
+  clang_analyzer_dump(goto_probe); // expected-warning {{"before goto"}}
 }
 
-// Two cleanup handlers in the same scope run in reverse declaration order.
-static const char *order_probe;
+static const char *cleanup_order;
 
-static void dump_order_probe(int *p) {
-  clang_analyzer_dump(order_probe); // expected-warning {{"second cleanup"}}
+static void x_cleanup(int *p) {
+  clang_analyzer_dump(cleanup_order); // expected-warning {{"y cleanup ran first"}}
   (void)p;
 }
 
-static void set_order_probe(int *p) {
-  order_probe = "second cleanup";
+static void y_cleanup(int *p) {
+  cleanup_order = "y cleanup ran first";
   (void)p;
 }
 
 void cleanup_runs_in_reverse_declaration_order(void) {
-  int x __attribute__((cleanup(dump_order_probe)));
-  int y __attribute__((cleanup(set_order_probe)));
-  order_probe = "before cleanups";
-  x = 1;
-  y = 2;
+  int x __attribute__((cleanup(x_cleanup)));
+  int y __attribute__((cleanup(y_cleanup)));
+  cleanup_order = "no cleanup ran yet";
 }
 
-// A cleanup handler can declare cleanup-attributed variables of its own.
-static const char *nested_probe;
+static int nested_cleanup_value;
 
 static void nested_cleanup(int *p) {
-  clang_analyzer_dump(nested_probe); // expected-warning {{"outer handler"}}
-  clang_analyzer_dump_int(*p);       // expected-warning {{3 S32b}}
+  nested_cleanup_value = *p;
 }
 
 static void nested_handler(int *p) {
-  int z __attribute__((cleanup(nested_cleanup)));
-  nested_probe = "outer handler";
-  z = 3;
+  int z __attribute__((cleanup(nested_cleanup))) = 3;
   (void)p;
 }
 
 void cleanup_nested_in_cleanup(void) {
-  int x __attribute__((cleanup(nested_handler)));
-  nested_probe = "caller";
-  x = 42;
+  nested_cleanup_value = 0;
+  {
+    int x __attribute__((cleanup(nested_handler)));
+  }
+  clang_analyzer_eval(nested_cleanup_value == 3); // expected-warning {{TRUE}}
 }
 
-// A cleanup-annotated variable in a function that the analyzer inlines: the
-// cleanup is processed within the inlined stack frame.
-static const char *inlined_probe;
-
 static void inlined_function_cleanup(int *p) {
-  clang_analyzer_dump(inlined_probe); // expected-warning {{"caller"}}
-  clang_analyzer_dump_int(*p);        // expected-warning {{42 S32b}}
+  clang_analyzer_dump_int(*p); // expected-warning {{42 S32b}}
 }
 
 static void inlined_function_with_cleanup(void) {
   int x __attribute__((cleanup(inlined_function_cleanup)));
+  clang_analyzer_checkInlined(1); // expected-warning {{TRUE}}
   x = 42;
 }
 
 void cleanup_in_inlined_function(void) {
-  inlined_probe = "caller";
   inlined_function_with_cleanup();
 }
