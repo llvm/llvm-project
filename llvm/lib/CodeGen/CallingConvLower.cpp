@@ -274,7 +274,12 @@ bool CCState::resultsCompatible(CallingConv::ID CalleeCC,
 
   SmallVector<CCValAssign, 4> RVLocs2;
   CCState CCInfo2(CallerCC, false, MF, RVLocs2, C);
-  CCInfo2.AnalyzeCallResult(Ins, CallerFn);
+  // The caller may not be able to return all of the callee's results.
+  for (auto [I, In] : llvm::enumerate(Ins)) {
+    if (CallerFn(I, In.VT, In.VT, CCValAssign::Full, In.Flags, In.OrigTy,
+                 CCInfo2))
+      return false;
+  }
 
   auto AreCompatible = [](const CCValAssign &Loc1, const CCValAssign &Loc2) {
     assert(!Loc1.isPendingLoc() && !Loc2.isPendingLoc() &&
