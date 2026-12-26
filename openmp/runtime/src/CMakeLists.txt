@@ -81,7 +81,6 @@ if(STUBS_LIBRARY)
 else()
   # Get C++ files
   set(LIBOMP_CXXFILES
-    kmp_adt.cpp
     kmp_alloc.cpp
     kmp_atomic.cpp
     kmp_csupport.cpp
@@ -176,6 +175,8 @@ endif()
 add_library(obj.omp OBJECT ${LIBOMP_SOURCE_FILES})
 set_property(TARGET obj.omp PROPERTY FOLDER "OpenMP/Libraries")
 set_property(TARGET obj.omp PROPERTY POSITION_INDEPENDENT_CODE ON)
+include(FindRuntimesSupport)
+target_link_libraries(obj.omp PRIVATE llvm-runtimes-support)
 
 libomp_get_ldflags(LIBOMP_CONFIGURED_LDFLAGS)
 libomp_get_libflags(LIBOMP_CONFIGURED_LIBFLAGS)
