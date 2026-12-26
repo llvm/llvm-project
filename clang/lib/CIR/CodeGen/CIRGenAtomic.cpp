@@ -1710,6 +1710,24 @@ RValue CIRGenFunction::emitAtomicExpr(AtomicExpr *e) {
       e->getExprLoc());
 }
 
+/// An LValue is a candidate for having its loads and stores be made atomic if
+/// we are operating under /volatile:ms *and* the LValue itself is volatile and
+/// performing such an operation can be performed without a libcall.
+bool CIRGenFunction::isLValueSuitableForInlineAtomic(LValue lv) {
+  if (!cgm.getLangOpts().MSVolatile)
+    return false;
+
+  AtomicInfo info(*this, lv, lv.getPointer().getLoc());
+  bool isVolatile = lv.isVolatile() || hasVolatileMember(lv.getType());
+  // An atomic is inline if we don't need to use a libcall.
+  bool atomicIsInline = !info.shouldUseLibCall();
+  // MSVC doesn't seem to do this for types wider than a pointer.
+  if (getContext().getTypeSize(lv.getType()) >
+      getContext().getTypeSize(getContext().getIntPtrType()))
+    return false;
+  return isVolatile && atomicIsInline;
+}
+
 RValue CIRGenFunction::emitAtomicLoad(LValue lvalue, SourceLocation loc,
                                       AggValueSlot slot) {
   if (lvalue.getType()->isAtomicType())
@@ -1730,7 +1748,8 @@ void CIRGenFunction::emitAtomicStore(RValue rvalue, LValue dest, bool isInit) {
   bool isVolatile = dest.isVolatileQualified();
   auto order = cir::MemOrder::SequentiallyConsistent;
   if (!dest.getType()->isAtomicType()) {
-    assert(!cir::MissingFeatures::atomicMicrosoftVolatile());
+    order = cir::MemOrder::Release;
+    isVolatile = true;
   }
   return emitAtomicStore(rvalue, dest, order, isVolatile, isInit);
 }
