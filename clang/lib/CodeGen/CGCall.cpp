@@ -2803,6 +2803,20 @@ void CodeGenModule::AdjustMemoryAttribute(StringRef Name,
   }
 }
 
+/// Return the 'sret' type of a swift_indirect_result parameter, the type it
+/// points to. If that type has no known size, return the opaque type Swift
+/// uses for a value of unknown type, so that no size is assumed.
+static llvm::Type *getSwiftIndirectResultType(CodeGenModule &CGM,
+                                              QualType PointeeTy) {
+  if (!PointeeTy->isIncompleteType() && PointeeTy->isConstantSizeType())
+    return CGM.getTypes().ConvertTypeForMem(PointeeTy);
+  llvm::LLVMContext &Ctx = CGM.getLLVMContext();
+  if (llvm::StructType *Ty =
+          llvm::StructType::getTypeByName(Ctx, "swift.opaque"))
+    return Ty;
+  return llvm::StructType::create(Ctx, "swift.opaque");
+}
+
 /// Construct the IR attribute list of a function or call.
 ///
 /// When adding an attribute, please consider where it should be handled:
@@ -3435,10 +3449,12 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
       break;
 
     case ParameterABI::SwiftIndirectResult: {
+      auto PTy = ParamType->getPointeeType();
+
       // Add 'sret' if we haven't already used it for something, but
       // only if the result is void.
       if (!hasUsedSRet && RetTy->isVoidType()) {
-        Attrs.addStructRetAttr(getTypes().ConvertTypeForMem(ParamType));
+        Attrs.addStructRetAttr(getSwiftIndirectResultType(*this, PTy));
         hasUsedSRet = true;
       }
 
@@ -3446,7 +3462,6 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
       Attrs.addAttribute(llvm::Attribute::NoAlias);
 
       // Add 'dereferenceable' and 'alignment'.
-      auto PTy = ParamType->getPointeeType();
       if (!PTy->isIncompleteType() && PTy->isConstantSizeType()) {
         auto info = getContext().getTypeInfoInChars(PTy);
         Attrs.addDereferenceableAttr(info.Width.getQuantity());
