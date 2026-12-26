@@ -2863,6 +2863,10 @@ void LoweringPreparePass::runOnOp(mlir::Operation *op) {
             fnOp->getAttr(cir::CUDAKernelNameAttr::getMnemonic());
         attr && !fnOp.isDeclaration()) {
       auto kernelNameAttr = dyn_cast<CUDAKernelNameAttr>(attr);
+      if (getLangOpts().HIP && !kernelNameAttr.getHandle()) {
+        fnOp.emitError("HIP kernel stub has no kernel handle");
+        return signalPassFailure();
+      }
       llvm::StringRef kernelName = kernelNameAttr.getKernelName();
       cudaKernelMap[kernelName] = fnOp;
     }
@@ -2882,6 +2886,16 @@ static llvm::StringRef getCUDAPrefix(const clang::LangOptions &langOpts) {
 static std::string addUnderscoredPrefix(llvm::StringRef prefix,
                                         llvm::StringRef name) {
   return ("__" + prefix + name).str();
+}
+
+/// The host-side symbol identifying a kernel: the HIP handle global, or else
+/// the stub itself.
+static mlir::FlatSymbolRefAttr getCUDAKernelHandle(FuncOp stub) {
+  auto attr = stub->getAttrOfType<CUDAKernelNameAttr>(
+      CUDAKernelNameAttr::getMnemonic());
+  if (mlir::FlatSymbolRefAttr handle = attr.getHandle())
+    return handle;
+  return mlir::FlatSymbolRefAttr::get(stub.getSymNameAttr());
 }
 
 /// Exclude a compiler-generated global from sanitizer instrumentation.
@@ -3353,7 +3367,6 @@ void LoweringPreparePass::buildCUDARegisterGlobalFunctions(
   };
 
   cir::ConstantOp cirNullPtr = builder.getNullPtr(voidPtrTy, loc);
-  bool isHIP = getLangOpts().HIP;
   for (auto kernelName : cudaKernelMap.keys()) {
     FuncOp deviceStub = cudaKernelMap[kernelName];
     GlobalOp deviceFuncStr = makeConstantString(kernelName);
@@ -3361,22 +3374,14 @@ void LoweringPreparePass::buildCUDARegisterGlobalFunctions(
         builder.createGetGlobal(deviceFuncStr), voidPtrTy);
 
     mlir::Value hostFunc;
-    if (isHIP) {
-      // Under HIP, the kernel-handle is a GlobalOp shadow created by CIR
-      // codegen and named with the kernel-reference mangled name (e.g.
-      // `@_Z2fnv` pointing at the device-stub function
-      // `_Z17__device_stub__fnv`). The CUDAKernelNameAttr on the device-stub
-      // uses the same name, so we can resolve the shadow by symbol lookup.
-      auto funcHandle = cast<GlobalOp>(mlirModule.lookupSymbol(kernelName));
-      hostFunc =
-          builder.createBitcast(builder.createGetGlobal(funcHandle), voidPtrTy);
-    } else {
-      hostFunc = builder.createBitcast(
-          GetGlobalOp::create(
-              builder, loc, PointerType::get(deviceStub.getFunctionType()),
-              mlir::FlatSymbolRefAttr::get(deviceStub.getSymNameAttr())),
-          voidPtrTy);
-    }
+    if (auto handle = dyn_cast<GlobalOp>(
+            mlirModule.lookupSymbol(getCUDAKernelHandle(deviceStub))))
+      hostFunc = builder.createGetGlobal(handle);
+    else
+      hostFunc = GetGlobalOp::create(
+          builder, loc, PointerType::get(deviceStub.getFunctionType()),
+          mlir::FlatSymbolRefAttr::get(deviceStub.getSymNameAttr()));
+    hostFunc = builder.createBitcast(hostFunc, voidPtrTy);
     builder.createCallOp(
         loc, cudaRegisterFunction,
         {fatbinHandle, hostFunc, deviceFunc, deviceFunc,
@@ -3558,11 +3563,8 @@ void LoweringPreparePass::buildCUDAOffloadEntries() {
   llvm::SmallVector<mlir::Attribute> entries;
 
   for (auto kernelName : cudaKernelMap.keys()) {
-    // Under HIP the kernel handle is a global named after the kernel.
-    llvm::StringRef handle =
-        isHIP ? kernelName : cudaKernelMap[kernelName].getSymName();
     entries.push_back(cir::CUDAOffloadEntryAttr::get(
-        ctx, kind, mlir::FlatSymbolRefAttr::get(ctx, handle),
+        ctx, kind, getCUDAKernelHandle(cudaKernelMap[kernelName]),
         mlir::StringAttr::get(ctx, kernelName), /*size=*/0, /*flags=*/0,
         /*data=*/0, /*aux_addr=*/{}));
   }

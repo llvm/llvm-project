@@ -30,10 +30,14 @@ def CIR_CUDAKernelNameAttr : CIR_Attr<"CUDAKernelName", "cu.kernel_name"> {
     names, we must record the corresponding device-side name for a stub.
     Preserving the device-side kernel name is crucial for performing its
     respective function runtime registration on the host.
+
+    In HIP, the kernel is identified on the host by a separate handle global,
+    which `handle` refers to. Otherwise the stub itself is the handle.
   }];
 
-  let parameters = (ins "mlir::StringAttr":$kernel_name);
-  let assemblyFormat = "`<` $kernel_name `>`";
+  let parameters = (ins "mlir::StringAttr":$kernel_name,
+                        OptionalParameter<"mlir::FlatSymbolRefAttr">:$handle);
+  let assemblyFormat = "`<` $kernel_name (`,` `handle` `=` $handle^)? `>`";
   let canHaveIllegalCXXABIType = 0;
 }
 
