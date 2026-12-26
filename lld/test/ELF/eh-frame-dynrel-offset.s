@@ -30,6 +30,16 @@
 # RELR:      0000: {{.*}} {{0*}}[[#%x,EH+0x12]]
 # RELR-NEXT: 0001: {{.*}} {{0*}}[[#%x,EH+0x52]]
 
+## Keep both external personality relocations even when the linker does
+## not write their addends to .eh_frame.
+# RUN: ld.lld -shared --branch-to-branch --emit-relocs a.o b.o -o emit
+# RUN: llvm-readelf -S -r emit | FileCheck %s --check-prefix=EMIT
+
+# EMIT: .eh_frame PROGBITS {{0*}}[[#%x,EH:]]
+# EMIT: Relocation section '.rela.eh_frame'
+# EMIT: {{0*}}[[#%x,EH+0x32]] {{.*}} R_X86_64_64 {{.*}} ext1 + 10
+# EMIT: {{0*}}[[#%x,EH+0x72]] {{.*}} R_X86_64_64 {{.*}} ext2 + 20
+
 #--- a.s
 .set pers1, ext1+0x10
 .text
