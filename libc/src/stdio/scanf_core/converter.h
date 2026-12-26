@@ -98,7 +98,8 @@ int raw_match(Reader<T> *reader, cpp::string_view raw_string) {
       if (raw_string[i] == cur_char) {
         cur_char = reader->getc();
       } else {
-        ret_val = MATCHING_FAILURE;
+        ret_val =
+            reader->reached_input_end() ? INPUT_FAILURE : MATCHING_FAILURE;
         break;
       }
     }

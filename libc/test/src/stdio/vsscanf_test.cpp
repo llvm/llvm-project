@@ -8,6 +8,7 @@
 
 #include "src/stdio/vsscanf.h"
 
+#include "hdr/stdio_macros.h" // For EOF
 #include "test/UnitTest/Test.h"
 
 int call_vsscanf(const char *__restrict buffer, const char *__restrict format,
@@ -156,4 +157,38 @@ TEST(LlvmLibcVSScanfTest, IntConvBaseSelection) {
   ret_val = call_vsscanf("123abc456", "%i", &result);
   EXPECT_EQ(ret_val, 1);
   EXPECT_EQ(result, 123);
+}
+
+TEST(LlvmLibcVSScanfTest, EofBeforeFirstConversion) {
+  int ret_val;
+  int result = -1;
+  ret_val = call_vsscanf("", "%d", &result);
+  EXPECT_EQ(result, -1);
+  EXPECT_EQ(ret_val, EOF);
+
+  // Only whitespace was consumed: this is still an input failure.
+  ret_val = call_vsscanf("   ", "%d", &result);
+  EXPECT_EQ(ret_val, EOF);
+
+  // The literal matched, but the conversion then hit the end of the input.
+  ret_val = call_vsscanf("a", "a%d", &result);
+  EXPECT_EQ(ret_val, EOF);
+
+  // %% does not consume an argument, so this passes a single pointer.
+  ret_val = call_vsscanf("%1", "%%%d", &result);
+  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(result, 1);
+
+  int a = -1;
+  int b = -1;
+  ret_val = call_vsscanf("12", "%d %d", &a, &b);
+  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(a, 12);
+  EXPECT_EQ(b, -1);
+}
+
+TEST(LlvmLibcVSScanfTest, NoConversionIsNotEof) {
+  int ret_val;
+  ret_val = call_vsscanf("a", "a");
+  EXPECT_EQ(ret_val, 0);
 }

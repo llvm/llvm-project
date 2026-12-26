@@ -98,6 +98,10 @@ public:
 
       section.conv_name = str[cur_pos];
 
+      // %% does not consume an argument.
+      if (section.conv_name == '%')
+        section.flags = FormatFlags::NO_WRITE;
+
       // If NO_WRITE is not set, then read the next arg as the output pointer.
       if ((section.flags & FormatFlags::NO_WRITE) == 0) {
         // Since all outputs are pointers, there's no need to distinguish when

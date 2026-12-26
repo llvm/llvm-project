@@ -46,6 +46,9 @@ int convert_float(Reader<T> *reader, const FormatSection &to_conv) {
   }
 
   char cur_char = reader->getc();
+  if (reader->reached_input_end())
+    return INPUT_FAILURE;
+
   // Handle the sign.
   if (cur_char == '+' || cur_char == '-') {
     if (!out_str.append(cur_char)) {

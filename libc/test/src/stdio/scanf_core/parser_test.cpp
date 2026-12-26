@@ -83,6 +83,7 @@ TEST(LlvmLibcScanfParserTest, EvalSimple) {
 
   expected1.raw_string = {str + 5, 2};
   expected1.conv_name = '%';
+  expected1.flags = LIBC_NAMESPACE::scanf_core::FormatFlags::NO_WRITE;
 
   ASSERT_SFORMAT_EQ(expected1, format_arr[1]);
 
@@ -744,6 +745,8 @@ TEST(LlvmLibcScanfParserTest, IndexModeComplexParsing) {
   // "%%"
   expected3.raw_string = {str + 19, 2};
   expected3.conv_name = '%';
+  // %% does not consume an argument.
+  expected3.flags = LIBC_NAMESPACE::scanf_core::FormatFlags::NO_WRITE;
 
   EXPECT_SFORMAT_EQ(expected3, format_arr[3]);
 
