@@ -263,12 +263,13 @@ void ExecutorBase::executeMemSet(const AnyValue &Dest, const AnyValue &Val,
   fill(DstMO->getBytes().slice(DstOffset, Len), FillByte);
 }
 
-std::optional<std::string> ExecutorBase::readCString(const Pointer &Ptr) {
+std::optional<std::string>
+ExecutorBase::readCString(const Pointer &Ptr, std::optional<uint64_t> MaxLen) {
   std::string Result;
   const APInt &Address = Ptr.address();
   uint64_t Offset = 0;
 
-  while (true) {
+  while (!MaxLen || Offset < *MaxLen) {
     auto [MO, ValidOffset] = verifyMemAccess(
         Ptr.getWithNewAddr(Address + Offset), 1, Align(1), /*IsStore=*/false);
     if (!MO)
@@ -282,11 +283,11 @@ std::optional<std::string> ExecutorBase::readCString(const Pointer &Ptr) {
       return std::nullopt;
     }
 
+    ++Offset;
     if (B.Value == 0)
       break;
 
     Result.push_back(static_cast<char>(B.Value));
-    ++Offset;
   }
 
   return Result;
