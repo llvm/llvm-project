@@ -1094,3 +1094,34 @@ This builtin is not a memory fence and must not be used to establish
 synchronization or memory ordering.
 }];
 }
+
+//===----------------------------------------------------------------------===//
+// Floating-Point / Transcendental Builtins
+//===----------------------------------------------------------------------===//
+
+def DocCatAMDGPUMath : DocumentationCategory<"Floating-Point / Transcendental Builtins"> {
+  let Content = [{
+These builtins provide access to AMDGPU transcendental and floating-point
+math instructions.
+}];
+}
+
+def DocMathExpF16F32 : Documentation {
+  let Category = DocCatAMDGPUMath;
+  let Content = [{
+Computes the base-2 exponential of a float input and returns the result
+as half-precision. Maps to the ``v_exp_f16_f32`` instruction.
+
+Requires target feature ``half-precision-exp-insts``.
+}];
+}
+
+def DocMathExpBF16F32 : Documentation {
+  let Category = DocCatAMDGPUMath;
+  let Content = [{
+Computes the base-2 exponential of a float input and returns the result
+as bfloat16. Maps to the ``v_exp_bf16_f32`` instruction.
+
+Requires target feature ``half-precision-exp-insts``.
+}];
+}

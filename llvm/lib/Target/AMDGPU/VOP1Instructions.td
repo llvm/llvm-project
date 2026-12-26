@@ -556,8 +556,8 @@ defm V_SIN_F16 : VOP1Inst_t16 <"v_sin_f16", VOP_F16_F16, AMDGPUsin>;
 defm V_COS_F16 : VOP1Inst_t16 <"v_cos_f16", VOP_F16_F16, AMDGPUcos>;
 
 let SubtargetPredicate = HasHalfPrecisionExpInsts in {
-defm V_EXP_F16_F32  : VOP1Inst_t16 <"v_exp_f16_f32", VOP_F16_F32>;
-defm V_EXP_BF16_F32 : VOP1Inst_t16 <"v_exp_bf16_f32", VOP_BF16_F32>;
+defm V_EXP_F16_F32  : VOP1Inst_t16 <"v_exp_f16_f32", VOP_F16_F32, int_amdgcn_exp2_f16_f32>;
+defm V_EXP_BF16_F32 : VOP1Inst_t16 <"v_exp_bf16_f32", VOP_BF16_F32, int_amdgcn_exp2_bf16_f32>;
 }
 
 let SubtargetPredicate = HasTanhInsts in {
