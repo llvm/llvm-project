@@ -2429,12 +2429,9 @@ bool UnwrappedLineParser::tryToParseLambda() {
     case tok::kw_union:
     case tok::kw_template:
     case tok::kw_typename:
-    case tok::amp:
-    case tok::star:
     case tok::kw_const:
     case tok::kw_constexpr:
     case tok::kw_consteval:
-    case tok::comma:
     case tok::greater:
     case tok::identifier:
     case tok::numeric_constant:
@@ -2455,6 +2452,9 @@ bool UnwrappedLineParser::tryToParseLambda() {
     // followed by an `a->b` expression, such as:
     // ([obj func:arg] + a->b)
     // Otherwise the code below would parse as a lambda.
+    case tok::amp:
+    case tok::star:
+    case tok::comma:
     case tok::plus:
     case tok::minus:
     case tok::exclaim:
