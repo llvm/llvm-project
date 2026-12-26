@@ -7194,15 +7194,32 @@ cc_binary(
     ],
 )
 
-cc_binary(
-    name = "llvm-offload-binary",
+gentbl_cc_library(
+    name = "OffloadBinaryOptsTableGen",
+    strip_include_prefix = "tools/llvm-offload-binary",
+    tbl_outs = {"tools/llvm-offload-binary/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "tools/llvm-offload-binary/Opts.td",
+    deps = [":OptParserTdFiles"],
+)
+
+cc_library(
+    name = "llvm-offload-binary-lib",
     srcs = glob(["tools/llvm-offload-binary/*.cpp"]),
-    stamp = 0,
+    copts = llvm_copts,
     deps = [
-        "//llvm:BinaryFormat",
-        "//llvm:Object",
-        "//llvm:Support",
+        ":BinaryFormat",
+        ":Object",
+        ":OffloadBinaryOptsTableGen",
+        ":Option",
+        ":Support",
     ],
+)
+
+llvm_driver_cc_binary(
+    name = "llvm-offload-binary",
+    stamp = 0,
+    deps = [":llvm-offload-binary-lib"],
 )
 
 cc_binary(

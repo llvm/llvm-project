@@ -1,7 +1,17 @@
-executable("llvm-offload-binary") {
+import("//llvm/utils/TableGen/tablegen.gni")
+import("//llvm/utils/gn/build/driver_executable.gni")
+
+tablegen("Opts") {
+  visibility = [ ":llvm-offload-binary" ]
+  args = [ "-gen-opt-parser-defs" ]
+}
+
+driver_executable("llvm-offload-binary") {
   deps = [
+    ":Opts",
     "//llvm/lib/BinaryFormat",
     "//llvm/lib/Object",
+    "//llvm/lib/Option",
     "//llvm/lib/Support",
   ]
   sources = [ "llvm-offload-binary.cpp" ]
