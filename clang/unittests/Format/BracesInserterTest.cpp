@@ -551,6 +551,35 @@ TEST_F(BracesInserterTest, InsertBraces) {
                Style);
 }
 
+TEST_F(BracesInserterTest, InsertBracesWithConfiguredFunctionLikeMacro) {
+  FormatStyle Style = getLLVMStyle();
+  Style.InsertBraces = true;
+  Style.Macros = {"CALL(x)=f(x)"};
+
+  verifyFormat("if (a) {\n"
+               "  CALL(x);\n"
+               "}",
+               "if (a) CALL(x);", Style);
+
+  Style.Macros = {"CALL(x)=f(x)", "ID(x)=x"};
+  verifyFormat("if (a) {\n"
+               "  CALL(ID(x));\n"
+               "}",
+               "if (a) CALL(ID(x));", Style);
+
+  Style.Macros = {"CALL2(a, b)=f(a, b)"};
+  verifyFormat("if (a) {\n"
+               "  CALL2(1, 2);\n"
+               "}",
+               "if (a) CALL2(1, 2);", Style);
+
+  Style.Macros = {"CALL(x)=f(x);"};
+  verifyFormat("if (a) {\n"
+               "  CALL(x)\n"
+               "}",
+               "if (a) CALL(x)", Style);
+}
+
 TEST_F(BracesInserterTest, ConditionalElse) {
   FormatStyle Style = getLLVMStyle();
   Style.InsertBraces = true;

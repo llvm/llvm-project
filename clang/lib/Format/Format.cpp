@@ -2740,6 +2740,11 @@ private:
     const auto &SourceMgr = Env.getSourceManager();
     int OpeningBraceSurplus = 0;
     for (AnnotatedLine *Line : Lines) {
+      // The macro expansion pass uses expanded tokens that may not correspond
+      // to tokens in the source code. Insert braces in the subsequent pass
+      // over reconstructed macro calls, where all tokens are source tokens.
+      if (Line->InMacroExpansion)
+        continue;
       if (!Line->Children.empty())
         insertBraces(Line->Children, Result);
       if (!Line->Affected && OpeningBraceSurplus == 0)
