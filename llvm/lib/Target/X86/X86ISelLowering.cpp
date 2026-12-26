@@ -49757,8 +49757,8 @@ static SDValue commuteSelect(SDNode *N, SelectionDAG &DAG, const SDLoc &DL,
 // with truncation (cvttss2si / cvttsd2si).
 // The target node has defined hardware semantics: it returns the
 // integer-indefinite value (INT_MIN) for NaN and out-of-range inputs.
-static SDValue getCVTTFpToSInt(SDValue X, EVT VT, const SDLoc &DL,
-                               SelectionDAG &DAG, const TargetLowering &TLI) {
+static SDValue getCVTTS2SI(SDValue X, EVT VT, const SDLoc &DL,
+                           SelectionDAG &DAG, const TargetLowering &TLI) {
   EVT SrcVT = X.getValueType();
   if (!SrcVT.isFloatingPoint() || SrcVT.isVector())
     return SDValue();
@@ -49786,17 +49786,6 @@ static SDValue getCVTTFpToSInt(SDValue X, EVT VT, const SDLoc &DL,
 static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
                              TargetLowering::DAGCombinerInfo &DCI,
                              const X86Subtarget &Subtarget) {
-  auto getFpToSIntSource = [](SDValue V) -> SDValue {
-    if (V.getOpcode() == ISD::FP_TO_SINT)
-      return V.getOperand(0);
-
-    if (V.getOpcode() == X86ISD::CVTTS2SI) {
-      SDValue Vec = V.getOperand(0);
-      if (Vec.getOpcode() == ISD::SCALAR_TO_VECTOR)
-        return Vec.getOperand(0);
-    }
-    return SDValue();
-  };
   SDLoc DL(N);
   SDValue Cond = N->getOperand(0);
   SDValue LHS = N->getOperand(1);
@@ -50065,35 +50054,49 @@ static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
     SDValue Cond1 = Cond.getOperand(1);
     ISD::CondCode CC = Cond.getOperandCondCode(2);
 
-    // Fold a guarded fptosi into an X86 target conversion when the
-    // guard covers exactly the poison domain of the conversion and the
-    // fallback is the hardware integer-indefinite value (INT_MIN).
-    //
-    // The generic ISD::FP_TO_SINT is only a pattern anchor. The result
-    // returned is X86ISD::CVTTS2SI, which has defined hardware semantics.
+    using namespace llvm::SDPatternMatch;
+
+    // Fold guarded fptosi into X86ISD::CVTTS2SI.
     if (!DCI.isBeforeLegalize() && N->getOpcode() == ISD::SELECT &&
         (VT == MVT::i32 || VT == MVT::i64) && isMinSignedConstant(LHS)) {
 
-      SDValue X = getFpToSIntSource(RHS);
-      if (X) {
-        bool IsNaNCheck = CC == ISD::SETUO && Cond0 == Cond1 && Cond0 == X;
+      SDValue X;
+      auto MatchConv = [&](SDValue V) -> bool {
+        if (V.getOpcode() == ISD::FP_TO_SINT) {
+          X = V.getOperand(0);
+          return true;
+        }
+        if (V.getOpcode() == X86ISD::CVTTS2SI &&
+            V.getOperand(0).getOpcode() == ISD::SCALAR_TO_VECTOR) {
+          X = V.getOperand(0).getOperand(0);
+          return true;
+        }
+        return false;
+      };
 
-        bool IsRangeCheck = false;
-        if (CC == ISD::SETOGE && Cond0.getOpcode() == ISD::FABS &&
-            Cond0.getOperand(0) == X) {
-          if (auto *C = dyn_cast<ConstantFPSDNode>(Cond1)) {
-            unsigned N = VT.getScalarSizeInBits();
-            APFloat MaxAbsFP(X.getValueType().getFltSemantics());
-            MaxAbsFP.convertFromAPInt(APInt::getSignedMinValue(N),
-                                      /*IsSigned=*/false,
-                                      APFloat::rmNearestTiesToEven);
-            IsRangeCheck = C->getValueAPF().bitwiseIsEqual(MaxAbsFP);
-          }
+      if (MatchConv(RHS)) {
+        // NaN check: select(setuo(x, x), INT_MIN, conv)
+        if (sd_match(Cond, m_SetCC(m_SpecificCondCode(ISD::SETUO),
+                                   m_Specific(X), m_Specific(X)))) {
+          if (SDValue Conv = getCVTTS2SI(X, VT, DL, DAG, TLI))
+            return Conv;
         }
 
-        if (IsNaNCheck || IsRangeCheck) {
-          if (SDValue Conv = getCVTTFpToSInt(X, VT, DL, DAG, TLI))
-            return Conv;
+        // Range check: select(setoge(fabs(x), 2^(N-1)), INT_MIN, conv)
+        SDValue RangeConst;
+        if (sd_match(Cond, m_SetCC(m_SpecificCondCode(ISD::SETOGE),
+                                   m_Node(ISD::FABS, m_Specific(X)),
+                                   m_Value(RangeConst)))) {
+          if (auto *C = dyn_cast<ConstantFPSDNode>(RangeConst)) {
+            unsigned Bits = VT.getScalarSizeInBits();
+            APFloat MaxAbsFP(X.getValueType().getFltSemantics());
+            MaxAbsFP.convertFromAPInt(APInt::getSignedMinValue(Bits),
+                                      /*IsSigned=*/false,
+                                      APFloat::rmNearestTiesToEven);
+            if (C->getValueAPF().bitwiseIsEqual(MaxAbsFP))
+              if (SDValue Conv = getCVTTS2SI(X, VT, DL, DAG, TLI))
+                return Conv;
+          }
         }
       }
     }
