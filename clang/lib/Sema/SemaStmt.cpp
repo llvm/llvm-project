@@ -3231,6 +3231,9 @@ static void DiagnoseForRangeReferenceVariableCopies(Sema &SemaRef,
     } else if (const CXXMemberCallExpr *Call = dyn_cast<CXXMemberCallExpr>(E)) {
       const MemberExpr *ME = cast<MemberExpr>(Call->getCallee());
       E = ME->getBase();
+    } else if (const CallExpr *Call = dyn_cast<CallExpr>(E)) {
+      // A conversion function with an explicit object parameter.
+      E = Call->getArg(0);
     } else {
       const MaterializeTemporaryExpr *MTE = cast<MaterializeTemporaryExpr>(E);
       E = MTE->getSubExpr();
