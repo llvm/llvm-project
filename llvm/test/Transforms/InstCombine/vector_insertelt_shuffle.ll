@@ -182,7 +182,7 @@ entry:
 
 loop:
   %p0 = phi half [ %a0, %entry ], [ %b0, %latch ]
-  %p1 = phi half [ %b1, %latch ], [ %a1, %entry ]
+  %p1 = phi half [ %a1, %entry ], [ %b1, %latch ]
   %v0 = insertelement <2 x half> poison, half %p0, i64 0
   %v1 = insertelement <2 x half> %v0, half %p1, i64 1
   call void @use_reconstruct_half_phis(<2 x half> %v1)
@@ -221,7 +221,7 @@ entry:
 
 loop:
   %p0 = phi i3 [ %a0, %entry ], [ %b0, %latch ]
-  %p1 = phi i3 [ %b1, %latch ], [ %a1, %entry ]
+  %p1 = phi i3 [ %a1, %entry ], [ %b1, %latch ]
   %p2 = phi i3 [ %a2, %entry ], [ %b2, %latch ]
   %v0 = insertelement <3 x i3> poison, i3 %p0, i64 0
   %v1 = insertelement <3 x i3> %v0, i3 %p1, i64 1
@@ -283,7 +283,7 @@ entry:
 
 loop:
   %p0 = phi i8 [ %a0, %entry ], [ %b0, %latch ]
-  %p1 = phi i8 [ %b1, %latch ], [ %a1, %entry ]
+  %p1 = phi i8 [ %a1, %entry ], [ %b1, %latch ]
   %p2 = phi i8 [ %a2, %entry ], [ %b2, %latch ]
   %p3 = phi i8 [ %a3, %entry ], [ %b3, %latch ]
   call void @use_scalar(i8 %p0)
@@ -349,7 +349,7 @@ entry:
 
 loop:
   %p0 = phi i8 [ %a0, %entry ], [ %b1, %latch ]
-  %p1 = phi i8 [ %b0, %latch ], [ %a1, %entry ]
+  %p1 = phi i8 [ %a1, %entry ], [ %b0, %latch ]
   %p2 = phi i8 [ %a2, %entry ], [ %b2, %latch ]
   %p3 = phi i8 [ %a3, %entry ], [ %b3, %latch ]
   %v0 = insertelement <4 x i8> poison, i8 %p0, i64 0
@@ -416,7 +416,7 @@ entry:
 
 loop:
   %p0 = phi i8 [ %a0, %entry ], [ %b0, %latch ]
-  %p1 = phi i8 [ %b1, %latch ], [ %a1, %entry ]
+  %p1 = phi i8 [ %a1, %entry ], [ %b1, %latch ]
   %p2 = phi i8 [ %a2, %entry ], [ %b2, %latch ]
   %p3 = phi i8 [ %a3, %entry ], [ %b3, %latch ]
   %v0 = insertelement <4 x i8> poison, i8 %p0, i64 0
@@ -485,7 +485,7 @@ entry:
 
 loop:
   %p0 = phi i8 [ %a0, %entry ], [ %b0, %latch ]
-  %p1 = phi i8 [ %b1, %latch ], [ %a1, %entry ]
+  %p1 = phi i8 [ %a1, %entry ], [ %b1, %latch ]
   %p2 = phi i8 [ %a2, %entry ], [ %b2, %latch ]
   %p3 = phi i8 [ %a3, %entry ], [ %b3, %latch ]
   %v0 = insertelement <4 x i8> poison, i8 %p0, i64 0
@@ -543,7 +543,7 @@ entry:
 
 loop:
   %p0 = phi i8 [ %a0, %entry ], [ %b0, %latch ]
-  %p1 = phi i8 [ %b1, %latch ], [ %a1, %entry ]
+  %p1 = phi i8 [ %a1, %entry ], [ %b1, %latch ]
   %p2 = phi i8 [ %a2, %entry ], [ %b2, %latch ]
   %p3 = phi i8 [ %a3, %entry ], [ %b3, %latch ]
   %v0 = insertelement <4 x i8> poison, i8 %p0, i64 0
@@ -593,7 +593,7 @@ entry:
 
 loop:
   %p0 = phi i8 [ %a0, %entry ], [ %b0, %latch ]
-  %p1 = phi i8 [ %b1, %latch ], [ %a1, %entry ]
+  %p1 = phi i8 [ %a1, %entry ], [ %b1, %latch ]
   %v0 = insertelement <vscale x 2 x i8> poison, i8 %p0, i64 0
   %v1 = insertelement <vscale x 2 x i8> %v0, i8 %p1, i64 1
   call void @use_reconstruct_scalable_phis(<vscale x 2 x i8> %v1)
@@ -634,7 +634,7 @@ other:
   br label %merge
 merge:
   %p0 = phi i8 [ %a0, %entry ], [ %a0, %entry ], [ %b0, %other ]
-  %p1 = phi i8 [ %b1, %other ], [ %a1, %entry ], [ %a1, %entry ]
+  %p1 = phi i8 [ %a1, %entry ], [ %a1, %entry ], [ %b1, %other ]
   %v0 = insertelement <2 x i8> poison, i8 %p0, i64 0
   %v1 = insertelement <2 x i8> %v0, i8 %p1, i64 1
   ret <2 x i8> %v1
