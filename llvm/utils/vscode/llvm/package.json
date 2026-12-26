@@ -110,8 +110,7 @@
     "devDependencies": {
         "@types/node": "^8.10.59",
         "@types/vscode": "^1.39.0",
-        "js-yaml": "^3.13.1",
-        "tslint": "^5.16.0",
+        "js-yaml": "^3.15.2",
         "typescript": "^3.8.3"
     },
     "extensionDependencies": ["ms-vscode.cmake-tools"],
