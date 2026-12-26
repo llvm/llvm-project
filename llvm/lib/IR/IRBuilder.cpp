@@ -1456,7 +1456,8 @@ Value *IRBuilderBase::CreateGEP(Type *Ty, Value *OrigPtr,
     return Insert(GetElementPtrInst::Create(Ty, Ptr, IdxList, NW), Name);
 
   unsigned IdxSize = DL.getIndexTypeSizeInBits(Ptr->getType());
-  if (Ty->isIntegerTy(8) && IdxList[0]->getType()->isIntOrIntVectorTy(IdxSize))
+  if (Ty->isIntegerTy(8) && IdxList.size() == 1 &&
+      IdxList[0]->getType()->isIntOrIntVectorTy(IdxSize))
     return CreatePtrAdd(Ptr, IdxList[0], Name, NW);
 
   // Combine multiple constant-offset ptradds into one.

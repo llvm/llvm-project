@@ -1013,54 +1013,56 @@ int foo() {
 // SPIRV-NEXT:    store i32 [[TMP1]], ptr [[DOTADDR1]], align 4
 // SPIRV-NEXT:    [[TMP2:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
 // SPIRV-NEXT:    [[TMP3:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
-// SPIRV-NEXT:    [[NVPTX_LANE_ID:%.*]] = and i32 [[TMP3]], 63
-// SPIRV-NEXT:    [[TMP4:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
-// SPIRV-NEXT:    [[NVPTX_WARP_ID:%.*]] = ashr i32 [[TMP4]], 6
-// SPIRV-NEXT:    [[TMP5:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP4:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_warp_size()
+// SPIRV-NEXT:    [[NVPTX_LANE_ID:%.*]] = urem i32 [[TMP3]], [[TMP4]]
+// SPIRV-NEXT:    [[TMP5:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
+// SPIRV-NEXT:    [[TMP6:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_warp_size()
+// SPIRV-NEXT:    [[NVPTX_WARP_ID:%.*]] = udiv i32 [[TMP5]], [[TMP6]]
+// SPIRV-NEXT:    [[TMP7:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
 // SPIRV-NEXT:    store i32 0, ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
 // SPIRV-NEXT:    br label [[PRECOND:%.*]]
 // SPIRV:       precond:
-// SPIRV-NEXT:    [[TMP6:%.*]] = load i32, ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
-// SPIRV-NEXT:    [[TMP7:%.*]] = icmp ult i32 [[TMP6]], 2
-// SPIRV-NEXT:    br i1 [[TMP7]], label [[BODY:%.*]], label [[EXIT:%.*]]
+// SPIRV-NEXT:    [[TMP8:%.*]] = load i32, ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
+// SPIRV-NEXT:    [[TMP9:%.*]] = icmp ult i32 [[TMP8]], 2
+// SPIRV-NEXT:    br i1 [[TMP9]], label [[BODY:%.*]], label [[EXIT:%.*]]
 // SPIRV:       body:
 // SPIRV-NEXT:    [[OMP_GLOBAL_THREAD_NUM:%.*]] = call spir_func addrspace(9) i32 @__kmpc_global_thread_num(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB1]] to ptr addrspace(4)))
 // SPIRV-NEXT:    call spir_func addrspace(9) void @__kmpc_barrier(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB3:[0-9]+]] to ptr addrspace(4)), i32 [[OMP_GLOBAL_THREAD_NUM]])
 // SPIRV-NEXT:    [[WARP_MASTER:%.*]] = icmp eq i32 [[NVPTX_LANE_ID]], 0
 // SPIRV-NEXT:    br i1 [[WARP_MASTER]], label [[THEN:%.*]], label [[ELSE:%.*]]
 // SPIRV:       then:
-// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP5]], i64 0
-// SPIRV-NEXT:    [[TMP9:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP8]], align 8
-// SPIRV-NEXT:    [[TMP10:%.*]] = sext i32 [[TMP6]] to i64
-// SPIRV-NEXT:    [[TMP11:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP9]], i64 [[TMP10]]
-// SPIRV-NEXT:    [[TMP12:%.*]] = sext i32 [[NVPTX_WARP_ID]] to i64
-// SPIRV-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 [[TMP12]]
-// SPIRV-NEXT:    [[TMP14:%.*]] = load i32, ptr addrspace(4) [[TMP11]], align 4
-// SPIRV-NEXT:    store volatile i32 [[TMP14]], ptr addrspace(3) [[TMP13]], align 4
+// SPIRV-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP7]], i64 0
+// SPIRV-NEXT:    [[TMP11:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP10]], align 8
+// SPIRV-NEXT:    [[TMP12:%.*]] = sext i32 [[TMP8]] to i64
+// SPIRV-NEXT:    [[TMP13:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP11]], i64 [[TMP12]]
+// SPIRV-NEXT:    [[TMP14:%.*]] = sext i32 [[NVPTX_WARP_ID]] to i64
+// SPIRV-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 [[TMP14]]
+// SPIRV-NEXT:    [[TMP16:%.*]] = load i32, ptr addrspace(4) [[TMP13]], align 4
+// SPIRV-NEXT:    store volatile i32 [[TMP16]], ptr addrspace(3) [[TMP15]], align 4
 // SPIRV-NEXT:    br label [[IFCONT:%.*]]
 // SPIRV:       else:
 // SPIRV-NEXT:    br label [[IFCONT]]
 // SPIRV:       ifcont:
 // SPIRV-NEXT:    [[OMP_GLOBAL_THREAD_NUM2:%.*]] = call spir_func addrspace(9) i32 @__kmpc_global_thread_num(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB1]] to ptr addrspace(4)))
 // SPIRV-NEXT:    call spir_func addrspace(9) void @__kmpc_barrier(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB3]] to ptr addrspace(4)), i32 [[OMP_GLOBAL_THREAD_NUM2]])
-// SPIRV-NEXT:    [[TMP15:%.*]] = load i32, ptr [[DOTADDR1]], align 4
-// SPIRV-NEXT:    [[IS_ACTIVE_THREAD:%.*]] = icmp ult i32 [[TMP2]], [[TMP15]]
+// SPIRV-NEXT:    [[TMP17:%.*]] = load i32, ptr [[DOTADDR1]], align 4
+// SPIRV-NEXT:    [[IS_ACTIVE_THREAD:%.*]] = icmp ult i32 [[TMP2]], [[TMP17]]
 // SPIRV-NEXT:    br i1 [[IS_ACTIVE_THREAD]], label [[THEN3:%.*]], label [[ELSE4:%.*]]
 // SPIRV:       then3:
-// SPIRV-NEXT:    [[TMP16:%.*]] = sext i32 [[TMP2]] to i64
-// SPIRV-NEXT:    [[TMP17:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 [[TMP16]]
-// SPIRV-NEXT:    [[TMP18:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP5]], i64 0
-// SPIRV-NEXT:    [[TMP19:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP18]], align 8
-// SPIRV-NEXT:    [[TMP20:%.*]] = sext i32 [[TMP6]] to i64
-// SPIRV-NEXT:    [[TMP21:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP19]], i64 [[TMP20]]
-// SPIRV-NEXT:    [[TMP22:%.*]] = load volatile i32, ptr addrspace(3) [[TMP17]], align 4
-// SPIRV-NEXT:    store i32 [[TMP22]], ptr addrspace(4) [[TMP21]], align 4
+// SPIRV-NEXT:    [[TMP18:%.*]] = sext i32 [[TMP2]] to i64
+// SPIRV-NEXT:    [[TMP19:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 [[TMP18]]
+// SPIRV-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP7]], i64 0
+// SPIRV-NEXT:    [[TMP21:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP20]], align 8
+// SPIRV-NEXT:    [[TMP22:%.*]] = sext i32 [[TMP8]] to i64
+// SPIRV-NEXT:    [[TMP23:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP21]], i64 [[TMP22]]
+// SPIRV-NEXT:    [[TMP24:%.*]] = load volatile i32, ptr addrspace(3) [[TMP19]], align 4
+// SPIRV-NEXT:    store i32 [[TMP24]], ptr addrspace(4) [[TMP23]], align 4
 // SPIRV-NEXT:    br label [[IFCONT5:%.*]]
 // SPIRV:       else4:
 // SPIRV-NEXT:    br label [[IFCONT5]]
 // SPIRV:       ifcont5:
-// SPIRV-NEXT:    [[TMP23:%.*]] = add nsw i32 [[TMP6]], 1
-// SPIRV-NEXT:    store i32 [[TMP23]], ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
+// SPIRV-NEXT:    [[TMP25:%.*]] = add nsw i32 [[TMP8]], 1
+// SPIRV-NEXT:    store i32 [[TMP25]], ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
 // SPIRV-NEXT:    br label [[PRECOND]]
 // SPIRV:       exit:
 // SPIRV-NEXT:    ret void
@@ -1153,54 +1155,56 @@ int foo() {
 // SPIRV-NEXT:    store i32 [[TMP1]], ptr [[DOTADDR1]], align 4
 // SPIRV-NEXT:    [[TMP2:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
 // SPIRV-NEXT:    [[TMP3:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
-// SPIRV-NEXT:    [[NVPTX_LANE_ID:%.*]] = and i32 [[TMP3]], 63
-// SPIRV-NEXT:    [[TMP4:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
-// SPIRV-NEXT:    [[NVPTX_WARP_ID:%.*]] = ashr i32 [[TMP4]], 6
-// SPIRV-NEXT:    [[TMP5:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP4:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_warp_size()
+// SPIRV-NEXT:    [[NVPTX_LANE_ID:%.*]] = urem i32 [[TMP3]], [[TMP4]]
+// SPIRV-NEXT:    [[TMP5:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
+// SPIRV-NEXT:    [[TMP6:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_warp_size()
+// SPIRV-NEXT:    [[NVPTX_WARP_ID:%.*]] = udiv i32 [[TMP5]], [[TMP6]]
+// SPIRV-NEXT:    [[TMP7:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
 // SPIRV-NEXT:    store i32 0, ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
 // SPIRV-NEXT:    br label [[PRECOND:%.*]]
 // SPIRV:       precond:
-// SPIRV-NEXT:    [[TMP6:%.*]] = load i32, ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
-// SPIRV-NEXT:    [[TMP7:%.*]] = icmp ult i32 [[TMP6]], 2
-// SPIRV-NEXT:    br i1 [[TMP7]], label [[BODY:%.*]], label [[EXIT:%.*]]
+// SPIRV-NEXT:    [[TMP8:%.*]] = load i32, ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
+// SPIRV-NEXT:    [[TMP9:%.*]] = icmp ult i32 [[TMP8]], 2
+// SPIRV-NEXT:    br i1 [[TMP9]], label [[BODY:%.*]], label [[EXIT:%.*]]
 // SPIRV:       body:
 // SPIRV-NEXT:    [[OMP_GLOBAL_THREAD_NUM:%.*]] = call spir_func addrspace(9) i32 @__kmpc_global_thread_num(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB1]] to ptr addrspace(4)))
 // SPIRV-NEXT:    call spir_func addrspace(9) void @__kmpc_barrier(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB3]] to ptr addrspace(4)), i32 [[OMP_GLOBAL_THREAD_NUM]])
 // SPIRV-NEXT:    [[WARP_MASTER:%.*]] = icmp eq i32 [[NVPTX_LANE_ID]], 0
 // SPIRV-NEXT:    br i1 [[WARP_MASTER]], label [[THEN:%.*]], label [[ELSE:%.*]]
 // SPIRV:       then:
-// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP5]], i64 0
-// SPIRV-NEXT:    [[TMP9:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP8]], align 8
-// SPIRV-NEXT:    [[TMP10:%.*]] = sext i32 [[TMP6]] to i64
-// SPIRV-NEXT:    [[TMP11:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP9]], i64 [[TMP10]]
-// SPIRV-NEXT:    [[TMP12:%.*]] = sext i32 [[NVPTX_WARP_ID]] to i64
-// SPIRV-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 [[TMP12]]
-// SPIRV-NEXT:    [[TMP14:%.*]] = load i32, ptr addrspace(4) [[TMP11]], align 4
-// SPIRV-NEXT:    store volatile i32 [[TMP14]], ptr addrspace(3) [[TMP13]], align 4
+// SPIRV-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP7]], i64 0
+// SPIRV-NEXT:    [[TMP11:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP10]], align 8
+// SPIRV-NEXT:    [[TMP12:%.*]] = sext i32 [[TMP8]] to i64
+// SPIRV-NEXT:    [[TMP13:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP11]], i64 [[TMP12]]
+// SPIRV-NEXT:    [[TMP14:%.*]] = sext i32 [[NVPTX_WARP_ID]] to i64
+// SPIRV-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 [[TMP14]]
+// SPIRV-NEXT:    [[TMP16:%.*]] = load i32, ptr addrspace(4) [[TMP13]], align 4
+// SPIRV-NEXT:    store volatile i32 [[TMP16]], ptr addrspace(3) [[TMP15]], align 4
 // SPIRV-NEXT:    br label [[IFCONT:%.*]]
 // SPIRV:       else:
 // SPIRV-NEXT:    br label [[IFCONT]]
 // SPIRV:       ifcont:
 // SPIRV-NEXT:    [[OMP_GLOBAL_THREAD_NUM2:%.*]] = call spir_func addrspace(9) i32 @__kmpc_global_thread_num(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB1]] to ptr addrspace(4)))
 // SPIRV-NEXT:    call spir_func addrspace(9) void @__kmpc_barrier(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB3]] to ptr addrspace(4)), i32 [[OMP_GLOBAL_THREAD_NUM2]])
-// SPIRV-NEXT:    [[TMP15:%.*]] = load i32, ptr [[DOTADDR1]], align 4
-// SPIRV-NEXT:    [[IS_ACTIVE_THREAD:%.*]] = icmp ult i32 [[TMP2]], [[TMP15]]
+// SPIRV-NEXT:    [[TMP17:%.*]] = load i32, ptr [[DOTADDR1]], align 4
+// SPIRV-NEXT:    [[IS_ACTIVE_THREAD:%.*]] = icmp ult i32 [[TMP2]], [[TMP17]]
 // SPIRV-NEXT:    br i1 [[IS_ACTIVE_THREAD]], label [[THEN3:%.*]], label [[ELSE4:%.*]]
 // SPIRV:       then3:
-// SPIRV-NEXT:    [[TMP16:%.*]] = sext i32 [[TMP2]] to i64
-// SPIRV-NEXT:    [[TMP17:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 [[TMP16]]
-// SPIRV-NEXT:    [[TMP18:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP5]], i64 0
-// SPIRV-NEXT:    [[TMP19:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP18]], align 8
-// SPIRV-NEXT:    [[TMP20:%.*]] = sext i32 [[TMP6]] to i64
-// SPIRV-NEXT:    [[TMP21:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP19]], i64 [[TMP20]]
-// SPIRV-NEXT:    [[TMP22:%.*]] = load volatile i32, ptr addrspace(3) [[TMP17]], align 4
-// SPIRV-NEXT:    store i32 [[TMP22]], ptr addrspace(4) [[TMP21]], align 4
+// SPIRV-NEXT:    [[TMP18:%.*]] = sext i32 [[TMP2]] to i64
+// SPIRV-NEXT:    [[TMP19:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 [[TMP18]]
+// SPIRV-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP7]], i64 0
+// SPIRV-NEXT:    [[TMP21:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP20]], align 8
+// SPIRV-NEXT:    [[TMP22:%.*]] = sext i32 [[TMP8]] to i64
+// SPIRV-NEXT:    [[TMP23:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP21]], i64 [[TMP22]]
+// SPIRV-NEXT:    [[TMP24:%.*]] = load volatile i32, ptr addrspace(3) [[TMP19]], align 4
+// SPIRV-NEXT:    store i32 [[TMP24]], ptr addrspace(4) [[TMP23]], align 4
 // SPIRV-NEXT:    br label [[IFCONT5:%.*]]
 // SPIRV:       else4:
 // SPIRV-NEXT:    br label [[IFCONT5]]
 // SPIRV:       ifcont5:
-// SPIRV-NEXT:    [[TMP23:%.*]] = add nsw i32 [[TMP6]], 1
-// SPIRV-NEXT:    store i32 [[TMP23]], ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
+// SPIRV-NEXT:    [[TMP25:%.*]] = add nsw i32 [[TMP8]], 1
+// SPIRV-NEXT:    store i32 [[TMP25]], ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
 // SPIRV-NEXT:    br label [[PRECOND]]
 // SPIRV:       exit:
 // SPIRV-NEXT:    ret void

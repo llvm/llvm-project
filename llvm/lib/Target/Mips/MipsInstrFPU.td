@@ -463,25 +463,32 @@ let AdditionalPredicates = [NotInMicroMips], mayRaiseFPException = 1 in {
   }
 }
 
+def MipsRecip : SDNode<"MipsISD::RECIP", SDTFPUnaryOp>;
+def MipsRsqrt : SDNode<"MipsISD::RSQRT", SDTFPUnaryOp>;
+
 let AdditionalPredicates = [NotInMicroMips], mayRaiseFPException = 1, Uses = [FCR31] in {
-  def RECIP_S : MMRel, ABSS_FT<"recip.s", FGR32Opnd, FGR32Opnd>,
+  def RECIP_S : MMRel, ABSS_FT<"recip.s", FGR32Opnd, FGR32Opnd,
+                               MipsRecip>,
                 ABSS_FM<0b010101, 0x10>, INSN_MIPS4_32R2;
   def RECIP_D32 : MMRel, ABSS_FT<"recip.d", AFGR64Opnd, AFGR64Opnd>,
                   ABSS_FM<0b010101, 0x11>, INSN_MIPS4_32R2, FGR_32 {
     let BaseOpcode = "RECIP_D32";
   }
   let DecoderNamespace = "MipsFP64" in
-    def RECIP_D64 : MMRel, ABSS_FT<"recip.d", FGR64Opnd, FGR64Opnd>,
+    def RECIP_D64 : MMRel, ABSS_FT<"recip.d", FGR64Opnd, FGR64Opnd,
+                                   MipsRecip>,
                     ABSS_FM<0b010101, 0x11>,
                     INSN_MIPS4_32R2, FGR_64;
-  def RSQRT_S : MMRel, ABSS_FT<"rsqrt.s", FGR32Opnd, FGR32Opnd>,
+  def RSQRT_S : MMRel, ABSS_FT<"rsqrt.s", FGR32Opnd, FGR32Opnd,
+                               MipsRsqrt>,
                 ABSS_FM<0b010110, 0x10>, INSN_MIPS4_32R2;
   def RSQRT_D32 : MMRel, ABSS_FT<"rsqrt.d", AFGR64Opnd, AFGR64Opnd>,
                   ABSS_FM<0b010110, 0x11>, INSN_MIPS4_32R2, FGR_32 {
     let BaseOpcode = "RSQRT_D32";
   }
   let DecoderNamespace = "MipsFP64" in
-    def RSQRT_D64 : MMRel, ABSS_FT<"rsqrt.d", FGR64Opnd, FGR64Opnd>,
+    def RSQRT_D64 : MMRel, ABSS_FT<"rsqrt.d", FGR64Opnd, FGR64Opnd,
+                                   MipsRsqrt>,
                     ABSS_FM<0b010110, 0x11>,
                     INSN_MIPS4_32R2, FGR_64;
 }
@@ -714,7 +721,9 @@ let AdditionalPredicates = [NotInMicroMips] in {
     let BaseOpcode = "LDC132";
   }
   def SDC1 : MMRel, SW_FT<"sdc1", AFGR64MemOpnd, mem_simm16, store>,
-             LW_FM<0x3d>, ISA_MIPS2, FGR_32;
+             LW_FM<0x3d>, ISA_MIPS2, FGR_32 {
+    let BaseOpcode = "SDC132";
+  }
 }
 
 // Indexed loads and stores.
