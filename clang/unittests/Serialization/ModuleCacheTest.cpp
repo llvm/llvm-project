@@ -17,12 +17,15 @@
 #include "clang/Lex/HeaderSearch.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
+#include "llvm/Support/AdvisoryLock.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include "gtest/gtest.h"
+
+#include <functional>
 
 #ifndef _WIN32
 #include <csignal>
@@ -311,6 +314,132 @@ TEST_F(ModuleCacheTest, RebuildFinalizedModuleAfterInputChange) {
   EXPECT_NE(Captured[2].Message.find("'M'"), std::string::npos);
   EXPECT_EQ(Captured[3].ID,
             (unsigned)diag::note_ast_file_input_files_validation_status);
+}
+
+/// A cross-process module cache where the first lock is owned by someone else,
+/// who runs \c Owner and then releases it.
+class ContendedModuleCache : public ModuleCache {
+  class ContendedLock : public AdvisoryLock {
+    std::function<void()> Owner;
+
+  public:
+    ContendedLock(std::function<void()> Owner) : Owner(std::move(Owner)) {}
+    Expected<bool> tryLock() override { return false; }
+    WaitForUnlockResult waitForUnlockFor(std::chrono::seconds) override {
+      Owner();
+      return WaitForUnlockResult::Success;
+    }
+    std::error_code unsafeUnlock() override { return {}; }
+  };
+
+  std::shared_ptr<ModuleCache> Underlying;
+  std::function<void()> Owner;
+
+public:
+  unsigned NumWrites = 0;
+
+  ContendedModuleCache(std::shared_ptr<ModuleCache> Cache,
+                       std::function<void()> Owner)
+      : ModuleCache(Cache->getLogger()), Underlying(std::move(Cache)),
+        Owner(std::move(Owner)) {}
+
+  std::unique_ptr<AdvisoryLock> getLock(StringRef Path) override {
+    if (Owner)
+      return std::make_unique<ContendedLock>(std::exchange(Owner, nullptr));
+    return Underlying->getLock(Path);
+  }
+  std::time_t getModuleTimestamp(StringRef Path) override {
+    return Underlying->getModuleTimestamp(Path);
+  }
+  void updateModuleTimestamp(StringRef Path) override {
+    Underlying->updateModuleTimestamp(Path);
+  }
+  void maybePrune(StringRef Path, time_t Interval, time_t After) override {
+    Underlying->maybePrune(Path, Interval, After);
+  }
+  InMemoryModuleCache &getInMemoryModuleCache() override {
+    return Underlying->getInMemoryModuleCache();
+  }
+  const InMemoryModuleCache &getInMemoryModuleCache() const override {
+    return Underlying->getInMemoryModuleCache();
+  }
+  ErrorOr<std::unique_ptr<MemoryBuffer>>
+  write(StringRef Path, std::unique_ptr<MemoryBuffer> Buffer, off_t &Size,
+        time_t &ModTime) override {
+    ++NumWrites;
+    return Underlying->write(Path, std::move(Buffer), Size, ModTime);
+  }
+  Expected<std::unique_ptr<MemoryBuffer>> read(StringRef Path, off_t &Size,
+                                               time_t &ModTime) override {
+    return Underlying->read(Path, Size, ModTime);
+  }
+};
+
+// Test that after waiting for someone else to rebuild out-of-date modules, we
+// use their result, and only build the modules ourselves if they failed.
+TEST_F(ModuleCacheTest, WaitForRebuildOfOutOfDateModules) {
+  addFile("test.m", "@import Top;");
+  addFile("module.modulemap", R"cpp(
+      module Top { header "top.h" }
+      module Leaf { header "leaf.h" }
+  )cpp");
+  addFile("top.h", "@import Leaf;");
+  addFile("leaf.h", "");
+
+  SmallString<256> MCPArg("-fmodules-cache-path=");
+  MCPArg.append(ModuleCachePath);
+
+  auto Compile = [&](std::shared_ptr<ModuleCache> Cache,
+                     bool AllowErrors = false) {
+    CreateInvocationOptions CIOpts;
+    CIOpts.VFS = llvm::vfs::createPhysicalFileSystem();
+    DiagnosticOptions DiagOpts;
+    IntrusiveRefCntPtr<DiagnosticsEngine> Diags =
+        CompilerInstance::createDiagnostics(*CIOpts.VFS, DiagOpts);
+    CIOpts.Diags = Diags;
+
+    const char *Args[] = {"clang",        "-fmodules",          "-I.",
+                          MCPArg.c_str(), "-working-directory", TestDir.c_str(),
+                          "test.m"};
+    std::shared_ptr<CompilerInvocation> Invocation =
+        createInvocationAndEnableFree(Args, CIOpts);
+    ASSERT_TRUE(Invocation);
+    Invocation->getFrontendOpts().AllowPCMWithCompilerErrors = AllowErrors;
+    CompilerInstance Instance(std::move(Invocation),
+                              std::make_shared<PCHContainerOperations>(),
+                              std::move(Cache));
+    Instance.setVirtualFileSystem(CIOpts.VFS);
+    Instance.setDiagnostics(Diags);
+    SyntaxOnlyAction Action;
+    EXPECT_TRUE(Instance.ExecuteAction(Action));
+    EXPECT_EQ(Diags->hasErrorOccurred(), AllowErrors);
+  };
+
+  Compile(createCrossProcessModuleCache());
+
+  // Both modules are out of date, and the lock owner rebuilds them.
+  addFile("leaf.h", "void f(void);");
+  auto Cache = std::make_shared<ContendedModuleCache>(
+      createCrossProcessModuleCache(),
+      [&] { Compile(createCrossProcessModuleCache()); });
+  Compile(Cache);
+  EXPECT_EQ(Cache->NumWrites, 0u);
+
+  // The lock owner fails to rebuild them.
+  addFile("leaf.h", "void f(void); void g(void);");
+  Cache = std::make_shared<ContendedModuleCache>(
+      createCrossProcessModuleCache(), [] {});
+  Compile(Cache);
+  EXPECT_EQ(Cache->NumWrites, 2u);
+
+  // The same, but the out-of-date modules were built with errors.
+  addFile("leaf.h", "int broken = ;");
+  Compile(createCrossProcessModuleCache(), /*AllowErrors=*/true);
+  addFile("leaf.h", "int fixed;");
+  Cache = std::make_shared<ContendedModuleCache>(
+      createCrossProcessModuleCache(), [] {});
+  Compile(Cache);
+  EXPECT_EQ(Cache->NumWrites, 2u);
 }
 
 // Test that even for a small file not mmapped, the access time is still updated

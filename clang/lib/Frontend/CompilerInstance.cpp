@@ -1523,8 +1523,12 @@ static bool readASTAfterCompileModule(CompilerInstance &ImportingInstance,
   DiagnosticsEngine &Diags = ImportingInstance.getDiagnostics();
 
   unsigned ModuleLoadCapabilities = ASTReader::ARR_Missing;
-  if (OutOfDate)
+  if (OutOfDate) {
     ModuleLoadCapabilities |= ASTReader::ARR_OutOfDate;
+    // Someone else may have left a module with errors that we have to rebuild.
+    if (!ImportingInstance.getFrontendOpts().AllowPCMWithCompilerErrors)
+      ModuleLoadCapabilities |= ASTReader::ARR_TreatModuleWithErrorsAsOutOfDate;
+  }
 
   // Try to read the module file, now that we've compiled it.
   ASTReader::ASTReadResult ReadResult =
@@ -1680,7 +1684,9 @@ compileModuleBehindLockOrRead(CompilerInstance &ImportingInstance,
       continue;
     }
 
-    // Read the module that was just written by someone else.
+    // Read the module that was just written by someone else. They may also have
+    // rebuilt out-of-date modules it imports, so forget about all of those.
+    ModuleCache.getInMemoryModuleCache().forgetDroppedPCMs();
     bool OutOfDate = false;
     bool Missing = false;
     if (readASTAfterCompileModule(ImportingInstance, ImportLoc, ModuleNameLoc,

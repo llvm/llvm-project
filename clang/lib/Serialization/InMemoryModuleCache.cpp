@@ -85,6 +85,13 @@ bool InMemoryModuleCache::tryToDropPCM(llvm::StringRef Filename) {
   return false;
 }
 
+void InMemoryModuleCache::forgetDroppedPCMs() {
+  PCMs.remove_if([](const auto &Entry) {
+    const PCM &P = Entry.second;
+    return !P.IsFinal && !P.Buffer;
+  });
+}
+
 void InMemoryModuleCache::finalizePCM(llvm::StringRef Filename) {
   Logger.log() << "pcm_finalized: " << Filename;
 

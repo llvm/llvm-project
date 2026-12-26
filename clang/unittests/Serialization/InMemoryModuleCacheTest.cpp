@@ -114,6 +114,23 @@ TEST(InMemoryModuleCacheTest, tryToDropPCM) {
   EXPECT_EQ(RawB2, Cache.lookupPCM("B", Size2, ModTime2));
 }
 
+TEST(InMemoryModuleCacheTest, forgetDroppedPCMs) {
+  InMemoryModuleCache Cache(NoOpLogger);
+  Cache.addPCM("Dropped", getBuffer(1), 0, 0);
+  EXPECT_FALSE(Cache.tryToDropPCM("Dropped"));
+  Cache.addPCM("Tentative", getBuffer(2), 0, 0);
+  Cache.addBuiltPCM("Final", getBuffer(3), 0, 0);
+
+  Cache.forgetDroppedPCMs();
+  EXPECT_EQ(InMemoryModuleCache::Unknown, Cache.getPCMState("Dropped"));
+  EXPECT_EQ(InMemoryModuleCache::Tentative, Cache.getPCMState("Tentative"));
+  EXPECT_EQ(InMemoryModuleCache::Final, Cache.getPCMState("Final"));
+
+  // A forgotten PCM can be read from disk again.
+  Cache.addPCM("Dropped", getBuffer(4), 0, 0);
+  EXPECT_EQ(InMemoryModuleCache::Tentative, Cache.getPCMState("Dropped"));
+}
+
 TEST(InMemoryModuleCacheTest, finalizePCM) {
   auto B = getBuffer(1);
   auto *RawB = B.get();
