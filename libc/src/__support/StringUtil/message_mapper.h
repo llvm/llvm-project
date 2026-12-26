@@ -87,6 +87,15 @@ public:
       return cpp::optional<cpp::string_view>();
     }
   }
+
+  cpp::optional<int> get_num(cpp::string_view str) const {
+    for (size_t i = 0; i < ARR_SIZE; ++i) {
+      if (msg_offsets[i] != -1 &&
+          cpp::string_view(string_array + msg_offsets[i]) == str)
+        return static_cast<int>(i);
+    }
+    return cpp::nullopt;
+  }
 };
 
 template <size_t N1, size_t N2>

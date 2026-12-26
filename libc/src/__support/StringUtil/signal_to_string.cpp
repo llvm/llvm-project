@@ -12,13 +12,16 @@
 
 #include "hdr/signal_macros.h"
 #include "platform_signals.h"
+#include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/span.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/CPP/stringstream.h"
 #include "src/__support/StringUtil/message_mapper.h"
+#include "src/__support/ctype_utils.h"
 #include "src/__support/integer_to_string.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/str_to_integer.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace {
@@ -64,6 +67,38 @@ build_signal_string(int sig_num, cpp::span<char> buffer LIBC_LIFETIMEBOUND) {
   return buffer_stream.str();
 }
 
+constexpr size_t SIG_NAME_BUFFER_SIZE = 32;
+
+constexpr size_t TOTAL_NAME_STR_LEN = total_str_len(PLATFORM_SIGNAL_NAMES);
+constexpr size_t SIG_NAME_ARRAY_SIZE = max_key_val(PLATFORM_SIGNAL_NAMES) + 1;
+
+constexpr MessageMapper<SIG_NAME_ARRAY_SIZE, TOTAL_NAME_STR_LEN>
+    signal_name_mapper(PLATFORM_SIGNAL_NAMES);
+
+cpp::string_view build_signal_name(int sig_num, cpp::span<char> buffer) {
+#if defined(SIGRTMIN) && defined(SIGRTMAX)
+  if (sig_num >= SIGRTMIN && sig_num <= SIGRTMAX) {
+    if (sig_num == SIGRTMIN)
+      return "RTMIN";
+    if (sig_num == SIGRTMAX)
+      return "RTMAX";
+
+    if (buffer.size() < sizeof("RTMIN+999"))
+      return cpp::string_view();
+
+    cpp::StringStream buffer_stream(
+        {const_cast<char *>(buffer.data()), buffer.size()});
+    if (sig_num <= SIGRTMIN + (SIGRTMAX - SIGRTMIN) / 2) {
+      buffer_stream << "RTMIN+" << (sig_num - SIGRTMIN) << '\0';
+    } else {
+      buffer_stream << "RTMAX-" << (SIGRTMAX - sig_num) << '\0';
+    }
+    return buffer_stream.str();
+  }
+#endif
+  return cpp::string_view();
+}
+
 } // namespace
 
 cpp::string_view get_signal_string(int sig_num) {
@@ -77,6 +112,67 @@ cpp::string_view get_signal_string(int sig_num,
     return *opt_str;
   else
     return build_signal_string(sig_num, buffer);
+}
+
+cpp::string_view get_signal_name(int sig_num, cpp::span<char> buffer) {
+  auto opt_str = signal_name_mapper.get_str(sig_num);
+  if (opt_str && !opt_str->empty())
+    return *opt_str;
+  return build_signal_name(sig_num, buffer);
+}
+
+cpp::optional<int> get_signal_number(cpp::string_view sig_name) {
+  if (sig_name.empty())
+    return cpp::nullopt;
+
+  if (auto num = signal_name_mapper.get_num(sig_name); num && *num != 0)
+    return num;
+
+  auto parse_decimal = [](cpp::string_view str) -> cpp::optional<int> {
+    if (str.empty() || !internal::isdigit(str[0]))
+      return cpp::nullopt;
+    auto res = internal::strtointeger<int>(str.data(), 10, str.size());
+    if (res.has_error() || static_cast<size_t>(res.parsed_len) != str.size())
+      return cpp::nullopt;
+    return res.value;
+  };
+
+#if defined(SIGRTMIN) && defined(SIGRTMAX)
+  if (sig_name == "RTMIN")
+    return SIGRTMIN;
+  if (sig_name == "RTMAX")
+    return SIGRTMAX;
+
+  if (sig_name.starts_with("RTMIN+")) {
+    if (auto offset = parse_decimal(sig_name.substr(sizeof("RTMIN+") - 1));
+        offset && *offset >= 0 && *offset <= (SIGRTMAX - SIGRTMIN) / 2)
+      return SIGRTMIN + *offset;
+  }
+
+  if (sig_name.starts_with("RTMAX-")) {
+    if (auto offset = parse_decimal(sig_name.substr(sizeof("RTMAX-") - 1));
+        offset && *offset >= 0 && *offset <= (SIGRTMAX - SIGRTMIN) / 2)
+      return SIGRTMAX - *offset;
+  }
+#endif
+
+  // Check if sig_name is a valid integer representation of a signal number.
+  if (auto parsed = parse_decimal(sig_name); parsed && *parsed > 0) {
+    int num = *parsed;
+#ifdef NSIG
+    if (num < NSIG) {
+      char buf[SIG_NAME_BUFFER_SIZE];
+      if (!get_signal_name(num, {buf, sizeof(buf)}).empty())
+        return num;
+    }
+#else
+    char buf[SIG_NAME_BUFFER_SIZE];
+    if (!get_signal_name(num, {buf, sizeof(buf)}).empty())
+      return num;
+#endif
+  }
+
+  return cpp::nullopt;
 }
 
 } // namespace LIBC_NAMESPACE_DECL
