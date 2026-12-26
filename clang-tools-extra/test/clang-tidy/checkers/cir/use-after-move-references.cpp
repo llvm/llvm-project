@@ -32,6 +32,8 @@ struct Item {
   Item &operator=(Item &&) noexcept;
   ~Item();
   int size() const;
+  Item &self();
+  const char *data();
 };
 
 void take(Item);
@@ -105,6 +107,7 @@ struct Builder {
   Item build() &&;
   Item takeFirst() &&;
   Item takeSecond() &&;
+  Builder &&self() &&;
   int size() const;
 };
 
@@ -122,4 +125,47 @@ void take_apart() {
   Builder b;
   Item first = std::move(b).takeFirst();
   Item second = std::move(b).takeSecond();
+}
+
+// A member function that returns an rvalue reference to its object does not
+// move from it.
+void use_after_self() {
+  Builder b;
+  std::move(b).self();
+  int n = b.size();
+}
+
+void build_twice() {
+  Builder b;
+  Item first = std::move(b).build();
+  Item second = std::move(b).build();
+  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: move from a moved-from object [cir-use-after-move]
+  // CHECK-MESSAGES: :[[@LINE-3]]:16: note: object moved from here
+}
+
+void binding_alias_does_not_write_through_it(Item &s) {
+  Item &r = s.self();
+  take(std::move(s));
+  Item &alias = r;
+  s.size();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use of a moved-from object [cir-use-after-move]
+  // CHECK-MESSAGES: :[[@LINE-4]]:8: note: object moved from here
+}
+
+void assigning_before_move(Item s) {
+  s = Item();
+  take(std::move(s));
+  s.size();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use of a moved-from object [cir-use-after-move]
+  // CHECK-MESSAGES: :[[@LINE-3]]:8: note: object moved from here
+}
+
+void observe(const char *);
+void keeping_scalar_address_before_move(Item s) {
+  const char *p = s.data();
+  observe(p);
+  take(std::move(s));
+  s.size();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use of a moved-from object [cir-use-after-move]
+  // CHECK-MESSAGES: :[[@LINE-3]]:8: note: object moved from here
 }
