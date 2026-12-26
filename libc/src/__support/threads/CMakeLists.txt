@@ -56,6 +56,20 @@ if(TARGET libc.src.__support.threads.${LIBC_TARGET_OS}.tcb)
       .${LIBC_TARGET_OS}.tcb
       libc.src.__support.macros.properties.os
   )
+  if(LLVM_LIBC_FULL_BUILD)
+    add_header_library(
+      cleanup_scope
+      HDRS
+        cleanup_scope.h
+      DEPENDS
+        .tcb
+        .thread_attributes
+        libc.hdr.types.struct___pthread_cleanup_frame
+        libc.src.__support.libc_assert
+        libc.src.__support.macros.attributes
+        libc.src.__support.macros.config
+    )
+  endif()
 endif()
 
 if(TARGET libc.src.__support.threads.${LIBC_TARGET_OS}.stack_size)
@@ -197,6 +211,18 @@ if(TARGET libc.src.__support.threads.${LIBC_TARGET_OS}.callonce)
     DEPENDS
       .${LIBC_TARGET_OS}.callonce
   )
+  if(TARGET libc.src.__support.threads.cleanup_scope)
+    add_header_library(
+      callonce_cleanup
+      HDRS
+        callonce_cleanup.h
+      DEPENDS
+        .callonce
+        .cleanup_scope
+        libc.src.__support.macros.attributes
+        libc.src.__support.macros.config
+    )
+  endif()
 endif()
 
 if(TARGET libc.src.__support.threads.futex_utils)

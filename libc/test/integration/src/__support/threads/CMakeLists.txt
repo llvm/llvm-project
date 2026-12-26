@@ -11,14 +11,17 @@ if(TARGET libc.src.__support.threads.futex_utils)
     HDRS
       thread_test_support.h
     DEPENDS
+      libc.hdr.stdint_proxy
       libc.hdr.types.size_t
       libc.src.__support.CPP.atomic
+      libc.src.__support.CPP.type_traits
       libc.src.__support.CPP.utility
       libc.src.__support.macros.attributes
       libc.src.__support.macros.config
       libc.src.__support.threads.futex_utils
       libc.src.__support.threads.sleep
       libc.src.__support.threads.thread
+      libc.src.__support.threads.thread_attributes
   )
 endif()
 
@@ -45,6 +48,52 @@ if(TARGET libc.src.__support.threads.callonce AND
       .thread_test_support
       libc.src.__support.CPP.atomic
       libc.src.__support.threads.callonce
+  )
+endif()
+
+if(TARGET libc.src.__support.threads.cleanup_scope AND
+    TARGET libc.test.integration.src.__support.threads.thread_test_support)
+  add_integration_test(
+    cleanup_scope_test
+    SUITE
+      libc-support-threads-integration-tests
+    SRCS
+      cleanup_scope_test.cpp
+    DEPENDS
+      .thread_test_support
+      libc.hdr.stdint_proxy
+      libc.src.__support.threads.cleanup_scope
+  )
+endif()
+
+if(TARGET libc.src.__support.threads.callonce_cleanup AND
+    TARGET libc.test.integration.src.__support.threads.thread_test_support)
+  add_integration_test(
+    callonce_exit_recovery_test
+    SUITE
+      libc-support-threads-integration-tests
+    SRCS
+      callonce_exit_recovery_test.cpp
+    DEPENDS
+      .thread_test_support
+      libc.hdr.stdint_proxy
+      libc.src.__support.CPP.atomic
+      libc.src.__support.threads.callonce
+      libc.src.__support.threads.callonce_cleanup
+  )
+
+  add_integration_test(
+    callonce_nested_exit_test
+    SUITE
+      libc-support-threads-integration-tests
+    SRCS
+      callonce_nested_exit_test.cpp
+    DEPENDS
+      .thread_test_support
+      libc.hdr.stdint_proxy
+      libc.src.__support.CPP.atomic
+      libc.src.__support.threads.callonce
+      libc.src.__support.threads.callonce_cleanup
   )
 endif()
 
