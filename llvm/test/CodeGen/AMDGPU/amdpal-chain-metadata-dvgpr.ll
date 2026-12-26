@@ -1,9 +1,9 @@
 ; RUN: llc -mtriple=amdgpu12.00--amdpal < %s | FileCheck --check-prefixes=CHECK,EXTSTACK0 %s
 ; RUN: llc -mtriple=amdgpu12.00--amdpal -amdgpu-assume-external-call-stack-size=48 < %s | FileCheck --check-prefixes=CHECK,EXTSTACK48 %s
 
-; The dynamic VGPR variant of the chain pseudo is modelled as an indirect call,
-; so neither the chain callee nor the chain_preserve fallback contributes to the
-; caller's stack size.
+; The callee and the chain_preserve fallback of the dynamic VGPR chain call are
+; both known, so it is not an indirect call. As chain functions, they do not
+; contribute to the caller's stack size.
 
 ; CHECK-LABEL: {{^}}dvgpr_callee:
 ; CHECK:         .set .Ldvgpr_callee.private_seg_size, 12{{$}}
@@ -13,7 +13,7 @@
 
 ; CHECK-LABEL: {{^}}chain_dvgpr:
 ; CHECK:         .set .Lchain_dvgpr.private_seg_size, 40{{$}}
-; CHECK:         .set .Lchain_dvgpr.has_indirect_call, 1{{$}}
+; CHECK:         .set .Lchain_dvgpr.has_indirect_call, or(0, .Ldvgpr_callee.has_indirect_call, .Ldvgpr_preserve_fallback.has_indirect_call){{$}}
 
 ; A non-chain indirect call still contributes the assumed external stack size.
 ; CHECK-LABEL: {{^}}chain_dvgpr_and_indirect_gfx:

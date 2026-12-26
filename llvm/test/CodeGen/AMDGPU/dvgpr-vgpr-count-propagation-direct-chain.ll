@@ -4,9 +4,10 @@
 
 ; Test a set of functions with mixed use of DVGPR (enabled or disabled). Also
 ; test chain functions directly calling other chain functions without going
-; through `first_retry_wrapper` helper. A chain function will not propagate VGPR
-; counts to a directly called chain function, regardless of whether either has
-; DVGPRs enabled or disabled.
+; through `first_retry_wrapper` helper. With DVGPRs enabled, a chain function
+; will not propagate VGPR counts from the chain functions that it calls. With
+; DVGPRs disabled, it shares their VGPR allocation, so it propagates their counts
+; if its chain call has known callees, as `first_retry_wrapper` does.
 
 ; func.2 and func.4 have DVGPRs disabled
 
@@ -29,7 +30,7 @@
 ; NODVGPR:  .set .Lfunc.3.num_vgpr, max(11, amdgpu.max_num_vgpr)
 ; NODVGPR:  .set .Lfunc.4.num_vgpr, max(82, amdgpu.max_num_vgpr)
 ; NODVGPR:  .set .Lretry_vgpr_alloc.num_vgpr, max(11, amdgpu.max_num_vgpr)
-; NODVGPR:  .set .Lfirst_retry_wrapper.num_vgpr, max(11, amdgpu.max_num_vgpr)
+; NODVGPR:  .set .Lfirst_retry_wrapper.num_vgpr, max(11, .Lretry_vgpr_alloc.num_vgpr)
 ; NODVGPR:  .set amdgpu.max_num_vgpr, 82
 
 ; DVGPR:  - .hardware_stages:

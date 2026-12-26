@@ -328,11 +328,17 @@ void MCResourceInfo::gatherResourceInfo(
           OutContext));
       SetMaxReg(MaxAGPRSym, FRI.NumAGPR, RIK_NumAGPR);
     } else {
-      // No indirect calls to non-chain functions. Propagate from direct callees
+      // No indirect calls to non-chain functions. Propagate from direct
+      // callees, except chain callees.
+      SmallVector<const Function *, 8> NonChainCallees;
+      copy_if(FRI.Callees, std::back_inserter(NonChainCallees),
+              [](const Function *Callee) {
+                return !AMDGPU::isChainCC(Callee->getCallingConv());
+              });
       assignResourceInfoExpr(FRI.NumVGPR, RIK_NumVGPR, AMDGPUMCExpr::AGVK_Max,
-                             MF, FRI.Callees, OutContext);
+                             MF, NonChainCallees, OutContext);
       assignResourceInfoExpr(FRI.NumAGPR, RIK_NumAGPR, AMDGPUMCExpr::AGVK_Max,
-                             MF, FRI.Callees, OutContext);
+                             MF, NonChainCallees, OutContext);
     }
   } else {
     SetMaxReg(MaxVGPRSym, FRI.NumVGPR, RIK_NumVGPR);

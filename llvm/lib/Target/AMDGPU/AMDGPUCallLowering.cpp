@@ -1276,18 +1276,6 @@ void AMDGPUCallLowering::handleImplicitCallArguments(
   }
 }
 
-namespace {
-// Chain calls have special arguments that we need to handle. These have the
-// same index as they do in the llvm.amdgcn.cs.chain intrinsic.
-enum ChainCallArgIdx {
-  Exec = 1,
-  Flags = 4,
-  NumVGPRs = 5,
-  FallbackExec = 6,
-  FallbackCallee = 7,
-};
-} // anonymous namespace
-
 bool AMDGPUCallLowering::lowerTailCall(
     MachineIRBuilder &MIRBuilder, CallLoweringInfo &Info,
     SmallVectorImpl<ArgInfo> &OutArgs) const {
@@ -1317,7 +1305,7 @@ bool AMDGPUCallLowering::lowerTailCall(
   bool IsDynamicVGPRChainCall = false;
 
   if (IsChainCall) {
-    ArgInfo FlagsArg = Info.OrigArgs[ChainCallArgIdx::Flags];
+    ArgInfo FlagsArg = Info.OrigArgs[AMDGPU::CSChainArgIdx::Flags];
     const APInt &FlagsValue = cast<ConstantInt>(FlagsArg.OrigValue)->getValue();
     if (FlagsValue.isZero()) {
       if (Info.OrigArgs.size() != 5) {
@@ -1339,13 +1327,17 @@ bool AMDGPUCallLowering::lowerTailCall(
         return false;
       }
 
-      ArgInfo FallbackExecArg = Info.OrigArgs[ChainCallArgIdx::FallbackExec];
+      ArgInfo FallbackExecArg =
+          Info.OrigArgs[AMDGPU::CSChainArgIdx::FallbackExec];
       assert(FallbackExecArg.Regs.size() == 1 &&
              "Expected single register for fallback EXEC");
       if (!FallbackExecArg.Ty->isIntegerTy(ST.getWavefrontSize())) {
         LLVM_DEBUG(dbgs() << "Bad type for fallback EXEC\n");
         return false;
       }
+
+      // The call jumps to its callee or to its fallback callee.
+      SITargetLowering::getDynamicVGPRChainCallees(*Info.CB, Info.Callees);
     }
   }
 
@@ -1385,7 +1377,7 @@ bool AMDGPUCallLowering::lowerTailCall(
       }
     };
 
-    ArgInfo ExecArg = Info.OrigArgs[ChainCallArgIdx::Exec];
+    ArgInfo ExecArg = Info.OrigArgs[AMDGPU::CSChainArgIdx::Exec];
     assert(ExecArg.Regs.size() == 1 && "Too many regs for EXEC");
 
     if (!ExecArg.Ty->isIntegerTy(ST.getWavefrontSize())) {
@@ -1395,7 +1387,7 @@ bool AMDGPUCallLowering::lowerTailCall(
 
     AddRegOrImm(ExecArg);
     if (IsDynamicVGPRChainCall)
-      std::for_each(Info.OrigArgs.begin() + ChainCallArgIdx::NumVGPRs,
+      std::for_each(Info.OrigArgs.begin() + AMDGPU::CSChainArgIdx::NumVGPRs,
                     Info.OrigArgs.end(), AddRegOrImm);
   }
 
