@@ -159,25 +159,25 @@ define ptr @load_relative_3(i64 %offset) {
 ;     default: return 0;
 ;     }
 ;   }
-define ptr @color_name(i32 %c) {
+define ptr @color_name(i64 %c) {
 ; CHECK-LABEL: define ptr @color_name(
-; CHECK-SAME: i32 [[C:%.*]]) {
+; CHECK-SAME: i64 [[C:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[OK:%.*]] = icmp ult i32 [[C]], 3
+; CHECK-NEXT:    [[OK:%.*]] = icmp ult i64 [[C]], 3
 ; CHECK-NEXT:    br i1 [[OK]], label %[[LOOKUP:.*]], label %[[RET:.*]]
 ; CHECK:       [[LOOKUP]]:
-; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i32 [[C]], 2
-; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i32(ptr @switch.table.color_name.rel, i32 [[RELTABLE_SHIFT]])
+; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i64 [[C]], 2
+; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i64(ptr @switch.table.color_name.rel, i64 [[RELTABLE_SHIFT]])
 ; CHECK-NEXT:    ret ptr [[RELTABLE_INTRINSIC]]
 ; CHECK:       [[RET]]:
 ; CHECK-NEXT:    ret ptr null
 ;
 entry:
-  %ok = icmp ult i32 %c, 3
+  %ok = icmp ult i64 %c, 3
   br i1 %ok, label %lookup, label %ret
 
 lookup:
-  %gep = getelementptr inbounds [3 x ptr], ptr @switch.table.color_name, i32 0, i32 %c
+  %gep = getelementptr inbounds [3 x ptr], ptr @switch.table.color_name, i32 0, i64 %c
   %v = load ptr, ptr %gep, align 8
   ret ptr %v
 

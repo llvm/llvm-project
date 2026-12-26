@@ -12,35 +12,35 @@ target triple = "x86_64-unknown-linux-gnu"
 @table2 = private unnamed_addr constant [3 x ptr] [ptr @a, ptr @b, ptr @c], align 8
 @table3 = private unnamed_addr constant [3 x ptr] [ptr @a, ptr @b, ptr @c], align 8
 
-define ptr @test(i32 %cond) {
+define ptr @test(i64 %cond) {
 ; CHECK-LABEL: @test(
-; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i32 [[COND:%.*]], 2
-; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i32(ptr @table1.rel, i32 [[RELTABLE_SHIFT]])
+; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i64 [[COND:%.*]], 2
+; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i64(ptr @table1.rel, i64 [[RELTABLE_SHIFT]])
 ; CHECK-NEXT:    ret ptr [[RELTABLE_INTRINSIC]]
 ;
-  %switch.gep = getelementptr inbounds [3 x ptr], ptr @table1, i32 0, i32 %cond
+  %switch.gep = getelementptr inbounds [3 x ptr], ptr @table1, i32 0, i64 %cond
   %switch.load = load ptr, ptr %switch.gep, align 8
   ret ptr %switch.load
 }
 
-define i32 @test_different_load_type(i32 %cond) {
+define i32 @test_different_load_type(i64 %cond) {
 ; CHECK-LABEL: @test_different_load_type(
-; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [3 x ptr], ptr @table2, i32 0, i32 [[COND:%.*]]
+; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [3 x ptr], ptr @table2, i32 0, i64 [[COND:%.*]]
 ; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load i32, ptr [[SWITCH_GEP]], align 8
 ; CHECK-NEXT:    ret i32 [[SWITCH_LOAD]]
 ;
-  %switch.gep = getelementptr inbounds [3 x ptr], ptr @table2, i32 0, i32 %cond
+  %switch.gep = getelementptr inbounds [3 x ptr], ptr @table2, i32 0, i64 %cond
   %switch.load = load i32, ptr %switch.gep, align 8
   ret i32 %switch.load
 }
 
-define i8 @test_different_gep_type(i32 %cond) {
+define i8 @test_different_gep_type(i64 %cond) {
 ; CHECK-LABEL: @test_different_gep_type(
-; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [3 x i8], ptr @table3, i32 0, i32 [[COND:%.*]]
+; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [3 x i8], ptr @table3, i32 0, i64 [[COND:%.*]]
 ; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load i8, ptr [[SWITCH_GEP]], align 8
 ; CHECK-NEXT:    ret i8 [[SWITCH_LOAD]]
 ;
-  %switch.gep = getelementptr inbounds [3 x i8], ptr @table3, i32 0, i32 %cond
+  %switch.gep = getelementptr inbounds [3 x i8], ptr @table3, i32 0, i64 %cond
   %switch.load = load i8, ptr %switch.gep, align 8
   ret i8 %switch.load
 }

@@ -71,9 +71,12 @@ static bool analyzeLookupTableUse(AccessPattern &Pattern,
       !ConstOffset.isZero() || VarOffsets.size() != 1)
     return false;
 
+  UseInfo.Index = VarOffsets.front().first;
+  if (!UseInfo.Index->getType()->isIntegerTy(IndexWidth))
+    return false;
+
   // This can't be a pointer lookup table if the stride is smaller than a
   // pointer.
-  UseInfo.Index = VarOffsets.front().first;
   Pattern.Stride = VarOffsets.front().second;
   if (Pattern.Stride.ult(DL.getTypeStoreSize(Pattern.ElemType)))
     return false;
