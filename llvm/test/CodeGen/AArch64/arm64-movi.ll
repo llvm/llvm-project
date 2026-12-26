@@ -711,3 +711,55 @@ define i64 @movn_movk_eor_lsl_47() {
 ; CHECK-NEXT:    ret
   ret i64 u0x77777fffabcd1111
 }
+
+;==--------------------------------------------------------------------------==
+; Tests for MOVZ with MOVK and ORR (shifted register).
+;==--------------------------------------------------------------------------==
+
+define i64 @movz_orr_lsl_24() nounwind {
+; CHECK-LABEL: movz_orr_lsl_24:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov x0, #4660 // =0x1234
+; CHECK-NEXT:    orr x0, x0, x0, lsl #24
+; CHECK-NEXT:    ret
+  ret i64 u0x0000001234001234
+}
+
+define i64 @movz_orr_lsl_36() nounwind {
+; CHECK-LABEL: movz_orr_lsl_36:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov x0, #4660 // =0x1234
+; CHECK-NEXT:    orr x0, x0, x0, lsl #36
+; CHECK-NEXT:    ret
+  ret i64 u0x0001234000001234
+}
+
+define i64 @movz_movk_orr_lsl_17() nounwind {
+; CHECK-LABEL: movz_movk_orr_lsl_17:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov x0, #17185 // =0x4321
+; CHECK-NEXT:    movk x0, #34661, lsl #16
+; CHECK-NEXT:    orr x0, x0, x0, lsl #17
+; CHECK-NEXT:    ret
+  ret i64 u0x00010eca87674321
+}
+
+define i64 @movz_movk_orr_lsl_28() nounwind {
+; CHECK-LABEL: movz_movk_orr_lsl_28:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov x0, #22136 // =0x5678
+; CHECK-NEXT:    movk x0, #4660, lsl #16
+; CHECK-NEXT:    orr x0, x0, x0, lsl #28
+; CHECK-NEXT:    ret
+  ret i64 u0x0123456792345678
+}
+
+define i64 @movz_movk_orr_lsl_47() nounwind {
+; CHECK-LABEL: movz_movk_orr_lsl_47:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov x0, #17185 // =0x4321
+; CHECK-NEXT:    movk x0, #34661, lsl #16
+; CHECK-NEXT:    orr x0, x0, x0, lsl #47
+; CHECK-NEXT:    ret
+  ret i64 u0xa190800087654321
+}
