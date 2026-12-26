@@ -2048,13 +2048,13 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
     VPValue *BackedgeSelect = PhiR->getBackedgeValue();
     VPValue *CondSelect = BackedgeSelect;
 
-    // If there's a header mask, the backedge select will not be the find-last
-    // select.
+    // If there's a header mask, the backedge select may not be the find-last
+    // select, unless the predicator merged them into one blend.
+    VPValue *Inner;
     if (HeaderMask &&
-        !match(BackedgeSelect,
-               m_SelectLike(m_Specific(HeaderMask), m_VPValue(CondSelect),
-                            m_Specific(PhiR))))
-      return false;
+        match(BackedgeSelect, m_SelectLike(m_Specific(HeaderMask),
+                                           m_VPValue(Inner), m_Specific(PhiR))))
+      CondSelect = Inner;
 
     VPValue *Cond = nullptr, *Op1 = nullptr, *Op2 = nullptr;
 
