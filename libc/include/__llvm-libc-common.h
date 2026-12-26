@@ -26,7 +26,13 @@
 #endif
 
 #undef _Noreturn
-#define _Noreturn [[noreturn]]
+#if __cplusplus >= 201103L
+#define _Noreturn [[__noreturn__]]
+#elif defined(__GNUC__)
+#define _Noreturn __attribute__((__noreturn__))
+#else
+#define _Noreturn
+#endif
 
 #undef _Alignas
 #define _Alignas alignas
@@ -46,9 +52,9 @@
 
 #undef _Returns_twice
 #if __cplusplus >= 201103L
-#define _Returns_twice [[gnu::returns_twice]]
+#define _Returns_twice [[__gnu__::__returns_twice__]]
 #else
-#define _Returns_twice __attribute__((returns_twice))
+#define _Returns_twice __attribute__((__returns_twice__))
 #endif
 
 // This macro serves as a generic cast implementation for use in both C and C++,
@@ -92,7 +98,7 @@
 #endif
 
 #undef _Returns_twice
-#define _Returns_twice __attribute__((returns_twice))
+#define _Returns_twice __attribute__((__returns_twice__))
 
 #undef __LLVM_LIBC_CAST
 #define __LLVM_LIBC_CAST(cast, type, value) ((type)(value))

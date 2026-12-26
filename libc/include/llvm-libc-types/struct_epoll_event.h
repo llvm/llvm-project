@@ -13,7 +13,7 @@
 
 typedef struct
 #ifdef __x86_64__
-    [[gnu::packed]] // Necessary for compatibility.
+    __attribute__((__packed__)) // Necessary for compatibility.
 #endif
     epoll_event {
   __UINT32_TYPE__ events;
