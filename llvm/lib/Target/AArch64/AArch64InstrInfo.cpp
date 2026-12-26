@@ -7274,7 +7274,8 @@ MachineInstr *AArch64InstrInfo::foldMemoryOperandImpl(
   // %0 may even spill. We can't spill %sp, and since it is in the GPR64all
   // register class, TargetInstrInfo::foldMemoryOperand() is going to try.
   //
-  // To prevent that, we are going to constrain the %0 register class here.
+  // To prevent that, we are going to constrain the %0 register class here. The
+  // same goes for a copy of %wsp and GPR32all.
   if (MI.isFullCopy()) {
     Register DstReg = MI.getOperand(0).getReg();
     Register SrcReg = MI.getOperand(1).getReg();
@@ -7284,6 +7285,14 @@ MachineInstr *AArch64InstrInfo::foldMemoryOperandImpl(
     }
     if (DstReg == AArch64::SP && SrcReg.isVirtual()) {
       MF.getRegInfo().constrainRegClass(SrcReg, &AArch64::GPR64RegClass);
+      return nullptr;
+    }
+    if (SrcReg == AArch64::WSP && DstReg.isVirtual()) {
+      MF.getRegInfo().constrainRegClass(DstReg, &AArch64::GPR32RegClass);
+      return nullptr;
+    }
+    if (DstReg == AArch64::WSP && SrcReg.isVirtual()) {
+      MF.getRegInfo().constrainRegClass(SrcReg, &AArch64::GPR32RegClass);
       return nullptr;
     }
     // Nothing can folded with copy from/to NZCV.
