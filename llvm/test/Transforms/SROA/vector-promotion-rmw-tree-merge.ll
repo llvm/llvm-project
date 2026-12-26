@@ -324,3 +324,255 @@ entry:
   %result = load <4 x float>, ptr %alloca, align 16
   ret <4 x float> %result
 }
+
+; The partial accesses have narrower elements than the <2 x i64> alloca. The
+; slices must be merged as <4 x i32>: bitcasting each <2 x i32> to <1 x i64>
+; first would make a whole i64 lane poison when only one i32 lane is poison.
+define <4 x i32> @narrow_slices_wide_alloca_elt(<2 x i32> %a, <2 x i32> %b) {
+; CHECK-LABEL: define <4 x i32> @narrow_slices_wide_alloca_elt(
+; CHECK-SAME: <2 x i32> [[A:%.*]], <2 x i32> [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[R1:%.*]] = add <2 x i32> zeroinitializer, [[B]]
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i32> [[A]] to <1 x i64>
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x i32> [[R1]] to <1 x i64>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <1 x i64> [[TMP0]], <1 x i64> [[TMP1]], <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <2 x i64> [[TMP2]] to <4 x i32>
+; CHECK-NEXT:    ret <4 x i32> [[TMP3]]
+;
+entry:
+  %alloca = alloca <2 x i64>, align 16
+  %p1 = getelementptr inbounds i8, ptr %alloca, i64 8
+  store <2 x i64> zeroinitializer, ptr %alloca, align 16
+  store <2 x i32> %a, ptr %alloca, align 16
+  %v1 = load <2 x i32>, ptr %p1, align 8
+  %r1 = add <2 x i32> %v1, %b
+  store <2 x i32> %r1, ptr %p1, align 8
+  %result = load <4 x i32>, ptr %alloca, align 16
+  ret <4 x i32> %result
+}
+
+; Same with slices of different element sizes and lengths: merge as i16.
+define <8 x i16> @narrow_slices_wide_alloca_elt_mixed(<4 x i16> %a, <1 x i64> %b) {
+; CHECK-LABEL: define <8 x i16> @narrow_slices_wide_alloca_elt_mixed(
+; CHECK-SAME: <4 x i16> [[A:%.*]], <1 x i64> [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[R1:%.*]] = add <1 x i64> zeroinitializer, [[B]]
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <4 x i16> [[A]] to <1 x i64>
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <1 x i64> [[TMP0]], <1 x i64> [[R1]], <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x i64> [[TMP1]] to <8 x i16>
+; CHECK-NEXT:    ret <8 x i16> [[TMP2]]
+;
+entry:
+  %alloca = alloca <2 x i64>, align 16
+  %p1 = getelementptr inbounds i8, ptr %alloca, i64 8
+  store <2 x i64> zeroinitializer, ptr %alloca, align 16
+  store <4 x i16> %a, ptr %alloca, align 16
+  %v1 = load <1 x i64>, ptr %p1, align 8
+  %r1 = add <1 x i64> %v1, %b
+  store <1 x i64> %r1, ptr %p1, align 8
+  %result = load <8 x i16>, ptr %alloca, align 16
+  ret <8 x i16> %result
+}
+
+; Same with float elements: merge as float, not as double.
+define <4 x float> @narrow_slices_wide_alloca_elt_fp(<2 x float> %a, <1 x double> %b) {
+; CHECK-LABEL: define <4 x float> @narrow_slices_wide_alloca_elt_fp(
+; CHECK-SAME: <2 x float> [[A:%.*]], <1 x double> [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[R1:%.*]] = fadd <1 x double> zeroinitializer, [[B]]
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x float> [[A]] to <1 x i64>
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <1 x double> [[R1]] to <1 x i64>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <1 x i64> [[TMP0]], <1 x i64> [[TMP1]], <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <2 x i64> [[TMP2]] to <4 x float>
+; CHECK-NEXT:    ret <4 x float> [[TMP3]]
+;
+entry:
+  %alloca = alloca <2 x double>, align 16
+  %p1 = getelementptr inbounds i8, ptr %alloca, i64 8
+  store <2 x double> zeroinitializer, ptr %alloca, align 16
+  store <2 x float> %a, ptr %alloca, align 16
+  %v1 = load <1 x double>, ptr %p1, align 8
+  %r1 = fadd <1 x double> %v1, %b
+  store <1 x double> %r1, ptr %p1, align 8
+  %result = load <4 x float>, ptr %alloca, align 16
+  ret <4 x float> %result
+}
+
+; Three slices: every merge in the tree must keep the narrower elements.
+define <6 x i32> @narrow_slices_wide_alloca_elt_three(<2 x i32> %a, <1 x i64> %b, <2 x i32> %c) {
+; CHECK-LABEL: define <6 x i32> @narrow_slices_wide_alloca_elt_three(
+; CHECK-SAME: <2 x i32> [[A:%.*]], <1 x i64> [[B:%.*]], <2 x i32> [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[R1:%.*]] = add <1 x i64> zeroinitializer, [[B]]
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i32> [[A]] to <1 x i64>
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <1 x i64> [[TMP0]], <1 x i64> [[R1]], <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x i32> [[C]] to <1 x i64>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <1 x i64> [[TMP2]], <1 x i64> poison, <2 x i32> <i32 0, i32 poison>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i64> [[TMP1]], <2 x i64> [[TMP3]], <3 x i32> <i32 0, i32 1, i32 2>
+; CHECK-NEXT:    [[TMP5:%.*]] = bitcast <3 x i64> [[TMP4]] to <6 x i32>
+; CHECK-NEXT:    ret <6 x i32> [[TMP5]]
+;
+entry:
+  %alloca = alloca <3 x i64>, align 16
+  %p1 = getelementptr inbounds i8, ptr %alloca, i64 8
+  %p2 = getelementptr inbounds i8, ptr %alloca, i64 16
+  store <3 x i64> zeroinitializer, ptr %alloca, align 16
+  store <2 x i32> %a, ptr %alloca, align 16
+  %v1 = load <1 x i64>, ptr %p1, align 8
+  %r1 = add <1 x i64> %v1, %b
+  store <1 x i64> %r1, ptr %p1, align 8
+  store <2 x i32> %c, ptr %p2, align 16
+  %result = load <6 x i32>, ptr %alloca, align 16
+  ret <6 x i32> %result
+}
+
+; The init value has narrower elements than the alloca. Its slices must be
+; extracted as i32 lanes, not after a bitcast to <2 x i64>, so %lo only gets
+; the lanes it reads.
+define <2 x i32> @narrow_init_wide_alloca_elt(<4 x i32> %init, <1 x i64> %b) {
+; CHECK-LABEL: define <2 x i32> @narrow_init_wide_alloca_elt(
+; CHECK-SAME: <4 x i32> [[INIT:%.*]], <1 x i64> [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[INIT_CAST:%.*]] = bitcast <4 x i32> [[INIT]] to <2 x i64>
+; CHECK-NEXT:    [[INIT_EXTRACT:%.*]] = shufflevector <2 x i64> [[INIT_CAST]], <2 x i64> poison, <1 x i32> zeroinitializer
+; CHECK-NEXT:    [[INIT_EXTRACT1:%.*]] = shufflevector <2 x i64> [[INIT_CAST]], <2 x i64> poison, <1 x i32> <i32 1>
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <1 x i64> [[INIT_EXTRACT]] to <2 x i32>
+; CHECK-NEXT:    [[R1:%.*]] = add <1 x i64> [[INIT_EXTRACT1]], [[B]]
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <1 x i64> [[INIT_EXTRACT]], <1 x i64> [[R1]], <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    call void @use.v2i64(<2 x i64> [[TMP1]])
+; CHECK-NEXT:    ret <2 x i32> [[TMP0]]
+;
+entry:
+  %alloca = alloca <2 x i64>, align 16
+  %p1 = getelementptr inbounds i8, ptr %alloca, i64 8
+  store <4 x i32> %init, ptr %alloca, align 16
+  %lo = load <2 x i32>, ptr %alloca, align 16
+  %v1 = load <1 x i64>, ptr %p1, align 8
+  %r1 = add <1 x i64> %v1, %b
+  store <1 x i64> %r1, ptr %p1, align 8
+  store <1 x i64> %r1, ptr %p1, align 8
+  %result = load <2 x i64>, ptr %alloca, align 16
+  call void @use.v2i64(<2 x i64> %result)
+  ret <2 x i32> %lo
+}
+
+; Slices with i16 and i24 elements: neither element size divides the other,
+; so they are merged as i8.
+define <16 x i16> @narrow_slices_wide_alloca_elt_i8_fallback(<4 x i16> %a, <8 x i24> %b) {
+; CHECK-LABEL: define <16 x i16> @narrow_slices_wide_alloca_elt_i8_fallback(
+; CHECK-SAME: <4 x i16> [[A:%.*]], <8 x i24> [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[R1:%.*]] = add <8 x i24> zeroinitializer, [[B]]
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <4 x i16> [[A]] to <1 x i64>
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <8 x i24> [[R1]] to <3 x i64>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <1 x i64> [[TMP0]], <1 x i64> poison, <3 x i32> <i32 0, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <3 x i64> [[TMP2]], <3 x i64> [[TMP1]], <4 x i32> <i32 0, i32 3, i32 4, i32 5>
+; CHECK-NEXT:    [[TMP4:%.*]] = bitcast <4 x i64> [[TMP3]] to <16 x i16>
+; CHECK-NEXT:    ret <16 x i16> [[TMP4]]
+;
+entry:
+  %alloca = alloca <4 x i64>, align 32
+  %p1 = getelementptr inbounds i8, ptr %alloca, i64 8
+  store <4 x i64> zeroinitializer, ptr %alloca, align 32
+  store <4 x i16> %a, ptr %alloca, align 32
+  %v1 = load <8 x i24>, ptr %p1, align 8
+  %r1 = add <8 x i24> %v1, %b
+  store <8 x i24> %r1, ptr %p1, align 8
+  %result = load <16 x i16>, ptr %alloca, align 32
+  ret <16 x i16> %result
+}
+
+; The init value has i24 elements, which do not divide the i64 alloca
+; elements. Its slices must be extracted as bytes, so %lo does not get the
+; poison of an i24 lane that it does not read.
+define <2 x i32> @narrow_init_wide_alloca_elt_i8_fallback(<8 x i24> %init, <1 x i64> %b) {
+; CHECK-LABEL: define <2 x i32> @narrow_init_wide_alloca_elt_i8_fallback(
+; CHECK-SAME: <8 x i24> [[INIT:%.*]], <1 x i64> [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[INIT_CAST:%.*]] = bitcast <8 x i24> [[INIT]] to <3 x i64>
+; CHECK-NEXT:    [[INIT_EXTRACT:%.*]] = shufflevector <3 x i64> [[INIT_CAST]], <3 x i64> poison, <1 x i32> zeroinitializer
+; CHECK-NEXT:    [[INIT_EXTRACT1:%.*]] = shufflevector <3 x i64> [[INIT_CAST]], <3 x i64> poison, <1 x i32> <i32 1>
+; CHECK-NEXT:    [[INIT_EXTRACT2:%.*]] = shufflevector <3 x i64> [[INIT_CAST]], <3 x i64> poison, <1 x i32> <i32 2>
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <1 x i64> [[INIT_EXTRACT]] to <2 x i32>
+; CHECK-NEXT:    [[R1:%.*]] = add <1 x i64> [[INIT_EXTRACT1]], [[B]]
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <1 x i64> [[INIT_EXTRACT]], <1 x i64> [[R1]], <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <1 x i64> [[B]], <1 x i64> poison, <2 x i32> <i32 0, i32 poison>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x i64> [[TMP1]], <2 x i64> [[TMP2]], <3 x i32> <i32 0, i32 1, i32 2>
+; CHECK-NEXT:    call void @use.v3i64(<3 x i64> [[TMP3]])
+; CHECK-NEXT:    ret <2 x i32> [[TMP0]]
+;
+entry:
+  %alloca = alloca <3 x i64>, align 32
+  %p1 = getelementptr inbounds i8, ptr %alloca, i64 8
+  %p2 = getelementptr inbounds i8, ptr %alloca, i64 16
+  store <8 x i24> %init, ptr %alloca, align 32
+  %lo = load <2 x i32>, ptr %alloca, align 32
+  %v1 = load <1 x i64>, ptr %p1, align 8
+  %r1 = add <1 x i64> %v1, %b
+  store <1 x i64> %r1, ptr %p1, align 8
+  store <1 x i64> %b, ptr %p2, align 16
+  %result = load <3 x i64>, ptr %alloca, align 32
+  call void @use.v3i64(<3 x i64> %result)
+  ret <2 x i32> %lo
+}
+
+; An i48 slice on an i32 alloca: i32 does not divide i48, so bitcasting the
+; slice to <3 x i32> would mix the two i48 lanes. Merge as i8 instead.
+define <12 x i16> @wide_slice_elt_not_multiple_of_alloca_elt(<2 x i48> %a, <3 x i32> %b) {
+; CHECK-LABEL: define <12 x i16> @wide_slice_elt_not_multiple_of_alloca_elt(
+; CHECK-SAME: <2 x i48> [[A:%.*]], <3 x i32> [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[R1:%.*]] = add <3 x i32> zeroinitializer, [[B]]
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i48> [[A]] to <3 x i32>
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <3 x i32> [[TMP0]], <3 x i32> [[R1]], <6 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5>
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <6 x i32> [[TMP1]] to <12 x i16>
+; CHECK-NEXT:    ret <12 x i16> [[TMP2]]
+;
+entry:
+  %alloca = alloca <6 x i32>, align 32
+  %p1 = getelementptr inbounds i8, ptr %alloca, i64 12
+  store <6 x i32> zeroinitializer, ptr %alloca, align 32
+  store <2 x i48> %a, ptr %alloca, align 32
+  %v1 = load <3 x i32>, ptr %p1, align 4
+  %r1 = add <3 x i32> %v1, %b
+  store <3 x i32> %r1, ptr %p1, align 4
+  %result = load <12 x i16>, ptr %alloca, align 32
+  ret <12 x i16> %result
+}
+
+; An i48 init value on an i32 alloca: neither element size divides the other,
+; so the init slices must be extracted as bytes.
+define <4 x i16> @wide_init_elt_not_multiple_of_alloca_elt(<4 x i48> %init, <2 x i32> %b) {
+; CHECK-LABEL: define <4 x i16> @wide_init_elt_not_multiple_of_alloca_elt(
+; CHECK-SAME: <4 x i48> [[INIT:%.*]], <2 x i32> [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[INIT_CAST:%.*]] = bitcast <4 x i48> [[INIT]] to <6 x i32>
+; CHECK-NEXT:    [[INIT_EXTRACT:%.*]] = shufflevector <6 x i32> [[INIT_CAST]], <6 x i32> poison, <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[INIT_EXTRACT1:%.*]] = shufflevector <6 x i32> [[INIT_CAST]], <6 x i32> poison, <2 x i32> <i32 2, i32 3>
+; CHECK-NEXT:    [[INIT_EXTRACT2:%.*]] = shufflevector <6 x i32> [[INIT_CAST]], <6 x i32> poison, <2 x i32> <i32 4, i32 5>
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i32> [[INIT_EXTRACT]] to <4 x i16>
+; CHECK-NEXT:    [[R1:%.*]] = add <2 x i32> [[INIT_EXTRACT1]], [[B]]
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <2 x i32> [[INIT_EXTRACT]], <2 x i32> [[R1]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i32> [[B]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> [[TMP2]], <6 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5>
+; CHECK-NEXT:    call void @use.v6i32(<6 x i32> [[TMP3]])
+; CHECK-NEXT:    ret <4 x i16> [[TMP0]]
+;
+entry:
+  %alloca = alloca <6 x i32>, align 32
+  %p1 = getelementptr inbounds i8, ptr %alloca, i64 8
+  %p2 = getelementptr inbounds i8, ptr %alloca, i64 16
+  store <4 x i48> %init, ptr %alloca, align 32
+  %lo = load <4 x i16>, ptr %alloca, align 32
+  %v1 = load <2 x i32>, ptr %p1, align 8
+  %r1 = add <2 x i32> %v1, %b
+  store <2 x i32> %r1, ptr %p1, align 8
+  store <2 x i32> %b, ptr %p2, align 16
+  %result = load <6 x i32>, ptr %alloca, align 32
+  call void @use.v6i32(<6 x i32> %result)
+  ret <4 x i16> %lo
+}
+
+declare void @use.v2i64(<2 x i64>)
+declare void @use.v6i32(<6 x i32>)
+declare void @use.v3i64(<3 x i64>)
