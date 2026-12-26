@@ -3119,7 +3119,7 @@ CFGBlock *CFGBuilder::VisitDeclSubExpr(DeclStmt *DS) {
     appendStmt(Block, DS);
 
     CFGBlock *LastBlock = Block;
-    if (CFGBlock *Block  = createVABlock(T)) {
+    if (CFGBlock *Block = createVABlock(T)) {
       LastBlock = Block;
     }
     return LastBlock;
