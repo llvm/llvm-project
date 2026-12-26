@@ -246,6 +246,13 @@ let TargetPrefix = "spv" in {
                               [llvm_anyfloat_ty],
                               [IntrNoMem, IntrTriviallyScalarizable]>;
 
+  // Same semantics as llvm.fmuladd, selected to OpenCL.std mad.
+  def int_spv_fmuladd
+      : DefaultAttrsIntrinsic<[LLVMMatchType<0>],
+                              [llvm_anyfloat_ty, LLVMMatchType<0>,
+                               LLVMMatchType<0>],
+                              [IntrNoMem, IntrTriviallyScalarizable]>;
+
   def int_spv_lerp
       : DefaultAttrsIntrinsic<[LLVMMatchType<0>],
                               [llvm_anyfloat_ty, LLVMMatchType<0>,
