@@ -193,6 +193,12 @@ add_header(
 )
 
 add_header(
+  syslog_macros
+  HDR
+    syslog-macros.h
+)
+
+add_header(
   signal_macros
   HDR
     signal-macros.h
