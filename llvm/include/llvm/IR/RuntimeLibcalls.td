@@ -806,8 +806,7 @@ def MEMCMP : MemCmpLibcall;
 def MEMCPY : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT]> {
   let FnAttrs = CommonFnAttrs;
   let Memory = ArgMemOnly;
-  let ParamAttrs = [[NoAlias, Returned, WriteOnly],
-                    [NoAlias, ReadOnly]];
+  let ParamAttrs = [[Returned, WriteOnly], [ReadOnly]];
 }
 
 def MEMCPY_CHK : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT, SizeT]> {
@@ -849,8 +848,8 @@ class VoidMemCpyLibcall<int alignment = 0>
   defvar Align = PtrAlignAttrs<alignment>.ret;
   let FnAttrs = CommonFnAttrs;
   let Memory = ArgMemOnly;
-  let ParamAttrs = [!listconcat([NoAlias, WriteOnly], Align),
-                    !listconcat([NoAlias, ReadOnly], Align)];
+  let ParamAttrs = [!listconcat([WriteOnly], Align),
+                    !listconcat([ReadOnly], Align)];
 }
 
 class VoidMemMoveLibcall<int alignment = 0>
@@ -1169,7 +1168,7 @@ defvar SCFnAttrs = !listconcat([]<Attr>, CommonFnAttrs, [SMCompatible]);
 def SC_MEMCPY : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT]> {
   let FnAttrs = SCFnAttrs;
   let Memory = ArgMemOnly;
-  let ParamAttrs = [[NoAlias, Returned, WriteOnly], [NoAlias, ReadOnly]];
+  let ParamAttrs = [[Returned, WriteOnly], [ReadOnly]];
 }
 
 def SC_MEMMOVE : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT]> {

@@ -291,7 +291,7 @@
 ; CHECK-NEXT: declare i32 @lround(double) addrspace(1) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare i32 @lroundf(float) addrspace(1) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare noalias noundef ptr @malloc(i16 noundef) addrspace(1) [[MALLOC_ATTRS:#[0-9]+]]
-; CHECK-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i16) addrspace(1) [[ARGMEM_ATTRS]]
+; CHECK-NEXT: declare ptr @memcpy(ptr returned writeonly, ptr readonly, i16) addrspace(1) [[ARGMEM_ATTRS]]
 ; CHECK-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i16) addrspace(1) [[ARGMEM_ATTRS]]
 ; CHECK-NEXT: declare ptr @memset(ptr returned writeonly, i16, i16) addrspace(1) [[ARGMEM_WRITE_ATTRS]]
 ; CHECK-NEXT: declare double @modf(double, ptr noalias nonnull writeonly align 1 captures(none) dereferenceable(8)) addrspace(1) [[ARGMEM_WRITE_ATTRS]]
