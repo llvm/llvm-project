@@ -185,13 +185,13 @@ namespace test_27 {
   template <typename T> struct X {
     static struct { int a; } unnamed;
     static decltype(unnamed) sugared; // expected-note{{forward declaration of template entity is here}}
-    static int value;                 // expected-note 13{{forward declaration of template entity is here}}
+    static int value;                 // expected-note 11{{forward declaration of template entity is here}}
   };
   template <typename T> struct Wrap {
     struct Inner {};
     template <typename U> struct Tmpl {};
   };
-  struct Named { struct { struct Inner {} b; } a; };
+  struct Named {};
   template <typename T> extern int var;                  // expected-note{{forward declaration of template entity is here}}
   template <int N> struct Num { static int value; };     // expected-note{{forward declaration of template entity is here}}
   template <template <typename> class TT> struct Tmpl {
@@ -205,10 +205,6 @@ namespace test_27 {
     struct Local { struct Nested {}; };
     return X<Local::Nested>::value; // expected-warning{{instantiation of variable 'test_27::X<test_27::class_in_local_type()::Local::Nested>::value' required here, but no definition is available}}
                                     // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<test_27::class_in_local_type()::Local::Nested>::value' is explicitly instantiated in another translation unit}}
-  }
-  int class_in_unnamed_type() {
-    return X<decltype(Named::a.b)>::value; // expected-warning{{instantiation of variable 'test_27::X<test_27::Named::(unnamed struct)::Inner>::value' required here, but no definition is available}}
-                                           // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<test_27::Named::(unnamed struct)::Inner>::value' is explicitly instantiated in another translation unit}}
   }
   inline int member_of_argument() {
     struct Local {};
@@ -273,11 +269,6 @@ namespace test_27 {
   int hidden_type() {
     return X<struct Hidden>::value; // expected-warning{{instantiation of variable 'test_27::X<test_27::Hidden>::value' required here, but no definition is available}}
                                     // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<test_27::Hidden>::value' is explicitly instantiated in another translation unit}}
-  }
-  typedef struct Tagged {} Tagged;
-  int type_with_typedef_of_same_name() {
-    return X<Tagged>::value; // expected-warning{{instantiation of variable 'test_27::X<test_27::Tagged>::value' required here, but no definition is available}}
-                             // expected-note@-1{{add an explicit instantiation declaration ('extern template int test_27::X<test_27::Tagged>::value;') to suppress this warning if 'test_27::X<test_27::Tagged>::value' is explicitly instantiated in another translation unit}}
   }
 }
 

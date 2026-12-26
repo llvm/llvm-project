@@ -6733,8 +6733,8 @@ namespace {
 /// a declaration at namespace scope:
 ///   1. unnamed and local entities, which cannot be named there
 ///   2. non-type template arguments, whose printed value is not reliable
-///   3. types that are not printed in a form the parser accepts as a template
-///      argument
+///   3. types whose printed form the parser does not always accept as a
+///      template argument, or reads as another type
 /// Unlike Type::hasUnnamedOrLocalType(), this looks at template arguments and
 /// at all enclosing contexts.
 struct UnprintableNameFinder : ConstDynamicRecursiveASTVisitor {
@@ -6745,9 +6745,12 @@ struct UnprintableNameFinder : ConstDynamicRecursiveASTVisitor {
       : Context(Context) {}
 
   bool TraverseType(QualType T, bool TraverseQualifier = true) override {
-    // An address space is printed as an attribute after the type, or as a
-    // keyword such as '__ptr32' before it.
-    if (T.hasAddressSpace())
+    // The printed form of these types is not accepted in every declarator, or
+    // names another type: '__sptr __ptr32 int *' for 'int *__ptr32', and
+    // 'std::nullptr_t' also where that name is not declared.
+    if (!T.isNull() &&
+        (T.hasAddressSpace() || T->isVectorType() || T->isMatrixType() ||
+         T->isNullPtrType() || T->isObjCSelType()))
       HasUnprintableName = true;
     return ConstDynamicRecursiveASTVisitor::TraverseType(T, TraverseQualifier);
   }
@@ -6768,32 +6771,17 @@ struct UnprintableNameFinder : ConstDynamicRecursiveASTVisitor {
     return true;
   }
 
-  bool VisitBuiltinType(const BuiltinType *T) override {
-    // The type of 'nullptr' is printed as 'std::nullptr_t', also where that
-    // name is not declared. The Objective-C type 'SEL' is a pointer whose
-    // pointee is printed as 'SEL'.
-    if (T->isNullPtrType() || T->getKind() == BuiltinType::ObjCSel)
-      HasUnprintableName = true;
-    return true;
-  }
-
-  // Vector and matrix types are printed with an attribute after the type.
-  bool VisitVectorType(const VectorType *) override {
-    HasUnprintableName = true;
-    return true;
-  }
-  bool VisitMatrixType(const MatrixType *) override {
-    HasUnprintableName = true;
-    return true;
-  }
-
   bool VisitFunctionType(const FunctionType *T) override {
     // Function attributes and calling conventions other than the C one are
-    // printed as an attribute after the type. Parameter attributes such as
+    // printed as an attribute after the type. The C calling convention is not
+    // printed, also where it is not the default. Parameter attributes such as
     // 'pass_object_size' are not printed.
-    if (T->getExtInfo() != FunctionType::ExtInfo(CC_C))
+    const auto *Proto = dyn_cast<FunctionProtoType>(T);
+    if (T->getExtInfo() != FunctionType::ExtInfo(CC_C) ||
+        Context.getDefaultCallingConvention(Proto && Proto->isVariadic(),
+                                            /*IsCXXMethod=*/false) != CC_C)
       HasUnprintableName = true;
-    if (const auto *Proto = dyn_cast<FunctionProtoType>(T))
+    if (Proto)
       if (Proto->hasExtParameterInfos() ||
           !Proto->getFunctionEffects().empty() ||
           Proto->hasCFIUncheckedCallee())
@@ -6813,10 +6801,8 @@ struct UnprintableNameFinder : ConstDynamicRecursiveASTVisitor {
   }
 
   bool TraverseTemplateArgument(const TemplateArgument &Arg) override {
-    // A printed value does not always denote the same argument: '1.5f' is
-    // printed as '1.500000e+00', and for an 'auto' parameter both
-    // '(int *)nullptr' and 'nullptr' are printed as 'nullptr'. No declaration
-    // is suggested when there is a non-type argument.
+    // A printed value does not always denote the same argument: for an
+    // 'auto' parameter, '(int *)nullptr' is printed as 'nullptr'.
     if (!Arg.getNonTypeTemplateArgumentType().isNull())
       HasUnprintableName = true;
     if (Arg.getKind() == TemplateArgument::Template) {
@@ -6842,9 +6828,9 @@ struct UnprintableNameFinder : ConstDynamicRecursiveASTVisitor {
 
 /// Returns the explicit instantiation declaration of \p Var to suggest in a
 /// diagnostic, or an empty string if no other translation unit can name
-/// \p Var or the declaration cannot be written. This is text for a note and
-/// not a fix-it: the declaration belongs at namespace scope before the use,
-/// and there is no single location to insert it at.
+/// \p Var or its printed name cannot be relied on in a declaration. This is
+/// text for a note and not a fix-it: the declaration belongs at namespace
+/// scope before the use, and there is no single location to insert it at.
 static std::string getExplicitInstantiationDeclAsString(const VarDecl *Var,
                                                         PrintingPolicy Policy) {
   if (!Var->isExternallyVisible())
@@ -6961,7 +6947,9 @@ void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
         Diag(PointOfInstantiation, diag::warn_var_template_missing)
           << Var;
         Diag(PatternDecl->getLocation(), diag::note_forward_template_decl);
-        if (getLangOpts().CPlusPlus11) {
+        if (getLangOpts().CPlusPlus11 &&
+            !getDiagnostics().isIgnored(diag::warn_var_template_missing,
+                                        PointOfInstantiation)) {
           std::string ExternDecl =
               getExplicitInstantiationDeclAsString(Var, getPrintingPolicy());
           Diag(PointOfInstantiation, diag::note_inst_declaration_hint)

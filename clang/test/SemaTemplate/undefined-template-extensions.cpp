@@ -1,13 +1,15 @@
 // RUN: %clang_cc1 -triple x86_64-linux-gnu -fenable-matrix -fsyntax-only -verify=x64 -std=c++14 %s
-// RUN: %clang_cc1 -triple i686-windows-msvc -fsyntax-only -verify=win32 -std=c++14 -DWIN32 %s
+// RUN: %clang_cc1 -triple i686-windows-msvc -fsyntax-only -verify=win32,cdecl -std=c++14 -DWIN32 %s
+// RUN: %clang_cc1 -triple i686-windows-msvc -fdefault-calling-conv=stdcall -fsyntax-only -verify=win32,stdcall -std=c++14 -DWIN32 %s
 // RUN: %clang_cc1 -triple x86_64-apple-darwin -x objective-c++ -fsyntax-only -verify=objc -std=c++14 -DOBJC %s
 
-// No declaration is suggested when the type is not printed in a form that the
-// parser accepts as a template argument. These types depend on the target or
-// on a language option; undefined-template.cpp has the others.
+// No declaration is suggested for a type whose printed form the parser does
+// not always accept as a template argument, or reads as another type. These
+// types depend on the target or on a language option; undefined-template.cpp
+// has the others.
 template <class T> struct X {
   static int value; // x64-note 2{{forward declaration of template entity is here}}
-                    // win32-note@-1 2{{forward declaration of template entity is here}}
+                    // win32-note@-1 3{{forward declaration of template entity is here}}
                     // objc-note@-2 {{forward declaration of template entity is here}}
 };
 
@@ -42,5 +44,14 @@ int cdecl_member_pointer() {
 int variadic_member_pointer() {
   return X<void (C::*)(int, ...)>::value; // win32-warning{{instantiation of variable 'X<void (C::*)(int, ...)>::value' required here, but no definition is available}}
                                           // win32-note@-1{{add an explicit instantiation declaration ('extern template int X<void (C::*)(int, ...)>::value;') to suppress this warning if 'X<void (C::*)(int, ...)>::value' is explicitly instantiated in another translation unit}}
+}
+
+// The C calling convention is not printed. It is the default for a function
+// unless -fdefault-calling-conv says otherwise.
+typedef void (__cdecl *CDeclFunction)();
+int cdecl_function_pointer() {
+  return X<CDeclFunction>::value; // win32-warning{{instantiation of variable 'X<void (*)()>::value' required here, but no definition is available}}
+                                  // cdecl-note@-1{{add an explicit instantiation declaration ('extern template int X<void (*)()>::value;') to suppress this warning if 'X<void (*)()>::value' is explicitly instantiated in another translation unit}}
+                                  // stdcall-note@-2{{add an explicit instantiation declaration to suppress this warning if 'X<void (*)()>::value' is explicitly instantiated in another translation unit}}
 }
 #endif
