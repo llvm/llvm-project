@@ -9192,6 +9192,101 @@ void ASTReader::FindFileRegionDecls(FileID File,
         *DInfo.Mod, LocalDeclID::get(*this, *DInfo.Mod, *DIt))));
 }
 
+/// Whether name lookup can return either of two declarations of the same
+/// entity. It matters which one it returns if they have different default
+/// arguments or different types, such as arrays with and without a bound.
+///
+/// This may run before a deduced return type has replaced the type as written.
+/// That is fine: the deduced type is propagated to all of the redeclarations.
+static bool areInterchangeableForLookup(const NamedDecl *A,
+                                        const NamedDecl *B) {
+  // Name lookup ignores declarations that aren't in the identifier namespaces
+  // it looks in, without looking for others in the redeclaration chain. For
+  // example, only argument-dependent lookup finds a function that has only been
+  // declared as a friend.
+  if (A->getIdentifierNamespace() != B->getIdentifierNamespace())
+    return false;
+
+  A = A->getUnderlyingDecl();
+  B = B->getUnderlyingDecl();
+  if (A == B)
+    return true;
+  if (A->getKind() != B->getKind() ||
+      A->getCanonicalDecl() != B->getCanonicalDecl())
+    return false;
+
+  if (const auto *TA = dyn_cast<TemplateDecl>(A)) {
+    const auto *TB = cast<TemplateDecl>(B);
+    if (TA->getTemplateParameters()->getMinRequiredArguments() !=
+        TB->getTemplateParameters()->getMinRequiredArguments())
+      return false;
+  }
+  if (const FunctionDecl *FA = A->getAsFunction()) {
+    const FunctionDecl *FB = B->getAsFunction();
+    return FA->getMinRequiredArguments() == FB->getMinRequiredArguments() &&
+           FA->getASTContext().hasSameType(FA->getType(), FB->getType());
+  }
+  if (const auto *VA = dyn_cast<VarDecl>(A)) {
+    // A deduced type may not have been loaded yet.
+    QualType TA = VA->getType(), TB = cast<VarDecl>(B)->getType();
+    return !TA.isNull() && !TB.isNull() &&
+           VA->getASTContext().hasSameType(TA, TB);
+  }
+  return true;
+}
+
+/// If many modules include a header in their global module fragments, a lookup
+/// finds a declaration of the same entity in each of them. Keep only one: name
+/// lookup looks for an acceptable declaration in the redeclaration chain of
+/// the one it finds, so the others only make it slower.
+///
+/// Declarations attached to named modules are all kept, because their
+/// reachability can differ in ways that matter ([module.reach]).
+///
+/// \param Storage is used for the result if anything was removed.
+static ArrayRef<NamedDecl *>
+removeRedundantGMFDecls(ArrayRef<NamedDecl *> Decls,
+                        SmallVectorImpl<NamedDecl *> &Storage) {
+  if (Decls.size() < 2)
+    return Decls;
+
+  // Mergeable declarations that aren't redeclarable, such as enumerators,
+  // don't have a redeclaration chain in which to find the others.
+  auto IsCandidate = [](const NamedDecl *D) {
+    return isa<TagDecl, FunctionDecl, VarDecl, TypedefNameDecl,
+               RedeclarableTemplateDecl, UsingShadowDecl, NamespaceAliasDecl>(
+               D) &&
+           D->isFromExplicitGlobalModule();
+  };
+
+  // The declaration to keep for each entity, or null to keep all of them.
+  llvm::SmallDenseMap<const Decl *, const NamedDecl *, 8> Kept;
+  bool AnyRedundant = false;
+  for (const NamedDecl *D : Decls) {
+    if (!IsCandidate(D))
+      continue;
+    auto [It, Inserted] = Kept.try_emplace(D->getCanonicalDecl(), D);
+    if (Inserted || !It->second)
+      continue;
+    if (areInterchangeableForLookup(It->second, D))
+      AnyRedundant = true;
+    else
+      It->second = nullptr;
+  }
+  if (!AnyRedundant)
+    return Decls;
+
+  for (NamedDecl *D : Decls) {
+    if (IsCandidate(D)) {
+      const NamedDecl *K = Kept.lookup(D->getCanonicalDecl());
+      if (K && K != D)
+        continue;
+    }
+    Storage.push_back(D);
+  }
+  return Storage;
+}
+
 bool ASTReader::FindExternalVisibleDeclsByName(const DeclContext *DC,
                                                DeclarationName Name,
                                                const DeclContext *OriginalDC) {
@@ -9214,7 +9309,7 @@ bool ASTReader::FindExternalVisibleDeclsByName(const DeclContext *DC,
       // we can optimize namespace look-up by only storing the key declaration
       // of the current TU, rather than storing N key declarations where N is
       // the # of imported modules that declare that namespace.
-      // TODO: Try to generalize this optimization to other redeclarable decls.
+      // See removeRedundantGMFDecls for other redeclarable decls.
       if (isa<NamespaceDecl>(ND))
         ND = cast<NamedDecl>(getKeyDeclaration(ND));
       DS.insert(ND);
@@ -9252,7 +9347,13 @@ bool ASTReader::FindExternalVisibleDeclsByName(const DeclContext *DC,
     Find(It->second.Table, Name);
   }
 
-  SetExternalVisibleDeclsForName(DC, Name, DS);
+  // If we got here while deserializing something else, some of the declarations
+  // may only be partially loaded, so don't try to compare them.
+  ArrayRef<NamedDecl *> Result = DS;
+  SmallVector<NamedDecl *, 8> Unique;
+  if (NumCurrentElementsDeserializing == 1)
+    Result = removeRedundantGMFDecls(DS, Unique);
+  SetExternalVisibleDeclsForName(DC, Name, Result);
   return !DS.empty();
 }
 
@@ -9277,7 +9378,7 @@ void ASTReader::completeVisibleDeclsMap(const DeclContext *DC) {
       // we can optimize namespace look-up by only storing the key declaration
       // of the current TU, rather than storing N key declarations where N is
       // the # of imported modules that declare that namespace.
-      // TODO: Try to generalize this optimization to other redeclarable decls.
+      // See removeRedundantGMFDecls for other redeclarable decls.
       if (isa<NamespaceDecl>(ND))
         ND = cast<NamedDecl>(getKeyDeclaration(ND));
       Decls[ND->getDeclName()].insert(ND);
@@ -9290,8 +9391,14 @@ void ASTReader::completeVisibleDeclsMap(const DeclContext *DC) {
   findAll(ModuleLocalLookups, NumModuleLocalVisibleDeclContexts);
   findAll(TULocalLookups, NumTULocalVisibleDeclContexts);
 
-  for (auto &[Name, DS] : Decls)
-    SetExternalVisibleDeclsForName(DC, Name, DS);
+  for (auto &[Name, DS] : Decls) {
+    // As above, don't compare declarations that may only be partially loaded.
+    ArrayRef<NamedDecl *> Result = DS;
+    SmallVector<NamedDecl *, 8> Unique;
+    if (!NumCurrentElementsDeserializing)
+      Result = removeRedundantGMFDecls(DS, Unique);
+    SetExternalVisibleDeclsForName(DC, Name, Result);
+  }
 
   const_cast<DeclContext *>(DC)->setHasExternalVisibleStorage(false);
 }

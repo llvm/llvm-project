@@ -498,6 +498,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   {doc}`StandardCPlusPlusModules`. The previous behavior can be restored with
   `-Xclang -fno-modules-elide-unused-gmf-instantiations`.
 
+- When the global module fragments of several imported modules declare the same
+  entity, name lookup now finds one of the declarations instead of all of them,
+  unless they differ in ways that matter to lookup. This reduces the work done by
+  translation units that import many modules.
+
 ### New Compiler Flags
 
 - Added `--[no-]offload-embed-virtual-arch` for device offloading, which
