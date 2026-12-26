@@ -4217,8 +4217,8 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
     EVT SVT = Op.getValueType().getScalarType();
     if (SVT == MVT::ppcf128) {
       // The sign bit position depends on endianness: ppc_fp128 is two doubles
-      // in a trenchcoat, fabs only clears the sign bit of the high-order
-      // double.
+      // in a trenchcoat, and fabs flips the signs of both if the high-order one
+      // is negative.
       Known.resetAll();
       Known.Zero.setBit(getDataLayout().isBigEndian() ? 127 : 63);
     } else if (APFloat::hasSignBitInMSB(SVT.getFltSemantics())) {
@@ -4382,10 +4382,13 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
     break;
   }
   case ISD::BUILD_PAIR: {
-    // Operand 0 is the low half and operand 1 the high half,
+    // Operand 0 of a ppc_fp128 is the high half on little-endian targets.
+    SDValue Lo = Op.getOperand(0), Hi = Op.getOperand(1);
+    if (Op.getValueType() == MVT::ppcf128 && getDataLayout().isLittleEndian())
+      std::swap(Lo, Hi);
     // KnownBits::concat places its argument in the low bits.
-    Known = computeKnownBits(Op.getOperand(0), Depth + 1);
-    Known2 = computeKnownBits(Op.getOperand(1), Depth + 1);
+    Known = computeKnownBits(Lo, Depth + 1);
+    Known2 = computeKnownBits(Hi, Depth + 1);
     Known = Known2.concat(Known);
     break;
   }

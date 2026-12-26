@@ -2850,12 +2850,17 @@ bool TargetLowering::SimplifyDemandedBits(
     APInt MaskLo = DemandedBits.getLoBits(HalfBitWidth).trunc(HalfBitWidth);
     APInt MaskHi = DemandedBits.getHiBits(HalfBitWidth).trunc(HalfBitWidth);
 
+    // Operand 0 of a ppc_fp128 is the high half on little-endian targets.
+    SDValue Lo = Op.getOperand(0), Hi = Op.getOperand(1);
+    if (VT == MVT::ppcf128 && IsLE)
+      std::swap(Lo, Hi);
+
     KnownBits KnownLo, KnownHi;
 
-    if (SimplifyDemandedBits(Op.getOperand(0), MaskLo, KnownLo, TLO, Depth + 1))
+    if (SimplifyDemandedBits(Lo, MaskLo, KnownLo, TLO, Depth + 1))
       return true;
 
-    if (SimplifyDemandedBits(Op.getOperand(1), MaskHi, KnownHi, TLO, Depth + 1))
+    if (SimplifyDemandedBits(Hi, MaskHi, KnownHi, TLO, Depth + 1))
       return true;
 
     Known = KnownHi.concat(KnownLo);
@@ -3357,10 +3362,9 @@ bool TargetLowering::SimplifyDemandedBits(
   }
   case ISD::FABS: {
     SDValue Op0 = Op.getOperand(0);
-    EVT SVT = Op0.getValueType();
 
-    // The position of the sign bit for ppc_fp128 is endian-dependent.
-    if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
+    // The logic below assumes the sign bit is in the MSB.
+    if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
       break;
 
     APInt SignMask = APInt::getSignMask(BitWidth);
@@ -3385,6 +3389,11 @@ bool TargetLowering::SimplifyDemandedBits(
   case ISD::FCOPYSIGN: {
     SDValue Op0 = Op.getOperand(0);
     SDValue Op1 = Op.getOperand(1);
+
+    // The logic below assumes the sign bits are in the MSB.
+    if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()) ||
+        !APFloat::hasSignBitInMSB(Op1.getValueType().getFltSemantics()))
+      break;
 
     unsigned BitWidth0 = Op0.getScalarValueSizeInBits();
     unsigned BitWidth1 = Op1.getScalarValueSizeInBits();
@@ -3415,11 +3424,9 @@ bool TargetLowering::SimplifyDemandedBits(
   }
   case ISD::FNEG: {
     SDValue Op0 = Op.getOperand(0);
-    EVT SVT = Op0.getValueType();
 
     // The logic below assumes the sign bit is in the MSB.
-    // ppc_fp128 has two sign bits (at bits 127 and 63).
-    if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
+    if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
       break;
 
     APInt SignMask = APInt::getSignMask(BitWidth);
