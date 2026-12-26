@@ -345,23 +345,27 @@ void EhFrameSection::finalizeContents() {
 }
 
 void EhFrameSection::writeTo(uint8_t *buf) {
+  uint64_t addr = getVA();
   parallelForEach(sections, [&](EhInputSection *sec) {
-    for (EhSectionPiece &cie : sec->cies)
-      if (cie.outputOff != -1)
-        writeCieFde(ctx, buf + cie.outputOff, cie.data(*sec));
-    for (EhSectionPiece &fde : sec->fdes) {
-      if (fde.outputOff == -1)
-        continue;
-      size_t off = fde.outputOff;
-      writeCieFde(ctx, buf + off, fde.data(*sec));
-
+    ArrayRef<Relocation> rels = sec->relocs();
+    sec->forEachPiece([&](const EhSectionPiece &p) {
+      if (p.outputOff == -1)
+        return;
+      size_t off = p.outputOff;
+      writeCieFde(ctx, buf + off, p.data(*sec));
       // FDE's second word should have the offset to an associated CIE.
-      // Write it.
-      write32(ctx, buf + off + 4, off + 4 - sec->cieOutputOffs[fde.cie]);
-    }
-    // Apply relocations to CIE personality pointers, FDE initial_location
-    // fields, and LSDA pointers.
-    ctx.target->relocateEh(*sec, buf);
+      if (p.cie != unsigned(-1))
+        write32(ctx, buf + off + 4, off + 4 - sec->cieOutputOffs[p.cie]);
+
+      // Apply relocations to CIE personality pointers, FDE initial_location
+      // fields, and LSDA pointers.
+      uint64_t end = uint64_t(p.inputOff) + p.size;
+      while (!rels.empty() && rels.front().offset < end) {
+        const Relocation &r = rels.consume_front();
+        uint64_t loc = off + (r.offset - p.inputOff);
+        ctx.target->relocateOne(*sec, buf + loc, r, addr + loc);
+      }
+    });
   });
 }
 
@@ -1461,7 +1465,7 @@ template <class ELFT> void DynamicSection::writeToImpl(uint8_t *buf) {
 }
 
 uint64_t DynamicReloc::getOffset() const {
-  return inputSec->getRelocVA(offsetInSec);
+  return inputSec->getVA(offsetInSec);
 }
 
 int64_t DynamicReloc::computeAddend(Ctx &ctx) const {
