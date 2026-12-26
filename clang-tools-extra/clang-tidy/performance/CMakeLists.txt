@@ -25,6 +25,7 @@ add_clang_library(clangTidyPerformanceModule STATIC
   StringViewConversionsCheck.cpp
   TriviallyDestructibleCheck.cpp
   TypePromotionInMathFnCheck.cpp
+  UnnecessaryConstRefParamCheck.cpp
   UnnecessaryCopyInitializationCheck.cpp
   UnnecessaryValueParamCheck.cpp
   UseStdMoveCheck.cpp
