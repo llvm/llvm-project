@@ -1,9 +1,14 @@
-//===-- Implementation header for roundevenf --------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for roundevenf.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ROUNDEVENF_H
@@ -15,13 +20,7 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace math {
 
-LIBC_INLINE LIBC_CONSTEXPR float roundevenf(float x) {
-#if defined(__LIBC_USE_BUILTIN_ROUNDEVEN) && !defined(LIBC_USE_CONSTEXPR)
-  return __builtin_roundevenf(x);
-#else
-  return fputil::round_using_specific_rounding_mode(x, FP_INT_TONEAREST);
-#endif
-}
+LIBC_INLINE constexpr float roundevenf(float x) { return fputil::roundeven(x); }
 
 } // namespace math
 } // namespace LIBC_NAMESPACE_DECL

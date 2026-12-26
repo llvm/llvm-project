@@ -1,26 +1,38 @@
-//===-- Nearest integer floating-point operations ---------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Nearest-integer floating-point operations (trunc, ceil, floor, round,
+/// roundeven, rint, nearbyint, fromfp, and integer rounding helpers).
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_NEAREST_INTEGER_OPERATIONS_H
 #define LLVM_LIBC_SRC___SUPPORT_FPUTIL_NEAREST_INTEGER_OPERATIONS_H
 
-#include "FEnvImpl.h"
-#include "FPBits.h"
-#include "rounding_mode.h"
-
 #include "hdr/errno_macros.h"
 #include "hdr/math_macros.h"
 #include "src/__support/CPP/type_traits.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
+#include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/rounding_builtins.h"
+#include "src/__support/FPUtil/rounding_mode.h"
 #include "src/__support/common.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/optimization.h"
+#include "src/__support/macros/properties/cpu_features.h"
+#include "src/__support/macros/properties/types.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace fputil {
+
+namespace generic {
 
 template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
 LIBC_INLINE constexpr T trunc(T x) {
@@ -99,9 +111,9 @@ template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
 LIBC_INLINE constexpr T floor(T x) {
   FPBits<T> bits(x);
   if (bits.is_neg()) {
-    return -ceil(-x);
+    return -generic::ceil(-x);
   } else {
-    return trunc(x);
+    return generic::trunc(x);
   }
 }
 
@@ -149,6 +161,8 @@ LIBC_INLINE constexpr T round(T x) {
     bits.set_implicit_bit(true);
   return bits.get_val();
 }
+
+} // namespace generic
 
 template <typename T>
 LIBC_INLINE constexpr cpp::enable_if_t<cpp::is_floating_point_v<T>, T>
@@ -261,6 +275,138 @@ round_using_current_rounding_mode(T x) {
     __builtin_unreachable();
   }
 #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+}
+
+// For float16 without native half-precision rounding instructions, widening
+// through float when LIBC_TARGET_CPU_HAS_FLOAT16_CVT is set does not introduce
+// double rounding because every integer rounded from a float16 value is exactly
+// representable in both float and float16.
+
+template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
+LIBC_INLINE constexpr T trunc(T x) {
+  if constexpr (HAS_CEIL_FLOOR_TRUNC<T>) {
+    if (!cpp::is_constant_evaluated())
+      return internal::hardware_trunc(x);
+  }
+#if defined(LIBC_TYPES_HAS_FLOAT16) && defined(LIBC_TARGET_CPU_HAS_FLOAT16_CVT)
+  if constexpr (!HAS_CEIL_FLOOR_TRUNC<T> && cpp::is_same_v<T, float16> &&
+                HAS_CEIL_FLOOR_TRUNC<float>) {
+    if (!cpp::is_constant_evaluated()) {
+      using W = cpp::conditional_t<cpp::is_same_v<T, float16>, float, T>;
+      return static_cast<float16>(internal::hardware_trunc(static_cast<W>(x)));
+    }
+  }
+#endif // LIBC_TYPES_HAS_FLOAT16 && LIBC_TARGET_CPU_HAS_FLOAT16_CVT
+  return generic::trunc(x);
+}
+
+template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
+LIBC_INLINE constexpr T ceil(T x) {
+  if constexpr (HAS_CEIL_FLOOR_TRUNC<T>) {
+    if (!cpp::is_constant_evaluated())
+      return internal::hardware_ceil(x);
+  }
+#if defined(LIBC_TYPES_HAS_FLOAT16) && defined(LIBC_TARGET_CPU_HAS_FLOAT16_CVT)
+  if constexpr (!HAS_CEIL_FLOOR_TRUNC<T> && cpp::is_same_v<T, float16> &&
+                HAS_CEIL_FLOOR_TRUNC<float>) {
+    if (!cpp::is_constant_evaluated()) {
+      using W = cpp::conditional_t<cpp::is_same_v<T, float16>, float, T>;
+      return static_cast<float16>(internal::hardware_ceil(static_cast<W>(x)));
+    }
+  }
+#endif // LIBC_TYPES_HAS_FLOAT16 && LIBC_TARGET_CPU_HAS_FLOAT16_CVT
+  return generic::ceil(x);
+}
+
+template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
+LIBC_INLINE constexpr T floor(T x) {
+  if constexpr (HAS_CEIL_FLOOR_TRUNC<T>) {
+    if (!cpp::is_constant_evaluated())
+      return internal::hardware_floor(x);
+  }
+#if defined(LIBC_TYPES_HAS_FLOAT16) && defined(LIBC_TARGET_CPU_HAS_FLOAT16_CVT)
+  if constexpr (!HAS_CEIL_FLOOR_TRUNC<T> && cpp::is_same_v<T, float16> &&
+                HAS_CEIL_FLOOR_TRUNC<float>) {
+    if (!cpp::is_constant_evaluated()) {
+      using W = cpp::conditional_t<cpp::is_same_v<T, float16>, float, T>;
+      return static_cast<float16>(internal::hardware_floor(static_cast<W>(x)));
+    }
+  }
+#endif // LIBC_TYPES_HAS_FLOAT16 && LIBC_TARGET_CPU_HAS_FLOAT16_CVT
+  return generic::floor(x);
+}
+
+template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
+LIBC_INLINE constexpr T round(T x) {
+  if constexpr (HAS_ROUND<T>) {
+    if (!cpp::is_constant_evaluated())
+      return internal::hardware_round(x);
+  }
+#if defined(LIBC_TYPES_HAS_FLOAT16) && defined(LIBC_TARGET_CPU_HAS_FLOAT16_CVT)
+  if constexpr (!HAS_ROUND<T> && cpp::is_same_v<T, float16> &&
+                HAS_ROUND<float>) {
+    if (!cpp::is_constant_evaluated()) {
+      using W = cpp::conditional_t<cpp::is_same_v<T, float16>, float, T>;
+      return static_cast<float16>(internal::hardware_round(static_cast<W>(x)));
+    }
+  }
+#endif // LIBC_TYPES_HAS_FLOAT16 && LIBC_TARGET_CPU_HAS_FLOAT16_CVT
+  return generic::round(x);
+}
+
+template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
+LIBC_INLINE constexpr T roundeven(T x) {
+  if constexpr (HAS_ROUNDEVEN<T>) {
+    if (!cpp::is_constant_evaluated())
+      return internal::hardware_roundeven(x);
+  }
+#if defined(LIBC_TYPES_HAS_FLOAT16) && defined(LIBC_TARGET_CPU_HAS_FLOAT16_CVT)
+  if constexpr (!HAS_ROUNDEVEN<T> && cpp::is_same_v<T, float16> &&
+                HAS_ROUNDEVEN<float>) {
+    if (!cpp::is_constant_evaluated()) {
+      using W = cpp::conditional_t<cpp::is_same_v<T, float16>, float, T>;
+      return static_cast<float16>(
+          internal::hardware_roundeven(static_cast<W>(x)));
+    }
+  }
+#endif // LIBC_TYPES_HAS_FLOAT16 && LIBC_TARGET_CPU_HAS_FLOAT16_CVT
+  return round_using_specific_rounding_mode(x, FP_INT_TONEAREST);
+}
+
+template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
+LIBC_INLINE constexpr T rint(T x) {
+  if constexpr (HAS_RINT<T>) {
+    if (!cpp::is_constant_evaluated())
+      return internal::hardware_rint(x);
+  }
+#if defined(LIBC_TYPES_HAS_FLOAT16) && defined(LIBC_TARGET_CPU_HAS_FLOAT16_CVT)
+  if constexpr (!HAS_RINT<T> && cpp::is_same_v<T, float16> && HAS_RINT<float>) {
+    if (!cpp::is_constant_evaluated()) {
+      using W = cpp::conditional_t<cpp::is_same_v<T, float16>, float, T>;
+      return static_cast<float16>(internal::hardware_rint(static_cast<W>(x)));
+    }
+  }
+#endif // LIBC_TYPES_HAS_FLOAT16 && LIBC_TARGET_CPU_HAS_FLOAT16_CVT
+  return round_using_current_rounding_mode(x);
+}
+
+template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
+LIBC_INLINE constexpr T nearbyint(T x) {
+  if constexpr (HAS_NEARBYINT<T>) {
+    if (!cpp::is_constant_evaluated())
+      return internal::hardware_nearbyint(x);
+  }
+#if defined(LIBC_TYPES_HAS_FLOAT16) && defined(LIBC_TARGET_CPU_HAS_FLOAT16_CVT)
+  if constexpr (!HAS_NEARBYINT<T> && cpp::is_same_v<T, float16> &&
+                HAS_NEARBYINT<float>) {
+    if (!cpp::is_constant_evaluated()) {
+      using W = cpp::conditional_t<cpp::is_same_v<T, float16>, float, T>;
+      return static_cast<float16>(
+          internal::hardware_nearbyint(static_cast<W>(x)));
+    }
+  }
+#endif // LIBC_TYPES_HAS_FLOAT16 && LIBC_TARGET_CPU_HAS_FLOAT16_CVT
+  return round_using_current_rounding_mode(x);
 }
 
 template <bool IsSigned, typename T>

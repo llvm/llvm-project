@@ -298,12 +298,11 @@ if(NOT DEFINED SKIP_FLAG_EXPANSION_EXPLICIT_SIMD_OPT)
   endif()
 endif()
 
-# Skip ROUND_OPT flag for targets that don't support rounding instructions. On
-# x86, these are SSE4.1 instructions, but we already had code to check for
-# SSE4.2 support.
+# Skip ROUND_OPT flag for targets where it adds no extra compile flags. On
+# x86_64, SSE4.1 adds the rounding instructions, though we reuse the existing
+# SSE4.2 CPU feature check.
 if(NOT DEFINED SKIP_FLAG_EXPANSION_ROUND_OPT)
-  if(NOT((LIBC_TARGET_ARCHITECTURE_IS_X86_64 AND (LIBC_CPU_FEATURES MATCHES "SSE4_2")) OR
-      LIBC_TARGET_ARCHITECTURE_IS_AARCH64 OR LIBC_TARGET_OS_IS_GPU))
+  if(NOT(LIBC_TARGET_ARCHITECTURE_IS_X86_64 AND (LIBC_CPU_FEATURES MATCHES "SSE4_2")))
     set(SKIP_FLAG_EXPANSION_ROUND_OPT TRUE)
   endif()
 endif()
