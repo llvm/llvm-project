@@ -8,31 +8,7 @@ define void @vfclass_s(ptr %dst, ptr %pa) {
 ; CHECK-LABEL: vfclass_s:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vbitclri.w $vr1, $vr0, 31
-; CHECK-NEXT:    lu12i.w $a1, 522240
-; CHECK-NEXT:    vreplgr2vr.w $vr2, $a1
-; CHECK-NEXT:    vslt.wu $vr3, $vr2, $vr1
-; CHECK-NEXT:    vldi $vr4, -3520
-; CHECK-NEXT:    vand.v $vr4, $vr0, $vr4
-; CHECK-NEXT:    vseqi.w $vr4, $vr4, 0
-; CHECK-NEXT:    vaddi.wu $vr4, $vr4, 2
-; CHECK-NEXT:    vrepli.w $vr5, 1
-; CHECK-NEXT:    vrepli.w $vr6, 2
-; CHECK-NEXT:    vldi $vr7, -3456
-; CHECK-NEXT:    vslt.wu $vr7, $vr1, $vr7
-; CHECK-NEXT:    vrepli.w $vr8, 4
-; CHECK-NEXT:    vbitsel.v $vr7, $vr6, $vr8, $vr7
-; CHECK-NEXT:    vseqi.w $vr8, $vr1, 0
-; CHECK-NEXT:    vrepli.w $vr9, 8
-; CHECK-NEXT:    vbitsel.v $vr7, $vr7, $vr9, $vr8
-; CHECK-NEXT:    vseq.w $vr1, $vr1, $vr2
-; CHECK-NEXT:    vbitsel.v $vr1, $vr7, $vr5, $vr1
-; CHECK-NEXT:    vrepli.b $vr2, -1
-; CHECK-NEXT:    vslt.w $vr0, $vr2, $vr0
-; CHECK-NEXT:    vrepli.w $vr2, 6
-; CHECK-NEXT:    vbitsel.v $vr0, $vr6, $vr2, $vr0
-; CHECK-NEXT:    vsll.w $vr0, $vr1, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr4, $vr3
+; CHECK-NEXT:    vfclass.s $vr0, $vr0
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -61,74 +37,12 @@ entry:
 ;; isnan ? (issnan ? 1 : 2) : (isinf ? 1 : iszero ? 8 : issub ? 4 : 2) << (ispos ? 6 : 2)
 
 define void @vfclass_d(ptr %dst, ptr %pa) {
-; LA32-LABEL: vfclass_d:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vld $vr0, $a1, 0
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI1_0)
-; LA32-NEXT:    vld $vr1, $a1, %pc_lo12(.LCPI1_0)
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI1_1)
-; LA32-NEXT:    vld $vr2, $a1, %pc_lo12(.LCPI1_1)
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI1_2)
-; LA32-NEXT:    vld $vr3, $a1, %pc_lo12(.LCPI1_2)
-; LA32-NEXT:    vand.v $vr1, $vr0, $vr1
-; LA32-NEXT:    vslt.du $vr4, $vr2, $vr1
-; LA32-NEXT:    vand.v $vr3, $vr0, $vr3
-; LA32-NEXT:    vseqi.d $vr3, $vr3, 0
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI1_3)
-; LA32-NEXT:    vld $vr5, $a1, %pc_lo12(.LCPI1_3)
-; LA32-NEXT:    vaddi.du $vr3, $vr3, 2
-; LA32-NEXT:    vrepli.d $vr6, 1
-; LA32-NEXT:    vrepli.d $vr7, 2
-; LA32-NEXT:    vslt.du $vr5, $vr1, $vr5
-; LA32-NEXT:    vrepli.d $vr8, 4
-; LA32-NEXT:    vbitsel.v $vr5, $vr7, $vr8, $vr5
-; LA32-NEXT:    vseqi.d $vr8, $vr1, 0
-; LA32-NEXT:    vrepli.d $vr9, 8
-; LA32-NEXT:    vbitsel.v $vr5, $vr5, $vr9, $vr8
-; LA32-NEXT:    vseq.d $vr1, $vr1, $vr2
-; LA32-NEXT:    vbitsel.v $vr1, $vr5, $vr6, $vr1
-; LA32-NEXT:    vrepli.b $vr2, -1
-; LA32-NEXT:    vslt.d $vr0, $vr2, $vr0
-; LA32-NEXT:    vrepli.d $vr2, 6
-; LA32-NEXT:    vbitsel.v $vr0, $vr7, $vr2, $vr0
-; LA32-NEXT:    vsll.d $vr0, $vr1, $vr0
-; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr3, $vr4
-; LA32-NEXT:    vst $vr0, $a0, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vfclass_d:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vld $vr0, $a1, 0
-; LA64-NEXT:    vbitclri.d $vr1, $vr0, 63
-; LA64-NEXT:    lu52i.d $a1, $zero, 2047
-; LA64-NEXT:    vreplgr2vr.d $vr2, $a1
-; LA64-NEXT:    vslt.du $vr3, $vr2, $vr1
-; LA64-NEXT:    lu12i.w $a1, 1
-; LA64-NEXT:    slli.d $a1, $a1, 39
-; LA64-NEXT:    vreplgr2vr.d $vr4, $a1
-; LA64-NEXT:    vand.v $vr4, $vr0, $vr4
-; LA64-NEXT:    vseqi.d $vr4, $vr4, 0
-; LA64-NEXT:    vaddi.du $vr4, $vr4, 2
-; LA64-NEXT:    vrepli.d $vr5, 1
-; LA64-NEXT:    vrepli.d $vr6, 2
-; LA64-NEXT:    lu52i.d $a1, $zero, 1
-; LA64-NEXT:    vreplgr2vr.d $vr7, $a1
-; LA64-NEXT:    vslt.du $vr7, $vr1, $vr7
-; LA64-NEXT:    vrepli.d $vr8, 4
-; LA64-NEXT:    vbitsel.v $vr7, $vr6, $vr8, $vr7
-; LA64-NEXT:    vseqi.d $vr8, $vr1, 0
-; LA64-NEXT:    vrepli.d $vr9, 8
-; LA64-NEXT:    vbitsel.v $vr7, $vr7, $vr9, $vr8
-; LA64-NEXT:    vseq.d $vr1, $vr1, $vr2
-; LA64-NEXT:    vbitsel.v $vr1, $vr7, $vr5, $vr1
-; LA64-NEXT:    vrepli.b $vr2, -1
-; LA64-NEXT:    vslt.d $vr0, $vr2, $vr0
-; LA64-NEXT:    vrepli.d $vr2, 6
-; LA64-NEXT:    vbitsel.v $vr0, $vr6, $vr2, $vr0
-; LA64-NEXT:    vsll.d $vr0, $vr1, $vr0
-; LA64-NEXT:    vbitsel.v $vr0, $vr0, $vr4, $vr3
-; LA64-NEXT:    vst $vr0, $a0, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: vfclass_d:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vfclass.d $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
 entry:
   %a = load <2 x double>, ptr %pa
   %bits = bitcast <2 x double> %a to <2 x i64>
@@ -158,31 +72,7 @@ define void @vfclass_s_int(ptr %dst, ptr %pa) {
 ; CHECK-LABEL: vfclass_s_int:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vbitclri.w $vr1, $vr0, 31
-; CHECK-NEXT:    lu12i.w $a1, 522240
-; CHECK-NEXT:    vreplgr2vr.w $vr2, $a1
-; CHECK-NEXT:    vslt.wu $vr3, $vr2, $vr1
-; CHECK-NEXT:    vldi $vr4, -3520
-; CHECK-NEXT:    vand.v $vr4, $vr0, $vr4
-; CHECK-NEXT:    vseqi.w $vr4, $vr4, 0
-; CHECK-NEXT:    vaddi.wu $vr4, $vr4, 2
-; CHECK-NEXT:    vrepli.w $vr5, 1
-; CHECK-NEXT:    vrepli.w $vr6, 2
-; CHECK-NEXT:    vldi $vr7, -3456
-; CHECK-NEXT:    vslt.wu $vr7, $vr1, $vr7
-; CHECK-NEXT:    vrepli.w $vr8, 4
-; CHECK-NEXT:    vbitsel.v $vr7, $vr6, $vr8, $vr7
-; CHECK-NEXT:    vseqi.w $vr8, $vr1, 0
-; CHECK-NEXT:    vrepli.w $vr9, 8
-; CHECK-NEXT:    vbitsel.v $vr7, $vr7, $vr9, $vr8
-; CHECK-NEXT:    vseq.w $vr1, $vr1, $vr2
-; CHECK-NEXT:    vbitsel.v $vr1, $vr7, $vr5, $vr1
-; CHECK-NEXT:    vrepli.b $vr2, -1
-; CHECK-NEXT:    vslt.w $vr0, $vr2, $vr0
-; CHECK-NEXT:    vrepli.w $vr2, 6
-; CHECK-NEXT:    vbitsel.v $vr0, $vr6, $vr2, $vr0
-; CHECK-NEXT:    vsll.w $vr0, $vr1, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr4, $vr3
+; CHECK-NEXT:    vfclass.s $vr0, $vr0
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -209,74 +99,12 @@ entry:
 ;; The input is an integer vector
 
 define void @vfclass_d_int(ptr %dst, ptr %pa) {
-; LA32-LABEL: vfclass_d_int:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vld $vr0, $a1, 0
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI3_0)
-; LA32-NEXT:    vld $vr1, $a1, %pc_lo12(.LCPI3_0)
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI3_1)
-; LA32-NEXT:    vld $vr2, $a1, %pc_lo12(.LCPI3_1)
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI3_2)
-; LA32-NEXT:    vld $vr3, $a1, %pc_lo12(.LCPI3_2)
-; LA32-NEXT:    vand.v $vr1, $vr0, $vr1
-; LA32-NEXT:    vslt.du $vr4, $vr2, $vr1
-; LA32-NEXT:    vand.v $vr3, $vr0, $vr3
-; LA32-NEXT:    vseqi.d $vr3, $vr3, 0
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI3_3)
-; LA32-NEXT:    vld $vr5, $a1, %pc_lo12(.LCPI3_3)
-; LA32-NEXT:    vaddi.du $vr3, $vr3, 2
-; LA32-NEXT:    vrepli.d $vr6, 1
-; LA32-NEXT:    vrepli.d $vr7, 2
-; LA32-NEXT:    vslt.du $vr5, $vr1, $vr5
-; LA32-NEXT:    vrepli.d $vr8, 4
-; LA32-NEXT:    vbitsel.v $vr5, $vr7, $vr8, $vr5
-; LA32-NEXT:    vseqi.d $vr8, $vr1, 0
-; LA32-NEXT:    vrepli.d $vr9, 8
-; LA32-NEXT:    vbitsel.v $vr5, $vr5, $vr9, $vr8
-; LA32-NEXT:    vseq.d $vr1, $vr1, $vr2
-; LA32-NEXT:    vbitsel.v $vr1, $vr5, $vr6, $vr1
-; LA32-NEXT:    vrepli.b $vr2, -1
-; LA32-NEXT:    vslt.d $vr0, $vr2, $vr0
-; LA32-NEXT:    vrepli.d $vr2, 6
-; LA32-NEXT:    vbitsel.v $vr0, $vr7, $vr2, $vr0
-; LA32-NEXT:    vsll.d $vr0, $vr1, $vr0
-; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr3, $vr4
-; LA32-NEXT:    vst $vr0, $a0, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vfclass_d_int:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vld $vr0, $a1, 0
-; LA64-NEXT:    vbitclri.d $vr1, $vr0, 63
-; LA64-NEXT:    lu52i.d $a1, $zero, 2047
-; LA64-NEXT:    vreplgr2vr.d $vr2, $a1
-; LA64-NEXT:    vslt.du $vr3, $vr2, $vr1
-; LA64-NEXT:    lu12i.w $a1, 1
-; LA64-NEXT:    slli.d $a1, $a1, 39
-; LA64-NEXT:    vreplgr2vr.d $vr4, $a1
-; LA64-NEXT:    vand.v $vr4, $vr0, $vr4
-; LA64-NEXT:    vseqi.d $vr4, $vr4, 0
-; LA64-NEXT:    vaddi.du $vr4, $vr4, 2
-; LA64-NEXT:    vrepli.d $vr5, 1
-; LA64-NEXT:    vrepli.d $vr6, 2
-; LA64-NEXT:    lu52i.d $a1, $zero, 1
-; LA64-NEXT:    vreplgr2vr.d $vr7, $a1
-; LA64-NEXT:    vslt.du $vr7, $vr1, $vr7
-; LA64-NEXT:    vrepli.d $vr8, 4
-; LA64-NEXT:    vbitsel.v $vr7, $vr6, $vr8, $vr7
-; LA64-NEXT:    vseqi.d $vr8, $vr1, 0
-; LA64-NEXT:    vrepli.d $vr9, 8
-; LA64-NEXT:    vbitsel.v $vr7, $vr7, $vr9, $vr8
-; LA64-NEXT:    vseq.d $vr1, $vr1, $vr2
-; LA64-NEXT:    vbitsel.v $vr1, $vr7, $vr5, $vr1
-; LA64-NEXT:    vrepli.b $vr2, -1
-; LA64-NEXT:    vslt.d $vr0, $vr2, $vr0
-; LA64-NEXT:    vrepli.d $vr2, 6
-; LA64-NEXT:    vbitsel.v $vr0, $vr6, $vr2, $vr0
-; LA64-NEXT:    vsll.d $vr0, $vr1, $vr0
-; LA64-NEXT:    vbitsel.v $vr0, $vr0, $vr4, $vr3
-; LA64-NEXT:    vst $vr0, $a0, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: vfclass_d_int:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vfclass.d $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
 entry:
   %bits = load <2 x i64>, ptr %pa
   %mag = and <2 x i64> %bits, splat (i64 9223372036854775807)
@@ -304,36 +132,7 @@ define void @vfclass_s_selects(ptr %dst, ptr %pa) {
 ; CHECK-LABEL: vfclass_s_selects:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vbitclri.w $vr1, $vr0, 31
-; CHECK-NEXT:    vslti.w $vr0, $vr0, 0
-; CHECK-NEXT:    vseqi.w $vr2, $vr1, 0
-; CHECK-NEXT:    vldi $vr3, -3456
-; CHECK-NEXT:    vslt.wu $vr3, $vr1, $vr3
-; CHECK-NEXT:    lu12i.w $a1, 522240
-; CHECK-NEXT:    vreplgr2vr.w $vr4, $a1
-; CHECK-NEXT:    vslt.wu $vr5, $vr1, $vr4
-; CHECK-NEXT:    vseq.w $vr4, $vr1, $vr4
-; CHECK-NEXT:    lu12i.w $a1, 523264
-; CHECK-NEXT:    vreplgr2vr.w $vr6, $a1
-; CHECK-NEXT:    vrepli.w $vr7, 32
-; CHECK-NEXT:    vldi $vr8, -3838
-; CHECK-NEXT:    vbitsel.v $vr7, $vr8, $vr7, $vr0
-; CHECK-NEXT:    vrepli.w $vr8, 16
-; CHECK-NEXT:    vrepli.w $vr9, 256
-; CHECK-NEXT:    vbitsel.v $vr8, $vr9, $vr8, $vr0
-; CHECK-NEXT:    vrepli.w $vr9, 8
-; CHECK-NEXT:    vrepli.w $vr10, 128
-; CHECK-NEXT:    vbitsel.v $vr9, $vr10, $vr9, $vr0
-; CHECK-NEXT:    vrepli.w $vr10, 4
-; CHECK-NEXT:    vrepli.w $vr11, 64
-; CHECK-NEXT:    vbitsel.v $vr0, $vr11, $vr10, $vr0
-; CHECK-NEXT:    vsle.wu $vr1, $vr6, $vr1
-; CHECK-NEXT:    vrepli.w $vr6, 1
-; CHECK-NEXT:    vsub.w $vr1, $vr6, $vr1
-; CHECK-NEXT:    vbitsel.v $vr0, $vr1, $vr0, $vr4
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr9, $vr5
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr8, $vr3
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr7, $vr2
+; CHECK-NEXT:    vfclass.s $vr0, $vr0
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -361,84 +160,12 @@ entry:
 ;; Only selects, in another order
 
 define void @vfclass_d_selects(ptr %dst, ptr %pa) {
-; LA32-LABEL: vfclass_d_selects:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vld $vr0, $a1, 0
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI5_0)
-; LA32-NEXT:    vld $vr1, $a1, %pc_lo12(.LCPI5_0)
-; LA32-NEXT:    vand.v $vr1, $vr0, $vr1
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI5_1)
-; LA32-NEXT:    vld $vr2, $a1, %pc_lo12(.LCPI5_1)
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI5_2)
-; LA32-NEXT:    vld $vr3, $a1, %pc_lo12(.LCPI5_2)
-; LA32-NEXT:    vslti.d $vr0, $vr0, 0
-; LA32-NEXT:    vseqi.d $vr4, $vr1, 0
-; LA32-NEXT:    vslt.du $vr2, $vr1, $vr2
-; LA32-NEXT:    vslt.du $vr5, $vr1, $vr3
-; LA32-NEXT:    vseq.d $vr3, $vr1, $vr3
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI5_4)
-; LA32-NEXT:    vld $vr6, $a1, %pc_lo12(.LCPI5_4)
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI5_3)
-; LA32-NEXT:    vld $vr7, $a1, %pc_lo12(.LCPI5_3)
-; LA32-NEXT:    vrepli.d $vr8, 32
-; LA32-NEXT:    vbitsel.v $vr6, $vr6, $vr8, $vr0
-; LA32-NEXT:    vrepli.d $vr8, 16
-; LA32-NEXT:    vrepli.d $vr9, 256
-; LA32-NEXT:    vbitsel.v $vr8, $vr9, $vr8, $vr0
-; LA32-NEXT:    vrepli.d $vr9, 8
-; LA32-NEXT:    vrepli.d $vr10, 128
-; LA32-NEXT:    vbitsel.v $vr9, $vr10, $vr9, $vr0
-; LA32-NEXT:    vrepli.d $vr10, 4
-; LA32-NEXT:    vrepli.d $vr11, 64
-; LA32-NEXT:    vbitsel.v $vr0, $vr11, $vr10, $vr0
-; LA32-NEXT:    vsle.du $vr1, $vr7, $vr1
-; LA32-NEXT:    vrepli.d $vr7, 1
-; LA32-NEXT:    vsub.d $vr1, $vr7, $vr1
-; LA32-NEXT:    vbitsel.v $vr0, $vr1, $vr0, $vr3
-; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr9, $vr5
-; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr8, $vr2
-; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr6, $vr4
-; LA32-NEXT:    vst $vr0, $a0, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vfclass_d_selects:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vld $vr0, $a1, 0
-; LA64-NEXT:    vbitclri.d $vr1, $vr0, 63
-; LA64-NEXT:    vslti.d $vr0, $vr0, 0
-; LA64-NEXT:    vseqi.d $vr2, $vr1, 0
-; LA64-NEXT:    lu52i.d $a1, $zero, 1
-; LA64-NEXT:    vreplgr2vr.d $vr3, $a1
-; LA64-NEXT:    vslt.du $vr3, $vr1, $vr3
-; LA64-NEXT:    lu52i.d $a1, $zero, 2047
-; LA64-NEXT:    vreplgr2vr.d $vr4, $a1
-; LA64-NEXT:    vslt.du $vr5, $vr1, $vr4
-; LA64-NEXT:    vseq.d $vr4, $vr1, $vr4
-; LA64-NEXT:    lu12i.w $a1, 4095
-; LA64-NEXT:    slli.d $a1, $a1, 39
-; LA64-NEXT:    vreplgr2vr.d $vr6, $a1
-; LA64-NEXT:    ori $a1, $zero, 512
-; LA64-NEXT:    vreplgr2vr.d $vr7, $a1
-; LA64-NEXT:    vrepli.d $vr8, 32
-; LA64-NEXT:    vbitsel.v $vr7, $vr7, $vr8, $vr0
-; LA64-NEXT:    vrepli.d $vr8, 16
-; LA64-NEXT:    vrepli.d $vr9, 256
-; LA64-NEXT:    vbitsel.v $vr8, $vr9, $vr8, $vr0
-; LA64-NEXT:    vrepli.d $vr9, 8
-; LA64-NEXT:    vrepli.d $vr10, 128
-; LA64-NEXT:    vbitsel.v $vr9, $vr10, $vr9, $vr0
-; LA64-NEXT:    vrepli.d $vr10, 4
-; LA64-NEXT:    vrepli.d $vr11, 64
-; LA64-NEXT:    vbitsel.v $vr0, $vr11, $vr10, $vr0
-; LA64-NEXT:    vsle.du $vr1, $vr6, $vr1
-; LA64-NEXT:    vrepli.d $vr6, 1
-; LA64-NEXT:    vsub.d $vr1, $vr6, $vr1
-; LA64-NEXT:    vbitsel.v $vr0, $vr1, $vr0, $vr4
-; LA64-NEXT:    vbitsel.v $vr0, $vr0, $vr9, $vr5
-; LA64-NEXT:    vbitsel.v $vr0, $vr0, $vr8, $vr3
-; LA64-NEXT:    vbitsel.v $vr0, $vr0, $vr7, $vr2
-; LA64-NEXT:    vst $vr0, $a0, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: vfclass_d_selects:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vfclass.d $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
 entry:
   %bits = load <2 x i64>, ptr %pa
   %mag = and <2 x i64> %bits, splat (i64 9223372036854775807)
@@ -467,35 +194,7 @@ define void @vfclass_s_fields(ptr %dst, ptr %pa) {
 ; CHECK-LABEL: vfclass_s_fields:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    lu12i.w $a1, 522240
-; CHECK-NEXT:    vreplgr2vr.w $vr1, $a1
-; CHECK-NEXT:    vand.v $vr2, $vr0, $vr1
-; CHECK-NEXT:    vldi $vr3, -2177
-; CHECK-NEXT:    vand.v $vr3, $vr0, $vr3
-; CHECK-NEXT:    vldi $vr4, -3520
-; CHECK-NEXT:    vand.v $vr4, $vr0, $vr4
-; CHECK-NEXT:    vslti.w $vr0, $vr0, 0
-; CHECK-NEXT:    vseqi.w $vr5, $vr2, 0
-; CHECK-NEXT:    vseq.w $vr1, $vr2, $vr1
-; CHECK-NEXT:    vseqi.w $vr2, $vr3, 0
-; CHECK-NEXT:    vrepli.w $vr3, 32
-; CHECK-NEXT:    vldi $vr6, -3838
-; CHECK-NEXT:    vbitsel.v $vr3, $vr6, $vr3, $vr0
-; CHECK-NEXT:    vrepli.w $vr6, 16
-; CHECK-NEXT:    vrepli.w $vr7, 256
-; CHECK-NEXT:    vbitsel.v $vr6, $vr7, $vr6, $vr0
-; CHECK-NEXT:    vrepli.w $vr7, 8
-; CHECK-NEXT:    vrepli.w $vr8, 128
-; CHECK-NEXT:    vbitsel.v $vr7, $vr8, $vr7, $vr0
-; CHECK-NEXT:    vrepli.w $vr8, 4
-; CHECK-NEXT:    vrepli.w $vr9, 64
-; CHECK-NEXT:    vbitsel.v $vr0, $vr9, $vr8, $vr0
-; CHECK-NEXT:    vseqi.w $vr4, $vr4, 0
-; CHECK-NEXT:    vaddi.wu $vr4, $vr4, 2
-; CHECK-NEXT:    vbitsel.v $vr3, $vr6, $vr3, $vr2
-; CHECK-NEXT:    vbitsel.v $vr0, $vr4, $vr0, $vr2
-; CHECK-NEXT:    vbitsel.v $vr0, $vr7, $vr0, $vr1
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr3, $vr5
+; CHECK-NEXT:    vfclass.s $vr0, $vr0
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -524,83 +223,12 @@ entry:
 ;; Compare the exponent and the mantissa
 
 define void @vfclass_d_fields(ptr %dst, ptr %pa) {
-; LA32-LABEL: vfclass_d_fields:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vld $vr0, $a1, 0
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI7_0)
-; LA32-NEXT:    vld $vr1, $a1, %pc_lo12(.LCPI7_0)
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI7_1)
-; LA32-NEXT:    vld $vr2, $a1, %pc_lo12(.LCPI7_1)
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI7_2)
-; LA32-NEXT:    vld $vr3, $a1, %pc_lo12(.LCPI7_2)
-; LA32-NEXT:    vand.v $vr4, $vr0, $vr1
-; LA32-NEXT:    vand.v $vr2, $vr0, $vr2
-; LA32-NEXT:    vand.v $vr3, $vr0, $vr3
-; LA32-NEXT:    vslti.d $vr0, $vr0, 0
-; LA32-NEXT:    vseqi.d $vr5, $vr4, 0
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI7_3)
-; LA32-NEXT:    vld $vr6, $a1, %pc_lo12(.LCPI7_3)
-; LA32-NEXT:    vseq.d $vr1, $vr4, $vr1
-; LA32-NEXT:    vseqi.d $vr2, $vr2, 0
-; LA32-NEXT:    vrepli.d $vr4, 32
-; LA32-NEXT:    vbitsel.v $vr4, $vr6, $vr4, $vr0
-; LA32-NEXT:    vrepli.d $vr6, 16
-; LA32-NEXT:    vrepli.d $vr7, 256
-; LA32-NEXT:    vbitsel.v $vr6, $vr7, $vr6, $vr0
-; LA32-NEXT:    vrepli.d $vr7, 8
-; LA32-NEXT:    vrepli.d $vr8, 128
-; LA32-NEXT:    vbitsel.v $vr7, $vr8, $vr7, $vr0
-; LA32-NEXT:    vrepli.d $vr8, 4
-; LA32-NEXT:    vrepli.d $vr9, 64
-; LA32-NEXT:    vbitsel.v $vr0, $vr9, $vr8, $vr0
-; LA32-NEXT:    vseqi.d $vr3, $vr3, 0
-; LA32-NEXT:    vaddi.du $vr3, $vr3, 2
-; LA32-NEXT:    vbitsel.v $vr4, $vr6, $vr4, $vr2
-; LA32-NEXT:    vbitsel.v $vr0, $vr3, $vr0, $vr2
-; LA32-NEXT:    vbitsel.v $vr0, $vr7, $vr0, $vr1
-; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr4, $vr5
-; LA32-NEXT:    vst $vr0, $a0, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vfclass_d_fields:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vld $vr0, $a1, 0
-; LA64-NEXT:    lu52i.d $a1, $zero, 2047
-; LA64-NEXT:    vreplgr2vr.d $vr1, $a1
-; LA64-NEXT:    vand.v $vr2, $vr0, $vr1
-; LA64-NEXT:    addi.w $a1, $zero, -1
-; LA64-NEXT:    lu52i.d $a1, $a1, 0
-; LA64-NEXT:    vreplgr2vr.d $vr3, $a1
-; LA64-NEXT:    vand.v $vr3, $vr0, $vr3
-; LA64-NEXT:    lu12i.w $a1, 1
-; LA64-NEXT:    slli.d $a1, $a1, 39
-; LA64-NEXT:    vreplgr2vr.d $vr4, $a1
-; LA64-NEXT:    vand.v $vr4, $vr0, $vr4
-; LA64-NEXT:    vslti.d $vr0, $vr0, 0
-; LA64-NEXT:    vseqi.d $vr5, $vr2, 0
-; LA64-NEXT:    vseq.d $vr1, $vr2, $vr1
-; LA64-NEXT:    vseqi.d $vr2, $vr3, 0
-; LA64-NEXT:    ori $a1, $zero, 512
-; LA64-NEXT:    vreplgr2vr.d $vr3, $a1
-; LA64-NEXT:    vrepli.d $vr6, 32
-; LA64-NEXT:    vbitsel.v $vr3, $vr3, $vr6, $vr0
-; LA64-NEXT:    vrepli.d $vr6, 16
-; LA64-NEXT:    vrepli.d $vr7, 256
-; LA64-NEXT:    vbitsel.v $vr6, $vr7, $vr6, $vr0
-; LA64-NEXT:    vrepli.d $vr7, 8
-; LA64-NEXT:    vrepli.d $vr8, 128
-; LA64-NEXT:    vbitsel.v $vr7, $vr8, $vr7, $vr0
-; LA64-NEXT:    vrepli.d $vr8, 4
-; LA64-NEXT:    vrepli.d $vr9, 64
-; LA64-NEXT:    vbitsel.v $vr0, $vr9, $vr8, $vr0
-; LA64-NEXT:    vseqi.d $vr4, $vr4, 0
-; LA64-NEXT:    vaddi.du $vr4, $vr4, 2
-; LA64-NEXT:    vbitsel.v $vr3, $vr6, $vr3, $vr2
-; LA64-NEXT:    vbitsel.v $vr0, $vr4, $vr0, $vr2
-; LA64-NEXT:    vbitsel.v $vr0, $vr7, $vr0, $vr1
-; LA64-NEXT:    vbitsel.v $vr0, $vr0, $vr3, $vr5
-; LA64-NEXT:    vst $vr0, $a0, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: vfclass_d_fields:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vfclass.d $vr0, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
 entry:
   %bits = load <2 x i64>, ptr %pa
   %exp = and <2 x i64> %bits, splat (i64 9218868437227405312)
@@ -630,30 +258,7 @@ define void @vfclass_s_shifts(ptr %dst, ptr %pa) {
 ; CHECK-LABEL: vfclass_s_shifts:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vbitclri.w $vr1, $vr0, 31
-; CHECK-NEXT:    lu12i.w $a1, 522240
-; CHECK-NEXT:    vreplgr2vr.w $vr2, $a1
-; CHECK-NEXT:    vslt.wu $vr3, $vr2, $vr1
-; CHECK-NEXT:    vsrli.w $vr4, $vr0, 22
-; CHECK-NEXT:    vrepli.w $vr5, 1
-; CHECK-NEXT:    vand.v $vr4, $vr4, $vr5
-; CHECK-NEXT:    vaddi.wu $vr4, $vr4, 1
-; CHECK-NEXT:    vldi $vr6, -3456
-; CHECK-NEXT:    vslt.wu $vr6, $vr1, $vr6
-; CHECK-NEXT:    vrepli.w $vr7, 4
-; CHECK-NEXT:    vrepli.w $vr8, 2
-; CHECK-NEXT:    vbitsel.v $vr6, $vr8, $vr7, $vr6
-; CHECK-NEXT:    vseqi.w $vr8, $vr1, 0
-; CHECK-NEXT:    vrepli.w $vr9, 8
-; CHECK-NEXT:    vbitsel.v $vr6, $vr6, $vr9, $vr8
-; CHECK-NEXT:    vseq.w $vr1, $vr1, $vr2
-; CHECK-NEXT:    vbitsel.v $vr1, $vr6, $vr5, $vr1
-; CHECK-NEXT:    vsrli.w $vr0, $vr0, 29
-; CHECK-NEXT:    vand.v $vr0, $vr0, $vr7
-; CHECK-NEXT:    vrepli.w $vr2, 6
-; CHECK-NEXT:    vxor.v $vr0, $vr0, $vr2
-; CHECK-NEXT:    vsll.w $vr0, $vr1, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr4, $vr3
+; CHECK-NEXT:    vfclass.s $vr0, $vr0
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -684,31 +289,7 @@ define void @vfclass_v2f32(ptr %dst, ptr %pa) {
 ; LA32-LABEL: vfclass_v2f32:
 ; LA32:       # %bb.0: # %entry
 ; LA32-NEXT:    fld.d $fa0, $a1, 0
-; LA32-NEXT:    vbitclri.w $vr1, $vr0, 31
-; LA32-NEXT:    lu12i.w $a1, 522240
-; LA32-NEXT:    vreplgr2vr.w $vr2, $a1
-; LA32-NEXT:    vslt.wu $vr3, $vr2, $vr1
-; LA32-NEXT:    vldi $vr4, -3520
-; LA32-NEXT:    vand.v $vr4, $vr0, $vr4
-; LA32-NEXT:    vseqi.w $vr4, $vr4, 0
-; LA32-NEXT:    vaddi.wu $vr4, $vr4, 2
-; LA32-NEXT:    vrepli.w $vr5, 1
-; LA32-NEXT:    vrepli.w $vr6, 2
-; LA32-NEXT:    vldi $vr7, -3456
-; LA32-NEXT:    vslt.wu $vr7, $vr1, $vr7
-; LA32-NEXT:    vrepli.w $vr8, 4
-; LA32-NEXT:    vbitsel.v $vr7, $vr6, $vr8, $vr7
-; LA32-NEXT:    vseqi.w $vr8, $vr1, 0
-; LA32-NEXT:    vrepli.w $vr9, 8
-; LA32-NEXT:    vbitsel.v $vr7, $vr7, $vr9, $vr8
-; LA32-NEXT:    vseq.w $vr1, $vr1, $vr2
-; LA32-NEXT:    vbitsel.v $vr1, $vr7, $vr5, $vr1
-; LA32-NEXT:    vrepli.b $vr2, -1
-; LA32-NEXT:    vslt.w $vr0, $vr2, $vr0
-; LA32-NEXT:    vrepli.w $vr2, 6
-; LA32-NEXT:    vbitsel.v $vr0, $vr6, $vr2, $vr0
-; LA32-NEXT:    vsll.w $vr0, $vr1, $vr0
-; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr4, $vr3
+; LA32-NEXT:    vfclass.s $vr0, $vr0
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
 ; LA32-NEXT:    ret
@@ -716,31 +297,7 @@ define void @vfclass_v2f32(ptr %dst, ptr %pa) {
 ; LA64-LABEL: vfclass_v2f32:
 ; LA64:       # %bb.0: # %entry
 ; LA64-NEXT:    fld.d $fa0, $a1, 0
-; LA64-NEXT:    vbitclri.w $vr1, $vr0, 31
-; LA64-NEXT:    lu12i.w $a1, 522240
-; LA64-NEXT:    vreplgr2vr.w $vr2, $a1
-; LA64-NEXT:    vslt.wu $vr3, $vr2, $vr1
-; LA64-NEXT:    vldi $vr4, -3520
-; LA64-NEXT:    vand.v $vr4, $vr0, $vr4
-; LA64-NEXT:    vseqi.w $vr4, $vr4, 0
-; LA64-NEXT:    vaddi.wu $vr4, $vr4, 2
-; LA64-NEXT:    vrepli.w $vr5, 1
-; LA64-NEXT:    vrepli.w $vr6, 2
-; LA64-NEXT:    vldi $vr7, -3456
-; LA64-NEXT:    vslt.wu $vr7, $vr1, $vr7
-; LA64-NEXT:    vrepli.w $vr8, 4
-; LA64-NEXT:    vbitsel.v $vr7, $vr6, $vr8, $vr7
-; LA64-NEXT:    vseqi.w $vr8, $vr1, 0
-; LA64-NEXT:    vrepli.w $vr9, 8
-; LA64-NEXT:    vbitsel.v $vr7, $vr7, $vr9, $vr8
-; LA64-NEXT:    vseq.w $vr1, $vr1, $vr2
-; LA64-NEXT:    vbitsel.v $vr1, $vr7, $vr5, $vr1
-; LA64-NEXT:    vrepli.b $vr2, -1
-; LA64-NEXT:    vslt.w $vr0, $vr2, $vr0
-; LA64-NEXT:    vrepli.w $vr2, 6
-; LA64-NEXT:    vbitsel.v $vr0, $vr6, $vr2, $vr0
-; LA64-NEXT:    vsll.w $vr0, $vr1, $vr0
-; LA64-NEXT:    vbitsel.v $vr0, $vr0, $vr4, $vr3
+; LA64-NEXT:    vfclass.s $vr0, $vr0
 ; LA64-NEXT:    vstelm.d $vr0, $a0, 0, 0
 ; LA64-NEXT:    ret
 entry:
@@ -773,46 +330,8 @@ define void @vfclass_v8f32(ptr %dst, ptr %pa) {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a1, 16
 ; CHECK-NEXT:    vld $vr1, $a1, 0
-; CHECK-NEXT:    vbitclri.w $vr2, $vr0, 31
-; CHECK-NEXT:    vbitclri.w $vr3, $vr1, 31
-; CHECK-NEXT:    lu12i.w $a1, 522240
-; CHECK-NEXT:    vreplgr2vr.w $vr4, $a1
-; CHECK-NEXT:    vslt.wu $vr5, $vr4, $vr3
-; CHECK-NEXT:    vslt.wu $vr6, $vr4, $vr2
-; CHECK-NEXT:    vldi $vr7, -3520
-; CHECK-NEXT:    vand.v $vr8, $vr0, $vr7
-; CHECK-NEXT:    vand.v $vr7, $vr1, $vr7
-; CHECK-NEXT:    vseqi.w $vr7, $vr7, 0
-; CHECK-NEXT:    vaddi.wu $vr7, $vr7, 2
-; CHECK-NEXT:    vseqi.w $vr8, $vr8, 0
-; CHECK-NEXT:    vaddi.wu $vr8, $vr8, 2
-; CHECK-NEXT:    vrepli.w $vr9, 1
-; CHECK-NEXT:    vrepli.w $vr10, 2
-; CHECK-NEXT:    vldi $vr11, -3456
-; CHECK-NEXT:    vslt.wu $vr12, $vr3, $vr11
-; CHECK-NEXT:    vslt.wu $vr11, $vr2, $vr11
-; CHECK-NEXT:    vrepli.w $vr13, 4
-; CHECK-NEXT:    vbitsel.v $vr11, $vr10, $vr13, $vr11
-; CHECK-NEXT:    vbitsel.v $vr12, $vr10, $vr13, $vr12
-; CHECK-NEXT:    vseqi.w $vr13, $vr2, 0
-; CHECK-NEXT:    vseqi.w $vr14, $vr3, 0
-; CHECK-NEXT:    vrepli.w $vr15, 8
-; CHECK-NEXT:    vbitsel.v $vr12, $vr12, $vr15, $vr14
-; CHECK-NEXT:    vbitsel.v $vr11, $vr11, $vr15, $vr13
-; CHECK-NEXT:    vseq.w $vr3, $vr3, $vr4
-; CHECK-NEXT:    vseq.w $vr2, $vr2, $vr4
-; CHECK-NEXT:    vbitsel.v $vr2, $vr11, $vr9, $vr2
-; CHECK-NEXT:    vbitsel.v $vr3, $vr12, $vr9, $vr3
-; CHECK-NEXT:    vrepli.b $vr4, -1
-; CHECK-NEXT:    vslt.w $vr1, $vr4, $vr1
-; CHECK-NEXT:    vslt.w $vr0, $vr4, $vr0
-; CHECK-NEXT:    vrepli.w $vr4, 6
-; CHECK-NEXT:    vbitsel.v $vr0, $vr10, $vr4, $vr0
-; CHECK-NEXT:    vbitsel.v $vr1, $vr10, $vr4, $vr1
-; CHECK-NEXT:    vsll.w $vr1, $vr3, $vr1
-; CHECK-NEXT:    vsll.w $vr0, $vr2, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr8, $vr6
-; CHECK-NEXT:    vbitsel.v $vr1, $vr1, $vr7, $vr5
+; CHECK-NEXT:    vfclass.s $vr0, $vr0
+; CHECK-NEXT:    vfclass.s $vr1, $vr1
 ; CHECK-NEXT:    vst $vr1, $a0, 0
 ; CHECK-NEXT:    vst $vr0, $a0, 16
 ; CHECK-NEXT:    ret
@@ -842,108 +361,15 @@ entry:
 ;; Split
 
 define void @vfclass_v4f64(ptr %dst, ptr %pa) {
-; LA32-LABEL: vfclass_v4f64:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    pcalau12i $a2, %pc_hi20(.LCPI11_0)
-; LA32-NEXT:    vld $vr0, $a2, %pc_lo12(.LCPI11_0)
-; LA32-NEXT:    vld $vr1, $a1, 16
-; LA32-NEXT:    vld $vr2, $a1, 0
-; LA32-NEXT:    vand.v $vr3, $vr1, $vr0
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI11_1)
-; LA32-NEXT:    vld $vr4, $a1, %pc_lo12(.LCPI11_1)
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI11_2)
-; LA32-NEXT:    vld $vr5, $a1, %pc_lo12(.LCPI11_2)
-; LA32-NEXT:    vand.v $vr0, $vr2, $vr0
-; LA32-NEXT:    vslt.du $vr6, $vr4, $vr0
-; LA32-NEXT:    vslt.du $vr7, $vr4, $vr3
-; LA32-NEXT:    vand.v $vr8, $vr1, $vr5
-; LA32-NEXT:    vand.v $vr5, $vr2, $vr5
-; LA32-NEXT:    vseqi.d $vr5, $vr5, 0
-; LA32-NEXT:    vaddi.du $vr5, $vr5, 2
-; LA32-NEXT:    vseqi.d $vr8, $vr8, 0
-; LA32-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI11_3)
-; LA32-NEXT:    vld $vr9, $a1, %pc_lo12(.LCPI11_3)
-; LA32-NEXT:    vaddi.du $vr8, $vr8, 2
-; LA32-NEXT:    vrepli.d $vr10, 1
-; LA32-NEXT:    vrepli.d $vr11, 2
-; LA32-NEXT:    vslt.du $vr12, $vr0, $vr9
-; LA32-NEXT:    vslt.du $vr9, $vr3, $vr9
-; LA32-NEXT:    vrepli.d $vr13, 4
-; LA32-NEXT:    vbitsel.v $vr9, $vr11, $vr13, $vr9
-; LA32-NEXT:    vbitsel.v $vr12, $vr11, $vr13, $vr12
-; LA32-NEXT:    vseqi.d $vr13, $vr3, 0
-; LA32-NEXT:    vseqi.d $vr14, $vr0, 0
-; LA32-NEXT:    vrepli.d $vr15, 8
-; LA32-NEXT:    vbitsel.v $vr12, $vr12, $vr15, $vr14
-; LA32-NEXT:    vbitsel.v $vr9, $vr9, $vr15, $vr13
-; LA32-NEXT:    vseq.d $vr0, $vr0, $vr4
-; LA32-NEXT:    vseq.d $vr3, $vr3, $vr4
-; LA32-NEXT:    vbitsel.v $vr3, $vr9, $vr10, $vr3
-; LA32-NEXT:    vbitsel.v $vr0, $vr12, $vr10, $vr0
-; LA32-NEXT:    vrepli.b $vr4, -1
-; LA32-NEXT:    vslt.d $vr2, $vr4, $vr2
-; LA32-NEXT:    vslt.d $vr1, $vr4, $vr1
-; LA32-NEXT:    vrepli.d $vr4, 6
-; LA32-NEXT:    vbitsel.v $vr1, $vr11, $vr4, $vr1
-; LA32-NEXT:    vbitsel.v $vr2, $vr11, $vr4, $vr2
-; LA32-NEXT:    vsll.d $vr0, $vr0, $vr2
-; LA32-NEXT:    vsll.d $vr1, $vr3, $vr1
-; LA32-NEXT:    vbitsel.v $vr1, $vr1, $vr8, $vr7
-; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr5, $vr6
-; LA32-NEXT:    vst $vr0, $a0, 0
-; LA32-NEXT:    vst $vr1, $a0, 16
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vfclass_v4f64:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vld $vr0, $a1, 16
-; LA64-NEXT:    vld $vr1, $a1, 0
-; LA64-NEXT:    vbitclri.d $vr2, $vr0, 63
-; LA64-NEXT:    vbitclri.d $vr3, $vr1, 63
-; LA64-NEXT:    lu52i.d $a1, $zero, 2047
-; LA64-NEXT:    vreplgr2vr.d $vr4, $a1
-; LA64-NEXT:    vslt.du $vr5, $vr4, $vr3
-; LA64-NEXT:    vslt.du $vr6, $vr4, $vr2
-; LA64-NEXT:    lu12i.w $a1, 1
-; LA64-NEXT:    slli.d $a1, $a1, 39
-; LA64-NEXT:    vreplgr2vr.d $vr7, $a1
-; LA64-NEXT:    vand.v $vr8, $vr0, $vr7
-; LA64-NEXT:    vand.v $vr7, $vr1, $vr7
-; LA64-NEXT:    vseqi.d $vr7, $vr7, 0
-; LA64-NEXT:    vaddi.du $vr7, $vr7, 2
-; LA64-NEXT:    vseqi.d $vr8, $vr8, 0
-; LA64-NEXT:    vaddi.du $vr8, $vr8, 2
-; LA64-NEXT:    vrepli.d $vr9, 1
-; LA64-NEXT:    vrepli.d $vr10, 2
-; LA64-NEXT:    lu52i.d $a1, $zero, 1
-; LA64-NEXT:    vreplgr2vr.d $vr11, $a1
-; LA64-NEXT:    vslt.du $vr12, $vr3, $vr11
-; LA64-NEXT:    vslt.du $vr11, $vr2, $vr11
-; LA64-NEXT:    vrepli.d $vr13, 4
-; LA64-NEXT:    vbitsel.v $vr11, $vr10, $vr13, $vr11
-; LA64-NEXT:    vbitsel.v $vr12, $vr10, $vr13, $vr12
-; LA64-NEXT:    vseqi.d $vr13, $vr2, 0
-; LA64-NEXT:    vseqi.d $vr14, $vr3, 0
-; LA64-NEXT:    vrepli.d $vr15, 8
-; LA64-NEXT:    vbitsel.v $vr12, $vr12, $vr15, $vr14
-; LA64-NEXT:    vbitsel.v $vr11, $vr11, $vr15, $vr13
-; LA64-NEXT:    vseq.d $vr3, $vr3, $vr4
-; LA64-NEXT:    vseq.d $vr2, $vr2, $vr4
-; LA64-NEXT:    vbitsel.v $vr2, $vr11, $vr9, $vr2
-; LA64-NEXT:    vbitsel.v $vr3, $vr12, $vr9, $vr3
-; LA64-NEXT:    vrepli.b $vr4, -1
-; LA64-NEXT:    vslt.d $vr1, $vr4, $vr1
-; LA64-NEXT:    vslt.d $vr0, $vr4, $vr0
-; LA64-NEXT:    vrepli.d $vr4, 6
-; LA64-NEXT:    vbitsel.v $vr0, $vr10, $vr4, $vr0
-; LA64-NEXT:    vbitsel.v $vr1, $vr10, $vr4, $vr1
-; LA64-NEXT:    vsll.d $vr1, $vr3, $vr1
-; LA64-NEXT:    vsll.d $vr0, $vr2, $vr0
-; LA64-NEXT:    vbitsel.v $vr0, $vr0, $vr8, $vr6
-; LA64-NEXT:    vbitsel.v $vr1, $vr1, $vr7, $vr5
-; LA64-NEXT:    vst $vr1, $a0, 0
-; LA64-NEXT:    vst $vr0, $a0, 16
-; LA64-NEXT:    ret
+; CHECK-LABEL: vfclass_v4f64:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 16
+; CHECK-NEXT:    vld $vr1, $a1, 0
+; CHECK-NEXT:    vfclass.d $vr0, $vr0
+; CHECK-NEXT:    vfclass.d $vr1, $vr1
+; CHECK-NEXT:    vst $vr1, $a0, 0
+; CHECK-NEXT:    vst $vr0, $a0, 16
+; CHECK-NEXT:    ret
 entry:
   %a = load <4 x double>, ptr %pa
   %bits = bitcast <4 x double> %a to <4 x i64>

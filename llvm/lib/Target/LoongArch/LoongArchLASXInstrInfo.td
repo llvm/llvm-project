@@ -2457,6 +2457,12 @@ defm : PatXrF<fsqrt, "XVFSQRT">;
 // XVFLOGB_{S/D}
 defm : PatXrF<loongarch_vflogb, "XVFLOGB">;
 
+// XVFCLASS_{S/D}
+def : Pat<(v8i32 (loongarch_vfclass (v8f32 LASX256:$xj))),
+          (XVFCLASS_S LASX256:$xj)>;
+def : Pat<(v4i64 (loongarch_vfclass (v4f64 LASX256:$xj))),
+          (XVFCLASS_D LASX256:$xj)>;
+
 // XVRECIP_{S/D}
 def : Pat<(fdiv vsplatf32_fpimm_eq_1, v8f32:$xj),
           (XVFRECIP_S v8f32:$xj)>;
