@@ -3907,7 +3907,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
            "LLVM's __builtin_bswapg only supports integer variants that has a "
            "multiple of 16 bits as well as a single byte");
     return RValue::get(
-        emitBuiltinWithOneOverloadedType<1>(*this, E, Intrinsic::bswap));
+        Builder.CreateUnaryIntrinsic(Intrinsic::bswap, ArgValue));
   }
   case Builtin::BI__builtin_bswap16:
   case Builtin::BI__builtin_bswap32:
@@ -3926,7 +3926,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     if (IntTy->getBitWidth() == 1)
       return RValue::get(ArgValue);
     return RValue::get(
-        emitBuiltinWithOneOverloadedType<1>(*this, E, Intrinsic::bitreverse));
+        Builder.CreateUnaryIntrinsic(Intrinsic::bitreverse, ArgValue));
   }
   case Builtin::BI__builtin_bitreverse8:
   case Builtin::BI__builtin_bitreverse16:

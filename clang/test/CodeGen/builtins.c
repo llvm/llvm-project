@@ -1047,3 +1047,15 @@ void test_builtin_bitreverseg(unsigned char uc, unsigned short us, unsigned int 
   bi128 = __builtin_bitreverseg(bi128);
   // CHECK: call i128 @llvm.bitreverse.i128
 }
+
+// CHECK-LABEL: define{{.*}} void @test_builtin_evaluate_arg_once
+void test_builtin_evaluate_arg_once(void) {
+  int x = __builtin_bswapg(random());
+  // CHECK: call {{.*}}@random
+  // CHECK-NOT: call {{.*}}@random
+  // CHECK: call i32 @llvm.bswap.i32
+  x = __builtin_bitreverseg(random());
+  // CHECK: call {{.*}}@random
+  // CHECK-NOT: call {{.*}}@random
+  // CHECK: call i32 @llvm.bitreverse.i32
+}
