@@ -1355,30 +1355,27 @@ public:
       mlir::Value lhs = boInfo.lhs;
       mlir::Value rhs = boInfo.rhs;
 
-      if (lhsTy->isVectorType()) {
-        if (!e->getType()->isVectorType()) {
-          // If AltiVec, the comparison results in a numeric type, so we use
-          // intrinsics comparing vectors and giving 0 or 1 as a result
-          cgf.cgm.errorNYI(loc, "AltiVec comparison");
-        } else {
-          // Other kinds of vectors. Element-wise comparison returning
-          // a vector.
-          auto resultTy =
-              mlir::cast<cir::VectorType>(cgf.convertType(boInfo.fullType));
-          if (cir::isFPOrVectorOfFPType(lhs.getType())) {
-            std::pair<bool, cir::FCmpOpKind> fpInfo =
-                clangCmpToCIRFCmp(e->getOpcode());
-            CIRGenFunction::CIRGenFPOptionsRAII FPOptsRAII(cgf, e);
-            result = builder.createVecFCompare(cgf.getLoc(boInfo.loc), resultTy,
-                                               fpInfo.second, lhs, rhs,
-                                               fpInfo.first);
-          } else {
-            result = builder.createVecCompare(cgf.getLoc(boInfo.loc), resultTy,
-                                              kind, lhs, rhs);
-          }
-        }
-      } else if (boInfo.isFixedPointOp()) {
+      // If AltiVec, the comparison results in a numeric type, so we use
+      // intrinsics comparing vectors and giving 0 or 1 as a result
+      if (lhsTy->isVectorType() && !e->getType()->isVectorType()) {
+        cgf.cgm.errorNYI(loc, "AltiVec comparison");
+        return {};
+      }
+
+      if (boInfo.isFixedPointOp()) {
         result = emitFixedPointBinOp(boInfo);
+      } else if (mlir::isa<cir::VectorType, cir::MatrixType>(lhs.getType())) {
+        mlir::Location loc = cgf.getLoc(boInfo.loc);
+        auto resultTy = cgf.convertType(boInfo.fullType);
+        if (cir::isFPOrVectorOrMatrixOfFPType(lhs.getType())) {
+          CIRGenFunction::CIRGenFPOptionsRAII fpOptsRAII(cgf, e);
+          std::pair<bool, cir::FCmpOpKind> fpInfo =
+              clangCmpToCIRFCmp(e->getOpcode());
+          result = builder.createVecFCompare(loc, resultTy, fpInfo.second, lhs,
+                                             rhs, fpInfo.first);
+        } else {
+          result = builder.createVecCompare(loc, resultTy, kind, lhs, rhs);
+        }
       } else {
         // integers and pointers
         if (cgf.cgm.getCodeGenOpts().StrictVTablePointers &&
@@ -1386,8 +1383,12 @@ public:
             mlir::isa<cir::PointerType>(rhs.getType())) {
           cgf.cgm.errorNYI(loc, "strict vtable pointer comparisons");
         }
+
         result = builder.createCompare(loc, kind, lhs, rhs);
       }
+
+      if (lhsTy->isMatrixType())
+        return result;
     } else {
       assert((e->getOpcode() == BO_EQ || e->getOpcode() == BO_NE) &&
              "Complex Comparison: can only be an equality comparison");

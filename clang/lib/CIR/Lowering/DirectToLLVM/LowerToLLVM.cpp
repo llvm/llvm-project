@@ -6978,7 +6978,7 @@ mlir::LogicalResult CIRToLLVMVecCreateOpLowering::matchAndRewrite(
 mlir::LogicalResult CIRToLLVMVecCmpOpLowering::matchAndRewrite(
     cir::VecCmpOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
-  mlir::Type elementType = op.getLhs().getType().getElementType();
+  mlir::Type elementType = elementTypeIfVectorOrMatrix(op.getLhs().getType());
   mlir::Value bitResult;
   if (auto intType = mlir::dyn_cast<cir::IntType>(elementType)) {
     bitResult = mlir::LLVM::ICmpOp::create(
@@ -6997,9 +6997,9 @@ mlir::LogicalResult CIRToLLVMVecCmpOpLowering::matchAndRewrite(
   // LLVM IR vector comparison returns a vector of i1. This one-bit vector
   // must be sign-extended to the correct result type, unless a vector of i1 is
   // the type we need.
-  mlir::Type vecElemTy = op.getType().getElementType();
-  if (isa<cir::IntType>(vecElemTy) &&
-      cast<cir::IntType>(vecElemTy).getWidth() > 1)
+  mlir::Type resultElemTy = elementTypeIfVectorOrMatrix(op.getType());
+  if (isa<cir::IntType>(resultElemTy) &&
+      cast<cir::IntType>(resultElemTy).getWidth() > 1)
     rewriter.replaceOpWithNewOp<mlir::LLVM::SExtOp>(
         op, typeConverter->convertType(op.getType()), bitResult);
   else
@@ -7010,19 +7010,24 @@ mlir::LogicalResult CIRToLLVMVecCmpOpLowering::matchAndRewrite(
 mlir::LogicalResult CIRToLLVMVecFCmpOpLowering::matchAndRewrite(
     cir::VecFCmpOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
-  mlir::Type elementType = op.getLhs().getType().getElementType();
-  if (!mlir::isa<cir::FPTypeInterface>(elementType))
-    return op.emitError() << "unsupported type for VecFCmpOp: " << elementType;
-
   mlir::Value bitResult;
   if (cir::FenvAttr fenv = op.getFenvAttr()) {
-    llvm::ElementCount size = op.getLhs().getType().getSize();
-    auto i1VecTy = mlir::VectorType::get(
-        size.getKnownMinValue(), rewriter.getI1Type(), {size.isScalable()});
-    mlir::LLVM::CallIntrinsicOp CFCmpCall = createConstrainedFCmpCall(
+    mlir::Type lhsTy = op.getLhs().getType();
+    uint64_t shape =
+        isa<cir::VectorType>(lhsTy)
+            ? cast<cir::VectorType>(lhsTy).getSize().getKnownMinValue()
+            : cast<cir::MatrixType>(lhsTy).getNumRows() *
+                  cast<cir::MatrixType>(lhsTy).getNumColumns();
+    bool isScalable = isa<cir::VectorType>(lhsTy)
+                          ? cast<cir::VectorType>(lhsTy).isScalable()
+                          : false;
+
+    auto i1VecTy =
+        mlir::VectorType::get(shape, rewriter.getI1Type(), {isScalable});
+    mlir::LLVM::CallIntrinsicOp cfCmpCall = createConstrainedFCmpCall(
         rewriter, op.getLoc(), adaptor.getLhs(), adaptor.getRhs(), op.getKind(),
         op.getSignaling(), fenv, i1VecTy);
-    bitResult = CFCmpCall.getResult(0);
+    bitResult = cfCmpCall.getResult(0);
   } else {
     bitResult = mlir::LLVM::FCmpOp::create(
         rewriter, op.getLoc(), convertCmpKindToFCmpPredicate(op.getKind()),
@@ -7032,9 +7037,9 @@ mlir::LogicalResult CIRToLLVMVecFCmpOpLowering::matchAndRewrite(
   // LLVM IR vector comparison returns a vector of i1. This one-bit vector
   // must be sign-extended to the correct result type, unless a vector of i1 is
   // the type we need.
-  mlir::Type vecElemTy = op.getType().getElementType();
-  if (isa<cir::IntType>(vecElemTy) &&
-      cast<cir::IntType>(vecElemTy).getWidth() > 1)
+  mlir::Type resultElemTy = elementTypeIfVectorOrMatrix(op.getType());
+  if (isa<cir::IntType>(resultElemTy) &&
+      cast<cir::IntType>(resultElemTy).getWidth() > 1)
     rewriter.replaceOpWithNewOp<mlir::LLVM::SExtOp>(
         op, typeConverter->convertType(op.getType()), bitResult);
   else

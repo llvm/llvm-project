@@ -446,6 +446,8 @@ class CIR_MatrixTypeOf<list<Type> types, string summary = "">
             summary)>;
 
 def CIR_MatrixOfIntType : CIR_MatrixTypeOf<[CIR_AnyIntType]>;
+def CIR_MatrixOfIntOrBoolType: CIR_MatrixTypeOf<
+    [CIR_AnyBoolType, CIR_AnyIntType]>;
 def CIR_MatrixOfFloatType : CIR_MatrixTypeOf<[CIR_AnyFloatType]>;
 
 def CIR_AnyIntOrVecOrMatrixOfIntType
@@ -465,6 +467,18 @@ def CIR_AnyFloatOrVecOrMatrixOfFloatType
                  CIR_MatrixOfFloatType],
         "floating point or vector/matrix of floating point type"> {
     let cppFunctionName = "isFPOrVectorOrMatrixOfFPType";
+}
+
+def CIR_VecOrMatrixOfIntOrBoolType
+    : AnyTypeOf<[CIR_VectorOfIntOrBoolType, CIR_MatrixOfIntOrBoolType],
+        "vector/matrix of integer type"> {
+    let cppFunctionName = "isVectorOrMatrixOfIntType";
+}
+
+def CIR_VecOrMatrixOfFloatType
+    : AnyTypeOf<[CIR_VectorOfFloatType, CIR_MatrixOfFloatType],
+        "vector/matrix of floating point type"> {
+    let cppFunctionName = "isVectorOrMatrixOfFloatType";
 }
 
 //===----------------------------------------------------------------------===//

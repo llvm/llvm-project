@@ -7317,17 +7317,18 @@ def CIR_VecCmpOp : CIR_Op<"vec.cmp", [Pure, SameTypeOperands]> {
 
   let arguments = (ins
     CIR_CmpOpKindAttr:$kind,
-    CIR_VectorOfIntOrBoolType:$lhs,
-    CIR_VectorOfIntOrBoolType:$rhs
+    CIR_VecOrMatrixOfIntOrBoolType:$lhs,
+    CIR_VecOrMatrixOfIntOrBoolType:$rhs
   );
 
-  let results = (outs CIR_VectorType:$result);
+  let results = (outs CIR_AnyVectorOrMatrixType:$result);
 
   let assemblyFormat = [{
     `(` enum($kind) `,` $lhs `,` $rhs `)` `:` qualified(type($lhs)) `,`
     qualified(type($result)) attr-dict
   }];
 
+  let hasVerifier = 1;
   let hasFolder = 1;
 }
 
@@ -7358,12 +7359,12 @@ def CIR_VecFCmpOp : CIR_FenvOp<"vec.fcmp", [SameTypeOperands]> {
 
   let prepend arguments = (ins
     CIR_FCmpOpKindAttr:$kind,
-    CIR_VectorOfFloatType:$lhs,
-    CIR_VectorOfFloatType:$rhs,
+    CIR_VecOrMatrixOfFloatType:$lhs,
+    CIR_VecOrMatrixOfFloatType:$rhs,
     UnitAttr:$signaling
   );
 
-  let results = (outs CIR_VectorType:$result);
+  let results = (outs CIR_AnyVectorOrMatrixType:$result);
 
   let assemblyFormat = [{
     `(` enum($kind) `,` $lhs `,` $rhs `)` `:` qualified(type($lhs)) `,`
@@ -7378,6 +7379,8 @@ def CIR_VecFCmpOp : CIR_FenvOp<"vec.fcmp", [SameTypeOperands]> {
             cir::FenvAttr{});
     }]>
   ];
+
+  let hasVerifier = 1;
   let hasFolder = 1;
 }
 
