@@ -8,7 +8,6 @@
 
 #include "ProfiledBinary.h"
 #include "ErrorHandling.h"
-#include "MissingFrameInferrer.h"
 #include "Options.h"
 #include "ProfileGenerator.h"
 #include "llvm/ADT/StringExtras.h"
@@ -205,8 +204,6 @@ ProfiledBinary::ProfiledBinary(const cl::LibraryOptionsContext &LibraryOptions,
       TrackFuncContextSize(EnableCSPreInliner && UseContextCostForPreInliner) {
   // Point to executable binary if debug info binary is not specified.
   SymbolizerPath = DebugBinPath.empty() ? ExeBinPath : DebugBinPath;
-  if (InferMissingFrames)
-    MissingContextInferrer = std::make_unique<MissingFrameInferrer>(this);
 }
 
 ProfiledBinary::~ProfiledBinary() = default;
@@ -300,7 +297,7 @@ void ProfiledBinary::load(StringRef TripleStr) {
     populateSymbolAddressList(Obj);
 
   if (ShowDisassemblyOnly && PseudoProbeObj)
-    decodePseudoProbe(PseudoProbeObj);
+    decodePseudoProbe(PseudoProbeObj, /*ProfileIsCS=*/false);
 
   if (LoadFunctionFromSymbol && usePseudoProbes())
     loadSymbolsFromSymtab(Obj);
@@ -498,7 +495,8 @@ bool ProfiledBinary::checkPseudoProbe(const ObjectFile *Obj,
   return false;
 }
 
-void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
+void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj,
+                                       bool ProfileIsCS) {
   if (!usePseudoProbes())
     return;
 
@@ -563,22 +561,25 @@ void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
     }
   }
 
-  // Selected functions have all their probes decoded, including call probes
-  // with no samples. Limit ICP classification to this existing decoded data.
-  if (EnableCSPreInliner && CSPreinlHonorICPLimits)
-    for (const MCDecodedPseudoProbe &Probe :
-         ProbeDecoder.getAddress2ProbesMap())
-      if (Probe.isIndirectCall())
-        IndirectCallProbes.insert({Probe.getGuid(), Probe.getIndex()});
+  // The maps below are only consumed by CS profile generation.
+  if (ProfileIsCS) {
+    // Selected functions have all their probes decoded, including call probes
+    // with no samples. Limit ICP classification to this existing decoded data.
+    if (EnableCSPreInliner && CSPreinlHonorICPLimits)
+      for (const MCDecodedPseudoProbe &Probe :
+           ProbeDecoder.getAddress2ProbesMap())
+        if (Probe.isIndirectCall())
+          IndirectCallProbes.insert({Probe.getGuid(), Probe.getIndex()});
 
-  // Build TopLevelProbeFrameMap to track size for optimized inlinees when probe
-  // is available
-  if (TrackFuncContextSize) {
-    for (auto &Child : ProbeDecoder.getDummyInlineRoot().getChildren()) {
-      auto *Frame = &Child;
-      StringRef FuncName =
-          ProbeDecoder.getFuncDescForGUID(Frame->Guid)->FuncName;
-      TopLevelProbeFrameMap[FuncName] = Frame;
+    // Build TopLevelProbeFrameMap to track size for optimized inlinees when
+    // probe is available
+    if (TrackFuncContextSize) {
+      for (auto &Child : ProbeDecoder.getDummyInlineRoot().getChildren()) {
+        auto *Frame = &Child;
+        StringRef FuncName =
+            ProbeDecoder.getFuncDescForGUID(Frame->Guid)->FuncName;
+        TopLevelProbeFrameMap[FuncName] = Frame;
+      }
     }
   }
 
@@ -586,11 +587,11 @@ void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
     ProbeDecoder.printGUID2FuncDescMap(outs());
 }
 
-void ProfiledBinary::decodePseudoProbe() {
+void ProfiledBinary::decodePseudoProbe(bool ProfileIsCS) {
   OwningBinary<Binary> OBinary =
       unwrapOrError(createBinary(PseudoProbeBinPath), PseudoProbeBinPath);
   auto *Obj = cast<ObjectFile>(OBinary.getBinary());
-  decodePseudoProbe(Obj);
+  decodePseudoProbe(Obj, ProfileIsCS);
 }
 
 void ProfiledBinary::setIsFuncEntry(FuncRange *FuncRange,
@@ -700,30 +701,27 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
       }
 
       // Record branch target addresses for branches and calls.
-      if (MCDesc.isCall() || MCDesc.isBranch()) {
-        uint64_t Target = 0;
-        if (MIA->evaluateBranch(Inst, Address, Size, Target))
-          BranchTargetAddressSet.insert(Target);
-      }
+      uint64_t Target = 0;
+      bool EvaluateSuccess =
+          (MCDesc.isCall() ||
+           (MCDesc.isBranch() && !MCDesc.isIndirectBranch())) &&
+          MIA->evaluateBranch(Inst, Address, Size, Target);
+      if (EvaluateSuccess)
+        BranchTargetAddressSet.insert(Target);
 
-      // Record potential call targets for tail frame inference later-on.
-      if (InferMissingFrames && FRange) {
-        uint64_t Target = 0;
-        [[maybe_unused]] bool Err =
-            MIA->evaluateBranch(Inst, Address, Size, Target);
-        if (MCDesc.isCall()) {
-          // Indirect call targets are unknown at this point. Recording the
-          // unknown target (zero) for further LBR-based refinement.
-          MissingContextInferrer->CallEdges[Address].insert(Target);
-        } else if (MCDesc.isUnconditionalBranch()) {
-          assert(Err &&
+      // Record potential tail call sites for missing frame inference later on.
+      // Call sites are already tracked in CallAddressSet.
+      if (InferMissingFrames && usePseudoProbes() && FRange &&
+          !MCDesc.isCall()) {
+        if (MCDesc.isUnconditionalBranch()) {
+          assert(EvaluateSuccess &&
                  "target should be known for unconditional direct branch");
           // Any inter-function unconditional jump is considered tail call at
           // this point. This is not 100% accurate and could further be
           // optimized based on some source annotation.
           FuncRange *ToFRange = findFuncRange(Target);
           if (ToFRange && ToFRange->Func != FRange->Func)
-            MissingContextInferrer->TailCallEdges[Address].insert(Target);
+            TailCallAddressSet.insert(Address);
           LLVM_DEBUG({
             dbgs() << "Direct Tail call: " << format("%8" PRIx64 ":", Address);
             IPrinter->printInst(&Inst, Address + Size, "", *STI.get(), dbgs());
@@ -732,9 +730,7 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
         } else if (MCDesc.isIndirectBranch() && MCDesc.isBarrier()) {
           // This is an indirect branch but not necessarily an indirect tail
           // call. The isBarrier check is to filter out conditional branch.
-          // Similar with indirect call targets, recording the unknown target
-          // (zero) for further LBR-based refinement.
-          MissingContextInferrer->TailCallEdges[Address].insert(Target);
+          TailCallAddressSet.insert(Address);
           LLVM_DEBUG({
             dbgs() << "Indirect Tail call: "
                    << format("%8" PRIx64 ":", Address);
@@ -1340,12 +1336,6 @@ StringRef ProfiledBinary::findPseudoProbeName(const BinaryFunction *Func) {
   if (ProbeName == PseudoProbeNames.end())
     return StringRef();
   return ProbeName->second;
-}
-
-void ProfiledBinary::inferMissingFrames(
-    const SmallVectorImpl<uint64_t> &Context,
-    SmallVectorImpl<uint64_t> &NewContext) {
-  MissingContextInferrer->inferMissingFrames(Context, NewContext);
 }
 
 InstructionPointer::InstructionPointer(const ProfiledBinary *Binary,

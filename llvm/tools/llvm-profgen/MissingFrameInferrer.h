@@ -29,7 +29,7 @@ public:
   // Defininig a frame transition from a caller function to the callee function.
   using CallerCalleePair = std::pair<BinaryFunction *, BinaryFunction *>;
 
-  void initialize(const ContextSampleCounterMap *SampleCounters);
+  void initialize(const ContextSampleCounterMap &SampleCounters);
 
   // Given an input `Context`, output `NewContext` with inferred missing tail
   // call frames.
@@ -37,8 +37,6 @@ public:
                           SmallVectorImpl<uint64_t> &NewContext);
 
 private:
-  friend class ProfiledBinary;
-
   // Compute a unique tail call path for a pair of source frame address and
   // target frame address. Append the unique path prefix (not including `To`) to
   // `UniquePath` if exists. Return the whether this's a unqiue tail call
@@ -72,16 +70,6 @@ private:
   bool hasOtherTailCallPath(ArrayRef<uint64_t> Path, BinaryFunction *To);
 
   ProfiledBinary *Binary;
-
-  // A map of call instructions to their target addresses. This is first
-  // populated with static call edges but then trimmed down to dynamic call
-  // edges based on LBR samples.
-  DenseMap<uint64_t, DenseSet<uint64_t>> CallEdges;
-
-  // A map of tail call instructions to their target addresses. This is first
-  // populated with static call edges but then trimmed down to dynamic call
-  // edges based on LBR samples.
-  DenseMap<uint64_t, DenseSet<uint64_t>> TailCallEdges;
 
   // Dynamic call targets in terms of BinaryFunction for any calls.
   DenseMap<uint64_t, SmallPtrSet<BinaryFunction *, 0>> CallEdgesF;
