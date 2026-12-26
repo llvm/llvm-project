@@ -824,6 +824,7 @@ module std {
     module shift_right                            { header "__algorithm/shift_right.h" }
     module shuffle                                { header "__algorithm/shuffle.h" }
     module sift_down                              { header "__algorithm/sift_down.h" }
+    module simd_sort                              { header "__algorithm/simd_sort.h" }
     module simd_utils                             { header "__algorithm/simd_utils.h" }
     module sort_heap                              { header "__algorithm/sort_heap.h" }
     module sort                                   { header "__algorithm/sort.h" }
