@@ -2106,6 +2106,66 @@ static SDValue matchExtFromI32orI32(SDValue Op, bool IsSigned,
   return (ExtSrc.getValueType() == MVT::i32) ? ExtSrc : SDValue();
 }
 
+bool AMDGPUDAGToDAGISel::SelectGlobalSAddrVOffset(SDNode *N, SDValue Addr,
+                                                  SDValue &SAddr,
+                                                  SDValue &VOffset,
+                                                  bool &ScaleOffset) const {
+  bool IsSigned = Subtarget->hasSignedGVSOffset();
+
+  if (Addr->isAnyAdd()) {
+    SDValue LHS = Addr.getOperand(0);
+    SDValue RHS = Addr.getOperand(1);
+
+    if (!LHS->isDivergent()) {
+      // add (i64 sgpr), (*_extend (i32 vgpr))
+      ScaleOffset = SelectScaleOffset(N, RHS, IsSigned);
+      if (SDValue ExtRHS = matchExtFromI32orI32(RHS, IsSigned, CurDAG)) {
+        SAddr = LHS;
+        VOffset = ExtRHS;
+        return true;
+      }
+    }
+
+    RHS = Addr.getOperand(1);
+    if (!RHS->isDivergent()) {
+      // add (*_extend (i32 vgpr)), (i64 sgpr)
+      ScaleOffset = SelectScaleOffset(N, LHS, IsSigned);
+      if (SDValue ExtLHS = matchExtFromI32orI32(LHS, IsSigned, CurDAG)) {
+        SAddr = RHS;
+        VOffset = ExtLHS;
+        return true;
+      }
+    }
+  }
+
+  ScaleOffset = false;
+  if (!Subtarget->hasScaleOffset())
+    return false;
+
+  // mad_u64_u32 (i32 vgpr), (i32 size), (i64 sgpr)
+  unsigned Opc = Addr.getOpcode();
+  bool IsMad =
+      Opc == (IsSigned ? AMDGPUISD::MAD_I64_I32 : AMDGPUISD::MAD_U64_U32) ||
+      (Opc == AMDGPUISD::MAD_U64_U32 &&
+       CurDAG->SignBitIsZero(Addr.getOperand(0)));
+  if (!IsMad)
+    return false;
+
+  SDValue Index = Addr.getOperand(0);
+  SDValue Base = Addr.getOperand(2);
+  auto *Scale = dyn_cast<ConstantSDNode>(Addr.getOperand(1));
+  unsigned Size =
+      (unsigned)cast<MemSDNode>(N)->getMemoryVT().getFixedSizeInBits() / 8;
+  if (!Index->isDivergent() || Base->isDivergent() || !Scale ||
+      Scale->getZExtValue() != Size)
+    return false;
+
+  ScaleOffset = true;
+  SAddr = Base;
+  VOffset = Index;
+  return true;
+}
+
 // Match (64-bit SGPR base) + (zext vgpr offset) + sext(imm offset)
 // or (64-bit SGPR base) + (sext vgpr offset) + sext(imm offset)
 bool AMDGPUDAGToDAGISel::SelectGlobalSAddr(SDNode *N, SDValue Addr,
@@ -2115,6 +2175,7 @@ bool AMDGPUDAGToDAGISel::SelectGlobalSAddr(SDNode *N, SDValue Addr,
   using AMDGPU::FlatAddrSpace;
   int64_t ImmOffset = 0;
   ScaleOffset = false;
+  SDValue OrigAddr = Addr;
 
   bool Is32Bit = Addr.getValueType() == MVT::i32;
 
@@ -2178,54 +2239,49 @@ bool AMDGPUDAGToDAGISel::SelectGlobalSAddr(SDNode *N, SDValue Addr,
   Addr = Expand32BitAddress(Addr);
 
   // Match the variable offset.
-  if (Addr->isAnyAdd()) {
-    LHS = Addr.getOperand(0);
-
-    if (!LHS->isDivergent()) {
-      // add (i64 sgpr), (*_extend (i32 vgpr))
-      RHS = Addr.getOperand(1);
-      ScaleOffset = SelectScaleOffset(N, RHS, Subtarget->hasSignedGVSOffset());
-      if (SDValue ExtRHS = matchExtFromI32orI32(
-              RHS, Subtarget->hasSignedGVSOffset(), CurDAG)) {
-        SAddr = LHS;
-        VOffset = ExtRHS;
-      }
-    }
-
-    RHS = Addr.getOperand(1);
-    if (!SAddr && !RHS->isDivergent()) {
-      // add (*_extend (i32 vgpr)), (i64 sgpr)
-      ScaleOffset = SelectScaleOffset(N, LHS, Subtarget->hasSignedGVSOffset());
-      if (SDValue ExtLHS = matchExtFromI32orI32(
-              LHS, Subtarget->hasSignedGVSOffset(), CurDAG)) {
-        SAddr = RHS;
-        VOffset = ExtLHS;
-      }
-    }
-
-    if (SAddr) {
-      Offset = CurDAG->getSignedTargetConstant(ImmOffset, SDLoc(), MVT::i32);
-      return true;
-    }
+  if (SelectGlobalSAddrVOffset(N, Addr, SAddr, VOffset, ScaleOffset)) {
+    Offset = CurDAG->getSignedTargetConstant(ImmOffset, SDLoc(), MVT::i32);
+    return true;
   }
 
-  if (Subtarget->hasScaleOffset() &&
-      (Addr.getOpcode() == (Subtarget->hasSignedGVSOffset()
-                                ? AMDGPUISD::MAD_I64_I32
-                                : AMDGPUISD::MAD_U64_U32) ||
-       (Addr.getOpcode() == AMDGPUISD::MAD_U64_U32 &&
-        CurDAG->SignBitIsZero(Addr.getOperand(0)))) &&
-      Addr.getOperand(0)->isDivergent() &&
-      isa<ConstantSDNode>(Addr.getOperand(1)) &&
-      !Addr.getOperand(2)->isDivergent()) {
-    // mad_u64_u32 (i32 vgpr), (i32 c), (i64 sgpr)
-    unsigned Size =
-        (unsigned)cast<MemSDNode>(N)->getMemoryVT().getFixedSizeInBits() / 8;
-    ScaleOffset = Addr.getConstantOperandVal(1) == Size;
-    if (ScaleOffset) {
-      SAddr = Addr.getOperand(2);
-      VOffset = Addr.getOperand(0);
-      Offset = CurDAG->getTargetConstant(ImmOffset, SDLoc(), MVT::i32);
+  // FLAT selects the aperture without the immediate offset, and a 32-bit
+  // address can wrap before it is extended.
+  bool IsFlat = any_of(cast<MemSDNode>(N)->memoperands(),
+                       [](const MachineMemOperand *MMO) {
+                         return MMO->getAddrSpace() == AMDGPUAS::FLAT_ADDRESS;
+                       });
+  if (!Is32Bit && OrigAddr->isDivergent() && !IsFlat) {
+    SDValue Base = OrigAddr;
+    int64_t COffsetVal = 0, Sum;
+    while (isBaseWithConstantOffset64(Base, LHS, RHS) &&
+           !AddOverflow(COffsetVal, cast<ConstantSDNode>(RHS)->getSExtValue(),
+                        Sum)) {
+      COffsetVal = Sum;
+      Base = LHS;
+    }
+
+    if (Base != OrigAddr &&
+        SelectGlobalSAddrVOffset(N, Base, SAddr, VOffset, ScaleOffset)) {
+      SDLoc SL(N);
+      int64_t SplitImmOffset = 0, RemainderOffset = COffsetVal;
+      if (NeedIOffset) {
+        std::tie(SplitImmOffset, RemainderOffset) =
+            Subtarget->getInstrInfo()->splitFlatOffset(
+                COffsetVal, AMDGPUAS::GLOBAL_ADDRESS,
+                FlatAddrSpace::FlatGlobal);
+      }
+
+      if (RemainderOffset != 0) {
+        SDValue Remainder(
+            CurDAG->getMachineNode(
+                AMDGPU::S_MOV_B64_IMM_PSEUDO, SL, MVT::i64,
+                CurDAG->getTargetConstant(RemainderOffset, SL, MVT::i64)),
+            0);
+        SAddr = SDValue(CurDAG->getMachineNode(AMDGPU::S_ADD_U64_PSEUDO, SL,
+                                               MVT::i64, SAddr, Remainder),
+                        0);
+      }
+      Offset = CurDAG->getSignedTargetConstant(SplitImmOffset, SL, MVT::i32);
       return true;
     }
   }

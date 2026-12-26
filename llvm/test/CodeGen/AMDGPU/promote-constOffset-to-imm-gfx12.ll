@@ -16,25 +16,25 @@ define amdgpu_kernel void @promote_async_load_offset_negative(ptr addrspace(1) %
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1250-NEXT:    s_mov_b32 s2, 0x3ff
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
-; GFX1250-NEXT:    v_dual_mov_b32 v3, 0 :: v_dual_bitop2_b32 v0, s2, v0 bitop3:0x40
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_3) | instid1(VALU_DEP_1)
+; GFX1250-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_bitop2_b32 v2, s2, v0 bitop3:0x40
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    s_mov_b32 s4, exec_lo
 ; GFX1250-NEXT:    s_mov_b64 s[2:3], 0xffffffffffffff00
-; GFX1250-NEXT:    v_add_nc_u32_e32 v2, 0x100, v0
-; GFX1250-NEXT:    v_add_nc_u32_e64 v0, 0, 0xfffffe00
-; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-NEXT:    v_add_nc_u64_e32 v[4:5], s[0:1], v[2:3]
-; GFX1250-NEXT:    v_add_nc_u64_e32 v[4:5], s[2:3], v[4:5]
-; GFX1250-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-NEXT:    v_add_nc_u32_e32 v2, 0x100, v2
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
 ; GFX1250-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX1250-NEXT:    ds_or_b32 v1, v1
-; GFX1250-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-NEXT:    s_mov_b32 exec_lo, s4
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_add_nc_u64 s[4:5], s[0:1], 0x100
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
-; GFX1250-NEXT:    global_load_async_to_lds_b128 v3, v2, s[0:1]
+; GFX1250-NEXT:    global_load_async_to_lds_b128 v0, v2, s[0:1]
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    s_add_nc_u64 s[0:1], s[0:1], s[2:3]
 ; GFX1250-NEXT:    s_clause 0x1
-; GFX1250-NEXT:    global_load_async_to_lds_b128 v0, v[4:5], off offset:512
-; GFX1250-NEXT:    global_load_async_to_lds_b128 v3, v[4:5], off
+; GFX1250-NEXT:    global_load_async_to_lds_b128 v0, v2, s[4:5]
+; GFX1250-NEXT:    global_load_async_to_lds_b128 v0, v2, s[0:1]
 ; GFX1250-NEXT:    s_endpgm
 entry:
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
@@ -71,24 +71,23 @@ define amdgpu_kernel void @promote_async_load_offset_positive(ptr addrspace(1) %
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
-; GFX1250-NEXT:    s_mov_b32 s2, 0x3ff
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_3) | instid1(VALU_DEP_2)
-; GFX1250-NEXT:    v_dual_mov_b32 v3, 0 :: v_dual_bitop2_b32 v2, s2, v0 bitop3:0x40
 ; GFX1250-NEXT:    s_mov_b32 s2, exec_lo
-; GFX1250-NEXT:    v_add_nc_u32_e64 v0, 0, 0xffffff00
-; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    v_add_nc_u64_e32 v[4:5], s[0:1], v[2:3]
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-NEXT:    v_add_nc_u64_e32 v[4:5], 0x100, v[4:5]
+; GFX1250-NEXT:    s_mov_b32 s3, 0x3ff
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-NEXT:    v_dual_mov_b32 v2, 0 :: v_dual_bitop2_b32 v0, s3, v0 bitop3:0x40
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
 ; GFX1250-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX1250-NEXT:    ds_or_b32 v1, v1
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_add_nc_u64 s[2:3], s[0:1], 0x100
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
-; GFX1250-NEXT:    global_load_async_to_lds_b128 v3, v2, s[0:1]
+; GFX1250-NEXT:    global_load_async_to_lds_b128 v2, v0, s[0:1]
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    s_add_nc_u64 s[0:1], s[0:1], 0x200
 ; GFX1250-NEXT:    s_clause 0x1
-; GFX1250-NEXT:    global_load_async_to_lds_b128 v3, v[4:5], off
-; GFX1250-NEXT:    global_load_async_to_lds_b128 v0, v[4:5], off offset:256
+; GFX1250-NEXT:    global_load_async_to_lds_b128 v2, v0, s[2:3]
+; GFX1250-NEXT:    global_load_async_to_lds_b128 v2, v0, s[0:1]
 ; GFX1250-NEXT:    s_endpgm
 entry:
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
@@ -128,25 +127,25 @@ define amdgpu_kernel void @promote_async_store_offset_negative(ptr addrspace(1) 
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1250-NEXT:    s_mov_b32 s2, 0x3ff
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
-; GFX1250-NEXT:    v_dual_mov_b32 v3, 0 :: v_dual_bitop2_b32 v0, s2, v0 bitop3:0x40
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_3) | instid1(VALU_DEP_1)
+; GFX1250-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_bitop2_b32 v2, s2, v0 bitop3:0x40
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    s_mov_b32 s4, exec_lo
 ; GFX1250-NEXT:    s_mov_b64 s[2:3], 0xffffffffffffff00
-; GFX1250-NEXT:    v_add_nc_u32_e32 v2, 0x100, v0
-; GFX1250-NEXT:    v_add_nc_u32_e64 v0, 0, 0xfffffe00
-; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-NEXT:    v_add_nc_u64_e32 v[4:5], s[0:1], v[2:3]
-; GFX1250-NEXT:    v_add_nc_u64_e32 v[4:5], s[2:3], v[4:5]
-; GFX1250-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-NEXT:    v_add_nc_u32_e32 v2, 0x100, v2
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
 ; GFX1250-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX1250-NEXT:    ds_or_b32 v1, v1
-; GFX1250-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-NEXT:    s_mov_b32 exec_lo, s4
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_add_nc_u64 s[4:5], s[0:1], 0x100
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
-; GFX1250-NEXT:    global_store_async_from_lds_b128 v2, v3, s[0:1]
+; GFX1250-NEXT:    global_store_async_from_lds_b128 v2, v0, s[0:1]
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    s_add_nc_u64 s[0:1], s[0:1], s[2:3]
 ; GFX1250-NEXT:    s_clause 0x1
-; GFX1250-NEXT:    global_store_async_from_lds_b128 v[4:5], v0, off offset:512
-; GFX1250-NEXT:    global_store_async_from_lds_b128 v[4:5], v3, off
+; GFX1250-NEXT:    global_store_async_from_lds_b128 v2, v0, s[4:5]
+; GFX1250-NEXT:    global_store_async_from_lds_b128 v2, v0, s[0:1]
 ; GFX1250-NEXT:    s_endpgm
 entry:
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
