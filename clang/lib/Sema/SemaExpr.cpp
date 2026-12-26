@@ -5889,6 +5889,27 @@ struct ImmediateCallVisitor : DynamicRecursiveASTVisitor {
 
 struct EnsureImmediateInvocationInDefaultArgs
     : TreeTransform<EnsureImmediateInvocationInDefaultArgs> {
+  ExprResult TransformBinaryOperator(BinaryOperator *E) {
+    if (E->isTypeDependent())
+      return TreeTransform<EnsureImmediateInvocationInDefaultArgs>::
+          TransformBinaryOperator(E);
+
+    ExprResult LHS = getDerived().TransformExpr(E->getLHS());
+    if (LHS.isInvalid())
+      return ExprError();
+
+    ExprResult RHS = getDerived().TransformExpr(E->getRHS());
+    if (RHS.isInvalid())
+      return ExprError();
+
+    auto *NewBO = BinaryOperator::Create(
+        SemaRef.Context, LHS.get(), RHS.get(), E->getOpcode(), E->getType(),
+        E->getValueKind(), E->getObjectKind(), E->getOperatorLoc(),
+        E->getFPFeatures());
+    NewBO->setExcludedOverflowPattern(E->hasExcludedOverflowPattern());
+    return NewBO;
+  }
+
   EnsureImmediateInvocationInDefaultArgs(Sema &SemaRef)
       : TreeTransform(SemaRef) {}
 
