@@ -637,6 +637,10 @@ void IoChecker::Enter(const parser::IoUnit &spec) {
         CheckForDefinableVariable(*var, "Internal file");
         WarnOnDeferredLengthCharacterScalar(
             context_, expr, var->GetSource(), "Internal file");
+      } else if (!IsVariable(*expr)) {
+        context_.Say(parser::FindSourceLocation(*var),
+            "I/O unit must be a character variable or a scalar integer expression, but is an expression of type %s"_err_en_US,
+            parser::ToUpperCaseLetters(dyType->AsFortran()));
       }
       if (HasVectorSubscript(*expr)) {
         context_.Say(parser::FindSourceLocation(*var), // C1201
