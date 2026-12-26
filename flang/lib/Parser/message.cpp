@@ -505,11 +505,13 @@ void Messages::Emit(llvm::raw_ostream &o, const AllCookedSources &allCooked,
     msg->Emit(o, allCooked, echoSourceLines, hintFlagPtr);
     if (warningsAreErrors || msg->IsFatal()) {
       ++errorsEmitted;
-    }
-    // If maxErrorsToEmit is 0, emit all errors, otherwise break after
-    // maxErrorsToEmit.
-    if (maxErrorsToEmit > 0 && errorsEmitted >= maxErrorsToEmit) {
-      break;
+      if (maxErrorsToEmit > 0 && errorsEmitted >= maxErrorsToEmit) {
+        // Do not emit any more diagnostics, including warnings,
+        // once the error limit has been reached.
+        o << "compilation terminated: error limit of " << maxErrorsToEmit
+          << " reached.\n";
+        break;
+      }
     }
   }
 }
