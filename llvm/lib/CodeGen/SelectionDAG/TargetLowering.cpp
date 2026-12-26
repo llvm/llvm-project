@@ -6633,28 +6633,7 @@ TargetLowering::ParseConstraints(const DataLayout &DL,
         assert(OpTy && "Indirect operand must have elementtype attribute");
       }
 
-      // Look for vector wrapped in a struct. e.g. { <16 x i8> }.
-      if (StructType *STy = dyn_cast<StructType>(OpTy))
-        if (STy->getNumElements() == 1)
-          OpTy = STy->getElementType(0);
-
-      // If OpTy is not a single value, it may be a struct/union that we
-      // can tile with integers.
-      if (!OpTy->isSingleValueType() && OpTy->isSized()) {
-        unsigned BitSize = DL.getTypeSizeInBits(OpTy);
-        switch (BitSize) {
-        default: break;
-        case 1:
-        case 8:
-        case 16:
-        case 32:
-        case 64:
-        case 128:
-          OpTy = IntegerType::get(OpTy->getContext(), BitSize);
-          break;
-        }
-      }
-
+      OpTy = getAsmOperandType(DL, OpTy);
       EVT VT = getAsmOperandValueType(DL, OpTy, true);
       OpInfo.ConstraintVT = VT.isSimple() ? VT.getSimpleVT() : MVT::Other;
       ArgNo++;
