@@ -1,5 +1,7 @@
-// RUN: %clang_cc1 %s -E | grep 'a: 2\*f(9)'
-// RUN: %clang_cc1 %s -E | grep 'b: 2\*9\*g'
+// RUN: %clang_cc1 %s -E | FileCheck %s
+
+// CHECK: a: 2*f(9)
+// CHECK: b: 2*9*g
 
 #define f(a) a*g 
 #define g f 

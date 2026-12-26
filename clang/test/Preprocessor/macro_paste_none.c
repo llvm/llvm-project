@@ -1,4 +1,6 @@
-// RUN: %clang_cc1 -E %s | grep '!!'
+// RUN: %clang_cc1 -E %s | FileCheck %s
+
+// CHECK: !!
 
 #define A(B,C) B ## C
 
