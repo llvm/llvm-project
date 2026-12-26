@@ -508,21 +508,19 @@ define <2 x i4> @t18_replacement_0b1000(<2 x i4> %x) {
   ret <2 x i4> %x.roundedup
 }
 
-; In the following tests, the bias only becomes the constant 15 after the
-; loop-carried %bias.next folds to 15, and %x.or.bias folds to %x at the same
-; time. The select is therefore visited while its false arm is still
-; (%x & -16) + 15, before that add is turned into an or.
+; The bias only becomes the constant 15 after the select is first visited:
+; %bias.next folds late, the phi folds to 15 and %x.or.bias folds to %x.
+; That revisits the select before (%x & -16) + 15 is turned into an or.
+; In straight-line code the add is visited first, so the fold is not reached.
 ; (%x & -16) + 15 is not a round-up: for %x = 1 it is 15, not 16.
-define i8 @add_of_and_wrong_bias(i8 %x.in, i8 %y, i1 %p, i1 %c) {
+define i8 @add_of_and_wrong_bias(i8 range(i8 -16, 16) %x, i1 %c) {
 ; CHECK-LABEL: @add_of_and_wrong_bias(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[X_SHR:%.*]] = ashr i8 [[X_IN:%.*]], 3
-; CHECK-NEXT:    [[X:%.*]] = select i1 [[P:%.*]], i8 [[X_SHR]], i8 0
-; CHECK-NEXT:    [[X_LOWBITS:%.*]] = and i8 [[X]], 15
+; CHECK-NEXT:    [[X_LOWBITS:%.*]] = and i8 [[X:%.*]], 15
 ; CHECK-NEXT:    [[X_LOWBITS_ARE_ZERO:%.*]] = icmp eq i8 [[X_LOWBITS]], 0
 ; CHECK-NEXT:    [[X_BIASED:%.*]] = or i8 [[X]], 15
 ; CHECK-NEXT:    [[X_ROUNDEDUP:%.*]] = select i1 [[X_LOWBITS_ARE_ZERO]], i8 [[X]], i8 [[X_BIASED]]
@@ -533,16 +531,13 @@ entry:
 
 loop:
   %bias = phi i8 [ 15, %entry ], [ %bias.next, %loop ]
-  %x.shr = ashr i8 %x.in, 3
-  %x = select i1 %p, i8 %x.shr, i8 0
   %x.lowbits = and i8 %x, 15
   %x.lowbits.are.zero = icmp eq i8 %x.lowbits, 0
   %x.highbits = and i8 %x, -16
   %x.or.bias = call i8 @llvm.smin.i8(i8 %x, i8 %bias)
   %x.biased = add i8 %x.highbits, %bias
   %x.roundedup = select i1 %x.lowbits.are.zero, i8 %x.or.bias, i8 %x.biased
-  %y.minus.15 = sub i8 %y, 15
-  %bias.next = sub i8 %y, %y.minus.15
+  %bias.next = add i8 %bias, 0
   br i1 %c, label %loop, label %exit
 
 exit:
@@ -551,14 +546,12 @@ exit:
 
 ; Same, but the biased value has another use, so the fold would replace the
 ; select with %x.biased itself. That is wrong for %x = 0: 15 instead of 0.
-define i8 @add_of_and_wrong_bias_multi_use(i8 %x.in, i8 %y, i1 %p, i1 %c) {
+define i8 @add_of_and_wrong_bias_multi_use(i8 range(i8 -16, 16) %x, i1 %c) {
 ; CHECK-LABEL: @add_of_and_wrong_bias_multi_use(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[X_SHR:%.*]] = ashr i8 [[X_IN:%.*]], 3
-; CHECK-NEXT:    [[X:%.*]] = select i1 [[P:%.*]], i8 [[X_SHR]], i8 0
-; CHECK-NEXT:    [[X_BIASED:%.*]] = or i8 [[X]], 15
+; CHECK-NEXT:    [[X_BIASED:%.*]] = or i8 [[X:%.*]], 15
 ; CHECK-NEXT:    call void @use.i8(i8 [[X_BIASED]])
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
@@ -572,8 +565,6 @@ entry:
 
 loop:
   %bias = phi i8 [ 15, %entry ], [ %bias.next, %loop ]
-  %x.shr = ashr i8 %x.in, 3
-  %x = select i1 %p, i8 %x.shr, i8 0
   %x.lowbits = and i8 %x, 15
   %x.lowbits.are.zero = icmp eq i8 %x.lowbits, 0
   %x.highbits = and i8 %x, -16
@@ -581,8 +572,7 @@ loop:
   %x.biased = add i8 %x.highbits, %bias
   call void @use.i8(i8 %x.biased)
   %x.roundedup = select i1 %x.lowbits.are.zero, i8 %x.or.bias, i8 %x.biased
-  %y.minus.15 = sub i8 %y, 15
-  %bias.next = sub i8 %y, %y.minus.15
+  %bias.next = add i8 %bias, 0
   br i1 %c, label %loop, label %exit
 
 exit:
