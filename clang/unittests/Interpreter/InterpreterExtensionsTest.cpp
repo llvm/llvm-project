@@ -88,10 +88,6 @@ TEST(OrcIncrementalExecutorBuilderTest, Configure) {
 }
 
 class CustomJBInterpreter : public Interpreter {
-  using CustomJITBuilderCreatorFunction =
-      std::function<llvm::Expected<std::unique_ptr<llvm::orc::LLJITBuilder>>()>;
-  CustomJITBuilderCreatorFunction JBCreator = nullptr;
-
 public:
   CustomJBInterpreter(std::unique_ptr<CompilerInstance> CI, llvm::Error &ErrOut,
                       std::unique_ptr<clang::IncrementalExecutorBuilder> IEB)
@@ -154,7 +150,7 @@ TEST_F(InterpreterExtensionsTest, CustomCrossJIT) {
 
   EXPECT_EQ(0U, Objs.size());
   cantFail(Interp.ParseAndExecute("int a = 1;"));
-  ASSERT_NE(JIT, nullptr); // But it is, because JBCreator was never called
+  ASSERT_NE(JIT, nullptr);
   ExecutorAddr Addr = cantFail(JIT->lookup("a"));
   EXPECT_NE(0U, Addr.getValue());
   EXPECT_EQ(1U, Objs.size());

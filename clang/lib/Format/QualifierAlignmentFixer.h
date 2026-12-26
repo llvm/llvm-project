@@ -41,7 +41,6 @@ bool isConfiguredQualifierOrType(const FormatToken *Tok,
 class LeftRightQualifierAlignmentFixer : public TokenAnalyzer {
   std::string Qualifier;
   bool RightAlign;
-  SmallVector<tok::TokenKind, 8> QualifierTokens;
   std::vector<tok::TokenKind> ConfiguredQualifierTokens;
 
 public:
