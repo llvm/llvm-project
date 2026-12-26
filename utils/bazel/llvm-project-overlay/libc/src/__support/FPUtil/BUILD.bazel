@@ -356,6 +356,19 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "fma_builtins",
+    hdrs = ["fma_builtins.h"],
+    deps = [
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:architectures",
+        "//libc/src/__support/macros/properties:compiler",
+        "//libc/src/__support/macros/properties:cpu_features",
+        "//libc/src/__support/macros/properties:types",
+    ],
+)
+
+libc_support_library(
     name = "fma",
     hdrs = [
         "fma.h",
@@ -366,6 +379,7 @@ libc_support_library(
         ":cast",
         ":dyadic_float",
         ":fenv_impl",
+        ":fma_builtins",
         ":fp_bits",
         ":rounding_mode",
         "//libc/hdr:fenv_macros",
@@ -377,9 +391,6 @@ libc_support_library(
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
-        "//libc/src/__support/macros/properties:architectures",
-        "//libc/src/__support/macros/properties:compiler",
-        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -387,13 +398,11 @@ libc_support_library(
     name = "multiply_add",
     hdrs = ["multiply_add.h"],
     deps = [
-        "//libc/src/__support:common",
+        ":fma_builtins",
         "//libc/src/__support/CPP:type_traits",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
-        "//libc/src/__support/macros/properties:architectures",
-        "//libc/src/__support/macros/properties:compiler",
-        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 

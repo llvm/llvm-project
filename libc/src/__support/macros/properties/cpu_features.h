@@ -343,15 +343,6 @@
 
 #endif // LIBC_TARGET_ARCH_IS_HEXAGON
 
-// Compatibility alias for callers not yet migrated to per-type
-// LIBC_TARGET_CPU_HAS_FMA_{HALF,FLOAT,DOUBLE}. Excluded on Hexagon because
-// Hexagon only has float FMA while existing callers assume double FMA.
-#if (defined(LIBC_TARGET_CPU_HAS_FMA_FLOAT) ||                                 \
-     defined(LIBC_TARGET_CPU_HAS_FMA_DOUBLE)) &&                               \
-    !defined(LIBC_TARGET_ARCH_IS_HEXAGON)
-#define LIBC_TARGET_CPU_HAS_FMA
-#endif // FMA alias
-
 // Target hardware FPU underflow detection at the minimum normal boundary
 // (IEEE 754-2019 Section 7.5): x86, RISC-V, Hexagon, and LoongArch detect
 // underflow after rounding; ARM/AArch64, PowerPC, SPARC, s390x, and MIPS
