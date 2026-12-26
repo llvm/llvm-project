@@ -88,11 +88,15 @@ add_header_library(
   HDRS
     core_structs.h
   DEPENDS
+    .printf_config
     libc.include.inttypes
     libc.src.__support.CPP.string_view
+    libc.src.__support.CPP.type_traits
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.libc_assert
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.__support.macros.properties.types
-    libc.hdr.errno_macros
 )
 
 set(parser_compile_options "")

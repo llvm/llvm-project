@@ -1,9 +1,14 @@
-//===-- Format specifier converter for printf -------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Format specifier converter dispatch for printf.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_PRINTF_CORE_CONVERTER_H
@@ -101,7 +106,7 @@ int convert(Writer<mode, CharT> *writer, const FormatSection<CharT> &to_conv) {
   case CharT{'c'}:
     return convert_character(writer, to_conv);
   case CharT{'s'}:
-    return convert_string(writer, to_conv);
+    return convert_string(writer, to_conv, get_ptr<'s'>(to_conv));
   case CharT{'d'}:
   case CharT{'i'}:
   case CharT{'u'}:
@@ -136,10 +141,10 @@ int convert(Writer<mode, CharT> *writer, const FormatSection<CharT> &to_conv) {
 #ifndef LIBC_COPT_PRINTF_DISABLE_WRITE_INT
   case CharT{'n'}:
     return convert_write_int(writer->get_chars_written(),
-                             to_conv.length_modifier, to_conv.conv_val_ptr);
+                             to_conv.length_modifier, get_ptr<'n'>(to_conv));
 #endif // LIBC_COPT_PRINTF_DISABLE_WRITE_INT
   case CharT{'p'}:
-    return convert_pointer(writer, to_conv);
+    return convert_pointer(writer, to_conv, get_ptr<'p'>(to_conv));
   default:
     return writer->write(to_conv.raw_string);
   }

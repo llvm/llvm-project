@@ -1,9 +1,14 @@
-//===-- Pointer Converter for printf ----------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Pointer converter for printf.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_PRINTF_CORE_PTR_CONVERTER_H
@@ -20,19 +25,20 @@ namespace printf_core {
 
 template <OverflowMode mode, typename CharT>
 LIBC_INLINE int convert_pointer(Writer<mode, CharT> *writer,
-                                FormatSection<CharT> to_conv) {
-  if (to_conv.conv_val_ptr == nullptr) {
+                                const FormatOptions &options, const void *ptr) {
+  if (ptr == nullptr) {
     constexpr char NULLPTR_STR[] = "(nullptr)";
-    to_conv.conv_name = 's';
-    to_conv.conv_val_ptr = const_cast<char *>(NULLPTR_STR);
-    return convert_string(writer, to_conv);
+    return convert_string(writer, options, NULLPTR_STR);
   }
-  to_conv.conv_name = 'x';
-  to_conv.flags =
-      static_cast<FormatFlags>(to_conv.flags | FormatFlags::ALTERNATE_FORM);
-  to_conv.length_modifier = LengthModifier::t;
-  to_conv.conv_val_raw = reinterpret_cast<uintptr_t>(to_conv.conv_val_ptr);
-  return convert_int(writer, to_conv);
+  FormatSection<CharT> int_conv = {};
+  static_cast<FormatOptions &>(int_conv) = options;
+  int_conv.has_conv = true;
+  int_conv.conv_name = CharT{'x'};
+  int_conv.flags =
+      static_cast<FormatFlags>(options.flags | FormatFlags::ALTERNATE_FORM);
+  int_conv.length_modifier = LengthModifier::t;
+  int_conv.conv_val_raw = reinterpret_cast<uintptr_t>(ptr);
+  return convert_int(writer, int_conv);
 }
 
 } // namespace printf_core
