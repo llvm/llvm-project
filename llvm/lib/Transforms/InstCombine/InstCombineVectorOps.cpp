@@ -1794,22 +1794,20 @@ static Instruction *foldTruncInsEltPair(InsertElementInst &InsElt,
 static Value *foldInsEltOfExtractedPhis(InsertElementInst &IE,
                                         InstCombiner::BuilderTy &Builder) {
   auto *VecTy = dyn_cast<FixedVectorType>(IE.getType());
-  uint64_t Index;
-  if (!VecTy || !match(IE.getOperand(2), m_ConstantInt(Index)) ||
-      Index != VecTy->getNumElements() - 1)
+  if (!VecTy ||
+      !match(IE.getOperand(2), m_SpecificInt(VecTy->getNumElements() - 1)))
     return nullptr;
 
   unsigned NumElts = VecTy->getNumElements();
   SmallVector<PHINode *, 4> Phis;
   Value *V = &IE;
   for (unsigned Lane = NumElts; Lane-- > 0;) {
-    auto *Ins = dyn_cast<InsertElementInst>(V);
-    auto *Phi = Ins ? dyn_cast<PHINode>(Ins->getOperand(1)) : nullptr;
-    if (!Ins || (Ins != &IE && !Ins->hasOneUse()) || !Phi ||
-        !Phi->hasOneUse() || !match(Ins->getOperand(2), m_SpecificInt(Lane)))
+    PHINode *Phi;
+    if ((V != &IE && !V->hasOneUse()) ||
+        !match(V, m_InsertElt(m_Value(V), m_OneUse(m_Phi(Phi)),
+                              m_SpecificInt(Lane))))
       return nullptr;
     Phis.push_back(Phi);
-    V = Ins->getOperand(0);
   }
   if (!match(V, m_Undef()))
     return nullptr;

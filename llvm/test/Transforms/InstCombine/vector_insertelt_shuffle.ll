@@ -113,9 +113,6 @@ define <4 x half> @bitcast_extract_insert_to_shuffle(i32 %a, i32 %b) {
   ret <4 x half> %ins3
 }
 
-
-
-
 define void @reconstruct_byte_phis(i32 %initial, ptr %src, i1 %continue) {
 ; CHECK-LABEL: @reconstruct_byte_phis(
 ; CHECK-NEXT:  entry:
@@ -140,7 +137,7 @@ entry:
 
 loop:
   %p0 = phi i8 [ %a0, %entry ], [ %b0, %latch ]
-  %p1 = phi i8 [ %b1, %latch ], [ %a1, %entry ]
+  %p1 = phi i8 [ %a1, %entry ], [ %b1, %latch ]
   %p2 = phi i8 [ %a2, %entry ], [ %b2, %latch ]
   %p3 = phi i8 [ %a3, %entry ], [ %b3, %latch ]
   %v0 = insertelement <4 x i8> poison, i8 %p0, i64 0
