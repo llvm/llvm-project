@@ -1,5 +1,7 @@
-; RUN: llc -verify-machineinstrs < %s -mtriple=ppc32-- | grep rlwimi
+; RUN: llc -verify-machineinstrs < %s -mtriple=ppc32-- | FileCheck %s
 
+; CHECK-LABEL: test:
+; CHECK: rlwimi
 define void @test(i16 %div.0.i.i.i.i, i32 %L_num.0.i.i.i.i, i32 %tmp1.i.i206.i.i, ptr %P) {
         %X = shl i16 %div.0.i.i.i.i, 1          ; <i16> [#uses=1]
         %tmp28.i.i.i.i = shl i32 %L_num.0.i.i.i.i, 1            ; <i32> [#uses=1]

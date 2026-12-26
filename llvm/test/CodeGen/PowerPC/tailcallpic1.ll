@@ -1,4 +1,4 @@
-; RUN: llc -verify-machineinstrs < %s  -tailcallopt -mtriple=powerpc-unknown-linux-gnu -relocation-model=pic | grep TC_RETURN
+; RUN: llc -verify-machineinstrs < %s  -tailcallopt -mtriple=powerpc-unknown-linux-gnu -relocation-model=pic | FileCheck %s
 
 
 
@@ -7,6 +7,8 @@ entry:
 	ret i32 %a3
 }
 
+; CHECK-LABEL: tailcaller:
+; CHECK: TC_RETURN
 define fastcc i32 @tailcaller(i32 %in1, i32 %in2) {
 entry:
 	%tmp11 = tail call fastcc i32 @tailcallee( i32 %in1, i32 %in2, i32 %in1, i32 %in2 )		; <i32> [#uses=1]
