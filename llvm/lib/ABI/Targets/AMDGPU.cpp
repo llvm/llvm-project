@@ -71,6 +71,9 @@ uint64_t AMDGPUTargetInfo::getNumRegsForType(const Type *Ty) const {
   }
 
   if (const auto *RT = dyn_cast<RecordType>(Ty)) {
+    for (const FieldInfo &Base : RT->getBaseClasses())
+      if (!Base.FieldType->isEmptyRecord())
+        NumRegs += getNumRegsForType(Base.FieldType);
     for (const FieldInfo &Field : RT->getFields())
       NumRegs += getNumRegsForType(Field.FieldType);
     return NumRegs;
