@@ -73,7 +73,7 @@ void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   const PPCOptions &CLOpts = getTM().getCLOpts();
 
   if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(XFabian): Add PPCBoolRetToIntPass
+    addFunctionPass(PPCBoolRetToIntPass(getTM()), PMW);
   }
   addFunctionPass(AtomicExpandPass(getTM()), PMW);
 

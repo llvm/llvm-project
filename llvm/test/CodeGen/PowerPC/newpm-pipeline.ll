@@ -74,6 +74,7 @@
 ; O3-NEXT: pre-isel-intrinsic-lowering
 ; O3-NEXT: function
 ; O3-NEXT:   expand-ir-insts<O3>
+; O3-NEXT:   ppc-bool-ret-to-int
 ; O3-NEXT:   atomic-expand
 ; O3-NEXT:   separate-const-offset-from-gep<lower-gep>
 ; O3-NEXT:   early-cse<>
