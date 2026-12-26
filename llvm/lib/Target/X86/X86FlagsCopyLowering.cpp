@@ -217,13 +217,9 @@ findBlocksEnteredWithoutCopy(MachineFunction &MF, MachineBasicBlock &TestMBB,
   for (MachineBasicBlock *MBB : depth_first(&MF)) {
     if (MBB->isEHPad())
       WithoutCopy.insert(MBB);
+
     Worklist.insert(MBB);
   }
-
-  auto EnterWithoutCopy = [&](MachineBasicBlock *MBB) {
-    if (WithoutCopy.insert(MBB).second)
-      Worklist.insert(MBB);
-  };
 
   while (!Worklist.empty()) {
     MachineBasicBlock &MBB = *Worklist.pop_back_val();
@@ -244,8 +240,8 @@ findBlocksEnteredWithoutCopy(MachineFunction &MF, MachineBasicBlock &TestMBB,
 
       if (!HasCopy && MI.getOpcode() == TargetOpcode::INLINEASM_BR)
         for (const MachineOperand &MO : MI.operands())
-          if (MO.isMBB())
-            EnterWithoutCopy(MO.getMBB());
+          if (MO.isMBB() && WithoutCopy.insert(MO.getMBB()).second)
+            Worklist.insert(MO.getMBB());
     }
 
     if (&MBB == &TestMBB && TestPos == MBB.instr_end())
@@ -255,7 +251,8 @@ findBlocksEnteredWithoutCopy(MachineFunction &MF, MachineBasicBlock &TestMBB,
       SmallPtrSet<MachineBasicBlock *, 4> EndSuccs;
       addSuccessorsFrom(MBB, MBB.getFirstInstrTerminator(), EndSuccs);
       for (MachineBasicBlock *Succ : EndSuccs)
-        EnterWithoutCopy(Succ);
+        if (WithoutCopy.insert(Succ).second)
+          Worklist.insert(Succ);
     }
   }
 
@@ -294,6 +291,7 @@ static void keepEFLAGSLiveOutForIndirectTargets(MachineBasicBlock &MBB,
     // A call's register mask clobbers EFLAGS without a def to keep live.
     if (MachineOperand *Def = MI.findRegisterDefOperand(X86::EFLAGS, &TRI))
       Def->setIsDead(false);
+
     return;
   }
 }
@@ -404,6 +402,7 @@ static MachineBasicBlock &splitBlock(MachineBasicBlock &MBB,
     else
       MBB.setSuccProbability(NewSI,
                              MBB.getSuccProbability(NewSI) + KeptAsmTargetProb);
+
     MBB.normalizeSuccProbs();
   }
 
