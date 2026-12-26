@@ -12,6 +12,7 @@
 
 #include "X86SelectionDAGInfo.h"
 #include "X86InstrInfo.h"
+#include "X86IntrinsicsInfo.h"
 #include "X86RegisterInfo.h"
 #include "X86Subtarget.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -65,9 +66,37 @@ void X86SelectionDAGInfo::verifyTargetNode(const SelectionDAG &DAG,
                                            const SDNode *N) const {
   SelectionDAGGenTargetInfo::verifyTargetNode(DAG, N);
 
+  MachineFunction &MF = DAG.getMachineFunction();
+  const X86Subtarget &Subtarget = MF.getSubtarget<X86Subtarget>();
+
   switch (N->getOpcode()) {
   default:
     break;
+  case ISD::INTRINSIC_W_CHAIN: {
+    // Check for 64-bit only intrinsics.
+    unsigned IntNo = N->getConstantOperandVal(1);
+    switch (IntNo) {
+    default:
+      if (const IntrinsicData *IntrData = getIntrinsicWithChain(IntNo)) {
+        for (unsigned I = 0, E = N->getNumValues(); I != E; ++I) {
+          if (!Subtarget.is64Bit() && N->getValueType(I) == MVT::i64) {
+            report_fatal_error("invalid intrinsic: " +
+                               Twine(Intrinsic::getBaseName(
+                                   static_cast<Intrinsic::ID>(IntNo))) +
+                               " is a 64-bit only target intrinsic");
+          }
+        }
+      }
+      break;
+    case Intrinsic::x86_rdpmc:
+    case Intrinsic::x86_rdpru:
+    case Intrinsic::x86_rdtsc:
+    case Intrinsic::x86_rdtscp:
+    case Intrinsic::x86_xgetbv:
+      break;
+    }
+    break;
+  }
   case X86ISD::CALL:
   case X86ISD::TC_RETURN:
   case X86ISD::TC_RETURN_GLOBALADDR: {
@@ -78,8 +107,6 @@ void X86SelectionDAGInfo::verifyTargetNode(const SelectionDAG &DAG,
     //  * Anything else (register, folded load, or RIP-relative CFGuard call)
     //    uses the register width the subtarget executes in, i.e. i64 whenever
     //    the subtarget runs in 64-bit mode (including x32) and i32 otherwise.
-    const X86Subtarget &Subtarget =
-        DAG.getMachineFunction().getSubtarget<X86Subtarget>();
     SDValue Target = N->getOperand(1);
     bool IsDirect =
         isa<GlobalAddressSDNode>(Target) || isa<ExternalSymbolSDNode>(Target);

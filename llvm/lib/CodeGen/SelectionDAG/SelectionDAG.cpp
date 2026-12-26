@@ -1221,6 +1221,10 @@ void SelectionDAG::verifyNode(SDNode *N) const {
     if (N->isTargetOpcode())
       getSelectionDAGInfo().verifyTargetNode(*this, N);
     break;
+  case ISD::INTRINSIC_W_CHAIN:
+  case ISD::INTRINSIC_WO_CHAIN:
+    getSelectionDAGInfo().verifyTargetNode(*this, N);
+    break;
   case ISD::BUILD_PAIR: {
     EVT VT = N->getValueType(0);
     assert(N->getNumValues() == 1 && "Too many results!");

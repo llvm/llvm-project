@@ -251,7 +251,7 @@ public:
 
   void verifyTargetNode(const SelectionDAG &DAG,
                         const SDNode *N) const override {
-    if (GenNodeInfo.hasDesc(N->getOpcode()))
+    if (N->isTargetOpcode() && GenNodeInfo.hasDesc(N->getOpcode()))
       GenNodeInfo.verifyNode(DAG, N);
   }
 };
