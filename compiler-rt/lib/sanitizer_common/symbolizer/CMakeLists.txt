@@ -59,8 +59,8 @@ set(SYMBOLIZER_API_LIST
   __sanitizer_symbolize_set_demangle
   __sanitizer_symbolize_set_inline_frames
 )
-list(TRANSFORM SYMBOLIZER_API_LIST PREPEND "--keep-global-symbol="
-     OUTPUT_VARIABLE KEEP_GLOBAL_SYMBOLS)
+list(TRANSFORM SYMBOLIZER_API_LIST PREPEND "--undefined="
+     OUTPUT_VARIABLE UNDEFINED_SYMBOLS)
 string(JOIN "," SYMBOLIZER_API_LIST ${SYMBOLIZER_API_LIST})
 
 set(SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR})
@@ -188,16 +188,17 @@ foreach(arch ${INTERNAL_SYMBOLIZER_SUPPORTED_ARCH})
             ${NAME}LLVM.${arch}
             ${LIBS}
             ${CMAKE_CXX_COMPILER}
-            ${LLVM_TOOLS_BINARY_DIR}/llvm-link
+            ${LLVM_TOOLS_BINARY_DIR}/ld.lld
             ${LLVM_TOOLS_BINARY_DIR}/opt
             ${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy
     WORKING_DIRECTORY ${BUILD_DIR}
     COMMAND ${CMAKE_CXX_COMPILER} ${SYMBOLIZER_FLAGS} ${SRC_DIR}/sanitizer_symbolize.cpp ${SRC_DIR}/sanitizer_wrappers.cpp -c
-    # Merge all the object files together.
-    COMMAND ${LLVM_TOOLS_BINARY_DIR}/llvm-link ${LIBS} sanitizer_symbolize.o sanitizer_wrappers.o -ignore-non-bitcode -o all.bc
+    # Merge the object files together. The linker takes only the needed archive
+    # members, and libc++ members ask for unavailable dependent libraries.
+    COMMAND ${LLVM_TOOLS_BINARY_DIR}/ld.lld -r --lto-emit-llvm --lto-O0 --no-dependent-libraries ${UNDEFINED_SYMBOLS} sanitizer_symbolize.o sanitizer_wrappers.o ${LIBS} -o all.bc
     COMMAND ${LLVM_TOOLS_BINARY_DIR}/opt -passes=internalize -internalize-public-api-list=${SYMBOLIZER_API_LIST} all.bc -o opt.bc
     COMMAND ${CMAKE_C_COMPILER} ${FLAGS} -fno-lto -c opt.bc -o ${OUTPUT}
-    COMMAND ${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy ${KEEP_GLOBAL_SYMBOLS} ${OUTPUT}
+    COMMAND ${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy --strip-unneeded ${OUTPUT}
     COMMENT "Building internal symbolizer for ${arch}"
     VERBATIM
   )
