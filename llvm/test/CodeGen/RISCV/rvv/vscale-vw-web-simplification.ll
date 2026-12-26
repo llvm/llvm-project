@@ -436,7 +436,7 @@ define <vscale x 2 x i32> @vwop_vscale_zext_i1i32_multiple_users(ptr %x, ptr %y,
 ; NO_FOLDING-NEXT:    vmv.v.v v11, v9
 ; NO_FOLDING-NEXT:    vlm.v v8, (a1)
 ; NO_FOLDING-NEXT:    vadd.vi v11, v9, -1, v0.t
-; NO_FOLDING-NEXT:    vmv.v.v v0, v8
+; NO_FOLDING-NEXT:    vmmv.m v0, v8
 ; NO_FOLDING-NEXT:    vor.vv v10, v10, v9, v0.t
 ; NO_FOLDING-NEXT:    vor.vv v8, v10, v11
 ; NO_FOLDING-NEXT:    ret
@@ -453,7 +453,7 @@ define <vscale x 2 x i32> @vwop_vscale_zext_i1i32_multiple_users(ptr %x, ptr %y,
 ; FOLDING-NEXT:    vmv.v.v v11, v9
 ; FOLDING-NEXT:    vlm.v v8, (a1)
 ; FOLDING-NEXT:    vadd.vi v11, v9, -1, v0.t
-; FOLDING-NEXT:    vmv.v.v v0, v8
+; FOLDING-NEXT:    vmmv.m v0, v8
 ; FOLDING-NEXT:    vor.vv v10, v10, v9, v0.t
 ; FOLDING-NEXT:    vor.vv v8, v10, v11
 ; FOLDING-NEXT:    ret
@@ -484,7 +484,7 @@ define <vscale x 2 x i8> @vwop_vscale_zext_i1i8_multiple_users(ptr %x, ptr %y, p
 ; NO_FOLDING-NEXT:    vmv1r.v v11, v9
 ; NO_FOLDING-NEXT:    vlm.v v8, (a1)
 ; NO_FOLDING-NEXT:    vadd.vi v11, v9, -1, v0.t
-; NO_FOLDING-NEXT:    vmv1r.v v0, v8
+; NO_FOLDING-NEXT:    vmmv.m v0, v8
 ; NO_FOLDING-NEXT:    vor.vv v10, v10, v9, v0.t
 ; NO_FOLDING-NEXT:    vor.vv v8, v10, v11
 ; NO_FOLDING-NEXT:    ret
@@ -501,7 +501,7 @@ define <vscale x 2 x i8> @vwop_vscale_zext_i1i8_multiple_users(ptr %x, ptr %y, p
 ; FOLDING-NEXT:    vmv1r.v v11, v9
 ; FOLDING-NEXT:    vlm.v v8, (a1)
 ; FOLDING-NEXT:    vadd.vi v11, v9, -1, v0.t
-; FOLDING-NEXT:    vmv1r.v v0, v8
+; FOLDING-NEXT:    vmmv.m v0, v8
 ; FOLDING-NEXT:    vor.vv v10, v10, v9, v0.t
 ; FOLDING-NEXT:    vor.vv v8, v10, v11
 ; FOLDING-NEXT:    ret

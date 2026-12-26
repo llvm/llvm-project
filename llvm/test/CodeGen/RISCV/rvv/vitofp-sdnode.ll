@@ -1254,7 +1254,7 @@ define <vscale x 8 x bfloat> @vsitofp_nxv8i64_nxv8bf16(<vscale x 8 x i64> %va) {
 ; ZVFBFMIN-NEXT:    addi a0, a0, 16
 ; ZVFBFMIN-NEXT:    vl8r.v v16, (a0) # vscale x 64-byte Folded Reload
 ; ZVFBFMIN-NEXT:    vadd.vi v16, v16, -1, v0.t
-; ZVFBFMIN-NEXT:    vmv1r.v v0, v7
+; ZVFBFMIN-NEXT:    vmmv.m v0, v7
 ; ZVFBFMIN-NEXT:    vor.vi v16, v16, 1, v0.t
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e32, m4, ta, ma
 ; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v12, v16
@@ -1341,7 +1341,7 @@ define <vscale x 8 x bfloat> @vsitofp_nxv8i64_nxv8bf16(<vscale x 8 x i64> %va) {
 ; ZVFBFA-NEXT:    addi a0, a0, 16
 ; ZVFBFA-NEXT:    vl8r.v v16, (a0) # vscale x 64-byte Folded Reload
 ; ZVFBFA-NEXT:    vadd.vi v16, v16, -1, v0.t
-; ZVFBFA-NEXT:    vmv1r.v v0, v7
+; ZVFBFA-NEXT:    vmmv.m v0, v7
 ; ZVFBFA-NEXT:    vor.vi v16, v16, 1, v0.t
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e32, m4, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v12, v16

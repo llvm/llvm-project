@@ -263,6 +263,8 @@ void RISCVCodeGenPassBuilder::addPostRegAlloc(PassManagerWrapper &PMW) {
 }
 
 void RISCVCodeGenPassBuilder::addPreSched2(PassManagerWrapper &PMW) {
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(RISCVVectorMaskCopyPass(), PMW);
   addMachineFunctionPass(RISCVExpandPseudoPostRAPass(), PMW);
 
   addMachineFunctionPass(MachineKCFIPass(), PMW);

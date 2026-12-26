@@ -1650,7 +1650,7 @@ define <vscale x 4 x i32> @vwaddu_zext_chain_nxv4i1_nxv4i32(<vscale x 4 x i32> %
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, mu
 ; CHECK-NEXT:    vadd.vi v8, v8, 1, v0.t
-; CHECK-NEXT:    vmv1r.v v0, v10
+; CHECK-NEXT:    vmmv.m v0, v10
 ; CHECK-NEXT:    vadd.vi v8, v8, 1, v0.t
 ; CHECK-NEXT:    ret
   %za = zext <vscale x 4 x i1> %a to <vscale x 4 x i32>

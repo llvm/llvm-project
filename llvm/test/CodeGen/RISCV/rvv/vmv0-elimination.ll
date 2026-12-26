@@ -13,7 +13,7 @@ define <vscale x 1 x i64> @between_inline_asm(<vscale x 1 x i64> %a, <vscale x 1
 ; CHECK-NEXT:    #NO_APP
 ; CHECK-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
 ; CHECK-NEXT:    vmv1r.v v11, v0
-; CHECK-NEXT:    vmv1r.v v0, v10
+; CHECK-NEXT:    vmmv.m v0, v10
 ; CHECK-NEXT:    vadd.vv v9, v8, v9, v0.t
 ; CHECK-NEXT:    vmv1r.v v0, v11
 ; CHECK-NEXT:    #APP

@@ -66,6 +66,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeRISCVTarget() {
   initializeRISCVFoldMemOffsetLegacyPass(*PR);
   initializeRISCVExpandPseudoPreRALegacyPass(*PR);
   initializeRISCVExpandPseudoPreEmitLegacyPass(*PR);
+  initializeRISCVVectorMaskCopyLegacyPass(*PR);
   initializeRISCVVectorPeepholeLegacyPass(*PR);
   initializeRISCVVLOptimizerLegacyPass(*PR);
   initializeRISCVVMV0EliminationLegacyPass(*PR);
@@ -497,6 +498,8 @@ bool RISCVPassConfig::addGlobalInstructionSelect() {
 }
 
 void RISCVPassConfig::addPreSched2() {
+  if (TM->getOptLevel() != CodeGenOptLevel::None)
+    addPass(createRISCVVectorMaskCopyLegacyPass());
   addPass(createRISCVExpandPseudoPostRALegacyPass());
 
   // Emit KCFI checks for indirect calls.
