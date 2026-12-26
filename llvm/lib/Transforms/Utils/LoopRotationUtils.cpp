@@ -98,11 +98,10 @@ static void InsertNewValueIntoMap(ValueToValueMapTy &VM, Value *K, Value *V) {
 /// old header into the preheader.  If there were uses of the values produced by
 /// these instruction that were outside of the loop, we have to insert PHI nodes
 /// to merge the two values.  Do this now.
-static void RewriteUsesOfClonedInstructions(BasicBlock *OrigHeader,
-                                            BasicBlock *OrigPreheader,
-                                            ValueToValueMapTy &ValueMap,
-                                            ScalarEvolution *SE,
-                                SmallVectorImpl<PHINode*> *InsertedPHIs) {
+static void RewriteUsesOfClonedInstructions(
+    const Loop &L, BasicBlock *OrigHeader, BasicBlock *OrigPreheader,
+    BasicBlock *NewHeader, ValueToValueMapTy &ValueMap, ScalarEvolution *SE,
+    SmallVectorImpl<PHINode *> *InsertedPHIs) {
   // Remove PHI node entries that are no longer live.
   BasicBlock::iterator I, E = OrigHeader->end();
   for (I = OrigHeader->begin(); PHINode *PN = dyn_cast<PHINode>(I); ++I)
@@ -136,9 +135,10 @@ static void RewriteUsesOfClonedInstructions(BasicBlock *OrigHeader,
       // SSAUpdater can't handle a non-PHI use in the same block as an
       // earlier def. We can easily handle those cases manually.
       Instruction *UserInst = cast<Instruction>(U.getUser());
-      if (!isa<PHINode>(UserInst)) {
-        BasicBlock *UserBB = UserInst->getParent();
-
+      BasicBlock *UserBB = UserInst->getParent();
+      if (auto *UserPN = dyn_cast<PHINode>(UserInst)) {
+        UserBB = UserPN->getIncomingBlock(U);
+      } else {
         // The original users in the OrigHeader are already using the
         // original definitions.
         if (UserBB == OrigHeader)
@@ -150,6 +150,15 @@ static void RewriteUsesOfClonedInstructions(BasicBlock *OrigHeader,
           U = OrigPreHeaderVal;
           continue;
         }
+      }
+
+      // NewHeader dominates the rest of the loop, so uses there see the value
+      // that is available in NewHeader. Don't ask SSAUpdater about the block of
+      // the use: if a subloop has several entering edges (due to indirectbr),
+      // it may add a PHI node to the subloop header, which breaks LCSSA form.
+      if (UserBB != OrigHeader && L.contains(UserBB)) {
+        U.set(SSA.GetValueAtEndOfBlock(NewHeader));
+        continue;
       }
 
       // Anything else can be handled by SSAUpdater.
@@ -171,12 +180,14 @@ static void RewriteUsesOfClonedInstructions(BasicBlock *OrigHeader,
       // Users in the OrigPreHeader need to use the value to which the
       // original definitions are mapped and anything else can be handled by
       // the SSAUpdater. To avoid adding PHINodes, check if the value is
-      // available in UserBB, if not substitute poison.
+      // available in UserBB (or in NewHeader, for the rest of the loop), if not
+      // substitute poison.
+      BasicBlock *LookupBB = L.contains(UserBB) ? NewHeader : UserBB;
       Value *NewVal;
       if (UserBB == OrigPreheader)
         NewVal = OrigPreHeaderVal;
-      else if (SSA.HasValueForBlock(UserBB))
-        NewVal = SSA.GetValueInMiddleOfBlock(UserBB);
+      else if (SSA.HasValueForBlock(LookupBB))
+        NewVal = SSA.GetValueInMiddleOfBlock(LookupBB);
       else
         NewVal = PoisonValue::get(OrigHeaderVal->getType());
       DVR->replaceVariableLocationOp(OrigHeaderVal, NewVal);
@@ -759,8 +770,8 @@ bool LoopRotate::rotateLoop(Loop *L, bool SimplifiedLatch) {
   SmallVector<PHINode *, 2> InsertedPHIs;
   // If there were any uses of instructions in the duplicated block outside the
   // loop, update them, inserting PHI nodes as required
-  RewriteUsesOfClonedInstructions(OrigHeader, OrigPreheader, ValueMap, SE,
-                                  &InsertedPHIs);
+  RewriteUsesOfClonedInstructions(*L, OrigHeader, OrigPreheader, NewHeader,
+                                  ValueMap, SE, &InsertedPHIs);
 
   // Attach debug records to the new phis if that phi uses a value that
   // previously had debug metadata attached. This keeps the debug info
