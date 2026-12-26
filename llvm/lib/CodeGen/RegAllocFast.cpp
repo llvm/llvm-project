@@ -2301,8 +2301,9 @@ void RegAllocFastImpl::selectInlineAsmRegsToFold(
 
     // A subregister def would write only part of the slot, and the fold
     // stores the register there first only if the asm reads it, so its other
-    // lanes would be lost. A subregister use could be folded at its offset in
-    // the slot, as the greedy allocator does, but isn't yet.
+    // lanes would be lost. A subregister use gets a register too: the greedy
+    // allocator folds one at its offset in the slot, but this allocator
+    // doesn't.
     AsmOperandReg &R = Regs[findOrAddAsmOperandReg(Regs, Reg, *MRI)];
     R.Foldable &= MI.mayFoldInlineAsmRegOp(I) && !MO.getSubReg();
     if (MO.isUse()) {
