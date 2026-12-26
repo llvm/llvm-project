@@ -2655,19 +2655,32 @@ bool GCNHazardRecognizer::fixVALUTransCoexecutionHazards(MachineInstr *MI) {
 
   const SIInstrInfo *TII = ST.getInstrInfo();
   const SIRegisterInfo *TRI = ST.getRegisterInfo();
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
 
-  auto IsTransHazardFn = [MI, TII, TRI](const MachineInstr &I) {
+  // LDS DMA issues on the VALU pipe, so it covers a later VALU below. Its
+  // VGPR address operands nevertheless use memory ordering: an implicit
+  // VA_VDST drain in normal scheduling mode, or the wait that
+  // SIInsertWaitcnts inserts in expert mode. Scalar operands get neither,
+  // and a pseudo-scalar TRANS can feed an saddr or tensor descriptor, so
+  // only the vector uses are exempt. This matches the WMMA co-execution
+  // rule, where DMA isn't a hazard victim.
+  bool IsLDSDMA = SIInstrInfo::isLDSDMA(*MI);
+
+  auto IsTransHazardFn = [MI, TII, TRI, &MRI, IsLDSDMA](const MachineInstr &I) {
     if (!SIInstrInfo::isTRANS(I))
       return false;
 
-    // RAW: Trans(I) writes, VALU(MI) reads.
+    // RAW: Trans(I) writes, MI reads.
     Register TransDef = TII->getNamedOperand(I, AMDGPU::OpName::vdst)->getReg();
-    for (const MachineOperand &ValuUse : MI->explicit_uses()) {
-      if (ValuUse.isReg() && TRI->regsOverlap(TransDef, ValuUse.getReg()))
+    for (const MachineOperand &Use : MI->explicit_uses()) {
+      if (!Use.isReg() ||
+          (IsLDSDMA && TRI->isVectorRegister(MRI, Use.getReg())))
+        continue;
+      if (TRI->regsOverlap(TransDef, Use.getReg()))
         return true;
     }
 
-    // WAR: Trans(I) reads, VALU(MI) writes. Use modifiesRegister for
+    // WAR: Trans(I) reads, MI writes. Use modifiesRegister for
     // multi-dest VALUs.
     for (const MachineOperand &TransUse : I.explicit_uses()) {
       if (TransUse.isReg() && MI->modifiesRegister(TransUse.getReg(), TRI))
