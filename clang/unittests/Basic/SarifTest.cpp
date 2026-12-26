@@ -404,4 +404,24 @@ TEST_F(SarifDocumentWriterTest, artifactIndexMatchesArrayPosition) {
                           R"("location":{"index":0,"uri":"file:///z.cpp"})"));
 }
 
+TEST(SarifUriBaseTest, remapsToLongestMatchingBase) {
+  llvm::StringMap<SarifUriBase> Bases;
+  Bases["ROOT"] = *SarifUriBase::create("file:///root/");
+  Bases["SRC"] = *SarifUriBase::create("file:///root/src/");
+
+  StringRef Id;
+  EXPECT_EQ(
+      SarifUriBase::remapUriToBaseUri("file:///root/src/a.cpp", Bases, Id),
+      "a.cpp");
+  EXPECT_EQ(Id, "SRC");
+}
+
+TEST(SarifUriBaseTest, rejectsMalformedBaseUris) {
+  EXPECT_TRUE(SarifUriBase::create("x-a+b.1://root"));
+  EXPECT_FALSE(SarifUriBase::create("://root/"));
+  EXPECT_FALSE(SarifUriBase::create("1file:///root/"));
+  EXPECT_FALSE(SarifUriBase::create("/root://dir/"));
+  EXPECT_FALSE(SarifUriBase::create("file://"));
+}
+
 } // namespace
