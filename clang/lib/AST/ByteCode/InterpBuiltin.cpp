@@ -4671,13 +4671,13 @@ static bool interp__builtin_ia32_vpdp(InterpState &S, CodePtr OpPC,
 
 // Bit Matrix Multiply and Accumulate (AVX512BMM). Each 256-bit lane holds a
 // 16x16 bit matrix as 16 x i16 elements; element i is row i and bit j of that
-// element is entry [i][j]. The accumulator (third argument, src1 in the AMD
+// element is entry [i][j]. The accumulator (first argument, src1 in the AMD
 // ISA) provides the initial value of each result bit, into which the bit-matrix
-// product of the first two arguments (src2 * src3) is reduced with OR (vbmacor)
+// product of the last two arguments (src2 * src3) is reduced with OR (vbmacor)
 // or XOR (vbmacxor):
 //   for i in 0..15, j in 0..15:
-//     bit = C[16*i+j]
-//     for k in 0..15: bit OP= A[16*i+k] & B[16*k+j]
+//     bit = A[16*i+j]
+//     for k in 0..15: bit OP= B[16*i+k] & C[16*k+j]
 //     dest[16*i+j] = bit
 static bool interp__builtin_ia32_bmac(InterpState &S, CodePtr OpPC,
                                       const CallExpr *Call, bool IsXor) {
@@ -4714,25 +4714,25 @@ static bool interp__builtin_ia32_bmac(InterpState &S, CodePtr OpPC,
   bool DstUnsigned = ElemT == PT_Uint16;
 
   // Lanes are always 16-bit; gather them so the reduction below is untyped.
-  SmallVector<uint16_t> AVals(NumElems), BVals(NumElems), Acc(NumElems);
+  SmallVector<uint16_t> Acc(NumElems), BVals(NumElems), CVals(NumElems);
   INT_TYPE_SWITCH_NO_BOOL(ElemT, {
     for (unsigned I = 0; I != NumElems; ++I) {
-      AVals[I] = (uint16_t)A.elem<T>(I).toAPSInt().getZExtValue();
+      Acc[I] = (uint16_t)A.elem<T>(I).toAPSInt().getZExtValue();
       BVals[I] = (uint16_t)B.elem<T>(I).toAPSInt().getZExtValue();
-      Acc[I] = (uint16_t)C.elem<T>(I).toAPSInt().getZExtValue();
+      CVals[I] = (uint16_t)C.elem<T>(I).toAPSInt().getZExtValue();
     }
   });
 
   for (unsigned Lane = 0; Lane != NumElems; Lane += 16) {
     for (unsigned I = 0; I != 16; ++I) {
-      uint16_t AVal = AVals[Lane + I], DVal = Acc[Lane + I];
+      uint16_t BVal = BVals[Lane + I], DVal = Acc[Lane + I];
       for (unsigned J = 0; J != 16; ++J) {
         // Seed the reduction with the accumulator bit, then fold in each
         // product term with the same operator (OR for vbmacor, XOR for
         // vbmacxor).
         unsigned Bit = (DVal >> J) & 1u;
         for (unsigned K = 0; K != 16; ++K) {
-          unsigned Product = ((AVal >> K) & 1u) & ((BVals[Lane + K] >> J) & 1u);
+          unsigned Product = ((BVal >> K) & 1u) & ((CVals[Lane + K] >> J) & 1u);
           Bit = IsXor ? (Bit ^ Product) : (Bit | Product);
         }
         DVal = (DVal & ~(uint16_t(1) << J)) | (uint16_t(Bit) << J);

@@ -39,9 +39,9 @@
 /// \code{.operation}
 ///   for i in 0 to 15
 ///     for j in 0 to 15
-///       reduction_bit = __C[16*i+j]
+///       reduction_bit = __A[16*i+j]
 ///       for k in 0 to 15
-///         reduction_bit |= __A[16*i+k] & __B[16*k+j]
+///         reduction_bit |= __B[16*i+k] & __C[16*k+j]
 ///       end for k
 ///       dest[16*i+j] = reduction_bit
 ///     end for j
@@ -53,11 +53,11 @@
 /// This intrinsic corresponds to the <c> VBMACOR16X16X16 </c> instruction.
 ///
 /// \param __A
-///    A 256-bit vector containing a 16x16 bit matrix.
+///    A 256-bit accumulator vector containing the initial values to OR with.
 /// \param __B
 ///    A 256-bit vector containing a 16x16 bit matrix.
 /// \param __C
-///    A 256-bit accumulator vector containing the initial values to OR with.
+///    A 256-bit vector containing a 16x16 bit matrix.
 /// \returns A 256-bit vector containing the accumulated result.
 /// \note This instruction does not support masking.
 static __inline __m256i __DEFAULT_FN_ATTRS256_CONSTEXPR
@@ -74,9 +74,9 @@ _mm256_bmacor16x16x16(__m256i __A, __m256i __B, __m256i __C) {
 /// \code{.operation}
 ///   for i in 0 to 15
 ///     for j in 0 to 15
-///       reduction_bit = __C[16*i+j]
+///       reduction_bit = __A[16*i+j]
 ///       for k in 0 to 15
-///         reduction_bit ^= __A[16*i+k] & __B[16*k+j]
+///         reduction_bit ^= __B[16*i+k] & __C[16*k+j]
 ///       end for k
 ///       dest[16*i+j] = reduction_bit
 ///     end for j
@@ -88,11 +88,11 @@ _mm256_bmacor16x16x16(__m256i __A, __m256i __B, __m256i __C) {
 /// This intrinsic corresponds to the <c> VBMACXOR16X16X16 </c> instruction.
 ///
 /// \param __A
-///    A 256-bit vector containing a 16x16 bit matrix.
+///    A 256-bit accumulator vector containing the initial values to XOR with.
 /// \param __B
 ///    A 256-bit vector containing a 16x16 bit matrix.
 /// \param __C
-///    A 256-bit accumulator vector containing the initial values to XOR with.
+///    A 256-bit vector containing a 16x16 bit matrix.
 /// \returns A 256-bit vector containing the accumulated result.
 /// \note This instruction does not support masking.
 static __inline __m256i __DEFAULT_FN_ATTRS256_CONSTEXPR
