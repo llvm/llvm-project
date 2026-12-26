@@ -63448,7 +63448,9 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
   // an extracted subvector.
   if (IsSplat &&
       (VT.is256BitVector() || (VT.is512BitVector() && Subtarget.hasAVX512()))) {
-    if (ISD::isNormalLoad(Op0.getNode()) ||
+    if ((ISD::isNormalLoad(Op0.getNode()) &&
+         (Op0.getValueType().is128BitVector() ||
+          Op0.getValueType().is256BitVector())) ||
         Op0.getOpcode() == X86ISD::VBROADCAST_LOAD ||
         Op0.getOpcode() == X86ISD::SUBV_BROADCAST_LOAD) {
       auto *Mem = cast<MemSDNode>(Op0);
