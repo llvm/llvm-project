@@ -22,12 +22,14 @@
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleSpec.h"
 #include "lldb/Expression/DiagnosticManager.h"
+#include "lldb/Expression/Expression.h"
 #include "lldb/Expression/Materializer.h"
 #include "lldb/Symbol/CompileUnit.h"
 #include "lldb/Symbol/CompilerDecl.h"
 #include "lldb/Symbol/CompilerDeclContext.h"
 #include "lldb/Symbol/Function.h"
 #include "lldb/Symbol/ObjectFile.h"
+#include "lldb/Symbol/Symbol.h"
 #include "lldb/Symbol/SymbolContext.h"
 #include "lldb/Symbol/SymbolFile.h"
 #include "lldb/Symbol/SymbolVendor.h"
@@ -57,8 +59,11 @@
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclarationName.h"
 #include "clang/AST/RecursiveASTVisitor.h"
+#include "llvm/ADT/DenseSet.h"
 
 #include "Plugins/LanguageRuntime/ObjC/ObjCLanguageRuntime.h"
+
+#include <tuple>
 
 using namespace lldb;
 using namespace lldb_private;
@@ -67,6 +72,44 @@ using namespace clang;
 static const char *g_lldb_local_vars_namespace_cstr = "$__lldb_local_vars";
 
 namespace {
+SymbolContextList
+FilterOverriddenFunctions(const SymbolContextList &functions) {
+  llvm::DenseSet<std::tuple<lldb_private::Module *, ConstString, addr_t>>
+      definitions;
+  for (const SymbolContext &context : functions) {
+    Function *function = context.function;
+    if (function && function->IsExternal()) {
+      definitions.insert(
+          {context.module_sp.get(),
+           function->GetMangled().GetName(Mangled::ePreferMangled),
+           function->GetAddress().GetFileAddress()});
+    }
+  }
+
+  SymbolContextList filtered;
+  for (const SymbolContext &context : functions) {
+    Function *function = context.function;
+    ObjectFile *object =
+        context.module_sp ? context.module_sp->GetObjectFile() : nullptr;
+    if (object && function && function->IsExternal()) {
+      ConstString name =
+          function->GetMangled().GetName(Mangled::ePreferMangled);
+      addr_t address = function->GetAddress().GetFileAddress();
+      Symbol *linked = object->FindLinkedFunctionSymbol(name, address);
+      // Drop this DWARF candidate if:
+      // 1. The object file links its name to a definition at another address
+      // 2. Lookup found a DWARF definition at the linked address. Otherwise,
+      //    keep this candidate for its type.
+      if (linked && linked->GetFileAddress() != address &&
+          definitions.contains(
+              {context.module_sp.get(), name, linked->GetFileAddress()}))
+        continue;
+    }
+    filtered.Append(context);
+  }
+  return filtered;
+}
+
 /// A lambda is represented by Clang as an artifical class whose
 /// members are the lambda captures. If we capture a 'this' pointer,
 /// the artifical class will contain a member variable named 'this'.
@@ -644,6 +687,9 @@ lldb::VariableSP ClangExpressionDeclMap::FindGlobalVariable(
 
   if (vars.GetSize() == 0)
     return VariableSP();
+
+  // The first match may come from the weak definition's DIE. This can work
+  // because its DW_AT_location resolves to the strong ELF symbol's address.
   return vars.GetVariableAtIndex(0);
 }
 
@@ -1283,6 +1329,10 @@ bool ClangExpressionDeclMap::LookupFunction(
         sc_list);
   }
 
+  // Select the linked definition before scope filtering or type deduplication.
+  if (sc_list.GetSize() > 1)
+    sc_list = FilterOverriddenFunctions(sc_list);
+
   // If we found more than one function, see if we can use the frame's decl
   // context to remove functions that are shadowed by other functions which
   // match in type but are nearer in scope.
@@ -1832,6 +1882,7 @@ void ClangExpressionDeclMap::AddOneFunction(NameSearchContext &context,
   CompilerType function_clang_type;
 
   bool is_indirect_function = false;
+  Target *target = m_parser_vars->m_exe_ctx.GetTargetPtr();
 
   if (function) {
     Type *function_type = function->GetType();
@@ -1925,6 +1976,22 @@ void ClangExpressionDeclMap::AddOneFunction(NameSearchContext &context,
 
         return;
       }
+
+      // Keep the selected declaration through JIT lookup if the function and
+      // its linked symbol are found in the main executable. Otherwise, leave it
+      // to the JIT to look up the symbol by name in this or another image.
+      ModuleSP module = function->GetCompileUnit()->GetModule();
+      ObjectFile *object = module ? module->GetObjectFile() : nullptr;
+      ConstString lookup_name =
+          function->GetMangled().GetName(Mangled::ePreferMangled);
+      if (target && object && module == target->GetExecutableModule() &&
+          object->FindLinkedFunctionSymbol(
+              lookup_name, function->GetAddress().GetFileAddress())) {
+        FunctionCallLabel label{
+            {}, module->GetID(), function->GetID(), lookup_name.GetStringRef()};
+        function_decl->addAttr(clang::AsmLabelAttr::CreateImplicit(
+            *m_ast_context, label.toString()));
+      }
     } else {
       // We failed to copy the type we found
       LLDB_LOG(log,
@@ -1942,8 +2009,6 @@ void ClangExpressionDeclMap::AddOneFunction(NameSearchContext &context,
     LLDB_LOG(log, "  AddOneFunction called with no function and no symbol");
     return;
   }
-
-  Target *target = m_parser_vars->m_exe_ctx.GetTargetPtr();
 
   lldb::addr_t load_addr =
       fun_address.GetCallableLoadAddress(target, is_indirect_function);

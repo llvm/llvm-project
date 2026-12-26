@@ -683,3 +683,68 @@ Symbols:
       module_sp->FindFirstSymbolWithNameAndType("printf", eSymbolTypeCode);
   ASSERT_NE(nullptr, real);
 }
+
+TEST_F(ObjectFileELFTest, FindLinkedFunctionSymbol) {
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x10
+    Size:            0x100
+Symbols:
+  - Name:            action
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x1000
+    Binding:         STB_LOCAL
+  - Name:            action (1)
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x1010
+    Binding:         STB_GLOBAL
+  - Name:            weak_action
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x1030
+    Binding:         STB_WEAK
+  - Name:            ambiguous
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x1040
+    Binding:         STB_GLOBAL
+  - Name:            ambiguous (1)
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x1050
+    Binding:         STB_GLOBAL
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  ObjectFile *object_file = module_sp->GetObjectFile();
+  ASSERT_NE(nullptr, object_file);
+
+  auto linked_address = [&](llvm::StringRef name, addr_t file_addr) {
+    Symbol *symbol =
+        object_file->FindLinkedFunctionSymbol(ConstString(name), file_addr);
+    return symbol ? symbol->GetFileAddress() : LLDB_INVALID_ADDRESS;
+  };
+
+  // A definition with a symbol of its own, even a local one, is not
+  // overridden.
+  EXPECT_EQ(0x1000u, linked_address("action", 0x1000));
+  EXPECT_EQ(0x1010u, linked_address("action", 0x1010));
+  // An overridden definition has no symbol at its address.
+  EXPECT_EQ(0x1010u, linked_address("action", 0x1020));
+  EXPECT_EQ(0x1030u, linked_address("weak_action", 0x1060));
+  EXPECT_EQ(LLDB_INVALID_ADDRESS, linked_address("ambiguous", 0x1060));
+  EXPECT_EQ(LLDB_INVALID_ADDRESS, linked_address("missing", 0x1060));
+}
