@@ -618,3 +618,30 @@ func.func @region_branch_op_followed_by_cf_br(%arg0: f32) -> f32 {
 ^bb2:
   return %0 : f32
 }
+
+// -----
+
+// Regression test: sorting live BlockArguments with the same argument index
+// from distinct blocks in the same region must not assert in ValueComparator.
+// https://github.com/llvm/llvm-project/issues/243226
+
+// CHECK-LABEL: func.func @block_args_distinct_blocks_same_region()
+//       CHECK: ^bb1(%[[ARG0:.*]]: memref<i32>, %{{.*}}: i1):
+//       CHECK: ^bb2(%[[ARG1:.*]]: memref<i32>, %{{.*}}: i1):
+//       CHECK: ^bb3:
+//       CHECK:   %[[BASE0:.*]], %{{.*}} = memref.extract_strided_metadata %[[ARG0]]
+//       CHECK:   %[[BASE1:.*]], %{{.*}} = memref.extract_strided_metadata %[[ARG1]]
+//       CHECK:   bufferization.dealloc (%[[BASE0]] : memref<i32>)
+//       CHECK:   bufferization.dealloc (%[[BASE1]] : memref<i32>)
+//       CHECK:   return
+func.func @block_args_distinct_blocks_same_region() -> (memref<i32>, memref<i32>) {
+  %a = memref.alloc() : memref<i32>
+  %b = memref.alloc() : memref<i32>
+  cf.br ^bb1(%a : memref<i32>)
+^bb1(%arg0: memref<i32>):
+  cf.br ^bb2(%b : memref<i32>)
+^bb2(%arg1: memref<i32>):
+  cf.br ^bb3
+^bb3:
+  return %arg0, %arg1 : memref<i32>, memref<i32>
+}
