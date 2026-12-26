@@ -3480,7 +3480,8 @@ static bool canFoldIVIncExpr(const ScalarOptions &Opts, const SCEV *IncExpr,
 }
 
 /// Generate an add or subtract for each IVInc in a chain to materialize the IV
-/// user's operand from the previous IV user's operand.
+/// user's operand from the previous IV user's operand, or from a common base if
+/// the target prefers independent addresses.
 void LSRInstance::GenerateIVChain(const IVChain &Chain,
                                   SmallVectorImpl<WeakTrackingVH> &DeadInsts) {
   // Find the new IVOperand for the head of the chain. It may have been replaced
@@ -3523,6 +3524,13 @@ void LSRInstance::GenerateIVChain(const IVChain &Chain,
   SmallVector<std::pair<const SCEV *, Value *>> Bases;
   Bases.emplace_back(Accum, IVSrc);
 
+  // The address that the next addresses are computed from, if the target
+  // prefers independent addresses.
+  const unsigned MaxOffsets = TTI.getMaxLSRChainOffsets();
+  const SCEV *RootAccum = Accum;
+  Value *Root = IVSrc;
+  unsigned NumRootUsers = 0;
+
   for (const IVInc &Inc : Chain) {
     Instruction *InsertPt = Inc.UserInst;
     if (isa<PHINode>(InsertPt))
@@ -3560,6 +3568,28 @@ void LSRInstance::GenerateIVChain(const IVChain &Chain,
         break;
       }
     }
+    if (!FoundBase && MaxOffsets > 1 && !isa<SCEVConstant>(Inc.IncExpr) &&
+        isAddressUse(TTI, Inc.UserInst, Inc.IVOperand)) {
+      // Add a loop-invariant offset to the root.
+      Rewriter.clearPostInc();
+      Value *Offset = Rewriter.expandCodeFor(SE.getMinusSCEV(Accum, RootAccum),
+                                             IntTy, InsertPt);
+      IVOper = Rewriter.expandCodeFor(
+          SE.getAddExpr(SE.getUnknown(Root), SE.getUnknown(Offset)), IVTy,
+          InsertPt);
+      Bases.emplace_back(Accum, IVOper);
+      IVSrc = IVOper;
+      LeftOverExpr = nullptr;
+      FoundBase = true;
+
+      // Start again from this address, so that a common stride can reuse the
+      // offsets.
+      if (++NumRootUsers == MaxOffsets) {
+        RootAccum = Accum;
+        Root = IVOper;
+        NumRootUsers = 0;
+      }
+    }
     if (!FoundBase && LeftOverExpr && !LeftOverExpr->isZero()) {
       // Expand the IV increment.
       Rewriter.clearPostInc();
@@ -3575,6 +3605,9 @@ void LSRInstance::GenerateIVChain(const IVChain &Chain,
         Bases.emplace_back(Accum, IVOper);
         IVSrc = IVOper;
         LeftOverExpr = nullptr;
+        RootAccum = Accum;
+        Root = IVOper;
+        NumRootUsers = 0;
       }
     }
     Type *OperTy = Inc.IVOperand->getType();
