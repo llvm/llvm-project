@@ -118,6 +118,25 @@ func.func @ctlz(%arg: i32) -> i32 {
 
 // -----
 
+// For i6, checking 3 bits and then 1 leaves 2 bits to search. Rounding
+// the remaining width down to 1 would give ctlz(1) = 4 instead of 5.
+func.func @ctlz_i6(%arg: i6) -> i6 {
+  %res = math.ctlz %arg : i6
+  return %res : i6
+}
+
+// CHECK-LABEL: @ctlz_i6
+// CHECK-DAG: %[[C0:.+]] = arith.constant 0 : i6
+// CHECK-DAG: %[[C1:.+]] = arith.constant 1 : i6
+// CHECK-DAG: %[[C3:.+]] = arith.constant 3 : i6
+// CHECK: %[[COUNT0:.+]] = arith.select %{{.+}}, %[[C3]], %[[C0]]
+// CHECK: %[[INC1:.+]] = arith.addi %[[COUNT0]], %[[C1]]
+// CHECK: %[[COUNT1:.+]] = arith.select %{{.+}}, %[[INC1]], %[[COUNT0]]
+// CHECK: %[[INC2:.+]] = arith.addi %[[COUNT1]], %[[C1]]
+// CHECK: arith.select %{{.+}}, %[[INC2]], %[[COUNT1]]
+
+// -----
+
 func.func @ctlz_vector(%arg: vector<4xi32>) -> vector<4xi32> {
   // CHECK-FILTER: math.ctlz
   %res = math.ctlz %arg : vector<4xi32>
