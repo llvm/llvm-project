@@ -717,6 +717,12 @@ struct LoopInterchange {
         LLVM_DEBUG(dbgs() << "Not valid loop candidate for interchange\n");
         continue;
       }
+      // Check for cycles that are not loops. If one doesn't terminate,
+      // interchanging could execute iterations never reached.
+      if (!isLoopNestFinite(LoopList.front(), AR->SE, *LI)) {
+        LLVM_DEBUG(dbgs() << "Loop nest may not be finite\n");
+        continue;
+      }
       Changed |= processLoopList(LoopList);
     }
     return Changed;
