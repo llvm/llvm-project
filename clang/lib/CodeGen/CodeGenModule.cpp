@@ -2083,27 +2083,6 @@ void CodeGenModule::Release() {
             getDiags().Report(I.second, diag::err_ppc_impossible_musttail) << 2;
         }
       }
-    } else if (getTriple().isMIPS()) {
-      for (auto &I : MustTailCallUndefinedGlobals) {
-        const FunctionDecl *FD = I.first;
-        StringRef MangledName = getMangledName(GlobalDecl(FD));
-        llvm::GlobalValue *Entry = GetGlobalValue(MangledName);
-
-        if (!Entry)
-          continue;
-
-        bool CalleeIsLocal;
-        if (Entry->isDeclarationForLinker()) {
-          // For declarations, only visibility can indicate locality.
-          CalleeIsLocal =
-              Entry->hasHiddenVisibility() || Entry->hasProtectedVisibility();
-        } else {
-          CalleeIsLocal = Entry->isDSOLocal();
-        }
-
-        if (!CalleeIsLocal)
-          getDiags().Report(I.second, diag::err_mips_impossible_musttail) << 1;
-      }
     }
   }
 
