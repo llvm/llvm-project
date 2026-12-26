@@ -7849,6 +7849,15 @@ TEST_F(FormatTest, EnforcedOperatorWraps) {
 TEST_F(FormatTest, NoOperandAlignment) {
   FormatStyle Style = getLLVMStyle();
   Style.AlignOperands = FormatStyle::OAS_DontAlign;
+  verifyFormat(
+      "auto this_is_a_beautiful_range = ranges::views::ints(10, 20) |\n"
+      "    ranges::views::transform([](int num) {\n"
+      "      int THIS_BODY_IS_OFF = 10;\n"
+      "      std::cout << THIS_BODY_IS_OFF;\n"
+      "      return THIS_BODY_IS_OFF;\n"
+      "    }) |\n"
+      "    ranges::to_vector;",
+      Style);
   verifyFormat("aaaaaaaaaaaaaa(aaaaaaaaaaaa,\n"
                "               aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n"
                "                   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa);",

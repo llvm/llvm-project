@@ -1233,6 +1233,8 @@ unsigned ContinuationIndenter::addTokenOnNewLine(LineState &State,
       (!Style.isJavaScript() || Current.NestingLevel != 0 ||
        !PreviousNonComment || PreviousNonComment->isNot(tok::equal) ||
        Current.isNoneOf(Keywords.kw_async, Keywords.kw_function))) {
+    if (CurrentState.StartOfFunctionCall > IndentedFromColumn)
+      CurrentState.StartOfFunctionCall = 0;
     CurrentState.NestedBlockIndent = State.Column;
   }
 
