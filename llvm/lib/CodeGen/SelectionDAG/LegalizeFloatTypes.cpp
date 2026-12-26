@@ -1833,7 +1833,21 @@ void DAGTypeLegalizer::ExpandFloatRes_FCEIL(SDNode *N,
 
 void DAGTypeLegalizer::ExpandFloatRes_FCOPYSIGN(SDNode *N,
                                                 SDValue &Lo, SDValue &Hi) {
-  ExpandFloatRes_Binary(N, RTLIB::getCOPYSIGN(N->getValueType(0)), Lo, Hi);
+  assert(N->getValueType(0) == MVT::ppcf128 &&
+         "Logic only correct for ppcf128!");
+  SDLoc dl(N);
+  SDValue OrigHi;
+  GetExpandedFloat(N->getOperand(0), Lo, OrigHi);
+  Hi = DAG.getNode(ISD::FCOPYSIGN, dl, MVT::f64, OrigHi, N->getOperand(1));
+
+  // A double-double is Hi + Lo, so if Hi flips sign, so must Lo.
+  SDValue Flip =
+      DAG.getNode(ISD::XOR, dl, MVT::i64, DAG.getBitcast(MVT::i64, OrigHi),
+                  DAG.getBitcast(MVT::i64, Hi));
+  Flip = DAG.getNode(ISD::AND, dl, MVT::i64, Flip,
+                     DAG.getConstant(APInt::getSignMask(64), dl, MVT::i64));
+  Lo = DAG.getNode(ISD::XOR, dl, MVT::i64, DAG.getBitcast(MVT::i64, Lo), Flip);
+  Lo = DAG.getBitcast(MVT::f64, Lo);
 }
 
 void DAGTypeLegalizer::ExpandFloatRes_FCOS(SDNode *N,
