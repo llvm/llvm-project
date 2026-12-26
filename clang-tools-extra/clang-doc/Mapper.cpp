@@ -67,6 +67,11 @@ bool MapASTVisitor::mapDecl(const T *D, bool IsDefinition) {
     // Skip function-internal decls.
     if (D->getParentFunctionOrMethod())
       return true;
+
+    // An enum cannot contain other declarations, so Clang only produces one
+    // when recovering from invalid code. There is no parent to attach it to.
+    if (isa<EnumDecl>(D->getDeclContext()))
+      return true;
   }
 
   std::pair<Info *, Info *> CP;
