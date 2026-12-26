@@ -73,9 +73,12 @@ struct TestMultiUseProducerFusion : public OpRewritePattern<linalg::GenericOp> {
         linalg::fuseElementwiseOps(rewriter, fusableOperand);
     if (!fusionResult)
       return rewriter.notifyMatchFailure(genericOp, "fusion failed");
+
+    Operation *fusedOp = fusionResult->fusedOp;
     for (auto [origValue, replacement] : fusionResult->replacements) {
       rewriter.replaceUsesWithIf(origValue, replacement, [&](OpOperand &use) {
-        return use.getOwner() != genericOp.getOperation();
+        return use.getOwner() != genericOp.getOperation() &&
+               use.getOwner() != fusedOp;
       });
     }
     rewriter.eraseOp(genericOp);
