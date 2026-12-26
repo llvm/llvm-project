@@ -56,6 +56,17 @@ define ptr @test_simplify4(ptr %str) {
   ret ptr %ret
 }
 
+; Check strpbrk(s, "aba") -> strpbrk(s, "ab").
+
+define ptr @test_simplify5(ptr %str) {
+; CHECK-LABEL: @test_simplify5(
+; CHECK-NEXT:    [[STRPBRK:%.*]] = call ptr @strpbrk(ptr [[STR:%.*]], ptr nonnull @redundant)
+; CHECK-NEXT:    ret ptr [[STRPBRK]]
+;
+  %ret = call ptr @strpbrk(ptr %str, ptr @redundant)
+  ret ptr %ret
+}
+
 ; Check cases that shouldn't be simplified.
 
 define ptr @test_no_simplify1(ptr %str, ptr %pat) {
