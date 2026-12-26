@@ -3415,7 +3415,7 @@ Instruction *InstCombinerImpl::visitFSub(BinaryOperator &I) {
 
   // (-X) - Op1 --> -(X + Op1)
   // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
-  if (I.hasNoSignedZeros() && !isa<ConstantExpr>(Op0) &&
+  if (I.hasAllowReassoc() && !isa<ConstantExpr>(Op0) &&
       match(Op0, m_OneUse(m_FNegOrFSubNegZero(m_Value(X))))) {
     Value *FAdd = Builder.CreateFAddFMF(X, Op1, &I);
     return UnaryOperator::CreateFNegFMF(FAdd, &I);

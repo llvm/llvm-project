@@ -731,8 +731,8 @@ define float @fneg_fsub(float %x, float %y) {
 
 define float @fneg_fsub_nsz(float %x, float %y) {
 ; CHECK-LABEL: @fneg_fsub_nsz(
-; CHECK-NEXT:    [[TMP1:%.*]] = fadd nsz float [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[SUB:%.*]] = fneg nsz float [[TMP1]]
+; CHECK-NEXT:    [[NEGX:%.*]] = fneg float [[X:%.*]]
+; CHECK-NEXT:    [[SUB:%.*]] = fsub nsz float [[NEGX]], [[Y:%.*]]
 ; CHECK-NEXT:    ret float [[SUB]]
 ;
   %negx = fneg float %x
@@ -766,8 +766,8 @@ define float @fake_fneg_fsub_fast_extra_use(float %x, float %y) {
 
 define <2 x float> @fake_fneg_fsub_vec(<2 x float> %x, <2 x float> %y) {
 ; CHECK-LABEL: @fake_fneg_fsub_vec(
-; CHECK-NEXT:    [[TMP1:%.*]] = fadd nsz <2 x float> [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[SUB:%.*]] = fneg nsz <2 x float> [[TMP1]]
+; CHECK-NEXT:    [[NEGX:%.*]] = fneg <2 x float> [[X:%.*]]
+; CHECK-NEXT:    [[SUB:%.*]] = fsub nsz <2 x float> [[NEGX]], [[Y:%.*]]
 ; CHECK-NEXT:    ret <2 x float> [[SUB]]
 ;
   %negx = fsub <2 x float> <float -0.0, float -0.0>, %x
@@ -973,4 +973,14 @@ define <2 x float> @fdiv_c1_use(<2 x float> %x, <2 x float> %y) {
   call void @use_vec(<2 x float> %m)
   %r = fsub <2 x float> %y, %m
   ret <2 x float> %r
+}
+
+define float @fneg_fsub_reassoc(float %x, float %y) {
+; CHECK-LABEL: @fneg_fsub_reassoc(
+; CHECK-NEXT: [[TMP1:%.*]] = fadd reassoc float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT: [[SUB:%.*]] = fneg reassoc float [[TMP1]]
+; CHECK-NEXT: ret float [[SUB]]
+  %negx = fneg float %x
+  %sub = fsub reassoc float %negx, %y
+  ret float %sub
 }
