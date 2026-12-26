@@ -2432,6 +2432,28 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     config->staticLink = (arg->getOption().getID() == OPT_static);
   config->preload = args.hasArg(OPT_preload);
 
+  // -threaded_starts_section (static arm64 kernels): emit
+  // __TEXT,__thread_starts with the arm64e threaded-rebase chains that
+  // XNU's rebase_threaded_starts() walks at boot.
+  if (args.hasArg(OPT_threaded_starts_section)) {
+    if (config->arch() != AK_arm64 && config->arch() != AK_arm64e) {
+      warn("-threaded_starts_section is only supported for arm64; ignoring");
+    } else if (!config->staticLink) {
+      warn("-threaded_starts_section is only supported for -static output; "
+           "ignoring");
+    } else if (args.hasArg(OPT_fixup_chains)) {
+      error("-threaded_starts_section cannot be combined with "
+            "-fixup_chains");
+    } else {
+      // arm64e links default to chained fixups (bind opcodes are no longer
+      // supported there), but a static kernel's fixups travel in the
+      // thread-starts chains instead of dyld's chained-fixups format, so
+      // -threaded_starts_section takes precedence over the default.
+      config->emitChainedFixups = false;
+      config->threadedStartsSection = true;
+    }
+  }
+
   if (const Arg *arg =
           args.getLastArg(OPT_flat_namespace, OPT_twolevel_namespace))
     config->namespaceKind = arg->getOption().getID() == OPT_twolevel_namespace

@@ -29,6 +29,8 @@
 #include "llvm/BinaryFormat/MachO.h"
 #include "llvm/Config/llvm-config.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/Endian.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/Parallel.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/TimeProfiler.h"
@@ -63,6 +65,7 @@ public:
   void writeSections();
   void applyOptimizationHints();
   void buildFixupChains();
+  void buildThreadedStartsChains();
   void writeUuid();
   void writeCodeSignature();
   void writeOutputFile();
@@ -827,6 +830,23 @@ static void scanRelocationsIn(ArrayRef<ConcatInputSection *> isecs) {
           ++it;
         Relocation &r = *it;
 
+        // ARM64_RELOC_AUTHENTICATED_POINTER relocations carry the key /
+        // discriminator / address-diversity bits on the relocation's own
+        // AuthInfo (parsed in InputFiles); the 32-bit sign-extended addend
+        // comes back via getAddend(). Record the auth bits here for the
+        // -threaded_starts_section chain encoding (chained fixups read them
+        // through addNonLazyBindingEntries instead).
+        if (config->threadedStartsSection &&
+            relocAttrs.hasAttr(RelocAttrBits::AUTH)) {
+          if (!dyn_cast_if_present<Symbol *>(r.referent))
+            error(isec->getLocation(r.offset) + ": authenticated pointers to "
+                  "local symbols are not supported");
+          else if (const AuthInfo *auth = r.getAuthInfo())
+            in.threadStarts->auth[{isec, r.offset}] = {
+                auth->diversity, auth->addrDiv,
+                static_cast<uint8_t>(auth->key)};
+        }
+
         // Canonicalize the referent so that later accesses in Writer won't
         // have to worry about it.
         auto *sym = dyn_cast_if_present<Symbol *>(r.referent);
@@ -863,6 +883,11 @@ static void scanRelocationsIn(ArrayRef<ConcatInputSection *> isecs) {
           prepareSymbolRelocation(sym, isec, *r, relocAttrs);
       } else if (config->emitChainedFixups) {
         in.chainedFixups->addRebase(isec, r->offset);
+      } else if (config->threadedStartsSection) {
+        // The kernel's threaded-rebase chains replace dyld's rebase
+        // opcodes (non-symbol pointers; extern pointers route through
+        // addNonLazyBindingEntries).
+        in.threadStarts->addEntry(isec, r->offset);
       } else {
         in.rebase->addEntry(isec, r->offset);
       }
@@ -1461,6 +1486,123 @@ void Writer::buildFixupChains() {
   }
 }
 
+// This is the -threaded_starts_section counterpart of buildFixupChains():
+// re-encode the pointers collected by scanRelocations() as arm64e
+// "threaded rebase" chains in place, and fill in __TEXT,__thread_starts.
+//
+// The encoding is the one XNU's rebase_threaded_starts() (osfmk) walks at
+// boot: every chain entry is the 8-byte pointer itself, re-packed as
+//   { target:43, high8:8, next:11, bind:1, auth:1 }
+// where `next` is the distance to the next entry of the same chain counted
+// in 4-byte units (the header word's bit 0 selects the stride), the plain
+// target keeps the pointer's low 43 bits plus its top byte, and the decoder
+// sign-extends bit 42 to reconstruct bits 43-55 before adding the slide. An
+// authenticated entry (auth = 1) instead stores a 32-bit offset from the
+// mach header plus the diversity / address-diversity / key bits that the
+// kernel uses to re-sign the pointer. The section lists the offset (from
+// the mach header) of the first entry of each chain and is terminated by
+// 0xFFFFFFFF. Chains never cross section boundaries (ld64's rule).
+void Writer::buildThreadedStartsChains() {
+  if (!config->threadedStartsSection)
+    return;
+  auto &locs = in.threadStarts->locations;
+  if (locs.empty())
+    return;
+
+  TimeTraceScope timeScope("Build threaded starts chains");
+
+  struct Slot {
+    uint64_t segOffset; // offset within the segment, for buffer access
+    uint64_t va;
+    OutputSegment *oseg;
+    OutputSection *osec;
+    const InputSection *isec;
+    uint64_t offset;
+  };
+  std::vector<Slot> slots;
+  slots.reserve(locs.size());
+  for (const Location &loc : locs) {
+    Slot s;
+    s.osec = loc.isec->parent;
+    s.oseg = s.osec->parent;
+    s.segOffset = s.osec->getSegmentOffset() + loc.isec->getOffset(loc.offset);
+    s.va = loc.isec->getVA(loc.offset);
+    s.isec = loc.isec;
+    s.offset = loc.offset;
+    slots.push_back(s);
+  }
+
+  llvm::sort(slots,
+             [](const Slot &a, const Slot &b) { return a.va < b.va; });
+  // Duplicated locations should have been weeded out; be defensive anyway.
+  slots.erase(llvm::unique(slots, [](const Slot &a, const Slot &b) {
+                  return a.va == b.va;
+                }),
+              slots.end());
+
+  uint8_t *buf = buffer->getBufferStart();
+  const uint64_t headerVA = in.header->addr;
+  SmallVector<uint64_t, 64> chainStarts;
+  const size_t count = slots.size();
+  chainStarts.push_back(slots[0].va);
+
+  for (size_t i = 0; i < count; ++i) {
+    Slot &cur = slots[i];
+    // The chain may only link to the next fixup if it lies in the same
+    // section and within reach of the 11-bit delta.
+    uint64_t delta = 0;
+    if (i + 1 < count) {
+      const Slot &next = slots[i + 1];
+      if (next.osec == cur.osec && next.va > cur.va &&
+          (next.va - cur.va) % 4 == 0 && (next.va - cur.va) / 4 < (1 << 11))
+        delta = (next.va - cur.va) / 4;
+      else
+        chainStarts.push_back(next.va);
+    }
+
+    uint8_t *loc = buf + cur.oseg->fileOff + cur.segOffset;
+    uint64_t value = llvm::support::endian::read64le(loc);
+    auto fail = [&](Twine message) {
+      error("pointer at 0x" + utohexstr(cur.va) + ": " + message);
+    };
+    auto it = in.threadStarts->auth.find({cur.isec, cur.offset});
+    if (it != in.threadStarts->auth.end()) {
+      // Authenticated entries store a 32-bit offset from the mach header.
+      if (value < headerVA || value - headerVA > 0xffffffffULL)
+        return fail("authenticated pointer target is not within 4GB of the "
+                    "mach header");
+      value = (value - headerVA) | (uint64_t(it->second.diversity) << 32) |
+              (uint64_t(it->second.addrDiv) << 48) |
+              (uint64_t(it->second.key) << 49) | (1ULL << 63);
+    } else {
+      // Plain pointers keep their low 43 bits and top byte; the decoder
+      // sign-extends bit 42 to reconstruct bits 43-55, so those bits must
+      // already be that sign extension (ld64 asserts the same).
+      uint64_t gapBits = value & 0x00fff80000000000ULL; // bits 43-55
+      if (gapBits != (((value >> 42) & 1) ? 0x00fff80000000000ULL : 0))
+        return fail("cannot be encoded as a threaded rebase (bits 43-55 are "
+                    "not the sign extension of bit 42)");
+      value = ((value & 0xff00000000000000ULL) >> 13) |
+              (value & 0x000007ffffffffffULL);
+    }
+    llvm::support::endian::write64le(loc, value | (delta << 51));
+  }
+
+  // Fill in __TEXT,__thread_starts: the header word (0 = 4-byte stride) has
+  // already been written by ThreadStartsSection::writeTo(); the rest of the
+  // section is 0xFFFFFFFF, which terminates XNU's walk.
+  uint8_t *tsBuf = buf + in.threadStarts->fileOff;
+  for (size_t i = 0; i < chainStarts.size(); ++i) {
+    uint64_t offset = chainStarts[i] - headerVA;
+    if (chainStarts[i] < headerVA || offset > 0xffffffffULL) {
+      error("threaded rebase chain start at 0x" + utohexstr(chainStarts[i]) +
+            " is not within 4GB after the mach header");
+      return;
+    }
+    llvm::support::endian::write32le(tsBuf + 4 + 4 * i, offset);
+  }
+}
+
 void Writer::writeCodeSignature() {
   if (codeSignatureSection) {
     TimeTraceScope timeScope("Write code signature");
@@ -1477,6 +1619,7 @@ void Writer::writeOutputFile() {
   writeSections();
   applyOptimizationHints();
   buildFixupChains();
+  buildThreadedStartsChains();
   if (config->generateUuid)
     writeUuid();
   writeCodeSignature();
@@ -1573,6 +1716,8 @@ void macho::createSyntheticSections() {
   in.objCImageInfo = make<ObjCImageInfoSection>();
   in.initOffsets = make<InitOffsetsSection>();
   in.objcMethList = make<ObjCMethListSection>();
+  if (config->threadedStartsSection)
+    in.threadStarts = make<ThreadStartsSection>();
 
   // This section contains space for just a single word, and will be used by
   // dyld to cache an address to the image loader it uses.
