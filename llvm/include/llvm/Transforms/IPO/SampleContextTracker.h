@@ -94,7 +94,7 @@ public:
   using ContextSamplesTy = std::vector<FunctionSamples *>;
 
   SampleContextTracker() = default;
-  LLVM_ABI SampleContextTracker(SampleProfileMap &Profiles);
+  LLVM_ABI explicit SampleContextTracker(SampleProfileMap &Profiles);
   // Populate the FuncToCtxtProfiles map after the trie is built.
   LLVM_ABI void populateFuncToCtxtMap();
   // Query context profile for a specific callee with given name at a given
