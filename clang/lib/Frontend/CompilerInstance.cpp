@@ -1512,6 +1512,24 @@ std::unique_ptr<CompilerInstance> CompilerInstance::cloneForModuleCompile(
   return Instance;
 }
 
+/// Whether failing to read a module file with the given result is a fatal
+/// failure of the module loader, after which no more modules are loaded. The
+/// failed read may leave module files loaded in an inconsistent state.
+static bool isFatalModuleReadFailure(ASTReader::ASTReadResult Result) {
+  switch (Result) {
+  case ASTReader::Success:
+  case ASTReader::OutOfDate:
+  case ASTReader::Missing:
+    return false;
+  case ASTReader::Failure:
+  case ASTReader::HadErrors:
+  case ASTReader::VersionMismatch:
+  case ASTReader::ConfigurationMismatch:
+    return true;
+  }
+  llvm_unreachable("unknown ASTReadResult");
+}
+
 /// Read the AST right after compiling the module.
 /// Returns true on success, false on failure.
 static bool readASTAfterCompileModule(CompilerInstance &ImportingInstance,
@@ -1545,6 +1563,9 @@ static bool readASTAfterCompileModule(CompilerInstance &ImportingInstance,
     *Missing = true;
     return false;
   }
+
+  if (isFatalModuleReadFailure(ReadResult))
+    ImportingInstance.HadFatalFailure = true;
 
   // The ASTReader didn't diagnose the error, so conservatively report it.
   if (ReadResult == ASTReader::Missing || !Diags.hasErrorOccurred())
@@ -2011,14 +2032,27 @@ ModuleLoadResult CompilerInstance::findOrCompileModuleAndReadAST(
                           : Source == MS_PrebuiltModulePath
                                 ? 0
                                 : ASTReader::ARR_ConfigurationMismatch;
-  switch (getASTReader()->ReadAST(ModuleFilename,
-                                  Source == MS_PrebuiltModulePath
-                                      ? serialization::MK_PrebuiltModule
-                                      : Source == MS_ModuleBuildPragma
-                                            ? serialization::MK_ExplicitModule
-                                            : serialization::MK_ImplicitModule,
-                                  ImportLoc, ARRFlags)) {
-  case ASTReader::Success: {
+  ASTReader::ASTReadResult ReadResult = getASTReader()->ReadAST(
+      ModuleFilename,
+      Source == MS_PrebuiltModulePath  ? serialization::MK_PrebuiltModule
+      : Source == MS_ModuleBuildPragma ? serialization::MK_ExplicitModule
+                                       : serialization::MK_ImplicitModule,
+      ImportLoc, ARRFlags);
+  if (isFatalModuleReadFailure(ReadResult)) {
+    if (ReadResult == ASTReader::ConfigurationMismatch &&
+        Source == MS_PrebuiltModulePath)
+      // FIXME: We shouldn't be setting HadFatalFailure below if we only
+      // produce a warning here!
+      getDiagnostics().Report(SourceLocation(),
+                              diag::warn_ast_file_config_mismatch)
+          << ModuleFilename;
+    HadFatalFailure = true;
+    // FIXME: The ASTReader will already have complained, but can we shoehorn
+    // that diagnostic information into a more useful form?
+    return ModuleLoadResult();
+  }
+
+  if (ReadResult == ASTReader::Success) {
     if (M)
       return M;
     assert(Source != MS_ModuleCache &&
@@ -2040,33 +2074,9 @@ ModuleLoadResult CompilerInstance::findOrCompileModuleAndReadAST(
     return ModuleLoadResult();
   }
 
-  case ASTReader::OutOfDate:
-  case ASTReader::Missing:
-    // The most interesting case.
-    break;
-
-  case ASTReader::ConfigurationMismatch:
-    if (Source == MS_PrebuiltModulePath)
-      // FIXME: We shouldn't be setting HadFatalFailure below if we only
-      // produce a warning here!
-      getDiagnostics().Report(SourceLocation(),
-                              diag::warn_ast_file_config_mismatch)
-          << ModuleFilename;
-    // Fall through to error out.
-    [[fallthrough]];
-  case ASTReader::VersionMismatch:
-  case ASTReader::HadErrors:
-    ModuleLoader::HadFatalFailure = true;
-    // FIXME: The ASTReader will already have complained, but can we shoehorn
-    // that diagnostic information into a more useful form?
-    return ModuleLoadResult();
-
-  case ASTReader::Failure:
-    ModuleLoader::HadFatalFailure = true;
-    return ModuleLoadResult();
-  }
-
-  // ReadAST returned Missing or OutOfDate.
+  assert((ReadResult == ASTReader::Missing ||
+          ReadResult == ASTReader::OutOfDate) &&
+         "ReadAST returned Missing or OutOfDate");
   if (Source != MS_ModuleCache) {
     // We don't know the desired configuration for this module and don't
     // necessarily even have a module map. Since ReadAST already produces
