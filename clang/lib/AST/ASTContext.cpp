@@ -16061,6 +16061,34 @@ const SYCLKernelInfo *ASTContext::findSYCLKernelInfo(QualType T) const {
   return nullptr;
 }
 
+void ASTContext::addSectionInfo(StringRef SectionName,
+                                const SectionInfo &Info) {
+  auto &Sections = SectionInfos[SectionName];
+  auto It = llvm::find_if(Sections, [&](const SectionInfo &Section) {
+    return Section.OwningModule == Info.OwningModule;
+  });
+  if (It == Sections.end())
+    Sections.push_back(Info);
+  else if (It->SectionFlags & PSF_Implicit)
+    *It = Info;
+}
+
+bool ASTContext::isInWritableSection(const VarDecl *VD) const {
+  auto It = SectionInfos.find(VD->getAttr<SectionAttr>()->getName());
+  if (It == SectionInfos.end())
+    return false;
+  // Instantiations use the section flags of their pattern's definition.
+  if (const VarDecl *Pattern = VD->getTemplateInstantiationPattern()) {
+    if (const VarDecl *Def = Pattern->getDefinition())
+      Pattern = Def;
+    VD = Pattern;
+  }
+  auto Section = llvm::find_if(It->second, [&](const SectionInfo &Section) {
+    return Section.OwningModule == VD->getOwningModule();
+  });
+  return Section != It->second.end() && (Section->SectionFlags & PSF_Write);
+}
+
 OMPTraitInfo &ASTContext::getNewOMPTraitInfo() {
   OMPTraitInfoVector.emplace_back(new OMPTraitInfo());
   return *OMPTraitInfoVector.back();
@@ -16071,6 +16099,8 @@ operator<<(const StreamingDiagnostic &DB,
            const ASTContext::SectionInfo &Section) {
   if (Section.Decl)
     return DB << Section.Decl;
+  if (Section.PragmaSectionLocation.isInvalid())
+    return DB << "a prior declaration";
   return DB << "a prior #pragma section";
 }
 

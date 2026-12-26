@@ -914,22 +914,46 @@ void Sema::PragmaStack<Sema::AlignPackInfo>::Act(SourceLocation PragmaLocation,
   }
 }
 
+const ASTContext::SectionInfo *
+Sema::lookupVisibleSection(StringRef SectionName) {
+  auto SectionIt = Context.SectionInfos.find(SectionName);
+  if (SectionIt == Context.SectionInfos.end())
+    return nullptr;
+  auto Rank = [](const ASTContext::SectionInfo &Section) {
+    return std::pair(!(Section.SectionFlags & ASTContext::PSF_Implicit),
+                     (Section.SectionFlags & ASTContext::PSF_Write) != 0);
+  };
+  const ASTContext::SectionInfo *Result = nullptr;
+  for (const auto &Section : SectionIt->second) {
+    // Named modules don't leak their sections to importers.
+    Module *M = Section.OwningModule;
+    if (M && !isModuleVisible(M, /*ModulePrivate=*/!M->isHeaderLikeModule()))
+      continue;
+    if (!Result || Rank(Section) > Rank(*Result))
+      Result = &Section;
+  }
+  return Result;
+}
+
 bool Sema::UnifySection(StringRef SectionName, int SectionFlags,
                         NamedDecl *Decl) {
   SourceLocation PragmaLocation;
   if (auto A = Decl->getAttr<SectionAttr>())
     if (A->isImplicit())
       PragmaLocation = A->getLocation();
-  auto [SectionIt, Inserted] = Context.SectionInfos.try_emplace(
-      SectionName, Decl, PragmaLocation, SectionFlags);
-  if (Inserted)
-    return false;
+  Module *OwningModule = Decl->getOwningModule();
+  ASTContext::SectionInfo Section(Decl, PragmaLocation, SectionFlags,
+                                  OwningModule);
+  if (const auto *VisibleSection = lookupVisibleSection(SectionName))
+    Section = *VisibleSection;
   // A pre-declared section takes precedence w/o diagnostic.
-  const auto &Section = SectionIt->second;
   if (Section.SectionFlags == SectionFlags ||
       ((SectionFlags & ASTContext::PSF_Implicit) &&
-       !(Section.SectionFlags & ASTContext::PSF_Implicit)))
+       !(Section.SectionFlags & ASTContext::PSF_Implicit))) {
+    Section.OwningModule = OwningModule;
+    Context.addSectionInfo(SectionName, Section);
     return false;
+  }
   Diag(Decl->getLocation(), diag::err_section_conflict) << Decl << Section;
   if (Section.Decl)
     Diag(Section.Decl->getLocation(), diag::note_declared_at);
@@ -943,12 +967,10 @@ bool Sema::UnifySection(StringRef SectionName, int SectionFlags,
 bool Sema::UnifySection(StringRef SectionName,
                         int SectionFlags,
                         SourceLocation PragmaSectionLocation) {
-  auto SectionIt = Context.SectionInfos.find(SectionName);
-  if (SectionIt != Context.SectionInfos.end()) {
-    const auto &Section = SectionIt->second;
-    if (Section.SectionFlags == SectionFlags)
-      return false;
-    if (!(Section.SectionFlags & ASTContext::PSF_Implicit)) {
+  if (const auto *VisibleSection = lookupVisibleSection(SectionName)) {
+    const auto &Section = *VisibleSection;
+    if (Section.SectionFlags != SectionFlags &&
+        !(Section.SectionFlags & ASTContext::PSF_Implicit)) {
       Diag(PragmaSectionLocation, diag::err_section_conflict)
           << "this" << Section;
       if (Section.Decl)
@@ -958,8 +980,10 @@ bool Sema::UnifySection(StringRef SectionName,
       return true;
     }
   }
-  Context.SectionInfos[SectionName] =
-      ASTContext::SectionInfo(nullptr, PragmaSectionLocation, SectionFlags);
+  Module *OwningModule =
+      getLangOpts().trackLocalOwningModule() ? getCurrentModule() : nullptr;
+  Context.addSectionInfo(SectionName, {/*Decl=*/nullptr, PragmaSectionLocation,
+                                       SectionFlags, OwningModule});
   return false;
 }
 

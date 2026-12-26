@@ -904,6 +904,15 @@ private:
   /// the consumer eagerly.
   SmallVector<GlobalDeclID, 16> EagerlyDeserializedDecls;
 
+  struct PendingSectionInfo {
+    std::string Name;
+    GlobalDeclID DeclID;
+    SourceLocation PragmaLoc;
+    int Flags;
+    serialization::SubmoduleID OwningModuleID;
+  };
+  SmallVector<PendingSectionInfo, 0> PendingSectionInfos;
+
   /// The IDs of all vtables to emit. The referenced declarations are passed
   /// to the consumers' HandleVTable eagerly after passing
   /// EagerlyDeserializedDecls.
