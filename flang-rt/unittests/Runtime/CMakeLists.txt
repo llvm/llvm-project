@@ -49,6 +49,10 @@ add_flangrt_unittest(RuntimeTests
   LINK_LIBS
     flang_rt.runtime.unittest
 )
+if (TARGET flang_rt.quadmath.default)
+  target_link_libraries(RuntimeTests PRIVATE flang_rt.quadmath.default)
+endif ()
+
 target_compile_definitions(RuntimeTests PRIVATE NOT_EXE="${LLVM_TOOLS_DIR}/not${CMAKE_EXECUTABLE_SUFFIX}")
 
 if (FLANG_RT_INCLUDE_CUF)

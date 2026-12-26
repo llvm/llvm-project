@@ -815,7 +815,8 @@ int main(int argc, char **argv) {
   std::string compilerOptions = "";
   Fortran::tools::setUpTargetCharacteristics(
       semanticsContext.targetCharacteristics(),
-      targetMachine->getTargetTriple(), {}, compilerVersion, compilerOptions);
+      targetMachine->getTargetTriple(), targetMachine.get(), {},
+      compilerVersion, compilerOptions);
 
   return mlir::failed(
       convertFortranSourceToMLIR(inputFilename, options, programPrefix,

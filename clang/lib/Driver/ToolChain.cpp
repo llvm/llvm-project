@@ -47,6 +47,7 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/TargetParser/AArch64TargetParser.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
+#include "llvm/TargetParser/Host.h"
 #include "llvm/TargetParser/RISCVISAInfo.h"
 #include "llvm/TargetParser/Triple.h"
 #include <cassert>
@@ -987,18 +988,58 @@ void ToolChain::addFortranRuntimeLibs(const ArgList &Args,
   // add the correct libraries to link against as dependents in the object
   // file.
   if (!getTriple().isKnownWindowsMSVCEnvironment()) {
-    StringRef F128LibName = getDriver().getFlangF128MathLibrary();
-    F128LibName.consume_front_insensitive("lib");
-    if (!F128LibName.empty()) {
-      bool AsNeeded = !getTriple().isOSAIX();
-      CmdArgs.push_back("-lflang_rt.quadmath");
-      if (AsNeeded)
-        addAsNeededOption(*this, Args, CmdArgs, /*as_needed=*/true);
-      CmdArgs.push_back(Args.MakeArgString("-l" + F128LibName));
-      if (AsNeeded)
-        addAsNeededOption(*this, Args, CmdArgs, /*as_needed=*/false);
-    }
+    CmdArgs.push_back("-lflang_rt.quadmath");
     addFlangRTLibPath(Args, CmdArgs);
+
+    if (getTriple().isOSLinux() && !getTriple().isAndroid()) {
+      bool StaticLink =
+          Args.hasArg(options::OPT_static, options::OPT_static_pie);
+      for (const Arg *A :
+           Args.filtered(options::OPT_Wl_COMMA, options::OPT_Xlinker))
+        for (StringRef Value : A->getValues())
+          if (Value == "-Bstatic" || Value == "--static" ||
+              Value == "-static" || Value == "-dn" || Value == "-non_shared")
+            StaticLink = true;
+
+      auto HasQuadmath = [&](StringRef Dir) {
+        for (StringRef Name : {"libquadmath.a", "libquadmath.so"}) {
+          if (StaticLink && Name.ends_with(".so"))
+            continue;
+          SmallString<128> Path(Dir);
+          llvm::sys::path::append(Path, Name);
+          auto Status = getVFS().status(Path);
+          if (Status && Status->isRegularFile())
+            return true;
+        }
+        return false;
+      };
+
+      bool FoundQuadmath = false;
+      for (const Arg *A : Args.filtered(options::OPT_L))
+        if (!StringRef(A->getValue()).starts_with("=") &&
+            !StringRef(A->getValue()).starts_with("$SYSROOT") &&
+            HasQuadmath(A->getValue())) {
+          FoundQuadmath = true;
+          break;
+        }
+
+      // Avoid finding host libraries in the default paths of a cross toolchain.
+      llvm::Triple HostTriple(llvm::sys::getProcessTriple());
+      if (!FoundQuadmath && getTriple().getArch() == HostTriple.getArch() &&
+          getTriple().getOS() == HostTriple.getOS() &&
+          getTriple().getEnvironment() == HostTriple.getEnvironment())
+        for (const auto &Dir : getFilePaths())
+          if (HasQuadmath(Dir)) {
+            FoundQuadmath = true;
+            break;
+          }
+
+      if (FoundQuadmath) {
+        addAsNeededOption(*this, Args, CmdArgs, /*as_needed=*/true);
+        CmdArgs.push_back("-lquadmath");
+        addAsNeededOption(*this, Args, CmdArgs, /*as_needed=*/false);
+      }
+    }
 
     // needs libexecinfo for backtrace functions
     if (getTriple().isOSFreeBSD() || getTriple().isOSNetBSD() ||
