@@ -6440,11 +6440,10 @@ struct FormatStyle {
 private:
   FormatStyleSet StyleSet;
 
-  friend std::error_code
-  parseConfiguration(llvm::MemoryBufferRef Config, FormatStyle *Style,
-                     bool AllowUnknownOptions,
-                     llvm::SourceMgr::DiagHandlerTy DiagHandler,
-                     void *DiagHandlerCtxt, bool IsDotHFile);
+  friend std::error_code parseConfiguration(
+      llvm::MemoryBufferRef Config, FormatStyle *Style,
+      bool AllowUnknownOptions, llvm::SourceMgr::DiagHandlerTy DiagHandler,
+      void *DiagHandlerCtxt, bool IsDotHFile, LanguageKind FileLanguage);
 };
 
 /// Returns a format style complying with the LLVM coding standards:
@@ -6506,11 +6505,12 @@ bool getPredefinedStyle(StringRef Name, FormatStyle::LanguageKind Language,
 /// format options are occurred.
 ///
 /// If set all diagnostics are emitted through the DiagHandler.
-std::error_code
-parseConfiguration(llvm::MemoryBufferRef Config, FormatStyle *Style,
-                   bool AllowUnknownOptions = false,
-                   llvm::SourceMgr::DiagHandlerTy DiagHandler = nullptr,
-                   void *DiagHandlerCtx = nullptr, bool IsDotHFile = false);
+std::error_code parseConfiguration(
+    llvm::MemoryBufferRef Config, FormatStyle *Style,
+    bool AllowUnknownOptions = false,
+    llvm::SourceMgr::DiagHandlerTy DiagHandler = nullptr,
+    void *DiagHandlerCtx = nullptr, bool IsDotHFile = false,
+    FormatStyle::LanguageKind FileLanguage = FormatStyle::LK_None);
 
 /// Like above but accepts an unnamed buffer.
 inline std::error_code parseConfiguration(StringRef Config, FormatStyle *Style,
