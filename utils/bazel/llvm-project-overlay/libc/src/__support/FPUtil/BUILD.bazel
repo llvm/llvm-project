@@ -414,25 +414,28 @@ libc_support_library(
 )
 
 libc_support_library(
-    name = "nearest_integer",
-    hdrs = [
-        "nearest_integer.h",
-    ],
-    # These are conditionally included and will #error out if the platform
-    # doesn't support rounding instructions, so they can't be compiled on their
-    # own.
-    textual_hdrs = [
-        "x86_64/nearest_integer.h",
-        "aarch64/nearest_integer.h",
-    ],
+    name = "rounding_builtins",
+    hdrs = ["rounding_builtins.h"],
     deps = [
-        "//libc/src/__support:common",
-        "//libc/src/__support/CPP:type_traits",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
         "//libc/src/__support/macros/properties:architectures",
         "//libc/src/__support/macros/properties:compiler",
         "//libc/src/__support/macros/properties:cpu_features",
+        "//libc/src/__support/macros/properties:types",
+    ],
+)
+
+libc_support_library(
+    name = "nearest_integer",
+    hdrs = ["nearest_integer.h"],
+    deps = [
+        ":rounding_builtins",
+        "//libc/src/__support/CPP:type_traits",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
     ],
 )
 
