@@ -7,12 +7,18 @@
 #define N 1
 #define SYM wsym
 #define SYMBOL_NAME(x) x
+#define RM FE_UPWARD
 
 #pragma pack(N)
 struct S { char a; int b; };
 int size = sizeof(struct S);
 #pragma pack()
 // CHECK: @size = {{.*}}global i32 5
+
+#pragma STDC FENV_ROUND RM
+float up = 0x1.000001p0;
+#pragma STDC FENV_ROUND FE_TONEAREST
+// CHECK: @up = {{.*}}global float f0x3F800001
 
 #pragma weak SYM
 int wsym;

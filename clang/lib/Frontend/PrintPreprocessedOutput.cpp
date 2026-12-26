@@ -1191,14 +1191,15 @@ void clang::DoPrintPreprocessedInput(Preprocessor &PP, raw_ostream *OS,
     PP.AddPragmaHandler(NS, Handler.get());
     Handlers.emplace_back(std::move(Handler));
   };
+  auto AddUnnamedHandler = [&AddHandler](const char *NS, bool Expand = true) {
+    AddHandler(NS, "", Expand);
+  };
 
   // Expand macros in pragmas with -fms-extensions.  The assumption is that
   // the majority of pragmas in such a file will be Microsoft pragmas.
   // Remember the handlers we will add so that we can remove them later.
-  bool MSExpand = PP.getLangOpts().MicrosoftExt;
-  for (const char *NS : {"", "GCC", "clang"}) {
-    AddHandler(NS, "", MSExpand);
-  }
+  for (const char *NS : {"", "GCC", "clang"})
+    AddUnnamedHandler(NS, PP.getLangOpts().MicrosoftExt);
 
   // The parser expands macros in the tokens after pragma clang fp, so they
   // need to be expanded here too.
@@ -1209,11 +1210,12 @@ void clang::DoPrintPreprocessedInput(Preprocessor &PP, raw_ostream *OS,
   //  OpenMP [2.1, Directive format]
   //  Preprocessing tokens following the #pragma omp are subject to macro
   //  replacement.
-  AddHandler("omp", "");
-  AddHandler("acc", "");
+  AddUnnamedHandler("omp");
+  AddUnnamedHandler("acc", PP.getLangOpts().OpenACC);
   for (const char *Name : {"weak", "pack", "redefine_extname"})
     AddHandler("", Name);
-  AddHandler("STDC", "", false);
+  AddUnnamedHandler("STDC", false);
+  AddHandler("STDC", "FENV_ROUND");
 
   PP.addPPCallbacks(std::unique_ptr<PPCallbacks>(Callbacks));
 
@@ -1246,7 +1248,6 @@ void clang::DoPrintPreprocessedInput(Preprocessor &PP, raw_ostream *OS,
 
   // Remove the handlers we just added to leave the preprocessor in a sane state
   // so that it can be reused (for example by a clang::Parser instance).
-  for (auto &Handler : Handlers) {
+  for (auto &Handler : Handlers)
     PP.RemovePragmaHandler(Handler->Namespace, Handler.get());
-  }
 }
