@@ -694,6 +694,14 @@ private:
   /// for it.
   bool canUncountableExitConditionLoadBeMoved(BasicBlock *ExitingBlock);
 
+  /// Returns true if \p Load, which feeds an uncountable exit condition, can
+  /// be safely moved before other memory operations in the loop. Checks that
+  /// its address is an affine add recurrence in the loop, that it is
+  /// guaranteed to execute on every iteration, and that no store in the loop
+  /// may alias it. Records all other memory operations in the loop in
+  /// ConditionallyExecutedOps.
+  bool canMoveUncountableExitLoad(LoadInst *Load);
+
   struct SafeAccessInfo {
     uint64_t MaxSizeInBytes = 0;
     Align MaxAlign = Align(1);
