@@ -20,6 +20,7 @@ llvm_tablegen(SparcOptions.inc -gen-opt-parser-defs)
 add_public_tablegen_target(SparcCommonTableGen)
 
 add_llvm_target(SparcCodeGen
+  CBcondPadding.cpp
   DelaySlotFiller.cpp
   LeonPasses.cpp
   SparcAsmPrinter.cpp

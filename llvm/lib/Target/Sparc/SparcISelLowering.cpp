@@ -3377,7 +3377,7 @@ static bool LookThroughStrictSetCC(SDValue &Chain, SDValue LHS, SDValue RHS,
 
 static SDValue LowerBR_CC(SDValue Op, SelectionDAG &DAG,
                           const SparcTargetLowering &TLI, bool hasHardQuad,
-                          bool isV9, bool is64Bit) {
+                          bool isV9, bool is64Bit, bool isOSA2011) {
   SDValue Chain = Op.getOperand(0);
   ISD::CondCode CC = Op.getOperandCondCode(1);
   SDValue LHS = Op.getOperand(2);
@@ -3414,6 +3414,18 @@ static SDValue LowerBR_CC(SDValue Op, SelectionDAG &DAG,
   // Get the condition flag.
   SDValue CompareFlag;
   if (LHS.getValueType().isInteger()) {
+    // On OSA2011 processors, we can do compare-and-branch in one step with
+    // CBcond family of instructions.
+    ConstantSDNode *Const = dyn_cast<ConstantSDNode>(RHS);
+    bool IsLargeImm = Const && !isInt<5>(Const->getSExtValue());
+    if (isOSA2011 && !IsLargeImm) {
+      Opc = LHS.getValueType() == MVT::i32 ? SPISD::CWBCOND : SPISD::CXBCOND;
+      if (SPCC == ~0U)
+        SPCC = IntCondCCodeToICC(CC);
+      return DAG.getNode(Opc, dl, MVT::Other, Chain, Dest,
+                         DAG.getConstant(SPCC, dl, MVT::i32), LHS, RHS);
+    }
+
     // On V9 processors running in 64-bit mode, if CC compares two `i64`s
     // and the RHS is zero we might be able to use a specialized branch.
     if (is64Bit && isV9 && LHS.getValueType() == MVT::i64 &&
@@ -4044,6 +4056,7 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   bool hasHardQuad = Subtarget->hasHardQuad();
   bool isV9        = Subtarget->isV9();
   bool is64Bit = Subtarget->is64Bit();
+  bool isOSA2011 = Subtarget->isOSA2011();
 
   switch (Op.getOpcode()) {
   default: llvm_unreachable("Should not custom lower this!");
@@ -4074,7 +4087,7 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   case ISD::STRICT_FSETCCS:
     return LowerSTRICT_FSETCC(Op, DAG, *this, hasHardQuad, isV9);
   case ISD::BR_CC:
-    return LowerBR_CC(Op, DAG, *this, hasHardQuad, isV9, is64Bit);
+    return LowerBR_CC(Op, DAG, *this, hasHardQuad, isV9, is64Bit, isOSA2011);
   case ISD::SELECT_CC:
     return LowerSELECT_CC(Op, DAG, *this, hasHardQuad, isV9, is64Bit);
   case ISD::VASTART:            return LowerVASTART(Op, DAG, *this);
@@ -4277,6 +4290,7 @@ performSoftF128CompareCombine(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
   }
 
   bool IsV9 = Subtarget.isV9();
+  bool IsOSA2011 = Subtarget.isOSA2011();
   switch (Opc) {
   case ISD::STRICT_FSETCC:
   case ISD::STRICT_FSETCCS: {
@@ -4296,7 +4310,7 @@ performSoftF128CompareCombine(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
   }
   case ISD::BR_CC:
     return LowerBR_CC(SDValue(N, 0), DAG, TLI, /*hasHardQuad=*/false, IsV9,
-                      /*is64Bit=*/false);
+                      /*is64Bit=*/false, IsOSA2011);
   case ISD::SELECT_CC:
     return LowerSELECT_CC(SDValue(N, 0), DAG, TLI, /*hasHardQuad=*/false, IsV9,
                           /*is64Bit=*/false);

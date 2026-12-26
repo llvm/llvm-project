@@ -378,11 +378,8 @@ static uint64_t estimateFunctionSizeInBytes(const SparcInstrInfo *TII,
                                             const MachineFunction &MF) {
   uint64_t FuncSize = 0;
   for (auto &MBB : MF)
-    for (auto &MI : MBB) {
-      // Be conservative here and count the DS too.
-      uint64_t Multiplier = MI.hasDelaySlot() ? 2 : 1;
-      FuncSize += (TII->getInstSizeInBytes(MI) * Multiplier);
-    }
+    for (auto &MI : MBB)
+      FuncSize += TII->getInstSizeInBytes(MI);
   return FuncSize;
 }
 
