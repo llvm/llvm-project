@@ -8,7 +8,7 @@ define float @positive_case_fma(float %a0, float %a1, float %a2) {
 ; CHECK-NEXT:    ret
   %fma = call float @llvm.fma.f32(float %a0, float %a1, float %a2)
   %freeze = freeze float %fma
-  %fneg = fneg float %freeze
+  %fneg = fneg nsz float %freeze
   ret float %fneg
 }
 
@@ -19,7 +19,7 @@ define float @negative_case_fma(float %a0, float %a1) {
 ; CHECK-NEXT:    ret
   %fma = call float @llvm.fma.f32(float %a0, float %a1, float poison)
   %freeze = freeze float %fma
-  %fneg = fneg float %freeze
+  %fneg = fneg nsz float %freeze
   ret float %fneg
 }
 
@@ -30,7 +30,7 @@ define float @positive_case_fmad(float %a0, float %a1, float %a2) {
 ; CHECK-NEXT:    ret
   %fma = call float @llvm.fma.f32(float %a0, float %a1, float %a2)
   %freeze = freeze float %fma
-  %fneg = fneg float %freeze
+  %fneg = fneg nsz float %freeze
   ret float %fneg
 }
 
@@ -41,7 +41,7 @@ define float @negative_case_fmad(float %a0, float %a1) {
 ; CHECK-NEXT:    ret
   %fmad = call float @llvm.fmuladd.f32(float %a0, float %a1, float poison)
   %freeze = freeze float %fmad
-  %fneg = fneg float %freeze
+  %fneg = fneg nsz float %freeze
   ret float %fneg
 }
 

@@ -2033,8 +2033,9 @@ body:             |
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr32 = COPY $s2
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fpr32 = COPY $s1
     ; CHECK-NEXT: [[COPY2:%[0-9]+]]:fpr32 = COPY $s0
-    ; CHECK-NEXT: [[FNMADDSrrr:%[0-9]+]]:fpr32 = nofpexcept FNMADDSrrr [[COPY2]], [[COPY1]], [[COPY]], implicit $fpcr
-    ; CHECK-NEXT: $noreg = PATCHABLE_RET [[FNMADDSrrr]]
+    ; CHECK-NEXT: [[FMADDSrrr:%[0-9]+]]:fpr32 = nofpexcept FMADDSrrr [[COPY2]], [[COPY1]], [[COPY]], implicit $fpcr
+    ; CHECK-NEXT: [[FNEGSr:%[0-9]+]]:fpr32 = FNEGSr [[FMADDSrrr]]
+    ; CHECK-NEXT: $noreg = PATCHABLE_RET [[FNEGSr]]
     %4:fpr(f32) = COPY $s2
     %3:fpr(f32) = COPY $s1
     %2:fpr(f32) = COPY $s0
@@ -2062,8 +2063,9 @@ body:             |
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr64 = COPY $d2
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fpr64 = COPY $d1
     ; CHECK-NEXT: [[COPY2:%[0-9]+]]:fpr64 = COPY $d0
-    ; CHECK-NEXT: [[FNMADDDrrr:%[0-9]+]]:fpr64 = nofpexcept FNMADDDrrr [[COPY2]], [[COPY1]], [[COPY]], implicit $fpcr
-    ; CHECK-NEXT: $noreg = PATCHABLE_RET [[FNMADDDrrr]]
+    ; CHECK-NEXT: [[FMADDDrrr:%[0-9]+]]:fpr64 = nofpexcept FMADDDrrr [[COPY2]], [[COPY1]], [[COPY]], implicit $fpcr
+    ; CHECK-NEXT: [[FNEGDr:%[0-9]+]]:fpr64 = FNEGDr [[FMADDDrrr]]
+    ; CHECK-NEXT: $noreg = PATCHABLE_RET [[FNEGDr]]
     %4:fpr(f64) = COPY $d2
     %3:fpr(f64) = COPY $d1
     %2:fpr(f64) = COPY $d0

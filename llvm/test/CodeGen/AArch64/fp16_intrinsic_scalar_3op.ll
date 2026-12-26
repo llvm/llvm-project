@@ -11,7 +11,8 @@ entry:
 
 define half @fnma16(half %a, half %b, half %c) nounwind readnone ssp {
 ; CHECK-LABEL: fnma16:
-; CHECK: fnmadd h0, h0, h1, h2
+; CHECK: fmadd h0, h0, h1, h2
+; CHECK-NEXT: fneg h0, h0
 entry:
   %0 = tail call half @llvm.fma.f16(half %a, half %b, half %c)
   %mul = fmul half %0, -1.000000e+00
