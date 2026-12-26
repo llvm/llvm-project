@@ -540,7 +540,8 @@ const Init *BitsInit::resolveReferences(Resolver &R) const {
         CachedBitVarResolved = CachedBitVarRef->resolveReferences(R);
       }
       assert(CachedBitVarResolved && "Unresolved bitvar reference");
-      NewBit = CachedBitVarResolved->getBit(CurBitVar->getBitNum());
+      if (CachedBitVarResolved != CachedBitVarRef)
+        NewBit = CachedBitVarResolved->getBit(CurBitVar->getBitNum());
     } else {
       // getBit(0) implicitly converts int and bits<1> values to bit.
       NewBit = CurBit->resolveReferences(R)->getBit(0);
@@ -618,7 +619,9 @@ AnonymousNameInit *AnonymousNameInit::get(RecordKeeper &RK, unsigned V) {
 }
 
 const StringInit *AnonymousNameInit::getNameInit() const {
-  return StringInit::get(getRecordKeeper(), getAsString());
+  if (!NameInit)
+    NameInit = StringInit::get(getRecordKeeper(), getAsString());
+  return NameInit;
 }
 
 std::string AnonymousNameInit::getAsString() const {
@@ -754,6 +757,13 @@ std::string ListInit::getAsString() const {
   return Result + "]";
 }
 
+const Init *OpInit::memoize(const Init *Result) const {
+  // Fold again if it has to repeat an error for another record.
+  if (Result != this && !ErrorsPrinted)
+    Folded = Result;
+  return Result;
+}
+
 const Init *OpInit::getBit(unsigned Bit) const {
   if (isa<BitRecTy>(getType()))
     return this;
@@ -772,6 +782,21 @@ const UnOpInit *UnOpInit::get(UnaryOp Opc, const Init *LHS, const RecTy *Type) {
 }
 
 const Init *UnOpInit::Fold(const Record *CurRec, bool IsFinal) const {
+  if (Folded)
+    return Folded;
+  const Init *Result = foldImpl(CurRec, IsFinal);
+  // !repr prints the current contents of a record.
+  if (getOpcode() == REPR)
+    return Result;
+  // Casting a string to a record may find CurRec, which has not been added yet.
+  if (getOpcode() == CAST)
+    if (const auto *DI = dyn_cast<DefInit>(Result))
+      if (DI->getDef() == CurRec)
+        return Result;
+  return memoize(Result);
+}
+
+const Init *UnOpInit::foldImpl(const Record *CurRec, bool IsFinal) const {
   RecordKeeper &RK = getRecordKeeper();
   switch (getOpcode()) {
   case REPR:
@@ -1218,6 +1243,12 @@ getDagArgNoByKey(const DagInit *Dag, const Init *Key, std::string &Error) {
 }
 
 const Init *BinOpInit::Fold(const Record *CurRec) const {
+  if (Folded)
+    return Folded;
+  return memoize(foldImpl(CurRec));
+}
+
+const Init *BinOpInit::foldImpl(const Record *CurRec) const {
   switch (getOpcode()) {
   case CONCAT: {
     const auto *LHSs = dyn_cast<DagInit>(LHS);
@@ -1740,6 +1771,17 @@ static const Init *SortHelper(const Init *LHS, const Init *MHS, const Init *RHS,
 }
 
 const Init *TernOpInit::Fold(const Record *CurRec) const {
+  if (Folded)
+    return Folded;
+  const Init *Result = foldImpl(CurRec);
+  // These evaluate an expression, which can depend on CurRec and on the records
+  // defined so far.
+  if (is_contained({FOREACH, FILTER, SORT}, getOpcode()))
+    return Result;
+  return memoize(Result);
+}
+
+const Init *TernOpInit::foldImpl(const Record *CurRec) const {
   RecordKeeper &RK = getRecordKeeper();
   switch (getOpcode()) {
   case SUBST: {
@@ -2497,12 +2539,12 @@ const Init *FieldInit::getBit(unsigned Bit) const {
 
 const Init *FieldInit::resolveReferences(Resolver &R) const {
   const Init *NewRec = Rec->resolveReferences(R);
-  if (NewRec != Rec)
-    return FieldInit::get(NewRec, FieldName)->Fold(R.getCurrentRecord());
-  return this;
+  return NewRec == Rec ? this
+                       : getFolded(NewRec, FieldName, R.getCurrentRecord());
 }
 
-const Init *FieldInit::Fold(const Record *CurRec) const {
+const Init *FieldInit::getFolded(const Init *Rec, const StringInit *FieldName,
+                                 const Record *CurRec) {
   if (const auto *DI = dyn_cast<DefInit>(Rec)) {
     const Record *Def = DI->getDef();
     if (Def == CurRec)
@@ -2514,7 +2556,7 @@ const Init *FieldInit::Fold(const Record *CurRec) const {
     if (FieldVal->isConcrete())
       return FieldVal;
   }
-  return this;
+  return get(Rec, FieldName);
 }
 
 bool FieldInit::isConcrete() const {
