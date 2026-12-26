@@ -945,9 +945,19 @@ Specifies temporal hint of memory operation.
 | TH_PREFETCH_NT_RT_SPEC    | Non-temporal near, regular far, speculative.                |
 | TH_PREFETCH_RT_NT_SPEC    | Regular near, non-temporal far, speculative.                |
 | TH_PREFETCH_NT_HT_SPEC    | Non-temporal near, high-priority temporal far, speculative. |
+| TH_PREFETCH_RT_SPEC_256B    | Regular temporal, speculative, 256B.                        |
+| TH_PREFETCH_RT_NONSPEC_256B | Regular temporal, non-speculative, 256B.                    |
+| TH_PREFETCH_HT_SPEC_256B    | High-priority temporal, speculative, 256B.                  |
+| TH_PREFETCH_HT_NONSPEC_256B | High-priority temporal, non-speculative, 256B.              |
+| TH_PREFETCH_RT_SPEC_512B    | Regular temporal, speculative, 512B.                        |
+| TH_PREFETCH_RT_NONSPEC_512B | Regular temporal, non-speculative, 512B.                    |
+| TH_PREFETCH_HT_SPEC_512B    | High-priority temporal, speculative, 512B.                  |
+| TH_PREFETCH_HT_NONSPEC_512B | High-priority temporal, non-speculative, 512B.              |
 
 The `TH_PREFETCH_*` values apply to `flat_prefetch_b8` and
-`global_prefetch_b8`, which also accept the `TH_LOAD_*` values.
+`global_prefetch_b8`, which also accept the `TH_LOAD_*` values. The
+`TH_PREFETCH_*_256B` and `TH_PREFETCH_*_512B` values are only available on
+targets with `vmem-prefetch-512b`.
 
 (amdgpu_synid_scope)=
 

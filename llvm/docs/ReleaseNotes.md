@@ -504,6 +504,7 @@ Makes programs 10x faster by doing Special New Thing.
 
 * Added assembler and code generation support for the `AVX10_V2_AUX`
   instruction set.
+* Added assembler and code generation support for ACE FP16/FP32 outer product instructions (`TOP2PHPS`, `TOP1PS`).
 * Added `avx10.3` target feature and assembler and code generation support for
   the AVX10.3 `VPINTERLEAVE` instructions.
 * Added assembler and code generation support for the `AVX10_VPMLDSABFLYDQ`

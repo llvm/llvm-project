@@ -145,7 +145,7 @@ Error PPCCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
   }
 #endif
 
-  // TODO(XFabian): Add PPCVSXWACCCopyPass
+  addMachineFunctionPass(PPCVSXWACCCopyPass(), PMW);
   return Error::success();
 }
 

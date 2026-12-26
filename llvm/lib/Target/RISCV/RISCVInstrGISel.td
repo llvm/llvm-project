@@ -282,6 +282,30 @@ def G_VSLIDEUP_VL : RISCVGenericInstruction {
 }
 def : GINodeEquiv<G_VSLIDEUP_VL, riscv_slideup_vl>;
 
+// Pseudo equivalent to a RISCVISD::FP_EXTEND_VL
+def G_FPEXTEND_VL : RISCVGenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type1:$src, type2:$mask, type3:$vl);
+  let hasSideEffects = false;
+}
+def : GINodeEquiv<G_FPEXTEND_VL, riscv_fpextend_vl>;
+
+// Pseudo equivalent to a RISCVISD::FP_ROUND_VL
+def G_FPROUND_VL : RISCVGenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type1:$src, type2:$mask, type3:$vl);
+  let hasSideEffects = false;
+}
+def : GINodeEquiv<G_FPROUND_VL, riscv_fpround_vl>;
+
+// Pseudo equivalent to a RISCVISD::VFNCVT_ROD_VL
+def G_VFNCVT_ROD_VL : RISCVGenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type1:$src, type2:$mask, type3:$vl);
+  let hasSideEffects = false;
+}
+def : GINodeEquiv<G_VFNCVT_ROD_VL, riscv_fncvt_rod_vl>;
+
 // Pseudo equivalent to RISCVISD::CLSW
 def G_CLSW : RISCVGenericInstruction {
   let OutOperandList = (outs type0:$dst);
