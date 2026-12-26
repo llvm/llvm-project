@@ -923,6 +923,10 @@ struct EvaluatedStmt {
   unsigned HasSideEffects : 1;
   LLVM_PREFERRED_TYPE(bool)
   unsigned CheckedForSideEffects : 1;
+  LLVM_PREFERRED_TYPE(bool)
+  unsigned IsImmediate : 1;
+  LLVM_PREFERRED_TYPE(bool)
+  unsigned CheckedForImmediate : 1;
 
   LazyDeclStmtPtr Value;
   APValue Evaluated;
@@ -931,7 +935,8 @@ struct EvaluatedStmt {
       : WasEvaluated(false), IsEvaluating(false),
         HasConstantInitialization(false), HasConstantDestruction(false),
         HasICEInit(false), CheckedForICEInit(false), HasSideEffects(false),
-        CheckedForSideEffects(false) {}
+        CheckedForSideEffects(false), IsImmediate(false),
+        CheckedForImmediate(false) {}
 };
 
 /// Represents a variable declaration or definition.
@@ -1477,6 +1482,10 @@ public:
   /// the variable is usable in constant expressions (constexpr, const int, and
   /// reference variables in C++).
   bool hasConstantInitialization() const;
+
+  /// Determine whether this variable declares or refers to an immediate object
+  /// or function (C++26 [expr.const.const]).
+  bool declaresOrRefersToImmediateObject() const;
 
   /// Determine whether the initializer of this variable is an integer constant
   /// expression. For use in C++98, where this affects whether the variable is

@@ -9,11 +9,12 @@ namespace ns1 {
 
 namespace ns1_1 {
 
-  auto lstatic = []() static consteval  //expected-note {{declared here}}
+  auto lstatic = []() static consteval  // expected-note {{the address of consteval function 'operator()' is a consteval-only value}}
   { return 3; };
 
-  int (*f2)(void) = lstatic; // expected-error{{call to immediate function 'ns1_1::(lambda)::operator int (*)()' is not a constant expression}} \
-                             // expected-note {{pointer to a consteval declaration is not a constant expression}}
+  int (*f2)(void) = lstatic; // expected-error {{non-constexpr variable 'f2' cannot be initialized with a consteval-only value}}
+  constexpr int (*f3)(void) = lstatic;
+  static_assert(f3() == 3);
 
 }
 

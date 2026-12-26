@@ -1,5 +1,7 @@
-// RUN: %clang_cc1 -std=c++2a -verify %s
-// RUN: %clang_cc1 -std=c++2a -verify %s -fexperimental-new-constant-interpreter
+// RUN: %clang_cc1 -std=c++2a -verify=expected,cxx20 %s
+// RUN: %clang_cc1 -std=c++2a -verify=expected,cxx20 %s -fexperimental-new-constant-interpreter
+// RUN: %clang_cc1 -std=c++23 -verify %s
+// RUN: %clang_cc1 -std=c++23 -verify %s -fexperimental-new-constant-interpreter
 
 constexpr int non_class = 42;
 constexpr int arr_non_class[5] = {1, 2, 3};
@@ -44,12 +46,12 @@ struct Temporary {
 constexpr Temporary t = {3}; // expected-error {{must have constant destruction}} expected-note {{created here}} expected-note {{in call}}
 
 namespace P1073R3 {
-consteval int f() { return 42; } // expected-note 2 {{declared here}}
+consteval int f() { return 42; } // cxx20-note {{the address of consteval function 'f' is a consteval-only value}}
 consteval auto g() { return f; }
 consteval int h(int (*p)() = g()) { return p(); }
 constexpr int r = h();
-constexpr auto e = g();  // expected-error {{call to consteval function 'P1073R3::g' is not a constant expression}} \
-                            expected-error {{constexpr variable 'e' must be initialized by a constant expression}} \
-                            expected-note 2 {{pointer to a consteval declaration is not a constant expression}}
+// Since P4101R1, e declares an immediate object. Its initializer is an
+// immediate function context only from C++23.
+constexpr auto e = g();  // cxx20-error {{call to consteval function 'P1073R3::g' produces a consteval-only value outside of an immediate function context}}
 static_assert(r == 42);
 } // namespace P1073R3

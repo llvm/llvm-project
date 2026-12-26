@@ -4779,12 +4779,20 @@ public:
         ParamType(ParamType), Index(Index),
         PackIndex(PackIndex.toInternalRepresentation()) {
     assert(AssociatedDecl != nullptr);
+    SubstNonTypeTemplateParmExprBits.IsImmediateEscalating = false;
     SubstNonTypeTemplateParmExprBits.NameLoc = Loc;
     setDependence(computeDependence(this));
   }
 
   SourceLocation getNameLoc() const {
     return SubstNonTypeTemplateParmExprBits.NameLoc;
+  }
+
+  bool isImmediateEscalating() const {
+    return SubstNonTypeTemplateParmExprBits.IsImmediateEscalating;
+  }
+  void setIsImmediateEscalating(bool Set) {
+    SubstNonTypeTemplateParmExprBits.IsImmediateEscalating = Set;
   }
   SourceLocation getBeginLoc() const { return getNameLoc(); }
   SourceLocation getEndLoc() const { return getNameLoc(); }
@@ -5633,6 +5641,13 @@ public:
   const void *getOpaqueValue() const { return Operand.getOpaqueValue(); }
   const TypeSourceInfo *getTypeSourceInfo() const {
     return cast<const TypeSourceInfo *>(Operand);
+  }
+
+  bool isImmediateEscalating() const {
+    return CXXReflectExprBits.IsImmediateEscalating;
+  }
+  void setIsImmediateEscalating(bool Set) {
+    CXXReflectExprBits.IsImmediateEscalating = Set;
   }
 
   child_range children() {

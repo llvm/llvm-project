@@ -543,6 +543,7 @@ void ASTStmtReader::VisitCXXReflectExpr(CXXReflectExpr *E) {
   // DeclRefExpr
   VisitExpr(E);
   E->CaretCaretLoc = readSourceLocation();
+  E->setIsImmediateEscalating(Record.readInt());
   E->Kind = static_cast<ReflectionKind>(Record.readInt());
   switch (E->Kind) {
   case ReflectionKind::Null:
@@ -2342,6 +2343,7 @@ void ASTStmtReader::VisitSubstNonTypeTemplateParmExpr(
   E->AssociatedDeclAndFinal.setPointer(readDeclAs<Decl>());
   E->AssociatedDeclAndFinal.setInt(CurrentUnpackingBits->getNextBit());
   E->Index = CurrentUnpackingBits->getNextBits(/*Width=*/12);
+  E->setIsImmediateEscalating(CurrentUnpackingBits->getNextBit());
   E->PackIndex = Record.readUnsignedOrNone().toInternalRepresentation();
   E->ParamType = Record.readType();
   E->SubstNonTypeTemplateParmExprBits.NameLoc = readSourceLocation();

@@ -70,6 +70,7 @@ consteval int main() { // expected-error {{'main' is not allowed to be declared 
 
 consteval int f_eval(int i) {
 // expected-note@-1+ {{declared here}}
+// expected-note@-2 {{the address of consteval function 'f_eval' is a consteval-only value}}
   return i;
 }
 
@@ -173,15 +174,14 @@ consteval auto operator""_test1(unsigned long long i) {
   return &f_eval;
 }
 
-auto i1 = 0_test1; // expected-error {{is not a constant expression}}
-// expected-note@-1 {{is not a constant expression}}
+auto i1 = 0_test1; // expected-error {{produces a consteval-only value outside of an immediate function context}}
 
 }
 
 namespace return_address {
 
 consteval int f() {
-// expected-note@-1 {{declared here}}
+// expected-note@-1 {{the address of consteval function 'f' is a consteval-only value}}
   return 0;
 }
 
@@ -190,12 +190,10 @@ consteval int(*ret1(int i))() {
 }
 
 auto ptr = ret1(0);
-// expected-error@-1 {{is not a constant expression}}
-// expected-note@-2 {{pointer to a consteval}}
+// expected-error@-1 {{produces a consteval-only value outside of an immediate function context}}
 
 struct A {
   consteval int f(int) {
-    // expected-note@-1+ {{declared here}}
     return 0;
   }
 };
@@ -206,16 +204,12 @@ template<mem_ptr_type ptr>
 struct C {};
 
 C<&A::f> c;
-// expected-error@-1 {{is not a constant expression}}
-// expected-note@-2 {{pointer to a consteval}}
 
 consteval mem_ptr_type ret2() {
   return &A::f;
 }
 
 C<ret2()> c1;
-// expected-error@-1 {{is not a constant expression}}
-// expected-note@-2 {{pointer to a consteval}}
 
 }
 
@@ -251,13 +245,12 @@ auto l0 = [](int i) consteval {
   return f(i);
 };
 
-auto l1 = [](int i) constexpr { // expected-note {{declared here}}
+auto l1 = [](int i) constexpr { // expected-note {{the address of immediate function '__invoke' is a consteval-only value}}
   int t = f(i);
   return f(0);
 };
 
-int(*test)(int)  = l1; // expected-error{{call to immediate function 'context::(lambda)::operator int (*)(int)' is not a constant expression}} \
-                       // expected-note {{pointer to a consteval declaration is not a constant expression}}
+int(*test)(int)  = l1; // expected-error{{call to immediate function 'context::(lambda)::operator int (*)(int)' produces a consteval-only value outside of an immediate function context}}
 
 }
 
@@ -445,7 +438,7 @@ void test1() {
 }
 namespace ctor {
 
-consteval int f_eval() { // expected-note+ {{declared here}}
+consteval int f_eval() { // expected-note+ {{the address of consteval function 'f_eval' is a consteval-only value}}
   return 0;
 }
 
@@ -533,44 +526,45 @@ struct B {
 
 void test() {
   { A a; }
-  { A a(&f_eval); } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { A a(&f_eval); } // expected-error {{produces a consteval-only value}}
   { B b(nullptr, 0); }
-  { B b(&f_eval, 0); } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { B b(&f_eval, 0); } // expected-error {{produces a consteval-only value}}
   { A a{}; }
-  { A a{&f_eval}; } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { A a{&f_eval}; } // expected-error {{produces a consteval-only value}}
   { B b{nullptr, 0}; }
-  { B b{&f_eval, 0}; } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { B b{&f_eval, 0}; } // expected-error {{produces a consteval-only value}}
   { A a = A(); }
-  { A a = A(&f_eval); } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { A a = A(&f_eval); } // expected-error {{produces a consteval-only value}}
   { B b = B(nullptr, 0); }
-  { B b = B(&f_eval, 0); } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { B b = B(&f_eval, 0); } // expected-error {{produces a consteval-only value}}
   { A a = A{}; }
-  { A a = A{&f_eval}; } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { A a = A{&f_eval}; } // expected-error {{produces a consteval-only value}}
   { B b = B{nullptr, 0}; }
-  { B b = B{&f_eval, 0}; } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { B b = B{&f_eval, 0}; } // expected-error {{produces a consteval-only value}}
   { A a; a = A(); }
-  { A a; a = A(&f_eval); } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { A a; a = A(&f_eval); } // expected-error {{produces a consteval-only value}}
   { B b; b = B(nullptr, 0); }
-  { B b; b = B(&f_eval, 0); } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { B b; b = B(&f_eval, 0); } // expected-error {{produces a consteval-only value}}
   { A a; a = A{}; }
-  { A a; a = A{&f_eval}; } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { A a; a = A{&f_eval}; } // expected-error {{produces a consteval-only value}}
   { B b; b = B{nullptr, 0}; }
-  { B b; b = B{&f_eval, 0}; } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { B b; b = B{&f_eval, 0}; } // expected-error {{produces a consteval-only value}}
   { A* a; a = new A(); }
-  { A* a; a = new A(&f_eval); } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { A* a; a = new A(&f_eval); } // expected-error {{produces a consteval-only value}}
   { B* b; b = new B(nullptr, 0); }
-  { B* b; b = new B(&f_eval, 0); } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { B* b; b = new B(&f_eval, 0); } // expected-error {{produces a consteval-only value}}
   { A* a; a = new A{}; }
-  { A* a; a = new A{&f_eval}; } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { A* a; a = new A{&f_eval}; } // expected-error {{produces a consteval-only value}}
   { B* b; b = new B{nullptr, 0}; }
-  { B* b; b = new B{&f_eval, 0}; } // expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { B* b; b = new B{&f_eval, 0}; } // expected-error {{produces a consteval-only value}}
 }
 
 }
 
 namespace copy_ctor {
 
-consteval int f_eval() { // expected-note+ {{declared here}}
+consteval int f_eval() { // expected-note+ {{declared here}} \
+                         // expected-note+ {{the address of consteval function 'f_eval' is a consteval-only value}}
   return 0;
 }
 
@@ -591,31 +585,31 @@ void test() {
   { Copy c(C); }
   { Copy c((Copy(&f_eval))); }// expected-error {{cannot take address of consteval}}
   { Copy c(std::move(C)); }
-  { Copy c(std::move(Copy(&f_eval))); }// expected-error {{is not a constant expression}} expected-note {{to a consteval}}
-  { Copy c(to_lvalue_ref((Copy(&f_eval)))); }// expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { Copy c(std::move(Copy(&f_eval))); }// expected-error {{produces a consteval-only value}}
+  { Copy c(to_lvalue_ref((Copy(&f_eval)))); }// expected-error {{produces a consteval-only value}}
   { Copy c(to_lvalue_ref(std::move(C))); }
-  { Copy c(to_lvalue_ref(std::move(Copy(&f_eval)))); }// expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { Copy c(to_lvalue_ref(std::move(Copy(&f_eval)))); }// expected-error {{produces a consteval-only value}}
   { Copy c = Copy(C); }
   { Copy c = Copy(Copy(&f_eval)); }// expected-error {{cannot take address of consteval}}
   { Copy c = Copy(std::move(C)); }
-  { Copy c = Copy(std::move(Copy(&f_eval))); }// expected-error {{is not a constant expression}} expected-note {{to a consteval}}
-  { Copy c = Copy(to_lvalue_ref(Copy(&f_eval))); }// expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { Copy c = Copy(std::move(Copy(&f_eval))); }// expected-error {{produces a consteval-only value}}
+  { Copy c = Copy(to_lvalue_ref(Copy(&f_eval))); }// expected-error {{produces a consteval-only value}}
   { Copy c = Copy(to_lvalue_ref(std::move(C))); }
-  { Copy c = Copy(to_lvalue_ref(std::move(Copy(&f_eval)))); }// expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { Copy c = Copy(to_lvalue_ref(std::move(Copy(&f_eval)))); }// expected-error {{produces a consteval-only value}}
   { Copy c; c = Copy(C); }
   { Copy c; c = Copy(Copy(&f_eval)); }// expected-error {{cannot take address of consteval}}
   { Copy c; c = Copy(std::move(C)); }
-  { Copy c; c = Copy(std::move(Copy(&f_eval))); }// expected-error {{is not a constant expression}} expected-note {{to a consteval}}
-  { Copy c; c = Copy(to_lvalue_ref(Copy(&f_eval))); }// expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { Copy c; c = Copy(std::move(Copy(&f_eval))); }// expected-error {{produces a consteval-only value}}
+  { Copy c; c = Copy(to_lvalue_ref(Copy(&f_eval))); }// expected-error {{produces a consteval-only value}}
   { Copy c; c = Copy(to_lvalue_ref(std::move(C))); }
-  { Copy c; c = Copy(to_lvalue_ref(std::move(Copy(&f_eval)))); }// expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { Copy c; c = Copy(to_lvalue_ref(std::move(Copy(&f_eval)))); }// expected-error {{produces a consteval-only value}}
   { Copy* c; c = new Copy(C); }
   { Copy* c; c = new Copy(Copy(&f_eval)); }// expected-error {{cannot take address of consteval}}
   { Copy* c; c = new Copy(std::move(C)); }
-  { Copy* c; c = new Copy(std::move(Copy(&f_eval))); }// expected-error {{is not a constant expression}} expected-note {{to a consteval}}
-  { Copy* c; c = new Copy(to_lvalue_ref(Copy(&f_eval))); }// expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { Copy* c; c = new Copy(std::move(Copy(&f_eval))); }// expected-error {{produces a consteval-only value}}
+  { Copy* c; c = new Copy(to_lvalue_ref(Copy(&f_eval))); }// expected-error {{produces a consteval-only value}}
   { Copy* c; c = new Copy(to_lvalue_ref(std::move(C))); }
-  { Copy* c; c = new Copy(to_lvalue_ref(std::move(Copy(&f_eval)))); }// expected-error {{is not a constant expression}} expected-note {{to a consteval}}
+  { Copy* c; c = new Copy(to_lvalue_ref(std::move(Copy(&f_eval)))); }// expected-error {{produces a consteval-only value}}
 }
 
 } // namespace special_ctor
@@ -1046,25 +1040,22 @@ int f() {
 
 namespace GH57682 {
 void test() {
-  constexpr auto l1 = []() consteval { // expected-note  2{{declared here}}
+  constexpr auto l1 = []() consteval { // expected-note {{the address of consteval function '__invoke' is a consteval-only value}}
         return 3;
   };
-  constexpr int (*f1)(void) = l1; // expected-error {{constexpr variable 'f1' must be initialized by a constant expression}} \
-                                  // expected-note  2{{pointer to a consteval declaration is not a constant expression}} \
-                                  // expected-error {{call to immediate function 'GH57682::test()::(lambda)::operator int (*)()' is not a constant expression}}
+  // The initializer of a constexpr variable is an immediate function context
+  // only from C++23.
+  constexpr int (*f1)(void) = l1; // expected-error {{call to immediate function 'GH57682::test()::(lambda)::operator int (*)()' produces a consteval-only value outside of an immediate function context}}
 
 
-  constexpr auto lstatic = []() static consteval { // expected-note  2{{declared here}} \
+  constexpr auto lstatic = []() static consteval { // expected-note {{the address of consteval function 'operator()' is a consteval-only value}} \
                                        // expected-warning {{extension}}
         return 3;
   };
-  constexpr int (*f2)(void) = lstatic; // expected-error {{constexpr variable 'f2' must be initialized by a constant expression}} \
-                                       // expected-note  2{{pointer to a consteval declaration is not a constant expression}} \
-                                       // expected-error {{call to immediate function 'GH57682::test()::(lambda)::operator int (*)()' is not a constant expression}}
+  constexpr int (*f2)(void) = lstatic; // expected-error {{call to immediate function 'GH57682::test()::(lambda)::operator int (*)()' produces a consteval-only value outside of an immediate function context}}
 
-  int (*f3)(void) = []() consteval { return 3; };  // expected-error {{call to immediate function 'GH57682::test()::(lambda)::operator int (*)()' is not a constant expression}} \
-                                                   // expected-note {{pointer to a consteval declaration is not a constant expression}} \
-                                                   // expected-note {{declared here}}
+  int (*f3)(void) = []() consteval { return 3; };  // expected-error {{call to immediate function 'GH57682::test()::(lambda)::operator int (*)()' produces a consteval-only value outside of an immediate function context}} \
+                                                   // expected-note {{the address of consteval function '__invoke' is a consteval-only value}}
 }
 
 consteval void consteval_test() {

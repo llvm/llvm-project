@@ -512,7 +512,8 @@ constexpr typename std::remove_reference<T>::type&& move(T &&t) noexcept {
 /// The std::move declaration above gets translated to a builtin function.
 namespace Move {
 #if __cplusplus >= 202002L
-  consteval int f_eval() { // both-note 12{{declared here}}
+  consteval int f_eval() { // both-note 3{{declared here}} \
+                           // both-note 9{{the address of consteval function 'f_eval' is a consteval-only value}}
     return 0;
   }
 
@@ -534,33 +535,24 @@ namespace Move {
     { Copy c(C); }
     { Copy c((Copy(&f_eval))); } // both-error {{cannot take address of consteval}}
     { Copy c(std::move(C)); }
-    { Copy c(std::move(Copy(&f_eval))); } // both-error {{is not a constant expression}} \
-                                          // both-note {{to a consteval}}
-    { Copy c(to_lvalue_ref((Copy(&f_eval)))); } // both-error {{is not a constant expression}} \
-                                                // both-note {{to a consteval}}
+    { Copy c(std::move(Copy(&f_eval))); } // both-error {{produces a consteval-only value}}
+    { Copy c(to_lvalue_ref((Copy(&f_eval)))); } // both-error {{produces a consteval-only value}}
     { Copy c(to_lvalue_ref(std::move(C))); }
-    { Copy c(to_lvalue_ref(std::move(Copy(&f_eval)))); } // both-error {{is not a constant expression}} \
-                                                         // both-note {{to a consteval}}
+    { Copy c(to_lvalue_ref(std::move(Copy(&f_eval)))); } // both-error {{produces a consteval-only value}}
     { Copy c = Copy(C); }
     { Copy c = Copy(Copy(&f_eval)); } // both-error {{cannot take address of consteval}}
     { Copy c = Copy(std::move(C)); }
-    { Copy c = Copy(std::move(Copy(&f_eval))); } // both-error {{is not a constant expression}} \
-                                                 // both-note {{to a consteval}}
-    { Copy c = Copy(to_lvalue_ref(Copy(&f_eval))); } // both-error {{is not a constant expression}} \
-                                                     // both-note {{to a consteval}}
+    { Copy c = Copy(std::move(Copy(&f_eval))); } // both-error {{produces a consteval-only value}}
+    { Copy c = Copy(to_lvalue_ref(Copy(&f_eval))); } // both-error {{produces a consteval-only value}}
     { Copy c = Copy(to_lvalue_ref(std::move(C))); }
-    { Copy c = Copy(to_lvalue_ref(std::move(Copy(&f_eval)))); } // both-error {{is not a constant expression}} \
-                                                                // both-note {{to a consteval}}
+    { Copy c = Copy(to_lvalue_ref(std::move(Copy(&f_eval)))); } // both-error {{produces a consteval-only value}}
     { Copy c; c = Copy(C); }
     { Copy c; c = Copy(Copy(&f_eval)); } // both-error {{cannot take address of consteval}}
     { Copy c; c = Copy(std::move(C)); }
-    { Copy c; c = Copy(std::move(Copy(&f_eval))); } // both-error {{is not a constant expression}} \
-                                                    // both-note {{to a consteval}}
-    { Copy c; c = Copy(to_lvalue_ref(Copy(&f_eval))); } // both-error {{is not a constant expression}} \
-                                                        // both-note {{to a consteval}}
+    { Copy c; c = Copy(std::move(Copy(&f_eval))); } // both-error {{produces a consteval-only value}}
+    { Copy c; c = Copy(to_lvalue_ref(Copy(&f_eval))); } // both-error {{produces a consteval-only value}}
     { Copy c; c = Copy(to_lvalue_ref(std::move(C))); }
-    { Copy c; c = Copy(to_lvalue_ref(std::move(Copy(&f_eval)))); } // both-error {{is not a constant expression}} \
-                                                                   // both-note {{to a consteval}}
+    { Copy c; c = Copy(to_lvalue_ref(std::move(Copy(&f_eval)))); } // both-error {{produces a consteval-only value}}
   }
 #endif
   constexpr int A = std::move(5);

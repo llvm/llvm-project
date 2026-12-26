@@ -257,6 +257,7 @@ static bool checkBitcastType(InterpState &S, CodePtr OpPC, QualType T,
     E_MemberPointer,
     E_Volatile,
     E_Reference,
+    E_Reflection,
   };
   enum { C_Member, C_Base };
 
@@ -290,6 +291,8 @@ static bool checkBitcastType(InterpState &S, CodePtr OpPC, QualType T,
     return diag(E_MemberPointer);
   if (T.isVolatileQualified())
     return diag(E_Volatile);
+  if (T->isMetaInfoType())
+    return diag(E_Reflection);
 
   if (const RecordDecl *RD = T->getAsRecordDecl()) {
     if (const auto *CXXRD = dyn_cast<CXXRecordDecl>(RD)) {

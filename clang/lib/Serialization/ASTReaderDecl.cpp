@@ -1707,6 +1707,8 @@ void ASTDeclReader::ReadVarDeclInit(VarDecl *VD) {
     Eval->WasEvaluated = (Val & 8) != 0;
     Eval->HasSideEffects = (Val & 16) != 0;
     Eval->CheckedForSideEffects = true;
+    Eval->IsImmediate = (Val & 32) != 0;
+    Eval->CheckedForImmediate = (Val & 64) != 0;
     if (Eval->WasEvaluated) {
       Eval->Evaluated = Record.readAPValue();
       if (Eval->Evaluated.needsCleanup())

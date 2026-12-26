@@ -78,9 +78,6 @@ def note_constexpr_not_static : Note<
 def note_constexpr_dynamic_alloc : Note<
   "%select{pointer|reference}0 to %select{|subobject of }1"
   "heap-allocated object is not a constant expression">;
-def note_consteval_address_accessible : Note<
-  "%select{pointer|reference}0 to a consteval declaration "
-  "is not a constant expression">;
 def note_constexpr_uninitialized : Note<
   "subobject %select{of type |}0%1 is not initialized">;
 def note_constexpr_uninitialized_base : Note<
@@ -336,7 +333,7 @@ def note_constexpr_bit_cast_unsupported_bitfield : Note<
   "constexpr bit_cast involving bit-field is not yet supported">;
 def note_constexpr_bit_cast_invalid_type : Note<
   "bit_cast %select{from|to}0 a %select{|type with a }1"
-  "%select{union|pointer|member pointer|volatile|reference}2 "
+  "%select{union|pointer|member pointer|volatile|reference|reflection}2 "
   "%select{type|member}1 is not allowed in a constant expression">;
 def note_constexpr_bit_cast_invalid_subtype : Note<
   "invalid type %0 is a %select{member|base}1 of %2">;

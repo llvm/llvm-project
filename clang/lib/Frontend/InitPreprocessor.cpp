@@ -725,7 +725,8 @@ static void InitializeCPlusPlusFeatureTestMacros(const LangOptions &LangOpts,
 
     Builder.defineMacro("__cpp_concepts", "202002");
     Builder.defineMacro("__cpp_conditional_explicit", "201806L");
-    Builder.defineMacro("__cpp_consteval", "202211L");
+    Builder.defineMacro("__cpp_consteval",
+                        LangOpts.CPlusPlus23 ? "202606L" : "202211L");
     Builder.defineMacro("__cpp_constexpr_dynamic_alloc", "201907L");
     Builder.defineMacro("__cpp_constinit", "201907L");
 
