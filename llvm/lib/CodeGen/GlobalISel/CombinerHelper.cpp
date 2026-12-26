@@ -1974,7 +1974,13 @@ void CombinerHelper::applyShiftImmedChain(MachineInstr &MI,
 
   LLT ImmTy = MRI.getType(MI.getOperand(2).getReg());
   Register NewImm = Builder.buildConstant(ImmTy, Imm).getReg(0);
+  // MI becomes the merged shift, so it can only keep the flags that the inner
+  // shift has too.
+  const MachineInstr *Inner = MRI.getVRegDef(MI.getOperand(1).getReg());
   Observer.changingInstr(MI);
+  MI.clearFlags(
+      (MachineInstr::NoUWrap | MachineInstr::NoSWrap | MachineInstr::IsExact) &
+      ~Inner->getFlags());
   MI.getOperand(1).setReg(MatchInfo.Reg);
   MI.getOperand(2).setReg(NewImm);
   Observer.changedInstr(MI);
