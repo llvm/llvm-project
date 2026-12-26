@@ -1800,6 +1800,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 #### X86 Support
 
 - Support `AVX10_V2_AUX` ISA (`-mavx10v2aux`).
+- Support `AVX10_V1_AUX` ISA (`-mavx10v1aux`).
 - Support ACE FP16/FP32 outer product ISAs (`-maceopfp16`, `-maceopfp32`).
 - Support `AVX10.3` ISA (`-mavx10.3`), including the `VPINTERLEAVE`
   intrinsics.

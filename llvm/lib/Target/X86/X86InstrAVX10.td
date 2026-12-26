@@ -20,31 +20,31 @@ defm VDPPHPS : avx512_dpf16ps_sizes<0x52, "vdpphps", X86dpfp16ps, avx512vl_f16_i
 
 // VNNI INT8
 defm VPDPBSSD   : VNNI_common<0x50, "vpdpbssd", X86vpdpbssd, SchedWriteVecIMul, 1,
-                              [HasAVX10_2], [HasAVX10_2]>, XD;
+                              [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>, XD;
 defm VPDPBSSDS  : VNNI_common<0x51, "vpdpbssds", X86vpdpbssds, SchedWriteVecIMul, 1,
-                              [HasAVX10_2], [HasAVX10_2]>, XD;
+                              [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>, XD;
 defm VPDPBSUD   : VNNI_common<0x50, "vpdpbsud", X86vpdpbsud, SchedWriteVecIMul, 0,
-                              [HasAVX10_2], [HasAVX10_2]>, XS;
+                              [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>, XS;
 defm VPDPBSUDS  : VNNI_common<0x51, "vpdpbsuds", X86vpdpbsuds, SchedWriteVecIMul, 0,
-                              [HasAVX10_2], [HasAVX10_2]>, XS;
+                              [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>, XS;
 defm VPDPBUUD   : VNNI_common<0x50, "vpdpbuud", X86vpdpbuud, SchedWriteVecIMul, 1,
-                              [HasAVX10_2], [HasAVX10_2]>, PS;
+                              [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>, PS;
 defm VPDPBUUDS  : VNNI_common<0x51, "vpdpbuuds", X86vpdpbuuds, SchedWriteVecIMul, 1,
-                              [HasAVX10_2], [HasAVX10_2]>, PS;
+                              [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>, PS;
 
 // VNNI INT16
 defm VPDPWSUD   : VNNI_common<0xd2, "vpdpwsud", X86vpdpwsud, SchedWriteVecIMul, 0,
-                              [HasAVX10_2], [HasAVX10_2]>, XS;
+                              [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>, XS;
 defm VPDPWSUDS  : VNNI_common<0xd3, "vpdpwsuds", X86vpdpwsuds, SchedWriteVecIMul, 0,
-                              [HasAVX10_2], [HasAVX10_2]>, XS;
+                              [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>, XS;
 defm VPDPWUSD   : VNNI_common<0xd2, "vpdpwusd", X86vpdpwusd, SchedWriteVecIMul, 0,
-                              [HasAVX10_2], [HasAVX10_2]>, PD;
+                              [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>, PD;
 defm VPDPWUSDS  : VNNI_common<0xd3, "vpdpwusds", X86vpdpwusds, SchedWriteVecIMul, 0,
-                              [HasAVX10_2], [HasAVX10_2]>, PD;
+                              [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>, PD;
 defm VPDPWUUD   : VNNI_common<0xd2, "vpdpwuud", X86vpdpwuud, SchedWriteVecIMul, 1,
-                              [HasAVX10_2], [HasAVX10_2]>, PS;
+                              [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>, PS;
 defm VPDPWUUDS  : VNNI_common<0xd3, "vpdpwuuds", X86vpdpwuuds, SchedWriteVecIMul, 1,
-                              [HasAVX10_2], [HasAVX10_2]>, PS;
+                              [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>, PS;
 
 // VMPSADBW
 defm VMPSADBW : avx512_common_3Op_rm_imm8<0x42, X86Vmpsadbw, "vmpsadbw", SchedWritePSADBW,
@@ -720,7 +720,7 @@ multiclass avx10_cvt2ps2ph<bits<8> opc, string OpcodeStr,
                            AVX512VLVectorVTInfo _SrcVTInfo,
                            AVX512VLVectorVTInfo _DstVTInfo,
                            SDNode OpNode, SDNode OpNodeRnd> {
-  let Predicates = [HasAVX10_2] in {
+  let Predicates = [HasAVX10_V1_AUX] in {
     defm Z : avx512_binop_rm2<opc, OpcodeStr, sched.ZMM, OpNode,
                               _SrcVTInfo.info512, _DstVTInfo.info512,
                               _SrcVTInfo.info512>,
@@ -746,19 +746,19 @@ defm VCVT2PS2PHX : avx10_cvt2ps2ph<0x67, "vcvt2ps2phx",
 
 defm VCVT2PH2BF8 : avx512_binop_all<0x74, "vcvt2ph2bf8", SchedWriteCvtPD2PS,
                                      avx512vl_f16_info, avx512vl_i8_info,
-                                     X86vcvt2ph2bf8, [HasAVX10_2], [HasAVX10_2]>,
+                                     X86vcvt2ph2bf8, [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>,
                                     EVEX_CD8<16, CD8VF>, T8, XD;
 defm VCVT2PH2BF8S : avx512_binop_all<0x74, "vcvt2ph2bf8s", SchedWriteCvtPD2PS,
                                       avx512vl_f16_info, avx512vl_i8_info,
-                                      X86vcvt2ph2bf8s, [HasAVX10_2], [HasAVX10_2]>,
+                                      X86vcvt2ph2bf8s, [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>,
                                      EVEX_CD8<16, CD8VF>, T_MAP5, XD;
 defm VCVT2PH2HF8 : avx512_binop_all<0x18, "vcvt2ph2hf8", SchedWriteCvtPD2PS,
                                      avx512vl_f16_info, avx512vl_i8_info,
-                                     X86vcvt2ph2hf8, [HasAVX10_2], [HasAVX10_2]>,
+                                     X86vcvt2ph2hf8, [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>,
                                     EVEX_CD8<16, CD8VF>, T_MAP5, XD;
 defm VCVT2PH2HF8S : avx512_binop_all<0x1b, "vcvt2ph2hf8s", SchedWriteCvtPD2PS,
                                       avx512vl_f16_info, avx512vl_i8_info,
-                                      X86vcvt2ph2hf8s, [HasAVX10_2], [HasAVX10_2]>,
+                                      X86vcvt2ph2hf8s, [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>,
                                      EVEX_CD8<16, CD8VF>, T_MAP5, XD;
 
 //TODO: Merge into avx512_vcvt_fp, diffrence is one more source register here.
@@ -835,7 +835,7 @@ multiclass avx10_convert_3op<bits<8> OpCode, string OpcodeStr,
            PatFrag bcast128 = vt_src.info128.BroadcastLdFrag,
            PatFrag loadVT128 = vt_src.info128.LdFrag,
            RegisterClass maskRC128 = vt_src.info128.KRCWM> {
-  let Predicates = [HasAVX10_2] in {
+  let Predicates = [HasAVX10_V1_AUX] in {
     defm Z : avx10_convert_3op_packed<OpCode, OpcodeStr, vt_dst.info256,
                vt_dst.info512, vt_src.info512, OpNode, OpNode, sched.ZMM>,
                EVEX_V512, EVEX_CD8<16, CD8VF>;
@@ -918,25 +918,25 @@ defm VCVTBIASPH2HF8S : avx10_convert_3op<0x1b, "vcvtbiasph2hf8s",
 defm VCVTPH2BF8 : avx512_cvt_trunc_ne<0x74, "vcvtph2bf8", avx512vl_i8_info,
                                         avx512vl_f16_info, SchedWriteCvtPD2PS,
                                         X86vcvtph2bf8, X86vmcvtph2bf8,
-                                        [HasAVX10_2], [HasAVX10_2]>,
+                                        [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>,
                                         T8, XS, EVEX_CD8<16, CD8VF>;
 
 defm VCVTPH2BF8S : avx512_cvt_trunc_ne<0x74, "vcvtph2bf8s", avx512vl_i8_info,
                                          avx512vl_f16_info, SchedWriteCvtPD2PS,
                                          X86vcvtph2bf8s, X86vmcvtph2bf8s,
-                                         [HasAVX10_2], [HasAVX10_2]>,
+                                         [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>,
                                          T_MAP5, XS, EVEX_CD8<16, CD8VF>;
 
 defm VCVTPH2HF8 : avx512_cvt_trunc_ne<0x18, "vcvtph2hf8", avx512vl_i8_info,
                                         avx512vl_f16_info, SchedWriteCvtPD2PS,
                                         X86vcvtph2hf8, X86vmcvtph2hf8,
-                                        [HasAVX10_2], [HasAVX10_2]>,
+                                        [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>,
                                         T_MAP5, XS, EVEX_CD8<16, CD8VF>;
 
 defm VCVTPH2HF8S : avx512_cvt_trunc_ne<0x1b, "vcvtph2hf8s", avx512vl_i8_info,
                                          avx512vl_f16_info, SchedWriteCvtPD2PS,
                                          X86vcvtph2hf8s, X86vmcvtph2hf8s,
-                                         [HasAVX10_2], [HasAVX10_2]>,
+                                         [HasAVX10_V1_AUX], [HasAVX10_V1_AUX]>,
                                          T_MAP5, XS, EVEX_CD8<16, CD8VF>;
 
 multiclass avx10_convert_2op_nomb_packed<bits<8> opc, string OpcodeStr,
@@ -960,7 +960,7 @@ multiclass avx10_convert_2op_nomb_packed<bits<8> opc, string OpcodeStr,
 
 multiclass avx10_convert_2op_nomb<string OpcodeStr, AVX512VLVectorVTInfo _dest,
                                   AVX512VLVectorVTInfo _src, bits<8> opc, SDNode OpNode> {
-  let Predicates = [HasAVX10_2] in {
+  let Predicates = [HasAVX10_V1_AUX] in {
   defm Z : avx10_convert_2op_nomb_packed<opc, OpcodeStr, _dest.info512, _src.info256,
                                          OpNode, f256mem, WriteCvtPH2PSZ>, EVEX_V512;
   defm Z128 : avx10_convert_2op_nomb_packed<opc, OpcodeStr, _dest.info128, _src.info128,
