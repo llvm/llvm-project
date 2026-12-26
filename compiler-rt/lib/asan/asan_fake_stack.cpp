@@ -101,112 +101,167 @@ static void SetShadow(uptr ptr, uptr size, uptr class_id, u8 magic) {
   }
 }
 
-FakeStack* FakeStack::Create(uptr stack_size_log) {
-  static uptr kMinStackSizeLog = 16;
-  static uptr kMaxStackSizeLog = FIRST_32_SECOND_64(24, 28);
-  if (stack_size_log < kMinStackSizeLog)
-    stack_size_log = kMinStackSizeLog;
-  if (stack_size_log > kMaxStackSizeLog)
-    stack_size_log = kMaxStackSizeLog;
-  CHECK_LE(kMaxStackFrameSizeLog, stack_size_log);
-  uptr size = RequiredSize(stack_size_log);
-  uptr padded_size = size + kMaxStackFrameSize;
-  void* true_res = reinterpret_cast<void*>(
-      flags()->uar_noreserve ? MmapNoReserveOrDie(padded_size, "FakeStack")
-                             : MmapOrDie(padded_size, "FakeStack"));
-  // GetFrame() requires the property that
-  // (res + kFlagsOffset + SizeRequiredForFlags(stack_size_log)) is aligned to
-  // kMaxStackFrameSize.
-  // We didn't use MmapAlignedOrDieOnFatalError, because it requires that the
-  // *size* is a power of 2, which is an overly strong condition.
-  static_assert(alignof(FakeStack) <= kMaxStackFrameSize);
+static NOINLINE bool ShouldGrow(const u8* flags, uptr num_frames) {
+  uptr live = 0;
+  uptr i = 0;
+  for (; i + sizeof(u64) <= num_frames; i += sizeof(u64)) {
+    u64 word = *reinterpret_cast<const u64*>(flags + i);
+    if (!word)
+      continue;
+    DCHECK_EQ(word & ~0x0101010101010101ULL, 0ULL);
+    live += (word * 0x0101010101010101ULL) >> 56;
+  }
+  for (; i < num_frames; i++) live += flags[i];
+  return live * 2 >= num_frames;
+}
+
+FakeStack::Block* FakeStack::Block::Create(uptr class_id, uptr num_frames,
+                                           Block* next) {
+  const uptr frame_size = BytesInSizeClass(class_id);
+  const uptr page_size = GetPageSizeCached();
+  const uptr header_and_flags =
+      RoundUpTo(sizeof(Block), sizeof(u64)) + num_frames;
+  const uptr max_frames_offset =
+      frame_size > page_size
+          ? RoundUpTo(header_and_flags, page_size) + (frame_size - page_size)
+          : RoundUpTo(header_and_flags, frame_size);
+  const uptr data_size = num_frames * frame_size;
+  const uptr mapped_size = RoundUpTo(max_frames_offset + data_size, page_size);
+  void* mem = __asan::flags()->uar_noreserve
+                  ? MmapNoReserveOrDie(mapped_size, "FakeStack")
+                  : MmapOrDie(mapped_size, "FakeStack");
+  Block* b = reinterpret_cast<Block*>(mem);
+  b->next = next;
+  b->mapped_size = mapped_size;
+  b->num_frames = num_frames;
+  b->hint_position = 0;
+  b->frames = reinterpret_cast<u8*>(
+      RoundUpTo(reinterpret_cast<uptr>(mem) + header_and_flags, frame_size));
+  DCHECK_LE(b->frames + data_size, reinterpret_cast<u8*>(mem) + mapped_size);
+  return b;
+}
+
+void FakeStack::Block::Destroy(uptr class_id) {
+  PoisonShadow(reinterpret_cast<uptr>(frames),
+               num_frames * BytesInSizeClass(class_id), 0);
+  uptr size = mapped_size;
+  FlushUnneededASanShadowMemory(reinterpret_cast<uptr>(this), size);
+  UnmapOrDie(this, size);
+}
+
+FakeStack* FakeStack::Create() {
+  uptr size = RoundUpTo(sizeof(FakeStack), GetPageSizeCached());
   FakeStack* res = reinterpret_cast<FakeStack*>(
-      RoundUpTo(
-          (uptr)true_res + kFlagsOffset + SizeRequiredForFlags(stack_size_log),
-          kMaxStackFrameSize) -
-      kFlagsOffset - SizeRequiredForFlags(stack_size_log));
-  res->true_start = true_res;
-  res->stack_size_log_ = stack_size_log;
-  u8* p = reinterpret_cast<u8*>(res);
-  VReport(1,
-          "T%d: FakeStack created: %p -- %p stack_size_log: %zd; "
-          "mmapped %zdK, noreserve=%d, true_start: %p, start of first frame: "
-          "%p\n",
-          GetCurrentTidOrInvalid(), (void*)p,
-          (void*)(p + FakeStack::RequiredSize(stack_size_log)), stack_size_log,
-          size >> 10, flags()->uar_noreserve, res->true_start,
-          (void*)res->GetFrame(stack_size_log, /*class_id*/ 0, /*pos*/ 0));
+      flags()->uar_noreserve ? MmapNoReserveOrDie(size, "FakeStack")
+                             : MmapOrDie(size, "FakeStack"));
+  VReport(1, "T%d: FakeStack created: %p, noreserve=%d\n",
+          GetCurrentTidOrInvalid(), (void*)res, flags()->uar_noreserve);
   return res;
 }
 
+NOINLINE FakeStack::Block* FakeStack::Grow(uptr class_id, Block* expected) {
+  const uptr frame_size_log = kMinStackFrameSizeLog + class_id;
+  uptr num_frames = InitialNumFrames(class_id);
+  if (expected) {
+    CHECK_LT(expected->num_frames,
+             static_cast<uptr>(1) << (SANITIZER_WORDSIZE - 2 - frame_size_log));
+    num_frames = expected->num_frames * 2;
+  }
+  Block* new_block = Block::Create(class_id, num_frames, expected);
+  uptr expected_raw = reinterpret_cast<uptr>(expected);
+  if (atomic_compare_exchange_strong(&blocks_[class_id], &expected_raw,
+                                     reinterpret_cast<uptr>(new_block),
+                                     memory_order_acq_rel)) {
+    return new_block;
+  }
+  new_block->Destroy(class_id);
+  return reinterpret_cast<Block*>(expected_raw);
+}
+
 void FakeStack::Destroy(int tid) {
-  PoisonAll(0);
   if (Verbosity() >= 2) {
     InternalScopedString str;
-    for (uptr class_id = 0; class_id < kNumberOfSizeClasses; class_id++)
-      str.AppendF("%zd: %zd/%zd; ", class_id, hint_position_[class_id],
-                  NumberOfFrames(stack_size_log(), class_id));
+    for (uptr class_id = 0; class_id < kNumberOfSizeClasses; class_id++) {
+      Block* b = GetCurrentBlock(class_id);
+      uptr num_blocks = 0;
+      for (Block* it = b; it; it = it->next) num_blocks++;
+      str.AppendF("%zd: %zd/%zd (%zd blocks); ", class_id,
+                  b ? b->hint_position : 0, b ? b->num_frames : 0, num_blocks);
+    }
     Report("T%d: FakeStack destroyed: %s\n", tid, str.data());
   }
-  uptr size = RequiredSize(stack_size_log_);
-  uptr padded_size = size + kMaxStackFrameSize;
-  FlushUnneededASanShadowMemory(reinterpret_cast<uptr>(true_start),
-                                padded_size);
-  UnmapOrDie(true_start, padded_size);
+  for (uptr class_id = 0; class_id < kNumberOfSizeClasses; class_id++) {
+    Block* b = GetCurrentBlock(class_id);
+    atomic_store(&blocks_[class_id], 0, memory_order_relaxed);
+    while (b) {
+      Block* next = b->next;
+      b->Destroy(class_id);
+      b = next;
+    }
+  }
+  UnmapOrDie(this, RoundUpTo(sizeof(FakeStack), GetPageSizeCached()));
 }
 
 void FakeStack::PoisonAll(u8 magic) {
-  PoisonShadow(reinterpret_cast<uptr>(this), RequiredSize(stack_size_log()),
-               magic);
+  for (uptr class_id = 0; class_id < kNumberOfSizeClasses; class_id++) {
+    const uptr frame_size = BytesInSizeClass(class_id);
+    for (Block* b = GetCurrentBlock(class_id); b; b = b->next)
+      PoisonShadow(reinterpret_cast<uptr>(b->frames),
+                   b->num_frames * frame_size, magic);
+  }
 }
 
 #if !defined(_MSC_VER) || defined(__clang__)
 ALWAYS_INLINE USED
 #endif
-    FakeFrame* FakeStack::Allocate(uptr stack_size_log, uptr class_id,
-                                   uptr real_stack) {
+    FakeFrame* FakeStack::Allocate(uptr class_id, uptr real_stack) {
   CHECK_LT(class_id, kNumberOfSizeClasses);
   if (UNLIKELY(needs_gc_))
     GC(real_stack);
-  uptr& hint_position = hint_position_[class_id];
-  const int num_iter = NumberOfFrames(stack_size_log, class_id);
-  u8* flags = GetFlags(stack_size_log, class_id);
-  for (int i = 0; i < num_iter; i++) {
-    uptr pos = ModuloNumberOfFrames(stack_size_log, class_id, hint_position++);
-    // This part is tricky. On one hand, checking and setting flags[pos]
-    // should be atomic to ensure async-signal safety. But on the other hand,
-    // if the signal arrives between checking and setting flags[pos], the
-    // signal handler's fake stack will start from a different hint_position
-    // and so will not touch this particular byte. So, it is safe to do this
-    // with regular non-atomic load and store (at least I was not able to make
-    // this code crash).
-    if (flags[pos])
-      continue;
-    flags[pos] = 1;
-    FakeFrame* res =
-        reinterpret_cast<FakeFrame*>(GetFrame(stack_size_log, class_id, pos));
-    res->real_stack = real_stack;
-    *SavedFlagPtr(reinterpret_cast<uptr>(res), class_id) = &flags[pos];
-    return res;
+  Block* block = GetCurrentBlock(class_id);
+  if (UNLIKELY(!block))
+    block = Grow(class_id, nullptr);
+  for (;;) {
+    const uptr num_frames = block->num_frames;
+    const uptr mask = num_frames - 1;
+    u8* flags = block->flags();
+    for (uptr i = 0; i < num_frames; i++) {
+      uptr h = block->hint_position++;
+      uptr pos = h & mask;
+      if (UNLIKELY(pos == 0 && h != 0) && ShouldGrow(flags, num_frames))
+        break;
+      // Checking and setting flags[pos] is intentionally non-atomic: a signal
+      // handler increments hint_position and inspects a different slot.
+      if (flags[pos])
+        continue;
+      flags[pos] = 1;
+      FakeFrame* res = reinterpret_cast<FakeFrame*>(
+          block->frames + (pos << (kMinStackFrameSizeLog + class_id)));
+      res->real_stack = real_stack;
+      *SavedFlagPtr(reinterpret_cast<uptr>(res), class_id) = &flags[pos];
+      return res;
+    }
+    block = Grow(class_id, block);
   }
-  return nullptr;  // We are out of fake stack.
 }
 
 uptr FakeStack::AddrIsInFakeStack(uptr ptr, uptr* frame_beg, uptr* frame_end) {
-  uptr stack_size_log = this->stack_size_log();
-  uptr beg = reinterpret_cast<uptr>(GetFrame(stack_size_log, 0, 0));
-  uptr end = reinterpret_cast<uptr>(this) + RequiredSize(stack_size_log);
-  if (ptr < beg || ptr >= end)
-    return 0;
-  uptr class_id = (ptr - beg) >> stack_size_log;
-  uptr base = beg + (class_id << stack_size_log);
-  CHECK_LE(base, ptr);
-  CHECK_LT(ptr, base + (((uptr)1) << stack_size_log));
-  uptr pos = (ptr - base) >> (kMinStackFrameSizeLog + class_id);
-  uptr res = base + pos * BytesInSizeClass(class_id);
-  *frame_end = res + BytesInSizeClass(class_id);
-  *frame_beg = res + sizeof(FakeFrame);
-  return res;
+  for (uptr class_id = 0; class_id < kNumberOfSizeClasses; class_id++) {
+    const uptr frame_size_log = kMinStackFrameSizeLog + class_id;
+    const uptr frame_size = static_cast<uptr>(1) << frame_size_log;
+    for (Block* b = GetCurrentBlock(class_id); b; b = b->next) {
+      uptr beg = reinterpret_cast<uptr>(b->frames);
+      uptr size = b->num_frames << frame_size_log;
+      if (ptr < beg || ptr >= beg + size)
+        continue;
+      uptr pos = (ptr - beg) >> frame_size_log;
+      uptr res = beg + (pos << frame_size_log);
+      *frame_end = res + frame_size;
+      *frame_beg = res + sizeof(FakeFrame);
+      return res;
+    }
+  }
+  return 0;
 }
 
 void FakeStack::HandleNoReturn() { needs_gc_ = true; }
@@ -215,19 +270,22 @@ void FakeStack::HandleNoReturn() { needs_gc_ = true; }
 template <typename Fn>
 ALWAYS_INLINE void FakeStack::ForEachAllocatedFrame(Fn fn) {
   for (uptr class_id = 0; class_id < kNumberOfSizeClasses; class_id++) {
-    u8* flags = GetFlags(stack_size_log(), class_id);
-    const uptr n = NumberOfFrames(stack_size_log(), class_id);
-    for (uptr i = 0; i < n; i++) {
-      // Most flags are usually clear: skip 8 at once.
-      if (i + sizeof(u64) <= n && IsAligned((uptr)&flags[i], sizeof(u64)) &&
-          *reinterpret_cast<u64*>(&flags[i]) == 0) {
-        i += sizeof(u64) - 1;
-        continue;
+    const uptr frame_size = BytesInSizeClass(class_id);
+    for (Block* b = GetCurrentBlock(class_id); b; b = b->next) {
+      u8* flags = b->flags();
+      const uptr n = b->num_frames;
+      for (uptr i = 0; i < n; i++) {
+        // Most flags are usually clear: skip 8 at once.
+        if (i + sizeof(u64) <= n && IsAligned((uptr)&flags[i], sizeof(u64)) &&
+            *reinterpret_cast<u64*>(&flags[i]) == 0) {
+          i += sizeof(u64) - 1;
+          continue;
+        }
+        if (!flags[i])
+          continue;
+        u8* frame = b->frames + i * frame_size;
+        fn(reinterpret_cast<FakeFrame*>(frame), class_id, &flags[i]);
       }
-      if (!flags[i])
-        continue;
-      u8* frame = GetFrame(stack_size_log(), class_id, i);
-      fn(reinterpret_cast<FakeFrame*>(frame), class_id, &flags[i]);
     }
   }
 }
@@ -332,10 +390,7 @@ static ALWAYS_INLINE uptr OnMalloc(uptr size) {
   FakeStack* fs = GetFakeStackFast();
   if (UNLIKELY(!fs))
     return 0;
-  FakeFrame* ff =
-      fs->Allocate(fs->stack_size_log(), ClassId, GET_CURRENT_FRAME());
-  if (UNLIKELY(!ff))
-    return 0;  // Out of fake stack.
+  FakeFrame* ff = fs->Allocate(ClassId, GET_CURRENT_FRAME());
   uptr ptr = reinterpret_cast<uptr>(ff);
   SetShadow<ClassId>(ptr, size, 0);
   return ptr;
@@ -346,10 +401,7 @@ static ALWAYS_INLINE uptr OnMallocAlways(uptr size) {
   FakeStack* fs = GetFakeStackFastAlways();
   if (UNLIKELY(!fs))
     return 0;
-  FakeFrame* ff =
-      fs->Allocate(fs->stack_size_log(), ClassId, GET_CURRENT_FRAME());
-  if (UNLIKELY(!ff))
-    return 0;  // Out of fake stack.
+  FakeFrame* ff = fs->Allocate(ClassId, GET_CURRENT_FRAME());
   uptr ptr = reinterpret_cast<uptr>(ff);
   SetShadow<ClassId>(ptr, size, 0);
   return ptr;
