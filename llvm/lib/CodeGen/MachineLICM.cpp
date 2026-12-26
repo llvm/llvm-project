@@ -1080,11 +1080,22 @@ bool MachineLICMImpl::IsLICMCandidate(MachineInstr &I, MachineLoop *CurLoop) {
     return false;
   }
 
+  // A jump table load is invariant, but it is only dereferenceable if the index
+  // is in range. Hoisting could move it above the range check. The dominance
+  // check below does not rule that out, because an out-of-range index may stay
+  // in the loop, or leave it through a call that does not return.
+  if (I.mayLoad() && any_of(I.memoperands(), [](const MachineMemOperand *MMO) {
+        const PseudoSourceValue *PSV = MMO->getPseudoValue();
+        return PSV && PSV->isJumpTable();
+      })) {
+    LLVM_DEBUG(dbgs() << "LICM: Jump table load not safe to speculate.\n");
+    return false;
+  }
+
   // If it is a load then check if it is guaranteed to execute by making sure
   // that it dominates all exiting blocks. If it doesn't, then there is a path
   // out of the loop which does not execute this load, so we can't hoist it.
-  // Loads from constant memory are safe to speculate, for example indexed load
-  // from a jump table.
+  // Loads from the GOT or constant pool are safe to speculate.
   // Stores and side effects are already checked by isSafeToMove.
   if (I.mayLoad() && !mayLoadFromGOTOrConstantPool(I) &&
       !IsGuaranteedToExecute(I.getParent(), CurLoop)) {
