@@ -3852,6 +3852,18 @@ void AsmPrinter::emitXXStructorList(const DataLayout &DL, const Constant *List,
         continue;
 
       KeySym = getSymbol(GV);
+
+      // On ELF, KeySym's name is used as the COMDAT group signature for the
+      // .init_array/.fini_array slot. If LTO renamed the associated global
+      // (for example asan.module_ctor.2) while keeping its COMDAT group name
+      // (asan.module_ctor), using the symbol name would place the slot in a
+      // different group than the associated global's definition. The linker
+      // may then discard the group while keeping the orphaned slot, which
+      // fails with "defined in discarded section". Use the group name
+      // instead.
+      if (TM.getTargetTriple().isOSBinFormatELF())
+        if (const Comdat *C = GV->getComdat())
+          KeySym = OutContext.getOrCreateSymbol(C->getName());
     }
 
     MCSection *OutputSection =
