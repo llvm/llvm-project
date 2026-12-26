@@ -187,7 +187,7 @@ ASM_FUNCTION_AARCH64_DARWIN_RE = re.compile(
 )
 
 ASM_FUNCTION_ARM_DARWIN_RE = re.compile(
-    r"^[ \t]*\.globl[ \t]*_(?P<func>[^ \t]+)[ \t]*\@[ \t]*--[ \t]Begin[ \t]function[ \t](?P=func)\n"
+    r"^[ \t]*\.(?:globl|private_extern)[ \t]*_(?P<func>[^ \t]+)[ \t]*\@[ \t]*--[ \t]Begin[ \t]function[ \t](?P=func)\n"
     r"(?P<directives>.*?)"
     r"^_(?P=func):.*?\n"
     r"(?P<body>.*?)(?=^[ \t]*@[ \t]--[ \t]End[ \t]function)",

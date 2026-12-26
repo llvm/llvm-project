@@ -1,5 +1,8 @@
 # REQUIRES: arm-registered-target
-## Check that functions names with '$' are processed correctly
+## Check that every RUN recognizes the hidden function with '$' in its name.
 
-# RUN: cp -f %S/Inputs/arm_function_name.ll %t.ll && %update_llc_test_checks %t.ll
+# RUN: cp -f %S/Inputs/arm_function_name.ll %t.ll
+# RUN: %update_llc_test_checks %t.ll 2>&1 | FileCheck --allow-empty %s
 # RUN: diff -u %S/Inputs/arm_function_name.ll.expected %t.ll
+
+# CHECK-NOT: Couldn't match any function
