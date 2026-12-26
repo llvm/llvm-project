@@ -2897,18 +2897,18 @@ foreach i = 0...31 in
 // practice, the clusterid will likely be much smaller. The CUDA programming
 // guide recommends 8 as a maximum portable value and H100s support 16.
 
-defm int_nvvm_read_ptx_sreg_clusterid : PTXReadSRegIntrinsicNB_v4i32<MAX_GRID_ID_RANGE>;
-defm int_nvvm_read_ptx_sreg_nclusterid : PTXReadSRegIntrinsicNB_v4i32<MAX_GRID_NID_RANGE>;
-defm int_nvvm_read_ptx_sreg_cluster_ctaid : PTXReadSRegIntrinsicNB_v4i32<MAX_GRID_ID_RANGE>;
-defm int_nvvm_read_ptx_sreg_cluster_nctaid : PTXReadSRegIntrinsicNB_v4i32<MAX_GRID_NID_RANGE>;
+defm int_nvvm_read_ptx_sreg_clusterid : PTXReadSRegIntrinsic_v4i32<MAX_GRID_ID_RANGE>;
+defm int_nvvm_read_ptx_sreg_nclusterid : PTXReadSRegIntrinsic_v4i32<MAX_GRID_NID_RANGE>;
+defm int_nvvm_read_ptx_sreg_cluster_ctaid : PTXReadSRegIntrinsic_v4i32<MAX_GRID_ID_RANGE>;
+defm int_nvvm_read_ptx_sreg_cluster_nctaid : PTXReadSRegIntrinsic_v4i32<MAX_GRID_NID_RANGE>;
 
 // ctarank is an index within cluster CTA ranks (non-negative).
 // nctarank is the number of CTA ranks in cluster (positive).
 def int_nvvm_read_ptx_sreg_cluster_ctarank
-  : PTXReadSRegIntrinsicNB_r32<
+  : PTXReadSRegIntrinsic_r32<
       [Range<RetIndex, 0, !add(MAX_CLUSTER_RANK, 1)>]>;
 def int_nvvm_read_ptx_sreg_cluster_nctarank
-  : PTXReadSRegIntrinsicNB_r32<
+  : PTXReadSRegIntrinsic_r32<
       [Range<RetIndex, 1, !add(MAX_CLUSTER_RANK, 2)>]>;
 
 //
