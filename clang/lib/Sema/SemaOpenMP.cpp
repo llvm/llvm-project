@@ -19284,11 +19284,13 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumThreadsClause(
     if (Res.isInvalid())
       return nullptr;
     ComplexModifierExpr = Res.get();
-
-    if (validateMultidimClauseExprs(*this, OMPC_num_threads, StartLoc, Vars,
-                                    ComplexModifierExpr))
-      return nullptr;
   }
+
+  // Without the dims modifier, only one expression is accepted.
+  if (validateMultidimClauseExprs(*this, OMPC_num_threads, StartLoc, Vars,
+                                  ComplexModifierExpr))
+    return nullptr;
+
   if (SimpleModifier == OMPC_NUMTHREADS_strict && getLangOpts().OpenMP < 60) {
     Diag(SimpleModifierLoc, diag::err_omp_modifier_requires_version)
         << getOpenMPSimpleClauseTypeName(OMPC_num_threads, SimpleModifier)

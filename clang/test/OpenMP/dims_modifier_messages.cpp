@@ -26,6 +26,7 @@ void bar(int N) { // expected-note 2 {{declared here}}
 #pragma omp parallel num_threads(dim(2) 4, 5)
   // expected-error@-1 {{use of undeclared identifier 'dim'}}
   // expected-error@-2 {{expected ',' or ')' in 'num_threads' clause}}
+  // expected-error@-3 {{unexpected number of expressions in 'num_threads' clause (expected 1, have 3)}}
   foo();
 
 #pragma omp target thread_limit(dims((2): 4, 5)
@@ -89,6 +90,9 @@ void bar(int N) { // expected-note 2 {{declared here}}
 
 #pragma omp target teams distribute num_teams(dims(3): 4, 5) // expected-error {{unexpected number of expressions in 'num_teams' clause (expected 3, have 2)}}
   for (int i = 0; i < 10; ++i) {}
+
+#pragma omp parallel num_threads(4, 5) // expected-error {{unexpected number of expressions in 'num_threads' clause (expected 1, have 2)}}
+  foo();
 
   // 3. Exceeding three dimensions.
 
