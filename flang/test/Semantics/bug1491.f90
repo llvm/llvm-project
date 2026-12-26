@@ -12,7 +12,7 @@ end module
 
 subroutine test()
   integer, external :: foo1
-!WARNING: The external interface 'foo2' is not compatible with an earlier definition (distinct numbers of dummy arguments) [-Wexternal-interface-mismatch]
+!WARNING: The external interface 'foo2' is not compatible with an earlier definition (distinct numbers of dummy arguments) [-Werror,-Wexternal-interface-mismatch]
   integer, external :: foo2
   integer, external :: foo3
   call bar(foo1())

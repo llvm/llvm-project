@@ -26,11 +26,11 @@ module m
     integer, intent(in out) :: j
     integer, intent(in), value :: v
     type(t), intent(in) :: dt
-    !WARNING: INTENT(IN) dummy argument 'k' is associated with dummy argument 'n=', which has no INTENT attribute and could be defined [-Wintent-in-actual-for-default-intent]
+    !WARNING: INTENT(IN) dummy argument 'k' is associated with dummy argument 'n=', which has no INTENT attribute and could be defined [-Werror,-Wintent-in-actual-for-default-intent]
     call noIntent(k)
-    !WARNING: INTENT(IN) dummy argument 'arr' is associated with dummy argument 'n=', which has no INTENT attribute and could be defined [-Wintent-in-actual-for-default-intent]
+    !WARNING: INTENT(IN) dummy argument 'arr' is associated with dummy argument 'n=', which has no INTENT attribute and could be defined [-Werror,-Wintent-in-actual-for-default-intent]
     call noIntent(arr(1))
-    !WARNING: INTENT(IN) dummy argument 'dt' is associated with dummy argument 'n=', which has no INTENT attribute and could be defined [-Wintent-in-actual-for-default-intent]
+    !WARNING: INTENT(IN) dummy argument 'dt' is associated with dummy argument 'n=', which has no INTENT attribute and could be defined [-Werror,-Wintent-in-actual-for-default-intent]
     call noIntent(dt%n)
     call intentIn(k) ! ok
     call byValue(k) ! ok, cannot be defined
@@ -40,7 +40,7 @@ module m
     call noIntent(k + 0) ! ok, not a variable
    contains
     subroutine inner
-      !WARNING: INTENT(IN) dummy argument 'k' is associated with dummy argument 'n=', which has no INTENT attribute and could be defined [-Wintent-in-actual-for-default-intent]
+      !WARNING: INTENT(IN) dummy argument 'k' is associated with dummy argument 'n=', which has no INTENT attribute and could be defined [-Werror,-Wintent-in-actual-for-default-intent]
       call noIntent(k) ! host association
     end subroutine
   end subroutine
@@ -50,7 +50,7 @@ end module
 ! the call, but its definition is available in the same source file.
 subroutine callsExternal(k)
   integer, intent(in) :: k
-  !WARNING: INTENT(IN) dummy argument 'k' is associated with dummy argument 'n=', which has no INTENT attribute and could be defined [-Wintent-in-actual-for-default-intent]
+  !WARNING: INTENT(IN) dummy argument 'k' is associated with dummy argument 'n=', which has no INTENT attribute and could be defined [-Werror,-Wintent-in-actual-for-default-intent]
   call externalNoIntent(k)
 end subroutine
 

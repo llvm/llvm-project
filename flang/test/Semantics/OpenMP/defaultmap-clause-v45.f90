@@ -7,26 +7,26 @@ subroutine f00
 end
 
 subroutine f01
-!WARNING: AGGREGATE is not allowed in OpenMP v4.5, try -fopenmp-version=50
+!WARNING: AGGREGATE is not allowed in OpenMP v4.5, try -fopenmp-version=50 [-Werror]
   !$omp target defaultmap(tofrom:aggregate)
   !$omp end target
 end
 
 subroutine f02
-!WARNING: FROM is not allowed in OpenMP v4.5, try -fopenmp-version=50
+!WARNING: FROM is not allowed in OpenMP v4.5, try -fopenmp-version=50 [-Werror]
   !$omp target defaultmap(from:scalar)
   !$omp end target
 end
 
 subroutine f03
-!WARNING: ALL is not allowed in OpenMP v4.5, try -fopenmp-version=52
+!WARNING: ALL is not allowed in OpenMP v4.5, try -fopenmp-version=52 [-Werror]
   !$omp target defaultmap(tofrom:all)
   !$omp end target
 end
 
 subroutine f04
-!WARNING: FROM is not allowed in OpenMP v4.5, try -fopenmp-version=50
-!WARNING: POINTER is not allowed in OpenMP v4.5, try -fopenmp-version=50
+!WARNING: FROM is not allowed in OpenMP v4.5, try -fopenmp-version=50 [-Werror]
+!WARNING: POINTER is not allowed in OpenMP v4.5, try -fopenmp-version=50 [-Werror]
   !$omp target defaultmap(from:pointer)
   !$omp end target
 end

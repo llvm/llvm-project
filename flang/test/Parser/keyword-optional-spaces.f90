@@ -66,13 +66,13 @@ subroutine one(p)
   select type(p)
   type is(double precision)
   end select
-  !PORTABILITY: deprecated usage
+  !PORTABILITY: deprecated usage [-Werror]
   assign 10 to assigned
   goto 10
 10 go to 20
-  !PORTABILITY: deprecated usage
+  !PORTABILITY: deprecated usage [-Werror]
 20 goto assigned
-  !PORTABILITY: deprecated usage
+  !PORTABILITY: deprecated usage [-Werror]
   go to assigned
 endsubroutine
 
@@ -149,8 +149,8 @@ submodule(m1) sm4
 end submodule sm4
 
 program p
-  !PORTABILITY: missing space
+  !PORTABILITY: missing space [-Werror]
   realprogrammersusefortran
-  !PORTABILITY: missing space
+  !PORTABILITY: missing space [-Werror]
   commonprogrammersusefortran
 endprogram p

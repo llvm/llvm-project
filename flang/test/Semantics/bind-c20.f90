@@ -13,7 +13,7 @@
 subroutine assumedShape(a)
   interface
     subroutine cFunc(a) bind(c)
-      !PORTABILITY: Dummy argument 'a' of BIND(C) interface 'cfunc' is assumed-shape; the C/C++ side must accept a Fortran 2018 CFI descriptor (CFI_cdesc_t), not a bare address, which may not match an external interface written for an older calling convention [-Wbind-c-array-descriptor]
+      !PORTABILITY: Dummy argument 'a' of BIND(C) interface 'cfunc' is assumed-shape; the C/C++ side must accept a Fortran 2018 CFI descriptor (CFI_cdesc_t), not a bare address, which may not match an external interface written for an older calling convention [-Werror,-Wbind-c-array-descriptor]
       real, intent(in) :: a(:)
     end subroutine
   end interface
@@ -24,7 +24,7 @@ end subroutine
 subroutine assumedRank(a)
   interface
     subroutine cFunc2(a) bind(c)
-      !PORTABILITY: Dummy argument 'a' of BIND(C) interface 'cfunc2' is assumed-rank; the C/C++ side must accept a Fortran 2018 CFI descriptor (CFI_cdesc_t), not a bare address, which may not match an external interface written for an older calling convention [-Wbind-c-array-descriptor]
+      !PORTABILITY: Dummy argument 'a' of BIND(C) interface 'cfunc2' is assumed-rank; the C/C++ side must accept a Fortran 2018 CFI descriptor (CFI_cdesc_t), not a bare address, which may not match an external interface written for an older calling convention [-Werror,-Wbind-c-array-descriptor]
       real, intent(in) :: a(..)
     end subroutine
   end interface
@@ -48,7 +48,7 @@ end subroutine
 subroutine explicitBindingName(a)
   interface
     subroutine cFunc4(a) bind(c, name="my_c_func")
-      !PORTABILITY: Dummy argument 'a' of BIND(C) interface 'cfunc4' is assumed-shape; the C/C++ side must accept a Fortran 2018 CFI descriptor (CFI_cdesc_t), not a bare address, which may not match an external interface written for an older calling convention [-Wbind-c-array-descriptor]
+      !PORTABILITY: Dummy argument 'a' of BIND(C) interface 'cfunc4' is assumed-shape; the C/C++ side must accept a Fortran 2018 CFI descriptor (CFI_cdesc_t), not a bare address, which may not match an external interface written for an older calling convention [-Werror,-Wbind-c-array-descriptor]
       real, intent(in) :: a(:)
     end subroutine
   end interface

@@ -12,7 +12,7 @@ subroutine conflicting_modes(a)
   integer :: i
 
   !$acc kernels
-  !WARNING: SEQ and INDEPENDENT clauses on the LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+  !WARNING: SEQ and INDEPENDENT clauses on the LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
   !$acc loop seq independent
   do i = 1, 10
     a(i) = i
@@ -20,17 +20,17 @@ subroutine conflicting_modes(a)
   !$acc end kernels
 
   !$acc kernels
-  !WARNING: SEQ and INDEPENDENT clauses on the LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+  !WARNING: SEQ and INDEPENDENT clauses on the LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
   !$acc loop seq seq independent
   do i = 1, 10
     a(i) = i
   end do
-  !WARNING: SEQ and INDEPENDENT clauses on the LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+  !WARNING: SEQ and INDEPENDENT clauses on the LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
   !$acc loop independent independent seq
   do i = 1, 10
     a(i) = i
   end do
-  !WARNING: SEQ and INDEPENDENT clauses on the LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+  !WARNING: SEQ and INDEPENDENT clauses on the LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
   !$acc loop seq independent seq independent seq independent
   do i = 1, 10
     a(i) = i
@@ -38,19 +38,19 @@ subroutine conflicting_modes(a)
   !$acc end kernels
 
   ! Removing SEQ must also avoid a spurious conflict with GANG.
-  !WARNING: SEQ and INDEPENDENT clauses on the PARALLEL LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+  !WARNING: SEQ and INDEPENDENT clauses on the PARALLEL LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
   !$acc parallel loop independent seq gang private(i) seq independent
   do i = 1, 10
     a(i) = i
   end do
 
-  !WARNING: SEQ and INDEPENDENT clauses on the KERNELS LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+  !WARNING: SEQ and INDEPENDENT clauses on the KERNELS LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
   !$acc kernels loop seq independent
   do i = 1, 10
     a(i) = i
   end do
 
-  !WARNING: SEQ and INDEPENDENT clauses on the SERIAL LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+  !WARNING: SEQ and INDEPENDENT clauses on the SERIAL LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
   !$acc serial loop independent seq
   do i = 1, 10
     a(i) = i
@@ -89,7 +89,7 @@ subroutine conflicting_modes_while(a)
     i = i + 1
     a(i) = i
   end do
-  !WARNING: SEQ and INDEPENDENT clauses on the LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+  !WARNING: SEQ and INDEPENDENT clauses on the LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
   !$acc loop seq independent seq independent
   do while (i > 0)
     a(i) = i
@@ -97,21 +97,21 @@ subroutine conflicting_modes_while(a)
   end do
   !$acc end kernels
 
-  !WARNING: SEQ and INDEPENDENT clauses on the PARALLEL LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+  !WARNING: SEQ and INDEPENDENT clauses on the PARALLEL LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
   !$acc parallel loop independent seq
   do while (i < 10)
     i = i + 1
     a(i) = i
   end do
 
-  !WARNING: SEQ and INDEPENDENT clauses on the KERNELS LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+  !WARNING: SEQ and INDEPENDENT clauses on the KERNELS LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
   !$acc kernels loop seq independent
   do while (i > 0)
     a(i) = i
     i = i - 1
   end do
 
-  !WARNING: SEQ and INDEPENDENT clauses on the SERIAL LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+  !WARNING: SEQ and INDEPENDENT clauses on the SERIAL LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
   !$acc serial loop independent seq independent seq
   do while (i < 10)
     i = i + 1

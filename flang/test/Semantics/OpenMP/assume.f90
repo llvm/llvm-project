@@ -5,8 +5,8 @@
 ! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=52 %t/mixed-warnings.f90 -o %t/mixed.mlir 2>%t/mixed.log
 ! RUN: FileCheck %s --check-prefix=MIXED --implicit-check-not='[-Wout-of-bounds-subscripts]' < %t/mixed.log
 ! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=60 %t/metadirective.f90 -o %t/meta.mlir 2>%t/meta.log
-! RUN: FileCheck %s --check-prefix=META --implicit-check-not='may violate an enclosing ASSUME NO_OPENMP assumption' < %t/meta.log
-! RUN: not %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=60 -Werror -Wno-experimental-option %t/metadirective.f90 -o %t/meta.mlir 2>&1 | FileCheck %s --check-prefix=META
+! RUN: FileCheck %s --check-prefix=META -DLABEL=warning '-DFLAG=[-Wopenmp-usage]' --implicit-check-not='may violate an enclosing ASSUME NO_OPENMP assumption' < %t/meta.log
+! RUN: not %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=60 -Werror -Wno-experimental-option %t/metadirective.f90 -o %t/meta.mlir 2>&1 | FileCheck %s --check-prefix=META -DLABEL=error '-DFLAG=[-Werror,-Wopenmp-usage]'
 ! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=60 -Wno-openmp-usage %t/metadirective.f90 -o %t/meta.mlir 2>%t/meta-quiet.log
 ! RUN: FileCheck %s --check-prefix=QUIET --allow-empty < %t/meta-quiet.log
 ! RUN: not %flang_fc1 -emit-fir -fopenmp -fopenmp-version=60 -Werror -Wno-experimental-option %t/parallel-variant.f90 -o %t/parallel.fir 2>&1 | FileCheck %s --check-prefix=FULL
@@ -98,19 +98,19 @@ subroutine metadirectives_in_assume(flag)
   logical :: flag
   !$omp assume no_openmp
   block
-    ! META: metadirective.f90:[[# @LINE + 1]]:{{[0-9]+}}: {{warning|error}}: The BARRIER variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+    ! META: metadirective.f90:[[# @LINE + 1]]:{{[0-9]+}}: [[LABEL]]: The BARRIER variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [[FLAG]]
     !$omp metadirective when(user={condition(.true.)}: barrier) otherwise(nothing)
     !$omp metadirective when(user={condition(.true.)}: nothing) otherwise(barrier)
     !$omp assume no_openmp(.false.)
-      ! META: metadirective.f90:[[# @LINE + 2]]:{{[0-9]+}}: {{warning|error}}: The TASKWAIT variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
-      ! META: metadirective.f90:[[# @LINE + 2]]:{{[0-9]+}}: {{warning|error}}: The BARRIER variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+      ! META: metadirective.f90:[[# @LINE + 2]]:{{[0-9]+}}: [[LABEL]]: The TASKWAIT variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [[FLAG]]
+      ! META: metadirective.f90:[[# @LINE + 2]]:{{[0-9]+}}: [[LABEL]]: The BARRIER variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [[FLAG]]
       !$omp metadirective when(user={condition(flag)}: taskwait) &
       !$omp& otherwise(barrier)
     !$omp end assume
 
-    ! META: metadirective.f90:[[# @LINE + 1]]:{{[0-9]+}}: {{warning|error}}: The PARALLEL variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+    ! META: metadirective.f90:[[# @LINE + 1]]:{{[0-9]+}}: [[LABEL]]: The PARALLEL variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [[FLAG]]
     !$omp begin metadirective when(user={condition(flag)}: parallel) otherwise(nothing)
-      ! META: metadirective.f90:[[# @LINE + 1]]:{{[0-9]+}}: {{warning|error}}: The BARRIER variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+      ! META: metadirective.f90:[[# @LINE + 1]]:{{[0-9]+}}: [[LABEL]]: The BARRIER variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [[FLAG]]
       !$omp metadirective otherwise(barrier)
     !$omp end metadirective
   end block
@@ -125,7 +125,7 @@ end subroutine metadirectives_in_assume
 subroutine parallel_variant
   !$omp assume no_openmp
   block
-    ! FULL: parallel-variant.f90:[[# @LINE + 1]]:{{[0-9]+}}: {{warning|error}}: The PARALLEL variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+    ! FULL: parallel-variant.f90:[[# @LINE + 1]]:{{[0-9]+}}: error: The PARALLEL variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [-Werror,-Wopenmp-usage]
     !$omp begin metadirective otherwise(parallel)
       call work()
     !$omp end metadirective

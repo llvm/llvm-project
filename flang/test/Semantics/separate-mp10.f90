@@ -9,7 +9,7 @@ end module m
 
 submodule(m) sm
 contains
-  !PORTABILITY: Assuming a missing MODULE prefix on 'implementation' to repair the separate module procedure interface 'm:implementation' [-Wimplicit-module-prefix]
+  !PORTABILITY: Assuming a missing MODULE prefix on 'implementation' to repair the separate module procedure interface 'm:implementation' [-Werror,-Wimplicit-module-prefix]
   subroutine implementation
   end subroutine implementation
 end submodule sm

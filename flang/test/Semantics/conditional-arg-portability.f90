@@ -10,8 +10,8 @@ module m
   subroutine test_warning_per_consequent(flag)
     logical, intent(in) :: flag
     real :: a(10), b(10)
-    !PORTABILITY: The array section 'a(2_8:6_8:1_8)' should not be associated with dummy argument 'x=' with VOLATILE attribute, unless the dummy is assumed-shape or assumed-rank [-Wportability]
-    !WARNING: The array section 'b(::2_8)' should not be associated with dummy argument 'x=' with VOLATILE attribute, unless the dummy is assumed-shape or assumed-rank [-Wvolatile-or-asynchronous-temporary]
+    !PORTABILITY: The array section 'a(2_8:6_8:1_8)' should not be associated with dummy argument 'x=' with VOLATILE attribute, unless the dummy is assumed-shape or assumed-rank [-Werror,-Wportability]
+    !WARNING: The array section 'b(::2_8)' should not be associated with dummy argument 'x=' with VOLATILE attribute, unless the dummy is assumed-shape or assumed-rank [-Werror,-Wvolatile-or-asynchronous-temporary]
     call volatile_explicit((flag ? a(2:6) : b(::2)))
   end subroutine
 end module
