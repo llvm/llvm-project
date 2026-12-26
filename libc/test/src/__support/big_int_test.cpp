@@ -1142,6 +1142,18 @@ TEST(LlvmLibcUIntClassTest, TruncatedMulMatchesFullMul) {
                     BigInt<48, false, uint16_t>({0xFFFFU, 0xFFFFU, 0xFFFFU}) ==
                 BigInt<48, false, uint16_t>({0x0001U, 0x0000U, 0x0000U}));
 
+#ifdef LIBC_TYPES_HAS_INT128
+  // Two-word __uint128_t exercises the half-word mul2 fallback with maximal
+  // low-word products and cross-limb carries even on 64-bit hosts.
+  constexpr __uint128_t U128_MAX = ~__uint128_t(0);
+  static_assert(BigInt<256, false, __uint128_t>({U128_MAX, 0}) *
+                    BigInt<256, false, __uint128_t>({U128_MAX, 0}) ==
+                BigInt<256, false, __uint128_t>({1, U128_MAX - 1}));
+  static_assert(BigInt<256, false, __uint128_t>({U128_MAX, U128_MAX}) *
+                    BigInt<256, false, __uint128_t>({U128_MAX, U128_MAX}) ==
+                BigInt<256, false, __uint128_t>({1, 0}));
+#endif // LIBC_TYPES_HAS_INT128
+
   // Boundary values triggering maximal half-word and cross-limb carries.
   constexpr uint64_t PATTERNS[] = {
       0ULL,
@@ -1216,6 +1228,26 @@ TEST(LlvmLibcUIntClassTest, TruncatedMulMatchesFullMul) {
                      PATTERNS[(i + 4) % N_PAT], PATTERNS[(i + 6) % N_PAT]});
     check_truncated_mul_matches_full(a512, b512);
   }
+
+#ifdef LIBC_TYPES_HAS_INT128
+  // WORD_COUNT == 2 with __uint128_t words (unsigned & signed 256-bit).
+  auto make_u128 = [](uint64_t hi, uint64_t lo) -> __uint128_t {
+    return (static_cast<__uint128_t>(hi) << 64) | lo;
+  };
+  for (size_t i = 0; i < N_PAT; ++i) {
+    __uint128_t a0 = make_u128(PATTERNS[i], PATTERNS[(i + 1) % N_PAT]);
+    __uint128_t a1 =
+        make_u128(PATTERNS[(i + 2) % N_PAT], PATTERNS[(i + 3) % N_PAT]);
+    __uint128_t b0 =
+        make_u128(PATTERNS[(i + 4) % N_PAT], PATTERNS[(i + 5) % N_PAT]);
+    __uint128_t b1 =
+        make_u128(PATTERNS[(i + 6) % N_PAT], PATTERNS[(i + 7) % N_PAT]);
+    check_truncated_mul_matches_full(BigInt<256, false, __uint128_t>({a0, a1}),
+                                     BigInt<256, false, __uint128_t>({b0, b1}));
+    check_truncated_mul_matches_full(BigInt<256, true, __uint128_t>({a0, a1}),
+                                     BigInt<256, true, __uint128_t>({b0, b1}));
+  }
+#endif // LIBC_TYPES_HAS_INT128
 }
 
 TEST(LlvmLibcUIntClassTest, IntegralConstructor) {
