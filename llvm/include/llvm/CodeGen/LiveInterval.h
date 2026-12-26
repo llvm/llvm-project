@@ -35,7 +35,6 @@
 #include <cassert>
 #include <cstddef>
 #include <functional>
-#include <memory>
 #include <tuple>
 #include <utility>
 

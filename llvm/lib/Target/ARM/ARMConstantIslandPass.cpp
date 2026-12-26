@@ -460,6 +460,8 @@ bool ARMConstantIslands::runOnMachineFunction(MachineFunction &mf) {
   if (MF->getJumpTableInfo())
     doInitialJumpTablePlacement(CPEMIs);
 
+  MadeChange |= !CPEMIs.empty();
+
   /// The next UID to take is the first unused one.
   AFI->initPICLabelUId(CPEMIs.size());
 

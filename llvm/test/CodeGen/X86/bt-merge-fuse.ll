@@ -49,8 +49,8 @@ define i1 @fuse_and_mask_on_bt(ptr %word, i64 %position) nounwind {
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %edi
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movl $1, %esi
 ; X86-NEXT:    xorl %edi, %edi
 ; X86-NEXT:    shldl %cl, %esi, %edi

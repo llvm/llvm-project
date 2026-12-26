@@ -36,8 +36,7 @@ neededValuesDominateInsertionPoint(const DominanceInfo &domInfo,
       if (!owner->findAncestorOpInBlock(*insertionPoint))
         return false;
     } else {
-      auto opResult = cast<OpResult>(val);
-      if (!domInfo.properlyDominates(opResult.getOwner(), insertionPoint))
+      if (!domInfo.properlyDominates(val, insertionPoint))
         return false;
     }
   }

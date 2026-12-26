@@ -501,7 +501,7 @@ bool LinkerScript::shouldKeep(InputSection *s) {
   for (InputSectionDescription *id : keptSections)
     if (id->matchesFile(*s->file))
       for (SectionPattern &p : id->sectionPatterns)
-        if (p.sectionPat.match(s->name()) &&
+        if (p.sectionPat.match(s->name()) && !p.excludesFile(*s->file) &&
             (s->flags & id->withFlags) == id->withFlags &&
             (s->flags & id->withoutFlags) == 0)
           return true;

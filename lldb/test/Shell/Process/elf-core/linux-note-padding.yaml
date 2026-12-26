@@ -1,0 +1,34 @@
+## Skip the first note's padding to find NT_PRSTATUS. Its one-byte
+## descriptor must reach the Linux reader without the three padding bytes.
+# RUN: yaml2obj %s -o %t
+# RUN: not %lldb -b -c %t 2>&1 | FileCheck %s
+# CHECK: NT_PRSTATUS size should be 112, but the remaining bytes are: 1
+
+## Only four bytes remain after the second owner.
+# RUN: yaml2obj -DDESCSZ=05 %s -o %t.desc
+# RUN: not %lldb -b -c %t.desc 2>&1 | FileCheck %s --check-prefix=DESC
+# DESC: truncated ELF note descriptor
+
+## The second owner itself extends past the segment.
+# RUN: yaml2obj -DNAMESZ=10 %s -o %t.name
+# RUN: not %lldb -b -c %t.name 2>&1 | FileCheck %s --check-prefix=NAME
+# NAME: unable to parse note segment
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  OSABI:   ELFOSABI_LINUX
+  Type:    ET_CORE
+  Machine: EM_X86_64
+ProgramHeaders:
+  - Type:     PT_NOTE
+    FirstSec: .note
+    LastSec:  .note
+Sections:
+  - Name: .note
+    Type: SHT_NOTE
+    ## NT_FPREGSET with a legacy unterminated CORE owner, followed by
+    ## NT_PRSTATUS with a LINUX owner. Both descriptors have 0xcc padding.
+    Content: '040000000100000002000000434F5245ABCCCCCC[[NAMESZ=06]]000000[[DESCSZ=01]]000000010000004C494E5558000000ADCCCCCC'
+...

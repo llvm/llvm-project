@@ -638,11 +638,11 @@ TEST(FunctionTest, InstructionNumbers) {
   EXPECT_EQ(F->getMaxInstructionNumber(), 2u);
   EXPECT_EQ(X->getNumber(), 0u);
 
-#if defined(GTEST_HAS_DEATH_TEST) && !defined(NDEBUG)
   Y->removeFromParent();
+#if defined(GTEST_HAS_DEATH_TEST) && !defined(NDEBUG)
   EXPECT_DEATH((void)Y->getNumber(), "instruction is not in a function");
-  Y->deleteValue();
 #endif
+  Y->deleteValue();
 }
 
 TEST(FunctionTest, UWTable) {

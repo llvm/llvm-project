@@ -14,16 +14,14 @@ define double @load_align4(ptr %p) {
 ; MIPS2-LABEL: load_align4:
 ; MIPS2:       # %bb.0:
 ; MIPS2-NEXT:    lwc1 $f1, 4($4)
-; MIPS2-NEXT:    lwc1 $f0, 0($4)
 ; MIPS2-NEXT:    jr $ra
-; MIPS2-NEXT:    nop
+; MIPS2-NEXT:    lwc1 $f0, 0($4)
 ;
 ; MIPS32-LABEL: load_align4:
 ; MIPS32:       # %bb.0:
 ; MIPS32-NEXT:    lwc1 $f1, 0($4)
-; MIPS32-NEXT:    lwc1 $f0, 4($4)
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    nop
+; MIPS32-NEXT:    lwc1 $f0, 4($4)
 ;
 ; FPXX-LABEL: load_align4:
 ; FPXX:       # %bb.0:
@@ -55,27 +53,23 @@ define double @load_align4(ptr %p) {
 define double @load_align8(ptr %p) {
 ; MIPS2-LABEL: load_align8:
 ; MIPS2:       # %bb.0:
-; MIPS2-NEXT:    ldc1 $f0, 0($4)
 ; MIPS2-NEXT:    jr $ra
-; MIPS2-NEXT:    nop
+; MIPS2-NEXT:    ldc1 $f0, 0($4)
 ;
 ; MIPS32-LABEL: load_align8:
 ; MIPS32:       # %bb.0:
-; MIPS32-NEXT:    ldc1 $f0, 0($4)
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    nop
+; MIPS32-NEXT:    ldc1 $f0, 0($4)
 ;
 ; FPXX-LABEL: load_align8:
 ; FPXX:       # %bb.0:
-; FPXX-NEXT:    ldc1 $f0, 0($4)
 ; FPXX-NEXT:    jr $ra
-; FPXX-NEXT:    nop
+; FPXX-NEXT:    ldc1 $f0, 0($4)
 ;
 ; FP64-LABEL: load_align8:
 ; FP64:       # %bb.0:
-; FP64-NEXT:    ldc1 $f0, 0($4)
 ; FP64-NEXT:    jr $ra
-; FP64-NEXT:    nop
+; FP64-NEXT:    ldc1 $f0, 0($4)
   %v = load double, ptr %p, align 8
   ret double %v
 }

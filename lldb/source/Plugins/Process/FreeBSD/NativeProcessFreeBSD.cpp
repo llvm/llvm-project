@@ -24,6 +24,9 @@
 #include "lldb/Utility/State.h"
 #include "llvm/Support/Errno.h"
 
+#include <chrono>
+#include <thread>
+
 using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::process_freebsd;
@@ -845,7 +848,15 @@ void NativeProcessFreeBSD::RemoveThread(lldb::tid_t thread_id) {
 Status NativeProcessFreeBSD::Attach() {
   // Attach to the requested process.
   // An attach will cause the thread to stop with a SIGSTOP.
-  Status status = PtraceWrapper(PT_ATTACH, m_pid);
+  // PT_ATTACH fails with EBUSY while the process is in execve, so retry for a
+  // second.  EBUSY also means that it is already traced, so do not wait longer.
+  Status status;
+  for (int retries = 100;; --retries) {
+    status = PtraceWrapper(PT_ATTACH, m_pid);
+    if (status.GetError() != EBUSY || retries == 0)
+      break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
   if (status.Fail())
     return status;
 

@@ -178,8 +178,12 @@ public:
   /// range with a single element.
   LLVM_ABI Constant *getConstant(const ValueLatticeElement &LV, Type *Ty) const;
 
-  /// Return either a Constant or nullptr for a given Value.
-  LLVM_ABI Constant *getConstantOrNull(Value *V) const;
+  /// Return either a Constant or nullptr for a given Value. If \p
+  /// MayHaveDifferentProvenance is given, it is set to whether the returned
+  /// constant is, or contains, a pointer constant that may differ in provenance
+  /// from \p V.
+  LLVM_ABI Constant *
+  getConstantOrNull(Value *V, bool *MayHaveDifferentProvenance = nullptr) const;
 
   /// Set the Lattice Value for the arguments of a specialization \p F.
   /// If an argument is Constant then its lattice value is marked with the

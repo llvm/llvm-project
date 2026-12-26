@@ -12,6 +12,9 @@ import lldb
 @requiresFortranCompiler
 @skipIfWindows
 class FortranTestFrameVariable(TestBase):
+    """Skip temporarily, split dwarf breaks lldb-arm-ubuntu buildbot."""
+
+    @skipIf(debug_info=["dwo"])
     def test_fortran_frame_variable(self):
         """Tests if frame variable outputs the expected results."""
         self.build()

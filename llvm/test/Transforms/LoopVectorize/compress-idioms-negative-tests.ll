@@ -1,36 +1,6 @@
 ; REQUIRES: asserts
 ; RUN: opt < %s -enable-early-exit-vectorization-with-side-effects -force-target-supports-masked-memory-ops -force-vector-width=4 -passes=loop-vectorize -disable-output -pass-remarks-analysis=".*" -pass-remarks-missed=".*" 2>&1 | FileCheck %s
 
-; CHECK: loop not vectorized
-
-; Negative test: Conditional pointer (rather than index) increments are not supported yet (needs LAA support).
-define void @test_compress_store_with_pointer(ptr writeonly noalias %init.dst, ptr readonly %src, i32 %c, i64 %n) {
-entry:
-  br label %for.body
-
-for.body:
-  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
-  %dst = phi ptr [ %init.dst, %entry ], [ %dst.1, %for.inc ]
-  %src.ptr = getelementptr inbounds i32, ptr %src, i64 %iv
-  %load.src = load i32, ptr %src.ptr, align 4
-  %cmp = icmp slt i32 %load.src, %c
-  br i1 %cmp, label %if.then, label %for.inc
-
-if.then:
-  %dst.inc = getelementptr inbounds i8, ptr %dst, i64 4
-  store i32 %load.src, ptr %dst, align 4
-  br label %for.inc
-
-for.inc:
-  %dst.1 = phi ptr [ %dst.inc, %if.then ], [ %dst, %for.body ]
-  %iv.next = add nuw nsw i64 %iv, 1
-  %exitcond.not = icmp eq i64 %iv.next, %n
-  br i1 %exitcond.not, label %exit, label %for.body
-
-exit:
-  ret void
-}
-
 ; CHECK: loop not vectorized: Unsupported user of conditional induction found
 
 ; Negative test: Storing the conditionally incremented phi is invalid.

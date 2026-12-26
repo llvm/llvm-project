@@ -1895,8 +1895,7 @@ vec_cmpne(vector unsigned int __a, vector unsigned int __b) {
 
 static __inline__ vector bool int __ATTRS_o_ai
 vec_cmpne(vector float __a, vector float __b) {
-  return (vector bool int)__builtin_altivec_vcmpnew((vector int)__a,
-                                                    (vector int)__b);
+  return ~(vec_cmpeq(__a, __b));
 }
 
 #if defined(__POWER10_VECTOR__) && defined(__SIZEOF_INT128__)
@@ -2120,8 +2119,7 @@ vec_cmpne(vector unsigned long long __a, vector unsigned long long __b) {
 #ifdef __POWER8_VECTOR__
 static __inline__ vector bool long long __ATTRS_o_ai
 vec_cmpne(vector double __a, vector double __b) {
-  return (vector bool long long)
-    ~(__builtin_altivec_vcmpequd((vector long long)__a, (vector long long)__b));
+  return ~(vec_cmpeq(__a, __b));
 }
 #endif
 

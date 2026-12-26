@@ -233,14 +233,14 @@ define internal fastcc i32 @caller9_1() nounwind noinline {
 entry:
 ; ALL-LABEL: caller9_1:
 ; PIC32: jalr $25
-; PIC32R6: jalrc $25
-; PIC32MM: jalr $25
+; PIC32R6: jalr $25
+; PIC32MM: jalrs16 $25
 ; PIC32MMR6: jalr $25
 ; STATIC32: jal callee9
-; STATIC32MM: jal callee9
+; STATIC32MM: jals callee9
 ; STATIC32R6: balc callee9
 ; PIC64: jalr $25
-; PIC64R6: jalrc $25
+; PIC64R6: jalr $25
 ; STATIC64: jal callee9
 ; PIC16: jalrc
 
@@ -275,14 +275,14 @@ define i32 @caller11() nounwind noinline {
 entry:
 ; ALL-LABEL: caller11:
 ; PIC32: jalr $25
-; PIC32R6: jalrc $25
-; PIC32MM: jalr $25
+; PIC32R6: jalr $25
+; PIC32MM: jalrs16 $25
 ; PIC32MMR6: jalr $25
 ; STATIC32: jal callee11
-; STATIC32MM: jal callee11
+; STATIC32MM: jals callee11
 ; STATIC32R6: balc callee11
 ; PIC64: jalr $25
-; PIC64R6: jalrc $25
+; PIC64R6: jalr $25
 ; STATIC64: jal callee11
 ; PIC16: jalrc
 
@@ -298,14 +298,14 @@ define i32 @caller12(ptr nocapture byval(%struct.S) %a0) nounwind {
 entry:
 ; ALL-LABEL: caller12:
 ; PIC32: jalr $25
-; PIC32R6: jalrc $25
+; PIC32R6: jalr $25
 ; PIC32MM: jalr $25
 ; PIC32MMR6: jalr $25
 ; STATIC32: jal callee12
 ; STATIC32MM: jal callee12
 ; STATIC32R6: balc callee12
 ; PIC64: jalr $25
-; PIC64R6: jalrc $25
+; PIC64R6: jalr $25
 ; STATIC64: jal callee12
 ; PIC16: jalrc
 

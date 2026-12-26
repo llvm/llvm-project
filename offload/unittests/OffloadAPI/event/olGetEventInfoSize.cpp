@@ -10,6 +10,9 @@
 
 #include "../common/Fixtures.hpp"
 
+#include <thread>
+#include <vector>
+
 using olGetEventInfoSizeTest = OffloadEventTest;
 OFFLOAD_TESTS_INSTANTIATE_DEVICE_FIXTURE(olGetEventInfoSizeTest);
 
@@ -40,4 +43,37 @@ TEST_P(olGetEventInfoSizeTest, InvalidEventInfoEnumeration) {
 TEST_P(olGetEventInfoSizeTest, InvalidNullPointer) {
   ASSERT_ERROR(OL_ERRC_INVALID_NULL_POINTER,
                olGetEventInfoSize(Event, OL_EVENT_INFO_QUEUE, nullptr));
+}
+
+// olGetEventInfoSize is thread safe; concurrent queries return the same sizes.
+TEST_P(olGetEventInfoSizeTest, ConcurrentQueries) {
+  constexpr size_t NumThreads = 4;
+  struct Result {
+    ol_result_t Res = nullptr;
+    size_t QueueSize = 0;
+    size_t IsCompleteSize = 0;
+  };
+  std::vector<Result> Results(NumThreads);
+  std::vector<std::thread> Threads;
+  for (size_t I = 0; I < NumThreads; ++I)
+    Threads.emplace_back([&, I] {
+      Result &R = Results[I];
+      for (int Iter = 0; Iter < 100; ++Iter) {
+        R.Res = olGetEventInfoSize(Event, OL_EVENT_INFO_QUEUE, &R.QueueSize);
+        if (R.Res)
+          return;
+        R.Res = olGetEventInfoSize(Event, OL_EVENT_INFO_IS_COMPLETE,
+                                   &R.IsCompleteSize);
+        if (R.Res)
+          return;
+      }
+    });
+  for (std::thread &T : Threads)
+    T.join();
+
+  for (const Result &R : Results) {
+    ASSERT_SUCCESS(R.Res);
+    ASSERT_EQ(R.QueueSize, sizeof(ol_queue_handle_t));
+    ASSERT_EQ(R.IsCompleteSize, sizeof(bool));
+  }
 }

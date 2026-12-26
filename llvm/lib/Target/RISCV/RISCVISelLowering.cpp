@@ -29255,12 +29255,16 @@ static MachineBasicBlock *emitFROUND(MachineInstr &MI, MachineBasicBlock *MBB,
   // Convert to integer.
   Register F2IReg = MRI.createVirtualRegister(&RISCV::GPRRegClass);
   MIB = BuildMI(CvtMBB, DL, TII.get(F2IOpc), F2IReg).addReg(SrcReg).addImm(FRM);
+  if (FRM == RISCVFPRndMode::DYN)
+    MIB.addReg(RISCV::FRM, RegState::Implicit);
   if (MI.getFlag(MachineInstr::MIFlag::NoFPExcept))
     MIB->setFlag(MachineInstr::MIFlag::NoFPExcept);
 
   // Convert back to FP.
   Register I2FReg = MRI.createVirtualRegister(RC);
   MIB = BuildMI(CvtMBB, DL, TII.get(I2FOpc), I2FReg).addReg(F2IReg).addImm(FRM);
+  if (FRM == RISCVFPRndMode::DYN)
+    MIB.addReg(RISCV::FRM, RegState::Implicit);
   if (MI.getFlag(MachineInstr::MIFlag::NoFPExcept))
     MIB->setFlag(MachineInstr::MIFlag::NoFPExcept);
 
@@ -32098,7 +32102,8 @@ bool RISCVTargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
       Op == Instruction::LShr || Op == Instruction::AShr ||
       Op == Instruction::ICmp || Op == Instruction::ZExt ||
       Op == Instruction::SExt || Op == Instruction::ExtractElement ||
-      Op == Instruction::Select || Op == Instruction::FCmp)
+      Op == Instruction::Select || Op == Instruction::FCmp ||
+      Op == Instruction::FPExt || Op == Instruction::FPTrunc)
     return false;
 
   if (auto *II = dyn_cast<IntrinsicInst>(&Inst)) {

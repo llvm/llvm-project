@@ -210,8 +210,7 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T round_result_slightly_up(T value_rn) {
 #endif // LIBC_MATH_HAS_NO_EXCEPT && LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 }
 
-#if defined(LIBC_TYPES_HAS_FLOAT16) &&                                         \
-    !defined(LIBC_TARGET_CPU_HAS_FAST_FLOAT16_OPS)
+#if defined(LIBC_TYPES_HAS_FLOAT16) && !defined(LIBC_TARGET_CPU_HAS_FLOAT16_CVT)
 template <>
 LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float16
 round_result_slightly_down(float16 value_rn) {
@@ -247,7 +246,7 @@ round_result_slightly_up(float16 value_rn) {
   }
 #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 }
-#endif
+#endif // LIBC_TYPES_HAS_FLOAT16 && !LIBC_TARGET_CPU_HAS_FLOAT16_CVT
 
 // Return value_rn rounded slightly toward zero (value_rn - copysign(eps,
 // value_rn) with 0 < eps < ulp(value_rn) / 2), raising FE_INEXACT if required.

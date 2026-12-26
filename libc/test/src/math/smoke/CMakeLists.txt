@@ -252,6 +252,7 @@ add_fp_unittest(
   HDRS
     FAbsTest.h
   DEPENDS
+    libc.src.__support.FPUtil.float16
     libc.src.math.fabsf16
 )
 
@@ -5810,7 +5811,15 @@ add_fp_unittest(
   DEPENDS
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
+    libc.hdr.math_macros
+    libc.hdr.stdint_proxy
     libc.src.math.pow
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.pow_double_eval
+    libc.src.__support.math.pow_double_eval_fast
 )
 
 # TODO: Re-enable the test for GPU.
@@ -5825,6 +5834,7 @@ if(NOT LIBC_TARGET_OS_IS_GPU)
       libc.hdr.errno_macros
       libc.hdr.fenv_macros
       libc.hdr.math_macros
+      libc.hdr.stdint_proxy
       libc.src.math.powf
       libc.src.__support.math.powf_double_eval
       libc.src.__support.math.powf_float_eval

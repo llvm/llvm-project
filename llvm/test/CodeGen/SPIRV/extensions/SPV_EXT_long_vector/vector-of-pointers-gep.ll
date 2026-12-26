@@ -1,6 +1,5 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_INTEL_masked_gather_scatter %s -o - | FileCheck %s
-; spirv-val has a bug around validating OpTypeVectorIdEXTs with Pointer type elements, as it seems to only allow scalar numerical types for the latter.
-; TODO: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_INTEL_masked_gather_scatter %s -o - -filetype=obj | spirv-val %}
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_INTEL_masked_gather_scatter %s -o - -filetype=obj | spirv-val %}
 
 ; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[#PTR:]] = OpTypePointer CrossWorkgroup %[[#I32]]
@@ -24,8 +23,8 @@
 ; CHECK-DAG: %[[#SIXTEEN:]] = OpConstant %[[#I64]] 16
 ; CHECK-DAG: %[[#SEVENTEEN:]] = OpConstant %[[#I32]] 17
 ; CHECK-DAG: %[[#ONE_I32:]] = OpConstant %[[#I32]] 1
-; CHECK-DAG: %[[#VPTR17:]] = OpTypeVectorIdEXT %[[#PTR]] %[[#SEVENTEEN]]
-; CHECK-DAG: %[[#VPTR1:]] = OpTypeVectorIdEXT %[[#PTR]] %[[#ONE_I32]]
+; CHECK-DAG: %[[#VPTR17:]] = OpTypeVector %[[#PTR]] 17
+; CHECK-DAG: %[[#VPTR1:]] = OpTypeVector %[[#PTR]] 1
 ; CHECK-DAG: %[[#VI64_1:]] = OpTypeVectorIdEXT %[[#I64]] %[[#ONE_I32]]
 ; CHECK-DAG: %[[#VI64_17:]] = OpTypeVectorIdEXT %[[#I64]] %[[#SEVENTEEN]]
 ; CHECK-DAG: %[[#UNDEF1:]] = OpUndef %[[#VPTR1]]

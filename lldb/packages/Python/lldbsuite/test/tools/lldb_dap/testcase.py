@@ -159,11 +159,15 @@ class DAPTestCaseBase(Base, metaclass=LLDBTestCaseFactory):
             if adapter.is_alive:
                 self.logger.info("Manually killing debug adapter.")
                 adapter.kill()
+
             # The debug adapter may have a reason the test failed.
-            if stderr := adapter.process.stderr:
+            stderr = adapter.process.stderr
+            if stderr and not stderr.closed:
                 if err_str := stderr.read().decode():
                     self.logger.debug("The adapter stderr: \n%s", err_str)
-            if stdout := adapter.process.stdout:
+
+            stdout = adapter.process.stdout
+            if stdout and not stdout.closed:
                 if err_str := stdout.read().decode():
                     self.logger.debug("The adapter stdout: \n%s", err_str)
 

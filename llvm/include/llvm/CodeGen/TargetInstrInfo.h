@@ -35,7 +35,6 @@
 #include "llvm/Support/TypeSize.h"
 #include <array>
 #include <cassert>
-#include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <vector>

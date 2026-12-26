@@ -178,7 +178,7 @@ private:
 
 const FormatToken *
 getMatchingNamespaceToken(const AnnotatedLine *Line,
-                          const ArrayRef<AnnotatedLine *> &AnnotatedLines) {
+                          ArrayRef<AnnotatedLine *> AnnotatedLines) {
   if (!Line->startsWith(tok::r_brace))
     return nullptr;
   size_t StartLineIndex = Line->MatchingOpeningBlockLineIndex;
@@ -195,7 +195,7 @@ StringRef getNamespaceTokenText(const AnnotatedLine *Line) {
 
 StringRef
 getMatchingNamespaceTokenText(const AnnotatedLine *Line,
-                              const ArrayRef<AnnotatedLine *> &AnnotatedLines) {
+                              ArrayRef<AnnotatedLine *> AnnotatedLines) {
   const FormatToken *NamespaceToken =
       getMatchingNamespaceToken(Line, AnnotatedLines);
   return NamespaceToken ? NamespaceToken->TokenText : StringRef();
