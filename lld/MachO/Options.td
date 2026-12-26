@@ -434,14 +434,12 @@ def no_order_data : Flag<["-"], "no_order_data">,
     Group<grp_opts>;
 def image_base : Separate<["-"], "image_base">,
     MetaVarName<"<address>">,
-    HelpText<"Preferred hex load address for a dylib or bundle.">,
-    Flags<[HelpHidden]>,
+    HelpText<"Preferred hex load address of the first segment (only implemented for -static output)">,
     Group<grp_opts>;
 def seg1addr : Separate<["-"], "seg1addr">,
     MetaVarName<"<address>">,
     Alias<image_base>,
     HelpText<"Alias for -image_base">,
-    Flags<[HelpHidden]>,
     Group<grp_opts>;
 def no_implicit_dylibs : Flag<["-"], "no_implicit_dylibs">,
     HelpText<"Do not optimize public dylib transitive symbol references">,
@@ -979,12 +977,10 @@ def segs_read_only_addr : Separate<["-"], "segs_read_only_addr">,
 def segaddr : MultiArg<["-"], "segaddr", 2>,
     MetaVarName<"<segment> <address>">,
     HelpText<"Specify the starting hex <address> at a 4KiB page boundary for <segment>">,
-    Flags<[HelpHidden]>,
     Group<grp_rare>;
 def seg_page_size : MultiArg<["-"], "seg_page_size", 2>,
     MetaVarName<"<segment> <size>">,
     HelpText<"Specifies the page <size> for <segment>. Segment size will be a multiple of its page size">,
-    Flags<[HelpHidden]>,
     Group<grp_rare>;
 def dylib_file : Separate<["-"], "dylib_file">,
     MetaVarName<"<install_path:current_path>">,
