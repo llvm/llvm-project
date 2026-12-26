@@ -1,24 +1,31 @@
-//===-- Basic operations on floating point numbers --------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Basic operations on floating-point numbers (abs, fmin, fmax, fmaximum,
+/// fminimum, fdim, canonicalize, totalorder, and payload helpers).
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_BASIC_OPERATIONS_H
 #define LLVM_LIBC_SRC___SUPPORT_FPUTIL_BASIC_OPERATIONS_H
 
-#include "FEnvImpl.h"
-#include "FPBits.h"
-#include "dyadic_float.h"
-
 #include "src/__support/CPP/type_traits.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
+#include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/dyadic_float.h"
 #include "src/__support/big_int.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
 #include "src/__support/macros/properties/architectures.h"
+#include "src/__support/macros/properties/compiler.h"
+#include "src/__support/macros/properties/cpu_features.h"
 #include "src/__support/macros/properties/types.h"
 #include "src/__support/uint128.h"
 
@@ -27,8 +34,155 @@ namespace fputil {
 
 template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
 LIBC_INLINE constexpr T abs(T x) {
+  if (!cpp::is_constant_evaluated()) {
+#if __has_builtin(__builtin_fabsf)
+    if constexpr (cpp::is_same_v<T, float>)
+      return __builtin_fabsf(x);
+#endif // __builtin_fabsf
+#if __has_builtin(__builtin_fabs)
+    if constexpr (cpp::is_same_v<T, double>)
+      return __builtin_fabs(x);
+#endif // __builtin_fabs
+       // For x86, GCC generates better code from the generic implementation
+       // (https://godbolt.org/z/K9orM4hTa). Hexagon SelectionDAG cannot promote
+       // scalar f16 fabs.
+#if defined(LIBC_TYPES_HAS_FLOAT16) && __has_builtin(__builtin_fabsf16) &&     \
+    !defined(LIBC_TARGET_ARCH_IS_HEXAGON) &&                                   \
+    !(defined(LIBC_TARGET_ARCH_IS_X86) && defined(LIBC_COMPILER_IS_GCC))
+    if constexpr (cpp::is_same_v<T, float16>)
+      return __builtin_fabsf16(x);
+#endif // __builtin_fabsf16
+  }
   return FPBits<T>(x).abs().get_val();
 }
+
+template <typename T> LIBC_INLINE_VAR constexpr bool HAS_FMAX_FMIN = false;
+
+namespace internal {
+
+template <typename T> T hardware_max(T, T) = delete;
+template <typename T> T hardware_min(T, T) = delete;
+
+} // namespace internal
+
+// Prefer __builtin_elementwise_maximumnum / minimumnum on Clang when available
+// and legal (guarantees -0.0 < +0.0 in IR and selects VFMAX/VFMIN mode 4 on
+// SystemZ), falling back to __builtin_elementwise_maxnum / minnum on Clang and
+// __builtin_fmax* / __builtin_fmin* on GCC. SystemZ requires maximumnum /
+// minimumnum because fmaxnum lowers to mode 0 (IEEE 754-2008 maxNum).
+#if defined(LIBC_TYPES_HAS_FLOAT16) &&                                         \
+    defined(LIBC_TARGET_CPU_HAS_FMAX_FMIN_HALF) &&                             \
+    ((__has_builtin(__builtin_elementwise_maximumnum) &&                       \
+      __has_builtin(__builtin_elementwise_minimumnum)) ||                      \
+     (__has_builtin(__builtin_elementwise_maxnum) &&                           \
+      __has_builtin(__builtin_elementwise_minnum)) ||                          \
+     (__has_builtin(__builtin_fmaxf16) && __has_builtin(__builtin_fminf16)))
+template <> LIBC_INLINE_VAR constexpr bool HAS_FMAX_FMIN<float16> = true;
+
+namespace internal {
+LIBC_INLINE float16 hardware_max(float16 x, float16 y) {
+#if __has_builtin(__builtin_elementwise_maximumnum) &&                         \
+    !defined(LIBC_TARGET_ARCH_IS_ARM) &&                                       \
+    !defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) &&                             \
+    !defined(LIBC_TARGET_ARCH_IS_SPIRV)
+  return __builtin_elementwise_maximumnum(x, y);
+#elif __has_builtin(__builtin_elementwise_maxnum)
+  return __builtin_elementwise_maxnum(x, y);
+#else
+  return __builtin_fmaxf16(x, y);
+#endif // hardware_max(float16) backend
+}
+
+LIBC_INLINE float16 hardware_min(float16 x, float16 y) {
+#if __has_builtin(__builtin_elementwise_minimumnum) &&                         \
+    !defined(LIBC_TARGET_ARCH_IS_ARM) &&                                       \
+    !defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) &&                             \
+    !defined(LIBC_TARGET_ARCH_IS_SPIRV)
+  return __builtin_elementwise_minimumnum(x, y);
+#elif __has_builtin(__builtin_elementwise_minnum)
+  return __builtin_elementwise_minnum(x, y);
+#else
+  return __builtin_fminf16(x, y);
+#endif // hardware_min(float16) backend
+}
+} // namespace internal
+#endif // hardware fmax/fmin (float16)
+
+#if defined(LIBC_TARGET_CPU_HAS_FMAX_FMIN_FLOAT) &&                            \
+    ((__has_builtin(__builtin_elementwise_maximumnum) &&                       \
+      __has_builtin(__builtin_elementwise_minimumnum)) ||                      \
+     (!defined(LIBC_TARGET_ARCH_IS_S390X) &&                                   \
+      ((__has_builtin(__builtin_elementwise_maxnum) &&                         \
+        __has_builtin(__builtin_elementwise_minnum)) ||                        \
+       defined(LIBC_COMPILER_IS_GCC))))
+template <> LIBC_INLINE_VAR constexpr bool HAS_FMAX_FMIN<float> = true;
+
+namespace internal {
+LIBC_INLINE float hardware_max(float x, float y) {
+#if __has_builtin(__builtin_elementwise_maximumnum) &&                         \
+    !defined(LIBC_TARGET_ARCH_IS_ARM) &&                                       \
+    !defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) &&                             \
+    !defined(LIBC_TARGET_ARCH_IS_SPIRV)
+  return __builtin_elementwise_maximumnum(x, y);
+#elif __has_builtin(__builtin_elementwise_maxnum)
+  return __builtin_elementwise_maxnum(x, y);
+#else
+  return __builtin_fmaxf(x, y);
+#endif // hardware_max(float) backend
+}
+
+LIBC_INLINE float hardware_min(float x, float y) {
+#if __has_builtin(__builtin_elementwise_minimumnum) &&                         \
+    !defined(LIBC_TARGET_ARCH_IS_ARM) &&                                       \
+    !defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) &&                             \
+    !defined(LIBC_TARGET_ARCH_IS_SPIRV)
+  return __builtin_elementwise_minimumnum(x, y);
+#elif __has_builtin(__builtin_elementwise_minnum)
+  return __builtin_elementwise_minnum(x, y);
+#else
+  return __builtin_fminf(x, y);
+#endif // hardware_min(float) backend
+}
+} // namespace internal
+#endif // hardware fmax/fmin (float)
+
+#if defined(LIBC_TARGET_CPU_HAS_FMAX_FMIN_DOUBLE) &&                           \
+    ((__has_builtin(__builtin_elementwise_maximumnum) &&                       \
+      __has_builtin(__builtin_elementwise_minimumnum)) ||                      \
+     (!defined(LIBC_TARGET_ARCH_IS_S390X) &&                                   \
+      ((__has_builtin(__builtin_elementwise_maxnum) &&                         \
+        __has_builtin(__builtin_elementwise_minnum)) ||                        \
+       defined(LIBC_COMPILER_IS_GCC))))
+template <> LIBC_INLINE_VAR constexpr bool HAS_FMAX_FMIN<double> = true;
+
+namespace internal {
+LIBC_INLINE double hardware_max(double x, double y) {
+#if __has_builtin(__builtin_elementwise_maximumnum) &&                         \
+    !defined(LIBC_TARGET_ARCH_IS_ARM) &&                                       \
+    !defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) &&                             \
+    !defined(LIBC_TARGET_ARCH_IS_SPIRV)
+  return __builtin_elementwise_maximumnum(x, y);
+#elif __has_builtin(__builtin_elementwise_maxnum)
+  return __builtin_elementwise_maxnum(x, y);
+#else
+  return __builtin_fmax(x, y);
+#endif // hardware_max(double) backend
+}
+
+LIBC_INLINE double hardware_min(double x, double y) {
+#if __has_builtin(__builtin_elementwise_minimumnum) &&                         \
+    !defined(LIBC_TARGET_ARCH_IS_ARM) &&                                       \
+    !defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) &&                             \
+    !defined(LIBC_TARGET_ARCH_IS_SPIRV)
+  return __builtin_elementwise_minimumnum(x, y);
+#elif __has_builtin(__builtin_elementwise_minnum)
+  return __builtin_elementwise_minnum(x, y);
+#else
+  return __builtin_fmin(x, y);
+#endif // hardware_min(double) backend
+}
+} // namespace internal
+#endif // hardware fmax/fmin (double)
 
 namespace internal {
 
@@ -49,41 +203,34 @@ constexpr_max(T x, T y) {
 template <typename T>
 LIBC_INLINE constexpr cpp::enable_if_t<cpp::is_floating_point_v<T>, T>
 max(T x, T y) {
+  if constexpr (HAS_FMAX_FMIN<T>) {
+    if (!cpp::is_constant_evaluated())
+      return hardware_max(x, y);
+  }
+#ifdef LIBC_TYPES_HAS_FLOAT16
+#ifdef LIBC_TARGET_CPU_HAS_FLOAT16_CVT
+  if constexpr (!HAS_FMAX_FMIN<T> && cpp::is_same_v<T, float16> &&
+                HAS_FMAX_FMIN<float>) {
+    if (!cpp::is_constant_evaluated()) {
+      // Non-NaN float16 values widen losslessly to float, and max returns one
+      // of the two inputs, so widening through float is exact.
+      using W = cpp::conditional_t<cpp::is_same_v<T, float16>, float, T>;
+      return static_cast<float16>(
+          hardware_max(static_cast<W>(x), static_cast<W>(y)));
+    }
+  }
+#endif // LIBC_TARGET_CPU_HAS_FLOAT16_CVT
+  if constexpr (cpp::is_same_v<T, float16>) {
+    FPBits<float16> x_bits(x);
+    FPBits<float16> y_bits(y);
+
+    int16_t xi = static_cast<int16_t>(x_bits.uintval());
+    int16_t yi = static_cast<int16_t>(y_bits.uintval());
+    return ((xi > yi) != (xi < 0 && yi < 0)) ? x : y;
+  }
+#endif // LIBC_TYPES_HAS_FLOAT16
   return constexpr_max(x, y);
 }
-
-#ifdef LIBC_TYPES_HAS_FLOAT16
-#if defined(__LIBC_USE_BUILTIN_FMAXF16_FMINF16)
-template <> LIBC_INLINE constexpr float16 max(float16 x, float16 y) {
-  if (cpp::is_constant_evaluated())
-    return constexpr_max(x, y);
-  return __builtin_fmaxf16(x, y);
-}
-#elif !defined(LIBC_TARGET_ARCH_IS_AARCH64)
-template <> LIBC_INLINE constexpr float16 max(float16 x, float16 y) {
-  FPBits<float16> x_bits(x);
-  FPBits<float16> y_bits(y);
-
-  int16_t xi = static_cast<int16_t>(x_bits.uintval());
-  int16_t yi = static_cast<int16_t>(y_bits.uintval());
-  return ((xi > yi) != (xi < 0 && yi < 0)) ? x : y;
-}
-#endif
-#endif // LIBC_TYPES_HAS_FLOAT16
-
-#if defined(__LIBC_USE_BUILTIN_FMAX_FMIN) && !defined(LIBC_TARGET_ARCH_IS_X86)
-template <> LIBC_INLINE constexpr float max(float x, float y) {
-  if (cpp::is_constant_evaluated())
-    return constexpr_max(x, y);
-  return __builtin_fmaxf(x, y);
-}
-
-template <> LIBC_INLINE constexpr double max(double x, double y) {
-  if (cpp::is_constant_evaluated())
-    return constexpr_max(x, y);
-  return __builtin_fmax(x, y);
-}
-#endif
 
 template <typename T>
 LIBC_INLINE constexpr cpp::enable_if_t<cpp::is_floating_point_v<T>, T>
@@ -102,41 +249,34 @@ constexpr_min(T x, T y) {
 template <typename T>
 LIBC_INLINE constexpr cpp::enable_if_t<cpp::is_floating_point_v<T>, T>
 min(T x, T y) {
+  if constexpr (HAS_FMAX_FMIN<T>) {
+    if (!cpp::is_constant_evaluated())
+      return hardware_min(x, y);
+  }
+#ifdef LIBC_TYPES_HAS_FLOAT16
+#ifdef LIBC_TARGET_CPU_HAS_FLOAT16_CVT
+  if constexpr (!HAS_FMAX_FMIN<T> && cpp::is_same_v<T, float16> &&
+                HAS_FMAX_FMIN<float>) {
+    if (!cpp::is_constant_evaluated()) {
+      // Non-NaN float16 values widen losslessly to float, and min returns one
+      // of the two inputs, so widening through float is exact.
+      using W = cpp::conditional_t<cpp::is_same_v<T, float16>, float, T>;
+      return static_cast<float16>(
+          hardware_min(static_cast<W>(x), static_cast<W>(y)));
+    }
+  }
+#endif // LIBC_TARGET_CPU_HAS_FLOAT16_CVT
+  if constexpr (cpp::is_same_v<T, float16>) {
+    FPBits<float16> x_bits(x);
+    FPBits<float16> y_bits(y);
+
+    int16_t xi = static_cast<int16_t>(x_bits.uintval());
+    int16_t yi = static_cast<int16_t>(y_bits.uintval());
+    return ((xi < yi) != (xi < 0 && yi < 0)) ? x : y;
+  }
+#endif // LIBC_TYPES_HAS_FLOAT16
   return constexpr_min(x, y);
 }
-
-#ifdef LIBC_TYPES_HAS_FLOAT16
-#if defined(__LIBC_USE_BUILTIN_FMAXF16_FMINF16)
-template <> LIBC_INLINE constexpr float16 min(float16 x, float16 y) {
-  if (cpp::is_constant_evaluated())
-    return constexpr_min(x, y);
-  return __builtin_fminf16(x, y);
-}
-#elif !defined(LIBC_TARGET_ARCH_IS_AARCH64)
-template <> LIBC_INLINE constexpr float16 min(float16 x, float16 y) {
-  FPBits<float16> x_bits(x);
-  FPBits<float16> y_bits(y);
-
-  int16_t xi = static_cast<int16_t>(x_bits.uintval());
-  int16_t yi = static_cast<int16_t>(y_bits.uintval());
-  return ((xi < yi) != (xi < 0 && yi < 0)) ? x : y;
-}
-#endif
-#endif // LIBC_TYPES_HAS_FLOAT16
-
-#if defined(__LIBC_USE_BUILTIN_FMAX_FMIN) && !defined(LIBC_TARGET_ARCH_IS_X86)
-template <> LIBC_INLINE constexpr float min(float x, float y) {
-  if (cpp::is_constant_evaluated())
-    return constexpr_min(x, y);
-  return __builtin_fminf(x, y);
-}
-
-template <> LIBC_INLINE constexpr double min(double x, double y) {
-  if (cpp::is_constant_evaluated())
-    return constexpr_min(x, y);
-  return __builtin_fmin(x, y);
-}
-#endif
 
 } // namespace internal
 

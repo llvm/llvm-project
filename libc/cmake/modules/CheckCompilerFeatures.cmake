@@ -4,9 +4,6 @@
 
 set(
   ALL_COMPILER_FEATURES
-    "builtin_fmax_fmin"
-    "builtin_fmaxf16_fminf16"
-    "builtin_isnan"
     "float16"
     "float16_conversion"
     "float80"
@@ -72,21 +69,13 @@ foreach(feature IN LISTS ALL_COMPILER_FEATURES)
     else()
       list(APPEND compile_options "-Wall -Werror")
     endif()
-  elseif(${feature} MATCHES "^builtin_" OR
-      ${feature} STREQUAL "float16_conversion")
+  elseif(${feature} STREQUAL "float16_conversion")
     set(compile_options ${LIBC_COMPILE_OPTIONS_DEFAULT})
     set(link_options -nostdlib)
-    # The compiler might handle calls to math builtins by generating calls to
-    # the respective libc math functions, in which case we cannot use these
-    # builtins in our implementations of these functions. We check that this is
-    # not the case by trying to link an executable, since linking would fail due
-    # to unresolved references with -nostdlib if calls to libc functions were
-    # generated.
-    #
-    # We also had issues with soft-float float16 conversion functions using both
-    # compiler-rt and libgcc, so we also check whether we can convert from and
-    # to float16 without calls to compiler runtime functions by trying to link
-    # an executable with -nostdlib.
+    # Soft-float float16 conversion functions have caused issues with both
+    # compiler-rt and libgcc, so check whether we can convert from and to
+    # float16 without calls to compiler runtime functions by trying to link an
+    # executable with -nostdlib.
     set(CMAKE_TRY_COMPILE_TARGET_TYPE EXECUTABLE)
   endif()
 
@@ -126,12 +115,6 @@ foreach(feature IN LISTS ALL_COMPILER_FEATURES)
       set(LIBC_TYPES_HAS_CFLOAT16 TRUE)
     elseif(${feature} STREQUAL "cfloat128")
       set(LIBC_TYPES_HAS_CFLOAT128 TRUE)
-    elseif(${feature} STREQUAL "builtin_fmax_fmin")
-      set(LIBC_COMPILER_HAS_BUILTIN_FMAX_FMIN TRUE)
-    elseif(${feature} STREQUAL "builtin_fmaxf16_fminf16")
-      set(LIBC_COMPILER_HAS_BUILTIN_FMAXF16_FMINF16 TRUE)
-    elseif(${feature} STREQUAL "builtin_isnan")
-      set(LIBC_COMPILER_HAS_BUILTIN_ISNAN TRUE)
     elseif(${feature} STREQUAL "ext_vector_type")
       set(LIBC_COMPILER_HAS_EXT_VECTOR_TYPE TRUE)
     elseif(${feature} STREQUAL "stdc_fenv_access")
