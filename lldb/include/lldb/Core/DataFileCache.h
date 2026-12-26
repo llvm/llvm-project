@@ -18,8 +18,13 @@
 #include "llvm/Support/Caching.h"
 #include "llvm/Support/MemoryBuffer.h"
 
+#include <chrono>
 #include <mutex>
 #include <optional>
+
+namespace llvm::sys::fs {
+class file_status;
+} // namespace llvm::sys::fs
 
 namespace lldb_private {
 
@@ -57,6 +62,21 @@ public:
   /// "symbols.lldb-index-cache" settings.
   static llvm::CachePruningPolicy GetLLDBIndexCachePolicy();
 
+  /// Return how long a cache file can go unused before MapOrReadCachedData()
+  /// marks it used again: a day, or half the policy's expiration time if the
+  /// policy has one and that is shorter.
+  static std::chrono::seconds
+  GetMarkUsedInterval(const llvm::CachePruningPolicy &policy);
+
+  /// Return true if MapOrReadCachedData() should mark a file that was last
+  /// accessed at \a last_access as used at \a now, i.e. if \a interval or
+  /// more has passed.  A file used more recently is left alone, so sessions
+  /// that use the same files don't each write its access time, and so is one
+  /// whose access time is in the future, e.g. after the clock was set back.
+  static bool ShouldMarkUsed(std::chrono::system_clock::time_point now,
+                             std::chrono::system_clock::time_point last_access,
+                             std::chrono::seconds interval);
+
   /// Get cached data from the cache directory for the specified key.
   ///
   /// Keys must be unique for any given data. This function attempts to see if
@@ -71,6 +91,40 @@ public:
   ///   a unique pointer that contains NULL if the data is not available.
   std::unique_ptr<llvm::MemoryBuffer> GetCachedData(llvm::StringRef key);
 
+  /// Get the cached data for the specified key as a read-only buffer that
+  /// callers can share and keep alive, and mark the cache file used.
+  ///
+  /// Unlike GetCachedData(), which reads small files into heap memory, this
+  /// maps the file read-only whatever its size, so its pages stay clean and
+  /// the system can drop them under memory pressure.  But on systems whose
+  /// pages are at least kLargePageSize, a file smaller than kSmallFileSize is
+  /// read into heap memory, and so is a file that the file system can't map.
+  /// Either way the data is aligned to at least 8 bytes, so callers can use
+  /// it in place as 64-bit words.
+  ///
+  /// Pruning removes the files with the oldest access times, and reading or
+  /// mapping a file doesn't reliably update its access time, so this sets it
+  /// if ShouldMarkUsed() says so.
+  ///
+  /// \param[in] key
+  ///     The unique string key that identifies data being cached.
+  ///
+  /// \return
+  ///     The buffer, or null if the data isn't cached or can't be mapped or
+  ///     read.  The data is valid for as long as the buffer is alive.  An
+  ///     empty cache file is removed so the data can be cached again; a file
+  ///     that can be neither mapped nor read is kept, as that might be
+  ///     temporary.
+  std::shared_ptr<const llvm::MemoryBuffer>
+  MapOrReadCachedData(llvm::StringRef key);
+
+  /// On systems whose page size is at least kLargePageSize,
+  /// MapOrReadCachedData() reads files smaller than this into heap memory:
+  /// mapping one would take a whole page, and the VM system would keep a
+  /// reference to the file.
+  static constexpr uint64_t kSmallFileSize = 8 * 1024;
+  static constexpr uint64_t kLargePageSize = 16 * 1024;
+
   /// Set cached data for the specified key.
   ///
   /// Setting the cached data will save a file in the cache directory to contain
@@ -80,18 +134,33 @@ public:
   ///   The unique string key that identifies data being cached.
   ///
   /// \return
-  ///   True if the data was successfully cached, false otherwise.
+  ///   True if the data was successfully cached. False if it was already
+  ///   cached, or could not be written (e.g. when the disk is full).
   bool SetCachedData(llvm::StringRef key, llvm::ArrayRef<uint8_t> data);
 
   /// Remove the cache file associated with the key.
   Status RemoveCacheFile(llvm::StringRef key);
 
+  /// Return true if there is a cache file for the key, whether or not its
+  /// data is valid.  This doesn't mark the file used.
+  bool HasCachedData(llvm::StringRef key);
+
 private:
   /// Return the cache file that is associated with the key.
   FileSpec GetCacheFilePath(llvm::StringRef key);
 
+  /// Set the access time of the open cache file \a fd to now if
+  /// ShouldMarkUsed() says so, keeping the modification time.  \a status is
+  /// the file's status from before it was read or mapped.
+  void RefreshAccessTime(int fd, const llvm::sys::fs::file_status &status,
+                         llvm::StringRef key);
+
   llvm::FileCache m_cache_callback;
   FileSpec m_cache_dir;
+  /// MapOrReadCachedData() sets a file's access time, for least-recently-used
+  /// pruning, only if it is at least this old, so sessions that use the same
+  /// files don't each write it.
+  std::chrono::seconds m_mark_used_interval;
   std::mutex m_mutex;
   std::unique_ptr<llvm::MemoryBuffer> m_mem_buff_up;
   bool m_take_ownership = false;
