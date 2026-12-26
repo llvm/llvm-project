@@ -34,6 +34,7 @@ class Module;
 struct SPIRVOptions;
 class SPIRVSubtarget;
 class Triple;
+class Type;
 
 // Khronos NonSemantic.AuxData opcodes (int64_t to drop casts at MCOperand
 // boundaries).
@@ -101,7 +102,7 @@ private:
   MCRegister findOrEmitOpTypeInt(unsigned BitWidth,
                                  SPIRV::ModuleAnalysisInfo &MAI);
   MCRegister findOrEmitOpTypeUInt32(SPIRV::ModuleAnalysisInfo &MAI);
-  MCRegister findOrEmitOpTypeFloat(unsigned BitWidth,
+  MCRegister findOrEmitOpTypeFloat(const Type *Ty,
                                    SPIRV::ModuleAnalysisInfo &MAI);
   MCRegister emitOpConstantUInt32(uint32_t Value, MCRegister UInt32TypeReg,
                                   SPIRV::ModuleAnalysisInfo &MAI);

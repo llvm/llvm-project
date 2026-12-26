@@ -1,7 +1,5 @@
-; FIXME: AuxData matches OpTypeFloat by bit width only and takes the first
-; match in the module. bfloat (OpTypeFloat 16 0) is declared first here, so
-; the half constant (15872) is wrongly typed as bfloat instead of half
-; (OpTypeFloat 16).
+; AuxData float constants must distinguish bfloat (OpTypeFloat 16 0) from half
+; (OpTypeFloat 16) and reuse the module's existing declarations.
 
 ; RUN: llc -O0 -mtriple=spirv64-amd-amdhsa %s -o - \
 ; RUN:   | FileCheck %s --implicit-check-not=OpTypeFloat
@@ -9,8 +7,8 @@
 ; RUN:   -filetype=obj | spirv-val %}
 
 ; CHECK: %[[#BF:]] = OpTypeFloat 16 0
-; CHECK: OpTypeFloat 16
-; CHECK: OpConstant %[[#BF]] 15872
+; CHECK: %[[#HALF:]] = OpTypeFloat 16
+; CHECK: OpConstant %[[#HALF]] 15872
 ; CHECK: OpConstant %[[#BF]] 16320
 
 @a = addrspace(1) global i8 0, !half.md !0, !bfloat.md !1

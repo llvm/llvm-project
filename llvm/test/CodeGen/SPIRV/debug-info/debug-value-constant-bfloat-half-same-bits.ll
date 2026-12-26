@@ -9,17 +9,17 @@
 ; is typed with a 16-bit float type the module already declares.
 ;
 ; The module declares both types, bfloat first. The two constants have the
-; same bits, so both variables share one bfloat constant.
+; same bits, so both variables share one half constant.
 
 ; CHECK: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
 ; CHECK: %[[#HALF_NAME:]] = OpString "half_var"
 ; CHECK: %[[#BFLOAT_NAME:]] = OpString "bfloat_var"
-; CHECK: %[[#BFLOAT:]] = OpTypeFloat 16 0{{$}}
-; CHECK: OpTypeFloat 16{{$}}
+; CHECK: OpTypeFloat 16 0{{$}}
+; CHECK: %[[#HALF:]] = OpTypeFloat 16{{$}}
 ; CHECK: %[[#HALF_VAR:]] = OpExtInst %[[#]] %[[#EXT]] DebugLocalVariable %[[#HALF_NAME]]
 ; CHECK: %[[#BFLOAT_VAR:]] = OpExtInst %[[#]] %[[#EXT]] DebugLocalVariable %[[#BFLOAT_NAME]]
 ; 0x3E00 (15872) is 1.5 as a half and 0.125 as a bfloat.
-; CHECK: %[[#CONST:]] = OpConstant %[[#BFLOAT]] 15872{{$}}
+; CHECK: %[[#CONST:]] = OpConstant %[[#HALF]] 15872{{$}}
 ; CHECK: OpFunction
 ; CHECK: OpExtInst %[[#]] %[[#EXT]] DebugValue %[[#HALF_VAR]] %[[#CONST]]
 ; CHECK: OpExtInst %[[#]] %[[#EXT]] DebugValue %[[#BFLOAT_VAR]] %[[#CONST]]
