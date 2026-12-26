@@ -257,3 +257,48 @@ define i64 @dlsa_simm16_addend(i64 %a) nounwind {
   %sum = add i64 %shift, -32768
   ret i64 %sum
 }
+
+; Addends just outside the signed 16-bit range still use LSA and DLSA.
+define i32 @lsa_large_addend(i32 %a) nounwind {
+; MIPS32-LABEL: lsa_large_addend:
+; MIPS32:       # %bb.0:
+; MIPS32-NEXT:    ori $1, $zero, 32768
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    lsa $2, $4, $1, 2
+;
+; MIPS64-LABEL: lsa_large_addend:
+; MIPS64:       # %bb.0:
+; MIPS64-NEXT:    sll $1, $4, 0
+; MIPS64-NEXT:    ori $2, $zero, 32768
+; MIPS64-NEXT:    jr $ra
+; MIPS64-NEXT:    lsa $2, $1, $2, 2
+  %shift = shl i32 %a, 2
+  %sum = add i32 %shift, 32768
+  ret i32 %sum
+}
+
+define i64 @dlsa_large_addend(i64 %a) nounwind {
+; MIPS32-LABEL: dlsa_large_addend:
+; MIPS32:       # %bb.0:
+; MIPS32-NEXT:    srl $1, $5, 30
+; MIPS32-NEXT:    sll $2, $4, 2
+; MIPS32-NEXT:    or $1, $2, $1
+; MIPS32-NEXT:    lui $2, 65535
+; MIPS32-NEXT:    ori $2, $2, 32767
+; MIPS32-NEXT:    lsa $3, $5, $2, 2
+; MIPS32-NEXT:    sll $2, $5, 2
+; MIPS32-NEXT:    sltu $2, $3, $2
+; MIPS32-NEXT:    addu $1, $1, $2
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    addiu $2, $1, -1
+;
+; MIPS64-LABEL: dlsa_large_addend:
+; MIPS64:       # %bb.0:
+; MIPS64-NEXT:    lui $1, 65535
+; MIPS64-NEXT:    ori $1, $1, 32767
+; MIPS64-NEXT:    jr $ra
+; MIPS64-NEXT:    dlsa $2, $4, $1, 2
+  %shift = shl i64 %a, 2
+  %sum = add i64 %shift, -32769
+  ret i64 %sum
+}
