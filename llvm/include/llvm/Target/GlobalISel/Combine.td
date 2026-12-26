@@ -2477,6 +2477,14 @@ def extract_vector_element_shuffle_vector : GICombineRule<
       ${matchinfo}); }]),
    (apply [{ Helper.applyBuildFn(*${Extract}, ${matchinfo}); }])>;
 
+def extract_vector_element_through_phi : GICombineRule<
+  (defs root:$root),
+  (match (G_CONSTANT $idx, $imm):$IdxMI,
+         (G_PHI $vec, GIVariadic<>:$srcs):$Phi,
+         (G_EXTRACT_VECTOR_ELT $root, $vec, $idx):$Extract,
+    [{ return Helper.matchExtractElementThroughPhi(*${Phi}); }]),
+  (apply [{ Helper.applyExtractElementThroughPhi(*${Phi}, *${Extract}, *${IdxMI}); }])>;
+
 def extract_vector_element_build_vector_trunc2 : GICombineRule<
    (defs root:$root, build_fn_matchinfo:$matchinfo),
    (match (G_BUILD_VECTOR_TRUNC $src, $x, $y),
