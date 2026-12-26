@@ -2756,6 +2756,16 @@ add_header_library(
 )
 
 add_header_library(
+  roundf80
+  HDRS
+    roundf80.h
+  DEPENDS
+    libc.src.__support.FPUtil.float80
+    libc.src.__support.FPUtil.nearest_integer_operations
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   roundl
   HDRS
     roundl.h

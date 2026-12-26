@@ -542,6 +542,7 @@ constexpr Float128 TOTALORDERF128_X = Float128(0.0);
 constexpr Float128 TOTALORDERF128_Y = Float128(0.0);
 static_assert(1 == LIBC_NAMESPACE::shared::totalorderf128(&TOTALORDERF128_X,
                                                           &TOTALORDERF128_Y));
+static_assert(Float80(0.0) == LIBC_NAMESPACE::shared::roundf80(Float80(0.0)));
 constexpr Float128 TOTALORDERMAGF128_X = Float128(0.0);
 constexpr Float128 TOTALORDERMAGF128_Y = Float128(0.0);
 static_assert(1 ==
