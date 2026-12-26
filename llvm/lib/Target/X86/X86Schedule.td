@@ -74,6 +74,33 @@ multiclass X86SchedWritePairFallback<X86FoldableSchedWrite Fallback,
   }
 }
 
+multiclass X86SchedWritePredicatePair<SchedRead ReadAfter = ReadAfterLd> {
+  defm NAME : X86SchedWritePair<ReadAfter>;
+  defm NAME#K
+      : X86SchedWritePairFallback<!cast<X86FoldableSchedWrite>(NAME),
+                                  ReadAfter>;
+  defm NAME#KZ
+      : X86SchedWritePairFallback<!cast<X86FoldableSchedWrite>(NAME#"K"),
+                                  ReadAfter>;
+}
+
+class X86SchedMask<X86FoldableSchedWrite sched> {
+  X86FoldableSchedWrite K = !if(!exists<X86FoldableSchedWrite>(sched#"K"),
+                                !cast<X86FoldableSchedWrite>(sched#"K"), sched);
+  X86FoldableSchedWrite KZ = !if(!exists<X86FoldableSchedWrite>(sched#"KZ"),
+                                 !cast<X86FoldableSchedWrite>(sched#"KZ"), K);
+  list<list<SchedReadWrite>> RR = [[sched], [K], [KZ]];
+  list<list<SchedReadWrite>> RM = [[sched.Folded, sched.ReadAfterFold],
+                                   [K.Folded, K.ReadAfterFold],
+                                   [KZ.Folded, KZ.ReadAfterFold]];
+}
+
+multiclass X86SchedAliasPair<X86FoldableSchedWrite Match,
+                             X86FoldableSchedWrite Alias> {
+  def : SchedAlias<Match, Alias>;
+  def : SchedAlias<Match.Folded, Alias.Folded>;
+}
+
 // Helpers to mark SchedWrites as unsupported.
 multiclass X86WriteResUnsupported<SchedWrite SchedRW> {
   let Unsupported = 1 in {
@@ -426,9 +453,9 @@ defm WriteVarShuffleX : X86SchedWritePair<ReadAfterVecXLd>; // Vector variable s
 defm WriteVarShuffleY : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable shuffles (YMM).
 defm WriteVarShuffleZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable shuffles (ZMM).
 defm WritePack  : X86SchedWritePair<ReadAfterVecXLd>; // Vector packs.
-defm WritePackX : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (XMM).
-defm WritePackY : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (YMM).
-defm WritePackZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (ZMM).
+defm WritePackX : X86SchedWritePredicatePair<ReadAfterVecYLd>; // Vector packs (XMM).
+defm WritePackY : X86SchedWritePredicatePair<ReadAfterVecYLd>; // Vector packs (YMM).
+defm WritePackZ : X86SchedWritePredicatePair<ReadAfterVecYLd>; // Vector packs (ZMM).
 defm WritePBLENDX : X86SchedWritePairFallback<WriteShuffleX, ReadAfterVecXLd>; // Vector blends (XMM).
 defm WritePBLENDY : X86SchedWritePairFallback<WriteShuffleY, ReadAfterVecYLd>; // Vector blends (YMM).
 defm WritePBLENDDX : X86SchedWritePairFallback<WritePBLENDX, ReadAfterVecXLd>; // Vector PBLENDD (XMM).
