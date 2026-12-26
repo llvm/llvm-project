@@ -727,15 +727,15 @@ def FmlaIntrOp :
   Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnySignlessInteger)>;
 
 def UmmlaIntrOp :
-  ArmSVE_IntrBinaryOverloadedOp<"ummla">,
+  ArmSVE_IntrBinaryOverloadedOp<"ummla", [Pure]>,
   Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1)>;
 
 def SmmlaIntrOp :
-  ArmSVE_IntrBinaryOverloadedOp<"smmla">,
+  ArmSVE_IntrBinaryOverloadedOp<"smmla", [Pure]>,
   Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1)>;
 
 def UsmmlaIntrOp :
-  ArmSVE_IntrBinaryOverloadedOp<"usmmla">,
+  ArmSVE_IntrBinaryOverloadedOp<"usmmla", [Pure]>,
   Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1)>;
 
 def SdotIntrOp :

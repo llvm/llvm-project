@@ -1,5 +1,33 @@
 // RUN: mlir-opt %s -affine-loop-invariant-code-motion -split-input-file | FileCheck %s
 
+func.func private @use(vector<[4]xi32>)
+
+// CHECK-LABEL: func.func @hoist_sve_mmla_intrinsics
+func.func @hoist_sve_mmla_intrinsics(
+    %acc: vector<[4]xi32>, %a: vector<[16]xi8>, %b: vector<[16]xi8>) {
+  affine.for %i = 0 to 8 {
+    %smmla = "arm_sve.intr.smmla"(%acc, %a, %b) :
+        (vector<[4]xi32>, vector<[16]xi8>, vector<[16]xi8>) -> vector<[4]xi32>
+    %ummla = "arm_sve.intr.ummla"(%acc, %a, %b) :
+        (vector<[4]xi32>, vector<[16]xi8>, vector<[16]xi8>) -> vector<[4]xi32>
+    %usmmla = "arm_sve.intr.usmmla"(%acc, %a, %b) :
+        (vector<[4]xi32>, vector<[16]xi8>, vector<[16]xi8>) -> vector<[4]xi32>
+    func.call @use(%smmla) : (vector<[4]xi32>) -> ()
+    func.call @use(%ummla) : (vector<[4]xi32>) -> ()
+    func.call @use(%usmmla) : (vector<[4]xi32>) -> ()
+  }
+  return
+}
+// CHECK: %[[SMMLA:.*]] = "arm_sve.intr.smmla"
+// CHECK: %[[UMMLA:.*]] = "arm_sve.intr.ummla"
+// CHECK: %[[USMMLA:.*]] = "arm_sve.intr.usmmla"
+// CHECK: affine.for
+// CHECK: func.call @use(%[[SMMLA]])
+// CHECK: func.call @use(%[[UMMLA]])
+// CHECK: func.call @use(%[[USMMLA]])
+
+// -----
+
 func.func @nested_loops_both_having_invariant_code() {
   %m = memref.alloc() : memref<10xf32>
   %cf7 = arith.constant 7.0 : f32
