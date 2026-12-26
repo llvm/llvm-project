@@ -82,6 +82,10 @@ private:
   /// Force register rx into domain.
   void force(int rx, unsigned domain);
 
+  /// Choose the execution domain for collapsing an unconstrained open
+  /// DomainValue.
+  unsigned getCollapseDomain(const DomainValue *DV) const;
+
   /// Collapse open DomainValue into given domain. If there are multiple
   /// registers using dv, they each get a unique collapsed DomainValue.
   void collapse(DomainValue *dv, unsigned domain);
@@ -140,7 +144,7 @@ void ExecutionDomainFixImpl::release(DomainValue *DV) {
 
     // There are no more DV references. Collapse any contained instructions.
     if (DV->AvailableDomains && !DV->isCollapsed())
-      collapse(DV, DV->getFirstDomain());
+      collapse(DV, getCollapseDomain(DV));
 
     DomainValue *Next = DV->Next;
     DV->clear();
@@ -199,7 +203,7 @@ void ExecutionDomainFixImpl::force(int rx, unsigned domain) {
     else {
       // This is an incompatible open DomainValue. Collapse it to whatever and
       // force the new value into domain. This costs a domain crossing.
-      collapse(dv, dv->getFirstDomain());
+      collapse(dv, getCollapseDomain(dv));
       assert(LiveRegs[rx] && "Not live after collapse?");
       LiveRegs[rx]->addDomain(domain);
     }
@@ -207,6 +211,18 @@ void ExecutionDomainFixImpl::force(int rx, unsigned domain) {
     // Set up basic collapsed DomainValue.
     setLiveReg(rx, alloc(domain));
   }
+}
+
+unsigned
+ExecutionDomainFixImpl::getCollapseDomain(const DomainValue *DV) const {
+  for (const MachineInstr *MI : DV->Instrs) {
+    if (unsigned Pref = TII->getPreferredExecutionDomain(*MI))
+      if (DV->hasDomain(Pref))
+        return Pref;
+  }
+  if (DV->PreferredDomain && DV->hasDomain(DV->PreferredDomain))
+    return DV->PreferredDomain;
+  return DV->getFirstDomain();
 }
 
 void ExecutionDomainFixImpl::collapse(DomainValue *dv, unsigned domain) {
@@ -234,6 +250,8 @@ bool ExecutionDomainFixImpl::merge(DomainValue *A, DomainValue *B) {
   if (!common)
     return false;
   A->AvailableDomains = common;
+  if (!A->PreferredDomain)
+    A->PreferredDomain = B->PreferredDomain;
   A->Instrs.append(B->Instrs.begin(), B->Instrs.end());
 
   // Clear the old DomainValue so we won't try to swizzle instructions twice.
@@ -362,7 +380,16 @@ void ExecutionDomainFixImpl::visitHardInstr(MachineInstr *mi, unsigned domain) {
     MachineOperand &mo = mi->getOperand(i);
     if (!mo.isReg())
       continue;
+    bool IsDomainOp = TII->isExecutionDomainOperand(*mi, i);
     for (int rx : regIndices(mo.getReg())) {
+      if (!IsDomainOp) {
+        // Non-domain operands (e.g. masks) must not constrain MI or gain
+        // false domain crossings, though an open producer can still align.
+        if (DomainValue *dv = LiveRegs[rx])
+          if (!dv->isCollapsed() && dv->hasDomain(domain))
+            collapse(dv, domain);
+        continue;
+      }
       force(rx, domain);
     }
   }
@@ -393,6 +420,14 @@ void ExecutionDomainFixImpl::visitSoftInstr(MachineInstr *mi, unsigned mask) {
       MachineOperand &mo = mi->getOperand(i);
       if (!mo.isReg())
         continue;
+      if (!TII->isExecutionDomainOperand(*mi, i)) {
+        if (unsigned Pref = TII->getPreferredExecutionDomain(*mi))
+          for (int rx : regIndices(mo.getReg()))
+            if (DomainValue *dv = LiveRegs[rx])
+              if (!dv->isCollapsed() && !dv->PreferredDomain)
+                dv->PreferredDomain = Pref;
+        continue;
+      }
       for (int rx : regIndices(mo.getReg())) {
         DomainValue *dv = LiveRegs[rx];
         if (dv == nullptr)
@@ -486,8 +521,9 @@ void ExecutionDomainFixImpl::visitSoftInstr(MachineInstr *mi, unsigned mask) {
 
   // Finally set all defs and non-collapsed uses to dv. We must iterate through
   // all the operators, including imp-def ones.
-  for (const MachineOperand &mo : mi->operands()) {
-    if (!mo.isReg())
+  for (unsigned i = 0, e = mi->getNumOperands(); i != e; ++i) {
+    const MachineOperand &mo = mi->getOperand(i);
+    if (!mo.isReg() || !TII->isExecutionDomainOperand(*mi, i))
       continue;
     for (int rx : regIndices(mo.getReg())) {
       if (!LiveRegs[rx] || (mo.isDef() && LiveRegs[rx] != dv)) {
