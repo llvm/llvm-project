@@ -1,5 +1,47 @@
 // RUN: mlir-opt --pass-pipeline='builtin.module(llvm.func(canonicalize{test-convergence}))' %s -split-input-file | FileCheck %s
 
+// CHECK-LABEL: @udiv_by_one(
+llvm.func @udiv_by_one(%arg0: i32) -> i32 {
+  // CHECK-NEXT: llvm.return %arg0 : i32
+  %one = llvm.mlir.constant(1 : i32) : i32
+  %res = llvm.udiv %arg0, %one : i32
+  llvm.return %res : i32
+}
+
+// -----
+
+// CHECK-LABEL: @sdiv_by_one(
+llvm.func @sdiv_by_one(%arg0: vector<4xi32>) -> vector<4xi32> {
+  // CHECK-NEXT: llvm.return %arg0 : vector<4xi32>
+  %one = llvm.mlir.constant(dense<1> : vector<4xi32>) : vector<4xi32>
+  %res = llvm.sdiv exact %arg0, %one : vector<4xi32>
+  llvm.return %res : vector<4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @urem_by_one(
+llvm.func @urem_by_one(%arg0: i32) -> i32 {
+  // CHECK-NEXT: %[[ZERO:.*]] = llvm.mlir.constant(0 : i32) : i32
+  // CHECK-NEXT: llvm.return %[[ZERO]] : i32
+  %one = llvm.mlir.constant(1 : i32) : i32
+  %res = llvm.urem %arg0, %one : i32
+  llvm.return %res : i32
+}
+
+// -----
+
+// CHECK-LABEL: @srem_by_one(
+llvm.func @srem_by_one(%arg0: vector<4xi32>) -> vector<4xi32> {
+  // CHECK-NEXT: %[[ZERO:.*]] = llvm.mlir.constant(dense<0> : vector<4xi32>) : vector<4xi32>
+  // CHECK-NEXT: llvm.return %[[ZERO]] : vector<4xi32>
+  %one = llvm.mlir.constant(dense<1> : vector<4xi32>) : vector<4xi32>
+  %res = llvm.srem %arg0, %one : vector<4xi32>
+  llvm.return %res : vector<4xi32>
+}
+
+// -----
+
 // CHECK-LABEL: @fold_icmp_eq
 llvm.func @fold_icmp_eq(%arg0 : i32) -> i1 {
   // CHECK: %[[C0:.*]] = llvm.mlir.constant(true) : i1
