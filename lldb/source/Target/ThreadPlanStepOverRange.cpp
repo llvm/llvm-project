@@ -403,9 +403,9 @@ bool ThreadPlanStepOverRange::DoWillResume(lldb::StateType resume_state,
     m_first_resume = false;
     if (resume_state == eStateStepping && current_plan) {
       Thread &thread = GetThread();
-      // See if we are about to step over an inlined call in the middle of the
-      // inlined stack, if so figure out its extents and reset our range to
-      // step over that.
+      // If lldb hides the frame of an inlined call that begins at the pc, add
+      // the call's range to this plan's ranges, so that the plan steps over the
+      // call.
       bool in_inlined_stack = thread.DecrementCurrentInlinedDepth();
       if (in_inlined_stack) {
         Log *log = GetLog(LLDBLog::Step);
@@ -421,8 +421,7 @@ bool ThreadPlanStepOverRange::DoWillResume(lldb::StateType resume_state,
           AddressRange my_range;
           if (frame_block->GetRangeContainingLoadAddress(
                   curr_pc, m_process.GetTarget(), my_range)) {
-            m_address_ranges.clear();
-            m_address_ranges.push_back(my_range);
+            AddRange(my_range);
             if (log) {
               StreamString s;
               const InlineFunctionInfo *inline_info =

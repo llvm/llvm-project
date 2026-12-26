@@ -90,7 +90,7 @@ caller_trivial_2 ()
 // functions, so we can exercise "virtual inline stepping".
 void caller_trivial_inline_1() {
   caller_trivial_inline_2(); // In caller_trivial_inline_1.
-  inline_value += 1;
+  inline_value += 1;         // After caller_trivial_inline_2
 }
 
 void caller_trivial_inline_2() {
