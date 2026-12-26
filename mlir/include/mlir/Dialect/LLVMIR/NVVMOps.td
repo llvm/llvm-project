@@ -4308,6 +4308,7 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
                   DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode,
                   DefaultValuedAttr<BoolAttr, "false">:$isCTAOnly,
                   OptionalAttr<CTAGroupKindAttr>:$group,
+                  DefaultValuedAttr<ValidatePatternAttr, "ValidatePattern::NONE">:$validatePattern,
                   PtxPredicate:$predicate)> {
   let description = [{
     Initiates an asynchronous copy operation on the tensor data from global 
@@ -4327,7 +4328,22 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
     shared::cta only. Hence, `multicastMask` and `CTAGroup` are not applicable
     when `isCTAOnly` is true.
 
+    The `validatePattern` attribute selects data-validity reporting for the
+    copy via `ValidatePatternAttr` (`none` disables reporting; see
+    `#nvvm.validate_pattern` for supported patterns and report-on semantics).
+    Values other than `none` require `sm_107f` or higher in the same family,
+    and an mbarrier initialized with `.layout::v1` (otherwise behavior is
+    undefined). Non-`none` values are not supported when `predicate` is
+    present.
+
+    A value other than `none` requires an mbarrier initialized with the
+    `.layout::v1` layout. It also requires an `sm_107f`-family target. A matching
+    value signals the mbarrier, but the copy still writes all data to shared
+    memory. Each `per_16bytes` pattern samples one element in each aligned
+    16-byte source chunk. It does not inspect every element in that chunk.
+
     [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-cp-async-bulk-tensor)
+    and [Report Mechanisms for Asynchronous Copy Operations](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#report-mechanisms-for-asynchronous-copy-operations).
   }];
 
   let assemblyFormat = [{ 
@@ -4338,7 +4354,9 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
     oilist(
       `im2col` `[` $im2colOffsets `]`
       | `multicast_mask` `=` $multicastMask
-      | `l2_cache_hint` `=` $l2CacheHint | `predicate` `=` $predicate
+      | `l2_cache_hint` `=` $l2CacheHint
+      | `validate_pattern` `=` enum($validatePattern)
+      | `predicate` `=` $predicate
       | `mode` `=` enum($mode) | `cta_only` `=` $isCTAOnly
       | `group` `=` custom<CTAGroup>($group)
     )
@@ -4845,8 +4863,13 @@ def NVVM_CpAsyncBulkGlobalToSharedClusterOp :
 
     The `l2CacheHint` operand is optional, and it is used to specify cache
     eviction policy that may be used during the memory access.
-    
+
+    The `validatePattern` attribute enables data-validity reporting
+    for the copied data. It works like the `validatePattern` attribute of the
+    `nvvm.cp.async.bulk.tensor.shared.cluster.global` Op above.
+
     [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-cp-async-bulk)
+    and [Report Mechanisms for Asynchronous Copy Operations](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#report-mechanisms-for-asynchronous-copy-operations).
   }];
 
   let arguments = (ins
@@ -4855,12 +4878,14 @@ def NVVM_CpAsyncBulkGlobalToSharedClusterOp :
     LLVM_PointerShared:$mbar,
     I32:$size,
     Optional<AnyTypeOf<[I16, I32]>>:$multicastMask,
-    Optional<I64>:$l2CacheHint);
+    Optional<I64>:$l2CacheHint,
+    DefaultValuedAttr<ValidatePatternAttr, "ValidatePattern::NONE">:$validatePattern);
 
   let assemblyFormat = [{
     $dstMem `,` $srcMem `,` $mbar `,` $size
     (`multicast_mask` `=` $multicastMask^ )?
     (`l2_cache_hint` `=` $l2CacheHint^ )?
+    (`validate_pattern` `=` enum($validatePattern)^ )?
     attr-dict `:` type($dstMem) `,` type($srcMem) (`,` type($multicastMask)^)?
   }];
 
