@@ -109,6 +109,11 @@ public:
                               Expr *ThisArg) override;
   void ResolvedOperatorGlobDelete(const CXXDestructorDecl *DD,
                                   const FunctionDecl *GlobDelete) override;
+  void ResolvedOperatorArrayDelete(const CXXDestructorDecl *DD,
+                                   const FunctionDecl *ArrayDelete) override;
+  void
+  ResolvedOperatorGlobArrayDelete(const CXXDestructorDecl *DD,
+                                  const FunctionDecl *GlobArrayDelete) override;
   void CompletedImplicitDefinition(const FunctionDecl *D) override;
   void InstantiationRequested(const ValueDecl *D) override;
   void VariableDefinitionInstantiated(const VarDecl *D) override;
@@ -119,6 +124,7 @@ public:
                                     const ObjCInterfaceDecl *IFD) override;
   void DeclarationMarkedUsed(const Decl *D) override;
   void DeclarationMarkedOpenMPThreadPrivate(const Decl *D) override;
+  void DeclarationMarkedOpenMPGroupPrivate(const Decl *D) override;
   void DeclarationMarkedOpenMPAllocate(const Decl *D, const Attr *A) override;
   void DeclarationMarkedOpenMPIndirectCall(const Decl *D) override;
   void DeclarationMarkedOpenMPDeclareTarget(const Decl *D,
@@ -191,6 +197,16 @@ void MultiplexASTMutationListener::ResolvedOperatorGlobDelete(
   for (auto *L : Listeners)
     L->ResolvedOperatorGlobDelete(DD, GlobDelete);
 }
+void MultiplexASTMutationListener::ResolvedOperatorArrayDelete(
+    const CXXDestructorDecl *DD, const FunctionDecl *ArrayDelete) {
+  for (auto *L : Listeners)
+    L->ResolvedOperatorArrayDelete(DD, ArrayDelete);
+}
+void MultiplexASTMutationListener::ResolvedOperatorGlobArrayDelete(
+    const CXXDestructorDecl *DD, const FunctionDecl *GlobArrayDelete) {
+  for (auto *L : Listeners)
+    L->ResolvedOperatorGlobArrayDelete(DD, GlobArrayDelete);
+}
 void MultiplexASTMutationListener::CompletedImplicitDefinition(
                                                         const FunctionDecl *D) {
   for (size_t i = 0, e = Listeners.size(); i != e; ++i)
@@ -234,6 +250,11 @@ void MultiplexASTMutationListener::DeclarationMarkedOpenMPThreadPrivate(
     const Decl *D) {
   for (size_t i = 0, e = Listeners.size(); i != e; ++i)
     Listeners[i]->DeclarationMarkedOpenMPThreadPrivate(D);
+}
+void MultiplexASTMutationListener::DeclarationMarkedOpenMPGroupPrivate(
+    const Decl *D) {
+  for (auto *L : Listeners)
+    L->DeclarationMarkedOpenMPGroupPrivate(D);
 }
 void MultiplexASTMutationListener::DeclarationMarkedOpenMPAllocate(
     const Decl *D, const Attr *A) {
