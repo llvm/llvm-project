@@ -3518,6 +3518,14 @@ The AMDGPU backend supports the following LLVM IR attributes.
 * - "amdgpu-no-completion-action"
   - Similar to amdgpu-no-implicitarg-ptr, except specific to the implicit kernel argument that holds the completion action pointer.
     If this attribute is absent, then the amdgpu-no-implicitarg-ptr is also removed.
+* - "amdgpu-no-early-exit-hint"
+  - Indicates the function does not use a `s_sendmsg` with EARLY_EXIT_HINT (0xa).
+    This is only relevant on target with the `early-dispatch-release` feature.
+    If the EARLY_EXIT_HINT message is sent, it will be a nop.
+* - "amdgpu-no-dispatch-ahead"
+  - Indicates the function does not use a `s_wait_event` with EARLY_DISPATCH_RELEASED (0x4).
+    This is only relevant on targets with the `early-dispatch-release` feature.
+    If such a wait is issued from a kernel called with this attribute, the wait will nop.
 * - "amdgpu-no-lds-dma"
   - Indicates the function does not execute any {ref}`LDS DMA operations <amdgpu-dma-operations>`.
 * - "amdgpu-tg-split"

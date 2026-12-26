@@ -173,3 +173,6 @@ s_wait_event { export_ready: 1 }
 
 s_wait_event { dont_wait_export_ready: 2 }
 // GFX11: :[[@LINE-1]]:40: error: invalid bit value: only 1-bit values are legal
+
+s_wait_event { early_dispatch_released: 1 }
+// GFX11: :[[@LINE-1]]:14: error: unsupported event type for target

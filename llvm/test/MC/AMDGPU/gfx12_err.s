@@ -21,6 +21,7 @@ v_cvt_f16_u16_e64_dpp v5, s1 row_shl:1 row_mask:0xf bank_mask:0xf
 
 ; disallow space between colons
 
+
 v_dual_mul_f32 v0, v0, v2 : : v_dual_mul_f32 v1, v1, v3
 // GFX12-ERR: :[[@LINE-1]]:27: error: unknown token in expression
 
@@ -686,6 +687,9 @@ s_wait_event { dont_wait_export_ready: 1 }
 
 s_wait_event { dont_wait_export_ready: 0 }
 // GFX12-ERR: :[[@LINE-1]]:16: error: unknown field
+
+s_wait_event { early_dispatch_released: 1 }
+// GFX12-ERR: :[[@LINE-1]]:14: error: unsupported event type for target
 
 s_barrier_signal_isfirst -3
 // GFX12-ERR: :[[@LINE-1]]:26: error: s_barrier_signal_isfirst does not support user_cluster_barrier_id (-3)

@@ -2446,6 +2446,27 @@ bool msgDoesNotUseM0(int64_t MsgId, const MCSubtargetInfo &STI) {
 } // namespace SendMsg
 
 //===----------------------------------------------------------------------===//
+// WaitEvent
+//===----------------------------------------------------------------------===//
+
+namespace WaitEvent {
+
+bool isValidWaitEventId(int64_t EventId, const MCSubtargetInfo &STI) {
+  // TODO: Be less permissive with export_ready
+  switch (EventId) {
+  case EARLY_DISPATCH_RELEASED:
+  case EXPORT_READY | EARLY_DISPATCH_RELEASED:
+    return STI.hasFeature(AMDGPU::FeatureEarlyDispatchRelease);
+  default:
+    return true;
+  }
+
+  llvm_unreachable("covered wait event switch");
+}
+
+} // namespace WaitEvent
+
+//===----------------------------------------------------------------------===//
 //
 //===----------------------------------------------------------------------===//
 
