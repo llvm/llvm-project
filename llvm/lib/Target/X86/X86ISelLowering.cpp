@@ -13054,21 +13054,25 @@ static SDValue lowerShuffleAsSpecificExtension(const SDLoc &DL, MVT VT,
     assert(VT.is128BitVector() && "Unexpected vector width!");
 
     int LoIdx = Offset * EltBits;
-    SDValue Lo = DAG.getBitcast(
-        MVT::v2i64, DAG.getNode(X86ISD::EXTRQI, DL, VT, InputV,
-                                DAG.getTargetConstant(EltBits, DL, MVT::i8),
-                                DAG.getTargetConstant(LoIdx, DL, MVT::i8)));
-
-    if (isUndefUpperHalf(Mask) || !SafeOffset(Offset + 1))
-      return DAG.getBitcast(VT, Lo);
+    if (LoIdx < 64 && (isUndefUpperHalf(Mask) || !SafeOffset(Offset + 1))) {
+      return DAG.getNode(X86ISD::EXTRQI, DL, VT, InputV,
+                         DAG.getTargetConstant(EltBits, DL, MVT::i8),
+                         DAG.getTargetConstant(LoIdx, DL, MVT::i8));
+    }
 
     int HiIdx = (Offset + 1) * EltBits;
-    SDValue Hi = DAG.getBitcast(
-        MVT::v2i64, DAG.getNode(X86ISD::EXTRQI, DL, VT, InputV,
-                                DAG.getTargetConstant(EltBits, DL, MVT::i8),
-                                DAG.getTargetConstant(HiIdx, DL, MVT::i8)));
-    return DAG.getBitcast(VT,
-                          DAG.getNode(X86ISD::UNPCKL, DL, MVT::v2i64, Lo, Hi));
+    if (HiIdx < 64) {
+      SDValue Lo = DAG.getBitcast(
+          MVT::v2i64, DAG.getNode(X86ISD::EXTRQI, DL, VT, InputV,
+                                  DAG.getTargetConstant(EltBits, DL, MVT::i8),
+                                  DAG.getTargetConstant(LoIdx, DL, MVT::i8)));
+      SDValue Hi = DAG.getBitcast(
+          MVT::v2i64, DAG.getNode(X86ISD::EXTRQI, DL, VT, InputV,
+                                  DAG.getTargetConstant(EltBits, DL, MVT::i8),
+                                  DAG.getTargetConstant(HiIdx, DL, MVT::i8)));
+      return DAG.getBitcast(
+          VT, DAG.getNode(X86ISD::UNPCKL, DL, MVT::v2i64, Lo, Hi));
+    }
   }
 
   // If this would require more than 2 unpack instructions to expand, use
@@ -63448,7 +63452,9 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
   // an extracted subvector.
   if (IsSplat &&
       (VT.is256BitVector() || (VT.is512BitVector() && Subtarget.hasAVX512()))) {
-    if (ISD::isNormalLoad(Op0.getNode()) ||
+    if ((ISD::isNormalLoad(Op0.getNode()) &&
+         (Op0.getValueType().is128BitVector() ||
+          Op0.getValueType().is256BitVector())) ||
         Op0.getOpcode() == X86ISD::VBROADCAST_LOAD ||
         Op0.getOpcode() == X86ISD::SUBV_BROADCAST_LOAD) {
       auto *Mem = cast<MemSDNode>(Op0);

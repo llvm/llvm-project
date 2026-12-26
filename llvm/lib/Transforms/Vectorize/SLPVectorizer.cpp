@@ -28,6 +28,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/PriorityQueue.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
@@ -25091,6 +25092,8 @@ public:
       // itself.
       if (!EI->hasOneUse() ||
           R.Shared.ExternalUsesAsOriginalScalar.contains(EI) ||
+          R.Shared.ExternalUsesAsOriginalScalar.contains(EI->user_back()) ||
+          R.Shared.ExternalUseReplacements.contains(EI) ||
           (E->UserTreeIndex && E->UserTreeIndex.EdgeIdx == UINT_MAX &&
            !R.isVectorized(EI) &&
            count_if(E->Scalars, [&](Value *V) { return V == EI; }) !=
@@ -28836,6 +28839,17 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   else
     Builder.SetInsertPoint(F->getEntryBlock().begin());
 
+  // Externally used values, which are not operands of the reduction ops (e.g.
+  // gathered narrowed reduction leaves), may lose all users once the tree
+  // scalars are erased; keep them alive for the reduction epilogue. Too many
+  // users - keep conservatively.
+  if (Candidate.isReductionTree())
+    for (Instruction *I : make_isa_range<Instruction>(ExternallyUsedValues))
+      if (I->hasNUsesOrMore(UsesLimit) || none_of(I->users(), [&](User *U) {
+            return Candidate.UserIgnoreSet.contains(U);
+          }))
+        Shared.ExternalUseReplacements.insert(I);
+
   // Vectorize gather operands of the nodes with the external uses only.
   SmallVector<std::pair<TreeEntry *, Instruction *>> GatherEntries;
   // Multiple gather TEs may share the same UserTE - cache the per-UserTE
@@ -29114,7 +29128,8 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
                 DenseMap<BasicBlock *, Value *>>
       StructFieldExtracts;
   SmallDenseSet<Value *, 4> UsedInserts;
-  DenseMap<std::pair<Value *, Type *>, Value *> VectorCasts;
+  SmallDenseMap<std::pair<Value *, PointerIntPair<Type *, 1, bool>>, Value *>
+      VectorCasts;
   SmallDenseSet<Value *, 4> ScalarsWithNullptrUser;
   SmallDenseSet<ExtractElementInst *, 4> IgnoredExtracts;
   // The copyable lanes are equal to their scalars. The vector is reused only
@@ -29405,7 +29420,9 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           if (BWIt != Candidate.MinBWs.end() &&
               Vec->getType() != VU->getType()) {
             auto *ScalarTy = FTy->getElementType();
-            auto Key = std::make_pair(Vec, ScalarTy);
+            bool IsSigned = BWIt->second.second;
+            auto Key = std::make_pair(
+                Vec, PointerIntPair<Type *, 1, bool>(ScalarTy, IsSigned));
             auto VecIt = VectorCasts.find(Key);
             if (VecIt == VectorCasts.end() ||
                 !DT->dominates(VecIt->second, VU)) {
@@ -29430,7 +29447,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
                   getWidenedType(
                       ScalarTy,
                       cast<FixedVectorType>(Vec->getType())->getNumElements()),
-                  BWIt->second.second);
+                  IsSigned);
               VectorCasts.insert_or_assign(Key, Vec);
             } else {
               Vec = VecIt->second;
@@ -29819,16 +29836,6 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
         SI->setCondition(Constant::getNullValue(SI->getCondition()->getType()));
     }
   }
-  // Externally used values, which are not operands of the reduction ops (e.g.
-  // gathered narrowed reduction leaves), may lose all users once the tree
-  // scalars are erased; keep them alive for the reduction epilogue. Too many
-  // users - keep conservatively.
-  if (Candidate.isReductionTree())
-    for (Instruction *I : make_isa_range<Instruction>(ExternallyUsedValues))
-      if (I->hasNUsesOrMore(UsesLimit) || none_of(I->users(), [&](User *U) {
-            return Candidate.UserIgnoreSet.contains(U);
-          }))
-        Shared.ExternalUseReplacements.insert(I);
   // Retain to-be-deleted instructions for some debug-info bookkeeping and alias
   // cache correctness.
   // NOTE: removeInstructionAndOperands only marks the instruction for deletion
@@ -35949,9 +35956,11 @@ public:
     DenseMap<Value *, WeakTrackingVH> TrackedVals(ReducedVals.size() *
                                                   ReducedVals.front().size());
 
-    bool AnyBoolLogicOp = any_of(ReductionOps.back(), [](Value *V) {
-      return isBoolLogicOp(cast<Instruction>(V));
-    });
+    // Ordered reductions keep the original reduction ops intact.
+    bool AnyBoolLogicOp = RK == ReductionOrdering::Unordered &&
+                          any_of(ReductionOps.back(), [](Value *V) {
+                            return isBoolLogicOp(cast<Instruction>(V));
+                          });
     // A logical and/or op masks the poison of its second operand by the first
     // one, so the poison of a reduced value is masked by all the values
     // preceding it in the reduction. Only the non-poisonous parts (e.g. the
@@ -35966,6 +35975,9 @@ public:
     SmallDenseMap<Value *, unsigned> RdxValPos;
     if (AnyBoolLogicOp) {
       SmallPtrSet<Value *, 16> RdxOps(llvm::from_range, ReductionOps.front());
+#ifndef NDEBUG
+      SmallPtrSet<Value *, 16> Visited;
+#endif
       SmallVector<Value *> Worklist(1, ReductionRoot);
       while (!Worklist.empty()) {
         Value *V = Worklist.pop_back_val();
@@ -35973,6 +35985,8 @@ public:
           RdxValPos.try_emplace(V, RdxValPos.size());
           continue;
         }
+        assert(Visited.insert(V).second &&
+               "Expected a tree of unordered reduction ops.");
         auto *I = cast<Instruction>(V);
         Worklist.push_back(getRdxOperand(I, 1));
         Worklist.push_back(getRdxOperand(I, 0));
