@@ -50008,18 +50008,19 @@ static bool isShiftAmountRangeCheck(SDValue Cond, ISD::CondCode CC,
   if (sd_match(Cond, m_SpecificSetCC(CC, m_Specific(Amt), m_SpecificInt(BW))))
     return true;
 
-  if (Amt.getOpcode() != ISD::SRL)
+  SDValue Y, ShAmt;
+  if (!sd_match(Amt, m_Srl(m_Value(Y), m_Value(ShAmt))))
     return false;
 
-  // Don't allow undef elements in C: those elements of amt are undef, but the
-  // select still returns zero for them if y is out of range.
+  // Don't use m_ConstInt as it allows undef elements: those elements of amt are
+  // undef, but the select still returns zero for them if y is out of range.
   // BW << C must not overflow.
-  ConstantSDNode *C = isConstOrConstSplat(Amt.getOperand(1));
+  ConstantSDNode *C = isConstOrConstSplat(ShAmt);
   if (!C || C->getAPIntValue().uge(BW - Log2_32(BW)))
     return false;
   APInt Limit = APInt(BW, BW).shl(C->getZExtValue());
-  return sd_match(Cond, m_SpecificSetCC(CC, m_Specific(Amt.getOperand(0)),
-                                        m_SpecificInt(Limit)));
+  return sd_match(Cond,
+                  m_SpecificSetCC(CC, m_Specific(Y), m_SpecificInt(Limit)));
 }
 
 /// Unlike the generic SHL/SRL nodes, AVX2 VSHLV/VSRLV return zero for elements
