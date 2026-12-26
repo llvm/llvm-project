@@ -3021,22 +3021,25 @@ X86_64ABIInfo::classifyArgumentType(QualType Ty, unsigned freeIntRegs,
       // Treat an enum type as its underlying type.
       if (const auto *ED = Ty->getAsEnumDecl())
         Ty = ED->getIntegerType();
-      if (Ty->isIntegralOrEnumerationType() &&
-          isPromotableIntegerTypeForABI(Ty)) {
-        switch (getEffectiveSmallIntABICompat(getCodeGenOpts(),
-                                              getTarget().getTriple())) {
-        case CodeGenOptions::SmallIntABICompatKind::Platform:
-          if (Ty->isBooleanType()) {
-            // Bool should be extended to 8-bits. We can't express this right
-            // now, so use conservative extension.
-            return ABIArgInfo::getConservativeExtend(Ty, CGT.ConvertType(Ty));
+      if (Ty->isIntegralOrEnumerationType()) {
+        llvm::Type *IRTy = CGT.ConvertType(Ty);
+        if (isPromotableIntegerTypeForABI(Ty)) {
+          switch (getEffectiveSmallIntABICompat(getCodeGenOpts(),
+                                                getTarget().getTriple())) {
+          case CodeGenOptions::SmallIntABICompatKind::Platform:
+            if (Ty->isBooleanType()) {
+              // Bool should be extended to 8-bits. We can't express this right
+              // now, so use conservative extension.
+              return ABIArgInfo::getConservativeExtend(Ty, IRTy);
+            }
+            break;
+          case CodeGenOptions::SmallIntABICompatKind::Clang23:
+            return ABIArgInfo::getExtend(Ty, IRTy);
+          case CodeGenOptions::SmallIntABICompatKind::Both:
+            return ABIArgInfo::getConservativeExtend(Ty, IRTy);
           }
-          break;
-        case CodeGenOptions::SmallIntABICompatKind::Clang23:
-          return ABIArgInfo::getExtend(Ty, CGT.ConvertType(Ty));
-        case CodeGenOptions::SmallIntABICompatKind::Both:
-          return ABIArgInfo::getConservativeExtend(Ty, CGT.ConvertType(Ty));
         }
+        return ABIArgInfo::getDirect(IRTy);
       }
     }
 
