@@ -1,0 +1,16 @@
+// RUN: %clang_cc1 -triple spirv64-unknown-unknown -cl-std=clc++2021 \
+// RUN:   -cl-ext=+cl_khr_cooperative_matrix -finclude-default-header \
+// RUN:   -fdeclare-opencl-builtins -fsyntax-only -verify %s
+
+#pragma OPENCL EXTENSION cl_khr_cooperative_matrix : enable
+
+#define MAT(T) T __attribute__((coop_mat(memory_scope_sub_group, 16, 16, CLK_COOPERATIVE_MATRIX_A)))
+typedef MAT(float) MatF_t;
+typedef MAT(int)   MatI_t;
+
+void test_cast(MatI_t i) {
+  MatF_t f;
+  f = coop_mat_init(f, i);
+  f = (MatF_t)i;              // expected-error-re {{C-style cast from 'MatI_t' {{.*}} to 'MatF_t' {{.*}} is not allowed}}
+  f = static_cast<MatF_t>(i); // expected-error-re {{static_cast from 'MatI_t' {{.*}} to 'MatF_t' {{.*}} is not allowed}}
+}
