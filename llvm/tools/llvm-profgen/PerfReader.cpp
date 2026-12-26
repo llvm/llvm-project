@@ -1544,9 +1544,8 @@ void PerfScriptReader::checkLBREntry(uint64_t Source, StringRef SourceBuildID,
   // only code addresses are known to be the binary's. .plt is not disassembled,
   // so its addresses can't be checked.
   auto InBinary = [&](uint64_t Address, StringRef BuildID, bool IsCode) {
-    return BuildID == BinaryBuildID &&
-           (IsCode ||
-            (!BinaryBuildID.empty() && !Binary->addressInPLT(Address)));
+    return BuildID == BinaryBuildID && (!BinaryBuildID.empty() || IsCode) &&
+           !Binary->addressInPLT(Address);
   };
   bool SourceInBinary = InBinary(Source, SourceBuildID, SourceIsCode);
   bool TargetInBinary = InBinary(Target, TargetBuildID, TargetIsCode);
