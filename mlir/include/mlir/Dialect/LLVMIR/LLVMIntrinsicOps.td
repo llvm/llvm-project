@@ -952,16 +952,16 @@ def LLVM_CoroBeginOp
 }
 
 def LLVM_CoroAllocOp
-    : LLVM_IntrOp<"coro.alloc", [], [], [], 1> {
+    : LLVM_IntrOp<"coro.alloc", [], [], [Pure], 1> {
   let arguments = (ins Token:$id);
   let assemblyFormat = "$id attr-dict `:` functional-type(operands, results)";
 }
 
-def LLVM_CoroSizeOp : LLVM_IntrOp<"coro.size", [0], [], [], 1> {
+def LLVM_CoroSizeOp : LLVM_IntrOp<"coro.size", [0], [], [Pure], 1> {
   let assemblyFormat = "attr-dict `:` type($res)";
 }
 
-def LLVM_CoroAlignOp : LLVM_IntrOp<"coro.align", [0], [], [], 1> {
+def LLVM_CoroAlignOp : LLVM_IntrOp<"coro.align", [0], [], [Pure], 1> {
   let assemblyFormat = "attr-dict `:` type($res)";
 }
 
@@ -998,7 +998,7 @@ def LLVM_CoroResumeOp : LLVM_IntrOp<"coro.resume", [], [], [], 0> {
   let assemblyFormat = "$handle attr-dict `:` qualified(type($handle))";
 }
 
-def LLVM_CoroPromiseOp : LLVM_IntrOp<"coro.promise", [], [], [], 1> {
+def LLVM_CoroPromiseOp : LLVM_IntrOp<"coro.promise", [], [], [Pure], 1> {
   let arguments = (ins LLVM_AnyPointer:$handle,
                        I32:$align,
                        I1:$from);
@@ -1006,12 +1006,12 @@ def LLVM_CoroPromiseOp : LLVM_IntrOp<"coro.promise", [], [], [], 1> {
   let assemblyFormat = "$handle `,` $align `,` $from attr-dict `:` functional-type(operands, results)";
 }
 
-def LLVM_CoroFrameOp : LLVM_IntrOp<"coro.frame", [], [], [], 1> {
+def LLVM_CoroFrameOp : LLVM_IntrOp<"coro.frame", [], [], [Pure], 1> {
   let results = (outs LLVM_AnyPointer:$res);
   let assemblyFormat = "attr-dict `:` type($res)";
 }
 
-def LLVM_CoroNoopOp : LLVM_IntrOp<"coro.noop", [], [], [], 1> {
+def LLVM_CoroNoopOp : LLVM_IntrOp<"coro.noop", [], [], [Pure], 1> {
   let results = (outs LLVM_AnyPointer:$res);
   let assemblyFormat = "attr-dict `:` type($res)";
 }
@@ -1753,7 +1753,7 @@ def LLVM_UBSanTrap : LLVM_ZeroResultIntrOp<"ubsantrap",
 //
 
 /// Create a call to vscale intrinsic.
-def LLVM_vscale : LLVM_IntrOp<"vscale", [0], [], [], 1> {
+def LLVM_vscale : LLVM_IntrOp<"vscale", [0], [], [Pure], 1> {
   let partition = LLVM_GeneralIntrinsicPartition;
 }
 
