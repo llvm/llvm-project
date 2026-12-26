@@ -1,0 +1,12 @@
+_Z18coro_resume_inlinei.resume:10000:500
+ 0: 1000
+ 0: _Z11init_resumei:5000
+  1: 500
+ 1: _Z11warm_helperi:5000
+  1: 10
+ 2: 500
+ 2: _Z10hot_helperi:1000
+  1: 1000
+  2: 0
+ 3: 500
+ 5: 0
