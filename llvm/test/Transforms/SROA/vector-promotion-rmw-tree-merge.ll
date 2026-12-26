@@ -297,17 +297,17 @@ define <4 x float> @rmw_init_wider_eltty(<2 x double> %init, <2 x float> %a, <2 
 ; CHECK-LABEL: define <4 x float> @rmw_init_wider_eltty(
 ; CHECK-SAME: <2 x double> [[INIT:%.*]], <2 x float> [[A:%.*]], <2 x float> [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[INIT_CAST:%.*]] = bitcast <2 x double> [[INIT]] to <2 x i64>
-; CHECK-NEXT:    [[INIT_EXTRACT:%.*]] = shufflevector <2 x i64> [[INIT_CAST]], <2 x i64> poison, <1 x i32> zeroinitializer
-; CHECK-NEXT:    [[INIT_EXTRACT1:%.*]] = shufflevector <2 x i64> [[INIT_CAST]], <2 x i64> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <1 x i64> [[INIT_EXTRACT]] to <2 x float>
+; CHECK-NEXT:    [[INIT_CAST:%.*]] = bitcast <2 x double> [[INIT]] to <4 x i32>
+; CHECK-NEXT:    [[INIT_EXTRACT:%.*]] = shufflevector <4 x i32> [[INIT_CAST]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[INIT_EXTRACT1:%.*]] = shufflevector <4 x i32> [[INIT_CAST]], <4 x i32> poison, <2 x i32> <i32 2, i32 3>
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i32> [[INIT_EXTRACT]] to <2 x float>
 ; CHECK-NEXT:    [[R0:%.*]] = fadd <2 x float> [[TMP0]], [[A]]
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <1 x i64> [[INIT_EXTRACT1]] to <2 x float>
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x i32> [[INIT_EXTRACT1]] to <2 x float>
 ; CHECK-NEXT:    [[R1:%.*]] = fadd <2 x float> [[TMP1]], [[B]]
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x float> [[R0]] to <1 x i64>
-; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <2 x float> [[R1]] to <1 x i64>
-; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <1 x i64> [[TMP2]], <1 x i64> [[TMP3]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[TMP5:%.*]] = bitcast <2 x i64> [[TMP4]] to <4 x float>
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x float> [[R0]] to <2 x i32>
+; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <2 x float> [[R1]] to <2 x i32>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i32> [[TMP2]], <2 x i32> [[TMP3]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP5:%.*]] = bitcast <4 x i32> [[TMP4]] to <4 x float>
 ; CHECK-NEXT:    ret <4 x float> [[TMP5]]
 ;
 entry:

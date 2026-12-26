@@ -1454,22 +1454,18 @@ define noundef zeroext i1 @CandidateTysRealloc() personality ptr null {
 ; CHECK:       bb.1:
 ; CHECK-NEXT:    br label [[BB_1]]
 ; CHECK:       bb.2:
-; CHECK-NEXT:    [[ALLOCA_SROA_0_0_LOAD1:%.*]] = load <2 x i64>, ptr poison, align 16
-; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i64> [[ALLOCA_SROA_0_0_LOAD1]] to <4 x i32>
-; CHECK-NEXT:    [[ALLOCA_SROA_0_0_LOAD2:%.*]] = load <2 x i64>, ptr poison, align 16
-; CHECK-NEXT:    store <2 x i64> zeroinitializer, ptr poison, align 16
-; CHECK-NEXT:    [[ALLOCA_SROA_0_0_LOAD3:%.*]] = load <2 x i64>, ptr poison, align 16
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x i64> [[ALLOCA_SROA_0_0_LOAD3]] to <4 x i32>
+; CHECK-NEXT:    [[ALLOCA_0_LOAD:%.*]] = load <4 x i32>, ptr poison, align 16
+; CHECK-NEXT:    store <4 x i32> zeroinitializer, ptr poison, align 16
+; CHECK-NEXT:    [[ALLOCA_0_LOAD1:%.*]] = load <4 x i32>, ptr poison, align 16
 ; CHECK-NEXT:    br label [[BB_3:%.*]]
 ; CHECK:       bb.3:
 ; CHECK-NEXT:    br label [[BB_3]]
 ; CHECK:       bb.4:
-; CHECK-NEXT:    [[ALLOCA_SROA_0_0_LOAD6:%.*]] = load <2 x i64>, ptr poison, align 16
-; CHECK-NEXT:    [[ALLOCA_SROA_0_0_VEC_EXTRACT:%.*]] = extractelement <2 x i64> [[ALLOCA_SROA_0_0_LOAD6]], i64 0
-; CHECK-NEXT:    [[ALLOCA_SROA_0_0_LOAD4:%.*]] = load <2 x i64>, ptr poison, align 16
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x i64> [[ALLOCA_SROA_0_0_LOAD4]] to <4 x i32>
-; CHECK-NEXT:    [[ALLOCA_SROA_0_0_LOAD5:%.*]] = load <2 x i64>, ptr poison, align 16
-; CHECK-NEXT:    store <2 x i64> zeroinitializer, ptr poison, align 16
+; CHECK-NEXT:    [[ALLOCA_0_LOAD3:%.*]] = load <4 x i32>, ptr poison, align 16
+; CHECK-NEXT:    [[ALLOCA_0_VEC_EXTRACT:%.*]] = shufflevector <4 x i32> [[ALLOCA_0_LOAD3]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i32> [[ALLOCA_0_VEC_EXTRACT]] to i64
+; CHECK-NEXT:    [[ALLOCA_0_LOAD2:%.*]] = load <4 x i32>, ptr poison, align 16
+; CHECK-NEXT:    store <4 x i32> zeroinitializer, ptr poison, align 16
 ; CHECK-NEXT:    br label [[BB_5:%.*]]
 ; CHECK:       bb.5:
 ; CHECK-NEXT:    br label [[BB_5]]
@@ -1477,31 +1473,26 @@ define noundef zeroext i1 @CandidateTysRealloc() personality ptr null {
 ; DEBUG-LABEL: @CandidateTysRealloc(
 ; DEBUG-NEXT:  entry:
 ; DEBUG-NEXT:      #dbg_value(ptr poison, [[META565:![0-9]+]], !DIExpression(), [[META570:![0-9]+]])
-; DEBUG-NEXT:      #dbg_value(ptr undef, [[META565]], !DIExpression(), [[META570]])
 ; DEBUG-NEXT:    br label [[BB_1:%.*]], !dbg [[DBG571:![0-9]+]]
 ; DEBUG:       bb.1:
 ; DEBUG-NEXT:    br label [[BB_1]], !dbg [[DBG572:![0-9]+]]
 ; DEBUG:       bb.2:
-; DEBUG-NEXT:    [[ALLOCA_SROA_0_0_LOAD1:%.*]] = load <2 x i64>, ptr poison, align 16, !dbg [[DBG573:![0-9]+]]
-; DEBUG-NEXT:    [[TMP0:%.*]] = bitcast <2 x i64> [[ALLOCA_SROA_0_0_LOAD1]] to <4 x i32>, !dbg [[DBG573]]
-; DEBUG-NEXT:      #dbg_value(<4 x i32> [[TMP0]], [[META566:![0-9]+]], !DIExpression(), [[DBG573]])
-; DEBUG-NEXT:    [[ALLOCA_SROA_0_0_LOAD2:%.*]] = load <2 x i64>, ptr poison, align 16, !dbg [[DBG574:![0-9]+]]
-; DEBUG-NEXT:    store <2 x i64> zeroinitializer, ptr poison, align 16, !dbg [[DBG574]]
-; DEBUG-NEXT:    [[ALLOCA_SROA_0_0_LOAD3:%.*]] = load <2 x i64>, ptr poison, align 16, !dbg [[DBG575:![0-9]+]]
-; DEBUG-NEXT:    [[TMP1:%.*]] = bitcast <2 x i64> [[ALLOCA_SROA_0_0_LOAD3]] to <4 x i32>, !dbg [[DBG575]]
-; DEBUG-NEXT:      #dbg_value(<4 x i32> [[TMP1]], [[META567:![0-9]+]], !DIExpression(), [[DBG575]])
+; DEBUG-NEXT:    [[ALLOCA_0_LOAD:%.*]] = load <4 x i32>, ptr poison, align 16, !dbg [[DBG573:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(<4 x i32> [[ALLOCA_0_LOAD]], [[META566:![0-9]+]], !DIExpression(), [[DBG573]])
+; DEBUG-NEXT:    store <4 x i32> zeroinitializer, ptr poison, align 16, !dbg [[DBG574:![0-9]+]]
+; DEBUG-NEXT:    [[ALLOCA_0_LOAD1:%.*]] = load <4 x i32>, ptr poison, align 16, !dbg [[DBG575:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(<4 x i32> [[ALLOCA_0_LOAD1]], [[META567:![0-9]+]], !DIExpression(), [[DBG575]])
 ; DEBUG-NEXT:    br label [[BB_3:%.*]], !dbg [[DBG576:![0-9]+]]
 ; DEBUG:       bb.3:
 ; DEBUG-NEXT:    br label [[BB_3]], !dbg [[DBG577:![0-9]+]]
 ; DEBUG:       bb.4:
-; DEBUG-NEXT:    [[ALLOCA_SROA_0_0_LOAD6:%.*]] = load <2 x i64>, ptr poison, align 16, !dbg [[DBG578:![0-9]+]]
-; DEBUG-NEXT:    [[ALLOCA_SROA_0_0_VEC_EXTRACT:%.*]] = extractelement <2 x i64> [[ALLOCA_SROA_0_0_LOAD6]], i64 0, !dbg [[DBG578]]
-; DEBUG-NEXT:      #dbg_value(i64 [[ALLOCA_SROA_0_0_VEC_EXTRACT]], [[META568:![0-9]+]], !DIExpression(), [[DBG578]])
-; DEBUG-NEXT:    [[ALLOCA_SROA_0_0_LOAD4:%.*]] = load <2 x i64>, ptr poison, align 16, !dbg [[DBG579:![0-9]+]]
-; DEBUG-NEXT:    [[TMP2:%.*]] = bitcast <2 x i64> [[ALLOCA_SROA_0_0_LOAD4]] to <4 x i32>, !dbg [[DBG579]]
-; DEBUG-NEXT:      #dbg_value(<4 x i32> [[TMP2]], [[META569:![0-9]+]], !DIExpression(), [[DBG579]])
-; DEBUG-NEXT:    [[ALLOCA_SROA_0_0_LOAD5:%.*]] = load <2 x i64>, ptr poison, align 16, !dbg [[DBG580:![0-9]+]]
-; DEBUG-NEXT:    store <2 x i64> zeroinitializer, ptr poison, align 16, !dbg [[DBG580]]
+; DEBUG-NEXT:    [[ALLOCA_0_LOAD3:%.*]] = load <4 x i32>, ptr poison, align 16, !dbg [[DBG578:![0-9]+]]
+; DEBUG-NEXT:    [[ALLOCA_0_VEC_EXTRACT:%.*]] = shufflevector <4 x i32> [[ALLOCA_0_LOAD3]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>, !dbg [[DBG578]]
+; DEBUG-NEXT:    [[TMP0:%.*]] = bitcast <2 x i32> [[ALLOCA_0_VEC_EXTRACT]] to i64, !dbg [[DBG578]]
+; DEBUG-NEXT:      #dbg_value(i64 [[TMP0]], [[META568:![0-9]+]], !DIExpression(), [[DBG578]])
+; DEBUG-NEXT:    [[ALLOCA_0_LOAD2:%.*]] = load <4 x i32>, ptr poison, align 16, !dbg [[DBG579:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(<4 x i32> [[ALLOCA_0_LOAD2]], [[META569:![0-9]+]], !DIExpression(), [[DBG579]])
+; DEBUG-NEXT:    store <4 x i32> zeroinitializer, ptr poison, align 16, !dbg [[DBG580:![0-9]+]]
 ; DEBUG-NEXT:    br label [[BB_5:%.*]], !dbg [[DBG581:![0-9]+]]
 ; DEBUG:       bb.5:
 ; DEBUG-NEXT:    br label [[BB_5]], !dbg [[DBG582:![0-9]+]]
@@ -1531,6 +1522,247 @@ bb.4:
 
 bb.5:
   br label %bb.5
+}
+
+define i32 @poison_lane_isolation_mixed_width(i16 %bad_lane) {
+; CHECK-LABEL: @poison_lane_isolation_mixed_width(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[A_SROA_0_0:%.*]] = phi <4 x i16> [ zeroinitializer, [[ENTRY:%.*]] ], [ [[A_SROA_0_1:%.*]], [[LATCH:%.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[IV_NEXT:%.*]], [[LATCH]] ]
+; CHECK-NEXT:    [[ACC:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[ACC_NEXT:%.*]], [[LATCH]] ]
+; CHECK-NEXT:    [[IS1:%.*]] = icmp eq i32 [[IV]], 1
+; CHECK-NEXT:    br i1 [[IS1]], label [[STORE_I16:%.*]], label [[CHECK2:%.*]]
+; CHECK:       store_i16:
+; CHECK-NEXT:    [[V1:%.*]] = insertelement <4 x i16> <i16 42, i16 0, i16 0, i16 0>, i16 [[BAD_LANE:%.*]], i32 1
+; CHECK-NEXT:    br label [[LATCH]]
+; CHECK:       check2:
+; CHECK-NEXT:    [[IS2:%.*]] = icmp eq i32 [[IV]], 2
+; CHECK-NEXT:    br i1 [[IS2]], label [[READ_I16:%.*]], label [[LATCH]]
+; CHECK:       read_i16:
+; CHECK-NEXT:    [[ELT0:%.*]] = extractelement <4 x i16> [[A_SROA_0_0]], i32 0
+; CHECK-NEXT:    [[EXT:%.*]] = zext i16 [[ELT0]] to i32
+; CHECK-NEXT:    [[ADD2:%.*]] = add i32 [[ACC]], [[EXT]]
+; CHECK-NEXT:    br label [[LATCH]]
+; CHECK:       latch:
+; CHECK-NEXT:    [[A_SROA_0_1]] = phi <4 x i16> [ [[V1]], [[STORE_I16]] ], [ [[A_SROA_0_0]], [[READ_I16]] ], [ [[A_SROA_0_0]], [[CHECK2]] ]
+; CHECK-NEXT:    [[ACC_NEXT]] = phi i32 [ [[ACC]], [[CHECK2]] ], [ [[ACC]], [[STORE_I16]] ], [ [[ADD2]], [[READ_I16]] ]
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[IV_NEXT]], 4
+; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ [[ACC_NEXT]], [[LATCH]] ]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+; DEBUG-LABEL: @poison_lane_isolation_mixed_width(
+; DEBUG-NEXT:  entry:
+; DEBUG-NEXT:      #dbg_value(ptr poison, [[META585:![0-9]+]], !DIExpression(), [[META599:![0-9]+]])
+; DEBUG-NEXT:      #dbg_value(ptr undef, [[META585]], !DIExpression(), [[META599]])
+; DEBUG-NEXT:    br label [[LOOP:%.*]], !dbg [[DBG600:![0-9]+]]
+; DEBUG:       loop:
+; DEBUG-NEXT:    [[A_SROA_0_0:%.*]] = phi <4 x i16> [ zeroinitializer, [[ENTRY:%.*]] ], [ [[A_SROA_0_1:%.*]], [[LATCH:%.*]] ], !dbg [[DBG601:![0-9]+]]
+; DEBUG-NEXT:    [[IV:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[IV_NEXT:%.*]], [[LATCH]] ], !dbg [[DBG602:![0-9]+]]
+; DEBUG-NEXT:    [[ACC:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[ACC_NEXT:%.*]], [[LATCH]] ], !dbg [[DBG603:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i32 [[IV]], [[META586:![0-9]+]], !DIExpression(), [[DBG602]])
+; DEBUG-NEXT:      #dbg_value(i32 [[ACC]], [[META587:![0-9]+]], !DIExpression(), [[DBG603]])
+; DEBUG-NEXT:    [[IS1:%.*]] = icmp eq i32 [[IV]], 1, !dbg [[DBG604:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[IS1]], [[META588:![0-9]+]], !DIExpression(), [[DBG604]])
+; DEBUG-NEXT:    br i1 [[IS1]], label [[STORE_I16:%.*]], label [[CHECK2:%.*]], !dbg [[DBG605:![0-9]+]]
+; DEBUG:       store_i16:
+; DEBUG-NEXT:    [[V1:%.*]] = insertelement <4 x i16> <i16 42, i16 0, i16 0, i16 0>, i16 [[BAD_LANE:%.*]], i32 1, !dbg [[DBG606:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(<4 x i16> [[V1]], [[META589:![0-9]+]], !DIExpression(), [[DBG606]])
+; DEBUG-NEXT:    br label [[LATCH]], !dbg [[DBG607:![0-9]+]]
+; DEBUG:       check2:
+; DEBUG-NEXT:    [[IS2:%.*]] = icmp eq i32 [[IV]], 2, !dbg [[DBG608:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[IS2]], [[META590:![0-9]+]], !DIExpression(), [[DBG608]])
+; DEBUG-NEXT:    br i1 [[IS2]], label [[READ_I16:%.*]], label [[LATCH]], !dbg [[DBG609:![0-9]+]]
+; DEBUG:       read_i16:
+; DEBUG-NEXT:      #dbg_value(<4 x i16> [[A_SROA_0_0]], [[META591:![0-9]+]], !DIExpression(), [[META610:![0-9]+]])
+; DEBUG-NEXT:    [[ELT0:%.*]] = extractelement <4 x i16> [[A_SROA_0_0]], i32 0, !dbg [[DBG611:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i16 [[ELT0]], [[META592:![0-9]+]], !DIExpression(), [[DBG611]])
+; DEBUG-NEXT:    [[EXT:%.*]] = zext i16 [[ELT0]] to i32, !dbg [[DBG612:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i32 [[EXT]], [[META593:![0-9]+]], !DIExpression(), [[DBG612]])
+; DEBUG-NEXT:    [[ADD2:%.*]] = add i32 [[ACC]], [[EXT]], !dbg [[DBG613:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i32 [[ADD2]], [[META594:![0-9]+]], !DIExpression(), [[DBG613]])
+; DEBUG-NEXT:    br label [[LATCH]], !dbg [[DBG614:![0-9]+]]
+; DEBUG:       latch:
+; DEBUG-NEXT:    [[A_SROA_0_1]] = phi <4 x i16> [ [[V1]], [[STORE_I16]] ], [ [[A_SROA_0_0]], [[READ_I16]] ], [ [[A_SROA_0_0]], [[CHECK2]] ], !dbg [[DBG601]]
+; DEBUG-NEXT:    [[ACC_NEXT]] = phi i32 [ [[ACC]], [[CHECK2]] ], [ [[ACC]], [[STORE_I16]] ], [ [[ADD2]], [[READ_I16]] ], !dbg [[DBG615:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i32 [[ACC_NEXT]], [[META595:![0-9]+]], !DIExpression(), [[DBG615]])
+; DEBUG-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1, !dbg [[DBG616:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i32 [[IV_NEXT]], [[META596:![0-9]+]], !DIExpression(), [[DBG616]])
+; DEBUG-NEXT:    [[DONE:%.*]] = icmp eq i32 [[IV_NEXT]], 4, !dbg [[DBG617:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[DONE]], [[META597:![0-9]+]], !DIExpression(), [[DBG617]])
+; DEBUG-NEXT:    br i1 [[DONE]], label [[EXIT:%.*]], label [[LOOP]], !dbg [[DBG618:![0-9]+]]
+; DEBUG:       exit:
+; DEBUG-NEXT:    [[RES:%.*]] = phi i32 [ [[ACC_NEXT]], [[LATCH]] ], !dbg [[DBG619:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i32 [[RES]], [[META598:![0-9]+]], !DIExpression(), [[DBG619]])
+; DEBUG-NEXT:    ret i32 [[RES]], !dbg [[DBG620:![0-9]+]]
+;
+entry:
+  %a = alloca [8 x i8], align 8
+  store <2 x i32> zeroinitializer, ptr %a, align 8
+  br label %loop
+
+loop:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %latch ]
+  %acc = phi i32 [ 0, %entry ], [ %acc.next, %latch ]
+  %is1 = icmp eq i32 %iv, 1
+  br i1 %is1, label %store_i16, label %check2
+
+store_i16:
+  %v1 = insertelement <4 x i16> <i16 42, i16 0, i16 0, i16 0>, i16 %bad_lane, i32 1
+  store <4 x i16> %v1, ptr %a, align 8
+  br label %latch
+
+check2:
+  %is2 = icmp eq i32 %iv, 2
+  br i1 %is2, label %read_i16, label %latch
+
+read_i16:
+  %ld = load <4 x i16>, ptr %a, align 8
+  %elt0 = extractelement <4 x i16> %ld, i32 0
+  %ext = zext i16 %elt0 to i32
+  %add2 = add i32 %acc, %ext
+  br label %latch
+
+latch:
+  %acc.next = phi i32 [ %acc, %check2 ], [ %acc, %store_i16 ], [ %add2, %read_i16 ]
+  %iv.next = add nuw nsw i32 %iv, 1
+  %done = icmp eq i32 %iv.next, 4
+  br i1 %done, label %exit, label %loop
+
+exit:
+  %res = phi i32 [ %acc.next, %latch ]
+  ret i32 %res
+}
+
+define i16 @poison_lane_isolation_subvec(<2 x i32> %init, <2 x i16> %v) {
+; CHECK-LABEL: @poison_lane_isolation_subvec(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[A_SROA_0:%.*]] = alloca <2 x i32>, align 8
+; CHECK-NEXT:    store <2 x i32> [[INIT:%.*]], ptr [[A_SROA_0]], align 8
+; CHECK-NEXT:    store <2 x i16> [[V:%.*]], ptr [[A_SROA_0]], align 8
+; CHECK-NEXT:    [[A_SROA_0_0_A_SROA_0_0_LD:%.*]] = load <2 x i16>, ptr [[A_SROA_0]], align 8
+; CHECK-NEXT:    [[ELT0:%.*]] = extractelement <2 x i16> [[A_SROA_0_0_A_SROA_0_0_LD]], i32 0
+; CHECK-NEXT:    ret i16 [[ELT0]]
+;
+; DEBUG-LABEL: @poison_lane_isolation_subvec(
+; DEBUG-NEXT:  entry:
+; DEBUG-NEXT:    [[A_SROA_0:%.*]] = alloca <2 x i32>, align 8, !dbg [[DBG626:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(ptr [[A_SROA_0]], [[META623:![0-9]+]], !DIExpression(), [[DBG626]])
+; DEBUG-NEXT:      #dbg_value(ptr undef, [[META623]], !DIExpression(), [[DBG626]])
+; DEBUG-NEXT:    store <2 x i32> [[INIT:%.*]], ptr [[A_SROA_0]], align 8, !dbg [[DBG627:![0-9]+]]
+; DEBUG-NEXT:    store <2 x i16> [[V:%.*]], ptr [[A_SROA_0]], align 8, !dbg [[DBG628:![0-9]+]]
+; DEBUG-NEXT:    [[A_SROA_0_0_A_SROA_0_0_LD:%.*]] = load <2 x i16>, ptr [[A_SROA_0]], align 8, !dbg [[DBG629:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(<2 x i16> [[A_SROA_0_0_A_SROA_0_0_LD]], [[META624:![0-9]+]], !DIExpression(), [[DBG629]])
+; DEBUG-NEXT:    [[ELT0:%.*]] = extractelement <2 x i16> [[A_SROA_0_0_A_SROA_0_0_LD]], i32 0, !dbg [[DBG630:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i16 [[ELT0]], [[META625:![0-9]+]], !DIExpression(), [[DBG630]])
+; DEBUG-NEXT:    ret i16 [[ELT0]], !dbg [[DBG631:![0-9]+]]
+;
+entry:
+  %a = alloca [8 x i8], align 8
+  store <2 x i32> %init, ptr %a, align 8
+  store <2 x i16> %v, ptr %a, align 8
+  %ld = load <2 x i16>, ptr %a, align 8
+  %elt0 = extractelement <2 x i16> %ld, i32 0
+  ret i16 %elt0
+}
+
+define i24 @poison_lane_isolation_non_divisible(<2 x i24> %v24, <3 x i16> %v16, ptr %out) {
+; CHECK-LABEL: @poison_lane_isolation_non_divisible(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[A:%.*]] = alloca [6 x i8], align 8
+; CHECK-NEXT:    store <2 x i24> [[V24:%.*]], ptr [[A]], align 8
+; CHECK-NEXT:    [[A_0_LD16:%.*]] = load <3 x i16>, ptr [[A]], align 8
+; CHECK-NEXT:    store <3 x i16> [[A_0_LD16]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    store <3 x i16> [[V16:%.*]], ptr [[A]], align 8
+; CHECK-NEXT:    [[A_0_LD24:%.*]] = load <2 x i24>, ptr [[A]], align 8
+; CHECK-NEXT:    [[ELT0:%.*]] = extractelement <2 x i24> [[A_0_LD24]], i32 0
+; CHECK-NEXT:    ret i24 [[ELT0]]
+;
+; DEBUG-LABEL: @poison_lane_isolation_non_divisible(
+; DEBUG-NEXT:  entry:
+; DEBUG-NEXT:    [[A:%.*]] = alloca [6 x i8], align 8, !dbg [[DBG638:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(ptr [[A]], [[META634:![0-9]+]], !DIExpression(), [[DBG638]])
+; DEBUG-NEXT:    store <2 x i24> [[V24:%.*]], ptr [[A]], align 8, !dbg [[DBG639:![0-9]+]]
+; DEBUG-NEXT:    [[A_0_LD16:%.*]] = load <3 x i16>, ptr [[A]], align 8, !dbg [[DBG640:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(<3 x i16> [[A_0_LD16]], [[META635:![0-9]+]], !DIExpression(), [[DBG640]])
+; DEBUG-NEXT:    store <3 x i16> [[A_0_LD16]], ptr [[OUT:%.*]], align 8, !dbg [[DBG641:![0-9]+]]
+; DEBUG-NEXT:    store <3 x i16> [[V16:%.*]], ptr [[A]], align 8, !dbg [[DBG642:![0-9]+]]
+; DEBUG-NEXT:    [[A_0_LD24:%.*]] = load <2 x i24>, ptr [[A]], align 8, !dbg [[DBG643:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(<2 x i24> [[A_0_LD24]], [[META636:![0-9]+]], !DIExpression(), [[DBG643]])
+; DEBUG-NEXT:    [[ELT0:%.*]] = extractelement <2 x i24> [[A_0_LD24]], i32 0, !dbg [[DBG644:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i24 [[ELT0]], [[META637:![0-9]+]], !DIExpression(), [[DBG644]])
+; DEBUG-NEXT:    ret i24 [[ELT0]], !dbg [[DBG645:![0-9]+]]
+;
+entry:
+  %a = alloca [6 x i8], align 8
+  store <2 x i24> %v24, ptr %a, align 8
+  %ld16 = load <3 x i16>, ptr %a, align 8
+  store <3 x i16> %ld16, ptr %out, align 8
+  store <3 x i16> %v16, ptr %a, align 8
+  %ld24 = load <2 x i24>, ptr %a, align 8
+  %elt0 = extractelement <2 x i24> %ld24, i32 0
+  ret i24 %elt0
+}
+
+define i32 @poison_lane_isolation_ptr_vec(<2 x ptr> %vp, <4 x i32> %vi) {
+; CHECK-LABEL: @poison_lane_isolation_ptr_vec(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[A:%.*]] = alloca [16 x i8], align 16
+; CHECK-NEXT:    store <2 x ptr> [[VP:%.*]], ptr [[A]], align 16
+; CHECK-NEXT:    store <4 x i32> [[VI:%.*]], ptr [[A]], align 16
+; CHECK-NEXT:    [[A_0_LD:%.*]] = load <4 x i32>, ptr [[A]], align 16
+; CHECK-NEXT:    [[ELT0:%.*]] = extractelement <4 x i32> [[A_0_LD]], i32 0
+; CHECK-NEXT:    ret i32 [[ELT0]]
+;
+; DEBUG-LABEL: @poison_lane_isolation_ptr_vec(
+; DEBUG-NEXT:  entry:
+; DEBUG-NEXT:    [[A:%.*]] = alloca [16 x i8], align 16, !dbg [[DBG651:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(ptr [[A]], [[META648:![0-9]+]], !DIExpression(), [[DBG651]])
+; DEBUG-NEXT:    store <2 x ptr> [[VP:%.*]], ptr [[A]], align 16, !dbg [[DBG652:![0-9]+]]
+; DEBUG-NEXT:    store <4 x i32> [[VI:%.*]], ptr [[A]], align 16, !dbg [[DBG653:![0-9]+]]
+; DEBUG-NEXT:    [[A_0_LD:%.*]] = load <4 x i32>, ptr [[A]], align 16, !dbg [[DBG654:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(<4 x i32> [[A_0_LD]], [[META649:![0-9]+]], !DIExpression(), [[DBG654]])
+; DEBUG-NEXT:    [[ELT0:%.*]] = extractelement <4 x i32> [[A_0_LD]], i32 0, !dbg [[DBG655:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i32 [[ELT0]], [[META650:![0-9]+]], !DIExpression(), [[DBG655]])
+; DEBUG-NEXT:    ret i32 [[ELT0]], !dbg [[DBG656:![0-9]+]]
+;
+entry:
+  %a = alloca [16 x i8], align 16
+  store <2 x ptr> %vp, ptr %a, align 16
+  store <4 x i32> %vi, ptr %a, align 16
+  %ld = load <4 x i32>, ptr %a, align 16
+  %elt0 = extractelement <4 x i32> %ld, i32 0
+  ret i32 %elt0
+}
+
+define i16 @poison_lane_isolation_memcpy_in(ptr %src) {
+; CHECK-LABEL: @poison_lane_isolation_memcpy_in(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[A_SROA_0_0_COPYLOAD:%.*]] = load <4 x i16>, ptr [[SRC:%.*]], align 1
+; CHECK-NEXT:    [[ELT0:%.*]] = extractelement <4 x i16> [[A_SROA_0_0_COPYLOAD]], i32 0
+; CHECK-NEXT:    ret i16 [[ELT0]]
+;
+; DEBUG-LABEL: @poison_lane_isolation_memcpy_in(
+; DEBUG-NEXT:  entry:
+; DEBUG-NEXT:      #dbg_value(ptr poison, [[META659:![0-9]+]], !DIExpression(), [[META662:![0-9]+]])
+; DEBUG-NEXT:      #dbg_value(ptr undef, [[META659]], !DIExpression(), [[META662]])
+; DEBUG-NEXT:    [[A_SROA_0_0_COPYLOAD:%.*]] = load <4 x i16>, ptr [[SRC:%.*]], align 1, !dbg [[DBG663:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(<4 x i16> [[A_SROA_0_0_COPYLOAD]], [[META660:![0-9]+]], !DIExpression(), [[META664:![0-9]+]])
+; DEBUG-NEXT:    [[ELT0:%.*]] = extractelement <4 x i16> [[A_SROA_0_0_COPYLOAD]], i32 0, !dbg [[DBG665:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i16 [[ELT0]], [[META661:![0-9]+]], !DIExpression(), [[DBG665]])
+; DEBUG-NEXT:    ret i16 [[ELT0]], !dbg [[DBG666:![0-9]+]]
+;
+entry:
+  %a = alloca [8 x i8], align 8
+  store <2 x i32> zeroinitializer, ptr %a, align 8
+  call void @llvm.memcpy.p0.p0.i64(ptr %a, ptr %src, i64 8, i1 false)
+  %ld = load <4 x i16>, ptr %a, align 8
+  %elt0 = extractelement <4 x i16> %ld, i32 0
+  ret i16 %elt0
 }
 
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
