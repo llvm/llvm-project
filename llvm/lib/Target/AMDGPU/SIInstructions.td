@@ -1072,6 +1072,10 @@ class VLdStIdxOpcodeInfo<int size, bit isStore, bit isGPRIdx> {
   bit IsGPRIdx = isGPRIdx;
 }
 
+// A whole-dword access, which can also be looked up by its width and form.
+class VLdStIdxWholeDwordsInfo<int size, bit isStore, bit isGPRIdx>
+    : VLdStIdxOpcodeInfo<size, isStore, isGPRIdx>;
+
 // $offset and the index are in dwords. As with V_INDIRECT_REG_*_MOVREL and
 // _GPR_IDX, the movrel form reads the index from M0 and the GPR_IDX form
 // takes it in an SGPR and clobbers M0. The storage is the whole register
@@ -1084,21 +1088,37 @@ foreach rc = [VGPR_32, VReg_64, VReg_96, VReg_128, VReg_160, VReg_192,
   let mayLoad = 1, IsNeverUniform = 1 in {
     def V_LOAD_IDX_B#rc.Size
         : VPseudoInstSI<(outs rc:$data), (ins i32imm:$offset)>,
-          VLdStIdxOpcodeInfo<rc.Size, 0, 0>;
+          VLdStIdxWholeDwordsInfo<rc.Size, 0, 0>;
     let Defs = [M0] in
     def V_LOAD_IDX_GPR_IDX_B#rc.Size
         : VPseudoInstSI<(outs rc:$data), (ins SReg_32:$idx, i32imm:$offset)>,
-          VLdStIdxOpcodeInfo<rc.Size, 0, 1>;
+          VLdStIdxWholeDwordsInfo<rc.Size, 0, 1>;
   }
   let mayStore = 1 in {
     def V_STORE_IDX_B#rc.Size
         : VPseudoInstSI<(outs), (ins rc:$data, i32imm:$offset)>,
-          VLdStIdxOpcodeInfo<rc.Size, 1, 0>;
+          VLdStIdxWholeDwordsInfo<rc.Size, 1, 0>;
     let Defs = [M0] in
     def V_STORE_IDX_GPR_IDX_B#rc.Size
         : VPseudoInstSI<(outs), (ins rc:$data, SReg_32:$idx, i32imm:$offset)>,
-          VLdStIdxOpcodeInfo<rc.Size, 1, 1>;
+          VLdStIdxWholeDwordsInfo<rc.Size, 1, 1>;
   }
+}
+
+// A store of the bits of $data that $mask selects into a dword, which reads the
+// dword and writes it back. The custom inserter expands it into the whole-dword
+// load and store of the same form and a V_BFI.
+let UseNamedOperandTable = 1, hasSideEffects = 0, mayLoad = 1, mayStore = 1,
+    Uses = [M0, EXEC], usesCustomInserter = 1, VGPRAsMem = 1 in {
+  def V_STORE_IDX_BITS
+      : VPseudoInstSI<(outs),
+                      (ins VGPR_32:$data, i32imm:$offset, VGPR_32:$mask)>,
+        VLdStIdxOpcodeInfo<32, 1, 0>;
+  let Defs = [M0] in
+  def V_STORE_IDX_GPR_IDX_BITS
+      : VPseudoInstSI<(outs), (ins VGPR_32:$data, SReg_32:$idx,
+                                   i32imm:$offset, VGPR_32:$mask)>,
+        VLdStIdxOpcodeInfo<32, 1, 1>;
 }
 
 // The moves the movrel pseudos expand into. A real v_movrel[sd]_b32 must carry
@@ -1179,6 +1199,32 @@ foreach vt = !listconcat(
     Reg288Types.types, Reg320Types.types, Reg352Types.types, Reg384Types.types,
     Reg512Types.types, Reg1024Types.types) in
 defm : VRegIdxLoadStorePat<vt>;
+
+defvar store_bits_foldable_add = VRegIdxFoldableAdd<1>;
+
+let OtherPredicates = [NotUseVGPRIndexMode] in {
+  def : GCNPat<
+    (SIreg_store_bits i32:$data,
+                      (store_bits_foldable_add M0, (i32 imm:$offset)),
+                      i32:$mask),
+    (V_STORE_IDX_BITS $data, imm:$offset, $mask)>;
+
+  def : GCNPat<
+    (SIreg_store_bits i32:$data, M0, i32:$mask),
+    (V_STORE_IDX_BITS $data, 0, $mask)>;
+}
+
+let OtherPredicates = [UseVGPRIndexMode] in {
+  def : GCNPat<
+    (SIreg_store_bits i32:$data,
+                      (store_bits_foldable_add i32:$idx, (i32 imm:$offset)),
+                      i32:$mask),
+    (V_STORE_IDX_GPR_IDX_BITS $data, $idx, imm:$offset, $mask)>;
+
+  def : GCNPat<
+    (SIreg_store_bits i32:$data, i32:$idx, i32:$mask),
+    (V_STORE_IDX_GPR_IDX_BITS $data, $idx, 0, $mask)>;
+}
 
 // This is a pseudo variant of the v_movreld_b32 instruction in which the
 // vector operand appears only twice, once as def and once as use. Using this
@@ -4912,6 +4958,14 @@ def G_AMDGPU_REG_STORE : AMDGPUGenericInstruction {
   let OutOperandList = (outs);
   let InOperandList = (ins type0:$data, type1:$dword_index);
   let hasSideEffects = 0;
+  let mayStore = 1;
+}
+
+def G_AMDGPU_REG_STORE_BITS : AMDGPUGenericInstruction {
+  let OutOperandList = (outs);
+  let InOperandList = (ins type0:$data, type1:$dword_index, type0:$mask);
+  let hasSideEffects = 0;
+  let mayLoad = 1;
   let mayStore = 1;
 }
 
