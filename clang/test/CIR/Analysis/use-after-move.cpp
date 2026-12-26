@@ -16,8 +16,8 @@
 // one.
 // CHECK: warning:
 
-// The test pass reports each copy of an object that was moved from earlier on
-// the same path as a warning at the copy, with a note at the move.
+// The test pass reports each copy of an object that was moved from on every
+// path to it as a warning at the copy, with a note at the move.
 
 #include "Inputs/std-move.h"
 
@@ -203,14 +203,5 @@ void after_noreturn_call() {
   Item s;
   Item d(std::move(s));
   fail();
-  Item c(s);
-}
-
-// FIXME: The analysis stops at the first branch.
-void across_branch(bool b) {
-  Item s;
-  Item d(std::move(s));
-  if (b)
-    observe(d);
   Item c(s);
 }

@@ -9,9 +9,12 @@
 #include "clang/CIR/Dialect/Analysis/CIRUseAfterMoveAnalysis.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/SymbolTable.h"
+#include "clang/CIR/Interfaces/CIRLoopOpInterface.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/Support/SaveAndRestore.h"
 
 using namespace cir;
 
@@ -27,7 +30,6 @@ struct Object {
   explicit operator bool() const { return static_cast<bool>(variable); }
   /// The address of `variable`, which keys what is known about it.
   mlir::Value address() const { return variable->getResult(0); }
-
   /// Whether this object and `other` can share storage: a variable overlaps
   /// its members, but two different members of a struct don't overlap.
   bool overlaps(const Object &other) const {
@@ -36,9 +38,14 @@ struct Object {
   }
 };
 
-/// The move constructor calls that moved from a variable or its members,
-/// keyed by member index, with none for the whole variable.
-using MoveMap = llvm::SmallDenseMap<std::optional<unsigned>, cir::CallOp, 2>;
+/// The calls of move constructors that may have left an object moved-from:
+/// every path to the current point went through one of them, and nothing
+/// changed the object since.
+using Moves = llvm::SmallVector<UseAfterMoveEvent, 1>;
+
+/// The moves from a variable and its members, keyed by member index, with
+/// none for the whole variable.
+using MoveMap = llvm::SmallDenseMap<std::optional<unsigned>, Moves, 2>;
 
 /// What the analysis knows about the objects of a function at one point.
 struct State {
@@ -46,9 +53,66 @@ struct State {
   llvm::DenseSet<mlir::Value> escaped;
   /// The moves from each variable and its members.
   llvm::DenseMap<mlir::Value, MoveMap> moves;
+
+  /// Keep only what also holds in `other`, the state at the same point on
+  /// other paths. Return whether this state changed.
+  bool meet(const State &other);
+  /// Forget the values defined in `op`: they do not exist after it, and the
+  /// next iteration of a loop defines new ones.
+  void dropValuesOf(mlir::Operation *op);
 };
 
 } // namespace
+
+bool State::meet(const State &other) {
+  const size_t numEscaped = escaped.size();
+  escaped.insert(other.escaped.begin(), other.escaped.end());
+  bool changed = escaped.size() != numEscaped;
+  // An object stays moved-from if it is on every path, by any of their moves.
+  moves.remove_if([&](auto &entry) {
+    auto it = other.moves.find(entry.first);
+    if (it == other.moves.end() || escaped.contains(entry.first))
+      return changed = true;
+    entry.second.remove_if([&](auto &member) {
+      auto otherCalls = it->second.find(member.first);
+      if (otherCalls == it->second.end())
+        return changed = true;
+      for (const UseAfterMoveEvent &move : otherCalls->second) {
+        auto sameCall = llvm::find_if(member.second, [&](const auto &event) {
+          return event.call == move.call;
+        });
+        if (sameCall == member.second.end()) {
+          member.second.push_back(move);
+          changed = true;
+        } else if (move.fromEarlierIteration &&
+                   !sameCall->fromEarlierIteration) {
+          sameCall->fromEarlierIteration = true;
+          changed = true;
+        }
+      }
+      return false;
+    });
+    return entry.second.empty();
+  });
+  return changed;
+}
+
+void State::dropValuesOf(mlir::Operation *op) {
+  auto isDefinedIn = [&](mlir::Value value) {
+    return op->isAncestor(value.getParentRegion()->getParentOp());
+  };
+  escaped.remove_if(isDefinedIn);
+  moves.remove_if([&](const auto &entry) { return isDefinedIn(entry.first); });
+}
+
+/// Add `other`, the state at a point on other paths, to `paths`, the state at
+/// the same point on the paths followed so far, if any.
+static void join(std::optional<State> &paths, State other) {
+  if (paths)
+    paths->meet(other);
+  else
+    paths = std::move(other);
+}
 
 /// Whether `slot` holds a C++ reference the analysis can follow. CIRGen emits
 /// a local reference as a constant pointer variable, which is stored to once
@@ -75,26 +139,96 @@ static cir::StoreOp getReferenceStore(cir::AllocaOp slot) {
   return binding;
 }
 
+/// Whether `op` contains a break or a continue that leaves it.
+static bool jumpsOut(mlir::Operation *op) {
+  return op
+      ->walk([&](mlir::Operation *jump) {
+        if (!mlir::isa<cir::BreakOp, cir::ContinueOp>(jump))
+          return mlir::WalkResult::advance();
+        // A break leaves the innermost loop or switch, and a continue the
+        // innermost loop.
+        mlir::Operation *target = jump->getParentOp();
+        while (target && !mlir::isa<cir::LoopOpInterface>(target) &&
+               !(mlir::isa<cir::BreakOp>(jump) &&
+                 mlir::isa<cir::SwitchOp>(target)))
+          target = target->getParentOp();
+        return target && op->isAncestor(target) ? mlir::WalkResult::advance()
+                                                : mlir::WalkResult::interrupt();
+      })
+      .wasInterrupted();
+}
+
+/// The truth value of a constant condition, including a logical negation.
+static std::optional<bool> getConstantCondition(mlir::Value value) {
+  bool inverted = false;
+  while (auto negated = value.getDefiningOp<cir::NotOp>()) {
+    inverted = !inverted;
+    value = negated.getInput();
+  }
+  if (auto cast = value.getDefiningOp<cir::CastOp>();
+      cast && cast.getKind() == cir::CastKind::int_to_bool)
+    value = cast.getSrc();
+  auto constant = value.getDefiningOp<cir::ConstantOp>();
+  if (!constant)
+    return std::nullopt;
+  if (auto boolean = mlir::dyn_cast<cir::BoolAttr>(constant.getValue()))
+    return boolean.getValue() != inverted;
+  if (auto integer = mlir::dyn_cast<cir::IntAttr>(constant.getValue()))
+    return integer.getValue().isZero() == inverted;
+  return std::nullopt;
+}
+
+static std::optional<bool> getConstantCondition(mlir::Region &cond) {
+  if (auto condition =
+          mlir::dyn_cast<cir::ConditionOp>(cond.back().getTerminator()))
+    return getConstantCondition(condition.getCondition());
+  return std::nullopt;
+}
+
 namespace {
 
-/// Follows the operations of one function in the order CIRGen emitted them,
-/// and reports the copies of objects that were moved from earlier on the
-/// path. All the state describes a single path: nested scopes share it, and
-/// the walk stops where control could arrive from elsewhere.
+/// How control leaves a region.
+enum class Exit {
+  /// Control falls through the end of the region, in the current state.
+  FallThrough,
+  /// No path falls through: they return, break, continue or call a function
+  /// that does not return.
+  Ends,
+  /// Control can take a path that the analysis does not follow.
+  Unknown,
+};
+
+/// The states at the breaks and continues of an iteration of a loop.
+struct Jumps {
+  std::optional<State> breaks, continues;
+};
+
+/// Follows the paths through one function from its start, and reports the
+/// copies of objects that were moved from on every path to them.
 class FunctionAnalysis {
 public:
   FunctionAnalysis(const mlir::SymbolTable &symbols,
                    llvm::function_ref<bool(const UseAfterMoveFinding &)> report)
       : symbols(symbols), report(report) {}
 
-  /// Follow the operations of `region` as long as control falls through them.
-  /// Return false if the path ends, or leaves the region in a way the analysis
-  /// does not follow.
-  bool walk(mlir::Region &region);
+  /// Follow the paths through `region` from the current state, which becomes
+  /// the state of the paths that fall through it.
+  Exit walk(mlir::Region &region);
 
 private:
-  /// Follow `op`. Return false if control does not fall through it.
-  bool walkOp(mlir::Operation &op);
+  /// Follow `op`. Return how control leaves it.
+  Exit walkOp(mlir::Operation &op);
+  /// Follow `op`, which runs either `first` or `second`, and join the paths
+  /// through them.
+  Exit visitBranches(mlir::Operation *op, mlir::Region &first,
+                     mlir::Region &second);
+  Exit visitLoop(cir::LoopOpInterface loop);
+  /// Give up following `op` from `entry`, and continue after it with what
+  /// the code of `op` cannot change.
+  Exit skip(mlir::Operation *op, State entry);
+  /// The code of `region` can change the objects it uses that are defined
+  /// outside `boundary`.
+  void havoc(mlir::Region &region, mlir::Operation *boundary);
 
   Object identifyVariable(mlir::Value address) const;
   Object identify(mlir::Value address) const;
@@ -108,8 +242,8 @@ private:
   /// the analysis' back from now on.
   void escape(mlir::Value address);
 
-  cir::CallOp findMove(Object object) const;
-  /// Report `use` if `object` is moved-from. Return whether it was accepted.
+  const Moves *findMoves(Object object) const;
+  /// Report `use` if `object` is moved-from. Return whether to forget it.
   bool reportUse(Object object, cir::CallOp use);
   /// Record that `move` moved from `source` into `destination`.
   void recordMove(Object source, cir::CallOp move, Object destination);
@@ -120,51 +254,220 @@ private:
   llvm::function_ref<bool(const UseAfterMoveFinding &)> report;
   State state;
   mutable llvm::DenseMap<cir::AllocaOp, Object> referents;
+  /// The jumps out of the iteration of the innermost loop being followed.
+  Jumps *jumps = nullptr;
+  /// Whether to report findings. A loop turns this off while it looks for
+  /// the state in which its later iterations start.
+  bool reporting = true;
+  /// The copies already reported, since a loop can follow them again.
+  llvm::DenseSet<mlir::Operation *> reported;
+  /// The operations followed so far, and how many to follow at most.
+  unsigned steps = 0;
+  static constexpr unsigned maxSteps = 1000000;
 };
 
 } // namespace
 
-bool FunctionAnalysis::walk(mlir::Region &region) {
+Exit FunctionAnalysis::walk(mlir::Region &region) {
   if (region.empty())
-    return false;
+    return Exit::FallThrough;
   // Control enters a region through its first block, which CIRGen ends with
   // a terminator where control stops falling through, e.g. after a call that
   // does not return. The code after it, if any, is in another block, which
-  // the walk does not follow.
-  for (mlir::Operation &op : region.front())
-    if (!walkOp(op))
-      return false;
-  return true;
+  // nothing reaches.
+  for (mlir::Operation &op : region.front()) {
+    Exit exit = walkOp(op);
+    if (exit != Exit::FallThrough || op.hasTrait<mlir::OpTrait::IsTerminator>())
+      return exit;
+  }
+  return Exit::FallThrough;
 }
 
-bool FunctionAnalysis::walkOp(mlir::Operation &op) {
+Exit FunctionAnalysis::walkOp(mlir::Operation &op) {
   if (auto scope = mlir::dyn_cast<cir::ScopeOp>(op))
     return walk(scope.getScopeRegion());
   if (auto scope = mlir::dyn_cast<cir::CleanupScopeOp>(op)) {
-    bool body = walk(scope.getBodyRegion());
+    Exit body = walk(scope.getBodyRegion());
     // A cleanup that only runs while an exception unwinds is not on the
-    // path.
-    if (!body || !scope.getCleanupKindAttr().isNormal())
+    // path. The jumps out of the body run it too, but it only destroys
+    // objects of the body, which the jumps forget anyway.
+    if (body != Exit::FallThrough || !scope.getCleanupKindAttr().isNormal())
       return body;
     return walk(scope.getCleanupRegion());
   }
+  if (auto ifOp = mlir::dyn_cast<cir::IfOp>(op))
+    return visitBranches(&op, ifOp.getThenRegion(), ifOp.getElseRegion());
+  // The conditional operator, and the logical operators.
+  if (auto ternary = mlir::dyn_cast<cir::TernaryOp>(op)) {
+    if (auto value = getConstantCondition(ternary.getCond())) {
+      Exit exit =
+          walk(*value ? ternary.getTrueRegion() : ternary.getFalseRegion());
+      state.dropValuesOf(&op);
+      return exit;
+    }
+    return visitBranches(&op, ternary.getTrueRegion(),
+                         ternary.getFalseRegion());
+  }
+  if (auto loop = mlir::dyn_cast<cir::LoopOpInterface>(op))
+    return visitLoop(loop);
   if (auto tryOp = mlir::dyn_cast<cir::TryOp>(op)) {
-    // CIRGen wraps the body of a noexcept function in a try. The body of a
-    // try starts on the current path, but its handlers can join the path
-    // after it.
+    // CIRGen wraps the body of a noexcept function in a try. The body starts
+    // on the current path, but the handlers are not followed.
+    State entry = state;
     walk(tryOp.getTryRegion());
-    return false;
+    return skip(tryOp, std::move(entry));
   }
   if (mlir::isa<cir::YieldOp>(op)) {
     // The parent operation can make a yielded address its result.
     for (mlir::Value value : op.getOperands())
       escape(value);
-    return true;
+    return Exit::FallThrough;
   }
-  if (op.getNumRegions() || op.hasTrait<mlir::OpTrait::IsTerminator>())
-    return false;
+  if (mlir::isa<cir::ConditionOp>(op))
+    return Exit::FallThrough;
+  if (mlir::isa<cir::BreakOp, cir::ContinueOp>(op)) {
+    if (!jumps)
+      return Exit::Unknown;
+    join(mlir::isa<cir::BreakOp>(op) ? jumps->breaks : jumps->continues, state);
+    return Exit::Ends;
+  }
+  if (mlir::isa<cir::ReturnOp, cir::UnreachableOp, cir::TrapOp>(op))
+    return Exit::Ends;
+  // Each loop follows its body a few times, so the work grows exponentially
+  // with the depth of nested loops. Give up on the rest of a function that
+  // takes too long.
+  if (++steps > maxSteps)
+    return Exit::Unknown;
+  if (op.getNumRegions())
+    return skip(&op, state);
+  if (op.hasTrait<mlir::OpTrait::IsTerminator>())
+    return Exit::Unknown;
   visit(op);
-  return true;
+  return Exit::FallThrough;
+}
+
+Exit FunctionAnalysis::visitBranches(mlir::Operation *op, mlir::Region &first,
+                                     mlir::Region &second) {
+  State entry = state;
+  Exit thenExit = walk(first);
+  State thenState = std::exchange(state, entry);
+  Exit elseExit = walk(second);
+  if (thenExit == Exit::Unknown || elseExit == Exit::Unknown)
+    return skip(op, std::move(entry));
+  // The values of the branches do not exist after `op`.
+  thenState.dropValuesOf(op);
+  state.dropValuesOf(op);
+  if (thenExit == Exit::Ends)
+    return elseExit;
+  if (elseExit == Exit::Ends)
+    state = std::move(thenState);
+  else
+    state.meet(thenState);
+  return Exit::FallThrough;
+}
+
+Exit FunctionAnalysis::visitLoop(cir::LoopOpInterface loop) {
+  mlir::Operation *op = loop.getOperation();
+  const State entry = state;
+  const std::optional<bool> condition = getConstantCondition(loop.getCond());
+  const bool isDoWhile = mlir::isa<cir::DoWhileOp>(op);
+  std::optional<State> exits;
+  bool unknown = false;
+  auto addExit = [&](State paths) {
+    paths.dropValuesOf(op);
+    join(exits, std::move(paths));
+  };
+  // Follow an iteration from `start`, and return the state at its end if a
+  // path continues with another iteration.
+  auto iterate = [&](State start) -> std::optional<State> {
+    state = std::move(start);
+    Jumps iterationJumps;
+    llvm::SaveAndRestore saveJumps(jumps, &iterationJumps);
+    auto evaluateCondition = [&] {
+      Exit cond = walk(loop.getCond());
+      unknown |= cond == Exit::Unknown;
+      if (cond != Exit::FallThrough)
+        return false;
+      if (condition != true)
+        addExit(state);
+      return condition != false;
+    };
+    if (!isDoWhile && !evaluateCondition())
+      return std::nullopt;
+    Exit body = walk(loop.getBody());
+    // The paths through the part of the body that was skipped are unknown.
+    if (body == Exit::Unknown) {
+      unknown = true;
+      return std::nullopt;
+    }
+    if (iterationJumps.breaks)
+      addExit(std::move(*iterationJumps.breaks));
+    if (iterationJumps.continues) {
+      if (body == Exit::FallThrough)
+        state.meet(*iterationJumps.continues);
+      else
+        state = std::move(*iterationJumps.continues);
+    } else if (body != Exit::FallThrough) {
+      return std::nullopt;
+    }
+    if (mlir::Region *step = loop.maybeGetStep()) {
+      Exit stepExit = walk(*step);
+      unknown |= stepExit == Exit::Unknown;
+      if (stepExit != Exit::FallThrough)
+        return std::nullopt;
+    }
+    if (isDoWhile && !evaluateCondition())
+      return std::nullopt;
+    State next = std::move(state);
+    next.dropValuesOf(op);
+    for (auto &variable : next.moves)
+      for (auto &member : variable.second)
+        for (UseAfterMoveEvent &move : member.second)
+          move.fromEarlierIteration |= op->isAncestor(move.call);
+    return next;
+  };
+
+  // The first iteration starts from the state before the loop, and the later
+  // ones from what holds at the end of every iteration. Find that state
+  // without reporting, then report what it reveals.
+  std::optional<State> header = iterate(entry);
+  if (header && !unknown) {
+    bool stable = false;
+    {
+      llvm::SaveAndRestore silence(reporting, false);
+      for (unsigned i = 0; i != 4 && !stable && !unknown; ++i) {
+        std::optional<State> next = iterate(*header);
+        stable = !next || !header->meet(*next);
+      }
+    }
+    unknown |= !stable;
+    if (!unknown)
+      iterate(std::move(*header));
+  }
+  if (unknown)
+    return skip(op, entry);
+  if (!exits)
+    return Exit::Ends;
+  state = std::move(*exits);
+  return Exit::FallThrough;
+}
+
+Exit FunctionAnalysis::skip(mlir::Operation *op, State entry) {
+  // The jumps out of `op` would reach code with states that are unknown.
+  if (jumpsOut(op))
+    return Exit::Unknown;
+  state = std::move(entry);
+  for (mlir::Region &region : op->getRegions())
+    havoc(region, op);
+  return Exit::FallThrough;
+}
+
+void FunctionAnalysis::havoc(mlir::Region &region, mlir::Operation *boundary) {
+  region.walk([&](mlir::Operation *op) {
+    for (mlir::Value operand : op->getOperands())
+      if (!boundary->isAncestor(operand.getParentRegion()->getParentOp()))
+        escape(operand);
+  });
 }
 
 /// A reference is bound by one operation before any use of its value.
@@ -231,6 +534,7 @@ void FunctionAnalysis::forget(Object object) {
 
 void FunctionAnalysis::escape(mlir::Value address) {
   Object object = identify(address);
+  // A reference slot gives access to the object it is bound to.
   if (!object)
     object = referent(address.getDefiningOp<cir::AllocaOp>());
   if (!object)
@@ -242,16 +546,25 @@ void FunctionAnalysis::escape(mlir::Value address) {
   state.moves.erase(object.address());
 }
 
-cir::CallOp FunctionAnalysis::findMove(Object object) const {
+const Moves *FunctionAnalysis::findMoves(Object object) const {
   auto it = state.moves.find(object.address());
   if (it == state.moves.end())
-    return {};
-  return it->second.lookup(object.memberIndex);
+    return nullptr;
+  auto calls = it->second.find(object.memberIndex);
+  return calls == it->second.end() ? nullptr : &calls->second;
 }
 
 bool FunctionAnalysis::reportUse(Object object, cir::CallOp use) {
-  cir::CallOp move = findMove(object);
-  return move && report({move, use, object.variable, object.memberIndex});
+  const Moves *moves = findMoves(object);
+  if (!moves)
+    return false;
+  if (!reporting || reported.contains(use))
+    return true;
+  if (!report({llvm::to_vector<2>(*moves), use, object.variable,
+               object.memberIndex}))
+    return false;
+  reported.insert(use);
+  return true;
 }
 
 void FunctionAnalysis::recordMove(Object source, cir::CallOp move,
@@ -259,7 +572,7 @@ void FunctionAnalysis::recordMove(Object source, cir::CallOp move,
   forget(source);
   if (!state.escaped.contains(source.address()) &&
       !source.overlaps(destination))
-    state.moves[source.address()][source.memberIndex] = move;
+    state.moves[source.address()][source.memberIndex] = {{move}};
 }
 
 void FunctionAnalysis::visitCall(cir::CallOp call) {
@@ -347,7 +660,12 @@ void cir::analyzeUseAfterMove(
     mlir::ModuleOp module,
     llvm::function_ref<bool(const UseAfterMoveFinding &)> report) {
   const mlir::SymbolTable symbols(module);
-  for (auto func : module.getOps<cir::FuncOp>())
-    if (!func.isDeclaration())
-      FunctionAnalysis(symbols, report).walk(func.getBody());
+  for (auto func : module.getOps<cir::FuncOp>()) {
+    // A goto can reach a label from anywhere in the function.
+    if (func.isDeclaration() ||
+        func.walk([](cir::LabelOp) { return mlir::WalkResult::interrupt(); })
+            .wasInterrupted())
+      continue;
+    FunctionAnalysis(symbols, report).walk(func.getBody());
+  }
 }
