@@ -126,6 +126,46 @@ l1:
   return;
 }
 
+// Jumping out of the block via the asm goto indirect edge splits the edge and
+// branches through the cleanup block so @llvm.lifetime.end.p0 runs before
+// reaching %l1.
+// CHECK-LABEL: @asm_goto_exits_scope
+// O2-NEXT: entry:
+// O2-NEXT:   %x = alloca i8, align 1
+// O2-NEXT:   %cleanup.dest.slot = alloca i32, align 4
+// O2-NEXT:   call void @llvm.lifetime.start.p0(ptr %x)
+// O2-NEXT:   %call = call {{.*}}i32 @bar(ptr {{.*}}%x, i32 {{.*}}1)
+// O2-NEXT:   callbr void asm sideeffect "", "!i{{.*}}"() #{{[0-9]+}}
+// O2-NEXT:           to label %asm.fallthrough [label %l1.split], !srcloc !{{[0-9]+}}
+// O2:      asm.fallthrough:
+// O2-NEXT:   store i32 0, ptr %cleanup.dest.slot, align 4
+// O2-NEXT:   br label %cleanup
+// O2:      cleanup:
+// O2-NEXT:   call void @llvm.lifetime.end.p0(ptr %x)
+// O2-NEXT:   %cleanup.dest = load i32, ptr %cleanup.dest.slot, align 4
+// O2-NEXT:   switch i32 %cleanup.dest, label %unreachable [
+// O2-NEXT:     i32 0, label %cleanup.cont
+// O2-NEXT:     i32 2, label %l1
+// O2-NEXT:   ]
+// O2:      cleanup.cont:
+// O2-NEXT:   br label %l1
+// O2:      l1:
+// O2-NEXT:   ret void
+// O2:      l1.split:
+// O2-NEXT:   store i32 2, ptr %cleanup.dest.slot, align 4
+// O2-NEXT:   br label %cleanup
+// O2:      unreachable:
+// O2-NEXT:   unreachable
+void asm_goto_exits_scope(void) {
+  {
+    char x;
+    bar(&x, 1);
+    __asm__ goto("" : : : : l1);
+  }
+l1:
+  return;
+}
+
 extern void foo2(int p);
 
 // O2-LABEL: @jump_backward_over_declaration(

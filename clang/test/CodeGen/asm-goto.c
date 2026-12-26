@@ -44,7 +44,7 @@ int test3(int out1, int out2) {
   asm volatile goto("testl %0, %0; jne %l3;" : "=r"(out1), "=r"(out2) : "r"(out1) :: label_true, loop);
   asm volatile goto("testl %0, %0; jne %l4;" : "=r"(out1), "=r"(out2) : "r"(out1) :: label_true, loop);
   // CHECK: callbr { i32, i32 } asm sideeffect
-  // CHECK: to label %asm.fallthrough6 [label %label_true.split11, label %loop.split14]
+  // CHECK: to label %asm.fallthrough6 [label %label_true.split9, label %loop.split12]
   // CHECK-LABEL: asm.fallthrough6:
   return 0;
 loop:
@@ -63,7 +63,7 @@ int test4(int out1, int out2) {
   else
     asm volatile goto("jne %l7" : "+S"(out1), "+D"(out2) : "r"(out1), "r"(out2) :: label_true, loop);
   // CHECK: callbr { i32, i32 } asm sideeffect "jne ${7:l}", "={si},={di},r,r,0,1,!i,!i
-  // CHECK: to label %asm.fallthrough6 [label %label_true.split11, label %loop.split14]
+  // CHECK: to label %asm.fallthrough6 [label %label_true.split9, label %loop.split12]
   // CHECK-LABEL: asm.fallthrough6:
   return out1 + out2;
 loop:
