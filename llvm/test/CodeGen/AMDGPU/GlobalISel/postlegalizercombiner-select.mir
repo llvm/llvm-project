@@ -90,3 +90,55 @@ body: |
     %11:_(s32) = G_SELECT %2:_(s1), %4:_, %8:_
     $vgpr0 = COPY %11
 ...
+
+---
+name:            select_from_convergent_in_different_blocks
+body:             |
+  ; GCN-LABEL: name: select_from_convergent_in_different_blocks
+  ; GCN: bb.0:
+  ; GCN-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; GCN-NEXT:   liveins: $vgpr0, $vgpr1, $sgpr0
+  ; GCN-NEXT: {{  $}}
+  ; GCN-NEXT:   %zero:_(s32) = G_CONSTANT i32 0
+  ; GCN-NEXT:   %x:_(s32) = COPY $vgpr0
+  ; GCN-NEXT:   %y:_(s32) = COPY $vgpr1
+  ; GCN-NEXT:   %cond_wide:_(s32) = COPY $sgpr0
+  ; GCN-NEXT:   %cond:_(s1) = G_TRUNC %cond_wide(s32)
+  ; GCN-NEXT:   %vote:_(s1) = G_ICMP intpred(eq), %x(s32), %zero
+  ; GCN-NEXT:   %a:_(s64) = G_INTRINSIC_CONVERGENT intrinsic(@llvm.amdgcn.ballot), %vote(s1)
+  ; GCN-NEXT:   %br:_(s1) = G_ICMP intpred(ne), %y(s32), %zero
+  ; GCN-NEXT:   G_BRCOND %br(s1), %bb.2
+  ; GCN-NEXT:   G_BR %bb.1
+  ; GCN-NEXT: {{  $}}
+  ; GCN-NEXT: bb.1:
+  ; GCN-NEXT:   %b:_(s64) = G_INTRINSIC_CONVERGENT intrinsic(@llvm.amdgcn.ballot), %vote(s1)
+  ; GCN-NEXT:   %select:_(s64) = G_SELECT %cond(s1), %a, %b
+  ; GCN-NEXT:   S_ENDPGM 0, implicit %select(s64)
+  ; GCN-NEXT: {{  $}}
+  ; GCN-NEXT: bb.2:
+  ; GCN-NEXT:   S_ENDPGM 0
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $vgpr0, $vgpr1, $sgpr0
+
+    ; Fewer threads can take part in the second ballot.
+    %zero:_(s32) = G_CONSTANT i32 0
+    %x:_(s32) = COPY $vgpr0
+    %y:_(s32) = COPY $vgpr1
+    %cond_wide:_(s32) = COPY $sgpr0
+    %cond:_(s1) = G_TRUNC %cond_wide(s32)
+    %vote:_(s1) = G_ICMP intpred(eq), %x(s32), %zero
+    %a:_(s64) = G_INTRINSIC_CONVERGENT intrinsic(@llvm.amdgcn.ballot), %vote(s1)
+    %br:_(s1) = G_ICMP intpred(eq), %y(s32), %zero
+    G_BRCOND %br(s1), %bb.1
+    G_BR %bb.2
+
+  bb.1:
+    %b:_(s64) = G_INTRINSIC_CONVERGENT intrinsic(@llvm.amdgcn.ballot), %vote(s1)
+    %select:_(s64) = G_SELECT %cond(s1), %a, %b
+    S_ENDPGM 0, implicit %select(s64)
+
+  bb.2:
+    S_ENDPGM 0
+
+...
