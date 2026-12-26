@@ -1,0 +1,95 @@
+## In linked output, a microMIPS function symbol has an odd value, and may
+## have STO_MIPS_MICROMIPS. Code before the first symbol of a section uses the
+## e_flags.
+
+## Here the e_flags do not have EF_MIPS_MICROMIPS. mm has STO_MIPS_MICROMIPS.
+## .text2 has no symbols, so it is MIPS32 even though .text ends in microMIPS
+## code.
+# RUN: yaml2obj --docnum=1 %s -o %t1
+# RUN: llvm-objdump -d --no-show-raw-insn %t1 | FileCheck %s --check-prefix=FLAG
+
+# FLAG:      1000: jr $ra
+# FLAG-NEXT: 1004: addiu $2, $zero, 0x1
+# FLAG-EMPTY:
+# FLAG-NEXT: <m32>:
+# FLAG-NEXT: 1008: jr $ra
+# FLAG-NEXT: 100c: addiu $2, $zero, 0x1
+# FLAG-EMPTY:
+# FLAG-NEXT: <mm>:
+# FLAG-NEXT: 1010: addiu $2, $zero, 0x1
+# FLAG-NEXT: 1014: jrc $ra
+# FLAG:      Disassembly of section .text2:
+# FLAG:      2000: jr $ra
+# FLAG-NEXT: 2004: addiu $2, $zero, 0x1
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_MIPS
+  Flags:   [ EF_MIPS_ARCH_32 ]
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x1000
+    Content: "0800e003010002240800e0030100022440300100bf45"
+  - Name:    .text2
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x2000
+    Content: "0800e00301000224"
+Symbols:
+  - Name:    m32
+    Type:    STT_FUNC
+    Section: .text
+    Value:   0x1008
+    Binding: STB_GLOBAL
+  - Name:    mm
+    Type:    STT_FUNC
+    Section: .text
+    Value:   0x1011
+    Other:   [ STO_MIPS_MICROMIPS ]
+    Binding: STB_GLOBAL
+
+## Here the e_flags have EF_MIPS_MICROMIPS and mm is marked only by its odd
+## value, as GNU ld leaves it. Like GNU objdump, decode it as microMIPS.
+# RUN: yaml2obj --docnum=2 %s -o %t2
+# RUN: llvm-objdump -d --no-show-raw-insn %t2 | FileCheck %s --check-prefix=ODD
+
+# ODD:      1000: addiu $2, $zero, 0x1
+# ODD-NEXT: 1004: addiu $3, $zero, 0x2
+# ODD-EMPTY:
+# ODD-NEXT: <m32>:
+# ODD-NEXT: 1008: jr $ra
+# ODD-NEXT: 100c: addiu $2, $zero, 0x1
+# ODD-EMPTY:
+# ODD-NEXT: <mm>:
+# ODD-NEXT: 1010: addiu $2, $zero, 0x1
+# ODD-NEXT: 1014: jrc $ra
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_DYN
+  Machine: EM_MIPS
+  Flags:   [ EF_MIPS_ARCH_32R2, EF_MIPS_MICROMIPS ]
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x1000
+    Content: "40300100603002000800e0030100022440300100bf45"
+Symbols:
+  - Name:    m32
+    Type:    STT_FUNC
+    Section: .text
+    Value:   0x1008
+    Binding: STB_GLOBAL
+  - Name:    mm
+    Type:    STT_FUNC
+    Section: .text
+    Value:   0x1011
+    Binding: STB_GLOBAL
