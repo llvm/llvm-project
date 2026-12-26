@@ -5821,6 +5821,11 @@ The following is the syntax for constant expressions:
     may be implicitly sign-extended or truncated to match the index size
     of CSTPTR's address space.
 
+`ptradd [inbounds|nuw|nusw] (CSTPTR, OFFSET)`
+:   Perform the {ref}`ptrdd operation <i_ptradd>` on constants. Unlike the
+    instruction, the constant expression does not accept a scale. `ptradd`
+    constant expressions are currently represented using `getelementptr i8`.
+
 `extractelement (VAL, IDX)`
 :   Perform the {ref}`extractelement operation <i_extractelement>` on
     constants.
@@ -13266,6 +13271,69 @@ for (int i = 0; i < size; ++i) {
 ; load 8 elements from array B into A
 %A = call <8 x double> @llvm.masked.gather.v8f64.v8p0f64(
      <8 x ptr> align 8 %ptrs, <8 x i1> %mask, <8 x double> %passthru)
+```
+
+(i_ptradd)=
+
+#### '`ptradd`' Instruction
+
+##### Syntax:
+
+```
+<result> = ptradd [inbounds|nusw|nuw] ptr <ptrval>, <ty> <offset>
+<result> = ptradd [inbounds|nusw|nuw] ptr <ptrval>, <scale> * <ty> <offset>
+```
+
+##### Overview:
+
+The '`ptradd`' instruction adds an offset, optionally scaled by an integer
+constant, to a base pointer. It only performs address calculation and does
+not access memory. The instruction can also be used to calculate a vector of
+such addresses.
+
+:::{important}
+LLVM is currently transitioning from `getelementptr` to `ptradd` instructions.
+Currently, `ptradd` instructions are accepted by the parser, but will be
+converted into `getelementptr i8` or `getelementptr [<scale> x i8]`
+instructions internally.
+:::
+
+##### Arguments:
+
+The first argument is a pointer or vector of pointers. The second argument is
+an integer or vector of integers. The integer width must match the pointer
+index size. If both arguments are vectors, the element count must match.
+
+The scale is a constant integer that fits into the pointer index type.
+If no scale is specified, the scale is 1. `ptradd` in constant expressions
+does not support a scale.
+
+Currently, scales that are zero or negative (in the index width) are accepted,
+but they may be forbidden in the future.
+
+##### Semantics:
+
+The semantics are the same as for `getelementptr [<scale> x i8], ptr <ptrval>,
+<ty> <offset>`.
+
+##### Example:
+
+```llvm
+; Unscaled ptradd
+ptradd inbounds ptr %p, i64 %offset
+; = getelementptr inbounds i8, ptr %p, i64 %offset
+
+; Scaled ptradd
+ptradd nuw ptr %p, 4 * i64 %offset
+; = getelementptr nuw [4 x i8], ptr %p, i64 %offset
+
+; Vector ptradd
+ptradd <4 x ptr> %vec, 3 * <4 x i64> %offset_vec
+; = getelementptr [3 x i8], <4 x ptr> %vec, <4 x i64> %offset_vec
+
+; Vector ptradd with implicit base splat
+ptradd ptr %ptr, <4 x i64> %offset_vec
+; = getelementptr i8, ptr %ptr, <4 x i64> %offset_vec
 ```
 
 ### Conversion Operations
