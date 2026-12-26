@@ -27,6 +27,22 @@ void conversions(std::unique_ptr<Derived> Ptr) {
   // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: 'Derived' may be deleted
 }
 
+void rawPointers(Derived *Raw, Base *RawBase, std::unique_ptr<Base> *Outer) {
+  std::unique_ptr<Base> Ptr(new Derived);
+  // CHECK-MESSAGES: :[[@LINE-1]]:29: warning: 'Derived' may be deleted
+  std::unique_ptr<const Base> Const{Raw};
+  // CHECK-MESSAGES: :[[@LINE-1]]:37: warning: 'Derived' may be deleted
+  Ptr.reset(new Indirect);
+  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: 'Indirect' may be deleted
+  Outer->reset(Raw);
+  // CHECK-MESSAGES: :[[@LINE-1]]:16: warning: 'Derived' may be deleted
+
+  std::unique_ptr<Base> Same(new Base);
+  Same.reset(RawBase);
+  Same.reset(nullptr);
+  Same.reset();
+}
+
 using BaseHandle = std::unique_ptr<Base>;
 using DerivedHandle = std::unique_ptr<Derived>;
 
@@ -59,6 +75,7 @@ struct VirtualDerived : InheritsVirtual {};
 void virtualDestructor() {
   std::unique_ptr<VirtualBase> Ptr = std::make_unique<VirtualDerived>();
   std::unique_ptr<InheritsVirtual> Implicit = std::make_unique<VirtualDerived>();
+  Ptr.reset(new VirtualDerived);
 }
 
 struct VirtualOnlyInDerived : Base {
@@ -78,6 +95,7 @@ struct Deleter {
 
 void customDeleter() {
   std::unique_ptr<Base, Deleter> Ptr = std::make_unique<Derived>();
+  Ptr.reset(new Derived);
 }
 
 void sharedPtr() {

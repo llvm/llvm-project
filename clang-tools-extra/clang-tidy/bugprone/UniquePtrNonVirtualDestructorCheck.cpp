@@ -46,16 +46,23 @@ void UniquePtrNonVirtualDestructorCheck::registerMatchers(MatchFinder *Finder) {
   };
   const auto UniquePtrArg =
       expr(HasClassType(UniquePtrToDerived)).bind("argument");
+  const auto RawPtrArg =
+      ignoringParenImpCasts(expr(hasType(pointsTo(Derived))).bind("argument"));
 
   Finder->addMatcher(
       cxxConstructExpr(
           hasDeclaration(cxxConstructorDecl(ofClass(UniquePtrToBase))),
-          argumentCountIs(1), hasArgument(0, UniquePtrArg)),
+          argumentCountIs(1), hasArgument(0, anyOf(UniquePtrArg, RawPtrArg))),
       this);
   Finder->addMatcher(
       cxxOperatorCallExpr(hasOverloadedOperatorName("="),
                           hasArgument(0, HasClassType(UniquePtrToBase)),
                           hasArgument(1, UniquePtrArg)),
+      this);
+  Finder->addMatcher(
+      cxxMemberCallExpr(
+          callee(cxxMethodDecl(hasName("reset"), ofClass(UniquePtrToBase))),
+          hasArgument(0, RawPtrArg)),
       this);
 }
 
