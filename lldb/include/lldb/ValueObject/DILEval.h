@@ -84,6 +84,7 @@ private:
   llvm::Expected<lldb::ValueObjectSP>
   Visit(const ConditionalNode &node) override;
   llvm::Expected<lldb::ValueObjectSP> Visit(const SizeOfNode &node) override;
+  llvm::Expected<lldb::ValueObjectSP> Visit(const AlignOfNode &node) override;
 
   /// Retrieve the preferred LanguageType from the settings or the compile unit
   /// of the current frame. Defaults to C++ if neither is available.
