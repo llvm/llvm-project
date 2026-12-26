@@ -1115,6 +1115,16 @@ LogicalResult Tcgen05LdRedOp::verify() {
   if (redVal.isInteger() && (getAbs() || getNan())) {
     return emitError("abs or nan is only applicable for f32 type");
   }
+
+  if (getShape() != NVVM::Tcgen05LdStShape::SHAPE_16X32BX2 &&
+      getShape() != NVVM::Tcgen05LdStShape::SHAPE_32X32B)
+    return emitError("tcgen05.ld.red only supports shape 16x32bx2 and 32x32b");
+
+  if (getShape() == NVVM::Tcgen05LdStShape::SHAPE_16X32BX2 && !getOffset())
+    return emitError("shape 16x32bx2 requires offset argument");
+
+  if (getShape() != NVVM::Tcgen05LdStShape::SHAPE_16X32BX2 && getOffset())
+    return emitError("offset argument is only supported for shape 16x32bx2");
   return success();
 }
 
