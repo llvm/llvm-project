@@ -202,7 +202,14 @@ C++2c, informally referred to as C++2d.</p>
 <tr>
   <td><code>0o...</code> adding a coherent character sequence to begin octal-literals</td>
   <td><a href="https://wg21.link/P0085R5">P0085R5</a></td>
-  <td class="none" align="center">No</td>
+  <td class="partial" align="center">
+    <details>
+      <summary>Clang 24 (Partial)</summary>
+      The <code>0o</code> and <code>0O</code> prefixes are supported, but
+      unprefixed octal literals other than <code>0</code> are not yet diagnosed
+      as deprecated.
+    </details>
+  </td>
 </tr>
 <tr>
   <td>Deduced return types for defaulted operator functions</td>

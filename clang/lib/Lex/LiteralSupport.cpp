@@ -1497,8 +1497,10 @@ void NumericLiteralParser::ParseNumberStartingWithZero(SourceLocation TokLoc) {
     unsigned DiagId;
     if (LangOpts.C2y)
       DiagId = diag::warn_c2y_compat_octal_literal;
+    else if (LangOpts.CPlusPlus29)
+      DiagId = diag::warn_cxx26_compat_octal_literal;
     else if (LangOpts.CPlusPlus)
-      DiagId = diag::ext_cpp_octal_literal;
+      DiagId = diag::ext_octal_literal_cxx29;
     else
       DiagId = diag::ext_octal_literal;
     Diags.Report(TokLoc, DiagId);

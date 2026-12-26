@@ -272,12 +272,15 @@ def ext_hex_constant_invalid : Extension<
   "hexadecimal floating constants are a C99 feature">, InGroup<C99>;
 def ext_octal_literal : Extension<
   "octal integer literals are a C2y extension">, InGroup<C2y>, SuppressInSystemMacro;
-def ext_cpp_octal_literal : Extension<
-  "octal integer literals are a Clang extension">,
-  InGroup<DiagGroup<"octal-prefix-extension">>, SuppressInSystemMacro;
 def warn_c2y_compat_octal_literal : Warning<
   "octal integer literals are incompatible with standards before C2y">,
   InGroup<CPre2yCompat>, DefaultIgnore, SuppressInSystemMacro;
+def ext_octal_literal_cxx29 : Extension<
+  "octal integer literals are a C++2d extension">,
+  InGroup<OctalPrefix>, SuppressInSystemMacro;
+def warn_cxx26_compat_octal_literal : Warning<
+  "octal integer literals are incompatible with C++ standards before C++2d">,
+  InGroup<CXXPre29CompatPedantic>, DefaultIgnore, SuppressInSystemMacro;
 def warn_unprefixed_octal_deprecated : Warning<
   "octal literals without a '0o' prefix are deprecated">,
   InGroup<DeprecatedOctalLiterals>, SuppressInSystemMacro;

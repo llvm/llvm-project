@@ -45,6 +45,7 @@ def CXX14BinaryLiteral : DiagGroup<"c++14-binary-literal">;
 def CXXPre14CompatBinaryLiteral : DiagGroup<"c++98-c++11-compat-binary-literal">;
 def BinaryLiteral : DiagGroup<"binary-literal", [CXX14BinaryLiteral,
                                                  CXXPre14CompatBinaryLiteral]>;
+def OctalPrefix : DiagGroup<"octal-prefix-extension">;
 def GNUCompoundLiteralInitializer : DiagGroup<"gnu-compound-literal-initializer">;
 def SingleBitBitFieldConstantConversion :
   DiagGroup<"single-bit-bitfield-constant-conversion">;
@@ -1646,7 +1647,7 @@ def CXX26 : DiagGroup<"c++26-extensions">;
 
 // A warning group for warnings about using C++29 features as extensions in
 // earlier C++ versions.
-def CXX29 : DiagGroup<"c++2d-extensions">;
+def CXX29 : DiagGroup<"c++2d-extensions", [OctalPrefix]>;
 
 def : DiagGroup<"c++0x-extensions", [CXX11]>;
 def : DiagGroup<"c++1y-extensions", [CXX14]>;
