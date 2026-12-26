@@ -853,6 +853,9 @@ static StringRef getArchNameForCompilerRTLib(const ToolChain &TC,
   if (TC.getArch() == llvm::Triple::x86_64 && Triple.isX32())
     return "x32";
 
+  if (Triple.isMIPS64() && Triple.isABIN32())
+    return Triple.isLittleEndian() ? "mipsn32el" : "mipsn32";
+
   return llvm::Triple::getArchTypeName(TC.getArch());
 }
 
