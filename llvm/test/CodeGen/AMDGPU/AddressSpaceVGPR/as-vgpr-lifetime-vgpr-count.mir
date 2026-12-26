@@ -1,0 +1,21 @@
+# RUN: llc -mtriple=amdgpu12.00-- -start-before=amdgpu-resource-usage %s -o - | FileCheck %s
+
+# The registers a lifetime marker names count toward the function's VGPRs,
+# also in a function with calls, where the count comes from a walk over the
+# instructions that otherwise skips meta instructions. The object's accesses
+# name only its first register.
+
+# CHECK: .set .Lobject_then_call.num_vgpr, max(16, amdgpu.max_num_vgpr)
+
+---
+name: object_then_call
+frameInfo:
+  hasCalls: true
+  maxCallFrameSize: 0
+body: |
+  bb.0:
+    VGPR_LIFETIME_START 0, 64, implicit-def $vgpr0, implicit-def $vgpr1, implicit-def $vgpr2, implicit-def $vgpr3, implicit-def $vgpr4, implicit-def $vgpr5, implicit-def $vgpr6, implicit-def $vgpr7, implicit-def $vgpr8, implicit-def $vgpr9, implicit-def $vgpr10, implicit-def $vgpr11, implicit-def $vgpr12, implicit-def $vgpr13, implicit-def $vgpr14, implicit-def $vgpr15
+    VGPR_LIFETIME_END 0, 64, implicit killed $vgpr0, implicit killed $vgpr1, implicit killed $vgpr2, implicit killed $vgpr3, implicit killed $vgpr4, implicit killed $vgpr5, implicit killed $vgpr6, implicit killed $vgpr7, implicit killed $vgpr8, implicit killed $vgpr9, implicit killed $vgpr10, implicit killed $vgpr11, implicit killed $vgpr12, implicit killed $vgpr13, implicit killed $vgpr14, implicit killed $vgpr15
+    dead $sgpr30_sgpr31 = SI_CALL undef $sgpr4_sgpr5, 0, csr_amdgpu
+    S_ENDPGM 0
+...
