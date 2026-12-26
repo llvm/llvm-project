@@ -61,6 +61,13 @@ static CallStackTy pathfindSomeCycle(ArrayRef<CallGraphNode *> SCC) {
   return CallStack;
 }
 
+// Objective-C methods and blocks are not FunctionDecls.
+static const Decl *getDefinitionOrDecl(const CallGraphNode *Node) {
+  if (const FunctionDecl *Definition = Node->getDefinition())
+    return Definition;
+  return Node->getDecl();
+}
+
 void NoRecursionCheck::registerMatchers(MatchFinder *Finder) {
   Finder->addMatcher(translationUnitDecl().bind("TUDecl"), this);
 }
@@ -70,8 +77,10 @@ void NoRecursionCheck::handleSCC(ArrayRef<CallGraphNode *> SCC) {
 
   // First of all, call out every strongly connected function.
   for (const CallGraphNode *N : SCC) {
-    const FunctionDecl *D = N->getDefinition();
-    diag(D->getLocation(), "function %0 is within a recursive call chain") << D;
+    const Decl *RecursiveDecl = getDefinitionOrDecl(N);
+    diag(RecursiveDecl->getLocation(),
+         "%select{function %1|block}0 is within a recursive call chain")
+        << isa<BlockDecl>(RecursiveDecl) << dyn_cast<NamedDecl>(RecursiveDecl);
   }
 
   // Now, SCC only tells us about strongly connected function declarations in
@@ -93,14 +102,15 @@ void NoRecursionCheck::handleSCC(ArrayRef<CallGraphNode *> SCC) {
   assert(CyclicCallStack.size() >= 2 && "Cycle requires at least 2 frames");
 
   // Which function we decided to be the entry point that lead to the recursion?
-  const FunctionDecl *CycleEntryFn =
-      CyclicCallStack.front().Callee->getDefinition();
+  const Decl *CycleEntryDecl =
+      getDefinitionOrDecl(CyclicCallStack.front().Callee);
   // And now, for ease of understanding, let's print the call sequence that
   // forms the cycle in question.
-  diag(CycleEntryFn->getLocation(),
-       "example recursive call chain, starting from function %0",
+  diag(CycleEntryDecl->getLocation(),
+       "example recursive call chain, starting from "
+       "%select{function %1|block}0",
        DiagnosticIDs::Note)
-      << CycleEntryFn;
+      << isa<BlockDecl>(CycleEntryDecl) << dyn_cast<NamedDecl>(CycleEntryDecl);
   for (int CurFrame = 1, NumFrames = CyclicCallStack.size();
        CurFrame != NumFrames; ++CurFrame) {
     const CallGraphNode::CallRecord PrevNode = CyclicCallStack[CurFrame - 1];
@@ -110,8 +120,11 @@ void NoRecursionCheck::handleSCC(ArrayRef<CallGraphNode *> SCC) {
     Decl *CurrDecl = CurrNode.Callee->getDecl();
 
     diag(CurrNode.CallExpr->getBeginLoc(),
-         "Frame #%0: function %1 calls function %2 here:", DiagnosticIDs::Note)
-        << CurFrame << cast<NamedDecl>(PrevDecl) << cast<NamedDecl>(CurrDecl);
+         "Frame #%0: %select{function %2|block}1 calls "
+         "%select{function %4|block}3 here:",
+         DiagnosticIDs::Note)
+        << CurFrame << isa<BlockDecl>(PrevDecl) << dyn_cast<NamedDecl>(PrevDecl)
+        << isa<BlockDecl>(CurrDecl) << dyn_cast<NamedDecl>(CurrDecl);
   }
 
   diag(CyclicCallStack.back().CallExpr->getBeginLoc(),

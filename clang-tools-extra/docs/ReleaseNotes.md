@@ -358,6 +358,10 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/misc/multiple-inheritance>` when checking a class that
   inherits from itself or has a circular inheritance graph.
 
+- Fixed a crash in {doc}`misc-no-recursion
+  <clang-tidy/checks/misc/no-recursion>` when Objective-C methods or blocks are
+  part of a recursive call chain.
+
 - Improved {doc}`misc-redundant-expression
   <clang-tidy/checks/misc/redundant-expression>` by fixing false positives in
   nested expressions involving different macros or a mix of macro and
