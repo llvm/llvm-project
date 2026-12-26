@@ -6483,6 +6483,9 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
     RUN_VPLAN_PASS(VPlanTransforms::expandMaskBeforeFirst, *Plan, CostCtx,
                    Range);
 
+  RUN_VPLAN_PASS(VPlanTransforms::rebaseGatherGepIndex, *Plan, PSE, *OrigLoop,
+                 TTI, Range, CostCtx);
+
   // Ensure scalar VF plans only contain VF=1, as required by hasScalarVFOnly.
   if (Range.Start.isScalar())
     Range.End = Range.Start * 2;
