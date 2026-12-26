@@ -1811,6 +1811,10 @@ namespace {
                          [](const auto &TA) { return TA.isDependent(); }))
           return CXXRecordDecl::LambdaDependencyKind::LDK_AlwaysDependent;
       }
+      if (isa_and_present<CXXExpansionStmtDecl>(
+              LSI->Lambda->getLambdaContextDecl())) {
+        return CXXRecordDecl::LambdaDependencyKind::LDK_AlwaysDependent;
+      }
       return inherited::ComputeLambdaDependency(LSI);
     }
 
