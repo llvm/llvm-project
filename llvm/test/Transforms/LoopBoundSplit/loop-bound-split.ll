@@ -59,10 +59,11 @@ define void @umax_variable_split_loop_bound_and_exit_cond_inc_with_sgt(i64 %a, p
 ; CHECK-LABEL: @umax_variable_split_loop_bound_and_exit_cond_inc_with_sgt(
 ; CHECK-NEXT:  loop.ph:
 ; CHECK-NEXT:    [[B:%.*]] = call i64 @llvm.umax.i64(i64 [[A:%.*]], i64 1)
+; CHECK-NEXT:    [[SMAX:%.*]] = call i64 @llvm.smax.i64(i64 [[N:%.*]], i64 0)
+; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[A]], i64 1)
+; CHECK-NEXT:    [[UMIN:%.*]] = call i64 @llvm.umin.i64(i64 [[SMAX]], i64 [[TMP1]])
 ; CHECK-NEXT:    br label [[LOOP_PH_SPLIT:%.*]]
 ; CHECK:       loop.ph.split:
-; CHECK-NEXT:    [[SMAX:%.*]] = call i64 @llvm.smax.i64(i64 [[N:%.*]], i64 0)
-; CHECK-NEXT:    [[NEW_BOUND:%.*]] = call i64 @llvm.smin.i64(i64 [[SMAX]], i64 [[B]])
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[INC:%.*]], [[FOR_INC:%.*]] ], [ 0, [[LOOP_PH_SPLIT]] ]
@@ -78,11 +79,11 @@ define void @umax_variable_split_loop_bound_and_exit_cond_inc_with_sgt(i64 %a, p
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:
 ; CHECK-NEXT:    [[INC]] = add nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[COND:%.*]] = icmp sgt i64 [[INC]], [[NEW_BOUND]]
+; CHECK-NEXT:    [[COND:%.*]] = icmp eq i64 [[IV]], [[UMIN]]
 ; CHECK-NEXT:    br i1 [[COND]], label [[LOOP_PH_SPLIT_SPLIT:%.*]], label [[LOOP]]
 ; CHECK:       loop.ph.split.split:
 ; CHECK-NEXT:    [[IV_LCSSA:%.*]] = phi i64 [ [[INC]], [[FOR_INC]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = icmp ne i64 [[IV_LCSSA]], [[N]]
+; CHECK-NEXT:    [[TMP0:%.*]] = icmp ne i64 [[UMIN]], [[SMAX]]
 ; CHECK-NEXT:    br i1 [[TMP0]], label [[LOOP_SPLIT_PREHEADER:%.*]], label [[EXIT:%.*]]
 ; CHECK:       loop.split.preheader:
 ; CHECK-NEXT:    br label [[LOOP_SPLIT:%.*]]
@@ -140,10 +141,10 @@ exit:
 define void @constant_split_loop_bound_and_exit_cond_inc_with_sgt(ptr noalias %src, ptr noalias %dst, i64 %n) {
 ; CHECK-LABEL: @constant_split_loop_bound_and_exit_cond_inc_with_sgt(
 ; CHECK-NEXT:  loop.ph:
+; CHECK-NEXT:    [[SMAX:%.*]] = call i64 @llvm.smax.i64(i64 [[N:%.*]], i64 0)
+; CHECK-NEXT:    [[UMIN:%.*]] = call i64 @llvm.umin.i64(i64 [[SMAX]], i64 9)
 ; CHECK-NEXT:    br label [[LOOP_PH_SPLIT:%.*]]
 ; CHECK:       loop.ph.split:
-; CHECK-NEXT:    [[SMAX:%.*]] = call i64 @llvm.smax.i64(i64 [[N:%.*]], i64 0)
-; CHECK-NEXT:    [[NEW_BOUND:%.*]] = call i64 @llvm.smin.i64(i64 [[SMAX]], i64 10)
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[INC:%.*]], [[FOR_INC:%.*]] ], [ 0, [[LOOP_PH_SPLIT]] ]
@@ -159,11 +160,11 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_sgt(ptr noalias %s
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:
 ; CHECK-NEXT:    [[INC]] = add nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[COND:%.*]] = icmp sgt i64 [[INC]], [[NEW_BOUND]]
+; CHECK-NEXT:    [[COND:%.*]] = icmp eq i64 [[IV]], [[UMIN]]
 ; CHECK-NEXT:    br i1 [[COND]], label [[LOOP_PH_SPLIT_SPLIT:%.*]], label [[LOOP]]
 ; CHECK:       loop.ph.split.split:
 ; CHECK-NEXT:    [[IV_LCSSA:%.*]] = phi i64 [ [[INC]], [[FOR_INC]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = icmp ne i64 [[IV_LCSSA]], [[N]]
+; CHECK-NEXT:    [[TMP0:%.*]] = icmp ne i64 [[UMIN]], [[SMAX]]
 ; CHECK-NEXT:    br i1 [[TMP0]], label [[LOOP_SPLIT_PREHEADER:%.*]], label [[EXIT:%.*]]
 ; CHECK:       loop.split.preheader:
 ; CHECK-NEXT:    br label [[LOOP_SPLIT:%.*]]
@@ -268,10 +269,10 @@ exit:
 define void @constant_split_loop_bound_and_exit_cond_inc_with_eq(ptr noalias %src, ptr noalias %dst, i64 %n) {
 ; CHECK-LABEL: @constant_split_loop_bound_and_exit_cond_inc_with_eq(
 ; CHECK-NEXT:  loop.ph:
+; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[N:%.*]], -1
+; CHECK-NEXT:    [[UMIN:%.*]] = call i64 @llvm.umin.i64(i64 [[TMP0]], i64 9)
 ; CHECK-NEXT:    br label [[LOOP_PH_SPLIT:%.*]]
 ; CHECK:       loop.ph.split:
-; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[N:%.*]], -1
-; CHECK-NEXT:    [[NEW_BOUND:%.*]] = call i64 @llvm.umin.i64(i64 [[TMP0]], i64 10)
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[INC:%.*]], [[FOR_INC:%.*]] ], [ 0, [[LOOP_PH_SPLIT]] ]
@@ -287,11 +288,11 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_eq(ptr noalias %sr
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:
 ; CHECK-NEXT:    [[INC]] = add nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[COND:%.*]] = icmp eq i64 [[INC]], [[NEW_BOUND]]
+; CHECK-NEXT:    [[COND:%.*]] = icmp eq i64 [[IV]], [[UMIN]]
 ; CHECK-NEXT:    br i1 [[COND]], label [[LOOP_PH_SPLIT_SPLIT:%.*]], label [[LOOP]]
 ; CHECK:       loop.ph.split.split:
 ; CHECK-NEXT:    [[IV_LCSSA:%.*]] = phi i64 [ [[INC]], [[FOR_INC]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[IV_LCSSA]], [[N]]
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[UMIN]], [[TMP0]]
 ; CHECK-NEXT:    br i1 [[TMP1]], label [[LOOP_SPLIT_PREHEADER:%.*]], label [[EXIT:%.*]]
 ; CHECK:       loop.split.preheader:
 ; CHECK-NEXT:    br label [[LOOP_SPLIT:%.*]]
@@ -396,14 +397,14 @@ exit:
 define void @constant_split_loop_bound_and_exit_cond_inc_with_sge(ptr noalias %src, ptr noalias %dst, i64 %n) {
 ; CHECK-LABEL: @constant_split_loop_bound_and_exit_cond_inc_with_sge(
 ; CHECK-NEXT:  loop.ph:
-; CHECK-NEXT:    br label [[LOOP_PH_SPLIT:%.*]]
-; CHECK:       loop.ph.split:
 ; CHECK-NEXT:    [[SMAX:%.*]] = call i64 @llvm.smax.i64(i64 [[N:%.*]], i64 1)
 ; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i64 [[SMAX]], -1
-; CHECK-NEXT:    [[NEW_BOUND:%.*]] = call i64 @llvm.smin.i64(i64 [[TMP0]], i64 10)
+; CHECK-NEXT:    [[UMIN:%.*]] = call i64 @llvm.umin.i64(i64 [[TMP0]], i64 9)
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop.ph.split:
+; CHECK-NEXT:    br label [[LOOP1:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[INC:%.*]], [[FOR_INC:%.*]] ], [ 0, [[LOOP_PH_SPLIT]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[INC:%.*]], [[FOR_INC:%.*]] ], [ 0, [[LOOP]] ]
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], 10
 ; CHECK-NEXT:    br i1 true, label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
@@ -416,11 +417,11 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_sge(ptr noalias %s
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:
 ; CHECK-NEXT:    [[INC]] = add nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[COND:%.*]] = icmp sge i64 [[INC]], [[NEW_BOUND]]
-; CHECK-NEXT:    br i1 [[COND]], label [[LOOP_PH_SPLIT_SPLIT:%.*]], label [[LOOP]]
+; CHECK-NEXT:    [[SPLIT_COND:%.*]] = icmp eq i64 [[IV]], [[UMIN]]
+; CHECK-NEXT:    br i1 [[SPLIT_COND]], label [[LOOP_PH_SPLIT_SPLIT:%.*]], label [[LOOP1]]
 ; CHECK:       loop.ph.split.split:
 ; CHECK-NEXT:    [[IV_LCSSA:%.*]] = phi i64 [ [[INC]], [[FOR_INC]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[IV_LCSSA]], [[N]]
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[UMIN]], [[TMP0]]
 ; CHECK-NEXT:    br i1 [[TMP1]], label [[LOOP_SPLIT_PREHEADER:%.*]], label [[EXIT:%.*]]
 ; CHECK:       loop.split.preheader:
 ; CHECK-NEXT:    br label [[LOOP_SPLIT:%.*]]
@@ -525,14 +526,15 @@ exit:
 define void @constant_split_loop_bound_and_exit_cond_inc_with_step_is_not_one(ptr noalias %src, ptr noalias %dst, i64 %n) {
 ; CHECK-LABEL: @constant_split_loop_bound_and_exit_cond_inc_with_step_is_not_one(
 ; CHECK-NEXT:  loop.ph:
-; CHECK-NEXT:    br label [[LOOP_PH_SPLIT:%.*]]
-; CHECK:       loop.ph.split:
 ; CHECK-NEXT:    [[SMAX:%.*]] = call i64 @llvm.smax.i64(i64 [[N:%.*]], i64 1)
 ; CHECK-NEXT:    [[TMP0:%.*]] = lshr i64 [[SMAX]], 1
-; CHECK-NEXT:    [[NEW_BOUND:%.*]] = call i64 @llvm.smin.i64(i64 [[TMP0]], i64 10)
+; CHECK-NEXT:    [[UMIN:%.*]] = call i64 @llvm.umin.i64(i64 [[TMP0]], i64 4)
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop.ph.split:
+; CHECK-NEXT:    br label [[LOOP1:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[INC:%.*]], [[FOR_INC:%.*]] ], [ 0, [[LOOP_PH_SPLIT]] ]
+; CHECK-NEXT:    [[INDVAR:%.*]] = phi i64 [ 0, [[LOOP]] ], [ [[INDVAR_NEXT:%.*]], [[FOR_INC:%.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[INC:%.*]], [[FOR_INC]] ], [ 0, [[LOOP]] ]
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], 10
 ; CHECK-NEXT:    br i1 true, label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
@@ -545,11 +547,12 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_step_is_not_one(pt
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:
 ; CHECK-NEXT:    [[INC]] = add nuw nsw i64 [[IV]], 2
-; CHECK-NEXT:    [[COND:%.*]] = icmp sgt i64 [[INC]], [[NEW_BOUND]]
-; CHECK-NEXT:    br i1 [[COND]], label [[LOOP_PH_SPLIT_SPLIT:%.*]], label [[LOOP]]
+; CHECK-NEXT:    [[INDVAR_NEXT]] = add i64 [[INDVAR]], 1
+; CHECK-NEXT:    [[SPLIT_COND:%.*]] = icmp eq i64 [[INDVAR]], [[UMIN]]
+; CHECK-NEXT:    br i1 [[SPLIT_COND]], label [[LOOP_PH_SPLIT_SPLIT:%.*]], label [[LOOP1]]
 ; CHECK:       loop.ph.split.split:
 ; CHECK-NEXT:    [[IV_LCSSA:%.*]] = phi i64 [ [[INC]], [[FOR_INC]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[IV_LCSSA]], [[N]]
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[UMIN]], [[TMP0]]
 ; CHECK-NEXT:    br i1 [[TMP1]], label [[LOOP_SPLIT_PREHEADER:%.*]], label [[EXIT:%.*]]
 ; CHECK:       loop.split.preheader:
 ; CHECK-NEXT:    br label [[LOOP_SPLIT:%.*]]
@@ -691,12 +694,15 @@ exit:
   ret void
 }
 
-define void @varialbe_split_loop_bound_and_exit_cond_dec_with_slt(i64 %a, ptr noalias %src, ptr noalias %dst, i64 %n) {
-; CHECK-LABEL: @varialbe_split_loop_bound_and_exit_cond_dec_with_slt(
+; Keep the decrement defined through the last iteration. Cover both a
+; triangle with a variable threshold and a diamond with a constant one.
+define void @variable_split_loop_bound_and_exit_cond_dec_with_slt(i64 %a, ptr noalias %src, ptr noalias %dst, i64 %n) {
+; CHECK-LABEL: @variable_split_loop_bound_and_exit_cond_dec_with_slt(
 ; CHECK-NEXT:  loop.ph:
+; CHECK-NEXT:    [[N:%.*]] = call i64 @llvm.smax.i64(i64 [[N1:%.*]], i64 1)
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[DEC:%.*]], [[FOR_DEC:%.*]] ], [ 0, [[LOOP_PH:%.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[DEC:%.*]], [[FOR_DEC:%.*]] ], [ 20, [[LOOP_PH:%.*]] ]
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], [[A:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[FOR_DEC]]
 ; CHECK:       if.then:
@@ -707,16 +713,17 @@ define void @varialbe_split_loop_bound_and_exit_cond_dec_with_slt(i64 %a, ptr no
 ; CHECK-NEXT:    br label [[FOR_DEC]]
 ; CHECK:       for.dec:
 ; CHECK-NEXT:    [[DEC]] = sub nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[COND:%.*]] = icmp slt i64 [[DEC]], [[N:%.*]]
+; CHECK-NEXT:    [[COND:%.*]] = icmp slt i64 [[DEC]], [[N]]
 ; CHECK-NEXT:    br i1 [[COND]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
 ;
 loop.ph:
+  %limit = call i64 @llvm.smax.i64(i64 %n, i64 1)
   br label %loop
 
 loop:
-  %iv = phi i64 [ %dec, %for.dec ], [ 0, %loop.ph ]
+  %iv = phi i64 [ %dec, %for.dec ], [ 20, %loop.ph ]
   %cmp = icmp ult i64 %iv, %a
   br i1 %cmp, label %if.then, label %for.dec
 
@@ -729,97 +736,7 @@ if.then:
 
 for.dec:
   %dec = sub nuw nsw i64 %iv, 1
-  %cond = icmp slt i64 %dec, %n
-  br i1 %cond, label %exit, label %loop
-
-exit:
-  ret void
-}
-
-define void @constant_split_loop_bound_and_exit_cond_dec_with_slt(ptr noalias %src, ptr noalias %dst, i64 %n) {
-; CHECK-LABEL: @constant_split_loop_bound_and_exit_cond_dec_with_slt(
-; CHECK-NEXT:  loop.ph:
-; CHECK-NEXT:    br label [[LOOP:%.*]]
-; CHECK:       loop:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[DEC:%.*]], [[FOR_DEC:%.*]] ], [ 0, [[LOOP_PH:%.*]] ]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], 10
-; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[FOR_DEC]]
-; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
-; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
-; CHECK-NEXT:    br label [[FOR_DEC]]
-; CHECK:       for.dec:
-; CHECK-NEXT:    [[DEC]] = sub nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[COND:%.*]] = icmp slt i64 [[DEC]], [[N:%.*]]
-; CHECK-NEXT:    br i1 [[COND]], label [[EXIT:%.*]], label [[LOOP]]
-; CHECK:       exit:
-; CHECK-NEXT:    ret void
-;
-loop.ph:
-  br label %loop
-
-loop:
-  %iv = phi i64 [ %dec, %for.dec ], [ 0, %loop.ph ]
-  %cmp = icmp ult i64 %iv, 10
-  br i1 %cmp, label %if.then, label %for.dec
-
-if.then:
-  %src.arrayidx = getelementptr inbounds i64, ptr %src, i64 %iv
-  %val = load i64, ptr %src.arrayidx
-  %dst.arrayidx = getelementptr inbounds i64, ptr %dst, i64 %iv
-  store i64 %val, ptr %dst.arrayidx
-  br label %for.dec
-
-for.dec:
-  %dec = sub nuw nsw i64 %iv, 1
-  %cond = icmp slt i64 %dec, %n
-  br i1 %cond, label %exit, label %loop
-
-exit:
-  ret void
-}
-
-define void @variable_split_loop_bound_and_exit_cond_dec_with_sle(i64 %a, ptr noalias %src, ptr noalias %dst, i64 %n) {
-; CHECK-LABEL: @variable_split_loop_bound_and_exit_cond_dec_with_sle(
-; CHECK-NEXT:  loop.ph:
-; CHECK-NEXT:    br label [[LOOP:%.*]]
-; CHECK:       loop:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[DEC:%.*]], [[FOR_DEC:%.*]] ], [ 0, [[LOOP_PH:%.*]] ]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], [[A:%.*]]
-; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[FOR_DEC]]
-; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
-; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
-; CHECK-NEXT:    br label [[FOR_DEC]]
-; CHECK:       for.dec:
-; CHECK-NEXT:    [[DEC]] = sub nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[COND:%.*]] = icmp sle i64 [[DEC]], [[N:%.*]]
-; CHECK-NEXT:    br i1 [[COND]], label [[EXIT:%.*]], label [[LOOP]]
-; CHECK:       exit:
-; CHECK-NEXT:    ret void
-;
-loop.ph:
-  br label %loop
-
-loop:
-  %iv = phi i64 [ %dec, %for.dec ], [ 0, %loop.ph ]
-  %cmp = icmp ult i64 %iv, %a
-  br i1 %cmp, label %if.then, label %for.dec
-
-if.then:
-  %src.arrayidx = getelementptr inbounds i64, ptr %src, i64 %iv
-  %val = load i64, ptr %src.arrayidx
-  %dst.arrayidx = getelementptr inbounds i64, ptr %dst, i64 %iv
-  store i64 %val, ptr %dst.arrayidx
-  br label %for.dec
-
-for.dec:
-  %dec = sub nuw nsw i64 %iv, 1
-  %cond = icmp sle i64 %dec, %n
+  %cond = icmp slt i64 %dec, %limit
   br i1 %cond, label %exit, label %loop
 
 exit:
@@ -829,31 +746,35 @@ exit:
 define void @constant_split_loop_bound_and_exit_cond_dec_with_sle(ptr noalias %src, ptr noalias %dst, i64 %n) {
 ; CHECK-LABEL: @constant_split_loop_bound_and_exit_cond_dec_with_sle(
 ; CHECK-NEXT:  loop.ph:
+; CHECK-NEXT:    [[N:%.*]] = call i64 @llvm.smax.i64(i64 [[N1:%.*]], i64 0)
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[DEC:%.*]], [[FOR_DEC:%.*]] ], [ 0, [[LOOP_PH:%.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[DEC:%.*]], [[FOR_DEC1:%.*]] ], [ 20, [[LOOP_PH:%.*]] ]
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], 10
-; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[FOR_DEC]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[FOR_DEC:%.*]]
 ; CHECK:       if.then:
 ; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
-; CHECK-NEXT:    br label [[FOR_DEC]]
+; CHECK-NEXT:    br label [[FOR_DEC1]]
+; CHECK:       if.else:
+; CHECK-NEXT:    br label [[FOR_DEC1]]
 ; CHECK:       for.dec:
 ; CHECK-NEXT:    [[DEC]] = sub nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[COND:%.*]] = icmp sle i64 [[DEC]], [[N:%.*]]
+; CHECK-NEXT:    [[COND:%.*]] = icmp sle i64 [[DEC]], [[N]]
 ; CHECK-NEXT:    br i1 [[COND]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
 ;
 loop.ph:
+  %limit = call i64 @llvm.smax.i64(i64 %n, i64 0)
   br label %loop
 
 loop:
-  %iv = phi i64 [ %dec, %for.dec ], [ 0, %loop.ph ]
+  %iv = phi i64 [ %dec, %for.dec ], [ 20, %loop.ph ]
   %cmp = icmp ult i64 %iv, 10
-  br i1 %cmp, label %if.then, label %for.dec
+  br i1 %cmp, label %if.then, label %if.else
 
 if.then:
   %src.arrayidx = getelementptr inbounds i64, ptr %src, i64 %iv
@@ -862,9 +783,12 @@ if.then:
   store i64 %val, ptr %dst.arrayidx
   br label %for.dec
 
+if.else:
+  br label %for.dec
+
 for.dec:
   %dec = sub nuw nsw i64 %iv, 1
-  %cond = icmp sle i64 %dec, %n
+  %cond = icmp sle i64 %dec, %limit
   br i1 %cond, label %exit, label %loop
 
 exit:
@@ -875,10 +799,10 @@ exit:
 define void @constant_split_loop_bound_and_exit_cond_inc_with_sgt_and_is_not_scevable_phi(ptr noalias %src, ptr noalias %dst, i64 %n) {
 ; CHECK-LABEL: @constant_split_loop_bound_and_exit_cond_inc_with_sgt_and_is_not_scevable_phi(
 ; CHECK-NEXT:  loop.ph:
+; CHECK-NEXT:    [[SMAX:%.*]] = call i64 @llvm.smax.i64(i64 [[N:%.*]], i64 0)
+; CHECK-NEXT:    [[UMIN:%.*]] = call i64 @llvm.umin.i64(i64 [[SMAX]], i64 9)
 ; CHECK-NEXT:    br label [[LOOP_PH_SPLIT:%.*]]
 ; CHECK:       loop.ph.split:
-; CHECK-NEXT:    [[SMAX:%.*]] = call i64 @llvm.smax.i64(i64 [[N:%.*]], i64 0)
-; CHECK-NEXT:    [[NEW_BOUND:%.*]] = call i64 @llvm.smin.i64(i64 [[SMAX]], i64 10)
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IS_NOT_SCEVABLE_PHI:%.*]] = phi double [ 1.000000e+00, [[FOR_INC:%.*]] ], [ 2.000000e+00, [[LOOP_PH_SPLIT]] ]
@@ -895,12 +819,12 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_sgt_and_is_not_sce
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:
 ; CHECK-NEXT:    [[INC]] = add nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[COND:%.*]] = icmp sgt i64 [[INC]], [[NEW_BOUND]]
+; CHECK-NEXT:    [[COND:%.*]] = icmp eq i64 [[IV]], [[UMIN]]
 ; CHECK-NEXT:    br i1 [[COND]], label [[LOOP_PH_SPLIT_SPLIT:%.*]], label [[LOOP]]
 ; CHECK:       loop.ph.split.split:
 ; CHECK-NEXT:    [[IS_NOT_SCEVABLE_PHI_LCSSA:%.*]] = phi double [ 1.000000e+00, [[FOR_INC]] ]
 ; CHECK-NEXT:    [[IV_LCSSA:%.*]] = phi i64 [ [[INC]], [[FOR_INC]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = icmp ne i64 [[IV_LCSSA]], [[N]]
+; CHECK-NEXT:    [[TMP0:%.*]] = icmp ne i64 [[UMIN]], [[SMAX]]
 ; CHECK-NEXT:    br i1 [[TMP0]], label [[LOOP_SPLIT_PREHEADER:%.*]], label [[EXIT:%.*]]
 ; CHECK:       loop.split.preheader:
 ; CHECK-NEXT:    br label [[LOOP_SPLIT:%.*]]
