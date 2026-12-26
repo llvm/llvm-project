@@ -3746,6 +3746,26 @@ void mergeInheritableAttributes(ASTReader &Reader, Decl *D, Decl *Previous) {
       D->addAttr(NewAttr);
     }
   }
+
+  // A namespace's visibility applies only to that namespace block, and Sema
+  // does not merge attributes across ClassTemplateSpecializationDecl
+  // redeclarations.
+  if (isa<NamespaceDecl, ClassTemplateSpecializationDecl>(D))
+    return;
+
+  if (const auto *VA = Previous->getAttr<VisibilityAttr>();
+      VA && !D->hasAttr<VisibilityAttr>()) {
+    NewAttr = VA->clone(Context);
+    NewAttr->setInherited(true);
+    D->addAttr(NewAttr);
+  }
+
+  if (const auto *TVA = Previous->getAttr<TypeVisibilityAttr>();
+      TVA && !D->hasAttr<TypeVisibilityAttr>()) {
+    NewAttr = TVA->clone(Context);
+    NewAttr->setInherited(true);
+    D->addAttr(NewAttr);
+  }
 }
 } // namespace
 
@@ -3989,10 +4009,7 @@ void ASTDeclReader::attachPreviousDecl(ASTReader &Reader, Decl *D,
     inheritDefaultTemplateArguments(Reader.getContext(),
                                     cast<TemplateDecl>(Previous), TD);
 
-  // If any of the declaration in the chain contains an Inheritable attribute,
-  // it needs to be added to all the declarations in the redeclarable chain.
-  // FIXME: Only the logic of merging MSInheritableAttr is present, it should
-  // be extended for all inheritable attributes.
+  // FIXME: Extend this to handle all inheritable attributes.
   mergeInheritableAttributes(Reader, D, Previous);
 }
 
