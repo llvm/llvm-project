@@ -11,6 +11,12 @@ RUN: FileCheck %s --check-prefix=WARNING < %t.warn.log
 RUN: llvm-bolt %t -o %t.nodefault.bolt >%t.default.log 2>&1
 RUN: FileCheck %s --check-prefix=NO-WARNING < %t.default.log
 
+RUN: llvm-bolt %t -o %t.false.bolt --use-gnu-stack=false >%t.false.log 2>&1
+RUN: FileCheck %s --check-prefix=NO-WARNING < %t.false.log
+
+RUN: llvm-bolt %t -o %t.zero.bolt --use-gnu-stack=0 >%t.zero.log 2>&1
+RUN: FileCheck %s --check-prefix=NO-WARNING < %t.zero.log
+
 WARNING: BOLT-WARNING: '-use-gnu-stack' is deprecated; the strip/objcopy issue it works around was fixed in binutils 2.44, so use the default program header layout instead.
 
 NO-WARNING-NOT: BOLT-WARNING: '-use-gnu-stack' is deprecated
