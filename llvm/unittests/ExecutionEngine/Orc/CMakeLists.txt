@@ -45,6 +45,7 @@ add_llvm_unittest(OrcJITTests
   MemoryMapperTest.cpp
   ObjectFormatsTest.cpp
   ObjectLinkingLayerTest.cpp
+  OrcABISupportTest.cpp
   OrcCAPITest.cpp
   OrcTestCommon.cpp
   ProxyTest.cpp

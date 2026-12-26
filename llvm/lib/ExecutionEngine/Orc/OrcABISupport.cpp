@@ -8,9 +8,9 @@
 
 #include "llvm/ExecutionEngine/Orc/OrcABISupport.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/raw_ostream.h"
-#include "llvm/TargetParser/Host.h"
 
 #define DEBUG_TYPE "orc"
 
@@ -1245,27 +1245,16 @@ void OrcLoongArch64::writeIndirectStubsBlock(
   }
 }
 
-// z10, z196, zEC12 and "generic" lack the vector facility. Any other host CPU
-// name is assumed to have it, since skipping the save on a vector-capable
-// machine would silently corrupt vector arguments.
-static bool hostHasVectorFacility() {
-  static const bool HasVector = [] {
-    StringRef CPU = sys::getHostCPUName();
-    return !(CPU == "z10" || CPU == "z196" || CPU == "zEC12" ||
-             CPU == "generic");
-  }();
-  return HasVector;
-}
-
 void OrcSystemZ::writeResolverCode(char *ResolverWorkingMem,
                                    ExecutorAddr ResolverTargetAddress,
                                    ExecutorAddr ReentryFnAddr,
                                    ExecutorAddr ReentryCtxAddr) {
-  // Frame: 288 bytes below the incoming %r15.
+  // Frame: 320 bytes below the incoming %r15.
   //   0..159(%r15):   outgoing area for the reenter call
   //   160..287(%r15): vector argument register save area (%v24-%v31)
-  //   304..415(%r15): caller's GPR save area, %r2..%r15  (16 + 288)
-  //   416..447(%r15): caller's FPR save area, %f0/%f2/%f4/%f6 (128 + 288)
+  //   288..311(%r15): STFLE facility list (3 doublewords)
+  //   336..447(%r15): caller's GPR save area, %r2..%r15  (16 + 320)
+  //   448..479(%r15): caller's FPR save area, %f0/%f2/%f4/%f6 (128 + 320)
   //
   // On entry %r1 = trampoline + 8 and %r14 = original caller's return address.
   // reenter(%r2 = ReentryCtxAddr, %r3 = trampoline address = %r1 - 8).
@@ -1273,69 +1262,67 @@ void OrcSystemZ::writeResolverCode(char *ResolverWorkingMem,
   // The reentry function returns the implementation address in %r2.
   // Move it to %r1 before restoring the saved registers.
   //
-  // %r0 and %r1 are scratch and are not saved.
+  // %r0 and %r1 are scratch and are not saved. %r0 is set to 2 before each
+  // STFLE so that exactly three doublewords (24 bytes) are stored.
   //
-  // Lctx is at 0x58 and lgrl is at 0x28: (0x58 - 0x28) / 2 = 0x18.
-  // Lfn  is at 0x60 and lgrl is at 0x2e: (0x60 - 0x2e) / 2 = 0x19.
+  // The vector facility is checked at runtime with STFLE so that the resolver
+  // is correct for the executor rather than the host that wrote it.
+  //
+  // Lctx is at 0x78 and lgrl is at 0x38: (0x78 - 0x38) / 2 = 0x20.
+  // Lfn  is at 0x80 and lgrl is at 0x3e: (0x80 - 0x3e) / 2 = 0x21.
 
   // clang-format off
   const uint8_t ResolverCodeTemplate[] = {
       0xeb, 0x2f, 0xf0, 0x10, 0x00, 0x24, // 0x00: stmg %r2, %r15, 16(%r15)
-      0xa7, 0xfb, 0xfe, 0xe0,             // 0x06: aghi %r15, -288
-      0x60, 0x00, 0xf1, 0xa0,             // 0x0a: std  %f0, 416(%r15)
-      0x60, 0x20, 0xf1, 0xa8,             // 0x0e: std  %f2, 424(%r15)
-      0x60, 0x40, 0xf1, 0xb0,             // 0x12: std  %f4, 432(%r15)
-      0x60, 0x60, 0xf1, 0xb8,             // 0x16: std  %f6, 440(%r15)
+      0xa7, 0xfb, 0xfe, 0xc0,             // 0x06: aghi %r15, -320
+      0x60, 0x00, 0xf1, 0xc0,             // 0x0a: std  %f0, 448(%r15)
+      0x60, 0x20, 0xf1, 0xc8,             // 0x0e: std  %f2, 456(%r15)
+      0x60, 0x40, 0xf1, 0xd0,             // 0x12: std  %f4, 464(%r15)
+      0x60, 0x60, 0xf1, 0xd8,             // 0x16: std  %f6, 472(%r15)
 
-      // 0x1a: vstm %v24, %v31, 160(%r15) OR 6-byte NOP for pre-z13
-      0xe7, 0x8f, 0xf0, 0xa0, 0x0c, 0x3e,
+      0xa7, 0x09, 0x00, 0x02,             // 0x1a: lghi %r0, 2
+      0xb2, 0xb0, 0xf1, 0x20,             // 0x1e: stfle 288(%r15)
+      0x91, 0x40, 0xf1, 0x30,             // 0x22: tm   304(%r15), 0x40
+      0xa7, 0x84, 0x00, 0x05,             // 0x26: jz   .Lno_vstm
+      0xe7, 0x8f, 0xf0, 0xa0, 0x0c, 0x3e, // 0x2a: vstm %v24, %v31, 160(%r15)
 
-      0xb9, 0x04, 0x00, 0x31,             // 0x20: lgr   %r3, %r1
-      0xa7, 0x3b, 0xff, 0xf8,             // 0x24: aghi  %r3, -8
-      0xc4, 0x28, 0x00, 0x00, 0x00, 0x18, // 0x28: lgrl  %r2, Lctx (disp = 0x18)
-      0xc4, 0x18, 0x00, 0x00, 0x00, 0x19, // 0x2e: lgrl  %r1, Lfn (disp = 0x19)
-      0x0d, 0xe1,                         // 0x34: basr  %r14, %r1
+      0xb9, 0x04, 0x00, 0x31,             // 0x30: lgr   %r3, %r1
+      0xa7, 0x3b, 0xff, 0xf8,             // 0x34: aghi  %r3, -8
+      0xc4, 0x28, 0x00, 0x00, 0x00, 0x20, // 0x38: lgrl  %r2, Lctx (disp = 0x20)
+      0xc4, 0x18, 0x00, 0x00, 0x00, 0x21, // 0x3e: lgrl  %r1, Lfn  (disp = 0x21)
+      0x0d, 0xe1,                         // 0x44: basr  %r14, %r1
 
-      // 0x36: vlm %v24, %v31, 160(%r15) OR 6-byte NOP for pre-z13
-      0xe7, 0x8f, 0xf0, 0xa0, 0x0c, 0x36,
+      0xa7, 0x09, 0x00, 0x02,             // 0x46: lghi %r0, 2
+      0xb2, 0xb0, 0xf1, 0x20,             // 0x4a: stfle 288(%r15)
+      0x91, 0x40, 0xf1, 0x30,             // 0x4e: tm   304(%r15), 0x40
+      0xa7, 0x84, 0x00, 0x05,             // 0x52: jz   .Lno_vlm
+      0xe7, 0x8f, 0xf0, 0xa0, 0x0c, 0x36, // 0x56: vlm  %v24, %v31, 160(%r15)
 
-      0x68, 0x00, 0xf1, 0xa0,             // 0x3c: ld    %f0, 416(%r15)
-      0x68, 0x20, 0xf1, 0xa8,             // 0x40: ld    %f2, 424(%r15)
-      0x68, 0x40, 0xf1, 0xb0,             // 0x44: ld    %f4, 432(%r15)
-      0x68, 0x60, 0xf1, 0xb8,             // 0x48: ld    %f6, 440(%r15)
-      0xb9, 0x04, 0x00, 0x12,             // 0x4c: lgr   %r1, %r2
-      0xeb, 0x2f, 0xf1, 0x30, 0x00, 0x04, // 0x50: lmg   %r2, %r15, 304(%r15)
-      0x07, 0xf1,                         // 0x56: br    %r1
+      0x68, 0x00, 0xf1, 0xc0,             // 0x5c: ld    %f0, 448(%r15)
+      0x68, 0x20, 0xf1, 0xc8,             // 0x60: ld    %f2, 456(%r15)
+      0x68, 0x40, 0xf1, 0xd0,             // 0x64: ld    %f4, 464(%r15)
+      0x68, 0x60, 0xf1, 0xd8,             // 0x68: ld    %f6, 472(%r15)
+      0xb9, 0x04, 0x00, 0x12,             // 0x6c: lgr   %r1, %r2
+      0xeb, 0x2f, 0xf1, 0x50, 0x00, 0x04, // 0x70: lmg   %r2, %r15, 336(%r15)
+      0x07, 0xf1,                         // 0x76: br    %r1
 
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 0x58: Lctx
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 0x60: Lfn
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 0x78: Lctx
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 0x80: Lfn
   };
   // clang-format on
 
   static_assert(sizeof(ResolverCodeTemplate) == ResolverCodeSize,
                 "ResolverCodeSize does not match template size");
 
-  uint8_t ResolverCode[ResolverCodeSize];
-  memcpy(ResolverCode, ResolverCodeTemplate, ResolverCodeSize);
+  const unsigned ReentryCtxAddrOffset = 0x78;
+  const unsigned ReentryFnAddrOffset = 0x80;
 
-  // The template assumes the vector facility. Without it, overwrite the two
-  // vector transfers with 6-byte no-ops (BRCL 0, 0).
-  if (!hostHasVectorFacility()) {
-    const uint8_t NopCode[] = {0xc0, 0x04, 0x00, 0x00, 0x00, 0x00};
-    const unsigned VstmOffset = 0x1a;
-    const unsigned VlmOffset = 0x36;
-    memcpy(ResolverCode + VstmOffset, NopCode, sizeof(NopCode));
-    memcpy(ResolverCode + VlmOffset, NopCode, sizeof(NopCode));
-  }
-
-  const unsigned ReentryCtxAddrOffset = 0x58;
-  const unsigned ReentryFnAddrOffset = 0x60;
-
-  memcpy(ResolverWorkingMem, ResolverCode, sizeof(ResolverCode));
-  memcpy(ResolverWorkingMem + ReentryCtxAddrOffset, &ReentryCtxAddr,
-         sizeof(uint64_t));
-  memcpy(ResolverWorkingMem + ReentryFnAddrOffset, &ReentryFnAddr,
-         sizeof(uint64_t));
+  memcpy(ResolverWorkingMem, ResolverCodeTemplate,
+         sizeof(ResolverCodeTemplate));
+  support::endian::write64be(ResolverWorkingMem + ReentryCtxAddrOffset,
+                             ReentryCtxAddr.getValue());
+  support::endian::write64be(ResolverWorkingMem + ReentryFnAddrOffset,
+                             ReentryFnAddr.getValue());
 }
 
 void OrcSystemZ::writeTrampolines(char *TrampolineBlockWorkingMem,
@@ -1353,8 +1340,8 @@ void OrcSystemZ::writeTrampolines(char *TrampolineBlockWorkingMem,
   // lgrl displacement = (Lptr - lgrl_addr) / 2, stored big-endian in +2..+5.
 
   const unsigned PtrOffset = alignTo(NumTrampolines * TrampolineSize, 8);
-  memcpy(TrampolineBlockWorkingMem + PtrOffset, &ResolverAddr,
-         sizeof(uint64_t));
+  support::endian::write64be(TrampolineBlockWorkingMem + PtrOffset,
+                             ResolverAddr.getValue());
 
   uint8_t *Trampolines = reinterpret_cast<uint8_t *>(TrampolineBlockWorkingMem);
 
