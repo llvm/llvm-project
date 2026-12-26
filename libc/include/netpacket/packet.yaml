@@ -1,0 +1,78 @@
+header: netpacket/packet.h
+standards:
+  - linux
+macros:
+  - macro_name: PACKET_HOST
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_BROADCAST
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_MULTICAST
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_OTHERHOST
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_OUTGOING
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_LOOPBACK
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_FASTROUTE
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_ADD_MEMBERSHIP
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_DROP_MEMBERSHIP
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_RECV_OUTPUT
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_RX_RING
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_STATISTICS
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_COPY_THRESH
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_AUXDATA
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_ORIGDEV
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_VERSION
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_HDRLEN
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_RESERVE
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_TX_RING
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_LOSS
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_VNET_HDR
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_TX_TIMESTAMP
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_TIMESTAMP
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_FANOUT
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_TX_HAS_OFF
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_QDISC_BYPASS
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_ROLLOVER_STATS
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_FANOUT_DATA
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_IGNORE_OUTGOING
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_VNET_HDR_SZ
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_MR_MULTICAST
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_MR_PROMISC
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_MR_ALLMULTI
+    macro_header: netpacket-packet-macros.h
+  - macro_name: PACKET_MR_UNICAST
+    macro_header: netpacket-packet-macros.h
+types:
+  - type_name: struct_packet_mreq
+  - type_name: struct_sockaddr_ll
+enums: []
+objects: []
+functions: []

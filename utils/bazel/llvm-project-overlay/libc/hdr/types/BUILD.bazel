@@ -420,6 +420,26 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "struct_sockaddr_ll",
+    hdrs = ["struct_sockaddr_ll.h"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = select({
+        "//libc:full_build": ["//libc/include:llvm_libc_types_struct_sockaddr_ll"],
+        "//conditions:default": [],
+    }),
+)
+
+libc_support_library(
+    name = "struct_packet_mreq",
+    hdrs = ["struct_packet_mreq.h"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = select({
+        "//libc:full_build": ["//libc/include:llvm_libc_types_struct_packet_mreq"],
+        "//conditions:default": [],
+    }),
+)
+
+libc_support_library(
     name = "struct_sockaddr_storage",
     hdrs = ["struct_sockaddr_storage.h"],
     deps = select({
