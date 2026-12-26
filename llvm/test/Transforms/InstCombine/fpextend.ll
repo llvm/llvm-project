@@ -675,3 +675,32 @@ define float @ItoFtoF_s32_f16_f32_sext_shl(i8 %a) {
   %r = fpext half %h to float
   ret float %r
 }
+
+; uitofp nneg is the same as sitofp: a negative F yields poison, so the
+; round trip through double is exact.
+
+define i64 @FtoItoFtoI_f32_s64_nneg_f64_s64(float %f) {
+; CHECK-LABEL: @FtoItoFtoI_f32_s64_nneg_f64_s64(
+; CHECK-NEXT:    [[I:%.*]] = fptosi float [[F:%.*]] to i64
+; CHECK-NEXT:    ret i64 [[I]]
+;
+  %i = fptosi float %f to i64
+  %x = uitofp nneg i64 %i to double
+  %r = fptosi double %x to i64
+  ret i64 %r
+}
+
+; half has a narrower exponent range than i32, but every value of %f fits into
+; half again.
+
+define float @FtoItoFtoF_f16_s32_f16_f32(half %f) {
+; CHECK-LABEL: @FtoItoFtoF_f16_s32_f16_f32(
+; CHECK-NEXT:    [[I:%.*]] = fptosi half [[F:%.*]] to i32
+; CHECK-NEXT:    [[R:%.*]] = sitofp i32 [[I]] to float
+; CHECK-NEXT:    ret float [[R]]
+;
+  %i = fptosi half %f to i32
+  %x = sitofp i32 %i to half
+  %r = fpext half %x to float
+  ret float %r
+}

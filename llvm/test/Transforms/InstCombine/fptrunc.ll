@@ -463,3 +463,23 @@ define half @fptrunc_fadd_sitofp_in_range(i32 %a, half %y) {
   %r = fptrunc float %add to half
   ret half %r
 }
+
+; uitofp nneg is the same as sitofp, so only the magnitude bits of %s need to
+; fit into the significand of float.
+
+define float @fptrunc_fadd_uitofp_nneg(i32 %a, float %y) {
+; CHECK-LABEL: @fptrunc_fadd_uitofp_nneg(
+; CHECK-NEXT:    [[S:%.*]] = ashr i32 [[A:%.*]], 8
+; CHECK-NEXT:    [[X:%.*]] = uitofp nneg i32 [[S]] to double
+; CHECK-NEXT:    [[YE:%.*]] = fpext float [[Y:%.*]] to double
+; CHECK-NEXT:    [[ADD:%.*]] = fadd double [[X]], [[YE]]
+; CHECK-NEXT:    [[R:%.*]] = fptrunc double [[ADD]] to float
+; CHECK-NEXT:    ret float [[R]]
+;
+  %s = ashr i32 %a, 8
+  %x = uitofp nneg i32 %s to double
+  %ye = fpext float %y to double
+  %add = fadd double %x, %ye
+  %r = fptrunc double %add to float
+  ret float %r
+}
