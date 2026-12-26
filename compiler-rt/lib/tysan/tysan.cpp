@@ -355,6 +355,11 @@ static void __tysan_check_internal(void *addr, int size,
     OldTDPtr -= i;
     OldTD = *OldTDPtr;
 
+    // An overlapping store or a partial copy can leave an interior byte whose
+    // first byte no longer holds a type descriptor. Its type is unknown.
+    if (((sptr)OldTD) <= 0)
+      return;
+
     if (!isAliasingLegal(td, OldTD, i))
       reportError(addr, size, td, OldTD, AccessStr,
                   "accesses part of an existing object", -i, pc, bp, sp);
