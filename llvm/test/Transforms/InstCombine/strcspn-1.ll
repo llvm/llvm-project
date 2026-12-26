@@ -49,7 +49,7 @@ define i64 @test_simplify3() {
 
 define i64 @test_simplify4(ptr %s) {
 ; CHECK-LABEL: @test_simplify4(
-; CHECK-NEXT:    [[STRCSPN:%.*]] = call i64 @strcspn(ptr [[S:%.*]], ptr nonnull @abcba)
+; CHECK-NEXT:    [[STRCSPN:%.*]] = call i64 @strcspn(ptr [[S:%.*]], ptr nonnull @str)
 ; CHECK-NEXT:    ret i64 [[STRCSPN]]
 ;
   %ret = call i64 @strcspn(ptr %s, ptr @abcba)
