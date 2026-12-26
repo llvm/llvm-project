@@ -117,3 +117,72 @@ void addr_only(int x) {
 #pragma omp target data use_device_addr(x) default(none)
   foo(x);
 }
+
+// The nesting rules of a task region apply to constructs closely nested in
+// the block.
+void nesting(int *p, int n) {
+#pragma omp parallel
+  {
+#pragma omp target data map(tofrom : p[0:n])
+    // omp60-error@+1 {{region cannot be closely nested inside 'target_data' region; perhaps you forget to enclose 'omp for' directive into a parallel region?}}
+#pragma omp for
+    for (int i = 0; i < n; ++i)
+      foo(p[i]);
+#pragma omp target data map(tofrom : p[0:n])
+    // omp60-error@+1 {{region cannot be closely nested inside 'target_data' region; perhaps you forget to enclose 'omp single' directive into a parallel region?}}
+#pragma omp single
+    foo(0);
+#pragma omp target data map(tofrom : p[0:n])
+    {
+      // omp60-error@+1 {{region cannot be closely nested inside 'target_data' region}}
+#pragma omp barrier
+    }
+#pragma omp target data map(tofrom : p[0:n])
+    // omp60-error@+1 {{region cannot be closely nested inside 'target_data' region}}
+#pragma omp scope
+    foo(1);
+#pragma omp target data map(tofrom : p[0:n])
+    // omp60-error@+1 {{region cannot be closely nested inside 'target_data' region}}
+#pragma omp masked
+    foo(2);
+#pragma omp target data map(tofrom : p[0:n])
+    // omp60-error@+1 {{region cannot be closely nested inside 'target_data' region}}
+#pragma omp master
+    foo(3);
+  }
+}
+
+// The same constructs in a parallel region inside the block are fine.
+void nesting_in_parallel(int *p, int n) {
+#pragma omp target data map(tofrom : p[0:n])
+#pragma omp parallel
+  {
+#pragma omp for
+    for (int i = 0; i < n; ++i)
+      foo(p[i]);
+#pragma omp single
+    foo(0);
+#pragma omp barrier
+#pragma omp scope
+    foo(1);
+#pragma omp masked
+    foo(2);
+#pragma omp master
+    foo(3);
+  }
+}
+
+// A reduction variable of the enclosing parallel region can't be used in the
+// block.
+void reduction(int *p) {
+  int s = 0;
+  // omp60-note@+1 {{defined as reduction}}
+#pragma omp parallel reduction(+ : s)
+#pragma omp target data map(tofrom : p[0:1])
+  s += p[0]; // omp60-error {{reduction variables may not be accessed in an explicit task}}
+  // omp60-note@+1 {{defined as reduction}}
+#pragma omp parallel reduction(+ : s)
+  // omp52-error@+1 {{unexpected OpenMP clause 'default' in directive '#pragma omp target data'}}
+#pragma omp target data map(tofrom : p[0:1]) default(firstprivate)
+  foo(s); // omp60-error {{reduction variables may not be accessed in an explicit task}}
+}
