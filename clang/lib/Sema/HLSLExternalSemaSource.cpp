@@ -274,10 +274,13 @@ void HLSLExternalSemaSource::defineInternalHLSLTypes() {
 /// Set up common members and attributes for buffer types
 static BuiltinTypeDeclBuilder setupBufferType(CXXRecordDecl *Decl, Sema &S,
                                               ResourceClass RC, bool IsROV,
-                                              bool RawBuffer, bool HasCounter) {
-  return BuiltinTypeDeclBuilder(S, Decl)
-      .addBufferHandles(RC, IsROV, RawBuffer, HasCounter)
-      .addDefaultHandleConstructor()
+                                              bool RawBuffer, bool HasCounter,
+                                              bool IsByteAddress = false) {
+  auto Builder = BuiltinTypeDeclBuilder(S, Decl);
+  Builder.addBufferHandles(RC, IsROV, RawBuffer, HasCounter);
+  if (IsByteAddress && S.getASTContext().getTargetInfo().getTriple().isSPIRV())
+    Builder.addByteAddressBufferViews(RC, IsROV);
+  return Builder.addDefaultHandleConstructor()
       .addCopyConstructor()
       .addCopyAssignmentOperator()
       .addHeapResourceInfoConstructor(HasCounter)
@@ -818,7 +821,8 @@ void HLSLExternalSemaSource::defineHLSLTypesWithForwardDeclarations() {
              .finalizeForwardDeclaration();
   onCompletion(Decl, [this](CXXRecordDecl *Decl) {
     setupBufferType(Decl, *SemaPtr, ResourceClass::UAV, /*IsROV=*/false,
-                    /*RawBuffer=*/true, /*HasCounter=*/false)
+                    /*RawBuffer=*/true, /*HasCounter=*/false,
+                    /*IsByteAddress=*/true)
         .addByteAddressBufferLoadMethods()
         .addByteAddressBufferStoreMethods()
         .addByteAddressBufferInterlockedMethods()
@@ -830,7 +834,8 @@ void HLSLExternalSemaSource::defineHLSLTypesWithForwardDeclarations() {
              .finalizeForwardDeclaration();
   onCompletion(Decl, [this](CXXRecordDecl *Decl) {
     setupBufferType(Decl, *SemaPtr, ResourceClass::UAV, /*IsROV=*/true,
-                    /*RawBuffer=*/true, /*HasCounter=*/false)
+                    /*RawBuffer=*/true, /*HasCounter=*/false,
+                    /*IsByteAddress=*/true)
         .addByteAddressBufferInterlockedMethods()
         .addGetDimensionsMethodForBuffer()
         .completeDefinition();
