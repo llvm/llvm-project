@@ -3437,18 +3437,28 @@ static Value *simplifyICmpWithBinOp(CmpPredicate Pred, Value *LHS, Value *RHS,
     }
 
     // icmp (X+Y), X -> icmp Y, 0 for equalities or if there is no overflow.
-    if ((A == RHS || B == RHS) && NoLHSWrapProblem)
-      if (Value *V = simplifyICmpInst(Pred, A == RHS ? B : A,
+    // samesign only carries over to Y and 0 if the add is nuw.
+    if ((A == RHS || B == RHS) && NoLHSWrapProblem) {
+      CmpPredicate NewPred = Pred;
+      if (!Q.IIQ.hasNoUnsignedWrap(LBO))
+        NewPred = Pred.dropSameSign();
+      if (Value *V = simplifyICmpInst(NewPred, A == RHS ? B : A,
                                       Constant::getNullValue(RHS->getType()), Q,
                                       MaxRecurse - 1))
         return V;
+    }
 
     // icmp X, (X+Y) -> icmp 0, Y for equalities or if there is no overflow.
-    if ((C == LHS || D == LHS) && NoRHSWrapProblem)
+    // samesign only carries over to 0 and Y if the add is nuw.
+    if ((C == LHS || D == LHS) && NoRHSWrapProblem) {
+      CmpPredicate NewPred = Pred;
+      if (!Q.IIQ.hasNoUnsignedWrap(RBO))
+        NewPred = Pred.dropSameSign();
       if (Value *V =
-              simplifyICmpInst(Pred, Constant::getNullValue(LHS->getType()),
+              simplifyICmpInst(NewPred, Constant::getNullValue(LHS->getType()),
                                C == LHS ? D : C, Q, MaxRecurse - 1))
         return V;
+    }
 
     // icmp (X+Y), (X+Z) -> icmp Y,Z for equalities or if there is no overflow.
     bool CanSimplify = (NoLHSWrapProblem && NoRHSWrapProblem) ||
