@@ -2210,6 +2210,8 @@ class LSRInstance {
   ICmpInst *OptimizeLoopTermCondToEquality(ICmpInst *Cond,
                                            IVStrideUse *&CondUse,
                                            BasicBlock *ExitingBlock);
+  IVStrideUse *OptimizeIndexedLoopExit(ICmpInst *Cond, IVStrideUse &CondUse,
+                                       CondBrInst *Br);
   void OptimizeLoopTermCond();
 
   void ChainInstruction(Instruction *UserInst, Instruction *IVOper,
@@ -2527,6 +2529,192 @@ ICmpInst *LSRInstance::OptimizeLoopTermCondToEquality(
   return NewCond;
 }
 
+/// Rewrite the latch test to reuse an address or its index. Return the IV use
+/// to post-increment, or null when comparing the incremented pointer.
+IVStrideUse *LSRInstance::OptimizeIndexedLoopExit(ICmpInst *Cond,
+                                                  IVStrideUse &CondUse,
+                                                  CondBrInst *Br) {
+  if (!L->isInnermost() || AMK == TTI::AMK_PostIndexed ||
+      HardwareLoopProfitable || TTI.hasBranchDivergence() || !Cond->hasOneUse())
+    return &CondUse;
+
+  auto ExitPred =
+      L->contains(Br->getSuccessor(0)) ? ICmpInst::ICMP_NE : ICmpInst::ICMP_EQ;
+  if (Cond->getInversePredicate() == ExitPred)
+    return &CondUse;
+
+  Value *Index = CondUse.getOperandValToReplace();
+  Value *Bound = Cond->getOperand(Index == Cond->getOperand(0) ? 1 : 0);
+  if (!Index->getType()->isIntegerTy() || !L->isLoopInvariant(Bound))
+    return &CondUse;
+
+  // The comparison may use the index or its increment.
+  BasicBlock *Latch = Br->getParent();
+  auto Phis = L->getHeader()->phis();
+  auto It = find_if(Phis, [&](PHINode &P) {
+    return &P == Index || P.getIncomingValueForBlock(Latch) == Index;
+  });
+  if (It == Phis.end())
+    return &CondUse;
+  PHINode *IV = &*It;
+  auto *AR = dyn_cast<SCEVAddRecExpr>(SE.getSCEV(IV));
+  if (!AR || AR->getLoop() != L || !AR->isAffine())
+    return &CondUse;
+  auto *Step = dyn_cast<SCEVConstant>(AR->getStepRecurrence(SE));
+  if (!Step || Step->isZero())
+    return &CondUse;
+
+  bool IsEquality = Cond->isEquality();
+  Value *Inc = IV->getIncomingValueForBlock(Latch);
+  unsigned NumGEPs = 0;
+  auto IsIndexUse = [&](User *U) {
+    if (U == IV || U == Inc || U == Cond)
+      return true;
+    auto *GEP = dyn_cast<GetElementPtrInst>(U);
+    if (!GEP)
+      return false;
+    ++NumGEPs;
+    // For equality exits, require memory users that dominate the latch.
+    return !IsEquality ||
+           (L->isLoopInvariant(GEP->getPointerOperand()) &&
+            all_of(GEP->users(), [&](User *V) {
+              auto *I = cast<Instruction>(V);
+              return I->mayReadOrWriteMemory() && DT.dominates(I, Br);
+            }));
+  };
+  if (!all_of(IV->users(), IsIndexUse) || !all_of(Inc->users(), IsIndexUse) ||
+      (IsEquality && NumGEPs < 2))
+    return &CondUse;
+
+  const DataLayout &DL = SE.getDataLayout();
+  Instruction *IP = L->getLoopPreheader()->getTerminator();
+  const Loop *Parent = L->getParentLoop();
+  GetElementPtrInst *Addr = nullptr;
+  for (User *U : IV->users()) {
+    auto *GEP = dyn_cast<GetElementPtrInst>(U);
+    if (!GEP || GEP->getNumIndices() != 1 || GEP->getOperand(1) != IV ||
+        DL.isNonIntegralPointerType(GEP->getType()) ||
+        IV->getType() != DL.getIndexType(GEP->getType()) ||
+        DL.getTypeAllocSize(GEP->getSourceElementType()).isScalable() ||
+        !DT.dominates(GEP, Br) || !DT.dominates(GEP->getPointerOperand(), IP))
+      continue;
+    // Avoid computing a new end pointer on each outer iteration.
+    if (IsEquality && Parent &&
+        !Parent->isLoopInvariant(GEP->getPointerOperand()))
+      continue;
+    Addr = GEP;
+    break;
+  }
+  if (!Addr)
+    return &CondUse;
+
+  // Keep the index if the target can fold a register offset.
+  bool UseIndex =
+      TTI.isLegalAddressingMode(Type::getInt8Ty(Cond->getContext()), nullptr, 0,
+                                true, 1, Addr->getPointerAddressSpace());
+  if (UseIndex && IsEquality)
+    return &CondUse;
+
+  // Let LSR choose the pointer IV's base when direct and displaced accesses
+  // share it and an unconditional displaced access cannot fold its offset.
+  if (!UseIndex && NumGEPs == 1 && any_of(Addr->users(), [&](User *U) {
+        auto *MemI = cast<Instruction>(U);
+        return L->contains(MemI) && isAddressUse(TTI, MemI, Addr);
+      }))
+    for (User *U : Addr->users()) {
+      auto *OffsetGEP = dyn_cast<GetElementPtrInst>(U);
+      if (!OffsetGEP || OffsetGEP->getPointerOperand() != Addr)
+        continue;
+      APInt Offset(DL.getIndexTypeSizeInBits(OffsetGEP->getType()), 0);
+      if (!OffsetGEP->accumulateConstantOffset(DL, Offset) || Offset.isZero() ||
+          !Offset.isSignedIntN(64))
+        continue;
+      for (User *Access : OffsetGEP->users()) {
+        auto *MemI = cast<Instruction>(Access);
+        if (!L->contains(MemI) || !DT.dominates(MemI, Br) ||
+            !isAddressUse(TTI, MemI, OffsetGEP))
+          continue;
+        MemAccessTy AccessTy = getAccessType(TTI, MemI, OffsetGEP);
+        if (!TTI.isLegalAddressingMode(AccessTy.MemTy, /*BaseGV=*/nullptr,
+                                       Offset.getSExtValue(),
+                                       /*HasBaseReg=*/true,
+                                       /*Scale=*/0, AccessTy.AddrSpace, MemI))
+          return &CondUse;
+      }
+    }
+
+  Type *ElemTy = Addr->getSourceElementType();
+  uint64_t Size = DL.getTypeAllocSize(ElemTy).getFixedValue();
+  const SCEV *Count = nullptr;
+  // Odd sizes preserve equality modulo the index width. Otherwise prove that
+  // the tested value cannot repeat before the exit.
+  if (!IsEquality || !(Size & 1)) {
+    if (L->getExitingBlock() != Latch)
+      return &CondUse;
+    Count = SE.getExitCount(L, Latch);
+    APInt Stride = UseIndex ? Step->getAPInt() : Step->getAPInt() * Size;
+    unsigned PeriodBits = Stride.getBitWidth() - Stride.countr_zero();
+    if (isa<SCEVCouldNotCompute>(Count) || Count->isZero() || Stride.isZero() ||
+        !SE.getUnsignedRangeMax(Count).isIntN(PeriodBits))
+      return &CondUse;
+  }
+
+  IRBuilder<> Pre(IP);
+  Value *End = Bound;
+  if (IsEquality) {
+    if (Index == IV)
+      End = Pre.CreateAdd(End, Step->getValue());
+  } else {
+    const SCEV *Limit = AR->evaluateAtIteration(Count, SE);
+    // With many foldable addresses, keep a shared countdown index rather
+    // than risking separate pointer IVs for a different exit test.
+    if (UseIndex && NumGEPs >= 6 && Step->getAPInt().isAllOnes() &&
+        Limit->isOne())
+      return &CondUse;
+    if (!UseIndex)
+      Limit = SE.getAddExpr(Limit, Step);
+    unsigned Budget = UseIndex ? 0 : SCEVCheapExpansionBudget.getValue();
+    if (!Rewriter.isSafeToExpandAt(Limit, IP) ||
+        Rewriter.isHighCostExpansion(Limit, L, Budget, &TTI, IP))
+      return &CondUse;
+    End = Rewriter.expandCodeFor(Limit, IV->getType(), IP);
+  }
+
+  Value *TestIV = IV;
+  if (!UseIndex) {
+    // Use the same concrete base even when no memory access would require it.
+    Value *Base = Addr->getPointerOperand();
+    if (!isGuaranteedNotToBeUndefOrPoison(Base, &AC, IP, &DT)) {
+      Base = Pre.CreateFreeze(Base);
+      Addr->setOperand(0, Base);
+    }
+    Addr->dropPoisonGeneratingFlags();
+    SE.forgetValue(Addr);
+    End = Pre.CreateGEP(ElemTy, Base, End, "lsr.end");
+    TestIV =
+        IRBuilder<>(Br).CreateGEP(ElemTy, Addr, Step->getValue(), "lsr.next");
+  }
+  auto *NewCond =
+      new ICmpInst(Br->getIterator(), ExitPred, TestIV, End, "lsr.exitcond");
+  NewCond->setDebugLoc(Cond->getDebugLoc());
+  Br->setCondition(NewCond);
+  Cond->eraseFromParent();
+  Changed = true;
+  if (UseIndex)
+    return &IU.AddUser(NewCond, IV);
+
+  // With many address uses, let the solver share the index with the exit
+  // comparison. Separate pointer IVs can compete with the original bases and
+  // the loaded values for registers.
+  if (IsEquality && NumGEPs > 2 &&
+      NumGEPs * 3 >= TTI.getNumberOfRegisters(
+                         TTI.getRegisterClassForType(false, IV->getType())))
+    IU.AddUser(NewCond, TestIV);
+  else
+    IU.AddUser(cast<Instruction>(TestIV), Addr);
+  return nullptr;
+}
+
 /// Rewrite the loop's terminating condition if it uses a max computation.
 ///
 /// This is a narrow solution to a specific, but acute, problem. For loops
@@ -2753,8 +2941,16 @@ LSRInstance::OptimizeLoopTermCond() {
     if (!DT.dominates(ExitingBlock, LatchBlock))
       continue;
 
-    if (auto *Cmp = dyn_cast<ICmpInst>(Cond))
+    if (auto *Cmp = dyn_cast<ICmpInst>(Cond)) {
       Cond = OptimizeLoopTermCondToEquality(Cmp, CondUse, ExitingBlock);
+      if (Cond == Cmp && ExitingBlock == LatchBlock &&
+          TermBr->getCondition() == Cmp) {
+        CondUse = OptimizeIndexedLoopExit(Cmp, *CondUse, TermBr);
+        if (!CondUse)
+          continue;
+        Cond = CondUse->getUser();
+      }
+    }
 
     // Conservatively avoid trying to use the post-inc value in non-latch
     // exits if there may be pre-inc users in intervening blocks.
