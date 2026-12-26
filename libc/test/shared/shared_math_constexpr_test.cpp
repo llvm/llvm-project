@@ -427,6 +427,8 @@ static_assert(0.0 ==
 static_assert(Float128(1.0) ==
               LIBC_NAMESPACE::shared::fabsf128(Float128(-1.0)));
 static_assert(Float80(0.0) ==
+              LIBC_NAMESPACE::shared::ceilf80(Float80(0.0)));
+static_assert(Float80(0.0) ==
               LIBC_NAMESPACE::shared::copysignf80(Float80(0.0), Float80(0.0)));
 static_assert(Float80(1.0) == LIBC_NAMESPACE::shared::fabsf80(Float80(-1.0)));
 static_assert(Float80(0.0) ==
