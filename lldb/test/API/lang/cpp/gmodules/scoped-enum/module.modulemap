@@ -1,0 +1,4 @@
+module ScopedEnums {
+  header "scoped_enums.h"
+  export *
+}

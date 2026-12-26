@@ -1,0 +1,4 @@
+module TypeAliases {
+  header "aliases.h"
+  export *
+}
