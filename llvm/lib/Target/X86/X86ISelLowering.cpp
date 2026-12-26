@@ -45425,17 +45425,55 @@ static SDValue combineShuffle(SDNode *N, SelectionDAG &DAG,
   return SDValue();
 }
 
-// Simplify variable target shuffle masks based on the demanded elements.
-// TODO: Handle DemandedBits in mask indices as well?
+// Return the bits of each mask element that a variable target shuffle reads.
+static APInt getDemandedShuffleMaskBits(unsigned Opcode, EVT VT) {
+  unsigned EltSizeInBits = VT.getScalarSizeInBits();
+  unsigned NumElts = VT.getVectorNumElements();
+  switch (Opcode) {
+  case X86ISD::VPERMV:
+    return APInt::getLowBitsSet(EltSizeInBits, Log2_32(NumElts));
+  case X86ISD::VPERMV3:
+    return APInt::getLowBitsSet(EltSizeInBits, Log2_32(2 * NumElts));
+  case X86ISD::VPERMILPV:
+    // Selects within a 128-bit lane. PD uses bit 1 and ignores bit 0.
+    return APInt(EltSizeInBits, EltSizeInBits == 64 ? 0b10 : 0b11);
+  case X86ISD::PSHUFB:
+    // Selects within a 128-bit lane. Bit 7 zeroes the element.
+    return APInt(8, 0b10001111);
+  default:
+    return APInt::getAllOnes(EltSizeInBits);
+  }
+}
+
+// Simplify variable target shuffle masks based on the demanded elements and the
+// mask bits that the shuffle reads.
 bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetShuffle(
     SDValue Op, const APInt &DemandedElts, unsigned MaskIndex,
     TargetLowering::TargetLoweringOpt &TLO, unsigned Depth) const {
-  // If we're demanding all elements don't bother trying to simplify the mask.
   unsigned NumElts = DemandedElts.getBitWidth();
+  SDValue Mask = Op.getOperand(MaskIndex);
+
+  APInt DemandedBits =
+      getDemandedShuffleMaskBits(Op.getOpcode(), Op.getValueType());
+  if (!DemandedBits.isAllOnes()) {
+    KnownBits Known;
+    if (SimplifyDemandedBits(Mask, DemandedBits, DemandedElts, Known, TLO,
+                             Depth + 1))
+      return true;
+    // The mask may have other users that need the ignored bits or elements.
+    if (SDValue NewMask = SimplifyMultipleUseDemandedBits(
+            Mask, DemandedBits, DemandedElts, TLO.DAG, Depth + 1)) {
+      SmallVector<SDValue, 3> Ops(Op->ops());
+      Ops[MaskIndex] = NewMask;
+      return TLO.CombineTo(Op, TLO.DAG.getNode(Op.getOpcode(), SDLoc(Op),
+                                               Op.getValueType(), Ops));
+    }
+  }
+
+  // If we're demanding all elements don't bother trying to simplify the mask.
   if (DemandedElts.isAllOnes())
     return false;
 
-  SDValue Mask = Op.getOperand(MaskIndex);
   if (!Mask.hasOneUse())
     return false;
 
