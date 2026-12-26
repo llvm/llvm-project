@@ -380,8 +380,10 @@
 
 - `--use-gnu-stack`
 
-  Use GNU_STACK program header for new segment (workaround for issues with
-  strip/objcopy)
+  Preserve PT_GNU_STACK by growing the program header table in the ELF-header
+  segment (shifting later segments if needed), falling back to reusing the
+  GNU_STACK slot when the layout cannot be adjusted (instrumentation requires
+  preservation and fails instead)
 
 - `--use-old-text`
 

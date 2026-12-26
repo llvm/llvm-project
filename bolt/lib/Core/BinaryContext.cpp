@@ -2654,6 +2654,117 @@ BinaryContext::getBaseAddressForMapping(uint64_t MMapAddress,
   return std::nullopt;
 }
 
+namespace {
+// Select the segment covering \p Address from the non-collapsing PT_LOAD list.
+const SegmentInfo *
+selectSegmentForAddress(const std::vector<SegmentInfo> &Segments,
+                        uint64_t Address, bool AllowMemSize) {
+  const SegmentInfo *Best = nullptr;
+  for (const SegmentInfo &SI : Segments) {
+    if (Address < SI.Address)
+      continue;
+    const uint64_t Limit = AllowMemSize ? SI.Size : SI.FileSize;
+    if (Address - SI.Address >= Limit)
+      continue;
+    if (!Best || SI.Address >= Best->Address)
+      Best = &SI;
+  }
+  return Best;
+}
+} // namespace
+
+uint64_t BinaryContext::getFileOffsetForAddress(uint64_t Address) const {
+  const SegmentInfo *SegmentInfo =
+      selectSegmentForAddress(InputSegments, Address, /*AllowMemSize=*/false);
+  if (!SegmentInfo)
+    return 0;
+
+  uint64_t Offset = SegmentInfo->FileOffset + Address - SegmentInfo->Address;
+  // Segments after the file-header segment are shifted down in the file.
+  if (SegmentInfo->FileOffset)
+    Offset += PHDRTableShift;
+  return Offset;
+}
+
+uint64_t
+BinaryContext::getOutputFileOffsetForSection(uint64_t Address,
+                                             uint64_t InputOffset) const {
+  if (!PHDRTableShift)
+    return InputOffset;
+  // Match on both the address and the input file offset so duplicate-p_vaddr
+  // PT_LOADs cannot be confused, and so SHT_NOBITS sections in a p_memsz tail
+  // (which have a meaningful input sh_offset) move with their segment.
+  for (const SegmentInfo &SI : InputSegments) {
+    if (Address < SI.Address || Address - SI.Address >= SI.Size)
+      continue;
+    if (SI.FileOffset > UINT64_MAX - (Address - SI.Address))
+      continue;
+    if (SI.FileOffset + (Address - SI.Address) != InputOffset)
+      continue;
+    if (SI.FileOffset && InputOffset > UINT64_MAX - PHDRTableShift)
+      return InputOffset;
+    return InputOffset + (SI.FileOffset ? PHDRTableShift : 0);
+  }
+  // Fallback for sections (e.g. SHT_NOBITS at p_offset + p_filesz) whose
+  // input offset is not exactly affine in the address: move them with the
+  // segment holding both the address and the input file offset. Compare
+  // against the memory size so a NOBITS sh_offset in the p_memsz tail
+  // (beyond p_filesz) still moves with its segment.
+  for (const SegmentInfo &SI : InputSegments) {
+    if (Address < SI.Address || Address - SI.Address >= SI.Size)
+      continue;
+    if (InputOffset < SI.FileOffset)
+      continue;
+    if (InputOffset - SI.FileOffset >= SI.Size)
+      continue;
+    if (SI.FileOffset && InputOffset > UINT64_MAX - PHDRTableShift)
+      return InputOffset;
+    return InputOffset + (SI.FileOffset ? PHDRTableShift : 0);
+  }
+  return getOutputFileOffsetForInputOffset(InputOffset);
+}
+
+uint64_t
+BinaryContext::getOutputFileOffsetForInputOffset(uint64_t InputOffset) const {
+  if (!PHDRTableShift)
+    return InputOffset;
+  // An input offset covered by the unshifted file-header segment (FileOffset
+  // 0) is not shifted, even if a later segment's file range overlaps it.
+  for (const SegmentInfo &SegmentInfo : InputSegments) {
+    if (SegmentInfo.FileOffset == 0 && InputOffset < SegmentInfo.FileSize)
+      return InputOffset;
+  }
+  for (const SegmentInfo &SegmentInfo : InputSegments) {
+    if (!SegmentInfo.FileOffset || InputOffset < SegmentInfo.FileOffset)
+      continue;
+    if (InputOffset - SegmentInfo.FileOffset <= SegmentInfo.FileSize) {
+      if (InputOffset > UINT64_MAX - PHDRTableShift)
+        return InputOffset;
+      return InputOffset + PHDRTableShift;
+    }
+  }
+  // Offsets beyond the file-header segment that are not inside any shifted
+  // PT_LOAD file range (e.g. gap data) shift with the layout, matching
+  // rewriteFile() and patchELFPHDRTable(). Only shift up to the end of the
+  // allocatable prefix: rewriteFile() copies [0, allocEnd) as a block, so
+  // anything past the last PT_LOAD is not moved.
+  uint64_t AllocEnd = 0;
+  for (const SegmentInfo &SegmentInfo : InputSegments) {
+    const uint64_t End = SegmentInfo.FileOffset + SegmentInfo.FileSize;
+    if (End > AllocEnd)
+      AllocEnd = End;
+  }
+  for (const SegmentInfo &SegmentInfo : InputSegments) {
+    if (SegmentInfo.FileOffset == 0 && InputOffset >= SegmentInfo.FileSize &&
+        InputOffset < AllocEnd) {
+      if (InputOffset > UINT64_MAX - PHDRTableShift)
+        return InputOffset;
+      return InputOffset + PHDRTableShift;
+    }
+  }
+  return InputOffset;
+}
+
 ErrorOr<BinarySection &> BinaryContext::getSectionForAddress(uint64_t Address) {
   auto SI = AddressToSection.upper_bound(Address);
   if (SI != AddressToSection.begin()) {

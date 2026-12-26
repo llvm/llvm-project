@@ -132,6 +132,15 @@ private:
   /// Adjust supplied command-line options based on input data.
   void adjustCommandLineOptions();
 
+  /// Decide the -use-gnu-stack program-header-table shift from the recorded
+  /// geometry and the final layout (number of new PT_LOAD segments). Called
+  /// once from emitAndLink() after section allocation.
+  void updateGnuStackShift();
+
+  /// Output file offset for a function written in place (or an injected patch
+  /// function), accounting for a -use-gnu-stack segment shift.
+  uint64_t getOutputFileOffsetForFunction(const BinaryFunction &Function) const;
+
   /// Process runtime relocations.
   void processDynamicRelocations();
 
@@ -320,6 +329,9 @@ private:
   ELF_FUNCTION(void, rewriteNoteSections);
 
   /// Write .eh_frame_hdr.
+  /// Whether writeEHFrameHeader() will allocate a new .eh_frame_hdr section
+  /// and thereby extend the new text segment.
+  bool willAllocateEHFrameHdr();
   void writeEHFrameHeader();
 
   /// Disassemble and create function entries for PLT.
@@ -513,6 +525,41 @@ private:
   uint64_t PHDRTableAddress{0};
   uint64_t PHDRTableOffset{0};
   unsigned Phnum{0};
+
+  /// Geometry of the file-header PT_LOAD used to decide whether -use-gnu-stack
+  /// can grow the program header table in place, recorded in discoverStorage().
+  bool GnuStackCanGrow{false};
+  /// Whether the input has a PT_GNU_STACK header that the fallback can reuse.
+  bool GnuStackHasHeader{false};
+  uint64_t GnuStackFirstLoadEnd{0};
+  uint64_t GnuStackFirstLoadVAddr{0};
+  uint64_t GnuStackTableOffset{0};
+  uint64_t GnuStackTableSize{0};
+  /// Number of input program headers and size of one entry, used to size the
+  /// grown table from the actual number of new PT_LOAD segments.
+  uint64_t GnuStackInputPhnum{0};
+  uint64_t GnuStackTableEntrySize{0};
+  uint64_t GnuStackNextLoadOffset{0};
+  uint64_t GnuStackNextLoadVAddr{0};
+  uint64_t GnuStackShiftAlign{0};
+  /// Whether -use-gnu-stack preserves PT_GNU_STACK by growing the program
+  /// header table in the file-header PT_LOAD. Decided after section
+  /// allocation once the number of new PT_LOAD segments is known.
+  bool GnuStackPreserve{false};
+  /// Why GnuStackPreserve is false, for the fallback diagnostic.
+  const char *GnuStackFallbackReason{nullptr};
+  /// The geometry-derived fallback reason recorded in discoverStorage().
+  const char *GnuStackGeometryFallbackReason{nullptr};
+  /// File ranges of non-PT_LOAD program headers that live outside every
+  /// PT_LOAD and must be copied (shifted) separately in rewriteFile().
+  std::vector<SegmentInfo> GnuStackGapHeaders;
+  /// Gap-header payloads that are not backed by any input section and thus
+  /// have no re-emitted section to point at; they must remain inside the
+  /// shifted allocatable prefix.
+  std::vector<std::pair<uint64_t, uint64_t>> GnuStackRawGapRanges;
+  /// File ranges of allocatable sections not fully covered by any PT_LOAD.
+  /// The grown program header table must not overwrite them.
+  std::vector<std::pair<uint64_t, uint64_t>> GnuStackGapSections;
 
   /// New code segment info.
   uint64_t NewTextSegmentAddress{0};
