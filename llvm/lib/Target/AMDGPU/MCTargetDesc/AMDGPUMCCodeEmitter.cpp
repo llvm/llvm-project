@@ -71,6 +71,10 @@ public:
                              SmallVectorImpl<MCFixup> &Fixups,
                              const MCSubtargetInfo &STI) const;
 
+  void getStructuredOperandEncoding(
+      const MCInst &MI, unsigned OpNo, APInt &Op,
+      ArrayRef<AMDGPU::StructuredFieldInfo> FieldsInfo) const;
+
   /// 24-bit PC-relative byte offset for s_prefetch_inst_pc_rel.
   void getSMEMOffsetPCRelEncoding(const MCInst &MI, unsigned OpNo, APInt &Op,
                                   SmallVectorImpl<MCFixup> &Fixups,
@@ -525,6 +529,35 @@ void AMDGPUMCCodeEmitter::getSMEMOffsetEncoding(
   // VI only supports 20-bit unsigned offsets.
   assert(!AMDGPU::isVI(STI) || isUInt<20>(Offset));
   Op = Offset;
+}
+
+void AMDGPUMCCodeEmitter::getStructuredOperandEncoding(
+    const MCInst &MI, unsigned OpNo, APInt &Op,
+    ArrayRef<AMDGPU::StructuredFieldInfo> FieldsInfo) const {
+  const MCOperand &MO = MI.getOperand(OpNo);
+  if (MO.isImm()) {
+    Op = MO.getImm();
+    return;
+  }
+
+  // Fields that are not specified take their default values.
+  const MCExpr *Expr = MO.getExpr();
+  assert(AMDGPU::isStructuredExpr(Expr));
+  uint64_t Code = 0;
+  for (const AMDGPU::StructuredFieldInfo &FieldInfo : FieldsInfo) {
+    int64_t Value = FieldInfo.Default;
+    if (const MCExpr *ValueExpr =
+            AMDGPU::getStructuredFieldValue(Expr, FieldInfo.Name)) {
+      bool IsAbsolute = ValueExpr->evaluateAsAbsolute(Value);
+      (void)IsAbsolute;
+      assert(IsAbsolute && "Expected an absolute field value!");
+    }
+    uint64_t FieldCode = FieldInfo.Encode(Value);
+    assert(isUIntN(FieldInfo.Width, FieldCode) &&
+           "Expected a field value in range!");
+    Code |= FieldCode << FieldInfo.Offset;
+  }
+  Op = Code;
 }
 
 void AMDGPUMCCodeEmitter::getSMEMOffsetPCRelEncoding(

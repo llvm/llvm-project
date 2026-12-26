@@ -1023,6 +1023,7 @@ class SOPK_Pseudo <string opName, dag outs, dag ins,
   let UseNamedOperandTable = 1;
 
   let has_sdst = 1;
+  bit has_hwreg = 0;
 }
 
 class SOPK_Real<SOPK_Pseudo ps, string name = ps.Mnemonic> :
@@ -1053,13 +1054,14 @@ class SOPK_Real<SOPK_Pseudo ps, string name = ps.Mnemonic> :
   // encoding
   bits<7>  sdst;
   bits<16> simm16;
+  bits<16> hwreg;
   bits<32> imm;
 }
 
 class SOPK_Real32<bits<5> op, SOPK_Pseudo ps, string name = ps.Mnemonic> :
   SOPK_Real <ps, name>,
   Enc32 {
-  let Inst{15-0}  = simm16;
+  let Inst{15-0}  = !if(ps.has_hwreg, hwreg, simm16);
   let Inst{22-16} = !if(ps.has_sdst, sdst, ?);
   let Inst{27-23} = op;
   let Inst{31-28} = 0xb; //encoding
@@ -1068,7 +1070,7 @@ class SOPK_Real32<bits<5> op, SOPK_Pseudo ps, string name = ps.Mnemonic> :
 class SOPK_Real64<bits<5> op, SOPK_Pseudo ps> :
   SOPK_Real<ps>,
   Enc64 {
-  let Inst{15-0}  = simm16;
+  let Inst{15-0}  = !if(ps.has_hwreg, hwreg, simm16);
   let Inst{22-16} = !if(ps.has_sdst, sdst, ?);
   let Inst{27-23} = op;
   let Inst{31-28} = 0xb; //encoding
@@ -1174,14 +1176,16 @@ def S_CBRANCH_I_FORK : SOPK_Pseudo <
 // FIXME: Need to truncate immediate to 16-bits.
 class S_GETREG_B32_Pseudo<list<dag> pattern=[]> : SOPK_Pseudo <
   "s_getreg_b32",
-  (outs SReg_32:$sdst), (ins hwreg:$simm16),
-  "$sdst, $simm16", pattern>;
+  (outs SReg_32:$sdst), (ins hwreg:$hwreg),
+  "$sdst, $hwreg", pattern> {
+  let has_hwreg = 1;
+}
 
 // This is hasSideEffects to allow its use in readcyclecounter selection.
 // FIXME: Should have separate pseudos for known may read MODE and
 // only read MODE.
 def S_GETREG_B32 : S_GETREG_B32_Pseudo<
-    [(set i32:$sdst, (int_amdgcn_s_getreg (i32 timm:$simm16)))]> {
+    [(set i32:$sdst, (int_amdgcn_s_getreg (i32 timm:$hwreg)))]> {
   let hasSideEffects = 1;
   let Uses = [MODE];
 }
@@ -1196,12 +1200,14 @@ let Defs = [MODE], Uses = [MODE] in {
 // FIXME: Need to truncate immediate to 16-bits.
 class S_SETREG_B32_Pseudo <list<dag> pattern=[]> : SOPK_Pseudo <
   "s_setreg_b32",
-  (outs), (ins SReg_32:$sdst, hwreg:$simm16),
-  "$simm16, $sdst",
-  pattern>;
+  (outs), (ins SReg_32:$sdst, hwreg:$hwreg),
+  "$hwreg, $sdst",
+  pattern> {
+  let has_hwreg = 1;
+}
 
 def S_SETREG_B32 : S_SETREG_B32_Pseudo <
-  [(int_amdgcn_s_setreg (i32 SIMM16bit:$simm16), i32:$sdst)]> {
+  [(int_amdgcn_s_setreg (i32 SIMM16bit:$hwreg), i32:$sdst)]> {
   // Use custom inserter to optimize some cases to
   // S_DENORM_MODE/S_ROUND_MODE/S_SETREG_B32_mode.
   let usesCustomInserter = 1;
@@ -1219,10 +1225,11 @@ def S_SETREG_B32_mode : S_SETREG_B32_Pseudo {
 
 class S_SETREG_IMM32_B32_Pseudo : SOPK_Pseudo <
   "s_setreg_imm32_b32",
-  (outs), (ins i32imm:$imm, hwreg:$simm16),
-  "$simm16, $imm"> {
+  (outs), (ins i32imm:$imm, hwreg:$hwreg),
+  "$hwreg, $imm"> {
   let Size = 8; // Unlike every other SOPK instruction.
   let has_sdst = 0;
+  let has_hwreg = 1;
 }
 
 def S_SETREG_IMM32_B32 : S_SETREG_IMM32_B32_Pseudo {

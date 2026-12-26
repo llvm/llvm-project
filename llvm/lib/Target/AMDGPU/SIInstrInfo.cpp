@@ -6407,6 +6407,8 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
 
   if (isSOPK(MI)) {
     const auto *Op = getNamedOperand(MI, AMDGPU::OpName::simm16);
+    if (!Op)
+      Op = getNamedOperand(MI, AMDGPU::OpName::hwreg);
     if (Desc.isBranch()) {
       if (!Op->isMBB()) {
         ErrInfo = "invalid branch target for SOPK instruction";

@@ -199,7 +199,7 @@ getModeSetregField(const MachineInstr &MI, const SIInstrInfo *TII) {
   if (!SIInstrInfo::isSSetReg(MI.getOpcode()))
     return std::nullopt;
   using namespace AMDGPU::Hwreg;
-  int64_t Dst = TII->getNamedOperand(MI, AMDGPU::OpName::simm16)->getImm();
+  int64_t Dst = TII->getNamedOperand(MI, AMDGPU::OpName::hwreg)->getImm();
   auto [Id, Offset, Width] = HwregEncoding::decode(Dst);
   if (Id != ID_MODE)
     return std::nullopt;

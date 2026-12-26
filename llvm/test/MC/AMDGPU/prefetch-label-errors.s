@@ -3,6 +3,7 @@
 # RUN: not llvm-mc -triple=amdgpu12.00 -filetype=obj %t/section.s 2>&1 | FileCheck %s --check-prefix=SECTION
 # RUN: not llvm-mc -triple=amdgpu12.00 -filetype=obj %t/specifier.s 2>&1 | FileCheck %s --check-prefix=SPECIFIER
 # RUN: not llvm-mc -triple=amdgpu12.00 -filetype=obj %t/absolute.s 2>&1 | FileCheck %s --check-prefix=ABSOLUTE
+# RUN: not llvm-mc -triple=amdgpu12.00 -filetype=obj %t/structured.s 2>&1 | FileCheck %s --check-prefix=STRUCTURED
 
 # A PC-relative prefetch has a 24-bit field without an ELF relocation. Its
 # target must therefore resolve as a local label in the same section.
@@ -32,3 +33,8 @@ s_prefetch_inst_pc_rel global_target@abs32@lo, s10, 7
 s_prefetch_inst_pc_rel forward_absolute, s10, 7
 .set forward_absolute, 42
 # ABSOLUTE: a label
+
+#--- structured.s
+# Structured values are not labels or absolute expressions.
+s_prefetch_inst_pc_rel {}, s10, 7
+# STRUCTURED: an absolute expression or an unqualified label
