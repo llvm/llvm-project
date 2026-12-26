@@ -13,8 +13,10 @@
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/CompilerInvocation.h"
 #include "clang/Frontend/FrontendActions.h"
+#include "clang/Frontend/TextDiagnosticBuffer.h"
 #include "clang/Frontend/Utils.h"
 #include "clang/Lex/HeaderSearch.h"
+#include "clang/Lex/Preprocessor.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/Support/FileSystem.h"
@@ -477,5 +479,142 @@ TEST_F(ModuleCacheTest, WriteErrorRename) {
   expectNoTemporaryFiles();
 }
 #endif
+
+// Loads modules one after another into one compiler instance and ignores
+// failures, like Swift's ClangImporter does for Swift imports.
+class LoadModulesAction : public SyntaxOnlyAction {
+public:
+  explicit LoadModulesAction(ArrayRef<StringRef> ModuleNames)
+      : ModuleNames(ModuleNames) {}
+
+  SmallVector<bool> Loaded;
+
+private:
+  void ExecuteAction() override {
+    CompilerInstance &CI = getCompilerInstance();
+    if (!CI.hasSema())
+      CI.createSema(getTranslationUnitKind(), /*CompletionConsumer=*/nullptr);
+    Preprocessor &PP = CI.getPreprocessor();
+    PP.EnterMainSourceFile();
+    SourceManager &SM = CI.getSourceManager();
+    SourceLocation Loc = SM.getLocForStartOfFile(SM.getMainFileID());
+    for (StringRef Name : ModuleNames) {
+      // Each import needs its own location, or loadModule() returns the
+      // result of the previous import at that location.
+      Loc = Loc.getLocWithOffset(1);
+      IdentifierLoc Path[] = {IdentifierLoc(Loc, PP.getIdentifierInfo(Name))};
+      Loaded.push_back(static_cast<bool>(CI.loadModule(
+          Loc, Path, Module::AllVisible, /*IsInclusionDirective=*/false)));
+    }
+  }
+
+  ArrayRef<StringRef> ModuleNames;
+};
+
+// Check that when two copies of the same frameworks are used within one build
+// session, as from two installs of the same SDK at different paths, reading a
+// module file that conflicts with a loaded one fails before anything else is
+// read, so that the module files loaded with it are removed again. Clang stops
+// loading modules after the first failure (see
+// clang/test/Modules/build-session-validation-two-framework-copies.m), but
+// clients that call loadModule() directly, like Swift's ClangImporter, don't.
+TEST_F(ModuleCacheTest, TwoFrameworkCopiesInOneBuildSession) {
+  for (StringRef Dir : {"D1", "D2"}) {
+    auto AddFramework = [&](StringRef Name, StringRef Header) {
+      addFile((Dir + "/" + Name + ".framework/Modules/module.modulemap").str(),
+              ("framework module " + Name + " { umbrella header \"" + Name +
+               ".h\" export * module * { export * } }\n")
+                  .str());
+      addFile((Dir + "/" + Name + ".framework/Headers/" + Name + ".h").str(),
+              Header);
+    };
+    AddFramework("Base", "int base_fn(int);\n");
+    AddFramework("Top", "#include <Base/Base.h>\nint top_fn(int);\n");
+    AddFramework("Leaf", "int leaf_fn(int);\n");
+    // Leaf comes after Top, so Other refers to identifiers owned by module
+    // files after Top (such as __VA_ARGS__, which every module without imports
+    // owns). Translating those read past the end of the list.
+    AddFramework("Other", "#include <Base/Base.h>\n#include <Top/Top.h>\n"
+                          "#include <Leaf/Leaf.h>\nint other_fn(int);\n");
+  }
+  addFile("project/module.modulemap", "module X { header \"x.h\" export * }\n");
+  addFile("project/x.h", "#include <Base/Base.h>\nint x_fn(int);\n");
+  addFile("warm.m", "@import X;\n");
+  // The main file only provides locations for the imports.
+  addFile("tu.m", "// X, Top, Other\n");
+
+  SmallString<256> MCPArg("-fmodules-cache-path=");
+  MCPArg.append(ModuleCachePath);
+  CreateInvocationOptions CIOpts;
+  CIOpts.VFS = llvm::vfs::createPhysicalFileSystem();
+  DiagnosticOptions DiagOpts;
+
+  // Module X and its dependency Base are built against D2 only.
+  {
+    IntrusiveRefCntPtr<DiagnosticsEngine> Diags =
+        CompilerInstance::createDiagnostics(*CIOpts.VFS, DiagOpts);
+    CIOpts.Diags = Diags;
+    const char *Args[] = {"clang",
+                          "-fmodules",
+                          "-fmodules-validate-once-per-build-session",
+                          "-fbuild-session-timestamp=1293840000",
+                          MCPArg.c_str(),
+                          "-Iproject",
+                          "-FD2",
+                          "-working-directory",
+                          TestDir.c_str(),
+                          "warm.m"};
+    std::shared_ptr<CompilerInvocation> Invocation =
+        createInvocationAndEnableFree(Args, CIOpts);
+    ASSERT_TRUE(Invocation);
+    CompilerInstance Instance(std::move(Invocation));
+    Instance.setVirtualFileSystem(CIOpts.VFS);
+    Instance.setDiagnostics(Diags);
+    SyntaxOnlyAction Action;
+    ASSERT_TRUE(Instance.ExecuteAction(Action));
+    ASSERT_FALSE(Diags->hasErrorOccurred());
+  }
+
+  // Within the same build session, X and Base are reused without a relocation
+  // check, even though Base is now found in D1. Top is built against D1, which
+  // builds Base from D1 too, so reading Top fails: Base is defined in both
+  // copies. That's found in Base's control block, so Top's module file is
+  // removed, and reading Other fails the same way instead of finding Top
+  // loaded but not associated with its module.
+  auto *Errors = new TextDiagnosticBuffer;
+  IntrusiveRefCntPtr<DiagnosticsEngine> Diags =
+      CompilerInstance::createDiagnostics(*CIOpts.VFS, DiagOpts, Errors);
+  // Keep reporting diagnostics after the fatal error for Top.
+  Diags->setFatalsAsError(true);
+  CIOpts.Diags = Diags;
+  const char *Args[] = {"clang",
+                        "-fmodules",
+                        "-fmodules-validate-once-per-build-session",
+                        "-fbuild-session-timestamp=1293840000",
+                        MCPArg.c_str(),
+                        "-Iproject",
+                        "-FD1",
+                        "-FD2",
+                        "-working-directory",
+                        TestDir.c_str(),
+                        "tu.m"};
+  std::shared_ptr<CompilerInvocation> Invocation =
+      createInvocationAndEnableFree(Args, CIOpts);
+  ASSERT_TRUE(Invocation);
+  CompilerInstance Instance(std::move(Invocation));
+  Instance.setVirtualFileSystem(CIOpts.VFS);
+  Instance.setDiagnostics(Diags);
+  StringRef ModuleNames[] = {"X", "Top", "Other"};
+  LoadModulesAction Action(ModuleNames);
+  Instance.ExecuteAction(Action);
+
+  EXPECT_EQ(Action.Loaded, (SmallVector<bool>{true, false, false}));
+  auto HasError = [&](StringRef Substr) {
+    return llvm::any_of(
+        llvm::make_range(Errors->err_begin(), Errors->err_end()),
+        [&](const auto &E) { return StringRef(E.second).contains(Substr); });
+  };
+  EXPECT_TRUE(HasError("module 'Base' is defined in both"));
+}
 
 } // anonymous namespace
