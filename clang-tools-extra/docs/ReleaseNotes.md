@@ -431,6 +431,11 @@ infrastructure are described first, followed by tool-specific sections.
 
   - Fixed incorrect fix-its for raw pointers to containers.
 
+- Fixed {doc}`modernize-use-trailing-return-type
+  <clang-tidy/checks/modernize/use-trailing-return-type>` check inserting
+  invalid code when a lambda returns a closure type, an unnamed type, or a type
+  declared inside the lambda.
+
 - Improved {doc}`modernize-use-using
   <clang-tidy/checks/modernize/use-using>` check by preserving leading
   qualifiers, such as `const` in `typedef const int *P;`, which were dropped
