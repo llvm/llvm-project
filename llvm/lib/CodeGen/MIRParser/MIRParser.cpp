@@ -529,11 +529,9 @@ bool MIRParserImpl::initializeCallSiteInfo(
       }
     }
     for (const yaml::FlowStringValue &Callee : YamlCSInfo.Callees) {
-      Function *F = MF.getFunction().getParent()->getFunction(Callee.Value);
-      if (!F) {
-        return error(Callee.SourceRange.Start,
-                     "use of undefined function '" + Callee.Value + "'");
-      }
+      Function *F = nullptr;
+      if (parseFunctionReference(PFS, F, Callee.Value, Error))
+        return error(Error, Callee.SourceRange);
       CSInfo.Callees.push_back(F);
     }
 

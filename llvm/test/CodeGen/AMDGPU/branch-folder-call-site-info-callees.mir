@@ -18,13 +18,13 @@
 # CHECK-LABEL: name: overlapping_callees
 # CHECK: callSites:
 # CHECK-NEXT: - { bb: '%bb.{{[0-9]+}}', offset: {{[0-9]+}}, fwdArgRegs: [], callees:
-# CHECK-NEXT: [ {{(g, f|f, g)}} ] }
+# CHECK-NEXT: [ {{('@g', '@f'|'@f', '@g')}} ] }
 # CHECK: SI_CALL
 # CHECK-NOT: SI_CALL
 name: overlapping_callees
 callSites:
-  - { bb: '%bb.1', offset: 1, fwdArgRegs: [], callees: [ 'f', 'g' ] }
-  - { bb: '%bb.2', offset: 1, fwdArgRegs: [], callees: [ 'g' ] }
+  - { bb: '%bb.1', offset: 1, fwdArgRegs: [], callees: [ '@f', '@g' ] }
+  - { bb: '%bb.2', offset: 1, fwdArgRegs: [], callees: [ '@g' ] }
 body: |
   bb.0:
     successors: %bb.1, %bb.2
@@ -62,13 +62,13 @@ body: |
 # CHECK-LABEL: name: disjoint_callees
 # CHECK: callSites:
 # CHECK-NEXT: - { bb: '%bb.{{[0-9]+}}', offset: {{[0-9]+}}, fwdArgRegs: [], callees:
-# CHECK-NEXT: [ {{(g, f|f, g)}} ] }
+# CHECK-NEXT: [ {{('@g', '@f'|'@f', '@g')}} ] }
 # CHECK: SI_CALL
 # CHECK-NOT: SI_CALL
 name: disjoint_callees
 callSites:
-  - { bb: '%bb.1', offset: 1, fwdArgRegs: [], callees: [ 'f' ] }
-  - { bb: '%bb.2', offset: 1, fwdArgRegs: [], callees: [ 'g' ] }
+  - { bb: '%bb.1', offset: 1, fwdArgRegs: [], callees: [ '@f' ] }
+  - { bb: '%bb.2', offset: 1, fwdArgRegs: [], callees: [ '@g' ] }
 body: |
   bb.0:
     successors: %bb.1, %bb.2
@@ -109,7 +109,7 @@ body: |
 # CHECK-NOT: SI_CALL
 name: unknown_callees
 callSites:
-  - { bb: '%bb.2', offset: 1, fwdArgRegs: [], callees: [ 'f' ] }
+  - { bb: '%bb.2', offset: 1, fwdArgRegs: [], callees: [ '@f' ] }
 body: |
   bb.0:
     successors: %bb.1, %bb.2
