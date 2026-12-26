@@ -1128,6 +1128,10 @@ void tools::addLTOOptions(const ToolChain &ToolChain, const ArgList &Args,
     }
   }
 
+  if (Args.hasFlag(options::OPT_flto_linker_scripts,
+                   options::OPT_fno_lto_linker_scripts, false))
+    CmdArgs.push_back("--lto-linker-scripts");
+
   const char *PluginOptPrefix = IsOSAIX ? "-bplugin_opt:" : "-plugin-opt=";
   const char *ExtraDash = IsOSAIX ? "-" : "";
   const char *ParallelismOpt = IsOSAIX ? "-threads=" : "jobs=";
