@@ -88,6 +88,7 @@ enum class SPIRVBuiltIn : uint32_t {
   Layer = 9,
   ViewportIndex = 10,
   SampleMask = 20,
+  FragDepth = 22,
   FullyCoveredEXT = 5264,
 };
 

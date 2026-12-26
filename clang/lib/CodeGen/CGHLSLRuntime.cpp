@@ -70,9 +70,22 @@ using llvm::hlsl::CBufferRowSizeInBytes;
 namespace {
 
 enum class SPIRVExecutionMode : uint32_t {
+  DepthReplacing = 12,
+  DepthGreater = 14,
+  DepthLess = 15,
   DerivativeGroupQuadsKHR = 5289,
   DerivativeGroupLinearKHR = 5290
 };
+
+void addSPIRVExecutionMode(llvm::Function *F, SPIRVExecutionMode Mode) {
+  llvm::Module &M = *F->getParent();
+  llvm::LLVMContext &Ctx = M.getContext();
+  MDNode *MD = MDNode::get(
+      Ctx, {ValueAsMetadata::get(F),
+            ConstantAsMetadata::get(ConstantInt::get(
+                llvm::Type::getInt32Ty(Ctx), llvm::to_underlying(Mode)))});
+  M.getOrInsertNamedMetadata("spirv.ExecutionMode")->addOperand(MD);
+}
 
 void addDxilValVersion(StringRef ValVersionStr, llvm::Module &M) {
   // The validation of ValVersionStr is done at HLSLToolChain::TranslateArgs.
@@ -1014,7 +1027,6 @@ static void addSPIRVQuadAllExecutionModes(CodeGenModule &CGM) {
 
   SmallVector<Function *, 8> Worklist{QuadAll};
   SmallPtrSet<Function *, 16> Visited;
-  IRBuilder<> B(M);
   while (!Worklist.empty()) {
     Function *F = Worklist.pop_back_val();
     if (!Visited.insert(F).second)
@@ -1047,11 +1059,7 @@ static void addSPIRVQuadAllExecutionModes(CodeGenModule &CGM) {
             << "QuadAll" << F->getName();
         continue;
       }
-      MDNode *MD = MDNode::get(
-          M.getContext(),
-          {ValueAsMetadata::get(F),
-           ConstantAsMetadata::get(B.getInt32(llvm::to_underlying(Mode)))});
-      M.getOrInsertNamedMetadata("spirv.ExecutionMode")->addOperand(MD);
+      addSPIRVExecutionMode(F, Mode);
     }
 
     for (User *U : F->users())
@@ -2332,6 +2340,41 @@ void CGHLSLRuntime::emitSystemSemanticStore(
           B, CGM.getModule(), Source, Semantic->getAttrName()->getName(),
           llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
           /* FragStencilRefEXT */ 5014, InterpMode, IsSignedInt);
+      return;
+    }
+    break;
+  case llvm::dxbc::PSV::SemanticKind::Depth:
+  case llvm::dxbc::PSV::SemanticKind::DepthLessEqual:
+  case llvm::dxbc::PSV::SemanticKind::DepthGreaterEqual:
+    assert(Stage == llvm::Triple::Pixel &&
+           "depth outputs are in an unavailable stage and should have been "
+           "diagnosed by Sema");
+    // The depth is stored to an output element that is not packed into the
+    // render-target rows.
+    if (CGM.getTarget().getTriple().isDXIL()) {
+      emitDXILUserSemanticStore(B, Source, Decl, Semantic, Index, Signature);
+      return;
+    }
+    if (CGM.getTarget().getTriple().isSPIRV()) {
+      // The SPIR-V FragDepth built-in is a scalar float, but the HLSL type may
+      // be a one-element vector or a 1x1 matrix (an array of one row), so
+      // extract the element.
+      if (Source->getType()->isArrayTy())
+        Source = B.CreateExtractValue(Source, 0);
+      if (Source->getType()->isVectorTy())
+        Source = B.CreateExtractElement(Source, uint64_t(0));
+      createSPIRVOutputStore(
+          B, CGM.getModule(), Source, Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::FragDepth),
+          InterpMode);
+      // Writing FragDepth requires the DepthReplacing execution mode.
+      llvm::Function *EntryFn = B.GetInsertBlock()->getParent();
+      addSPIRVExecutionMode(EntryFn, SPIRVExecutionMode::DepthReplacing);
+      if (SemanticKind == llvm::dxbc::PSV::SemanticKind::DepthGreaterEqual)
+        addSPIRVExecutionMode(EntryFn, SPIRVExecutionMode::DepthGreater);
+      else if (SemanticKind == llvm::dxbc::PSV::SemanticKind::DepthLessEqual)
+        addSPIRVExecutionMode(EntryFn, SPIRVExecutionMode::DepthLess);
       return;
     }
     break;
