@@ -93,7 +93,7 @@ define i16 @convert_to_bitmask16(<16 x i8> %vec) {
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #14
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #15
-; CHECK-GI-NEXT:    strh w8, [sp, #14]
+; CHECK-GI-NEXT:    strh w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xffff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -159,7 +159,7 @@ define i16 @convert_to_bitmask8(<8 x i16> %vec) {
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #6
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #7
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -210,7 +210,7 @@ define i4 @convert_to_bitmask4(<4 x i32> %vec) {
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w10, w8, lsl #2
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #3
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -307,7 +307,7 @@ define i8 @clang_builtins_undef_concat_convert_to_bitmask4(<4 x i32> %vec) {
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #6
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #7
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -365,7 +365,7 @@ define i4 @convert_to_bitmask_no_compare(<4 x i32> %vec1, <4 x i32> %vec2) {
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w10, w8, lsl #2
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #3
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -424,7 +424,7 @@ define i4 @convert_to_bitmask_with_compare_chain(<4 x i32> %vec1, <4 x i32> %vec
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w10, w8, lsl #2
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #3
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -485,7 +485,7 @@ define i4 @convert_to_bitmask_with_trunc_in_chain(<4 x i32> %vec1, <4 x i32> %ve
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w10, w8, lsl #2
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #3
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -582,7 +582,7 @@ define i4 @convert_to_bitmask_with_unknown_type_in_long_chain(<4 x i32> %vec1, <
 ; CHECK-GI-NEXT:    and w8, w8, #0x1
 ; CHECK-GI-NEXT:    lsl w8, w8, #3
 ; CHECK-GI-NEXT:    orr w8, w8, #0x7
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -653,7 +653,7 @@ define i4 @convert_to_bitmask_with_different_types_in_chain(<4 x i16> %vec1, <4 
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w10, w8, lsl #2
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #3
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -747,7 +747,7 @@ define i16 @convert_to_bitmask_without_knowing_type(<16 x i1> %vec) {
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #14
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #15
-; CHECK-GI-NEXT:    strh w8, [sp, #14]
+; CHECK-GI-NEXT:    strh w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xffff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -828,7 +828,7 @@ define i4 @convert_to_bitmask_4xi8(<4 x i8> %vec) {
 ; CHECK-GI-NEXT:    orr w8, w9, w8, lsl #2
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #3
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -892,7 +892,7 @@ define i8 @convert_to_bitmask_8xi2(<8 x i2> %vec) {
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #6
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #7
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -947,7 +947,7 @@ define i4 @convert_to_bitmask_float(<4 x float> %vec) {
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w10, w8, lsl #2
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #3
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -1020,7 +1020,7 @@ define i8 @convert_large_vector(<8 x i32> %vec) {
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #6
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #7
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -1076,7 +1076,7 @@ define i4 @convert_legalized_illegal_element_size(<4 x i22> %vec) {
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w10, w8, lsl #2
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #3
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -1163,7 +1163,7 @@ define i8 @no_direct_convert_for_bad_concat(<4 x i32> %vec) {
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #6
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #7
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -1286,7 +1286,7 @@ define i6 @no_combine_illegal_num_elements(<6 x i32> %vec) {
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #4
 ; CHECK-GI-NEXT:    orr w8, w8, w10, lsl #5
 ; CHECK-GI-NEXT:    and w8, w8, #0x3f
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -1339,7 +1339,6 @@ define <2 x i8> @vector_to_vector_cast(<16 x i1> %arg) nounwind {
 ;
 ; CHECK-GI-LABEL: vector_to_vector_cast:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    sub sp, sp, #16
 ; CHECK-GI-NEXT:    umov w8, v0.b[1]
 ; CHECK-GI-NEXT:    mov d1, v0.d[1]
 ; CHECK-GI-NEXT:    umov w10, v0.b[1]
@@ -1389,69 +1388,70 @@ define <2 x i8> @vector_to_vector_cast(<16 x i1> %arg) nounwind {
 ; CHECK-GI-NEXT:    orr w11, w13, w11, lsl #6
 ; CHECK-GI-NEXT:    orr w8, w8, w15, lsl #4
 ; CHECK-GI-NEXT:    umov w15, v0.b[5]
-; CHECK-GI-NEXT:    and w10, w10, #0x1
 ; CHECK-GI-NEXT:    and w18, w18, #0x1
+; CHECK-GI-NEXT:    and w10, w10, #0x1
 ; CHECK-GI-NEXT:    and w12, w17, #0x1
-; CHECK-GI-NEXT:    umov w13, v0.b[1]
-; CHECK-GI-NEXT:    orr w8, w8, w10, lsl #5
-; CHECK-GI-NEXT:    and w16, w16, #0x1
-; CHECK-GI-NEXT:    orr w9, w9, w12, lsl #4
-; CHECK-GI-NEXT:    umov w10, v0.b[0]
 ; CHECK-GI-NEXT:    orr w11, w11, w18, lsl #7
+; CHECK-GI-NEXT:    orr w8, w8, w10, lsl #5
+; CHECK-GI-NEXT:    orr w9, w9, w12, lsl #4
+; CHECK-GI-NEXT:    and w16, w16, #0x1
 ; CHECK-GI-NEXT:    and w14, w14, #0x1
+; CHECK-GI-NEXT:    umov w13, v0.b[1]
+; CHECK-GI-NEXT:    umov w10, v0.b[0]
 ; CHECK-GI-NEXT:    and w12, w15, #0x1
 ; CHECK-GI-NEXT:    umov w15, v0.b[2]
 ; CHECK-GI-NEXT:    orr w8, w8, w16, lsl #6
 ; CHECK-GI-NEXT:    orr w9, w9, w12, lsl #5
 ; CHECK-GI-NEXT:    umov w12, v0.b[6]
-; CHECK-GI-NEXT:    strb w11, [sp, #8]
+; CHECK-GI-NEXT:    strb w11, [sp, #-32]!
 ; CHECK-GI-NEXT:    and w11, w13, #0x1
 ; CHECK-GI-NEXT:    umov w13, v0.b[3]
 ; CHECK-GI-NEXT:    orr w8, w8, w14, lsl #7
 ; CHECK-GI-NEXT:    umov w14, v0.b[7]
-; CHECK-GI-NEXT:    ldr b0, [sp, #8]
+; CHECK-GI-NEXT:    ldr b0, [sp]
 ; CHECK-GI-NEXT:    bfi w10, w11, #1, #31
 ; CHECK-GI-NEXT:    and w11, w15, #0x1
-; CHECK-GI-NEXT:    strb w8, [sp, #9]
-; CHECK-GI-NEXT:    umov w15, v0.b[4]
+; CHECK-GI-NEXT:    strb w8, [sp, #4]
 ; CHECK-GI-NEXT:    and w8, w12, #0x1
+; CHECK-GI-NEXT:    umov w15, v0.b[4]
 ; CHECK-GI-NEXT:    orr w10, w10, w11, lsl #2
 ; CHECK-GI-NEXT:    orr w8, w9, w8, lsl #6
 ; CHECK-GI-NEXT:    and w9, w13, #0x1
 ; CHECK-GI-NEXT:    umov w11, v0.b[1]
+; CHECK-GI-NEXT:    umov w12, v0.b[0]
 ; CHECK-GI-NEXT:    orr w9, w10, w9, lsl #3
 ; CHECK-GI-NEXT:    umov w10, v0.b[5]
-; CHECK-GI-NEXT:    umov w12, v0.b[0]
 ; CHECK-GI-NEXT:    and w13, w14, #0x1
-; CHECK-GI-NEXT:    ldr b1, [sp, #9]
-; CHECK-GI-NEXT:    umov w16, v0.b[2]
+; CHECK-GI-NEXT:    orr w8, w8, w13, lsl #7
+; CHECK-GI-NEXT:    umov w13, v0.b[6]
+; CHECK-GI-NEXT:    ldr b1, [sp, #4]
 ; CHECK-GI-NEXT:    and w14, w15, #0x1
 ; CHECK-GI-NEXT:    umov w15, v0.b[2]
-; CHECK-GI-NEXT:    orr w8, w8, w13, lsl #7
+; CHECK-GI-NEXT:    umov w16, v0.b[2]
 ; CHECK-GI-NEXT:    orr w9, w9, w14, lsl #4
-; CHECK-GI-NEXT:    umov w13, v0.b[6]
 ; CHECK-GI-NEXT:    and w11, w11, #0x1
 ; CHECK-GI-NEXT:    umov w14, v0.b[3]
-; CHECK-GI-NEXT:    strb w8, [sp, #10]
+; CHECK-GI-NEXT:    strb w8, [sp, #8]
 ; CHECK-GI-NEXT:    and w8, w10, #0x1
 ; CHECK-GI-NEXT:    bfi w12, w11, #1, #31
 ; CHECK-GI-NEXT:    orr w8, w9, w8, lsl #5
 ; CHECK-GI-NEXT:    umov w10, v0.b[4]
-; CHECK-GI-NEXT:    and w9, w15, #0x1
 ; CHECK-GI-NEXT:    umov w11, v0.b[7]
+; CHECK-GI-NEXT:    and w9, w15, #0x1
+; CHECK-GI-NEXT:    and w13, w13, #0x1
 ; CHECK-GI-NEXT:    umov w15, v0.b[1]
 ; CHECK-GI-NEXT:    orr w9, w12, w9, lsl #2
 ; CHECK-GI-NEXT:    umov w12, v0.b[5]
-; CHECK-GI-NEXT:    and w13, w13, #0x1
 ; CHECK-GI-NEXT:    and w14, w14, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w13, lsl #6
 ; CHECK-GI-NEXT:    umov w13, v0.b[0]
+; CHECK-GI-NEXT:    umov w17, v0.b[3]
 ; CHECK-GI-NEXT:    orr w9, w9, w14, lsl #3
 ; CHECK-GI-NEXT:    and w10, w10, #0x1
 ; CHECK-GI-NEXT:    umov w14, v0.b[6]
 ; CHECK-GI-NEXT:    and w11, w11, #0x1
 ; CHECK-GI-NEXT:    and w15, w15, #0x1
-; CHECK-GI-NEXT:    umov w17, v0.b[3]
+; CHECK-GI-NEXT:    umov w18, v0.b[3]
 ; CHECK-GI-NEXT:    orr w9, w9, w10, lsl #4
 ; CHECK-GI-NEXT:    and w10, w12, #0x1
 ; CHECK-GI-NEXT:    umov w12, v0.b[7]
@@ -1461,7 +1461,7 @@ define <2 x i8> @vector_to_vector_cast(<16 x i1> %arg) nounwind {
 ; CHECK-GI-NEXT:    orr w9, w9, w10, lsl #5
 ; CHECK-GI-NEXT:    and w10, w14, #0x1
 ; CHECK-GI-NEXT:    umov w14, v0.b[4]
-; CHECK-GI-NEXT:    strb w8, [sp, #11]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    umov w15, v0.b[1]
 ; CHECK-GI-NEXT:    umov w16, v0.b[3]
 ; CHECK-GI-NEXT:    orr w8, w9, w10, lsl #6
@@ -1478,7 +1478,7 @@ define <2 x i8> @vector_to_vector_cast(<16 x i1> %arg) nounwind {
 ; CHECK-GI-NEXT:    and w15, w15, #0x1
 ; CHECK-GI-NEXT:    orr w9, w9, w11, lsl #4
 ; CHECK-GI-NEXT:    umov w11, v0.b[2]
-; CHECK-GI-NEXT:    umov w18, v0.b[3]
+; CHECK-GI-NEXT:    umov w13, v0.b[6]
 ; CHECK-GI-NEXT:    and w12, w12, #0x1
 ; CHECK-GI-NEXT:    bfi w17, w15, #1, #31
 ; CHECK-GI-NEXT:    umov w15, v0.b[5]
@@ -1487,14 +1487,15 @@ define <2 x i8> @vector_to_vector_cast(<16 x i1> %arg) nounwind {
 ; CHECK-GI-NEXT:    umov w12, v0.b[2]
 ; CHECK-GI-NEXT:    bfi w14, w10, #1, #31
 ; CHECK-GI-NEXT:    umov w10, v0.b[4]
-; CHECK-GI-NEXT:    umov w13, v0.b[6]
+; CHECK-GI-NEXT:    strb w8, [sp, #16]
 ; CHECK-GI-NEXT:    and w11, w11, #0x1
-; CHECK-GI-NEXT:    strb w8, [sp, #12]
+; CHECK-GI-NEXT:    and w13, w13, #0x1
 ; CHECK-GI-NEXT:    orr w11, w14, w11, lsl #2
 ; CHECK-GI-NEXT:    and w14, w16, #0x1
 ; CHECK-GI-NEXT:    umov w16, v0.b[4]
 ; CHECK-GI-NEXT:    and w12, w12, #0x1
 ; CHECK-GI-NEXT:    and w15, w15, #0x1
+; CHECK-GI-NEXT:    orr w9, w9, w13, lsl #6
 ; CHECK-GI-NEXT:    orr w11, w11, w14, lsl #3
 ; CHECK-GI-NEXT:    orr w12, w17, w12, lsl #2
 ; CHECK-GI-NEXT:    and w10, w10, #0x1
@@ -1506,30 +1507,28 @@ define <2 x i8> @vector_to_vector_cast(<16 x i1> %arg) nounwind {
 ; CHECK-GI-NEXT:    umov w11, v0.b[7]
 ; CHECK-GI-NEXT:    and w16, w16, #0x1
 ; CHECK-GI-NEXT:    umov w17, v0.b[6]
-; CHECK-GI-NEXT:    and w13, w13, #0x1
 ; CHECK-GI-NEXT:    orr w10, w10, w15, lsl #5
 ; CHECK-GI-NEXT:    umov w15, v0.b[7]
 ; CHECK-GI-NEXT:    orr w12, w12, w16, lsl #4
 ; CHECK-GI-NEXT:    and w16, w18, #0x1
 ; CHECK-GI-NEXT:    umov w18, v0.b[7]
 ; CHECK-GI-NEXT:    and w14, w14, #0x1
-; CHECK-GI-NEXT:    orr w9, w9, w13, lsl #6
 ; CHECK-GI-NEXT:    orr w12, w12, w16, lsl #5
 ; CHECK-GI-NEXT:    orr w10, w10, w14, lsl #6
 ; CHECK-GI-NEXT:    and w11, w11, #0x1
 ; CHECK-GI-NEXT:    and w13, w17, #0x1
-; CHECK-GI-NEXT:    mov v0.s[1], v1.s[0]
 ; CHECK-GI-NEXT:    orr w9, w9, w11, lsl #7
+; CHECK-GI-NEXT:    mov v0.s[1], v1.s[0]
 ; CHECK-GI-NEXT:    orr w11, w12, w13, lsl #6
 ; CHECK-GI-NEXT:    and w12, w15, #0x1
+; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-GI-NEXT:    orr w8, w10, w12, lsl #7
 ; CHECK-GI-NEXT:    and w10, w18, #0x1
-; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-GI-NEXT:    strb w9, [sp, #13]
+; CHECK-GI-NEXT:    strb w9, [sp, #20]
 ; CHECK-GI-NEXT:    orr w9, w11, w10, lsl #7
-; CHECK-GI-NEXT:    strb w8, [sp, #14]
-; CHECK-GI-NEXT:    strb w9, [sp, #15]
-; CHECK-GI-NEXT:    add sp, sp, #16
+; CHECK-GI-NEXT:    strb w8, [sp, #24]
+; CHECK-GI-NEXT:    strb w9, [sp, #28]
+; CHECK-GI-NEXT:    add sp, sp, #32
 ; CHECK-GI-NEXT:    ret
   %bc = bitcast <16 x i1> %arg to <2 x i8>
   ret <2 x i8> %bc
@@ -1735,7 +1734,7 @@ define i4 @bitmask_v4i64(<4 x i64> %v) {
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w10, w8, lsl #2
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #3
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -1805,7 +1804,7 @@ define i8 @bitmask_v8i32(<8 x i32> %v) {
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #6
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #7
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -1887,7 +1886,7 @@ define i8 @bitmask_v8i64(<8 x i64> %v) {
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #6
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #7
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -2001,7 +2000,7 @@ define i16 @bitmask_v16i32(<16 x i32> %v) {
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #14
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #15
-; CHECK-GI-NEXT:    strh w8, [sp, #14]
+; CHECK-GI-NEXT:    strh w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xffff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -2148,7 +2147,7 @@ define i16 @bitmask_v16i64(<16 x i64> %v) {
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #14
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #15
-; CHECK-GI-NEXT:    strh w8, [sp, #14]
+; CHECK-GI-NEXT:    strh w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xffff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -2222,7 +2221,7 @@ define i8 @bitmask_v8f32(<8 x float> %a, <8 x float> %b) {
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #6
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #7
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
@@ -2302,7 +2301,7 @@ define i8 @bitmask_v8i32_sve(<8 x i32> %v) vscale_range(2,2) "target-features"="
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #6
 ; CHECK-GI-NEXT:    and w9, w11, #0x1
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #7
-; CHECK-GI-NEXT:    strb w8, [sp, #15]
+; CHECK-GI-NEXT:    strb w8, [sp, #12]
 ; CHECK-GI-NEXT:    and w0, w8, #0xff
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
