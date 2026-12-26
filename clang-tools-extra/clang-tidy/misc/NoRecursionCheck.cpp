@@ -68,15 +68,6 @@ static const Decl *getDefinitionOrDecl(const CallGraphNode *Node) {
   return Node->getDecl();
 }
 
-// Index into the %select{function|method|block} diagnostics.
-static unsigned getDeclKindIndex(const Decl *Declaration) {
-  if (isa<ObjCMethodDecl>(Declaration))
-    return 1;
-  if (isa<BlockDecl>(Declaration))
-    return 2;
-  return 0;
-}
-
 void NoRecursionCheck::registerMatchers(MatchFinder *Finder) {
   Finder->addMatcher(translationUnitDecl().bind("TUDecl"), this);
 }
@@ -84,12 +75,21 @@ void NoRecursionCheck::registerMatchers(MatchFinder *Finder) {
 void NoRecursionCheck::handleSCC(ArrayRef<CallGraphNode *> SCC) {
   assert(!SCC.empty() && "Empty SCC does not make sense.");
 
+  // Index into the %select{function|method|block} diagnostics.
+  const auto GetDeclKindIndex = [](const Decl *Declaration) -> unsigned {
+    if (isa<ObjCMethodDecl>(Declaration))
+      return 1;
+    if (isa<BlockDecl>(Declaration))
+      return 2;
+    return 0;
+  };
+
   // First of all, call out every strongly connected function.
   for (const CallGraphNode *N : SCC) {
     const Decl *RecursiveDecl = getDefinitionOrDecl(N);
     diag(RecursiveDecl->getLocation(), "%select{function %1|method %q1|block}0 "
                                        "is within a recursive call chain")
-        << getDeclKindIndex(RecursiveDecl)
+        << GetDeclKindIndex(RecursiveDecl)
         << dyn_cast<NamedDecl>(RecursiveDecl);
   }
 
@@ -120,7 +120,7 @@ void NoRecursionCheck::handleSCC(ArrayRef<CallGraphNode *> SCC) {
        "example recursive call chain, starting from "
        "%select{function %1|method %q1|block}0",
        DiagnosticIDs::Note)
-      << getDeclKindIndex(CycleEntryDecl)
+      << GetDeclKindIndex(CycleEntryDecl)
       << dyn_cast<NamedDecl>(CycleEntryDecl);
   for (int CurFrame = 1, NumFrames = CyclicCallStack.size();
        CurFrame != NumFrames; ++CurFrame) {
@@ -134,8 +134,8 @@ void NoRecursionCheck::handleSCC(ArrayRef<CallGraphNode *> SCC) {
          "Frame #%0: %select{function %2|method %q2|block}1 calls "
          "%select{function %4|method %q4|block}3 here:",
          DiagnosticIDs::Note)
-        << CurFrame << getDeclKindIndex(PrevDecl)
-        << dyn_cast<NamedDecl>(PrevDecl) << getDeclKindIndex(CurrDecl)
+        << CurFrame << GetDeclKindIndex(PrevDecl)
+        << dyn_cast<NamedDecl>(PrevDecl) << GetDeclKindIndex(CurrDecl)
         << dyn_cast<NamedDecl>(CurrDecl);
   }
 
