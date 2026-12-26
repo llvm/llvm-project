@@ -14,6 +14,13 @@
 # RUN: not %no-arg-lld -arch x86_64 -o %t %t.o 2>&1 \
 # RUN:        -platform_version lolz 1.2.3.4.5 \
 # RUN:    | FileCheck --check-prefix=FAIL-MISSING %s
+
+## A valid -arch must not be misreported as unsupported when -platform_version
+## is absent entirely.
+# RUN: not %no-arg-lld -arch x86_64 -o %t %t.o 2>&1 \
+# RUN:    | FileCheck --check-prefix=FAIL-NOPLAT %s
+# FAIL-NOPLAT: error: must specify -platform_version
+# FAIL-NOPLAT-NOT: missing or unsupported -arch {{.*}}
 # FAIL-MISSING: -platform_version: missing argument
 # FAIL-MISSING-NOT: malformed platform: {{.*}}
 # FAIL-MISSING-NOT: malformed {{minimum|sdk}} version: {{.*}}

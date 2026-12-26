@@ -988,7 +988,13 @@ static TargetInfo *createTargetInfo(InputArgList &args) {
   }
 
   setPlatformVersions(archName, args);
-  auto [cpuType, cpuSubtype] = getCPUTypeFromArchitecture(config->arch());
+  // setPlatformVersions() may have failed (e.g. on a missing
+  // -platform_version), leaving the architecture unset. Parse the -arch
+  // value directly so that "missing or unsupported -arch" is reported only
+  // when the name itself is unsupported, not as a side effect of an
+  // earlier error.
+  auto [cpuType, cpuSubtype] =
+      getCPUTypeFromArchitecture(getArchitectureFromName(archName));
   switch (cpuType) {
   case CPU_TYPE_X86_64:
     return createX86_64TargetInfo();
