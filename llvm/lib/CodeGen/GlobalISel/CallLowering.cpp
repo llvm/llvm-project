@@ -236,6 +236,7 @@ bool CallLowering::lowerCall(MachineIRBuilder &MIRBuilder, const CallBase &CB,
   }
 
   Info.CB = &CB;
+  CB.getCalleesMetadata(Info.Callees);
   Info.CallConv = CallConv;
   Info.SwiftErrorVReg = SwiftErrorVReg;
   Info.PAI = PAI;
@@ -1329,6 +1330,15 @@ bool CallLowering::resultsCompatible(CallLoweringInfo &Info,
   }
 
   return true;
+}
+
+void CallLowering::addCallSiteInfo(MachineInstr &Call,
+                                   const CallLoweringInfo &Info) const {
+  MachineFunction::CallSiteInfo CSInfo;
+  CSInfo.Callees = Info.Callees;
+  MachineFunction &MF = *Call.getMF();
+  if (MF.needsCallSiteInfo(CSInfo))
+    MF.addCallSiteInfo(&Call, std::move(CSInfo));
 }
 
 LLT CallLowering::ValueHandler::getStackValueStoreType(
