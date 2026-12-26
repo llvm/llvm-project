@@ -1340,19 +1340,10 @@ void elf::writePPC32PltCallStub(Ctx &ctx, uint8_t *buf, uint64_t p,
     offset = gotPltVA - p - 8;
     reg = 11;
     written = 16;
-  } else if (*addend >= 0x8000) {
-    // The stub loads an address relative to r30 (.got2+Addend). Addend is
-    // almost always 0x8000. The address of .got2 is different in another object
-    // file, so a stub cannot be shared.
-    reg = 30;
-    offset = gotPltVA -
-             (ctx.in.ppc32Got2->getParent()->addr +
-              (file->ppc32Got2 ? file->ppc32Got2->outSecOff : 0) + *addend);
   } else {
-    // The stub loads an address relative to _GLOBAL_OFFSET_TABLE_ (which is
-    // currently the address of .got).
+    // The stub loads an address relative to r30.
     reg = 30;
-    offset = gotPltVA - ctx.in.got->getVA();
+    offset = gotPltVA - getPPC32GotBase(ctx, file, *addend);
   }
   uint16_t ha = (offset + 0x8000) >> 16, l = (uint16_t)offset;
   if (ha == 0) {
@@ -1799,7 +1790,7 @@ static std::unique_ptr<Thunk> addThunkMips(Ctx &ctx, RelType type, Symbol &s) {
 static std::unique_ptr<Thunk> addThunkPPC32(Ctx &ctx, const InputSection &isec,
                                             const Relocation &rel, Symbol &s) {
   assert((rel.type == R_PPC_LOCAL24PC || rel.type == R_PPC_REL24 ||
-          rel.type == R_PPC_PLTREL24) &&
+          rel.type == R_PPC_PLTREL24 || rel.type == R_PPC_PLTCALL) &&
          "unexpected relocation type for thunk");
   if (s.isInPlt(ctx))
     return std::make_unique<PPC32PltCallStub>(ctx, isec, rel, s);
