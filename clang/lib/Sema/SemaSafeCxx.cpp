@@ -9090,10 +9090,23 @@ public:
       }
       if (Name == "slice_iterator")
         return "std::slice::Iter<" + L + ", " + Arg(0) + ">";
+      // The default order and hash of a container are its key type's own in
+      // Rust. One with an order of its own has no counterpart there.
+      static const std::pair<const char *, const char *> Keyed[] = {
+          {"map", "std::collections::BTreeMap"},
+          {"set", "std::collections::BTreeSet"},
+          {"unordered_map", "std::collections::HashMap"},
+          {"unordered_set", "std::collections::HashSet"},
+      };
+      for (auto [Cxx, Rust] : Keyed)
+        if (Name == Cxx && (TypeArgs.back() == "std2::less<" + Arg(0) + ">" ||
+                            TypeArgs.back() == "std2::hash<" + Arg(0) + ">")) {
+          TypeArgs.pop_back();
+          return Generic(Rust);
+        }
       static const std::pair<const char *, const char *> Simple[] = {
           {"box", "Box"},
           {"vector", "Vec"},
-          {"map", "std::collections::BTreeMap"},
           {"optional", "Option"},
           {"expected", "Result"},
           {"rc", "std::rc::Rc"},

@@ -35,7 +35,6 @@
  *===-----------------------------------------------------------------------===
  */
 
-
 #ifndef __CLANG_SAFECXX_STD2_CORE_H
 #define __CLANG_SAFECXX_STD2_CORE_H
 
@@ -826,7 +825,6 @@ auto operator""sv2(wchar_t const* p, std::size_t len) noexcept safe -> wstring_v
 
 } // namespace string_literals
 } // namespace literals
-
 
 ////////////////////////////////////////////////////////////////////////////////
 // panic.h
@@ -1849,6 +1847,21 @@ impl array_into_iterator<T, N> : iterator {
   optional<item_type> next(self^) safe override {
     return self.next();
   }
+};
+
+template<class T+, std::size_t N>
+impl array_into_iterator<T, N>: make_iter {
+  using iter_type = array_into_iterator<T, N>;
+  using iter_mut_type = array_into_iterator<T, N>;
+  using into_iter_type = array_into_iterator<T, N>;
+
+  iter_type iter(const self^) safe override {
+    static_assert(!__is_same(T, T), "it can be iterated only by value");
+  }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(T, T), "it can be iterated only by value");
+  }
+  into_iter_type iter(self) safe override { return rel self; }
 };
 
 // An array is the range of a ranged-for in each form: through a shared
@@ -4134,7 +4147,6 @@ basic_string<CharT> string_from_utf8_lossy(const [CharT; dyn]^ units) safe {
 ////////////////////////////////////////////////////////////////////////////////
 // vector.h
 
-
 template<class T+>
 class vector;
 
@@ -4150,7 +4162,6 @@ class into_iterator
   value_type* end_;
   // The iterator destroys the elements it has not yielded.
   T __phantom_data;
-
 
   public:
   into_iterator(value_type* p, value_type* end)
@@ -4391,6 +4402,20 @@ public:
     self->size_ += n;
     // The elements now live in this vector; other keeps only its buffer.
     other.size_ = 0;
+  }
+
+  // Removes the elements from position i on, and returns them in a vector of
+  // their own; panics if i is past the end (Rust's Vec::split_off).
+  vector split_off(self^, size_type i) safe {
+    size_type n = self.size();
+    if (i > n) panic_bounds("vector split_off index is out-of-bounds");
+    vector tail{};
+    if (i == n) return rel tail;
+    tail^.reserve(n - i);
+    unsafe { relocate_array(tail.p_, self->p_ + i, n - i); }
+    tail.size_ = n - i;
+    self->size_ = i;
+    return rel tail;
   }
 
   // Appends each item of the iterator it, which yields T (Rust's
@@ -6952,15 +6977,97 @@ struct map_entry
   }
 };
 
+// What map::iter, range, lower_bound and upper_bound return: entries in key
+// order, from next() or in a ranged-for, or from the back with next_back().
+template<class K, class V>
+class map_iterator/(a)
+{
+  using chunk_type = vector<map_entry<K, V>>;
+
+  // The entries not yet yielded are those from position front_index_ of the
+  // chunk front_ up to, not including, position back_index_ of the chunk
+  // back_. The end of one chunk and the start of the next are the same place.
+  const [chunk_type; dyn]^/a chunks_;
+  std::size_t front_;
+  std::size_t front_index_;
+  std::size_t back_;
+  std::size_t back_index_;
+
+  bool any(const self^) noexcept safe {
+    return self->front_ < self->back_ ||
+           (self->front_ == self->back_ && self->front_index_ < self->back_index_);
+  }
+
+public:
+  map_iterator(const [chunk_type; dyn]^/a chunks, std::size_t front, std::size_t front_index,
+               std::size_t back, std::size_t back_index) noexcept safe
+    : chunks_(chunks), front_(front), front_index_(front_index), back_(back),
+      back_index_(back_index)
+  {
+  }
+
+  optional<const map_entry<K, V>^/a> next(self^) noexcept safe {
+    const [chunk_type; dyn]^/a chunks = self->chunks_;
+    while (self.any()) {
+      const [map_entry<K, V>; dyn]^/a entries = chunks[self->front_].slice();
+      if (self->front_index_ < (*entries)~length) {
+        std::size_t i = self->front_index_;
+        ++self->front_index_;
+        return .some(^entries[i]);
+      }
+      ++self->front_;
+      self->front_index_ = 0;
+    }
+    return .none;
+  }
+
+  // The last entry not yet yielded, taken from the back, for views::reverse.
+  optional<const map_entry<K, V>^/a> next_back(self^) noexcept safe {
+    const [chunk_type; dyn]^/a chunks = self->chunks_;
+    while (self.any()) {
+      if (self->back_index_ == 0) {
+        --self->back_;
+        self->back_index_ = chunks[self->back_].size();
+      } else {
+        --self->back_index_;
+        const [map_entry<K, V>; dyn]^/a entries = chunks[self->back_].slice();
+        return .some(^entries[self->back_index_]);
+      }
+    }
+    return .none;
+  }
+};
+
+template<class K, class V>
+impl map_iterator<K, V>: iterator
+{
+  using item_type = const map_entry<K, V>^;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class K, class V>
+impl map_iterator<K, V>: make_iter {
+  using iter_type = map_iterator<K, V>;
+  using iter_mut_type = map_iterator<K, V>;
+  using into_iter_type = map_iterator<K, V>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
 // What map::keys and map::values return: the keys, or the values, in key
-// order, from next() or in a ranged-for.
+// order, from next() or in a ranged-for, or from the back with next_back().
 template<class K, class V>
 class map_keys_iterator/(a)
 {
-  slice_iterator<const map_entry<K, V>>/a entries_;
+  map_iterator<K, V>/a entries_;
 
 public:
-  explicit map_keys_iterator(slice_iterator<const map_entry<K, V>>/a entries) noexcept safe
+  explicit map_keys_iterator(map_iterator<K, V>/a entries) noexcept safe
     : entries_(entries)
   {
   }
@@ -6972,21 +7079,37 @@ public:
       .none => .none;
     };
   }
+
+  optional<const K^/a> next_back(self^) noexcept safe {
+    optional<const map_entry<K, V>^/a> e = mut self->entries_.next_back();
+    return match(rel e) -> optional<const K^/a> {
+      .some(entry) => .some(^entry->key);
+      .none => .none;
+    };
+  }
 };
 
 template<class K, class V>
 class map_values_iterator/(a)
 {
-  slice_iterator<const map_entry<K, V>>/a entries_;
+  map_iterator<K, V>/a entries_;
 
 public:
-  explicit map_values_iterator(slice_iterator<const map_entry<K, V>>/a entries) noexcept safe
+  explicit map_values_iterator(map_iterator<K, V>/a entries) noexcept safe
     : entries_(entries)
   {
   }
 
   optional<const V^/a> next(self^) noexcept safe {
     optional<const map_entry<K, V>^/a> e = mut self->entries_.next();
+    return match(rel e) -> optional<const V^/a> {
+      .some(entry) => .some(^entry->value);
+      .none => .none;
+    };
+  }
+
+  optional<const V^/a> next_back(self^) noexcept safe {
+    optional<const map_entry<K, V>^/a> e = mut self->entries_.next_back();
     return match(rel e) -> optional<const V^/a> {
       .some(entry) => .some(^entry->value);
       .none => .none;
@@ -7057,8 +7180,37 @@ struct key_view<basic_string<CharT>> {
 
 namespace detail {
 
-// Whether a key in a container equals, or orders before or after, the key Q
-// that is looked for: a K or its key_view.
+// F can be called in a safe context, through a shared borrow of it, to
+// compare two keys, or to hash one.
+template<class F, class Q>
+concept safe_key_order = requires(const F^ f, const Q^ a, const Q^ b) {
+  requires safe((*f)(a, b));
+};
+template<class F, class Q>
+concept safe_key_hash = requires(const F^ f, const Q^ q) {
+  requires safe((*f)(q));
+};
+
+// Nothing makes one of these, so the lookups that take it are unusable.
+struct no_key_view { no_key_view() = delete; };
+
+template<class K>
+concept has_key_view = requires { &key_view<K>::of; };
+
+// The type that stands for a key where the container is searched: what
+// key_view<K> gives, if the container's order or hash takes that too.
+template<class K, bool Usable>
+struct lookup_view { using type = no_key_view; };
+template<class K>
+struct lookup_view<K, true> { using type = typename key_view<K>::type; };
+
+template<class K, class Less>
+constexpr bool order_takes_view() {
+  if constexpr (!has_key_view<K>) return false;
+  else if constexpr (__is_same(Less, less<K>)) return true;
+  else return safe_key_order<Less, typename key_view<K>::type>;
+}
+
 template<class K, class Q>
 bool key_equals(const K^ key, const Q^ q) safe {
   if constexpr (__is_same(K, Q)) return equal_to<K>(key, q);
@@ -7068,55 +7220,645 @@ bool key_equals(const K^ key, const Q^ q) safe {
   }
 }
 
-template<class K, class Q>
-bool key_before(const K^ key, const Q^ q) safe {
-  if constexpr (__is_same(K, Q)) return less_than<K>(key, q);
+// Whether a key in a container orders before, or after, the key Q that is
+// looked for: a K or its key_view.
+template<class K, class Q, class Less>
+bool key_before(const Less^ order, const K^ key, const Q^ q) safe {
+  if constexpr (__is_same(K, Q)) return (*order)(key, q);
   else {
     auto view = key_view<K>::of(key);
-    return less_than<Q>(^const view, q);
+    if constexpr (__is_same(Less, less<K>)) return less_than<Q>(^const view, q);
+    else return (*order)(^const view, q);
   }
 }
 
-template<class K, class Q>
-bool key_after(const K^ key, const Q^ q) safe {
-  if constexpr (__is_same(K, Q)) return less_than<K>(q, key);
+template<class K, class Q, class Less>
+bool key_after(const Less^ order, const K^ key, const Q^ q) safe {
+  if constexpr (__is_same(K, Q)) return (*order)(q, key);
   else {
     auto view = key_view<K>::of(key);
-    return less_than<Q>(q, ^const view);
+    if constexpr (__is_same(Less, less<K>)) return less_than<Q>(q, ^const view);
+    else return (*order)(q, ^const view);
   }
 }
 
 } // namespace detail
 
-// An ordered map from keys to values, Rust's BTreeMap: keys are unique and
-// ordered by `<`, and iteration visits the entries in key order. The entries
-// are kept sorted in one vector, so lookup is a binary search and insertion
-// and removal move the later entries.
+// What map::into_iter returns: the entries, taken out in key order. The
+// entries not yet taken are dropped with it.
 template<class K+, class V+>
+class map_into_iterator
+{
+  using chunk_type = vector<map_entry<K, V>>;
+
+  // The entries in front_, then those in chunks_, then those in back_.
+  into_iterator<chunk_type> chunks_;
+  into_iterator<map_entry<K, V>> front_;
+  into_iterator<map_entry<K, V>> back_;
+
+public:
+  explicit map_into_iterator(vector<chunk_type> chunks) noexcept safe
+    : chunks_((rel chunks).into_iter()),
+      front_(chunk_type().into_iter()),
+      back_(chunk_type().into_iter())
+  {
+  }
+
+  optional<map_entry<K, V>> next(self^) safe {
+    while (true) {
+      optional<map_entry<K, V>> e = mut self->front_.next();
+      if (e.is_some()) return rel e;
+      optional<chunk_type> chunk = mut self->chunks_.next();
+      if (chunk.is_none()) return mut self->back_.next();
+      self->front_ = (rel chunk).or_panic().into_iter();
+    }
+  }
+
+  optional<map_entry<K, V>> next_back(self^) safe {
+    while (true) {
+      optional<map_entry<K, V>> e = mut self->back_.next_back();
+      if (e.is_some()) return rel e;
+      optional<chunk_type> chunk = mut self->chunks_.next_back();
+      if (chunk.is_none()) return mut self->front_.next_back();
+      self->back_ = (rel chunk).or_panic().into_iter();
+    }
+  }
+};
+
+template<class K, class V>
+impl map_into_iterator<K, V>: iterator
+{
+  using item_type = map_entry<K, V>;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class K, class V>
+impl map_into_iterator<K, V>: make_iter {
+  using iter_type = map_into_iterator<K, V>;
+  using iter_mut_type = map_into_iterator<K, V>;
+  using into_iter_type = map_into_iterator<K, V>;
+
+  iter_type iter(const self^) safe override {
+    static_assert(!__is_same(K, K), "it can be iterated only by value");
+  }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(K, K), "it can be iterated only by value");
+  }
+  into_iter_type iter(self) safe override { return rel self; }
+};
+
+// An ordered map from keys to values, Rust's BTreeMap: keys are unique and
+// ordered by Less (`<` by default), and iteration visits the entries in key
+// order. The entries are kept in sorted chunks of at most chunk_capacity, in
+// order in one vector. A lookup is a binary search; an insertion or removal
+// moves entries of one chunk, and now and then one chunk is split or two are
+// joined, which moves the later chunks (not their entries).
+template<class K+, class V+, class Less = less<K>>
 class map
 {
-  static_assert(!std::is_floating_point_v<K>,
+  static_assert(!std::is_floating_point_v<K> || !__is_same(Less, less<K>),
                 "a floating-point type has no total order, because of NaN, so "
                 "it can't be the key of a map or a set");
+  static_assert(__is_same(Less, less<K>) || detail::safe_key_order<Less, K>,
+                "the order of a map or a set must be callable in a safe "
+                "context, through a shared borrow of it, with two shared "
+                "borrows of a key");
 
 public:
   using key_type = K;
   using mapped_type = V;
   using entry_type = map_entry<K, V>;
-  using key_view_type = typename key_view<K>::type;
+  using key_compare = Less;
+  using key_view_type =
+      typename detail::lookup_view<K, detail::order_takes_view<K, Less>()>::type;
   using size_type = std::size_t;
 
   constexpr map() safe
-    : entries_()
+    : chunks_(), size_{0}, less_()
+  {
+  }
+
+  // An empty map with that order.
+  explicit map(Less order) safe
+    : chunks_(), size_{0}, less_(rel order)
   {
   }
 
   // A copy of every entry (Rust's BTreeMap::clone), for a K and V that
   // `cpy` can copy.
-  map(map const^ rhs) safe requires(is_clone_v<K> && is_clone_v<V>)
-    : entries_(cpy rhs->entries_)
+  map(map const^ rhs) safe requires(is_clone_v<K> && is_clone_v<V> && is_clone_v<Less>)
+    : chunks_(cpy rhs->chunks_), size_{rhs->size_}, less_(cpy rhs->less_)
   {
   }
+
+  // Drops every entry.
+  void clear(self^) safe {
+    mut self->chunks_.clear();
+    self->size_ = 0;
+  }
+
+  size_type size(const self^) noexcept safe { return self->size_; }
+  bool empty(const self^) noexcept safe { return self->size_ == 0; }
+
+  // The order of the keys.
+  const Less^ key_comp(const self^) noexcept safe { return ^self->less_; }
+
+  // Inserts the key and value. If the key was present, its value is
+  // replaced and the old value returned; the stored key is kept.
+  optional<V> insert(self^, K key, V value) safe {
+    place at = self.first_not_before(^const key);
+    if (self.found(at, ^const key))
+      return .some(replace<V>(^self.entry_at(at)->value, rel value));
+    self.insert_at(at, entry_type{rel key, rel value});
+    return .none;
+  }
+
+  // The value of key, after inserting value for it if the map doesn't
+  // contain the key (Rust's entry(key).or_insert(value)).
+  V^ get_or_insert(self^, K key, V value) safe {
+    place at = self.first_not_before(^const key);
+    if (!self.found(at, ^const key))
+      at = self.insert_at(at, entry_type{rel key, rel value});
+    return ^self.entry_at(at)->value;
+  }
+
+  // Each lookup takes the key, or what key_view<K> gives to stand for one: a
+  // string_view or a string literal, for a string. With an order other than
+  // `<`, it must take the view too.
+
+  // The value of key; panics if the map doesn't contain it (Rust's
+  // map[&key]).
+  const V^ operator[](const self^, const K^ key) safe {
+    place at = self.expect(key);
+    return ^self->chunks_[at.chunk][at.index].value;
+  }
+  const V^ operator[](const self^, key_view_type key) safe {
+    place at = self.expect(^const key);
+    return ^self->chunks_[at.chunk][at.index].value;
+  }
+
+  bool contains_key(const self^, const K^ key) safe {
+    return self.find(key).is_some();
+  }
+  bool contains_key(const self^, key_view_type key) safe {
+    return self.find(^const key).is_some();
+  }
+
+  optional<const V^> get(const self^, const K^ key) safe {
+    return self.value_at(self.find(key));
+  }
+  optional<const V^> get(const self^, key_view_type key) safe {
+    return self.value_at(self.find(^const key));
+  }
+
+  optional<V^> get_mut(self^, const K^ key) safe {
+    return self.value_at_mut(self.find(key));
+  }
+  optional<V^> get_mut(self^, key_view_type key) safe {
+    return self.value_at_mut(self.find(^const key));
+  }
+
+  // Removes the key, returning its value if it was present.
+  optional<V> remove(self^, const K^ key) safe {
+    return self.remove_at(self.find(key));
+  }
+  optional<V> remove(self^, key_view_type key) safe {
+    return self.remove_at(self.find(^const key));
+  }
+
+  // Removes and returns the entry with the smallest, or the largest, key.
+  optional<entry_type> pop_first(self^) safe {
+    if (self.empty()) return .none;
+    return .some(self.take_at(place{0, 0}));
+  }
+  optional<entry_type> pop_last(self^) safe {
+    if (self.empty()) return .none;
+    size_type c = self->chunks_.size() - 1;
+    return .some(self.take_at(place{c, self->chunks_[c].size() - 1}));
+  }
+
+  // Keeps the entries for which keep(key, value) holds, and drops the others
+  // (Rust's BTreeMap::retain). keep can change the values.
+  template<class F>
+  void retain(self^, F keep) safe
+  requires requires(F f, const K^ k, V^ v) { requires safe(mut f(k, v)); }
+  {
+    vector<chunk_type> chunks = replace<vector<chunk_type>>(^self->chunks_, vector<chunk_type>());
+    self->size_ = 0;
+    for (chunk_type chunk : rel chunks) {
+      mut chunk.retain_mut([f = ^keep](entry_type^ e) mutable safe -> bool {
+        return mut (*f)(^const e->key, ^e->value);
+      });
+      if (chunk.empty()) continue;
+      self->size_ += chunk.size();
+      size_type n = self->chunks_.size();
+      if (n > 0 && self->chunks_[n - 1].size() + chunk.size() <= chunk_capacity / 2)
+        (^self->chunks_)[n - 1].append(rel chunk);
+      else
+        mut self->chunks_.push_back(rel chunk);
+    }
+  }
+
+  // The entries in key order.
+  map_iterator<K, V> iter(const self^) noexcept safe {
+    return self.between(place{0, 0}, place{self->chunks_.size(), 0});
+  }
+
+  // The keys in order, and the values in the order of their keys.
+  map_keys_iterator<K, V> keys(const self^) noexcept safe {
+    return map_keys_iterator<K, V>(self.iter());
+  }
+
+  map_values_iterator<K, V> values(const self^) noexcept safe {
+    return map_values_iterator<K, V>(self.iter());
+  }
+
+  // The entries from the first whose key is not less than key, or is greater
+  // than key, to the last.
+  map_iterator<K, V> lower_bound(const self^, const K^ key) safe {
+    return self.between(self.first_not_before(key), place{self->chunks_.size(), 0});
+  }
+  map_iterator<K, V> lower_bound(const self^, key_view_type key) safe {
+    return self.between(self.first_not_before(^const key), place{self->chunks_.size(), 0});
+  }
+  map_iterator<K, V> upper_bound(const self^, const K^ key) safe {
+    return self.between(self.first_after(key), place{self->chunks_.size(), 0});
+  }
+  map_iterator<K, V> upper_bound(const self^, key_view_type key) safe {
+    return self.between(self.first_after(^const key), place{self->chunks_.size(), 0});
+  }
+
+  // The entries with a key from low up to, not including, high (Rust's
+  // range(low..high)). There are none if high doesn't order after low.
+  map_iterator<K, V> range(const self^, const K^ low, const K^ high) safe {
+    return self.between(self.first_not_before(low), self.first_not_before(high));
+  }
+  map_iterator<K, V> range(const self^, key_view_type low, key_view_type high) safe {
+    return self.between(self.first_not_before(^const low), self.first_not_before(^const high));
+  }
+
+  // An iterator that takes the entries out in key order (Rust's
+  // BTreeMap::into_iter); the map is consumed.
+  map_into_iterator<K, V> into_iter(self) noexcept safe {
+    return map_into_iterator<K, V>(rel self.chunks_);
+  }
+
+  // The entries with the smallest and the largest key, if the map isn't
+  // empty.
+  optional<const entry_type^> first(const self^) noexcept safe {
+    if (self.empty()) return .none;
+    return .some(self->chunks_.front().front());
+  }
+
+  optional<const entry_type^> last(const self^) noexcept safe {
+    if (self.empty()) return .none;
+    return .some(self->chunks_.back().back());
+  }
+
+  // Calls f(key, value) for every entry in key order, with the value
+  // borrowed mutably. f must be callable in a safe context.
+  template<class F>
+  void for_each(self^, F f) safe
+  requires requires(F g, const K^ k, V^ v) { requires safe(mut g(k, v)); }
+  {
+    size_type chunks = self->chunks_.size();
+    for (size_type c = 0; c < chunks; ++c) {
+      size_type n = self->chunks_[c].size();
+      for (size_type i = 0; i < n; ++i) {
+        entry_type^ e = self.entry_at(place{c, i});
+        mut f(^const e->key, ^e->value);
+      }
+    }
+  }
+
+private:
+  using chunk_type = vector<entry_type>;
+
+  // A chunk is split when it would hold more entries than this. No chunk is
+  // empty.
+  static constexpr size_type chunk_capacity = 128;
+
+  // An entry's chunk and its position there. The place after the last entry
+  // is position 0 of the chunk after the last.
+  struct place {
+    size_type chunk;
+    size_type index;
+  };
+
+  map_iterator<K, V> between(const self^, place from, place to) noexcept safe {
+    return map_iterator<K, V>(self->chunks_.slice(), from.chunk, from.index, to.chunk, to.index);
+  }
+
+  entry_type^ entry_at(self^, place at) safe {
+    return ^(^(^self->chunks_)[at.chunk])[at.index];
+  }
+
+  // The place of the first entry for which before doesn't hold; it holds for
+  // the entries up to some place, and for none from there on.
+  template<class F>
+  place partition(const self^, F before) safe {
+    // The first chunk whose last entry isn't before.
+    size_type lo = 0;
+    size_type hi = self->chunks_.size();
+    while (lo < hi) {
+      size_type mid = lo + (hi - lo) / 2;
+      if (before(^const self->chunks_[mid].back()->key)) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo == self->chunks_.size()) return place{lo, 0};
+    const [entry_type; dyn]^ entries = self->chunks_[lo].slice();
+    size_type first = 0;
+    size_type end = (*entries)~length;
+    while (first < end) {
+      size_type mid = first + (end - first) / 2;
+      if (before(^const entries[mid].key)) first = mid + 1;
+      else end = mid;
+    }
+    // An order that contradicts itself can give the end of the chunk.
+    if (first == (*entries)~length) return place{lo + 1, 0};
+    return place{lo, first};
+  }
+
+  template<class Q>
+  place first_not_before(const self^, const Q^ key) safe {
+    return self.partition([key, order = ^const self->less_](const K^ k) safe -> bool {
+      return detail::key_before<K, Q, Less>(order, k, key);
+    });
+  }
+
+  template<class Q>
+  place first_after(const self^, const Q^ key) safe {
+    return self.partition([key, order = ^const self->less_](const K^ k) safe -> bool {
+      return !detail::key_after<K, Q, Less>(order, k, key);
+    });
+  }
+
+  // Whether the entry at first_not_before(key) holds key.
+  template<class Q>
+  bool found(const self^, place at, const Q^ key) safe {
+    return at.chunk < self->chunks_.size() &&
+           !detail::key_after<K, Q, Less>(^const self->less_,
+                                          ^const self->chunks_[at.chunk][at.index].key, key);
+  }
+
+  template<class Q>
+  optional<place> find(const self^, const Q^ key) safe {
+    place at = self.first_not_before(key);
+    if (!self.found(at, key)) return .none;
+    return .some(at);
+  }
+
+  template<class Q>
+  place expect(const self^, const Q^ key) safe {
+    place at = self.first_not_before(key);
+    if (!self.found(at, key)) panic("std2::map: key not found");
+    return at;
+  }
+
+  optional<const V^> value_at(const self^, optional<place> found) safe {
+    if (found.is_none()) return .none;
+    place at = found.or_panic();
+    return .some(^self->chunks_[at.chunk][at.index].value);
+  }
+
+  optional<V^> value_at_mut(self^, optional<place> found) safe {
+    if (found.is_none()) return .none;
+    return .some(^self.entry_at(found.or_panic())->value);
+  }
+
+  // Puts the entry before the one at that place, and returns where it went.
+  place insert_at(self^, place at, entry_type e) safe {
+    ++self->size_;
+    size_type chunks = self->chunks_.size();
+    if (at.chunk == chunks) {
+      // After every other entry. A full last chunk is left full, so that
+      // keys inserted in order fill the chunks.
+      if (chunks == 0 || self->chunks_[chunks - 1].size() == chunk_capacity) {
+        chunk_type chunk{};
+        mut chunk.push_back(rel e);
+        mut self->chunks_.push_back(rel chunk);
+        return place{chunks, 0};
+      }
+      at = place{chunks - 1, self->chunks_[chunks - 1].size()};
+    } else if (self->chunks_[at.chunk].size() == chunk_capacity) {
+      chunk_type upper = (^self->chunks_)[at.chunk].split_off(chunk_capacity / 2);
+      mut self->chunks_.insert(at.chunk + 1, rel upper);
+      if (at.index > chunk_capacity / 2)
+        at = place{at.chunk + 1, at.index - chunk_capacity / 2};
+    }
+    (^self->chunks_)[at.chunk].insert(at.index, rel e);
+    return at;
+  }
+
+  // Removes the entry at that place.
+  entry_type take_at(self^, place at) safe {
+    entry_type e = (^self->chunks_)[at.chunk].remove(at.index);
+    --self->size_;
+    size_type left = self->chunks_[at.chunk].size();
+    if (left == 0) {
+      chunk_type empty = mut self->chunks_.remove(at.chunk);
+    } else if (left < chunk_capacity / 4) {
+      self.join(at.chunk);
+    }
+    return rel e;
+  }
+
+  // Joins the chunk c with the next or the previous one, if the two make at
+  // most half a chunk.
+  void join(self^, size_type c) safe {
+    size_type n = self->chunks_[c].size();
+    if (c + 1 < self->chunks_.size() &&
+        n + self->chunks_[c + 1].size() <= chunk_capacity / 2) {
+      chunk_type next = mut self->chunks_.remove(c + 1);
+      (^self->chunks_)[c].append(rel next);
+    } else if (c > 0 && n + self->chunks_[c - 1].size() <= chunk_capacity / 2) {
+      chunk_type chunk = mut self->chunks_.remove(c);
+      (^self->chunks_)[c - 1].append(rel chunk);
+    }
+  }
+
+  optional<V> remove_at(self^, optional<place> at) safe {
+    if (at.is_none()) return .none;
+    entry_type e = self.take_at(at.or_panic());
+    return .some(rel e.value);
+  }
+
+  vector<chunk_type> chunks_;
+  size_type size_;
+  [[circle::no_unique_address_any]] Less less_;
+};
+
+// A map is the range of a ranged-for: shared, it yields the entries in key
+// order; by value, it gives them up in key order. It has no mutable form,
+// since a key changed in place could break the order; for_each and get_mut
+// change values.
+template<class K, class V, class Less>
+impl map<K, V, Less>: make_iter {
+  using iter_type = map_iterator<K, V>;
+  using iter_mut_type = map_iterator<K, V>;
+  using into_iter_type = map_into_iterator<K, V>;
+
+  iter_type iter(const self^) noexcept safe override { return self.iter(); }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(K, K),
+                  "a map can't be iterated for writing, since its keys must "
+                  "not change; iterate it shared, or use for_each or get_mut");
+  }
+  into_iter_type iter(self) noexcept safe override {
+    return (rel self).into_iter();
+  }
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// flat_map.h
+
+// What flat_map::keys and flat_map::values return: the keys, or the values,
+// in key order, from next() or in a ranged-for, or from the back with
+// next_back().
+template<class K, class V>
+class flat_map_keys_iterator/(a)
+{
+  slice_iterator<const map_entry<K, V>>/a entries_;
+
+public:
+  explicit flat_map_keys_iterator(slice_iterator<const map_entry<K, V>>/a entries) noexcept safe
+    : entries_(entries)
+  {
+  }
+
+  optional<const K^/a> next(self^) noexcept safe {
+    optional<const map_entry<K, V>^/a> e = mut self->entries_.next();
+    return match(rel e) -> optional<const K^/a> {
+      .some(entry) => .some(^entry->key);
+      .none => .none;
+    };
+  }
+
+  optional<const K^/a> next_back(self^) noexcept safe {
+    optional<const map_entry<K, V>^/a> e = mut self->entries_.next_back();
+    return match(rel e) -> optional<const K^/a> {
+      .some(entry) => .some(^entry->key);
+      .none => .none;
+    };
+  }
+};
+
+template<class K, class V>
+class flat_map_values_iterator/(a)
+{
+  slice_iterator<const map_entry<K, V>>/a entries_;
+
+public:
+  explicit flat_map_values_iterator(slice_iterator<const map_entry<K, V>>/a entries) noexcept safe
+    : entries_(entries)
+  {
+  }
+
+  optional<const V^/a> next(self^) noexcept safe {
+    optional<const map_entry<K, V>^/a> e = mut self->entries_.next();
+    return match(rel e) -> optional<const V^/a> {
+      .some(entry) => .some(^entry->value);
+      .none => .none;
+    };
+  }
+
+  optional<const V^/a> next_back(self^) noexcept safe {
+    optional<const map_entry<K, V>^/a> e = mut self->entries_.next_back();
+    return match(rel e) -> optional<const V^/a> {
+      .some(entry) => .some(^entry->value);
+      .none => .none;
+    };
+  }
+};
+
+template<class K, class V>
+impl flat_map_keys_iterator<K, V>: iterator
+{
+  using item_type = const K^;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class K, class V>
+impl flat_map_keys_iterator<K, V>: make_iter {
+  using iter_type = flat_map_keys_iterator<K, V>;
+  using iter_mut_type = flat_map_keys_iterator<K, V>;
+  using into_iter_type = flat_map_keys_iterator<K, V>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class K, class V>
+impl flat_map_values_iterator<K, V>: iterator
+{
+  using item_type = const V^;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class K, class V>
+impl flat_map_values_iterator<K, V>: make_iter {
+  using iter_type = flat_map_values_iterator<K, V>;
+  using iter_mut_type = flat_map_values_iterator<K, V>;
+  using into_iter_type = flat_map_values_iterator<K, V>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+// An ordered map as map is, with its entries sorted in one vector
+// (std::flat_map): entries() gives them all as a slice, and a lookup is one
+// binary search, but an insertion or removal moves every later entry. It suits
+// a map that is filled once, or in key order, and then searched.
+template<class K+, class V+, class Less = less<K>>
+class flat_map
+{
+  static_assert(!std::is_floating_point_v<K> || !__is_same(Less, less<K>),
+                "a floating-point type has no total order, because of NaN, so "
+                "it can't be the key of a map or a set");
+  static_assert(__is_same(Less, less<K>) || detail::safe_key_order<Less, K>,
+                "the order of a map or a set must be callable in a safe "
+                "context, through a shared borrow of it, with two shared "
+                "borrows of a key");
+
+public:
+  using key_type = K;
+  using mapped_type = V;
+  using key_compare = Less;
+  using entry_type = map_entry<K, V>;
+  using key_view_type =
+      typename detail::lookup_view<K, detail::order_takes_view<K, Less>()>::type;
+  using size_type = std::size_t;
+
+  constexpr flat_map() safe
+    : entries_(), less_()
+  {
+  }
+
+  // An empty flat_map with that order.
+  explicit flat_map(Less order) safe
+    : entries_(), less_(rel order)
+  {
+  }
+
+  // A copy of every entry, for a K and V that `cpy` can copy.
+  flat_map(flat_map const^ rhs) safe requires(is_clone_v<K> && is_clone_v<V> && is_clone_v<Less>)
+    : entries_(cpy rhs->entries_), less_(cpy rhs->less_)
+  {
+  }
+
+  // The order of the keys.
+  const Less^ key_comp(const self^) noexcept safe { return ^self->less_; }
 
   // Drops every entry.
   void clear(self^) safe {
@@ -7191,8 +7933,8 @@ public:
     return self.remove_at(self.find(^const key));
   }
 
-  // Keeps the entries for which keep(key, value) holds, and drops the others
-  // (Rust's BTreeMap::retain). keep can change the values.
+  // Keeps the entries for which keep(key, value) holds, and drops the others.
+  // keep can change the values.
   template<class F>
   void retain(self^, F keep) safe
   requires requires(F f, const K^ k, V^ v) { requires safe(mut f(k, v)); }
@@ -7212,16 +7954,16 @@ public:
   }
 
   // The keys in order, and the values in the order of their keys.
-  map_keys_iterator<K, V> keys(const self^) noexcept safe {
-    return map_keys_iterator<K, V>(self.iter());
+  flat_map_keys_iterator<K, V> keys(const self^) noexcept safe {
+    return flat_map_keys_iterator<K, V>(self.iter());
   }
 
-  map_values_iterator<K, V> values(const self^) noexcept safe {
-    return map_values_iterator<K, V>(self.iter());
+  flat_map_values_iterator<K, V> values(const self^) noexcept safe {
+    return flat_map_values_iterator<K, V>(self.iter());
   }
 
   // An iterator that takes the entries out in key order (Rust's
-  // BTreeMap::into_iter); the map is consumed.
+  // BTreeMap::into_iter); the flat_map is consumed.
   into_iterator<entry_type> into_iter(self) noexcept safe {
     return (rel self.entries_).into_iter();
   }
@@ -7272,7 +8014,7 @@ private:
     size_type hi = self->entries_.size();
     while (lo < hi) {
       size_type mid = lo + (hi - lo) / 2;
-      if (detail::key_after<K, Q>(^const self->entries_[mid].key, key))
+      if (detail::key_after<K, Q, Less>(^const self->less_, ^const self->entries_[mid].key, key))
         hi = mid;
       else
         lo = mid + 1;
@@ -7286,7 +8028,7 @@ private:
     size_type hi = self->entries_.size();
     while (lo < hi) {
       size_type mid = lo + (hi - lo) / 2;
-      if (detail::key_before<K, Q>(^const self->entries_[mid].key, key))
+      if (detail::key_before<K, Q, Less>(^const self->less_, ^const self->entries_[mid].key, key))
         lo = mid + 1;
       else
         hi = mid;
@@ -7298,7 +8040,7 @@ private:
   template<class Q>
   bool found(const self^, size_type i, const Q^ key) safe {
     return i < self->entries_.size() &&
-           !detail::key_after<K, Q>(^const self->entries_[i].key, key);
+           !detail::key_after<K, Q, Less>(^const self->less_, ^const self->entries_[i].key, key);
   }
 
   template<class Q>
@@ -7311,7 +8053,7 @@ private:
   template<class Q>
   size_type expect(const self^, const Q^ key) safe {
     size_type i = self.first_not_before(key);
-    if (!self.found(i, key)) panic("std2::map: key not found");
+    if (!self.found(i, key)) panic("std2::flat_map: key not found");
     return i;
   }
 
@@ -7332,14 +8074,15 @@ private:
   }
 
   vector<entry_type> entries_;
+  [[circle::no_unique_address_any]] Less less_;
 };
 
-// A map is the range of a ranged-for: shared, it yields the entries in key
+// A flat_map is the range of a ranged-for: shared, it yields the entries in key
 // order; by value, it gives them up in key order. It has no mutable form,
 // since a key changed in place could break the order; for_each and get_mut
 // change values.
-template<class K, class V>
-impl map<K, V>: make_iter {
+template<class K, class V, class Less>
+impl flat_map<K, V, Less>: make_iter {
   using iter_type = slice_iterator<const map_entry<K, V>>;
   using iter_mut_type = slice_iterator<const map_entry<K, V>>;
   using into_iter_type = into_iterator<map_entry<K, V>>;
@@ -7347,7 +8090,7 @@ impl map<K, V>: make_iter {
   iter_type iter(const self^) noexcept safe override { return self.iter(); }
   iter_mut_type iter(self^) safe override {
     static_assert(!__is_same(K, K),
-                  "a map can't be iterated for writing, since its keys must "
+                  "a flat_map can't be iterated for writing, since its keys must "
                   "not change; iterate it shared, or use for_each or get_mut");
   }
   into_iter_type iter(self) noexcept safe override {
@@ -7392,6 +8135,13 @@ std::size_t hash_units(const [CharT; dyn]^ units) noexcept safe {
   return hash_mix(h);
 }
 
+template<class K, class Hash>
+constexpr bool hash_takes_view() {
+  if constexpr (!has_key_view<K>) return false;
+  else if constexpr (__is_same(Hash, hash<K>)) return true;
+  else return safe_key_hash<Hash, typename key_view<K>::type>;
+}
+
 } // namespace detail
 
 template<class K>
@@ -7421,9 +8171,6 @@ struct hash<basic_string_view<CharT>>
 
 ////////////////////////////////////////////////////////////////////////////////
 // unordered_map.h
-
-template<class K+, class V+>
-class unordered_map;
 
 // What unordered_map::iter returns: the entries in turn, from next() or in
 // a ranged-for. The
@@ -7488,27 +8235,44 @@ template<class K+, class V+>
 class unordered_map_into_iterator;
 
 // A hash map from keys to values, Rust's HashMap: keys are unique, compared
-// with `==` and placed by hash<K>. Lookup, insertion and removal take
-// constant time on average. The entries with one hash position share a
-// bucket, and the number of buckets doubles as the map fills.
-template<class K+, class V+>
+// with `==` and placed by Hash (hash<K> by default). Lookup, insertion and
+// removal take constant time on average. The entries with one hash position
+// share a bucket, and the number of buckets doubles as the map fills.
+template<class K+, class V+, class Hash = hash<K>>
 class unordered_map
 {
+  static_assert(__is_same(Hash, hash<K>) || detail::safe_key_hash<Hash, K>,
+                "the hash of an unordered_map or unordered_set must be callable "
+                "in a safe context, through a shared borrow of it, with a "
+                "shared borrow of a key");
+
 public:
   using key_type = K;
   using mapped_type = V;
   using entry_type = map_entry<K, V>;
-  using key_view_type = typename key_view<K>::type;
+  using hasher = Hash;
+  using key_view_type =
+      typename detail::lookup_view<K, detail::hash_takes_view<K, Hash>()>::type;
   using size_type = std::size_t;
 
   constexpr unordered_map() safe
-    : buckets_(), size_{0}
+    : buckets_(), size_{0}, hash_()
   {
   }
 
+  // An empty map whose keys are placed by that hash. Keys that are equal must
+  // hash equally.
+  explicit unordered_map(Hash hash) safe
+    : buckets_(), size_{0}, hash_(rel hash)
+  {
+  }
+
+  // The hash.
+  const Hash^ hash_function(const self^) noexcept safe { return ^self->hash_; }
+
   // A copy of every entry, for a K and V that `cpy` can copy.
-  unordered_map(unordered_map const^ rhs) safe requires(is_clone_v<K> && is_clone_v<V>)
-    : buckets_(cpy rhs->buckets_), size_{rhs->size_}
+  unordered_map(unordered_map const^ rhs) safe requires(is_clone_v<K> && is_clone_v<V> && is_clone_v<Hash>)
+    : buckets_(cpy rhs->buckets_), size_{rhs->size_}, hash_(cpy rhs->hash_)
   {
   }
 
@@ -7671,7 +8435,8 @@ private:
   // The bucket for key. Called only when there are buckets.
   template<class Q>
   size_type bucket_of(const self^, const Q^ key) safe {
-    return hash<Q>()(key) % self->buckets_.size();
+    if constexpr (__is_same(Hash, hash<K>)) return hash<Q>()(key) % self->buckets_.size();
+    else return self->hash_(key) % self->buckets_.size();
   }
 
   // An entry's bucket and its position there.
@@ -7740,6 +8505,7 @@ private:
 
   vector<bucket_type> buckets_;
   size_type size_;
+  [[circle::no_unique_address_any]] Hash hash_;
 };
 
 // What unordered_map::into_iter returns: the entries, taken out of the
@@ -7776,11 +8542,26 @@ impl unordered_map_into_iterator<K, V>: iterator
   }
 };
 
+template<class K, class V>
+impl unordered_map_into_iterator<K, V>: make_iter {
+  using iter_type = unordered_map_into_iterator<K, V>;
+  using iter_mut_type = unordered_map_into_iterator<K, V>;
+  using into_iter_type = unordered_map_into_iterator<K, V>;
+
+  iter_type iter(const self^) safe override {
+    static_assert(!__is_same(K, K), "it can be iterated only by value");
+  }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(K, K), "it can be iterated only by value");
+  }
+  into_iter_type iter(self) safe override { return rel self; }
+};
+
 // An unordered_map is the range of a ranged-for, shared or by value, in an
 // unspecified order. It has no mutable form, since a key changed in place
 // would be in the wrong bucket; get_mut changes values.
-template<class K, class V>
-impl unordered_map<K, V>: make_iter {
+template<class K, class V, class Hash>
+impl unordered_map<K, V, Hash>: make_iter {
   using iter_type = unordered_map_iterator<K, V>;
   using iter_mut_type = unordered_map_iterator<K, V>;
   using into_iter_type = unordered_map_into_iterator<K, V>;
@@ -7832,6 +8613,21 @@ impl unordered_set_into_iterator<K>: iterator
   optional<item_type> next(self^) safe override {
     return self.next();
   }
+};
+
+template<class K>
+impl unordered_set_into_iterator<K>: make_iter {
+  using iter_type = unordered_set_into_iterator<K>;
+  using iter_mut_type = unordered_set_into_iterator<K>;
+  using into_iter_type = unordered_set_into_iterator<K>;
+
+  iter_type iter(const self^) safe override {
+    static_assert(!__is_same(K, K), "it can be iterated only by value");
+  }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(K, K), "it can be iterated only by value");
+  }
+  into_iter_type iter(self) safe override { return rel self; }
 };
 
 // What unordered_set::iter returns: the keys in turn, from next() or in a
@@ -7922,15 +8718,17 @@ impl unordered_values_iterator<K, V>: make_iter {
 };
 
 // A hash set, Rust's HashSet: unique keys compared with `==` and placed by
-// hash<K>.
-template<class K+>
+// Hash (hash<K> by default).
+template<class K+, class Hash = hash<K>>
 class unordered_set
 {
   using present = detail::set_present;
 
 public:
   using key_type = K;
-  using key_view_type = typename key_view<K>::type;
+  using hasher = Hash;
+  using key_view_type =
+      typename detail::lookup_view<K, detail::hash_takes_view<K, Hash>()>::type;
   using size_type = std::size_t;
 
   constexpr unordered_set() safe
@@ -7938,7 +8736,17 @@ public:
   {
   }
 
-  unordered_set(unordered_set const^ rhs) safe requires(is_clone_v<K>)
+  // An empty set whose keys are placed by that hash. Keys that are equal must
+  // hash equally.
+  explicit unordered_set(Hash hash) safe
+    : keys_(rel hash)
+  {
+  }
+
+  // The hash.
+  const Hash^ hash_function(const self^) noexcept safe { return self->keys_.hash_function(); }
+
+  unordered_set(unordered_set const^ rhs) safe requires(is_clone_v<K> && is_clone_v<Hash>)
     : keys_(cpy rhs->keys_)
   {
   }
@@ -8023,13 +8831,13 @@ public:
   }
 
 private:
-  unordered_map<K, present> keys_;
+  unordered_map<K, present, Hash> keys_;
 };
 
 // An unordered_set is the range of a ranged-for, shared or by value, in an
 // unspecified order; it has no mutable form, as unordered_map has none.
-template<class K>
-impl unordered_set<K>: make_iter {
+template<class K, class Hash>
+impl unordered_set<K, Hash>: make_iter {
   using iter_type = unordered_keys_iterator<K, detail::set_present>;
   using iter_mut_type = unordered_keys_iterator<K, detail::set_present>;
   using into_iter_type = unordered_set_into_iterator<K>;
@@ -8045,28 +8853,76 @@ impl unordered_set<K>: make_iter {
   }
 };
 
-template<class K, class V>
-struct is_clone<unordered_map<K, V>> {
-  static constexpr bool value = is_clone_v<K> && is_clone_v<V>;
+template<class K, class V, class Hash>
+struct is_clone<unordered_map<K, V, Hash>> {
+  static constexpr bool value = is_clone_v<K> && is_clone_v<V> && is_clone_v<Hash>;
 };
-template<class K>
-struct is_clone<unordered_set<K>> { static constexpr bool value = is_clone_v<K>; };
+template<class K, class Hash>
+struct is_clone<unordered_set<K, Hash>> { static constexpr bool value = is_clone_v<K> && is_clone_v<Hash>; };
 
 ////////////////////////////////////////////////////////////////////////////////
 // set.h
 
-// An ordered set, Rust's BTreeSet: keys are unique and ordered by `<`, and
-// iteration visits them in order. The keys are kept sorted in one vector.
+// What set::into_iter returns: the keys, taken out in key order.
 template<class K+>
+class set_into_iterator
+{
+  map_into_iterator<K, detail::set_present> entries_;
+
+  static optional<K> key_of(optional<map_entry<K, detail::set_present>> e) safe {
+    return match(rel e) -> optional<K> {
+      .some(entry) => .some(rel entry.key);
+      .none => .none;
+    };
+  }
+
+public:
+  explicit set_into_iterator(map_into_iterator<K, detail::set_present> entries) noexcept safe
+    : entries_(rel entries)
+  {
+  }
+
+  optional<K> next(self^) safe { return key_of(mut self->entries_.next()); }
+  optional<K> next_back(self^) safe { return key_of(mut self->entries_.next_back()); }
+};
+
+template<class K>
+impl set_into_iterator<K>: iterator
+{
+  using item_type = K;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class K>
+impl set_into_iterator<K>: make_iter {
+  using iter_type = set_into_iterator<K>;
+  using iter_mut_type = set_into_iterator<K>;
+  using into_iter_type = set_into_iterator<K>;
+
+  iter_type iter(const self^) safe override {
+    static_assert(!__is_same(K, K), "it can be iterated only by value");
+  }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(K, K), "it can be iterated only by value");
+  }
+  into_iter_type iter(self) safe override { return rel self; }
+};
+
+// An ordered set, Rust's BTreeSet: keys are unique and ordered by Less (`<`
+// by default), and iteration visits them in order. The keys are kept as map
+// keeps its own.
+template<class K+, class Less = less<K>>
 class set
 {
-  static_assert(!std::is_floating_point_v<K>,
-                "a floating-point type has no total order, because of NaN, so "
-                "it can't be the key of a map or a set");
+  using present = detail::set_present;
 
 public:
   using key_type = K;
-  using key_view_type = typename key_view<K>::type;
+  using key_compare = Less;
+  using key_view_type = typename map<K, present, Less>::key_view_type;
   using size_type = std::size_t;
 
   constexpr set() safe
@@ -8074,8 +8930,197 @@ public:
   {
   }
 
-  set(set const^ rhs) safe requires(is_clone_v<K>)
+  // An empty set with that order.
+  explicit set(Less order) safe
+    : keys_(rel order)
+  {
+  }
+
+  set(set const^ rhs) safe requires(is_clone_v<K> && is_clone_v<Less>)
     : keys_(cpy rhs->keys_)
+  {
+  }
+
+  void clear(self^) safe {
+    mut self->keys_.clear();
+  }
+
+  size_type size(const self^) noexcept safe { return self->keys_.size(); }
+  bool empty(const self^) noexcept safe { return self->keys_.empty(); }
+
+  // The order of the keys.
+  const Less^ key_comp(const self^) noexcept safe { return self->keys_.key_comp(); }
+
+  // Adds the key; false, dropping it, if an equivalent key was present.
+  bool insert(self^, K key) safe {
+    return (mut self->keys_.insert(rel key, present{})).is_none();
+  }
+
+  // Each lookup takes the key, or what key_view<K> gives to stand for one: a
+  // string_view or a string literal, for a string.
+  bool contains(const self^, const K^ key) safe { return self->keys_.contains_key(key); }
+  bool contains(const self^, key_view_type key) safe { return self->keys_.contains_key(key); }
+
+  // Removes the key; false if it wasn't present.
+  bool remove(self^, const K^ key) safe {
+    return (mut self->keys_.remove(key)).is_some();
+  }
+  bool remove(self^, key_view_type key) safe {
+    return (mut self->keys_.remove(key)).is_some();
+  }
+
+  // Removes and returns the smallest, or the largest, key.
+  optional<K> pop_first(self^) safe { return key_of(mut self->keys_.pop_first()); }
+  optional<K> pop_last(self^) safe { return key_of(mut self->keys_.pop_last()); }
+
+  // The keys from the first that is not less than key, or is greater than key,
+  // to the last.
+  map_keys_iterator<K, present> lower_bound(const self^, const K^ key) safe {
+    return map_keys_iterator<K, present>(self->keys_.lower_bound(key));
+  }
+  map_keys_iterator<K, present> lower_bound(const self^, key_view_type key) safe {
+    return map_keys_iterator<K, present>(self->keys_.lower_bound(key));
+  }
+  map_keys_iterator<K, present> upper_bound(const self^, const K^ key) safe {
+    return map_keys_iterator<K, present>(self->keys_.upper_bound(key));
+  }
+  map_keys_iterator<K, present> upper_bound(const self^, key_view_type key) safe {
+    return map_keys_iterator<K, present>(self->keys_.upper_bound(key));
+  }
+
+  // The keys from low up to, not including, high (Rust's range(low..high)).
+  // There are none if high doesn't order after low.
+  auto range/(a)(const self^/a, const K^ low, const K^ high) safe
+      -> map_keys_iterator<K, present>/a {
+    return map_keys_iterator<K, present>(self->keys_.range(low, high));
+  }
+  auto range/(a)(const self^/a, key_view_type low, key_view_type high) safe
+      -> map_keys_iterator<K, present>/a {
+    return map_keys_iterator<K, present>(self->keys_.range(low, high));
+  }
+
+  // Keeps the keys for which keep(key) holds, and drops the others (Rust's
+  // BTreeSet::retain).
+  template<class F>
+  void retain(self^, F keep) safe
+  requires requires(F f, const K^ k) { requires safe(mut f(k)); }
+  {
+    mut self->keys_.retain([f = ^keep](const K^ k, present^ p) mutable safe -> bool {
+      return mut (*f)(k);
+    });
+  }
+
+  // Whether every key of this set is in other, the other way round, and
+  // whether the two have no key in common.
+  bool is_subset(const self^, const set^ other) safe {
+    if (self.size() > other.size()) return false;
+    for (const K^ k : self.iter())
+      if (!other.contains(k)) return false;
+    return true;
+  }
+  bool is_superset(const self^, const set^ other) safe { return other.is_subset(self); }
+  bool is_disjoint(const self^, const set^ other) safe {
+    for (const K^ k : self.iter())
+      if (other.contains(k)) return false;
+    return true;
+  }
+
+  // The smallest and the largest key, or none when the set is empty.
+  optional<const K^> first(const self^) noexcept safe {
+    if (self.empty()) return .none;
+    return .some(^self->keys_.first().or_panic()->key);
+  }
+
+  optional<const K^> last(const self^) noexcept safe {
+    if (self.empty()) return .none;
+    return .some(^self->keys_.last().or_panic()->key);
+  }
+
+  // The keys in order.
+  map_keys_iterator<K, present> iter(const self^) noexcept safe { return self->keys_.keys(); }
+
+  bool operator==(self const^, set const^ rhs) safe {
+    if (self.size() != rhs.size()) return false;
+    auto other = rhs.iter();
+    for (const K^ k : self.iter())
+      if (!detail::equal_to<K>(k, (mut other.next()).or_panic())) return false;
+    return true;
+  }
+
+  // An iterator that takes the keys out in order; the set is consumed.
+  set_into_iterator<K> into_iter(self) noexcept safe {
+    return set_into_iterator<K>((rel self.keys_).into_iter());
+  }
+
+private:
+  static optional<K> key_of(optional<map_entry<K, present>> e) safe {
+    return match(rel e) -> optional<K> {
+      .some(entry) => .some(rel entry.key);
+      .none => .none;
+    };
+  }
+
+  map<K, present, Less> keys_;
+};
+
+// A set is the range of a ranged-for, shared or by value, as a map is; it
+// has no mutable form, since a key changed in place could break the order.
+template<class K, class Less>
+impl set<K, Less>: make_iter {
+  using iter_type = map_keys_iterator<K, detail::set_present>;
+  using iter_mut_type = map_keys_iterator<K, detail::set_present>;
+  using into_iter_type = set_into_iterator<K>;
+
+  iter_type iter(const self^) noexcept safe override { return self.iter(); }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(K, K),
+                  "a set can't be iterated for writing, since its keys must "
+                  "not change; iterate it shared");
+  }
+  into_iter_type iter(self) noexcept safe override {
+    return (rel self).into_iter();
+  }
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// flat_set.h
+
+// An ordered set with its keys sorted in one vector (std::flat_set): slice()
+// gives them all, and an insertion or removal moves every later key.
+template<class K+, class Less = less<K>>
+class flat_set
+{
+  static_assert(!std::is_floating_point_v<K> || !__is_same(Less, less<K>),
+                "a floating-point type has no total order, because of NaN, so "
+                "it can't be the key of a map or a set");
+  static_assert(__is_same(Less, less<K>) || detail::safe_key_order<Less, K>,
+                "the order of a map or a set must be callable in a safe "
+                "context, through a shared borrow of it, with two shared "
+                "borrows of a key");
+
+public:
+  using key_type = K;
+  using key_compare = Less;
+  using key_view_type =
+      typename detail::lookup_view<K, detail::order_takes_view<K, Less>()>::type;
+  using size_type = std::size_t;
+
+  constexpr flat_set() safe
+    : keys_(), less_()
+  {
+  }
+
+  // An empty flat_set with that order.
+  explicit flat_set(Less order) safe
+    : keys_(), less_(rel order)
+  {
+  }
+
+  // The order of the keys.
+  const Less^ key_comp(const self^) noexcept safe { return ^self->less_; }
+
+  flat_set(flat_set const^ rhs) safe requires(is_clone_v<K> && is_clone_v<Less>)
+    : keys_(cpy rhs->keys_), less_(cpy rhs->less_)
   {
   }
 
@@ -8094,7 +9139,7 @@ public:
   // Adds the key; false, dropping it, if an equivalent key was present.
   bool insert(self^, K key) safe {
     size_type i = self.first_not_before(^const key);
-    if (i < self.size() && !detail::less_than<K>(^const key, ^const self->keys_[i])) return false;
+    if (i < self.size() && !self->less_(^const key, ^const self->keys_[i])) return false;
     mut self->keys_.insert(i, rel key);
     return true;
   }
@@ -8123,8 +9168,7 @@ public:
     return self.first_after(^const key);
   }
 
-  // Keeps the keys for which keep(key) holds, and drops the others (Rust's
-  // BTreeSet::retain).
+  // Keeps the keys for which keep(key) holds, and drops the others.
   template<class F>
   void retain(self^, F keep) safe
   requires requires(F f, const K^ k) { requires safe(mut f(k)); }
@@ -8134,14 +9178,14 @@ public:
 
   // Whether every key of this set is in other, the other way round, and
   // whether the two have no key in common.
-  bool is_subset(const self^, const set^ other) safe {
+  bool is_subset(const self^, const flat_set^ other) safe {
     if (self.size() > other.size()) return false;
     for (const K^ k : self.iter())
       if (!other.contains(k)) return false;
     return true;
   }
-  bool is_superset(const self^, const set^ other) safe { return other.is_subset(self); }
-  bool is_disjoint(const self^, const set^ other) safe {
+  bool is_superset(const self^, const flat_set^ other) safe { return other.is_subset(self); }
+  bool is_disjoint(const self^, const flat_set^ other) safe {
     for (const K^ k : self.iter())
       if (other.contains(k)) return false;
     return true;
@@ -8167,7 +9211,7 @@ public:
     return slice_iterator<const K>(self->keys_.slice());
   }
 
-  bool operator==(self const^, set const^ rhs) safe {
+  bool operator==(self const^, flat_set const^ rhs) safe {
     return self->keys_ == rhs->keys_;
   }
 
@@ -8183,7 +9227,7 @@ private:
     size_type hi = self->keys_.size();
     while (lo < hi) {
       size_type mid = lo + (hi - lo) / 2;
-      if (detail::key_before<K, Q>(^const self->keys_[mid], key)) lo = mid + 1;
+      if (detail::key_before<K, Q, Less>(^const self->less_, ^const self->keys_[mid], key)) lo = mid + 1;
       else hi = mid;
     }
     return lo;
@@ -8195,7 +9239,7 @@ private:
     size_type hi = self->keys_.size();
     while (lo < hi) {
       size_type mid = lo + (hi - lo) / 2;
-      if (detail::key_after<K, Q>(^const self->keys_[mid], key)) hi = mid;
+      if (detail::key_after<K, Q, Less>(^const self->less_, ^const self->keys_[mid], key)) hi = mid;
       else lo = mid + 1;
     }
     return lo;
@@ -8204,7 +9248,7 @@ private:
   template<class Q>
   optional<size_type> find(const self^, const Q^ key) safe {
     size_type i = self.first_not_before(key);
-    if (i >= self.size() || detail::key_after<K, Q>(^const self->keys_[i], key)) return .none;
+    if (i >= self.size() || detail::key_after<K, Q, Less>(^const self->less_, ^const self->keys_[i], key)) return .none;
     return .some(i);
   }
 
@@ -8215,12 +9259,14 @@ private:
   }
 
   vector<K> keys_;
+  [[circle::no_unique_address_any]] Less less_;
 };
 
-// A set is the range of a ranged-for, shared or by value, as a map is; it
-// has no mutable form, since a key changed in place could break the order.
-template<class K>
-impl set<K>: make_iter {
+// A flat_set is the range of a ranged-for, shared or by value, as a flat_map
+// is; it has no mutable form, since a key changed in place could break the
+// order.
+template<class K, class Less>
+impl flat_set<K, Less>: make_iter {
   using iter_type = slice_iterator<const K>;
   using iter_mut_type = slice_iterator<const K>;
   using into_iter_type = into_iterator<K>;
@@ -8228,7 +9274,7 @@ impl set<K>: make_iter {
   iter_type iter(const self^) noexcept safe override { return self.iter(); }
   iter_mut_type iter(self^) safe override {
     static_assert(!__is_same(K, K),
-                  "a set can't be iterated for writing, since its keys must "
+                  "a flat_set can't be iterated for writing, since its keys must "
                   "not change; iterate it shared");
   }
   into_iter_type iter(self) noexcept safe override {
@@ -8239,60 +9285,89 @@ impl set<K>: make_iter {
 // The keys in either set, in both, in a but not in b, and in exactly one of
 // them, as a new set (Rust's |, &, - and ^ on sets). A set changed in place
 // uses retain: `mut a.retain([b = ^const b](const K^ k) safe { return b->contains(k); })`.
-template<class K>
-set<K> set_union(const set<K>^ a, const set<K>^ b) safe requires(is_clone_v<K>)
+template<class K, class Less>
+set<K, Less> set_union(const set<K, Less>^ a, const set<K, Less>^ b) safe requires(is_clone_v<K> && is_clone_v<Less>)
 {
-  set<K> out = cpy *a;
+  set<K, Less> out = cpy *a;
   for (const K^ k : b.iter()) mut out.insert(cpy *k);
   return rel out;
 }
-template<class K>
-set<K> set_intersection(const set<K>^ a, const set<K>^ b) safe requires(is_clone_v<K>)
+template<class K, class Less>
+set<K, Less> set_intersection(const set<K, Less>^ a, const set<K, Less>^ b) safe requires(is_clone_v<K> && is_clone_v<Less>)
 {
-  set<K> out{};
+  set<K, Less> out(cpy *a.key_comp());
   for (const K^ k : a.iter()) if (b.contains(k)) mut out.insert(cpy *k);
   return rel out;
 }
-template<class K>
-set<K> set_difference(const set<K>^ a, const set<K>^ b) safe requires(is_clone_v<K>)
+template<class K, class Less>
+set<K, Less> set_difference(const set<K, Less>^ a, const set<K, Less>^ b) safe requires(is_clone_v<K> && is_clone_v<Less>)
 {
-  set<K> out{};
+  set<K, Less> out(cpy *a.key_comp());
   for (const K^ k : a.iter()) if (!b.contains(k)) mut out.insert(cpy *k);
   return rel out;
 }
-template<class K>
-set<K> set_symmetric_difference(const set<K>^ a, const set<K>^ b) safe requires(is_clone_v<K>)
+template<class K, class Less>
+set<K, Less> set_symmetric_difference(const set<K, Less>^ a, const set<K, Less>^ b) safe requires(is_clone_v<K> && is_clone_v<Less>)
 {
-  set<K> out = set_difference(a, b);
+  set<K, Less> out = set_difference(a, b);
   for (const K^ k : b.iter()) if (!a.contains(k)) mut out.insert(cpy *k);
   return rel out;
 }
 
-template<class K>
-unordered_set<K> set_union(const unordered_set<K>^ a, const unordered_set<K>^ b) safe requires(is_clone_v<K>)
+template<class K, class Less>
+flat_set<K, Less> set_union(const flat_set<K, Less>^ a, const flat_set<K, Less>^ b) safe requires(is_clone_v<K> && is_clone_v<Less>)
 {
-  unordered_set<K> out = cpy *a;
+  flat_set<K, Less> out = cpy *a;
   for (const K^ k : b.iter()) mut out.insert(cpy *k);
   return rel out;
 }
-template<class K>
-unordered_set<K> set_intersection(const unordered_set<K>^ a, const unordered_set<K>^ b) safe requires(is_clone_v<K>)
+template<class K, class Less>
+flat_set<K, Less> set_intersection(const flat_set<K, Less>^ a, const flat_set<K, Less>^ b) safe requires(is_clone_v<K> && is_clone_v<Less>)
 {
-  unordered_set<K> out{};
+  flat_set<K, Less> out(cpy *a.key_comp());
   for (const K^ k : a.iter()) if (b.contains(k)) mut out.insert(cpy *k);
   return rel out;
 }
-template<class K>
-unordered_set<K> set_difference(const unordered_set<K>^ a, const unordered_set<K>^ b) safe requires(is_clone_v<K>)
+template<class K, class Less>
+flat_set<K, Less> set_difference(const flat_set<K, Less>^ a, const flat_set<K, Less>^ b) safe requires(is_clone_v<K> && is_clone_v<Less>)
 {
-  unordered_set<K> out{};
+  flat_set<K, Less> out(cpy *a.key_comp());
   for (const K^ k : a.iter()) if (!b.contains(k)) mut out.insert(cpy *k);
   return rel out;
 }
-template<class K>
-unordered_set<K> set_symmetric_difference(const unordered_set<K>^ a, const unordered_set<K>^ b) safe requires(is_clone_v<K>)
+template<class K, class Less>
+flat_set<K, Less> set_symmetric_difference(const flat_set<K, Less>^ a, const flat_set<K, Less>^ b) safe requires(is_clone_v<K> && is_clone_v<Less>)
 {
-  unordered_set<K> out = set_difference(a, b);
+  flat_set<K, Less> out = set_difference(a, b);
+  for (const K^ k : b.iter()) if (!a.contains(k)) mut out.insert(cpy *k);
+  return rel out;
+}
+
+template<class K, class Hash>
+unordered_set<K, Hash> set_union(const unordered_set<K, Hash>^ a, const unordered_set<K, Hash>^ b) safe requires(is_clone_v<K> && is_clone_v<Hash>)
+{
+  unordered_set<K, Hash> out = cpy *a;
+  for (const K^ k : b.iter()) mut out.insert(cpy *k);
+  return rel out;
+}
+template<class K, class Hash>
+unordered_set<K, Hash> set_intersection(const unordered_set<K, Hash>^ a, const unordered_set<K, Hash>^ b) safe requires(is_clone_v<K> && is_clone_v<Hash>)
+{
+  unordered_set<K, Hash> out(cpy *a.hash_function());
+  for (const K^ k : a.iter()) if (b.contains(k)) mut out.insert(cpy *k);
+  return rel out;
+}
+template<class K, class Hash>
+unordered_set<K, Hash> set_difference(const unordered_set<K, Hash>^ a, const unordered_set<K, Hash>^ b) safe requires(is_clone_v<K> && is_clone_v<Hash>)
+{
+  unordered_set<K, Hash> out(cpy *a.hash_function());
+  for (const K^ k : a.iter()) if (!b.contains(k)) mut out.insert(cpy *k);
+  return rel out;
+}
+template<class K, class Hash>
+unordered_set<K, Hash> set_symmetric_difference(const unordered_set<K, Hash>^ a, const unordered_set<K, Hash>^ b) safe requires(is_clone_v<K> && is_clone_v<Hash>)
+{
+  unordered_set<K, Hash> out = set_difference(a, b);
   for (const K^ k : b.iter()) if (!a.contains(k)) mut out.insert(cpy *k);
   return rel out;
 }
@@ -8691,6 +9766,21 @@ impl deque_into_iterator<T>: iterator
   }
 };
 
+template<class T>
+impl deque_into_iterator<T>: make_iter {
+  using iter_type = deque_into_iterator<T>;
+  using iter_mut_type = deque_into_iterator<T>;
+  using into_iter_type = deque_into_iterator<T>;
+
+  iter_type iter(const self^) safe override {
+    static_assert(!__is_same(T, T), "it can be iterated only by value");
+  }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(T, T), "it can be iterated only by value");
+  }
+  into_iter_type iter(self) safe override { return rel self; }
+};
+
 // A deque is the range of a ranged-for in each form, as a vector is.
 template<class T>
 impl deque<T>: make_iter {
@@ -8745,8 +9835,10 @@ private:
 };
 
 // A container copies when its elements do.
-template<class K>
-struct is_clone<set<K>> { static constexpr bool value = is_clone_v<K>; };
+template<class K, class Less>
+struct is_clone<set<K, Less>> { static constexpr bool value = is_clone_v<K> && is_clone_v<Less>; };
+template<class K, class Less>
+struct is_clone<flat_set<K, Less>> { static constexpr bool value = is_clone_v<K> && is_clone_v<Less>; };
 template<class T>
 struct is_clone<deque<T>> { static constexpr bool value = is_clone_v<T>; };
 template<class T>
@@ -8762,9 +9854,13 @@ template<class K, class V>
 struct is_clone<map_entry<K, V>> {
   static constexpr bool value = is_clone_v<K> && is_clone_v<V>;
 };
-template<class K, class V>
-struct is_clone<map<K, V>> {
-  static constexpr bool value = is_clone_v<K> && is_clone_v<V>;
+template<class K, class V, class Less>
+struct is_clone<map<K, V, Less>> {
+  static constexpr bool value = is_clone_v<K> && is_clone_v<V> && is_clone_v<Less>;
+};
+template<class K, class V, class Less>
+struct is_clone<flat_map<K, V, Less>> {
+  static constexpr bool value = is_clone_v<K> && is_clone_v<V> && is_clone_v<Less>;
 };
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -9557,22 +10653,55 @@ impl deque<T> : default_value {
   static deque<T> make() safe override { return deque<T>(); }
 };
 
-template<cloneable K, cloneable V>
-impl map<K, V> : cloneable {
-  map<K, V> clone(const self^) safe override {
-    const [map_entry<K, V>; dyn]^ s = self.entries();
-    map<K, V> out{};
-    for (std::size_t i = 0; i < (*s)~length; ++i)
-      mut out.insert(impl<K, cloneable>::clone(^const s[i].key),
-                     impl<V, cloneable>::clone(^const s[i].value));
+// A copy is ordered, or placed, as the original is.
+template<cloneable K, cloneable V, class Less>
+requires(is_clone_v<Less>)
+impl map<K, V, Less> : cloneable {
+  map<K, V, Less> clone(const self^) safe override {
+    map<K, V, Less> out(cpy *self.key_comp());
+    for (const map_entry<K, V>^ e : self.iter())
+      mut out.insert(impl<K, cloneable>::clone(^const e->key),
+                     impl<V, cloneable>::clone(^const e->value));
     return rel out;
   }
 };
 
 // Two maps are equal when they hold equal keys with equal values.
-template<equal K, equal V>
-impl map<K, V> : equal {
-  bool eq(const self^, const map<K, V>^ rhs) safe override {
+template<equal K, equal V, class Less>
+impl map<K, V, Less> : equal {
+  bool eq(const self^, const map<K, V, Less>^ rhs) safe override {
+    if (self.size() != rhs.size()) return false;
+    auto other = rhs.iter();
+    for (const map_entry<K, V>^ a : self.iter()) {
+      const map_entry<K, V>^ b = (mut other.next()).or_panic();
+      if (!impl<K, equal>::eq(^const a->key, ^const b->key)) return false;
+      if (!impl<V, equal>::eq(^const a->value, ^const b->value)) return false;
+    }
+    return true;
+  }
+};
+
+template<class K, class V, class Less>
+requires(std::is_default_constructible_v<Less>)
+impl map<K, V, Less> : default_value {
+  static map<K, V, Less> make() safe override { return map<K, V, Less>(); }
+};
+
+template<cloneable K, cloneable V, class Less>
+requires(is_clone_v<Less>)
+impl flat_map<K, V, Less> : cloneable {
+  flat_map<K, V, Less> clone(const self^) safe override {
+    flat_map<K, V, Less> out(cpy *self.key_comp());
+    for (const map_entry<K, V>^ e : self.iter())
+      mut out.insert(impl<K, cloneable>::clone(^const e->key),
+                     impl<V, cloneable>::clone(^const e->value));
+    return rel out;
+  }
+};
+
+template<equal K, equal V, class Less>
+impl flat_map<K, V, Less> : equal {
+  bool eq(const self^, const flat_map<K, V, Less>^ rhs) safe override {
     const [map_entry<K, V>; dyn]^ a = self.entries();
     const [map_entry<K, V>; dyn]^ b = rhs.entries();
     std::size_t n = (*a)~length;
@@ -9585,118 +10714,156 @@ impl map<K, V> : equal {
   }
 };
 
-template<class K, class V>
-impl map<K, V> : default_value {
-  static map<K, V> make() safe override { return map<K, V>(); }
+template<class K, class V, class Less>
+requires(std::is_default_constructible_v<Less>)
+impl flat_map<K, V, Less> : default_value {
+  static flat_map<K, V, Less> make() safe override { return flat_map<K, V, Less>(); }
 };
 
-template<cloneable K>
-impl set<K> : cloneable {
-  set<K> clone(const self^) safe override {
-    const [K; dyn]^ s = self.slice();
-    set<K> out{};
-    for (std::size_t i = 0; i < (*s)~length; ++i)
-      mut out.insert(impl<K, cloneable>::clone(^const s[i]));
+template<cloneable K, class Less>
+requires(is_clone_v<Less>)
+impl set<K, Less> : cloneable {
+  set<K, Less> clone(const self^) safe override {
+    set<K, Less> out(cpy *self.key_comp());
+    for (const K^ k : self.iter()) mut out.insert(impl<K, cloneable>::clone(k));
     return rel out;
   }
 };
 
-template<equal K>
-impl set<K> : equal {
-  bool eq(const self^, const set<K>^ rhs) safe override {
+template<equal K, class Less>
+impl set<K, Less> : equal {
+  bool eq(const self^, const set<K, Less>^ rhs) safe override {
+    if (self.size() != rhs.size()) return false;
+    auto other = rhs.iter();
+    for (const K^ k : self.iter())
+      if (!impl<K, equal>::eq(k, (mut other.next()).or_panic())) return false;
+    return true;
+  }
+};
+
+// Sets compare key by key in their order, as sequences do.
+template<ordered K, class Less>
+impl set<K, Less> : ordered {
+  ordering cmp(const self^, const set<K, Less>^ rhs) safe override {
+    auto other = rhs.iter();
+    for (const K^ k : self.iter()) {
+      optional<const K^> b = mut other.next();
+      if (b.is_none()) return ordering::greater;
+      ordering o = impl<K, ordered>::cmp(k, b.or_panic());
+      if (o != ordering::equal) return o;
+    }
+    return self.size() == rhs.size() ? ordering::equal : ordering::less;
+  }
+};
+
+template<hashable K, class Less>
+impl set<K, Less> : hashable {
+  std::size_t hash(const self^) safe override {
+    std::size_t h = detail::hash_mix(static_cast<std::uint64_t>(self.size()));
+    for (const K^ k : self.iter()) h = detail::hash_combine(h, impl<K, hashable>::hash(k));
+    return h;
+  }
+};
+
+template<class K, class Less>
+requires(std::is_default_constructible_v<Less>)
+impl set<K, Less> : default_value {
+  static set<K, Less> make() safe override { return set<K, Less>(); }
+};
+
+template<cloneable K, class Less>
+requires(is_clone_v<Less>)
+impl flat_set<K, Less> : cloneable {
+  flat_set<K, Less> clone(const self^) safe override {
+    flat_set<K, Less> out(cpy *self.key_comp());
+    for (const K^ k : self.iter()) mut out.insert(impl<K, cloneable>::clone(k));
+    return rel out;
+  }
+};
+
+template<equal K, class Less>
+impl flat_set<K, Less> : equal {
+  bool eq(const self^, const flat_set<K, Less>^ rhs) safe override {
     return detail::eq_slices<K>(self.slice(), rhs.slice());
   }
 };
 
-template<ordered K>
-impl set<K> : ordered {
-  ordering cmp(const self^, const set<K>^ rhs) safe override {
+template<ordered K, class Less>
+impl flat_set<K, Less> : ordered {
+  ordering cmp(const self^, const flat_set<K, Less>^ rhs) safe override {
     return detail::cmp_slices<K>(self.slice(), rhs.slice());
   }
 };
 
-template<hashable K>
-impl set<K> : hashable {
+template<hashable K, class Less>
+impl flat_set<K, Less> : hashable {
   std::size_t hash(const self^) safe override {
     return detail::hash_slice<K>(self.slice());
   }
 };
 
-template<class K>
-impl set<K> : default_value {
-  static set<K> make() safe override { return set<K>(); }
+template<class K, class Less>
+requires(std::is_default_constructible_v<Less>)
+impl flat_set<K, Less> : default_value {
+  static flat_set<K, Less> make() safe override { return flat_set<K, Less>(); }
 };
 
-template<cloneable K, cloneable V>
-impl unordered_map<K, V> : cloneable {
-  unordered_map<K, V> clone(const self^) safe override {
-    unordered_map<K, V> out{};
-    auto it = self.iter();
-    while (true) {
-      optional<const map_entry<K, V>^> e = mut it.next();
-      if (e.is_none()) break;
-      const map_entry<K, V>^ entry = e.or_panic();
-      mut out.insert(impl<K, cloneable>::clone(^const entry->key),
-                     impl<V, cloneable>::clone(^const entry->value));
-    }
+template<cloneable K, cloneable V, class Hash>
+requires(is_clone_v<Hash>)
+impl unordered_map<K, V, Hash> : cloneable {
+  unordered_map<K, V, Hash> clone(const self^) safe override {
+    unordered_map<K, V, Hash> out(cpy *self.hash_function());
+    for (const map_entry<K, V>^ e : self.iter())
+      mut out.insert(impl<K, cloneable>::clone(^const e->key),
+                     impl<V, cloneable>::clone(^const e->value));
     return rel out;
   }
 };
 
 // Equal when each holds the other's keys with equal values, in any order.
-template<class K, equal V>
-impl unordered_map<K, V> : equal {
-  bool eq(const self^, const unordered_map<K, V>^ rhs) safe override {
+template<class K, equal V, class Hash>
+impl unordered_map<K, V, Hash> : equal {
+  bool eq(const self^, const unordered_map<K, V, Hash>^ rhs) safe override {
     if (self.size() != rhs.size()) return false;
-    auto it = self.iter();
-    while (true) {
-      optional<const map_entry<K, V>^> e = mut it.next();
-      if (e.is_none()) break;
-      const map_entry<K, V>^ entry = e.or_panic();
-      optional<const V^> other = rhs.get(^const entry->key);
+    for (const map_entry<K, V>^ e : self.iter()) {
+      optional<const V^> other = rhs.get(^const e->key);
       if (other.is_none()) return false;
-      if (!impl<V, equal>::eq(^const entry->value, other.or_panic())) return false;
+      if (!impl<V, equal>::eq(^const e->value, other.or_panic())) return false;
     }
     return true;
   }
 };
 
-template<class K, class V>
-impl unordered_map<K, V> : default_value {
-  static unordered_map<K, V> make() safe override { return unordered_map<K, V>(); }
+template<class K, class V, class Hash>
+requires(std::is_default_constructible_v<Hash>)
+impl unordered_map<K, V, Hash> : default_value {
+  static unordered_map<K, V, Hash> make() safe override { return unordered_map<K, V, Hash>(); }
 };
 
-template<cloneable K>
-impl unordered_set<K> : cloneable {
-  unordered_set<K> clone(const self^) safe override {
-    unordered_set<K> out{};
-    auto it = self.iter();
-    while (true) {
-      optional<const K^> k = mut it.next();
-      if (k.is_none()) break;
-      mut out.insert(impl<K, cloneable>::clone(k.or_panic()));
-    }
+template<cloneable K, class Hash>
+requires(is_clone_v<Hash>)
+impl unordered_set<K, Hash> : cloneable {
+  unordered_set<K, Hash> clone(const self^) safe override {
+    unordered_set<K, Hash> out(cpy *self.hash_function());
+    for (const K^ k : self.iter()) mut out.insert(impl<K, cloneable>::clone(k));
     return rel out;
   }
 };
 
-template<class K>
-impl unordered_set<K> : equal {
-  bool eq(const self^, const unordered_set<K>^ rhs) safe override {
+template<class K, class Hash>
+impl unordered_set<K, Hash> : equal {
+  bool eq(const self^, const unordered_set<K, Hash>^ rhs) safe override {
     if (self.size() != rhs.size()) return false;
-    auto it = self.iter();
-    while (true) {
-      optional<const K^> k = mut it.next();
-      if (k.is_none()) break;
-      if (!rhs.contains(k.or_panic())) return false;
-    }
+    for (const K^ k : self.iter())
+      if (!rhs.contains(k)) return false;
     return true;
   }
 };
 
-template<class K>
-impl unordered_set<K> : default_value {
-  static unordered_set<K> make() safe override { return unordered_set<K>(); }
+template<class K, class Hash>
+requires(std::is_default_constructible_v<Hash>)
+impl unordered_set<K, Hash> : default_value {
+  static unordered_set<K, Hash> make() safe override { return unordered_set<K, Hash>(); }
 };
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -9845,7 +11012,6 @@ template<class T>
 impl rc<T> : from<T> {
   static rc<T> from(T value) safe override { return rc<T>(rel value); }
 };
-
 
 ////////////////////////////////////////////////////////////////////////////////
 // views.h
@@ -11437,16 +12603,22 @@ template<class T>
 void collect_into(vector<T>^ out, T x) safe { out.push_back(rel x); }
 template<class T>
 void collect_into(deque<T>^ out, T x) safe { out.push_back(rel x); }
-template<class K>
-void collect_into(set<K>^ out, K x) safe { out.insert(rel x); }
-template<class K>
-void collect_into(unordered_set<K>^ out, K x) safe { out.insert(rel x); }
-template<class K, class V>
-void collect_into(map<K, V>^ out, pair<K, V> x) safe {
+template<class K, class Less>
+void collect_into(set<K, Less>^ out, K x) safe { out.insert(rel x); }
+template<class K, class Less>
+void collect_into(flat_set<K, Less>^ out, K x) safe { out.insert(rel x); }
+template<class K, class Hash>
+void collect_into(unordered_set<K, Hash>^ out, K x) safe { out.insert(rel x); }
+template<class K, class V, class Less>
+void collect_into(map<K, V, Less>^ out, pair<K, V> x) safe {
   out.insert(rel x.first, rel x.second);
 }
-template<class K, class V>
-void collect_into(unordered_map<K, V>^ out, pair<K, V> x) safe {
+template<class K, class V, class Less>
+void collect_into(flat_map<K, V, Less>^ out, pair<K, V> x) safe {
+  out.insert(rel x.first, rel x.second);
+}
+template<class K, class V, class Hash>
+void collect_into(unordered_map<K, V, Hash>^ out, pair<K, V> x) safe {
   out.insert(rel x.first, rel x.second);
 }
 inline void collect_into(string^ out, char32_t c) safe { out.push(c); }
@@ -11455,8 +12627,8 @@ inline void collect_into(string^ out, string_view s) safe { out.append(s); }
 template<class C, class T>
 void collect_into(C^ out, T x) safe {
   static_assert(!__is_same(C, C),
-                "to<C> makes a vector, deque, set or unordered_set of the items, "
-                "a map or unordered_map from pairs, or a string from characters "
+                "to<C> makes a vector, deque, set, flat_set or unordered_set of the items, "
+                "a map, flat_map or unordered_map from pairs, or a string from characters "
                 "or string views; for a container of borrows, name only the "
                 "template: to<std2::vector>(it)");
 }
@@ -11492,6 +12664,10 @@ struct collect_type {
 template<class K, class V>
 struct collect_type<map, pair<K, V>> {
   using type = map<K, V>;
+};
+template<class K, class V>
+struct collect_type<flat_map, pair<K, V>> {
+  using type = flat_map<K, V>;
 };
 template<class K, class V>
 struct collect_type<unordered_map, pair<K, V>> {
@@ -11804,29 +12980,43 @@ impl deque<T> : display {
   }
 };
 
-template<display K>
-impl set<K> : display {
+template<display K, class Less>
+impl set<K, Less> : display {
   void fmt(const self^, string^ out) safe override {
     detail::display_items<K>(self.iter(), U'{', U'}', out);
   }
 };
 
-template<display K>
-impl unordered_set<K> : display {
+template<display K, class Less>
+impl flat_set<K, Less> : display {
   void fmt(const self^, string^ out) safe override {
     detail::display_items<K>(self.iter(), U'{', U'}', out);
   }
 };
 
-template<display K, display V>
-impl map<K, V> : display {
+template<display K, class Hash>
+impl unordered_set<K, Hash> : display {
+  void fmt(const self^, string^ out) safe override {
+    detail::display_items<K>(self.iter(), U'{', U'}', out);
+  }
+};
+
+template<display K, display V, class Less>
+impl map<K, V, Less> : display {
   void fmt(const self^, string^ out) safe override {
     detail::display_entries<K, V>(self.iter(), out);
   }
 };
 
-template<display K, display V>
-impl unordered_map<K, V> : display {
+template<display K, display V, class Less>
+impl flat_map<K, V, Less> : display {
+  void fmt(const self^, string^ out) safe override {
+    detail::display_entries<K, V>(self.iter(), out);
+  }
+};
+
+template<display K, display V, class Hash>
+impl unordered_map<K, V, Hash> : display {
   void fmt(const self^, string^ out) safe override {
     detail::display_entries<K, V>(self.iter(), out);
   }

@@ -6231,6 +6231,84 @@ void ASTContext::collectClassLifetimeDefaults(
   }
 }
 
+/// The lifetimes of a class template argument that isn't written but comes
+/// from the parameter's default argument. \p Pattern is that default
+/// argument (canonical, in terms of the template's parameters at \p Depth),
+/// \p Actual the argument it gave and \p ParamLifetimes the lifetimes of the
+/// arguments before it. Where the default names a parameter, as less<T>
+/// does, its lifetimes are those of the parameter's argument.
+///
+/// \returns false if the two types can't be matched up.
+static bool collectDefaultArgLifetimes(
+    const ASTContext &Ctx, QualType Pattern, QualType Actual, unsigned Depth,
+    ArrayRef<SmallVector<LifetimeArg, 4>> ParamLifetimes,
+    SmallVectorImpl<LifetimeArg> &Args) {
+  if (!Pattern->isDependentType()) {
+    Ctx.collectLifetimeArgs(Pattern, Args);
+    return true;
+  }
+  if (const auto *Parm = dyn_cast<TemplateTypeParmType>(Pattern)) {
+    if (Parm->getDepth() != Depth || Parm->isParameterPack() ||
+        Parm->getIndex() >= ParamLifetimes.size())
+      return false;
+    Args.append(ParamLifetimes[Parm->getIndex()].begin(),
+                ParamLifetimes[Parm->getIndex()].end());
+    return true;
+  }
+  auto Recurse = [&](QualType P, QualType A) {
+    return collectDefaultArgLifetimes(Ctx, P, A, Depth, ParamLifetimes, Args);
+  };
+  if (const auto *P = dyn_cast<BorrowType>(Pattern)) {
+    const auto *A = dyn_cast<BorrowType>(Actual);
+    if (!A)
+      return false;
+    Args.push_back(LifetimeArg::getUnbound());
+    return Recurse(P->getPointeeType(), A->getPointeeType());
+  }
+  if (const auto *P = dyn_cast<PointerType>(Pattern)) {
+    const auto *A = dyn_cast<PointerType>(Actual);
+    return A && Recurse(P->getPointeeType(), A->getPointeeType());
+  }
+  if (const auto *P = dyn_cast<SafeCxxSliceType>(Pattern)) {
+    const auto *A = dyn_cast<SafeCxxSliceType>(Actual);
+    return A && Recurse(P->getElementType(), A->getElementType());
+  }
+  const auto *TST = dyn_cast<TemplateSpecializationType>(Pattern);
+  const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      Actual->getAsCXXRecordDecl());
+  if (!TST || !Spec)
+    return false;
+  const TemplateDecl *Named = TST->getTemplateName().getAsTemplateDecl();
+  if (!Named || Named->getCanonicalDecl() !=
+                    Spec->getSpecializedTemplate()->getCanonicalDecl())
+    return false;
+  Ctx.appendMissingNamedLifetimes(Spec, Args);
+  ArrayRef<TemplateArgument> Patterns = TST->template_arguments();
+  ArrayRef<TemplateArgument> Actuals = Spec->getTemplateArgs().asArray();
+  // A pack is one argument in both, expanded in neither only if it is empty.
+  if (Patterns.size() != Actuals.size())
+    return false;
+  for (unsigned I = 0; I != Actuals.size(); ++I) {
+    ArrayRef<TemplateArgument> Ps = Patterns[I], As = Actuals[I];
+    if (Actuals[I].getKind() == TemplateArgument::Pack) {
+      if (Patterns[I].getKind() != TemplateArgument::Pack)
+        return false;
+      Ps = Patterns[I].pack_elements();
+      As = Actuals[I].pack_elements();
+      if (Ps.size() != As.size())
+        return false;
+    }
+    for (unsigned K = 0; K != As.size(); ++K) {
+      if (As[K].getKind() != TemplateArgument::Type)
+        continue;
+      if (Ps[K].getKind() != TemplateArgument::Type ||
+          !Recurse(Ps[K].getAsType(), As[K].getAsType().getCanonicalType()))
+        return false;
+    }
+  }
+  return true;
+}
+
 void ASTContext::collectOwnClassLifetimeDefaults(
     const CXXRecordDecl *RD, const TemplateSpecializationType *TST,
     SmallVectorImpl<LifetimeArg> &Args,
@@ -6242,8 +6320,7 @@ void ASTContext::collectOwnClassLifetimeDefaults(
     return;
   }
 
-  // The template arguments as written, with packs flattened. Default
-  // arguments aren't written, so their lifetimes are unbound.
+  // The template arguments as written, with packs flattened.
   SmallVector<QualType, 4> WrittenTypes;
   for (const TemplateArgument &Arg : TST->template_arguments()) {
     if (Arg.getKind() == TemplateArgument::Pack) {
@@ -6260,8 +6337,13 @@ void ASTContext::collectOwnClassLifetimeDefaults(
 
   unsigned Position = 0;
   SmallVector<LifetimeArg, 4> Canonical, Written;
-  auto Add = [&](const TemplateArgument &Arg) {
+  // The lifetimes of each template argument, by the parameter's index.
+  SmallVector<SmallVector<LifetimeArg, 4>, 4> ParamLifetimes;
+  const ClassTemplateDecl *Template = Spec->getSpecializedTemplate();
+  const TemplateParameterList *Params = Template->getTemplateParameters();
+  auto Add = [&](const TemplateArgument &Arg, unsigned Param) {
     unsigned I = Position++;
+    ParamLifetimes.resize(Param + 1);
     if (Arg.getKind() != TemplateArgument::Type)
       return;
     Canonical.clear();
@@ -6269,19 +6351,32 @@ void ASTContext::collectOwnClassLifetimeDefaults(
     if (Canonical.empty())
       return;
     Written.clear();
-    if (I < WrittenTypes.size() && !WrittenTypes[I].isNull())
-      collectLifetimeArgs(WrittenTypes[I], Written, SubstClass);
-    if (Written.size() == Canonical.size())
-      Args.append(Written.begin(), Written.end());
-    else
-      Args.append(Canonical.begin(), Canonical.end());
+    if (I < WrittenTypes.size()) {
+      if (!WrittenTypes[I].isNull())
+        collectLifetimeArgs(WrittenTypes[I], Written, SubstClass);
+    } else if (Param < Params->size()) {
+      const auto *TTP = dyn_cast<TemplateTypeParmDecl>(Params->getParam(Param));
+      if (TTP && TTP->hasDefaultArgument() &&
+          !collectDefaultArgLifetimes(
+              *this,
+              TTP->getDefaultArgument().getArgument().getAsType()
+                  .getCanonicalType(),
+              Arg.getAsType().getCanonicalType(), Params->getDepth(),
+              ParamLifetimes, Written))
+        Written.clear();
+    }
+    const auto &Found = Written.size() == Canonical.size() ? Written : Canonical;
+    Args.append(Found.begin(), Found.end());
+    ParamLifetimes[Param].append(Found.begin(), Found.end());
   };
-  for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray()) {
+  ArrayRef<TemplateArgument> TArgs = Spec->getTemplateArgs().asArray();
+  for (unsigned Param = 0; Param != TArgs.size(); ++Param) {
+    const TemplateArgument &Arg = TArgs[Param];
     if (Arg.getKind() == TemplateArgument::Pack)
       for (const TemplateArgument &P : Arg.pack_elements())
-        Add(P);
+        Add(P, Param);
     else
-      Add(Arg);
+      Add(Arg, Param);
   }
 }
 

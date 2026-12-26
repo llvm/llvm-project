@@ -1506,10 +1506,13 @@ private:
   mutable llvm::DenseMap<const CXXRecordDecl *, SmallVector<LifetimeArg, 2>>
       SafeCxxInventedLifetimeDefaults;
 
+public:
   /// Safe C++: append the arguments of \p RD's own named lifetime parameters,
   /// or of those it invents, where none is written.
   void appendMissingNamedLifetimes(const CXXRecordDecl *RD,
                                    SmallVectorImpl<LifetimeArg> &Args) const;
+
+private:
   void appendMissingInventedLifetimes(const CXXRecordDecl *RD,
                                       SmallVectorImpl<LifetimeArg> &Args) const;
 
