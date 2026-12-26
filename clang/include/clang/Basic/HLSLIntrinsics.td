@@ -1049,11 +1049,10 @@ def hlsl_fwidth : HLSLOneArgDetail<"fwidth", "fwidth_impl"> {
 \fn T fwidth(T x)
 \brief Computes the sum of the absolute values of the partial derivatives
 with regard to the x and y screen space coordinates.
-\param x [in] The floating-point scalar or vector to process.
+\param x [in] The floating-point scalar, vector, or matrix to process.
 }];
   let ParamNames = ["input"];
   let VaryingTypes = [HalfTy, FloatTy];
-  let VaryingMatDims = [];
 }
 
 // Blocks execution of all threads in a group until all memory accesses
