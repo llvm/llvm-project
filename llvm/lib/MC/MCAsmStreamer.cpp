@@ -385,6 +385,9 @@ public:
   void emitFill(const MCExpr &NumValues, int64_t Size, int64_t Expr,
                 SMLoc Loc = SMLoc()) override;
 
+  void emitNops(int64_t NumBytes, int64_t ControlledNopLength, SMLoc Loc,
+                const MCSubtargetInfo &STI) override;
+
   void emitAlignmentDirective(uint64_t ByteAlignment,
                               std::optional<int64_t> Value, unsigned ValueSize,
                               unsigned MaxBytesToEmit);
@@ -1613,6 +1616,14 @@ void MCAsmStreamer::emitFill(const MCExpr &NumValues, int64_t Size,
   MAI->printExpr(OS, NumValues);
   OS << ", " << Size << ", 0x";
   OS.write_hex(truncateToSize(Expr, 4));
+  EmitEOL();
+}
+
+void MCAsmStreamer::emitNops(int64_t NumBytes, int64_t ControlledNopLength,
+                             SMLoc Loc, const MCSubtargetInfo &STI) {
+  OS << ".nops " << NumBytes;
+  if (ControlledNopLength > 0)
+    OS << ", " << ControlledNopLength;
   EmitEOL();
 }
 

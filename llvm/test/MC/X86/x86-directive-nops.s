@@ -10,3 +10,7 @@
 # CHECK-NEXT:  5: 90 nop
 # CHECK-NEXT:  6: 90 nop
 # CHECK-NEXT:  7: 90 nop
+
+# RUN: llvm-mc -triple=i386 -filetype=asm %s | FileCheck %s --check-prefix=ASM --match-full-lines
+# ASM: .nops 4
+# ASM: .nops 4, 1

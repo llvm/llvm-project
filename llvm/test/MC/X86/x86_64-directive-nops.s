@@ -17,3 +17,11 @@
 # CHECK-NEXT:  10: 0f 1f 40 00 nopl (%rax)
 .nops 4
 # CHECK-NEXT:  14: 0f 1f 40 00 nopl (%rax)
+
+# RUN: llvm-mc -triple=x86_64 -filetype=asm %s | FileCheck %s --check-prefix=ASM --match-full-lines
+# ASM: .nops 4, 1
+# ASM: .nops 4, 2
+# ASM: .nops 4, 3
+# ASM: .nops 4, 4
+# ASM: .nops 4, 5
+# ASM: .nops 4
