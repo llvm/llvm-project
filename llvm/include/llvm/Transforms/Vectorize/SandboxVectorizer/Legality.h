@@ -96,6 +96,7 @@ enum class ResultReason {
   DiffWrapFlags,
   DiffBBs,
   RepeatedInstrs,
+  AtomicOrVolatile,
   NotConsecutive,
   AlignmentNotSupported,
   CantSchedule,
@@ -140,6 +141,8 @@ struct ToStr {
       return "DiffBBs";
     case ResultReason::RepeatedInstrs:
       return "RepeatedInstrs";
+    case ResultReason::AtomicOrVolatile:
+      return "AtomicOrVolatile";
     case ResultReason::NotConsecutive:
       return "NotConsecutive";
     case ResultReason::AlignmentNotSupported:
