@@ -24,10 +24,20 @@ AST_MATCHER(DeclStmt, onlyDeclaresVariables) {
 } // namespace
 
 void IsolateDeclarationCheck::registerMatchers(MatchFinder *Finder) {
-  Finder->addMatcher(declStmt(onlyDeclaresVariables(), unless(isSingleDecl()),
-                              hasParent(compoundStmt()))
-                         .bind("decl_stmt"),
-                     this);
+  Finder->addMatcher(
+      declStmt(onlyDeclaresVariables(), unless(isSingleDecl()),
+               hasParent(compoundStmt()),
+               has(varDecl(hasTypeLoc((allOf(
+                   optionally(hasDescendant(
+                       declRefExpr(to(namedDecl().bind("ref_decl"))))),
+                   optionally(loc(
+                       qualType(hasDeclaration(namedDecl().bind("ref_type"))))),
+                   optionally(hasDescendant(typeLoc(loc(qualType(
+                       hasDeclaration(namedDecl().bind("ref_type_inner"))))
+
+                                                        )))))))))
+          .bind("decl_stmt"),
+      this);
 }
 
 static SourceLocation findStartOfIndirection(SourceLocation Start,
@@ -46,6 +56,16 @@ static SourceLocation findStartOfIndirection(SourceLocation Start,
       return {};
   }
   return Start;
+}
+
+// to check whether reference name in DeclType coinciding with declaration.
+static bool isRefNameCoincide(const std::string &RefName,
+                              const DeclStmt *WholeDecl) {
+  return llvm::any_of(WholeDecl->decls(), [RefName](Decl *D) {
+    if (const auto *VarD = dyn_cast<VarDecl>(D))
+      return RefName == VarD->getNameAsString();
+    return false;
+  });
 }
 
 static bool isMacroID(SourceRange R) {
@@ -245,11 +265,27 @@ createIsolatedDecls(llvm::ArrayRef<StringRef> Snippets) {
 
 void IsolateDeclarationCheck::check(const MatchFinder::MatchResult &Result) {
   const auto *WholeDecl = Result.Nodes.getNodeAs<DeclStmt>("decl_stmt");
+  const auto *RefNameDecl = Result.Nodes.getNodeAs<NamedDecl>("ref_decl");
+  const auto *RefNameType = Result.Nodes.getNodeAs<NamedDecl>("ref_type");
+  const auto *RefNameTypeInner =
+      Result.Nodes.getNodeAs<NamedDecl>("ref_type_inner");
 
   const auto Diag =
       diag(WholeDecl->getBeginLoc(),
            "multiple declarations in a single statement reduces readability");
-
+  // check for collision with name of struct/enum/using/typedef etc
+  if (RefNameType &&
+      isRefNameCoincide(RefNameType->getNameAsString(), WholeDecl))
+    return;
+  // check for collision with  variable is passed inside template.
+  if (RefNameDecl &&
+      isRefNameCoincide(RefNameDecl->getNameAsString(), WholeDecl))
+    return;
+  // check for collision with name of struct/enum/using/typedef etc is passed
+  // inside template.
+  if (RefNameTypeInner &&
+      isRefNameCoincide(RefNameTypeInner->getNameAsString(), WholeDecl))
+    return;
   std::optional<std::vector<SourceRange>> PotentialRanges =
       declRanges(WholeDecl, *Result.SourceManager, getLangOpts());
   if (!PotentialRanges)
