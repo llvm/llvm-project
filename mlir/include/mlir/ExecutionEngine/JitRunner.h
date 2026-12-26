@@ -22,8 +22,10 @@
 #include "llvm/ExecutionEngine/Orc/Core.h"
 
 namespace llvm {
-class Module;
+class DataLayout;
 class LLVMContext;
+class Module;
+class Triple;
 struct LogicalResult;
 
 namespace orc {
@@ -53,9 +55,10 @@ struct JitRunnerConfig {
       mlirTransformer = nullptr;
 
   /// A custom function that is passed to ExecutionEngine. It processes MLIR and
-  /// creates an LLVM IR module.
-  llvm::function_ref<std::unique_ptr<llvm::Module>(Operation *,
-                                                   llvm::LLVMContext &)>
+  /// creates an LLVM IR module for the given data layout and target triple.
+  llvm::function_ref<std::unique_ptr<llvm::Module>(
+      Operation *, llvm::LLVMContext &, const llvm::DataLayout &,
+      const llvm::Triple &)>
       llvmModuleBuilder = nullptr;
 
   /// A callback to register symbols with ExecutionEngine at runtime.

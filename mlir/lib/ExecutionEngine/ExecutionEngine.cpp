@@ -129,12 +129,6 @@ void ExecutionEngine::registerSymbols(
           mainJitDylib.getExecutionSession(), jit->getDataLayout())))));
 }
 
-void ExecutionEngine::setupTargetTripleAndDataLayout(Module *llvmModule,
-                                                     llvm::TargetMachine *tm) {
-  llvmModule->setDataLayout(tm->getTargetTriple().computeDataLayout());
-  llvmModule->setTargetTriple(tm->getTargetTriple());
-}
-
 static std::string makePackedFunctionName(StringRef name) {
   return "_mlir_" + name.str();
 }
@@ -243,14 +237,6 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
     }
   }
 
-  std::unique_ptr<llvm::LLVMContext> ctx(
-      new llvm::LLVMContext(options.libraryOptions));
-  auto llvmModule = options.llvmModuleBuilder
-                        ? options.llvmModuleBuilder(m, *ctx)
-                        : translateModuleToLLVMIR(m, *ctx);
-  if (!llvmModule)
-    return makeStringError("could not convert to LLVM IR");
-
   // Create a target machine for the host if the caller did not supply one.
   if (!tm) {
     auto tmBuilderOrError = llvm::orc::JITTargetMachineBuilder::detectHost();
@@ -267,15 +253,23 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
     tm = std::move(tmOrError.get());
   }
 
-  // TODO: Currently, the LLVM module created above has no triple associated
-  // with it. Instead, the triple is extracted from the TargetMachine, which is
-  // either based on the host defaults or command line arguments when specified
-  // (set-up by callers of this method). It could also be passed to the
-  // translation or dialect conversion instead of this.
-  setupTargetTripleAndDataLayout(llvmModule.get(), tm.get());
-  packFunctionArguments(llvmModule.get());
+  // The translation computes type sizes and offsets from the data layout, so
+  // translate using the data layout and triple of the target machine, rather
+  // than setting them afterwards.
+  std::unique_ptr<llvm::LLVMContext> ctx(
+      new llvm::LLVMContext(options.libraryOptions));
+  llvm::DataLayout dataLayout(tm->getTargetTriple().computeDataLayout());
+  llvm::Triple targetTriple = tm->getTargetTriple();
+  std::unique_ptr<llvm::Module> llvmModule =
+      options.llvmModuleBuilder
+          ? options.llvmModuleBuilder(m, *ctx, dataLayout, targetTriple)
+          : translateModuleToLLVMIR(m, *ctx, "LLVMDialectModule",
+                                    /*disableVerification=*/false,
+                                    /*fs=*/nullptr, &dataLayout, &targetTriple);
+  if (!llvmModule)
+    return makeStringError("could not convert to LLVM IR");
 
-  auto dataLayout = llvmModule->getDataLayout();
+  packFunctionArguments(llvmModule.get());
 
   // Use absolute library path so that gdb can find the symbol table.
   SmallVector<SmallString<256>, 4> sharedLibPaths;
@@ -338,7 +332,6 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
     // COFF format binaries (Windows) need special handling to deal with
     // exported symbol visibility.
     // cf llvm/lib/ExecutionEngine/Orc/LLJIT.cpp LLJIT::createObjectLinkingLayer
-    const llvm::Triple &targetTriple = llvmModule->getTargetTriple();
     if (targetTriple.isOSBinFormatCOFF()) {
       objectLayer->setOverrideObjectFlagsWithResponsibilityFlags(true);
       objectLayer->setAutoClaimResponsibilityForObjectSymbols(true);
