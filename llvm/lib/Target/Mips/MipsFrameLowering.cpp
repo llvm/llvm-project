@@ -133,10 +133,10 @@ uint64_t MipsFrameLowering::estimateStackSize(const MachineFunction &MF) const {
 
   int64_t Size = 0;
 
-  // Iterate over fixed objects which are incoming arguments.
+  // Find the end of the incoming argument area. A byval argument split between
+  // registers and the stack starts at a negative offset on N32/N64.
   for (int I = MFI.getObjectIndexBegin(); I != 0; ++I)
-    if (MFI.getObjectOffset(I) > 0)
-      Size += MFI.getObjectSize(I);
+    Size = std::max(Size, MFI.getObjectOffset(I) + MFI.getObjectSize(I));
 
   // Conservatively assume all callee-saved registers will be saved.
   for (const MCPhysReg *R = TRI.getCalleeSavedRegs(&MF); *R; ++R) {
