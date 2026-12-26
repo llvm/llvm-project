@@ -809,24 +809,24 @@ body:             |
 
 # GFX9-LABEL: waitcnt_vm_loop_flat_mem
 # GFX9-LABEL: bb.0:
-# GFX9: S_WAITCNT .Vmcnt_0{{$}}
+# GFX9: S_WAITCNT .Vmcnt_0_Lgkmcnt_0{{$}}
 # GFX9-LABEL: bb.1:
-# GFX9-NOT: S_WAITCNT .Vmcnt_0{{$}}
+# GFX9-NOT: S_WAITCNT
 # GFX9-LABEL: bb.2:
 
 # GFX10-LABEL: waitcnt_vm_loop_flat_mem
 # GFX10-LABEL: bb.0:
-# GFX10-NOT: S_WAITCNT .Vmcnt_0_Lgkmcnt_0
+# GFX10: S_WAITCNT .Vmcnt_0_Lgkmcnt_0{{$}}
 # GFX10-LABEL: bb.1:
-# GFX10: S_WAITCNT .Vmcnt_0_Lgkmcnt_0
+# GFX10-NOT: S_WAITCNT
 # GFX10-LABEL: bb.2:
 
 # GFX12-LABEL: waitcnt_vm_loop_flat_mem
 # GFX12-LABEL: bb.0:
 # GFX12: FLAT_LOAD_DWORD
-# GFX12-NOT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
-# GFX12-LABEL: bb.1:
 # GFX12: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
+# GFX12-LABEL: bb.1:
+# GFX12-NOT: S_WAIT
 # GFX12-LABEL: bb.2:
 name:            waitcnt_vm_loop_flat_mem
 body:             |
