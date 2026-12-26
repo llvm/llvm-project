@@ -1,0 +1,45 @@
+name: "Check commit message trailers"
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches:
+      - main
+      - 'users/**'
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - edited
+
+jobs:
+  check_trailers:
+    runs-on: ubuntu-26.04
+    if: github.repository == 'llvm/llvm-project'
+    steps:
+      # Only the checker script is needed, not the rest of the tree.
+      - name: Fetch LLVM sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: llvm/utils/git
+
+      - name: Check PR title and description
+        # The title and description are the squash-merge commit message.
+        # Pass them via the environment, never via shell interpolation.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          echo "[]" > comments
+          python3 llvm/utils/git/check-commit-message-trailers.py \
+            --comments comments
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: workflow-args
+          path: |
+            comments
