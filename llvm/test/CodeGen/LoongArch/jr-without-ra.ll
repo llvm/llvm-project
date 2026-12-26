@@ -88,8 +88,8 @@ define void @jr_without_ra(ptr %rtwdev, ptr %chan, ptr %h2c, i8 %.pre, i1 %cmp.i
 ; CHECK-NEXT:    .p2align 4, , 16
 ; CHECK-NEXT:  .LBB0_6: # %if.end.i
 ; CHECK-NEXT:    # in Loop: Header=BB0_3 Depth=1
-; CHECK-NEXT:    andi $s6, $s6, 255
-; CHECK-NEXT:    bltu $s3, $s6, .LBB0_8
+; CHECK-NEXT:    andi $s7, $s6, 255
+; CHECK-NEXT:    bltu $s3, $s7, .LBB0_8
 ; CHECK-NEXT:  # %bb.7: # %if.end.i
 ; CHECK-NEXT:    # in Loop: Header=BB0_3 Depth=1
 ; CHECK-NEXT:    sll.d $s6, $s4, $s6
