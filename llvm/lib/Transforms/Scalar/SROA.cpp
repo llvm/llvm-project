@@ -668,7 +668,7 @@ public:
   // Forward declare the iterator and range accessor for walking the
   // partitions.
   class partition_iterator;
-  iterator_range<partition_iterator> partitions();
+  iterator_range<partition_iterator> partitions(uint64_t ElementSize = 0);
 
   /// Access the dead users for this alloca.
   ArrayRef<Instruction *> getDeadUsers() const { return DeadUsers; }
@@ -842,6 +842,8 @@ class AllocaSlices::partition_iterator
 
   /// We need to keep the end of the slices to know when to stop.
   AllocaSlices::iterator SE;
+  // Nonzero when each data slice covers one whole vectorizable element.
+  uint64_t ElementSize;
 
   /// We also need to keep track of the maximum split end offset seen.
   /// FIXME: Do we really?
@@ -849,8 +851,9 @@ class AllocaSlices::partition_iterator
 
   /// Sets the partition to be empty at given iterator, and sets the
   /// end iterator.
-  partition_iterator(AllocaSlices::iterator SI, AllocaSlices::iterator SE)
-      : P(SI), SE(SE) {
+  partition_iterator(AllocaSlices::iterator SI, AllocaSlices::iterator SE,
+                     uint64_t ElementSize)
+      : P(SI), SE(SE), ElementSize(ElementSize) {
     // If not already at the end, advance our state to form the initial
     // partition.
     if (SI != SE)
@@ -922,7 +925,7 @@ class AllocaSlices::partition_iterator
       // not splittable immediately form an empty partition for the split
       // slices up until the next slice begins.
       if (!P.SplitTails.empty() && P.SI->beginOffset() != P.EndOffset &&
-          !P.SI->isSplittable()) {
+          (ElementSize || !P.SI->isSplittable())) {
         P.BeginOffset = P.EndOffset;
         P.EndOffset = P.SI->beginOffset();
         return;
@@ -937,6 +940,15 @@ class AllocaSlices::partition_iterator
     P.BeginOffset = P.SplitTails.empty() ? P.SI->beginOffset() : P.EndOffset;
     P.EndOffset = P.SI->endOffset();
     ++P.SJ;
+
+    // Only lifetime slices span elements when element partitioning is active.
+    // The normal split-tail handling carries them over each boundary.
+    if (ElementSize) {
+      P.EndOffset = P.BeginOffset + ElementSize;
+      while (P.SJ != SE && P.SJ->beginOffset() < P.EndOffset)
+        ++P.SJ;
+      return;
+    }
 
     // There are two strategies to form a partition based on whether the
     // partition starts with an unsplittable slice or a splittable slice.
@@ -1015,9 +1027,10 @@ public:
 /// offsets of the slices and the ability to split them. It will visit "empty"
 /// partitions to cover regions of the alloca only accessed via split
 /// slices.
-iterator_range<AllocaSlices::partition_iterator> AllocaSlices::partitions() {
-  return make_range(partition_iterator(begin(), end()),
-                    partition_iterator(end(), end()));
+iterator_range<AllocaSlices::partition_iterator>
+AllocaSlices::partitions(uint64_t ElementSize) {
+  return make_range(partition_iterator(begin(), end(), ElementSize),
+                    partition_iterator(end(), end(), ElementSize));
 }
 
 static Value *foldSelectInst(SelectInst &SI) {
@@ -5582,6 +5595,39 @@ bool SROA::presplitLoadsAndStores(AllocaInst &AI, AllocaSlices &AS) {
   return true;
 }
 
+/// Return the vector with the same memory layout as this homogeneous struct.
+static FixedVectorType *getHomogeneousStructVectorType(StructType *STy,
+                                                       const DataLayout &DL) {
+  unsigned NumElts = STy->getNumElements();
+
+  Type *EltTy = STy->getElementType(0);
+  if (!llvm::all_equal(STy->elements()))
+    return nullptr;
+
+  bool IsIntegralPointerTy =
+      EltTy->isPointerTy() && !DL.isNonIntegralPointerType(EltTy);
+  if (!EltTy->isIntegerTy() && !EltTy->isFloatingPointTy() &&
+      !IsIntegralPointerTy)
+    return nullptr;
+
+  // Ensure the struct is tightly packed so that the bit-layout is the same as
+  // the corresponding vector. For example, this prevents a miscompile for
+  // { i5, i5 }, which has padding after each i5 field, whereas <i5, i5> has
+  // tightly packed elements and trailing padding.
+  if (DL.getTypeSizeInBits(EltTy) != DL.getTypeAllocSizeInBits(EltTy))
+    return nullptr;
+
+  auto *VTy = FixedVectorType::get(EltTy, NumElts);
+  TypeSize StructSize = DL.getStructLayout(STy)->getSizeInBytes();
+  TypeSize VectorSize = DL.getTypeStoreSize(VTy);
+  // After ruling out per-element padding, make sure a vector load/store
+  // covers the same number of bytes as the struct layout.
+  if (StructSize != VectorSize)
+    return nullptr;
+
+  return VTy;
+}
+
 /// Try to canonicalize a homogeneous struct partition to a vector type.
 ///
 /// We can do this if all the elements of the struct are the same and the
@@ -5608,31 +5654,8 @@ bool SROA::presplitLoadsAndStores(AllocaInst &AI, AllocaSlices &AS) {
 static FixedVectorType *tryCanonicalizeStructToVector(StructType *STy,
                                                       Partition &P,
                                                       const DataLayout &DL) {
-  unsigned NumElts = STy->getNumElements();
-
-  Type *EltTy = STy->getElementType(0);
-  if (!llvm::all_equal(STy->elements()))
-    return nullptr;
-
-  bool IsIntegralPointerTy =
-      EltTy->isPointerTy() && !DL.isNonIntegralPointerType(EltTy);
-  if (!EltTy->isIntegerTy() && !EltTy->isFloatingPointTy() &&
-      !IsIntegralPointerTy)
-    return nullptr;
-
-  // Ensure the struct is tightly packed so that the bit-layout is the same as
-  // the corresponding vector. For example, this prevents a miscompile for
-  // { i5, i5 }, which has padding after each i5 field, whereas <i5, i5> has
-  // tightly packed elements and trailing padding.
-  if (DL.getTypeSizeInBits(EltTy) != DL.getTypeAllocSizeInBits(EltTy))
-    return nullptr;
-
-  auto *VTy = FixedVectorType::get(EltTy, NumElts);
-  TypeSize StructSize = DL.getStructLayout(STy)->getSizeInBytes();
-  TypeSize VectorSize = DL.getTypeStoreSize(VTy);
-  // After ruling out per-element padding, make sure a vector load/store
-  // covers the same number of bytes as the struct layout.
-  if (StructSize != VectorSize)
+  auto *VTy = getHomogeneousStructVectorType(STy, DL);
+  if (!VTy)
     return nullptr;
 
   auto IsIgnorableOrMemIntrinsicSlice = [](const Slice &S) {
@@ -6100,6 +6123,44 @@ insertNewDbgInst(DIBuilder &DIB, DbgVariableRecord *Orig, AllocaInst *NewAddr,
   (void)NewAssign;
 }
 
+/// Whole-allocation lifetime markers can join independent array elements.
+/// Split nonvolatile, full-element transfers when the elements can promote.
+/// Limit marker replication to two lifetime calls per partition.
+static uint64_t getArrayPartitionSize(AllocaInst &AI, AllocaSlices &AS,
+                                      const DataLayout &DL) {
+  auto *AT = dyn_cast<ArrayType>(AI.getAllocatedType());
+  // A whole-array lifetime precedes all splittable element accesses.
+  if (!AT || AT->getNumElements() < 2 || AS.begin() == AS.end() ||
+      !isa<LifetimeIntrinsic>(AS.begin()->getUse()->getUser()))
+    return 0;
+
+  Type *EltTy = AT->getElementType();
+  uint64_t Size = DL.getTypeAllocSize(EltTy).getFixedValue();
+  if (!Size)
+    return 0;
+  auto *ST = dyn_cast<StructType>(stripAggregateTypeWrapping(DL, EltTy));
+  if (!ST || !getHomogeneousStructVectorType(ST, DL))
+    return 0;
+
+  unsigned LifetimeMarkers = 0;
+  for (const Slice &S : AS) {
+    User *U = S.getUse()->getUser();
+    if (isa<LifetimeIntrinsic>(U)) {
+      if (++LifetimeMarkers > 2)
+        return 0;
+      continue;
+    }
+
+    auto *MI = dyn_cast<MemIntrinsic>(U);
+    if (!MI || !S.isSplittable() || S.beginOffset() % Size ||
+        S.endOffset() - S.beginOffset() != Size)
+      return 0;
+    if (MI->isVolatile())
+      return 0;
+  }
+  return Size;
+}
+
 /// Walks the slices of an alloca and form partitions based on them,
 /// rewriting each of their uses.
 bool SROA::splitAlloca(AllocaInst &AI, AllocaSlices &AS) {
@@ -6184,7 +6245,9 @@ bool SROA::splitAlloca(AllocaInst &AI, AllocaSlices &AS) {
   SmallVector<Fragment, 4> Fragments;
 
   // Rewrite each partition.
-  for (auto &P : AS.partitions()) {
+  uint64_t ElementSize =
+      AggregateToVector ? getArrayPartitionSize(AI, AS, DL) : 0;
+  for (auto &P : AS.partitions(ElementSize)) {
     auto [NewAI, ActiveBits] = rewritePartition(AI, AS, P);
     if (NewAI) {
       Changed = true;
