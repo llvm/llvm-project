@@ -93,6 +93,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Target/TargetOptions.h"
+#include "llvm/TargetParser/Triple.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/BypassSlowDivision.h"
 #include "llvm/Transforms/Utils/Local.h"
@@ -7413,13 +7414,199 @@ static bool sinkSelectOperand(const TargetTransformInfo *TTI, Value *V) {
          TTI->isExpensiveToSpeculativelyExecute(I);
 }
 
+enum { SinkSelectChainMaxDepth = 8 };
+
+/// Returns true if \p I is a floating-point operation that the target has no
+/// instruction for and expands into a library call. TTI only has a placeholder
+/// cost for these, far below their real latency.
+static bool isExpandedToLibCall(const TargetLowering *TLI, const DataLayout &DL,
+                                const Instruction *I) {
+  unsigned Opc;
+  if (I->getOpcode() == Instruction::FRem) {
+    Opc = ISD::FREM;
+  } else if (auto *II = dyn_cast<IntrinsicInst>(I)) {
+    switch (II->getIntrinsicID()) {
+    case Intrinsic::pow:
+      Opc = ISD::FPOW;
+      break;
+    case Intrinsic::powi:
+      Opc = ISD::FPOWI;
+      break;
+    case Intrinsic::exp:
+      Opc = ISD::FEXP;
+      break;
+    case Intrinsic::exp2:
+      Opc = ISD::FEXP2;
+      break;
+    case Intrinsic::exp10:
+      Opc = ISD::FEXP10;
+      break;
+    case Intrinsic::log:
+      Opc = ISD::FLOG;
+      break;
+    case Intrinsic::log2:
+      Opc = ISD::FLOG2;
+      break;
+    case Intrinsic::log10:
+      Opc = ISD::FLOG10;
+      break;
+    case Intrinsic::sin:
+      Opc = ISD::FSIN;
+      break;
+    case Intrinsic::cos:
+      Opc = ISD::FCOS;
+      break;
+    case Intrinsic::tan:
+      Opc = ISD::FTAN;
+      break;
+    case Intrinsic::asin:
+      Opc = ISD::FASIN;
+      break;
+    case Intrinsic::acos:
+      Opc = ISD::FACOS;
+      break;
+    case Intrinsic::atan:
+      Opc = ISD::FATAN;
+      break;
+    case Intrinsic::atan2:
+      Opc = ISD::FATAN2;
+      break;
+    case Intrinsic::sinh:
+      Opc = ISD::FSINH;
+      break;
+    case Intrinsic::cosh:
+      Opc = ISD::FCOSH;
+      break;
+    case Intrinsic::tanh:
+      Opc = ISD::FTANH;
+      break;
+    default:
+      return false;
+    }
+  } else {
+    return false;
+  }
+  EVT VT = TLI->getValueType(DL, I->getType(), /*AllowUnknown=*/true);
+  return VT.isSimple() && !TLI->isOperationLegalOrCustom(Opc, VT);
+}
+
+/// Collect the sinkable operand tree rooted at \p V (operands before users)
+/// and return the latency of its longest dependent path. An instruction with
+/// several uses joins the tree only once all of its uses have been reached
+/// from the same side of the select group; \p RemainingUses tracks the uses
+/// not reached yet.
+static InstructionCost
+collectSinkableTree(const TargetTransformInfo *TTI, const TargetLowering *TLI,
+                    const DataLayout &DL, Value *V, BasicBlock *StartBlock,
+                    Value *SharedCond, InstructionCost BrPenalty,
+                    DenseMap<Instruction *, unsigned> &RemainingUses,
+                    SmallVectorImpl<Instruction *> &Tree, int Depth) {
+  auto *I = dyn_cast<Instruction>(V);
+  if (!I || Depth <= 0 || I->getParent() != StartBlock)
+    return 0;
+  if (auto *Inner = dyn_cast<SelectInst>(I))
+    if (Inner->getCondition() == SharedCond)
+      return 0;
+  if (!isSafeToSpeculativelyExecute(I))
+    return 0;
+  if (!I->hasOneUse()) {
+    auto [It, Inserted] = RemainingUses.try_emplace(I, I->getNumUses());
+    if (It->second == 0 || --It->second != 0)
+      return 0;
+  }
+
+  InstructionCost MaxOpLat = 0;
+  for (Value *Op : I->operands())
+    MaxOpLat =
+        std::max(MaxOpLat, collectSinkableTree(TTI, TLI, DL, Op, StartBlock,
+                                               SharedCond, BrPenalty,
+                                               RemainingUses, Tree, Depth - 1));
+  Tree.push_back(I);
+
+  InstructionCost Lat;
+  if ((isa<CallBase>(I) && !isa<IntrinsicInst>(I)) ||
+      isExpandedToLibCall(TLI, DL, I)) {
+    Lat = BrPenalty;
+  } else {
+    Lat = TTI->getInstructionCost(I, TargetTransformInfo::TCK_Latency);
+    if (!Lat.isValid())
+      Lat = TTI->isExpensiveToSpeculativelyExecute(I) ? BrPenalty : 1;
+  }
+  return MaxOpLat + Lat;
+}
+
+struct SelectSinkPlan {
+  SmallVector<Instruction *, 4> TrueChain;
+  SmallVector<Instruction *, 4> FalseChain;
+  bool HasExpensiveOp = false;
+};
+
+static SelectSinkPlan planSelectSink(const TargetTransformInfo *TTI,
+                                     const TargetLowering *TLI,
+                                     const DataLayout &DL,
+                                     ArrayRef<SelectInst *> ASI,
+                                     bool UseLatencySelectSink) {
+  SelectSinkPlan Plan;
+  BasicBlock *StartBlock = ASI.front()->getParent();
+  Value *SharedCond = ASI.front()->getCondition();
+
+  InstructionCost BrPenalty = TTI->getBranchMispredictPenalty();
+  if (!BrPenalty.isValid() || BrPenalty.getValue() == 0)
+    UseLatencySelectSink = false;
+
+  if (UseLatencySelectSink) {
+    auto PlanSide = [&](bool TrueSide, SmallVectorImpl<Instruction *> &Chain) {
+      SmallVector<Instruction *, 8> Tree;
+      DenseMap<Instruction *, unsigned> RemainingUses;
+      InstructionCost PathLat = 0;
+      for (SelectInst *SI : ASI) {
+        Value *V = TrueSide ? SI->getTrueValue() : SI->getFalseValue();
+        PathLat = std::max(
+            PathLat, collectSinkableTree(TTI, TLI, DL, V, StartBlock,
+                                         SharedCond, BrPenalty, RemainingUses,
+                                         Tree, SinkSelectChainMaxDepth));
+      }
+      if (Tree.empty() || PathLat < BrPenalty)
+        return;
+      LLVM_DEBUG(dbgs() << "CGP: Sinking " << Tree.size()
+                        << " instructions (path latency " << PathLat << ")\n");
+      // Multi-use instructions join after users visited earlier; restore
+      // program order so definitions are moved before their users.
+      llvm::sort(Tree, [](Instruction *A, Instruction *B) {
+        return A->comesBefore(B);
+      });
+      Chain.append(Tree.begin(), Tree.end());
+      Plan.HasExpensiveOp = true;
+    };
+    PlanSide(/*TrueSide=*/true, Plan.TrueChain);
+    PlanSide(/*TrueSide=*/false, Plan.FalseChain);
+    return Plan;
+  }
+
+  for (SelectInst *SI : ASI) {
+    if (Value *V = SI->getTrueValue(); sinkSelectOperand(TTI, V)) {
+      Plan.TrueChain.push_back(cast<Instruction>(V));
+      Plan.HasExpensiveOp = true;
+    }
+    if (Value *V = SI->getFalseValue(); sinkSelectOperand(TTI, V)) {
+      Plan.FalseChain.push_back(cast<Instruction>(V));
+      Plan.HasExpensiveOp = true;
+    }
+  }
+
+  return Plan;
+}
+
 /// Returns true if a SelectInst should be turned into an explicit branch.
 static bool isFormingBranchFromSelectProfitable(const TargetTransformInfo *TTI,
                                                 const TargetLowering *TLI,
-                                                SelectInst *SI) {
+                                                ArrayRef<SelectInst *> ASI,
+                                                const SelectSinkPlan &Plan) {
   // If even a predictable select is cheap, then a branch can't be cheaper.
   if (!TLI->isPredictableSelectExpensive())
     return false;
+
+  SelectInst *SI = ASI.front();
 
   // FIXME: This should use the same heuristics as IfConversion to determine
   // whether a select is better represented as a branch.
@@ -7432,24 +7619,35 @@ static bool isFormingBranchFromSelectProfitable(const TargetTransformInfo *TTI,
     uint64_t Sum = TrueWeight + FalseWeight;
     if (Sum != 0) {
       auto Probability = BranchProbability::getBranchProbability(Max, Sum);
-      if (Probability > TTI->getPredictableBranchThreshold())
+      if (Probability > TTI->getPredictableBranchThreshold()) {
+        LLVM_DEBUG(dbgs() << "CGP: Forming branch from select due to profile "
+                             "data: "
+                          << *SI << " (probability " << Probability << ")\n");
         return true;
+      }
     }
   }
 
   CmpInst *Cmp = dyn_cast<CmpInst>(SI->getCondition());
 
   // If a branch is predictable, an out-of-order CPU can avoid blocking on its
-  // comparison condition. If the compare has more than one use, there's
-  // probably another cmov or setcc around, so it's not worth emitting a branch.
-  if (!Cmp || !Cmp->hasOneUse())
+  // comparison condition. If the compare is used outside this select group,
+  // there's probably another cmov or setcc around, so it's not worth emitting a
+  // branch.
+  if (!Cmp)
     return false;
+  SmallPtrSet<const Value *, 4> ASISet(ASI.begin(), ASI.end());
+  for (const User *U : Cmp->users()) {
+    if (!ASISet.contains(U))
+      return false;
+  }
 
-  // If either operand of the select is expensive and only needed on one side
-  // of the select, we should form a branch.
-  if (sinkSelectOperand(TTI, SI->getTrueValue()) ||
-      sinkSelectOperand(TTI, SI->getFalseValue()))
+  if (Plan.HasExpensiveOp) {
+    LLVM_DEBUG(dbgs() << "CGP: Forming branch from select due to expensive "
+                         "operand in group of "
+                      << ASI.size() << " selects\n");
     return true;
+  }
 
   return false;
 }
@@ -7600,8 +7798,12 @@ bool CodeGenPrepare::optimizeSelectInst(SelectInst *SI) {
   else
     SelectKind = TargetLowering::ScalarValSelect;
 
+  bool UseLatencySelectSink = TM && TM->getTargetTriple().isX86();
+  SelectSinkPlan Plan =
+      planSelectSink(TTI, TLI, *DL, ASI, UseLatencySelectSink);
+
   if (TLI->isSelectSupported(SelectKind) &&
-      (!isFormingBranchFromSelectProfitable(TTI, TLI, SI) ||
+      (!isFormingBranchFromSelectProfitable(TTI, TLI, ASI, Plan) ||
        llvm::shouldOptimizeForSize(SI->getParent(), PSI, BFI)))
     return false;
 
@@ -7633,15 +7835,8 @@ bool CodeGenPrepare::optimizeSelectInst(SelectInst *SI) {
   // but we don't set a ModifiedDT flag to avoid restarting the function walk in
   // runOnFunction for each select optimized.
 
-  // Collect values that go on the true side and the values that go on the false
-  // side.
-  SmallVector<Instruction *> TrueInstrs, FalseInstrs;
-  for (SelectInst *SI : ASI) {
-    if (Value *V = SI->getTrueValue(); sinkSelectOperand(TTI, V))
-      TrueInstrs.push_back(cast<Instruction>(V));
-    if (Value *V = SI->getFalseValue(); sinkSelectOperand(TTI, V))
-      FalseInstrs.push_back(cast<Instruction>(V));
-  }
+  SmallVectorImpl<Instruction *> &TrueInstrs = Plan.TrueChain;
+  SmallVectorImpl<Instruction *> &FalseInstrs = Plan.FalseChain;
 
   // Split the select block, according to how many (if any) values go on each
   // side.

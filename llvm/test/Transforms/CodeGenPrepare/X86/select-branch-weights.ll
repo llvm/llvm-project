@@ -108,12 +108,12 @@ define i32 @logical_or_br_expensive_cmp(i32 %a, i256 %x, i256 %y) nounwind {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[OR_FROZEN:%.*]] = freeze i32 [[A]]
 ; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[OR_FROZEN]], 10
-; CHECK-NEXT:    br i1 [[C1]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE_SINK:.*]], !prof [[PROF0]]
-; CHECK:       [[SELECT_FALSE_SINK]]:
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ult i256 [[X]], [[Y]]
+; CHECK-NEXT:    br i1 [[C1]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE:.*]], !prof [[PROF0]]
+; CHECK:       [[SELECT_FALSE]]:
 ; CHECK-NEXT:    br label %[[SELECT_END]]
 ; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[OR:%.*]] = phi i1 [ true, %[[ENTRY]] ], [ [[C2]], %[[SELECT_FALSE_SINK]] ]
+; CHECK-NEXT:    [[OR:%.*]] = phi i1 [ true, %[[ENTRY]] ], [ [[C2]], %[[SELECT_FALSE]] ]
 ; CHECK-NEXT:    br i1 [[OR]], label %[[T:.*]], label %[[COMMON_RET:.*]], !prof [[PROF0]]
 ; CHECK:       [[COMMON_RET]]:
 ; CHECK-NEXT:    ret i32 0

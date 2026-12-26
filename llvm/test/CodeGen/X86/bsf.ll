@@ -223,25 +223,24 @@ define i64 @cmov_bsf64(i64 %x, i64 %y) nounwind {
 define i64 @cmov_bsf64_undef(i64 %x, i64 %y) nounwind {
 ; X86-LABEL: cmov_bsf64_undef:
 ; X86:       # %bb.0:
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    movl %ecx, %edx
-; X86-NEXT:    orl %eax, %edx
-; X86-NEXT:    je .LBB7_5
-; X86-NEXT:  # %bb.1: # %select.false.sink
-; X86-NEXT:    testl %ecx, %ecx
-; X86-NEXT:    jne .LBB7_2
-; X86-NEXT:  # %bb.3: # %select.false.sink
-; X86-NEXT:    rep bsfl %eax, %eax
-; X86-NEXT:    addl $32, %eax
-; X86-NEXT:    xorl %edx, %edx
-; X86-NEXT:    retl
-; X86-NEXT:  .LBB7_5: # %select.end
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    testl %ecx, %ecx
+; X86-NEXT:    jne .LBB7_1
+; X86-NEXT:  # %bb.2:
+; X86-NEXT:    rep bsfl %edx, %eax
+; X86-NEXT:    addl $32, %eax
+; X86-NEXT:    orl %edx, %ecx
+; X86-NEXT:    jne .LBB7_5
+; X86-NEXT:  .LBB7_4:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    retl
-; X86-NEXT:  .LBB7_2:
+; X86-NEXT:  .LBB7_1:
 ; X86-NEXT:    rep bsfl %ecx, %eax
+; X86-NEXT:    orl %edx, %ecx
+; X86-NEXT:    je .LBB7_4
+; X86-NEXT:  .LBB7_5:
 ; X86-NEXT:    xorl %edx, %edx
 ; X86-NEXT:    retl
 ;
@@ -337,21 +336,17 @@ define i128 @cmov_bsf128(i128 %x, i128 %y) nounwind {
 ;
 ; X64-LABEL: cmov_bsf128:
 ; X64:       # %bb.0:
-; X64-NEXT:    movq %rdi, %rax
-; X64-NEXT:    orq %rsi, %rax
-; X64-NEXT:    je .LBB8_2
-; X64-NEXT:  # %bb.1: # %select.false.sink
-; X64-NEXT:    rep bsfq %rdi, %rcx
+; X64-NEXT:    rep bsfq %rdi, %r8
 ; X64-NEXT:    movl $64, %eax
 ; X64-NEXT:    rep bsfq %rsi, %rax
 ; X64-NEXT:    addq $64, %rax
 ; X64-NEXT:    testq %rdi, %rdi
-; X64-NEXT:    cmovneq %rcx, %rax
-; X64-NEXT:    xorl %edx, %edx
-; X64-NEXT:    retq
-; X64-NEXT:  .LBB8_2: # %select.end
-; X64-NEXT:    movq %rdx, %rax
-; X64-NEXT:    movq %rcx, %rdx
+; X64-NEXT:    cmovneq %r8, %rax
+; X64-NEXT:    xorl %r8d, %r8d
+; X64-NEXT:    orq %rsi, %rdi
+; X64-NEXT:    cmoveq %rdx, %rax
+; X64-NEXT:    cmoveq %rcx, %r8
+; X64-NEXT:    movq %r8, %rdx
 ; X64-NEXT:    retq
   %1 = tail call i128 @llvm.cttz.i128(i128 %x, i1 false)
   %2 = icmp eq i128 %x, 0
@@ -369,58 +364,53 @@ define i128 @cmov_bsf128_undef(i128 %x, i128 %y) nounwind {
 ; X86-NEXT:    pushl %esi
 ; X86-NEXT:    andl $-16, %esp
 ; X86-NEXT:    subl $16, %esp
-; X86-NEXT:    movl 36(%ebp), %esi
-; X86-NEXT:    movl 32(%ebp), %edi
-; X86-NEXT:    movl 28(%ebp), %ecx
-; X86-NEXT:    movl 24(%ebp), %edx
-; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:    orl %esi, %eax
-; X86-NEXT:    movl %edx, %ebx
-; X86-NEXT:    orl %edi, %ebx
-; X86-NEXT:    orl %eax, %ebx
-; X86-NEXT:    movl 8(%ebp), %eax
-; X86-NEXT:    je .LBB9_11
-; X86-NEXT:  # %bb.1: # %select.true.sink
-; X86-NEXT:    testl %edx, %edx
-; X86-NEXT:    jne .LBB9_2
-; X86-NEXT:  # %bb.3: # %select.true.sink
-; X86-NEXT:    rep bsfl %ecx, %ebx
+; X86-NEXT:    movl 32(%ebp), %eax
+; X86-NEXT:    movl 24(%ebp), %esi
+; X86-NEXT:    movl 28(%ebp), %edi
+; X86-NEXT:    testl %esi, %esi
+; X86-NEXT:    jne .LBB9_1
+; X86-NEXT:  # %bb.2:
+; X86-NEXT:    rep bsfl %edi, %ebx
 ; X86-NEXT:    addl $32, %ebx
-; X86-NEXT:    testl %edi, %edi
-; X86-NEXT:    je .LBB9_6
-; X86-NEXT:  .LBB9_5:
-; X86-NEXT:    rep bsfl %edi, %esi
-; X86-NEXT:    orl %ecx, %edx
-; X86-NEXT:    je .LBB9_8
-; X86-NEXT:    jmp .LBB9_9
-; X86-NEXT:  .LBB9_11: # %select.end
-; X86-NEXT:    movl 52(%ebp), %ecx
+; X86-NEXT:    jmp .LBB9_3
+; X86-NEXT:  .LBB9_1:
+; X86-NEXT:    rep bsfl %esi, %ebx
+; X86-NEXT:  .LBB9_3:
+; X86-NEXT:    movl 36(%ebp), %ecx
+; X86-NEXT:    testl %eax, %eax
+; X86-NEXT:    jne .LBB9_4
+; X86-NEXT:  # %bb.5:
+; X86-NEXT:    rep bsfl %ecx, %ecx
+; X86-NEXT:    addl $32, %ecx
+; X86-NEXT:    jmp .LBB9_6
+; X86-NEXT:  .LBB9_4:
+; X86-NEXT:    rep bsfl %eax, %ecx
+; X86-NEXT:  .LBB9_6:
+; X86-NEXT:    movl 8(%ebp), %eax
+; X86-NEXT:    movl %esi, %edx
+; X86-NEXT:    orl %edi, %edx
+; X86-NEXT:    jne .LBB9_8
+; X86-NEXT:  # %bb.7:
+; X86-NEXT:    addl $64, %ecx
+; X86-NEXT:    movl %ecx, %ebx
+; X86-NEXT:  .LBB9_8:
+; X86-NEXT:    orl 36(%ebp), %edi
+; X86-NEXT:    orl 32(%ebp), %esi
+; X86-NEXT:    xorl %ecx, %ecx
+; X86-NEXT:    orl %edi, %esi
+; X86-NEXT:    movl $0, %edx
+; X86-NEXT:    movl $0, %esi
+; X86-NEXT:    jne .LBB9_10
+; X86-NEXT:  # %bb.9:
 ; X86-NEXT:    movl 48(%ebp), %edx
-; X86-NEXT:    movl 44(%ebp), %esi
-; X86-NEXT:    movl 40(%ebp), %edi
-; X86-NEXT:    movl %edi, (%eax)
-; X86-NEXT:    movl %esi, 4(%eax)
+; X86-NEXT:    movl 52(%ebp), %esi
+; X86-NEXT:    movl 40(%ebp), %ebx
+; X86-NEXT:    movl 44(%ebp), %ecx
+; X86-NEXT:  .LBB9_10:
+; X86-NEXT:    movl %esi, 12(%eax)
 ; X86-NEXT:    movl %edx, 8(%eax)
-; X86-NEXT:    movl %ecx, 12(%eax)
-; X86-NEXT:    jmp .LBB9_10
-; X86-NEXT:  .LBB9_2:
-; X86-NEXT:    rep bsfl %edx, %ebx
-; X86-NEXT:    testl %edi, %edi
-; X86-NEXT:    jne .LBB9_5
-; X86-NEXT:  .LBB9_6: # %select.true.sink
-; X86-NEXT:    rep bsfl %esi, %esi
-; X86-NEXT:    addl $32, %esi
-; X86-NEXT:    orl %ecx, %edx
-; X86-NEXT:    jne .LBB9_9
-; X86-NEXT:  .LBB9_8: # %select.true.sink
-; X86-NEXT:    addl $64, %esi
-; X86-NEXT:    movl %esi, %ebx
-; X86-NEXT:  .LBB9_9: # %select.true.sink
+; X86-NEXT:    movl %ecx, 4(%eax)
 ; X86-NEXT:    movl %ebx, (%eax)
-; X86-NEXT:    movl $0, 12(%eax)
-; X86-NEXT:    movl $0, 8(%eax)
-; X86-NEXT:    movl $0, 4(%eax)
-; X86-NEXT:  .LBB9_10: # %select.true.sink
 ; X86-NEXT:    leal -12(%ebp), %esp
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    popl %edi
@@ -430,20 +420,16 @@ define i128 @cmov_bsf128_undef(i128 %x, i128 %y) nounwind {
 ;
 ; X64-LABEL: cmov_bsf128_undef:
 ; X64:       # %bb.0:
-; X64-NEXT:    movq %rdi, %rax
-; X64-NEXT:    orq %rsi, %rax
-; X64-NEXT:    je .LBB9_2
-; X64-NEXT:  # %bb.1: # %select.true.sink
-; X64-NEXT:    rep bsfq %rdi, %rcx
+; X64-NEXT:    rep bsfq %rdi, %r8
 ; X64-NEXT:    rep bsfq %rsi, %rax
 ; X64-NEXT:    addq $64, %rax
 ; X64-NEXT:    testq %rdi, %rdi
-; X64-NEXT:    cmovneq %rcx, %rax
-; X64-NEXT:    xorl %edx, %edx
-; X64-NEXT:    retq
-; X64-NEXT:  .LBB9_2: # %select.end
-; X64-NEXT:    movq %rdx, %rax
-; X64-NEXT:    movq %rcx, %rdx
+; X64-NEXT:    cmovneq %r8, %rax
+; X64-NEXT:    xorl %r8d, %r8d
+; X64-NEXT:    orq %rsi, %rdi
+; X64-NEXT:    cmoveq %rdx, %rax
+; X64-NEXT:    cmoveq %rcx, %r8
+; X64-NEXT:    movq %r8, %rdx
 ; X64-NEXT:    retq
   %1 = tail call i128 @llvm.cttz.i128(i128 %x, i1 true)
   %2 = icmp ne i128 %x, 0
