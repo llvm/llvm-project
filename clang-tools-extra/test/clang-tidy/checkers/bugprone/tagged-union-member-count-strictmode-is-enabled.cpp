@@ -28,3 +28,14 @@ struct Correct { // No warnings expected
     int C;
   } Data;
 };
+
+template <typename T>
+struct DependentEnumWithDuplicateValues { // No warnings expected
+  enum {
+    tags1 = 1,
+    tags2 = 1,
+  } Tags;
+  union {
+    T A;
+  } Data;
+};

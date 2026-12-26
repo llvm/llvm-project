@@ -280,6 +280,19 @@ class TemplatedClassButTaggedUnionPartIsNotTemplated {
   T SomethingElse;
 };
 
+template <typename T>
+struct DependentEnumWithMatchingCounts { // No warning expected
+  enum { A = 1, B = 2 } Kind;
+  union { int I; T Other; } Data;
+};
+
+// CHECK-MESSAGES: :[[@LINE+2]]:8: warning: tagged union has more data members (3) than tags (2)
+template <typename T>
+struct DependentEnumWithTooFewTags {
+  enum { A, B } Kind;
+  union { int I; float F; T Other; } Data;
+};
+
 #define DECLARE_TAGGED_UNION_STRUCT(Tag, Union, Name)\
 struct Name {\
   Tag Kind;\
