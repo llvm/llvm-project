@@ -148,6 +148,31 @@ static bool mayIgnoreSignedZero(const MachineInstr &MI) {
   return MI.getFlag(MachineInstr::MIFlag::FmNsz);
 }
 
+// Cancellation can produce +0.0 even with nonzero inputs. Folding the fneg
+// can flip the zero seen by both the fneg and users of the reconstructed sum.
+static bool allUsesIgnoreSignedZero(Register Src,
+                                    const MachineRegisterInfo &MRI) {
+  for (const MachineInstr &Use : MRI.use_nodbg_instructions(Src)) {
+    if (!mayIgnoreSignedZero(Use))
+      return false;
+
+    // Only accept operations with ordinary nsz input semantics. For example,
+    // minnum must preserve the sign when both inputs are the same zero.
+    switch (Use.getOpcode()) {
+    case AMDGPU::G_FNEG:
+    case AMDGPU::G_FADD:
+    case AMDGPU::G_FSUB:
+    case AMDGPU::G_FMUL:
+    case AMDGPU::G_FMA:
+    case AMDGPU::G_FMAD:
+      break;
+    default:
+      return false;
+    }
+  }
+  return true;
+}
+
 static bool isInv2Pi(const APFloat &APF) {
   static const APFloat KF16(APFloat::IEEEhalf(), APInt(16, 0x3118));
   static const APFloat KF32(APFloat::IEEEsingle(), APInt(32, 0x3e22f983));
@@ -248,7 +273,7 @@ bool AMDGPUCombinerHelper::matchFoldableFneg(MachineInstr &MI,
   case AMDGPU::G_FSUB:
   case AMDGPU::G_FMA:
   case AMDGPU::G_FMAD:
-    return mayIgnoreSignedZero(*MatchInfo);
+    return allUsesIgnoreSignedZero(Src, MRI);
   case AMDGPU::G_FMUL:
   case AMDGPU::G_FPEXT:
   case AMDGPU::G_INTRINSIC_TRUNC:
@@ -272,7 +297,7 @@ bool AMDGPUCombinerHelper::matchFoldableFneg(MachineInstr &MI,
     case Intrinsic::amdgcn_fmed3:
       return true;
     case Intrinsic::amdgcn_fma_legacy:
-      return mayIgnoreSignedZero(*MatchInfo);
+      return allUsesIgnoreSignedZero(Src, MRI);
     default:
       return false;
     }
@@ -410,10 +435,11 @@ void AMDGPUCombinerHelper::applyFoldableFneg(MachineInstr &MI,
     // MatchInfo now has negated value so use that instead of old Dst.
     replaceRegWith(MRI, Dst, NegatedMatchInfo);
 
-    // Recreate non negated value for other uses of old MatchInfoDst
+    // Recreate the original value for the other users. The old fneg's flags
+    // (e.g. nnan) need not hold for those users.
     auto NextInst = ++MatchInfo->getIterator();
     Builder.setInstrAndDebugLoc(*NextInst);
-    Builder.buildFNeg(MatchInfoDst, NegatedMatchInfo, MI.getFlags());
+    Builder.buildFNeg(MatchInfoDst, NegatedMatchInfo);
   }
 
   MI.eraseFromParent();
