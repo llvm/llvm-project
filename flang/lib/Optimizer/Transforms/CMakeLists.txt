@@ -58,6 +58,7 @@ add_flang_library(FIRTransforms
   O0CanonicalizerPass.cpp
   PolymorphicOpConversion.cpp
   SetRuntimeCallAttributes.cpp
+  SimplifyContiguousArrayCoor.cpp
   SimplifyFIROperations.cpp
   SimplifyIntrinsics.cpp
   SimplifyRegionLite.cpp

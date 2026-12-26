@@ -18,6 +18,7 @@
 #include "flang/Optimizer/Builder/Todo.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
+#include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Matchers.h"
 #include "mlir/Support/LLVM.h"
@@ -1908,6 +1909,18 @@ bool hlfir::isSimplyContiguous(mlir::Value base, bool checkWhole) {
         return fir::convertPreservesContinuity(op) &&
                isSimplyContiguous(op.getValue(), checkWhole);
       })
+      // These OpenACC data clause operations produce the variable, its
+      // device copy or a private copy, which is contiguous if the variable
+      // is. acc.cache is not included: the layout of the cached data is up
+      // to the implementation.
+      .Case<mlir::acc::CopyinOp, mlir::acc::CreateOp, mlir::acc::PresentOp,
+            mlir::acc::NoCreateOp, mlir::acc::AttachOp, mlir::acc::DevicePtrOp,
+            mlir::acc::GetDevicePtrOp, mlir::acc::PrivateOp,
+            mlir::acc::FirstprivateOp, mlir::acc::FirstprivateMapInitialOp,
+            mlir::acc::UpdateDeviceOp, mlir::acc::UseDeviceOp,
+            mlir::acc::ReductionOp, mlir::acc::DeclareDeviceResidentOp,
+            mlir::acc::DeclareLinkOp>(
+          [&](auto op) { return isSimplyContiguous(op.getVar(), checkWhole); })
       .Default([](auto &&) { return false; });
 }
 
