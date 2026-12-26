@@ -17,10 +17,13 @@
 
 #include "llvm/CodeGen/EarlyIfConversion.h"
 #include "CodeGenOptions.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/PostOrderIterator.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/SparseSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
@@ -58,6 +61,9 @@ STATISTIC(NumDataDependant,
 STATISTIC(NumLikelyBiased, "Number of branches with a hot path encountered");
 STATISTIC(NumStronglyBiased,
           "Number of branches with reduced critical-path budget");
+STATISTIC(NumCascadesSeen, "Number of cascade patterns detected");
+STATISTIC(NumCascadesConv, "Number of cascade patterns converted");
+STATISTIC(NumCascadesRejected, "Number of cascade patterns rejected");
 
 //===----------------------------------------------------------------------===//
 //                                 SSAIfConv
@@ -81,6 +87,10 @@ STATISTIC(NumStronglyBiased,
 // Head block, and phis in the Tail block are converted to select instructions.
 //
 namespace {
+
+struct CascadeResult;
+struct CascadeStep;
+
 class SSAIfConv {
   const CodeGenOptions *Opts;
   const TargetInstrInfo *TII;
@@ -152,7 +162,7 @@ private:
   /// Return false if any dependency is incompatible with if conversion.
   bool InstrDependenciesAllowIfConv(MachineInstr *I);
 
-  /// If Reg is defined in Head, add its defining instruction to InsertAfter.
+  /// Add Reg's defining instruction to InsertAfter.
   /// Returns false if the definition is a terminator, which cannot be
   /// speculated below.
   bool regDependencyAllowsIfConv(Register Reg, const MachineBasicBlock *User);
@@ -193,6 +203,45 @@ public:
   /// it is possible. Add any blocks that are to be erased to RemoveBlocks.
   void convertIf(SmallVectorImpl<MachineBasicBlock *> &RemoveBlocks,
                  bool Predicate = false);
+
+  /// Find a cascade of conditional branches ending at MBB: a chain of
+  /// triangles Head, BB1, ..., BBn with a common Tail. MBB is BBn below, the
+  /// only block with a single successor. Returns an empty result if there is no
+  /// cascade, or it cannot be converted.
+  ///
+  ///   Head ----+
+  ///    |       |
+  ///   BB1 -----+
+  ///    |       |
+  ///   ...      |
+  ///    |       v
+  ///   BBn ---> Tail
+  ///
+  CascadeResult findConvertibleCascade(MachineBasicBlock *MBB);
+
+  /// Return true if every level of the cascade will still be convertible once
+  /// the levels below it have been folded into it.
+  bool canConvertCascade(CascadeResult &Cascade);
+};
+
+/// What one cascade collapse step would do to one Tail phi.
+struct CascadeSelectInfo {
+  TargetInstrInfo::SelectExpansion Exp;
+  bool NeedsSelect = false;
+};
+
+struct CascadeStep {
+  SmallVector<CascadeSelectInfo, 4> Selects;
+  /// True when TBB is Tail, putting Head's incoming value on the true side.
+  bool TBBIsTail = false;
+};
+
+struct CascadeResult {
+  MachineBasicBlock *Head = nullptr;
+  MachineBasicBlock *Tail = nullptr;
+  SmallVector<MachineBasicBlock *> Blocks;
+  SmallVector<CascadeStep> Steps;
+  explicit operator bool() const { return Head != nullptr; }
 };
 } // end anonymous namespace
 
@@ -260,11 +309,16 @@ bool SSAIfConv::regDependencyAllowsIfConv(Register Reg,
   if (!Reg.isVirtual())
     return true;
   MachineInstr *DefMI = MRI->getVRegDef(Reg);
-  if (!DefMI || DefMI->getParent() != Head)
+  if (!DefMI)
     return true;
+
+  // Record the def even if it is outside Head. This is needed for converting
+  // cascades. Head moves up as we examine each triangle, so the def
+  // may be in a later Head, where code must be inserted after it.
   if (InsertAfter.insert(DefMI).second)
     LLVM_DEBUG(dbgs() << printMBBReference(*User) << " depends on " << *DefMI);
-  if (DefMI->isTerminator()) {
+
+  if (DefMI->getParent() == Head && DefMI->isTerminator()) {
     LLVM_DEBUG(dbgs() << "Can't insert instructions below terminator.\n");
     return false;
   }
@@ -622,6 +676,232 @@ static bool hasSameValue(const MachineRegisterInfo &MRI,
   return TIdx == FIdx;
 }
 
+/// Count the instructions a predecessor would speculate to absorb MBB, the way
+/// canSpeculateInstrs() counts them against BlockInstrLimit.
+static unsigned countSpeculatedInstrs(const MachineBasicBlock &MBB) {
+  return count_if(make_range(MBB.begin(), MBB.getFirstTerminator()),
+                  [](const MachineInstr &MI) { return !MI.isDebugInstr(); });
+}
+
+/// Find a convertible cascade ending at MBB, walking up from it.
+CascadeResult SSAIfConv::findConvertibleCascade(MachineBasicBlock *MBB) {
+  // Cascade end must have exactly 1 successor (to Tail) and 1 predecessor
+  if (MBB->succ_size() != 1 || MBB->pred_size() != 1)
+    return {};
+
+  MachineBasicBlock *Tail = MBB->succ_begin()[0];
+  if (MBB == Tail)
+    return {};
+
+  // Collect cascade blocks from bottom to top: [BBn, BB(n-1), ..., BB1, Head]
+  SmallVector<MachineBasicBlock *> Blocks;
+  Blocks.push_back(MBB);
+  MachineBasicBlock *Current = MBB;
+
+  // Walk up while the sole predecessor branches to both the
+  // current block and Tail.
+  while (Current->pred_size() == 1) {
+    MachineBasicBlock *Pred = Current->pred_begin()[0];
+
+    if (Pred == Tail || Pred->succ_size() != 2)
+      break;
+
+    MachineBasicBlock *S0 = Pred->succ_begin()[0];
+    MachineBasicBlock *S1 = Pred->succ_begin()[1];
+
+    if (!((S0 == Current && S1 == Tail) || (S1 == Current && S0 == Tail)))
+      break;
+
+    Blocks.push_back(Pred);
+    Current = Pred;
+  }
+
+  // Need at least 3 blocks: [BBn, BB1, Head] for a minimal 2-block cascade
+  if (Blocks.size() < 3)
+    return {};
+
+  // Reverse to get [HEAD, BB1, BB2, ..., BBn] order
+  std::reverse(Blocks.begin(), Blocks.end());
+
+  CascadeResult Cascade;
+  Cascade.Head = Blocks.front();
+  Cascade.Tail = Tail;
+  Cascade.Blocks.assign(Blocks.begin() + 1, Blocks.end());
+
+  if (!canConvertCascade(Cascade)) {
+    LLVM_DEBUG(dbgs() << "Cannot convert cascade ending at "
+                      << printMBBReference(*MBB) << ".\n");
+    return {};
+  }
+
+  LLVM_DEBUG({
+    dbgs() << "\nCascade found: " << printMBBReference(*Cascade.Head)
+           << " -> [";
+    for (auto *BB : Cascade.Blocks)
+      dbgs() << printMBBReference(*BB) << ", ";
+    dbgs() << "] -> " << printMBBReference(*Tail) << "\n";
+  });
+
+  return Cascade;
+}
+
+/// The cascade conversion folds the cascade bottom-up, one triangle at a time.
+/// To avoid a partial conversion, where a triangle midway through fails to
+/// convert, we check every triangle up front. The following conditions must be
+/// satisfied:
+///   1. Every branch is analyzable.
+///   2. The code is speculatable.
+///   3. Each level has a valid insertion point in its head block.
+///   4. The target can emit a select for every Tail PHI at every level, given
+///      the register classes of its operands and result.
+///   5. No select clobbers a physical register.
+///   6. Cascade does not exceed maximum depth limit.
+///   7. Instruction count limits are not exceeded.
+bool SSAIfConv::canConvertCascade(CascadeResult &Cascade) {
+  MachineBasicBlock *Tail = Cascade.Tail;
+  if (Tail->empty() || !Tail->front().isPHI()) {
+    LLVM_DEBUG(dbgs() << "No phis in tail.\n");
+    return false;
+  }
+
+  InsertAfter.clear();
+  ClobberedRegUnits.reset();
+  unsigned NumSelectInstrs = 0;
+
+  // There is one step per branch: Head's and those of BB1, ..., BB(n-1). BBn
+  // only branches unconditionally to Tail.
+  SmallVectorImpl<CascadeStep> &Steps = Cascade.Steps;
+  Steps.resize(Cascade.Blocks.size());
+  MachineBasicBlock *Last = Cascade.Blocks.back();
+
+  // Return PHI's incoming register for the predecessor Pred.
+  auto IncomingReg = [](const MachineInstr &PHI,
+                        const MachineBasicBlock *Pred) -> Register {
+    for (unsigned I = 1, E = PHI.getNumOperands(); I != E; I += 2)
+      if (PHI.getOperand(I + 1).getMBB() == Pred)
+        return PHI.getOperand(I).getReg();
+    llvm_unreachable("Not a predecessor of the PHI's block");
+  };
+
+  for (size_t I = Steps.size(); I-- > 0;) {
+    Head = I == 0 ? Cascade.Head : Cascade.Blocks[I - 1];
+    MachineBasicBlock *Next = Cascade.Blocks[I];
+    bool IsDeepest = Next == Last;
+    MachineBasicBlock *TrueDest = nullptr, *FalseDest = nullptr;
+    Cond.clear();
+
+    // Condition 1: the branch is analyzable and conditional.
+    if (TII->analyzeBranch(*Head, TrueDest, FalseDest, Cond) || !TrueDest ||
+        Cond.empty()) {
+      LLVM_DEBUG(dbgs() << "Branch not analyzable.\n");
+      return false;
+    }
+    bool TBBIsTail = TrueDest == Tail;
+
+    // Condition 2 - Check that each block is speculatable.
+    if (!canSpeculateInstrs(Next))
+      return false;
+
+    for (MachineInstr &PHI : Tail->phis()) {
+      Register DstReg = PHI.getOperand(0).getReg();
+      Register HeadReg = IncomingReg(PHI, Head);
+      Register NextReg = IncomingReg(PHI, Next);
+      Register BelowReg = IsDeepest ? NextReg : DstReg;
+      Register TReg = TBBIsTail ? HeadReg : BelowReg;
+      Register FReg = TBBIsTail ? BelowReg : HeadReg;
+
+      // Condition 4: the target can emit this level's select. Note that we do
+      // not have the real registers for the intermediate selects, so DstReg
+      // stands in for them. If during the conversion we emit register classes
+      // that cannot be absorbed by selects we will end up with a partial
+      // conversion.
+      TargetInstrInfo::SelectExpansion Exp;
+      if (!TII->canInsertSelect(*Head, Cond, DstReg, TReg, FReg, Exp)) {
+        LLVM_DEBUG(dbgs() << "Can't convert: " << PHI);
+        return false;
+      }
+
+      // Condition 5: the selects of deeper steps are hoisted, and nothing
+      // checks that what they clobber is dead at the insertion point. Finding
+      // proper insertion points both for the folded cascade and for every
+      // intermediate step is not supported at the moment.
+      if (!Exp.ClobberedPhysRegs.empty()) {
+        LLVM_DEBUG(dbgs() << "Cascade: selects clobber physregs, skipping\n");
+        return false;
+      }
+
+      // Condition 7: the size estimate below needs to know how big each select
+      // is.
+      if (Exp.NumInsts == 0) {
+        LLVM_DEBUG(dbgs() << "Cascade: target does not report select expansion "
+                             "sizes, skipping\n");
+        return false;
+      }
+      NumSelectInstrs += Exp.NumInsts;
+
+      // Condition 3: the selects from the steps below move up into Head, so the
+      // values they read must be defined above the insertion point.
+      if (!IsDeepest) {
+        if (!regDependencyAllowsIfConv(NextReg, Next) ||
+            !regDependencyAllowsIfConv(IncomingReg(PHI, Last), Last))
+          return false;
+      }
+
+      Steps[I].Selects.push_back(
+          {Exp, !hasSameValue(*MRI, TII, HeadReg, NextReg)});
+    }
+
+    // Condition 3: Head has a valid insertion point.
+    if (!findInsertionPoint())
+      return false;
+
+    Steps[I].TBBIsTail = TBBIsTail;
+  }
+
+  // Condition 7, for the collapsed block as a whole.
+  // Here we over-charge the number of selects in the final collapsed block,
+  // because we count the number of instructions inserted per select for
+  // every block and every PHI. This gives us a worst case estimate which
+  // will prevent the per-block instruction limits from firing during the
+  // intermediate triangle conversions.
+  unsigned TotalInstrs = NumSelectInstrs;
+  for (MachineBasicBlock *BB : Cascade.Blocks)
+    TotalInstrs += countSpeculatedInstrs(*BB);
+
+  LLVM_DEBUG(dbgs() << "Cascade: collapsed cascade holds at most "
+                    << TotalInstrs << " instructions (" << NumSelectInstrs
+                    << " of them from selects), limit is "
+                    << Opts->early_ifcvt_limit << '\n');
+
+  if (TotalInstrs > Opts->early_ifcvt_limit && !Opts->stress_early_ifcvt) {
+    LLVM_DEBUG(dbgs() << "Cascade: collapsed cascade exceeds instruction "
+                         "limit, skipping\n");
+    return false;
+  }
+
+  // Condition 6: reject a cascade beyond max depth outright rather than convert
+  // part of it. This is checked last, so the remark is only emitted for
+  // cascades that could otherwise have been converted.
+  if (Steps.size() > Opts->early_ifcvt_max_cascade_depth) {
+    LLVM_DEBUG(dbgs() << "Cascade extends beyond max depth "
+                      << Opts->early_ifcvt_max_cascade_depth
+                      << ", not converting.\n");
+    MachineBasicBlock *CascadeHead = Cascade.Head;
+    MachineOptimizationRemarkEmitter MORE(*CascadeHead->getParent(), nullptr);
+    MORE.emit([&]() {
+      return MachineOptimizationRemarkMissed(DEBUG_TYPE, "CascadeIfConversion",
+                                             CascadeHead->back().getDebugLoc(),
+                                             CascadeHead)
+             << "did not if-convert cascade with "
+             << ore::NV("CascadeSize", static_cast<unsigned>(Steps.size()))
+             << " blocks: it exceeds the maximum depth of "
+             << ore::NV("MaxDepth", Opts->early_ifcvt_max_cascade_depth) << ".";
+    });
+    return false;
+  }
+  return true;
+}
+
 /// replacePHIInstrs - Completely replace PHI instructions with selects.
 /// This is possible when the only Tail predecessors are the if-converted
 /// blocks.
@@ -792,6 +1072,9 @@ class EarlyIfConverter {
   /// each block to the number of instructions scanned in it.
   DenseMap<const MachineBasicBlock *, unsigned> NoCallBlocksCache;
 
+  /// Cascade blocks still to convert. These bypass the profitability checks.
+  SmallPtrSet<MachineBasicBlock *, 16> MustConvertBlocks;
+
 public:
   EarlyIfConverter(const CodeGenOptions &Opts, MachineDominatorTree &DT,
                    MachineLoopInfo &LI, MachineTraceMetrics &MTM,
@@ -803,12 +1086,16 @@ public:
 
 private:
   bool tryConvertIf(MachineBasicBlock *);
+  void tryMarkCascade(MachineBasicBlock *);
   void invalidateTraces();
   bool shouldConvertIf();
-  bool isConditionDataDependent(MachineBasicBlock *BB);
+  bool isConditionDataDependent(MachineBasicBlock *BB, bool RecordStats = true);
+  bool isCascadeDataDependent(MachineBasicBlock *Head,
+                              ArrayRef<MachineBasicBlock *> CascadeBlocks);
   bool doOperandsComeFromMemory(const MachineInstr *ConditionDef,
                                 MachineBasicBlock *BB);
   bool hasCallOrLoopInRange(const MachineInstr *From, const MachineInstr *To);
+  bool shouldConvertCascade(CascadeResult &Cascade);
 };
 
 class EarlyIfConverterLegacy : public MachineFunctionPass {
@@ -1089,7 +1376,9 @@ bool EarlyIfConverter::doOperandsComeFromMemory(
 }
 
 /// Check if the branch condition is data-dependent (comes from memory loads).
-bool EarlyIfConverter::isConditionDataDependent(MachineBasicBlock *BB) {
+/// Pass RecordStats=false if the branch may be examined again.
+bool EarlyIfConverter::isConditionDataDependent(MachineBasicBlock *BB,
+                                                bool RecordStats) {
   TargetInstrInfo::MachineBranchPredicate MBP;
   if (TII->analyzeBranchPredicate(*BB, MBP, /*AllowModify=*/false))
     return false;
@@ -1104,7 +1393,8 @@ bool EarlyIfConverter::isConditionDataDependent(MachineBasicBlock *BB) {
   auto TBBProb = MBPI.getEdgeProbability(BB, MBP.TrueDest);
   auto FBBProb = MBPI.getEdgeProbability(BB, MBP.FalseDest);
   if (TBBProb != FBBProb) {
-    ++NumLikelyBiased;
+    if (RecordStats)
+      ++NumLikelyBiased;
     return false;
   }
 
@@ -1112,18 +1402,34 @@ bool EarlyIfConverter::isConditionDataDependent(MachineBasicBlock *BB) {
   // from memory, starting by the ConditionDef itself and walking up the use-def
   // chain.
   if (doOperandsComeFromMemory(MBP.ConditionDef, BB)) {
-    ++NumDataDependant;
+    if (RecordStats)
+      ++NumDataDependant;
     return true;
   }
 
   return false;
 }
 
-// Adjust cycles with downward saturation.
-static unsigned adjCycles(unsigned Cyc, int Delta) {
-  if (Delta < 0 && Cyc + Delta > Cyc)
-    return 0;
-  return Cyc + Delta;
+/// Check that every branch of a cascade is data-dependent.
+bool EarlyIfConverter::isCascadeDataDependent(
+    MachineBasicBlock *Head, ArrayRef<MachineBasicBlock *> CascadeBlocks) {
+
+  if (!isConditionDataDependent(Head, /*RecordStats=*/false)) {
+    LLVM_DEBUG(dbgs() << "Cascade: Head not data-dependent\n");
+    return false;
+  }
+
+  // The last block has no branch. Stats are recorded only on conversion.
+  for (auto *CascadeBlock : CascadeBlocks.drop_back()) {
+    if (!isConditionDataDependent(CascadeBlock, /*RecordStats=*/false)) {
+      LLVM_DEBUG(dbgs() << "Cascade: " << printMBBReference(*CascadeBlock)
+                        << " not data-dependent\n");
+      return false;
+    }
+  }
+
+  LLVM_DEBUG(dbgs() << "Cascade: all branches are data-dependent\n");
+  return true;
 }
 
 namespace {
@@ -1137,13 +1443,231 @@ template <typename Remark> Remark &operator<<(Remark &R, Cycles C) {
 }
 } // anonymous namespace
 
+// Adjust cycles with downward saturation.
+static unsigned adjCycles(unsigned Cyc, int Delta) {
+  if (Delta < 0 && Cyc + Delta > Cyc)
+    return 0;
+  return Cyc + Delta;
+}
+
+/// Apply the profitability check for cascade conversion.
+///
+/// A traversal of N hard-to-predict branches likely mispredicts, but only about
+/// once, at the exiting branch. The cost of conversion is held to a budget,
+/// CritLimit, which rises as 1 - 2^-N towards a maximum, experimentally set to
+/// 2 * MispredictPenalty.
+///
+/// The cascade is converted iff:
+///  1. Every branch is data-dependent: its two successors are equally likely,
+///     and its condition is computed from a recently loaded value.
+///  2. CritLimit is not zero.
+///  3. There is enough ILP: the resource length of Tail's trace, including the
+///     speculated blocks, exceeds its critical path by no more than CritLimit.
+///  4. For every Tail PHI, the CSEL chain replacing it extends the critical
+///     path by no more than CritLimit.
+///
+/// For example, take a depth 3 cascade, with Head -> BB1 -> BB2 -> BB3, and
+/// this Tail PHI:
+///
+///   %r = PHI %a (Head), %b (BB1), %c (BB2), %c (BB3)
+///
+/// The select chain is built bottom-up:
+///
+///   BB2:  no select, both paths give %c
+///   BB1:  %s1 = select %b, %c     <- the chain starts here
+///   Head: %r  = select %a, %s1
+///
+/// Every step above the chain's start needs a select, even if its two incoming
+/// values match, since one input is now the result of the select below. %s1 is
+/// ready once BB1's condition, %b and %c are, each delayed by the latency the
+/// target reports for it, and likewise for %r. The extension is how much later
+/// %r is ready than the PHI was, beyond the PHI's slack.
+///
+/// A cascade is accepted or rejected as a whole: once accepted, its blocks skip
+/// the per-triangle cost model in shouldConvertIf().
+bool EarlyIfConverter::shouldConvertCascade(CascadeResult &Cascade) {
+  MachineBasicBlock *Head = Cascade.Head;
+  MachineBasicBlock *Tail = Cascade.Tail;
+  auto &CascadeBlocks = Cascade.Blocks;
+
+  if (!isCascadeDataDependent(Head, CascadeBlocks)) {
+    LLVM_DEBUG(dbgs() << "Cascade: not all branches are data-dependent\n");
+    ++NumCascadesRejected;
+    return false;
+  }
+
+  unsigned CascadeSize = CascadeBlocks.size();
+  unsigned MispredictPenalty = STI->getMispredictionPenalty();
+  unsigned MaxCritLimit =
+      MispredictPenalty * Opts.early_ifcvt_cascade_penalty_percent / 100;
+  unsigned CritLimit =
+      MaxCritLimit - (MaxCritLimit >> std::min(CascadeSize, 31u));
+
+  LLVM_DEBUG(dbgs() << "Cascade: size=" << CascadeSize
+                    << ", CritLimit=" << CritLimit
+                    << " (MispredictPenalty=" << MispredictPenalty << ")\n");
+
+  if (CritLimit == 0) {
+    LLVM_DEBUG(dbgs() << "Cascade: CritLimit is 0, skipping\n");
+    ++NumCascadesRejected;
+    return false;
+  }
+
+  MachineOptimizationRemarkEmitter MORE(*Head->getParent(), nullptr);
+
+  SmallVector<MachineBasicBlock *, 8> AllBlocks;
+  AllBlocks.push_back(Head);
+  append_range(AllBlocks, CascadeBlocks);
+
+  unsigned NumPHIs = Cascade.Steps.front().Selects.size();
+  assert(NumPHIs == range_size(Tail->phis()) &&
+         "Tail phi list changed since findConvertibleCascade()");
+
+  // For each PHI, the step its CSEL chain starts at: the one farthest from Head
+  // whose two incoming values differ, or -1 if there is none.
+  SmallVector<int, 8> ChainStartStep(NumPHIs, -1);
+  for (auto [I, Step] : enumerate(Cascade.Steps))
+    for (auto [J, Sel] : enumerate(Step.Selects))
+      if (Sel.NeedsSelect)
+        ChainStartStep[J] = I;
+
+  if (!MinInstr)
+    MinInstr = Traces->getEnsemble(MachineTraceStrategy::TS_MinInstrCount);
+
+  MachineTraceMetrics::Trace TailTrace = MinInstr->getTrace(Tail);
+
+  // Check that there is enough ILP to hide the speculated blocks.
+  unsigned CritPath = TailTrace.getCriticalPath();
+  unsigned ResLength = TailTrace.getResourceLength(CascadeBlocks);
+  LLVM_DEBUG(dbgs() << "ILP check: CriticalPath=" << CritPath
+                    << ", ResourceLength=" << ResLength
+                    << ", CritLimit=" << CritLimit << "\n");
+  if (ResLength > CritPath + CritLimit) {
+    LLVM_DEBUG(dbgs() << "Cascade: not enough ILP, skipping\n");
+    MORE.emit([&]() {
+      return MachineOptimizationRemarkMissed(DEBUG_TYPE, "CascadeIfConversion",
+                                             Head->back().getDebugLoc(), Head)
+             << "did not if-convert cascade with "
+             << ore::NV("CascadeSize", CascadeSize)
+             << " blocks: not enough ILP to hide speculated instructions.";
+    });
+    ++NumCascadesRejected;
+    return false;
+  }
+
+  // Compute the depth of the CSEL chain. Each CSEL depends on its block's
+  // branch condition (BranchDepths), that block's incoming value (HeadDepth)
+  // and the previous CSEL (SpecDepth). The first CSEL has none before it, so
+  // there SpecDepth is the incoming value of the block below.
+  SmallVector<MachineTraceMetrics::Trace, 8> BlockTraces;
+  BlockTraces.reserve(AllBlocks.size());
+  for (MachineBasicBlock *BB : AllBlocks)
+    BlockTraces.push_back(MinInstr->getTrace(BB));
+
+  SmallVector<unsigned, 8> BranchDepths;
+  BranchDepths.reserve(Cascade.Steps.size());
+  for (size_t I = 0; I < Cascade.Steps.size(); ++I)
+    BranchDepths.push_back(
+        BlockTraces[I]
+            .getInstrCycles(*AllBlocks[I]->getFirstTerminator())
+            .Depth);
+
+  // Select latency and slack vary per phi, so each gets its own chain, and all
+  // of them have to be profitable.
+  unsigned MaxExtension = 0;
+  bool ExceedsLimit = false;
+  for (auto [J, PHI] : enumerate(Tail->phis())) {
+    unsigned Slack = TailTrace.getInstrSlack(PHI);
+    unsigned MaxDepth = Slack + TailTrace.getInstrCycles(PHI).Depth;
+
+    // Walk bottom-up, in the order convertIf() creates the selects.
+    LLVM_DEBUG(dbgs() << "CSEL chain depth computation for " << PHI);
+    unsigned CSELChainDepth = 0;
+    for (int I = ChainStartStep[J]; I >= 0; --I) {
+      const CascadeStep &Step = Cascade.Steps[I];
+      const TargetInstrInfo::SelectExpansion &Exp = Step.Selects[J].Exp;
+      unsigned HeadDepth = BlockTraces[I].getPHIDepth(PHI);
+      unsigned SpecDepth = (I == ChainStartStep[J])
+                               ? BlockTraces[I + 1].getPHIDepth(PHI)
+                               : CSELChainDepth;
+      unsigned TDepth = Step.TBBIsTail ? HeadDepth : SpecDepth;
+      unsigned FDepth = Step.TBBIsTail ? SpecDepth : HeadDepth;
+      CSELChainDepth = std::max({
+          adjCycles(BranchDepths[I], Exp.CondCycles),
+          adjCycles(TDepth, Exp.TrueCycles),
+          adjCycles(FDepth, Exp.FalseCycles),
+      });
+
+      LLVM_DEBUG(dbgs() << "  " << printMBBReference(*AllBlocks[I])
+                        << ": branch depth=" << BranchDepths[I]
+                        << " (+CondCycles=" << Exp.CondCycles << ")"
+                        << ", TBB depth=" << TDepth
+                        << " (+TrueCycles=" << Exp.TrueCycles << ")"
+                        << ", FBB depth=" << FDepth
+                        << " (+FalseCycles=" << Exp.FalseCycles << ")"
+                        << ", new CSEL depth=" << CSELChainDepth << "\n");
+    }
+
+    unsigned Extension =
+        CSELChainDepth > MaxDepth ? CSELChainDepth - MaxDepth : 0;
+    MaxExtension = std::max(MaxExtension, Extension);
+
+    LLVM_DEBUG(dbgs() << "Final CSEL chain depth: " << CSELChainDepth
+                      << ", MaxDepth: " << MaxDepth << ", Extension: "
+                      << Extension << ", CritLimit: " << CritLimit << '\n');
+
+    if (Extension > CritLimit) {
+      LLVM_DEBUG(dbgs() << "Cascade: critical path extension exceeds "
+                           "limit, skipping\n");
+      ExceedsLimit = true;
+    }
+  }
+
+  if (ExceedsLimit) {
+    MORE.emit([&]() {
+      MachineOptimizationRemarkMissed R(DEBUG_TYPE, "CascadeIfConversion",
+                                        Head->back().getDebugLoc(), Head);
+      R << "did not if-convert cascade with "
+        << ore::NV("CascadeSize", CascadeSize)
+        << " blocks: critical path extension of "
+        << Cycles{"CritPathExtension", MaxExtension}
+        << " exceeds the threshold of " << Cycles{"CritLimit", CritLimit}
+        << ".";
+      return R;
+    });
+    ++NumCascadesRejected;
+    return false;
+  }
+
+  MORE.emit([&]() {
+    MachineOptimizationRemark R(DEBUG_TYPE, "CascadeIfConversion",
+                                Head->back().getDebugLoc(), Head);
+    R << "performing cascade if-conversion on "
+      << ore::NV("CascadeSize", CascadeSize)
+      << " blocks: critical path extension is "
+      << Cycles{"CritPathExtension", MaxExtension}
+      << ", staying under the threshold of " << Cycles{"CritLimit", CritLimit}
+      << ".";
+    return R;
+  });
+
+  return true;
+}
+
 /// Apply cost model and heuristics to the if-conversion in IfConv.
 /// Return true if the conversion is a good idea.
 ///
 bool EarlyIfConverter::shouldConvertIf() {
+  bool InCascade = MustConvertBlocks.erase(IfConv.Head);
+
   // Stress testing mode disables all cost considerations.
   if (Opts.stress_early_ifcvt)
     return true;
+
+  if (InCascade) {
+    LLVM_DEBUG(dbgs() << "Block is part of cascade, skipping profitability\n");
+    return true;
+  }
 
   // Do not try to if-convert if the condition has a high chance of being
   // predictable.
@@ -1381,9 +1905,40 @@ bool EarlyIfConverter::shouldConvertIf() {
   return ShouldConvert;
 }
 
+/// Mark the blocks of a cascade ending at MBB for conversion. The postorder
+/// walk visits MBB before the cascade's head.
+void EarlyIfConverter::tryMarkCascade(MachineBasicBlock *MBB) {
+  if (!STI->enableEarlyIfConversionCascades() || MustConvertBlocks.count(MBB))
+    return;
+
+  auto Cascade = IfConv.findConvertibleCascade(MBB);
+  if (!Cascade)
+    return;
+
+  ++NumCascadesSeen;
+  LLVM_DEBUG(dbgs() << "Found cascade with " << Cascade.Blocks.size()
+                    << " blocks, Head=" << printMBBReference(*Cascade.Head)
+                    << ", Tail=" << printMBBReference(*Cascade.Tail) << "\n");
+
+  if (!shouldConvertCascade(Cascade))
+    return;
+
+  ++NumCascadesConv;
+  NumDataDependant += Cascade.Blocks.size();
+
+  // The last cascade block is never a head, so it isn't marked.
+  MustConvertBlocks.insert(Cascade.Head);
+  for (size_t I = 0; I + 1 < Cascade.Blocks.size(); ++I)
+    MustConvertBlocks.insert(Cascade.Blocks[I]);
+  LLVM_DEBUG(dbgs() << "Marked " << (1 + Cascade.Blocks.size() - 1)
+                    << " blocks for cascade conversion\n");
+}
+
 /// Attempt repeated if-conversion on MBB, return true if successful.
 ///
 bool EarlyIfConverter::tryConvertIf(MachineBasicBlock *MBB) {
+  tryMarkCascade(MBB);
+
   bool Changed = false;
   while (IfConv.canConvertIf(MBB) && shouldConvertIf()) {
     // If-convert MBB and update analyses.
@@ -1398,9 +1953,22 @@ bool EarlyIfConverter::tryConvertIf(MachineBasicBlock *MBB) {
     NoCallBlocksCache.erase(IfConv.Head);
     for (MachineBasicBlock *MBB : RemoveBlocks) {
       NoCallBlocksCache.erase(MBB);
+      MustConvertBlocks.erase(MBB);
       MBB->eraseFromParent();
     }
   }
+
+  // A surviving mark means canConvertCascade() accepted a cascade that
+  // canConvertIf() then rejected, leaving it partially converted. The code is
+  // still correct, as each level is checked again before it is converted, but
+  // it may be slower.
+  if (MustConvertBlocks.erase(MBB)) {
+    LLVM_DEBUG(dbgs() << "Cascade block " << printMBBReference(*MBB) << " with "
+                      << countSpeculatedInstrs(*MBB)
+                      << " speculated instructions failed to if-convert:\n"
+                      << *MBB);
+  }
+
   return Changed;
 }
 
@@ -1419,6 +1987,8 @@ bool EarlyIfConverter::run(MachineFunction &MF) {
 
   bool Changed = false;
   IfConv.init(MF);
+
+  MustConvertBlocks.clear();
 
   // Visit blocks in dominator tree post-order. The post-order enables nested
   // if-conversion in a single pass. The tryConvertIf() function may erase

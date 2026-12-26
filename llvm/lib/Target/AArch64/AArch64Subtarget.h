@@ -421,6 +421,9 @@ public:
                              const TargetSchedModel *SchedModel) const override;
 
   bool enableEarlyIfConversion() const override;
+  bool enableEarlyIfConversionCascades() const override {
+    return enableConditionalCascadeConversion();
+  }
 
   std::unique_ptr<PBQPRAConstraint> getCustomPBQPConstraints() const override;
 
