@@ -443,6 +443,11 @@ between "core" operations and "intrinsics". General LLVM IR intrinsics are
 modeled as first-class operations in the LLVM dialect. Target-specific LLVM IR
 intrinsics, e.g., NVVM or ROCDL, are modeled as separate dialects.
 
+LLVM requires every call in a function with the `strictfp` attribute to be
+marked `strictfp` as well. The intrinsic operations do not carry the mark.
+Instead, the translation to LLVM IR marks every intrinsic call in such a
+function.
+
 [include "Dialects/LLVMIntrinsicOps.md"]
 
 ### Debug Info
