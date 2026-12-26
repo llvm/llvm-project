@@ -586,47 +586,24 @@ body:            |
     INLINEASM &"s_nop 0", sideeffect attdialect
 ...
 
-# The consumer is the first instruction of a hard clause. LDS DMA counts as a
-# VALU for this hazard, and the cover must not go inside the clause.
+# LDS DMA is not a consumer of this hazard. Its VGPR address operands use
+# memory ordering, so no cover goes inside the hard clause.
 ---
-name:            trans_writes_clause_reads_hazard
+name:            trans_writes_clause_reads_no_hazard
 tracksRegLiveness: true
 body:            |
   bb.0:
     liveins: $sgpr8_sgpr9, $vgpr1, $vgpr2
-    ; GFX125X-LABEL: name: trans_writes_clause_reads_hazard
-    ; GFX125X: liveins: $sgpr8_sgpr9, $vgpr1, $vgpr2
-    ; GFX125X-NEXT: {{  $}}
-    ; GFX125X-NEXT: $vgpr0 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
-    ; GFX125X-NEXT: BUNDLE implicit-def dead $asynccnt, implicit killed $vgpr0, implicit killed $sgpr8_sgpr9, implicit killed $vgpr1, implicit $exec, implicit $asynccnt {
-    ; GFX125X-NEXT:   S_CLAUSE 1
-    ; GFX125X-NEXT:   V_NOP_e32 implicit $exec
-    ; GFX125X-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
-    ; GFX125X-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR killed $vgpr0, killed $sgpr8_sgpr9, killed $vgpr1, 4, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
-    ; GFX125X-NEXT: }
-    ; GFX125X-NEXT: S_ENDPGM 0
-    ;
-    ; GFX1310-LABEL: name: trans_writes_clause_reads_hazard
-    ; GFX1310: liveins: $sgpr8_sgpr9, $vgpr1, $vgpr2
-    ; GFX1310-NEXT: {{  $}}
-    ; GFX1310-NEXT: $vgpr0 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
-    ; GFX1310-NEXT: BUNDLE implicit-def dead $asynccnt, implicit killed $vgpr0, implicit killed $sgpr8_sgpr9, implicit killed $vgpr1, implicit $exec, implicit $asynccnt {
-    ; GFX1310-NEXT:   S_CLAUSE 1
-    ; GFX1310-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
-    ; GFX1310-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR killed $vgpr0, killed $sgpr8_sgpr9, killed $vgpr1, 4, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
-    ; GFX1310-NEXT: }
-    ; GFX1310-NEXT: S_ENDPGM 0
-    ;
-    ; GFX1200-LABEL: name: trans_writes_clause_reads_hazard
-    ; GFX1200: liveins: $sgpr8_sgpr9, $vgpr1, $vgpr2
-    ; GFX1200-NEXT: {{  $}}
-    ; GFX1200-NEXT: $vgpr0 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
-    ; GFX1200-NEXT: BUNDLE implicit-def dead $asynccnt, implicit killed $vgpr0, implicit killed $sgpr8_sgpr9, implicit killed $vgpr1, implicit $exec, implicit $asynccnt {
-    ; GFX1200-NEXT:   S_CLAUSE 1
-    ; GFX1200-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
-    ; GFX1200-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR killed $vgpr0, killed $sgpr8_sgpr9, killed $vgpr1, 4, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
-    ; GFX1200-NEXT: }
-    ; GFX1200-NEXT: S_ENDPGM 0
+    ; GCN-LABEL: name: trans_writes_clause_reads_no_hazard
+    ; GCN: liveins: $sgpr8_sgpr9, $vgpr1, $vgpr2
+    ; GCN-NEXT: {{  $}}
+    ; GCN-NEXT: $vgpr0 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
+    ; GCN-NEXT: BUNDLE implicit-def dead $asynccnt, implicit killed $vgpr0, implicit killed $sgpr8_sgpr9, implicit killed $vgpr1, implicit $exec, implicit $asynccnt {
+    ; GCN-NEXT:   S_CLAUSE 1
+    ; GCN-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GCN-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR killed $vgpr0, killed $sgpr8_sgpr9, killed $vgpr1, 4, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GCN-NEXT: }
+    ; GCN-NEXT: S_ENDPGM 0
     $vgpr0 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
     BUNDLE implicit-def dead $asynccnt, implicit killed $vgpr0, implicit killed $sgpr8_sgpr9, implicit killed $vgpr1, implicit $exec, implicit $asynccnt {
       S_CLAUSE 1
@@ -776,6 +753,97 @@ body:            |
       INLINEASM &"v_exp_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr0, reguse:VGPR_32, $vgpr4
       $vgpr3 = V_ADD_F32_e32 internal $vgpr0, $vgpr1, implicit $mode, implicit $exec
     }
+    S_ENDPGM 0
+...
+
+# An independent LDS DMA instruction issues on the VALU pipe, so it covers a
+# later VALU consumer even though it isn't a consumer itself.
+---
+name:            trans_dma_covers_valu_reads_hazard
+tracksRegLiveness: true
+body:            |
+  bb.0:
+    liveins: $sgpr8_sgpr9, $vgpr1, $vgpr2, $vgpr10, $vgpr11
+    ; GCN-LABEL: name: trans_dma_covers_valu_reads_hazard
+    ; GCN: liveins: $sgpr8_sgpr9, $vgpr1, $vgpr2, $vgpr10, $vgpr11
+    ; GCN-NEXT: {{  $}}
+    ; GCN-NEXT: $vgpr0 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
+    ; GCN-NEXT: GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr10, $sgpr8_sgpr9, $vgpr11, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GCN-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr0, $vgpr1, implicit $mode, implicit $exec
+    ; GCN-NEXT: S_ENDPGM 0
+    $vgpr0 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
+    GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr10, $sgpr8_sgpr9, $vgpr11, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    $vgpr3 = V_ADD_F32_e32 $vgpr0, $vgpr1, implicit $mode, implicit $exec
+    S_ENDPGM 0
+...
+
+# Tensor DMA descriptors are SGPRs, which no waitcnt tracks, so a
+# pseudo-scalar TRANS result feeding one still needs cover. The second
+# V_NOP is the tensor context-save requirement.
+---
+name:            pseudo_scalar_trans_tensor_reads_hazard
+tracksRegLiveness: true
+body:            |
+  bb.0:
+    liveins: $sgpr4_sgpr5_sgpr6_sgpr7, $sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15, $sgpr20
+    ; GFX125X-LABEL: name: pseudo_scalar_trans_tensor_reads_hazard
+    ; GFX125X: liveins: $sgpr4_sgpr5_sgpr6_sgpr7, $sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15, $sgpr20
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: $sgpr4 = V_S_EXP_F32_e64 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: TENSOR_LOAD_TO_LDS_d2 $sgpr4_sgpr5_sgpr6_sgpr7, $sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15, 0, 0, implicit-def dead $tensorcnt, implicit $exec, implicit $tensorcnt
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1310-LABEL: name: pseudo_scalar_trans_tensor_reads_hazard
+    ; GFX1310: liveins: $sgpr4_sgpr5_sgpr6_sgpr7, $sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15, $sgpr20
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: $sgpr4 = V_S_EXP_F32_e64 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    ; GFX1310-NEXT: TENSOR_LOAD_TO_LDS_d2 $sgpr4_sgpr5_sgpr6_sgpr7, $sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15, 0, 0, implicit-def dead $tensorcnt, implicit $exec, implicit $tensorcnt
+    ; GFX1310-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1200-LABEL: name: pseudo_scalar_trans_tensor_reads_hazard
+    ; GFX1200: liveins: $sgpr4_sgpr5_sgpr6_sgpr7, $sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15, $sgpr20
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: $sgpr4 = V_S_EXP_F32_e64 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    ; GFX1200-NEXT: TENSOR_LOAD_TO_LDS_d2 $sgpr4_sgpr5_sgpr6_sgpr7, $sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15, 0, 0, implicit-def dead $tensorcnt, implicit $exec, implicit $tensorcnt
+    ; GFX1200-NEXT: S_ENDPGM 0
+    $sgpr4 = V_S_EXP_F32_e64 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    TENSOR_LOAD_TO_LDS_d2 $sgpr4_sgpr5_sgpr6_sgpr7, $sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15, 0, 0, implicit-def dead $tensorcnt, implicit $exec, implicit $tensorcnt
+    S_ENDPGM 0
+...
+
+# Scalar DMA operands don't get the VGPR memory ordering, so a
+# pseudo-scalar TRANS result feeding an saddr still needs cover.
+---
+name:            pseudo_scalar_trans_dma_saddr_reads_hazard
+tracksRegLiveness: true
+body:            |
+  bb.0:
+    liveins: $sgpr9, $sgpr20, $vgpr0, $vgpr1
+    ; GFX125X-LABEL: name: pseudo_scalar_trans_dma_saddr_reads_hazard
+    ; GFX125X: liveins: $sgpr9, $sgpr20, $vgpr0, $vgpr1
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: $sgpr8 = V_S_EXP_F32_e64 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX125X-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1310-LABEL: name: pseudo_scalar_trans_dma_saddr_reads_hazard
+    ; GFX1310: liveins: $sgpr9, $sgpr20, $vgpr0, $vgpr1
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: $sgpr8 = V_S_EXP_F32_e64 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    ; GFX1310-NEXT: GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX1310-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1200-LABEL: name: pseudo_scalar_trans_dma_saddr_reads_hazard
+    ; GFX1200: liveins: $sgpr9, $sgpr20, $vgpr0, $vgpr1
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: $sgpr8 = V_S_EXP_F32_e64 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    ; GFX1200-NEXT: GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX1200-NEXT: S_ENDPGM 0
+    $sgpr8 = V_S_EXP_F32_e64 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
     S_ENDPGM 0
 ...
 
