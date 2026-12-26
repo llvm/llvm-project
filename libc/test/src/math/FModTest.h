@@ -16,7 +16,7 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/math_macros.h"
-#include "src/__support/FPUtil/BasicOperations.h"
+#include "src/__support/FPUtil/basic_operations.h"
 #include "src/__support/FPUtil/cast.h"
 #include "src/__support/FPUtil/nearest_integer_operations.h"
 #include "test/UnitTest/FEnvSafeTest.h"

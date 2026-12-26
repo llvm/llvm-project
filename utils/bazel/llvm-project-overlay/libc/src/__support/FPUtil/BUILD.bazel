@@ -18,7 +18,7 @@ licenses(["notice"])
 libc_support_library(
     name = "basic_operations",
     hdrs = [
-        "BasicOperations.h",
+        "basic_operations.h",
         "generic/add_sub.h",
         "generic/div.h",
         "generic/mul.h",
