@@ -57,6 +57,8 @@ private:
   const bool TransformValues;
 
   const std::vector<StringRef> AllowedTypes;
+  static bool isReferencedInDecltype(const VarDecl *Var, const Stmt *Scope,
+                                     ASTContext &Context);
 };
 
 } // namespace clang::tidy::misc

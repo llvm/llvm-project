@@ -250,6 +250,14 @@ namespace {
 enum class VariableCategory { Value, Reference, Pointer };
 
 } // namespace
+bool ConstCorrectnessCheck::isReferencedInDecltype(const VarDecl *Var,
+                                                   const Stmt *Scope,
+                                                   ASTContext &Context) {
+  return !match(findAll(declRefExpr(to(equalsNode(Var)),
+                                    hasAncestor(typeLoc(loc(decltypeType()))))),
+                *Scope, Context)
+              .empty();
+}
 
 void ConstCorrectnessCheck::check(const MatchFinder::MatchResult &Result) {
   const auto *LocalScope = Result.Nodes.getNodeAs<Stmt>("scope");
@@ -293,7 +301,8 @@ void ConstCorrectnessCheck::check(const MatchFinder::MatchResult &Result) {
 
   const auto CheckValue = [&]() {
     // Offload const-analysis to utility function.
-    if (isMutated(Variable, LocalScope, Function, Result.Context))
+    if (isMutated(Variable, LocalScope, Function, Result.Context) ||
+        isReferencedInDecltype(Variable, LocalScope, *Result.Context))
       return;
 
     const auto Diag = diag(Variable->getBeginLoc(),
