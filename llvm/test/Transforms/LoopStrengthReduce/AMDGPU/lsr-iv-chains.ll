@@ -10,6 +10,7 @@ define void @product_chain(ptr addrspace(1) %dst, i32 %width, i64 %start, i64 %e
 ; CHECK-SAME: ptr addrspace(1) [[DST:%.*]], i32 [[WIDTH:%.*]], i64 [[START:%.*]], i64 [[END:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[STRIDE:%.*]] = zext i32 [[WIDTH]] to i64
+; CHECK-NEXT:    [[TMP0:%.*]] = mul nuw nsw i64 [[STRIDE]], 37
 ; CHECK-NEXT:    br label %[[OUTER:.*]]
 ; CHECK:       [[OUTER]]:
 ; CHECK-NEXT:    [[ROT:%.*]] = phi i64 [ [[START]], %[[ENTRY]] ], [ [[ROT_NEXT:%.*]], %[[LATCH:.*]] ]
@@ -22,17 +23,13 @@ define void @product_chain(ptr addrspace(1) %dst, i32 %width, i64 %start, i64 %e
 ; CHECK-NEXT:    [[IDX0:%.*]] = add i64 [[OFFSET]], [[COL]]
 ; CHECK-NEXT:    [[VAL0:%.*]] = mul i64 [[IDX0]], 37
 ; CHECK-NEXT:    store volatile i64 [[VAL0]], ptr addrspace(1) [[DST]], align 8
-; CHECK-NEXT:    [[IDX1:%.*]] = add i64 [[IDX0]], [[STRIDE]]
-; CHECK-NEXT:    [[VAL1:%.*]] = mul i64 [[IDX1]], 37
+; CHECK-NEXT:    [[VAL1:%.*]] = add i64 [[TMP0]], [[VAL0]]
 ; CHECK-NEXT:    store volatile i64 [[VAL1]], ptr addrspace(1) [[DST]], align 8
-; CHECK-NEXT:    [[IDX2:%.*]] = add i64 [[IDX1]], [[STRIDE]]
-; CHECK-NEXT:    [[VAL2:%.*]] = mul i64 [[IDX2]], 37
+; CHECK-NEXT:    [[VAL2:%.*]] = add i64 [[TMP0]], [[VAL1]]
 ; CHECK-NEXT:    store volatile i64 [[VAL2]], ptr addrspace(1) [[DST]], align 8
-; CHECK-NEXT:    [[IDX3:%.*]] = add i64 [[IDX2]], [[STRIDE]]
-; CHECK-NEXT:    [[VAL3:%.*]] = mul i64 [[IDX3]], 37
+; CHECK-NEXT:    [[VAL3:%.*]] = add i64 [[TMP0]], [[VAL2]]
 ; CHECK-NEXT:    store volatile i64 [[VAL3]], ptr addrspace(1) [[DST]], align 8
-; CHECK-NEXT:    [[IDX4:%.*]] = add i64 [[IDX3]], [[STRIDE]]
-; CHECK-NEXT:    [[VAL4:%.*]] = mul i64 [[IDX4]], 37
+; CHECK-NEXT:    [[VAL4:%.*]] = add i64 [[TMP0]], [[VAL3]]
 ; CHECK-NEXT:    store volatile i64 [[VAL4]], ptr addrspace(1) [[DST]], align 8
 ; CHECK-NEXT:    [[ROW_NEXT]] = add nuw i64 [[ROW]], 5
 ; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i64 [[LSR_IV]], -5
@@ -91,12 +88,9 @@ define void @global_address_chain(ptr addrspace(1) %base, i64 %start, i64 %strid
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[STRIDE4:%.*]] = mul i64 [[STRIDE]], 4
 ; CHECK-NEXT:    [[STEP:%.*]] = mul i64 [[STRIDE]], 5
-; CHECK-NEXT:    [[TMP0:%.*]] = shl i64 [[STRIDE]], 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = shl i64 [[START]], 2
 ; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr addrspace(1) [[BASE]], i64 [[TMP1]]
 ; CHECK-NEXT:    [[TMP2:%.*]] = mul i64 [[STRIDE]], 20
-; CHECK-NEXT:    [[TMP3:%.*]] = mul i64 [[STRIDE]], 12
-; CHECK-NEXT:    [[TMP4:%.*]] = shl i64 [[STRIDE]], 3
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[LSR_IV:%.*]] = phi ptr addrspace(1) [ [[SCEVGEP1:%.*]], %[[LOOP]] ], [ [[SCEVGEP]], %[[ENTRY]] ]
@@ -104,11 +98,11 @@ define void @global_address_chain(ptr addrspace(1) %base, i64 %start, i64 %strid
 ; CHECK-NEXT:    [[V0:%.*]] = load volatile i32, ptr addrspace(1) [[LSR_IV]], align 4
 ; CHECK-NEXT:    [[SCEVGEP5:%.*]] = getelementptr i8, ptr addrspace(1) [[LSR_IV]], i64 [[STRIDE4]]
 ; CHECK-NEXT:    [[V1:%.*]] = load volatile i32, ptr addrspace(1) [[SCEVGEP5]], align 4
-; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr addrspace(1) [[LSR_IV]], i64 [[TMP4]]
+; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr addrspace(1) [[SCEVGEP5]], i64 [[STRIDE4]]
 ; CHECK-NEXT:    [[V2:%.*]] = load volatile i32, ptr addrspace(1) [[SCEVGEP4]], align 4
-; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr addrspace(1) [[LSR_IV]], i64 [[TMP3]]
+; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr addrspace(1) [[SCEVGEP4]], i64 [[STRIDE4]]
 ; CHECK-NEXT:    [[V3:%.*]] = load volatile i32, ptr addrspace(1) [[SCEVGEP3]], align 4
-; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr addrspace(1) [[LSR_IV]], i64 [[TMP0]]
+; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr addrspace(1) [[SCEVGEP3]], i64 [[STRIDE4]]
 ; CHECK-NEXT:    [[V4:%.*]] = load volatile i32, ptr addrspace(1) [[SCEVGEP2]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], [[STEP]]
 ; CHECK-NEXT:    [[SCEVGEP1]] = getelementptr i8, ptr addrspace(1) [[LSR_IV]], i64 [[TMP2]]
@@ -149,9 +143,6 @@ define void @local_address_chain(ptr addrspace(3) %base, i32 %stride, i32 %n) {
 ; CHECK-SAME: ptr addrspace(3) [[BASE:%.*]], i32 [[STRIDE:%.*]], i32 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[STRIDE4:%.*]] = mul i32 [[STRIDE]], 4
-; CHECK-NEXT:    [[TMP0:%.*]] = shl i32 [[STRIDE]], 4
-; CHECK-NEXT:    [[TMP1:%.*]] = mul i32 [[STRIDE]], 12
-; CHECK-NEXT:    [[TMP2:%.*]] = shl i32 [[STRIDE]], 3
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi ptr addrspace(3) [ [[SCEVGEP:%.*]], %[[LOOP]] ], [ [[BASE]], %[[ENTRY]] ]
@@ -159,11 +150,11 @@ define void @local_address_chain(ptr addrspace(3) %base, i32 %stride, i32 %n) {
 ; CHECK-NEXT:    [[V0:%.*]] = load volatile <4 x float>, ptr addrspace(3) [[LSR_IV1]], align 4
 ; CHECK-NEXT:    [[SCEVGEP5:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V1:%.*]] = load volatile <4 x float>, ptr addrspace(3) [[SCEVGEP5]], align 4
-; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP2]]
+; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP5]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V2:%.*]] = load volatile <4 x float>, ptr addrspace(3) [[SCEVGEP4]], align 4
-; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP1]]
+; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP4]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V3:%.*]] = load volatile <4 x float>, ptr addrspace(3) [[SCEVGEP3]], align 4
-; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP0]]
+; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP3]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V4:%.*]] = load volatile <4 x float>, ptr addrspace(3) [[SCEVGEP2]], align 4
 ; CHECK-NEXT:    [[LSR_IV_NEXT]] = add i32 [[LSR_IV]], -1
 ; CHECK-NEXT:    [[SCEVGEP]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 16
@@ -204,22 +195,6 @@ define void @long_local_address_chain(ptr addrspace(3) %base, i32 %stride, i32 %
 ; CHECK-SAME: ptr addrspace(3) [[BASE:%.*]], i32 [[STRIDE:%.*]], i32 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[STRIDE4:%.*]] = mul i32 [[STRIDE]], 4
-; CHECK-NEXT:    [[STRIDE8:%.*]] = mul i32 [[STRIDE]], 8
-; CHECK-NEXT:    [[STRIDE12:%.*]] = mul i32 [[STRIDE]], 12
-; CHECK-NEXT:    [[STRIDE16:%.*]] = mul i32 [[STRIDE]], 16
-; CHECK-NEXT:    [[TMP0:%.*]] = mul i32 [[STRIDE]], 68
-; CHECK-NEXT:    [[TMP1:%.*]] = shl i32 [[STRIDE]], 6
-; CHECK-NEXT:    [[TMP2:%.*]] = mul i32 [[STRIDE]], 60
-; CHECK-NEXT:    [[TMP3:%.*]] = mul i32 [[STRIDE]], 56
-; CHECK-NEXT:    [[TMP4:%.*]] = mul i32 [[STRIDE]], 52
-; CHECK-NEXT:    [[TMP5:%.*]] = mul i32 [[STRIDE]], 48
-; CHECK-NEXT:    [[TMP6:%.*]] = mul i32 [[STRIDE]], 44
-; CHECK-NEXT:    [[TMP7:%.*]] = mul i32 [[STRIDE]], 40
-; CHECK-NEXT:    [[TMP8:%.*]] = mul i32 [[STRIDE]], 36
-; CHECK-NEXT:    [[TMP9:%.*]] = shl i32 [[STRIDE]], 5
-; CHECK-NEXT:    [[TMP10:%.*]] = mul i32 [[STRIDE]], 28
-; CHECK-NEXT:    [[TMP11:%.*]] = mul i32 [[STRIDE]], 24
-; CHECK-NEXT:    [[TMP12:%.*]] = mul i32 [[STRIDE]], 20
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi ptr addrspace(3) [ [[SCEVGEP:%.*]], %[[LOOP]] ], [ [[BASE]], %[[ENTRY]] ]
@@ -227,38 +202,38 @@ define void @long_local_address_chain(ptr addrspace(3) %base, i32 %stride, i32 %
 ; CHECK-NEXT:    [[V0:%.*]] = load volatile i32, ptr addrspace(3) [[LSR_IV1]], align 4
 ; CHECK-NEXT:    [[SCEVGEP18:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V1:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP18]], align 4
-; CHECK-NEXT:    [[SCEVGEP17:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[STRIDE8]]
-; CHECK-NEXT:    [[V2:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP17]], align 4
-; CHECK-NEXT:    [[SCEVGEP16:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[STRIDE12]]
-; CHECK-NEXT:    [[V3:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP16]], align 4
-; CHECK-NEXT:    [[SCEVGEP15:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[STRIDE16]]
-; CHECK-NEXT:    [[V4:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP15]], align 4
-; CHECK-NEXT:    [[SCEVGEP14:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP12]]
-; CHECK-NEXT:    [[V5:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP14]], align 4
-; CHECK-NEXT:    [[SCEVGEP13:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP11]]
-; CHECK-NEXT:    [[V6:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP13]], align 4
-; CHECK-NEXT:    [[SCEVGEP12:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP10]]
-; CHECK-NEXT:    [[V7:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP12]], align 4
-; CHECK-NEXT:    [[SCEVGEP11:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP9]]
-; CHECK-NEXT:    [[V8:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP11]], align 4
-; CHECK-NEXT:    [[SCEVGEP10:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP8]]
+; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP18]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V2:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP3]], align 4
+; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP3]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V3:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP4]], align 4
+; CHECK-NEXT:    [[SCEVGEP5:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP4]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V4:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP5]], align 4
+; CHECK-NEXT:    [[SCEVGEP6:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP5]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V5:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP6]], align 4
+; CHECK-NEXT:    [[SCEVGEP7:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP6]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V6:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP7]], align 4
+; CHECK-NEXT:    [[SCEVGEP8:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP7]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V7:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP8]], align 4
+; CHECK-NEXT:    [[SCEVGEP9:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP8]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V8:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP9]], align 4
+; CHECK-NEXT:    [[SCEVGEP10:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP9]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V9:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP10]], align 4
-; CHECK-NEXT:    [[SCEVGEP9:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP7]]
-; CHECK-NEXT:    [[V10:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP9]], align 4
-; CHECK-NEXT:    [[SCEVGEP8:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP6]]
-; CHECK-NEXT:    [[V11:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP8]], align 4
-; CHECK-NEXT:    [[SCEVGEP7:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP5]]
-; CHECK-NEXT:    [[V12:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP7]], align 4
-; CHECK-NEXT:    [[SCEVGEP6:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP4]]
-; CHECK-NEXT:    [[V13:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP6]], align 4
-; CHECK-NEXT:    [[SCEVGEP5:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP3]]
-; CHECK-NEXT:    [[V14:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP5]], align 4
-; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP2]]
-; CHECK-NEXT:    [[V15:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP4]], align 4
-; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP1]]
-; CHECK-NEXT:    [[V16:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP3]], align 4
-; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP0]]
-; CHECK-NEXT:    [[V17:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP2]], align 4
+; CHECK-NEXT:    [[SCEVGEP11:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP10]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V10:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP11]], align 4
+; CHECK-NEXT:    [[SCEVGEP12:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP11]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V11:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP12]], align 4
+; CHECK-NEXT:    [[SCEVGEP13:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP12]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V12:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP13]], align 4
+; CHECK-NEXT:    [[SCEVGEP14:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP13]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V13:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP14]], align 4
+; CHECK-NEXT:    [[SCEVGEP15:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP14]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V14:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP15]], align 4
+; CHECK-NEXT:    [[SCEVGEP16:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP15]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V15:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP16]], align 4
+; CHECK-NEXT:    [[SCEVGEP17:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP16]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V16:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP17]], align 4
+; CHECK-NEXT:    [[SCEVGEP19:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP17]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V17:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP19]], align 4
 ; CHECK-NEXT:    [[LSR_IV_NEXT]] = add i32 [[LSR_IV]], -1
 ; CHECK-NEXT:    [[SCEVGEP]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 4
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[LSR_IV_NEXT]], 0
@@ -337,27 +312,22 @@ define void @address_chain_phi_tail(ptr addrspace(3) %base, i32 %stride, i32 %n)
 ; CHECK-SAME: ptr addrspace(3) [[BASE:%.*]], i32 [[STRIDE:%.*]], i32 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[STRIDE4:%.*]] = mul i32 [[STRIDE]], 4
-; CHECK-NEXT:    [[TMP0:%.*]] = mul i32 [[STRIDE]], 20
-; CHECK-NEXT:    [[TMP1:%.*]] = shl i32 [[STRIDE]], 4
-; CHECK-NEXT:    [[TMP2:%.*]] = mul i32 [[STRIDE]], 12
-; CHECK-NEXT:    [[TMP3:%.*]] = shl i32 [[STRIDE]], 3
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi ptr addrspace(3) [ [[SCEVGEP:%.*]], %[[LOOP]] ], [ [[BASE]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi ptr addrspace(3) [ [[SCEVGEP2:%.*]], %[[LOOP]] ], [ [[BASE]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i32 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ [[N]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[V0:%.*]] = load volatile i32, ptr addrspace(3) [[LSR_IV1]], align 4
 ; CHECK-NEXT:    [[SCEVGEP6:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V1:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP6]], align 4
-; CHECK-NEXT:    [[SCEVGEP5:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP3]]
+; CHECK-NEXT:    [[SCEVGEP5:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP6]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V2:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP5]], align 4
-; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP2]]
+; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP5]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V3:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP4]], align 4
-; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP1]]
+; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP4]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V4:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP3]], align 4
-; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP0]]
+; CHECK-NEXT:    [[SCEVGEP2]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP3]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V5:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP2]], align 4
 ; CHECK-NEXT:    [[LSR_IV_NEXT]] = add i32 [[LSR_IV]], -1
-; CHECK-NEXT:    [[SCEVGEP]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP0]]
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[LSR_IV_NEXT]], 0
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
@@ -398,17 +368,6 @@ define void @address_chain_large_constant(ptr addrspace(3) %base, i32 %stride, i
 ; CHECK-SAME: ptr addrspace(3) [[BASE:%.*]], i32 [[STRIDE:%.*]], i32 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[STRIDE4:%.*]] = mul i32 [[STRIDE]], 4
-; CHECK-NEXT:    [[TMP0:%.*]] = mul i32 [[STRIDE]], 28
-; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[TMP0]], 400000
-; CHECK-NEXT:    [[TMP2:%.*]] = mul i32 [[STRIDE]], 24
-; CHECK-NEXT:    [[TMP3:%.*]] = add i32 [[TMP2]], 400000
-; CHECK-NEXT:    [[TMP4:%.*]] = mul i32 [[STRIDE]], 20
-; CHECK-NEXT:    [[TMP5:%.*]] = add i32 [[TMP4]], 400000
-; CHECK-NEXT:    [[TMP6:%.*]] = shl i32 [[STRIDE]], 4
-; CHECK-NEXT:    [[TMP7:%.*]] = add i32 [[TMP6]], 400000
-; CHECK-NEXT:    [[TMP8:%.*]] = mul i32 [[STRIDE]], 12
-; CHECK-NEXT:    [[TMP9:%.*]] = add i32 [[TMP8]], 400000
-; CHECK-NEXT:    [[TMP10:%.*]] = shl i32 [[STRIDE]], 3
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi ptr addrspace(3) [ [[SCEVGEP:%.*]], %[[LOOP]] ], [ [[BASE]], %[[ENTRY]] ]
@@ -416,20 +375,19 @@ define void @address_chain_large_constant(ptr addrspace(3) %base, i32 %stride, i
 ; CHECK-NEXT:    [[V0:%.*]] = load volatile i32, ptr addrspace(3) [[LSR_IV1]], align 4
 ; CHECK-NEXT:    [[SCEVGEP10:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V1:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP10]], align 4
-; CHECK-NEXT:    [[SCEVGEP9:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP10]]
-; CHECK-NEXT:    [[V2:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP9]], align 4
-; CHECK-NEXT:    [[SCEVGEP7:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP10]]
+; CHECK-NEXT:    [[SCEVGEP7:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP10]], i32 [[STRIDE4]]
+; CHECK-NEXT:    [[V2:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP7]], align 4
 ; CHECK-NEXT:    [[SCEVGEP8:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP7]], i32 400000
 ; CHECK-NEXT:    [[V3:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP8]], align 4
-; CHECK-NEXT:    [[SCEVGEP6:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP9]]
+; CHECK-NEXT:    [[SCEVGEP6:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP8]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V4:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP6]], align 4
-; CHECK-NEXT:    [[SCEVGEP5:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP7]]
+; CHECK-NEXT:    [[SCEVGEP5:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP6]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V5:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP5]], align 4
-; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP5]]
+; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP5]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V6:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP4]], align 4
-; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP3]]
+; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP4]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V7:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP3]], align 4
-; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 [[TMP1]]
+; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr addrspace(3) [[SCEVGEP3]], i32 [[STRIDE4]]
 ; CHECK-NEXT:    [[V8:%.*]] = load volatile i32, ptr addrspace(3) [[SCEVGEP2]], align 4
 ; CHECK-NEXT:    [[LSR_IV_NEXT]] = add i32 [[LSR_IV]], -1
 ; CHECK-NEXT:    [[SCEVGEP]] = getelementptr i8, ptr addrspace(3) [[LSR_IV1]], i32 4

@@ -2471,11 +2471,6 @@ bool GCNTTIImpl::isLSRCostLess(const TTI::LSRCost &A,
                   B.SetupCost, B.ImmCost, B.NumRegs);
 }
 
-bool GCNTTIImpl::isNumRegsMajorCostOfLSR() const {
-  // isLSRCostLess de-prioritizes register count; keep consistent.
-  return false;
-}
-
 bool GCNTTIImpl::shouldDropLSRSolutionIfLessProfitable() const {
   // Prefer the baseline when LSR cannot clearly reduce per-iteration work.
   return true;
