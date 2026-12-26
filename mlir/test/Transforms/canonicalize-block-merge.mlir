@@ -351,3 +351,28 @@ func.func @produced_operand_not_dropped(%cond: i1) -> i32 {
   // CHECK: return %[[RESULT]] : i32
   return %result : i32
 }
+
+// -----
+
+// Values captured from a block without a terminator can be passed to the
+// merged block as successor operands.
+// CHECK-LABEL: func @merge_with_external_values(
+// CHECK: %[[SRC:.*]]:2 = "test.source"
+// CHECK: llvm.cond_br %{{.*}}, ^[[DEST:bb[0-9]+]](%[[SRC]]#0 : i32), ^[[DEST]](%[[SRC]]#1 : i32)
+// CHECK: ^[[DEST]](%[[ARG:.*]]: i32):
+// CHECK: "test.use"(%[[ARG]])
+func.func @merge_with_external_values(%cond: i1) {
+  test.single_no_terminator_op : {
+    %a, %b = "test.source"() : () -> (i32, i32)
+    "test.one_region_op"() ({
+      llvm.cond_br %cond, ^bb1, ^bb2
+    ^bb1:
+      "test.use"(%a) : (i32) -> ()
+      "test.terminator"() : () -> ()
+    ^bb2:
+      "test.use"(%b) : (i32) -> ()
+      "test.terminator"() : () -> ()
+    }) : () -> ()
+  }
+  return
+}
