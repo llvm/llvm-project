@@ -1071,6 +1071,29 @@ bool EarlyCSE::handleBranchCondition(Instruction *CondInst,
       return true;
     return false;
   };
+
+  auto MatchSignCheck = [](Value *V,
+                         bool &TrueIfNegative) -> Value * {
+    auto *Cmp = dyn_cast<ICmpInst>(V);
+    if (!Cmp)
+      return nullptr;
+
+    Value *LHS = Cmp->getOperand(0);
+    Value *RHS = Cmp->getOperand(1);
+    auto Pred = Cmp->getPredicate();
+
+    if (isa<ConstantInt>(LHS)) {
+      std::swap(LHS, RHS);
+      Pred = CmpInst::getSwappedPredicate(Pred);
+    }
+
+    auto *C = dyn_cast<ConstantInt>(RHS);
+    if (!C || !isSignBitCheck(Pred, C->getValue(),
+                              TrueIfNegative))
+      return nullptr;
+
+    return LHS;
+  };
   // If the condition is AND operation, we can propagate its operands into the
   // true branch. If it is OR operation, we can propagate them into the false
   // branch.
@@ -1105,6 +1128,49 @@ bool EarlyCSE::handleBranchCondition(Instruction *CondInst,
         if (Instruction *OPI = dyn_cast<Instruction>(Op))
           if (SimpleValue::canHandle(OPI) && Visited.insert(OPI).second)
             WorkList.push_back(OPI);
+
+    // A nonnegative bitwise OR implies that neither operand
+    // has its sign bit set.
+    bool TrueIfNegative;
+    Value *SignSource = MatchSignCheck(Curr, TrueIfNegative);
+
+    if (!SignSource || TorF->isOne() == TrueIfNegative ||
+        !match(SignSource, m_Or(m_Value(LHS), m_Value(RHS))))
+      continue;
+
+    // Bound the use-list traversal to avoid excessive
+    // compile-time overhead.
+    constexpr unsigned MaxSignCheckUses = 32;
+
+    for (Value *Op : {LHS, RHS}) {
+      if (isa<Constant>(Op) ||
+          Op->hasNUsesOrMore(MaxSignCheckUses) ||
+          !isGuaranteedNotToBeUndefOrPoison(Op, &AC, BI, &DT))
+        continue;
+
+      for (User *U : Op->users()) {
+        auto *Cmp = dyn_cast<ICmpInst>(U);
+        if (!Cmp || Cmp->hasNUsesOrMore(MaxSignCheckUses))
+          continue;
+
+        bool CmpTrueIfNegative;
+        if (MatchSignCheck(Cmp, CmpTrueIfNegative) != Op)
+          continue;
+
+        if (!DebugCounter::shouldExecute(CSECounter))
+          continue;
+
+        ConstantInt *Known =
+            ConstantInt::getBool(BB->getContext(),
+                                !CmpTrueIfNegative);
+
+        if (unsigned Count = replaceDominatedUsesWith(
+                Cmp, Known, DT, BasicBlockEdge(Pred, BB))) {
+          NumCSECVP += Count;
+          MadeChanges = true;
+        }
+      }
+    }
   }
 
   return MadeChanges;
