@@ -136,6 +136,11 @@ bool TaggedUnionMemberCountCheck::isCountingEnumLikeName(StringRef Name) const {
 
 std::pair<const std::size_t, const EnumConstantDecl *>
 TaggedUnionMemberCountCheck::getNumberOfEnumValues(const EnumDecl *ED) {
+  // The enumerators are valued at 0 until the template has been instantiated,
+  // so we count the enumerator names, not their values.
+  if (ED->isDependentType())
+    return {llvm::range_size(ED->enumerators()), nullptr};
+
   llvm::SmallSet<llvm::APSInt, 16> EnumValues;
 
   const EnumConstantDecl *LastEnumConstant = nullptr;
@@ -177,7 +182,8 @@ void TaggedUnionMemberCountCheck::check(
     diag(Root->getLocation(),
          "tagged union has more data members (%0) than tags (%1)!")
         << UnionMemberCount << TagCount;
-  } else if (StrictMode && UnionMemberCount < TagCount) {
+  } else if (StrictMode && !EnumDef->isDependentType() &&
+             UnionMemberCount < TagCount) {
     diag(Root->getLocation(),
          "tagged union has fewer data members (%0) than tags (%1)!")
         << UnionMemberCount << TagCount;
