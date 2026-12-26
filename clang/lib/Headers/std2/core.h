@@ -4410,7 +4410,7 @@ public:
       self.truncate(n);
       return;
     }
-    self.reserve(n);
+    self.grow_for(n - self.size());
     while (self.size() + 1 < n)
       self.push_back(cpy value);
     self.push_back(rel value);
@@ -4419,9 +4419,15 @@ public:
   // Appends a copy of each element of s, in order.
   void append_range(self^, const [value_type; dyn]^ s) safe requires(is_clone_v<T>) {
     size_type n = (*s)~length;
-    self.reserve(self.size() + n);
-    for (size_type i = 0; i < n; ++i)
-      self.push_back(cpy s[i]);
+    if (n == 0) return;
+    self.grow_for(n);
+    if constexpr (std::is_trivially_copyable_v<T>) {
+      unsafe { relocate_array(self->p_ + self->size_, (*s)~as_pointer, n); }
+      self->size_ += n;
+    } else {
+      for (size_type i = 0; i < n; ++i)
+        self.push_back(cpy s[i]);
+    }
   }
 
   // An empty vector with room for n elements.
@@ -4435,7 +4441,7 @@ public:
   void append(self^, vector other) safe {
     size_type n = other.size();
     if (n == 0) return;
-    self.reserve(self.size() + n);
+    self.grow_for(n);
     unsafe { relocate_array(self->p_ + self->size_, other.data(), n); }
     self->size_ += n;
     // The elements now live in this vector; other keeps only its buffer.
@@ -4488,7 +4494,7 @@ public:
     mut copies.append_range(s);
     size_type n = copies.size();
     if (n == 0) return;
-    self.reserve(self.size() + n);
+    self.grow_for(n);
     unsafe {
       std::memmove(static_cast<void*>(self->p_ + i + n), static_cast<void*>(self->p_ + i),
                    (self->size_ - i) * sizeof(value_type));
@@ -4707,6 +4713,15 @@ private:
     size_type cap = self.capacity();
     size_type ncap = cap ? 2 * cap : 1;
     self.reserve(ncap);
+  }
+
+  // Makes room for extra more elements, at least doubling the capacity if it
+  // has to grow, so that appending in a loop takes linear time.
+  void grow_for(self^, size_type extra) safe {
+    size_type need = self.size() + extra;
+    if (need <= self.capacity()) return;
+    size_type cap = 2 * self.capacity();
+    self.reserve(cap < need ? need : cap);
   }
 
   value_type* unsafe  p_;
@@ -9725,7 +9740,11 @@ public:
       self.truncate(n);
       return;
     }
-    self.reserve(n);
+    if (n > self->capacity_) {
+      // At least double, so that growing in a loop takes linear time.
+      size_type cap = 2 * self->capacity_;
+      self.reallocate(cap < n ? n : cap);
+    }
     while (self->size_ + 1 < n) self.push_back(cpy value);
     self.push_back(rel value);
   }
