@@ -768,6 +768,8 @@ public:
     return getSTI().hasFeature(Mips::FeatureLoongson2F);
   }
 
+  bool isLexra() const { return getSTI().hasFeature(Mips::FeatureLexra); }
+
   bool inPicMode() {
     return IsPicEnabled;
   }
@@ -5029,6 +5031,9 @@ bool MipsAsmParser::expandUxw(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
                               const MCSubtargetInfo *STI) {
   if (hasMips32r6() || hasMips64r6()) {
     return Error(IDLoc, "instruction not supported on mips32r6 or mips64r6");
+  }
+  if (isLexra()) {
+    return Error(IDLoc, "instruction not supported on lexra");
   }
 
   const MCOperand &DstRegOp = Inst.getOperand(0);
