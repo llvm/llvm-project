@@ -60,7 +60,7 @@ static bool runCBcondPaddingOnMachineFunction(MachineFunction &MF) {
         // The branch relaxation pass does *not* insert the range extender
         // branch in a separate basic block.
         if (!J->isMetaInstruction()) {
-          IsFallingThroughToCTI = J->isBranch() || J->isCall();
+          IsFallingThroughToCTI |= J->isBranch() || J->isCall();
           break;
         }
       }
@@ -69,7 +69,7 @@ static bool runCBcondPaddingOnMachineFunction(MachineFunction &MF) {
       if (Fallthrough) {
         for (MachineBasicBlock::iterator J : *Fallthrough) {
           if (!J->isMetaInstruction()) {
-            IsFallingThroughToCTI = J->isBranch() || J->isCall();
+            IsFallingThroughToCTI |= J->isBranch() || J->isCall();
             break;
           }
         }
