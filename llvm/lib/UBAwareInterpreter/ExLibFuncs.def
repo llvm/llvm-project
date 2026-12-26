@@ -1,0 +1,23 @@
+//===-- ExLibFuncs.def - Extended library functions for llubi ---*- C++ -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+//
+// Single-source-of-truth declaration list for external library and runtime
+// functions modeled by llubi outside TargetLibraryInfo.td (LibFunc).
+//
+// Format:
+//   EXLIB_FUNC(EnumName, SymbolName, RetType, {ParamTypes...})
+// where RetType and ParamTypes are ExLibArgType tags (Void, Int, PtrInt,
+// PtrAS0).
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef EXLIB_FUNC
+#define EXLIB_FUNC(ENUM, NAME, RET, ...)
+#endif
+
+#undef EXLIB_FUNC
