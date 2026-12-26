@@ -36,8 +36,8 @@ define internal void @s() {
 
 define void @t() {
 ; CHECK-LABEL: define void @t() {
-; CHECK-NEXT:    %p.i = call ptr @get()
-; CHECK-NEXT:    call void %p.i(), !inline_history [[HISTORY_T:![0-9]+]]
+; CHECK-NEXT:    %p = call ptr @get()
+; CHECK-NEXT:    call void %p(), !inline_history [[HISTORY_T:![0-9]+]]
 ; CHECK-NEXT:    ret void
   call void @s()
   ret void

@@ -89,8 +89,8 @@ define void @test_dynalloca_a(ptr byval(i32) %p, i32 %n) {
 ; CHECK-NEXT:    [[SAVEDSTACK:%.*]] = call ptr @llvm.stacksave.p0()
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P1]])
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P1]], ptr [[P]], i64 4, i1 false)
-; CHECK-NEXT:    [[BUF_I:%.*]] = alloca i8, i32 [[N]], align 1
-; CHECK-NEXT:    call void @escape(ptr [[BUF_I]])
+; CHECK-NEXT:    [[BUF:%.*]] = alloca i8, i32 [[N]], align 1
+; CHECK-NEXT:    call void @escape(ptr [[BUF]])
 ; CHECK-NEXT:    musttail call void @test_dynalloca_c(ptr byval(i32) [[P1]], i32 [[N]])
 ; CHECK-NEXT:    ret void
 ;
@@ -113,11 +113,11 @@ d:
 define void @test_multiret_a(i1 zeroext %b) {
 ; CHECK-LABEL: define void @test_multiret_a
 ; CHECK-SAME: (i1 zeroext [[B:%.*]]) {
-; CHECK-NEXT:    br i1 [[B]], label [[C_I:%.*]], label [[D_I:%.*]]
-; CHECK:       c.i:
+; CHECK-NEXT:    br i1 [[B]], label [[C:%.*]], label [[D:%.*]]
+; CHECK:       c:
 ; CHECK-NEXT:    musttail call void @test_multiret_c(i1 zeroext [[B]])
 ; CHECK-NEXT:    ret void
-; CHECK:       d.i:
+; CHECK:       d:
 ; CHECK-NEXT:    musttail call void @test_multiret_d(i1 zeroext [[B]])
 ; CHECK-NEXT:    ret void
 ;
@@ -155,13 +155,13 @@ d:
 define ptr @test_multiptrret_a(i1 zeroext %b) {
 ; CHECK-LABEL: define ptr @test_multiptrret_a
 ; CHECK-SAME: (i1 zeroext [[B:%.*]]) {
-; CHECK-NEXT:    br i1 [[B]], label [[C_I:%.*]], label [[D_I:%.*]]
-; CHECK:       c.i:
-; CHECK-NEXT:    [[C_RV_I:%.*]] = musttail call ptr @test_multiptrret_c(i1 zeroext [[B]])
-; CHECK-NEXT:    ret ptr [[C_RV_I]]
-; CHECK:       d.i:
-; CHECK-NEXT:    [[D_RV_I:%.*]] = musttail call ptr @test_multiptrret_d(i1 zeroext [[B]])
-; CHECK-NEXT:    ret ptr [[D_RV_I]]
+; CHECK-NEXT:    br i1 [[B]], label [[C:%.*]], label [[D:%.*]]
+; CHECK:       c:
+; CHECK-NEXT:    [[C_RV:%.*]] = musttail call ptr @test_multiptrret_c(i1 zeroext [[B]])
+; CHECK-NEXT:    ret ptr [[C_RV]]
+; CHECK:       d:
+; CHECK-NEXT:    [[D_RV:%.*]] = musttail call ptr @test_multiptrret_d(i1 zeroext [[B]])
+; CHECK-NEXT:    ret ptr [[D_RV]]
 ;
   %rv = musttail call ptr @test_multiptrret_b(i1 zeroext %b)
   ret ptr %rv
@@ -183,14 +183,14 @@ d:
 define i32 @test_mixedret_a(i1 zeroext %b) {
 ; CHECK-LABEL: define i32 @test_mixedret_a
 ; CHECK-SAME: (i1 zeroext [[B:%.*]]) {
-; CHECK-NEXT:    br i1 [[B]], label [[C_I:%.*]], label [[TEST_MIXEDRET_B_EXIT:%.*]]
-; CHECK:       c.i:
-; CHECK-NEXT:    [[C_RV_I:%.*]] = musttail call i32 @test_mixedret_c(i1 zeroext [[B]])
-; CHECK-NEXT:    ret i32 [[C_RV_I]]
+; CHECK-NEXT:    br i1 [[B]], label [[C:%.*]], label [[TEST_MIXEDRET_B_EXIT:%.*]]
+; CHECK:       c:
+; CHECK-NEXT:    [[C_RV:%.*]] = musttail call i32 @test_mixedret_c(i1 zeroext [[B]])
+; CHECK-NEXT:    ret i32 [[C_RV]]
 ; CHECK:       test_mixedret_b.exit:
-; CHECK-NEXT:    [[D_RV_I:%.*]] = call i32 @test_mixedret_d(i1 zeroext [[B]])
-; CHECK-NEXT:    [[D_RV1_I:%.*]] = add i32 1, [[D_RV_I]]
-; CHECK-NEXT:    ret i32 [[D_RV1_I]]
+; CHECK-NEXT:    [[D_RV:%.*]] = call i32 @test_mixedret_d(i1 zeroext [[B]])
+; CHECK-NEXT:    [[D_RV1:%.*]] = add i32 1, [[D_RV]]
+; CHECK-NEXT:    ret i32 [[D_RV1]]
 ;
   %rv = musttail call i32 @test_mixedret_b(i1 zeroext %b)
   ret i32 %rv
