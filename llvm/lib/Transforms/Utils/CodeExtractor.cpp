@@ -191,6 +191,9 @@ static bool isBlockValidForExtraction(const BasicBlock &BB,
         // proposals for fixing this in llvm.org/PR39545.
         if (IID == Intrinsic::eh_typeid_for)
           return false;
+
+        if (IID == Intrinsic::read_register || IID == Intrinsic::write_register)
+          return false;
       }
     }
   }
