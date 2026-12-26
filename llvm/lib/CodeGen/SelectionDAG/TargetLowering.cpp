@@ -2340,6 +2340,60 @@ bool TargetLowering::SimplifyDemandedBits(
         }
       }
 
+      // With C = ShAmt, if the top C bits of the result are not demanded and
+      // C2 >= C:
+      //   (srl (add X, (shl Z, C2)), C) -> (add (srl X, C), (shl Z, C2 - C))
+      //   (srl (sub X, (shl Z, C2)), C) -> (sub (srl X, C), (shl Z, C2 - C))
+      //   (srl (mul X, (shl Z, C2)), C) -> (mul X, (shl Z, C2 - C))
+      // where (shl Z, 0) is Z. For add and sub, a shl with C2 > C must have one
+      // use, or it stays alive next to the new one. For mul, a constant with C
+      // low zero bits can take the place of the shl.
+      unsigned Opc0 = Op0.getOpcode();
+      if ((Opc0 == ISD::ADD || Opc0 == ISD::SUB || Opc0 == ISD::MUL) &&
+          Op0.hasOneUse() &&
+          !DemandedBits.intersects(APInt::getHighBitsSet(BitWidth, ShAmt))) {
+        auto IsAligned = [&](SDValue V) {
+          if (ConstantSDNode *C = isConstOrConstSplat(V, DemandedElts))
+            return Opc0 == ISD::MUL && !C->isOpaque() &&
+                   C->getAPIntValue().countr_zero() >= ShAmt;
+          if (V.getOpcode() != ISD::SHL)
+            return false;
+          std::optional<unsigned> C2 =
+              TLO.DAG.getValidShiftAmount(V, DemandedElts, Depth + 1);
+          if (!C2 || *C2 < ShAmt)
+            return false;
+          return Opc0 == ISD::MUL || *C2 == ShAmt || V.hasOneUse();
+        };
+        SDValue X = Op0.getOperand(0), Y = Op0.getOperand(1);
+        bool Aligned = IsAligned(Y);
+        if (!Aligned && Opc0 != ISD::SUB) {
+          std::swap(X, Y);
+          Aligned = IsAligned(Y);
+        }
+        if (Aligned) {
+          // Use new constant shift amounts: the original ones may be opaque or
+          // only known through known bits, and then would not fold.
+          SDValue NewSA = TLO.DAG.getConstant(ShAmt, dl, ShiftVT);
+          SDValue NewY;
+          if (Y.getOpcode() == ISD::SHL) {
+            unsigned C2 =
+                *TLO.DAG.getValidShiftAmount(Y, DemandedElts, Depth + 1);
+            NewY = C2 == ShAmt
+                       ? Y.getOperand(0)
+                       : TLO.DAG.getNode(ISD::SHL, dl, VT, Y.getOperand(0),
+                                         TLO.DAG.getConstant(
+                                             C2 - ShAmt, dl,
+                                             Y.getOperand(1).getValueType()));
+          } else {
+            NewY = TLO.DAG.getNode(ISD::SRL, dl, VT, Y, NewSA);
+          }
+          SDValue NewX = Opc0 == ISD::MUL
+                             ? X
+                             : TLO.DAG.getNode(ISD::SRL, dl, VT, X, NewSA);
+          return TLO.CombineTo(Op, TLO.DAG.getNode(Opc0, dl, VT, NewX, NewY));
+        }
+      }
+
       APInt InDemandedMask = (DemandedBits << ShAmt);
 
       // If the shift is exact, then it does demand the low bits (and knows that
