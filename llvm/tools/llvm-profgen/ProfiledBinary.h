@@ -348,11 +348,13 @@ class ProfiledBinary {
   // Pseudo probe decoder
   MCPseudoProbeDecoder ProbeDecoder;
 
-  // Function name to probe frame map for top-level outlined functions.
+  // Function name to probe frame map for top-level outlined functions. Filled
+  // by decodePseudoProbe for CS profiles when context-size tracking is on.
   StringMap<MCDecodedPseudoProbeInlineTree *> TopLevelProbeFrameMap;
 
   // Indirect call probes by (function GUID, probe index), from the decoded
-  // functions. Filled by decodePseudoProbe when pre-inliner ICP checks are on.
+  // functions. Filled by decodePseudoProbe for CS profiles when pre-inliner
+  // ICP checks are on.
   DenseSet<std::pair<uint64_t, uint32_t>> IndirectCallProbes;
 
   bool UseFSDiscriminator = false;
@@ -402,8 +404,7 @@ class ProfiledBinary {
   // Return true if pseudo probe in Obj is usable.
   bool checkPseudoProbe(const object::ObjectFile *Obj, StringRef ObjPath);
 
-  void decodePseudoProbe(const object::ObjectFile *Obj,
-                         bool ProfileIsCS = false);
+  void decodePseudoProbe(const object::ObjectFile *Obj, bool ProfileIsCS);
 
   void checkUseFSDiscriminator(
       const object::ObjectFile *Obj,
@@ -466,7 +467,7 @@ public:
   /// owned by this ProfiledBinary object.
   StringRef symbolizeDataAddress(uint64_t Address);
 
-  void decodePseudoProbe(bool ProfileIsCS = false);
+  void decodePseudoProbe(bool ProfileIsCS);
 
   const cl::LibraryOptionsContext &getLibraryOptions() const {
     return LibraryOptions;

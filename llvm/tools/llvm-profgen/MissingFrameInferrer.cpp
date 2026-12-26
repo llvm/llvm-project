@@ -11,6 +11,7 @@
 #include "PerfReader.h"
 #include "ProfiledBinary.h"
 #include "llvm/ADT/SCCIterator.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Statistic.h"
 #include <algorithm>
 #include <cstdint>
@@ -37,8 +38,8 @@ STATISTIC(TailCallMaxTailCallPath, "Length of the longest tail call path");
 void MissingFrameInferrer::initialize(
     const ContextSampleCounterMap &SampleCounters) {
 #ifndef NDEBUG
-  DenseMap<uint64_t, DenseSet<uint64_t>> CallEdges;
-  DenseMap<uint64_t, DenseSet<uint64_t>> TailCallEdges;
+  DenseMap<uint64_t, DenseSet<uint64_t>> DbgCallEdges;
+  DenseMap<uint64_t, DenseSet<uint64_t>> DbgTailCallEdges;
 #endif
 
   // Refine static call and tail call sites using LBR samples and populate
@@ -49,7 +50,7 @@ void MissingFrameInferrer::initialize(
       uint64_t From = Item.first.first;
       uint64_t To = Item.first.second;
       if (Binary->addressIsCall(From) && Binary->findFuncRange(From)) {
-        LLVM_DEBUG(CallEdges[From].insert(To));
+        LLVM_DEBUG(DbgCallEdges[From].insert(To));
         if (FuncRange *ToFRange = Binary->findFuncRange(To))
           CallEdgesF[From].insert(ToFRange->Func);
       }
@@ -57,7 +58,7 @@ void MissingFrameInferrer::initialize(
         FuncRange *FromFRange = Binary->findFuncRange(From);
         FuncRange *ToFRange = Binary->findFuncRange(To);
         if (FromFRange != ToFRange) {
-          LLVM_DEBUG(TailCallEdges[From].insert(To));
+          LLVM_DEBUG(DbgTailCallEdges[From].insert(To));
           if (ToFRange) {
             TailCallEdgesF[From].insert(ToFRange->Func);
             TailCallTargetFuncs.insert(ToFRange->Func);
@@ -68,6 +69,9 @@ void MissingFrameInferrer::initialize(
       }
     }
   }
+
+  for (auto &Entry : FuncToTailCallMap)
+    llvm::sort(Entry.second);
 
 #if LLVM_ENABLE_STATS
   for (auto F : FuncToTailCallMap) {
@@ -95,9 +99,9 @@ void MissingFrameInferrer::initialize(
   LLVM_DEBUG({
     dbgs() << "============================\n ";
     dbgs() << "Call targets:\n";
-    PrintCallTargets(CallEdges, false);
+    PrintCallTargets(DbgCallEdges, false);
     dbgs() << "\nTail call targets:\n";
-    PrintCallTargets(TailCallEdges, true);
+    PrintCallTargets(DbgTailCallEdges, true);
     dbgs() << "============================\n";
   });
 #endif
