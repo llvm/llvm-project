@@ -3877,6 +3877,11 @@ bool AMDGPUAsmParser::validateVOPD(const MCInst &Inst,
   auto ParsedIdx =
       std::max(InstInfo[VOPD::X].getIndexInParsedOperands(CompOprIdx),
                InstInfo[VOPD::Y].getIndexInParsedOperands(CompOprIdx));
+  // If both src2 operands are implicit, point at the second destination.
+  if (!ParsedIdx && CompOprIdx == VOPD::Component::SRC2) {
+    assert(InstInfo[VOPD::X].hasSrc2Acc() && InstInfo[VOPD::Y].hasSrc2Acc());
+    ParsedIdx = InstInfo[VOPD::Y].getIndexOfDstInParsedOperands();
+  }
   assert(ParsedIdx > 0 && ParsedIdx < Operands.size());
 
   auto Loc = ((AMDGPUOperand &)*Operands[ParsedIdx]).getStartLoc();
@@ -3912,9 +3917,8 @@ bool AMDGPUAsmParser::tryVOPD3(const MCInst &Inst) {
     if (*InvalidCompOprIdx == VOPD::Component::DST)
       return true;
 
-    // Otherwise prefer VOPD as we may find ourselves in an awkward situation
-    // with a conflict in tied implicit src2 of fmac and no asm operand to
-    // to point to.
+    // Otherwise prefer VOPD, e.g. to diagnose dst parity rather than a bank
+    // conflict between two implicit src2 operands.
     return false;
   }
   return true;
