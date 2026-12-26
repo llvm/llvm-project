@@ -98,9 +98,9 @@ static uint64_t computeStackId(const memprof::Frame &Frame) {
 // Compute the line offset of a debug location relative to the start line of
 // its enclosing subprogram, clamped at 0 as the profile reader does (e.g. for
 // locations without debug info whose line is 0).
-static uint32_t getLineOffset(const DILocation *DIL) {
-  unsigned Line = DIL->getLine();
-  unsigned SubprogramLine = DIL->getScope()->getSubprogram()->getLine();
+static uint32_t getLineOffset(DebugLoc DIL) {
+  unsigned Line = DIL.getLine();
+  unsigned SubprogramLine = DIL.getScope()->getSubprogram()->getLine();
   if (Line < SubprogramLine)
     return 0;
   return Line - SubprogramLine;
@@ -279,9 +279,8 @@ memprof::extractCallsFromIR(Module &M, const TargetLibraryInfo &TLI,
         // True for the first iteration below, indicating that we are looking at
         // a leaf node.
         bool IsLeaf = true;
-        for (const DILocation *DIL = I.getDebugLoc(); DIL;
-             DIL = DIL->getInlinedAt()) {
-          StringRef CallerName = DIL->getSubprogramLinkageName();
+        for (DebugLoc DIL = I.getDebugLoc(); DIL; DIL = DIL.getInlinedAt()) {
+          StringRef CallerName = DIL.getSubprogramLinkageName();
           assert(!CallerName.empty() &&
                  "Be sure to enable -fdebug-info-for-profiling");
           uint64_t CallerGUID = memprof::getGUID(CallerName);
@@ -304,7 +303,7 @@ memprof::extractCallsFromIR(Module &M, const TargetLibraryInfo &TLI,
             }
           }
 
-          LineLocation Loc = {getLineOffset(DIL), DIL->getColumn()};
+          LineLocation Loc = {getLineOffset(DIL), DIL.getColumn()};
           Calls[CallerGUID].emplace_back(Loc, CalleeGUID);
           CalleeName = CallerName;
           IsLeaf = false;
@@ -619,19 +618,18 @@ static void dumpInlineCallStack(Instruction &I, CallBase *CI,
   std::string CallStack;
   raw_string_ostream CallStackOS(CallStack);
   bool First = true;
-  for (const DILocation *DIL = I.getDebugLoc(); DIL;
-       DIL = DIL->getInlinedAt()) {
-    StringRef Name = DIL->getScope()->getSubprogram()->getLinkageName();
+  for (DebugLoc DIL = I.getDebugLoc(); DIL; DIL = DIL.getInlinedAt()) {
+    StringRef Name = DIL.getScope()->getSubprogram()->getLinkageName();
     if (Name.empty())
-      Name = DIL->getScope()->getSubprogram()->getName();
+      Name = DIL.getScope()->getSubprogram()->getName();
     auto CalleeGUID = Function::getGUIDAssumingExternalLinkage(Name);
     uint64_t FrameID = computeStackId(CalleeGUID, getLineOffset(DIL),
-                                      ProfileHasColumns ? DIL->getColumn() : 0);
+                                      ProfileHasColumns ? DIL.getColumn() : 0);
     if (SeenFrames.insert(FrameID).second) {
       std::string DictMsg;
       raw_string_ostream DictOS(DictMsg);
       DictOS << "frame: " << FrameID << " " << Name << ":" << getLineOffset(DIL)
-             << ":" << (ProfileHasColumns ? DIL->getColumn() : 0);
+             << ":" << (ProfileHasColumns ? DIL.getColumn() : 0);
       ORE.emit(OptimizationRemarkAnalysis(DEBUG_TYPE, "MemProfUse", CI)
                << DictOS.str());
     }
@@ -793,16 +791,16 @@ readMemprof(const InstrumentationOptions &Opts, Module &M, Function &F,
       // and another callsite).
       auto AllocInfoIter = LocHashToAllocInfo.end();
       auto CallSitesIter = LocHashToCallSites.end();
-      for (const DILocation *DIL = I.getDebugLoc(); DIL != nullptr;
-           DIL = DIL->getInlinedAt()) {
+      for (DebugLoc DIL = I.getDebugLoc(); DIL != nullptr;
+           DIL = DIL.getInlinedAt()) {
         // Use C++ linkage name if possible. Need to compile with
         // -fdebug-info-for-profiling to get linkage name.
-        StringRef Name = DIL->getScope()->getSubprogram()->getLinkageName();
+        StringRef Name = DIL.getScope()->getSubprogram()->getLinkageName();
         if (Name.empty())
-          Name = DIL->getScope()->getSubprogram()->getName();
+          Name = DIL.getScope()->getSubprogram()->getName();
         auto CalleeGUID = Function::getGUIDAssumingExternalLinkage(Name);
         auto StackId = computeStackId(CalleeGUID, getLineOffset(DIL),
-                                      ProfileHasColumns ? DIL->getColumn() : 0);
+                                      ProfileHasColumns ? DIL.getColumn() : 0);
         // Check if we have found the profile's leaf frame. If yes, collect
         // the rest of the call's inlined context starting here. If not, see if
         // we find a match further up the inlined context (in case the profile
