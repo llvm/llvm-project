@@ -5632,18 +5632,6 @@ convertOmpParallel(omp::ParallelOp opInst, llvm::IRBuilderBase &builder,
                                   opInst.getLoc(), privateVarsInfo)))
       return llvm::make_error<PreviouslyReportedError>();
 
-    // If we could be performing cancellation, add the cancellation barrier on
-    // the way out of the outlined region.
-    if (isCancellable) {
-      auto IPOrErr = ompBuilder->createBarrier(
-          llvm::OpenMPIRBuilder::LocationDescription(builder),
-          llvm::omp::Directive::OMPD_unknown,
-          /* ForceSimpleCall */ false,
-          /* CheckCancelFlag */ false);
-      if (!IPOrErr)
-        return IPOrErr.takeError();
-    }
-
     builder.restoreIP(oldIP);
     return llvm::Error::success();
   };

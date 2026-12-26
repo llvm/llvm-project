@@ -622,6 +622,11 @@ public:
     /// Flag to indicate if the directive is cancellable.
     const bool IsCancellable;
 
+    /// Blocks that branch to the finalization block because a cancel barrier
+    /// observed the cancellation. The threads taking them have already met all
+    /// other threads in that barrier.
+    SmallVector<BasicBlock *, 2> CancelBarrierBlocks;
+
     /// The basic block to which control should be transferred to
     /// implement the FiniCB. Memoized to avoid generating finalization
     /// multiple times.
@@ -2685,10 +2690,13 @@ public:
   /// \param CancelFlag Flag indicating if the cancellation is performed.
   /// \param CanceledDirective The kind of directive that is cancled.
   /// \param ExitCB Extra code to be generated in the exit block.
+  /// \param FromCancelBarrier True if \p CancelFlag is the result of a cancel
+  ///                          barrier.
   ///
   /// \return an error, if any were triggered during execution.
   LLVM_ABI Error emitCancelationCheckImpl(Value *CancelFlag,
-                                          omp::Directive CanceledDirective);
+                                          omp::Directive CanceledDirective,
+                                          bool FromCancelBarrier = false);
 
   /// Generate a target region entry call.
   ///
