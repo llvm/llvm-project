@@ -133,13 +133,15 @@ entry:
 ; CHECK-SEC-ELF-COUNT-3:    .pseudo_probe_desc PROGBITS
 ; CHECK-SEC-ELF:            .pseudo_probe      PROGBITS {{.*}} 00   L  3   0  1
 ; CHECK-SEC-ELF-NEXT:       .pseudo_probe      PROGBITS {{.*}} 00   L  5   0  1
+;; Only foo2 is local and needs a relocation.
+; CHECK-SEC-ELF-NEXT:       .rela.pseudo_probe RELA     {{.*}} 000018 18 I
 ; CHECK-SEC-ELF-NEXT:       .pseudo_probe      PROGBITS {{.*}} 00   LG 8   0  1
 ; CHECK-SEC-ELF-NOT:   .rela.pseudo_probe
 
 ; CHECK-SEC-ELF:       COMDAT group section [    7] `.group' [foo3] contains 2 sections:
 ; CHECK-SEC-ELF-NEXT:     [Index]    Name
 ; CHECK-SEC-ELF-NEXT:     [    8]   .text.foo3
-; CHECK-SEC-ELF-NEXT:     [   21]   .pseudo_probe
+; CHECK-SEC-ELF-NEXT:     [   22]   .pseudo_probe
 ; CHECK-SEC-ELF-EMPTY:
 ; CHECK-SEC-ELF-NEXT:  COMDAT group section [   10] `.group' [.pseudo_probe_desc_foo.{{[0-9a-f]+}}] contains 1 sections:
 ; CHECK-SEC-ELF-NEXT:     [Index]    Name
@@ -160,6 +162,7 @@ entry:
 ; CHECK-SEC2-ELF-COUNT-3:   .pseudo_probe_desc PROGBITS
 ; CHECK-SEC2-ELF:           .pseudo_probe      PROGBITS {{.*}} 00   L  3   0  1
 ; CHECK-SEC2-ELF-NEXT:      .pseudo_probe      PROGBITS {{.*}} 00   L  5   0  1
+; CHECK-SEC2-ELF-NEXT:      .rela.pseudo_probe RELA     {{.*}} 000018 18 I
 ; CHECK-SEC2-ELF-NEXT:      .pseudo_probe      PROGBITS {{.*}} 00   LG 8   0  1
 ; CHECK-SEC2-ELF-NOT:  .rela.pseudo_probe
 
