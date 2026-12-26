@@ -7,7 +7,6 @@ from lldbsuite.test.lldbarm64e import Arm64eTestBase
 
 class TestPtrAuthObjectiveC(Arm64eTestBase):
     NO_DEBUG_INFO_TESTCASE = True
-    SHARED_BUILD_TESTCASE = False
 
     def test_objc_message_send(self):
         self.build()

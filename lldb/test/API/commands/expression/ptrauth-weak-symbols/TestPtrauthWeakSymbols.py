@@ -10,7 +10,6 @@ from lldbsuite.test.lldbarm64e import Arm64eTestBase
 
 
 class TestWeakSymbolsInExpressionsOnArm64e(Arm64eTestBase):
-    SHARED_BUILD_TESTCASE = False
     NO_DEBUG_INFO_TESTCASE = True
 
     @skipIf(compiler="clang", compiler_version=["<", "19.0"])

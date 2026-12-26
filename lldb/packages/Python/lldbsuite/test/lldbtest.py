@@ -1651,6 +1651,13 @@ class Base(unittest.TestCase):
         assert variant is not None, "test is not expanded along typesystem_clike"
         return variant == "clike"
 
+    @classmethod
+    def getClassBuildDictionary(cls) -> dict[str, str] | None:
+        """Build variables that apply to every build of this test class. This
+        should be preferred over overwriting build() as it allows shared builds
+        between test cases."""
+        return None
+
     def build(
         self,
         *,
@@ -1666,6 +1673,11 @@ class Base(unittest.TestCase):
                 self.SHARED_BUILD_TESTCASE,
                 "shared build tests reuse the same compilation artifacts for all test functions",
             )
+
+        # Fetch the default build variables from the test class and let
+        # `dictionary` overwrite them.
+        if class_dictionary := self.getClassBuildDictionary():
+            dictionary = {**class_dictionary, **(dictionary or {})}
 
         if not architecture and configuration.arch:
             architecture = configuration.arch
