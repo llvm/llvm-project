@@ -253,6 +253,7 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
       // Store-to-load forwarding, loads can be sometimes simplified to
       // constants from stores introduced by previous inlining
       if (DidInline) {
+        bool ForwardedLoad = false;
         for (Value *Arg : CB->args()) {
           auto *LI = dyn_cast<LoadInst>(Arg);
           if (!LI || !LI->isSimple())
@@ -275,7 +276,10 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
           }
           LI->replaceAllUsesWith(C);
           LI->eraseFromParent();
+          ForwardedLoad = true;
         }
+        if (ForwardedLoad)
+          Advisor.onCallerChanged(F);
       }
 
       std::unique_ptr<InlineAdvice> Advice =
