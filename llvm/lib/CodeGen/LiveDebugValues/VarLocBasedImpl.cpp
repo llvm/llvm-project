@@ -1825,6 +1825,7 @@ void VarLocBasedLDV::transferSpillOrRestoreInst(MachineInstr &MI,
         KillSet.insert(ID);
         if (!InsertAfterMI)
           continue;
+
         unsigned SpillLocIdx = VL.getSpillLocIdx(*Loc);
         VarLoc::MachineLoc OldLoc = VL.Locs[SpillLocIdx];
         VarLoc UndefVL = VarLoc::CreateCopyLoc(VL, OldLoc, 0);
@@ -2407,6 +2408,7 @@ bool VarLocBasedLDV::ExtendRanges(MachineFunction &MF,
           if (!MI.isBundle())
             process(MI, OpenRanges, VarLocIDs, Transfers, EntryValTransfers,
                     RegSetInstrs);
+
         OLChanged |= transferTerminator(MBB, OpenRanges, OutLocs, VarLocIDs);
 
         LLVM_DEBUG(printVarLocInMBB(MF, OutLocs, VarLocIDs,
