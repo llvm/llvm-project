@@ -1,4 +1,7 @@
-; RUN: opt < %s -passes=instcombine -S | grep "store i8" | count 2
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
+
+; CHECK-COUNT-2: store i8
+; CHECK-NOT: store i8
 
 define i32 @a(ptr %s) nounwind  {
 entry:

@@ -1,6 +1,12 @@
 ; RUN: opt < %s -S -passes=instcombine > %t
-; RUN: grep "= getelementptr" %t | count 20
-; RUN: grep "= phi" %t | count 13
+; RUN: FileCheck --check-prefix=GEP %s < %t
+; RUN: FileCheck --check-prefix=PHI %s < %t
+
+; GEP-COUNT-20: = getelementptr
+; GEP-NOT: = getelementptr
+
+; PHI-COUNT-13: = phi
+; PHI-NOT: = phi
 
 ; Don't push the geps through these phis, because they would require
 ; two phis each, which burdens the loop with high register pressure.

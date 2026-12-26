@@ -1,4 +1,4 @@
-; RUN: opt < %s -passes=instcombine -S | grep zeroext
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
 	%struct.FRAME.nest = type { i32, ptr }
 	%struct.__builtin_trampoline = type { [10 x i8] }
@@ -8,6 +8,8 @@ declare ptr @llvm.adjust.trampoline(ptr) nounwind
 
 declare i32 @f(ptr nest , ...)
 
+; CHECK-LABEL: define{{.*}} @nest(
+; CHECK: %tmp2.i = call i32 (ptr, ...) @f(ptr nest nonnull %FRAME.0, i32 zeroext 0)
 define i32 @nest(i32 %n) {
 entry:
 	%FRAME.0 = alloca %struct.FRAME.nest, align 8		; <ptr> [#uses=3]

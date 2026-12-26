@@ -1,4 +1,7 @@
-; RUN: opt < %s -passes=instcombine -S | grep "store i32" | count 2
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
+
+; CHECK-COUNT-2: store i32
+; CHECK-NOT: store i32
 
 @g_139 = global i32 0           ; <ptr> [#uses=2]
 

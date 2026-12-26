@@ -1,5 +1,10 @@
-; RUN: opt < %s -passes=simplifycfg,instcombine -S | grep '[^-]1.000000e-01' | count 2
-; RUN: opt < %s -passes=simplifycfg,instcombine -S | grep -- '-1.000000e-01' | count 2
+; RUN: opt < %s -passes=simplifycfg,instcombine -S | FileCheck --implicit-check-not="{{[^-]}}1.000000e-01" --implicit-check-not=-1.000000e-01 %s
+
+; CHECK: {{[^-]}}1.000000e-01
+; CHECK: -1.000000e-01
+; CHECK: {{[^-]}}1.000000e-01
+; CHECK: -1.000000e-01
+
 ; check constant folding for 'frem'.  PR 3316.
 
 ; ModuleID = 'tt.c'

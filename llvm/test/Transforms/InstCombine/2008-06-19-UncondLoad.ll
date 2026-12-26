@@ -1,4 +1,8 @@
-; RUN: opt < %s -passes=instcombine -S | grep load | count 3
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
+
+; CHECK-COUNT-3: load
+; CHECK-NOT: load
+
 ; PR2471
 
 declare i32 @x(ptr)

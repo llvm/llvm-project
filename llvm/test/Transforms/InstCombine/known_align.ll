@@ -1,10 +1,12 @@
-; RUN: opt < %s -passes=instcombine -S | grep "align 1"
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 ; END.
 
 	%struct.p = type <{ i8, i32 }>
 @t = global %struct.p <{ i8 1, i32 10 }>		; <ptr> [#uses=1]
 @u = weak global %struct.p zeroinitializer		; <ptr> [#uses=1]
 
+; CHECK-LABEL: define{{.*}} @main(
+; CHECK: %tmp3 = load i32, ptr getelementptr inbounds nuw (i8, ptr @t, i64 1), align 1
 define i32 @main() {
 entry:
 	%retval = alloca i32, align 4		; <ptr> [#uses=2]

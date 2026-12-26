@@ -1,10 +1,11 @@
-; RUN: opt < %s -passes=instcombine -S | \
-; RUN:   grep "icmp sgt"
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 ; END.
 target datalayout = "e-p:32:32"
 target triple = "i686-pc-linux-gnu"
 	%struct.point = type { i32, i32 }
 
+; CHECK-LABEL: define{{.*}} @visible(
+; CHECK: %tmp26 = icmp sgt i32 %tmp13, 0
 define i32 @visible(i32 %direction, i64 %p1.0, i64 %p2.0, i64 %p3.0) {
 entry:
 	%p1_addr = alloca %struct.point		; <ptr> [#uses=2]

@@ -1,4 +1,4 @@
-;RUN: opt < %s -passes=instcombine -S | grep zext
+;RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
 ; Make sure the uint isn't removed.  Instcombine in llvm 1.9 was dropping the 
 ; uint cast which was causing a sign extend. This only affected code with 
@@ -10,6 +10,8 @@ target datalayout = "e-p:32:32"
 
 declare i32 @printf(ptr, ...)
 
+; CHECK-LABEL: define{{.*}} @main(
+; CHECK: %tmp3 = zext i32 %tmp2 to i64
 define i32 @main(i32 %x, ptr %a) {
 entry:
         %tmp = getelementptr [6 x i8], ptr @str, i32 0, i64 0               ; <ptr> [#uses=1]

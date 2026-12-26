@@ -1,4 +1,7 @@
-; RUN: opt < %s -passes=mem2reg,instcombine -S | grep "ret i32 1" | count 8
+; RUN: opt < %s -passes=mem2reg,instcombine -S | FileCheck %s
+
+; CHECK-COUNT-8: ret i32 1
+; CHECK-NOT: ret i32 1
 
 define i32 @test1() {
 entry:

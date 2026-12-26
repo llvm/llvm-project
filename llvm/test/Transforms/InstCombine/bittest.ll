@@ -1,8 +1,11 @@
-; RUN: opt < %s -passes=instcombine,simplifycfg -S |\
-; RUN:    not grep "call void @abort"
+; RUN: opt < %s -passes=instcombine,simplifycfg -S | FileCheck %s
+
+; CHECK-NOT: call void @abort
 
 @b_rec.0 = external global i32          ; <ptr> [#uses=2]
 
+; CHECK-LABEL: define{{.*}} @_Z12h000007_testv(
+; CHECK-NOT: call void @abort
 define void @_Z12h000007_testv(ptr %P) {
 entry:
         %tmp.2 = load i32, ptr @b_rec.0             ; <i32> [#uses=1]

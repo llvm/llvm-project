@@ -1,6 +1,8 @@
-; RUN: opt < %s -passes=instcombine -S | grep "ashr"
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 ; PR1499
 
+; CHECK-LABEL: define{{.*}} @av_cmp_q_cond_true(
+; CHECK: %tmp31 = ashr i64 %tmp30, 63
 define void @av_cmp_q_cond_true(ptr %retval, ptr %tmp9, ptr %tmp10) {
 newFuncRoot:
 	br label %cond_true

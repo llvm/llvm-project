@@ -1,7 +1,9 @@
-; RUN: opt < %s -passes=instcombine -S | grep "fadd double .sx, .sy"
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 ; The 'or' has multiple uses, make sure that this doesn't prevent instcombine
 ; from propagating the extends to the truncs.
 
+; CHECK-LABEL: define{{.*}} @ScaleObjectAdd(
+; CHECK: fadd double %sx, %sy
 define double @ScaleObjectAdd(double %sx, double %sy, double %sz) nounwind {
 entry:
         %sx34 = bitcast double %sx to i64               ; <i64> [#uses=1]

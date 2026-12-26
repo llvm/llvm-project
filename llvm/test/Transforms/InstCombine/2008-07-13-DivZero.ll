@@ -1,9 +1,11 @@
-; RUN: opt < %s -passes=instcombine -S | grep "lshr.*3"
-; RUN: opt < %s -passes=instcombine -S | grep "call .*%cond"
+; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 ; PR2506
 
 ; We can simplify the operand of udiv to '8', but not the operand to the
 ; call.  If the callee never returns, we can't assume the div is reachable.
+; CHECK-LABEL: define{{.*}} @a(
+; CHECK: call {{.*}}%cond
+; CHECK: lshr{{.*}}3
 define i32 @a(i32 %x, i32 %y) {
 entry:
         %tobool = icmp ne i32 %y, 0             ; <i1> [#uses=1]
