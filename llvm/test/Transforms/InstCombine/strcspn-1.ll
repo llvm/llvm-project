@@ -45,6 +45,19 @@ define i64 @test_simplify3() {
   ret i64 %ret
 }
 
+; Check strspn(s, "abcba") -> strspn(s, "abc")
+
+define i64 @test_simplify4(ptr %s) {
+; CHECK-LABEL: @test_simplify4(
+; CHECK-NEXT:    [[STRCSPN:%.*]] = call i64 @strcspn(ptr [[S:%.*]], ptr nonnull @str)
+; CHECK-NEXT:    ret i64 [[STRCSPN]]
+;
+  %ret = call i64 @strcspn(ptr %s, ptr @abcba)
+  ret i64 %ret
+}
+
+; Check cases that shouldn't be simplified.
+
 ; Check cases that shouldn't be simplified.
 
 define i64 @test_no_simplify1(ptr %str, ptr %pat) {
