@@ -337,11 +337,16 @@ Error ProfiledBinary::load(StringRef TripleStr) {
   return Error::success();
 }
 
-bool ProfiledBinary::inlineContextEqual(uint64_t Address1, uint64_t Address2) {
-  const SampleContextFrameVector &Context1 =
-      getCachedFrameLocationStack(Address1).Frames;
-  const SampleContextFrameVector &Context2 =
-      getCachedFrameLocationStack(Address2).Frames;
+Expected<bool> ProfiledBinary::inlineContextEqual(uint64_t Address1,
+                                                  uint64_t Address2) {
+  auto Stack1OrErr = getCachedFrameLocationStack(Address1);
+  if (!Stack1OrErr)
+    return Stack1OrErr.takeError();
+  auto Stack2OrErr = getCachedFrameLocationStack(Address2);
+  if (!Stack2OrErr)
+    return Stack2OrErr.takeError();
+  const SampleContextFrameVector &Context1 = (*Stack1OrErr)->Frames;
+  const SampleContextFrameVector &Context2 = (*Stack2OrErr)->Frames;
   if (Context1.size() != Context2.size())
     return false;
   if (Context1.empty())
@@ -354,7 +359,7 @@ bool ProfiledBinary::inlineContextEqual(uint64_t Address1, uint64_t Address2) {
                     Context2.begin(), Context2.begin() + Context2.size() - 1);
 }
 
-SampleContextFrameVector
+Expected<SampleContextFrameVector>
 ProfiledBinary::getExpandedContext(const SmallVectorImpl<uint64_t> &Stack,
                                    bool &WasLeafInlined) {
   SampleContextFrameVector ContextVec;
@@ -362,8 +367,10 @@ ProfiledBinary::getExpandedContext(const SmallVectorImpl<uint64_t> &Stack,
     return ContextVec;
   // Process from frame root to leaf
   for (size_t I = 0, E = Stack.size(); I != E; ++I) {
-    const FrameLocationStack &ExpandedContext =
-        getCachedFrameLocationStack(Stack[I]);
+    auto ExpandedContextOrErr = getCachedFrameLocationStack(Stack[I]);
+    if (!ExpandedContextOrErr)
+      return ExpandedContextOrErr.takeError();
+    const FrameLocationStack &ExpandedContext = **ExpandedContextOrErr;
     // An instruction without a valid debug line will be ignored by sample
     // processing
     if (ExpandedContext.Frames.empty())
@@ -627,14 +634,12 @@ Error ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
   return Error::success();
 }
 
-void ProfiledBinary::decodePseudoProbe() {
-  OwningBinary<Binary> OBinary =
-      unwrapOrError(createBinary(PseudoProbeBinPath), PseudoProbeBinPath);
-  auto *Obj = cast<ObjectFile>(OBinary.getBinary());
-  if (Error E = decodePseudoProbe(Obj)) {
-    reportError(std::move(E));
-    ::exit(EXIT_FAILURE);
-  }
+Error ProfiledBinary::decodePseudoProbe() {
+  auto BinaryOrErr = createBinary(PseudoProbeBinPath);
+  if (!BinaryOrErr)
+    return makeProfgenError(BinaryOrErr.takeError(), PseudoProbeBinPath);
+  auto *Obj = cast<ObjectFile>(BinaryOrErr->getBinary());
+  return decodePseudoProbe(Obj);
 }
 
 void ProfiledBinary::setIsFuncEntry(FuncRange *FuncRange,
@@ -710,10 +715,12 @@ Error ProfiledBinary::dissassembleSymbol(std::size_t SI,
         if (Cur < 40)
           outs().indent(40 - Cur);
         InstructionPointer IP(this, Address);
-        FrameLocationStack LocStack =
+        auto LocStackOrErr =
             symbolize(IP, ShowCanonicalFnName, ShowPseudoProbe);
-        outs() << getReversedLocWithContext(LocStack.Frames,
-                                            LocStack.HasValidLeafLoc);
+        if (!LocStackOrErr)
+          return LocStackOrErr.takeError();
+        outs() << getReversedLocWithContext(LocStackOrErr->Frames,
+                                            LocStackOrErr->HasValidLeafLoc);
       }
       outs() << "\n";
     }
@@ -1288,15 +1295,16 @@ symbolize::LLVMSymbolizer::Options ProfiledBinary::getSymbolizerOpts() const {
   return SymbolizerOpts;
 }
 
-FrameLocationStack ProfiledBinary::symbolize(const InstructionPointer &IP,
-                                             bool UseCanonicalFnName,
-                                             bool UseProbeDiscriminator) {
+Expected<FrameLocationStack>
+ProfiledBinary::symbolize(const InstructionPointer &IP, bool UseCanonicalFnName,
+                          bool UseProbeDiscriminator) {
   assert(this == IP.Binary &&
          "Binary should only symbolize its own instruction");
-  DIInliningInfo InlineStack =
-      unwrapOrError(Symbolizer->symbolizeInlinedCode(
-                        SymbolizerPath.str(), getSectionedAddress(IP.Address)),
-                    SymbolizerPath);
+  auto InlineStackOrErr = Symbolizer->symbolizeInlinedCode(
+      SymbolizerPath.str(), getSectionedAddress(IP.Address));
+  if (!InlineStackOrErr)
+    return makeProfgenError(InlineStackOrErr.takeError(), SymbolizerPath);
+  DIInliningInfo InlineStack = std::move(*InlineStackOrErr);
 
   FrameLocationStack CallStack;
   for (int32_t I = InlineStack.getNumberOfFrames() - 1; I >= 0; I--) {
@@ -1350,19 +1358,23 @@ FrameLocationStack ProfiledBinary::symbolize(const InstructionPointer &IP,
   return CallStack;
 }
 
-DIGlobal ProfiledBinary::symbolizeData(uint64_t Address) {
-  return unwrapOrError(Symbolizer->symbolizeData(SymbolizerPath.str(),
-                                                 getSectionedAddress(Address)),
-                       SymbolizerPath);
+Expected<DIGlobal> ProfiledBinary::symbolizeData(uint64_t Address) {
+  auto DataOrErr = Symbolizer->symbolizeData(SymbolizerPath.str(),
+                                             getSectionedAddress(Address));
+  if (!DataOrErr)
+    return makeProfgenError(DataOrErr.takeError(), SymbolizerPath);
+  return std::move(*DataOrErr);
 }
 
-StringRef ProfiledBinary::symbolizeDataAddress(uint64_t Address) {
-  DIGlobal DataDIGlobal = symbolizeData(Address);
-  return NameStrings.insert(DataDIGlobal.Name).first->getKey();
+Expected<StringRef> ProfiledBinary::symbolizeDataAddress(uint64_t Address) {
+  auto DataOrErr = symbolizeData(Address);
+  if (!DataOrErr)
+    return DataOrErr.takeError();
+  return NameStrings.insert(DataOrErr->Name).first->getKey();
 }
 
-void ProfiledBinary::computeInlinedContextSizeForRange(uint64_t RangeBegin,
-                                                       uint64_t RangeEnd) {
+Error ProfiledBinary::computeInlinedContextSizeForRange(uint64_t RangeBegin,
+                                                        uint64_t RangeEnd) {
   InstructionPointer IP(this, RangeBegin, true);
 
   if (IP.Address != RangeBegin)
@@ -1370,24 +1382,29 @@ void ProfiledBinary::computeInlinedContextSizeForRange(uint64_t RangeBegin,
                          << format("%8" PRIx64, RangeBegin) << "\n";
 
   if (IP.Address >= RangeEnd)
-    return;
+    return Error::success();
 
   do {
-    const FrameLocationStack SymbolizedCallStack =
+    auto SymbolizedCallStackOrErr =
         getFrameLocationStack(IP.Address, usePseudoProbes());
+    if (!SymbolizedCallStackOrErr)
+      return SymbolizedCallStackOrErr.takeError();
     uint64_t Size = AddressToInstSizeMap[IP.Address];
     // Record instruction size for the corresponding context
-    FuncSizeTracker.addInstructionForContext(SymbolizedCallStack.Frames, Size);
+    FuncSizeTracker.addInstructionForContext(SymbolizedCallStackOrErr->Frames,
+                                             Size);
 
   } while (IP.advance() && IP.Address < RangeEnd);
+  return Error::success();
 }
 
-void ProfiledBinary::computeInlinedContextSizeForFunc(
+Error ProfiledBinary::computeInlinedContextSizeForFunc(
     const BinaryFunction *Func) {
   // Note that a function can be spilt into multiple ranges, so compute for all
   // ranges of the function.
   for (const auto &Range : Func->Ranges)
-    computeInlinedContextSizeForRange(Range.first, Range.second);
+    if (Error E = computeInlinedContextSizeForRange(Range.first, Range.second))
+      return E;
 
   // Track optimized-away inlinee for probed binary. A function inlined and then
   // optimized away should still have their probes left over in places.
@@ -1399,6 +1416,7 @@ void ProfiledBinary::computeInlinedContextSizeForFunc(
                                                  ProbeContext);
     }
   }
+  return Error::success();
 }
 
 void ProfiledBinary::loadSymbolsFromPseudoProbe() {

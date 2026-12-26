@@ -46,8 +46,8 @@ public:
   static std::unique_ptr<ProfileGeneratorBase>
   create(ProfiledBinary *Binary, SampleProfileMap &ProfileMap,
          bool profileIsCS);
-  virtual void generateProfile() = 0;
-  void write();
+  virtual Error generateProfile() = 0;
+  Error write();
 
   static uint32_t
   getDuplicationFactor(unsigned Discriminator,
@@ -69,8 +69,8 @@ public:
 
 protected:
   // Use SampleProfileWriter to serialize profile map
-  void write(std::unique_ptr<SampleProfileWriter> Writer,
-             SampleProfileMap &ProfileMap);
+  Error write(std::unique_ptr<SampleProfileWriter> Writer,
+              SampleProfileMap &ProfileMap);
   /*
   For each region boundary point, mark if it is begin or end (or both) of
   the region. Boundary points are inclusive. Log the sample count as well
@@ -164,10 +164,10 @@ public:
       : ProfileGeneratorBase(Binary, Counters){};
   ProfileGenerator(ProfiledBinary *Binary, const SampleProfileMap &&Profiles)
       : ProfileGeneratorBase(Binary, std::move(Profiles)){};
-  void generateProfile() override;
+  Error generateProfile() override;
 
 private:
-  void generateLineNumBasedProfile();
+  Error generateLineNumBasedProfile();
   void generateProbeBasedProfile();
   RangeSample preprocessRangeCounter(const RangeSample &RangeCounter);
   FunctionSamples &getTopLevelFunctionProfile(FunctionId FuncName);
@@ -177,16 +177,16 @@ private:
   FunctionSamples &
   getLeafProfileAndAddTotalSamples(const SampleContextFrameVector &FrameVec,
                                    uint64_t Count);
-  void populateBodySamplesForAllFunctions(const RangeSample &RangeCounter);
-  void
+  Error populateBodySamplesForAllFunctions(const RangeSample &RangeCounter);
+  Error
   populateBoundarySamplesForAllFunctions(const BranchSample &BranchCounters);
   void
   populateBodySamplesWithProbesForAllFunctions(const RangeSample &RangeCounter);
   void populateBoundarySamplesWithProbesForAllFunctions(
       const BranchSample &BranchCounters);
-  void populateTypeSamplesForAllFunctions(
+  Error populateTypeSamplesForAllFunctions(
       const VTableAccessSample &VTableAccessSamples);
-  void populateDataAccessSamples(const DataAccessSample &DataAccessSamples);
+  Error populateDataAccessSamples(const DataAccessSample &DataAccessSamples);
   void postProcessProfiles();
   void trimColdProfiles(uint64_t ColdCntThreshold);
   bool collectFunctionsFromLLVMProfile(
@@ -200,7 +200,7 @@ public:
       : ProfileGeneratorBase(Binary, Counters){};
   CSProfileGenerator(ProfiledBinary *Binary, SampleProfileMap &Profiles)
       : ProfileGeneratorBase(Binary), ContextTracker(Profiles, nullptr){};
-  void generateProfile() override;
+  Error generateProfile() override;
 
   // Trim the context stack at a given depth.
   template <typename T>
@@ -318,7 +318,7 @@ public:
   }
 
 private:
-  void generateLineNumBasedProfile();
+  Error generateLineNumBasedProfile();
 
   FunctionSamples *getOrCreateFunctionSamples(ContextTrieNode *ContextNode,
                                               bool WasLeafInlined = false);
@@ -330,16 +330,16 @@ private:
 
   // For profiled only functions, on-demand compute their inline context
   // function byte size which is used by the pre-inliner.
-  void computeSizeForProfiledFunctions();
+  Error computeSizeForProfiledFunctions();
   // Post processing for profiles before writing out, such as mermining
   // and trimming cold profiles, running preinliner on profiles.
   void postProcessProfiles();
 
-  void populateBodySamplesForFunction(FunctionSamples &FunctionProfile,
-                                      const RangeSample &RangeCounters);
+  Error populateBodySamplesForFunction(FunctionSamples &FunctionProfile,
+                                       const RangeSample &RangeCounters);
 
-  void populateBoundarySamplesForFunction(ContextTrieNode *CallerNode,
-                                          const BranchSample &BranchCounters);
+  Error populateBoundarySamplesForFunction(ContextTrieNode *CallerNode,
+                                           const BranchSample &BranchCounters);
 
   void populateInferredFunctionSamples(ContextTrieNode &Node);
 

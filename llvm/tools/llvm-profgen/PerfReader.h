@@ -430,7 +430,7 @@ struct FrameStack {
     if (!Stack.empty())
       Stack.pop_back();
   }
-  std::shared_ptr<StringBasedCtxKey> getContextKey();
+  Expected<std::shared_ptr<StringBasedCtxKey>> getContextKey();
 };
 
 struct AddressStack {
@@ -448,7 +448,7 @@ struct AddressStack {
     if (!Stack.empty())
       Stack.pop_back();
   }
-  std::shared_ptr<AddrBasedCtxKey> getContextKey();
+  Expected<std::shared_ptr<AddrBasedCtxKey>> getContextKey();
 };
 
 /*
@@ -474,7 +474,7 @@ class VirtualUnwinder {
 public:
   VirtualUnwinder(ContextSampleCounterMap *Counter, ProfiledBinary *B)
       : CtxCounterMap(Counter), Binary(B) {}
-  bool unwind(const PerfSample *Sample, uint64_t Repeat);
+  Error unwind(const PerfSample *Sample, uint64_t Repeat);
   std::set<uint64_t> &getUntrackedCallsites() { return UntrackedCallsites; }
 
   uint64_t NumTotalBranches = 0;
@@ -535,16 +535,16 @@ private:
   bool isValidState(UnwindState &State) const { return !State.Invalid; }
 
   void unwindCall(UnwindState &State);
-  void unwindLinear(UnwindState &State, uint64_t Repeat);
+  Error unwindLinear(UnwindState &State, uint64_t Repeat);
   void unwindReturn(UnwindState &State);
   void unwindBranch(UnwindState &State);
 
   template <typename T>
-  void collectSamplesFromFrame(UnwindState::ProfiledFrame *Cur, T &Stack);
+  Error collectSamplesFromFrame(UnwindState::ProfiledFrame *Cur, T &Stack);
   // Collect each samples on trie node by DFS traversal
   template <typename T>
-  void collectSamplesFromFrameTrie(UnwindState::ProfiledFrame *Cur, T &Stack);
-  void collectSamplesFromFrameTrie(UnwindState::ProfiledFrame *Cur);
+  Error collectSamplesFromFrameTrie(UnwindState::ProfiledFrame *Cur, T &Stack);
+  Error collectSamplesFromFrameTrie(UnwindState::ProfiledFrame *Cur);
 
   void recordBranchCount(const LBREntry &Branch, UnwindState &State,
                          uint64_t Repeat);
@@ -719,7 +719,7 @@ public:
 
 private:
   // Unwind the hybrid samples after aggregration
-  void unwindSamples();
+  Error unwindSamples();
 
   uint64_t NumBogusTrace = 0;
   uint64_t NumTotalHybridSample = 0;
