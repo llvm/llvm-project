@@ -1642,6 +1642,8 @@
 // RUN: %clang -### %s -no-pie 2>&1 \
 // RUN:     --target=x86_64-pc-linux-musl \
 // RUN:   | FileCheck --check-prefix=CHECK-MUSL-X86_64 %s
+// RUN: %clang -### %s --target=amd64-pc-linux-musl 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-X86_64 %s
 // RUN: %clang -### %s -no-pie 2>&1 \
 // RUN:     --target=mips-pc-linux-musl \
 // RUN:   | FileCheck --check-prefix=CHECK-MUSL-MIPS %s
@@ -1693,6 +1695,10 @@
 // RUN: %clang -### %s -no-pie 2>&1 \
 // RUN:     --target=powerpc64-pc-linux-musl \
 // RUN:   | FileCheck --check-prefix=CHECK-MUSL-PPC64 %s
+// RUN: %clang -### %s --target=ppc64-pc-linux-musl 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC64 %s
+// RUN: %clang -### %s --target=ppc64le-pc-linux-musl 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC64LE %s
 // RUN: %clang -### %s -no-pie 2>&1 \
 // RUN:     --target=powerpcspe-pc-linux-musl \
 // RUN:   | FileCheck --check-prefix=CHECK-MUSL-PPCSPE %s
@@ -1735,9 +1741,13 @@
 // RUN: %clang -### %s -no-pie 2>&1 \
 // RUN:     --target=aarch64-pc-linux-musl \
 // RUN:   | FileCheck --check-prefix=CHECK-MUSL-AARCH64 %s
+// RUN: %clang -### %s --target=arm64-pc-linux-musl 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-AARCH64 %s
 // RUN: %clang -### %s -no-pie 2>&1 \
 // RUN:     --target=aarch64_be-pc-linux-musl \
 // RUN:   | FileCheck --check-prefix=CHECK-MUSL-AARCH64_BE %s
+// RUN: %clang -### %s --target=systemz-pc-linux-musl 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-S390X %s
 // RUN: %clang -### %s --target=riscv32-pc-linux-musl -march=rv32im -mabi=ilp32 2>&1 | \
 // RUN:   FileCheck --check-prefix=CHECK-MUSL-RISCV32-SF %s
 // RUN: %clang -### %s --target=riscv32-pc-linux-musl -march=rv32imf -mabi=ilp32f 2>&1 | \
@@ -1768,6 +1778,7 @@
 // CHECK-MUSL-O32-OVERRIDE:   "-dynamic-linker" "/lib/ld-musl-mipsel.so.1"
 // CHECK-MUSL-R2-OVERRIDE:    "-dynamic-linker" "/lib/ld-musl-mips64el.so.1"
 // CHECK-MUSL-PPC:        "-dynamic-linker" "/lib/ld-musl-powerpc.so.1"
+// CHECK-MUSL-PPC64LE:    "-dynamic-linker" "/lib/ld-musl-powerpc64le.so.1"
 // CHECK-MUSL-PPC64:      "-dynamic-linker" "/lib/ld-musl-powerpc64.so.1"
 // CHECK-MUSL-PPCSPE:     "-dynamic-linker" "/lib/ld-musl-powerpc-sf.so.1"
 // CHECK-MUSL-ARM:        "-dynamic-linker" "/lib/ld-musl-arm.so.1"
@@ -1776,6 +1787,7 @@
 // CHECK-MUSL-ARMEBHF:    "-dynamic-linker" "/lib/ld-musl-armebhf.so.1"
 // CHECK-MUSL-AARCH64:    "-dynamic-linker" "/lib/ld-musl-aarch64.so.1"
 // CHECK-MUSL-AARCH64_BE: "-dynamic-linker" "/lib/ld-musl-aarch64_be.so.1"
+// CHECK-MUSL-S390X:      "-dynamic-linker" "/lib/ld-musl-s390x.so.1"
 // CHECK-MUSL-RISCV32-SF: "-dynamic-linker" "/lib/ld-musl-riscv32-sf.so.1"
 // CHECK-MUSL-RISCV32-SP: "-dynamic-linker" "/lib/ld-musl-riscv32-sp.so.1"
 // CHECK-MUSL-RISCV32:    "-dynamic-linker" "/lib/ld-musl-riscv32.so.1"
