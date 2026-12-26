@@ -3,11 +3,8 @@
 
 ; Profitability of interchanging [loop.i, loop.k] with the default rules when
 ; loop.k contains the sibling subloops loop.l and loop.m. The vectorization
-; rule should not apply to such a pair: by default the vectorizer only handles
+; rule doesn't apply to such a pair: by default the vectorizer only handles
 ; innermost loops, and neither loop.i nor loop.k can become one.
-;
-; FIXME: [loop.i, loop.k] is not a candidate currently, so no function is
-; changed.
 
 ; loop.l stores to A[i][k + 1] and loop.m loads from A[i][k], so loop.k carries
 ; a dependence that is not known to be forward, and loop.i carries none. The
@@ -120,21 +117,25 @@ exit:
 ;       for (m = 0; m < 64; m++)
 ;         B[k][i][m] = 1;
 ;     }
-;
-; FIXME: loop.i and loop.k should be interchanged.
 define void @profitable_per_instorder(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: define void @profitable_per_instorder(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER_PREHEADER:.*]]
+; CHECK:       [[LOOP_I_HEADER_PREHEADER:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_I_HEADER:.*]]
 ; CHECK:       [[LOOP_I_HEADER]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH:.*]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH:.*]] ], [ 0, %[[LOOP_I_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER_SPLIT:.*]]
+; CHECK:       [[LOOP_K_HEADER_PREHEADER]]:
 ; CHECK-NEXT:    br label %[[LOOP_K_HEADER:.*]]
 ; CHECK:       [[LOOP_K_HEADER]]:
-; CHECK-NEXT:    [[K:%.*]] = phi i64 [ 0, %[[LOOP_I_HEADER]] ], [ [[K_NEXT:%.*]], %[[LOOP_K_LATCH:.*]] ]
+; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[TMP0:%.*]], %[[LOOP_K_LATCH_SPLIT:.*]] ], [ 0, %[[LOOP_K_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_I_HEADER_PREHEADER]]
+; CHECK:       [[LOOP_K_HEADER_SPLIT]]:
 ; CHECK-NEXT:    br label %[[LOOP_L:.*]]
 ; CHECK:       [[LOOP_L]]:
-; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_K_HEADER]] ], [ [[L_NEXT:%.*]], %[[LOOP_L]] ]
+; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_K_HEADER_SPLIT]] ], [ [[L_NEXT:%.*]], %[[LOOP_L]] ]
 ; CHECK-NEXT:    [[A_ELT:%.*]] = getelementptr [64 x [64 x i8]], ptr [[A]], i64 [[K]], i64 [[I]], i64 [[L]]
 ; CHECK-NEXT:    store i8 0, ptr [[A_ELT]], align 1
 ; CHECK-NEXT:    [[L_NEXT]] = add nuw nsw i64 [[L]], 1
@@ -148,15 +149,19 @@ define void @profitable_per_instorder(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    store i8 1, ptr [[B_ELT]], align 1
 ; CHECK-NEXT:    [[M_NEXT]] = add nuw nsw i64 [[M]], 1
 ; CHECK-NEXT:    [[M_DONE:%.*]] = icmp eq i64 [[M_NEXT]], 64
-; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH]], label %[[LOOP_M]]
+; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH:.*]], label %[[LOOP_M]]
 ; CHECK:       [[LOOP_K_LATCH]]:
-; CHECK-NEXT:    [[K_NEXT]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[K_NEXT:%.*]] = add nuw nsw i64 [[K]], 1
 ; CHECK-NEXT:    [[K_DONE:%.*]] = icmp eq i64 [[K_NEXT]], 64
-; CHECK-NEXT:    br i1 [[K_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_K_HEADER]]
+; CHECK-NEXT:    br label %[[LOOP_I_LATCH]]
+; CHECK:       [[LOOP_K_LATCH_SPLIT]]:
+; CHECK-NEXT:    [[TMP0]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 64
+; CHECK-NEXT:    br i1 [[TMP1]], label %[[EXIT:.*]], label %[[LOOP_K_HEADER]]
 ; CHECK:       [[LOOP_I_LATCH]]:
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[I_DONE:%.*]] = icmp eq i64 [[I_NEXT]], 64
-; CHECK-NEXT:    br i1 [[I_DONE]], label %[[EXIT:.*]], label %[[LOOP_I_HEADER]]
+; CHECK-NEXT:    br i1 [[I_DONE]], label %[[LOOP_K_LATCH_SPLIT]], label %[[LOOP_I_HEADER]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
