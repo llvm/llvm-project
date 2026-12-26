@@ -19,4 +19,8 @@ class Jit(DecoratorPlugin):
         return fop, fop.add_entry_block(arg_locs=[loc for _ in arg_types])
 
     def generate_return(self, op: Any, values: list[Any], loc: Any = None) -> None:
+        if values:
+            op.attributes["function_type"] = ir.TypeAttr.get(
+                ir.FunctionType.get(list(op.type.inputs), [v.type for v in values])
+            )
         func.ReturnOp(list(values), loc=loc)
