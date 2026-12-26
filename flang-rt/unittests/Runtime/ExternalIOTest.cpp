@@ -920,6 +920,52 @@ TEST(ExternalIOTests, TestUTF8Encoding) {
       << "EndIoStatement() for second CLOSE";
 }
 
+// Formatted input from a UTF-8 unit must not decode past the end of a record
+// that ends with an incomplete multi-byte encoding.
+TEST(ExternalIOTests, TruncatedUTF8AtEndOfRecord) {
+  static constexpr const char *path{"utf8trunc"};
+  std::FILE *file{std::fopen(path, "wb")};
+  ASSERT_NE(file, nullptr);
+  // Records end with the first byte of a 7-byte and of a 3-byte encoding.
+  std::fputs("\xfe\nab\xe2\n", file);
+  std::fclose(file);
+  // OPEN(FILE="utf8trunc",NEWUNIT=unit,ACCESS='SEQUENTIAL',ACTION='READ',&
+  //   FORM='FORMATTED',STATUS='OLD',ENCODING='UTF-8')
+  auto *io{IONAME(BeginOpenNewUnit)(__FILE__, __LINE__)};
+  ASSERT_TRUE(IONAME(SetAccess)(io, "SEQUENTIAL", 10))
+      << "SetAccess(SEQUENTIAL)";
+  ASSERT_TRUE(IONAME(SetAction)(io, "READ", 4)) << "SetAction(READ)";
+  ASSERT_TRUE(IONAME(SetFile)(io, path, std::strlen(path))) << "SetFile()";
+  ASSERT_TRUE(IONAME(SetForm)(io, "FORMATTED", 9)) << "SetForm(FORMATTED)";
+  ASSERT_TRUE(IONAME(SetStatus)(io, "OLD", 3)) << "SetStatus(OLD)";
+  ASSERT_TRUE(IONAME(SetEncoding)(io, "UTF-8", 5)) << "SetEncoding(UTF-8)";
+  int unit{-1};
+  ASSERT_TRUE(IONAME(GetNewUnit)(io, unit)) << "GetNewUnit()";
+  ASSERT_EQ(IONAME(EndIoStatement)(io), IostatOk)
+      << "EndIoStatement() for OPEN";
+  // READ(unit, '(A)') big -- big is longer than the unit's buffer
+  std::string big(1 << 17, '*');
+  io = IONAME(BeginExternalFormattedInput)("(A)", 3, nullptr, unit);
+  IONAME(EnableHandlers)(io, /*hasIoStat=*/true);
+  ASSERT_TRUE(IONAME(InputAscii)(io, big.data(), big.size()));
+  ASSERT_EQ(IONAME(EndIoStatement)(io), IostatOk)
+      << "EndIoStatement() for first READ";
+  EXPECT_EQ(big, std::string(big.size(), ' '));
+  // READ(unit, '(A)') small
+  char small[4]{'*', '*', '*', '*'};
+  io = IONAME(BeginExternalFormattedInput)("(A)", 3, nullptr, unit);
+  IONAME(EnableHandlers)(io, /*hasIoStat=*/true);
+  ASSERT_TRUE(IONAME(InputAscii)(io, small, sizeof small));
+  ASSERT_EQ(IONAME(EndIoStatement)(io), IostatOk)
+      << "EndIoStatement() for second READ";
+  EXPECT_EQ(std::string(small, sizeof small), "ab  ");
+  // CLOSE(UNIT=unit,STATUS='DELETE')
+  io = IONAME(BeginClose)(unit, __FILE__, __LINE__);
+  ASSERT_TRUE(IONAME(SetStatus)(io, "DELETE", 6)) << "SetStatus(DELETE)";
+  ASSERT_EQ(IONAME(EndIoStatement)(io), IostatOk)
+      << "EndIoStatement() for CLOSE";
+}
+
 TEST(ExternalIOTests, TestUCS) {
   // OPEN(FILE="ucstest',NEWUNIT=unit,ACCESS='SEQUENTIAL',ACTION='READWRITE',&
   //   FORM='FORMATTED',STATUS='REPLACE',ENCODING='UTF-8')

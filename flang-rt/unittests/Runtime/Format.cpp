@@ -10,6 +10,8 @@
 #include "flang-rt/runtime/connection.h"
 #include "flang-rt/runtime/format-implementation.h"
 #include "flang-rt/runtime/io-error.h"
+#include "flang/Runtime/io-api.h"
+#include <cstring>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -192,4 +194,41 @@ TEST(InvalidFormatFailure, MissingFormatWidthWithDigits) {
   ASSERT_DEATH(
       context.Report(/*edit=*/control.GetNextDataEdit(context, repeat)),
       "Invalid FORMAT: integer expected at '.'");
+}
+
+// A repeated data edit descriptor at the deepest allowed nesting of
+// parentheses (100) must not overrun the FORMAT's iteration stack.
+TEST(InvalidFormatFailure, RepeatedEditAtMaximumNesting) {
+  for (int depth : {99, 100}) {
+    std::string format{
+        std::string(depth, '(') + "2I1" + std::string(depth, ')')};
+    char buffer[2]{'*', '*'};
+    auto cookie{IONAME(BeginInternalFormattedOutput)(
+        buffer, sizeof buffer, format.data(), format.size())};
+    IONAME(EnableHandlers)(cookie, /*hasIoStat=*/true);
+    IONAME(OutputInteger32)(cookie, 1);
+    IONAME(OutputInteger32)(cookie, 2);
+    int iostat{IONAME(EndIoStatement)(cookie)};
+    if (depth < 100) {
+      EXPECT_EQ(iostat, IostatOk) << depth;
+      EXPECT_EQ(std::string(buffer, sizeof buffer), "12") << depth;
+    } else {
+      EXPECT_EQ(iostat, IostatErrorInFormat) << depth;
+    }
+  }
+}
+
+// A Hollerith count must not overflow the check that keeps the
+// Hollerith string within the FORMAT.
+TEST(InvalidFormatFailure, HollerithCountOverflow) {
+  static constexpr const char *text{"(2147483647H)"};
+  std::vector<char> format(text, text + std::strlen(text));
+  char buffer[16];
+  std::memset(buffer, ' ', sizeof buffer);
+  auto cookie{IONAME(BeginInternalFormattedOutput)(
+      buffer, sizeof buffer, format.data(), format.size())};
+  IONAME(EnableHandlers)(cookie, /*hasIoStat=*/true);
+  EXPECT_EQ(IONAME(EndIoStatement)(cookie), IostatErrorInFormat);
+  EXPECT_EQ(
+      std::string(buffer, sizeof buffer), std::string(sizeof buffer, ' '));
 }
