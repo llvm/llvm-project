@@ -134,17 +134,11 @@ struct TransferReadPermutationLowering
 
     SmallVector<int64_t> transposePerm(permutation.begin(), permutation.end());
 
-    // Re-apply an enclosing vector.mask. Its mask is indexed in memory order,
-    // so only the passthru has to be transposed.
-    if (maskOp) {
-      Value passthru = maskOp.getPassthru();
-      if (passthru)
-        passthru =
-            vector::TransposeOp::create(rewriter, op.getLoc(), passthru,
-                                        invertPermutationVector(transposePerm));
-      newRead =
-          vector::maskOperation(rewriter, newRead, maskOp.getMask(), passthru);
-    }
+    // Re-apply an enclosing vector.mask. Its mask and passthru are indexed in
+    // memory order, so they don't change.
+    if (maskOp)
+      newRead = vector::maskOperation(rewriter, newRead, maskOp.getMask(),
+                                      maskOp.getPassthru());
 
     // Transpose result of transfer_read.
     return vector::TransposeOp::create(rewriter, op.getLoc(),
@@ -342,9 +336,7 @@ struct TransferOpReduceRank
     // TODO: support 0-d corner case.
     if (op.getTransferRank() == 0)
       return rewriter.notifyMatchFailure(op, "0-d corner case not supported");
-    // The passthru has the leading broadcast dims, so it cannot be forwarded
-    // to the lower-rank read.
-    // TODO: support the passthru with a select after the broadcast.
+    // TODO: Support the passthru, it can be forwarded like the mask.
     if (maskOp && maskOp.hasPassthru())
       return rewriter.notifyMatchFailure(op, "vector.mask with passthru");
 
@@ -479,8 +471,8 @@ struct TransferReadToVectorLoadLowering
     if (read.hasOutOfBoundsDim())
       return rewriter.notifyMatchFailure(read, "out-of-bounds needs mask");
 
-    // TODO: Support a passthru with broadcasted dims, it has the broadcasted
-    // type while the masked load has the unbroadcasted one.
+    // TODO: Support a passthru with broadcasted dims, it has the unbroadcasted
+    // type, like the masked load.
     if (maskOp && maskOp.hasPassthru() && !broadcastedDims.empty())
       return rewriter.notifyMatchFailure(
           read, "passthru with broadcasted dims not supported");
