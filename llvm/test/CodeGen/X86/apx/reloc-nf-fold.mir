@@ -1,0 +1,62 @@
+# RUN: llc -mtriple=x86_64 -mattr=+nf -run-pass=peephole-opt %s -o - | FileCheck %s --check-prefixes=CHECK,NOAPXREL
+# RUN: llc -mtriple=x86_64 -mattr=+nf -run-pass=peephole-opt %s -o - -x86-enable-apx-for-relocation=true | FileCheck %s --check-prefixes=CHECK,APXREL
+
+# getNFVariantIfClobberRemovable() keeps an instruction with a GOT operand
+# out of its NF form, but an rr instruction can be made NF first and have the
+# GOT load folded into it afterwards. Without -x86-enable-apx-for-relocation
+# that fold must not happen: the NF form is EVEX, which gets a plain
+# R_X86_64_GOTPCREL the linker cannot relax.
+
+--- |
+  @g = external global i64
+
+  define void @cycle() {
+    ret void
+  }
+
+  define i64 @rr_nf() {
+    ret i64 0
+  }
+...
+---
+# optimizeCompareInstr removes the second compare and turns the ADD below it
+# into ADD64rr_NF before peephole-opt reaches the ADD and tries the fold.
+name: cycle
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $rdi, $rsi
+    %0:gr64 = COPY $rdi
+    %1:gr64 = COPY $rsi
+    CMP64ri32 %0, 2, implicit-def $eflags
+    JMP_1 %bb.1
+
+  bb.1:
+    CMP64ri32 %0, 2, implicit-def $eflags
+    %2:gr64 = MOV64rm $rip, 1, $noreg, target-flags(x86-gotpcrel) @g, $noreg :: (load (s64) from got)
+    %3:gr64 = ADD64rr %1, %2, implicit-def dead $eflags
+    MOV64mr %1, 1, $noreg, 0, $noreg, %3 :: (store (s64))
+    JMP_1 %bb.1
+
+# CHECK-LABEL: name: cycle
+# NOAPXREL:      %2:gr64 = MOV64rm $rip, 1, $noreg, target-flags(x86-gotpcrel) @g, $noreg
+# NOAPXREL-NEXT: %3:gr64 = ADD64rr_NF %1, %2
+# APXREL:        %3:gr64 = ADD64rm_NF %1, $rip, 1, $noreg, target-flags(x86-gotpcrel) @g, $noreg
+...
+---
+name: rr_nf
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $rdi
+    %0:gr64 = COPY $rdi
+    %1:gr64 = MOV64rm $rip, 1, $noreg, target-flags(x86-gotpcrel) @g, $noreg :: (load (s64) from got)
+    %2:gr64 = ADD64rr_NF %0, %1
+    $rax = COPY %2
+    RET 0, $rax
+
+# CHECK-LABEL: name: rr_nf
+# NOAPXREL:      %1:gr64 = MOV64rm $rip, 1, $noreg, target-flags(x86-gotpcrel) @g, $noreg
+# NOAPXREL-NEXT: %2:gr64 = ADD64rr_NF %0, %1
+# APXREL:        %2:gr64 = ADD64rm_NF %0, $rip, 1, $noreg, target-flags(x86-gotpcrel) @g, $noreg
+...
