@@ -1750,6 +1750,26 @@
 // RUN:   FileCheck --check-prefix=CHECK-MUSL-RISCV64-SP %s
 // RUN: %clang -### %s --target=riscv64-pc-linux-musl -march=rv64imfd -mabi=lp64d 2>&1 | \
 // RUN:   FileCheck --check-prefix=CHECK-MUSL-RISCV64 %s
+// RUN: %clang -### %s --target=loongarch64-linux-musl 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH64 %s
+// RUN: %clang -### %s --target=loongarch64-linux-muslf32 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH64-SP %s
+// RUN: %clang -### %s --target=loongarch64-linux-muslsf 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH64-SF %s
+// RUN: %clang -### %s --target=loongarch64-linux-musl -msingle-float 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH64-SP %s
+// RUN: %clang -### %s --target=loongarch64-linux-musl -msoft-float 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH64-SF %s
+// RUN: %clang -### %s --target=loongarch64-linux-musl -mabi=lp64f 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH64-SP %s
+// RUN: %clang -### %s --target=loongarch64-linux-musl -mabi=lp64s 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH64-SF %s
+// RUN: %clang -### %s --target=loongarch32-linux-musl 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH32 %s
+// RUN: %clang -### %s --target=loongarch32-linux-muslf32 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH32-SP %s
+// RUN: %clang -### %s --target=loongarch32-linux-muslsf 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH32-SF %s
 // CHECK-MUSL-X86:        "-dynamic-linker" "/lib/ld-musl-i386.so.1"
 // CHECK-MUSL-X86_64:     "-dynamic-linker" "/lib/ld-musl-x86_64.so.1"
 // CHECK-MUSL-MIPS:       "-dynamic-linker" "/lib/ld-musl-mips.so.1"
@@ -1782,6 +1802,12 @@
 // CHECK-MUSL-RISCV64-SF: "-dynamic-linker" "/lib/ld-musl-riscv64-sf.so.1"
 // CHECK-MUSL-RISCV64-SP: "-dynamic-linker" "/lib/ld-musl-riscv64-sp.so.1"
 // CHECK-MUSL-RISCV64:    "-dynamic-linker" "/lib/ld-musl-riscv64.so.1"
+// CHECK-MUSL-LOONGARCH32-SF: "-dynamic-linker" "/lib/ld-musl-loongarch32-sf.so.1"
+// CHECK-MUSL-LOONGARCH32-SP: "-dynamic-linker" "/lib/ld-musl-loongarch32-sp.so.1"
+// CHECK-MUSL-LOONGARCH32:    "-dynamic-linker" "/lib/ld-musl-loongarch32.so.1"
+// CHECK-MUSL-LOONGARCH64-SF: "-dynamic-linker" "/lib/ld-musl-loongarch64-sf.so.1"
+// CHECK-MUSL-LOONGARCH64-SP: "-dynamic-linker" "/lib/ld-musl-loongarch64-sp.so.1"
+// CHECK-MUSL-LOONGARCH64:    "-dynamic-linker" "/lib/ld-musl-loongarch64.so.1"
 
 // Check whether multilib gcc install works fine on Gentoo with gcc-config
 // RUN: %clang -### %s -Werror -no-pie 2>&1 \
