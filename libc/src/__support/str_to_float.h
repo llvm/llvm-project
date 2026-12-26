@@ -1069,8 +1069,6 @@ decimal_string_to_float(const CharType *__restrict src, RoundDirection round) {
     if (isdigit(src[index + 1 + static_cast<size_t>(sign != 0)])) {
       ++index;
       auto result = strtointeger<int32_t>(src + index, 10);
-      if (result.has_error())
-        output.error = result.error;
       int32_t add_to_exponent = result.value;
       index += static_cast<size_t>(result.parsed_len);
 
@@ -1173,8 +1171,6 @@ hexadecimal_string_to_float(const CharType *__restrict src,
     if (isdigit(src[index + 1 + static_cast<size_t>(sign != 0)])) {
       ++index;
       auto result = strtointeger<int32_t>(src + index, 10);
-      if (result.has_error())
-        output.error = result.error;
 
       int32_t add_to_exponent = result.value;
       index += static_cast<size_t>(result.parsed_len);
