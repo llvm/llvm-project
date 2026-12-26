@@ -84,8 +84,9 @@ bool X86AsmPrinter::runOnMachineFunction(MachineFunction &MF) {
   Subtarget = &MF.getSubtarget<X86Subtarget>();
 
   SMShadowTracker.startFunction(MF);
-  CodeEmitter.reset(TM.getTarget().createMCCodeEmitter(
-      *Subtarget->getInstrInfo(), MF.getContext()));
+  if (!CodeEmitter)
+    CodeEmitter.reset(
+        TM.getTarget().createMCCodeEmitter(*TM.getMCInstrInfo(), OutContext));
 
   const Module *M = MF.getFunction().getParent();
   EmitFPOData = Subtarget->isTargetWin32() && M->getCodeViewFlag();
