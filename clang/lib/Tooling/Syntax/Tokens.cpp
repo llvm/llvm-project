@@ -14,11 +14,13 @@
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/Basic/TokenKinds.h"
+#include "clang/Lex/Lexer.h"
 #include "clang/Lex/PPCallbacks.h"
 #include "clang/Lex/Preprocessor.h"
 #include "clang/Lex/Token.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SortedVectorMap.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FormatVariadic.h"
@@ -135,6 +137,41 @@ SourceRange spelledForExpandedSlow(SourceLocation First, SourceLocation Last,
   // Now we know that Candidate is a file range that covers [First, Last]
   // without encroaching on {Prev, Next}. Ship it!
   return Candidate;
+}
+
+// Returns the location in the token that the token at Loc was split from.
+SourceLocation getLocBeforeSplit(SourceLocation Loc, const SourceManager &SM) {
+  // A token can be split more than once, e.g. CUDA's '>>>'. The remainder of a
+  // split token can start inside the split token's buffer, so keep the offset.
+  while (Loc.isMacroID()) {
+    auto [FID, Offset] = SM.getDecomposedLoc(Loc);
+    const SrcMgr::ExpansionInfo &Exp = SM.getSLocEntry(FID).getExpansion();
+    if (Exp.isExpansionTokenRange())
+      break;
+    Loc = Exp.getExpansionLocStart().getLocWithOffset(Offset);
+  }
+  return Loc;
+}
+
+// Returns the kind of the token that remains when a token of kind SplitKind is
+// split from the front of a token of kind Kind, e.g. returns `equal` for a '>'
+// split from a '>='. Returns std::nullopt if the spelling of SplitKind is not a
+// prefix of the spelling of Kind, or the rest of the spelling is not a
+// punctuator.
+std::optional<tok::TokenKind> getRemainderKind(tok::TokenKind Kind,
+                                               tok::TokenKind SplitKind) {
+  const char *Spelling = tok::getPunctuatorSpelling(Kind);
+  const char *SplitSpelling = tok::getPunctuatorSpelling(SplitKind);
+  if (!Spelling || !SplitSpelling)
+    return std::nullopt;
+  llvm::StringRef Rest = Spelling;
+  if (!Rest.consume_front(SplitSpelling))
+    return std::nullopt;
+#define PUNCTUATOR(X, Y)                                                       \
+  if (Rest == Y)                                                               \
+    return tok::X;
+#include "clang/Basic/TokenKinds.def"
+  return std::nullopt;
 }
 
 } // namespace
@@ -425,9 +462,13 @@ TokenBuffer::spelledForExpanded(llvm::ArrayRef<syntax::Token> Expanded) const {
 
   // If the range is within one macro argument, the result may be only part of a
   // Mapping. We must use the general (SourceManager-based) algorithm.
+  // A token split from a token in a macro argument is mapped through the token
+  // it was split from.
+  SourceLocation FirstLoc = getLocBeforeSplit(First->location(), *SourceMgr);
+  SourceLocation LastLoc = getLocBeforeSplit(Last->location(), *SourceMgr);
   if (FirstMapping && FirstMapping == LastMapping &&
-      SourceMgr->isMacroArgExpansion(First->location()) &&
-      SourceMgr->isMacroArgExpansion(Last->location())) {
+      SourceMgr->isMacroArgExpansion(FirstLoc) &&
+      SourceMgr->isMacroArgExpansion(LastLoc)) {
     // We use excluded Prev/Next token for bounds checking.
     SourceLocation Prev = (First == &ExpandedTokens.front())
                               ? SourceLocation()
@@ -435,8 +476,8 @@ TokenBuffer::spelledForExpanded(llvm::ArrayRef<syntax::Token> Expanded) const {
     SourceLocation Next = (Last == &ExpandedTokens.back())
                               ? SourceLocation()
                               : (Last + 1)->location();
-    SourceRange Range = spelledForExpandedSlow(
-        First->location(), Last->location(), Prev, Next, FID, *SourceMgr);
+    SourceRange Range =
+        spelledForExpandedSlow(FirstLoc, LastLoc, Prev, Next, FID, *SourceMgr);
     if (Range.isInvalid())
       return std::nullopt;
     return getTokensCovering(File.SpelledTokens, Range, *SourceMgr);
@@ -705,6 +746,12 @@ TokenCollector::TokenCollector(Preprocessor &PP) : PP(PP) {
 
     );
   });
+  // The token watcher sees a token before the parser splits it, so record the
+  // splits too.
+  PP.setTokenSplitWatcher(
+      [this](SourceLocation TokLoc, unsigned Length, SourceLocation SplitLoc) {
+        Splits.push_back({TokLoc, Length, SplitLoc});
+      });
   // And locations of macro calls, to properly recover boundaries of those in
   // case of empty expansions.
   auto CB = std::make_unique<CollectPPExpansions>(*this);
@@ -716,9 +763,11 @@ TokenCollector::TokenCollector(Preprocessor &PP) : PP(PP) {
 /// token stream.
 class TokenCollector::Builder {
 public:
-  Builder(std::vector<syntax::Token> Expanded, PPExpansions CollectedExpansions,
-          const SourceManager &SM, const LangOptions &LangOpts)
-      : Result(SM), CollectedExpansions(std::move(CollectedExpansions)), SM(SM),
+  Builder(std::vector<syntax::Token> Expanded, std::vector<TokenSplit> Splits,
+          PPExpansions CollectedExpansions, const SourceManager &SM,
+          const LangOptions &LangOpts)
+      : Result(SM), Splits(std::move(Splits)),
+        CollectedExpansions(std::move(CollectedExpansions)), SM(SM),
         LangOpts(LangOpts) {
     Result.ExpandedTokens = std::move(Expanded);
   }
@@ -734,6 +783,9 @@ public:
       SourceLocation Loc = Result.ExpandedTokens.back().location();
       Result.ExpandedTokens.emplace_back(Loc, 0, tok::eof);
     }
+
+    // Replace the tokens that the parser split with the split tokens.
+    applySplits();
 
     // Tokenize every file that contributed tokens to the expanded stream.
     buildSpelledTokens();
@@ -775,6 +827,161 @@ public:
   }
 
 private:
+  using Pieces = llvm::SmallVector<syntax::Token, 2>;
+
+  // Applies Splits in order. Returns the tokens that each split expanded token
+  // was split into, by its index into ExpandedTokens.
+  llvm::SortedVectorMap<unsigned, Pieces> computePieces() const {
+    const auto &Expanded = Result.ExpandedTokens;
+    // The index into Expanded of the token at the location of each split, or
+    // nullopt if there is none.
+    llvm::DenseMap<SourceLocation, std::optional<unsigned>> TokenIndexByLoc;
+    for (const TokenSplit &S : Splits)
+      TokenIndexByLoc.try_emplace(S.TokLoc);
+    for (unsigned I = 0; I < Expanded.size(); ++I) {
+      auto It = TokenIndexByLoc.find(Expanded[I].location());
+      if (It != TokenIndexByLoc.end() && !It->second.has_value())
+        It->second = I;
+    }
+    // The pieces of each expanded token that was split, by index into Expanded.
+    llvm::SortedVectorMap<unsigned, Pieces> PiecesByToken;
+    // The index into Expanded of the token that each piece was split from, by
+    // the location of the piece.
+    llvm::DenseMap<SourceLocation, unsigned> TokenIndexByPieceLoc;
+
+    for (const TokenSplit &S : Splits) {
+      unsigned TokenIndex;
+      if (auto It = TokenIndexByPieceLoc.find(S.TokLoc);
+          It != TokenIndexByPieceLoc.end()) {
+        TokenIndex = It->second;
+      } else if (auto It = TokenIndexByLoc.find(S.TokLoc);
+                 It != TokenIndexByLoc.end() && It->second.has_value()) {
+        TokenIndex = *It->second;
+        // The parser can split a token again after backtracking, so throw out
+        // the previous split (if any) and start again.
+        Pieces &Stale = PiecesByToken[TokenIndex];
+        for (const syntax::Token &P : Stale)
+          TokenIndexByPieceLoc.erase(P.location());
+        Stale.assign(1, Expanded[TokenIndex]);
+      } else {
+        // The parser split a token that is not in the expanded stream.
+        continue;
+      }
+
+      Pieces &TokenPieces = PiecesByToken[TokenIndex];
+      auto *Old = llvm::find_if(TokenPieces, [&](const syntax::Token &P) {
+        return P.location() == S.TokLoc;
+      });
+      assert(Old != TokenPieces.end() && "no piece at the split location");
+      // Lex the split token to find its kind. Its length differs from S.Length
+      // if the parser included a trailing escaped newline, which we don't want.
+      clang::Token Split;
+      if (S.Length > Old->length() ||
+          Lexer::getRawToken(SM.getSpellingLoc(S.SplitLoc), Split, SM,
+                             LangOpts))
+        continue;
+      // The part of Old after the split token. There is none if the parser
+      // split all of Old, which happens if it needs to prevent the subsequent
+      // token from being merged with the remainder of an earlier split, e.g.
+      // the middle `>` in `A<B<C<I>>>`.
+      std::optional<syntax::Token> Rest;
+      if (S.Length < Old->length()) {
+        auto RestKind = getRemainderKind(Old->kind(), Split.getKind());
+        if (!RestKind)
+          continue;
+        Rest.emplace(S.TokLoc.getLocWithOffset(S.Length),
+                     Old->length() - S.Length, *RestKind);
+      }
+      *Old = syntax::Token(S.SplitLoc, Split.getLength(), Split.getKind());
+      TokenIndexByPieceLoc.erase(S.TokLoc);
+      TokenIndexByPieceLoc[S.SplitLoc] = TokenIndex;
+      if (Rest) {
+        TokenIndexByPieceLoc[Rest->location()] = TokenIndex;
+        TokenPieces.insert(std::next(Old), *Rest);
+      }
+    }
+    return PiecesByToken;
+  }
+
+  // Records the spelled tokens that must be split to match TokenPieces, the
+  // tokens that one expanded token was split into, in SpelledSplits.
+  void recordSpelledSplit(const Pieces &TokenPieces) {
+    Pieces SpelledPieces;
+    for (const syntax::Token &P : TokenPieces) {
+      // Find where the piece is spelled: in the expanded token itself, or in
+      // the token in a macro argument that it was expanded from. The spelled
+      // token of a token from a macro body is in the #define, which is not
+      // split.
+      SourceLocation Spelled =
+          SM.getTopMacroCallerLoc(getLocBeforeSplit(P.location(), SM));
+      if (!Spelled.isFileID())
+        return;
+      SpelledPieces.emplace_back(Spelled, P.length(), P.kind());
+    }
+    SourceLocation SpelledLoc = SpelledPieces.front().location();
+    unsigned Added = SpelledPieces.size() - 1;
+    // A token in a macro argument can be expanded more than once. Keep the
+    // split of its first expansion.
+    if (SpelledSplits.try_emplace(SpelledLoc, std::move(SpelledPieces)).second)
+      AddedSpelledTokens[SM.getFileID(SpelledLoc)] += Added;
+  }
+
+  // Replaces each expanded token that the parser split with the tokens it was
+  // split into, and records the spelled tokens that must be split to match.
+  void applySplits() {
+    if (Splits.empty())
+      return;
+    auto PiecesByToken = computePieces();
+    if (PiecesByToken.empty())
+      return;
+
+    auto &Expanded = Result.ExpandedTokens;
+    std::vector<syntax::Token> NewExpanded;
+    // Each split adds at most one token.
+    NewExpanded.reserve(Expanded.size() + Splits.size());
+    // The start of the tokens that are not copied to NewExpanded yet.
+    auto Uncopied = Expanded.begin();
+    for (const auto &[TokenIndex, TokenPieces] : PiecesByToken) {
+      auto SplitToken = Expanded.begin() + TokenIndex;
+      NewExpanded.insert(NewExpanded.end(), Uncopied, SplitToken);
+      llvm::append_range(NewExpanded, TokenPieces);
+      recordSpelledSplit(TokenPieces);
+      Uncopied = std::next(SplitToken);
+    }
+    NewExpanded.insert(NewExpanded.end(), Uncopied, Expanded.end());
+    Expanded = std::move(NewExpanded);
+  }
+
+  // Returns the location of an expanded token in the file it was spelled in,
+  // or an invalid location if it is part of a macro expansion.
+  SourceLocation fileLocation(const syntax::Token &T) const {
+    // A token split from a file token is spelled where its split started.
+    SourceLocation Loc = getLocBeforeSplit(T.location(), SM);
+    return Loc.isFileID() ? Loc : SourceLocation();
+  }
+
+  // Replaces the spelled tokens that were split by the parser with the tokens
+  // they were split into.
+  void splitSpelledTokens(FileID FID,
+                          std::vector<syntax::Token> &Spelled) const {
+    auto Added = AddedSpelledTokens.find(FID);
+    if (Added == AddedSpelledTokens.end())
+      return;
+    std::vector<syntax::Token> Out;
+    Out.reserve(Spelled.size() + Added->second);
+    for (const syntax::Token &T : Spelled) {
+      auto It = SpelledSplits.find(T.location());
+      if (It == SpelledSplits.end()) {
+        Out.push_back(T);
+        continue;
+      }
+      assert(It->second.back().endLocation() == T.endLocation() &&
+             "split tokens do not cover the spelled token");
+      llvm::append_range(Out, It->second);
+    }
+    Spelled = std::move(Out);
+  }
+
   // Consume a sequence of spelled tokens that didn't expand to anything.
   // In the simplest case, skips spelled tokens until finding one that produced
   // the NextExpanded token, and creates an empty mapping for them.
@@ -834,12 +1041,12 @@ private:
     const auto &SpelledTokens = Result.Files[File].SpelledTokens;
     auto &NextSpelled = this->NextSpelled[File];
 
-    if (Tok.location().isFileID()) {
+    if (fileLocation(Tok).isValid()) {
       // A run of file tokens continues while the expanded/spelled tokens match.
       while (NextSpelled < SpelledTokens.size() &&
              NextExpanded < Result.ExpandedTokens.size() &&
              SpelledTokens[NextSpelled].location() ==
-                 Result.ExpandedTokens[NextExpanded].location()) {
+                 fileLocation(Result.ExpandedTokens[NextExpanded])) {
         ++NextSpelled;
         ++NextExpanded;
       }
@@ -900,12 +1107,19 @@ private:
       // This is the first time we see this file.
       File.BeginExpanded = I;
       File.SpelledTokens = tokenize(FID, SM, LangOpts);
+      splitSpelledTokens(FID, File.SpelledTokens);
     }
   }
 
   TokenBuffer Result;
   unsigned NextExpanded = 0;                    // cursor in ExpandedTokens
   llvm::DenseMap<FileID, unsigned> NextSpelled; // cursor in SpelledTokens
+  std::vector<TokenSplit> Splits;
+  // The tokens to replace each split spelled token with, by its location.
+  llvm::DenseMap<SourceLocation, Pieces> SpelledSplits;
+  // The number of spelled tokens that SpelledSplits adds to each file that
+  // contains a key of it.
+  llvm::DenseMap<FileID, unsigned> AddedSpelledTokens;
   PPExpansions CollectedExpansions;
   const SourceManager &SM;
   const LangOptions &LangOpts;
@@ -913,8 +1127,9 @@ private:
 
 TokenBuffer TokenCollector::consume() && {
   PP.setTokenWatcher(nullptr);
+  PP.setTokenSplitWatcher(nullptr);
   Collector->disable();
-  return Builder(std::move(Expanded), std::move(Expansions),
+  return Builder(std::move(Expanded), std::move(Splits), std::move(Expansions),
                  PP.getSourceManager(), PP.getLangOpts())
       .build();
 }
