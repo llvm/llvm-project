@@ -48,4 +48,15 @@ TEST(ProtocolTest, DiagnosticTagNotPresent) {
   EXPECT_TRUE(parsed.tags.empty());
 }
 
+TEST(ProtocolTest, HoverEmptyContents) {
+  Hover hover(llvm::lsp::Range(Position(0, 0)));
+
+  llvm::json::Value json = toJSON(hover);
+  const llvm::json::Object *o = json.getAsObject();
+  ASSERT_NE(o, nullptr);
+  const llvm::json::Value *contents = o->get("contents");
+  ASSERT_NE(contents, nullptr);
+  EXPECT_EQ(*contents, llvm::json::Value(""));
+}
+
 } // namespace

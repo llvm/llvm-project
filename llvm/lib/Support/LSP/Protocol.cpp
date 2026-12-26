@@ -584,7 +584,7 @@ raw_ostream &llvm::lsp::operator<<(raw_ostream &Os, MarkupKind Kind) {
 
 llvm::json::Value llvm::lsp::toJSON(const MarkupContent &Mc) {
   if (Mc.value.empty())
-    return nullptr;
+    return "";
 
   return llvm::json::Object{
       {"kind", toTextKind(Mc.kind)},
