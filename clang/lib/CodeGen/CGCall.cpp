@@ -57,6 +57,15 @@
 using namespace clang;
 using namespace CodeGen;
 
+/// Whether what the attributes of \p D promise, such as a result that is never
+/// null, can be relied on. Those of a safe function can't: calling it is safe
+/// whatever the arguments, and its definition isn't checked against them.
+static bool keepsSafeCxxPromises(const Decl *D) {
+  const auto *FD = dyn_cast_or_null<FunctionDecl>(D);
+  const auto *FPT = FD ? FD->getType()->getAs<FunctionProtoType>() : nullptr;
+  return !FPT || !FPT->isSafe();
+}
+
 /***/
 
 unsigned CodeGenTypes::ClangCallConvToLLVMCallConv(CallingConv CC) {
@@ -2874,41 +2883,45 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
         FuncAttrs.addAttribute(llvm::Attribute::NoMerge);
     }
 
+    // Nothing checks what these attributes say of a safe function, and calling it
+    // is safe, so they are not relied on.
+    bool Promises = keepsSafeCxxPromises(TargetDecl);
     // 'const', 'pure' and 'noalias' attributed functions are also nounwind.
-    if (TargetDecl->hasAttr<ConstAttr>()) {
+    if (Promises && TargetDecl->hasAttr<ConstAttr>()) {
       FuncAttrs.addMemoryAttr(llvm::MemoryEffects::none());
       FuncAttrs.addAttribute(llvm::Attribute::NoUnwind);
       // gcc specifies that 'const' functions have greater restrictions than
       // 'pure' functions, so they also cannot have infinite loops.
       FuncAttrs.addAttribute(llvm::Attribute::WillReturn);
       MemAttrForPtrArgs = llvm::Attribute::ReadNone;
-    } else if (TargetDecl->hasAttr<PureAttr>()) {
+    } else if (Promises && TargetDecl->hasAttr<PureAttr>()) {
       FuncAttrs.addMemoryAttr(llvm::MemoryEffects::readOnly());
       FuncAttrs.addAttribute(llvm::Attribute::NoUnwind);
       // gcc specifies that 'pure' functions cannot have infinite loops.
       FuncAttrs.addAttribute(llvm::Attribute::WillReturn);
       MemAttrForPtrArgs = llvm::Attribute::ReadOnly;
-    } else if (TargetDecl->hasAttr<NoAliasAttr>()) {
+    } else if (Promises && TargetDecl->hasAttr<NoAliasAttr>()) {
       FuncAttrs.addMemoryAttr(llvm::MemoryEffects::inaccessibleOrArgMemOnly());
       FuncAttrs.addAttribute(llvm::Attribute::NoUnwind);
     }
     if (const auto *RA = TargetDecl->getAttr<RestrictAttr>();
-        RA && RA->getDeallocator() == nullptr)
+        Promises && RA && RA->getDeallocator() == nullptr)
       RetAttrs.addAttribute(llvm::Attribute::NoAlias);
-    if (TargetDecl->hasAttr<ReturnsNonNullAttr>() &&
+    if (Promises && TargetDecl->hasAttr<ReturnsNonNullAttr>() &&
         !CodeGenOpts.NullPointerIsValid)
       RetAttrs.addAttribute(llvm::Attribute::NonNull);
     if (TargetDecl->hasAttr<AnyX86NoCallerSavedRegistersAttr>())
       FuncAttrs.addAttribute("no_caller_saved_registers");
     if (TargetDecl->hasAttr<AnyX86NoCfCheckAttr>())
       FuncAttrs.addAttribute(llvm::Attribute::NoCfCheck);
-    if (TargetDecl->hasAttr<LeafAttr>())
+    if (Promises && TargetDecl->hasAttr<LeafAttr>())
       FuncAttrs.addAttribute(llvm::Attribute::NoCallback);
     if (TargetDecl->hasAttr<BPFFastCallAttr>())
       FuncAttrs.addAttribute("bpf_fastcall");
 
     HasOptnone = TargetDecl->hasAttr<OptimizeNoneAttr>();
-    if (auto *AllocSize = TargetDecl->getAttr<AllocSizeAttr>()) {
+    if (auto *AllocSize = TargetDecl->getAttr<AllocSizeAttr>();
+        AllocSize && Promises) {
       std::optional<unsigned> NumElemsParam;
       if (AllocSize->getNumElemsParam().isValid())
         NumElemsParam = AllocSize->getNumElemsParam().getLLVMIndex();
@@ -3521,6 +3534,8 @@ static const NonNullAttr *getNonNullAttr(const Decl *FD, const ParmVarDecl *PVD,
   // In the former case, LLVM IR cannot represent the constraint. In
   // the latter case, we have no guarantee that the transparent union
   // is in fact passed as a pointer.
+  if (!keepsSafeCxxPromises(FD))
+    return nullptr;
   if (!ArgType->isAnyPointerType() && !ArgType->isBlockPointerType())
     return nullptr;
   // First, check attribute on parameter itself.
@@ -5693,7 +5708,7 @@ protected:
 
   AbstractAssumeAlignedAttrEmitter(CodeGenFunction &CGF_, const Decl *FuncDecl)
       : CGF(CGF_) {
-    if (!FuncDecl)
+    if (!FuncDecl || !keepsSafeCxxPromises(FuncDecl))
       return;
     AA = FuncDecl->getAttr<AlignedAttrTy>();
   }

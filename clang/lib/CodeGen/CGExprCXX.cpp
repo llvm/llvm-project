@@ -477,6 +477,10 @@ CodeGenFunction::EmitCXXMemberPointerCallExpr(const CXXMemberCallExpr *E,
 
   // Get the member function pointer.
   llvm::Value *MemFnPtr = EmitScalarExpr(MemFnExpr);
+  if (isInSafeCxxSafeFunction() && !getLangOpts().SafeCxxNoPanic)
+    EmitSafeCxxRuntimeCheck(
+        CGM.getCXXABI().EmitMemberPointerIsNotNull(*this, MemFnPtr, MPT),
+        E->getExprLoc(), "called a null pointer to a member function");
 
   // Ask the ABI to load the callee.  Note that This is modified.
   llvm::Value *ThisPtrForCall = nullptr;

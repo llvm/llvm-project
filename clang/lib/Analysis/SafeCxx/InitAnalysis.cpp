@@ -163,6 +163,12 @@ public:
       }
       std::optional<unsigned> Child = child(Cur, Proj);
       if (!Child) {
+        // The payloads of a choice's alternatives are told apart, so that a part of
+        // one can be moved out: only the alternative the object holds is touched.
+        if (std::optional<unsigned> Payload = payload(Cur, Proj)) {
+          Cur = *Payload;
+          continue;
+        }
         // A union member: the union has a single state, so writing any
         // member initializes it and reading any member reads it.
         if (const auto *RD = Paths[Cur].Type->getAsRecordDecl();
@@ -299,6 +305,29 @@ private:
     return Paths.size() - 1;
   }
 
+  /// The path of the payload \p Proj in the storage union \p Parent of a choice,
+  /// created on first use.
+  std::optional<unsigned> payload(unsigned Parent, const Projection &Proj) {
+    const auto *Union =
+        Paths[Parent].Type.isNull()
+            ? nullptr
+            : Paths[Parent].Type->getAsCXXRecordDecl();
+    if (Frozen || !Union || !Union->isUnion() ||
+        Proj.K != Projection::Field)
+      return std::nullopt;
+    const auto *Choice = dyn_cast<CXXRecordDecl>(Union->getDeclContext());
+    if (!Choice || !Choice->isChoice())
+      return std::nullopt;
+    Path C;
+    C.Local = Paths[Parent].Local;
+    C.Parent = Parent;
+    C.Field = Proj.Member;
+    C.Type = Proj.Member->getType();
+    Paths.push_back(std::move(C));
+    Paths[Parent].Children.push_back(Paths.size() - 1);
+    return Paths.size() - 1;
+  }
+
   std::optional<unsigned> child(unsigned Parent, const Projection &Proj) {
     expand(Parent);
     for (unsigned C : Paths[Parent].Children)
@@ -319,9 +348,7 @@ private:
       return;
     RD = RD->getDefinition();
     LocalId L = Paths[P].Local;
-    for (const CXXBaseSpecifier &BS : RD->bases()) {
-      if (BS.isVirtual())
-        continue;
+    auto AddBase = [&](const CXXBaseSpecifier &BS) {
       Path C;
       C.Local = L;
       C.Parent = P;
@@ -329,9 +356,17 @@ private:
       C.Type = BS.getType();
       Paths.push_back(std::move(C));
       Paths[P].Children.push_back(Paths.size() - 1);
-    }
+    };
+    // Virtual bases are parts of the complete object. The constructor of an
+    // abstract class doesn't initialize them.
+    if (!Paths[P].Base && !RD->isAbstract())
+      for (const CXXBaseSpecifier &BS : RD->vbases())
+        AddBase(BS);
+    for (const CXXBaseSpecifier &BS : RD->bases())
+      if (!BS.isVirtual())
+        AddBase(BS);
     for (const FieldDecl *F : RD->fields()) {
-      if (F->isSafeCxxPhantomData())
+      if (F->isSafeCxxPhantomData() || F->isUnnamedBitField())
         continue;
       Path C;
       C.Local = L;
@@ -492,12 +527,12 @@ std::string InitChecker::nameOf(unsigned Path) const {
     if (Paths[Cur].Parent == Paths.Self) {
       if (const CXXRecordDecl *Base = Paths[Cur].Base)
         return Base->getNameAsString() + Suffix;
-      return Suffix.substr(1);
+      return Suffix.empty() ? "<unnamed member>" : Suffix.substr(1);
     }
     Cur = Paths[Cur].Parent;
   }
   const ValueDecl *D = B.Locals[Paths[Cur].Local].Decl;
-  return (D ? D->getNameAsString() : std::string("<temporary>")) + Suffix;
+  return (D ? D->getNameAsString() : std::string("<matched value>")) + Suffix;
 }
 
 bool InitChecker::isInitialized(const State &S, unsigned Path,
@@ -535,7 +570,8 @@ void InitChecker::usePath(const State &S, unsigned Path, SourceLocation Loc) {
   }
   int Member = Paths.memberOf(Path);
   const Local &L = B.Locals[Paths[Path].Local];
-  if (Member < 0 && ((L.K != Local::Var && L.K != Local::Param) || !L.Decl))
+  if (Member < 0 && !L.IsMatched &&
+      ((L.K != Local::Var && L.K != Local::Param) || !L.Decl))
     return;
 
   UninitializedUse::Kind Kind;
@@ -787,7 +823,8 @@ void InitChecker::apply(State &S, const Statement &St) {
     switch (RV.K) {
     case Rvalue::Borrow:
     case Rvalue::SharedBorrow:
-      use(S, RV.P, Loc);
+      if (!RV.Shallow)
+        use(S, RV.P, Loc);
       break;
     case Rvalue::AddressOf:
       // A mutable address taken in unsafe code may be used to initialize
@@ -898,7 +935,8 @@ void InitChecker::applyTerminator(const State &S, const Terminator &T) {
 void InitChecker::run() {
   createPaths();
   Paths.addWholes([&](LocalId L) {
-    return B.Locals[L].K == Local::Var || B.Locals[L].K == Local::Param;
+    return B.Locals[L].K == Local::Var || B.Locals[L].K == Local::Param ||
+           B.Locals[L].IsMatched;
   });
   Paths.freeze();
   size_t N = Paths.size();

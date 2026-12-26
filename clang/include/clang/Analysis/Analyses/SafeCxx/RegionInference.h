@@ -33,6 +33,7 @@
 #ifndef LLVM_CLANG_ANALYSIS_ANALYSES_SAFECXX_REGIONINFERENCE_H
 #define LLVM_CLANG_ANALYSIS_ANALYSES_SAFECXX_REGIONINFERENCE_H
 
+#include "clang/AST/ASTContext.h"
 #include "clang/Analysis/Analyses/SafeCxx/MIR.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
@@ -98,6 +99,10 @@ struct FreeRegionError {
   /// Whether both are lifetime parameters of the function, so declaring
   /// the constraint would fix it.
   bool CanDeclare;
+  /// In the body of a closure: the relation is between lifetimes of what it
+  /// holds, so the function that creates the closure has to meet it. It isn't an
+  /// error here.
+  std::optional<ASTContext::ClosureOutlives> Propagated = std::nullopt;
 };
 
 /// A borrow of a place.
@@ -106,6 +111,8 @@ struct Loan {
   bool Mutable = false;
   /// A two-phase borrow (see Rvalue::TwoPhase).
   bool TwoPhase = false;
+  /// A loan that only keeps the place as it is (see Rvalue::Shallow).
+  bool Shallow = false;
   RegionId Region = 0;
   /// The statement that issues the loan.
   Location Where;
@@ -217,6 +224,16 @@ private:
   /// In the body of a lambda whose closure has a lifetime parameter, the
   /// universal region of that parameter.
   std::optional<unsigned> ClosureLifetime;
+  /// The universal regions of the closure's captures, where they are told apart:
+  /// the capture, the position in its type and the number of positions.
+  struct CapturePosition {
+    unsigned Capture, Position, Positions;
+  };
+  llvm::DenseMap<unsigned, CapturePosition> CaptureUniversals;
+  /// The relation of closure lifetimes that \p Longer outlives \p Shorter is, if
+  /// it is one.
+  std::optional<ASTContext::ClosureOutlives>
+  closureRelation(unsigned Longer, unsigned Shorter) const;
   llvm::BitVector Universal;
   std::vector<llvm::BitVector> RegionValues;
   /// The locals with regions, and each local's index among them or -1.

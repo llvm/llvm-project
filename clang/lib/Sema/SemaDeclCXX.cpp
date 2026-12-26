@@ -7387,6 +7387,8 @@ void Sema::CheckCompletedCXXClass(Scope *S, CXXRecordDecl *Record) {
 
     if (auto *Dtor = dyn_cast<CXXDestructorDecl>(M))
       CheckSafeCxxDestructorOverride(Dtor);
+    else if (M->size_overridden_methods())
+      CheckSafeCxxOverrideLifetimes(M);
 
     // For an explicitly defaulted or deleted special member, we defer
     // determining triviality until the class is complete. That time is now!

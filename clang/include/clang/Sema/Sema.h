@@ -9649,6 +9649,11 @@ public:
   /// \p New is not: a safe call through the base class would run it.
   void CheckSafeCxxOverride(CXXMethodDecl *New, const CXXMethodDecl *Old);
 
+  /// Safe C++: diagnose \p New, a member of a complete class, if it needs
+  /// relations between lifetimes that a safe function it overrides does not
+  /// promise.
+  void CheckSafeCxxOverrideLifetimes(const CXXMethodDecl *New);
+
   /// Safe C++: diagnose \p Dtor if it overrides a safe destructor and is
   /// neither declared safe nor defaulted. A defaulted one is checked when it
   /// is defined, by CheckSafeCxxDefaultedDestructorOverride.

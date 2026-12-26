@@ -4235,6 +4235,18 @@ def err_safe_context_unsafe_operation : Error<
   "have been destroyed,|"
   "using the 'this' that a lambda captured, which may outlive the object it "
   "points to,|"
+  "a cast that gives a value a type it may not be valid for|"
+  "a cast that removes 'const'|"
+  "an atomic operation through a pointer|"
+  "reading an argument passed through '...'|"
+  "subscripting an array whose length isn't part of its type|"
+  "declaring a variable-length array|"
+  "an assumption that nothing checks|"
+  "a 'musttail' call, which ends the lifetimes of local variables before it,|"
+  "borrowing a member of a packed class, which may not be aligned for its "
+  "type,|"
+  "using 'this' in a default member initializer of an object that no "
+  "constructor of its class checks|"
   "calling a function that is not 'safe'}0 "
   "is unsafe in a safe context">;
 def err_safe_context_unsafe_call : Error<
@@ -4381,6 +4393,9 @@ def err_safecxx_override_not_noreturn : Error<
   "'noreturn' too">;
 def err_safecxx_override_not_safe : Error<
   "%0 overrides a safe function, so it must be declared 'safe' too">;
+def err_safecxx_override_lifetimes : Error<
+  "%0 needs %1 to %select{outlive %3|be '/static'}2, which the function that "
+  "it overrides does not promise">;
 def err_safecxx_override_destructor_unsafe : Error<
   "the destructor of %0 overrides a safe destructor, but it calls %1, which "
   "is not 'safe'">;
@@ -4393,8 +4408,9 @@ def note_safecxx_member_not_initialized : Note<
   "%select{member|base class}0 %1 is %select{not initialized|not initialized "
   "on every path|only partly initialized}2 there">;
 def err_safecxx_default_init_uninitialized : Error<
-  "default-initializing %0 leaves %select{member|base class}1 %2 without a "
-  "value; value-initialize it with '{}'">;
+  "%select{default-initializing %0|the inherited constructor of %0}3 leaves "
+  "%select{member|base class}1 %2 without a value%select{; value-initialize it "
+  "with '%4'|}3">;
 def note_safecxx_member_declared : Note<
   "%select{member|base class}0 %1 declared here; %select{give it a default "
   "member initializer or initialize it in the constructor|initialize it in "
@@ -4451,7 +4467,8 @@ def note_safecxx_owned_place : Note<
   "the operand does not name a variable or a subobject of one|"
   "the place is a member of union %1|"
   "%1 is a structured binding|"
-  "the place involves a call returning %1}0">;
+  "the place involves a call returning %1|"
+  "%1 is a virtual base class, which classes derived from its class share}0">;
 def err_safecxx_rel_user_destructor : Error<
   "cannot %select{relocate|drop}0 a subobject of %1, which has a "
   "user-provided destructor">;
@@ -4530,7 +4547,8 @@ def err_safecxx_dyn_interface : Error<
   "it doesn't take 'self' by borrow:|"
   "it uses 'self_type' apart from 'self':|"
   "its return type is deduced:|"
-  "it is variadic:}1 %2">;
+  "it is variadic:|"
+  "a 'dyn' type doesn't keep the lifetimes of its argument}1 %2">;
 def err_safecxx_dyn_incomplete : Error<
   "the size of %0 isn't known when compiling; use it behind a borrow or a "
   "pointer">;

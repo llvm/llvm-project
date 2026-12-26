@@ -17502,7 +17502,10 @@ Decl *Sema::ActOnFinishFunctionBody(Decl *dcl, Stmt *Body, bool IsInstantiation,
           }
           if (RegisterVariables)
             continue;
-          if (!isa<AsmStmt>(S) && !isa<NullStmt>(S)) {
+          auto IsAsm = [](const Stmt *S) { return isa<AsmStmt, NullStmt>(S); };
+          // Safe C++ allows assembly only in an unsafe-block.
+          const auto *Unsafe = dyn_cast<UnsafeStmt>(S);
+          if (!IsAsm(S) && !(Unsafe && llvm::all_of(Unsafe->body(), IsAsm))) {
             Diag(S->getBeginLoc(), diag::err_non_asm_stmt_in_naked_function);
             Diag(FD->getAttr<NakedAttr>()->getLocation(), diag::note_attribute);
             FD->setInvalidDecl();

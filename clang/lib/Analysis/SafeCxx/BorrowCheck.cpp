@@ -31,6 +31,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/Analysis/Analyses/SafeCxx/BorrowCheck.h"
+#include "clang/AST/ASTLambda.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
@@ -92,9 +93,23 @@ static bool elementsDisjoint(const Projection &A, const Projection &B) {
   return false;
 }
 
+/// Whether \p P and \p Q are reached by the same path.
+static bool isSamePlace(const Place &P, const Place &Q) {
+  return P.Local == Q.Local &&
+         P.Projections.size() == Q.Projections.size() &&
+         llvm::equal(P.Projections, Q.Projections,
+                     [](const Projection &A, const Projection &C) {
+                       return A.K == C.K && A.Member == C.Member &&
+                              A.BaseClass == C.BaseClass &&
+                              A.Offset == C.Offset && A.End == C.End &&
+                              A.FromEnd == C.FromEnd;
+                     });
+}
+
 /// Whether \p Loan, a loan of a place, and an access of \p Accessed with
 /// depth \p D touch overlapping memory.
-static bool placesConflict(const Place &Loan, const Place &Accessed, Depth D) {
+static bool placesConflict(const Body &B, const Place &Loan,
+                           const Place &Accessed, Depth D) {
   if (Loan.Local != Accessed.Local)
     return false;
   size_t Common = std::min(Loan.Projections.size(),
@@ -120,8 +135,10 @@ static bool placesConflict(const Place &Loan, const Place &Accessed, Depth D) {
                L.Member->getParent()->isChoice();
       break;
     case Projection::Base:
+      // Two base classes can have a virtual base in common.
       if (L.BaseClass != A.BaseClass)
-        return false;
+        return L.BaseClass->getNumVBases() != 0 ||
+               A.BaseClass->getNumVBases() != 0;
       break;
     case Projection::Deref:
     case Projection::Index:
@@ -136,14 +153,26 @@ static bool placesConflict(const Place &Loan, const Place &Accessed, Depth D) {
   // of a class that has one, the loan conflicts wherever it leads (rustc's
   // E0713). A destructor marked `[[unsafe::drop_only]]` only drops the
   // values of its class's type parameters, as drop glue does.
+  QualType T;
+  if (D == Depth::Drop) {
+    T = B.Locals[Loan.Local].Type;
+    for (size_t I = 0; I < Common; ++I)
+      T = getProjectedType(T, Loan.Projections[I]);
+  }
   for (size_t I = Common; I < Loan.Projections.size(); ++I) {
     const Projection &L = Loan.Projections[I];
-    if (D == Depth::Drop && L.K == Projection::Field)
-      if (const auto *RD = dyn_cast<CXXRecordDecl>(L.Member->getParent()))
+    if (D == Depth::Drop) {
+      const CXXRecordDecl *RD =
+          T.isNull() || (L.K != Projection::Field && L.K != Projection::Base)
+              ? nullptr
+              : T->getAsCXXRecordDecl();
+      T = getProjectedType(T, L);
+      if (RD && RD->hasDefinition())
         if (const CXXDestructorDecl *Dtor = RD->getDestructor();
             Dtor && Dtor->isUserProvided() &&
             !Dtor->hasAttr<SafeCxxDropOnlyAttr>())
           return true;
+    }
     if (L.K == Projection::Deref && D != Depth::Deep)
       return false;
   }
@@ -179,7 +208,7 @@ static bool isBehindSharedBorrow(const Body &B, const Place &P) {
       T = Proj.Member->getType();
       break;
     case Projection::Base:
-      T = QualType();
+      T = getProjectedType(T, Proj);
       break;
     case Projection::Subslice:
       // The elements have the same type as those of the array or slice.
@@ -250,7 +279,8 @@ static bool isImmutableThroughSharedBorrow(const Body &B, const Place &P) {
       T = Proj.Member->getType();
       break;
     case Projection::Base:
-      return false;
+      T = getProjectedType(T, Proj);
+      break;
     case Projection::Subslice:
       // The elements have the same type as those of the array or slice.
       break;
@@ -329,7 +359,16 @@ private:
     const Loan &Ln = RI.getLoans()[L];
     if (A.isRead() && (!Ln.Mutable || isReserved(L, P)))
       return false;
-    return placesConflict(Ln.P, *A.P, A.D);
+    if (Ln.Shallow) {
+      // Only an access of the place itself, or of one that holds it.
+      size_t N = A.P->Projections.size();
+      if (N > Ln.P.Projections.size())
+        return false;
+      Place Prefix = Ln.P;
+      Prefix.Projections.truncate(N);
+      return isSamePlace(Prefix, *A.P);
+    }
+    return placesConflict(B, Ln.P, *A.P, A.D);
   }
   /// Reports the collected accesses that change a place reached through a
   /// shared borrow.
@@ -384,6 +423,8 @@ void Checker::collect(const Statement &S) {
       Accesses.back().Reservation = RV.TwoPhase;
       break;
     case Rvalue::SharedBorrow:
+      if (RV.Shallow)
+        break;
       add(BorrowConflict::SharedBorrow, RV.P, Depth::Deep, Loc);
       break;
     case Rvalue::AddressOf:
@@ -620,9 +661,13 @@ void safecxx::mir::checkBorrows(
 
 std::string safecxx::mir::describePlace(const Body &B, const Place &P) {
   const Local &L = B.Locals[P.Local];
-  if (!L.Decl || L.K == Local::Return)
+  // The parameter without a declaration is 'this'. That of a closure is not
+  // one its body can name.
+  bool IsThis = !L.Decl && L.K == Local::Param &&
+                !isLambdaCallOperator(B.Function);
+  if (L.K == Local::Return || (!L.Decl && !IsThis))
     return std::string();
-  std::string S = L.Decl->getNameAsString();
+  std::string S = IsThis ? "this" : L.Decl->getNameAsString();
   if (S.empty())
     return S;
   // The dereferences not printed yet. A dereference followed by a member

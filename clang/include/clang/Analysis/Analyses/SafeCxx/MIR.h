@@ -77,6 +77,9 @@ struct Local {
   const ValueDecl *Decl = nullptr;
   /// The expression whose value a Temp holds.
   const Expr *Origin = nullptr;
+  /// Whether a Temp is the operand of a match, or holds it: the match's patterns
+  /// name its parts, so its state is checked as a variable's is.
+  bool IsMatched = false;
   /// One region per lifetime position of Type, in the order of
   /// ASTContext::collectLifetimeArgs.
   llvm::SmallVector<RegionId, 1> Regions;
@@ -167,6 +170,10 @@ struct Place {
   bool isLocal() const { return Projections.empty(); }
 };
 
+/// The type of what \p Proj selects in an object of type \p T; null if it isn't
+/// known.
+QualType getProjectedType(QualType T, const Projection &Proj);
+
 /// Prints \p P as the MIR printer does: _1, (*_2).f, _3[_4], _3[1].
 void printPlace(llvm::raw_ostream &OS, const Place &P);
 
@@ -241,6 +248,11 @@ struct Rvalue {
   /// it is only reserved and acts as a shared borrow, so the other
   /// arguments can read the object, as in `mut v.set(v.get())`.
   bool TwoPhase = false;
+  /// For SharedBorrow, whether it only keeps the place as it is, as a fake
+  /// borrow of rustc does: it reads nothing, and the loan conflicts with what
+  /// replaces, moves, drops or mutably borrows the place or a place that holds
+  /// it, but not with an access of what the place leads to.
+  bool Shallow = false;
   /// For AddressOf, whether the address allows writes.
   bool Mutable = false;
   /// For a mutable AddressOf, whether the object counts as initialized once

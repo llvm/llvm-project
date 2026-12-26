@@ -1308,6 +1308,11 @@ public:
     ForcedBlkExprs **forcedBlkExprs = nullptr;
     CFGCallback *Observer = nullptr;
     bool PruneTriviallyFalseEdges = true;
+    /// Whether PruneTriviallyFalseEdges also uses what comparisons of one variable
+    /// with constants say about each other, such as `x < 1 && x > 2`. These
+    /// are heuristics for warnings: for floating-point operands they ignore
+    /// NaN and some values, and they take a volatile variable to stay the same.
+    bool PruneByComparisons = true;
     bool AddEHEdges = false;
     bool AddInitializers = false;
     bool AddImplicitDtors = false;

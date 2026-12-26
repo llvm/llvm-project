@@ -1632,6 +1632,24 @@ public:
   /// Whether \p RD is the closure type of a safe lambda, which holds a shared
   /// borrow of each variable that it captures by reference. The lifetime
   /// parameter of the closure type is the lifetime of those borrows too.
+  /// A relation between two lifetimes of what a closure holds that its body
+  /// relies on, and that the function creating the closure meets, as rustc
+  /// propagates a closure's requirements to its creator. A lifetime is named
+  /// by the index of its capture and its position among the NumPositions
+  /// lifetimes of the captured variable's type.
+  struct ClosureOutlives {
+    static constexpr unsigned Closure = ~0u, Static = ~1u;
+    /// The index of the capture, or Closure for the lifetime of the closure's
+    /// type itself.
+    unsigned LongerCapture, LongerPosition, LongerPositions;
+    /// Likewise, or Static.
+    unsigned ShorterCapture, ShorterPosition, ShorterPositions;
+  };
+  /// Those of each closure whose body has been checked with its captures'
+  /// lifetimes told apart.
+  llvm::DenseMap<const CXXRecordDecl *, SmallVector<ClosureOutlives, 1>>
+      SafeCxxClosureOutlives;
+
   bool closureBorrowsReferences(const CXXRecordDecl *RD) const;
 
   /// Safe C++: append the lifetime arguments on \p T to \p Args, in the order

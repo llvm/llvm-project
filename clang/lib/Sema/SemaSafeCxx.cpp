@@ -672,6 +672,16 @@ enum class UnsafeOpKind {
   ClassLifetimePointer,
   ResumeHandle,
   CapturedThis,
+  UncheckedCast,
+  ConstCast,
+  AtomicOperation,
+  VariadicArgument,
+  UnboundedArray,
+  VariableLengthArray,
+  Assumption,
+  MustTail,
+  PackedBorrow,
+  InitializerThis,
   IndirectCall,
   Call,
   Construct,
@@ -808,6 +818,12 @@ public:
       visitIfPresent(Sub);
   }
 
+  /// Marks a statement that is an expression, whose value is discarded.
+  void markIfExpr(const Stmt *S) {
+    if (const auto *E = dyn_cast_or_null<Expr>(S))
+      markReferenceUnused(E);
+  }
+
   void VisitIfStmt(const IfStmt *S) {
     visitIfPresent(S->getInit());
     visitCondition(S->getConditionVariableDeclStmt(),
@@ -817,6 +833,8 @@ public:
       visitIfPresent(*Taken);
       return;
     }
+    markIfExpr(S->getThen());
+    markIfExpr(S->getElse());
     visitIfPresent(S->getThen());
     visitIfPresent(S->getElse());
   }
@@ -831,6 +849,8 @@ public:
     visitIfPresent(S->getInit());
     visitCondition(S->getConditionVariableDeclStmt(),
                    S->getConditionVariable(), S->getCond());
+    markIfExpr(S->getInc());
+    markIfExpr(S->getBody());
     visitIfPresent(S->getInc());
     visitIfPresent(S->getBody());
   }
@@ -1010,6 +1030,14 @@ public:
         continue;
       if (isUnsafeQualified(VD->getType()))
         continue;
+      if (VD->getType()->isReferenceType() && VD->getInit())
+        markReferenceUnused(VD->getInit());
+      if (VD->getType()->isVariablyModifiedType())
+        found(S, VD->getLocation(), UnsafeOpKind::VariableLengthArray);
+      // The function runs when the variable goes out of scope, whatever
+      // became of its value.
+      if (VD->hasAttr<CleanupAttr>())
+        found(S, VD->getLocation(), UnsafeOpKind::Unmodelled);
       if (const CXXDestructorDecl *Dtor =
               getNonTrivialDestructor(Context, VD->getType());
           Dtor && !isSafeToCall(SemaRef, Dtor))
@@ -1061,6 +1089,24 @@ public:
     }
     if (Callees && FD)
       Callees->push_back(FD);
+    markReferenceArguments(returnsArgument(CE) ? nullptr : FD, CE->arguments(),
+                           isa<CXXOperatorCallExpr>(CE) &&
+                               isa_and_nonnull<CXXMethodDecl>(FD) &&
+                               !cast<CXXMethodDecl>(FD)->isStatic());
+    // What a returned reference refers to may be gone.
+    if (CE->isGLValue() && !CE->containsErrors() &&
+        !UnusedReferences.count(CE) && !returnsArgument(CE) &&
+        !isDefaultedAssignment(FD) && !isExemptCall(CE) &&
+        CE->getCallReturnType(Ctx)->isReferenceType())
+      found(CE, UnsafeOpKind::LegacyReference);
+    if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(CE)) {
+      if (const Expr *Object = MCE->getImplicitObjectArgument();
+          Object && !isExemptCall(CE))
+        checkBorrowedAlignment(CE, Object);
+    } else if (isa<CXXOperatorCallExpr>(CE) && CE->getNumArgs() &&
+               isa_and_nonnull<CXXMethodDecl>(FD) && !isExemptCall(CE)) {
+      checkBorrowedAlignment(CE, CE->getArg(0));
+    }
     const Expr *Name = CE->getCallee()->IgnoreParenImpCasts();
     if (const auto *UO = dyn_cast<UnaryOperator>(Name);
         UO && UO->getOpcode() == UO_AddrOf)
@@ -1072,6 +1118,7 @@ public:
   void VisitCXXConstructExpr(const CXXConstructExpr *E) {
     const CXXConstructorDecl *Ctor = E->getConstructor();
     exemptUnsafeParamInits(Ctor, E->arguments(), /*SkipObject=*/false);
+    markReferenceArguments(Ctor, E->arguments(), /*SkipObject=*/false);
     if (!isSafeToCall(SemaRef, Ctor)) {
       if (ExemptInits.count(E) || isUnsafeQualified(E->getType()) ||
           llvm::any_of(E->arguments(), isUnsafeQualifiedOperand))
@@ -1099,6 +1146,13 @@ public:
     if (OperatorNew && !OperatorNew->isReplaceableGlobalAllocationFunction() &&
         !isSafeToCall(SemaRef, OperatorNew) &&
         !llvm::any_of(E->placement_arguments(), isUnsafeQualifiedOperand))
+      found(E, UnsafeOpKind::Allocate, OperatorNew);
+    // An alignment that isn't a power of two is undefined behavior.
+    else if (OperatorNew &&
+             OperatorNew->isReplaceableGlobalAllocationFunction() &&
+             llvm::any_of(E->placement_arguments(), [](const Expr *Arg) {
+               return Arg->getType()->isAlignValT();
+             }))
       found(E, UnsafeOpKind::Allocate, OperatorNew);
     Inherited::VisitStmt(E);
   }
@@ -1142,6 +1196,10 @@ public:
       if (T->isPointerType() && !Exempt)
         found(E, UnsafeOpKind::PointerArith);
       break;
+    case UO_Borrow:
+    case UO_BorrowConst:
+      checkBorrowedAlignment(E, E->getSubExpr());
+      break;
     default:
       break;
     }
@@ -1153,6 +1211,19 @@ public:
   /// are complete objects of their own type.
   static bool mayDenoteBase(const Expr *E) {
     E = E->IgnoreParens();
+    // A binding without a variable of its own, and the operand of a match,
+    // name what they are bound to.
+    if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
+      if (const auto *BD = dyn_cast<BindingDecl>(DRE->getDecl());
+          BD && BD->getBinding())
+        return mayDenoteBase(BD->getBinding());
+      if (const auto *VD = dyn_cast<VarDecl>(DRE->getDecl());
+          VD && VD->isImplicit() && VD->getType()->isReferenceType() &&
+          VD->getInit())
+        return mayDenoteBase(VD->getInit());
+    }
+    if (isa<MaterializeTemporaryExpr>(E))
+      return false;
     if (const auto *Cast = dyn_cast<ImplicitCastExpr>(E);
         Cast && Cast->getCastKind() == CK_NoOp)
       return mayDenoteBase(Cast->getSubExpr());
@@ -1239,6 +1310,9 @@ public:
     if (!BaseTy->isArrayType() && !BaseTy->isSafeCxxSliceType() &&
         !isUnsafeQualifiedOperand(E->getBase()))
       found(E, UnsafeOpKind::PointerArith);
+    else if (BaseTy->isArrayType() && !BaseTy->isConstantArrayType() &&
+             !BaseTy->isDependentType() && !isUnsafeQualifiedOperand(Base))
+      found(E, UnsafeOpKind::UnboundedArray);
     Inherited::VisitStmt(E);
   }
 
@@ -1247,6 +1321,9 @@ public:
     bool BaseIsThis = isa<CXXThisExpr>(Base->IgnoreParenImpCasts());
     if (BaseIsThis && isa_and_nonnull<CXXConstructorDecl>(CountInitializingBorrowsIn))
       found(E, UnsafeOpKind::Unmodelled);
+    if (E->getMemberDecl()->getType()->isReferenceType() &&
+        !UnusedReferences.count(E) && !TrustedParamsOf)
+      found(E, UnsafeOpKind::LegacyReference);
     if (const auto *FD = dyn_cast<FieldDecl>(E->getMemberDecl())) {
       QualType ObjectType = E->isArrow()
                                 ? Base->getType()->getPointeeType()
@@ -1295,9 +1372,317 @@ public:
       found(E, UnsafeOpKind::ClassLifetimePointer);
   }
 
+  /// Whether every pattern of bits is a value of type \p T that code can rely
+  /// on nothing more about than its type says: not for a bool, a borrow, a
+  /// function pointer, a choice, or a class that has a constructor or members
+  /// of its own to protect.
+  bool isPlainData(QualType T) const {
+    T = Ctx.getBaseElementType(T).getCanonicalType();
+    if (isUnsafeQualified(T))
+      return true;
+    if (const auto *VT = T->getAs<VectorType>())
+      return isPlainData(VT->getElementType());
+    if (const auto *CT = T->getAs<ComplexType>())
+      return isPlainData(CT->getElementType());
+    if (const auto *ED = T->getAsEnumDecl())
+      return ED->isFixed() && !ED->getIntegerType()->isBooleanType();
+    if (T->isBooleanType() || T->isBorrowType() || T->isSafeCxxFatPointerType())
+      return false;
+    if (const auto *PT = T->getAs<PointerType>())
+      return !PT->getPointeeType()->isFunctionType();
+    if (T->isIntegerType() || T->isRealFloatingType() || T->isNullPtrType())
+      return true;
+    const auto *RD = T->getAsCXXRecordDecl();
+    if (!RD || !RD->hasDefinition() || RD->isChoice() ||
+        !RD->isTriviallyCopyable() || !RD->isAggregate())
+      return false;
+    return llvm::all_of(RD->bases(),
+                        [&](const CXXBaseSpecifier &B) {
+                          return isPlainData(B.getType());
+                        }) &&
+           llvm::all_of(RD->fields(), [&](const FieldDecl *F) {
+             return isPlainData(F->getType());
+           });
+  }
+
+  /// Whether an object of type \p T may have bytes without a value.
+  bool mayHavePadding(QualType T) const {
+    T = Ctx.getBaseElementType(T).getCanonicalType();
+    if (const auto *RD = T->getAsCXXRecordDecl()) {
+      if (!RD->hasDefinition() || RD->isUnion() || RD->isChoice() ||
+          RD->getNumBases())
+        return true;
+      uint64_t Bits = 0;
+      for (const FieldDecl *F : RD->fields()) {
+        if (F->isBitField() || mayHavePadding(F->getType()))
+          return true;
+        Bits += Ctx.getTypeSize(F->getType());
+      }
+      return Bits != Ctx.getTypeSize(T);
+    }
+    if (const auto *CT = T->getAs<ComplexType>())
+      T = CT->getElementType();
+    return T->isSpecificBuiltinType(BuiltinType::LongDouble) ||
+           T->isBitIntType();
+  }
+
+  /// Whether what \p From borrows or points to is const, at some level, and
+  /// what \p To does is not.
+  static bool removesConst(QualType From, QualType To) {
+    auto Pointee = [](QualType T) {
+      const auto *Borrow = T->getAs<BorrowType>();
+      return Borrow ? Borrow->getPointeeType() : T->getPointeeType();
+    };
+    for (From = Pointee(From), To = Pointee(To); !From.isNull() && !To.isNull();
+         From = Pointee(From), To = Pointee(To))
+      if (From.isConstQualified() && !To.isConstQualified())
+        return true;
+    return false;
+  }
+
+  /// The casts whose operand's type doesn't show that the result is valid.
+  void VisitCastExpr(const CastExpr *E) {
+    checkModelled(E);
+    const Expr *Sub = E->getSubExpr();
+    QualType To = E->getType();
+    if (E->getCastKind() == CK_ToVoid)
+      markReferenceUnused(Sub);
+    if (UncheckedThisOf && E->getCastKind() == CK_LValueToRValue &&
+        isEarlierMember(Sub))
+      return;
+    if (isUnsafeQualifiedOperand(Sub) || isUnsafeQualified(To)) {
+      Inherited::VisitStmt(E);
+      return;
+    }
+    bool SafeFunction = false;
+    if (const auto *PT = To->getAs<PointerType>())
+      SafeFunction =
+          isSafeFunctionType(PT->getPointeeType()->getAs<FunctionProtoType>());
+    switch (E->getCastKind()) {
+    case CK_LValueToRValueBitCast:
+      if (!isPlainData(To) || mayHavePadding(Sub->getType()))
+        found(E, UnsafeOpKind::UncheckedCast);
+      break;
+    case CK_LValueBitCast:
+    case CK_BaseToDerived:
+      if (E->isGLValue() || To->isBorrowType())
+        found(E, UnsafeOpKind::UncheckedCast);
+      break;
+    case CK_BitCast:
+    case CK_IntegralToPointer:
+      if (SafeFunction || To->isBorrowType())
+        found(E, UnsafeOpKind::UncheckedCast);
+      break;
+    case CK_ReinterpretMemberPointer:
+    case CK_DerivedToBaseMemberPointer:
+      found(E, UnsafeOpKind::UncheckedCast);
+      break;
+    default:
+      if (E->isGLValue() ? Sub->isGLValue() &&
+                               Sub->getType().isConstQualified() &&
+                               !To.isConstQualified()
+                         : To->isBorrowType() && removesConst(Sub->getType(), To))
+        found(E, UnsafeOpKind::ConstCast);
+      break;
+    }
+    Inherited::VisitStmt(E);
+  }
+
+  void VisitAtomicExpr(const AtomicExpr *E) {
+    if (!isUnsafeQualifiedOperand(E->getPtr()))
+      found(E, UnsafeOpKind::AtomicOperation);
+    Inherited::VisitStmt(E);
+  }
+
+  void VisitVAArgExpr(const VAArgExpr *E) {
+    found(E, UnsafeOpKind::VariadicArgument);
+    Inherited::VisitStmt(E);
+  }
+
+  void VisitAttributedStmt(const AttributedStmt *S) {
+    for (const Attr *A : S->getAttrs()) {
+      const auto *Hint = dyn_cast<LoopHintAttr>(A);
+      if (isa<CXXAssumeAttr>(A) ||
+          (Hint && Hint->getState() == LoopHintAttr::AssumeSafety))
+        found(S, A->getLocation(), UnsafeOpKind::Assumption);
+      else if (isa<MustTailAttr>(A))
+        found(S, A->getLocation(), UnsafeOpKind::MustTail);
+    }
+    if (const auto *E = dyn_cast<Expr>(S->getSubStmt()))
+      markReferenceUnused(E);
+    Inherited::VisitStmt(S);
+  }
+
+  void VisitCompoundStmt(const CompoundStmt *S) {
+    for (const Stmt *Child : S->body())
+      if (const auto *E = dyn_cast<Expr>(Child))
+        markReferenceUnused(E);
+    Inherited::VisitStmt(S);
+  }
+
+  void VisitReturnStmt(const ReturnStmt *S) {
+    if (const Expr *E = S->getRetValue(); E && E->isGLValue())
+      markReferenceUnused(E);
+    Inherited::VisitStmt(S);
+  }
+
+  /// The object that the glvalue \p E names is at an address that is a
+  /// multiple of the result.
+  CharUnits knownAlignment(const Expr *E) const {
+    E = E->IgnoreParens();
+    CharUnits Natural = Ctx.getTypeAlignInChars(E->getType());
+    if (const auto *ME = dyn_cast<MemberExpr>(E)) {
+      const auto *FD = dyn_cast<FieldDecl>(ME->getMemberDecl());
+      if (!FD || FD->getType()->isReferenceType() || FD->isBitField() ||
+          FD->getParent()->isInvalidDecl())
+        return Natural;
+      CharUnits Base = ME->isArrow()
+                           ? Ctx.getTypeAlignInChars(
+                                 Ctx.getCanonicalTagType(FD->getParent()))
+                           : knownAlignment(ME->getBase());
+      return Base.alignmentAtOffset(
+          Ctx.toCharUnitsFromBits(Ctx.getFieldOffset(FD)));
+    }
+    if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(E)) {
+      const Expr *Array = ASE->getBase()->IgnoreParenImpCasts();
+      return Array->getType()->isArrayType()
+                 ? std::min(knownAlignment(Array), Natural)
+                 : Natural;
+    }
+    if (const auto *CE = dyn_cast<CastExpr>(E)) {
+      if (CE->getCastKind() == CK_NoOp && CE->getSubExpr()->isGLValue())
+        return knownAlignment(CE->getSubExpr());
+      if (CE->getCastKind() == CK_DerivedToBase ||
+          CE->getCastKind() == CK_UncheckedDerivedToBase)
+        return CE->isGLValue()
+                   ? std::min(knownAlignment(CE->getSubExpr()), Natural)
+                   : Natural;
+    }
+    return Natural;
+  }
+
+  /// Reports \p Borrowed, a glvalue that \p E borrows, if it is a member that
+  /// may not be aligned for its type, as whoever uses the borrow expects.
+  void checkBorrowedAlignment(const Expr *E, const Expr *Borrowed) {
+    QualType T = Borrowed->getType();
+    if (!Borrowed->isGLValue() || T->isDependentType() ||
+        T->isIncompleteType() || T->isFunctionType() ||
+        T->isSafeCxxUnsizedType() || isUnsafeQualified(T))
+      return;
+    if (knownAlignment(Borrowed) < Ctx.getTypeAlignInChars(T))
+      found(E, UnsafeOpKind::PackedBorrow);
+  }
+
+  /// The expressions whose value, a reference, nothing is read or written
+  /// through: those of a statement of their own and those that initialize
+  /// another reference. Naming that one is unsafe.
+  llvm::SmallPtrSet<const Expr *, 4> UnusedReferences;
+
+  void markReferenceUnused(const Expr *E) {
+    while (E) {
+      E = E->IgnoreParens();
+      UnusedReferences.insert(E);
+      if (const auto *Full = dyn_cast<FullExpr>(E))
+        E = Full->getSubExpr();
+      else if (const auto *CE = dyn_cast<CastExpr>(E);
+               CE && (CE->getCastKind() == CK_NoOp ||
+                      CE->getCastKind() == CK_ToVoid ||
+                      CE->getCastKind() == CK_DerivedToBase ||
+                      CE->getCastKind() == CK_UncheckedDerivedToBase))
+        E = CE->getSubExpr();
+      else if (const auto *Call = dyn_cast<CallExpr>(E);
+               Call && returnsArgument(Call) && Call->getNumArgs())
+        E = Call->getArg(0);
+      else if (const auto *BO = dyn_cast<BinaryOperator>(E);
+               BO && BO->getOpcode() == BO_Comma)
+        E = BO->getRHS();
+      else
+        return;
+    }
+  }
+
+  /// Marks the arguments of a call that initialize reference parameters.
+  template <typename ArgRange>
+  void markReferenceArguments(const FunctionDecl *FD, ArgRange Args,
+                              bool SkipObject) {
+    if (!FD)
+      return;
+    unsigned I = 0;
+    for (const Expr *Arg : Args) {
+      if (std::exchange(SkipObject, false))
+        continue;
+      if (I >= FD->getNumParams())
+        break;
+      if (FD->getParamDecl(I++)->getType()->isReferenceType())
+        markReferenceUnused(Arg);
+    }
+  }
+
+  /// Whether \p CE calls a builtin that returns its argument.
+  static bool returnsArgument(const CallExpr *CE) {
+    const FunctionDecl *FD = CE->getDirectCallee();
+    switch (FD ? FD->getBuiltinID() : 0) {
+    case Builtin::BImove:
+    case Builtin::BIforward:
+    case Builtin::BIas_const:
+    case Builtin::BImove_if_noexcept:
+    case Builtin::BIforward_like:
+      return true;
+    default:
+      return false;
+    }
+  }
+
+  /// A defaulted assignment operator returns the object it is called on.
+  static bool isDefaultedAssignment(const FunctionDecl *FD) {
+    const auto *MD = dyn_cast_or_null<CXXMethodDecl>(FD);
+    return MD && MD->isDefaulted() &&
+           (MD->isCopyAssignmentOperator() || MD->isMoveAssignmentOperator());
+  }
+
+  /// When the default member initializer of a member is part of an aggregate
+  /// initialization or a defaulted constructor, that member. No body is checked
+  /// that would tell which members have a value when it is evaluated, or that
+  /// what it borrows from the object isn't kept.
+  const FieldDecl *UncheckedThisOf = nullptr;
+
+  /// Whether \p E is a member of scalar type of the object being initialized
+  /// that was initialized before UncheckedThisOf.
+  bool isEarlierMember(const Expr *E) const {
+    const auto *ME = dyn_cast<MemberExpr>(E->IgnoreParens());
+    const auto *FD = ME ? dyn_cast<FieldDecl>(ME->getMemberDecl()) : nullptr;
+    return FD && isa<CXXThisExpr>(ME->getBase()->IgnoreParenImpCasts()) &&
+           FD->getType()->isScalarType() &&
+           FD->getParent()->getCanonicalDecl() ==
+               UncheckedThisOf->getParent()->getCanonicalDecl() &&
+           !FD->getParent()->isUnion() &&
+           FD->getFieldIndex() < UncheckedThisOf->getFieldIndex();
+  }
+
+  /// Whether the default member initializers being visited are those of a
+  /// constructor whose body the borrow checker checks.
+  bool InCheckedConstructor = false;
+
+  void VisitInitListExpr(const InitListExpr *E) {
+    llvm::SaveAndRestore Aggregate(InCheckedConstructor, false);
+    checkModelled(E);
+    for (const Expr *Init : E->inits())
+      if (Init && Init->isGLValue())
+        markReferenceUnused(Init);
+    Inherited::VisitStmt(E);
+  }
+
+  void VisitCXXParenListInitExpr(const CXXParenListInitExpr *E) {
+    llvm::SaveAndRestore Aggregate(InCheckedConstructor, false);
+    checkModelled(E);
+    Inherited::VisitStmt(E);
+  }
+
   void VisitCXXThisExpr(const CXXThisExpr *E) {
     if (InLambda)
       found(E, UnsafeOpKind::CapturedThis);
+    else if (UncheckedThisOf)
+      found(E, UnsafeOpKind::InitializerThis);
   }
 
   void VisitLambdaExpr(const LambdaExpr *E) {
@@ -1320,6 +1705,20 @@ public:
         found(E, UnsafeOpKind::LegacyReference);
       else
         checkStaticVariable(E, DD);
+      for (const Expr *Part = BD->getBinding(); Part;) {
+        const auto *ME = dyn_cast<MemberExpr>(Part->IgnoreParenImpCasts());
+        const auto *FD = ME ? dyn_cast<FieldDecl>(ME->getMemberDecl()) : nullptr;
+        if (!FD)
+          break;
+        QualType Object = ME->isArrow()
+                              ? ME->getBase()->getType()->getPointeeType()
+                              : ME->getBase()->getType();
+        if (FD->isMutable() && !Object.isNull() && Object.isConstQualified()) {
+          found(E, UnsafeOpKind::MutableMember);
+          break;
+        }
+        Part = ME->getBase();
+      }
       return;
     }
     checkMemberFunctionName(E, E->getDecl());
@@ -1365,6 +1764,8 @@ public:
   }
 
   void VisitCXXDefaultInitExpr(const CXXDefaultInitExpr *E) {
+    llvm::SaveAndRestore This(UncheckedThisOf,
+                              InCheckedConstructor ? nullptr : E->getField());
     visitAtUseLocation(E->getExpr(), E->getUsedLocation());
   }
 
@@ -1758,6 +2159,10 @@ static void findUnsafeOperationsInDefinition(UnsafeOperationFinder &Finder,
       const Expr *E = Init->getInit();
       if (!E)
         continue;
+      if (E->isGLValue())
+        Finder.markReferenceUnused(E);
+      llvm::SaveAndRestore Checked(Finder.InCheckedConstructor,
+                                   !FD->isDefaulted());
       if (!S.Context.isSafeCxxUnsafeOperand(E))
         Finder.Visit(E);
       else if (Init->isWritten())
@@ -2138,6 +2543,23 @@ void Sema::CheckSafeCxxOverride(CXXMethodDecl *New, const CXXMethodDecl *Old) {
   Diag(Old->getLocation(), diag::note_overridden_virtual_function);
 }
 
+void Sema::CheckSafeCxxOverrideLifetimes(const CXXMethodDecl *New) {
+  if (New->isInvalidDecl() || New->isDependentContext() ||
+      !isSafeFunctionType(New->getType()->getAs<FunctionProtoType>()))
+    return;
+  for (const CXXMethodDecl *Old : New->overridden_methods()) {
+    if (!isSafeFunctionType(Old->getType()->getAs<FunctionProtoType>()))
+      continue;
+    std::optional<safecxx::mir::UnpromisedOutlives> Needed =
+        safecxx::mir::findUnpromisedOutlives(Context, New, Old);
+    if (!Needed)
+      continue;
+    Diag(New->getLocation(), diag::err_safecxx_override_lifetimes)
+        << New << Needed->Longer << Needed->ShorterIsStatic << Needed->Shorter;
+    Diag(Old->getLocation(), diag::note_overridden_virtual_function);
+  }
+}
+
 /// The safe destructor that \p Dtor overrides, directly or through defaulted
 /// destructors that are not declared safe, or null.
 static const CXXMethodDecl *
@@ -2182,7 +2604,19 @@ void Sema::CheckSafeCxxDefaultedDestructorOverride(CXXDestructorDecl *Dtor) {
   }
 }
 
+/// Whether \p S holds an assembly statement.
+static bool hasAsmStmt(const Stmt *S) {
+  return isa<AsmStmt>(S) || llvm::any_of(S->children(), [](const Stmt *C) {
+           return C && hasAsmStmt(C);
+         });
+}
+
 void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
+  // The body of a naked function is the whole of its machine code, so one
+  // without assembly would run into whatever follows it.
+  if (FD->hasAttr<NakedAttr>() && !(Body && hasAsmStmt(Body)))
+    FD->dropAttr<NakedAttr>();
+
   UnsafeOperationFinder Finder(*this, /*StopAtFirst=*/false);
   // The definition of a defaulted function is the compiler's: its reference
   // parameters name the objects it copies, moves or compares, and it has no
@@ -2319,7 +2753,8 @@ getOutlivesConstraintFixIt(Sema &S, const FunctionDecl *FD,
 
 static const NamedDecl *
 memberLeftUninitialized(const ASTContext &Ctx, const CXXRecordDecl *RD,
-                        llvm::SmallPtrSetImpl<const CXXRecordDecl *> &Seen);
+                        llvm::SmallPtrSetImpl<const CXXRecordDecl *> &Seen,
+                        const CXXRecordDecl *Skip = nullptr);
 
 /// Whether default-initializing an object of type \p T leaves some part of
 /// it without a value.
@@ -2342,14 +2777,17 @@ leavesUninitialized(const ASTContext &Ctx, QualType T,
 }
 
 /// The first base class or member that \p RD's defaulted default
-/// constructor leaves without a value, or null.
+/// constructor leaves without a value, or null. The base class \p Skip gets
+/// one some other way.
 static const NamedDecl *
 memberLeftUninitialized(const ASTContext &Ctx, const CXXRecordDecl *RD,
-                        llvm::SmallPtrSetImpl<const CXXRecordDecl *> &Seen) {
+                        llvm::SmallPtrSetImpl<const CXXRecordDecl *> &Seen,
+                        const CXXRecordDecl *Skip) {
   if (!Seen.insert(RD).second)
     return nullptr;
   for (const CXXBaseSpecifier &BS : RD->bases())
-    if (leavesUninitialized(Ctx, BS.getType(), Seen))
+    if (!declaresSameEntity(BS.getType()->getAsCXXRecordDecl(), Skip) &&
+        leavesUninitialized(Ctx, BS.getType(), Seen))
       return BS.getType()->getAsCXXRecordDecl();
   for (const FieldDecl *F : RD->fields()) {
     if (F->hasInClassInitializer() || F->isUnnamedBitField() ||
@@ -2363,7 +2801,12 @@ memberLeftUninitialized(const ASTContext &Ctx, const CXXRecordDecl *RD,
 
 void Sema::CheckSafeCxxDefaultInitialization(SourceLocation Loc,
                                              CXXConstructorDecl *Ctor) {
-  if (!Ctor->isDefaultConstructor() || Ctor->isUserProvided() ||
+  // An inherited constructor default-initializes everything but the base class
+  // that it is inherited from.
+  const CXXConstructorDecl *Inherited =
+      Ctor->getInheritedConstructor().getConstructor();
+  if ((!Inherited &&
+       (!Ctor->isDefaultConstructor() || Ctor->isUserProvided())) ||
       Ctor->isTrivial() || Ctor->isDeleted() || Loc.isInvalid() ||
       !PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc))
     return;
@@ -2376,11 +2819,12 @@ void Sema::CheckSafeCxxDefaultInitialization(SourceLocation Loc,
     return;
   const CXXRecordDecl *RD = Ctor->getParent();
   llvm::SmallPtrSet<const CXXRecordDecl *, 4> Seen;
-  const NamedDecl *M = memberLeftUninitialized(Context, RD, Seen);
+  const NamedDecl *M = memberLeftUninitialized(
+      Context, RD, Seen, Inherited ? Inherited->getParent() : nullptr);
   if (!M)
     return;
   Diag(Loc, diag::err_safecxx_default_init_uninitialized)
-      << RD << isa<CXXRecordDecl>(M) << M;
+      << RD << isa<CXXRecordDecl>(M) << M << (Inherited != nullptr) << "{}";
   Diag(M->getLocation(), diag::note_safecxx_member_declared)
       << isa<CXXRecordDecl>(M) << M;
 }
@@ -2564,7 +3008,9 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
         auto NoteMoves = [&] {
           for (const auto &M : U.Moves)
             Diag(M.Loc, diag::note_safecxx_moved_here)
-                << (M.Name.empty() ? U.Decl->getName().str() : M.Name)
+                << (!M.Name.empty() ? M.Name
+                    : U.Decl          ? U.Decl->getName().str()
+                                      : U.Name)
                 << M.Dropped;
         };
         if (U.S == safecxx::mir::UninitializedUse::ThisBeforeInit) {
@@ -2600,7 +3046,7 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
         Diag(U.Loc, diag::err_safecxx_uninitialized_use)
             << static_cast<unsigned>(U.K) << U.Name << U.Type;
         FixItHint InitFix;
-        const auto *VD = dyn_cast<VarDecl>(U.Decl);
+        const auto *VD = dyn_cast_or_null<VarDecl>(U.Decl);
         QualType Element;
         uint64_t Length;
         // '[T; N] x;' calls the array's trivial default constructor.
@@ -2622,7 +3068,9 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
           if (End.isValid() && !Init.empty())
             InitFix = FixItHint::CreateInsertion(End, Init);
         }
-        Diag(U.Decl->getLocation(), diag::note_safecxx_uninitialized_declared)
+        if (U.Decl)
+          Diag(U.Decl->getLocation(),
+               diag::note_safecxx_uninitialized_declared)
             << U.Decl->getName() << !InitFix.isNull() << InitFix;
         NoteMoves();
       });
@@ -2633,9 +3081,14 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
 
   // What this checker finds, for comparison with Polonius.
   safecxx::mir::ForkVerdict Verdict;
+  SmallVector<ASTContext::ClosureOutlives, 1> ClosureNeeds;
   Regions.checkUniversalRegions(
       [&](const safecxx::mir::FreeRegionError &E) {
         Verdict.SubsetErrors.push_back({E.Longer, E.Shorter});
+        if (E.Propagated) {
+          ClosureNeeds.push_back(*E.Propagated);
+          return;
+        }
         auto Universals = Regions.getUniversalRegions();
         const auto &Longer = Universals[E.Longer];
         const auto &Shorter = Universals[E.Shorter];
@@ -2652,6 +3105,9 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
             Note << *Fix;
         }
       });
+  if (const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+      MD && MD->getParent()->isLambda() && !MD->getParent()->isGenericLambda())
+    Context.SafeCxxClosureOutlives[MD->getParent()] = std::move(ClosureNeeds);
   Regions.checkCoroutineParameters(
       [&](const ParmVarDecl *P, unsigned Universal) {
         Diag(P->getLocation(), diag::err_safecxx_coroutine_parameter)
@@ -2820,6 +3276,7 @@ enum class NotOwnedReason {
   UnionMember,
   Binding,
   Call,
+  VirtualBase,
 };
 } // namespace
 
@@ -2895,6 +3352,10 @@ bool Sema::checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
     if (const auto *ICE = dyn_cast<ImplicitCastExpr>(Cur)) {
       CastKind CK = ICE->getCastKind();
       if (CK == CK_DerivedToBase || CK == CK_UncheckedDerivedToBase) {
+        for (const CXXBaseSpecifier *Step : ICE->path())
+          if (Step->isVirtual())
+            return NotOwned(NotOwnedReason::VirtualBase, ICE->getExprLoc(),
+                            Step->getType());
         if (hasUserProvidedDestructor(
                 ICE->getSubExpr()->getType()->getAsCXXRecordDecl())) {
           Diag(OpLoc, diag::err_safecxx_rel_user_destructor)
@@ -7226,10 +7687,13 @@ TypeResult Sema::ActOnSafeCxxDynType(SourceLocation DynLoc,
                                      SourceLocation InterfaceLoc, bool Send,
                                      bool Sync, SourceLocation EndLoc) {
   // An interface that isn't defined yet is checked where the type is used.
-  if (auto *TD =
-          dyn_cast_or_null<ClassTemplateDecl>(Interface.getAsTemplateDecl());
-      TD && TD->getTemplatedDecl()->getDefinition() &&
-      !TD->getTemplatedDecl()->getDefinition()->isBeingDefined() &&
+  auto *TD =
+      dyn_cast_or_null<ClassTemplateDecl>(Interface.getAsTemplateDecl());
+  const CXXRecordDecl *Definition = nullptr;
+  for (ClassTemplateDecl *Pattern = TD; Pattern && !Definition;
+       Pattern = Pattern->getInstantiatedFromMemberTemplate())
+    Definition = Pattern->getTemplatedDecl()->getDefinition();
+  if (Definition && !Definition->isBeingDefined() &&
       !checkSafeCxxDynInterface(TD, InterfaceLoc, /*Diagnose=*/true))
     return true;
 
@@ -7785,7 +8249,8 @@ bool Sema::checkSafeCxxDynInterface(ClassTemplateDecl *Interface,
     NoSelfBorrow,
     UsesSelfType,
     DeducedReturn,
-    Variadic
+    Variadic,
+    TypeLifetimes
   };
   auto Reject = [&](const NamedDecl *Member, Reason R) {
     if (Diagnose) {
@@ -7799,6 +8264,28 @@ bool Sema::checkSafeCxxDynInterface(ClassTemplateDecl *Interface,
     }
     return false;
   };
+
+  // The type of a 'dyn' object has no place for the lifetimes of the
+  // interface's own arguments, so a call couldn't tell what they are.
+  for (const DeclContext *DC = Interface->getDeclContext(); DC;
+       DC = DC->getParent()) {
+    const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(DC);
+    if (!Spec)
+      continue;
+    for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray()) {
+      if (Arg.getKind() != TemplateArgument::Type ||
+          Arg.getAsType()->isDependentType())
+        continue;
+      SmallVector<LifetimeArg, 4> Lifetimes;
+      Context.collectLifetimeArgs(Arg.getAsType(), Lifetimes);
+      if (Lifetimes.empty())
+        continue;
+      if (Diagnose)
+        Diag(Loc, diag::err_safecxx_dyn_interface)
+            << Interface << TypeLifetimes << Arg.getAsType();
+      return false;
+    }
+  }
 
   QualType SelfType = getSafeCxxSelfType(Pattern);
   unsigned Depth = SelfType->castAs<TemplateTypeParmType>()->getDepth();

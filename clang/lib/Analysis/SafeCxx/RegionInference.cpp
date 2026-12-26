@@ -448,8 +448,28 @@ ConstraintBuilder::PlaceInfo ConstraintBuilder::placeInfo(const Place &P) {
       unsigned N = Ctx.getNumClassLifetimeParams(Proj.BaseClass);
       llvm::SmallVector<RegionId, 4> Object = std::move(Info.Regions);
       Info.Regions.clear();
-      for (unsigned I = 0; I < N; ++I)
-        Info.Regions.push_back(tiedTo(Object));
+      // The lifetimes of a base class are those its type is written with in the
+      // derived class, as for a member.
+      llvm::SmallVector<LifetimeArg, 4> Args;
+      const CXXRecordDecl *Derived =
+          Info.Type.isNull() ? nullptr : Info.Type->getAsCXXRecordDecl();
+      if (Derived && Derived->hasDefinition())
+        for (const CXXBaseSpecifier &BS : Derived->bases())
+          if (const CXXRecordDecl *Base = BS.getType()->getAsCXXRecordDecl();
+              Base && Args.empty() &&
+              Base->getCanonicalDecl() == Proj.BaseClass->getCanonicalDecl())
+            Ctx.collectMemberLifetimeArgs(BS.getType(), Args, Derived);
+      if (Args.size() != N)
+        Args.assign(N, LifetimeArg::getUnbound());
+      for (const LifetimeArg &A : Args) {
+        if (A.getKind() == LifetimeArg::ClassParam &&
+            A.getIndex() < Object.size())
+          Info.Regions.push_back(Object[A.getIndex()]);
+        else if (A.getKind() == LifetimeArg::Static)
+          Info.Regions.push_back(RI.StaticRegion);
+        else
+          Info.Regions.push_back(tiedTo(Object));
+      }
       Info.Type = Ctx.getCanonicalTagType(Proj.BaseClass);
       break;
     }
@@ -545,6 +565,7 @@ void ConstraintBuilder::visitAssign(const Statement &S) {
     L.P = RV.P;
     L.Mutable = RV.K == Rvalue::Borrow;
     L.TwoPhase = L.Mutable && RV.TwoPhase;
+    L.Shallow = RV.Shallow;
     L.Region = RV.LoanRegion;
     L.Where = Where;
     L.Loc = RV.Origin ? RV.Origin->getExprLoc() : S.Loc;
@@ -611,16 +632,73 @@ void ConstraintBuilder::visitAssign(const Statement &S) {
         return;
       }
     }
+    // The captures of a lambda outlive the closure, and are related as its body
+    // needs.
+    if (const auto *LE = dyn_cast_or_null<LambdaExpr>(RV.Origin))
+      if (auto It = Ctx.SafeCxxClosureOutlives.find(LE->getLambdaClass());
+          It != Ctx.SafeCxxClosureOutlives.end()) {
+        using ClosureOutlives = ASTContext::ClosureOutlives;
+        for (const Operand &O : RV.Operands)
+          flowAll(operandRegions(O), Dest.Regions);
+        auto RegionOf = [&](unsigned Capture, unsigned Position,
+                            unsigned Positions) -> std::optional<RegionId> {
+          if (Capture == ClosureOutlives::Static)
+            return RI.StaticRegion;
+          if (Capture == ClosureOutlives::Closure)
+            return Dest.Regions.empty() ? std::nullopt
+                                        : std::optional(Dest.Regions.front());
+          if (Capture >= RV.Operands.size())
+            return std::nullopt;
+          // A capture by reference is a borrow of the variable.
+          llvm::SmallVector<RegionId, 4> Regions =
+              operandRegions(RV.Operands[Capture]);
+          if (Regions.size() < Positions)
+            return std::nullopt;
+          return Regions[Regions.size() - Positions + Position];
+        };
+        for (const ClosureOutlives &C : It->second) {
+          std::optional<RegionId> Longer = RegionOf(
+              C.LongerCapture, C.LongerPosition, C.LongerPositions);
+          std::optional<RegionId> Shorter = RegionOf(
+              C.ShorterCapture, C.ShorterPosition, C.ShorterPositions);
+          if (Longer && Shorter)
+            outlives(*Longer, *Shorter);
+        }
+        return;
+      }
     // Otherwise (a lambda's captures, a class with bases) the operands don't
-    // record which lifetime parameters they map onto.
-    for (const Operand &O : RV.Operands)
-      flowAll(operandRegions(O), Dest.Regions);
+    // record which lifetime parameters they map onto. What is behind a mutable
+    // borrow can be given a value with any of the object's lifetimes, so those
+    // outlive the lifetimes that are invariant there.
+    for (const Operand &O : RV.Operands) {
+      llvm::SmallVector<RegionId, 4> Src = operandRegions(O);
+      flowAll(Src, Dest.Regions);
+      if (O.K == Operand::Constant)
+        continue;
+      llvm::SmallVector<bool, 4> Inv;
+      collectVariance(Ctx, placeInfo(O.P).Type, Inv);
+      for (size_t I = 0; I < Src.size() && I < Inv.size(); ++I)
+        if (Inv[I])
+          flowAll(Dest.Regions, Src[I]);
+    }
     return;
   }
-  case Rvalue::Opaque:
-    for (const Operand &O : RV.Operands)
-      flowAll(operandRegions(O), Dest.Regions);
+  case Rvalue::Opaque: {
+    // `new T(v)` puts v where the pointer points: each lifetime of the pointer
+    // is that of v in the same place.
+    const auto *New = dyn_cast_or_null<CXXNewExpr>(RV.Origin);
+    for (const Operand &O : RV.Operands) {
+      llvm::SmallVector<RegionId, 4> Src = operandRegions(O);
+      if (New && !New->isArray() && O.K != Operand::Constant &&
+          Src.size() == Dest.Regions.size() &&
+          Ctx.hasSameUnqualifiedType(placeInfo(O.P).Type,
+                                     New->getAllocatedType()))
+        flow(Src, Dest);
+      else
+        flowAll(Src, Dest.Regions);
+    }
     return;
+  }
   }
 }
 
@@ -798,6 +876,29 @@ void ConstraintBuilder::visitCall(const Statement &S) {
       }
     }
 
+  // The lifetimes of a function that the call can't see, which the signature of
+  // a lambda written in it names. The body holds for any lifetimes that meet
+  // that function's constraints, so each stands for one of the call's; it is also
+  // that of anything the lambda captured with it.
+  llvm::SmallDenseMap<std::pair<unsigned, unsigned>, RegionId, 2> Foreign;
+  auto ForeignRegion = [&](const LifetimeArg &A) {
+    auto [It, New] =
+        Foreign.try_emplace({A.getDepth(), A.getIndex()}, RI.StaticRegion);
+    if (!New)
+      return It->second;
+    const FunctionDecl *Binder =
+        S.Callee ? findLifetimeBinder(S.Callee, A) : nullptr;
+    const FunctionLifetimeInfo *Outer =
+        Binder ? lifetimeInfoOf(Binder) : nullptr;
+    if (Outer && !Outer->getConstraints().empty())
+      return It->second;
+    RegionId R = It->second = RI.newRegion();
+    if (CalleeMD && CalleeMD->getParent()->isLambda())
+      for (RegionId C : ClassRegions)
+        equate(R, C);
+    return R;
+  };
+
   auto Map = [&](const LifetimeArg &A) -> std::optional<RegionId> {
     switch (A.getKind()) {
     case LifetimeArg::FunctionParam:
@@ -812,7 +913,7 @@ void ConstraintBuilder::visitCall(const Statement &S) {
           if (std::optional<unsigned> U =
                   RI.paramUniversal(Binder, A.getIndex()))
             return RI.Universals[*U].Region;
-      return std::nullopt;
+      return ForeignRegion(A);
     case LifetimeArg::ClassParam:
       if (A.getIndex() < ClassRegions.size())
         return ClassRegions[A.getIndex()];
@@ -1258,7 +1359,68 @@ public:
     return true;
   }
 
+  /// Adds nodes for the class lifetimes of \p Derived, whose member function
+  /// overrides one of its base class \p Base, whose lifetimes are the nodes
+  /// \p BaseNodes: whoever calls through the base class doesn't know them all,
+  /// only what the classes say of them. Returns false if \p Base's lifetimes
+  /// can't be told from \p Derived's.
+  bool addDerivedClass(const CXXRecordDecl *Derived, const CXXRecordDecl *Base,
+                       llvm::ArrayRef<unsigned> BaseNodes, Edges &E,
+                       llvm::SmallVectorImpl<unsigned> &Out) {
+    llvm::SmallVector<LifetimeArg, 4> Identity;
+    for (unsigned I = 0, N = Ctx.getNumClassLifetimeParams(Derived); I < N; ++I)
+      Identity.push_back(LifetimeArg::getClassParam(I, nullptr));
+    llvm::SmallVector<LifetimeArg, 4> Args;
+    if (!mapToBase(Derived, Base, Identity, Args) ||
+        Args.size() != BaseNodes.size())
+      return false;
+    for (unsigned I = 0; I < Identity.size(); ++I)
+      Out.push_back(
+          newNode("a lifetime of '" + Derived->getNameAsString() + "'"));
+    for (const LifetimeConstraint &C : Ctx.getClassLifetimeOutlives(Derived))
+      add(E, Out[C.Longer], atOrStatic(Out, C.Shorter));
+    for (unsigned I = 0; I < Args.size(); ++I) {
+      std::optional<unsigned> Node;
+      if (Args[I].getKind() == LifetimeArg::Static)
+        Node = Static;
+      else if (Args[I].getKind() == LifetimeArg::ClassParam &&
+               Args[I].getIndex() < Out.size())
+        Node = Out[Args[I].getIndex()];
+      if (!Node)
+        continue;
+      add(E, *Node, BaseNodes[I]);
+      add(E, BaseNodes[I], *Node);
+    }
+    return true;
+  }
+
 private:
+  /// The lifetimes of the base class \p Base of \p Class, in terms of those
+  /// that \p Of names \p Class's by.
+  bool mapToBase(const CXXRecordDecl *Class, const CXXRecordDecl *Base,
+                 llvm::ArrayRef<LifetimeArg> Of,
+                 llvm::SmallVectorImpl<LifetimeArg> &Out) const {
+    if (declaresSameEntity(Class, Base)) {
+      Out.assign(Of.begin(), Of.end());
+      return true;
+    }
+    if (!Class->hasDefinition())
+      return false;
+    for (const CXXBaseSpecifier &BS : Class->bases()) {
+      const CXXRecordDecl *Next = BS.getType()->getAsCXXRecordDecl();
+      if (!Next)
+        continue;
+      llvm::SmallVector<LifetimeArg, 4> Args;
+      Ctx.collectMemberLifetimeArgs(BS.getType(), Args, Class);
+      for (LifetimeArg &A : Args)
+        if (A.getKind() == LifetimeArg::ClassParam && A.getIndex() < Of.size())
+          A = Of[A.getIndex()];
+      if (mapToBase(Next, Base, Args, Out))
+        return true;
+    }
+    return false;
+  }
+
   const ASTContext &Ctx;
   /// What each node is called in a diagnostic.
   llvm::SmallVector<std::string, 16> Names;
@@ -1288,14 +1450,32 @@ safecxx::mir::findUnpromisedOutlives(const ASTContext &Ctx,
   SignatureGraph::Edges Promised, Needed;
   if (!Graph.addSignature(Interface, Outer, Promised))
     return std::nullopt;
+  // A member function that overrides another is called on objects of its own
+  // class, whose lifetimes the call through the base class can't choose.
+  const auto *ImplMD = dyn_cast<CXXMethodDecl>(Impl);
+  const auto *InterfaceMD = dyn_cast<CXXMethodDecl>(Interface);
+  llvm::SmallVector<unsigned, 4> Derived;
+  bool Overrides = ImplMD && InterfaceMD &&
+                   ImplMD->getParent()->isDerivedFrom(InterfaceMD->getParent());
+  if (Overrides &&
+      !Graph.addDerivedClass(ImplMD->getParent(), InterfaceMD->getParent(),
+                             Outer.ClassParams, Promised, Derived))
+    return std::nullopt;
   unsigned NumOuter = Graph.size();
   if (!Graph.addSignature(Impl, Inner, Needed) ||
       Outer.Params.size() != Inner.Params.size())
     return std::nullopt;
+  if (Overrides)
+    for (unsigned I = 0; I < Derived.size() && I < Inner.ClassParams.size();
+         ++I) {
+      SignatureGraph::add(Needed, Derived[I], Inner.ClassParams[I]);
+      SignatureGraph::add(Needed, Inner.ClassParams[I], Derived[I]);
+    }
 
   // The impl exists only for types that meet its class's constraints.
   if (const auto *MD = dyn_cast<CXXMethodDecl>(Impl);
-      MD && Inner.ClassParams.size() == Outer.ClassParams.size())
+      MD && !Overrides &&
+      Inner.ClassParams.size() == Outer.ClassParams.size())
     for (const LifetimeConstraint &C :
          Ctx.getClassLifetimeOutlives(MD->getParent()))
       SignatureGraph::add(Promised, Outer.ClassParams[C.Longer],
@@ -1320,8 +1500,15 @@ safecxx::mir::findUnpromisedOutlives(const ASTContext &Ctx,
   const auto *FPT = Interface->getType()->castAs<FunctionProtoType>();
   for (size_t I = 0; I < Outer.Params.size(); ++I)
     Flow(FPT->getParamType(I), Outer.Params[I], Inner.Params[I], {});
-  Flow(FPT->getReturnType(), Inner.Result, Outer.Result,
-       Outer.UnspecifiedResult);
+  // The result of an override can be a borrow of or a pointer to a derived
+  // class with more lifetimes.
+  if (Inner.Result.size() == Outer.Result.size())
+    Flow(FPT->getReturnType(), Inner.Result, Outer.Result,
+         Outer.UnspecifiedResult);
+  else
+    for (unsigned From : Inner.Result)
+      for (unsigned To : Outer.Result)
+        SignatureGraph::add(Needed, From, To);
 
   for (unsigned Longer = 1; Longer < NumOuter; ++Longer) {
     llvm::BitVector Need = Graph.reachable(Needed, Longer);
@@ -1466,6 +1653,9 @@ void RegionInference::createUniversalRegions() {
     if (IsClosure && FirstClassParam != EndClassParam)
       ClosureLifetime = FirstClassParam;
   }
+  // The creator of a closure whose call operator is a template doesn't see what
+  // the body relies on, so there the captures share the closure's lifetime.
+  bool TellCapturesApart = ClosureLifetime && !Class->isGenericLambda();
   for (const Local &L : B.Locals) {
     if (L.Regions.empty() ||
         (L.K != Local::Return && L.K != Local::Param && L.K != Local::NonLocal))
@@ -1524,6 +1714,17 @@ void RegionInference::createUniversalRegions() {
               findLifetimeBinder(
                   Capture ? static_cast<const DeclContext *>(Class) : FD, A),
               A.getIndex());
+        else if (A.getKind() == LifetimeArg::ClassParam && Capture &&
+                 TellCapturesApart) {
+          // Each is known only to outlive the closure's own.
+          U = Universals.size();
+          Universals.push_back({UniversalRegion::Unrelated, 0, 0,
+                                "the lifetime of " + Owner});
+          CaptureUniversals[*U] = {
+              unsigned(Capture->getFieldIndex()), unsigned(K),
+              unsigned(L.Regions.size())};
+          Implied.push_back({*U, *ClosureLifetime});
+        }
         else if (A.getKind() == LifetimeArg::ClassParam && Class &&
                  FirstClassParam + A.getIndex() < EndClassParam)
           U = FirstClassParam + A.getIndex();
@@ -1773,6 +1974,36 @@ SourceLocation RegionInference::locationOf(Location L) const {
   return Block.Term.Loc;
 }
 
+std::optional<ASTContext::ClosureOutlives>
+RegionInference::closureRelation(unsigned Longer, unsigned Shorter) const {
+  using ClosureOutlives = ASTContext::ClosureOutlives;
+  if (CaptureUniversals.empty())
+    return std::nullopt;
+  ClosureOutlives Result{};
+  if (auto It = CaptureUniversals.find(Longer); It != CaptureUniversals.end()) {
+    Result.LongerCapture = It->second.Capture;
+    Result.LongerPosition = It->second.Position;
+    Result.LongerPositions = It->second.Positions;
+  } else if (Longer == ClosureLifetime) {
+    Result.LongerCapture = ClosureOutlives::Closure;
+  } else {
+    return std::nullopt;
+  }
+  if (auto It = CaptureUniversals.find(Shorter);
+      It != CaptureUniversals.end()) {
+    Result.ShorterCapture = It->second.Capture;
+    Result.ShorterPosition = It->second.Position;
+    Result.ShorterPositions = It->second.Positions;
+  } else if (Shorter == ClosureLifetime) {
+    Result.ShorterCapture = ClosureOutlives::Closure;
+  } else if (Shorter == 0) {
+    Result.ShorterCapture = ClosureOutlives::Static;
+  } else {
+    return std::nullopt;
+  }
+  return Result;
+}
+
 void RegionInference::checkUniversalRegions(
     llvm::function_ref<void(const FreeRegionError &)> Report) const {
   for (unsigned U = 1; U < Universals.size(); ++U) {
@@ -1810,7 +2041,7 @@ void RegionInference::checkUniversalRegions(
       bool CanDeclare = Universals[U].K == UniversalRegion::FunctionParam &&
                         (V == 0 || Universals[V].K ==
                                        UniversalRegion::FunctionParam);
-      Report({U, V, Loc, CanDeclare});
+      Report({U, V, Loc, CanDeclare, closureRelation(U, V)});
     }
   }
 }

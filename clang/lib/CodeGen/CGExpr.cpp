@@ -6565,10 +6565,18 @@ void CodeGenFunction::EmitSafeCxxMatch(
   }
 
   if (CanFail) {
-    if (EmitNoMatch)
+    if (EmitNoMatch) {
       EmitNoMatch();
-    else
+    } else {
+      // The arms are exhaustive, but only as long as no guard changes the
+      // operand, which one could with an unsafe-block.
+      if (isInSafeCxxSafeFunction() && !getLangOpts().SafeCxxNoPanic &&
+          llvm::any_of(llvm::seq(M->getNumArms()),
+                       [&](unsigned I) { return M->getArm(I).Guard; }))
+        EmitSafeCxxRuntimeCheck(Builder.getFalse(), M->getExprLoc(),
+                                "no arm matches the operand");
       Builder.CreateUnreachable();
+    }
     if (HaveInsertPoint())
       EmitBranch(ContBlock);
   }
@@ -7629,6 +7637,17 @@ RValue CodeGenFunction::EmitCall(QualType CalleeType,
       Func = Builder.CreatePointerBitCastOrAddrSpaceCast(Func, BackupTy);
       Callee.setFunctionPointer(Func);
     }
+  }
+
+  // A pointer to a safe function may be null, and so may the address of a weak
+  // function that nothing defines.
+  if (isInSafeCxxSafeFunction() && !getLangOpts().SafeCxxNoPanic &&
+      Callee.isOrdinary()) {
+    const auto *FD = dyn_cast_or_null<FunctionDecl>(TargetDecl);
+    if (!FD || (FD->isWeak() && !FD->isDefined()))
+      EmitSafeCxxRuntimeCheck(
+          Builder.CreateIsNotNull(Callee.getFunctionPointer()), E->getExprLoc(),
+          "called a null function pointer");
   }
 
   llvm::CallBase *LocalCallOrInvoke = nullptr;

@@ -1425,13 +1425,17 @@ private:
             if (RHS.isTrue() == (Bop->getOpcode() == BO_LOr))
               return RHS.isTrue();
           } else {
-            TryResult BopRes = checkIncorrectLogicOperator(Bop);
+            TryResult BopRes = BuildOpts.PruneByComparisons
+                                   ? checkIncorrectLogicOperator(Bop)
+                                   : TryResult();
             if (BopRes.isKnown())
               return BopRes.isTrue();
           }
         }
 
         return {};
+      } else if (!BuildOpts.PruneByComparisons) {
+        // Only constant expressions decide a branch.
       } else if (Bop->isEqualityOp()) {
           TryResult BopRes = checkIncorrectEqualityOperator(Bop);
           if (BopRes.isKnown())

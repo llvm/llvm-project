@@ -342,3 +342,30 @@ void Body::print(llvm::raw_ostream &OS, const ASTContext &Ctx) const {
 }
 
 void Body::dump(const ASTContext &Ctx) const { print(llvm::errs(), Ctx); }
+
+QualType safecxx::mir::getProjectedType(QualType T, const Projection &Proj) {
+  switch (Proj.K) {
+  case Projection::Field:
+    return Proj.Member->getType();
+  case Projection::Base:
+    return Proj.BaseClass->getASTContext().getCanonicalTagType(Proj.BaseClass);
+  case Projection::Subslice:
+    return T;
+  case Projection::Deref:
+    if (T.isNull())
+      return T;
+    if (const auto *BT = T->getAs<BorrowType>())
+      return BT->getPointeeType();
+    return T->getPointeeType();
+  case Projection::Index:
+  case Projection::ConstantIndex:
+    if (T.isNull())
+      return T;
+    if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
+      return AT->getElementType();
+    if (const auto *ST = T->getAs<SafeCxxSliceType>())
+      return ST->getElementType();
+    return QualType();
+  }
+  llvm_unreachable("unknown projection kind");
+}
