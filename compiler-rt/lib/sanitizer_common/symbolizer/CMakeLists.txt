@@ -76,6 +76,8 @@ foreach(arch ${INTERNAL_SYMBOLIZER_SUPPORTED_ARCH})
   get_compiler_rt_target(${arch} TARGET_TRIPLE)
   get_target_flags_for_arch(${arch} FLAGS)
   list(APPEND FLAGS -fPIC -flto -Oz -g0 -DNDEBUG -target ${TARGET_TRIPLE} -Wno-unused-command-line-argument)
+  # Save space, stack traces through the symbolizer are not needed.
+  list(APPEND FLAGS -fno-unwind-tables -fno-asynchronous-unwind-tables)
   if(arch STREQUAL "aarch64")
     # Avoid calls to __aarch64_* helpers from builtins.
     list(APPEND FLAGS -mno-outline-atomics)
@@ -158,6 +160,9 @@ foreach(arch ${INTERNAL_SYMBOLIZER_SUPPORTED_ARCH})
                -DZLIB_LIBRARY=${ZLIB_BUILD}/libz.a
                -DLLVM_ENABLE_ZSTD=OFF
                -DLLVM_ENABLE_THREADS=OFF
+               -DLLVM_ENABLE_UNWIND_TABLES=OFF
+               # Sanitizers handle crashes and print stack traces themselves.
+               -DLLVM_ENABLE_BACKTRACES=OFF
     # Do not reconfigure after each build of libc++.
     CONFIGURE_HANDLED_BY_BUILD TRUE
     BUILD_COMMAND ${CMAKE_COMMAND} --build . --target ${SYMBOLIZER_LLVM_LIBS}
