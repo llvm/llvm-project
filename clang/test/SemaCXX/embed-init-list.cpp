@@ -225,3 +225,11 @@ std::initializer_list<_BitInt(7)> narrowed_il = { // expected-error@+1 {{constan
 #embed __FILE__ limit(4)
 };
 }
+
+namespace GH255266 {
+constexpr _Complex double complex_array[] = {
+#embed __FILE__ limit(2)
+};
+static_assert(__real__ complex_array[0] == '/' && __imag__ complex_array[0] == 0, "");
+static_assert(__real__ complex_array[1] == '/' && __imag__ complex_array[1] == 0, "");
+}
