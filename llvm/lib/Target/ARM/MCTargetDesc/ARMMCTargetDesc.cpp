@@ -148,8 +148,9 @@ std::string ARM_MC::ParseARMTriple(const Triple &TT, StringRef CPU) {
   std::string ARMArchFeature;
 
   ARM::ArchKind ArchID = ARM::parseArch(TT.getArchName());
-  if (ArchID != ARM::ArchKind::INVALID &&  (CPU.empty() || CPU == "generic"))
-    ARMArchFeature = (ARMArchFeature + "+" + ARM::getArchName(ArchID)).str();
+  if (ArchID != ARM::ArchKind::INVALID && (CPU.empty() || CPU == "generic"))
+    ARMArchFeature =
+        concat(std::move(ARMArchFeature), "+", ARM::getArchName(ArchID));
 
   if (TT.isThumb()) {
     if (!ARMArchFeature.empty())
