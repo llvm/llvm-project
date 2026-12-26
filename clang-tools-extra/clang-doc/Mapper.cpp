@@ -35,7 +35,10 @@ Location MapASTVisitor::getDeclLocation(const NamedDecl *D) const {
       getFile(D, D->getASTContext(), CDCtx.SourceRoot, IsFileInRootDir);
   SourceManager &SM = D->getASTContext().getSourceManager();
   int Start = SM.getPresumedLoc(D->getBeginLoc()).getLine();
-  int End = SM.getPresumedLoc(D->getEndLoc()).getLine();
+  // Clang does not set an end location for some incomplete declarations, such
+  // as a namespace that is missing its closing brace.
+  PresumedLoc EndLoc = SM.getPresumedLoc(D->getEndLoc());
+  int End = EndLoc.isValid() ? EndLoc.getLine() : Start;
 
   return Location(Start, End, File, IsFileInRootDir);
 }
