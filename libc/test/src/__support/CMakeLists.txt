@@ -231,6 +231,17 @@ add_libc_test(
 )
 
 add_libc_test(
+  float_to_string_test
+  SUITE
+    libc-support-tests
+  SRCS
+    float_to_string_test.cpp
+  DEPENDS
+    libc.src.__support.float_to_string
+    libc.src.__support.macros.properties.types
+)
+
+add_libc_test(
   arg_list_test
   SUITE
     libc-support-tests
