@@ -17,7 +17,11 @@ using namespace mlir;
 namespace {
 
 /// Report each finding of the use-after-move analysis as a warning at the
-/// copy, with a note at the move, which the tests check.
+/// use, with a note at each move, which the tests check. The name of a
+/// function says what a call does with its arguments: a function named
+/// "consume..." or "Consumer..." consumes its last argument, and one named
+/// "inspect..." or "modify..." inspects or modifies them. Other calls read
+/// their arguments.
 struct TestCIRUseAfterMoveAnalysisPass
     : public PassWrapper<TestCIRUseAfterMoveAnalysisPass,
                          OperationPass<ModuleOp>> {
@@ -32,18 +36,34 @@ struct TestCIRUseAfterMoveAnalysisPass
       : PassWrapper(other) {}
 
   void runOnOperation() override {
+    auto classify = [](cir::CallOp call, unsigned argument) {
+      StringRef callee = call.getCallee().value_or("");
+      if (callee.contains_insensitive("consume") &&
+          argument + 1 == call.getArgOperands().size())
+        return cir::CallArgumentEffect::Consume;
+      if (callee.contains("inspect"))
+        return cir::CallArgumentEffect::Inspect;
+      if (callee.contains("modify"))
+        return cir::CallArgumentEffect::Modify;
+      return cir::CallArgumentEffect::Read;
+    };
     cir::analyzeUseAfterMove(
-        getOperation(), [&](const cir::UseAfterMoveFinding &finding) {
+        getOperation(),
+        [&](const cir::UseAfterMoveFinding &finding) {
+          static constexpr const char *kinds[] = {"copy of", "move from",
+                                                  "use of"};
           cir::AllocaOp variable = finding.variable;
           InFlightDiagnostic diag =
-              emitWarning(finding.use->getLoc(), "copy of a moved-from ");
+              emitWarning(finding.use.call->getLoc())
+              << kinds[static_cast<unsigned>(finding.kind)] << " a moved-from ";
           if (finding.memberIndex)
             diag << "member " << *finding.memberIndex << " of ";
           diag << "'" << variable.getName() << "'";
           for (const cir::UseAfterMoveEvent &move : finding.moves)
             diag.attachNote(move.call->getLoc()) << "moved from here";
           return true;
-        });
+        },
+        classify);
     markAllAnalysesPreserved();
   }
 };

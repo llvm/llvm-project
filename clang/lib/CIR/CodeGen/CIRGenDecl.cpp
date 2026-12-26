@@ -235,6 +235,8 @@ CIRGenFunction::emitAutoVarAlloca(const VarDecl &d,
 
   emission.addr = address;
   setAddrOfLocalVar(&d, address);
+  if (!nrvo)
+    cgm.attachSourceDecl(address.getUnderlyingAllocaOp(), &d);
 
   if (d.hasAttr<AnnotateAttr>() && haveInsertPoint())
     emitVarAnnotations(&d, address.getPointer());

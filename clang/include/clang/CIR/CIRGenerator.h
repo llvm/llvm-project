@@ -102,9 +102,9 @@ public:
   /// or resource-limit warnings) that lack debug info.
   const clang::Decl *getDeclForMangledName(llvm::StringRef mangledName);
 
-  /// Record the source expressions of calls so an analysis in the same
-  /// process can map them back to the AST. Call this after Initialize and
-  /// before emitting any declarations.
+  /// Record the source expressions of calls and the declarations of local
+  /// variables so an analysis in the same process can map operations back to
+  /// the AST. Call this after Initialize and before emitting any declarations.
   /// Printed and serialized CIR still carries the ordinary source locations.
   void enableSourceExprTracking();
 
@@ -112,6 +112,10 @@ public:
   /// or null. The expression belongs to the ASTContext the generator was
   /// initialized with and stays valid as long as that context.
   const clang::Expr *getSourceExpr(mlir::Operation *op) const;
+
+  /// Return the local variable declaration recorded for \p op, or null.
+  /// The declaration has the same lifetime as the generator's ASTContext.
+  const clang::Decl *getSourceDecl(mlir::Operation *op) const;
 
   void emitDeferredDecls();
 };

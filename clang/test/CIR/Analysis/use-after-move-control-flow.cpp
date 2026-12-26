@@ -10,7 +10,7 @@
 //
 // CHECK: warning:
 
-// A copy is reported if the object is moved-from on every path to it.
+// A use is reported if the object is moved-from on every path to it.
 
 #include "Inputs/std-move.h"
 
@@ -130,7 +130,8 @@ void continue_before_move() {
 void move_in_while_loop() {
   Item s;
   while (next()) {
-    Item d(std::move(s));
+    Item d(std::move(s)); // expected-warning {{move from a moved-from 's'}}
+    // expected-note@-1 {{moved from here}}
   }
   Item c(s);
 }
@@ -138,7 +139,9 @@ void move_in_while_loop() {
 void move_in_do_while_loop() {
   Item s;
   do {
-    Item d(std::move(s)); // expected-note {{moved from here}}
+    Item d(std::move(s)); // expected-warning {{move from a moved-from 's'}}
+    // expected-note@-1 {{moved from here}}
+    // expected-note@-2 {{moved from here}}
   } while (next());
   Item c(s); // expected-warning {{copy of a moved-from 's'}}
 }

@@ -41,7 +41,8 @@ struct CIRCheck {
 
   /// Analyze the verified module of `Generator`. All the enabled checks share
   /// the module and see it unchanged, so they must not modify it or its
-  /// context. See CIRGenerator::getSourceExpr to map calls back to the AST.
+  /// context. The generator maps operations back to the AST: see
+  /// CIRGenerator::getSourceExpr and CIRGenerator::getSourceDecl.
   /// Report diagnostics with ClangTidyContext::diag, so that they are
   /// filtered and exported like those of other checks; diagnostics emitted
   /// through MLIR are not.

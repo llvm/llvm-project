@@ -101,8 +101,16 @@ struct S {
 int copy(const S &s) { S c(s); return c.size(); }
 )cpp");
   std::vector<std::string> Calls;
+  std::vector<std::string> Variables;
   auto Analyze = [&](const cir::CIRGenerator &Generator, ASTContext &,
                      ClangTidyContext &) {
+    Generator.getModule().walk([&](cir::AllocaOp Alloca) {
+      if (const Decl *D = Generator.getSourceDecl(Alloca)) {
+        const auto *VD = dyn_cast<VarDecl>(D);
+        ASSERT_NE(nullptr, VD);
+        Variables.push_back(VD->getNameAsString());
+      }
+    });
     Generator.getModule().walk([&](cir::CallOp Call) {
       // The call of the destructor has no source expression.
       const Expr *E = Generator.getSourceExpr(Call);
@@ -116,6 +124,7 @@ int copy(const S &s) { S c(s); return c.size(); }
   };
   EXPECT_TRUE(run({{"test-cir-check", Analyze}}).empty());
   EXPECT_THAT(Calls, testing::ElementsAre("S", "size"));
+  EXPECT_THAT(Variables, testing::ElementsAre("c"));
 }
 
 TEST_F(ClangTidyCIRTest, ChecksSelectTheirLanguages) {

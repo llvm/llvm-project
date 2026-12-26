@@ -89,6 +89,13 @@ const Expr *CIRGenerator::getSourceExpr(mlir::Operation *op) const {
       op->getLoc());
 }
 
+const Decl *CIRGenerator::getSourceDecl(mlir::Operation *op) const {
+  if (!op)
+    return nullptr;
+  return mlir::OpaqueLoc::getUnderlyingLocationOrNull<const Decl *>(
+      op->getLoc());
+}
+
 const Decl *CIRGenerator::getDeclForMangledName(llvm::StringRef mangledName) {
   GlobalDecl result;
   if (!cgm->lookupRepresentativeDecl(mangledName, result))
