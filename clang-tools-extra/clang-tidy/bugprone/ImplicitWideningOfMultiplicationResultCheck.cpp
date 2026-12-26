@@ -77,8 +77,10 @@ void ImplicitWideningOfMultiplicationResultCheck::handleImplicitCastExpr(
   const QualType Ty = ICE->getType();
   const QualType ETy = E->getType();
 
-  assert(!ETy->isDependentType() && !Ty->isDependentType() &&
-         "Don't expect to ever get here in template Context.");
+  // If either type is dependent (for example, in a template or during error
+  // recovery), we cannot compute its integer width.
+  if (ETy->isDependentType() || Ty->isDependentType())
+    return;
 
   // This must be a widening cast. Else we do not care.
   const unsigned SrcWidth = Context->getIntWidth(ETy);
@@ -276,12 +278,14 @@ void ImplicitWideningOfMultiplicationResultCheck::handlePointerOffsetting(
 
 void ImplicitWideningOfMultiplicationResultCheck::registerMatchers(
     MatchFinder *Finder) {
-  Finder->addMatcher(implicitCastExpr(unless(anyOf(containsErrors(),
-                                                   isInTemplateInstantiation(),
-                                                   isPartOfExplicitCast())),
-                                      hasCastKind(CK_IntegralCast))
-                         .bind("x"),
-                     this);
+  Finder->addMatcher(
+      implicitCastExpr(
+          unless(anyOf(containsErrors(), isInTemplateInstantiation(),
+                       isPartOfExplicitCast(), isTypeDependent(),
+                       hasSourceExpression(ignoringParens(isTypeDependent())))),
+          hasCastKind(CK_IntegralCast))
+          .bind("x"),
+      this);
   Finder->addMatcher(
       arraySubscriptExpr(unless(isInTemplateInstantiation())).bind("x"), this);
   Finder->addMatcher(binaryOperator(unless(isInTemplateInstantiation()),
