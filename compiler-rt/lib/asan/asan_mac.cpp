@@ -259,13 +259,11 @@ extern "C" void asan_dispatch_apply_f_work(void *context, size_t iteration) {
 
 INTERCEPTOR(void, dispatch_apply_f, size_t iterations, dispatch_queue_t queue,
             void *ctxt, dispatch_apply_function_t work) {
-  GET_STACK_TRACE_THREAD;
-  asan_block_context_t *asan_ctxt =
-      (asan_block_context_t *)asan_malloc(sizeof(asan_block_context_t), &stack);
-  asan_ctxt->block = ctxt;
-  asan_ctxt->dispatch_apply_func = work;
-  asan_ctxt->parent_tid = GetCurrentTidOrInvalid();
-  REAL(dispatch_apply_f)(iterations, queue, (void *)asan_ctxt,
+  asan_block_context_t asan_ctxt;
+  asan_ctxt.block = ctxt;
+  asan_ctxt.dispatch_apply_func = work;
+  asan_ctxt.parent_tid = GetCurrentTidOrInvalid();
+  REAL(dispatch_apply_f)(iterations, queue, (void *)&asan_ctxt,
                          asan_dispatch_apply_f_work);
 }
 
