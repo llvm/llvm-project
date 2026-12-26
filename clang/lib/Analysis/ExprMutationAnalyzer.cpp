@@ -223,15 +223,16 @@ dependentMemberCall(const ast_matchers::internal::Matcher<Expr> &Object) {
       // Within class templates and member functions the member expression might
       // not be resolved. In that case, the `callExpr` is considered to be a
       // modification.
-      callExpr(callee(expr(
+      callExpr(callee(expr(ignoringParens(expr(
           anyOf(unresolvedMemberExpr(hasObjectExpression(Object)),
-                cxxDependentScopeMemberExpr(hasObjectExpression(Object)))))),
+                cxxDependentScopeMemberExpr(hasObjectExpression(Object)))))))),
       // Match on a call to a known non-const, non-static method, but the call
       // itself is type dependent (e.g. `vector<T> v; v.push(T{});` in a
       // templated function or calling a method inside a generic lambda).
       callExpr(allOf(isTypeDependent(),
-                     callee(memberExpr(hasDeclaration(NonConstInstanceMethod),
-                                       hasObjectExpression(Object)))))));
+                     callee(expr(ignoringParens(
+                         memberExpr(hasDeclaration(NonConstInstanceMethod),
+                                    hasObjectExpression(Object)))))))));
 }
 
 AST_MATCHER_P(GenericSelectionExpr, hasControllingExpr,
