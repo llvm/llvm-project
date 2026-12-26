@@ -1,4 +1,5 @@
-; RUN: %if spirv-tools %{ spirv-as --target-env spv1.0 %s -o - | mlir-translate --deserialize-spirv - -o - | FileCheck %s %}
+; REQUIRES: spirv-tools
+; RUN: spirv-as --target-env spv1.0 %s -o - | mlir-translate --deserialize-spirv - -o - | FileCheck %s
 
 ; COM: The purpose of this test is to check that in the case where two selections
 ; COM: regions share a header / merge block, this block is split and the selection

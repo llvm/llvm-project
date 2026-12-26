@@ -244,8 +244,7 @@ static LValueOrRValue emitSuspendExpression(CodeGenFunction &CGF, CGCoroData &Co
   CGF.EmitBlock(SuspendBlock);
 
   auto &Builder = CGF.Builder;
-  llvm::Function *CoroSave =
-      CGF.CGM.getIntrinsic(llvm::Intrinsic::coro_save, {CGF.CGM.Int8PtrTy});
+  llvm::Function *CoroSave = CGF.CGM.getIntrinsic(llvm::Intrinsic::coro_save);
   auto *NullPtr = llvm::ConstantPointerNull::get(CGF.CGM.Int8PtrTy);
   auto *SaveCall = Builder.CreateCall(CoroSave, {NullPtr});
 
@@ -279,9 +278,7 @@ static LValueOrRValue emitSuspendExpression(CodeGenFunction &CGF, CGCoroData &Co
     break;
   }
 
-  llvm::Function *AwaitSuspendIntrinsic = CGF.CGM.getIntrinsic(
-      AwaitSuspendIID, {SuspendIntrinsicCallArgs[0]->getType(),
-                        SuspendIntrinsicCallArgs[1]->getType()});
+  llvm::Function *AwaitSuspendIntrinsic = CGF.CGM.getIntrinsic(AwaitSuspendIID);
 
   // SuspendHandle might throw since it also resumes the returned handle.
   const bool AwaitSuspendCanThrow =
@@ -578,8 +575,7 @@ struct CallCoroEnd final : public EHScopeStack::Cleanup {
   void Emit(CodeGenFunction &CGF, Flags flags) override {
     auto &CGM = CGF.CGM;
     auto *NullPtr = llvm::ConstantPointerNull::get(CGF.Int8PtrTy);
-    llvm::Function *CoroEndFn =
-        CGM.getIntrinsic(llvm::Intrinsic::coro_end, {CGF.Int8PtrTy});
+    llvm::Function *CoroEndFn = CGM.getIntrinsic(llvm::Intrinsic::coro_end);
     // See if we have a funclet bundle to associate coro.end with. (WinEH)
     auto Bundles = getBundlesForCoroEnd(CGF);
     CGF.Builder.CreateCall(
@@ -648,8 +644,7 @@ struct CallCoroDelete final : public EHScopeStack::Cleanup {
     InsertPt->eraseFromParent();
     CGF.Builder.SetInsertPoint(AfterFreeBB);
 
-    auto *CoroDeadFn = CGF.CGM.getIntrinsic(
-        llvm::Intrinsic::coro_dead, {CGF.CurCoro.Data->CoroBegin->getType()});
+    auto *CoroDeadFn = CGF.CGM.getIntrinsic(llvm::Intrinsic::coro_dead);
     CGF.Builder.CreateCall(CoroDeadFn, {CGF.CurCoro.Data->CoroBegin});
   }
   explicit CallCoroDelete(Stmt *DeallocStmt) : Deallocate(DeallocStmt) {}
@@ -926,7 +921,7 @@ void CodeGenFunction::EmitCoroutineBody(const CoroutineBodyStmt &S) {
   auto *RetBB = createBasicBlock("coro.ret");
 
   auto *CoroId = Builder.CreateCall(
-      CGM.getIntrinsic(llvm::Intrinsic::coro_id, {Builder.getPtrTy()}),
+      CGM.getIntrinsic(llvm::Intrinsic::coro_id),
       {Builder.getInt32(NewAlign), NullPtr, NullPtr, NullPtr});
   createCoroData(*this, CurCoro, CoroId);
 
@@ -973,8 +968,7 @@ void CodeGenFunction::EmitCoroutineBody(const CoroutineBodyStmt &S) {
   Phi->addIncoming(NullPtr, EntryBB);
   Phi->addIncoming(AllocateCall, AllocOrInvokeContBB);
   auto *CoroBegin = Builder.CreateCall(
-      CGM.getIntrinsic(llvm::Intrinsic::coro_begin, {VoidPtrTy}),
-      {CoroId, Phi});
+      CGM.getIntrinsic(llvm::Intrinsic::coro_begin), {CoroId, Phi});
   CurCoro.Data->CoroBegin = CoroBegin;
   {
     CGDebugInfo *DI = getDebugInfo();
@@ -1094,8 +1088,7 @@ void CodeGenFunction::EmitCoroutineBody(const CoroutineBodyStmt &S) {
   EmitBlock(RetBB);
   // Emit coro.end before ret instruction, since resume and destroy parts of the
   // coroutine should return void.
-  llvm::Function *CoroEnd =
-      CGM.getIntrinsic(llvm::Intrinsic::coro_end, {Builder.getPtrTy()});
+  llvm::Function *CoroEnd = CGM.getIntrinsic(llvm::Intrinsic::coro_end);
   Builder.CreateCall(CoroEnd,
                      {NullPtr, Builder.getFalse(),
                       llvm::ConstantTokenNone::get(CoroEnd->getContext())});
@@ -1183,31 +1176,7 @@ RValue CodeGenFunction::EmitCoroutineIntrinsic(const CallExpr *E,
   if (IID == llvm::Intrinsic::coro_end)
     Args.push_back(llvm::ConstantTokenNone::get(getLLVMContext()));
 
-  SmallVector<llvm::Type *, 2> OverloadTys;
-  switch (IID) {
-  default:
-    break;
-  case llvm::Intrinsic::coro_id:
-  case llvm::Intrinsic::coro_begin:
-  case llvm::Intrinsic::coro_begin_custom_abi:
-  case llvm::Intrinsic::coro_free:
-    OverloadTys.push_back(Args[1]->getType());
-    break;
-  case llvm::Intrinsic::coro_promise:
-  case llvm::Intrinsic::coro_resume:
-  case llvm::Intrinsic::coro_destroy:
-  case llvm::Intrinsic::coro_done:
-  case llvm::Intrinsic::coro_save:
-  case llvm::Intrinsic::coro_end:
-  case llvm::Intrinsic::coro_dead:
-    OverloadTys.push_back(Args[0]->getType());
-    break;
-  case llvm::Intrinsic::coro_noop:
-    OverloadTys.push_back(ConvertType(E->getType()));
-    break;
-  }
-
-  llvm::Function *F = CGM.getIntrinsic(IID, OverloadTys);
+  llvm::Function *F = CGM.getIntrinsic(IID);
   llvm::CallInst *Call = Builder.CreateCall(F, Args);
 
   // Note: The following code is to enable to emit coro.id and coro.begin by

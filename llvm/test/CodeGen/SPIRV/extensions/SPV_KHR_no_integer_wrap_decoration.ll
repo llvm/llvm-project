@@ -3,6 +3,7 @@
 
 ;; Without SPV_KHR_poison_freeze the decorations are dropped.
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv32v1.3-unknown-unknown --spirv-ext=+SPV_KHR_no_integer_wrap_decoration %s -o - | FileCheck %s --check-prefix=NOPOISON
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32v1.3-unknown-unknown --spirv-ext=+SPV_KHR_no_integer_wrap_decoration %s -o - -filetype=obj | spirv-val --target-env spv1.3 %}
 
 ; NOPOISON-NOT: NoSignedWrap
 ; NOPOISON-NOT: NoUnsignedWrap

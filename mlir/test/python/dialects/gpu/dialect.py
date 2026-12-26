@@ -116,6 +116,7 @@ def testGPUFuncOp():
                 body_builder=builder,
                 known_block_size=[1, 2, 3],
                 known_grid_size=DenseI32ArrayAttr.get([4, 5, 6]),
+                known_cluster_size=[1, 1, 2],
             )
 
             assert func.name.value == "kernel1"
@@ -131,6 +132,9 @@ def testGPUFuncOp():
             assert func.known_grid_size == DenseI32ArrayAttr.get(
                 [4, 5, 6]
             ), func.known_grid_size
+            assert func.known_cluster_size == DenseI32ArrayAttr.get(
+                [1, 1, 2]
+            ), func.known_cluster_size
 
             func = gpu.GPUFuncOp(
                 ir.FunctionType.get(inputs=[T.index()], results=[]),
@@ -141,6 +145,7 @@ def testGPUFuncOp():
             assert not func.is_kernel
             assert func.known_block_size is None
             assert func.known_grid_size is None
+            assert func.known_cluster_size is None
 
     print(module)
 
@@ -151,6 +156,7 @@ def testGPUFuncOp():
     # CHECK: }
     # CHECK: gpu.func @kernel1() kernel attributes
     # CHECK-SAME: known_block_size = array<i32: 1, 2, 3>
+    # CHECK-SAME: known_cluster_size = array<i32: 1, 1, 2>
     # CHECK-SAME: known_grid_size = array<i32: 4, 5, 6>
     # CHECK:   %[[VAL_0:.*]] = gpu.global_id x
     # CHECK:   gpu.return

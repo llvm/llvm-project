@@ -276,6 +276,8 @@ public:
   LLVM_ABI Constant *getElementAt(uint64_t Idx) const;
 
   /// Number of elements that can be read from the global.
+  ///
+  /// 0 means the `load` is UB.
   uint64_t getElementCount() const { return ElementCount; }
 
   /// Build the canonicalized index that will index the global without

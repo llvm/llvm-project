@@ -234,11 +234,6 @@ public:
   /// have no successors.
   VPBlockBase *getEnclosingBlockWithSuccessors();
 
-  /// \return the closest enclosing block starting from "this", which has
-  /// predecessors. \return the root enclosing block if all enclosing blocks
-  /// have no predecessors.
-  VPBlockBase *getEnclosingBlockWithPredecessors();
-
   /// \return the successors either attached directly to this VPBlockBase or, if
   /// this VPBlockBase is the exit block of a VPRegionBlock and has no
   /// successors of its own, search recursively for the first enclosing
@@ -247,12 +242,6 @@ public:
   /// VPBlockBase reached.
   const VPBlocksTy &getHierarchicalSuccessors() {
     return getEnclosingBlockWithSuccessors()->getSuccessors();
-  }
-
-  /// \return the hierarchical predecessor of this VPBlockBase if it has a
-  /// single hierarchical predecessor. Otherwise return a null pointer.
-  VPBlockBase *getSingleHierarchicalPredecessor() {
-    return getEnclosingBlockWithPredecessors()->getSinglePredecessor();
   }
 
   /// Set a given VPBlockBase \p Successor as the single successor of this
@@ -1523,11 +1512,6 @@ public:
   /// Return the cost of this VPInstruction.
   InstructionCost computeCost(ElementCount VF,
                               VPCostContext &Ctx) const override;
-
-#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
-  /// Print the VPInstruction to dbgs() (for debugging).
-  LLVM_DUMP_METHOD void dump() const;
-#endif
 
   bool hasResult() const { return !getScalarType()->isVoidTy(); }
 

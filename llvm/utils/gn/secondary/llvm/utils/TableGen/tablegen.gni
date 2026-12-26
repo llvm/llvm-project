@@ -30,6 +30,7 @@ template("tablegen") {
   assert(defined(invoker.args), "must set 'args' in $target_name")
 
   config_name = "${target_name}_config"
+
   config(config_name) {
     visibility = [ ":$target_name" ]
     include_dirs = [

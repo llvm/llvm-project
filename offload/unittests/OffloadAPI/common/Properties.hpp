@@ -240,10 +240,12 @@ using SymbolInfoProperties = PropertiesWithSizeContainer<ol_symbol_info_t>;
 
 inline const SymbolInfoProp PropSymbolInfoGlobal{
     OL_SYMBOL_INFO_KIND, OL_SYMBOL_INFO_GLOBAL_VARIABLE_ADDRESS,
+    OL_SYMBOL_INFO_GLOBAL_VARIABLE_HOST_ADDRESS,
     OL_SYMBOL_INFO_GLOBAL_VARIABLE_SIZE};
 inline const SymbolInfoProperties SymbolGlobalProperties{
     {sizeof(ol_symbol_kind_t), OL_SYMBOL_INFO_KIND},
     {sizeof(void *), OL_SYMBOL_INFO_GLOBAL_VARIABLE_ADDRESS},
+    {sizeof(void *), OL_SYMBOL_INFO_GLOBAL_VARIABLE_HOST_ADDRESS},
     {sizeof(size_t), OL_SYMBOL_INFO_GLOBAL_VARIABLE_SIZE}};
 
 struct olGetSymbolInfoSizeGlobalTest

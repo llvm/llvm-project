@@ -851,11 +851,10 @@ static void updateMemprofMetadata(CallBase *CI,
     removeCallsiteMetadata(CI);
 }
 
-// Update the metadata on the inlined copy ClonedCall of a call OrigCall in the
-// inlined callee body, based on the callsite metadata InlinedCallsiteMD from
-// the call that was inlined.
-static void propagateMemProfHelper(const CallBase *OrigCall,
-                                   CallBase *ClonedCall,
+// Update the metadata on an inlined call ClonedCall in the inlined callee body,
+// based on the callsite metadata InlinedCallsiteMD from the call that was
+// inlined.
+static void propagateMemProfHelper(CallBase *ClonedCall,
                                    MDNode *InlinedCallsiteMD,
                                    OptimizationRemarkEmitter *ORE) {
   MDNode *OrigCallsiteMD = ClonedCall->getMetadata(LLVMContext::MD_callsite);
@@ -904,38 +903,41 @@ static void propagateMemProfHelper(const CallBase *OrigCall,
 }
 
 // Update memprof related metadata (!memprof and !callsite) based on the
-// inlining of Callee into the callsite at CB. The updates include merging the
-// inlined callee's callsite metadata with that of the inlined call,
-// and moving the subset of any memprof contexts to the inlined callee
-// allocations if they match the new inlined call stack.
-static void
-propagateMemProfMetadata(Function *Callee, CallBase &CB,
-                         bool ContainsMemProfMetadata,
-                         const ValueMap<const Value *, WeakTrackingVH> &VMap,
-                         OptimizationRemarkEmitter *ORE) {
-  MDNode *CallsiteMD = CB.getMetadata(LLVMContext::MD_callsite);
-  // Only need to update if the inlined callsite had callsite metadata, or if
-  // there was any memprof metadata inlined.
-  if (!CallsiteMD && !ContainsMemProfMetadata)
+// inlining into the callsite at CB. The updates include merging the inlined
+// callee's callsite metadata with that of the inlined call, and moving the
+// subset of any memprof contexts to the inlined callee allocations if they
+// match the new inlined call stack.
+static void propagateMemProfMetadata(CallBase &CB, bool ContainsMemProfMetadata,
+                                     Function::iterator FStart,
+                                     Function::iterator FEnd,
+                                     OptimizationRemarkEmitter *ORE) {
+  // Only need to update if there was any memprof metadata inlined.
+  if (!ContainsMemProfMetadata)
     return;
 
-  // Propagate metadata onto the cloned calls in the inlined callee.
-  for (const auto &Entry : VMap) {
-    // See if this is a call that has been inlined and remapped, and not
-    // simplified away in the process.
-    auto *OrigCall = dyn_cast_or_null<CallBase>(Entry.first);
-    auto *ClonedCall = dyn_cast_or_null<CallBase>(Entry.second);
-    if (!OrigCall || !ClonedCall)
-      continue;
-    // If the inlined callsite did not have any callsite metadata, then it isn't
-    // involved in any profiled call contexts, and we can remove any memprof
-    // metadata on the cloned call.
-    if (!CallsiteMD) {
-      removeMemProfMetadata(ClonedCall);
-      removeCallsiteMetadata(ClonedCall);
-      continue;
+  MDNode *CallsiteMD = CB.getMetadata(LLVMContext::MD_callsite);
+
+  // Propagate metadata onto the cloned calls in the inlined callee. Iterate the
+  // newly inlined blocks rather than VMap, because a call in the callee that
+  // simplifies to a pre-existing call in the caller updates VMap via RAUW and
+  // would otherwise mutate the caller's metadata.
+  for (BasicBlock &BB : make_range(FStart, FEnd)) {
+    for (Instruction &I : BB) {
+      auto *ClonedCall = dyn_cast<CallBase>(&I);
+      if (!ClonedCall)
+        continue;
+
+      // If the inlined callsite did not have any callsite metadata, then it
+      // isn't involved in any profiled call contexts, and we can remove any
+      // memprof metadata on the cloned call.
+      if (!CallsiteMD) {
+        removeMemProfMetadata(ClonedCall);
+        removeCallsiteMetadata(ClonedCall);
+        continue;
+      }
+
+      propagateMemProfHelper(ClonedCall, CallsiteMD, ORE);
     }
-    propagateMemProfHelper(OrigCall, ClonedCall, CallsiteMD, ORE);
   }
 }
 
@@ -2984,8 +2986,8 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     // inlined function which use the same param.
     AddParamAndFnBasicAttributes(CB, GetClonedCall);
 
-    propagateMemProfMetadata(
-        CalledFunc, CB, InlinedFunctionInfo.ContainsMemProfMetadata, VMap, ORE);
+    propagateMemProfMetadata(CB, InlinedFunctionInfo.ContainsMemProfMetadata,
+                             FirstNewBlock, Caller->end(), ORE);
 
     // Propagate metadata on the callsite if necessary.
     PropagateCallSiteMetadata(CB, FirstNewBlock, Caller->end());

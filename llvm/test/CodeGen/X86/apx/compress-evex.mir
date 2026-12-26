@@ -85,6 +85,43 @@ body:             |
     RET64 $rax
 ...
 ---
+name:            ndd_2_non_ndd_adox
+body:             |
+  bb.0.entry:
+    liveins: $eax, $esi, $eflags
+    ; CHECK: adoxl   %esi, %eax                      # EVEX TO LEGACY Compression encoding: [0xf3,0x0f,0x38,0xf6,0xc6]
+    renamable $eax = ADOX32rr_ND killed renamable $eax, renamable $esi, implicit-def $eflags, implicit $eflags
+    RET64 $eax
+...
+---
+# Legacy ADCX/ADOX are in map 2, which has no REX2 form for an EGPR.
+name:            ndd_no_compress_adox_egpr_dst
+body:             |
+  bb.0.entry:
+    liveins: $r27d, $esi, $eflags
+    ; CHECK: adoxl   %esi, %r27d, %r27d              # encoding: [0x62,0x64,0x26,0x10,0x66,0xde]
+    renamable $r27d = ADOX32rr_ND killed renamable $r27d, renamable $esi, implicit-def $eflags, implicit $eflags
+    RET64 $r27d
+...
+---
+name:            ndd_no_compress_adcx_egpr_src
+body:             |
+  bb.0.entry:
+    liveins: $rax, $r16, $eflags
+    ; CHECK: adcxq   %r16, %rax, %rax                # encoding: [0x62,0xfc,0xfd,0x18,0x66,0xc0]
+    renamable $rax = ADCX64rr_ND killed renamable $rax, renamable $r16, implicit-def $eflags, implicit $eflags
+    RET64 $rax
+...
+---
+name:            ndd_no_compress_adox_rm_egpr
+body:             |
+  bb.0.entry:
+    liveins: $eax, $r16, $eflags
+    ; CHECK: adoxl   (%r16), %eax, %eax              # encoding: [0x62,0xfc,0x7e,0x18,0x66,0x00]
+    renamable $eax = ADOX32rm_ND killed renamable $eax, $r16, 1, $noreg, 0, $noreg, implicit-def $eflags, implicit $eflags :: (load (s32))
+    RET64 $eax
+...
+---
 name:            bswapr_to_movberr
 body:             |
   bb.0.entry:

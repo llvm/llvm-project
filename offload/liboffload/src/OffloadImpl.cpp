@@ -185,7 +185,7 @@ struct ol_symbol_impl_t {
   /// Global variable symbol. \p Global holds the device address and size;
   /// \p HostAddress is the address within the host-side program image, or
   /// null if the image has no contents for the variable (e.g. `.bss`).
-  ol_symbol_impl_t(GlobalTy &&Global, void *HostAddress)
+  ol_symbol_impl_t(GlobalTy &&Global, const void *HostAddress)
       : PluginImpl(std::move(Global)), Kind(OL_SYMBOL_KIND_GLOBAL_VARIABLE),
         Name(std::get<GlobalTy>(PluginImpl).getName()),
         HostAddress(HostAddress) {}
@@ -193,7 +193,7 @@ struct ol_symbol_impl_t {
   std::variant<GenericKernelTy *, GlobalTy> PluginImpl;
   ol_symbol_kind_t Kind;
   llvm::StringRef Name;
-  void *HostAddress = nullptr;
+  const void *HostAddress = nullptr;
 };
 
 struct ol_context_impl_t {
@@ -1693,7 +1693,7 @@ Expected<ol_symbol_handle_t> getSymbolImplDetail(ol_program_handle_t Program,
         return std::move(Err);
       }
 
-      void *HostAddress = ImageObj.getPtr();
+      const void *HostAddress = ImageObj.getPtr();
       if (HostAddress) {
         // The address is a host pointer; make sure it lies inside the image.
         uintptr_t Start = uintptr_t(Program->Image->getStart());
@@ -1808,7 +1808,7 @@ Error olGetSymbolInfoImplDetail(ol_symbol_handle_t Symbol,
   case OL_SYMBOL_INFO_GLOBAL_VARIABLE_HOST_ADDRESS:
     if (auto Err = CheckKind({OL_SYMBOL_KIND_GLOBAL_VARIABLE}))
       return Err;
-    return Info.write<void *>(Symbol->HostAddress);
+    return Info.write<const void *>(Symbol->HostAddress);
   case OL_SYMBOL_INFO_GLOBAL_VARIABLE_SIZE:
     if (auto Err = CheckKind({OL_SYMBOL_KIND_GLOBAL_VARIABLE}))
       return Err;
@@ -1850,7 +1850,7 @@ Error olGetProgramInfoImplDetail(ol_program_handle_t Program,
 
   switch (PropName) {
   case OL_PROGRAM_INFO_IMAGE_BASE:
-    return Info.write<void *>(const_cast<void *>(Program->Image->getStart()));
+    return Info.write<const void *>(Program->Image->getStart());
   case OL_PROGRAM_INFO_IMAGE_SIZE:
     return Info.write<size_t>(Program->Image->getSize());
   default:

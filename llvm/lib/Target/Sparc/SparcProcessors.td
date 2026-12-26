@@ -16,9 +16,11 @@ class Proc<string Name, list<SubtargetFeature> Features,
 
 def : Proc<"generic",         [FeatureV8]>;
 def : Proc<"v7",              []>;
+def : Proc<"cypress",         []>;
 def : Proc<"v8",              [FeatureV8]>;
 def : Proc<"supersparc",      [FeatureV8]>;
 def : Proc<"sparclite",       [FeatureSPARClite]>;
+def : Proc<"f930",            [FeatureSPARClite]>;
 def : Proc<"f934",            [FeatureSPARClite]>;
 def : Proc<"hypersparc",      [FeatureV8]>;
 def : Proc<"sparclite86x",    [FeatureSPARClite]>;
@@ -78,6 +80,11 @@ def : Processor<"at697f", LEON2Itineraries,
 // LEON 3 FT generic
 def : Processor<"leon3", LEON3Itineraries,
                 [FeatureV8, FeatureLeon, UMACSMACSupport, LeonCASA]>;
+
+// LEON 3 FT configured as SPARC V7, without the multiply and divide
+// instructions, as GCC's leon3v7.
+def : Processor<"leon3v7", LEON3Itineraries,
+                [FeatureLeon, LeonCASA]>;
 
 // LEON 3 FT (UT699). Does not support the CASA instruction.
 def : Processor<"ut699", LEON3Itineraries,

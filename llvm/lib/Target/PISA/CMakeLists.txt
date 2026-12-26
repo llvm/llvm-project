@@ -24,6 +24,7 @@ add_llvm_target(PISACodeGen
   PISACacheCtrlMMRA.cpp
   PISACacheHintSelector.cpp
   PISACallLowering.cpp
+  PISACodeGenPassBuilder.cpp
   PISAConstProp.cpp
   PISAEmitIntrinsics.cpp
   PISAExpandIntrinsics.cpp

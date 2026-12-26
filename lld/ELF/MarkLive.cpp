@@ -65,13 +65,15 @@ public:
 private:
   void enqueue(InputSection *sec, uint64_t offset, Symbol *sym,
                LiveReason reason);
+  void markSection(InputSection *sec, Symbol *sym, LiveReason reason,
+                   SmallVector<InputSection *, 0> &stack);
   void markSymbol(Symbol *sym, StringRef reason);
-  void mark();
   void visit(InputSection &sec, SmallVector<InputSection *, 0> &stack);
   void markParallel();
 
   template <class RelTy>
-  void resolveReloc(InputSection &sec, const RelTy &rel, bool fromFDE);
+  void resolveReloc(InputSection &sec, const RelTy &rel, bool fromFDE,
+                    SmallVector<InputSection *, 0> &stack);
 
   void scanEhFrameSection(EhInputSection &eh);
 
@@ -92,10 +94,17 @@ private:
 };
 } // namespace
 
+static void markPiece(MergeInputSection &ms, uint64_t offset) {
+  auto &word = utils::atomicRef(*(&ms.getSectionPiece(offset).inputOff + 1));
+  constexpr uint32_t liveBit = sys::IsBigEndianHost ? (1U << 31) : 1U;
+  word.fetch_or(liveBit, std::memory_order_relaxed);
+}
+
 template <bool TrackWhyLive>
 template <class RelTy>
-void MarkLive<TrackWhyLive>::resolveReloc(InputSection &sec, const RelTy &rel,
-                                          bool fromFDE) {
+void MarkLive<TrackWhyLive>::resolveReloc(
+    InputSection &sec, const RelTy &rel, bool fromFDE,
+    SmallVector<InputSection *, 0> &stack) {
   // If a symbol is referenced in a live section, it is used.
   Symbol *sym;
   if constexpr (std::is_same_v<RelTy, Relocation>) {
@@ -104,7 +113,8 @@ void MarkLive<TrackWhyLive>::resolveReloc(InputSection &sec, const RelTy &rel,
   } else {
     sym = &sec.file->getRelocTargetSym(rel);
   }
-  sym->setFlags(USED);
+  if (!sym->hasFlag(USED))
+    sym->setFlags(USED);
 
   LiveReason reason;
   if (TrackWhyLive) {
@@ -119,16 +129,16 @@ void MarkLive<TrackWhyLive>::resolveReloc(InputSection &sec, const RelTy &rel,
     if (!relSec)
       return;
 
+    auto *ms = dyn_cast<MergeInputSection>(relSec);
     uint64_t offset = d->value;
-    if (d->isSection()) {
+    if ((ms || TrackWhyLive) && d->isSection()) {
       if constexpr (std::is_same_v<RelTy, Relocation>)
         offset += rel.addend;
       else
         offset += getAddend(ctx, sec, rel);
       // Skip out-of-bounds offsets to avoid an assertion failure in
       // getSectionPiece.
-      if (auto *ms = dyn_cast<MergeInputSection>(relSec);
-          ms && offset >= ms->content().size())
+      if (ms && offset >= ms->content().size())
         return;
     }
 
@@ -154,7 +164,9 @@ void MarkLive<TrackWhyLive>::resolveReloc(InputSection &sec, const RelTy &rel,
         else
           canonicalSym = nullptr;
       }
-      enqueue(relSec, offset, canonicalSym, reason);
+      if (ms)
+        markPiece(*ms, offset);
+      markSection(relSec, canonicalSym, reason, stack);
     }
     return;
   }
@@ -164,7 +176,7 @@ void MarkLive<TrackWhyLive>::resolveReloc(InputSection &sec, const RelTy &rel,
       whyLive.try_emplace(sym, reason);
 
   for (InputSection *sec : cNamedSections.lookup(sym->getName()))
-    enqueue(sec, /*offset=*/0, /*sym=*/nullptr, reason);
+    markSection(sec, /*sym=*/nullptr, reason, stack);
 }
 
 // The .eh_frame section is an unfortunate special case.
@@ -189,7 +201,7 @@ void MarkLive<TrackWhyLive>::scanEhFrameSection(EhInputSection &eh) {
   ArrayRef<Relocation> rels = eh.rels;
   for (const EhSectionPiece &cie : eh.cies)
     if (cie.firstRelocation != unsigned(-1))
-      resolveReloc(eh, rels[cie.firstRelocation], false);
+      resolveReloc(eh, rels[cie.firstRelocation], false, queue);
   for (const EhSectionPiece &fde : eh.fdes) {
     size_t firstRelI = fde.firstRelocation;
     if (firstRelI == (unsigned)-1)
@@ -197,7 +209,7 @@ void MarkLive<TrackWhyLive>::scanEhFrameSection(EhInputSection &eh) {
     uint64_t pieceEnd = fde.inputOff + fde.size;
     for (size_t j = firstRelI, end2 = rels.size();
          j < end2 && rels[j].offset < pieceEnd; ++j)
-      resolveReloc(eh, rels[j], true);
+      resolveReloc(eh, rels[j], true, queue);
   }
 }
 
@@ -230,11 +242,21 @@ void MarkLive<TrackWhyLive>::enqueue(InputSection *sec, uint64_t offset,
   // (splittable) sections, each piece of data has independent liveness bit.
   // So we explicitly tell it which offset is in use.
   if (auto *ms = dyn_cast<MergeInputSection>(sec))
-    ms->getSectionPiece(offset).live = true;
+    markPiece(*ms, offset);
+  markSection(sec, sym, reason, queue);
+}
 
-  if (sec->partition)
+// Mark sec live. If it was dead, record the reason and push it onto stack.
+template <bool TrackWhyLive>
+void MarkLive<TrackWhyLive>::markSection(
+    InputSection *sec, Symbol *sym, LiveReason reason,
+    SmallVector<InputSection *, 0> &stack) {
+  auto &part = utils::atomicRef(sec->partition);
+  // Optimistic load-then-exchange avoids expensive atomic RMW on
+  // already-visited sections.
+  if (part.load(std::memory_order_relaxed) != 0 ||
+      part.exchange(1, std::memory_order_relaxed) != 0)
     return;
-  sec->partition = 1;
 
   if (TrackWhyLive) {
     if (sym) {
@@ -248,9 +270,8 @@ void MarkLive<TrackWhyLive>::enqueue(InputSection *sec, uint64_t offset,
     }
   }
 
-  // Add input section to the queue.
   if (sec->isDirectToOS())
-    queue.push_back(sec);
+    stack.push_back(sec);
 }
 
 // Print the stack of reasons that the given symbol is live.
@@ -437,10 +458,12 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::run() {
     }
   }
 
-  if constexpr (TrackWhyLive)
-    mark();
-  else
+  if constexpr (TrackWhyLive) {
+    while (!queue.empty())
+      visit(*queue.pop_back_val(), queue);
+  } else {
     markParallel();
+  }
 
   if (TrackWhyLive) {
     const auto handleSym = [&](Symbol *sym) {
@@ -463,74 +486,22 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::run() {
   }
 }
 
-template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::mark() {
-  while (!queue.empty()) {
-    InputSection &sec = *queue.pop_back_val();
-
-    SmallVector<Elf_Rela, 0> storage;
-    for (const Elf_Rela &rel : sec.relas(storage))
-      resolveReloc(sec, rel, false);
-
-    for (InputSection *isec : sec.dependentSections())
-      enqueue(isec, /*offset=*/0, /*sym=*/nullptr,
-              {&sec, "depended on by section"});
-
-    // Mark the next group member.
-    if (InputSection *next = sec.nextInSectionGroup())
-      enqueue(next, /*offset=*/0, /*sym=*/nullptr,
-              {&sec, "in section group with"});
-  }
-}
-
 // Mark the sections that sec references and push the newly marked ones onto
 // stack.
 template <bool TrackWhyLive>
 void MarkLive<TrackWhyLive>::visit(InputSection &sec,
                                    SmallVector<InputSection *, 0> &stack) {
-  auto mark = [&](InputSection *target) {
-    auto &part = utils::atomicRef(target->partition);
-    // Optimistic load-then-exchange avoids expensive atomic RMW on
-    // already-visited sections.
-    if (part.load(std::memory_order_relaxed) != 0 ||
-        part.exchange(1, std::memory_order_relaxed) != 0)
-      return;
-    if (target->isDirectToOS())
-      stack.push_back(target);
-  };
-  auto resolveEdge = [&](const Elf_Rela &rel) {
-    Symbol &sym = sec.file->getRelocTargetSym(rel);
-    if (!sym.hasFlag(USED))
-      sym.setFlags(USED);
-    if (auto *d = dyn_cast<Defined>(&sym)) {
-      auto *relSec = d->section;
-      if (!relSec)
-        return;
-      if (auto *ms = dyn_cast<MergeInputSection>(relSec)) {
-        uint64_t offset = d->value;
-        if (d->isSection()) {
-          offset += getAddend(ctx, sec, rel);
-          if (offset >= ms->content().size())
-            return;
-        }
-        auto &piece = ms->getSectionPiece(offset);
-        auto &word = utils::atomicRef(*(&piece.inputOff + 1));
-        constexpr uint32_t liveBit = sys::IsBigEndianHost ? (1U << 31) : 1U;
-        word.fetch_or(liveBit, std::memory_order_relaxed);
-      }
-      mark(relSec);
-      return;
-    }
-    for (InputSection *csec : cNamedSections.lookup(sym.getName()))
-      mark(csec);
-  };
   // Reused across sections to avoid an allocation per section.
   static thread_local SmallVector<Elf_Rela, 0> storage;
   for (const Elf_Rela &rel : sec.relas(storage))
-    resolveEdge(rel);
+    resolveReloc(sec, rel, false, stack);
+
   for (InputSection *isec : sec.dependentSections())
-    mark(isec);
+    markSection(isec, /*sym=*/nullptr, {&sec, "depended on by section"}, stack);
+
+  // Mark the next group member.
   if (InputSection *next = sec.nextInSectionGroup())
-    mark(next);
+    markSection(next, /*sym=*/nullptr, {&sec, "in section group with"}, stack);
 }
 
 // Level-synchronous marking with depth-first workers. Each level is a

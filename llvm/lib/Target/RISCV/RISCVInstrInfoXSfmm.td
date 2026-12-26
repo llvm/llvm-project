@@ -71,12 +71,12 @@ class SFInstTileMemOp<dag outs, dag ins, bits<3> nf, RISCVOpcode opcode,
 
 let hasSideEffects = 0, mayLoad = 1, mayStore = 0 in
 class SFInstTileLoad<bits<3> nf, string opcodestr>
-    : SFInstTileMemOp<(outs), (ins GPR:$rs2, GPRMemZeroOffset:$rs1), nf,
+    : SFInstTileMemOp<(outs), (ins GPR:$rs2, BasePtrZeroOffset:$rs1), nf,
                       OPC_LOAD_FP, opcodestr, "$rs2, ${rs1}">;
 
 let hasSideEffects = 0, mayLoad = 0, mayStore = 1 in
 class SFInstTileStore<bits<3> nf, string opcodestr>
-    : SFInstTileMemOp<(outs), (ins GPR:$rs2, GPRMemZeroOffset:$rs1), nf,
+    : SFInstTileMemOp<(outs), (ins GPR:$rs2, BasePtrZeroOffset:$rs1), nf,
                       OPC_STORE_FP, opcodestr, "$rs2, ${rs1}">;
 
 let hasSideEffects = 0, mayLoad = 0, mayStore = 0 in

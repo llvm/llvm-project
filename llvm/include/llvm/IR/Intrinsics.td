@@ -1996,7 +1996,7 @@ def int_experimental_gc_get_pointer_offset : DefaultAttrsIntrinsic<
 // Coroutine Structure Intrinsics.
 
 def int_coro_id : DefaultAttrsIntrinsic<[llvm_token_ty],
-    [llvm_i32_ty, llvm_anyptr_ty, llvm_ptr_ty, llvm_ptr_ty],
+    [llvm_i32_ty, llvm_ptr_ty, llvm_ptr_ty, llvm_ptr_ty],
     [IntrArgMemOnly, IntrReadMem, ReadNone<ArgIndex<1>>, ReadOnly<ArgIndex<2>>,
      NoCapture<ArgIndex<2>>]>;
 def int_coro_id_retcon : Intrinsic<[llvm_token_ty],
@@ -2027,31 +2027,31 @@ def int_coro_suspend_async
                 [IntrNoMerge, IntrNoDuplicate]>;
 def int_coro_prepare_async : Intrinsic<[llvm_ptr_ty], [llvm_ptr_ty],
                                        [IntrNoMem]>;
-def int_coro_begin : Intrinsic<[llvm_anyptr_ty], [llvm_token_ty, LLVMMatchType<0>],
+def int_coro_begin : Intrinsic<[llvm_ptr_ty], [llvm_token_ty, llvm_ptr_ty],
                                [IntrArgMemOnly, WriteOnly<ArgIndex<1>>]>;
-def int_coro_begin_custom_abi : Intrinsic<[llvm_anyptr_ty],
-                                  [llvm_token_ty, LLVMMatchType<0>, llvm_i32_ty],
+def int_coro_begin_custom_abi : Intrinsic<[llvm_ptr_ty],
+                                  [llvm_token_ty, llvm_ptr_ty, llvm_i32_ty],
                                   [IntrArgMemOnly, WriteOnly<ArgIndex<1>>]>;
-def int_coro_free : Intrinsic<[llvm_anyptr_ty], [llvm_token_ty, LLVMMatchType<0>],
+def int_coro_free : Intrinsic<[llvm_ptr_ty], [llvm_token_ty, llvm_ptr_ty],
                               [IntrReadMem, IntrArgMemOnly,
                                ReadOnly<ArgIndex<1>>,
                                NoCapture<ArgIndex<1>>]>;
-def int_coro_dead : Intrinsic<[], [llvm_anyptr_ty], [IntrNoMem]>;
-def int_coro_end : Intrinsic<[], [llvm_anyptr_ty, llvm_i1_ty, llvm_token_ty],
+def int_coro_dead : Intrinsic<[], [llvm_ptr_ty], [IntrNoMem]>;
+def int_coro_end : Intrinsic<[], [llvm_ptr_ty, llvm_i1_ty, llvm_token_ty],
                              [ImmArg<ArgIndex<1>>]>;
 def int_coro_end_results : Intrinsic<[llvm_token_ty], [llvm_vararg_ty]>;
 def int_coro_end_async
     : Intrinsic<[], [llvm_ptr_ty, llvm_i1_ty, llvm_vararg_ty],
                 [ImmArg<ArgIndex<1>>]>;
 
-def int_coro_frame : Intrinsic<[llvm_anyptr_ty], [], [IntrNoMem]>;
+def int_coro_frame : Intrinsic<[llvm_ptr_ty], [], [IntrNoMem]>;
 def int_coro_is_in_ramp : Intrinsic<[llvm_i1_ty], [], [IntrNoMem],
                                     "llvm.coro.is_in_ramp">;
-def int_coro_noop : Intrinsic<[llvm_anyptr_ty], [], [IntrNoMem]>;
+def int_coro_noop : Intrinsic<[llvm_ptr_ty], [], [IntrNoMem]>;
 def int_coro_size : Intrinsic<[llvm_anyint_ty], [], [IntrNoMem]>;
 def int_coro_align : Intrinsic<[llvm_anyint_ty], [], [IntrNoMem]>;
 
-def int_coro_save : Intrinsic<[llvm_token_ty], [llvm_anyptr_ty], [IntrNoMerge]>;
+def int_coro_save : Intrinsic<[llvm_token_ty], [llvm_ptr_ty], [IntrNoMerge]>;
 def int_coro_suspend : Intrinsic<[llvm_i8_ty], [llvm_token_ty, llvm_i1_ty], []>;
 def int_coro_suspend_retcon : Intrinsic<[llvm_any_ty], [llvm_vararg_ty], []>;
 def int_coro_prepare_retcon : Intrinsic<[llvm_ptr_ty], [llvm_ptr_ty],
@@ -2063,31 +2063,31 @@ def int_coro_alloca_free : Intrinsic<[], [llvm_token_ty], []>;
 
 // Coroutine Manipulation Intrinsics.
 
-def int_coro_resume : Intrinsic<[], [llvm_anyptr_ty], [Throws]>;
-def int_coro_destroy : Intrinsic<[], [llvm_anyptr_ty], [Throws]>;
-def int_coro_done : Intrinsic<[llvm_i1_ty], [llvm_anyptr_ty],
+def int_coro_resume : Intrinsic<[], [llvm_ptr_ty], [Throws]>;
+def int_coro_destroy : Intrinsic<[], [llvm_ptr_ty], [Throws]>;
+def int_coro_done : Intrinsic<[llvm_i1_ty], [llvm_ptr_ty],
                               [IntrArgMemOnly, ReadOnly<ArgIndex<0>>,
                                NoCapture<ArgIndex<0>>]>;
-def int_coro_promise : Intrinsic<[llvm_anyptr_ty],
-                                 [LLVMMatchType<0>, llvm_i32_ty, llvm_i1_ty],
+def int_coro_promise : Intrinsic<[llvm_ptr_ty],
+                                 [llvm_ptr_ty, llvm_i32_ty, llvm_i1_ty],
                                  [IntrNoMem, NoCapture<ArgIndex<0>>]>;
 
 def int_coro_await_suspend_void : Intrinsic<[],
-                                       [llvm_anyptr_ty, llvm_anyptr_ty, llvm_ptr_ty],
+                                       [llvm_ptr_ty, llvm_ptr_ty, llvm_ptr_ty],
                                        [Throws]>;
 
 def int_coro_await_suspend_bool : Intrinsic<[llvm_i1_ty],
-                                    [llvm_anyptr_ty, llvm_anyptr_ty, llvm_ptr_ty],
+                                    [llvm_ptr_ty, llvm_ptr_ty, llvm_ptr_ty],
                                     [Throws]>;
 
 def int_coro_await_suspend_handle : Intrinsic<[],
-                                      [llvm_anyptr_ty, llvm_anyptr_ty, llvm_ptr_ty],
+                                      [llvm_ptr_ty, llvm_ptr_ty, llvm_ptr_ty],
                                       [Throws]>;
 
 // Coroutine Lowering Intrinsics. Used internally by coroutine passes.
 
 def int_coro_subfn_addr : DefaultAttrsIntrinsic<
-    [llvm_ptr_ty], [llvm_anyptr_ty, llvm_i8_ty],
+    [llvm_ptr_ty], [llvm_ptr_ty, llvm_i8_ty],
     [IntrReadMem, IntrArgMemOnly, ReadOnly<ArgIndex<0>>,
      NoCapture<ArgIndex<0>>]>;
 
@@ -2197,8 +2197,9 @@ def int_threadlocal_address : DefaultAttrsIntrinsic<[llvm_anyptr_ty],
                                 [NonNull<RetIndex>, NonNull<ArgIndex<0>>,
                                  IntrNoMem, IntrSpeculatable]>;
 
-def int_stepvector : DefaultAttrsIntrinsic<[llvm_any_vector_int_ty],
-                                            [], [IntrNoMem]>;
+def int_stepvector
+    : DefaultAttrsIntrinsic<[llvm_any_vector_int_ty], [],
+                            [IntrNoMem, IntrNoCreateUndefOrPoison]>;
 
 def int_reloc_none : DefaultAttrsIntrinsic<[], [llvm_metadata_ty],
   [IntrNoMem, IntrHasSideEffects]>;

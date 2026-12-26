@@ -389,6 +389,10 @@ The primary goal of experimental support is to assist in the process of ratifica
 
 : LLVM implements the [0.6 draft specification](https://github.com/riscv/riscv-isa-manual/blob/smpmpmt/src/smpmpmt.adoc).
 
+`experimental-smwid`, `experimental-smlwid`, `experimental-smlwidlist`, `experimental-smwiddeleg`, `experimental-sswid`
+
+: LLVM implements the [0.9 draft specification](https://github.com/riscv/riscv-worlds/releases/tag/riscv-isa-release-8f4e2b0-2026-08-12).
+
 `experimental-zvabd`
 
 : LLVM implements the [0.9 draft specification](https://github.com/riscv/integer-vector-absolute-difference/releases/tag/v0.9).

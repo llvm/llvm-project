@@ -2132,6 +2132,17 @@ define void @f() "no-sse" { ... }
     Specify the desired alignment, which must be a power of two, in
     parentheses.
 
+`"align-loops"="<n>"`
+:   This attribute sets the preferred alignment, in bytes, of loops in the
+    function, replacing the target's default preferred loop alignment. The
+    value is a base 10 integer which must be a power of two. A value of 1
+    requests no loop alignment. Per-loop `llvm.loop.align` metadata may still
+    raise the alignment of an individual loop, and a target may still prefer a
+    different alignment for particular loops. The backend may choose not to
+    align loops it considers cold, does not align loops in `minsize`
+    functions or, on most targets, `optsize` functions, and may limit the
+    alignment to what the object format or assembler supports.
+
 `"alloc-family"="FAMILY"`
 :   This indicates which "family" an allocator function is part of. To avoid
     collisions, the family name should match the mangled name of the primary
@@ -3719,7 +3730,8 @@ as follows:
 
 `n<size1>:<size2>:<size3>...`
 :   This specifies a set of native integer widths for the target CPU in
-    bits. For example, it might contain `n32` for 32-bit PowerPC,
+    bits. Each width must be in the range [1,2^24).
+    For example, it might contain `n32` for 32-bit PowerPC,
     `n32:64` for PowerPC 64, or `n8:16:32:64` for X86-64. Elements of
     this set are considered to support most general arithmetic operations
     efficiently.
@@ -3856,6 +3868,14 @@ keeping the same base address, but increasing their size) while maintaining the
 validity of existing pointers, as long as they always satisfy the properties
 described above. Allocated objects are not permitted to grow to the left or to
 shrink, nor can they have holes.
+
+Allocations created based on types (such as for `alloca`, `byval`, or globals)
+use the "allocation size" of the type, which is the size of the type rounded
+up to the ABI alignment of the type. Additionally, allocations may have an
+explicitly specified minimum alignment requirement. However, this alignment has
+no impact on the allocation size. In particular, if the explicit alignment is
+larger than the allocation size, accessing an offset larger than the size but
+smaller than the alignment still causes undefined behavior.
 
 (objectlifetime)=
 
@@ -8876,8 +8896,9 @@ For example:
 !0 = !{!"llvm.loop.align", i32 64}
 ```
 
-The backend aligns the loop to the maximum of this value and the target's
-preferred loop alignment. This corresponds to the Clang `[[clang::code_align(N)]]`
+The backend aligns the loop to the maximum of this value and the preferred loop
+alignment, which is the target's default unless the function has the
+`"align-loops"` attribute. This corresponds to the Clang `[[clang::code_align(N)]]`
 statement attribute.
 
 #### '`irr_loop`' Metadata
@@ -17086,8 +17107,8 @@ external functions.
 ##### Syntax:
 
 This is an overloaded intrinsic. You can use
-`llvm.experimental.memset.pattern` on any sized type whose store size equals
-its allocation size, and for different address spaces.
+`llvm.experimental.memset.pattern` on any sized type with a non-zero store
+size that equals its allocation size, and for different address spaces.
 
 ```
 declare void @llvm.experimental.memset.pattern.p0.i128.i64(ptr <dest>, i128 <val>,
@@ -17108,8 +17129,8 @@ is the value with which to fill it, the third argument is an integer
 argument specifying the number of times to fill the value, and the fourth is a
 boolean indicating a volatile access.
 
-The type of the value must be sized, and its store size must equal its
-allocation size.
+The type of the value must be sized, and its store size must be non-zero and
+equal to its allocation size.
 
 The {ref}`align <attr_align>` parameter attribute can be provided
 for the first argument.
@@ -23856,19 +23877,15 @@ vector of boolean values with the same number of elements as the return type.
 The third is the explicit vector length of the operation. The return type and
 underlying type of the base pointer are the same vector types.
 
-The {ref}`align <attr_align>` parameter attribute can be provided for the first
-argument.
+The alignment of the base pointer can be specified using the `align` attribute on the first argument.
 
 ##### Semantics:
 
 The '`llvm.vp.load`' intrinsic reads a vector from memory in the same way as
 the '`llvm.masked.load`' intrinsic, where the mask is taken from the
 combination of the '`mask`' and '`evl`' arguments in the usual VP way.
-Certain '`llvm.masked.load`' arguments do not have corresponding arguments in
-'`llvm.vp.load`': the '`passthru`' argument is implicitly `poison`; the
-'`alignment`' argument is taken as the `align` parameter attribute, if
-provided. The default alignment is taken as the ABI alignment of the return
-type as specified by the {ref}`datalayout string<langref_datalayout>`.
+The '`passthru`' argument of '`llvm.masked.load`' does not have a
+corresponding argument in '`llvm.vp.load`': it is implicitly `poison`.
 
 ##### Examples:
 
@@ -23906,8 +23923,7 @@ vector of boolean values with the same number of elements as the first return
 type.  The third is the explicit vector length of the operation. The first
 return type and underlying type of the base pointer are the same vector types.
 
-The {ref}`align <attr_align>` parameter attribute can be provided for the first
-argument.
+The alignment of the base pointer can be specified using the `align` attribute on the first argument.
 
 ##### Semantics:
 
@@ -23950,9 +23966,6 @@ valid to look for the null terminator. If the terminator is not found, the
 pointer should be advanced by the number of elements in the second result and
 the intrinsic called again.
 
-The default alignment is taken as the ABI alignment of the first return
-type as specified by the {ref}`datalayout string<langref_datalayout>`.
-
 ##### Examples:
 
 ```text
@@ -23986,18 +23999,13 @@ the value argument. The third argument is a vector of boolean values with the
 same number of elements as the return type. The fourth is the explicit vector
 length of the operation.
 
-The {ref}`align <attr_align>` parameter attribute can be provided for the
-second argument.
+The alignment of the base pointer can be specified using the `align` attribute on the second argument.
 
 ##### Semantics:
 
 The '`llvm.vp.store`' intrinsic reads a vector from memory in the same way as
 the '`llvm.masked.store`' intrinsic, where the mask is taken from the
-combination of the '`mask`' and '`evl`' arguments in the usual VP way. The
-alignment of the operation (corresponding to the '`alignment`' argument of
-'`llvm.masked.store`') is specified by the `align` parameter attribute (see
-above). If it is not provided then the ABI alignment of the type of the
-'`value`' argument as specified by the {ref}`datalayout string<langref_datalayout>` is used instead.
+combination of the '`mask`' and '`evl`' arguments in the usual VP way.
 
 ##### Examples:
 
@@ -24005,7 +24013,7 @@ above). If it is not provided then the ABI alignment of the type of the
 call void @llvm.vp.store.v8i8.p0(<8 x i8> %val, ptr align 4 %ptr, <8 x i1> %mask, i32 %evl)
 ;; For all lanes below %evl, the call above is lane-wise equivalent to the call below.
 
-call void @llvm.masked.store.v8i8.p0(<8 x i8> %val, ptr %ptr, i32 4, <8 x i1> %mask)
+call void @llvm.masked.store.v8i8.p0(<8 x i8> %val, ptr align 4 %ptr, <8 x i1> %mask)
 ```
 
 (int_experimental_vp_strided_load)=
@@ -24145,19 +24153,15 @@ elements as the return type. The third is the explicit vector length of the
 operation. The return type and underlying type of the vector of pointers are
 the same vector types.
 
-The {ref}`align <attr_align>` parameter attribute can be provided for the first
-argument.
+The alignment of the pointers can be specified using the `align` attribute on the first argument.
 
 ##### Semantics:
 
 The '`llvm.vp.gather`' intrinsic reads multiple scalar values from memory in
 the same way as the '`llvm.masked.gather`' intrinsic, where the mask is taken
 from the combination of the '`mask`' and '`evl`' arguments in the usual VP
-way. Certain '`llvm.masked.gather`' arguments do not have corresponding
-arguments in '`llvm.vp.gather`': the '`passthru`' argument is implicitly
-`poison`; the '`alignment`' argument is taken as the `align` parameter, if
-provided. The default alignment is taken as the ABI alignment of the source
-addresses as specified by the {ref}`datalayout string<langref_datalayout>`.
+way. The '`passthru`' argument of '`llvm.masked.gather`' does not have a
+corresponding argument in '`llvm.vp.gather`': it is implicitly `poison`.
 
 ##### Examples:
 
@@ -24195,19 +24199,14 @@ The third argument is a vector of boolean values with the same number of
 elements as the return type. The fourth is the explicit vector length of the
 operation.
 
-The {ref}`align <attr_align>` parameter attribute can be provided for the
-second argument.
+The alignment of the pointers can be specified using the `align` attribute on the second argument.
 
 ##### Semantics:
 
 The '`llvm.vp.scatter`' intrinsic writes multiple scalar values to memory in
 the same way as the '`llvm.masked.scatter`' intrinsic, where the mask is
 taken from the combination of the '`mask`' and '`evl`' arguments in the
-usual VP way. The '`alignment`' argument of the '`llvm.masked.scatter`' does
-not have a corresponding argument in '`llvm.vp.scatter`': it is instead
-provided via the optional `align` parameter attribute on the
-vector-of-pointers argument. Otherwise it is taken as the ABI alignment of the
-destination addresses as specified by the {ref}`datalayout string<langref_datalayout>`.
+usual VP way.
 
 ##### Examples:
 

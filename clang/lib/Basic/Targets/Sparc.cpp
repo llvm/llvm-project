@@ -132,13 +132,14 @@ void SparcV8TargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__sparc_v8__");
   }
   // As with GCC, name some of the CPUs.
-  StringRef CPUMacro = llvm::StringSwitch<StringRef>(CPU)
-                           .Cases({"sparclite", "f934"}, "__sparclite__")
-                           .Case("sparclite86x", "__sparclite86x__")
-                           .Cases({"sparclet", "tsc701"}, "__sparclet__")
-                           .Case("supersparc", "__supersparc__")
-                           .Case("hypersparc", "__hypersparc__")
-                           .Default("");
+  StringRef CPUMacro =
+      llvm::StringSwitch<StringRef>(CPU)
+          .Cases({"sparclite", "f930", "f934"}, "__sparclite__")
+          .Case("sparclite86x", "__sparclite86x__")
+          .Cases({"sparclet", "tsc701"}, "__sparclet__")
+          .Case("supersparc", "__supersparc__")
+          .Case("hypersparc", "__hypersparc__")
+          .Default("");
   if (!CPUMacro.empty())
     Builder.defineMacro(CPUMacro);
   if (IsLeon)

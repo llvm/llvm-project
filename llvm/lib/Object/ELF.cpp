@@ -129,6 +129,10 @@ StringRef llvm::object::getELFRelocationTypeName(uint32_t Machine,
   case ELF::EM_SPARC:
   case ELF::EM_SPARC32PLUS:
   case ELF::EM_SPARCV9:
+    // The upper 24 bits of a SPARC V9 relocation type hold data, such as the
+    // secondary addend of R_SPARC_OLO10.
+    if (Machine == ELF::EM_SPARCV9)
+      Type &= 0xff;
     switch (Type) {
 #include "llvm/BinaryFormat/ELFRelocs/Sparc.def"
     default:

@@ -11,6 +11,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "PISAAsmPrinter.h"
 #include "MCTargetDesc/PISAInstPrinter.h"
 #include "MCTargetDesc/PISARegEncoder.h"
 #include "MCTargetDesc/PISATargetStreamer.h"
@@ -30,12 +31,14 @@
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/AsmPrinter.h"
+#include "llvm/CodeGen/AsmPrinterAnalysis.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/TargetLoweringObjectFileImpl.h"
 #include "llvm/IR/IRPrintingPasses.h"
@@ -243,14 +246,13 @@ private:
     unsigned ZeroCnt = 0;
   };
 
-protected:
-  bool doInitialization(Module &M) override;
-  bool doFinalization(Module &M) override;
-
 public:
   explicit PISAAsmPrinter(TargetMachine &TM,
                           std::unique_ptr<MCStreamer> Streamer)
       : AsmPrinter(TM, std::move(Streamer)) {}
+
+  bool doInitialization(Module &M) override;
+  bool doFinalization(Module &M) override;
 
   StringRef getPassName() const override { return "PISA Assembly Printer"; }
   bool PrintAsmOperand(const MachineInstr *MI, unsigned OpNo,
@@ -942,4 +944,34 @@ void PISAAsmPrinter::emitInstruction(const MachineInstr *MI) {
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializePISAAsmPrinter() {
   RegisterAsmPrinter<PISAAsmPrinter> Y(getThePISATarget());
+}
+
+PreservedAnalyses PISAAsmPrinterBeginPass::run(Module &M,
+                                               ModuleAnalysisManager &MAM) {
+  PISAAsmPrinter &AsmPrinter = static_cast<PISAAsmPrinter &>(
+      MAM.getResult<AsmPrinterAnalysis>(M).getPrinter());
+  setupModuleAsmPrinter(M, MAM, AsmPrinter);
+  AsmPrinter.doInitialization(M);
+  return PreservedAnalyses::all();
+}
+
+PreservedAnalyses
+PISAAsmPrinterPass::run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM) {
+  PISAAsmPrinter &AsmPrinter = static_cast<PISAAsmPrinter &>(
+      MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
+          .getCachedResult<AsmPrinterAnalysis>(*MF.getFunction().getParent())
+          ->getPrinter());
+  setupMachineFunctionAsmPrinter(MFAM, MF, AsmPrinter);
+  AsmPrinter.runOnMachineFunction(MF);
+  return PreservedAnalyses::all();
+}
+
+PreservedAnalyses PISAAsmPrinterEndPass::run(Module &M,
+                                             ModuleAnalysisManager &MAM) {
+  PISAAsmPrinter &AsmPrinter = static_cast<PISAAsmPrinter &>(
+      MAM.getResult<AsmPrinterAnalysis>(M).getPrinter());
+  setupModuleAsmPrinter(M, MAM, AsmPrinter);
+  AsmPrinter.doFinalization(M);
+  return PreservedAnalyses::all();
 }

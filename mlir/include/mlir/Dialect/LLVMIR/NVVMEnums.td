@@ -222,6 +222,22 @@ def PrefetchCacheLevelAttr : EnumAttr<NVVM_Dialect, PrefetchCacheLevel, "prefetc
 // Synchronization, warp-level and control enums
 //===----------------------------------------------------------------------===//
 
+// Mbarrier wait phase kinds.
+def NVVM_MBarrierPhaseNone : I32EnumAttrCase<"NONE", 0, "none">;
+def NVVM_MBarrierPhasePrimary : I32EnumAttrCase<"PRIMARY", 1, "primary">;
+def NVVM_MBarrierPhaseConditional : I32EnumAttrCase<"CONDITIONAL", 2, "conditional">;
+
+def NVVM_MBarrierPhase :
+    I32EnumAttr<"MBarrierPhase", "NVVM mbarrier phase type",
+                [NVVM_MBarrierPhaseNone, NVVM_MBarrierPhasePrimary,
+                 NVVM_MBarrierPhaseConditional]> {
+  let genSpecializedAttr = 0;
+  let cppNamespace = "::mlir::NVVM";
+}
+def NVVM_MBarrierPhaseAttr :
+    EnumAttr<NVVM_Dialect, NVVM_MBarrierPhase, "mbarrier_phase">;
+
+
 // Attrs describing the reduction operations for the barrier operation.
 def BarrierReductionPopc : I32EnumAttrCase<"POPC", 0, "popc">;
 def BarrierReductionAnd : I32EnumAttrCase<"AND", 1, "and">;

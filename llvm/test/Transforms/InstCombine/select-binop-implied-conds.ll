@@ -257,6 +257,152 @@ define i32 @add_selects_prof_other_only(i32 %p, i32 %x, i32 %y, i32 %def) {
   ret i32 %sum
 }
 
+; Test transform of:
+;   ((P == A ? X : Def) + Base) + (P == B ? Y : 0)
+; into:
+;   Base + (P == A ? X : (Def + (P == B ? Y : 0))
+define i32 @add_selects_reassoc_base(i32 %p, i32 %x, i32 %y, i32 %def, i32 %base) {
+; CHECK-LABEL: define i32 @add_selects_reassoc_base(
+; CHECK-SAME: i32 [[P:%.*]], i32 [[X:%.*]], i32 [[Y:%.*]], i32 [[DEF:%.*]], i32 [[BASE:%.*]]) {
+; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[P]], 288
+; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[P]], 128
+; CHECK-NEXT:    [[SEL1:%.*]] = select i1 [[C1]], i32 [[Y]], i32 0, !prof [[PROF0]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[DEF]], [[SEL1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = select i1 [[C0]], i32 [[X]], i32 [[TMP1]], !prof [[PROF1]]
+; CHECK-NEXT:    [[SUM2:%.*]] = add i32 [[TMP2]], [[BASE]]
+; CHECK-NEXT:    ret i32 [[SUM2]]
+;
+  %c0 = icmp eq i32 %p, 288
+  %sel0 = select i1 %c0, i32 %x, i32 %def, !prof !0
+  %c1 = icmp eq i32 %p, 128
+  %sel1 = select i1 %c1, i32 %y, i32 0, !prof !1
+  %sum1 = add i32 %sel0, %base
+  %sum2 = add i32 %sum1, %sel1
+  ret i32 %sum2
+}
+
+define i32 @add_selects_reassoc_base_commuted_inner(i32 %p, i32 %x, i32 %y, i32 %def, i32 %base) {
+; CHECK-LABEL: define i32 @add_selects_reassoc_base_commuted_inner(
+; CHECK-SAME: i32 [[P:%.*]], i32 [[X:%.*]], i32 [[Y:%.*]], i32 [[DEF:%.*]], i32 [[BASE:%.*]]) {
+; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[P]], 288
+; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[P]], 128
+; CHECK-NEXT:    [[SEL1:%.*]] = select i1 [[C1]], i32 [[Y]], i32 0, !prof [[PROF0]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[DEF]], [[SEL1]]
+; CHECK-NEXT:    [[SUM2:%.*]] = select i1 [[C0]], i32 [[X]], i32 [[TMP1]], !prof [[PROF1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = add i32 [[BASE]], [[SUM2]]
+; CHECK-NEXT:    ret i32 [[TMP2]]
+;
+  %c0 = icmp eq i32 %p, 288
+  %sel0 = select i1 %c0, i32 %x, i32 %def, !prof !0
+  %c1 = icmp eq i32 %p, 128
+  %sel1 = select i1 %c1, i32 %y, i32 0, !prof !1
+  %sum1 = add i32 %base, %sel0
+  %sum2 = add i32 %sum1, %sel1
+  ret i32 %sum2
+}
+
+define i32 @add_selects_reassoc_base_commuted_outer(i32 %p, i32 %x, i32 %y, i32 %def, i32 %base) {
+; CHECK-LABEL: define i32 @add_selects_reassoc_base_commuted_outer(
+; CHECK-SAME: i32 [[P:%.*]], i32 [[X:%.*]], i32 [[Y:%.*]], i32 [[DEF:%.*]], i32 [[BASE:%.*]]) {
+; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[P]], 288
+; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[P]], 128
+; CHECK-NEXT:    [[SEL1:%.*]] = select i1 [[C1]], i32 [[Y]], i32 0, !prof [[PROF0]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[SEL1]], [[DEF]]
+; CHECK-NEXT:    [[SUM2:%.*]] = select i1 [[C0]], i32 [[X]], i32 [[TMP1]], !prof [[PROF1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = add i32 [[SUM2]], [[BASE]]
+; CHECK-NEXT:    ret i32 [[TMP2]]
+;
+  %c0 = icmp eq i32 %p, 288
+  %sel0 = select i1 %c0, i32 %x, i32 %def, !prof !0
+  %c1 = icmp eq i32 %p, 128
+  %sel1 = select i1 %c1, i32 %y, i32 0, !prof !1
+  %sum1 = add i32 %sel0, %base
+  %sum2 = add i32 %sel1, %sum1
+  ret i32 %sum2
+}
+
+define i32 @add_selects_reassoc_base_commuted_both(i32 %p, i32 %x, i32 %y, i32 %def, i32 %base) {
+; CHECK-LABEL: define i32 @add_selects_reassoc_base_commuted_both(
+; CHECK-SAME: i32 [[P:%.*]], i32 [[X:%.*]], i32 [[Y:%.*]], i32 [[DEF:%.*]], i32 [[BASE:%.*]]) {
+; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[P]], 288
+; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[P]], 128
+; CHECK-NEXT:    [[SEL1:%.*]] = select i1 [[C1]], i32 [[Y]], i32 0, !prof [[PROF0]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[SEL1]], [[DEF]]
+; CHECK-NEXT:    [[SUM2:%.*]] = select i1 [[C0]], i32 [[X]], i32 [[TMP1]], !prof [[PROF1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = add i32 [[BASE]], [[SUM2]]
+; CHECK-NEXT:    ret i32 [[TMP2]]
+;
+  %c0 = icmp eq i32 %p, 288
+  %sel0 = select i1 %c0, i32 %x, i32 %def, !prof !0
+  %c1 = icmp eq i32 %p, 128
+  %sel1 = select i1 %c1, i32 %y, i32 0, !prof !1
+  %sum1 = add i32 %base, %sel0
+  %sum2 = add i32 %sel1, %sum1
+  ret i32 %sum2
+}
+
+define i32 @add_selects_reassoc_inner_multi_use(i32 %p, i32 %x, i32 %y, i32 %def, i32 %base) {
+; CHECK-LABEL: define i32 @add_selects_reassoc_inner_multi_use(
+; CHECK-SAME: i32 [[P:%.*]], i32 [[X:%.*]], i32 [[Y:%.*]], i32 [[DEF:%.*]], i32 [[BASE:%.*]]) {
+; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[P]], 288
+; CHECK-NEXT:    [[SEL0:%.*]] = select i1 [[C0]], i32 [[X]], i32 [[DEF]]
+; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[P]], 128
+; CHECK-NEXT:    [[SEL1:%.*]] = select i1 [[C1]], i32 [[Y]], i32 0
+; CHECK-NEXT:    [[SUM1:%.*]] = add i32 [[SEL0]], [[BASE]]
+; CHECK-NEXT:    call void @use(i32 [[SUM1]])
+; CHECK-NEXT:    [[SUM2:%.*]] = add i32 [[SUM1]], [[SEL1]]
+; CHECK-NEXT:    ret i32 [[SUM2]]
+;
+  %c0 = icmp eq i32 %p, 288
+  %sel0 = select i1 %c0, i32 %x, i32 %def
+  %c1 = icmp eq i32 %p, 128
+  %sel1 = select i1 %c1, i32 %y, i32 0
+  %sum1 = add i32 %sel0, %base
+  call void @use(i32 %sum1)
+  %sum2 = add i32 %sum1, %sel1
+  ret i32 %sum2
+}
+
+define float @fadd_selects_reassoc_outer_only(i32 %p, float %x, float %y, float %def, float %base) {
+; CHECK-LABEL: define float @fadd_selects_reassoc_outer_only(
+; CHECK-SAME: i32 [[P:%.*]], float [[X:%.*]], float [[Y:%.*]], float [[DEF:%.*]], float [[BASE:%.*]]) {
+; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[P]], 288
+; CHECK-NEXT:    [[SEL0:%.*]] = select i1 [[C0]], float [[X]], float [[DEF]]
+; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[P]], 128
+; CHECK-NEXT:    [[SEL1:%.*]] = select i1 [[C1]], float [[Y]], float 0.000000e+00
+; CHECK-NEXT:    [[SUM1:%.*]] = fadd nsz float [[SEL0]], [[BASE]]
+; CHECK-NEXT:    [[SUM2:%.*]] = fadd reassoc nsz float [[SUM1]], [[SEL1]]
+; CHECK-NEXT:    ret float [[SUM2]]
+;
+  %c0 = icmp eq i32 %p, 288
+  %sel0 = select i1 %c0, float %x, float %def
+  %c1 = icmp eq i32 %p, 128
+  %sel1 = select i1 %c1, float %y, float 0.0
+  %sum1 = fadd nsz float %sel0, %base
+  %sum2 = fadd reassoc nsz float %sum1, %sel1
+  ret float %sum2
+}
+
+define float @fadd_selects_reassoc_mismatched_fmf(i32 %p, float %x, float %y, float %def, float %base) {
+; CHECK-LABEL: define float @fadd_selects_reassoc_mismatched_fmf(
+; CHECK-SAME: i32 [[P:%.*]], float [[X:%.*]], float [[Y:%.*]], float [[DEF:%.*]], float [[BASE:%.*]]) {
+; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[P]], 288
+; CHECK-NEXT:    [[SEL0:%.*]] = select i1 [[C0]], float [[X]], float [[DEF]]
+; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[P]], 128
+; CHECK-NEXT:    [[SEL1:%.*]] = select i1 [[C1]], float [[Y]], float 0.000000e+00
+; CHECK-NEXT:    [[SUM1:%.*]] = fadd reassoc nsz float [[SEL0]], [[BASE]]
+; CHECK-NEXT:    [[SUM2:%.*]] = fadd reassoc nnan nsz float [[SUM1]], [[SEL1]]
+; CHECK-NEXT:    ret float [[SUM2]]
+;
+  %c0 = icmp eq i32 %p, 288
+  %sel0 = select i1 %c0, float %x, float %def
+  %c1 = icmp eq i32 %p, 128
+  %sel1 = select i1 %c1, float %y, float 0.0
+  %sum1 = fadd reassoc nsz float %sel0, %base
+  %sum2 = fadd reassoc nnan nsz float %sum1, %sel1
+  ret float %sum2
+}
+
 !0 = !{!"branch_weights", i32 10, i32 90}
 !1 = !{!"branch_weights", i32 20, i32 80}
 ;.

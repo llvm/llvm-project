@@ -36,6 +36,7 @@ define i64 @foo(i32 %dim) {
 ; CHECK-DAG: %[[#FN:]] = OpTypeFunction %[[#I64]] %[[#I32]]
 ; CHECK-DAG: %[[#GET_NUM_GROUPS]] = OpVariable %[[#PTR]] Input
 ; CHECK-DAG: %[[#ONE:]] = OpConstant %[[#I64]] 1
+; CHECK-DAG: %[[#TWO:]] = OpConstant %[[#I32]] 2
 ; CHECK-DAG: %[[#THREE:]] = OpConstant %[[#I32]] 3
 
 ;; Functions:
@@ -51,6 +52,7 @@ define i64 @foo(i32 %dim) {
 
 ;; get_num_groups(dim): Implementation using OpSelect.
 ; CHECK-DAG: %[[#TMP2:]] = OpLoad %[[#VEC]] %[[#GET_NUM_GROUPS]]
-; CHECK-DAG: %[[#TMP3:]] = OpVectorExtractDynamic %[[#I64]] %[[#TMP2]] %[[#DIM]]
+; CHECK-DAG: %[[#IDX:]] = OpExtInst %[[#I32]] %[[#]] u_min %[[#DIM]] %[[#TWO]]
+; CHECK-DAG: %[[#TMP3:]] = OpVectorExtractDynamic %[[#I64]] %[[#TMP2]] %[[#IDX]]
 ; CHECK-DAG: %[[#COND:]] = OpULessThan %[[#BOOL]] %[[#DIM]] %[[#THREE]]
 ; CHECK:     %[[#UNKNOWN:]] = OpSelect %[[#I64]] %[[#COND]] %[[#TMP3]] %[[#ONE]]

@@ -171,6 +171,12 @@ infrastructure are described first, followed by tool-specific sections.
 
   Warns about inconsistent macro usage in preprocessor conditions.
 
+- New {doc}`bugprone-unchecked-expected-access
+  <clang-tidy/checks/bugprone/unchecked-expected-access>` check.
+
+  Identifies unsafe accesses to values and errors contained in
+  `std::expected<T, E>` or `tl::expected<T, E>` objects.
+
 - New {doc}`bugprone-unsafe-format-string
   <clang-tidy/checks/bugprone/unsafe-format-string>` check.
 
@@ -276,6 +282,12 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/bugprone/std-namespace-modification>` when checking
   lambda closure types used as template arguments.
 
+
+- Improved {doc}`bugprone-string-literal-with-embedded-nul
+  <clang-tidy/checks/bugprone/string-literal-with-embedded-nul>` to also check
+  `std::basic_string_view` construction and `std::basic_string` construction
+  with an explicit allocator.
+
 - Improved {doc}`bugprone-tagged-union-member-count
   <clang-tidy/checks/bugprone/tagged-union-member-count>` check by fixing a
   false positive when the tag enum is defined inside a template.
@@ -290,6 +302,11 @@ infrastructure are described first, followed by tool-specific sections.
     Boolean model that avoids relying on a SAT solver. Previously, only SAT was
     available. This leads to faster analysis, but the trade-off is more false
     positives (when has value checks involve correlated variables or ORs).
+
+- Fixed false positives in {doc}`concurrency-mt-unsafe
+  <clang-tidy/checks/concurrency/mt-unsafe>` when calling functions with
+  internal linkage (such as those in anonymous namespaces or declared `static`)
+  that share a name with an unsafe library function.
 
 - Improved {doc}`cppcoreguidelines-missing-std-forward
   <clang-tidy/checks/cppcoreguidelines/missing-std-forward>` check by diagnosing
@@ -532,6 +549,10 @@ infrastructure are described first, followed by tool-specific sections.
   - Fixed false positives on parentheses that determine the deduced type in
     `decltype((x))` and in the initializers and return statements of
     `decltype(auto)` declarations.
+
+- Improved {doc}`readability-redundant-smartptr-get
+  <clang-tidy/checks/readability/redundant-smartptr-get>` check by diagnosing
+  redundant `get()` calls on smart pointers returned through type aliases.
 
 - Improved {doc}`readability-simplify-boolean-expr
   <clang-tidy/checks/readability/simplify-boolean-expr>` check:

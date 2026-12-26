@@ -179,9 +179,10 @@ public:
       Features["mips64r2"] = Features["cnmips"] = true;
     else if (CPU == "octeon+")
       Features["mips64r2"] = Features["cnmips"] = Features["cnmipsp"] = true;
-    else if (StringRef ISA = getISAForCPU(CPU); ISA != CPU)
+    else if (StringRef ISA = getISAForCPU(CPU); ISA != CPU) {
       Features[ISA] = true;
-    else
+      setASEsForCPU(CPU, Features);
+    } else
       Features[CPU] = true;
     // MIPS I and the R5900 have no ll and sc.
     if (getISAForCPU(CPU) != "mips1" && CPU != "r5900")
@@ -194,6 +195,9 @@ public:
   // The ISA a CPU name without a backend feature of its own stands for, or
   // the CPU name itself.
   static StringRef getISAForCPU(StringRef CPU);
+
+  // Enable the ASEs that GCC enables for a CPU name, such as DSP for 24kef.
+  static void setASEsForCPU(StringRef CPU, llvm::StringMap<bool> &Features);
 
   void getTargetDefines(const LangOptions &Opts,
                         MacroBuilder &Builder) const override;
@@ -416,10 +420,9 @@ public:
   }
 
   int getEHDataRegisterNumber(unsigned RegNo) const override {
-    if (RegNo == 0)
-      return 4;
-    if (RegNo == 1)
-      return 5;
+    // Like GCC, $4 - $7, or only $4 and $5 in MIPS16 code.
+    if (RegNo < (IsMips16 ? 2 : 4))
+      return RegNo + 4;
     return -1;
   }
 

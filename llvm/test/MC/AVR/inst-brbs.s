@@ -10,8 +10,8 @@ foo:
   .short 0xf34c
   .short 0xf077
 
-; CHECK: brvs .Ltmp0+8+2   ; encoding: [0bAAAAA011,0b111100AA]
-; CHECK: brcs .Ltmp1-12+2  ; encoding: [0bAAAAA000,0b111100AA]
+; CHECK: brvs .Ltmp0+8   ; encoding: [0bAAAAA011,0b111100AA]
+; CHECK: brcs .Ltmp1-12  ; encoding: [0bAAAAA000,0b111100AA]
 
 ; INST-LABEL: <foo>:
 ; INST-NEXT: fb f3   brvs .-2

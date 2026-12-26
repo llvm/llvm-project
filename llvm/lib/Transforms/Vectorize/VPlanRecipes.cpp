@@ -1891,11 +1891,6 @@ bool VPInstruction::usesFirstPartOnly() const {
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
-void VPInstruction::dump() const {
-  VPSlotTracker SlotTracker(getParent()->getPlan());
-  printRecipe(dbgs(), "", SlotTracker);
-}
-
 void VPInstruction::printRecipe(raw_ostream &O, const Twine &Indent,
                                 VPSlotTracker &SlotTracker) const {
   O << Indent << "EMIT" << (doesGenerateSingleScalar() ? "-SCALAR" : "") << " ";
@@ -2645,8 +2640,7 @@ InstructionCost VPWidenMemIntrinsicRecipe::computeMemIntrinsicCost(
     Intrinsic::ID IID, Type *Ty, bool IsMasked, Align Alignment,
     VPCostContext &Ctx) {
   return Ctx.TTI.getMemIntrinsicInstrCost(
-      MemIntrinsicCostAttributes(IID, Ty, /*Ptr=*/nullptr, IsMasked, Alignment),
-      Ctx.CostKind);
+      MemIntrinsicCostAttributes(IID, Ty, IsMasked, Alignment), Ctx.CostKind);
 }
 
 InstructionCost

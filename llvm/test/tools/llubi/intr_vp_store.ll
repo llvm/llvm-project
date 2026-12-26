@@ -15,6 +15,11 @@ define void @main() {
   ; Disabled lanes are not accessed, so constant memory is fine.
   call void @llvm.vp.store(<4 x i32> poison, ptr align 4 @c, <4 x i1> splat (i1 true), i32 0)
 
+  ; Without an align attribute the pointer only needs to be 1-byte aligned.
+  %misaligned = getelementptr i8, ptr @a, i64 2
+  call void @llvm.vp.store(<2 x i16> <i16 -1, i16 -1>, ptr %misaligned, <2 x i1> splat (i1 true), i32 2)
+  %after_misaligned = load <4 x i32>, ptr @a
+
   call void @llvm.vp.store(<vscale x 2 x i32> splat (i32 30), ptr align 4 @a, <vscale x 2 x i1> splat (i1 true), i32 3)
   %after_scalable = load <4 x i32>, ptr @a
   ret void
@@ -25,6 +30,9 @@ define void @main() {
 ; CHECK-NEXT:   call void @llvm.vp.store.v4i32.p0(<4 x i32> splat (i32 20), ptr align 4 @a, <4 x i1> <i1 true, i1 poison, i1 poison, i1 poison>, i32 1)
 ; CHECK-NEXT:   %after_poison_tail = load <4 x i32>, ptr @a, align 16 => { i32 20, i32 1, i32 12, i32 3 }
 ; CHECK-NEXT:   call void @llvm.vp.store.v4i32.p0(<4 x i32> poison, ptr align 4 @c, <4 x i1> splat (i1 true), i32 0)
+; CHECK-NEXT:   %misaligned = getelementptr i8, ptr @a, i64 2 => ptr 0x12 [@a + 2]
+; CHECK-NEXT:   call void @llvm.vp.store.v2i16.p0(<2 x i16> splat (i16 -1), ptr %misaligned, <2 x i1> splat (i1 true), i32 2)
+; CHECK-NEXT:   %after_misaligned = load <4 x i32>, ptr @a, align 16 => { i32 -65516, i32 65535, i32 12, i32 3 }
 ; CHECK-NEXT:   call void @llvm.vp.store.nxv2i32.p0(<vscale x 2 x i32> splat (i32 30), ptr align 4 @a, <vscale x 2 x i1> splat (i1 true), i32 3)
 ; CHECK-NEXT:   %after_scalable = load <4 x i32>, ptr @a, align 16 => { i32 30, i32 30, i32 30, i32 3 }
 ; CHECK-NEXT:   ret void

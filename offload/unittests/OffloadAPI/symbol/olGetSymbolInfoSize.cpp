@@ -10,6 +10,10 @@
 
 #include "../common/Properties.hpp"
 
+#include <cstring>
+#include <thread>
+#include <vector>
+
 using olGetSymbolInfoSizeKernelTest = OffloadKernelTest;
 OFFLOAD_TESTS_INSTANTIATE_DEVICE_FIXTURE(olGetSymbolInfoSizeKernelTest);
 
@@ -44,4 +48,89 @@ TEST_P(olGetSymbolInfoSizeKernelTest, InvalidSymbolInfoEnumeration) {
 TEST_P(olGetSymbolInfoSizeKernelTest, InvalidNullPointer) {
   ASSERT_ERROR(OL_ERRC_INVALID_NULL_POINTER,
                olGetSymbolInfoSize(Kernel, OL_SYMBOL_INFO_KIND, nullptr));
+}
+
+// The size of each kernel property is the size of its type.
+TEST_P(olGetSymbolInfoSizeKernelTest, SuccessStaticBlockMemSize) {
+  size_t Size = 0;
+  ASSERT_SUCCESS(olGetSymbolInfoSize(
+      Kernel, OL_SYMBOL_INFO_KERNEL_STATIC_BLOCK_MEM_SIZE, &Size));
+  ASSERT_EQ(Size, sizeof(uint32_t));
+}
+
+TEST_P(olGetSymbolInfoSizeKernelTest, SuccessMaxThreads) {
+  size_t Size = 0;
+  ASSERT_SUCCESS(
+      olGetSymbolInfoSize(Kernel, OL_SYMBOL_INFO_KERNEL_MAX_THREADS, &Size));
+  ASSERT_EQ(Size, sizeof(uint32_t));
+}
+
+// The size of NAME is the length of the name plus the terminating null.
+TEST_P(olGetSymbolInfoSizeKernelTest, SuccessNameSize) {
+  size_t Size = 0;
+  ASSERT_SUCCESS(olGetSymbolInfoSize(Kernel, OL_SYMBOL_INFO_NAME, &Size));
+  ASSERT_EQ(Size, strlen("foo") + 1);
+}
+
+TEST_P(olGetSymbolInfoSizeGlobalTest, SuccessNameSize) {
+  size_t Size = 0;
+  ASSERT_SUCCESS(olGetSymbolInfoSize(Global, OL_SYMBOL_INFO_NAME, &Size));
+  ASSERT_EQ(Size, strlen("global") + 1);
+}
+
+// `PropName` does not apply to the kind of `Symbol`.
+TEST_P(olGetSymbolInfoSizeKernelTest, InvalidGlobalProperties) {
+  size_t Size = 0;
+  for (ol_symbol_info_t Prop : {OL_SYMBOL_INFO_GLOBAL_VARIABLE_ADDRESS,
+                                OL_SYMBOL_INFO_GLOBAL_VARIABLE_HOST_ADDRESS,
+                                OL_SYMBOL_INFO_GLOBAL_VARIABLE_SIZE}) {
+    SCOPED_TRACE(Prop);
+    ASSERT_ERROR(OL_ERRC_SYMBOL_KIND, olGetSymbolInfoSize(Kernel, Prop, &Size));
+  }
+}
+
+TEST_P(olGetSymbolInfoSizeGlobalTest, InvalidKernelProperties) {
+  size_t Size = 0;
+  for (ol_symbol_info_t Prop : {OL_SYMBOL_INFO_KERNEL_STATIC_BLOCK_MEM_SIZE,
+                                OL_SYMBOL_INFO_KERNEL_MAX_THREADS}) {
+    SCOPED_TRACE(Prop);
+    ASSERT_ERROR(OL_ERRC_SYMBOL_KIND, olGetSymbolInfoSize(Global, Prop, &Size));
+  }
+}
+
+// olGetSymbolInfoSize is thread safe; concurrent queries return consistent
+// values.
+TEST_P(olGetSymbolInfoSizeKernelTest, ConcurrentQueries) {
+  constexpr size_t NumThreads = 4;
+  struct Result {
+    ol_result_t KindRes = nullptr;
+    ol_result_t NameRes = nullptr;
+    size_t KindSize = 0;
+    size_t NameSize = 0;
+  };
+  std::vector<Result> Results(NumThreads);
+  std::vector<std::thread> Threads;
+  for (size_t I = 0; I < NumThreads; ++I)
+    Threads.emplace_back([&, I] {
+      Result &R = Results[I];
+      for (int Iter = 0; Iter < 100; ++Iter) {
+        R.KindRes =
+            olGetSymbolInfoSize(Kernel, OL_SYMBOL_INFO_KIND, &R.KindSize);
+        if (R.KindRes)
+          return;
+        R.NameRes =
+            olGetSymbolInfoSize(Kernel, OL_SYMBOL_INFO_NAME, &R.NameSize);
+        if (R.NameRes)
+          return;
+      }
+    });
+  for (std::thread &T : Threads)
+    T.join();
+
+  for (const Result &R : Results) {
+    ASSERT_SUCCESS(R.KindRes);
+    ASSERT_SUCCESS(R.NameRes);
+    ASSERT_EQ(R.KindSize, sizeof(ol_symbol_kind_t));
+    ASSERT_EQ(R.NameSize, strlen("foo") + 1);
+  }
 }

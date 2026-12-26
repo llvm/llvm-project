@@ -196,4 +196,25 @@ def ACCDevicePtrToCUFKernel
   let dependentDialects = ["mlir::acc::OpenACCDialect"];
 }
 
+def ACCFIRToMemRef
+    : FIROpenACCPass<"acc-fir-to-memref", "mlir::func::FuncOp"> {
+  let summary = "Convert OpenACC reduction operations with FIR types to MemRef";
+  let description = [{
+    Rewrites OpenACC reduction operations (`acc.reduction_init`,
+    `acc.reduction_combine`, and `acc.reduction_combine_region`) that operate
+    on FIR-typed operands (references, heaps, pointers, and boxed arrays) to
+    operate on MemRef-typed operands using `FIRToMemRefTypeConverter`.
+  }];
+  let options = [
+    Option<"preserveLogicalOps", "preserve-logical-ops", "bool",
+           /*default=*/"false",
+           "Preserve !fir.logical element types on converted memrefs instead "
+           "of converting them to integers">
+  ];
+  let dependentDialects = ["fir::FIROpsDialect",
+                           "mlir::acc::OpenACCDialect",
+                           "mlir::arith::ArithDialect",
+                           "mlir::memref::MemRefDialect"];
+}
+
 #endif // FORTRAN_OPTIMIZER_OPENACC_PASSES

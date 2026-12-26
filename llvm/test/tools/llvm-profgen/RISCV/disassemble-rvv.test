@@ -1,0 +1,25 @@
+# REQUIRES: riscv-registered-target, lld
+
+# RUN: llvm-mc -triple=riscv64 -mattr=+zve32x -filetype=obj %s -o %t.o
+# RUN: ld.lld --image-base=0 -Ttext=0x1000 -e foo %t.o -o %t.exe
+# RUN: llvm-profgen --binary=%t.exe --output=/dev/null --show-disassembly-only 2>&1 \
+# RUN:   | FileCheck %s
+
+# CHECK-NOT: invalid instructions
+# CHECK: Disassembly of section .text
+# CHECK-NOT: <unknown>
+# CHECK: <foo>:
+# CHECK-NEXT: {{[0-9a-f]+}}:	vl2r.v	v2, (a0)
+# CHECK-NEXT: {{[0-9a-f]+}}:	vl4r.v	v4, (a0)
+# CHECK-NEXT: {{[0-9a-f]+}}:	ret
+# CHECK-NOT: <unknown>
+
+.attribute arch, "rv64i2p1_zve32x1p0_zvl32b1p0"
+
+.text
+.globl foo
+.type foo, @function
+foo:
+  vl2re8.v v2, (a0)
+  vl4re8.v v4, (a0)
+  ret

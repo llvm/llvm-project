@@ -17,7 +17,6 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
-#include "llvm/Analysis/AssumeBundleQueries.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/BasicBlock.h"
@@ -89,13 +88,28 @@ void AssumptionCache::findValuesAffectedByOperandBundle(
       InsertAffected(V);
   };
 
-  auto Attr = getBundleAttrFromOBU(Bundle);
-  if (Attr == BundleAttr::SeparateStorage) {
-    assert(Bundle.Inputs.size() == 2 && "separate_storage must have two args");
-    AddAffectedVal(getUnderlyingObject(Bundle.Inputs[0]));
-    AddAffectedVal(getUnderlyingObject(Bundle.Inputs[1]));
-  } else if (Bundle.Inputs.size() > ABA_WasOn && Attr != BundleAttr::Ignore)
-    AddAffectedVal(Bundle.Inputs[ABA_WasOn]);
+  switch (auto BA = getBundleAttrFromOBU(Bundle); BA) {
+  case BundleAttr::None:
+    llvm_unreachable("Unexpected Attribute");
+
+  // These assumes don't have any affected values
+  case BundleAttr::Ignore:
+  case BundleAttr::Cold:
+    break;
+
+  case BundleAttr::SeparateStorage: {
+    auto [A, B] = getAssumeSeparateStorageInfo(Bundle);
+    AddAffectedVal(getUnderlyingObject(A));
+    AddAffectedVal(getUnderlyingObject(B));
+  } break;
+
+  default:
+    assert(isSingleValueBundleAttr(BA) &&
+           "Affected values are only handled for SingleValue attributes by "
+           "default");
+    AddAffectedVal(Bundle.Inputs[0]);
+    break;
+  }
 }
 
 static void

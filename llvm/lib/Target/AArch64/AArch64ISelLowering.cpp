@@ -3133,6 +3133,20 @@ unsigned AArch64TargetLowering::ComputeNumSignBitsForTargetNode(
         DAG.ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1);
     return std::min<uint64_t>(Tmp + Op.getConstantOperandVal(1), VTBits);
   }
+  case AArch64ISD::ADDHN: {
+    // Mirroring the logic for ISD::ADD
+    unsigned Tmp =
+        DAG.ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1);
+    if (Tmp == 1)
+      return 1;
+    unsigned Tmp2 =
+        DAG.ComputeNumSignBits(Op.getOperand(1), DemandedElts, Depth + 1);
+    if (Tmp2 == 1)
+      return 1;
+    unsigned SignBitsOfAdd = std::min(Tmp, Tmp2) - 1;
+    // High half of the sum, which keeps at most VTBits of its sign bits.
+    return std::min(SignBitsOfAdd, VTBits);
+  }
   }
 
   return 1;
@@ -37468,6 +37482,13 @@ bool AArch64TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case AArch64ISD::VLSHR:
   case AArch64ISD::VSHL:
     return false;
+  case AArch64ISD::SMAXV:
+  case AArch64ISD::SMINV:
+  case AArch64ISD::UMAXV:
+  case AArch64ISD::UMINV:
+    return DemandedElts.ugt(1);
+    // These reduction ops only produce a defined result in lane 0; upper lanes
+    // are not guaranteed to be free of undef/poison if demanded.
   }
   return TargetLowering::canCreateUndefOrPoisonForTargetNode(
       Op, DemandedElts, DAG, Kind, ConsiderFlags, Depth);

@@ -530,6 +530,55 @@ define <2 x i4> @and_or_not_or_commute7_poison_elt(<2 x i4> %A, <2 x i4> %B) {
   ret <2 x i4> %r
 }
 
+; With a logical and it is not safe: if %B is false, the select hides the poison element of the 'not' op.
+
+define <2 x i1> @and_or_not_or_logical_rev_poison_elt(<2 x i1> %A, <2 x i1> %B) {
+; CHECK-LABEL: @and_or_not_or_logical_rev_poison_elt(
+; CHECK-NEXT:    [[V:%.*]] = xor <2 x i1> [[A:%.*]], <i1 poison, i1 true>
+; CHECK-NEXT:    [[X:%.*]] = select <2 x i1> [[B:%.*]], <2 x i1> [[V]], <2 x i1> zeroinitializer
+; CHECK-NEXT:    [[W:%.*]] = or <2 x i1> [[B]], [[A]]
+; CHECK-NEXT:    [[Y:%.*]] = xor <2 x i1> [[W]], splat (i1 true)
+; CHECK-NEXT:    [[Z:%.*]] = or <2 x i1> [[X]], [[Y]]
+; CHECK-NEXT:    ret <2 x i1> [[Z]]
+;
+  %V = xor <2 x i1> %A, <i1 poison, i1 true>
+  %X = select <2 x i1> %B, <2 x i1> %V, <2 x i1> zeroinitializer
+  %W = or <2 x i1> %B, %A
+  %Y = xor <2 x i1> %W, <i1 true, i1 true>
+  %Z = or <2 x i1> %X, %Y
+  ret <2 x i1> %Z
+}
+
+define <2 x i1> @and_or_not_logical_or_logical_rev_poison_elt(<2 x i1> %A, <2 x i1> %B) {
+; CHECK-LABEL: @and_or_not_logical_or_logical_rev_poison_elt(
+; CHECK-NEXT:    [[V:%.*]] = xor <2 x i1> [[A:%.*]], <i1 poison, i1 true>
+; CHECK-NEXT:    [[X:%.*]] = select <2 x i1> [[B:%.*]], <2 x i1> [[V]], <2 x i1> zeroinitializer
+; CHECK-NEXT:    [[W:%.*]] = select <2 x i1> [[B]], <2 x i1> splat (i1 true), <2 x i1> [[A]]
+; CHECK-NEXT:    [[Y:%.*]] = xor <2 x i1> [[W]], splat (i1 true)
+; CHECK-NEXT:    [[Z:%.*]] = or <2 x i1> [[X]], [[Y]]
+; CHECK-NEXT:    ret <2 x i1> [[Z]]
+;
+  %V = xor <2 x i1> %A, <i1 poison, i1 true>
+  %X = select <2 x i1> %B, <2 x i1> %V, <2 x i1> zeroinitializer
+  %W = select <2 x i1> %B, <2 x i1> <i1 true, i1 true>, <2 x i1> %A
+  %Y = xor <2 x i1> %W, <i1 true, i1 true>
+  %Z = or <2 x i1> %X, %Y
+  ret <2 x i1> %Z
+}
+
+define <2 x i1> @and_or_not_or_logical_rev_vec(<2 x i1> %A, <2 x i1> %B) {
+; CHECK-LABEL: @and_or_not_or_logical_rev_vec(
+; CHECK-NEXT:    [[V:%.*]] = xor <2 x i1> [[A:%.*]], splat (i1 true)
+; CHECK-NEXT:    ret <2 x i1> [[V]]
+;
+  %V = xor <2 x i1> %A, <i1 true, i1 true>
+  %X = select <2 x i1> %B, <2 x i1> %V, <2 x i1> zeroinitializer
+  %W = or <2 x i1> %B, %A
+  %Y = xor <2 x i1> %W, <i1 true, i1 true>
+  %Z = or <2 x i1> %X, %Y
+  ret <2 x i1> %Z
+}
+
 ; (A | B) | (A ^ B) --> A | B
 
 define i69 @or_or_xor(i69 %A, i69 %B) {

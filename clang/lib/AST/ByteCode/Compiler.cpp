@@ -45,7 +45,8 @@ static bool isSideEffectFree(const Expr *E) {
   if (isa<IntegerLiteral, FloatingLiteral, CharacterLiteral,
           CXXBoolLiteralExpr>(E))
     return true;
-  if (isa<DeclRefExpr>(E))
+  if (const auto *ICE = dyn_cast<ImplicitCastExpr>(E);
+      ICE && isa<DeclRefExpr>(ICE->getSubExpr()))
     return true;
 
   return false;
@@ -94,23 +95,13 @@ public:
     VariableScope *P = this;
     while (P) {
       // We found the right scope kind.
-      if (P->Kind == Kind) {
-        P->addLocal(Local);
-        return;
-      }
-      // If we reached the root scope and we're looking for a Block scope,
-      // attach it to the root instead of the current scope.
-      if (!P->Parent && Kind == ScopeKind::Block) {
+      if (P->Kind == Kind || !P->Parent) {
         P->addLocal(Local);
         return;
       }
       P = P->Parent;
-      if (!P)
-        break;
     }
-
-    // Add to this scope.
-    this->addLocal(Local);
+    llvm_unreachable("Local should've been added in the loop above");
   }
 
   virtual bool emitDestructors(const Expr *E = nullptr) { return true; }

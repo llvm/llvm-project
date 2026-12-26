@@ -55,6 +55,20 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     %hypot = spirv.CL.hypot %arg0, %arg0 : f32
     // CHECK: {{%.*}} = spirv.CL.log1p {{%.*}} : f32
     %log1p = spirv.CL.log1p %arg0 : f32
+    // CHECK: {{%.*}} = spirv.CL.native_cos {{%.*}} : f32
+    %native_cos = spirv.CL.native_cos %arg0 : f32
+    // CHECK: {{%.*}} = spirv.CL.native_exp {{%.*}} : f32
+    %native_exp = spirv.CL.native_exp %arg0 : f32
+    // CHECK: {{%.*}} = spirv.CL.native_exp2 {{%.*}} : f32
+    %native_exp2 = spirv.CL.native_exp2 %arg0 : f32
+    // CHECK: {{%.*}} = spirv.CL.native_log {{%.*}} : f32
+    %native_log = spirv.CL.native_log %arg0 : f32
+    // CHECK: {{%.*}} = spirv.CL.native_log2 {{%.*}} : f32
+    %native_log2 = spirv.CL.native_log2 %arg0 : f32
+    // CHECK: {{%.*}} = spirv.CL.native_log10 {{%.*}} : f32
+    %native_log10 = spirv.CL.native_log10 %arg0 : f32
+    // CHECK: {{%.*}} = spirv.CL.native_sin {{%.*}} : f32
+    %native_sin = spirv.CL.native_sin %arg0 : f32
     // CHECK: {{%.*}} = spirv.CL.native_sqrt {{%.*}} : f32
     %native_sqrt = spirv.CL.native_sqrt %arg0 : f32
     spirv.Return
@@ -172,6 +186,11 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     %5 = spirv.CL.s_min %arg2, %arg3 : i32
     // CHECK: {{%.*}} = spirv.CL.u_min {{%.*}}, {{%.*}} : i32
     %6 = spirv.CL.u_min %arg2, %arg3 : i32
+
+    // CHECK: {{%.*}} = spirv.CL.fmax_common {{%.*}}, {{%.*}} : f32
+    %7 = spirv.CL.fmax_common %arg0, %arg1 : f32
+    // CHECK: {{%.*}} = spirv.CL.fmin_common {{%.*}}, {{%.*}} : f32
+    %8 = spirv.CL.fmin_common %arg0, %arg1 : f32
     spirv.Return
   }
 

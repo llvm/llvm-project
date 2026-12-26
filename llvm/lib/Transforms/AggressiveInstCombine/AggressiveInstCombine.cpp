@@ -392,20 +392,16 @@ static bool matchAndOrChain(Value *V, MaskOps &MOps) {
   // We need a shift-right or a bare value representing a compare of bit 0 of
   // the original source operand.
   Value *Candidate;
-  const APInt *BitIndex = nullptr;
-  if (!match(V, m_LShr(m_Value(Candidate), m_APInt(BitIndex))))
+  uint64_t BitIndex = 0;
+  if (!match(V, m_LShr(m_Value(Candidate), m_ShiftAmt(BitIndex))))
     Candidate = V;
 
   // Initialize result source operand.
   if (!MOps.Root)
     MOps.Root = Candidate;
 
-  // The shift constant is out-of-range? This code hasn't been simplified.
-  if (BitIndex && BitIndex->uge(MOps.Mask.getBitWidth()))
-    return false;
-
   // Fill in the mask bit derived from the shift constant.
-  MOps.Mask.setBit(BitIndex ? BitIndex->getZExtValue() : 0);
+  MOps.Mask.setBit(BitIndex);
   return MOps.Root == Candidate;
 }
 

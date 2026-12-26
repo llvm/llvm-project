@@ -247,3 +247,11 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_
   module attributes {dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<standard>>} {
   }
 }
+
+// -----
+
+cir.func @type_test_public_internal(%arg0: !cir.vptr) {
+  // expected-error @below {{type id of an internal type cannot be public}}
+  %0 = cir.vtable.type_test %arg0, "_ZTSN12_GLOBAL__N_11BE" public internal : !cir.vptr
+  cir.return
+}

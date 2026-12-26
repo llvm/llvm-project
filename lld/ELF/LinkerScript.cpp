@@ -474,14 +474,13 @@ bool InputSectionDescription::matchesFile(const InputFile &file) const {
     return true;
 
   if (!matchesFileCache || matchesFileCache->first != &file) {
-    if (matchType == MatchType::WholeArchive) {
-      matchesFileCache.emplace(&file, filePat.match(file.archiveName));
-    } else {
-      if (matchType == MatchType::ArchivesExcluded && !file.archiveName.empty())
-        matchesFileCache.emplace(&file, false);
-      else
-        matchesFileCache.emplace(&file, filePat.match(file.getNameForScript()));
-    }
+    bool matched;
+    if (matchType == MatchType::WholeArchive)
+      matched = filePat.match(file.archiveName);
+    else
+      matched = (matchType == MatchType::Trivial || file.archiveName.empty()) &&
+                filePat.match(file.getNameForScript());
+    matchesFileCache.emplace(&file, matched);
   }
 
   return matchesFileCache->second;
@@ -502,7 +501,7 @@ bool LinkerScript::shouldKeep(InputSection *s) {
   for (InputSectionDescription *id : keptSections)
     if (id->matchesFile(*s->file))
       for (SectionPattern &p : id->sectionPatterns)
-        if (p.sectionPat.match(s->name()) &&
+        if (p.sectionPat.match(s->name()) && !p.excludesFile(*s->file) &&
             (s->flags & id->withFlags) == id->withFlags &&
             (s->flags & id->withoutFlags) == 0)
           return true;

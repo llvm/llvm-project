@@ -127,8 +127,9 @@ strrchr_implementation(const char *src LIBC_LIFETIMEBOUND, int c) {
 
 // Returns the first occurrence of 'ch' within the first 'n' characters of
 // 'src'. If 'ch' is not found, returns nullptr.
-LIBC_INLINE void *find_first_character(const unsigned char *src,
-                                       unsigned char ch, size_t max_strlen) {
+LIBC_INLINE static void *find_first_character(const unsigned char *src,
+                                              unsigned char ch,
+                                              size_t max_strlen) {
   return const_cast<void *>(find_first_character_impl(src, ch, max_strlen));
 }
 

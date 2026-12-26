@@ -597,6 +597,10 @@ func.func @fmaxmin(%arg0 : f32, %arg1 : f32) {
   %1 = spirv.CL.fmax %arg0, %arg1 : f32
   // CHECK: spirv.CL.fmin {{%.*}}, {{%.*}} : f32
   %2 = spirv.CL.fmin %arg0, %arg1 : f32
+  // CHECK: spirv.CL.fmax_common {{%.*}}, {{%.*}} : f32
+  %3 = spirv.CL.fmax_common %arg0, %arg1 : f32
+  // CHECK: spirv.CL.fmin_common {{%.*}}, {{%.*}} : f32
+  %4 = spirv.CL.fmin_common %arg0, %arg1 : f32
   return
 }
 
@@ -605,6 +609,10 @@ func.func @fmaxminvec(%arg0 : vector<3xf16>, %arg1 : vector<3xf16>) {
   %1 = spirv.CL.fmax %arg0, %arg1 : vector<3xf16>
   // CHECK: spirv.CL.fmin {{%.*}}, {{%.*}} : vector<3xf16>
   %2 = spirv.CL.fmin %arg0, %arg1 : vector<3xf16>
+  // CHECK: spirv.CL.fmax_common {{%.*}}, {{%.*}} : vector<3xf16>
+  %3 = spirv.CL.fmax_common %arg0, %arg1 : vector<3xf16>
+  // CHECK: spirv.CL.fmin_common {{%.*}}, {{%.*}} : vector<3xf16>
+  %4 = spirv.CL.fmin_common %arg0, %arg1 : vector<3xf16>
   return
 }
 
@@ -1455,6 +1463,202 @@ func.func @log1p(%arg0 : f32) -> () {
 func.func @log1p(%arg0 : vector<4xf16>) -> () {
   // CHECK: spirv.CL.log1p {{%.*}} : vector<4xf16>
   %2 = spirv.CL.log1p %arg0 : vector<4xf16>
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.CL.native_cos
+//===----------------------------------------------------------------------===//
+
+func.func @native_cos(%arg0 : f32) -> () {
+  // CHECK: spirv.CL.native_cos {{%.*}} : f32
+  %0 = spirv.CL.native_cos %arg0 : f32
+  return
+}
+
+// -----
+
+func.func @native_cos(%arg0 : vector<4xf32>) -> () {
+  // CHECK: spirv.CL.native_cos {{%.*}} : vector<4xf32>
+  %0 = spirv.CL.native_cos %arg0 : vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @native_cos(%arg0 : f16) -> () {
+  // expected-error @+1 {{op operand #0 must be Float32 or fixed-length vector of Float32 values of length 2/3/4/8/16 of ranks 1, but got 'f16'}}
+  %0 = spirv.CL.native_cos %arg0 : f16
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.CL.native_exp
+//===----------------------------------------------------------------------===//
+
+func.func @native_exp(%arg0 : f32) -> () {
+  // CHECK: spirv.CL.native_exp {{%.*}} : f32
+  %0 = spirv.CL.native_exp %arg0 : f32
+  return
+}
+
+// -----
+
+func.func @native_exp(%arg0 : vector<4xf32>) -> () {
+  // CHECK: spirv.CL.native_exp {{%.*}} : vector<4xf32>
+  %0 = spirv.CL.native_exp %arg0 : vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @native_exp(%arg0 : f16) -> () {
+  // expected-error @+1 {{op operand #0 must be Float32 or fixed-length vector of Float32 values of length 2/3/4/8/16 of ranks 1, but got 'f16'}}
+  %0 = spirv.CL.native_exp %arg0 : f16
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.CL.native_exp2
+//===----------------------------------------------------------------------===//
+
+func.func @native_exp2(%arg0 : f32) -> () {
+  // CHECK: spirv.CL.native_exp2 {{%.*}} : f32
+  %0 = spirv.CL.native_exp2 %arg0 : f32
+  return
+}
+
+// -----
+
+func.func @native_exp2(%arg0 : vector<4xf32>) -> () {
+  // CHECK: spirv.CL.native_exp2 {{%.*}} : vector<4xf32>
+  %0 = spirv.CL.native_exp2 %arg0 : vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @native_exp2(%arg0 : f16) -> () {
+  // expected-error @+1 {{op operand #0 must be Float32 or fixed-length vector of Float32 values of length 2/3/4/8/16 of ranks 1, but got 'f16'}}
+  %0 = spirv.CL.native_exp2 %arg0 : f16
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.CL.native_log
+//===----------------------------------------------------------------------===//
+
+func.func @native_log(%arg0 : f32) -> () {
+  // CHECK: spirv.CL.native_log {{%.*}} : f32
+  %0 = spirv.CL.native_log %arg0 : f32
+  return
+}
+
+// -----
+
+func.func @native_log(%arg0 : vector<4xf32>) -> () {
+  // CHECK: spirv.CL.native_log {{%.*}} : vector<4xf32>
+  %0 = spirv.CL.native_log %arg0 : vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @native_log(%arg0 : f16) -> () {
+  // expected-error @+1 {{op operand #0 must be Float32 or fixed-length vector of Float32 values of length 2/3/4/8/16 of ranks 1, but got 'f16'}}
+  %0 = spirv.CL.native_log %arg0 : f16
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.CL.native_log2
+//===----------------------------------------------------------------------===//
+
+func.func @native_log2(%arg0 : f32) -> () {
+  // CHECK: spirv.CL.native_log2 {{%.*}} : f32
+  %0 = spirv.CL.native_log2 %arg0 : f32
+  return
+}
+
+// -----
+
+func.func @native_log2(%arg0 : vector<4xf32>) -> () {
+  // CHECK: spirv.CL.native_log2 {{%.*}} : vector<4xf32>
+  %0 = spirv.CL.native_log2 %arg0 : vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @native_log2(%arg0 : f16) -> () {
+  // expected-error @+1 {{op operand #0 must be Float32 or fixed-length vector of Float32 values of length 2/3/4/8/16 of ranks 1, but got 'f16'}}
+  %0 = spirv.CL.native_log2 %arg0 : f16
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.CL.native_log10
+//===----------------------------------------------------------------------===//
+
+func.func @native_log10(%arg0 : f32) -> () {
+  // CHECK: spirv.CL.native_log10 {{%.*}} : f32
+  %0 = spirv.CL.native_log10 %arg0 : f32
+  return
+}
+
+// -----
+
+func.func @native_log10(%arg0 : vector<4xf32>) -> () {
+  // CHECK: spirv.CL.native_log10 {{%.*}} : vector<4xf32>
+  %0 = spirv.CL.native_log10 %arg0 : vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @native_log10(%arg0 : f16) -> () {
+  // expected-error @+1 {{op operand #0 must be Float32 or fixed-length vector of Float32 values of length 2/3/4/8/16 of ranks 1, but got 'f16'}}
+  %0 = spirv.CL.native_log10 %arg0 : f16
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.CL.native_sin
+//===----------------------------------------------------------------------===//
+
+func.func @native_sin(%arg0 : f32) -> () {
+  // CHECK: spirv.CL.native_sin {{%.*}} : f32
+  %0 = spirv.CL.native_sin %arg0 : f32
+  return
+}
+
+// -----
+
+func.func @native_sin(%arg0 : vector<4xf32>) -> () {
+  // CHECK: spirv.CL.native_sin {{%.*}} : vector<4xf32>
+  %0 = spirv.CL.native_sin %arg0 : vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @native_sin(%arg0 : f16) -> () {
+  // expected-error @+1 {{op operand #0 must be Float32 or fixed-length vector of Float32 values of length 2/3/4/8/16 of ranks 1, but got 'f16'}}
+  %0 = spirv.CL.native_sin %arg0 : f16
   return
 }
 

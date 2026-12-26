@@ -122,6 +122,7 @@ DeviceManagerTy::getSingleDeviceTypeMap(ConcreteDeviceType Type) {
 
 void DeviceManagerTy::init() {
   icv::IsInitialThread = true;
+  icv::DefaultDeviceType = std::nullopt;
   refreshDeviceMapping(/*UpdateDeviceType=*/true);
   for (const StringEnvar *Env : {&AccDeviceTypeEnv, &AccDeviceNumEnv})
     if (Env->isPresent())
@@ -150,11 +151,13 @@ void DeviceManagerTy::refreshDeviceMapping(bool UpdateDeviceType) {
       ODBG() << "    OpenACC Device #" << I << " -> PM Device #" << Map[I];
   }
 
-  if (UpdateDeviceType) {
+  // Only update the default device when we still do not have one. This way the
+  // default device type update happens only once at runtime startup, which
+  // makes it stable during the time the user interacts with the runtime.
+  if (UpdateDeviceType && icv::DefaultDeviceType == std::nullopt) {
     // Set the default current device type to a device we have available in the
     // below order of priority. Without any device, there is no default device
     // type and device operations fail with an error.
-    icv::DefaultDeviceType = std::nullopt;
     for (const ConcreteDeviceTypeInfo &Info : ConcreteDeviceTypes) {
       if (getSingleDeviceTypeMap(Info.Type).empty())
         continue;
@@ -336,4 +339,8 @@ DeviceTy &DeviceManagerTy::getDeviceOrAbort(acc_device_t DeviceType,
     REPORT_FATAL() << "Failed to get device: "
                    << toString(DeviceOrErr.takeError());
   return *DeviceOrErr;
+}
+
+DeviceTy &DeviceManagerTy::getDeviceOrAbort(int DeviceNum) {
+  return getDeviceOrAbort(acc_device_current, DeviceNum);
 }

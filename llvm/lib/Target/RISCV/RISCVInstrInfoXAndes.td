@@ -67,16 +67,16 @@ def simm20_lsb000 : Operand<XLenVT> {
   let DecoderMethod = "decodeSImmOperandAndLslN<20, 3>";
 }
 
-// Predicate: True if immediate is a power of 2.
-def PowerOf2 : IntImmLeaf<XLenVT, [{
-  return isPowerOf2_64(Imm.getZExtValue());
-}]>;
-
 // Transformation function: Get log2 of immediate.
 def Log2 : SDNodeXForm<imm, [{
   uint64_t Imm = Log2_64(N->getZExtValue());
   return CurDAG->getTargetConstant(Imm, SDLoc(N), N->getValueType(0));
 }]>;
+
+// Predicate: True if immediate is a power of 2.
+def PowerOf2 : IntImmLeaf<XLenVT, [{
+  return isPowerOf2_64(Imm.getZExtValue());
+}], Log2>;
 
 //===----------------------------------------------------------------------===//
 // Pseudo table
@@ -363,7 +363,7 @@ class NDSRVInstSDGP<bits<3> funct3, string opcodestr>
 }
 
 class NDSRVInstVSINTLN<bits<5> funct5, string opcodestr>
-    : RVInst<(outs VR:$vd), (ins GPRMemZeroOffset:$rs1),
+    : RVInst<(outs VR:$vd), (ins BasePtrZeroOffset:$rs1),
              opcodestr, "$vd, ${rs1}", [], InstFormatR>,
       VLESchedMC {
   bits<5> rs1;
@@ -490,7 +490,7 @@ class NDSRVInstVBFHCvt<bits<5> vs1, string opcodestr>
 }
 
 class NDSRVInstVLN<bits<5> funct5, string opcodestr>
-    : RVInst<(outs VR:$vd), (ins GPRMemZeroOffset:$rs1, VMaskOp:$vm),
+    : RVInst<(outs VR:$vd), (ins BasePtrZeroOffset:$rs1, VMaskOp:$vm),
              opcodestr, "$vd, ${rs1}$vm", [], InstFormatR>,
       VLESchedMC {
   bits<5> rs1;
@@ -517,7 +517,7 @@ class NDSRVInstVLN<bits<5> funct5, string opcodestr>
 class VPseudoVLN8NoMask<VReg RetClass, bit U> :
       RISCVVPseudo<(outs RetClass:$rd),
                    (ins RetClass:$passthru,
-                        GPRMemZeroOffset:$rs1,
+                        BasePtrZeroOffset:$rs1,
                         AVL:$vl, sew:$sew, vec_policy:$policy), []>,
       RISCVNDSVLN</*Masked*/0, /*Unsigned*/U, !logtwo(8), VLMul> {
   let mayLoad = 1;
@@ -532,7 +532,7 @@ class VPseudoVLN8NoMask<VReg RetClass, bit U> :
 class VPseudoVLN8Mask<VReg RetClass, bit U> :
       RISCVVPseudo<(outs GetVRegNoV0<RetClass>.R:$rd),
                    (ins GetVRegNoV0<RetClass>.R:$passthru,
-                        GPRMemZeroOffset:$rs1,
+                        BasePtrZeroOffset:$rs1,
                         VMV0:$vm, AVL:$vl, sew:$sew, vec_policy:$policy),
                    []>,
       RISCVNDSVLN</*Masked*/1, /*Unsigned*/U, !logtwo(8), VLMul> {
@@ -787,7 +787,7 @@ let Predicates = [HasVendorXAndesVDot], Uses = [VL, VTYPE] in {
 class NDS_BBPat<CondCode Cond, NDSRVInstBB Inst>
     : Pat<(riscv_brcc (and(XLenVT GPR:$rs1), PowerOf2:$mask), 0, Cond,
               bb:$imm10),
-          (Inst GPR:$rs1, (Log2 PowerOf2:$mask), bare_simm11_lsb0:$imm10)>;
+          (Inst GPR:$rs1, PowerOf2:$mask, bare_simm11_lsb0:$imm10)>;
 
 class NDS_BCPat<CondCode Cond, NDSRVInstBC Inst>
     : Pat<(riscv_brcc (XLenVT GPR:$rs1), uimm7:$cimm, Cond, bb:$imm10),
@@ -809,7 +809,7 @@ let Predicates = [HasVendorXAndesPerf] in {
   def : Pat<(riscv_selectcc (and (XLenVT GPR:$lhs), PowerOf2:$mask), 0,
                             NDSbiCond:$cc, (XLenVT GPR:$truev), GPR:$falsev),
             (Select_GPR_Using_CC_UImmLog2XLen_NDS GPR:$lhs,
-                (Log2 PowerOf2:$mask), (CCtoRISCVCC $cc), GPR:$truev,
+                PowerOf2:$mask, (CCtoRISCVCC $cc), GPR:$truev,
                 GPR:$falsev)>;
 
   def : NDS_BCPat<SETEQ, NDS_BEQC>;
@@ -976,7 +976,7 @@ let Predicates = [HasVendorXAndesPerf, HasShortForwardBranchIALU] in
 def : Pat<(riscv_selectcc (and (XLenVT GPR:$lhs), PowerOf2:$mask), 0,
                           NDSbiCond:$cc, (XLenVT GPR:$truev), GPR:$falsev),
           (PseudoCCMOVGPR GPR:$falsev, GPR:$truev, (CCtoNDSBBCS $cc),
-                          GPR:$lhs, (XLenVT (Log2 PowerOf2:$mask)))>;
+                          GPR:$lhs, (XLenVT PowerOf2:$mask))>;
 
 def CCtoNDSBC : SDNodeXForm<cond, [{
   ISD::CondCode CC = N->get();

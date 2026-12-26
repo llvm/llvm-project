@@ -1,0 +1,85 @@
+// RUN: llvm-mc -triple i386 --show-encoding %s | FileCheck %s
+
+// CHECK: vpmldsabflydq $123, %xmm4, %xmm3, %xmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x08,0xdc,0xd4,0x7b]
+          vpmldsabflydq $123, %xmm4, %xmm3, %xmm2
+
+// CHECK: vpmldsabflydq $123, %ymm4, %ymm3, %ymm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x28,0xdc,0xd4,0x7b]
+          vpmldsabflydq $123, %ymm4, %ymm3, %ymm2
+
+// CHECK: vpmldsabflydq $123, %zmm4, %zmm3, %zmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x48,0xdc,0xd4,0x7b]
+          vpmldsabflydq $123, %zmm4, %zmm3, %zmm2
+
+// CHECK: vpmldsabflydq $123, 268435456(%esp,%esi,8), %xmm3, %xmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x08,0xdc,0x94,0xf4,0x00,0x00,0x00,0x10,0x7b]
+          vpmldsabflydq $123, 268435456(%esp,%esi,8), %xmm3, %xmm2
+
+// CHECK: vpmldsabflydq $123, 291(%edi,%eax,4), %xmm3, %xmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x08,0xdc,0x94,0x87,0x23,0x01,0x00,0x00,0x7b]
+          vpmldsabflydq $123, 291(%edi,%eax,4), %xmm3, %xmm2
+
+// CHECK: vpmldsabflydq $123, (%eax), %xmm3, %xmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x08,0xdc,0x10,0x7b]
+          vpmldsabflydq $123, (%eax), %xmm3, %xmm2
+
+// CHECK: vpmldsabflydq $123, -512(,%ebp,2), %xmm3, %xmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x08,0xdc,0x14,0x6d,0x00,0xfe,0xff,0xff,0x7b]
+          vpmldsabflydq $123, -512(,%ebp,2), %xmm3, %xmm2
+
+// CHECK: vpmldsabflydq $123, 2032(%ecx), %xmm3, %xmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x08,0xdc,0x51,0x7f,0x7b]
+          vpmldsabflydq $123, 2032(%ecx), %xmm3, %xmm2
+
+// CHECK: vpmldsabflydq $123, -2048(%edx), %xmm3, %xmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x08,0xdc,0x52,0x80,0x7b]
+          vpmldsabflydq $123, -2048(%edx), %xmm3, %xmm2
+
+// CHECK: vpmldsabflydq $123, 268435456(%esp,%esi,8), %ymm3, %ymm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x28,0xdc,0x94,0xf4,0x00,0x00,0x00,0x10,0x7b]
+          vpmldsabflydq $123, 268435456(%esp,%esi,8), %ymm3, %ymm2
+
+// CHECK: vpmldsabflydq $123, 291(%edi,%eax,4), %ymm3, %ymm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x28,0xdc,0x94,0x87,0x23,0x01,0x00,0x00,0x7b]
+          vpmldsabflydq $123, 291(%edi,%eax,4), %ymm3, %ymm2
+
+// CHECK: vpmldsabflydq $123, (%eax), %ymm3, %ymm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x28,0xdc,0x10,0x7b]
+          vpmldsabflydq $123, (%eax), %ymm3, %ymm2
+
+// CHECK: vpmldsabflydq $123, -1024(,%ebp,2), %ymm3, %ymm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x28,0xdc,0x14,0x6d,0x00,0xfc,0xff,0xff,0x7b]
+          vpmldsabflydq $123, -1024(,%ebp,2), %ymm3, %ymm2
+
+// CHECK: vpmldsabflydq $123, 4064(%ecx), %ymm3, %ymm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x28,0xdc,0x51,0x7f,0x7b]
+          vpmldsabflydq $123, 4064(%ecx), %ymm3, %ymm2
+
+// CHECK: vpmldsabflydq $123, -4096(%edx), %ymm3, %ymm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x28,0xdc,0x52,0x80,0x7b]
+          vpmldsabflydq $123, -4096(%edx), %ymm3, %ymm2
+
+// CHECK: vpmldsabflydq $123, 268435456(%esp,%esi,8), %zmm3, %zmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x48,0xdc,0x94,0xf4,0x00,0x00,0x00,0x10,0x7b]
+          vpmldsabflydq $123, 268435456(%esp,%esi,8), %zmm3, %zmm2
+
+// CHECK: vpmldsabflydq $123, 291(%edi,%eax,4), %zmm3, %zmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x48,0xdc,0x94,0x87,0x23,0x01,0x00,0x00,0x7b]
+          vpmldsabflydq $123, 291(%edi,%eax,4), %zmm3, %zmm2
+
+// CHECK: vpmldsabflydq $123, (%eax), %zmm3, %zmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x48,0xdc,0x10,0x7b]
+          vpmldsabflydq $123, (%eax), %zmm3, %zmm2
+
+// CHECK: vpmldsabflydq $123, -2048(,%ebp,2), %zmm3, %zmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x48,0xdc,0x14,0x6d,0x00,0xf8,0xff,0xff,0x7b]
+          vpmldsabflydq $123, -2048(,%ebp,2), %zmm3, %zmm2
+
+// CHECK: vpmldsabflydq $123, 8128(%ecx), %zmm3, %zmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x48,0xdc,0x51,0x7f,0x7b]
+          vpmldsabflydq $123, 8128(%ecx), %zmm3, %zmm2
+
+// CHECK: vpmldsabflydq $123, -8192(%edx), %zmm3, %zmm2
+// CHECK: encoding: [0x62,0xf3,0xe5,0x48,0xdc,0x52,0x80,0x7b]
+          vpmldsabflydq $123, -8192(%edx), %zmm3, %zmm2

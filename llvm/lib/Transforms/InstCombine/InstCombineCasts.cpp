@@ -773,11 +773,11 @@ static Instruction *foldVecExtTruncToExtElt(TruncInst &Trunc,
 
   Value *VecOp;
   ConstantInt *Cst;
-  const APInt *ShiftAmount = nullptr;
+  uint64_t ShiftAmount = 0;
   if (!match(Src, m_OneUse(m_ExtractElt(m_Value(VecOp), m_ConstantInt(Cst)))) &&
       !match(Src,
              m_OneUse(m_LShr(m_ExtractElt(m_Value(VecOp), m_ConstantInt(Cst)),
-                             m_APInt(ShiftAmount)))))
+                             m_ShiftAmt(ShiftAmount)))))
     return nullptr;
 
   auto *VecOpTy = cast<VectorType>(VecOp->getType());
@@ -806,12 +806,11 @@ static Instruction *foldVecExtTruncToExtElt(TruncInst &Trunc,
 
   // Adjust index by the whole number of truncated elements.
   if (ShiftAmount) {
-    // Check shift amount is in range and shifts a whole number of truncated
-    // elements.
-    if (ShiftAmount->uge(SrcBits) || ShiftAmount->urem(DstBits) != 0)
+    // Check that the shift is by a whole number of truncated elements.
+    if (ShiftAmount % DstBits != 0)
       return nullptr;
 
-    uint64_t IdxOfs = ShiftAmount->udiv(DstBits).getZExtValue();
+    uint64_t IdxOfs = ShiftAmount / DstBits;
     // IdxOfs is guaranteed to be less than TruncRatio, so we won't overflow in
     // the adjustment.
     assert(IdxOfs < TruncRatio &&
@@ -2428,8 +2427,22 @@ Instruction *InstCombinerImpl::visitFPTrunc(FPTruncInst &FPT) {
     if (auto *FPMO = dyn_cast<FPMathOperator>(Op))
       FMF &= FPMO->getFastMathFlags();
 
+    // A denormal flushed to +0 does not keep its sign, so if the fptrunc may
+    // flush its input or its result to +0, negating before or after it gives
+    // zeros of different signs.
+    auto MayFlushToPositiveZero = [&]() {
+      const Function &F = *FPT.getFunction();
+      Type *SrcTy = Op->getType()->getScalarType();
+      Type *DstTy = Ty->getScalarType();
+      return F.getDenormalMode(SrcTy->getFltSemantics())
+                 .inputsMayBePositiveZero() ||
+             F.getDenormalMode(DstTy->getFltSemantics())
+                 .outputsMayBePositiveZero();
+    };
+
     // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
-    if (match(Op, m_FNegOrFSubNegZero(m_Value(X)))) {
+    if (match(Op, m_FNegOrFSubNegZero(m_Value(X))) &&
+        (FPT.hasNoSignedZeros() || !MayFlushToPositiveZero())) {
       Value *InnerTrunc = Builder.CreateFPTruncFMF(X, Ty, FMF);
       Value *Neg = Builder.CreateFNegFMF(InnerTrunc, FMF);
       return replaceInstUsesWith(FPT, Neg);
