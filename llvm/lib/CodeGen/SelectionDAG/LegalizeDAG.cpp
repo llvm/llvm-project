@@ -1559,16 +1559,20 @@ SDValue SelectionDAGLegalize::ExpandExtractFromVectorThroughStack(SDValue Op) {
                DAG.getDataLayout().getPrefTypeAlign(
                    Op.getValueType().getTypeForEVT(*DAG.getContext())));
 
+  // The offset may be variable, but the load is always from the same address
+  // space as the store.
+  MachinePointerInfo PtrInfo(cast<StoreSDNode>(Ch)->getAddressSpace());
+
   if (Op.getValueType().isVector()) {
     StackPtr = TLI.getVectorSubVecPointer(DAG, StackPtr, VecVT,
                                           Op.getValueType(), Idx);
-    NewLoad = DAG.getLoad(Op.getValueType(), dl, Ch, StackPtr,
-                          MachinePointerInfo(), ElementAlignment);
+    NewLoad = DAG.getLoad(Op.getValueType(), dl, Ch, StackPtr, PtrInfo,
+                          ElementAlignment);
   } else {
     StackPtr = TLI.getVectorElementPointer(DAG, StackPtr, VecVT, Idx);
-    NewLoad = DAG.getExtLoad(ISD::EXTLOAD, dl, Op.getValueType(), Ch, StackPtr,
-                             MachinePointerInfo(), VecVT.getVectorElementType(),
-                             ElementAlignment);
+    NewLoad =
+        DAG.getExtLoad(ISD::EXTLOAD, dl, Op.getValueType(), Ch, StackPtr,
+                       PtrInfo, VecVT.getVectorElementType(), ElementAlignment);
   }
 
   // Replace the chain going out of the store, by the one out of the load.
