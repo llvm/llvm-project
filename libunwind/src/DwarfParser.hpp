@@ -173,7 +173,8 @@ public:
   static bool parseFDEInstructions(A &addressSpace, const FDE_Info &fdeInfo,
                                    const CIE_Info &cieInfo,
                                    typename R::link_hardened_reg_arg_t upToPC,
-                                   int arch, PrologInfo *results);
+                                   int arch, PrologInfo *results,
+                                   bool isSignalFrame = false);
 
   static const char *parseCIE(A &addressSpace, pint_t cie, CIE_Info *cieInfo);
 };
@@ -466,7 +467,8 @@ template <typename A>
 template <typename R>
 bool CFI_Parser<A>::parseFDEInstructions(
     A &addressSpace, const FDE_Info &fdeInfo, const CIE_Info &cieInfo,
-    typename R::link_hardened_reg_arg_t upToPC, int arch, PrologInfo *results) {
+    typename R::link_hardened_reg_arg_t upToPC, int arch, PrologInfo *results,
+    bool isSignalFrame) {
   // Alloca is used for the allocation of the rememberStack entries. It removes
   // the dependency on new/malloc but the below for loop can not be refactored
   // into functions. Entry could be saved during the processing of a CIE and
@@ -479,11 +481,17 @@ bool CFI_Parser<A>::parseFDEInstructions(
     pint_t pcoffset;
   };
 
+  // The upper bound is exclusive. A signal frame saves the interrupted PC,
+  // so include the CFI row that starts at that instruction.
+  pint_t endOffset = static_cast<pint_t>(upToPC) - fdeInfo.pcStart;
+  if (isSignalFrame)
+    ++endOffset;
+
   ParseInfo parseInfoArray[] = {
       {cieInfo.cieInstructions, cieInfo.cieStart + cieInfo.cieLength,
        (pint_t)(-1)},
       {fdeInfo.fdeInstructions, fdeInfo.fdeStart + fdeInfo.fdeLength,
-       static_cast<pint_t>(upToPC) - fdeInfo.pcStart}};
+       endOffset}};
 
   for (const auto &info : parseInfoArray) {
     pint_t p = info.instructions;
