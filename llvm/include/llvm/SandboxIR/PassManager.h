@@ -26,7 +26,11 @@
 #include "llvm/SandboxIR/Pass.h"
 #include "llvm/Support/Debug.h"
 
-namespace llvm::sandboxir {
+namespace llvm {
+
+struct SandboxIROptions;
+
+namespace sandboxir {
 
 /// Base class.
 template <typename ParentPass, typename ContainedPass>
@@ -37,6 +41,7 @@ public:
       StringRef, StringRef, StringRef)>;
 
 protected:
+  const SandboxIROptions *Opts = nullptr;
   /// The list of passes that this pass manager will run.
   SmallVector<std::unique_ptr<ContainedPass>> Passes;
 
@@ -296,6 +301,8 @@ public:
   bool runOnRegion(Region &R, const Analyses &A) final;
 };
 
-} // namespace llvm::sandboxir
+} // namespace sandboxir
+
+} // namespace llvm
 
 #endif // LLVM_SANDBOXIR_PASSMANAGER_H
