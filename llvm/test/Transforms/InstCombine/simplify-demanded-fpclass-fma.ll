@@ -25,8 +25,7 @@ define nofpclass(inf norm sub zero) <2 x half> @ret_only_nan_vec(<2 x half> %x, 
 define nofpclass(inf norm sub zero qnan) half @ret_only_snan(half %x, half %y, half %z) {
 ; CHECK-LABEL: define nofpclass(qnan inf zero sub norm) half @ret_only_snan(
 ; CHECK-SAME: half [[X:%.*]], half [[Y:%.*]], half [[Z:%.*]]) {
-; CHECK-NEXT:    [[RESULT:%.*]] = call half @llvm.fma.f16(half [[X]], half [[Y]], half [[Z]])
-; CHECK-NEXT:    ret half [[RESULT]]
+; CHECK-NEXT:    ret half poison
 ;
   %result = call half @llvm.fma.f16(half %x, half %y, half %z)
   ret half %result

@@ -1091,8 +1091,7 @@ define nofpclass(inf norm sub zero snan) half @ret_only_qnan_results_fdiv(half %
 define nofpclass(inf norm sub zero qnan) half @ret_only_snan_results_fdiv(half %x, half %y) {
 ; CHECK-LABEL: define nofpclass(qnan inf zero sub norm) half @ret_only_snan_results_fdiv(
 ; CHECK-SAME: half [[X:%.*]], half [[Y:%.*]]) {
-; CHECK-NEXT:    [[DIV:%.*]] = fdiv half [[X]], [[Y]]
-; CHECK-NEXT:    ret half [[DIV]]
+; CHECK-NEXT:    ret half poison
 ;
   %div = fdiv half %x, %y
   ret half %div

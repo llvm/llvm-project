@@ -31,8 +31,7 @@ declare nofpclass(nan inf pnorm sub zero) float @returns_nnorm_f32()
 define nofpclass(inf norm sub zero qnan) half @ret_only_snan__fptrunc(float %x) {
 ; CHECK-LABEL: define nofpclass(qnan inf zero sub norm) half @ret_only_snan__fptrunc(
 ; CHECK-SAME: float [[X:%.*]]) {
-; CHECK-NEXT:    [[RESULT:%.*]] = fptrunc ninf float [[X]] to half
-; CHECK-NEXT:    ret half [[RESULT]]
+; CHECK-NEXT:    ret half poison
 ;
   %result = fptrunc float %x to half
   ret half %result
