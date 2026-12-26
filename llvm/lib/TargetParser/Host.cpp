@@ -1169,6 +1169,12 @@ static StringRef getIntelProcessorTypeAndSubtype(unsigned Family,
       *Type = X86::INTEL_COREI7;
       *Subtype = X86::INTEL_COREI7_DIAMONDRAPIDS;
       break;
+    // Coral Rapids:
+    case 0x08:
+      CPU = "coralrapids";
+      *Type = X86::INTEL_COREI7;
+      *Subtype = X86::INTEL_COREI7_CORALRAPIDS;
+      break;
 
     default: // Unknown family 19 CPU.
       break;

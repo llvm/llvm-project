@@ -1818,6 +1818,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `__mmask8` instead of `__mmask32`, matching GCC and the Intel Intrinsics
   Guide.
 - `-march=razorlake` is now supported.
+- `-march=coralrapids` is now supported.
 
 #### Arm and AArch64 Support
 
