@@ -233,7 +233,7 @@ For example, tiling the matrix multiplication presented above with tile sizes `(
 
 ## Producer/Consumer Fusion and Rematerialization
 
-After materializing loops with tiling, another key code generation transformation becomes simple – fusion. Unlike loop fusion, the Structured operations approach allows for producer/consumer fusion even when the (implicit) iteration spaces of the operations do not match. Given an high-level structured operation on tensors, such as `linalg.generic`, one can follow use-def chains to identify:
+After materializing loops with tiling, another key code generation transformation becomes simple – fusion. Unlike loop fusion, the Structured operations approach allows for producer/consumer fusion even when the (implicit) iteration spaces of the operations do not match. Given a high-level structured operation on tensors, such as `linalg.generic`, one can follow use-def chains to identify:
 
 1. the subset (slice) of the operand that is used by the tile, and
 2. the tensor-level structured operation producing the whole tensor that is being sliced.
