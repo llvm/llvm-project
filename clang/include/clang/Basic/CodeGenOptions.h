@@ -728,9 +728,18 @@ public:
     return getProfileUse() == llvm::driver::ProfileInstrKind::ProfileCSIRInstr;
   }
 
+  /// BTF needs type metadata even when DWARF only needs line information.
+  DebugInfoKind getDebugInfoForMetadata() const {
+    DebugInfoKind Kind = getDebugInfo();
+    if (EmitBTF && (Kind == DebugInfoKind::DebugLineTablesOnly ||
+                    Kind == DebugInfoKind::DebugDirectivesOnly))
+      return DebugInfoKind::LimitedDebugInfo;
+    return Kind;
+  }
+
   /// Check if type and variable info should be emitted.
   bool hasReducedDebugInfo() const {
-    return getDebugInfo() >= llvm::codegenoptions::DebugInfoConstructor;
+    return getDebugInfoForMetadata() >= DebugInfoKind::DebugInfoConstructor;
   }
 
   /// Check if maybe unused type info should be emitted.

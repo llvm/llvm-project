@@ -1436,6 +1436,15 @@ void CodeGenModule::Release() {
     // Indicate that we want CodeView in the metadata.
     getModule().addModuleFlag(llvm::Module::Warning, "CodeView", 1);
   }
+  if (CodeGenOpts.EmitBTF) {
+    // Indicate that we want BTF debug info in the metadata.
+    getModule().addModuleFlag(llvm::Module::Max, "BTF", 1);
+  }
+  // Min treats a missing flag as zero. Record only overrides so that an
+  // explicit BPF default links identically to an implicit one.
+  if (CodeGenOpts.BTFPrune != getTriple().isBPF())
+    getModule().addModuleFlag(llvm::Module::Min, "BTF Prune",
+                              CodeGenOpts.BTFPrune);
   if (CodeGenOpts.CodeViewGHash) {
     getModule().addModuleFlag(llvm::Module::Warning, "CodeViewGHash", 1);
   }
