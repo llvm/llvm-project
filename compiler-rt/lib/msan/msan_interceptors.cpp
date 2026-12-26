@@ -43,7 +43,6 @@
 #if SANITIZER_NETBSD
 #define fstat __fstat50
 #define gettimeofday __gettimeofday50
-#define getrusage __getrusage50
 #define tzset __tzset50
 #endif
 
@@ -982,18 +981,6 @@ INTERCEPTOR(int, prlimit64, int pid, int resource, void *new_rlimit,
 #define MSAN_MAYBE_INTERCEPT_PRLIMIT64
 #endif
 
-INTERCEPTOR(int, gethostname, char *name, SIZE_T len) {
-  ENSURE_MSAN_INITED();
-  int res = REAL(gethostname)(name, len);
-  if (!res || (res == -1 && errno == errno_ENAMETOOLONG)) {
-    SIZE_T real_len = internal_strnlen(name, len);
-    if (real_len < len)
-      ++real_len;
-    __msan_unpoison(name, real_len);
-  }
-  return res;
-}
-
 #if !SANITIZER_FREEBSD && !SANITIZER_NETBSD
 INTERCEPTOR(int, epoll_wait, int epfd, void *events, int maxevents,
     int timeout) {
@@ -1112,15 +1099,6 @@ static void *mmap_interceptor(Mmap real_mmap, void *addr, SIZE_T length,
       errno = errno_ENOMEM;
       return (void *)-1;
     }
-  }
-  return res;
-}
-
-INTERCEPTOR(int, getrusage, int who, void *usage) {
-  ENSURE_MSAN_INITED();
-  int res = REAL(getrusage)(who, usage);
-  if (res == 0) {
-    __msan_unpoison(usage, __sanitizer::struct_rusage_sz);
   }
   return res;
 }
@@ -1820,7 +1798,6 @@ void InitializeInterceptors() {
   MSAN_MAYBE_INTERCEPT_MALLINFO2;
   MSAN_MAYBE_INTERCEPT_MALLOPT;
   MSAN_MAYBE_INTERCEPT_MALLOC_STATS;
-  INTERCEPT_FUNCTION(fread);
   MSAN_MAYBE_INTERCEPT_FREAD_UNLOCKED;
   INTERCEPT_FUNCTION(memccpy);
   MSAN_MAYBE_INTERCEPT_MEMPCPY;
@@ -1894,8 +1871,6 @@ void InitializeInterceptors() {
   MSAN_MAYBE_INTERCEPT___WCSFTIME_L;
   INTERCEPT_FUNCTION(mbtowc);
   INTERCEPT_FUNCTION(mbrtowc);
-  INTERCEPT_FUNCTION(wcslen);
-  INTERCEPT_FUNCTION(wcsnlen);
   INTERCEPT_FUNCTION(wcschr);
   INTERCEPT_FUNCTION(wcscpy);
   INTERCEPT_FUNCTION(wcsncpy);
@@ -1922,7 +1897,6 @@ void InitializeInterceptors() {
   MSAN_MAYBE_INTERCEPT_GETRLIMIT64;
   MSAN_MAYBE_INTERCEPT_PRLIMIT;
   MSAN_MAYBE_INTERCEPT_PRLIMIT64;
-  INTERCEPT_FUNCTION(gethostname);
   MSAN_MAYBE_INTERCEPT_EPOLL_WAIT;
   MSAN_MAYBE_INTERCEPT_EPOLL_PWAIT;
   INTERCEPT_FUNCTION(strsignal);
@@ -1930,7 +1904,6 @@ void InitializeInterceptors() {
   MSAN_MAYBE_INTERCEPT_DLADDR1;
   INTERCEPT_FUNCTION(dlerror);
   INTERCEPT_FUNCTION(dl_iterate_phdr);
-  INTERCEPT_FUNCTION(getrusage);
 #if defined(__mips__)
   INTERCEPT_FUNCTION_VER(pthread_create, "GLIBC_2.2");
 #else
@@ -1947,7 +1920,6 @@ void InitializeInterceptors() {
   INTERCEPT_FUNCTION(__libc_thr_keycreate);
 #endif
 
-  INTERCEPT_FUNCTION(pthread_join);
   INTERCEPT_FUNCTION(tzset);
   INTERCEPT_FUNCTION(atexit);
   INTERCEPT_FUNCTION(__cxa_atexit);
