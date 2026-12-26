@@ -1,0 +1,21 @@
+# Test behavior on a malformed (and probably corrupt) ELF core whose
+# extended numbering section count exceeds the file size.
+
+# RUN: yaml2obj %s -o %t
+# RUN: %lldb -b -o "target create %t" 2>&1 | FileCheck %s
+
+# CHECK: Current executable set to '{{.*}}' (powerpc)
+# CHECK-NOT: out of memory
+
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS32
+  Data:            ELFDATA2MSB
+  Type:            ET_CORE
+  Machine:         EM_PPC
+  EShNum:          0x0000
+Sections:
+  - Name:            .first
+    Type:            SHT_NULL
+    ShSize:          0x18060000
+...
