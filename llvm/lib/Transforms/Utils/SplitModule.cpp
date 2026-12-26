@@ -223,7 +223,7 @@ static bool isInPartition(const GlobalValue *GV, unsigned I, unsigned N) {
   return (R[0] | (R[1] << 8)) % N == I;
 }
 
-void llvm::SplitModule(
+static ClusterIDMapType SplitModuleExceptLast(
     Module &M, unsigned N,
     function_ref<void(std::unique_ptr<Module> MPart)> ModuleCallback,
     bool PreserveLocals, bool RoundRobin) {
@@ -278,20 +278,98 @@ void llvm::SplitModule(
     }
   }
 
-  // FIXME: We should be able to reuse M as the last partition instead of
-  // cloning it. Note that the callers at the moment expect the module to
-  // be preserved, so will need some adjustments as well.
-  for (unsigned I = 0; I < N; ++I) {
+  auto KeepIth = [&ClusterIDMap](unsigned I, unsigned N) {
+    return [I, N, &ClusterIDMap](const GlobalValue *GV) {
+      if (auto It = ClusterIDMap.find(GV); It != ClusterIDMap.end())
+        return It->second == I;
+      else
+        return isInPartition(GV, I, N);
+    };
+  };
+
+  for (unsigned I = 0; I < N - 1; ++I) {
     ValueToValueMapTy VMap;
-    std::unique_ptr<Module> MPart(
-        CloneModule(M, VMap, [&](const GlobalValue *GV) {
-          if (auto It = ClusterIDMap.find(GV); It != ClusterIDMap.end())
-            return It->second == I;
-          else
-            return isInPartition(GV, I, N);
-        }));
-    if (I != 0)
-      MPart->removeModuleInlineAsm();
+    std::unique_ptr<Module> MPart(CloneModule(M, VMap, KeepIth(I, N)));
+    MPart->removeModuleInlineAsm();
     ModuleCallback(std::move(MPart));
   }
+
+  return ClusterIDMap;
+}
+
+void llvm::SplitModule(
+    Module &M, unsigned N,
+    function_ref<void(std::unique_ptr<Module> MPart)> ModuleCallback,
+    bool PreserveLocals, bool RoundRobin) {
+
+  auto ClusterIDMap =
+      SplitModuleExceptLast(M, N, ModuleCallback, PreserveLocals, RoundRobin);
+
+  ValueToValueMapTy VMap;
+  std::unique_ptr<Module> MPart(
+      CloneModule(M, VMap, [&](const GlobalValue *GV) {
+        if (auto It = ClusterIDMap.find(GV); It != ClusterIDMap.end())
+          return It->second == N - 1;
+        else
+          return isInPartition(GV, N - 1, N);
+      }));
+  ModuleCallback(std::move(MPart));
+}
+
+void llvm::SplitModule(
+    std::unique_ptr<Module> M, unsigned N,
+    function_ref<void(std::unique_ptr<Module> MPart)> ModuleCallback,
+    bool PreserveLocals, bool RoundRobin) {
+  auto ClusterIDMap =
+      SplitModuleExceptLast(*M, N, ModuleCallback, PreserveLocals, RoundRobin);
+
+  // Instead of cloning the last element, remove already cloned one in place.
+  // This saves memory and CPU time.
+
+  auto KeepLast = [N, &ClusterIDMap](const GlobalValue *GV) {
+    if (auto It = ClusterIDMap.find(GV); It != ClusterIDMap.end())
+      return It->second == N - 1;
+    else
+      return isInPartition(GV, N - 1, N);
+  };
+
+  std::vector<GlobalValue *> ToRemove;
+  for (GlobalValue &GV : M->global_values()) {
+    if (KeepLast(&GV))
+      continue;
+    if (GV.hasComdat())
+      cast<GlobalObject>(&GV)->setComdat(nullptr);
+    if (auto *F = dyn_cast<Function>(&GV)) {
+      GV.setLinkage(GlobalValue::ExternalLinkage);
+      F->deleteBody();
+    } else if (auto *GVar = dyn_cast<GlobalVariable>(&GV)) {
+      GV.setLinkage(GlobalValue::ExternalLinkage);
+      GVar->setInitializer(nullptr);
+    } else {
+      std::string Name = GV.getName().str();
+      GV.setName("tmp");
+      GlobalValue *NGV = nullptr;
+      if (auto *GA = dyn_cast<GlobalAlias>(&GV)) {
+        if (GA->getValueType()->isFunctionTy())
+          NGV = Function::Create(cast<FunctionType>(GA->getValueType()),
+                                 GlobalValue::ExternalLinkage,
+                                 GA->getAddressSpace(), Name, M.get());
+        else
+          NGV = new GlobalVariable(*M, GA->getValueType(), false,
+                                   GlobalValue::ExternalLinkage, nullptr, Name,
+                                   nullptr, GA->getThreadLocalMode(),
+                                   GA->getType()->getAddressSpace());
+      } else if (auto *GI = dyn_cast<GlobalIFunc>(&GV)) {
+        NGV = Function::Create(cast<FunctionType>(GI->getValueType()),
+                               GlobalValue::ExternalLinkage,
+                               GI->getAddressSpace(), Name, M.get());
+      }
+      assert(NGV && "Must be a GlobalAlias or a GlobalIFunc");
+      GV.replaceAllUsesWith(NGV);
+      ToRemove.push_back(&GV);
+    }
+  }
+  for (GlobalValue *GV : ToRemove)
+    GV->eraseFromParent();
+  ModuleCallback(std::move(M));
 }
