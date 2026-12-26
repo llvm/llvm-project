@@ -172,7 +172,7 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_STRUCTURAL_TYPE_ATTRIBUTE
 #    ifndef __cpp_lib_structural_types
 #      error "__cpp_lib_structural_types should be defined in c++26"
 #    endif
@@ -181,7 +181,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_structural_types
-#      error "__cpp_lib_structural_types should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_structural_types should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_STRUCTURAL_TYPE_ATTRIBUTE' is not met!"
 #    endif
 #  endif
 
@@ -227,7 +227,7 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_STRUCTURAL_TYPE_ATTRIBUTE
 #    ifndef __cpp_lib_structural_types
 #      error "__cpp_lib_structural_types should be defined in c++29"
 #    endif
@@ -236,7 +236,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_structural_types
-#      error "__cpp_lib_structural_types should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_structural_types should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_STRUCTURAL_TYPE_ATTRIBUTE' is not met!"
 #    endif
 #  endif
 

@@ -42,6 +42,12 @@
 #  define TEST_HAS_EXTENSION(X) 0
 #endif
 
+#ifdef __has_cpp_attribute
+#  define TEST_HAS_CPP_ATTRIBUTE(X) __has_cpp_attribute(X)
+#else
+#  define TEST_HAS_CPP_ATTRIBUTE(X) 0
+#endif
+
 // _BitInt(N) is a C23 standard feature and a Clang extension in earlier C and C++.
 // __BITINT_MAXWIDTH__ is the portable probe: defined by every compiler that accepts _BitInt.
 // Note __has_extension(bit_int) is unusable because it is not recognized by Clang and produces 0.
@@ -497,6 +503,13 @@ inline Tp const& DoNotOptimize(Tp const& value) {
 #  define TEST_HAS_NO_TIME_ZONE_DATABASE
 #elif defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_NO_TIME_ZONE_DATABASE) /* old libc++ version */
 #  define TEST_HAS_NO_TIME_ZONE_DATABASE
+#endif
+
+// TODO(LLVM26): Remove once _LIBCPP_HAS_STRUCTURAL_TYPE_ATTRIBUTE is removed.
+#if defined(_LIBCPP_HAS_STRUCTURAL_TYPE_ATTRIBUTE) && _LIBCPP_HAS_STRUCTURAL_TYPE_ATTRIBUTE
+#  define TEST_HAS_STRUCTURAL_TYPE_ATTRIBUTE 1
+#else
+#  define TEST_HAS_STRUCTURAL_TYPE_ATTRIBUTE 0
 #endif
 
 #if defined(TEST_COMPILER_CLANG)
