@@ -89,6 +89,9 @@ public:
 
   void SetValueType(ValueType value_type) { m_value_type = value_type; }
 
+  /// Byte order override for values in target memory or an object file.
+  void SetStorageOrder(lldb::ByteOrder order) { m_storage_order = order; }
+
   void ClearContext() {
     m_context = nullptr;
     m_context_type = ContextType::Invalid;
@@ -182,6 +185,7 @@ protected:
   void *m_context = nullptr;
   ValueType m_value_type = ValueType::Scalar;
   ContextType m_context_type = ContextType::Invalid;
+  lldb::ByteOrder m_storage_order = lldb::eByteOrderInvalid;
   DataBufferHeap m_data_buffer;
 };
 

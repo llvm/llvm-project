@@ -3041,18 +3041,18 @@ void DWARFASTParserClang::ParseSingleMember(
     return;
   }
 
-  Type *member_type = die.ResolveTypeUID(attrs.encoding_form.Reference());
+  const DWARFDIE type_die = attrs.encoding_form.Reference();
+  Type *member_type = die.ResolveTypeUID(type_die);
   if (!member_type) {
     if (attrs.name)
       module_sp->ReportError(
           "{0:x8}: DW_TAG_member '{1}' refers to type {2:x16}"
           " which was unable to be parsed",
-          die.GetID(), attrs.name, attrs.encoding_form.Reference().GetOffset());
+          die.GetID(), attrs.name, type_die.GetOffset());
     else
       module_sp->ReportError("{0:x8}: DW_TAG_member refers to type {1:x16}"
                              " which was unable to be parsed",
-                             die.GetID(),
-                             attrs.encoding_form.Reference().GetOffset());
+                             die.GetID(), type_die.GetOffset());
     return;
   }
 
@@ -3164,7 +3164,18 @@ void DWARFASTParserClang::ParseSingleMember(
   clang::FieldDecl *field_decl = TypeSystemClang::AddFieldToRecordType(
       class_clang_type, attrs.name, member_clang_type, attrs.bit_size);
 
-  m_ast.SetMetadataAsUserID(field_decl, die.GetID());
+  ClangASTMetadata metadata;
+  metadata.SetUserID(die.GetID());
+  // Two base type DIEs with different storage orders can map to the same
+  // Clang builtin type. Preserve the distinction on the field declaration.
+  if (field_decl && !attrs.bit_size && field_decl->getType()->isIntegerType()) {
+    auto order = type_die.GetUnsignedTypeAttribute(DW_AT_endianity);
+    if (order == DW_END_big)
+      metadata.SetStorageOrder(eByteOrderBig);
+    else if (order == DW_END_little)
+      metadata.SetStorageOrder(eByteOrderLittle);
+  }
+  m_ast.SetMetadata(field_decl, metadata);
 
   layout_info.field_offsets.insert(
       std::make_pair(field_decl, field_bit_offset));

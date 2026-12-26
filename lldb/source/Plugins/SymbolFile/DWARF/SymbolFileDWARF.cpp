@@ -3732,33 +3732,6 @@ VariableSP SymbolFileDWARF::ParseVariableDIECached(const SymbolContext &sc,
   return var_sp;
 }
 
-/// Walks transparent type wrappers following DW_AT_type and returns
-/// the first DW_AT_byte_size encountered along the chain.
-static std::optional<uint64_t> GetByteSizeFromTypeDIE(DWARFDIE die,
-                                                      unsigned max_depth = 64) {
-  // Bound the walk to guard against malformed/cyclic DWARF.
-  if (!die || !max_depth)
-    return std::nullopt;
-
-  if (std::optional<uint64_t> byte_size =
-          die.GetAttributeValueAsOptionalUnsigned(DW_AT_byte_size))
-    return byte_size;
-
-  switch (die.Tag()) {
-  case DW_TAG_const_type:
-  case DW_TAG_volatile_type:
-  case DW_TAG_restrict_type:
-  case DW_TAG_atomic_type:
-  case DW_TAG_typedef:
-    if (DWARFDIE next = die.GetAttributeValueAsReferenceDIE(DW_AT_type))
-      return GetByteSizeFromTypeDIE(next, max_depth - 1);
-    break;
-  default:
-    break;
-  }
-  return std::nullopt;
-}
-
 /// Creates a DWARFExpressionList from an DW_AT_location form_value.
 static DWARFExpressionList GetExprListFromAtLocation(DWARFFormValue form_value,
                                                      ModuleSP module,
@@ -4125,7 +4098,8 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
     // might still carry the static size of the value's box, which is
     // enough if the value is a constant.
     if (!byte_size)
-      byte_size = GetByteSizeFromTypeDIE(type_die_form.Reference());
+      byte_size =
+          type_die_form.Reference().GetUnsignedTypeAttribute(DW_AT_byte_size);
 
     if (byte_size) {
       DWARFExpression *location = location_list.GetMutableExpressionAtAddress();

@@ -1282,6 +1282,8 @@ protected:
   virtual void DoUpdateChildrenAddressType(ValueObject &valobj) {};
 
 private:
+  bool SetScalarData(const Scalar &scalar, size_t byte_size, Status &error);
+
   void UpdateChildrenAddressType() {
     GetRoot()->DoUpdateChildrenAddressType(*this);
   }

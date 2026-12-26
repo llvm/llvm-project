@@ -83,11 +83,8 @@ ValueObject *ValueObjectConstResultImpl::CreateChildAtIndex(size_t idx) {
   if (m_live_address != LLDB_INVALID_ADDRESS && !compiler_type.IsPointerType())
     child_live_addr = m_live_address + child.byte_offset;
 
-  return new ValueObjectConstResultChild(
-      *m_impl_backend, child.type, std::move(child.name), child.byte_size,
-      child.byte_offset, child.bitfield_bit_size, child.bitfield_bit_offset,
-      child.is_base_class, child.is_deref_of_parent, child_live_addr,
-      child.language_flags);
+  return new ValueObjectConstResultChild(*m_impl_backend, std::move(child),
+                                         child_live_addr);
 }
 
 ValueObject *
@@ -130,11 +127,8 @@ ValueObjectConstResultImpl::CreateSyntheticArrayMember(size_t idx) {
   // are recorded in the Value of the child ValueObjects.
   if (m_live_address != LLDB_INVALID_ADDRESS && !compiler_type.IsPointerType())
     child_live_addr = m_live_address + child.byte_offset;
-  return new ValueObjectConstResultChild(
-      *m_impl_backend, child.type, std::move(child.name), child.byte_size,
-      child.byte_offset, child.bitfield_bit_size, child.bitfield_bit_offset,
-      child.is_base_class, child.is_deref_of_parent, child_live_addr,
-      child.language_flags);
+  return new ValueObjectConstResultChild(*m_impl_backend, std::move(child),
+                                         child_live_addr);
 }
 
 lldb::ValueObjectSP ValueObjectConstResultImpl::GetSyntheticChildAtOffset(

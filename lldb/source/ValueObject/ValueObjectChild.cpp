@@ -27,6 +27,16 @@
 
 using namespace lldb_private;
 
+ValueObjectChild::ValueObjectChild(ValueObject &parent, ChildTypeInfo &&child,
+                                   AddressType child_ptr_or_ref_addr_type)
+    : ValueObjectChild(parent, child.type, std::move(child.name),
+                       child.byte_size, child.byte_offset,
+                       child.bitfield_bit_size, child.bitfield_bit_offset,
+                       child.is_base_class, child.is_deref_of_parent,
+                       child_ptr_or_ref_addr_type, child.language_flags) {
+  m_value.SetStorageOrder(child.storage_order);
+}
+
 ValueObjectChild::ValueObjectChild(
     ValueObject &parent, const CompilerType &compiler_type, std::string name,
     uint64_t byte_size, int32_t byte_offset, uint32_t bitfield_bit_size,

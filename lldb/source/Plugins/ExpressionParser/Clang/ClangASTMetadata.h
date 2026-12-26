@@ -21,7 +21,8 @@ public:
   ClangASTMetadata()
       : m_user_id(0), m_union_is_user_id(false), m_union_is_isa_ptr(false),
         m_has_object_ptr(false), m_is_self(false),
-        m_is_forcefully_completed(false) {
+        m_is_forcefully_completed(false),
+        m_storage_order(lldb::eByteOrderInvalid) {
     SetIsDynamicCXXType(std::nullopt);
   }
 
@@ -87,6 +88,9 @@ public:
 
   bool HasObjectPtr() const { return m_has_object_ptr; }
 
+  lldb::ByteOrder GetStorageOrder() const { return m_storage_order; }
+  void SetStorageOrder(lldb::ByteOrder order) { m_storage_order = order; }
+
   /// A type is "forcefully completed" if it was declared complete to satisfy an
   /// AST invariant (e.g. base classes must be complete types), but in fact we
   /// were not able to find a actual definition for it.
@@ -110,6 +114,7 @@ private:
 
   unsigned m_union_is_user_id : 1, m_union_is_isa_ptr : 1, m_has_object_ptr : 1,
       m_is_self : 1, m_is_dynamic_cxx : 2, m_is_forcefully_completed : 1;
+  lldb::ByteOrder m_storage_order : 3;
   lldb::LanguageType m_language = lldb::eLanguageTypeUnknown;
 };
 
