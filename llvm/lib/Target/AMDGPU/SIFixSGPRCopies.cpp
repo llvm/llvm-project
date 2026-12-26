@@ -97,6 +97,9 @@ public:
   bool NeedToBeConvertedToVALU = false;
   // Marks entries lowered to VALU for bulk removal from V2SCopies.
   bool Erased = false;
+  // Moving this scalar chain to VALU would require a waterfall for a
+  // buffer resource or scalar offset.
+  bool FeedsSGPROnlyBufOperand = false;
   // Unique ID. Used as a key for mapping to keep permanent order.
   unsigned ID;
 
@@ -125,6 +128,8 @@ class SIFixSGPRCopies {
   unsigned NextVGPRToSGPRCopyID = 0;
   MapVector<unsigned, V2SCopyInfo> V2SCopies;
   DenseMap<MachineInstr *, SetVector<unsigned>> SiblingPenalty;
+  // For each buffer operand definition, the copies that reach it via SALU.
+  DenseMap<MachineInstr *, SmallVector<unsigned, 2>> BufferOperandCopies;
   DenseSet<MachineInstr *> PHISources;
 
 public:
@@ -973,6 +978,23 @@ bool SIFixSGPRCopies::lowerSpecialCase(MachineInstr &MI,
   return false;
 }
 
+// Match the resource and offset handling in SIInstrInfo::legalizeOperands.
+static bool needsBufferWaterfall(const MachineOperand &Use,
+                                 const SIInstrInfo &TII) {
+  const MachineInstr &MI = *Use.getParent();
+  if (!TII.isBUF(MI))
+    return false;
+  if (&Use == TII.getNamedOperand(MI, AMDGPU::OpName::soffset))
+    return true;
+  if (&Use != TII.getNamedOperand(MI, AMDGPU::OpName::srsrc))
+    return false;
+
+  // ADDR64 can fold a vector resource base into the vector address.
+  if (TII.getNamedOperand(MI, AMDGPU::OpName::vaddr))
+    return AMDGPU::getIfAddr64Inst(MI.getOpcode()) == -1;
+  return !TII.getSubtarget().hasAddr64();
+}
+
 void SIFixSGPRCopies::analyzeVGPRToSGPRCopy(MachineInstr* MI) {
   if (PHISources.contains(MI))
     return;
@@ -981,23 +1003,30 @@ void SIFixSGPRCopies::analyzeVGPRToSGPRCopy(MachineInstr* MI) {
 
   V2SCopyInfo Info(getNextVGPRToSGPRCopyId(), MI,
                    TRI->getRegSizeInBits(*DstRC));
-  SmallVector<MachineInstr *, 8> AnalysisWorklist;
-  // Needed because the SSA is not a tree but a graph and may have
-  // forks and joins. We should not then go same way twice.
-  DenseSet<MachineInstr *> Visited;
-  AnalysisWorklist.push_back(Info.Copy);
+  // Only a SALU use of the whole copied value establishes uniformity.
+  // For example, reading sub1 of a REG_SEQUENCE says nothing about sub0.
+  // At a join, revisit the instruction only for a stronger path.
+  enum Path { Other, WholeCopy, ViaSALU };
+  SmallVector<std::pair<MachineInstr *, Path>, 8> AnalysisWorklist;
+  DenseMap<MachineInstr *, Path> Visited;
+  AnalysisWorklist.push_back({Info.Copy, WholeCopy});
   while (!AnalysisWorklist.empty()) {
-
-    MachineInstr *Inst = AnalysisWorklist.pop_back_val();
-
-    if (!Visited.insert(Inst).second)
-      continue;
+    MachineInstr *Inst;
+    Path State;
+    std::tie(Inst, State) = AnalysisWorklist.pop_back_val();
+    auto [VisitedIt, IsFirstVisit] = Visited.try_emplace(Inst, State);
+    if (!IsFirstVisit) {
+      if (VisitedIt->second >= State)
+        continue;
+      VisitedIt->second = State;
+    }
 
     // Copies and REG_SEQUENCE do not contribute to the final assembly
     // So, skip them but take care of the SGPR to VGPR copies bookkeeping.
     if (Inst->isRegSequence() &&
         TRI->isVGPR(*MRI, Inst->getOperand(0).getReg())) {
-      Info.NumSVCopies++;
+      if (IsFirstVisit)
+        Info.NumSVCopies++;
       continue;
     }
     if (Inst->isCopy()) {
@@ -1005,14 +1034,27 @@ void SIFixSGPRCopies::analyzeVGPRToSGPRCopy(MachineInstr* MI) {
       std::tie(SrcRC, DstRC) = getCopyRegClasses(*Inst, *TRI, *MRI);
       if (isSGPRToVGPRCopy(SrcRC, DstRC, *TRI) &&
           !tryChangeVGPRtoSGPRinCopy(*Inst, TRI, TII)) {
-        Info.NumSVCopies++;
+        if (IsFirstVisit)
+          Info.NumSVCopies++;
         continue;
       }
     }
 
     SiblingPenalty[Inst].insert(Info.ID);
 
-    SmallVector<MachineInstr *, 4> Users;
+    auto AddUser = [&](MachineInstr *U, bool WholeUse) {
+      bool IsSALU = TII->isSALU(*U);
+      if (IsSALU)
+        Info.SChain.insert(U);
+      Path Next = State == ViaSALU ? ViaSALU : Other;
+      if (State == WholeCopy && WholeUse) {
+        if (IsSALU)
+          Next = ViaSALU;
+        else if (U->isCopy() || U->isRegSequence())
+          Next = WholeCopy;
+      }
+      AnalysisWorklist.push_back({U, Next});
+    };
     if ((TII->isSALU(*Inst) && Inst->isCompare()) ||
         (Inst->isCopy() && Inst->getOperand(0).getReg() == AMDGPU::SCC)) {
       auto I = Inst->getIterator();
@@ -1020,20 +1062,21 @@ void SIFixSGPRCopies::analyzeVGPRToSGPRCopy(MachineInstr* MI) {
       while (++I != E &&
              !I->findRegisterDefOperand(AMDGPU::SCC, /*TRI=*/nullptr)) {
         if (I->readsRegister(AMDGPU::SCC, /*TRI=*/nullptr))
-          Users.push_back(&*I);
+          AddUser(&*I, false);
       }
     } else if (Inst->getNumExplicitDefs() != 0) {
       Register Reg = Inst->getOperand(0).getReg();
       if (Reg.isVirtual() && TRI->isSGPRReg(*MRI, Reg) &&
           !TII->isVALU(*Inst, /*AllowLDSDMA=*/false)) {
-        for (auto &U : MRI->use_instructions(Reg))
-          Users.push_back(&U);
+        bool FeedsBuffer = false;
+        for (MachineOperand &Use : MRI->use_operands(Reg)) {
+          if (State == ViaSALU && needsBufferWaterfall(Use, *TII))
+            FeedsBuffer = true;
+          AddUser(Use.getParent(), !Use.getSubReg());
+        }
+        if (FeedsBuffer)
+          BufferOperandCopies[Inst].push_back(Info.ID);
       }
-    }
-    for (auto *U : Users) {
-      if (TII->isSALU(*U))
-        Info.SChain.insert(U);
-      AnalysisWorklist.push_back(U);
     }
   }
   V2SCopies[Info.ID] = std::move(Info);
@@ -1057,6 +1100,7 @@ bool SIFixSGPRCopies::needToBeConvertedToVALU(V2SCopyInfo *Info) {
   // by regalloc. Also we take care of the V2SCopies of the differnt subregs
   // of the same register.
   SmallSet<std::pair<Register, unsigned>, 4> SrcRegs;
+  bool KeepScalar = Info->FeedsSGPROnlyBufOperand;
   for (auto J : Info->Siblings) {
     auto *InfoIt = V2SCopies.find(J);
     if (InfoIt != V2SCopies.end()) {
@@ -1064,6 +1108,14 @@ bool SIFixSGPRCopies::needToBeConvertedToVALU(V2SCopyInfo *Info) {
       if (SiblingCopy->isImplicitDef())
         // the COPY has already been MoveToVALUed
         continue;
+
+      // A sign extension can copy the same VGPR both for a scalar shift
+      // and for the low half of a REG_SEQUENCE. Moving either copy to
+      // VALU can force the shared chain to VALU.
+      if (InfoIt->second.FeedsSGPROnlyBufOperand &&
+          SiblingCopy->getParent() == Info->Copy->getParent() &&
+          SiblingCopy->getOperand(1).isIdenticalTo(Info->Copy->getOperand(1)))
+        KeepScalar = true;
 
       SrcRegs.insert(std::pair(SiblingCopy->getOperand(1).getReg(),
                                SiblingCopy->getOperand(1).getSubReg()));
@@ -1075,11 +1127,24 @@ bool SIFixSGPRCopies::needToBeConvertedToVALU(V2SCopyInfo *Info) {
       Info->NumSVCopies + Info->SiblingPenalty + Info->NumReadfirstlanes;
   unsigned Profit = Info->SChain.size();
   Info->Score = Penalty > Profit ? 0 : Profit - Penalty;
-  Info->NeedToBeConvertedToVALU = Info->Score < 3;
+  // Prefer a readfirstlane to a waterfall even for a short scalar chain.
+  Info->NeedToBeConvertedToVALU = !KeepScalar && Info->Score < 3;
   return Info->NeedToBeConvertedToVALU;
 }
 
 void SIFixSGPRCopies::lowerVGPR2SGPRCopies(MachineFunction &MF) {
+  // Copies with no SALU users always move to VALU. If one feeds the same
+  // descriptor, keeping another input scalar cannot avoid the waterfall.
+  // Check each operand definition separately after analyzing all copies.
+  for (auto &[Def, IDs] : BufferOperandCopies) {
+    if (llvm::any_of(SiblingPenalty[Def], [&](unsigned ID) {
+          return V2SCopies.at(ID).SChain.empty();
+        }))
+      continue;
+    for (unsigned ID : IDs)
+      V2SCopies.at(ID).FeedsSGPROnlyBufOperand = true;
+  }
+  BufferOperandCopies.clear();
 
   SmallVector<unsigned, 8> LoweringWorklist;
   for (auto &C : V2SCopies) {
