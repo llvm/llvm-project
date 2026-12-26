@@ -776,6 +776,11 @@ public:
     return findPointerAuthContent(T) != PointerAuthContent::None;
   }
 
+  /// Whether \p RD has a non-static member or base which is itself
+  /// dynamic or contains a dynamic subobject. Does not track if
+  /// \p RD itself is dynamic.
+  bool hasDynamicSubobject(const CXXRecordDecl *RD) const;
+
 private:
   llvm::DenseMap<const CXXRecordDecl *, CXXRecordDeclRelocationInfo>
       RelocatableClasses;
@@ -794,6 +799,7 @@ private:
   PointerAuthContent findPointerAuthContent(QualType T) const;
   mutable llvm::DenseMap<const RecordDecl *, PointerAuthContent>
       RecordContainsAddressDiscriminatedPointerAuth;
+  mutable llvm::DenseMap<const CXXRecordDecl *, bool> RecordHasDynamicSubobject;
 
   ImportDecl *FirstLocalImport = nullptr;
   ImportDecl *LastLocalImport = nullptr;

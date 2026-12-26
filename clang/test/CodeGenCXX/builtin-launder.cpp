@@ -259,6 +259,17 @@ extern "C" void test_builtin_launder_base(WithBase<TestVirtualFn> *p) {
   auto *d = __builtin_launder(p);
 }
 
+template struct WithBase<TestVirtualMember>;
+
+// CHECK-LABEL: define{{.*}} void @test_builtin_launder_base_with_virtual_member(
+extern "C" void test_builtin_launder_base_with_virtual_member(WithBase<TestVirtualMember> *p) {
+  // CHECK: entry
+  // CHECK-NONSTRICT-NOT: @llvm.launder.invariant.group
+  // CHECK-STRICT: @llvm.launder.invariant.group
+  // CHECK: ret void
+  auto *d = __builtin_launder(p);
+}
+
 /// The test cases in this namespace technically need to be laundered according
 /// to the language in the standard (ie they have const or reference subobjects)
 /// but LLVM doesn't currently optimize on these cases -- so Clang emits
