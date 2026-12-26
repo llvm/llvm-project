@@ -91,13 +91,14 @@ auto IsVariableHelper::operator()(const Symbol &symbol) const -> Result {
 }
 auto IsVariableHelper::operator()(const Component &x) const -> Result {
   const Symbol &comp{x.GetLastSymbol()};
-  return (*this)(comp) && (IsPointer(comp) || (*this)(x.base()));
+  return (*this)(comp).value_or(false) &&
+      (IsPointer(comp) || (*this)(x.base()).value_or(false));
 }
 auto IsVariableHelper::operator()(const ArrayRef &x) const -> Result {
   return (*this)(x.base());
 }
 auto IsVariableHelper::operator()(const Substring &x) const -> Result {
-  return (*this)(x.GetBaseObject());
+  return (*this)(x.parent());
 }
 auto IsVariableHelper::operator()(const ProcedureDesignator &x) const
     -> Result {
