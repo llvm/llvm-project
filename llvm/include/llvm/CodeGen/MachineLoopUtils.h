@@ -12,6 +12,7 @@
 #include "llvm/Support/Compiler.h"
 
 namespace llvm {
+class LiveIntervals;
 class MachineBasicBlock;
 class MachineDomTreeUpdater;
 class MachineRegisterInfo;
@@ -34,11 +35,13 @@ enum LoopPeelDirection {
 /// clone so as to execute a single iteration.
 ///
 /// The trip count of Loop is not updated. If \p MDTU is not null, it is
-/// updated for the CFG changes.
+/// updated for the CFG changes. If provided, \p LIS registers the new block
+/// before any instructions are cloned into it.
 LLVM_ABI MachineBasicBlock *
 PeelSingleBlockLoop(LoopPeelDirection Direction, MachineBasicBlock *Loop,
                     MachineRegisterInfo &MRI, const TargetInstrInfo *TII,
-                    MachineDomTreeUpdater *MDTU = nullptr);
+                    MachineDomTreeUpdater *MDTU = nullptr,
+                    LiveIntervals *LIS = nullptr);
 
 } // namespace llvm
 
