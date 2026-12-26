@@ -1,0 +1,253 @@
+# RUN: llc -mtriple=amdgpu12.50 -run-pass=amdgpu-pre-ra-optimizations -o - %s | FileCheck %s
+# RUN: llc -mtriple=amdgpu12.50 -passes=amdgpu-pre-ra-optimizations -o - %s | FileCheck %s
+
+# %11 is carried around %bb.1, and the values live through the loop push the
+# header past 256 VGPRs, so only %11 is flagged.
+# CHECK-LABEL: name: carried
+# CHECK-NOT:   LOOP_CARRIED_ACC
+# CHECK:       id: 11, class: vreg_256_align2, preferred-register: '', flags: [
+# CHECK-NEXT:  LOOP_CARRIED_ACC ] }
+# CHECK-NOT:   LOOP_CARRIED_ACC
+
+# The same loop on its own stays well inside v0-v255.
+# CHECK-LABEL: name: carried_low_pressure
+# CHECK-NOT:   LOOP_CARRIED_ACC
+
+# CHECK-LABEL: name: flag_round_trips
+# CHECK:       id: 0, class: vreg_256_align2, preferred-register: '', flags: [ LOOP_CARRIED_ACC ] }
+
+# The WMMA reads a copy made each iteration, but %11 is still live around
+# %bb.1, and the spill weight applies to the whole interval.
+# CHECK-LABEL: name: reinitialized_before_wmma
+# CHECK-NOT:   LOOP_CARRIED_ACC
+# CHECK:       id: 11, class: vreg_256_align2, preferred-register: '', flags: [
+# CHECK-NEXT:  LOOP_CARRIED_ACC ] }
+# CHECK-NOT:   LOOP_CARRIED_ACC
+
+# Rescaling part of %11 each iteration, as flash attention does, still leaves
+# it carried.
+# CHECK-LABEL: name: rescaled_acc
+# CHECK-NOT:   LOOP_CARRIED_ACC
+# CHECK:       id: 11, class: vreg_256_align2, preferred-register: '', flags: [
+# CHECK-NEXT:  LOOP_CARRIED_ACC ] }
+# CHECK-NOT:   LOOP_CARRIED_ACC
+
+# %11 is carried around %bb.1, but the WMMA writes only part of it.
+# CHECK-LABEL: name: carried_subreg_acc
+# CHECK-NOT:   LOOP_CARRIED_ACC
+
+---
+name:            carried
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: vreg_1024_align2 }
+  - { id: 1, class: vreg_1024_align2 }
+  - { id: 2, class: vreg_1024_align2 }
+  - { id: 3, class: vreg_1024_align2 }
+  - { id: 4, class: vreg_1024_align2 }
+  - { id: 5, class: vreg_1024_align2 }
+  - { id: 6, class: vreg_1024_align2 }
+  - { id: 7, class: vreg_1024_align2 }
+  - { id: 8, class: vreg_1024_align2 }
+  - { id: 9, class: vreg_256_align2 }
+  - { id: 10, class: vreg_256_align2 }
+  - { id: 11, class: vreg_256_align2 }
+machineFunctionInfo:
+  isEntryFunction: true
+body:             |
+  bb.0:
+    successors: %bb.1
+    %0:vreg_1024_align2 = IMPLICIT_DEF
+    %1:vreg_1024_align2 = IMPLICIT_DEF
+    %2:vreg_1024_align2 = IMPLICIT_DEF
+    %3:vreg_1024_align2 = IMPLICIT_DEF
+    %4:vreg_1024_align2 = IMPLICIT_DEF
+    %5:vreg_1024_align2 = IMPLICIT_DEF
+    %6:vreg_1024_align2 = IMPLICIT_DEF
+    %7:vreg_1024_align2 = IMPLICIT_DEF
+    %8:vreg_1024_align2 = IMPLICIT_DEF
+    %9:vreg_256_align2 = IMPLICIT_DEF
+    %10:vreg_256_align2 = IMPLICIT_DEF
+    %11:vreg_256_align2 = IMPLICIT_DEF
+
+  bb.1:
+    successors: %bb.1, %bb.2
+    early-clobber %11:vreg_256_align2 = V_WMMA_F32_16X16X32_F16_w32_twoaddr %9, %10, 8, %11, 0, 0, 0, 0, implicit $exec
+    S_CBRANCH_SCC1 %bb.1, implicit undef $scc
+
+  bb.2:
+    S_NOP 0, implicit %0, implicit %1, implicit %2, implicit %3, implicit %4, implicit %5, implicit %6, implicit %7, implicit %8, implicit %11
+    S_ENDPGM 0
+...
+---
+name:            carried_low_pressure
+tracksRegLiveness: true
+registers:
+  - { id: 9, class: vreg_256_align2 }
+  - { id: 10, class: vreg_256_align2 }
+  - { id: 11, class: vreg_256_align2 }
+machineFunctionInfo:
+  isEntryFunction: true
+body:             |
+  bb.0:
+    successors: %bb.1
+    %9:vreg_256_align2 = IMPLICIT_DEF
+    %10:vreg_256_align2 = IMPLICIT_DEF
+    %11:vreg_256_align2 = IMPLICIT_DEF
+
+  bb.1:
+    successors: %bb.1, %bb.2
+    early-clobber %11:vreg_256_align2 = V_WMMA_F32_16X16X32_F16_w32_twoaddr %9, %10, 8, %11, 0, 0, 0, 0, implicit $exec
+    S_CBRANCH_SCC1 %bb.1, implicit undef $scc
+
+  bb.2:
+    S_NOP 0, implicit %11
+    S_ENDPGM 0
+...
+---
+name:            flag_round_trips
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: vreg_256_align2, flags: [ LOOP_CARRIED_ACC ] }
+machineFunctionInfo:
+  isEntryFunction: true
+body:             |
+  bb.0:
+    %0:vreg_256_align2 = IMPLICIT_DEF
+    S_NOP 0, implicit %0
+    S_ENDPGM 0
+...
+---
+name:            reinitialized_before_wmma
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: vreg_1024_align2 }
+  - { id: 1, class: vreg_1024_align2 }
+  - { id: 2, class: vreg_1024_align2 }
+  - { id: 3, class: vreg_1024_align2 }
+  - { id: 4, class: vreg_1024_align2 }
+  - { id: 5, class: vreg_1024_align2 }
+  - { id: 6, class: vreg_1024_align2 }
+  - { id: 7, class: vreg_1024_align2 }
+  - { id: 8, class: vreg_1024_align2 }
+  - { id: 9, class: vreg_256_align2 }
+  - { id: 10, class: vreg_256_align2 }
+  - { id: 11, class: vreg_256_align2 }
+machineFunctionInfo:
+  isEntryFunction: true
+body:             |
+  bb.0:
+    successors: %bb.1
+    %0:vreg_1024_align2 = IMPLICIT_DEF
+    %1:vreg_1024_align2 = IMPLICIT_DEF
+    %2:vreg_1024_align2 = IMPLICIT_DEF
+    %3:vreg_1024_align2 = IMPLICIT_DEF
+    %4:vreg_1024_align2 = IMPLICIT_DEF
+    %5:vreg_1024_align2 = IMPLICIT_DEF
+    %6:vreg_1024_align2 = IMPLICIT_DEF
+    %7:vreg_1024_align2 = IMPLICIT_DEF
+    %8:vreg_1024_align2 = IMPLICIT_DEF
+    %9:vreg_256_align2 = IMPLICIT_DEF
+    %10:vreg_256_align2 = IMPLICIT_DEF
+    %11:vreg_256_align2 = IMPLICIT_DEF
+
+  bb.1:
+    successors: %bb.1, %bb.2
+    S_NOP 0, implicit %11
+    %11:vreg_256_align2 = COPY %10
+    early-clobber %11:vreg_256_align2 = V_WMMA_F32_16X16X32_F16_w32_twoaddr %9, %10, 8, %11, 0, 0, 0, 0, implicit $exec
+    S_CBRANCH_SCC1 %bb.1, implicit undef $scc
+
+  bb.2:
+    S_NOP 0, implicit %0, implicit %1, implicit %2, implicit %3, implicit %4, implicit %5, implicit %6, implicit %7, implicit %8, implicit %11
+    S_ENDPGM 0
+...
+---
+name:            rescaled_acc
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: vreg_1024_align2 }
+  - { id: 1, class: vreg_1024_align2 }
+  - { id: 2, class: vreg_1024_align2 }
+  - { id: 3, class: vreg_1024_align2 }
+  - { id: 4, class: vreg_1024_align2 }
+  - { id: 5, class: vreg_1024_align2 }
+  - { id: 6, class: vreg_1024_align2 }
+  - { id: 7, class: vreg_1024_align2 }
+  - { id: 8, class: vreg_1024_align2 }
+  - { id: 9, class: vreg_256_align2 }
+  - { id: 10, class: vreg_256_align2 }
+  - { id: 11, class: vreg_256_align2 }
+  - { id: 12, class: vgpr_32 }
+machineFunctionInfo:
+  isEntryFunction: true
+body:             |
+  bb.0:
+    successors: %bb.1
+    %0:vreg_1024_align2 = IMPLICIT_DEF
+    %1:vreg_1024_align2 = IMPLICIT_DEF
+    %2:vreg_1024_align2 = IMPLICIT_DEF
+    %3:vreg_1024_align2 = IMPLICIT_DEF
+    %4:vreg_1024_align2 = IMPLICIT_DEF
+    %5:vreg_1024_align2 = IMPLICIT_DEF
+    %6:vreg_1024_align2 = IMPLICIT_DEF
+    %7:vreg_1024_align2 = IMPLICIT_DEF
+    %8:vreg_1024_align2 = IMPLICIT_DEF
+    %9:vreg_256_align2 = IMPLICIT_DEF
+    %10:vreg_256_align2 = IMPLICIT_DEF
+    %11:vreg_256_align2 = IMPLICIT_DEF
+    %12:vgpr_32 = IMPLICIT_DEF
+
+  bb.1:
+    successors: %bb.1, %bb.2
+    %11.sub0:vreg_256_align2 = V_MUL_F32_e32 %12, %11.sub0, implicit $mode, implicit $exec
+    early-clobber %11:vreg_256_align2 = V_WMMA_F32_16X16X32_F16_w32_twoaddr %9, %10, 8, %11, 0, 0, 0, 0, implicit $exec
+    S_CBRANCH_SCC1 %bb.1, implicit undef $scc
+
+  bb.2:
+    S_NOP 0, implicit %0, implicit %1, implicit %2, implicit %3, implicit %4, implicit %5, implicit %6, implicit %7, implicit %8, implicit %11
+    S_ENDPGM 0
+...
+---
+name:            carried_subreg_acc
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: vreg_1024_align2 }
+  - { id: 1, class: vreg_1024_align2 }
+  - { id: 2, class: vreg_1024_align2 }
+  - { id: 3, class: vreg_1024_align2 }
+  - { id: 4, class: vreg_1024_align2 }
+  - { id: 5, class: vreg_1024_align2 }
+  - { id: 6, class: vreg_1024_align2 }
+  - { id: 7, class: vreg_1024_align2 }
+  - { id: 8, class: vreg_1024_align2 }
+  - { id: 9, class: vreg_256_align2 }
+  - { id: 10, class: vreg_256_align2 }
+  - { id: 11, class: vreg_512_align2 }
+machineFunctionInfo:
+  isEntryFunction: true
+body:             |
+  bb.0:
+    successors: %bb.1
+    %0:vreg_1024_align2 = IMPLICIT_DEF
+    %1:vreg_1024_align2 = IMPLICIT_DEF
+    %2:vreg_1024_align2 = IMPLICIT_DEF
+    %3:vreg_1024_align2 = IMPLICIT_DEF
+    %4:vreg_1024_align2 = IMPLICIT_DEF
+    %5:vreg_1024_align2 = IMPLICIT_DEF
+    %6:vreg_1024_align2 = IMPLICIT_DEF
+    %7:vreg_1024_align2 = IMPLICIT_DEF
+    %8:vreg_1024_align2 = IMPLICIT_DEF
+    %9:vreg_256_align2 = IMPLICIT_DEF
+    %10:vreg_256_align2 = IMPLICIT_DEF
+    %11:vreg_512_align2 = IMPLICIT_DEF
+
+  bb.1:
+    successors: %bb.1, %bb.2
+    early-clobber %11.sub0_sub1_sub2_sub3_sub4_sub5_sub6_sub7:vreg_512_align2 = V_WMMA_F32_16X16X32_F16_w32_twoaddr %9, %10, 8, %11.sub0_sub1_sub2_sub3_sub4_sub5_sub6_sub7, 0, 0, 0, 0, implicit $exec
+    S_CBRANCH_SCC1 %bb.1, implicit undef $scc
+
+  bb.2:
+    S_NOP 0, implicit %0, implicit %1, implicit %2, implicit %3, implicit %4, implicit %5, implicit %6, implicit %7, implicit %8, implicit %11
+    S_ENDPGM 0
+...

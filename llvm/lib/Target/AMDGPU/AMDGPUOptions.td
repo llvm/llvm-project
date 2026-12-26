@@ -351,6 +351,8 @@ defm : ValueField<"amdgpu-long-branch-factor", "double", "1.0",
 // GCNPreRAOptimizations.cpp
 defm : BoolField<"amdgpu-anti-hints", "true",
   "Enable register allocation anti-hints">;
+defm : BoolField<"amdgpu-loop-carried-acc", "true",
+  "Raise the spill weight of loop-carried WMMA accumulators">;
 
 // GCNRegPressure.cpp
 defm : BoolField<"amdgpu-print-rp-downward", "false",
@@ -456,6 +458,8 @@ defm : BoolField<"amdgpu-skip-cache-invalidations", "false",
 defm : BoolField<"amdgpu-prealloc-sgpr-spill-vgprs", "false", "">;
 
 // SIRegisterInfo.cpp
+defm : ValueField<"amdgpu-loop-carried-acc-spill-weight-scale", "float", "10.0f",
+  "Scale the spill weight of loop-carried WMMA accumulators by this factor (1 to 1000)">;
 defm : BoolField<"amdgpu-spill-cfi-saved-regs", "false",
   "Enable spilling the registers required for CFI emission">;
 defm : BoolField<"amdgpu-spill-sgpr-to-vgpr", "true",
