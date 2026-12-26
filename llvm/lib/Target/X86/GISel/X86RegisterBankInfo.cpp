@@ -145,6 +145,14 @@ X86GenRegisterBankInfo::getPartialMappingIdx(const MachineInstr &MI,
   const X86Subtarget *ST = &MF->getSubtarget<X86Subtarget>();
   bool HasSSE1 = ST->hasSSE1();
   bool HasSSE2 = ST->hasSSE2();
+  // On i386 with SSE2, the legalizer splits 64-bit integer memory
+  // accesses. The remaining full-width scalar loads and stores use XMM.
+  if (!ST->is64Bit() && HasSSE2 && Ty == LLT::scalar(64) &&
+      (MI.getOpcode() == TargetOpcode::G_LOAD ||
+       MI.getOpcode() == TargetOpcode::G_STORE) &&
+      cast<GLoadStore>(MI).getMMO().getMemoryType() == Ty)
+    return PMI_FP64;
+
   // 80 bits is only generated for X87 floating points.
   if (Ty.getSizeInBits() == 80)
     isFP = true;
