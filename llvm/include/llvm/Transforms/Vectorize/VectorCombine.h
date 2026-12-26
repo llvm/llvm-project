@@ -25,9 +25,16 @@ class VectorCombinePass : public OptionalPassInfoMixin<VectorCombinePass> {
   /// vector operations.
   bool TryEarlyFoldsOnly;
 
+  /// If true, only perform foldBinopOfReductions. Used for the late invocation
+  /// that cleans up reductions exposed by loop unrolling, so that it does not
+  /// also apply unrelated canonicalizations.
+  bool ReductionFoldsOnly;
+
 public:
-  VectorCombinePass(bool TryEarlyFoldsOnly = false)
-      : TryEarlyFoldsOnly(TryEarlyFoldsOnly) {}
+  VectorCombinePass(bool TryEarlyFoldsOnly = false,
+                    bool ReductionFoldsOnly = false)
+      : TryEarlyFoldsOnly(TryEarlyFoldsOnly),
+        ReductionFoldsOnly(ReductionFoldsOnly) {}
 
   LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &);
 
