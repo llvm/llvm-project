@@ -52,10 +52,8 @@ namespace mlir::xegpu::detail::axis_dataflow {
 // AxisInfo: per-axis contiguity / constancy / divisibility lattice.
 //===----------------------------------------------------------------------===//
 
-/// Sentinel "very large" value for unconstrained dimensions. Any real shape is
-/// far smaller, so component-wise `min` collapses this to the truth. It is not
-/// `numeric_limits<int64_t>::max()` because divisibility values are multiplied
-/// (e.g. in `visitMul`); `1 << 30` keeps those products well within `int64_t`.
+/// A large default bound represents dimensions that have no known constraint.
+/// Products of power-of-two divisors are checked for overflow and capped here.
 static constexpr int64_t kAxisInfoTop = 1LL << 30;
 
 /// Per-dimension axis information for an SSA vector value of integer / index
@@ -76,20 +74,26 @@ static constexpr int64_t kAxisInfoTop = 1LL << 30;
 ///     read 1). For a multi-dim vector each inner-dim slice is its own
 ///     progression; their bases may differ, with the shared inner alignment in
 ///     `divisibility[innerDim]`.
+///   - `nonNegative`: true when every element is known to be non-negative.
+///     Unsigned division, remainder, and right shift interpret negative
+///     elements as large unsigned values.
+///     These operations require this fact before they can use stride facts.
 ///
 /// Only `contiguity[innerDim]` is consumed when stamping, but all dimensions
 /// are tracked because `vector.transpose` / `vector.shape_cast` permute or move
 /// per-dim info between axes, so an intermediate value's outer dims can become
 /// the inner dim of a later value.
 ///
-/// Pessimistic / entry value: contiguity=1, constancy=1, divisibility=1,
-/// innerStride absent.
+/// Without useful facts, `contiguity`, `constancy`, and `divisibility` each
+/// start at 1. Neither a constant nor an inner stride is known.
+/// The analysis also starts without proof that the elements are non-negative.
 struct AxisInfo {
   SmallVector<int64_t> contiguity;
   SmallVector<int64_t> constancy;
   SmallVector<int64_t> divisibility;
   std::optional<int64_t> knownConstant;
   std::optional<int64_t> innerStride;
+  bool nonNegative = false;
 
   AxisInfo() = default;
 
@@ -107,7 +111,8 @@ struct AxisInfo {
   bool operator==(const AxisInfo &rhs) const {
     return contiguity == rhs.contiguity && constancy == rhs.constancy &&
            divisibility == rhs.divisibility &&
-           knownConstant == rhs.knownConstant && innerStride == rhs.innerStride;
+           knownConstant == rhs.knownConstant &&
+           innerStride == rhs.innerStride && nonNegative == rhs.nonNegative;
   }
 
   /// Conservative join (lattice meet). When a value can arrive from several
@@ -139,6 +144,7 @@ struct AxisInfo {
     if (lhs.innerStride && rhs.innerStride &&
         *lhs.innerStride == *rhs.innerStride)
       out.innerStride = lhs.innerStride;
+    out.nonNegative = lhs.nonNegative && rhs.nonNegative;
     return out;
   }
 
@@ -154,17 +160,49 @@ struct AxisInfo {
       os << " const=" << *knownConstant;
     if (innerStride)
       os << " innerStride=" << *innerStride;
+    if (nonNegative)
+      os << " nonNegative";
   }
 };
 
 using AxisInfoLattice = dataflow::Lattice<AxisInfo>;
 
-/// Power-of-two divisor of `v`. Returns `kAxisInfoTop` when `v == 0`.
+/// Return the largest power of two that divides the given value.
+/// Use `kAxisInfoTop` for zero, which is divisible by every power of two.
+/// Also use it for INT64_MIN, since 2^63 cannot fit in int64_t.
 static int64_t highestPow2Divisor(int64_t v) {
-  if (v == 0)
+  if (v == 0 || v == std::numeric_limits<int64_t>::min())
     return kAxisInfoTop;
   uint64_t u = static_cast<uint64_t>(std::abs(v));
   return static_cast<int64_t>(u & (~u + 1));
+}
+
+/// Multiply two power-of-two divisors, with `kAxisInfoTop` as the upper bound.
+/// Return that bound if the product does not fit in int64_t.
+static int64_t mulDivisibility(int64_t a, int64_t b) {
+  int64_t product;
+  if (llvm::MulOverflow(a, b, product))
+    return kAxisInfoTop;
+  return std::min(kAxisInfoTop, product);
+}
+
+/// Multiply a stride by a factor when the product fits in int64_t.
+/// Otherwise, return std::nullopt to leave the resulting stride unknown.
+static std::optional<int64_t> mulStride(int64_t a, int64_t b) {
+  int64_t product;
+  if (llvm::MulOverflow(a, b, product))
+    return std::nullopt;
+  return product;
+}
+
+/// Integer results narrower than 32 bits get no useful analysis facts.
+/// This also applies to vectors with integer elements narrower than 32 bits.
+/// For example, adding 254 and 2 in i8 wraps to zero.
+/// For wider integers and `index`, arithmetic is still assumed not to wrap.
+/// The analysis does not prove that assumption for these wider types.
+static bool isNarrowInteger(Type t) {
+  auto intTy = dyn_cast<IntegerType>(getElementTypeOrSelf(t));
+  return intTy && intTy.getWidth() < 32;
 }
 
 /// Initial lattice value for an SSA value when no transfer function applies.
@@ -183,6 +221,7 @@ static AxisInfo splatAxisInfo(ArrayRef<int64_t> shape, int64_t c) {
   v.divisibility.assign(r, highestPow2Divisor(c));
   v.knownConstant = c;
   v.innerStride = 0;
+  v.nonNegative = c >= 0;
   return v;
 }
 
@@ -197,6 +236,10 @@ public:
   LogicalResult visitOperation(Operation *op,
                                ArrayRef<const AxisInfoLattice *> operands,
                                ArrayRef<AxisInfoLattice *> results) override {
+    if (llvm::any_of(op->getResultTypes(), isNarrowInteger)) {
+      setAllPessimistic(op, results);
+      return success();
+    }
     if (auto step = dyn_cast<vector::StepOp>(op))
       return visitStep(step, results);
     if (auto cst = dyn_cast<arith::ConstantOp>(op))
@@ -234,9 +277,9 @@ public:
     if (auto sel = dyn_cast<arith::SelectOp>(op))
       return visitSelect(sel, operands, results);
     if (auto cast = dyn_cast<arith::IndexCastOp>(op))
-      return visitPassThrough(cast, operands, results);
+      return visitIndexCast</*IsUnsigned=*/false>(cast, operands, results);
     if (auto cast = dyn_cast<arith::IndexCastUIOp>(op))
-      return visitPassThrough(cast, operands, results);
+      return visitIndexCast</*IsUnsigned=*/true>(cast, operands, results);
     setAllPessimistic(op, results);
     return success();
   }
@@ -264,6 +307,7 @@ private:
     v.constancy = {1};
     v.divisibility = {kAxisInfoTop};
     v.innerStride = 1;
+    v.nonNegative = true;
     propagateIfChanged(results[0], results[0]->join(v));
     return success();
   }
@@ -286,6 +330,7 @@ private:
         v.constancy = {1};
         v.divisibility = {highestPow2Divisor(c)};
         v.knownConstant = c;
+        v.nonNegative = c >= 0;
         propagateIfChanged(results[0], results[0]->join(v));
         return success();
       }
@@ -328,7 +373,14 @@ private:
     auto values = llvm::to_vector(dense.getValues<APInt>());
     int64_t innerCont = inner;
     int64_t innerConst = inner;
-    int64_t innerStride = values[1].getSExtValue() - values[0].getSExtValue();
+    // An adjacent difference outside int64_t leaves the inner stride unknown.
+    constexpr int64_t kNotAP = std::numeric_limits<int64_t>::min();
+    auto difference = [&](int64_t a, int64_t b) {
+      int64_t diff;
+      return llvm::SubOverflow(a, b, diff) ? kNotAP : diff;
+    };
+    int64_t innerStride =
+        difference(values[1].getSExtValue(), values[0].getSExtValue());
     int64_t base = values[0].getSExtValue();
     int64_t baseDiv = highestPow2Divisor(base);
     for (int64_t o = 0; o < outer; ++o) {
@@ -337,9 +389,9 @@ private:
       for (int64_t i = 1; i < inner; ++i) {
         int64_t cur = values[o * inner + i].getSExtValue();
         int64_t prev = values[o * inner + i - 1].getSExtValue();
-        int64_t diff = cur - prev;
+        int64_t diff = difference(cur, prev);
         if (diff != innerStride)
-          innerStride = std::numeric_limits<int64_t>::min(); // not AP
+          innerStride = kNotAP;
         if (diff != 1)
           innerCont = std::min<int64_t>(innerCont, i);
         if (diff != 0)
@@ -353,8 +405,10 @@ private:
       v.constancy[r - 1] = innerConst;
     // For a non-AP inner dim, leave at pessimistic.
     v.divisibility[r - 1] = baseDiv;
-    if (innerStride != std::numeric_limits<int64_t>::min())
+    if (innerStride != kNotAP)
       v.innerStride = innerStride;
+    v.nonNegative = llvm::all_of(
+        values, [](const APInt &value) { return !value.isNegative(); });
     propagateIfChanged(results[0], results[0]->join(v));
     return success();
   }
@@ -403,6 +457,7 @@ private:
     }
     if (src.knownConstant)
       v.knownConstant = src.knownConstant;
+    v.nonNegative = src.nonNegative;
     // A broadcast that fans out a scalar / leading-1 source has the broadcast
     // dim repeating its value -> inner stride 0. Otherwise, the trailing
     // source dim's stride is preserved when its extent matches the result.
@@ -485,6 +540,7 @@ private:
     }
     if (src.knownConstant)
       v.knownConstant = src.knownConstant;
+    v.nonNegative = src.nonNegative;
     // Identity-like and general row-major reshape both preserve the source
     // inner-stride property when the source has a single AP characterization.
     if (src.innerStride)
@@ -520,6 +576,7 @@ private:
     }
     if (src.knownConstant)
       v.knownConstant = src.knownConstant;
+    v.nonNegative = src.nonNegative;
     // innerStride only survives when the new inner dim came from the old
     // inner dim (otherwise a different axis is now the contiguous one).
     if (src.innerStride && perm.back() == src.getRank() - 1)
@@ -558,6 +615,14 @@ private:
       v.constancy[d] = std::min(lhsConst, rhsConst);
       v.divisibility[d] = std::gcd(lhs.divisibility[d], rhs.divisibility[d]);
     }
+    // Assuming no wrap, adding two non-negative values keeps the result
+    // non-negative. Subtracting a uniform constant at most zero preserves a
+    // non-negative input.
+    if (IsSub)
+      v.nonNegative =
+          lhs.nonNegative && rhs.knownConstant && *rhs.knownConstant <= 0;
+    else
+      v.nonNegative = lhs.nonNegative && rhs.nonNegative;
     // x + uniform-c: stride preserved. x - uniform-c: same. uniform-c - x:
     // stride flips sign (only useful for the "stride 0" case, which it
     // preserves trivially).
@@ -568,7 +633,11 @@ private:
     if (lhs.innerStride && isUniform(rhs)) {
       v.innerStride = *lhs.innerStride;
     } else if (rhs.innerStride && isUniform(lhs)) {
-      v.innerStride = IsSub ? -*rhs.innerStride : *rhs.innerStride;
+      // Negating INT64_MIN would overflow int64_t, so leave the stride unknown.
+      if (!IsSub)
+        v.innerStride = *rhs.innerStride;
+      else if (*rhs.innerStride != std::numeric_limits<int64_t>::min())
+        v.innerStride = -*rhs.innerStride;
     }
     propagateIfChanged(results[0], results[0]->join(v));
     return success();
@@ -597,8 +666,8 @@ private:
     };
     for (unsigned d = 0; d < r; ++d) {
       v.constancy[d] = std::min({shape[d], lhs.constancy[d], rhs.constancy[d]});
-      v.divisibility[d] = std::min<int64_t>(
-          kAxisInfoTop, lhs.divisibility[d] * rhs.divisibility[d]);
+      v.divisibility[d] =
+          mulDivisibility(lhs.divisibility[d], rhs.divisibility[d]);
       // Multiplying by uniform `s` only keeps contiguity when `s == 1`.
       if (unitConstant(lhs, d, shape[d]))
         v.contiguity[d] = std::min(rhs.contiguity[d], shape[d]);
@@ -607,32 +676,37 @@ private:
       else
         v.contiguity[d] = 1;
     }
+    v.nonNegative = lhs.nonNegative && rhs.nonNegative;
     // x * uniform-c: stride scales by c. (Both operands uniform => 0.)
     unsigned inner = vt.getRank() - 1;
     auto isUniformInner = [&](const AxisInfo &a) {
       return a.constancy[inner] >= shape[inner];
     };
     if (lhs.innerStride && isUniformInner(rhs) && rhs.knownConstant) {
-      v.innerStride = *lhs.innerStride * *rhs.knownConstant;
+      v.innerStride = mulStride(*lhs.innerStride, *rhs.knownConstant);
     } else if (rhs.innerStride && isUniformInner(lhs) && lhs.knownConstant) {
-      v.innerStride = *rhs.innerStride * *lhs.knownConstant;
+      v.innerStride = mulStride(*rhs.innerStride, *lhs.knownConstant);
     }
     propagateIfChanged(results[0], results[0]->join(v));
     return success();
   }
 
-  // arith.divui / arith.divsi / arith.remui / arith.remsi by a uniform
-  // positive constant `c`. The lhs must be an arithmetic progression (AP)
-  // along the inner dim, i.e. its values step by a constant stride `s`, and
-  // `c` must divide `s`.
+  // Track division and remainder by the same positive constant `c` everywhere.
+  // Inputs must have a known stride: the same difference between neighboring
+  // elements. The stride along the innermost dimension must be divisible by
+  // `c`.
   //
-  // Take the inner row `[0, 2, 4, 6, 8, 10, 12, 14]` (stride s = 2) and c = 2:
-  //   - Division `/ 2` gives `[0, 1, 2, 3, 4, 5, 6, 7]`: a new AP with stride
-  //     `s / c = 1`. A resulting stride of 1 is contiguous, 0 is constant.
-  //   - Remainder `% 2` gives `[0, 0, 0, 0, 0, 0, 0, 0]`: every element folds
-  //     to the same residue, so the row is constant (stride 0).
+  // Unsigned division and remainder require inputs known to be non-negative.
+  // Negative inputs otherwise become large unsigned values and can break the
+  // stride. Signed remainder needs non-negative inputs too, unless every
+  // remainder is zero. For example, signed remainder of [-1, 1, 3] by 2 gives
+  // [-1, 1, 1].
   //
-  // We require positive `c`, so signed and unsigned behave the same.
+  // Division also requires every input element to be divisible by `c`.
+  // Dividing [0, 2, 4, 6] by 2 then gives [0, 1, 2, 3].
+  // The resulting stride is the input stride divided by `c`.
+  // Remainder instead gives a single repeated value along the innermost
+  // dimension. Taking [0, 2, 4, 6] modulo 2 gives [0, 0, 0, 0].
   template <bool IsSigned, bool IsRem, typename OpTy>
   LogicalResult visitDivRem(OpTy op, ArrayRef<const AxisInfoLattice *> operands,
                             ArrayRef<AxisInfoLattice *> results) {
@@ -669,9 +743,18 @@ private:
       propagateIfChanged(results[0], results[0]->join(v));
       return success();
     }
+    bool signedExact = IsSigned && baseDivLhs % c == 0;
+    if (!lhs.nonNegative && (!IsSigned || (IsRem && !signedExact))) {
+      propagateIfChanged(results[0], results[0]->join(v));
+      return success();
+    }
+    v.nonNegative = lhs.nonNegative;
 
     if (IsRem) {
-      // (base + i*s) mod c, with c | s, is the constant base mod c.
+      // Since `c` divides the stride, each element has the same remainder.
+      // The input checks above ensure that this remainder cannot be negative.
+      // A negative input passes those checks only when its remainder is zero.
+      v.nonNegative = true;
       v.innerStride = 0;
       v.constancy[inner] = shape[inner];
       // The remainder is in [0, c-1], so any power-of-two divisor of c is a
@@ -722,6 +805,9 @@ private:
     unsigned inner = r - 1;
     auto shape = vt.getShape();
     AxisInfo v = AxisInfo::getPessimistic(r);
+    // If either input is non-negative, its sign bit is already clear.
+    // Bitwise AND therefore keeps the result's sign bit clear as well.
+    v.nonNegative = lhs.nonNegative || rhs.nonNegative;
 
     // Look for a uniform constant mask on either side.
     auto getUniformMask = [&](const AxisInfo &a) -> std::optional<int64_t> {
@@ -748,7 +834,8 @@ private:
     }
 
     // `m == P - 1` with P a power of 2 -> equivalent to `x mod P`.
-    if (m > 0 && llvm::isPowerOf2_64(static_cast<uint64_t>(m + 1))) {
+    if (m > 0 && m < std::numeric_limits<int64_t>::max() &&
+        llvm::isPowerOf2_64(static_cast<uint64_t>(m + 1))) {
       int64_t P = m + 1;
       if (x.innerStride && *x.innerStride % P == 0) {
         v.innerStride = 0;
@@ -800,18 +887,23 @@ private:
 
     if (IsLeft) {
       // x << k == x * factor.
-      if (lhs.innerStride) {
-        v.innerStride = *lhs.innerStride * factor;
+      if (lhs.innerStride)
+        v.innerStride = mulStride(*lhs.innerStride, factor);
+      if (v.innerStride) {
         if (*v.innerStride == 1)
           v.contiguity[inner] = shape[inner];
         else if (*v.innerStride == 0)
           v.constancy[inner] = shape[inner];
       }
-      v.divisibility[inner] =
-          std::min<int64_t>(kAxisInfoTop, lhs.divisibility[inner] * factor);
+      v.divisibility[inner] = mulDivisibility(lhs.divisibility[inner], factor);
+      v.nonNegative = lhs.nonNegative;
     } else {
-      // x >> k == x / factor (for non-negative x); same conditions as divui.
-      if (lhs.innerStride && *lhs.innerStride % factor == 0 &&
+      // For non-negative inputs, unsigned right shift acts like division by
+      // `factor`. Keep stride facts only when that division is exact for every
+      // element.
+      v.nonNegative = lhs.nonNegative;
+      if (lhs.nonNegative && lhs.innerStride &&
+          *lhs.innerStride % factor == 0 &&
           lhs.divisibility[inner] % factor == 0) {
         int64_t newStride = *lhs.innerStride / factor;
         v.innerStride = newStride;
@@ -848,15 +940,70 @@ private:
     return success();
   }
 
-  template <typename OpTy>
-  LogicalResult visitPassThrough(OpTy op,
-                                 ArrayRef<const AxisInfoLattice *> operands,
-                                 ArrayRef<AxisInfoLattice *> results) {
+  // Keep only facts that remain true after either kind of index cast.
+  // With 64-bit index, `arith.index_cast` converts 2^31 to i32 value -2^31.
+  // With 64-bit index, `arith.index_castui` turns i32 -1 into 2^32 - 1.
+  //
+  // The analysis treats `index` as between 32 and 64 bits wide.
+  // A signed cast keeps every fact if it cannot discard high bits.
+  // Other casts preserve equal-value groups and an inner stride of zero.
+  // They drop consecutive-value runs and every nonzero inner stride.
+  // Power-of-two divisors are capped at 2^(narrowest width) and `kAxisInfoTop`.
+  //
+  // Keep a known constant unchanged if it fits the narrowest signed width.
+  // Unsigned casts also require that constant to be non-negative.
+  // Otherwise, fold a signed cast to a fixed-width integer exactly.
+  // Drop the known constant in all remaining cases.
+  //
+  // Integer inputs narrower than 32 bits have no useful facts to preserve.
+  template <bool IsUnsigned, typename OpTy>
+  LogicalResult visitIndexCast(OpTy op,
+                               ArrayRef<const AxisInfoLattice *> operands,
+                               ArrayRef<AxisInfoLattice *> results) {
     if (!isa<VectorType>(op.getType())) {
       setAllPessimistic(op, results);
       return success();
     }
-    propagateIfChanged(results[0], results[0]->join(operands[0]->getValue()));
+    AxisInfo src = operands[0]->getValue();
+    if (!src.isInitialized()) {
+      setAllPessimistic(op, results);
+      return success();
+    }
+    Type srcElemTy = getElementTypeOrSelf(op.getIn().getType());
+    Type dstElemTy = getElementTypeOrSelf(op.getType());
+    auto minWidth = [](Type t) -> unsigned {
+      return t.isIndex() ? 32 : t.getIntOrFloatBitWidth();
+    };
+    auto maxWidth = [](Type t) -> unsigned {
+      return t.isIndex() ? 64 : t.getIntOrFloatBitWidth();
+    };
+    if (!IsUnsigned && minWidth(dstElemTy) >= maxWidth(srcElemTy)) {
+      // Sign extension or equal widths preserve every input value and fact.
+      propagateIfChanged(results[0], results[0]->join(src));
+      return success();
+    }
+
+    // One side is `index`, so the minimum possible width cannot exceed 32 bits.
+    unsigned narrowest = std::min(minWidth(srcElemTy), minWidth(dstElemTy));
+    AxisInfo v = AxisInfo::getPessimistic(src.getRank());
+    v.constancy = src.constancy;
+    int64_t divCap = std::min<int64_t>(kAxisInfoTop, int64_t(1) << narrowest);
+    for (unsigned d = 0; d < src.getRank(); ++d)
+      v.divisibility[d] = std::min(src.divisibility[d], divCap);
+    if (src.innerStride && *src.innerStride == 0)
+      v.innerStride = 0;
+    if (src.knownConstant) {
+      int64_t c = *src.knownConstant;
+      int64_t bound = int64_t(1) << (narrowest - 1);
+      bool fits =
+          IsUnsigned ? (c >= 0 && c < bound) : (c >= -bound && c < bound);
+      if (fits)
+        v.knownConstant = c;
+      else if (!IsUnsigned && !dstElemTy.isIndex())
+        v.knownConstant =
+            llvm::SignExtend64(c, dstElemTy.getIntOrFloatBitWidth());
+    }
+    propagateIfChanged(results[0], results[0]->join(v));
     return success();
   }
 };
