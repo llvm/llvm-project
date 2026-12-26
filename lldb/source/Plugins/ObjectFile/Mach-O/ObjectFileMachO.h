@@ -110,9 +110,7 @@ public:
 
   uint32_t GetDependentModules(lldb_private::FileSpecList &files) override;
 
-  lldb_private::FileSpecList GetReExportedLibraries() override {
-    return m_reexported_dylibs;
-  }
+  lldb_private::FileSpecList GetReExportedLibraries() override;
 
   lldb_private::Address GetEntryPointAddress() override;
 
@@ -440,8 +438,9 @@ protected:
   lldb::offset_t m_linkedit_original_offset = 0;
   lldb::addr_t m_text_address = LLDB_INVALID_ADDRESS;
   bool m_thread_context_offsets_valid;
-  lldb_private::FileSpecList m_reexported_dylibs;
-  bool m_allow_assembly_emulation_unwind_plans;
+  /// Read from the load commands on first use by GetReExportedLibraries(),
+  /// with the module's mutex locked.
+  std::optional<lldb_private::FileSpecList> m_reexported_dylibs;
 };
 
 #endif // LLDB_SOURCE_PLUGINS_OBJECTFILE_MACH_O_OBJECTFILEMACHO_H

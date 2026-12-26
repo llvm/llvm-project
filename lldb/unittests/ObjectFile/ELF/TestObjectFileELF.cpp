@@ -28,6 +28,10 @@
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
+#include <chrono>
+#include <future>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 using namespace lldb_private;
@@ -490,6 +494,149 @@ Sections:
 
   auto entry_point_addr = module_sp->GetObjectFile()->GetEntryPointAddress();
   ASSERT_EQ(entry_point_addr.GetAddressClass(), AddressClass::eCode);
+}
+
+// Test that GetAddressClass() doesn't wait for the module's mutex, which
+// another thread may hold for a long time, on an architecture that gets no
+// address classes from its symbols, see ObjectFileELF::GetAddressClassMap().
+TEST_F(ObjectFileELFTest, GetAddressClassDoesntWaitForTheModuleMutexOnX86) {
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_X86_64
+  Entry:           0x1000
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x10
+    Size:            0x20
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+  // Create the symbol table and the UUID, which need the module's mutex.
+  ASSERT_NE(module_sp->GetSymtab(), nullptr);
+  module_sp->GetUUID();
+
+  std::promise<void> locked;
+  std::promise<void> release;
+  std::shared_future<void> release_future = release.get_future().share();
+  std::thread holder([&] {
+    std::lock_guard<std::recursive_mutex> guard(module_sp->GetMutex());
+    locked.set_value();
+    release_future.wait();
+  });
+  locked.get_future().wait();
+  std::future<AddressClass> address_class = std::async(
+      std::launch::async, [&] { return objfile->GetAddressClass(0x1000); });
+  // GetAddressClass() returns right away unless it waits for the module's
+  // mutex, which the holder keeps until after this.  The wait only bounds that
+  // deadlock, so make it long enough that a slow, loaded machine can't fail.
+  const bool finished = address_class.wait_for(std::chrono::minutes(5)) ==
+                        std::future_status::ready;
+  release.set_value();
+  holder.join();
+  ASSERT_TRUE(finished) << "GetAddressClass() waited for the module's mutex";
+  EXPECT_EQ(address_class.get(), AddressClass::eCode);
+}
+
+// Test that an entry point inside a symbol gets the symbol's address class,
+// here microMIPS, even without the low bit that marks microMIPS code.  Only an
+// entry point that no symbol from the object file contains gets a class of its
+// own, see GetSymtab_NoSymEntryPointArmAddressClass.  Without the low bit, the
+// entry point's own class would be eCode, so the test fails if that one is
+// used.  The "0x0" case relies on a function without a size extending to the
+// end of its section.
+TEST_F(ObjectFileELFTest, EntryPointInASymbolHasTheSymbolsAddressClassMIPS) {
+  for (const char *size : {"0x20", "0x0"}) {
+    SCOPED_TRACE(size);
+    auto ExpectedFile = TestFile::fromYaml(llvm::formatv(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS32
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_MIPS
+  Entry:           0x1008
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x4
+    Size:            0x20
+Symbols:
+  - Name:            micromips_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1000
+    Size:            {0}
+    Other:           [ STO_MIPS_MICROMIPS ]
+...
+)",
+                                                         size)
+                                               .str());
+    ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+    auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+    for (addr_t file_addr : {0x1008, 0x1010}) {
+      Address addr;
+      ASSERT_TRUE(module_sp->ResolveFileAddress(file_addr, addr)) << file_addr;
+      EXPECT_EQ(addr.GetAddressClass(), AddressClass::eCodeAlternateISA)
+          << file_addr;
+    }
+  }
+}
+
+// Test the same on Arm, with an entry point inside a Thumb function but without
+// the low bit, so that its own class would be Arm.  A Thumb entry point, with
+// the low bit, would get the Thumb class either way.
+TEST_F(ObjectFileELFTest, EntryPointInASymbolHasTheSymbolsAddressClassArm) {
+  for (const char *size : {"0x20", "0x0"}) {
+    SCOPED_TRACE(size);
+    auto ExpectedFile = TestFile::fromYaml(llvm::formatv(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS32
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_ARM
+  Flags:           [ EF_ARM_EABI_VER5 ]
+  Entry:           0x1008
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x4
+    Size:            0x20
+Symbols:
+  - Name:            thumb_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1001
+    Size:            {0}
+...
+)",
+                                                         size)
+                                               .str());
+    ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+    auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+    for (addr_t file_addr : {0x1008, 0x1010}) {
+      Address addr;
+      ASSERT_TRUE(module_sp->ResolveFileAddress(file_addr, addr)) << file_addr;
+      EXPECT_EQ(addr.GetAddressClass(), AddressClass::eCodeAlternateISA)
+          << file_addr;
+    }
+  }
 }
 
 TEST_F(ObjectFileELFTest, SkipsLocalMappingAndDotLSymbols) {
