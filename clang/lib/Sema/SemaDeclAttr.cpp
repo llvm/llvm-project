@@ -1740,6 +1740,17 @@ static void handleOwnershipAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
                  OwnershipAttr(S.Context, AL, Module, Start, Size));
 }
 
+/// The target is the aliasee's LLVM IR name, where a leading '\01' only
+/// suppresses mangling, so "" and "\01" both name an unnamed symbol.
+static bool checkAliasTargetName(Sema &S, const ParsedAttr &AL,
+                                 StringRef Target, SourceLocation TargetLoc) {
+  Target.consume_front('\01');
+  if (!Target.empty())
+    return true;
+  S.Diag(TargetLoc, diag::err_alias_empty_target) << AL;
+  return false;
+}
+
 static void handleWeakRefAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
   // Check the attribute arguments.
   if (AL.getNumArgs() > 1) {
@@ -1790,10 +1801,15 @@ static void handleWeakRefAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
   // of transforming it into an AliasAttr.  The WeakRefAttr never uses the
   // StringRef parameter it was given anyway.
   StringRef Str;
-  if (AL.getNumArgs() && S.checkStringLiteralArgumentAttr(AL, 0, Str))
+  SourceLocation StrLoc;
+  if (AL.getNumArgs() &&
+      S.checkStringLiteralArgumentAttr(AL, 0, Str, &StrLoc)) {
+    if (!checkAliasTargetName(S, AL, Str, StrLoc))
+      return;
     // GCC will accept anything as the argument of weakref. Should we
     // check for an existing decl?
     D->addAttr(::new (S.Context) AliasAttr(S.Context, AL, Str));
+  }
 
   D->addAttr(::new (S.Context) WeakRefAttr(S.Context, AL));
 }
@@ -1832,7 +1848,8 @@ static void markUsedForAliasOrIfunc(Sema &S, Decl *D, const ParsedAttr &AL,
 
 static void handleIFuncAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
   StringRef Str;
-  if (!S.checkStringLiteralArgumentAttr(AL, 0, Str))
+  SourceLocation StrLoc;
+  if (!S.checkStringLiteralArgumentAttr(AL, 0, Str, &StrLoc))
     return;
 
   // Aliases should be on declarations, not definitions.
@@ -1842,13 +1859,17 @@ static void handleIFuncAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
     return;
   }
 
+  if (!checkAliasTargetName(S, AL, Str, StrLoc))
+    return;
+
   markUsedForAliasOrIfunc(S, D, AL, Str);
   D->addAttr(::new (S.Context) IFuncAttr(S.Context, AL, Str));
 }
 
 static void handleAliasAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
   StringRef Str;
-  if (!S.checkStringLiteralArgumentAttr(AL, 0, Str))
+  SourceLocation StrLoc;
+  if (!S.checkStringLiteralArgumentAttr(AL, 0, Str, &StrLoc))
     return;
 
   if (S.Context.getTargetInfo().getTriple().isOSDarwin()) {
@@ -1876,6 +1897,9 @@ static void handleAliasAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
       return;
     }
   }
+
+  if (!checkAliasTargetName(S, AL, Str, StrLoc))
+    return;
 
   markUsedForAliasOrIfunc(S, D, AL, Str);
   D->addAttr(::new (S.Context) AliasAttr(S.Context, AL, Str));
