@@ -2077,10 +2077,16 @@ public:
     using tuple_type = (F, (Args...,));
 
     box<tuple_type> p{(rel f, (rel args... ,))};
-    // p.get(), not p rel.leak(): if std::thread's constructor throws, p
-    // still owns the function and arguments and frees them. Once the thread
-    // has started, it owns them.
-    unsafe { t_ = std::thread(&call<F, Args...>, p.get()); }
+    // Once the thread has started, it owns the function and the arguments.
+    bool started = true;
+    unsafe {
+      try {
+        t_ = std::thread(&call<F, Args...>, p.get());
+      } catch (...) {
+        started = false;
+      }
+    }
+    if (!started) panic("could not start a thread");
     forget(rel p);
   }
 

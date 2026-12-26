@@ -531,6 +531,15 @@ public:
   bool operator<(self, basic_string_view rhs) noexcept safe {
     return self.compare(rhs) < 0;
   }
+  bool operator>(self, basic_string_view rhs) noexcept safe {
+    return self.compare(rhs) > 0;
+  }
+  bool operator<=(self, basic_string_view rhs) noexcept safe {
+    return self.compare(rhs) <= 0;
+  }
+  bool operator>=(self, basic_string_view rhs) noexcept safe {
+    return self.compare(rhs) >= 0;
+  }
 
   const [value_type; dyn]^/a slice(self) noexcept safe {
     return self.p_;
@@ -788,9 +797,9 @@ private:
   const [value_type; dyn]^/a p_;
 };
 
-namespace literals
+inline namespace literals
 {
-namespace string_literals
+inline namespace string_literals
 {
 
 inline
@@ -1040,28 +1049,28 @@ choice expected {
 
   // The value passed through f; an error is kept (Rust's Result::map).
   template<class F>
-  auto map(self, F f) safe -> expected<decltype(f(std::declval<T>())), E> {
-    return match(rel self) -> expected<decltype(f(std::declval<T>())), E> {
-      .ok(t)  => .ok(f(rel t));
+  auto map(self, F f) safe -> expected<decltype(mut f(std::declval<T>())), E> {
+    return match(rel self) -> expected<decltype(mut f(std::declval<T>())), E> {
+      .ok(t)  => .ok(mut f(rel t));
       .err(e) => .err(rel e);
     };
   }
 
   // The error passed through f; a value is kept (Rust's Result::map_err).
   template<class F>
-  auto map_err(self, F f) safe -> expected<T, decltype(f(std::declval<E>()))> {
-    return match(rel self) -> expected<T, decltype(f(std::declval<E>()))> {
+  auto map_err(self, F f) safe -> expected<T, decltype(mut f(std::declval<E>()))> {
+    return match(rel self) -> expected<T, decltype(mut f(std::declval<E>()))> {
       .ok(t)  => .ok(rel t);
-      .err(e) => .err(f(rel e));
+      .err(e) => .err(mut f(rel e));
     };
   }
 
   // f's result for the value; an error is kept. f returns an expected with
   // the same error type (Rust's Result::and_then).
   template<class F>
-  auto and_then(self, F f) safe -> decltype(f(std::declval<T>())) {
-    return match(rel self) -> decltype(f(std::declval<T>())) {
-      .ok(t)  => f(rel t);
+  auto and_then(self, F f) safe -> decltype(mut f(std::declval<T>())) {
+    return match(rel self) -> decltype(mut f(std::declval<T>())) {
+      .ok(t)  => mut f(rel t);
       .err(e) => .err(rel e);
     };
   }
@@ -1069,10 +1078,10 @@ choice expected {
   // f's result for the error; a value is kept. f returns an expected with
   // the same value type (Rust's Result::or_else).
   template<class F>
-  auto or_else(self, F f) safe -> decltype(f(std::declval<E>())) {
-    return match(rel self) -> decltype(f(std::declval<E>())) {
+  auto or_else(self, F f) safe -> decltype(mut f(std::declval<E>())) {
+    return match(rel self) -> decltype(mut f(std::declval<E>())) {
       .ok(t)  => .ok(rel t);
-      .err(e) => f(rel e);
+      .err(e) => mut f(rel e);
     };
   }
 
@@ -1081,7 +1090,7 @@ choice expected {
   T unwrap_or_else(self, F f) safe {
     return match(rel self) -> T {
       .ok(t)  => rel t;
-      .err(e) => f(rel e);
+      .err(e) => mut f(rel e);
     };
   }
 
@@ -1140,6 +1149,7 @@ template<class F, class R, class ...Args>
 concept FnMut = requires(F f, Args ...args)
 {
   requires safe(mut f(^args...));
+  requires std::same_as<decltype(mut f(^args...)), R>;
 };
 
 template<class T1+, class T2+>
@@ -1194,17 +1204,17 @@ choice optional
   T unwrap_or_else(self, F f) safe {
     return match(rel self) -> T {
       .some(t) => rel t;
-      .none    => f();
+      .none    => mut f();
     };
   }
 
   // The value, or f() as the error if there is none (Rust's
   // Option::ok_or_else).
   template<class F>
-  auto ok_or_else(self, F f) safe -> expected<T, decltype(f())> {
-    return match(rel self) -> expected<T, decltype(f())> {
+  auto ok_or_else(self, F f) safe -> expected<T, decltype(mut f())> {
+    return match(rel self) -> expected<T, decltype(mut f())> {
       .some(t) => .ok(rel t);
-      .none    => .err(f());
+      .none    => .err(mut f());
     };
   }
 
@@ -1227,9 +1237,9 @@ choice optional
 
   // The value passed through f, if there is one (Rust's Option::map).
   template<class F>
-  auto map(self, F f) safe -> optional<decltype(f(std::declval<T>()))> {
-    return match(rel self) -> optional<decltype(f(std::declval<T>()))> {
-      .some(t) => .some(f(rel t));
+  auto map(self, F f) safe -> optional<decltype(mut f(std::declval<T>()))> {
+    return match(rel self) -> optional<decltype(mut f(std::declval<T>()))> {
+      .some(t) => .some(mut f(rel t));
       .none    => .none;
     };
   }
@@ -1237,9 +1247,9 @@ choice optional
   // f's optional result for the value, if there is one (Rust's
   // Option::and_then).
   template<class F>
-  auto and_then(self, F f) safe -> decltype(f(std::declval<T>())) {
-    return match(rel self) -> decltype(f(std::declval<T>())) {
-      .some(t) => f(rel t);
+  auto and_then(self, F f) safe -> decltype(mut f(std::declval<T>())) {
+    return match(rel self) -> decltype(mut f(std::declval<T>())) {
+      .some(t) => mut f(rel t);
       .none    => .none;
     };
   }
@@ -1305,7 +1315,7 @@ choice optional
   {
     return match(*self) -> optional<T> {
       .some(^x) => (
-        match(p(x)) -> optional<T> {
+        match(mut p(x)) -> optional<T> {
           true => std2::replace<optional<T>>(self, .none);
           false => .none;
         });
@@ -1330,7 +1340,7 @@ choice optional
   optional<T> filter(self, F keep) safe {
     return match(rel self) -> optional<T> {
       .some(t) => (
-        match(keep(t)) -> optional<T> {
+        match(mut keep(t)) -> optional<T> {
           true => .some(rel t);
           false => .none;
         });
@@ -1344,7 +1354,7 @@ choice optional
   optional<T> or_else(self, F f) safe {
     return match(rel self) -> optional<T> {
       .some(t) => .some(rel t);
-      .none => f();
+      .none => mut f();
     };
   }
 
@@ -1500,9 +1510,10 @@ class basic_string_split/(a)
 
 public:
   basic_string_split(basic_string_view<CharT>/a text,
-                     basic_string_view<CharT>/a separator) noexcept safe
+                     basic_string_view<CharT>/a separator) safe
     : rest_(text), separator_(separator), done_(false)
   {
+    if (separator.empty()) panic("split with an empty separator");
   }
 
   optional<basic_string_view<CharT>/a> next(self^) safe {
@@ -2520,6 +2531,15 @@ basic_string
   bool operator<(self const^, basic_string const^ rhs) noexcept safe {
     return self.compare(rhs) < 0;
   }
+  bool operator>(self const^, basic_string const^ rhs) noexcept safe {
+    return self.compare(rhs) > 0;
+  }
+  bool operator<=(self const^, basic_string const^ rhs) noexcept safe {
+    return self.compare(rhs) <= 0;
+  }
+  bool operator>=(self const^, basic_string const^ rhs) noexcept safe {
+    return self.compare(rhs) >= 0;
+  }
 
   value_type const* data(self const^) noexcept safe {
     return self->p_;
@@ -3084,9 +3104,9 @@ requires(std::is_integral_v<T> && !std::is_same_v<T, bool> &&
   }
 }
 
-namespace literals
+inline namespace literals
 {
-namespace string_literals
+inline namespace string_literals
 {
 
 inline
@@ -3342,7 +3362,7 @@ inline void eprint(string_constant<char> sc) noexcept safe { eprint(string_view(
 inline void eprintln(string_constant<char> sc) noexcept safe { eprintln(string_view(sc)); }
 
 template<class T>
-void print(T x) safe
+void print(T x) noexcept safe
 requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !detail::character_type<T>)
 {
   string s = to_string(x);
@@ -3350,7 +3370,7 @@ requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !detail::character
 }
 
 template<class T>
-void eprint(T x) safe
+void eprint(T x) noexcept safe
 requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !detail::character_type<T>)
 {
   string s = to_string(x);
@@ -3358,7 +3378,7 @@ requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !detail::character
 }
 
 template<class T>
-void eprintln(T x) safe
+void eprintln(T x) noexcept safe
 requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !detail::character_type<T>)
 {
   string s = to_string(x);
@@ -3366,21 +3386,21 @@ requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !detail::character
 }
 
 template<class T>
-void print(T x) safe requires(std::is_floating_point_v<T>)
+void print(T x) noexcept safe requires(std::is_floating_point_v<T>)
 {
   unsafe { string s = detail::fixed_text(x); }
   print(s.str());
 }
 
 template<class T>
-void eprint(T x) safe requires(std::is_floating_point_v<T>)
+void eprint(T x) noexcept safe requires(std::is_floating_point_v<T>)
 {
   unsafe { string s = detail::fixed_text(x); }
   eprint(s.str());
 }
 
 template<class T>
-void eprintln(T x) safe requires(std::is_floating_point_v<T>)
+void eprintln(T x) noexcept safe requires(std::is_floating_point_v<T>)
 {
   unsafe { string s = detail::fixed_text(x); }
   eprintln(s.str());
@@ -4210,6 +4230,18 @@ public:
   using value_type = T;
   using size_type = std::size_t;
 
+private:
+  detail::partial partial_order(self const^, vector const^ rhs) safe {
+    size_type n = self.size() < rhs.size() ? self.size() : rhs.size();
+    for (size_type i = 0; i < n; ++i) {
+      detail::partial order = detail::partial_compare<T>(^const self[i], ^const (*rhs)[i]);
+      if (order != detail::partial::equal) return order;
+    }
+    if (self.size() == rhs.size()) return detail::partial::equal;
+    return self.size() < rhs.size() ? detail::partial::less : detail::partial::greater;
+  }
+
+public:
   constexpr vector() safe
     : p_(nullptr)
     , capacity_{0}
@@ -4301,14 +4333,20 @@ public:
 
   // Lexicographic order: the first differing element decides, and a prefix
   // orders first (Rust's Ord for Vec). An element that is unordered with the
-  // other, as NaN is, makes it false.
+  // other, as NaN is, makes all four false.
   bool operator<(self const^, vector const^ rhs) safe {
-    size_type n = self.size() < rhs.size() ? self.size() : rhs.size();
-    for (size_type i = 0; i < n; ++i) {
-      detail::partial order = detail::partial_compare<T>(^const self[i], ^const (*rhs)[i]);
-      if (order != detail::partial::equal) return order == detail::partial::less;
-    }
-    return self.size() < rhs.size();
+    return self.partial_order(rhs) == detail::partial::less;
+  }
+  bool operator>(self const^, vector const^ rhs) safe {
+    return self.partial_order(rhs) == detail::partial::greater;
+  }
+  bool operator<=(self const^, vector const^ rhs) safe {
+    detail::partial order = self.partial_order(rhs);
+    return order == detail::partial::less || order == detail::partial::equal;
+  }
+  bool operator>=(self const^, vector const^ rhs) safe {
+    detail::partial order = self.partial_order(rhs);
+    return order == detail::partial::greater || order == detail::partial::equal;
   }
 
   // Removes and returns the last element, if there is one.
@@ -5005,10 +5043,25 @@ struct pair
     return self->first == rhs->first && self->second == rhs->second;
   }
 
-  bool operator<(self const^, pair const^ rhs) safe {
+  detail::partial partial_order(self const^, pair const^ rhs) safe {
     detail::partial order = detail::partial_compare<T1>(^const self->first, ^const rhs->first);
-    if (order != detail::partial::equal) return order == detail::partial::less;
-    return detail::less_than<T2>(^const self->second, ^const rhs->second);
+    if (order != detail::partial::equal) return order;
+    return detail::partial_compare<T2>(^const self->second, ^const rhs->second);
+  }
+
+  bool operator<(self const^, pair const^ rhs) safe {
+    return self.partial_order(rhs) == detail::partial::less;
+  }
+  bool operator>(self const^, pair const^ rhs) safe {
+    return self.partial_order(rhs) == detail::partial::greater;
+  }
+  bool operator<=(self const^, pair const^ rhs) safe {
+    detail::partial order = self.partial_order(rhs);
+    return order == detail::partial::less || order == detail::partial::equal;
+  }
+  bool operator>=(self const^, pair const^ rhs) safe {
+    detail::partial order = self.partial_order(rhs);
+    return order == detail::partial::greater || order == detail::partial::equal;
   }
 };
 
@@ -7341,6 +7394,19 @@ public:
   {
   }
 
+  // The entries of a braced list, taken out of it. If a key occurs more
+  // than once, the last value stays.
+  map(initializer_list<entry_type> ilist) safe
+    : map()
+  {
+    while (true) {
+      optional<entry_type> next = mut ilist.next();
+      if (next.is_none()) return;
+      entry_type entry = (rel next).or_panic();
+      self^.insert(rel entry.key, rel entry.value);
+    }
+  }
+
   // An empty map with that order.
   explicit map(Less order) safe
     : chunks_(), size_{0}, less_(rel order)
@@ -7358,6 +7424,18 @@ public:
   void clear(self^) safe {
     mut self->chunks_.clear();
     self->size_ = 0;
+  }
+
+  // Equal when both hold equal keys with equal values.
+  bool operator==(self const^, map const^ rhs) safe {
+    if (self.size() != rhs.size()) return false;
+    auto other = rhs.iter();
+    for (const entry_type^ a : self.iter()) {
+      const entry_type^ b = (mut other.next()).or_panic();
+      if (!detail::equal_to<K>(^const a->key, ^const b->key)) return false;
+      if (!detail::equal_to<V>(^const a->value, ^const b->value)) return false;
+    }
+    return true;
   }
 
   size_type size(const self^) noexcept safe { return self->size_; }
@@ -7845,6 +7923,19 @@ public:
   {
   }
 
+  // The entries of a braced list, taken out of it. If a key occurs more
+  // than once, the last value stays.
+  flat_map(initializer_list<entry_type> ilist) safe
+    : flat_map()
+  {
+    while (true) {
+      optional<entry_type> next = mut ilist.next();
+      if (next.is_none()) return;
+      entry_type entry = (rel next).or_panic();
+      self^.insert(rel entry.key, rel entry.value);
+    }
+  }
+
   // An empty flat_map with that order.
   explicit flat_map(Less order) safe
     : entries_(), less_(rel order)
@@ -7863,6 +7954,18 @@ public:
   // Drops every entry.
   void clear(self^) safe {
     mut self->entries_.clear();
+  }
+
+  // Equal when both hold equal keys with equal values.
+  bool operator==(self const^, flat_map const^ rhs) safe {
+    if (self.size() != rhs.size()) return false;
+    for (size_type i = 0; i < self.size(); ++i) {
+      if (!detail::equal_to<K>(^const self->entries_[i].key, ^const rhs->entries_[i].key))
+        return false;
+      if (!detail::equal_to<V>(^const self->entries_[i].value, ^const rhs->entries_[i].value))
+        return false;
+    }
+    return true;
   }
 
   size_type size(const self^) noexcept safe {
@@ -8260,6 +8363,19 @@ public:
   {
   }
 
+  // The entries of a braced list, taken out of it. If a key occurs more
+  // than once, the last value stays.
+  unordered_map(initializer_list<entry_type> ilist) safe
+    : unordered_map()
+  {
+    while (true) {
+      optional<entry_type> next = mut ilist.next();
+      if (next.is_none()) return;
+      entry_type entry = (rel next).or_panic();
+      self^.insert(rel entry.key, rel entry.value);
+    }
+  }
+
   // An empty map whose keys are placed by that hash. Keys that are equal must
   // hash equally.
   explicit unordered_map(Hash hash) safe
@@ -8281,6 +8397,17 @@ public:
     for (size_type b = 0; b < self->buckets_.size(); ++b)
       (^self->buckets_)[b].clear();
     self->size_ = 0;
+  }
+
+  // Equal when each holds the other's keys with equal values, in any order.
+  bool operator==(self const^, unordered_map const^ rhs) safe {
+    if (self.size() != rhs.size()) return false;
+    for (const entry_type^ e : self.iter()) {
+      optional<const V^> other = rhs.get(^const e->key);
+      if (other.is_none()) return false;
+      if (!detail::equal_to<V>(^const e->value, other.or_panic())) return false;
+    }
+    return true;
   }
 
   size_type size(const self^) noexcept safe {
@@ -8736,6 +8863,17 @@ public:
   {
   }
 
+  // The keys of a braced list, taken out of it.
+  unordered_set(initializer_list<key_type> ilist) safe
+    : unordered_set()
+  {
+    while (true) {
+      optional<key_type> next = mut ilist.next();
+      if (next.is_none()) return;
+      self^.insert((rel next).or_panic());
+    }
+  }
+
   // An empty set whose keys are placed by that hash. Keys that are equal must
   // hash equally.
   explicit unordered_set(Hash hash) safe
@@ -8753,6 +8891,19 @@ public:
 
   void clear(self^) safe {
     mut self->keys_.clear();
+  }
+
+  // Equal when each holds the other's keys, in any order.
+  bool operator==(self const^, unordered_set const^ rhs) safe {
+    if (self.size() != rhs.size()) return false;
+    for (const K^ k : self.iter())
+      if (!rhs.contains(k)) return false;
+    return true;
+  }
+
+  // How many buckets there are.
+  size_type bucket_count(const self^) noexcept safe {
+    return self->keys_.bucket_count();
   }
 
   size_type size(const self^) noexcept safe {
@@ -8928,6 +9079,17 @@ public:
   constexpr set() safe
     : keys_()
   {
+  }
+
+  // The keys of a braced list, taken out of it.
+  set(initializer_list<key_type> ilist) safe
+    : set()
+  {
+    while (true) {
+      optional<key_type> next = mut ilist.next();
+      if (next.is_none()) return;
+      self^.insert((rel next).or_panic());
+    }
   }
 
   // An empty set with that order.
@@ -9108,6 +9270,17 @@ public:
   constexpr flat_set() safe
     : keys_(), less_()
   {
+  }
+
+  // The keys of a braced list, taken out of it.
+  flat_set(initializer_list<key_type> ilist) safe
+    : flat_set()
+  {
+    while (true) {
+      optional<key_type> next = mut ilist.next();
+      if (next.is_none()) return;
+      self^.insert((rel next).or_panic());
+    }
   }
 
   // An empty flat_set with that order.
@@ -9402,6 +9575,17 @@ public:
   {
   }
 
+  // The elements of a braced list, taken out of it.
+  deque(initializer_list<value_type> ilist) safe
+    : deque()
+  {
+    while (true) {
+      optional<value_type> next = mut ilist.next();
+      if (next.is_none()) return;
+      self^.push_back((rel next).or_panic());
+    }
+  }
+
   deque(deque const^ rhs) safe requires(is_clone_v<T>)
     : deque()
   {
@@ -9413,6 +9597,13 @@ public:
   ~deque() safe {
     self^.clear();
     unsafe { free_array(p_, alignof(T)); }
+  }
+
+  bool operator==(self const^, deque const^ rhs) safe {
+    if (self.size() != rhs.size()) return false;
+    for (size_type i = 0; i < self.size(); ++i)
+      if (!detail::equal_to<T>(^const self[i], ^const rhs[i])) return false;
+    return true;
   }
 
   size_type size(const self^) noexcept safe {
@@ -9726,6 +9917,17 @@ public:
     ++self->index_;
     unsafe { return .some(^self->p_[at]); }
   }
+
+  // The elements not yet yielded, for the whole of a; this iterator is then
+  // at the end.
+  auto take_rest(self^) noexcept safe -> deque_iterator_mut<T>/a {
+    unsafe {
+      deque_iterator_mut<T> rest(self->p_, self->capacity_, self->head_, self->size_);
+    }
+    rest.index_ = self->index_;
+    self->index_ = self->size_;
+    return rel rest;
+  }
 };
 
 template<class T>
@@ -9736,6 +9938,23 @@ impl deque_iterator_mut<T>: iterator
   optional<item_type> next(self^) safe override {
     return self.next();
   }
+};
+
+// iter(self^) takes the elements not yet yielded and leaves this one at the
+// end, as a slice_iterator of mutable elements does.
+template<class T>
+impl deque_iterator_mut<T>: make_iter {
+  using iter_type = deque_iterator_mut<T>;
+  using iter_mut_type = deque_iterator_mut<T>;
+  using into_iter_type = deque_iterator_mut<T>;
+
+  iter_type iter(const self^) safe override {
+    static_assert(!__is_same(T, T),
+                  "a deque_iterator_mut can't be iterated through a shared "
+                  "borrow");
+  }
+  iter_mut_type iter(self^) safe override { return self.take_rest(); }
+  into_iter_type iter(self) safe override { return rel self; }
 };
 
 // What deque::into_iter returns: the elements, taken from the front of the
@@ -9812,6 +10031,11 @@ public:
   queue(queue const^ rhs) safe requires(is_clone_v<T>)
     : items_(cpy rhs->items_)
   {
+  }
+
+  // Drops every element.
+  void clear(self^) safe {
+    mut self->items_.clear();
   }
 
   size_type size(const self^) noexcept safe { return self->items_.size(); }
@@ -11574,7 +11798,7 @@ public:
   template<class P>
   optional<item_type> next_if(self^, P pred) safe {
     bool take = match(self.peek()) -> bool {
-      .some(x) => pred(x);
+      .some(x) => mut pred(x);
       .none => false;
     };
     if (!take) return .none;

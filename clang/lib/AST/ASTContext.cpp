@@ -4519,6 +4519,122 @@ static const Type *getSoleTemplateTypeParm(const ASTContext &Ctx, QualType T) {
   return *Params.begin();
 }
 
+/// Appends to \p Found where in the lifetimes of \p Whole, which start at
+/// \p Base, those of each template argument of the type \p Part begin.
+/// Returns how many lifetimes \p Whole has.
+static unsigned findArgLifetimes(const ASTContext &Ctx, QualType Whole,
+                                 QualType Part, unsigned Base,
+                                 llvm::SmallDenseSet<unsigned, 4> &Found) {
+  Whole = Whole.getCanonicalType();
+  SmallVector<LifetimeArg, 4> Scratch;
+  Ctx.collectLifetimeArgs(Whole, Scratch);
+  unsigned Size = Scratch.size();
+  if (Size == 0)
+    return 0;
+  if (Ctx.hasSameUnqualifiedType(Whole, Part)) {
+    Found.insert(Base);
+    return Size;
+  }
+  if (const auto *BT = Whole->getAs<BorrowType>()) {
+    findArgLifetimes(Ctx, BT->getPointeeType(), Part, Base + 1, Found);
+    return Size;
+  }
+  const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      Whole->getAsCXXRecordDecl());
+  if (!Spec)
+    return Size;
+  unsigned At = Base;
+  if (auto Named = Ctx.getClassLifetimeParams(Spec))
+    At += Named->size();
+  llvm::SmallDenseSet<unsigned, 4> Nested;
+  auto Visit = [&](const TemplateArgument &Arg) {
+    if (Arg.getKind() == TemplateArgument::Type)
+      At += findArgLifetimes(Ctx, Arg.getAsType(), Part, At, Nested);
+  };
+  for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray()) {
+    if (Arg.getKind() == TemplateArgument::Pack)
+      llvm::for_each(Arg.pack_elements(), Visit);
+    else
+      Visit(Arg);
+  }
+  // The arguments account for every lifetime the class doesn't declare.
+  if (At == Base + Size)
+    Found.insert(Nested.begin(), Nested.end());
+  return Size;
+}
+
+/// Appends to \p Subs, for each lifetime of \p Part, which lifetime of
+/// \p Whole it is: those of a type that is a template argument in Whole are
+/// that argument's, and those of a class template specialization without
+/// lifetimes of its own (a pair) those of its arguments. Returns false if
+/// some lifetime can't be told.
+static bool mapArgLifetimes(const ASTContext &Ctx, QualType Whole,
+                            QualType Part, SmallVectorImpl<unsigned> &Subs) {
+  SmallVector<LifetimeArg, 4> Scratch;
+  Ctx.collectLifetimeArgs(Part.getCanonicalType(), Scratch);
+  if (Scratch.empty())
+    return true;
+  llvm::SmallDenseSet<unsigned, 4> Found;
+  findArgLifetimes(Ctx, Whole, Part, 0, Found);
+  if (Found.size() == 1) {
+    for (unsigned K = 0; K != Scratch.size(); ++K)
+      Subs.push_back(*Found.begin() + K);
+    return true;
+  }
+  const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      Part.getCanonicalType()->getAsCXXRecordDecl());
+  if (!Found.empty() || !Spec || Ctx.getClassLifetimeParams(Spec))
+    return false;
+  unsigned Begin = Subs.size();
+  auto Visit = [&](const TemplateArgument &Arg) {
+    return Arg.getKind() != TemplateArgument::Type ||
+           mapArgLifetimes(Ctx, Whole, Arg.getAsType(), Subs);
+  };
+  for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray())
+    if (Arg.getKind() == TemplateArgument::Pack
+            ? !llvm::all_of(Arg.pack_elements(), Visit)
+            : !Visit(Arg))
+      return false;
+  return Subs.size() - Begin == Scratch.size();
+}
+
+/// A dependent name of the one template parameter \p Sole, \p Old, was
+/// substituted with \p New: the item type of an iterator I, say. Which of
+/// the lifetimes that \p Sole was substituted with each lifetime of \p New
+/// is, as mapArgLifetimes tells (the T of a generator<T> comes after the
+/// lifetime that generator declares). Empty when it can't tell: they are
+/// then Sole's in order.
+static SmallVector<unsigned, 4>
+getDependentNameLifetimes(const ASTContext &Ctx, QualType Old, QualType New,
+                          const Type *Sole,
+                          llvm::function_ref<QualType(QualType)> Subst) {
+  if (!Sole || !Subst || Old.isNull() || New.isNull())
+    return {};
+  Old = Old.getCanonicalType();
+  New = New.getCanonicalType();
+  while (!isa<DependentNameType>(Old.getTypePtr())) {
+    const auto *OldBorrow = dyn_cast<BorrowType>(Old.getTypePtr());
+    const auto *NewBorrow = dyn_cast<BorrowType>(New.getTypePtr());
+    if (OldBorrow && NewBorrow) {
+      Old = OldBorrow->getPointeeType();
+      New = NewBorrow->getPointeeType();
+    } else if (Old->isPointerOrReferenceType() &&
+               New->isPointerOrReferenceType()) {
+      Old = Old->getPointeeType();
+      New = New->getPointeeType();
+    } else {
+      return {};
+    }
+  }
+  QualType Whole = Subst(QualType(Sole, 0));
+  if (Whole.isNull() || Whole->isDependentType() || New->isDependentType())
+    return {};
+  SmallVector<unsigned, 4> Subs;
+  if (!mapArgLifetimes(Ctx, Whole, New, Subs))
+    return {};
+  return Subs;
+}
+
 /// The canonical form of a template type parameter used as the key of the
 /// lifetimes it brings, so that every spelling of it shares them.
 static const Type *canonicalLifetimeKey(const ASTContext &Ctx,
@@ -4547,7 +4663,8 @@ struct TemplateArgLifetimeOrigin {
 static void collectTemplateArgsLifetimeOrigins(
     const ASTContext &Ctx, ArrayRef<TemplateArgument> OldArgs,
     ArrayRef<TemplateArgument> NewArgs,
-    SmallVectorImpl<TemplateArgLifetimeOrigin> &Origins, bool &Failed);
+    SmallVectorImpl<TemplateArgLifetimeOrigin> &Origins, bool &Failed,
+    llvm::function_ref<QualType(QualType)> SubstTypeParam);
 
 /// The template arguments of the dependent class type \p Leaf, which is a
 /// specialization written with arguments or, inside the class template
@@ -4587,7 +4704,8 @@ static bool getDependentSpecializationArgs(const ASTContext &Ctx,
 /// template arguments.
 static void collectTypeLifetimeOrigins(
     const ASTContext &Ctx, QualType Old, QualType New,
-    SmallVectorImpl<TemplateArgLifetimeOrigin> &Origins, bool &Failed) {
+    SmallVectorImpl<TemplateArgLifetimeOrigin> &Origins, bool &Failed,
+    llvm::function_ref<QualType(QualType)> SubstTypeParam) {
   SmallVector<LifetimeArg, 4> NewLifetimes;
   Ctx.collectLifetimeArgs(New.getCanonicalType(), NewLifetimes);
   if (NewLifetimes.empty())
@@ -4634,7 +4752,8 @@ static void collectTypeLifetimeOrigins(
       bool NestedFailed = false;
       collectTemplateArgsLifetimeOrigins(Ctx, OldArgs,
                                          NewSpec->getTemplateArgs().asArray(),
-                                         Origins, NestedFailed);
+                                         Origins, NestedFailed,
+                                         SubstTypeParam);
       if (!NestedFailed && Origins.size() == End)
         return;
       Origins.truncate(Mark);
@@ -4646,8 +4765,11 @@ static void collectTypeLifetimeOrigins(
   // one, they are that parameter's.
   bool FromParam = mentionsTemplateTypeParm(Old);
   const Type *Sole = FromParam ? getSoleTemplateTypeParm(Ctx, Old) : nullptr;
-  for (unsigned Sub = 0; Origins.size() < End; ++Sub)
-    Origins.push_back({FromParam, Sole, Sub});
+  SmallVector<unsigned, 4> Subs =
+      getDependentNameLifetimes(Ctx, Old, New, Sole, SubstTypeParam);
+  bool HaveSubs = Subs.size() == End - Origins.size();
+  for (unsigned K = 0; Origins.size() < End; ++K)
+    Origins.push_back({FromParam, Sole, HaveSubs ? Subs[K] : K});
   if (Origins.size() != End)
     Failed = true;
 }
@@ -4655,7 +4777,8 @@ static void collectTypeLifetimeOrigins(
 static void collectTemplateArgsLifetimeOrigins(
     const ASTContext &Ctx, ArrayRef<TemplateArgument> OldArgs,
     ArrayRef<TemplateArgument> NewArgs,
-    SmallVectorImpl<TemplateArgLifetimeOrigin> &Origins, bool &Failed) {
+    SmallVectorImpl<TemplateArgLifetimeOrigin> &Origins, bool &Failed,
+    llvm::function_ref<QualType(QualType)> SubstTypeParam) {
   // A specialization of a variadic class template holds its trailing
   // arguments as one pack, while the written type lists them, one of them
   // perhaps a pack expansion: compare the flattened lists.
@@ -4699,7 +4822,7 @@ static void collectTemplateArgsLifetimeOrigins(
         }
         unsigned Mark = Origins.size();
         collectTypeLifetimeOrigins(Ctx, Pattern, New.getAsType(), Origins,
-                                   Failed);
+                                   Failed, SubstTypeParam);
         for (unsigned J = Mark; J != Origins.size(); ++J)
           Origins[J].PackIndex = K;
       }
@@ -4716,7 +4839,7 @@ static void collectTemplateArgsLifetimeOrigins(
       continue;
     }
     collectTypeLifetimeOrigins(Ctx, Old.getAsType(), New.getAsType(), Origins,
-                               Failed);
+                               Failed, SubstTypeParam);
   }
 }
 
@@ -4845,7 +4968,7 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
         collectTypeLifetimeOrigins(*this, OldSlotType(OldSlot),
                                    Slot == NumSlots - 1 ? ResultTy
                                                         : ParamTys[Slot],
-                                   Origins, Failed);
+                                   Origins, Failed, SubstTypeParam);
         if (Failed || Origins.size() != NewLen)
           Origins.clear();
         for (unsigned J = std::max(OldLen, NumOwn); J < NewLen; ++J) {

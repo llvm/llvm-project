@@ -112,6 +112,10 @@ private:
   llvm::DenseMap<const CXXBindTemporaryExpr *, Place> BoundTemporaries;
   /// The arms of conditional operators, and the operator they belong to.
   llvm::DenseMap<const Expr *, const AbstractConditionalOperator *> Arms;
+  /// The operands of conditional operators that a constant condition never
+  /// chooses, as in the 'true ? true : bool(expr)' of glibc's assert. They are
+  /// lowered in the unreachable blocks that the CFG has for them.
+  llvm::DenseSet<const Expr *> DeadArms;
   /// Loads of a borrow that is immediately dereferenced (`*a`, `a->f`).
   /// The dereference projects the borrow's own place, as in rustc's MIR,
   /// so that accesses through it are accesses through that place.
@@ -1278,7 +1282,8 @@ Value Builder::lowerImpl(const Expr *E) {
     // Each arm stored its value into the result when it was lowered. An arm
     // the CFG didn't list is lowered here.
     for (const Expr *Arm : {CO->getTrueExpr(), CO->getFalseExpr()})
-      if (Arms.count(Arm->IgnoreParens()))
+      if (Arms.count(Arm->IgnoreParens()) &&
+          !DeadArms.contains(Arm->IgnoreParens()))
         lower(Arm->IgnoreParens());
     LocalId R = conditionalResult(CO);
     // A result that is only read holds the value its arm read.
@@ -2289,6 +2294,17 @@ bool Builder::build(Stmt *BodyStmt) {
       B.Blocks[I].Reachable = Visited.count(Order[I]);
   }
   B.Entry = Ids[&Cfg->getEntry()];
+
+  for (const CFGBlock *Blk : *Cfg)
+    if (const auto *CO = dyn_cast_or_null<AbstractConditionalOperator>(
+            Blk->getTerminatorStmt());
+        CO && Blk->getTerminator().isStmtBranch() &&
+        Blk->succ_size() == 2) {
+      if (!Blk->succ_begin()->getReachableBlock())
+        DeadArms.insert(CO->getTrueExpr()->IgnoreParens());
+      if (!std::next(Blk->succ_begin())->getReachableBlock())
+        DeadArms.insert(CO->getFalseExpr()->IgnoreParens());
+    }
 
   for (const CFGBlock *Blk : Order) {
     BlockId Id = Ids[Blk];

@@ -14095,7 +14095,25 @@ TreeTransform<Derived>::TransformCharacterLiteral(CharacterLiteral *E) {
 template<typename Derived>
 ExprResult
 TreeTransform<Derived>::TransformUserDefinedLiteral(UserDefinedLiteral *E) {
-  return getDerived().TransformCallExpr(E);
+  ExprResult Result = getDerived().TransformCallExpr(E);
+  if (Result.isInvalid() || Result.get() == E)
+    return Result;
+  // A rebuilt call stays a literal: in Safe C++ a literal operator called by
+  // name, which could be given any pointer, is unsafe.
+  Expr *Inner = Result.get();
+  auto *Bind = dyn_cast<CXXBindTemporaryExpr>(Inner);
+  if (Bind)
+    Inner = Bind->getSubExpr();
+  auto *Call = dyn_cast<CallExpr>(Inner);
+  if (!Call || isa<UserDefinedLiteral>(Call) ||
+      !getSema().getLangOpts().CPlusPlus11 || Call->isTypeDependent())
+    return Result;
+  auto *Literal = UserDefinedLiteral::Create(
+      getSema().Context, Call->getCallee(),
+      ArrayRef(Call->getArgs(), Call->getNumArgs()), Call->getType(),
+      Call->getValueKind(), Call->getRParenLoc(), E->getUDSuffixLoc(),
+      Call->getFPFeatures());
+  return Bind ? getSema().MaybeBindToTemporary(Literal) : ExprResult(Literal);
 }
 
 template<typename Derived>

@@ -1169,6 +1169,9 @@ private:
   /// safety is on, Lex gives it the keyword kind tok::kw_choice.
   IdentifierInfo *SafeCxxIdentChoice = nullptr;
 
+  /// The mask of SafeCxxFeature bits enabled at \p Offset in the file \p FID.
+  unsigned getSafeCxxFeaturesAt(FileID FID, unsigned Offset) const;
+
   /// The file ID for the PCH through header.
   FileID PCHThroughHeaderFileID;
 

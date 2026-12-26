@@ -1901,13 +1901,33 @@ void Preprocessor::HandleFeatureDirective(Token &Tok) {
 
   auto [FID, Offset] =
       SourceMgr.getDecomposedExpansionLoc(Tok.getLocation());
-  auto &Transitions = SafeCxxFeatureTransitions[FID];
   if (!SafeCxxIdentChoice)
     SafeCxxIdentChoice = getIdentifierInfo("choice");
-  unsigned Current = Transitions.empty() ? 0 : Transitions.back().second;
-  Transitions.push_back({Offset, Enable ? (Current | Mask) : (Current & ~Mask)});
+  unsigned Current = getSafeCxxFeaturesAt(FID, Offset);
+  SafeCxxFeatureTransitions[FID].push_back(
+      {Offset, Enable ? (Current | Mask) : (Current & ~Mask)});
   if (Callbacks)
     Callbacks->SafeCxxFeatureDirective(Tok.getLocation());
+}
+
+unsigned Preprocessor::getSafeCxxFeaturesAt(FileID FID, unsigned Offset) const {
+  auto It = SafeCxxFeatureTransitions.find(FID);
+  if (It != SafeCxxFeatureTransitions.end()) {
+    const auto &Transitions = It->second;
+    auto After = llvm::upper_bound(
+        Transitions, Offset,
+        [](unsigned Off, const std::pair<unsigned, unsigned> &Entry) {
+          return Off < Entry.first;
+        });
+    if (After != Transitions.begin())
+      return std::prev(After)->second;
+  }
+  // The start of the main file may have been read from a precompiled preamble,
+  // where it is a file of its own.
+  FileID Preamble = SourceMgr.getPreambleFileID();
+  if (Preamble.isValid() && FID == SourceMgr.getMainFileID())
+    return getSafeCxxFeaturesAt(Preamble, Offset);
+  return 0;
 }
 
 bool Preprocessor::isSafeCxxFeatureEnabled(SafeCxxFeature Feature,
@@ -1915,18 +1935,8 @@ bool Preprocessor::isSafeCxxFeatureEnabled(SafeCxxFeature Feature,
   if (SafeCxxFeatureTransitions.empty() || Loc.isInvalid())
     return false;
   auto [FID, Offset] = SourceMgr.getDecomposedExpansionLoc(Loc);
-  auto It = SafeCxxFeatureTransitions.find(FID);
-  if (It == SafeCxxFeatureTransitions.end())
-    return false;
-  const auto &Transitions = It->second;
-  auto After = llvm::upper_bound(
-      Transitions, Offset,
-      [](unsigned Off, const std::pair<unsigned, unsigned> &Entry) {
-        return Off < Entry.first;
-      });
-  if (After == Transitions.begin())
-    return false;
-  return (std::prev(After)->second & static_cast<unsigned>(Feature)) != 0;
+  return (getSafeCxxFeaturesAt(FID, Offset) &
+          static_cast<unsigned>(Feature)) != 0;
 }
 
 SmallVector<std::pair<SourceLocation, unsigned>, 8>

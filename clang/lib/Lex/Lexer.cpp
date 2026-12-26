@@ -751,6 +751,7 @@ PreambleBounds Lexer::ComputePreamble(StringRef Buffer,
               .Case("include", PDK_Skipped)
               .Case("__include_macros", PDK_Skipped)
               .Case("define", PDK_Skipped)
+              .Case("feature", PDK_Skipped)
               .Case("undef", PDK_Skipped)
               .Case("line", PDK_Skipped)
               .Case("error", PDK_Skipped)

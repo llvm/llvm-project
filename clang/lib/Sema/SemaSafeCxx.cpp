@@ -5054,7 +5054,7 @@ private:
   struct Lengths {
     uint64_t Min, Max;
     bool Open = false;
-    size_t Prefix = 0;
+    uint64_t Prefix = 0;
   };
 
   Lengths lengthsOf(const Sequence &S, ArrayRef<Row> Rows, const Pat *Head) {
