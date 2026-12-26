@@ -285,4 +285,24 @@ TEST(APSIntTest, UnsignedHighBit) {
   EXPECT_TRUE(CharMax.isStrictlyPositive());
 }
 
+TEST(APSIntTest, IncrementDecrement) {
+  APSInt S = APSInt::get(5);
+  EXPECT_EQ((S++).getSExtValue(), 5);
+  EXPECT_EQ(S.getSExtValue(), 6);
+  EXPECT_EQ((S--).getSExtValue(), 6);
+  EXPECT_EQ(S.getSExtValue(), 5);
+  EXPECT_EQ((++S).getSExtValue(), 6);
+  EXPECT_EQ((--S).getSExtValue(), 5);
+  EXPECT_TRUE((S++).isSigned());
+  EXPECT_TRUE((S--).isSigned());
+
+  APSInt U = APSInt::getUnsigned(5);
+  EXPECT_EQ((U++).getZExtValue(), 5U);
+  EXPECT_EQ(U.getZExtValue(), 6U);
+  EXPECT_EQ((U--).getZExtValue(), 6U);
+  EXPECT_EQ(U.getZExtValue(), 5U);
+  EXPECT_TRUE((U++).isUnsigned());
+  EXPECT_TRUE((U--).isUnsigned());
+}
+
 } // end anonymous namespace
