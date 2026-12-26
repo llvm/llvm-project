@@ -90,7 +90,8 @@ entry:
 ; DARWIN-BWOFF: movw
 ; DARWIN-BWON:  movzwl
 ; DARWIN-NEXT:  addw
-; DARWIN-NEXT:  movzwl
+; DARWIN-BWOFF-NEXT: movzwl
+; DARWIN-BWON-NEXT:  movl
 ; DARWIN-NEXT:  ret
 }
 
