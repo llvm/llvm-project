@@ -5,6 +5,7 @@ add_lldb_unittest(TargetTests
   ExecutionContextTest.cpp
   LanguageTest.cpp
   LocateModuleCallbackTest.cpp
+  MemoryModuleSymtabCacheTest.cpp
   MemoryRegionInfoTest.cpp
   MemoryTest.cpp
   MemoryTagMapTest.cpp

@@ -115,6 +115,17 @@ public:
   /// See SetEntryPointHasNonSyntheticSymbol().
   bool EntryPointHasNonSyntheticSymbol() const;
 
+  /// Mark the symbol table as incomplete.  ObjectFile plug-ins call this from
+  /// ParseSymtab() when they couldn't read all of the symbols, for a reason
+  /// that may not happen again, like unreadable process memory.  The symbols
+  /// are used, but neither they nor their Bloom filter are saved to the index
+  /// cache, or a later session that could read them all would load this
+  /// partial table from the cache instead.  Don't call this for a corrupt or
+  /// truncated file: it gives the same symbols every time.
+  void SetIsIncomplete(bool incomplete) { m_incomplete = incomplete; }
+
+  bool IsIncomplete() const { return m_incomplete; }
+
   void SectionFileAddressesChanged();
   void
   Dump(Stream *s, Target *target, SortOrder sort_type,
@@ -370,6 +381,8 @@ protected:
 
   bool m_has_function_starts = false;
   bool m_entry_point_has_non_synthetic_symbol = false;
+  /// Atomic, as IsIncomplete() doesn't lock m_mutex.
+  std::atomic<bool> m_incomplete{false};
 
   /// Set by the object file plug-in, or calculated and cached by
   /// HasSourceFiles(). Unset when neither has happened yet.

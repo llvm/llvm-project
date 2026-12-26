@@ -2362,9 +2362,15 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
             DataBufferSP func_start_data_sp(
                 ReadMemory(process_sp, func_start_addr,
                            function_starts_load_command.datasize));
-            if (func_start_data_sp)
+            if (func_start_data_sp) {
               function_starts_data.SetData(func_start_data_sp, 0,
                                            func_start_data_sp->GetByteSize());
+            } else {
+              // Without the function starts we fall back to eh_frame, which
+              // may not give every stripped function a synthetic symbol, and
+              // HasFunctionStarts() may wrongly say there are none.
+              symtab.SetIsIncomplete(true);
+            }
           }
         }
       }
@@ -2580,6 +2586,10 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
         // should have an offset zero which points to an empty C-string
         // DSC unmapped locals are numbered from nsyms.
         const bool is_dsc_local = nlist_idx >= symtab_load_command.nsyms;
+        // Only a memory module can be incomplete, see
+        // Symtab::SetIsIncomplete().
+        if (IsInMemory())
+          symtab.SetIsIncomplete(true);
         Debugger::ReportError(llvm::formatv(
             "{0}symbol[{1}] has invalid or unterminated string table offset "
             "{2:x} in {3}, ignoring symbol",
@@ -2597,6 +2607,10 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
       if (process->ReadCStringFromMemory(str_addr, memory_symbol_name,
                                          str_error))
         symbol_name = memory_symbol_name.c_str();
+      // ReadCStringFromMemory() returns 0 for an empty name too; only the
+      // error says that the read failed.
+      if (str_error.Fail())
+        symtab.SetIsIncomplete(true);
     }
 
     SymbolType type = eSymbolTypeInvalid;
@@ -3419,6 +3433,16 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
   }
 #endif
   lldb::offset_t nlist_data_offset = 0;
+
+  // A memory module with fewer nlist or indirect symbol entries than its load
+  // commands give wasn't read completely: a read failed, or
+  // `target.memory-module-load-level` or a __lldb_no_nlist section skipped
+  // reading them.  See Symtab::SetIsIncomplete().
+  if (IsInMemory() &&
+      (nlist_data.GetByteSize() / nlist_byte_size < symtab_load_command.nsyms ||
+       indirect_symbol_index_data.GetByteSize() / sizeof(uint32_t) <
+           m_dysymtab.nindirectsyms))
+    symtab.SetIsIncomplete(true);
 
   if (nlist_data.GetByteSize() > 0) {
 
