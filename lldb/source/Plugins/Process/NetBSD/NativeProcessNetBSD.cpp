@@ -564,7 +564,13 @@ Status NativeProcessNetBSD::Resume(const ResumeActionList &resume_actions) {
   return ret;
 }
 
-Status NativeProcessNetBSD::Halt() { return StopProcess(GetID()); }
+Status NativeProcessNetBSD::Halt() {
+  // Nothing to do if the process is already stopped.
+  if (StateIsStoppedState(m_state, false))
+    return Status();
+
+  return StopProcess(GetID());
+}
 
 Status NativeProcessNetBSD::Detach() {
   Status error;
@@ -588,7 +594,7 @@ Status NativeProcessNetBSD::Signal(int signo) {
   return error;
 }
 
-Status NativeProcessNetBSD::Interrupt() { return StopProcess(GetID()); }
+Status NativeProcessNetBSD::Interrupt() { return Halt(); }
 
 Status NativeProcessNetBSD::Kill() {
   Log *log = GetLog(POSIXLog::Process);
