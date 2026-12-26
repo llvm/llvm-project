@@ -2215,6 +2215,44 @@ static bool interruptNeedsScratchGPR(const MachineFunction &MF,
   return false;
 }
 
+// Push/pop and save/restore libcalls restore a contiguous range. Do not
+// undo writes to a fixed register in that range, e.g. s1 when saving s2.
+static bool hasReservedRegInSaveRange(const MachineFunction &MF,
+                                      const BitVector &SavedRegs) {
+  const auto &STI = MF.getSubtarget<RISCVSubtarget>();
+  if (!STI.getUserReservedXRegs().any())
+    return false;
+
+  const auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+  bool IsPush = RVFI->isPushable(MF);
+  if (!IsPush && !RVFI->useSaveRestoreLibCalls(MF))
+    return false;
+
+  ArrayRef<MCPhysReg> Regs = FixedCSRFIMap;
+  unsigned Count = Regs.size();
+  while (Count && !SavedRegs.test(Regs[Count - 1]))
+    --Count;
+
+  if (IsPush) {
+    // A push that saves s10 must also save s11.
+    if (SavedRegs.test(RISCV::X26))
+      Count = Regs.size();
+  } else {
+    // Libcalls share restore sequences for the same aligned frame size.
+    // On RVE, libgcc may restore ra, s0 and s1 together.
+    unsigned RegSize = STI.getXLen() / 8;
+    unsigned GroupSize =
+        RISCVABI::isRVE(STI.getTargetABI())
+            ? 3
+            : STI.getFrameLowering()->getStackAlignment() / RegSize;
+    Count = alignTo(Count, GroupSize);
+  }
+
+  return llvm::any_of(Regs.take_front(Count), [&](MCPhysReg Reg) {
+    return STI.isRegisterReservedByUser(Reg);
+  });
+}
+
 void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
                                               BitVector &SavedRegs,
                                               RegScavenger *RS) const {
@@ -2271,6 +2309,9 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
     SavedRegs.set(RISCV::X5);
   }
 
+  if (hasReservedRegInSaveRange(MF, SavedRegs))
+    RVFI->forceIndividualGPRSaves();
+
   // When using cm.push/pop we must save X27 if we save X26.
   if (RVFI->isPushable(MF) && SavedRegs.test(RISCV::X26))
     SavedRegs.set(RISCV::X27);
@@ -2279,8 +2320,9 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
   // the need to create register sets for each abi which is a lot more complex.
   // Don't use Zilsd for callee-saved coalescing if the required alignment
   // exceeds the stack alignment or when Zcmp/Xqccmp or save/restore libcalls
-  // are enabled.
+  // are enabled. Falling back to individual saves must not enable pairing.
   bool UseZilsd = !STI.is64Bit() && STI.hasStdExtZilsd() &&
+                  !RVFI->mustSaveGPRsIndividually() &&
                   STI.getZilsdAlign() <= getStackAlign() &&
                   !RVFI->isPushable(MF) && !RVFI->useSaveRestoreLibCalls(MF);
   if (UseZilsd) {
@@ -2316,6 +2358,11 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
     MCRegister CSReg = CSRegs[i];
     bool CombineToSuperReg;
     if (RISCV::GPRPairRegClass.contains(CSReg)) {
+      // Shrink wrapping may have already added pairs to the save list.
+      if (RVFI->mustSaveGPRsIndividually()) {
+        SavedRegs.reset(CSReg);
+        continue;
+      }
       MCRegister EvenReg = TRI.getSubReg(CSReg, RISCV::sub_gpr_even);
       MCRegister OddReg = TRI.getSubReg(CSReg, RISCV::sub_gpr_odd);
       CombineToSuperReg =
