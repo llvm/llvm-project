@@ -1411,6 +1411,36 @@ static bool findMipsImgMultilibs(const Driver &D,
   return false;
 }
 
+static bool findMipsElfMultilibs(const Driver &D, StringRef Path,
+                                 const Multilib::flags_list &Flags,
+                                 FilterNonExistent &NonExistent,
+                                 DetectedMultilibs &Result) {
+  // GCC for mips*-elf has soft-float multilibs, and multilibs for the
+  // endianness its triple does not have in el or eb. The install path is
+  // <prefix>/lib/gcc/<triple>/<version>.
+  llvm::Triple GCCTriple(
+      llvm::sys::path::filename(llvm::sys::path::parent_path(Path.rtrim('/'))));
+  bool IsEL = GCCTriple.isLittleEndian();
+
+  auto SoftFloat = MultilibBuilder("/soft-float").flag("-msoft-float");
+  auto BigEndian = MultilibBuilder(IsEL ? "/eb" : "")
+                       .flag("-EB")
+                       .flag("-EL", /*Disallow=*/true);
+  auto LittleEndian = MultilibBuilder(IsEL ? "" : "/el")
+                          .flag("-EL")
+                          .flag("-EB", /*Disallow=*/true);
+
+  MultilibSet ElfMultilibs = MultilibSetBuilder()
+                                 .Maybe(SoftFloat)
+                                 .Either(BigEndian, LittleEndian)
+                                 .makeMultilibSet()
+                                 .FilterOut(NonExistent);
+  if (!ElfMultilibs.select(D, Flags, Result.SelectedMultilibs))
+    return false;
+  Result.Multilibs = std::move(ElfMultilibs);
+  return true;
+}
+
 bool clang::driver::findMIPSMultilibs(const Driver &D,
                                       const llvm::Triple &TargetTriple,
                                       StringRef Path, const ArgList &Args,
@@ -1451,6 +1481,9 @@ bool clang::driver::findMIPSMultilibs(const Driver &D,
   addMultilibFlag(!isSoftFloatABI(Args), "-mhard-float", Flags);
   addMultilibFlag(isMipsEL(TargetArch), "-EL", Flags);
   addMultilibFlag(!isMipsEL(TargetArch), "-EB", Flags);
+
+  if (TargetTriple.getOS() == llvm::Triple::UnknownOS)
+    return findMipsElfMultilibs(D, Path, Flags, NonExistent, Result);
 
   if (TargetTriple.getVendor() == llvm::Triple::MipsTechnologies &&
       TargetTriple.getOS() == llvm::Triple::Linux &&
@@ -2432,6 +2465,10 @@ void Generic_GCC::GCCInstallationDetector::AddDefaultGCCPrefixes(
       "mips-mti-linux-gnu", "mips-img-linux-gnu", "mips64el-linux-gnuabi64",
       "mipsisa64r6el-linux-gnu", "mipsisa64r6el-linux-gnuabi64"};
 
+  // Bare-metal GCC, either endianness through multilibs.
+  static const char *const MIPSElfTriples[] = {"mips-elf", "mipsel-elf"};
+  static const char *const MIPSELElfTriples[] = {"mipsel-elf", "mips-elf"};
+
   static const char *const MIPSN32LibDirs[] = {"/lib32"};
   static const char *const MIPSN32Triples[] = {"mips64-linux-gnuabin32",
                                                "mipsisa64r6-linux-gnuabin32"};
@@ -2702,6 +2739,8 @@ void Generic_GCC::GCCInstallationDetector::AddDefaultGCCPrefixes(
     break;
   case llvm::Triple::mips:
     LibDirs.append(begin(MIPSLibDirs), end(MIPSLibDirs));
+    if (TargetTriple.getOS() == llvm::Triple::UnknownOS)
+      TripleAliases.append(begin(MIPSElfTriples), end(MIPSElfTriples));
     TripleAliases.append(begin(MIPSTriples), end(MIPSTriples));
     BiarchLibDirs.append(begin(MIPS64LibDirs), end(MIPS64LibDirs));
     BiarchTripleAliases.append(begin(MIPS64Triples), end(MIPS64Triples));
@@ -2710,6 +2749,8 @@ void Generic_GCC::GCCInstallationDetector::AddDefaultGCCPrefixes(
     break;
   case llvm::Triple::mipsel:
     LibDirs.append(begin(MIPSELLibDirs), end(MIPSELLibDirs));
+    if (TargetTriple.getOS() == llvm::Triple::UnknownOS)
+      TripleAliases.append(begin(MIPSELElfTriples), end(MIPSELElfTriples));
     TripleAliases.append(begin(MIPSELTriples), end(MIPSELTriples));
     TripleAliases.append(begin(MIPSTriples), end(MIPSTriples));
     BiarchLibDirs.append(begin(MIPS64ELLibDirs), end(MIPS64ELLibDirs));
