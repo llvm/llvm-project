@@ -58,11 +58,39 @@ class StdVariantDataFormatterTestCase(TestBase):
             ],
         )
 
+        self.expect(
+            "frame variable v_wide",
+            substrs=["v_wide =  Active Type = int  {", "Value = 17", "}"],
+        )
+
+        self.expect(
+            "frame variable v_300_types_valueless",
+            substrs=[
+                "v_300_types_valueless =  Active Type = int  {",
+                "Value = 10",
+                "}",
+            ],
+        )
+
         lldbutil.continue_to_breakpoint(self.process, bkpt)
 
         self.expect(
             "frame variable v1",
             substrs=["v1 =  Active Type = double  {", "Value = 2", "}"],
+        )
+
+        self.expect(
+            "frame variable v_wide",
+            substrs=["v_wide =  Active Type = double  {", "Value = 3.5", "}"],
+        )
+
+        self.expect(
+            "frame variable v_300_types_valueless",
+            substrs=[
+                "v_300_types_valueless =  Active Type = int  {",
+                "Value = 42",
+                "}",
+            ],
         )
 
         lldbutil.continue_to_breakpoint(self.process, bkpt)
@@ -92,6 +120,11 @@ class StdVariantDataFormatterTestCase(TestBase):
             result_children=[
                 ValueCheck(name="Value", summary='"a string"'),
             ],
+        )
+
+        self.expect(
+            "frame variable v_wide",
+            substrs=["v_wide =  Active Type = char  {", "Value = 'W'", "}"],
         )
 
         self.expect("frame variable v_valueless", substrs=["v_valueless =  No Value"])

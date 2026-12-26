@@ -91,6 +91,13 @@ Improvements and New Features
 - Reduction algorithms (``std::reduce`` and ``std::transform_reduce``) are now up to ~4X faster when reducing
   floating-point numbers.
 
+- ``std::variant`` now stores more than 8 alternatives in a balanced 8-ary tree of internal unions rather than a
+  singly-linked recursive union, substantially reducing compile time, memory usage, and generated IR/debug-info size
+  for wide variants (while keeping the existing layout for up to 8 alternatives and preserving ABI, object size,
+  alignment, and calling conventions). LLDB's built-in data formatter has been updated to support both layouts;
+  third-party debugger pretty-printers that inspect libc++'s internal ``__head``/``__tail`` members may need to be
+  updated for variants with more than 8 alternatives.
+
 Deprecations and Removals
 -------------------------
 
