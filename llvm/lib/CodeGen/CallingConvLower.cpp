@@ -188,8 +188,15 @@ void CCState::AnalyzeCallResult(MVT VT, Type *OrigTy, CCAssignFn Fn) {
 }
 
 void CCState::ensureMaxAlignment(Align Alignment) {
-  if (!AnalyzingMustTailForwardedRegs)
-    MF.getFrameInfo().ensureMaxAlignment(Alignment);
+  if (AnalyzingMustTailForwardedRegs)
+    return;
+
+  MachineFrameInfo &MFI = MF.getFrameInfo();
+  // Incoming slots keep their ABI offsets even when the callee cannot realign
+  // its own frame. Only cap the alignment recorded for that frame.
+  if (AnalyzingFormalArguments && !MFI.isStackRealignable())
+    Alignment = std::min(Alignment, MFI.getStackAlign());
+  MFI.ensureMaxAlignment(Alignment);
 }
 
 static bool isValueTypeInRegForCC(CallingConv::ID CC, MVT VT) {
