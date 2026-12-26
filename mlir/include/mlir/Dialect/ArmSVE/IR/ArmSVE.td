@@ -174,7 +174,13 @@ class ScalableMaskedIOp<string mnemonic, string op_description,
 
 def SdotOp : ArmSVE_Op<"sdot", [Pure,
                                 AllTypesMatch<["src1", "src2"]>,
-                                AllTypesMatch<["acc", "dst"]>]> {
+                                AllTypesMatch<["acc", "dst"]>,
+                                TypesMatchWith<
+                                  "src1 must be vector<[16]xi8> for a "
+                                  "vector<[4]xi32> acc or vector<[8]xi16> "
+                                  "for a vector<[2]xi64> acc",
+                                  "acc", "src1",
+                                  "getDotProductSourceType($_self)">]> {
   let summary = "Vector-vector dot product and accumulate op";
   let description = [{
     SDOT: Signed integer addition of dot product.
@@ -207,7 +213,13 @@ def SdotOp : ArmSVE_Op<"sdot", [Pure,
 
 def UdotOp : ArmSVE_Op<"udot", [Pure,
                                 AllTypesMatch<["src1", "src2"]>,
-                                AllTypesMatch<["acc", "dst"]>]> {
+                                AllTypesMatch<["acc", "dst"]>,
+                                TypesMatchWith<
+                                  "src1 must be vector<[16]xi8> for a "
+                                  "vector<[4]xi32> acc or vector<[8]xi16> "
+                                  "for a vector<[2]xi64> acc",
+                                  "acc", "src1",
+                                  "getDotProductSourceType($_self)">]> {
   let summary = "Vector-vector dot product and accumulate op";
   let description = [{
     UDOT: Unsigned integer addition of dot product.

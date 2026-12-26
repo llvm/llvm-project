@@ -156,3 +156,73 @@ func.func @arm_sve_psel_bad_vector_type(%a : vector<[7]xi1>, %index: index) {
   arm_sve.psel %a, %a[%index] : vector<[7]xi1>, vector<[7]xi1>
   return
 }
+
+// -----
+
+func.func @sdot_too_few_source_lanes(%a: vector<[4]xi32>,
+                                     %b: vector<[8]xi8>,
+                                     %c: vector<[8]xi8>) -> vector<[4]xi32> {
+  // expected-error@+1 {{op failed to verify that src1 must be vector<[16]xi8> for a vector<[4]xi32> acc or vector<[8]xi16> for a vector<[2]xi64> acc}}
+  %0 = arm_sve.sdot %a, %b, %c : vector<[8]xi8> to vector<[4]xi32>
+  return %0 : vector<[4]xi32>
+}
+
+// -----
+
+func.func @sdot_bad_source_element_type(%a: vector<[4]xi32>,
+                                        %b: vector<[16]xi16>,
+                                        %c: vector<[16]xi16>) -> vector<[4]xi32> {
+  // expected-error@+1 {{op failed to verify that src1 must be vector<[16]xi8> for a vector<[4]xi32> acc or vector<[8]xi16> for a vector<[2]xi64> acc}}
+  %0 = arm_sve.sdot %a, %b, %c : vector<[16]xi16> to vector<[4]xi32>
+  return %0 : vector<[4]xi32>
+}
+
+// -----
+
+func.func @udot_too_many_source_lanes(%a: vector<[2]xi64>,
+                                      %b: vector<[16]xi16>,
+                                      %c: vector<[16]xi16>) -> vector<[2]xi64> {
+  // expected-error@+1 {{op failed to verify that src1 must be vector<[16]xi8> for a vector<[4]xi32> acc or vector<[8]xi16> for a vector<[2]xi64> acc}}
+  %0 = arm_sve.udot %a, %b, %c : vector<[16]xi16> to vector<[2]xi64>
+  return %0 : vector<[2]xi64>
+}
+
+// -----
+
+func.func @udot_bad_source_element_type(%a: vector<[2]xi64>,
+                                        %b: vector<[8]xi8>,
+                                        %c: vector<[8]xi8>) -> vector<[2]xi64> {
+  // expected-error@+1 {{op failed to verify that src1 must be vector<[16]xi8> for a vector<[4]xi32> acc or vector<[8]xi16> for a vector<[2]xi64> acc}}
+  %0 = arm_sve.udot %a, %b, %c : vector<[8]xi8> to vector<[2]xi64>
+  return %0 : vector<[2]xi64>
+}
+
+// -----
+
+func.func @sdot_unsupported_acc_type(%a: vector<[4]xi64>,
+                                     %b: vector<[16]xi16>,
+                                     %c: vector<[16]xi16>) -> vector<[4]xi64> {
+  // expected-error@+1 {{op failed to verify that src1 must be vector<[16]xi8> for a vector<[4]xi32> acc or vector<[8]xi16> for a vector<[2]xi64> acc}}
+  %0 = arm_sve.sdot %a, %b, %c : vector<[16]xi16> to vector<[4]xi64>
+  return %0 : vector<[4]xi64>
+}
+
+// -----
+
+func.func @udot_unsupported_acc_type(%a: vector<[2]xi32>,
+                                     %b: vector<[8]xi8>,
+                                     %c: vector<[8]xi8>) -> vector<[2]xi32> {
+  // expected-error@+1 {{op failed to verify that src1 must be vector<[16]xi8> for a vector<[4]xi32> acc or vector<[8]xi16> for a vector<[2]xi64> acc}}
+  %0 = arm_sve.udot %a, %b, %c : vector<[8]xi8> to vector<[2]xi32>
+  return %0 : vector<[2]xi32>
+}
+
+// -----
+
+func.func @sdot_bad_acc_rank(%a: vector<2x[2]xi32>,
+                             %b: vector<[16]xi8>,
+                             %c: vector<[16]xi8>) -> vector<2x[2]xi32> {
+  // expected-error@+1 {{op failed to verify that src1 must be vector<[16]xi8> for a vector<[4]xi32> acc or vector<[8]xi16> for a vector<[2]xi64> acc}}
+  %0 = arm_sve.sdot %a, %b, %c : vector<[16]xi8> to vector<2x[2]xi32>
+  return %0 : vector<2x[2]xi32>
+}
