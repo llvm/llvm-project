@@ -1052,7 +1052,10 @@ void ClangASTSource::FindObjCMethodDecls(NameSearchContext &context) {
     DeclFromUser<const ObjCInterfaceDecl> complete_iface_decl(
         complete_interface_decl);
 
-    if (complete_interface_decl == interface_decl)
+    // If the complete interface is the origin of interface_decl, then it was
+    // already searched above.
+    if (complete_interface_decl ==
+        m_ast_importer_sp->GetDeclOrigin(interface_decl).decl)
       break; // already checked this one
 
     LLDB_LOG(log,
