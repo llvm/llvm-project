@@ -308,6 +308,9 @@ bool ConstStringTable::Encode(DataEncoder &encoder) {
 
 bool StringTableReader::Decode(const lldb_private::DataExtractor &data,
                                lldb::offset_t *offset_ptr) {
+  // A truncated file makes GetData() return null.
+  if (!data.ValidOffsetForDataOfSize(*offset_ptr, 4 + 4))
+    return false;
   llvm::StringRef identifier((const char *)data.GetData(offset_ptr, 4), 4);
   if (identifier != kStringTableIdentifier)
     return false;
@@ -317,6 +320,9 @@ bool StringTableReader::Decode(const lldb_private::DataExtractor &data,
     return false;
   const char *bytes = (const char *)data.GetData(offset_ptr, length);
   if (bytes == nullptr)
+    return false;
+  // Get() reads a string up to its terminator, so the table has to end in one.
+  if (bytes[length - 1] != '\0')
     return false;
   m_data = llvm::StringRef(bytes, length);
   return true;

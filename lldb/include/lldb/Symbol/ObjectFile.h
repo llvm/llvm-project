@@ -696,6 +696,12 @@ public:
   /// Returns true if the object file exists only in memory.
   bool IsInMemory() const { return m_memory_addr != LLDB_INVALID_ADDRESS; }
 
+  /// Return true if the Process that an in-memory object file was read from
+  /// still exists.  This doesn't take a strong reference to the Process, so it
+  /// can't run the Process's destructor, which callers that hold mutexes can't
+  /// allow.
+  bool HasProcess() const { return !m_process_wp.expired(); }
+
   /// Returns true if the symbol table for this in-memory object file should
   /// not be loaded from the index cache or saved to the index cache, even
   /// if caching of memory modules is enabled.
