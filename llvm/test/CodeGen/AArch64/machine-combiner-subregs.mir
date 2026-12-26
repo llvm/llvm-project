@@ -32,3 +32,233 @@ body:             |
     RET_ReallyLR implicit $s0
 
 ...
+---
+name:            mla_v2i32
+body:             |
+  bb.0:
+    liveins: $q0, $q1, $q2
+
+    ; CHECK-LABEL: name: mla_v2i32
+    ; CHECK: liveins: $q0, $q1, $q2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr128 = COPY $q0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fpr128 = COPY $q1
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:fpr128 = COPY $q2
+    ; CHECK-NEXT: [[MLAv2i32_:%[0-9]+]]:fpr64 = MLAv2i32 [[COPY2]].dsub, [[COPY]].dsub, [[COPY1]].dsub
+    ; CHECK-NEXT: $d0 = COPY [[MLAv2i32_]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $d0
+    %0:fpr128 = COPY $q0
+    %1:fpr128 = COPY $q1
+    %2:fpr128 = COPY $q2
+    %3:fpr64 = MULv2i32 %0.dsub, %1.dsub
+    %4:fpr64 = ADDv2i32 %2.dsub, %3
+    $d0 = COPY %4
+    RET_ReallyLR implicit $d0
+
+...
+---
+name:            mls_v2i32
+body:             |
+  bb.0:
+    liveins: $q0, $d1, $d2
+
+    ; CHECK-LABEL: name: mls_v2i32
+    ; CHECK: liveins: $q0, $d1, $d2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr128 = COPY $q0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fpr64 = COPY $d1
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:fpr64 = COPY $d2
+    ; CHECK-NEXT: [[MLSv2i32_:%[0-9]+]]:fpr64 = MLSv2i32 [[COPY2]], [[COPY]].dsub, [[COPY1]]
+    ; CHECK-NEXT: $d0 = COPY [[MLSv2i32_]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $d0
+    %0:fpr128 = COPY $q0
+    %1:fpr64 = COPY $d1
+    %2:fpr64 = COPY $d2
+    %3:fpr64 = MULv2i32 %0.dsub, %1
+    %4:fpr64 = SUBv2i32 %2, %3
+    $d0 = COPY %4
+    RET_ReallyLR implicit $d0
+
+...
+---
+name:            madd_w
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    ; CHECK-LABEL: name: madd_w
+    ; CHECK: liveins: $x0, $x1, $x2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr64 = COPY $x1
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr64 = COPY $x2
+    ; CHECK-NEXT: [[MADDWrrr:%[0-9]+]]:gpr32 = MADDWrrr [[COPY]].sub_32, [[COPY1]].sub_32, [[COPY2]].sub_32
+    ; CHECK-NEXT: $w0 = COPY [[MADDWrrr]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %0:gpr64 = COPY $x0
+    %1:gpr64 = COPY $x1
+    %2:gpr64 = COPY $x2
+    %3:gpr32 = MADDWrrr %0.sub_32, %1.sub_32, $wzr
+    %4:gpr32 = ADDWrr %2.sub_32, %3
+    $w0 = COPY %4
+    RET_ReallyLR implicit $w0
+
+...
+---
+name:            madd_addwi
+body:             |
+  bb.0:
+    liveins: $x0, $x1
+
+    ; CHECK-LABEL: name: madd_addwi
+    ; CHECK: liveins: $x0, $x1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr64 = COPY $x1
+    ; CHECK-NEXT: [[MOVi32imm:%[0-9]+]]:gpr32 = MOVi32imm 79
+    ; CHECK-NEXT: [[MADDWrrr:%[0-9]+]]:gpr32common = MADDWrrr [[COPY]].sub_32, [[COPY1]].sub_32, [[MOVi32imm]]
+    ; CHECK-NEXT: $w0 = COPY [[MADDWrrr]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %0:gpr64 = COPY $x0
+    %1:gpr64 = COPY $x1
+    %2:gpr32common = MADDWrrr %0.sub_32, %1.sub_32, $wzr
+    %3:gpr32sp = ADDWri %2, 79, 0
+    $w0 = COPY %3
+    RET_ReallyLR implicit $w0
+
+...
+---
+name:            fmla_indexed
+body:             |
+  bb.0:
+    liveins: $q0_q1, $q2
+
+    ; CHECK-LABEL: name: fmla_indexed
+    ; CHECK: liveins: $q0_q1, $q2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:qq = COPY $q0_q1
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fpr128 = COPY $q2
+    ; CHECK-NEXT: [[FMLAv4i32_indexed:%[0-9]+]]:fpr128 = contract nofpexcept FMLAv4i32_indexed [[COPY1]], [[COPY]].qsub0, [[COPY]].qsub1, 1, implicit $fpcr
+    ; CHECK-NEXT: $q0 = COPY [[FMLAv4i32_indexed]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $q0
+    %0:qq = COPY $q0_q1
+    %1:fpr128 = COPY $q2
+    %2:fpr128 = contract nofpexcept FMULv4i32_indexed %0.qsub0, %0.qsub1, 1, implicit $fpcr
+    %3:fpr128 = contract nofpexcept FADDv4f32 %1, %2, implicit $fpcr
+    $q0 = COPY %3
+    RET_ReallyLR implicit $q0
+
+...
+---
+name:            fmul_dup
+body:             |
+  bb.0:
+    liveins: $q0_q1, $q2
+
+    ; CHECK-LABEL: name: fmul_dup
+    ; CHECK: liveins: $q0_q1, $q2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:qq = COPY $q0_q1
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fpr128 = COPY $q2
+    ; CHECK-NEXT: [[DUPv4i32lane:%[0-9]+]]:fpr128 = DUPv4i32lane [[COPY]].qsub1, 1
+    ; CHECK-NEXT: [[FMULv4i32_indexed:%[0-9]+]]:fpr128 = nofpexcept FMULv4i32_indexed [[COPY1]], [[COPY]].qsub1, 1, implicit $fpcr
+    ; CHECK-NEXT: $q0 = COPY [[FMULv4i32_indexed]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $q0
+    %0:qq = COPY $q0_q1
+    %1:fpr128 = COPY $q2
+    %2:fpr128 = DUPv4i32lane %0.qsub1, 1
+    %3:fpr128 = nofpexcept FMULv4f32 %1, %2, implicit $fpcr
+    $q0 = COPY %3
+    RET_ReallyLR implicit $q0
+
+...
+---
+name:            fnmadd
+body:             |
+  bb.0:
+    liveins: $q0, $q1, $q2
+
+    ; CHECK-LABEL: name: fnmadd
+    ; CHECK: liveins: $q0, $q1, $q2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr128 = COPY $q0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fpr128 = COPY $q1
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:fpr128 = COPY $q2
+    ; CHECK-NEXT: [[FNMADDDrrr:%[0-9]+]]:fpr64 = nsz contract nofpexcept FNMADDDrrr [[COPY]].dsub, [[COPY1]].dsub, [[COPY2]].dsub, implicit $fpcr
+    ; CHECK-NEXT: $d0 = COPY [[FNMADDDrrr]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $d0
+    %0:fpr128 = COPY $q0
+    %1:fpr128 = COPY $q1
+    %2:fpr128 = COPY $q2
+    %3:fpr64 = contract nsz nofpexcept FMADDDrrr %0.dsub, %1.dsub, %2.dsub, implicit $fpcr
+    %4:fpr64 = contract nsz FNEGDr %3
+    $d0 = COPY %4
+    RET_ReallyLR implicit $d0
+
+...
+---
+name:            subadd
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    ; CHECK-LABEL: name: subadd
+    ; CHECK: liveins: $x0, $x1, $x2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64common = COPY $x0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr64 = COPY $x1
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr64 = COPY $x2
+    ; CHECK-NEXT: [[ORRXri:%[0-9]+]]:gpr64common = ORRXri [[COPY2]], 1600
+    ; CHECK-NEXT: [[ADDXri:%[0-9]+]]:gpr64common = ADDXri [[COPY]], 100, 0
+    ; CHECK-NEXT: [[EORXrs:%[0-9]+]]:gpr64 = EORXrs [[COPY1]], [[ADDXri]], 8
+    ; CHECK-NEXT: [[SUBWrr:%[0-9]+]]:gpr32 = SUBWrr [[ORRXri]].sub_32, [[ADDXri]].sub_32
+    ; CHECK-NEXT: [[SUBWrr1:%[0-9]+]]:gpr32 = SUBWrr [[SUBWrr]], [[EORXrs]].sub_32
+    ; CHECK-NEXT: [[EORWrs:%[0-9]+]]:gpr32 = EORWrs [[SUBWrr1]], [[EORXrs]].sub_32, 141
+    ; CHECK-NEXT: $w0 = COPY [[EORWrs]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %0:gpr64common = COPY $x0
+    %1:gpr64 = COPY $x1
+    %2:gpr64 = COPY $x2
+    %3:gpr64common = ORRXri %2, 1600
+    %4:gpr64common = ADDXri %0, 100, 0
+    %5:gpr64 = EORXrs %1, %4, 8
+    %6:gpr32 = ADDWrr %5.sub_32, %4.sub_32
+    %7:gpr32 = SUBWrr %3.sub_32, %6
+    %8:gpr32 = EORWrs %7, %5.sub_32, 141
+    $w0 = COPY %8
+    RET_ReallyLR implicit $w0
+
+...
+---
+name:            no_subadd
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    ; CHECK-LABEL: name: no_subadd
+    ; CHECK: liveins: $x0, $x1, $x2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64common = COPY $x0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr64 = COPY $x1
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr32 = COPY $w2
+    ; CHECK-NEXT: [[ORRWri:%[0-9]+]]:gpr32common = ORRWri [[COPY2]], 1600
+    ; CHECK-NEXT: [[ADDXri:%[0-9]+]]:gpr64common = ADDXri [[COPY]], 100, 0
+    ; CHECK-NEXT: [[EORXrs:%[0-9]+]]:gpr64 = EORXrs [[COPY1]], [[ADDXri]], 8
+    ; CHECK-NEXT: [[ADDXrr:%[0-9]+]]:gpr64 = ADDXrr [[EORXrs]], [[ADDXri]]
+    ; CHECK-NEXT: [[SUBWrr:%[0-9]+]]:gpr32 = SUBWrr [[ORRWri]], [[ADDXrr]].sub_32
+    ; CHECK-NEXT: [[EORWrs:%[0-9]+]]:gpr32 = EORWrs [[SUBWrr]], [[EORXrs]].sub_32, 141
+    ; CHECK-NEXT: $w0 = COPY [[EORWrs]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %0:gpr64common = COPY $x0
+    %1:gpr64 = COPY $x1
+    %2:gpr32 = COPY $w2
+    %3:gpr32common = ORRWri %2, 1600
+    %4:gpr64common = ADDXri %0, 100, 0
+    %5:gpr64 = EORXrs %1, %4, 8
+    %6:gpr64 = ADDXrr %5, %4
+    %7:gpr32 = SUBWrr %3, %6.sub_32
+    %8:gpr32 = EORWrs %7, %5.sub_32, 141
+    $w0 = COPY %8
+    RET_ReallyLR implicit $w0
+
+...

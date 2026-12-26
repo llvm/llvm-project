@@ -7695,7 +7695,9 @@ static bool canCombine(MachineBasicBlock &MBB, MachineOperand &MO,
   MachineRegisterInfo &MRI = MBB.getParent()->getRegInfo();
   MachineInstr *MI = nullptr;
 
-  if (MO.isReg() && MO.getReg().isVirtual())
+  // Check `!MO.getSubReg()` as reading only part of the result through a
+  // sub-register would change the width of the combined operation.
+  if (MO.isReg() && MO.getReg().isVirtual() && !MO.getSubReg())
     MI = MRI.getUniqueVRegDef(MO.getReg());
   // And it needs to be in the trace (otherwise, it won't have a depth).
   if (!MI || MI->getParent() != &MBB || MI->getOpcode() != CombineOpc)
@@ -8906,6 +8908,21 @@ bool AArch64InstrInfo::getMachineCombinerPatterns(
                                                      DoRegPressureReduce);
 }
 
+/// Constrain the register class of virtual register \p Reg so that the value
+/// read through sub-register index \p SubReg (if non-zero) belongs to \p RC.
+static void constrainRegClassForUse(MachineRegisterInfo &MRI, Register Reg,
+                                    unsigned SubReg,
+                                    const TargetRegisterClass *RC) {
+  if (!Reg.isVirtual())
+    return;
+  if (SubReg) {
+    const TargetRegisterInfo *TRI = MRI.getTargetRegisterInfo();
+    RC = TRI->getMatchingSuperRegClass(MRI.getRegClass(Reg), RC, SubReg);
+    assert(RC && "No matching super register class");
+  }
+  MRI.constrainRegClass(Reg, RC);
+}
+
 enum class FMAInstKind { Default, Indexed, Accumulator };
 /// genFusedMultiply - Generate fused multiply instructions.
 /// This function supports both integer and floating point instructions.
@@ -8939,37 +8956,38 @@ genFusedMultiply(MachineFunction &MF, MachineRegisterInfo &MRI,
   MachineInstr *MUL = MRI.getUniqueVRegDef(Root.getOperand(IdxMulOpd).getReg());
   Register ResultReg = Root.getOperand(0).getReg();
   Register SrcReg0 = MUL->getOperand(1).getReg();
+  unsigned SrcSubReg0 = MUL->getOperand(1).getSubReg();
   Register SrcReg1 = MUL->getOperand(2).getReg();
+  unsigned SrcSubReg1 = MUL->getOperand(2).getSubReg();
 
   Register SrcReg2 =
       ReplacedAddend ? *ReplacedAddend : Root.getOperand(IdxOtherOpd).getReg();
+  unsigned SrcSubReg2 =
+      ReplacedAddend ? 0 : Root.getOperand(IdxOtherOpd).getSubReg();
 
   if (ResultReg.isVirtual())
     MRI.constrainRegClass(ResultReg, RC);
-  if (SrcReg0.isVirtual())
-    MRI.constrainRegClass(SrcReg0, RC);
-  if (SrcReg1.isVirtual())
-    MRI.constrainRegClass(SrcReg1, RC);
-  if (SrcReg2.isVirtual())
-    MRI.constrainRegClass(SrcReg2, RC);
+  constrainRegClassForUse(MRI, SrcReg0, SrcSubReg0, RC);
+  constrainRegClassForUse(MRI, SrcReg1, SrcSubReg1, RC);
+  constrainRegClassForUse(MRI, SrcReg2, SrcSubReg2, RC);
 
   MachineInstrBuilder MIB;
   if (kind == FMAInstKind::Default)
     MIB = BuildMI(MF, MIMetadata(Root), TII->get(MaddOpc), ResultReg)
-              .addReg(SrcReg0)
-              .addReg(SrcReg1)
-              .addReg(SrcReg2);
+              .addReg(SrcReg0, {}, SrcSubReg0)
+              .addReg(SrcReg1, {}, SrcSubReg1)
+              .addReg(SrcReg2, {}, SrcSubReg2);
   else if (kind == FMAInstKind::Indexed)
     MIB = BuildMI(MF, MIMetadata(Root), TII->get(MaddOpc), ResultReg)
-              .addReg(SrcReg2)
-              .addReg(SrcReg0)
-              .addReg(SrcReg1)
+              .addReg(SrcReg2, {}, SrcSubReg2)
+              .addReg(SrcReg0, {}, SrcSubReg0)
+              .addReg(SrcReg1, {}, SrcSubReg1)
               .addImm(MUL->getOperand(3).getImm());
   else if (kind == FMAInstKind::Accumulator)
     MIB = BuildMI(MF, MIMetadata(Root), TII->get(MaddOpc), ResultReg)
-              .addReg(SrcReg2)
-              .addReg(SrcReg0)
-              .addReg(SrcReg1);
+              .addReg(SrcReg2, {}, SrcSubReg2)
+              .addReg(SrcReg0, {}, SrcSubReg0)
+              .addReg(SrcReg1, {}, SrcSubReg1);
   else
     assert(false && "Invalid FMA instruction kind \n");
   // Insert the MADD (MADD, FMA, FMS, FMLA, FMSL)
@@ -8993,17 +9011,17 @@ static void genMaddShf(MachineFunction &MF, MachineRegisterInfo &MRI,
   MachineInstr *MUL = MRI.getUniqueVRegDef(Root.getOperand(1).getReg());
   Register ResultReg = Root.getOperand(0).getReg();
   Register SrcReg0 = MUL->getOperand(1).getReg();
+  unsigned SrcSubReg0 = MUL->getOperand(1).getSubReg();
   Register SrcReg1 = MUL->getOperand(2).getReg();
+  unsigned SrcSubReg1 = MUL->getOperand(2).getSubReg();
   Register ShiftedReg = Root.getOperand(2).getReg();
+  unsigned ShiftedSubReg = Root.getOperand(2).getSubReg();
 
   if (ResultReg.isVirtual())
     MRI.constrainRegClass(ResultReg, RC);
-  if (SrcReg0.isVirtual())
-    MRI.constrainRegClass(SrcReg0, RC);
-  if (SrcReg1.isVirtual())
-    MRI.constrainRegClass(SrcReg1, RC);
-  if (ShiftedReg.isVirtual())
-    MRI.constrainRegClass(ShiftedReg, RC);
+  constrainRegClassForUse(MRI, SrcReg0, SrcSubReg0, RC);
+  constrainRegClassForUse(MRI, SrcReg1, SrcSubReg1, RC);
+  constrainRegClassForUse(MRI, ShiftedReg, ShiftedSubReg, RC);
 
   unsigned ShiftImm = Root.getOperand(3).getImm();
   unsigned ShiftVal = AArch64_AM::getShiftValue(ShiftImm);
@@ -9033,7 +9051,7 @@ static void genMaddShf(MachineFunction &MF, MachineRegisterInfo &MRI,
   Register ShiftReg = MRI.createVirtualRegister(RC);
   MachineInstrBuilder MIB1 =
       BuildMI(MF, MIMetadata(Root), TII->get(BFMOpc), ShiftReg)
-          .addReg(ShiftedReg)
+          .addReg(ShiftedReg, {}, ShiftedSubReg)
           .addImm(ImmR)
           .addImm(ImmS);
   InstrIdxForVirtReg.insert(std::make_pair(ShiftReg, InsInstrs.size()));
@@ -9044,8 +9062,8 @@ static void genMaddShf(MachineFunction &MF, MachineRegisterInfo &MRI,
 
   MachineInstrBuilder MIB2 =
       BuildMI(MF, MIMetadata(Root), TII->get(MaddOpc), ResultReg)
-          .addReg(SrcReg0)
-          .addReg(SrcReg1)
+          .addReg(SrcReg0, {}, SrcSubReg0)
+          .addReg(SrcReg1, {}, SrcSubReg1)
           .addReg(ShiftReg)
           .setMIFlags(Flags);
 
@@ -9071,22 +9089,22 @@ genFNegatedMAD(MachineFunction &MF, MachineRegisterInfo &MRI,
 
   Register ResultReg = Root.getOperand(0).getReg();
   Register SrcReg0 = MAD->getOperand(1).getReg();
+  unsigned SrcSubReg0 = MAD->getOperand(1).getSubReg();
   Register SrcReg1 = MAD->getOperand(2).getReg();
+  unsigned SrcSubReg1 = MAD->getOperand(2).getSubReg();
   Register SrcReg2 = MAD->getOperand(3).getReg();
+  unsigned SrcSubReg2 = MAD->getOperand(3).getSubReg();
   if (ResultReg.isVirtual())
     MRI.constrainRegClass(ResultReg, RC);
-  if (SrcReg0.isVirtual())
-    MRI.constrainRegClass(SrcReg0, RC);
-  if (SrcReg1.isVirtual())
-    MRI.constrainRegClass(SrcReg1, RC);
-  if (SrcReg2.isVirtual())
-    MRI.constrainRegClass(SrcReg2, RC);
+  constrainRegClassForUse(MRI, SrcReg0, SrcSubReg0, RC);
+  constrainRegClassForUse(MRI, SrcReg1, SrcSubReg1, RC);
+  constrainRegClassForUse(MRI, SrcReg2, SrcSubReg2, RC);
 
   MachineInstrBuilder MIB =
       BuildMI(MF, MIMetadata(Root), TII->get(Opc), ResultReg)
-          .addReg(SrcReg0)
-          .addReg(SrcReg1)
-          .addReg(SrcReg2);
+          .addReg(SrcReg0, {}, SrcSubReg0)
+          .addReg(SrcReg1, {}, SrcSubReg1)
+          .addReg(SrcReg2, {}, SrcSubReg2);
   InsInstrs.push_back(MIB);
 
   return MAD;
@@ -9111,7 +9129,8 @@ genIndexedMultiply(MachineInstr &Root,
     Dup = MRI.getUniqueVRegDef(Dup->getOperand(1).getReg());
 
   Register DupSrcReg = Dup->getOperand(1).getReg();
-  MRI.constrainRegClass(DupSrcReg, RC);
+  unsigned DupSrcSubReg = Dup->getOperand(1).getSubReg();
+  constrainRegClassForUse(MRI, DupSrcReg, DupSrcSubReg, RC);
 
   unsigned DupSrcLane = Dup->getOperand(2).getImm();
 
@@ -9123,7 +9142,7 @@ genIndexedMultiply(MachineInstr &Root,
   MachineInstrBuilder MIB;
   MIB = BuildMI(MF, MIMetadata(Root), TII->get(MulOpc), ResultReg)
             .add(MulOp)
-            .addReg(DupSrcReg)
+            .addReg(DupSrcReg, {}, DupSrcSubReg)
             .addImm(DupSrcLane);
 
   InsInstrs.push_back(MIB);
@@ -9233,21 +9252,21 @@ static MachineInstr *genMaddR(MachineFunction &MF, MachineRegisterInfo &MRI,
   MachineInstr *MUL = MRI.getUniqueVRegDef(Root.getOperand(IdxMulOpd).getReg());
   Register ResultReg = Root.getOperand(0).getReg();
   Register SrcReg0 = MUL->getOperand(1).getReg();
+  unsigned SrcSubReg0 = MUL->getOperand(1).getSubReg();
   Register SrcReg1 = MUL->getOperand(2).getReg();
+  unsigned SrcSubReg1 = MUL->getOperand(2).getSubReg();
 
   if (ResultReg.isVirtual())
     MRI.constrainRegClass(ResultReg, RC);
-  if (SrcReg0.isVirtual())
-    MRI.constrainRegClass(SrcReg0, RC);
-  if (SrcReg1.isVirtual())
-    MRI.constrainRegClass(SrcReg1, RC);
+  constrainRegClassForUse(MRI, SrcReg0, SrcSubReg0, RC);
+  constrainRegClassForUse(MRI, SrcReg1, SrcSubReg1, RC);
   if (Register::isVirtualRegister(VR))
     MRI.constrainRegClass(VR, RC);
 
   MachineInstrBuilder MIB =
       BuildMI(MF, MIMetadata(Root), TII->get(MaddOpc), ResultReg)
-          .addReg(SrcReg0)
-          .addReg(SrcReg1)
+          .addReg(SrcReg0, {}, SrcSubReg0)
+          .addReg(SrcReg1, {}, SrcSubReg1)
           .addReg(VR);
   // Insert the MADD
   InsInstrs.push_back(MIB);
@@ -9269,8 +9288,11 @@ static void genSubAdd2SubSub(MachineFunction &MF, MachineRegisterInfo &MRI,
 
   Register ResultReg = Root.getOperand(0).getReg();
   Register RegA = Root.getOperand(1).getReg();
+  unsigned SubRegA = Root.getOperand(1).getSubReg();
   Register RegB = AddMI->getOperand(IdxOpd1).getReg();
+  unsigned SubRegB = AddMI->getOperand(IdxOpd1).getSubReg();
   Register RegC = AddMI->getOperand(IdxOtherOpd).getReg();
+  unsigned SubRegC = AddMI->getOperand(IdxOtherOpd).getSubReg();
   Register NewVR =
       MRI.createVirtualRegister(MRI.getRegClass(Root.getOperand(2).getReg()));
 
@@ -9289,13 +9311,13 @@ static void genSubAdd2SubSub(MachineFunction &MF, MachineRegisterInfo &MRI,
 
   MachineInstrBuilder MIB1 =
       BuildMI(MF, MIMetadata(Root), TII->get(Opcode), NewVR)
-          .addReg(RegA)
-          .addReg(RegB)
+          .addReg(RegA, {}, SubRegA)
+          .addReg(RegB, {}, SubRegB)
           .setMIFlags(Flags);
   MachineInstrBuilder MIB2 =
       BuildMI(MF, MIMetadata(Root), TII->get(Opcode), ResultReg)
           .addReg(NewVR)
-          .addReg(RegC)
+          .addReg(RegC, {}, SubRegC)
           .setMIFlags(Flags);
 
   InstrIdxForVirtReg.insert(std::make_pair(NewVR, 0));

@@ -449,3 +449,49 @@ body:             |
     $w0 = COPY %6
     RET_ReallyLR implicit $w0
 ...
+---
+name:            madd_w_lsl_subreg
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    ; LINUX-FAST-LABEL: name: madd_w_lsl_subreg
+    ; LINUX-FAST: liveins: $x0, $x1, $x2
+    ; LINUX-FAST-NEXT: {{  $}}
+    ; LINUX-FAST-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; LINUX-FAST-NEXT: [[COPY1:%[0-9]+]]:gpr64 = COPY $x1
+    ; LINUX-FAST-NEXT: [[COPY2:%[0-9]+]]:gpr64 = COPY $x2
+    ; LINUX-FAST-NEXT: [[UBFMWri:%[0-9]+]]:gpr32 = UBFMWri [[COPY2]].sub_32, 30, 29
+    ; LINUX-FAST-NEXT: [[MADDWrrr:%[0-9]+]]:gpr32 = MADDWrrr [[COPY]].sub_32, [[COPY1]].sub_32, [[UBFMWri]]
+    ; LINUX-FAST-NEXT: $w0 = COPY [[MADDWrrr]]
+    ; LINUX-FAST-NEXT: RET_ReallyLR implicit $w0
+    ;
+    ; APPLE-SLOW-LABEL: name: madd_w_lsl_subreg
+    ; APPLE-SLOW: liveins: $x0, $x1, $x2
+    ; APPLE-SLOW-NEXT: {{  $}}
+    ; APPLE-SLOW-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; APPLE-SLOW-NEXT: [[COPY1:%[0-9]+]]:gpr64 = COPY $x1
+    ; APPLE-SLOW-NEXT: [[COPY2:%[0-9]+]]:gpr64 = COPY $x2
+    ; APPLE-SLOW-NEXT: [[MADDWrrr:%[0-9]+]]:gpr32 = MADDWrrr [[COPY]].sub_32, [[COPY1]].sub_32, $wzr
+    ; APPLE-SLOW-NEXT: [[ADDWrs:%[0-9]+]]:gpr32 = ADDWrs [[MADDWrrr]], [[COPY2]].sub_32, 2
+    ; APPLE-SLOW-NEXT: $w0 = COPY [[ADDWrs]]
+    ; APPLE-SLOW-NEXT: RET_ReallyLR implicit $w0
+    ;
+    ; APPLE-FAST-LABEL: name: madd_w_lsl_subreg
+    ; APPLE-FAST: liveins: $x0, $x1, $x2
+    ; APPLE-FAST-NEXT: {{  $}}
+    ; APPLE-FAST-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; APPLE-FAST-NEXT: [[COPY1:%[0-9]+]]:gpr64 = COPY $x1
+    ; APPLE-FAST-NEXT: [[COPY2:%[0-9]+]]:gpr64 = COPY $x2
+    ; APPLE-FAST-NEXT: [[UBFMWri:%[0-9]+]]:gpr32 = UBFMWri [[COPY2]].sub_32, 30, 29
+    ; APPLE-FAST-NEXT: [[MADDWrrr:%[0-9]+]]:gpr32 = MADDWrrr [[COPY]].sub_32, [[COPY1]].sub_32, [[UBFMWri]]
+    ; APPLE-FAST-NEXT: $w0 = COPY [[MADDWrrr]]
+    ; APPLE-FAST-NEXT: RET_ReallyLR implicit $w0
+    %0:gpr64 = COPY $x0
+    %1:gpr64 = COPY $x1
+    %2:gpr64 = COPY $x2
+    %3:gpr32 = MADDWrrr %0.sub_32, %1.sub_32, $wzr
+    %4:gpr32 = ADDWrs %3, %2.sub_32, 2
+    $w0 = COPY %4
+    RET_ReallyLR implicit $w0
+...
