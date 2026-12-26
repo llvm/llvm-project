@@ -196,6 +196,8 @@ LLVM_ABI void PrintStatistics(raw_ostream &OS);
 /// not be printed in human readable form or in a second call of
 /// PrintStatisticsJSON().
 LLVM_ABI void PrintStatisticsJSON(raw_ostream &OS);
+LLVM_ABI void PrintStatisticsJSON(raw_ostream &OS, StringRef Filename,
+                                  bool ClearTimers = true);
 
 /// Get the statistics. This can be used to look up the value of
 /// statistics without needing to parse JSON.

@@ -20,12 +20,17 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Format.h"
+#include "llvm/Support/IOSandbox.h"
+#include "llvm/Support/JSON.h"
 #include "llvm/Support/ManagedStatic.h"
 #include "llvm/Support/Mutex.h"
+#include "llvm/Support/Path.h"
 #include "llvm/Support/Process.h"
 #include "llvm/Support/Signposts.h"
+#include "llvm/Support/Threading.h"
 #include "llvm/Support/raw_ostream.h"
 #include <limits>
+#include <map>
 #include <optional>
 
 #if HAVE_UNISTD_H
@@ -83,6 +88,43 @@ std::unique_ptr<raw_ostream> llvm::CreateInfoOutputFile() {
   errs() << "Error opening info-output-file '"
     << OutputFilename << " for appending!\n";
   return std::make_unique<raw_fd_ostream>(2, false); // stderr.
+}
+
+std::error_code llvm::createUniqueOutputFileInDir(StringRef Dir,
+                                                  StringRef Prefix,
+                                                  StringRef Suffix,
+                                                  int &ResultFD,
+                                                  std::string *ResultPath) {
+  auto BypassSandbox = sys::sandbox::scopedDisable();
+  if (!Dir.empty())
+    if (std::error_code EC = sys::fs::create_directories(Dir))
+      return EC;
+  if (Prefix.empty() || Prefix == "-")
+    Prefix = "clang";
+  std::error_code EC;
+  SmallString<128> Path;
+  for (int Retries = 128; Retries > 0; --Retries) {
+    Path = Dir;
+    SmallString<64> Filename;
+    raw_svector_ostream NameOS(Filename);
+    NameOS << Prefix << '-'
+           << format_hex_no_prefix(sys::Process::GetRandomNumber() & 0xffffff,
+                                   6);
+    if (!Suffix.empty())
+      NameOS << '.' << Suffix;
+    sys::path::append(Path, Filename);
+    EC = sys::fs::openFileForReadWrite(
+        Twine(Path), ResultFD, sys::fs::CD_CreateNew, sys::fs::OF_TextWithCRLF,
+        sys::fs::all_read | sys::fs::all_write);
+    if (!EC) {
+      if (ResultPath)
+        *ResultPath = std::string(Path);
+      return std::error_code();
+    }
+    if (EC != std::errc::file_exists && EC != std::errc::permission_denied)
+      return EC;
+  }
+  return EC;
 }
 
 //===----------------------------------------------------------------------===//
@@ -208,23 +250,24 @@ void TimeRecord::print(const TimeRecord &Total, raw_ostream &OS) const {
 namespace {
 
 using Name2TimerMap = StringMap<Timer>;
+using PerThread2TimerMap = std::map<uint64_t, Name2TimerMap>;
 
 class Name2PairMap {
-  StringMap<std::pair<TimerGroup*, Name2TimerMap> > Map;
+  StringMap<std::pair<TimerGroup *, PerThread2TimerMap>> Map;
+
 public:
   ~Name2PairMap() {
-    for (StringMap<std::pair<TimerGroup*, Name2TimerMap> >::iterator
-         I = Map.begin(), E = Map.end(); I != E; ++I)
-      delete I->second.first;
+    for (auto &Entry : Map)
+      delete Entry.second.first;
   }
 
   Timer &get(StringRef Name, StringRef Description, StringRef GroupName,
              StringRef GroupDescription) {
     sys::SmartScopedLock<true> L(timerLock());
 
-    std::pair<TimerGroup *, Name2TimerMap> &GroupEntry =
+    std::pair<TimerGroup *, PerThread2TimerMap> &GroupEntry =
         getGroupEntry(GroupName, GroupDescription);
-    Timer &T = GroupEntry.second[Name];
+    Timer &T = GroupEntry.second[llvm::get_threadid()][Name];
     if (!T.isInitialized())
       T.init(Name, Description, *GroupEntry.first);
     return T;
@@ -236,9 +279,9 @@ public:
   }
 
 private:
-  std::pair<TimerGroup *, Name2TimerMap> &
+  std::pair<TimerGroup *, PerThread2TimerMap> &
   getGroupEntry(StringRef GroupName, StringRef GroupDescription) {
-    std::pair<TimerGroup *, Name2TimerMap> &GroupEntry = Map[GroupName];
+    std::pair<TimerGroup *, PerThread2TimerMap> &GroupEntry = Map[GroupName];
     if (!GroupEntry.first)
       GroupEntry.first =
           new TimerGroup(GroupName, GroupDescription, /*PrintOnExit=*/true);
@@ -439,6 +482,7 @@ void TimerGroup::clear() {
   sys::SmartScopedLock<true> L(timerLock());
   for (Timer *T = FirstTimer; T; T = T->Next)
     T->clear();
+  TimersToPrint.clear();
 }
 
 void TimerGroup::printAll(raw_ostream &OS) {
@@ -461,10 +505,14 @@ void TimerGroup::printJSONValue(raw_ostream &OS, const PrintRecord &R,
      << "\": " << format("%.*e", max_digits10 - 1, Value);
 }
 
-const char *TimerGroup::printJSONValues(raw_ostream &OS, const char *delim) {
+const char *TimerGroup::printJSONValues(raw_ostream &OS, const char *delim,
+                                        bool ClearTimers) {
   sys::SmartScopedLock<true> L(timerLock());
 
-  prepareToPrintList(false);
+  std::vector<PrintRecord> SavedTimers;
+  if (!ClearTimers)
+    SavedTimers = TimersToPrint;
+  prepareToPrintList(ClearTimers);
   for (const PrintRecord &R : TimersToPrint) {
     OS << delim;
     delim = ",\n";
@@ -484,15 +532,31 @@ const char *TimerGroup::printJSONValues(raw_ostream &OS, const char *delim) {
       printJSONValue(OS, R, ".instr", T.getInstructionsExecuted());
     }
   }
-  TimersToPrint.clear();
+  if (ClearTimers)
+    TimersToPrint.clear();
+  else
+    TimersToPrint = std::move(SavedTimers);
   return delim;
 }
 
-const char *TimerGroup::printAllJSONValues(raw_ostream &OS, const char *delim) {
+const char *TimerGroup::printAllJSONValues(raw_ostream &OS, const char *delim,
+                                           bool ClearTimers) {
   sys::SmartScopedLock<true> L(timerLock());
   for (TimerGroup *TG = TimerGroupList; TG; TG = TG->Next)
-    delim = TG->printJSONValues(OS, delim);
+    delim = TG->printJSONValues(OS, delim, ClearTimers);
   return delim;
+}
+
+void TimerGroup::printAllJSON(raw_ostream &OS, StringRef Filename) {
+  OS << "{\n";
+  const char *Delim = "";
+  if (!Filename.empty()) {
+    OS << "\t\"file\": " << json::Value(Filename);
+    Delim = ",\n";
+  }
+  printAllJSONValues(OS, Delim);
+  OS << "\n}\n";
+  OS.flush();
 }
 
 //===----------------------------------------------------------------------===//

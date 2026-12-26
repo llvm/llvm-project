@@ -446,6 +446,9 @@ public:
   /// Prefix to use for -save-temps output.
   std::string SaveTempsFilePrefix;
 
+  /// Output directory for -ftime-report-json-dir=.
+  std::string TimeReportJsonDir;
+
   /// Prefix to use for -save-dynamic-debugging-temps output.
   std::string SaveDynDbgTempsFilePrefix;
 

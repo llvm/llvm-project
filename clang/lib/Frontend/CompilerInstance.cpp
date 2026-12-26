@@ -55,6 +55,7 @@
 #include "llvm/Support/BuryPointer.h"
 #include "llvm/Support/CrashRecoveryContext.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Signals.h"
@@ -998,6 +999,14 @@ void CompilerInstance::PrepareForExecution() {
   // - Plugin loading (LoadRequestedPlugins) and -mllvm argument processing.
 }
 
+static StringRef getReportInputFilename(const CompilerInstance &CI) {
+  if (!CI.getFrontendOpts().Inputs.empty() &&
+      CI.getFrontendOpts().Inputs[0].isFile() &&
+      CI.getFrontendOpts().Inputs[0].getFile() != "-")
+    return CI.getFrontendOpts().Inputs[0].getFile();
+  return CI.getCodeGenOpts().MainFileName;
+}
+
 bool CompilerInstance::ExecuteAction(FrontendAction &Act) {
   assert(hasDiagnostics() && "Diagnostics engine is not initialized!");
   assert(!getFrontendOpts().ShowHelp && "Client must handle '-help'!");
@@ -1030,7 +1039,8 @@ bool CompilerInstance::ExecuteAction(FrontendAction &Act) {
        << LLVM_VERSION_STRING << " default target "
        << llvm::sys::getDefaultTargetTriple() << "\n";
 
-  if (getFrontendOpts().ShowStats || !getFrontendOpts().StatsFile.empty())
+  if (getFrontendOpts().ShowStats || !getFrontendOpts().StatsFile.empty() ||
+      !getFrontendOpts().StatsDir.empty())
     llvm::EnableStatistics(false);
 
   // Sort vectors containing toc data and no toc data variables to facilitate
@@ -1063,23 +1073,66 @@ bool CompilerInstance::ExecuteAction(FrontendAction &Act) {
     }
     llvm::PrintStatistics(OS);
   }
+  StringRef StatsDir = getFrontendOpts().StatsDir;
   StringRef StatsFile = getFrontendOpts().StatsFile;
-  if (!StatsFile.empty()) {
-    llvm::sys::fs::OpenFlags FileFlags = llvm::sys::fs::OF_TextWithCRLF;
-    if (getFrontendOpts().AppendStats)
-      FileFlags |= llvm::sys::fs::OF_Append;
+  if (!StatsDir.empty() || !StatsFile.empty()) {
+    auto BypassSandbox = llvm::sys::sandbox::scopedDisable();
+    StringRef InputFilename = getReportInputFilename(*this);
     std::error_code EC;
-    auto StatS =
-        std::make_unique<llvm::raw_fd_ostream>(StatsFile, EC, FileFlags);
+    std::unique_ptr<llvm::raw_fd_ostream> StatS;
+    if (!StatsDir.empty()) {
+      int FD = -1;
+      EC = llvm::createUniqueOutputFileInDir(
+          StatsDir, llvm::sys::path::stem(InputFilename), "stats", FD);
+      if (!EC)
+        StatS =
+            std::make_unique<llvm::raw_fd_ostream>(FD, /*shouldClose=*/true);
+    } else {
+      llvm::sys::fs::OpenFlags FileFlags = llvm::sys::fs::OF_TextWithCRLF;
+      if (getFrontendOpts().AppendStats)
+        FileFlags |= llvm::sys::fs::OF_Append;
+      StatS = std::make_unique<llvm::raw_fd_ostream>(StatsFile, EC, FileFlags);
+    }
     if (EC) {
       getDiagnostics().Report(diag::warn_fe_unable_to_open_stats_file)
-          << StatsFile << EC.message();
+          << (!StatsDir.empty() ? StatsDir : StatsFile) << EC.message();
     } else {
-      llvm::PrintStatisticsJSON(*StatS);
+      llvm::PrintStatisticsJSON(*StatS, InputFilename,
+                                /*ClearTimers=*/!getCodeGenOpts().TimePasses ||
+                                    getCodeGenOpts().TimePassesStatsFile);
     }
   }
 
   return !getDiagnostics().getClient()->getNumErrors();
+}
+
+void CompilerInstance::printTimerReport() {
+  // This isn't a formal input or output of the compiler.
+  auto BypassSandbox = llvm::sys::sandbox::scopedDisable();
+  std::unique_ptr<raw_ostream> IOFile;
+  if (getCodeGenOpts().TimePassesJson) {
+    StringRef InputFilename = getReportInputFilename(*this);
+    StringRef Dir = getCodeGenOpts().TimeReportJsonDir;
+    if (!Dir.empty()) {
+      int FD = -1;
+      if (std::error_code EC = llvm::createUniqueOutputFileInDir(
+              Dir, llvm::sys::path::stem(InputFilename), "time.json", FD)) {
+        getDiagnostics().Report(diag::warn_fe_unable_to_open_time_report_file)
+            << Dir << EC.message();
+      } else {
+        IOFile =
+            std::make_unique<llvm::raw_fd_ostream>(FD, /*shouldClose=*/true);
+      }
+    } else {
+      IOFile = llvm::CreateInfoOutputFile();
+    }
+    if (IOFile)
+      llvm::TimerGroup::printAllJSON(*IOFile, InputFilename);
+  } else if (!getCodeGenOpts().TimePassesStatsFile) {
+    IOFile = llvm::CreateInfoOutputFile();
+    llvm::TimerGroup::printAll(*IOFile);
+  }
+  llvm::TimerGroup::clearAll();
 }
 
 void CompilerInstance::printDiagnosticStats() {
