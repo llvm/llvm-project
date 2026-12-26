@@ -235,8 +235,8 @@ TEST(AssumeQueryAPI, AssumptionCache) {
   ASSERT_EQ(AR[0].Assume, &*First);
   AR = AC.assumptionsFor(F->getArg(0));
   ASSERT_EQ(AR.size(), 3u);
-  llvm::sort(AR,
-             [](const auto &L, const auto &R) { return L.Index < R.Index; });
+  llvm::stable_sort(
+      AR, [](const auto &L, const auto &R) { return L.Index < R.Index; });
   ASSERT_EQ(AR[0].Assume, &*First);
   ASSERT_EQ(AR[0].Index, 0u);
   ASSERT_EQ(AR[1].Assume, &*Second);
@@ -252,8 +252,8 @@ TEST(AssumeQueryAPI, AssumptionCache) {
   ASSERT_EQ(AR.size(), 0u);
   AR = AC.assumptionsFor(F->getArg(0));
   ASSERT_EQ(AR.size(), 3u);
-  llvm::sort(AR,
-             [](const auto &L, const auto &R) { return L.Index < R.Index; });
+  llvm::stable_sort(
+      AR, [](const auto &L, const auto &R) { return L.Index < R.Index; });
   ASSERT_EQ(AR[0].Assume, &*First);
   ASSERT_EQ(AR[0].Index, 0u);
   ASSERT_EQ(AR[1].Assume, nullptr);

@@ -15,6 +15,8 @@
 #define LLVM_LIB_TARGET_ARC_ARC_H
 
 #include "MCTargetDesc/ARCMCTargetDesc.h"
+#include "llvm/CodeGen/MachinePassManager.h"
+#include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/Target/TargetMachine.h"
 
 namespace llvm {
@@ -23,8 +25,22 @@ class ARCTargetMachine;
 class FunctionPass;
 class PassRegistry;
 
-FunctionPass *createARCISelDag(ARCTargetMachine &TM, CodeGenOptLevel OptLevel);
-FunctionPass *createARCExpandPseudosPass();
+class ARCISelDAGToDAGPass : public SelectionDAGISelPass {
+public:
+  ARCISelDAGToDAGPass(ARCTargetMachine &TM, CodeGenOptLevel OptLevel);
+};
+
+FunctionPass *createARCISelDagLegacyPass(ARCTargetMachine &TM,
+                                         CodeGenOptLevel OptLevel);
+
+class ARCExpandPseudosPass
+    : public RequiredPassInfoMixin<ARCExpandPseudosPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createARCExpandPseudosLegacyPass();
 FunctionPass *createARCOptAddrMode();
 FunctionPass *createARCBranchFinalizePass();
 void initializeARCAsmPrinterPass(PassRegistry &);

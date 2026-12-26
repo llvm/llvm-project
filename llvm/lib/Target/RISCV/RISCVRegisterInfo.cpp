@@ -185,7 +185,7 @@ BitVector RISCVRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   // Reserve the base register if we need to realign the stack and allocate
   // variable-sized objects at runtime.
   if (TFI->hasBP(MF))
-    markSuperRegs(Reserved, RISCVABI::getBPReg()); // bp
+    markSuperRegs(Reserved, getSubReg(RISCVABI::getBPReg(), RISCV::sub_16));
 
   // There are only 16 GPRs for RVE.
   if (Subtarget.hasStdExtE())

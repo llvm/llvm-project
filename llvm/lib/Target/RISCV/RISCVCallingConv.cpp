@@ -762,7 +762,8 @@ static bool CC_RISCV_FastCC(unsigned ValNo, MVT ValVT, MVT LocVT,
 
   // FIXME: If P extension and V extension are enabled at the same time,
   // who should go first?
-  if (!Subtarget.isPExtPackedType(LocVT) && LocVT.isVector()) {
+  if (!Subtarget.isPExtPackedType(LocVT) &&
+      (LocVT.isVector() || LocVT.isRISCVVectorTuple())) {
     if (MCRegister Reg = allocateRVVReg(ValVT, ValNo, State, TLI)) {
       // Fixed-length vectors are located in the corresponding scalable-vector
       // container types.
@@ -776,9 +777,9 @@ static bool CC_RISCV_FastCC(unsigned ValNo, MVT ValVT, MVT LocVT,
       return false;
     }
 
-    // Pass scalable vectors indirectly. Pass fixed vectors indirectly if we
-    // have a free GPR.
-    if (LocVT.isScalableVector() ||
+    // Pass scalable vectors and vector tuples indirectly. Pass fixed vectors
+    // indirectly if we have a free GPR.
+    if (LocVT.isScalableVector() || LocVT.isRISCVVectorTuple() ||
         State.getFirstUnallocated(ArgGPRs) != ArgGPRs.size()) {
       LocInfo = CCValAssign::Indirect;
       LocVT = XLenVT;
@@ -814,7 +815,7 @@ static bool CC_RISCV_FastCC(unsigned ValNo, MVT ValVT, MVT LocVT,
 
   if (LocVT == XLenVT || LocVT == MVT::f16 || LocVT == MVT::bf16 ||
       LocVT == MVT::f32 || LocVT == MVT::f64 || LocVT.isFixedLengthVector()) {
-    Align StackAlign = MaybeAlign(ValVT.getScalarSizeInBits() / 8).valueOrOne();
+    Align StackAlign = MaybeAlign(LocVT.getScalarSizeInBits() / 8).valueOrOne();
     // P extension packed vectors are GPR sized and need XLen alignment.
     if (Subtarget.isPExtPackedType(LocVT))
       StackAlign = Align(Subtarget.getXLen() / 8);
