@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s | FileCheck %s
 
 // Check that when a target excludes some impls from a shared library via
 // LibraryExclusion AND re-adds them through its own same-name library variant, the

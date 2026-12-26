@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-instr-info -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-instr-info -I %llvm_include %s | FileCheck %s
 
 // Check that OpName enum and getNamedOperandIdx are as expected.
 

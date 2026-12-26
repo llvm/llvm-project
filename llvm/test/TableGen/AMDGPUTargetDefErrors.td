@@ -1,23 +1,23 @@
 // RUN: rm -rf %t && split-file %s %t
-// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %p/../../include %t/bad-alias.td 2>&1 \
+// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %llvm_include %t/bad-alias.td 2>&1 \
 // RUN:   | FileCheck %t/bad-alias.td -DFILE=%t/bad-alias.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %p/../../include %t/dup-processor.td 2>&1 \
+// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %llvm_include %t/dup-processor.td 2>&1 \
 // RUN:   | FileCheck %t/dup-processor.td -DFILE=%t/dup-processor.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %p/../../include %t/alias-shadows-processor.td 2>&1 \
+// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %llvm_include %t/alias-shadows-processor.td 2>&1 \
 // RUN:   | FileCheck %t/alias-shadows-processor.td -DFILE=%t/alias-shadows-processor.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %p/../../include %t/bad-isa-version.td 2>&1 \
+// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %llvm_include %t/bad-isa-version.td 2>&1 \
 // RUN:   | FileCheck %t/bad-isa-version.td -DFILE=%t/bad-isa-version.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %p/../../include %t/oversized-major.td 2>&1 \
+// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %llvm_include %t/oversized-major.td 2>&1 \
 // RUN:   | FileCheck %t/oversized-major.td -DFILE=%t/oversized-major.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %p/../../include %t/oversized-minor.td 2>&1 \
+// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %llvm_include %t/oversized-minor.td 2>&1 \
 // RUN:   | FileCheck %t/oversized-minor.td -DFILE=%t/oversized-minor.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %p/../../include %t/oversized-stepping.td 2>&1 \
+// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %llvm_include %t/oversized-stepping.td 2>&1 \
 // RUN:   | FileCheck %t/oversized-stepping.td -DFILE=%t/oversized-stepping.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %p/../../include %t/negative-component.td 2>&1 \
+// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %llvm_include %t/negative-component.td 2>&1 \
 // RUN:   | FileCheck %t/negative-component.td -DFILE=%t/negative-component.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %p/../../include %t/bad-stepping.td 2>&1 \
+// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %llvm_include %t/bad-stepping.td 2>&1 \
 // RUN:   | FileCheck %t/bad-stepping.td -DFILE=%t/bad-stepping.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %p/../../include %t/generic-feature-superset.td 2>&1 \
+// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %llvm_include %t/generic-feature-superset.td 2>&1 \
 // RUN:   | FileCheck %t/generic-feature-superset.td -DFILE=%t/generic-feature-superset.td --implicit-check-not="error:"
 
 // Verify the validation performed by the -gen-amdgpu-target-def backend.

@@ -1,6 +1,6 @@
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_SYSTEM_NAME %s 2>&1 | FileCheck -check-prefix=SYSTEM %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_EXCLUSION_NAME %s 2>&1 | FileCheck -check-prefix=EXCLUSION %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_LIBRARY_MEMBER %s 2>&1 | FileCheck -check-prefix=LIBRARY %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_SYSTEM_NAME %s 2>&1 | FileCheck -check-prefix=SYSTEM %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_EXCLUSION_NAME %s 2>&1 | FileCheck -check-prefix=EXCLUSION %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_LIBRARY_MEMBER %s 2>&1 | FileCheck -check-prefix=LIBRARY %s
 
 include "llvm/IR/RuntimeLibcallsImpl.td"
 

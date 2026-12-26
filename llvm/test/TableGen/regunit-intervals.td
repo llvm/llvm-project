@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-register-info -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-register-info -I %llvm_include %s | FileCheck %s
 
 include "llvm/Target/Target.td"
 

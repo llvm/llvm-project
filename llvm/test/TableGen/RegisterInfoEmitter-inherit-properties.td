@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-register-info -I %p/../../include -I %p/Common %s | FileCheck %s
+// RUN: llvm-tblgen -gen-register-info -I %llvm_include -I %p/Common %s | FileCheck %s
 
 // This file tests that a synthesized sub-regclass can inherit properties, e.g.,
 // tsflags in this case, from the correct super-regclass.

@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s | FileCheck %s
 
 // Two groups share the same availability predicate but differ in calling
 // convention. The emitter must order them deterministically (by calling

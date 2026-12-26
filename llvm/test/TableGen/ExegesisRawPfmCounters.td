@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen --gen-exegesis -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen --gen-exegesis -I %llvm_include %s | FileCheck %s
 // CHECK-LABEL: static const PfmCountersInfo TestTargetTestPfmCounters = {
 // CHECK-NEXT:  nullptr, // Cycle counter uses raw encoding below.
 // CHECK-NEXT:  0x003c, 0x00, // Raw cycle counter

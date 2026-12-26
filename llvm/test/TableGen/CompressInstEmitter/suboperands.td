@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-compress-inst-emitter -I %p/../../../include %s 2>&1 | FileCheck %s
+// RUN: llvm-tblgen -gen-compress-inst-emitter -I %llvm_include %s 2>&1 | FileCheck %s
 
 include "llvm/Target/Target.td"
 

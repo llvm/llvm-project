@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s | FileCheck %s
 
 // Check that a SystemRuntimeLibrary naming LibcallLibrary defs dispatches to
 // their setAvailableLibFuncs_<name> functions under an isLibraryAvailable guard,

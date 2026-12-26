@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-asm-matcher -I %p/../../include %s -o - | FileCheck %s
+// RUN: llvm-tblgen -gen-asm-matcher -I %llvm_include %s -o - | FileCheck %s
 
 include "llvm/Target/Target.td"
 

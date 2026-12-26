@@ -1,8 +1,8 @@
-// RUN: llvm-tblgen -gen-disassembler -ignore-non-decodable-operands -I %p/../../include %s | \
+// RUN: llvm-tblgen -gen-disassembler -ignore-non-decodable-operands -I %llvm_include %s | \
 // RUN:     FileCheck --check-prefix=DISASS %s
-// RUN: llvm-tblgen -gen-asm-matcher -I %p/../../include %s | \
+// RUN: llvm-tblgen -gen-asm-matcher -I %llvm_include %s | \
 // RUN:     FileCheck --check-prefix=MATCHER %s
-// RUN: llvm-tblgen -gen-asm-writer -I %p/../../include %s | \
+// RUN: llvm-tblgen -gen-asm-writer -I %llvm_include %s | \
 // RUN:     FileCheck --check-prefix=WRITER %s
 
 // Check that combining conditions in AssemblerPredicate generates the correct

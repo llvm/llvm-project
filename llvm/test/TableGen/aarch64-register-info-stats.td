@@ -1,6 +1,6 @@
 // REQUIRES: asserts
 // RUN: llvm-tblgen -gen-register-info -stats \
-// RUN:   -I %p/../../lib/Target/AArch64 -I %p/../../include \
+// RUN:   -I %p/../../lib/Target/AArch64 -I %llvm_include \
 // RUN:   %s -o %t.inc 2>&1 | FileCheck %s
 
 // Keep changes to the size of AArch64's generated register model visible.

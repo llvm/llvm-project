@@ -1,6 +1,6 @@
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DMIXED_LONG_DOUBLE %s 2>&1 | FileCheck -check-prefix=MIXED-LDBL %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DMIXED_NAME %s 2>&1 | FileCheck -check-prefix=MIXED-NAME %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DMIXED_MASKED %s 2>&1 | FileCheck -check-prefix=MIXED-MASKED %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DMIXED_LONG_DOUBLE %s 2>&1 | FileCheck -check-prefix=MIXED-LDBL %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DMIXED_NAME %s 2>&1 | FileCheck -check-prefix=MIXED-NAME %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DMIXED_MASKED %s 2>&1 | FileCheck -check-prefix=MIXED-MASKED %s
 
 include "llvm/IR/RuntimeLibcallsImpl.td"
 

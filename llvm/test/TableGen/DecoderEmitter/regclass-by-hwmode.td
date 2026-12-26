@@ -1,5 +1,5 @@
-// RUN: llvm-tblgen -gen-disassembler -I %p/../../../include %s | FileCheck %s --implicit-check-not="static DecodeStatus Decode"
-// RUN: llvm-tblgen -gen-disassembler -specialize-decoders-per-bitwidth -I %p/../../../include %s | FileCheck %s --implicit-check-not="static DecodeStatus Decode"
+// RUN: llvm-tblgen -gen-disassembler -I %llvm_include %s | FileCheck %s --implicit-check-not="static DecodeStatus Decode"
+// RUN: llvm-tblgen -gen-disassembler -specialize-decoders-per-bitwidth -I %llvm_include %s | FileCheck %s --implicit-check-not="static DecodeStatus Decode"
 
 include "llvm/Target/Target.td"
 

@@ -1,9 +1,9 @@
 // RUN: rm -rf %t && split-file %s %t
-// RUN: not llvm-tblgen -gen-register-info -I %p/../../include -I %t \
+// RUN: not llvm-tblgen -gen-register-info -I %llvm_include -I %t \
 // RUN:   %t/explicit.td -o %t/explicit.inc 2>&1 | FileCheck %t/explicit.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen -gen-register-info -I %p/../../include -I %t \
+// RUN: not llvm-tblgen -gen-register-info -I %llvm_include -I %t \
 // RUN:   %t/inferred.td -o %t/inferred.inc 2>&1 | FileCheck %t/inferred.td --implicit-check-not="error:"
-// RUN: llvm-tblgen -gen-register-info -I %p/../../include -I %t \
+// RUN: llvm-tblgen -gen-register-info -I %llvm_include -I %t \
 // RUN:   %t/no-members.td -o %t/no-members.inc 2>&1 | FileCheck %t/no-members.td --allow-empty --implicit-check-not="error:"
 
 //--- Common.td

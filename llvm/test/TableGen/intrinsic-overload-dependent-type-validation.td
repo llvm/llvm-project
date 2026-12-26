@@ -1,8 +1,8 @@
-// RUN: not llvm-tblgen -gen-intrinsic-impl -I %p/../../include %s -DTEST0 2>&1 | FileCheck %s -DFILE=%s --check-prefix=CHECK-TEST0
-// RUN: not llvm-tblgen -gen-intrinsic-impl -I %p/../../include %s -DTEST1 2>&1 | FileCheck %s -DFILE=%s --check-prefix=CHECK-TEST1
-// RUN: not llvm-tblgen -gen-intrinsic-impl -I %p/../../include %s -DTEST2 2>&1 | FileCheck %s -DFILE=%s --check-prefix=CHECK-TEST2
-// RUN: not llvm-tblgen -gen-intrinsic-impl -I %p/../../include %s -DTEST3 2>&1 | FileCheck %s -DFILE=%s --check-prefix=CHECK-TEST3
-// RUN: not llvm-tblgen -gen-intrinsic-impl -I %p/../../include %s -DTEST4 2>&1 | FileCheck %s -DFILE=%s --check-prefix=CHECK-TEST4
+// RUN: not llvm-tblgen -gen-intrinsic-impl -I %llvm_include %s -DTEST0 2>&1 | FileCheck %s -DFILE=%s --check-prefix=CHECK-TEST0
+// RUN: not llvm-tblgen -gen-intrinsic-impl -I %llvm_include %s -DTEST1 2>&1 | FileCheck %s -DFILE=%s --check-prefix=CHECK-TEST1
+// RUN: not llvm-tblgen -gen-intrinsic-impl -I %llvm_include %s -DTEST2 2>&1 | FileCheck %s -DFILE=%s --check-prefix=CHECK-TEST2
+// RUN: not llvm-tblgen -gen-intrinsic-impl -I %llvm_include %s -DTEST3 2>&1 | FileCheck %s -DFILE=%s --check-prefix=CHECK-TEST3
+// RUN: not llvm-tblgen -gen-intrinsic-impl -I %llvm_include %s -DTEST4 2>&1 | FileCheck %s -DFILE=%s --check-prefix=CHECK-TEST4
 
 // This unit test tests various overloaded intrinsics that use dependent
 // types to validate that if they reference an overload type is not one of the

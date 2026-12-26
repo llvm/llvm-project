@@ -2,7 +2,7 @@
 // typecast DAG with zero arguements, leading to llvm-tblgen crash.
 // This test will check if the error is gracefully handled without any crash.
  
-// RUN: not llvm-tblgen -gen-dag-isel -I %p/../../include %s 2>&1 | FileCheck %s
+// RUN: not llvm-tblgen -gen-dag-isel -I %llvm_include %s 2>&1 | FileCheck %s
 
 include "llvm/Target/Target.td"
 

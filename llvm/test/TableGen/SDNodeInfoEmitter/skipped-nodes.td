@@ -1,8 +1,8 @@
-// RUN: llvm-tblgen -gen-sd-node-info -I %p/../../../include %s 2> %t.warn | FileCheck %s
+// RUN: llvm-tblgen -gen-sd-node-info -I %llvm_include %s 2> %t.warn | FileCheck %s
 // RUN: FileCheck --check-prefix=WARN --implicit-check-not=warning %s < %t.warn
 
 // RUN: llvm-tblgen -gen-sd-node-info -warn-on-skipped-nodes=false \
-// RUN:   -I %p/../../../include %s 2> %t.nowarn | FileCheck %s
+// RUN:   -I %llvm_include %s 2> %t.nowarn | FileCheck %s
 // RUN: not test -s %t.nowarn
 
 include "llvm/Target/Target.td"

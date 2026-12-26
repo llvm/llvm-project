@@ -1,5 +1,5 @@
-// RUN: llvm-tblgen -gen-subtarget -I %p/../../include %s 2>&1 | FileCheck %s
-// RUN: not llvm-tblgen -gen-subtarget -I %p/../../include -DERROR1 %s 2>&1 | FileCheck --check-prefix=ERROR1 %s
+// RUN: llvm-tblgen -gen-subtarget -I %llvm_include %s 2>&1 | FileCheck %s
+// RUN: not llvm-tblgen -gen-subtarget -I %llvm_include -DERROR1 %s 2>&1 | FileCheck --check-prefix=ERROR1 %s
 
 // Make sure that ReadAdvance entries with multiple writes are correctly
 // handled.

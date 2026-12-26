@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -I %p/../../../include -gen-global-isel-combiner \
+// RUN: llvm-tblgen -I %llvm_include -gen-global-isel-combiner \
 // RUN:     -combiners=MyCombiner -gicombiner-debug-cxxpreds %s | \
 // RUN: FileCheck %s
 

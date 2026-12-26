@@ -1,9 +1,9 @@
-// RUN: llvm-tblgen -gen-asm-matcher -I %p/../../include %s | FileCheck %s
-// RUN: not llvm-tblgen -gen-asm-matcher -I %p/../../include %s -DERR_DUPLICATE_NAME 2>&1 | FileCheck %s --check-prefix=ERR-DUPLICATE-NAME
-// RUN: not llvm-tblgen -gen-asm-matcher -I %p/../../include %s -DERR_SHADOWED 2>&1 | FileCheck %s --check-prefix=ERR-SHADOWED
-// RUN: not llvm-tblgen -gen-asm-matcher -I %p/../../include %s -DERR_RENDER_METHOD 2>&1 | FileCheck %s --check-prefix=ERR-RENDER-METHOD
-// RUN: not llvm-tblgen -gen-asm-matcher -I %p/../../include %s -DERR_RENDER_METHOD_CONFLICT 2>&1 | FileCheck %s --check-prefix=ERR-RENDER-METHOD-CONFLICT
-// RUN: not llvm-tblgen -gen-asm-matcher -I %p/../../include %s -DERR_RENDER_METHOD_COERCE_CONFLICT 2>&1 | FileCheck %s --check-prefix=ERR-RENDER-METHOD-COERCE-CONFLICT
+// RUN: llvm-tblgen -gen-asm-matcher -I %llvm_include %s | FileCheck %s
+// RUN: not llvm-tblgen -gen-asm-matcher -I %llvm_include %s -DERR_DUPLICATE_NAME 2>&1 | FileCheck %s --check-prefix=ERR-DUPLICATE-NAME
+// RUN: not llvm-tblgen -gen-asm-matcher -I %llvm_include %s -DERR_SHADOWED 2>&1 | FileCheck %s --check-prefix=ERR-SHADOWED
+// RUN: not llvm-tblgen -gen-asm-matcher -I %llvm_include %s -DERR_RENDER_METHOD 2>&1 | FileCheck %s --check-prefix=ERR-RENDER-METHOD
+// RUN: not llvm-tblgen -gen-asm-matcher -I %llvm_include %s -DERR_RENDER_METHOD_CONFLICT 2>&1 | FileCheck %s --check-prefix=ERR-RENDER-METHOD-CONFLICT
+// RUN: not llvm-tblgen -gen-asm-matcher -I %llvm_include %s -DERR_RENDER_METHOD_COERCE_CONFLICT 2>&1 | FileCheck %s --check-prefix=ERR-RENDER-METHOD-COERCE-CONFLICT
 
 include "llvm/Target/Target.td"
 

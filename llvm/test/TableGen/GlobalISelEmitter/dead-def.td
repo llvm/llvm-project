@@ -1,5 +1,5 @@
 // RUN: llvm-tblgen -gen-global-isel -optimize-match-table=false \
-// RUN:   -I %p/../../../include -I %p/../Common %s | FileCheck %s
+// RUN:   -I %llvm_include -I %p/../Common %s | FileCheck %s
 
 include "llvm/Target/Target.td"
 include "GlobalISelEmitterCommon.td"

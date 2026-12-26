@@ -1,10 +1,10 @@
-// RUN: not llvm-tblgen -gen-register-info -I %p/../../include %s -DERROR0 2>&1 | FileCheck %s --check-prefix=ERROR0
-// RUN: not llvm-tblgen -gen-register-info -I %p/../../include %s -DERROR1 2>&1 | FileCheck %s --check-prefix=ERROR1
-// RUN: not llvm-tblgen -gen-register-info -I %p/../../include %s -DERROR2 2>&1 | FileCheck %s --check-prefix=ERROR2
-// RUN: not llvm-tblgen -gen-register-info -I %p/../../include %s -DERROR3 2>&1 | FileCheck %s --check-prefix=ERROR3
-// RUN: not llvm-tblgen -gen-register-info -I %p/../../include %s -DERROR4 2>&1 | FileCheck %s --check-prefix=ERROR4
-// RUN: not llvm-tblgen -gen-register-bank -I %p/../../include %s -DERROR5 2>&1 | FileCheck %s --check-prefix=ERROR5
-// RUN: not llvm-tblgen -gen-register-info -I %p/../../include %s -DERROR6 2>&1 | FileCheck %s --check-prefix=ERROR6
+// RUN: not llvm-tblgen -gen-register-info -I %llvm_include %s -DERROR0 2>&1 | FileCheck %s --check-prefix=ERROR0
+// RUN: not llvm-tblgen -gen-register-info -I %llvm_include %s -DERROR1 2>&1 | FileCheck %s --check-prefix=ERROR1
+// RUN: not llvm-tblgen -gen-register-info -I %llvm_include %s -DERROR2 2>&1 | FileCheck %s --check-prefix=ERROR2
+// RUN: not llvm-tblgen -gen-register-info -I %llvm_include %s -DERROR3 2>&1 | FileCheck %s --check-prefix=ERROR3
+// RUN: not llvm-tblgen -gen-register-info -I %llvm_include %s -DERROR4 2>&1 | FileCheck %s --check-prefix=ERROR4
+// RUN: not llvm-tblgen -gen-register-bank -I %llvm_include %s -DERROR5 2>&1 | FileCheck %s --check-prefix=ERROR5
+// RUN: not llvm-tblgen -gen-register-info -I %llvm_include %s -DERROR6 2>&1 | FileCheck %s --check-prefix=ERROR6
 
 include "llvm/Target/Target.td"
 

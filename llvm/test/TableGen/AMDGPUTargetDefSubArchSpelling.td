@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-amdgpu-target-def -I %p/../../include %s 2>&1 | FileCheck %s
+// RUN: llvm-tblgen -gen-amdgpu-target-def -I %llvm_include %s 2>&1 | FileCheck %s
 
 // Verify the -gen-amdgpu-target-def backend's handling of SubArchSpelling.
 

@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s | FileCheck %s
 
 // Each LibraryName gets an enumerator and a setAvailableLibraryLibcalls case.
 // Systems dispatch through it, and an isolated variant is selected by its own

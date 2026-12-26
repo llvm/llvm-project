@@ -1,8 +1,8 @@
-// RUN: llvm-tblgen -gen-riscv-target-def -I %p/../../include %s | FileCheck %s
-// RUN: not llvm-tblgen -gen-riscv-target-def -DDUPLICATE -I %p/../../include %s 2>&1 | FileCheck %s --check-prefix=DUPLICATE
-// RUN: not llvm-tblgen -gen-riscv-target-def -DBAD_ALIAS -I %p/../../include %s 2>&1 | FileCheck %s --check-prefix=BAD-ALIAS
-// RUN: not llvm-tblgen -gen-riscv-target-def -DDUPLICATE_PROCESSOR -I %p/../../include %s 2>&1 | FileCheck %s --check-prefix=DUP-PROC
-// RUN: not llvm-tblgen -gen-riscv-target-def -DDUPLICATE_ALIAS -I %p/../../include %s 2>&1 | FileCheck %s --check-prefix=DUP-ALIAS
+// RUN: llvm-tblgen -gen-riscv-target-def -I %llvm_include %s | FileCheck %s
+// RUN: not llvm-tblgen -gen-riscv-target-def -DDUPLICATE -I %llvm_include %s 2>&1 | FileCheck %s --check-prefix=DUPLICATE
+// RUN: not llvm-tblgen -gen-riscv-target-def -DBAD_ALIAS -I %llvm_include %s 2>&1 | FileCheck %s --check-prefix=BAD-ALIAS
+// RUN: not llvm-tblgen -gen-riscv-target-def -DDUPLICATE_PROCESSOR -I %llvm_include %s 2>&1 | FileCheck %s --check-prefix=DUP-PROC
+// RUN: not llvm-tblgen -gen-riscv-target-def -DDUPLICATE_ALIAS -I %llvm_include %s 2>&1 | FileCheck %s --check-prefix=DUP-ALIAS
 
 include "llvm/Target/Target.td"
 

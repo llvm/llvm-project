@@ -1,13 +1,13 @@
-// RUN: llvm-tblgen -gen-subtarget -DCORRECT -I %p/../../include %s 2>&1 | \
+// RUN: llvm-tblgen -gen-subtarget -DCORRECT -I %llvm_include %s 2>&1 | \
 // RUN:   FileCheck %s  --check-prefix=CORRECT
 
-// RUN: not llvm-tblgen -gen-subtarget -DWRONG_SIZE -I %p/../../include %s 2>&1 | \
+// RUN: not llvm-tblgen -gen-subtarget -DWRONG_SIZE -I %llvm_include %s 2>&1 | \
 // RUN:   FileCheck %s --check-prefix=WRONG_SIZE
 
-// RUN: not llvm-tblgen -gen-subtarget -DWRONG_VALUE -I %p/../../include %s 2>&1 | \
+// RUN: not llvm-tblgen -gen-subtarget -DWRONG_VALUE -I %llvm_include %s 2>&1 | \
 // RUN:   FileCheck %s --check-prefix=WRONG_VALUE
 
-// RUN: not llvm-tblgen -gen-subtarget -DNEGATIVE_INVALID -I %p/../../include %s 2>&1 | \
+// RUN: not llvm-tblgen -gen-subtarget -DNEGATIVE_INVALID -I %llvm_include %s 2>&1 | \
 // RUN:   FileCheck %s --check-prefix=NEGATIVE_INVALID
 
 // Make sure that AcquireAtCycle in WriteRes is used to generate the

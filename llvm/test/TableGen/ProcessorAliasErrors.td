@@ -1,9 +1,9 @@
 // RUN: rm -rf %t && split-file %s %t
-// RUN: not llvm-tblgen -gen-subtarget -I %p/../../include %t/non-existent.td 2>&1 \
+// RUN: not llvm-tblgen -gen-subtarget -I %llvm_include %t/non-existent.td 2>&1 \
 // RUN:   | FileCheck %t/non-existent.td -DFILE=%t/non-existent.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen -gen-subtarget -I %p/../../include %t/dup-processor.td 2>&1 \
+// RUN: not llvm-tblgen -gen-subtarget -I %llvm_include %t/dup-processor.td 2>&1 \
 // RUN:   | FileCheck %t/dup-processor.td -DFILE=%t/dup-processor.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen -gen-subtarget -I %p/../../include %t/dup-alias.td 2>&1 \
+// RUN: not llvm-tblgen -gen-subtarget -I %llvm_include %t/dup-alias.td 2>&1 \
 // RUN:   | FileCheck %t/dup-alias.td -DFILE=%t/dup-alias.td --implicit-check-not="error:"
 
 // Verify the ProcessorAlias validation performed by the subtarget emitter.

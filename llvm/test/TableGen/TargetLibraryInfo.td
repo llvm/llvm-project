@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-target-library-info -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-target-library-info -I %llvm_include %s | FileCheck %s
 
 include "llvm/Analysis/TargetLibraryInfoImpl.td"
 

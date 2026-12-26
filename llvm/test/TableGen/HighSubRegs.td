@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-register-info -register-info-debug -I %p/../../include %s -o - 2>&1 >/dev/null | FileCheck %s
+// RUN: llvm-tblgen -gen-register-info -register-info-debug -I %llvm_include %s -o - 2>&1 >/dev/null | FileCheck %s
 
 // A sub-register that is inherited from an explicit sub-register only keeps its
 // index if the explicit sub-register is at offset 0 or at an unknown offset.
