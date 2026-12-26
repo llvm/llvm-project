@@ -670,7 +670,8 @@ bool X86LegalizerInfo::legalizeCustom(LegalizerHelper &Helper, MachineInstr &MI,
     auto Uses = MRI.use_nodbg_instructions(Dst);
     if (Uses.empty() || !all_of(Uses, [&](const MachineInstr &Use) {
           if (Use.getOpcode() == TargetOpcode::G_TRUNC)
-            return MRI.getType(Use.getOperand(0).getReg()).getSizeInBits() <= 32;
+            return MRI.getType(Use.getOperand(0).getReg()).getSizeInBits() <=
+                   32;
           return Use.getOpcode() == TargetOpcode::G_UNMERGE_VALUES &&
                  MRI.getType(Use.getOperand(0).getReg()) == LLT::scalar(32);
         }))
