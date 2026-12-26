@@ -24898,6 +24898,28 @@ static bool combine_CC(SDValue &LHS, SDValue &RHS, SDValue &CC, const SDLoc &DL,
   return false;
 }
 
+// Return true if Val is a shift by a power-of-2 constant whose only other
+// use is the condition of the select.
+static bool isFoldableShiftWithConditionUse(SDNode *N, SDValue Val) {
+  if (!Val->hasNUsesOfValue(2, Val.getResNo()))
+    return false;
+
+  unsigned Opc = Val.getOpcode();
+  if (Opc != ISD::SHL && Opc != ISD::SRL && Opc != ISD::SRA)
+    return false;
+  if (!isa<ConstantSDNode>(Val.getOperand(1)) ||
+      !isPowerOf2_64(Val.getConstantOperandVal(1)))
+    return false;
+
+  SDValue Cond = N->getOperand(0);
+  if (Cond.getOpcode() != ISD::SETCC || !Cond.hasOneUse())
+    return false;
+
+  SDValue LHS = Cond.getOperand(0);
+  SDValue RHS = Cond.getOperand(1);
+  return LHS == Val || RHS == Val;
+}
+
 // Fold
 // (select C, (add Y, X), Y) -> (add Y, (select C, X, 0)).
 // (select C, (sub Y, X), Y) -> (sub Y, (select C, X, 0)).
@@ -24929,7 +24951,7 @@ static SDValue tryFoldSelectIntoOp(SDNode *N, SelectionDAG &DAG,
     break;
   }
 
-  if (!TrueVal.hasOneUse())
+  if (!TrueVal.hasOneUse() && !isFoldableShiftWithConditionUse(N, TrueVal))
     return SDValue();
 
   unsigned OpToFold;
