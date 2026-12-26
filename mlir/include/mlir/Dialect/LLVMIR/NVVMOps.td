@@ -1928,7 +1928,7 @@ def NVVM_ConvertFloatToTF32Op : NVVM_Op<"convert.float.to.tf32", [Pure]> {
   let arguments = (ins
     F32:$src,
     DefaultValuedAttr<FPRoundingModeAttr, "FPRoundingMode::NONE">:$rnd,
-    DefaultValuedAttr<SaturationModeAttr, "SaturationMode::NONE">:$sat,
+    DefaultValuedAttr<SaturationModeSatfiniteOrNone, "SaturationMode::NONE">:$sat,
     DefaultValuedAttr<BoolAttr, "false">:$relu);
 
   let assemblyFormat = [{
@@ -2340,10 +2340,6 @@ def NVVM_ConvertBF16x2ToF8x2Op
   }];
 }
 } // let partition = NVVM_ConvertPartition
-
-def SaturationModeSatfiniteOrNone :
-  ConfinedAttr<SaturationModeAttr, [EnumAttrIsOneOf<SaturationModeAttr,
-                [SaturationModeNone, SaturationModeFinite]>]>;
 
 class NVVM_ConvertToFP16x2Op_Base <string srcTypeStr, Type srcStorageType, string dstTypeStr, list<Type> supportedTypes, int needVerify = 0>
 : NVVM_SingleResultIntrinsicOp<"convert." # !tolower(srcTypeStr) # "x2.to." # !tolower(dstTypeStr) # "x2", [Pure], "$dst"> {
