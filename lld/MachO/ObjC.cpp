@@ -1221,6 +1221,8 @@ void ObjcCategoryMerger::doMerge() {
     } else if (catInfos.size() > 1) {
       // Merge all categories into a new, single category
       merged = mergeCategoriesIntoSingleCategory(catInfos);
+    } else {
+      continue;
     }
     if (!merged)
       warn("ObjC category merging skipped for class symbol' " +
