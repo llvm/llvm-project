@@ -21,6 +21,7 @@ template <class Derived>
 class UsedDeclVisitor : public EvaluatedExprVisitor<Derived> {
 protected:
   Sema &S;
+  llvm::SmallPtrSet<const CXXConstructExpr *, 8> VisitedCtorExprs;
 
 public:
   typedef EvaluatedExprVisitor<Derived> Inherited;
@@ -80,6 +81,8 @@ public:
   }
 
   void VisitCXXConstructExpr(CXXConstructExpr *E) {
+    if (!VisitedCtorExprs.insert(E).second)
+      return;
     asImpl().visitUsedDecl(E->getBeginLoc(), E->getConstructor());
     CXXConstructorDecl *D = E->getConstructor();
     for (const CXXCtorInitializer *Init : D->inits()) {
