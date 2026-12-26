@@ -1090,7 +1090,8 @@ PreservedAnalyses ExpandMemCmpPass::run(Function &F,
       F.hasFnAttribute(Attribute::SanitizeMemory) ||
       F.hasFnAttribute(Attribute::SanitizeThread) ||
       F.hasFnAttribute(Attribute::SanitizeConcurrency) ||
-      F.hasFnAttribute(Attribute::SanitizeHWAddress))
+      F.hasFnAttribute(Attribute::SanitizeHWAddress) ||
+      F.hasFnAttribute(Attribute::SanitizeBorrow))
     return PreservedAnalyses::all();
 
   const auto &TLI = FAM.getResult<TargetLibraryAnalysis>(F);
