@@ -1342,6 +1342,88 @@ foldAndOrOfICmpsWithConstEq(CmpPredicate PredL, Value *LHS0, Value *LHS1,
                              SubstituteCmp);
 }
 
+/// Fold a constant range check on X combined with a low-bits mask equality
+/// check on X (`(X & LowMask) == R` for `and`, or `(X & LowMask) != R` for
+/// `or`) when the number of matching values in the range is 0, 1, or a power
+/// of two:
+///   (X in Range) && (X & LowMask) == R
+///     -> false / X == V / (X & ~Allowed) == V / ((X - V) & ~Allowed) == 0
+/// Also used for logical and/or; must be poison-safe.
+static Value *foldAndOrOfICmpRangeAndLowBitsMask(
+    Value *V1, const ConstantRange &CR1, bool LHSOneUse, Value *V2,
+    const ConstantRange &CR2, bool RHSOneUse, bool IsAnd,
+    InstCombiner::BuilderTy &Builder) {
+  const ConstantRange *RangeCR = &CR1, *MaskCR = &CR2;
+  Value *X = V1, *MaskAnd = V2;
+  const APInt *LowMask;
+  if (match(V1, m_And(m_Specific(V2), m_APInt(LowMask)))) {
+    X = V2;
+    MaskAnd = V1;
+    std::swap(RangeCR, MaskCR);
+  } else if (!match(V2, m_And(m_Specific(V1), m_APInt(LowMask)))) {
+    return nullptr;
+  }
+
+  if (!LowMask->isMask() || LowMask->isAllOnes())
+    return nullptr;
+
+  // Normalize to AND form via De Morgan's Law:
+  //   (X in Range) && ((X & LowMask) == Rem)
+  // For OR, we compute !(X in !Range && (X & LowMask) == Rem).
+  ConstantRange MaskRange = IsAnd ? *MaskCR : MaskCR->inverse();
+  const APInt *Rem = MaskRange.getSingleElement();
+  if (!Rem)
+    return nullptr;
+
+  Type *Ty = X->getType();
+  if ((*Rem & ~*LowMask) != 0)
+    return ConstantInt::getBool(CmpInst::makeCmpResultType(Ty), !IsAnd);
+
+  ConstantRange Range = IsAnd ? *RangeCR : RangeCR->inverse();
+  if (Range.isEmptySet())
+    return ConstantInt::getBool(CmpInst::makeCmpResultType(Ty), !IsAnd);
+
+  ICmpInst::Predicate EqPred = IsAnd ? ICmpInst::ICMP_EQ : ICmpInst::ICMP_NE;
+  if (Range.isFullSet())
+    return Builder.CreateICmp(EqPred, MaskAnd, ConstantInt::get(Ty, *Rem));
+
+  // Modular span works uniformly for both wrapped and non-wrapped ranges
+  // because Step = 2^Shift divides 2^BitWidth.
+  unsigned Shift = LowMask->countr_one();
+  const APInt &Lo = Range.getLower();
+  APInt SpanMax = Range.getUpper() - Lo - 1;
+  APInt Delta = (*Rem - (Lo & *LowMask)) & *LowMask;
+  if (Delta.ugt(SpanMax))
+    return ConstantInt::getBool(CmpInst::makeCmpResultType(Ty), !IsAnd);
+
+  APInt First = Lo + Delta;
+  APInt CountMinus1 = (SpanMax - Delta).lshr(Shift);
+  if (CountMinus1.isZero())
+    return Builder.CreateICmp(EqPred, X, ConstantInt::get(Ty, First));
+
+  // Fold when Count = CountMinus1 + 1 is a power of two (CountMinus1 is a
+  // mask).
+  if (!CountMinus1.isMask())
+    return nullptr;
+
+  APInt AllowedBits = CountMinus1.shl(Shift);
+  if (AllowedBits == ~*LowMask)
+    return Builder.CreateICmp(EqPred, MaskAnd, ConstantInt::get(Ty, *Rem));
+
+  if ((First & AllowedBits).isZero()) {
+    if (!LHSOneUse && !RHSOneUse)
+      return nullptr;
+    Value *Masked = Builder.CreateAnd(X, ConstantInt::get(Ty, ~AllowedBits));
+    return Builder.CreateICmp(EqPred, Masked, ConstantInt::get(Ty, First));
+  }
+
+  if (!LHSOneUse || !RHSOneUse)
+    return nullptr;
+  Value *Sub = Builder.CreateAdd(X, ConstantInt::get(Ty, -First));
+  Value *Masked = Builder.CreateAnd(Sub, ConstantInt::get(Ty, ~AllowedBits));
+  return Builder.CreateICmp(EqPred, Masked, ConstantInt::getNullValue(Ty));
+}
+
 /// Fold (icmp Pred1 V1, C1) & (icmp Pred2 V2, C2)
 /// or   (icmp Pred1 V1, C1) | (icmp Pred2 V2, C2)
 /// into a single comparison using range-based reasoning.
@@ -1388,7 +1470,8 @@ Value *InstCombinerImpl::foldAndOrOfICmpsUsingRanges(
   auto &[V1, CR1] = *RC1;
   auto &[V2, CR2] = *RC2;
   if (V1 != V2)
-    return nullptr;
+    return foldAndOrOfICmpRangeAndLowBitsMask(
+        V1, CR1, LHSOneUse, V2, CR2, RHSOneUse, IsAnd, Builder);
 
   // For 'and', we use the De Morgan's Laws to simplify the implementation.
   if (IsAnd) {
