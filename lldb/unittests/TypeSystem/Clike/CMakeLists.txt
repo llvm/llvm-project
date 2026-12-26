@@ -5,9 +5,21 @@ add_lldb_unittest(TypeSystemClikeUnitTests
   IdentifierTest.cpp
   LanguageOptsTest.cpp
   NamedTypeTest.cpp
+  ScopedTypeTest.cpp
+  TypeNameTest.cpp
+  TypeSystemClikeBasicQueriesTest.cpp
+  TypeSystemClikeBuiltinTest.cpp
+  TypeSystemClikeNameTest.cpp
   TypeSystemClikeTest.cpp
   TypeTest.cpp
 
   LINK_LIBS
+    lldbCore
+    lldbHost
+    lldbSymbol
+    lldbTarget
+    lldbUtility
+    lldbUtilityHelpers
     lldbPluginTypeSystemClike
+    LLVMTestingSupport
   )

@@ -13,6 +13,7 @@ add_lldb_library(lldbPluginTypeSystemClang PLUGIN
     lldbPluginSymbolFileDWARF
     lldbPluginSymbolFileNativePDB
     lldbPluginObjCRuntime
+    lldbPluginTypeSystemClike
   CLANG_LIBS
     clangAST
     clangBasic
