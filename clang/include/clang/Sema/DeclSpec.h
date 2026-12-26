@@ -257,11 +257,17 @@ struct LateParsedTypeAttrInfo {
   ParsedAttr::Kind Kind;
   SourceLocation NameLoc;
 
-  /// The type built for this attribute during type construction, still
-  /// missing the argument that hasn't been parsed yet. Filled in by
-  /// `Sema::ProcessLateParsedTypeAttr` and completed once the enclosing scope
-  /// makes the argument parseable. Null if type construction rejected the
-  /// attribute.
+  /// Set by `Sema::ProcessLateParsedTypeAttr` once type construction has
+  /// rejected and diagnosed this attribute, so declarators sharing it (a
+  /// declaration-specifier attribute) skip it rather than diagnose it again.
+  /// The eager path does the same with `ParsedAttr::setInvalid`.
+  bool Invalid = false;
+
+  /// The type built for this attribute in the declarator being built, still
+  /// missing the argument that hasn't been parsed yet. Set by
+  /// `Sema::ProcessLateParsedTypeAttr`, and null if it rejected the attribute
+  /// for this declarator. The parser pairs it with the declarator's field and
+  /// resets it before the next declarator.
   ///
   /// Store pointer to the base class so the parser stays agnostic about which
   /// bounds attribute this is; Sema dispatches on the concrete kind when

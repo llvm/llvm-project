@@ -1,4 +1,5 @@
-// RUN: %clang_cc1 -fblocks -fsyntax-only -verify %s
+// RUN: %clang_cc1 -fblocks -fsyntax-only -verify=expected,eager %s
+// RUN: %clang_cc1 -fblocks -fexperimental-late-parse-attributes -fsyntax-only -verify=expected,late %s
 
 // counted_by-family attributes aren't supported yet on function return types,
 // including the return type of the function a function-pointer or
@@ -50,6 +51,15 @@ struct fn_ptr_array_nested_return {
   int n;
   // expected-error@+1{{'counted_by' attribute on a function return type is not yet supported}}
   int *__counted_by(n) *(*fpa[2])(void);
+};
+
+// Without late parsing, the count is looked up when the attribute is parsed.
+// With it, the rejected attribute's argument is never parsed.
+struct fn_ptr_return_count_after {
+  // late-error@+2{{'counted_by' attribute on a function return type is not yet supported}}
+  // eager-error@+1{{use of undeclared identifier 'n'}}
+  int *__counted_by(n) (*fp)(void);
+  int n;
 };
 
 // A function pointer whose return type is another function pointer.

@@ -2630,25 +2630,14 @@ public:
   bool CheckCountedByAttrOnField(FieldDecl *FD, Expr *E, bool CountInBytes,
                                  bool OrNull);
 
-  /// Late-parsed bounds types dropped while their declarator was built. The
-  /// attribute has already been diagnosed and its node is no longer part of
-  /// any type, so the completion pass must skip it rather than parse its
-  /// argument and complete it.
-  llvm::SmallPtrSet<const BoundsAttributedType *, 1>
-      RejectedLateParsedBoundsTypes;
-
-  void markLateParsedBoundsTypeRejected(const BoundsAttributedType *BATy) {
-    RejectedLateParsedBoundsTypes.insert(BATy);
-  }
-
-  bool isLateParsedBoundsTypeRejected(const BoundsAttributedType *BATy) const {
-    return RejectedLateParsedBoundsTypes.contains(BATy);
-  }
-
   /// Validate the late-parsed type attribute \p LA and wrap \p QT in a
   /// CountAttributedType with no count yet, recorded on \p LA for later
-  /// completion. Returns false if \p LA is invalid.
-  bool ProcessLateParsedTypeAttr(LateParsedTypeAttrInfo &LA, QualType &QT);
+  /// completion. \p PointerNestLevel and \p OnReturnType describe where the
+  /// attribute sits in the current declarator (see
+  /// ValidateBoundsAttrTypeForTypePosition). Ignores other attributes. Returns
+  /// false if \p LA is invalid, or is rejected for the current declarator.
+  bool ProcessLateParsedTypeAttr(LateParsedTypeAttrInfo &LA, QualType &QT,
+                                 unsigned PointerNestLevel, bool OnReturnType);
 
   /// Supply the parsed argument of a late-parsed bounds attribute to the type
   /// built for it by ProcessLateParsedTypeAttr, and run the checks that need
