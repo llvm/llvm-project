@@ -177,6 +177,12 @@ infrastructure are described first, followed by tool-specific sections.
   Identifies unsafe accesses to values and errors contained in
   `std::expected<T, E>` or `tl::expected<T, E>` objects.
 
+- New {doc}`bugprone-unique-ptr-non-virtual-destructor
+  <clang-tidy/checks/bugprone/unique-ptr-non-virtual-destructor>` check.
+
+  Finds `std::unique_ptr<Base>` objects that take ownership of a `Derived`
+  object where `Base` does not have a virtual destructor.
+
 - New {doc}`bugprone-unsafe-format-string
   <clang-tidy/checks/bugprone/unsafe-format-string>` check.
 
