@@ -213,6 +213,27 @@ AST_MATCHER(CXXMemberCallExpr, isConstCallee) {
   return FPT->isConst();
 }
 
+AST_MATCHER(CXXMethodDecl, isStaticMethod) { return Node.isStatic(); }
+
+ast_matchers::internal::Matcher<Expr>
+dependentMemberCall(const ast_matchers::internal::Matcher<Expr> &Object) {
+  const auto NonConstInstanceMethod =
+      cxxMethodDecl(unless(anyOf(isConst(), isStaticMethod())));
+  return expr(anyOf(
+      // Within class templates and member functions the member expression might
+      // not be resolved. In that case, the `callExpr` is considered to be a
+      // modification.
+      callExpr(callee(expr(
+          anyOf(unresolvedMemberExpr(hasObjectExpression(Object)),
+                cxxDependentScopeMemberExpr(hasObjectExpression(Object)))))),
+      // Match on a call to a known non-const, non-static method, but the call
+      // itself is type dependent (e.g. `vector<T> v; v.push(T{});` in a
+      // templated function or calling a method inside a generic lambda).
+      callExpr(allOf(isTypeDependent(),
+                     callee(memberExpr(hasDeclaration(NonConstInstanceMethod),
+                                       hasObjectExpression(Object)))))));
+}
+
 AST_MATCHER_P(GenericSelectionExpr, hasControllingExpr,
               ast_matchers::internal::Matcher<Expr>, InnerMatcher) {
   if (Node.isTypePredicate())
@@ -432,19 +453,7 @@ ExprMutationAnalyzer::Analyzer::findDirectMutation(const Expr *Exp) {
       // We don't know if the operator modifies `Exp` because the
       // operator is type dependent due to the parameter pack.
       cxxFoldExpr(hasFoldInit(ignoringImpCasts(canResolveToExpr(Exp)))),
-      // Within class templates and member functions the member expression might
-      // not be resolved. In that case, the `callExpr` is considered to be a
-      // modification.
-      callExpr(callee(expr(anyOf(
-          unresolvedMemberExpr(hasObjectExpression(canResolveToExpr(Exp))),
-          cxxDependentScopeMemberExpr(
-              hasObjectExpression(canResolveToExpr(Exp))))))),
-      // Match on a call to a known method, but the call itself is type
-      // dependent (e.g. `vector<T> v; v.push(T{});` in a templated function).
-      callExpr(allOf(
-          isTypeDependent(),
-          callee(memberExpr(hasDeclaration(NonConstMethod),
-                            hasObjectExpression(canResolveToExpr(Exp))))))));
+      dependentMemberCall(canResolveToExpr(Exp))));
 
   // Taking address of 'Exp'.
   // We're assuming 'Exp' is mutated as soon as its address is taken, though in
@@ -761,11 +770,13 @@ ExprMutationAnalyzer::Analyzer::findPointeeValueMutation(const Expr *Exp) {
 const Stmt *
 ExprMutationAnalyzer::Analyzer::findPointeeMemberMutation(const Expr *Exp) {
   const Stmt *MemberCallExpr = selectFirst<Stmt>(
-      "stmt", match(stmt(forEachDescendant(
-                        cxxMemberCallExpr(on(canResolveToExprPointee(Exp)),
-                                          unless(isConstCallee()))
-                            .bind("stmt"))),
-                    Stm, Context));
+      "stmt",
+      match(stmt(forEachDescendant(
+                expr(anyOf(cxxMemberCallExpr(on(canResolveToExprPointee(Exp)),
+                                             unless(isConstCallee())),
+                           dependentMemberCall(canResolveToExprPointee(Exp))))
+                    .bind("stmt"))),
+            Stm, Context));
   if (MemberCallExpr)
     return MemberCallExpr;
   const auto Matches = match(
