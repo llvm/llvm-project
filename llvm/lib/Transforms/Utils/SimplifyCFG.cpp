@@ -1990,7 +1990,20 @@ bool SimplifyCFGOpt::hoistCommonCodeFromSuccessors(Instruction *TI,
           I2->replaceAllUsesWith(I1);
         I1->andIRFlags(I2);
         if (auto *CB = dyn_cast<CallBase>(I1)) {
-          bool Success = CB->tryIntersectAttributes(cast<CallBase>(I2));
+          auto *CB2 = cast<CallBase>(I2);
+          if (CB->arg_size() >= 2 &&
+              CB->getArgOperand(0) != CB2->getArgOperand(0)) {
+            assert(I1->isCommutative() && "Expected commuted callbase");
+            AttributeList AL = CB2->getAttributes();
+            AttributeSet A0 = AL.getParamAttrs(0);
+            AttributeSet A1 = AL.getParamAttrs(1);
+            LLVMContext &Ctx = CB2->getContext();
+            AL = AL.removeParamAttributes(Ctx, 0).removeParamAttributes(Ctx, 1);
+            AL = AL.addParamAttributes(Ctx, 0, AttrBuilder(Ctx, A1))
+                     .addParamAttributes(Ctx, 1, AttrBuilder(Ctx, A0));
+            CB2->setAttributes(AL);
+          }
+          bool Success = CB->tryIntersectAttributes(CB2);
           assert(Success && "We should not be trying to hoist callbases "
                             "with non-intersectable attributes");
           // For NDEBUG Compile.
