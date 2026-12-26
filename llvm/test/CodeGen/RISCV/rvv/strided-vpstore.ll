@@ -134,7 +134,7 @@ define void @strided_vpstore_nxv4i16_unit_stride(<vscale x 4 x i16> %val, ptr %p
 ; CHECK-NEXT:    vsetvli zero, a1, e16, m1, ta, ma
 ; CHECK-NEXT:    vse16.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  call void @llvm.experimental.vp.strided.store.nxv4i16.p0.i32(<vscale x 4 x i16> %val, ptr %ptr, i32 2, <vscale x 4 x i1> %m, i32 %evl)
+  call void @llvm.experimental.vp.strided.store.nxv4i16.p0.i32(<vscale x 4 x i16> %val, ptr align 2 %ptr, i32 2, <vscale x 4 x i1> %m, i32 %evl)
   ret void
 }
 
@@ -184,7 +184,7 @@ define void @strided_vpstore_nxv4i32_unit_stride(<vscale x 4 x i32> %val, ptr %p
 ; CHECK-NEXT:    vsetvli zero, a1, e32, m2, ta, ma
 ; CHECK-NEXT:    vse32.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  call void @llvm.experimental.vp.strided.store.nxv4i32.p0.i32(<vscale x 4 x i32> %val, ptr %ptr, i32 4, <vscale x 4 x i1> %m, i32 %evl)
+  call void @llvm.experimental.vp.strided.store.nxv4i32.p0.i32(<vscale x 4 x i32> %val, ptr align 4 %ptr, i32 4, <vscale x 4 x i1> %m, i32 %evl)
   ret void
 }
 
@@ -214,7 +214,7 @@ define void @strided_vpstore_nxv1i64_unit_stride(<vscale x 1 x i64> %val, ptr %p
 ; CHECK-NEXT:    vsetvli zero, a1, e64, m1, ta, ma
 ; CHECK-NEXT:    vse64.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  call void @llvm.experimental.vp.strided.store.nxv1i64.p0.i32(<vscale x 1 x i64> %val, ptr %ptr, i32 8, <vscale x 1 x i1> %m, i32 %evl)
+  call void @llvm.experimental.vp.strided.store.nxv1i64.p0.i32(<vscale x 1 x i64> %val, ptr align 8 %ptr, i32 8, <vscale x 1 x i1> %m, i32 %evl)
   ret void
 }
 
@@ -284,7 +284,7 @@ define void @strided_vpstore_nxv4bf16_unit_stride(<vscale x 4 x bfloat> %val, pt
 ; CHECK-NEXT:    vsetvli zero, a1, e16, m1, ta, ma
 ; CHECK-NEXT:    vse16.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  call void @llvm.experimental.vp.strided.store.nxv4bf16.p0.i32(<vscale x 4 x bfloat> %val, ptr %ptr, i32 2, <vscale x 4 x i1> %m, i32 %evl)
+  call void @llvm.experimental.vp.strided.store.nxv4bf16.p0.i32(<vscale x 4 x bfloat> %val, ptr align 2 %ptr, i32 2, <vscale x 4 x i1> %m, i32 %evl)
   ret void
 }
 
@@ -334,7 +334,7 @@ define void @strided_vpstore_nxv4f16_unit_stride(<vscale x 4 x half> %val, ptr %
 ; CHECK-NEXT:    vsetvli zero, a1, e16, m1, ta, ma
 ; CHECK-NEXT:    vse16.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  call void @llvm.experimental.vp.strided.store.nxv4f16.p0.i32(<vscale x 4 x half> %val, ptr %ptr, i32 2, <vscale x 4 x i1> %m, i32 %evl)
+  call void @llvm.experimental.vp.strided.store.nxv4f16.p0.i32(<vscale x 4 x half> %val, ptr align 2 %ptr, i32 2, <vscale x 4 x i1> %m, i32 %evl)
   ret void
 }
 
@@ -384,7 +384,7 @@ define void @strided_vpstore_nxv4f32_unit_stride(<vscale x 4 x float> %val, ptr 
 ; CHECK-NEXT:    vsetvli zero, a1, e32, m2, ta, ma
 ; CHECK-NEXT:    vse32.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  call void @llvm.experimental.vp.strided.store.nxv4f32.p0.i32(<vscale x 4 x float> %val, ptr %ptr, i32 4, <vscale x 4 x i1> %m, i32 %evl)
+  call void @llvm.experimental.vp.strided.store.nxv4f32.p0.i32(<vscale x 4 x float> %val, ptr align 4 %ptr, i32 4, <vscale x 4 x i1> %m, i32 %evl)
   ret void
 }
 
@@ -414,7 +414,7 @@ define void @strided_vpstore_nxv1f64_unit_stride(<vscale x 1 x double> %val, ptr
 ; CHECK-NEXT:    vsetvli zero, a1, e64, m1, ta, ma
 ; CHECK-NEXT:    vse64.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  call void @llvm.experimental.vp.strided.store.nxv1f64.p0.i32(<vscale x 1 x double> %val, ptr %ptr, i32 8, <vscale x 1 x i1> %m, i32 %evl)
+  call void @llvm.experimental.vp.strided.store.nxv1f64.p0.i32(<vscale x 1 x double> %val, ptr align 8 %ptr, i32 8, <vscale x 1 x i1> %m, i32 %evl)
   ret void
 }
 
