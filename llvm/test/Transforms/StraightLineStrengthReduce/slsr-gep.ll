@@ -18,9 +18,10 @@ define void @index_delta(ptr %input, i32 %c, i32 %b, i32 %n, float %r) {
 ; CHECK-NEXT:    [[MUL_1:%.*]] = mul nsw i32 [[ADD0]], [[N]]
 ; CHECK-NEXT:    [[ADD1:%.*]] = add i32 [[MUL_1]], [[C]]
 ; CHECK-NEXT:    [[OFFSET:%.*]] = sext i32 [[ADD1]] to i64
-; CHECK-NEXT:    [[GETELEM:%.*]] = getelementptr i8, ptr [[INPUT]], i64 [[OFFSET]]
+; CHECK-NEXT:    [[OFFSET_FR:%.*]] = freeze i64 [[OFFSET]]
+; CHECK-NEXT:    [[GETELEM:%.*]] = getelementptr i8, ptr [[INPUT]], i64 [[OFFSET_FR]]
 ; CHECK-NEXT:    store float [[R]], ptr [[GETELEM]], align 4
-; CHECK-NEXT:    [[TMP:%.*]] = mul i64 [[OFFSET]], 3
+; CHECK-NEXT:    [[TMP:%.*]] = mul i64 [[OFFSET_FR]], 3
 ; CHECK-NEXT:    [[GETELEM_1:%.*]] = getelementptr inbounds i8, ptr [[GETELEM]], i64 [[TMP]]
 ; CHECK-NEXT:    store float [[R]], ptr [[GETELEM_1]], align 4
 ; CHECK-NEXT:    ret void
@@ -42,9 +43,10 @@ define void @index_delta_narrow_idx_pos_one(ptr %p, i32 %b) {
 ; CHECK-LABEL: define void @index_delta_narrow_idx_pos_one(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[B:%.*]]) {
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i32 [[B]], 1
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 [[IDX]]
+; CHECK-NEXT:    [[IDX_FR:%.*]] = freeze i32 [[IDX]]
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 [[IDX_FR]]
 ; CHECK-NEXT:    store i8 0, ptr [[GEP1]], align 1
-; CHECK-NEXT:    [[TMP1:%.*]] = sext i32 [[IDX]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = sext i32 [[IDX_FR]] to i64
 ; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds i8, ptr [[GEP1]], i64 [[TMP1]]
 ; CHECK-NEXT:    store i16 0, ptr [[GEP2]], align 2
 ; CHECK-NEXT:    ret void
@@ -61,9 +63,10 @@ define void @index_delta_narrow_idx_neg_one(ptr %p, i32 %b) {
 ; CHECK-LABEL: define void @index_delta_narrow_idx_neg_one(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[B:%.*]]) {
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i32 [[B]], 1
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [3 x i8], ptr [[P]], i32 [[IDX]]
+; CHECK-NEXT:    [[IDX_FR:%.*]] = freeze i32 [[IDX]]
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [3 x i8], ptr [[P]], i32 [[IDX_FR]]
 ; CHECK-NEXT:    store i8 0, ptr [[GEP1]], align 1
-; CHECK-NEXT:    [[TMP1:%.*]] = sext i32 [[IDX]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = sext i32 [[IDX_FR]] to i64
 ; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 0, [[TMP1]]
 ; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds i8, ptr [[GEP1]], i64 [[TMP2]]
 ; CHECK-NEXT:    store i16 0, ptr [[GEP2]], align 2
