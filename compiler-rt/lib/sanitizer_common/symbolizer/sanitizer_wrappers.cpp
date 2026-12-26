@@ -6,196 +6,76 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// Redirect some functions to sanitizer interceptors.
+// Isolates the symbolizer from the process. Only the allocator is shared, other
+// functions are from llvm-libc, or replaced here.
 //
 //===----------------------------------------------------------------------===//
 
-#include <dlfcn.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <inttypes.h>
 #include <pthread.h>
 #include <signal.h>
-#include <stdarg.h>
-#include <stdio.h>
-#include <unistd.h>
+#include <stdlib.h>
+#include <string.h>
 
-#include <tuple>
+#include <__verbose_abort>
 
-namespace __sanitizer {
-unsigned long internal_open(const char *filename, int flags);
-unsigned long internal_open(const char *filename, int flags, unsigned mode);
-unsigned long internal_close(int fd);
-unsigned long internal_stat(const char *path, void *buf);
-unsigned long internal_lstat(const char *path, void *buf);
-unsigned long internal_fstat(int fd, void *buf);
-size_t internal_strlen(const char *s);
-unsigned long internal_mmap(void *addr, uintptr_t length, int prot, int flags,
-                            int fd, unsigned long long offset);
-void *internal_memcpy(void *dest, const void *src, unsigned long n);
-// Used to propagate errno.
-bool internal_iserror(uintptr_t retval, int *rverrno = 0);
-}  // namespace __sanitizer
-
-namespace {
-
-template <typename T>
-struct GetTypes;
-
-template <typename R, typename... Args>
-struct GetTypes<R(Args...)> {
-  using Result = R;
-  template <size_t i>
-  struct Arg {
-    using Type = typename std::tuple_element<i, std::tuple<Args...>>::type;
-  };
-};
-
-// RTLD_NEXT misses libc if the runtime is loaded after it.
-void* GetRealFunction(const char* name) {
-  if (void* addr = dlsym(RTLD_NEXT, name))
-    return addr;
-  return dlsym(RTLD_DEFAULT, name);
-}
-
-#define LLVM_SYMBOLIZER_GET_FUNC(Function) \
-  ((__interceptor_##Function)              \
-       ? (__interceptor_##Function)        \
-       : reinterpret_cast<decltype(&Function)>(GetRealFunction(#Function)))
-
-#define LLVM_SYMBOLIZER_INTERCEPTOR1(Function, ...)               \
-  GetTypes<__VA_ARGS__>::Result __interceptor_##Function(         \
-      GetTypes<__VA_ARGS__>::Arg<0>::Type) __attribute__((weak)); \
-  GetTypes<__VA_ARGS__>::Result Function(                         \
-      GetTypes<__VA_ARGS__>::Arg<0>::Type arg0) {                 \
-    return LLVM_SYMBOLIZER_GET_FUNC(Function)(arg0);              \
-  }
-
-#define LLVM_SYMBOLIZER_INTERCEPTOR2(Function, ...)               \
-  GetTypes<__VA_ARGS__>::Result __interceptor_##Function(         \
-      GetTypes<__VA_ARGS__>::Arg<0>::Type,                        \
-      GetTypes<__VA_ARGS__>::Arg<1>::Type) __attribute__((weak)); \
-  GetTypes<__VA_ARGS__>::Result Function(                         \
-      GetTypes<__VA_ARGS__>::Arg<0>::Type arg0,                   \
-      GetTypes<__VA_ARGS__>::Arg<1>::Type arg1) {                 \
-    return LLVM_SYMBOLIZER_GET_FUNC(Function)(arg0, arg1);        \
-  }
-
-#define LLVM_SYMBOLIZER_INTERCEPTOR3(Function, ...)               \
-  GetTypes<__VA_ARGS__>::Result __interceptor_##Function(         \
-      GetTypes<__VA_ARGS__>::Arg<0>::Type,                        \
-      GetTypes<__VA_ARGS__>::Arg<1>::Type,                        \
-      GetTypes<__VA_ARGS__>::Arg<2>::Type) __attribute__((weak)); \
-  GetTypes<__VA_ARGS__>::Result Function(                         \
-      GetTypes<__VA_ARGS__>::Arg<0>::Type arg0,                   \
-      GetTypes<__VA_ARGS__>::Arg<1>::Type arg1,                   \
-      GetTypes<__VA_ARGS__>::Arg<2>::Type arg2) {                 \
-    return LLVM_SYMBOLIZER_GET_FUNC(Function)(arg0, arg1, arg2);  \
-  }
-
-#define LLVM_SYMBOLIZER_INTERCEPTOR4(Function, ...)                    \
-  GetTypes<__VA_ARGS__>::Result __interceptor_##Function(              \
-      GetTypes<__VA_ARGS__>::Arg<0>::Type,                             \
-      GetTypes<__VA_ARGS__>::Arg<1>::Type,                             \
-      GetTypes<__VA_ARGS__>::Arg<2>::Type,                             \
-      GetTypes<__VA_ARGS__>::Arg<3>::Type) __attribute__((weak));      \
-  GetTypes<__VA_ARGS__>::Result Function(                              \
-      GetTypes<__VA_ARGS__>::Arg<0>::Type arg0,                        \
-      GetTypes<__VA_ARGS__>::Arg<1>::Type arg1,                        \
-      GetTypes<__VA_ARGS__>::Arg<2>::Type arg2,                        \
-      GetTypes<__VA_ARGS__>::Arg<3>::Type arg3) {                      \
-    return LLVM_SYMBOLIZER_GET_FUNC(Function)(arg0, arg1, arg2, arg3); \
-  }
-
-}  // namespace
-
-// C-style interface around internal sanitizer libc functions.
 extern "C" {
 
-#define RETURN_OR_SET_ERRNO(T, res)                   \
-  int rverrno;                                        \
-  if (__sanitizer::internal_iserror(res, &rverrno)) { \
-    errno = rverrno;                                  \
-    return (T)-1;                                     \
-  }                                                   \
-  return (T)res;
-
-int open(const char *filename, int flags, ...) {
-  unsigned long res;
-  if (flags | O_CREAT) {
-    va_list va;
-    va_start(va, flags);
-    unsigned mode = va_arg(va, unsigned);
-    va_end(va);
-    res = __sanitizer::internal_open(filename, flags, mode);
-  } else {
-    res = __sanitizer::internal_open(filename, flags);
-  }
-  RETURN_OR_SET_ERRNO(int, res);
+// Sanitizers call the symbolizer under a lock, so it does not need its own.
+int pthread_cond_broadcast(pthread_cond_t *cond) { return 0; }
+int pthread_cond_wait(pthread_cond_t *cond, pthread_mutex_t *mutex) {
+  return 0;
+}
+int pthread_mutex_lock(pthread_mutex_t *mutex) { return 0; }
+int pthread_mutex_unlock(pthread_mutex_t *mutex) { return 0; }
+int pthread_mutex_destroy(pthread_mutex_t *mutex) { return 0; }
+int pthread_mutex_init(pthread_mutex_t *mutex,
+                       const pthread_mutexattr_t *attr) {
+  return 0;
+}
+int pthread_mutexattr_destroy(pthread_mutexattr_t *attr) { return 0; }
+int pthread_mutexattr_init(pthread_mutexattr_t *attr) { return 0; }
+int pthread_mutexattr_settype(pthread_mutexattr_t *attr, int type) {
+  return 0;
 }
 
-int close(int fd) {
-  unsigned long res = __sanitizer::internal_close(fd);
-  RETURN_OR_SET_ERRNO(int, res);
+// Do not change errno of the process.
+int *__errno_location() {
+  static int symbolizer_errno;
+  return &symbolizer_errno;
 }
 
-#define STAT(func, arg, buf)                                  \
-  unsigned long res = __sanitizer::internal_##func(arg, buf); \
-  RETURN_OR_SET_ERRNO(int, res);
-
-int stat(const char *path, struct stat *buf) { STAT(stat, path, buf); }
-
-int lstat(const char *path, struct stat *buf) { STAT(lstat, path, buf); }
-
-int fstat(int fd, struct stat *buf) { STAT(fstat, fd, buf); }
-
-// Redirect versioned stat functions to the __sanitizer::internal() as well.
-int __xstat(int version, const char *path, struct stat *buf) {
-  STAT(stat, path, buf);
+// Without no_builtin the compiler can replace the body with a call to calloc.
+__attribute__((noinline, no_builtin)) void *calloc(size_t num, size_t size) {
+  size_t bytes;
+  if (__builtin_mul_overflow(num, size, &bytes))
+    return nullptr;
+  void *ptr = malloc(bytes);
+  if (ptr)
+    memset(ptr, 0, bytes);
+  return ptr;
 }
 
-int __lxstat(int version, const char *path, struct stat *buf) {
-  STAT(lstat, path, buf);
+// Only LLVM stack traces use it, and they are disabled.
+char *realpath(const char *path, char *resolved_path) {
+  errno = ENOENT;
+  return nullptr;
 }
 
-int __fxstat(int version, int fd, struct stat *buf) { STAT(fstat, fd, buf); }
+void abort() { __builtin_trap(); }
 
-size_t strlen(const char *s) { return __sanitizer::internal_strlen(s); }
-
-void *mmap(void *addr, size_t length, int prot, int flags, int fd,
-           off_t offset) {
-  unsigned long res =
-      __sanitizer::internal_mmap(addr, length, prot, flags, fd, offset);
-  RETURN_OR_SET_ERRNO(void *, res);
-}
-
-LLVM_SYMBOLIZER_INTERCEPTOR3(read, ssize_t(int, void *, size_t))
-LLVM_SYMBOLIZER_INTERCEPTOR4(pread, ssize_t(int, void *, size_t, off_t))
-LLVM_SYMBOLIZER_INTERCEPTOR4(pread64, ssize_t(int, void *, size_t, off64_t))
-LLVM_SYMBOLIZER_INTERCEPTOR2(realpath, char *(const char *, char *))
-
-LLVM_SYMBOLIZER_INTERCEPTOR1(pthread_cond_broadcast, int(pthread_cond_t *))
-LLVM_SYMBOLIZER_INTERCEPTOR2(pthread_cond_wait,
-                             int(pthread_cond_t *, pthread_mutex_t *))
-LLVM_SYMBOLIZER_INTERCEPTOR1(pthread_mutex_lock, int(pthread_mutex_t *))
-LLVM_SYMBOLIZER_INTERCEPTOR1(pthread_mutex_unlock, int(pthread_mutex_t *))
-LLVM_SYMBOLIZER_INTERCEPTOR1(pthread_mutex_destroy, int(pthread_mutex_t *))
-LLVM_SYMBOLIZER_INTERCEPTOR2(pthread_mutex_init,
-                             int(pthread_mutex_t *,
-                                 const pthread_mutexattr_t *))
-LLVM_SYMBOLIZER_INTERCEPTOR1(pthread_mutexattr_destroy,
-                             int(pthread_mutexattr_t *))
-LLVM_SYMBOLIZER_INTERCEPTOR1(pthread_mutexattr_init, int(pthread_mutexattr_t *))
-LLVM_SYMBOLIZER_INTERCEPTOR2(pthread_mutexattr_settype,
-                             int(pthread_mutexattr_t *, int))
-LLVM_SYMBOLIZER_INTERCEPTOR1(pthread_getspecific, void *(pthread_key_t))
-LLVM_SYMBOLIZER_INTERCEPTOR2(pthread_key_create,
-                             int(pthread_key_t *, void (*)(void *)))
-LLVM_SYMBOLIZER_INTERCEPTOR2(pthread_once,
-                             int(pthread_once_t *, void (*)(void)))
-LLVM_SYMBOLIZER_INTERCEPTOR2(pthread_setspecific,
-                             int(pthread_key_t, const void *))
-LLVM_SYMBOLIZER_INTERCEPTOR3(pthread_sigmask,
-                             int(int, const sigset_t *, sigset_t *))
+// The symbolizer should not depend on the environment, change signals, exit or
+// print errors.
+char *getenv(const char *name) { return nullptr; }
+void exit(int status) { abort(); }
+int sigfillset(sigset_t *set) { return 0; }
+int sigprocmask(int how, const sigset_t *set, sigset_t *oldset) { return 0; }
+void __abort_message(const char *format, ...) { abort(); }
 
 }  // extern "C"
+
+void std::__libcpp_verbose_abort(const char *format, ...) noexcept { abort(); }
+
+// The compiler can add calls to these after the bitcode is linked.
+__attribute__((used)) static void *const Libcalls[] = {
+    (void *)memcpy, (void *)memmove, (void *)memset};
