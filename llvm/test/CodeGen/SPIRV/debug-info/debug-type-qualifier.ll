@@ -6,29 +6,29 @@
 ; plus an _Atomic int that only appears in the compile unit's retainedTypes.
 ; const volatile int nests a const qualifier around a volatile one.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[F:%[0-9]+]] = OpString "f"
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32]] 0{{$}}
-; CHECK-DAG: [[C1:%[0-9]+]] = OpConstant [[I32]] 1{{$}}
-; CHECK-DAG: [[C2:%[0-9]+]] = OpConstant [[I32]] 2{{$}}
-; CHECK-DAG: [[C3:%[0-9]+]] = OpConstant [[I32]] 3{{$}}
-; CHECK-DAG: [[NONE:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugInfoNone
-; CHECK-DAG: [[INT:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeBasic
-; CHECK-DAG: [[CONST:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeQualifier [[INT]] [[C0]]
-; CHECK-DAG: [[VOLATILE:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeQualifier [[INT]] [[C1]]
-; CHECK-DAG: [[CONSTVOL:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeQualifier [[VOLATILE]] [[C0]]
-; CHECK-DAG: [[PTR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypePointer [[INT]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugTypeQualifier [[PTR]] [[C2]]
-; CHECK-DAG: [[CONSTVOID:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeQualifier [[NONE]] [[C0]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugTypeQualifier [[INT]] [[C3]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugTypePointer [[CONST]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugTypePointer [[VOLATILE]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugTypePointer [[CONSTVOID]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugTypePointer [[CONSTVOL]]
-; CHECK-DAG: [[DF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[F]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#F:]] = OpString "f"
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32]] 0{{$}}
+; CHECK-DAG: %[[#C1:]] = OpConstant %[[#I32]] 1{{$}}
+; CHECK-DAG: %[[#C2:]] = OpConstant %[[#I32]] 2{{$}}
+; CHECK-DAG: %[[#C3:]] = OpConstant %[[#I32]] 3{{$}}
+; CHECK-DAG: %[[#NONE:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugInfoNone
+; CHECK-DAG: %[[#INT:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeBasic
+; CHECK-DAG: %[[#CONST:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeQualifier %[[#INT]] %[[#C0]]
+; CHECK-DAG: %[[#VOLATILE:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeQualifier %[[#INT]] %[[#C1]]
+; CHECK-DAG: %[[#CONSTVOL:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeQualifier %[[#VOLATILE]] %[[#C0]]
+; CHECK-DAG: %[[#PTR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypePointer %[[#INT]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeQualifier %[[#PTR]] %[[#C2]]
+; CHECK-DAG: %[[#CONSTVOID:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeQualifier %[[#NONE]] %[[#C0]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeQualifier %[[#INT]] %[[#C3]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugTypePointer %[[#CONST]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugTypePointer %[[#VOLATILE]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugTypePointer %[[#CONSTVOID]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugTypePointer %[[#CONSTVOL]]
+; CHECK-DAG: %[[#DF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#F]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF]]
 
 define spir_func void @f(ptr addrspace(4) %c, ptr addrspace(4) %v, ptr addrspace(4) %r, ptr addrspace(4) %cv, ptr addrspace(4) %cvi) !dbg !10 {
 entry:

@@ -357,6 +357,7 @@ module std_core {
     module strip_signature                            { header "__type_traits/strip_signature.h" }
     module type_identity                              { header "__type_traits/type_identity.h" }
     module type_list                                  { header "__type_traits/type_list.h" }
+    module uint_fast_bits                             { header "__type_traits/uint_fast_bits.h" }
     module underlying_type                            { header "__type_traits/underlying_type.h" }
     module unwrap_ref                                 { header "__type_traits/unwrap_ref.h" }
     module void_t                                     { header "__type_traits/void_t.h" }
@@ -1624,6 +1625,7 @@ module std {
       textual header "__locale_dir/support/apple.h"
       textual header "__locale_dir/support/bsd_like.h"
       textual header "__locale_dir/support/default/get_c_locale.h"
+      textual header "__locale_dir/support/default/rune_table.h"
       textual header "__locale_dir/support/freebsd.h"
       textual header "__locale_dir/support/fuchsia.h"
       textual header "__locale_dir/support/linux.h"
@@ -1684,10 +1686,7 @@ module std {
   module memory {
     module addressof                          { header "__memory/addressof.h" }
     module align                              { header "__memory/align.h" }
-    module allocate_at_least                  {
-      header "__memory/allocate_at_least.h"
-      export new.allocation_result
-    }
+    module allocate_at_least                  { header "__memory/allocate_at_least.h" }
     module allocation_guard                   { header "__memory/allocation_guard.h" }
     module allocator {
       header "__memory/allocator.h"
@@ -1782,7 +1781,6 @@ module std {
   module new {
     header "new"
     module align_val_t          { header "__new/align_val_t.h" }
-    module allocation_result    { header "__new/allocation_result.h" }
     module destroying_delete_t  { header "__new/destroying_delete_t.h" }
     module exceptions           { header "__new/exceptions.h" }
     module global_new_delete    {
@@ -1792,10 +1790,6 @@ module std {
     }
     module interference_size    { header "__new/interference_size.h" }
     module launder              { header "__new/launder.h" }
-    module new_at_least         {
-      header "__new/new_at_least.h"
-      export utility.element_count
-    }
     module new_handler          { header "__new/new_handler.h" }
     module nothrow_t            { header "__new/nothrow_t.h" }
     module placement_new_delete { header "__new/placement_new_delete.h" }
@@ -1811,6 +1805,7 @@ module std {
   module numeric {
     module accumulate                 { header "__numeric/accumulate.h" }
     module adjacent_difference        { header "__numeric/adjacent_difference.h" }
+    module clmul                      { header "__numeric/clmul.h" }
     module exclusive_scan             { header "__numeric/exclusive_scan.h" }
     module gcd_lcm                    { header "__numeric/gcd_lcm.h" }
     module inclusive_scan             { header "__numeric/inclusive_scan.h" }
@@ -1825,6 +1820,7 @@ module std {
     module transform_exclusive_scan   { header "__numeric/transform_exclusive_scan.h" }
     module transform_inclusive_scan   { header "__numeric/transform_inclusive_scan.h" }
     module transform_reduce           { header "__numeric/transform_reduce.h" }
+    module wide_result                { header "__numeric/wide_result.h" }
 
     header "numeric"
     export *
@@ -1955,6 +1951,7 @@ module std {
       export std.ranges.ref_view
     }
     module as_rvalue_view                 { header "__ranges/as_rvalue_view.h" }
+    module cartesian_product_view         { header "__ranges/cartesian_product_view.h" }
     module chunk_by_view {
       header "__ranges/chunk_by_view.h"
       export std.functional.bind_back
@@ -2068,6 +2065,13 @@ module std {
 
   module ratio {
     header "ratio"
+    export *
+  }
+
+  module rcu {
+    module rcu_domain      { header "__rcu/rcu_domain.h" }
+    module rcu_obj_base    { header "__rcu/rcu_obj_base.h" }
+    header "rcu"
     export *
   }
 
@@ -2414,8 +2418,8 @@ module std {
       export * // need to export everything from whatever backend is currently configured
     }
     module backends {
-      module default {
-        header "__pstl/backends/default.h"
+      module composition {
+        header "__pstl/backends/composition.h"
         export std_core.utility_core.empty
       }
       module serial {
@@ -2464,6 +2468,9 @@ module std {
         }
         module mismatch {
           header "__pstl/backends/statpart/mismatch.h"
+        }
+        module remove_if {
+          header "__pstl/backends/statpart/remove_if.h"
         }
         module reverse {
           header "__pstl/backends/statpart/reverse.h"

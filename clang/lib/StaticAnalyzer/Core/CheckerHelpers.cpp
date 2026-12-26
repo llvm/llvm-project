@@ -18,6 +18,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/APSIntType.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include <iterator>
 #include <optional>
 
@@ -116,12 +117,10 @@ std::optional<int> tryExpandAsInteger(StringRef Macro, const Preprocessor &PP) {
     return std::nullopt;
 
   // Filter out parens.
-  std::vector<Token> FilteredTokens;
-  FilteredTokens.reserve(MI->tokens().size());
   auto IsNotParen = [](const Token &T) {
     return !T.isOneOf(tok::l_paren, tok::r_paren);
   };
-  llvm::copy_if(MI->tokens(), std::back_inserter(FilteredTokens), IsNotParen);
+  auto FilteredTokens = llvm::filter_to_vector(MI->tokens(), IsNotParen);
 
   if (FilteredTokens.empty())
     return std::nullopt;

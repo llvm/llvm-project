@@ -1,6 +1,6 @@
-// RUN: mlir-opt -split-input-file -allow-unregistered-dialect -map-memref-spirv-storage-class='client-api=vulkan' -verify-diagnostics %s -o - | FileCheck %s --check-prefix=VULKAN
-// RUN: mlir-opt -split-input-file -allow-unregistered-dialect -map-memref-spirv-storage-class='client-api=opencl' -verify-diagnostics %s -o - | FileCheck %s --check-prefix=OPENCL
-// RUN: mlir-opt -split-input-file -allow-unregistered-dialect -map-memref-spirv-storage-class -verify-diagnostics %s -o - | FileCheck %s
+// RUN: mlir-opt --split-input-file --allow-unregistered-dialect --map-memref-spirv-storage-class='client-api=vulkan' --verify-diagnostics %s -o - | FileCheck %s --check-prefix=VULKAN
+// RUN: mlir-opt --split-input-file --allow-unregistered-dialect --map-memref-spirv-storage-class='client-api=opencl' --verify-diagnostics %s -o - | FileCheck %s --check-prefix=OPENCL
+// RUN: mlir-opt --split-input-file --allow-unregistered-dialect --map-memref-spirv-storage-class --verify-diagnostics %s -o - | FileCheck %s
 
 // Vulkan Mappings:
 //   0 -> StorageBuffer

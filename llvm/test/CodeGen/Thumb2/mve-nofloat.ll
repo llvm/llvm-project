@@ -137,3 +137,22 @@ entry:
   ret <4 x float> %sum
 }
 
+define <9 x half> @scalar_to_vector(ptr %p) {
+; CHECK-NOFP-LABEL: scalar_to_vector:
+; CHECK-NOFP:       @ %bb.0:
+; CHECK-NOFP-NEXT:    ldrh r2, [r1, #16]
+; CHECK-NOFP-NEXT:    strh r2, [r0, #16]
+; CHECK-NOFP-NEXT:    vldrw.u32 q0, [r1]
+; CHECK-NOFP-NEXT:    vstrw.32 q0, [r0]
+; CHECK-NOFP-NEXT:    bx lr
+;
+; CHECK-FP-LABEL: scalar_to_vector:
+; CHECK-FP:       @ %bb.0:
+; CHECK-FP-NEXT:    vldr.16 s0, [r1, #16]
+; CHECK-FP-NEXT:    vstr.16 s0, [r0, #16]
+; CHECK-FP-NEXT:    vldrw.u32 q0, [r1]
+; CHECK-FP-NEXT:    vstrw.32 q0, [r0]
+; CHECK-FP-NEXT:    bx lr
+  %v = load <9 x half>, ptr %p
+  ret <9 x half> %v
+}

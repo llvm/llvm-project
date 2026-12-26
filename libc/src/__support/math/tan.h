@@ -1,9 +1,14 @@
-//===-- Double-precision tan function -------------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Double-precision tan implementation.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_TAN_H
@@ -17,7 +22,6 @@
 #include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/polyeval.h"
-#include "src/__support/FPUtil/rounding_mode.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"            // LIBC_UNLIKELY
@@ -137,27 +141,9 @@ LIBC_INLINE double tan(double x) {
   if (LIBC_LIKELY(x_e < FPBits::EXP_BIAS + FAST_PASS_EXPONENT)) {
     // |x| < 2^-7
     if (LIBC_UNLIKELY(x_e < FPBits::EXP_BIAS - 7)) {
-      // |x| < 2^-27, |tan(x) - x| < ulp(x)/2.
-      if (LIBC_UNLIKELY(x_e < FPBits::EXP_BIAS - 27)) {
-        // Signed zeros.
-        if (LIBC_UNLIKELY(x == 0.0))
-          return x + x; // Make sure it works with FTZ/DAZ.
-
-#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-        return fputil::multiply_add(x, 0x1.0p-54, x);
-#else
-        if (LIBC_UNLIKELY(x_e < 4)) {
-          // TODO: UB for rounding nearest
-#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-          int rounding_mode = fputil::quick_get_round();
-          if ((xbits.sign() == Sign::POS && rounding_mode == FE_UPWARD) ||
-              (xbits.sign() == Sign::NEG && rounding_mode == FE_DOWNWARD))
-            return FPBits(xbits.uintval() + 1).get_val();
-#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-        }
-        return fputil::multiply_add(x, 0x1.0p-54, x);
-#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-      }
+      // |x| < 2^-27: 0 <= (|tan(x)| - |x|) / |x| ~ x^2 / 3 < 2^-55.
+      if (LIBC_UNLIKELY(x_e < FPBits::EXP_BIAS - 27))
+        return fputil::round_small_away_from_zero(x);
       // No range reduction needed.
       k = 0;
       y.lo = 0.0;

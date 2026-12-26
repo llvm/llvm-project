@@ -42,6 +42,7 @@ class BitVector;
 namespace mlir {
 class Dialect;
 class DictionaryAttr;
+class DynamicOpDefinition;
 class ElementsAttr;
 struct EmptyProperties;
 class MutableOperandRangeRange;
@@ -236,6 +237,11 @@ public:
     /// The TypeID of the Properties struct for this operation.
     TypeID propertiesTypeID;
 
+  private:
+    /// Returns true if this model is a DynamicOpDefinition.
+    virtual bool isDynamic() const { return false; }
+
+    friend DynamicOpDefinition;
     friend class RegisteredOperationName;
   };
 
@@ -566,6 +572,7 @@ private:
   Impl *impl = nullptr;
 
   /// Allow access to the Impl struct.
+  friend DynamicOpDefinition;
   friend MLIRContextImpl;
   friend DenseMapInfo<mlir::OperationName>;
   friend DenseMapInfo<mlir::RegisteredOperationName>;

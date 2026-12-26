@@ -10,6 +10,7 @@
 #define LLDB_SOURCE_PLUGINS_PROCESS_GDB_REMOTE_GDBREMOTECOMMUNICATIONSERVERLLGS_H
 
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -149,7 +150,12 @@ protected:
   llvm::StringMap<std::unique_ptr<llvm::MemoryBuffer>> m_xfer_buffer_map;
 
   struct SavedRegisters {
-    std::unordered_map<uint32_t, lldb::DataBufferSP> map;
+    struct State {
+      lldb::DataBufferSP registers;
+      /// The siginfo of the thread, if we were able to get it.
+      std::unique_ptr<llvm::MemoryBuffer> siginfo;
+    };
+    std::unordered_map<uint32_t, State> map;
     uint32_t next_id = 1;
   };
   Guarded<SavedRegisters, std::mutex> m_saved_registers;
@@ -203,8 +209,13 @@ protected:
 
   PacketResult Handle_QListThreadsInStopReply(StringExtractorGDBRemote &packet);
 
-  PacketResult ResumeProcess(NativeProcessProtocol &process,
-                             const ResumeActionList &actions);
+  /// Resume a process. The caller sends the reply to the request packet.
+  ///
+  /// \return
+  ///     The number of the error to reply with if the process could not be
+  ///     resumed, or std::nullopt if it was resumed.
+  std::optional<uint8_t> ResumeProcess(NativeProcessProtocol &process,
+                                       const ResumeActionList &actions);
 
   PacketResult Handle_C(StringExtractorGDBRemote &packet);
 
@@ -234,6 +245,14 @@ protected:
   PacketResult Handle_H(StringExtractorGDBRemote &packet);
 
   PacketResult Handle_I(StringExtractorGDBRemote &packet);
+
+  /// Interrupt the current process. The caller sends the reply to the request
+  /// packet.
+  ///
+  /// \return
+  ///     The number of the error to reply with if there is no current process
+  ///     or it could not be interrupted, or std::nullopt if it was interrupted.
+  std::optional<uint8_t> InterruptCurrentProcess();
 
   PacketResult Handle_interrupt(StringExtractorGDBRemote &packet);
 

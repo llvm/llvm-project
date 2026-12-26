@@ -169,6 +169,23 @@ static QualType RVVType2Qual(ASTContext &Context, const RVVType *Type) {
       QT = Context.getPointerType(QT);
     return QT;
   }
+  case ScalarTypeKind::FloatE2M1: {
+    // TODO: This is a workaround code to only support OFP4 RVV types without
+    // supporting scalar OFP4 types. We need to refactor after scalar types are
+    // supported.
+    assert(Type->isVector() && "Only support vector of OFP4 types.");
+    unsigned Scale = *Type->getScale();
+#define RVV_VECTOR_TYPE_OFP4(Name, Id, SingletonId, NumEls)                    \
+  if (Scale == NumEls)                                                         \
+    QT = Context.SingletonId;
+#include "clang/Basic/RISCVVTypes.def"
+    assert(!QT.isNull() && "Unsupported OFP4 vector type");
+    if (Type->isConstant())
+      QT = Context.getConstType(QT);
+    if (Type->isPointer())
+      QT = Context.getPointerType(QT);
+    return QT;
+  }
   case ScalarTypeKind::BFloat:
     QT = Context.BFloat16Ty;
     break;
@@ -1581,6 +1598,17 @@ void SemaRISCV::checkRVVTypeSupport(QualType Ty, SourceLocation Loc, Decl *D,
     }
   };
 
+  auto IsOFP4Type = [](const BuiltinType *BT) {
+    switch (BT->getKind()) {
+#define RVV_VECTOR_TYPE_OFP4(Name, Id, SingletonId, NumEls)                    \
+  case BuiltinType::Id:
+#include "clang/Basic/RISCVVTypes.def"
+      return true;
+    default:
+      return false;
+    }
+  };
+
   if (Info.ElementType->isSpecificBuiltinType(BuiltinType::Double) &&
       !FeatureMap.lookup("zve64d"))
     Diag(Loc, diag::err_riscv_type_requires_extension) << Ty << "zve64d";
@@ -1616,8 +1644,105 @@ void SemaRISCV::checkRVVTypeSupport(QualType Ty, SourceLocation Loc, Decl *D,
   // if we don't have at least zve32x supported, then we need to emit error.
   else if (!FeatureMap.lookup("zve32x"))
     Diag(Loc, diag::err_riscv_type_requires_extension) << Ty << "zve32x";
-  else if (IsOFP8Type(BT) && !FeatureMap.lookup("experimental-zvfofp8min"))
-    Diag(Loc, diag::err_riscv_type_requires_extension) << Ty << "zvfofp8min";
+  else if (IsOFP8Type(BT) && !FeatureMap.lookup("experimental-zvfofp8min") &&
+           !FeatureMap.lookup("xsfvfofp4min"))
+    Diag(Loc, diag::err_riscv_type_requires_extension)
+        << Ty << "zvfofp8min or xsfvfofp4min";
+  else if (IsOFP4Type(BT) && !FeatureMap.lookup("xsfvfofp4min"))
+    Diag(Loc, diag::err_riscv_type_requires_extension) << Ty << "xsfvfofp4min";
+}
+
+void SemaRISCV::checkConflictingStateAttributes(
+    const FunctionDecl *CallerFD, const FunctionDecl *FD,
+    FunctionType::RISCVStateValue CallerState,
+    FunctionType::RISCVStateValue CalleeState, SourceLocation Loc) {
+  ASTContext &Context = getASTContext();
+
+  // Check if there's any conflicting call for every state, it should not be
+  // any conflict if caller and callee are in different state.
+  if (FD && FD->getBuiltinID() &&
+      !Context.BuiltinInfo.isLibFunction(FD->getBuiltinID()) &&
+      !Context.BuiltinInfo.isPredefinedLibFunction(FD->getBuiltinID()))
+    return;
+
+  llvm::StringMap<bool> CallerFeatureMap;
+  if (CallerState != FunctionType::RISCVNone)
+    Context.getFunctionFeatureMap(CallerFeatureMap, CallerFD);
+  // tuple(CallerAttr, CalleeAttr, required feature)
+  const std::tuple<FunctionType::RISCVStateValue, FunctionType::RISCVStateValue,
+                   StringRef>
+      RISCVStateInfo[] = {{CallerState, CalleeState, "xsfmmbase"}};
+  for (auto [CallerAttr, CalleeAttr, RequiredFeature] : RISCVStateInfo) {
+    // If both caller and callee are not attributed, then we're fine.
+    if (CallerAttr == FunctionType::RISCVNone &&
+        CalleeAttr == FunctionType::RISCVNone)
+      continue;
+
+    if (!Context.getTargetInfo().hasFeature(RequiredFeature) &&
+        !CallerFeatureMap.lookup(RequiredFeature)) {
+      // check if corresponding attributes are enabled.
+      Diag(Loc, diag::err_riscv_call_invalid_features) << RequiredFeature;
+      continue;
+    }
+
+    switch (CallerAttr) {
+    case FunctionType::RISCVNone:
+      if (CalleeAttr != FunctionType::RISCVNew) {
+        // Check limitation:
+        // 1. Only __riscv_new function can be called in non-attributed
+        // function.
+        Diag(Loc, diag::err_conflicting_attributes_riscv_state)
+            << "Only __riscv_new function can be called in "
+               "non-attributed function.";
+      }
+      break;
+    case FunctionType::RISCVIn:
+      if (CalleeAttr != FunctionType::RISCVIn &&
+          CalleeAttr != FunctionType::RISCVPreserves) {
+        // 2. Function with __riscv_in can only call __riscv_in and
+        // __riscv_preserves function.
+        Diag(Loc, diag::err_conflicting_attributes_riscv_state)
+            << "Function with __riscv_in can only call __riscv_in and "
+               "__riscv_preserves function.";
+      }
+      break;
+    case FunctionType::RISCVOut:
+      if (CalleeAttr != FunctionType::RISCVIn &&
+          CalleeAttr != FunctionType::RISCVOut &&
+          CalleeAttr != FunctionType::RISCVPreserves) {
+        // 3. Function with __riscv_out can only call
+        // __riscv_in, __riscv_out and __riscv_preserves function.
+        Diag(Loc, diag::err_conflicting_attributes_riscv_state)
+            << "Function with __riscv_out can only call "
+               "__riscv_in, __riscv_out and __riscv_preserves "
+               "function.";
+      }
+      break;
+    case FunctionType::RISCVPreserves:
+      if (CalleeAttr != FunctionType::RISCVPreserves) {
+        // 4. Function with __riscv_preserves can only call
+        // __riscv_preserves function.
+        Diag(Loc, diag::err_conflicting_attributes_riscv_state)
+            << "Function with __riscv_preserves can only call "
+               "__riscv_preserves function.";
+      }
+      break;
+    case FunctionType::RISCVNew:
+    case FunctionType::RISCVInOut:
+      if (CalleeAttr == FunctionType::RISCVNone ||
+          CalleeAttr == FunctionType::RISCVNew) {
+        // Handle remainings: __riscv_new, __riscv_inout
+        // 5. Function with attribute can only call function with
+        // attribute(except for __riscv_new), i.e. __riscv_new and
+        // non-attributed function can not be called in attributed
+        // function.
+        Diag(Loc, diag::err_conflicting_attributes_riscv_state)
+            << "__riscv_new and non-attributed function can not be "
+               "called in attributed function.";
+      }
+      break;
+    }
+  }
 }
 
 /// Are the two types RVV-bitcast-compatible types? I.e. is bitcasting from the

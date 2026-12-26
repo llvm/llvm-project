@@ -39,6 +39,7 @@ namespace ento {
 
 class BasicValueFactory;
 class StoreManager;
+class ExprEngine;
 
 ///A symbol representing the value stored at a MemRegion.
 class SymbolRegionValue final : public SymbolData {
@@ -525,6 +526,19 @@ private:
   SymbolID nextID() { return NextSymbolID++; }
 };
 
+/// To conjure symbols, the SymbolManager needs to query the canonical
+/// identifiers of the current analysis step from the ExprEngine (which gets
+/// the visit count from the BlockCounter of the current WorkList).
+class AccessToCurrAnalysisStep {
+  const ExprEngine &EE;
+
+public:
+  AccessToCurrAnalysisStep(const ExprEngine &EE) : EE(EE) {}
+  const StackFrame *getCurrStackFrame() const;
+  ConstCFGElementRef getCFGElementRef() const;
+  unsigned getNumVisitedCurrent() const;
+};
+
 class SymbolManager {
   using DataSetTy = llvm::FoldingSet<SymExpr>;
   using SymbolDependTy =
@@ -540,10 +554,13 @@ class SymbolManager {
   BasicValueFactory &BV;
   ASTContext &Ctx;
 
+  AccessToCurrAnalysisStep CurrStep;
+
 public:
   SymbolManager(ASTContext &ctx, BasicValueFactory &bv,
-                llvm::BumpPtrAllocator &bpalloc)
-      : SymbolDependencies(16), Alloc(bpalloc), BV(bv), Ctx(ctx) {}
+                llvm::BumpPtrAllocator &bpalloc, const ExprEngine &EE)
+      : SymbolDependencies(16), Alloc(bpalloc), BV(bv), Ctx(ctx), CurrStep(EE) {
+  }
 
   static bool canSymbolicate(QualType T);
 
@@ -557,8 +574,26 @@ public:
                                       const StackFrame *SF, QualType T,
                                       unsigned VisitCount,
                                       const void *SymbolTag = nullptr) {
+    // SymbolConjured symbols are distinguished by the CFG element, stack frame
+    // and visit count which together identify the analysis step where the
+    // symbol was conjured. Traditionally these values were passed arounds as
+    // parameters of many different functions, but now `CurrStep` lets us
+    // directly access the canonically correct values.
+    // FIXME: Replace use of this method with its overload that only takes `T`
+    // and `SymbolTag` as arugments and recursively remove all parameter
+    // passing which feeds `Elem`, `SF` and `VisitCount` into this method.
+    assert(Elem == CurrStep.getCFGElementRef());
+    assert(SF == CurrStep.getCurrStackFrame());
+    assert(VisitCount == CurrStep.getNumVisitedCurrent());
 
     return acquire<SymbolConjured>(Elem, SF, T, VisitCount, SymbolTag);
+  }
+
+  const SymbolConjured *conjureSymbol(QualType T,
+                                      const void *SymbolTag = nullptr) {
+    return conjureSymbol(CurrStep.getCFGElementRef(),
+                         CurrStep.getCurrStackFrame(), T,
+                         CurrStep.getNumVisitedCurrent(), SymbolTag);
   }
 
   QualType getType(const SymExpr *SE) const {

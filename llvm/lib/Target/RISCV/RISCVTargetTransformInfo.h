@@ -466,8 +466,6 @@ public:
     case RecurKind::FMul:
     case RecurKind::FMinNum:
     case RecurKind::FMaxNum:
-    case RecurKind::FMinSelectNoFMF:
-    case RecurKind::FMaxSelectNoFMF:
     case RecurKind::FMinimum:
     case RecurKind::FMaximum:
     case RecurKind::FMinimumNum:
@@ -600,11 +598,15 @@ public:
     return ST->enableSelectOptimize();
   }
 
-  bool shouldTreatInstructionLikeSelect(const Instruction *I) const override;
+  bool shouldTreatInstructionLikeSelect(const Instruction *I,
+                                        bool IsLeader) const override;
 
   bool
   shouldCopyAttributeWhenOutliningFrom(const Function *Caller,
                                        const Attribute &Attr) const override;
+
+  bool areInlineCompatible(const Function *Caller,
+                           const Function *Callee) const override;
 
   std::optional<Instruction *>
   instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const override;

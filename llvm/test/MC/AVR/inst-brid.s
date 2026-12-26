@@ -11,8 +11,8 @@ foo:
 
 bar:
 
-; CHECK: brid .Ltmp0+42+2  ; encoding: [0bAAAAA111,0b111101AA]
-; CHECK: brid .Ltmp1+62+2  ; encoding: [0bAAAAA111,0b111101AA]
+; CHECK: brid .Ltmp0+42  ; encoding: [0bAAAAA111,0b111101AA]
+; CHECK: brid .Ltmp1+62  ; encoding: [0bAAAAA111,0b111101AA]
 ; CHECK: brid bar            ; encoding: [0bAAAAA111,0b111101AA]
 
 ; INST-LABEL: <foo>:

@@ -134,6 +134,13 @@ using RegisterAliasMapTy =
 using FPFastMathDefaultInfoMapTy =
     MapVector<const Function *, FPFastMathDefaultInfoVector>;
 
+struct PrepareModuleAnalysisCache {
+  const Module *CachedModule = nullptr;
+  bool CanUseNoSignedWrap = false;
+  bool CanUseNoUnsignedWrap = false;
+  FPFastMathDefaultInfoMapTy FPFastMathDefaultInfoMap;
+};
+
 // The struct contains results of the module analysis and methods
 // to access them.
 struct ModuleAnalysisInfo {
@@ -216,7 +223,7 @@ struct ModuleAnalysisInfo {
   }
   unsigned getNextID() { return MaxID++; }
   MCRegister getNextIDRegister() {
-    return MCRegister((1U << 31) | getNextID());
+    return MCRegister::index2TargetVirtReg(getNextID());
   }
   // Convert MBB's number to corresponding ID register.
   MCRegister getOrCreateMBBRegister(const MachineBasicBlock &MBB) {
@@ -309,6 +316,16 @@ public:
   using Result = SPIRV::ModuleAnalysisInfo;
 
   Result run(Module &M, ModuleAnalysisManager &MAM);
+};
+
+/// Rewrites MIR into the form SPIRVModuleAnalysis expects.
+class SPIRVPrepareModuleAnalysisPass
+    : public RequiredPassInfoMixin<SPIRVPrepareModuleAnalysisPass> {
+  SPIRV::PrepareModuleAnalysisCache Cache;
+
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
 };
 } // namespace llvm
 #endif // LLVM_LIB_TARGET_SPIRV_SPIRVMODULEANALYSIS_H

@@ -104,7 +104,7 @@ define void @call_internal() nounwind {
 ; PIC-SDAG-NEXT:    popl %ebx
 ; PIC-SDAG-NEXT:  .Ltmp1:
 ; PIC-SDAG-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp1-.L2$pb), %ebx
-; PIC-SDAG-NEXT:    calll internal_ifunc
+; PIC-SDAG-NEXT:    calll internal_ifunc@PLT
 ; PIC-SDAG-NEXT:    addl $8, %esp
 ; PIC-SDAG-NEXT:    popl %ebx
 ; PIC-SDAG-NEXT:    retl
@@ -118,7 +118,7 @@ define void @call_internal() nounwind {
 ; PIC-FAST-NEXT:    popl %ebx
 ; PIC-FAST-NEXT:  .Ltmp1:
 ; PIC-FAST-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp1-.L2$pb), %ebx
-; PIC-FAST-NEXT:    calll internal_ifunc
+; PIC-FAST-NEXT:    calll internal_ifunc@PLT
 ; PIC-FAST-NEXT:    addl $8, %esp
 ; PIC-FAST-NEXT:    popl %ebx
 ; PIC-FAST-NEXT:    retl
@@ -157,11 +157,31 @@ define void @call_internal() nounwind {
 define void @tail_call_internal() nounwind {
 ; PIC-SDAG-LABEL: tail_call_internal:
 ; PIC-SDAG:       # %bb.0:
-; PIC-SDAG-NEXT:    jmp internal_ifunc # TAILCALL
+; PIC-SDAG-NEXT:    pushl %ebx
+; PIC-SDAG-NEXT:    subl $8, %esp
+; PIC-SDAG-NEXT:    calll .L3$pb
+; PIC-SDAG-NEXT:  .L3$pb:
+; PIC-SDAG-NEXT:    popl %ebx
+; PIC-SDAG-NEXT:  .Ltmp2:
+; PIC-SDAG-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp2-.L3$pb), %ebx
+; PIC-SDAG-NEXT:    calll internal_ifunc@PLT
+; PIC-SDAG-NEXT:    addl $8, %esp
+; PIC-SDAG-NEXT:    popl %ebx
+; PIC-SDAG-NEXT:    retl
 ;
 ; PIC-FAST-LABEL: tail_call_internal:
 ; PIC-FAST:       # %bb.0:
-; PIC-FAST-NEXT:    jmp internal_ifunc # TAILCALL
+; PIC-FAST-NEXT:    pushl %ebx
+; PIC-FAST-NEXT:    subl $8, %esp
+; PIC-FAST-NEXT:    calll .L3$pb
+; PIC-FAST-NEXT:  .L3$pb:
+; PIC-FAST-NEXT:    popl %ebx
+; PIC-FAST-NEXT:  .Ltmp2:
+; PIC-FAST-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp2-.L3$pb), %ebx
+; PIC-FAST-NEXT:    calll internal_ifunc@PLT
+; PIC-FAST-NEXT:    addl $8, %esp
+; PIC-FAST-NEXT:    popl %ebx
+; PIC-FAST-NEXT:    retl
 ;
 ; PIC-GISEL-LABEL: tail_call_internal:
 ; PIC-GISEL:       # %bb.0:
@@ -191,11 +211,23 @@ define void @tail_call_internal() nounwind {
 define void @musttail_call_internal() nounwind {
 ; PIC-SDAG-LABEL: musttail_call_internal:
 ; PIC-SDAG:       # %bb.0:
-; PIC-SDAG-NEXT:    jmp internal_ifunc # TAILCALL
+; PIC-SDAG-NEXT:    calll .L4$pb
+; PIC-SDAG-NEXT:  .L4$pb:
+; PIC-SDAG-NEXT:    popl %eax
+; PIC-SDAG-NEXT:  .Ltmp3:
+; PIC-SDAG-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp3-.L4$pb), %eax
+; PIC-SDAG-NEXT:    movl internal_ifunc@GOT(%eax), %eax
+; PIC-SDAG-NEXT:    jmpl *%eax # TAILCALL
 ;
 ; PIC-FAST-LABEL: musttail_call_internal:
 ; PIC-FAST:       # %bb.0:
-; PIC-FAST-NEXT:    jmp internal_ifunc # TAILCALL
+; PIC-FAST-NEXT:    calll .L4$pb
+; PIC-FAST-NEXT:  .L4$pb:
+; PIC-FAST-NEXT:    popl %eax
+; PIC-FAST-NEXT:  .Ltmp3:
+; PIC-FAST-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp3-.L4$pb), %eax
+; PIC-FAST-NEXT:    movl internal_ifunc@GOT(%eax), %eax
+; PIC-FAST-NEXT:    jmpl *%eax # TAILCALL
 ;
 ; PIC-GISEL-LABEL: musttail_call_internal:
 ; PIC-GISEL:       # %bb.0:
@@ -230,9 +262,9 @@ define void @call_hidden() nounwind {
 ; PIC-SDAG-NEXT:    calll .L5$pb
 ; PIC-SDAG-NEXT:  .L5$pb:
 ; PIC-SDAG-NEXT:    popl %ebx
-; PIC-SDAG-NEXT:  .Ltmp2:
-; PIC-SDAG-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp2-.L5$pb), %ebx
-; PIC-SDAG-NEXT:    calll hidden_ifunc
+; PIC-SDAG-NEXT:  .Ltmp4:
+; PIC-SDAG-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp4-.L5$pb), %ebx
+; PIC-SDAG-NEXT:    calll hidden_ifunc@PLT
 ; PIC-SDAG-NEXT:    addl $8, %esp
 ; PIC-SDAG-NEXT:    popl %ebx
 ; PIC-SDAG-NEXT:    retl
@@ -244,9 +276,9 @@ define void @call_hidden() nounwind {
 ; PIC-FAST-NEXT:    calll .L5$pb
 ; PIC-FAST-NEXT:  .L5$pb:
 ; PIC-FAST-NEXT:    popl %ebx
-; PIC-FAST-NEXT:  .Ltmp2:
-; PIC-FAST-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp2-.L5$pb), %ebx
-; PIC-FAST-NEXT:    calll hidden_ifunc
+; PIC-FAST-NEXT:  .Ltmp4:
+; PIC-FAST-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp4-.L5$pb), %ebx
+; PIC-FAST-NEXT:    calll hidden_ifunc@PLT
 ; PIC-FAST-NEXT:    addl $8, %esp
 ; PIC-FAST-NEXT:    popl %ebx
 ; PIC-FAST-NEXT:    retl
@@ -290,9 +322,9 @@ define void @call_dso_local() nounwind {
 ; PIC-SDAG-NEXT:    calll .L6$pb
 ; PIC-SDAG-NEXT:  .L6$pb:
 ; PIC-SDAG-NEXT:    popl %ebx
-; PIC-SDAG-NEXT:  .Ltmp3:
-; PIC-SDAG-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp3-.L6$pb), %ebx
-; PIC-SDAG-NEXT:    calll dso_local_ifunc
+; PIC-SDAG-NEXT:  .Ltmp5:
+; PIC-SDAG-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp5-.L6$pb), %ebx
+; PIC-SDAG-NEXT:    calll dso_local_ifunc@PLT
 ; PIC-SDAG-NEXT:    addl $8, %esp
 ; PIC-SDAG-NEXT:    popl %ebx
 ; PIC-SDAG-NEXT:    retl
@@ -304,9 +336,9 @@ define void @call_dso_local() nounwind {
 ; PIC-FAST-NEXT:    calll .L6$pb
 ; PIC-FAST-NEXT:  .L6$pb:
 ; PIC-FAST-NEXT:    popl %ebx
-; PIC-FAST-NEXT:  .Ltmp3:
-; PIC-FAST-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp3-.L6$pb), %ebx
-; PIC-FAST-NEXT:    calll dso_local_ifunc
+; PIC-FAST-NEXT:  .Ltmp5:
+; PIC-FAST-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp5-.L6$pb), %ebx
+; PIC-FAST-NEXT:    calll dso_local_ifunc@PLT
 ; PIC-FAST-NEXT:    addl $8, %esp
 ; PIC-FAST-NEXT:    popl %ebx
 ; PIC-FAST-NEXT:    retl
@@ -348,9 +380,9 @@ define ptr @addr_internal() nounwind {
 ; PIC-SDAG-NEXT:    calll .L7$pb
 ; PIC-SDAG-NEXT:  .L7$pb:
 ; PIC-SDAG-NEXT:    popl %eax
-; PIC-SDAG-NEXT:  .Ltmp4:
-; PIC-SDAG-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp4-.L7$pb), %eax
-; PIC-SDAG-NEXT:    leal internal_ifunc@GOTOFF(%eax), %eax
+; PIC-SDAG-NEXT:  .Ltmp6:
+; PIC-SDAG-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp6-.L7$pb), %eax
+; PIC-SDAG-NEXT:    movl internal_ifunc@GOT(%eax), %eax
 ; PIC-SDAG-NEXT:    retl
 ;
 ; PIC-FAST-LABEL: addr_internal:
@@ -358,9 +390,9 @@ define ptr @addr_internal() nounwind {
 ; PIC-FAST-NEXT:    calll .L7$pb
 ; PIC-FAST-NEXT:  .L7$pb:
 ; PIC-FAST-NEXT:    popl %eax
-; PIC-FAST-NEXT:  .Ltmp4:
-; PIC-FAST-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp4-.L7$pb), %eax
-; PIC-FAST-NEXT:    leal internal_ifunc@GOTOFF(%eax), %eax
+; PIC-FAST-NEXT:  .Ltmp6:
+; PIC-FAST-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp6-.L7$pb), %eax
+; PIC-FAST-NEXT:    movl internal_ifunc@GOT(%eax), %eax
 ; PIC-FAST-NEXT:    retl
 ;
 ; PIC-GISEL-LABEL: addr_internal:
@@ -370,7 +402,7 @@ define ptr @addr_internal() nounwind {
 ; PIC-GISEL-NEXT:    popl %eax
 ; PIC-GISEL-NEXT:  .Ltmp1:
 ; PIC-GISEL-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp1-.L7$pb), %eax
-; PIC-GISEL-NEXT:    leal internal_ifunc@GOTOFF(%eax), %eax
+; PIC-GISEL-NEXT:    movl internal_ifunc@GOT(%eax), %eax
 ; PIC-GISEL-NEXT:    retl
 ;
 ; STATIC-SDAG-LABEL: addr_internal:
@@ -396,9 +428,9 @@ define ptr @addr_hidden() nounwind {
 ; PIC-SDAG-NEXT:    calll .L8$pb
 ; PIC-SDAG-NEXT:  .L8$pb:
 ; PIC-SDAG-NEXT:    popl %eax
-; PIC-SDAG-NEXT:  .Ltmp5:
-; PIC-SDAG-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp5-.L8$pb), %eax
-; PIC-SDAG-NEXT:    leal hidden_ifunc@GOTOFF(%eax), %eax
+; PIC-SDAG-NEXT:  .Ltmp7:
+; PIC-SDAG-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp7-.L8$pb), %eax
+; PIC-SDAG-NEXT:    movl hidden_ifunc@GOT(%eax), %eax
 ; PIC-SDAG-NEXT:    retl
 ;
 ; PIC-FAST-LABEL: addr_hidden:
@@ -406,9 +438,9 @@ define ptr @addr_hidden() nounwind {
 ; PIC-FAST-NEXT:    calll .L8$pb
 ; PIC-FAST-NEXT:  .L8$pb:
 ; PIC-FAST-NEXT:    popl %eax
-; PIC-FAST-NEXT:  .Ltmp5:
-; PIC-FAST-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp5-.L8$pb), %eax
-; PIC-FAST-NEXT:    leal hidden_ifunc@GOTOFF(%eax), %eax
+; PIC-FAST-NEXT:  .Ltmp7:
+; PIC-FAST-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp7-.L8$pb), %eax
+; PIC-FAST-NEXT:    movl hidden_ifunc@GOT(%eax), %eax
 ; PIC-FAST-NEXT:    retl
 ;
 ; PIC-GISEL-LABEL: addr_hidden:
@@ -418,7 +450,7 @@ define ptr @addr_hidden() nounwind {
 ; PIC-GISEL-NEXT:    popl %eax
 ; PIC-GISEL-NEXT:  .Ltmp2:
 ; PIC-GISEL-NEXT:    addl $_GLOBAL_OFFSET_TABLE_+(.Ltmp2-.L8$pb), %eax
-; PIC-GISEL-NEXT:    leal hidden_ifunc@GOTOFF(%eax), %eax
+; PIC-GISEL-NEXT:    movl hidden_ifunc@GOT(%eax), %eax
 ; PIC-GISEL-NEXT:    retl
 ;
 ; STATIC-SDAG-LABEL: addr_hidden:

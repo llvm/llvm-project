@@ -1176,3 +1176,131 @@ func.func @hoist_invariant_op_from_scf_if(%arg0: i32, %arg1: i32, %m: memref<16x
   }
   return
 }
+
+// -----
+
+// A non-speculatable memory-effect-free op must not be hoisted across a
+// preceding op that may terminate execution.
+
+// CHECK-LABEL: func @no_hoist_divsi_past_assert
+func.func @no_hoist_divsi_past_assert(%arg0: i32, %arg1: i32, %m: memref<4xi32>) {
+  %c0 = arith.constant 0 : i32
+  %valid = arith.cmpi ne, %arg1, %c0 : i32
+  affine.for %i = 0 to 4 {
+    cf.assert %valid, "denominator must be nonzero"
+    %q = arith.divsi %arg0, %arg1 : i32
+    affine.store %q, %m[%i] : memref<4xi32>
+  }
+  return
+}
+// CHECK: affine.for
+// CHECK-NEXT: cf.assert
+// CHECK-NEXT: arith.divsi
+// CHECK-NEXT: affine.store
+
+// -----
+
+// The same holds when the preceding op is a potentially non-returning call.
+
+func.func private @exit(i32)
+
+// CHECK-LABEL: func @no_hoist_divsi_past_call
+func.func @no_hoist_divsi_past_call(%arg0: i32, %arg1: i32, %m: memref<4xi32>) {
+  affine.for %i = 0 to 4 {
+    func.call @exit(%arg0) : (i32) -> ()
+    %q = arith.divsi %arg0, %arg1 : i32
+    affine.store %q, %m[%i] : memref<4xi32>
+  }
+  return
+}
+// CHECK: affine.for
+// CHECK-NEXT: func.call @exit
+// CHECK-NEXT: arith.divsi
+// CHECK-NEXT: affine.store
+
+// -----
+
+// Other division/remainder ops with an unknown operand are likewise unsafe to
+// hoist.
+
+// CHECK-LABEL: func @no_hoist_remui_past_assert
+func.func @no_hoist_remui_past_assert(%arg0: i32, %arg1: i32, %m: memref<4xi32>) {
+  %c0 = arith.constant 0 : i32
+  %valid = arith.cmpi ne, %arg1, %c0 : i32
+  affine.for %i = 0 to 4 {
+    cf.assert %valid, "denominator must be nonzero"
+    %q = arith.remui %arg0, %arg1 : i32
+    affine.store %q, %m[%i] : memref<4xi32>
+  }
+  return
+}
+// CHECK: affine.for
+// CHECK-NEXT: cf.assert
+// CHECK-NEXT: arith.remui
+// CHECK-NEXT: affine.store
+
+// -----
+
+// A division with a provably non-zero divisor is speculatable and is still
+// hoisted.
+
+// CHECK-LABEL: func @hoist_divsi_known_nonzero_divisor
+func.func @hoist_divsi_known_nonzero_divisor(%arg0: i32, %m: memref<4xi32>) {
+  %denom = arith.constant 2 : i32
+  affine.for %i = 0 to 4 {
+    %q = arith.divsi %arg0, %denom : i32
+    affine.store %q, %m[%i] : memref<4xi32>
+  }
+  return
+}
+// CHECK: %[[DENOM:.*]] = arith.constant 2 : i32
+// CHECK: %[[DIV:.*]] = arith.divsi %arg0, %[[DENOM]] : i32
+// CHECK: affine.for
+// CHECK: affine.store %[[DIV]]
+
+// -----
+
+// A non-speculatable op nested in a loop-invariant affine.if must not be
+// hoisted out of the loop together with the if.
+
+// CHECK-LABEL: func @no_hoist_divsi_nested_in_affine_if
+func.func @no_hoist_divsi_nested_in_affine_if(%arg0: i32, %arg1: i32, %arg2: index, %m: memref<4xi32>) {
+  %c0 = arith.constant 0 : i32
+  %valid = arith.cmpi ne, %arg1, %c0 : i32
+  affine.for %i = 0 to 4 {
+    cf.assert %valid, "denominator must be nonzero"
+    affine.if affine_set<()[s0] : (s0 - 1 >= 0)>()[%arg2] {
+      %q = arith.divsi %arg0, %arg1 : i32
+      affine.store %q, %m[0] : memref<4xi32>
+    }
+  }
+  return
+}
+// CHECK: affine.for
+// CHECK: cf.assert
+// CHECK: affine.if
+// CHECK: arith.divsi
+// CHECK: affine.store
+
+// -----
+
+// Same, but with the non-speculatable op nested in an inner affine.for.
+
+// CHECK-LABEL: func @no_hoist_divsi_nested_in_affine_for
+func.func @no_hoist_divsi_nested_in_affine_for(%arg0: i32, %arg1: i32, %m: memref<4xi32>) {
+  %c0 = arith.constant 0 : i32
+  %valid = arith.cmpi ne, %arg1, %c0 : i32
+  affine.for %i = 0 to 4 {
+    cf.assert %valid, "denominator must be nonzero"
+    affine.for %j = 0 to 4 {
+      %q = arith.divsi %arg0, %arg1 : i32
+      affine.store %q, %m[0] : memref<4xi32>
+    }
+  }
+  return
+}
+// CHECK: affine.for
+// CHECK: cf.assert
+// CHECK: affine.for
+// CHECK: arith.divsi
+// CHECK: affine.store
