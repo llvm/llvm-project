@@ -472,10 +472,8 @@ define half @fptrunc_fadd_sitofp_in_range(i32 %a, half %y) {
 define float @fptrunc_fadd_uitofp_nneg(i32 %a, float %y) {
 ; CHECK-LABEL: @fptrunc_fadd_uitofp_nneg(
 ; CHECK-NEXT:    [[S:%.*]] = ashr i32 [[A:%.*]], 8
-; CHECK-NEXT:    [[X:%.*]] = uitofp nneg i32 [[S]] to double
-; CHECK-NEXT:    [[YE:%.*]] = fpext float [[Y:%.*]] to double
-; CHECK-NEXT:    [[ADD:%.*]] = fadd double [[X]], [[YE]]
-; CHECK-NEXT:    [[R:%.*]] = fptrunc double [[ADD]] to float
+; CHECK-NEXT:    [[TMP1:%.*]] = uitofp i32 [[S]] to float
+; CHECK-NEXT:    [[R:%.*]] = fadd float [[Y:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %s = ashr i32 %a, 8

@@ -2214,10 +2214,13 @@ static Type *getMinimumFPType(Value *V, Type *PreferredTy, InstCombiner &IC) {
     return FPExt->getOperand(0)->getType();
 
   Value *Src;
-  if (match(V, m_IToFP(m_Value(Src))) &&
-      IC.canBeCastedExactlyIntToFP(Src, PreferredTy, isa<SIToFPInst>(V),
-                                   cast<Instruction>(V)))
-    return PreferredTy;
+  if (match(V, m_IToFP(m_Value(Src)))) {
+    auto *I = cast<Instruction>(V);
+    // uitofp nneg is the same as sitofp.
+    bool IsSigned = isa<SIToFPInst>(I) || I->hasNonNeg();
+    if (IC.canBeCastedExactlyIntToFP(Src, PreferredTy, IsSigned, I))
+      return PreferredTy;
+  }
 
   bool PreferBFloat = PreferredTy->getScalarType()->isBFloatTy();
   // If this value is a constant, return the constant in the smallest FP type
@@ -2318,7 +2321,9 @@ bool InstCombiner::isKnownExactCastIntToFP(CastInst &I) const {
          "Unexpected cast");
   Value *Src = I.getOperand(0);
   Type *FPTy = I.getType();
-  return canBeCastedExactlyIntToFP(Src, FPTy, Opcode == CastInst::SIToFP, &I);
+  // uitofp nneg is the same as sitofp.
+  bool IsSigned = Opcode == CastInst::SIToFP || I.hasNonNeg();
+  return canBeCastedExactlyIntToFP(Src, FPTy, IsSigned, &I);
 }
 
 Instruction *InstCombinerImpl::visitFPTrunc(FPTruncInst &FPT) {
