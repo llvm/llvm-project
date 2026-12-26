@@ -8619,8 +8619,11 @@ bool X86TTIImpl::isProfitableToSinkOperands(Instruction *I,
   case Instruction::URem:
   case Instruction::SRem:
     // A uniform divisor needs only one scalar divide, so sink the splat.
+    // Without 512-bit registers that holds from three lanes up, which the
+    // 256-bit sequence widens or splits into v4i64 and divides lane 0 with
+    // vdivsd.
     if (VTy->getElementType()->isIntegerTy(64) && ST->hasDQI() &&
-        ST->useAVX512Regs() &&
+        (ST->useAVX512Regs() || (ST->hasVLX() && VTy->getNumElements() > 2)) &&
         match(I->getOperand(1),
               m_Shuffle(m_InsertElt(m_Value(), m_Value(), m_ZeroInt()),
                         m_Value(), m_ZeroMask()))) {
