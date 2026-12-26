@@ -67,7 +67,7 @@ public:
 
   void test_tricky_inputs(double (*func)(double), double ulp_tolerance = 0.5,
                           bool all_rounding = true) {
-    constexpr int N = 15;
+    constexpr int N = 19;
     constexpr uint64_t INPUTS[N] = {
         0x3fd79289c6e6a5c0, // x = 0x1.79289c6e6a5cp-2
         0x3fd05de80a173ea0, // x = 0x1.05de80a173eap-2
@@ -84,6 +84,11 @@ public:
         0xbc971547652b82fe, // x = -0x1.71547652b82fep-54
         0xbf1eb7a4cb841fcc, // x = -0x1.eb7a4cb841fccp-14
         0xbf19a61fb925970d, // x = -0x1.9a61fb925970dp-14
+        // Just below 2^-8, where x * 2^7 can be rounded up to k = 1.
+        0x3f6fffffff800721, // x = 0x1.fffffff800721p-9
+        0x3f6fffffffa0062f, // x = 0x1.fffffffa0062fp-9
+        0x3f6fffffffc0025d, // x = 0x1.fffffffc0025dp-9
+        0x3f6fffffffffff09, // x = 0x1.fffffffffff09p-9
     };
     for (int i = 0; i < N; ++i) {
       double x = FPBits(INPUTS[i]).get_val();
