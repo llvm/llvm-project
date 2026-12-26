@@ -2057,18 +2057,18 @@ define amdgpu_kernel void @local_zextload_v64i16_to_v64i32(ptr addrspace(3) %out
 ; SI-NEXT:    s_waitcnt expcnt(0) lgkmcnt(1)
 ; SI-NEXT:    v_lshrrev_b32_e32 v9, 16, v0
 ; SI-NEXT:    v_and_b32_e32 v8, 0xffff, v0
-; SI-NEXT:    v_mov_b32_e32 v0, s0
+; SI-NEXT:    v_lshrrev_b32_e32 v59, 16, v3
+; SI-NEXT:    v_and_b32_e32 v58, 0xffff, v3
+; SI-NEXT:    v_lshrrev_b32_e32 v3, 16, v2
+; SI-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; SI-NEXT:    v_lshrrev_b32_e32 v63, 16, v7
 ; SI-NEXT:    v_and_b32_e32 v62, 0xffff, v7
 ; SI-NEXT:    v_lshrrev_b32_e32 v7, 16, v6
 ; SI-NEXT:    v_and_b32_e32 v6, 0xffff, v6
+; SI-NEXT:    v_mov_b32_e32 v0, s0
 ; SI-NEXT:    v_lshrrev_b32_e32 v57, 16, v1
 ; SI-NEXT:    v_and_b32_e32 v56, 0xffff, v1
-; SI-NEXT:    v_lshrrev_b32_e32 v59, 16, v3
-; SI-NEXT:    v_and_b32_e32 v58, 0xffff, v3
-; SI-NEXT:    v_lshrrev_b32_e32 v3, 16, v2
-; SI-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; SI-NEXT:    v_lshrrev_b32_e32 v61, 16, v5
 ; SI-NEXT:    v_and_b32_e32 v60, 0xffff, v5
 ; SI-NEXT:    v_lshrrev_b32_e32 v5, 16, v4
@@ -2173,18 +2173,18 @@ define amdgpu_kernel void @local_zextload_v64i16_to_v64i32(ptr addrspace(3) %out
 ; VI-NO-DS128-NEXT:    s_waitcnt lgkmcnt(1)
 ; VI-NO-DS128-NEXT:    v_lshrrev_b32_e32 v9, 16, v0
 ; VI-NO-DS128-NEXT:    v_and_b32_e32 v8, 0xffff, v0
-; VI-NO-DS128-NEXT:    v_mov_b32_e32 v0, s0
+; VI-NO-DS128-NEXT:    v_lshrrev_b32_e32 v59, 16, v3
+; VI-NO-DS128-NEXT:    v_and_b32_e32 v58, 0xffff, v3
+; VI-NO-DS128-NEXT:    v_lshrrev_b32_e32 v3, 16, v2
+; VI-NO-DS128-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; VI-NO-DS128-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-NO-DS128-NEXT:    v_lshrrev_b32_e32 v63, 16, v7
 ; VI-NO-DS128-NEXT:    v_and_b32_e32 v62, 0xffff, v7
 ; VI-NO-DS128-NEXT:    v_lshrrev_b32_e32 v7, 16, v6
 ; VI-NO-DS128-NEXT:    v_and_b32_e32 v6, 0xffff, v6
+; VI-NO-DS128-NEXT:    v_mov_b32_e32 v0, s0
 ; VI-NO-DS128-NEXT:    v_lshrrev_b32_e32 v57, 16, v1
 ; VI-NO-DS128-NEXT:    v_and_b32_e32 v56, 0xffff, v1
-; VI-NO-DS128-NEXT:    v_lshrrev_b32_e32 v59, 16, v3
-; VI-NO-DS128-NEXT:    v_and_b32_e32 v58, 0xffff, v3
-; VI-NO-DS128-NEXT:    v_lshrrev_b32_e32 v3, 16, v2
-; VI-NO-DS128-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; VI-NO-DS128-NEXT:    v_lshrrev_b32_e32 v61, 16, v5
 ; VI-NO-DS128-NEXT:    v_and_b32_e32 v60, 0xffff, v5
 ; VI-NO-DS128-NEXT:    v_lshrrev_b32_e32 v5, 16, v4
@@ -2289,18 +2289,18 @@ define amdgpu_kernel void @local_zextload_v64i16_to_v64i32(ptr addrspace(3) %out
 ; GFX9-NO-DS128-NEXT:    s_waitcnt lgkmcnt(1)
 ; GFX9-NO-DS128-NEXT:    v_lshrrev_b32_e32 v9, 16, v0
 ; GFX9-NO-DS128-NEXT:    v_and_b32_e32 v8, 0xffff, v0
-; GFX9-NO-DS128-NEXT:    v_mov_b32_e32 v0, s0
+; GFX9-NO-DS128-NEXT:    v_lshrrev_b32_e32 v59, 16, v3
+; GFX9-NO-DS128-NEXT:    v_and_b32_e32 v58, 0xffff, v3
+; GFX9-NO-DS128-NEXT:    v_lshrrev_b32_e32 v3, 16, v2
+; GFX9-NO-DS128-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; GFX9-NO-DS128-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX9-NO-DS128-NEXT:    v_lshrrev_b32_e32 v63, 16, v7
 ; GFX9-NO-DS128-NEXT:    v_and_b32_e32 v62, 0xffff, v7
 ; GFX9-NO-DS128-NEXT:    v_lshrrev_b32_e32 v7, 16, v6
 ; GFX9-NO-DS128-NEXT:    v_and_b32_e32 v6, 0xffff, v6
+; GFX9-NO-DS128-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX9-NO-DS128-NEXT:    v_lshrrev_b32_e32 v57, 16, v1
 ; GFX9-NO-DS128-NEXT:    v_and_b32_e32 v56, 0xffff, v1
-; GFX9-NO-DS128-NEXT:    v_lshrrev_b32_e32 v59, 16, v3
-; GFX9-NO-DS128-NEXT:    v_and_b32_e32 v58, 0xffff, v3
-; GFX9-NO-DS128-NEXT:    v_lshrrev_b32_e32 v3, 16, v2
-; GFX9-NO-DS128-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; GFX9-NO-DS128-NEXT:    v_lshrrev_b32_e32 v61, 16, v5
 ; GFX9-NO-DS128-NEXT:    v_and_b32_e32 v60, 0xffff, v5
 ; GFX9-NO-DS128-NEXT:    v_lshrrev_b32_e32 v5, 16, v4
@@ -2683,18 +2683,18 @@ define amdgpu_kernel void @local_sextload_v64i16_to_v64i32(ptr addrspace(3) %out
 ; SI-NEXT:    s_waitcnt expcnt(0) lgkmcnt(1)
 ; SI-NEXT:    v_ashrrev_i32_e32 v9, 16, v0
 ; SI-NEXT:    v_bfe_i32 v8, v0, 0, 16
-; SI-NEXT:    v_mov_b32_e32 v0, s0
+; SI-NEXT:    v_ashrrev_i32_e32 v59, 16, v3
+; SI-NEXT:    v_bfe_i32 v58, v3, 0, 16
+; SI-NEXT:    v_ashrrev_i32_e32 v3, 16, v2
+; SI-NEXT:    v_bfe_i32 v2, v2, 0, 16
 ; SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; SI-NEXT:    v_ashrrev_i32_e32 v63, 16, v7
 ; SI-NEXT:    v_bfe_i32 v62, v7, 0, 16
 ; SI-NEXT:    v_ashrrev_i32_e32 v7, 16, v6
 ; SI-NEXT:    v_bfe_i32 v6, v6, 0, 16
+; SI-NEXT:    v_mov_b32_e32 v0, s0
 ; SI-NEXT:    v_ashrrev_i32_e32 v57, 16, v1
 ; SI-NEXT:    v_bfe_i32 v56, v1, 0, 16
-; SI-NEXT:    v_ashrrev_i32_e32 v59, 16, v3
-; SI-NEXT:    v_bfe_i32 v58, v3, 0, 16
-; SI-NEXT:    v_ashrrev_i32_e32 v3, 16, v2
-; SI-NEXT:    v_bfe_i32 v2, v2, 0, 16
 ; SI-NEXT:    v_ashrrev_i32_e32 v61, 16, v5
 ; SI-NEXT:    v_bfe_i32 v60, v5, 0, 16
 ; SI-NEXT:    v_ashrrev_i32_e32 v5, 16, v4
@@ -2799,18 +2799,18 @@ define amdgpu_kernel void @local_sextload_v64i16_to_v64i32(ptr addrspace(3) %out
 ; VI-NO-DS128-NEXT:    s_waitcnt lgkmcnt(1)
 ; VI-NO-DS128-NEXT:    v_ashrrev_i32_e32 v9, 16, v0
 ; VI-NO-DS128-NEXT:    v_bfe_i32 v8, v0, 0, 16
-; VI-NO-DS128-NEXT:    v_mov_b32_e32 v0, s0
+; VI-NO-DS128-NEXT:    v_ashrrev_i32_e32 v59, 16, v3
+; VI-NO-DS128-NEXT:    v_bfe_i32 v58, v3, 0, 16
+; VI-NO-DS128-NEXT:    v_ashrrev_i32_e32 v3, 16, v2
+; VI-NO-DS128-NEXT:    v_bfe_i32 v2, v2, 0, 16
 ; VI-NO-DS128-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-NO-DS128-NEXT:    v_ashrrev_i32_e32 v63, 16, v7
 ; VI-NO-DS128-NEXT:    v_bfe_i32 v62, v7, 0, 16
 ; VI-NO-DS128-NEXT:    v_ashrrev_i32_e32 v7, 16, v6
 ; VI-NO-DS128-NEXT:    v_bfe_i32 v6, v6, 0, 16
+; VI-NO-DS128-NEXT:    v_mov_b32_e32 v0, s0
 ; VI-NO-DS128-NEXT:    v_ashrrev_i32_e32 v57, 16, v1
 ; VI-NO-DS128-NEXT:    v_bfe_i32 v56, v1, 0, 16
-; VI-NO-DS128-NEXT:    v_ashrrev_i32_e32 v59, 16, v3
-; VI-NO-DS128-NEXT:    v_bfe_i32 v58, v3, 0, 16
-; VI-NO-DS128-NEXT:    v_ashrrev_i32_e32 v3, 16, v2
-; VI-NO-DS128-NEXT:    v_bfe_i32 v2, v2, 0, 16
 ; VI-NO-DS128-NEXT:    v_ashrrev_i32_e32 v61, 16, v5
 ; VI-NO-DS128-NEXT:    v_bfe_i32 v60, v5, 0, 16
 ; VI-NO-DS128-NEXT:    v_ashrrev_i32_e32 v5, 16, v4
@@ -2915,18 +2915,18 @@ define amdgpu_kernel void @local_sextload_v64i16_to_v64i32(ptr addrspace(3) %out
 ; GFX9-NO-DS128-NEXT:    s_waitcnt lgkmcnt(1)
 ; GFX9-NO-DS128-NEXT:    v_ashrrev_i32_e32 v9, 16, v0
 ; GFX9-NO-DS128-NEXT:    v_bfe_i32 v8, v0, 0, 16
-; GFX9-NO-DS128-NEXT:    v_mov_b32_e32 v0, s0
+; GFX9-NO-DS128-NEXT:    v_ashrrev_i32_e32 v59, 16, v3
+; GFX9-NO-DS128-NEXT:    v_bfe_i32 v58, v3, 0, 16
+; GFX9-NO-DS128-NEXT:    v_ashrrev_i32_e32 v3, 16, v2
+; GFX9-NO-DS128-NEXT:    v_bfe_i32 v2, v2, 0, 16
 ; GFX9-NO-DS128-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX9-NO-DS128-NEXT:    v_ashrrev_i32_e32 v63, 16, v7
 ; GFX9-NO-DS128-NEXT:    v_bfe_i32 v62, v7, 0, 16
 ; GFX9-NO-DS128-NEXT:    v_ashrrev_i32_e32 v7, 16, v6
 ; GFX9-NO-DS128-NEXT:    v_bfe_i32 v6, v6, 0, 16
+; GFX9-NO-DS128-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX9-NO-DS128-NEXT:    v_ashrrev_i32_e32 v57, 16, v1
 ; GFX9-NO-DS128-NEXT:    v_bfe_i32 v56, v1, 0, 16
-; GFX9-NO-DS128-NEXT:    v_ashrrev_i32_e32 v59, 16, v3
-; GFX9-NO-DS128-NEXT:    v_bfe_i32 v58, v3, 0, 16
-; GFX9-NO-DS128-NEXT:    v_ashrrev_i32_e32 v3, 16, v2
-; GFX9-NO-DS128-NEXT:    v_bfe_i32 v2, v2, 0, 16
 ; GFX9-NO-DS128-NEXT:    v_ashrrev_i32_e32 v61, 16, v5
 ; GFX9-NO-DS128-NEXT:    v_bfe_i32 v60, v5, 0, 16
 ; GFX9-NO-DS128-NEXT:    v_ashrrev_i32_e32 v5, 16, v4
