@@ -606,6 +606,61 @@ def WGMMATypesAttr : EnumAttr<NVVM_Dialect, WGMMATypes, "wgmma_type">;
 // TMA enums
 //===----------------------------------------------------------------------===//
 
+// Patterns for data-validity reporting on TMA global-to-shared copies.
+def ValidatePatternNone : I32EnumAttrCase<"NONE", 0, "none">;
+def ValidatePatternPer16Bytes80000000 : I32EnumAttrCase<"PER_16BYTES_80000000", 1, "per_16bytes_80000000">;
+def ValidatePatternPer16Bytes8000 : I32EnumAttrCase<"PER_16BYTES_8000", 2, "per_16bytes_8000">;
+def ValidatePatternPer16Bytes80 : I32EnumAttrCase<"PER_16BYTES_80", 3, "per_16bytes_80">;
+def ValidatePatternPer16Bytes8 : I32EnumAttrCase<"PER_16BYTES_8", 4, "per_16bytes_8">;
+def ValidatePatternPerElementFF : I32EnumAttrCase<"PER_ELEMENT_FF", 5, "per_element_ff">;
+
+def ValidatePattern : I32EnumAttr<"ValidatePattern", "NVVM data-validity reporting pattern",
+  [ValidatePatternNone, ValidatePatternPer16Bytes80000000,
+    ValidatePatternPer16Bytes8000, ValidatePatternPer16Bytes80,
+    ValidatePatternPer16Bytes8,
+    ValidatePatternPerElementFF]> {
+  let genSpecializedAttr = 0;
+  let cppNamespace = "::mlir::NVVM";
+}
+def ValidatePatternAttr : EnumAttr<NVVM_Dialect, ValidatePattern, "validate_pattern"> {
+  let summary = "Data-validity reporting pattern for TMA global-to-shared copies";
+  let description = [{
+    Selects how a bulk asynchronous copy from global memory to shared memory
+    inspects the copied data for a sentinel bit pattern and reports matches
+    through its tracking mbarrier. `none` disables data inspection and omits
+    the PTX qualifier. Each other value selects one `.report_mechanism`
+    qualifier:
+
+    | Value                  | PTX qualifier                                        | Sentinel                        | Inspection granularity                                      |
+    | ---------------------- | ---------------------------------------------------- | ------------------------------- | ----------------------------------------------------------- |
+    | `none`                 | *(omitted / `.mbarrier::report::disabled`)*          | None                            | No inspection                                               |
+    | `per_16bytes_80000000` | `.mbarrier::report::validity::per_16bytes::80000000` | `0x80000000` (32-bit `-0.0`)    | One sampled 32-bit element per aligned 16-byte source chunk |
+    | `per_16bytes_8000`     | `.mbarrier::report::validity::per_16bytes::8000`     | `0x8000` (16-bit `-0.0`)        | One sampled 16-bit element per aligned 16-byte source chunk |
+    | `per_16bytes_80`       | `.mbarrier::report::validity::per_16bytes::80`       | `0x80` (8-bit `-0.0`)           | One sampled 8-bit element per aligned 16-byte source chunk  |
+    | `per_16bytes_8`        | `.mbarrier::report::validity::per_16bytes::8`        | `0x8` (4-bit `-0.0`)            | One sampled 4-bit element per aligned 16-byte source chunk  |
+    | `per_element_ff`       | `.mbarrier::report::validity::per_element::ff`       | `0xFF` (8-bit) or `0xF` (4-bit) | Every 8-bit or 4-bit element                                |
+
+    Each `per_16bytes_*` pattern inspects only a single sampled element per
+    aligned 16-byte chunk of source global memory (it does not inspect every
+    element in the chunk); `per_element_ff` inspects every 8-bit or 4-bit
+    element.
+
+    If an inspected element matches the sentinel, the copy still writes all
+    bytes to shared memory and performs a *report-on* operation on the
+    mbarrier, setting its primary-phase `reportPredicate` to non-zero (and
+    idempotently OR'ing `reportValue` with `0`). The primary phase still
+    advances when the transfer completes, while the conditional phase does
+    not advance when the payload report is non-zero.
+
+    Values other than `none` require `sm_107f` or higher in the same family.
+    The associated mbarrier must be initialized with `.layout::v1`; otherwise,
+    the behavior is undefined.
+
+    [For more information, see PTX
+  ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#report-mechanisms-for-asynchronous-copy-operations).
+  }];
+}
+
 // List of modes supported for TMA Load and Prefetch Ops
 def TMALoadModeTile   : I32EnumAttrCase<"TILE", 0, "tile">;
 def TMALoadModeIm2Col : I32EnumAttrCase<"IM2COL", 1, "im2col">;

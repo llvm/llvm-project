@@ -435,3 +435,57 @@ def test_confined_enum_attr():
         # with the builder of the latter.
         # CHECK: nvvm.sqrt %{{.*}}, rnd = <rn> : f32
         nvvm.sqrt(x, nvvm.FPRoundingMode.RN)
+
+
+# CHECK-LABEL: TEST: test_tma_validate_pattern
+@constructAndPrintInModule
+def test_tma_validate_pattern():
+    @func.FuncOp.from_py_func(
+        llvm.PointerType.get(7),
+        llvm.PointerType.get(1),
+        llvm.PointerType.get(),
+        llvm.PointerType.get(3),
+        T.i32(),
+    )
+    def tma_validate_pattern(dst, src, tma, mbar, size_or_crd):
+        nvvm.CpAsyncBulkGlobalToSharedClusterOp(dst, src, mbar, size_or_crd)
+        nvvm.CpAsyncBulkGlobalToSharedClusterOp(
+            dst,
+            src,
+            mbar,
+            size_or_crd,
+            validatePattern=nvvm.ValidatePattern.NONE,
+        )
+        nvvm.CpAsyncBulkGlobalToSharedClusterOp(
+            dst,
+            src,
+            mbar,
+            size_or_crd,
+            validatePattern=nvvm.ValidatePattern.PER_16BYTES_8000,
+        )
+        nvvm.CpAsyncBulkTensorGlobalToSharedClusterOp(dst, tma, [size_or_crd], mbar, [])
+        nvvm.CpAsyncBulkTensorGlobalToSharedClusterOp(
+            dst,
+            tma,
+            [size_or_crd],
+            mbar,
+            [],
+            validatePattern=nvvm.ValidatePattern.NONE,
+        )
+        nvvm.CpAsyncBulkTensorGlobalToSharedClusterOp(
+            dst,
+            tma,
+            [size_or_crd],
+            mbar,
+            [],
+            validatePattern=nvvm.ValidatePattern.PER_ELEMENT_FF,
+        )
+
+
+# CHECK-LABEL: func.func @tma_validate_pattern
+# CHECK: nvvm.cp.async.bulk.shared.cluster.global %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : !llvm.ptr<7>, <1>{{$}}
+# CHECK-NEXT: nvvm.cp.async.bulk.shared.cluster.global %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : !llvm.ptr<7>, <1>{{$}}
+# CHECK-NEXT: nvvm.cp.async.bulk.shared.cluster.global %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} validate_pattern = per_16bytes_8000 : !llvm.ptr<7>, <1>
+# CHECK-NEXT: nvvm.cp.async.bulk.tensor.shared.cluster.global %{{.*}}, %{{.*}}, %{{.*}}, box[%{{.*}}] : !llvm.ptr<7>, !llvm.ptr{{$}}
+# CHECK-NEXT: nvvm.cp.async.bulk.tensor.shared.cluster.global %{{.*}}, %{{.*}}, %{{.*}}, box[%{{.*}}] : !llvm.ptr<7>, !llvm.ptr{{$}}
+# CHECK-NEXT: nvvm.cp.async.bulk.tensor.shared.cluster.global %{{.*}}, %{{.*}}, %{{.*}}, box[%{{.*}}] validate_pattern = per_element_ff : !llvm.ptr<7>, !llvm.ptr
