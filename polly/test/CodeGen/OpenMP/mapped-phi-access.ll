@@ -48,5 +48,5 @@ kernel_gemver_StrictFP.exit:                      ; preds = %for.inc85.i238
 ; CHECK-LABEL: define internal void @main_polly_subfn(ptr %polly.par.userContext)
 ;
 ; CHECK:       polly.stmt.for.body65.i226:
-; CHECK-NEXT:    %polly.access.polly.subfunc.arg.[[R1:[0-9]*]] = getelementptr double, ptr %polly.subfunc.arg.[[R0:[0-9]*]], i64 %polly.indvar
+; CHECK-NEXT:    %polly.access.polly.subfunc.arg.[[R1:[0-9]*]] = getelementptr [8 x i8], ptr %polly.subfunc.arg.[[R0:[0-9]*]], i64 %polly.indvar
 ; CHECK-NEXT:    store double undef, ptr %polly.access.polly.subfunc.arg.[[R1]]

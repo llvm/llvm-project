@@ -154,7 +154,7 @@ inline void apply_serial(std::size_t iterations, void* ctx, void (*func)(void*, 
 // Once no iterations are left, close the task slot for participation.
 inline void process_task(Task& task) noexcept {
   const std::size_t iterations = task.iterations.load(std::memory_order_relaxed);
-  const ctx_t ctx              = task.ctx;
+  void* const ctx              = task.ctx;
   const func_t func            = task.func;
 
   std::size_t index;

@@ -116,13 +116,13 @@ VDerived::VDerived() : VBase() {}
 // LLVM-LABEL: define {{.*}}@_ZN8VDerivedC2Ev
 // LLVM: store %struct.VBase zeroinitializer, ptr %[[ADDR:.*]], align 8
 // LLVM: call void @_ZN5VBaseC2Ev(ptr {{.*}}%[[ADDR]])
-// LLVM: store ptr getelementptr inbounds nuw (i8, ptr @_ZTV8VDerived, i64 16), ptr %[[ADDR]]
+// LLVM: store ptr getelementptr inbounds nuw inrange(-16, 16) (i8, ptr @_ZTV8VDerived, i64 16), ptr %[[ADDR]]
 
 // CIR-LABEL: cir.func {{.*}}@_ZN5VBaseC2Ev
 // CIR: cir.vtable.address_point(@_ZTV5VBase
 // CIR: cir.vtable.get_vptr
 
 // LLVM-LABEL: define {{.*}}@_ZN5VBaseC2Ev
-// LLVM: store ptr getelementptr inbounds nuw (i8, ptr @_ZTV5VBase, i64 16), ptr %
+// LLVM: store ptr getelementptr inbounds nuw inrange(-16, 16) (i8, ptr @_ZTV5VBase, i64 16), ptr %
 // OGCG-LABEL: define {{.*}}@_ZN5VBaseC2Ev
 // OGCG: store ptr getelementptr inbounds inrange(-16, 16) (i8, ptr @_ZTV5VBase, i64 16), ptr %

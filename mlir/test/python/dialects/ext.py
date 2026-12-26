@@ -2,7 +2,9 @@
 
 from mlir.ir import *
 from mlir.dialects import arith
+from mlir.dialects._ods_common import _cext
 from mlir.dialects.ext import *
+from mlir.passmanager import PassManager
 from mlir.rewrite import *
 from mlir import ir
 from typing import Any, Optional, Sequence, TypeVar, Union
@@ -647,6 +649,19 @@ def testExtDialectWithRegion():
 
     with Context(), Location.unknown():
         TestRegion.load()
+        assert not IsTerminatorTrait.attach(YieldOp)
+        assert not ParentIsIfTrait.attach(YieldOp.OPERATION_NAME)
+        for trait, name in (
+            (IsTerminatorTrait, "builtin.module"),
+            (ParentIsIfTrait, "ext_region.missing"),
+        ):
+            try:
+                trait.attach(name)
+            except ValueError as e:
+                assert name in str(e)
+            else:
+                raise AssertionError(f"expected trait attachment to fail for {name}")
+
         # CHECK: irdl.dialect @ext_region {
         # CHECK:   irdl.operation @if {
         # CHECK:     %0 = irdl.is i1
@@ -882,9 +897,9 @@ def testExtDialectWithType():
         arr: Result[Array]
 
     class MakeArray3Op(TestType.Operation, name="make_array3"):
-        arr: Result[
-            Array[IntegerType[32], IntegerAttr[IntegerType[32], 3]]
-        ] = infer_result()
+        arr: Result[Array[IntegerType[32], IntegerAttr[IntegerType[32], 3]]] = (
+            infer_result()
+        )
 
     with Context(), Location.unknown():
         TestType.load()
@@ -1262,6 +1277,177 @@ def testExtDialectWithPublicInterfaces():
             recursively_speculatable_iface.getSpeculatability()
             == ir.Speculatability.RecursivelySpeculatable,
         )
+
+
+def check_expired_patterns(patterns, root):
+    try:
+        patterns.add(root, lambda *_: True)
+    except RuntimeError as e:
+        assert "no longer valid" in str(e)
+    else:
+        raise AssertionError("expected a borrowed pattern set to expire")
+
+
+# CHECK: TEST: testExtDialectCanonicalizationPatterns
+@run
+def testExtDialectCanonicalizationPatterns():
+    saved = []
+
+    class TestCanonicalization(Dialect, name="ext_canonicalization"):
+        pass
+
+    class CanonicalizeOp(TestCanonicalization.Operation, name="canonicalize"):
+        input: Operand[IntegerType[32]]
+        output: Result[IntegerType[32]] = infer_result()
+
+        @staticmethod
+        def get_canonicalization_patterns(patterns):
+            saved.append((patterns, Context.current))
+
+            def replace_with_input(op, rewriter):
+                rewriter.replace_op(op, [op.input])
+
+            patterns.add(CanonicalizeOp, replace_with_input)
+
+    class SinkOp(TestCanonicalization.Operation, name="sink"):
+        input: Operand[IntegerType[32]]
+
+    class OtherDialect(Dialect, name="ext_canonicalization_other"):
+        pass
+
+    with Context() as ctx, Location.unknown():
+        TestCanonicalization.load()
+        # Canonicalizing another dialect's IRDL must not collect our patterns.
+        OtherDialect.load()
+        assert not saved
+
+        i32 = IntegerType.get_signless(32)
+        module = Module.create()
+        with InsertionPoint(module.body):
+            one = arith.constant(i32, 1)
+            canonicalized = CanonicalizeOp(one)
+            SinkOp(canonicalized)
+
+        assert module.operation.verify()
+        pm = PassManager.parse("builtin.module(canonicalize)")
+        assert not saved
+
+        # The callback should see the operation's context, even if another
+        # context is current when running the pass.
+        with Context() as other:
+            pm.run(module.operation)
+            assert Context.current is other
+        patterns, context = saved.pop()
+        assert context is ctx
+        assert isinstance(patterns, RewritePatternSet)
+        check_expired_patterns(patterns, CanonicalizeOp)
+
+        # CHECK: module {
+        # CHECK:   %[[ONE:.*]] = arith.constant 1 : i32
+        # CHECK-NOT: "ext_canonicalization.canonicalize"
+        # CHECK:   "ext_canonicalization.sink"(%[[ONE]]) : (i32) -> ()
+        # CHECK: }
+        print(module)
+
+
+# CHECK: TEST: testExtDialectCanonicalizationLifetime
+@run
+def testExtDialectCanonicalizationLifetime():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    # Pause add() during Python attribute lookup until the hook has returned.
+    # The borrowed set must be checked after lookup, even on a GIL build.
+    lookup_started = Event()
+    resume = Event()
+    pending = []
+
+    class DelayedRoot(type):
+        @property
+        def OPERATION_NAME(cls):
+            lookup_started.set()
+            if not resume.wait(timeout=10):
+                raise TimeoutError("hook did not return during root lookup")
+            return TestOp.OPERATION_NAME
+
+    class Root(metaclass=DelayedRoot):
+        pass
+
+    class TestLifetime(Dialect, name="ext_canonicalization_lifetime"):
+        pass
+
+    class TestOp(TestLifetime.Operation, name="op"):
+        @staticmethod
+        def get_canonicalization_patterns(patterns):
+            pending.append(pool.submit(check_expired_patterns, patterns, Root))
+            lookup_started.wait(timeout=10)
+
+    with Context(), Location.unknown(), ThreadPoolExecutor(max_workers=1) as pool:
+        TestLifetime.load()
+        pm = PassManager.parse("builtin.module(canonicalize)")
+        try:
+            pm.run(Module.create().operation)
+            assert lookup_started.is_set()
+        finally:
+            resume.set()
+        pending.pop().result()
+
+
+# CHECK: TEST: testExtDialectCanonicalizationErrors
+@run
+def testExtDialectCanonicalizationErrors():
+    class InvalidHook(Dialect, name="ext_invalid_hook"):
+        pass
+
+    class InvalidOp(InvalidHook.Operation, name="invalid"):
+        get_canonicalization_patterns = 42
+
+    with Context():
+        try:
+            InvalidHook.load()
+        except TypeError as e:
+            assert "ext_invalid_hook.invalid.get_canonicalization_patterns" in str(e)
+        else:
+            raise AssertionError("expected a non-callable hook to be rejected")
+
+    class TestErrors(Dialect, name="ext_canonicalization_errors"):
+        pass
+
+    saved = []
+
+    class BrokenOp(TestErrors.Operation, name="broken"):
+        @classmethod
+        def get_canonicalization_patterns(cls, patterns):
+            saved.append(patterns)
+            raise ValueError(f"failed to collect patterns for {cls.OPERATION_NAME}")
+
+    with Context(), Location.unknown():
+        TestErrors.load()
+        for name in ("builtin.module", "ext_canonicalization_errors.missing"):
+            try:
+                _cext.rewrite._set_canonicalization_patterns(name, lambda *_: None)
+            except ValueError as e:
+                assert name in str(e)
+            else:
+                raise AssertionError(f"expected registration to fail for {name}")
+
+        # The native hook cannot propagate exceptions through the pass manager.
+        errors = []
+
+        def on_error(args):
+            check_expired_patterns(saved.pop(), BrokenOp)
+            errors.append(str(args.exc_value))
+
+        old_hook = sys.unraisablehook
+        try:
+            sys.unraisablehook = on_error
+            pm = PassManager.parse("builtin.module(canonicalize)")
+            pm.run(Module.create().operation)
+        finally:
+            sys.unraisablehook = old_hook
+        assert errors == [
+            "failed to collect patterns for ext_canonicalization_errors.broken"
+        ]
 
 
 # CHECK: TEST: testExtDialectWithPure

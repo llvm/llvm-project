@@ -141,6 +141,8 @@ Below is a list of supported SPIR-V extensions, sorted alphabetically by their e
      - Allows the use of 16-bit bfloat16 values in arithmetic and relational operators.
    * - ``SPV_EXT_demote_to_helper_invocation``
      - Adds an instruction that demotes a fragment shader invocation to a helper invocation.
+   * - ``SPV_EXT_float8``
+     - Adds the 8-bit E4M3 and E5M2 floating-point encodings and conversions to and from them.
    * - ``SPV_EXT_long_vector``
      - Adds support for any vector rank.
    * - ``SPV_EXT_optnone``
@@ -187,6 +189,8 @@ Below is a list of supported SPIR-V extensions, sorted alphabetically by their e
      - Adds instructions and decorations to specify memory access aliasing, similar to alias.scope and noalias LLVM metadata.
    * - ``SPV_INTEL_optnone``
      - Adds OptNoneINTEL value for Function Control mask that indicates a request to not optimize the function.
+   * - ``SPV_INTEL_sigmoid``
+     - Adds an instruction to compute the sigmoid function of a floating-point value.
    * - ``SPV_INTEL_split_barrier``
      - Adds SPIR-V instructions to split a control barrier into two separate operations: the first indicates that an invocation has "arrived" at the barrier but should continue executing, and the second indicates that an invocation should "wait" for other invocations to arrive at the barrier before executing further.
    * - ``SPV_INTEL_subgroups``
@@ -266,6 +270,8 @@ Below is a list of supported SPIR-V extensions, sorted alphabetically by their e
      - Adds continued instructions to allow composites with a large number of constituents.
    * - ``SPV_INTEL_masked_gather_scatter``
      - Adds masked gather and scatter instructions for vectors of pointers.
+   * - ``SPV_INTEL_rounded_divide_sqrt``
+     - Allows an FPRoundingMode decoration on floating-point divide and square root instructions.
    * - ``SPV_INTEL_tensor_float32_conversion``
      - Adds an instruction to round a floating-point value to TensorFloat32.
    * - ``SPV_INTEL_unstructured_loop_controls``

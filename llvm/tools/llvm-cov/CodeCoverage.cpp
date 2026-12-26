@@ -96,7 +96,8 @@ private:
   std::optional<sys::fs::file_status> getFileStatus(StringRef FilePath);
 
   /// Return a memory buffer for the given source file.
-  ErrorOr<const MemoryBuffer &> getSourceFile(StringRef SourceFile);
+  ErrorOr<const MemoryBuffer &> getSourceFile(StringRef SourceFile,
+                                              bool WarnOnMissing = false);
 
   /// Create source views for the expansions of the view.
   void attachExpansionSubViews(SourceCoverageView &View,
@@ -310,7 +311,7 @@ bool CodeCoverageTool::isEquivalentFile(StringRef FilePath1,
 }
 
 ErrorOr<const MemoryBuffer &>
-CodeCoverageTool::getSourceFile(StringRef SourceFile) {
+CodeCoverageTool::getSourceFile(StringRef SourceFile, bool WarnOnMissing) {
   // If we've remapped filenames, look up the real location for this file.
   std::unique_lock<std::mutex> Guard{LoadedSourceFilesLock};
   if (!RemappedFilenames.empty()) {
@@ -323,7 +324,11 @@ CodeCoverageTool::getSourceFile(StringRef SourceFile) {
       return *Files.second;
   auto Buffer = MemoryBuffer::getFile(SourceFile);
   if (auto EC = Buffer.getError()) {
-    error(EC.message(), SourceFile);
+    if (WarnOnMissing && EC == std::errc::no_such_file_or_directory)
+      warning("ignoring coverage exclusion markers: " + EC.message(),
+              SourceFile);
+    else
+      error(EC.message(), SourceFile);
     return EC;
   }
   LoadedSourceFiles.emplace_back(std::string(SourceFile),
@@ -375,9 +380,12 @@ bool CodeCoverageTool::loadSourceExclusions(
   }
 
   for (StringRef Filename : Files) {
-    auto SourceBuffer = getSourceFile(Filename);
-    if (!SourceBuffer)
+    auto SourceBuffer = getSourceFile(Filename, /*WarnOnMissing=*/true);
+    if (!SourceBuffer) {
+      if (SourceBuffer.getError() == std::errc::no_such_file_or_directory)
+        continue;
       return false;
+    }
     if (Error E = ViewOpts.SourceExclusions.parse(Filename,
                                                   SourceBuffer->getBuffer())) {
       error(toString(std::move(E)), Filename);

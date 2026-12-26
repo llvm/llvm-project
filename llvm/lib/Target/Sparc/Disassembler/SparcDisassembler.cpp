@@ -297,6 +297,16 @@ static DecodeStatus DecodeDisp(MCInst &MI, uint32_t ImmVal, uint64_t Address,
   return MCDisassembler::Success;
 }
 
+// The register condition of movr, fmovr and the branches on a register.
+static DecodeStatus DecodeRegCC(MCInst &MI, unsigned RCond, uint64_t Address,
+                                const MCDisassembler *Decoder) {
+  // 0 and 4 are reserved.
+  if ((RCond & 3) == 0)
+    return MCDisassembler::Fail;
+  MI.addOperand(MCOperand::createImm(RCond));
+  return MCDisassembler::Success;
+}
+
 #include "SparcGenDisassemblerTables.inc"
 
 /// Read four bytes from the ArrayRef and return 32 bit word.

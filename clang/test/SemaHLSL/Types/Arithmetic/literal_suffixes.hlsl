@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fnative-half-type -verify %s
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fnative-half-type -fexperimental-new-constant-interpreter -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fnative-half-type -std=hlsl202x -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fnative-half-type -fexperimental-new-constant-interpreter -std=hlsl202x -verify %s
 
 void literal_assignments() {
   half h;

@@ -126,20 +126,20 @@ private:
     return header_size + SafeMemSize::offset_to(header_size, table_alignment());
   }
 
-  LIBC_INLINE ENTRY &entry(size_t i) {
+  LIBC_INLINE ENTRY &entry(size_t i) LIBC_LIFETIMEBOUND {
     return reinterpret_cast<ENTRY *>(this)[-i - 1];
   }
 
-  LIBC_INLINE const ENTRY &entry(size_t i) const {
+  LIBC_INLINE const ENTRY &entry(size_t i) const LIBC_LIFETIMEBOUND {
     return reinterpret_cast<const ENTRY *>(this)[-i - 1];
   }
 
-  LIBC_INLINE uint8_t &control(size_t i) {
+  LIBC_INLINE uint8_t &control(size_t i) LIBC_LIFETIMEBOUND {
     uint8_t *ptr = reinterpret_cast<uint8_t *>(this) + offset_to_groups();
     return ptr[i];
   }
 
-  LIBC_INLINE const uint8_t &control(size_t i) const {
+  LIBC_INLINE const uint8_t &control(size_t i) const LIBC_LIFETIMEBOUND {
     const uint8_t *ptr =
         reinterpret_cast<const uint8_t *>(this) + offset_to_groups();
     return ptr[i];
@@ -337,13 +337,18 @@ public:
 
   using value_type = ENTRY;
   using iterator = FullTableIterator;
-  iterator begin() const {
+  iterator begin() const LIBC_LIFETIMEBOUND {
     return {0, full_capacity() - available_slots,
             Group::load_aligned(&control(0)).occupied(), *this};
   }
-  iterator end() const { return {0, 0, {BitMask{0}}, *this}; }
+  iterator end() const LIBC_LIFETIMEBOUND {
+    return {0, 0, {BitMask{0}}, *this};
+  }
 
-  LIBC_INLINE ENTRY *find(const char *key) {
+  // The returned pointer is invalidated if a later insert() grows the table.
+  // LIBC_LIFETIMEBOUND does not catch this, since Clang cannot see that the
+  // table's heap storage is reallocated.
+  LIBC_INLINE ENTRY *find(const char *key) LIBC_LIFETIMEBOUND {
     uint64_t primary = oneshot_hash(key);
     ENTRY &entry = this->entry(find(key, primary));
     if (entry.key == nullptr)
@@ -351,6 +356,9 @@ public:
     return &entry;
   }
 
+  // May grow the table, reallocating it and updating |table|. This
+  // invalidates all ENTRY pointers and iterators previously obtained from the
+  // table, which LIBC_LIFETIMEBOUND cannot diagnose.
   LIBC_INLINE static ENTRY *insert(HashTable *&table, ENTRY item) {
     uint64_t primary = table->oneshot_hash(item.key);
     return insert(table, item, primary);

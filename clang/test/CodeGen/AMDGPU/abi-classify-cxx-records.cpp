@@ -33,7 +33,7 @@ NonTrivialDtor ret_non_trivial_dtor() { return {1}; }
 
 // GCN: define {{.*}}void @_Z20ret_non_trivial_dtorv(ptr dead_on_unwind noalias writable sret(%struct.NonTrivialDtor) align 4 %[[RET:.*]])
 // SPIRV: define {{.*}}void @_Z20ret_non_trivial_dtorv(ptr addrspace(4) dead_on_unwind noalias writable sret(%struct.NonTrivialDtor) align 4 %{{.*}})
-// GCN:   %[[I:.*]] = getelementptr inbounds nuw %struct.NonTrivialDtor, ptr %[[RET]], i32 0, i32 0
+// GCN:   %[[I:.*]] = getelementptr inbounds nuw i8, ptr %[[RET]], i64 0
 // GCN:   store i32 1, ptr %[[I]], align 4
 
 // The caller's local is built in place by the callee.

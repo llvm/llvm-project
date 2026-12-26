@@ -11,6 +11,19 @@ package(default_visibility = ["//visibility:public"])
 licenses(["notice"])
 
 libc_test(
+    name = "callonce_test",
+    srcs = ["callonce_test.cpp"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        "//libc/src/__support/CPP:atomic",
+        "//libc/src/__support/threads:callonce",
+    ],
+)
+
+libc_test(
     name = "futex_utils_test",
     srcs = ["futex_utils_test.cpp"],
     deps = [

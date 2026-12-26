@@ -1,16 +1,18 @@
-RUN: dsymutil --linker classic -f -verbose -no-output %p/Inputs/fat-test.dylib -oso-prepend-path %p | FileCheck %s
+REQUIRES: x86-registered-target
 
-RUN: dsymutil --linker parallel -f -verbose -no-output %p/Inputs/fat-test.dylib -oso-prepend-path %p | FileCheck %s
+RUN: env PATH= dsymutil --linker classic -f -verbose -o %t.classic %p/Inputs/fat-test.dylib -oso-prepend-path %p | FileCheck %s
+RUN: llvm-dwarfdump --arch=x86_64 %t.classic | FileCheck %s --check-prefix=X86-64
+RUN: llvm-dwarfdump --arch=i386 %t.classic | FileCheck %s --check-prefix=I386
+RUN: llvm-dwarfdump --arch=x86_64h %t.classic | FileCheck %s --check-prefix=X86-64H
 
-This test doesn't produce any filesytstem output, we just look at the verbose
-log output.
+RUN: dsymutil --linker parallel -f -verbose -o %t.parallel %p/Inputs/fat-test.dylib -oso-prepend-path %p | FileCheck %s
+RUN: llvm-dwarfdump --arch=x86_64 %t.parallel | FileCheck %s --check-prefix=X86-64
+RUN: llvm-dwarfdump --arch=i386 %t.parallel | FileCheck %s --check-prefix=I386
+RUN: llvm-dwarfdump --arch=x86_64h %t.parallel | FileCheck %s --check-prefix=X86-64H
 
 For each arch in the binary, check that we emit the right triple with the right
 file and the right symbol inside it (each slice has a different symbol, so that
 means that the logic is looking at the right file slice too).
-
-After the link of each architecture, check that lipo is correctly invoked to
-generate the fat output binary.
 
 CHECK: triple:          'x86_64-apple-darwin'
 CHECK:   - filename:        {{'?}}[[INPUTS_PATH:.*]]fat-test.o
@@ -24,9 +26,6 @@ CHECK: triple:          'x86_64h-apple-darwin'
 CHECK:   - filename:        {{'?}}[[INPUTS_PATH]]fat-test.o
 CHECK:   DW_AT_name{{.*}} "x86_64h_var"
 
-CHECK: Running lipo
-CHECK-NEXT: lipo -create
-CHECK-SAME  [[TMP_PATH:.*?]]fat-test.dylib.tmp{{......}}.dwarf [[TMP_PATH]]fat-test.dylib.tmp{{......}}.dwarf [[TMP_PATH]]fat-test.dylib.tmp{{......}}.dwarf
-CHECK-SAME: -segalign x86_64 20 -segalign i386 20 -segalign x86_64h 20
-CHECK-SAME: -output [[INPUTS_PATH]]fat-test.dylib.dwarf
-
+X86-64: DW_AT_name{{.*}}"x86_64_var"
+I386: DW_AT_name{{.*}}"i386_var"
+X86-64H: DW_AT_name{{.*}}"x86_64h_var"

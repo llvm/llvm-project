@@ -70,9 +70,11 @@ void OutputSection::writeHeaderTo(typename ELFT::Shdr *shdr) {
 
 OutputSection::OutputSection(Ctx &ctx, StringRef name, uint32_t type,
                              uint64_t flags)
-    : SectionBase(Output, ctx.internalFile, name, type, flags, /*link=*/0,
-                  /*info=*/0, /*addralign=*/1, /*entsize=*/0),
-      ctx(ctx) {}
+    : ctx(ctx), name(name), flags(flags), type(type),
+      anchor(ctx.internalFile, name, /*type=*/0, /*flags=*/0, /*addralign=*/1,
+             /*entsize=*/0, {}, InputSection::Anchor) {
+  anchor.parent = this;
+}
 
 uint64_t OutputSection::getLMA() const {
   return ptLoad ? addr + ptLoad->lmaOffset : addr;
@@ -103,8 +105,7 @@ static bool canMergeToProgbits(Ctx &ctx, unsigned type) {
 // 1. Find or create an InputSectionDescription to hold InputSection.
 // 2. Add the InputSection to the InputSectionDescription::sections.
 // 3. Call commitSection(isec).
-void OutputSection::recordSection(InputSectionBase *isec) {
-  partition = isec->partition;
+void OutputSection::recordSection(InputSection *isec) {
   isec->parent = this;
   if (commands.empty() || !isa<InputSectionDescription>(commands.back()))
     commands.push_back(make<InputSectionDescription>(""));
@@ -138,7 +139,7 @@ void OutputSection::commitSection(InputSection *isec) {
         // https://github.com/ClangBuiltLinux/linux/issues/1597) rely on the
         // behavior. Other types get an error.
         if (type != SHT_NOBITS) {
-          Err(ctx) << "section type mismatch for " << isec->name << "\n>>> "
+          Err(ctx) << "section type mismatch for " << isec->name() << "\n>>> "
                    << isec << ": "
                    << getELFSectionTypeName(ctx.arg.emachine, isec->type)
                    << "\n>>> output section " << name << ": "
@@ -177,7 +178,7 @@ void OutputSection::commitSection(InputSection *isec) {
   if (nonAlloc)
     flags &= ~(uint64_t)SHF_ALLOC;
 
-  addralign = std::max(addralign, isec->addralign);
+  addralign = std::max(addralign, isec->addralign());
 
   // If this section contains a table of fixed-size entries, sh_entsize
   // holds the element size. If it contains elements of different size we
@@ -195,7 +196,7 @@ static MergeSyntheticSection *createMergeSynthetic(Ctx &ctx, StringRef name,
   return make<MergeNoTailSection>(ctx, name, type, flags, addralign);
 }
 
-// This function scans over the InputSectionBase list sectionBases to create
+// This function scans over the InputSection list sectionBases to create
 // InputSectionDescription::sections.
 //
 // It removes MergeInputSections from the input section array and adds
@@ -210,10 +211,10 @@ void OutputSection::finalizeInputSections() {
     if (!isd)
       continue;
     isd->sections.reserve(isd->sectionBases.size());
-    for (InputSectionBase *s : isd->sectionBases) {
+    for (InputSection *s : isd->sectionBases) {
       MergeInputSection *ms = dyn_cast<MergeInputSection>(s);
       if (!ms) {
-        isd->sections.push_back(cast<InputSection>(s));
+        isd->sections.push_back(s);
         continue;
       }
 
@@ -234,11 +235,11 @@ void OutputSection::finalizeInputSections() {
         //
         // SHF_STRINGS section with different alignments should not be merged.
         return sec->flags == ms->flags && sec->entsize == ms->entsize &&
-               (sec->addralign == ms->addralign || !(sec->flags & SHF_STRINGS));
+               (sec->p2align == ms->p2align || !(sec->flags & SHF_STRINGS));
       });
       if (i == mergeSections.end()) {
         MergeSyntheticSection *syn = createMergeSynthetic(
-            ctx, s->name, ms->type, ms->flags, ms->addralign);
+            ctx, s->name(), ms->type, ms->flags, ms->addralign());
         mergeSections.push_back(syn);
         i = std::prev(mergeSections.end());
         syn->entsize = ms->entsize;
@@ -246,8 +247,10 @@ void OutputSection::finalizeInputSections() {
         // The merge synthetic section inherits the potential spill locations of
         // its first contained section.
         auto it = script->potentialSpillLists.find(ms);
-        if (it != script->potentialSpillLists.end())
-          script->potentialSpillLists.try_emplace(syn, it->second);
+        if (it != script->potentialSpillLists.end()) {
+          LinkerScript::PotentialSpillList l = it->second;
+          script->potentialSpillLists.try_emplace(syn, l);
+        }
       }
       (*i)->addSection(ms);
     }
@@ -267,8 +270,8 @@ void OutputSection::finalizeInputSections() {
     if (auto it = script->potentialSpillLists.find(ms);
         it != script->potentialSpillLists.end()) {
       for (PotentialSpillSection *s = it->second.head; s; s = s->next) {
-        s->addralign = std::max(s->addralign, ms->addralign);
-        s->parent->addralign = std::max(s->parent->addralign, s->addralign);
+        s->p2align = std::max(s->p2align, ms->p2align);
+        s->parent->addralign = std::max(s->parent->addralign, s->addralign());
       }
     }
   }
@@ -277,7 +280,7 @@ void OutputSection::finalizeInputSections() {
 }
 
 static void sortByOrder(MutableArrayRef<InputSection *> in,
-                        llvm::function_ref<int(InputSectionBase *s)> order) {
+                        llvm::function_ref<int(InputSection *s)> order) {
   std::vector<std::pair<int, InputSection *>> v;
   for (InputSection *s : in)
     v.emplace_back(order(s), s);
@@ -293,8 +296,7 @@ uint64_t elf::getHeaderSize(Ctx &ctx) {
   return ctx.out.elfHeader->size + ctx.out.programHeaders->size;
 }
 
-void OutputSection::sort(llvm::function_ref<int(InputSectionBase *s)> order) {
-  assert(isLive());
+void OutputSection::sort(llvm::function_ref<int(InputSection *s)> order) {
   for (SectionCommand *b : commands)
     if (auto *isd = dyn_cast<InputSectionDescription>(b))
       sortByOrder(isd->sections, order);
@@ -614,12 +616,12 @@ static void finalizeShtGroup(Ctx &ctx, OutputSection *os,
   // sh_info then contain index of an entry in symbol table section which
   // provides signature of the section group.
   ArrayRef<Symbol *> symbols = section->file->getSymbols();
-  os->info = ctx.in.symTab->getSymbolIndex(*symbols[section->info]);
+  os->info = ctx.in.symTab->getSymbolIndex(*symbols[section->info()]);
 
   // Some group members may be combined or discarded, so we need to compute the
   // new size. The content will be rewritten in InputSection::copyShtGroup.
   DenseSet<uint32_t> seen;
-  ArrayRef<InputSectionBase *> sections = section->file->getSections();
+  ArrayRef<InputSection *> sections = section->file->getSections();
   for (auto &idx : section->getDataAs<std::array<char, 4>>().slice(1))
     if (OutputSection *osec = sections[read32(ctx, &idx)]->getOutputSection())
       seen.insert(osec->sectionIndex);
@@ -637,7 +639,7 @@ encodeOneCrel(Ctx &ctx, raw_svector_ostream &os,
   if (sym.type == STT_SECTION) {
     auto *d = dyn_cast<Defined>(&sym);
     if (d) {
-      SectionBase *section = d->section;
+      InputSection *section = d->section;
       assert(section->isLive());
       addend = sym.getVA(ctx, addend) - section->getOutputSection()->addr;
     } else {
@@ -673,7 +675,7 @@ encodeOneCrel(Ctx &ctx, raw_svector_ostream &os,
 template <class ELFT>
 static size_t relToCrel(Ctx &ctx, raw_svector_ostream &os,
                         Elf_Crel<ELFT::Is64Bits> &out, InputSection *relSec,
-                        InputSectionBase *sec) {
+                        InputSection *sec) {
   const auto &file = *cast<ELFFileBase>(relSec->file);
   if (relSec->type == SHT_REL) {
     // REL conversion is complex and unsupported yet.
@@ -700,7 +702,7 @@ template <bool is64> void OutputSection::finalizeNonAllocCrel(Ctx &ctx) {
   auto *isd = cast<InputSectionDescription>(commands[0]);
   for (InputSection *relSec : isd->sections) {
     const auto &file = *cast<ELFFileBase>(relSec->file);
-    InputSectionBase *sec = relSec->getRelocatedSection();
+    InputSection *sec = relSec->getRelocatedSection();
     if (relSec->type == SHT_CREL) {
       RelocsCrel<is64> entries(relSec->content_);
       totalCount += entries.size();
@@ -760,7 +762,7 @@ void OutputSection::finalize(Ctx &ctx) {
   link = ctx.in.symTab->getParent()->sectionIndex;
   // sh_info for SHT_REL[A] sections should contain the section header index of
   // the section to which the relocation applies.
-  InputSectionBase *s = first->getRelocatedSection();
+  InputSection *s = first->getRelocatedSection();
   info = s->getOutputSection()->sectionIndex;
   flags |= SHF_INFO_LINK;
   // Finalize the content of non-alloc CREL.
@@ -814,7 +816,7 @@ static bool compCtors(const InputSection *a, const InputSection *b) {
   bool endB = isCrt(b->file->getName(), "crtend");
   if (endA != endB)
     return endB;
-  return getPriority(a->name) > getPriority(b->name);
+  return getPriority(a->name()) > getPriority(b->name());
 }
 
 // Sorts input sections by the special rules for .ctors and .dtors.
@@ -876,7 +878,7 @@ elf::getInputSections(const OutputSection &os,
 // For more detail, read the section of the GCC's manual about init_priority.
 void OutputSection::sortInitFini() {
   // Sort sections by priority.
-  sort([](InputSectionBase *s) { return getPriority(s->name); });
+  sort([](InputSection *s) { return getPriority(s->name()); });
 }
 
 std::array<uint8_t, 4> OutputSection::getFiller(Ctx &ctx) {
@@ -911,7 +913,7 @@ void OutputSection::checkDynRelAddends(Ctx &ctx) {
         !is_contained({ELF::SHT_REL, ELF::SHT_RELA, ELF::SHT_RELR},
                       sections[i]->type))
       return;
-    const auto *sec = cast<RelocationBaseSection>(sections[i]);
+    const auto *sec = cast<RelocationSection>(sections[i]);
     if (!sec)
       return;
     for (const DynamicReloc &rel : sec->relocs) {

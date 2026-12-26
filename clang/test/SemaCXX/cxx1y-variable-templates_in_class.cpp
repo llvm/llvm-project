@@ -386,6 +386,19 @@ int main() {
 } // end ns PR24473
 #endif // CPP1Y
 
+
+#ifdef CPP1Y
+namespace GH178860 {
+template <typename>
+struct A {
+  template <typename>
+  static constexpr auto value = 5;
+};
+
+decltype(A<void>::value<void>) x{};
+} // namespace GH178860
+#endif // CPP1Y
+
 namespace dependent_static_var_template {
   struct A {
     template<int = 0> static int n; // expected-note 2{{here}}
@@ -462,3 +475,26 @@ void useit() {
 }
 }
 #endif
+
+#ifdef CPP1Y
+namespace GH75847 {
+template <typename T> struct array {
+  T data[1]{};
+};
+
+template <typename Target> struct helper {
+  template <unsigned> static constexpr auto pointer = &Target::select;
+  constexpr int populate() {
+    array<decltype(pointer<0>)>{}; // expected-warning {{expression result unused}}
+    return 0;
+  }
+};
+
+struct jump_table {
+  void select() {}
+
+  static constexpr auto pointers = helper<jump_table>().populate();
+  // expected-note@-1 {{in instantiation of member function 'GH75847::helper<GH75847::jump_table>::populate' requested here}}
+};
+} // namespace GH75847
+#endif // CPP1Y

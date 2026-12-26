@@ -59,7 +59,7 @@
 // TYPE:        call i64 @llvm.ptrauth.auth(i64 [[VTABLEi64]], i32 2, i64 49118)
 // ADDRESSTYPE: call i64 @llvm.ptrauth.auth(i64 [[VTABLEi64]], i32 2, i64 [[DISC]])
 
-// CHECK:       [[VTTOFFSET:%.*]]  = getelementptr inbounds ptr, ptr [[VTT]], i64 1
+// CHECK:       [[VTTOFFSET:%.*]] = getelementptr inbounds i8, ptr [[VTT]], i64 8
 // CHECK:       [[VTABLE2:%.*]] = load ptr, ptr [[VTTOFFSET]], align 8
 // ADDRESS:     [[VTABLE2_ADDR:%.*]] = ptrtoint ptr [[VTTOFFSET]] to i64
 // ADDRESSTYPE: [[VTABLE2_ADDR:%.*]] = ptrtoint ptr [[VTTOFFSET]] to i64
@@ -74,7 +74,7 @@
 // CHECK:       %vtt.addr = alloca ptr, align 8
 // CHECK:       store ptr %vtt, ptr %vtt.addr, align 8
 // CHECK:       [[VTT:%.*]] = load ptr, ptr %vtt.addr, align 8
-// CHECK:       [[VTTOFFSET:%.*]] = getelementptr inbounds ptr, ptr [[VTT]], i64 1
+// CHECK:       [[VTTOFFSET:%.*]] = getelementptr inbounds i8, ptr [[VTT]], i64 8
 // CHECK:       call void @_ZN1AC2Ev(ptr noundef nonnull align 8 dereferenceable(8) %this1, ptr noundef [[VTTOFFSET]])
 // CHECK:       [[VTABLE:%.*]] = load ptr, ptr [[VTT]], align 8
 // ADDRESS:     [[VTABLE_ADDR:%.*]] = ptrtoint ptr [[VTT]] to i64

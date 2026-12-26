@@ -60,6 +60,125 @@ define float @test_llvm_sqrt(float %a) {
   ret float %val
 }
 
+define i1 @test_bitreverse1(i1 %a) {
+; CHECK-LABEL: test_bitreverse1(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b32 %r<2>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.b8 %r1, [test_bitreverse1_param_0];
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r1;
+; CHECK-NEXT:    ret;
+  %val = call i1 @llvm.bitreverse.i1(i1 %a)
+  ret i1 %val
+}
+
+define i7 @test_bitreverse7(i7 %a) {
+; CHECK-LABEL: test_bitreverse7(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b32 %r<4>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.b8 %r1, [test_bitreverse7_param_0];
+; CHECK-NEXT:    brev.b32 %r2, %r1;
+; CHECK-NEXT:    shr.u32 %r3, %r2, 25;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
+; CHECK-NEXT:    ret;
+  %val = call i7 @llvm.bitreverse.i7(i7 %a)
+  ret i7 %val
+}
+
+define i8 @test_bitreverse8(i8 %a) {
+; CHECK-LABEL: test_bitreverse8(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b32 %r<4>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.b8 %r1, [test_bitreverse8_param_0];
+; CHECK-NEXT:    brev.b32 %r2, %r1;
+; CHECK-NEXT:    shr.u32 %r3, %r2, 24;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
+; CHECK-NEXT:    ret;
+  %val = call i8 @llvm.bitreverse.i8(i8 %a)
+  ret i8 %val
+}
+
+define i16 @test_bitreverse16(i16 %a) {
+; CHECK-LABEL: test_bitreverse16(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b32 %r<4>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.b16 %r1, [test_bitreverse16_param_0];
+; CHECK-NEXT:    brev.b32 %r2, %r1;
+; CHECK-NEXT:    shr.u32 %r3, %r2, 16;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
+; CHECK-NEXT:    ret;
+  %val = call i16 @llvm.bitreverse.i16(i16 %a)
+  ret i16 %val
+}
+
+define void @test_bitreverse16_store(i16 %a, ptr %b) {
+; CHECK32-LABEL: test_bitreverse16_store(
+; CHECK32:       {
+; CHECK32-NEXT:    .reg .b32 %r<5>;
+; CHECK32-EMPTY:
+; CHECK32-NEXT:  // %bb.0:
+; CHECK32-NEXT:    ld.param.b16 %r1, [test_bitreverse16_store_param_0];
+; CHECK32-NEXT:    brev.b32 %r2, %r1;
+; CHECK32-NEXT:    shr.u32 %r3, %r2, 16;
+; CHECK32-NEXT:    ld.param.b32 %r4, [test_bitreverse16_store_param_1];
+; CHECK32-NEXT:    st.b16 [%r4], %r3;
+; CHECK32-NEXT:    ret;
+;
+; CHECK64-LABEL: test_bitreverse16_store(
+; CHECK64:       {
+; CHECK64-NEXT:    .reg .b32 %r<4>;
+; CHECK64-NEXT:    .reg .b64 %rd<2>;
+; CHECK64-EMPTY:
+; CHECK64-NEXT:  // %bb.0:
+; CHECK64-NEXT:    ld.param.b16 %r1, [test_bitreverse16_store_param_0];
+; CHECK64-NEXT:    brev.b32 %r2, %r1;
+; CHECK64-NEXT:    shr.u32 %r3, %r2, 16;
+; CHECK64-NEXT:    ld.param.b64 %rd1, [test_bitreverse16_store_param_1];
+; CHECK64-NEXT:    st.b16 [%rd1], %r3;
+; CHECK64-NEXT:    ret;
+  %val = call i16 @llvm.bitreverse.i16(i16 %a)
+  store i16 %val, ptr %b
+  ret void
+}
+
+define i32 @test_bitreverse16_zext(i16 %a) {
+; CHECK-LABEL: test_bitreverse16_zext(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b32 %r<4>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.b16 %r1, [test_bitreverse16_zext_param_0];
+; CHECK-NEXT:    brev.b32 %r2, %r1;
+; CHECK-NEXT:    shr.u32 %r3, %r2, 16;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
+; CHECK-NEXT:    ret;
+  %val = call i16 @llvm.bitreverse.i16(i16 %a)
+  %zext = zext i16 %val to i32
+  ret i32 %zext
+}
+
+define i17 @test_bitreverse17(i17 %a) {
+; CHECK-LABEL: test_bitreverse17(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b32 %r<4>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.b32 %r1, [test_bitreverse17_param_0];
+; CHECK-NEXT:    brev.b32 %r2, %r1;
+; CHECK-NEXT:    shr.u32 %r3, %r2, 15;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
+; CHECK-NEXT:    ret;
+  %val = call i17 @llvm.bitreverse.i17(i17 %a)
+  ret i17 %val
+}
+
 define i32 @test_bitreverse32(i32 %a) {
 ; CHECK-LABEL: test_bitreverse32(
 ; CHECK:       {
@@ -86,6 +205,52 @@ define i64 @test_bitreverse64(i64 %a) {
 ; CHECK-NEXT:    ret;
   %val = call i64 @llvm.bitreverse.i64(i64 %a)
   ret i64 %val
+}
+
+define <2 x i16> @test_bitreverse_v2i16(<2 x i16> %a) {
+; CHECK-LABEL: test_bitreverse_v2i16(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b16 %rs<3>;
+; CHECK-NEXT:    .reg .b32 %r<6>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.v2.b16 {%rs1, %rs2}, [test_bitreverse_v2i16_param_0];
+; CHECK-NEXT:    cvt.u32.u16 %r1, %rs2;
+; CHECK-NEXT:    brev.b32 %r2, %r1;
+; CHECK-NEXT:    cvt.u32.u16 %r3, %rs1;
+; CHECK-NEXT:    brev.b32 %r4, %r3;
+; CHECK-NEXT:    prmt.b32 %r5, %r4, %r2, 0x7632U;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r5;
+; CHECK-NEXT:    ret;
+  %val = call <2 x i16> @llvm.bitreverse.v2i16(<2 x i16> %a)
+  ret <2 x i16> %val
+}
+
+define <4 x i8> @test_bitreverse_v4i8(<4 x i8> %a) {
+; CHECK-LABEL: test_bitreverse_v4i8(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b32 %r<16>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.b32 %r1, [test_bitreverse_v4i8_param_0];
+; CHECK-NEXT:    prmt.b32 %r2, %r1, 0, 0x7773U;
+; CHECK-NEXT:    brev.b32 %r3, %r2;
+; CHECK-NEXT:    shr.u32 %r4, %r3, 24;
+; CHECK-NEXT:    prmt.b32 %r5, %r1, 0, 0x7772U;
+; CHECK-NEXT:    brev.b32 %r6, %r5;
+; CHECK-NEXT:    shr.u32 %r7, %r6, 24;
+; CHECK-NEXT:    prmt.b32 %r8, %r7, %r4, 0x3340U;
+; CHECK-NEXT:    brev.b32 %r9, %r1;
+; CHECK-NEXT:    shr.u32 %r10, %r9, 24;
+; CHECK-NEXT:    prmt.b32 %r11, %r1, 0, 0x7771U;
+; CHECK-NEXT:    brev.b32 %r12, %r11;
+; CHECK-NEXT:    shr.u32 %r13, %r12, 24;
+; CHECK-NEXT:    prmt.b32 %r14, %r10, %r13, 0x3340U;
+; CHECK-NEXT:    prmt.b32 %r15, %r14, %r8, 0x5410U;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r15;
+; CHECK-NEXT:    ret;
+  %val = call <4 x i8> @llvm.bitreverse.v4i8(<4 x i8> %a)
+  ret <4 x i8> %val
 }
 
 define i32 @test_popc32(i32 %a) {
@@ -347,8 +512,15 @@ declare float @llvm.fabs.f32(float)
 declare double @llvm.fabs.f64(double)
 declare float @llvm.nvvm.sqrt.f(float)
 declare float @llvm.sqrt.f32(float)
+declare i1 @llvm.bitreverse.i1(i1)
+declare i7 @llvm.bitreverse.i7(i7)
+declare i8 @llvm.bitreverse.i8(i8)
+declare i16 @llvm.bitreverse.i16(i16)
+declare i17 @llvm.bitreverse.i17(i17)
 declare i32 @llvm.bitreverse.i32(i32)
 declare i64 @llvm.bitreverse.i64(i64)
+declare <2 x i16> @llvm.bitreverse.v2i16(<2 x i16>)
+declare <4 x i8> @llvm.bitreverse.v4i8(<4 x i8>)
 declare i16 @llvm.ctpop.i16(i16)
 declare i32 @llvm.ctpop.i32(i32)
 declare i64 @llvm.ctpop.i64(i64)

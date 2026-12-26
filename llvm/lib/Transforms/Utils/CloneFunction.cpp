@@ -164,7 +164,7 @@ BasicBlock *llvm::CloneBasicBlock(const BasicBlock *BB, ValueToValueMapTy &VMap,
         mapAtomInstance(DL.get(), VMap);
     }
 
-    if (isa<CallInst>(I)) {
+    if (isa<CallBase>(I)) {
       hasCalls = true;
       hasMemProfMetadata |= I.hasMetadata(LLVMContext::MD_memprof);
       hasMemProfMetadata |= I.hasMetadata(LLVMContext::MD_callsite);
@@ -447,7 +447,6 @@ struct PruningFunctionCloner {
   const Function *OldFunc;
   ValueToValueMapTy &VMap;
   ValueMapper &Remapper;
-  bool ModuleLevelChanges;
   const char *NameSuffix;
   ClonedCodeInfo &CodeInfo;
   bool HostFuncIsStrictFP;
@@ -457,11 +456,9 @@ struct PruningFunctionCloner {
 public:
   PruningFunctionCloner(Function *newFunc, const Function *oldFunc,
                         ValueToValueMapTy &valueMap, ValueMapper &remapper,
-                        bool moduleLevelChanges, const char *nameSuffix,
-                        ClonedCodeInfo &codeInfo)
+                        const char *nameSuffix, ClonedCodeInfo &codeInfo)
       : NewFunc(newFunc), OldFunc(oldFunc), VMap(valueMap), Remapper(remapper),
-        ModuleLevelChanges(moduleLevelChanges), NameSuffix(nameSuffix),
-        CodeInfo(codeInfo) {
+        NameSuffix(nameSuffix), CodeInfo(codeInfo) {
     HostFuncIsStrictFP =
         newFunc->getAttributes().hasFnAttr(Attribute::StrictFP);
   }
@@ -633,7 +630,7 @@ void PruningFunctionCloner::CloneBlock(
   }
 
   bool hasCalls = false, hasDynamicAllocas = false, hasStaticAllocas = false;
-  bool hasMemProfMetadata = false;
+  bool hasMemProfMetadata = CodeInfo.ContainsMemProfMetadata;
 
   // Keep a cursor pointing at the last place we cloned debug-info records from.
   BasicBlock::const_iterator DbgCursor = StartingInst;
@@ -696,8 +693,10 @@ void PruningFunctionCloner::CloneBlock(
     VMap[&*II] = NewInst; // Add instruction map to value.
     if (isa<CallInst>(II)) {
       hasCalls = true;
-      hasMemProfMetadata |= II->hasMetadata(LLVMContext::MD_memprof);
-      hasMemProfMetadata |= II->hasMetadata(LLVMContext::MD_callsite);
+      if (!hasMemProfMetadata) {
+        hasMemProfMetadata = II->hasMetadata(LLVMContext::MD_memprof) ||
+                             II->hasMetadata(LLVMContext::MD_callsite);
+      }
     }
 
     CloneDbgRecordsToHere(NewInst, II);
@@ -707,8 +706,8 @@ void PruningFunctionCloner::CloneBlock(
       if (CB->hasOperandBundles())
         CodeInfo.OperandBundleCallSites.push_back(NewInst);
 
-    if (const AllocaInst *AI = dyn_cast<AllocaInst>(II)) {
-      if (isa<ConstantInt>(AI->getArraySize()))
+    if (const AllocaInst *AI = dyn_cast<AllocaInst>(NewInst)) {
+      if (isa<ConstantInt>(AI->getArraySize()) && !AI->isUsedWithInAlloca())
         hasStaticAllocas = true;
       else
         hasDynamicAllocas = true;
@@ -738,9 +737,17 @@ void PruningFunctionCloner::CloneBlock(
     VMap[OldTI] = NewInst; // Add instruction map to value.
 
     CodeInfo.OrigVMap[OldTI] = NewInst;
-    if (auto *CB = dyn_cast<CallBase>(OldTI))
+    if (auto *CB = dyn_cast<CallBase>(OldTI)) {
+      hasCalls = true;
+      if (CB->isIndirectCall())
+        CodeInfo.OriginallyIndirectCalls.insert(NewInst);
       if (CB->hasOperandBundles())
         CodeInfo.OperandBundleCallSites.push_back(NewInst);
+      if (!hasMemProfMetadata) {
+        hasMemProfMetadata = CB->hasMetadata(LLVMContext::MD_memprof) ||
+                             CB->hasMetadata(LLVMContext::MD_callsite);
+      }
+    }
 
     // Recursively clone any reachable successor blocks.
     append_range(ToClone, successors(BB->getTerminator()));
@@ -772,24 +779,23 @@ static void foldPrunedTerminatorsAndMergeBlocks(Function *NewFunc,
 
   // Some blocks may have become unreachable as a result. Find and delete them.
   {
-    SmallPtrSet<BasicBlock *, 16> ReachableBlocks;
-    SmallVector<BasicBlock *, 16> Worklist;
-    Worklist.push_back(&*Begin);
-    while (!Worklist.empty()) {
-      BasicBlock *BB = Worklist.pop_back_val();
-      if (ReachableBlocks.insert(BB).second)
-        append_range(Worklist, successors(BB));
-    }
+    SmallVector<bool> Reachable = computeReachableBlocks(*Begin);
 
     SmallVector<BasicBlock *, 16> UnreachableBlocks;
-    for (BasicBlock &BB : make_range(Begin, NewFunc->end()))
-      if (!ReachableBlocks.contains(&BB))
+    for (BasicBlock &BB : make_range(Begin, NewFunc->end())) {
+      if (!Reachable[BB.getNumber()])
         UnreachableBlocks.push_back(&BB);
-    if (!CodeInfo.OriginallyIndirectCalls.empty())
-      for (BasicBlock *BB : UnreachableBlocks)
-        for (Instruction &I : *BB)
+    }
+
+    if (!CodeInfo.OriginallyIndirectCalls.empty()) {
+      for (BasicBlock *BB : UnreachableBlocks) {
+        for (Instruction &I : *BB) {
           if (isa<CallBase>(&I))
             CodeInfo.removeOriginallyIndirectCall(&I);
+        }
+      }
+    }
+
     DeleteDeadBlocks(UnreachableBlocks);
   }
 
@@ -858,8 +864,8 @@ void llvm::CloneAndPruneIntoFromInst(Function *NewFunc, const Function *OldFunc,
   ValueMapper Mapper(VMap,
                      ModuleLevelChanges ? RF_None : RF_NoModuleLevelChanges,
                      TypeMapper, Materializer);
-  PruningFunctionCloner PFC(NewFunc, OldFunc, VMap, Mapper, ModuleLevelChanges,
-                            NameSuffix, CodeInfo);
+  PruningFunctionCloner PFC(NewFunc, OldFunc, VMap, Mapper, NameSuffix,
+                            CodeInfo);
   const BasicBlock *StartingBB;
   if (StartingInst)
     StartingBB = StartingInst->getParent();

@@ -76,7 +76,7 @@ int test_globals() {
   // CHECK: load i32, ptr %[[b2]]
   //
   // CHECK: %[[c1c2:.*]] = load ptr, ptr @_ZDC2c12c2E
-  // CHECK: %[[c2:.*]] = getelementptr inbounds [2 x i32], ptr %[[c1c2]], i64 0, i64 1
+  // CHECK: %[[c2:.*]] = getelementptr inbounds i8, ptr %[[c1c2]], i64 4
   // CHECK: load i32, ptr %[[c2]]
   //
   // CHECK: %[[d1d2:.*]] = load <2 x i32>, ptr @_ZDC2d12d2E
