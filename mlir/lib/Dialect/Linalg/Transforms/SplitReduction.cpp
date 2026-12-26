@@ -138,16 +138,19 @@ FailureOr<SplitReductionResult> mlir::linalg::splitReduction(
           b.getAffineDimExpr(dim < insertSplitDimension ? dim : dim + 1));
     }
   }
+  SmallVector<Value> dynamicDims =
+      tensor::createDynamicDimValues(b, loc, op.getDpsInitOperand(0)->get());
   Value emptyOrAllocTensor;
   if (useAlloc) {
     emptyOrAllocTensor = bufferization::AllocTensorOp::create(
         b, loc,
         RankedTensorType::get(newOutputShape,
                               op.getRegionOutputArgs()[0].getType()),
-        ValueRange{});
+        dynamicDims);
   } else {
     emptyOrAllocTensor = tensor::EmptyOp::create(
-        b, loc, newOutputShape, op.getRegionOutputArgs()[0].getType());
+        b, loc, newOutputShape, op.getRegionOutputArgs()[0].getType(),
+        dynamicDims);
   }
   Value constantOp = arith::ConstantOp::create(b, loc, *identity);
   Value identityTensor =
