@@ -82,6 +82,15 @@ protected:
       }
     } else {
       dirContext_.emplace_back(source, dir, scope);
+      // With -fopenmp-default-none, behave as if DEFAULT(NONE) was specified
+      // on every directive that allows the DEFAULT clause. An explicit
+      // DEFAULT clause on the directive overrides this.
+      const auto &langOpts{context_.langOptions()};
+      if (langOpts.OpenMPDefaultNone &&
+          llvm::omp::isAllowedClauseForDirective(dir,
+              llvm::omp::Clause::OMPC_default, langOpts.getOpenMPVersion())) {
+        dirContext_.back().defaultDSA = Symbol::Flag::OmpNone;
+      }
     }
   }
   void PushContext(const parser::CharBlock &source, T dir) {
