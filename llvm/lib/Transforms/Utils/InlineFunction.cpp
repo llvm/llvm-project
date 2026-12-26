@@ -2240,6 +2240,40 @@ static void updateCallProfile(Function *Callee, const ValueToValueMapTy &VMap,
   updateProfileCallee(Callee, -CallCount, &VMap);
 }
 
+static void updateVTableProfWeight(CallBase *CB, const uint64_t NewEntryCount,
+                                   const uint64_t PriorEntryCount) {
+  Instruction *VPtr = PGOIndirectCallVisitor::tryGetVTableInstruction(CB);
+  if (VPtr)
+    scaleProfData(*VPtr, NewEntryCount, PriorEntryCount);
+}
+
+/// Update the branch metadata for call instructions in \p MovedBlocks, which
+/// were moved from the callee of \p TheCall.
+static void
+updateMovedCallProfile(iterator_range<Function::iterator> MovedBlocks,
+                       const uint64_t &CalleeEntryCount,
+                       const CallBase &TheCall, ProfileSummaryInfo *PSI,
+                       BlockFrequencyInfo *CallerBFI) {
+  if (CalleeEntryCount < 1)
+    return;
+
+  std::optional<uint64_t> CallSiteCount =
+      PSI ? PSI->getProfileCount(TheCall, CallerBFI) : std::nullopt;
+
+  uint64_t CallCount = std::min(CallSiteCount.value_or(0), CalleeEntryCount);
+  for (BasicBlock &BB : MovedBlocks) {
+    for (Instruction &I : BB) {
+      if (CallInst *CI = dyn_cast<CallInst>(&I)) {
+        CI->updateProfWeight(CallCount, CalleeEntryCount);
+        updateVTableProfWeight(CI, CallCount, CalleeEntryCount);
+      } else if (InvokeInst *II = dyn_cast<InvokeInst>(&I)) {
+        II->updateProfWeight(CallCount, CalleeEntryCount);
+        updateVTableProfWeight(II, CallCount, CalleeEntryCount);
+      }
+    }
+  }
+}
+
 void llvm::updateProfileCallee(
     Function *Callee, int64_t EntryDelta,
     const ValueMap<const Value *, WeakTrackingVH> *VMap) {
@@ -2253,13 +2287,6 @@ void llvm::updateProfileCallee(
       (EntryDelta < 0 && static_cast<uint64_t>(-EntryDelta) > *CalleeCount)
           ? 0
           : *CalleeCount + EntryDelta;
-
-  auto updateVTableProfWeight = [](CallBase *CB, const uint64_t NewEntryCount,
-                                   const uint64_t PriorEntryCount) {
-    Instruction *VPtr = PGOIndirectCallVisitor::tryGetVTableInstruction(CB);
-    if (VPtr)
-      scaleProfData(*VPtr, NewEntryCount, PriorEntryCount);
-  };
 
   // During inlining ?
   if (VMap) {
@@ -2781,7 +2808,7 @@ llvm::InlineResult llvm::CanInlineCallSite(const CallBase &CB,
 
 // Moving the callee body loses the correspondence between the original and
 // inlined instructions, so leave cases that need it to the cloner.
-static bool canMoveCalleeBody(CallBase &CB, const InlineFunctionInfo &IFI) {
+static bool canMoveCalleeBody(CallBase &CB) {
   Function *Caller = CB.getCaller();
   Function *Callee = CB.getCalledFunction();
   if (!MoveCalleeBody || Caller == Callee ||
@@ -2789,8 +2816,6 @@ static bool canMoveCalleeBody(CallBase &CB, const InlineFunctionInfo &IFI) {
     return false;
   if (CB.hasMetadata(LLVMContext::MD_callsite) ||
       CB.hasMetadata(LLVMContext::MD_alloc_token))
-    return false;
-  if (IFI.UpdateProfile && Callee->getEntryCount())
     return false;
   return !EnableNoAliasConversion ||
          none_of(Callee->args(), [&](const Argument &Arg) {
@@ -2870,8 +2895,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
              "CanInlineCallSite should have verified compatible personality");
   }
 
-  const bool MoveBody =
-      IFI.CalleeDeletedAfterInlining && canMoveCalleeBody(CB, IFI);
+  const bool MoveBody = IFI.CalleeDeletedAfterInlining && canMoveCalleeBody(CB);
   assert((!MoveBody || CalledFunc->hasOneLiveUse()) &&
          "moving the body of a callee that has other uses");
 
@@ -2984,8 +3008,13 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
       }
 
       if (auto Profile = CalledFunc->getEntryCount()) {
-        updateCallProfile(CalledFunc, *VMap, *Profile, CB, IFI.PSI,
-                          IFI.CallerBFI);
+        if (MoveBody) {
+          updateMovedCallProfile(make_range(FirstNewBlock, Caller->end()),
+                                 *Profile, CB, IFI.PSI, IFI.CallerBFI);
+        } else {
+          updateCallProfile(CalledFunc, *VMap, *Profile, CB, IFI.PSI,
+                            IFI.CallerBFI);
+        }
       }
     }
 

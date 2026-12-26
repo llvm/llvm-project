@@ -85,7 +85,8 @@ define internal i32 @entry_count_callee(i32 %x) !prof !2 {
 
 define i32 @entry_count_caller(i32 %v) {
 ; CHECK-LABEL: define i32 @entry_count_caller(
-; CHECK: %add.i = add i32 %v, 1
+; MOVE: %add = add i32 %v, 1
+; CLONE: %add.i = add i32 %v, 1
   %r = call i32 @entry_count_callee(i32 %v)
   ret i32 %r
 }
