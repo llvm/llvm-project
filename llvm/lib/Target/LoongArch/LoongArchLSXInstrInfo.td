@@ -96,6 +96,9 @@ def loongarch_vflogb: SDNode<"LoongArchISD::VFLOGB", SDTFPUnaryOp>;
 def loongarch_vfmaxa: SDNode<"LoongArchISD::VFMAXA", SDTFPBinOp>;
 def loongarch_vfmina: SDNode<"LoongArchISD::VFMINA", SDTFPBinOp>;
 
+// Vector sign transfer: a < 0 ? -b : (a == 0 ? 0 : b)
+def loongarch_vsigncov: SDNode<"LoongArchISD::VSIGNCOV", SDT_LoongArchV2R>;
+
 // Vector logicial left / right shift by immediate
 def loongarch_vslli : SDNode<"LoongArchISD::VSLLI", SDT_LoongArchV1RUimm>;
 def loongarch_vsrli : SDNode<"LoongArchISD::VSRLI", SDT_LoongArchV1RUimm>;
@@ -3192,6 +3195,12 @@ defm : PatVrFToIntRoundLSX<fp_to_sint, fp_to_sint_sat, froundeven,
                            "VFTINTRNE_W_S", "VFTINTRNE_L_D", "VFTINTRNE_W_D">;
 defm : PatVrFToIntRoundLSX<fp_to_sint, fp_to_sint_sat, ftrunc,
                            "VFTINTRZ_W_S", "VFTINTRZ_L_D", "VFTINTRZ_W_D">;
+defm : PatVrFToIntRoundLSX<fp_to_sint, fp_to_sint_sat, frint,
+                           "VFTINT_W_S", "VFTINT_L_D", "VFTINT_W_D">;
+
+// VFTINT_{WU_S/LU_D}
+def : Pat<(v4i32 (fp_to_uint (frint v4f32:$vj))), (VFTINT_WU_S v4f32:$vj)>;
+def : Pat<(v2i64 (fp_to_uint (frint v2f64:$vj))), (VFTINT_LU_D v2f64:$vj)>;
 
 // VFTINTRZ_{W_SU/L_DU}
 def : Pat<(v4i32 (fp_to_uint v4f32:$vj)), (VFTINTRZ_WU_S v4f32:$vj)>;
@@ -3214,6 +3223,9 @@ defm : PatVrVr<avgfloors, "VAVG">;
 defm : PatVrVr<avgceils, "VAVGR">;
 defm : PatVrVrU<avgflooru, "VAVG">;
 defm : PatVrVrU<avgceilu, "VAVGR">;
+
+// VSIGNCOV_{B/H/W/D}
+defm : PatVrVr<loongarch_vsigncov, "VSIGNCOV">;
 
 // abs
 def : Pat<(abs v16i8:$vj), (VSIGNCOV_B v16i8:$vj, v16i8:$vj)>;
@@ -3652,6 +3664,7 @@ defm : PatVrF<fceil, "VFRINTRP">;
 defm : PatVrF<ffloor, "VFRINTRM">;
 defm : PatVrF<ftrunc, "VFRINTRZ">;
 defm : PatVrF<froundeven, "VFRINTRNE">;
+defm : PatVrF<frint, "VFRINT">;
 
 def : Pat<(v4f32 (loongarch_vfcvt_s_d (v2f64 LSX128:$vj), (v2f64 LSX128:$vk))),
           (VFCVT_S_D LSX128:$vj, LSX128:$vk)>;

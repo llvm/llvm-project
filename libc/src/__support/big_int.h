@@ -1,9 +1,14 @@
-//===-- A class to manipulate wide integers. --------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Fixed-width multiword integer arithmetic (BigInt, UInt, Int).
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_BIG_INT_H
@@ -238,6 +243,60 @@ LIBC_INLINE constexpr word multiply_with_carry(cpp::array<word, O> &dst,
       step(i);
   }
   return acc.carry();
+}
+
+// Return the low N words of the product (lhs * rhs) mod 2^(N * word_bits)
+// without computing the upper N words. Valid for both signed and unsigned
+// two's complement operands.
+template <typename word, size_t N>
+LIBC_INLINE constexpr cpp::array<word, N>
+multiply_lo(const cpp::array<word, N> &lhs, const cpp::array<word, N> &rhs) {
+  // Avoid signed int promotion overflow when multiplying narrow unsigned words
+  // such as uint16_t.
+  using mul_t = cpp::conditional_t<(sizeof(word) < sizeof(unsigned int)),
+                                   unsigned int, word>;
+  if constexpr (N == 1) {
+    // Single-word product: dst[0] = (lhs[0] * rhs[0]) mod 2^W.
+    return {static_cast<word>(static_cast<mul_t>(lhs[0]) *
+                              static_cast<mul_t>(rhs[0]))};
+  } else if constexpr (N == 2) {
+    // Two-word product mod 2^(2*W):
+    //   p00 = lhs[0] * rhs[0]
+    //   dst[0] = p00[0]
+    //   dst[1] = (p00[1] + lhs[0] * rhs[1] + lhs[1] * rhs[0]) mod 2^W
+    auto p00 = mul2(lhs[0], rhs[0]);
+    mul_t hi = static_cast<mul_t>(p00[1]) +
+               static_cast<mul_t>(lhs[0]) * static_cast<mul_t>(rhs[1]) +
+               static_cast<mul_t>(lhs[1]) * static_cast<mul_t>(rhs[0]);
+    return {p00[0], static_cast<word>(hi)};
+  } else {
+    // General N >= 3: accumulate the low N - 1 columns with full carry
+    // propagation.
+    cpp::array<word, N> dst{};
+    Accumulator<word> acc;
+    auto step = [&](size_t i) {
+      word carry = 0;
+      for (size_t j = 0; j <= i; ++j)
+        carry += mul_add_with_carry(acc, lhs[j], rhs[i - j]);
+      dst[i] = acc.advance(carry);
+    };
+    if constexpr (N <= MUL_UNROLL_MAX_WORDS) {
+      LIBC_LOOP_UNROLL
+      for (size_t i = 0; i < N - 1; ++i)
+        step(i);
+    } else {
+      for (size_t i = 0; i < N - 1; ++i)
+        step(i);
+    }
+    // Top word needs only the carry-in plus low word products mod 2^W:
+    //   dst[N - 1] = (acc.sum() + sum_{j=0}^{N-1} lhs[j] * rhs[N - 1 - j])
+    //                mod 2^W
+    mul_t top = static_cast<mul_t>(acc.sum());
+    for (size_t j = 0; j < N; ++j)
+      top += static_cast<mul_t>(lhs[j]) * static_cast<mul_t>(rhs[N - 1 - j]);
+    dst[N - 1] = static_cast<word>(top);
+    return dst;
+  }
 }
 
 template <typename word, size_t N>
@@ -520,21 +579,33 @@ public:
     val = words;
   }
 
-  // Initialize the first word to |v| and the rest to 0.
+  // Initialize the low words from |v| and zero- or sign-extend the upper words
+  // without early-exit branches so the compiler can fold known upper words in
+  // widening operations.
   template <typename T, typename = cpp::enable_if_t<cpp::is_integral_v<T>>>
   LIBC_INLINE constexpr BigInt(T v) : val{} {
     constexpr size_t T_SIZE = sizeof(T) * CHAR_BIT;
-    const bool is_neg = v < 0;
-    for (size_t i = 0; i < WORD_COUNT; ++i) {
-      if (v == 0) {
-        extend(i, is_neg);
-        return;
+    WordType ext = 0;
+    if constexpr (cpp::is_signed_v<T>)
+      ext = (v < 0) ? cpp::numeric_limits<WordType>::max() : WordType(0);
+    if constexpr (T_SIZE <= WORD_SIZE) {
+      // Value fits in one word; static_cast sign-extends negative T to
+      // WordType.
+      val[0] = static_cast<WordType>(v);
+      for (size_t i = 1; i < WORD_COUNT; ++i)
+        val[i] = ext;
+    } else {
+      // Split |v| across min(WORD_COUNT, ceil(T_SIZE / WORD_SIZE)) low words,
+      // then fill any remaining upper words with the extension word.
+      constexpr size_t T_WORDS = (T_SIZE + WORD_SIZE - 1) / WORD_SIZE;
+      constexpr size_t COPY_WORDS = WORD_COUNT < T_WORDS ? WORD_COUNT : T_WORDS;
+      for (size_t i = 0; i < COPY_WORDS; ++i) {
+        val[i] = static_cast<WordType>(v);
+        if (i + 1 < COPY_WORDS)
+          v >>= WORD_SIZE;
       }
-      val[i] = static_cast<WordType>(v);
-      if constexpr (T_SIZE > WORD_SIZE)
-        v >>= WORD_SIZE;
-      else
-        v = 0;
+      for (size_t i = COPY_WORDS; i < WORD_COUNT; ++i)
+        val[i] = ext;
     }
   }
   LIBC_INLINE constexpr BigInt &operator=(const BigInt &other) = default;
@@ -663,8 +734,7 @@ public:
   }
 
   LIBC_INLINE constexpr BigInt operator*(const BigInt &other) const {
-    // Perform full mul and truncate.
-    return BigInt(ful_mul(other));
+    return BigInt(multiword::multiply_lo(val, other.val));
   }
 
   // Fast hi part of the full product.  The normal product `operator*` returns
