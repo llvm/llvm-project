@@ -128,6 +128,14 @@ private:
   llvm::DenseSet<uint64_t> SeenKeys;
 };
 
+/// Represents the state of a single file when indexing was performed.
+/// Used to avoid re-indexing (and re-writing shards for) files whose contents
+/// haven't changed since they were last indexed without errors.
+struct ShardVersion {
+  FileDigest Digest{{0}};
+  bool HadErrors = false;
+};
+
 // Builds an in-memory index by by running the static indexer action over
 // all commands in a compilation database. Indexing happens in the background.
 // FIXME: it should watch for changes to files on disk.
@@ -184,12 +192,6 @@ public:
   void profile(MemoryTree &MT) const;
 
 private:
-  /// Represents the state of a single file when indexing was performed.
-  struct ShardVersion {
-    FileDigest Digest{{0}};
-    bool HadErrors = false;
-  };
-
   /// Given index results from a TU, only update symbols coming from files with
   /// different digests than \p ShardVersionsSnapshot. Also stores new index
   /// information on IndexStorage.
