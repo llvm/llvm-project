@@ -25,9 +25,51 @@ void f2() {
       ;
   // CHECK-MESSAGES: [[@LINE-4]]:3: warning: multiple declarations in a single statement reduces readability
   // CHECK-FIXES: int /* here is a comment */ v1;
-  // CHECK-FIXES: int /* here is a comment */ // another comment
-  // CHECK-FIXES:     v2 = 42 // Ok, more comments
-  // CHECK-FIXES:     ;
+  // CHECK-FIXES:       // another comment
+  // CHECK-FIXES: int /* here is a comment */ v2 = 42 // Ok, more comments
+  // CHECK-FIXES:       ;
+  
+  int a, // comment a
+      b; // comment b
+  // CHECK-MESSAGES: [[@LINE-2]]:3: warning: multiple declarations in a single statement reduces readability
+  // CHECK-FIXES: int a; // comment a
+  // CHECK-FIXES: int b; // comment b
+  
+  int t, /* comment t */
+      v; /* comment v */
+  // CHECK-MESSAGES: [[@LINE-2]]:3: warning: multiple declarations in a single statement reduces readability
+  // CHECK-FIXES: int t; /* comment t */
+  // CHECK-FIXES: int v; /* comment v */
+
+  int test1, /* part1
+    part2 */
+    test2; // b
+  // CHECK-MESSAGES: [[@LINE-3]]:3: warning: multiple declarations in a single statement reduces readability
+  // CHECK-FIXES: int test1; /* part1
+  // CHECK-FIXES:     part2 */
+  // CHECK-FIXES: int test2; // b
+
+  int ttest1,
+    /* part1
+    part2 */
+    ttest2; // b
+  // CHECK-MESSAGES: [[@LINE-4]]:3: warning: multiple declarations in a single statement reduces readability
+  // CHECK-FIXES: int ttest1;
+  // CHECK-FIXES:     /* part1
+  // CHECK-FIXES:     part2 */
+  // CHECK-FIXES: int ttest2; // b
+
+  int mixed1, // comment 1
+      /* comment 2
+         continued */
+      // comment 3
+      mixed2;
+  // CHECK-MESSAGES: [[@LINE-5]]:3: warning: multiple declarations in a single statement reduces readability
+  // CHECK-FIXES: int mixed1; // comment 1
+  // CHECK-FIXES:       /* comment 2
+  // CHECK-FIXES:          continued */
+  // CHECK-FIXES:       // comment 3
+  // CHECK-FIXES: int mixed2;
 
   auto int1 = 42, int2 = 0, int3 = 43;
   // CHECK-MESSAGES: [[@LINE-1]]:3: warning: multiple declarations in a single statement reduces readability
