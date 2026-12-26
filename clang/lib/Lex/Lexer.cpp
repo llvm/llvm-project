@@ -2110,7 +2110,7 @@ bool Lexer::LexNumericConstant(Token &Result, const char *CurPtr) {
   if (C == '\'' && LangOpts.AllowLiteralDigitSeparator) {
     auto [Next, NextSize] = getCharAndSizeNoWarn(CurPtr + Size, LangOpts);
     // A digit or non-digit.
-    if (isAsciiIdentifierContinue(Next)) {
+    if (isAsciiIdentifierContinue(Next, LangOpts.DollarIdents)) {
       if (!isLexingRawMode())
         Diag(CurPtr, LangOpts.CPlusPlus
                          ? diag::warn_cxx11_compat_digit_separator
