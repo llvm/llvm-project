@@ -3564,7 +3564,17 @@ def ROCDLSin : ROCDL_Math_IntrOp<"sin">;
 def ROCDLCos : ROCDL_Math_IntrOp<"cos">;
 def ROCDLRcp : ROCDL_Math_IntrOp<"rcp">;
 def ROCDLExp : ROCDL_Math_IntrOp<"exp">;
-def ROCDLExp2 : ROCDL_Math_IntrOp<"exp2">;
+def ROCDLExp2 : ROCDL_Math_IntrOp<"exp2"> {
+  let arguments = (ins AnyTypeOf<[F16, BF16, F32]>:$arg);
+  let results = (outs AnyTypeOf<[F16, BF16, F32]>:$res);
+  let llvmBuilder = [{
+    llvm::Type *ty = $_resultType;
+    llvm::Intrinsic::ID id = ty->isFloatTy()  ? llvm::Intrinsic::amdgcn_exp2_f32
+                             : ty->isHalfTy() ? llvm::Intrinsic::amdgcn_exp2_f16
+                                              : llvm::Intrinsic::amdgcn_exp2_bf16;
+    $res = createIntrinsicCall(builder, id, {$arg});
+  }];
+}
 def ROCDLLog : ROCDL_Math_IntrOp<"log">;
 def ROCDLSqrt : ROCDL_Math_IntrOp<"sqrt">;
 def ROCDLRsq : ROCDL_Math_IntrOp<"rsq">;

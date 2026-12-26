@@ -1379,9 +1379,11 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     break;
   }
   case Intrinsic::amdgcn_log:
-  case Intrinsic::amdgcn_exp2: {
+  case Intrinsic::amdgcn_exp2_f32:
+  case Intrinsic::amdgcn_exp2_f16:
+  case Intrinsic::amdgcn_exp2_bf16: {
     const bool IsLog = IID == Intrinsic::amdgcn_log;
-    const bool IsExp = IID == Intrinsic::amdgcn_exp2;
+    const bool IsExp = !IsLog;
     Value *Src = II.getArgOperand(0);
     Type *Ty = II.getType();
 

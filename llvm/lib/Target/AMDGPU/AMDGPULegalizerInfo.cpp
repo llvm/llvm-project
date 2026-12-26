@@ -3876,7 +3876,9 @@ static bool valueIsKnownNeverF32Denorm(const MachineRegisterInfo &MRI,
     case Intrinsic::amdgcn_frexp_mant:
     case Intrinsic::amdgcn_log:
     case Intrinsic::amdgcn_log_clamp:
-    case Intrinsic::amdgcn_exp2:
+    case Intrinsic::amdgcn_exp2_f32:
+    case Intrinsic::amdgcn_exp2_f16:
+    case Intrinsic::amdgcn_exp2_bf16:
     case Intrinsic::amdgcn_sqrt:
       return true;
     default:
@@ -3922,7 +3924,9 @@ static std::optional<float> getKnownFiniteMinF32(const MachineRegisterInfo &MRI,
     switch (cast<GIntrinsic>(DefMI)->getIntrinsicID()) {
     case Intrinsic::amdgcn_frexp_mant:
       return -1.0f;
-    case Intrinsic::amdgcn_exp2:
+    case Intrinsic::amdgcn_exp2_f32:
+    case Intrinsic::amdgcn_exp2_f16:
+    case Intrinsic::amdgcn_exp2_bf16:
     case Intrinsic::amdgcn_sqrt:
       return 0.0f;
     case Intrinsic::amdgcn_log:
@@ -4196,7 +4200,7 @@ bool AMDGPULegalizerInfo::legalizeFExp2(MachineInstr &MI,
   if (Ty == F16) {
     // Nothing in half is a denormal when promoted to f32.
     auto Ext = B.buildFPExt(F32, Src, Flags);
-    auto Log2 = B.buildIntrinsic(Intrinsic::amdgcn_exp2, {F32})
+    auto Log2 = B.buildIntrinsic(Intrinsic::amdgcn_exp2_f32, {F32})
                     .addUse(Ext.getReg(0))
                     .setMIFlags(Flags);
     B.buildFPTrunc(Dst, Log2, Flags);
@@ -4212,7 +4216,7 @@ bool AMDGPULegalizerInfo::legalizeFExp2(MachineInstr &MI,
   // -nextafter(128.0, -1)
   const float RangeCheck = -0x1.f80000p+6f;
   if (!needsExpDenormHandlingF32(B.getMF(), Src, RangeCheck)) {
-    B.buildIntrinsic(Intrinsic::amdgcn_exp2, ArrayRef<Register>{Dst})
+    B.buildIntrinsic(Intrinsic::amdgcn_exp2_f32, ArrayRef<Register>{Dst})
         .addUse(Src)
         .setMIFlags(Flags);
     MI.eraseFromParent();
@@ -4228,7 +4232,7 @@ bool AMDGPULegalizerInfo::legalizeFExp2(MachineInstr &MI,
   auto AddOffset = B.buildSelect(F32, NeedsScaling, SixtyFour, Zero, Flags);
   auto AddInput = B.buildFAdd(F32, Src, AddOffset, Flags);
 
-  auto Exp2 = B.buildIntrinsic(Intrinsic::amdgcn_exp2, {Ty})
+  auto Exp2 = B.buildIntrinsic(Intrinsic::amdgcn_exp2_f32, {Ty})
                   .addUse(AddInput.getReg(0))
                   .setMIFlags(Flags);
 
@@ -4245,7 +4249,7 @@ static MachineInstrBuilder buildExp(MachineIRBuilder &B, const DstOp &Dst,
   LLT Ty = Dst.getLLTTy(*B.getMRI());
 
   if (Ty == F32) {
-    return B.buildIntrinsic(Intrinsic::amdgcn_exp2, {Dst})
+    return B.buildIntrinsic(Intrinsic::amdgcn_exp2_f32, {Dst})
         .addUse(Src.getReg())
         .setMIFlags(Flags);
   }
@@ -4285,9 +4289,9 @@ bool AMDGPULegalizerInfo::legalizeFExpUnsafe(MachineIRBuilder &B, Register Dst,
   auto Log2E = B.buildFConstant(Ty, numbers::log2e);
   auto ExpInput = B.buildFMul(Ty, AdjustedX, Log2E, Flags);
 
-  auto Exp2 = B.buildIntrinsic(Intrinsic::amdgcn_exp2, {Ty})
-    .addUse(ExpInput.getReg(0))
-    .setMIFlags(Flags);
+  auto Exp2 = B.buildIntrinsic(Intrinsic::amdgcn_exp2_f32, {Ty})
+                  .addUse(ExpInput.getReg(0))
+                  .setMIFlags(Flags);
 
   auto ResultScaleFactor = B.buildFConstant(Ty, 0x1.969d48p-93f);
   auto AdjustedResult = B.buildFMul(Ty, Exp2, ResultScaleFactor, Flags);
@@ -4562,7 +4566,7 @@ bool AMDGPULegalizerInfo::legalizeFExp(MachineInstr &MI,
   const LLT I32 = LLT::integer(32);
   auto IntE = B.buildFPTOSI(I32, E);
 
-  auto Exp2 = B.buildIntrinsic(Intrinsic::amdgcn_exp2, {Ty})
+  auto Exp2 = B.buildIntrinsic(Intrinsic::amdgcn_exp2_f32, {Ty})
                   .addUse(A.getReg(0))
                   .setMIFlags(Flags);
   auto R = B.buildFLdexp(Ty, Exp2, IntE, Flags);

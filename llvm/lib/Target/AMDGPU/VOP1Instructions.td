@@ -582,7 +582,7 @@ defm V_LOG_BF16  : VOP1Inst_t16_with_profiles<"v_log_bf16", V_TRANS_BF16_Profile
                                                AMDGPUlogf16>;
 defm V_EXP_BF16  : VOP1Inst_t16_with_profiles<"v_exp_bf16", V_TRANS_BF16_Profile,
                                                V_TRANS_BF16_t16_Profile, V_TRANS_BF16_fake16_Profile,
-                                               AMDGPUexpf16>;
+                                               AMDGPUexpbf16>;
 defm V_SIN_BF16  : VOP1Inst_t16_with_profiles<"v_sin_bf16", V_TRANS_BF16_Profile,
                                                V_TRANS_BF16_t16_Profile, V_TRANS_BF16_fake16_Profile,
                                                AMDGPUsin>;
