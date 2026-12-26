@@ -723,7 +723,6 @@ def bolt_optimize(args):
             "-split-all-cold",
             "-split-eh",
             "-dyno-stats",
-            "-use-gnu-stack",
             "-update-debug-sections",
             "-ba" if opts.method == "PERF" else "",
         ]
