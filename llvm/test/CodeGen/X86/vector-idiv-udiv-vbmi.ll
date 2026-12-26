@@ -18,22 +18,24 @@ define <16 x i8> @udiv_v16i8(<16 x i8> %x, <16 x i8> %y) {
 ; VBMI-LABEL: udiv_v16i8:
 ; VBMI:       # %bb.0:
 ; VBMI-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
-; VBMI-NEXT:    vmovdqa {{.*#+}} ymm5 = [0,32,1,33,2,34,3,35,4,36,5,37,6,38,7,39,8,40,9,41,10,42,11,43,12,44,13,45,14,46,15,47]
-; VBMI-NEXT:    vpaddb %xmm2, %xmm1, %xmm3
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm2 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm2
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm4
-; VBMI-NEXT:    vptestnmb %xmm3, %xmm3, %k1
-; VBMI-NEXT:    vpermi2b %ymm2, %ymm4, %ymm5
-; VBMI-NEXT:    vpmovzxbw {{.*#+}} ymm2 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero,xmm0[8],zero,xmm0[9],zero,xmm0[10],zero,xmm0[11],zero,xmm0[12],zero,xmm0[13],zero,xmm0[14],zero,xmm0[15],zero
-; VBMI-NEXT:    vpmulhuw %ymm5, %ymm2, %ymm2
-; VBMI-NEXT:    vpmovwb %ymm2, %xmm2
-; VBMI-NEXT:    vmovdqu8 %xmm0, %xmm2 {%k1}
-; VBMI-NEXT:    vpcmpnltub %xmm1, %xmm0, %k1
-; VBMI-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} {z} = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
-; VBMI-NEXT:    vpblendvb %xmm3, %xmm0, %xmm2, %xmm2
-; VBMI-NEXT:    vmovdqa %xmm2, %xmm0
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm3 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
+; VBMI-NEXT:    vmovdqa {{.*#+}} ymm4 = [0,32,1,33,2,34,3,35,4,36,5,37,6,38,7,39,8,40,9,41,10,42,11,43,12,44,13,45,14,46,15,47]
+; VBMI-NEXT:    vpaddb %xmm2, %xmm1, %xmm2
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm1 = [253,249,245,241,237,234,230,226,223,219,216,213,209,206,203,200,196,193,190,187,184,181,179,176,173,170,167,165,162,159,157,154,152,149,147,144,142,139,137,135,132,130,128,126,123,121,119,117,115,113,111,109,107,105,103,101,99,97,95,93,91,89,88,86]
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm1
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm3
+; VBMI-NEXT:    vpmovb2m %zmm2, %k1
+; VBMI-NEXT:    vmovdqu8 %zmm1, %zmm3 {%k1}
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm1 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm1
+; VBMI-NEXT:    vmovdqu8 {{.*#+}} zmm1 {%k1} = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+; VBMI-NEXT:    vptestnmb %xmm2, %xmm2, %k1
+; VBMI-NEXT:    vpermi2b %ymm1, %ymm3, %ymm4
+; VBMI-NEXT:    vpmovzxbw {{.*#+}} ymm1 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero,xmm0[8],zero,xmm0[9],zero,xmm0[10],zero,xmm0[11],zero,xmm0[12],zero,xmm0[13],zero,xmm0[14],zero,xmm0[15],zero
+; VBMI-NEXT:    vpmulhuw %ymm4, %ymm1, %ymm1
+; VBMI-NEXT:    vpmovwb %ymm1, %xmm1
+; VBMI-NEXT:    vmovdqu8 %xmm0, %xmm1 {%k1}
+; VBMI-NEXT:    vmovdqa %xmm1, %xmm0
 ; VBMI-NEXT:    vzeroupper
 ; VBMI-NEXT:    retq
   %q = udiv <16 x i8> %x, %y
@@ -134,26 +136,27 @@ define <64 x i8> @udiv_v64i8(<64 x i8> %x, <64 x i8> %y) {
 ; VBMI-LABEL: udiv_v64i8:
 ; VBMI:       # %bb.0:
 ; VBMI-NEXT:    vpternlogd {{.*#+}} zmm2 = -1
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
-; VBMI-NEXT:    vpxor %xmm6, %xmm6, %xmm6
-; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm7 = zmm0[8],zmm6[8],zmm0[9],zmm6[9],zmm0[10],zmm6[10],zmm0[11],zmm6[11],zmm0[12],zmm6[12],zmm0[13],zmm6[13],zmm0[14],zmm6[14],zmm0[15],zmm6[15],zmm0[24],zmm6[24],zmm0[25],zmm6[25],zmm0[26],zmm6[26],zmm0[27],zmm6[27],zmm0[28],zmm6[28],zmm0[29],zmm6[29],zmm0[30],zmm6[30],zmm0[31],zmm6[31],zmm0[40],zmm6[40],zmm0[41],zmm6[41],zmm0[42],zmm6[42],zmm0[43],zmm6[43],zmm0[44],zmm6[44],zmm0[45],zmm6[45],zmm0[46],zmm6[46],zmm0[47],zmm6[47],zmm0[56],zmm6[56],zmm0[57],zmm6[57],zmm0[58],zmm6[58],zmm0[59],zmm6[59],zmm0[60],zmm6[60],zmm0[61],zmm6[61],zmm0[62],zmm6[62],zmm0[63],zmm6[63]
-; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm6 = zmm0[0],zmm6[0],zmm0[1],zmm6[1],zmm0[2],zmm6[2],zmm0[3],zmm6[3],zmm0[4],zmm6[4],zmm0[5],zmm6[5],zmm0[6],zmm6[6],zmm0[7],zmm6[7],zmm0[16],zmm6[16],zmm0[17],zmm6[17],zmm0[18],zmm6[18],zmm0[19],zmm6[19],zmm0[20],zmm6[20],zmm0[21],zmm6[21],zmm0[22],zmm6[22],zmm0[23],zmm6[23],zmm0[32],zmm6[32],zmm0[33],zmm6[33],zmm0[34],zmm6[34],zmm0[35],zmm6[35],zmm0[36],zmm6[36],zmm0[37],zmm6[37],zmm0[38],zmm6[38],zmm0[39],zmm6[39],zmm0[48],zmm6[48],zmm0[49],zmm6[49],zmm0[50],zmm6[50],zmm0[51],zmm6[51],zmm0[52],zmm6[52],zmm0[53],zmm6[53],zmm0[54],zmm6[54],zmm0[55],zmm6[55]
-; VBMI-NEXT:    vpaddb %zmm2, %zmm1, %zmm3
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm2 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm2
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm4
-; VBMI-NEXT:    vptestnmb %zmm3, %zmm3, %k1
-; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm5 = zmm4[8],zmm2[8],zmm4[9],zmm2[9],zmm4[10],zmm2[10],zmm4[11],zmm2[11],zmm4[12],zmm2[12],zmm4[13],zmm2[13],zmm4[14],zmm2[14],zmm4[15],zmm2[15],zmm4[24],zmm2[24],zmm4[25],zmm2[25],zmm4[26],zmm2[26],zmm4[27],zmm2[27],zmm4[28],zmm2[28],zmm4[29],zmm2[29],zmm4[30],zmm2[30],zmm4[31],zmm2[31],zmm4[40],zmm2[40],zmm4[41],zmm2[41],zmm4[42],zmm2[42],zmm4[43],zmm2[43],zmm4[44],zmm2[44],zmm4[45],zmm2[45],zmm4[46],zmm2[46],zmm4[47],zmm2[47],zmm4[56],zmm2[56],zmm4[57],zmm2[57],zmm4[58],zmm2[58],zmm4[59],zmm2[59],zmm4[60],zmm2[60],zmm4[61],zmm2[61],zmm4[62],zmm2[62],zmm4[63],zmm2[63]
-; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm2 = zmm4[0],zmm2[0],zmm4[1],zmm2[1],zmm4[2],zmm2[2],zmm4[3],zmm2[3],zmm4[4],zmm2[4],zmm4[5],zmm2[5],zmm4[6],zmm2[6],zmm4[7],zmm2[7],zmm4[16],zmm2[16],zmm4[17],zmm2[17],zmm4[18],zmm2[18],zmm4[19],zmm2[19],zmm4[20],zmm2[20],zmm4[21],zmm2[21],zmm4[22],zmm2[22],zmm4[23],zmm2[23],zmm4[32],zmm2[32],zmm4[33],zmm2[33],zmm4[34],zmm2[34],zmm4[35],zmm2[35],zmm4[36],zmm2[36],zmm4[37],zmm2[37],zmm4[38],zmm2[38],zmm4[39],zmm2[39],zmm4[48],zmm2[48],zmm4[49],zmm2[49],zmm4[50],zmm2[50],zmm4[51],zmm2[51],zmm4[52],zmm2[52],zmm4[53],zmm2[53],zmm4[54],zmm2[54],zmm4[55],zmm2[55]
-; VBMI-NEXT:    vpmulhuw %zmm5, %zmm7, %zmm5
-; VBMI-NEXT:    vpmulhuw %zmm2, %zmm6, %zmm2
-; VBMI-NEXT:    vpackuswb %zmm5, %zmm2, %zmm2
-; VBMI-NEXT:    vmovdqu8 %zmm0, %zmm2 {%k1}
-; VBMI-NEXT:    vpcmpnltub %zmm1, %zmm0, %k1
-; VBMI-NEXT:    vmovdqu8 {{.*#+}} zmm0 {%k1} {z} = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
-; VBMI-NEXT:    vpmovb2m %zmm3, %k1
-; VBMI-NEXT:    vmovdqu8 %zmm0, %zmm2 {%k1}
-; VBMI-NEXT:    vmovdqa64 %zmm2, %zmm0
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm7 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm3 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
+; VBMI-NEXT:    vpxor %xmm5, %xmm5, %xmm5
+; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm6 = zmm0[8],zmm5[8],zmm0[9],zmm5[9],zmm0[10],zmm5[10],zmm0[11],zmm5[11],zmm0[12],zmm5[12],zmm0[13],zmm5[13],zmm0[14],zmm5[14],zmm0[15],zmm5[15],zmm0[24],zmm5[24],zmm0[25],zmm5[25],zmm0[26],zmm5[26],zmm0[27],zmm5[27],zmm0[28],zmm5[28],zmm0[29],zmm5[29],zmm0[30],zmm5[30],zmm0[31],zmm5[31],zmm0[40],zmm5[40],zmm0[41],zmm5[41],zmm0[42],zmm5[42],zmm0[43],zmm5[43],zmm0[44],zmm5[44],zmm0[45],zmm5[45],zmm0[46],zmm5[46],zmm0[47],zmm5[47],zmm0[56],zmm5[56],zmm0[57],zmm5[57],zmm0[58],zmm5[58],zmm0[59],zmm5[59],zmm0[60],zmm5[60],zmm0[61],zmm5[61],zmm0[62],zmm5[62],zmm0[63],zmm5[63]
+; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm5 = zmm0[0],zmm5[0],zmm0[1],zmm5[1],zmm0[2],zmm5[2],zmm0[3],zmm5[3],zmm0[4],zmm5[4],zmm0[5],zmm5[5],zmm0[6],zmm5[6],zmm0[7],zmm5[7],zmm0[16],zmm5[16],zmm0[17],zmm5[17],zmm0[18],zmm5[18],zmm0[19],zmm5[19],zmm0[20],zmm5[20],zmm0[21],zmm5[21],zmm0[22],zmm5[22],zmm0[23],zmm5[23],zmm0[32],zmm5[32],zmm0[33],zmm5[33],zmm0[34],zmm5[34],zmm0[35],zmm5[35],zmm0[36],zmm5[36],zmm0[37],zmm5[37],zmm0[38],zmm5[38],zmm0[39],zmm5[39],zmm0[48],zmm5[48],zmm0[49],zmm5[49],zmm0[50],zmm5[50],zmm0[51],zmm5[51],zmm0[52],zmm5[52],zmm0[53],zmm5[53],zmm0[54],zmm5[54],zmm0[55],zmm5[55]
+; VBMI-NEXT:    vpaddb %zmm2, %zmm1, %zmm2
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm1 = [253,249,245,241,237,234,230,226,223,219,216,213,209,206,203,200,196,193,190,187,184,181,179,176,173,170,167,165,162,159,157,154,152,149,147,144,142,139,137,135,132,130,128,126,123,121,119,117,115,113,111,109,107,105,103,101,99,97,95,93,91,89,88,86]
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm7
+; VBMI-NEXT:    vpmovb2m %zmm2, %k1
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm1
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm3
+; VBMI-NEXT:    vmovdqu8 {{.*#+}} zmm7 {%k1} = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+; VBMI-NEXT:    vmovdqu8 %zmm1, %zmm3 {%k1}
+; VBMI-NEXT:    vptestnmb %zmm2, %zmm2, %k1
+; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm4 = zmm3[8],zmm7[8],zmm3[9],zmm7[9],zmm3[10],zmm7[10],zmm3[11],zmm7[11],zmm3[12],zmm7[12],zmm3[13],zmm7[13],zmm3[14],zmm7[14],zmm3[15],zmm7[15],zmm3[24],zmm7[24],zmm3[25],zmm7[25],zmm3[26],zmm7[26],zmm3[27],zmm7[27],zmm3[28],zmm7[28],zmm3[29],zmm7[29],zmm3[30],zmm7[30],zmm3[31],zmm7[31],zmm3[40],zmm7[40],zmm3[41],zmm7[41],zmm3[42],zmm7[42],zmm3[43],zmm7[43],zmm3[44],zmm7[44],zmm3[45],zmm7[45],zmm3[46],zmm7[46],zmm3[47],zmm7[47],zmm3[56],zmm7[56],zmm3[57],zmm7[57],zmm3[58],zmm7[58],zmm3[59],zmm7[59],zmm3[60],zmm7[60],zmm3[61],zmm7[61],zmm3[62],zmm7[62],zmm3[63],zmm7[63]
+; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm1 = zmm3[0],zmm7[0],zmm3[1],zmm7[1],zmm3[2],zmm7[2],zmm3[3],zmm7[3],zmm3[4],zmm7[4],zmm3[5],zmm7[5],zmm3[6],zmm7[6],zmm3[7],zmm7[7],zmm3[16],zmm7[16],zmm3[17],zmm7[17],zmm3[18],zmm7[18],zmm3[19],zmm7[19],zmm3[20],zmm7[20],zmm3[21],zmm7[21],zmm3[22],zmm7[22],zmm3[23],zmm7[23],zmm3[32],zmm7[32],zmm3[33],zmm7[33],zmm3[34],zmm7[34],zmm3[35],zmm7[35],zmm3[36],zmm7[36],zmm3[37],zmm7[37],zmm3[38],zmm7[38],zmm3[39],zmm7[39],zmm3[48],zmm7[48],zmm3[49],zmm7[49],zmm3[50],zmm7[50],zmm3[51],zmm7[51],zmm3[52],zmm7[52],zmm3[53],zmm7[53],zmm3[54],zmm7[54],zmm3[55],zmm7[55]
+; VBMI-NEXT:    vpmulhuw %zmm4, %zmm6, %zmm4
+; VBMI-NEXT:    vpmulhuw %zmm1, %zmm5, %zmm1
+; VBMI-NEXT:    vpackuswb %zmm4, %zmm1, %zmm1
+; VBMI-NEXT:    vmovdqu8 %zmm0, %zmm1 {%k1}
+; VBMI-NEXT:    vmovdqa64 %zmm1, %zmm0
 ; VBMI-NEXT:    retq
   %q = udiv <64 x i8> %x, %y
   ret <64 x i8> %q
@@ -211,30 +214,30 @@ define <64 x i8> @urem_v64i8(<64 x i8> %x, <64 x i8> %y) {
 ; VBMI-LABEL: urem_v64i8:
 ; VBMI:       # %bb.0:
 ; VBMI-NEXT:    vpternlogd {{.*#+}} zmm2 = -1
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm8 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm3 = [253,249,245,241,237,234,230,226,223,219,216,213,209,206,203,200,196,193,190,187,184,181,179,176,173,170,167,165,162,159,157,154,152,149,147,144,142,139,137,135,132,130,128,126,123,121,119,117,115,113,111,109,107,105,103,101,99,97,95,93,91,89,88,86]
 ; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
 ; VBMI-NEXT:    vpxor %xmm6, %xmm6, %xmm6
 ; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm7 = zmm0[8],zmm6[8],zmm0[9],zmm6[9],zmm0[10],zmm6[10],zmm0[11],zmm6[11],zmm0[12],zmm6[12],zmm0[13],zmm6[13],zmm0[14],zmm6[14],zmm0[15],zmm6[15],zmm0[24],zmm6[24],zmm0[25],zmm6[25],zmm0[26],zmm6[26],zmm0[27],zmm6[27],zmm0[28],zmm6[28],zmm0[29],zmm6[29],zmm0[30],zmm6[30],zmm0[31],zmm6[31],zmm0[40],zmm6[40],zmm0[41],zmm6[41],zmm0[42],zmm6[42],zmm0[43],zmm6[43],zmm0[44],zmm6[44],zmm0[45],zmm6[45],zmm0[46],zmm6[46],zmm0[47],zmm6[47],zmm0[56],zmm6[56],zmm0[57],zmm6[57],zmm0[58],zmm6[58],zmm0[59],zmm6[59],zmm0[60],zmm6[60],zmm0[61],zmm6[61],zmm0[62],zmm6[62],zmm0[63],zmm6[63]
-; VBMI-NEXT:    vpaddb %zmm2, %zmm1, %zmm3
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm2 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm2
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm4
-; VBMI-NEXT:    vptestmb %zmm3, %zmm3, %k1
-; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm5 = zmm4[8],zmm2[8],zmm4[9],zmm2[9],zmm4[10],zmm2[10],zmm4[11],zmm2[11],zmm4[12],zmm2[12],zmm4[13],zmm2[13],zmm4[14],zmm2[14],zmm4[15],zmm2[15],zmm4[24],zmm2[24],zmm4[25],zmm2[25],zmm4[26],zmm2[26],zmm4[27],zmm2[27],zmm4[28],zmm2[28],zmm4[29],zmm2[29],zmm4[30],zmm2[30],zmm4[31],zmm2[31],zmm4[40],zmm2[40],zmm4[41],zmm2[41],zmm4[42],zmm2[42],zmm4[43],zmm2[43],zmm4[44],zmm2[44],zmm4[45],zmm2[45],zmm4[46],zmm2[46],zmm4[47],zmm2[47],zmm4[56],zmm2[56],zmm4[57],zmm2[57],zmm4[58],zmm2[58],zmm4[59],zmm2[59],zmm4[60],zmm2[60],zmm4[61],zmm2[61],zmm4[62],zmm2[62],zmm4[63],zmm2[63]
-; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm2 = zmm4[0],zmm2[0],zmm4[1],zmm2[1],zmm4[2],zmm2[2],zmm4[3],zmm2[3],zmm4[4],zmm2[4],zmm4[5],zmm2[5],zmm4[6],zmm2[6],zmm4[7],zmm2[7],zmm4[16],zmm2[16],zmm4[17],zmm2[17],zmm4[18],zmm2[18],zmm4[19],zmm2[19],zmm4[20],zmm2[20],zmm4[21],zmm2[21],zmm4[22],zmm2[22],zmm4[23],zmm2[23],zmm4[32],zmm2[32],zmm4[33],zmm2[33],zmm4[34],zmm2[34],zmm4[35],zmm2[35],zmm4[36],zmm2[36],zmm4[37],zmm2[37],zmm4[38],zmm2[38],zmm4[39],zmm2[39],zmm4[48],zmm2[48],zmm4[49],zmm2[49],zmm4[50],zmm2[50],zmm4[51],zmm2[51],zmm4[52],zmm2[52],zmm4[53],zmm2[53],zmm4[54],zmm2[54],zmm4[55],zmm2[55]
-; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm4 = zmm1[0],zmm6[0],zmm1[1],zmm6[1],zmm1[2],zmm6[2],zmm1[3],zmm6[3],zmm1[4],zmm6[4],zmm1[5],zmm6[5],zmm1[6],zmm6[6],zmm1[7],zmm6[7],zmm1[16],zmm6[16],zmm1[17],zmm6[17],zmm1[18],zmm6[18],zmm1[19],zmm6[19],zmm1[20],zmm6[20],zmm1[21],zmm6[21],zmm1[22],zmm6[22],zmm1[23],zmm6[23],zmm1[32],zmm6[32],zmm1[33],zmm6[33],zmm1[34],zmm6[34],zmm1[35],zmm6[35],zmm1[36],zmm6[36],zmm1[37],zmm6[37],zmm1[38],zmm6[38],zmm1[39],zmm6[39],zmm1[48],zmm6[48],zmm1[49],zmm6[49],zmm1[50],zmm6[50],zmm1[51],zmm6[51],zmm1[52],zmm6[52],zmm1[53],zmm6[53],zmm1[54],zmm6[54],zmm1[55],zmm6[55]
+; VBMI-NEXT:    vpaddb %zmm2, %zmm1, %zmm2
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm8
+; VBMI-NEXT:    vpmovb2m %zmm2, %k1
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm3
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm4
+; VBMI-NEXT:    vmovdqu8 {{.*#+}} zmm8 {%k1} = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+; VBMI-NEXT:    vmovdqu8 %zmm3, %zmm4 {%k1}
+; VBMI-NEXT:    vptestmb %zmm2, %zmm2, %k1
+; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm5 = zmm4[8],zmm8[8],zmm4[9],zmm8[9],zmm4[10],zmm8[10],zmm4[11],zmm8[11],zmm4[12],zmm8[12],zmm4[13],zmm8[13],zmm4[14],zmm8[14],zmm4[15],zmm8[15],zmm4[24],zmm8[24],zmm4[25],zmm8[25],zmm4[26],zmm8[26],zmm4[27],zmm8[27],zmm4[28],zmm8[28],zmm4[29],zmm8[29],zmm4[30],zmm8[30],zmm4[31],zmm8[31],zmm4[40],zmm8[40],zmm4[41],zmm8[41],zmm4[42],zmm8[42],zmm4[43],zmm8[43],zmm4[44],zmm8[44],zmm4[45],zmm8[45],zmm4[46],zmm8[46],zmm4[47],zmm8[47],zmm4[56],zmm8[56],zmm4[57],zmm8[57],zmm4[58],zmm8[58],zmm4[59],zmm8[59],zmm4[60],zmm8[60],zmm4[61],zmm8[61],zmm4[62],zmm8[62],zmm4[63],zmm8[63]
+; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm3 = zmm4[0],zmm8[0],zmm4[1],zmm8[1],zmm4[2],zmm8[2],zmm4[3],zmm8[3],zmm4[4],zmm8[4],zmm4[5],zmm8[5],zmm4[6],zmm8[6],zmm4[7],zmm8[7],zmm4[16],zmm8[16],zmm4[17],zmm8[17],zmm4[18],zmm8[18],zmm4[19],zmm8[19],zmm4[20],zmm8[20],zmm4[21],zmm8[21],zmm4[22],zmm8[22],zmm4[23],zmm8[23],zmm4[32],zmm8[32],zmm4[33],zmm8[33],zmm4[34],zmm8[34],zmm4[35],zmm8[35],zmm4[36],zmm8[36],zmm4[37],zmm8[37],zmm4[38],zmm8[38],zmm4[39],zmm8[39],zmm4[48],zmm8[48],zmm4[49],zmm8[49],zmm4[50],zmm8[50],zmm4[51],zmm8[51],zmm4[52],zmm8[52],zmm4[53],zmm8[53],zmm4[54],zmm8[54],zmm4[55],zmm8[55]
 ; VBMI-NEXT:    vpmulhuw %zmm5, %zmm7, %zmm5
 ; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm7 = zmm1[8],zmm6[8],zmm1[9],zmm6[9],zmm1[10],zmm6[10],zmm1[11],zmm6[11],zmm1[12],zmm6[12],zmm1[13],zmm6[13],zmm1[14],zmm6[14],zmm1[15],zmm6[15],zmm1[24],zmm6[24],zmm1[25],zmm6[25],zmm1[26],zmm6[26],zmm1[27],zmm6[27],zmm1[28],zmm6[28],zmm1[29],zmm6[29],zmm1[30],zmm6[30],zmm1[31],zmm6[31],zmm1[40],zmm6[40],zmm1[41],zmm6[41],zmm1[42],zmm6[42],zmm1[43],zmm6[43],zmm1[44],zmm6[44],zmm1[45],zmm6[45],zmm1[46],zmm6[46],zmm1[47],zmm6[47],zmm1[56],zmm6[56],zmm1[57],zmm6[57],zmm1[58],zmm6[58],zmm1[59],zmm6[59],zmm1[60],zmm6[60],zmm1[61],zmm6[61],zmm1[62],zmm6[62],zmm1[63],zmm6[63]
+; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm1 = zmm1[0],zmm6[0],zmm1[1],zmm6[1],zmm1[2],zmm6[2],zmm1[3],zmm6[3],zmm1[4],zmm6[4],zmm1[5],zmm6[5],zmm1[6],zmm6[6],zmm1[7],zmm6[7],zmm1[16],zmm6[16],zmm1[17],zmm6[17],zmm1[18],zmm6[18],zmm1[19],zmm6[19],zmm1[20],zmm6[20],zmm1[21],zmm6[21],zmm1[22],zmm6[22],zmm1[23],zmm6[23],zmm1[32],zmm6[32],zmm1[33],zmm6[33],zmm1[34],zmm6[34],zmm1[35],zmm6[35],zmm1[36],zmm6[36],zmm1[37],zmm6[37],zmm1[38],zmm6[38],zmm1[39],zmm6[39],zmm1[48],zmm6[48],zmm1[49],zmm6[49],zmm1[50],zmm6[50],zmm1[51],zmm6[51],zmm1[52],zmm6[52],zmm1[53],zmm6[53],zmm1[54],zmm6[54],zmm1[55],zmm6[55]
 ; VBMI-NEXT:    vpmullw %zmm7, %zmm5, %zmm5
 ; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm7 = zmm0[0],zmm6[0],zmm0[1],zmm6[1],zmm0[2],zmm6[2],zmm0[3],zmm6[3],zmm0[4],zmm6[4],zmm0[5],zmm6[5],zmm0[6],zmm6[6],zmm0[7],zmm6[7],zmm0[16],zmm6[16],zmm0[17],zmm6[17],zmm0[18],zmm6[18],zmm0[19],zmm6[19],zmm0[20],zmm6[20],zmm0[21],zmm6[21],zmm0[22],zmm6[22],zmm0[23],zmm6[23],zmm0[32],zmm6[32],zmm0[33],zmm6[33],zmm0[34],zmm6[34],zmm0[35],zmm6[35],zmm0[36],zmm6[36],zmm0[37],zmm6[37],zmm0[38],zmm6[38],zmm0[39],zmm6[39],zmm0[48],zmm6[48],zmm0[49],zmm6[49],zmm0[50],zmm6[50],zmm0[51],zmm6[51],zmm0[52],zmm6[52],zmm0[53],zmm6[53],zmm0[54],zmm6[54],zmm0[55],zmm6[55]
-; VBMI-NEXT:    vpmulhuw %zmm2, %zmm7, %zmm2
-; VBMI-NEXT:    vpmullw %zmm4, %zmm2, %zmm2
-; VBMI-NEXT:    vpackuswb %zmm5, %zmm2, %zmm2
-; VBMI-NEXT:    vpsubb %zmm2, %zmm0, %zmm2 {%k1} {z}
-; VBMI-NEXT:    vpcmpnltub %zmm1, %zmm0, %k1
-; VBMI-NEXT:    vpsubb %zmm1, %zmm0, %zmm0 {%k1}
-; VBMI-NEXT:    vpmovb2m %zmm3, %k1
-; VBMI-NEXT:    vmovdqu8 %zmm0, %zmm2 {%k1}
-; VBMI-NEXT:    vmovdqa64 %zmm2, %zmm0
+; VBMI-NEXT:    vpmulhuw %zmm3, %zmm7, %zmm3
+; VBMI-NEXT:    vpmullw %zmm1, %zmm3, %zmm1
+; VBMI-NEXT:    vpackuswb %zmm5, %zmm1, %zmm1
+; VBMI-NEXT:    vpsubb %zmm1, %zmm0, %zmm0 {%k1} {z}
 ; VBMI-NEXT:    retq
   %r = urem <64 x i8> %x, %y
   ret <64 x i8> %r
@@ -293,31 +296,32 @@ define void @udiv_v64i8_uniform_loop(ptr %a, i8 %b, i64 %n) {
 ; VBMI:       # %bb.0: # %entry
 ; VBMI-NEXT:    vpbroadcastb %esi, %zmm0
 ; VBMI-NEXT:    vpternlogd {{.*#+}} zmm1 = -1
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm3 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm5 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm2 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
 ; VBMI-NEXT:    xorl %eax, %eax
-; VBMI-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; VBMI-NEXT:    vpaddb %zmm1, %zmm0, %zmm4
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm4, %zmm3
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm4, %zmm5
-; VBMI-NEXT:    vptestnmb %zmm4, %zmm4, %k1
-; VBMI-NEXT:    vpmovb2m %zmm4, %k2
-; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm1 = zmm5[8],zmm3[8],zmm5[9],zmm3[9],zmm5[10],zmm3[10],zmm5[11],zmm3[11],zmm5[12],zmm3[12],zmm5[13],zmm3[13],zmm5[14],zmm3[14],zmm5[15],zmm3[15],zmm5[24],zmm3[24],zmm5[25],zmm3[25],zmm5[26],zmm3[26],zmm5[27],zmm3[27],zmm5[28],zmm3[28],zmm5[29],zmm3[29],zmm5[30],zmm3[30],zmm5[31],zmm3[31],zmm5[40],zmm3[40],zmm5[41],zmm3[41],zmm5[42],zmm3[42],zmm5[43],zmm3[43],zmm5[44],zmm3[44],zmm5[45],zmm3[45],zmm5[46],zmm3[46],zmm5[47],zmm3[47],zmm5[56],zmm3[56],zmm5[57],zmm3[57],zmm5[58],zmm3[58],zmm5[59],zmm3[59],zmm5[60],zmm3[60],zmm5[61],zmm3[61],zmm5[62],zmm3[62],zmm5[63],zmm3[63]
-; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm3 = zmm5[0],zmm3[0],zmm5[1],zmm3[1],zmm5[2],zmm3[2],zmm5[3],zmm3[3],zmm5[4],zmm3[4],zmm5[5],zmm3[5],zmm5[6],zmm3[6],zmm5[7],zmm3[7],zmm5[16],zmm3[16],zmm5[17],zmm3[17],zmm5[18],zmm3[18],zmm5[19],zmm3[19],zmm5[20],zmm3[20],zmm5[21],zmm3[21],zmm5[22],zmm3[22],zmm5[23],zmm3[23],zmm5[32],zmm3[32],zmm5[33],zmm3[33],zmm5[34],zmm3[34],zmm5[35],zmm3[35],zmm5[36],zmm3[36],zmm5[37],zmm3[37],zmm5[38],zmm3[38],zmm5[39],zmm3[39],zmm5[48],zmm3[48],zmm5[49],zmm3[49],zmm5[50],zmm3[50],zmm5[51],zmm3[51],zmm5[52],zmm3[52],zmm5[53],zmm3[53],zmm5[54],zmm3[54],zmm5[55],zmm3[55]
+; VBMI-NEXT:    vpaddb %zmm1, %zmm0, %zmm3
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm0 = [253,249,245,241,237,234,230,226,223,219,216,213,209,206,203,200,196,193,190,187,184,181,179,176,173,170,167,165,162,159,157,154,152,149,147,144,142,139,137,135,132,130,128,126,123,121,119,117,115,113,111,109,107,105,103,101,99,97,95,93,91,89,88,86]
+; VBMI-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm4
+; VBMI-NEXT:    vpmovb2m %zmm3, %k1
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm0
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm2
+; VBMI-NEXT:    vmovdqu8 {{.*#+}} zmm4 {%k1} = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+; VBMI-NEXT:    vmovdqu8 %zmm0, %zmm2 {%k1}
+; VBMI-NEXT:    vptestnmb %zmm3, %zmm3, %k1
+; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm0 = zmm2[8],zmm4[8],zmm2[9],zmm4[9],zmm2[10],zmm4[10],zmm2[11],zmm4[11],zmm2[12],zmm4[12],zmm2[13],zmm4[13],zmm2[14],zmm4[14],zmm2[15],zmm4[15],zmm2[24],zmm4[24],zmm2[25],zmm4[25],zmm2[26],zmm4[26],zmm2[27],zmm4[27],zmm2[28],zmm4[28],zmm2[29],zmm4[29],zmm2[30],zmm4[30],zmm2[31],zmm4[31],zmm2[40],zmm4[40],zmm2[41],zmm4[41],zmm2[42],zmm4[42],zmm2[43],zmm4[43],zmm2[44],zmm4[44],zmm2[45],zmm4[45],zmm2[46],zmm4[46],zmm2[47],zmm4[47],zmm2[56],zmm4[56],zmm2[57],zmm4[57],zmm2[58],zmm4[58],zmm2[59],zmm4[59],zmm2[60],zmm4[60],zmm2[61],zmm4[61],zmm2[62],zmm4[62],zmm2[63],zmm4[63]
+; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm2 = zmm2[0],zmm4[0],zmm2[1],zmm4[1],zmm2[2],zmm4[2],zmm2[3],zmm4[3],zmm2[4],zmm4[4],zmm2[5],zmm4[5],zmm2[6],zmm4[6],zmm2[7],zmm4[7],zmm2[16],zmm4[16],zmm2[17],zmm4[17],zmm2[18],zmm4[18],zmm2[19],zmm4[19],zmm2[20],zmm4[20],zmm2[21],zmm4[21],zmm2[22],zmm4[22],zmm2[23],zmm4[23],zmm2[32],zmm4[32],zmm2[33],zmm4[33],zmm2[34],zmm4[34],zmm2[35],zmm4[35],zmm2[36],zmm4[36],zmm2[37],zmm4[37],zmm2[38],zmm4[38],zmm2[39],zmm4[39],zmm2[48],zmm4[48],zmm2[49],zmm4[49],zmm2[50],zmm4[50],zmm2[51],zmm4[51],zmm2[52],zmm4[52],zmm2[53],zmm4[53],zmm2[54],zmm4[54],zmm2[55],zmm4[55]
 ; VBMI-NEXT:    .p2align 4
 ; VBMI-NEXT:  .LBB4_1: # %loop
 ; VBMI-NEXT:    # =>This Inner Loop Header: Depth=1
-; VBMI-NEXT:    vmovdqu64 (%rdi,%rax), %zmm4
-; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm5 = zmm4[8],zmm2[8],zmm4[9],zmm2[9],zmm4[10],zmm2[10],zmm4[11],zmm2[11],zmm4[12],zmm2[12],zmm4[13],zmm2[13],zmm4[14],zmm2[14],zmm4[15],zmm2[15],zmm4[24],zmm2[24],zmm4[25],zmm2[25],zmm4[26],zmm2[26],zmm4[27],zmm2[27],zmm4[28],zmm2[28],zmm4[29],zmm2[29],zmm4[30],zmm2[30],zmm4[31],zmm2[31],zmm4[40],zmm2[40],zmm4[41],zmm2[41],zmm4[42],zmm2[42],zmm4[43],zmm2[43],zmm4[44],zmm2[44],zmm4[45],zmm2[45],zmm4[46],zmm2[46],zmm4[47],zmm2[47],zmm4[56],zmm2[56],zmm4[57],zmm2[57],zmm4[58],zmm2[58],zmm4[59],zmm2[59],zmm4[60],zmm2[60],zmm4[61],zmm2[61],zmm4[62],zmm2[62],zmm4[63],zmm2[63]
-; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm6 = zmm4[0],zmm2[0],zmm4[1],zmm2[1],zmm4[2],zmm2[2],zmm4[3],zmm2[3],zmm4[4],zmm2[4],zmm4[5],zmm2[5],zmm4[6],zmm2[6],zmm4[7],zmm2[7],zmm4[16],zmm2[16],zmm4[17],zmm2[17],zmm4[18],zmm2[18],zmm4[19],zmm2[19],zmm4[20],zmm2[20],zmm4[21],zmm2[21],zmm4[22],zmm2[22],zmm4[23],zmm2[23],zmm4[32],zmm2[32],zmm4[33],zmm2[33],zmm4[34],zmm2[34],zmm4[35],zmm2[35],zmm4[36],zmm2[36],zmm4[37],zmm2[37],zmm4[38],zmm2[38],zmm4[39],zmm2[39],zmm4[48],zmm2[48],zmm4[49],zmm2[49],zmm4[50],zmm2[50],zmm4[51],zmm2[51],zmm4[52],zmm2[52],zmm4[53],zmm2[53],zmm4[54],zmm2[54],zmm4[55],zmm2[55]
-; VBMI-NEXT:    vpcmpnltub %zmm0, %zmm4, %k3
-; VBMI-NEXT:    vpmulhuw %zmm1, %zmm5, %zmm5
-; VBMI-NEXT:    vpmulhuw %zmm3, %zmm6, %zmm6
-; VBMI-NEXT:    vpackuswb %zmm5, %zmm6, %zmm5
-; VBMI-NEXT:    vmovdqu8 {{.*#+}} zmm6 {%k3} {z} = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
-; VBMI-NEXT:    vmovdqu8 %zmm4, %zmm5 {%k1}
-; VBMI-NEXT:    vmovdqu8 %zmm6, %zmm5 {%k2}
-; VBMI-NEXT:    vmovdqu64 %zmm5, (%rdi,%rax)
+; VBMI-NEXT:    vmovdqu64 (%rdi,%rax), %zmm3
+; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm4 = zmm3[8],zmm1[8],zmm3[9],zmm1[9],zmm3[10],zmm1[10],zmm3[11],zmm1[11],zmm3[12],zmm1[12],zmm3[13],zmm1[13],zmm3[14],zmm1[14],zmm3[15],zmm1[15],zmm3[24],zmm1[24],zmm3[25],zmm1[25],zmm3[26],zmm1[26],zmm3[27],zmm1[27],zmm3[28],zmm1[28],zmm3[29],zmm1[29],zmm3[30],zmm1[30],zmm3[31],zmm1[31],zmm3[40],zmm1[40],zmm3[41],zmm1[41],zmm3[42],zmm1[42],zmm3[43],zmm1[43],zmm3[44],zmm1[44],zmm3[45],zmm1[45],zmm3[46],zmm1[46],zmm3[47],zmm1[47],zmm3[56],zmm1[56],zmm3[57],zmm1[57],zmm3[58],zmm1[58],zmm3[59],zmm1[59],zmm3[60],zmm1[60],zmm3[61],zmm1[61],zmm3[62],zmm1[62],zmm3[63],zmm1[63]
+; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm5 = zmm3[0],zmm1[0],zmm3[1],zmm1[1],zmm3[2],zmm1[2],zmm3[3],zmm1[3],zmm3[4],zmm1[4],zmm3[5],zmm1[5],zmm3[6],zmm1[6],zmm3[7],zmm1[7],zmm3[16],zmm1[16],zmm3[17],zmm1[17],zmm3[18],zmm1[18],zmm3[19],zmm1[19],zmm3[20],zmm1[20],zmm3[21],zmm1[21],zmm3[22],zmm1[22],zmm3[23],zmm1[23],zmm3[32],zmm1[32],zmm3[33],zmm1[33],zmm3[34],zmm1[34],zmm3[35],zmm1[35],zmm3[36],zmm1[36],zmm3[37],zmm1[37],zmm3[38],zmm1[38],zmm3[39],zmm1[39],zmm3[48],zmm1[48],zmm3[49],zmm1[49],zmm3[50],zmm1[50],zmm3[51],zmm1[51],zmm3[52],zmm1[52],zmm3[53],zmm1[53],zmm3[54],zmm1[54],zmm3[55],zmm1[55]
+; VBMI-NEXT:    vpmulhuw %zmm0, %zmm4, %zmm4
+; VBMI-NEXT:    vpmulhuw %zmm2, %zmm5, %zmm5
+; VBMI-NEXT:    vpackuswb %zmm4, %zmm5, %zmm4
+; VBMI-NEXT:    vmovdqu8 %zmm3, %zmm4 {%k1}
+; VBMI-NEXT:    vmovdqu64 %zmm4, (%rdi,%rax)
 ; VBMI-NEXT:    addq $64, %rax
 ; VBMI-NEXT:    cmpq %rax, %rdx
 ; VBMI-NEXT:    jne .LBB4_1
@@ -532,24 +536,26 @@ define <32 x i16> @srem_promoted_unsigned_bytes(<32 x i8> %x, <32 x i8> %y) {
 ; VBMI-LABEL: srem_promoted_unsigned_bytes:
 ; VBMI:       # %bb.0:
 ; VBMI-NEXT:    vpcmpeqd %ymm4, %ymm4, %ymm4
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm5 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm6 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm7 = [0,64,1,65,2,66,3,67,4,68,5,69,6,70,7,71,8,72,9,73,10,74,11,75,12,76,13,77,14,78,15,79,16,80,17,81,18,82,19,83,20,84,21,85,22,86,23,87,24,88,25,89,26,90,27,91,28,92,29,93,30,94,31,95]
-; VBMI-NEXT:    vpmovzxbw {{.*#+}} zmm2 = ymm0[0],zero,ymm0[1],zero,ymm0[2],zero,ymm0[3],zero,ymm0[4],zero,ymm0[5],zero,ymm0[6],zero,ymm0[7],zero,ymm0[8],zero,ymm0[9],zero,ymm0[10],zero,ymm0[11],zero,ymm0[12],zero,ymm0[13],zero,ymm0[14],zero,ymm0[15],zero,ymm0[16],zero,ymm0[17],zero,ymm0[18],zero,ymm0[19],zero,ymm0[20],zero,ymm0[21],zero,ymm0[22],zero,ymm0[23],zero,ymm0[24],zero,ymm0[25],zero,ymm0[26],zero,ymm0[27],zero,ymm0[28],zero,ymm0[29],zero,ymm0[30],zero,ymm0[31],zero
 ; VBMI-NEXT:    vpmovzxbw {{.*#+}} zmm3 = ymm1[0],zero,ymm1[1],zero,ymm1[2],zero,ymm1[3],zero,ymm1[4],zero,ymm1[5],zero,ymm1[6],zero,ymm1[7],zero,ymm1[8],zero,ymm1[9],zero,ymm1[10],zero,ymm1[11],zero,ymm1[12],zero,ymm1[13],zero,ymm1[14],zero,ymm1[15],zero,ymm1[16],zero,ymm1[17],zero,ymm1[18],zero,ymm1[19],zero,ymm1[20],zero,ymm1[21],zero,ymm1[22],zero,ymm1[23],zero,ymm1[24],zero,ymm1[25],zero,ymm1[26],zero,ymm1[27],zero,ymm1[28],zero,ymm1[29],zero,ymm1[30],zero,ymm1[31],zero
-; VBMI-NEXT:    vpaddb %ymm4, %ymm1, %ymm4
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm4, %zmm5
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm4, %zmm6
-; VBMI-NEXT:    vptestmb %ymm4, %ymm4, %k1
-; VBMI-NEXT:    vpermi2b %zmm5, %zmm6, %zmm7
-; VBMI-NEXT:    vpmulhuw %zmm7, %zmm2, %zmm2
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm7 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm5 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm6 = [0,64,1,65,2,66,3,67,4,68,5,69,6,70,7,71,8,72,9,73,10,74,11,75,12,76,13,77,14,78,15,79,16,80,17,81,18,82,19,83,20,84,21,85,22,86,23,87,24,88,25,89,26,90,27,91,28,92,29,93,30,94,31,95]
+; VBMI-NEXT:    vpmovzxbw {{.*#+}} zmm2 = ymm0[0],zero,ymm0[1],zero,ymm0[2],zero,ymm0[3],zero,ymm0[4],zero,ymm0[5],zero,ymm0[6],zero,ymm0[7],zero,ymm0[8],zero,ymm0[9],zero,ymm0[10],zero,ymm0[11],zero,ymm0[12],zero,ymm0[13],zero,ymm0[14],zero,ymm0[15],zero,ymm0[16],zero,ymm0[17],zero,ymm0[18],zero,ymm0[19],zero,ymm0[20],zero,ymm0[21],zero,ymm0[22],zero,ymm0[23],zero,ymm0[24],zero,ymm0[25],zero,ymm0[26],zero,ymm0[27],zero,ymm0[28],zero,ymm0[29],zero,ymm0[30],zero,ymm0[31],zero
+; VBMI-NEXT:    vpaddb %ymm4, %ymm1, %ymm1
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [253,249,245,241,237,234,230,226,223,219,216,213,209,206,203,200,196,193,190,187,184,181,179,176,173,170,167,165,162,159,157,154,152,149,147,144,142,139,137,135,132,130,128,126,123,121,119,117,115,113,111,109,107,105,103,101,99,97,95,93,91,89,88,86]
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm1, %zmm7
+; VBMI-NEXT:    vpmovb2m %zmm1, %k1
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm1, %zmm4
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm1, %zmm5
+; VBMI-NEXT:    vmovdqu8 {{.*#+}} zmm7 {%k1} = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+; VBMI-NEXT:    vmovdqu8 %zmm4, %zmm5 {%k1}
+; VBMI-NEXT:    vptestmb %ymm1, %ymm1, %k1
+; VBMI-NEXT:    vpermi2b %zmm7, %zmm5, %zmm6
+; VBMI-NEXT:    vpmulhuw %zmm6, %zmm2, %zmm2
 ; VBMI-NEXT:    vpmullw %zmm3, %zmm2, %zmm2
 ; VBMI-NEXT:    vpmovwb %zmm2, %ymm2
-; VBMI-NEXT:    vpsubb %ymm2, %ymm0, %ymm2 {%k1} {z}
-; VBMI-NEXT:    vpcmpnltub %ymm1, %ymm0, %k1
-; VBMI-NEXT:    vpsubb %ymm1, %ymm0, %ymm0 {%k1}
-; VBMI-NEXT:    vpblendvb %ymm4, %ymm0, %ymm2, %ymm2
-; VBMI-NEXT:    vpmovzxbw {{.*#+}} zmm0 = ymm2[0],zero,ymm2[1],zero,ymm2[2],zero,ymm2[3],zero,ymm2[4],zero,ymm2[5],zero,ymm2[6],zero,ymm2[7],zero,ymm2[8],zero,ymm2[9],zero,ymm2[10],zero,ymm2[11],zero,ymm2[12],zero,ymm2[13],zero,ymm2[14],zero,ymm2[15],zero,ymm2[16],zero,ymm2[17],zero,ymm2[18],zero,ymm2[19],zero,ymm2[20],zero,ymm2[21],zero,ymm2[22],zero,ymm2[23],zero,ymm2[24],zero,ymm2[25],zero,ymm2[26],zero,ymm2[27],zero,ymm2[28],zero,ymm2[29],zero,ymm2[30],zero,ymm2[31],zero
+; VBMI-NEXT:    vpsubb %ymm2, %ymm0, %ymm0 {%k1} {z}
+; VBMI-NEXT:    vpmovzxbw {{.*#+}} zmm0 = ymm0[0],zero,ymm0[1],zero,ymm0[2],zero,ymm0[3],zero,ymm0[4],zero,ymm0[5],zero,ymm0[6],zero,ymm0[7],zero,ymm0[8],zero,ymm0[9],zero,ymm0[10],zero,ymm0[11],zero,ymm0[12],zero,ymm0[13],zero,ymm0[14],zero,ymm0[15],zero,ymm0[16],zero,ymm0[17],zero,ymm0[18],zero,ymm0[19],zero,ymm0[20],zero,ymm0[21],zero,ymm0[22],zero,ymm0[23],zero,ymm0[24],zero,ymm0[25],zero,ymm0[26],zero,ymm0[27],zero,ymm0[28],zero,ymm0[29],zero,ymm0[30],zero,ymm0[31],zero
 ; VBMI-NEXT:    retq
   %wide.x = zext <32 x i8> %x to <32 x i16>
   %wide.y = zext <32 x i8> %y to <32 x i16>
@@ -572,22 +578,24 @@ define <16 x i16> @masked_sdiv_promoted_unsigned_bytes(<16 x i8> %x, <16 x i8> %
 ;
 ; VBMI-LABEL: masked_sdiv_promoted_unsigned_bytes:
 ; VBMI:       # %bb.0:
-; VBMI-NEXT:    vpcmpeqd %xmm3, %xmm3, %xmm3
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm5 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
-; VBMI-NEXT:    vmovdqa {{.*#+}} ymm6 = [0,32,1,33,2,34,3,35,4,36,5,37,6,38,7,39,8,40,9,41,10,42,11,43,12,44,13,45,14,46,15,47]
-; VBMI-NEXT:    vpmovzxbw {{.*#+}} ymm2 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero,xmm0[8],zero,xmm0[9],zero,xmm0[10],zero,xmm0[11],zero,xmm0[12],zero,xmm0[13],zero,xmm0[14],zero,xmm0[15],zero
-; VBMI-NEXT:    vpaddb %xmm3, %xmm1, %xmm3
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm4
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm5
-; VBMI-NEXT:    vptestnmb %xmm3, %xmm3, %k1
-; VBMI-NEXT:    vpermi2b %ymm4, %ymm5, %ymm6
-; VBMI-NEXT:    vpmulhuw %ymm6, %ymm2, %ymm2
+; VBMI-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
+; VBMI-NEXT:    vmovdqa {{.*#+}} ymm5 = [0,32,1,33,2,34,3,35,4,36,5,37,6,38,7,39,8,40,9,41,10,42,11,43,12,44,13,45,14,46,15,47]
+; VBMI-NEXT:    vpmovzxbw {{.*#+}} ymm3 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero,xmm0[8],zero,xmm0[9],zero,xmm0[10],zero,xmm0[11],zero,xmm0[12],zero,xmm0[13],zero,xmm0[14],zero,xmm0[15],zero
+; VBMI-NEXT:    vpaddb %xmm2, %xmm1, %xmm1
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm2 = [253,249,245,241,237,234,230,226,223,219,216,213,209,206,203,200,196,193,190,187,184,181,179,176,173,170,167,165,162,159,157,154,152,149,147,144,142,139,137,135,132,130,128,126,123,121,119,117,115,113,111,109,107,105,103,101,99,97,95,93,91,89,88,86]
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm1, %zmm2
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm1, %zmm4
+; VBMI-NEXT:    vpmovb2m %zmm1, %k1
+; VBMI-NEXT:    vmovdqu8 %zmm2, %zmm4 {%k1}
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm2 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm1, %zmm2
+; VBMI-NEXT:    vmovdqu8 {{.*#+}} zmm2 {%k1} = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+; VBMI-NEXT:    vptestnmb %xmm1, %xmm1, %k1
+; VBMI-NEXT:    vpermi2b %ymm2, %ymm4, %ymm5
+; VBMI-NEXT:    vpmulhuw %ymm5, %ymm3, %ymm2
 ; VBMI-NEXT:    vpmovwb %ymm2, %xmm2
 ; VBMI-NEXT:    vmovdqu8 %xmm0, %xmm2 {%k1}
-; VBMI-NEXT:    vpcmpnltub %xmm1, %xmm0, %k1
-; VBMI-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} {z} = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
-; VBMI-NEXT:    vpblendvb %xmm3, %xmm0, %xmm2, %xmm2
 ; VBMI-NEXT:    vpmovzxbw {{.*#+}} ymm0 = xmm2[0],zero,xmm2[1],zero,xmm2[2],zero,xmm2[3],zero,xmm2[4],zero,xmm2[5],zero,xmm2[6],zero,xmm2[7],zero,xmm2[8],zero,xmm2[9],zero,xmm2[10],zero,xmm2[11],zero,xmm2[12],zero,xmm2[13],zero,xmm2[14],zero,xmm2[15],zero
 ; VBMI-NEXT:    retq
   %wide.x = zext <16 x i8> %x to <16 x i16>
@@ -677,22 +685,24 @@ define <16 x i8> @udiv_v16i8_strictfp(<16 x i8> %x, <16 x i8> %y) strictfp {
 ; VBMI-LABEL: udiv_v16i8_strictfp:
 ; VBMI:       # %bb.0:
 ; VBMI-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
-; VBMI-NEXT:    vmovdqa {{.*#+}} ymm5 = [0,32,1,33,2,34,3,35,4,36,5,37,6,38,7,39,8,40,9,41,10,42,11,43,12,44,13,45,14,46,15,47]
-; VBMI-NEXT:    vpaddb %xmm2, %xmm1, %xmm3
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm2 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm2
-; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm4
-; VBMI-NEXT:    vptestnmb %xmm3, %xmm3, %k1
-; VBMI-NEXT:    vpermi2b %ymm2, %ymm4, %ymm5
-; VBMI-NEXT:    vpmovzxbw {{.*#+}} ymm2 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero,xmm0[8],zero,xmm0[9],zero,xmm0[10],zero,xmm0[11],zero,xmm0[12],zero,xmm0[13],zero,xmm0[14],zero,xmm0[15],zero
-; VBMI-NEXT:    vpmulhuw %ymm5, %ymm2, %ymm2
-; VBMI-NEXT:    vpmovwb %ymm2, %xmm2
-; VBMI-NEXT:    vmovdqu8 %xmm0, %xmm2 {%k1}
-; VBMI-NEXT:    vpcmpnltub %xmm1, %xmm0, %k1
-; VBMI-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} {z} = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
-; VBMI-NEXT:    vpblendvb %xmm3, %xmm0, %xmm2, %xmm2
-; VBMI-NEXT:    vmovdqa %xmm2, %xmm0
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm3 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
+; VBMI-NEXT:    vmovdqa {{.*#+}} ymm4 = [0,32,1,33,2,34,3,35,4,36,5,37,6,38,7,39,8,40,9,41,10,42,11,43,12,44,13,45,14,46,15,47]
+; VBMI-NEXT:    vpaddb %xmm2, %xmm1, %xmm2
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm1 = [253,249,245,241,237,234,230,226,223,219,216,213,209,206,203,200,196,193,190,187,184,181,179,176,173,170,167,165,162,159,157,154,152,149,147,144,142,139,137,135,132,130,128,126,123,121,119,117,115,113,111,109,107,105,103,101,99,97,95,93,91,89,88,86]
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm1
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm3
+; VBMI-NEXT:    vpmovb2m %zmm2, %k1
+; VBMI-NEXT:    vmovdqu8 %zmm1, %zmm3 {%k1}
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm1 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm1
+; VBMI-NEXT:    vmovdqu8 {{.*#+}} zmm1 {%k1} = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+; VBMI-NEXT:    vptestnmb %xmm2, %xmm2, %k1
+; VBMI-NEXT:    vpermi2b %ymm1, %ymm3, %ymm4
+; VBMI-NEXT:    vpmovzxbw {{.*#+}} ymm1 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero,xmm0[8],zero,xmm0[9],zero,xmm0[10],zero,xmm0[11],zero,xmm0[12],zero,xmm0[13],zero,xmm0[14],zero,xmm0[15],zero
+; VBMI-NEXT:    vpmulhuw %ymm4, %ymm1, %ymm1
+; VBMI-NEXT:    vpmovwb %ymm1, %xmm1
+; VBMI-NEXT:    vmovdqu8 %xmm0, %xmm1 {%k1}
+; VBMI-NEXT:    vmovdqa %xmm1, %xmm0
 ; VBMI-NEXT:    vzeroupper
 ; VBMI-NEXT:    retq
   %q = udiv <16 x i8> %x, %y
@@ -830,50 +840,53 @@ define <128 x i8> @udiv_v128i8(<128 x i8> %x, <128 x i8> %y) {
 ;
 ; VBMI-LABEL: udiv_v128i8:
 ; VBMI:       # %bb.0:
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm8 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm10 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm7 = [3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2]
-; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm9 = [241,225,211,196,182,169,156,143,130,118,106,95,84,73,62,52,42,32,22,13,4,251,242,233,225,217,209,201,193,186,178,171,164,157,150,144,137,131,125,119,113,107,101,95,90,84,79,74,68,63,58,53,49,44,39,35,30,26,21,17,13,9,5,0]
-; VBMI-NEXT:    vpternlogd {{.*#+}} zmm5 = -1
-; VBMI-NEXT:    vpxor %xmm13, %xmm13, %xmm13
-; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm14 = zmm0[8],zmm13[8],zmm0[9],zmm13[9],zmm0[10],zmm13[10],zmm0[11],zmm13[11],zmm0[12],zmm13[12],zmm0[13],zmm13[13],zmm0[14],zmm13[14],zmm0[15],zmm13[15],zmm0[24],zmm13[24],zmm0[25],zmm13[25],zmm0[26],zmm13[26],zmm0[27],zmm13[27],zmm0[28],zmm13[28],zmm0[29],zmm13[29],zmm0[30],zmm13[30],zmm0[31],zmm13[31],zmm0[40],zmm13[40],zmm0[41],zmm13[41],zmm0[42],zmm13[42],zmm0[43],zmm13[43],zmm0[44],zmm13[44],zmm0[45],zmm13[45],zmm0[46],zmm13[46],zmm0[47],zmm13[47],zmm0[56],zmm13[56],zmm0[57],zmm13[57],zmm0[58],zmm13[58],zmm0[59],zmm13[59],zmm0[60],zmm13[60],zmm0[61],zmm13[61],zmm0[62],zmm13[62],zmm0[63],zmm13[63]
-; VBMI-NEXT:    vpaddb %zmm5, %zmm2, %zmm6
-; VBMI-NEXT:    vpaddb %zmm5, %zmm3, %zmm5
-; VBMI-NEXT:    vptestnmb %zmm6, %zmm6, %k1
-; VBMI-NEXT:    vmovdqa64 %zmm8, %zmm4
-; VBMI-NEXT:    vmovdqa64 %zmm10, %zmm11
-; VBMI-NEXT:    vpermt2b %zmm7, %zmm6, %zmm4
-; VBMI-NEXT:    vpermt2b %zmm9, %zmm6, %zmm11
-; VBMI-NEXT:    vpermt2b %zmm7, %zmm5, %zmm8
-; VBMI-NEXT:    vpermt2b %zmm9, %zmm5, %zmm10
-; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm12 = zmm11[8],zmm4[8],zmm11[9],zmm4[9],zmm11[10],zmm4[10],zmm11[11],zmm4[11],zmm11[12],zmm4[12],zmm11[13],zmm4[13],zmm11[14],zmm4[14],zmm11[15],zmm4[15],zmm11[24],zmm4[24],zmm11[25],zmm4[25],zmm11[26],zmm4[26],zmm11[27],zmm4[27],zmm11[28],zmm4[28],zmm11[29],zmm4[29],zmm11[30],zmm4[30],zmm11[31],zmm4[31],zmm11[40],zmm4[40],zmm11[41],zmm4[41],zmm11[42],zmm4[42],zmm11[43],zmm4[43],zmm11[44],zmm4[44],zmm11[45],zmm4[45],zmm11[46],zmm4[46],zmm11[47],zmm4[47],zmm11[56],zmm4[56],zmm11[57],zmm4[57],zmm11[58],zmm4[58],zmm11[59],zmm4[59],zmm11[60],zmm4[60],zmm11[61],zmm4[61],zmm11[62],zmm4[62],zmm11[63],zmm4[63]
-; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm4 = zmm11[0],zmm4[0],zmm11[1],zmm4[1],zmm11[2],zmm4[2],zmm11[3],zmm4[3],zmm11[4],zmm4[4],zmm11[5],zmm4[5],zmm11[6],zmm4[6],zmm11[7],zmm4[7],zmm11[16],zmm4[16],zmm11[17],zmm4[17],zmm11[18],zmm4[18],zmm11[19],zmm4[19],zmm11[20],zmm4[20],zmm11[21],zmm4[21],zmm11[22],zmm4[22],zmm11[23],zmm4[23],zmm11[32],zmm4[32],zmm11[33],zmm4[33],zmm11[34],zmm4[34],zmm11[35],zmm4[35],zmm11[36],zmm4[36],zmm11[37],zmm4[37],zmm11[38],zmm4[38],zmm11[39],zmm4[39],zmm11[48],zmm4[48],zmm11[49],zmm4[49],zmm11[50],zmm4[50],zmm11[51],zmm4[51],zmm11[52],zmm4[52],zmm11[53],zmm4[53],zmm11[54],zmm4[54],zmm11[55],zmm4[55]
-; VBMI-NEXT:    vbroadcasti32x4 {{.*#+}} zmm11 = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
-; VBMI-NEXT:    # zmm11 = mem[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]
-; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm7 = zmm10[8],zmm8[8],zmm10[9],zmm8[9],zmm10[10],zmm8[10],zmm10[11],zmm8[11],zmm10[12],zmm8[12],zmm10[13],zmm8[13],zmm10[14],zmm8[14],zmm10[15],zmm8[15],zmm10[24],zmm8[24],zmm10[25],zmm8[25],zmm10[26],zmm8[26],zmm10[27],zmm8[27],zmm10[28],zmm8[28],zmm10[29],zmm8[29],zmm10[30],zmm8[30],zmm10[31],zmm8[31],zmm10[40],zmm8[40],zmm10[41],zmm8[41],zmm10[42],zmm8[42],zmm10[43],zmm8[43],zmm10[44],zmm8[44],zmm10[45],zmm8[45],zmm10[46],zmm8[46],zmm10[47],zmm8[47],zmm10[56],zmm8[56],zmm10[57],zmm8[57],zmm10[58],zmm8[58],zmm10[59],zmm8[59],zmm10[60],zmm8[60],zmm10[61],zmm8[61],zmm10[62],zmm8[62],zmm10[63],zmm8[63]
-; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm8 = zmm10[0],zmm8[0],zmm10[1],zmm8[1],zmm10[2],zmm8[2],zmm10[3],zmm8[3],zmm10[4],zmm8[4],zmm10[5],zmm8[5],zmm10[6],zmm8[6],zmm10[7],zmm8[7],zmm10[16],zmm8[16],zmm10[17],zmm8[17],zmm10[18],zmm8[18],zmm10[19],zmm8[19],zmm10[20],zmm8[20],zmm10[21],zmm8[21],zmm10[22],zmm8[22],zmm10[23],zmm8[23],zmm10[32],zmm8[32],zmm10[33],zmm8[33],zmm10[34],zmm8[34],zmm10[35],zmm8[35],zmm10[36],zmm8[36],zmm10[37],zmm8[37],zmm10[38],zmm8[38],zmm10[39],zmm8[39],zmm10[48],zmm8[48],zmm10[49],zmm8[49],zmm10[50],zmm8[50],zmm10[51],zmm8[51],zmm10[52],zmm8[52],zmm10[53],zmm8[53],zmm10[54],zmm8[54],zmm10[55],zmm8[55]
-; VBMI-NEXT:    vpmulhuw %zmm12, %zmm14, %zmm12
-; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm14 = zmm0[0],zmm13[0],zmm0[1],zmm13[1],zmm0[2],zmm13[2],zmm0[3],zmm13[3],zmm0[4],zmm13[4],zmm0[5],zmm13[5],zmm0[6],zmm13[6],zmm0[7],zmm13[7],zmm0[16],zmm13[16],zmm0[17],zmm13[17],zmm0[18],zmm13[18],zmm0[19],zmm13[19],zmm0[20],zmm13[20],zmm0[21],zmm13[21],zmm0[22],zmm13[22],zmm0[23],zmm13[23],zmm0[32],zmm13[32],zmm0[33],zmm13[33],zmm0[34],zmm13[34],zmm0[35],zmm13[35],zmm0[36],zmm13[36],zmm0[37],zmm13[37],zmm0[38],zmm13[38],zmm0[39],zmm13[39],zmm0[48],zmm13[48],zmm0[49],zmm13[49],zmm0[50],zmm13[50],zmm0[51],zmm13[51],zmm0[52],zmm13[52],zmm0[53],zmm13[53],zmm0[54],zmm13[54],zmm0[55],zmm13[55]
-; VBMI-NEXT:    vpmulhuw %zmm4, %zmm14, %zmm4
-; VBMI-NEXT:    vpackuswb %zmm12, %zmm4, %zmm4
-; VBMI-NEXT:    vmovdqu8 %zmm0, %zmm4 {%k1}
-; VBMI-NEXT:    vpcmpnltub %zmm2, %zmm0, %k1
-; VBMI-NEXT:    vmovdqu8 %zmm11, %zmm2 {%k1} {z}
-; VBMI-NEXT:    vpmovb2m %zmm6, %k1
-; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm6 = zmm1[8],zmm13[8],zmm1[9],zmm13[9],zmm1[10],zmm13[10],zmm1[11],zmm13[11],zmm1[12],zmm13[12],zmm1[13],zmm13[13],zmm1[14],zmm13[14],zmm1[15],zmm13[15],zmm1[24],zmm13[24],zmm1[25],zmm13[25],zmm1[26],zmm13[26],zmm1[27],zmm13[27],zmm1[28],zmm13[28],zmm1[29],zmm13[29],zmm1[30],zmm13[30],zmm1[31],zmm13[31],zmm1[40],zmm13[40],zmm1[41],zmm13[41],zmm1[42],zmm13[42],zmm1[43],zmm13[43],zmm1[44],zmm13[44],zmm1[45],zmm13[45],zmm1[46],zmm13[46],zmm1[47],zmm13[47],zmm1[56],zmm13[56],zmm1[57],zmm13[57],zmm1[58],zmm13[58],zmm1[59],zmm13[59],zmm1[60],zmm13[60],zmm1[61],zmm13[61],zmm1[62],zmm13[62],zmm1[63],zmm13[63]
-; VBMI-NEXT:    vmovdqu8 %zmm2, %zmm4 {%k1}
-; VBMI-NEXT:    vpmulhuw %zmm7, %zmm6, %zmm2
-; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm7 = zmm1[0],zmm13[0],zmm1[1],zmm13[1],zmm1[2],zmm13[2],zmm1[3],zmm13[3],zmm1[4],zmm13[4],zmm1[5],zmm13[5],zmm1[6],zmm13[6],zmm1[7],zmm13[7],zmm1[16],zmm13[16],zmm1[17],zmm13[17],zmm1[18],zmm13[18],zmm1[19],zmm13[19],zmm1[20],zmm13[20],zmm1[21],zmm13[21],zmm1[22],zmm13[22],zmm1[23],zmm13[23],zmm1[32],zmm13[32],zmm1[33],zmm13[33],zmm1[34],zmm13[34],zmm1[35],zmm13[35],zmm1[36],zmm13[36],zmm1[37],zmm13[37],zmm1[38],zmm13[38],zmm1[39],zmm13[39],zmm1[48],zmm13[48],zmm1[49],zmm13[49],zmm1[50],zmm13[50],zmm1[51],zmm13[51],zmm1[52],zmm13[52],zmm1[53],zmm13[53],zmm1[54],zmm13[54],zmm1[55],zmm13[55]
-; VBMI-NEXT:    vptestnmb %zmm5, %zmm5, %k1
-; VBMI-NEXT:    vpmulhuw %zmm8, %zmm7, %zmm6
-; VBMI-NEXT:    vpackuswb %zmm2, %zmm6, %zmm2
-; VBMI-NEXT:    vmovdqu8 %zmm1, %zmm2 {%k1}
-; VBMI-NEXT:    vpcmpnltub %zmm3, %zmm1, %k1
-; VBMI-NEXT:    vmovdqu8 %zmm11, %zmm0 {%k1} {z}
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm9 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm12 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm6 = [84,82,81,79,77,75,74,72,71,69,67,66,64,63,61,60,58,57,55,54,52,51,49,48,47,45,44,42,41,40,38,37,36,34,33,32,31,29,28,27,26,25,23,22,21,20,19,18,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,0]
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm7 = [253,249,245,241,237,234,230,226,223,219,216,213,209,206,203,200,196,193,190,187,184,181,179,176,173,170,167,165,162,159,157,154,152,149,147,144,142,139,137,135,132,130,128,126,123,121,119,117,115,113,111,109,107,105,103,101,99,97,95,93,91,89,88,86]
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm8 = [241,225,211,196,182,169,156,143,130,118,106,95,84,73,62,52,42,32,22,13,4,251,242,233,225,217,209,201,193,186,178,171,164,157,150,144,137,131,125,119,113,107,101,95,90,84,79,74,68,63,58,53,49,44,39,35,30,26,21,17,13,9,5,0]
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm11 = [3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2]
+; VBMI-NEXT:    vbroadcasti32x4 {{.*#+}} zmm13 = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+; VBMI-NEXT:    # zmm13 = mem[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]
+; VBMI-NEXT:    vpternlogd {{.*#+}} zmm4 = -1
+; VBMI-NEXT:    vpxor %xmm15, %xmm15, %xmm15
+; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm16 = zmm0[8],zmm15[8],zmm0[9],zmm15[9],zmm0[10],zmm15[10],zmm0[11],zmm15[11],zmm0[12],zmm15[12],zmm0[13],zmm15[13],zmm0[14],zmm15[14],zmm0[15],zmm15[15],zmm0[24],zmm15[24],zmm0[25],zmm15[25],zmm0[26],zmm15[26],zmm0[27],zmm15[27],zmm0[28],zmm15[28],zmm0[29],zmm15[29],zmm0[30],zmm15[30],zmm0[31],zmm15[31],zmm0[40],zmm15[40],zmm0[41],zmm15[41],zmm0[42],zmm15[42],zmm0[43],zmm15[43],zmm0[44],zmm15[44],zmm0[45],zmm15[45],zmm0[46],zmm15[46],zmm0[47],zmm15[47],zmm0[56],zmm15[56],zmm0[57],zmm15[57],zmm0[58],zmm15[58],zmm0[59],zmm15[59],zmm0[60],zmm15[60],zmm0[61],zmm15[61],zmm0[62],zmm15[62],zmm0[63],zmm15[63]
+; VBMI-NEXT:    vpaddb %zmm4, %zmm2, %zmm5
 ; VBMI-NEXT:    vpmovb2m %zmm5, %k1
+; VBMI-NEXT:    vmovdqa64 %zmm7, %zmm2
+; VBMI-NEXT:    vmovdqa64 %zmm9, %zmm10
+; VBMI-NEXT:    vmovdqa64 %zmm12, %zmm17
+; VBMI-NEXT:    vpermt2b %zmm11, %zmm5, %zmm17
+; VBMI-NEXT:    vpermt2b %zmm6, %zmm5, %zmm2
+; VBMI-NEXT:    vpermt2b %zmm8, %zmm5, %zmm10
+; VBMI-NEXT:    vmovdqu8 %zmm2, %zmm10 {%k1}
+; VBMI-NEXT:    vmovdqu8 %zmm13, %zmm17 {%k1}
+; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm14 = zmm10[8],zmm17[8],zmm10[9],zmm17[9],zmm10[10],zmm17[10],zmm10[11],zmm17[11],zmm10[12],zmm17[12],zmm10[13],zmm17[13],zmm10[14],zmm17[14],zmm10[15],zmm17[15],zmm10[24],zmm17[24],zmm10[25],zmm17[25],zmm10[26],zmm17[26],zmm10[27],zmm17[27],zmm10[28],zmm17[28],zmm10[29],zmm17[29],zmm10[30],zmm17[30],zmm10[31],zmm17[31],zmm10[40],zmm17[40],zmm10[41],zmm17[41],zmm10[42],zmm17[42],zmm10[43],zmm17[43],zmm10[44],zmm17[44],zmm10[45],zmm17[45],zmm10[46],zmm17[46],zmm10[47],zmm17[47],zmm10[56],zmm17[56],zmm10[57],zmm17[57],zmm10[58],zmm17[58],zmm10[59],zmm17[59],zmm10[60],zmm17[60],zmm10[61],zmm17[61],zmm10[62],zmm17[62],zmm10[63],zmm17[63]
+; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm2 = zmm10[0],zmm17[0],zmm10[1],zmm17[1],zmm10[2],zmm17[2],zmm10[3],zmm17[3],zmm10[4],zmm17[4],zmm10[5],zmm17[5],zmm10[6],zmm17[6],zmm10[7],zmm17[7],zmm10[16],zmm17[16],zmm10[17],zmm17[17],zmm10[18],zmm17[18],zmm10[19],zmm17[19],zmm10[20],zmm17[20],zmm10[21],zmm17[21],zmm10[22],zmm17[22],zmm10[23],zmm17[23],zmm10[32],zmm17[32],zmm10[33],zmm17[33],zmm10[34],zmm17[34],zmm10[35],zmm17[35],zmm10[36],zmm17[36],zmm10[37],zmm17[37],zmm10[38],zmm17[38],zmm10[39],zmm17[39],zmm10[48],zmm17[48],zmm10[49],zmm17[49],zmm10[50],zmm17[50],zmm10[51],zmm17[51],zmm10[52],zmm17[52],zmm10[53],zmm17[53],zmm10[54],zmm17[54],zmm10[55],zmm17[55]
+; VBMI-NEXT:    vpaddb %zmm4, %zmm3, %zmm10
+; VBMI-NEXT:    vptestnmb %zmm5, %zmm5, %k1
+; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm4 = zmm1[8],zmm15[8],zmm1[9],zmm15[9],zmm1[10],zmm15[10],zmm1[11],zmm15[11],zmm1[12],zmm15[12],zmm1[13],zmm15[13],zmm1[14],zmm15[14],zmm1[15],zmm15[15],zmm1[24],zmm15[24],zmm1[25],zmm15[25],zmm1[26],zmm15[26],zmm1[27],zmm15[27],zmm1[28],zmm15[28],zmm1[29],zmm15[29],zmm1[30],zmm15[30],zmm1[31],zmm15[31],zmm1[40],zmm15[40],zmm1[41],zmm15[41],zmm1[42],zmm15[42],zmm1[43],zmm15[43],zmm1[44],zmm15[44],zmm1[45],zmm15[45],zmm1[46],zmm15[46],zmm1[47],zmm15[47],zmm1[56],zmm15[56],zmm1[57],zmm15[57],zmm1[58],zmm15[58],zmm1[59],zmm15[59],zmm1[60],zmm15[60],zmm1[61],zmm15[61],zmm1[62],zmm15[62],zmm1[63],zmm15[63]
+; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm5 = zmm1[0],zmm15[0],zmm1[1],zmm15[1],zmm1[2],zmm15[2],zmm1[3],zmm15[3],zmm1[4],zmm15[4],zmm1[5],zmm15[5],zmm1[6],zmm15[6],zmm1[7],zmm15[7],zmm1[16],zmm15[16],zmm1[17],zmm15[17],zmm1[18],zmm15[18],zmm1[19],zmm15[19],zmm1[20],zmm15[20],zmm1[21],zmm15[21],zmm1[22],zmm15[22],zmm1[23],zmm15[23],zmm1[32],zmm15[32],zmm1[33],zmm15[33],zmm1[34],zmm15[34],zmm1[35],zmm15[35],zmm1[36],zmm15[36],zmm1[37],zmm15[37],zmm1[38],zmm15[38],zmm1[39],zmm15[39],zmm1[48],zmm15[48],zmm1[49],zmm15[49],zmm1[50],zmm15[50],zmm1[51],zmm15[51],zmm1[52],zmm15[52],zmm1[53],zmm15[53],zmm1[54],zmm15[54],zmm1[55],zmm15[55]
+; VBMI-NEXT:    vpmulhuw %zmm14, %zmm16, %zmm14
+; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm16 = zmm0[0],zmm15[0],zmm0[1],zmm15[1],zmm0[2],zmm15[2],zmm0[3],zmm15[3],zmm0[4],zmm15[4],zmm0[5],zmm15[5],zmm0[6],zmm15[6],zmm0[7],zmm15[7],zmm0[16],zmm15[16],zmm0[17],zmm15[17],zmm0[18],zmm15[18],zmm0[19],zmm15[19],zmm0[20],zmm15[20],zmm0[21],zmm15[21],zmm0[22],zmm15[22],zmm0[23],zmm15[23],zmm0[32],zmm15[32],zmm0[33],zmm15[33],zmm0[34],zmm15[34],zmm0[35],zmm15[35],zmm0[36],zmm15[36],zmm0[37],zmm15[37],zmm0[38],zmm15[38],zmm0[39],zmm15[39],zmm0[48],zmm15[48],zmm0[49],zmm15[49],zmm0[50],zmm15[50],zmm0[51],zmm15[51],zmm0[52],zmm15[52],zmm0[53],zmm15[53],zmm0[54],zmm15[54],zmm0[55],zmm15[55]
+; VBMI-NEXT:    vpermt2b %zmm6, %zmm10, %zmm7
+; VBMI-NEXT:    vpermt2b %zmm8, %zmm10, %zmm9
+; VBMI-NEXT:    vpermt2b %zmm11, %zmm10, %zmm12
+; VBMI-NEXT:    vpmulhuw %zmm2, %zmm16, %zmm2
+; VBMI-NEXT:    vpackuswb %zmm14, %zmm2, %zmm2
 ; VBMI-NEXT:    vmovdqu8 %zmm0, %zmm2 {%k1}
-; VBMI-NEXT:    vmovdqa64 %zmm4, %zmm0
-; VBMI-NEXT:    vmovdqa64 %zmm2, %zmm1
+; VBMI-NEXT:    vpmovb2m %zmm10, %k1
+; VBMI-NEXT:    vmovdqa64 %zmm2, %zmm0
+; VBMI-NEXT:    vmovdqu8 %zmm7, %zmm9 {%k1}
+; VBMI-NEXT:    vmovdqu8 %zmm13, %zmm12 {%k1}
+; VBMI-NEXT:    vpunpckhbw {{.*#+}} zmm3 = zmm9[8],zmm12[8],zmm9[9],zmm12[9],zmm9[10],zmm12[10],zmm9[11],zmm12[11],zmm9[12],zmm12[12],zmm9[13],zmm12[13],zmm9[14],zmm12[14],zmm9[15],zmm12[15],zmm9[24],zmm12[24],zmm9[25],zmm12[25],zmm9[26],zmm12[26],zmm9[27],zmm12[27],zmm9[28],zmm12[28],zmm9[29],zmm12[29],zmm9[30],zmm12[30],zmm9[31],zmm12[31],zmm9[40],zmm12[40],zmm9[41],zmm12[41],zmm9[42],zmm12[42],zmm9[43],zmm12[43],zmm9[44],zmm12[44],zmm9[45],zmm12[45],zmm9[46],zmm12[46],zmm9[47],zmm12[47],zmm9[56],zmm12[56],zmm9[57],zmm12[57],zmm9[58],zmm12[58],zmm9[59],zmm12[59],zmm9[60],zmm12[60],zmm9[61],zmm12[61],zmm9[62],zmm12[62],zmm9[63],zmm12[63]
+; VBMI-NEXT:    vpunpcklbw {{.*#+}} zmm6 = zmm9[0],zmm12[0],zmm9[1],zmm12[1],zmm9[2],zmm12[2],zmm9[3],zmm12[3],zmm9[4],zmm12[4],zmm9[5],zmm12[5],zmm9[6],zmm12[6],zmm9[7],zmm12[7],zmm9[16],zmm12[16],zmm9[17],zmm12[17],zmm9[18],zmm12[18],zmm9[19],zmm12[19],zmm9[20],zmm12[20],zmm9[21],zmm12[21],zmm9[22],zmm12[22],zmm9[23],zmm12[23],zmm9[32],zmm12[32],zmm9[33],zmm12[33],zmm9[34],zmm12[34],zmm9[35],zmm12[35],zmm9[36],zmm12[36],zmm9[37],zmm12[37],zmm9[38],zmm12[38],zmm9[39],zmm12[39],zmm9[48],zmm12[48],zmm9[49],zmm12[49],zmm9[50],zmm12[50],zmm9[51],zmm12[51],zmm9[52],zmm12[52],zmm9[53],zmm12[53],zmm9[54],zmm12[54],zmm9[55],zmm12[55]
+; VBMI-NEXT:    vptestnmb %zmm10, %zmm10, %k1
+; VBMI-NEXT:    vpmulhuw %zmm3, %zmm4, %zmm3
+; VBMI-NEXT:    vpmulhuw %zmm6, %zmm5, %zmm4
+; VBMI-NEXT:    vpackuswb %zmm3, %zmm4, %zmm3
+; VBMI-NEXT:    vmovdqu8 %zmm1, %zmm3 {%k1}
+; VBMI-NEXT:    vmovdqa64 %zmm3, %zmm1
 ; VBMI-NEXT:    retq
   %q = udiv <128 x i8> %x, %y
   ret <128 x i8> %q
