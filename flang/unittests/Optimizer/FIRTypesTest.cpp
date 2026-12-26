@@ -321,16 +321,19 @@ TEST_F(FIRTypesTest, isVolatileType) {
   mlir::Type i32 = mlir::IntegerType::get(&context, 32);
 
   mlir::Type i32NonVolatileRef = fir::ReferenceType::get(i32);
+  mlir::Type i32NonVolatilePtr = fir::PointerType::get(i32);
   mlir::Type i32NonVolatileBox = fir::BoxType::get(i32);
   mlir::Type i32NonVolatileClass = fir::ClassType::get(i32);
 
   // Ensure the default value is false
   EXPECT_EQ(i32NonVolatileRef, fir::ReferenceType::get(i32, false));
+  EXPECT_EQ(i32NonVolatilePtr, fir::PointerType::get(i32, false));
   EXPECT_EQ(i32NonVolatileBox, fir::BoxType::get(i32, false));
   EXPECT_EQ(i32NonVolatileClass, fir::ClassType::get(i32, false));
 
   EXPECT_FALSE(fir::isa_volatile_type(i32));
   EXPECT_FALSE(fir::isa_volatile_type(i32NonVolatileRef));
+  EXPECT_FALSE(fir::isa_volatile_type(i32NonVolatilePtr));
   EXPECT_FALSE(fir::isa_volatile_type(i32NonVolatileBox));
   EXPECT_FALSE(fir::isa_volatile_type(i32NonVolatileClass));
 
@@ -339,16 +342,27 @@ TEST_F(FIRTypesTest, isVolatileType) {
 
   mlir::Type i32VolatileRef =
       fir::updateTypeWithVolatility(i32NonVolatileRef, true);
+  mlir::Type i32VolatilePtr =
+      fir::updateTypeWithVolatility(i32NonVolatilePtr, true);
   mlir::Type i32VolatileBox =
       fir::updateTypeWithVolatility(i32NonVolatileBox, true);
   mlir::Type i32VolatileClass =
       fir::updateTypeWithVolatility(i32NonVolatileClass, true);
 
   EXPECT_TRUE(fir::isa_volatile_type(i32VolatileRef));
+  EXPECT_TRUE(fir::isa_volatile_type(i32VolatilePtr));
   EXPECT_TRUE(fir::isa_volatile_type(i32VolatileBox));
   EXPECT_TRUE(fir::isa_volatile_type(i32VolatileClass));
 
   EXPECT_EQ(i32VolatileRef, fir::ReferenceType::get(i32, true));
+  EXPECT_EQ(i32VolatilePtr, fir::PointerType::get(i32, true));
   EXPECT_EQ(i32VolatileBox, fir::BoxType::get(i32, true));
   EXPECT_EQ(i32VolatileClass, fir::ClassType::get(i32, true));
+
+  // Ensure getBoxTypeWithNewShape preserves volatility on fir.ptr.
+  auto boxVolatilePtr = fir::BoxType::get(i32VolatilePtr);
+  fir::BaseBoxType reshapedBox = boxVolatilePtr.getBoxTypeWithNewShape(1);
+  auto reshapedPtr = mlir::dyn_cast<fir::PointerType>(reshapedBox.getEleTy());
+  ASSERT_TRUE(reshapedPtr);
+  EXPECT_TRUE(reshapedPtr.isVolatile());
 }
