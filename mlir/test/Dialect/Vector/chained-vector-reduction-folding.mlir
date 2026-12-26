@@ -179,3 +179,41 @@ func.func @negative_reduce_different_scalability(
   %r1 = vector.reduction <add>, %b, %r0 : vector<4xi32> into i32
   return %r1 : i32
 }
+
+// The second reduction is masked, so the pair is not folded. The mask applies
+// only to %b, and `vector.mask` can hold only one maskable operation.
+
+// CHECK-LABEL:   func.func @negative_reduce_2x_masked_i32(
+// CHECK-SAME:     %[[A:.+]]: vector<8xi32>, %[[B:.+]]: vector<8xi32>, %[[MASK:.+]]: vector<8xi1>, %[[INIT:.+]]: i32)
+// CHECK:            %[[FIRST:.+]] = vector.reduction <add>, %[[A]], %[[INIT]] : vector<8xi32> into i32
+// CHECK-NEXT:       %[[SECOND:.+]] = vector.mask %[[MASK]] { vector.reduction <add>, %[[B]], %[[FIRST]] : vector<8xi32> into i32 } : vector<8xi1> -> i32
+// CHECK-NEXT:       return %[[SECOND]] : i32
+func.func @negative_reduce_2x_masked_i32(
+    %a: vector<8xi32>, %b: vector<8xi32>, %mask: vector<8xi1>, %init: i32) -> i32 {
+  %r0 = vector.reduction <add>, %a, %init : vector<8xi32> into i32
+  %r1 = vector.mask %mask {
+    vector.reduction <add>, %b, %r0 : vector<8xi32> into i32
+  } : vector<8xi1> -> i32
+  return %r1 : i32
+}
+
+// The reduction is masked, so the redundant zero addition is not eliminated.
+// Eliminating it would create a new addition inside the `vector.mask` region.
+
+// CHECK-LABEL:   func.func @negative_reduce_masked_zero_add_fp32(
+// CHECK-SAME:     %[[A:.+]]: vector<8xf32>, %[[B:.+]]: vector<8xf32>, %[[MASK:.+]]: vector<8xi1>, %[[INIT:.+]]: f32)
+// CHECK:            %[[ZERO:.+]] = arith.constant dense<0.000000e+00> : vector<8xf32>
+// CHECK-NEXT:       %[[ADD0:.+]] = arith.addf %[[A]], %[[ZERO]] : vector<8xf32>
+// CHECK-NEXT:       %[[ADD1:.+]] = arith.addf %[[ADD0]], %[[B]] : vector<8xf32>
+// CHECK-NEXT:       %[[RES:.+]] = vector.mask %[[MASK]] { vector.reduction <add>, %[[ADD1]], %[[INIT]] : vector<8xf32> into f32 } : vector<8xi1> -> f32
+// CHECK-NEXT:       return %[[RES]] : f32
+func.func @negative_reduce_masked_zero_add_fp32(
+    %a: vector<8xf32>, %b: vector<8xf32>, %mask: vector<8xi1>, %init: f32) -> f32 {
+  %zero = arith.constant dense<0.0> : vector<8xf32>
+  %x = arith.addf %a, %zero : vector<8xf32>
+  %y = arith.addf %x, %b : vector<8xf32>
+  %r = vector.mask %mask {
+    vector.reduction <add>, %y, %init : vector<8xf32> into f32
+  } : vector<8xi1> -> f32
+  return %r : f32
+}

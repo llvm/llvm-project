@@ -2037,6 +2037,11 @@ struct ChainedReduction final : OpRewritePattern<vector::ReductionOp> {
     if (op.getKind() != vector::CombiningKind::ADD)
       return failure();
 
+    // The fold would create the addition inside the vector.mask region, and the
+    // mask must not apply to the parent's vector.
+    if (op.isMasked())
+      return rewriter.notifyMatchFailure(op, "masked reduction");
+
     // Accumulator is optional.
     Value acc = op.getAcc();
     if (!acc)
@@ -2326,6 +2331,11 @@ struct ReduceRedundantZero final : OpRewritePattern<vector::ReductionOp> {
     // TODO: Handle other reduction kinds and their identity values.
     if (op.getKind() != vector::CombiningKind::ADD)
       return failure();
+
+    // The rewrite would create a new addition inside the vector.mask region,
+    // and the mask must not apply to the operands of the eliminated addition.
+    if (op.isMasked())
+      return rewriter.notifyMatchFailure(op, "masked reduction");
 
     Type elemType = op.getSourceVectorType().getElementType();
     // The integer case should be handled by `arith.addi` folders, only check
