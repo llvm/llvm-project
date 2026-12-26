@@ -107,10 +107,8 @@ void still_forbidden() {
 
   UResult = std::locale::category::collate << 1u;
   UResult = std::locale::category::ctype << 1;
-  // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a binary bitwise operator
   UResult = std::locale::category::monetary >> 1u;
   UResult = std::locale::category::numeric >> 1;
-  // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a binary bitwise operator
 
   UResult = ~std::locale::category::messages;
   // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a unary bitwise operator
@@ -126,7 +124,6 @@ void still_forbidden() {
   // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a binary bitwise operator
 
   UResult = std::ctype_base::mask::upper << 1;
-  // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a binary bitwise operator
   UResult = std::ctype_base::mask::lower << 1u;
   UResult = std::ctype_base::mask::alpha >> 1u;
   UResult = std::ctype_base::mask::digit >> 1u;
@@ -145,10 +142,8 @@ void still_forbidden() {
   // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a binary bitwise operator
 
   UResult = std::ios_base::fmtflags::basefield >> 1;
-  // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a binary bitwise operator
   UResult = std::ios_base::fmtflags::left >> 1u;
   UResult = std::ios_base::fmtflags::right << 1;
-  // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a binary bitwise operator
   UResult = std::ios_base::fmtflags::internal << 1u;
 
   UResult = ~std::ios_base::fmtflags::adjustfield;
@@ -165,10 +160,8 @@ void still_forbidden() {
   // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a binary bitwise operator
 
   UResult = std::ios_base::iostate::eofbit << 1;
-  // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a binary bitwise operator
   UResult = std::ios_base::iostate::goodbit << 1u;
   UResult = std::ios_base::iostate::badbit >> 1;
-  // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a binary bitwise operator
   UResult = std::ios_base::iostate::failbit >> 1u;
 
   UResult = ~std::ios_base::iostate::eofbit;
@@ -185,10 +178,8 @@ void still_forbidden() {
   // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a binary bitwise operator
 
   UResult = std::ios_base::out >> 1;
-  // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a binary bitwise operator
   UResult = std::ios_base::trunc >> 1u;
   UResult = std::ios_base::ate << 1;
-  // CHECK-MESSAGES: [[@LINE-1]]:13: warning: use of a signed integer operand with a binary bitwise operator
   UResult = std::ios_base::ate << 1u;
 
   UResult = ~std::ios_base::openmode::app;

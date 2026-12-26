@@ -58,10 +58,11 @@ void SignedBitwiseCheck::registerMatchers(MatchFinder *Finder) {
 
   // Shifting and complement is not allowed for any signed integer type because
   // the sign bit may corrupt the result.
+  // The right operand of a shift is a count, not the value being shifted.
   Finder->addMatcher(
       binaryOperator(hasAnyOperatorName("<<", ">>", "<<=", ">>="),
-                     hasEitherOperand(SignedIntegerOperand),
-                     hasLHS(hasType(isInteger())), hasRHS(hasType(isInteger())))
+                     hasLHS(SignedIntegerOperand), hasLHS(hasType(isInteger())),
+                     hasRHS(hasType(isInteger())))
           .bind("binary-sign-interference"),
       this);
 
