@@ -52,6 +52,47 @@ TEST_F(LlvmLibcVecCoshfTest, Overflow) {
   EXPECT_SIMD_EQ(wrap_ref<CoshfOp>(x, -x), wrap_vector<CoshfOp>(x, -x));
 }
 
+TEST_F(LlvmLibcVecCoshfTest, FastPathBoundariesInMixedLanes) {
+  constexpr float FAST = 0.5f;
+  const float inputs[] = {
+      -0.0f,           inf,
+      neg_inf,         aNaN,
+      -0x1p-149f,      0x1p-26f,
+      0x1.000002p-26f, 0x1.4p-4f,
+      0x1.400002p-4f,  0x1.65a9f6p+6f,
+      -0x1.65a9f6p+6f, 0x1.65a9f8p+6f,
+      -0x1.65a9f8p+6f, 90.0f,
+      -90.0f,
+  };
+  constexpr size_t LANES =
+      LIBC_NAMESPACE::cpp::internal::native_vector_size<float>;
+  for (size_t lane = 0; lane < LANES; ++lane) {
+    for (float x : inputs) {
+      EXPECT_SIMD_EQ(wrap_ref<CoshfOp>(FAST, x, lane),
+                     wrap_vector<CoshfOp>(FAST, x, lane));
+      EXPECT_SIMD_EQ(wrap_ref<CoshfOp>(x, FAST, lane),
+                     wrap_vector<CoshfOp>(x, FAST, lane));
+    }
+  }
+}
+
+TEST_F(LlvmLibcVecCoshfTest, RoundingToOneBoundary) {
+  constexpr float CONTROL = 0.5f;
+  constexpr size_t LANES =
+      LIBC_NAMESPACE::cpp::internal::native_vector_size<float>;
+  constexpr uint32_t LAST_ROUNDING_TO_ONE = 0x39b5'04f3U;
+  for (uint32_t offset = 0; offset < 2; ++offset) {
+    const float x = FPBits(LAST_ROUNDING_TO_ONE + offset).get_val();
+    const float expected = FPBits(0x3f80'0000U + offset).get_val();
+    EXPECT_SIMD_EQ(splat(expected), wrap_vector<CoshfOp>(x));
+    for (size_t lane = 0; lane < LANES; ++lane) {
+      auto ref = wrap_ref<CoshfOp>(CONTROL);
+      ref[lane] = expected;
+      EXPECT_SIMD_EQ(ref, wrap_vector<CoshfOp>(CONTROL, x, lane));
+    }
+  }
+}
+
 TEST_F(LlvmLibcVecCoshfTest, InFloatRange) {
   TEST_MATHVEC_FLOAT_RANGE(CoshfOp);
 }

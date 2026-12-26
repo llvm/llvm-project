@@ -14,11 +14,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATHVEC_COSHF_H
 #define LLVM_LIBC_SRC___SUPPORT_MATHVEC_COSHF_H
 
-#include "src/__support/CPP/simd.h"
-#define LIBC_MATH_HAS_NO_ERRNO
-#define LIBC_MATH_HAS_NO_EXCEPT
-#define LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-#include "src/__support/math/coshf.h"
+#include "sinhfcoshf_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -26,7 +22,7 @@ namespace mathvec {
 
 template <size_t N>
 LIBC_INLINE cpp::simd<float, N> coshf(cpp::simd<float, N> x) {
-  return cpp::map(x, [](float a) { return math::coshf(a); });
+  return sinhfcoshf_internal::evaluate<false>(x);
 }
 
 } // namespace mathvec
