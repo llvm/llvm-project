@@ -140,6 +140,21 @@ void TestData() {
   // CHECK-NEXT: internal_symbolizer.cpp:[[# @LINE - 13]]
 }
 
+// Looks like a Microsoft mangled name, which must not be demangled.
+int question_mark_var __asm__("?var") = 1;
+
+void TestQuestionMark() {
+  auto modul_offset = GetModuleAndOffset(&question_mark_var);
+  char buffer[1024] = {};
+  {
+    ScopedInSymbolizer in_symbolizer;
+    assert(__sanitizer_symbolize_data(modul_offset.first, modul_offset.second,
+                                      buffer, std::size(buffer)));
+  }
+  fprintf(stderr, "%s: %s\n", __FUNCTION__, buffer);
+  // CHECK-LABEL: TestQuestionMark: ?var
+}
+
 __attribute__((noinline)) std::string SymbolizeLocalVars(const void *pc) {
   auto modul_offset = GetModuleAndOffset(pc);
   char buffer[1024] = {};
@@ -207,6 +222,7 @@ int main() {
   TestNoInline();
   TestLongFunctionNames();
   TestData();
+  TestQuestionMark();
   TestFrame();
   TestDisabledInlineFrames();
   TestFlush();

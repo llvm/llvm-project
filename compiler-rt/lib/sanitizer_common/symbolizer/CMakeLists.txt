@@ -188,7 +188,8 @@ foreach(arch ${INTERNAL_SYMBOLIZER_SUPPORTED_ARCH})
            ${LLVM_ARCHIVES}
            ${ZLIB_BUILD}/libz.a)
   add_custom_command(OUTPUT ${OUTPUT}
-    DEPENDS sanitizer_symbolize.cpp
+    DEPENDS sanitizer_elf_only.cpp
+            sanitizer_symbolize.cpp
             sanitizer_wrappers.cpp
             ${NAME}LLVM.${arch}
             ${LIBS}
@@ -197,10 +198,11 @@ foreach(arch ${INTERNAL_SYMBOLIZER_SUPPORTED_ARCH})
             ${LLVM_TOOLS_BINARY_DIR}/opt
             ${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy
     WORKING_DIRECTORY ${BUILD_DIR}
-    COMMAND ${CMAKE_CXX_COMPILER} ${SYMBOLIZER_FLAGS} ${SRC_DIR}/sanitizer_symbolize.cpp ${SRC_DIR}/sanitizer_wrappers.cpp -c
+    COMMAND ${CMAKE_CXX_COMPILER} ${SYMBOLIZER_FLAGS} ${SRC_DIR}/sanitizer_elf_only.cpp ${SRC_DIR}/sanitizer_symbolize.cpp ${SRC_DIR}/sanitizer_wrappers.cpp -c
     # Merge the object files together. The linker takes only the needed archive
     # members, and libc++ members ask for unavailable dependent libraries.
-    COMMAND ${LLVM_TOOLS_BINARY_DIR}/ld.lld -r --lto-emit-llvm --lto-O0 --no-dependent-libraries ${UNDEFINED_SYMBOLS} sanitizer_symbolize.o sanitizer_wrappers.o ${LIBS} -o all.bc
+    # sanitizer_elf_only.o goes first to override functions from LLVM libraries.
+    COMMAND ${LLVM_TOOLS_BINARY_DIR}/ld.lld -r --lto-emit-llvm --lto-O0 --no-dependent-libraries --allow-multiple-definition ${UNDEFINED_SYMBOLS} sanitizer_elf_only.o sanitizer_symbolize.o sanitizer_wrappers.o ${LIBS} -o all.bc
     COMMAND ${LLVM_TOOLS_BINARY_DIR}/opt -passes=internalize -internalize-public-api-list=${SYMBOLIZER_API_LIST} all.bc -o opt.bc
     COMMAND ${CMAKE_C_COMPILER} ${FLAGS} -fno-lto -c opt.bc -o ${OUTPUT}
     COMMAND ${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy --strip-unneeded ${OUTPUT}
