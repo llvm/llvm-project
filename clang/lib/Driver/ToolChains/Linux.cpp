@@ -18,6 +18,7 @@
 #include "clang/Driver/Driver.h"
 #include "clang/Driver/SanitizerArgs.h"
 #include "clang/Options/Options.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/ProfileData/InstrProf.h"
 #include "llvm/Support/Path.h"
@@ -563,6 +564,19 @@ void Linux::addClangTargetOptions(const llvm::opt::ArgList &DriverArgs,
                                      DeviceOffloadKind);
 }
 
+/// Get the architecture name that musl uses for its dynamic linker. The target
+/// triple may spell it in another way.
+static StringRef getMuslArchName(const llvm::Triple &Triple) {
+  StringRef Name = Triple.getArchName();
+  return llvm::StringSwitch<StringRef>(Name)
+      .Case("amd64", "x86_64")
+      .Case("arm64", "aarch64")
+      .Case("ppc64", "powerpc64")
+      .Case("ppc64le", "powerpc64le")
+      .Case("systemz", "s390x")
+      .Default(Name);
+}
+
 std::string Linux::getDynamicLinker(const ArgList &Args) const {
   const llvm::Triple::ArchType Arch = getArch();
   const llvm::Triple &Triple = getTriple();
@@ -599,7 +613,7 @@ std::string Linux::getDynamicLinker(const ArgList &Args) const {
       ArchName = "i386";
       break;
     case llvm::Triple::x86_64:
-      ArchName = Triple.isX32() ? "x32" : Triple.getArchName().str();
+      ArchName = Triple.isX32() ? "x32" : getMuslArchName(Triple).str();
       break;
     case llvm::Triple::mips:
     case llvm::Triple::mipsel:
@@ -625,7 +639,7 @@ std::string Linux::getDynamicLinker(const ArgList &Args) const {
       break;
     }
     default:
-      ArchName = Triple.getArchName().str();
+      ArchName = getMuslArchName(Triple).str();
     }
     if (IsArm &&
         (Triple.getEnvironment() == llvm::Triple::MuslEABIHF ||
