@@ -7,13 +7,9 @@
 define void @xvsigncov_b(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: xvsigncov_b:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvld $xr0, $a2, 0
-; CHECK-NEXT:    xvld $xr1, $a1, 0
-; CHECK-NEXT:    xvneg.b $xr2, $xr0
-; CHECK-NEXT:    xvslti.b $xr3, $xr1, 0
-; CHECK-NEXT:    xvseqi.b $xr1, $xr1, 0
-; CHECK-NEXT:    xvandn.v $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr0, $xr2, $xr3
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvld $xr1, $a2, 0
+; CHECK-NEXT:    xvsigncov.b $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -33,13 +29,9 @@ entry:
 define void @xvsigncov_h(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: xvsigncov_h:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvld $xr0, $a2, 0
-; CHECK-NEXT:    xvld $xr1, $a1, 0
-; CHECK-NEXT:    xvneg.h $xr2, $xr0
-; CHECK-NEXT:    xvslti.h $xr3, $xr1, 0
-; CHECK-NEXT:    xvseqi.h $xr1, $xr1, 0
-; CHECK-NEXT:    xvandn.v $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr0, $xr2, $xr3
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvld $xr1, $a2, 0
+; CHECK-NEXT:    xvsigncov.h $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -59,13 +51,9 @@ entry:
 define void @xvsigncov_w(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: xvsigncov_w:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvld $xr0, $a2, 0
-; CHECK-NEXT:    xvld $xr1, $a1, 0
-; CHECK-NEXT:    xvneg.w $xr2, $xr0
-; CHECK-NEXT:    xvslti.w $xr3, $xr1, 0
-; CHECK-NEXT:    xvseqi.w $xr1, $xr1, 0
-; CHECK-NEXT:    xvandn.v $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr0, $xr2, $xr3
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvld $xr1, $a2, 0
+; CHECK-NEXT:    xvsigncov.w $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -85,13 +73,9 @@ entry:
 define void @xvsigncov_d(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: xvsigncov_d:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvld $xr0, $a2, 0
-; CHECK-NEXT:    xvld $xr1, $a1, 0
-; CHECK-NEXT:    xvneg.d $xr2, $xr0
-; CHECK-NEXT:    xvslti.d $xr3, $xr1, 0
-; CHECK-NEXT:    xvseqi.d $xr1, $xr1, 0
-; CHECK-NEXT:    xvandn.v $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr0, $xr2, $xr3
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvld $xr1, $a2, 0
+; CHECK-NEXT:    xvsigncov.d $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -111,13 +95,9 @@ entry:
 define void @xvsigncov_w_ne(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: xvsigncov_w_ne:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvld $xr0, $a2, 0
-; CHECK-NEXT:    xvld $xr1, $a1, 0
-; CHECK-NEXT:    xvneg.w $xr2, $xr0
-; CHECK-NEXT:    xvslti.w $xr3, $xr1, 0
-; CHECK-NEXT:    xvseqi.w $xr1, $xr1, 0
-; CHECK-NEXT:    xvandn.v $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr0, $xr2, $xr3
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvld $xr1, $a2, 0
+; CHECK-NEXT:    xvsigncov.w $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -137,14 +117,9 @@ entry:
 define void @xvsigncov_w_gt_lt(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: xvsigncov_w_gt_lt:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvld $xr0, $a2, 0
-; CHECK-NEXT:    xvld $xr1, $a1, 0
-; CHECK-NEXT:    xvneg.w $xr2, $xr0
-; CHECK-NEXT:    xvrepli.b $xr3, 0
-; CHECK-NEXT:    xvslt.w $xr3, $xr3, $xr1
-; CHECK-NEXT:    xvsrai.w $xr1, $xr1, 31
-; CHECK-NEXT:    xvand.v $xr1, $xr1, $xr2
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr3
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvld $xr1, $a2, 0
+; CHECK-NEXT:    xvsigncov.w $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -164,14 +139,9 @@ entry:
 define void @xvsigncov_w_lt_gt(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: xvsigncov_w_lt_gt:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvld $xr0, $a2, 0
-; CHECK-NEXT:    xvld $xr1, $a1, 0
-; CHECK-NEXT:    xvneg.w $xr2, $xr0
-; CHECK-NEXT:    xvrepli.b $xr3, 0
-; CHECK-NEXT:    xvslti.w $xr4, $xr1, 0
-; CHECK-NEXT:    xvslt.w $xr1, $xr3, $xr1
-; CHECK-NEXT:    xvand.v $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr0, $xr2, $xr4
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvld $xr1, $a2, 0
+; CHECK-NEXT:    xvsigncov.w $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -191,13 +161,9 @@ entry:
 define void @xvsigncov_w_eq_lt(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: xvsigncov_w_eq_lt:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvld $xr0, $a2, 0
-; CHECK-NEXT:    xvld $xr1, $a1, 0
-; CHECK-NEXT:    xvneg.w $xr2, $xr0
-; CHECK-NEXT:    xvslti.w $xr3, $xr1, 0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr0, $xr2, $xr3
-; CHECK-NEXT:    xvseqi.w $xr1, $xr1, 0
-; CHECK-NEXT:    xvandn.v $xr0, $xr1, $xr0
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvld $xr1, $a2, 0
+; CHECK-NEXT:    xvsigncov.w $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -217,14 +183,9 @@ entry:
 define void @xvsigncov_w_ne_ge(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: xvsigncov_w_ne_ge:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvld $xr0, $a2, 0
-; CHECK-NEXT:    xvld $xr1, $a1, 0
-; CHECK-NEXT:    xvneg.w $xr2, $xr0
-; CHECK-NEXT:    xvrepli.b $xr3, -1
-; CHECK-NEXT:    xvslt.w $xr3, $xr3, $xr1
-; CHECK-NEXT:    xvseqi.w $xr1, $xr1, 0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr2, $xr0, $xr3
-; CHECK-NEXT:    xvandn.v $xr0, $xr1, $xr0
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvld $xr1, $a2, 0
+; CHECK-NEXT:    xvsigncov.w $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -246,11 +207,8 @@ define void @xvsigncov_w_neg(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    xvld $xr0, $a2, 0
 ; CHECK-NEXT:    xvld $xr1, $a1, 0
-; CHECK-NEXT:    xvneg.w $xr2, $xr0
-; CHECK-NEXT:    xvslti.w $xr3, $xr1, 0
-; CHECK-NEXT:    xvseqi.w $xr1, $xr1, 0
-; CHECK-NEXT:    xvandn.v $xr1, $xr1, $xr2
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr3
+; CHECK-NEXT:    xvneg.w $xr0, $xr0
+; CHECK-NEXT:    xvsigncov.w $xr0, $xr1, $xr0
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -273,11 +231,7 @@ define void @xvsigncov_w_sub(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-NEXT:    xvld $xr0, $a1, 0
 ; CHECK-NEXT:    xvld $xr1, $a2, 0
 ; CHECK-NEXT:    xvsub.w $xr1, $xr1, $xr0
-; CHECK-NEXT:    xvneg.w $xr2, $xr1
-; CHECK-NEXT:    xvslti.w $xr3, $xr0, 0
-; CHECK-NEXT:    xvseqi.w $xr0, $xr0, 0
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr0, $xr2, $xr3
+; CHECK-NEXT:    xvsigncov.w $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -301,12 +255,8 @@ define void @xvsigncov_w_sub_nuw(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-NEXT:    xvld $xr0, $a2, 0
 ; CHECK-NEXT:    xvld $xr1, $a1, 0
 ; CHECK-NEXT:    xvrepli.w $xr2, 15
-; CHECK-NEXT:    xvxor.v $xr2, $xr0, $xr2
-; CHECK-NEXT:    xvsubi.wu $xr0, $xr0, 15
-; CHECK-NEXT:    xvslti.w $xr3, $xr1, 0
-; CHECK-NEXT:    xvseqi.w $xr1, $xr1, 0
-; CHECK-NEXT:    xvandn.v $xr1, $xr1, $xr2
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr3
+; CHECK-NEXT:    xvsub.w $xr0, $xr2, $xr0
+; CHECK-NEXT:    xvsigncov.w $xr0, $xr1, $xr0
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -330,12 +280,7 @@ define void @xvsigncov_w_const(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-NEXT:    xvld $xr0, $a1, 0
 ; CHECK-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI12_0)
 ; CHECK-NEXT:    xvld $xr1, $a1, %pc_lo12(.LCPI12_0)
-; CHECK-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI12_1)
-; CHECK-NEXT:    xvld $xr2, $a1, %pc_lo12(.LCPI12_1)
-; CHECK-NEXT:    xvslti.w $xr3, $xr0, 0
-; CHECK-NEXT:    xvseqi.w $xr0, $xr0, 0
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr0, $xr2, $xr3
+; CHECK-NEXT:    xvsigncov.w $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -455,10 +400,8 @@ define void @xvsigncov_b_signum(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: xvsigncov_b_signum:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    xvld $xr0, $a1, 0
-; CHECK-NEXT:    xvrepli.b $xr1, 0
-; CHECK-NEXT:    xvslt.b $xr1, $xr1, $xr0
-; CHECK-NEXT:    xvslti.b $xr0, $xr0, 0
-; CHECK-NEXT:    xvsub.b $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvrepli.b $xr1, 1
+; CHECK-NEXT:    xvsigncov.b $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -474,10 +417,8 @@ define void @xvsigncov_h_signum(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: xvsigncov_h_signum:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    xvld $xr0, $a1, 0
-; CHECK-NEXT:    xvrepli.b $xr1, 0
-; CHECK-NEXT:    xvslt.h $xr1, $xr1, $xr0
-; CHECK-NEXT:    xvslti.h $xr0, $xr0, 0
-; CHECK-NEXT:    xvsub.h $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvrepli.h $xr1, 1
+; CHECK-NEXT:    xvsigncov.h $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -493,10 +434,8 @@ define void @xvsigncov_w_signum(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: xvsigncov_w_signum:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    xvld $xr0, $a1, 0
-; CHECK-NEXT:    xvrepli.b $xr1, 0
-; CHECK-NEXT:    xvslt.w $xr1, $xr1, $xr0
-; CHECK-NEXT:    xvslti.w $xr0, $xr0, 0
-; CHECK-NEXT:    xvsub.w $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvrepli.w $xr1, 1
+; CHECK-NEXT:    xvsigncov.w $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -512,10 +451,8 @@ define void @xvsigncov_d_signum(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: xvsigncov_d_signum:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    xvld $xr0, $a1, 0
-; CHECK-NEXT:    xvrepli.b $xr1, 0
-; CHECK-NEXT:    xvslt.d $xr1, $xr1, $xr0
-; CHECK-NEXT:    xvslti.d $xr0, $xr0, 0
-; CHECK-NEXT:    xvsub.d $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvrepli.d $xr1, 1
+; CHECK-NEXT:    xvsigncov.d $xr0, $xr0, $xr1
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
