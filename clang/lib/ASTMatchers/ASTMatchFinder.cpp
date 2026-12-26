@@ -1791,7 +1791,10 @@ void MatchFinder::matchAST(ASTContext &Context) {
   internal::MatchASTVisitor::TraceReporter StackTrace(Visitor);
   Visitor.set_active_ast_context(&Context);
   Visitor.onStartOfTranslationUnit();
-  Visitor.TraverseAST(Context);
+  // Every matcher records its callback in AllCallbacks, so without any, the
+  // traversal can't find anything.
+  if (!Matchers.AllCallbacks.empty())
+    Visitor.TraverseAST(Context);
   Visitor.onEndOfTranslationUnit();
 }
 

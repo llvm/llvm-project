@@ -71,6 +71,8 @@ Name prefix            Description
 ``boost-``             Checks related to Boost library.
 ``bugprone-``          Checks that target bug-prone code constructs.
 ``cert-``              Checks related to CERT Secure Coding Guidelines.
+``cir-``               Experimental checks that analyze ClangIR, enabled by
+                       ``--experimental-cir-checks``.
 ``clang-analyzer-``    Clang Static Analyzer checks.
 ``concurrency-``       Checks related to concurrent programming (including
                        threads, fibers, coroutines, etc.).
@@ -181,6 +183,8 @@ An overview of all the command-line options:
                                        Can be used together with -line-filter.
                                        This option overrides the 'ExcludeHeaderFilterRegex'
                                        option in .clang-tidy file, if any.
+    --experimental-cir-checks        - Enable experimental checks that analyze ClangIR.
+                                       They are available in builds with ClangIR support.
     --experimental-custom-checks     - Enable experimental clang-query based
                                        custom checks.
                                        see https://clang.llvm.org/extra/clang-tidy/QueryBasedCustomChecks.html.

@@ -10,12 +10,19 @@ set(LLVM_LINK_COMPONENTS
 # Needed by LLVM's CMake checks because this file defines multiple targets.
 set(LLVM_OPTIONAL_SOURCES ClangTidyMain.cpp ClangTidyToolMain.cpp)
 
+# The checks that analyze ClangIR are not in ALL_CLANG_TIDY_CHECKS, which
+# other tools such as clangd also link.
+if(CLANG_TIDY_ENABLE_CIR)
+  set(cir_checks clangTidyCIR clangTidyCIRModule)
+endif()
+
 add_clang_library(clangTidyMain STATIC
   ClangTidyMain.cpp
 
   LINK_LIBS
   clangTidy
   ${ALL_CLANG_TIDY_CHECKS}
+  ${cir_checks}
 
   DEPENDS
   omp_gen
@@ -56,6 +63,7 @@ target_link_libraries(clang-tidy
   clangTidy
   clangTidyMain
   ${ALL_CLANG_TIDY_CHECKS}
+  ${cir_checks}
   )
 
 if(CLANG_PLUGIN_SUPPORT)

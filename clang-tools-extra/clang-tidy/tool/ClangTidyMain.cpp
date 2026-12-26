@@ -18,6 +18,10 @@
 #include "../ClangTidy.h"
 #include "../ClangTidyForceLinker.h" // IWYU pragma: keep
 #include "../GlobList.h"
+#if CLANG_TIDY_ENABLE_CIR
+#include "../cir/CIRTidyModule.h"
+#include "clang/AST/ASTConsumer.h"
+#endif
 #include "clang/Tooling/CommonOptionsParser.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Support/CommandLine.h"
@@ -366,6 +370,15 @@ see https://clang.llvm.org/extra/clang-tidy/QueryBasedCustomChecks.html.
                                               cl::init(false),
                                               cl::cat(ClangTidyCategory));
 
+#if CLANG_TIDY_ENABLE_CIR
+static cl::opt<bool> ExperimentalCIRChecks("experimental-cir-checks", desc(R"(
+Enable experimental checks that analyze ClangIR.
+They are available in builds with ClangIR support.
+)"),
+                                           cl::init(false),
+                                           cl::cat(ClangTidyCategory));
+#endif
+
 static cl::list<std::string> RemovedArgs("removed-arg", desc(R"(
 List of arguments to remove from the command
 line sent to the compiler. Please note that
@@ -672,6 +685,16 @@ int clangTidyMain(int argc, const char **argv) {
   const SmallString<256> FilePath = makeAbsolute(FileName);
   ClangTidyOptions EffectiveOptions = OptionsProvider->getOptions(FilePath);
 
+  // The checks that analyze CIR are in a module that is only registered with
+  // --experimental-cir-checks. One consumer runs the enabled ones.
+  ExtraASTConsumerFactory CreateExtraConsumer = nullptr;
+#if CLANG_TIDY_ENABLE_CIR
+  if (ExperimentalCIRChecks) {
+    cir_check::registerCIRModule();
+    CreateExtraConsumer = cir_check::createCIRModuleConsumer;
+  }
+#endif
+
   const std::vector<std::string> EnabledChecks =
       getCheckNames(EffectiveOptions, AllowEnablingAnalyzerAlphaCheckers,
                     ExperimentalCustomChecks);
@@ -768,9 +791,9 @@ int clangTidyMain(int argc, const char **argv) {
   ClangTidyContext Context(
       std::move(OwningOptionsProvider), AllowEnablingAnalyzerAlphaCheckers,
       EnableModuleHeadersParsing, ExperimentalCustomChecks);
-  std::vector<ClangTidyError> Errors =
-      runClangTidy(Context, OptionsParser->getCompilations(), PathList, BaseFS,
-                   FixNotes, EnableCheckProfile, ProfilePrefix, Quiet);
+  std::vector<ClangTidyError> Errors = runClangTidy(
+      Context, OptionsParser->getCompilations(), PathList, BaseFS, FixNotes,
+      EnableCheckProfile, ProfilePrefix, Quiet, CreateExtraConsumer);
   const bool FoundErrors = llvm::any_of(Errors, [](const ClangTidyError &E) {
     return E.DiagLevel == ClangTidyError::Error;
   });
