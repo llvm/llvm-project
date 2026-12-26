@@ -15,7 +15,9 @@
 #define LLVM_LIBC_SRC___SUPPORT_BYTES_H
 
 #include "src/__support/CPP/bit.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/properties/compiler.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace internal {
@@ -54,6 +56,17 @@ template <typename Word> LIBC_INLINE constexpr bool has_zeroes(Word block) {
   Word subtracted = block - LOW_BITS;
   Word inverted = ~block;
   return (subtracted & inverted & HIGH_BITS) != 0;
+}
+
+// Returns the same pointer but hides from the compiler which object it points
+// into. A loop that reads whole words or vectors also reads outside the object.
+// If the compiler can see the object, for example after inlining, it treats
+// those reads as undefined and may drop the stores to the object.
+template <typename T> LIBC_INLINE T *hide_object(T *ptr) {
+#ifndef LIBC_COMPILER_IS_MSVC
+  asm("" : "+r"(ptr) : : "memory");
+#endif
+  return ptr;
 }
 
 } // namespace internal

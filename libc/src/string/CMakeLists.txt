@@ -38,6 +38,7 @@ add_header_library(
     libc.hdr.types.size_t
     libc.src.__support.CPP.limits
     libc.src.__support.CPP.type_traits
+    libc.src.__support.bytes
 )
 
 add_entrypoint_object(

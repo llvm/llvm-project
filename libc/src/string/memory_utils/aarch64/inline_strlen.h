@@ -13,6 +13,7 @@
 
 #if defined(__ARM_NEON)
 #include "src/__support/CPP/bit.h" // countr_zero
+#include "src/__support/bytes.h"
 #include <arm_neon.h>
 #include <stddef.h> // size_t
 namespace LIBC_NAMESPACE_DECL {
@@ -21,6 +22,7 @@ namespace internal::neon {
 string_length(const char *src) {
   using Vector __attribute__((may_alias)) = uint8x8_t;
 
+  src = internal::hide_object(src);
   uintptr_t misalign_bytes = reinterpret_cast<uintptr_t>(src) % sizeof(Vector);
   const Vector *block_ptr =
       reinterpret_cast<const Vector *>(src - misalign_bytes);

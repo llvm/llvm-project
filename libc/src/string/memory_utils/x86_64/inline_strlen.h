@@ -9,6 +9,7 @@
 #define LLVM_LIBC_SRC_STRING_MEMORY_UTILS_X86_64_INLINE_STRLEN_H
 
 #include "src/__support/CPP/bit.h" // countr_zero
+#include "src/__support/bytes.h"
 #include "src/__support/macros/attributes.h"
 
 #include <immintrin.h>
@@ -28,6 +29,7 @@ template <typename Vector, typename Mask,
           Mask (*CompareAndMask)(const Vector *, char)>
 LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static size_t
 string_length_vector(const char *src) {
+  src = internal::hide_object(src);
   uintptr_t misalign_bytes = reinterpret_cast<uintptr_t>(src) % sizeof(Vector);
 
   const Vector *block_ptr =
@@ -64,6 +66,7 @@ find_first_character_vector(const unsigned char *s, unsigned char c, size_t n) {
   if (n == 0)
     return nullptr;
 
+  s = internal::hide_object(s);
   uintptr_t misalign_bytes = reinterpret_cast<uintptr_t>(s) % sizeof(Vector);
 
   const Vector *block_ptr =
