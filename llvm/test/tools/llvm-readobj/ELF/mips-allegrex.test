@@ -1,0 +1,32 @@
+## Check that the Allegrex e_flags value and ABI flags ISA extension are
+## printed.
+
+# RUN: yaml2obj %s -o %t
+# RUN: llvm-readobj -h -A %t | FileCheck %s --check-prefix=LLVM
+# RUN: llvm-readelf -h -A %t | FileCheck %s --check-prefix=GNU
+
+# LLVM:      Flags [ (0x10841000)
+# LLVM-NEXT:   EF_MIPS_ABI_O32 (0x1000)
+# LLVM-NEXT:   EF_MIPS_ARCH_2 (0x10000000)
+# LLVM-NEXT:   EF_MIPS_MACH_ALLEGREX (0x840000)
+# LLVM-NEXT: ]
+# LLVM:      ISA Extension: Sony PSP Allegrex (0x15)
+
+# GNU: Flags: 0x10841000, o32, allegrex, mips2
+# GNU: ISA Extension: Sony PSP Allegrex
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_MIPS
+  Flags:   [ EF_MIPS_ABI_O32, EF_MIPS_ARCH_2, EF_MIPS_MACH_ALLEGREX ]
+Sections:
+  - Name:         .MIPS.abiflags
+    Type:         SHT_MIPS_ABIFLAGS
+    ISA:          MIPS2
+    ISAExtension: EXT_ALLEGREX
+    FpABI:        FP_SINGLE
+    GPRSize:      REG_32
+    CPR1Size:     REG_32
