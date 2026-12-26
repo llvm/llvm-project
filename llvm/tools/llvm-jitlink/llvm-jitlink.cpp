@@ -1451,12 +1451,31 @@ Error Session::setupPlatform(const Triple &TT) {
   // Check for new platform classes first. These don't (necessarily) require an
   // ORC runtime archive to operate.
   switch (UsePlatform) {
-  case PlatformKind::Darwin:
-    if (auto P = DarwinPlatform::Create(*ObjLayer, *PlatformJD))
+  case PlatformKind::Darwin: {
+    assert(ProcessSymsJD && "ProcessSymsJD should have been set");
+    PlatformJD = &ES.createBareJITDylib("Platform");
+    PlatformJD->addToLinkOrder(*ProcessSymsJD);
+    PlatformJD->addGenerator(std::make_unique<ReexportsGenerator>(
+        ES.getBootstrapJITDylib(), JITDylibLookupFlags::MatchAllSymbols));
+
+    std::unique_ptr<MemoryBuffer> SPIREArchive;
+    if (!OrcRuntime.empty()) {
+      if (auto SPIREArchiveOrErr = getFile(OrcRuntime))
+        SPIREArchive = std::move(*SPIREArchiveOrErr);
+      else
+        return SPIREArchiveOrErr.takeError();
+    } else
+      return make_error<StringError>(
+          "-platform=darwin requires -orc-runtime='/path/to/liborc-rt-spire.a'",
+          inconvertibleErrorCode());
+
+    if (auto P = DarwinPlatform::Create(*ObjLayer, *PlatformJD,
+                                        std::move(SPIREArchive)))
       ES.setPlatform(std::move(*P));
     else
       return P.takeError();
     return Error::success();
+  }
   default:
     // Other values are handled below.
     break;
@@ -3013,7 +3032,8 @@ static Error materializeEntryPoint(Session &S) {
   return S.ES.lookup(S.JDSearchOrder, S.ES.intern(EntryPointName)).takeError();
 }
 
-// Controller-interface descriptor for the ORC runtime's run-program wrapper.
+// Controller-interface descriptor for the old ORC runtime's run-program
+// wrapper.
 namespace llvm::orc::run_program_sps_ci {
 struct RunProgram {
   static constexpr SymbolNameSpec Name =
@@ -3069,10 +3089,21 @@ static Expected<int> runWithoutRuntime(Session &S) {
                                                     InputArgv);
 }
 
+// Return true if we're using the new ORC runtime, false otherwise.
+static bool useNewOrcRuntime() {
+  switch (UsePlatform) {
+  case PlatformKind::Darwin:
+    return true;
+  default:
+    return false;
+  }
+}
+
 static Expected<int> runProgram(Session &S) {
-  if (!OrcRuntime.empty())
+  if (OrcRuntime.empty() || useNewOrcRuntime())
+    return runWithoutRuntime(S);
+  else
     return runWithOldOrcRuntime(S);
-  return runWithoutRuntime(S);
 }
 
 static Error symbolicateBacktraces() {

@@ -8,8 +8,10 @@
 
 #include "llvm/ExecutionEngine/Orc/DarwinPlatform.h"
 
+#include "llvm/ExecutionEngine/Orc/ExecutionUtils.h"
 #include "llvm/ExecutionEngine/Orc/RecordProxy.h"
 #include "llvm/ExecutionEngine/Orc/SPSProxySpec.h"
+#include "llvm/ExecutionEngine/Orc/Shared/SPSCI/LoaderEngineDlfcnAdapterSPSCI.h"
 #include "llvm/ExecutionEngine/Orc/Shared/SPSCI/LoaderEngineSPSCI.h"
 
 #define DEBUG_TYPE "darwin_platform"
@@ -40,20 +42,43 @@ public:
 
 Expected<std::unique_ptr<DarwinPlatform>>
 DarwinPlatform::Create(ObjectLinkingLayer &ObjLinkingLayer,
-                       JITDylib &PlatformJD) {
+                       JITDylib &PlatformJD,
+                       std::unique_ptr<MemoryBuffer> SPIREArchive) {
+
+  assert(SPIREArchive && "SPIREArchive cannot be null");
+
   auto &ES = ObjLinkingLayer.getExecutionSession();
 
-  // Create the executor-side LoaderEngine.
+  // Do any controller-side work that may fail before calling into the
+  // executor: the executor-side objects created below can't be removed, so a
+  // failure after creating them would leave them orphaned.
+  auto SPIREArchiveGenerator = StaticLibraryDefinitionGenerator::Create(
+      ObjLinkingLayer, std::move(SPIREArchive));
+  if (!SPIREArchiveGenerator)
+    return SPIREArchiveGenerator.takeError();
+
   Proxy<Expected<ExecutorAddr>()> CreateLoaderEngine;
+  Proxy<Error(ExecutorAddr)> EnableDlfcnLoaderAdapter;
   if (auto Err = lookupAndApply(
           ES.getBootstrapJITDylib(),
           {recordProxy<sps::ProxySpec<rt::sps_ci::LoaderEngineCreate>>(
-              &CreateLoaderEngine)}))
+               &CreateLoaderEngine),
+           recordProxy<
+               sps::ProxySpec<rt::sps_ci::LoaderEngineDlfcnAdapterEnable>>(
+               &EnableDlfcnLoaderAdapter)}))
     return std::move(Err);
 
+  // Create the executor-side LoaderEngine.
   auto LoaderEngineInstance = CreateLoaderEngine(ES);
   if (!LoaderEngineInstance)
     return LoaderEngineInstance.takeError();
+
+  // Attach the dlfcn adapter to the LoaderEngine.
+  if (auto Err = EnableDlfcnLoaderAdapter(ES, *LoaderEngineInstance))
+    return std::move(Err);
+
+  // Add the SPIRE archive to the Platform JITDylib.
+  PlatformJD.addGenerator(std::move(*SPIREArchiveGenerator));
 
   Error Err = Error::success();
   std::unique_ptr<DarwinPlatform> P(new DarwinPlatform(

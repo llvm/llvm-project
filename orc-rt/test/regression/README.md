@@ -22,7 +22,9 @@ Place a test by the *question it asks*, not by the kind of input file it uses:
   that JIT'd code can use a C API that the runtime provides. Each test lives
   at the path of the header that declares the API under test, and is named
   after it (e.g. `dlfcn-host.c` tests
-  `orc-rt-c/bedrock/host/posix/dlfcn-host.h`).
+  `orc-rt-c/bedrock/host/posix/dlfcn-host.h`). A test that covers only one
+  aspect of the API adds a suffix naming it (e.g. `dlfcn-jit-errors.c` tests
+  the error reporting of `orc-rt-c/spire/sys/posix/dlfcn-jit.h`).
 
 The `jit-free-foundations/` rule is enforced: the `%{cc}`, `%{cxx}`, `%{mc}`,
 and `%{obj-jit}` substitutions are unavailable there.
@@ -141,7 +143,14 @@ int main(void) {
   overridden, so object format tests always check the runtime against the
   same assembler.
 * **`%{obj-jit}`**: Links and runs its inputs under ogre, using `llvm-jitlink`
-  as the controller. Pass `-show-jit-result` to print `JIT result: <value>`.
+  as the controller, with no platform. Pass `-show-jit-result` to print
+  `JIT result: <value>`.
+* **`%{jit-platform}`**: `%{obj-jit}` options that run under the target's
+  controller-side platform (`-platform=darwin` on Darwin, none elsewhere),
+  with SPIRE available. Don't combine it with `%{spire}`: on Darwin that
+  would load a second copy of SPIRE.
+* **`%{spire}`**: Path to the SPIRE archive, for tests that pass it to
+  `%{obj-jit}` as an input, e.g. to use SPIRE APIs that don't need a platform.
 * **`%{ogre}`**: Path to the ogre executable.
 * **`%{orc-rt-cflags}`**: Header search paths for the runtime's headers, for
   tests that compile JIT'd code against the APIs the runtime provides.
@@ -170,7 +179,11 @@ the host:
 * **`orc-rt-cc`**: `%{cc}` is usable.
 * **`orc-rt-cxx`**: `%{cxx}` is usable.
 * **`llvm-mc`**: `%{mc}` is usable.
-* **`llvm-jitlink`**: `%{obj-jit}` is usable.
+* **`llvm-jitlink`**: `%{obj-jit}` and `%{jit-platform}` are usable.
+* **`jit-platform=<darwin|none>`**: The platform that `%{jit-platform}`
+  selects.
+* **`dlfcn-loader-adapter`**: The `%{jit-platform}` platform publishes a
+  DlfcnLoaderAdapter, so the `orc-rt-c/spire/sys/posix/dlfcn-jit.h` APIs link.
 * **`target-arch=<arch>`**: The runtime's target architecture (`arm64` and
   `aarch64` are aliases).
 * **`target-object-format=<coff|elf|mach-o>`**: The runtime's target object
@@ -185,10 +198,10 @@ need to repeat those requirements. Likewise, `object-formats/` requires
 `llvm-mc` and `llvm-jitlink`, and each `<format>/<arch>/` subdirectory
 requires the matching `target-object-format=` and `target-arch=` features.
 `platforms/` requires `orc-rt-cc` and `llvm-jitlink`, and each `<platform>/`
-subdirectory requires the matching target feature (`target-object-format=mach-o`
-for `darwin/`). `orc-rt-c/` requires `orc-rt-cc` and `llvm-jitlink`, and
-subdirectories for system-specific APIs require the matching feature (e.g.
-`target-posix` for `posix/`).
+subdirectory requires the matching `jit-platform=` feature. `orc-rt-c/`
+requires `orc-rt-cc` and `llvm-jitlink`, and subdirectories for
+system-specific APIs require the matching feature (e.g.  `target-posix` for
+`posix/`).
 
 ## Running with a different compiler
 
