@@ -72,3 +72,5 @@ add_llvm_unittest(OrcJITTests
 target_link_libraries(OrcJITTests PRIVATE
                         LLVMTestingSupport
                         ${ORC_JIT_TEST_LIBS})
+
+add_subdirectory(TargetProcess)
