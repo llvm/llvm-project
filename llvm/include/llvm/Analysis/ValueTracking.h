@@ -420,7 +420,10 @@ LLVM_ABI bool getConstantStringInfo(const Value *V, StringRef &Str,
 
 /// If we can compute the length of the string pointed to by the specified
 /// pointer, return 'len+1'.  If we can't, return 0.
-LLVM_ABI uint64_t GetStringLength(const Value *V, unsigned CharSize = 8);
+/// If \p RequireNullTerminator is true, return 0 when no nul terminator is
+/// found within the constant object's bounds.
+LLVM_ABI uint64_t GetStringLength(const Value *V, unsigned CharSize = 8,
+                                  bool RequireNullTerminator = false);
 
 /// This function returns call pointer argument that is considered the same by
 /// aliasing rules. You CAN'T use it to replace one value with another. If

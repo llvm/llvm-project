@@ -2,7 +2,12 @@
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
 @hello = constant [6 x i8] c"hello\00"
+@world = constant [6 x i8] c"world\00"
 @null = constant [1 x i8] zeroinitializer
+@empty = constant [0 x i8] zeroinitializer
+@non_nul = constant [3 x i8] c"xyz"
+@nul3 = constant [4 x i8] c"abc\00"
+@nul_then_non_nul = constant [6 x i8] c"ab\00xyz"
 
 declare ptr @strndup(ptr, i64)
 
@@ -57,5 +62,90 @@ define ptr @test6(i64 %n) {
 ; CHECK-NEXT:    ret ptr [[RET]]
 ;
   %ret = call ptr @strndup(ptr @hello, i64 %n)
+  ret ptr %ret
+}
+
+define ptr @test_no_nul_eq() {
+; CHECK-LABEL: @test_no_nul_eq(
+; CHECK-NEXT:    [[RET:%.*]] = call dereferenceable_or_null(4) ptr @strndup(ptr nonnull @non_nul, i64 3)
+; CHECK-NEXT:    ret ptr [[RET]]
+;
+  %ret = call ptr @strndup(ptr @non_nul, i64 3)
+  ret ptr %ret
+}
+
+define ptr @test_no_nul_lt() {
+; CHECK-LABEL: @test_no_nul_lt(
+; CHECK-NEXT:    [[RET:%.*]] = call dereferenceable_or_null(3) ptr @strndup(ptr nonnull @non_nul, i64 2)
+; CHECK-NEXT:    ret ptr [[RET]]
+;
+  %ret = call ptr @strndup(ptr @non_nul, i64 2)
+  ret ptr %ret
+}
+
+define ptr @test_no_nul_gt() {
+; CHECK-LABEL: @test_no_nul_gt(
+; CHECK-NEXT:    [[RET:%.*]] = call dereferenceable_or_null(4) ptr @strndup(ptr nonnull @non_nul, i64 4)
+; CHECK-NEXT:    ret ptr [[RET]]
+;
+  %ret = call ptr @strndup(ptr @non_nul, i64 4)
+  ret ptr %ret
+}
+
+define ptr @test_empty_zeroinit() {
+; CHECK-LABEL: @test_empty_zeroinit(
+; CHECK-NEXT:    [[RET:%.*]] = call dereferenceable_or_null(1) ptr @strndup(ptr nonnull @empty, i64 0)
+; CHECK-NEXT:    ret ptr [[RET]]
+;
+  %ret = call ptr @strndup(ptr @empty, i64 0)
+  ret ptr %ret
+}
+
+define ptr @test_gep_no_nul_tail() {
+; CHECK-LABEL: @test_gep_no_nul_tail(
+; CHECK-NEXT:    [[RET:%.*]] = call dereferenceable_or_null(4) ptr @strndup(ptr nonnull getelementptr inbounds nuw (i8, ptr @nul_then_non_nul, i64 3), i64 3)
+; CHECK-NEXT:    ret ptr [[RET]]
+;
+  %ret = call ptr @strndup(ptr getelementptr (i8, ptr @nul_then_non_nul, i64 3), i64 3)
+  ret ptr %ret
+}
+
+define ptr @test_nul_in_middle() {
+; CHECK-LABEL: @test_nul_in_middle(
+; CHECK-NEXT:    [[STRDUP:%.*]] = call dereferenceable_or_null(3) ptr @strdup(ptr nonnull @nul_then_non_nul)
+; CHECK-NEXT:    ret ptr [[STRDUP]]
+;
+  %ret = call ptr @strndup(ptr @nul_then_non_nul, i64 2)
+  ret ptr %ret
+}
+
+define ptr @test_select_one_no_nul(i1 %cond) {
+; CHECK-LABEL: @test_select_one_no_nul(
+; CHECK-NEXT:    [[S:%.*]] = select i1 [[COND:%.*]], ptr @non_nul, ptr @nul3
+; CHECK-NEXT:    [[RET:%.*]] = call dereferenceable_or_null(4) ptr @strndup(ptr nonnull [[S]], i64 3)
+; CHECK-NEXT:    ret ptr [[RET]]
+;
+  %s = select i1 %cond, ptr @non_nul, ptr @nul3
+  %ret = call ptr @strndup(ptr %s, i64 3)
+  ret ptr %ret
+}
+
+define ptr @test_select_both_nul(i1 %cond) {
+; CHECK-LABEL: @test_select_both_nul(
+; CHECK-NEXT:    [[S:%.*]] = select i1 [[COND:%.*]], ptr @hello, ptr @world
+; CHECK-NEXT:    [[STRDUP:%.*]] = call dereferenceable_or_null(6) ptr @strdup(ptr nonnull [[S]])
+; CHECK-NEXT:    ret ptr [[STRDUP]]
+;
+  %s = select i1 %cond, ptr @hello, ptr @world
+  %ret = call ptr @strndup(ptr %s, i64 5)
+  ret ptr %ret
+}
+
+define ptr @test_size_max() {
+; CHECK-LABEL: @test_size_max(
+; CHECK-NEXT:    [[STRDUP:%.*]] = call dereferenceable_or_null(6) ptr @strdup(ptr nonnull @hello)
+; CHECK-NEXT:    ret ptr [[STRDUP]]
+;
+  %ret = call ptr @strndup(ptr @hello, i64 -1)
   ret ptr %ret
 }
