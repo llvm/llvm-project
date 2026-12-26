@@ -1169,6 +1169,12 @@ def logf : TargetLibCall<"logf", Flt, [Flt]>;
 /// long double logl(long double x);
 def logl : TargetLibCall<"logl", LDbl, [LDbl]>;
 
+/// long int lrint(double x);
+def lrint : TargetLibCall<"lrint", Long, [Dbl]>;
+
+/// long int lrintf(float x);
+def lrintf : TargetLibCall<"lrintf", Long, [Flt]>;
+
 /// int lstat(const char *path, struct stat *buf);
 def lstat : TargetLibCall<"lstat", Int, [Ptr, Ptr]>;
 

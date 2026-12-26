@@ -1381,6 +1381,17 @@ bool llvm::inferNonMandatoryLibFuncAttrs(Function &F,
     Changed |= setOnlyWritesErrnoMemory(F);
     Changed |= setDoesNotSync(F);
     break;
+  case LibFunc_lrint:
+  case LibFunc_lrintf:
+    // These calls use the current rounding mode and may raise floating-point
+    // exceptions in addition to reporting a math error through errno.
+    Changed |= setDoesNotThrow(F);
+    Changed |= setDoesNotCallback(F);
+    Changed |= setDoesNotFreeMemory(F);
+    Changed |= setWillReturn(F);
+    Changed |= setOnlyAccessesInaccessibleMemOrErrnoMem(F);
+    Changed |= setDoesNotSync(F);
+    break;
   case LibFunc_abs:
   case LibFunc_cbrt:
   case LibFunc_cbrtf:
