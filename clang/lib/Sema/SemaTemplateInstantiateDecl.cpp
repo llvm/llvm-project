@@ -5908,13 +5908,18 @@ TemplateDeclInstantiator::InitFunctionInstantiation(FunctionDecl *New,
 bool
 TemplateDeclInstantiator::InitMethodInstantiation(CXXMethodDecl *New,
                                                   CXXMethodDecl *Tmpl) {
+  // Set the access specifier before InitFunctionInstantiation: substituting
+  // the exception specification can complete New's redeclaration chain via
+  // ASTReader and synchronously replay a merged specialization from an AST
+  // file to the consumer while New is still being initialized.
+  New->setAccess(Tmpl->getAccess());
+
   if (InitFunctionInstantiation(New, Tmpl))
     return true;
 
   if (isa<CXXDestructorDecl>(New) && SemaRef.getLangOpts().CPlusPlus11)
     SemaRef.AdjustDestructorExceptionSpec(cast<CXXDestructorDecl>(New));
 
-  New->setAccess(Tmpl->getAccess());
   if (Tmpl->isVirtualAsWritten())
     New->setVirtualAsWritten(true);
 
