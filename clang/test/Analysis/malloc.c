@@ -954,6 +954,7 @@ void symbolLostWithStrcpy(char *s) {
 
 
 // The same test as the one above, but with what is actually generated on a mac.
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
 static __inline char *
 __inline_strcpy_chk (char *restrict __dest, const char *restrict __src)
 {
@@ -965,6 +966,7 @@ void symbolLostWithStrcpy_InlineStrcpyVersion(char *s) {
   p = ((__builtin_object_size (p, 0) != (size_t) -1) ? __builtin___strcpy_chk (p, s, __builtin_object_size (p, 2 > 1)) : __inline_strcpy_chk (p, s));
   free(p);
 }
+#endif
 
 // Here we are returning a pointer one past the allocated value. An idiom which
 // can be used for implementing special malloc. The correct uses of this might

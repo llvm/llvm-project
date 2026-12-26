@@ -1325,127 +1325,127 @@ def DynamicObjectSize : Builtin { // Clang only
 
 def MemcpyChk : Builtin {
   let Spellings = ["__builtin___memcpy_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, NoThrow];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, NoThrow];
   let Prototype = "void*(void*, const void*, size_t, size_t)";
 }
 
 def MemccpyChk : Builtin {
   let Spellings = ["__builtin___memccpy_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, NoThrow];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, NoThrow];
   let Prototype = "void*(void*, const void*, int, size_t, size_t)";
 }
 
 def MemmoveChk : Builtin {
   let Spellings = ["__builtin___memmove_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, NoThrow];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, NoThrow];
   let Prototype = "void*(void*, const void*, size_t, size_t)";
 }
 
 def MempcpyChk : Builtin {
   let Spellings = ["__builtin___mempcpy_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, NoThrow];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, NoThrow];
   let Prototype = "void*(void*, const void*, size_t, size_t)";
 }
 
 def MemsetChk : Builtin {
   let Spellings = ["__builtin___memset_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, NoThrow];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, NoThrow];
   let Prototype = "void*(void*, int, size_t, size_t)";
 }
 
 def StpcpyChk : Builtin {
   let Spellings = ["__builtin___stpcpy_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, NoThrow];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, NoThrow];
   let Prototype = "char*(char*, const char*, size_t)";
 }
 
 def StrcatChk : Builtin {
   let Spellings = ["__builtin___strcat_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, NoThrow];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, NoThrow];
   let Prototype = "char*(char*, const char*, size_t)";
 }
 
 def StrcpyChk : Builtin {
   let Spellings = ["__builtin___strcpy_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, NoThrow];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, NoThrow];
   let Prototype = "char*(char*, const char*, size_t)";
 }
 
 def StrlcatChk : Builtin {
   let Spellings = ["__builtin___strlcat_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, NoThrow];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, NoThrow];
   let Prototype = "size_t(char*, const char*, size_t, size_t)";
 }
 
 def StrlcpyChk : Builtin {
   let Spellings = ["__builtin___strlcpy_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, NoThrow];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, NoThrow];
   let Prototype = "size_t(char*, const char*, size_t, size_t)";
 }
 
 def StrncatChk : Builtin {
   let Spellings = ["__builtin___strncat_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, NoThrow];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, NoThrow];
   let Prototype = "char*(char*, const char*, size_t, size_t)";
 }
 
 def StrncpyChk : Builtin {
   let Spellings = ["__builtin___strncpy_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, NoThrow];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, NoThrow];
   let Prototype = "char*(char*, const char*, size_t, size_t)";
 }
 
 def StpncpyChk : Builtin {
   let Spellings = ["__builtin___stpncpy_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, NoThrow];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, NoThrow];
   let Prototype = "char*(char*, const char*, size_t, size_t)";
 }
 
 def SNPrintfChk : Builtin {
   let Spellings = ["__builtin___snprintf_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, PrintfFormat<4>];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, PrintfFormat<4>];
   let Prototype = "int(char* restrict, size_t, int, size_t, const char* restrict, ...)";
 }
 
 def SPrintfChk : Builtin {
   let Spellings = ["__builtin___sprintf_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, PrintfFormat<3>];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, PrintfFormat<3>];
   let Prototype = "int(char* restrict, int, size_t, const char* restrict, ...)";
 }
 
 def VSNPrintfChk : Builtin {
   let Spellings = ["__builtin___vsnprintf_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, VPrintfFormat<4>];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, VPrintfFormat<4>];
   let Prototype = "int(char* restrict, size_t, int, size_t, const char* restrict, __builtin_va_list)";
 }
 
 def VSPrintfChk : Builtin {
   let Spellings = ["__builtin___vsprintf_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, VPrintfFormat<3>];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, VPrintfFormat<3>];
   let Prototype = "int(char* restrict, int, size_t, const char* restrict, __builtin_va_list)";
 }
 
 def FPrintfChk : Builtin {
   let Spellings = ["__builtin___fprintf_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, PrintfFormat<2>];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, PrintfFormat<2>];
   let Prototype = "int(FILE* restrict, int, const char* restrict, ...)";
 }
 
 def PrintfChk : Builtin {
   let Spellings = ["__builtin___printf_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, PrintfFormat<1>];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, PrintfFormat<1>];
   let Prototype = "int(int, const char* restrict, ...)";
 }
 
 def VFPrintfChk : Builtin {
   let Spellings = ["__builtin___vfprintf_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, VPrintfFormat<2>];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, VPrintfFormat<2>];
   let Prototype = "int(FILE* restrict, int, const char* restrict, __builtin_va_list)";
 }
 
 def VPrintfChk : Builtin {
   let Spellings = ["__builtin___vprintf_chk"];
-  let Attributes = [FunctionWithBuiltinPrefix, VPrintfFormat<1>];
+  let Attributes = [FunctionWithBuiltinPrefix, FortifyChkFunction, VPrintfFormat<1>];
   let Prototype = "int(int, const char* restrict, __builtin_va_list)";
 }
 
