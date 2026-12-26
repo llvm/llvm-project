@@ -43,7 +43,7 @@ static bool runCBcondPaddingOnMachineFunction(MachineFunction &MF) {
   const SparcInstrInfo *TII = Subtarget->getInstrInfo();
 
   if (!Subtarget->isOSA2011() || MF.getFunction().hasOptSize()) {
-    // If optimizing for size, we skip the padding to save on some size.
+    // If optimizing for size, we skip the padding to save some size.
     return false;
   }
 
