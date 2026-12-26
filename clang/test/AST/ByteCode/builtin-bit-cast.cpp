@@ -631,3 +631,16 @@ namespace BitInt20 {
   constexpr _BitInt(32) IB = __builtin_bit_cast(_BitInt(20), I); // both-error {{must be initialized by a constant expression}} \
                                                                  // ref-note {{constexpr bit cast involving type '_BitInt(20)' is not yet supported}}
 }
+
+#ifdef __powerpc64__
+namespace IBM128 {
+  // The high-order double is at the lower address in either byte order.
+  struct D { double Hi, Lo; };
+  struct S { __ibm128 X; };
+  constexpr __ibm128 Third = (__ibm128)1.0 / 3;
+  constexpr D Parts = __builtin_bit_cast(D, Third);
+  static_assert(Parts.Hi == 1.0 / 3);
+  static_assert(__builtin_bit_cast(__ibm128, Parts) == Third);
+  static_assert(__builtin_bit_cast(S, Parts).X == Third);
+}
+#endif

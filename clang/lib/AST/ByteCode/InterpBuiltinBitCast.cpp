@@ -390,7 +390,7 @@ bool clang::interp::readPointerToBuffer(const Context &Ctx,
               llvm::APFloatBase::getSizeInBits(F.getAPFloat().getSemantics()));
           assert(NumBits.isFullByte());
           assert(NumBits.getQuantity() <= FullBitWidth.getQuantity());
-          F.bitcastToMemory(Buff.get());
+          F.bitcastToMemory(Buff.get(), TargetEndianness == Endian::Big);
           // Now, only (maybe) swap the actual size of the float, excluding
           // the padding bits.
           if (llvm::sys::IsBigEndianHost)
@@ -497,7 +497,8 @@ bool clang::interp::DoBitCastPtr(InterpState &S, CodePtr OpPC,
             swapBytes(M.get(), NumBits.roundToBytes());
 
           Floating R = S.allocFloat(Semantics);
-          Floating::bitcastFromMemory(M.get(), Semantics, &R);
+          Floating::bitcastFromMemory(M.get(), Semantics,
+                                      TargetEndianness == Endian::Big, &R);
           P.deref<Floating>() = R;
           P.initialize();
           return Result::Success;
