@@ -254,6 +254,13 @@ def add_mir_checks_for_function(
                 indent = len(output_lines[-1]) - len(output_lines[-1].lstrip(" "))
                 output_lines.append(" " * indent + ";")
             printed_prefixes.add(prefix)
+            # A shared label must match every RUN using this prefix.
+            strict_whitespace = any(
+                re.fullmatch(r"--?strict-whitespace(=true|=1)?", str(arg))
+                for prefixes, run_line, *_ in run_list
+                if prefix in prefixes
+                for arg in run_line.filecheck.args
+            )
             add_mir_check_lines(
                 test,
                 output_lines,
@@ -263,6 +270,7 @@ def add_mir_checks_for_function(
                 func_dict[prefix][func_name],
                 print_fixed_stack,
                 first_check_is_next,
+                strict_whitespace,
                 check_indent,
             )
             break
@@ -283,6 +291,7 @@ def add_mir_check_lines(
     func_info,
     print_fixed_stack,
     first_check_is_next,
+    strict_whitespace,
     check_indent=None,
 ):
     func_body = str(func_info).splitlines()
@@ -311,7 +320,8 @@ def add_mir_check_lines(
     else:
         check = "{:>{}}; {}".format("", indent, prefix)
 
-    output_lines.append("{}-LABEL: name: {}".format(check, func_name))
+    separator = "{{ +}}" if strict_whitespace else " "
+    output_lines.append("{}-LABEL: name:{}{}".format(check, separator, func_name))
 
     if print_fixed_stack:
         output_lines.append("{}: fixedStack:".format(check))
