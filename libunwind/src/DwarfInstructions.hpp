@@ -239,7 +239,8 @@ int DwarfInstructions<A, R>::stepWithDwarf(
                                &cieInfo) == NULL) {
     PrologInfo prolog;
     if (CFI_Parser<A>::template parseFDEInstructions<R>(
-            addressSpace, fdeInfo, cieInfo, pc, R::getArch(), &prolog)) {
+            addressSpace, fdeInfo, cieInfo, pc, R::getArch(), &prolog,
+            isSignalFrame)) {
       // get pointer to cfa (architecture specific)
       pint_t cfa = getCFA(addressSpace, prolog, registers);
 
