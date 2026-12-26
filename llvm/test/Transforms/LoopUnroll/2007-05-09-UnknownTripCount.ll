@@ -1,5 +1,7 @@
-; RUN: opt < %s -passes=loop-unroll -unroll-count=3 -S | grep bb72.2
+; RUN: opt < %s -passes=loop-unroll -unroll-count=3 -S | FileCheck %s
 
+; CHECK-LABEL: define{{.*}} @foo(
+; CHECK: bb72.2
 define void @foo(i32 %trips) {
 entry:
 	br label %cond_true.outer

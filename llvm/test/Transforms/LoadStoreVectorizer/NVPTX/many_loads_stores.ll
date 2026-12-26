@@ -1,10 +1,22 @@
 ; This is an end-to-end test that checks that LSV succeeds at vectorizing a
 ; large program with many loads.
 ; RUN: opt -mtriple=nvptx64-nvidia-cuda -passes=load-store-vectorizer -S -o - %s > %t
-; RUN: grep 'load i8' < %t | count 12
-; RUN: grep 'load <2 x i8>' < %t | count 3
-; RUN: grep 'load <4 x i8>' < %t | count 27
-; RUN: grep 'call <4 x i8> @llvm.masked.load.v4i8.p1.*<4 x i1> <i1 false, i1 true, i1 true, i1 true>' < %t | count 6
+; RUN: FileCheck --check-prefix=LOAD1 %s < %t
+; RUN: FileCheck --check-prefix=LOAD2 %s < %t
+; RUN: FileCheck --check-prefix=LOAD4 %s < %t
+; RUN: FileCheck --check-prefix=MASKED %s < %t
+
+; LOAD1-COUNT-12: load i8
+; LOAD1-NOT: load i8
+
+; LOAD2-COUNT-3: load <2 x i8>
+; LOAD2-NOT: load <2 x i8>
+
+; LOAD4-COUNT-27: load <4 x i8>
+; LOAD4-NOT: load <4 x i8>
+
+; MASKED-COUNT-6: call <4 x i8> @llvm.masked.load.v4i8.p1{{.*}}<4 x i1> <i1 false, i1 true, i1 true, i1 true>
+; MASKED-NOT: call <4 x i8> @llvm.masked.load.v4i8.p1{{.*}}<4 x i1> <i1 false, i1 true, i1 true, i1 true>
 
 target datalayout = "e-i64:64-i128:128-v16:16-v32:32-n16:32:64"
 target triple = "nvptx64-nvidia-cuda"

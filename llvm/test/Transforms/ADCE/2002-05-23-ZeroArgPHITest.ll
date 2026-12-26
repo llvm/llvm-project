@@ -4,11 +4,13 @@
 ; removed even though there were uses still around.  Now the uses are filled
 ; in with a dummy value before the PHI is deleted.
 ;
-; RUN: opt < %s -S -passes=adce | grep bb1
+; RUN: opt < %s -S -passes=adce | FileCheck --check-prefix=KEEP-LOOPS %s
 ; RUN: opt < %s -S -passes=adce -adce-remove-loops | FileCheck %s
 
         %node_t = type { ptr, ptr, ptr, ptr, ptr, i32, i32 }
 
+; KEEP-LOOPS-LABEL: define{{.*}} @localize_local(
+; KEEP-LOOPS: br label %bb1
 define void @localize_local(ptr %nodelist) {
 bb0:
         %nodelist.upgrd.1 = alloca ptr             ; <ptr> [#uses=2]

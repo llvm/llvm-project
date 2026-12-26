@@ -1,4 +1,4 @@
-; RUN: opt < %s -passes=deadargelim -S | grep byval
+; RUN: opt < %s -passes=deadargelim -S | FileCheck %s
 
 	%struct.point = type { double, double }
 @pts = global [4 x %struct.point] [ %struct.point { double 1.000000e+00, double 2.000000e+00 }, %struct.point { double 3.000000e+00, double 4.000000e+00 }, %struct.point { double 5.000000e+00, double 6.000000e+00 }, %struct.point { double 7.000000e+00, double 8.000000e+00 } ], align 32		; <ptr> [#uses=1]
@@ -17,6 +17,8 @@ declare void @llvm.va_start(ptr) nounwind
 
 declare void @llvm.va_end(ptr) nounwind
 
+; CHECK-LABEL: define{{.*}} @main(
+; CHECK: call void (i32, ...) @va1(i32 poison, ptr byval(%struct.point) %tmp)
 define i32 @main() {
 entry:
 	%"alloca point" = bitcast i32 0 to i32		; <i32> [#uses=0]

@@ -1,8 +1,10 @@
-; RUN: opt < %s -passes=adce,simplifycfg -S | grep call
-; RUN: opt < %s -passes=adce,simplifycfg -adce-remove-loops -S | grep call
+; RUN: opt < %s -passes=adce,simplifycfg -S | FileCheck %s
+; RUN: opt < %s -passes=adce,simplifycfg -adce-remove-loops -S | FileCheck %s
 
 declare void @exit(i32)
 
+; CHECK-LABEL: define{{.*}} @main(
+; CHECK: call void @exit(i32 0)
 define i32 @main(i32 %argc) {
         %C = icmp eq i32 %argc, 1               ; <i1> [#uses=2]
         br i1 %C, label %Cond, label %Done
