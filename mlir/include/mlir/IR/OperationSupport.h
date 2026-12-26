@@ -155,6 +155,7 @@ public:
   /// may not be populated.
   struct InterfaceConcept {
     virtual ~InterfaceConcept() = default;
+    virtual bool hasFoldHook() const { return true; }
     virtual LogicalResult foldHook(Operation *, ArrayRef<Attribute>,
                                    SmallVectorImpl<OpFoldResult> &) = 0;
     virtual void getCanonicalizationPatterns(RewritePatternSet &,
@@ -253,6 +254,7 @@ protected:
         : Impl(name, dialect, typeID, std::move(interfaceMap)) {
       propertiesTypeID = TypeID::get<Attribute>();
     }
+    bool hasFoldHook() const final { return false; }
     LogicalResult foldHook(Operation *, ArrayRef<Attribute>,
                            SmallVectorImpl<OpFoldResult> &) final;
     void getCanonicalizationPatterns(RewritePatternSet &, MLIRContext *) final;
@@ -318,6 +320,8 @@ public:
   /// This allows expression of some simple in-place canonicalizations (e.g.
   /// "x+0 -> x", "min(x,y,x,z) -> min(x,y,z)", "x+y-x -> y", etc), as well as
   /// generalized constant folding.
+  bool hasFoldHook() const { return getImpl()->hasFoldHook(); }
+
   LogicalResult foldHook(Operation *op, ArrayRef<Attribute> operands,
                          SmallVectorImpl<OpFoldResult> &results) const {
     return getImpl()->foldHook(op, operands, results);
@@ -609,9 +613,14 @@ public:
                TypeID::get<ConcreteOp>(), ConcreteOp::getInterfaceMap()) {
       propertiesTypeID = TypeID::get<Properties>();
     }
+    bool hasFoldHook() const final {
+      return ConcreteOp::getFoldHookFn() != nullptr;
+    }
     LogicalResult foldHook(Operation *op, ArrayRef<Attribute> attrs,
                            SmallVectorImpl<OpFoldResult> &results) final {
-      return ConcreteOp::getFoldHookFn()(op, attrs, results);
+      if constexpr (ConcreteOp::getFoldHookFn() != nullptr)
+        return ConcreteOp::getFoldHookFn()(op, attrs, results);
+      return failure();
     }
     void getCanonicalizationPatterns(RewritePatternSet &set,
                                      MLIRContext *context) final {

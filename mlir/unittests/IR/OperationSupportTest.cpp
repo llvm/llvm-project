@@ -13,6 +13,7 @@
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/ExtensibleDialect.h"
 #include "mlir/IR/OwningOpRef.h"
+#include "mlir/Interfaces/FoldInterfaces.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/Repeated.h"
 #include "llvm/Support/FormatVariadic.h"
@@ -635,5 +636,162 @@ TEST(OperationPrintTest, NullOperand) {
   module->print(os);
   EXPECT_NE(output.find("\"foo.bar\"(<<NULL VALUE>>)"), std::string::npos);
   EXPECT_NE(output.find("<<NULL TYPE>>"), std::string::npos);
+}
+
+struct CountingConstantOp
+    : public Op<CountingConstantOp, OpTrait::ZeroOperands, OpTrait::OneResult,
+                OpTrait::ConstantLike> {
+  using Op::Op;
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(CountingConstantOp)
+  static constexpr StringLiteral getOperationName() {
+    return StringLiteral("fold_test.const");
+  }
+  static ArrayRef<StringRef> getAttributeNames() { return {}; }
+  static int foldCount;
+
+  OpFoldResult fold(ArrayRef<Attribute>) {
+    ++foldCount;
+    return IntegerAttr::get(getOperation()->getResult(0).getType(), 42);
+  }
+};
+int CountingConstantOp::foldCount = 0;
+
+struct NoFoldOp : public Op<NoFoldOp, OpTrait::OneOperand, OpTrait::OneResult> {
+  using Op::Op;
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(NoFoldOp)
+  static constexpr StringLiteral getOperationName() {
+    return StringLiteral("fold_test.no_fold");
+  }
+  static ArrayRef<StringRef> getAttributeNames() { return {}; }
+};
+
+template <typename ConcreteType>
+struct CustomFoldTrait
+    : public OpTrait::TraitBase<ConcreteType, CustomFoldTrait> {
+  static LogicalResult foldTrait(Operation *op, ArrayRef<Attribute> operands,
+                                 SmallVectorImpl<OpFoldResult> &results) {
+    if (operands.size() == 1 && operands[0]) {
+      results.push_back(operands[0]);
+      return success();
+    }
+    return failure();
+  }
+};
+
+struct TraitFoldOp : public Op<TraitFoldOp, OpTrait::OneOperand,
+                               OpTrait::OneResult, CustomFoldTrait> {
+  using Op::Op;
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TraitFoldOp)
+  static constexpr StringLiteral getOperationName() {
+    return StringLiteral("fold_test.trait_fold");
+  }
+  static ArrayRef<StringRef> getAttributeNames() { return {}; }
+};
+
+struct FoldTestDialect : public Dialect {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(FoldTestDialect)
+  explicit FoldTestDialect(MLIRContext *ctx)
+      : Dialect(getDialectNamespace(), ctx, TypeID::get<FoldTestDialect>()) {
+    addOperations<CountingConstantOp, NoFoldOp, TraitFoldOp>();
+  }
+  static constexpr StringLiteral getDialectNamespace() {
+    return StringLiteral("fold_test");
+  }
+};
+
+struct NoFoldInFoldDialectOp
+    : public Op<NoFoldInFoldDialectOp, OpTrait::OneOperand,
+                OpTrait::OneResult> {
+  using Op::Op;
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(NoFoldInFoldDialectOp)
+  static constexpr StringLiteral getOperationName() {
+    return StringLiteral("fold_iface_test.no_fold");
+  }
+  static ArrayRef<StringRef> getAttributeNames() { return {}; }
+};
+
+struct TestDialectFoldInterface : public DialectFoldInterface {
+  using DialectFoldInterface::DialectFoldInterface;
+  LogicalResult fold(Operation *op, ArrayRef<Attribute> operands,
+                     SmallVectorImpl<OpFoldResult> &results) const final {
+    if (operands.size() == 1 && operands[0]) {
+      results.push_back(operands[0]);
+      return success();
+    }
+    return failure();
+  }
+};
+
+struct FoldIfaceTestDialect : public Dialect {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(FoldIfaceTestDialect)
+  explicit FoldIfaceTestDialect(MLIRContext *ctx)
+      : Dialect(getDialectNamespace(), ctx,
+                TypeID::get<FoldIfaceTestDialect>()) {
+    addOperations<NoFoldInFoldDialectOp>();
+    addInterfaces<TestDialectFoldInterface>();
+  }
+  static constexpr StringLiteral getDialectNamespace() {
+    return StringLiteral("fold_iface_test");
+  }
+};
+
+TEST(OperationFoldTest, SkipOperandExtractionWithoutFoldHook) {
+  MLIRContext context;
+  context.allowUnregisteredDialects();
+  context.getOrLoadDialect<FoldTestDialect>();
+  context.getOrLoadDialect<FoldIfaceTestDialect>();
+
+  Builder builder(&context);
+  Type i32 = builder.getI32Type();
+  Location loc = UnknownLoc::get(&context);
+  CountingConstantOp::foldCount = 0;
+
+  Operation *constOp = Operation::create(
+      loc, OperationName(CountingConstantOp::getOperationName(), &context),
+      {i32}, {}, NamedAttrList(), PropertyRef(), {}, 0);
+  Value constVal = constOp->getResult(0);
+
+  Operation *unregisteredOp = createOp(&context, {constVal}, {i32});
+  Operation *noFoldOp = Operation::create(
+      loc, OperationName(NoFoldOp::getOperationName(), &context), {i32},
+      {constVal}, NamedAttrList(), PropertyRef(), {}, 0);
+  Operation *traitFoldOp = Operation::create(
+      loc, OperationName(TraitFoldOp::getOperationName(), &context), {i32},
+      {constVal}, NamedAttrList(), PropertyRef(), {}, 0);
+  Operation *ifaceFoldOp = Operation::create(
+      loc, OperationName(NoFoldInFoldDialectOp::getOperationName(), &context),
+      {i32}, {constVal}, NamedAttrList(), PropertyRef(), {}, 0);
+
+  EXPECT_FALSE(unregisteredOp->getName().hasFoldHook());
+  EXPECT_TRUE(constOp->getName().hasFoldHook());
+  EXPECT_FALSE(noFoldOp->getName().hasFoldHook());
+  EXPECT_TRUE(traitFoldOp->getName().hasFoldHook());
+  EXPECT_FALSE(ifaceFoldOp->getName().hasFoldHook());
+
+  SmallVector<OpFoldResult> results;
+  // Unregistered and non-foldable ops without DialectFoldInterface must bail
+  // out before probing constant operands.
+  EXPECT_TRUE(failed(unregisteredOp->fold(results)));
+  EXPECT_TRUE(failed(noFoldOp->fold(results)));
+  EXPECT_EQ(CountingConstantOp::foldCount, 0);
+
+  // Ops with a foldTrait must still extract constant operands and fold.
+  results.clear();
+  EXPECT_TRUE(succeeded(traitFoldOp->fold(results)));
+  EXPECT_EQ(CountingConstantOp::foldCount, 1);
+  ASSERT_EQ(results.size(), 1u);
+
+  // Ops without an op-level fold hook whose dialect implements
+  // DialectFoldInterface must still extract constant operands and fold.
+  results.clear();
+  EXPECT_TRUE(succeeded(ifaceFoldOp->fold(results)));
+  EXPECT_EQ(CountingConstantOp::foldCount, 2);
+  ASSERT_EQ(results.size(), 1u);
+
+  ifaceFoldOp->destroy();
+  traitFoldOp->destroy();
+  noFoldOp->destroy();
+  unregisteredOp->destroy();
+  constOp->destroy();
 }
 } // namespace
