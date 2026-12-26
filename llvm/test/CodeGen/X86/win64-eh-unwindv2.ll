@@ -307,6 +307,25 @@ define dso_local void @set_frame_and_alloc(i32 %x) local_unnamed_addr {
 ; CHECK-NEXT:   retq
 ; CHECK-NEXT:   .seh_endproc
 
+; vzeroupper is inserted before the epilog, not between the epilog and ret.
+define dso_local void @vzeroupper(ptr %p) local_unnamed_addr "target-features"="+avx2" {
+entry:
+  call void @a()
+  store <8 x i32> zeroinitializer, ptr %p, align 32
+  ret void
+}
+; CHECK-LABEL:  vzeroupper:
+; CHECK:        .seh_unwindversion 2
+; CHECK:        vmovaps {{.*}}%ymm0
+; CHECK-NEXT:   vzeroupper
+; CHECK-NEXT:   .seh_startepilogue
+; CHECK-NEXT:   addq
+; CHECK-NEXT:   .seh_unwindv2start
+; CHECK-NEXT:   popq
+; CHECK-NEXT:   .seh_endepilogue
+; CHECK-NEXT:   retq
+; CHECK-NEXT:   .seh_endproc
+
 declare i64 @llvm.x86.flags.read.u64()
 declare void @a() local_unnamed_addr
 declare i32 @b() local_unnamed_addr

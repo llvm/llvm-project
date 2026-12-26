@@ -163,10 +163,35 @@ static bool callHasRegMask(MachineInstr &MI) {
   return false;
 }
 
-/// Insert a vzeroupper instruction before I.
+/// The Win64 unwinder finds an epilogue by its instructions, and a vzeroupper
+/// is not allowed there. If I ends an epilogue, return the start of the
+/// epilogue, otherwise return I.
+static MachineBasicBlock::iterator
+skipWinEpilogueBackward(MachineBasicBlock::iterator I, MachineBasicBlock &MBB) {
+  if (I == MBB.begin())
+    return I;
+  MachineBasicBlock::iterator It = prev_nodbg(I, MBB.begin());
+  if (It->getOpcode() != X86::SEH_EndEpilogue)
+    return I;
+  while (It != MBB.begin()) {
+    --It;
+    if (It->getOpcode() == X86::SEH_BeginEpilogue)
+      return It;
+    // A vzeroupper before this instruction would change its operands.
+    bool UsesYmmOrZmm = hasYmmOrZmmReg(*It);
+    assert(!UsesYmmOrZmm && "Epilogue uses a YMM/ZMM register");
+    if (UsesYmmOrZmm)
+      break;
+  }
+  return I;
+}
+
+/// Insert a vzeroupper instruction before I, or before the Windows epilogue
+/// that I ends.
 static bool insertVZeroUpper(MachineBasicBlock::iterator I,
                              MachineBasicBlock &MBB,
                              const TargetInstrInfo *TII) {
+  I = skipWinEpilogueBackward(I, MBB);
   BuildMI(MBB, I, I->getDebugLoc(), TII->get(X86::VZEROUPPER));
   ++NumVZU;
   return true;

@@ -1,0 +1,45 @@
+# RUN: llc -mtriple=x86_64-pc-windows-msvc -mattr=+avx2 -passes=x86-insert-vzeroupper -o - %s | FileCheck %s
+
+# vzeroupper goes before the epilogue if the epilogue starts in the same block.
+# Otherwise it stays before the return.
+
+---
+name:            before_epilogue
+body:             |
+  bb.0:
+    liveins: $rcx
+
+    ; CHECK-LABEL: name: before_epilogue
+    ; CHECK: VMOVUPSYmr
+    ; CHECK-NEXT: VZEROUPPER
+    ; CHECK-NEXT: frame-destroy SEH_BeginEpilogue
+    ; CHECK-NEXT: $rsp = frame-destroy ADD64ri32
+    ; CHECK-NEXT: frame-destroy SEH_EndEpilogue
+    ; CHECK-NEXT: RET 0
+    $ymm0 = VMOVUPSYrm $rcx, 1, $noreg, 0, $noreg
+    VMOVUPSYmr $rcx, 1, $noreg, 32, $noreg, killed $ymm0
+    frame-destroy SEH_BeginEpilogue
+    $rsp = frame-destroy ADD64ri32 $rsp, 40, implicit-def dead $eflags
+    frame-destroy SEH_EndEpilogue
+    RET 0
+...
+---
+name:            epilogue_start_in_another_block
+body:             |
+  bb.0:
+    liveins: $rcx
+
+    ; CHECK-LABEL: name: epilogue_start_in_another_block
+    ; CHECK: $rsp = frame-destroy ADD64ri32
+    ; CHECK-NEXT: frame-destroy SEH_EndEpilogue
+    ; CHECK-NEXT: VZEROUPPER
+    ; CHECK-NEXT: RET 0
+    $ymm0 = VMOVUPSYrm $rcx, 1, $noreg, 0, $noreg
+    VMOVUPSYmr $rcx, 1, $noreg, 32, $noreg, killed $ymm0
+    frame-destroy SEH_BeginEpilogue
+
+  bb.1:
+    $rsp = frame-destroy ADD64ri32 $rsp, 40, implicit-def dead $eflags
+    frame-destroy SEH_EndEpilogue
+    RET 0
+...
