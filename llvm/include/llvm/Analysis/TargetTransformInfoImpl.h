@@ -29,6 +29,7 @@
 namespace llvm {
 
 class Function;
+class GuardedIntrinsicInfo;
 
 /// Base class for use as a mix-in that aids implementing
 /// a TargetTransformInfo-compatible class.
@@ -49,6 +50,10 @@ public:
   TargetTransformInfoImplBase(TargetTransformInfoImplBase &&Arg) : DL(Arg.DL) {}
 
   virtual const DataLayout &getDataLayout() const { return DL; }
+
+  virtual const GuardedIntrinsicInfo *getIntrinsicInfo() const {
+    return nullptr;
+  }
 
   // FIXME: It looks like this implementation is dead. All clients appear to
   //  use the (non-const) version from `TargetTransformInfoImplCRTPBase`.
