@@ -54,7 +54,9 @@
 #include "GlobalCompilationDatabase.h"
 #include "ParsedAST.h"
 #include "Preamble.h"
+#include "URI.h"
 #include "clang-include-cleaner/Record.h"
+#include "index/Index.h"
 #include "support/Cancellation.h"
 #include "support/Context.h"
 #include "support/Logger.h"
@@ -231,6 +233,9 @@ private:
 ///  - predictable behavior, e.g. guarantees that go-to-def landing on a header
 ///    will have a suitable command available
 ///  - fewer scaling problems to solve (project include graphs are big!)
+///
+/// ASTWorker asks the index for an includer of a header only when this cache
+/// has none with a reliable command.
 ///
 /// Implementation details:
 /// - We only record this for mainfiles where the command was trustworthy
@@ -647,6 +652,9 @@ public:
   /// Returns compile command from the current file inputs.
   tooling::CompileCommand getCurrentCompileCommand() const;
 
+  /// Implements TUScheduler::mayReplaceGuessedCommand().
+  bool mayReplaceGuessedCommand(const SymbolIndex &Index) const;
+
   /// Wait for the first build of preamble to finish. Preamble itself can be
   /// accessed via getPossiblyStalePreamble(). Note that this function will
   /// return after an unsuccessful build of the preamble too, i.e. result of
@@ -720,6 +728,9 @@ private:
   const Path FileName;
   /// Callback to create processing contexts for tasks.
   const std::function<Context(llvm::StringRef)> ContextProvider;
+  /// The last includer that the index named and that lent its command, or
+  /// empty. Only accessed by update tasks.
+  std::string IndexedIncluder;
   const GlobalCompilationDatabase &CDB;
   /// Callback invoked when preamble or main file AST is built.
   ParsingCallbacks &Callbacks;
@@ -733,6 +744,9 @@ private:
   /// Writes and reads from unknown threads are locked. Reads from the worker
   /// thread are not locked, as it's the only writer.
   ParseInputs FileInputs; /* GUARDED_BY(Mutex) */
+  /// Whether the file has neither a reliable nor a borrowed command. Also true
+  /// while an update asks the index for a command to borrow.
+  bool CommandIsGuess = false; /* GUARDED_BY(Mutex) */
   /// Times of recent AST rebuilds, used for UpdateDebounce computation.
   llvm::SmallVector<DebouncePolicy::clock::duration>
       RebuildTimes; /* GUARDED_BY(Mutex) */
@@ -872,17 +886,61 @@ void ASTWorker::update(ParseInputs Inputs, WantDiagnostics WantDiags,
     auto Cmd = CDB.getCompileCommand(FileName);
     // If we don't have a reliable command for this file, it may be a header.
     // Try to find a file that includes it, to borrow its command.
-    if (!Cmd || !isReliable(*Cmd)) {
+    bool IsGuess = !Cmd || !isReliable(*Cmd);
+    if (IsGuess) {
+      auto ReliableCommand =
+          [&](PathRef File) -> std::optional<tooling::CompileCommand> {
+        auto ProxyCmd = CDB.getCompileCommand(File);
+        if (!ProxyCmd || !isReliable(*ProxyCmd))
+          return std::nullopt;
+        return ProxyCmd;
+      };
+      std::optional<tooling::CompileCommand> ProxyCmd;
       std::string ProxyFile = HeaderIncluders.get(FileName);
       if (!ProxyFile.empty()) {
-        auto ProxyCmd = CDB.getCompileCommand(ProxyFile);
-        if (!ProxyCmd || !isReliable(*ProxyCmd)) {
+        ProxyCmd = ReliableCommand(ProxyFile);
+        if (!ProxyCmd) {
           // This command is supposed to be reliable! It's probably gone.
           HeaderIncluders.remove(ProxyFile);
-        } else {
-          // We have a reliable command for an including file, use it.
-          Cmd = tooling::transferCompileCommand(std::move(*ProxyCmd), FileName);
         }
+      }
+      // Without an open includer, use one from the index. A new includer would
+      // likely invalidate the preamble, so stick with it while its command
+      // stays reliable.
+      if (!ProxyCmd && !IndexedIncluder.empty())
+        ProxyCmd = ReliableCommand(IndexedIncluder);
+      if (!ProxyCmd && Inputs.Index) {
+        {
+          // If the index learns an includer after the query below, this update
+          // misses it. mayReplaceGuessedCommand() must not report the result of
+          // the previous update then.
+          std::lock_guard<std::mutex> Lock(Mutex);
+          CommandIsGuess = true;
+        }
+        if (auto MainFile = Inputs.Index->mainFileIncluding(
+                URI::create(FileName).toString())) {
+          if (auto Path = URI::resolve(*MainFile, FileName)) {
+            ProxyCmd = ReliableCommand(*Path);
+            if (ProxyCmd)
+              IndexedIncluder = std::move(*Path);
+          } else {
+            elog("Bad includer {0}: {1}", *MainFile, Path.takeError());
+          }
+        }
+      }
+      // We have a reliable command for an including file, use it.
+      if (ProxyCmd) {
+        auto Borrowed =
+            tooling::transferCompileCommand(std::move(*ProxyCmd), FileName);
+        // Keep a guess that was inferred from the same file and only has its
+        // arguments in a different order. The preamble depends on the order.
+        if (!Cmd || Cmd->Heuristic != Borrowed.Heuristic ||
+            Cmd->Directory != Borrowed.Directory ||
+            !std::is_permutation(
+                Cmd->CommandLine.begin(), Cmd->CommandLine.end(),
+                Borrowed.CommandLine.begin(), Borrowed.CommandLine.end()))
+          Cmd = std::move(Borrowed);
+        IsGuess = false;
       }
     }
     if (Cmd)
@@ -903,6 +961,7 @@ void ASTWorker::update(ParseInputs Inputs, WantDiagnostics WantDiags,
     {
       std::lock_guard<std::mutex> Lock(Mutex);
       FileInputs = Inputs;
+      CommandIsGuess = IsGuess;
     }
 
     log("ASTWorker building file {0} version {1} with command {2}\n[{3}]\n{4}",
@@ -969,6 +1028,15 @@ void ASTWorker::update(ParseInputs Inputs, WantDiagnostics WantDiags,
   };
   startTask(TaskName, std::move(Task), UpdateType{WantDiags, ContentChanged},
             TUScheduler::NoInvalidation);
+}
+
+bool ASTWorker::mayReplaceGuessedCommand(const SymbolIndex &Index) const {
+  {
+    std::lock_guard<std::mutex> Lock(Mutex);
+    if (!CommandIsGuess)
+      return false;
+  }
+  return Index.mainFileIncluding(URI::create(FileName).toString()).has_value();
 }
 
 void ASTWorker::runWithAST(
@@ -1668,6 +1736,13 @@ bool TUScheduler::blockUntilIdle(Deadline D) const {
     if (!PreambleTasks->wait(D))
       return false;
   return true;
+}
+
+bool TUScheduler::mayReplaceGuessedCommand(PathRef File,
+                                           const SymbolIndex &Index) const {
+  auto It = Files.find(File);
+  return It != Files.end() &&
+         It->second->Worker->mayReplaceGuessedCommand(Index);
 }
 
 bool TUScheduler::update(PathRef File, ParseInputs Inputs,

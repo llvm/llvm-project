@@ -252,6 +252,13 @@ public:
   void reparseOpenFilesIfNeeded(
       llvm::function_ref<bool(llvm::StringRef File)> Filter);
 
+  /// Reparses the open files that have a guessed compile command, if the
+  /// background index knows a file that includes them.
+  /// The index cannot trigger this, as only the main thread may schedule
+  /// updates. Does almost nothing if the index has not learned any includers
+  /// since the last call.
+  void reparseFilesWithNewIncluders();
+
   /// Run code completion for \p File at \p Pos.
   ///
   /// This method should only be called for currently tracked files.

@@ -18,6 +18,7 @@
 #include "TUScheduler.h"
 #include "TestFS.h"
 #include "TestIndex.h"
+#include "URI.h"
 #include "clang-include-cleaner/Record.h"
 #include "support/Cancellation.h"
 #include "support/Context.h"
@@ -1423,6 +1424,228 @@ TEST_F(TUSchedulerTests, IncluderCache) {
   EXPECT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
   EXPECT_THAT(GetFlags(NoCmd), Contains("-DMAIN3"))
       << "association invalidated and then claimed by main3";
+}
+
+// The guess for a header can come from the file that is opened next. The header
+// then keeps its preamble, even if the commands differ in argument order.
+TEST_F(TUSchedulerTests, IncluderConfirmsGuess) {
+  static std::string Main = testPath("main.cpp"), Header = testPath("header.h");
+  struct GuessingCDB : public GlobalCompilationDatabase {
+    std::optional<tooling::CompileCommand>
+    getCompileCommand(PathRef File) const override {
+      auto Cmd = getFallbackCommand(File);
+      Cmd.Heuristic.clear();
+      if (File == Header) {
+        Cmd.Heuristic = "inferred from main.cpp";
+        Cmd.CommandLine = {"clang", "-Ia", "-x",  "c++-header",
+                           "-Ib",   "--",  Header};
+      } else {
+        Cmd.Filename = Filename;
+        Cmd.Directory = Directory;
+        Cmd.CommandLine = {"clang", "-Ia", Flag, File.str()};
+      }
+      return Cmd;
+    }
+    std::string Filename = "main.cpp", Directory = testRoot(), Flag = "-Ib";
+  } CDB;
+  FS.Files[Header] = ";";
+  auto PreambleBuilds = [&] {
+    TUScheduler S(CDB, optsForTest());
+    auto Update = [&](PathRef File, std::string Contents) {
+      S.update(File, getInputs(File, Contents), WantDiagnostics::Yes);
+      EXPECT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+    };
+    Update(Header, ";");
+    Update(Main, "#include \"header.h\"");
+    Update(Header, ";");
+    return S.fileStats().lookup(Header).PreambleBuilds;
+  };
+
+  EXPECT_EQ(PreambleBuilds(), 1u);
+  CDB.Flag = "-Ic";
+  EXPECT_EQ(PreambleBuilds(), 2u) << "the client changed the flags";
+  CDB.Flag = "-Ib";
+  CDB.Directory = testPath("other");
+  EXPECT_EQ(PreambleBuilds(), 2u) << "another file with the same name";
+  CDB.Directory = testRoot();
+  CDB.Filename = "other.cpp";
+  EXPECT_EQ(PreambleBuilds(), 2u) << "the order of -I may matter";
+}
+
+// If a header has no reliable command and no open file with a reliable command
+// includes it, we parse it using the flags of an includer from the index.
+TEST_F(TUSchedulerTests, IncluderFromIndex) {
+  static std::string Indexed = testPath("indexed.cpp"),
+                     Indexed2 = testPath("indexed2.cpp"),
+                     Open = testPath("open.cpp"), Gone = testPath("gone.cpp"),
+                     Header = testPath("header.h");
+  struct GuessingCDB : public GlobalCompilationDatabase {
+    std::optional<tooling::CompileCommand>
+    getCompileCommand(PathRef File) const override {
+      auto Basic = getFallbackCommand(File);
+      Basic.Heuristic.clear();
+      if (File == Header || File == Gone || (File == Indexed && IndexedGone) ||
+          (File == Open && OpenGone))
+        Basic.Heuristic = "not reliable";
+      Basic.CommandLine.push_back(File == Header     ? "-DGUESS"
+                                  : File == Indexed  ? "-DINDEXED"
+                                  : File == Indexed2 ? "-DINDEXED2"
+                                  : File == Gone     ? "-DGONE"
+                                                     : "-DOPEN");
+      return Basic;
+    }
+    std::atomic<bool> IndexedGone{false}, OpenGone{false};
+  } CDB;
+  IncluderIndex Index;
+  auto SetIncluder = [&](PathRef Includer) {
+    Index.MainFiles[URI::create(Header).toString()] =
+        URI::create(Includer).toString();
+  };
+  TUScheduler S(CDB, optsForTest());
+  auto GetFlags = [&] {
+    ParseInputs Inputs = getInputs(Header, ";");
+    Inputs.Index = &Index;
+    S.update(Header, std::move(Inputs), WantDiagnostics::Yes);
+    EXPECT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+    Notification CmdDone;
+    tooling::CompileCommand Cmd;
+    S.runWithPreamble("GetFlags", Header, TUScheduler::StaleOrAbsent,
+                      [&](llvm::Expected<InputsAndPreamble> Inputs) {
+                        ASSERT_FALSE(!Inputs) << Inputs.takeError();
+                        Cmd = std::move(Inputs->Command);
+                        CmdDone.notify();
+                      });
+    CmdDone.wait();
+    EXPECT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+    return Cmd.CommandLine;
+  };
+  FS.Files[Header] = ";";
+
+  SetIncluder(Gone);
+  EXPECT_THAT(GetFlags(), Contains("-DGUESS"))
+      << "the guess stays if the includer has no reliable command";
+  SetIncluder(Indexed);
+  EXPECT_THAT(GetFlags(), Contains("-DINDEXED"));
+  SetIncluder(Indexed2);
+  EXPECT_THAT(GetFlags(), Contains("-DINDEXED"))
+      << "the includer is kept while its command is reliable";
+  CDB.IndexedGone = true;
+  EXPECT_THAT(GetFlags(), Contains("-DINDEXED2"))
+      << "the index is asked again once the includer has lost its command";
+
+  S.update(Open, getInputs(Open, "#include \"header.h\""),
+           WantDiagnostics::Yes);
+  EXPECT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+  EXPECT_THAT(GetFlags(), Contains("-DOPEN"))
+      << "an open includer takes precedence";
+  CDB.OpenGone = true;
+  EXPECT_THAT(GetFlags(), Contains("-DINDEXED2"))
+      << "the indexed includer is used once the open includer has lost its "
+         "command";
+}
+
+TEST_F(TUSchedulerTests, MayReplaceGuessedCommand) {
+  static std::string Main = testPath("main.cpp"), Gone = testPath("gone.cpp"),
+                     Header = testPath("header.h");
+  struct HeaderlessCDB : public GlobalCompilationDatabase {
+    std::optional<tooling::CompileCommand>
+    getCompileCommand(PathRef File) const override {
+      if (File == Header) // A guess that Main confirms.
+        return tooling::transferCompileCommand(*getCompileCommand(Main), File);
+      auto Basic = getFallbackCommand(File);
+      Basic.Heuristic = File == Gone ? "not reliable" : "";
+      return Basic;
+    }
+  } CDB;
+  IncluderIndex Index;
+  TUScheduler S(CDB, optsForTest());
+  auto Update = [&](PathRef File) {
+    ParseInputs Inputs = getInputs(File, ";");
+    Inputs.Index = &Index;
+    S.update(File, std::move(Inputs), WantDiagnostics::Auto);
+    EXPECT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+  };
+  auto SetIncluder = [&](PathRef File, PathRef Includer) {
+    Index.MainFiles[URI::create(File).toString()] =
+        URI::create(Includer).toString();
+  };
+  FS.Files[Header] = ";";
+  FS.Files[Main] = ";";
+
+  SetIncluder(Header, Main);
+  EXPECT_FALSE(S.mayReplaceGuessedCommand(Header, Index)) << "not open";
+  Index.MainFiles.clear();
+  Update(Header);
+  EXPECT_FALSE(S.mayReplaceGuessedCommand(Header, Index)) << "no includer";
+  SetIncluder(Header, Gone);
+  EXPECT_TRUE(S.mayReplaceGuessedCommand(Header, Index));
+  Update(Header);
+  EXPECT_TRUE(S.mayReplaceGuessedCommand(Header, Index)) << "still a guess";
+  SetIncluder(Header, Main);
+  EXPECT_TRUE(S.mayReplaceGuessedCommand(Header, Index));
+  Update(Header);
+  SetIncluder(Header, testPath("main2.cpp"));
+  EXPECT_FALSE(S.mayReplaceGuessedCommand(Header, Index))
+      << "the command is borrowed, not guessed";
+
+  Update(Main);
+  SetIncluder(Main, Gone);
+  EXPECT_FALSE(S.mayReplaceGuessedCommand(Main, Index))
+      << "the file has its own command";
+}
+
+TEST_F(TUSchedulerTests, MayReplaceGuessedCommandDuringUpdate) {
+  static std::string Lender = testPath("lender.cpp"),
+                     Gone = testPath("gone.cpp"), Main = testPath("main.cpp"),
+                     Header = testPath("header.h");
+  struct BlockingCDB : public GlobalCompilationDatabase {
+    std::optional<tooling::CompileCommand>
+    getCompileCommand(PathRef File) const override {
+      if (File == Header)
+        return std::nullopt;
+      auto Basic = getFallbackCommand(File);
+      Basic.Heuristic = File == Gone || LenderGone ? "not reliable" : "";
+      if (File == Gone) {
+        AskedForGone.notify();
+        Continue.wait();
+      }
+      return Basic;
+    }
+    std::atomic<bool> LenderGone{false};
+    mutable Notification AskedForGone, Continue;
+  };
+  FS.Files[Header] = ";";
+
+  for (bool HadLender : {false, true}) {
+    SCOPED_TRACE(HadLender);
+    BlockingCDB CDB;
+    IncluderIndex Index;
+    auto SetIncluder = [&](PathRef Includer) {
+      Index.MainFiles[URI::create(Header).toString()] =
+          URI::create(Includer).toString();
+    };
+    TUScheduler S(CDB, optsForTest());
+    auto Update = [&] {
+      ParseInputs Inputs = getInputs(Header, ";");
+      Inputs.Index = &Index;
+      S.update(Header, std::move(Inputs), WantDiagnostics::Yes);
+    };
+    if (HadLender) {
+      SetIncluder(Lender);
+      Update();
+      ASSERT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+      EXPECT_FALSE(S.mayReplaceGuessedCommand(Header, Index));
+      CDB.LenderGone = true;
+    }
+    SetIncluder(Gone);
+    Update();
+    ASSERT_TRUE(CDB.AskedForGone.wait(timeoutSeconds(60)));
+    SetIncluder(Main);
+    EXPECT_TRUE(S.mayReplaceGuessedCommand(Header, Index))
+        << "the running update did not see the new includer";
+    CDB.Continue.notify();
+    ASSERT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+  }
 }
 
 TEST_F(TUSchedulerTests, PreservesLastActiveFile) {
