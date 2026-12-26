@@ -144,14 +144,14 @@ namespace test_24 {
 }
 
 namespace test_25 {
-  // No syntax is suggested when no other translation unit can name the
+  // No declaration is suggested when no other translation unit can name the
   // specialization.
   namespace { struct Internal {}; }
   template <typename T> struct X {
     static int value; // expected-note{{forward declaration of template entity is here}}
                       // expected-warning@-1{{variable 'test_25::X<test_25::(anonymous namespace)::Internal>::value' has internal linkage but is not defined}}
   };
-  int f() {
+  int internal_linkage() {
     return X<Internal>::value; // expected-warning{{instantiation of variable 'test_25::X<test_25::(anonymous namespace)::Internal>::value' required here, but no definition is available}}
                                // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_25::X<test_25::(anonymous namespace)::Internal>::value' is explicitly instantiated in another translation unit}}
                                // expected-note@-2{{used here}}
@@ -167,25 +167,25 @@ namespace test_26 {
     static int (*fp)(S);                       // expected-note{{forward declaration of template entity is here}}
     static typename Identity<0>::type sugared; // expected-note{{forward declaration of template entity is here}}
   };
-  int f() {
+  int function_pointer_type() {
     return X<int>::fp != nullptr; // expected-warning{{instantiation of variable 'test_26::X<int>::fp' required here, but no definition is available}}
                                   // expected-note@-1{{add an explicit instantiation declaration ('extern template int (*test_26::X<int>::fp)(test_26::S);') to suppress this warning if 'test_26::X<int>::fp' is explicitly instantiated in another translation unit}}
   }
-  int g() {
+  int sugared_type() {
     return X<int>::sugared.a; // expected-warning{{instantiation of variable 'test_26::X<int>::sugared' required here, but no definition is available}}
                               // expected-note@-1{{add an explicit instantiation declaration ('extern template test_26::S test_26::X<int>::sugared;') to suppress this warning if 'test_26::X<int>::sugared' is explicitly instantiated in another translation unit}}
   }
 }
 
 namespace test_27 {
-  // No syntax is suggested when the declaration cannot be written at
+  // No declaration is suggested when the declaration cannot be written at
   // namespace scope, or when the printed name may denote another
   // specialization. The functions are inline so that the local types do not
   // give the variables internal linkage, which is what test_25 checks.
   template <typename T> struct X {
     static struct { int a; } unnamed;
     static decltype(unnamed) sugared; // expected-note{{forward declaration of template entity is here}}
-    static int value;                 // expected-note 4{{forward declaration of template entity is here}}
+    static int value;                 // expected-note 5{{forward declaration of template entity is here}}
   };
   template <typename T> struct Wrap {
     struct Inner {};
@@ -233,6 +233,11 @@ namespace test_27 {
   int non_type_argument() {
     return Num<0>::value; // expected-warning{{instantiation of variable 'test_27::Num<0>::value' required here, but no definition is available}}
                           // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::Num<0>::value' is explicitly instantiated in another translation unit}}
+  }
+  typedef void NoReturn() __attribute__((noreturn));
+  int attributed_type() {
+    return X<NoReturn>::value; // expected-warning{{instantiation of variable 'test_27::X<void () __attribute__((noreturn))>::value' required here, but no definition is available}}
+                               // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<void () __attribute__((noreturn))>::value' is explicitly instantiated in another translation unit}}
   }
 }
 

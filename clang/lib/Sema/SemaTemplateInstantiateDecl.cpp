@@ -6745,8 +6745,8 @@ struct UnprintableNameFinder : ConstDynamicRecursiveASTVisitor {
   bool TraverseTemplateArgument(const TemplateArgument &Arg) override {
     // A printed value does not always denote the same argument: '1.5f' is
     // printed as '1.500000e+00', and for an 'auto' parameter both
-    // '(int *)nullptr' and 'nullptr' are printed as 'nullptr'. Telling the
-    // reliable values apart is not worth it, so suggest nothing for any.
+    // '(int *)nullptr' and 'nullptr' are printed as 'nullptr'. No declaration
+    // is suggested when there is a non-type argument.
     if (!Arg.getNonTypeTemplateArgumentType().isNull())
       HasUnprintableName = true;
     if (Arg.getKind() == TemplateArgument::Template) {
@@ -6795,6 +6795,10 @@ static std::string getExplicitInstantiationDeclAsString(const VarDecl *Var,
   llvm::raw_string_ostream OS(Declarator);
   Var->getNameForDiagnostic(OS, Policy, /*Qualified=*/true);
   Var->getType().getAsStringInternal(Declarator, Policy);
+  // Some types are printed with an attribute where the parser does not accept
+  // one, such as 'void () __attribute__((noreturn))' as a template argument.
+  if (StringRef(Declarator).contains("__attribute__"))
+    return {};
   return "extern template " + Declarator + ";";
 }
 
