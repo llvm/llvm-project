@@ -56,18 +56,42 @@ func.func @avx512_mask_compress_2d(%k: vector<2x8xi1>, %a: vector<2x8xf32>) -> v
 
 // -----
 
-func.func @avx512_mask_rndscale_scalable(%a: vector<[16]xf32>, %k: i32, %imm: i16, %r: i32) -> vector<[16]xf32> {
-  // expected-error@+1 {{custom op 'x86.avx512.mask.rndscale' 'dst' must be fixed-length vector of 32-bit float or 64-bit float values of length 16/8 of ranks 1, but got 'vector<[16]xf32>'}}
-  %0 = x86.avx512.mask.rndscale %a, %k, %a, %imm, %r : vector<[16]xf32>
+func.func @avx512_mask_rndscale_scalable(%a: vector<[16]xf32>, %imm: i16) -> vector<[16]xf32> {
+  // expected-error@+1 {{custom op 'x86.avx512.mask.rndscale' 'dst' must be vector<16xf32> or vector<8xf64>, but got 'vector<[16]xf32>'}}
+  %0 = x86.avx512.mask.rndscale %a, 15, %a, %imm, 4 : vector<[16]xf32>
   return %0 : vector<[16]xf32>
 }
 
 // -----
 
-func.func @avx512_mask_scalef_2d(%a: vector<2x8xf32>, %k: i16, %r: i32) -> vector<2x8xf32> {
-  // expected-error@+1 {{custom op 'x86.avx512.mask.scalef' 'dst' must be fixed-length vector of 32-bit float or 64-bit float values of length 16/8 of ranks 1, but got 'vector<2x8xf32>'}}
-  %0 = x86.avx512.mask.scalef %a, %a, %a, %k, %r : vector<2x8xf32>
+func.func @avx512_mask_scalef_2d(%a: vector<2x8xf32>, %k: i16) -> vector<2x8xf32> {
+  // expected-error@+1 {{custom op 'x86.avx512.mask.scalef' 'dst' must be vector<16xf32> or vector<8xf64>, but got 'vector<2x8xf32>'}}
+  %0 = x86.avx512.mask.scalef %a, %a, %a, %k, 4 : vector<2x8xf32>
   return %0 : vector<2x8xf32>
+}
+
+// -----
+
+func.func @avx512_mask_rndscale_imm_range(%a: vector<16xf32>, %m: i16) -> vector<16xf32> {
+  // expected-error@+1 {{'x86.avx512.mask.rndscale' op attribute 'k' failed to satisfy constraint: 32-bit signless integer attribute whose value is non-negative whose maximum value is 255}}
+  %0 = x86.avx512.mask.rndscale %a, 256, %a, %m : vector<16xf32>
+  return %0 : vector<16xf32>
+}
+
+// -----
+
+func.func @avx512_mask_rndscale_rounding(%a: vector<16xf32>, %m: i16) -> vector<16xf32> {
+  // expected-error@+1 {{'x86.avx512.mask.rndscale' op attribute 'rounding' failed to satisfy constraint}}
+  %0 = x86.avx512.mask.rndscale %a, 15, %a, %m, 9 : vector<16xf32>
+  return %0 : vector<16xf32>
+}
+
+// -----
+
+func.func @avx512_mask_scalef_rounding(%a: vector<8xf64>, %k: i8) -> vector<8xf64> {
+  // expected-error@+1 {{'x86.avx512.mask.scalef' op attribute 'rounding' failed to satisfy constraint}}
+  %0 = x86.avx512.mask.scalef %a, %a, %a, %k, 12 : vector<8xf64>
+  return %0 : vector<8xf64>
 }
 
 // -----
@@ -124,4 +148,58 @@ func.func @avx_cvt_packed_odd_indexed_to_f32_2d(%a: memref<16xf16>) -> vector<2x
   // expected-error@+1 {{'x86.avx.cvt.packed.odd.indexed_to_f32' op result #0 must be fixed-length vector of 32-bit float values of length 4/8 of ranks 1, but got 'vector<2x4xf32>'}}
   %0 = x86.avx.cvt.packed.odd.indexed_to_f32 %a : memref<16xf16> -> vector<2x4xf32>
   return %0 : vector<2x4xf32>
+}
+
+// -----
+
+// Only the 512-bit vector<16xf32> and vector<8xf64> forms have 5-operand
+// intrinsics; 8 x f32 (256-bit) and 16 x f64 (1024-bit) must be rejected.
+
+func.func @mask_scalef_8xf32(%v: vector<8xf32>, %k: i8) -> vector<8xf32> {
+  // expected-error@+1 {{custom op 'x86.avx512.mask.scalef' 'dst' must be vector<16xf32> or vector<8xf64>, but got 'vector<8xf32>'}}
+  %0 = x86.avx512.mask.scalef %v, %v, %v, %k, 4 : vector<8xf32>
+  return %0 : vector<8xf32>
+}
+
+// -----
+
+func.func @mask_scalef_16xf64(%v: vector<16xf64>, %k: i16) -> vector<16xf64> {
+  // expected-error@+1 {{custom op 'x86.avx512.mask.scalef' 'dst' must be vector<16xf32> or vector<8xf64>, but got 'vector<16xf64>'}}
+  %0 = x86.avx512.mask.scalef %v, %v, %v, %k, 4 : vector<16xf64>
+  return %0 : vector<16xf64>
+}
+
+// -----
+
+func.func @mask_rndscale_8xf32(%v: vector<8xf32>, %k: i8) -> vector<8xf32> {
+  // expected-error@+1 {{custom op 'x86.avx512.mask.rndscale' 'dst' must be vector<16xf32> or vector<8xf64>, but got 'vector<8xf32>'}}
+  %0 = x86.avx512.mask.rndscale %v, 15, %v, %k, 4 : vector<8xf32>
+  return %0 : vector<8xf32>
+}
+
+// -----
+
+func.func @mask_rndscale_16xf64(%v: vector<16xf64>, %k: i16) -> vector<16xf64> {
+  // expected-error@+1 {{custom op 'x86.avx512.mask.rndscale' 'dst' must be vector<16xf32> or vector<8xf64>, but got 'vector<16xf64>'}}
+  %0 = x86.avx512.mask.rndscale %v, 15, %v, %k, 4 : vector<16xf64>
+  return %0 : vector<16xf64>
+}
+
+// -----
+
+// The rounding control is an immediate of the intrinsic, so a runtime value
+// cannot be used.
+
+func.func @mask_scalef_runtime_rounding(%v: vector<16xf32>, %k: i16, %r: i32) -> vector<16xf32> {
+  // expected-error@+1 {{expected attribute value}}
+  %0 = x86.avx512.mask.scalef %v, %v, %v, %k, %r : vector<16xf32>
+  return %0 : vector<16xf32>
+}
+
+// -----
+
+func.func @mask_rndscale_runtime_imm(%v: vector<16xf32>, %k: i16, %r: i32) -> vector<16xf32> {
+  // expected-error@+1 {{expected attribute value}}
+  %0 = x86.avx512.mask.rndscale %v, %r, %v, %k, 4 : vector<16xf32>
+  return %0 : vector<16xf32>
 }
