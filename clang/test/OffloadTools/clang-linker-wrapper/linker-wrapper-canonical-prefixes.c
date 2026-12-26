@@ -19,6 +19,12 @@ __attribute__((visibility("protected"), used)) int x;
 // RUN: %t.test_dir/clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --linker-path=/usr/bin/ld %t.o -o a.out --no-canonical-prefixes 2>&1 | FileCheck %s
 
+// When invoked as a subcommand, find clang next to the driver.
+// RUN: %if llvm-driver %{ ln -s clang-linker-wrapper %t.test_dir/llvm %}
+// RUN: %if llvm-driver %{ %t.test_dir/llvm clang-linker-wrapper \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --dry-run --linker-path=/usr/bin/ld \
+// RUN:   %t.o -o a.out --no-canonical-prefixes 2>&1 | FileCheck %s %}
+
 // Check that we resolve clang to the symlink rather than the bin/ directory
 // and that the sub-clang invocation was passed -no-canonical-prefixes.
 // CHECK: test_dir/clang"
