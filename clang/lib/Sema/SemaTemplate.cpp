@@ -5831,6 +5831,11 @@ bool Sema::CheckTemplateArgument(NamedDecl *Param, TemplateArgumentLoc &ArgLoc,
         Context, ArgLoc.getTypeSourceInfo()->getTypeLoc());
     if (!ConvertedArg.getArgument().isNull())
       ArgLoc = ConvertedArg;
+    // Safe C++: the interface `from<int>` of an interface template.
+    else if (TemplateName Interface = getSafeCxxInterfaceOfType(
+                 Arg.getAsType(), ArgLoc.getLocation());
+             !Interface.isNull())
+      ArgLoc = getSafeCxxInterfaceArgument(Interface, ArgLoc.getLocation());
   }
 
   switch (Arg.getKind()) {

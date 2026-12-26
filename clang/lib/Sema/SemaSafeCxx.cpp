@@ -7073,9 +7073,7 @@ TypeResult Sema::ActOnSafeCxxDynType(SourceLocation DynLoc,
     return true;
 
   TemplateArgumentListInfo Args(DynLoc, EndLoc);
-  Args.addArgument(TemplateArgumentLoc(
-      Context, TemplateArgument(Interface), /*TemplateKWLoc=*/SourceLocation(),
-      NestedNameSpecifierLoc(), InterfaceLoc));
+  Args.addArgument(getSafeCxxInterfaceArgument(Interface, InterfaceLoc));
   for (bool Marker : {Send, Sync}) {
     auto *Lit = CXXBoolLiteralExpr::Create(Context, Marker, Context.BoolTy,
                                            EndLoc);
@@ -7130,17 +7128,27 @@ ClassTemplateDecl *Sema::getSafeCxxImplTemplate() {
   return SafeCxxImplTemplate = TD;
 }
 
+TemplateArgumentLoc Sema::getSafeCxxInterfaceArgument(TemplateName Interface,
+                                                      SourceLocation Loc) {
+  // Only a dependent name has a qualifier; a resolved one is the template.
+  NestedNameSpecifierLocBuilder Qualifier;
+  if (const DependentTemplateName *DTN =
+          Interface.getAsDependentTemplateName())
+    Qualifier.MakeTrivial(Context, DTN->getQualifier(), Loc);
+  return TemplateArgumentLoc(Context, TemplateArgument(Interface),
+                             /*TemplateKWLoc=*/SourceLocation(),
+                             Qualifier.getWithLocInContext(Context), Loc);
+}
+
 /// The type `impl<Self, Interface>`, or null on error.
 static QualType buildSafeCxxImplType(Sema &S, QualType Self,
-                                     TemplateDecl *Interface,
+                                     TemplateName Interface,
                                      SourceLocation Loc) {
   ASTContext &Context = S.Context;
   TemplateArgumentListInfo Args(Loc, Loc);
   Args.addArgument(TemplateArgumentLoc(
       TemplateArgument(Self), Context.getTrivialTypeSourceInfo(Self, Loc)));
-  Args.addArgument(TemplateArgumentLoc(
-      Context, TemplateArgument(TemplateName(Interface)),
-      /*TemplateKWLoc=*/SourceLocation(), NestedNameSpecifierLoc(), Loc));
+  Args.addArgument(S.getSafeCxxInterfaceArgument(Interface, Loc));
   return S.CheckTemplateIdType(ElaboratedTypeKeyword::None,
                                TemplateName(S.getSafeCxxImplTemplate()), Loc,
                                Args, /*Scope=*/nullptr,
@@ -7197,7 +7205,7 @@ Decl *Sema::ActOnSafeCxxAssociatedType(Scope *S, AccessSpecifier AS,
 
   // using Name = typename impl<self_type, I>::Name;
   QualType Impl = buildSafeCxxImplType(*this, getSafeCxxSelfType(RD),
-                                       Interface, NameLoc);
+                                       TemplateName(Interface), NameLoc);
   if (Impl.isNull())
     return nullptr;
   QualType T = Context.getDependentNameType(
@@ -7225,6 +7233,48 @@ Decl *Sema::ActOnSafeCxxAssociatedType(Scope *S, AccessSpecifier AS,
   return Alias;
 }
 
+TemplateName Sema::getSafeCxxInterfaceOfType(QualType T, SourceLocation Loc) {
+  if (T.isNull())
+    return TemplateName();
+  const TemplateDecl *Template = nullptr;
+  if (const auto *RD = T->getAsCXXRecordDecl()) {
+    if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD))
+      Template = Spec->getSpecializedTemplate();
+    else
+      Template = RD->getDescribedClassTemplate();
+  } else if (const auto *TST = dyn_cast<TemplateSpecializationType>(
+                 T.getCanonicalType())) {
+    Template = TST->getTemplateName().getAsTemplateDecl();
+  }
+  if (!isSafeCxxInterfaceTemplate(Template))
+    return TemplateName();
+
+  DeclContext *DC = computeDeclContext(T);
+  if (!DC)
+    return Context.getDependentTemplateName(
+        {NestedNameSpecifier(T.getTypePtr()),
+         &Context.Idents.get(SafeCxxInterfaceMemberName),
+         /*HasTemplateKeyword=*/false});
+  if (!T->isDependentType() &&
+      RequireCompleteType(Loc, T, diag::err_incomplete_type))
+    return TemplateName();
+  return TemplateName(getSafeCxxMemberInterface(cast<CXXRecordDecl>(DC)));
+}
+
+TemplateName Sema::ActOnSafeCxxInterfaceTemplateId(const CXXScopeSpec &SS,
+                                                   SourceLocation NameLoc) {
+  if (SS.isInvalid())
+    return TemplateName();
+  NestedNameSpecifier NNS = SS.getScopeRep();
+  if (NNS.getKind() != NestedNameSpecifier::Kind::Type)
+    return TemplateName();
+  QualType T(NNS.getAsType(), 0);
+  TemplateName Interface = getSafeCxxInterfaceOfType(T, NameLoc);
+  if (Interface.isNull())
+    Diag(NameLoc, diag::err_safecxx_impl_not_interface) << T;
+  return Interface;
+}
+
 TemplateName Sema::ActOnSafeCxxImplInterfaceName(Scope *S, CXXScopeSpec &SS,
                                                  IdentifierInfo *Name,
                                                  SourceLocation NameLoc) {
@@ -7242,8 +7292,25 @@ TemplateName Sema::ActOnSafeCxxImplInterfaceName(Scope *S, CXXScopeSpec &SS,
     Diag(NameLoc, diag::err_undeclared_var_use) << Name;
     return TemplateName();
   }
+  // An alias of `from<int>`, or the name of an interface template in its own
+  // body, where it is the interface being defined.
+  if (auto *Type = R.getAsSingle<TypeDecl>()) {
+    QualType T = Context.getTypeDeclType(Type);
+    if (TemplateName Interface = getSafeCxxInterfaceOfType(T, NameLoc);
+        !Interface.isNull()) {
+      SS.clear();
+      SS.Make(Context,
+              Context.getTrivialTypeSourceInfo(T, NameLoc)->getTypeLoc(),
+              NameLoc);
+      return Interface;
+    }
+  }
   auto *TD = R.getAsSingle<ClassTemplateDecl>();
   if (!TD || !isSafeCxxInterface(TD)) {
+    if (isSafeCxxInterfaceTemplate(TD)) {
+      diagnoseMissingTemplateArguments(TemplateName(TD), NameLoc);
+      return TemplateName();
+    }
     Diag(NameLoc, diag::err_safecxx_impl_not_interface) << Name;
     return TemplateName();
   }
@@ -7391,7 +7458,10 @@ void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
 
   // Members are named 'I::name' and 'impl<X, I>::name' in diagnostics.
   auto InterfaceMember = [&](const NamedDecl *M) {
-    return (Interface->getName() + "::" + M->getName()).str();
+    std::string Name;
+    llvm::raw_string_ostream OS(Name);
+    OS << *Interface << "::" << M->getName();
+    return Name;
   };
   std::string ImplName;
   {
@@ -7558,8 +7628,9 @@ bool Sema::checkSafeCxxDynInterface(ClassTemplateDecl *Interface,
   };
   auto Reject = [&](const NamedDecl *Member, Reason R) {
     if (Diagnose) {
-      std::string Name =
-          (Interface->getName() + "::" + Member->getNameAsString()).str();
+      std::string Name;
+      llvm::raw_string_ostream OS(Name);
+      OS << *Interface << "::" << *Member;
       Diag(Loc, diag::err_safecxx_dyn_interface)
           << Interface << R << "'" + Name + "'";
       Diag(Member->getLocation(), diag::note_safecxx_interface_member_here)
@@ -8156,7 +8227,7 @@ ClassTemplateDecl *Sema::getSafeCxxStd2Interface(StringRef Name) {
 
 bool Sema::isSafeCxxImplemented(QualType Self, ClassTemplateDecl *Interface,
                                 SourceLocation Loc) {
-  QualType ImplType = buildSafeCxxImplType(*this, Self, Interface, Loc);
+  QualType ImplType = buildSafeCxxImplType(*this, Self, TemplateName(Interface), Loc);
   return !ImplType.isNull() && isSafeCxxImplDefined(Loc, ImplType);
 }
 
@@ -8164,7 +8235,7 @@ ExprResult Sema::BuildSafeCxxImplCall(QualType Self,
                                       ClassTemplateDecl *Interface,
                                       StringRef Name, MultiExprArg Args,
                                       SourceLocation Loc) {
-  QualType ImplType = buildSafeCxxImplType(*this, Self, Interface, Loc);
+  QualType ImplType = buildSafeCxxImplType(*this, Self, TemplateName(Interface), Loc);
   if (ImplType.isNull())
     return ExprError();
   if (!isSafeCxxImplDefined(Loc, ImplType)) {
@@ -8244,7 +8315,8 @@ bool Sema::BuildSafeCxxInterfaceQualifier(Scope *S, IdentifierInfo *Name,
     return false;
 
   QualType ImplType = buildSafeCxxImplType(
-      *this, ObjectType.getUnqualifiedType(), Interface, NameLoc);
+      *this, ObjectType.getUnqualifiedType(), TemplateName(Interface),
+      NameLoc);
   if (ImplType.isNull())
     return false;
   SS.clear();
@@ -8252,15 +8324,37 @@ bool Sema::BuildSafeCxxInterfaceQualifier(Scope *S, IdentifierInfo *Name,
   return true;
 }
 
+void Sema::ActOnSafeCxxInterfaceTemplateQualifier(CXXScopeSpec &SS,
+                                                  QualType ObjectType,
+                                                  SourceLocation NameLoc,
+                                                  SourceLocation CCLoc) {
+  NestedNameSpecifier NNS = SS.getScopeRep();
+  if (SS.isInvalid() || NNS.getKind() != NestedNameSpecifier::Kind::Type)
+    return;
+  TemplateName Interface =
+      getSafeCxxInterfaceOfType(QualType(NNS.getAsType(), 0), NameLoc);
+  if (Interface.isNull())
+    return;
+  // '.' on a borrow accesses the borrowed object.
+  if (ObjectType->isBorrowType())
+    ObjectType = ObjectType->getPointeeType();
+  QualType ImplType = buildSafeCxxImplType(
+      *this, ObjectType.getUnqualifiedType(), Interface, NameLoc);
+  if (ImplType.isNull())
+    return;
+  SS.clear();
+  makeSafeCxxImplQualifier(*this, SS, ImplType, NameLoc, CCLoc);
+}
+
 ExprResult Sema::BuildSafeCxxInterfaceConstraint(TemplateTypeParmDecl *Param,
-                                                 TemplateDecl *Interface,
+                                                 TemplateName Interface,
                                                  SourceLocation Loc) {
-  auto *CTD = dyn_cast<ClassTemplateDecl>(Interface);
-  if (!CTD || !isSafeCxxInterface(CTD))
+  if (TemplateDecl *TD = Interface.getAsTemplateDecl();
+      TD && !isSafeCxxInterface(TD))
     return ExprError();
   QualType Self = Context.getTemplateTypeParmType(
       Param->getDepth(), Param->getIndex(), Param->isParameterPack(), Param);
-  QualType ImplType = buildSafeCxxImplType(*this, Self, CTD, Loc);
+  QualType ImplType = buildSafeCxxImplType(*this, Self, Interface, Loc);
   if (ImplType.isNull())
     return ExprError();
   ExprResult Trait =
@@ -8376,7 +8470,7 @@ ExprResult Sema::BuildSafeCxxSelfInterfaceMemberReference(
     RequireCompleteType(Loc, ObjectType, diag::err_incomplete_member_access);
     return ExprError();
   }
-  QualType ImplType = buildSafeCxxImplType(*this, Self, Interface, Loc);
+  QualType ImplType = buildSafeCxxImplType(*this, Self, TemplateName(Interface), Loc);
   if (ImplType.isNull() || !isSafeCxxImplDefined(Loc, ImplType)) {
     if (!IsDyn)
       return ExprEmpty();

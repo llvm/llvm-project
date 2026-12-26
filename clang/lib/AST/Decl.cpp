@@ -1703,6 +1703,11 @@ void NamedDecl::printQualifiedName(raw_ostream &OS) const {
 
 void NamedDecl::printQualifiedName(raw_ostream &OS,
                                    const PrintingPolicy &P) const {
+  // The interface `I<int>` is a member of the class I<int>.
+  if (const CXXRecordDecl *RD = getSafeCxxInterfaceTemplateRecord(this)) {
+    RD->getNameForDiagnostic(OS, P, /*Qualified=*/true);
+    return;
+  }
   if (getDeclContext()->isFunctionOrMethod()) {
     // We do not print '(anonymous)' for function parameters without name.
     printName(OS, P);

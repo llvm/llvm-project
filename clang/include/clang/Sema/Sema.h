@@ -9209,9 +9209,33 @@ public:
 
   /// Safe C++: the interface named by \p SS and \p Name in
   /// `impl X : I`; diagnoses and returns null if it is not an interface.
+  /// \p SS becomes the qualifier of the name that is returned, which is the
+  /// class from<int> where \p Name is an alias of an interface `from<int>`.
   TemplateName ActOnSafeCxxImplInterfaceName(Scope *S, CXXScopeSpec &SS,
                                              IdentifierInfo *Name,
                                              SourceLocation NameLoc);
+
+  /// Safe C++: the interface `from<int>` of an interface template, whose
+  /// class \p SS names; diagnoses and returns null if it is not one.
+  TemplateName ActOnSafeCxxInterfaceTemplateId(const CXXScopeSpec &SS,
+                                               SourceLocation NameLoc);
+
+  /// Safe C++: the interface that \p T, a specialization of the class template
+  /// that an interface template declares, stands for. Null if \p T is another
+  /// type.
+  TemplateName getSafeCxxInterfaceOfType(QualType T, SourceLocation Loc);
+
+  /// Safe C++: the template argument that names \p Interface.
+  TemplateArgumentLoc getSafeCxxInterfaceArgument(TemplateName Interface,
+                                                  SourceLocation Loc);
+
+  /// Safe C++: if \p SS names the class of an interface `from<int>`, in the
+  /// member access `x.from<int>::f`, makes it `impl<X, from<int>>`, X being
+  /// \p ObjectType without cv-qualifiers.
+  void ActOnSafeCxxInterfaceTemplateQualifier(CXXScopeSpec &SS,
+                                              QualType ObjectType,
+                                              SourceLocation NameLoc,
+                                              SourceLocation CCLoc);
 
   /// Safe C++: whether the contextual keyword \p II at \p Loc (`impl` or
   /// `interface`) can be a keyword there: safety is on and an ordinary
@@ -9258,7 +9282,7 @@ public:
   /// Safe C++: the constraint `impl<T, I>` of the template parameter
   /// `I T`, where I is an interface.
   ExprResult BuildSafeCxxInterfaceConstraint(TemplateTypeParmDecl *Param,
-                                             TemplateDecl *Interface,
+                                             TemplateName Interface,
                                              SourceLocation Loc);
 
   /// Safe C++: if \p D is an impl `impl<X, I>` that is not defined, diagnoses

@@ -517,44 +517,61 @@ NamedDecl *Parser::ParseSafeCxxInterfaceConstrainedParameter(unsigned Depth,
   while (GetLookAheadToken(I).is(tok::identifier) &&
          GetLookAheadToken(I + 1).is(tok::coloncolon))
     I += 2;
+  if (!GetLookAheadToken(I).is(tok::identifier))
+    return nullptr;
   // A parameter pack has '...' between the interface and the name.
-  unsigned HasEllipsis = GetLookAheadToken(I + 1).is(tok::ellipsis) ? 1 : 0;
-  if (!GetLookAheadToken(I).is(tok::identifier) ||
-      !GetLookAheadToken(I + 1 + HasEllipsis).is(tok::identifier) ||
-      !GetLookAheadToken(I + 2 + HasEllipsis)
-           .isOneOf(tok::comma, tok::greater, tok::greatergreater,
-                    tok::equal))
+  auto IsNameAt = [&](unsigned At) {
+    if (GetLookAheadToken(At).is(tok::ellipsis))
+      ++At;
+    return GetLookAheadToken(At).is(tok::identifier) &&
+           GetLookAheadToken(At + 1).isOneOf(tok::comma, tok::greater,
+                                             tok::greatergreater, tok::equal);
+  };
+  // What follows the arguments of 'from<int> T' is looked at once they are
+  // parsed.
+  bool HasTemplateArgs = GetLookAheadToken(I + 1).is(tok::less);
+  if (!HasTemplateArgs && !IsNameAt(I + 1))
     return nullptr;
 
   TentativeParsingAction TPA(*this);
   CXXScopeSpec SS;
-  TemplateDecl *Interface = nullptr;
+  TemplateName Interface;
+  SourceLocation KeyLoc = Tok.getLocation();
   if (!ParseOptionalCXXScopeSpecifier(SS, /*ObjectType=*/nullptr,
                                       /*ObjectHasErrors=*/false,
                                       /*EnteringContext=*/false) &&
-      !SS.isInvalid() && Tok.is(tok::identifier)) {
-    UnqualifiedId Name;
-    Name.setIdentifier(Tok.getIdentifierInfo(), Tok.getLocation());
-    TemplateTy Template;
-    bool MemberOfUnknownSpecialization = false;
-    if (Actions.isTemplateName(getCurScope(), SS, /*hasTemplateKeyword=*/false,
-                               Name, /*ObjectType=*/ParsedType(),
-                               /*EnteringContext=*/false, Template,
-                               MemberOfUnknownSpecialization,
-                               /*AllowTypoCorrection=*/false) ==
-            TNK_Type_template &&
-        Template) {
-      TemplateDecl *TD = Template.get().getAsTemplateDecl();
-      if (isSafeCxxInterface(TD))
-        Interface = TD;
+      !SS.isInvalid()) {
+    if (Tok.is(tok::annot_template_id)) {
+      const TemplateIdAnnotation *TemplateId = takeTemplateIdAnnotation(Tok);
+      if (!TemplateId->isInvalid() && TemplateId->Template && IsNameAt(1) &&
+          isSafeCxxInterfaceTemplate(
+              TemplateId->Template.get().getAsTemplateDecl())) {
+        SourceLocation EndLoc;
+        Interface = ParseSafeCxxInterfaceName(SS, KeyLoc, EndLoc);
+      }
+    } else if (Tok.is(tok::identifier) && !HasTemplateArgs) {
+      UnqualifiedId Name;
+      Name.setIdentifier(Tok.getIdentifierInfo(), Tok.getLocation());
+      TemplateTy Template;
+      bool MemberOfUnknownSpecialization = false;
+      if (Actions.isTemplateName(getCurScope(), SS,
+                                 /*hasTemplateKeyword=*/false, Name,
+                                 /*ObjectType=*/ParsedType(),
+                                 /*EnteringContext=*/false, Template,
+                                 MemberOfUnknownSpecialization,
+                                 /*AllowTypoCorrection=*/false) ==
+              TNK_Type_template &&
+          Template && isSafeCxxInterface(Template.get().getAsTemplateDecl())) {
+        Interface = TemplateName(Template.get().getAsTemplateDecl());
+        KeyLoc = ConsumeToken();
+      }
     }
   }
-  if (!Interface) {
+  if (Interface.isNull()) {
     TPA.Revert();
     return nullptr;
   }
   TPA.Commit();
-  SourceLocation KeyLoc = ConsumeToken();
   SourceLocation EllipsisLoc;
   TryConsumeToken(tok::ellipsis, EllipsisLoc);
   IdentifierInfo *ParamName = Tok.getIdentifierInfo();

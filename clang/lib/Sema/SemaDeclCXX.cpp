@@ -2763,7 +2763,10 @@ CXXRecordDecl *Sema::getCurrentClass(Scope *, const CXXScopeSpec *SS) {
 bool Sema::isCurrentClassName(const IdentifierInfo &II, Scope *S,
                               const CXXScopeSpec *SS) {
   CXXRecordDecl *CurDecl = getCurrentClass(S, SS);
-  return CurDecl && &II == CurDecl->getIdentifier();
+  // A Safe C++ interface has no constructors, and a method can have its name.
+  return CurDecl && &II == CurDecl->getIdentifier() &&
+         !(CurDecl->getDescribedClassTemplate() &&
+           isSafeCxxInterface(CurDecl));
 }
 
 bool Sema::isCurrentClassNameTypo(IdentifierInfo *&II, const CXXScopeSpec *SS) {

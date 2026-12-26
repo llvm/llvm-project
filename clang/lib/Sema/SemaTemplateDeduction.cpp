@@ -598,6 +598,33 @@ static TemplateDeductionResult DeduceTemplateArguments(
     bool *HasDeducedAnyParam) {
   TemplateDecl *ParamDecl = Param.getAsTemplateDecl();
   if (!ParamDecl) {
+    // Safe C++: the interface `from<T>` of an interface template is a member
+    // of the class from<T>, and T is deduced from the class that the
+    // argument is a member of.
+    if (const DependentTemplateName *P = Param.getAsDependentTemplateName();
+        P && P->getQualifier().getKind() == NestedNameSpecifier::Kind::Type) {
+      const IdentifierInfo *Name = P->getName().getIdentifier();
+      QualType ArgClass;
+      if (const TemplateDecl *A = Arg.getAsTemplateDecl()) {
+        if (A->getIdentifier() == Name && isSafeCxxInterface(A))
+          if (const auto *RD = dyn_cast<CXXRecordDecl>(A->getDeclContext()))
+            ArgClass = S.Context.getCanonicalTagType(RD);
+      } else if (const DependentTemplateName *A =
+                     Arg.getAsDependentTemplateName();
+                 A && Name && Name->getName() == SafeCxxInterfaceMemberName &&
+                 A->getName().getIdentifier() == Name &&
+                 A->getQualifier().getKind() ==
+                     NestedNameSpecifier::Kind::Type) {
+        ArgClass = QualType(A->getQualifier().getAsType(), 0);
+      }
+      if (!ArgClass.isNull())
+        return DeduceTemplateArgumentsByTypeMatch(
+            S, TemplateParams, QualType(P->getQualifier().getAsType(), 0),
+            ArgClass, Info, Deduced, TDF_None,
+            PartialOrdering ? PartialOrderingKind::NonCall
+                            : PartialOrderingKind::None,
+            /*DeducedFromArrayBound=*/false, HasDeducedAnyParam);
+    }
     // The parameter type is dependent and is not a template template parameter,
     // so there is nothing that we can deduce.
     return TemplateDeductionResult::Success;

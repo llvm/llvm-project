@@ -434,6 +434,18 @@ TemplateNameDependence DependentTemplateStorage::getDependence() const {
 
 void DependentTemplateStorage::print(raw_ostream &OS,
                                      const PrintingPolicy &Policy) const {
+  // The interface of the interface template specialization I<T> is written
+  // `I<T>`.
+  if (const IdentifierInfo *II = getName().getIdentifier();
+      II && II->getName() == SafeCxxInterfaceMemberName &&
+      getQualifier().getKind() == NestedNameSpecifier::Kind::Type)
+    if (const auto *TST =
+            getQualifier().getAsType()->getAs<TemplateSpecializationType>();
+        TST && isSafeCxxInterfaceTemplate(
+                   TST->getTemplateName().getAsTemplateDecl())) {
+      QualType(TST, 0).print(OS, Policy);
+      return;
+    }
   getQualifier().print(OS, Policy);
 
   if (hasTemplateKeyword())
@@ -598,6 +610,12 @@ void TemplateName::print(raw_ostream &OS, const PrintingPolicy &Policy,
       Template->printQualifiedName(OS, NestedNamePolicy);
     }
   } else if (QualifiedTemplateName *QTN = getAsQualifiedTemplateName()) {
+    // The interface `I<int>` prints as the class that it is a member of.
+    if (getSafeCxxInterfaceTemplateRecord(
+            QTN->getUnderlyingTemplate().getAsTemplateDecl())) {
+      QTN->getUnderlyingTemplate().print(OS, Policy, Qual);
+      return;
+    }
     if (Policy.PrintAsCanonical) {
       QTN->getUnderlyingTemplate().print(OS, Policy, Qual);
       return;

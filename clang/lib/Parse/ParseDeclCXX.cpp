@@ -5260,9 +5260,10 @@ void Parser::ParseSafeCxxChoiceAlternatives(Decl *ChoiceDecl) {
 }
 
 bool Parser::isSafeCxxInterfaceDeclStart() {
+  // 'interface I<int> {' is diagnosed as a specialization.
   return isSafeCxxKeyword(Tok, Ident_interface) &&
          NextToken().is(tok::identifier) &&
-         GetLookAheadToken(2).isOneOf(tok::l_brace, tok::colon) &&
+         GetLookAheadToken(2).isOneOf(tok::l_brace, tok::colon, tok::less) &&
          Actions.isSafeCxxContextualKeyword(getCurScope(), Ident_interface,
                                             Tok.getLocation());
 }
@@ -5376,10 +5377,55 @@ void Parser::ParseSafeCxxInterfaceSpecifier(DeclSpec &DS,
                                             DeclSpecContext DSC,
                                             ParsedAttributes &Attributes) {
   SourceLocation InterfaceLoc = ConsumeToken();
-  if (TemplateInfo.Kind != ParsedTemplateKind::NonTemplate) {
+  if (TemplateInfo.Kind == ParsedTemplateKind::ExplicitSpecialization ||
+      TemplateInfo.Kind == ParsedTemplateKind::ExplicitInstantiation ||
+      NextToken().is(tok::less)) {
     Diag(InterfaceLoc, diag::err_safecxx_interface_template);
     DS.SetTypeSpecError();
     SkipUntil(tok::semi, StopBeforeMatch);
+    return;
+  }
+  if (TemplateInfo.Kind == ParsedTemplateKind::Template) {
+    // template<class T> interface I { ... } is the class template
+    // template<class T> struct I { I() = delete; interface interface { ... }; }
+    Token Name = Tok;
+    CachedTokens Toks;
+    auto Add = [&](tok::TokenKind Kind, IdentifierInfo *II = nullptr) {
+      Token T;
+      T.startToken();
+      T.setKind(Kind);
+      T.setLocation(Name.getLocation());
+      if (II) {
+        T.setIdentifierInfo(II);
+        T.setLength(Name.getLength());
+      }
+      Toks.push_back(T);
+    };
+    Toks.push_back(Name);
+    Add(tok::l_brace);
+    Toks.push_back(Name);
+    Add(tok::l_paren);
+    Add(tok::r_paren);
+    Add(tok::equal);
+    Add(tok::kw_delete);
+    Add(tok::semi);
+    Add(tok::identifier, Ident_interface);
+    Add(tok::identifier, Ident_interface);
+    ConsumeToken();
+    if (!ConsumeAndStoreUntil(tok::l_brace, Toks, /*StopAtSemi=*/true) ||
+        !ConsumeAndStoreUntil(tok::r_brace, Toks, /*StopAtSemi=*/false)) {
+      Diag(Tok, diag::err_expected) << tok::l_brace;
+      DS.SetTypeSpecError();
+      return;
+    }
+    Add(tok::semi);
+    Add(tok::r_brace);
+    Toks.push_back(Tok);
+    PP.EnterTokenStream(Toks, /*DisableMacroExpansion=*/true,
+                        /*IsReinject=*/true);
+    PP.Lex(Tok);
+    ParseClassSpecifier(tok::kw_struct, InterfaceLoc, DS, TemplateInfo, AS,
+                        /*EnteringContext=*/true, DSC, Attributes);
     return;
   }
 
@@ -5401,6 +5447,39 @@ void Parser::ParseSafeCxxInterfaceSpecifier(DeclSpec &DS,
   ParseClassSpecifier(tok::kw_struct, InterfaceLoc, DS, InterfaceInfo, AS,
                       /*EnteringContext=*/true, DSC, Attributes);
   Actions.SafeCxxDeclaringInterface = false;
+}
+
+TemplateName Parser::ParseSafeCxxInterfaceName(CXXScopeSpec &SS,
+                                               SourceLocation &NameLoc,
+                                               SourceLocation &EndLoc) {
+  if (ParseOptionalCXXScopeSpecifier(SS, /*ObjectType=*/nullptr,
+                                     /*ObjectHasErrors=*/false,
+                                     /*EnteringContext=*/false) ||
+      SS.isInvalid())
+    return TemplateName();
+  if (Tok.is(tok::annot_template_id)) {
+    TemplateIdAnnotation *TemplateId = takeTemplateIdAnnotation(Tok);
+    NameLoc = TemplateId->TemplateNameLoc;
+    EndLoc = TemplateId->RAngleLoc;
+    ConsumeAnnotationToken();
+    ASTTemplateArgsPtr Args(TemplateId->getTemplateArgs(),
+                            TemplateId->NumArgs);
+    if (TemplateId->isInvalid() ||
+        Actions.ActOnCXXNestedNameSpecifier(
+            getCurScope(), SS, TemplateId->TemplateKWLoc, TemplateId->Template,
+            NameLoc, TemplateId->LAngleLoc, Args, EndLoc, EndLoc,
+            /*EnteringContext=*/false))
+      return TemplateName();
+    return Actions.ActOnSafeCxxInterfaceTemplateId(SS, NameLoc);
+  }
+  if (Tok.isNot(tok::identifier)) {
+    Diag(Tok, diag::err_expected) << tok::identifier;
+    return TemplateName();
+  }
+  IdentifierInfo *Name = Tok.getIdentifierInfo();
+  EndLoc = NameLoc = ConsumeToken();
+  return Actions.ActOnSafeCxxImplInterfaceName(getCurScope(), SS, Name,
+                                               NameLoc);
 }
 
 void Parser::ParseSafeCxxImplSpecifier(DeclSpec &DS,
@@ -5436,21 +5515,8 @@ void Parser::ParseSafeCxxImplSpecifier(DeclSpec &DS,
     return;
   }
   CXXScopeSpec SS;
-  if (ParseOptionalCXXScopeSpecifier(SS, /*ObjectType=*/nullptr,
-                                     /*ObjectHasErrors=*/false,
-                                     /*EnteringContext=*/false)) {
-    Fail();
-    return;
-  }
-  if (Tok.isNot(tok::identifier)) {
-    Diag(Tok, diag::err_expected) << tok::identifier;
-    Fail();
-    return;
-  }
-  IdentifierInfo *Name = Tok.getIdentifierInfo();
-  SourceLocation NameLoc = ConsumeToken();
-  TemplateName Interface =
-      Actions.ActOnSafeCxxImplInterfaceName(getCurScope(), SS, Name, NameLoc);
+  SourceLocation NameLoc, EndLoc;
+  TemplateName Interface = ParseSafeCxxInterfaceName(SS, NameLoc, EndLoc);
   if (Interface.isNull()) {
     Fail();
     return;

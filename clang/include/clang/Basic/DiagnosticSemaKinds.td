@@ -4474,7 +4474,7 @@ def err_safecxx_expansion_statement : Error<
   "expansion statements are not supported yet where the safety feature is "
   "on: their bodies are not checked">;
 def err_safecxx_interface_template : Error<
-  "interface templates are not supported yet">;
+  "an interface template cannot be specialized or instantiated explicitly">;
 def err_safecxx_interface_member : Error<
   "an interface can only declare associated types and member functions">;
 def err_safecxx_interface_base : Error<

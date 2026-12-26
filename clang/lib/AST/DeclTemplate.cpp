@@ -1156,6 +1156,46 @@ bool clang::isSafeCxxInterface(const Decl *D) {
   return false;
 }
 
+ClassTemplateDecl *clang::getSafeCxxMemberInterface(const CXXRecordDecl *RD) {
+  IdentifierInfo *II =
+      &RD->getASTContext().Idents.get(SafeCxxInterfaceMemberName);
+  for (NamedDecl *D : RD->lookup(II))
+    if (auto *TD = dyn_cast<ClassTemplateDecl>(D);
+        TD && isSafeCxxInterface(TD))
+      return TD;
+  return nullptr;
+}
+
+bool clang::isSafeCxxInterfaceTemplate(const TemplateDecl *D) {
+  for (const auto *TD = dyn_cast_or_null<ClassTemplateDecl>(D); TD;
+       TD = TD->getInstantiatedFromMemberTemplate()) {
+    const CXXRecordDecl *RD = TD->getTemplatedDecl();
+    if (const CXXRecordDecl *Def = RD->getDefinition())
+      return getSafeCxxMemberInterface(Def);
+  }
+  return false;
+}
+
+const CXXRecordDecl *clang::getSafeCxxInterfaceTemplateRecord(const Decl *D) {
+  const auto *TD = dyn_cast_or_null<ClassTemplateDecl>(D);
+  if (!TD || !TD->getIdentifier() ||
+      TD->getName() != SafeCxxInterfaceMemberName || !isSafeCxxInterface(TD))
+    return nullptr;
+  const auto *RD = dyn_cast<CXXRecordDecl>(TD->getDeclContext());
+  if (RD && (isa<ClassTemplateSpecializationDecl>(RD) ||
+             RD->getDescribedClassTemplate()))
+    return RD;
+  return nullptr;
+}
+
+void ClassTemplateDecl::printName(raw_ostream &OS,
+                                  const PrintingPolicy &Policy) const {
+  if (const CXXRecordDecl *RD = getSafeCxxInterfaceTemplateRecord(this))
+    RD->getNameForDiagnostic(OS, Policy, /*Qualified=*/false);
+  else
+    RedeclarableTemplateDecl::printName(OS, Policy);
+}
+
 void ClassTemplateSpecializationDecl::getNameForDiagnostic(
     raw_ostream &OS, const PrintingPolicy &Policy, bool Qualified) const {
   if (isSafeCxxTupleRecord(this)) {

@@ -395,6 +395,12 @@ bool Parser::ParseOptionalCXXScopeSpecifier(
               CCLoc, EnteringContext)) {
         SS.SetInvalid(SourceRange(StartLoc, CCLoc));
       } else {
+        // Safe C++: in 'x.from<int>::f', the interface from<int> names the
+        // impl of from<int> for x's type.
+        if (SafeCxxObjectType)
+          Actions.ActOnSafeCxxInterfaceTemplateQualifier(
+              SS, Sema::GetTypeFromParser(SafeCxxObjectType),
+              TemplateId->TemplateNameLoc, CCLoc);
         RestoreScopeSpecRange(SourceRange(StartLoc, CCLoc));
       }
 

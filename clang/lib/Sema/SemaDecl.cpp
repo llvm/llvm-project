@@ -6460,7 +6460,8 @@ bool Sema::DiagnoseClassNameShadow(DeclContext *DC,
   CXXRecordDecl *Record = dyn_cast<CXXRecordDecl>(DC);
   while (Record && Record->isAnonymousStructOrUnion())
     Record = dyn_cast<CXXRecordDecl>(Record->getParent());
-  if (Record && Record->getIdentifier() && Record->getDeclName() == Name) {
+  if (Record && Record->getIdentifier() && Record->getDeclName() == Name &&
+      !isSafeCxxInterface(Record)) {
     Diag(NameInfo.getLoc(), diag::err_member_name_of_class) << Name;
     return true;
   }
@@ -9921,7 +9922,8 @@ static FunctionDecl *CreateNewFunctionDecl(Sema &SemaRef, Declarator &D,
     // (The parser checks for a return type and makes the declarator a
     // constructor if it has no return type).
     if (Name.getAsIdentifierInfo() &&
-        Name.getAsIdentifierInfo() == cast<CXXRecordDecl>(DC)->getIdentifier()){
+        Name.getAsIdentifierInfo() == cast<CXXRecordDecl>(DC)->getIdentifier() &&
+        !isSafeCxxInterface(cast<CXXRecordDecl>(DC))) {
       SemaRef.Diag(D.getIdentifierLoc(), diag::err_constructor_return_type)
         << SourceRange(D.getDeclSpec().getTypeSpecTypeLoc())
         << SourceRange(D.getIdentifierLoc());

@@ -3008,10 +3008,25 @@ private:
   ///   interface-member:
   ///     'typename' identifier ';'
   ///     member-declaration
+  ///
+  /// After a template header, `interface I { ... }` is parsed as
+  ///   struct I { I() = delete; interface interface { ... }; }
+  /// and `I<int>` names the interface that is a member of the class I<int>.
   void ParseSafeCxxInterfaceSpecifier(DeclSpec &DS,
                                       ParsedTemplateInfo &TemplateInfo,
                                       AccessSpecifier AS, DeclSpecContext DSC,
                                       ParsedAttributes &Attributes);
+
+  /// Parses the name of an interface,
+  ///   interface-name:
+  ///     nested-name-specifier[opt] identifier
+  ///     nested-name-specifier[opt] simple-template-id
+  /// \p SS is set to its qualifier, which for the interface `I<int>` is the
+  /// class I<int>. Diagnoses and returns null if it does not name an
+  /// interface.
+  TemplateName ParseSafeCxxInterfaceName(CXXScopeSpec &SS,
+                                         SourceLocation &NameLoc,
+                                         SourceLocation &EndLoc);
 
   /// Parse an impl, the explicit specialization (or, after a template
   /// header, the partial specialization) `impl<T, I>` of the implicit impl
@@ -3034,7 +3049,7 @@ private:
   /// with its requires-clause.
   struct SafeCxxInterfaceConstraint {
     TemplateTypeParmDecl *Param;
-    TemplateDecl *Interface;
+    TemplateName Interface;
     SourceLocation Loc;
   };
   SmallVector<SafeCxxInterfaceConstraint, 2> SafeCxxInterfaceConstraints;

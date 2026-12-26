@@ -9779,28 +9779,23 @@ impl parse_error : error {
 // Conversions (Rust's From and Into).
 //
 // A type To that can be made from a value of type T implements
-// from<T>::conv. The interface is nested in a class template because an
-// interface can't itself be a template; one type implements it once for each
-// type it converts from:
+// from<T>, once for each type it converts from:
 //
-//   impl celsius : std2::from<fahrenheit>::conv {
+//   impl celsius : std2::from<fahrenheit> {
 //     static celsius from(fahrenheit f) safe override { ... }
 //   };
 //
-// into<To>(x) converts x, and is the only spelling generic code needs. In a
-// template, name the interface as `from<T>::template conv`.
+// into<To>(x) converts x, and is the only spelling generic code needs.
 template<class T>
-struct from {
-  interface conv {
-    static self_type from(T value) safe;
-  };
+interface from {
+  static self_type from(T value) safe;
 };
 
-// x converted to To, for every To that implements from<From>::conv.
+// x converted to To, for every To that implements from<From>.
 template<class To, class From>
-requires(impl<To, from<From>::template conv>)
+requires(impl<To, from<From>>)
 To into(From x) safe {
-  return impl<To, from<From>::template conv>::from(rel x);
+  return impl<To, from<From>>::from(rel x);
 }
 
 namespace detail {
@@ -9823,47 +9818,31 @@ concept lossless =
 
 } // namespace detail
 
-// The source type of an impl can't be deduced from `from<From>::conv`, so
-// there is one impl per arithmetic source type.
-#define __SAFECXX_STD2_LOSSLESS_FROM(From)                                     \
-  template<class To>                                                           \
-  requires(detail::lossless<To, From>)                                         \
-  impl To : from<From>::conv {                                                 \
-    static To from(From value) safe override { return static_cast<To>(value); } \
-  }
-__SAFECXX_STD2_LOSSLESS_FROM(signed char);
-__SAFECXX_STD2_LOSSLESS_FROM(short);
-__SAFECXX_STD2_LOSSLESS_FROM(int);
-__SAFECXX_STD2_LOSSLESS_FROM(long);
-__SAFECXX_STD2_LOSSLESS_FROM(long long);
-__SAFECXX_STD2_LOSSLESS_FROM(unsigned char);
-__SAFECXX_STD2_LOSSLESS_FROM(unsigned short);
-__SAFECXX_STD2_LOSSLESS_FROM(unsigned int);
-__SAFECXX_STD2_LOSSLESS_FROM(unsigned long);
-__SAFECXX_STD2_LOSSLESS_FROM(unsigned long long);
-__SAFECXX_STD2_LOSSLESS_FROM(float);
-__SAFECXX_STD2_LOSSLESS_FROM(double);
-#undef __SAFECXX_STD2_LOSSLESS_FROM
+template<class To, class From>
+requires(detail::lossless<To, From>)
+impl To : from<From> {
+  static To from(From value) safe override { return static_cast<To>(value); }
+};
 
 template<class CharT>
-impl basic_string<CharT> : from<basic_string_view<CharT>>::conv {
+impl basic_string<CharT> : from<basic_string_view<CharT>> {
   static basic_string<CharT> from(basic_string_view<CharT> value) safe override {
     return basic_string<CharT>(value);
   }
 };
 
 template<class T>
-impl optional<T> : from<T>::conv {
+impl optional<T> : from<T> {
   static optional<T> from(T value) safe override { return .some(rel value); }
 };
 
 template<class T>
-impl box<T> : from<T>::conv {
+impl box<T> : from<T> {
   static box<T> from(T value) safe override { return box<T>(rel value); }
 };
 
 template<class T>
-impl rc<T> : from<T>::conv {
+impl rc<T> : from<T> {
   static rc<T> from(T value) safe override { return rc<T>(rel value); }
 };
 

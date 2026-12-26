@@ -2207,7 +2207,7 @@ impl arc<T> : display {
 };
 
 template<class T>
-impl arc<T> : from<T>::conv {
+impl arc<T> : from<T> {
   static arc<T> from(T value) safe override { return arc<T>(rel value); }
 };
 

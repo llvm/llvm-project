@@ -2365,6 +2365,10 @@ public:
   void AddSpecialization(ClassTemplateSpecializationDecl *D,
                          llvm::FoldingSetInsertToken InsertToken);
 
+  /// Prints the interface that a Safe C++ interface template declares as
+  /// `I<int>`.
+  void printName(raw_ostream &OS, const PrintingPolicy &Policy) const override;
+
   ClassTemplateDecl *getCanonicalDecl() override {
     return cast<ClassTemplateDecl>(
              RedeclarableTemplateDecl::getCanonicalDecl());
@@ -3768,6 +3772,25 @@ getSafeCxxDynTableMethods(const ASTContext &Context, QualType T,
 /// `template<class self_type> I` that `interface I { ... }` declares, its
 /// pattern, or one of its specializations.
 bool isSafeCxxInterface(const Decl *D);
+
+/// The name of the member interface that a Safe C++ interface template
+/// declares.
+inline constexpr llvm::StringLiteral SafeCxxInterfaceMemberName = "interface";
+
+/// `template<class T> interface I { ... }` declares the class template
+///   template<class T> struct I { interface interface { ... }; };
+/// and `I<int>` names the interface of the specialization I<int>. Returns that
+/// member interface of the class \p RD, or null if it has none.
+ClassTemplateDecl *getSafeCxxMemberInterface(const CXXRecordDecl *RD);
+
+/// Whether \p TD is the class template that a Safe C++ interface template
+/// declares.
+bool isSafeCxxInterfaceTemplate(const TemplateDecl *TD);
+
+/// The class whose member interface \p TD is, if a Safe C++ interface template
+/// declares it: the class I<int> for the interface that is written `I<int>`.
+/// Null for any other template.
+const CXXRecordDecl *getSafeCxxInterfaceTemplateRecord(const Decl *TD);
 
 } // namespace clang
 

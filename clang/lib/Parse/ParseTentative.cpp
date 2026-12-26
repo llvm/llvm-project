@@ -1962,18 +1962,7 @@ bool Parser::TryAnnotateSafeCxxDynType() {
   SourceLocation NameLoc = StartLoc, EndLoc = StartLoc;
   auto ParseInterfaceName = [&]() -> TemplateName {
     CXXScopeSpec SS;
-    if (ParseOptionalCXXScopeSpecifier(SS, /*ObjectType=*/nullptr,
-                                       /*ObjectHasErrors=*/false,
-                                       /*EnteringContext=*/false))
-      return TemplateName();
-    if (Tok.isNot(tok::identifier)) {
-      Diag(Tok, diag::err_expected) << tok::identifier;
-      return TemplateName();
-    }
-    IdentifierInfo *Name = Tok.getIdentifierInfo();
-    EndLoc = NameLoc = ConsumeToken();
-    return Actions.ActOnSafeCxxImplInterfaceName(getCurScope(), SS, Name,
-                                                 NameLoc);
+    return ParseSafeCxxInterfaceName(SS, NameLoc, EndLoc);
   };
 
   TemplateName Interface = ParseInterfaceName();
