@@ -1172,10 +1172,10 @@ void DWARFContext::dump(
   }
 
   if (shouldDump(Explicit, ".debug_aranges", DIDT_ID_DebugAranges,
-                 DObj->getArangesSection())) {
+                 DObj->getArangesSection().Data)) {
     uint64_t offset = 0;
-    DWARFDataExtractor arangesData(DObj->getArangesSection(), isLittleEndian(),
-                                   0);
+    DWARFDataExtractor arangesData(*DObj, DObj->getArangesSection(),
+                                   isLittleEndian(), 0);
     DWARFDebugArangeSet set;
     while (arangesData.isValidOffset(offset)) {
       if (Error E =
@@ -2050,6 +2050,7 @@ class DWARFObjInMemory final : public DWARFObject {
   DWARFSectionMap RangesDWOSection;
   DWARFSectionMap RnglistsDWOSection;
   DWARFSectionMap AddrSection;
+  DWARFSectionMap ArangesSection;
   DWARFSectionMap AppleNamesSection;
   DWARFSectionMap AppleTypesSection;
   DWARFSectionMap AppleNamespacesSection;
@@ -2078,6 +2079,7 @@ class DWARFObjInMemory final : public DWARFObject {
         .Case("debug_rnglists.dwo", &RnglistsDWOSection)
         .Case("debug_str_offsets.dwo", &StrOffsetsDWOSection)
         .Case("debug_addr", &AddrSection)
+        .Case("debug_aranges", &ArangesSection)
         .Case("apple_names", &AppleNamesSection)
         .Case("debug_pubnames", &PubnamesSection)
         .Case("debug_pubtypes", &PubtypesSection)
@@ -2092,7 +2094,6 @@ class DWARFObjInMemory final : public DWARFObject {
   }
 
   StringRef AbbrevSection;
-  StringRef ArangesSection;
   StringRef StrSection;
   StringRef MacinfoSection;
   StringRef MacinfoDWOSection;
@@ -2113,7 +2114,6 @@ class DWARFObjInMemory final : public DWARFObject {
       return &Sec->Data;
     return StringSwitch<StringRef *>(Name)
         .Case("debug_abbrev", &AbbrevSection)
-        .Case("debug_aranges", &ArangesSection)
         .Case("debug_str", &StrSection)
         .Case("debug_macinfo", &MacinfoSection)
         .Case("debug_macinfo.dwo", &MacinfoDWOSection)
@@ -2422,7 +2422,9 @@ public:
   StringRef getAbbrevSection() const override { return AbbrevSection; }
   const DWARFSection &getLocSection() const override { return LocSection; }
   const DWARFSection &getLoclistsSection() const override { return LoclistsSection; }
-  StringRef getArangesSection() const override { return ArangesSection; }
+  const DWARFSection &getArangesSection() const override {
+    return ArangesSection;
+  }
   const DWARFSection &getFrameSection() const override {
     return FrameSection;
   }
