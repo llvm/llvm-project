@@ -52227,16 +52227,25 @@ static SDValue combineIntDivRemViaLookupTable(SDValue Dividend, SDValue Divisor,
       VT == TableVT
           ? Index
           : DAG.getInsertSubvector(DL, DAG.getUNDEF(TableVT), Index, 0);
-  auto Lookup = [&](unsigned Shift) {
-    SDValue LoTable = BuildTable(1, Shift);
-    SDValue HiTable = BuildTable(TableElts + 1, Shift);
+  auto Lookup = [&](unsigned FirstDivisor, unsigned Shift) {
+    SDValue LoTable = BuildTable(FirstDivisor, Shift);
+    SDValue HiTable = BuildTable(FirstDivisor + TableElts, Shift);
     return DAG.getNode(X86ISD::VPERMV3, DL, TableVT, LoTable, TableIndex,
                        HiTable);
   };
 
-  // Each permute handles divisor magnitudes 1 through 128.
-  SDValue Lo = Lookup(0);
-  SDValue Hi = Lookup(ByteBits);
+  // Each permute can index 128 entries.
+  SDValue Lo = Lookup(1, 0);
+  SDValue Hi = Lookup(1, ByteBits);
+  if (!IsSigned) {
+    // The high byte is one for divisors above 128, so only the low byte
+    // needs another lookup. All of this work depends only on the divisor.
+    SDValue TableZero = DAG.getConstant(0, DL, TableVT);
+    SDValue TableOne = DAG.getConstant(1, DL, TableVT);
+    SDValue UpperLo = Lookup(2 * TableElts + 1, 0);
+    Lo = getVSelectCC(DAG, DL, TableIndex, TableZero, UpperLo, Lo, ISD::SETLT);
+    Hi = getVSelectCC(DAG, DL, TableIndex, TableZero, TableOne, Hi, ISD::SETLT);
+  }
 
   SDValue Result;
   if (VT == TableVT) {
@@ -52294,12 +52303,6 @@ static SDValue combineIntDivRemViaLookupTable(SDValue Dividend, SDValue Divisor,
     return getVSelectCC(DAG, DL, Sign, ResultZero, Neg, Result, ISD::SETLT);
   }
 
-  // An unsigned divisor above 128 fits at most once in the dividend.
-  SDValue Once =
-      IsRem ? DAG.getNode(ISD::SUB, DL, VT, X, Y) : DAG.getConstant(1, DL, VT);
-  SDValue Large =
-      getVSelectCC(DAG, DL, X, Y, Once, IsRem ? X : Zero, ISD::SETUGE);
-  Result = getVSelectCC(DAG, DL, Index, Zero, Large, Result, ISD::SETLT);
   return DAG.getZExtOrTrunc(Result, DL, ResultVT);
 }
 
