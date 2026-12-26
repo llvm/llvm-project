@@ -1484,6 +1484,57 @@ exit:
   ret i64 %res
 }
 
+define i64 @latch_postdec_umin_clamp_noundef(ptr %s, i64 noundef %n) {
+; CHECK-LABEL: define i64 @latch_postdec_umin_clamp_noundef(
+; CHECK-SAME: ptr [[S:%.*]], i64 noundef [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[GUARD:%.*]] = icmp eq i64 [[N]], 0
+; CHECK-NEXT:    br i1 [[GUARD]], label %[[EXIT:.*]], label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[N]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[P:%.*]] = phi ptr [ [[S]], %[[ENTRY]] ], [ [[P_NEXT:%.*]], %[[LOOP_LATCH]] ]
+; CHECK-NEXT:    [[C:%.*]] = load i8, ptr [[P]], align 1
+; CHECK-NEXT:    [[FOUND:%.*]] = icmp eq i8 [[C]], 47
+; CHECK-NEXT:    br i1 [[FOUND]], label %[[IF_FOUND:.*]], label %[[LOOP_LATCH]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[P_NEXT]] = getelementptr inbounds nuw i8, ptr [[P]], i64 1
+; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], -1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 0
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]]
+; CHECK:       [[IF_FOUND]]:
+; CHECK-NEXT:    [[IDX:%.*]] = sub nuw i64 [[N]], [[IV]]
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RES:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[N]], %[[LOOP_LATCH]] ], [ [[IDX]], %[[IF_FOUND]] ]
+; CHECK-NEXT:    ret i64 [[RES]]
+;
+entry:
+  %guard = icmp eq i64 %n, 0
+  br i1 %guard, label %exit, label %loop
+
+loop:
+  %iv = phi i64 [ %n, %entry ], [ %iv.next, %loop.latch ]
+  %p = phi ptr [ %s, %entry ], [ %p.next, %loop.latch ]
+  %c = load i8, ptr %p, align 1
+  %found = icmp eq i8 %c, 47
+  br i1 %found, label %if.found, label %loop.latch
+
+loop.latch:
+  %p.next = getelementptr inbounds nuw i8, ptr %p, i64 1
+  %iv.next = add i64 %iv, -1
+  %ec = icmp eq i64 %iv.next, 0
+  br i1 %ec, label %exit, label %loop
+
+if.found:
+  %idx = sub i64 %n, %iv
+  %clamped = call i64 @llvm.umin.i64(i64 %n, i64 %idx)
+  br label %exit
+
+exit:
+  %res = phi i64 [ 0, %entry ], [ %n, %loop.latch ], [ %clamped, %if.found ]
+  ret i64 %res
+}
+
 declare void @use(i1)
 declare void @launch(i32)
 declare void @execute()
