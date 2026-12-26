@@ -129,10 +129,14 @@ using ClassifyCallArgument =
 ///   it, in the first iteration of the loops around it or in all their later
 ///   ones, possibly by a move in an earlier iteration. The analysis gives up
 ///   on the rest of a function with loops nested so deeply that following them
-///   takes too long. It does not follow switches or exception handlers, and
-///   the objects that their code uses are no longer tracked after them.
-///   Functions with labels are not analyzed, since a goto can reach a label
-///   from anywhere.
+///   takes too long. It does not follow switches, and the objects that their
+///   code uses are no longer tracked after them. Functions with labels are not
+///   analyzed, since a goto can reach a label from anywhere.
+/// - Exceptions: a catch handler starts with what holds at every operation in
+///   the try block that can throw, both before and after it: a call that is
+///   not nothrow, a throw, a dynamic_cast to a reference, an array new or
+///   delete, or code that the analysis does not follow. A try for a dynamic
+///   exception specification is not followed.
 /// - Order: the analysis only knows the order in which CIRGen emitted the
 ///   calls, also for the arguments of a call, whose order is unspecified. A
 ///   client that reports a finding to users has to establish that C++

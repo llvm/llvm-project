@@ -129,9 +129,13 @@ The check has these limitations:
 - A write through an iterator returned by `begin()` may be missed.
 - A returned record, such as the result of `std::ref` or `std::tie`,
   can keep an alias that the check does not follow.
-- The check doesn't follow `switch` statements or exception handlers, and
-  stops tracking the objects that they use. This includes the `switch`
-  statements in GoogleTest's `EXPECT_*` and `ASSERT_*` macros.
+- A `catch` handler starts with what holds wherever the `try` block can throw,
+  both before and after a call that throws, so a move by a call that throws
+  does not count. A handler can also be entered when destroying an exception
+  object at the end of an inner handler throws.
+- The check doesn't follow `switch` statements, and stops tracking the objects
+  that they use. This includes the `switch` statements in GoogleTest's
+  `EXPECT_*` and `ASSERT_*` macros.
 - It doesn't analyze functions with labels, which a `goto` can reach from
   anywhere.
 - Like code generation, the check only sees the functions that the

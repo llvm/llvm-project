@@ -13,6 +13,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/SaveAndRestore.h"
 
@@ -206,6 +207,24 @@ static bool jumpsOut(mlir::Operation *op) {
       .wasInterrupted();
 }
 
+/// Whether `op` contains a return, or a break or a continue that leaves it.
+static bool leavesEarly(mlir::Operation *op) {
+  return jumpsOut(op) || op->walk([](cir::ReturnOp) {
+                             return mlir::WalkResult::interrupt();
+                           }).wasInterrupted();
+}
+
+/// Whether `op` can throw: a throw, a call that is not nothrow, a dynamic_cast
+/// to a reference, an array new or delete, or an exception's destruction.
+static bool mayThrow(mlir::Operation &op) {
+  if (auto call = mlir::dyn_cast<cir::CallOp>(op))
+    return !call.getNothrow();
+  if (auto cast = mlir::dyn_cast<cir::DynamicCastOp>(op))
+    return cast.isRefCast();
+  return mlir::isa<cir::ThrowOp, cir::NewArrayOp, cir::DeleteArrayOp,
+                   cir::EndCatchOp>(op);
+}
+
 /// The truth value of a constant condition, including a logical negation.
 static std::optional<bool> getConstantCondition(mlir::Value value) {
   bool inverted = false;
@@ -274,6 +293,10 @@ private:
   Exit visitBranches(mlir::Operation *op, mlir::Region &first,
                      mlir::Region &second);
   Exit visitLoop(cir::LoopOpInterface loop);
+  /// Follow the body of `op`, and the handlers that catch what it throws.
+  Exit visitTry(cir::TryOp op);
+  /// An exception can be thrown in state `paths`.
+  void addThrow(State paths);
   /// Give up following `op` from `entry`, and continue after it with what
   /// the code of `op` cannot change.
   Exit skip(mlir::Operation *op, State entry);
@@ -330,6 +353,9 @@ private:
   mutable llvm::DenseMap<std::pair<mlir::Type, mlir::Type>, bool> containment;
   /// The jumps out of the iteration of the innermost loop being followed.
   Jumps *jumps = nullptr;
+  /// The states in which the body of the innermost try being followed can
+  /// throw.
+  std::optional<State> *throws = nullptr;
   /// Whether to report findings. A loop turns this off while it looks for
   /// the state in which its later iterations start.
   bool reporting = true;
@@ -351,26 +377,52 @@ Exit FunctionAnalysis::walk(mlir::Region &region) {
   // Control enters a region through its first block, which CIRGen ends with
   // a terminator where control stops falling through, e.g. after a call that
   // does not return. The code after it, if any, is in another block, which
-  // nothing reaches.
-  for (mlir::Operation &op : region.front()) {
-    Exit exit = walkOp(op);
-    if (exit != Exit::FallThrough || op.hasTrait<mlir::OpTrait::IsTerminator>())
-      return exit;
+  // nothing reaches. A throw expression branches to a block of its own.
+  llvm::SmallPtrSet<mlir::Block *, 2> visited;
+  for (mlir::Block *block = &region.front(); visited.insert(block).second;) {
+    mlir::Block *next = nullptr;
+    for (mlir::Operation &op : *block) {
+      auto br = mlir::dyn_cast<cir::BrOp>(op);
+      if (br && br.getDestOperands().empty() &&
+          br.getDest()->getSinglePredecessor() == block) {
+        next = br.getDest();
+        break;
+      }
+      Exit exit = walkOp(op);
+      if (exit != Exit::FallThrough ||
+          op.hasTrait<mlir::OpTrait::IsTerminator>())
+        return exit;
+    }
+    if (!next)
+      return Exit::FallThrough;
+    block = next;
   }
-  return Exit::FallThrough;
+  return Exit::Unknown;
 }
 
 Exit FunctionAnalysis::walkOp(mlir::Operation &op) {
   if (auto scope = mlir::dyn_cast<cir::ScopeOp>(op))
     return walk(scope.getScopeRegion());
   if (auto scope = mlir::dyn_cast<cir::CleanupScopeOp>(op)) {
-    Exit body = walk(scope.getBodyRegion());
     // A cleanup that only runs while an exception unwinds is not on the
     // path. The jumps out of the body run it too, but it only destroys
-    // objects of the body, which the jumps forget anyway.
-    if (body != Exit::FallThrough || !scope.getCleanupKindAttr().isNormal())
+    // objects of the body, which the jumps forget anyway. It can still throw.
+    const bool normal = scope.getCleanupKindAttr().isNormal();
+    // In a try, a jump out of the body runs the cleanup too, which can throw
+    // after anything that the body did. Only that needs the state before it.
+    std::optional<State> entry;
+    if (normal && throws && leavesEarly(&op))
+      entry = state;
+    Exit body = walk(scope.getBodyRegion());
+    if (!normal)
       return body;
-    return walk(scope.getCleanupRegion());
+    if (entry && body != Exit::Unknown) {
+      State end = std::exchange(state, std::move(*entry));
+      havoc(scope.getBodyRegion(), &op);
+      walk(scope.getCleanupRegion());
+      state = std::move(end);
+    }
+    return body == Exit::FallThrough ? walk(scope.getCleanupRegion()) : body;
   }
   if (auto ifOp = mlir::dyn_cast<cir::IfOp>(op))
     return visitBranches(&op, ifOp.getThenRegion(), ifOp.getElseRegion());
@@ -387,13 +439,8 @@ Exit FunctionAnalysis::walkOp(mlir::Operation &op) {
   }
   if (auto loop = mlir::dyn_cast<cir::LoopOpInterface>(op))
     return visitLoop(loop);
-  if (auto tryOp = mlir::dyn_cast<cir::TryOp>(op)) {
-    // CIRGen wraps the body of a noexcept function in a try. The body starts
-    // on the current path, but the handlers are not followed.
-    State entry = state;
-    walk(tryOp.getTryRegion());
-    return skip(tryOp, std::move(entry));
-  }
+  if (auto tryOp = mlir::dyn_cast<cir::TryOp>(op))
+    return visitTry(tryOp);
   if (mlir::isa<cir::YieldOp>(op)) {
     // The parent operation can make a yielded address its result.
     for (mlir::Value value : op.getOperands())
@@ -419,7 +466,15 @@ Exit FunctionAnalysis::walkOp(mlir::Operation &op) {
     return skip(&op, state);
   if (op.hasTrait<mlir::OpTrait::IsTerminator>())
     return Exit::Unknown;
+  std::optional<State> before;
+  if (throws && mayThrow(op))
+    before = state;
   visit(op);
+  // A call that throws can have done any part of what it does.
+  if (before) {
+    before->meet(state);
+    addThrow(std::move(*before));
+  }
   return Exit::FallThrough;
 }
 
@@ -445,6 +500,21 @@ Exit FunctionAnalysis::visitBranches(mlir::Operation *op, mlir::Region &first,
 
 Exit FunctionAnalysis::visitLoop(cir::LoopOpInterface loop) {
   mlir::Operation *op = loop.getOperation();
+  mlir::Region *cleanup = loop.maybeGetCleanup();
+  // A throwing cleanup can run on an early exit too, including one whose
+  // state we do not carry to the loop latch.
+  if (throws && cleanup &&
+      cleanup
+          ->walk([](mlir::Operation *inner) {
+            return mayThrow(*inner) ? mlir::WalkResult::interrupt()
+                                    : mlir::WalkResult::advance();
+          })
+          .wasInterrupted()) {
+    const State before = state;
+    for (mlir::Region &region : op->getRegions())
+      havoc(region, op);
+    addThrow(std::exchange(state, before));
+  }
   const State entry = state;
   const std::optional<bool> condition = getConstantCondition(loop.getCond());
   const bool isDoWhile = mlir::isa<cir::DoWhileOp>(op);
@@ -534,6 +604,54 @@ Exit FunctionAnalysis::visitLoop(cir::LoopOpInterface loop) {
   return Exit::FallThrough;
 }
 
+Exit FunctionAnalysis::visitTry(cir::TryOp op) {
+  State entry = state;
+  std::optional<State> bodyThrows;
+  Exit body;
+  {
+    llvm::SaveAndRestore saveThrows(throws, &bodyThrows);
+    body = walk(op.getTryRegion());
+  }
+  if (body == Exit::Unknown)
+    return skip(op, std::move(entry));
+  std::optional<State> exits;
+  auto addExit = [&](State paths) {
+    paths.dropValuesOf(op);
+    join(exits, std::move(paths));
+  };
+  if (body == Exit::FallThrough)
+    addExit(std::move(state));
+  // CIRGen wraps the body of a noexcept function in a try with a handler
+  // that terminates.
+  for (auto [region, handler] :
+       llvm::zip(op.getHandlerRegions(), op.getHandlerTypesAttr())) {
+    if (!bodyThrows)
+      break;
+    // An exception that no handler catches unwinds to the enclosing try.
+    if (mlir::isa<cir::UnwindAttr>(handler)) {
+      addThrow(*bodyThrows);
+      continue;
+    }
+    if (mlir::isa<cir::EhFilterAttr, cir::EhUnexpectedAttr>(handler))
+      return skip(op, std::move(entry));
+    state = *bodyThrows;
+    Exit exit = walk(region);
+    if (exit == Exit::Unknown)
+      return skip(op, std::move(entry));
+    if (exit == Exit::FallThrough)
+      addExit(std::move(state));
+  }
+  if (!exits)
+    return Exit::Ends;
+  state = std::move(*exits);
+  return Exit::FallThrough;
+}
+
+void FunctionAnalysis::addThrow(State paths) {
+  if (throws)
+    join(*throws, std::move(paths));
+}
+
 Exit FunctionAnalysis::skip(mlir::Operation *op, State entry) {
   // The jumps out of `op` would reach code with states that are unknown.
   if (jumpsOut(op))
@@ -541,6 +659,8 @@ Exit FunctionAnalysis::skip(mlir::Operation *op, State entry) {
   state = std::move(entry);
   for (mlir::Region &region : op->getRegions())
     havoc(region, op);
+  // The code of `op` can throw in any state that it can leave.
+  addThrow(state);
   return Exit::FallThrough;
 }
 
@@ -564,8 +684,19 @@ Object FunctionAnalysis::referent(cir::AllocaOp slot) const {
   if (!inserted)
     return it->second;
   auto store = getReferenceStore(slot);
-  if (!store)
+  if (!store) {
+    // A reference catch parameter is bound to the exception by its init op.
+    auto pointer = mlir::dyn_cast<cir::PointerType>(slot.getAllocaType());
+    if (pointer && mlir::isa<cir::RecordType>(pointer.getPointee()))
+      for (mlir::Operation *user : slot->getUsers())
+        if (auto init = mlir::dyn_cast<cir::InitCatchParamOp>(user);
+            init && init.getParamAddr() == slot.getAddr() &&
+            init.getKind() == cir::InitCatchKind::Reference) {
+          referentRoots.try_emplace(slot.getAddr());
+          return referents[slot] = {slot, std::nullopt};
+        }
     return {};
+  }
   mlir::Value value = store.getValue();
   if (value.getDefiningOp<cir::BaseClassAddrOp>())
     return {};
@@ -1052,7 +1183,8 @@ void FunctionAnalysis::visit(mlir::Operation &op) {
     if (!identify(member.getResult()))
       escape(member.getAddr());
   } else if (!mlir::isa<cir::LoadOp, cir::AllocaOp, cir::BaseClassAddrOp,
-                        cir::VTableGetVPtrOp>(op)) {
+                        cir::VTableGetVPtrOp, cir::ConstructCatchParamOp,
+                        cir::InitCatchParamOp>(op)) {
     // This includes casts, even at offset zero: they never denote the same
     // object as the whole variable.
     for (mlir::Value operand : op.getOperands())

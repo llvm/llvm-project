@@ -32,6 +32,8 @@ struct Item {
   Item &operator=(Item &&) noexcept;
   ~Item();
   int size() const;
+  Item &self();
+  const char *data();
 };
 
 void take(Item);
@@ -122,4 +124,31 @@ void take_apart() {
   Builder b;
   Item first = std::move(b).takeFirst();
   Item second = std::move(b).takeSecond();
+}
+
+void binding_alias_does_not_write_through_it(Item &s) {
+  Item &r = s.self();
+  take(std::move(s));
+  Item &alias = r;
+  s.size();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use of a moved-from object [cir-use-after-move]
+  // CHECK-MESSAGES: :[[@LINE-4]]:8: note: object moved from here
+}
+
+void assigning_before_move(Item s) {
+  s = Item();
+  take(std::move(s));
+  s.size();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use of a moved-from object [cir-use-after-move]
+  // CHECK-MESSAGES: :[[@LINE-3]]:8: note: object moved from here
+}
+
+void observe(const char *);
+void keeping_scalar_address_before_move(Item s) {
+  const char *p = s.data();
+  observe(p);
+  take(std::move(s));
+  s.size();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use of a moved-from object [cir-use-after-move]
+  // CHECK-MESSAGES: :[[@LINE-3]]:8: note: object moved from here
 }
