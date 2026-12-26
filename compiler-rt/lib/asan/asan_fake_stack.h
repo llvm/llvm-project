@@ -46,10 +46,10 @@ struct FakeFrame {
 // each flag indicates whether the given frame is currently allocated.
 // All flags for size classes 0 .. 10 are stored in a single contiguous region
 // followed by another contiguous region which contains the actual memory for
-// size classes. The addresses are computed by GetFlags and GetFrame without
-// any memory accesses solely based on 'this' and stack_size_log.
-// Allocate() flips the appropriate allocation flag atomically, thus achieving
-// async-signal safety.
+// size classes, and by the call site that allocated each frame. The addresses
+// are computed by GetFlags, GetFrame and GetCallSite without any memory
+// accesses solely based on 'this' and stack_size_log. Allocate() flips the
+// appropriate allocation flag atomically, thus achieving async-signal safety.
 // This allocator does not have quarantine per se, but it tries to allocate the
 // frames in round robin fashion to maximize the delay between a deallocation
 // and the next allocation.
@@ -82,7 +82,8 @@ class FakeStack {
   // Number of bytes requires for the whole object.
   static uptr RequiredSize(uptr stack_size_log) {
     return kFlagsOffset + SizeRequiredForFlags(stack_size_log) +
-           SizeRequiredForFrames(stack_size_log);
+           SizeRequiredForFrames(stack_size_log) +
+           SizeRequiredForFlags(stack_size_log) * sizeof(u32);
   }
 
   // Offset of the given flag from the first flag.
@@ -142,8 +143,16 @@ class FakeStack {
            BytesInSizeClass(class_id) * pos;
   }
 
+  // Get the low bits of the call site that allocated the frame of this flag.
+  u32* GetCallSite(uptr stack_size_log, const u8* flag) {
+    return reinterpret_cast<u32*>(GetFrame(stack_size_log, 0, 0) +
+                                  SizeRequiredForFrames(stack_size_log)) +
+           (flag - GetFlags(stack_size_log, 0));
+  }
+
   // Allocate the fake frame.
-  FakeFrame *Allocate(uptr stack_size_log, uptr class_id, uptr real_stack);
+  FakeFrame* Allocate(uptr stack_size_log, uptr class_id, uptr real_stack,
+                      u32 call_site);
 
   // Deallocate the fake frame: read the saved flag address and write 0 there.
   static void Deallocate(uptr x, uptr class_id) {
@@ -175,7 +184,7 @@ class FakeStack {
   uptr stack_size_log() const { return stack_size_log_; }
 
   void HandleNoReturn();
-  void GC(uptr real_stack);
+  bool GC(uptr real_stack, u32 call_site);
 
   void ForEachFakeFrame(RangeIteratorCallback callback, void *arg);
 
@@ -190,7 +199,15 @@ class FakeStack {
 
   uptr hint_position_[kNumberOfSizeClasses];
   uptr stack_size_log_;
-  bool needs_gc_;
+  // How high in the real stack GC() has looked since the last HandleNoReturn().
+  uptr collected_up_to_;
+  // The call site that the last GC() was for.
+  u32 collected_by_;
+  // Allocate() first calls GC() if it is higher in the real stack than this.
+  uptr gc_above_;
+  // How often GC() may run again before we are out of frames.
+  static const int kExtraGCsPerNoReturn = 3;
+  int gcs_left_;
   // We allocated more memory than needed to ensure the FakeStack (and, by
   // extension, each of the fake stack frames) is aligned. We keep track of the
   // true start so that we can unmap it.

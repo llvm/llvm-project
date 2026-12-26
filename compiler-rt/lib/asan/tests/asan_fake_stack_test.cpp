@@ -35,11 +35,11 @@ TEST(FakeStack, RequiredSize) {
   //  uptr alloc_size = FakeStack::RequiredSize(i);
   //  printf("%zdK ==> %zd\n", 1 << (i - 10), alloc_size);
   // }
-  EXPECT_EQ(FakeStack::RequiredSize(15), 365568U);
-  EXPECT_EQ(FakeStack::RequiredSize(16), 727040U);
-  EXPECT_EQ(FakeStack::RequiredSize(17), 1449984U);
-  EXPECT_EQ(FakeStack::RequiredSize(18), 2895872U);
-  EXPECT_EQ(FakeStack::RequiredSize(19), 5787648U);
+  EXPECT_EQ(FakeStack::RequiredSize(15), 369664U);
+  EXPECT_EQ(FakeStack::RequiredSize(16), 735232U);
+  EXPECT_EQ(FakeStack::RequiredSize(17), 1466368U);
+  EXPECT_EQ(FakeStack::RequiredSize(18), 2928640U);
+  EXPECT_EQ(FakeStack::RequiredSize(19), 5853184U);
 }
 
 TEST(FakeStack, FlagsOffset) {
@@ -116,7 +116,7 @@ TEST(FakeStack, Allocate) {
       uptr n = FakeStack::NumberOfFrames(stack_size_log, cid);
       uptr bytes_in_class = FakeStack::BytesInSizeClass(cid);
       for (uptr j = 0; j < n; j++) {
-        FakeFrame *ff = fs->Allocate(stack_size_log, cid, 0);
+        FakeFrame* ff = fs->Allocate(stack_size_log, cid, 0, 0);
         EXPECT_EQ(reinterpret_cast<uptr>(ff) % bytes_in_class, 0U);
         uptr x = reinterpret_cast<uptr>(ff);
         EXPECT_TRUE(s.insert(std::make_pair(ff, cid)).second);
@@ -126,7 +126,7 @@ TEST(FakeStack, Allocate) {
         EXPECT_NE(x, fs->AddrIsInFakeStack(x + bytes_in_class));
       }
       // We are out of fake stack, so Allocate should return 0.
-      EXPECT_EQ(0UL, fs->Allocate(stack_size_log, cid, 0));
+      EXPECT_EQ(0UL, fs->Allocate(stack_size_log, cid, 0, 0));
     }
     for (std::map<FakeFrame *, uptr>::iterator it = s.begin(); it != s.end();
          ++it) {
@@ -138,7 +138,7 @@ TEST(FakeStack, Allocate) {
 
 static void RecursiveFunction(FakeStack *fs, int depth) {
   uptr class_id = depth / 3;
-  FakeFrame *ff = fs->Allocate(fs->stack_size_log(), class_id, 0);
+  FakeFrame* ff = fs->Allocate(fs->stack_size_log(), class_id, 0, 0);
   if (depth) {
     RecursiveFunction(fs, depth - 1);
     RecursiveFunction(fs, depth - 1);
