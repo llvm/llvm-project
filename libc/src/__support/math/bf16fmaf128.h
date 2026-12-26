@@ -13,8 +13,8 @@
 
 #ifdef LIBC_TYPES_HAS_NATIVE_FLOAT128
 
-#include "src/__support/FPUtil/FMA.h"
 #include "src/__support/FPUtil/bfloat16.h"
+#include "src/__support/FPUtil/fma.h"
 #include "src/__support/macros/config.h"
 
 namespace LIBC_NAMESPACE_DECL {

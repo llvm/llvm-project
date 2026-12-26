@@ -1240,7 +1240,7 @@ static uint64_t getEffectiveNumBlocks(const DeviceGeometryPropsTy &Props,
                                   : Props.DefaultNumBlocks;
   uint64_t TripCountNumBlocks = std::numeric_limits<uint64_t>::max();
   if (LoopTripCount > 0) {
-    if (KernelEnv.isSPMDMode()) {
+    if (KernelEnv.isSPMDMode() || KernelEnv.isGridStrideLoopMode()) {
       // We have a combined construct, i.e. `target teams distribute
       // parallel for [simd]`. We launch so many blocks so that each thread
       // will execute one iteration of the loop; rounded up to the nearest
@@ -1612,7 +1612,7 @@ int32_t DeviceTy::launchKernel(void *TgtEntryPtr, void **TgtVarsPtr,
 }
 
 int32_t DeviceTy::synchronize(AsyncInfoTy &AsyncInfo) {
-  ol_queue_handle_t Queue = AsyncInfo.getQueue();
+  ol_queue_handle_t Queue = AsyncInfo.getQueueIfCreated();
   if (!Queue)
     return OFFLOAD_SUCCESS;
   if (auto Res = olSyncQueue(Queue)) {
@@ -1624,7 +1624,7 @@ int32_t DeviceTy::synchronize(AsyncInfoTy &AsyncInfo) {
 }
 
 int32_t DeviceTy::queryAsync(AsyncInfoTy &AsyncInfo) {
-  ol_queue_handle_t Queue = AsyncInfo.getQueue();
+  ol_queue_handle_t Queue = AsyncInfo.getQueueIfCreated();
   if (!Queue)
     return OFFLOAD_SUCCESS;
   if (auto Res = olQueryQueue(Queue, /*IsComplete=*/nullptr)) {

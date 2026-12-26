@@ -1666,6 +1666,46 @@ TEST_F(OpenACCUtilsTest, isInDeviceMemoryAccessibleButNotInDeviceMemory) {
   EXPECT_FALSE(isInDeviceMemoryValue(val));
 }
 
+TEST_F(OpenACCUtilsTest, isInDeviceMemoryAccDeviceOps) {
+  auto memrefTy = MemRefType::get({10}, b.getI32Type());
+  OwningOpRef<memref::AllocaOp> hostAlloca =
+      memref::AllocaOp::create(b, loc, memrefTy);
+  Value hostVal = hostAlloca->getResult();
+
+  OwningOpRef<acc::AllocOp> accAlloc =
+      acc::AllocOp::create(b, loc, memrefTy, b.getI32Type(), ValueRange{},
+                           Value{}, /*asyncOnly=*/false);
+  EXPECT_TRUE(isDeviceAccessibleValue(accAlloc->getResult()));
+  EXPECT_TRUE(isInDeviceMemoryValue(accAlloc->getResult()));
+
+  OwningOpRef<acc::GetDevicePtrOp> getDevPtr = acc::GetDevicePtrOp::create(
+      b, loc, hostVal, /*structured=*/true, /*implicit=*/false);
+  EXPECT_TRUE(isDeviceAccessibleValue(getDevPtr->getResult()));
+  EXPECT_TRUE(isInDeviceMemoryValue(getDevPtr->getResult()));
+
+  OwningOpRef<acc::UseDeviceOp> useDevice = acc::UseDeviceOp::create(
+      b, loc, hostVal, /*structured=*/true, /*implicit=*/false);
+  EXPECT_TRUE(isDeviceAccessibleValue(useDevice->getResult()));
+  EXPECT_TRUE(isInDeviceMemoryValue(useDevice->getResult()));
+
+  OwningOpRef<acc::DevicePtrOp> devPtr = acc::DevicePtrOp::create(
+      b, loc, hostVal, /*structured=*/true, /*implicit=*/false);
+  EXPECT_TRUE(isDeviceAccessibleValue(devPtr->getResult()));
+  EXPECT_TRUE(isInDeviceMemoryValue(devPtr->getResult()));
+
+  // A deviceptr wrapping host-shared storage (device-accessible, not in device
+  // memory) remains host-addressable.
+  VectorType::attachInterface<AccessibleNotInDeviceMemoryModel>(context);
+  auto vecTy = VectorType::get({4}, b.getI32Type());
+  auto zeroAttr = cast<TypedAttr>(b.getZeroAttr(vecTy));
+  OwningOpRef<arith::ConstantOp> sharedVal =
+      arith::ConstantOp::create(b, loc, zeroAttr);
+  OwningOpRef<acc::DevicePtrOp> sharedDevPtr = acc::DevicePtrOp::create(
+      b, loc, sharedVal->getResult(), /*structured=*/true, /*implicit=*/false);
+  EXPECT_TRUE(isDeviceAccessibleValue(sharedDevPtr->getResult()));
+  EXPECT_FALSE(isInDeviceMemoryValue(sharedDevPtr->getResult()));
+}
+
 //===----------------------------------------------------------------------===//
 // isValidValueUse Tests
 //===----------------------------------------------------------------------===//
@@ -1832,4 +1872,50 @@ TEST_F(OpenACCUtilsTest, isValidValueUseRoutineArgument) {
 
   EXPECT_TRUE(
       isValidValueUse(entryBlock->getArgument(0), serialOp.getRegion()));
+}
+
+//===----------------------------------------------------------------------===//
+// getOrCreateFirstprivateRecipe Tests
+//===----------------------------------------------------------------------===//
+
+TEST_F(OpenACCUtilsTest, getOrCreateFirstprivateRecipeReuses) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+  OpBuilder::InsertionGuard guard(b);
+  b.setInsertionPointToStart(module->getBody());
+  auto funcOp = func::FuncOp::create(b, loc, "f", b.getFunctionType({}, {}));
+  Block *funcBlock = funcOp.addEntryBlock();
+  b.setInsertionPointToStart(funcBlock);
+  auto memTy = MemRefType::get({4}, b.getF32Type());
+  Value alloca = memref::AllocaOp::create(b, loc, memTy);
+
+  auto created =
+      getOrCreateFirstprivateRecipe(b, loc, *module, "fp_memref", alloca, "v");
+  ASSERT_TRUE(created);
+  EXPECT_EQ(created->getSymName(), "fp_memref");
+  EXPECT_FALSE(created->getInitRegion().empty());
+  EXPECT_FALSE(created->getCopyRegion().empty());
+  // Creation must not leave the builder inside the recipe.
+  EXPECT_EQ(b.getInsertionBlock(), funcBlock);
+
+  auto reused =
+      getOrCreateFirstprivateRecipe(b, loc, *module, "fp_memref", alloca, "v");
+  ASSERT_TRUE(reused);
+  EXPECT_EQ(reused->getOperation(), created->getOperation());
+
+  unsigned count = 0;
+  module->walk([&](FirstprivateRecipeOp) { ++count; });
+  EXPECT_EQ(count, 1u);
+}
+
+TEST_F(OpenACCUtilsTest, getOrCreateFirstprivateRecipeUnsupportedType) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+  OpBuilder::InsertionGuard guard(b);
+  b.setInsertionPointToStart(module->getBody());
+  Value value = arith::ConstantOp::create(b, loc, b.getI32IntegerAttr(1));
+
+  auto recipe = getOrCreateFirstprivateRecipe(b, loc, *module, "fp_i32", value);
+  EXPECT_FALSE(recipe);
+  unsigned count = 0;
+  module->walk([&](FirstprivateRecipeOp) { ++count; });
+  EXPECT_EQ(count, 0u);
 }

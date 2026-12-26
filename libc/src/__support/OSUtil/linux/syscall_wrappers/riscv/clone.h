@@ -36,28 +36,31 @@ LIBC_INLINE long clone_impl(int flags, void *child_stack, pid_t *parent_tid,
   register void *a3 asm("a3") = tls;
   register pid_t *a4 asm("a4") = child_tid;
 
-  LIBC_INLINE_ASM("ecall\n\t"
-                  "bnez a0, 1f\n\t"
-                  // Child execution:
-                  // Zero frame pointer to terminate call stack unwinding.
-                  "mv s0, zero\n\t"
+  asm volatile("ecall\n\t"
+               "bnez a0, 1f\n\t"
+               // Child execution:
+               // Zero frame pointer to terminate call stack unwinding.
+               "mv s0, zero\n\t"
 #if __riscv_xlen == 64
-                  "ld a1, 0(sp)\n\t"
-                  "ld a0, 8(sp)\n\t"
+               "ld a1, 0(sp)\n\t"
+               "ld a0, 8(sp)\n\t"
 #else
-                  "lw a1, 0(sp)\n\t"
-                  "lw a0, 4(sp)\n\t"
+               "lw a1, 0(sp)\n\t"
+               "lw a0, 4(sp)\n\t"
 #endif
-                  "addi sp, sp, %c[stack_adj]\n\t"
-                  "jalr a1\n\t"
-                  "li a7, %[sys_exit]\n\t"
-                  // Does not return.
-                  "ecall\n\t"
-                  // Just in case it does..
-                  "unimp\n\t"
-                  "1:\n\t" : "+r"(a0) : "r"(a7),
-                  "r"(a1), "r"(a2), "r"(a3), "r"(a4), [sys_exit] "i"(SYS_exit),
-                  [stack_adj] "i"(CLONE_STACK_ALIGNMENT) : "memory");
+               "addi sp, sp, %c[stack_adj]\n\t"
+               "jalr a1\n\t"
+               "li a7, %[sys_exit]\n\t"
+               // Does not return.
+               "ecall\n\t"
+               // Just in case it does..
+               "unimp\n\t"
+               "1:\n\t"
+               : "+r"(a0)
+               : "r"(a7), "r"(a1), "r"(a2), "r"(a3),
+                 "r"(a4), [sys_exit] "i"(SYS_exit),
+                 [stack_adj] "i"(CLONE_STACK_ALIGNMENT)
+               : "memory");
   return a0;
 }
 

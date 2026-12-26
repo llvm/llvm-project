@@ -24,6 +24,12 @@
     ret i32 %0
   }
 
+  define i32 @load_word_32765(ptr %base) {
+    %addr = getelementptr i8, ptr %base, i32 32765
+    %word = load i32, ptr %addr, align 1
+    ret i32 %word
+  }
+
 ...
 ---
 name:            load_float_align1
@@ -35,10 +41,10 @@ body:             |
 
     ; MIPS32R6-LABEL: name: load_float_align1
     ; MIPS32R6: [[LUi:%[0-9]+]]:gpr32 = LUi target-flags(mips-abs-hi) @float_align1
-    ; MIPS32R6: [[ADDiu:%[0-9]+]]:gpr32 = ADDiu [[LUi]], target-flags(mips-abs-lo) @float_align1
-    ; MIPS32R6: [[LWC1_:%[0-9]+]]:fgr32 = LWC1 [[ADDiu]], 0 :: (dereferenceable load (s32) from @float_align1, align 1)
-    ; MIPS32R6: $f0 = COPY [[LWC1_]]
-    ; MIPS32R6: RetRA implicit $f0
+    ; MIPS32R6-NEXT: [[ADDiu:%[0-9]+]]:gpr32 = ADDiu [[LUi]], target-flags(mips-abs-lo) @float_align1
+    ; MIPS32R6-NEXT: [[LWC1_:%[0-9]+]]:fgr32 = LWC1 [[ADDiu]], 0 :: (dereferenceable load (s32) from @float_align1, align 1)
+    ; MIPS32R6-NEXT: $f0 = COPY [[LWC1_]]
+    ; MIPS32R6-NEXT: RetRA implicit $f0
     %1:gprb(p0) = G_GLOBAL_VALUE @float_align1
     %0:fprb(s32) = G_LOAD %1(p0) :: (dereferenceable load (s32) from @float_align1, align 1)
     $f0 = COPY %0(s32)
@@ -55,10 +61,10 @@ body:             |
 
     ; MIPS32R6-LABEL: name: load_float_align8
     ; MIPS32R6: [[LUi:%[0-9]+]]:gpr32 = LUi target-flags(mips-abs-hi) @float_align8
-    ; MIPS32R6: [[ADDiu:%[0-9]+]]:gpr32 = ADDiu [[LUi]], target-flags(mips-abs-lo) @float_align8
-    ; MIPS32R6: [[LWC1_:%[0-9]+]]:fgr32 = LWC1 [[ADDiu]], 0 :: (dereferenceable load (s32) from @float_align8, align 8)
-    ; MIPS32R6: $f0 = COPY [[LWC1_]]
-    ; MIPS32R6: RetRA implicit $f0
+    ; MIPS32R6-NEXT: [[ADDiu:%[0-9]+]]:gpr32 = ADDiu [[LUi]], target-flags(mips-abs-lo) @float_align8
+    ; MIPS32R6-NEXT: [[LWC1_:%[0-9]+]]:fgr32 = LWC1 [[ADDiu]], 0 :: (dereferenceable load (s32) from @float_align8, align 8)
+    ; MIPS32R6-NEXT: $f0 = COPY [[LWC1_]]
+    ; MIPS32R6-NEXT: RetRA implicit $f0
     %1:gprb(p0) = G_GLOBAL_VALUE @float_align8
     %0:fprb(s32) = G_LOAD %1(p0) :: (dereferenceable load (s32) from @float_align8, align 8)
     $f0 = COPY %0(s32)
@@ -75,13 +81,35 @@ body:             |
 
     ; MIPS32R6-LABEL: name: load_i32_align2
     ; MIPS32R6: [[LUi:%[0-9]+]]:gpr32 = LUi target-flags(mips-abs-hi) @i32_align2
-    ; MIPS32R6: [[ADDiu:%[0-9]+]]:gpr32 = ADDiu [[LUi]], target-flags(mips-abs-lo) @i32_align2
-    ; MIPS32R6: [[LW:%[0-9]+]]:gpr32 = LW [[ADDiu]], 0 :: (dereferenceable load (s32) from @i32_align2, align 2)
-    ; MIPS32R6: $r2 = COPY [[LW]]
-    ; MIPS32R6: RetRA implicit $r2
+    ; MIPS32R6-NEXT: [[ADDiu:%[0-9]+]]:gpr32 = ADDiu [[LUi]], target-flags(mips-abs-lo) @i32_align2
+    ; MIPS32R6-NEXT: [[LW:%[0-9]+]]:gpr32 = LW [[ADDiu]], 0 :: (dereferenceable load (s32) from @i32_align2, align 2)
+    ; MIPS32R6-NEXT: $r2 = COPY [[LW]]
+    ; MIPS32R6-NEXT: RetRA implicit $r2
     %1:gprb(p0) = G_GLOBAL_VALUE @i32_align2
     %0:gprb(s32) = G_LOAD %1(p0) :: (dereferenceable load (s32) from @i32_align2, align 2)
     $r2 = COPY %0(s32)
     RetRA implicit $r2
 
+...
+---
+name:            load_word_32765
+legalized:       true
+regBankSelected: true
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $r4
+    ; MIPS32R6-LABEL: name: load_word_32765
+    ; MIPS32R6: liveins: $r4
+    ; MIPS32R6-NEXT: {{  $}}
+    ; MIPS32R6-NEXT: %p:gpr32 = COPY $r4
+    ; MIPS32R6-NEXT: %v:gpr32 = LW %p, 32765 :: (load (s32), align 1)
+    ; MIPS32R6-NEXT: $r2 = COPY %v
+    ; MIPS32R6-NEXT: RetRA implicit $r2
+    %p:gprb(p0) = COPY $r4
+    %off:gprb(s32) = G_CONSTANT i32 32765
+    %addr:gprb(p0) = G_PTR_ADD %p, %off
+    %v:gprb(s32) = G_LOAD %addr :: (load (s32), align 1)
+    $r2 = COPY %v
+    RetRA implicit $r2
 ...

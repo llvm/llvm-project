@@ -89,3 +89,20 @@ namespace N1 {
   template<>
   void A<3>::g(); // expected-error {{ambiguous member function specialization 'N1::A<3>::g' of 'N1::A::g'}}
 } // namespace N1
+
+namespace GH53382 {
+  template<typename T>
+  struct A {
+    void f();
+    template<typename U>
+    void f();
+  };
+
+  template<>
+  template<typename U>
+  void A<double>::f() { }
+
+  template<>
+  template<>
+  void A<double>::f<int>() { }
+} // namespace GH53382

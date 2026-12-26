@@ -307,15 +307,14 @@ define void @store_shared_reg_immpos_limit(ptr addrspace(3) %arg, i32 %data) {
 define void @i128(ptr addrspace(4) %0) {
 ; O0-LABEL: void @i128(
 ; O0-SAME: .reg .32b [[R32_W0:%[-a-zA-Z$._0-9]+]]
-; O0: 	.reg .64b [[R64_D0:%[-a-zA-Z$._0-9]+]], [[R64_D1:%[-a-zA-Z$._0-9]+]];
+; O0: 	.reg .64b [[R64_D0:%[-a-zA-Z$._0-9]+]];
 ; O0-NEXT: 	.reg .v2.64b [[VR2_64_V2D0:%[-a-zA-Z$._0-9]+]], [[VR2_64_V2D1:%[-a-zA-Z$._0-9]+]];
 ; O0-NEXT: 	.reg .128b [[R128_Q0:%[-a-zA-Z$._0-9]+]];
 ; O0-NEXT: 	.reg .v4.32b [[VR4_32_V4W0:%[-a-zA-Z$._0-9]+]];
 ; O0: 	mov.64b 	[[R64_D0]], 0;
-; O0-NEXT: 	mov.64b 	[[R64_D1]], 0;
 ; O0-NEXT: 	mov.64b 	[[VR2_64_V2D0]].x, [[R64_D0]];
 ; O0-NEXT: 	mov.128b 	[[VR2_64_V2D1]].xy, [[VR2_64_V2D0]].xy;
-; O0-NEXT: 	mov.64b 	[[VR2_64_V2D1]].y, [[R64_D1]];
+; O0-NEXT: 	mov.64b 	[[VR2_64_V2D1]].y, [[R64_D0]];
 ; O0-NEXT: 	mov.128b 	[[R128_Q0]], [[VR2_64_V2D1]].xy;
 ; O0-NEXT: 	mov.128b 	[[VR4_32_V4W0]].xyzw, [[R128_Q0]];
 ; O0-NEXT: 	st.private.v4.32b	 [[[R32_W0]]], [[VR4_32_V4W0]];

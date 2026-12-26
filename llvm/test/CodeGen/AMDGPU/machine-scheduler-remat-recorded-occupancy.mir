@@ -1,0 +1,128 @@
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler %s -o - | FileCheck %s
+
+# Check the occupancy that the rematerialization stage records when it runs to
+# reduce spilling rather than to increase occupancy. In every function, four
+# constants defined in bb.0 and used in bb.1 raise the SGPR pressure to 104,
+# above the 102 addressable SGPRs, and the stage rematerializes them in bb.1.
+
+--- |
+  define amdgpu_kernel void @lds_limited_max_waves() #0 {
+    ret void
+  }
+
+  define amdgpu_kernel void @vgprs_above_min_waves_budget() #1 {
+    ret void
+  }
+
+  define amdgpu_kernel void @static_lds_limited_max_waves() #2 {
+    ret void
+  }
+
+  attributes #0 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-lds-size"="16640" }
+  attributes #1 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="3,3" }
+  attributes #2 = { "amdgpu-flat-work-group-size"="1,256" }
+...
+
+# 16640 bytes of LDS for each 256-lane workgroup limit the function to 3 waves
+# per EU, and it already has that occupancy. The minimum waves per EU is 1.
+# CHECK-LABEL: name: lds_limited_max_waves
+# CHECK: occupancy: 3
+---
+name:            lds_limited_max_waves
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 3
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %live0:sgpr_512, implicit-def %live1:sgpr_512, implicit-def %live2:sgpr_512, implicit-def %live3:sgpr_512, implicit-def %live4:sgpr_512, implicit-def %live5:sgpr_512, implicit-def %live6:sgpr_128
+    %const0:sreg_32 = S_MOV_B32 1
+    %const1:sreg_32 = S_MOV_B32 2
+    %const2:sreg_32 = S_MOV_B32 3
+    %const3:sreg_32 = S_MOV_B32 4
+
+  bb.1:
+    %use0:sreg_32 = S_ADD_I32 %const0, 1, implicit-def dead $scc
+    %use1:sreg_32 = S_ADD_I32 %const1, 1, implicit-def dead $scc
+    %use2:sreg_32 = S_ADD_I32 %const2, 1, implicit-def dead $scc
+    %use3:sreg_32 = S_ADD_I32 %const3, 1, implicit-def dead $scc
+    S_NOP 0, implicit %use0, implicit %use1, implicit %use2, implicit %use3
+
+  bb.2:
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4, implicit %live5, implicit %live6
+    S_ENDPGM 0
+...
+
+# The 192 VGPRs in bb.2 are above the budget of the minimum of 3 waves per EU
+# and are not rematerialized, so they only allow 2 waves per EU.
+# CHECK-LABEL: name: vgprs_above_min_waves_budget
+# CHECK: occupancy: 3
+---
+name:            vgprs_above_min_waves_budget
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 3
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %live0:sgpr_512, implicit-def %live1:sgpr_512, implicit-def %live2:sgpr_512, implicit-def %live3:sgpr_512, implicit-def %live4:sgpr_512, implicit-def %live5:sgpr_512, implicit-def %live6:sgpr_128
+    %const0:sreg_32 = S_MOV_B32 1
+    %const1:sreg_32 = S_MOV_B32 2
+    %const2:sreg_32 = S_MOV_B32 3
+    %const3:sreg_32 = S_MOV_B32 4
+
+  bb.1:
+    %use0:sreg_32 = S_ADD_I32 %const0, 1, implicit-def dead $scc
+    %use1:sreg_32 = S_ADD_I32 %const1, 1, implicit-def dead $scc
+    %use2:sreg_32 = S_ADD_I32 %const2, 1, implicit-def dead $scc
+    %use3:sreg_32 = S_ADD_I32 %const3, 1, implicit-def dead $scc
+    S_NOP 0, implicit %use0, implicit %use1, implicit %use2, implicit %use3
+
+  bb.2:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512, implicit-def %v8:vreg_512, implicit-def %v9:vreg_512, implicit-def %v10:vreg_512, implicit-def %v11:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7, implicit %v8, implicit %v9, implicit %v10, implicit %v11
+
+  bb.3:
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4, implicit %live5, implicit %live6
+    S_ENDPGM 0
+...
+
+# The same cap, but the LDS is a static allocation in the function info rather
+# than "amdgpu-lds-size", so the maximum waves per EU doesn't know about it.
+# The 160 VGPRs in bb.2 also only allow 3 waves per EU: a stage that ignores
+# the static LDS tries to reach 4, can't, and rolls the rematerializations
+# back even though they remove the SGPR spilling.
+# CHECK-LABEL: name: static_lds_limited_max_waves
+# CHECK: occupancy: 3
+# CHECK: bb.0:
+# CHECK-NOT: S_MOV_B32
+# CHECK: bb.1:
+# CHECK: S_MOV_B32 1
+# CHECK: S_MOV_B32 4
+---
+name:            static_lds_limited_max_waves
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 3
+  ldsSize: 16640
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %live0:sgpr_512, implicit-def %live1:sgpr_512, implicit-def %live2:sgpr_512, implicit-def %live3:sgpr_512, implicit-def %live4:sgpr_512, implicit-def %live5:sgpr_512, implicit-def %live6:sgpr_128
+    %const0:sreg_32 = S_MOV_B32 1
+    %const1:sreg_32 = S_MOV_B32 2
+    %const2:sreg_32 = S_MOV_B32 3
+    %const3:sreg_32 = S_MOV_B32 4
+
+  bb.1:
+    %use0:sreg_32 = S_ADD_I32 %const0, 1, implicit-def dead $scc
+    %use1:sreg_32 = S_ADD_I32 %const1, 1, implicit-def dead $scc
+    %use2:sreg_32 = S_ADD_I32 %const2, 1, implicit-def dead $scc
+    %use3:sreg_32 = S_ADD_I32 %const3, 1, implicit-def dead $scc
+    S_NOP 0, implicit %use0, implicit %use1, implicit %use2, implicit %use3
+
+  bb.2:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512, implicit-def %v8:vreg_512, implicit-def %v9:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7, implicit %v8, implicit %v9
+
+  bb.3:
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4, implicit %live5, implicit %live6
+    S_ENDPGM 0
+...

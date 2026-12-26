@@ -1028,7 +1028,7 @@ void CIRGenFunction::emitCXXAggrConstructorCall(
   // (signalled by a valid endOfInit), our loop body will keep that cleanup's
   // upper bound up to date, so we don't need a separate per-element
   // partial-destruction region on the cir::ArrayCtor op.
-  bool needsPartialArrayCleanup = getLangOpts().Exceptions &&
+  bool needsPartialArrayCleanup = shouldEmitEHCleanup() &&
                                   !ctor->getParent()->hasTrivialDestructor() &&
                                   !endOfInit.isValid();
 
@@ -1586,18 +1586,41 @@ Address CIRGenFunction::getAddressOfBaseClass(
   return value;
 }
 
-// TODO(cir): this can be shared with LLVM codegen.
 bool CIRGenFunction::shouldEmitVTableTypeCheckedLoad(const CXXRecordDecl *rd) {
-  assert(!cir::MissingFeatures::hiddenVisibility());
   if (!cgm.getCodeGenOpts().WholeProgramVTables)
     return false;
 
-  if (cgm.getCodeGenOpts().VirtualFunctionElimination)
-    return true;
-
+  // With -fsanitize=cfi-vcall, classic codegen checks the visibility of the
+  // least derived class with the same layout as rd, unless
+  // -fsanitize=cfi-cast-strict is also given.
   assert(!cir::MissingFeatures::sanitizers());
+  if (!cgm.hasHiddenLTOVisibility(rd))
+    return false;
 
-  return false;
+  return cgm.getCodeGenOpts().VirtualFunctionElimination;
+}
+
+void CIRGenFunction::emitTypeMetadataCodeForVCall(const CXXRecordDecl *rd,
+                                                  mlir::Value vtable,
+                                                  mlir::Location loc) {
+  if (sanOpts.has(SanitizerKind::CFIVCall)) {
+    cgm.errorNYI(loc, "emitTypeMetadataCodeForVCall: CFI");
+    return;
+  }
+
+  const CodeGenOptions &cgOpts = cgm.getCodeGenOpts();
+  if ((!cgOpts.WholeProgramVTables ||
+       CodeGenUtils::alwaysHasLTOVisibilityPublic(rd, cgOpts)) &&
+      !cgOpts.DevirtualizeSpeculatively)
+    return;
+
+  QualType ty = getContext().getCanonicalTagType(rd);
+  mlir::Value typeTest = cir::VTableTypeTestOp::create(
+      builder, loc, vtable, cgm.getTypeId(ty),
+      /*publicVisibility=*/!cgm.hasHiddenLTOVisibility(rd),
+      /*internal=*/!isExternallyVisible(ty->getLinkage()));
+  cir::AssumeOp::create(builder, loc, typeTest, cir::AssumeBundleKind::None,
+                        mlir::ValueRange{});
 }
 
 mlir::Value CIRGenFunction::getVTablePtr(mlir::Location loc, Address thisAddr,

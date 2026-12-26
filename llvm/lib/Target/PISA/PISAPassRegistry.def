@@ -1,0 +1,58 @@
+//===----------------------------------------------------------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+//
+// This file is used as the registry of passes that are part of the PISA
+// backend.
+//
+//===----------------------------------------------------------------------===//
+
+// NOTE: NO INCLUDE GUARD DESIRED!
+
+#ifndef MODULE_PASS
+#define MODULE_PASS(NAME, CREATE_PASS)
+#endif
+MODULE_PASS("pisa-asm-printer-begin", PISAAsmPrinterBeginPass())
+MODULE_PASS("pisa-asm-printer-end", PISAAsmPrinterEndPass())
+MODULE_PASS("pisa-kernel-byval-args-lowering",
+            PISAKernelByValArgsLoweringPass())
+MODULE_PASS("pisa-legalize-calls", PISALegalizeCallsPass())
+MODULE_PASS("pisa-propagate-null-pointers", PISAPropagateNullPointersPass())
+MODULE_PASS("pisa-verifier", PISAVerifierPass())
+#undef MODULE_PASS
+
+#ifndef FUNCTION_PASS
+#define FUNCTION_PASS(NAME, CREATE_PASS)
+#endif
+FUNCTION_PASS("pisa-emit-intrinsics", PISAEmitIntrinsicsPass())
+FUNCTION_PASS("pisa-expand-intrinsics", PISAExpandIntrinsicsPass(*this))
+FUNCTION_PASS("pisa-layout", PISALayoutPass())
+#undef FUNCTION_PASS
+
+#ifndef MACHINE_FUNCTION_PASS
+#define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
+#endif
+MACHINE_FUNCTION_PASS("pisa-asm-printer", PISAAsmPrinterPass())
+MACHINE_FUNCTION_PASS("pisa-cache-hint-selector", PISACacheHintSelectorPass())
+MACHINE_FUNCTION_PASS("pisa-insert-lifetime-start",
+                      PISAInsertLifetimeStartPass())
+MACHINE_FUNCTION_PASS("pisa-legalize-predicates", PISALegalizePredicatesPass())
+MACHINE_FUNCTION_PASS("pisa-legalize-subreg-access",
+                      PISALegalizeSubregAccessPass())
+MACHINE_FUNCTION_PASS("pisa-mark-convergent-no-merge",
+                      PISAMarkConvergentNoMergePass())
+MACHINE_FUNCTION_PASS("pisa-optimize-redundant-copies",
+                      PISAOptimizeRedundantCopiesPass())
+MACHINE_FUNCTION_PASS("pisa-optimize-subreg-access",
+                      PISAOptimizeSubregAccessPass())
+MACHINE_FUNCTION_PASS("pisa-postlegalizer-combiner",
+                      PISAPostLegalizerCombinerPass())
+MACHINE_FUNCTION_PASS("pisa-prelegalizer-combiner",
+                      PISAPreLegalizerCombinerPass())
+MACHINE_FUNCTION_PASS("pisa-replace-intrinsics", PISAReplaceIntrinsicsPass())
+MACHINE_FUNCTION_PASS("pisa-scope-selector", PISAScopeSelectorPass())
+#undef MACHINE_FUNCTION_PASS

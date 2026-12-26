@@ -606,7 +606,9 @@ SmallVector<SectionCommand *, 0> ScriptParser::readOverlay() {
       // Use first section address for subsequent sections. Ensure the first
       // section, even if empty, is not discarded.
       osd->osec.usedInExpression = true;
-      addrExpr = [=]() -> ExprValue { return {&osd->osec, false, 0, ""}; };
+      addrExpr = [=]() -> ExprValue {
+        return {&osd->osec.anchor, false, 0, ""};
+      };
     }
     v.push_back(osd);
     prev = &osd->osec;
@@ -630,7 +632,9 @@ SmallVector<SectionCommand *, 0> ScriptParser::readOverlay() {
   // counter should be equal to the overlay base address plus size of the
   // largest section seen in the overlay.
   // Here we want to create the Dot assignment command to achieve that.
-  Expr moveDot = [=] {
+  Expr moveDot = [=, s = ctx.script]() -> ExprValue {
+    if (!addrExpr)
+      return s->getDot();
     uint64_t max = 0;
     for (SectionCommand *cmd : v)
       max = std::max(max, cast<OutputDesc>(cmd)->osec.size);
@@ -642,7 +646,7 @@ SmallVector<SectionCommand *, 0> ScriptParser::readOverlay() {
 
 SectionClassDesc *ScriptParser::readSectionClassDescription() {
   StringRef name = readSectionClassName();
-  SectionClassDesc *desc = make<SectionClassDesc>(name);
+  SectionClassDesc *desc = make<SectionClassDesc>(ctx, name);
   if (!ctx.script->sectionClasses.insert({CachedHashStringRef(name), desc})
            .second)
     setError("section class '" + name + "' already defined");
@@ -655,7 +659,7 @@ SectionClassDesc *ScriptParser::readSectionClassDescription() {
       if (!isd->classRef.empty())
         setError("section class '" + name + "' references class '" +
                  isd->classRef + "'");
-      desc->sc.commands.push_back(isd);
+      desc->commands.push_back(isd);
     }
   }
   return desc;
@@ -825,6 +829,9 @@ SmallVector<SectionPattern, 0> ScriptParser::readInputSectionsList() {
         break;
       }
       SectionMatcher.addPattern(readName());
+      // An inner EXCLUDE_FILE applies only to the next section pattern.
+      if (!excludeFilePat.empty())
+        break;
     }
 
     if (!SectionMatcher.empty())
@@ -840,6 +847,7 @@ SmallVector<SectionPattern, 0> ScriptParser::readInputSectionsList() {
 // Reads contents of "SECTIONS" directive. That directive contains a
 // list of glob patterns for input sections. The grammar is as follows.
 //
+// <rule>     ::= <exclude>? <glob-pattern> "(" <patterns>+ ")"
 // <patterns> ::= <section-list>
 //              | <sort> "(" <section-list> ")"
 //              | <sort> "(" <sort> "(" <section-list> ")" ")"
@@ -851,6 +859,13 @@ SmallVector<SectionPattern, 0> ScriptParser::readInputSectionsList() {
 InputSectionDescription *
 ScriptParser::readInputSectionRules(StringRef filePattern, uint64_t withFlags,
                                     uint64_t withoutFlags) {
+  StringMatcher excludedFilePat;
+  if (filePattern == "EXCLUDE_FILE") {
+    expect("(");
+    excludedFilePat = readFilePatterns();
+    filePattern = next();
+  }
+
   auto *cmd =
       make<InputSectionDescription>(filePattern, withFlags, withoutFlags);
   expect("(");
@@ -877,6 +892,8 @@ ScriptParser::readInputSectionRules(StringRef filePattern, uint64_t withFlags,
     for (SectionPattern &pat : v) {
       pat.sortInner = inner;
       pat.sortOuter = outer;
+      for (const SingleStringMatcher &p : excludedFilePat.getPatterns())
+        pat.excludedFilePat.addPattern(p);
     }
 
     std::move(v.begin(), v.end(), std::back_inserter(cmd->sectionPatterns));
@@ -891,30 +908,26 @@ ScriptParser::readInputSectionDescription(StringRef tok) {
   // https://sourceware.org/binutils/docs/ld/Input-Section-Keep.html#Input-Section-Keep
   uint64_t withFlags = 0;
   uint64_t withoutFlags = 0;
-  if (tok == "KEEP") {
+  bool keep = tok == "KEEP";
+  if (keep) {
     expect("(");
-    if (consume("INPUT_SECTION_FLAGS"))
-      std::tie(withFlags, withoutFlags) = readInputSectionFlags();
-
     tok = next();
-    InputSectionDescription *cmd;
-    if (tok == "CLASS")
-      cmd = make<InputSectionDescription>(StringRef{}, withFlags, withoutFlags,
-                                          readSectionClassName());
-    else
-      cmd = readInputSectionRules(tok, withFlags, withoutFlags);
-    expect(")");
-    ctx.script->keptSections.push_back(cmd);
-    return cmd;
   }
   if (tok == "INPUT_SECTION_FLAGS") {
     std::tie(withFlags, withoutFlags) = readInputSectionFlags();
     tok = next();
   }
+  InputSectionDescription *cmd;
   if (tok == "CLASS")
-    return make<InputSectionDescription>(StringRef{}, withFlags, withoutFlags,
-                                         readSectionClassName());
-  return readInputSectionRules(tok, withFlags, withoutFlags);
+    cmd = make<InputSectionDescription>(StringRef{}, withFlags, withoutFlags,
+                                        readSectionClassName());
+  else
+    cmd = readInputSectionRules(tok, withFlags, withoutFlags);
+  if (keep) {
+    expect(")");
+    ctx.script->keptSections.push_back(cmd);
+  }
+  return cmd;
 }
 
 void ScriptParser::readSort() {
@@ -1544,7 +1557,7 @@ Expr ScriptParser::readPrimary() {
     osec->usedInExpression = true;
     return [=, s = ctx.script]() -> ExprValue {
       checkIfExists(*s, *osec, location);
-      return {osec, false, 0, location};
+      return {&osec->anchor, false, 0, location};
     };
   }
   if (tok == "ALIGN") {

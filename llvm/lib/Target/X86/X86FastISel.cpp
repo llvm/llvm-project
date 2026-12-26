@@ -984,6 +984,11 @@ redo_gep:
     const AllocaInst *A = cast<AllocaInst>(V);
     auto SI = FuncInfo.StaticAllocaMap.find(A);
     if (SI != FuncInfo.StaticAllocaMap.end()) {
+      // Frame index elimination adds the frame offset to the displacement and
+      // cannot scavenge a register for an overflow on 32-bit targets, so
+      // materialize the alloca in a register instead (below).
+      if (!Subtarget->is64Bit() && !isInt<31>(AM.Disp))
+        break;
       AM.BaseType = X86AddressMode::FrameIndexBase;
       AM.Base.FrameIndex = SI->second;
       return true;
@@ -3446,6 +3451,17 @@ bool X86FastISel::fastLowerCall(CallLoweringInfo &CLI) {
       return false;
   }
 
+  // The result copies below assume each value is returned in a register of
+  // its own type. RetCC_X86 promotes mask vectors (v8i1 as v8i16 in XMM0) and
+  // bitconverts Win64 f32/f64 without SSE; leave those calls to DAG ISel.
+  SmallVector<CCValAssign, 16> RVLocs;
+  CCState CCRetInfo(CC, IsVarArg, *FuncInfo.MF, RVLocs,
+                    CLI.RetTy->getContext());
+  CCRetInfo.AnalyzeCallResult(Ins, RetCC_X86);
+  for (const CCValAssign &VA : RVLocs)
+    if (VA.getLocInfo() != CCValAssign::Full)
+      return false;
+
   SmallVector<MVT, 16> OutVTs;
   SmallVector<Type *, 16> ArgTys;
   SmallVector<Register, 16> ArgRegs;
@@ -3749,13 +3765,8 @@ bool X86FastISel::fastLowerCall(CallLoweringInfo &CLI) {
       .addImm(NumBytesForCalleeToPop)
       .setOperandDead(3); // eflags
 
-  // Now handle call return values.
-  SmallVector<CCValAssign, 16> RVLocs;
-  CCState CCRetInfo(CC, IsVarArg, *FuncInfo.MF, RVLocs,
-                    CLI.RetTy->getContext());
-  CCRetInfo.AnalyzeCallResult(Ins, RetCC_X86);
-
-  // Copy all of the result registers out of their specified physreg.
+  // Now handle call return values: copy all of the result registers out of
+  // their specified physreg.
   Register ResultReg = FuncInfo.CreateRegs(CLI.RetTy);
   for (unsigned i = 0; i != RVLocs.size(); ++i) {
     CCValAssign &VA = RVLocs[i];

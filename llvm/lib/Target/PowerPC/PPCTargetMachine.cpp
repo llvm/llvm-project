@@ -63,13 +63,13 @@ LLVMInitializePowerPCTarget() {
   initializePPCCTRLoopsVerifyPass(PR);
 #endif
   initializePPCLoopInstrFormPrepPass(PR);
-  initializePPCTOCRegDepsPass(PR);
-  initializePPCEarlyReturnPass(PR);
-  initializePPCVSXWACCCopyPass(PR);
+  initializePPCTOCRegDepsLegacyPass(PR);
+  initializePPCEarlyReturnLegacyPass(PR);
+  initializePPCVSXWACCCopyLegacyPass(PR);
   initializePPCVSXFMAMutatePass(PR);
   initializePPCVSXSwapRemovalPass(PR);
   initializePPCReduceCRLogicalsPass(PR);
-  initializePPCBSelPass(PR);
+  initializePPCBranchSelectorLegacyPass(PR);
   initializePPCBranchCoalescingPass(PR);
   initializePPCBoolRetToIntPass(PR);
   initializePPCPreEmitPeepholePass(PR);
@@ -77,7 +77,7 @@ LLVMInitializePowerPCTarget() {
   initializePPCMIPeepholePass(PR);
   initializePPCLowerMASSVEntriesPass(PR);
   initializePPCGenScalarMASSEntriesPass(PR);
-  initializePPCExpandAtomicPseudoPass(PR);
+  initializePPCExpandAtomicPseudoLegacyPass(PR);
   initializeGlobalISel(PR);
   initializePPCCTRLoopsPass(PR);
   initializePPCDAGToDAGISelLegacyPass(PR);
@@ -155,15 +155,7 @@ static Reloc::Model getEffectiveRelocModel(const Triple &TT,
     report_fatal_error("invalid relocation model, AIX only supports PIC",
                        false);
 
-  if (RM)
-    return *RM;
-
-  // Big Endian PPC and AIX default to PIC.
-  if (TT.getArch() == Triple::ppc64 || TT.isOSAIX())
-    return Reloc::PIC_;
-
-  // Rest are static by default.
-  return Reloc::Static;
+  return RM ? *RM : TT.getDefaultRelocModel();
 }
 
 static CodeModel::Model
@@ -432,7 +424,7 @@ bool PPCPassConfig::addInstSelector() {
     addPass(createPPCCTRLoopsVerify());
 #endif
 
-  addPass(createPPCVSXWACCCopyPass());
+  addPass(createPPCVSXWACCCopyLegacyPass());
   return false;
 }
 
@@ -475,7 +467,7 @@ void PPCPassConfig::addPreRegAlloc() {
   if (getPPCTargetMachine().isPositionIndependent())
     addPass(createPPCTLSDynamicCallPass());
   if (CLOpts.extra_toc_reg_deps)
-    addPass(createPPCTOCRegDepsPass());
+    addPass(createPPCTOCRegDepsLegacyPass());
 }
 
 void PPCPassConfig::addPreSched2() {
@@ -487,16 +479,16 @@ void PPCPassConfig::addPreEmitPass() {
   addPass(createPPCPreEmitPeepholePass());
 
   if (getOptLevel() != CodeGenOptLevel::None)
-    addPass(createPPCEarlyReturnPass());
+    addPass(createPPCEarlyReturnLegacyPass());
 }
 
 void PPCPassConfig::addPreEmitPass2() {
   // Schedule the expansion of AMOs at the last possible moment, avoiding the
   // possibility for other passes to break the requirements for forward
   // progress in the LL/SC block.
-  addPass(createPPCExpandAtomicPseudoPass());
+  addPass(createPPCExpandAtomicPseudoLegacyPass());
   // Must run branch selection immediately preceding the asm printer.
-  addPass(createPPCBranchSelectionPass());
+  addPass(createPPCBranchSelectorLegacyPass());
 }
 
 TargetTransformInfo

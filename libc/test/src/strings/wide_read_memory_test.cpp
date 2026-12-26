@@ -41,7 +41,20 @@ static constexpr unsigned long kLargestTestVectorSize = 512;
 
 // All implementations, since the configured one is usually not vectorized.
 // Other architectures should be added to this list when they get a
-// target-specific find_first_character implementation.
+// target-specific string_length or find_first_character implementation.
+static constexpr size_t (*STRING_LENGTH_IMPLS[])(const char *) = {
+    internal::element::string_length,
+    internal::word::string_length,
+#if LIBC_HAS_VECTOR_TYPE
+    clang_vector::string_length,
+#endif // LIBC_HAS_VECTOR_TYPE
+#if defined(LIBC_TARGET_ARCH_IS_X86) ||                                        \
+    (defined(LIBC_TARGET_ARCH_IS_AARCH64) &&                                   \
+     (defined(LIBC_TARGET_CPU_HAS_SVE) || defined(__ARM_NEON)))
+    internal::arch_vector::string_length,
+#endif
+};
+
 static constexpr const void *(*kFindFirstCharImpls[])(const unsigned char *,
                                                       unsigned char, size_t) = {
     internal::element::find_first_character,
@@ -111,8 +124,42 @@ TEST_F(LlvmLibcWideAccessMemoryTest, StringLength) {
   buf[buf.size() - 1] = '\0';
   this->TestMemoryAccess(buf, [buf](const char *test_data) {
     // -1 for the null character.
-    ASSERT_EQ(internal::string_length(test_data), size_t(buf.size() - 1));
+    for (auto string_length : STRING_LENGTH_IMPLS)
+      ASSERT_EQ(string_length(test_data), size_t(buf.size() - 1));
   });
+}
+
+static LIBC_NOINLINE size_t call_string_length(size_t (*fn)(const char *),
+                                               const char *src) {
+  return fn(src);
+}
+
+template <size_t N> static void check_string_length_stack_buffer() {
+  char buf[N];
+  inline_memset(buf, 'a', N - 1);
+  buf[N - 1] = '\0';
+  for (size_t offset = 0; offset < N && offset < 4; ++offset) {
+    for (auto string_length : STRING_LENGTH_IMPLS)
+      ASSERT_EQ(call_string_length(string_length, buf + offset),
+                N - 1 - offset);
+  }
+}
+
+TEST_F(LlvmLibcWideAccessMemoryTest, StringLengthStackBuffers) {
+  check_string_length_stack_buffer<1>();
+  check_string_length_stack_buffer<2>();
+  check_string_length_stack_buffer<3>();
+  check_string_length_stack_buffer<4>();
+  check_string_length_stack_buffer<5>();
+  check_string_length_stack_buffer<6>();
+  check_string_length_stack_buffer<7>();
+  check_string_length_stack_buffer<8>();
+  check_string_length_stack_buffer<9>();
+  check_string_length_stack_buffer<13>();
+  check_string_length_stack_buffer<15>();
+  check_string_length_stack_buffer<17>();
+  check_string_length_stack_buffer<31>();
+  check_string_length_stack_buffer<33>();
 }
 
 TEST_F(LlvmLibcWideAccessMemoryTest, FindFirstCharZeroLength) {

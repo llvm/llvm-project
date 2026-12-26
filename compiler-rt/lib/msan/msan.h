@@ -72,29 +72,29 @@ const MappingDesc kMemoryLayout[] = {
 #elif SANITIZER_LINUX && defined(__aarch64__)
 
 // The mapping assumes 48-bit VMA. AArch64 maps:
-// - 0x0000000000000-0x0100000000000: 39/42/48-bits program own segments
-// - 0x0a00000000000-0x0b00000000000: 48-bits PIE program segments
-//   Ideally, this would extend to 0x0c00000000000 (2^45 bytes - the
-//   maximum ASLR region for 48-bit VMA) but it is too hard to fit in
-//   the larger app/shadow/origin regions.
-// - 0x0e00000000000-0x1000000000000: 48-bits libraries segments
+// - 0x000000000000-0x040000000000: non-PIE program segments
+// - 0xa00000000000-0xbc0000000000: PIE program segments
+//   PIE is loaded at 0xaaaaaaaaa000 plus a random offset. With 4K pages it is
+//   up to 2^44 bytes for vm.mmap_rnd_bits=32, which fits, and up to 2^45 bytes
+//   for vm.mmap_rnd_bits=33, which may need re-exec without ASLR.
+// - 0xe00000000000-0x1000000000000: libraries segments, heap and stacks
 const MappingDesc kMemoryLayout[] = {
-    {0X0000000000000, 0X0100000000000, MappingDesc::APP, "app-10-13"},
-    {0X0100000000000, 0X0200000000000, MappingDesc::SHADOW, "shadow-14"},
-    {0X0200000000000, 0X0300000000000, MappingDesc::INVALID, "invalid"},
-    {0X0300000000000, 0X0400000000000, MappingDesc::ORIGIN, "origin-14"},
-    {0X0400000000000, 0X0600000000000, MappingDesc::SHADOW, "shadow-15"},
-    {0X0600000000000, 0X0800000000000, MappingDesc::ORIGIN, "origin-15"},
-    {0X0800000000000, 0X0A00000000000, MappingDesc::INVALID, "invalid"},
-    {0X0A00000000000, 0X0B00000000000, MappingDesc::APP, "app-14"},
-    {0X0B00000000000, 0X0C00000000000, MappingDesc::SHADOW, "shadow-10-13"},
-    {0X0C00000000000, 0X0D00000000000, MappingDesc::INVALID, "invalid"},
-    {0X0D00000000000, 0X0E00000000000, MappingDesc::ORIGIN, "origin-10-13"},
-    {0x0E00000000000, 0x0E40000000000, MappingDesc::ALLOCATOR, "allocator"},
-    {0X0E40000000000, 0X1000000000000, MappingDesc::APP, "app-15"},
-};
-# define MEM_TO_SHADOW(mem) ((uptr)mem ^ 0xB00000000000ULL)
-# define SHADOW_TO_ORIGIN(shadow) (((uptr)(shadow)) + 0x200000000000ULL)
+    {0x000000000000ULL, 0x040000000000ULL, MappingDesc::APP, "app-1"},
+    {0x040000000000ULL, 0x080000000000ULL, MappingDesc::ORIGIN, "origin-1"},
+    {0x080000000000ULL, 0x240000000000ULL, MappingDesc::INVALID, "invalid"},
+    {0x240000000000ULL, 0x440000000000ULL, MappingDesc::ORIGIN, "origin-3"},
+    {0x440000000000ULL, 0x600000000000ULL, MappingDesc::INVALID, "invalid"},
+    {0x600000000000ULL, 0x640000000000ULL, MappingDesc::SHADOW, "shadow-1"},
+    {0x640000000000ULL, 0x800000000000ULL, MappingDesc::ORIGIN, "origin-2"},
+    {0x800000000000ULL, 0xa00000000000ULL, MappingDesc::SHADOW, "shadow-3"},
+    {0xa00000000000ULL, 0xbc0000000000ULL, MappingDesc::APP, "app-2"},
+    {0xbc0000000000ULL, 0xc00000000000ULL, MappingDesc::INVALID, "invalid"},
+    {0xc00000000000ULL, 0xdc0000000000ULL, MappingDesc::SHADOW, "shadow-2"},
+    {0xdc0000000000ULL, 0xe00000000000ULL, MappingDesc::INVALID, "invalid"},
+    {0xe00000000000ULL, 0xe40000000000ULL, MappingDesc::ALLOCATOR, "allocator"},
+    {0xe40000000000ULL, 0x1000000000000ULL, MappingDesc::APP, "app-3"}};
+#  define MEM_TO_SHADOW(mem) (((uptr)(mem)) ^ 0x600000000000ULL)
+#  define SHADOW_TO_ORIGIN(shadow) (((uptr)(shadow)) - 0x5c0000000000ULL)
 
 #elif SANITIZER_LINUX && SANITIZER_LOONGARCH64
 // LoongArch64 maps:

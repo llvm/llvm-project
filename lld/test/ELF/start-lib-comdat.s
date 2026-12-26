@@ -1,25 +1,38 @@
-// REQUIRES: x86
+# REQUIRES: x86
 
-// RUN: llvm-mc -filetype=obj -triple=x86_64-pc-linux %s -o %t1.o
-// RUN: llvm-mc -filetype=obj -triple=x86_64-pc-linux \
-// RUN:   %p/Inputs/start-lib-comdat.s -o %t2.o
-// RUN: ld.lld -shared -o %t3 %t1.o --start-lib %t2.o --end-lib
-// RUN: llvm-readobj --dyn-syms %t3 | FileCheck %s
-// RUN: ld.lld -shared -o %t3 --start-lib %t2.o --end-lib %t1.o
-// RUN: llvm-readobj --dyn-syms %t3 | FileCheck %s
+# RUN: rm -rf %t && split-file %s %t && cd %t
+# RUN: llvm-mc -filetype=obj -triple=x86_64 a.s -o a.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64 b.s -o b.o
+# RUN: echo 'v1 {};' > ver
+# RUN: ld.lld -shared --version-script=ver -o out a.o --start-lib b.o --end-lib
+# RUN: llvm-readelf -S --dyn-syms out | FileCheck %s
+## With one thread, b.o is parsed lazily before its group signatures are
+## interned. The signature foo@@v1 must not be shortened to foo.
+# RUN: ld.lld -shared --version-script=ver --threads=1 -o out --start-lib b.o --end-lib a.o
+# RUN: llvm-readelf -S --dyn-syms out | FileCheck %s
 
-// CHECK:      Name: zed
-// CHECK-NEXT: Value:
-// CHECK-NEXT: Size:
-// CHECK-NEXT: Binding: Global
-// CHECK-NEXT: Type:
-// CHECK-NEXT: Other:
-// CHECK-NEXT: Section: .sec
+# CHECK:       [ [[#SEC:]]] .sec PROGBITS
+# CHECK-LABEL: Symbol table '.dynsym'
+# CHECK:       NOTYPE GLOBAL DEFAULT [[#SEC]] zed
 
-        call bar@plt
-// The other file also has a section in the zed comdat, but it defines the
-// symbol zed. That means that we will have a lazy symbol zed, but when adding
-// the actual file zed will be undefined.
-        .section        .sec,"aG",@progbits,zed,comdat
+#--- a.s
+  call bar@plt
+## The other file also has a section in the zed comdat, but it defines the
+## symbol zed. That means that we will have a lazy symbol zed, but when adding
+## the actual file zed will be undefined.
+.section .sec,"aG",@progbits,zed,comdat
 .global zed
 zed:
+.section .ver,"aG",@progbits,"foo@@v1",comdat
+.global "foo@@v1"
+"foo@@v1":
+
+#--- b.s
+.global bar
+bar:
+.section .sec,"aG",@progbits,zed,comdat
+.global zed
+zed:
+.section .ver,"aG",@progbits,"foo@@v1",comdat
+.global "foo@@v1"
+"foo@@v1":

@@ -162,7 +162,9 @@ public:
   std::unique_ptr<ASTUnit> takeCurrentASTUnit();
 
   void setCurrentInput(const FrontendInputFile &CurrentInput,
-                       std::unique_ptr<ASTUnit> AST = nullptr);
+                       std::unique_ptr<ASTUnit> AST);
+  /// Set the current input without an associated ASTUnit.
+  void setCurrentInput(const FrontendInputFile &CurrentInput);
 
   /// @}
   /// @name Supported Modes

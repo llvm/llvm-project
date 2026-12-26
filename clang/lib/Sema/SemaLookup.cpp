@@ -15,6 +15,7 @@
 #include "clang/AST/CXXInheritance.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/DeclFriend.h"
 #include "clang/AST/DeclLookups.h"
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/DeclTemplate.h"
@@ -3901,6 +3902,25 @@ void ADLResult::insert(NamedDecl *New) {
   Old = New;
 }
 
+/// Call \p F for each friend named \p Name of \p Class that an AST file may
+/// have left out of its namespace's lookup table; see
+/// isHiddenFriendOfImplicitInstantiation. (Whether the friend was defined in
+/// the class isn't checked: the definition may not have been loaded yet.)
+template <typename Fn>
+static void forEachImportedHiddenFriend(CXXRecordDecl *Class,
+                                        DeclarationName Name, Fn F) {
+  CXXRecordDecl *Def = Class->getDefinition();
+  if (!Def || !Def->isFromASTFile() ||
+      Def->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
+    return;
+  for (FriendDecl *FD : Def->friends()) {
+    NamedDecl *ND = FD->getFriendDecl();
+    if (ND && ND->getDeclName() == Name && ND->isFromASTFile() &&
+        isHiddenFriendOfImplicitInstantiation(ND))
+      F(ND);
+  }
+}
+
 void Sema::ArgumentDependentLookup(DeclarationName Name, SourceLocation Loc,
                                    ArrayRef<Expr *> Args, ADLResult &Result) {
   // Find all of the associated namespaces and classes based on the
@@ -4031,6 +4051,53 @@ void Sema::ArgumentDependentLookup(DeclarationName Name, SourceLocation Loc,
         Result.insert(Underlying);
     }
   }
+
+  // AST files leave hidden friends of class template instantiations out of
+  // their namespace's lookup table, so look for them in the associated classes
+  // instead. This may find friends that were already found above, but
+  // ADLResult keeps one declaration per entity. Without an external source,
+  // nothing can have been imported.
+  if (!Context.getExternalSource())
+    return;
+  for (CXXRecordDecl *Class : AssociatedClasses)
+    forEachImportedHiddenFriend(Class, Name, [&](NamedDecl *ND) {
+      // [basic.lookup.argdep]p4: friends of an associated class are visible
+      // if the class's definition is reachable.
+      if (isReachable(ND))
+        Result.insert(ND);
+    });
+}
+
+void Sema::LookupImportedHiddenFriendRedeclarations(FunctionDecl *NewFD,
+                                                    LookupResult &Previous) {
+  if (!Context.getExternalSource() || !getLangOpts().CPlusPlus)
+    return;
+  const DeclContext *DC = NewFD->getDeclContext()->getRedeclContext();
+  if (!DC->isFileContext())
+    return;
+  bool Added = false;
+  for (const ParmVarDecl *P : NewFD->parameters()) {
+    QualType T = P->getType().getNonReferenceType();
+    while (const auto *PT = T->getAs<PointerType>())
+      T = PT->getPointeeType();
+    auto *Class = T->getAsCXXRecordDecl();
+    if (!Class)
+      continue;
+    forEachImportedHiddenFriend(
+        Class, NewFD->getDeclName(), [&](NamedDecl *ND) {
+          if (!ND->getDeclContext()->getRedeclContext()->Equals(DC))
+            return;
+          const Decl *Canon = ND->getCanonicalDecl();
+          if (llvm::any_of(Previous, [&](NamedDecl *Prev) {
+                return Prev->getCanonicalDecl() == Canon;
+              }))
+            return;
+          Previous.addDecl(ND);
+          Added = true;
+        });
+  }
+  if (Added)
+    Previous.resolveKind();
 }
 
 //----------------------------------------------------------------------------
@@ -4091,8 +4158,6 @@ public:
 /// RAII object that records when we've entered a shadow context.
 class ShadowContextRAII {
   VisibleDeclsRecord &Visible;
-
-  typedef VisibleDeclsRecord::ShadowMap ShadowMap;
 
 public:
   ShadowContextRAII(VisibleDeclsRecord &Visible) : Visible(Visible) {

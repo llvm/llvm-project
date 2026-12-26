@@ -13,10 +13,8 @@
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Transforms/WalkPatternRewriteDriver.h"
 
-namespace fir {
 #define GEN_PASS_DEF_FIRTOSCFPASS
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 namespace {
 static void copyDiscardableAttrs(mlir::Operation *from, mlir::Operation *to) {

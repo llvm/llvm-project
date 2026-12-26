@@ -81,7 +81,7 @@ TripletResult MIR2VecTool::generateTriplets(const MachineFunction &MF) const {
   bool HasPrevOpcode = false;
   for (const MachineBasicBlock &MBB : MF) {
     for (const MachineInstr &MI : MBB.instrs()) {
-      if (MI.isDebugInstr() || MI.isBundle())
+      if (shouldSkipInstr(MI))
         continue;
 
       unsigned OpcodeID = Vocab->getEntityIDForOpcode(MI.getOpcode());
@@ -103,7 +103,7 @@ TripletResult MIR2VecTool::generateTriplets(const MachineFunction &MF) const {
         }
         auto OperandID =
             Vocab->getEntityIDForMachineOperand(MO, MF.getRegInfo());
-        unsigned RelationID = MIRArgRelation + ArgIndex;
+        unsigned RelationID = getArgRelation(MIRArgRelation, ArgIndex);
         Result.Triplets.push_back({OpcodeID, OperandID, RelationID});
         LLVM_DEBUG({
           std::string OperandStr = Vocab->getStringKey(OperandID);
@@ -115,8 +115,8 @@ TripletResult MIR2VecTool::generateTriplets(const MachineFunction &MF) const {
       }
 
       if (ArgIndex > 0)
-        Result.MaxRelation =
-            std::max(Result.MaxRelation, MIRArgRelation + ArgIndex - 1);
+        Result.MaxRelation = std::max(
+            Result.MaxRelation, getArgRelation(MIRArgRelation, ArgIndex - 1));
 
       PrevOpcode = OpcodeID;
       HasPrevOpcode = true;
@@ -219,7 +219,7 @@ void MIR2VecTool::writeEmbeddingsToStream(MachineFunction &MF, raw_ostream &OS,
     OS << "Instruction vectors:\n";
     for (const MachineBasicBlock &MBB : MF) {
       for (const MachineInstr &MI : MBB.instrs()) {
-        if (MI.isBundle())
+        if (shouldSkipInstr(MI))
           continue;
         OS << MI << " -> ";
         Emb->getMInstVector(MI).print(OS);

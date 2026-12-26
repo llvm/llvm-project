@@ -76,12 +76,6 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
-  const X86Subtarget *STI = nullptr;
-  const X86InstrInfo *TII = nullptr;
-  const X86RegisterInfo *TRI = nullptr;
-  const X86MachineFunctionInfo *X86FI = nullptr;
-  const X86FrameLowering *X86FL = nullptr;
-
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   MachineFunctionProperties getRequiredProperties() const override {
@@ -738,6 +732,7 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
     MI.tieOperands(0, 1);
     return true;
   }
+  case X86::PTOP2PHPStrrV:
   case X86::PTOP2BF16PStrrV:
   case X86::PTOP4BUUDtrrV:
   case X86::PTOP4BUSDtrrV:
@@ -748,6 +743,9 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
       MI.removeOperand(i);
     unsigned Opc = 0;
     switch (Opcode) {
+    case X86::PTOP2PHPStrrV:
+      Opc = X86::TOP2PHPStrr;
+      break;
     case X86::PTOP2BF16PStrrV:
       Opc = X86::TOP2BF16PStrr;
       break;
@@ -802,6 +800,21 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
     }
     MI.setDesc(TII->get(Opc));
     MI.addOperand(MachineOperand::CreateImm(ImmVal));
+    MI.tieOperands(0, 1);
+    return true;
+  }
+  case X86::PTOP1PStrrV: {
+    MI.untieRegOperand(3);
+    for (unsigned i = 2; i > 0; --i)
+      MI.removeOperand(i);
+    unsigned Rnd = MI.getOperand(4).getImm();
+    bool HasRC = Rnd != X86::STATIC_ROUNDING::CUR_DIRECTION;
+    unsigned Opc = HasRC ? X86::TOP1PStrrb : X86::TOP1PStrr;
+    if (HasRC)
+      MI.getOperand(4).setImm(Rnd & X86::STATIC_ROUNDING::TO_ZERO);
+    else
+      MI.removeOperand(4);
+    MI.setDesc(TII->get(Opc));
     MI.tieOperands(0, 1);
     return true;
   }

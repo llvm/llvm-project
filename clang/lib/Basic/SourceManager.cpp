@@ -36,6 +36,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <tuple>
@@ -713,18 +714,22 @@ SourceManager::createExpansionLocImpl(const ExpansionInfo &Info,
     return SourceLocation::getMacroLoc(LoadedOffset);
   }
   assert(LocalSLocEntryTable.size() == LocalLocOffsetTable.size());
-  LocalSLocEntryTable.push_back(SLocEntry::get(NextLocalOffset, Info));
-  LocalLocOffsetTable.push_back(NextLocalOffset);
   if (NextLocalOffset + Length + 1 <= NextLocalOffset ||
       NextLocalOffset + Length + 1 > CurrentLoadedOffset) {
-    Diag.Report(diag::err_sloc_space_too_large);
-    // FIXME: call `noteSLocAddressSpaceUsage` to report details to users and
-    // use a source location from `Info` to point at an error.
-    // Currently, both cause Clang to run indefinitely, this needs to be fixed.
-    // FIXME: return an error instead of crashing. Returning invalid source
-    // locations causes compiler to run indefinitely.
-    llvm::report_fatal_error("ran out of source locations");
+    SourceLocation Loc = Info.getExpansionLocStart();
+    if (Loc.isInvalid())
+      Loc = Info.getSpellingLoc();
+    Diag.Report(Loc, diag::err_sloc_space_too_large);
+    noteSLocAddressSpaceUsage(Diag);
+    // FIXME: return an error instead of exiting. Returning an invalid source
+    // location causes the compiler to run indefinitely, so keep exiting, but
+    // report the diagnostic and usage notes first and skip the crash
+    // diagnostic files (exit status 1 instead of 70).
+    llvm::report_fatal_error("ran out of source locations",
+                             /*GenCrashDiag=*/false);
   }
+  LocalSLocEntryTable.push_back(SLocEntry::get(NextLocalOffset, Info));
+  LocalLocOffsetTable.push_back(NextLocalOffset);
   // See createFileID for that +1.
   NextLocalOffset += Length + 1;
   updateSlocUsageStats();
@@ -914,6 +919,20 @@ FileID SourceManager::getFileIDLoaded(SourceLocation::UIntTy SLocOffset) const {
   }
 
   return FileID::get(ExternalSLocEntries->getSLocEntryID(SLocOffset));
+}
+
+FileIDAndOffset
+SourceManager::getDecomposedLocSlow(SourceLocation::UIntTy SLocOffset) const {
+  FileID FID = getFileIDSlow(SLocOffset);
+  if (FID.ID > 0) {
+    assert(LastFileIDLookup == FID &&
+           LastLookupStartOffset == LocalLocOffsetTable[FID.ID]);
+    return std::make_pair(FID, SLocOffset - LastLookupStartOffset);
+  }
+  auto *Entry = getSLocEntryOrNull(FID);
+  if (!Entry)
+    return std::make_pair(FileID(), 0);
+  return std::make_pair(FID, SLocOffset - Entry->getOffset());
 }
 
 SourceLocation SourceManager::
@@ -1113,11 +1132,12 @@ const char *SourceManager::getCharacterData(SourceLocation SL,
                                             bool *Invalid) const {
   // Note that this is a hot function in the getSpelling() path, which is
   // heavily used by -E mode.
-  FileIDAndOffset LocInfo = getDecomposedSpellingLoc(SL);
+  SL = getSpellingLoc(SL);
+  FileID FID = getFileID(SL);
 
   // Note that calling 'getBuffer()' may lazily page in a source file.
   bool CharDataInvalid = false;
-  const SLocEntry &Entry = getSLocEntry(LocInfo.first, &CharDataInvalid);
+  const SLocEntry &Entry = getSLocEntry(FID, &CharDataInvalid);
   if (CharDataInvalid || !Entry.isFile()) {
     if (Invalid)
       *Invalid = true;
@@ -1129,8 +1149,9 @@ const char *SourceManager::getCharacterData(SourceLocation SL,
                                                         SourceLocation());
   if (Invalid)
     *Invalid = !Buffer;
-  return Buffer ? Buffer->getBufferStart() + LocInfo.second
-                : "<<<<INVALID BUFFER>>>>";
+  return Buffer
+             ? Buffer->getBufferStart() + (SL.getOffset() - Entry.getOffset())
+             : "<<<<INVALID BUFFER>>>>";
 }
 
 /// getColumnNumber - Return the column # for the specified file position.
@@ -1405,6 +1426,38 @@ unsigned SourceManager::getPresumedLineNumber(SourceLocation Loc,
   return PLoc.getLine();
 }
 
+namespace {
+struct PresumedFileInfo {
+  const SLocEntry *SLoc = nullptr;
+  const LineEntry *Line = nullptr;
+
+  explicit operator bool() const { return SLoc != nullptr; }
+  const FileInfo &getFile() const { return SLoc->getFile(); }
+};
+} // namespace
+
+static PresumedFileInfo resolvePresumedFile(const SourceManager &SM,
+                                            LineTableInfo *LineTable,
+                                            SourceLocation Loc) {
+  if (Loc.isInvalid())
+    return {};
+
+  // Presumed locations are always for expansion points.
+  Loc = SM.getExpansionLoc(Loc);
+  FileID FID = SM.getFileID(Loc);
+  bool Invalid = false;
+  const SLocEntry &Entry = SM.getSLocEntry(FID, &Invalid);
+  if (Invalid || !Entry.isFile())
+    return {};
+
+  const LineEntry *Line = nullptr;
+  if (Entry.getFile().hasLineDirectives()) {
+    assert(LineTable && "Can't have linetable entries without a LineTable!");
+    Line = LineTable->FindNearestLineEntry(FID, SM.getFileOffset(Loc));
+  }
+  return {&Entry, Line};
+}
+
 /// getFileCharacteristic - return the file characteristic of the specified
 /// source location, indicating whether this is a normal file, a system
 /// header, or an "implicit extern C" system header.
@@ -1416,28 +1469,11 @@ unsigned SourceManager::getPresumedLineNumber(SourceLocation Loc,
 SrcMgr::CharacteristicKind
 SourceManager::getFileCharacteristic(SourceLocation Loc) const {
   assert(Loc.isValid() && "Can't get file characteristic of invalid loc!");
-  FileIDAndOffset LocInfo = getDecomposedExpansionLoc(Loc);
-  const SLocEntry *SEntry = getSLocEntryForFile(LocInfo.first);
-  if (!SEntry)
+  PresumedFileInfo Info = resolvePresumedFile(*this, LineTable.get(), Loc);
+  if (!Info)
     return C_User;
-
-  const SrcMgr::FileInfo &FI = SEntry->getFile();
-
-  // If there are no #line directives in this file, just return the whole-file
-  // state.
-  if (!FI.hasLineDirectives())
-    return FI.getFileCharacteristic();
-
-  assert(LineTable && "Can't have linetable entries without a LineTable!");
-  // See if there is a #line directive before the location.
-  const LineEntry *Entry =
-    LineTable->FindNearestLineEntry(LocInfo.first, LocInfo.second);
-
-  // If this is before the first line marker, use the file characteristic.
-  if (!Entry)
-    return FI.getFileCharacteristic();
-
-  return Entry->FileKind;
+  return Info.Line ? Info.Line->FileKind
+                   : Info.getFile().getFileCharacteristic();
 }
 
 /// Return the filename or buffer identifier of the buffer the location is in.
@@ -1451,6 +1487,27 @@ StringRef SourceManager::getBufferName(SourceLocation Loc,
   if (Invalid)
     *Invalid = !B;
   return B ? B->getBufferIdentifier() : "<invalid buffer>";
+}
+
+static StringRef getFilenameForContentCache(const SourceManager &SM,
+                                            const ContentCache &C) {
+  // To get the source name, first consult the FileEntry (if one exists)
+  // before the MemBuffer as this will avoid unnecessarily paging in the
+  // MemBuffer.
+  if (C.OrigEntry)
+    return C.OrigEntry->getName();
+  if (auto Buffer = C.getBufferOrNone(SM.getDiagnostics(), SM.getFileManager()))
+    return Buffer->getBufferIdentifier();
+  return StringRef();
+}
+
+StringRef SourceManager::getPresumedFilename(SourceLocation Loc) const {
+  PresumedFileInfo Info = resolvePresumedFile(*this, LineTable.get(), Loc);
+  if (!Info)
+    return StringRef();
+  if (Info.Line && Info.Line->FilenameID != -1)
+    return LineTable->getFilename(Info.Line->FilenameID);
+  return getFilenameForContentCache(*this, Info.getFile().getContentCache());
 }
 
 /// getPresumedLoc - This method returns the "presumed" location of a
@@ -1475,15 +1532,8 @@ PresumedLoc SourceManager::getPresumedLoc(SourceLocation Loc,
   const SrcMgr::FileInfo &FI = Entry.getFile();
   const SrcMgr::ContentCache *C = &FI.getContentCache();
 
-  // To get the source name, first consult the FileEntry (if one exists)
-  // before the MemBuffer as this will avoid unnecessarily paging in the
-  // MemBuffer.
   FileID FID = LocInfo.first;
-  StringRef Filename;
-  if (C->OrigEntry)
-    Filename = C->OrigEntry->getName();
-  else if (auto Buffer = C->getBufferOrNone(Diag, getFileManager()))
-    Filename = Buffer->getBufferIdentifier();
+  StringRef Filename = getFilenameForContentCache(*this, *C);
 
   unsigned LineNo = getLineNumber(LocInfo.first, LocInfo.second, &Invalid);
   if (Invalid)
@@ -1514,7 +1564,12 @@ PresumedLoc SourceManager::getPresumedLoc(SourceLocation Loc,
       // physical line numbers from the query point and the line marker to the
       // total.
       unsigned MarkerLineNo = getLineNumber(LocInfo.first, Entry->FileOffset);
-      LineNo = Entry->LineNo + (LineNo-MarkerLineNo-1);
+      // Compute in int64_t and clamp to unsigned to avoid wraparound on
+      // extreme #line directives; presumed line numbers saturate at UINT_MAX.
+      int64_t PresumedLineNo =
+          int64_t{Entry->LineNo} + int64_t{LineNo} - int64_t{MarkerLineNo} - 1;
+      LineNo = static_cast<unsigned>(std::clamp<int64_t>(
+          PresumedLineNo, 0, std::numeric_limits<unsigned>::max()));
 
       // Note that column numbers are not molested by line markers.
 
@@ -1537,25 +1592,12 @@ PresumedLoc SourceManager::getPresumedLoc(SourceLocation Loc,
 /// from isWrittenInMainFile() because it takes line marker directives into
 /// account.
 bool SourceManager::isInMainFile(SourceLocation Loc) const {
-  if (Loc.isInvalid()) return false;
-
-  // Presumed locations are always for expansion points.
-  FileIDAndOffset LocInfo = getDecomposedExpansionLoc(Loc);
-
-  const SLocEntry *Entry = getSLocEntryForFile(LocInfo.first);
-  if (!Entry)
+  PresumedFileInfo Info = resolvePresumedFile(*this, LineTable.get(), Loc);
+  if (!Info)
     return false;
-
-  const SrcMgr::FileInfo &FI = Entry->getFile();
-
-  // Check if there is a line directive for this location.
-  if (FI.hasLineDirectives())
-    if (const LineEntry *Entry =
-            LineTable->FindNearestLineEntry(LocInfo.first, LocInfo.second))
-      if (Entry->IncludeOffset)
-        return false;
-
-  return FI.getIncludeLoc().isInvalid();
+  if (Info.Line && Info.Line->IncludeOffset)
+    return false;
+  return Info.getFile().getIncludeLoc().isInvalid();
 }
 
 /// The size of the SLocEntry that \p FID represents.

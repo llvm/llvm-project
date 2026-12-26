@@ -14,8 +14,7 @@
 
 extern "C" {
 bool __sanitizer_symbolize_code(const char *ModuleName, uint64_t ModuleOffset,
-                                char *Buffer, int MaxLength,
-                                bool SymbolizeInlineFrames);
+                                char *Buffer, int MaxLength);
 bool __sanitizer_symbolize_data(const char *ModuleName, uint64_t ModuleOffset,
                                 char *Buffer, int MaxLength);
 bool __sanitizer_symbolize_frame(const char *ModuleName, uint64_t ModuleOffset,
@@ -23,6 +22,9 @@ bool __sanitizer_symbolize_frame(const char *ModuleName, uint64_t ModuleOffset,
 void __sanitizer_print_stack_trace();
 bool __sanitizer_symbolize_demangle(const char *Name, char *Buffer,
                                     int MaxLength);
+void __sanitizer_symbolize_flush();
+bool __sanitizer_symbolize_set_demangle(bool Value);
+bool __sanitizer_symbolize_set_inline_frames(bool Value);
 }
 
 struct ScopedInSymbolizer {
@@ -89,7 +91,7 @@ std::string Symbolize(FrameInfo frame) {
   char buffer[1024] = {};
   ScopedInSymbolizer in_symbolizer;
   assert(__sanitizer_symbolize_code(modul_offset.first, modul_offset.second,
-                                    buffer, std::size(buffer), true));
+                                    buffer, std::size(buffer)));
   return buffer;
 }
 
@@ -165,6 +167,26 @@ TestFrame() {
   // CHECK-NEXT: {{-?[0-9]+ +[0-9]+}}
 }
 
+void TestDisabledInlineFrames() {
+  auto frame = InlineFunction();
+  assert(__sanitizer_symbolize_set_inline_frames(false));
+  fprintf(stderr, "%s: %s\n", __FUNCTION__, Symbolize(frame).c_str());
+  assert(__sanitizer_symbolize_set_inline_frames(true));
+  // CHECK-LABEL: TestDisabledInlineFrames: TestDisabledInlineFrames()
+  // CHECK-NEXT: internal_symbolizer.cpp:
+  // CHECK-EMPTY:
+}
+
+void TestFlush() {
+  auto frame = NoInlineFunction();
+  std::string expected = Symbolize(frame);
+  {
+    ScopedInSymbolizer in_symbolizer;
+    __sanitizer_symbolize_flush();
+  }
+  assert(Symbolize(frame) == expected);
+}
+
 void TestDemangle() {
   char out[128];
   assert(!__sanitizer_symbolize_demangle("1A", out, sizeof(out)));
@@ -178,10 +200,15 @@ void TestDemangle() {
 }
 
 int main() {
+  // Can be changed only before the first symbolization.
+  assert(__sanitizer_symbolize_set_demangle(true));
   TestInline();
+  assert(!__sanitizer_symbolize_set_demangle(false));
   TestNoInline();
   TestLongFunctionNames();
   TestData();
   TestFrame();
+  TestDisabledInlineFrames();
+  TestFlush();
   TestDemangle();
 }

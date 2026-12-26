@@ -68,6 +68,7 @@ foreach(diag_group, diag_groups) {
     td_file = "Diagnostic.td"
   }
 }
+
 group("diags_tablegen") {
   # DiagnosticGroups, DiagnosticIndexName, DiagnosticStableIDs,
   # DiagnosticAllCompatIDs are intentionally not part of this group.

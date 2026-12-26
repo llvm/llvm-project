@@ -379,6 +379,10 @@ public:
   /// Returns the widest induction type.
   IntegerType *getWidestInductionType() { return WidestIndTy; }
 
+  /// Returns the exact backedge-taken count, or the symbolic max for loops with
+  /// uncountable early exits.
+  const SCEV *getBackedgeTakenCount() const { return BackedgeTakenCount; }
+
   /// Returns True if given store is a final invariant store of one of the
   /// reductions found in the loop.
   LLVM_ABI bool isInvariantStoreOfReduction(StoreInst *SI);
@@ -512,7 +516,8 @@ public:
 
   /// Returns the CompressedPtrInfo for \p Ptr if the pointer is defined via
   /// a conditional induction PHI, otherwise std::nullopt.
-  std::optional<CompressedPtrInfo> getCompressedPtrInfo(Value *Ptr) const {
+  std::optional<CompressedPtrInfo>
+  getCompressedPtrInfo(const Value *Ptr) const {
     auto It = CompressedPtrs.find(Ptr);
     if (It != CompressedPtrs.end())
       return It->second;
@@ -774,6 +779,9 @@ private:
 
   /// Holds the widest induction type encountered.
   IntegerType *WidestIndTy = nullptr;
+
+  /// The backedge-taken count decided during legality.
+  const SCEV *BackedgeTakenCount = nullptr;
 
   /// Vectorization requirements that will go through late-evaluation.
   LoopVectorizationRequirements *Requirements;

@@ -165,6 +165,10 @@ static const VariableArrayType *FindVA(QualType Ty) {
   return nullptr;
 }
 
+/// Returns the expression that produces the value of \p E, looking through
+/// wrappers that pass through the value of their subexpression.
+/// The set of wrappers must match ignoreTransparentExprs() in
+/// clang/lib/StaticAnalyzer/Core/Environment.cpp.
 static const Expr *LookThroughExpr(const Expr *E) {
   while (E) {
     E = E->IgnoreParens();
@@ -176,6 +180,10 @@ static const Expr *LookThroughExpr(const Expr *E) {
       E = OVE->getSourceExpr();
       continue;
     }
+    if (const CXXBindTemporaryExpr *BTE = dyn_cast<CXXBindTemporaryExpr>(E)) {
+      E = BTE->getSubExpr();
+      continue;
+    }
     break;
   }
   return E;
@@ -184,7 +192,8 @@ static const Expr *LookThroughExpr(const Expr *E) {
 static void AddLiveExpr(LiveVariables::SetTy<const Expr *> &Set,
                         LiveVariables::SetTy<const Expr *>::Factory &F,
                         const Expr *E) {
-  Set = F.add(Set, LookThroughExpr(E));
+  if (E)
+    Set = F.add(Set, LookThroughExpr(E));
 }
 
 /// Add as a live expression all individual conditions in a logical expression.
@@ -276,8 +285,12 @@ void TransferFunctions::Visit(Stmt *S) {
       val.liveExprs = LV.ESetFact.add(val.liveExprs, child);
       return;
     }
-
-    // FIXME: These cases eventually shouldn't be needed.
+    // ExprWithCleanups and CXXBindTemporaryExpr pass through the value of
+    // their underlying subexpression, so we don't include them in the
+    // liveness results.
+    //
+    // We also don't model the effects of destructors for C++ temporaries in
+    // liveness. They are modeled by the CFG and ExprEngine.
     case Stmt::ExprWithCleanupsClass: {
       S = cast<ExprWithCleanups>(S)->getSubExpr();
       break;

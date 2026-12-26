@@ -14,20 +14,8 @@ licenses(["notice"])
             "//lldb/test/Shell:lit_data",
         ],
     )
-    for src in glob(
-        ["*.test"],
-        exclude = [
-            # These run lldb itself through %lldb, which sources the
-            # lit-lldb-init-quiet file CMake writes into the test execution
-            # root. Bazel can't put a generated file there yet.
-            "breakpoint-command.test",
-            "condition-lang.test",
-            "dummy-target.test",
-            "invalid-condition.test",
-            "jit-loader_jitlink_elf.test",
-            "source-regex-missing-source.test",
-            "step-out.test",
-            "wasm-skip-function-header.test",
-        ],
-    )
+    for src in glob([
+        "*.c",
+        "*.test",
+    ])
 ]

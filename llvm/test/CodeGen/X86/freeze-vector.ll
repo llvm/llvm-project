@@ -756,24 +756,10 @@ define <4 x i32> @freeze_lshr_extract_concat_high_demanded(<4 x i32> %a, <4 x i3
 }
 
 define i32 @freeze_select_scalar_demanded(i1 %c, <2 x i32> %a, <2 x i32> %b, <2 x i32> %d) {
-; X86-LABEL: freeze_select_scalar_demanded:
-; X86:       # %bb.0:
-; X86-NEXT:    testb $1, {{[0-9]+}}(%esp)
-; X86-NEXT:    jne .LBB27_1
-; X86-NEXT:  # %bb.2:
-; X86-NEXT:    vpsubd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm2, %xmm1 # [2147483648,2147483648,u,u]
-; X86-NEXT:    jmp .LBB27_3
-; X86-NEXT:  .LBB27_1:
-; X86-NEXT:    vpaddd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm1, %xmm1 # [2147483647,2147483647,u,u]
-; X86-NEXT:  .LBB27_3:
-; X86-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm1[0]
-; X86-NEXT:    vmovd %xmm0, %eax
-; X86-NEXT:    retl
-;
-; X64-LABEL: freeze_select_scalar_demanded:
-; X64:       # %bb.0:
-; X64-NEXT:    vmovd %xmm0, %eax
-; X64-NEXT:    retq
+; CHECK-LABEL: freeze_select_scalar_demanded:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vmovd %xmm0, %eax
+; CHECK-NEXT:    ret{{[l|q]}}
   %poisonable.b = add nsw <2 x i32> %b, <i32 2147483647, i32 2147483647>
   %poisonable.d = sub nsw <2 x i32> %d, <i32 -2147483648, i32 -2147483648>
   %lhs = shufflevector <2 x i32> %a, <2 x i32> %poisonable.b, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
@@ -794,15 +780,10 @@ define <2 x i32> @freeze_vselect_high_demanded(<4 x i32> %csrc, <2 x i32> %a, <2
 ; X86-NEXT:    .cfi_def_cfa_register %ebp
 ; X86-NEXT:    andl $-16, %esp
 ; X86-NEXT:    subl $16, %esp
-; X86-NEXT:    vmovdqa 24(%ebp), %xmm3
-; X86-NEXT:    vpaddd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm4 # [2147483647,2147483647,2147483647,2147483647]
-; X86-NEXT:    vpxor %xmm5, %xmm5, %xmm5
-; X86-NEXT:    vpblendw {{.*#+}} xmm0 = xmm4[0,1,2,3],xmm0[4,5,6,7]
-; X86-NEXT:    vpcmpgtd %xmm5, %xmm0, %xmm0
-; X86-NEXT:    vpaddd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm2, %xmm2 # [2147483647,2147483647,u,u]
-; X86-NEXT:    vpsubd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm3, %xmm3 # [2147483648,2147483648,u,u]
-; X86-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm2[0],xmm1[0]
-; X86-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm3[0],mem[0]
+; X86-NEXT:    vpxor %xmm2, %xmm2, %xmm2
+; X86-NEXT:    vpcmpgtd %xmm2, %xmm0, %xmm0
+; X86-NEXT:    vshufps {{.*#+}} xmm1 = xmm1[0,1,0,1]
+; X86-NEXT:    vpermilps {{.*#+}} xmm2 = mem[0,1,0,1]
 ; X86-NEXT:    vblendvps %xmm0, %xmm1, %xmm2, %xmm0
 ; X86-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[2,3,2,3]
 ; X86-NEXT:    movl %ebp, %esp
@@ -843,17 +824,10 @@ define i32 @freeze_vselect_demanded(<4 x i32> %csrc, <2 x i32> %a, <2 x i32> %b,
 ; X86-NEXT:    .cfi_def_cfa_register %ebp
 ; X86-NEXT:    andl $-16, %esp
 ; X86-NEXT:    subl $16, %esp
-; X86-NEXT:    vmovdqa 8(%ebp), %xmm3
-; X86-NEXT:    vmovdqa 24(%ebp), %xmm4
-; X86-NEXT:    vpxor %xmm5, %xmm5, %xmm5
-; X86-NEXT:    vpaddd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm6 # [2147483647,2147483647,2147483647,2147483647]
-; X86-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm6[0]
-; X86-NEXT:    vpcmpgtd %xmm5, %xmm0, %xmm0
-; X86-NEXT:    vpaddd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm2, %xmm2 # [2147483647,2147483647,u,u]
-; X86-NEXT:    vpsubd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm4, %xmm4 # [2147483648,2147483648,u,u]
-; X86-NEXT:    vpunpcklqdq {{.*#+}} xmm3 = xmm3[0],xmm4[0]
-; X86-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm2[0]
-; X86-NEXT:    vblendvps %xmm0, %xmm1, %xmm3, %xmm0
+; X86-NEXT:    vmovaps 8(%ebp), %xmm2
+; X86-NEXT:    vpxor %xmm3, %xmm3, %xmm3
+; X86-NEXT:    vpcmpgtd %xmm3, %xmm0, %xmm0
+; X86-NEXT:    vblendvps %xmm0, %xmm1, %xmm2, %xmm0
 ; X86-NEXT:    vmovd %xmm0, %eax
 ; X86-NEXT:    movl %ebp, %esp
 ; X86-NEXT:    popl %ebp
@@ -1115,3 +1089,163 @@ define void @freeze_dynamic_insertelement_chain_wide_vector(ptr %vp, i32 %x, i32
 }
 
 declare i32 @llvm.ctlz.i32(i32, i1)
+
+; Both operands can be poison in their undemanded low lanes.
+define <8 x i16> @freeze_mulhu_high_demanded(<8 x i16> %a, <8 x i16> %b) {
+; CHECK-LABEL: freeze_mulhu_high_demanded:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpmulhuw %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
+  %low = add nsw <8 x i16> %a, %b
+  %lhs = shufflevector <8 x i16> %low, <8 x i16> %a, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %rhs = shufflevector <8 x i16> %low, <8 x i16> %b, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %mulh = call <16 x i16> @llvm.x86.avx2.pmulhu.w(<16 x i16> %lhs, <16 x i16> %rhs)
+  %frozen = freeze <16 x i16> %mulh
+  %high = call <8 x i16> @llvm.vector.extract.v8i16.v16i16(<16 x i16> %frozen, i64 8)
+  ret <8 x i16> %high
+}
+
+define <8 x i16> @freeze_mulhs_high_demanded(<8 x i16> %a, <8 x i16> %b) {
+; CHECK-LABEL: freeze_mulhs_high_demanded:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpmulhw %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
+  %low = add nsw <8 x i16> %a, %b
+  %lhs = shufflevector <8 x i16> %low, <8 x i16> %a, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %rhs = shufflevector <8 x i16> %low, <8 x i16> %b, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %mulh = call <16 x i16> @llvm.x86.avx2.pmulh.w(<16 x i16> %lhs, <16 x i16> %rhs)
+  %frozen = freeze <16 x i16> %mulh
+  %high = call <8 x i16> @llvm.vector.extract.v8i16.v16i16(<16 x i16> %frozen, i64 8)
+  ret <8 x i16> %high
+}
+
+define <4 x float> @freeze_shuffle_zero_undef_multiuse_v4f32(<4 x float> %x, <4 x float> %y, ptr %p) {
+; X86-LABEL: freeze_shuffle_zero_undef_multiuse_v4f32:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vxorps %xmm2, %xmm2, %xmm2
+; X86-NEXT:    vmovss {{.*#+}} xmm0 = xmm0[0],xmm2[1,2,3]
+; X86-NEXT:    vmovaps %xmm0, (%eax)
+; X86-NEXT:    vblendps {{.*#+}} xmm0 = xmm2[0,1],xmm1[2,3]
+; X86-NEXT:    retl
+;
+; X64-LABEL: freeze_shuffle_zero_undef_multiuse_v4f32:
+; X64:       # %bb.0:
+; X64-NEXT:    vxorps %xmm2, %xmm2, %xmm2
+; X64-NEXT:    vmovss {{.*#+}} xmm0 = xmm0[0],xmm2[1,2,3]
+; X64-NEXT:    vmovaps %xmm0, (%rdi)
+; X64-NEXT:    vblendps {{.*#+}} xmm0 = xmm2[0,1],xmm1[2,3]
+; X64-NEXT:    retq
+  %s = shufflevector <4 x float> %x, <4 x float> zeroinitializer, <4 x i32> <i32 0, i32 5, i32 poison, i32 7>
+  store <4 x float> %s, ptr %p
+  %f = freeze <4 x float> %s
+  %r = shufflevector <4 x float> %f, <4 x float> %y, <4 x i32> <i32 1, i32 2, i32 6, i32 7>
+  ret <4 x float> %r
+}
+
+define <8 x bfloat> @freeze_shuffle_zero_undef_multiuse_v8bf16(<8 x bfloat> %x, <8 x bfloat> %y, ptr %p) {
+; X86-LABEL: freeze_shuffle_zero_undef_multiuse_v8bf16:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vpxor %xmm2, %xmm2, %xmm2
+; X86-NEXT:    vpblendw {{.*#+}} xmm0 = xmm0[0],xmm2[1],xmm0[2],xmm2[3],xmm0[4,5,6,7]
+; X86-NEXT:    vmovdqa %xmm0, (%eax)
+; X86-NEXT:    vpblendw {{.*#+}} xmm0 = xmm2[0,1],xmm1[2,3,4,5,6,7]
+; X86-NEXT:    retl
+;
+; X64-LABEL: freeze_shuffle_zero_undef_multiuse_v8bf16:
+; X64:       # %bb.0:
+; X64-NEXT:    vpxor %xmm2, %xmm2, %xmm2
+; X64-NEXT:    vpblendw {{.*#+}} xmm0 = xmm0[0],xmm2[1],xmm0[2],xmm2[3],xmm0[4,5,6,7]
+; X64-NEXT:    vmovdqa %xmm0, (%rdi)
+; X64-NEXT:    vpblendd {{.*#+}} xmm0 = xmm2[0],xmm1[1,2,3]
+; X64-NEXT:    retq
+  %s = shufflevector <8 x bfloat> %x, <8 x bfloat> zeroinitializer, <8 x i32> <i32 0, i32 9, i32 poison, i32 11, i32 4, i32 5, i32 6, i32 7>
+  store <8 x bfloat> %s, ptr %p
+  %f = freeze <8 x bfloat> %s
+  %r = shufflevector <8 x bfloat> %f, <8 x bfloat> %y, <8 x i32> <i32 1, i32 2, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  ret <8 x bfloat> %r
+}
+
+define <4 x float> @freeze_fadd_nnan_zero_elt(<4 x float> %x, <4 x float> %y) {
+; CHECK-LABEL: freeze_fadd_nnan_zero_elt:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vxorps %xmm0, %xmm0, %xmm0
+; CHECK-NEXT:    vmovss {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3]
+; CHECK-NEXT:    ret{{[l|q]}}
+  %a = insertelement <4 x float> %x, float 0.0, i32 1
+  %b = insertelement <4 x float> %y, float 0.0, i32 1
+  %m = fadd nnan <4 x float> %a, %b
+  %f = freeze <4 x float> %m
+  %r = shufflevector <4 x float> %f, <4 x float> %y, <4 x i32> <i32 1, i32 5, i32 6, i32 7>
+  ret <4 x float> %r
+}
+
+; The shift lowering freezes its operand. Only the low half of the source is
+; extended, so its undef upper half must not keep the freeze.
+define <16 x i8> @freeze_zext_vector_inreg(<2 x i64> %a) {
+; CHECK-LABEL: freeze_zext_vector_inreg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; CHECK-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
+; CHECK-NEXT:    vpxor %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[0],zero,xmm0[2],zero,zero,zero,zero,zero,xmm0[4],zero,xmm0[6],zero,zero,zero,zero,zero
+; CHECK-NEXT:    vpaddb %xmm0, %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
+  %bc = bitcast <2 x i64> %a to <4 x i32>
+  %hi = shufflevector <4 x i32> %bc, <4 x i32> poison, <2 x i32> <i32 2, i32 3>
+  %not = xor <2 x i32> %hi, splat (i32 -1)
+  %ext = zext <2 x i32> %not to <2 x i64>
+  %cast = bitcast <2 x i64> %ext to <16 x i8>
+  %and = and <16 x i8> %cast, <i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0>
+  %shl = shl <16 x i8> %and, splat (i8 1)
+  ret <16 x i8> %shl
+}
+
+; PSEUDO_FMIN/FMAX don't create poison, so the freeze can be pushed through to
+; the non-constant operand, allowing the extract to scalarize the min/max.
+define float @freeze_pseudo_fmin_extract(<4 x float> %x) nounwind {
+; X86-LABEL: freeze_pseudo_fmin_extract:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    vminss {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
+; X86-NEXT:    vmovss %xmm0, (%esp)
+; X86-NEXT:    flds (%esp)
+; X86-NEXT:    popl %eax
+; X86-NEXT:    retl
+;
+; X64-LABEL: freeze_pseudo_fmin_extract:
+; X64:       # %bb.0:
+; X64-NEXT:    vminss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; X64-NEXT:    retq
+  %m = call <4 x float> @llvm.x86.sse.min.ps(<4 x float> %x, <4 x float> <float 1.0, float 2.0, float 3.0, float 4.0>)
+  %f = freeze <4 x float> %m
+  %r = extractelement <4 x float> %f, i32 0
+  ret float %r
+}
+
+define double @freeze_pseudo_fmax_extract(<2 x double> %x) nounwind {
+; X86-LABEL: freeze_pseudo_fmax_extract:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %ebp
+; X86-NEXT:    movl %esp, %ebp
+; X86-NEXT:    andl $-8, %esp
+; X86-NEXT:    subl $8, %esp
+; X86-NEXT:    vshufpd {{.*#+}} xmm0 = xmm0[1,0]
+; X86-NEXT:    vmaxsd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
+; X86-NEXT:    vmovsd %xmm0, (%esp)
+; X86-NEXT:    fldl (%esp)
+; X86-NEXT:    movl %ebp, %esp
+; X86-NEXT:    popl %ebp
+; X86-NEXT:    retl
+;
+; X64-LABEL: freeze_pseudo_fmax_extract:
+; X64:       # %bb.0:
+; X64-NEXT:    vshufpd {{.*#+}} xmm0 = xmm0[1,0]
+; X64-NEXT:    vmaxsd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; X64-NEXT:    retq
+  %m = call <2 x double> @llvm.x86.sse2.max.pd(<2 x double> %x, <2 x double> <double 1.0, double 2.0>)
+  %f = freeze <2 x double> %m
+  %r = extractelement <2 x double> %f, i32 1
+  ret double %r
+}

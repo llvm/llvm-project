@@ -370,13 +370,11 @@ def GetPtrBase : OffsetOpcode;
 // [Pointer] -> [Pointer]
 def GetPtrBasePop : OffsetOpcode { let Args = [ArgUint32, ArgBool]; }
 def CastMemberPtrBasePop : Opcode {
-  // Offset of field, which is a base.
-  let Args = [ArgSint32, ArgRecordDecl];
+  let Args = [ArgRecordDecl];
   let NeedsOpPC = 0;
 }
 def CastMemberPtrDerivedPop : Opcode {
-  // Offset of field, which is a base.
-  let Args = [ArgSint32, ArgRecordDecl];
+  let Args = [ArgRecordDecl];
   let NeedsOpPC = 0;
 }
 

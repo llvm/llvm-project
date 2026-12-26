@@ -252,11 +252,17 @@ OffloadBinary::extractHeader(MemoryBufferRef Buf) {
 
   uint64_t EntriesCount =
       (TheHeader->Version == 1) ? 1 : TheHeader->EntriesCount;
-  uint64_t EntriesSize = sizeof(Entry) * EntriesCount;
-  if (TheHeader->EntriesOffset > TheHeader->Size - EntriesSize ||
-      // v1/v2 headers are 32 bytes; sizeof(Header) grew in v3.
-      EntriesSize > TheHeader->Size - offsetof(Header, InflatedSize))
+  // v1/v2 headers are 32 bytes; sizeof(Header) grew in v3.
+  const uint64_t MaxEntriesSize =
+      TheHeader->Size - offsetof(Header, InflatedSize);
+  if (EntriesCount > MaxEntriesSize / sizeof(Entry))
     return errorCodeToError(object_error::unexpected_eof);
+  uint64_t EntriesSize = sizeof(Entry) * EntriesCount;
+  if (TheHeader->EntriesOffset > TheHeader->Size - EntriesSize)
+    return errorCodeToError(object_error::unexpected_eof);
+  if (EntriesCount > 0 &&
+      !isAligned(Align(alignof(Entry)), TheHeader->EntriesOffset))
+    return errorCodeToError(object_error::parse_failed);
 
   return TheHeader;
 }
@@ -303,6 +309,12 @@ OffloadBinary::create(MemoryBufferRef Buf, std::optional<uint64_t> Index) {
         TheEntry->NumStrings >
             (BufSize - TheEntry->StringOffset) / StringEntrySize)
       return errorCodeToError(object_error::unexpected_eof);
+
+    const size_t StringEntryAlign =
+        TheHeader->Version == 1 ? alignof(StringEntryV1) : alignof(StringEntry);
+    if (TheEntry->NumStrings > 0 &&
+        !isAligned(Align(StringEntryAlign), TheEntry->StringOffset))
+      return errorCodeToError(object_error::parse_failed);
     return Error::success();
   };
 
@@ -516,6 +528,7 @@ ImageKind object::getImageKind(StringRef Name) {
       .Case("fatbin", IMG_Fatbinary)
       .Case("s", IMG_PTX)
       .Case("spv", IMG_SPIRV)
+      .Case("pisa", IMG_PISA)
       .Default(IMG_None);
 }
 
@@ -533,6 +546,8 @@ StringRef object::getImageKindName(ImageKind Kind) {
     return "s";
   case IMG_SPIRV:
     return "spv";
+  case IMG_PISA:
+    return "pisa";
   default:
     return "";
   }
@@ -559,8 +574,8 @@ bool object::areTargetsEquivalent(const OffloadFile::TargetID &LHS,
 
 bool object::areTargetsCompatible(const OffloadFile::TargetID &Provided,
                                   const OffloadFile::TargetID &Requested) {
-  // Unless the image is generic, the "code" lists must be identical.
-  if (Provided.Arch != "generic" && Provided.Code != Requested.Code)
+  // The "code" lists must be identical.
+  if (Provided.Code != Requested.Code)
     return false;
 
   llvm::Triple ProvidedTT(Provided.Triple);
@@ -577,10 +592,6 @@ bool object::areTargetsCompatible(const OffloadFile::TargetID &Provided,
   // For other targets the triples must be compatible.
   if (!ProvidedTT.isCompatibleWith(RequestedTT))
     return false;
-
-  // If the architecture is "generic" we assume it is always compatible.
-  if (Provided.Arch == "generic" || Requested.Arch == "generic")
-    return true;
 
   return Provided.Arch == Requested.Arch;
 }

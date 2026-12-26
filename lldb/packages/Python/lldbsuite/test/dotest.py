@@ -48,6 +48,7 @@ from ..support import seven
 from ..support import temp_file
 from ..support import xcode
 
+
 def is_exe(fpath):
     """Returns true if fpath is an executable."""
     if fpath is None:
@@ -75,8 +76,7 @@ def which(program):
 def usage(parser):
     parser.print_help()
     if configuration.verbose > 0:
-        print(
-            """
+        print("""
 Examples:
 
 This is an example of using the -f option to pinpoint to a specific test class
@@ -167,8 +167,7 @@ to create reference logs for debugging.
 
 $ ./dotest.py --log-success
 
-"""
-        )
+""")
     sys.exit(0)
 
 
@@ -515,6 +514,58 @@ def parseOptionsAndInitTestdirs():
             os.path.realpath(os.path.abspath(x)) for x in args.args
         ]
 
+    setupIndexCacheDir(args)
+
+
+def setupIndexCacheDir(args):
+    """Choose the lldb index cache directory for the tests, and empty it.
+
+    Each test file that lit runs gets a directory of its own (lit passes the
+    file's directory, and -p with its name), so that what one file's tests
+    cache, like the system libraries' Bloom filters, can't change what
+    another file's do.  A file's test methods share it, and one can find
+    what an earlier one cached, so running it alone with -f can take a
+    different path.
+
+    The base directory is never emptied, as --lldb-index-cache-dir may name
+    one with other files in it, like the user's own index cache.  Call this
+    before lldb is initialized: lldb reads LLDB_DEFAULT_INDEX_CACHE_DIR only
+    once."""
+    if args.lldb_index_cache_dir:
+        base_dir = args.lldb_index_cache_dir
+    else:
+        base_dir = os.path.join(
+            configuration.test_build_dir, "lldb-index-cache", "lldb-dotest"
+        )
+    # Tests and the programs they run change the working directory, and the
+    # default test build directory is still relative here (setupSysPath()
+    # makes it absolute later).
+    base_dir = os.path.abspath(base_dir)
+    cache_dir = base_dir
+    if len(configuration.testdirs) == 1:
+        test_dir = configuration.testdirs[0]
+        try:
+            relative_dir = os.path.relpath(test_dir, lldbsuite.lldb_test_root)
+        except ValueError:
+            # On Windows, a directory on another drive has no relative path.
+            relative_dir = None
+        if relative_dir is None or relative_dir.startswith(os.pardir):
+            # Outside lldb/test/API: use the whole path, which is unique too.
+            relative_dir = os.path.splitdrive(test_dir)[1].lstrip(os.sep)
+        cache_dir = os.path.normpath(os.path.join(base_dir, relative_dir))
+        # -p is a regular expression: only a plain file name, like lit passes,
+        # can be a directory name on every host.
+        if configuration.regexp and re.fullmatch(
+            r"[A-Za-z0-9_.-]+\.py", configuration.regexp
+        ):
+            cache_dir = os.path.join(cache_dir, configuration.regexp[: -len(".py")])
+    # Several test directories, or all of lldb/test/API (the default).  There
+    # is no top-level lldb/test/API/shared for this to collide with.
+    if cache_dir == base_dir:
+        cache_dir = os.path.join(base_dir, "shared")
+    shutil.rmtree(cache_dir, ignore_errors=True)
+    os.environ["LLDB_DEFAULT_INDEX_CACHE_DIR"] = cache_dir
+
 
 def registerFaulthandler():
     try:
@@ -688,7 +739,7 @@ def setupSysPath():
         # Some of the code that uses this path assumes it hasn't resolved the Versions... link.
         # If the path we've constructed looks like that, then we'll strip out
         # the Versions/A part.
-        (before, frameWithVersion, after) = lldbPythonDir.rpartition(
+        before, frameWithVersion, after = lldbPythonDir.rpartition(
             "LLDB.framework/Versions/A"
         )
         if frameWithVersion != "":
@@ -964,14 +1015,12 @@ def canRunMsvcStlTests():
             stderr=subprocess.PIPE,
             universal_newlines=True,
         )
-        _, stderr = p.communicate(
-            """
+        _, stderr = p.communicate("""
             #include <yvals_core.h>
             #ifndef _MSVC_STL_VERSION
             #error _MSVC_STL_VERSION not defined
             #endif
-            """
-        )
+            """)
         if not p.returncode:
             return True, "Compiling with MSVC STL"
         return (False, f"Not compiling with MSVC STL: {stderr}")

@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -convert-math-to-spirv -verify-diagnostics %s -o - | FileCheck %s
+// RUN: mlir-opt --split-input-file --convert-math-to-spirv --verify-diagnostics %s -o - | FileCheck %s
 
 module attributes {
   spirv.target_env = #spirv.target_env<#spirv.vce<v1.0, [Shader], []>, #spirv.resource_limits<>>
@@ -428,11 +428,54 @@ module attributes {
   spirv.target_env = #spirv.target_env<#spirv.vce<v1.0, [Shader, Int64, Int16], []>, #spirv.resource_limits<>>
 } {
 
-// CHECK-LABEL: @ctlz_scalar
-func.func @ctlz_scalar(%val: i64) -> i64 {
-  // CHECK: math.ctlz
-  %0 = math.ctlz %val : i64
+// CHECK-LABEL: @ctlz_scalar_i64
+//  CHECK-SAME: (%[[ARG:.+]]: i64)
+func.func @ctlz_scalar_i64(%arg: i64) -> i64 {
+  // CHECK-DAG: %[[V0:.+]] = spirv.Constant 0 : i32
+  // CHECK-DAG: %[[V1:.+]] = spirv.Constant 1 : i32
+  // CHECK-DAG: %[[V31:.+]] = spirv.Constant 31 : i32
+  // CHECK-DAG: %[[V32:.+]] = spirv.Constant 32 : i32
+  // CHECK-DAG: %[[SHIFTED:.+]] = spirv.ShiftRightLogical %[[ARG]], %[[V32]] : i64, i32
+  // CHECK-DAG: %[[HI:.+]] = spirv.UConvert %[[SHIFTED]] : i64 to i32
+  // CHECK-DAG: %[[LO:.+]] = spirv.UConvert %[[ARG]] : i64 to i32
+  // CHECK-DAG: %[[USELO:.+]] = spirv.IEqual %[[HI]], %[[V0]] : i32
+  // CHECK-DAG: %[[INPUT:.+]] = spirv.Select %[[USELO]], %[[LO]], %[[HI]]
+  // CHECK-DAG: %[[OFFSET:.+]] = spirv.Select %[[USELO]], %[[V32]], %[[V0]]
+  // CHECK-DAG: %[[MSB:.+]] = spirv.GL.FindUMsb %[[INPUT]] : i32
+  // CHECK-DAG: %[[SUB1:.+]] = spirv.ISub %[[V31]], %[[MSB]] : i32
+  // CHECK-DAG: %[[SUB2:.+]] = spirv.ISub %[[V32]], %[[INPUT]] : i32
+  // CHECK-DAG: %[[CMP:.+]] = spirv.ULessThanEqual %[[INPUT]], %[[V1]] : i32
+  // CHECK-DAG: %[[COUNT:.+]] = spirv.Select %[[CMP]], %[[SUB2]], %[[SUB1]] : i1, i32
+  // CHECK-DAG: %[[TOTAL:.+]] = spirv.IAdd %[[COUNT]], %[[OFFSET]] : i32
+  // CHECK-DAG: %[[RESULT:.+]] = spirv.UConvert %[[TOTAL]] : i32 to i64
+  // CHECK: return %[[RESULT]]
+  %0 = math.ctlz %arg : i64
   return %0 : i64
+}
+
+// CHECK-LABEL: @ctlz_vector_i64
+//  CHECK-SAME: (%[[ARG:.+]]: vector<2xi64>)
+func.func @ctlz_vector_i64(%arg: vector<2xi64>) -> vector<2xi64> {
+  // CHECK-DAG: %[[V0:.+]] = spirv.Constant dense<0> : vector<2xi32>
+  // CHECK-DAG: %[[V1:.+]] = spirv.Constant dense<1> : vector<2xi32>
+  // CHECK-DAG: %[[V31:.+]] = spirv.Constant dense<31> : vector<2xi32>
+  // CHECK-DAG: %[[V32:.+]] = spirv.Constant dense<32> : vector<2xi32>
+  // CHECK-DAG: %[[SHIFTED:.+]] = spirv.ShiftRightLogical %[[ARG]], %[[V32]] : vector<2xi64>, vector<2xi32>
+  // CHECK-DAG: %[[HI:.+]] = spirv.UConvert %[[SHIFTED]] : vector<2xi64> to vector<2xi32>
+  // CHECK-DAG: %[[LO:.+]] = spirv.UConvert %[[ARG]] : vector<2xi64> to vector<2xi32>
+  // CHECK-DAG: %[[USELO:.+]] = spirv.IEqual %[[HI]], %[[V0]] : vector<2xi32>
+  // CHECK-DAG: %[[INPUT:.+]] = spirv.Select %[[USELO]], %[[LO]], %[[HI]]
+  // CHECK-DAG: %[[OFFSET:.+]] = spirv.Select %[[USELO]], %[[V32]], %[[V0]]
+  // CHECK-DAG: %[[MSB:.+]] = spirv.GL.FindUMsb %[[INPUT]] : vector<2xi32>
+  // CHECK-DAG: %[[SUB1:.+]] = spirv.ISub %[[V31]], %[[MSB]] : vector<2xi32>
+  // CHECK-DAG: %[[SUB2:.+]] = spirv.ISub %[[V32]], %[[INPUT]] : vector<2xi32>
+  // CHECK-DAG: %[[CMP:.+]] = spirv.ULessThanEqual %[[INPUT]], %[[V1]] : vector<2xi32>
+  // CHECK-DAG: %[[COUNT:.+]] = spirv.Select %[[CMP]], %[[SUB2]], %[[SUB1]] : vector<2xi1>, vector<2xi32>
+  // CHECK-DAG: %[[TOTAL:.+]] = spirv.IAdd %[[COUNT]], %[[OFFSET]] : vector<2xi32>
+  // CHECK-DAG: %[[RESULT:.+]] = spirv.UConvert %[[TOTAL]] : vector<2xi32> to vector<2xi64>
+  // CHECK: return %[[RESULT]]
+  %0 = math.ctlz %arg : vector<2xi64>
+  return %0 : vector<2xi64>
 }
 
 // CHECK-LABEL: @ctlz_vector2

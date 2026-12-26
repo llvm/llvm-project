@@ -1019,7 +1019,10 @@ public:
   bool operator==(const EquivalenceClass &Other) const {
     return ID == Other.ID;
   }
-  bool operator<(const EquivalenceClass &Other) const { return ID < Other.ID; }
+  bool operator<(const EquivalenceClass &Other) const {
+    return getRepresentativeSymbol()->getSymbolID() <
+           Other.getRepresentativeSymbol()->getSymbolID();
+  }
   bool operator!=(const EquivalenceClass &Other) const {
     return !operator==(Other);
   }
@@ -3450,8 +3453,7 @@ void RangeConstraintManager::printConstraints(raw_ostream &Out,
 
 static std::string toString(ProgramStateRef State, EquivalenceClass Class) {
   SymbolSet ClassMembers = Class.getClassMembers(State);
-  llvm::SmallVector<SymbolRef, 8> ClassMembersSorted(ClassMembers.begin(),
-                                                     ClassMembers.end());
+  auto ClassMembersSorted = llvm::to_vector<8>(ClassMembers);
   llvm::sort(ClassMembersSorted,
              [](const SymbolRef &LHS, const SymbolRef &RHS) {
                return toString(LHS) < toString(RHS);

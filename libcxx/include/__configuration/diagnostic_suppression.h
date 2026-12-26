@@ -18,7 +18,7 @@
 #  pragma GCC system_header
 #endif
 
-#ifdef _LIBCPP_COMPILER_CLANG_BASED
+#if _LIBCPP_COMPILER_CLANG_BASED
 #  define _LIBCPP_DIAGNOSTIC_PUSH _Pragma("clang diagnostic push")
 #  define _LIBCPP_DIAGNOSTIC_POP _Pragma("clang diagnostic pop")
 #  define _LIBCPP_CLANG_DIAGNOSTIC_IGNORED(str) _Pragma(_LIBCPP_TOSTRING(clang diagnostic ignored str))

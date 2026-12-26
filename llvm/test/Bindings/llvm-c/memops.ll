@@ -12,10 +12,10 @@ define i32 @method(ptr %this, i32 %arg.a, i32 %arg.b) {
   %1 = load i32, ptr %a, align 4
   %2 = load i32, ptr %b, align 4
   %3 = add i32 %1, %2
-  %4 = getelementptr inbounds %S, ptr %this, i32 0, i32 0
+  %4 = getelementptr inbounds i8, ptr %this, i64 0
   %5 = load i32, ptr %4, align 4
   %6 = add i32 %3, %5
-  %7 = getelementptr inbounds %S, ptr %this, i32 0, i32 1
+  %7 = getelementptr inbounds i8, ptr %this, i64 4
   %8 = load i32, ptr %7, align 4
   %9 = add i32 %6, %8
   ret i32 %9
@@ -24,8 +24,8 @@ define i32 @method(ptr %this, i32 %arg.a, i32 %arg.b) {
 define i32 @main() {
   %s = alloca %S, align 4
   store %S zeroinitializer, ptr %s
-  %1 = getelementptr inbounds %S, ptr %s, i32 0, i32 0
-  %2 = getelementptr inbounds %S, ptr %s, i32 0, i32 1
+  %1 = getelementptr inbounds i8, ptr %s, i64 0
+  %2 = getelementptr inbounds i8, ptr %s, i64 4
   store i32 1, ptr %2
   store i32 1, ptr %1
   %3 = insertvalue { ptr, ptr } undef, ptr %s, 0

@@ -50,44 +50,14 @@ template <> struct IteratorHelper<true> : ilist_detail::NodeAccess {
   template <class T> static void decrement(T *&I) { I = Access::getNext(*I); }
 };
 
-/// Mixin class used to add a \a getNodeParent() function to iterators iff the
-/// list uses \a ilist_parent, calling through to the node's \a getParent(). For
-/// more details see \a ilist_node.
-template <class IteratorTy, class ParentTy, bool IsConst>
-class iterator_parent_access;
-template <class IteratorTy, class ParentTy>
-class iterator_parent_access<IteratorTy, ParentTy, true> {
-public:
-  inline const ParentTy *getNodeParent() const {
-    return static_cast<const IteratorTy *>(this)->NodePtr->getParent();
-  }
-};
-template <class IteratorTy, class ParentTy>
-class iterator_parent_access<IteratorTy, ParentTy, false> {
-public:
-  inline ParentTy *getNodeParent() const {
-    return static_cast<const IteratorTy *>(this)->NodePtr->getParent();
-  }
-};
-template <class IteratorTy>
-class iterator_parent_access<IteratorTy, void, true> {};
-template <class IteratorTy>
-class iterator_parent_access<IteratorTy, void, false> {};
-
 } // end namespace ilist_detail
 
 /// Iterator for intrusive lists  based on ilist_node.
 template <class OptionsT, bool IsReverse, bool IsConst>
-class ilist_iterator : ilist_detail::SpecificNodeAccess<OptionsT>,
-                       public ilist_detail::iterator_parent_access<
-                           ilist_iterator<OptionsT, IsReverse, IsConst>,
-                           typename OptionsT::parent_ty, IsConst> {
+class ilist_iterator : ilist_detail::SpecificNodeAccess<OptionsT> {
   friend ilist_iterator<OptionsT, IsReverse, !IsConst>;
   friend ilist_iterator<OptionsT, !IsReverse, IsConst>;
   friend ilist_iterator<OptionsT, !IsReverse, !IsConst>;
-  friend ilist_detail::iterator_parent_access<
-      ilist_iterator<OptionsT, IsReverse, IsConst>,
-      typename OptionsT::parent_ty, IsConst>;
 
   using Traits = ilist_detail::IteratorTraits<OptionsT, IsConst>;
   using Access = ilist_detail::SpecificNodeAccess<OptionsT>;
@@ -205,23 +175,24 @@ public:
 
   /// Check for end.  Only valid if ilist_sentinel_tracking<true>.
   bool isEnd() const { return NodePtr ? NodePtr->isSentinel() : false; }
+
+  /// Get the node's parent. Only available when \a ilist_parent is set.
+  template <typename ParentTy = typename OptionsT::parent_ty,
+            typename = std::enable_if_t<!std::is_void_v<ParentTy>>>
+  std::conditional_t<IsConst, const ParentTy *, ParentTy *>
+  getNodeParent() const {
+    return NodePtr->getParent();
+  }
 };
 
 /// Iterator for intrusive lists  based on ilist_node. Much like ilist_iterator,
 /// but with the addition of two bits recording whether this position (when in
 /// a range) is half or fully open.
 template <class OptionsT, bool IsReverse, bool IsConst>
-class ilist_iterator_w_bits
-    : ilist_detail::SpecificNodeAccess<OptionsT>,
-      public ilist_detail::iterator_parent_access<
-          ilist_iterator_w_bits<OptionsT, IsReverse, IsConst>,
-          typename OptionsT::parent_ty, IsConst> {
+class ilist_iterator_w_bits : ilist_detail::SpecificNodeAccess<OptionsT> {
   friend ilist_iterator_w_bits<OptionsT, IsReverse, !IsConst>;
   friend ilist_iterator_w_bits<OptionsT, !IsReverse, IsConst>;
   friend ilist_iterator<OptionsT, !IsReverse, !IsConst>;
-  friend ilist_detail::iterator_parent_access<
-      ilist_iterator_w_bits<OptionsT, IsReverse, IsConst>,
-      typename OptionsT::parent_ty, IsConst>;
 
   using Traits = ilist_detail::IteratorTraits<OptionsT, IsConst>;
   using Access = ilist_detail::SpecificNodeAccess<OptionsT>;
@@ -370,6 +341,14 @@ public:
   bool getTailBit() const { return TailInclusiveBit; }
   void setHeadBit(bool SetBit) const { HeadInclusiveBit = SetBit; }
   void setTailBit(bool SetBit) const { TailInclusiveBit = SetBit; }
+
+  /// Get the node's parent. Only available when \a ilist_parent is set.
+  template <typename ParentTy = typename OptionsT::parent_ty,
+            typename = std::enable_if_t<!std::is_void_v<ParentTy>>>
+  std::conditional_t<IsConst, const ParentTy *, ParentTy *>
+  getNodeParent() const {
+    return NodePtr->getParent();
+  }
 };
 
 template <typename From> struct simplify_type;

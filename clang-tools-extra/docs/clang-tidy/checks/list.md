@@ -174,6 +174,7 @@ readability/*
 | {doc}`bugprone-throw-keyword-missing <bugprone/throw-keyword-missing>` |  |
 | {doc}`bugprone-throwing-static-initialization <bugprone/throwing-static-initialization>` |  |
 | {doc}`bugprone-too-small-loop-variable <bugprone/too-small-loop-variable>` |  |
+| {doc}`bugprone-unchecked-expected-access <bugprone/unchecked-expected-access>` |  |
 | {doc}`bugprone-unchecked-optional-access <bugprone/unchecked-optional-access>` |  |
 | {doc}`bugprone-unchecked-string-to-number-conversion <bugprone/unchecked-string-to-number-conversion>` |  |
 | {doc}`bugprone-undefined-memory-manipulation <bugprone/undefined-memory-manipulation>` |  |
@@ -183,6 +184,7 @@ readability/*
 | {doc}`bugprone-unhandled-self-assignment <bugprone/unhandled-self-assignment>` |  |
 | {doc}`bugprone-unintended-char-ostream-output <bugprone/unintended-char-ostream-output>` | Yes |
 | {doc}`bugprone-unique-ptr-array-mismatch <bugprone/unique-ptr-array-mismatch>` | Yes |
+| {doc}`bugprone-unsafe-format-string <bugprone/unsafe-format-string>` |  |
 | {doc}`bugprone-unsafe-functions <bugprone/unsafe-functions>` |  |
 | {doc}`bugprone-unsafe-to-allow-exceptions <bugprone/unsafe-to-allow-exceptions>` |  |
 | {doc}`bugprone-unused-local-non-trivial-variable <bugprone/unused-local-non-trivial-variable>` |  |

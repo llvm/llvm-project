@@ -202,7 +202,6 @@ static bool addBoundsChecking(Function &F, TargetLibraryInfo &TLI,
 
   const DataLayout &DL = F.getDataLayout();
   ObjectSizeOpts EvalOpts;
-  EvalOpts.RoundToAlign = true;
   EvalOpts.EvalMode = ObjectSizeOpts::Mode::ExactUnderlyingSizeAndOffset;
   ObjectSizeOffsetEvaluator ObjSizeEval(*F.getParent(), &TLI, EvalOpts);
 

@@ -20,7 +20,6 @@
 #include "llvm/Analysis/ModelUnderTrainingRunner.h"
 #include "llvm/Analysis/Utils/TrainingLogger.h"
 #endif
-#include "MLRegAllocEvictAdvisor.h"
 #include "llvm/Analysis/NoInferenceModelRunner.h"
 #include "llvm/Analysis/ReleaseModeModelRunner.h"
 #include "llvm/Analysis/Utils/MLGOUtils.h"
@@ -57,7 +56,7 @@ using CompiledModelType = NoopSavedModelImpl;
 #endif
 
 #include "llvm/Analysis/EmitCModelRunner.h"
-#include "llvm/CodeGen/RegAllocEvictModels.h"
+#include "llvm/CodeGen/RegAllocEvictModels.inc"
 
 enum class MLGORegAllocModelChoice {
   Default,
@@ -85,7 +84,8 @@ createMLGORegAllocModelRunner(LLVMContext &Ctx,
     return nullptr;
 #define MLGO_MODEL(CLASS_NAME, CLI_FLAG)                                       \
   case MLGORegAllocModelChoice::CLASS_NAME:                                    \
-    return std::make_unique<EmitCModelRunner<CLASS_NAME>>(Ctx, InputFeatures);
+    return EmitCModelRunner<CLASS_NAME>::createAndEnsureValid(Ctx,             \
+                                                              InputFeatures);
 #include "llvm/CodeGen/RegAllocEvictModels.def"
   }
   llvm_unreachable("Unknown MLGO model type!");
@@ -317,11 +317,11 @@ protected:
 
   /// Load the features of the given VirtReg (allocated or not) at column Pos,
   /// but if  that can't be evicted, return false instead.
-  bool
-  loadInterferenceFeatures(const LiveInterval &VirtReg, MCRegister PhysReg,
-                           bool IsHint, const SmallVirtRegSet &FixedRegisters,
-                           llvm::SmallVectorImpl<float> &Largest, size_t Pos,
-                           SmallVectorImpl<LRStartEndInfo> &LRPosInfo) const;
+  bool loadInterferenceFeatures(const LiveInterval &VirtReg, MCRegister PhysReg,
+                                bool IsHint,
+                                const SmallVirtRegSet &FixedRegisters,
+                                llvm::SmallVectorImpl<float> &Largest,
+                                size_t Pos) const;
 
 private:
   static float getInitialQueueSize(const MachineFunction &MF);
@@ -333,8 +333,8 @@ private:
 
   void extractFeatures(const SmallVectorImpl<const LiveInterval *> &Intervals,
                        llvm::SmallVectorImpl<float> &Largest, size_t Pos,
-                       int64_t IsHint, int64_t LocalIntfsCount, float NumUrgent,
-                       SmallVectorImpl<LRStartEndInfo> &LRPosInfo) const;
+                       int64_t IsHint, int64_t LocalIntfsCount,
+                       float NumUrgent) const;
 
   // Point-in-time: we didn't learn this, so we always delegate to the
   // default.
@@ -679,8 +679,7 @@ int64_t MLEvictAdvisor::tryFindEvictionCandidatePosition(
 bool MLEvictAdvisor::loadInterferenceFeatures(
     const LiveInterval &VirtReg, MCRegister PhysReg, bool IsHint,
     const SmallVirtRegSet &FixedRegisters,
-    llvm::SmallVectorImpl<float> &Largest, size_t Pos,
-    llvm::SmallVectorImpl<LRStartEndInfo> &LRPosInfo) const {
+    llvm::SmallVectorImpl<float> &Largest, size_t Pos) const {
   // It is only possible to evict virtual register interference.
   if (Matrix->checkInterference(VirtReg, PhysReg) > LiveRegMatrix::IK_VirtReg) {
     // leave unavailable
@@ -750,7 +749,7 @@ bool MLEvictAdvisor::loadInterferenceFeatures(
   // OK, so if we made it this far, this LR is an eviction candidate, load its
   // features.
   extractFeatures(InterferingIntervals, Largest, Pos, IsHint, LocalIntfs,
-                  NumUrgent, LRPosInfo);
+                  NumUrgent);
   return true;
 }
 
@@ -793,7 +792,6 @@ MCRegister MLEvictAdvisor::tryFindEvictionCandidate(
   // reset all the features to 0) Use Pos to capture the column we load
   // features at - in AllocationOrder order.
   size_t Pos = 0;
-  SmallVector<LRStartEndInfo, MaxColumnsCapacityHint> LRPosInfo;
   for (auto I = Order.begin(), E = Order.getOrderLimitEnd(OrderLimit); I != E;
        ++I, ++Pos) {
     if (Pos == CandidateVirtRegPos)
@@ -807,7 +805,7 @@ MCRegister MLEvictAdvisor::tryFindEvictionCandidate(
       continue;
     }
     if (loadInterferenceFeatures(VirtReg, PhysReg, I.isHint(), FixedRegisters,
-                                 Largest, Pos, LRPosInfo)) {
+                                 Largest, Pos)) {
       ++Available;
       Regs[Pos] = std::make_pair(PhysReg, true);
     }
@@ -824,7 +822,7 @@ MCRegister MLEvictAdvisor::tryFindEvictionCandidate(
     extractFeatures(SmallVector<const LiveInterval *, 1>(1, &VirtReg), Largest,
                     CandidateVirtRegPos, /*IsHint*/ 0,
                     /*LocalIntfsCount*/ 0,
-                    /*NumUrgent*/ 0.0, LRPosInfo);
+                    /*NumUrgent*/ 0.0);
   assert(InitialQSize > 0.0 && "We couldn't have gotten here if we had "
                                "nothing to allocate initially.");
   // Normalize the features.
@@ -925,8 +923,7 @@ MLEvictAdvisor::getLIFeatureComponents(const LiveInterval &LI) const {
 void MLEvictAdvisor::extractFeatures(
     const SmallVectorImpl<const LiveInterval *> &Intervals,
     llvm::SmallVectorImpl<float> &Largest, size_t Pos, int64_t IsHint,
-    int64_t LocalIntfsCount, float NumUrgent,
-    SmallVectorImpl<LRStartEndInfo> &LRPosInfo) const {
+    int64_t LocalIntfsCount, float NumUrgent) const {
   int64_t NumDefsAndUses = 0;
   int64_t NumBrokenHints = 0;
   double R = 0.0;

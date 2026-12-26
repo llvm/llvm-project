@@ -634,6 +634,74 @@ define i32 @select_invert_pred_wrong_cmp_ops(float %x, i32 %t, i32 %f) {
   ret i32 %r
 }
 
+define i32 @select_invert_pred_samesign(i8 %x, i8 %y, i32 %t, i32 %f) {
+; CHECK-LABEL: @select_invert_pred_samesign(
+; CHECK-NEXT:    [[COND:%.*]] = icmp samesign ult i8 [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[INVCOND:%.*]] = icmp samesign uge i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[M1:%.*]] = select i1 [[COND]], i32 [[T:%.*]], i32 [[F:%.*]]
+; CHECK-NEXT:    call void @use(i32 [[M1]])
+; CHECK-NEXT:    ret i32 [[M1]]
+;
+  %cond = icmp samesign ult i8 %x, %y
+  %invcond = icmp samesign uge i8 %x, %y
+  %m1 = select i1 %cond, i32 %t, i32 %f
+  call void @use(i32 %m1)
+  %m2 = select i1 %invcond, i32 %f, i32 %t
+  ret i32 %m2
+}
+
+; %m1 is poison if %x and %y have different signs, %m2 is not.
+
+define i32 @select_invert_pred_samesign_mismatch(i8 %x, i8 %y, i32 %t, i32 %f) {
+; CHECK-LABEL: @select_invert_pred_samesign_mismatch(
+; CHECK-NEXT:    [[COND:%.*]] = icmp ult i8 [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[INVCOND:%.*]] = icmp uge i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[M1:%.*]] = select i1 [[COND]], i32 [[T:%.*]], i32 [[F:%.*]]
+; CHECK-NEXT:    call void @use(i32 [[M1]])
+; CHECK-NEXT:    ret i32 [[M1]]
+;
+  %cond = icmp samesign ult i8 %x, %y
+  %invcond = icmp uge i8 %x, %y
+  %m1 = select i1 %cond, i32 %t, i32 %f
+  call void @use(i32 %m1)
+  %m2 = select i1 %invcond, i32 %f, i32 %t
+  ret i32 %m2
+}
+
+define i32 @select_invert_pred_fmf(float %x, float %y, i32 %t, i32 %f) {
+; CHECK-LABEL: @select_invert_pred_fmf(
+; CHECK-NEXT:    [[COND:%.*]] = fcmp nnan olt float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[INVCOND:%.*]] = fcmp nnan uge float [[X]], [[Y]]
+; CHECK-NEXT:    [[M1:%.*]] = select i1 [[COND]], i32 [[T:%.*]], i32 [[F:%.*]]
+; CHECK-NEXT:    call void @use(i32 [[M1]])
+; CHECK-NEXT:    ret i32 [[M1]]
+;
+  %cond = fcmp nnan olt float %x, %y
+  %invcond = fcmp nnan uge float %x, %y
+  %m1 = select i1 %cond, i32 %t, i32 %f
+  call void @use(i32 %m1)
+  %m2 = select i1 %invcond, i32 %f, i32 %t
+  ret i32 %m2
+}
+
+; %m1 is poison if %x or %y is NaN, %m2 is not.
+
+define i32 @select_invert_pred_fmf_mismatch(float %x, float %y, i32 %t, i32 %f) {
+; CHECK-LABEL: @select_invert_pred_fmf_mismatch(
+; CHECK-NEXT:    [[COND:%.*]] = fcmp olt float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[INVCOND:%.*]] = fcmp uge float [[X]], [[Y]]
+; CHECK-NEXT:    [[M1:%.*]] = select i1 [[COND]], i32 [[T:%.*]], i32 [[F:%.*]]
+; CHECK-NEXT:    call void @use(i32 [[M1]])
+; CHECK-NEXT:    ret i32 [[M1]]
+;
+  %cond = fcmp nnan olt float %x, %y
+  %invcond = fcmp uge float %x, %y
+  %m1 = select i1 %cond, i32 %t, i32 %f
+  call void @use(i32 %m1)
+  %m2 = select i1 %invcond, i32 %f, i32 %t
+  ret i32 %m2
+}
+
 ; If we have both an inverted predicate and a 'not' op, recognize the double-negation.
 
 define i32 @select_not_invert_pred_cond(i8 %x, i32 %t, i32 %f) {
@@ -733,6 +801,86 @@ define i32 @select_not_invert_pred_cond_wrong_select_op(i8 %x, i8 %y, i32 %t, i3
   %m1 = select i1 %cond, i32 %f, i32 %t
   %r = sub i32 %m2, %m1
   ret i32 %r
+}
+
+; %m1 is poison if %x and %y have different signs, %m2 is not.
+
+define i32 @select_not_invert_pred_samesign_mismatch(i8 %x, i8 %y, i32 %t, i32 %f) {
+; CHECK-LABEL: @select_not_invert_pred_samesign_mismatch(
+; CHECK-NEXT:    [[COND:%.*]] = icmp ugt i8 [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[INVCOND:%.*]] = icmp ule i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[NOT:%.*]] = xor i1 [[INVCOND]], true
+; CHECK-NEXT:    [[M1:%.*]] = select i1 [[COND]], i32 [[T:%.*]], i32 [[F:%.*]]
+; CHECK-NEXT:    call void @use(i32 [[M1]])
+; CHECK-NEXT:    ret i32 [[M1]]
+;
+  %cond = icmp samesign ugt i8 %x, %y
+  %invcond = icmp ule i8 %x, %y
+  %not = xor i1 %invcond, -1
+  %m1 = select i1 %cond, i32 %t, i32 %f
+  call void @use(i32 %m1)
+  %m2 = select i1 %not, i32 %t, i32 %f
+  ret i32 %m2
+}
+
+; %m2 is poison if %x and %y have different signs, %m1 is not.
+
+define i32 @select_not_invert_pred_samesign_mismatch_commute(i8 %x, i8 %y, i32 %t, i32 %f) {
+; CHECK-LABEL: @select_not_invert_pred_samesign_mismatch_commute(
+; CHECK-NEXT:    [[INVCOND:%.*]] = icmp ule i8 [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[NOT:%.*]] = xor i1 [[INVCOND]], true
+; CHECK-NEXT:    [[M2:%.*]] = select i1 [[NOT]], i32 [[T:%.*]], i32 [[F:%.*]]
+; CHECK-NEXT:    call void @use(i32 [[M2]])
+; CHECK-NEXT:    [[COND:%.*]] = icmp ugt i8 [[X]], [[Y]]
+; CHECK-NEXT:    ret i32 [[M2]]
+;
+  %invcond = icmp samesign ule i8 %x, %y
+  %not = xor i1 %invcond, -1
+  %m2 = select i1 %not, i32 %t, i32 %f
+  call void @use(i32 %m2)
+  %cond = icmp ugt i8 %x, %y
+  %m1 = select i1 %cond, i32 %t, i32 %f
+  ret i32 %m1
+}
+
+; %m1 is poison if %x or %y is NaN, %m2 is not.
+
+define i32 @select_not_invert_pred_fmf_mismatch(float %x, float %y, i32 %t, i32 %f) {
+; CHECK-LABEL: @select_not_invert_pred_fmf_mismatch(
+; CHECK-NEXT:    [[COND:%.*]] = fcmp olt float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[INVCOND:%.*]] = fcmp uge float [[X]], [[Y]]
+; CHECK-NEXT:    [[NOT:%.*]] = xor i1 [[INVCOND]], true
+; CHECK-NEXT:    [[M1:%.*]] = select i1 [[COND]], i32 [[T:%.*]], i32 [[F:%.*]]
+; CHECK-NEXT:    call void @use(i32 [[M1]])
+; CHECK-NEXT:    ret i32 [[M1]]
+;
+  %cond = fcmp nnan olt float %x, %y
+  %invcond = fcmp uge float %x, %y
+  %not = xor i1 %invcond, -1
+  %m1 = select i1 %cond, i32 %t, i32 %f
+  call void @use(i32 %m1)
+  %m2 = select i1 %not, i32 %t, i32 %f
+  ret i32 %m2
+}
+
+; %m2 is poison if %x or %y is NaN, %m1 is not.
+
+define i32 @select_not_invert_pred_fmf_mismatch_commute(float %x, float %y, i32 %t, i32 %f) {
+; CHECK-LABEL: @select_not_invert_pred_fmf_mismatch_commute(
+; CHECK-NEXT:    [[INVCOND:%.*]] = fcmp uge float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[NOT:%.*]] = xor i1 [[INVCOND]], true
+; CHECK-NEXT:    [[M2:%.*]] = select i1 [[NOT]], i32 [[T:%.*]], i32 [[F:%.*]]
+; CHECK-NEXT:    call void @use(i32 [[M2]])
+; CHECK-NEXT:    [[COND:%.*]] = fcmp olt float [[X]], [[Y]]
+; CHECK-NEXT:    ret i32 [[M2]]
+;
+  %invcond = fcmp nnan uge float %x, %y
+  %not = xor i1 %invcond, -1
+  %m2 = select i1 %not, i32 %t, i32 %f
+  call void @use(i32 %m2)
+  %cond = fcmp olt float %x, %y
+  %m1 = select i1 %cond, i32 %t, i32 %f
+  ret i32 %m1
 }
 
 ; This test is a reproducer for a bug involving inverted min/max selects
@@ -1159,6 +1307,7 @@ define <2 x double> @fmuladd_fail2(<2 x double> %a, <2 x double> %b, <2 x double
   ret <2 x double> %r
 }
 
+declare void @use(i32)
 declare float @llvm.maxnum.f32(float, float)
 declare <2 x float> @llvm.minnum.v2f32(<2 x float>, <2 x float>)
 declare <2 x double> @llvm.maximum.v2f64(<2 x double>, <2 x double>)

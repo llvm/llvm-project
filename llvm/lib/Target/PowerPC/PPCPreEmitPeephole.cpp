@@ -20,8 +20,10 @@
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/MathExtras.h"
 
 using namespace llvm;
 
@@ -76,6 +78,88 @@ static bool hasPCRelativeForm(MachineInstr &Use) {
   case PPC::DFSTOREf32:
   case PPC::DFSTOREf64:
     return true;
+  }
+}
+
+/// Rewrite debug uses of CRBit from Begin up to the next instruction that
+/// redefines it, before the CRSET/CRUNSET that defines CRBit is erased.
+/// Direct uses become KnownValue if it is set, and every other use becomes
+/// undef.
+static void salvageCRBitDebugUses(MachineBasicBlock::iterator Begin,
+                                  MachineBasicBlock::iterator End,
+                                  Register CRBit,
+                                  std::optional<int64_t> KnownValue,
+                                  const TargetRegisterInfo *TRI) {
+  for (MachineInstr &DebugUse : make_early_inc_range(make_range(Begin, End))) {
+    if (!DebugUse.isDebugInstr()) {
+      if (DebugUse.modifiesRegister(CRBit, TRI))
+        break;
+      continue;
+    }
+    if (!DebugUse.readsRegister(CRBit, TRI))
+      continue;
+    if (DebugUse.isDebugPHI()) {
+      // Erasing a DBG_PHI makes its references undef. Erase it now, because
+      // a successor can be visited again from another predecessor.
+      DebugUse.eraseFromParent();
+      continue;
+    }
+    if (!DebugUse.isDebugValue())
+      continue;
+    if (DebugUse.isDebugEntryValue())
+      continue;
+
+    bool CanUseImmediate = KnownValue && !DebugUse.isIndirectDebugValue();
+    for (MachineOperand &Op : DebugUse.debug_operands()) {
+      if (!Op.isReg())
+        continue;
+      Register DebugReg = Op.getReg();
+      if (!DebugReg || !TRI->regsOverlap(DebugReg, CRBit))
+        continue;
+      if (DebugReg == CRBit && !Op.getSubReg() && CanUseImmediate) {
+        Op.ChangeToImmediate(*KnownValue);
+        continue;
+      }
+      // A wider or indirect location cannot be represented by the known
+      // CR-bit value. A single unavailable operand makes the whole value
+      // unavailable, so use the standard helper for lists as well.
+      DebugUse.setDebugValueUndef();
+      break;
+    }
+  }
+}
+
+static void salvageDebugUsesOfErasedLI(MachineInstr &DefMI, MachineInstr &UseMI,
+                                       const TargetRegisterInfo &TRI) {
+  assert((DefMI.getOpcode() == PPC::LI || DefMI.getOpcode() == PPC::LI8) &&
+         DefMI.getOperand(1).isImm() && "Expected load-immediate");
+  Register Reg = DefMI.getOperand(0).getReg();
+  int64_t Imm = SignExtend64<16>(DefMI.getOperand(1).getImm());
+
+  for (MachineInstr &MI : make_early_inc_range(
+           make_range(std::next(DefMI.getIterator()), UseMI.getIterator()))) {
+    if (MI.isDebugPHI()) {
+      if (MI.readsRegister(Reg, &TRI))
+        MI.eraseFromParent();
+      continue;
+    }
+    if (!MI.isDebugValue() || !MI.readsRegister(Reg, &TRI))
+      continue;
+    if (MI.getDebugExpression()->isEntryValue())
+      continue;
+
+    // Rewrite each direct use of the register, including the uses in a
+    // DBG_VALUE_LIST, to the immediate. An indirect location cannot be an
+    // immediate, so make the location unavailable if any use of the register,
+    // or of an alias of it, remains.
+    if (!MI.isIndirectDebugValue()) {
+      SmallVector<MachineOperand *, 2> Ops(
+          make_pointer_range(MI.getDebugOperandsForReg(Reg)));
+      for (MachineOperand *Op : Ops)
+        Op->ChangeToImmediate(Imm);
+    }
+    if (MI.readsRegister(Reg, &TRI))
+      MI.setDebugValueUndef();
   }
 }
 
@@ -487,6 +571,9 @@ static bool hasPCRelativeForm(MachineInstr &Use) {
             LLVM_DEBUG(dbgs() << "Converted instruction to imm form: ");
             LLVM_DEBUG(MI.dump());
             if (DefMIToErase) {
+              if (DefMIToErase->getOpcode() == PPC::LI ||
+                  DefMIToErase->getOpcode() == PPC::LI8)
+                salvageDebugUsesOfErasedLI(*DefMIToErase, MI, *TRI);
               InstrsToErase.push_back(DefMIToErase);
             }
           }
@@ -520,15 +607,18 @@ static bool hasPCRelativeForm(MachineInstr &Use) {
         unsigned CRReg = getCRFromCRBit(CRBit);
         bool SeenUse = false;
         MachineBasicBlock::reverse_iterator It = Br, Er = MBB.rend();
-        for (It++; It != Er; It++) {
-          if (It->modifiesRegister(CRBit, TRI)) {
-            if ((It->getOpcode() == PPC::CRUNSET ||
-                 It->getOpcode() == PPC::CRSET) &&
-                It->getOperand(0).getReg() == CRBit)
-              CRSetMI = &*It;
+        ++It;
+        // Ignore debug instructions without changing pseudo-probe visibility.
+        for (MachineInstr &ScanMI :
+             instructionsWithoutDebug(It, Er, /*SkipPseudoOp=*/false)) {
+          if (ScanMI.modifiesRegister(CRBit, TRI)) {
+            if ((ScanMI.getOpcode() == PPC::CRUNSET ||
+                 ScanMI.getOpcode() == PPC::CRSET) &&
+                ScanMI.getOperand(0).getReg() == CRBit)
+              CRSetMI = &ScanMI;
             break;
           }
-          if (It->readsRegister(CRBit, TRI))
+          if (ScanMI.readsRegister(CRBit, TRI))
             SeenUse = true;
         }
         if (!CRSetMI) continue;
@@ -570,8 +660,23 @@ static bool hasPCRelativeForm(MachineInstr &Use) {
               SeenUse = true;
               break;
             }
-          if (!SeenUse)
+          if (!SeenUse) {
+            // Branch erasure is deferred until after this block scan.
+            int64_t KnownValue = CRSetOp == PPC::CRSET ? 1 : 0;
+            salvageCRBitDebugUses(std::next(CRSetMI->getIterator()),
+                                  Br->getIterator(), CRBit, KnownValue, TRI);
+            // CRBit is not live into any successor, but a direct successor can
+            // still have debug uses of it. Blocks further away are not updated.
+            // The known value only holds there if this block is its only
+            // predecessor.
+            for (MachineBasicBlock *SuccMBB : MBB.successors())
+              salvageCRBitDebugUses(SuccMBB->begin(), SuccMBB->end(), CRBit,
+                                    SuccMBB->pred_size() == 1
+                                        ? std::optional(KnownValue)
+                                        : std::nullopt,
+                                    TRI);
             InstrsToErase.push_back(CRSetMI);
+          }
         }
       }
       for (MachineInstr *MI : InstrsToErase) {

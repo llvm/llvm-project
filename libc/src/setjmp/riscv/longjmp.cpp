@@ -16,7 +16,7 @@
 #endif
 
 #define LOAD_IMPL(insns, reg, val)                                             \
-  LIBC_INLINE_ASM(#insns " " #reg ", %0\n\t" : : "m"(val) :)
+  asm volatile(#insns " " #reg ", %0\n\t" : : "m"(val) :)
 
 #ifdef LIBC_TARGET_ARCH_IS_RISCV32
 #define LOAD(reg, val) LOAD_IMPL(lw, reg, val)
@@ -62,7 +62,7 @@ LLVM_LIBC_FUNCTION(void, longjmp, (jmp_buf buf, int val)) {
 #endif
 
   val = val == 0 ? 1 : val;
-  LIBC_INLINE_ASM("add a0, %0, zero\n\t" : : "r"(val) :);
+  asm volatile("add a0, %0, zero\n\t" : : "r"(val) :);
 }
 
 } // namespace LIBC_NAMESPACE_DECL

@@ -8,102 +8,102 @@
 void foo(float f) {
   cabs(f);       cabsf(f);      cabsl(f);
 
-// NO__ERRNO: declare double @cabs(double noundef, double noundef) [[READNONE:#[0-9]+]]
-// NO__ERRNO: declare float @cabsf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare x86_fp80 @cabsl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE:#[0-9]+]]
-// HAS_ERRNO: declare double @cabs(double noundef, double noundef) [[NOT_READNONE:#[0-9]+]]
-// HAS_ERRNO: declare float @cabsf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare x86_fp80 @cabsl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call double @cabs({{.*}}) [[READNONE:#[0-9]+]]
+// NO__ERRNO: call float @cabsf({{.*}}) [[READNONE]]
+// NO__ERRNO: call x86_fp80 @cabsl({{.*}}) [[WILLRETURN_NOT_READNONE:#[0-9]+]]
+// HAS_ERRNO: call double @cabs({{.*}}) [[NOT_READNONE:#[0-9]+]]
+// HAS_ERRNO: call float @cabsf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call x86_fp80 @cabsl({{.*}}) [[NOT_READNONE]]
 
   cacos(f);      cacosf(f);     cacosl(f);
 
-// NO__ERRNO: declare { double, double } @cacos(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @cacosf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @cacosl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @cacos(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @cacosf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @cacosl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @cacos({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @cacosf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @cacosl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @cacos({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @cacosf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @cacosl({{.*}}) [[NOT_READNONE]]
 
   cacosh(f);     cacoshf(f);    cacoshl(f);
 
-// NO__ERRNO: declare { double, double } @cacosh(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @cacoshf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @cacoshl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @cacosh(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @cacoshf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @cacoshl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @cacosh({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @cacoshf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @cacoshl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @cacosh({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @cacoshf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @cacoshl({{.*}}) [[NOT_READNONE]]
 
   carg(f);       cargf(f);      cargl(f);
 
-// NO__ERRNO: declare double @carg(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare float @cargf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare x86_fp80 @cargl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare double @carg(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare float @cargf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare x86_fp80 @cargl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call double @carg({{.*}}) [[READNONE]]
+// NO__ERRNO: call float @cargf({{.*}}) [[READNONE]]
+// NO__ERRNO: call x86_fp80 @cargl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call double @carg({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call float @cargf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call x86_fp80 @cargl({{.*}}) [[NOT_READNONE]]
 
   casin(f);      casinf(f);     casinl(f);
 
-// NO__ERRNO: declare { double, double } @casin(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @casinf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @casinl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @casin(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @casinf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @casinl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @casin({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @casinf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @casinl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @casin({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @casinf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @casinl({{.*}}) [[NOT_READNONE]]
 
   casinh(f);     casinhf(f);    casinhl(f);
 
-// NO__ERRNO: declare { double, double } @casinh(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @casinhf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @casinhl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @casinh(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @casinhf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @casinhl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @casinh({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @casinhf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @casinhl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @casinh({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @casinhf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @casinhl({{.*}}) [[NOT_READNONE]]
 
   catan(f);      catanf(f);     catanl(f);
 
-// NO__ERRNO: declare { double, double } @catan(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @catanf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @catanl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @catan(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @catanf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @catanl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @catan({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @catanf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @catanl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @catan({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @catanf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @catanl({{.*}}) [[NOT_READNONE]]
 
   catanh(f);     catanhf(f);    catanhl(f);
 
-// NO__ERRNO: declare { double, double } @catanh(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @catanhf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @catanhl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @catanh(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @catanhf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @catanhl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @catanh({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @catanhf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @catanhl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @catanh({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @catanhf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @catanhl({{.*}}) [[NOT_READNONE]]
 
   ccos(f);       ccosf(f);      ccosl(f);
 
-// NO__ERRNO: declare { double, double } @ccos(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @ccosf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @ccosl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @ccos(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @ccosf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @ccosl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @ccos({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @ccosf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @ccosl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @ccos({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @ccosf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @ccosl({{.*}}) [[NOT_READNONE]]
 
   ccosh(f);      ccoshf(f);     ccoshl(f);
 
-// NO__ERRNO: declare { double, double } @ccosh(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @ccoshf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @ccoshl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @ccosh(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @ccoshf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @ccoshl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @ccosh({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @ccoshf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @ccoshl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @ccosh({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @ccoshf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @ccoshl({{.*}}) [[NOT_READNONE]]
 
   cexp(f);       cexpf(f);      cexpl(f);
 
-// NO__ERRNO: declare { double, double } @cexp(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @cexpf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @cexpl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @cexp(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @cexpf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @cexpl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @cexp({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @cexpf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @cexpl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @cexp({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @cexpf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @cexpl({{.*}}) [[NOT_READNONE]]
 
   cimag(f);      cimagf(f);     cimagl(f);
 
@@ -121,30 +121,30 @@ void foo(float f) {
 
   clog(f);       clogf(f);      clogl(f);
 
-// NO__ERRNO: declare { double, double } @clog(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @clogf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @clogl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @clog(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @clogf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @clogl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @clog({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @clogf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @clogl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @clog({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @clogf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @clogl({{.*}}) [[NOT_READNONE]]
 
   cproj(f);      cprojf(f);     cprojl(f);
 
-// NO__ERRNO: declare { double, double } @cproj(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @cprojf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @cprojl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @cproj(double noundef, double noundef) [[READNONE:#[0-9]+]]
-// HAS_ERRNO: declare <2 x float> @cprojf(<2 x float> noundef) [[READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @cprojl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[WILLRETURN_NOT_READNONE:#[0-9]+]]
+// NO__ERRNO: call { double, double } @cproj({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @cprojf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @cprojl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @cproj({{.*}}) [[READNONE:#[0-9]+]]
+// HAS_ERRNO: call <2 x float> @cprojf({{.*}}) [[READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @cprojl({{.*}}) [[WILLRETURN_NOT_READNONE:#[0-9]+]]
 
   cpow(f,f);       cpowf(f,f);      cpowl(f,f);
 
-// NO__ERRNO: declare { double, double } @cpow(double noundef, double noundef, double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @cpowf(<2 x float> noundef, <2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @cpowl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16, ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @cpow(double noundef, double noundef, double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @cpowf(<2 x float> noundef, <2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @cpowl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16, ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @cpow({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @cpowf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @cpowl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @cpow({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @cpowf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @cpowl({{.*}}) [[NOT_READNONE]]
 
   creal(f);      crealf(f);     creall(f);
 
@@ -155,53 +155,53 @@ void foo(float f) {
 
   csin(f);       csinf(f);      csinl(f);
 
-// NO__ERRNO: declare { double, double } @csin(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @csinf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @csinl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @csin(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @csinf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @csinl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @csin({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @csinf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @csinl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @csin({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @csinf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @csinl({{.*}}) [[NOT_READNONE]]
 
   csinh(f);      csinhf(f);     csinhl(f);
 
-// NO__ERRNO: declare { double, double } @csinh(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @csinhf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @csinhl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @csinh(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @csinhf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @csinhl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @csinh({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @csinhf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @csinhl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @csinh({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @csinhf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @csinhl({{.*}}) [[NOT_READNONE]]
 
   csqrt(f);      csqrtf(f);     csqrtl(f);
 
-// NO__ERRNO: declare { double, double } @csqrt(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @csqrtf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @csqrtl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @csqrt(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @csqrtf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @csqrtl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @csqrt({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @csqrtf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @csqrtl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @csqrt({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @csqrtf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @csqrtl({{.*}}) [[NOT_READNONE]]
 
   ctan(f);       ctanf(f);      ctanl(f);
 
-// NO__ERRNO: declare { double, double } @ctan(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @ctanf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @ctanl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @ctan(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @ctanf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @ctanl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @ctan({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @ctanf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @ctanl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @ctan({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @ctanf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @ctanl({{.*}}) [[NOT_READNONE]]
 
   ctanh(f);      ctanhf(f);     ctanhl(f);
 
-// NO__ERRNO: declare { double, double } @ctanh(double noundef, double noundef) [[READNONE]]
-// NO__ERRNO: declare <2 x float> @ctanhf(<2 x float> noundef) [[READNONE]]
-// NO__ERRNO: declare { x86_fp80, x86_fp80 } @ctanhl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
-// HAS_ERRNO: declare { double, double } @ctanh(double noundef, double noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare <2 x float> @ctanhf(<2 x float> noundef) [[NOT_READNONE]]
-// HAS_ERRNO: declare { x86_fp80, x86_fp80 } @ctanhl(ptr noundef byval({ x86_fp80, x86_fp80 }) align 16) [[NOT_READNONE]]
+// NO__ERRNO: call { double, double } @ctanh({{.*}}) [[READNONE]]
+// NO__ERRNO: call <2 x float> @ctanhf({{.*}}) [[READNONE]]
+// NO__ERRNO: call { x86_fp80, x86_fp80 } @ctanhl({{.*}}) [[WILLRETURN_NOT_READNONE]]
+// HAS_ERRNO: call { double, double } @ctanh({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call <2 x float> @ctanhf({{.*}}) [[NOT_READNONE]]
+// HAS_ERRNO: call { x86_fp80, x86_fp80 } @ctanhl({{.*}}) [[NOT_READNONE]]
 };
 
-// NO__ERRNO: attributes [[READNONE]] = { {{.*}}memory(none){{.*}} }
-// NO__ERRNO: attributes [[NOT_READNONE]] = { nounwind {{.*}} }
+// NO__ERRNO-DAG: attributes [[READNONE]] = { nounwind willreturn memory(none) }
+// NO__ERRNO-DAG: attributes [[WILLRETURN_NOT_READNONE]] = { nounwind willreturn memory(argmem: readwrite) }
+// HAS_ERRNO-DAG: attributes [[NOT_READNONE]] = { nounwind }
+// HAS_ERRNO-DAG: attributes [[READNONE]] = { nounwind willreturn memory(none) }
+// HAS_ERRNO-DAG: attributes [[WILLRETURN_NOT_READNONE]] = { nounwind willreturn memory(argmem: readwrite) }
 
-// HAS_ERRNO: attributes [[NOT_READNONE]] = { nounwind {{.*}} }
-// HAS_ERRNO: attributes [[READNONE]] = { {{.*}}memory(none){{.*}} }
-// HAS_ERRNO: attributes [[WILLRETURN_NOT_READNONE]] = { nounwind willreturn {{.*}} }

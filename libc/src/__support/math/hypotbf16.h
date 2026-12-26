@@ -9,8 +9,8 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_HYPOTBF16_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_HYPOTBF16_H
 
-#include "src/__support/FPUtil/Hypot.h"
 #include "src/__support/FPUtil/bfloat16.h"
+#include "src/__support/FPUtil/hypot.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 

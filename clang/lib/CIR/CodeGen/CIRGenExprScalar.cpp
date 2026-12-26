@@ -210,8 +210,9 @@ public:
 
   mlir::Value VisitAddrLabelExpr(const AddrLabelExpr *e) {
     auto func = cast<cir::FuncOp>(cgf.curFn);
-    cir::BlockAddrInfoAttr blockInfoAttr = cir::BlockAddrInfoAttr::get(
-        &cgf.getMLIRContext(), func.getSymName(), e->getLabel()->getName());
+    auto blockInfoAttr =
+        cir::BlockAddrInfoAttr::get(&cgf.getMLIRContext(), func.getSymName(),
+                                    cgf.getLabelAttr(e->getLabel()));
     // GotoSolver collects this cir.block_address op after FlattenCFG to keep
     // the label and wire it as an indirect-branch successor.
     return cir::BlockAddressOp::create(builder, cgf.getLoc(e->getSourceRange()),
@@ -569,8 +570,12 @@ public:
         // If we can't recognize overflow as undefined behavior, assume that
         // overflow saturates. This protects against normal optimizations if we
         // are compiling with non-standard FP semantics.
-        if (!cgf.cgm.getCodeGenOpts().StrictFloatCastOverflow)
-          cgf.getCIRGenModule().errorNYI("strict float cast overflow");
+        // Restrict saturation to scalars. For vector and matrix casts, dstTy
+        // is the element type, so it differs from fullDstTy.
+        if (!cgf.cgm.getCodeGenOpts().StrictFloatCastOverflow &&
+            fullDstTy == dstTy)
+          return builder.createFPToIntSat(src.getLoc(), src,
+                                          mlir::cast<cir::IntType>(dstTy));
         castKind = cir::CastKind::float_to_int;
       } else if (mlir::isa<cir::FPTypeInterface>(dstTy)) {
         // TODO: split this to createFPExt/createFPTrunc
@@ -647,9 +652,8 @@ public:
       bool isInc = e->isIncrementOp();
       bool isPre = e->isPrefix();
 
-      // Bools are always set-to-true, as decrement isn't legal on bools.
-      if (valType->isBooleanType()) {
-        assert(isInc);
+      // Increment of a bool-like value is always true.
+      if (isInc && valType->hasBooleanConversionSemantics()) {
         // Atomic operations require an integer type; reinterpret the bool
         // pointer as a pointer to its underlying storage integer type.
         cir::IntType intTy = builder.getBoolMemoryTy();
@@ -668,10 +672,20 @@ public:
         auto xchg = cir::AtomicXchgOp::create(
             builder, loc, intAddr.getPointer(), one,
             cir::MemOrder::SequentiallyConsistent, cir::SyncScopeKind::System,
-            builder.getI64IntegerAttr(intAddr.getAlignment().getQuantity()),
+            builder.getAlignmentAttr(intAddr.getAlignment()),
             lv.isVolatileQualified());
         return builder.createCast(cir::CastKind::int_to_bool, xchg.getResult(),
                                   builder.getBoolTy());
+      }
+
+      // Decrement of a bool-like value is not implemented yet.
+      // See https://github.com/llvm/llvm-project/issues/247673.
+      if (!isInc && valType->hasBooleanConversionSemantics()) {
+        cgf.cgm.errorNYI(e->getSourceRange(),
+                         "atomic decrement of a bool-like value");
+        // Return a well-typed value so that callers which store the result do
+        // not dereference a null mlir::Value after the diagnostic.
+        return builder.getFalse(loc);
       }
 
       // Special case for atomic increment / decrement on integers, emit
@@ -689,7 +703,7 @@ public:
         auto rmw = cir::AtomicFetchOp::create(
             builder, loc, lv.getPointer(), one, kind,
             cir::MemOrder::SequentiallyConsistent, cir::SyncScopeKind::System,
-            builder.getI64IntegerAttr(lv.getAlignment().getQuantity()),
+            builder.getAlignmentAttr(lv.getAlignment()),
             lv.isVolatileQualified(), /*fetch_first=*/true);
         mlir::Value oldVal = rmw->getResult(0);
         // Prefix returns new value; postfix returns old value.
@@ -711,7 +725,7 @@ public:
           auto rmw = cir::AtomicFetchOp::create(
               builder, loc, lv.getPointer(), amt, kind,
               cir::MemOrder::SequentiallyConsistent, cir::SyncScopeKind::System,
-              builder.getI64IntegerAttr(lv.getAlignment().getQuantity()),
+              builder.getAlignmentAttr(lv.getAlignment()),
               lv.isVolatileQualified(), /*fetch_first=*/true);
           mlir::Value oldVal = rmw->getResult(0);
           if (isPre)
@@ -742,7 +756,7 @@ public:
     //          -> bool = ((int)bool + 1 != 0)
     // An interesting aspect of this is that increment is always true.
     // Decrement does not have this property.
-    if (e->isIncrementOp() && type->isBooleanType()) {
+    if (e->isIncrementOp() && type->hasBooleanConversionSemantics()) {
       value = builder.getTrue(cgf.getLoc(e->getExprLoc()));
     } else if (type->isIntegerType()) {
       QualType promotedType;
@@ -1075,7 +1089,7 @@ public:
     // integers, we do not want to follow any logic that assumes they should be
     // treated as integers.
     if (srcType->isFixedPointType()) {
-      if (dstType->isBooleanType()) {
+      if (dstType->hasBooleanConversionSemantics()) {
         cir::BoolType boolTy = builder.getBoolTy();
         return cir::CastOp::create(builder, cgf.getLoc(loc), boolTy,
                                    cir::CastKind::int_to_bool, src);
@@ -1114,7 +1128,7 @@ public:
 
     // Handle conversions to bool first, they are special: comparisons against
     // 0.
-    if (dstType->isBooleanType())
+    if (dstType->hasBooleanConversionSemantics())
       return emitConversionToBool(src, srcType, cgf.getLoc(loc));
 
     mlir::Type mlirDstType = cgf.convertType(dstType);
@@ -2753,23 +2767,32 @@ mlir::Value ScalarExprEmitter::VisitCastExpr(CastExpr *ce) {
     // Update heapallocsite metadata when there is an explicit pointer cast.
     assert(!cir::MissingFeatures::addHeapAllocSiteMetadata());
 
-    // If Src is a fixed vector and Dst is a scalable vector, and both have the
-    // same element type, use the llvm.vector.insert intrinsic to perform the
-    // bitcast.
-    assert(!cir::MissingFeatures::scalableVectors());
-
-    // If Src is a scalable vector and Dst is a fixed vector, and both have the
-    // same element type, use the llvm.vector.extract intrinsic to perform the
-    // bitcast.
-    assert(!cir::MissingFeatures::scalableVectors());
-
-    // Perform VLAT <-> VLST bitcast through memory.
-    // TODO: since the llvm.experimental.vector.{insert,extract} intrinsics
-    //       require the element types of the vectors to be the same, we
-    //       need to keep this around for bitcasts between VLAT <-> VLST where
-    //       the element types of the vectors are not the same, until we figure
-    //       out a better way of doing these casts.
-    assert(!cir::MissingFeatures::scalableVectors());
+    // A conversion between a fixed-length vector and a scalable SVE vector with
+    // the same element type, or between svbool_t and a fixed-length vector of
+    // 8-bit integers, is a cir.cast bitcast. The LLVM lowering emits it as
+    // llvm.vector.insert or llvm.vector.extract.
+    auto srcVecTy = mlir::dyn_cast<cir::VectorType>(src.getType());
+    auto dstVecTy = mlir::dyn_cast<cir::VectorType>(dstTy);
+    if (srcVecTy && dstVecTy &&
+        srcVecTy.isScalable() != dstVecTy.isScalable()) {
+      cir::VectorType fixedTy = srcVecTy.isScalable() ? dstVecTy : srcVecTy;
+      cir::VectorType scalableTy = srcVecTy.isScalable() ? srcVecTy : dstVecTy;
+      auto fixedEltTy = mlir::dyn_cast<cir::IntType>(fixedTy.getElementType());
+      bool isDataEltMismatch =
+          scalableTy.getKind() == cir::VectorAbiKind::SVEData &&
+          fixedTy.getElementType() != scalableTy.getElementType();
+      bool isPredicateNonByteElt =
+          scalableTy.getKind() == cir::VectorAbiKind::SVEPredicate &&
+          (!fixedEltTy || fixedEltTy.getWidth() != 8);
+      if (isDataEltMismatch || isPredicateNonByteElt) {
+        cgf.getCIRGenModule().errorNYI(
+            subExpr->getSourceRange(),
+            "fixed-length to scalable vector bitcast with a different element "
+            "type");
+        return builder.getConstant(cgf.getLoc(subExpr->getSourceRange()),
+                                   cir::PoisonAttr::get(dstTy));
+      }
+    }
 
     return cgf.getBuilder().createBitcast(cgf.getLoc(subExpr->getSourceRange()),
                                           src, dstTy);
@@ -2807,8 +2830,8 @@ mlir::Value ScalarExprEmitter::VisitCastExpr(CastExpr *ce) {
     // correct CIR conversion.
     mlir::Type middleTy = cgf.cgm.getDataLayout().getIntPtrType(destCIRTy);
     mlir::Value middleVal = builder.createCast(
-        subExpr->getType()->isBooleanType() ? cir::CastKind::bool_to_int
-                                            : cir::CastKind::integral,
+        mlir::isa<cir::BoolType>(src.getType()) ? cir::CastKind::bool_to_int
+                                                : cir::CastKind::integral,
         src, middleTy);
 
     if (cgf.cgm.getCodeGenOpts().StrictVTablePointers) {
@@ -2955,6 +2978,7 @@ mlir::Value ScalarExprEmitter::VisitCastExpr(CastExpr *ce) {
     cgf.emitIgnoredExpr(subExpr);
     return {};
 
+  case CK_MatrixCast:
   case CK_FixedPointCast:
     return emitScalarConversion(Visit(subExpr), subExpr->getType(), destTy,
                                 ce->getExprLoc());
@@ -2962,7 +2986,8 @@ mlir::Value ScalarExprEmitter::VisitCastExpr(CastExpr *ce) {
   case CK_FixedPointToBoolean:
     assert(subExpr->getType()->isFixedPointType() &&
            "Expected src type to be fixed point type");
-    assert(destTy->isBooleanType() && "Expected dest type to be boolean type");
+    assert(destTy->hasBooleanConversionSemantics() &&
+           "Expected dest type to be boolean type");
     return emitScalarConversion(Visit(subExpr), subExpr->getType(), destTy,
                                 ce->getExprLoc());
 
@@ -3220,7 +3245,7 @@ mlir::Value CIRGenFunction::emitComplexToScalarConversion(mlir::Value src,
          "Invalid complex -> scalar conversion");
 
   QualType complexElemTy = srcTy->castAs<ComplexType>()->getElementType();
-  if (dstTy->isBooleanType()) {
+  if (dstTy->hasBooleanConversionSemantics()) {
     auto kind = complexElemTy->isFloatingType()
                     ? cir::CastKind::float_complex_to_bool
                     : cir::CastKind::int_complex_to_bool;
@@ -3309,23 +3334,23 @@ mlir::Value ScalarExprEmitter::VisitRealImag(const UnaryOperator *e,
     // Note that we have to ask `e` because `op` might be an l-value that
     // this won't work for, e.g. an Obj-C property
     mlir::Value complex = cgf.emitComplexExpr(op);
+    mlir::Value value = e->getOpcode() == clang::UO_Real
+                            ? builder.createComplexReal(loc, complex)
+                            : builder.createComplexImag(loc, complex);
     if (e->isGLValue() && !promotionTy.isNull()) {
-      promotionTy = promotionTy->isAnyComplexType()
-                        ? promotionTy
-                        : cgf.getContext().getComplexType(promotionTy);
-      complex = cgf.emitPromotedValue(complex, promotionTy);
+      if (const auto *complexTy = promotionTy->getAs<ComplexType>())
+        promotionTy = complexTy->getElementType();
+      value = emitPromotedValue(value, promotionTy);
     }
-
-    return e->getOpcode() == clang::UO_Real
-               ? builder.createComplexReal(loc, complex)
-               : builder.createComplexImag(loc, complex);
+    return value;
   }
 
   if (e->getOpcode() == UO_Real) {
     mlir::Value operand = promotionTy.isNull()
                               ? Visit(op)
                               : cgf.emitPromotedScalarExpr(op, promotionTy);
-    return builder.createComplexReal(loc, operand);
+    // Operand can be nullptr in case the result of the expression is ignored
+    return operand ? builder.createComplexReal(loc, operand) : operand;
   }
 
   // __imag on a scalar returns zero. Emit the subexpr to ensure side

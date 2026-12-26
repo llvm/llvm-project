@@ -4114,7 +4114,9 @@ void CodeGenDAGPatterns::parseInstructionPattern(const CodeGenInstruction &CGI,
   for (unsigned i = 0; i != NumResults; ++i) {
     assert(ResNodes[i]->getNumTypes() == 1 && "FIXME: Unhandled");
     ResultPattern->setType(i, ResNodes[i]->getExtType(0));
-    ResultPattern->setResultIndex(i, ResultIndices[i]);
+    // ResultIndices maps each result of the emitted node to the source pattern
+    // result it holds. The result pattern stores the inverse.
+    ResultPattern->setResultIndex(ResultIndices[i], i);
   }
 
   // FIXME: Assume only the first tree is the pattern. The others are clobber

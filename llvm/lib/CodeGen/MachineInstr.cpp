@@ -313,6 +313,32 @@ void MachineInstr::removeOperand(unsigned OpNo) {
   --NumOperands;
 }
 
+void MachineInstr::swapOperands(unsigned OpIdx1, unsigned OpIdx2,
+                                MachineRegisterInfo *MRI) {
+  assert(OpIdx1 < getNumOperands() && OpIdx2 < getNumOperands() &&
+         "Invalid operand number");
+  assert(OpIdx1 != OpIdx2 && "Noop swapOperands");
+  MachineOperand &A = Operands[OpIdx1];
+  MachineOperand &B = Operands[OpIdx2];
+  if (MRI)
+    return MRI->swapOperands(&A, &B);
+
+  // There are no use-def lists to update.
+  assert((!A.isReg() || !A.isOnRegUseList()) &&
+         (!B.isReg() || !B.isOnRegUseList()) &&
+         "Need MachineRegisterInfo to update use-def lists");
+  MachineRegisterInfo::assertSwappableOperands(A, B);
+  unsigned TiedA = A.isReg() ? A.TiedTo : 0;
+  unsigned TiedB = B.isReg() ? B.TiedTo : 0;
+
+  // Tied-operand status stays with the operand position.
+  std::swap(A, B);
+  if (A.isReg())
+    A.TiedTo = TiedA;
+  if (B.isReg())
+    B.TiedTo = TiedB;
+}
+
 void MachineInstr::setExtraInfo(MachineFunction &MF,
                                 ArrayRef<MachineMemOperand *> MMOs,
                                 MCSymbol *PreInstrSymbol,
@@ -1510,8 +1536,25 @@ static bool MemOperandsHaveAlias(const MachineFrameInfo &MFI,
       return false;
     if (PSVb && ValA && !PSVb->mayAlias(&MFI))
       return false;
-    if (PSVa && PSVb && (PSVa == PSVb))
-      SameVal = true;
+    if (PSVa && PSVb) {
+      if (PSVa == PSVb) {
+        SameVal = true;
+      } else {
+        // A non-fixed spill slot is disjoint from every other memory object
+        // except TargetCustom ones, which are target defined and may alias.
+        auto IsSpillSlot = [&](const PseudoSourceValue *PSV) {
+          const auto *FS = dyn_cast<FixedStackPseudoSourceValue>(PSV);
+          return FS && !MFI.isFixedObjectIndex(FS->getFrameIndex()) &&
+                 MFI.isSpillSlotObjectIndex(FS->getFrameIndex());
+        };
+        auto IsDisjointFromSpillSlot = [](const PseudoSourceValue *PSV) {
+          return PSV->kind() < PseudoSourceValue::TargetCustom;
+        };
+        if ((IsSpillSlot(PSVa) && IsDisjointFromSpillSlot(PSVb)) ||
+            (IsSpillSlot(PSVb) && IsDisjointFromSpillSlot(PSVa)))
+          return false;
+      }
+    }
   }
 
   if (SameVal && BothMMONonScalable) {
@@ -2309,18 +2352,45 @@ void MachineInstr::setRegisterDefReadUndef(Register Reg, bool IsUndef) {
   for (MachineOperand &MO : all_defs())
     if (MO.getReg() == Reg && MO.getSubReg() != 0)
       MO.setIsUndef(IsUndef);
+  if (!isBundle())
+    return;
+  // The header's flag describes the lanes of Reg live into the bundle, so only
+  // the first bundled instruction that defines Reg takes it. Later bundled defs
+  // read the lanes written inside the bundle, which makes them internal reads;
+  // the header's def already reads any lanes live into the bundle.
+  bool DefinedEarlier = false;
+  MachineBasicBlock::instr_iterator It = getIterator();
+  for (MachineInstr &BundledMI : make_range(std::next(It), getBundleEnd(It))) {
+    for (MachineOperand &MO : BundledMI.all_defs()) {
+      if (MO.getReg() != Reg || MO.getSubReg() == 0)
+        continue;
+      MO.setIsUndef(IsUndef && !DefinedEarlier);
+      if (DefinedEarlier)
+        MO.setIsInternalRead();
+    }
+    DefinedEarlier |= BundledMI.definesRegister(Reg, /*TRI=*/nullptr);
+  }
 }
 
 void MachineInstr::addRegisterDefined(Register Reg,
                                       const TargetRegisterInfo *RegInfo) {
+  // Check if the Reg is already defined by the MI. Mark defs as not Dead if so.
   if (Reg.isPhysical()) {
     MachineOperand *MO = findRegisterDefOperand(Reg, RegInfo, false, false);
-    if (MO)
+    if (MO) {
+      MO->setIsDead(false);
+      // Make sure all defs of the same register are not dead.
+      while (MachineOperand *MO =
+                 findRegisterDefOperand(Reg, RegInfo, true, false))
+        MO->setIsDead(false);
       return;
+    }
   } else {
-    for (const MachineOperand &MO : all_defs()) {
-      if (MO.getReg() == Reg && MO.getSubReg() == 0)
+    for (MachineOperand &MO : all_defs()) {
+      if (MO.getReg() == Reg && MO.getSubReg() == 0) {
+        MO.setIsDead(false);
         return;
+      }
     }
   }
   addOperand(MachineOperand::CreateReg(Reg,
@@ -2807,13 +2877,33 @@ bool MachineInstr::mayFoldInlineAsmRegOp(unsigned OpId) const {
   if (!getOperand(OpId).isReg())
     return false;
 
+  if (isRegTiedToDefOperand(OpId))
+    return false;
+
   const MachineOperand &MD = getOperand(OpId - 1);
   if (!MD.isImm())
     return false;
 
+  // A memory operand replaces exactly one register, so one register of a
+  // multi-register operand (e.g. an i128 in two GR64s) can't be folded.
   InlineAsm::Flag F(MD.getImm());
+  if (F.getNumOperandRegisters() != 1)
+    return false;
+
+  // A memory operand refers to the start of the stack slot, which holds the
+  // whole register. A subregister is found there only if it's at bit offset 0
+  // on a little-endian target; e.g. x86's sub_8bit_hi is at byte 1. (The use
+  // tied to a def, which is folded along with it, has the def's subregister.)
+  if (unsigned SubReg = getOperand(OpId).getSubReg()) {
+    const MachineFunction &MF = *getMF();
+    if (!MF.getDataLayout().isLittleEndian() ||
+        MF.getSubtarget().getRegisterInfo()->getSubRegIdxOffset(SubReg) != 0)
+      return false;
+  }
+
   if (F.isRegUseKind() || F.isRegDefKind() || F.isRegDefEarlyClobberKind())
     return F.getRegMayBeFolded();
+
   return false;
 }
 

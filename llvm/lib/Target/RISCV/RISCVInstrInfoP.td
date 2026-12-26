@@ -805,6 +805,8 @@ let append Predicates = [IsRV64] in {
   def SRX          : RVPTernary_rrr<0b0101, 0b11, 0b001, "srx">;
 
   def PMULU_H_B01  : RVPBinary_rr<0b0110, 0b00, 0b001, "pmulu.h.b01">;
+
+  let IsSignExtendingOpW = 1 in
   def PABDSUMU_B   : RVPBinary_rr<0b0110, 0b10, 0b001, "pabdsumu.b">;
 
   def PABDSUMAU_B  : RVPTernary_rrr<0b0111, 0b10, 0b001, "pabdsumau.b">;
@@ -1754,12 +1756,6 @@ class PatGprSplatGpr<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT,
     : Pat<(VecVT (OpNode GPR:$rs1, (splat_vector (ScalarVT GPR:$rs2)))),
           (Inst GPR:$rs1, GPR:$rs2)>;
 
-// Similar to PatGprShiftMask, but without the mask. Shift amount is a scalar.
-class PatGprShift<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT,
-                  ValueType ScalarVT = XLenVT>
-    : Pat<(VecVT (OpNode (VecVT GPR:$rs1), (ScalarVT GPR:$rs2))),
-          (Inst GPR:$rs1, GPR:$rs2)>;
-
 // Pattern classes for GPRPair operations
 class PatGprPairGprPair<SDPatternOperator OpNode, RVInst Inst, ValueType vt>
     : Pat<(vt (OpNode (vt GPRPair:$rs1), (vt GPRPair:$rs2))),
@@ -1815,13 +1811,6 @@ class PatGprPairShiftMask<SDPatternOperator OpNode, RVInst Inst,
 class PatGprPairSplatGpr<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT,
                          ValueType ScalarVT = XLenVT>
     : Pat<(VecVT (OpNode GPRPair:$rs1, (splat_vector (ScalarVT GPR:$rs2)))),
-          (Inst GPRPair:$rs1, GPR:$rs2)>;
-
-// Similar to PatGprPairShiftMask, but without the mask. Shift amount is a
-// scalar.
-class PatGprPairShift<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT,
-                      ValueType ScalarVT = XLenVT>
-    : Pat<(VecVT (OpNode (VecVT GPRPair:$rs1), (ScalarVT GPR:$rs2))),
           (Inst GPRPair:$rs1, GPR:$rs2)>;
 
 
@@ -1966,23 +1955,6 @@ def riscv_pm2wsuba_x
 def riscv_pm2waddasu
     : RVSDNode<"PM2WADDASU", SDT_RISCVPackedWideningHorizontalAddAcc>;
 
-def SDT_RISCVPM2Halfword
-    : SDTypeProfile<1, 2, [SDTCisVT<0, v2i32>,
-                           SDTCisVT<1, v4i16>,
-                           SDTCisSameAs<1, 2>]>;
-def riscv_pm2add_h
-    : RVSDNode<"PM2ADD_H", SDT_RISCVPM2Halfword, [SDNPCommutative]>;
-def riscv_pm2addu_h
-    : RVSDNode<"PM2ADDU_H", SDT_RISCVPM2Halfword, [SDNPCommutative]>;
-def riscv_pm2sub_h : RVSDNode<"PM2SUB_H", SDT_RISCVPM2Halfword>;
-
-def SDT_RISCVPM2HalfwordAcc
-    : SDTypeProfile<1, 3, [SDTCisVT<0, v2i32>, SDTCisSameAs<0, 1>,
-                           SDTCisVT<2, v4i16>, SDTCisSameAs<2, 3>]>;
-def riscv_pm2adda_h : RVSDNode<"PM2ADDA_H", SDT_RISCVPM2HalfwordAcc>;
-def riscv_pm2addau_h : RVSDNode<"PM2ADDAU_H", SDT_RISCVPM2HalfwordAcc>;
-def riscv_pm2suba_h : RVSDNode<"PM2SUBA_H", SDT_RISCVPM2HalfwordAcc>;
-
 def SDT_RISCVWideningMulAccByHalves
     : SDTypeProfile<1, 3, [SDTCisSameAs<0, 1>,
                            SDTCisSameAs<2, 3>,
@@ -2093,10 +2065,12 @@ def riscv_mhaccsu_half_1 : RVSDNode<"MHACCSU_HALF_1", SDT_RISCVMulHighAccumulate
 def SDT_RISCVHorizontalMul
     : SDTypeProfile<1, 2, [SDTCisVec<1>, SDTCisSameAs<1, 2>]>;
 def riscv_pm4add    : RVSDNode<"PM4ADD", SDT_RISCVHorizontalMul>;
-def riscv_pm2add    : RVSDNode<"PM2ADD", SDT_RISCVHorizontalMul>;
+def riscv_pm2add    : RVSDNode<"PM2ADD", SDT_RISCVHorizontalMul,
+                               [SDNPCommutative]>;
 def riscv_pm2add_x  : RVSDNode<"PM2ADD_X", SDT_RISCVHorizontalMul>;
 def riscv_pm4addu   : RVSDNode<"PM4ADDU", SDT_RISCVHorizontalMul>;
-def riscv_pm2addu   : RVSDNode<"PM2ADDU", SDT_RISCVHorizontalMul>;
+def riscv_pm2addu   : RVSDNode<"PM2ADDU", SDT_RISCVHorizontalMul,
+                               [SDNPCommutative]>;
 def riscv_pmq2add   : RVSDNode<"PMQ2ADD", SDT_RISCVHorizontalMul>;
 def riscv_pmqr2add  : RVSDNode<"PMQR2ADD", SDT_RISCVHorizontalMul>;
 def riscv_pm2sadd   : RVSDNode<"PM2SADD", SDT_RISCVHorizontalMul>;
@@ -2493,10 +2467,10 @@ let Predicates = [HasStdExtP] in {
   def : PatGprImm<riscv_sshar, PSSLAI_H, uimm4, XLenVecI16VT>;
   def : PatGprImm<riscv_ssha, PSRAI_H, uimm4_neg, XLenVecI16VT>;
   def : PatGprImm<riscv_sshar, PSRARI_H, uimm4_neg, XLenVecI16VT>;
-  def : PatGprShift<riscv_ssha, PSSHA_HS, XLenVecI16VT>;
-  def : PatGprShift<riscv_sshar, PSSHAR_HS, XLenVecI16VT>;
-  def : PatGprShift<riscv_sshl, PSSHL_HS, XLenVecI16VT>;
-  def : PatGprShift<riscv_sshlr, PSSHLR_HS, XLenVecI16VT>;
+  def : PatGprShiftMask<riscv_ssha, PSSHA_HS, shiftMask256, XLenVecI16VT>;
+  def : PatGprShiftMask<riscv_sshar, PSSHAR_HS, shiftMask256, XLenVecI16VT>;
+  def : PatGprShiftMask<riscv_sshl, PSSHL_HS, shiftMask256, XLenVecI16VT>;
+  def : PatGprShiftMask<riscv_sshlr, PSSHLR_HS, shiftMask256, XLenVecI16VT>;
 
   // 16-bit packed saturation patterns
   def : PatGprImm<riscv_sati, PSATI_H, sati_width4, XLenVecI16VT>;
@@ -3169,10 +3143,10 @@ let append Predicates = [IsRV32] in {
   def : PatGprPairImm<riscv_sshar, PSSLAI_DH, uimm4, v4i16>;
   def : PatGprPairImm<riscv_ssha, PSRAI_DH, uimm4_neg, v4i16>;
   def : PatGprPairImm<riscv_sshar, PSRARI_DH, uimm4_neg, v4i16>;
-  def : PatGprPairShift<riscv_ssha, PSSHA_DHS, v4i16>;
-  def : PatGprPairShift<riscv_sshar, PSSHAR_DHS, v4i16>;
-  def : PatGprPairShift<riscv_sshl, PSSHL_DHS, v4i16>;
-  def : PatGprPairShift<riscv_sshlr, PSSHLR_DHS, v4i16>;
+  def : PatGprPairShiftMask<riscv_ssha, PSSHA_DHS, shiftMask256, v4i16>;
+  def : PatGprPairShiftMask<riscv_sshar, PSSHAR_DHS, shiftMask256, v4i16>;
+  def : PatGprPairShiftMask<riscv_sshl, PSSHL_DHS, shiftMask256, v4i16>;
+  def : PatGprPairShiftMask<riscv_sshlr, PSSHLR_DHS, shiftMask256, v4i16>;
 
   // 16-bit packed saturation patterns
   def : PatGprPairImm<riscv_sati, PSATI_DH, sati_width4, v4i16>;
@@ -3183,10 +3157,10 @@ let append Predicates = [IsRV32] in {
   def : PatGprPairImm<riscv_sshar, PSSLAI_DW, uimm5, v2i32>;
   def : PatGprPairImm<riscv_ssha, PSRAI_DW, uimm5_neg, v2i32>;
   def : PatGprPairImm<riscv_sshar, PSRARI_DW, uimm5_neg, v2i32>;
-  def : PatGprPairShift<riscv_ssha, PSSHA_DWS, v2i32>;
-  def : PatGprPairShift<riscv_sshar, PSSHAR_DWS, v2i32>;
-  def : PatGprPairShift<riscv_sshl, PSSHL_DWS, v2i32>;
-  def : PatGprPairShift<riscv_sshlr, PSSHLR_DWS, v2i32>;
+  def : PatGprPairShiftMask<riscv_ssha, PSSHA_DWS, shiftMask256, v2i32>;
+  def : PatGprPairShiftMask<riscv_sshar, PSSHAR_DWS, shiftMask256, v2i32>;
+  def : PatGprPairShiftMask<riscv_sshl, PSSHL_DWS, shiftMask256, v2i32>;
+  def : PatGprPairShiftMask<riscv_sshlr, PSSHLR_DWS, shiftMask256, v2i32>;
 
   // 32-bit packed saturation patterns
   def : PatGprPairImm<riscv_sati, PSATI_DW, sati_width5, v2i32>;
@@ -3707,11 +3681,6 @@ let append Predicates = [IsRV64] in {
   def : PatHorizontalMulAcc<riscv_pm2suba_x, PM2SUBA_WX, i64, v2i32>;
   def : PatHorizontalMulAcc<riscv_pm2addasu, PM2ADDASU_W, i64, v2i32>;
 
-  // 32-bit multiply low pattern
-  // FIXME custom lower
-  def : Pat<(v2i32 (mul GPR:$rs1, GPR:$rs2)),
-            (PACK (MUL_W00 GPR:$rs1, GPR:$rs2), (MUL_W11 GPR:$rs1, GPR:$rs2))>;
-
   // Packed multiply halves patterns.
   def : Pat<(v2i32 (riscv_mul_halves_00 (v4i16 GPR:$rs1), (v4i16 GPR:$rs2))),
             (PMUL_W_H00 GPR:$rs1, GPR:$rs2)>;
@@ -3729,22 +3698,6 @@ let append Predicates = [IsRV64] in {
             (PMULSU_W_H00 GPR:$rs1, GPR:$rs2)>;
   def : Pat<(v2i32 (riscv_mulsu_halves_11 (v4i16 GPR:$rs1), (v4i16 GPR:$rs2))),
             (PMULSU_W_H11 GPR:$rs1, GPR:$rs2)>;
-
-  def : Pat<(v2i32 (riscv_pm2add_h (v4i16 GPR:$rs1), (v4i16 GPR:$rs2))),
-            (PM2ADD_H GPR:$rs1, GPR:$rs2)>;
-  def : Pat<(v2i32 (riscv_pm2addu_h (v4i16 GPR:$rs1), (v4i16 GPR:$rs2))),
-            (PM2ADDU_H GPR:$rs1, GPR:$rs2)>;
-  def : Pat<(v2i32 (riscv_pm2sub_h (v4i16 GPR:$rs1), (v4i16 GPR:$rs2))),
-            (PM2SUB_H GPR:$rs1, GPR:$rs2)>;
-  def : Pat<(v2i32 (riscv_pm2adda_h (v2i32 GPR:$rd), (v4i16 GPR:$rs1),
-                                    (v4i16 GPR:$rs2))),
-            (PM2ADDA_H GPR:$rd, GPR:$rs1, GPR:$rs2)>;
-  def : Pat<(v2i32 (riscv_pm2addau_h (v2i32 GPR:$rd), (v4i16 GPR:$rs1),
-                                     (v4i16 GPR:$rs2))),
-            (PM2ADDAU_H GPR:$rd, GPR:$rs1, GPR:$rs2)>;
-  def : Pat<(v2i32 (riscv_pm2suba_h (v2i32 GPR:$rd), (v4i16 GPR:$rs1),
-                                    (v4i16 GPR:$rs2))),
-            (PM2SUBA_H GPR:$rd, GPR:$rs1, GPR:$rs2)>;
 
   // 32-bit logical shift left/right patterns
   def : PatGprImm<riscv_psll, PSLLI_W, uimm5, v2i32>;

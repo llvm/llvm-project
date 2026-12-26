@@ -38,7 +38,7 @@ LIBC_INLINE float hardware_sqrt(float x) {
   return _mm_cvtss_f32(_mm_sqrt_ss(_mm_set_ss(x)));
 #else
   float result;
-  __asm__ __volatile__("sqrtss %x1, %x0" : "=x"(result) : "x"(x));
+  asm("sqrtss %x1, %x0" : "=x"(result) : "x"(x));
   return result;
 #endif
 }
@@ -49,7 +49,7 @@ LIBC_INLINE double hardware_sqrt(double x) {
   return _mm_cvtsd_f64(_mm_sqrt_sd(xmm, xmm));
 #else
   double result;
-  __asm__ __volatile__("sqrtsd %x1, %x0" : "=x"(result) : "x"(x));
+  asm("sqrtsd %x1, %x0" : "=x"(result) : "x"(x));
   return result;
 #endif
 }
@@ -61,13 +61,13 @@ LIBC_INLINE long double hardware_sqrt(long double x) {
   return _mm_cvtsd_f64(_mm_sqrt_sd(xmm, xmm));
 #else
   long double result;
-  __asm__ __volatile__("sqrtsd %x1, %x0" : "=x"(result) : "x"(x));
+  asm("sqrtsd %x1, %x0" : "=x"(result) : "x"(x));
   return result;
 #endif
 }
 #else
 LIBC_INLINE long double hardware_sqrt(long double x) {
-  __asm__ __volatile__("fsqrt" : "+t"(x));
+  asm("fsqrt" : "+t"(x));
   return x;
 }
 #endif

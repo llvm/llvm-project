@@ -345,6 +345,21 @@ func.func @linalg_copy_empty() -> tensor<26xi32> {
 
 // -----
 
+// CHECK-LABEL: func @insert_slice_empty(
+// CHECK: %[[ret:.*]] = memref.alloc()
+// CHECK-NEXT: return %[[ret]]
+// CHECK-ELIM-LABEL: func @insert_slice_empty(
+// CHECK-ELIM-NEXT: %[[empty:.*]] = tensor.empty() : tensor<4xf32>
+// CHECK-ELIM-NEXT: %[[ins:.*]] = tensor.insert_slice %[[empty]] into %[[empty]][0] [4] [1]
+// CHECK-ELIM-NEXT: return %[[ins]]
+func.func @insert_slice_empty() -> tensor<4xf32> {
+  %0 = tensor.empty() : tensor<4xf32>
+  %1 = tensor.insert_slice %0 into %0[0] [4] [1] : tensor<4xf32> into tensor<4xf32>
+  return %1 : tensor<4xf32>
+}
+
+// -----
+
 // CHECK-ELIM-LABEL: func @multiple_materialize_in_destination_buffer(
 //  CHECK-ELIM-SAME:     %[[m:.*]]: memref<5xf32>
 //       CHECK-ELIM:   tensor.empty
@@ -573,4 +588,22 @@ func.func @shared_empty(%arg0: i1, %arg1: f32, %arg2: f32,
   %inserted_slice = tensor.insert_slice %1 into %arg3[4][4][1] 
                     : tensor<4xf32> into tensor<16xf32>
   return %inserted_slice : tensor<16xf32>
+}
+
+// -----
+
+// CHECK-ELIM-LABEL: func @enclosing_op_result_offset(
+// CHECK-ELIM:         scf.execute_region
+// CHECK-ELIM-NOT:     tensor.extract_slice
+// CHECK-ELIM:         tensor.empty()
+func.func @enclosing_op_result_offset(%d: tensor<8xf32>) -> tensor<8xf32> {
+  %r:2 = scf.execute_region -> (tensor<4xf32>, index) {
+    %e = tensor.empty() : tensor<4xf32>
+    %cst = arith.constant 1.0 : f32
+    %f = linalg.fill ins(%cst : f32) outs(%e : tensor<4xf32>) -> tensor<4xf32>
+    %c4 = arith.constant 4 : index
+    scf.yield %f, %c4 : tensor<4xf32>, index
+  }
+  %s = tensor.insert_slice %r#0 into %d[%r#1] [4] [1] : tensor<4xf32> into tensor<8xf32>
+  return %s : tensor<8xf32>
 }

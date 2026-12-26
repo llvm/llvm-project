@@ -112,11 +112,8 @@ LIBC_INLINE float expm1f(float x) {
 
   // |x| < 2^-4
   if (x_abs < 0x3d80'0000U) {
-    // |x| < 2^-25
+    // |x| < 2^-25.
     if (x_abs < 0x3300'0000U) {
-      // x = -0.0f
-      if (LIBC_UNLIKELY(xbits.uintval() == 0x8000'0000U))
-        return x;
       // When |x| < 2^-25, the relative error of the approximation e^x - 1 ~ x
       // is:
       //   |(e^x - 1) - x| / |e^x - 1| < |x^2| / |x|
@@ -125,22 +122,9 @@ LIBC_INLINE float expm1f(float x) {
       //                               < epsilon(1)/2.
       // So the correctly rounded values of expm1(x) are:
       //   = x + eps(x) if rounding mode = FE_UPWARD,
-      //                   or (rounding mode = FE_TOWARDZERO and x is
-      //                   negative),
+      //                   or (rounding mode = FE_TOWARDZERO and x < 0),
       //   = x otherwise.
-      // To simplify the rounding decision and make it more efficient, we use
-      //   fma(x, x, x) ~ x + x^2 instead.
-      // Note: to use the formula x + x^2 to decide the correct rounding, we
-      // do need fma(x, x, x) to prevent underflow caused by x*x when |x| <
-      // 2^-76. For targets without FMA instructions, we simply use double for
-      // intermediate results as it is more efficient than using an emulated
-      // version of FMA.
-#if defined(LIBC_TARGET_CPU_HAS_FMA_FLOAT)
-      return fputil::multiply_add(x, x, x);
-#else
-      double xd = x;
-      return static_cast<float>(fputil::multiply_add(xd, xd, xd));
-#endif // LIBC_TARGET_CPU_HAS_FMA_FLOAT
+      return fputil::round_small_up(x);
     }
 
     // 2^-25 <= |x| < 2^-4

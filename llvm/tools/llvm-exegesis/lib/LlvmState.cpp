@@ -103,7 +103,7 @@ LLVMState::LLVMState(std::unique_ptr<const TargetMachine> TM,
   RATC.reset(
       new RegisterAliasingTrackerCache(getRegInfo(), std::move(ReservedRegs)));
   IC.reset(
-      new InstructionsCache(getInstrInfo(), getRATC(), &getSubtargetInfo()));
+      new InstructionsCache(getInstrInfo(), getRATC(), getSubtargetInfo()));
 }
 
 std::unique_ptr<TargetMachine> LLVMState::createTargetMachine() const {

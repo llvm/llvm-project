@@ -1093,17 +1093,12 @@ Instruction *InstCombinerImpl::SliceUpIllegalIntegerPHI(PHINode &FirstPhi) {
       }
 
       // Otherwise it must be a lshr which can only be used by one trunc.
-      if (UserI->getOpcode() != Instruction::LShr ||
-          !UserI->hasOneUse() || !isa<TruncInst>(UserI->user_back()) ||
-          !isa<ConstantInt>(UserI->getOperand(1)))
-        return nullptr;
-
       // Bail on out of range shifts.
-      unsigned SizeInBits = UserI->getType()->getScalarSizeInBits();
-      if (cast<ConstantInt>(UserI->getOperand(1))->getValue().uge(SizeInBits))
+      uint64_t Shift;
+      if (!match(UserI, m_OneUse(m_LShr(m_Value(), m_ShiftAmt(Shift)))) ||
+          !isa<TruncInst>(UserI->user_back()))
         return nullptr;
 
-      unsigned Shift = cast<ConstantInt>(UserI->getOperand(1))->getZExtValue();
       PHIUsers.push_back(PHIUsageRecord(PHIId, Shift, UserI->user_back()));
     }
   }
@@ -1573,6 +1568,7 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
       continue;
     // Just use that PHI instead then.
     ++NumPHICSEs;
+    patchReplacementInstruction(&PN, &IdenticalPN);
     return replaceInstUsesWith(PN, &IdenticalPN);
   }
 
