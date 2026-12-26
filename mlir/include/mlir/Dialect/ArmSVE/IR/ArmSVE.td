@@ -798,7 +798,10 @@ def ConvertToSvboolIntrOp :
 
 // Note: This multi-vector intrinsic requires SME2.
 def ZipX2IntrOp : ArmSVE_IntrOp<"zip.x2",
-    /*traits=*/[],
+    /*traits=*/[AllTypesMatch<["v1", "v2"]>,
+                TypesMatchWith<
+                  "result is a struct of two vectors of the input type",
+                  "v1", "res", "getStructOfSameType($_self, 2)">],
     /*overloadedOperands=*/[0],
     /*overloadedResults=*/[],
     /*numResults=*/2>,
@@ -807,7 +810,10 @@ def ZipX2IntrOp : ArmSVE_IntrOp<"zip.x2",
 
 // Note: This multi-vector intrinsic requires SME2.
 def ZipX4IntrOp : ArmSVE_IntrOp<"zip.x4",
-    /*traits=*/[],
+    /*traits=*/[AllTypesMatch<["v1", "v2", "v3", "v4"]>,
+                TypesMatchWith<
+                  "result is a struct of four vectors of the input type",
+                  "v1", "res", "getStructOfSameType($_self, 4)">],
     /*overloadedOperands=*/[0],
     /*overloadedResults=*/[],
     /*numResults=*/4>,
