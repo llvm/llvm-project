@@ -423,9 +423,6 @@ unsigned SparcInstrInfo::insertBranch(MachineBasicBlock &MBB,
     BuildMI(&MBB, DL, get(Opc)).addMBB(TBB).addImm(CC);
   }
 
-  // "CBcond" combined compare-and-branches doesn't have delay slots, so take
-  // that into account when calculating the bytes added.
-
   if (!FBB) {
     if (BytesAdded)
       *BytesAdded = 8;
@@ -863,8 +860,8 @@ unsigned SparcInstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
   // - CBcond branch instructions are non-delayed, but might have a NOP padding
   //   (see OSA2011 §7.17).
   // Be conservative here and account for those too in addition of the actual
-  // CTI. This is done so that the BranchRelaxation pass will not mistakenly
-  // mark out-of-range branches as in-range.
+  // CTI, so that the BranchRelaxation pass will not mistakenly mark
+  // out-of-range branches as in-range.
   if (MI.hasDelaySlot() || isCBCondBranchOpcode(MI.getOpcode())) {
     unsigned StructSize = 0;
     return get(Opcode).getSize() * (2 + needsUnimp(MI, StructSize));
