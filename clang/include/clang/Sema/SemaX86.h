@@ -31,7 +31,8 @@ public:
   bool CheckBuiltinTileArguments(unsigned BuiltinID, CallExpr *TheCall);
   bool CheckBuiltinTileArgumentsRange(CallExpr *TheCall, ArrayRef<int> ArgNums);
   bool CheckBuiltinTileIndexRange(CallExpr *TheCall, int ArgNum);
-  bool CheckBuiltinScaleGroup(CallExpr *TheCall, int ArgNum);
+  bool CheckBuiltinScaleGroup(CallExpr *TheCall, int ArgNum,
+                              bool AllowScaleFormat = false);
   bool CheckBuiltinTileDuplicate(CallExpr *TheCall, ArrayRef<int> ArgNums);
   bool CheckBuiltinTileRangeAndDuplicate(CallExpr *TheCall,
                                          ArrayRef<int> ArgNums);

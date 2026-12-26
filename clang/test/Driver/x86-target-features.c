@@ -323,6 +323,13 @@
 // ACEV1: "-target-feature" "+acev1"
 // NO-ACEV1: "-target-feature" "-acev1"
 
+// RUN: %clang --target=x86_64-unknown-linux-gnu -macev2 %s \
+// RUN: -### -o %t.o 2>&1 | FileCheck -check-prefix=ACEV2 %s
+// RUN: %clang --target=x86_64-unknown-linux-gnu -mno-acev2 %s \
+// RUN: -### -o %t.o 2>&1 | FileCheck -check-prefix=NO-ACEV2 %s
+// ACEV2: "-target-feature" "+acev2"
+// NO-ACEV2: "-target-feature" "-acev2"
+
 // RUN: %clang --target=x86_64-unknown-linux-gnu -maceopfp16 %s \
 // RUN: -### -o %t.o 2>&1 | FileCheck -check-prefix=ACEOPFP16 %s
 // RUN: %clang --target=x86_64-unknown-linux-gnu -mno-aceopfp16 %s \
