@@ -612,6 +612,23 @@ bool isEntryPoint(const Function &F) {
   return false;
 }
 
+bool isSignedInterfaceVariable(const GlobalVariable &GV,
+                               const SPIRVSubtarget &ST) {
+  // Only loads, stores and memcpys through GV, or through GEPs of it, use the
+  // signed type. That suffices because Clang never passes the address of the
+  // variables it marks on (call, select, phi).
+  if (!GV.hasMetadata("spirv.signed"))
+    return false;
+  auto SC = addressSpaceToStorageClass(GV.getAddressSpace(), ST);
+  if (SC != SPIRV::StorageClass::Input && SC != SPIRV::StorageClass::Output)
+    return false;
+  Type *Ty = GV.getValueType();
+  while (auto *AT = dyn_cast<ArrayType>(Ty))
+    Ty = AT->getElementType();
+  // i1 becomes OpTypeBool, which has no signedness.
+  return Ty->isIntOrIntVectorTy() && !Ty->isIntOrIntVectorTy(1);
+}
+
 Type *parseBasicTypeName(StringRef &TypeName, LLVMContext &Ctx) {
   TypeName.consume_front("atomic_");
   if (TypeName.consume_front("void"))

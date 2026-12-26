@@ -16,6 +16,7 @@
 #include "SPIRV.h"
 #include "SPIRVSubtarget.h"
 #include "SPIRVUtils.h"
+#include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/LowLevelTypeUtils.h"
 #include "llvm/CodeGen/MFPropsModifier.h"
@@ -609,12 +610,35 @@ static void ensureAssignTypeForTypeFolding(MachineFunction &MF,
   }
 }
 
+// GEP result types come from LLVM types, which cannot express signedness, so
+// GEPs into signed interface variables start out pointing to unsigned
+// integers. RPO retypes a GEP's base before any GEP of it.
+static void retypeSignedInterfaceGEPs(MachineFunction &MF,
+                                      SPIRVGlobalRegistry *GR) {
+  MachineIRBuilder MIB(MF);
+  ReversePostOrderTraversal<MachineFunction *> RPOT(&MF);
+  for (MachineBasicBlock *MBB : RPOT) {
+    for (MachineInstr &I : *MBB) {
+      if (!isSpvIntrinsic(I, Intrinsic::spv_gep))
+        continue;
+      SPIRVTypeInst BasePointee =
+          GR->getPointeeType(GR->getSPIRVTypeForVReg(I.getOperand(3).getReg()));
+      if (!BasePointee || !GR->hasSignedIntegers(BasePointee))
+        continue;
+      MIB.setInsertPt(*MBB, I);
+      if (SPIRVTypeInst Ty = deduceGEPType(&I, GR, MIB))
+        GR->assignSPIRVTypeToVReg(Ty, I.getOperand(0).getReg(), MF);
+    }
+  }
+}
+
 static bool runPostLegalizer(MachineFunction &MF) {
   // Initialize the type registry.
   const SPIRVSubtarget &ST = MF.getSubtarget<SPIRVSubtarget>();
   SPIRVGlobalRegistry *GR = ST.getSPIRVGlobalRegistry();
   GR->setCurrentFunc(MF);
   registerSpirvTypeForNewInstructions(MF, GR);
+  retypeSignedInterfaceGEPs(MF, GR);
   ensureAssignTypeForTypeFolding(MF, GR);
   return true;
 }
