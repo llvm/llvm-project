@@ -1107,16 +1107,14 @@ void MergeFunctions::mergeInstrAnnotations(Function *Dst, Function *Src) {
 
 // Merge two equivalent functions. Upon completion, Function G is deleted.
 void MergeFunctions::mergeTwoFunctions(Function *F, Function *G) {
+  assert((!isODR(F) || isODR(G)) &&
+         "if F is ODR, G must also be ODR due to ordering");
 
   std::optional<uint64_t> FEntryCount = F->getEntryCount();
 
-  // Create a new thunk that both F and G can call, if F cannot call G directly.
-  // That is the case if F is either interposable or if G is either weak_odr or
-  // linkonce_odr.
+  // G cannot call F directly if F is interposable or if both are ODR. Then F
+  // keeps its body as a private function, and F's name and G redirect to it.
   if (F->isInterposable() || (isODR(F) && isODR(G))) {
-    assert((!isODR(G) || isODR(F)) &&
-           "if G is ODR, F must also be ODR due to ordering");
-
     // Both writeThunkOrAliasIfNeeded() calls below must succeed, either because
     // we can create aliases for G and NewF, or because a thunk for F is
     // profitable. F here has the same signature as NewF below, so that's what
