@@ -179,19 +179,31 @@ bool SemaAMDGPU::CheckAMDGCNBuiltinFunctionCall(const TargetInfo &TI,
 
     bool IsGFX12Plus = Builtin::evaluateRequiredTargetFeatures(
         "gfx12-insts", CallerFeatureMap);
+    bool HasEarlyDispatchRelease = Builtin::evaluateRequiredTargetFeatures(
+        "early-dispatch-release", CallerFeatureMap);
 
     // gfx11 -> gfx12 changed the interpretation of the bitmask. gfx12 inverted
-    // the intepretation for export_ready, but shifted the used bit by 1. Thus
+    // the interpretation for export_ready, but shifted the used bit by 1. Thus
     // waiting for the export_ready event can use a value of 2 universally.
-    if (((IsGFX12Plus && !Result[1]) || (!IsGFX12Plus && Result[0])) ||
-        Result.getZExtValue() > 2) {
+    // Targets with early-dispatch-release use bit 2 for the
+    // early_dispatch_released event.
+    uint64_t SupportedMask = 2;
+    if (HasEarlyDispatchRelease)
+      SupportedMask |= 4;
+
+    uint64_t WaitEventMask = Result.getZExtValue();
+    bool WaitsForExportReady = IsGFX12Plus ? Result[1] : !Result[0];
+    bool WaitsForEarlyDispatchRelease = HasEarlyDispatchRelease && Result[2];
+    bool HasNoEffect = !WaitsForExportReady && !WaitsForEarlyDispatchRelease;
+    bool HasUnsupportedBits = !!(WaitEventMask & ~SupportedMask);
+    if (HasNoEffect || HasUnsupportedBits) {
       Expr *ArgExpr = TheCall->getArg(0);
       SemaRef.targetDiag(ArgExpr->getExprLoc(),
                          diag::warn_amdgpu_s_wait_event_mask_no_effect_target)
           << ArgExpr->getSourceRange();
       SemaRef.targetDiag(ArgExpr->getExprLoc(),
                          diag::note_amdgpu_s_wait_event_suggested_value)
-          << ArgExpr->getSourceRange();
+          << HasEarlyDispatchRelease << ArgExpr->getSourceRange();
     }
 
     return false;
