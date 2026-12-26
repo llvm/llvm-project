@@ -7,8 +7,12 @@
 define void @atomic_loads(ptr %ptr0) {
 ; BOTTOMUP-LABEL: define void @atomic_loads(
 ; BOTTOMUP-SAME: ptr [[PTR0:%.*]]) {
-; BOTTOMUP-NEXT:    [[VECL:%.*]] = load <2 x i64>, ptr [[PTR0]], align 8, !sandboxvec [[META0:![0-9]+]]
-; BOTTOMUP-NEXT:    store <2 x i64> [[VECL]], ptr [[PTR0]], align 8, !sandboxvec [[META0]]
+; BOTTOMUP-NEXT:    [[PTR1:%.*]] = getelementptr i64, ptr [[PTR0]], i64 1
+; BOTTOMUP-NEXT:    [[LD0:%.*]] = load atomic i64, ptr [[PTR0]] unordered, align 8
+; BOTTOMUP-NEXT:    [[LD1:%.*]] = load atomic i64, ptr [[PTR1]] unordered, align 8
+; BOTTOMUP-NEXT:    [[PACK:%.*]] = insertelement <2 x i64> poison, i64 [[LD0]], i32 0, !sandboxvec [[META0:![0-9]+]]
+; BOTTOMUP-NEXT:    [[PACK1:%.*]] = insertelement <2 x i64> [[PACK]], i64 [[LD1]], i32 1, !sandboxvec [[META0]]
+; BOTTOMUP-NEXT:    store <2 x i64> [[PACK1]], ptr [[PTR0]], align 8, !sandboxvec [[META0]]
 ; BOTTOMUP-NEXT:    ret void
 ;
 ; TOPDOWN-LABEL: define void @atomic_loads(
@@ -40,8 +44,12 @@ define void @atomic_stores(ptr %ptr0) {
 ;
 ; TOPDOWN-LABEL: define void @atomic_stores(
 ; TOPDOWN-SAME: ptr [[PTR0:%.*]]) {
+; TOPDOWN-NEXT:    [[PTR1:%.*]] = getelementptr i64, ptr [[PTR0]], i64 1
 ; TOPDOWN-NEXT:    [[VECL:%.*]] = load <2 x i64>, ptr [[PTR0]], align 8, !sandboxvec [[META0:![0-9]+]]
-; TOPDOWN-NEXT:    store <2 x i64> [[VECL]], ptr [[PTR0]], align 8, !sandboxvec [[META0]]
+; TOPDOWN-NEXT:    [[UNPACK:%.*]] = extractelement <2 x i64> [[VECL]], i32 0, !sandboxvec [[META0]]
+; TOPDOWN-NEXT:    [[UNPACK1:%.*]] = extractelement <2 x i64> [[VECL]], i32 1, !sandboxvec [[META0]]
+; TOPDOWN-NEXT:    store atomic i64 [[UNPACK]], ptr [[PTR0]] unordered, align 8
+; TOPDOWN-NEXT:    store atomic i64 [[UNPACK1]], ptr [[PTR1]] unordered, align 8
 ; TOPDOWN-NEXT:    ret void
 ;
   %ptr1 = getelementptr i64, ptr %ptr0, i64 1
@@ -55,8 +63,12 @@ define void @atomic_stores(ptr %ptr0) {
 define void @simple_and_atomic_loads(ptr %ptr0) {
 ; BOTTOMUP-LABEL: define void @simple_and_atomic_loads(
 ; BOTTOMUP-SAME: ptr [[PTR0:%.*]]) {
-; BOTTOMUP-NEXT:    [[VECL:%.*]] = load <2 x i64>, ptr [[PTR0]], align 8, !sandboxvec [[META1:![0-9]+]]
-; BOTTOMUP-NEXT:    store <2 x i64> [[VECL]], ptr [[PTR0]], align 8, !sandboxvec [[META1]]
+; BOTTOMUP-NEXT:    [[PTR1:%.*]] = getelementptr i64, ptr [[PTR0]], i64 1
+; BOTTOMUP-NEXT:    [[LD0:%.*]] = load i64, ptr [[PTR0]], align 8
+; BOTTOMUP-NEXT:    [[LD1:%.*]] = load atomic i64, ptr [[PTR1]] unordered, align 8
+; BOTTOMUP-NEXT:    [[PACK:%.*]] = insertelement <2 x i64> poison, i64 [[LD0]], i32 0, !sandboxvec [[META1:![0-9]+]]
+; BOTTOMUP-NEXT:    [[PACK1:%.*]] = insertelement <2 x i64> [[PACK]], i64 [[LD1]], i32 1, !sandboxvec [[META1]]
+; BOTTOMUP-NEXT:    store <2 x i64> [[PACK1]], ptr [[PTR0]], align 8, !sandboxvec [[META1]]
 ; BOTTOMUP-NEXT:    ret void
 ;
 ; TOPDOWN-LABEL: define void @simple_and_atomic_loads(
@@ -88,8 +100,12 @@ define void @simple_and_atomic_stores(ptr %ptr0) {
 ;
 ; TOPDOWN-LABEL: define void @simple_and_atomic_stores(
 ; TOPDOWN-SAME: ptr [[PTR0:%.*]]) {
+; TOPDOWN-NEXT:    [[PTR1:%.*]] = getelementptr i64, ptr [[PTR0]], i64 1
 ; TOPDOWN-NEXT:    [[VECL:%.*]] = load <2 x i64>, ptr [[PTR0]], align 8, !sandboxvec [[META1:![0-9]+]]
-; TOPDOWN-NEXT:    store <2 x i64> [[VECL]], ptr [[PTR0]], align 8, !sandboxvec [[META1]]
+; TOPDOWN-NEXT:    [[UNPACK:%.*]] = extractelement <2 x i64> [[VECL]], i32 0, !sandboxvec [[META1]]
+; TOPDOWN-NEXT:    [[UNPACK1:%.*]] = extractelement <2 x i64> [[VECL]], i32 1, !sandboxvec [[META1]]
+; TOPDOWN-NEXT:    store i64 [[UNPACK]], ptr [[PTR0]], align 8
+; TOPDOWN-NEXT:    store atomic i64 [[UNPACK1]], ptr [[PTR1]] unordered, align 8
 ; TOPDOWN-NEXT:    ret void
 ;
   %ptr1 = getelementptr i64, ptr %ptr0, i64 1

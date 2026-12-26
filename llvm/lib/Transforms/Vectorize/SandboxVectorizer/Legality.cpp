@@ -30,6 +30,16 @@ void LegalityResult::dump() const {
 }
 #endif // NDEBUG
 
+/// \returns true if any of the loads or stores in \p Bndl is atomic or
+/// volatile.
+static bool anyAtomicOrVolatile(BndlRef<Value *> Bndl) {
+  return any_of(Bndl, [](Value *V) {
+    if (auto *LI = dyn_cast<LoadInst>(V))
+      return !LI->isSimple();
+    return !cast<StoreInst>(V)->isSimple();
+  });
+}
+
 std::optional<ResultReason>
 LegalityAnalysis::notVectorizableBasedOnOpcodesAndTypes(BndlRef<Value *> Bndl) {
   auto *I0 = cast<Instruction>(Bndl[0]);
@@ -148,10 +158,14 @@ LegalityAnalysis::notVectorizableBasedOnOpcodesAndTypes(BndlRef<Value *> Bndl) {
   case Instruction::Opcode::Xor:
     return std::nullopt;
   case Instruction::Opcode::Load:
+    if (anyAtomicOrVolatile(Bndl))
+      return ResultReason::AtomicOrVolatile;
     if (VecUtils::areConsecutive<LoadInst>(Bndl, SE, DL))
       return std::nullopt;
     return ResultReason::NotConsecutive;
   case Instruction::Opcode::Store:
+    if (anyAtomicOrVolatile(Bndl))
+      return ResultReason::AtomicOrVolatile;
     if (VecUtils::areConsecutive<StoreInst>(Bndl, SE, DL))
       return std::nullopt;
     return ResultReason::NotConsecutive;
@@ -302,6 +316,10 @@ const LegalityResult &LegalityAnalysis::canVectorizeLSV(BndlRef<Value *> Bndl) {
   for (auto *BndlV : drop_begin(Bndl))
     if (cast<Instruction>(BndlV)->getOpcode() != Opc0)
       return createLegalityResult<Pack>(ResultReason::DiffOpcodes);
+
+  // Widening would drop the atomicity or volatility of the accesses.
+  if (anyAtomicOrVolatile(Bndl))
+    return createLegalityResult<Pack>(ResultReason::AtomicOrVolatile);
 
   // Check if the target supports the alignment of the generated vector.
   if (!isAlignmentSupported(Bndl))
