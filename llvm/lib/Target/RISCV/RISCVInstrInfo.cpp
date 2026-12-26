@@ -3959,6 +3959,15 @@ static bool isMIModifiesReg(const MachineInstr &MI,
          MI.getDesc().hasImplicitDefOfPhysReg(RegNo);
 }
 
+static MCRegister getTailExpandUseReg(const MachineFunction &MF) {
+  // When cf-protection-branch is active, the outliner will emit PseudoTAILX7
+  // which always uses X7. Otherwise, PseudoTAIL is emitted and the register
+  // is determined by Zicfilp at encode time.
+  if (MF.getInfo<RISCVMachineFunctionInfo>()->hasCFProtectionBranch())
+    return RISCV::X7;
+  return RISCVII::getTailExpandUseRegNo(MF.getSubtarget().getFeatureBits());
+}
+
 static bool cannotInsertTailCall(const MachineBasicBlock &MBB) {
   if (!MBB.back().isReturn())
     return true;
@@ -3968,20 +3977,12 @@ static bool cannotInsertTailCall(const MachineBasicBlock &MBB) {
   // If the candidate reads the pre-set register
   // that can be used for expanding PseudoTAIL instruction,
   // then we cannot insert tail call.
-  const TargetSubtargetInfo &STI = MBB.getParent()->getSubtarget();
-  const RISCVMachineFunctionInfo *RVFI =
-      MBB.getParent()->getInfo<RISCVMachineFunctionInfo>();
-  // When cf-protection-branch is active, the outliner will emit PseudoTAILX7
-  // which always uses X7. Otherwise, PseudoTAIL is emitted and the register
-  // is determined by Zicfilp at encode time.
-  MCRegister TailExpandUseRegNo =
-      RVFI->hasCFProtectionBranch()
-          ? RISCV::X7
-          : RISCVII::getTailExpandUseRegNo(STI.getFeatureBits());
+  const auto *TRI = MBB.getParent()->getSubtarget().getRegisterInfo();
+  MCRegister TailExpandUseRegNo = getTailExpandUseReg(*MBB.getParent());
   for (const MachineInstr &MI : MBB) {
-    if (isMIReadsReg(MI, STI.getRegisterInfo(), TailExpandUseRegNo))
+    if (isMIReadsReg(MI, TRI, TailExpandUseRegNo))
       return true;
-    if (isMIModifiesReg(MI, STI.getRegisterInfo(), TailExpandUseRegNo))
+    if (isMIModifiesReg(MI, TRI, TailExpandUseRegNo))
       break;
   }
   return false;
@@ -4019,14 +4020,8 @@ bool RISCVInstrInfo::analyzeCandidate(const outliner::Candidate &C) const {
   // If the expansion register for tail calls is live across the candidate
   // outlined call site, we cannot outline that candidate as the expansion
   // would clobber the register.
-  const RISCVMachineFunctionInfo *RVFI =
-      C.getMF()->getInfo<RISCVMachineFunctionInfo>();
-  MCRegister TailExpandUseReg =
-      RVFI->hasCFProtectionBranch()
-          ? RISCV::X7
-          : RISCVII::getTailExpandUseRegNo(STI.getFeatureBits());
-  if (C.back().isReturn() &&
-      !C.isAvailableAcrossAndOutOfSeq(TailExpandUseReg, RegInfo)) {
+  if (C.back().isReturn() && !C.isAvailableAcrossAndOutOfSeq(
+                                 getTailExpandUseReg(*C.getMF()), RegInfo)) {
     LLVM_DEBUG(dbgs() << "MBB:\n" << *C.getMBB());
     LLVM_DEBUG(dbgs() << "Cannot be outlined between: " << C.front() << "and "
                       << C.back());

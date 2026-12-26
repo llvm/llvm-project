@@ -1,0 +1,52 @@
+# RUN: llc -mtriple=riscv64 -x mir -run-pass=machine-outliner -simplify-mir \
+# RUN:   -verify-machineinstrs < %s | FileCheck %s
+
+# PseudoTAIL uses x6 in plain0 and plain1, so both can outline the tail.
+# With Zicfilp it would clobber x7 before the outlined code reads it.
+
+--- |
+  define i32 @plain0() { ret i32 0 }
+  define i32 @zicfilp() "target-features"="+experimental-zicfilp" { ret i32 0 }
+  define i32 @plain1() { ret i32 0 }
+...
+---
+name:            plain0
+body:             |
+  bb.0:
+    ; CHECK-LABEL: name: plain0
+    ; CHECK:       $x7 = ADDI $x0, 5
+    ; CHECK-NEXT:  PseudoTAIL target-flags(riscv-call) @[[FN:OUTLINED_FUNCTION_[0-9]+]]
+    $x7 = ADDI $x0, 5
+    $x10 = ADDI $x7, 1
+    $x10 = XORI $x10, 2
+    $x10 = ADD $x10, $x7
+    $x10 = XORI $x10, 4
+    PseudoRET implicit $x10
+...
+---
+name:            zicfilp
+body:             |
+  bb.0:
+    ; CHECK-LABEL: name: zicfilp
+    ; CHECK:       $x10 = ADD $x10, $x7
+    $x7 = ADDI $x0, 6
+    $x10 = ADDI $x7, 1
+    $x10 = XORI $x10, 2
+    $x10 = ADD $x10, $x7
+    $x10 = XORI $x10, 4
+    PseudoRET implicit $x10
+...
+---
+name:            plain1
+body:             |
+  bb.0:
+    ; CHECK-LABEL: name: plain1
+    ; CHECK:       $x7 = ADDI $x0, 7
+    ; CHECK-NEXT:  PseudoTAIL target-flags(riscv-call) @[[FN]]
+    $x7 = ADDI $x0, 7
+    $x10 = ADDI $x7, 1
+    $x10 = XORI $x10, 2
+    $x10 = ADD $x10, $x7
+    $x10 = XORI $x10, 4
+    PseudoRET implicit $x10
+...
