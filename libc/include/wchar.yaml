@@ -462,3 +462,11 @@ functions:
       - type: size_t
       - type: const wchar_t *__restrict
       - type: va_list
+  - name: vfwprintf
+    standards:
+      - stdc
+    return_type: int
+    arguments:
+      - type: FILE *__restrict
+      - type: const wchar_t *__restrict
+      - type: va_list
