@@ -1695,7 +1695,37 @@
 // RUN:   | FileCheck --check-prefix=CHECK-MUSL-PPC64 %s
 // RUN: %clang -### %s -no-pie 2>&1 \
 // RUN:     --target=powerpcspe-pc-linux-musl \
-// RUN:   | FileCheck --check-prefix=CHECK-MUSL-PPCSPE %s
+// RUN:   | FileCheck --check-prefix=CHECK-MUSL-PPC-SF %s
+// RUN: %clang -### %s --target=powerpcspe-pc-linux-musl -mno-spe 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC %s
+// RUN: %clang -### %s --target=ppc-pc-linux-musl 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC %s
+// RUN: %clang -### %s --target=ppc32-pc-linux-musl 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC %s
+// RUN: %clang -### %s --target=powerpc-pc-linux-musl -msoft-float 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC-SF %s
+// RUN: %clang -### %s --target=powerpc-pc-linux-musl -mfloat-abi=soft 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC-SF %s
+// RUN: %clang -### %s --target=powerpc-pc-linux-musl -msoft-float -mhard-float 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC %s
+// RUN: %clang -### %s --target=powerpc-pc-linux-musl -mspe 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC-SF %s
+// RUN: %clang -### %s --target=powerpc-pc-linux-musl -mefpu2 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC-SF %s
+// RUN: %clang -### %s --target=powerpc-pc-linux-musl -mefpu2 -mno-spe 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC %s
+// RUN: %clang -### %s --target=powerpc-pc-linux-musl -mno-spe -mefpu2 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC-SF %s
+// RUN: %clang -### %s --target=powerpc-pc-linux-musl -mcpu=e500 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC-SF %s
+// RUN: %clang -### %s --target=powerpc-pc-linux-musl -mcpu=e500mc 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC %s
+// RUN: %clang -### %s --target=powerpc-pc-linux-musl -mcpu=8548 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC-SF %s
+// RUN: %clang -### %s --target=powerpc-pc-linux-musl -mcpu=8548 -mno-spe 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC %s
+// RUN: %clang -### %s --target=powerpc-pc-linux-musl -mcpu=8548 -mno-spe -msoft-float 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-PPC-SF %s
 // RUN: %clang -### %s -no-pie 2>&1 \
 // RUN:     --target=thumb-pc-linux-musleabi \
 // RUN:   | FileCheck --check-prefix=CHECK-MUSL-ARM %s
@@ -1769,7 +1799,7 @@
 // CHECK-MUSL-R2-OVERRIDE:    "-dynamic-linker" "/lib/ld-musl-mips64el.so.1"
 // CHECK-MUSL-PPC:        "-dynamic-linker" "/lib/ld-musl-powerpc.so.1"
 // CHECK-MUSL-PPC64:      "-dynamic-linker" "/lib/ld-musl-powerpc64.so.1"
-// CHECK-MUSL-PPCSPE:     "-dynamic-linker" "/lib/ld-musl-powerpc-sf.so.1"
+// CHECK-MUSL-PPC-SF:     "-dynamic-linker" "/lib/ld-musl-powerpc-sf.so.1"
 // CHECK-MUSL-ARM:        "-dynamic-linker" "/lib/ld-musl-arm.so.1"
 // CHECK-MUSL-ARMHF:      "-dynamic-linker" "/lib/ld-musl-armhf.so.1"
 // CHECK-MUSL-ARMEB:      "-dynamic-linker" "/lib/ld-musl-armeb.so.1"
