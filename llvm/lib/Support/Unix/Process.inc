@@ -432,7 +432,7 @@ static unsigned GetRandomNumberSeed() {
 }
 #endif
 
-unsigned llvm::sys::Process::GetRandomNumber() {
+unsigned llvm::sys::Process::GetRandomNumber(bool /* Fast */) {
 #if HAVE_DECL_ARC4RANDOM
   return arc4random();
 #else

@@ -212,7 +212,9 @@ public:
 
   /// Get the result of a process wide random number generator. The
   /// generator will be automatically seeded in non-deterministic fashion.
-  LLVM_ABI static unsigned GetRandomNumber();
+  /// Use \arg Fast when you don't need a cryptographically secure random
+  /// number, but want better performance.
+  LLVM_ABI static unsigned GetRandomNumber(bool Fast = false);
 
   /// Equivalent to ::exit(), except when running inside a CrashRecoveryContext.
   /// In that case, the control flow will resume after RunSafely(), like for a
