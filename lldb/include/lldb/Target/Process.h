@@ -1511,8 +1511,12 @@ public:
   /// ARM uses bit zero to signify a code address is thumb, so any ARM ABI
   /// plug-ins would strip those bits.
   /// Or use the high bits to authenticate a pointer value.
-  lldb::addr_t FixCodeAddress(lldb::addr_t pc);
-  lldb::addr_t FixDataAddress(lldb::addr_t pc);
+  ///
+  /// These are virtual because not every target expresses the fix-up as an ABI
+  /// property: WebAssembly, for instance, has no ABI plug-in but does need to
+  /// tag an address with the module whose linear memory it belongs to.
+  virtual lldb::addr_t FixCodeAddress(lldb::addr_t pc);
+  virtual lldb::addr_t FixDataAddress(lldb::addr_t pc);
 
   /// Use this method when you do not know, or do not care what kind of address
   /// you are fixing. On platforms where there would be a difference between the
@@ -1521,7 +1525,7 @@ public:
   /// Its purpose is to signal that no specific choice was made and provide an
   /// alternative to randomly picking FixCode/FixData address. Which could break
   /// platforms where there is a difference (only Arm Thumb at this time).
-  lldb::addr_t FixAnyAddress(lldb::addr_t pc);
+  virtual lldb::addr_t FixAnyAddress(lldb::addr_t pc);
 
   /// Compares the call frame addresses of two frames.
   ///
