@@ -124,3 +124,11 @@ void hw_write_rev_clk_idelay(struct idelay *idelay, unsigned int delay)
     unsigned int *temp_reg = (unsigned int *) idelay;
     *temp_reg = temp_val;
 }
+
+// GH54014: a non-const file-scope compound literal may be modified at runtime,
+// so its value can't be read through a pointer in a constant initializer.
+static int *const GH54014_p = &(int){255};
+static int GH54014_x = *GH54014_p; // expected-error {{initializer element is not a compile-time constant}}
+// A const-qualified compound literal can't change, so this is still folded.
+static const int *const GH54014_q = &(const int){3};
+static int GH54014_y = *GH54014_q;
