@@ -1653,7 +1653,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
   }
   case Instruction::BitCast: {
     Type *SrcTy = I->getOperand(0)->getType();
-    if (SrcTy->isIntOrPtrTy() &&
+    if ((SrcTy->isIntOrPtrTy() || SrcTy->isByteTy()) &&
         // TODO: For now, not handling conversions like:
         // (bitcast i64 %x to <2 x i32>)
         !I->getType()->isVectorTy()) {
@@ -1674,10 +1674,20 @@ static void computeKnownBitsFromOperator(const Operator *I,
       break;
     }
 
-    // Handle cast from vector integer type to scalar or vector integer.
+    // Handle vector bitcast that keeps the number of elements.
+    if (I->getType()->isVectorTy() &&
+        match(I, m_ElementWiseBitCast(m_Value(V)))) {
+      computeKnownBits(V, DemandedElts, Known, Q, Depth + 1);
+      break;
+    }
+
+    // Handle cast from integer or byte vector to scalar or vector.
     auto *SrcVecTy = dyn_cast<FixedVectorType>(SrcTy);
-    if (!SrcVecTy || !SrcVecTy->getElementType()->isIntegerTy() ||
-        !I->getType()->isIntOrIntVectorTy() ||
+    if (!SrcVecTy ||
+        (!SrcVecTy->getElementType()->isIntegerTy() &&
+         !SrcVecTy->getElementType()->isByteTy()) ||
+        (!I->getType()->isIntOrIntVectorTy() &&
+         !I->getType()->isByteOrByteVectorTy()) ||
         isa<ScalableVectorType>(I->getType()))
       break;
 
@@ -2609,6 +2619,33 @@ static void computeKnownBitsFromOperator(const Operator *I,
                                   Depth + 1))
       computeKnownBits(I->getOperand(0), Known, Q, Depth + 1);
     break;
+  case Instruction::BitInsert: {
+    const Value *Val = I->getOperand(1);
+    unsigned ValBitWidth = getBitWidth(Val->getType(), Q.DL);
+    KnownBits KnownVal(ValBitWidth);
+    if (!Val->getType()->isFPOrFPVectorTy())
+      computeKnownBits(Val, DemandedElts, KnownVal, Q, Depth + 1);
+    KnownBits KnownOffset =
+        computeKnownBits(I->getOperand(2), DemandedElts, Q, Depth + 1);
+    computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
+
+    // Clear the bits of the base that are overwritten by the value.
+    KnownBits KnownMask = KnownBits::shl(
+        KnownBits::makeConstant(APInt::getLowBitsSet(BitWidth, ValBitWidth)),
+        KnownOffset);
+    std::swap(KnownMask.Zero, KnownMask.One);
+    Known &= KnownMask;
+    Known |= KnownBits::shl(KnownVal.zext(BitWidth), KnownOffset);
+    break;
+  }
+  case Instruction::BitExtract: {
+    KnownBits KnownSrc =
+        computeKnownBits(I->getOperand(0), DemandedElts, Q, Depth + 1);
+    KnownBits KnownOffset =
+        computeKnownBits(I->getOperand(1), DemandedElts, Q, Depth + 1);
+    Known = KnownBits::lshr(KnownSrc, KnownOffset).trunc(BitWidth);
+    break;
+  }
   }
 }
 
@@ -2640,8 +2677,8 @@ KnownBits llvm::computeKnownBits(const Value *V, const SimplifyQuery &Q,
 /// Because instcombine aggressively folds operations with undef args anyway,
 /// this won't lose us code quality.
 ///
-/// This function is defined on values with integer type, values with pointer
-/// type, and vectors of integers.  In the case
+/// This function is defined on values with integer type, values with byte type,
+/// values with pointer type, and vectors of integers or bytes.  In the case
 /// where V is a vector, known zero, and known one values are the
 /// same width as the vector element, and the bit is set only if it is true
 /// for all of the demanded elements in the vector specified by DemandedElts.
@@ -2661,8 +2698,9 @@ void computeKnownBits(const Value *V, const APInt &DemandedElts,
   Type *Ty = V->getType();
   unsigned BitWidth = Known.getBitWidth();
 
-  assert((Ty->isIntOrIntVectorTy(BitWidth) || Ty->isPtrOrPtrVectorTy()) &&
-         "Not integer or pointer type!");
+  assert((Ty->isIntOrIntVectorTy(BitWidth) ||
+          Ty->isByteOrByteVectorTy(BitWidth) || Ty->isPtrOrPtrVectorTy()) &&
+         "Not integer, byte or pointer type!");
 
   if (auto *FVTy = dyn_cast<FixedVectorType>(Ty)) {
     assert(
@@ -2689,6 +2727,10 @@ void computeKnownBits(const Value *V, const APInt &DemandedElts,
     Known = KnownBits::makeConstant(*C);
     return;
   }
+  if (const auto *CB = dyn_cast<ConstantByte>(V)) {
+    Known = KnownBits::makeConstant(CB->getValue());
+    return;
+  }
   // Null and aggregate-zero are all-zeros.
   if (isa<ConstantPointerNull>(V) || isa<ConstantAggregateZero>(V)) {
     Known.setAllZero();
@@ -2698,8 +2740,8 @@ void computeKnownBits(const Value *V, const APInt &DemandedElts,
   // each element.
   if (const ConstantDataVector *CDV = dyn_cast<ConstantDataVector>(V)) {
     assert(!isa<ScalableVectorType>(V->getType()));
-    // We know that CDV must be a vector of integers. Take the intersection of
-    // each element.
+    // We know that CDV must be a vector of integers or bytes. Take the
+    // intersection of each element.
     Known.setAllConflict();
     for (unsigned i = 0, e = CDV->getNumElements(); i != e; ++i) {
       if (!DemandedElts[i])
@@ -2715,8 +2757,8 @@ void computeKnownBits(const Value *V, const APInt &DemandedElts,
 
   if (const auto *CV = dyn_cast<ConstantVector>(V)) {
     assert(!isa<ScalableVectorType>(V->getType()));
-    // We know that CV must be a vector of integers. Take the intersection of
-    // each element.
+    // We know that CV must be a vector of integers or bytes. Take the
+    // intersection of each element.
     Known.setAllConflict();
     for (unsigned i = 0, e = CV->getNumOperands(); i != e; ++i) {
       if (!DemandedElts[i])
@@ -2724,12 +2766,11 @@ void computeKnownBits(const Value *V, const APInt &DemandedElts,
       Constant *Element = CV->getAggregateElement(i);
       if (isa<PoisonValue>(Element))
         continue;
-      auto *ElementCI = dyn_cast_or_null<ConstantInt>(Element);
-      if (!ElementCI) {
+      if (!isa_and_nonnull<ConstantInt, ConstantByte>(Element)) {
         Known.resetAll();
         return;
       }
-      const APInt &Elt = ElementCI->getValue();
+      const APInt &Elt = Element->getUniqueInteger();
       Known.Zero &= ~Elt;
       Known.One &= Elt;
     }

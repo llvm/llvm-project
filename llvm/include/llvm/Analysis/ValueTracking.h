@@ -54,8 +54,8 @@ constexpr unsigned MaxLookupSearchDepth = 10;
 /// Determine which bits of V are known to be either zero or one and return
 /// them in the KnownZero/KnownOne bit sets.
 ///
-/// This function is defined on values with integer type, values with pointer
-/// type, and vectors of integers.  In the case
+/// This function is defined on values with integer type, values with byte type,
+/// values with pointer type, and vectors of integers or bytes.  In the case
 /// where V is a vector, the known zero and known one values are the
 /// same width as the vector element, and the bit is set only if it is true
 /// for all of the elements in the vector.
@@ -208,8 +208,8 @@ LLVM_ABI bool isKnownNonEqual(const Value *V1, const Value *V2,
 /// simplify operations downstream. Mask is known to be zero for bits that V
 /// cannot have.
 ///
-/// This function is defined on values with integer type, values with pointer
-/// type, and vectors of integers.  In the case
+/// This function is defined on values with integer type, values with byte type,
+/// values with pointer type, and vectors of integers or bytes.  In the case
 /// where V is a vector, the mask, known zero, and known one values are the
 /// same width as the vector element, and the bit is set only if it is true
 /// for all of the elements in the vector.

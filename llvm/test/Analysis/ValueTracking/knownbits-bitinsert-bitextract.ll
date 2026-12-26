@@ -5,11 +5,7 @@
 define i8 @bitextract_scalar(i32 %x) {
 ; CHECK-LABEL: define i8 @bitextract_scalar(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = or i32 [[X]], 3840
-; CHECK-NEXT:    [[B:%.*]] = bitcast i32 [[V]] to b32
-; CHECK-NEXT:    [[E:%.*]] = bitextract i8, b32 [[B]], i32 8
-; CHECK-NEXT:    [[R:%.*]] = and i8 [[E]], 15
-; CHECK-NEXT:    ret i8 [[R]]
+; CHECK-NEXT:    ret i8 15
 ;
   %v = or i32 %x, 3840
   %b = bitcast i32 %v to b32
@@ -21,11 +17,7 @@ define i8 @bitextract_scalar(i32 %x) {
 define i64 @bitextract_ptr(b128 %x) {
 ; CHECK-LABEL: define i64 @bitextract_ptr(
 ; CHECK-SAME: b128 [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = bitinsert b128 [[X]], i64 0, i32 64
-; CHECK-NEXT:    [[E:%.*]] = bitextract ptr, b128 [[V]], i32 64
-; CHECK-NEXT:    [[I:%.*]] = ptrtoint ptr [[E]] to i64
-; CHECK-NEXT:    [[R:%.*]] = and i64 [[I]], 255
-; CHECK-NEXT:    ret i64 [[R]]
+; CHECK-NEXT:    ret i64 0
 ;
   %v = bitinsert b128 %x, i64 0, i32 64
   %e = bitextract ptr, b128 %v, i32 64
@@ -37,11 +29,7 @@ define i64 @bitextract_ptr(b128 %x) {
 define <2 x i8> @bitextract_vec_non_splat_offset(<2 x i32> %x) {
 ; CHECK-LABEL: define <2 x i8> @bitextract_vec_non_splat_offset(
 ; CHECK-SAME: <2 x i32> [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = and <2 x i32> [[X]], splat (i32 65535)
-; CHECK-NEXT:    [[B:%.*]] = bitcast <2 x i32> [[V]] to <2 x b32>
-; CHECK-NEXT:    [[E:%.*]] = bitextract <2 x i8>, <2 x b32> [[B]], <2 x i32> <i32 16, i32 20>
-; CHECK-NEXT:    [[R:%.*]] = and <2 x i8> [[E]], splat (i8 15)
-; CHECK-NEXT:    ret <2 x i8> [[R]]
+; CHECK-NEXT:    ret <2 x i8> zeroinitializer
 ;
   %v = and <2 x i32> %x, splat (i32 65535)
   %b = bitcast <2 x i32> %v to <2 x b32>
@@ -53,12 +41,7 @@ define <2 x i8> @bitextract_vec_non_splat_offset(<2 x i32> %x) {
 define <2 x i8> @bitextract_vec_ptr(<2 x i64> %x) {
 ; CHECK-LABEL: define <2 x i8> @bitextract_vec_ptr(
 ; CHECK-SAME: <2 x i64> [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = and <2 x i64> [[X]], splat (i64 65535)
-; CHECK-NEXT:    [[P:%.*]] = inttoptr <2 x i64> [[V]] to <2 x ptr>
-; CHECK-NEXT:    [[B:%.*]] = bitcast <2 x ptr> [[P]] to <2 x b64>
-; CHECK-NEXT:    [[E:%.*]] = bitextract <2 x i8>, <2 x b64> [[B]], <2 x i32> splat (i32 16)
-; CHECK-NEXT:    [[R:%.*]] = and <2 x i8> [[E]], splat (i8 15)
-; CHECK-NEXT:    ret <2 x i8> [[R]]
+; CHECK-NEXT:    ret <2 x i8> zeroinitializer
 ;
   %v = and <2 x i64> %x, splat (i64 65535)
   %p = inttoptr <2 x i64> %v to <2 x ptr>
@@ -71,11 +54,7 @@ define <2 x i8> @bitextract_vec_ptr(<2 x i64> %x) {
 define <vscale x 2 x i8> @bitextract_scalable_vec(<vscale x 2 x i32> %x) {
 ; CHECK-LABEL: define <vscale x 2 x i8> @bitextract_scalable_vec(
 ; CHECK-SAME: <vscale x 2 x i32> [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = and <vscale x 2 x i32> [[X]], splat (i32 65535)
-; CHECK-NEXT:    [[B:%.*]] = bitcast <vscale x 2 x i32> [[V]] to <vscale x 2 x b32>
-; CHECK-NEXT:    [[E:%.*]] = bitextract <vscale x 2 x i8>, <vscale x 2 x b32> [[B]], <vscale x 2 x i32> splat (i32 16)
-; CHECK-NEXT:    [[R:%.*]] = and <vscale x 2 x i8> [[E]], splat (i8 15)
-; CHECK-NEXT:    ret <vscale x 2 x i8> [[R]]
+; CHECK-NEXT:    ret <vscale x 2 x i8> zeroinitializer
 ;
   %v = and <vscale x 2 x i32> %x, splat (i32 65535)
   %b = bitcast <vscale x 2 x i32> %v to <vscale x 2 x b32>
@@ -87,12 +66,7 @@ define <vscale x 2 x i8> @bitextract_scalable_vec(<vscale x 2 x i32> %x) {
 define i8 @bitextract_variable_offset(i32 %x, i32 %off) {
 ; CHECK-LABEL: define i8 @bitextract_variable_offset(
 ; CHECK-SAME: i32 [[X:%.*]], i32 [[OFF:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = and i32 [[X]], -252645136
-; CHECK-NEXT:    [[B:%.*]] = bitcast i32 [[V]] to b32
-; CHECK-NEXT:    [[ALIGNED:%.*]] = and i32 [[OFF]], 24
-; CHECK-NEXT:    [[E:%.*]] = bitextract i8, b32 [[B]], i32 [[ALIGNED]]
-; CHECK-NEXT:    [[R:%.*]] = and i8 [[E]], 15
-; CHECK-NEXT:    ret i8 [[R]]
+; CHECK-NEXT:    ret i8 0
 ;
   %v = and i32 %x, -252645136
   %b = bitcast i32 %v to b32
@@ -121,13 +95,17 @@ define i8 @neg_bitextract_unknown_offset(i32 %x, i32 %off) {
 
 ; Only one of the lanes is zero.
 define i8 @bitextract_lane_order(<2 x i16> %x) {
-; CHECK-LABEL: define i8 @bitextract_lane_order(
-; CHECK-SAME: <2 x i16> [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = and <2 x i16> [[X]], <i16 0, i16 -1>
-; CHECK-NEXT:    [[B:%.*]] = bitcast <2 x i16> [[V]] to b32
-; CHECK-NEXT:    [[E:%.*]] = bitextract i8, b32 [[B]], i32 4
-; CHECK-NEXT:    [[R:%.*]] = and i8 [[E]], 15
-; CHECK-NEXT:    ret i8 [[R]]
+; LE-LABEL: define i8 @bitextract_lane_order(
+; LE-SAME: <2 x i16> [[X:%.*]]) {
+; LE-NEXT:    ret i8 0
+;
+; BE-LABEL: define i8 @bitextract_lane_order(
+; BE-SAME: <2 x i16> [[X:%.*]]) {
+; BE-NEXT:    [[V:%.*]] = and <2 x i16> [[X]], <i16 0, i16 -1>
+; BE-NEXT:    [[B:%.*]] = bitcast <2 x i16> [[V]] to b32
+; BE-NEXT:    [[E:%.*]] = bitextract i8, b32 [[B]], i32 4
+; BE-NEXT:    [[R:%.*]] = and i8 [[E]], 15
+; BE-NEXT:    ret i8 [[R]]
 ;
   %v = and <2 x i16> %x, <i16 0, i16 -1>
   %b = bitcast <2 x i16> %v to b32
@@ -140,11 +118,7 @@ define i8 @bitextract_lane_order(<2 x i16> %x) {
 define i32 @bitextract_straddle_lanes(<4 x i16> %x) {
 ; CHECK-LABEL: define i32 @bitextract_straddle_lanes(
 ; CHECK-SAME: <4 x i16> [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = zext <4 x i16> [[X]] to <4 x i32>
-; CHECK-NEXT:    [[B:%.*]] = bitcast <4 x i32> [[V]] to b128
-; CHECK-NEXT:    [[E:%.*]] = bitextract i32, b128 [[B]], i32 16
-; CHECK-NEXT:    [[R:%.*]] = and i32 [[E]], 65535
-; CHECK-NEXT:    ret i32 [[R]]
+; CHECK-NEXT:    ret i32 0
 ;
   %v = zext <4 x i16> %x to <4 x i32>
   %b = bitcast <4 x i32> %v to b128
@@ -156,11 +130,7 @@ define i32 @bitextract_straddle_lanes(<4 x i16> %x) {
 define <2 x i32> @bitextract_straddle_lanes_vec(<4 x i16> %x) {
 ; CHECK-LABEL: define <2 x i32> @bitextract_straddle_lanes_vec(
 ; CHECK-SAME: <4 x i16> [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = zext <4 x i16> [[X]] to <4 x i32>
-; CHECK-NEXT:    [[B:%.*]] = bitcast <4 x i32> [[V]] to <2 x b64>
-; CHECK-NEXT:    [[E:%.*]] = bitextract <2 x i32>, <2 x b64> [[B]], <2 x i32> splat (i32 16)
-; CHECK-NEXT:    [[R:%.*]] = and <2 x i32> [[E]], splat (i32 65535)
-; CHECK-NEXT:    ret <2 x i32> [[R]]
+; CHECK-NEXT:    ret <2 x i32> zeroinitializer
 ;
   %v = zext <4 x i16> %x to <4 x i32>
   %b = bitcast <4 x i32> %v to <2 x b64>
@@ -172,12 +142,7 @@ define <2 x i32> @bitextract_straddle_lanes_vec(<4 x i16> %x) {
 define i8 @bitextract_select_constant(i1 %c, i32 %x) {
 ; CHECK-LABEL: define i8 @bitextract_select_constant(
 ; CHECK-SAME: i1 [[C:%.*]], i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = and i32 [[X]], 65535
-; CHECK-NEXT:    [[B:%.*]] = bitcast i32 [[V]] to b32
-; CHECK-NEXT:    [[S:%.*]] = select i1 [[C]], b32 [[B]], b32 1
-; CHECK-NEXT:    [[E:%.*]] = bitextract i8, b32 [[S]], i32 16
-; CHECK-NEXT:    [[R:%.*]] = and i8 [[E]], 15
-; CHECK-NEXT:    ret i8 [[R]]
+; CHECK-NEXT:    ret i8 0
 ;
   %v = and i32 %x, 65535
   %b = bitcast i32 %v to b32
@@ -190,12 +155,7 @@ define i8 @bitextract_select_constant(i1 %c, i32 %x) {
 define <2 x i8> @bitextract_select_constant_vec(i1 %c, <2 x i32> %x) {
 ; CHECK-LABEL: define <2 x i8> @bitextract_select_constant_vec(
 ; CHECK-SAME: i1 [[C:%.*]], <2 x i32> [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = and <2 x i32> [[X]], splat (i32 65535)
-; CHECK-NEXT:    [[B:%.*]] = bitcast <2 x i32> [[V]] to <2 x b32>
-; CHECK-NEXT:    [[S:%.*]] = select i1 [[C]], <2 x b32> [[B]], <2 x b32> <b32 1, b32 2>
-; CHECK-NEXT:    [[E:%.*]] = bitextract <2 x i8>, <2 x b32> [[S]], <2 x i32> splat (i32 16)
-; CHECK-NEXT:    [[R:%.*]] = and <2 x i8> [[E]], splat (i8 15)
-; CHECK-NEXT:    ret <2 x i8> [[R]]
+; CHECK-NEXT:    ret <2 x i8> zeroinitializer
 ;
   %v = and <2 x i32> %x, splat (i32 65535)
   %b = bitcast <2 x i32> %v to <2 x b32>
@@ -208,12 +168,7 @@ define <2 x i8> @bitextract_select_constant_vec(i1 %c, <2 x i32> %x) {
 define <2 x i8> @bitextract_select_constant_vec_b128(i1 %c, <2 x i128> %x) {
 ; CHECK-LABEL: define <2 x i8> @bitextract_select_constant_vec_b128(
 ; CHECK-SAME: i1 [[C:%.*]], <2 x i128> [[X:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = and <2 x i128> [[X]], splat (i128 65535)
-; CHECK-NEXT:    [[B:%.*]] = bitcast <2 x i128> [[V]] to <2 x b128>
-; CHECK-NEXT:    [[S:%.*]] = select i1 [[C]], <2 x b128> [[B]], <2 x b128> <b128 1, b128 2>
-; CHECK-NEXT:    [[E:%.*]] = bitextract <2 x i8>, <2 x b128> [[S]], <2 x i32> splat (i32 16)
-; CHECK-NEXT:    [[R:%.*]] = and <2 x i8> [[E]], splat (i8 15)
-; CHECK-NEXT:    ret <2 x i8> [[R]]
+; CHECK-NEXT:    ret <2 x i8> zeroinitializer
 ;
   %v = and <2 x i128> %x, splat (i128 65535)
   %b = bitcast <2 x i128> %v to <2 x b128>
@@ -226,11 +181,7 @@ define <2 x i8> @bitextract_select_constant_vec_b128(i1 %c, <2 x i128> %x) {
 define i32 @bitinsert_val(b32 %x, i8 %y) {
 ; CHECK-LABEL: define i32 @bitinsert_val(
 ; CHECK-SAME: b32 [[X:%.*]], i8 [[Y:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = and i8 [[Y]], 15
-; CHECK-NEXT:    [[B:%.*]] = bitinsert b32 [[X]], i8 [[V]], i32 8
-; CHECK-NEXT:    [[I:%.*]] = bitcast b32 [[B]] to i32
-; CHECK-NEXT:    [[R:%.*]] = and i32 [[I]], 61440
-; CHECK-NEXT:    ret i32 [[R]]
+; CHECK-NEXT:    ret i32 0
 ;
   %v = and i8 %y, 15
   %b = bitinsert b32 %x, i8 %v, i32 8
@@ -242,11 +193,7 @@ define i32 @bitinsert_val(b32 %x, i8 %y) {
 define <2 x i32> @bitinsert_val_vec(<2 x b32> %x, <2 x i8> %y) {
 ; CHECK-LABEL: define <2 x i32> @bitinsert_val_vec(
 ; CHECK-SAME: <2 x b32> [[X:%.*]], <2 x i8> [[Y:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = and <2 x i8> [[Y]], splat (i8 15)
-; CHECK-NEXT:    [[B:%.*]] = bitinsert <2 x b32> [[X]], <2 x i8> [[V]], <2 x i32> splat (i32 8)
-; CHECK-NEXT:    [[I:%.*]] = bitcast <2 x b32> [[B]] to <2 x i32>
-; CHECK-NEXT:    [[R:%.*]] = and <2 x i32> [[I]], splat (i32 61440)
-; CHECK-NEXT:    ret <2 x i32> [[R]]
+; CHECK-NEXT:    ret <2 x i32> zeroinitializer
 ;
   %v = and <2 x i8> %y, splat (i8 15)
   %b = bitinsert <2 x b32> %x, <2 x i8> %v, <2 x i32> splat (i32 8)
@@ -258,12 +205,7 @@ define <2 x i32> @bitinsert_val_vec(<2 x b32> %x, <2 x i8> %y) {
 define i32 @bitinsert_base(i32 %x, i8 %y) {
 ; CHECK-LABEL: define i32 @bitinsert_base(
 ; CHECK-SAME: i32 [[X:%.*]], i8 [[Y:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = or i32 [[X]], -65536
-; CHECK-NEXT:    [[B:%.*]] = bitcast i32 [[V]] to b32
-; CHECK-NEXT:    [[N:%.*]] = bitinsert b32 [[B]], i8 [[Y]], i32 8
-; CHECK-NEXT:    [[I:%.*]] = bitcast b32 [[N]] to i32
-; CHECK-NEXT:    [[R:%.*]] = and i32 [[I]], -65536
-; CHECK-NEXT:    ret i32 [[R]]
+; CHECK-NEXT:    ret i32 -65536
 ;
   %v = or i32 %x, -65536
   %b = bitcast i32 %v to b32
@@ -295,12 +237,7 @@ define i32 @neg_bitinsert_overwrites_base(i32 %x, i8 %y) {
 define i64 @bitinsert_float(i64 %x, float %y) {
 ; CHECK-LABEL: define i64 @bitinsert_float(
 ; CHECK-SAME: i64 [[X:%.*]], float [[Y:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = and i64 [[X]], 4294967295
-; CHECK-NEXT:    [[B:%.*]] = bitcast i64 [[V]] to b64
-; CHECK-NEXT:    [[N:%.*]] = bitinsert b64 [[B]], float [[Y]], i32 0
-; CHECK-NEXT:    [[I:%.*]] = bitcast b64 [[N]] to i64
-; CHECK-NEXT:    [[R:%.*]] = and i64 [[I]], -4294967296
-; CHECK-NEXT:    ret i64 [[R]]
+; CHECK-NEXT:    ret i64 0
 ;
   %v = and i64 %x, 4294967295
   %b = bitcast i64 %v to b64
@@ -313,12 +250,7 @@ define i64 @bitinsert_float(i64 %x, float %y) {
 define i128 @bitinsert_ptr(i128 %x, ptr %y) {
 ; CHECK-LABEL: define i128 @bitinsert_ptr(
 ; CHECK-SAME: i128 [[X:%.*]], ptr [[Y:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = and i128 [[X]], 18446744073709551615
-; CHECK-NEXT:    [[B:%.*]] = bitcast i128 [[V]] to b128
-; CHECK-NEXT:    [[N:%.*]] = bitinsert b128 [[B]], ptr [[Y]], i32 0
-; CHECK-NEXT:    [[I:%.*]] = bitcast b128 [[N]] to i128
-; CHECK-NEXT:    [[R:%.*]] = and i128 [[I]], -18446744073709551616
-; CHECK-NEXT:    ret i128 [[R]]
+; CHECK-NEXT:    ret i128 0
 ;
   %v = and i128 %x, 18446744073709551615
   %b = bitcast i128 %v to b128
@@ -331,13 +263,7 @@ define i128 @bitinsert_ptr(i128 %x, ptr %y) {
 define i32 @bitinsert_variable_offset(i32 %x, i8 %y, i32 %off) {
 ; CHECK-LABEL: define i32 @bitinsert_variable_offset(
 ; CHECK-SAME: i32 [[X:%.*]], i8 [[Y:%.*]], i32 [[OFF:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = and i32 [[X]], 65535
-; CHECK-NEXT:    [[B:%.*]] = bitcast i32 [[V]] to b32
-; CHECK-NEXT:    [[ALIGNED:%.*]] = and i32 [[OFF]], 8
-; CHECK-NEXT:    [[N:%.*]] = bitinsert b32 [[B]], i8 [[Y]], i32 [[ALIGNED]]
-; CHECK-NEXT:    [[I:%.*]] = bitcast b32 [[N]] to i32
-; CHECK-NEXT:    [[R:%.*]] = and i32 [[I]], -65536
-; CHECK-NEXT:    ret i32 [[R]]
+; CHECK-NEXT:    ret i32 0
 ;
   %v = and i32 %x, 65535
   %b = bitcast i32 %v to b32
@@ -347,6 +273,3 @@ define i32 @bitinsert_variable_offset(i32 %x, i8 %y, i32 %off) {
   %r = and i32 %i, -65536
   ret i32 %r
 }
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; BE: {{.*}}
-; LE: {{.*}}
