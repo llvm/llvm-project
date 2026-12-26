@@ -4218,6 +4218,15 @@ TEST(DataLayoutTest, UEFI) {
 
   // Test UEFI X86_64 Mangling Component.
   EXPECT_THAT(TT.computeDataLayout(), testing::HasSubstr("-m:w-"));
+
+  // Test UEFI ARM/Thumb DataLayout matches Windows ARM COFF.
+  Triple WinARM("thumbv7-pc-windows-msvc");
+  Triple ThumbUEFI("thumbv7-unknown-uefi");
+  Triple ArmUEFI("armv7-unknown-uefi");
+  EXPECT_EQ("e-m:w-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64",
+            ThumbUEFI.computeDataLayout());
+  EXPECT_EQ(WinARM.computeDataLayout(), ThumbUEFI.computeDataLayout());
+  EXPECT_EQ(WinARM.computeDataLayout(), ArmUEFI.computeDataLayout());
 }
 
 TEST(TripleTest, WindowsOrUEFI) {

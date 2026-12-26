@@ -364,6 +364,14 @@ public:
   bool isTargetLinux() const { return TargetTriple.isOSLinux(); }
   bool isTargetNetBSD() const { return TargetTriple.isOSNetBSD(); }
   bool isTargetWindows() const { return TargetTriple.isOSWindows(); }
+  /// UEFI follows the Windows ARM (ARMNT) ABI and produces PE/COFF images, so
+  /// most Windows low-level ABI handling (Thumb-2 only, r11 frame pointer,
+  /// movw/movt global addressing, stack probing and SEH unwind info) applies
+  /// to it.
+  bool isTargetWindowsOrUEFI() const {
+    return TargetTriple.isOSWindows() ||
+           (TargetTriple.isUEFI() && isTargetCOFF());
+  }
 
   bool isTargetCOFF() const { return TargetTriple.isOSBinFormatCOFF(); }
   bool isTargetELF() const { return TargetTriple.isOSBinFormatELF(); }

@@ -1020,6 +1020,40 @@ TEST(TargetParserTest, getARMCPUForArch) {
     EXPECT_EQ("cortex-a9", ARM::getARMCPUForArch(Triple));
     EXPECT_EQ("generic", ARM::getARMCPUForArch(Triple, "armv8-a"));
   }
+  {
+    llvm::Triple Triple("arm-unknown-uefi");
+    EXPECT_EQ("cortex-a9", ARM::getARMCPUForArch(Triple));
+    EXPECT_EQ("generic", ARM::getARMCPUForArch(Triple, "armv8-a"));
+    EXPECT_EQ("", ARM::getARMCPUForArch(Triple, "arm-invalid"));
+    EXPECT_EQ("aapcs", ARM::computeDefaultTargetABI(Triple));
+  }
+  {
+    llvm::Triple Triple("thumb-unknown-uefi");
+    EXPECT_EQ("cortex-a9", ARM::getARMCPUForArch(Triple));
+  }
+  {
+    llvm::Triple Triple("thumbv7-unknown-uefi");
+    EXPECT_EQ("cortex-a9", ARM::getARMCPUForArch(Triple));
+    EXPECT_EQ("aapcs", ARM::computeDefaultTargetABI(Triple));
+  }
+  {
+    // Non-A-profile and pre-ARMv7 UEFI triples must not silently normalize to
+    // cortex-a9.
+    EXPECT_EQ("cortex-m0",
+              ARM::getARMCPUForArch(llvm::Triple("thumbv6m-unknown-uefi")));
+    EXPECT_EQ("cortex-m3",
+              ARM::getARMCPUForArch(llvm::Triple("thumbv7m-unknown-uefi")));
+    EXPECT_EQ("cortex-m4",
+              ARM::getARMCPUForArch(llvm::Triple("armv7em-unknown-uefi")));
+    EXPECT_EQ("generic", ARM::getARMCPUForArch(
+                             llvm::Triple("thumbv8m.base-unknown-uefi")));
+    EXPECT_EQ("cortex-r4",
+              ARM::getARMCPUForArch(llvm::Triple("thumbv7r-unknown-uefi")));
+    EXPECT_EQ("arm10tdmi",
+              ARM::getARMCPUForArch(llvm::Triple("thumbv5-unknown-uefi")));
+    EXPECT_EQ("arm1136jf-s",
+              ARM::getARMCPUForArch(llvm::Triple("armv6-unknown-uefi")));
+  }
   // Some alternative architectures
   {
     llvm::Triple Triple("armv7k-apple-ios9");
