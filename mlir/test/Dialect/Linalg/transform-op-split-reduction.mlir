@@ -409,6 +409,108 @@ module attributes {transform.with_named_sequence} {
 }
 
 // -----
+
+func.func @generic_split_mixed_static_dynamic_reduction(
+    %in: tensor<4x12xi32>, %other: tensor<4x?xi32>, %init: tensor<4xi32>)
+    -> tensor<4xi32> {
+  %0 = linalg.generic {
+    indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>,
+                     affine_map<(d0, d1) -> (d0, d1)>,
+                     affine_map<(d0, d1) -> (d0)>],
+    iterator_types = ["parallel", "reduction"]
+  } ins(%in, %other : tensor<4x12xi32>, tensor<4x?xi32>)
+    outs(%init : tensor<4xi32>) {
+  ^bb0(%a: i32, %b: i32, %acc: i32):
+    %p = arith.muli %a, %b : i32
+    %s = arith.addi %p, %acc : i32
+    linalg.yield %s : i32
+  } -> tensor<4xi32>
+  return %0 : tensor<4xi32>
+}
+
+//  CHECK-DAG: #[[$SPLIT_IN:.*]] = affine_map<(d0, d1, d2) -> (d0, d1, d2)>
+//  CHECK-DAG: #[[$SPLIT_OUT:.*]] = affine_map<(d0, d1, d2) -> (d0, d1)>
+//  CHECK-DAG: #[[$COMBINE_IN:.*]] = affine_map<(d0, d1) -> (d0, d1)>
+//  CHECK-DAG: #[[$COMBINE_OUT:.*]] = affine_map<(d0, d1) -> (d0)>
+// CHECK-LABEL: func.func @generic_split_mixed_static_dynamic_reduction(
+//  CHECK-SAME:   %[[IN:.*]]: tensor<4x12xi32>, %[[OTHER:.*]]: tensor<4x?xi32>, %[[INIT:.*]]: tensor<4xi32>
+//   CHECK-DAG:   %[[C1:.*]] = arith.constant 1 : index
+//   CHECK-DAG:   %[[C4:.*]] = arith.constant 4 : index
+//   CHECK-DAG:   %[[EXP_IN:.*]] = tensor.expand_shape %[[IN]] {{\[}}[0], [1, 2]] output_shape [4, 4, 3] : tensor<4x12xi32> into tensor<4x4x3xi32>
+//   CHECK-DAG:   %[[DIM:.*]] = tensor.dim %[[OTHER]], %[[C1]] : tensor<4x?xi32>
+//   CHECK-DAG:   %[[QUOT:.*]] = arith.divsi %[[DIM]], %[[C4]] : index
+//       CHECK:   %[[EXP_OTHER:.*]] = tensor.expand_shape %[[OTHER]] {{\[}}[0], [1, 2]] output_shape [4, 4, %[[QUOT]]] : tensor<4x?xi32> into tensor<4x4x?xi32>
+//       CHECK:   %[[EMPTY:.*]] = tensor.empty() : tensor<4x4xi32>
+//       CHECK:   %[[FILL:.*]] = linalg.fill {{.*}} outs(%[[EMPTY]] : tensor<4x4xi32>)
+//       CHECK:   %[[SPLIT:.*]] = linalg.generic {indexing_maps = [#[[$SPLIT_IN]], #[[$SPLIT_IN]], #[[$SPLIT_OUT]]]
+//  CHECK-SAME:     iterator_types = ["parallel", "parallel", "reduction"]
+//  CHECK-SAME:     ins(%[[EXP_IN]], %[[EXP_OTHER]] : tensor<4x4x3xi32>, tensor<4x4x?xi32>) outs(%[[FILL]] : tensor<4x4xi32>)
+//       CHECK:   %[[COMBINE:.*]] = linalg.generic {indexing_maps = [#[[$COMBINE_IN]], #[[$COMBINE_OUT]]]
+//  CHECK-SAME:     iterator_types = ["parallel", "reduction"]
+//  CHECK-SAME:     ins(%[[SPLIT]] : tensor<4x4xi32>) outs(%[[INIT]] : tensor<4xi32>)
+//       CHECK:   return %[[COMBINE]] : tensor<4xi32>
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
+    %g = transform.structured.match ops{["linalg.generic"]} in %root : (!transform.any_op) -> !transform.any_op
+    %r:4 = transform.structured.split_reduction %g <split_factor = 4, insert_split_dimension = 1>
+      : (!transform.any_op) -> (!transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op)
+    transform.yield
+  }
+}
+
+// -----
+
+func.func @generic_split_mixed_static_dynamic_reduction_inner_parallel(
+    %in: tensor<4x12xi32>, %other: tensor<4x?xi32>, %init: tensor<4xi32>)
+    -> tensor<4xi32> {
+  %0 = linalg.generic {
+    indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>,
+                     affine_map<(d0, d1) -> (d0, d1)>,
+                     affine_map<(d0, d1) -> (d0)>],
+    iterator_types = ["parallel", "reduction"]
+  } ins(%in, %other : tensor<4x12xi32>, tensor<4x?xi32>)
+    outs(%init : tensor<4xi32>) {
+  ^bb0(%a: i32, %b: i32, %acc: i32):
+    %p = arith.muli %a, %b : i32
+    %s = arith.addi %p, %acc : i32
+    linalg.yield %s : i32
+  } -> tensor<4xi32>
+  return %0 : tensor<4xi32>
+}
+
+//  CHECK-DAG: #[[$SPLIT_IN:.*]] = affine_map<(d0, d1, d2) -> (d0, d1, d2)>
+//  CHECK-DAG: #[[$SPLIT_OUT:.*]] = affine_map<(d0, d1, d2) -> (d0, d2)>
+//  CHECK-DAG: #[[$COMBINE_IN:.*]] = affine_map<(d0, d1) -> (d0, d1)>
+//  CHECK-DAG: #[[$COMBINE_OUT:.*]] = affine_map<(d0, d1) -> (d0)>
+// CHECK-LABEL: func.func @generic_split_mixed_static_dynamic_reduction_inner_parallel(
+//  CHECK-SAME:   %[[IN:.*]]: tensor<4x12xi32>, %[[OTHER:.*]]: tensor<4x?xi32>, %[[INIT:.*]]: tensor<4xi32>
+//   CHECK-DAG:   %[[C1:.*]] = arith.constant 1 : index
+//   CHECK-DAG:   %[[C4:.*]] = arith.constant 4 : index
+//   CHECK-DAG:   %[[EXP_IN:.*]] = tensor.expand_shape %[[IN]] {{\[}}[0], [1, 2]] output_shape [4, 3, 4] : tensor<4x12xi32> into tensor<4x3x4xi32>
+//   CHECK-DAG:   %[[DIM:.*]] = tensor.dim %[[OTHER]], %[[C1]] : tensor<4x?xi32>
+//   CHECK-DAG:   %[[QUOT:.*]] = arith.divsi %[[DIM]], %[[C4]] : index
+//       CHECK:   %[[EXP_OTHER:.*]] = tensor.expand_shape %[[OTHER]] {{\[}}[0], [1, 2]] output_shape [4, %[[QUOT]], 4] : tensor<4x?xi32> into tensor<4x?x4xi32>
+//       CHECK:   %[[EMPTY:.*]] = tensor.empty() : tensor<4x4xi32>
+//       CHECK:   %[[FILL:.*]] = linalg.fill {{.*}} outs(%[[EMPTY]] : tensor<4x4xi32>)
+//       CHECK:   %[[SPLIT:.*]] = linalg.generic {indexing_maps = [#[[$SPLIT_IN]], #[[$SPLIT_IN]], #[[$SPLIT_OUT]]]
+//  CHECK-SAME:     iterator_types = ["parallel", "reduction", "parallel"]
+//  CHECK-SAME:     ins(%[[EXP_IN]], %[[EXP_OTHER]] : tensor<4x3x4xi32>, tensor<4x?x4xi32>) outs(%[[FILL]] : tensor<4x4xi32>)
+//       CHECK:   %[[COMBINE:.*]] = linalg.generic {indexing_maps = [#[[$COMBINE_IN]], #[[$COMBINE_OUT]]]
+//  CHECK-SAME:     iterator_types = ["parallel", "reduction"]
+//  CHECK-SAME:     ins(%[[SPLIT]] : tensor<4x4xi32>) outs(%[[INIT]] : tensor<4xi32>)
+//       CHECK:   return %[[COMBINE]] : tensor<4xi32>
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
+    %g = transform.structured.match ops{["linalg.generic"]} in %root : (!transform.any_op) -> !transform.any_op
+    %r:4 = transform.structured.split_reduction %g <split_factor = 4, insert_split_dimension = 1, inner_parallel>
+      : (!transform.any_op) -> (!transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op)
+    transform.yield
+  }
+}
+
+// -----
 // Checks we use nan as the neutral element for maxnumf op.
 func.func @generic_split_maxnumf(%in: tensor<32xf32>, %out: tensor<f32>) -> tensor<f32> {
   %r = linalg.generic {indexing_maps = [affine_map<(d0) -> (d0)>,

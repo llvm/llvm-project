@@ -83,15 +83,17 @@ FailureOr<SplitReductionResult> mlir::linalg::splitReduction(
     for (unsigned idx : llvm::seq<unsigned>(0, map.getNumResults())) {
       unsigned dim = map.getDimPosition(idx);
       if (reductionDim == dim) {
+        int64_t size = op.getShape(operand)[idx];
+        int64_t reducedSize = ShapedType::isDynamic(size) ? size : size / ratio;
         if (control.innerParallel) {
-          newShape.push_back(op.getShape(operand)[idx] / ratio); // reduce
+          newShape.push_back(reducedSize); // reduce
           newShape.push_back(ratio); // parallel (insert)
           exprs.push_back(
               b.getAffineDimExpr(dim < insertSplitDimension ? dim : dim + 1));
           exprs.push_back(b.getAffineDimExpr(insertSplitDimension));
         } else {
           newShape.push_back(ratio); // parallel (insert)
-          newShape.push_back(op.getShape(operand)[idx] / ratio); // reduce
+          newShape.push_back(reducedSize); // reduce
           exprs.push_back(b.getAffineDimExpr(insertSplitDimension));
           exprs.push_back(
               b.getAffineDimExpr(dim < insertSplitDimension ? dim : dim + 1));
