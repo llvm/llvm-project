@@ -12,7 +12,7 @@
 
 // class unordered_map
 
-// insert_return_type insert(node_type&&);
+// insert_return_type insert(node_type&&); // constexpr since C++26
 
 #include <memory>
 #include <unordered_map>
@@ -95,11 +95,18 @@ void test(Container& c) {
   }
 }
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   std::unordered_map<int, int> m;
   test(m);
   std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, int>>> m2;
   test(m2);
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

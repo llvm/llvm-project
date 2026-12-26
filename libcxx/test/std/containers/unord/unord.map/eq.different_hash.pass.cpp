@@ -11,12 +11,12 @@
 // template <class Key, class T, class Hash, class Pred, class Alloc>
 // bool
 // operator==(const unordered_map<Key, T, Hash, Pred, Alloc>& x,
-//            const unordered_map<Key, T, Hash, Pred, Alloc>& y);
+//            const unordered_map<Key, T, Hash, Pred, Alloc>& y); // constexpr since C++26
 //
 // template <class Key, class T, class Hash, class Pred, class Alloc>
 // bool
 // operator!=(const unordered_map<Key, T, Hash, Pred, Alloc>& x,
-//            const unordered_map<Key, T, Hash, Pred, Alloc>& y);
+//            const unordered_map<Key, T, Hash, Pred, Alloc>& y); // constexpr since C++26
 
 // Implements paper: http://wg21.link/p0809
 
@@ -119,7 +119,7 @@ void test(T (&vals)[N]) {
   assert(c5 == c5);
 }
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   {
     std::size_t vals[] = {
         // clang-format off
@@ -148,5 +148,12 @@ int main(int, char**) {
     test(vals);
   }
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

@@ -13,7 +13,7 @@
 // class unordered_map
 
 // template <class InputIterator>
-//     unordered_map(InputIterator first, InputIterator last);
+//     unordered_map(InputIterator first, InputIterator last); // constexpr since C++26
 
 #include <unordered_map>
 #include <string>
@@ -30,7 +30,7 @@
 #include "test_allocator.h"
 #include "min_allocator.h"
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   {
     typedef std::unordered_map<int,
                                std::string,
@@ -165,5 +165,12 @@ int main(int, char**) {
 #  endif
 #endif
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

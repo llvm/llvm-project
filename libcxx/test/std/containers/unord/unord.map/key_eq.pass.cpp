@@ -12,13 +12,13 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// hasher key_eq() const;
+// hasher key_eq() const; // constexpr since C++26
 
 #include <unordered_map>
 #include <string>
 #include <cassert>
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   typedef std::unordered_map<int, std::string> map_type;
 
   map_type m;
@@ -32,5 +32,12 @@ int main(int, char**) {
   assert(!cm.key_eq()(p1.first->first, p2.first->first));
   assert(!cm.key_eq()(p2.first->first, p1.first->first));
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

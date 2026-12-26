@@ -11,7 +11,7 @@
 
 // template <class Key, class T, class Hash, class Pred, class Allocator, class Predicate>
 //   typename unordered_map<Key, T, Hash, Pred, Allocator>::size_type
-//   erase_if(unordered_map<Key, T, Hash, Pred, Allocator>& c, Predicate pred);
+//   erase_if(unordered_map<Key, T, Hash, Pred, Allocator>& c, Predicate pred); // constexpr since C++26
 
 #include <unordered_map>
 #include <algorithm>
@@ -65,7 +65,7 @@ void test() {
   test0<S>({1, 2, 3}, False, {1, 2, 3}, 0);
 }
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   test<std::unordered_map<int, int>>();
   test<std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, int>>>>();
   test<std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, test_allocator<std::pair<const int, int>>>>();
@@ -73,5 +73,12 @@ int main(int, char**) {
   test<std::unordered_map<long, short>>();
   test<std::unordered_map<short, double>>();
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

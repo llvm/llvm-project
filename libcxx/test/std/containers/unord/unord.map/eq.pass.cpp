@@ -11,12 +11,12 @@
 // template <class Key, class T, class Hash, class Pred, class Alloc>
 // bool
 // operator==(const unordered_map<Key, T, Hash, Pred, Alloc>& x,
-//            const unordered_map<Key, T, Hash, Pred, Alloc>& y);
+//            const unordered_map<Key, T, Hash, Pred, Alloc>& y); // constexpr since C++26
 //
 // template <class Key, class T, class Hash, class Pred, class Alloc>
 // bool
 // operator!=(const unordered_map<Key, T, Hash, Pred, Alloc>& x,
-//            const unordered_map<Key, T, Hash, Pred, Alloc>& y);
+//            const unordered_map<Key, T, Hash, Pred, Alloc>& y); // constexpr since C++26
 
 #include <unordered_map>
 #include <string>
@@ -28,7 +28,7 @@
 
 #include "test_comparisons.h"
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   {
     typedef std::unordered_map<int, std::string> C;
     typedef std::pair<int, std::string> P;
@@ -204,5 +204,12 @@ int main(int, char**) {
   }
 #endif
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }
