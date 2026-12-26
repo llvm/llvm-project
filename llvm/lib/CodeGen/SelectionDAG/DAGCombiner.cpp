@@ -11408,16 +11408,26 @@ SDValue DAGCombiner::visitSHL(SDNode *N) {
     if (ISD::matchBinaryPredicate(N1, N0.getOperand(1), MatchOutOfRange))
       return DAG.getConstant(0, DL, VT);
 
-    auto MatchInRange = [OpSizeInBits](ConstantSDNode *LHS,
-                                       ConstantSDNode *RHS) {
+    bool OuterNonZero = true;
+    auto MatchInRange = [OpSizeInBits, &OuterNonZero](ConstantSDNode *LHS,
+                                                      ConstantSDNode *RHS) {
       APInt c1 = LHS->getAPIntValue();
       APInt c2 = RHS->getAPIntValue();
+      OuterNonZero &= !c1.isZero();
       zeroExtendToMatch(c1, c2, 1 /* Overflow Bit */);
       return (c1 + c2).ult(OpSizeInBits);
     };
     if (ISD::matchBinaryPredicate(N1, N0.getOperand(1), MatchInRange)) {
       SDValue Sum = DAG.getNode(ISD::ADD, DL, ShiftVT, N1, N0.getOperand(1));
-      return DAG.getNode(ISD::SHL, DL, VT, N0.getOperand(0), Sum);
+      SDNodeFlags Flags =
+          (N->getFlags() & N0->getFlags()) & SDNodeFlags::NoWrap;
+      // If inner shift is nsw and outer shift is nuw with c2 > 0, the outer
+      // shift guarantees x[W-1-c1] == 0, which via inner nsw forces all
+      // shifted-out bits x[W-1..W-1-c1] to be 0 as well.
+      if (OuterNonZero && N->getFlags().hasNoUnsignedWrap() &&
+          N0->getFlags().hasNoSignedWrap())
+        Flags.setNoUnsignedWrap(true);
+      return DAG.getNode(ISD::SHL, DL, VT, N0.getOperand(0), Sum, Flags);
     }
   }
 
@@ -11875,7 +11885,8 @@ SDValue DAGCombiner::visitSRA(SDNode *N) {
         ShiftValue = DAG.getSplatVector(ShiftVT, DL, ShiftValues[0]);
       } else
         ShiftValue = ShiftValues[0];
-      return DAG.getNode(ISD::SRA, DL, VT, N0.getOperand(0), ShiftValue);
+      SDNodeFlags Flags = (N->getFlags() & N0->getFlags()) & SDNodeFlags::Exact;
+      return DAG.getNode(ISD::SRA, DL, VT, N0.getOperand(0), ShiftValue, Flags);
     }
   }
 
@@ -12102,7 +12113,8 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
     };
     if (ISD::matchBinaryPredicate(N1, N0.getOperand(1), MatchInRange)) {
       SDValue Sum = DAG.getNode(ISD::ADD, DL, ShiftVT, N1, N0.getOperand(1));
-      return DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), Sum);
+      SDNodeFlags Flags = (N->getFlags() & N0->getFlags()) & SDNodeFlags::Exact;
+      return DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), Sum, Flags);
     }
   }
 
