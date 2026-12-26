@@ -34,6 +34,7 @@
 #include "clang/CIR/MissingFeatures.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SetOperations.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/LogicalResult.h"
@@ -2220,6 +2221,49 @@ unsigned cir::TryCallOp::getNumArgOperands() {
 LogicalResult
 cir::TryCallOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   return verifyCallCommInSymbolUses(*this, symbolTable);
+}
+
+LogicalResult cir::TryCallOp::verify() {
+  Block *normal = getNormalDest();
+  if (normal->getNumArguments())
+    return emitOpError("normal destination must not take block arguments");
+
+  Value result = getResult();
+  if (!result || result.use_empty())
+    return success();
+
+  Block *callBlock = getOperation()->getBlock();
+  // Uses directly in a non-entry block reached only by the normal edge need
+  // no reachability check.
+  if (!normal->isEntryBlock() && normal->getSinglePredecessor() == callBlock &&
+      llvm::all_of(result.getUsers(), [normal](Operation *user) {
+        return user->getBlock() == normal;
+      }))
+    return success();
+
+  // Walk backwards from the uses, ignoring the normal edge. Reaching the
+  // region entry means the result can be used without the call returning.
+  Region *region = callBlock->getParent();
+  SmallVector<Block *, 4> worklist;
+  for (Operation *user : result.getUsers())
+    if (Operation *ancestor = region->findAncestorOpInRegion(*user))
+      worklist.push_back(ancestor->getBlock());
+
+  llvm::SmallPtrSet<Block *, 8> visited;
+  while (!worklist.empty()) {
+    Block *block = worklist.pop_back_val();
+    if (!visited.insert(block).second)
+      continue;
+    if (block->isEntryBlock())
+      return emitOpError("result used outside its normal edge");
+    for (Block *pred : block->getPredecessors()) {
+      if (block == normal && pred == callBlock && normal != getUnwindDest())
+        continue;
+      if (pred->getParent() == region)
+        worklist.push_back(pred);
+    }
+  }
+  return success();
 }
 
 mlir::ParseResult cir::TryCallOp::parse(mlir::OpAsmParser &parser,
