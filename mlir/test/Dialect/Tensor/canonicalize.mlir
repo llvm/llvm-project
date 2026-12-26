@@ -2697,6 +2697,18 @@ func.func @cast_extract_slice_rank_reduce(%arg0 : tensor<128x512xf32>, %s : inde
 
 // -----
 
+// CHECK-LABEL: func @cast_extract_slice_out_of_bounds
+func.func @cast_extract_slice_out_of_bounds(%t: tensor<4xf32>, %n: index) -> tensor<8xf32> {
+  // CHECK: %[[E:.*]] = tensor.extract_slice %{{.*}}[2] [%{{.*}}] [1] : tensor<4xf32> to tensor<?xf32>
+  // CHECK: %[[C:.*]] = tensor.cast %[[E]] : tensor<?xf32> to tensor<8xf32>
+  // CHECK: return %[[C]] : tensor<8xf32>
+  %e = tensor.extract_slice %t[2] [%n] [1] : tensor<4xf32> to tensor<?xf32>
+  %c = tensor.cast %e : tensor<?xf32> to tensor<8xf32>
+  return %c : tensor<8xf32>
+}
+
+// -----
+
 // CHECK-LABEL: func.func @canonicalize_parallel_insert_slice_indices(
 //  CHECK-SAME:     %[[arg0:[0-9a-z]*]]: tensor<1x5xf32>,
 //  CHECK-SAME:     %[[arg1:[0-9a-z]*]]: tensor<?x?xf32>,
