@@ -29738,7 +29738,7 @@ SDValue performCONDCombine(SDNode *N,
   }
 
   if (ConstantSDNode *CN = dyn_cast<ConstantSDNode>(AndNode->getOperand(1))) {
-    uint32_t CNV = CN->getZExtValue();
+    uint64_t CNV = CN->getZExtValue();
     if (CNV == 255)
       MaskBits = 8;
     else if (CNV == 65535)
