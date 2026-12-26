@@ -12859,52 +12859,104 @@ BoUpSLP::getScalarsVectorizationLegality(ArrayRef<Value *> VL, unsigned Depth,
     }
   }
 
-  // Look for a scalar load whose address is computed by a single use GEP.
-  auto GetExtLoadGep = [&](Value *V) -> GetElementPtrInst * {
-    if (match(V, m_OneUse(m_ZExtOrSExt(m_Value()))))
-      V = V->user_back();
-    auto *GEP = dyn_cast<GetElementPtrInst>(V);
-    if (!GEP || !GEP->hasOneUse() || isVectorized(GEP))
-      return nullptr;
-    auto *Load = dyn_cast<LoadInst>(GEP->user_back());
-    // Same block loads can still become a single vector load.
-    if (!Load || isVectorized(Load) || Load->getParent() == BB)
-      return nullptr;
-    return GEP;
+  SmallPtrSet<const Value *, 8> NonFreePaths;
+  // Record indices that are proven to be profitable for vectorization
+  // so we don't check them multiple times.
+  SmallPtrSet<const Value *, 32> VectorizableIndices;
+  // Check if a users path to a GEP is free.
+  auto HasFreeAddressPath = [&](Value *V) -> bool {
+    SmallVector<Instruction *, 4> Chain;
+    auto IsFreeInst = [&](Instruction *I) {
+      if (isa<CastInst>(I))
+        return TTI->getCastInstrCost(
+                   I->getOpcode(), I->getType(), I->getOperand(0)->getType(),
+                   TTI::getCastContextHint(I), CostKind, I) == TTI::TCC_Free;
+      if (isa<BinaryOperator>(I))
+        return TTI->getArithmeticInstrCost(
+                   I->getOpcode(), I->getType(), CostKind,
+                   TTI->getOperandInfo(I->getOperand(0)),
+                   TTI->getOperandInfo(I->getOperand(1)),
+                   {I->getOperand(0), I->getOperand(1)}, I) == TTI::TCC_Free;
+      return false;
+    };
+    if (VectorizableIndices.contains(V))
+      return true;
+    if (NonFreePaths.contains(V))
+      return false;
+    Value *Cur = V;
+    while (!isa<GetElementPtrInst>(Cur) && !VectorizableIndices.contains(Cur)) {
+      auto *I = dyn_cast<Instruction>(Cur);
+      if (!I || !isa<CastInst, BinaryOperator>(I) || NonFreePaths.contains(I) ||
+          !I->hasOneUse() || isVectorized(I)) {
+        NonFreePaths.insert_range(Chain);
+        return false;
+      }
+
+      Chain.push_back(I);
+      Cur = I->user_back();
+    }
+    if (auto *GEP = dyn_cast<GetElementPtrInst>(Cur)) {
+      if (!GEP->hasOneUse() || isVectorized(GEP)) {
+        NonFreePaths.insert_range(Chain);
+        return false;
+      }
+
+      auto *Load = dyn_cast<LoadInst>(GEP->user_back());
+      if (!Load || Load->getType()->isVectorTy() || isVectorized(Load) ||
+          Load->getParent() == BB) {
+        NonFreePaths.insert_range(Chain);
+        return false;
+      }
+
+      SmallVector<const Value *> Indices(GEP->indices());
+      if (TTI->getGEPCost(GEP->getSourceElementType(), GEP->getPointerOperand(),
+                          Indices, CostKind,
+                          Load->getType()) != TTI::TCC_Free) {
+        NonFreePaths.insert_range(Chain);
+        return false;
+      }
+    }
+
+    for (auto *I : reverse(Chain)) {
+      if (!IsFreeInst(I)) {
+        NonFreePaths.insert(I);
+        return false;
+      }
+      VectorizableIndices.insert(I);
+    }
+    return true;
+  };
+
+  auto IsNonVectorizableIndex = [&](Value *V) {
+    if (!isa<Instruction>(V) || !V->getType()->isIntegerTy() ||
+        V->hasNUsesOrMore(UsesLimit))
+      return false;
+    return any_of(V->users(), HasFreeAddressPath);
   };
 
   // Keep indices that feed free GEPs scalar to avoid introducing extracts
   // on the address computation path of the scalar loads.
   if (getCostThreshold() >= 0 && LI->getLoopFor(BB) &&
       any_of(VL, [&](Value *V) {
-        if (!isa<Instruction>(V) || !V->getType()->isIntegerTy() ||
-            V->hasNUsesOrMore(UsesLimit))
+        if (IsNonVectorizableIndex(V))
+          return true;
+
+        auto *ICmp = dyn_cast<ICmpInst>(V);
+        if (!ICmp || !ICmp->getType()->isIntegerTy() ||
+            ICmp->hasNUsesOrMore(UsesLimit))
           return false;
-        if (auto *ICmp = dyn_cast<ICmpInst>(V)) {
-          auto *VecTy =
-              getWidenedType(ICmp->getOperand(0)->getType(), VL.size());
-          Type *ICmpTy = CmpInst::makeCmpResultType(VecTy);
-          InstructionCost VectorCost = TTI->getCmpSelInstrCost(
-              ICmp->getOpcode(), VecTy, ICmpTy, ICmp->getPredicate(), CostKind);
-          InstructionCost ScalarCost = TTI->getInstructionCost(ICmp, CostKind);
-          // Even if the indices remain scalar, SLP may still vectorize a group
-          // of comparisons together.
-          if (VectorCost > ScalarCost &&
-              any_of(ICmp->operand_values(), [&](Value *Op) {
-                if (!isa<Instruction>(Op) || Op->hasNUsesOrMore(UsesLimit))
-                  return false;
-                return any_of(Op->users(), [&](User *U) {
-                  auto *GEP = GetExtLoadGep(U);
-                  return GEP && TTI->getInstructionCost(GEP, CostKind) ==
-                                    TTI::TCC_Free;
-                });
-              }))
-            return true;
-        }
-        return any_of(V->users(), [&](User *U) {
-          auto *GEP = GetExtLoadGep(U);
-          return GEP && TTI->getInstructionCost(GEP, CostKind) == TTI::TCC_Free;
-        });
+
+        auto *VecTy = getWidenedType(ICmp->getOperand(0)->getType(), VL.size());
+        Type *ICmpTy = CmpInst::makeCmpResultType(VecTy);
+        InstructionCost VectorCost = TTI->getCmpSelInstrCost(
+            ICmp->getOpcode(), VecTy, ICmpTy, ICmp->getPredicate(), CostKind);
+        InstructionCost ScalarCost = TTI->getCmpSelInstrCost(
+            ICmp->getOpcode(), ICmp->getOperand(0)->getType(), ICmp->getType(),
+            ICmp->getPredicate(), CostKind);
+        // Even if the indices remain scalar, SLP may still vectorize a group
+        // of comparisons together.
+        return VectorCost > ScalarCost &&
+               any_of(ICmp->operand_values(), IsNonVectorizableIndex);
       })) {
     return ScalarsVectorizationLegality(S, /*IsLegal=*/false);
   }
