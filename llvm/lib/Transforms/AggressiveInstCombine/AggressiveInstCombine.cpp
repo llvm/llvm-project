@@ -2647,25 +2647,26 @@ static bool foldMemSetZeroOrOneLength(Instruction &I, const DataLayout &DL,
   return true;
 }
 
+/// Recursively match a chain of prefix-xor steps:
+///   V = Op0 ^ (Op0 << S)
+/// Each step is mathematically clmul(Op0, (1 << S) + 1). Since carry-less
+/// multiplication is associative, the chain folds to clmul
+/// Returns the accumulated mask on success.
 static std::optional<APInt> matchPrefixXorChain(Value *V, Value *&Root,
                                                 unsigned &Depth) {
   Value *Op0;
-  ConstantInt *ShiftAmt;
-
-  bool Matched =
-      match(V, m_Xor(m_Value(Op0),
-                     m_Shl(m_Deferred(Op0), m_ConstantInt(ShiftAmt)))) ||
-      match(V, m_Xor(m_Shl(m_Value(Op0), m_ConstantInt(ShiftAmt)),
-                     m_Deferred(Op0)));
-  if (!Matched)
+  const APInt *S = nullptr;
+  if (!match(V, m_Xor(m_Value(Op0), m_Shl(m_Deferred(Op0), m_APInt(S)))) &&
+      !match(V, m_Xor(m_Shl(m_Value(Op0), m_APInt(S)), m_Deferred(Op0))))
     return std::nullopt;
 
   unsigned BitWidth = V->getType()->getScalarSizeInBits();
-  uint64_t S = ShiftAmt->getZExtValue();
-  if (S >= BitWidth)
+
+  // Bounds-check on the APInt first so getZExtValue() is safe on wide consts.
+  if (S->uge(BitWidth) || S->isZero())
     return std::nullopt;
 
-  APInt StepMask = APInt::getOneBitSet(BitWidth, S) + 1;
+  APInt StepMask = APInt::getOneBitSet(BitWidth, S->getZExtValue()) + 1;
 
   Value *SubRoot;
   unsigned SubDepth = 0;
@@ -2679,8 +2680,11 @@ static std::optional<APInt> matchPrefixXorChain(Value *V, Value *&Root,
   return StepMask;
 }
 
+/// Fold a chain of prefix-xor steps into a single @llvm.clmul call.
+/// Only chains of >= 2 steps are folded; a lone "x ^ (x << s)" is already a
+/// minimal shift+xor pair on most targets
 static bool foldPrefixXor(Instruction &I) {
-  if (!I.getType()->isIntegerTy())
+  if (!I.getType()->isIntOrIntVectorTy())
     return false;
 
   Value *Root;
@@ -2691,9 +2695,9 @@ static bool foldPrefixXor(Instruction &I) {
     return false;
 
   IRBuilder<> Builder(&I);
-  Value *MaskConst = ConstantInt::get(I.getType(), *Mask);
-  Value *Clmul =
-      Builder.CreateIntrinsic(Intrinsic::clmul, I.getType(), {Root, MaskConst});
+  Type *Ty = I.getType();
+  Value *Clmul = Builder.CreateIntrinsic(Intrinsic::clmul, Ty,
+                                         {Root, ConstantInt::get(Ty, *Mask)});
   I.replaceAllUsesWith(Clmul);
   ++NumPrefixXorFolded;
   return true;

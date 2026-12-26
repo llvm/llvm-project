@@ -7,19 +7,19 @@ define i64 @prefix_xor_i64(i64 %bitmask) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.clmul.i64(i64 [[BITMASK]], i64 -1)
 ; CHECK-NEXT:    ret i64 [[TMP1]]
 ;
-  %1  = shl i64 %bitmask, 1
-  %2  = xor i64 %bitmask, %1
-  %3  = shl i64 %2, 2
-  %4  = xor i64 %2, %3
-  %5  = shl i64 %4, 4
-  %6  = xor i64 %4, %5
-  %7  = shl i64 %6, 8
-  %8  = xor i64 %6, %7
-  %9  = shl i64 %8, 16
-  %10 = xor i64 %8, %9
-  %11 = shl i64 %10, 32
-  %12 = xor i64 %10, %11
-  ret i64 %12
+  %s1 = shl i64 %bitmask, 1
+  %x1 = xor i64 %bitmask, %s1
+  %s2 = shl i64 %x1, 2
+  %x2 = xor i64 %x1, %s2
+  %s3 = shl i64 %x2, 4
+  %x3 = xor i64 %x2, %s3
+  %s4 = shl i64 %x3, 8
+  %x4 = xor i64 %x3, %s4
+  %s5 = shl i64 %x4, 16
+  %x5 = xor i64 %x4, %s5
+  %s6 = shl i64 %x5, 32
+  %x6 = xor i64 %x5, %s6
+  ret i64 %x6
 }
 
 define i32 @prefix_xor_i32(i32 %x) {
@@ -28,17 +28,17 @@ define i32 @prefix_xor_i32(i32 %x) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.clmul.i32(i32 [[X]], i32 -1)
 ; CHECK-NEXT:    ret i32 [[TMP1]]
 ;
-  %1  = shl i32 %x, 1
-  %2  = xor i32 %x, %1
-  %3  = shl i32 %2, 2
-  %4  = xor i32 %2, %3
-  %5  = shl i32 %4, 4
-  %6  = xor i32 %4, %5
-  %7  = shl i32 %6, 8
-  %8  = xor i32 %6, %7
-  %9  = shl i32 %8, 16
-  %10 = xor i32 %8, %9
-  ret i32 %10
+  %s1 = shl i32 %x, 1
+  %x1 = xor i32 %x, %s1
+  %s2 = shl i32 %x1, 2
+  %x2 = xor i32 %x1, %s2
+  %s3 = shl i32 %x2, 4
+  %x3 = xor i32 %x2, %s3
+  %s4 = shl i32 %x3, 8
+  %x4 = xor i32 %x3, %s4
+  %s5 = shl i32 %x4, 16
+  %x5 = xor i32 %x4, %s5
+  ret i32 %x5
 }
 
 define i64 @prefix_xor_partial(i64 %x) {
@@ -47,13 +47,13 @@ define i64 @prefix_xor_partial(i64 %x) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.clmul.i64(i64 [[X]], i64 255)
 ; CHECK-NEXT:    ret i64 [[TMP1]]
 ;
-  %1 = shl i64 %x, 1
-  %2 = xor i64 %x, %1
-  %3 = shl i64 %2, 2
-  %4 = xor i64 %2, %3
-  %5 = shl i64 %4, 4
-  %6 = xor i64 %4, %5
-  ret i64 %6
+  %s1 = shl i64 %x, 1
+  %x1 = xor i64 %x, %s1
+  %s2 = shl i64 %x1, 2
+  %x2 = xor i64 %x1, %s2
+  %s3 = shl i64 %x2, 4
+  %x3 = xor i64 %x2, %s3
+  ret i64 %x3
 }
 
 define i64 @prefix_xor_swapped_operands(i64 %x) {
@@ -62,11 +62,11 @@ define i64 @prefix_xor_swapped_operands(i64 %x) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.clmul.i64(i64 [[X]], i64 15)
 ; CHECK-NEXT:    ret i64 [[TMP1]]
 ;
-  %1 = shl i64 %x, 1
-  %2 = xor i64 %1, %x
-  %3 = shl i64 %2, 2
-  %4 = xor i64 %3, %2
-  ret i64 %4
+  %s1 = shl i64 %x, 1
+  %x1 = xor i64 %s1, %x
+  %s2 = shl i64 %x1, 2
+  %x2 = xor i64 %s2, %x1
+  ret i64 %x2
 }
 
 @g = external global i64
@@ -80,12 +80,12 @@ define i64 @prefix_xor_escape(i64 %x) {
 ; CHECK-NEXT:    store i64 [[XOR]], ptr @g, align 4
 ; CHECK-NEXT:    ret i64 [[TMP1]]
 ;
-  %1 = shl i64 %x, 1
-  %2 = xor i64 %x, %1
-  %3 = shl i64 %2, 2
-  %4 = xor i64 %2, %3
-  store i64 %2, ptr @g
-  ret i64 %4
+  %s1 = shl i64 %x, 1
+  %x1 = xor i64 %x, %s1
+  %s2 = shl i64 %x1, 2
+  %x2 = xor i64 %x1, %s2
+  store i64 %x1, ptr @g
+  ret i64 %x2
 }
 
 define i64 @negative_single_step(i64 %x) {
@@ -95,11 +95,12 @@ define i64 @negative_single_step(i64 %x) {
 ; CHECK-NEXT:    [[XOR:%.*]] = xor i64 [[X]], [[SHL]]
 ; CHECK-NEXT:    ret i64 [[XOR]]
 ;
-  %1 = shl i64 %x, 1
-  %2 = xor i64 %x, %1
-  ret i64 %2
+  %s1 = shl i64 %x, 1
+  %x1 = xor i64 %x, %s1
+  ret i64 %x1
 }
 
+; Shift amount >= bit width must not fold (matcher bounds-checks with uge).
 define i32 @negative_shift_too_large(i32 %x) {
 ; CHECK-LABEL: define i32 @negative_shift_too_large(
 ; CHECK-SAME: i32 [[X:%.*]]) {
@@ -109,25 +110,55 @@ define i32 @negative_shift_too_large(i32 %x) {
 ; CHECK-NEXT:    [[XOR2:%.*]] = xor i32 [[XOR1]], [[SHL2]]
 ; CHECK-NEXT:    ret i32 [[XOR2]]
 ;
-  %1 = shl i32 %x, 16
-  %2 = xor i32 %x, %1
-  %3 = shl i32 %2, 32
-  %4 = xor i32 %2, %3
-  ret i32 %4
+  %s1 = shl i32 %x, 16
+  %x1 = xor i32 %x, %s1
+  %s2 = shl i32 %x1, 32
+  %x2 = xor i32 %x1, %s2
+  ret i32 %x2
 }
 
-define <2 x i64> @negative_vector(<2 x i64> %x) {
-; CHECK-LABEL: define <2 x i64> @negative_vector(
+; Non-splat vector shift amounts are not a prefix-xor idiom: no fold.
+define <2 x i64> @negative_vector_non_splat_shift(<2 x i64> %x) {
+; CHECK-LABEL: define <2 x i64> @negative_vector_non_splat_shift(
 ; CHECK-SAME: <2 x i64> [[X:%.*]]) {
-; CHECK-NEXT:    [[SHL1:%.*]] = shl <2 x i64> [[X]], splat (i64 1)
-; CHECK-NEXT:    [[XOR1:%.*]] = xor <2 x i64> [[X]], [[SHL1]]
-; CHECK-NEXT:    [[SHL2:%.*]] = shl <2 x i64> [[XOR1]], splat (i64 2)
-; CHECK-NEXT:    [[XOR2:%.*]] = xor <2 x i64> [[XOR1]], [[SHL2]]
-; CHECK-NEXT:    ret <2 x i64> [[XOR2]]
+; CHECK-NEXT:    [[S1:%.*]] = shl <2 x i64> [[X]], <i64 1, i64 2>
+; CHECK-NEXT:    [[X1:%.*]] = xor <2 x i64> [[X]], [[S1]]
+; CHECK-NEXT:    [[S2:%.*]] = shl <2 x i64> [[X1]], <i64 2, i64 4>
+; CHECK-NEXT:    [[X2:%.*]] = xor <2 x i64> [[X1]], [[S2]]
+; CHECK-NEXT:    ret <2 x i64> [[X2]]
 ;
-  %1 = shl <2 x i64> %x, <i64 1, i64 1>
-  %2 = xor <2 x i64> %x, %1
-  %3 = shl <2 x i64> %2, <i64 2, i64 2>
-  %4 = xor <2 x i64> %2, %3
-  ret <2 x i64> %4
+  %s1 = shl <2 x i64> %x, <i64 1, i64 2>
+  %x1 = xor <2 x i64> %x, %s1
+  %s2 = shl <2 x i64> %x1, <i64 2, i64 4>
+  %x2 = xor <2 x i64> %x1, %s2
+  ret <2 x i64> %x2
 }
+
+define <2 x i64> @prefix_xor_vec2i64(<2 x i64> %x) {
+; CHECK-LABEL: define <2 x i64> @prefix_xor_vec2i64(
+; CHECK-SAME: <2 x i64> [[X:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = call <2 x i64> @llvm.clmul.v2i64(<2 x i64> [[X]], <2 x i64> splat (i64 15))
+; CHECK-NEXT:    ret <2 x i64> [[TMP1]]
+;
+  %s1 = shl <2 x i64> %x, <i64 1, i64 1>
+  %x1 = xor <2 x i64> %x, %s1
+  %s2 = shl <2 x i64> %x1, <i64 2, i64 2>
+  %x2 = xor <2 x i64> %x1, %s2
+  ret <2 x i64> %x2
+}
+
+define i64 @negative_zero_shift(i64 %x) {
+; CHECK-LABEL: define i64 @negative_zero_shift(
+; CHECK-SAME: i64 [[X:%.*]]) {
+; CHECK-NEXT:    [[S1:%.*]] = shl i64 [[X]], 1
+; CHECK-NEXT:    [[X1:%.*]] = xor i64 [[X]], [[S1]]
+; CHECK-NEXT:    [[S2:%.*]] = shl i64 [[X1]], 0
+; CHECK-NEXT:    [[X2:%.*]] = xor i64 [[X1]], [[S2]]
+; CHECK-NEXT:    ret i64 [[X2]]
+;
+  %s1 = shl i64 %x, 1
+  %x1 = xor i64 %x, %s1
+  %s2 = shl i64 %x1, 0
+  %x2 = xor i64 %x1, %s2
+  ret i64 %x2
+  }
