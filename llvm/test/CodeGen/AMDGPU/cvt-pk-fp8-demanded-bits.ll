@@ -163,8 +163,8 @@ define <2 x i32> @shared(float %a, float %b, float %c, float %d) {
 ; GFX950-NEXT:    v_mov_b32_e32 v1, v4
 ; GFX950-NEXT:    v_cvt_pk_bf8_f32 v1, v2, v3 op_sel:[0,0,1]
 ; GFX950-NEXT:    v_cvt_pk_bf8_f32 v4, v0, v3 op_sel:[0,0,1]
-; GFX950-NEXT:    v_mov_b32_e32 v0, v1
-; GFX950-NEXT:    v_mov_b32_e32 v1, v4
+; GFX950-NEXT:    s_nop 0
+; GFX950-NEXT:    v_pk_mov_b32 v[0:1], v[0:1], v[4:5] op_sel:[1,0]
 ; GFX950-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1170-FAKE16-LABEL: shared:
@@ -242,8 +242,7 @@ define <2 x i32> @preserved_half_used(float %a, float %b, float %c, float %d) {
 ; GFX950-NEXT:    v_mov_b32_e32 v1, v4
 ; GFX950-NEXT:    v_cvt_pk_bf8_f32 v1, v2, v3 op_sel:[0,0,1]
 ; GFX950-NEXT:    v_cvt_pk_bf8_f32 v4, v0, v3
-; GFX950-NEXT:    v_mov_b32_e32 v0, v1
-; GFX950-NEXT:    v_mov_b32_e32 v1, v4
+; GFX950-NEXT:    v_pk_mov_b32 v[0:1], v[0:1], v[4:5] op_sel:[1,0]
 ; GFX950-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1170-FAKE16-LABEL: preserved_half_used:
@@ -547,8 +546,8 @@ define <2 x i32> @vdst_in_shared_or(float %a, float %b, i32 %x) {
 ; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX950-NEXT:    v_or_b32_e32 v3, 0xffff0000, v2
 ; GFX950-NEXT:    v_cvt_pk_fp8_f32 v2, v0, v1 op_sel:[0,0,1]
-; GFX950-NEXT:    v_mov_b32_e32 v1, v3
-; GFX950-NEXT:    v_mov_b32_e32 v0, v2
+; GFX950-NEXT:    s_nop 0
+; GFX950-NEXT:    v_mov_b64_e32 v[0:1], v[2:3]
 ; GFX950-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1170-FAKE16-LABEL: vdst_in_shared_or:
