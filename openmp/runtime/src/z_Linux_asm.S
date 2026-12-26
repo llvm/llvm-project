@@ -2149,12 +2149,8 @@ __kmp_invoke_microtask:
 
 #endif /* KMP_ARCH_SPARC32 || KMP_ARCH_SPARC64 */
 
-#if KMP_OS_LINUX
-# if KMP_ARCH_ARM || KMP_ARCH_AARCH64
+#if defined(__ELF__)
 .section .note.GNU-stack,"",%progbits
-# elif !KMP_ARCH_WASM32 && !KMP_ARCH_WASM64 
-.section .note.GNU-stack,"",@progbits
-# endif
 #endif
 
 #if (KMP_OS_LINUX || KMP_OS_OPENBSD) &&                                        \
