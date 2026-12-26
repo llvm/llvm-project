@@ -185,7 +185,7 @@ namespace test_27 {
   template <typename T> struct X {
     static struct { int a; } unnamed;
     static decltype(unnamed) sugared; // expected-note{{forward declaration of template entity is here}}
-    static int value;                 // expected-note 8{{forward declaration of template entity is here}}
+    static int value;                 // expected-note 13{{forward declaration of template entity is here}}
   };
   template <typename T> struct Wrap {
     struct Inner {};
@@ -238,6 +238,31 @@ namespace test_27 {
   int attributed_type() {
     return X<NoReturn>::value; // expected-warning{{instantiation of variable 'test_27::X<void () __attribute__((noreturn))>::value' required here, but no definition is available}}
                                // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<void () __attribute__((noreturn))>::value' is explicitly instantiated in another translation unit}}
+  }
+  typedef int AddressSpace __attribute__((address_space(1)));
+  int address_space_type() {
+    return X<AddressSpace *>::value; // expected-warning{{instantiation of variable 'test_27::X<__attribute__((address_space(1))) int *>::value' required here, but no definition is available}}
+                                     // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<__attribute__((address_space(1))) int *>::value' is explicitly instantiated in another translation unit}}
+  }
+  typedef int Vector __attribute__((vector_size(16)));
+  int vector_type() {
+    return X<Vector>::value; // expected-warning{{instantiation of variable 'test_27::X<__attribute__((__vector_size__(4 * sizeof(int)))) int>::value' required here, but no definition is available}}
+                             // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<__attribute__((__vector_size__(4 * sizeof(int)))) int>::value' is explicitly instantiated in another translation unit}}
+  }
+  typedef void ParameterAttribute(void *p __attribute__((pass_object_size(0))));
+  int parameter_attribute() {
+    return X<ParameterAttribute>::value; // expected-warning{{instantiation of variable 'test_27::X<void (void *)>::value' required here, but no definition is available}}
+                                         // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<void (void *)>::value' is explicitly instantiated in another translation unit}}
+  }
+  typedef void FunctionEffect() [[clang::nonblocking]];
+  int function_effect() {
+    return X<FunctionEffect>::value; // expected-warning{{instantiation of variable 'test_27::X<void () __attribute__((nonblocking))>::value' required here, but no definition is available}}
+                                     // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<void () __attribute__((nonblocking))>::value' is explicitly instantiated in another translation unit}}
+  }
+  typedef void UncheckedCallee() [[clang::cfi_unchecked_callee]];
+  int unchecked_callee() {
+    return X<UncheckedCallee>::value; // expected-warning{{instantiation of variable 'test_27::X<void () __attribute__((cfi_unchecked_callee))>::value' required here, but no definition is available}}
+                                      // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<void () __attribute__((cfi_unchecked_callee))>::value' is explicitly instantiated in another translation unit}}
   }
   int null_pointer_type() {
     return X<decltype(nullptr)>::value; // expected-warning{{instantiation of variable 'test_27::X<std::nullptr_t>::value' required here, but no definition is available}}
