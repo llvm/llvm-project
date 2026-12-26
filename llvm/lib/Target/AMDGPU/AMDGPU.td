@@ -446,6 +446,8 @@ def NotHasMinMaxDenormModes : Predicate<"!Subtarget->supportsMinMaxDenormModes()
 
 def HasFminFmaxLegacy : Predicate<"Subtarget->hasFminFmaxLegacy()">;
 
+def HasSMEMSGPRImmOffset : Predicate<"Subtarget->hasSMEMSGPRImmOffset()">;
+
 def HasSDWA8 : Predicate<"Subtarget->hasSDWA()">,
   AssemblerPredicate<(all_of (none_of FeatureGFX9Insts), FeatureSDWA)>;
 

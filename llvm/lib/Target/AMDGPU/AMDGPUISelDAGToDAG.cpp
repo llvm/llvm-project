@@ -392,6 +392,66 @@ bool AMDGPUDAGToDAGISel::widenRegionLoad16(SDNode *N) const {
   return true;
 }
 
+static bool isSBufferLoadOffsetUse(const SDUse &U) {
+  switch (U.getUser()->getOpcode()) {
+  case AMDGPUISD::SBUFFER_LOAD:
+  case AMDGPUISD::SBUFFER_LOAD_BYTE:
+  case AMDGPUISD::SBUFFER_LOAD_UBYTE:
+  case AMDGPUISD::SBUFFER_LOAD_SHORT:
+  case AMDGPUISD::SBUFFER_LOAD_USHORT:
+    // Operands are (chain, rsrc, offset, cachepolicy).
+    return U.getOperandNo() == 2;
+  default:
+    return false;
+  }
+}
+
+// Split an s_buffer_load offset (add X, C) into (or disjoint (add X, Hi), Lo).
+// Lo is the part of C below the known alignment of X. X + Hi keeps that
+// alignment, so adding Lo cannot carry and Lo folds into the SMEM immediate.
+// Has to run after DAG combine: the combiner folds this back into one add.
+bool AMDGPUDAGToDAGISel::splitSBufferLoadAddOffset(SDNode *N) const {
+  assert(N->getOpcode() == ISD::ADD && "Expected an ADD");
+
+  // No combined SGPR and immediate offset before GFX9.
+  if (!Subtarget->hasSMEMSGPRImmOffset())
+    return false;
+
+  if (N->getValueType(0) != MVT::i32 || N->getFlags().hasNoUnsignedWrap())
+    return false;
+
+  auto *C = dyn_cast<ConstantSDNode>(N->getOperand(1));
+  if (!C || !all_of(N->uses(), isSBufferLoadOffsetUse))
+    return false;
+
+  SDValue X = N->getOperand(0);
+  unsigned AlignBits = CurDAG->computeKnownBits(X).countMinTrailingZeros();
+  uint32_t Offset = C->getZExtValue();
+  uint32_t Lo = Offset & maskTrailingOnes<uint32_t>(AlignBits);
+  uint32_t Hi = Offset - Lo;
+  // Hi == 0 is already a disjoint or. Lo must fit the immediate field.
+  if (Lo == 0 || Hi == 0 ||
+      !AMDGPU::getSMRDEncodedOffset(*Subtarget, Lo, /*IsBuffer=*/true))
+    return false;
+
+  // The new base may not be shared, so don't trade an inline constant for a
+  // literal.
+  if (isInlineImmediate(C) &&
+      !Subtarget->getInstrInfo()->isInlineConstant(APInt(32, Hi)))
+    return false;
+
+  SDLoc SL(N);
+  SDNodeFlags Flags;
+  Flags.setNoSignedWrap(N->getFlags().hasNoSignedWrap());
+  SDValue Base = CurDAG->getNode(ISD::ADD, SL, MVT::i32, X,
+                                 CurDAG->getConstant(Hi, SL, MVT::i32), Flags);
+  SDValue NewOffset = CurDAG->getNode(ISD::OR, SL, MVT::i32, Base,
+                                      CurDAG->getConstant(Lo, SL, MVT::i32),
+                                      SDNodeFlags::Disjoint);
+  CurDAG->ReplaceAllUsesOfValueWith(SDValue(N, 0), NewOffset);
+  return true;
+}
+
 void AMDGPUDAGToDAGISel::PreprocessISelDAG() {
   SelectionDAG::allnodes_iterator Position = CurDAG->allnodes_end();
 
@@ -411,6 +471,9 @@ void AMDGPUDAGToDAGISel::PreprocessISelDAG() {
     case ISD::ATOMIC_LOAD:
       if (Subtarget->useRealTrue16Insts())
         MadeChange |= widenRegionLoad16(N);
+      break;
+    case ISD::ADD:
+      MadeChange |= splitSBufferLoadAddOffset(N);
       break;
     default:
       break;

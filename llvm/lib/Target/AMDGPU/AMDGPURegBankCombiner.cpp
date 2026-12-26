@@ -109,6 +109,12 @@ public:
   bool matchCombine_mul24(MachineInstr &MI, bool &IsSigned) const;
   void applyCombine_mul24(MachineInstr &MI, bool IsSigned) const;
 
+  bool
+  matchSBufferLoadSplitAddOffset(MachineInstr &MI,
+                                 std::pair<uint32_t, uint32_t> &HiLo) const;
+  void applySBufferLoadSplitAddOffset(
+      MachineInstr &MI, const std::pair<uint32_t, uint32_t> &HiLo) const;
+
 private:
   SIModeRegisterDefaults getMode() const;
   bool getIEEE() const;
@@ -567,6 +573,74 @@ void AMDGPURegBankCombinerImpl::applyCombine_mul24(MachineInstr &MI,
   Intrinsic::ID IntrID =
       IsSigned ? Intrinsic::amdgcn_mul_i24 : Intrinsic::amdgcn_mul_u24;
   B.buildIntrinsic(IntrID, ArrayRef<Register>{Dst}).addUse(Src0).addUse(Src1);
+  MI.eraseFromParent();
+}
+
+static bool isSBufferLoadOffsetUse(const MachineOperand &MO) {
+  switch (MO.getParent()->getOpcode()) {
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_SBYTE:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_UBYTE:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_SSHORT:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_USHORT:
+    return MO.getOperandNo() == 2;
+  default:
+    return false;
+  }
+}
+
+// Split an s_buffer_load offset (add X, C) into (or disjoint (add X, Hi), Lo).
+// Lo is the part of C below the known alignment of X. X + Hi keeps that
+// alignment, so adding Lo cannot carry and Lo folds into the SMEM immediate.
+// Done in the reg-bank combiner so the generic combines, which fold this back
+// into one add, have already run.
+bool AMDGPURegBankCombinerImpl::matchSBufferLoadSplitAddOffset(
+    MachineInstr &MI, std::pair<uint32_t, uint32_t> &HiLo) const {
+  Register Dst = MI.getOperand(0).getReg();
+  Register X = MI.getOperand(1).getReg();
+
+  if (MI.getFlag(MachineInstr::NoUWrap))
+    return false;
+
+  auto C = getIConstantVRegValWithLookThrough(MI.getOperand(2).getReg(), MRI);
+  if (!C || !all_of(MRI.use_nodbg_operands(Dst), isSBufferLoadOffsetUse))
+    return false;
+
+  unsigned AlignBits = VT->getKnownBits(X).countMinTrailingZeros();
+  uint32_t Offset = C->Value.getZExtValue();
+  uint32_t Lo = Offset & maskTrailingOnes<uint32_t>(AlignBits);
+  uint32_t Hi = Offset - Lo;
+  // Hi == 0 is already a disjoint or. Lo must fit the immediate field.
+  if (Lo == 0 || Hi == 0 ||
+      !AMDGPU::getSMRDEncodedOffset(STI, Lo, /*IsBuffer=*/true))
+    return false;
+  // The new base may not be shared, so don't trade an inline constant for a
+  // literal.
+  if (TII.isInlineConstant(APInt(32, Offset)) &&
+      !TII.isInlineConstant(APInt(32, Hi)))
+    return false;
+  HiLo = {Hi, Lo};
+  return true;
+}
+
+void AMDGPURegBankCombinerImpl::applySBufferLoadSplitAddOffset(
+    MachineInstr &MI, const std::pair<uint32_t, uint32_t> &HiLo) const {
+  Register Dst = MI.getOperand(0).getReg();
+  Register X = MI.getOperand(1).getReg();
+  auto [Hi, Lo] = HiLo;
+
+  LLT I32 = LLT::integer(32);
+  const RegisterBank *RB = MRI.getRegBank(Dst);
+
+  auto HiReg = B.buildConstant(I32, Hi);
+  auto LoReg = B.buildConstant(I32, Lo);
+  auto Base = B.buildAdd(I32, X, HiReg, MI.getFlags() & MachineInstr::NoSWrap);
+  B.buildOr(Dst, Base, LoReg, MachineInstr::Disjoint);
+
+  MRI.setRegBank(HiReg.getReg(0), *RB);
+  MRI.setRegBank(Base.getReg(0), *RB);
+  MRI.setRegBank(LoReg.getReg(0), *RB);
+
   MI.eraseFromParent();
 }
 

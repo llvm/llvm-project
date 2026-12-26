@@ -252,6 +252,9 @@ public:
 
   bool hasScalarSubwordLoads() const { return getGeneration() >= GFX12; }
 
+  // SMEM supports an SGPR offset and an immediate offset together.
+  bool hasSMEMSGPRImmOffset() const { return getGeneration() >= GFX9; }
+
   bool hasAsyncMark() const { return hasVMemToLDSLoad() || HasAsynccnt; }
 
   TrapHandlerAbi getTrapHandlerAbi() const {
