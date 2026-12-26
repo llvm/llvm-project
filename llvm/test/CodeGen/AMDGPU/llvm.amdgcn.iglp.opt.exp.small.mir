@@ -38,14 +38,12 @@
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    ds_write_b128 v16, v[0:3]
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_load_dwordx4 v[0:3], v4, s[0:3], 0 offen offset:64 sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx4 v[20:23], v4, s[0:3], 0 offen offset:64 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    ; implicit-def: $vgpr4
-  ; GCN-NEXT:    ; implicit-def: $sgpr0_sgpr1_sgpr2_sgpr3_sgpr4_sgpr5_sgpr6_sgpr7_sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15
-  ; GCN-NEXT:    ; implicit-def: $sgpr2
-  ; GCN-NEXT:    v_add_u32_e32 v4, v4, v18
-  ; GCN-NEXT:    buffer_load_dwordx2 v[76:77], v4, s[16:19], 0 offen sc0 sc1
+  ; GCN-NEXT:    v_add_u32_e32 v6, v4, v18
+  ; GCN-NEXT:    buffer_load_dwordx2 v[76:77], v6, s[16:19], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    buffer_load_dwordx2 v[78:79], v5, s[16:19], 0 offen sc0 sc1
@@ -54,18 +52,20 @@
   ; GCN-NEXT:    ;;#ASMSTART
   ; GCN-NEXT:    s_waitcnt vmcnt(8)
   ; GCN-NEXT:    ;;#ASMEND
-  ; GCN-NEXT:    ; kill: killed $vgpr4
+  ; GCN-NEXT:    ; kill: killed $vgpr6
   ; GCN-NEXT:    ds_read_b128 v[4:7], v17
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    ds_read_b128 v[12:15], v17 offset:512
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ; implicit-def: $sgpr0_sgpr1_sgpr2_sgpr3_sgpr4_sgpr5_sgpr6_sgpr7_sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15
+  ; GCN-NEXT:    ; implicit-def: $sgpr2
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[4:5], v[8:9], 0
   ; GCN-NEXT:    ; implicit-def: $sgpr6
   ; GCN-NEXT:    ; implicit-def: $sgpr3
   ; GCN-NEXT:    ; implicit-def: $sgpr5
   ; GCN-NEXT:    ; implicit-def: $sgpr0_sgpr1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[4:5], v[8:9], 0
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[12:13], v[8:9], 0
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[6:7], v[10:11], v[48:63]
   ; GCN-NEXT:    ds_read_b128 v[4:7], v19
@@ -81,7 +81,7 @@
   ; GCN-NEXT:    ;;#ASMEND
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    ds_write_b128 v16, v[0:3]
+  ; GCN-NEXT:    ds_write_b128 v16, v[20:23]
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[4:5], v[8:9], v[48:63]
   ; GCN-NEXT:    ;;#ASMSTART
   ; GCN-NEXT:    s_waitcnt vmcnt(8)

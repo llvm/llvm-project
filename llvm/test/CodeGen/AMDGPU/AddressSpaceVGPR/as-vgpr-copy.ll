@@ -777,11 +777,11 @@ define void @copy_to_vgpr_v5i32(ptr addrspace(1) inreg %in, ptr addrspace(13) in
 ; GFX12-SDAG-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v5, 0
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-SDAG-NEXT:    s_clause 0x1
-; GFX12-SDAG-NEXT:    global_load_b32 v4, v0, s[0:1] offset:16
-; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
+; GFX12-SDAG-NEXT:    global_load_b32 v4, v5, s[0:1] offset:16
+; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v5, s[0:1]
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v1, v1
@@ -797,11 +797,11 @@ define void @copy_to_vgpr_v5i32(ptr addrspace(1) inreg %in, ptr addrspace(13) in
 ; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v4, 0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v8, 0
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-GISEL-NEXT:    s_clause 0x1
-; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v4, s[0:1]
-; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v4, s[0:1] offset:16
+; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v8, s[0:1]
+; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v8, s[0:1] offset:16
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x1
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s4, v0
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s5, v1
@@ -834,11 +834,11 @@ define void @copy_to_vgpr_v6i32(ptr addrspace(1) inreg %in, ptr addrspace(13) in
 ; GFX12-SDAG-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v6, 0
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-SDAG-NEXT:    s_clause 0x1
-; GFX12-SDAG-NEXT:    global_load_b64 v[4:5], v0, s[0:1] offset:16
-; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
+; GFX12-SDAG-NEXT:    global_load_b64 v[4:5], v6, s[0:1] offset:16
+; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v6, s[0:1]
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v1, v1
@@ -855,11 +855,11 @@ define void @copy_to_vgpr_v6i32(ptr addrspace(1) inreg %in, ptr addrspace(13) in
 ; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v4, 0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v8, 0
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-GISEL-NEXT:    s_clause 0x1
-; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v4, s[0:1]
-; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v4, s[0:1] offset:16
+; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v8, s[0:1]
+; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v8, s[0:1] offset:16
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x1
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s4, v0
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s5, v1
@@ -894,11 +894,11 @@ define void @copy_to_vgpr_v7i32(ptr addrspace(1) inreg %in, ptr addrspace(13) in
 ; GFX12-SDAG-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v7, 0
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-SDAG-NEXT:    s_clause 0x1
-; GFX12-SDAG-NEXT:    global_load_b96 v[4:6], v0, s[0:1] offset:16
-; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
+; GFX12-SDAG-NEXT:    global_load_b96 v[4:6], v7, s[0:1] offset:16
+; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v7, s[0:1]
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v1, v1
@@ -916,11 +916,11 @@ define void @copy_to_vgpr_v7i32(ptr addrspace(1) inreg %in, ptr addrspace(13) in
 ; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v4, 0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v8, 0
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-GISEL-NEXT:    s_clause 0x1
-; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v4, s[0:1]
-; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v4, s[0:1] offset:16
+; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v8, s[0:1]
+; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v8, s[0:1] offset:16
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x1
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s4, v0
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s5, v1
@@ -957,11 +957,11 @@ define void @copy_to_vgpr_v8i32(ptr addrspace(1) inreg %in, ptr addrspace(13) in
 ; GFX12-SDAG-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v8, 0
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-SDAG-NEXT:    s_clause 0x1
-; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v0, s[0:1] offset:16
-; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
+; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v8, s[0:1] offset:16
+; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v8, s[0:1]
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v1, v1
@@ -980,11 +980,11 @@ define void @copy_to_vgpr_v8i32(ptr addrspace(1) inreg %in, ptr addrspace(13) in
 ; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v4, 0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v8, 0
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-GISEL-NEXT:    s_clause 0x1
-; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v4, s[0:1]
-; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v4, s[0:1] offset:16
+; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v8, s[0:1]
+; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v8, s[0:1] offset:16
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x1
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v1, v1
@@ -1009,12 +1009,12 @@ define void @copy_to_vgpr_v9i32(ptr addrspace(1) inreg %in, ptr addrspace(13) in
 ; GFX12-SDAG-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v9, 0
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-SDAG-NEXT:    s_clause 0x2
-; GFX12-SDAG-NEXT:    global_load_b32 v8, v0, s[0:1] offset:32
-; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v0, s[0:1] offset:16
-; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
+; GFX12-SDAG-NEXT:    global_load_b32 v8, v9, s[0:1] offset:32
+; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v9, s[0:1] offset:16
+; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v9, s[0:1]
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v1, v1
@@ -1034,12 +1034,12 @@ define void @copy_to_vgpr_v9i32(ptr addrspace(1) inreg %in, ptr addrspace(13) in
 ; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v8, 0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v12, 0
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-GISEL-NEXT:    s_clause 0x2
-; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v8, s[0:1]
-; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v8, s[0:1] offset:16
-; GFX12-GISEL-NEXT:    global_load_b128 v[8:11], v8, s[0:1] offset:32
+; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v12, s[0:1]
+; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v12, s[0:1] offset:16
+; GFX12-GISEL-NEXT:    global_load_b128 v[8:11], v12, s[0:1] offset:32
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x2
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s4, v0
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s5, v1
@@ -1081,12 +1081,12 @@ define void @copy_to_vgpr_v10i32(ptr addrspace(1) inreg %in, ptr addrspace(13) i
 ; GFX12-SDAG-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v10, 0
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-SDAG-NEXT:    s_clause 0x2
-; GFX12-SDAG-NEXT:    global_load_b64 v[8:9], v0, s[0:1] offset:32
-; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v0, s[0:1] offset:16
-; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
+; GFX12-SDAG-NEXT:    global_load_b64 v[8:9], v10, s[0:1] offset:32
+; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v10, s[0:1] offset:16
+; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v10, s[0:1]
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v1, v1
@@ -1107,12 +1107,12 @@ define void @copy_to_vgpr_v10i32(ptr addrspace(1) inreg %in, ptr addrspace(13) i
 ; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v8, 0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v12, 0
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-GISEL-NEXT:    s_clause 0x2
-; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v8, s[0:1]
-; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v8, s[0:1] offset:16
-; GFX12-GISEL-NEXT:    global_load_b128 v[8:11], v8, s[0:1] offset:32
+; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v12, s[0:1]
+; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v12, s[0:1] offset:16
+; GFX12-GISEL-NEXT:    global_load_b128 v[8:11], v12, s[0:1] offset:32
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x2
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s4, v0
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s5, v1
@@ -1156,12 +1156,12 @@ define void @copy_to_vgpr_v11i32(ptr addrspace(1) inreg %in, ptr addrspace(13) i
 ; GFX12-SDAG-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v11, 0
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-SDAG-NEXT:    s_clause 0x2
-; GFX12-SDAG-NEXT:    global_load_b96 v[8:10], v0, s[0:1] offset:32
-; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v0, s[0:1] offset:16
-; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
+; GFX12-SDAG-NEXT:    global_load_b96 v[8:10], v11, s[0:1] offset:32
+; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v11, s[0:1] offset:16
+; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v11, s[0:1]
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v1, v1
@@ -1183,12 +1183,12 @@ define void @copy_to_vgpr_v11i32(ptr addrspace(1) inreg %in, ptr addrspace(13) i
 ; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v8, 0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v12, 0
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-GISEL-NEXT:    s_clause 0x2
-; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v8, s[0:1]
-; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v8, s[0:1] offset:16
-; GFX12-GISEL-NEXT:    global_load_b128 v[8:11], v8, s[0:1] offset:32
+; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v12, s[0:1]
+; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v12, s[0:1] offset:16
+; GFX12-GISEL-NEXT:    global_load_b128 v[8:11], v12, s[0:1] offset:32
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x2
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s4, v0
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s5, v1
@@ -1235,12 +1235,12 @@ define void @copy_to_vgpr_v12i32(ptr addrspace(1) inreg %in, ptr addrspace(13) i
 ; GFX12-SDAG-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v12, 0
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-SDAG-NEXT:    s_clause 0x2
-; GFX12-SDAG-NEXT:    global_load_b128 v[8:11], v0, s[0:1] offset:32
-; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v0, s[0:1] offset:16
-; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
+; GFX12-SDAG-NEXT:    global_load_b128 v[8:11], v12, s[0:1] offset:32
+; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v12, s[0:1] offset:16
+; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v12, s[0:1]
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v1, v1
@@ -1263,12 +1263,12 @@ define void @copy_to_vgpr_v12i32(ptr addrspace(1) inreg %in, ptr addrspace(13) i
 ; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v8, 0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v12, 0
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-GISEL-NEXT:    s_clause 0x2
-; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v8, s[0:1]
-; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v8, s[0:1] offset:16
-; GFX12-GISEL-NEXT:    global_load_b128 v[8:11], v8, s[0:1] offset:32
+; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v12, s[0:1]
+; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v12, s[0:1] offset:16
+; GFX12-GISEL-NEXT:    global_load_b128 v[8:11], v12, s[0:1] offset:32
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x2
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s4, v0
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s5, v1
@@ -1317,13 +1317,13 @@ define void @copy_to_vgpr_v16i32(ptr addrspace(1) inreg %in, ptr addrspace(13) i
 ; GFX12-SDAG-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v17, 0
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-SDAG-NEXT:    s_clause 0x3
-; GFX12-SDAG-NEXT:    global_load_b128 v[12:15], v0, s[0:1] offset:48
-; GFX12-SDAG-NEXT:    global_load_b128 v[8:11], v0, s[0:1] offset:32
-; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v0, s[0:1] offset:16
-; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
+; GFX12-SDAG-NEXT:    global_load_b128 v[12:15], v17, s[0:1] offset:48
+; GFX12-SDAG-NEXT:    global_load_b128 v[8:11], v17, s[0:1] offset:32
+; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v17, s[0:1] offset:16
+; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v17, s[0:1]
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v1, v1
@@ -1350,13 +1350,13 @@ define void @copy_to_vgpr_v16i32(ptr addrspace(1) inreg %in, ptr addrspace(13) i
 ; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v12, 0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v17, 0
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-GISEL-NEXT:    s_clause 0x3
-; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v12, s[0:1]
-; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v12, s[0:1] offset:16
-; GFX12-GISEL-NEXT:    global_load_b128 v[8:11], v12, s[0:1] offset:32
-; GFX12-GISEL-NEXT:    global_load_b128 v[12:15], v12, s[0:1] offset:48
+; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v17, s[0:1]
+; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v17, s[0:1] offset:16
+; GFX12-GISEL-NEXT:    global_load_b128 v[8:11], v17, s[0:1] offset:32
+; GFX12-GISEL-NEXT:    global_load_b128 v[12:15], v17, s[0:1] offset:48
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x3
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v1, v1
@@ -1391,17 +1391,17 @@ define void @copy_to_vgpr_v32i32(ptr addrspace(1) inreg %in, ptr addrspace(13) i
 ; GFX12-SDAG-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v37, 0
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-SDAG-NEXT:    s_clause 0x7
-; GFX12-SDAG-NEXT:    global_load_b128 v[28:31], v0, s[0:1] offset:112
-; GFX12-SDAG-NEXT:    global_load_b128 v[24:27], v0, s[0:1] offset:96
-; GFX12-SDAG-NEXT:    global_load_b128 v[20:23], v0, s[0:1] offset:80
-; GFX12-SDAG-NEXT:    global_load_b128 v[16:19], v0, s[0:1] offset:64
-; GFX12-SDAG-NEXT:    global_load_b128 v[12:15], v0, s[0:1] offset:48
-; GFX12-SDAG-NEXT:    global_load_b128 v[8:11], v0, s[0:1] offset:32
-; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v0, s[0:1] offset:16
-; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
+; GFX12-SDAG-NEXT:    global_load_b128 v[28:31], v37, s[0:1] offset:112
+; GFX12-SDAG-NEXT:    global_load_b128 v[24:27], v37, s[0:1] offset:96
+; GFX12-SDAG-NEXT:    global_load_b128 v[20:23], v37, s[0:1] offset:80
+; GFX12-SDAG-NEXT:    global_load_b128 v[16:19], v37, s[0:1] offset:64
+; GFX12-SDAG-NEXT:    global_load_b128 v[12:15], v37, s[0:1] offset:48
+; GFX12-SDAG-NEXT:    global_load_b128 v[8:11], v37, s[0:1] offset:32
+; GFX12-SDAG-NEXT:    global_load_b128 v[4:7], v37, s[0:1] offset:16
+; GFX12-SDAG-NEXT:    global_load_b128 v[0:3], v37, s[0:1]
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v1, v1
@@ -1464,17 +1464,17 @@ define void @copy_to_vgpr_v32i32(ptr addrspace(1) inreg %in, ptr addrspace(13) i
 ; GFX12-GISEL-NEXT:    v_writelane_b32 v32, s65, 13
 ; GFX12-GISEL-NEXT:    v_writelane_b32 v32, s66, 14
 ; GFX12-GISEL-NEXT:    v_writelane_b32 v32, s67, 15
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v28, 0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v38, 0
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s2, 2
 ; GFX12-GISEL-NEXT:    s_clause 0x7
-; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v28, s[0:1]
-; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v28, s[0:1] offset:16
-; GFX12-GISEL-NEXT:    global_load_b128 v[8:11], v28, s[0:1] offset:32
-; GFX12-GISEL-NEXT:    global_load_b128 v[12:15], v28, s[0:1] offset:48
-; GFX12-GISEL-NEXT:    global_load_b128 v[16:19], v28, s[0:1] offset:64
-; GFX12-GISEL-NEXT:    global_load_b128 v[20:23], v28, s[0:1] offset:80
-; GFX12-GISEL-NEXT:    global_load_b128 v[24:27], v28, s[0:1] offset:96
-; GFX12-GISEL-NEXT:    global_load_b128 v[28:31], v28, s[0:1] offset:112
+; GFX12-GISEL-NEXT:    global_load_b128 v[0:3], v38, s[0:1]
+; GFX12-GISEL-NEXT:    global_load_b128 v[4:7], v38, s[0:1] offset:16
+; GFX12-GISEL-NEXT:    global_load_b128 v[8:11], v38, s[0:1] offset:32
+; GFX12-GISEL-NEXT:    global_load_b128 v[12:15], v38, s[0:1] offset:48
+; GFX12-GISEL-NEXT:    global_load_b128 v[16:19], v38, s[0:1] offset:64
+; GFX12-GISEL-NEXT:    global_load_b128 v[20:23], v38, s[0:1] offset:80
+; GFX12-GISEL-NEXT:    global_load_b128 v[24:27], v38, s[0:1] offset:96
+; GFX12-GISEL-NEXT:    global_load_b128 v[28:31], v38, s[0:1] offset:112
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x7
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s36, v0
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s37, v1

@@ -1575,14 +1575,14 @@ define amdgpu_kernel void @load_v4i8_to_v4f32_unaligned(ptr addrspace(1) noalias
 ; SI-NEXT:    s_mov_b32 s7, 0xf000
 ; SI-NEXT:    s_mov_b32 s10, 0
 ; SI-NEXT:    s_mov_b32 s11, s7
-; SI-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; SI-NEXT:    v_lshlrev_b32_e32 v8, 2, v0
 ; SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; SI-NEXT:    s_mov_b64 s[8:9], s[2:3]
-; SI-NEXT:    v_mov_b32_e32 v1, 0
-; SI-NEXT:    buffer_load_ubyte v2, v[0:1], s[8:11], 0 addr64 offset:3
-; SI-NEXT:    buffer_load_ubyte v4, v[0:1], s[8:11], 0 addr64 offset:2
-; SI-NEXT:    buffer_load_ubyte v5, v[0:1], s[8:11], 0 addr64 offset:1
-; SI-NEXT:    buffer_load_ubyte v0, v[0:1], s[8:11], 0 addr64
+; SI-NEXT:    v_mov_b32_e32 v9, 0
+; SI-NEXT:    buffer_load_ubyte v2, v[8:9], s[8:11], 0 addr64 offset:3
+; SI-NEXT:    buffer_load_ubyte v4, v[8:9], s[8:11], 0 addr64 offset:2
+; SI-NEXT:    buffer_load_ubyte v5, v[8:9], s[8:11], 0 addr64 offset:1
+; SI-NEXT:    buffer_load_ubyte v0, v[8:9], s[8:11], 0 addr64
 ; SI-NEXT:    s_mov_b32 s6, -1
 ; SI-NEXT:    s_mov_b32 s4, s0
 ; SI-NEXT:    s_mov_b32 s5, s1
@@ -1605,16 +1605,16 @@ define amdgpu_kernel void @load_v4i8_to_v4f32_unaligned(ptr addrspace(1) noalias
 ; VI-NEXT:    v_mov_b32_e32 v1, s3
 ; VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v0
 ; VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; VI-NEXT:    v_add_u32_e32 v2, vcc, 1, v0
-; VI-NEXT:    v_addc_u32_e32 v3, vcc, 0, v1, vcc
+; VI-NEXT:    v_add_u32_e32 v6, vcc, 1, v0
+; VI-NEXT:    v_addc_u32_e32 v7, vcc, 0, v1, vcc
 ; VI-NEXT:    v_add_u32_e32 v4, vcc, 2, v0
 ; VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
-; VI-NEXT:    flat_load_ubyte v3, v[2:3]
+; VI-NEXT:    v_add_u32_e32 v8, vcc, 3, v0
+; VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v1, vcc
+; VI-NEXT:    flat_load_ubyte v3, v[6:7]
 ; VI-NEXT:    flat_load_ubyte v2, v[4:5]
 ; VI-NEXT:    flat_load_ubyte v4, v[0:1]
-; VI-NEXT:    v_add_u32_e32 v0, vcc, 3, v0
-; VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; VI-NEXT:    flat_load_ubyte v5, v[0:1]
+; VI-NEXT:    flat_load_ubyte v5, v[8:9]
 ; VI-NEXT:    s_mov_b32 s3, 0xf000
 ; VI-NEXT:    s_mov_b32 s2, -1
 ; VI-NEXT:    s_waitcnt vmcnt(3)
@@ -1631,14 +1631,14 @@ define amdgpu_kernel void @load_v4i8_to_v4f32_unaligned(ptr addrspace(1) noalias
 ; GFX10-LABEL: load_v4i8_to_v4f32_unaligned:
 ; GFX10:       ; %bb.0:
 ; GFX10-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; GFX10-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; GFX10-NEXT:    v_lshlrev_b32_e32 v7, 2, v0
 ; GFX10-NEXT:    v_mov_b32_e32 v6, 0
 ; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX10-NEXT:    s_clause 0x3
-; GFX10-NEXT:    global_load_ubyte v1, v0, s[2:3] offset:2
-; GFX10-NEXT:    global_load_ubyte v3, v0, s[2:3] offset:1
-; GFX10-NEXT:    global_load_ubyte v4, v0, s[2:3]
-; GFX10-NEXT:    global_load_ubyte v5, v0, s[2:3] offset:3
+; GFX10-NEXT:    global_load_ubyte v1, v7, s[2:3] offset:2
+; GFX10-NEXT:    global_load_ubyte v3, v7, s[2:3] offset:1
+; GFX10-NEXT:    global_load_ubyte v4, v7, s[2:3]
+; GFX10-NEXT:    global_load_ubyte v5, v7, s[2:3] offset:3
 ; GFX10-NEXT:    s_waitcnt vmcnt(3)
 ; GFX10-NEXT:    v_cvt_f32_ubyte0_e32 v2, v1
 ; GFX10-NEXT:    s_waitcnt vmcnt(2)
@@ -1653,13 +1653,13 @@ define amdgpu_kernel void @load_v4i8_to_v4f32_unaligned(ptr addrspace(1) noalias
 ; GFX9-LABEL: load_v4i8_to_v4f32_unaligned:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; GFX9-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; GFX9-NEXT:    v_lshlrev_b32_e32 v8, 2, v0
 ; GFX9-NEXT:    v_mov_b32_e32 v6, 0
 ; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-NEXT:    global_load_ubyte v1, v0, s[2:3] offset:2
-; GFX9-NEXT:    global_load_ubyte v3, v0, s[2:3] offset:1
-; GFX9-NEXT:    global_load_ubyte v4, v0, s[2:3]
-; GFX9-NEXT:    global_load_ubyte v5, v0, s[2:3] offset:3
+; GFX9-NEXT:    global_load_ubyte v1, v8, s[2:3] offset:2
+; GFX9-NEXT:    global_load_ubyte v3, v8, s[2:3] offset:1
+; GFX9-NEXT:    global_load_ubyte v4, v8, s[2:3]
+; GFX9-NEXT:    global_load_ubyte v5, v8, s[2:3] offset:3
 ; GFX9-NEXT:    s_waitcnt vmcnt(3)
 ; GFX9-NEXT:    v_cvt_f32_ubyte0_e32 v2, v1
 ; GFX9-NEXT:    s_waitcnt vmcnt(2)
@@ -1675,15 +1675,14 @@ define amdgpu_kernel void @load_v4i8_to_v4f32_unaligned(ptr addrspace(1) noalias
 ; GFX11-TRUE16:       ; %bb.0:
 ; GFX11-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
-; GFX11-TRUE16-NEXT:    v_mov_b32_e32 v6, 0
-; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX11-TRUE16-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-TRUE16-NEXT:    v_dual_mov_b32 v6, 0 :: v_dual_lshlrev_b32 v7, 2, v0
 ; GFX11-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-TRUE16-NEXT:    s_clause 0x3
-; GFX11-TRUE16-NEXT:    global_load_u8 v1, v0, s[2:3] offset:2
-; GFX11-TRUE16-NEXT:    global_load_u8 v3, v0, s[2:3] offset:1
-; GFX11-TRUE16-NEXT:    global_load_u8 v4, v0, s[2:3]
-; GFX11-TRUE16-NEXT:    global_load_d16_u8 v5, v0, s[2:3] offset:3
+; GFX11-TRUE16-NEXT:    global_load_u8 v1, v7, s[2:3] offset:2
+; GFX11-TRUE16-NEXT:    global_load_u8 v3, v7, s[2:3] offset:1
+; GFX11-TRUE16-NEXT:    global_load_u8 v4, v7, s[2:3]
+; GFX11-TRUE16-NEXT:    global_load_d16_u8 v5, v7, s[2:3] offset:3
 ; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(3)
 ; GFX11-TRUE16-NEXT:    v_cvt_f32_ubyte0_e32 v2, v1
 ; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(2)
@@ -1699,15 +1698,14 @@ define amdgpu_kernel void @load_v4i8_to_v4f32_unaligned(ptr addrspace(1) noalias
 ; GFX11-FAKE16:       ; %bb.0:
 ; GFX11-FAKE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-FAKE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
-; GFX11-FAKE16-NEXT:    v_mov_b32_e32 v6, 0
-; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX11-FAKE16-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-FAKE16-NEXT:    v_dual_mov_b32 v6, 0 :: v_dual_lshlrev_b32 v7, 2, v0
 ; GFX11-FAKE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-FAKE16-NEXT:    s_clause 0x3
-; GFX11-FAKE16-NEXT:    global_load_u8 v1, v0, s[2:3] offset:2
-; GFX11-FAKE16-NEXT:    global_load_u8 v3, v0, s[2:3] offset:1
-; GFX11-FAKE16-NEXT:    global_load_u8 v4, v0, s[2:3]
-; GFX11-FAKE16-NEXT:    global_load_u8 v5, v0, s[2:3] offset:3
+; GFX11-FAKE16-NEXT:    global_load_u8 v1, v7, s[2:3] offset:2
+; GFX11-FAKE16-NEXT:    global_load_u8 v3, v7, s[2:3] offset:1
+; GFX11-FAKE16-NEXT:    global_load_u8 v4, v7, s[2:3]
+; GFX11-FAKE16-NEXT:    global_load_u8 v5, v7, s[2:3] offset:3
 ; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(3)
 ; GFX11-FAKE16-NEXT:    v_cvt_f32_ubyte0_e32 v2, v1
 ; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(2)
@@ -1733,16 +1731,16 @@ define amdgpu_kernel void @load_v4i8_to_v4f32_unaligned_multiuse(ptr addrspace(1
 ; SI:       ; %bb.0:
 ; SI-NEXT:    s_load_dwordx8 s[0:7], s[4:5], 0x9
 ; SI-NEXT:    s_mov_b32 s11, 0xf000
-; SI-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
-; SI-NEXT:    v_mov_b32_e32 v1, 0
+; SI-NEXT:    v_lshlrev_b32_e32 v8, 2, v0
+; SI-NEXT:    v_mov_b32_e32 v9, 0
 ; SI-NEXT:    s_mov_b32 s14, 0
 ; SI-NEXT:    s_mov_b32 s15, s11
 ; SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; SI-NEXT:    s_mov_b64 s[12:13], s[4:5]
-; SI-NEXT:    buffer_load_ubyte v2, v[0:1], s[12:15], 0 addr64 offset:3
-; SI-NEXT:    buffer_load_ubyte v4, v[0:1], s[12:15], 0 addr64 offset:2
+; SI-NEXT:    buffer_load_ubyte v2, v[8:9], s[12:15], 0 addr64 offset:3
+; SI-NEXT:    buffer_load_ubyte v4, v[8:9], s[12:15], 0 addr64 offset:2
 ; SI-NEXT:    s_mov_b64 s[12:13], s[6:7]
-; SI-NEXT:    buffer_load_ubyte v3, v[0:1], s[12:15], 0 addr64 offset:2
+; SI-NEXT:    buffer_load_ubyte v3, v[8:9], s[12:15], 0 addr64 offset:2
 ; SI-NEXT:    s_mov_b32 s10, -1
 ; SI-NEXT:    s_mov_b32 s8, s0
 ; SI-NEXT:    s_mov_b32 s9, s1
@@ -1783,16 +1781,16 @@ define amdgpu_kernel void @load_v4i8_to_v4f32_unaligned_multiuse(ptr addrspace(1
 ; VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; VI-NEXT:    v_add_u32_e32 v0, vcc, 3, v2
 ; VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
-; VI-NEXT:    flat_load_ubyte v6, v[0:1]
-; VI-NEXT:    v_add_u32_e32 v0, vcc, 2, v2
-; VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
-; VI-NEXT:    v_add_u32_e32 v2, vcc, 3, v4
-; VI-NEXT:    v_addc_u32_e32 v3, vcc, 0, v5, vcc
+; VI-NEXT:    v_add_u32_e32 v10, vcc, 2, v2
+; VI-NEXT:    v_addc_u32_e32 v11, vcc, 0, v3, vcc
+; VI-NEXT:    v_add_u32_e32 v8, vcc, 3, v4
+; VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
 ; VI-NEXT:    v_add_u32_e32 v4, vcc, 2, v4
+; VI-NEXT:    flat_load_ubyte v6, v[0:1]
 ; VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; VI-NEXT:    flat_load_ubyte v2, v[2:3]
+; VI-NEXT:    flat_load_ubyte v2, v[8:9]
 ; VI-NEXT:    flat_load_ubyte v3, v[4:5]
-; VI-NEXT:    flat_load_ubyte v4, v[0:1]
+; VI-NEXT:    flat_load_ubyte v4, v[10:11]
 ; VI-NEXT:    s_mov_b32 s7, 0xf000
 ; VI-NEXT:    s_mov_b32 s6, -1
 ; VI-NEXT:    s_mov_b32 s4, s0
@@ -1803,13 +1801,13 @@ define amdgpu_kernel void @load_v4i8_to_v4f32_unaligned_multiuse(ptr addrspace(1
 ; VI-NEXT:    s_mov_b32 s9, s3
 ; VI-NEXT:    s_waitcnt vmcnt(3)
 ; VI-NEXT:    v_lshlrev_b32_e32 v5, 8, v6
-; VI-NEXT:    v_cvt_f32_ubyte0_e32 v0, v6
 ; VI-NEXT:    s_waitcnt vmcnt(2)
 ; VI-NEXT:    v_lshlrev_b32_e32 v7, 8, v2
 ; VI-NEXT:    s_waitcnt vmcnt(1)
 ; VI-NEXT:    v_cvt_f32_ubyte0_e32 v2, v3
 ; VI-NEXT:    s_waitcnt vmcnt(0)
 ; VI-NEXT:    v_cvt_f32_ubyte0_e32 v1, v4
+; VI-NEXT:    v_cvt_f32_ubyte0_e32 v0, v6
 ; VI-NEXT:    v_or_b32_e32 v4, v5, v4
 ; VI-NEXT:    v_or_b32_e32 v5, v7, v3
 ; VI-NEXT:    v_mov_b32_e32 v3, v1
@@ -1821,14 +1819,14 @@ define amdgpu_kernel void @load_v4i8_to_v4f32_unaligned_multiuse(ptr addrspace(1
 ; GFX10-LABEL: load_v4i8_to_v4f32_unaligned_multiuse:
 ; GFX10:       ; %bb.0:
 ; GFX10-NEXT:    s_load_dwordx8 s[8:15], s[4:5], 0x24
-; GFX10-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
-; GFX10-NEXT:    v_mov_b32_e32 v7, 0
+; GFX10-NEXT:    v_lshlrev_b32_e32 v7, 2, v0
 ; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX10-NEXT:    s_clause 0x3
-; GFX10-NEXT:    global_load_ubyte v1, v0, s[12:13] offset:2
-; GFX10-NEXT:    global_load_ubyte v3, v0, s[12:13] offset:3
-; GFX10-NEXT:    global_load_ubyte v2, v0, s[14:15] offset:3
-; GFX10-NEXT:    global_load_ubyte v4, v0, s[14:15] offset:2
+; GFX10-NEXT:    global_load_ubyte v1, v7, s[12:13] offset:2
+; GFX10-NEXT:    global_load_ubyte v3, v7, s[12:13] offset:3
+; GFX10-NEXT:    global_load_ubyte v2, v7, s[14:15] offset:3
+; GFX10-NEXT:    global_load_ubyte v4, v7, s[14:15] offset:2
+; GFX10-NEXT:    v_mov_b32_e32 v7, 0
 ; GFX10-NEXT:    s_waitcnt vmcnt(2)
 ; GFX10-NEXT:    v_lshl_or_b32 v5, v3, 8, v1
 ; GFX10-NEXT:    v_cvt_f32_ubyte0_e32 v1, v1
@@ -1845,14 +1843,14 @@ define amdgpu_kernel void @load_v4i8_to_v4f32_unaligned_multiuse(ptr addrspace(1
 ; GFX9-LABEL: load_v4i8_to_v4f32_unaligned_multiuse:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_load_dwordx8 s[8:15], s[4:5], 0x24
-; GFX9-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; GFX9-NEXT:    v_lshlrev_b32_e32 v7, 2, v0
 ; GFX9-NEXT:    v_mov_b32_e32 v5, 0
 ; GFX9-NEXT:    s_mov_b32 s0, 0x4000405
 ; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-NEXT:    global_load_ubyte v1, v0, s[12:13] offset:2
-; GFX9-NEXT:    global_load_ubyte v3, v0, s[12:13] offset:3
-; GFX9-NEXT:    global_load_ubyte v2, v0, s[14:15] offset:3
-; GFX9-NEXT:    global_load_ubyte v4, v0, s[14:15] offset:2
+; GFX9-NEXT:    global_load_ubyte v1, v7, s[12:13] offset:2
+; GFX9-NEXT:    global_load_ubyte v3, v7, s[12:13] offset:3
+; GFX9-NEXT:    global_load_ubyte v2, v7, s[14:15] offset:3
+; GFX9-NEXT:    global_load_ubyte v4, v7, s[14:15] offset:2
 ; GFX9-NEXT:    s_waitcnt vmcnt(2)
 ; GFX9-NEXT:    v_lshl_or_b32 v6, v3, 8, v1
 ; GFX9-NEXT:    v_cvt_f32_ubyte0_e32 v1, v1
@@ -1871,22 +1869,22 @@ define amdgpu_kernel void @load_v4i8_to_v4f32_unaligned_multiuse(ptr addrspace(1
 ; GFX11-NEXT:    s_load_b256 s[0:7], s[4:5], 0x24
 ; GFX11-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; GFX11-NEXT:    v_dual_mov_b32 v6, 0 :: v_dual_lshlrev_b32 v5, 2, v0
 ; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-NEXT:    s_clause 0x3
-; GFX11-NEXT:    global_load_u8 v1, v0, s[4:5] offset:2
-; GFX11-NEXT:    global_load_u8 v3, v0, s[4:5] offset:3
-; GFX11-NEXT:    global_load_u8 v2, v0, s[6:7] offset:3
-; GFX11-NEXT:    global_load_u8 v0, v0, s[6:7] offset:2
+; GFX11-NEXT:    global_load_u8 v1, v5, s[4:5] offset:2
+; GFX11-NEXT:    global_load_u8 v3, v5, s[4:5] offset:3
+; GFX11-NEXT:    global_load_u8 v2, v5, s[6:7] offset:3
+; GFX11-NEXT:    global_load_u8 v0, v5, s[6:7] offset:2
 ; GFX11-NEXT:    s_waitcnt vmcnt(2)
 ; GFX11-NEXT:    v_lshl_or_b32 v4, v3, 8, v1
 ; GFX11-NEXT:    v_cvt_f32_ubyte0_e32 v1, v1
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    v_lshl_or_b32 v5, v2, 8, v0
-; GFX11-NEXT:    v_mov_b32_e32 v6, 0
 ; GFX11-NEXT:    v_cvt_f32_ubyte0_e32 v2, v0
 ; GFX11-NEXT:    v_cvt_f32_ubyte0_e32 v0, v3
 ; GFX11-NEXT:    v_mov_b32_e32 v3, v1
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_4)
 ; GFX11-NEXT:    v_perm_b32 v4, v4, v5, 0x4000405
 ; GFX11-NEXT:    s_clause 0x1
 ; GFX11-NEXT:    global_store_b128 v6, v[0:3], s[0:1]
@@ -2137,17 +2135,17 @@ define amdgpu_kernel void @load_v7i8_to_v7f32(ptr addrspace(1) noalias %out, ptr
 ; SI-NEXT:    s_mov_b32 s7, 0xf000
 ; SI-NEXT:    s_mov_b32 s10, 0
 ; SI-NEXT:    s_mov_b32 s11, s7
-; SI-NEXT:    v_lshlrev_b32_e32 v0, 3, v0
+; SI-NEXT:    v_lshlrev_b32_e32 v20, 3, v0
 ; SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; SI-NEXT:    s_mov_b64 s[8:9], s[2:3]
-; SI-NEXT:    v_mov_b32_e32 v1, 0
-; SI-NEXT:    buffer_load_ubyte v2, v[0:1], s[8:11], 0 addr64 offset:3
-; SI-NEXT:    buffer_load_ubyte v4, v[0:1], s[8:11], 0 addr64 offset:2
-; SI-NEXT:    buffer_load_ubyte v5, v[0:1], s[8:11], 0 addr64 offset:1
-; SI-NEXT:    buffer_load_ubyte v6, v[0:1], s[8:11], 0 addr64
-; SI-NEXT:    buffer_load_ubyte v7, v[0:1], s[8:11], 0 addr64 offset:5
-; SI-NEXT:    buffer_load_ubyte v8, v[0:1], s[8:11], 0 addr64 offset:4
-; SI-NEXT:    buffer_load_ubyte v9, v[0:1], s[8:11], 0 addr64 offset:6
+; SI-NEXT:    v_mov_b32_e32 v21, 0
+; SI-NEXT:    buffer_load_ubyte v2, v[20:21], s[8:11], 0 addr64 offset:3
+; SI-NEXT:    buffer_load_ubyte v4, v[20:21], s[8:11], 0 addr64 offset:2
+; SI-NEXT:    buffer_load_ubyte v5, v[20:21], s[8:11], 0 addr64 offset:1
+; SI-NEXT:    buffer_load_ubyte v6, v[20:21], s[8:11], 0 addr64
+; SI-NEXT:    buffer_load_ubyte v7, v[20:21], s[8:11], 0 addr64 offset:5
+; SI-NEXT:    buffer_load_ubyte v8, v[20:21], s[8:11], 0 addr64 offset:4
+; SI-NEXT:    buffer_load_ubyte v9, v[20:21], s[8:11], 0 addr64 offset:6
 ; SI-NEXT:    s_mov_b32 s6, -1
 ; SI-NEXT:    s_mov_b32 s4, s0
 ; SI-NEXT:    s_mov_b32 s5, s1
@@ -2179,8 +2177,8 @@ define amdgpu_kernel void @load_v7i8_to_v7f32(ptr addrspace(1) noalias %out, ptr
 ; VI-NEXT:    v_mov_b32_e32 v1, s3
 ; VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v0
 ; VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; VI-NEXT:    v_add_u32_e32 v2, vcc, 5, v0
-; VI-NEXT:    v_addc_u32_e32 v3, vcc, 0, v1, vcc
+; VI-NEXT:    v_add_u32_e32 v14, vcc, 5, v0
+; VI-NEXT:    v_addc_u32_e32 v15, vcc, 0, v1, vcc
 ; VI-NEXT:    v_add_u32_e32 v4, vcc, 4, v0
 ; VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; VI-NEXT:    v_add_u32_e32 v6, vcc, 1, v0
@@ -2191,7 +2189,7 @@ define amdgpu_kernel void @load_v7i8_to_v7f32(ptr addrspace(1) noalias %out, ptr
 ; VI-NEXT:    v_addc_u32_e32 v11, vcc, 0, v1, vcc
 ; VI-NEXT:    v_add_u32_e32 v12, vcc, 6, v0
 ; VI-NEXT:    v_addc_u32_e32 v13, vcc, 0, v1, vcc
-; VI-NEXT:    flat_load_ubyte v2, v[2:3]
+; VI-NEXT:    flat_load_ubyte v2, v[14:15]
 ; VI-NEXT:    flat_load_ubyte v3, v[4:5]
 ; VI-NEXT:    flat_load_ubyte v4, v[6:7]
 ; VI-NEXT:    flat_load_ubyte v5, v[8:9]
@@ -2221,17 +2219,17 @@ define amdgpu_kernel void @load_v7i8_to_v7f32(ptr addrspace(1) noalias %out, ptr
 ; GFX10-LABEL: load_v7i8_to_v7f32:
 ; GFX10:       ; %bb.0:
 ; GFX10-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; GFX10-NEXT:    v_lshlrev_b32_e32 v0, 3, v0
+; GFX10-NEXT:    v_lshlrev_b32_e32 v13, 3, v0
 ; GFX10-NEXT:    v_mov_b32_e32 v8, 0
 ; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX10-NEXT:    s_clause 0x6
-; GFX10-NEXT:    global_load_ubyte v1, v0, s[2:3] offset:5
-; GFX10-NEXT:    global_load_ubyte v2, v0, s[2:3] offset:4
-; GFX10-NEXT:    global_load_ubyte v6, v0, s[2:3] offset:6
-; GFX10-NEXT:    global_load_ubyte v3, v0, s[2:3] offset:3
-; GFX10-NEXT:    global_load_ubyte v4, v0, s[2:3] offset:2
-; GFX10-NEXT:    global_load_ubyte v5, v0, s[2:3] offset:1
-; GFX10-NEXT:    global_load_ubyte v7, v0, s[2:3]
+; GFX10-NEXT:    global_load_ubyte v1, v13, s[2:3] offset:5
+; GFX10-NEXT:    global_load_ubyte v2, v13, s[2:3] offset:4
+; GFX10-NEXT:    global_load_ubyte v6, v13, s[2:3] offset:6
+; GFX10-NEXT:    global_load_ubyte v3, v13, s[2:3] offset:3
+; GFX10-NEXT:    global_load_ubyte v4, v13, s[2:3] offset:2
+; GFX10-NEXT:    global_load_ubyte v5, v13, s[2:3] offset:1
+; GFX10-NEXT:    global_load_ubyte v7, v13, s[2:3]
 ; GFX10-NEXT:    s_waitcnt vmcnt(6)
 ; GFX10-NEXT:    v_lshlrev_b16 v0, 8, v1
 ; GFX10-NEXT:    s_waitcnt vmcnt(4)
@@ -2254,16 +2252,16 @@ define amdgpu_kernel void @load_v7i8_to_v7f32(ptr addrspace(1) noalias %out, ptr
 ; GFX9-LABEL: load_v7i8_to_v7f32:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; GFX9-NEXT:    v_lshlrev_b32_e32 v0, 3, v0
+; GFX9-NEXT:    v_lshlrev_b32_e32 v14, 3, v0
 ; GFX9-NEXT:    v_mov_b32_e32 v9, 0
 ; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-NEXT:    global_load_ubyte v1, v0, s[2:3] offset:5
-; GFX9-NEXT:    global_load_ubyte v2, v0, s[2:3] offset:6
-; GFX9-NEXT:    global_load_ubyte v3, v0, s[2:3] offset:3
-; GFX9-NEXT:    global_load_ubyte v4, v0, s[2:3] offset:2
-; GFX9-NEXT:    global_load_ubyte v5, v0, s[2:3] offset:1
-; GFX9-NEXT:    global_load_ubyte v7, v0, s[2:3]
-; GFX9-NEXT:    global_load_ubyte v8, v0, s[2:3] offset:4
+; GFX9-NEXT:    global_load_ubyte v1, v14, s[2:3] offset:5
+; GFX9-NEXT:    global_load_ubyte v2, v14, s[2:3] offset:6
+; GFX9-NEXT:    global_load_ubyte v3, v14, s[2:3] offset:3
+; GFX9-NEXT:    global_load_ubyte v4, v14, s[2:3] offset:2
+; GFX9-NEXT:    global_load_ubyte v5, v14, s[2:3] offset:1
+; GFX9-NEXT:    global_load_ubyte v7, v14, s[2:3]
+; GFX9-NEXT:    global_load_ubyte v8, v14, s[2:3] offset:4
 ; GFX9-NEXT:    s_waitcnt vmcnt(6)
 ; GFX9-NEXT:    v_lshlrev_b16_e32 v10, 8, v1
 ; GFX9-NEXT:    s_waitcnt vmcnt(5)
@@ -2289,16 +2287,16 @@ define amdgpu_kernel void @load_v7i8_to_v7f32(ptr addrspace(1) noalias %out, ptr
 ; GFX11-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-TRUE16-NEXT:    v_dual_mov_b32 v8, 0 :: v_dual_lshlrev_b32 v1, 3, v0
+; GFX11-TRUE16-NEXT:    v_dual_mov_b32 v8, 0 :: v_dual_lshlrev_b32 v11, 3, v0
 ; GFX11-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-TRUE16-NEXT:    s_clause 0x6
-; GFX11-TRUE16-NEXT:    global_load_d16_u8 v0, v1, s[2:3] offset:5
-; GFX11-TRUE16-NEXT:    global_load_d16_hi_u8 v0, v1, s[2:3] offset:4
-; GFX11-TRUE16-NEXT:    global_load_u8 v6, v1, s[2:3] offset:6
-; GFX11-TRUE16-NEXT:    global_load_u8 v2, v1, s[2:3] offset:3
-; GFX11-TRUE16-NEXT:    global_load_u8 v4, v1, s[2:3] offset:2
-; GFX11-TRUE16-NEXT:    global_load_u8 v5, v1, s[2:3] offset:1
-; GFX11-TRUE16-NEXT:    global_load_u8 v7, v1, s[2:3]
+; GFX11-TRUE16-NEXT:    global_load_d16_u8 v0, v11, s[2:3] offset:5
+; GFX11-TRUE16-NEXT:    global_load_d16_hi_u8 v0, v11, s[2:3] offset:4
+; GFX11-TRUE16-NEXT:    global_load_u8 v6, v11, s[2:3] offset:6
+; GFX11-TRUE16-NEXT:    global_load_u8 v2, v11, s[2:3] offset:3
+; GFX11-TRUE16-NEXT:    global_load_u8 v4, v11, s[2:3] offset:2
+; GFX11-TRUE16-NEXT:    global_load_u8 v5, v11, s[2:3] offset:1
+; GFX11-TRUE16-NEXT:    global_load_u8 v7, v11, s[2:3]
 ; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(5)
 ; GFX11-TRUE16-NEXT:    v_lshlrev_b16 v0.l, 8, v0.l
 ; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(4)
@@ -2326,16 +2324,16 @@ define amdgpu_kernel void @load_v7i8_to_v7f32(ptr addrspace(1) noalias %out, ptr
 ; GFX11-FAKE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-FAKE16-NEXT:    v_dual_mov_b32 v7, 0 :: v_dual_and_b32 v0, 0x3ff, v0
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FAKE16-NEXT:    v_lshlrev_b32_e32 v0, 3, v0
+; GFX11-FAKE16-NEXT:    v_lshlrev_b32_e32 v11, 3, v0
 ; GFX11-FAKE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-FAKE16-NEXT:    s_clause 0x6
-; GFX11-FAKE16-NEXT:    global_load_u8 v1, v0, s[2:3] offset:5
-; GFX11-FAKE16-NEXT:    global_load_u8 v2, v0, s[2:3] offset:4
-; GFX11-FAKE16-NEXT:    global_load_u8 v6, v0, s[2:3] offset:6
-; GFX11-FAKE16-NEXT:    global_load_u8 v3, v0, s[2:3] offset:3
-; GFX11-FAKE16-NEXT:    global_load_u8 v4, v0, s[2:3] offset:2
-; GFX11-FAKE16-NEXT:    global_load_u8 v5, v0, s[2:3] offset:1
-; GFX11-FAKE16-NEXT:    global_load_u8 v0, v0, s[2:3]
+; GFX11-FAKE16-NEXT:    global_load_u8 v1, v11, s[2:3] offset:5
+; GFX11-FAKE16-NEXT:    global_load_u8 v2, v11, s[2:3] offset:4
+; GFX11-FAKE16-NEXT:    global_load_u8 v6, v11, s[2:3] offset:6
+; GFX11-FAKE16-NEXT:    global_load_u8 v3, v11, s[2:3] offset:3
+; GFX11-FAKE16-NEXT:    global_load_u8 v4, v11, s[2:3] offset:2
+; GFX11-FAKE16-NEXT:    global_load_u8 v5, v11, s[2:3] offset:1
+; GFX11-FAKE16-NEXT:    global_load_u8 v0, v11, s[2:3]
 ; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(6)
 ; GFX11-FAKE16-NEXT:    v_lshlrev_b16 v1, 8, v1
 ; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(4)
@@ -2739,14 +2737,14 @@ define amdgpu_kernel void @v4i8_zext_v4i32_to_v4f32(ptr addrspace(1) noalias %ou
 ; SI-NEXT:    s_mov_b32 s7, 0xf000
 ; SI-NEXT:    s_mov_b32 s10, 0
 ; SI-NEXT:    s_mov_b32 s11, s7
-; SI-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; SI-NEXT:    v_lshlrev_b32_e32 v8, 2, v0
 ; SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; SI-NEXT:    s_mov_b64 s[8:9], s[2:3]
-; SI-NEXT:    v_mov_b32_e32 v1, 0
-; SI-NEXT:    buffer_load_ubyte v2, v[0:1], s[8:11], 0 addr64 offset:3
-; SI-NEXT:    buffer_load_ubyte v4, v[0:1], s[8:11], 0 addr64 offset:2
-; SI-NEXT:    buffer_load_ubyte v5, v[0:1], s[8:11], 0 addr64 offset:1
-; SI-NEXT:    buffer_load_ubyte v0, v[0:1], s[8:11], 0 addr64
+; SI-NEXT:    v_mov_b32_e32 v9, 0
+; SI-NEXT:    buffer_load_ubyte v2, v[8:9], s[8:11], 0 addr64 offset:3
+; SI-NEXT:    buffer_load_ubyte v4, v[8:9], s[8:11], 0 addr64 offset:2
+; SI-NEXT:    buffer_load_ubyte v5, v[8:9], s[8:11], 0 addr64 offset:1
+; SI-NEXT:    buffer_load_ubyte v0, v[8:9], s[8:11], 0 addr64
 ; SI-NEXT:    s_mov_b32 s6, -1
 ; SI-NEXT:    s_mov_b32 s4, s0
 ; SI-NEXT:    s_mov_b32 s5, s1
@@ -2770,13 +2768,13 @@ define amdgpu_kernel void @v4i8_zext_v4i32_to_v4f32(ptr addrspace(1) noalias %ou
 ; VI-NEXT:    v_mov_b32_e32 v1, s3
 ; VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v0
 ; VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; VI-NEXT:    v_add_u32_e32 v2, vcc, 1, v0
-; VI-NEXT:    v_addc_u32_e32 v3, vcc, 0, v1, vcc
+; VI-NEXT:    v_add_u32_e32 v8, vcc, 1, v0
+; VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v1, vcc
 ; VI-NEXT:    v_add_u32_e32 v4, vcc, 3, v0
 ; VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; VI-NEXT:    v_add_u32_e32 v6, vcc, 2, v0
 ; VI-NEXT:    v_addc_u32_e32 v7, vcc, 0, v1, vcc
-; VI-NEXT:    flat_load_ubyte v2, v[2:3]
+; VI-NEXT:    flat_load_ubyte v2, v[8:9]
 ; VI-NEXT:    flat_load_ubyte v3, v[4:5]
 ; VI-NEXT:    flat_load_ubyte v4, v[6:7]
 ; VI-NEXT:    flat_load_ubyte v0, v[0:1]
@@ -2795,14 +2793,14 @@ define amdgpu_kernel void @v4i8_zext_v4i32_to_v4f32(ptr addrspace(1) noalias %ou
 ; GFX10-LABEL: v4i8_zext_v4i32_to_v4f32:
 ; GFX10:       ; %bb.0:
 ; GFX10-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; GFX10-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; GFX10-NEXT:    v_lshlrev_b32_e32 v7, 2, v0
 ; GFX10-NEXT:    v_mov_b32_e32 v5, 0
 ; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX10-NEXT:    s_clause 0x3
-; GFX10-NEXT:    global_load_ubyte v1, v0, s[2:3] offset:1
-; GFX10-NEXT:    global_load_ubyte v2, v0, s[2:3] offset:2
-; GFX10-NEXT:    global_load_ubyte v4, v0, s[2:3]
-; GFX10-NEXT:    global_load_ubyte v3, v0, s[2:3] offset:3
+; GFX10-NEXT:    global_load_ubyte v1, v7, s[2:3] offset:1
+; GFX10-NEXT:    global_load_ubyte v2, v7, s[2:3] offset:2
+; GFX10-NEXT:    global_load_ubyte v4, v7, s[2:3]
+; GFX10-NEXT:    global_load_ubyte v3, v7, s[2:3] offset:3
 ; GFX10-NEXT:    s_waitcnt vmcnt(2)
 ; GFX10-NEXT:    v_cvt_f32_ubyte0_e32 v2, v2
 ; GFX10-NEXT:    s_waitcnt vmcnt(1)
@@ -2817,13 +2815,13 @@ define amdgpu_kernel void @v4i8_zext_v4i32_to_v4f32(ptr addrspace(1) noalias %ou
 ; GFX9-LABEL: v4i8_zext_v4i32_to_v4f32:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; GFX9-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; GFX9-NEXT:    v_lshlrev_b32_e32 v8, 2, v0
 ; GFX9-NEXT:    v_mov_b32_e32 v5, 0
 ; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-NEXT:    global_load_ubyte v1, v0, s[2:3] offset:1
-; GFX9-NEXT:    global_load_ubyte v2, v0, s[2:3] offset:2
-; GFX9-NEXT:    global_load_ubyte v4, v0, s[2:3]
-; GFX9-NEXT:    global_load_ubyte v3, v0, s[2:3] offset:3
+; GFX9-NEXT:    global_load_ubyte v1, v8, s[2:3] offset:1
+; GFX9-NEXT:    global_load_ubyte v2, v8, s[2:3] offset:2
+; GFX9-NEXT:    global_load_ubyte v4, v8, s[2:3]
+; GFX9-NEXT:    global_load_ubyte v3, v8, s[2:3] offset:3
 ; GFX9-NEXT:    s_mov_b32 s2, 0xc0c0004
 ; GFX9-NEXT:    s_waitcnt vmcnt(2)
 ; GFX9-NEXT:    v_cvt_f32_ubyte0_e32 v2, v2
@@ -2863,15 +2861,16 @@ define amdgpu_kernel void @v4i8_zext_v4i32_to_v4f32(ptr addrspace(1) noalias %ou
 ; GFX11-FAKE16-LABEL: v4i8_zext_v4i32_to_v4f32:
 ; GFX11-FAKE16:       ; %bb.0:
 ; GFX11-FAKE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
-; GFX11-FAKE16-NEXT:    v_dual_mov_b32 v5, 0 :: v_dual_and_b32 v0, 0x3ff, v0
+; GFX11-FAKE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FAKE16-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; GFX11-FAKE16-NEXT:    v_lshlrev_b32_e32 v5, 2, v0
 ; GFX11-FAKE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-FAKE16-NEXT:    s_clause 0x3
-; GFX11-FAKE16-NEXT:    global_load_u8 v1, v0, s[2:3] offset:1
-; GFX11-FAKE16-NEXT:    global_load_u8 v2, v0, s[2:3] offset:2
-; GFX11-FAKE16-NEXT:    global_load_u8 v4, v0, s[2:3]
-; GFX11-FAKE16-NEXT:    global_load_u8 v0, v0, s[2:3] offset:3
+; GFX11-FAKE16-NEXT:    global_load_u8 v1, v5, s[2:3] offset:1
+; GFX11-FAKE16-NEXT:    global_load_u8 v2, v5, s[2:3] offset:2
+; GFX11-FAKE16-NEXT:    global_load_u8 v4, v5, s[2:3]
+; GFX11-FAKE16-NEXT:    global_load_u8 v0, v5, s[2:3] offset:3
+; GFX11-FAKE16-NEXT:    v_mov_b32_e32 v5, 0
 ; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(2)
 ; GFX11-FAKE16-NEXT:    v_cvt_f32_ubyte0_e32 v2, v2
 ; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(1)
@@ -3466,13 +3465,13 @@ define amdgpu_kernel void @cvt_f32_ubyte0_vector() local_unnamed_addr {
 ; GFX10-LABEL: cvt_f32_ubyte0_vector:
 ; GFX10:       ; %bb.0: ; %entry
 ; GFX10-NEXT:    s_load_dwordx2 s[0:1], s[0:1], 0x0
-; GFX10-NEXT:    v_mov_b32_e32 v0, 0
+; GFX10-NEXT:    v_mov_b32_e32 v7, 0
 ; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX10-NEXT:    s_clause 0x3
-; GFX10-NEXT:    global_load_ubyte v1, v0, s[0:1] offset:1
-; GFX10-NEXT:    global_load_ubyte v2, v0, s[0:1] offset:3
-; GFX10-NEXT:    global_load_ubyte v3, v0, s[0:1]
-; GFX10-NEXT:    global_load_ubyte v4, v0, s[0:1] offset:2
+; GFX10-NEXT:    global_load_ubyte v1, v7, s[0:1] offset:1
+; GFX10-NEXT:    global_load_ubyte v2, v7, s[0:1] offset:3
+; GFX10-NEXT:    global_load_ubyte v3, v7, s[0:1]
+; GFX10-NEXT:    global_load_ubyte v4, v7, s[0:1] offset:2
 ; GFX10-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; GFX10-NEXT:    s_load_dword s0, s[0:1], 0x0
 ; GFX10-NEXT:    s_waitcnt vmcnt(3)
@@ -3498,14 +3497,14 @@ define amdgpu_kernel void @cvt_f32_ubyte0_vector() local_unnamed_addr {
 ;
 ; GFX9-LABEL: cvt_f32_ubyte0_vector:
 ; GFX9:       ; %bb.0: ; %entry
-; GFX9-NEXT:    global_load_dwordx2 v[0:1], v[0:1], off
+; GFX9-NEXT:    global_load_dwordx2 v[14:15], v[0:1], off
 ; GFX9-NEXT:    s_mov_b32 s0, 0x4020c0c
 ; GFX9-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-NEXT:    global_load_ubyte v2, v[0:1], off offset:1
-; GFX9-NEXT:    global_load_ubyte v3, v[0:1], off offset:3
-; GFX9-NEXT:    global_load_ubyte v4, v[0:1], off
-; GFX9-NEXT:    global_load_dword v5, v[0:1], off
-; GFX9-NEXT:    global_load_ubyte v6, v[0:1], off offset:2
+; GFX9-NEXT:    global_load_ubyte v2, v[14:15], off offset:1
+; GFX9-NEXT:    global_load_ubyte v3, v[14:15], off offset:3
+; GFX9-NEXT:    global_load_ubyte v4, v[14:15], off
+; GFX9-NEXT:    global_load_dword v5, v[14:15], off
+; GFX9-NEXT:    global_load_ubyte v6, v[14:15], off offset:2
 ; GFX9-NEXT:    s_waitcnt vmcnt(4)
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v0, 8, v2
 ; GFX9-NEXT:    s_waitcnt vmcnt(3)
@@ -3530,13 +3529,13 @@ define amdgpu_kernel void @cvt_f32_ubyte0_vector() local_unnamed_addr {
 ; GFX11-LABEL: cvt_f32_ubyte0_vector:
 ; GFX11:       ; %bb.0: ; %entry
 ; GFX11-NEXT:    s_load_b64 s[0:1], s[0:1], 0x0
-; GFX11-NEXT:    v_mov_b32_e32 v0, 0
+; GFX11-NEXT:    v_mov_b32_e32 v5, 0
 ; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-NEXT:    s_clause 0x3
-; GFX11-NEXT:    global_load_u8 v1, v0, s[0:1] offset:3
-; GFX11-NEXT:    global_load_u8 v2, v0, s[0:1] offset:1
-; GFX11-NEXT:    global_load_u8 v3, v0, s[0:1] offset:2
-; GFX11-NEXT:    global_load_u8 v0, v0, s[0:1]
+; GFX11-NEXT:    global_load_u8 v1, v5, s[0:1] offset:3
+; GFX11-NEXT:    global_load_u8 v2, v5, s[0:1] offset:1
+; GFX11-NEXT:    global_load_u8 v3, v5, s[0:1] offset:2
+; GFX11-NEXT:    global_load_u8 v0, v5, s[0:1]
 ; GFX11-NEXT:    s_load_b32 s0, s[0:1], 0x0
 ; GFX11-NEXT:    s_waitcnt vmcnt(3)
 ; GFX11-NEXT:    v_lshlrev_b32_e32 v4, 8, v1
