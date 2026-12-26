@@ -320,16 +320,6 @@ INTERCEPTOR(void, malloc_stats, void) {
 #define MSAN_MAYBE_INTERCEPT_MALLOC_STATS
 #endif
 
-INTERCEPTOR(char *, strcpy, char *dest, const char *src) {
-  ENSURE_MSAN_INITED();
-  GET_STORE_STACK_TRACE;
-  SIZE_T n = internal_strlen(src);
-  CHECK_UNPOISONED_STRING(src + n, 0);
-  char *res = REAL(strcpy)(dest, src);
-  CopyShadowAndOrigin(dest, src, n + 1, &stack);
-  return res;
-}
-
 INTERCEPTOR(char *, strncpy, char *dest, const char *src, SIZE_T n) {
   ENSURE_MSAN_INITED();
   GET_STORE_STACK_TRACE;
@@ -1441,6 +1431,10 @@ int OnExit() {
   __msan_unpoison(ptr, size)
 #define COMMON_INTERCEPTOR_READ_RANGE(ctx, ptr, size) \
   CHECK_UNPOISONED_CTX(ctx, ptr, size)
+#define COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, func, to, to_size, from, \
+                                        from_size)                    \
+  COMMON_INTERCEPTOR_READ_RANGE(ctx, from + from_size - 1,            \
+                                common_flags()->strict_string_checks ? 1 : 0)
 #define COMMON_INTERCEPTOR_INITIALIZE_RANGE(ptr, size) \
   __msan_unpoison(ptr, size)
 #define COMMON_INTERCEPTOR_ENTER(ctx, func, ...)              \
@@ -1505,10 +1499,16 @@ int OnExit() {
     return __msan_memcpy(to, from, size);                   \
   }
 
+#define COMMON_INTERCEPTOR_COPY_RANGE(ctx, to, from, size) \
+  do {                                                     \
+    (void)(ctx);                                           \
+    GET_STORE_STACK_TRACE;                                 \
+    CopyShadowAndOrigin(to, from, size, &stack);           \
+  } while (false)
+
 #define COMMON_INTERCEPTOR_COPY_STRING(ctx, to, from, size) \
   do {                                                      \
-    GET_STORE_STACK_TRACE;                                  \
-    CopyShadowAndOrigin(to, from, size, &stack);            \
+    COMMON_INTERCEPTOR_COPY_RANGE(ctx, to, from, size);     \
     __msan_unpoison(to + size, 1);                          \
   } while (false)
 
@@ -1829,7 +1829,6 @@ void InitializeInterceptors() {
   INTERCEPT_FUNCTION(wmemcpy);
   MSAN_MAYBE_INTERCEPT_WMEMPCPY;
   INTERCEPT_FUNCTION(wmemmove);
-  INTERCEPT_FUNCTION(strcpy);
   MSAN_MAYBE_INTERCEPT_STPCPY;
   MSAN_MAYBE_INTERCEPT_STPNCPY;
   INTERCEPT_FUNCTION(strdup);

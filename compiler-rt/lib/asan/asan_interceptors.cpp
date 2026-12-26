@@ -125,6 +125,15 @@ DECLARE_REAL_AND_INTERCEPTOR(void, free, void*)
     ASAN_WRITE_RANGE(ctx, ptr, size)
 #  define COMMON_INTERCEPTOR_READ_RANGE(ctx, ptr, size) \
     ASAN_READ_RANGE(ctx, ptr, size)
+#  define COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, func, dst, dst_size, src, \
+                                          src_size)                      \
+    do {                                                                 \
+      if (flags()->replace_str) {                                        \
+        CHECK_RANGES_OVERLAP(#func, dst, dst_size, src, src_size);       \
+        COMMON_INTERCEPTOR_READ_RANGE(ctx, src, src_size);               \
+        COMMON_INTERCEPTOR_WRITE_RANGE(ctx, dst, dst_size);              \
+      }                                                                  \
+    } while (false)
 #  define COMMON_INTERCEPTOR_ENTER(ctx, func, ...) \
     ASAN_INTERCEPTOR_ENTER(ctx, func);             \
     do {                                           \
@@ -624,28 +633,6 @@ INTERCEPTOR(char*, strncat, char* to, const char* from, usize size) {
   return REAL(strncat)(to, from, size);
 }
 
-INTERCEPTOR(char*, strcpy, char* to, const char* from) {
-  void* ctx;
-  ASAN_INTERCEPTOR_ENTER(ctx, strcpy);
-  if constexpr (SANITIZER_APPLE) {
-    // strcpy is called from malloc_default_purgeable_zone()
-    // in __asan::ReplaceSystemAlloc() on Mac.
-    if (UNLIKELY(!AsanInited()))
-      return REAL(strcpy)(to, from);
-  } else {
-    if (!TryAsanInitFromRtl())
-      return REAL(strcpy)(to, from);
-  }
-
-  if (flags()->replace_str) {
-    uptr from_size = internal_strlen(from) + 1;
-    CHECK_RANGES_OVERLAP("strcpy", to, from_size, from, from_size);
-    ASAN_READ_RANGE(ctx, from, from_size);
-    ASAN_WRITE_RANGE(ctx, to, from_size);
-  }
-  return REAL(strcpy)(to, from);
-}
-
 INTERCEPTOR(wchar_t*, wcscpy, wchar_t* to, const wchar_t* from) {
   void* ctx;
   ASAN_INTERCEPTOR_ENTER(ctx, wcscpy);
@@ -909,7 +896,6 @@ void InitializeAsanInterceptors() {
 
   // Intercept str* functions.
   ASAN_INTERCEPT_FUNC(strcat);
-  ASAN_INTERCEPT_FUNC(strcpy);
   ASAN_INTERCEPT_FUNC(strncat);
   ASAN_INTERCEPT_FUNC(strncpy);
   ASAN_INTERCEPT_FUNC(strdup);
