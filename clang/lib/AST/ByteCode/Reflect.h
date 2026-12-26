@@ -12,11 +12,7 @@
 #include "clang/AST/APValue.h"
 #include "clang/AST/ComparisonCategories.h"
 #include "clang/AST/Reflection.h"
-#include "llvm/ADT/APSInt.h"
-#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
-#include <cstddef>
-#include <cstdint>
 
 namespace clang {
 namespace interp {
@@ -30,6 +26,8 @@ public:
   Reflect() : Kind(ReflectionKind::Null), Operand(nullptr) {}
   Reflect(ReflectionKind Kind, const void *Operand)
       : Kind(Kind), Operand(Operand) {}
+
+  ReflectionKind getKind() const { return Kind; }
 
   ComparisonCategoryResult compare(const Reflect &RHS) const {
     llvm::FoldingSetNodeID LID, RID;
@@ -46,6 +44,14 @@ public:
   }
   APValue toAPValue(const ASTContext &Ctx) const {
     return APValue(Kind, Operand);
+  }
+
+  std::string toDiagnosticString(const ASTContext &) const {
+    // FIXME: Properly implement.
+    std::string Str;
+    llvm::raw_string_ostream OS(Str);
+    print(OS);
+    return Str;
   }
 };
 

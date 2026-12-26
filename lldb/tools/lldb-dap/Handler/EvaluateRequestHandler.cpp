@@ -68,15 +68,14 @@ static lldb::SBValue EvaluateVariableExpression(lldb::SBTarget &target,
                                                 bool run_as_expression) {
   const char *expression_cstr = expression.c_str();
 
-  lldb::SBValue value;
   if (frame) {
     // Check if it is a variable or an expression path for a variable. i.e.
     // 'foo->bar' finds the 'bar' variable. It is more reliable than the
     // expression parser in many cases and it is faster.
     lldb::DILMode mode =
         run_as_expression ? lldb::eDILModeFull : lldb::eDILModeLegacy;
-    value = frame.GetValueForVariablePathWithMode(expression_cstr, mode,
-                                                  lldb::eDynamicDontRunTarget);
+    lldb::SBValue value = frame.GetValueForVariablePathWithMode(
+        expression_cstr, mode, lldb::eDynamicDontRunTarget);
     if (value || !run_as_expression)
       return value;
 
@@ -84,9 +83,10 @@ static lldb::SBValue EvaluateVariableExpression(lldb::SBTarget &target,
   }
 
   if (run_as_expression)
-    value = target.EvaluateExpression(expression_cstr);
+    return target.EvaluateExpression(expression_cstr);
 
-  return value;
+  // Without a frame, try looking up global variables.
+  return target.FindFirstGlobalVariable(expression_cstr);
 }
 
 /// Evaluates the given expression in the context of a stack frame.
@@ -121,7 +121,6 @@ EvaluateRequestHandler::Run(const EvaluateArguments &arguments) const {
       const char *error = result.GetError(/*only_if_no_immediate=*/true);
       return llvm::make_error<DAPError>(
           error ? std::string(error) : "error: evaluate failed",
-          /**error_code=*/llvm::inconvertibleErrorCode(),
           /**show_user= */ false);
     }
 
@@ -134,7 +133,6 @@ EvaluateRequestHandler::Run(const EvaluateArguments &arguments) const {
     return llvm::make_error<DAPError>(
         "Cannot evaluate expressions while the process is running. Pause "
         "the process and try again.",
-        /**error_code=*/llvm::inconvertibleErrorCode(),
         /**show_user=*/false);
 
   // If the user expression is empty, evaluate the last valid variable
@@ -142,7 +140,9 @@ EvaluateRequestHandler::Run(const EvaluateArguments &arguments) const {
   if (expression.empty() && is_repl_context)
     expression = dap.last_valid_variable_expression;
 
-  const bool run_as_expression = evaluate_context != eEvaluateContextHover;
+  // Hover and Variables context should only look up variables.
+  const bool run_as_expression = evaluate_context != eEvaluateContextHover &&
+                                 evaluate_context != eEvaluateContextVariables;
   lldb::SBValue value = EvaluateVariableExpression(
       dap.target, frame, expression, run_as_expression);
 

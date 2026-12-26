@@ -16,15 +16,11 @@ namespace mlir {
 namespace LLVM {
 class LLVMFuncOp;
 } // namespace LLVM
-
-namespace omp {
+} // namespace mlir
 
 /// Generate the code for registering conversion passes.
 #define GEN_PASS_DECL
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/OpenMP/Transforms/Passes.h.inc"
-
-} // namespace omp
-} // namespace mlir
 
 #endif // MLIR_DIALECT_OPENMP_TRANSFORMS_PASSES_H

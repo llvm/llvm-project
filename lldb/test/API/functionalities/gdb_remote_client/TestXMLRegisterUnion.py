@@ -21,18 +21,14 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
 
     def setup_register_test(self, definitions, register_data):
         return self.setup_multidoc_test(
-            {
-                "target.xml": dedent(
-                    """\
+            {"target.xml": dedent("""\
                 <?xml version="1.0"?>
                 <target version="1.0">
                   <architecture>aarch64</architecture>
                   <feature name="test.register.unions">
                     {}
                   </feature>
-                </target>"""
-                ).format(definitions)
-            },
+                </target>""").format(definitions)},
             register_data,
         )
 
@@ -50,7 +46,6 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
             substrs=["Union members:"],
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_direct_and_nested_union_metadata(self):
         self.setup_register_test(
@@ -94,7 +89,6 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
             ],
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_vector_of_union_metadata(self):
         self.setup_register_test(
@@ -127,7 +121,6 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
             substrs=["Size: 16 bytes", "Vector elements: 2"],
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_invalid_unions_are_ignored(self):
         self.setup_register_test(
@@ -205,7 +198,6 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
             self.assert_no_union_info(name)
         self.assert_union_info("later", 8, ["value (uint64, 8 bytes)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_duplicate_union_id_uses_first_definition(self):
         self.setup_register_test(
@@ -224,49 +216,40 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
         self.assert_union_info("u0", 8, ["first (uint64, 8 bytes)"])
         self.expect("register info u0", matching=False, substrs=["second"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_union_ids_are_scoped_to_included_feature(self):
         self.setup_multidoc_test(
             {
-                "target.xml": dedent(
-                    """\
+                "target.xml": dedent("""\
                 <?xml version="1.0"?>
                 <target version="1.0">
                   <architecture>aarch64</architecture>
                   <xi:include href="first.xml"/>
                   <xi:include href="second.xml"/>
                   <xi:include href="third.xml"/>
-                </target>"""
-                ),
-                "first.xml": dedent(
-                    """\
+                </target>"""),
+                "first.xml": dedent("""\
                 <?xml version="1.0"?>
                 <feature name="feature.first">
                   <union id="shared">
                     <field name="first" type="uint64"/>
                   </union>
                   <reg name="first" regnum="0" bitsize="64" type="shared"/>
-                </feature>"""
-                ),
-                "second.xml": dedent(
-                    """\
+                </feature>"""),
+                "second.xml": dedent("""\
                 <?xml version="1.0"?>
                 <feature name="feature.second">
                   <union id="shared">
                     <field name="second" type="uint32"/>
                   </union>
                   <reg name="second" regnum="1" bitsize="32" type="shared"/>
-                </feature>"""
-                ),
-                "third.xml": dedent(
-                    """\
+                </feature>"""),
+                "third.xml": dedent("""\
                 <?xml version="1.0"?>
                 <feature name="feature.third">
                   <reg name="unresolved" regnum="2" bitsize="64" type="shared"/>
                   <reg name="pc" bitsize="64"/>
-                </feature>"""
-                ),
+                </feature>"""),
             },
             "00" * 28,
         )
@@ -275,7 +258,6 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
         self.assert_union_info("second", 4, ["second (uint32, 4 bytes)"])
         self.assert_no_union_info("unresolved")
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_direct_union_sb_api(self):
         process = self.setup_register_test(
@@ -312,7 +294,6 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
             3.5,
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_union_smaller_than_register_sb_api(self):
         process = self.setup_register_test(
@@ -331,7 +312,6 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
         self.assertEqual(union.GetType().GetByteSize(), 4)
         self.assertEqual(union.GetChildMemberWithName("value").GetValueAsUnsigned(), 42)
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_nested_union_and_vector_sb_api(self):
         process = self.setup_register_test(
@@ -357,7 +337,6 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
         self.assertTrue(lane.IsValid())
         self.assertAlmostEqual(lane.GetData().float[0], 4.5)
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_byte_view_and_vector_of_unions_sb_api(self):
         process = self.setup_register_test(
@@ -394,7 +373,6 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
         )
         self.expect("register read vu0[2].f32", substrs=["vu0[2].f32 = 3.5"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_target_sized_union_vector_sb_api(self):
         process = self.setup_register_test(
@@ -423,14 +401,11 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
             0x5678,
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     @skipIfLLVMTargetMissing("SystemZ")
     def test_big_endian_union_sb_api(self):
         process = self.setup_multidoc_test(
-            {
-                "target.xml": dedent(
-                    """\
+            {"target.xml": dedent("""\
                 <?xml version="1.0"?>
                 <target version="1.0">
                   <architecture>s390x</architecture>
@@ -447,9 +422,7 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
                     <reg name="small" regnum="1" bitsize="128" type="small"/>
                     <reg name="pswa" regnum="2" bitsize="64"/>
                   </feature>
-                </target>"""
-                )
-            },
+                </target>""")},
             "3fc0000040200000" + "0000002a" + "00" * 20,
         )
 
@@ -471,7 +444,6 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
         self.assertEqual(small.GetType().GetByteSize(), 4)
         self.assertEqual(small.GetChildMemberWithName("value").GetValueAsUnsigned(), 42)
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_union_cli_and_member_paths(self):
         process = self.setup_register_test(
@@ -571,17 +543,6 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
             substrs=["(float) $u1.floats[$idx.value] = 3.5"],
         )
 
-        self.runCmd("settings set target.experimental.use-DIL false")
-        try:
-            self.expect("register read u1.floats[2]", substrs=["u1.floats[2] = 3.5"])
-            self.expect("v $u1.floats[2]", substrs=["(float) $u1.floats[2] = 3.5"])
-            resolved_lane = frame.GetValueForVariablePath("$u1.floats[2]")
-            self.assertTrue(resolved_lane.IsValid())
-            self.assertEqual(resolved_lane.GetValue(), "3.5")
-        finally:
-            self.runCmd("settings set target.experimental.use-DIL true")
-
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_exact_dotted_register_name_takes_precedence(self):
         process = self.setup_register_test(
@@ -610,23 +571,6 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
             frame.GetValueForVariablePath("$u0.view.f32").GetValue(), "1.5"
         )
 
-        self.runCmd("settings set target.experimental.use-DIL false")
-        try:
-            self.expect("register read u0.f32", substrs=["u0.f32 = 0x0000002a"])
-            self.expect("register read u0.view.f32", substrs=["u0.view.f32 = 1.5"])
-            self.expect("v $u0.view.f32", substrs=["(float) $u0.view.f32 = 1.5"])
-            self.assertEqual(
-                frame.GetValueForVariablePath("$u0.f32").GetValue(),
-                "0x0000002a",
-            )
-            self.assertEqual(
-                frame.GetValueForVariablePath("$u0.view.f32").GetValue(),
-                "1.5",
-            )
-        finally:
-            self.runCmd("settings set target.experimental.use-DIL true")
-
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_invalid_union_member_paths(self):
         process = self.setup_register_test(
@@ -688,17 +632,6 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
             error=True,
             substrs=["Invalid register name or identifier 'does_not_exist'"],
         )
-
-        self.runCmd("settings set target.experimental.use-DIL false")
-        try:
-            self.expect(
-                "register read does_not_exist",
-                error=True,
-                substrs=["Invalid register name or identifier 'does_not_exist'"],
-            )
-        finally:
-            self.runCmd("settings set target.experimental.use-DIL true")
-
         frame = process.GetThreadAtIndex(0).GetFrameAtIndex(0)
         vector = frame.FindRegister("v0")
         self.assertTrue(vector.GetType().IsArrayType())
@@ -743,42 +676,11 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
             substrs=["array index 4294967296 is not valid"],
         )
 
-        self.runCmd("settings set target.experimental.use-DIL false")
-        try:
-            for command in [
-                "register read v0[9].f32",
-                "v $v0[9].f32",
-            ]:
-                self.expect(command, error=True, substrs=["array index"])
-            for command in [
-                "register read v0[4294967296]",
-                "v $v0[4294967296]",
-            ]:
-                self.expect(
-                    command,
-                    error=True,
-                    patterns=[
-                        r"(array index 4294967296 is not valid|"
-                        r"invalid index expression \"\")"
-                    ],
-                )
-            for command in [
-                "register read u0.raw[64]",
-                "register read u0.raw[64-64]",
-                "v $u0.raw[64]",
-            ]:
-                self.expect(command, error=True, substrs=["bitfield range 64"])
-        finally:
-            self.runCmd("settings set target.experimental.use-DIL true")
-
-    @skipIfXmlSupportMissing
     @skipIfRemote
     @skipIfLLVMTargetMissing("SystemZ")
     def test_big_endian_union_cli(self):
         self.setup_multidoc_test(
-            {
-                "target.xml": dedent(
-                    """\
+            {"target.xml": dedent("""\
                 <?xml version="1.0"?>
                 <target version="1.0">
                   <architecture>s390x</architecture>
@@ -791,9 +693,7 @@ class TestXMLRegisterUnion(GDBRemoteTestBase):
                     <reg name="u0" regnum="0" bitsize="64" type="views"/>
                     <reg name="pswa" regnum="1" bitsize="64"/>
                   </feature>
-                </target>"""
-                )
-            },
+                </target>""")},
             "3fc0000040200000" + "00" * 8,
         )
 

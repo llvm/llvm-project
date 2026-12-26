@@ -23,9 +23,9 @@ namespace mlir {
 template <typename ConcreteDialect>
 void registerDialect(DialectRegistry &registry);
 
+} // namespace mlir
+
 #define GEN_PASS_DECL
 #include "clang/CIR/Dialect/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // CIR_DIALECT_TRANSFORMS_PASSDETAIL_H

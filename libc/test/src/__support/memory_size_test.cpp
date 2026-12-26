@@ -71,6 +71,15 @@ TEST(LlvmLibcMemSizeTest, Multiplication) {
   ASSERT_FALSE((half * half).valid());
   ASSERT_FALSE((half * SafeMemSize{static_cast<size_t>(3)}).valid());
   ASSERT_FALSE((third * SafeMemSize{static_cast<size_t>(4)}).valid());
+
+  auto invalid = SafeMemSize{static_cast<size_t>(-1)};
+  ASSERT_FALSE((invalid * invalid).valid());
+  ASSERT_FALSE((invalid * SafeMemSize{static_cast<size_t>(0)}).valid());
+  ASSERT_FALSE((SafeMemSize{static_cast<size_t>(0)} * invalid).valid());
+  ASSERT_FALSE((invalid * SafeMemSize{static_cast<size_t>(2)}).valid());
+  ASSERT_FALSE((SafeMemSize{static_cast<size_t>(2)} * invalid).valid());
+  ASSERT_FALSE(
+      ((invalid * SafeMemSize{static_cast<size_t>(2)}) * invalid).valid());
 }
 
 TEST(LlvmLibcMemSizeTest, AlignUp) {

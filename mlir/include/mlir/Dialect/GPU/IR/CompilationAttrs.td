@@ -204,7 +204,10 @@ def GPU_ObjectAttr : GPU_Attr<"Object", "object"> {
     code.
 
     Object properties are specified through the `properties` dictionary
-    attribute and can be used to define additional information.
+    attribute and can be used to define additional information. For example,
+    on an `Assembly` object, the CUDA runtime uses `O` as the optimization
+    level of its just-in-time (JIT) compiler, and the Level Zero runtime passes
+    `jit_options` to its JIT compiler as build flags.
 
     Kernel metadata is specified through the `kernels` parameter, and can be
     used to specify additional information on a kernel by kernel basis.
@@ -215,6 +218,7 @@ def GPU_ObjectAttr : GPU_Attr<"Object", "object"> {
     ```
       #gpu.object<#rocdl.target, offload = "..."> // An offload object.
       #gpu.object<#nvvm.target, properties = {O = 3 : i32}, assembly = "..."> // An assembly object with additional properties.
+      #gpu.object<#xevm.target, properties = {O = 2 : i32, jit_options = "-ze-opt-large-register-file"}, assembly = "..."> // An assembly object with JIT options.
       #gpu.object<#rocdl.target, bin = "..."> // A binary object.
       #gpu.object<#nvvm.target, "..."> // A fatbin object.
       #gpu.object<#nvvm.target, kernels = #gpu.kernel_table<...>, "..."> // An object with a kernel table.
@@ -264,12 +268,34 @@ def GPU_SelectObjectAttr : GPU_Attr<"SelectObject", "select_object", [
 
     The first object in a `gpu.binary` operation is selected if no target is
     specified.
+
+    The selected object is loaded by a global constructor and unloaded by a
+    global destructor. The optional `priority` parameter sets the priority of
+    both, defaulting to 123. A priority can only be specified together with a
+    target; use the index `0` to select the first object.
+
+    ```mlir
+      #gpu.select_object                    // Select the first object.
+      #gpu.select_object<1>                 // Select the second object.
+      #gpu.select_object<#nvvm.target>      // Select the NVVM object.
+      #gpu.select_object<0, priority = 101> // Load with priority 101.
+    ```
   }];
   let parameters = (ins
-    OptionalParameter<"Attribute", "Target to select for embedding.">:$target
+    OptionalParameter<"Attribute", "Target to select for embedding.">:$target,
+    DefaultValuedParameter<"uint16_t", "SelectObjectAttr::kDefaultPriority",
+      "Priority of the global constructor and destructor.">:$priority
   );
+  let builders = [
+    AttrBuilder<(ins "Attribute":$target), [{
+      return $_get($_ctxt, target, kDefaultPriority);
+    }]>
+  ];
+  let extraClassDeclaration = [{
+    static constexpr uint16_t kDefaultPriority = 123;
+  }];
   let assemblyFormat = [{
-    (`<` $target^ `>`)?
+    (`<` $target^ (`,` `priority` `=` $priority^)? `>`)?
   }];
   let genVerifyDecl = 1;
 }

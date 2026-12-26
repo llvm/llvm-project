@@ -57,7 +57,6 @@
 
 namespace llvm {
 
-class AAResults;
 class LiveIntervals;
 class NodeSet;
 class SMSchedule;
@@ -306,8 +305,6 @@ class LLVM_ABI SwingSchedulerDAG : public ScheduleDAGInstrs {
   SetVector<SUnit *> NodeOrder;
 
   using NodeSetType = SmallVector<NodeSet, 8>;
-  using ValueMapTy = DenseMap<unsigned, unsigned>;
-  using MBBVectorTy = SmallVectorImpl<MachineBasicBlock *>;
   using InstrMapTy = DenseMap<MachineInstr *, MachineInstr *>;
 
   /// Instructions to change when emitting the final schedule.
@@ -326,6 +323,8 @@ class LLVM_ABI SwingSchedulerDAG : public ScheduleDAGInstrs {
   /// Used to compute loop-carried dependencies (i.e.,
   /// addLoopCarriedDependences).
   BatchAAResults BAA;
+
+  MachineDominatorTree *MDT = nullptr;
 
   /// Helper class to implement Johnson's circuit finding algorithm.
   class Circuits {
@@ -375,7 +374,7 @@ public:
                     MachineOptimizationRemarkEmitter *ORE, MachineLoop &L,
                     LiveIntervals &lis, const RegisterClassInfo &rci,
                     unsigned II, TargetInstrInfo::PipelinerLoopInfo *PLI,
-                    AliasAnalysis *AA);
+                    AliasAnalysis *AA, MachineDominatorTree *MDT = nullptr);
 
   void schedule() override;
   void finishBlock() override;

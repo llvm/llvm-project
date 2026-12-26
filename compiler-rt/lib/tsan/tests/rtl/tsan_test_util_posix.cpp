@@ -56,6 +56,19 @@ void TestMutexBeforeInit() {
   atexit(AtExit);
 }
 
+static bool pass_reports_through;
+
+void TestPassReportsThrough(bool enable) {
+  // Reports that reach the runtime are counted and make the process exit with
+  // an error; don't let the test harness count them.
+  static __tsan::u32 saved_nreported;
+  if (enable)
+    saved_nreported = atomic_load_relaxed(&__tsan::ctx->nreported);
+  else
+    atomic_store_relaxed(&__tsan::ctx->nreported, saved_nreported);
+  pass_reports_through = enable;
+}
+
 namespace __tsan {
 bool OnReport(const ReportDesc *rep, bool suppressed) {
   if (expect_report) {
@@ -70,7 +83,7 @@ bool OnReport(const ReportDesc *rep, bool suppressed) {
     return false;
   }
   expect_report_reported = true;
-  return true;
+  return !pass_reports_through;
 }
 }  // namespace __tsan
 
