@@ -580,6 +580,7 @@ static bool hasInlineAsmBrTo(const MachineBasicBlock &MBB,
                              const MachineBasicBlock *Succ) {
   if (!Succ->isInlineAsmBrIndirectTarget())
     return false;
+
   return any_of(MBB.instrs(), [Succ](const MachineInstr &MI) {
     return MI.getOpcode() == TargetOpcode::INLINEASM_BR &&
            any_of(MI.operands(), [Succ](const MachineOperand &MO) {
@@ -625,6 +626,7 @@ bool BranchRelaxation::fixupUnconditionalBranch(MachineInstr &MI) {
       MBB->splitSuccessor(DestBB, BranchBB, /*NormalizeSuccProbs=*/true);
     else
       MBB->replaceSuccessor(DestBB, BranchBB);
+
     if (TrampolineInsertionPoint == MBB)
       TrampolineInsertionPoint = BranchBB;
   }

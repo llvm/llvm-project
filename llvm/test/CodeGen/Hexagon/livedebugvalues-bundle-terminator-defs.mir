@@ -11,6 +11,7 @@
   define void @test_def_in_branch_packet() !dbg !10 { ret void }
   define void @test_store_in_branch_packet() !dbg !20 { ret void }
   define void @test_entry_value_in_branch_packet(i32 %p) !dbg !30 { ret void }
+  define void @test_copy_in_branch_packet() !dbg !40 { ret void }
 
   !llvm.dbg.cu = !{!0}
   !llvm.module.flags = !{!2}
@@ -29,6 +30,9 @@
   !30 = distinct !DISubprogram(name: "test_entry_value_in_branch_packet", scope: !1, file: !1, line: 3, type: !3, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
   !31 = !DILocalVariable(name: "p", arg: 1, scope: !30, file: !1, line: 3, type: !5)
   !32 = !DILocation(line: 3, scope: !30)
+  !40 = distinct !DISubprogram(name: "test_copy_in_branch_packet", scope: !1, file: !1, line: 4, type: !3, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
+  !41 = !DILocalVariable(name: "z", scope: !40, file: !1, line: 4, type: !5)
+  !42 = !DILocation(line: 4, scope: !40)
 ...
 ---
 # The add in the branch's packet overwrites x's register.
@@ -39,7 +43,7 @@ body: |
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT:   liveins: $r0, $r31
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   DBG_VALUE $r0, $noreg, !8, !DIExpression(), debug-location !DILocation(line: 1, scope: !3)
+  ; CHECK-NEXT:   DBG_VALUE $r0, $noreg, !9, !DIExpression(), debug-location !DILocation(line: 1, scope: !3)
   ; CHECK-NEXT:   BUNDLE implicit-def $r0, implicit-def $pc, implicit killed $r0, debug-location !DILocation(line: 1, scope: !3) {
   ; CHECK-NEXT:     $r0 = A2_addi killed $r0, 1, debug-location !DILocation(line: 1, scope: !3)
   ; CHECK-NEXT:     J2_jump %bb.1, implicit-def $pc, debug-location !DILocation(line: 1, scope: !3)
@@ -75,9 +79,9 @@ body: |
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT:   liveins: $r0, $r1, $r31
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   DBG_VALUE $r0, $noreg, !8, !DIExpression(), debug-location !DILocation(line: 2, scope: !6)
+  ; CHECK-NEXT:   DBG_VALUE $r0, $noreg, !9, !DIExpression(), debug-location !DILocation(line: 2, scope: !6)
   ; CHECK-NEXT:   S2_storeri_io %stack.0, 0, killed $r0, debug-location !DILocation(line: 2, scope: !6) :: (store (s32) into %stack.0)
-  ; CHECK-NEXT:   DBG_VALUE $r29, 0, !8, !DIExpression(), debug-location !DILocation(line: 2, scope: !6)
+  ; CHECK-NEXT:   DBG_VALUE $r29, 0, !9, !DIExpression(), debug-location !DILocation(line: 2, scope: !6)
   ; CHECK-NEXT:   BUNDLE implicit-def $pc, implicit killed $r1, debug-location !DILocation(line: 2, scope: !6) :: (store (s32) into %stack.0) {
   ; CHECK-NEXT:     S2_storeri_io %stack.0, 0, killed $r1, debug-location !DILocation(line: 2, scope: !6) :: (store (s32) into %stack.0)
   ; CHECK-NEXT:     J2_jump %bb.1, implicit-def $pc, debug-location !DILocation(line: 2, scope: !6)
@@ -112,7 +116,7 @@ body: |
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT:   liveins: $r0, $r31
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   DBG_VALUE $r0, $noreg, !8, !DIExpression(), debug-location !DILocation(line: 3, scope: !7)
+  ; CHECK-NEXT:   DBG_VALUE $r0, $noreg, !9, !DIExpression(), debug-location !DILocation(line: 3, scope: !7)
   ; CHECK-NEXT:   BUNDLE implicit-def $r0, implicit-def $pc, implicit killed $r0, debug-location !DILocation(line: 3, scope: !7) {
   ; CHECK-NEXT:     $r0 = A2_addi killed $r0, 1, debug-location !DILocation(line: 3, scope: !7)
   ; CHECK-NEXT:     J2_jump %bb.1, implicit-def $pc, debug-location !DILocation(line: 3, scope: !7)
@@ -136,4 +140,44 @@ body: |
     liveins: $r31
 
     PS_jmpret $r31, implicit-def dead $pc, debug-location !32
+...
+---
+# The copy in the branch's packet would move z to $r16, which needs a DBG_VALUE
+# after the packet, so z stays in $r0, which the copy doesn't change.
+# LiveDebugValues follows a copy only into a callee-saved register that the
+# frame saves, hence the spill slot for $r16.
+name: test_copy_in_branch_packet
+stack:
+  - { id: 0, type: spill-slot, size: 4, alignment: 4, callee-saved-register: '$r16' }
+body: |
+  ; CHECK-LABEL: name: test_copy_in_branch_packet
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT:   liveins: $r0, $r31
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   DBG_VALUE $r0, $noreg, !9, !DIExpression(), debug-location !DILocation(line: 4, scope: !8)
+  ; CHECK-NEXT:   BUNDLE implicit-def $r16, implicit-def $pc, implicit killed $r0, debug-location !DILocation(line: 4, scope: !8) {
+  ; CHECK-NEXT:     $r16 = COPY killed $r0, debug-location !DILocation(line: 4, scope: !8)
+  ; CHECK-NEXT:     J2_jump %bb.1, implicit-def $pc, debug-location !DILocation(line: 4, scope: !8)
+  ; CHECK-NEXT:   }
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   liveins: $r16, $r31
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   DBG_VALUE $r0, $noreg, !9, !DIExpression(), debug-location !DILocation(line: 4, scope: !8)
+  ; CHECK-NEXT:   PS_jmpret $r31, implicit-def dead $pc, implicit $r16, debug-location !DILocation(line: 4, scope: !8)
+  bb.0:
+    successors: %bb.1
+    liveins: $r0, $r31
+
+    DBG_VALUE $r0, $noreg, !41, !DIExpression(), debug-location !42
+    BUNDLE implicit-def $r16, implicit-def $pc, implicit killed $r0, debug-location !42 {
+      $r16 = COPY killed $r0, debug-location !42
+      J2_jump %bb.1, implicit-def $pc, debug-location !42
+    }
+
+  bb.1:
+    liveins: $r16, $r31
+
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r16, debug-location !42
 ...
