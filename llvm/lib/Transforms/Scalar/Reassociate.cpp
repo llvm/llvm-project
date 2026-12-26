@@ -2044,6 +2044,7 @@ Value *ReassociatePass::OptimizeExpression(BinaryOperator *I,
   const DataLayout &DL = I->getDataLayout();
   Constant *Cst = nullptr;
   unsigned Opcode = I->getOpcode();
+  DenormalMode DM = DenormalMode::getInvalid();
   while (!Ops.empty()) {
     if (auto *C = dyn_cast<Constant>(Ops.back().Op)) {
       if (!Cst) {
@@ -2051,7 +2052,10 @@ Value *ReassociatePass::OptimizeExpression(BinaryOperator *I,
         Cst = C;
         continue;
       }
-      if (Constant *Res = ConstantFoldBinaryOpOperands(Opcode, C, Cst, DL)) {
+      if (DM == DenormalMode::getInvalid())
+        DM = getDenormMode(*I);
+      if (Constant *Res =
+              ConstantFoldBinaryOpOperands(Opcode, C, Cst, DL, DM)) {
         Ops.pop_back();
         Cst = Res;
         continue;
