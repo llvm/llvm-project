@@ -567,19 +567,21 @@ struct NarrowWideningInfo {
   SmallVector<std::pair<MachineInstr *, unsigned>> BitCountWorklist;
   // spv_bitcast between a vector and a narrow scalar, with the scalar's width.
   SmallVector<std::pair<MachineInstr *, unsigned>> VectorBitcastWorklist;
-  // Ops that can carry into the bits above their narrow result, with the
-  // result's width.
-  SmallVector<std::pair<MachineInstr *, unsigned>> CarryWorklist;
+  // Ops that can set the bits above their narrow result, with the result's
+  // width.
+  SmallVector<std::pair<MachineInstr *, unsigned>> MaskWorklist;
 };
 
 // The widened result of these ops can have bits set above the original width
 // even when the operands have them clear.
-static bool canCarryAboveWidth(unsigned Opcode) {
+static bool canSetBitsAboveWidth(unsigned Opcode) {
   switch (Opcode) {
   case TargetOpcode::G_ADD:
   case TargetOpcode::G_SUB:
   case TargetOpcode::G_MUL:
   case TargetOpcode::G_SHL:
+  case TargetOpcode::G_FPTOSI:
+  case TargetOpcode::G_UCMP:
     return true;
   default:
     return false;
@@ -640,10 +642,10 @@ recordNarrowOperandWidths(MachineFunction &MF, const MachineRegisterInfo &MRI) {
           Info.BitCountWorklist.emplace_back(&MI, *W);
         continue;
       }
-      if (canCarryAboveWidth(MI.getOpcode())) {
+      if (canSetBitsAboveWidth(MI.getOpcode())) {
         if (std::optional<unsigned> W =
                 getNarrowScalarWidth(MI.getOperand(0).getReg(), MRI))
-          Info.CarryWorklist.emplace_back(&MI, *W);
+          Info.MaskWorklist.emplace_back(&MI, *W);
         continue;
       }
       if (!isSignSensitiveOp(MI))
@@ -996,7 +998,7 @@ generateAssignInstrs(MachineFunction &MF, SPIRVGlobalRegistry *GR,
 
     widenSignSensitiveOps(MF, GR, MIB, MRI, WideningInfo);
     // Before widenBitCountOps, so it sees the mask and adds no second one.
-    for (auto [MI, OldWidth] : WideningInfo.CarryWorklist)
+    for (auto [MI, OldWidth] : WideningInfo.MaskWorklist)
       maskNarrowResult(*MI, OldWidth, GR, MIB, MRI);
     widenVectorBitcastOps(GR, MIB, MRI, WideningInfo);
     widenBitCountOps(GR, MIB, MRI, WideningInfo);
