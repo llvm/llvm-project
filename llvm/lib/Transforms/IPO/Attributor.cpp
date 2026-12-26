@@ -2688,6 +2688,8 @@ ChangeStatus Attributor::updateAA(AbstractAttribute &AA) {
   // Use a new dependence vector for this update.
   DependenceVector DV;
   DependenceStack.push_back(&DV);
+  LLVM_DEBUG(dbgs() << "[Attributor] Update depth " << DependenceStack.size()
+                    << ": " << AA.getName() << "\n");
 
   auto &AAState = AA.getState();
   ChangeStatus CS = ChangeStatus::UNCHANGED;

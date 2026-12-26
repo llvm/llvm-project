@@ -1647,9 +1647,11 @@ struct Attributor {
       return &AA;
     }
 
-    // Allow seeded attributes to declare dependencies.
-    // Remember the seeding state.
-    if (UpdateAfterInit) {
+    // Allow seeded attributes to declare dependencies. Defer deep initial
+    // updates to the fixpoint worklist, which includes all new attributes.
+    if (UpdateAfterInit &&
+        DependenceStack.size() < MaxInitializationChainLength) {
+      // Remember the seeding state.
       AttributorPhase OldPhase = Phase;
       Phase = AttributorPhase::UPDATE;
 
