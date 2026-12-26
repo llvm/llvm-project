@@ -867,6 +867,11 @@ MemberExpr *Sema::BuildMemberExpr(
     }
   }
 
+  if (const auto *VD = dyn_cast<VarDecl>(E->getMemberDecl()))
+    if (VD->hasAttr<WebAssemblyGlobalAttr>() &&
+        !E->getType()->isDependentType() && !E->getType()->isUndeducedType())
+      E->setType(Context.PseudoObjectTy);
+
   return E;
 }
 

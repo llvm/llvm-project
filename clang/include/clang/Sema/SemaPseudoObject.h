@@ -32,6 +32,7 @@ public:
   ExprResult checkAssignment(Scope *S, SourceLocation OpLoc,
                              BinaryOperatorKind Opcode, Expr *LHS, Expr *RHS);
   ExprResult checkRValue(Expr *E);
+  bool isDirectWasmGlobalAccess(Expr *E) const;
   Expr *recreateSyntacticForm(PseudoObjectExpr *E);
 };
 
