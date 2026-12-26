@@ -1,8 +1,14 @@
-! RUN: not %flang_fc1 -fopenmp -fopenmp-version=52 %s 2>&1 | FileCheck %s
+! RUN: %flang_fc1 -fdebug-dump-symbols -fopenmp -fopenmp-version=52 %s 2>&1 | FileCheck %s
 
-! Test that a declare reduction from a module that was not USE'd (or only
-! partially USE'd) is not incorrectly found during type checking.
-! Related: https://github.com/llvm/llvm-project/issues/200300
+! This was originally a negative test, i.e. one expecting a compilation
+! error. Upon further analysis of the spec it appears that findind the
+! reduction in the main program was actually the correct behavior.
+! The spec specifies that module directives act as if they appeared in
+! the user (eg.[5.2:53:12-13]) with exceptions (eg.[5.2:140:9-17]) that
+! don't apply here.
+
+!CHECK: MainProgram scope
+!CHECK: op.+: Use from op.+ in m_proxy
 
 module m_with_reduction
   type :: t
@@ -12,7 +18,6 @@ module m_with_reduction
   !$omp   initializer(omp_priv=t(0))
 end module
 
-! proxy re-exports only the type, not the reduction
 module m_proxy
   use m_with_reduction, only: t
 end module
@@ -22,7 +27,6 @@ program test_overbroad_lookup
   type(t) :: x
   integer :: i
   x = t(0)
-  !CHECK: error: The type of 'x' is incompatible with the reduction operator.
   !$omp parallel do reduction(+:x)
   do i = 1, 10
     x%val = x%val + 1

@@ -3727,6 +3727,8 @@ struct OmpReductionIdentifier {
   static constexpr auto Id = llvm::omp::Modifier::ReductionIdentifier;
   UNION_CLASS_BOILERPLATE(OmpReductionIdentifier);
   std::variant<DefinedOperator, ProcedureDesignator> u;
+
+  const Name *GetName() const;
 };
 
 // Ref: [4.5:222:6], [5.0:305:27], [5.1:337:19], [5.2:126:3-4], [6.0:240:27-28]
