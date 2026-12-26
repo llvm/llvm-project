@@ -1830,6 +1830,96 @@ public:
     return IndirectBranchType::POSSIBLE_PIC_JUMP_TABLE;
   }
 
+  /// Match an indirect branch through a GOT entry, as emitted for tail calls
+  /// with -fno-plt:
+  ///
+  ///    adrp    x16, :got:foo
+  ///    ldr     x16, [x16, :got_lo12:foo]
+  ///    br      x16
+  ///
+  /// AArch64MCSymbolizer represents operands of GOT relocations as
+  /// __BOLT_got_zero plus the value at the relocation site.
+  std::optional<uint64_t>
+  getIndirectBranchGOTEntry(const MCInst &Instruction,
+                            InstructionIterator Begin,
+                            InstructionIterator End) const override {
+    if (Instruction.getOpcode() != AArch64::BR)
+      return std::nullopt;
+
+    DenseMap<const MCInst *, SmallVector<MCInst *, 4>> UDChain =
+        computeLocalUDChain(&Instruction, Begin, End);
+    SmallVector<MCInst *, 4> &UsesBr = UDChain[&Instruction];
+    if (UsesBr.empty() || !UsesBr[0])
+      return std::nullopt;
+
+    const MCInst &Load = *UsesBr[0];
+    if (Load.getOpcode() != AArch64::LDRXui)
+      return std::nullopt;
+    SmallVector<MCInst *, 4> &UsesLoad = UDChain[&Load];
+    if (UsesLoad.size() < 2 || !UsesLoad[1])
+      return std::nullopt;
+
+    const MCInst &Adrp = *UsesLoad[1];
+    if (!isADRP(Adrp))
+      return std::nullopt;
+
+    auto isGOTOperand = [&](const MCInst &Inst, unsigned OpNum) {
+      if (!Inst.getOperand(OpNum).isExpr())
+        return false;
+      const MCSymbol *Sym = getTargetSymbol(Inst.getOperand(OpNum).getExpr());
+      return Sym && Sym->getName() == "__BOLT_got_zero";
+    };
+    if (!isGOTOperand(Adrp, 1) || !isGOTOperand(Load, 2))
+      return std::nullopt;
+
+    return getTargetAddend(Adrp.getOperand(1).getExpr()) +
+           getTargetAddend(Load.getOperand(2).getExpr());
+  }
+
+  /// Check that no path from an entry point to \p Inst writes LR after the
+  /// last restore of LR from the stack. Such a write can make a branch a call
+  /// that returns into the function:
+  ///
+  ///    adr     x30, f
+  ///    add     x30, x30, #24
+  ///    br      x16
+  ///
+  /// Signing and authenticating LR keep the return address.
+  bool isReturnAddressInLR(const BinaryBasicBlock &BB,
+                           const MCInst &Inst) const override {
+    SmallVector<const BinaryBasicBlock *, 8> Worklist;
+    SmallPtrSet<const BinaryBasicBlock *, 8> Visited;
+
+    // Check the instructions of \p B before \p End. If none of them writes
+    // LR, continue with the predecessors of \p B.
+    auto checkBlock = [&](const BinaryBasicBlock &B,
+                          BinaryBasicBlock::const_iterator End) {
+      for (auto It = std::make_reverse_iterator(End); It != B.rend(); ++It) {
+        if (!hasDefOfPhysReg(*It, AArch64::LR) || isPSignOnLR(*It) ||
+            isPAuthOnLR(*It))
+          continue;
+        return isLoadFromStack(*It);
+      }
+      // A landing pad sees LR as set by the call that threw.
+      if (B.isLandingPad() || (!B.isEntryPoint() && B.pred_empty()))
+        return false;
+      for (const BinaryBasicBlock *Pred : B.predecessors())
+        if (Visited.insert(Pred).second)
+          Worklist.push_back(Pred);
+      return true;
+    };
+
+    auto End = llvm::find_if(BB, [&](const MCInst &I) { return &I == &Inst; });
+    if (!checkBlock(BB, End))
+      return false;
+    while (!Worklist.empty()) {
+      const BinaryBasicBlock *B = Worklist.pop_back_val();
+      if (!checkBlock(*B, B->end()))
+        return false;
+    }
+    return true;
+  }
+
   ///  Matches PLT entry pattern and returns the associated GOT entry address.
   ///  Typical PLT entry looks like the following:
   ///
