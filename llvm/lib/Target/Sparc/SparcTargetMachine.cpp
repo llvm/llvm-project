@@ -10,6 +10,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "SparcTargetMachine.h"
+#include "CBcondPadding.h"
 #include "LeonPasses.h"
 #include "Sparc.h"
 #include "SparcMachineFunctionInfo.h"
@@ -194,6 +195,7 @@ void SparcPassConfig::addPreEmitPass(){
     addPass(&BranchRelaxationPassID);
 
   addPass(createSparcDelaySlotFillerLegacyPass());
+  addPass(new SparcCBcondPaddingLegacy());
   addPass(new SparcErrataWorkaroundLegacy());
   // Last, when instruction sizes are final.
   if (getOptLevel() != CodeGenOptLevel::None)

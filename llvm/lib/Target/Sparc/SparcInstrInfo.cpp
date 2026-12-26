@@ -428,13 +428,13 @@ unsigned SparcInstrInfo::insertBranch(MachineBasicBlock &MBB,
 
   if (!FBB) {
     if (BytesAdded)
-      *BytesAdded = isCBCondBranchOpcode(Opc) ? 4 : 8;
+      *BytesAdded = 8;
     return 1;
   }
 
   BuildMI(&MBB, DL, get(SP::BA)).addMBB(FBB);
   if (BytesAdded)
-    *BytesAdded = isCBCondBranchOpcode(Opc) ? 12 : 16;
+    *BytesAdded = 16;
   return 2;
 }
 
@@ -855,10 +855,17 @@ unsigned SparcInstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
     }
   }
 
-  // If the instruction has a delay slot, be conservative and also include
-  // it for sizing purposes. This is done so that the BranchRelaxation pass
-  // will not mistakenly mark out-of-range branches as in-range.
-  if (MI.hasDelaySlot()) {
+  // We count control tranfer instructions (branches/calls) as requiring 2-3
+  // times the space of a normal instruction for the following reasons:
+  // - Legacy branch instructions have a trailing delay slot.
+  // - Calls have a trailing delay slot too, and possibly an UNIMP padding in
+  //   addition to that.
+  // - CBcond branch instructions are non-delayed, but might have a NOP padding
+  //   (see OSA2011 §7.17).
+  // Be conservative here and account for those too in addition of the actual
+  // CTI. This is done so that the BranchRelaxation pass will not mistakenly
+  // mark out-of-range branches as in-range.
+  if (MI.hasDelaySlot() || isCBCondBranchOpcode(MI.getOpcode())) {
     unsigned StructSize = 0;
     return get(Opcode).getSize() * (2 + needsUnimp(MI, StructSize));
   }

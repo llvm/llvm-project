@@ -10,6 +10,7 @@ define void @bricc_imm(i32 signext %sel) nounwind {
 ; SPARC:       ! %bb.0: ! %entry
 ; SPARC-NEXT:    save %sp, -96, %sp
 ; SPARC-NEXT:    cwbne %i0, 15, .LBB0_2
+; SPARC-NEXT:    nop
 ; SPARC-NEXT:  ! %bb.1: ! %tbb
 ; SPARC-NEXT:    call f1
 ; SPARC-NEXT:    nop
@@ -28,6 +29,7 @@ define void @bricc_imm(i32 signext %sel) nounwind {
 ; SPARC64:       ! %bb.0: ! %entry
 ; SPARC64-NEXT:    save %sp, -176, %sp
 ; SPARC64-NEXT:    cwbne %i0, 15, .LBB0_2
+; SPARC64-NEXT:    nop
 ; SPARC64-NEXT:  ! %bb.1: ! %tbb
 ; SPARC64-NEXT:    call f1
 ; SPARC64-NEXT:    nop
@@ -63,6 +65,7 @@ define void @bricc_reg(i32 signext %a, i32 signext %b) nounwind {
 ; SPARC:       ! %bb.0: ! %entry
 ; SPARC-NEXT:    save %sp, -96, %sp
 ; SPARC-NEXT:    cwbne %i0, %i1, .LBB1_2
+; SPARC-NEXT:    nop
 ; SPARC-NEXT:  ! %bb.1: ! %tbb
 ; SPARC-NEXT:    call f1
 ; SPARC-NEXT:    nop
@@ -81,6 +84,7 @@ define void @bricc_reg(i32 signext %a, i32 signext %b) nounwind {
 ; SPARC64:       ! %bb.0: ! %entry
 ; SPARC64-NEXT:    save %sp, -176, %sp
 ; SPARC64-NEXT:    cwbne %i0, %i1, .LBB1_2
+; SPARC64-NEXT:    nop
 ; SPARC64-NEXT:  ! %bb.1: ! %tbb
 ; SPARC64-NEXT:    call f1
 ; SPARC64-NEXT:    nop
@@ -118,6 +122,7 @@ define void @brxcc_imm(i64 %sel) nounwind {
 ; SPARC-NEXT:    xor %i1, -16, %i1
 ; SPARC-NEXT:    orn %i1, %i0, %i0
 ; SPARC-NEXT:    cwbne %i0, 0, .LBB2_2
+; SPARC-NEXT:    nop
 ; SPARC-NEXT:  ! %bb.1: ! %tbb
 ; SPARC-NEXT:    call f1
 ; SPARC-NEXT:    nop
@@ -136,6 +141,7 @@ define void @brxcc_imm(i64 %sel) nounwind {
 ; SPARC64:       ! %bb.0: ! %entry
 ; SPARC64-NEXT:    save %sp, -176, %sp
 ; SPARC64-NEXT:    cxbne %i0, -16, .LBB2_2
+; SPARC64-NEXT:    nop
 ; SPARC64-NEXT:  ! %bb.1: ! %tbb
 ; SPARC64-NEXT:    call f1
 ; SPARC64-NEXT:    nop
@@ -174,6 +180,7 @@ define void @brxcc_reg(i64 %a, i64 %b) nounwind {
 ; SPARC-NEXT:    xor %i1, %i3, %i1
 ; SPARC-NEXT:    or %i1, %i0, %i0
 ; SPARC-NEXT:    cwbne %i0, 0, .LBB3_2
+; SPARC-NEXT:    nop
 ; SPARC-NEXT:  ! %bb.1: ! %tbb
 ; SPARC-NEXT:    call f1
 ; SPARC-NEXT:    nop
@@ -192,6 +199,7 @@ define void @brxcc_reg(i64 %a, i64 %b) nounwind {
 ; SPARC64:       ! %bb.0: ! %entry
 ; SPARC64-NEXT:    save %sp, -176, %sp
 ; SPARC64-NEXT:    cxbne %i0, %i1, .LBB3_2
+; SPARC64-NEXT:    nop
 ; SPARC64-NEXT:  ! %bb.1: ! %tbb
 ; SPARC64-NEXT:    call f1
 ; SPARC64-NEXT:    nop
@@ -229,6 +237,7 @@ define void @bricc_imm_long(i32 signext %sel) nounwind {
 ; SPARC:       ! %bb.0: ! %entry
 ; SPARC-NEXT:    save %sp, -96, %sp
 ; SPARC-NEXT:    cwbne %i0, 0, .LBB4_1
+; SPARC-NEXT:    nop
 ; SPARC-NEXT:    ba .LBB4_2
 ; SPARC-NEXT:    nop
 ; SPARC-NEXT:  .LBB4_1: ! %fbb
@@ -255,6 +264,7 @@ define void @bricc_imm_long(i32 signext %sel) nounwind {
 ; SPARC64:       ! %bb.0: ! %entry
 ; SPARC64-NEXT:    save %sp, -176, %sp
 ; SPARC64-NEXT:    cwbne %i0, 0, .LBB4_1
+; SPARC64-NEXT:    nop
 ; SPARC64-NEXT:    ba .LBB4_2
 ; SPARC64-NEXT:    nop
 ; SPARC64-NEXT:  .LBB4_1: ! %fbb
@@ -300,6 +310,7 @@ define void @bricc_reg_long(i32 signext %a, i32 signext %b) nounwind {
 ; SPARC:       ! %bb.0: ! %entry
 ; SPARC-NEXT:    save %sp, -96, %sp
 ; SPARC-NEXT:    cwbe %i0, %i1, .LBB5_1
+; SPARC-NEXT:    nop
 ; SPARC-NEXT:    ba .LBB5_2
 ; SPARC-NEXT:    nop
 ; SPARC-NEXT:  .LBB5_1: ! %tbb
@@ -326,6 +337,7 @@ define void @bricc_reg_long(i32 signext %a, i32 signext %b) nounwind {
 ; SPARC64:       ! %bb.0: ! %entry
 ; SPARC64-NEXT:    save %sp, -176, %sp
 ; SPARC64-NEXT:    cwbe %i0, %i1, .LBB5_1
+; SPARC64-NEXT:    nop
 ; SPARC64-NEXT:    ba .LBB5_2
 ; SPARC64-NEXT:    nop
 ; SPARC64-NEXT:  .LBB5_1: ! %tbb
@@ -372,6 +384,7 @@ define void @brxcc_imm_long(i64 %sel) nounwind {
 ; SPARC-NEXT:    save %sp, -96, %sp
 ; SPARC-NEXT:    or %i1, %i0, %i0
 ; SPARC-NEXT:    cwbne %i0, 0, .LBB6_1
+; SPARC-NEXT:    nop
 ; SPARC-NEXT:    ba .LBB6_2
 ; SPARC-NEXT:    nop
 ; SPARC-NEXT:  .LBB6_1: ! %fbb
@@ -398,6 +411,7 @@ define void @brxcc_imm_long(i64 %sel) nounwind {
 ; SPARC64:       ! %bb.0: ! %entry
 ; SPARC64-NEXT:    save %sp, -176, %sp
 ; SPARC64-NEXT:    cxbne %i0, 0, .LBB6_1
+; SPARC64-NEXT:    nop
 ; SPARC64-NEXT:    ba .LBB6_2
 ; SPARC64-NEXT:    nop
 ; SPARC64-NEXT:  .LBB6_1: ! %fbb
@@ -446,6 +460,7 @@ define void @brxcc_reg_long(i64 %a, i64 %b) nounwind {
 ; SPARC-NEXT:    xor %i1, %i3, %i1
 ; SPARC-NEXT:    or %i1, %i0, %i0
 ; SPARC-NEXT:    cwbe %i0, 0, .LBB7_1
+; SPARC-NEXT:    nop
 ; SPARC-NEXT:    ba .LBB7_2
 ; SPARC-NEXT:    nop
 ; SPARC-NEXT:  .LBB7_1: ! %tbb
@@ -472,6 +487,7 @@ define void @brxcc_reg_long(i64 %a, i64 %b) nounwind {
 ; SPARC64:       ! %bb.0: ! %entry
 ; SPARC64-NEXT:    save %sp, -176, %sp
 ; SPARC64-NEXT:    cxbe %i0, %i1, .LBB7_1
+; SPARC64-NEXT:    nop
 ; SPARC64-NEXT:    ba .LBB7_2
 ; SPARC64-NEXT:    nop
 ; SPARC64-NEXT:  .LBB7_1: ! %tbb
@@ -512,7 +528,7 @@ end:
   ret void
 }
 
-;; Large immediates should fall back to legacy cmp/bcc pairs.
+;; Large immediates (outside the -16 to 15 range) should fall back to legacy cmp/bcc pairs.
 
 define void @bricc_imm_large(i32 signext %sel) nounwind {
 ; SPARC-LABEL: bricc_imm_large:
@@ -578,6 +594,7 @@ define void @brxcc_imm_large(i64 %sel) nounwind {
 ; SPARC-NEXT:    xor %i1, -17, %i1
 ; SPARC-NEXT:    orn %i1, %i0, %i0
 ; SPARC-NEXT:    cwbne %i0, 0, .LBB9_2
+; SPARC-NEXT:    nop
 ; SPARC-NEXT:  ! %bb.1: ! %tbb
 ; SPARC-NEXT:    call f1
 ; SPARC-NEXT:    nop
@@ -613,6 +630,225 @@ define void @brxcc_imm_large(i64 %sel) nounwind {
 ; SPARC64-NEXT:    restore
 entry:
   %cond = icmp eq i64 %sel, -17
+  br i1 %cond, label %tbb, label %fbb
+
+fbb:
+  call void @f2()
+  br label %end
+
+tbb:
+  call void @f1()
+  br label %end
+
+end:
+  call void @f3()
+  ret void
+}
+
+;; Size-optimized variants doesn't have the nop padding.
+
+define void @bricc_imm_optsize(i32 signext %sel) nounwind optsize {
+; SPARC-LABEL: bricc_imm_optsize:
+; SPARC:       ! %bb.0: ! %entry
+; SPARC-NEXT:    save %sp, -96, %sp
+; SPARC-NEXT:    cwbne %i0, 15, .LBB10_2
+; SPARC-NEXT:  ! %bb.1: ! %tbb
+; SPARC-NEXT:    call f1
+; SPARC-NEXT:    nop
+; SPARC-NEXT:    ba .LBB10_3
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  .LBB10_2: ! %fbb
+; SPARC-NEXT:    call f2
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  .LBB10_3: ! %end
+; SPARC-NEXT:    call f3
+; SPARC-NEXT:    nop
+; SPARC-NEXT:    ret
+; SPARC-NEXT:    restore
+;
+; SPARC64-LABEL: bricc_imm_optsize:
+; SPARC64:       ! %bb.0: ! %entry
+; SPARC64-NEXT:    save %sp, -176, %sp
+; SPARC64-NEXT:    cwbne %i0, 15, .LBB10_2
+; SPARC64-NEXT:  ! %bb.1: ! %tbb
+; SPARC64-NEXT:    call f1
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:    ba .LBB10_3
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  .LBB10_2: ! %fbb
+; SPARC64-NEXT:    call f2
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  .LBB10_3: ! %end
+; SPARC64-NEXT:    call f3
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:    ret
+; SPARC64-NEXT:    restore
+entry:
+  %cond = icmp eq i32 %sel, 15
+  br i1 %cond, label %tbb, label %fbb
+
+fbb:
+  call void @f2()
+  br label %end
+
+tbb:
+  call void @f1()
+  br label %end
+
+end:
+  call void @f3()
+  ret void
+}
+
+define void @bricc_reg_optsize(i32 signext %a, i32 signext %b) nounwind optsize {
+; SPARC-LABEL: bricc_reg_optsize:
+; SPARC:       ! %bb.0: ! %entry
+; SPARC-NEXT:    save %sp, -96, %sp
+; SPARC-NEXT:    cwbne %i0, %i1, .LBB11_2
+; SPARC-NEXT:  ! %bb.1: ! %tbb
+; SPARC-NEXT:    call f1
+; SPARC-NEXT:    nop
+; SPARC-NEXT:    ba .LBB11_3
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  .LBB11_2: ! %fbb
+; SPARC-NEXT:    call f2
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  .LBB11_3: ! %end
+; SPARC-NEXT:    call f3
+; SPARC-NEXT:    nop
+; SPARC-NEXT:    ret
+; SPARC-NEXT:    restore
+;
+; SPARC64-LABEL: bricc_reg_optsize:
+; SPARC64:       ! %bb.0: ! %entry
+; SPARC64-NEXT:    save %sp, -176, %sp
+; SPARC64-NEXT:    cwbne %i0, %i1, .LBB11_2
+; SPARC64-NEXT:  ! %bb.1: ! %tbb
+; SPARC64-NEXT:    call f1
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:    ba .LBB11_3
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  .LBB11_2: ! %fbb
+; SPARC64-NEXT:    call f2
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  .LBB11_3: ! %end
+; SPARC64-NEXT:    call f3
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:    ret
+; SPARC64-NEXT:    restore
+entry:
+  %cond = icmp eq i32 %a, %b
+  br i1 %cond, label %tbb, label %fbb
+
+fbb:
+  call void @f2()
+  br label %end
+
+tbb:
+  call void @f1()
+  br label %end
+
+end:
+  call void @f3()
+  ret void
+}
+
+define void @brxcc_imm_optsize(i64 %sel) nounwind optsize {
+; SPARC-LABEL: brxcc_imm_optsize:
+; SPARC:       ! %bb.0: ! %entry
+; SPARC-NEXT:    save %sp, -96, %sp
+; SPARC-NEXT:    xor %i1, -16, %i1
+; SPARC-NEXT:    orn %i1, %i0, %i0
+; SPARC-NEXT:    cwbne %i0, 0, .LBB12_2
+; SPARC-NEXT:  ! %bb.1: ! %tbb
+; SPARC-NEXT:    call f1
+; SPARC-NEXT:    nop
+; SPARC-NEXT:    ba .LBB12_3
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  .LBB12_2: ! %fbb
+; SPARC-NEXT:    call f2
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  .LBB12_3: ! %end
+; SPARC-NEXT:    call f3
+; SPARC-NEXT:    nop
+; SPARC-NEXT:    ret
+; SPARC-NEXT:    restore
+;
+; SPARC64-LABEL: brxcc_imm_optsize:
+; SPARC64:       ! %bb.0: ! %entry
+; SPARC64-NEXT:    save %sp, -176, %sp
+; SPARC64-NEXT:    cxbne %i0, -16, .LBB12_2
+; SPARC64-NEXT:  ! %bb.1: ! %tbb
+; SPARC64-NEXT:    call f1
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:    ba .LBB12_3
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  .LBB12_2: ! %fbb
+; SPARC64-NEXT:    call f2
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  .LBB12_3: ! %end
+; SPARC64-NEXT:    call f3
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:    ret
+; SPARC64-NEXT:    restore
+entry:
+  %cond = icmp eq i64 %sel, -16
+  br i1 %cond, label %tbb, label %fbb
+
+fbb:
+  call void @f2()
+  br label %end
+
+tbb:
+  call void @f1()
+  br label %end
+
+end:
+  call void @f3()
+  ret void
+}
+
+define void @brxcc_reg_optsize(i64 %a, i64 %b) nounwind optsize {
+; SPARC-LABEL: brxcc_reg_optsize:
+; SPARC:       ! %bb.0: ! %entry
+; SPARC-NEXT:    save %sp, -96, %sp
+; SPARC-NEXT:    xor %i0, %i2, %i0
+; SPARC-NEXT:    xor %i1, %i3, %i1
+; SPARC-NEXT:    or %i1, %i0, %i0
+; SPARC-NEXT:    cwbne %i0, 0, .LBB13_2
+; SPARC-NEXT:  ! %bb.1: ! %tbb
+; SPARC-NEXT:    call f1
+; SPARC-NEXT:    nop
+; SPARC-NEXT:    ba .LBB13_3
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  .LBB13_2: ! %fbb
+; SPARC-NEXT:    call f2
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  .LBB13_3: ! %end
+; SPARC-NEXT:    call f3
+; SPARC-NEXT:    nop
+; SPARC-NEXT:    ret
+; SPARC-NEXT:    restore
+;
+; SPARC64-LABEL: brxcc_reg_optsize:
+; SPARC64:       ! %bb.0: ! %entry
+; SPARC64-NEXT:    save %sp, -176, %sp
+; SPARC64-NEXT:    cxbne %i0, %i1, .LBB13_2
+; SPARC64-NEXT:  ! %bb.1: ! %tbb
+; SPARC64-NEXT:    call f1
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:    ba .LBB13_3
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  .LBB13_2: ! %fbb
+; SPARC64-NEXT:    call f2
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  .LBB13_3: ! %end
+; SPARC64-NEXT:    call f3
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:    ret
+; SPARC64-NEXT:    restore
+entry:
+  %cond = icmp eq i64 %a, %b
   br i1 %cond, label %tbb, label %fbb
 
 fbb:
