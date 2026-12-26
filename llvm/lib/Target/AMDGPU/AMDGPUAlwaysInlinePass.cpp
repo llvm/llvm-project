@@ -89,11 +89,10 @@ static bool alwaysInlineImpl(Module &M, bool GlobalOpt) {
   bool Changed = false;
   SmallPtrSet<Function *, 8> FuncsToAlwaysInline;
   SmallPtrSet<Function *, 8> FuncsToNoInline;
-  Triple TT(M.getTargetTriple());
 
   for (GlobalAlias &A : M.aliases()) {
     if (Function* F = dyn_cast<Function>(A.getAliasee())) {
-      if (TT.isAMDGCN() && A.getLinkage() != GlobalValue::InternalLinkage)
+      if (A.getLinkage() != GlobalValue::InternalLinkage)
         continue;
       Changed = true;
       A.replaceAllUsesWith(F);

@@ -5926,9 +5926,6 @@ bool AMDGPUAsmParser::ParseAsAbsoluteExpression(uint32_t &Ret) {
 }
 
 bool AMDGPUAsmParser::ParseDirectiveAMDGCNTarget() {
-  if (!getSTI().getTargetTriple().isAMDGCN())
-    return TokError("directive only supported for amdgcn architecture");
-
   std::string TargetIDDirective;
   SMLoc TargetStart = getTok().getLoc();
   if (getParser().parseEscapedString(TargetIDDirective))
@@ -6069,9 +6066,6 @@ bool AMDGPUAsmParser::calculateGPRBlocks(
 }
 
 bool AMDGPUAsmParser::ParseDirectiveAMDHSAKernel() {
-  if (!getSTI().getTargetTriple().isAMDGCN())
-    return TokError("directive only supported for amdgcn architecture");
-
   if (!isHsaAbi(getSTI()))
     return TokError("directive only supported for amdhsa OS");
 
@@ -6694,12 +6688,6 @@ bool AMDGPUAsmParser::ParseDirectiveAMDGPUHsaKernel() {
 }
 
 bool AMDGPUAsmParser::ParseDirectiveISAVersion() {
-  if (!getSTI().getTargetTriple().isAMDGCN()) {
-    return Error(getLoc(),
-                 ".amd_amdgpu_isa directive is not available on non-amdgcn "
-                 "architectures");
-  }
-
   StringRef TargetIDDirective = getLexer().getTok().getStringContents();
 
   std::optional<AMDGPU::TargetID> MaybeParsed =
@@ -9495,8 +9483,7 @@ void AMDGPUAsmParser::onBeginOfFile() {
 }
 
 void AMDGPUAsmParser::emitTargetDirective() {
-  if (!getParser().getStreamer().getTargetStreamer() ||
-      getSTI().getTargetTriple().getArch() == Triple::r600)
+  if (!getParser().getStreamer().getTargetStreamer())
     return;
 
   if (isHsaAbi(getSTI()))
@@ -10812,9 +10799,8 @@ void AMDGPUAsmParser::cvtSDWA(MCInst &Inst, const OperandVector &Operands,
 /// Force static initialization.
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeAMDGPUAsmParser() {
-  RegisterMCAsmParser<AMDGPUAsmParser> A(getTheR600Target());
-  RegisterMCAsmParser<AMDGPUAsmParser> B(getTheGCNTarget());
-  RegisterMCAsmParser<AMDGPUAsmParser> C(getTheGCNLegacyTarget());
+  RegisterMCAsmParser<AMDGPUAsmParser> A(getTheGCNTarget());
+  RegisterMCAsmParser<AMDGPUAsmParser> B(getTheGCNLegacyTarget());
 }
 
 #define GET_MATCHER_IMPLEMENTATION

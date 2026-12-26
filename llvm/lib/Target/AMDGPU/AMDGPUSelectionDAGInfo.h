@@ -22,24 +22,8 @@ enum NodeType : unsigned {
   // with a vector offset for use in stack access.
   WAVE_ADDRESS = GENERATED_OPCODE_END,
 
-  DOT4,
   MAD_U64_U32,
   MAD_I64_I32,
-  TEXTURE_FETCH,
-  R600_EXPORT,
-  CONST_ADDRESS,
-
-  /// This node is for VLIW targets and it is used to represent a vector
-  /// that is stored in consecutive registers with the same channel.
-  /// For example:
-  ///   |X  |Y|Z|W|
-  /// T0|v.x| | | |
-  /// T1|v.y| | | |
-  /// T2|v.z| | | |
-  /// T3|v.w| | | |
-  BUILD_VERTICAL_VECTOR,
-
-  DUMMY_CHAIN,
 };
 
 } // namespace AMDGPUISD

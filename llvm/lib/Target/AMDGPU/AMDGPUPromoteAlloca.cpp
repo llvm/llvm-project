@@ -109,7 +109,6 @@ private:
   unsigned VGPRBudgetRatio;
   unsigned MaxVectorRegs;
 
-  bool IsAMDGCN = false;
   bool IsAMDHSA = false;
 
   std::pair<Value *, Value *> getLocalSizeYZ(IRBuilder<> &Builder);
@@ -146,7 +145,6 @@ public:
       : CLOpts(static_cast<const AMDGPUTargetMachine &>(TM).getCLOpts()),
         TM(TM), LI(LI), Mod(M), DL(M.getDataLayout()) {
     const Triple &TT = M.getTargetTriple();
-    IsAMDGCN = TT.isAMDGCN();
     IsAMDHSA = TT.getOS() == Triple::AMDHSA;
   }
 
@@ -323,13 +321,9 @@ void AMDGPUPromoteAllocaImpl::scoreAlloca(AllocaAnalysis &AA) const {
 
 void AMDGPUPromoteAllocaImpl::setFunctionLimits(const Function &F) {
   // Load per function limits, overriding with global options where appropriate.
-  // R600 register tuples/aliasing are fragile with large vector promotions so
-  // apply architecture specific limit here.
-  const int R600MaxVectorRegs = 16;
   MaxVectorRegs = CLOpts.promote_alloca_to_vector_max_regs.value_or(
       F.getFnAttributeAsParsedInteger(
-          "amdgpu-promote-alloca-to-vector-max-regs",
-          IsAMDGCN ? 32 : R600MaxVectorRegs));
+          "amdgpu-promote-alloca-to-vector-max-regs", 32));
   VGPRBudgetRatio = CLOpts.promote_alloca_to_vector_vgpr_ratio.value_or(
       F.getFnAttributeAsParsedInteger(
           "amdgpu-promote-alloca-to-vector-vgpr-ratio", 4));
@@ -340,7 +334,7 @@ bool AMDGPUPromoteAllocaImpl::run(Function &F, bool PromoteToLDS) {
     return false;
 
   bool SufficientLDS = PromoteToLDS && hasSufficientLocalMem(F);
-  MaxVGPRs = IsAMDGCN ? getMaxVGPRs(CurrentLocalMemUsage, TM, F) : 128;
+  MaxVGPRs = getMaxVGPRs(CurrentLocalMemUsage, TM, F);
   setFunctionLimits(F);
 
   unsigned VectorizationBudget =
@@ -1218,8 +1212,6 @@ AMDGPUPromoteAllocaImpl::getLocalSizeYZ(IRBuilder<> &Builder) {
   }
 
   // We must read the size out of the dispatch pointer.
-  assert(IsAMDGCN);
-
   // We are indexing into this struct, and want to extract the workgroup_size_*
   // fields.
   //

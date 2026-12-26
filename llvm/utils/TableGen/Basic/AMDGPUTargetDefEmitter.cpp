@@ -38,9 +38,8 @@ static void emitGPUKindEnum(raw_ostream &OS, StringRef Name) {
 }
 
 // Feature string to enumerator, e.g. "16-bit-insts" -> "FEAT_16_BIT_INSTS".
-// AMDGCN uses the "FEAT_" prefix, R600 the "R600_FEAT_" prefix.
-static void emitFeatureEnum(raw_ostream &OS, StringRef Prefix, StringRef Name) {
-  OS << Prefix;
+static void emitFeatureEnum(raw_ostream &OS, StringRef Name) {
+  OS << "FEAT_";
   for (char C : Name)
     OS << ((C == '-') ? '_' : toUpper(C));
 }
@@ -178,11 +177,6 @@ collectFrontendFeatures(const RecordKeeper &RK, StringRef ListName) {
   return List->getValueAsListOfDefs("Features");
 }
 
-static void
-emitFeatureBitset(raw_ostream &OS, StringRef BitsetType, StringRef EnumPrefix,
-                  const Record *GPU,
-                  const DenseMap<const Record *, unsigned> &FeatureIdx);
-
 // The transitive closure of a GPU's SubtargetFeatures, following the Implies
 // edges (a feature enables everything it implies).
 static void collectFeatureClosure(const Record *GPU,
@@ -196,22 +190,15 @@ static void collectFeatureClosure(const Record *GPU,
   }
 }
 
-// Collect canonical GPUs and their aliases, in TableGen definition order. R600
-// GPUs are plain Processor records; AMDGPU GPUs are ProcessorModel records (a
-// Processor subclass), so \p WantR600 selects the family to emit.
-static std::vector<GPUEntry> collectGPUs(const RecordKeeper &RK,
-                                         bool WantR600) {
+// Collect canonical GPUs and their aliases, in TableGen definition order.
+static std::vector<GPUEntry> collectGPUs(const RecordKeeper &RK) {
   ArrayRef<const Record *> GPUs = RK.getAllDerivedDefinitions("AMDGPUGPUInfo");
   std::vector<GPUEntry> Entries;
   Entries.reserve(GPUs.size());
-  for (const Record *Rec : GPUs) {
-    if (Rec->isSubClassOf("ProcessorModel") == WantR600)
-      continue;
+  for (const Record *Rec : GPUs)
     Entries.push_back({Rec, /*IsAlias=*/false});
-  }
 
-  // Aliases only make sense when their canonical is present, so only gather
-  // them for the family being emitted.
+  // Aliases only make sense when their canonical is present.
   if (!Entries.empty()) {
     for (const Record *Rec :
          RK.getAllDerivedDefinitionsIfDefined("ProcessorAlias"))
@@ -252,92 +239,11 @@ static void validate(ArrayRef<GPUEntry> Entries) {
   }
 }
 
-// The canonical R600 GPU records, in GPUKind-enum / TableGen definition order.
-static std::vector<const Record *>
-collectR600Canonicals(const RecordKeeper &RK) {
-  std::vector<GPUEntry> Entries = collectGPUs(RK, /*WantR600=*/true);
-  std::vector<const Record *> Canon;
-  Canon.reserve(Entries.size());
-
-  for (const GPUEntry &E : Entries) {
-    if (!E.IsAlias)
-      Canon.push_back(E.Rec);
-  }
-
-  return Canon;
-}
-
-// Emit the R600 GPUKind enumerators (canonical GPUs only; aliases share a
-// canonical's kind). Guarded by GET_R600_GPU_ENUM.
-static void emitR600Enum(raw_ostream &OS, const RecordKeeper &RK) {
-  std::vector<const Record *> Canon = collectR600Canonicals(RK);
-  if (Canon.empty())
-    return;
-  OS << "#ifdef GET_R600_GPU_ENUM\n"
-        "#undef GET_R600_GPU_ENUM\n";
-  for (const Record *R : Canon) {
-    OS << "  ";
-    emitGPUKindEnum(OS, R->getValueAsString("Name"));
-    OS << ",\n";
-  }
-  OS << "#endif // GET_R600_GPU_ENUM\n\n";
-}
-
-// Emit the R600Info table indexed by (GPUKind - R600FirstGPUKind). Names are
-// offsets into the shared \p Names table. Guarded by GET_R600_GPU_TABLE.
-static void
-emitR600Table(raw_ostream &OS, const RecordKeeper &RK,
-              StringToOffsetTable &Names,
-              const DenseMap<const Record *, unsigned> &FeatureIdx) {
-  std::vector<const Record *> Canon = collectR600Canonicals(RK);
-  if (Canon.empty())
-    return;
-
-  OS << "#ifdef GET_R600_GPU_TABLE\n"
-        "#undef GET_R600_GPU_TABLE\n";
-  OS << "static constexpr GPUKind R600FirstGPUKind = ";
-  emitGPUKindEnum(OS, Canon.front()->getValueAsString("Name"));
-  OS << ";\n"
-        "static constexpr R600Info R600GPUTable[] = {\n";
-  for (const Record *R : Canon) {
-    OS << "  {" << Names.GetOrAddStringOffset(R->getValueAsString("Name"))
-       << ", ";
-    emitFeatureBitset(OS, "R600FeatureBitset", "R600_FEAT_", R, FeatureIdx);
-    OS << "},\n";
-  }
-  OS << "};\n"
-        "#endif // GET_R600_GPU_TABLE\n\n";
-}
-
-// Emit the R600 name -> GPUKind alias table. Guarded by
-// GET_R600_GPU_ALIAS_TABLE; names are offsets into \p Names.
-static void emitR600Aliases(raw_ostream &OS, const RecordKeeper &RK,
-                            StringToOffsetTable &Names) {
-  std::vector<GPUEntry> Entries = collectGPUs(RK, /*WantR600=*/true);
-  validate(Entries);
-  if (Entries.empty())
-    return;
-
-  OS << "#ifdef GET_R600_GPU_ALIAS_TABLE\n"
-        "#undef GET_R600_GPU_ALIAS_TABLE\n"
-        "static constexpr GPUNameAlias R600GPUAliases[] = {\n";
-  for (const GPUEntry &E : Entries) {
-    if (!E.IsAlias)
-      continue;
-    OS << "  {" << Names.GetOrAddStringOffset(E.Rec->getValueAsString("Name"))
-       << ", ";
-    emitGPUKindEnum(OS, E.Rec->getValueAsString("Alias"));
-    OS << "},\n";
-  }
-  OS << "};\n"
-        "#endif // GET_R600_GPU_ALIAS_TABLE\n\n";
-}
-
 // Canonical AMDGPU GPUs in GPUKind-enum order: non-generic targets first, then
 // the "gfxN-generic" targets. The enum and the GPUInfo table share this order.
 static std::vector<const Record *>
 collectAMDGPUCanonicals(const RecordKeeper &RK) {
-  std::vector<GPUEntry> Entries = collectGPUs(RK, /*WantR600=*/false);
+  std::vector<GPUEntry> Entries = collectGPUs(RK);
   std::vector<const Record *> Canon;
   Canon.reserve(Entries.size());
 
@@ -375,7 +281,7 @@ static void emitAMDGPUEnum(raw_ostream &OS, const RecordKeeper &RK) {
 // Names.
 static void emitAMDGPUAliases(raw_ostream &OS, const RecordKeeper &RK,
                               StringToOffsetTable &Names) {
-  std::vector<GPUEntry> Entries = collectGPUs(RK, /*WantR600=*/false);
+  std::vector<GPUEntry> Entries = collectGPUs(RK);
   validate(Entries);
   if (Entries.empty())
     return;
@@ -395,28 +301,9 @@ static void emitAMDGPUAliases(raw_ostream &OS, const RecordKeeper &RK,
         "#endif // GET_AMDGPU_GPU_ALIAS_TABLE\n\n";
 }
 
-// Per-family spellings for the generated feature enum and name table. R600 and
-// AMDGCN each get their own so the two headers coexist.
-struct FeatureNaming {
-  StringRef EnumGuard;
-  StringRef EnumPrefix;
-  StringRef CountEnumerator;
-  StringRef NameTableGuard;
-  StringRef NameTableSymbol;
-};
-
-static constexpr FeatureNaming AMDGPUFeatureNaming = {
-    "GET_AMDGPU_FEATURE_ENUM", "FEAT_", "NUM_FEATURES",
-    "GET_AMDGPU_FEATURE_NAME_TABLE", "AMDGPUFeatureNames"};
-
-static constexpr FeatureNaming R600FeatureNaming = {
-    "GET_R600_FEATURE_ENUM", "R600_FEAT_", "R600_NUM_FEATURES",
-    "GET_R600_FEATURE_NAME_TABLE", "R600FeatureNames"};
-
-// Emit the frontend feature enum for a family, interning each feature name into
-// \p Names. Returns the name offsets indexed by feature bit.
+// Emit the frontend feature enum, interning each feature name into \p Names.
+// Returns the name offsets indexed by feature bit.
 static std::vector<unsigned> emitFeatureEnum(raw_ostream &OS,
-                                             const FeatureNaming &Naming,
                                              ArrayRef<const Record *> Features,
                                              StringToOffsetTable &Names) {
   std::vector<unsigned> Offsets;
@@ -424,33 +311,31 @@ static std::vector<unsigned> emitFeatureEnum(raw_ostream &OS,
     return Offsets;
   Offsets.reserve(Features.size());
 
-  OS << "#ifdef " << Naming.EnumGuard << "\n"
-     << "#undef " << Naming.EnumGuard << "\n";
+  OS << "#ifdef GET_AMDGPU_FEATURE_ENUM\n"
+        "#undef GET_AMDGPU_FEATURE_ENUM\n";
   for (const Record *F : Features) {
     StringRef Name = F->getValueAsString("Name");
     OS << "  ";
-    emitFeatureEnum(OS, Naming.EnumPrefix, Name);
+    emitFeatureEnum(OS, Name);
     OS << ",\n";
     Offsets.push_back(Names.GetOrAddStringOffset(Name));
   }
-  OS << "  " << Naming.CountEnumerator << "\n"
-     << "#endif // " << Naming.EnumGuard << "\n\n";
+  OS << "  NUM_FEATURES\n"
+        "#endif // GET_AMDGPU_FEATURE_ENUM\n\n";
   return Offsets;
 }
 
-// Emit a family's feature-name table (bit -> name offset).
-static void emitFeatureNames(raw_ostream &OS, const FeatureNaming &Naming,
-                             ArrayRef<unsigned> Offsets) {
+// Emit the feature-name table (bit -> name offset).
+static void emitFeatureNames(raw_ostream &OS, ArrayRef<unsigned> Offsets) {
   if (Offsets.empty())
     return;
-  OS << "#ifdef " << Naming.NameTableGuard << "\n"
-     << "#undef " << Naming.NameTableGuard << "\n"
-     << "static constexpr StringTable::Offset " << Naming.NameTableSymbol
-     << "[] = {\n";
+  OS << "#ifdef GET_AMDGPU_FEATURE_NAME_TABLE\n"
+        "#undef GET_AMDGPU_FEATURE_NAME_TABLE\n"
+        "static constexpr StringTable::Offset AMDGPUFeatureNames[] = {\n";
   for (unsigned O : Offsets)
     OS << "  " << O << ",\n";
   OS << "};\n"
-     << "#endif // " << Naming.NameTableGuard << "\n\n";
+     << "#endif // GET_AMDGPU_FEATURE_NAME_TABLE\n\n";
 }
 
 // Features checked for generic-target compatibility: frontend-visible features
@@ -538,8 +423,7 @@ static void validateAMDGPU(const RecordKeeper &RK) {
 // the frontend-visible set \p FeatureIdx, e.g.
 // "AMDGPUFeatureBitset({FEAT_DPP, FEAT_CI_INSTS})".
 static void
-emitFeatureBitset(raw_ostream &OS, StringRef BitsetType, StringRef EnumPrefix,
-                  const Record *GPU,
+emitFeatureBitset(raw_ostream &OS, const Record *GPU,
                   const DenseMap<const Record *, unsigned> &FeatureIdx) {
   SetVector<const Record *> Closure;
   collectFeatureClosure(GPU, Closure);
@@ -553,11 +437,11 @@ emitFeatureBitset(raw_ostream &OS, StringRef BitsetType, StringRef EnumPrefix,
   }
   sort(Bits);
 
-  OS << BitsetType << "({";
+  OS << "AMDGPUFeatureBitset({";
   ListSeparator LS(", ");
   for (const auto &[Idx, Name] : Bits) {
     OS << LS;
-    emitFeatureEnum(OS, EnumPrefix, Name);
+    emitFeatureEnum(OS, Name);
   }
   OS << "})";
 }
@@ -615,7 +499,7 @@ emitAMDGPUTable(raw_ostream &OS, const RecordKeeper &RK,
     OS << "  {" << Names.GetOrAddStringOffset(Name) << ", ";
     emitSubArch(OS, R);
     OS << ", ";
-    emitFeatureBitset(OS, "AMDGPUFeatureBitset", "FEAT_", R, FeatureIdx);
+    emitFeatureBitset(OS, R, FeatureIdx);
     OS << ", ";
     emitIsaVersion(OS, R, '{', '}');
     SmallString<16> Family;
@@ -643,7 +527,7 @@ static void emitAMDGPUMajorSubArch(raw_ostream &OS, const RecordKeeper &RK) {
       RK.getAllDerivedDefinitionsIfDefined("AMDGPUFamily");
 
   // The overrides come from generic targets' CoveredGPUs and AMDGPUFamily
-  // members. std::array makes the R600 case (zero entries) well-formed.
+  // members. std::array makes the case with zero entries well-formed.
   size_t NumEntries = 0;
   for (const Record *G : GPUs)
     NumEntries += G->getValueAsListOfDefs("CoveredGPUs").size();
@@ -698,7 +582,7 @@ static void emitAMDGPUSubArchNames(raw_ostream &OS, const RecordKeeper &RK,
   };
   std::vector<SubArchEntry> Entries;
 
-  for (const GPUEntry &E : collectGPUs(RK, /*WantR600=*/false)) {
+  for (const GPUEntry &E : collectGPUs(RK)) {
     if (E.IsAlias || E.Rec->getValueAsBit("IsPseudoTarget"))
       continue;
     SubArchEntry Entry;
@@ -773,68 +657,34 @@ static void emitAMDGPUTargetDef(const RecordKeeper &RK, raw_ostream &OS) {
   validateAMDGPU(RK);
 
   OS << "// Autogenerated by AMDGPUTargetDefEmitter.cpp\n\n";
-  // R600.td and AMDGPU.td are separate top-level files, so a run sees exactly
-  // one family; the other family's sections emit nothing.
-  emitR600Enum(OS, RK);
   emitAMDGPUEnum(OS, RK);
   emitAMDGPUMajorSubArch(OS, RK);
 
-  // Each family gets its own string pool with a distinct guard/symbol so the
-  // two generated headers stay independent when a consumer includes both.
   // Buffer the tables first to intern their strings, then emit the pool ahead.
-  {
-    StringToOffsetTable Names;
-    std::string Tables;
-    raw_string_ostream TablesOS(Tables);
+  StringToOffsetTable Names;
+  std::string Tables;
+  raw_string_ostream TablesOS(Tables);
 
-    // The R600 frontend feature enum and per-GPU bitsets share the R600 string
-    // pool (feature names live alongside GPU names).
-    std::vector<const Record *> Features =
-        collectFrontendFeatures(RK, "R600FrontendVisibleFeatures");
-    DenseMap<const Record *, unsigned> FeatureIdx;
-    for (const auto &[Idx, F] : enumerate(Features))
-      FeatureIdx[F] = Idx;
+  // The frontend feature enum and per-GPU bitsets share the AMDGPU string pool
+  // (feature names live alongside GPU names).
+  std::vector<const Record *> Features =
+      collectFrontendFeatures(RK, "AMDGPUFrontendVisibleFeatures");
+  DenseMap<const Record *, unsigned> FeatureIdx;
+  for (const auto &[Idx, F] : enumerate(Features))
+    FeatureIdx[F] = Idx;
 
-    std::vector<unsigned> FeatureOffsets =
-        emitFeatureEnum(TablesOS, R600FeatureNaming, Features, Names);
-    emitR600Table(TablesOS, RK, Names, FeatureIdx);
-    emitFeatureNames(TablesOS, R600FeatureNaming, FeatureOffsets);
-    emitR600Aliases(TablesOS, RK, Names);
-    if (!Tables.empty()) {
-      OS << "#ifdef GET_R600_NAME_TABLE\n"
-            "#undef GET_R600_NAME_TABLE\n";
-      Names.EmitStringTableDef(OS, "R600NameTable");
-      OS << "#endif // GET_R600_NAME_TABLE\n\n";
-      OS << Tables;
-    }
-  }
-
-  {
-    StringToOffsetTable Names;
-    std::string Tables;
-    raw_string_ostream TablesOS(Tables);
-
-    // The frontend feature enum and per-GPU bitsets share the AMDGPU string
-    // pool (feature names live alongside GPU names).
-    std::vector<const Record *> Features =
-        collectFrontendFeatures(RK, "AMDGPUFrontendVisibleFeatures");
-    DenseMap<const Record *, unsigned> FeatureIdx;
-    for (const auto &[Idx, F] : enumerate(Features))
-      FeatureIdx[F] = Idx;
-
-    std::vector<unsigned> FeatureOffsets =
-        emitFeatureEnum(TablesOS, AMDGPUFeatureNaming, Features, Names);
-    emitAMDGPUTable(TablesOS, RK, Names, FeatureIdx);
-    emitFeatureNames(TablesOS, AMDGPUFeatureNaming, FeatureOffsets);
-    emitAMDGPUAliases(TablesOS, RK, Names);
-    emitAMDGPUSubArchNames(TablesOS, RK, Names);
-    if (!Tables.empty()) {
-      OS << "#ifdef GET_AMDGPU_NAME_TABLE\n"
-            "#undef GET_AMDGPU_NAME_TABLE\n";
-      Names.EmitStringTableDef(OS, "AMDGPUNameTable");
-      OS << "#endif // GET_AMDGPU_NAME_TABLE\n\n";
-      OS << Tables;
-    }
+  std::vector<unsigned> FeatureOffsets =
+      emitFeatureEnum(TablesOS, Features, Names);
+  emitAMDGPUTable(TablesOS, RK, Names, FeatureIdx);
+  emitFeatureNames(TablesOS, FeatureOffsets);
+  emitAMDGPUAliases(TablesOS, RK, Names);
+  emitAMDGPUSubArchNames(TablesOS, RK, Names);
+  if (!Tables.empty()) {
+    OS << "#ifdef GET_AMDGPU_NAME_TABLE\n"
+          "#undef GET_AMDGPU_NAME_TABLE\n";
+    Names.EmitStringTableDef(OS, "AMDGPUNameTable");
+    OS << "#endif // GET_AMDGPU_NAME_TABLE\n\n";
+    OS << Tables;
   }
 }
 

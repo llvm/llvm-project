@@ -16,12 +16,6 @@
 
 using namespace llvm;
 
-/// The target for R600 GPUs.
-Target &llvm::getTheR600Target() {
-  static Target TheAMDGPUTarget;
-  return TheAMDGPUTarget;
-}
-
 /// The target for GCN GPUs.
 Target &llvm::getTheGCNTarget() {
   static Target TheGCNTarget;
@@ -38,8 +32,6 @@ Target &llvm::getTheGCNLegacyTarget() {
 /// Extern function to initialize the targets for the AMDGPU backend
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeAMDGPUTargetInfo() {
-  RegisterTarget<Triple::r600, false> R600(getTheR600Target(), "r600",
-                                           "AMD GPUs HD2XXX-HD6XXX", "AMDGPU");
   Target &GCNTgt = getTheGCNTarget();
   RegisterTarget<Triple::amdgpu, false> GCN(GCNTgt, "amdgpu", "AMDGPU gfx6+",
                                             "AMDGPU");

@@ -402,8 +402,6 @@ AMDGPUTargetLowering::AMDGPUTargetLowering(const TargetMachine &TM,
 
   setOperationAction({ISD::BR_JT, ISD::BRIND}, MVT::Other, Expand);
 
-  // For R600, this is totally unsupported, just custom lower to produce an
-  // error.
   setOperationAction(ISD::DYNAMIC_STACKALLOC, MVT::i32, Custom);
 
   // Library functions.  These default to Expand, but we have instructions
@@ -1333,15 +1331,12 @@ void AMDGPUTargetLowering::analyzeFormalArgumentsCompute(
   }
 }
 
-SDValue AMDGPUTargetLowering::LowerReturn(
-  SDValue Chain, CallingConv::ID CallConv,
-  bool isVarArg,
-  const SmallVectorImpl<ISD::OutputArg> &Outs,
-  const SmallVectorImpl<SDValue> &OutVals,
-  const SDLoc &DL, SelectionDAG &DAG) const {
-  // FIXME: Fails for r600 tests
-  //assert(!isVarArg && Outs.empty() && OutVals.empty() &&
-  // "wave terminate should not have return values");
+SDValue
+AMDGPUTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
+                                  bool isVarArg,
+                                  const SmallVectorImpl<ISD::OutputArg> &Outs,
+                                  const SmallVectorImpl<SDValue> &OutVals,
+                                  const SDLoc &DL, SelectionDAG &DAG) const {
   return DAG.getNode(AMDGPUISD::ENDPGM, DL, MVT::Other, Chain);
 }
 
@@ -1417,27 +1412,8 @@ SDValue AMDGPUTargetLowering::lowerUnhandledCall(CallLoweringInfo &CLI,
       InVals.push_back(DAG.getPOISON(Arg.VT));
   }
 
-  // FIXME: Hack because R600 doesn't handle callseq pseudos yet.
-  if (getTargetMachine().getTargetTriple().getArch() == Triple::r600)
-    return CLI.Chain;
-
   SDValue Chain = DAG.getCALLSEQ_START(CLI.Chain, 0, 0, CLI.DL);
   return DAG.getCALLSEQ_END(Chain, 0, 0, /*InGlue=*/SDValue(), CLI.DL);
-}
-
-SDValue AMDGPUTargetLowering::LowerCall(CallLoweringInfo &CLI,
-                                        SmallVectorImpl<SDValue> &InVals) const {
-  return lowerUnhandledCall(CLI, InVals, "unsupported call to function ");
-}
-
-SDValue AMDGPUTargetLowering::LowerDYNAMIC_STACKALLOC(SDValue Op,
-                                                      SelectionDAG &DAG) const {
-  const Function &Fn = DAG.getMachineFunction().getFunction();
-
-  DAG.getContext()->diagnose(DiagnosticInfoUnsupported(
-      Fn, "unsupported dynamic alloca", SDLoc(Op).getDebugLoc()));
-  auto Ops = {DAG.getConstant(0, SDLoc(), Op.getValueType()), Op.getOperand(0)};
-  return DAG.getMergeValues(Ops, SDLoc());
 }
 
 SDValue AMDGPUTargetLowering::LowerOperation(SDValue Op,
@@ -1490,7 +1466,6 @@ SDValue AMDGPUTargetLowering::LowerOperation(SDValue Op,
     return LowerCTLZ_CTTZ(Op, DAG);
   case ISD::CTLS:
     return LowerCTLS(Op, DAG);
-  case ISD::DYNAMIC_STACKALLOC: return LowerDYNAMIC_STACKALLOC(Op, DAG);
   }
   return Op;
 }
@@ -2115,7 +2090,6 @@ void AMDGPUTargetLowering::LowerUDIVREM64(SDValue Op,
 
   EVT HalfVT = VT.getHalfSizedIntegerVT(*DAG.getContext());
 
-  SDValue One = DAG.getConstant(1, DL, HalfVT);
   SDValue Zero = DAG.getConstant(0, DL, HalfVT);
 
   //HiLo split
@@ -2141,182 +2115,138 @@ void AMDGPUTargetLowering::LowerUDIVREM64(SDValue Op,
     return;
   }
 
-  if (isTypeLegal(MVT::i64)) {
-    // The algorithm here is based on ideas from "Software Integer Division",
-    // Tom Rodeheffer, August 2008.
+  // The algorithm here is based on ideas from "Software Integer Division",
+  // Tom Rodeheffer, August 2008.
 
-    MachineFunction &MF = DAG.getMachineFunction();
-    const SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
+  MachineFunction &MF = DAG.getMachineFunction();
+  const SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
 
-    // Compute denominator reciprocal.
-    unsigned FMAD =
-        !Subtarget->hasMadMacF32Insts() ? (unsigned)ISD::FMA
-        : MFI->getMode().FP32Denormals == DenormalMode::getPreserveSign()
-            ? (unsigned)ISD::FMAD
-            : (unsigned)AMDGPUISD::FMAD_FTZ;
+  // Compute denominator reciprocal.
+  unsigned FMAD =
+      !Subtarget->hasMadMacF32Insts() ? (unsigned)ISD::FMA
+      : MFI->getMode().FP32Denormals == DenormalMode::getPreserveSign()
+          ? (unsigned)ISD::FMAD
+          : (unsigned)AMDGPUISD::FMAD_FTZ;
 
-    SDValue Cvt_Lo = DAG.getNode(ISD::UINT_TO_FP, DL, MVT::f32, RHS_Lo);
-    SDValue Cvt_Hi = DAG.getNode(ISD::UINT_TO_FP, DL, MVT::f32, RHS_Hi);
-    SDValue Mad1 = DAG.getNode(FMAD, DL, MVT::f32, Cvt_Hi,
+  SDValue Cvt_Lo = DAG.getNode(ISD::UINT_TO_FP, DL, MVT::f32, RHS_Lo);
+  SDValue Cvt_Hi = DAG.getNode(ISD::UINT_TO_FP, DL, MVT::f32, RHS_Hi);
+  SDValue Mad1 = DAG.getNode(
+      FMAD, DL, MVT::f32, Cvt_Hi,
       DAG.getConstantFP(APInt(32, 0x4f800000).bitsToFloat(), DL, MVT::f32),
       Cvt_Lo);
-    SDValue Rcp = DAG.getNode(AMDGPUISD::RCP, DL, MVT::f32, Mad1);
-    SDValue Mul1 = DAG.getNode(ISD::FMUL, DL, MVT::f32, Rcp,
+  SDValue Rcp = DAG.getNode(AMDGPUISD::RCP, DL, MVT::f32, Mad1);
+  SDValue Mul1 = DAG.getNode(
+      ISD::FMUL, DL, MVT::f32, Rcp,
       DAG.getConstantFP(APInt(32, 0x5f7ffffc).bitsToFloat(), DL, MVT::f32));
-    SDValue Mul2 = DAG.getNode(ISD::FMUL, DL, MVT::f32, Mul1,
+  SDValue Mul2 = DAG.getNode(
+      ISD::FMUL, DL, MVT::f32, Mul1,
       DAG.getConstantFP(APInt(32, 0x2f800000).bitsToFloat(), DL, MVT::f32));
-    SDValue Trunc = DAG.getNode(ISD::FTRUNC, DL, MVT::f32, Mul2);
-    SDValue Mad2 = DAG.getNode(FMAD, DL, MVT::f32, Trunc,
+  SDValue Trunc = DAG.getNode(ISD::FTRUNC, DL, MVT::f32, Mul2);
+  SDValue Mad2 = DAG.getNode(
+      FMAD, DL, MVT::f32, Trunc,
       DAG.getConstantFP(APInt(32, 0xcf800000).bitsToFloat(), DL, MVT::f32),
       Mul1);
-    SDValue Rcp_Lo = DAG.getNode(ISD::FP_TO_UINT, DL, HalfVT, Mad2);
-    SDValue Rcp_Hi = DAG.getNode(ISD::FP_TO_UINT, DL, HalfVT, Trunc);
-    SDValue Rcp64 = DAG.getBitcast(VT,
-                        DAG.getBuildVector(MVT::v2i32, DL, {Rcp_Lo, Rcp_Hi}));
+  SDValue Rcp_Lo = DAG.getNode(ISD::FP_TO_UINT, DL, HalfVT, Mad2);
+  SDValue Rcp_Hi = DAG.getNode(ISD::FP_TO_UINT, DL, HalfVT, Trunc);
+  SDValue Rcp64 =
+      DAG.getBitcast(VT, DAG.getBuildVector(MVT::v2i32, DL, {Rcp_Lo, Rcp_Hi}));
 
-    SDValue Zero64 = DAG.getConstant(0, DL, VT);
-    SDValue One64  = DAG.getConstant(1, DL, VT);
-    SDValue Zero1 = DAG.getConstant(0, DL, MVT::i1);
-    SDVTList HalfCarryVT = DAG.getVTList(HalfVT, MVT::i1);
+  SDValue Zero64 = DAG.getConstant(0, DL, VT);
+  SDValue One64 = DAG.getConstant(1, DL, VT);
+  SDValue Zero1 = DAG.getConstant(0, DL, MVT::i1);
+  SDVTList HalfCarryVT = DAG.getVTList(HalfVT, MVT::i1);
 
-    // First round of UNR (Unsigned integer Newton-Raphson).
-    SDValue Neg_RHS = DAG.getNode(ISD::SUB, DL, VT, Zero64, RHS);
-    SDValue Mullo1 = DAG.getNode(ISD::MUL, DL, VT, Neg_RHS, Rcp64);
-    SDValue Mulhi1 = DAG.getNode(ISD::MULHU, DL, VT, Rcp64, Mullo1);
-    SDValue Mulhi1_Lo, Mulhi1_Hi;
-    std::tie(Mulhi1_Lo, Mulhi1_Hi) =
-        DAG.SplitScalar(Mulhi1, DL, HalfVT, HalfVT);
-    SDValue Add1_Lo = DAG.getNode(ISD::UADDO_CARRY, DL, HalfCarryVT, Rcp_Lo,
-                                  Mulhi1_Lo, Zero1);
-    SDValue Add1_Hi = DAG.getNode(ISD::UADDO_CARRY, DL, HalfCarryVT, Rcp_Hi,
-                                  Mulhi1_Hi, Add1_Lo.getValue(1));
-    SDValue Add1 = DAG.getBitcast(VT,
-                        DAG.getBuildVector(MVT::v2i32, DL, {Add1_Lo, Add1_Hi}));
+  // First round of UNR (Unsigned integer Newton-Raphson).
+  SDValue Neg_RHS = DAG.getNode(ISD::SUB, DL, VT, Zero64, RHS);
+  SDValue Mullo1 = DAG.getNode(ISD::MUL, DL, VT, Neg_RHS, Rcp64);
+  SDValue Mulhi1 = DAG.getNode(ISD::MULHU, DL, VT, Rcp64, Mullo1);
+  SDValue Mulhi1_Lo, Mulhi1_Hi;
+  std::tie(Mulhi1_Lo, Mulhi1_Hi) = DAG.SplitScalar(Mulhi1, DL, HalfVT, HalfVT);
+  SDValue Add1_Lo =
+      DAG.getNode(ISD::UADDO_CARRY, DL, HalfCarryVT, Rcp_Lo, Mulhi1_Lo, Zero1);
+  SDValue Add1_Hi = DAG.getNode(ISD::UADDO_CARRY, DL, HalfCarryVT, Rcp_Hi,
+                                Mulhi1_Hi, Add1_Lo.getValue(1));
+  SDValue Add1 = DAG.getBitcast(
+      VT, DAG.getBuildVector(MVT::v2i32, DL, {Add1_Lo, Add1_Hi}));
 
-    // Second round of UNR.
-    SDValue Mullo2 = DAG.getNode(ISD::MUL, DL, VT, Neg_RHS, Add1);
-    SDValue Mulhi2 = DAG.getNode(ISD::MULHU, DL, VT, Add1, Mullo2);
-    SDValue Mulhi2_Lo, Mulhi2_Hi;
-    std::tie(Mulhi2_Lo, Mulhi2_Hi) =
-        DAG.SplitScalar(Mulhi2, DL, HalfVT, HalfVT);
-    SDValue Add2_Lo = DAG.getNode(ISD::UADDO_CARRY, DL, HalfCarryVT, Add1_Lo,
-                                  Mulhi2_Lo, Zero1);
-    SDValue Add2_Hi = DAG.getNode(ISD::UADDO_CARRY, DL, HalfCarryVT, Add1_Hi,
-                                  Mulhi2_Hi, Add2_Lo.getValue(1));
-    SDValue Add2 = DAG.getBitcast(VT,
-                        DAG.getBuildVector(MVT::v2i32, DL, {Add2_Lo, Add2_Hi}));
+  // Second round of UNR.
+  SDValue Mullo2 = DAG.getNode(ISD::MUL, DL, VT, Neg_RHS, Add1);
+  SDValue Mulhi2 = DAG.getNode(ISD::MULHU, DL, VT, Add1, Mullo2);
+  SDValue Mulhi2_Lo, Mulhi2_Hi;
+  std::tie(Mulhi2_Lo, Mulhi2_Hi) = DAG.SplitScalar(Mulhi2, DL, HalfVT, HalfVT);
+  SDValue Add2_Lo =
+      DAG.getNode(ISD::UADDO_CARRY, DL, HalfCarryVT, Add1_Lo, Mulhi2_Lo, Zero1);
+  SDValue Add2_Hi = DAG.getNode(ISD::UADDO_CARRY, DL, HalfCarryVT, Add1_Hi,
+                                Mulhi2_Hi, Add2_Lo.getValue(1));
+  SDValue Add2 = DAG.getBitcast(
+      VT, DAG.getBuildVector(MVT::v2i32, DL, {Add2_Lo, Add2_Hi}));
 
-    SDValue Mulhi3 = DAG.getNode(ISD::MULHU, DL, VT, LHS, Add2);
+  SDValue Mulhi3 = DAG.getNode(ISD::MULHU, DL, VT, LHS, Add2);
 
-    SDValue Mul3 = DAG.getNode(ISD::MUL, DL, VT, RHS, Mulhi3);
+  SDValue Mul3 = DAG.getNode(ISD::MUL, DL, VT, RHS, Mulhi3);
 
-    SDValue Mul3_Lo, Mul3_Hi;
-    std::tie(Mul3_Lo, Mul3_Hi) = DAG.SplitScalar(Mul3, DL, HalfVT, HalfVT);
-    SDValue Sub1_Lo = DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, LHS_Lo,
-                                  Mul3_Lo, Zero1);
-    SDValue Sub1_Hi = DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, LHS_Hi,
-                                  Mul3_Hi, Sub1_Lo.getValue(1));
-    SDValue Sub1_Mi = DAG.getNode(ISD::SUB, DL, HalfVT, LHS_Hi, Mul3_Hi);
-    SDValue Sub1 = DAG.getBitcast(VT,
-                        DAG.getBuildVector(MVT::v2i32, DL, {Sub1_Lo, Sub1_Hi}));
+  SDValue Mul3_Lo, Mul3_Hi;
+  std::tie(Mul3_Lo, Mul3_Hi) = DAG.SplitScalar(Mul3, DL, HalfVT, HalfVT);
+  SDValue Sub1_Lo =
+      DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, LHS_Lo, Mul3_Lo, Zero1);
+  SDValue Sub1_Hi = DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, LHS_Hi,
+                                Mul3_Hi, Sub1_Lo.getValue(1));
+  SDValue Sub1_Mi = DAG.getNode(ISD::SUB, DL, HalfVT, LHS_Hi, Mul3_Hi);
+  SDValue Sub1 = DAG.getBitcast(
+      VT, DAG.getBuildVector(MVT::v2i32, DL, {Sub1_Lo, Sub1_Hi}));
 
-    SDValue MinusOne = DAG.getConstant(0xffffffffu, DL, HalfVT);
-    SDValue C1 = DAG.getSelectCC(DL, Sub1_Hi, RHS_Hi, MinusOne, Zero,
-                                 ISD::SETUGE);
-    SDValue C2 = DAG.getSelectCC(DL, Sub1_Lo, RHS_Lo, MinusOne, Zero,
-                                 ISD::SETUGE);
-    SDValue C3 = DAG.getSelectCC(DL, Sub1_Hi, RHS_Hi, C2, C1, ISD::SETEQ);
+  SDValue MinusOne = DAG.getConstant(0xffffffffu, DL, HalfVT);
+  SDValue C1 =
+      DAG.getSelectCC(DL, Sub1_Hi, RHS_Hi, MinusOne, Zero, ISD::SETUGE);
+  SDValue C2 =
+      DAG.getSelectCC(DL, Sub1_Lo, RHS_Lo, MinusOne, Zero, ISD::SETUGE);
+  SDValue C3 = DAG.getSelectCC(DL, Sub1_Hi, RHS_Hi, C2, C1, ISD::SETEQ);
 
-    // TODO: Here and below portions of the code can be enclosed into if/endif.
-    // Currently control flow is unconditional and we have 4 selects after
-    // potential endif to substitute PHIs.
+  // TODO: Here and below portions of the code can be enclosed into if/endif.
+  // Currently control flow is unconditional and we have 4 selects after
+  // potential endif to substitute PHIs.
 
-    // if C3 != 0 ...
-    SDValue Sub2_Lo = DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, Sub1_Lo,
-                                  RHS_Lo, Zero1);
-    SDValue Sub2_Mi = DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, Sub1_Mi,
-                                  RHS_Hi, Sub1_Lo.getValue(1));
-    SDValue Sub2_Hi = DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, Sub2_Mi,
-                                  Zero, Sub2_Lo.getValue(1));
-    SDValue Sub2 = DAG.getBitcast(VT,
-                        DAG.getBuildVector(MVT::v2i32, DL, {Sub2_Lo, Sub2_Hi}));
+  // if C3 != 0 ...
+  SDValue Sub2_Lo =
+      DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, Sub1_Lo, RHS_Lo, Zero1);
+  SDValue Sub2_Mi = DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, Sub1_Mi,
+                                RHS_Hi, Sub1_Lo.getValue(1));
+  SDValue Sub2_Hi = DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, Sub2_Mi,
+                                Zero, Sub2_Lo.getValue(1));
+  SDValue Sub2 = DAG.getBitcast(
+      VT, DAG.getBuildVector(MVT::v2i32, DL, {Sub2_Lo, Sub2_Hi}));
 
-    SDValue Add3 = DAG.getNode(ISD::ADD, DL, VT, Mulhi3, One64);
+  SDValue Add3 = DAG.getNode(ISD::ADD, DL, VT, Mulhi3, One64);
 
-    SDValue C4 = DAG.getSelectCC(DL, Sub2_Hi, RHS_Hi, MinusOne, Zero,
-                                 ISD::SETUGE);
-    SDValue C5 = DAG.getSelectCC(DL, Sub2_Lo, RHS_Lo, MinusOne, Zero,
-                                 ISD::SETUGE);
-    SDValue C6 = DAG.getSelectCC(DL, Sub2_Hi, RHS_Hi, C5, C4, ISD::SETEQ);
+  SDValue C4 =
+      DAG.getSelectCC(DL, Sub2_Hi, RHS_Hi, MinusOne, Zero, ISD::SETUGE);
+  SDValue C5 =
+      DAG.getSelectCC(DL, Sub2_Lo, RHS_Lo, MinusOne, Zero, ISD::SETUGE);
+  SDValue C6 = DAG.getSelectCC(DL, Sub2_Hi, RHS_Hi, C5, C4, ISD::SETEQ);
 
-    // if (C6 != 0)
-    SDValue Add4 = DAG.getNode(ISD::ADD, DL, VT, Add3, One64);
+  // if (C6 != 0)
+  SDValue Add4 = DAG.getNode(ISD::ADD, DL, VT, Add3, One64);
 
-    SDValue Sub3_Lo = DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, Sub2_Lo,
-                                  RHS_Lo, Zero1);
-    SDValue Sub3_Mi = DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, Sub2_Mi,
-                                  RHS_Hi, Sub2_Lo.getValue(1));
-    SDValue Sub3_Hi = DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, Sub3_Mi,
-                                  Zero, Sub3_Lo.getValue(1));
-    SDValue Sub3 = DAG.getBitcast(VT,
-                        DAG.getBuildVector(MVT::v2i32, DL, {Sub3_Lo, Sub3_Hi}));
+  SDValue Sub3_Lo =
+      DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, Sub2_Lo, RHS_Lo, Zero1);
+  SDValue Sub3_Mi = DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, Sub2_Mi,
+                                RHS_Hi, Sub2_Lo.getValue(1));
+  SDValue Sub3_Hi = DAG.getNode(ISD::USUBO_CARRY, DL, HalfCarryVT, Sub3_Mi,
+                                Zero, Sub3_Lo.getValue(1));
+  SDValue Sub3 = DAG.getBitcast(
+      VT, DAG.getBuildVector(MVT::v2i32, DL, {Sub3_Lo, Sub3_Hi}));
 
-    // endif C6
-    // endif C3
+  // endif C6
+  // endif C3
 
-    SDValue Sel1 = DAG.getSelectCC(DL, C6, Zero, Add4, Add3, ISD::SETNE);
-    SDValue Div  = DAG.getSelectCC(DL, C3, Zero, Sel1, Mulhi3, ISD::SETNE);
+  SDValue Sel1 = DAG.getSelectCC(DL, C6, Zero, Add4, Add3, ISD::SETNE);
+  SDValue Div = DAG.getSelectCC(DL, C3, Zero, Sel1, Mulhi3, ISD::SETNE);
 
-    SDValue Sel2 = DAG.getSelectCC(DL, C6, Zero, Sub3, Sub2, ISD::SETNE);
-    SDValue Rem  = DAG.getSelectCC(DL, C3, Zero, Sel2, Sub1, ISD::SETNE);
+  SDValue Sel2 = DAG.getSelectCC(DL, C6, Zero, Sub3, Sub2, ISD::SETNE);
+  SDValue Rem = DAG.getSelectCC(DL, C3, Zero, Sel2, Sub1, ISD::SETNE);
 
-    Results.push_back(Div);
-    Results.push_back(Rem);
-
-    return;
-  }
-
-  // r600 expandion.
-  // Get Speculative values
-  SDValue DIV_Part = DAG.getNode(ISD::UDIV, DL, HalfVT, LHS_Hi, RHS_Lo);
-  SDValue REM_Part = DAG.getNode(ISD::UREM, DL, HalfVT, LHS_Hi, RHS_Lo);
-
-  SDValue REM_Lo = DAG.getSelectCC(DL, RHS_Hi, Zero, REM_Part, LHS_Hi, ISD::SETEQ);
-  SDValue REM = DAG.getBuildVector(MVT::v2i32, DL, {REM_Lo, Zero});
-  REM = DAG.getNode(ISD::BITCAST, DL, MVT::i64, REM);
-
-  SDValue DIV_Hi = DAG.getSelectCC(DL, RHS_Hi, Zero, DIV_Part, Zero, ISD::SETEQ);
-  SDValue DIV_Lo = Zero;
-
-  const unsigned halfBitWidth = HalfVT.getSizeInBits();
-
-  for (unsigned i = 0; i < halfBitWidth; ++i) {
-    const unsigned bitPos = halfBitWidth - i - 1;
-    SDValue POS = DAG.getConstant(bitPos, DL, HalfVT);
-    // Get value of high bit
-    SDValue HBit = DAG.getNode(ISD::SRL, DL, HalfVT, LHS_Lo, POS);
-    HBit = DAG.getNode(ISD::AND, DL, HalfVT, HBit, One);
-    HBit = DAG.getNode(ISD::ZERO_EXTEND, DL, VT, HBit);
-
-    // Shift
-    REM = DAG.getNode(ISD::SHL, DL, VT, REM, DAG.getConstant(1, DL, VT));
-    // Add LHS high bit
-    REM = DAG.getNode(ISD::OR, DL, VT, REM, HBit);
-
-    SDValue BIT = DAG.getConstant(1ULL << bitPos, DL, HalfVT);
-    SDValue realBIT = DAG.getSelectCC(DL, REM, RHS, BIT, Zero, ISD::SETUGE);
-
-    DIV_Lo = DAG.getNode(ISD::OR, DL, HalfVT, DIV_Lo, realBIT);
-
-    // Update REM
-    SDValue REM_sub = DAG.getNode(ISD::SUB, DL, VT, REM, RHS);
-    REM = DAG.getSelectCC(DL, REM, RHS, REM_sub, REM, ISD::SETUGE);
-  }
-
-  SDValue DIV = DAG.getBuildVector(MVT::v2i32, DL, {DIV_Lo, DIV_Hi});
-  DIV = DAG.getNode(ISD::BITCAST, DL, MVT::i64, DIV);
-  Results.push_back(DIV);
-  Results.push_back(REM);
+  Results.push_back(Div);
+  Results.push_back(Rem);
 }
 
 SDValue AMDGPUTargetLowering::LowerUDIVREM(SDValue Op,
@@ -3560,17 +3490,15 @@ SDValue AMDGPUTargetLowering::LowerINT_TO_FP32(SDValue Op, SelectionDAG &DAG,
   // }
   //
   // The signed one follows the same principle but uses 'ffbh_i32' to count its
-  // sign bits instead. If 'ffbh_i32' is not available, its absolute value is
-  // converted instead followed by negation based its sign bit.
+  // sign bits instead.
 
   SDLoc SL(Op);
   SDValue Src = Op.getOperand(0);
 
   SDValue Lo, Hi;
   std::tie(Lo, Hi) = split64BitValue(Src, DAG);
-  SDValue Sign;
   SDValue ShAmt;
-  if (Signed && Subtarget->isGCN()) {
+  if (Signed) {
     // We also need to consider the sign bit in Lo if Hi has just sign bits,
     // i.e. Hi is 0 or -1. However, that only needs to take the MSB into
     // account. That is, the maximal shift is
@@ -3608,16 +3536,6 @@ SDValue AMDGPUTargetLowering::LowerINT_TO_FP32(SDValue Op, SelectionDAG &DAG,
                         DAG.getConstant(1, SL, MVT::i32));
     ShAmt = DAG.getNode(ISD::UMIN, SL, MVT::i32, ShAmt, MaxShAmt);
   } else {
-    if (Signed) {
-      // Without 'ffbh_i32', only leading zeros could be counted. Take the
-      // absolute value first.
-      Sign = DAG.getNode(ISD::SRA, SL, MVT::i64, Src,
-                         DAG.getConstant(63, SL, MVT::i64));
-      SDValue Abs =
-          DAG.getNode(ISD::XOR, SL, MVT::i64,
-                      DAG.getNode(ISD::ADD, SL, MVT::i64, Src, Sign), Sign);
-      std::tie(Lo, Hi) = split64BitValue(Abs, DAG);
-    }
     // Count the leading zeros.
     ShAmt = DAG.getNode(ISD::CTLZ, SL, MVT::i32, Hi);
     // The shift amount for signed integers is [0, 32].
@@ -3633,35 +3551,14 @@ SDValue AMDGPUTargetLowering::LowerINT_TO_FP32(SDValue Op, SelectionDAG &DAG,
   // Get the 32-bit normalized integer.
   Norm = DAG.getNode(ISD::OR, SL, MVT::i32, Hi, Adjust);
   // Convert the normalized 32-bit integer into f32.
-
-  bool UseLDEXP = isOperationLegal(ISD::FLDEXP, MVT::f32);
-  unsigned Opc = Signed && UseLDEXP ? ISD::SINT_TO_FP : ISD::UINT_TO_FP;
+  unsigned Opc = Signed ? ISD::SINT_TO_FP : ISD::UINT_TO_FP;
   SDValue FVal = DAG.getNode(Opc, SL, MVT::f32, Norm);
 
   // Finally, need to scale back the converted floating number as the original
   // 64-bit integer is converted as a 32-bit one.
   ShAmt = DAG.getNode(ISD::SUB, SL, MVT::i32, DAG.getConstant(32, SL, MVT::i32),
                       ShAmt);
-  // On GCN, use LDEXP directly.
-  if (UseLDEXP)
-    return DAG.getNode(ISD::FLDEXP, SL, MVT::f32, FVal, ShAmt);
-
-  // Otherwise, align 'ShAmt' to the exponent part and add it into the exponent
-  // part directly to emulate the multiplication of 2^ShAmt. That 8-bit
-  // exponent is enough to avoid overflowing into the sign bit.
-  SDValue Exp = DAG.getNode(ISD::SHL, SL, MVT::i32, ShAmt,
-                            DAG.getConstant(23, SL, MVT::i32));
-  SDValue IVal =
-      DAG.getNode(ISD::ADD, SL, MVT::i32,
-                  DAG.getNode(ISD::BITCAST, SL, MVT::i32, FVal), Exp);
-  if (Signed) {
-    // Set the sign bit.
-    Sign = DAG.getNode(ISD::SHL, SL, MVT::i32,
-                       DAG.getNode(ISD::TRUNCATE, SL, MVT::i32, Sign),
-                       DAG.getConstant(31, SL, MVT::i32));
-    IVal = DAG.getNode(ISD::OR, SL, MVT::i32, IVal, Sign);
-  }
-  return DAG.getNode(ISD::BITCAST, SL, MVT::f32, IVal);
+  return DAG.getNode(ISD::FLDEXP, SL, MVT::f32, FVal, ShAmt);
 }
 
 SDValue AMDGPUTargetLowering::LowerINT_TO_FP64(SDValue Op, SelectionDAG &DAG,
@@ -4055,7 +3952,6 @@ SDValue AMDGPUTargetLowering::LowerSIGN_EXTEND_INREG(SDValue Op,
   SDValue Src = Op.getOperand(0);
   SDLoc DL(Op);
 
-  // TODO: Don't scalarize on Evergreen?
   unsigned NElts = VT.getVectorNumElements();
   SmallVector<SDValue, 8> Args;
   DAG.ExtractVectorElements(Src, Args, 0, NElts);
@@ -4887,11 +4783,11 @@ SDValue AMDGPUTargetLowering::performMulCombine(SDNode *N,
 
   SDValue Mul;
 
-  if (Subtarget->hasMulU24() && isU24(N0, DAG) && isU24(N1, DAG)) {
+  if (isU24(N0, DAG) && isU24(N1, DAG)) {
     N0 = DAG.getZExtOrTrunc(N0, DL, MVT::i32);
     N1 = DAG.getZExtOrTrunc(N1, DL, MVT::i32);
     Mul = getMul24(DAG, DL, N0, N1, Size, false);
-  } else if (Subtarget->hasMulI24() && isI24(N0, DAG) && isI24(N1, DAG)) {
+  } else if (isI24(N0, DAG) && isI24(N1, DAG)) {
     N0 = DAG.getSExtOrTrunc(N0, DL, MVT::i32);
     N1 = DAG.getSExtOrTrunc(N1, DL, MVT::i32);
     Mul = getMul24(DAG, DL, N0, N1, Size, true);
@@ -4931,14 +4827,14 @@ AMDGPUTargetLowering::performMulLoHiCombine(SDNode *N,
   unsigned LoOpcode = 0;
   unsigned HiOpcode = 0;
   if (Signed) {
-    if (Subtarget->hasMulI24() && isI24(N0, DAG) && isI24(N1, DAG)) {
+    if (isI24(N0, DAG) && isI24(N1, DAG)) {
       N0 = DAG.getSExtOrTrunc(N0, DL, MVT::i32);
       N1 = DAG.getSExtOrTrunc(N1, DL, MVT::i32);
       LoOpcode = AMDGPUISD::MUL_I24;
       HiOpcode = AMDGPUISD::MULHI_I24;
     }
   } else {
-    if (Subtarget->hasMulU24() && isU24(N0, DAG) && isU24(N1, DAG)) {
+    if (isU24(N0, DAG) && isU24(N1, DAG)) {
       N0 = DAG.getZExtOrTrunc(N0, DL, MVT::i32);
       N1 = DAG.getZExtOrTrunc(N1, DL, MVT::i32);
       LoOpcode = AMDGPUISD::MUL_U24;
@@ -4958,7 +4854,7 @@ SDValue AMDGPUTargetLowering::performMulhsCombine(SDNode *N,
                                                   DAGCombinerInfo &DCI) const {
   EVT VT = N->getValueType(0);
 
-  if (!Subtarget->hasMulI24() || VT.isVector())
+  if (VT.isVector())
     return SDValue();
 
   // Don't generate 24-bit multiplies on values that are in SGPRs, since
@@ -4991,7 +4887,7 @@ SDValue AMDGPUTargetLowering::performMulhuCombine(SDNode *N,
                                                   DAGCombinerInfo &DCI) const {
   EVT VT = N->getValueType(0);
 
-  if (VT.isVector() || VT.getSizeInBits() > 32 || !Subtarget->hasMulU24())
+  if (VT.isVector() || VT.getSizeInBits() > 32)
     return SDValue();
 
   // Don't generate 24-bit multiplies on values that are in SGPRs, since
@@ -5639,9 +5535,6 @@ SDValue AMDGPUTargetLowering::performRcpCombine(SDNode *N,
 }
 
 bool AMDGPUTargetLowering::isInt64ImmLegal(SDNode *N, SelectionDAG &DAG) const {
-  if (!Subtarget->isGCN())
-    return false;
-
   ConstantSDNode *SDConstant = dyn_cast<ConstantSDNode>(N);
   ConstantFPSDNode *SDFPConstant = dyn_cast<ConstantFPSDNode>(N);
   auto &ST = DAG.getSubtarget<GCNSubtarget>();

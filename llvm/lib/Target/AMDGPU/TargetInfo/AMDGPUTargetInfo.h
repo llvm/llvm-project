@@ -17,9 +17,6 @@ namespace llvm {
 
 class Target;
 
-/// The target for R600 GPUs.
-Target &getTheR600Target();
-
 /// The target for GCN GPUs.
 Target &getTheGCNTarget();
 

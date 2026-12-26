@@ -36,9 +36,6 @@ enum GPUKind : uint8_t {
   // Not specified processor.
   GK_NONE = 0,
 
-#define GET_R600_GPU_ENUM
-#include "llvm/TargetParser/R600TargetParserDef.inc"
-
 #define GET_AMDGPU_GPU_ENUM
 #include "llvm/TargetParser/AMDGPUTargetParserDef.inc"
 };
@@ -50,15 +47,6 @@ enum AMDGPUFeature : unsigned {
 };
 
 using AMDGPUFeatureBitset = Bitset<NUM_FEATURES>;
-
-/// One enumerator per frontend-visible R600 feature bit; R600_NUM_FEATURES is
-/// the count.
-enum R600Feature : unsigned {
-#define GET_R600_FEATURE_ENUM
-#include "llvm/TargetParser/R600TargetParserDef.inc"
-};
-
-using R600FeatureBitset = Bitset<R600_NUM_FEATURES>;
 
 /// Instruction set architecture version.
 struct IsaVersion {
@@ -123,7 +111,6 @@ LLVM_ABI bool isPseudoTarget(StringRef CPU);
 LLVM_ABI std::string mergeSubArch(const Triple &A, const Triple &B);
 
 LLVM_ABI StringRef getArchNameAMDGCN(GPUKind AK);
-LLVM_ABI StringRef getArchNameR600(GPUKind AK);
 
 /// Returns the canonical GPU name for an AMDGPU subarch, e.g.
 /// AMDGPUSubArch1030 -> "gfx1030", AMDGPUSubArch9 -> "gfx9-generic",
@@ -137,7 +124,6 @@ LLVM_ABI StringRef getArchNameFromSubArch(Triple::SubArchType SubArch);
 LLVM_ABI StringRef getSubArchName(Triple::SubArchType SubArch);
 LLVM_ABI StringRef getCanonicalArchName(const Triple &T, StringRef Arch);
 LLVM_ABI GPUKind parseArchAMDGCN(StringRef CPU);
-LLVM_ABI GPUKind parseArchR600(StringRef CPU);
 LLVM_ABI GPUKind getGPUKindFromSubArch(Triple::SubArchType SubArch);
 
 /// Returns \p AK's feature bitset, or an empty bitset if unknown.
@@ -147,9 +133,6 @@ LLVM_ABI const AMDGPUFeatureBitset &getFeatureBitset(GPUKind AK);
 /// mapped via getGPUKindFromSubArch.
 LLVM_ABI const AMDGPUFeatureBitset &
 getFeatureBitset(Triple::SubArchType SubArch);
-
-/// Returns R600 GPU \p AK's feature bitset, or an empty bitset if unknown.
-LLVM_ABI const R600FeatureBitset &getFeatureBitsetR600(GPUKind AK);
 
 /// Appends the feature name of each bit set in \p Features to \p Names.
 LLVM_ABI void getFeatureNames(const AMDGPUFeatureBitset &Features,
@@ -161,7 +144,6 @@ LLVM_ABI void getFeatureNames(const AMDGPUFeatureBitset &Features,
 LLVM_ABI void
 fillValidArchListAMDGCN(SmallVectorImpl<StringRef> &Values,
                         Triple::SubArchType SubArch = Triple::NoSubArch);
-LLVM_ABI void fillValidArchListR600(SmallVectorImpl<StringRef> &Values);
 
 LLVM_ABI IsaVersion getIsaVersion(StringRef GPU);
 LLVM_ABI IsaVersion getIsaVersion(Triple::SubArchType SubArch);

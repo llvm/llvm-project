@@ -21,7 +21,6 @@
 #include "llvm/IR/GlobalValue.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
-#include "llvm/IR/IntrinsicsR600.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/MC/MCInstrInfo.h"
@@ -1254,8 +1253,6 @@ unsigned getAddressableLocalMemorySize(const MCSubtargetInfo &STI) {
 unsigned getMaxWorkGroupsPerCU(const MCSubtargetInfo &STI,
                                unsigned FlatWorkGroupSize) {
   assert(FlatWorkGroupSize != 0);
-  if (!STI.getTargetTriple().isAMDGCN())
-    return 8;
   GPUKind Kind = parseArchAMDGCN(STI.getCPU());
   unsigned MaxWaves =
       getMaxWavesPerEU(Kind) * getNumWorkGroupSIMDs(isFullSIMDMode(STI));
@@ -1585,16 +1582,6 @@ void initDefaultAMDKernelCodeT(AMDGPUMCKernelCodeT &KernelCode,
         S_00B848_WGP_MODE(STI.getFeatureBits().test(FeatureCuMode) ? 0 : 1) |
         S_00B848_MEM_ORDERED(1) | S_00B848_FWD_PROGRESS(1);
   }
-}
-
-bool isReadOnlySegment(const GlobalValue *GV) {
-  unsigned AS = GV->getAddressSpace();
-  return AS == AMDGPUAS::CONSTANT_ADDRESS ||
-         AS == AMDGPUAS::CONSTANT_ADDRESS_32BIT;
-}
-
-bool shouldEmitConstantsToTextSection(const Triple &TT) {
-  return TT.getArch() == Triple::r600;
 }
 
 static bool isValidRegPrefix(char C) {
@@ -2755,11 +2742,7 @@ bool isHi16Reg(MCRegister Reg, const MCRegisterInfo &MRI) {
   case node:                                                                   \
     return isGFX11Plus(STI) ? result##_gfx11plus : result##_gfxpre11;
 
-MCRegister getMCReg(MCRegister Reg, const MCSubtargetInfo &STI) {
-  if (STI.getTargetTriple().getArch() == Triple::r600)
-    return Reg;
-  MAP_REG2REG
-}
+MCRegister getMCReg(MCRegister Reg, const MCSubtargetInfo &STI){MAP_REG2REG}
 
 #undef CASE_CI_VI
 #undef CASE_VI_GFX9PLUS

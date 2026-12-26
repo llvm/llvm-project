@@ -133,9 +133,6 @@ GCNSubtarget &GCNSubtarget::initializeSubtargetDependencies(
     WavefrontSizeLog2 = getGeneration() >= AMDGPUSubtarget::GFX10 ? 5 : 6;
   }
 
-  // We don't support FP64 for EG/NI atm.
-  assert(!hasFP64() || (getGeneration() >= AMDGPUSubtarget::SOUTHERN_ISLANDS));
-
   // Targets must either support 64-bit offsets for MUBUF instructions, and/or
   // support flat operations, otherwise they cannot access a 64-bit global
   // address space

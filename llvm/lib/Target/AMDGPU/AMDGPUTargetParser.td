@@ -23,8 +23,8 @@ class AMDGPUGenericAnyFeature<string name, string fieldName, string value,
 
 // Marks a Processor/ProcessorModel record as a canonical GPU.
 //
-// \p isa is the ISA version [major, minor, stepping]. Empty for R600 (no AMDGCN
-// ISA version); required for AMDGCN GPUs. Not derivable from the name.
+// \p isa is the ISA version [major, minor, stepping]. Not derivable from the
+// name.
 class AMDGPUGPUInfo<list<int> isa = []> {
   list<int> IsaVersion = isa;
 
@@ -40,11 +40,6 @@ class AMDGPUGPUInfo<list<int> isa = []> {
   // this will be guessed from the device name.
   string SubArchSpelling;
 }
-
-// An R600 processor that is also a canonical TargetParser GPU.
-class R600ProcessorModel<string n, ProcessorItineraries pi,
-                         list<SubtargetFeature> f>
-    : Processor<n, pi, f>, AMDGPUGPUInfo;
 
 // A gfx6+ processor that is also a canonical TargetParser GPU. \p isa
 // is the ISA version [major, minor, stepping].
