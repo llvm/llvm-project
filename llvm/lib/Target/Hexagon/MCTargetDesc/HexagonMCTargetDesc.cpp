@@ -679,7 +679,7 @@ MCSubtargetInfo *Hexagon_MC::createHexagonMCSubtargetInfo(const Triple &TT,
 
   MCSubtargetInfo *X = createHexagonMCSubtargetInfoImpl(
       TT, CPUName, /*TuneCPU*/ CPUName, ArchFS);
-  if (X != nullptr && (CPUName == "hexagonv67t" || CPUName == "hexagon71t"))
+  if (X != nullptr && (CPUName == "hexagonv67t" || CPUName == "hexagonv71t"))
     addArchSubtarget(X, ArchFS);
 
   if (CPU == "help")

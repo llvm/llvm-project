@@ -1,5 +1,6 @@
 # RUN: llvm-mc -triple=hexagon -mcpu=hexagonv67t -filetype=obj %s | llvm-objdump --no-print-imm-hex -d - | FileCheck %s
 # RUN: llvm-mc -triple=hexagon -mcpu=hexagonv67t -filetype=obj %s | llvm-objdump --no-print-imm-hex --mcpu=hexagonv67t -d - | FileCheck %s
+# RUN: llvm-mc -triple=hexagon -mcpu=hexagonv71t -filetype=obj %s | llvm-objdump --no-print-imm-hex --mcpu=hexagonv71t -d - | FileCheck %s
 
     .text
 {
