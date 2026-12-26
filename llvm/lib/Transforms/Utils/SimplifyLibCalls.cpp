@@ -1143,9 +1143,20 @@ Value *LibCallSimplifier::optimizeStrPBrk(CallInst *CI, IRBuilderBase &B) {
                                B.getInt64(I), "strpbrk");
   }
 
+  // Remove duplicate characters from set
+  std::string s = S2.str();
+  llvm::sort(s);
+  s.erase(llvm::unique(s), s.end());
+  StringRef S2Unique = StringRef(s);
+
   // strpbrk(s, "a") -> strchr(s, 'a')
-  if (HasS2 && S2.size() == 1)
-    return copyFlags(*CI, emitStrChr(CI->getArgOperand(0), S2[0], B, TLI));
+  if (HasS2 && S2Unique.size() == 1)
+    return copyFlags(*CI, emitStrChr(CI->getArgOperand(0), S2Unique[0], B, TLI));
+
+  // strpbrk(s, "aba") -> strpbrk(s, "ab")
+  if (S2Unique != S2)
+    return copyFlags(*CI, emitStrPBrk(
+        CI->getArgOperand(0), B.CreateGlobalString(S2Unique, "str"), B, TLI));
 
   return nullptr;
 }
@@ -1180,6 +1191,16 @@ Value *LibCallSimplifier::optimizeStrSpn(CallInst *CI, IRBuilderBase &B) {
     return ConstantInt::get(CI->getType(), Pos);
   }
 
+  // Remove duplicate characters from set
+  std::string s = S2.str();
+  llvm::sort(s);
+  s.erase(llvm::unique(s), s.end());
+  StringRef S2Unique = StringRef(s);
+
+  if (S2Unique != S2)
+    return copyFlags(*CI, emitStrSpn(
+        CI->getArgOperand(0), B.CreateGlobalString(S2Unique, "str"), B, TLI));
+
   return nullptr;
 }
 
@@ -1203,6 +1224,16 @@ Value *LibCallSimplifier::optimizeStrCSpn(CallInst *CI, IRBuilderBase &B) {
   // strcspn(s, "") -> strlen(s)
   if (HasS2 && S2.empty())
     return copyFlags(*CI, emitStrLen(CI->getArgOperand(0), B, DL, TLI));
+
+  // Remove duplicate characters from set
+  std::string s = S2.str();
+  llvm::sort(s);
+  s.erase(llvm::unique(s), s.end());
+  StringRef S2Unique = StringRef(s);
+
+  if (S2Unique != S2)
+    return copyFlags(*CI, emitStrCSpn(
+        CI->getArgOperand(0), B.CreateGlobalString(S2Unique, "str"), B, TLI));
 
   return nullptr;
 }
