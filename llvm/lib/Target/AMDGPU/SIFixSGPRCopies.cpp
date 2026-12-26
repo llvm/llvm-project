@@ -178,6 +178,10 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
+
   // Waterfall expansion may introduce Phi nodes and -verify-machineinstrs will
   // fail.
   MachineFunctionProperties getClearedProperties() const override {
