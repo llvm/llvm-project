@@ -422,6 +422,12 @@ Makes programs 10x faster by doing Special New Thing.
   a read-only table of functions, and an indirect call is `callx` through
   the table. It is for programs that keep pointers to functions in arena.
 
+* Source-based code coverage (`-fprofile-instr-generate -fcoverage-mapping`)
+  can now be used for BPF. Counters are placed in `.bss.prf_cnts`, which libbpf
+  turns into a map that the counters can be read back from. This requires
+  debug info (`-g`). `-fprofile-generate`, `-fcs-profile-generate`,
+  `-fcoverage-mcdc` and `-mllvm -single-byte-coverage` are rejected for BPF.
+
 ### Changes to the DirectX Backend
 
 * The DirectX backend has been promoted from experimental to an official,
