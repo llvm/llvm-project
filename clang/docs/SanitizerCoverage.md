@@ -444,7 +444,8 @@ This option is only supported for trace-pc-guard and trace-cmp.
 It is possible to disable coverage instrumentation for select functions via the
 function attribute `__attribute__((no_sanitize("coverage")))`. Because this
 attribute may not be supported by other compilers, it is recommended to use it
-together with `__has_feature(coverage_sanitizer)`.
+together with `defined(__SANITIZE_COVERAGE__)` (the older
+`__has_feature(coverage_sanitizer)` check is deprecated).
 
 ## Disabling instrumentation without source modification
 

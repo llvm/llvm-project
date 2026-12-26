@@ -319,7 +319,8 @@ for low-level system software, such as operating system kernels. Unlike
 function pointers being replaced with jump table references, and never breaks
 cross-DSO function address equality. These properties make KCFI easier to
 adopt in low-level software. KCFI is limited to checking only function
-pointers, and isn't compatible with executable-only memory.
+pointers, and isn't compatible with executable-only memory. When
+`-fsanitize=kcfi` is enabled, Clang predefines `__SANITIZE_KCFI__`.
 
 ### `-fsanitize-kcfi-arity`
 

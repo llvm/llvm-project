@@ -110,7 +110,8 @@ Functions can be excluded from instrumentation using:
 __attribute__((no_sanitize("hwaddress")))
 ```
 
-Conditional compilation is supported via `__has_feature(hwaddress_sanitizer)`.
+Conditional compilation is supported via `__SANITIZE_HWADDRESS__` (the older
+`__has_feature(hwaddress_sanitizer)` check is deprecated).
 
 ## More Information
 

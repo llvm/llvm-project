@@ -61,17 +61,16 @@ By default, MemorySanitizer exits on the first detected error. If you
 find the error report hard to understand, try enabling
 {ref}`origin tracking <msan-origins>`.
 
-### `__has_feature(memory_sanitizer)`
+### Conditional Compilation with `__SANITIZE_MEMORY__`
 
 In some cases one may need to execute different code depending on
-whether MemorySanitizer is enabled. {ref}`__has_feature
-<langext-__has_feature-__has_extension>` can be used for this purpose.
+whether MemorySanitizer is enabled. The predefined macro `__SANITIZE_MEMORY__`
+can be used for this purpose (the older `__has_feature(memory_sanitizer)`
+check is deprecated and kept for backward compatibility).
 
 ```c
-#if defined(__has_feature)
-#  if __has_feature(memory_sanitizer)
+#if defined(__SANITIZE_MEMORY__)
 // code that builds only under MemorySanitizer
-#  endif
 #endif
 ```
 
@@ -81,7 +80,7 @@ Some code should not be checked by MemorySanitizer. One may use the function
 attribute `no_sanitize("memory")` to disable uninitialized checks in a
 particular function. MemorySanitizer may still instrument such functions to
 avoid false positives. This attribute may not be supported by other compilers,
-so we suggest to use it together with `__has_feature(memory_sanitizer)`.
+so we suggest to use it together with `defined(__SANITIZE_MEMORY__)`.
 
 ### `__attribute__((disable_sanitizer_instrumentation))`
 
@@ -98,8 +97,8 @@ and resulting side-effects. This attribute overrides `no_sanitize("memory")`.
 - Forcibly combining `no_sanitize` and `__attribute__((always_inline))` is not supported, and will often lead to unexpected results. To avoid mixing these attributes, use:
 
 ```c
-// Note, __has_feature test for sanitizers is deprecated, and Clang will support __SANITIZE_<sanitizer>__ similar to GCC.
-#if __has_feature(memory_sanitizer) || defined(__SANITIZE_MEMORY__) || ... <other sanitizers>
+// Note, __has_feature test for sanitizers is deprecated; Clang supports __SANITIZE_<sanitizer>__ similar to GCC.
+#if defined(__SANITIZE_MEMORY__) || ... <other sanitizers>
 #define ALWAYS_INLINE_IF_UNINSTRUMENTED
 #else
 #define ALWAYS_INLINE_IF_UNINSTRUMENTED __attribute__((always_inline))
