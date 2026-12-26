@@ -171,6 +171,11 @@ unsigned AVRMCCodeEmitter::encodeMemri(const MCInst &MI, unsigned OpNo,
     llvm_unreachable("Invalid value for offset");
   }
 
+  if (OffsetBits < 0 || 63 < OffsetBits) {
+    Ctx.reportError(MI.getLoc(), "Expected offset in range [0, 63]");
+    return 0;
+  }
+
   return (RegBit << 6) | OffsetBits;
 }
 
