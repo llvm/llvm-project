@@ -62,7 +62,8 @@ struct UseAfterMoveFinding {
   /// The use of the moved-from object.
   UseAfterMoveEvent use;
   UseAfterMoveKind kind;
-  /// The local variable that is, or contains, the object.
+  /// The local variable that is, or contains, the object, or the slot of the
+  /// local reference that names it if it is not a local variable.
   cir::AllocaOp variable;
   /// The index of the member of `variable` that is the object, as used by
   /// cir.get_member, or none if the object is the whole variable.
@@ -97,10 +98,17 @@ using ClassifyCallArgument =
 /// considered declared variables.
 ///
 /// - Objects: a local variable of class type, including a parameter passed by
-///   value, or one of its direct data members. A local reference to such an
-///   object denotes the same object. A use is only matched with a move of the
-///   same object, not of the variable that contains it or of one of its
-///   members.
+///   value, the object that a local reference or constant pointer refers to if
+///   it is not such a variable, like the object of the caller that a reference
+///   parameter refers to, or one of their direct data members. Code is assumed
+///   to modify such an object only through the reference, or through an
+///   address computed from the same values, like the object of the call that
+///   returned the reference. Global variables are not tracked. A local
+///   reference to an object denotes the same object, and so does its base
+///   class subobject, so calling an inherited member function uses the
+///   object. Different base class subobjects don't overlap. A use is only
+///   matched with a move of the same object, not of the variable that
+///   contains it or of one of its members.
 /// - Calls: a move constructor, or a move assignment whose result is unused,
 ///   moves from an object. Other calls, including assignments whose result is
 ///   used, which could be a reference to either operand, do with each object
@@ -111,10 +119,11 @@ using ClassifyCallArgument =
 /// - Changes: the analysis forgets what it knows about an object when the
 ///   object is assigned to, destroyed or modified by a call. It stops tracking
 ///   an object whose address is kept in a way the analysis does not follow,
-///   e.g. stored, or passed to a constructor that does not consume it, since
-///   other code can modify the object through it. The same applies to
-///   objects the call can modify if its returned address is kept. Only the
-///   first accepted use after a move is reported.
+///   e.g. stored, bound to a reference to a base class, or passed to a
+///   constructor that does not consume it, since other code can modify the
+///   object through it. A returned address may reach a mutable argument
+///   whose declared type contains the returned record type. Only the first
+///   accepted use after a move is reported.
 /// - Control flow: the analysis follows the structured control flow of each
 ///   function. A use is reported if the object is moved-from on every path to
 ///   it, in the first iteration of the loops around it or in all their later

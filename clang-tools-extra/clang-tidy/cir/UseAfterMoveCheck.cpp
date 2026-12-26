@@ -96,42 +96,76 @@ static CallArgument getCallArgument(const cir::CIRGenerator &Generator,
   return Result;
 }
 
-/// Whether `Arg` is, or points to, an object that is null after a move, as
-/// the standard smart pointers are, so that only dereferencing one relies on
-/// its value.
-static bool isStandardSmartPointer(const Expr *Arg) {
-  // The object of a member function call with `->` is a pointer.
+/// The class in `std` of the object that `Arg` passes, or points to, as the
+/// object of a member function call with `->` does. The object of a call to
+/// an inherited member function is converted to its base class, in which
+/// libstdc++ declares the members of `std::shared_ptr`, for example.
+static const CXXRecordDecl *getStandardClass(const Expr *Arg) {
   QualType Type = Arg->IgnoreParenImpCasts()->getType();
   if (Type->isPointerType())
     Type = Type->getPointeeType();
   const CXXRecordDecl *Record = Type->getAsCXXRecordDecl();
-  if (!Record || !Record->isInStdNamespace() || !Record->getIdentifier())
-    return false;
-  const StringRef Name = Record->getName();
-  return Name == "unique_ptr" || Name == "shared_ptr" || Name == "weak_ptr";
+  return Record && Record->isInStdNamespace() && Record->getIdentifier()
+             ? Record
+             : nullptr;
+}
+
+/// Whether `Arg` is, or points to, an object that is null after a move, as
+/// the standard smart pointers are, so that only dereferencing one relies on
+/// its value.
+static bool isStandardSmartPointer(const Expr *Arg) {
+  const CXXRecordDecl *Record = getStandardClass(Arg);
+  return Record && llvm::is_contained({"unique_ptr", "shared_ptr", "weak_ptr"},
+                                      Record->getName());
+}
+
+/// Whether `A` passes on the value category of a forwarding reference with
+/// `std::forward`, to a function other than a move constructor or a move
+/// assignment, which only the callee knows whether it moves from.
+static bool isForward(const CallArgument &A) {
+  const auto *Call = dyn_cast<CallExpr>(A.Arg->IgnoreParenImpCasts());
+  const FunctionDecl *Callee = Call ? Call->getDirectCallee() : nullptr;
+  const auto *Ctor = dyn_cast<CXXConstructorDecl>(A.Callee);
+  const auto *Method = dyn_cast<CXXMethodDecl>(A.Callee);
+  return Callee && Callee->isInStdNamespace() && Callee->getIdentifier() &&
+         Callee->getName() == "forward" &&
+         !(Ctor && Ctor->isMoveConstructor()) &&
+         !(Method && Method->isMoveAssignmentOperator());
 }
 
 /// Whether a call moves from the object that it receives as `A`, by binding
-/// it to a non-const rvalue reference to a class. Some members of containers
-/// with such a parameter only move from the object if they insert it, and
-/// some functions pass the reference on, like `std::get`, which returns it,
-/// or `std::forward_as_tuple`.
+/// it to a non-const rvalue reference to a class, which includes calling a
+/// member function with a `&&` qualifier on the object. Some members of
+/// containers with such a parameter only move from the object if they insert
+/// it, and some functions pass the reference on, like `std::get`, which
+/// returns it, or `std::forward_as_tuple`, but a move assignment moves even if
+/// it returns an rvalue reference. The object of an assignment is its
+/// destination, even with a `&&` qualifier. An argument that `std::forward`
+/// passes on is only moved from by a move constructor or a move assignment.
+/// A move leaves an object of a trivially copyable class, like a
+/// `std::string_view`, unchanged.
 static bool isMove(const CallArgument &A) {
-  if (!A.Param)
-    return false;
-  const QualType Type = A.Param->getType();
-  if (!Type->isRValueReferenceType() ||
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(A.Callee);
+  QualType Type;
+  if (A.Param)
+    Type = A.Param->getType();
+  else if (A.IsObject && Method)
+    Type = Method->getFunctionObjectParameterReferenceType();
+  if (Type.isNull() || !A.Arg || isForward(A) ||
+      (A.IsObject && A.Callee->getOverloadedOperator() == OO_Equal) ||
+      !Type->isRValueReferenceType() ||
       Type.getNonReferenceType().isConstQualified() ||
       !Type.getNonReferenceType()->isRecordType() ||
       Type.getNonReferenceType().isTriviallyCopyableType(
           A.Callee->getASTContext()) ||
-      A.Callee->getReturnType()->isRValueReferenceType() ||
+      (A.Callee->getReturnType()->isRValueReferenceType() &&
+       !(Method && Method->isMoveAssignmentOperator())) ||
       A.Callee->getOverloadedOperator() == OO_Subscript)
     return false;
   const IdentifierInfo *Name = A.Callee->getIdentifier();
   if (!Name)
     return true;
-  if (isa<CXXMethodDecl>(A.Callee))
+  if (Method)
     return !llvm::is_contained({"insert", "emplace", "emplace_hint",
                                 "try_emplace", "insert_or_assign"},
                                Name->getName());
@@ -186,7 +220,7 @@ void checkUseAfterMove(const cir::CIRGenerator &Generator, ASTContext &AST,
         // A smart pointer is null after a move: copying or moving it again
         // does not rely on what it pointed to.
         if (Finding.kind != cir::UseAfterMoveKind::Call &&
-            (!Use.Param || isStandardSmartPointer(Use.Arg)))
+            ((!Use.Param && !Use.IsObject) || isStandardSmartPointer(Use.Arg)))
           return false;
 
         const Expr *UseExpr = getFullExpr(Use.Call, AST);
@@ -202,7 +236,11 @@ void checkUseAfterMove(const cir::CIRGenerator &Generator, ASTContext &AST,
         SmallVector<Move, 1> Moves;
         for (const cir::UseAfterMoveEvent &Event : Finding.moves) {
           const CallArgument M = getCallArgument(Generator, Event);
-          if (!isMove(M))
+          // A member function with a `&&` qualifier often moves only a part
+          // of its object, like a getter that moves a member out of it, so
+          // calling two of them is usually intentional.
+          if (!isMove(M) || (M.IsObject && Use.IsObject &&
+                             Finding.kind == cir::UseAfterMoveKind::Move))
             return false;
           const bool SameCall = Event.call == Finding.use.call;
           const Expr *MoveExpr = getFullExpr(M.Call, AST);

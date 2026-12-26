@@ -27,7 +27,8 @@ void archive(Packet p) {
 
 A move constructor or a move assignment moves from an object, and so does a
 call that binds it to a non-const rvalue reference, like
-`std::vector::push_back(T &&)`. Reading the argument after
+`std::vector::push_back(T &&)`, or calls an `&&`-qualified member function.
+Reading the argument after
 `names.push_back(std::move(name))` is therefore reported.
 
 Member functions that only move from such an argument if they insert it,
@@ -36,7 +37,16 @@ or `operator[]`, are not taken to move from it, and neither are functions that
 pass it on by returning an rvalue reference, like `std::get`, and
 `std::forward_as_tuple`.
 
+A move assignment that returns an rvalue reference still moves from its
+source. Its destination is restored, including when the assignment is
+`&&`-qualified. An argument passed on with `std::forward` only counts as
+moved from if a move constructor or a move assignment receives it.
+
 A call does not move from an object of a trivially copyable class.
+
+A member function with a `&&` qualifier often moves only a part of its object,
+like a getter that moves a member out of it, so calling another one is not
+reported as a second move.
 
 The check reports the first use of a moved-from object, which can be:
 
@@ -56,8 +66,9 @@ The check reports the first use of a moved-from object, which can be:
 The check reports a use when:
 
 - the object is a local variable of class type, including a parameter passed
-  by value, or one of its direct data members, possibly named through a local
-  reference;
+  by value, the object that a local reference refers to, like a reference
+  parameter or the element of a range-based `for` loop, or one of their
+  direct data members, possibly named through a local reference;
 - the object is moved-from on every path to the use, so a move on one
   branch of an `if` is not enough. A move in a loop also reaches the uses in
   the later iterations of the loop, even if its bounds only allow one, but
@@ -69,9 +80,11 @@ The check reports a use when:
   destruction, a call that can modify it, or a use that the analysis doesn't
   model, like storing its address. A constructor can keep the address of an
   argument in the object it constructs, so the check stops tracking the
-  arguments of a constructor that doesn't move from them. A call whose
-  returned reference or pointer is kept may also keep access to a mutable
-  argument whose declared type contains the returned record type.
+  arguments of a constructor that doesn't move from them. A returned
+  pointer or reference may reach a mutable argument if the argument's
+  declared type contains the returned record type. Writes and escapes
+  through the result affect those arguments. Changing a source object may
+  also change objects reached through references derived from it.
 
 ```c++
 void log(std::string message);
@@ -102,9 +115,20 @@ The check has these limitations:
   can modify the object. Dereference operators are treated as reads.
 - A use is only matched with a move of the same object, not of the variable
   that contains it or of one of its members.
-- Members of unions, members whose type is an empty class, base class
-  subobjects and members of members are not tracked. Accessing bit-fields or
-  nested members can stop tracking the containing object.
+- A base class subobject denotes its object. A call on the complete object
+  after moving from one of its base classes is reported, including a call
+  inside a derived move assignment that invokes the base move assignment.
+  A use through a base class of the moved base class is not matched.
+  Binding a reference to a base class subobject stops tracking the object.
+  A later move from another base replaces the previous base move.
+- Global variables, members of unions, members whose type is an empty class,
+  members of base classes and members of members are not tracked. Accessing
+  bit-fields or nested members can stop tracking the containing object.
+- The check treats `static_cast<T &&>(v)` as a move when passed to a
+  consuming call, including in code that uses the cast for forwarding.
+- A write through an iterator returned by `begin()` may be missed.
+- A returned record, such as the result of `std::ref` or `std::tie`,
+  can keep an alias that the check does not follow.
 - The check doesn't follow `switch` statements or exception handlers, and
   stops tracking the objects that they use. This includes the `switch`
   statements in GoogleTest's `EXPECT_*` and `ASSERT_*` macros.
