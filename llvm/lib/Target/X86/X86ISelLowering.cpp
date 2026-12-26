@@ -52184,9 +52184,129 @@ static SDValue combineInt64DivRemViaFPReciprocal(SDNode *N, bool IsSigned,
                        Mag);
 }
 
-// x86 has no vector integer divide instructions. Lower vector
-// UDIV/SDIV/UREM/SREM through float division instead of scalarizing into N
-// scalar hardware divides.
+static SDValue combineIntDivRemViaLookupTable(SDValue Dividend, SDValue Divisor,
+                                              bool IsSigned, bool IsRem,
+                                              SelectionDAG &DAG,
+                                              const SDLoc &DL) {
+  EVT ResultVT = Dividend.getValueType();
+  unsigned NumElts = ResultVT.getVectorNumElements();
+  MVT TableVT = MVT::v64i8;
+  unsigned TableElts = TableVT.getVectorNumElements();
+  // Leave wider byte vectors for type legalization to split.
+  if (NumElts > TableElts)
+    return SDValue();
+
+  MVT VT = MVT::getVectorVT(MVT::i8, NumElts);
+  Dividend = DAG.getZExtOrTrunc(Dividend, DL, VT);
+  Divisor = DAG.getZExtOrTrunc(Divisor, DL, VT);
+  unsigned ByteBits = VT.getScalarSizeInBits();
+  unsigned Scale = 1U << (2 * ByteBits);
+
+  // For nonzero d, rounding Scale / d up changes x / d by at most
+  // x / Scale < 1 / d, so the multiply-high gives the exact quotient.
+  auto BuildTable = [&](unsigned FirstDivisor, unsigned Shift) {
+    SmallVector<SDValue, 64> Table;
+    for (unsigned I = 0; I != TableElts; ++I) {
+      unsigned Reciprocal = divideCeil(Scale, FirstDivisor + I);
+      Table.push_back(
+          DAG.getConstant(uint8_t(Reciprocal >> Shift), DL, MVT::i8));
+    }
+    return DAG.getBuildVector(TableVT, DL, Table);
+  };
+
+  // Keep a single choice for undef operands across the lookup and remainder.
+  Dividend = DAG.getFreeze(Dividend, UndefPoisonKind::UndefOnly);
+  Divisor = DAG.getFreeze(Divisor, UndefPoisonKind::UndefOnly);
+
+  // ABS returns an unsigned magnitude, including 128 for INT8_MIN.
+  SDValue X = IsSigned ? DAG.getNode(ISD::ABS, DL, VT, Dividend) : Dividend;
+  SDValue Y = IsSigned ? DAG.getNode(ISD::ABS, DL, VT, Divisor) : Divisor;
+  SDValue Zero = DAG.getConstant(0, DL, VT);
+  SDValue Index = DAG.getNode(ISD::SUB, DL, VT, Y, DAG.getConstant(1, DL, VT));
+  SDValue TableIndex =
+      VT == TableVT
+          ? Index
+          : DAG.getInsertSubvector(DL, DAG.getUNDEF(TableVT), Index, 0);
+  auto Lookup = [&](unsigned FirstDivisor, unsigned Shift) {
+    SDValue LoTable = BuildTable(FirstDivisor, Shift);
+    SDValue HiTable = BuildTable(FirstDivisor + TableElts, Shift);
+    return DAG.getNode(X86ISD::VPERMV3, DL, TableVT, LoTable, TableIndex,
+                       HiTable);
+  };
+
+  // Each permute can index 128 entries.
+  SDValue Lo = Lookup(1, 0);
+  SDValue Hi = Lookup(1, ByteBits);
+  if (!IsSigned) {
+    // The high byte is one for divisors above 128, so only the low byte
+    // needs another lookup. All of this work depends only on the divisor.
+    SDValue TableZero = DAG.getConstant(0, DL, TableVT);
+    SDValue TableOne = DAG.getConstant(1, DL, TableVT);
+    SDValue UpperLo = Lookup(2 * TableElts + 1, 0);
+    Lo = getVSelectCC(DAG, DL, TableIndex, TableZero, UpperLo, Lo, ISD::SETLT);
+    Hi = getVSelectCC(DAG, DL, TableIndex, TableZero, TableOne, Hi, ISD::SETLT);
+  }
+
+  SDValue Result;
+  if (VT == TableVT) {
+    MVT WordVT = MVT::v32i16;
+    auto QuotientOrProduct = [&](bool Upper) {
+      SDValue A =
+          DAG.getBitcast(WordVT, getUnpack(DAG, DL, VT, X, Zero, Upper));
+      SDValue R = DAG.getBitcast(WordVT, getUnpack(DAG, DL, VT, Lo, Hi, Upper));
+      SDValue Q = DAG.getNode(ISD::MULHU, DL, WordVT, A, R);
+      if (!IsRem)
+        return Q;
+      SDValue B =
+          DAG.getBitcast(WordVT, getUnpack(DAG, DL, VT, Y, Zero, Upper));
+      return DAG.getNode(ISD::MUL, DL, WordVT, Q, B);
+    };
+    SDValue ResultLo = QuotientOrProduct(false);
+    SDValue ResultHi = QuotientOrProduct(true);
+    // For the divisors covered by the table, the quotient and product both
+    // fit in an unsigned byte.
+    Result = DAG.getNode(X86ISD::PACKUS, DL, VT, ResultLo, ResultHi);
+  } else {
+    // Interleave the reciprocal bytes so one word multiply covers all lanes.
+    SmallVector<int, 64> Mask(TableElts, -1);
+    for (unsigned I = 0; I != NumElts; ++I) {
+      Mask[2 * I] = I;
+      Mask[2 * I + 1] = TableElts + I;
+    }
+    MVT WordVT = MVT::getVectorVT(MVT::i16, NumElts);
+    SDValue Bytes = DAG.getVectorShuffle(TableVT, DL, Lo, Hi, Mask);
+    Bytes = DAG.getExtractSubvector(DL, VT.getDoubleNumVectorElementsVT(),
+                                    Bytes, 0);
+    SDValue A = DAG.getZExtOrTrunc(X, DL, WordVT);
+    SDValue R = DAG.getBitcast(WordVT, Bytes);
+    SDValue Q = DAG.getNode(ISD::MULHU, DL, WordVT, A, R);
+    if (IsRem) {
+      SDValue B = DAG.getZExtOrTrunc(Y, DL, WordVT);
+      Q = DAG.getNode(ISD::MUL, DL, WordVT, Q, B);
+    }
+    Result = DAG.getZExtOrTrunc(Q, DL, VT);
+  }
+  if (IsRem)
+    Result = DAG.getNode(ISD::SUB, DL, VT, X, Result);
+  // The reciprocal for divisor one needs 17 bits.
+  Result =
+      getVSelectCC(DAG, DL, Index, Zero, IsRem ? Zero : X, Result, ISD::SETEQ);
+  if (IsSigned) {
+    SDValue Sign =
+        IsRem ? Dividend : DAG.getNode(ISD::XOR, DL, VT, Dividend, Divisor);
+    // Widen the magnitude before restoring the sign so promoted -128 / -1
+    // can produce +128.
+    Result = DAG.getZExtOrTrunc(Result, DL, ResultVT);
+    Sign = DAG.getSExtOrTrunc(Sign, DL, ResultVT);
+    SDValue ResultZero = DAG.getConstant(0, DL, ResultVT);
+    SDValue Neg = DAG.getNode(ISD::SUB, DL, ResultVT, ResultZero, Result);
+    return getVSelectCC(DAG, DL, Sign, ResultZero, Neg, Result, ISD::SETLT);
+  }
+
+  return DAG.getZExtOrTrunc(Result, DL, ResultVT);
+}
+
+// Lower vector integer division and remainder without scalarizing all lanes.
 static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
                                 TargetLowering::DAGCombinerInfo &DCI,
                                 const X86Subtarget &Subtarget) {
@@ -52194,7 +52314,8 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   SDLoc DL(N);
 
   // Vector division never survives op legalization to reach later rounds.
-  if (!VT.isVector() || !Subtarget.hasSSE2())
+  // With soft-float, the FP fallback would call helpers for each lane.
+  if (!VT.isVector() || !Subtarget.hasSSE2() || Subtarget.useSoftFloat())
     return SDValue();
 
   SDValue Dividend = N->getOperand(0);
@@ -52234,14 +52355,40 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
     return SDValue();
 
   unsigned EltBits = VT.getScalarSizeInBits();
+  auto FitsUnsignedBits = [&](SDValue V, unsigned Bits) {
+    return DAG.computeKnownBits(V).countMaxActiveBits() <= Bits;
+  };
+  auto FitsBits = [&, IsSigned](SDValue V, unsigned Bits) {
+    return IsSigned ? DAG.ComputeNumSignBits(V) + Bits > EltBits
+                    : FitsUnsignedBits(V, Bits);
+  };
   auto FitsFP = [&](SDValue V, const fltSemantics &Sem) {
-    unsigned Precision = APFloat::semanticsPrecision(Sem);
-    return IsSigned ? DAG.ComputeNumSignBits(V) + Precision > EltBits
-                    : DAG.computeKnownBits(V).countMaxActiveBits() <= Precision;
+    return FitsBits(V, APFloat::semanticsPrecision(Sem));
   };
   auto BothFitFP = [&](const fltSemantics &Sem) {
     return FitsFP(Dividend, Sem) && FitsFP(Divisor, Sem);
   };
+
+  unsigned NumElts = VT.getVectorNumElements();
+  // The lookups require ZMM registers even for narrower vectors.
+  // Non-power-of-two lane counts can come from straight-line SLP, where
+  // lookup setup cannot be amortized across loop iterations.
+  bool HasLegalLookupTable = Subtarget.hasVBMI() && Subtarget.useAVX512Regs() &&
+                             isPowerOf2_32(NumElts) && EltBits >= 8;
+  // Masked signed div/rem can have zero-extended unsigned byte operands.
+  bool FitsUnsigned = HasLegalLookupTable && IsSigned && EltBits > 8 &&
+                      FitsUnsignedBits(Dividend, 8) &&
+                      FitsUnsignedBits(Divisor, 8);
+  // TODO: Extend the lookup to wider signed operands when both absolute
+  // values fit in an unsigned byte.
+  bool CanUseLookupTable =
+      HasLegalLookupTable && (EltBits == 8 || FitsUnsigned ||
+                              (FitsBits(Dividend, 8) && FitsBits(Divisor, 8)));
+  // Use the lookup only for at least 16 lanes when optimizing for speed.
+  bool UseLookupTableDiv =
+      CanUseLookupTable && NumElts >= 16 && !DAG.shouldOptForSize();
+  if (UseLookupTableDiv && FitsUnsigned)
+    IsSigned = false;
 
   // i64 needs the qq converts which is AVX512DQ only.
   bool NarrowI64 = EltBits == 64 && Subtarget.hasDQI() &&
@@ -52249,7 +52396,8 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
 
   // i8/i16/i32 and narrow value i64 take one exact float divide.
   bool UseExactFPDiv = EltBits <= 32 || NarrowI64;
-  if (!UseExactFPDiv && EltBits != 64)
+  if (!UseExactFPDiv && !UseLookupTableDiv &&
+      (EltBits != 64 || !Subtarget.hasDQI() || !Subtarget.useAVX512Regs()))
     return SDValue();
 
   // f32 recovers the quotient exactly when both operands fit in 24 bits
@@ -52265,12 +52413,8 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   if (IsStrict && !Subtarget.useAVX512Regs())
     return SDValue();
 
-  if (!UseExactFPDiv && (!Subtarget.hasDQI() || !Subtarget.useAVX512Regs()))
-    return SDValue();
-
   // Widen a non-power-of-two lane count to get a machine type, but only
   // while it still fits one divide. Two chains lose to a chain plus a scalar.
-  unsigned NumElts = VT.getVectorNumElements();
   bool Needs512 = IsStrict || !UseExactFPDiv;
   if (Needs512 && !isPowerOf2_32(NumElts)) {
     if (NextPowerOf2(NumElts) * FPSclVT.getSizeInBits() > 512)
@@ -52285,7 +52429,9 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   }
 
   SDValue Res =
-      UseExactFPDiv
+      UseLookupTableDiv ? combineIntDivRemViaLookupTable(
+                              Dividend, Divisor, IsSigned, IsRem, DAG, DL)
+      : UseExactFPDiv
           ? combineIntDivRemViaExactFPDiv(N, FPSclVT, IsSigned, IsRem, IsStrict,
                                           DAG, DCI, Subtarget, DL)
           : combineInt64DivRemViaFPReciprocal(N, IsSigned, IsRem, DAG,

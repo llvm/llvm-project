@@ -793,12 +793,101 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
-  // Variable divisors lower through a float divide. strictfp needs SAE
+  bool IsSignedDiv = ISD == ISD::SDIV || ISD == ISD::SREM;
+  bool IsDivRem = IsSignedDiv || ISD == ISD::UDIV || ISD == ISD::UREM;
+
+  // The DAG combine uses these same range checks. Use the operand's own bit
+  // width as the vectorizer can pass scalar IR operands with a vector Ty.
+  auto OperandsFit = [&](unsigned Bits, bool Signed) {
+    if (Args.size() != 2 || !CtxI)
+      return false;
+    SimplifyQuery SQ(DL, CtxI);
+    auto Fits = [&](const Value *V) {
+      if (Signed)
+        return computeNumSignBits(V, SQ) + Bits >
+               V->getType()->getScalarSizeInBits();
+      KnownBits Known = computeKnownBits(V, SQ);
+      return Known.countMaxActiveBits() <= Bits &&
+             (!IsSignedDiv || Known.isNonNegative());
+    };
+    return Fits(Args[0]) && Fits(Args[1]);
+  };
+
+  // The byte reciprocal lookup needs ZMM registers. Costs are based on
+  // llvm-mca estimates for a standalone divide, including the table loads.
+  // clang-format off
+  static const CostKindTblEntry AVX512VBMIVarDivCostTable[] = {
+    { ISD::UDIV, MVT::v16i8, {  9, 39, 19, 27 } },
+    { ISD::UREM, MVT::v16i8, { 10, 43, 20, 29 } },
+    { ISD::SDIV, MVT::v16i8, {  7, 28, 20, 25 } },
+    { ISD::SREM, MVT::v16i8, {  8, 33, 21, 26 } },
+    { ISD::UDIV, MVT::v32i8, { 12, 43, 19, 31 } },
+    { ISD::UREM, MVT::v32i8, { 13, 48, 20, 33 } },
+    { ISD::SDIV, MVT::v32i8, { 10, 37, 20, 28 } },
+    { ISD::SREM, MVT::v32i8, { 11, 42, 21, 29 } },
+    { ISD::UDIV, MVT::v64i8, { 12, 39, 22, 31 } },
+    { ISD::UREM, MVT::v64i8, { 14, 43, 25, 35 } },
+    { ISD::SDIV, MVT::v64i8, { 10, 33, 22, 27 } },
+    { ISD::SREM, MVT::v64i8, { 12, 38, 25, 30 } },
+  };
+  // clang-format on
+
+  auto GetVBMIDivCost = [&]() -> std::optional<InstructionCost> {
+    auto *VecTy = dyn_cast<FixedVectorType>(Ty);
+    if (!IsDivRem || !VecTy || Ty->getScalarSizeInBits() < 8 ||
+        Op2Info.isConstant() || (CtxI && CtxI->getFunction()->hasOptSize()))
+      return std::nullopt;
+
+    // Codegen narrows the whole vector before legalizing the wide result.
+    MVT ByteVT = MVT::getVectorVT(MVT::i8, VecTy->getNumElements());
+    if (!ST->hasVBMI() || !TLI->isTypeLegal(MVT::v64i8) ||
+        (ByteVT != MVT::v16i8 && ByteVT != MVT::v32i8 && ByteVT != MVT::v64i8))
+      return std::nullopt;
+
+    bool IsPromoted = Ty->getScalarSizeInBits() > 8;
+    unsigned ByteOpc = ISD;
+    if (IsPromoted) {
+      // A signed opcode can have two promoted unsigned byte operands.
+      if (OperandsFit(8, /*Signed=*/false)) {
+        if (IsSignedDiv)
+          ByteOpc = ISD == ISD::SDIV ? ISD::UDIV : ISD::UREM;
+      } else if (!IsSignedDiv || !OperandsFit(8, /*Signed=*/true)) {
+        return std::nullopt;
+      }
+    }
+
+    const auto *Entry =
+        CostTableLookup(AVX512VBMIVarDivCostTable, ByteOpc, ByteVT);
+    if (!Entry || !Entry->Cost[CostKind])
+      return std::nullopt;
+    InstructionCost Cost = *Entry->Cost[CostKind];
+    if (!IsPromoted)
+      return Cost;
+
+    Type *ByteTy = FixedVectorType::get(Type::getInt8Ty(Ty->getContext()),
+                                        VecTy->getNumElements());
+    constexpr auto CCH = TTI::CastContextHint::None;
+    // The magnitude is widened before applying the widened sign mask.
+    Cost += getCastInstrCost(Instruction::ZExt, Ty, ByteTy, CCH, CostKind);
+    if (ByteOpc == ISD::SDIV || ByteOpc == ISD::SREM)
+      Cost += getCastInstrCost(Instruction::SExt, Ty, ByteTy, CCH, CostKind);
+    for (const Value *Arg : Args) {
+      // Truncating a constant or an extension from a byte folds away.
+      if (isa<Constant>(Arg) ||
+          (isa<SExtInst, ZExtInst>(Arg) &&
+           cast<CastInst>(Arg)->getSrcTy()->getScalarSizeInBits() <= 8))
+        continue;
+      Cost += getCastInstrCost(Instruction::Trunc, ByteTy, Ty, CCH, CostKind);
+    }
+    return Cost;
+  };
+  if (auto Cost = GetVBMIDivCost())
+    return *Cost;
+
+  // Other variable divisors lower through a float divide. strictfp needs SAE
   // rounding which is 512-bit only.
   bool IsStrictFP =
       CtxI && CtxI->getFunction()->hasFnAttribute(Attribute::StrictFP);
-  bool IsDivRem = ISD == ISD::UDIV || ISD == ISD::SDIV || ISD == ISD::UREM ||
-                  ISD == ISD::SREM;
   bool VarDivToFP = IsDivRem && !Op2Info.isConstant() &&
                     (!IsStrictFP || ST->useAVX512Regs());
 
@@ -850,33 +939,17 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
   };
   // clang-format on
 
-  // The DAG combine picks between the two sequences with these same two
-  // queries, so the cost cannot disagree with what codegen emits.
-  bool IsSignedDiv = ISD == ISD::SDIV || ISD == ISD::SREM;
-  auto OperandsFit = [&](unsigned Mantissa) {
-    if (Args.size() != 2 || !CtxI)
-      return false;
-    unsigned EltBits = LT.second.getScalarSizeInBits();
-    const DataLayout &DL = CtxI->getDataLayout();
-    auto Fits = [&](const Value *V) {
-      if (IsSignedDiv)
-        return computeNumSignBits(V, SimplifyQuery(DL, CtxI)) + Mantissa >
-               EltBits;
-      return computeKnownBits(V, DL, /*AC=*/nullptr, CtxI)
-                 .countMaxActiveBits() <= Mantissa;
-    };
-    return Fits(Args[0]) && Fits(Args[1]);
+  auto OperandsFitFP = [&](const fltSemantics &Sem) {
+    return OperandsFit(APFloat::semanticsPrecision(Sem), IsSignedDiv);
   };
 
   // An i32 divide goes through f32 when both operands fit in 24 bits, and
   // through f64 at twice the vector width when they do not.
-  bool ExactI32 =
-      VarDivToFP && LT.second.getScalarType() == MVT::i32 &&
-      OperandsFit(APFloat::semanticsPrecision(APFloat::IEEEsingle()));
+  bool ExactI32 = VarDivToFP && LT.second.getScalarType() == MVT::i32 &&
+                  OperandsFitFP(APFloat::IEEEsingle());
 
   if (VarDivToFP && ST->hasDQI() && LT.second.getScalarType() == MVT::i64) {
-    bool ExactFPDiv =
-        OperandsFit(APFloat::semanticsPrecision(APFloat::IEEEdouble()));
+    bool ExactFPDiv = OperandsFitFP(APFloat::IEEEdouble());
 
     // Only the reciprocal chain needs the {rd,ru}-sae converts, which are
     // 512-bit only. The exact path runs at the vector's own width. A uniform
@@ -2964,6 +3037,7 @@ InstructionCost X86TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
   static const TypeConversionCostKindTblEntry AVX512BWConversionTbl[]{
     { ISD::SIGN_EXTEND, MVT::v32i16, MVT::v32i8,  { 1, 1, 1, 1 } },
     { ISD::ZERO_EXTEND, MVT::v32i16, MVT::v32i8,  { 1, 1, 1, 1 } },
+    { ISD::TRUNCATE,    MVT::v64i8,  MVT::v64i16, { 2, 6, 3, 6 } }, // 2*vpmovwb + vinserti64x4
 
     // Mask sign extend has an instruction.
     { ISD::SIGN_EXTEND, MVT::v2i8,   MVT::v2i1,   { 1, 1, 1, 1 } },
