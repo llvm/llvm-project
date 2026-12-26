@@ -63,3 +63,10 @@ int *passthrough2(int *p) {
 void call_with_null(void) {
   passthrough2(0);
 }
+
+void cleanup_handler(int *p);
+
+void test_cleanup_call_without_arg_expr(void) {
+  int x __attribute__((cleanup(cleanup_handler)));
+  x = 1;
+}

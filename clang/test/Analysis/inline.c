@@ -116,3 +116,16 @@ void knr_one_argument(a) int a; { }
 void call_with_less_arguments(void) {
   knr_one_argument(); // expected-warning{{too few arguments}} expected-warning{{Function taking 1 argument is called with fewer (0)}}
 }
+
+void clang_analyzer_dump_ptr(void *);
+void clang_analyzer_dump_int(int);
+
+static void dump_cleanup(int *p) {
+  clang_analyzer_dump_ptr(p);  // expected-warning{{&x}}
+  clang_analyzer_dump_int(*p); // expected-warning{{42 S32b}}
+}
+
+void inlined_cleanup_handler_argument_binding(void) {
+  int x __attribute__((cleanup(dump_cleanup)));
+  x = 42;
+}
