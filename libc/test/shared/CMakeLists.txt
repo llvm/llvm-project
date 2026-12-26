@@ -135,6 +135,7 @@ else()
       libc.src.__support.math.dsubl
       libc.src.__support.math.exp10m1f
       libc.src.__support.math.exp10m1f16
+      libc.src.__support.math.erfbf16
       libc.src.__support.math.erfcf16
       libc.src.__support.math.erff
       libc.src.__support.math.erff16
