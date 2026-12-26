@@ -625,6 +625,19 @@ const Loop *findInnermostNonInvariantLoop(const Loop *L, ArrayRef<Value *> VL);
 unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
                           unsigned LoopAwareTripCount);
 
+/// Checks if all non-undef values in \p VL are integer PHIs in the header of
+/// \p L whose SCEVs are affine recurrences of \p L that differ from each other
+/// only by constants, e.g. {0,+,64} and {1,+,64}. Loop strength reduction can
+/// rewrite such recurrences in terms of a single induction variable, but SCEV
+/// does not model vectors, so this is no longer possible once they form a
+/// vector PHI.
+/// \returns each unique PHI paired with its constant offset from the
+/// smallest-offset PHI (or the first PHI if normalizing overflows), or an empty
+/// vector if fewer than two unique matching PHIs exist.
+SmallVector<std::pair<const PHINode *, int64_t>>
+getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL, const Loop &L,
+                                  ScalarEvolution &SE);
+
 /// The regions of a sibling loop (the producer) and of the sibling loops after
 /// it without the proven equal trip counts (the consumers), which use the
 /// producer values. The trees, which reach the producer through the consumers,

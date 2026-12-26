@@ -8213,6 +8213,21 @@ bool AArch64TTIImpl::shouldTreatInstructionLikeSelect(const Instruction *I,
   return BaseT::shouldTreatInstructionLikeSelect(I, IsLeader);
 }
 
+InstructionCost AArch64TTIImpl::getConstantOffsetIVsLSRBenefit(
+    Type *Ty, ArrayRef<int64_t> Offsets, TTI::TargetCostKind CostKind) const {
+  if (!Ty->isIntegerTy() || Offsets.empty())
+    return TTI::TCC_Free;
+  uint64_t Width = DL.getTypeSizeInBits(Ty);
+  if (Width > MaxLSRIntWidth || !DL.isLegalInteger(Width))
+    return TTI::TCC_Free;
+  // Distinct PHIs with offset 0 collapse to one scalar IV with no offset adds;
+  // non-zero offsets still need packed SIMD wins weighed against loop latency.
+  unsigned NumZero = count(Offsets, 0);
+  if (NumZero == 0)
+    return TTI::TCC_Free;
+  return getArithmeticInstrCost(Instruction::Add, Ty, CostKind) * NumZero;
+}
+
 bool AArch64TTIImpl::isLSRCostLess(
     const TargetTransformInfo::LSRCost &C1,
     const TargetTransformInfo::LSRCost &C2) const {
