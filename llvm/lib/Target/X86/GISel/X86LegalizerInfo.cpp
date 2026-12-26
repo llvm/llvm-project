@@ -13,10 +13,12 @@
 #include "X86LegalizerInfo.h"
 #include "X86Subtarget.h"
 #include "X86TargetMachine.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/LegalizerHelper.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
+#include "llvm/CodeGen/GlobalISel/Utils.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/TargetOpcodes.h"
@@ -423,6 +425,14 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
                                        {v16s32, p0, v16s32, 1},
                                        {v8s64, p0, v8s64, 1}});
 
+    // A 64-bit scalar can still be a double in an XMM register on i386.
+    // Preserve a single access when we can identify the FP data flow.
+    if (!Is64Bit && HasSSE2)
+      Action.customIf([=](const LegalityQuery &Q) {
+        return Q.Types[0] == s64 && Q.MMODescrs[0].MemoryTy == s64 &&
+               Q.MMODescrs[0].Ordering == AtomicOrdering::NotAtomic;
+      });
+
     // X86 supports extending loads but not stores for GPRs
     if (Op == G_LOAD) {
       Action.legalForTypesWithMemDesc({{s8, p0, s1, 1},
@@ -679,6 +689,31 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   verify(*STI.getInstrInfo());
 }
 
+// An s64 load feeding a PHI can be either an integer or a double. Follow
+// PHI edges until we reach a real consumer. Visit each PHI once, including
+// loop backedges, and require at least one floating-point consumer.
+static bool hasOnlyFPUsers(Register Reg, const MachineRegisterInfo &MRI) {
+  SmallVector<Register, 4> Worklist{Reg};
+  SmallSet<Register, 4> Seen;
+  bool HasFPUse = false;
+  while (!Worklist.empty()) {
+    for (const MachineInstr &Use :
+         MRI.use_nodbg_instructions(Worklist.pop_back_val())) {
+      unsigned Opc = Use.getOpcode();
+      if (Opc == G_PHI) {
+        Register Dst = Use.getOperand(0).getReg();
+        if (Seen.insert(Dst).second)
+          Worklist.push_back(Dst);
+      } else if (Opc == G_FCMP || isPreISelGenericFloatingPointOpcode(Opc)) {
+        HasFPUse = true;
+      } else {
+        return false;
+      }
+    }
+  }
+  return HasFPUse;
+}
+
 bool X86LegalizerInfo::legalizeCustom(LegalizerHelper &Helper, MachineInstr &MI,
                                       LostDebugLocObserver &LocObserver) const {
   MachineIRBuilder &MIRBuilder = Helper.MIRBuilder;
@@ -693,8 +728,21 @@ bool X86LegalizerInfo::legalizeCustom(LegalizerHelper &Helper, MachineInstr &MI,
     return legalizeFPTOUI(MI, MRI, Helper);
   case TargetOpcode::G_UITOFP:
     return legalizeUITOFP(MI, MRI, Helper);
-  case TargetOpcode::G_STORE:
-    return legalizeNarrowingStore(MI, MRI, Helper);
+  case TargetOpcode::G_LOAD:
+  case TargetOpcode::G_STORE: {
+    Register Val = MI.getOperand(0).getReg();
+    if (auto *Store = dyn_cast<GStore>(&MI)) {
+      if (MRI.getType(Val) != Store->getMMO().getMemoryType())
+        return legalizeNarrowingStore(MI, MRI, Helper);
+      const MachineInstr *Def = MRI.getVRegDef(Val);
+      if (Def && isPreISelGenericFloatingPointOpcode(Def->getOpcode()))
+        return true;
+    } else if (hasOnlyFPUsers(Val, MRI)) {
+      return true;
+    }
+    return Helper.narrowScalar(MI, 0, LLT::scalar(32)) ==
+           LegalizerHelper::Legalized;
+  }
   case TargetOpcode::G_SITOFP:
     return legalizeSITOFP(MI, MRI, Helper);
   case TargetOpcode::G_FPTOSI:
