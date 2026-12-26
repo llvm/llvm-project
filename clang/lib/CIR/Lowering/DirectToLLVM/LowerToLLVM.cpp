@@ -3160,10 +3160,22 @@ mlir::LogicalResult CIRToLLVMPtrDiffOpLowering::matchAndRewrite(
   auto dstTy = mlir::cast<cir::IntType>(op.getType());
   mlir::Type llvmDstTy = getTypeConverter()->convertType(dstTy);
 
-  auto lhs = mlir::LLVM::PtrToIntOp::create(rewriter, op.getLoc(), llvmDstTy,
-                                            adaptor.getLhs());
-  auto rhs = mlir::LLVM::PtrToIntOp::create(rewriter, op.getLoc(), llvmDstTy,
-                                            adaptor.getRhs());
+  auto getAddress = [&](mlir::Value ptr) -> mlir::Value {
+    if (!op.getNoProvenance())
+      return mlir::LLVM::PtrToIntOp::create(rewriter, op.getLoc(), llvmDstTy,
+                                            ptr);
+
+    // ptrtoaddr uses the address-space index width. Adjust each address to
+    // ptrdiff_t before subtracting, as in classic CodeGen.
+    unsigned addressWidth = *dataLayout.getTypeIndexBitwidth(ptr.getType());
+    auto addressTy = rewriter.getIntegerType(addressWidth);
+    auto address =
+        mlir::LLVM::PtrToAddrOp::create(rewriter, op.getLoc(), addressTy, ptr);
+    return getLLVMIntCast(rewriter, address, llvmDstTy, /*isUnsigned=*/true,
+                          addressWidth, dstTy.getWidth());
+  };
+  mlir::Value lhs = getAddress(adaptor.getLhs());
+  mlir::Value rhs = getAddress(adaptor.getRhs());
 
   auto diff =
       mlir::LLVM::SubOp::create(rewriter, op.getLoc(), llvmDstTy, lhs, rhs);

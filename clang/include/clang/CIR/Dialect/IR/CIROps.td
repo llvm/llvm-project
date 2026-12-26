@@ -9125,6 +9125,10 @@ def CIR_PtrDiffOp : CIR_Op<"ptr_diff", [Pure, SameTypeOperands]> {
     The cir.ptr_diff operation computes the difference between two pointers that
     have the same element type.
 
+    With `no_provenance`, subtraction uses the numeric addresses without
+    exposing pointer provenance. Otherwise, the pointers are converted to
+    integers before subtraction.
+
     The result reflects the ABI-defined size of the pointed-to type. For example,
     subtracting two !cir.ptr<!u64i> values may yield 1, representing an 8-byte
     difference. In contrast, for pointers to void or function types, a result of
@@ -9143,12 +9147,13 @@ def CIR_PtrDiffOp : CIR_Op<"ptr_diff", [Pure, SameTypeOperands]> {
     ```
   }];
 
-  let arguments = (ins CIR_PointerType:$lhs, CIR_PointerType:$rhs);
+  let arguments = (ins CIR_PointerType:$lhs, CIR_PointerType:$rhs,
+                       UnitAttr:$no_provenance);
   let results = (outs CIR_AnyFundamentalIntType:$result);
 
   let assemblyFormat = [{
-    $lhs `,` $rhs  `:` qualified(type($lhs)) `->` qualified(type($result)) 
-    attr-dict
+    $lhs `,` $rhs (`no_provenance` $no_provenance^)?
+    `:` qualified(type($lhs)) `->` qualified(type($result)) attr-dict
   }];
 }
 

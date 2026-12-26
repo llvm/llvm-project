@@ -282,8 +282,8 @@ s7 va_s7(int n, ...) {
 long diff_f3(f3 *a, f3 *b) { return a - b; }
 long diff_c3(c3 *a, c3 *b) { return a - b; }
 
-// CIR: cir.ptr_diff %{{.+}}, %{{.+}} : !cir.ptr<!cir.vector<3 x !cir.float>> -> !s64i
-// CIR: cir.ptr_diff %{{.+}}, %{{.+}} : !cir.ptr<!cir.vector<3 x !s8i>> -> !s64i
+// CIR: cir.ptr_diff %{{.+}}, %{{.+}} no_provenance : !cir.ptr<!cir.vector<3 x !cir.float>> -> !s64i
+// CIR: cir.ptr_diff %{{.+}}, %{{.+}} no_provenance : !cir.ptr<!cir.vector<3 x !s8i>> -> !s64i
 // LLVM-LABEL: define dso_local i64 @diff_f3(
 // LLVM: sdiv exact i64 %{{.+}}, 16
 // LLVM-LABEL: define dso_local i64 @diff_c3(

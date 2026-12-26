@@ -875,7 +875,8 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
           mlir::Value idx;
           if (setArrayInitLoopExprScope)
             idx = cir::PtrDiffOp::create(b, loc, cgf.ptrDiffTy, currentElement,
-                                         begin);
+                                         begin,
+                                         /*noProvenance=*/false);
 
           CIRGenFunction::ArrayInitLoopExprScope loopExprScope(
               cgf, setArrayInitLoopExprScope, idx);
