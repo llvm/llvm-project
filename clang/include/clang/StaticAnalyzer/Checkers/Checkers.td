@@ -241,6 +241,10 @@ def StackUseAfterScope : Checker<"StackUseAfterScope">,
   Dependencies<[LifetimeModeling]>,
   Documentation<HasDocumentation>;
 
+def UnsequencedAccessChecker : Checker<"UnsequencedAccess">,
+   HelpText<"Check for unsequenced variable accesses.">,
+   Documentation<HasDocumentation>;
+
 } // end "core"
 
 let ParentPackage = CoreAlpha in {
