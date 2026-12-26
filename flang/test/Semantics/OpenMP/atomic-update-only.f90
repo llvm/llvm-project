@@ -10,10 +10,13 @@ end
 
 subroutine f01
   integer :: x
+  integer(1) :: small
 
   ! x + 0 is unusual, but legal. Expect no diagnostics.
   !$omp atomic update
   x = x + 0
+  !$omp atomic update
+  small = small + 0
 end
 
 subroutine f02
@@ -24,6 +27,8 @@ subroutine f02
   ! Allow this case. Expect no diagnostics.
   !$omp atomic update
   x = x
+  !$omp atomic update
+  x = (x)
 end
 
 subroutine f03
@@ -55,9 +60,26 @@ subroutine f05
   integer :: x
   real :: y
 
+  !$omp atomic update
+  x = x + 0.0
+  !$omp atomic update
+  x = y + x
+
   ! An explicit conversion is accepted as an extension.
   !$omp atomic update
   x = int(x + y)
+end
+
+subroutine conversion_only(x)
+  real :: x
+
+  !$omp atomic update
+  !ERROR: An implicit or explicit type conversion is not a valid ATOMIC UPDATE operation
+  x = real(int(x))
+
+  !$omp atomic update
+  !ERROR: An implicit or explicit type conversion is not a valid ATOMIC UPDATE operation
+  x = int(x)
 end
 
 subroutine f06
