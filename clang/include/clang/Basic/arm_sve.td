@@ -2574,4 +2574,13 @@ let SVETargetGuard = "(sve2p3|sme2p3),fpv2", SMETargetGuard = "(sve2p3|sme2p3),f
 
   defm SVMAXMGINM : SInstZPZZ<"svmaxmginm", "hfd", "aarch64_sve_fmaxmginm", "aarch64_sve_fmaxmginm_u">;
   defm SVMINMGINM : SInstZPZZ<"svminmginm", "hfd", "aarch64_sve_fminmginm", "aarch64_sve_fminmginm_u">;
+
+  def SVMAXMGV :  SInst<"svmaxmgv[_{d}]", "sPd", "hfd",  MergeNone, "aarch64_sve_fmaxmgv", [VerifyRuntimeMode]>;
+  def SVMINMGV :  SInst<"svminmgv[_{d}]", "sPd", "hfd",  MergeNone, "aarch64_sve_fminmgv", [VerifyRuntimeMode]>;
+
+  def SVMAXINMV :  SInst<"svmaxinmv[_{d}]", "sPd", "hfd",  MergeNone, "aarch64_sve_fmaxinmv", [VerifyRuntimeMode]>;
+  def SVMININMV :  SInst<"svmininmv[_{d}]", "sPd", "hfd",  MergeNone, "aarch64_sve_fmininmv", [VerifyRuntimeMode]>;
+
+  def SVMAXMGINMV :  SInst<"svmaxmginmv[_{d}]", "sPd", "hfd",  MergeNone, "aarch64_sve_fmaxmginmv", [VerifyRuntimeMode]>;
+  def SVMINMGINMV :  SInst<"svminmginmv[_{d}]", "sPd", "hfd",  MergeNone, "aarch64_sve_fminmginmv", [VerifyRuntimeMode]>;
 }
