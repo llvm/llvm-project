@@ -435,8 +435,9 @@ Value VectorizationState::getOrCreateMaskFor(
 
   // Compute permuted projection of the iteration space to be masked and the
   // corresponding mask shape. If the resulting iteration space dimensions are
-  // static and identical to the mask shape, masking is not needed for this
-  // operation.
+  // static and identical to a fixed-width mask shape, masking is not needed for
+  // this operation. A scalable dim holds vscale times its base size, so a
+  // matching static size still needs a mask.
   // TODO: Improve this check. Only projected permutation indexing maps are
   // supported.
   SmallVector<int64_t> permutedStaticSizes =
@@ -446,7 +447,7 @@ Value VectorizationState::getOrCreateMaskFor(
 
   LDBG() << "Mask shape: " << llvm::interleaved(maskShape);
 
-  if (permutedStaticSizes == maskShape) {
+  if (!maskType.isScalable() && permutedStaticSizes == maskShape) {
     LDBG() << "Masking is not needed for masking map: " << maskingMap;
     activeMaskCache[maskingMap] = Value();
     return Value();
@@ -456,11 +457,12 @@ Value VectorizationState::getOrCreateMaskFor(
     // While for _dynamic_ dim sizes we can _assume_ that the corresponding
     // vector sizes match, we still need to check the _static_ dim sizes. Only
     // then we can be 100% sure that masking is not required.
-    if (llvm::all_of(llvm::zip(permutedStaticSizes, maskType.getShape()),
+    if (llvm::all_of(llvm::zip_equal(permutedStaticSizes, maskShape,
+                                     maskType.getScalableDims()),
                      [](auto it) {
-                       return std::get<0>(it) == ShapedType::kDynamic
-                                  ? true
-                                  : std::get<0>(it) == std::get<1>(it);
+                       auto [staticSize, maskSize, isScalable] = it;
+                       return ShapedType::isDynamic(staticSize) ||
+                              (!isScalable && staticSize == maskSize);
                      })) {
       LDBG()
           << "Dynamic + static dimensions match vector sizes, masking is not "
