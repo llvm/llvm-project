@@ -1543,6 +1543,32 @@ public:
   LLVM_ABI CanonicalLoopInfo *fuseLoops(DebugLoc DL,
                                         ArrayRef<CanonicalLoopInfo *> Loops);
 
+  /// Reverse the iteration order of a loop.
+  ///
+  /// The logical iterations 0, 1, ..., n-1 of \p Loop are executed in the
+  /// order n-1, ..., 1, 0. The loop control is unchanged; instead, the body
+  /// uses the reversed logical iteration number in place of the induction
+  /// variable.
+  ///
+  /// Example:
+  /// \code
+  ///   for (int i = 0; i < n; ++i) // Canonical loop "i"
+  ///     body(i);
+  /// \endcode
+  ///
+  /// After reversing, the loop is changed to
+  /// \code
+  ///   for (int i = 0; i < n; ++i)
+  ///     body(n - 1 - i);
+  /// \endcode
+  ///
+  /// @param DL   Debug location for instructions added by the reversal.
+  /// @param Loop Loop to reverse. It must not be used after the reversal; use
+  ///             the returned CanonicalLoopInfo instead.
+  ///
+  /// \returns The reversed loop.
+  LLVM_ABI CanonicalLoopInfo *reverseLoop(DebugLoc DL, CanonicalLoopInfo *Loop);
+
   /// Fully unroll a loop.
   ///
   /// Instead of unrolling the loop immediately (and duplicating its body

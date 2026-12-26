@@ -714,6 +714,28 @@ def FuseOp
 }
 
 //===----------------------------------------------------------------------===//
+// OpenMP reverse operation
+//===----------------------------------------------------------------------===//
+
+def ReverseOp : OpenMPTransformBase_Op<"reverse"> {
+  let summary = "OpenMP reverse operation";
+  let description = [{
+    Represents the OpenMP reverse directive introduced in OpenMP 6.0.
+
+    The operation has exactly one applyee and transforms it into a loop that
+    executes the applyee's logical iterations in reverse order: logical
+    iterations 0, 1, ..., n-1 are executed in the order n-1, ..., 1, 0. The
+    optional generatee refers to the reversed loop.
+
+    Assembly formats:
+      omp.reverse (%reversed) <- (%cli)
+      omp.reverse <- (%cli)
+  }];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // 2.8.3 Workshare Construct
 //===----------------------------------------------------------------------===//
 
