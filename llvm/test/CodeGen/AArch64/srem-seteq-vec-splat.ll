@@ -114,10 +114,8 @@ define <4 x i32> @test_srem_odd_undef1(<4 x i32> %X) nounwind {
 ; CHECK-NEXT:    movi v3.4s, #25
 ; CHECK-NEXT:    movk w8, #20971, lsl #16
 ; CHECK-NEXT:    dup v1.4s, w8
-; CHECK-NEXT:    smull2 v2.2d, v0.4s, v1.4s
-; CHECK-NEXT:    smull v1.2d, v0.2s, v1.2s
-; CHECK-NEXT:    uzp2 v1.4s, v1.4s, v2.4s
-; CHECK-NEXT:    sshr v2.4s, v1.4s, #3
+; CHECK-NEXT:    sqdmulh v1.4s, v0.4s, v1.4s
+; CHECK-NEXT:    sshr v2.4s, v1.4s, #4
 ; CHECK-NEXT:    usra v2.4s, v1.4s, #31
 ; CHECK-NEXT:    movi v1.4s, #1
 ; CHECK-NEXT:    mls v0.4s, v2.4s, v3.4s
@@ -137,10 +135,8 @@ define <4 x i32> @test_srem_even_undef1(<4 x i32> %X) nounwind {
 ; CHECK-NEXT:    movi v3.4s, #100
 ; CHECK-NEXT:    movk w8, #20971, lsl #16
 ; CHECK-NEXT:    dup v1.4s, w8
-; CHECK-NEXT:    smull2 v2.2d, v0.4s, v1.4s
-; CHECK-NEXT:    smull v1.2d, v0.2s, v1.2s
-; CHECK-NEXT:    uzp2 v1.4s, v1.4s, v2.4s
-; CHECK-NEXT:    sshr v2.4s, v1.4s, #5
+; CHECK-NEXT:    sqdmulh v1.4s, v0.4s, v1.4s
+; CHECK-NEXT:    sshr v2.4s, v1.4s, #6
 ; CHECK-NEXT:    usra v2.4s, v1.4s, #31
 ; CHECK-NEXT:    movi v1.4s, #1
 ; CHECK-NEXT:    mls v0.4s, v2.4s, v3.4s

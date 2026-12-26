@@ -240,8 +240,7 @@ define <4 x i16> @narrow_mul_may_wrap(<4 x i16> %a, <4 x i16> %b) {
 ; CHECK-NEXT:    smull v0.4s, v1.4h, v0.4h
 ; CHECK-NEXT:    movi v1.4s, #127, msl #8
 ; CHECK-NEXT:    shl v0.4s, v0.4s, #8
-; CHECK-NEXT:    sshr v0.4s, v0.4s, #8
-; CHECK-NEXT:    sshr v0.4s, v0.4s, #15
+; CHECK-NEXT:    sshr v0.4s, v0.4s, #23
 ; CHECK-NEXT:    smin v0.4s, v0.4s, v1.4s
 ; CHECK-NEXT:    xtn v0.4h, v0.4s
 ; CHECK-NEXT:    ret

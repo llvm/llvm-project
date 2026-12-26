@@ -888,15 +888,24 @@ define <4 x i32> @non_splat_minus_one_divisor_2(<4 x i32> %A) {
 }
 
 define <8 x i16> @combine_vec_sdiv_nonuniform(<8 x i16> %x) {
-; CHECK-LABEL: combine_vec_sdiv_nonuniform:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    adrp x8, .LCPI28_0
-; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI28_0]
-; CHECK-NEXT:    smull2 v2.4s, v0.8h, v1.8h
-; CHECK-NEXT:    smull v0.4s, v0.4h, v1.4h
-; CHECK-NEXT:    uzp2 v0.8h, v0.8h, v2.8h
-; CHECK-NEXT:    usra v0.8h, v0.8h, #15
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: combine_vec_sdiv_nonuniform:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    adrp x8, .LCPI28_0
+; CHECK-SD-NEXT:    ldr q1, [x8, :lo12:.LCPI28_0]
+; CHECK-SD-NEXT:    sqdmulh v0.8h, v0.8h, v1.8h
+; CHECK-SD-NEXT:    sshr v0.8h, v0.8h, #1
+; CHECK-SD-NEXT:    usra v0.8h, v0.8h, #15
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: combine_vec_sdiv_nonuniform:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    adrp x8, .LCPI28_0
+; CHECK-GI-NEXT:    ldr q1, [x8, :lo12:.LCPI28_0]
+; CHECK-GI-NEXT:    smull2 v2.4s, v0.8h, v1.8h
+; CHECK-GI-NEXT:    smull v0.4s, v0.4h, v1.4h
+; CHECK-GI-NEXT:    uzp2 v0.8h, v0.8h, v2.8h
+; CHECK-GI-NEXT:    usra v0.8h, v0.8h, #15
+; CHECK-GI-NEXT:    ret
   %1 = sdiv <8 x i16> %x, <i16 3, i16 3, i16 3, i16 3, i16 22, i16 22, i16 22, i16 22>
   ret <8 x i16> %1
 }
@@ -907,10 +916,8 @@ define <8 x i16> @combine_vec_sdiv_nonuniform2(<8 x i16> %x) {
 ; CHECK-SD-NEXT:    adrp x8, .LCPI29_0
 ; CHECK-SD-NEXT:    ldr q1, [x8, :lo12:.LCPI29_0]
 ; CHECK-SD-NEXT:    adrp x8, .LCPI29_1
-; CHECK-SD-NEXT:    smull2 v2.4s, v0.8h, v1.8h
-; CHECK-SD-NEXT:    smull v0.4s, v0.4h, v1.4h
+; CHECK-SD-NEXT:    sqdmulh v0.8h, v0.8h, v1.8h
 ; CHECK-SD-NEXT:    ldr q1, [x8, :lo12:.LCPI29_1]
-; CHECK-SD-NEXT:    uzp2 v0.8h, v0.8h, v2.8h
 ; CHECK-SD-NEXT:    sshl v0.8h, v0.8h, v1.8h
 ; CHECK-SD-NEXT:    usra v0.8h, v0.8h, #15
 ; CHECK-SD-NEXT:    ret
@@ -937,10 +944,8 @@ define <8 x i16> @combine_vec_sdiv_nonuniform3(<8 x i16> %x) {
 ; CHECK-SD-NEXT:    adrp x8, .LCPI30_0
 ; CHECK-SD-NEXT:    ldr q1, [x8, :lo12:.LCPI30_0]
 ; CHECK-SD-NEXT:    adrp x8, .LCPI30_1
-; CHECK-SD-NEXT:    smull2 v2.4s, v0.8h, v1.8h
-; CHECK-SD-NEXT:    smull v1.4s, v0.4h, v1.4h
-; CHECK-SD-NEXT:    uzp2 v1.8h, v1.8h, v2.8h
-; CHECK-SD-NEXT:    add v0.8h, v1.8h, v0.8h
+; CHECK-SD-NEXT:    sqdmulh v1.8h, v0.8h, v1.8h
+; CHECK-SD-NEXT:    ssra v0.8h, v1.8h, #1
 ; CHECK-SD-NEXT:    ldr q1, [x8, :lo12:.LCPI30_1]
 ; CHECK-SD-NEXT:    sshl v0.8h, v0.8h, v1.8h
 ; CHECK-SD-NEXT:    usra v0.8h, v0.8h, #15
@@ -969,9 +974,8 @@ define <8 x i16> @combine_vec_sdiv_nonuniform4(<8 x i16> %x) {
 ; CHECK-SD-NEXT:    adrp x8, .LCPI31_0
 ; CHECK-SD-NEXT:    ldr q1, [x8, :lo12:.LCPI31_0]
 ; CHECK-SD-NEXT:    adrp x8, .LCPI31_1
-; CHECK-SD-NEXT:    smull2 v2.4s, v0.8h, v1.8h
-; CHECK-SD-NEXT:    smull v1.4s, v0.4h, v1.4h
-; CHECK-SD-NEXT:    uzp2 v1.8h, v1.8h, v2.8h
+; CHECK-SD-NEXT:    sqdmulh v1.8h, v0.8h, v1.8h
+; CHECK-SD-NEXT:    sshr v1.8h, v1.8h, #1
 ; CHECK-SD-NEXT:    sub v0.8h, v1.8h, v0.8h
 ; CHECK-SD-NEXT:    ldr q1, [x8, :lo12:.LCPI31_1]
 ; CHECK-SD-NEXT:    sshl v0.8h, v0.8h, v1.8h
@@ -999,16 +1003,15 @@ define <8 x i16> @combine_vec_sdiv_nonuniform5(<8 x i16> %x) {
 ; CHECK-SD-LABEL: combine_vec_sdiv_nonuniform5:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    adrp x8, .LCPI32_0
+; CHECK-SD-NEXT:    adrp x9, .LCPI32_1
 ; CHECK-SD-NEXT:    ldr q1, [x8, :lo12:.LCPI32_0]
-; CHECK-SD-NEXT:    adrp x8, .LCPI32_1
-; CHECK-SD-NEXT:    smull2 v2.4s, v0.8h, v1.8h
-; CHECK-SD-NEXT:    smull v1.4s, v0.4h, v1.4h
-; CHECK-SD-NEXT:    uzp2 v1.8h, v1.8h, v2.8h
-; CHECK-SD-NEXT:    ldr q2, [x8, :lo12:.LCPI32_1]
+; CHECK-SD-NEXT:    ldr q2, [x9, :lo12:.LCPI32_1]
 ; CHECK-SD-NEXT:    adrp x8, .LCPI32_2
-; CHECK-SD-NEXT:    mla v1.8h, v0.8h, v2.8h
-; CHECK-SD-NEXT:    ldr q0, [x8, :lo12:.LCPI32_2]
-; CHECK-SD-NEXT:    sshl v0.8h, v1.8h, v0.8h
+; CHECK-SD-NEXT:    sqdmulh v1.8h, v0.8h, v1.8h
+; CHECK-SD-NEXT:    mul v0.8h, v0.8h, v2.8h
+; CHECK-SD-NEXT:    ssra v0.8h, v1.8h, #1
+; CHECK-SD-NEXT:    ldr q1, [x8, :lo12:.LCPI32_2]
+; CHECK-SD-NEXT:    sshl v0.8h, v0.8h, v1.8h
 ; CHECK-SD-NEXT:    usra v0.8h, v0.8h, #15
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1035,18 +1038,17 @@ define <8 x i16> @combine_vec_sdiv_nonuniform6(<8 x i16> %x) {
 ; CHECK-SD-LABEL: combine_vec_sdiv_nonuniform6:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    adrp x8, .LCPI33_0
+; CHECK-SD-NEXT:    adrp x9, .LCPI33_1
 ; CHECK-SD-NEXT:    ldr q1, [x8, :lo12:.LCPI33_0]
-; CHECK-SD-NEXT:    adrp x8, .LCPI33_1
-; CHECK-SD-NEXT:    smull2 v2.4s, v0.8h, v1.8h
-; CHECK-SD-NEXT:    smull v1.4s, v0.4h, v1.4h
-; CHECK-SD-NEXT:    uzp2 v1.8h, v1.8h, v2.8h
-; CHECK-SD-NEXT:    ldr q2, [x8, :lo12:.LCPI33_1]
+; CHECK-SD-NEXT:    ldr q2, [x9, :lo12:.LCPI33_1]
 ; CHECK-SD-NEXT:    adrp x8, .LCPI33_2
-; CHECK-SD-NEXT:    mla v1.8h, v0.8h, v2.8h
-; CHECK-SD-NEXT:    ldr q0, [x8, :lo12:.LCPI33_2]
+; CHECK-SD-NEXT:    sqdmulh v1.8h, v0.8h, v1.8h
+; CHECK-SD-NEXT:    mul v0.8h, v0.8h, v2.8h
+; CHECK-SD-NEXT:    ssra v0.8h, v1.8h, #1
+; CHECK-SD-NEXT:    ldr q1, [x8, :lo12:.LCPI33_2]
 ; CHECK-SD-NEXT:    adrp x8, .LCPI33_3
 ; CHECK-SD-NEXT:    ldr q2, [x8, :lo12:.LCPI33_3]
-; CHECK-SD-NEXT:    sshl v0.8h, v1.8h, v0.8h
+; CHECK-SD-NEXT:    sshl v0.8h, v0.8h, v1.8h
 ; CHECK-SD-NEXT:    ushr v1.8h, v0.8h, #15
 ; CHECK-SD-NEXT:    and v1.16b, v1.16b, v2.16b
 ; CHECK-SD-NEXT:    add v0.8h, v0.8h, v1.8h
@@ -1742,24 +1744,20 @@ define <16 x i16> @combine_vec_sdiv_by_one_obfuscated(<16 x i16> %x) "target-fea
 define <8 x i32> @combine_vec_sdiv_nonuniform_v8i32(<8 x i32> %x) {
 ; CHECK-SD-LABEL: combine_vec_sdiv_nonuniform_v8i32:
 ; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    movi v2.2d, #0x000000ffffffff
 ; CHECK-SD-NEXT:    adrp x8, .LCPI61_0
-; CHECK-SD-NEXT:    movi v6.2d, #0x000000ffffffff
-; CHECK-SD-NEXT:    ldr q2, [x8, :lo12:.LCPI61_0]
+; CHECK-SD-NEXT:    ldr q3, [x8, :lo12:.LCPI61_0]
 ; CHECK-SD-NEXT:    adrp x8, .LCPI61_1
-; CHECK-SD-NEXT:    smull2 v3.2d, v0.4s, v2.4s
-; CHECK-SD-NEXT:    smull v4.2d, v0.2s, v2.2s
-; CHECK-SD-NEXT:    smull2 v5.2d, v1.4s, v2.4s
-; CHECK-SD-NEXT:    smull v2.2d, v1.2s, v2.2s
-; CHECK-SD-NEXT:    and v0.16b, v0.16b, v6.16b
-; CHECK-SD-NEXT:    and v1.16b, v1.16b, v6.16b
-; CHECK-SD-NEXT:    uzp2 v3.4s, v4.4s, v3.4s
-; CHECK-SD-NEXT:    uzp2 v2.4s, v2.4s, v5.4s
-; CHECK-SD-NEXT:    add v3.4s, v3.4s, v0.4s
-; CHECK-SD-NEXT:    add v2.4s, v2.4s, v1.4s
+; CHECK-SD-NEXT:    sqdmulh v4.4s, v0.4s, v3.4s
+; CHECK-SD-NEXT:    sqdmulh v3.4s, v1.4s, v3.4s
+; CHECK-SD-NEXT:    and v5.16b, v0.16b, v2.16b
+; CHECK-SD-NEXT:    and v2.16b, v1.16b, v2.16b
 ; CHECK-SD-NEXT:    ldr q1, [x8, :lo12:.LCPI61_1]
-; CHECK-SD-NEXT:    sshl v0.4s, v3.4s, v1.4s
+; CHECK-SD-NEXT:    ssra v5.4s, v4.4s, #1
+; CHECK-SD-NEXT:    ssra v2.4s, v3.4s, #1
+; CHECK-SD-NEXT:    sshl v0.4s, v5.4s, v1.4s
 ; CHECK-SD-NEXT:    sshl v1.4s, v2.4s, v1.4s
-; CHECK-SD-NEXT:    usra v0.4s, v3.4s, #31
+; CHECK-SD-NEXT:    usra v0.4s, v5.4s, #31
 ; CHECK-SD-NEXT:    usra v1.4s, v2.4s, #31
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1790,22 +1788,37 @@ define <8 x i32> @combine_vec_sdiv_nonuniform_v8i32(<8 x i32> %x) {
 }
 
 define <16 x i16> @combine_vec_sdiv_nonuniform_v16i16(<16 x i16> %x) {
-; CHECK-LABEL: combine_vec_sdiv_nonuniform_v16i16:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    adrp x8, .LCPI62_0
-; CHECK-NEXT:    ldr q2, [x8, :lo12:.LCPI62_0]
-; CHECK-NEXT:    smull2 v3.4s, v0.8h, v2.8h
-; CHECK-NEXT:    smull v0.4s, v0.4h, v2.4h
-; CHECK-NEXT:    smull2 v4.4s, v1.8h, v2.8h
-; CHECK-NEXT:    smull v1.4s, v1.4h, v2.4h
-; CHECK-NEXT:    movi v2.2d, #0x00ffff0000ffff
-; CHECK-NEXT:    uzp2 v0.8h, v0.8h, v3.8h
-; CHECK-NEXT:    uzp2 v1.8h, v1.8h, v4.8h
-; CHECK-NEXT:    sshl v0.8h, v0.8h, v2.8h
-; CHECK-NEXT:    sshl v1.8h, v1.8h, v2.8h
-; CHECK-NEXT:    usra v0.8h, v0.8h, #15
-; CHECK-NEXT:    usra v1.8h, v1.8h, #15
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: combine_vec_sdiv_nonuniform_v16i16:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    adrp x8, .LCPI62_0
+; CHECK-SD-NEXT:    ldr q2, [x8, :lo12:.LCPI62_0]
+; CHECK-SD-NEXT:    sqdmulh v0.8h, v0.8h, v2.8h
+; CHECK-SD-NEXT:    sqdmulh v1.8h, v1.8h, v2.8h
+; CHECK-SD-NEXT:    movi v2.2d, #0x00ffff0000ffff
+; CHECK-SD-NEXT:    sshr v0.8h, v0.8h, #1
+; CHECK-SD-NEXT:    sshr v1.8h, v1.8h, #1
+; CHECK-SD-NEXT:    sshl v0.8h, v0.8h, v2.8h
+; CHECK-SD-NEXT:    sshl v1.8h, v1.8h, v2.8h
+; CHECK-SD-NEXT:    usra v0.8h, v0.8h, #15
+; CHECK-SD-NEXT:    usra v1.8h, v1.8h, #15
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: combine_vec_sdiv_nonuniform_v16i16:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    adrp x8, .LCPI62_0
+; CHECK-GI-NEXT:    ldr q2, [x8, :lo12:.LCPI62_0]
+; CHECK-GI-NEXT:    smull2 v3.4s, v0.8h, v2.8h
+; CHECK-GI-NEXT:    smull v0.4s, v0.4h, v2.4h
+; CHECK-GI-NEXT:    smull2 v4.4s, v1.8h, v2.8h
+; CHECK-GI-NEXT:    smull v1.4s, v1.4h, v2.4h
+; CHECK-GI-NEXT:    movi v2.2d, #0x00ffff0000ffff
+; CHECK-GI-NEXT:    uzp2 v0.8h, v0.8h, v3.8h
+; CHECK-GI-NEXT:    uzp2 v1.8h, v1.8h, v4.8h
+; CHECK-GI-NEXT:    sshl v0.8h, v0.8h, v2.8h
+; CHECK-GI-NEXT:    sshl v1.8h, v1.8h, v2.8h
+; CHECK-GI-NEXT:    usra v0.8h, v0.8h, #15
+; CHECK-GI-NEXT:    usra v1.8h, v1.8h, #15
+; CHECK-GI-NEXT:    ret
   %r = sdiv <16 x i16> %x, <i16 7, i16 6, i16 7, i16 6, i16 7, i16 6, i16 7, i16 6, i16 7, i16 6, i16 7, i16 6, i16 7, i16 6, i16 7, i16 6>
   ret <16 x i16> %r
 }

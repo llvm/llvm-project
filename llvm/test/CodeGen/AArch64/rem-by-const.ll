@@ -1553,12 +1553,10 @@ define <8 x i16> @sv8i16_7(<8 x i16> %d, <8 x i16> %e) {
 ; CHECK-SD-LABEL: sv8i16_7:
 ; CHECK-SD:       // %bb.0: // %entry
 ; CHECK-SD-NEXT:    mov w8, #18725 // =0x4925
-; CHECK-SD-NEXT:    dup v1.8h, w8
-; CHECK-SD-NEXT:    smull2 v2.4s, v0.8h, v1.8h
-; CHECK-SD-NEXT:    smull v1.4s, v0.4h, v1.4h
-; CHECK-SD-NEXT:    uzp2 v1.8h, v1.8h, v2.8h
 ; CHECK-SD-NEXT:    movi v2.8h, #7
-; CHECK-SD-NEXT:    sshr v1.8h, v1.8h, #1
+; CHECK-SD-NEXT:    dup v1.8h, w8
+; CHECK-SD-NEXT:    sqdmulh v1.8h, v0.8h, v1.8h
+; CHECK-SD-NEXT:    sshr v1.8h, v1.8h, #2
 ; CHECK-SD-NEXT:    usra v1.8h, v1.8h, #15
 ; CHECK-SD-NEXT:    mls v0.8h, v1.8h, v2.8h
 ; CHECK-SD-NEXT:    ret
@@ -1584,12 +1582,10 @@ define <8 x i16> @sv8i16_100(<8 x i16> %d, <8 x i16> %e) {
 ; CHECK-SD-LABEL: sv8i16_100:
 ; CHECK-SD:       // %bb.0: // %entry
 ; CHECK-SD-NEXT:    mov w8, #5243 // =0x147b
-; CHECK-SD-NEXT:    dup v1.8h, w8
-; CHECK-SD-NEXT:    smull2 v2.4s, v0.8h, v1.8h
-; CHECK-SD-NEXT:    smull v1.4s, v0.4h, v1.4h
-; CHECK-SD-NEXT:    uzp2 v1.8h, v1.8h, v2.8h
 ; CHECK-SD-NEXT:    movi v2.8h, #100
-; CHECK-SD-NEXT:    sshr v1.8h, v1.8h, #3
+; CHECK-SD-NEXT:    dup v1.8h, w8
+; CHECK-SD-NEXT:    sqdmulh v1.8h, v0.8h, v1.8h
+; CHECK-SD-NEXT:    sshr v1.8h, v1.8h, #4
 ; CHECK-SD-NEXT:    usra v1.8h, v1.8h, #15
 ; CHECK-SD-NEXT:    mls v0.8h, v1.8h, v2.8h
 ; CHECK-SD-NEXT:    ret
@@ -1866,11 +1862,9 @@ define <8 x i16> @uv8i16_100(<8 x i16> %d, <8 x i16> %e) {
 ; CHECK-SD-NEXT:    mov w8, #5243 // =0x147b
 ; CHECK-SD-NEXT:    ushr v2.8h, v0.8h, #2
 ; CHECK-SD-NEXT:    dup v1.8h, w8
-; CHECK-SD-NEXT:    umull2 v3.4s, v2.8h, v1.8h
-; CHECK-SD-NEXT:    umull v1.4s, v2.4h, v1.4h
+; CHECK-SD-NEXT:    sqdmulh v1.8h, v2.8h, v1.8h
 ; CHECK-SD-NEXT:    movi v2.8h, #100
-; CHECK-SD-NEXT:    uzp2 v1.8h, v1.8h, v3.8h
-; CHECK-SD-NEXT:    ushr v1.8h, v1.8h, #1
+; CHECK-SD-NEXT:    ushr v1.8h, v1.8h, #2
 ; CHECK-SD-NEXT:    mls v0.8h, v1.8h, v2.8h
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1957,16 +1951,15 @@ define <3 x i32> @sv3i32_7(<3 x i32> %d, <3 x i32> %e) {
 ; CHECK-SD-LABEL: sv3i32_7:
 ; CHECK-SD:       // %bb.0: // %entry
 ; CHECK-SD-NEXT:    mov w8, #9363 // =0x2493
+; CHECK-SD-NEXT:    mov v2.16b, v0.16b
 ; CHECK-SD-NEXT:    movi v3.4s, #7
 ; CHECK-SD-NEXT:    movk w8, #37449, lsl #16
 ; CHECK-SD-NEXT:    dup v1.4s, w8
-; CHECK-SD-NEXT:    smull2 v2.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    smull v1.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    uzp2 v1.4s, v1.4s, v2.4s
-; CHECK-SD-NEXT:    add v1.4s, v1.4s, v0.4s
-; CHECK-SD-NEXT:    sshr v2.4s, v1.4s, #2
-; CHECK-SD-NEXT:    usra v2.4s, v1.4s, #31
-; CHECK-SD-NEXT:    mls v0.4s, v2.4s, v3.4s
+; CHECK-SD-NEXT:    sqdmulh v1.4s, v0.4s, v1.4s
+; CHECK-SD-NEXT:    ssra v2.4s, v1.4s, #1
+; CHECK-SD-NEXT:    sshr v1.4s, v2.4s, #2
+; CHECK-SD-NEXT:    usra v1.4s, v2.4s, #31
+; CHECK-SD-NEXT:    mls v0.4s, v1.4s, v3.4s
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: sv3i32_7:
@@ -2004,12 +1997,11 @@ define <3 x i32> @sv3i32_100(<3 x i32> %d, <3 x i32> %e) {
 ; CHECK-SD-NEXT:    movi v3.4s, #100
 ; CHECK-SD-NEXT:    movk w8, #20971, lsl #16
 ; CHECK-SD-NEXT:    dup v1.4s, w8
-; CHECK-SD-NEXT:    smull2 v2.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    smull v1.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    uzp2 v1.4s, v1.4s, v2.4s
-; CHECK-SD-NEXT:    sshr v2.4s, v1.4s, #5
-; CHECK-SD-NEXT:    usra v2.4s, v1.4s, #31
-; CHECK-SD-NEXT:    mls v0.4s, v2.4s, v3.4s
+; CHECK-SD-NEXT:    sqdmulh v1.4s, v0.4s, v1.4s
+; CHECK-SD-NEXT:    sshr v2.4s, v1.4s, #1
+; CHECK-SD-NEXT:    sshr v1.4s, v1.4s, #6
+; CHECK-SD-NEXT:    usra v1.4s, v2.4s, #31
+; CHECK-SD-NEXT:    mls v0.4s, v1.4s, v3.4s
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: sv3i32_100:
@@ -2043,16 +2035,15 @@ define <4 x i32> @sv4i32_7(<4 x i32> %d, <4 x i32> %e) {
 ; CHECK-SD-LABEL: sv4i32_7:
 ; CHECK-SD:       // %bb.0: // %entry
 ; CHECK-SD-NEXT:    mov w8, #9363 // =0x2493
+; CHECK-SD-NEXT:    mov v2.16b, v0.16b
 ; CHECK-SD-NEXT:    movi v3.4s, #7
 ; CHECK-SD-NEXT:    movk w8, #37449, lsl #16
 ; CHECK-SD-NEXT:    dup v1.4s, w8
-; CHECK-SD-NEXT:    smull2 v2.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    smull v1.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    uzp2 v1.4s, v1.4s, v2.4s
-; CHECK-SD-NEXT:    add v1.4s, v1.4s, v0.4s
-; CHECK-SD-NEXT:    sshr v2.4s, v1.4s, #2
-; CHECK-SD-NEXT:    usra v2.4s, v1.4s, #31
-; CHECK-SD-NEXT:    mls v0.4s, v2.4s, v3.4s
+; CHECK-SD-NEXT:    sqdmulh v1.4s, v0.4s, v1.4s
+; CHECK-SD-NEXT:    ssra v2.4s, v1.4s, #1
+; CHECK-SD-NEXT:    sshr v1.4s, v2.4s, #2
+; CHECK-SD-NEXT:    usra v1.4s, v2.4s, #31
+; CHECK-SD-NEXT:    mls v0.4s, v1.4s, v3.4s
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: sv4i32_7:
@@ -2080,10 +2071,8 @@ define <4 x i32> @sv4i32_100(<4 x i32> %d, <4 x i32> %e) {
 ; CHECK-SD-NEXT:    movi v3.4s, #100
 ; CHECK-SD-NEXT:    movk w8, #20971, lsl #16
 ; CHECK-SD-NEXT:    dup v1.4s, w8
-; CHECK-SD-NEXT:    smull2 v2.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    smull v1.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    uzp2 v1.4s, v1.4s, v2.4s
-; CHECK-SD-NEXT:    sshr v2.4s, v1.4s, #5
+; CHECK-SD-NEXT:    sqdmulh v1.4s, v0.4s, v1.4s
+; CHECK-SD-NEXT:    sshr v2.4s, v1.4s, #6
 ; CHECK-SD-NEXT:    usra v2.4s, v1.4s, #31
 ; CHECK-SD-NEXT:    mls v0.4s, v2.4s, v3.4s
 ; CHECK-SD-NEXT:    ret
