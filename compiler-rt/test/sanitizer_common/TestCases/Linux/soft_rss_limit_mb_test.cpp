@@ -19,9 +19,6 @@
 // https://github.com/google/sanitizers/issues/981
 // UNSUPPORTED: android-26
 
-// Symbolizer needs to allocated memory when reporting.
-// UNSUPPORTED: internal_symbolizer
-
 // UNSUPPORTED: rtsan
 
 // FIXME: The test fails flakily, see e.g. PRs #170911, #171469, #188441.

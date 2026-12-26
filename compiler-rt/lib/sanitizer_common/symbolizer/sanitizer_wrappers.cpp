@@ -6,8 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// Isolates the symbolizer from the process. Only the allocator is shared, other
-// functions are from llvm-libc, or replaced here.
+// Isolates the symbolizer from the process. Functions which are not from
+// llvm-libc or sanitizer_malloc.cpp are replaced here.
 //
 //===----------------------------------------------------------------------===//
 
@@ -43,17 +43,6 @@ int pthread_mutexattr_settype(pthread_mutexattr_t *attr, int type) {
 int *__errno_location() {
   static int symbolizer_errno;
   return &symbolizer_errno;
-}
-
-// Without no_builtin the compiler can replace the body with a call to calloc.
-__attribute__((noinline, no_builtin)) void *calloc(size_t num, size_t size) {
-  size_t bytes;
-  if (__builtin_mul_overflow(num, size, &bytes))
-    return nullptr;
-  void *ptr = malloc(bytes);
-  if (ptr)
-    memset(ptr, 0, bytes);
-  return ptr;
 }
 
 // Only LLVM stack traces use it, and they are disabled.

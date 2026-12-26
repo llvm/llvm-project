@@ -51,7 +51,7 @@ set(SYMBOLIZER_LLVM_LIBS
 )
 
 # llvm-libc functions to use instead of the ones from the host libc. Do not add
-# functions which share state with the process, like malloc or pthread.
+# functions which share state with the process, like pthread.
 set(SYMBOLIZER_LIBC_ENTRYPOINTS
   libc.src.ctype.isalpha
   libc.src.fcntl.open
@@ -272,6 +272,7 @@ foreach(arch ${INTERNAL_SYMBOLIZER_SUPPORTED_ARCH})
            ${LIBC_ARCHIVE})
   add_custom_command(OUTPUT ${OUTPUT}
     DEPENDS sanitizer_elf_only.cpp
+            sanitizer_malloc.cpp
             sanitizer_symbolize.cpp
             sanitizer_wrappers.cpp
             ${NAME}LLVM.${arch}
@@ -282,11 +283,11 @@ foreach(arch ${INTERNAL_SYMBOLIZER_SUPPORTED_ARCH})
             ${LLVM_TOOLS_BINARY_DIR}/opt
             ${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy
     WORKING_DIRECTORY ${BUILD_DIR}
-    COMMAND ${CMAKE_CXX_COMPILER} ${SYMBOLIZER_FLAGS} ${SRC_DIR}/sanitizer_elf_only.cpp ${SRC_DIR}/sanitizer_symbolize.cpp ${SRC_DIR}/sanitizer_wrappers.cpp -c
+    COMMAND ${CMAKE_CXX_COMPILER} ${SYMBOLIZER_FLAGS} ${SRC_DIR}/sanitizer_elf_only.cpp ${SRC_DIR}/sanitizer_malloc.cpp ${SRC_DIR}/sanitizer_symbolize.cpp ${SRC_DIR}/sanitizer_wrappers.cpp -c
     # Merge the object files together. The linker takes only the needed archive
     # members, and libc++ members ask for unavailable dependent libraries.
     # Our object files go first to override functions from the libraries.
-    COMMAND ${LLVM_TOOLS_BINARY_DIR}/ld.lld -r --lto-emit-llvm --lto-O0 --no-dependent-libraries --allow-multiple-definition ${UNDEFINED_SYMBOLS} sanitizer_elf_only.o sanitizer_symbolize.o sanitizer_wrappers.o ${LIBS} -o all.bc
+    COMMAND ${LLVM_TOOLS_BINARY_DIR}/ld.lld -r --lto-emit-llvm --lto-O0 --no-dependent-libraries --allow-multiple-definition ${UNDEFINED_SYMBOLS} sanitizer_elf_only.o sanitizer_malloc.o sanitizer_symbolize.o sanitizer_wrappers.o ${LIBS} -o all.bc
     COMMAND ${LLVM_TOOLS_BINARY_DIR}/opt -passes=internalize -internalize-public-api-list=${SYMBOLIZER_API_LIST} all.bc -o opt.bc
     COMMAND ${CMAKE_C_COMPILER} ${FLAGS} -fno-lto -c opt.bc -o ${OUTPUT}
     COMMAND ${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy --strip-unneeded ${RENAME_LIBCALLS} ${OUTPUT}
