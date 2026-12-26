@@ -892,3 +892,77 @@ static_assert(__is_abstract(U));
 // expected-note@-1 {{because it is not a struct or class type}}
 
 }
+
+namespace scoped_enum {
+enum class Scoped {};
+enum struct ScopedStruct {};
+enum class FwdScoped;
+enum Unscoped { A }; // #se-unscoped
+enum FwdUnscoped : int;
+struct S {};
+using UnscopedAlias = const Unscoped;
+
+static_assert(__is_scoped_enum(Scoped));
+static_assert(__is_scoped_enum(const Scoped));
+static_assert(__is_scoped_enum(volatile Scoped));
+static_assert(__is_scoped_enum(ScopedStruct));
+static_assert(__is_scoped_enum(FwdScoped));
+
+static_assert(__is_scoped_enum(Unscoped));
+// expected-error@-1 {{static assertion failed due to requirement '__is_scoped_enum(scoped_enum::Unscoped)'}} \
+// expected-note@-1 {{'Unscoped' is not a scoped enumeration}} \
+// expected-note@-1 {{because it is an unscoped enumeration}} \
+// expected-note@#se-unscoped {{'Unscoped' defined here}}
+
+static_assert(__is_scoped_enum(UnscopedAlias));
+// expected-error@-1 {{static assertion failed due to requirement '__is_scoped_enum(const scoped_enum::Unscoped)'}} \
+// expected-note@-1 {{'UnscopedAlias' (aka 'const Unscoped') is not a scoped enumeration}} \
+// expected-note@-1 {{because it is an unscoped enumeration}} \
+// expected-note@#se-unscoped {{'Unscoped' defined here}}
+
+static_assert(__is_scoped_enum(FwdUnscoped));
+// expected-error@-1 {{static assertion failed due to requirement '__is_scoped_enum(scoped_enum::FwdUnscoped)'}} \
+// expected-note@-1 {{'FwdUnscoped' is not a scoped enumeration}} \
+// expected-note@-1 {{because it is an unscoped enumeration}}
+
+static_assert(__is_scoped_enum(Scoped &));
+// expected-error@-1 {{static assertion failed due to requirement '__is_scoped_enum(scoped_enum::Scoped &)'}} \
+// expected-note@-1 {{'Scoped &' is not a scoped enumeration}} \
+// expected-note@-1 {{because it is a reference type}} \
+// expected-note@-1 {{because it is not an enumeration type}}
+
+static_assert(__is_scoped_enum(Scoped *));
+// expected-error@-1 {{static assertion failed due to requirement '__is_scoped_enum(scoped_enum::Scoped *)'}} \
+// expected-note@-1 {{'Scoped *' is not a scoped enumeration}} \
+// expected-note@-1 {{because it is a pointer type}} \
+// expected-note@-1 {{because it is not an enumeration type}}
+
+static_assert(__is_scoped_enum(Scoped[2]));
+// expected-error@-1 {{static assertion failed due to requirement '__is_scoped_enum(scoped_enum::Scoped[2])'}} \
+// expected-note@-1 {{'Scoped[2]' is not a scoped enumeration}} \
+// expected-note@-1 {{because it is an array type}} \
+// expected-note@-1 {{because it is not an enumeration type}}
+
+static_assert(__is_scoped_enum(void()));
+// expected-error@-1 {{static assertion failed due to requirement '__is_scoped_enum(void ())'}} \
+// expected-note@-1 {{'void ()' is not a scoped enumeration}} \
+// expected-note@-1 {{because it is a function type}} \
+// expected-note@-1 {{because it is not an enumeration type}}
+
+static_assert(__is_scoped_enum(const void));
+// expected-error@-1 {{static assertion failed due to requirement '__is_scoped_enum(const void)'}} \
+// expected-note@-1 {{'const void' is not a scoped enumeration}} \
+// expected-note@-1 {{because it is a cv void type}} \
+// expected-note@-1 {{because it is not an enumeration type}}
+
+static_assert(__is_scoped_enum(int));
+// expected-error@-1 {{static assertion failed due to requirement '__is_scoped_enum(int)'}} \
+// expected-note@-1 {{'int' is not a scoped enumeration}} \
+// expected-note@-1 {{because it is not an enumeration type}}
+
+static_assert(__is_scoped_enum(S));
+// expected-error@-1 {{static assertion failed due to requirement '__is_scoped_enum(scoped_enum::S)'}} \
+// expected-note@-1 {{'S' is not a scoped enumeration}} \
+// expected-note@-1 {{because it is not an enumeration type}}
+} // namespace scoped_enum
+
