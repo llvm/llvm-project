@@ -306,6 +306,11 @@ void Parser::LateParsedMemberInitializer::ParseLexedMemberInitializers() {
   Self->ParseLexedMemberInitializer(*this);
 }
 
+void LateParsedAttribute::addDecl(Decl *D) {
+  Decls.push_back(D);
+  Self->getActions().ActOnDelayAttribute(D);
+}
+
 void LateParsedAttribute::ParseLexedAttributes() {
   Self->ParseLexedAttribute(*this, true, false);
 }
