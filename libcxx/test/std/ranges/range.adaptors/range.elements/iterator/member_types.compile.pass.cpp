@@ -10,9 +10,11 @@
 
 // Member typedefs in elements_view<V, N>::iterator.
 
+#include <array>
 #include <concepts>
 #include <ranges>
 #include <tuple>
+#include <utility>
 
 #include "test_macros.h"
 #include "test_iterators.h"
@@ -63,6 +65,18 @@ static_assert(std::same_as<ElementsIter<Range<contiguous_iterator<std::tuple<int
 
 static_assert(std::same_as<ElementsIter<Range<std::tuple<int>*>>::iterator_category, //
                            std::random_access_iterator_tag>);
+
+using RvalueTupleView = decltype(std::declval<std::array<std::tuple<int, char>, 1>&>() | std::views::as_rvalue);
+
+static_assert(std::ranges::random_access_range<RvalueTupleView>);
+static_assert(std::same_as<std::ranges::range_reference_t<RvalueTupleView>, std::tuple<int, char>&&>);
+using RvalueTupleIter = std::ranges::iterator_t<RvalueTupleView>;
+static_assert(
+    std::same_as<typename std::iterator_traits<RvalueTupleIter>::iterator_category, std::random_access_iterator_tag>);
+
+using RvalueElementIter = ElementsIter<RvalueTupleView>;
+static_assert(std::same_as<decltype(*std::declval<RvalueElementIter&>()), int&&>);
+static_assert(std::same_as<RvalueElementIter::iterator_category, std::random_access_iterator_tag>);
 
 using Generator = decltype(std::views::iota(0, 1) | std::views::transform([](int) { return std::pair{1, short{1}}; }));
 static_assert(std::ranges::random_access_range<Generator>);
