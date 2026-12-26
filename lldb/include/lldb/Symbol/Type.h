@@ -443,7 +443,10 @@ public:
     /// This type is the synthetic type whose UID is m_encoding_uid.
     eEncodingIsSyntheticUID,
     /// This type is a signed pointer.
-    eEncodingIsLLVMPtrAuthUID
+    eEncodingIsLLVMPtrAuthUID,
+    /// This type is the type whose UID is m_encoding_uid with the target
+    /// address space in m_payload added.
+    eEncodingIsAddressSpaceUID
   };
 
   enum class ResolveState : unsigned char {

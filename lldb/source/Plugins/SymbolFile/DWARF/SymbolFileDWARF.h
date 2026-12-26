@@ -575,6 +575,10 @@ protected:
   // A map from DIE to lldb_private::Type. For record type, the key might be
   // either declaration DIE or definition DIE.
   llvm::DenseMap<const DWARFDebugInfoEntry *, Type *> m_die_to_type;
+  // Synthetic wrapper types applying a variable's DW_AT_address_class to its
+  // base type.
+  std::map<std::pair<lldb::user_id_t, Type::Payload>, lldb::TypeSP>
+      m_address_space_types;
   DIEToVariableSP m_die_to_variable_sp;
   // A map from CompilerType to the struct/class/union/enum DIE (might be a
   // declaration or a definition) that is used to construct it.

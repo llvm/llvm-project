@@ -367,6 +367,9 @@ void Type::GetDescription(Stream *s, lldb::DescriptionLevel level,
     case eEncodingIsLLVMPtrAuthUID:
       s->PutCString(" (ptrauth type)");
       break;
+    case eEncodingIsAddressSpaceUID:
+      s->PutCString(" (unresolved address space type)");
+      break;
     }
   }
 }
@@ -430,6 +433,10 @@ void Type::Dump(Stream *s, bool show_context, lldb::DescriptionLevel level) {
       break;
     case eEncodingIsLLVMPtrAuthUID:
       s->PutCString(" (ptrauth type)");
+      break;
+    case eEncodingIsAddressSpaceUID:
+      s->PutCString(" (unresolved address space type)");
+      break;
     }
   }
 
@@ -473,7 +480,8 @@ llvm::Expected<uint64_t> Type::GetByteSize(ExecutionContextScope *exe_scope) {
   case eEncodingIsRestrictUID:
   case eEncodingIsVolatileUID:
   case eEncodingIsAtomicUID:
-  case eEncodingIsTypedefUID: {
+  case eEncodingIsTypedefUID:
+  case eEncodingIsAddressSpaceUID: {
     Type *encoding_type = GetEncodingType();
     if (encoding_type)
       if (std::optional<uint64_t> size =
@@ -596,17 +604,17 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
   Type *encoding_type = nullptr;
   if (!m_compiler_type.IsValid()) {
     encoding_type = GetEncodingType();
-    auto make_pointer_type = [this](CompilerType pointee_type) {
+    auto apply_address_space = [this](CompilerType type) {
       if (m_payload != LLDB_DEFAULT_ADDRESS_SPACE_ID) {
         if (llvm::Expected<CompilerType> qualified_or_err =
-                pointee_type.AddAddressSpaceModifier(m_payload)) {
-          pointee_type = *qualified_or_err;
+                type.AddAddressSpaceModifier(m_payload)) {
+          type = *qualified_or_err;
         } else {
           LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), qualified_or_err.takeError(),
                          "Unable to add address space modifier: {0}");
         }
       }
-      return pointee_type.GetPointerType();
+      return type;
     };
 
     if (encoding_type) {
@@ -650,7 +658,8 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
 
       case eEncodingIsPointerUID:
         m_compiler_type =
-            make_pointer_type(encoding_type->GetForwardCompilerType());
+            apply_address_space(encoding_type->GetForwardCompilerType())
+                .GetPointerType();
         break;
 
       case eEncodingIsLValueReferenceUID:
@@ -667,6 +676,11 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
         m_compiler_type =
             encoding_type->GetForwardCompilerType().AddPtrAuthModifier(
                 m_payload);
+        break;
+
+      case eEncodingIsAddressSpaceUID:
+        m_compiler_type =
+            apply_address_space(encoding_type->GetForwardCompilerType());
         break;
 
       default:
@@ -713,7 +727,8 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
           break;
 
         case eEncodingIsPointerUID:
-          m_compiler_type = make_pointer_type(void_compiler_type);
+          m_compiler_type =
+              apply_address_space(void_compiler_type).GetPointerType();
           break;
 
         case eEncodingIsLValueReferenceUID:
@@ -727,6 +742,10 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
         case eEncodingIsLLVMPtrAuthUID:
           llvm_unreachable("Cannot handle eEncodingIsLLVMPtrAuthUID without "
                            "valid encoding_type");
+
+        case eEncodingIsAddressSpaceUID:
+          m_compiler_type = apply_address_space(void_compiler_type);
+          break;
 
         default:
           llvm_unreachable("Unhandled encoding_data_type.");
