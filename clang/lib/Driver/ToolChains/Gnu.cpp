@@ -3333,7 +3333,8 @@ Generic_GCC::addLibCxxIncludePaths(const llvm::opt::ArgList &DriverArgs,
   if (SysRoot.empty())
     SysRoot = llvm::sys::path::get_separator();
 
-  auto AddIncludePath = [&](StringRef Path, bool TargetDirRequired = false) {
+  auto AddIncludePath = [&](StringRef Path, bool TargetDirRequired = false,
+                            bool ConfigSiteRequired = false) {
     std::string Version = detectLibcxxVersion(Path);
     if (Version.empty())
       return false;
@@ -3355,6 +3356,9 @@ Generic_GCC::addLibCxxIncludePaths(const llvm::opt::ArgList &DriverArgs,
     // Second add the generic one.
     SmallString<128> GenericDir(Path);
     llvm::sys::path::append(GenericDir, "c++", Version);
+    if (ConfigSiteRequired && !TargetDirExists &&
+        !D.getVFS().exists(GenericDir + "/__config_site"))
+      return false;
     addSystemInclude(DriverArgs, CC1Args, GenericDir);
     return true;
   };
@@ -3365,7 +3369,8 @@ Generic_GCC::addLibCxxIncludePaths(const llvm::opt::ArgList &DriverArgs,
   SmallString<128> DriverIncludeDir(getDriver().Dir);
   llvm::sys::path::append(DriverIncludeDir, "..", "include");
   if (AddIncludePath(DriverIncludeDir,
-                     /*TargetDirRequired=*/getTriple().isAndroid()))
+                     /*TargetDirRequired=*/getTriple().isAndroid(),
+                     /*ConfigSiteRequired=*/true))
     return;
   // If this is a development, non-installed, clang, libcxx will
   // not be found at ../include/c++ but it likely to be found at
@@ -3378,6 +3383,8 @@ Generic_GCC::addLibCxxIncludePaths(const llvm::opt::ArgList &DriverArgs,
   llvm::sys::path::append(UsrIncludeDir, "usr", "include");
   if (AddIncludePath(UsrIncludeDir))
     return;
+  if (!getTriple().isAndroid())
+    AddIncludePath(DriverIncludeDir);
 }
 
 static bool addLibStdCXXIncludePaths(llvm::vfs::FileSystem &vfs,
