@@ -9,15 +9,18 @@
 #include "DD.h"
 
 long double __gcc_qmul(long double x, long double y) {
-  static const uint32_t infinityHi = UINT32_C(0x7ff00000);
   DD dst = {.ld = x}, src = {.ld = y};
 
   register double A = dst.s.hi, a = dst.s.lo, B = src.s.hi, b = src.s.lo;
 
-  double aHi, aLo, bHi, bLo;
   double ab, tmp, tau;
 
   ab = A * B;
+
+  // The product can be finite even if ab overflows, but not if this does.
+  // Halving A instead could turn it into zero.
+  if (crt_isfinite(A * 0.75 * B))
+    ab = saturate(ab);
 
   // Detect special cases
   if (ab == 0.0) {
@@ -26,24 +29,18 @@ long double __gcc_qmul(long double x, long double y) {
     return dst.ld;
   }
 
-  const doublebits abBits = {.d = ab};
-  if (((uint32_t)(abBits.x >> 32) & infinityHi) == infinityHi) {
+  if (!crt_isfinite(ab)) {
     dst.s.hi = ab;
     dst.s.lo = 0.0;
     return dst.ld;
   }
 
   // Generic cases handled here.
-  aHi = high26bits(A);
-  bHi = high26bits(B);
-  aLo = A - aHi;
-  bLo = B - bHi;
-
-  tmp = LOWORDER(ab, aHi, aLo, bHi, bLo);
+  tmp = fmsub(A, B, ab);
   tmp += (A * b + a * B);
   tau = ab + tmp;
 
-  dst.s.lo = (ab - tau) + tmp;
+  dst.s.lo = crt_isfinite(tau) ? (ab - tau) + tmp : 0.0;
   dst.s.hi = tau;
 
   return dst.ld;
