@@ -5,7 +5,10 @@
 
 ; The 64-bit pointer argument %arg1 will be split into two registers. They
 ; hold the halves of a's address, not of a, so its llvm.dbg.declare describes
-; a with the whole address rather than with fragments.
+; a with the whole address rather than with fragments. DWARF can't describe
+; memory at an address held in two registers, so DwarfDebug then drops the
+; location: a has none until its address is spilled, where the fragments gave
+; it a wrong one.
 define hidden void @ptr_arg_split_subregs(ptr %arg1) #0 !dbg !9 {
 ; CHECK-LABEL: ptr_arg_split_subregs:
 ; CHECK:       .Lfunc_begin0:
