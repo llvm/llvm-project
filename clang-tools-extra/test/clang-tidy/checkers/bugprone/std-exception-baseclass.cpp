@@ -1,4 +1,6 @@
-// RUN: %check_clang_tidy %s bugprone-std-exception-baseclass %t -- -- -fcxx-exceptions
+// RUN: %check_clang_tidy -std=c++11,c++14,c++17 %s bugprone-std-exception-baseclass %t -- -- -fcxx-exceptions
+// RUN: %check_clang_tidy -std=c++20 -check-suffix=,CXX20 %s bugprone-std-exception-baseclass %t -- -- -fcxx-exceptions
+// RUN: %check_clang_tidy -std=c++23-or-later -check-suffix=,CXX20,CXX23 %s bugprone-std-exception-baseclass %t -- -- -fcxx-exceptions
 
 namespace std {
 class exception {};
@@ -37,12 +39,12 @@ void problematic() {
   try {
     throw non_derived_exception();
     // CHECK-NOTES: [[@LINE-1]]:11: warning: throwing an exception whose type 'non_derived_exception' is not derived from 'std::exception'
-    // CHECK-NOTES: 10:1: note: type defined here
+    // CHECK-NOTES: 12:1: note: type defined here
   } catch (non_derived_exception &e) {
   }
   throw non_derived_exception();
   // CHECK-NOTES: [[@LINE-1]]:9: warning: throwing an exception whose type 'non_derived_exception' is not derived from 'std::exception'
-  // CHECK-NOTES: 10:1: note: type defined here
+  // CHECK-NOTES: 12:1: note: type defined here
 
 // FIXME: More complicated kinds of inheritance should be checked later, but there is
 // currently no way use ASTMatchers for this kind of task.
@@ -124,7 +126,7 @@ void ThrowException() { throw T(); }
 
 // CHECK-NOTES: [[@LINE-16]]:31: warning: throwing an exception whose type 'non_derived_exception' is not derived from 'std::exception'
 // CHECK-NOTES: [[@LINE-17]]:31: note: type 'non_derived_exception' is a template instantiation of 'T'
-// CHECK-NOTES: 10:1: note: type defined here
+// CHECK-NOTES: 12:1: note: type defined here
 
 #define THROW_EXCEPTION(CLASS) ThrowException<CLASS>()
 #define THROW_BAD_EXCEPTION throw int(42);
@@ -282,3 +284,46 @@ void class_templates() {
 
   ThrowValueTemplate<42> ValueThrow;
 }
+
+#if __cplusplus >= 202002L
+namespace std {
+constexpr bool is_constant_evaluated() noexcept {
+  return __builtin_is_constant_evaluated();
+}
+} // namespace std
+
+consteval int immediate(int x) {
+  if (x < 0)
+    throw 1;
+  return x;
+}
+
+constexpr int check(int x) {
+  if (std::is_constant_evaluated()) {
+    if (x < 0)
+      throw 2;
+    auto runtime = [] { throw 3; };
+    // CHECK-NOTES-CXX20: [[@LINE-1]]:31: warning: throwing an exception
+  } else {
+    throw 4;
+    // CHECK-NOTES-CXX20: [[@LINE-1]]:11: warning: throwing an exception
+  }
+
+  if (!std::is_constant_evaluated())
+    throw 5;
+    // CHECK-NOTES-CXX20: [[@LINE-1]]:11: warning: throwing an exception
+  else if (x < 0)
+    throw 6;
+
+#if __cplusplus >= 202302L
+  if consteval {
+    if (x < 0)
+      throw 7;
+  } else {
+    throw 8;
+    // CHECK-NOTES-CXX23: [[@LINE-1]]:11: warning: throwing an exception
+  }
+#endif
+  return x;
+}
+#endif
