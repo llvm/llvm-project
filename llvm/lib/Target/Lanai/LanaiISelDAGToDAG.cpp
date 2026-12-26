@@ -211,12 +211,8 @@ static AluCode isdToLanaiAluCode(ISD::NodeType Node_type) {
   switch (Node_type) {
   case ISD::ADD:
     return AluCode::ADD;
-  case ISD::ADDE:
-    return AluCode::ADDC;
   case ISD::SUB:
     return AluCode::SUB;
-  case ISD::SUBE:
-    return AluCode::SUBB;
   case ISD::AND:
     return AluCode::AND;
   case ISD::OR:

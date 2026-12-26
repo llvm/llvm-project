@@ -284,12 +284,12 @@ multiclass ALUbase<bits<3> subOp, string AsmStr,
 
 }
 
-multiclass ALUarith<bits<3> subOp, string AsmStr, SDNode OpNode,
+multiclass ALUarith<bits<3> subOp, string AsmStr, SDPatternOperator OpNode,
                     PatLeaf LoExt, PatLeaf HiExt> {
   defm I_ : ALUbase<subOp, AsmStr, LoExt, HiExt, [], []>;
 
   // Register Register
-  let JJJJJ = 0 in
+  let JJJJJ = 0, hasSideEffects = 0 in
     def R : InstRR<subOp, (outs GPR:$Rd), (ins GPR:$Rs1, GPR:$Rs2, pred:$DDDI),
                    !strconcat(AsmStr, "$DDDI\t$Rs1, $Rs2, $Rd"),
                    [(set GPR:$Rd, (OpNode GPR:$Rs1, GPR:$Rs2))]>;
@@ -343,40 +343,16 @@ def : Pat<(sub GPR:$Rs1, i32neg16:$imm),
           (ADD_I_LO GPR:$Rs1, (NEG $imm))>;
 
 // Flag (incl. carry) setting addition and subtraction
-let F = 1, Defs = [SR] in {
-  defm ADD_F_ : ALUarith<0b000, "add.f", addc, i32lo16z, i32hi16>;
-  defm SUB_F_ : ALUarith<0b010, "sub.f", subc, i32lo16z, i32hi16>;
+let F = 1, Defs = [SR], hasSideEffects = 0 in {
+  defm ADD_F_ : ALUarith<0b000, "add.f", null_frag, i32lo16z, i32hi16>;
+  defm SUB_F_ : ALUarith<0b010, "sub.f", null_frag, i32lo16z, i32hi16>;
 }
-
-def : Pat<(addc GPR:$Rs1, i32lo16z:$imm),
-          (ADD_F_I_LO GPR:$Rs1, i32lo16z:$imm)>;
-
-def : Pat<(subc GPR:$Rs1, i32lo16z:$imm),
-          (SUB_F_I_LO GPR:$Rs1, i32lo16z:$imm)>;
-
-def : Pat<(addc GPR:$Rs1, i32hi16:$imm),
-          (ADD_F_I_HI GPR:$Rs1, i32hi16:$imm)>;
-
-def : Pat<(subc GPR:$Rs1, i32hi16:$imm),
-          (SUB_F_I_HI GPR:$Rs1, i32hi16:$imm)>;
 
 // Carry using addition and subtraction
-let F = 0, Uses = [SR] in {
-  defm ADDC_ : ALUarith<0b001, "addc", adde, i32lo16z, i32hi16>;
-  defm SUBB_ : ALUarith<0b011, "subb", sube, i32lo16z, i32hi16>;
+let F = 0, Uses = [SR], hasSideEffects = 0 in {
+  defm ADDC_ : ALUarith<0b001, "addc", null_frag, i32lo16z, i32hi16>;
+  defm SUBB_ : ALUarith<0b011, "subb", null_frag, i32lo16z, i32hi16>;
 }
-
-def : Pat<(adde GPR:$Rs1, i32lo16z:$imm),
-          (ADDC_I_LO GPR:$Rs1, i32lo16z:$imm)>;
-
-def : Pat<(sube GPR:$Rs1, i32lo16z:$imm),
-          (SUBB_I_LO GPR:$Rs1, i32lo16z:$imm)>;
-
-def : Pat<(adde GPR:$Rs1, i32hi16:$imm),
-          (ADDC_I_HI GPR:$Rs1, i32hi16:$imm)>;
-
-def : Pat<(sube GPR:$Rs1, i32hi16:$imm),
-          (SUBB_I_HI GPR:$Rs1, i32hi16:$imm)>;
 
 // Flag setting ALU operations
 let isAsCheapAsAMove = 1, F = 1, Defs = [SR] in {
@@ -388,8 +364,8 @@ let isAsCheapAsAMove = 1, F = 1, Defs = [SR] in {
 }
 
 let isAsCheapAsAMove = 1, F = 1, Defs = [SR], Uses = [SR] in {
-  defm ADDC_F_ : ALUarith<0b001, "addc.f", adde, i32lo16z, i32hi16>;
-  defm SUBB_F_ : ALUarith<0b011, "subb.f", sube, i32lo16z, i32hi16>;
+  defm ADDC_F_ : ALUarith<0b001, "addc.f", null_frag, i32lo16z, i32hi16>;
+  defm SUBB_F_ : ALUarith<0b011, "subb.f", null_frag, i32lo16z, i32hi16>;
 }
 
 def : Pat<(LanaiSubbF GPR:$Rs1, GPR:$Rs2),
