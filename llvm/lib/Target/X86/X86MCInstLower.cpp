@@ -1072,7 +1072,6 @@ void X86AsmPrinter::LowerPATCHPOINT(const MachineInstr &MI,
     MCOperand CalleeMCOp;
     switch (CalleeMO.getType()) {
     default:
-      /// FIXME: Add a verifier check for bad callee types.
       llvm_unreachable("Unrecognized callee operand type.");
     case MachineOperand::MO_Immediate:
       if (CalleeMO.getImm())
