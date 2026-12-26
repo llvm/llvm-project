@@ -12144,13 +12144,16 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
 
   if (N0.getOpcode() == ISD::SHL) {
     // fold (srl (shl nuw x, c), c) -> x
-    if (N0.getOperand(1) == N1 && N0->getFlags().hasNoUnsignedWrap())
+    bool IsNUW = N0->getFlags().hasNoUnsignedWrap();
+    if (N0.getOperand(1) == N1 && IsNUW)
       return N0.getOperand(0);
 
     // fold (srl (shl x, c1), c2) -> (and (shl x, (sub c1, c2), MASK) or
     //                               (and (srl x, (sub c2, c1), MASK)
-    if ((N0.getOperand(1) == N1 || N0->hasOneUse()) &&
-        TLI.shouldFoldConstantShiftPairToMask(N)) {
+    // If the shl is nuw, it does not shift out any set bits, so no mask is
+    // needed. The result is one shift, so the shl can have other uses.
+    if (IsNUW || ((N0.getOperand(1) == N1 || N0->hasOneUse()) &&
+                  TLI.shouldFoldConstantShiftPairToMask(N))) {
       auto MatchShiftAmount = [OpSizeInBits](ConstantSDNode *LHS,
                                              ConstantSDNode *RHS) {
         const APInt &LHSC = LHS->getAPIntValue();
@@ -12163,10 +12166,13 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
                                     /*AllowTypeMismatch*/ true)) {
         SDValue N01 = DAG.getZExtOrTrunc(N0.getOperand(1), DL, ShiftVT);
         SDValue Diff = DAG.getNode(ISD::SUB, DL, ShiftVT, N01, N1);
+        SDValue Shift = DAG.getNode(ISD::SHL, DL, VT, N0.getOperand(0), Diff,
+                                    N0->getFlags());
+        if (IsNUW)
+          return Shift;
         SDValue Mask = DAG.getAllOnesConstant(DL, VT);
         Mask = DAG.getNode(ISD::SRL, DL, VT, Mask, N01);
         Mask = DAG.getNode(ISD::SHL, DL, VT, Mask, Diff);
-        SDValue Shift = DAG.getNode(ISD::SHL, DL, VT, N0.getOperand(0), Diff);
         return DAG.getNode(ISD::AND, DL, VT, Shift, Mask);
       }
       if (ISD::matchBinaryPredicate(N0.getOperand(1), N1, MatchShiftAmount,
@@ -12174,9 +12180,12 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
                                     /*AllowTypeMismatch*/ true)) {
         SDValue N01 = DAG.getZExtOrTrunc(N0.getOperand(1), DL, ShiftVT);
         SDValue Diff = DAG.getNode(ISD::SUB, DL, ShiftVT, N1, N01);
+        SDValue Shift = DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), Diff,
+                                    N->getFlags());
+        if (IsNUW)
+          return Shift;
         SDValue Mask = DAG.getAllOnesConstant(DL, VT);
         Mask = DAG.getNode(ISD::SRL, DL, VT, Mask, N1);
-        SDValue Shift = DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), Diff);
         return DAG.getNode(ISD::AND, DL, VT, Shift, Mask);
       }
     }
@@ -17443,7 +17452,7 @@ SDValue DAGCombiner::visitIS_FPCLASS(SDNode *N) {
   KnownFPClass Known = DAG.computeKnownFPClass(Src, Mask);
 
   // All possible classes are within the mask: result is always true.
-  if ((~Mask & Known.getKnownFPClasses()) == fcNone)
+  if (Known.isKnownAlways(Mask))
     return DAG.getBoolConstant(true, DL, VT, Src.getValueType());
 
   // Clear test bits we know must be false from the source value.
