@@ -12,17 +12,17 @@ __attribute__((objc_root_class))
   [self notRecursive];
   [self direct];
 }
-// CHECK-NOTES: :[[@LINE-4]]:1: warning: function 'direct' is within a recursive call chain [misc-no-recursion]
-// CHECK-NOTES: :[[@LINE-5]]:1: note: example recursive call chain, starting from function 'direct'
-// CHECK-NOTES: :[[@LINE-4]]:3: note: Frame #1: function 'direct' calls function 'direct' here:
+// CHECK-NOTES: :[[@LINE-4]]:1: warning: method '-[Foo direct]' is within a recursive call chain [misc-no-recursion]
+// CHECK-NOTES: :[[@LINE-5]]:1: note: example recursive call chain, starting from method '-[Foo direct]'
+// CHECK-NOTES: :[[@LINE-4]]:3: note: Frame #1: method '-[Foo direct]' calls method '-[Foo direct]' here:
 // CHECK-NOTES: :[[@LINE-5]]:3: note: ... which was the starting point of the recursive call chain; there may be other cycles
 
 + (void)classMethod {
   [Foo classMethod];
 }
-// CHECK-NOTES: :[[@LINE-3]]:1: warning: function 'classMethod' is within a recursive call chain [misc-no-recursion]
-// CHECK-NOTES: :[[@LINE-4]]:1: note: example recursive call chain, starting from function 'classMethod'
-// CHECK-NOTES: :[[@LINE-4]]:3: note: Frame #1: function 'classMethod' calls function 'classMethod' here:
+// CHECK-NOTES: :[[@LINE-3]]:1: warning: method '+[Foo classMethod]' is within a recursive call chain [misc-no-recursion]
+// CHECK-NOTES: :[[@LINE-4]]:1: note: example recursive call chain, starting from method '+[Foo classMethod]'
+// CHECK-NOTES: :[[@LINE-4]]:3: note: Frame #1: method '+[Foo classMethod]' calls method '+[Foo classMethod]' here:
 // CHECK-NOTES: :[[@LINE-5]]:3: note: ... which was the starting point of the recursive call chain; there may be other cycles
 @end
 

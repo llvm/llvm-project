@@ -68,6 +68,15 @@ static const Decl *getDefinitionOrDecl(const CallGraphNode *Node) {
   return Node->getDecl();
 }
 
+// Index into the %select{function|method|block} diagnostics.
+static unsigned getDeclKindIndex(const Decl *Declaration) {
+  if (isa<ObjCMethodDecl>(Declaration))
+    return 1;
+  if (isa<BlockDecl>(Declaration))
+    return 2;
+  return 0;
+}
+
 void NoRecursionCheck::registerMatchers(MatchFinder *Finder) {
   Finder->addMatcher(translationUnitDecl().bind("TUDecl"), this);
 }
@@ -78,9 +87,10 @@ void NoRecursionCheck::handleSCC(ArrayRef<CallGraphNode *> SCC) {
   // First of all, call out every strongly connected function.
   for (const CallGraphNode *N : SCC) {
     const Decl *RecursiveDecl = getDefinitionOrDecl(N);
-    diag(RecursiveDecl->getLocation(),
-         "%select{function %1|block}0 is within a recursive call chain")
-        << isa<BlockDecl>(RecursiveDecl) << dyn_cast<NamedDecl>(RecursiveDecl);
+    diag(RecursiveDecl->getLocation(), "%select{function %1|method %q1|block}0 "
+                                       "is within a recursive call chain")
+        << getDeclKindIndex(RecursiveDecl)
+        << dyn_cast<NamedDecl>(RecursiveDecl);
   }
 
   // Now, SCC only tells us about strongly connected function declarations in
@@ -108,9 +118,10 @@ void NoRecursionCheck::handleSCC(ArrayRef<CallGraphNode *> SCC) {
   // forms the cycle in question.
   diag(CycleEntryDecl->getLocation(),
        "example recursive call chain, starting from "
-       "%select{function %1|block}0",
+       "%select{function %1|method %q1|block}0",
        DiagnosticIDs::Note)
-      << isa<BlockDecl>(CycleEntryDecl) << dyn_cast<NamedDecl>(CycleEntryDecl);
+      << getDeclKindIndex(CycleEntryDecl)
+      << dyn_cast<NamedDecl>(CycleEntryDecl);
   for (int CurFrame = 1, NumFrames = CyclicCallStack.size();
        CurFrame != NumFrames; ++CurFrame) {
     const CallGraphNode::CallRecord PrevNode = CyclicCallStack[CurFrame - 1];
@@ -120,11 +131,12 @@ void NoRecursionCheck::handleSCC(ArrayRef<CallGraphNode *> SCC) {
     Decl *CurrDecl = CurrNode.Callee->getDecl();
 
     diag(CurrNode.CallExpr->getBeginLoc(),
-         "Frame #%0: %select{function %2|block}1 calls "
-         "%select{function %4|block}3 here:",
+         "Frame #%0: %select{function %2|method %q2|block}1 calls "
+         "%select{function %4|method %q4|block}3 here:",
          DiagnosticIDs::Note)
-        << CurFrame << isa<BlockDecl>(PrevDecl) << dyn_cast<NamedDecl>(PrevDecl)
-        << isa<BlockDecl>(CurrDecl) << dyn_cast<NamedDecl>(CurrDecl);
+        << CurFrame << getDeclKindIndex(PrevDecl)
+        << dyn_cast<NamedDecl>(PrevDecl) << getDeclKindIndex(CurrDecl)
+        << dyn_cast<NamedDecl>(CurrDecl);
   }
 
   diag(CyclicCallStack.back().CallExpr->getBeginLoc(),
