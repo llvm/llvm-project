@@ -3736,8 +3736,6 @@ LValue CodeGenFunction::EmitDeclRefLValue(const DeclRefExpr *E) {
     // Check for captured variables.
     if (E->refersToEnclosingVariableOrCapture()) {
       VD = VD->getCanonicalDecl();
-      if (auto *FD = LambdaCaptureFields.lookup(VD))
-        return EmitCapturedFieldLValue(*this, FD, CXXABIThisValue);
       if (CapturedStmtInfo) {
         auto I = LocalDeclMap.find(VD);
         if (I != LocalDeclMap.end()) {
@@ -3754,9 +3752,15 @@ LValue CodeGenFunction::EmitDeclRefLValue(const DeclRefExpr *E) {
             CapLVal.setNontemporal(/*Value=*/true);
           return CapLVal;
         }
-        LValue CapLVal =
-            EmitCapturedFieldLValue(*this, CapturedStmtInfo->lookup(VD),
-                                    CapturedStmtInfo->getContextValue());
+      }
+      if (auto *FD = LambdaCaptureFields.lookup(VD))
+        return EmitCapturedFieldLValue(*this, FD, CXXABIThisValue);
+      // Use the captured field if the region has one. An inlined region with
+      // no outer region has none; then use the original variable below.
+      if (const FieldDecl *FD =
+              CapturedStmtInfo ? CapturedStmtInfo->lookup(VD) : nullptr) {
+        LValue CapLVal = EmitCapturedFieldLValue(
+            *this, FD, CapturedStmtInfo->getContextValue());
         Address LValueAddress = CapLVal.getAddress();
         CapLVal = MakeAddrLValue(Address(LValueAddress.emitRawPointer(*this),
                                          LValueAddress.getElementType(),
@@ -3772,9 +3776,15 @@ LValue CodeGenFunction::EmitDeclRefLValue(const DeclRefExpr *E) {
         return CapLVal;
       }
 
-      assert(isa<BlockDecl>(CurCodeDecl));
-      Address addr = GetAddrOfBlockDecl(VD);
-      return MakeAddrLValue(addr, T, AlignmentSource::Decl);
+      // Outside a block capture, a global variable has no capture here; it is
+      // used directly below.
+      if (!VD->hasGlobalStorage() ||
+          (BlockInfo && isa_and_nonnull<BlockDecl>(CurCodeDecl) &&
+           cast<BlockDecl>(CurCodeDecl)->capturesVariable(VD))) {
+        assert(isa<BlockDecl>(CurCodeDecl));
+        Address addr = GetAddrOfBlockDecl(VD);
+        return MakeAddrLValue(addr, T, AlignmentSource::Decl);
+      }
     }
   }
 

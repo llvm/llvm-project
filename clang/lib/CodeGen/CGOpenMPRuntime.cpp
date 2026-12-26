@@ -6331,10 +6331,18 @@ void CGOpenMPRuntime::emitInlinedDirective(CodeGenFunction &CGF,
                                            bool HasCancel) {
   if (!CGF.HaveInsertPoint())
     return;
+  // These regions are emitted in the same function and use the lambda and
+  // block captures directly, so keep them visible. This is not done in
+  // simd-only mode, where a taskloop is emitted here with its whole body and
+  // may use private copies of the captures; OMPSimdLexicalScope records the
+  // captures it needs instead.
+  bool KeepCaptures =
+      InnerKind == OMPD_critical || InnerKind == OMPD_master ||
+      InnerKind == OMPD_masked ||
+      (!CGF.getLangOpts().OpenMPSimd &&
+       (InnerKind == OMPD_taskgroup || InnerKind == OMPD_taskloop));
   InlinedOpenMPRegionRAII Region(CGF, CodeGen, InnerKind, HasCancel,
-                                 InnerKind != OMPD_critical &&
-                                     InnerKind != OMPD_master &&
-                                     InnerKind != OMPD_masked);
+                                 /*NoInheritance=*/!KeepCaptures);
   CGF.CapturedStmtInfo->EmitBody(CGF, /*S=*/nullptr);
 }
 

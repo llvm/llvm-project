@@ -342,8 +342,21 @@ class OMPSimdLexicalScope : public CodeGenFunction::LexicalScope {
   static bool isCapturedVar(CodeGenFunction &CGF, const VarDecl *VD) {
     return CGF.LambdaCaptureFields.lookup(VD) ||
            (CGF.CapturedStmtInfo && CGF.CapturedStmtInfo->lookup(VD)) ||
-           (isa_and_nonnull<BlockDecl>(CGF.CurCodeDecl) &&
+           (CGF.BlockInfo && isa_and_nonnull<BlockDecl>(CGF.CurCodeDecl) &&
             cast<BlockDecl>(CGF.CurCodeDecl)->capturesVariable(VD));
+  }
+
+  static bool isEnclosingLambdaOrBlockCapture(CodeGenFunction &CGF,
+                                              const VarDecl *VD) {
+    if (const auto *BD = dyn_cast_or_null<BlockDecl>(CGF.CurCodeDecl))
+      return BD->capturesVariable(VD);
+    if (const auto *MD = dyn_cast_or_null<CXXMethodDecl>(CGF.CurCodeDecl))
+      if (const CXXRecordDecl *RD = MD->getParent(); RD->isLambda())
+        return llvm::any_of(RD->captures(), [&](const LambdaCapture &C) {
+          return C.capturesVariable() &&
+                 C.getCapturedVar()->getCanonicalDecl() == VD;
+        });
+    return false;
   }
 
 public:
@@ -378,8 +391,15 @@ public:
         }
       }
     }
-    if (!isOpenMPSimdDirective(S.getDirectiveKind()))
+    llvm::SmallPtrSet<const VarDecl *, 8> Mapped;
+    if (!isOpenMPSimdDirective(S.getDirectiveKind())) {
       CGF.EmitOMPPrivateClause(S, InlinedShareds);
+      for (const auto *C : S.getClausesOfKind<OMPPrivateClause>())
+        for (const Expr *E : C->varlist())
+          if (const auto *VD =
+                  dyn_cast<VarDecl>(cast<DeclRefExpr>(E)->getDecl()))
+            Mapped.insert(VD->getCanonicalDecl());
+    }
     if (const auto *TG = dyn_cast<OMPTaskgroupDirective>(&S)) {
       if (const Expr *E = TG->getReductionRef())
         CGF.EmitVarDecl(*cast<VarDecl>(cast<DeclRefExpr>(E)->getDecl()));
@@ -402,6 +422,8 @@ public:
             continue;
           assert(VD == VD->getCanonicalDecl() &&
                  "Canonical decl must be captured.");
+          if (!Mapped.insert(VD).second)
+            continue;
           DeclRefExpr DRE(CGF.getContext(), const_cast<VarDecl *>(VD),
                           isCapturedVar(CGF, VD) ||
                               (CGF.CapturedStmtInfo &&
@@ -412,6 +434,75 @@ public:
         }
       }
       CS = dyn_cast<CapturedStmt>(CS->getCapturedStmt());
+    }
+    // In simd-only mode a task or a loop directive is emitted inline with its
+    // whole body. It may use lambda or block captures that the captured
+    // statement does not list: firstprivate variables and the counters of a
+    // simd loop. Uncaptured static and global variables are used directly.
+    auto AddCapture = [&](const Expr *E) {
+      const auto *DRE = dyn_cast<DeclRefExpr>(E->IgnoreParenImpCasts());
+      const auto *VD = DRE ? dyn_cast<VarDecl>(DRE->getDecl()) : nullptr;
+      if (!VD || !DRE->refersToEnclosingVariableOrCapture())
+        return;
+      VD = VD->getCanonicalDecl();
+      if (!isCapturedVar(CGF, VD) || !Mapped.insert(VD).second)
+        return;
+      DeclRefExpr Ref(CGF.getContext(), const_cast<VarDecl *>(VD),
+                      /*RefersToEnclosingVariableOrCapture=*/true,
+                      VD->getType().getNonReferenceType(), VK_LValue,
+                      DRE->getExprLoc());
+      InlinedShareds.addPrivate(VD, CGF.EmitLValue(&Ref).getAddress());
+    };
+    if (isOpenMPTaskingDirective(S.getDirectiveKind()))
+      for (const auto *C : S.getClausesOfKind<OMPFirstprivateClause>())
+        for (const Expr *Ref : C->varlist())
+          AddCapture(Ref);
+    if (const auto *LD = dyn_cast<OMPLoopDirective>(&S)) {
+      if (isOpenMPSimdDirective(S.getDirectiveKind())) {
+        for (const Expr *E : LD->counters())
+          AddCapture(E);
+      } else {
+        // The counters of other loops are private. A counter that is a lambda
+        // or block capture gets its own copy, so the capture is not written.
+        auto NeedsPrivateCounter = [&](const DeclRefExpr *DRE,
+                                       const VarDecl *VD) {
+          return !isa<OMPCapturedExprDecl>(VD) &&
+                 DRE->refersToEnclosingVariableOrCapture() &&
+                 (isEnclosingLambdaOrBlockCapture(CGF, VD) ||
+                  (VD->hasLocalStorage() &&
+                   CGF.findLocalDecl(VD) == CGF.localDeclMapEnd())) &&
+                 Mapped.insert(VD).second;
+        };
+        for (auto [E, PC] :
+             llvm::zip_equal(LD->counters(), LD->private_counters())) {
+          const auto *DRE = cast<DeclRefExpr>(E);
+          const auto *VD = cast<VarDecl>(DRE->getDecl())->getCanonicalDecl();
+          if (!NeedsPrivateCounter(DRE, VD))
+            continue;
+          const auto *PrivateVD =
+              cast<VarDecl>(cast<DeclRefExpr>(PC)->getDecl());
+          CodeGenFunction::AutoVarEmission Emission =
+              CGF.EmitAutoVarAlloca(*PrivateVD);
+          CGF.EmitAutoVarCleanups(Emission);
+          CGF.eraseLocalDecl(PrivateVD);
+          InlinedShareds.addPrivate(VD, Emission.getAllocatedAddress());
+        }
+        for (const auto *C : S.getClausesOfKind<OMPOrderedClause>()) {
+          if (!C->getNumForLoops())
+            continue;
+          for (unsigned I = LD->getLoopsNumber(),
+                        E = C->getLoopNumIterations().size();
+               I < E; ++I) {
+            const auto *DRE = cast<DeclRefExpr>(C->getLoopCounter(I));
+            const auto *VD = cast<VarDecl>(DRE->getDecl())->getCanonicalDecl();
+            if (!NeedsPrivateCounter(DRE, VD))
+              continue;
+            InlinedShareds.addPrivate(
+                VD, CGF.CreateMemTemp(VD->getType().getNonReferenceType(),
+                                      VD->getName()));
+          }
+        }
+      }
     }
     (void)InlinedShareds.Privatize();
   }
@@ -9697,12 +9788,12 @@ void CodeGenFunction::EmitSimpleOMPExecutableDirective(
     } else {
       if (const auto *LD = dyn_cast<OMPLoopDirective>(&D)) {
         for (const Expr *E : LD->counters()) {
-          const auto *VD = cast<VarDecl>(cast<DeclRefExpr>(E)->getDecl());
+          const auto *VD = cast<VarDecl>(cast<DeclRefExpr>(E)->getDecl())
+                               ->getCanonicalDecl();
           if (!VD->hasLocalStorage() && !CGF.LocalDeclMap.count(VD)) {
             LValue GlobLVal = CGF.EmitLValue(E);
             GlobalsScope.addPrivate(VD, GlobLVal.getAddress());
-          }
-          if (isa<OMPCapturedExprDecl>(VD)) {
+          } else if (isa<OMPCapturedExprDecl>(VD)) {
             // Emit only those that were not explicitly referenced in clauses.
             if (!CGF.LocalDeclMap.count(VD))
               CGF.EmitVarDecl(*VD);
