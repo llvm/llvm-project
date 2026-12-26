@@ -108,6 +108,22 @@ void XtensaAsmPrinter::emitInstruction(const MachineInstr *MI) {
   }
 }
 
+/// Return true if constant-pool entry C does not fit in one 32-bit L32R
+/// literal. Such entries are emitted out of line by
+/// XtensaAsmPrinter::emitConstantPool, and their L32R literal holds the
+/// entry's address, so XtensaTargetLowering::LowerConstantPool must
+/// return (load PCREL_WRAPPER) for them, i.e. the loaded literal is the
+/// address of the data (espressif/llvm-project#139).
+/// Both sides MUST use this predicate.
+inline bool isOutOfLineConstantPoolEntry(const Constant *C,
+                                         const DataLayout &DL) {
+  Type *Ty = C->getType();
+  bool FitsInLiteral =
+      (isa<ConstantInt>(C) || isa<ConstantFP>(C) || Ty->isPointerTy()) &&
+      DL.getTypeAllocSize(Ty) <= 4;
+  return !FitsInLiteral;
+}
+
 void XtensaAsmPrinter::emitMachineConstantPoolValue(
     MachineConstantPoolValue *MCPV) {
   XtensaConstantPoolValue *XtensaCPV =
@@ -149,6 +165,13 @@ void XtensaAsmPrinter::emitMachineConstantPoolValue(
   TS->emitLiteral(LblSym, Expr, false);
 }
 
+// Label of the data of an out-of-line constant-pool entry, derived from the
+// entry's literal label: .LCPI<fn>_<i> -> .LCPI<fn>_<i>_data. Names with the
+// private prefix are temporary and do not reach the symbol table.
+static MCSymbol *getCPIDataSymbol(MCContext &Ctx, const MCSymbol *LblSym) {
+  return Ctx.getOrCreateSymbol(LblSym->getName() + "_data");
+}
+
 void XtensaAsmPrinter::emitMachineConstantPoolEntry(
     const MachineConstantPoolEntry &CPE, int i) {
   if (CPE.isMachineConstantPoolEntry()) {
@@ -156,27 +179,33 @@ void XtensaAsmPrinter::emitMachineConstantPoolEntry(
         static_cast<XtensaConstantPoolValue *>(CPE.Val.MachineCPVal);
     XtensaCPV->setLabelId(i);
     emitMachineConstantPoolValue(CPE.Val.MachineCPVal);
-  } else {
-    MCSymbol *LblSym = GetCPISymbol(i);
-    auto *TS =
-        static_cast<XtensaTargetStreamer *>(OutStreamer->getTargetStreamer());
-    const Constant *C = CPE.Val.ConstVal;
-    const MCExpr *Value = nullptr;
-
-    Type *Ty = C->getType();
-    if (const auto *CFP = dyn_cast<ConstantFP>(C)) {
-      Value = MCConstantExpr::create(
-          CFP->getValueAPF().bitcastToAPInt().getSExtValue(), OutContext);
-    } else if (const auto *CI = dyn_cast<ConstantInt>(C)) {
-      Value = MCConstantExpr::create(CI->getValue().getSExtValue(), OutContext);
-    } else if (isa<PointerType>(Ty)) {
-      Value = lowerConstant(C);
-    } else {
-      llvm_unreachable("unexpected constant pool entry type");
-    }
-
-    TS->emitLiteral(LblSym, Value, false);
+    return;
   }
+
+  MCSymbol *LblSym = GetCPISymbol(i);
+  auto *TS =
+      static_cast<XtensaTargetStreamer *>(OutStreamer->getTargetStreamer());
+  const Constant *C = CPE.Val.ConstVal;
+  const MCExpr *Value = nullptr;
+
+  if (isOutOfLineConstantPoolEntry(C, getDataLayout())) {
+    // The literal holds the address of the data, which emitConstantPool
+    // emits separately. LowerConstantPool loads this literal and uses it
+    // as a base register.
+    Value = MCSymbolRefExpr::create(getCPIDataSymbol(OutContext, LblSym),
+                                    OutContext);
+  } else if (const auto *CFP = dyn_cast<ConstantFP>(C)) {
+    Value = MCConstantExpr::create(
+        CFP->getValueAPF().bitcastToAPInt().getSExtValue(), OutContext);
+  } else if (const auto *CI = dyn_cast<ConstantInt>(C)) {
+    Value = MCConstantExpr::create(CI->getValue().getSExtValue(), OutContext);
+  } else {
+    assert(C->getType()->isPointerTy() &&
+           "isOutOfLineConstantPoolEntry let through a non-literal constant");
+    Value = lowerConstant(C);
+  }
+
+  TS->emitLiteral(LblSym, Value, false);
 }
 
 // EmitConstantPool - Print to the current output stream assembly
@@ -190,6 +219,7 @@ void XtensaAsmPrinter::emitConstantPool() {
   if (CP.empty())
     return;
 
+  const DataLayout &DL = getDataLayout();
   OutStreamer->pushSection();
 
   auto *TS =
@@ -197,9 +227,29 @@ void XtensaAsmPrinter::emitConstantPool() {
   MCSection *CS = getObjFileLowering().SectionForGlobal(&F, TM);
   TS->startLiteralSection(CS);
 
+  // First all L32R literals (they must stay contiguous in the literal
+  // section), then the data of out-of-line entries in read-only sections.
+  SmallVector<std::pair<MCSymbol *, const MachineConstantPoolEntry *>, 4>
+      OutOfLine;
   int CPIdx = 0;
   for (const MachineConstantPoolEntry &CPE : CP) {
+    if (!CPE.isMachineConstantPoolEntry() &&
+        isOutOfLineConstantPoolEntry(CPE.Val.ConstVal, DL))
+      OutOfLine.push_back(
+          {getCPIDataSymbol(OutContext, GetCPISymbol(CPIdx)), &CPE});
     emitMachineConstantPoolEntry(CPE, CPIdx++);
+  }
+
+  for (const auto &[DataSym, CPE] : OutOfLine) {
+    const Constant *C = CPE->Val.ConstVal;
+    Align Alignment =
+        std::max(CPE->getAlign(), DL.getPrefTypeAlign(C->getType()));
+    MCSection *S = getObjFileLowering().getSectionForConstant(
+        DL, CPE->getSectionKind(&DL), C, Alignment, /*F=*/nullptr);
+    OutStreamer->switchSection(S);
+    emitAlignment(Alignment);
+    OutStreamer->emitLabel(DataSym);
+    emitGlobalConstant(DL, C);
   }
 
   OutStreamer->popSection();

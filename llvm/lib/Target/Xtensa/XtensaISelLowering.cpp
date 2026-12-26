@@ -1150,6 +1150,31 @@ SDValue XtensaTargetLowering::getAddrPCRel(SDValue Op,
   return DAG.getNode(XtensaISD::PCREL_WRAPPER, DL, Ty, Op);
 }
 
+// Return true if Ptr is the address of an L32R literal, i.e.
+// (XtensaISD::PCREL_WRAPPER tconstpool), optionally plus a constant offset.
+static bool isPCRelWrapperAddr(SDValue Ptr) {
+  if ((Ptr.getOpcode() == ISD::ADD || Ptr.getOpcode() == ISD::OR) &&
+      isa<ConstantSDNode>(Ptr.getOperand(1)))
+    Ptr = Ptr.getOperand(0);
+  return Ptr.getOpcode() == XtensaISD::PCREL_WRAPPER;
+}
+
+bool XtensaTargetLowering::shouldReduceLoadWidth(
+    SDNode *Load, ISD::LoadExtType ExtTy, EVT NewVT,
+    std::optional<unsigned> ByteOffset) const {
+  // (load (PCREL_WRAPPER tconstpool)) is selected as a single L32R. The
+  // wrapper is the address of the literal and cannot be used as a base
+  // register, so narrowing such a load (e.g. for `(unsigned)&g & 0xff`)
+  // to L8UI/L16UI/L16SI at literal+N has no correct selection: it used to
+  // read memory at the global (espressif/llvm-project#139). Keep these
+  // loads full width; the AND/SRL/SRA is then done on the loaded value.
+  if (const auto *LD = dyn_cast<LoadSDNode>(Load))
+    if (isPCRelWrapperAddr(LD->getBasePtr()))
+      return false;
+
+  return TargetLowering::shouldReduceLoadWidth(Load, ExtTy, NewVT, ByteOffset);
+}
+
 SDValue XtensaTargetLowering::LowerConstantPool(SDValue Op,
                                                 SelectionDAG &DAG) const {
   EVT PtrVT = Op.getValueType();
@@ -1163,7 +1188,29 @@ SDValue XtensaTargetLowering::LowerConstantPool(SDValue Op,
     report_fatal_error("This constantpool type is not supported yet");
   }
 
-  return getAddrPCRel(Result, DAG);
+  SDValue Wrapper = getAddrPCRel(Result, DAG);
+
+  // Aggregate and vector entries are emitted out of line and their L32R
+  // literal holds the entry's address (39a5993). PCREL_WRAPPER is the
+  // literal's address, so the entry's address is the value loaded from it,
+  // exactly as in LowerGlobalAddress. Returning the bare wrapper relied on
+  // a fallback pattern that selected PCREL_WRAPPER as the literal's
+  // contents, which is wrong for every other literal
+  // (espressif/llvm-project#139).
+  // NOTE: this predicate must match the one the AsmPrinter uses to emit an
+  // entry out of line.
+  if (!CP->isMachineConstantPoolEntry()) {
+    Type *Ty = CP->getConstVal()->getType();
+    if (Ty->isAggregateType() || Ty->isVectorTy()) {
+      MachineFunction &MF = DAG.getMachineFunction();
+      return DAG.getLoad(PtrVT, SDLoc(Op), DAG.getEntryNode(), Wrapper,
+                         MachinePointerInfo::getConstantPool(MF), Align(4),
+                         MachineMemOperand::MOInvariant |
+                             MachineMemOperand::MODereferenceable);
+    }
+  }
+
+  return Wrapper;
 }
 
 SDValue XtensaTargetLowering::LowerSTACKSAVE(SDValue Op,
