@@ -1795,7 +1795,8 @@ bool UnwindCursor<A, R>::getInfoFromFdeCie(
     typename R::link_hardened_reg_arg_t pc, uintptr_t dso_base) {
   typename CFI_Parser<A>::PrologInfo prolog;
   if (CFI_Parser<A>::template parseFDEInstructions<R>(
-          _addressSpace, fdeInfo, cieInfo, pc, R::getArch(), &prolog)) {
+          _addressSpace, fdeInfo, cieInfo, pc, R::getArch(), &prolog,
+          _isSignalFrame)) {
     // Save off parsed FDE info
     _info.start_ip          = fdeInfo.pcStart;
     _info.end_ip            = fdeInfo.pcEnd;
@@ -2934,23 +2935,15 @@ void UnwindCursor<A, R>::setInfoBasedOnIPRegister(bool isReturnAddress) {
   // the return address is actually the start of the next function.
   // To disambiguate this, back up the pc when we know it is a return
   // address.
-  if (isReturnAddress)
 #if defined(_AIX)
-    // PC needs to be a 4-byte aligned address to be able to look for a
-    // word of 0 that indicates the start of the traceback table at the end
-    // of a function on AIX.
+  // PC needs to be a 4-byte aligned address to be able to look for a
+  // word of 0 that indicates the start of the traceback table at the end
+  // of a function on AIX.
+  if (isReturnAddress)
     pc -= 4;
 #else
+  if (isReturnAddress && !UnwindCursor::isSignalFrame())
     --pc;
-#endif
-
-#if !(defined(_LIBUNWIND_SUPPORT_SEH_UNWIND) && defined(_WIN32)) &&            \
-    !defined(_LIBUNWIND_SUPPORT_TBTAB_UNWIND)
-  // In case of this is frame of signal handler, the IP saved in the signal
-  // handler points to first non-executed instruction, while FDE/CIE expects IP
-  // to be after the first non-executed instruction.
-  if (_isSignalFrame)
-    ++pc;
 #endif
 
   // Ask address space object to find unwind sections for this pc.
