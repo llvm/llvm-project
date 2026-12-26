@@ -253,3 +253,60 @@ define void @memset_pattern_i32_dynval_dynlen(ptr align 16 %a, i32 %val, i64 %le
   call void @llvm.experimental.memset.pattern(ptr align 16 %a, i32 %val, i64 %len, i1 false)
   ret void
 }
+
+; Pointers, aggregates and i1 can't be bitcast to an integer of their store size,
+; so they are stored one at a time.
+
+define void @memset_pattern_ptr_dynlen(ptr align 16 %a, ptr %val, i64 %len) {
+; CHECK-LABEL: @memset_pattern_ptr_dynlen(
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[LEN:%.*]], 0
+; CHECK-NEXT:    br i1 [[TMP1]], label [[MEMSET_PATTERN_EXPANSION_MAIN_BODY:%.*]], label [[MEMSET_PATTERN_POST_EXPANSION:%.*]]
+; CHECK:       memset.pattern-expansion-main-body:
+; CHECK-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP3:%.*]], [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [8 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
+; CHECK-NEXT:    store ptr [[VAL:%.*]], ptr [[TMP2]], align 8
+; CHECK-NEXT:    [[TMP3]] = add i64 [[LOOP_INDEX]], 1
+; CHECK-NEXT:    [[TMP4:%.*]] = icmp ult i64 [[TMP3]], [[LEN]]
+; CHECK-NEXT:    br i1 [[TMP4]], label [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]], label [[MEMSET_PATTERN_POST_EXPANSION]]
+; CHECK:       memset.pattern-post-expansion:
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.experimental.memset.pattern(ptr align 16 %a, ptr %val, i64 %len, i1 false)
+  ret void
+}
+
+define void @memset_pattern_struct_dynlen(ptr align 16 %a, { i32, i32 } %val, i64 %len) {
+; CHECK-LABEL: @memset_pattern_struct_dynlen(
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[LEN:%.*]], 0
+; CHECK-NEXT:    br i1 [[TMP1]], label [[MEMSET_PATTERN_EXPANSION_MAIN_BODY:%.*]], label [[MEMSET_PATTERN_POST_EXPANSION:%.*]]
+; CHECK:       memset.pattern-expansion-main-body:
+; CHECK-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP3:%.*]], [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [8 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
+; CHECK-NEXT:    store { i32, i32 } [[VAL:%.*]], ptr [[TMP2]], align 8
+; CHECK-NEXT:    [[TMP3]] = add i64 [[LOOP_INDEX]], 1
+; CHECK-NEXT:    [[TMP4:%.*]] = icmp ult i64 [[TMP3]], [[LEN]]
+; CHECK-NEXT:    br i1 [[TMP4]], label [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]], label [[MEMSET_PATTERN_POST_EXPANSION]]
+; CHECK:       memset.pattern-post-expansion:
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.experimental.memset.pattern(ptr align 16 %a, { i32, i32 } %val, i64 %len, i1 false)
+  ret void
+}
+
+define void @memset_pattern_i1_dynlen(ptr align 16 %a, i1 %val, i64 %len) {
+; CHECK-LABEL: @memset_pattern_i1_dynlen(
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ne i64 [[LEN:%.*]], 0
+; CHECK-NEXT:    br i1 [[TMP1]], label [[MEMSET_PATTERN_EXPANSION_MAIN_BODY:%.*]], label [[MEMSET_PATTERN_POST_EXPANSION:%.*]]
+; CHECK:       memset.pattern-expansion-main-body:
+; CHECK-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP3:%.*]], [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 [[LOOP_INDEX]]
+; CHECK-NEXT:    store i1 [[VAL:%.*]], ptr [[TMP2]], align 1
+; CHECK-NEXT:    [[TMP3]] = add i64 [[LOOP_INDEX]], 1
+; CHECK-NEXT:    [[TMP4:%.*]] = icmp ult i64 [[TMP3]], [[LEN]]
+; CHECK-NEXT:    br i1 [[TMP4]], label [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]], label [[MEMSET_PATTERN_POST_EXPANSION]]
+; CHECK:       memset.pattern-post-expansion:
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.experimental.memset.pattern(ptr align 16 %a, i1 %val, i64 %len, i1 false)
+  ret void
+}

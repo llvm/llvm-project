@@ -1343,7 +1343,10 @@ static void createMemSetPatternLoop(Instruction *InsertBefore, Value *DstAddr,
   // stores must not be overwritten. We therefore only vectorize memset.pattern
   // if the store and alloc sizes of the SetValue are equal and properly divide
   // the size of the preferred lowering type (and only if store and alloc size
-  // for the preferred lowering type are also equal).
+  // for the preferred lowering type are also equal). Combining the instances
+  // also requires bitcasting SetValue to an integer of its store size, which
+  // rules out pointers, aggregates, and types with fewer bits than they store,
+  // such as i1.
 
   unsigned MainLoopStep = 1;
   Type *MainLoopType = OriginalType;
@@ -1354,7 +1357,10 @@ static void createMemSetPatternLoop(Instruction *InsertBefore, Value *DstAddr,
   if (PreferredLoopOpStoreSize == PreferredLoopOpAllocSize &&
       OriginalTypeStoreSize == OriginalTypeAllocSize &&
       OriginalTypeStoreSize < PreferredLoopOpStoreSize &&
-      PreferredLoopOpStoreSize % OriginalTypeStoreSize == 0) {
+      PreferredLoopOpStoreSize % OriginalTypeStoreSize == 0 &&
+      CastInst::isBitCastable(
+          OriginalType,
+          Type::getIntNTy(Ctx, OriginalTypeStoreSize.getFixedValue() * 8))) {
     // Multiple instances of SetValue can be combined to reach the preferred
     // loop op size.
     MainLoopStep = PreferredLoopOpStoreSize / OriginalTypeStoreSize;
