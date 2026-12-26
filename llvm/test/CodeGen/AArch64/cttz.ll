@@ -481,10 +481,9 @@ define <3 x i64> @v3i64(<3 x i64> %d) {
 ; CHECK-GI-NEXT:    movi v4.2d, #0xffffffffffffffff
 ; CHECK-GI-NEXT:    fmov x8, d2
 ; CHECK-GI-NEXT:    mov v0.d[1], v1.d[0]
-; CHECK-GI-NEXT:    fmov x9, d2
 ; CHECK-GI-NEXT:    mov v3.d[1], v1.d[0]
-; CHECK-GI-NEXT:    sub x8, x8, #1
-; CHECK-GI-NEXT:    bic x8, x8, x9
+; CHECK-GI-NEXT:    sub x9, x8, #1
+; CHECK-GI-NEXT:    bic x8, x9, x8
 ; CHECK-GI-NEXT:    add v0.2d, v0.2d, v4.2d
 ; CHECK-GI-NEXT:    fmov d1, x8
 ; CHECK-GI-NEXT:    bic v0.16b, v0.16b, v3.16b

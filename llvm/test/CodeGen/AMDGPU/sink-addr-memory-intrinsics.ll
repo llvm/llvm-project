@@ -57,21 +57,19 @@ define amdgpu_kernel void @badIntrinsicUse(ptr addrspace(3) %inptr, i1 %cond, pt
 ; CHECK-NEXT:    ds_read_b64_tr_b16 v[2:3], v0
 ; CHECK-NEXT:    s_mov_b32 s0, 0x5040100
 ; CHECK-NEXT:    s_mov_b32 s1, 0x7060302
-; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    v_perm_b32 v0, v3, v2, s0
-; CHECK-NEXT:    v_perm_b32 v1, v3, v2, s1
 ; CHECK-NEXT:    s_branch .LBB1_3
 ; CHECK-NEXT:  .LBB1_2: ; %else
 ; CHECK-NEXT:    v_mov_b32_e32 v0, s0
 ; CHECK-NEXT:    s_load_dwordx4 s[4:7], s[4:5], 0x10
 ; CHECK-NEXT:    ds_read_b64_tr_b16 v[2:3], v0
 ; CHECK-NEXT:    s_mov_b32 s0, 0x7060302
+; CHECK-NEXT:    s_mov_b32 s1, 0x5040100
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    buffer_store_dword v0, off, s[4:7], 0
-; CHECK-NEXT:    v_perm_b32 v0, v3, v2, s0
-; CHECK-NEXT:    s_mov_b32 s0, 0x5040100
-; CHECK-NEXT:    v_perm_b32 v1, v3, v2, s0
 ; CHECK-NEXT:  .LBB1_3: ; %end
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
+; CHECK-NEXT:    v_perm_b32 v0, v3, v2, s0
+; CHECK-NEXT:    v_perm_b32 v1, v3, v2, s1
 ; CHECK-NEXT:    v_mov_b32_e32 v2, s2
 ; CHECK-NEXT:    ds_write_b64 v2, v[0:1]
 ; CHECK-NEXT:    s_endpgm

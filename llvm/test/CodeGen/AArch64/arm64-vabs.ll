@@ -1101,10 +1101,9 @@ define <1 x i64> @abs_1d(<1 x i64> %A) nounwind {
 ; CHECK-GI-LABEL: abs_1d:
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    fmov x8, d0
-; CHECK-GI-NEXT:    fmov x9, d0
-; CHECK-GI-NEXT:    neg x8, x8
-; CHECK-GI-NEXT:    cmp x9, #0
-; CHECK-GI-NEXT:    fmov d1, x8
+; CHECK-GI-NEXT:    neg x9, x8
+; CHECK-GI-NEXT:    cmp x8, #0
+; CHECK-GI-NEXT:    fmov d1, x9
 ; CHECK-GI-NEXT:    fcsel d0, d0, d1, gt
 ; CHECK-GI-NEXT:    ret
   %abs = call <1 x i64> @llvm.aarch64.neon.abs.v1i64(<1 x i64> %A)
