@@ -1941,6 +1941,72 @@ TEST_F(AlignmentTest, ConsecutiveDeclarations) {
                Alignment);
 }
 
+TEST_F(AlignmentTest, ConsecutiveDeclarationsOnlyFunctionParameters) {
+  FormatStyle Style = getGNUStyle();
+  Style.ColumnLimit = 0;
+  Style.AlignConsecutiveDeclarations.Enabled = true;
+  Style.AlignConsecutiveDeclarations.AlignFunctionDeclarations = false;
+  Style.AlignConsecutiveDeclarations.AlignVariableDeclarations = false;
+
+  // Parameter names are aligned in declarations and definitions, local
+  // variables are not.
+  verifyFormat("static void\n"
+               "async_result_cb (GObject      *source,\n"
+               "                 GAsyncResult *result,\n"
+               "                 gpointer      user_data)\n"
+               "{\n"
+               "  GAsyncResult **result_out = user_data;\n"
+               "  gsize length;\n"
+               "  GFile *file;\n"
+               "}",
+               "static void\n"
+               "async_result_cb (GObject *source,\n"
+               "                 GAsyncResult *result,\n"
+               "                 gpointer user_data)\n"
+               "{\n"
+               "  GAsyncResult **result_out = user_data;\n"
+               "  gsize          length;\n"
+               "  GFile         *file;\n"
+               "}",
+               Style);
+  verifyNoChange("gboolean g_file_load_contents (GFile        *file,\n"
+                 "                               GCancellable *cancellable,\n"
+                 "                               char        **contents,\n"
+                 "                               gsize        *length,\n"
+                 "                               GError      **error);",
+                 Style);
+
+  // Neither global variables nor struct members are aligned.
+  verifyFormat("static int counter;\n"
+               "static const char *name;",
+               Style);
+  verifyFormat("struct Data\n"
+               "{\n"
+               "  GTask *task;\n"
+               "  gsize pos;\n"
+               "};",
+               Style);
+
+  // Nothing is aligned when the parameters are on one line.
+  verifyFormat("void f (int a, const char *b);", Style);
+
+  // Function call arguments are not declarations.
+  verifyNoChange("f (some_value,\n"
+                 "   other);",
+                 Style);
+
+  // With the default, both are aligned.
+  Style.AlignConsecutiveDeclarations.AlignVariableDeclarations = true;
+  verifyNoChange("void\n"
+                 "f (int         a,\n"
+                 "   const char *b)\n"
+                 "{\n"
+                 "  gsize  length;\n"
+                 "  GFile *file;\n"
+                 "}",
+                 Style);
+}
+
 TEST_F(AlignmentTest, ConsecutiveDeclarationsAcrossEmptyLinesAndComments) {
   FormatStyle Alignment = getLLVMStyle();
   Alignment.AlignConsecutiveDeclarations.Enabled = true;
@@ -2389,6 +2455,7 @@ TEST_F(AlignmentTest, AlignWithLineBreaks) {
                  /*AcrossComments=*/false, /*AlignCompound=*/false,
                  /*AlignFunctionDeclarations=*/false,
                  /*AlignFunctionPointers=*/false,
+                 /*AlignVariableDeclarations=*/false,
                  /*EnumAssignments=*/false, /*PadOperators=*/true}));
   EXPECT_EQ(Style.AlignConsecutiveDeclarations,
             FormatStyle::AlignConsecutiveStyle(
@@ -2396,6 +2463,7 @@ TEST_F(AlignmentTest, AlignWithLineBreaks) {
                  /*AcrossComments=*/false, /*AlignCompound=*/false,
                  /*AlignFunctionDeclarations=*/true,
                  /*AlignFunctionPointers=*/false,
+                 /*AlignVariableDeclarations=*/true,
                  /*EnumAssignments=*/false, /*PadOperators=*/false}));
   verifyFormat("void foo() {\n"
                "  int myVar = 5;\n"

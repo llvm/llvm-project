@@ -231,6 +231,26 @@ struct FormatStyle {
     ///   int (*f)();
     /// \endcode
     bool AlignFunctionPointers;
+    /// Only for `AlignConsecutiveDeclarations`. Whether declarations other
+    /// than function parameters, such as variables, are aligned. Setting it
+    /// to `false` keeps the names of function parameters aligned, one per
+    /// line, without aligning consecutive variable declarations.
+    /// \code
+    ///   true:
+    ///   void f(int         a,
+    ///          const char *b) {
+    ///     unsigned i;
+    ///     int     *p;
+    ///   }
+    ///
+    ///   false:
+    ///   void f(int         a,
+    ///          const char *b) {
+    ///     unsigned i;
+    ///     int *p;
+    ///   }
+    /// \endcode
+    bool AlignVariableDeclarations;
     /// Only for `AlignConsecutiveAssignments`.
     /// Whether enum assignments are aligned. If `Enabled` is `false`,
     /// setting this to `true` forces alignment for enum assignments only.
@@ -261,6 +281,7 @@ struct FormatStyle {
              AlignCompound == R.AlignCompound &&
              AlignFunctionDeclarations == R.AlignFunctionDeclarations &&
              AlignFunctionPointers == R.AlignFunctionPointers &&
+             AlignVariableDeclarations == R.AlignVariableDeclarations &&
              EnumAssignments == R.EnumAssignments &&
              PadOperators == R.PadOperators;
     }
