@@ -54,6 +54,18 @@ from the [LLVM releases web site](https://llvm.org/releases/).
   The stream includes linker-generated import, delay-import, and export
   tables on both 32-bit and 64-bit targets, 64-bit delay-load thunks and
   dispatchers, and x64 delay-dispatcher unwind table references.
+* `lld-link` does not tail merge a string literal section if the
+  address-significance table of its object file contains a symbol from that
+  section. String tail merging is on by default if ICF is on, and
+  `/opt:lldtailmerge` also enables it.
+  As a result, `lld-link` does not tail merge string literals with
+  AddressSanitizer instrumentation, if the object file has an
+  address-significance table. The clang driver makes this table by default
+  (`-faddrsig`). Without this rule, string tail merging can cause incorrect
+  `global-buffer-overflow` reports and incorrect `odr-violation` reports
+  ([#62078](https://github.com/llvm/llvm-project/issues/62078)).
+  `lld-link` continues to tail merge the string literals of object files
+  without a table.
 
 ### MinGW Improvements
 

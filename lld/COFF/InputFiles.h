@@ -12,8 +12,10 @@
 #include "Config.h"
 #include "lld/Common/LLVM.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Object/Archive.h"
@@ -208,6 +210,11 @@ public:
 
   const coff_section *addrsigSec = nullptr;
 
+  // This function calls fn for each symbol in the address-significance table.
+  // The argument of fn is the symbol table index of the symbol. The file must
+  // have an address-significance table (addrsigSec).
+  void forEachAddrsigSymbol(llvm::function_ref<void(uint32_t)> fn) const;
+
   const coff_section *callgraphSec = nullptr;
 
   // When using Microsoft precompiled headers, this is the PCH's key.
@@ -246,6 +253,8 @@ private:
   void initializeFlags();
   void initializeDependencies();
   void initializeECThunks();
+
+  bool isAddressSignificantSection(uint32_t sectionNumber);
 
   SectionChunk *
   readSection(uint32_t sectionNumber,
@@ -325,6 +334,11 @@ private:
   // (Because section number is 1-based, the first slot is always a
   // null pointer.) This vector is only valid during initialization.
   std::vector<SectionChunk *> sparseChunks;
+
+  // This bit vector contains the numbers of the sections that have a symbol in
+  // the address-significance table. The first call of
+  // isAddressSignificantSection() calculates them.
+  llvm::BitVector addrsigSections;
 
   DWARFCache *dwarf = nullptr;
 };
