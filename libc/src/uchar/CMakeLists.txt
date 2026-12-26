@@ -1,0 +1,33 @@
+add_entrypoint_object(
+  c16rtomb
+  SRCS
+    c16rtomb.cpp
+  HDRS
+    c16rtomb.h
+  DEPENDS
+    libc.hdr.limits_macros
+    libc.hdr.types.char16_t
+    libc.hdr.types.mbstate_t
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
+    libc.src.__support.wchar.c16rtomb
+    libc.src.__support.wchar.mbstate
+)
+
+add_entrypoint_object(
+  mbrtoc16
+  SRCS
+    mbrtoc16.cpp
+  HDRS
+    mbrtoc16.h
+  DEPENDS
+    libc.hdr.types.char16_t
+    libc.hdr.types.mbstate_t
+    libc.hdr.types.size_t
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
+    libc.src.__support.wchar.mbrtoc16
+    libc.src.__support.wchar.mbstate
+)

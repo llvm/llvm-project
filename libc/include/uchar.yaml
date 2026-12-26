@@ -7,3 +7,21 @@ types:
   - type_name: char8_t
   - type_name: mbstate_t
   - type_name: size_t
+functions:
+  - name: c16rtomb
+    standards:
+      - stdc
+    return_type: size_t
+    arguments:
+      - type: char *__restrict
+      - type: char16_t
+      - type: mbstate_t *__restrict
+  - name: mbrtoc16
+    standards:
+      - stdc
+    return_type: size_t
+    arguments:
+      - type: char16_t *__restrict
+      - type: const char *__restrict
+      - type: size_t
+      - type: mbstate_t *__restrict
