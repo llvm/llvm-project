@@ -1,4 +1,4 @@
-; RUN: llc < %s | not grep r11
+; RUN: llc < %s | FileCheck %s
 
 target triple = "thumb-unknown-linux-gnueabi"
 	%struct.__sched_param = type { i32 }
@@ -7,6 +7,8 @@ target triple = "thumb-unknown-linux-gnueabi"
 @.str = internal constant [14 x i8] c"Thread 1: %d\0A\00"		; <ptr> [#uses=1]
 @.str1 = internal constant [14 x i8] c"Thread 2: %d\0A\00"		; <ptr> [#uses=1]
 
+; CHECK-LABEL: f:
+; CHECK-NOT: r11
 define ptr @f(ptr %a) {
 entry:
 	%tmp1 = load i32, ptr @i.1882		; <i32> [#uses=1]
@@ -16,6 +18,8 @@ entry:
 	ret ptr %tmp34
 }
 
+; CHECK-LABEL: main:
+; CHECK-NOT: r11
 define i32 @main() {
 entry:
 	%t = alloca i32, align 4		; <ptr> [#uses=4]

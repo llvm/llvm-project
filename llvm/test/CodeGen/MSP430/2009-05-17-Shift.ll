@@ -1,5 +1,8 @@
-; RUN: llc < %s -mtriple=msp430 | grep rra | count 1
+; RUN: llc < %s -mtriple=msp430 | FileCheck %s
 
+; CHECK-LABEL: lsr2u16:
+; CHECK: rra
+; CHECK-NOT: rra
 define i16 @lsr2u16(i16 %x.arg) nounwind {
         %retval = alloca i16
         %x = alloca i16

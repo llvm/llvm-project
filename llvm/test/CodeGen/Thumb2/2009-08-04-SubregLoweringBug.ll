@@ -1,4 +1,5 @@
-; RUN: llc < %s -mtriple=thumbv7-apple-darwin9 -mcpu=cortex-a8 | not grep fcpys
+; RUN: llc < %s -mtriple=thumbv7-apple-darwin9 -mcpu=cortex-a8 | FileCheck %s
+
 ; rdar://7117307
 
 	%struct.Hosp = type { i32, i32, i32, %struct.List, %struct.List, %struct.List, %struct.List }
@@ -7,6 +8,8 @@
 	%struct.Results = type { float, float, float }
 	%struct.Village = type { [4 x ptr], ptr, %struct.List, %struct.Hosp, i32, i32 }
 
+; CHECK-LABEL: get_results:
+; CHECK-NOT: fcpys
 define void @get_results(ptr noalias nocapture sret(%struct.Results) %agg.result, ptr %village) nounwind {
 entry:
 	br i1 undef, label %bb, label %bb6.preheader
