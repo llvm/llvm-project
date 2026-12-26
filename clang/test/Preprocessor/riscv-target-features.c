@@ -590,6 +590,7 @@
 // RUN:   -march=rv64iza128rs -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-ZA128RS-EXT %s
 // CHECK-ZA128RS-EXT: __riscv_za128rs 1000000{{$}}
+// CHECK-ZA128RS-EXT-NOT: __riscv_za64rs
 
 // RUN: %clang --target=riscv32-unknown-linux-gnu \
 // RUN:   -march=rv32iza64rs -E -dM %s \
@@ -597,6 +598,7 @@
 // RUN: %clang --target=riscv64-unknown-linux-gnu \
 // RUN:   -march=rv64iza64rs -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-ZA64RS-EXT %s
+// CHECK-ZA64RS-EXT: __riscv_za128rs 1000000{{$}}
 // CHECK-ZA64RS-EXT: __riscv_za64rs 1000000{{$}}
 
 // RUN: %clang --target=riscv32 \
