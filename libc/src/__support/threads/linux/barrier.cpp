@@ -25,12 +25,13 @@ int Barrier::init(Barrier *b,
   b->waiting = 0;
   b->blocking = true;
 
-  new (&b->entering) CndVar(attr ? attr->pshared : false);
-  new (&b->exiting) CndVar(attr ? attr->pshared : false);
+  bool is_pshared = attr && attr->pshared == PTHREAD_PROCESS_SHARED;
+  new (&b->entering) CndVar(is_pshared);
+  new (&b->exiting) CndVar(is_pshared);
 
   new (&b->m) Mutex(/*is_priority_inherit=*/false, /*is_recursive=*/false,
                     /*is_robust=*/false,
-                    /*is_pshared=*/attr ? attr->pshared : false);
+                    /*is_pshared=*/is_pshared);
 
   return 0;
 }
