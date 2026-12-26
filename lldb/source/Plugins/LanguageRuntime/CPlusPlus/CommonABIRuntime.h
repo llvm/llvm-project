@@ -33,6 +33,21 @@ public:
     return false;
   }
 
+  /// Derive the dynamic type from the ABI's runtime type information, given
+  /// only the vtable pointer. This is the fallback for when the symbol-based
+  /// path above finds no type: no vtable symbol covers the pointer, or the one
+  /// that does names no class of the module.
+  ///
+  /// \return
+  ///     True if a dynamic type was resolved, false if this ABI cannot
+  ///     resolve one without a vtable symbol.
+  virtual bool GetDynamicTypeAndAddressFromVTablePointer(
+      ValueObject &in_value, lldb::DynamicValueType use_dynamic,
+      lldb::addr_t vtable_load_addr, TypeAndOrName &class_type_or_name,
+      Address &dynamic_address) {
+    return false;
+  }
+
   virtual void
   AppendExceptionBreakpointFunctions(std::vector<const char *> &names,
                                      bool catch_bp, bool throw_bp,
