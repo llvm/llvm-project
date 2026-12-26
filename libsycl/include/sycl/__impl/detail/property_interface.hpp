@@ -15,6 +15,7 @@
 #ifndef _LIBSYCL___IMPL_DETAIL_PROPERTY_INTERFACE_HPP
 #define _LIBSYCL___IMPL_DETAIL_PROPERTY_INTERFACE_HPP
 
+#include <sycl/__impl/exception.hpp>
 #include <sycl/__impl/property_list.hpp>
 #include <sycl/__impl/property_traits.hpp>
 
@@ -64,6 +65,43 @@ public:
 private:
   const DerivedT &getDerived() const noexcept {
     return *static_cast<const DerivedT *>(this);
+  }
+};
+
+/// \internal
+/// Provides has_property() and get_property() for a SYCL class that supports
+/// no properties.
+///
+/// A shortcut for classes whose constructors accept a property_list, so that
+/// extensions can define properties for them, but for which SYCL 2020 defines
+/// none. Such a class does not store the list: it rejects any property at
+/// construction time with detail::checkPropertyList, so has_property() is
+/// always false and get_property() always throws.
+///
+/// \code
+///   class usm_allocator : private detail::NoPropertiesInterface {
+///   public:
+///     usm_allocator(..., const property_list &propList = {}) {
+///       detail::checkPropertyList<usm_allocator>(propList);
+///     }
+///     using detail::NoPropertiesInterface::has_property;
+///     using detail::NoPropertiesInterface::get_property;
+///   };
+/// \endcode
+class NoPropertiesInterface {
+public:
+  /// \return false, as the class supports no properties.
+  template <typename PropT>
+  enable_if_property_t<PropT, bool> has_property() const noexcept {
+    return false;
+  }
+
+  /// \throw sycl::exception with sycl::errc::invalid, as the class supports no
+  /// properties.
+  template <typename PropT>
+  enable_if_property_t<PropT, PropT> get_property() const {
+    throw exception(make_error_code(errc::invalid),
+                    "This SYCL object does not support any properties");
   }
 };
 
