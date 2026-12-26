@@ -1751,7 +1751,7 @@ define i1 @phi_knownnonzero_samesign_or_positive(i1 %c1, i1 %c2, i8 %x, i8 %mask
 ; CHECK:       end:
 ; CHECK-NEXT:    [[P:%.*]] = phi i8 [ [[X:%.*]], [[ENTRY:%.*]] ], [ 2, [[A]] ], [ 2, [[B]] ]
 ; CHECK-NEXT:    [[OR:%.*]] = or i8 [[P]], [[MASK:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ne i8 [[OR]], 0
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[OR]], 0
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
 entry:
