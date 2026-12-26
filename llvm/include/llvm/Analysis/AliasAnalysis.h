@@ -206,15 +206,16 @@ class LLVM_ABI EarliestEscapeAnalysis final : public CaptureAnalysis {
   /// Block number epoch on construction.
   unsigned BlockNumberEpoch;
 
-  /// Whether the function contains a call that may return twice (e.g., setjmp).
-  bool callsReturnsTwiceFn();
-
 public:
   EarliestEscapeAnalysis(DominatorTree &DT, const LoopInfo *LI = nullptr,
                          const CycleInfo *CI = nullptr);
 
   CaptureComponents getCapturesBefore(const Value *Object, const Instruction *I,
                                       bool OrAt, bool ReturnCaptures) override;
+
+  /// Whether the function contains a call that may return twice (e.g., setjmp).
+  /// Scans the whole function the first time it is queried.
+  bool callsReturnsTwiceFn();
 
   void removeInstruction(Instruction *I);
 
