@@ -1637,6 +1637,16 @@ ArrayRef<uint8_t> ObjFile::getOptimizationHints() const {
   return {};
 }
 
+// Whether this file holds the prevailing definition of `sym`. LTO-defined
+// symbols keep their bitcode file as getFile(), so that the map file names the
+// original bitcode file, while their section belongs to the object file that
+// LTO emitted. Compare the file of the section that holds the definition.
+static bool definesPrevailing(const InputFile *file, const Defined *sym) {
+  if (const InputSection *isec = sym->isec())
+    return isec->getFile() == file;
+  return sym->getFile() == file;
+}
+
 // Create pointers from symbols to their associated compact unwind entries.
 void ObjFile::registerCompactUnwind(Section &compactUnwindSection) {
   for (const Subsection &subsection : compactUnwindSection.subsections) {
@@ -1682,7 +1692,7 @@ void ObjFile::registerCompactUnwind(Section &compactUnwindSection) {
       if (auto *sym = cast_or_null<Defined>(dyn_cast<Symbol *>(r.referent))) {
         // Check whether the symbol defined in this file is the prevailing one.
         // Skip if it is e.g. a weak def that didn't prevail.
-        if (sym->getFile() != this) {
+        if (!definesPrevailing(this, sym)) {
           ++it;
           continue;
         }
@@ -2022,7 +2032,8 @@ void ObjFile::registerEhFrames(Section &ehFrameSection) {
       ehRelocator.makePcRel(funcAddrOff, funcSym, target->p2WordSize);
     }
     // The symbol has been coalesced, or already has a compact unwind entry.
-    if (!funcSym || funcSym->getFile() != this || funcSym->unwindEntry()) {
+    if (!funcSym || !definesPrevailing(this, funcSym) ||
+        funcSym->unwindEntry()) {
       // We must prune unused FDEs for correctness, so we cannot rely on
       // -dead_strip being enabled.
       isec->live = false;
