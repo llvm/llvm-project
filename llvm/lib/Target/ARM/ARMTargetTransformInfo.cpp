@@ -283,7 +283,7 @@ ARMTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
 std::optional<Value *> ARMTTIImpl::simplifyDemandedVectorEltsIntrinsic(
     InstCombiner &IC, IntrinsicInst &II, APInt OrigDemandedElts,
     APInt &UndefElts, APInt &UndefElts2, APInt &UndefElts3,
-    std::function<void(Instruction *, unsigned, APInt, APInt &)>
+    std::function<void(Instruction *, unsigned, APInt, APInt &, bool)>
         SimplifyAndSetOp) const {
 
   // Compute the demanded bits for a narrowing MVE intrinsic. The TopOpc is the
@@ -298,7 +298,8 @@ std::optional<Value *> ARMTTIImpl::simplifyDemandedVectorEltsIntrinsic(
     APInt DemandedElts =
         APInt::getSplat(NumElts, IsTop ? APInt::getLowBitsSet(2, 1)
                                        : APInt::getHighBitsSet(2, 1));
-    SimplifyAndSetOp(&II, 0, OrigDemandedElts & DemandedElts, UndefElts);
+    SimplifyAndSetOp(&II, 0, OrigDemandedElts & DemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
     // The other lanes will be defined from the inserted elements.
     UndefElts &= APInt::getSplat(NumElts, IsTop ? APInt::getLowBitsSet(2, 1)
                                                 : APInt::getHighBitsSet(2, 1));

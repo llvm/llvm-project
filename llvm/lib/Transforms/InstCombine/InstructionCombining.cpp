@@ -167,7 +167,7 @@ std::optional<Value *> InstCombiner::targetSimplifyDemandedUseBitsIntrinsic(
 std::optional<Value *> InstCombiner::targetSimplifyDemandedVectorEltsIntrinsic(
     IntrinsicInst &II, APInt DemandedElts, APInt &PoisonElts,
     APInt &PoisonElts2, APInt &PoisonElts3,
-    std::function<void(Instruction *, unsigned, APInt, APInt &)>
+    std::function<void(Instruction *, unsigned, APInt, APInt &, bool)>
         SimplifyAndSetOp) {
   // Handle target specific intrinsics
   if (II.getCalledFunction()->isTargetIntrinsic()) {
