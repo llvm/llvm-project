@@ -5,7 +5,7 @@
 ; BranchFolding is what rejected an indirect target with no INLINEASM_BR.
 
 ; CHECK: error: could not allocate output register for constraint '{foo}'
-define i32 @bad_register() {
+define i32 @test_bad_register() {
 entry:
   %r = callbr i32 asm "", "={foo},!i"()
           to label %a [label %b]
@@ -16,7 +16,7 @@ b:
 }
 
 ; CHECK: error: invalid operand for inline asm constraint 'i'
-define i32 @not_an_immediate(i32 %x) {
+define i32 @test_not_an_immediate(i32 %x) {
 entry:
   %r = callbr i32 asm "", "=r,i,!i"(i32 %x)
           to label %a [label %b]
@@ -28,7 +28,7 @@ b:
 
 ; A struct of outputs, where 'k' needs AVX-512.
 ; CHECK: error: could not allocate output register for constraint 'k'
-define i32 @struct_output() {
+define i32 @test_struct_output() {
 entry:
   %r = callbr { i32, i32 } asm "", "=r,=kr,!i"()
           to label %a [label %b]
@@ -41,7 +41,7 @@ b:
 
 ; The indirect target doesn't use the output, so it has no landing pad.
 ; CHECK: error: could not allocate output register for constraint '{foo}'
-define i32 @no_landing_pad(i1 %c) {
+define i32 @test_no_landing_pad(i1 %c) {
 entry:
   br i1 %c, label %asm, label %a
 asm:
@@ -55,7 +55,7 @@ b:
 
 ; A phi in an indirect target loses its value from the callbr's block.
 ; CHECK: error: could not allocate input reg for constraint '{foo}'
-define i32 @phi_in_indirect_target(i1 %c) {
+define i32 @test_phi_in_indirect_target(i1 %c) {
 entry:
   br i1 %c, label %asm, label %b
 asm:
