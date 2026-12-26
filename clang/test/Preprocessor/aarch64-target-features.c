@@ -893,3 +893,9 @@
 // CHECK-SME2p2: __ARM_FEATURE_SME2 1
 // CHECK-SME2p2: __ARM_FEATURE_SME2p1 1
 // CHECK-SME2p2: __ARM_FEATURE_SME2p2 1
+
+// RUN: %clang --target=aarch64 -march=armv9-a+sve-lrcpc -E -dM %s | FileCheck %s --check-prefix=SVE-LRCPC
+// SVE-LRCPC: #define __ARM_FEATURE_RCPC 3
+// SVE-LRCPC: #define __ARM_FEATURE_SVE 1
+// SVE-LRCPC: #define __ARM_FEATURE_SVE2 1
+// SVE-LRCPC: #define __ARM_FEATURE_SVE_LRCPC 1
