@@ -298,15 +298,19 @@ void codegen::setFunctionAttributes(Function &F, StringRef CPU,
   if (Opts.stackrealign)
     NewAttrs.addAttribute("stackrealign");
 
-  if ((Opts.denormal_fp_math || Opts.denormal_fp_math_f32) &&
+  if ((Opts.denormal_fp_math || Opts.denormal_fp_math_f32 ||
+       Opts.denormal_fp_math_f16) &&
       !F.hasFnAttribute(Attribute::DenormalFPEnv)) {
     DenormalMode::DenormalModeKind DenormKind =
         Opts.denormal_fp_math.value_or(DenormalMode::IEEE);
     DenormalMode::DenormalModeKind DenormKindF32 =
         Opts.denormal_fp_math_f32.value_or(DenormalMode::Invalid);
+    DenormalMode::DenormalModeKind DenormKindF16 =
+        Opts.denormal_fp_math_f16.value_or(DenormalMode::Invalid);
 
     DenormalFPEnv FPEnv(DenormalMode{DenormKind, DenormKind},
-                        DenormalMode{DenormKindF32, DenormKindF32});
+                        DenormalMode{DenormKindF32, DenormKindF32},
+                        DenormalMode{DenormKindF16, DenormKindF16});
     // FIXME: Command line flag should expose separate input/output modes.
     NewAttrs.addDenormalFPEnvAttr(FPEnv);
   }
