@@ -226,6 +226,12 @@ public:
       op->setLoc(mlir::OpaqueLoc::get(expr, op->getLoc()));
   }
 
+  /// Wrap the location of \p op with its declaration when tracking is enabled.
+  void attachSourceDecl(mlir::Operation *op, const clang::Decl *decl) {
+    if (trackSourceExprs && op && decl)
+      op->setLoc(mlir::OpaqueLoc::get(decl, op->getLoc()));
+  }
+
   /// Queue a record layout entry for materialization in release().
   void addRecordLayout(mlir::StringAttr name, cir::RecordLayoutAttr attr) {
     recordLayoutEntries.push_back(mlir::NamedAttribute(name, attr));

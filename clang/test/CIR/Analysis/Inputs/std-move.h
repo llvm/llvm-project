@@ -14,7 +14,11 @@ struct Item {
   Item(const Item &);
   Item(Item &&) noexcept;
   Item &operator=(const Item &);
+  Item &operator=(Item &&) noexcept;
   ~Item();
+  int get() const;
+  bool inspect() const;
+  void modify();
 };
 
 struct Packet {

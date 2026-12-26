@@ -203,7 +203,7 @@ infrastructure are described first, followed by tool-specific sections.
 - New {doc}`cir-use-after-move
   <clang-tidy/checks/cir/use-after-move>` check.
 
-  Finds copies of objects that were moved from earlier, including through
+  Finds uses of objects that were moved from earlier, including through
   references. It is experimental and needs `--experimental-cir-checks`.
 
 - New {doc}`llvm-invalid-regex-pattern

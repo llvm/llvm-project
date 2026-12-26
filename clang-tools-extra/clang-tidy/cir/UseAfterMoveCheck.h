@@ -13,7 +13,7 @@
 
 namespace clang::tidy::cir_check {
 
-/// Diagnoses the copies of local objects that were moved from earlier in the
+/// Diagnoses the uses of local objects that were moved from earlier in the
 /// function, found by cir::analyzeUseAfterMove.
 ///
 /// For the user-facing documentation see:

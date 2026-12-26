@@ -52,9 +52,11 @@ void moved_in_do_while_loop() {
   do
     take(std::move(s));
   while (next());
+  // CHECK-MESSAGES: :[[@LINE-2]]:10: warning: move from a moved-from object [cir-use-after-move]
+  // CHECK-MESSAGES: :[[@LINE-3]]:10: note: object moved from here in an earlier iteration of the loop
   take(s);
   // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: copy of a moved-from object [cir-use-after-move]
-  // CHECK-MESSAGES: :[[@LINE-4]]:10: note: object moved from here
+  // CHECK-MESSAGES: :[[@LINE-6]]:10: note: object moved from here
 }
 
 void moved_in_sibling_branch_of_earlier_iteration() {
@@ -62,10 +64,12 @@ void moved_in_sibling_branch_of_earlier_iteration() {
   while (next()) {
     if (next()) {
       take(std::move(s));
+      // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: move from a moved-from object [cir-use-after-move]
+      // CHECK-MESSAGES: :[[@LINE-2]]:12: note: object moved from here in an earlier iteration of the loop
     } else {
       Item c(s);
       // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: copy of a moved-from object [cir-use-after-move]
-      // CHECK-MESSAGES: :[[@LINE-4]]:12: note: object moved from here in an earlier iteration of the loop
+      // CHECK-MESSAGES: :[[@LINE-6]]:12: note: object moved from here in an earlier iteration of the loop
       return;
     }
   }
