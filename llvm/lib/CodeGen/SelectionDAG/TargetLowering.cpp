@@ -104,7 +104,9 @@ bool TargetLowering::parametersInCSRMatch(const MachineRegisterInfo &MRI,
     // Check that we pass the value used for the caller.
     // (We look for a CopyFromReg reading a virtual register that is used
     //  for the function live-in value of register Reg)
-    SDValue Value = OutVals[I];
+    // A value split across several locations (e.g. an f64 in a pair of GPRs)
+    // has more than one entry in ArgLocs, so index by value number.
+    SDValue Value = OutVals[ArgLoc.getValNo()];
     if (Value->getOpcode() == ISD::AssertZext)
       Value = Value.getOperand(0);
     if (Value->getOpcode() != ISD::CopyFromReg)
