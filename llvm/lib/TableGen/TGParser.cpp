@@ -4844,7 +4844,7 @@ bool TGParser::ParseDump(Record *CurRec) {
   if (CurRec)
     CurRec->addDump(Loc, Message);
   else {
-    HasReferenceResolver resolver{nullptr};
+    MapResolver resolver;
     resolver.setFinal(true);
     // force a resolution with a dummy resolver
     const Init *ResolvedMessage = Message->resolveReferences(resolver);
