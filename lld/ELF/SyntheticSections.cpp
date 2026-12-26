@@ -2020,9 +2020,8 @@ void SymbolTableBaseSection::finalizeContents() {
   // The dynamic symbol table records each symbol's index in the symbol itself.
   // The static .symtab cannot (the slot is taken) and instead uses a lazy
   // lookup table; see getSymbolIndex.
-  size_t i = 0;
-  for (const SymbolTableEntry &s : symbols)
-    s.sym->dynsymIndex = ++i;
+  parallelFor(0, symbols.size(),
+              [&](size_t i) { symbols[i].sym->dynsymIndex = i + 1; });
 }
 
 // The ELF spec requires local symbols to precede globals. We additionally group
@@ -2367,7 +2366,7 @@ void GnuHashTableSection::addSymbols(SmallVectorImpl<SymbolTableEntry> &v) {
   if (numDefined == 0)
     return;
 
-  symbols.resize(numDefined);
+  symbols.resize_for_overwrite(numDefined);
   parallelFor(0, numDefined, [&](size_t i) {
     Symbol *b = mid[i].sym;
     uint32_t hash = hashGnu(b->getName());
@@ -2380,9 +2379,9 @@ void GnuHashTableSection::addSymbols(SmallVectorImpl<SymbolTableEntry> &v) {
            std::tie(r.bucketIdx, r.strTabOffset);
   });
 
-  v.erase(mid, v.end());
-  for (const Entry &ent : symbols)
-    v.push_back({ent.sym, ent.strTabOffset});
+  parallelFor(0, numDefined, [&](size_t i) {
+    mid[i] = {symbols[i].sym, symbols[i].strTabOffset};
+  });
 }
 
 HashTableSection::HashTableSection(Ctx &ctx)

@@ -138,12 +138,7 @@ static bool finalizeBranches(MachineFunction &MF) {
   bool Changed = false;
   unsigned MaxSize = 0;
   const ARCInstrInfo *TII = MF.getSubtarget<ARCSubtarget>().getInstrInfo();
-  std::map<MachineBasicBlock *, unsigned> BlockToPCMap;
-  std::vector<std::pair<MachineInstr *, unsigned>> BranchToPCList;
-  unsigned PC = 0;
-
   for (auto &MBB : MF) {
-    BlockToPCMap.insert(std::make_pair(&MBB, PC));
     for (auto &MI : MBB) {
       unsigned Size = TII->getInstSizeInBytes(MI);
       if (Size > 8 || Size == 0) {
@@ -151,17 +146,15 @@ static bool finalizeBranches(MachineFunction &MF) {
       } else {
         MaxSize += Size;
       }
-      if (MI.isBranch()) {
+      if (MI.isBranch())
         Branches.push_back(&MI);
-        BranchToPCList.emplace_back(&MI, PC);
-      }
-      PC += Size;
     }
   }
-  for (auto P : BranchToPCList) {
-    if (isBRccPseudo(P.first))
-      isInt<9>(MaxSize) ? replaceWithBRcc(P.first, TII)
-                        : replaceWithCmpBcc(P.first, TII);
+  for (MachineInstr *MI : Branches) {
+    if (isBRccPseudo(MI)) {
+      isInt<9>(MaxSize) ? replaceWithBRcc(MI, TII) : replaceWithCmpBcc(MI, TII);
+      Changed = true;
+    }
   }
 
   LLVM_DEBUG(dbgs() << "Estimated function size for " << MF.getName() << ": "
