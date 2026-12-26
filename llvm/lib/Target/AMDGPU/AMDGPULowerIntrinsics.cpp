@@ -267,12 +267,18 @@ bool AMDGPULowerIntrinsicsImpl::visitPtrSBufferLoad(IntrinsicInst &I) {
 bool AMDGPULowerIntrinsicsImpl::visitMonitorSleep(IntrinsicInst &I) {
   assert(I.getIntrinsicID() == Intrinsic::amdgcn_s_monitor_sleep);
 
-  const GCNSubtarget &ST = TM.getSubtarget<GCNSubtarget>(*I.getFunction());
-  if (!ST.hasNoSleepForever())
-    return false;
+  // Check the duration before the sleep-forever fallback can discard it.
+  unsigned Sleep = cast<ConstantInt>(I.getArgOperand(0))->getZExtValue();
+  if ((Sleep & 0x7fff) > 127) {
+    I.getContext().diagnose(DiagnosticInfoUnsupported(
+        *I.getFunction(), "s_monitor_sleep duration must be in range [0, 127]",
+        I.getDebugLoc()));
+    I.eraseFromParent();
+    return true;
+  }
 
-  int Sleep = cast<ConstantInt>(I.getArgOperand(0))->getSExtValue();
-  if (!(Sleep & 0x8000))
+  const GCNSubtarget &ST = TM.getSubtarget<GCNSubtarget>(*I.getFunction());
+  if (!(Sleep & 0x8000) || !ST.hasNoSleepForever())
     return false;
 
   IRBuilder<> B(&I);

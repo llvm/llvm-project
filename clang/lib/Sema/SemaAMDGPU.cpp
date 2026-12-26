@@ -155,6 +155,33 @@ bool SemaAMDGPU::CheckAMDGCNBuiltinFunctionCall(const TargetInfo &TI,
 
     return false;
   }
+  case AMDGPU::BI__builtin_amdgcn_s_monitor_sleep: {
+    Expr *ArgExpr = TheCall->getArg(0);
+    if (ArgExpr->isInstantiationDependent())
+      return false;
+    llvm::APSInt Sleep;
+    if (SemaRef.BuiltinConstantArg(TheCall, 0, Sleep))
+      return true;
+
+    bool SleepForever = Sleep[15];
+    unsigned Low = SleepForever ? 0x8000 : 0;
+    if (Sleep.getZExtValue() > Low + 127 &&
+        !SemaRef.isConstantEvaluatedContext())
+      return SemaRef.Diag(TheCall->getBeginLoc(),
+                          diag::err_argument_invalid_range)
+             << llvm::toString(Sleep, 10) << Low << (Low + 127)
+             << ArgExpr->getSourceRange();
+
+    if (SleepForever && Builtin::evaluateRequiredTargetFeatures(
+                            "no-sleep-forever", CallerFeatureMap)) {
+      SemaRef.targetDiag(ArgExpr->getExprLoc(),
+                         diag::err_amdgcn_sleep_forever_unsupported)
+          << ArgExpr->getSourceRange();
+      return true;
+    }
+
+    return false;
+  }
   case AMDGPU::BI__builtin_amdgcn_flat_prefetch:
   case AMDGPU::BI__builtin_amdgcn_global_prefetch: {
     // Only th (bits 0-2), scope (bits 3-4) and nv (bit 5) may be set. th=7 is

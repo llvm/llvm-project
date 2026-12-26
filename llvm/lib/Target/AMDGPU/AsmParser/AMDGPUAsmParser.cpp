@@ -5527,14 +5527,21 @@ bool AMDGPUAsmParser::validateWMMA(const MCInst &Inst,
 bool AMDGPUAsmParser::validateMonitorSleep(const MCInst &Inst,
                                            const OperandVector &Operands) {
   unsigned Opc = Inst.getOpcode();
-  if (Opc != AMDGPU::S_MONITOR_SLEEP_gfx12 ||
-      !getSTI().hasFeature(AMDGPU::FeatureNoSleepForever))
+  if (Opc != AMDGPU::S_MONITOR_SLEEP_gfx12 &&
+      Opc != AMDGPU::S_MONITOR_SLEEP_gfx13)
     return true;
 
   int ImmIdx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::simm16);
-  if (Inst.getOperand(ImmIdx).getImm() & 0x8000) {
+  int64_t Sleep = Inst.getOperand(ImmIdx).getImm();
+  if ((Sleep & 0x7fff) > 127) {
     Error(getOperandLoc(Operands, ImmIdx),
-          "sleep forever is unsupported on the target");
+          "sleep duration must be in range [0, 127]");
+    return false;
+  }
+
+  if ((Sleep & 0x8000) && getSTI().hasFeature(AMDGPU::FeatureNoSleepForever)) {
+    Error(getOperandLoc(Operands, ImmIdx),
+          "sleep forever is not supported on this target");
     return false;
   }
 
