@@ -65,7 +65,7 @@ string(JOIN "," SYMBOLIZER_API_LIST ${SYMBOLIZER_API_LIST})
 
 set(SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
-foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
+foreach(arch ${INTERNAL_SYMBOLIZER_SUPPORTED_ARCH})
   set(NAME RTSanitizerCommonSymbolizerInternal)
   set(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${NAME}.${arch}.o)
   set(BUILD_DIR ${CMAKE_CURRENT_BINARY_DIR}/${NAME}.${arch})
@@ -75,11 +75,11 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
 
   get_compiler_rt_target(${arch} TARGET_TRIPLE)
   get_target_flags_for_arch(${arch} FLAGS)
-  if("-m32" IN_LIST FLAGS)
-    # Avoid new wrappers.
-    list(APPEND FLAGS -U_FILE_OFFSET_BITS)
-  endif()
   list(APPEND FLAGS -fPIC -flto -Oz -g0 -DNDEBUG -target ${TARGET_TRIPLE} -Wno-unused-command-line-argument)
+  if(arch STREQUAL "aarch64")
+    # Avoid calls to __aarch64_* helpers from builtins.
+    list(APPEND FLAGS -mno-outline-atomics)
+  endif()
   list(APPEND FLAGS -include ${SRC_DIR}/../sanitizer_redefine_builtins.h -DSANITIZER_COMMON_REDEFINE_BUILTINS_IN_STD -Wno-language-extension-token)
   string(JOIN " " LIBCXX_FLAGS ${FLAGS} -Wno-macro-redefined)
   string(JOIN " " ZLIB_FLAGS ${FLAGS} -Wno-deprecated-non-prototype -fuse-ld=lld)
