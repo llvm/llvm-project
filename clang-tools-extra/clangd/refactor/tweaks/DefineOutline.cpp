@@ -527,6 +527,32 @@ getFunctionSourceCode(const FunctionDecl *FD, const DeclContext *TargetContext,
   if (auto Err = dropAttributes(TokBuf, FD, DeclarationCleanups))
     Errors = llvm::joinErrors(std::move(Errors), std::move(Err));
 
+  if (FD->isPureVirtual()) {
+    auto Tokens = TokBuf.expandedTokens(FD->getSourceRange());
+    for (auto It = std::rbegin(Tokens); It != std::rend(Tokens); ++It) {
+      if (It->kind() == tok::numeric_constant) {
+        auto PrevIt = std::next(It);
+        if (PrevIt != std::rend(Tokens) && PrevIt->kind() == tok::equal) {
+          // PrevIt is `=`, It is `0` (adjacent in forward order).
+          auto Spelled = TokBuf.spelledForExpanded(llvm::ArrayRef(&*PrevIt, 2));
+          if (!Spelled || Spelled->empty()) {
+            Errors = llvm::joinErrors(
+                std::move(Errors),
+                error("define outline: couldn't remove pure-specifier."));
+          } else {
+            CharSourceRange DelRange =
+                syntax::Token::range(SM, Spelled->front(), Spelled->back())
+                    .toCharRange(SM);
+            if (auto Err = DeclarationCleanups.add(
+                    tooling::Replacement(SM, DelRange, "")))
+              Errors = llvm::joinErrors(std::move(Errors), std::move(Err));
+          }
+          break;
+        }
+      }
+    }
+  }
+
   if (Errors)
     return std::move(Errors);
   return getFunctionSourceAfterReplacements(FD, DeclarationCleanups,
