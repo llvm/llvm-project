@@ -2006,6 +2006,13 @@ public:
     if (NewVT.isVector() && !SDValue(Load, 0).hasOneUse())
       return false;
 
+    // The same goes for the bits at a known offset in a wide integer load,
+    // unless the narrow load replaces an extension as well.
+    if (ExtTy == ISD::NON_EXTLOAD && ByteOffset &&
+        Load->getValueType(0).isScalarInteger() &&
+        !SDValue(Load, 0).hasOneUse())
+      return false;
+
     return true;
   }
 
