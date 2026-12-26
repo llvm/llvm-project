@@ -35949,9 +35949,11 @@ public:
     DenseMap<Value *, WeakTrackingVH> TrackedVals(ReducedVals.size() *
                                                   ReducedVals.front().size());
 
-    bool AnyBoolLogicOp = any_of(ReductionOps.back(), [](Value *V) {
-      return isBoolLogicOp(cast<Instruction>(V));
-    });
+    // Ordered reductions keep the original reduction ops intact.
+    bool AnyBoolLogicOp = RK == ReductionOrdering::Unordered &&
+                          any_of(ReductionOps.back(), [](Value *V) {
+                            return isBoolLogicOp(cast<Instruction>(V));
+                          });
     // A logical and/or op masks the poison of its second operand by the first
     // one, so the poison of a reduced value is masked by all the values
     // preceding it in the reduction. Only the non-poisonous parts (e.g. the
@@ -35966,6 +35968,9 @@ public:
     SmallDenseMap<Value *, unsigned> RdxValPos;
     if (AnyBoolLogicOp) {
       SmallPtrSet<Value *, 16> RdxOps(llvm::from_range, ReductionOps.front());
+#ifndef NDEBUG
+      SmallPtrSet<Value *, 16> Visited;
+#endif
       SmallVector<Value *> Worklist(1, ReductionRoot);
       while (!Worklist.empty()) {
         Value *V = Worklist.pop_back_val();
@@ -35973,6 +35978,8 @@ public:
           RdxValPos.try_emplace(V, RdxValPos.size());
           continue;
         }
+        assert(Visited.insert(V).second &&
+               "Expected a tree of unordered reduction ops.");
         auto *I = cast<Instruction>(V);
         Worklist.push_back(getRdxOperand(I, 1));
         Worklist.push_back(getRdxOperand(I, 0));
