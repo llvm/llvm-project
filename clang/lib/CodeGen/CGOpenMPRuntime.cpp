@@ -6663,58 +6663,6 @@ void CGOpenMPRuntime::emitTargetOutlinedFunctionHelper(
   registerVTable(D);
 }
 
-/// Checks if the expression is constant or does not have non-trivial function
-/// calls.
-static bool isTrivial(ASTContext &Ctx, const Expr * E) {
-  // We can skip constant expressions.
-  // We can skip expressions with trivial calls or simple expressions.
-  return (E->isEvaluatable(Ctx, Expr::SE_AllowUndefinedBehavior) ||
-          !E->hasNonTrivialCall(Ctx)) &&
-         !E->HasSideEffects(Ctx, /*IncludePossibleEffects=*/true);
-}
-
-const Stmt *CGOpenMPRuntime::getSingleCompoundChild(ASTContext &Ctx,
-                                                    const Stmt *Body) {
-  const Stmt *Child = Body->IgnoreContainers();
-  while (const auto *C = dyn_cast_or_null<CompoundStmt>(Child)) {
-    Child = nullptr;
-    for (const Stmt *S : C->body()) {
-      if (const auto *E = dyn_cast<Expr>(S)) {
-        if (isTrivial(Ctx, E))
-          continue;
-      }
-      // Some of the statements can be ignored.
-      if (isa<AsmStmt>(S) || isa<NullStmt>(S) || isa<OMPFlushDirective>(S) ||
-          isa<OMPBarrierDirective>(S) || isa<OMPTaskyieldDirective>(S))
-        continue;
-      // Analyze declarations.
-      if (const auto *DS = dyn_cast<DeclStmt>(S)) {
-        if (llvm::all_of(DS->decls(), [](const Decl *D) {
-              if (isa<EmptyDecl>(D) || isa<DeclContext>(D) ||
-                  isa<TypeDecl>(D) || isa<PragmaCommentDecl>(D) ||
-                  isa<PragmaDetectMismatchDecl>(D) || isa<UsingDecl>(D) ||
-                  isa<UsingDirectiveDecl>(D) ||
-                  isa<OMPDeclareReductionDecl>(D) ||
-                  isa<OMPThreadPrivateDecl>(D) || isa<OMPAllocateDecl>(D))
-                return true;
-              const auto *VD = dyn_cast<VarDecl>(D);
-              if (!VD)
-                return false;
-              return VD->hasGlobalStorage() || !VD->isUsed();
-            }))
-          continue;
-      }
-      // Found multiple children - cannot get the one child only.
-      if (Child)
-        return nullptr;
-      Child = S;
-    }
-    if (Child)
-      Child = Child->IgnoreContainers();
-  }
-  return Child;
-}
-
 const Expr *CGOpenMPRuntime::getNumTeamsExprForTargetDirective(
     CodeGenFunction &CGF, const OMPExecutableDirective &D, int32_t &MinTeamsVal,
     int32_t &MaxTeamsVal) {
@@ -6728,7 +6676,7 @@ const Expr *CGOpenMPRuntime::getNumTeamsExprForTargetDirective(
     const auto *Body =
         CS->getCapturedStmt()->IgnoreContainers(/*IgnoreCaptured=*/true);
     const Stmt *ChildStmt =
-        CGOpenMPRuntime::getSingleCompoundChild(CGF.getContext(), Body);
+        OMPExecutableDirective::getSingleCompoundChild(CGF.getContext(), Body);
     if (const auto *NestedDir =
             dyn_cast_or_null<OMPExecutableDirective>(ChildStmt)) {
       if (isOpenMPTeamsDirective(NestedDir->getDirectiveKind())) {
@@ -6901,7 +6849,7 @@ static void mergeThreadCountUpperBound(int32_t &UpperBound, int32_t Val) {
 static void getNumThreads(CodeGenFunction &CGF, const CapturedStmt *CS,
                           const Expr **E, int32_t &UpperBound,
                           bool UpperBoundOnly, llvm::Value **CondVal) {
-  const Stmt *Child = CGOpenMPRuntime::getSingleCompoundChild(
+  const Stmt *Child = OMPExecutableDirective::getSingleCompoundChild(
       CGF.getContext(), CS->getCapturedStmt());
   const auto *Dir = dyn_cast_or_null<OMPExecutableDirective>(Child);
   if (!Dir)
@@ -6989,6 +6937,7 @@ static void getNumThreads(CodeGenFunction &CGF, const CapturedStmt *CS,
 const Expr *CGOpenMPRuntime::getNumThreadsExprForTargetDirective(
     CodeGenFunction &CGF, const OMPExecutableDirective &D, int32_t &UpperBound,
     bool UpperBoundOnly, llvm::Value **CondVal, const Expr **ThreadLimitExpr) {
+  // This function must be kept in sync with getTargetThreadLimitAndNumThreads.
   assert((!CGF.getLangOpts().OpenMPIsTargetDevice || UpperBoundOnly) &&
          "Clauses associated with the teams directive expected to be emitted "
          "only for the host!");
@@ -7022,7 +6971,7 @@ const Expr *CGOpenMPRuntime::getNumThreadsExprForTargetDirective(
   case OMPD_target: {
     const CapturedStmt *CS = D.getInnermostCapturedStmt();
     getNumThreads(CGF, CS, NTPtr, UpperBound, UpperBoundOnly, CondVal);
-    const Stmt *Child = CGOpenMPRuntime::getSingleCompoundChild(
+    const Stmt *Child = OMPExecutableDirective::getSingleCompoundChild(
         CGF.getContext(), CS->getCapturedStmt());
     // TODO: The standard is not clear how to resolve two thread limit clauses,
     //       let's pick the teams one if it's present, otherwise the target one.
@@ -10735,7 +10684,7 @@ getNestedDistributeDirective(ASTContext &Ctx, const OMPExecutableDirective &D) {
   const auto *Body =
       CS->getCapturedStmt()->IgnoreContainers(/*IgnoreCaptured=*/true);
   const Stmt *ChildStmt =
-      CGOpenMPSIMDRuntime::getSingleCompoundChild(Ctx, Body);
+      OMPExecutableDirective::getSingleCompoundChild(Ctx, Body);
 
   if (const auto *NestedDir =
           dyn_cast_or_null<OMPExecutableDirective>(ChildStmt)) {
@@ -10751,7 +10700,7 @@ getNestedDistributeDirective(ASTContext &Ctx, const OMPExecutableDirective &D) {
             /*IgnoreCaptured=*/true);
         if (!Body)
           return nullptr;
-        ChildStmt = CGOpenMPSIMDRuntime::getSingleCompoundChild(Ctx, Body);
+        ChildStmt = OMPExecutableDirective::getSingleCompoundChild(Ctx, Body);
         if (const auto *NND =
                 dyn_cast_or_null<OMPExecutableDirective>(ChildStmt)) {
           DKind = NND->getDirectiveKind();
