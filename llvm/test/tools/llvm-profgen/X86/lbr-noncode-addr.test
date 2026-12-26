@@ -9,6 +9,12 @@
 ; CHECK-BUILDID: warning: 40.00%(2/5) of branch samples do not match the binary.
 ; CHECK-BUILDID: warning: 20.00%(1/5) of branch targets do not match the binary.
 
+;; .plt is not disassembled, so its addresses are not checked, but the other end
+;; of the branch is: 0x4005c9 is in the middle of an instruction.
+; RUN: llvm-profgen --format=text --perfscript=%S/Inputs/buildid-plt-addr.aggperfscript --binary=%S/Inputs/noinline-cs-noprobe.perfbin --output=%t4 --skip-symbolization --filter-build-id=aabb1122 2>&1 | FileCheck %s --check-prefix=CHECK-PLT
+; CHECK-PLT: warning: 50.00%(1/2) of branch samples do not match the binary.
+; CHECK-PLT-NOT: of branch targets do not match the binary
+
 ;; Without build IDs, only code addresses are known to be the binary's, so the
 ;; source in the middle of an instruction is not checked.
 ; RUN: llvm-profgen --format=text --perfscript=%S/Inputs/noncode-addr.aggperfscript --binary=%S/Inputs/noinline-cs-noprobe.perfbin --output=%t2 --skip-symbolization 2>&1 | FileCheck %s --check-prefix=CHECK-NOBUILDID --allow-empty
