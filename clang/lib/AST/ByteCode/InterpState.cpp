@@ -70,6 +70,14 @@ bool InterpState::inConstantContext() const {
 InterpState::~InterpState() {
   assert(Current->isBottomFrame());
 
+  // Invoke the dtor func of the allocated exception object block.
+  for (ThrowValue &E : ThrownValues) {
+    Block *B = E.B;
+    if (B && B->isInitialized())
+      deallocate(B);
+  }
+  ThrownValues.clear();
+
   while (DeadBlocks) {
     DeadBlock *Next = DeadBlocks->Next;
 
