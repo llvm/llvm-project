@@ -50076,17 +50076,16 @@ static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
 
       if (MatchConv(RHS)) {
         // NaN check: select(setuo(x, x), INT_MIN, conv)
-        if (sd_match(Cond, m_SetCC(m_SpecificCondCode(ISD::SETUO),
-                                   m_Specific(X), m_Specific(X)))) {
+        if (sd_match(Cond, m_SpecificSetCC(ISD::SETUO, m_Specific(X),
+                                           m_Specific(X)))) {
           if (SDValue Conv = getCVTTS2SI(X, VT, DL, DAG, TLI))
             return Conv;
         }
 
         // Range check: select(setoge(fabs(x), 2^(N-1)), INT_MIN, conv)
         SDValue RangeConst;
-        if (sd_match(Cond, m_SetCC(m_SpecificCondCode(ISD::SETOGE),
-                                   m_Node(ISD::FABS, m_Specific(X)),
-                                   m_Value(RangeConst)))) {
+        if (sd_match(Cond, m_SpecificSetCC(ISD::SETOGE, m_FAbs(m_Specific(X)),
+                                           m_Value(RangeConst)))) {
           if (auto *C = dyn_cast<ConstantFPSDNode>(RangeConst)) {
             unsigned Bits = VT.getScalarSizeInBits();
             APFloat MaxAbsFP(X.getValueType().getFltSemantics());
