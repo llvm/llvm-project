@@ -1119,6 +1119,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Bug Fixes in This Version
 
+- Fixed a bug where `__builtin_choose_expr` could evaluate its first operand
+  instead of its second when an lvalue-to-rvalue conversion was applied to the
+  result, producing a wrong value or an assertion failure. (#GH239057)
 - Fixed an assertion failure when parsing an `asm` label followed by a
   parenthesized expression list in C. (#GH122120)
 - Fixed a bug in C++11 and later where token pasting (`##`) producing a
