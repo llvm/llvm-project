@@ -426,6 +426,11 @@
 // AVX10VPMLDSABFLYDQ: "-target-feature" "+avx10vpmldsabflydq"
 // NO-AVX10VPMLDSABFLYDQ: "-target-feature" "-avx10vpmldsabflydq"
 
+// RUN: %clang --target=i386 -muserdoitm %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=USERDOITM %s
+// RUN: %clang --target=i386 -mno-userdoitm %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=NO-USERDOITM %s
+// USERDOITM: "-target-feature" "+userdoitm"
+// NO-USERDOITM: "-target-feature" "-userdoitm"
+
 // RUN: %clang --target=i386 -musermsr %s -### -o %t.o 2>&1 | FileCheck -check-prefix=USERMSR %s
 // RUN: %clang --target=i386 -mno-usermsr %s -### -o %t.o 2>&1 | FileCheck -check-prefix=NO-USERMSR %s
 // USERMSR: "-target-feature" "+usermsr"

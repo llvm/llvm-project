@@ -200,6 +200,7 @@ def HasACE_OP_FP32 : Predicate<"Subtarget->hasACE_OP_FP32()">;
 def HasAMXTILE_Or_ACEV1 : Predicate<"Subtarget->hasAMXTILE() || Subtarget->hasACEV1()">;
 def HasAMXAVX512_Or_ACEV1 : Predicate<"(Subtarget->hasAMXAVX512() && Subtarget->hasAVX10_2()) || Subtarget->hasACEV1()">;
 def HasUINTR     : Predicate<"Subtarget->hasUINTR()">;
+def HasUSERDOITM : Predicate<"Subtarget->hasUSERDOITM()">;
 def HasUSERMSR   : Predicate<"Subtarget->hasUSERMSR()">;
 def HasCRC32     : Predicate<"Subtarget->hasCRC32()">;
 def HasADX       : Predicate<"Subtarget->hasADX()">;

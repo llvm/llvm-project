@@ -227,6 +227,7 @@
 #define bit_AVX10VPMLDSABFLYDQ 0x00000080
 
 /* Features in %ecx for leaf 7 sub-leaf 1 */
+#define bit_USER_DOITM 0x00000400
 #define bit_ACEV1 0x00000800
 /* Features in %eax for leaf 13 sub-leaf 1 */
 #define bit_XSAVEOPT    0x00000001

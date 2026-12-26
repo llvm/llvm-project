@@ -290,6 +290,7 @@ set(x86_files
   tmmintrin.h
   tsxldtrkintrin.h
   uintrintrin.h
+  userdoitmintrin.h
   usermsrintrin.h
   vaesintrin.h
   vpclmulqdqintrin.h

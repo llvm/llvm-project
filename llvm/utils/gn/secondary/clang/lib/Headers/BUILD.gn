@@ -391,6 +391,7 @@ copy("Headers") {
     "tsxldtrkintrin.h",
     "uintrintrin.h",
     "unwind.h",
+    "userdoitmintrin.h",
     "usermsrintrin.h",
     "vadefs.h",
     "vaesintrin.h",

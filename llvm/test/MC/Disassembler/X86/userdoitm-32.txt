@@ -1,0 +1,22 @@
+# RUN: llvm-mc --disassemble %s -triple=i386 | FileCheck %s --check-prefixes=ATT
+# RUN: llvm-mc --disassemble %s -triple=i386 --output-asm-variant=1 | FileCheck %s --check-prefixes=INTEL
+
+# ATT:   rddoitm %eax
+# INTEL: rddoitm eax
+0xf3,0x0f,0x1e,0xf0
+
+# ATT:   rddoitm %ecx
+# INTEL: rddoitm ecx
+0xf3,0x0f,0x1e,0xf1
+
+# ATT:   wrdoitm %eax
+# INTEL: wrdoitm eax
+0xf2,0x0f,0x1e,0xf0
+
+# ATT:   wrdoitm %ecx
+# INTEL: wrdoitm ecx
+0xf2,0x0f,0x1e,0xf1
+
+# ATT:   setdoitm
+# INTEL: setdoitm
+0xf3,0x0f,0x1e,0xfc

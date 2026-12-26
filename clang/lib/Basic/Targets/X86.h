@@ -148,6 +148,7 @@ class LLVM_LIBRARY_VISIBILITY X86TargetInfo : public TargetInfo {
   bool HasACEOPFP32 = false;
   bool HasSERIALIZE = false;
   bool HasTSXLDTRK = false;
+  bool HasUSERDOITM = false;
   bool HasUSERMSR = false;
   bool HasUINTR = false;
   bool HasCRC32 = false;

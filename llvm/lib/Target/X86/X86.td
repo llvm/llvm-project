@@ -336,6 +336,8 @@ def FeatureTSXLDTRK : SubtargetFeature<"tsxldtrk", "HasTSXLDTRK", "true",
                                        "Support TSXLDTRK instructions">;
 def FeatureUINTR : SubtargetFeature<"uintr", "HasUINTR", "true",
                                     "Has UINTR Instructions">;
+def FeatureUSERDOITM : SubtargetFeature<"userdoitm", "HasUSERDOITM", "true",
+                                        "Support USER_DOITM instructions">;
 def FeatureUSERMSR : SubtargetFeature<"usermsr", "HasUSERMSR", "true",
                                       "Support USERMSR instructions">;
 def FeaturePCONFIG : SubtargetFeature<"pconfig", "HasPCONFIG", "true",
