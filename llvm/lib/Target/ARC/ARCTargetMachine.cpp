@@ -84,8 +84,8 @@ bool ARCPassConfig::addInstSelector() {
 void ARCPassConfig::addPreEmitPass() { addPass(createARCBranchFinalizePass()); }
 
 void ARCPassConfig::addPreRegAlloc() {
-    addPass(createARCExpandPseudosPass());
-    addPass(createARCOptAddrMode());
+  addPass(createARCExpandPseudosLegacyPass());
+  addPass(createARCOptAddrMode());
 }
 
 MachineFunctionInfo *ARCTargetMachine::createMachineFunctionInfo(
