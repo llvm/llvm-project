@@ -2424,7 +2424,9 @@ public:
   /// Read the source location entry with index ID.
   bool ReadSLocEntry(int ID) override;
   /// Get the index ID for the loaded SourceLocation offset.
-  int getSLocEntryID(SourceLocation::UIntTy SLocOffset) override;
+  int getSLocEntryID(SourceLocation::UIntTy SLocOffset,
+                     SourceLocation::UIntTy *StartOffset = nullptr,
+                     SourceLocation::UIntTy *EndOffset = nullptr) override;
   /// Try to read the offset of the SLocEntry at the given index in the given
   /// module file.
   llvm::Expected<SourceLocation::UIntTy> readSLocOffset(ModuleFile *F,

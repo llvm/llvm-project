@@ -365,8 +365,7 @@ void SourceManager::clearIDTables() {
   SLocEntryOffsetLoaded.clear();
   LastLineNoFileIDQuery = FileID();
   LastLineNoContentCache = nullptr;
-  LastFileIDLookup = FileID();
-  LastLookupStartOffset = LastLookupEndOffset = 0;
+  FileIDCache.fill({});
 
   IncludedLocMap.clear();
   if (LineTable)
@@ -660,17 +659,17 @@ FileID SourceManager::createFileIDImpl(ContentCache &File, StringRef Filename,
       SLocEntry::get(NextLocalOffset,
                      FileInfo::get(IncludePos, File, FileCharacter, Filename)));
   LocalLocOffsetTable.push_back(NextLocalOffset);
-  LastLookupStartOffset = NextLocalOffset;
+  SourceLocation::UIntTy StartOffset = NextLocalOffset;
   // We do a +1 here because we want a SourceLocation that means "the end of the
   // file", e.g. for the "no newline at the end of the file" diagnostic.
   NextLocalOffset += FileSize + 1;
-  LastLookupEndOffset = NextLocalOffset;
   updateSlocUsageStats();
 
-  // Set LastFileIDLookup to the newly created file.  The next getFileID call is
+  // Cache the newly created file.  The next getFileID call is
   // almost guaranteed to be from that file.
   FileID FID = FileID::get(LocalSLocEntryTable.size()-1);
-  return LastFileIDLookup = FID;
+  cacheFileID(FID, StartOffset, NextLocalOffset);
+  return FID;
 }
 
 SourceLocation SourceManager::createMacroArgExpansionLoc(
@@ -827,6 +826,19 @@ FileID SourceManager::getFileIDSlow(SourceLocation::UIntTy SLocOffset) const {
   if (!SLocOffset)
     return FileID::get(0);
 
+  // Check the remaining entries of our small MRU cache before falling back to
+  // local table scans or external module lookups.
+  for (unsigned I = 1; I < FileIDCache.size(); ++I) {
+    if (SLocOffset >= FileIDCache[I].StartOffset &&
+        SLocOffset < FileIDCache[I].EndOffset) {
+      FileIDCacheEntry Hit = FileIDCache[I];
+      for (unsigned J = I; J > 0; --J)
+        FileIDCache[J] = FileIDCache[J - 1];
+      FileIDCache[0] = Hit;
+      return Hit.FID;
+    }
+  }
+
   // Now it is time to search for the correct file. See where the SLocOffset
   // sits in the global view and consult local or loaded buffers for it.
   if (SLocOffset < NextLocalOffset)
@@ -843,7 +855,6 @@ FileID SourceManager::getFileIDLocal(SourceLocation::UIntTy SLocOffset) const {
   assert(SLocOffset >= LocalSLocEntryTable[0].getOffset() && SLocOffset > 0 &&
          "Invalid SLocOffset");
   assert(LocalSLocEntryTable.size() == LocalLocOffsetTable.size());
-  assert(LastFileIDLookup.ID >= 0 && "Only cache local file sloc entry");
 
   // After the first and second level caches, I see two common sorts of
   // behavior: 1) a lot of searched FileID's are "near" the cached file
@@ -863,11 +874,19 @@ FileID SourceManager::getFileIDLocal(SourceLocation::UIntTy SLocOffset) const {
   unsigned LessIndex = 0;
   // upper bound of the search range.
   unsigned GreaterIndex = LocalLocOffsetTable.size();
-  // Use the LastFileIDLookup to prune the search space.
-  if (LastLookupStartOffset < SLocOffset)
-    LessIndex = LastFileIDLookup.ID;
-  else
-    GreaterIndex = LastFileIDLookup.ID;
+  // Use cached local FileIDs to prune the search space.
+  for (const auto &Entry : FileIDCache) {
+    if (Entry.FID.ID <= 0)
+      continue;
+    unsigned CachedID = static_cast<unsigned>(Entry.FID.ID);
+    if (Entry.StartOffset < SLocOffset) {
+      if (CachedID > LessIndex)
+        LessIndex = CachedID;
+    } else {
+      if (CachedID < GreaterIndex)
+        GreaterIndex = CachedID;
+    }
+  }
 
   // Find the FileID that contains this.
   unsigned NumProbes = 0;
@@ -877,12 +896,11 @@ FileID SourceManager::getFileIDLocal(SourceLocation::UIntTy SLocOffset) const {
     if (LocalLocOffsetTable[GreaterIndex] <= SLocOffset) {
       FileID Res = FileID::get(int(GreaterIndex));
       // Remember it.  We have good locality across FileID lookups.
-      LastFileIDLookup = Res;
-      LastLookupStartOffset = LocalLocOffsetTable[GreaterIndex];
-      LastLookupEndOffset =
+      SourceLocation::UIntTy EndOffset =
           GreaterIndex + 1 >= LocalLocOffsetTable.size()
               ? NextLocalOffset
               : LocalLocOffsetTable[GreaterIndex + 1];
+      cacheFileID(Res, LocalLocOffsetTable[GreaterIndex], EndOffset);
       NumLinearScans += NumProbes + 1;
       return Res;
     }
@@ -903,9 +921,10 @@ FileID SourceManager::getFileIDLocal(SourceLocation::UIntTy SLocOffset) const {
   // At this point, LessIndex is the index of the *first element greater than*
   // SLocOffset. The element we are actually looking for is the one immediately
   // before it.
-  LastLookupStartOffset = LocalLocOffsetTable[LessIndex - 1];
-  LastLookupEndOffset = LocalLocOffsetTable[LessIndex];
-  return LastFileIDLookup = FileID::get(LessIndex - 1);
+  FileID Res = FileID::get(LessIndex - 1);
+  cacheFileID(Res, LocalLocOffsetTable[LessIndex - 1],
+              LocalLocOffsetTable[LessIndex]);
+  return Res;
 }
 
 /// Return the FileID for a SourceLocation with a high offset.
@@ -918,21 +937,28 @@ FileID SourceManager::getFileIDLoaded(SourceLocation::UIntTy SLocOffset) const {
     return FileID();
   }
 
-  return FileID::get(ExternalSLocEntries->getSLocEntryID(SLocOffset));
+  SourceLocation::UIntTy StartOffset = 0;
+  SourceLocation::UIntTy EndOffset = 0;
+  int ID =
+      ExternalSLocEntries->getSLocEntryID(SLocOffset, &StartOffset, &EndOffset);
+  if (ID == 0)
+    return FileID();
+  FileID FID = FileID::get(ID);
+  assert(SLocOffset >= StartOffset && SLocOffset < EndOffset);
+  cacheFileID(FID, StartOffset, EndOffset);
+  return FID;
 }
 
 FileIDAndOffset
 SourceManager::getDecomposedLocSlow(SourceLocation::UIntTy SLocOffset) const {
   FileID FID = getFileIDSlow(SLocOffset);
-  if (FID.ID > 0) {
-    assert(LastFileIDLookup == FID &&
-           LastLookupStartOffset == LocalLocOffsetTable[FID.ID]);
-    return std::make_pair(FID, SLocOffset - LastLookupStartOffset);
+  if (FID.isValid()) {
+    assert(FileIDCache[0].FID == FID);
+    assert(FID.ID < 0 ||
+           FileIDCache[0].StartOffset == LocalLocOffsetTable[FID.ID]);
+    return std::make_pair(FID, SLocOffset - FileIDCache[0].StartOffset);
   }
-  auto *Entry = getSLocEntryOrNull(FID);
-  if (!Entry)
-    return std::make_pair(FileID(), 0);
-  return std::make_pair(FID, SLocOffset - Entry->getOffset());
+  return std::make_pair(FileID(), 0);
 }
 
 SourceLocation SourceManager::

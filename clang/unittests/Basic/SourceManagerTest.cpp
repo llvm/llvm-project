@@ -544,7 +544,11 @@ TEST_F(SourceManagerTest, dotDotPathSpellingsKeepRequestedNamesPerFileID) {
 
 struct FakeExternalSLocEntrySource : ExternalSLocEntrySource {
   bool ReadSLocEntry(int ID) override { return {}; }
-  int getSLocEntryID(SourceLocation::UIntTy SLocOffset) override { return 0; }
+  int getSLocEntryID(SourceLocation::UIntTy SLocOffset,
+                     SourceLocation::UIntTy *StartOffset = nullptr,
+                     SourceLocation::UIntTy *EndOffset = nullptr) override {
+    return 0;
+  }
   std::pair<SourceLocation, StringRef> getModuleImportLoc(int ID) override {
     return {};
   }
@@ -587,6 +591,106 @@ TEST_F(SourceManagerTest, loadedSLocEntryIsInTheSameTranslationUnit) {
 
   // Loaded from different allocations A and B.
   EXPECT_FALSE(InSameTU(-12, -11));
+}
+
+TEST_F(SourceManagerTest, FileIDMRUCacheForLoadedAndLocalEntries) {
+  struct RangeEntry {
+    SourceLocation::UIntTy Start;
+    SourceLocation::UIntTy End;
+    int ID;
+  };
+  struct CountingExternalSLocEntrySource : ExternalSLocEntrySource {
+    std::vector<RangeEntry> Ranges;
+    unsigned GetSLocEntryIDCalls = 0;
+
+    bool ReadSLocEntry(int ID) override { return true; }
+    int getSLocEntryID(SourceLocation::UIntTy SLocOffset,
+                       SourceLocation::UIntTy *StartOffset = nullptr,
+                       SourceLocation::UIntTy *EndOffset = nullptr) override {
+      ++GetSLocEntryIDCalls;
+      for (const RangeEntry &R : Ranges) {
+        if (SLocOffset >= R.Start && SLocOffset < R.End) {
+          if (StartOffset)
+            *StartOffset = R.Start;
+          if (EndOffset)
+            *EndOffset = R.End;
+          return R.ID;
+        }
+      }
+      return 0;
+    }
+    std::pair<SourceLocation, StringRef> getModuleImportLoc(int ID) override {
+      return {};
+    }
+  };
+
+  CountingExternalSLocEntrySource ExternalSource;
+  SourceMgr.setExternalSLocEntrySource(&ExternalSource);
+
+  // Allocate two loaded blocks: A has IDs {-3, -2}, B has IDs {-5, -4}.
+  auto [ABaseID, ABaseOffset] = SourceMgr.AllocateLoadedSLocEntries(2, 20);
+  ASSERT_EQ(ABaseID, -3);
+  auto [BBaseID, BBaseOffset] = SourceMgr.AllocateLoadedSLocEntries(2, 20);
+  ASSERT_EQ(BBaseID, -5);
+
+  ExternalSource.Ranges = {
+      {ABaseOffset, ABaseOffset + 10, -3},
+      {ABaseOffset + 10, ABaseOffset + 20, -2},
+      {BBaseOffset, BBaseOffset + 10, -5},
+      {BBaseOffset + 10, BBaseOffset + 20, -4},
+  };
+
+  FileID Local1 =
+      SourceMgr.createFileID(llvm::MemoryBuffer::getMemBuffer("local1"));
+  FileID Local2 =
+      SourceMgr.createFileID(llvm::MemoryBuffer::getMemBuffer("local2"));
+
+  auto MakeLoc = [](SourceLocation::UIntTy Offset) {
+    return SourceLocation::getFromRawEncoding(Offset);
+  };
+  FileID FIDM2 = SourceManagerTestHelper::makeFileID(-2);
+  FileID FIDM4 = SourceManagerTestHelper::makeFileID(-4);
+  FileID FIDM5 = SourceManagerTestHelper::makeFileID(-5);
+
+  // Invalid location returns invalid FileID and zero offset.
+  EXPECT_EQ(SourceMgr.getDecomposedLoc(SourceLocation()),
+            std::make_pair(FileID(), 0u));
+
+  // First lookup into -4 populates slot 0 without requiring ReadSLocEntry.
+  EXPECT_EQ(SourceMgr.getDecomposedLoc(MakeLoc(BBaseOffset + 13)),
+            std::make_pair(FIDM4, 3u));
+  EXPECT_EQ(ExternalSource.GetSLocEntryIDCalls, 1u);
+
+  // Second lookup into -4 hits slot 0 without calling the external source.
+  EXPECT_EQ(SourceMgr.getDecomposedLoc(MakeLoc(BBaseOffset + 17)),
+            std::make_pair(FIDM4, 7u));
+  EXPECT_EQ(ExternalSource.GetSLocEntryIDCalls, 1u);
+
+  // Fill all 4 MRU slots with {-2, -5, Local1, -4}.
+  EXPECT_EQ(SourceMgr.getFileID(SourceMgr.getLocForStartOfFile(Local1)),
+            Local1);
+  EXPECT_EQ(SourceMgr.getDecomposedLoc(MakeLoc(BBaseOffset + 4)),
+            std::make_pair(FIDM5, 4u));
+  EXPECT_EQ(SourceMgr.getDecomposedLoc(MakeLoc(ABaseOffset + 15)),
+            std::make_pair(FIDM2, 5u));
+  EXPECT_EQ(ExternalSource.GetSLocEntryIDCalls, 3u);
+
+  // Re-accessing -4 (currently in slot 3), Local1, and -5 should all hit the
+  // MRU cache without calling getSLocEntryID again.
+  EXPECT_EQ(SourceMgr.getDecomposedLoc(MakeLoc(BBaseOffset + 11)),
+            std::make_pair(FIDM4, 1u));
+  EXPECT_EQ(SourceMgr.getFileID(SourceMgr.getLocForStartOfFile(Local1)),
+            Local1);
+  EXPECT_EQ(SourceMgr.getDecomposedLoc(MakeLoc(BBaseOffset + 2)),
+            std::make_pair(FIDM5, 2u));
+  EXPECT_EQ(ExternalSource.GetSLocEntryIDCalls, 3u);
+
+  // Accessing Local2 evicts the LRU entry (-2).
+  EXPECT_EQ(SourceMgr.getFileID(SourceMgr.getLocForStartOfFile(Local2)),
+            Local2);
+  EXPECT_EQ(SourceMgr.getDecomposedLoc(MakeLoc(ABaseOffset + 19)),
+            std::make_pair(FIDM2, 9u));
+  EXPECT_EQ(ExternalSource.GetSLocEntryIDCalls, 4u);
 }
 
 #if defined(LLVM_ON_UNIX)
