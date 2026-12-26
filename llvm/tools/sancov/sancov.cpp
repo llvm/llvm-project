@@ -801,8 +801,12 @@ static void getObjectCoveragePoints(const object::ObjectFile &O,
         continue;
       }
       uint64_t Addr = Index + SectionAddr;
-      // Sanitizer coverage uses the address of the next instruction - 1.
-      uint64_t CovPoint = getPreviousInstructionPc(Addr + Size, TheTriple);
+      // The runtime records GetPreviousInstructionPc of the return address,
+      // which is past the delay slot, if any. The slot is as big as the call.
+      uint64_t RetAddr = Addr + Size;
+      if (MII->get(Inst.getOpcode()).hasDelaySlot())
+        RetAddr += Size;
+      uint64_t CovPoint = getPreviousInstructionPc(RetAddr, TheTriple);
       uint64_t Target;
       if (MIA->isCall(Inst) &&
           MIA->evaluateBranch(Inst, SectionAddr + Index, Size, Target) &&
