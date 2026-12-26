@@ -3118,10 +3118,10 @@ func.func @omp_target_host_eval(%x : !llvm.ptr) {
 
 // -----
 
-func.func @omp_target_host_eval_teams(%x : i1) {
-  // expected-error @below {{op host_eval argument only legal as 'num_teams' and 'thread_limit' in 'omp.teams'}}
-  omp.target kernel_type(generic) host_eval(%x -> %arg0 : i1) {
-    omp.teams if(%arg0) {
+func.func @omp_target_host_eval_teams(%x : !llvm.ptr) {
+  // expected-error @below {{op host_eval argument only legal as 'if', 'num_teams' and 'thread_limit' in 'omp.teams'}}
+  omp.target kernel_type(generic) host_eval(%x -> %arg0 : !llvm.ptr) {
+    omp.teams allocate(%arg0 : !llvm.ptr -> %arg0 : !llvm.ptr) {
       omp.terminator
     }
     omp.terminator
