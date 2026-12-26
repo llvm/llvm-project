@@ -286,9 +286,21 @@ public:
     case CK_LValueToRValue:
       // If we're loading from a volatile type, force the destination
       // into existence.
-      if (e->getSubExpr()->getType().isVolatileQualified())
-        cgf.cgm.errorNYI(e->getSourceRange(),
-                         "AggExprEmitter: volatile lvalue-to-rvalue cast");
+      if (e->getSubExpr()->getType().isVolatileQualified()) {
+        bool destruct =
+            !dest.isExternallyDestructed() &&
+            e->getType().isDestructedType() == QualType::DK_nontrivial_c_struct;
+        if (destruct)
+          dest.setExternallyDestructed();
+
+        ensureDest(cgf.getLoc(e->getExprLoc()), e->getType());
+        Visit(e->getSubExpr());
+
+        if (destruct)
+          cgf.pushDestroy(QualType::DK_nontrivial_c_struct, dest.getAddress(),
+                          e->getType());
+        return;
+      }
       [[fallthrough]];
     case CK_NoOp:
     case CK_UserDefinedConversion:
