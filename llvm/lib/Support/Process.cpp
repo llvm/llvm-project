@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Support/Process.h"
+#include "llvm/ADT/Hashing.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Config/config.h"
@@ -19,11 +20,9 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 
-#include <chrono>
+#include <atomic>
 #include <cstdint>
-#include <mutex>
 #include <optional>
-#include <random>
 #include <stdlib.h> // for _Exit
 
 using namespace llvm;
@@ -129,35 +128,15 @@ bool Process::AreCoreFilesPrevented() { return coreFilesPrevented; }
 /// library's random state, which belongs to the program.
 [[maybe_unused]] static unsigned
 getPrivatePseudoRandomNumber(unsigned (*GetSeed)()) {
-  struct GeneratorState {
-    std::mutex Mutex;
-    std::mt19937 Generator;
-    Process::Pid SeededBy = 0;
-    bool Seeded = false;
-  };
-  // Never destroyed, so that it remains usable from static destructors and
-  // atexit handlers.
-  static GeneratorState &State = *new GeneratorState;
-
-  std::lock_guard<std::mutex> Lock(State.Mutex);
-  // Seed on first use, and seed again in the child after a fork(), so that
-  // parent and child do not draw the same numbers.
-  const Process::Pid Pid = Process::getProcessId();
-  if (!State.Seeded || State.SeededBy != Pid) {
-    const uint64_t Now =
-        std::chrono::high_resolution_clock::now().time_since_epoch().count();
-    const uintptr_t Address = reinterpret_cast<uintptr_t>(&State);
-    std::seed_seq Seed{GetSeed(),
-                       static_cast<unsigned>(Now),
-                       static_cast<unsigned>(Now >> 32),
-                       static_cast<unsigned>(Pid),
-                       static_cast<unsigned>(Address),
-                       static_cast<unsigned>(uint64_t(Address) >> 32)};
-    State.Generator.seed(Seed);
-    State.SeededBy = Pid;
-    State.Seeded = true;
-  }
-  return State.Generator();
+  // A counter that is seeded on first use and hashed on every call, as in
+  // SplitMix64. An atomic integer needs no lock and is never destroyed, so
+  // this remains usable from static destructors and atexit handlers.
+  static std::atomic<uint64_t> State(GetSeed());
+  // The process id is part of the hash, so that a child does not draw the
+  // same numbers as its parent after a fork().
+  return static_cast<unsigned>(hash_combine(
+      State.fetch_add(0x9e3779b97f4a7c15ULL, std::memory_order_relaxed),
+      Process::getProcessId()));
 }
 
 // Include the platform-specific parts of this class.
