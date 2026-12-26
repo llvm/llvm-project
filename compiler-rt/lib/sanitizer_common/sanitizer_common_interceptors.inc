@@ -30,6 +30,7 @@
 //   COMMON_INTERCEPTOR_MUNMAP_IMPL
 //   COMMON_INTERCEPTOR_MREMAP_IMPL
 //   COMMON_INTERCEPTOR_COPY_RANGE
+//   COMMON_INTERCEPTOR_COPY_STR_PRE
 //   COMMON_INTERCEPTOR_COPY_STRING
 //   COMMON_INTERCEPTOR_STRNDUP_IMPL
 //   COMMON_INTERCEPTOR_STRERROR
@@ -457,6 +458,22 @@ INTERCEPTOR(SIZE_T, strlen, const char *s) {
 #define INIT_STRLEN COMMON_INTERCEPT_FUNCTION(strlen)
 #else
 #define INIT_STRLEN
+#endif
+
+#if SANITIZER_INTERCEPT_STRCPY
+INTERCEPTOR(char *, strcpy, char *dst, const char *src) {
+  void *ctx;
+  COMMON_INTERCEPTOR_ENTER(ctx, strcpy, dst, src);
+  SIZE_T length = internal_strlen(src);
+  COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, strcpy, dst, length + 1, src,
+                                  length + 1);
+  char *res = REAL(strcpy)(dst, src);
+  COMMON_INTERCEPTOR_COPY_RANGE(ctx, dst, src, length + 1);
+  return res;
+}
+#define INIT_STRCPY COMMON_INTERCEPT_FUNCTION(strcpy)
+#else
+#define INIT_STRCPY
 #endif
 
 #if SANITIZER_INTERCEPT_STRNLEN
@@ -10796,6 +10813,7 @@ static void InitializeCommonInterceptors() {
   INIT_MREMAP;
   INIT_TEXTDOMAIN;
   INIT_STRLEN;
+  INIT_STRCPY;
   INIT_STRNLEN;
   INIT_STRNDUP;
   INIT___STRNDUP;

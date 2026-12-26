@@ -198,19 +198,6 @@ INTERCEPTOR(char *, strncat, char *to, const char *from, usize size) {
   return REAL(strncat)(to, from, size);
 }
 
-INTERCEPTOR(char *, strcpy, char *to, const char *from) {
-  void *ctx;
-  MEMPROF_INTERCEPTOR_ENTER(ctx, strcpy);
-  if (memprof_init_is_running) {
-    return REAL(strcpy)(to, from);
-  }
-  ENSURE_MEMPROF_INITED();
-  uptr from_size = internal_strlen(from) + 1;
-  COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, strcpy, to, from_size, from,
-                                  from_size);
-  return REAL(strcpy)(to, from);
-}
-
 INTERCEPTOR(char *, strdup, const char *s) {
   void *ctx;
   MEMPROF_INTERCEPTOR_ENTER(ctx, strdup);
@@ -316,7 +303,6 @@ void InitializeMemprofInterceptors() {
 
   // Intercept str* functions.
   MEMPROF_INTERCEPT_FUNC(strcat);
-  MEMPROF_INTERCEPT_FUNC(strcpy);
   MEMPROF_INTERCEPT_FUNC(strncat);
   MEMPROF_INTERCEPT_FUNC(strncpy);
   MEMPROF_INTERCEPT_FUNC(strdup);

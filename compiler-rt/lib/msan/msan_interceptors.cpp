@@ -1534,16 +1534,6 @@ int OnExit() {
     return mmap_interceptor(REAL(mmap), addr, sz, prot, flags, fd, off);       \
   } while (false)
 
-INTERCEPTOR(char*, strcpy, char* dest, const char* src) {
-  void *ctx;
-  COMMON_INTERCEPTOR_ENTER(ctx, strcpy, dest, src);
-  SIZE_T n = internal_strlen(src);
-  COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, strcpy, dest, n + 1, src, n + 1);
-  char* res = REAL(strcpy)(dest, src);
-  COMMON_INTERCEPTOR_COPY_RANGE(ctx, dest, src, n + 1);
-  return res;
-}
-
 #include "sanitizer_common/sanitizer_platform_interceptors.h"
 #include "sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc"
 #include "sanitizer_common/sanitizer_common_interceptors.inc"
@@ -1855,7 +1845,6 @@ void InitializeInterceptors() {
   INTERCEPT_FUNCTION(wmemcpy);
   MSAN_MAYBE_INTERCEPT_WMEMPCPY;
   INTERCEPT_FUNCTION(wmemmove);
-  INTERCEPT_FUNCTION(strcpy);
   MSAN_MAYBE_INTERCEPT___STRCPY_CHK;
   MSAN_MAYBE_INTERCEPT_STPCPY;
   MSAN_MAYBE_INTERCEPT_STPNCPY;

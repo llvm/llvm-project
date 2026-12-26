@@ -804,15 +804,6 @@ TSAN_INTERCEPTOR(uptr, malloc_usable_size, void *p) {
 #  define TSAN_MAYBE_INTERCEPT_FREE_ALIGNED_SIZED
 #endif
 
-TSAN_INTERCEPTOR(char *, strcpy, char *dst, const char *src) {
-  void *ctx;
-  COMMON_INTERCEPTOR_ENTER(ctx, strcpy, dst, src);
-  uptr srclen = internal_strlen(src);
-  COMMON_INTERCEPTOR_COPY_STR_PRE(ctx, strcpy, dst, srclen + 1, src,
-                                  srclen + 1);
-  return REAL(strcpy)(dst, src);
-}
-
 TSAN_INTERCEPTOR(char*, strncpy, char *dst, char *src, usize n) {
   SCOPED_TSAN_INTERCEPTOR(strncpy, dst, src, n);
   uptr srclen = internal_strnlen(src, n);
@@ -3347,7 +3338,6 @@ void InitializeInterceptors() {
   TSAN_MAYBE_INTERCEPT_PVALLOC;
   TSAN_INTERCEPT(posix_memalign);
 
-  TSAN_INTERCEPT(strcpy);
   TSAN_INTERCEPT(strncpy);
   TSAN_INTERCEPT(strdup);
 
