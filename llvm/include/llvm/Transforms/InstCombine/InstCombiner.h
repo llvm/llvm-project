@@ -25,6 +25,7 @@
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/PatternMatch.h"
+#include "llvm/IR/ValueHandle.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/KnownBits.h"
@@ -94,6 +95,11 @@ protected:
   DomConditionCache DC;
 
   ReversePostOrderTraversal<BasicBlock *> &RPOT;
+
+  /// Assumptions that are new, or that may give different information because
+  /// their condition changed. The instructions that may simplify because of
+  /// them are revisited when the worklist is empty.
+  SmallVector<WeakVH, 4> ChangedAssumes;
 
   bool MadeIRChange = false;
 
@@ -388,6 +394,10 @@ public:
           SimplifyAndSetOp);
 
   LLVM_ABI void computeBackEdges();
+
+  /// Add the assumptions that give information about \p I to ChangedAssumes.
+  /// Call this when \p I changes, or before it is replaced.
+  LLVM_ABI void addChangedAssumesFor(const Instruction &I);
   bool isBackEdge(const BasicBlock *From, const BasicBlock *To) {
     if (!ComputedBackEdges)
       computeBackEdges();
@@ -437,6 +447,7 @@ public:
     if (V->use_empty() && isa<Instruction>(V) && !V->hasName() && I.hasName())
       V->takeName(&I);
 
+    addChangedAssumesFor(I);
     I.replaceAllUsesWith(V);
     return &I;
   }
