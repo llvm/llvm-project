@@ -1025,12 +1025,12 @@ LinearExpression llvm::decomposeLinearExpression(const DataLayout &DL,
     if (auto *BO = dyn_cast_or_null<BinaryOperator>(VarIndex)) {
       Value *UnscaledIndex = nullptr;
       const APInt *Constant;
+      uint64_t ShAmt;
       bool FoundIndexScale = true;
       if (match(BO, m_Mul(m_Value(UnscaledIndex), m_APInt(Constant)))) {
         IndexScale *= *Constant;
-      } else if (match(BO, m_Shl(m_Value(UnscaledIndex), m_APInt(Constant))) &&
-                 Constant->ult(BitWidth)) {
-        IndexScale <<= *Constant;
+      } else if (match(BO, m_Shl(m_Value(UnscaledIndex), m_ShiftAmt(ShAmt)))) {
+        IndexScale <<= ShAmt;
       } else {
         FoundIndexScale = false;
       }

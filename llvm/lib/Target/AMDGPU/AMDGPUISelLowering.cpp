@@ -70,6 +70,14 @@ KnownBits AMDGPUTargetLowering::computeKnownBitsForMul24(
                         SelfMultiply);
 }
 
+KnownBits AMDGPUTargetLowering::computeKnownBitsForMulHi24(
+    const KnownBits &LHSKnown, const KnownBits &RHSKnown, unsigned BitWidth,
+    bool IsSigned, bool SelfMultiply) {
+  KnownBits Product = computeKnownBitsForMul24(LHSKnown, RHSKnown, 2 * BitWidth,
+                                               IsSigned, SelfMultiply);
+  return Product.extractBits(BitWidth, BitWidth);
+}
+
 AMDGPUTargetLowering::AMDGPUTargetLowering(const TargetMachine &TM,
                                            const TargetSubtargetInfo &STI,
                                            const AMDGPUSubtarget &AMDGPUSTI)
@@ -961,9 +969,16 @@ bool AMDGPUTargetLowering::isFAbsFree(EVT VT) const {
 
 bool AMDGPUTargetLowering::isFNegFree(EVT VT) const {
   assert(VT.isFloatingPoint());
+
   // Report this based on the end legalized type.
-  VT = VT.getScalarType();
-  return VT == MVT::f32 || VT == MVT::f64 || VT == MVT::f16 || VT == MVT::bf16;
+  EVT EltVT = VT.getScalarType();
+
+  // Without legal f16, a vector fneg is lowered to an integer xor of the packed
+  // value.
+  if (EltVT == MVT::f16)
+    return !VT.isVector() || isTypeLegal(MVT::f16);
+
+  return EltVT == MVT::f32 || EltVT == MVT::f64 || EltVT == MVT::bf16;
 }
 
 bool AMDGPUTargetLowering:: storeOfVectorConstantIsCheap(bool IsZero, EVT MemVT,
@@ -6209,6 +6224,8 @@ void AMDGPUTargetLowering::computeKnownBitsForTargetNode(
     Known.Zero = APInt::getHighBitsSet(BitWidth, BitWidth - 16);
     break;
   }
+  case AMDGPUISD::MULHI_U24:
+  case AMDGPUISD::MULHI_I24:
   case AMDGPUISD::MUL_U24:
   case AMDGPUISD::MUL_I24: {
     KnownBits RHSKnown = DAG.computeKnownBits(Op.getOperand(1), Depth + 1);
@@ -6227,9 +6244,15 @@ void AMDGPUTargetLowering::computeKnownBitsForTargetNode(
           Op.getOperand(0), DemandedElts, UndefPoisonKind::UndefOrPoison,
           Depth + 1);
 
-    Known = computeKnownBitsForMul24(LHSKnown, RHSKnown,
-                                     Op.getScalarValueSizeInBits(),
-                                     Opc == AMDGPUISD::MUL_I24, SelfMultiply);
+    bool IsSigned = Opc == AMDGPUISD::MUL_I24 || Opc == AMDGPUISD::MULHI_I24;
+    unsigned BitWidth = Op.getScalarValueSizeInBits();
+    if (Opc == AMDGPUISD::MULHI_I24 || Opc == AMDGPUISD::MULHI_U24) {
+      Known = computeKnownBitsForMulHi24(LHSKnown, RHSKnown, BitWidth, IsSigned,
+                                         SelfMultiply);
+      break;
+    }
+    Known = computeKnownBitsForMul24(LHSKnown, RHSKnown, BitWidth, IsSigned,
+                                     SelfMultiply);
     break;
   }
   case AMDGPUISD::PERM: {
@@ -6362,6 +6385,10 @@ unsigned AMDGPUTargetLowering::ComputeNumSignBitsForTargetNode(
   case AMDGPUISD::BUFFER_LOAD_USHORT:
   case AMDGPUISD::SBUFFER_LOAD_USHORT:
     return 16;
+  case AMDGPUISD::MULHI_I24:
+    return 17;
+  case AMDGPUISD::MULHI_U24:
+    return 16;
   case AMDGPUISD::FP_TO_FP16:
     return 16;
   case AMDGPUISD::SMIN3:
@@ -6410,6 +6437,15 @@ unsigned AMDGPUTargetLowering::computeNumSignBitsForTargetInstr(
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_USHORT:
   case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_USHORT:
     return 16;
+  case AMDGPU::G_INTRINSIC:
+    switch (cast<GIntrinsic>(MI)->getIntrinsicID()) {
+    case Intrinsic::amdgcn_mulhi_i24:
+      return 17;
+    case Intrinsic::amdgcn_mulhi_u24:
+      return 16;
+    default:
+      return 1;
+    }
   case AMDGPU::G_AMDGPU_SMED3:
   case AMDGPU::G_AMDGPU_UMED3: {
     auto [Dst, Src0, Src1, Src2] = MI->getFirst4Regs();

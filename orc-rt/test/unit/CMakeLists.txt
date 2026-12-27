@@ -138,6 +138,7 @@ add_orc_rt_unittest(BedrockTests
   bedrock/sps/NativeDylibManagerSPSCITest.cpp
   bedrock/sps/SessionSPSCITest.cpp
   bedrock/sps/SimpleNativeMemoryMapSPSCITest.cpp
+  bedrock/sps/sys/posix/LoaderEngineDlfcnAdapterSPSCITest.cpp
 
   bedrock/host/CPUFeaturesTest.cpp
   bedrock/host/TargetTripleTest.cpp

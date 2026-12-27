@@ -410,8 +410,7 @@ public:
   DynamicReloc(RelType type, const InputSection *inputSec, uint64_t offsetInSec,
                bool isAgainstSymbol, Symbol &sym, int64_t addend, RelExpr expr)
       : sym(&sym), inputSec(inputSec), offsetInSec(offsetInSec), type(type),
-        addend(addend), isAgainstSymbol(isAgainstSymbol), isFinal(false),
-        expr(expr) {}
+        addend(addend), isAgainstSymbol(isAgainstSymbol), expr(expr) {}
   /// This constructor records a relative relocation with no symbol.
   DynamicReloc(RelType type, const InputSection *inputSec, uint64_t offsetInSec,
                int64_t addend = 0)
@@ -427,27 +426,16 @@ public:
   /// address/the address of the corresponding GOT entry/etc.
   int64_t computeAddend(Ctx &) const;
 
-  void finalize(Ctx &, SymbolTableBaseSection *symt);
-
   Symbol *sym;
   const InputSection *inputSec;
   uint64_t offsetInSec;
-  uint64_t r_offset;
   RelType type;
-  uint32_t r_sym;
-  // Initially input addend, then the output addend after
-  // RelocationSection::writeTo.
   int64_t addend;
 
 private:
   /// Whether this was constructed with a Kind of AgainstSymbol.
   LLVM_PREFERRED_TYPE(bool)
   uint8_t isAgainstSymbol : 1;
-
-  /// The resulting dynamic relocation has already had its addend computed.
-  /// Calling computeAddend() is an error.
-  LLVM_PREFERRED_TYPE(bool)
-  uint8_t isFinal : 1;
 
   // The kind of expression used to calculate the added (required e.g. for
   // relative GOT relocations).
@@ -476,12 +464,10 @@ public:
   /// Concurrent callers must pass distinct shards.
   template <bool concurrent = false>
   void addReloc(const DynamicReloc &reloc, unsigned shard = 0) {
-    if constexpr (concurrent)
-      relocsVec[shard].push_back(reloc);
-    else if (reloc.type == relativeRel)
-      relativeRelocs.push_back(reloc);
+    if (reloc.type == relativeRel)
+      shards[shard].relativeRelocs.push_back(reloc);
     else
-      relocs.push_back(reloc);
+      (concurrent ? shards[shard].relocs : relocs).push_back(reloc);
   }
   /// Add a dynamic relocation against \p sym with an optional addend.
   void addSymbolReloc(RelType dynType, InputSection &isec, uint64_t offsetInSec,
@@ -518,14 +504,11 @@ public:
         {dynType, &sec, offsetInSec, isAgainstSymbol, sym, addend, expr},
         shard);
   }
-  bool isNeeded() const override {
-    return !relocs.empty() || !relativeRelocs.empty() ||
-           llvm::any_of(relocsVec, [](auto &v) { return !v.empty(); });
-  }
+  bool isNeeded() const override { return RelocationSection::getSize() != 0; }
   size_t getSize() const override {
-    size_t count = relocs.size() + relativeRelocs.size();
-    for (const auto &v : relocsVec)
-      count += v.size();
+    size_t count = relocs.size();
+    for (const Shard &s : shards)
+      count += s.relocs.size() + s.relativeRelocs.size();
     return count * this->entsize;
   }
   size_t getRelativeRelocCount() const { return numRelativeRelocs; }
@@ -533,15 +516,19 @@ public:
   void writeTo(uint8_t *buf) override;
 
   int32_t dynamicTag, sizeDynamicTag;
-  SmallVector<DynamicReloc, 0> relocs, relativeRelocs;
+  SmallVector<DynamicReloc, 0> relocs;
+
+protected:
+  // Parallel relocation scanning adds relocations to the shard of the thread.
+  // finalizeContents() moves `relocs` to RelocationSection::relocs.
+  struct alignas(64) Shard {
+    SmallVector<DynamicReloc, 0> relocs, relativeRelocs;
+  };
+  std::vector<Shard> shards;
 
 private:
-  void mergeRels();
-  void computeRels();
   template <class ELFT> void writeToImpl(uint8_t *buf);
-  // Used when parallel relocation scanning adds relocations. The elements
-  // will be classified into relativeRelocs or relocs by mergeRels().
-  SmallVector<SmallVector<DynamicReloc, 0>, 0> relocsVec;
+  template <class RelTy> void writeRels(RelTy *p);
   size_t numRelativeRelocs = 0; // used by -z combreloc
   RelType relativeRel;
   bool combreloc;
