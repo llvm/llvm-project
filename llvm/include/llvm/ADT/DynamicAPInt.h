@@ -154,6 +154,12 @@ public:
     return static_cast<int64_t>(getLarge());
   }
 
+  LLVM_ATTRIBUTE_ALWAYS_INLINE explicit operator APInt() const {
+    if (isSmall())
+      return APInt(64, getSmall(), true);
+    return getLarge().Val;
+  }
+
   bool operator==(const DynamicAPInt &O) const;
   bool operator!=(const DynamicAPInt &O) const;
   bool operator>(const DynamicAPInt &O) const;

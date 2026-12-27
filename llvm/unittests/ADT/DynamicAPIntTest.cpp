@@ -207,4 +207,33 @@ TYPED_TEST(IntTest, floorCeilModAbsLcmGcd) {
     EXPECT_EQ(lcm(15 * Y, 6 * Y), 30 * Y);
   }
 }
+
+TEST(DynamicAPIntTest, toAPInt) {
+  auto Check = [](const DynamicAPInt &Value, const APInt &Expected) {
+    const APInt Result = static_cast<APInt>(Value);
+    ASSERT_EQ(Expected.getBitWidth(), Result.getBitWidth());
+    EXPECT_EQ(Expected, Result);
+  };
+
+  Check(DynamicAPInt(), APInt(64, 0));
+  Check(DynamicAPInt(5), APInt(64, 5));
+  Check(DynamicAPInt(APInt(8, -5, true)), APInt(64, -5, true));
+  const DynamicAPInt Min(std::numeric_limits<int64_t>::min());
+  const DynamicAPInt Max(std::numeric_limits<int64_t>::max());
+  Check(Min, APInt::getSignedMinValue(64));
+  Check(Max, APInt::getSignedMaxValue(64));
+
+  for (unsigned Width : {65u, 97u, 128u, 257u}) {
+    SCOPED_TRACE(Width);
+    const APInt Wide(Width, -5, true);
+    Check(DynamicAPInt(Wide), Wide);
+    const APInt Large = APInt::getSignedMaxValue(Width);
+    Check(DynamicAPInt(Large), Large);
+    Check(DynamicAPInt(-Large), -Large);
+  }
+
+  const APInt TwoTo63 = APInt::getOneBitSet(128, 63);
+  Check(Max + 1, TwoTo63);
+  Check(Min - 1, -TwoTo63 - 1);
+}
 } // namespace
