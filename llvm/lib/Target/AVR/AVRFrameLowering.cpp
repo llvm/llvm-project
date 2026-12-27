@@ -18,6 +18,7 @@
 #include "AVRTargetMachine.h"
 #include "MCTargetDesc/AVRMCTargetDesc.h"
 
+#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -27,6 +28,7 @@
 #include "llvm/CodeGen/TargetFrameLowering.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/IR/Analysis.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/ErrorHandling.h"
 
@@ -249,6 +251,104 @@ StackOffset AVRFrameLowering::getFrameIndexReference(const MachineFunction &MF,
   FrameReg = MF.getSubtarget().getRegisterInfo()->getFrameRegister(MF);
 
   return StackOffset::getFixed(Offset);
+}
+
+/// Rewrites debug info referring to aligned stack objects, so that debuggers
+/// compute their address the same way AVRExpandPseudoImpl::expand<AVR::FRMSP>
+/// does.
+///
+/// Most targets get away without this, because they differentiate between frame
+/// pointer and stack pointer, and they realign the stack pointer itself:
+///
+///     alignedSp = sp & -Alignment
+///
+/// ... which is convenient for DWARF, because it means that all stack objects
+/// can be referred to as `$framePointer + offset` or `$stackPointer + offset`.
+///
+/// Unfortunately we can't afford to dedicate an entire register pair (16 bits)
+/// to hold the aligned sp for the entire duration of a function. Instead, we
+/// materialize the aligned stack pointer into a virtual register that LLVM is
+/// free to spill or move around, which means that there's no single *physical*
+/// register we could point DWARF at.
+///
+/// So this function goes through all aligned stack objects and adjusts their
+/// DWARF expressions to match what FRMSP is doing at runtime:
+///
+///     Base = (Y + Offset(AlignedStackObjectIdx) + Alignment - 1) & -Alignment
+///     Addr = Base + Offset(FI)
+void AVRFrameLowering::processFunctionBeforeFrameFinalized(
+    MachineFunction &MF, RegScavenger *RS) const {
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  const AVRMachineFunctionInfo *AFI = MF.getInfo<AVRMachineFunctionInfo>();
+  uint64_t Alignment = AFI->AlignedStackAlignment;
+
+  // If the function doesn't use any aligned variables or doesn't need DWARF
+  // data (that's the `getSubprogram()` check), bail out early.
+  if (Alignment == 1 || !MF.getFunction().getSubprogram()) {
+    return;
+  }
+
+  int ASOIdx = AFI->AlignedStackObjectIdx;
+
+  // Returns whether `Op` is an aligned frame object.
+  auto IsAligned = [&](const MachineOperand &Op) {
+    return Op.isFI() &&
+           MFI.getStackID(Op.getIndex()) == TargetStackID::AvrAlign;
+  };
+
+  // Returns DWARF expression that produces runtime address of given frame
+  // object.
+  auto GetOps = [&](int FI) {
+    SmallVector<uint64_t, 8> Ops = {
+        dwarf::DW_OP_plus_uconst, Alignment - 1,
+        dwarf::DW_OP_constu,      Alignment,
+        dwarf::DW_OP_neg,         dwarf::DW_OP_and,
+    };
+
+    DIExpression::appendOffset(Ops, MFI.getObjectOffset(FI));
+    return Ops;
+  };
+
+  for (auto &VI : MF.getInStackSlotVariableDbgInfo()) {
+    int FI = VI.getStackSlot();
+
+    if (MFI.getStackID(FI) == TargetStackID::AvrAlign) {
+      SmallVector<uint64_t, 8> Ops = GetOps(FI);
+      VI.Expr = DIExpression::prependOpcodes(VI.Expr, Ops);
+      VI.updateStackSlot(ASOIdx);
+    }
+  }
+
+  for (MachineBasicBlock &MBB : MF) {
+    for (MachineInstr &MI : MBB) {
+      if (!MI.isDebugValue()) {
+        continue;
+      }
+
+      const DIExpression *Expr = MI.getDebugExpression();
+
+      for (MachineOperand &Op : MI.debug_operands()) {
+        if (!IsAligned(Op)) {
+          continue;
+        }
+
+        int FI = Op.getIndex();
+        SmallVector<uint64_t, 8> Ops = GetOps(FI);
+
+        // Matches PEIImpl::replaceFrameIndexDebugInstr(), which can't decide
+        // this anymore, since our ops make the expression look complex.
+        bool StackValue = MI.isNonListDebugValue() && !MI.isDebugOffsetImm() &&
+                          !Expr->isComplex();
+
+        Expr = DIExpression::appendOpsToArg(
+            Expr, Ops, MI.getDebugOperandIndex(&Op), StackValue);
+
+        Op.setIndex(ASOIdx);
+      }
+
+      MI.getDebugExpressionOp().setMetadata(Expr);
+    }
+  }
 }
 
 // Return true if the specified function should have a dedicated frame
