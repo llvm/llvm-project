@@ -51943,6 +51943,7 @@ static SDValue combineMulToPMADDWD(SDNode *N, const SDLoc &DL,
 }
 
 static SDValue combineMulToPMULDQ(SDNode *N, const SDLoc &DL, SelectionDAG &DAG,
+                                  const TargetLowering::DAGCombinerInfo &DCI,
                                   const X86Subtarget &Subtarget) {
   if (!Subtarget.hasSSE2() || Subtarget.useSoftFloat())
     return SDValue();
@@ -51959,14 +51960,19 @@ static SDValue combineMulToPMULDQ(SDNode *N, const SDLoc &DL, SelectionDAG &DAG,
 
   // MULDQ returns the 64-bit result of the signed multiplication of the lower
   // 32-bits. We can lower with this if the sign bits stretch that far.
-  if (Subtarget.hasSSE41() && DAG.ComputeNumSignBits(N0) > 32 &&
-      DAG.ComputeNumSignBits(N1) > 32) {
-    auto PMULDQBuilder = [](SelectionDAG &DAG, const SDLoc &DL,
-                            ArrayRef<SDValue> Ops) {
-      return DAG.getNode(X86ISD::PMULDQ, DL, Ops[0].getValueType(), Ops);
-    };
-    return SplitOpsAndApply(DAG, Subtarget, DL, VT, {N0, N1}, PMULDQBuilder,
-                            /*CheckBWI*/ false);
+  unsigned SignBits0 = 0, SignBits1 = 0;
+  auto PMULDQBuilder = [](SelectionDAG &DAG, const SDLoc &DL,
+                          ArrayRef<SDValue> Ops) {
+    return DAG.getNode(X86ISD::PMULDQ, DL, Ops[0].getValueType(), Ops);
+  };
+  if (Subtarget.hasSSE41()) {
+    SignBits0 = DAG.ComputeNumSignBits(N0);
+    if (SignBits0 > 32) {
+      SignBits1 = DAG.ComputeNumSignBits(N1);
+      if (SignBits1 > 32)
+        return SplitOpsAndApply(DAG, Subtarget, DL, VT, {N0, N1}, PMULDQBuilder,
+                                /*CheckBWI*/ false);
+    }
   }
 
   // If the upper bits are zero we can use a single pmuludq.
@@ -51982,6 +51988,25 @@ static SDValue combineMulToPMULDQ(SDNode *N, const SDLoc &DL, SelectionDAG &DAG,
                             /*CheckBWI*/ false);
   }
 
+  // Shifted PMULUDQ/PMULDQ emits generic vector ISD::SRL/ISD::SHL nodes that
+  // require custom lowering during LegalizeOps.
+  if (!DCI.isBeforeLegalizeOps())
+    return SDValue();
+
+  auto CanFoldShiftOrMask = [](SDValue Op) {
+    return Op.getOpcode() == ISD::SHL ||
+           ((Op.getOpcode() == ISD::AND || Op.getOpcode() == ISD::SRA) &&
+            Op.hasOneUse() && Op.getOperand(0).getOpcode() == ISD::SHL);
+  };
+  auto BuildShiftedMul = [&](SDValue OpA, SDValue OpB, unsigned ShiftAmt,
+                             auto Builder) {
+    SDValue Amt = DAG.getShiftAmountConstant(ShiftAmt, VT, DL);
+    SDValue ShiftedB = DAG.getNode(ISD::SRL, DL, VT, OpB, Amt);
+    SDValue Prod = SplitOpsAndApply(DAG, Subtarget, DL, VT, {OpA, ShiftedB},
+                                    Builder, /*CheckBWI*/ false);
+    return DAG.getNode(ISD::SHL, DL, VT, Prod, Amt);
+  };
+
   // If one operand fits in unsigned 32 bits and the other operand's active
   // bits fit within a 32-bit window shifted left by S (LZ < 32 && LZ + TZ >=
   // 32), factor out 2^S: (OpA * (OpB >>u S)) << S using a single PMULUDQ. Even
@@ -51990,20 +52015,34 @@ static SDValue combineMulToPMULDQ(SDNode *N, const SDLoc &DL, SelectionDAG &DAG,
   if (Z0 != Z1) {
     SDValue OpA = Z0 ? N0 : N1;
     SDValue OpB = Z0 ? N1 : N0;
-    bool CanFoldShiftOrMask = OpB.getOpcode() == ISD::SHL ||
-                              (OpB.getOpcode() == ISD::AND && OpB.hasOneUse() &&
-                               OpB.getOperand(0).getOpcode() == ISD::SHL);
-    if (!Subtarget.hasDQI() || CanFoldShiftOrMask) {
+    if (!Subtarget.hasDQI() || CanFoldShiftOrMask(OpB)) {
       KnownBits KnownB = DAG.computeKnownBits(OpB);
       unsigned LZ = KnownB.countMinLeadingZeros();
       unsigned TZ = KnownB.countMinTrailingZeros();
-      if (LZ < 32 && LZ + TZ >= 32) {
-        unsigned ShiftAmt = 32 - LZ;
-        SDValue Amt = DAG.getShiftAmountConstant(ShiftAmt, VT, DL);
-        SDValue ShiftedB = DAG.getNode(ISD::SRL, DL, VT, OpB, Amt);
-        SDValue Prod = SplitOpsAndApply(DAG, Subtarget, DL, VT, {OpA, ShiftedB},
-                                        PMULUDQBuilder, /*CheckBWI*/ false);
-        return DAG.getNode(ISD::SHL, DL, VT, Prod, Amt);
+      if (LZ < 32 && LZ + TZ >= 32)
+        return BuildShiftedMul(OpA, OpB, 32 - LZ, PMULUDQBuilder);
+    }
+  }
+
+  // Similarly for signed PMULDQ (SSE4.1+): if one operand fits in signed 32
+  // bits (SignBits > 32) and the other has SignBits <= 32 with
+  // SignBits + TZ > 32, factor out 2^S where S = 33 - SignBits (1 <= S <= 32).
+  // PMULDQ only consumes the lower 32 bits of each lane, so ISD::SRL by
+  // S <= 32 preserves bits [31:0] identically to an arithmetic shift (placing
+  // the sign bit at bit 31) without requiring 64-bit arithmetic vector shifts.
+  if (Subtarget.hasSSE41()) {
+    if (SignBits1 == 0)
+      SignBits1 = DAG.ComputeNumSignBits(N1);
+    bool S0 = SignBits0 > 32;
+    bool S1 = SignBits1 > 32;
+    if (S0 != S1) {
+      SDValue OpA = S0 ? N0 : N1;
+      SDValue OpB = S0 ? N1 : N0;
+      unsigned NSB = S0 ? SignBits1 : SignBits0;
+      if (!Subtarget.hasDQI() || CanFoldShiftOrMask(OpB)) {
+        unsigned TZ = DAG.computeKnownBits(OpB).countMinTrailingZeros();
+        if (NSB > 0 && NSB <= 32 && NSB + TZ > 32)
+          return BuildShiftedMul(OpA, OpB, 33 - NSB, PMULDQBuilder);
       }
     }
   }
@@ -52333,7 +52372,7 @@ static SDValue combineMul(SDNode *N, SelectionDAG &DAG,
   if (SDValue V = combineMulToPMADDWD(N, DL, DAG, Subtarget))
     return V;
 
-  if (SDValue V = combineMulToPMULDQ(N, DL, DAG, Subtarget))
+  if (SDValue V = combineMulToPMULDQ(N, DL, DAG, DCI, Subtarget))
     return V;
 
   if (SDValue V = combineMulToPMADD52(N, DL, DAG, Subtarget))

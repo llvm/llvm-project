@@ -307,81 +307,23 @@ define <4 x i64> @pmuldq_v4i64_sext_inreg_shl1(<4 x i64> %a, <4 x i64> %b) {
 ;
 ; SSE41-LABEL: pmuldq_v4i64_sext_inreg_shl1:
 ; SSE41:       # %bb.0:
-; SSE41-NEXT:    movdqa %xmm1, %xmm4
-; SSE41-NEXT:    psllq $32, %xmm4
-; SSE41-NEXT:    psrad $31, %xmm4
-; SSE41-NEXT:    pblendw {{.*#+}} xmm1 = xmm1[0,1],xmm4[2,3],xmm1[4,5],xmm4[6,7]
-; SSE41-NEXT:    movdqa %xmm0, %xmm5
-; SSE41-NEXT:    psllq $32, %xmm5
-; SSE41-NEXT:    psrad $31, %xmm5
-; SSE41-NEXT:    pblendw {{.*#+}} xmm0 = xmm0[0,1],xmm5[2,3],xmm0[4,5],xmm5[6,7]
-; SSE41-NEXT:    psllq $32, %xmm2
-; SSE41-NEXT:    psllq $32, %xmm3
-; SSE41-NEXT:    movdqa %xmm3, %xmm6
-; SSE41-NEXT:    psrad $31, %xmm6
-; SSE41-NEXT:    psrlq $31, %xmm3
-; SSE41-NEXT:    pblendw {{.*#+}} xmm3 = xmm3[0,1],xmm6[2,3],xmm3[4,5],xmm6[6,7]
-; SSE41-NEXT:    movdqa %xmm2, %xmm7
-; SSE41-NEXT:    psrad $31, %xmm7
-; SSE41-NEXT:    psrlq $31, %xmm2
-; SSE41-NEXT:    pblendw {{.*#+}} xmm2 = xmm2[0,1],xmm7[2,3],xmm2[4,5],xmm7[6,7]
-; SSE41-NEXT:    movdqa %xmm0, %xmm8
-; SSE41-NEXT:    pmuludq %xmm2, %xmm8
-; SSE41-NEXT:    psrlq $32, %xmm5
-; SSE41-NEXT:    pmuludq %xmm2, %xmm5
-; SSE41-NEXT:    psrlq $32, %xmm7
-; SSE41-NEXT:    pmuludq %xmm7, %xmm0
-; SSE41-NEXT:    paddq %xmm5, %xmm0
-; SSE41-NEXT:    psllq $32, %xmm0
-; SSE41-NEXT:    paddq %xmm8, %xmm0
-; SSE41-NEXT:    movdqa %xmm1, %xmm2
-; SSE41-NEXT:    pmuludq %xmm3, %xmm2
-; SSE41-NEXT:    psrlq $32, %xmm4
-; SSE41-NEXT:    pmuludq %xmm3, %xmm4
-; SSE41-NEXT:    psrlq $32, %xmm6
-; SSE41-NEXT:    pmuludq %xmm6, %xmm1
-; SSE41-NEXT:    paddq %xmm4, %xmm1
-; SSE41-NEXT:    psllq $32, %xmm1
-; SSE41-NEXT:    paddq %xmm2, %xmm1
+; SSE41-NEXT:    pmuldq %xmm2, %xmm0
+; SSE41-NEXT:    paddq %xmm0, %xmm0
+; SSE41-NEXT:    pmuldq %xmm3, %xmm1
+; SSE41-NEXT:    paddq %xmm1, %xmm1
 ; SSE41-NEXT:    retq
 ;
 ; AVX2-LABEL: pmuldq_v4i64_sext_inreg_shl1:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpsllq $32, %ymm0, %ymm2
-; AVX2-NEXT:    vpsrad $31, %ymm2, %ymm2
-; AVX2-NEXT:    vpblendd {{.*#+}} ymm0 = ymm0[0],ymm2[1],ymm0[2],ymm2[3],ymm0[4],ymm2[5],ymm0[6],ymm2[7]
-; AVX2-NEXT:    vpsllq $32, %ymm1, %ymm1
-; AVX2-NEXT:    vpsrad $31, %ymm1, %ymm3
-; AVX2-NEXT:    vpsrlq $31, %ymm1, %ymm1
-; AVX2-NEXT:    vpblendd {{.*#+}} ymm1 = ymm1[0],ymm3[1],ymm1[2],ymm3[3],ymm1[4],ymm3[5],ymm1[6],ymm3[7]
-; AVX2-NEXT:    vpmuludq %ymm1, %ymm0, %ymm4
-; AVX2-NEXT:    vpsrlq $32, %ymm2, %ymm2
-; AVX2-NEXT:    vpmuludq %ymm1, %ymm2, %ymm1
-; AVX2-NEXT:    vpsrlq $32, %ymm3, %ymm2
-; AVX2-NEXT:    vpmuludq %ymm2, %ymm0, %ymm0
-; AVX2-NEXT:    vpaddq %ymm1, %ymm0, %ymm0
-; AVX2-NEXT:    vpsllq $32, %ymm0, %ymm0
-; AVX2-NEXT:    vpaddq %ymm0, %ymm4, %ymm0
+; AVX2-NEXT:    vpmuldq %ymm1, %ymm0, %ymm0
+; AVX2-NEXT:    vpaddq %ymm0, %ymm0, %ymm0
 ; AVX2-NEXT:    retq
 ;
-; AVX512DQ-LABEL: pmuldq_v4i64_sext_inreg_shl1:
-; AVX512DQ:       # %bb.0:
-; AVX512DQ-NEXT:    vpsllq $32, %ymm0, %ymm0
-; AVX512DQ-NEXT:    vpsraq $32, %zmm0, %zmm0
-; AVX512DQ-NEXT:    vpsllq $32, %ymm1, %ymm1
-; AVX512DQ-NEXT:    vpsraq $31, %zmm1, %zmm1
-; AVX512DQ-NEXT:    vpmullq %zmm1, %zmm0, %zmm0
-; AVX512DQ-NEXT:    # kill: def $ymm0 killed $ymm0 killed $zmm0
-; AVX512DQ-NEXT:    retq
-;
-; AVX512DQVL-LABEL: pmuldq_v4i64_sext_inreg_shl1:
-; AVX512DQVL:       # %bb.0:
-; AVX512DQVL-NEXT:    vpsllq $32, %ymm0, %ymm0
-; AVX512DQVL-NEXT:    vpsraq $32, %ymm0, %ymm0
-; AVX512DQVL-NEXT:    vpsllq $32, %ymm1, %ymm1
-; AVX512DQVL-NEXT:    vpsraq $31, %ymm1, %ymm1
-; AVX512DQVL-NEXT:    vpmullq %ymm1, %ymm0, %ymm0
-; AVX512DQVL-NEXT:    retq
+; AVX512-LABEL: pmuldq_v4i64_sext_inreg_shl1:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vpmuldq %ymm1, %ymm0, %ymm0
+; AVX512-NEXT:    vpaddq %ymm0, %ymm0, %ymm0
+; AVX512-NEXT:    retq
   %ashl = shl <4 x i64> %a, splat (i64 32)
   %as = ashr exact <4 x i64> %ashl, splat (i64 32)
   %bshl = shl <4 x i64> %b, splat (i64 32)
@@ -414,56 +356,33 @@ define <2 x i64> @pmuldq_v2i64_multiuse_sext_shl4(<2 x i32> %a, <2 x i32> %b) {
 ;
 ; SSE41-LABEL: pmuldq_v2i64_multiuse_sext_shl4:
 ; SSE41:       # %bb.0:
-; SSE41-NEXT:    pmovsxdq %xmm0, %xmm0
+; SSE41-NEXT:    pmovzxdq {{.*#+}} xmm0 = xmm0[0],zero,xmm0[1],zero
 ; SSE41-NEXT:    pmovsxdq %xmm1, %xmm1
+; SSE41-NEXT:    pmuldq %xmm1, %xmm0
 ; SSE41-NEXT:    psllq $4, %xmm1
-; SSE41-NEXT:    movdqa %xmm0, %xmm2
-; SSE41-NEXT:    psrlq $32, %xmm2
-; SSE41-NEXT:    pmuludq %xmm1, %xmm2
-; SSE41-NEXT:    movdqa %xmm1, %xmm3
-; SSE41-NEXT:    psrlq $32, %xmm3
-; SSE41-NEXT:    pmuludq %xmm0, %xmm3
-; SSE41-NEXT:    paddq %xmm2, %xmm3
-; SSE41-NEXT:    psllq $32, %xmm3
-; SSE41-NEXT:    pmuludq %xmm1, %xmm0
+; SSE41-NEXT:    psllq $4, %xmm0
 ; SSE41-NEXT:    paddq %xmm1, %xmm0
-; SSE41-NEXT:    paddq %xmm3, %xmm0
 ; SSE41-NEXT:    retq
 ;
 ; AVX2-LABEL: pmuldq_v2i64_multiuse_sext_shl4:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpmovsxdq %xmm0, %xmm0
+; AVX2-NEXT:    vpmovzxdq {{.*#+}} xmm0 = xmm0[0],zero,xmm0[1],zero
 ; AVX2-NEXT:    vpmovsxdq %xmm1, %xmm1
-; AVX2-NEXT:    vpsllq $4, %xmm1, %xmm1
-; AVX2-NEXT:    vpsrlq $32, %xmm0, %xmm2
-; AVX2-NEXT:    vpmuludq %xmm1, %xmm2, %xmm2
-; AVX2-NEXT:    vpsrlq $32, %xmm1, %xmm3
-; AVX2-NEXT:    vpmuludq %xmm3, %xmm0, %xmm3
-; AVX2-NEXT:    vpaddq %xmm2, %xmm3, %xmm2
-; AVX2-NEXT:    vpsllq $32, %xmm2, %xmm2
-; AVX2-NEXT:    vpmuludq %xmm1, %xmm0, %xmm0
-; AVX2-NEXT:    vpaddq %xmm1, %xmm0, %xmm0
+; AVX2-NEXT:    vpsllq $4, %xmm1, %xmm2
+; AVX2-NEXT:    vpmuldq %xmm1, %xmm0, %xmm0
+; AVX2-NEXT:    vpsllq $4, %xmm0, %xmm0
 ; AVX2-NEXT:    vpaddq %xmm2, %xmm0, %xmm0
 ; AVX2-NEXT:    retq
 ;
-; AVX512DQ-LABEL: pmuldq_v2i64_multiuse_sext_shl4:
-; AVX512DQ:       # %bb.0:
-; AVX512DQ-NEXT:    vpmovsxdq %xmm0, %xmm0
-; AVX512DQ-NEXT:    vpmovsxdq %xmm1, %xmm1
-; AVX512DQ-NEXT:    vpsllq $4, %xmm1, %xmm1
-; AVX512DQ-NEXT:    vpmullq %zmm1, %zmm0, %zmm0
-; AVX512DQ-NEXT:    vpaddq %xmm1, %xmm0, %xmm0
-; AVX512DQ-NEXT:    vzeroupper
-; AVX512DQ-NEXT:    retq
-;
-; AVX512DQVL-LABEL: pmuldq_v2i64_multiuse_sext_shl4:
-; AVX512DQVL:       # %bb.0:
-; AVX512DQVL-NEXT:    vpmovsxdq %xmm0, %xmm0
-; AVX512DQVL-NEXT:    vpmovsxdq %xmm1, %xmm1
-; AVX512DQVL-NEXT:    vpsllq $4, %xmm1, %xmm1
-; AVX512DQVL-NEXT:    vpmullq %xmm1, %xmm0, %xmm0
-; AVX512DQVL-NEXT:    vpaddq %xmm1, %xmm0, %xmm0
-; AVX512DQVL-NEXT:    retq
+; AVX512-LABEL: pmuldq_v2i64_multiuse_sext_shl4:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vpmovzxdq {{.*#+}} xmm0 = xmm0[0],zero,xmm0[1],zero
+; AVX512-NEXT:    vpmovsxdq %xmm1, %xmm1
+; AVX512-NEXT:    vpsllq $4, %xmm1, %xmm2
+; AVX512-NEXT:    vpmuldq %xmm1, %xmm0, %xmm0
+; AVX512-NEXT:    vpsllq $4, %xmm0, %xmm0
+; AVX512-NEXT:    vpaddq %xmm2, %xmm0, %xmm0
+; AVX512-NEXT:    retq
   %as = sext <2 x i32> %a to <2 x i64>
   %bs = sext <2 x i32> %b to <2 x i64>
   %bsh = shl <2 x i64> %bs, splat (i64 4)
@@ -561,121 +480,28 @@ define <8 x i64> @pmuldq_v8i64_sext_inreg_shl2(<8 x i64> %a, <8 x i64> %b) {
 ;
 ; SSE41-LABEL: pmuldq_v8i64_sext_inreg_shl2:
 ; SSE41:       # %bb.0:
-; SSE41-NEXT:    movdqa %xmm0, %xmm8
-; SSE41-NEXT:    psllq $32, %xmm8
-; SSE41-NEXT:    psrad $31, %xmm8
-; SSE41-NEXT:    pblendw {{.*#+}} xmm0 = xmm0[0,1],xmm8[2,3],xmm0[4,5],xmm8[6,7]
-; SSE41-NEXT:    psllq $32, %xmm4
-; SSE41-NEXT:    movdqa %xmm4, %xmm9
-; SSE41-NEXT:    psrad $30, %xmm9
-; SSE41-NEXT:    psrlq $30, %xmm4
-; SSE41-NEXT:    pblendw {{.*#+}} xmm4 = xmm4[0,1],xmm9[2,3],xmm4[4,5],xmm9[6,7]
-; SSE41-NEXT:    movdqa %xmm0, %xmm10
-; SSE41-NEXT:    pmuludq %xmm4, %xmm10
-; SSE41-NEXT:    psrlq $32, %xmm8
-; SSE41-NEXT:    pmuludq %xmm4, %xmm8
-; SSE41-NEXT:    psrlq $32, %xmm9
-; SSE41-NEXT:    pmuludq %xmm9, %xmm0
-; SSE41-NEXT:    movdqa %xmm1, %xmm4
-; SSE41-NEXT:    psllq $32, %xmm4
-; SSE41-NEXT:    psrad $31, %xmm4
-; SSE41-NEXT:    pblendw {{.*#+}} xmm1 = xmm1[0,1],xmm4[2,3],xmm1[4,5],xmm4[6,7]
-; SSE41-NEXT:    psllq $32, %xmm5
-; SSE41-NEXT:    paddq %xmm8, %xmm0
-; SSE41-NEXT:    movdqa %xmm5, %xmm8
-; SSE41-NEXT:    psrad $30, %xmm8
-; SSE41-NEXT:    psrlq $30, %xmm5
-; SSE41-NEXT:    pblendw {{.*#+}} xmm5 = xmm5[0,1],xmm8[2,3],xmm5[4,5],xmm8[6,7]
-; SSE41-NEXT:    psllq $32, %xmm0
-; SSE41-NEXT:    paddq %xmm10, %xmm0
-; SSE41-NEXT:    movdqa %xmm1, %xmm9
-; SSE41-NEXT:    pmuludq %xmm5, %xmm9
-; SSE41-NEXT:    psrlq $32, %xmm4
-; SSE41-NEXT:    pmuludq %xmm5, %xmm4
-; SSE41-NEXT:    psrlq $32, %xmm8
-; SSE41-NEXT:    pmuludq %xmm8, %xmm1
-; SSE41-NEXT:    movdqa %xmm2, %xmm5
-; SSE41-NEXT:    psllq $32, %xmm5
-; SSE41-NEXT:    psrad $31, %xmm5
-; SSE41-NEXT:    pblendw {{.*#+}} xmm2 = xmm2[0,1],xmm5[2,3],xmm2[4,5],xmm5[6,7]
-; SSE41-NEXT:    psllq $32, %xmm6
-; SSE41-NEXT:    paddq %xmm4, %xmm1
-; SSE41-NEXT:    movdqa %xmm6, %xmm4
-; SSE41-NEXT:    psrad $30, %xmm4
-; SSE41-NEXT:    psrlq $30, %xmm6
-; SSE41-NEXT:    pblendw {{.*#+}} xmm6 = xmm6[0,1],xmm4[2,3],xmm6[4,5],xmm4[6,7]
-; SSE41-NEXT:    psllq $32, %xmm1
-; SSE41-NEXT:    paddq %xmm9, %xmm1
-; SSE41-NEXT:    movdqa %xmm2, %xmm8
-; SSE41-NEXT:    pmuludq %xmm6, %xmm8
-; SSE41-NEXT:    psrlq $32, %xmm5
-; SSE41-NEXT:    pmuludq %xmm6, %xmm5
-; SSE41-NEXT:    psrlq $32, %xmm4
-; SSE41-NEXT:    pmuludq %xmm4, %xmm2
-; SSE41-NEXT:    movdqa %xmm3, %xmm4
-; SSE41-NEXT:    psllq $32, %xmm4
-; SSE41-NEXT:    psrad $31, %xmm4
-; SSE41-NEXT:    pblendw {{.*#+}} xmm3 = xmm3[0,1],xmm4[2,3],xmm3[4,5],xmm4[6,7]
-; SSE41-NEXT:    psllq $32, %xmm7
-; SSE41-NEXT:    paddq %xmm5, %xmm2
-; SSE41-NEXT:    movdqa %xmm7, %xmm5
-; SSE41-NEXT:    psrad $30, %xmm5
-; SSE41-NEXT:    psrlq $30, %xmm7
-; SSE41-NEXT:    pblendw {{.*#+}} xmm7 = xmm7[0,1],xmm5[2,3],xmm7[4,5],xmm5[6,7]
-; SSE41-NEXT:    psllq $32, %xmm2
-; SSE41-NEXT:    paddq %xmm8, %xmm2
-; SSE41-NEXT:    movdqa %xmm3, %xmm6
-; SSE41-NEXT:    pmuludq %xmm7, %xmm6
-; SSE41-NEXT:    psrlq $32, %xmm4
-; SSE41-NEXT:    pmuludq %xmm7, %xmm4
-; SSE41-NEXT:    psrlq $32, %xmm5
-; SSE41-NEXT:    pmuludq %xmm5, %xmm3
-; SSE41-NEXT:    paddq %xmm4, %xmm3
-; SSE41-NEXT:    psllq $32, %xmm3
-; SSE41-NEXT:    paddq %xmm6, %xmm3
+; SSE41-NEXT:    pmuldq %xmm4, %xmm0
+; SSE41-NEXT:    psllq $2, %xmm0
+; SSE41-NEXT:    pmuldq %xmm5, %xmm1
+; SSE41-NEXT:    psllq $2, %xmm1
+; SSE41-NEXT:    pmuldq %xmm6, %xmm2
+; SSE41-NEXT:    psllq $2, %xmm2
+; SSE41-NEXT:    pmuldq %xmm7, %xmm3
+; SSE41-NEXT:    psllq $2, %xmm3
 ; SSE41-NEXT:    retq
 ;
 ; AVX2-LABEL: pmuldq_v8i64_sext_inreg_shl2:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpsllq $32, %ymm1, %ymm4
-; AVX2-NEXT:    vpsrad $31, %ymm4, %ymm4
-; AVX2-NEXT:    vpblendd {{.*#+}} ymm1 = ymm1[0],ymm4[1],ymm1[2],ymm4[3],ymm1[4],ymm4[5],ymm1[6],ymm4[7]
-; AVX2-NEXT:    vpsllq $32, %ymm0, %ymm5
-; AVX2-NEXT:    vpsrad $31, %ymm5, %ymm5
-; AVX2-NEXT:    vpblendd {{.*#+}} ymm0 = ymm0[0],ymm5[1],ymm0[2],ymm5[3],ymm0[4],ymm5[5],ymm0[6],ymm5[7]
-; AVX2-NEXT:    vpsllq $32, %ymm2, %ymm2
-; AVX2-NEXT:    vpsllq $32, %ymm3, %ymm3
-; AVX2-NEXT:    vpsrad $30, %ymm3, %ymm6
-; AVX2-NEXT:    vpsrlq $30, %ymm3, %ymm3
-; AVX2-NEXT:    vpblendd {{.*#+}} ymm3 = ymm3[0],ymm6[1],ymm3[2],ymm6[3],ymm3[4],ymm6[5],ymm3[6],ymm6[7]
-; AVX2-NEXT:    vpsrad $30, %ymm2, %ymm7
-; AVX2-NEXT:    vpsrlq $30, %ymm2, %ymm2
-; AVX2-NEXT:    vpblendd {{.*#+}} ymm2 = ymm2[0],ymm7[1],ymm2[2],ymm7[3],ymm2[4],ymm7[5],ymm2[6],ymm7[7]
-; AVX2-NEXT:    vpmuludq %ymm2, %ymm0, %ymm8
-; AVX2-NEXT:    vpsrlq $32, %ymm5, %ymm5
-; AVX2-NEXT:    vpmuludq %ymm2, %ymm5, %ymm2
-; AVX2-NEXT:    vpsrlq $32, %ymm7, %ymm5
-; AVX2-NEXT:    vpmuludq %ymm5, %ymm0, %ymm0
-; AVX2-NEXT:    vpaddq %ymm2, %ymm0, %ymm0
-; AVX2-NEXT:    vpsllq $32, %ymm0, %ymm0
-; AVX2-NEXT:    vpaddq %ymm0, %ymm8, %ymm0
-; AVX2-NEXT:    vpmuludq %ymm3, %ymm1, %ymm2
-; AVX2-NEXT:    vpsrlq $32, %ymm4, %ymm4
-; AVX2-NEXT:    vpmuludq %ymm3, %ymm4, %ymm3
-; AVX2-NEXT:    vpsrlq $32, %ymm6, %ymm4
-; AVX2-NEXT:    vpmuludq %ymm4, %ymm1, %ymm1
-; AVX2-NEXT:    vpaddq %ymm3, %ymm1, %ymm1
-; AVX2-NEXT:    vpsllq $32, %ymm1, %ymm1
-; AVX2-NEXT:    vpaddq %ymm1, %ymm2, %ymm1
+; AVX2-NEXT:    vpmuldq %ymm2, %ymm0, %ymm0
+; AVX2-NEXT:    vpsllq $2, %ymm0, %ymm0
+; AVX2-NEXT:    vpmuldq %ymm3, %ymm1, %ymm1
+; AVX2-NEXT:    vpsllq $2, %ymm1, %ymm1
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: pmuldq_v8i64_sext_inreg_shl2:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpsllq $32, %zmm0, %zmm0
-; AVX512-NEXT:    vpsraq $32, %zmm0, %zmm0
-; AVX512-NEXT:    vpsllq $32, %zmm1, %zmm1
-; AVX512-NEXT:    vpsraq $30, %zmm1, %zmm1
-; AVX512-NEXT:    vpmullq %zmm1, %zmm0, %zmm0
+; AVX512-NEXT:    vpmuldq %zmm1, %zmm0, %zmm0
+; AVX512-NEXT:    vpsllq $2, %zmm0, %zmm0
 ; AVX512-NEXT:    retq
   %ashl = shl <8 x i64> %a, splat (i64 32)
   %as = ashr exact <8 x i64> %ashl, splat (i64 32)
@@ -732,57 +558,23 @@ define <4 x i64> @pmuldq_v4i64_masked_knownbits_only(<4 x i32> %a, <4 x i64> %b)
 ;
 ; SSE41-LABEL: pmuldq_v4i64_masked_knownbits_only:
 ; SSE41:       # %bb.0:
-; SSE41-NEXT:    pshufd {{.*#+}} xmm3 = xmm0[2,3,2,3]
-; SSE41-NEXT:    pmovsxdq %xmm3, %xmm3
-; SSE41-NEXT:    pmovsxdq %xmm0, %xmm4
-; SSE41-NEXT:    movdqa %xmm1, %xmm5
-; SSE41-NEXT:    psrad $30, %xmm5
-; SSE41-NEXT:    psrlq $30, %xmm1
-; SSE41-NEXT:    pblendw {{.*#+}} xmm1 = xmm1[0,1],xmm5[2,3],xmm1[4,5],xmm5[6,7]
-; SSE41-NEXT:    movdqa %xmm2, %xmm6
-; SSE41-NEXT:    psrad $30, %xmm6
-; SSE41-NEXT:    psrlq $30, %xmm2
-; SSE41-NEXT:    pblendw {{.*#+}} xmm2 = xmm2[0,1],xmm6[2,3],xmm2[4,5],xmm6[6,7]
-; SSE41-NEXT:    pmovsxbq {{.*#+}} xmm0 = [18446744073709551612,18446744073709551612]
-; SSE41-NEXT:    pand %xmm0, %xmm2
-; SSE41-NEXT:    pand %xmm1, %xmm0
-; SSE41-NEXT:    psrlq $32, %xmm5
-; SSE41-NEXT:    pmuludq %xmm4, %xmm5
-; SSE41-NEXT:    movdqa %xmm4, %xmm1
+; SSE41-NEXT:    pshufd {{.*#+}} xmm3 = xmm0[2,1,3,3]
+; SSE41-NEXT:    pmovzxdq {{.*#+}} xmm0 = xmm0[0],zero,xmm0[1],zero
 ; SSE41-NEXT:    psrlq $32, %xmm1
-; SSE41-NEXT:    pmuludq %xmm0, %xmm1
-; SSE41-NEXT:    paddq %xmm5, %xmm1
-; SSE41-NEXT:    psllq $32, %xmm1
-; SSE41-NEXT:    pmuludq %xmm4, %xmm0
-; SSE41-NEXT:    paddq %xmm1, %xmm0
-; SSE41-NEXT:    psrlq $32, %xmm6
-; SSE41-NEXT:    pmuludq %xmm3, %xmm6
-; SSE41-NEXT:    movdqa %xmm3, %xmm1
-; SSE41-NEXT:    psrlq $32, %xmm1
-; SSE41-NEXT:    pmuludq %xmm2, %xmm1
-; SSE41-NEXT:    paddq %xmm6, %xmm1
-; SSE41-NEXT:    psllq $32, %xmm1
-; SSE41-NEXT:    pmuludq %xmm2, %xmm3
-; SSE41-NEXT:    paddq %xmm1, %xmm3
+; SSE41-NEXT:    pmuldq %xmm1, %xmm0
+; SSE41-NEXT:    psllq $2, %xmm0
+; SSE41-NEXT:    psrlq $32, %xmm2
+; SSE41-NEXT:    pmuldq %xmm2, %xmm3
+; SSE41-NEXT:    psllq $2, %xmm3
 ; SSE41-NEXT:    movdqa %xmm3, %xmm1
 ; SSE41-NEXT:    retq
 ;
 ; AVX2-LABEL: pmuldq_v4i64_masked_knownbits_only:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpmovsxdq %xmm0, %ymm0
-; AVX2-NEXT:    vpsrad $30, %ymm1, %ymm2
-; AVX2-NEXT:    vpsrlq $30, %ymm1, %ymm1
-; AVX2-NEXT:    vpblendd {{.*#+}} ymm1 = ymm1[0],ymm2[1],ymm1[2],ymm2[3],ymm1[4],ymm2[5],ymm1[6],ymm2[7]
-; AVX2-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [18446744073709551612,18446744073709551612,18446744073709551612,18446744073709551612]
-; AVX2-NEXT:    vpand %ymm3, %ymm1, %ymm1
-; AVX2-NEXT:    vpsrlq $32, %ymm2, %ymm2
-; AVX2-NEXT:    vpmuludq %ymm2, %ymm0, %ymm2
-; AVX2-NEXT:    vpsrlq $32, %ymm0, %ymm3
-; AVX2-NEXT:    vpmuludq %ymm1, %ymm3, %ymm3
-; AVX2-NEXT:    vpaddq %ymm3, %ymm2, %ymm2
-; AVX2-NEXT:    vpsllq $32, %ymm2, %ymm2
-; AVX2-NEXT:    vpmuludq %ymm1, %ymm0, %ymm0
-; AVX2-NEXT:    vpaddq %ymm2, %ymm0, %ymm0
+; AVX2-NEXT:    vpmovzxdq {{.*#+}} ymm0 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero
+; AVX2-NEXT:    vpsrlq $32, %ymm1, %ymm1
+; AVX2-NEXT:    vpmuldq %ymm1, %ymm0, %ymm0
+; AVX2-NEXT:    vpsllq $2, %ymm0, %ymm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512DQ-LABEL: pmuldq_v4i64_masked_knownbits_only:
