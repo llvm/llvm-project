@@ -2065,7 +2065,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 #### Crash and bug fixes
 
 - Fixed crashes when a macro whose value the analyzer reads, such as `EOF` or `O_NONBLOCK`, is defined as empty or as an integer that does not fit into `int64_t`. (#GH246164)
-- Fixed a crash when analyzing a call to `pthread_mutex_lock` or `pthread_mutex_trylock` on a path guarded by contradictory bitwise conditions, such as `if ((x & 137) == 2 && ((x & 137) & 8))`. It was first observed in CTU mode on ZFS. (#GH210912)
+- Fixed a crash when analyzing a call to `pthread_mutex_lock` or `pthread_mutex_trylock` on a path guarded by contradictory bitwise conditions, such as `if ((x & 137) == 2 && ((x & 137) & 8))`. (#GH210912)
 - Fixed a crash when analyzing code that accesses elements of matrix types (declared with `__attribute__((matrix_type(...)))`), such as `m[0][0]`. (#GH237351)
 - Fixed a crash when analyzing code that converts a pointer to `std::nullptr_t`, for example with `__builtin_bit_cast(std::nullptr_t, ptr)`. (#GH251993)
 - Fixed a crash when destroying a multidimensional array of objects whose inner dimension is declared through a `typedef` or `using` alias, such as `typedef T Row[2]; Row arr[2];`. (#GH221220)
