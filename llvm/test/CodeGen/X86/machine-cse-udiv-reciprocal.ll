@@ -5,21 +5,27 @@ define void @foo(ptr %a, i64 %b, i32 %n) {
 ; CHECK-LABEL: foo:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    testl %edx, %edx
-; CHECK-NEXT:    jle .LBB0_8
+; CHECK-NEXT:    jle .LBB0_16
 ; CHECK-NEXT:  # %bb.1: # %iter.check
+; CHECK-NEXT:    movl %edx, %ecx
+; CHECK-NEXT:    cmpl $4, %edx
+; CHECK-NEXT:    jae .LBB0_3
+; CHECK-NEXT:  # %bb.2:
+; CHECK-NEXT:    xorl %r8d, %r8d
+; CHECK-NEXT:    jmp .LBB0_12
+; CHECK-NEXT:  .LBB0_3: # %vector.main.loop.iter.check
 ; CHECK-NEXT:    vmovddup {{.*#+}} xmm1 = [1.0E+0,1.0E+0]
 ; CHECK-NEXT:    # xmm1 = mem[0,0]
-; CHECK-NEXT:    movl %edx, %ecx
 ; CHECK-NEXT:    vpbroadcastq %rsi, %zmm0
 ; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm0, %zmm2
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm2, %xmm1, %xmm1
 ; CHECK-NEXT:    vbroadcastsd %xmm1, %zmm1
 ; CHECK-NEXT:    cmpl $32, %edx
-; CHECK-NEXT:    jae .LBB0_3
-; CHECK-NEXT:  # %bb.2:
+; CHECK-NEXT:    jae .LBB0_5
+; CHECK-NEXT:  # %bb.4:
 ; CHECK-NEXT:    xorl %r8d, %r8d
-; CHECK-NEXT:    jmp .LBB0_7
-; CHECK-NEXT:  .LBB0_3: # %vector.ph
+; CHECK-NEXT:    jmp .LBB0_9
+; CHECK-NEXT:  .LBB0_5: # %vector.ph
 ; CHECK-NEXT:    movl %ecx, %r8d
 ; CHECK-NEXT:    andl $2147483616, %r8d # imm = 0x7FFFFFE0
 ; CHECK-NEXT:    movl %ecx, %eax
@@ -28,7 +34,7 @@ define void @foo(ptr %a, i64 %b, i32 %n) {
 ; CHECK-NEXT:    shlq $8, %rax
 ; CHECK-NEXT:    xorl %edx, %edx
 ; CHECK-NEXT:    .p2align 4
-; CHECK-NEXT:  .LBB0_4: # %vector.body
+; CHECK-NEXT:  .LBB0_6: # %vector.body
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    vmovdqu64 (%rdi,%rdx), %zmm2
 ; CHECK-NEXT:    vmovdqu64 64(%rdi,%rdx), %zmm3
@@ -96,72 +102,85 @@ define void @foo(ptr %a, i64 %b, i32 %n) {
 ; CHECK-NEXT:    vmovdqu64 %zmm4, 192(%rdi,%rdx)
 ; CHECK-NEXT:    addq $256, %rdx # imm = 0x100
 ; CHECK-NEXT:    cmpq %rdx, %rax
-; CHECK-NEXT:    jne .LBB0_4
-; CHECK-NEXT:  # %bb.5: # %middle.block
+; CHECK-NEXT:    jne .LBB0_6
+; CHECK-NEXT:  # %bb.7: # %middle.block
 ; CHECK-NEXT:    cmpl %ecx, %r8d
-; CHECK-NEXT:    je .LBB0_8
-; CHECK-NEXT:  # %bb.6: # %vec.epilog.iter.check
-; CHECK-NEXT:    testb $24, %cl
-; CHECK-NEXT:    je .LBB0_9
+; CHECK-NEXT:    je .LBB0_16
+; CHECK-NEXT:  # %bb.8: # %vec.epilog.iter.check
+; CHECK-NEXT:    testb $28, %cl
+; CHECK-NEXT:    je .LBB0_12
+; CHECK-NEXT:  .LBB0_9: # %vec.epilog.ph
+; CHECK-NEXT:    movq %r8, %rax
+; CHECK-NEXT:    movl %ecx, %r8d
+; CHECK-NEXT:    andl $2147483644, %r8d # imm = 0x7FFFFFFC
 ; CHECK-NEXT:    .p2align 4
-; CHECK-NEXT:  .LBB0_7: # %vec.epilog.vector.body
+; CHECK-NEXT:  .LBB0_10: # %vec.epilog.vector.body
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    vmovdqu64 (%rdi,%r8,8), %zmm2
+; CHECK-NEXT:    vmovdqu (%rdi,%rax,8), %ymm2
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm2, %zmm3
 ; CHECK-NEXT:    vmulpd {rd-sae}, %zmm1, %zmm3, %zmm3
 ; CHECK-NEXT:    vcvtpd2uqq {rd-sae}, %zmm3, %zmm3
-; CHECK-NEXT:    vpmullq %zmm0, %zmm3, %zmm4
-; CHECK-NEXT:    vpsubq %zmm4, %zmm2, %zmm2
+; CHECK-NEXT:    vpmullq %ymm0, %ymm3, %ymm4
+; CHECK-NEXT:    vpsubq %ymm4, %ymm2, %ymm2
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm2, %zmm4
 ; CHECK-NEXT:    vmulpd {rd-sae}, %zmm1, %zmm4, %zmm4
 ; CHECK-NEXT:    vcvtpd2uqq {rd-sae}, %zmm4, %zmm4
-; CHECK-NEXT:    vpaddq %zmm4, %zmm3, %zmm3
-; CHECK-NEXT:    vpmullq %zmm0, %zmm4, %zmm4
-; CHECK-NEXT:    vpsubq %zmm4, %zmm2, %zmm2
-; CHECK-NEXT:    vpcmpnltuq %zmm0, %zmm2, %k0
-; CHECK-NEXT:    vpmovm2q %k0, %zmm2
-; CHECK-NEXT:    vpsubq %zmm2, %zmm3, %zmm2
-; CHECK-NEXT:    vmovdqu64 %zmm2, (%rdi,%r8,8)
-; CHECK-NEXT:    addq $8, %r8
-; CHECK-NEXT:    cmpq %r8, %rcx
-; CHECK-NEXT:    jne .LBB0_7
-; CHECK-NEXT:  .LBB0_8: # %for.cond.cleanup
-; CHECK-NEXT:    vzeroupper
-; CHECK-NEXT:    retq
+; CHECK-NEXT:    vpaddq %ymm4, %ymm3, %ymm3
+; CHECK-NEXT:    vpmullq %ymm0, %ymm4, %ymm4
+; CHECK-NEXT:    vpsubq %ymm4, %ymm2, %ymm2
+; CHECK-NEXT:    vpcmpnltuq %ymm0, %ymm2, %k0
+; CHECK-NEXT:    vpmovm2q %k0, %ymm2
+; CHECK-NEXT:    vpsubq %ymm2, %ymm3, %ymm2
+; CHECK-NEXT:    vmovdqu %ymm2, (%rdi,%rax,8)
+; CHECK-NEXT:    addq $4, %rax
+; CHECK-NEXT:    cmpq %rax, %r8
+; CHECK-NEXT:    jne .LBB0_10
+; CHECK-NEXT:  # %bb.11: # %vec.epilog.middle.block
+; CHECK-NEXT:    cmpl %ecx, %r8d
+; CHECK-NEXT:    jne .LBB0_12
+; CHECK-NEXT:    jmp .LBB0_16
 ; CHECK-NEXT:    .p2align 4
-; CHECK-NEXT:  .LBB0_11: # in Loop: Header=BB0_9 Depth=1
+; CHECK-NEXT:  .LBB0_14: # in Loop: Header=BB0_12 Depth=1
 ; CHECK-NEXT:    xorl %edx, %edx
 ; CHECK-NEXT:    divq %rsi
-; CHECK-NEXT:  .LBB0_12: # %for.body.split
-; CHECK-NEXT:    # in Loop: Header=BB0_9 Depth=1
 ; CHECK-NEXT:    movq %rax, (%rdi,%r8,8)
 ; CHECK-NEXT:    incq %r8
 ; CHECK-NEXT:    cmpq %r8, %rcx
-; CHECK-NEXT:    je .LBB0_8
-; CHECK-NEXT:  .LBB0_9: # %for.body
+; CHECK-NEXT:    je .LBB0_16
+; CHECK-NEXT:  .LBB0_12: # %for.body
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    movq (%rdi,%r8,8), %rax
 ; CHECK-NEXT:    movq %rax, %rdx
 ; CHECK-NEXT:    orq %rsi, %rdx
 ; CHECK-NEXT:    shrq $32, %rdx
-; CHECK-NEXT:    jne .LBB0_11
-; CHECK-NEXT:  # %bb.10: # in Loop: Header=BB0_9 Depth=1
+; CHECK-NEXT:    jne .LBB0_14
+; CHECK-NEXT:  # %bb.13: # in Loop: Header=BB0_12 Depth=1
 ; CHECK-NEXT:    # kill: def $eax killed $eax killed $rax
 ; CHECK-NEXT:    xorl %edx, %edx
 ; CHECK-NEXT:    divl %esi
 ; CHECK-NEXT:    # kill: def $eax killed $eax def $rax
-; CHECK-NEXT:    jmp .LBB0_12
+; CHECK-NEXT:    movq %rax, (%rdi,%r8,8)
+; CHECK-NEXT:    incq %r8
+; CHECK-NEXT:    cmpq %r8, %rcx
+; CHECK-NEXT:    jne .LBB0_12
+; CHECK-NEXT:  .LBB0_16: # %for.cond.cleanup
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
 entry:
-  %cmp19 = icmp sgt i32 %n, 0
-  br i1 %cmp19, label %iter.check, label %for.cond.cleanup
+  %cmp7 = icmp sgt i32 %n, 0
+  br i1 %cmp7, label %iter.check, label %for.cond.cleanup
 
 iter.check:
   %wide.trip.count = zext nneg i32 %n to i64
-  %min.iters.check = icmp ult i32 %n, 32
-  br i1 %min.iters.check, label %vec.epilog.ph, label %vector.ph
+  %min.iters.check = icmp ult i32 %n, 4
+  br i1 %min.iters.check, label %for.body.preheader, label %vector.main.loop.iter.check
+
+vector.main.loop.iter.check:
+  %min.iters.check10 = icmp ult i32 %n, 32
+  br i1 %min.iters.check10, label %vec.epilog.ph, label %vector.ph
 
 vector.ph:
-  %0 = and i64 %wide.trip.count, 24
+  %0 = and i64 %wide.trip.count, 28
   %n.vec = and i64 %wide.trip.count, 2147483616
   %broadcast.splatinsert = insertelement <8 x i64> poison, i64 %b, i64 0
   %broadcast.splat = shufflevector <8 x i64> %broadcast.splatinsert, <8 x i64> poison, <8 x i32> zeroinitializer
@@ -174,13 +193,13 @@ vector.body:
   %3 = getelementptr inbounds nuw i8, ptr %1, i64 128
   %4 = getelementptr inbounds nuw i8, ptr %1, i64 192
   %wide.load = load <8 x i64>, ptr %1, align 8
-  %wide.load12 = load <8 x i64>, ptr %2, align 8
-  %wide.load13 = load <8 x i64>, ptr %3, align 8
-  %wide.load14 = load <8 x i64>, ptr %4, align 8
+  %wide.load11 = load <8 x i64>, ptr %2, align 8
+  %wide.load12 = load <8 x i64>, ptr %3, align 8
+  %wide.load13 = load <8 x i64>, ptr %4, align 8
   %5 = udiv <8 x i64> %wide.load, %broadcast.splat
-  %6 = udiv <8 x i64> %wide.load12, %broadcast.splat
-  %7 = udiv <8 x i64> %wide.load13, %broadcast.splat
-  %8 = udiv <8 x i64> %wide.load14, %broadcast.splat
+  %6 = udiv <8 x i64> %wide.load11, %broadcast.splat
+  %7 = udiv <8 x i64> %wide.load12, %broadcast.splat
+  %8 = udiv <8 x i64> %wide.load13, %broadcast.splat
   store <8 x i64> %5, ptr %1, align 8
   store <8 x i64> %6, ptr %2, align 8
   store <8 x i64> %7, ptr %3, align 8
@@ -195,29 +214,38 @@ middle.block:
 
 vec.epilog.iter.check:
   %min.epilog.iters.check = icmp eq i64 %0, 0
-  br i1 %min.epilog.iters.check, label %for.body, label %vec.epilog.ph
+  br i1 %min.epilog.iters.check, label %for.body.preheader, label %vec.epilog.ph
 
 vec.epilog.ph:
-  %vec.epilog.resume.val = phi i64 [ %n.vec, %vec.epilog.iter.check ], [ 0, %iter.check ]
-  %broadcast.splatinsert16 = insertelement <8 x i64> poison, i64 %b, i64 0
-  %broadcast.splat17 = shufflevector <8 x i64> %broadcast.splatinsert16, <8 x i64> poison, <8 x i32> zeroinitializer
+  %vec.epilog.resume.val = phi i64 [ %n.vec, %vec.epilog.iter.check ], [ 0, %vector.main.loop.iter.check ]
+  %n.vec14 = and i64 %wide.trip.count, 2147483644
+  %broadcast.splatinsert15 = insertelement <4 x i64> poison, i64 %b, i64 0
+  %broadcast.splat16 = shufflevector <4 x i64> %broadcast.splatinsert15, <4 x i64> poison, <4 x i32> zeroinitializer
   br label %vec.epilog.vector.body
 
 vec.epilog.vector.body:
-  %index18 = phi i64 [ %vec.epilog.resume.val, %vec.epilog.ph ], [ %index.next20, %vec.epilog.vector.body ]
-  %10 = getelementptr inbounds nuw [8 x i8], ptr %a, i64 %index18
-  %wide.load19 = load <8 x i64>, ptr %10, align 8
-  %11 = udiv <8 x i64> %wide.load19, %broadcast.splat17
-  store <8 x i64> %11, ptr %10, align 8
-  %index.next20 = add nuw i64 %index18, 8
-  %12 = icmp eq i64 %index.next20, %wide.trip.count
-  br i1 %12, label %for.cond.cleanup, label %vec.epilog.vector.body
+  %index17 = phi i64 [ %vec.epilog.resume.val, %vec.epilog.ph ], [ %index.next19, %vec.epilog.vector.body ]
+  %10 = getelementptr inbounds nuw [8 x i8], ptr %a, i64 %index17
+  %wide.load18 = load <4 x i64>, ptr %10, align 8
+  %11 = udiv <4 x i64> %wide.load18, %broadcast.splat16
+  store <4 x i64> %11, ptr %10, align 8
+  %index.next19 = add nuw i64 %index17, 4
+  %12 = icmp eq i64 %index.next19, %n.vec14
+  br i1 %12, label %vec.epilog.middle.block, label %vec.epilog.vector.body
+
+vec.epilog.middle.block:
+  %cmp.n20 = icmp eq i64 %n.vec14, %wide.trip.count
+  br i1 %cmp.n20, label %for.cond.cleanup, label %for.body.preheader
+
+for.body.preheader:
+  %indvars.iv.ph = phi i64 [ 0, %iter.check ], [ %n.vec, %vec.epilog.iter.check ], [ %n.vec14, %vec.epilog.middle.block ]
+  br label %for.body
 
 for.cond.cleanup:
   ret void
 
 for.body:
-  %indvars.iv = phi i64 [ %indvars.iv.next, %for.body ], [ %n.vec, %vec.epilog.iter.check ]
+  %indvars.iv = phi i64 [ %indvars.iv.next, %for.body ], [ %indvars.iv.ph, %for.body.preheader ]
   %arrayidx = getelementptr inbounds nuw [8 x i8], ptr %a, i64 %indvars.iv
   %13 = load i64, ptr %arrayidx, align 8
   %div = udiv i64 %13, %b

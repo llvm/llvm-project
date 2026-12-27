@@ -5,13 +5,14 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-//
-// Canonicalizes narrow AVX-512 register broadcasts inserted into an
-// IMPLICIT_DEF 512-bit vector into a 512-bit broadcast when an equivalent
-// 512-bit broadcast of the same scalar already exists in the function. This
-// exposes identical expressions to MachineCSE without introducing 512-bit
-// vector usage in functions that don't already use it.
-//
+///
+/// \file
+/// Canonicalizes narrow AVX-512 register broadcasts inserted into an
+/// IMPLICIT_DEF 512-bit vector into a 512-bit broadcast when an equivalent
+/// 512-bit broadcast of the same scalar already exists in the function. This
+/// exposes identical expressions to MachineCSE without introducing 512-bit
+/// vector usage in functions that don't already use it.
+///
 //===----------------------------------------------------------------------===//
 
 #include "X86.h"
@@ -34,6 +35,8 @@ using namespace llvm;
 
 namespace {
 
+/// If \p Opc is a narrow (128- or 256-bit) AVX-512 register broadcast, return
+/// the corresponding 512-bit broadcast opcode and subregister index.
 static std::optional<std::pair<unsigned, unsigned>>
 getWideBroadcastInfo(unsigned Opc) {
   switch (Opc) {
@@ -53,17 +56,26 @@ getWideBroadcastInfo(unsigned Opc) {
     return {{X86::VPBROADCASTQrZrr, X86::sub_ymm}};
   case X86::VPBROADCASTQrZ128rr:
     return {{X86::VPBROADCASTQrZrr, X86::sub_xmm}};
+  case X86::VBROADCASTSSZ256rr:
+    return {{X86::VBROADCASTSSZrr, X86::sub_ymm}};
+  case X86::VBROADCASTSSZ128rr:
+    return {{X86::VBROADCASTSSZrr, X86::sub_xmm}};
+  case X86::VBROADCASTSDZ256rr:
+    return {{X86::VBROADCASTSDZrr, X86::sub_ymm}};
   default:
     return std::nullopt;
   }
 }
 
+/// Return true if \p Opc is a 512-bit AVX-512 register broadcast.
 static bool isWideBroadcastOpcode(unsigned Opc) {
   switch (Opc) {
   case X86::VPBROADCASTBrZrr:
   case X86::VPBROADCASTWrZrr:
   case X86::VPBROADCASTDrZrr:
   case X86::VPBROADCASTQrZrr:
+  case X86::VBROADCASTSSZrr:
+  case X86::VBROADCASTSDZrr:
     return true;
   default:
     return false;
@@ -113,12 +125,11 @@ bool X86BroadcastCanonicalizeImpl::runOnMachineFunction(MachineFunction &MF) {
           !NarrowReg.isVirtual() || MI.getOperand(2).getSubReg())
         continue;
 
-      if (!MRI.hasOneNonDBGUse(NarrowReg))
-        continue;
-
       MachineInstr *UndefMI = MRI.getVRegDef(UndefReg);
       MachineInstr *NarrowMI = MRI.getVRegDef(NarrowReg);
       if (!UndefMI || !UndefMI->isImplicitDef() || !NarrowMI)
+        continue;
+      if (NarrowMI->getParent() != &MBB)
         continue;
 
       auto WideInfo = getWideBroadcastInfo(NarrowMI->getOpcode());
@@ -137,9 +148,11 @@ bool X86BroadcastCanonicalizeImpl::runOnMachineFunction(MachineFunction &MF) {
       if (!ExistingWideBroadcasts.contains({WideOpc, SrcReg}))
         continue;
 
-      // Replace INSERT_SUBREG (IMPLICIT_DEF, NarrowBcast, SubIdx) with
-      // WideBcast SrcReg.
-      BuildMI(MBB, MI, MI.getDebugLoc(), TII->get(WideOpc), DstReg)
+      // Emit WideBcast at NarrowMI so DstReg dominates all uses of NarrowReg
+      // and MI, then erase MI and replace NarrowMI with a subregister COPY if
+      // NarrowReg still has other uses.
+      BuildMI(MBB, *NarrowMI, NarrowMI->getDebugLoc(), TII->get(WideOpc),
+              DstReg)
           .addReg(SrcReg);
       MRI.clearKillFlags(SrcReg);
       MI.eraseFromParent();
@@ -147,7 +160,13 @@ bool X86BroadcastCanonicalizeImpl::runOnMachineFunction(MachineFunction &MF) {
       if (MRI.use_nodbg_empty(NarrowReg)) {
         MRI.markUsesInDebugValueAsUndef(NarrowReg);
         NarrowMI->eraseFromParent();
+      } else {
+        BuildMI(MBB, *NarrowMI, NarrowMI->getDebugLoc(),
+                TII->get(TargetOpcode::COPY), NarrowReg)
+            .addReg(DstReg, {}, SubIdx);
+        NarrowMI->eraseFromParent();
       }
+
       if (MRI.use_nodbg_empty(UndefReg)) {
         MRI.markUsesInDebugValueAsUndef(UndefReg);
         UndefMI->eraseFromParent();
@@ -187,7 +206,7 @@ public:
   }
 };
 
-} // end anonymous namespace
+} // end namespace
 
 char X86BroadcastCanonicalizeLegacy::ID = 0;
 
