@@ -185,23 +185,29 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   mutable unsigned IsBufferInvalid : 1;
 
+  /// True if the cached buffer was loaded without checking for an unsupported
+  /// byte order mark (BOM).
+  LLVM_PREFERRED_TYPE(bool)
+  mutable unsigned NeedsBOMCheck : 1;
+
   ContentCache()
       : OrigEntry(std::nullopt), ContentsEntry(std::nullopt),
         BufferOverridden(false), IsFileVolatile(false), IsTransient(false),
-        IsBufferInvalid(false) {}
+        IsBufferInvalid(false), NeedsBOMCheck(false) {}
 
   ContentCache(FileEntryRef Ent) : ContentCache(Ent, Ent) {}
 
   ContentCache(FileEntryRef Ent, FileEntryRef contentEnt)
       : OrigEntry(Ent), ContentsEntry(contentEnt), BufferOverridden(false),
-        IsFileVolatile(false), IsTransient(false), IsBufferInvalid(false) {}
+        IsFileVolatile(false), IsTransient(false), IsBufferInvalid(false),
+        NeedsBOMCheck(false) {}
 
   /// The copy ctor does not allow copies where source object has either
   /// a non-NULL Buffer or SourceLineCache.  Ownership of allocated memory
   /// is not transferred, so this is a logical error.
   ContentCache(const ContentCache &RHS)
       : BufferOverridden(false), IsFileVolatile(false), IsTransient(false),
-        IsBufferInvalid(false) {
+        IsBufferInvalid(false), NeedsBOMCheck(false) {
     OrigEntry = RHS.OrigEntry;
     ContentsEntry = RHS.ContentsEntry;
 
@@ -218,9 +224,13 @@ public:
   ///
   /// \param Loc If specified, is the location that invalid file diagnostics
   ///   will be emitted at.
+  ///
+  /// \param CheckBOM If true, reject buffers starting with an unsupported byte
+  ///   order mark (BOM).
   std::optional<llvm::MemoryBufferRef>
   getBufferOrNone(DiagnosticsEngine &Diag, FileManager &FM,
-                  SourceLocation Loc = SourceLocation()) const;
+                  SourceLocation Loc = SourceLocation(),
+                  bool CheckBOM = true) const;
 
   /// Returns the size of the content encapsulated by this
   /// ContentCache.
@@ -258,6 +268,7 @@ public:
   /// Set the buffer.
   void setBuffer(std::unique_ptr<llvm::MemoryBuffer> B) {
     IsBufferInvalid = false;
+    NeedsBOMCheck = false;
     Buffer = std::move(B);
   }
 
@@ -981,8 +992,11 @@ public:
   /// Retrieve the memory buffer associated with the given file.
   ///
   /// Returns std::nullopt if the buffer is not valid.
+  ///
+  /// \param CheckBOM If true, reject files starting with an unsupported byte
+  ///   order mark (BOM).
   std::optional<llvm::MemoryBufferRef>
-  getMemoryBufferForFileOrNone(FileEntryRef File);
+  getMemoryBufferForFileOrNone(FileEntryRef File, bool CheckBOM = true);
 
   /// Retrieve the memory buffer associated with the given file.
   ///

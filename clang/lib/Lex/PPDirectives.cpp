@@ -4150,7 +4150,8 @@ void Preprocessor::HandleEmbedDirective(SourceLocation HashLoc,
   }
 
   std::optional<llvm::MemoryBufferRef> MaybeFile =
-      getSourceManager().getMemoryBufferForFileOrNone(*MaybeFileRef);
+      getSourceManager().getMemoryBufferForFileOrNone(*MaybeFileRef,
+                                                      /*CheckBOM=*/false);
   if (!MaybeFile) {
     // could not find file
     Diag(FilenameTok, diag::err_cannot_open_file)
