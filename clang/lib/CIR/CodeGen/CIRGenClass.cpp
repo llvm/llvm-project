@@ -1108,8 +1108,10 @@ void CIRGenFunction::emitDelegateCXXConstructorCall(
   // FIXME: The location of the VTT parameter in the parameter list is specific
   // to the Itanium ABI and shouldn't be hardcoded here.
   if (cgm.getCXXABI().needsVTTParameter(curGD)) {
-    cgm.errorNYI(loc, "emitDelegateCXXConstructorCall: VTT parameter");
-    return;
+    assert(i != e && "cannot skip vtt parameter, already done with args");
+    assert((*i)->getType()->isPointerType() &&
+           "skipping parameter not of vtt type");
+    ++i;
   }
 
   // Explicit arguments.
