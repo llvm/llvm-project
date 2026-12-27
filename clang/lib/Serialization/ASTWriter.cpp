@@ -5073,13 +5073,12 @@ void ASTWriter::GenerateNameLookupTable(
 
     // See the above comment. We won't emit the merged table if we're generating
     // reduced BMI.
-    auto *ModuleLocalLookups =
-        (isGeneratingReducedBMI() && Chain &&
-         Chain->getModuleLocalLookupTables(DC))
-            ? &Chain->getModuleLocalLookupTables(DC)->Table
-            : nullptr;
-    ModuleLocalLookupGenerator.emit(ModuleLocalLookupTable, ModuleLocalTrait,
-                                    ModuleLocalLookups);
+    auto *ModuleLocalLookups = (!isGeneratingReducedBMI() && Chain)
+                                   ? Chain->getModuleLocalLookupTables(DC)
+                                   : nullptr;
+    ModuleLocalLookupGenerator.emit(
+        ModuleLocalLookupTable, ModuleLocalTrait,
+        ModuleLocalLookups ? &ModuleLocalLookups->Table : nullptr);
   }
 
   const auto &TULocalDecls = Trait.getTULocalDecls();
@@ -5097,11 +5096,11 @@ void ASTWriter::GenerateNameLookupTable(
 
     // See the above comment. We won't emit the merged table if we're generating
     // reduced BMI.
-    auto *TULocalLookups =
-        (isGeneratingReducedBMI() && Chain && Chain->getTULocalLookupTables(DC))
-            ? &Chain->getTULocalLookupTables(DC)->Table
-            : nullptr;
-    TULookupGenerator.emit(TULookupTable, TULocalTrait, TULocalLookups);
+    auto *TULocalLookups = (!isGeneratingReducedBMI() && Chain)
+                               ? Chain->getTULocalLookupTables(DC)
+                               : nullptr;
+    TULookupGenerator.emit(TULookupTable, TULocalTrait,
+                           TULocalLookups ? &TULocalLookups->Table : nullptr);
   }
 }
 
