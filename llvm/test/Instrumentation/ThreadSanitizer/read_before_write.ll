@@ -35,6 +35,37 @@ entry:
 ; CHECK: __tsan_write4
 ; CHECK: ret void
 
+; An atomic access or a fence may synchronize, so it ends the window like a call.
+define void @IncrementMeWithAtomicInBetween(ptr nocapture %ptr, ptr %flag) nounwind uwtable sanitize_thread {
+entry:
+  %0 = load i32, ptr %ptr, align 4
+  %f = load atomic i32, ptr %flag acquire, align 4
+  %inc = add nsw i32 %0, %f
+  store i32 %inc, ptr %ptr, align 4
+  ret void
+}
+
+; CHECK-LABEL: define void @IncrementMeWithAtomicInBetween
+; CHECK: __tsan_read4
+; CHECK: __tsan_atomic32_load
+; CHECK: __tsan_write4
+; CHECK: ret void
+
+define void @IncrementMeWithFenceInBetween(ptr nocapture %ptr) nounwind uwtable sanitize_thread {
+entry:
+  %0 = load i32, ptr %ptr, align 4
+  fence acquire
+  %inc = add nsw i32 %0, 1
+  store i32 %inc, ptr %ptr, align 4
+  ret void
+}
+
+; CHECK-LABEL: define void @IncrementMeWithFenceInBetween
+; CHECK: __tsan_read4
+; CHECK: __tsan_atomic_thread_fence
+; CHECK: __tsan_write4
+; CHECK: ret void
+
 declare void @foo()
 
 define void @VolatileLoad(ptr nocapture %ptr) nounwind uwtable sanitize_thread {
