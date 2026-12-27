@@ -425,7 +425,7 @@ static VectorType trimNonScalableUnitDims(VectorType oldType) {
   SmallVector<int64_t> newShape;
   SmallVector<bool> newScalableDims;
   for (auto [dimIdx, dimSize] : llvm::enumerate(oldType.getShape())) {
-    if (dimSize == 1 && !oldType.getScalableDims()[dimIdx])
+    if (vector::isNonScalableUnitDim(oldType, dimIdx))
       continue;
     newShape.push_back(dimSize);
     newScalableDims.push_back(oldType.getScalableDims()[dimIdx]);

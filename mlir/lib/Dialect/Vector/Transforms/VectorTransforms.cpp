@@ -1635,10 +1635,6 @@ getTransferFoldableInnerUnitDims(MemRefType srcType, VectorType vectorType) {
   if (failed(srcType.getStridesAndOffset(srcStrides, srcOffset)))
     return failure();
 
-  auto isUnitDim = [](VectorType type, int dim) {
-    return type.getDimSize(dim) == 1 && !type.getScalableDims()[dim];
-  };
-
   // According to vector.transfer_read/write semantics, the vector can be a
   // slice. Thus, we have to offset the check index with `rankDiff` in
   // `srcStrides` and source dim sizes.
@@ -1649,7 +1645,8 @@ getTransferFoldableInnerUnitDims(MemRefType srcType, VectorType vectorType) {
     // It can be folded only if they are 1 and the stride is 1.
     int dim = vectorType.getRank() - i - 1;
     if (srcStrides[dim + rankDiff] != 1 ||
-        srcType.getDimSize(dim + rankDiff) != 1 || !isUnitDim(vectorType, dim))
+        srcType.getDimSize(dim + rankDiff) != 1 ||
+        !isNonScalableUnitDim(vectorType, dim))
       break;
     result++;
   }

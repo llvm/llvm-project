@@ -410,10 +410,8 @@ public:
     ArrayRef<int64_t> transp = op.getPermutation();
 
     if (resType.getRank() == 2 &&
-        ((resType.getShape().front() == 1 &&
-          !resType.getScalableDims().front()) ||
-         (resType.getShape().back() == 1 &&
-          !resType.getScalableDims().back())) &&
+        (isNonScalableUnitDim(resType, 0) ||
+         isNonScalableUnitDim(resType, 1)) &&
         transp == ArrayRef<int64_t>({1, 0})) {
       rewriter.replaceOpWithNewOp<vector::ShapeCastOp>(op, resType, input);
       return success();
