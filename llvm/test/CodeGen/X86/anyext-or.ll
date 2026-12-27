@@ -6,25 +6,23 @@
 define i8 @anyext_or(i8 %x) nounwind {
 ; X64-LABEL: anyext_or:
 ; X64:       # %bb.0:
-; X64-NEXT:    orb $5, %dil
-; X64-NEXT:    movzbl %dil, %eax
-; X64-NEXT:    leal (%rax,%rax,2), %eax
+; X64-NEXT:    # kill: def $edi killed $edi def $rdi
+; X64-NEXT:    orl $5, %edi
+; X64-NEXT:    leal (%rdi,%rdi,2), %eax
 ; X64-NEXT:    # kill: def $al killed $al killed $eax
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: anyext_or:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    orb $5, %al
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    orl $5, %eax
 ; X86-NEXT:    leal (%eax,%eax,2), %eax
 ; X86-NEXT:    # kill: def $al killed $al killed $eax
 ; X86-NEXT:    retl
 ;
 ; APX-LABEL: anyext_or:
 ; APX:       # %bb.0:
-; APX-NEXT:    orb $5, %dil, %al
-; APX-NEXT:    movzbl %al, %eax
+; APX-NEXT:    orl $5, %edi, %eax
 ; APX-NEXT:    leal (%rax,%rax,2), %eax
 ; APX-NEXT:    # kill: def $al killed $al killed $eax
 ; APX-NEXT:    retq
