@@ -351,8 +351,8 @@ declare void @use.p1(ptr addrspace(1))
 define i64 @test21(ptr %P) {
 ; CHECK-LABEL: @test21(
 ; CHECK-NEXT:    [[X:%.*]] = load i64, ptr [[P:%.*]], align 8
-; CHECK-NEXT:    [[Y_CAST:%.*]] = inttoptr i64 [[X]] to ptr
-; CHECK-NEXT:    call void @use(ptr [[Y_CAST]])
+; CHECK-NEXT:    [[Y:%.*]] = load ptr, ptr [[P]], align 8
+; CHECK-NEXT:    call void @use(ptr [[Y]])
 ; CHECK-NEXT:    ret i64 [[X]]
 ;
   %X = load i64, ptr %P

@@ -1300,7 +1300,7 @@ bool JumpThreadingPass::simplifyPartiallyRedundantLoad(LoadInst *LoadI) {
                        AATags);
     PredAvailable = findAvailablePtrLoadStore(
         Loc, AccessTy, LoadI->getProperties(), PredBB, BBIt, DefMaxInstsToScan,
-        &BatchAA, &IsLoadCSE, &NumScanedInst);
+        &BatchAA, &IsLoadCSE, &NumScanedInst, LoadI);
 
     // If PredBB has a single predecessor, continue scanning through the
     // single predecessor.
@@ -1313,7 +1313,7 @@ bool JumpThreadingPass::simplifyPartiallyRedundantLoad(LoadInst *LoadI) {
         PredAvailable = findAvailablePtrLoadStore(
             Loc, AccessTy, LoadI->getProperties(), SinglePredBB, BBIt,
             (DefMaxInstsToScan - NumScanedInst), &BatchAA, &IsLoadCSE,
-            &NumScanedInst);
+            &NumScanedInst, LoadI);
       }
     }
 

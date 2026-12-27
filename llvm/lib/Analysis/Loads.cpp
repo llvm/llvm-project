@@ -574,7 +574,7 @@ Value *llvm::FindAvailableLoadedValue(LoadInst *Load, BasicBlock *ScanBB,
   MemoryLocation Loc = MemoryLocation::get(Load);
   return findAvailablePtrLoadStore(Loc, Load->getType(), Load->getProperties(),
                                    ScanBB, ScanFrom, MaxInstsToScan, AA, IsLoad,
-                                   NumScanedInst);
+                                   NumScanedInst, Load);
 }
 
 // Check if the load and the store have the same base, constant offsets and
@@ -620,10 +620,69 @@ static bool hasCompatibleAtomicAccessSize(
          DL.getTypeStoreSize(OtherAtomicAccessTy);
 }
 
+// A legal bitcast does not necessarily preserve the information available
+// from a load of another type. In particular, a pointer load can turn a
+// partially poison byte value into a wholly poison pointer.
+static bool isLegalLoadCSE(const LoadInst &Src, Type *DstTy,
+                           const LoadStoreInstProperties &DstProps,
+                           const LoadInst *AccessLoad, const DataLayout &DL) {
+  if (DstProps.IsVolatile ||
+      (DstProps.Ordering != AtomicOrdering::NotAtomic &&
+       DstProps.Ordering != AtomicOrdering::Unordered))
+    return false;
+
+  bool DstAtomic = DstProps.Ordering != AtomicOrdering::NotAtomic;
+  if (DstAtomic && (!Src.isAtomic() ||
+                    Src.isElementwise() != DstProps.IsElementwise))
+    return false;
+
+  Type *SrcTy = Src.getType();
+  if (SrcTy == DstTy)
+    return true;
+
+  // Group invariance is tied to the pointer operand and needs separate
+  // reasoning for cross-type CSE.
+  if (!AccessLoad || Src.isVolatile() ||
+      Src.hasMetadata(LLVMContext::MD_invariant_group) ||
+      AccessLoad->hasMetadata(LLVMContext::MD_invariant_group))
+    return false;
+
+  if (SrcTy->isByteTy() && DstTy->isPointerTy()) {
+    if (!Src.isSimple() || DstAtomic || DstProps.IsElementwise ||
+        DL.isNonIntegralPointerType(DstTy))
+      return false;
+    unsigned PtrBits = DL.getPointerTypeSizeInBits(DstTy);
+    return PtrBits % 8 == 0 && SrcTy->isByteTy(PtrBits) &&
+           CastInst::castIsValid(Instruction::BitCast, SrcTy, DstTy);
+  }
+
+  // Numeric casts must preserve lane boundaries so poison in one lane does
+  // not affect another. Do not merge format-specific FP class metadata.
+  auto IsNumeric = [](Type *Ty) {
+    Type *EltTy = Ty->getScalarType();
+    return EltTy->isIntegerTy() || EltTy->isFloatingPointTy();
+  };
+  if (!IsNumeric(SrcTy) || !IsNumeric(DstTy) ||
+      Src.isAtomic() != DstAtomic ||
+      Src.hasMetadata(LLVMContext::MD_nofpclass) ||
+      AccessLoad->hasMetadata(LLVMContext::MD_nofpclass) ||
+      SrcTy->isVectorTy() != DstTy->isVectorTy())
+    return false;
+
+  if (auto *SrcVec = dyn_cast<VectorType>(SrcTy))
+    if (SrcVec->getElementCount() != cast<VectorType>(DstTy)->getElementCount())
+      return false;
+
+  return SrcTy->getScalarSizeInBits() == DstTy->getScalarSizeInBits() &&
+         DL.getTypeStoreSize(SrcTy) == DL.getTypeStoreSize(DstTy) &&
+         CastInst::castIsValid(Instruction::BitCast, SrcTy, DstTy);
+}
+
 static Value *getAvailableLoadStore(Instruction *Inst, const Value *Ptr,
                                     Type *AccessTy,
                                     const LoadStoreInstProperties &AccessProps,
-                                    const DataLayout &DL, bool *IsLoadCSE) {
+                                    const DataLayout &DL, bool *IsLoadCSE,
+                                    const LoadInst *AccessLoad) {
   const bool AtLeastAtomic = AccessProps.Ordering != AtomicOrdering::NotAtomic;
 
   // If this is a load of Ptr, the loaded value is available.
@@ -641,7 +700,7 @@ static Value *getAvailableLoadStore(Instruction *Inst, const Value *Ptr,
 
     if (hasCompatibleAtomicAccessSize(AccessTy, AccessProps, LI->getType(),
                                       LI->getProperties(), DL) &&
-        CastInst::isBitOrNoopPointerCastable(LI->getType(), AccessTy, DL)) {
+        isLegalLoadCSE(*LI, AccessTy, AccessProps, AccessLoad, DL)) {
       if (IsLoadCSE)
         *IsLoadCSE = true;
       return LI;
@@ -727,7 +786,7 @@ Value *llvm::findAvailablePtrLoadStore(
     const MemoryLocation &Loc, Type *AccessTy,
     const LoadStoreInstProperties &AccessProps, BasicBlock *ScanBB,
     BasicBlock::iterator &ScanFrom, unsigned MaxInstsToScan, BatchAAResults *AA,
-    bool *IsLoadCSE, unsigned *NumScanedInst) {
+    bool *IsLoadCSE, unsigned *NumScanedInst, const LoadInst *AccessLoad) {
   if (MaxInstsToScan == 0)
     MaxInstsToScan = ~0U;
 
@@ -754,7 +813,8 @@ Value *llvm::findAvailablePtrLoadStore(
     --ScanFrom;
 
     if (Value *Available = getAvailableLoadStore(Inst, StrippedPtr, AccessTy,
-                                                 AccessProps, DL, IsLoadCSE))
+                                                 AccessProps, DL, IsLoadCSE,
+                                                 AccessLoad))
       return Available;
 
     // Try to get the store size for the type.
@@ -833,7 +893,7 @@ Value *llvm::FindAvailableLoadedValue(LoadInst *Load, BatchAAResults &AA,
       return nullptr;
 
     Available = getAvailableLoadStore(&Inst, StrippedPtr, AccessTy, AccessProps,
-                                      DL, IsLoadCSE);
+                                      DL, IsLoadCSE, Load);
     if (Available)
       break;
 

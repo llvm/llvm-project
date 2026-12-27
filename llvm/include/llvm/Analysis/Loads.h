@@ -199,6 +199,8 @@ LLVM_ABI bool isStorePreservingMemoryLocation(const StoreInst *SI,
 /// precise.
 /// \param [out] IsLoadCSE Whether the returned value is a load from the same
 /// location in memory, as opposed to the value operand of a store.
+/// \param AccessLoad The load being replaced, if available. Required for
+/// cross-type load CSE to check load-specific metadata.
 ///
 /// \returns The found value, or nullptr if no value is found.
 LLVM_ABI Value *
@@ -206,7 +208,8 @@ findAvailablePtrLoadStore(const MemoryLocation &Loc, Type *AccessTy,
                           const LoadStoreInstProperties &AccessProps,
                           BasicBlock *ScanBB, BasicBlock::iterator &ScanFrom,
                           unsigned MaxInstsToScan, BatchAAResults *AA,
-                          bool *IsLoadCSE, unsigned *NumScanedInst);
+                          bool *IsLoadCSE, unsigned *NumScanedInst,
+                          const LoadInst *AccessLoad = nullptr);
 
 /// Returns true if a pointer value \p From can be replaced with another pointer
 /// value \To if they are deemed equal through some means (e.g. information from
