@@ -4,8 +4,10 @@
 define void @u64_keep16(ptr %out, <64 x i8> %a) {
 ; CHECK-LABEL: u64_keep16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    kmovw (%rdi), %k0
-; CHECK-NEXT:    kmovq %k0, (%rdi)
+; CHECK-NEXT:    vptestmb %zmm0, %zmm0, %k0
+; CHECK-NEXT:    kmovq %k0, %rax
+; CHECK-NEXT:    movw (%rdi), %ax
+; CHECK-NEXT:    movq %rax, (%rdi)
 ; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq
   %cmp = icmp ne <64 x i8> %a, zeroinitializer
@@ -21,9 +23,12 @@ define void @u64_keep16(ptr %out, <64 x i8> %a) {
 define <64 x i8> @blend_mask(ptr %lo_ptr, <64 x i8> %a, <64 x i8> %x, <64 x i8> %y) {
 ; CHECK-LABEL: blend_mask:
 ; CHECK:       # %bb.0:
+; CHECK-NEXT:    vptestmb %zmm0, %zmm0, %k0
+; CHECK-NEXT:    kmovq %k0, %rax
+; CHECK-NEXT:    movw (%rdi), %ax
+; CHECK-NEXT:    kmovq %rax, %k1
+; CHECK-NEXT:    vpaddb %zmm2, %zmm1, %zmm1 {%k1}
 ; CHECK-NEXT:    vmovdqa64 %zmm1, %zmm0
-; CHECK-NEXT:    kmovw (%rdi), %k1
-; CHECK-NEXT:    vpaddb %zmm2, %zmm1, %zmm0 {%k1}
 ; CHECK-NEXT:    retq
   %cmp = icmp ne <64 x i8> %a, zeroinitializer
   %m = bitcast <64 x i1> %cmp to i64

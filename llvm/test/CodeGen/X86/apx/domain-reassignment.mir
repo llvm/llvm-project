@@ -172,7 +172,7 @@ body:             |
 
     %2:gr8 = PHI %1, %bb.2, %0, %bb.1
     %17:gr32 = IMPLICIT_DEF
-    %16:gr32 = INSERT_SUBREG %17, %2, %subreg.sub_8bit_hi
+    %16:gr32 = INSERT_SUBREG %17, %2, %subreg.sub_8bit
     %18:vk1wm = COPY %16
     %19:vr128x = COPY %6
     %21:vr128 = IMPLICIT_DEF
@@ -266,7 +266,7 @@ body:             |
     %18:gr8 = ADD8rr_ND %17, %14, implicit-def dead $eflags
 
     %8:gr32 = IMPLICIT_DEF
-    %9:gr32 = INSERT_SUBREG %8, %18, %subreg.sub_8bit_hi
+    %9:gr32 = INSERT_SUBREG %8, %18, %subreg.sub_8bit
     %10:vk8wm = COPY %9
     %11:vr512 = VMOVAPDZrrk %2, %10, %1
     VMOVAPDZmr %0, 1, $noreg, 0, $noreg, %11

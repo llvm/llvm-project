@@ -11,10 +11,10 @@ body: |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gr64 = COPY $rdi
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:vk64 = IMPLICIT_DEF
-    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:vk64 = COPY [[DEF]]
-    ; CHECK-NEXT: [[KMOVWkm:%[0-9]+]]:vk16 = KMOVWkm [[COPY]], 1, $noreg, 0, $noreg
-    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:vk64 = COPY [[KMOVWkm]]
-    ; CHECK-NEXT: KMOVQmk [[COPY]], 1, $noreg, 0, $noreg, [[COPY2]]
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gr64 = COPY [[DEF]]
+    ; CHECK-NEXT: [[MOV16rm:%[0-9]+]]:gr16 = MOV16rm [[COPY]], 1, $noreg, 0, $noreg
+    ; CHECK-NEXT: [[INSERT_SUBREG:%[0-9]+]]:gr64 = INSERT_SUBREG [[COPY1]], [[MOV16rm]], %subreg.sub_16bit
+    ; CHECK-NEXT: MOV64mr [[COPY]], 1, $noreg, 0, $noreg, [[INSERT_SUBREG]]
     ; CHECK-NEXT: RET 0
     %0:gr64 = COPY $rdi
     %1:vk64 = IMPLICIT_DEF
@@ -33,11 +33,11 @@ body: |
     ; CHECK: liveins: $rdi
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gr64 = COPY $rdi
-    ; CHECK-NEXT: [[KMOVBkm:%[0-9]+]]:vk8 = KMOVBkm [[COPY]], 1, $noreg, 0, $noreg
-    ; CHECK-NEXT: [[DEF:%[0-9]+]]:vk32 = IMPLICIT_DEF
-    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:vk32 = COPY [[KMOVBkm]]
-    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:vk16 = COPY [[COPY1]]
-    ; CHECK-NEXT: KMOVWmk [[COPY]], 1, $noreg, 0, $noreg, [[COPY2]]
+    ; CHECK-NEXT: [[MOV8rm:%[0-9]+]]:gr8 = MOV8rm [[COPY]], 1, $noreg, 0, $noreg
+    ; CHECK-NEXT: [[DEF:%[0-9]+]]:gr32_abcd = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG:%[0-9]+]]:gr32_abcd = INSERT_SUBREG [[DEF]], [[MOV8rm]], %subreg.sub_8bit_hi
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:vk16 = COPY [[INSERT_SUBREG]].sub_16bit
+    ; CHECK-NEXT: KMOVWmk [[COPY]], 1, $noreg, 0, $noreg, [[COPY1]]
     ; CHECK-NEXT: RET 0
     %0:gr64 = COPY $rdi
     %1:gr8 = MOV8rm %0, 1, $noreg, 0, $noreg
@@ -57,9 +57,9 @@ body: |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gr64 = COPY $rdi
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:vk16 = IMPLICIT_DEF
-    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:vk32 = COPY [[DEF]]
-    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:vk8 = COPY [[COPY1]]
-    ; CHECK-NEXT: KMOVBmk [[COPY]], 1, $noreg, 0, $noreg, [[COPY2]]
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gr32_abcd = COPY [[DEF]]
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gr8_abcd_h = COPY [[COPY1]].sub_8bit_hi
+    ; CHECK-NEXT: MOV8mr [[COPY]], 1, $noreg, 0, $noreg, [[COPY2]]
     ; CHECK-NEXT: RET 0
     %0:gr64 = COPY $rdi
     %1:vk16 = IMPLICIT_DEF
