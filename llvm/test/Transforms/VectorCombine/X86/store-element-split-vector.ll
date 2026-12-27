@@ -10,10 +10,16 @@ define i32 @get_and_set(ptr noalias align 256 dereferenceable(256) %p, i64 %i) {
 ; CHECK-LABEL: define i32 @get_and_set(
 ; CHECK-SAME: ptr noalias align 256 dereferenceable(256) [[P:%.*]], i64 [[I:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 256
-; CHECK-NEXT:    [[OLD:%.*]] = extractelement <64 x i32> [[V]], i64 [[I]]
+; CHECK-NEXT:    [[I_FROZEN:%.*]] = freeze i64 [[I]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i64 [[I_FROZEN]], 63
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[TMP1]]
+; CHECK-NEXT:    [[OLD:%.*]] = load i32, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    [[NEW:%.*]] = add i32 [[OLD]], 1
-; CHECK-NEXT:    [[W:%.*]] = insertelement <64 x i32> [[V]], i32 [[NEW]], i64 [[I]]
-; CHECK-NEXT:    store <64 x i32> [[W]], ptr [[P]], align 256
+; CHECK-NEXT:    [[I_FROZEN1:%.*]] = freeze i64 [[I]]
+; CHECK-NEXT:    [[TMP3:%.*]] = and i64 [[I_FROZEN1]], 63
+; CHECK-NEXT:    store <64 x i32> [[V]], ptr [[P]], align 256
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[TMP3]]
+; CHECK-NEXT:    store i32 [[NEW]], ptr [[TMP4]], align 4
 ; CHECK-NEXT:    ret i32 [[OLD]]
 ;
   %v = load <64 x i32>, ptr %p, align 256
@@ -29,9 +35,15 @@ define i32 @extract_after_store(ptr align 256 dereferenceable(256) %p, i64 %i, i
 ; CHECK-LABEL: define i32 @extract_after_store(
 ; CHECK-SAME: ptr align 256 dereferenceable(256) [[P:%.*]], i64 [[I:%.*]], i64 [[J:%.*]], i32 [[X:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 256
-; CHECK-NEXT:    [[W:%.*]] = insertelement <64 x i32> [[V]], i32 [[X]], i64 [[I]]
-; CHECK-NEXT:    store <64 x i32> [[W]], ptr [[P]], align 256
-; CHECK-NEXT:    [[OLD:%.*]] = extractelement <64 x i32> [[V]], i64 [[J]]
+; CHECK-NEXT:    [[J_FROZEN:%.*]] = freeze i64 [[J]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i64 [[J_FROZEN]], 63
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[TMP1]]
+; CHECK-NEXT:    [[OLD:%.*]] = load i32, ptr [[TMP2]], align 4
+; CHECK-NEXT:    [[I_FROZEN:%.*]] = freeze i64 [[I]]
+; CHECK-NEXT:    [[TMP3:%.*]] = and i64 [[I_FROZEN]], 63
+; CHECK-NEXT:    store <64 x i32> [[V]], ptr [[P]], align 256
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[TMP3]]
+; CHECK-NEXT:    store i32 [[X]], ptr [[TMP4]], align 4
 ; CHECK-NEXT:    ret i32 [[OLD]]
 ;
   %v = load <64 x i32>, ptr %p, align 256
@@ -47,8 +59,11 @@ define void @load_in_other_block(ptr align 256 dereferenceable(256) %p, i64 %i, 
 ; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 256
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[END:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[W:%.*]] = insertelement <64 x i32> [[V]], i32 [[X]], i64 [[I]]
-; CHECK-NEXT:    store <64 x i32> [[W]], ptr [[P]], align 256
+; CHECK-NEXT:    [[I_FROZEN:%.*]] = freeze i64 [[I]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i64 [[I_FROZEN]], 63
+; CHECK-NEXT:    store <64 x i32> [[V]], ptr [[P]], align 256
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[TMP1]]
+; CHECK-NEXT:    store i32 [[X]], ptr [[TMP2]], align 4
 ; CHECK-NEXT:    br label %[[END]]
 ; CHECK:       [[END]]:
 ; CHECK-NEXT:    ret void
@@ -72,8 +87,11 @@ define void @store_in_loop(ptr align 256 dereferenceable(256) %p, i64 %i, i32 %x
 ; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 256
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[W:%.*]] = insertelement <64 x i32> [[V]], i32 [[X]], i64 [[I]]
-; CHECK-NEXT:    store <64 x i32> [[W]], ptr [[P]], align 256
+; CHECK-NEXT:    [[I_FROZEN:%.*]] = freeze i64 [[I]]
+; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[I_FROZEN]], 63
+; CHECK-NEXT:    store <64 x i32> [[V]], ptr [[P]], align 256
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[TMP0]]
+; CHECK-NEXT:    store i32 [[X]], ptr [[TMP1]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = call i1 @cond()
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
@@ -95,8 +113,11 @@ define void @other_destination(ptr %p, ptr %q, i64 %i, i32 %x) {
 ; CHECK-LABEL: define void @other_destination(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i64 [[I:%.*]], i32 [[X:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 256
-; CHECK-NEXT:    [[W:%.*]] = insertelement <64 x i32> [[V]], i32 [[X]], i64 [[I]]
-; CHECK-NEXT:    store <64 x i32> [[W]], ptr [[Q]], align 256
+; CHECK-NEXT:    [[I_FROZEN:%.*]] = freeze i64 [[I]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i64 [[I_FROZEN]], 63
+; CHECK-NEXT:    store <64 x i32> [[V]], ptr [[Q]], align 256
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[Q]], i64 [[TMP1]]
+; CHECK-NEXT:    store i32 [[X]], ptr [[TMP2]], align 4
 ; CHECK-NEXT:    ret void
 ;
   %v = load <64 x i32>, ptr %p, align 256

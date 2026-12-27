@@ -12,11 +12,14 @@ define void @hoisted_out_of_loop(ptr noalias readonly align 256 dereferenceable(
 ; CHECK-LABEL: define void @hoisted_out_of_loop(
 ; CHECK-SAME: ptr noalias readonly align 256 dereferenceable(256) [[P:%.*]], i32 [[IDX:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 256
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i32 [ [[IDX]], %[[ENTRY]] ], [ [[NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[E:%.*]] = extractelement <64 x i32> [[V]], i32 [[I]]
+; CHECK-NEXT:    [[I_FROZEN:%.*]] = freeze i32 [[I]]
+; CHECK-NEXT:    [[TMP0:%.*]] = and i32 [[I_FROZEN]], 63
+; CHECK-NEXT:    [[DOTGEPIDX:%.*]] = zext i32 [[TMP0]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[DOTGEPIDX]]
+; CHECK-NEXT:    [[E:%.*]] = load i32, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    call void @use(i32 [[E]])
 ; CHECK-NEXT:    [[NEXT]] = add i32 [[I]], 1
 ; CHECK-NEXT:    [[C:%.*]] = call i1 @cond()
@@ -44,10 +47,11 @@ define i32 @in_bounds_index(ptr align 256 dereferenceable(256) %p, i32 noundef r
 ; CHECK-LABEL: define i32 @in_bounds_index(
 ; CHECK-SAME: ptr align 256 dereferenceable(256) [[P:%.*]], i32 noundef range(i32 0, 64) [[I:%.*]], i1 [[C:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 256
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[E:%.*]] = extractelement <64 x i32> [[V]], i32 [[I]]
+; CHECK-NEXT:    [[I_GEPIDX:%.*]] = zext i32 [[I]] to i64
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[I_GEPIDX]]
+; CHECK-NEXT:    [[E:%.*]] = load i32, ptr [[TMP0]], align 4
 ; CHECK-NEXT:    ret i32 [[E]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i32 0
@@ -101,13 +105,16 @@ define i32 @store_on_one_path(ptr align 256 dereferenceable(256) %p, i32 %i, i1 
 ; CHECK-LABEL: define i32 @store_on_one_path(
 ; CHECK-SAME: ptr align 256 dereferenceable(256) [[P:%.*]], i32 [[I:%.*]], i1 [[C:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 256
+; CHECK-NEXT:    [[I_FROZEN:%.*]] = freeze i32 [[I]]
+; CHECK-NEXT:    [[TMP0:%.*]] = and i32 [[I_FROZEN]], 63
+; CHECK-NEXT:    [[DOTGEPIDX:%.*]] = zext i32 [[TMP0]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[DOTGEPIDX]]
+; CHECK-NEXT:    [[E:%.*]] = load i32, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label %[[WRITE:.*]], label %[[USE:.*]]
 ; CHECK:       [[WRITE]]:
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    br label %[[USE]]
 ; CHECK:       [[USE]]:
-; CHECK-NEXT:    [[E:%.*]] = extractelement <64 x i32> [[V]], i32 [[I]]
 ; CHECK-NEXT:    ret i32 [[E]]
 ;
 entry:
@@ -146,11 +153,14 @@ define i32 @may_free(ptr align 256 dereferenceable(256) %p, i32 %i) {
 ; CHECK-LABEL: define i32 @may_free(
 ; CHECK-SAME: ptr align 256 dereferenceable(256) [[P:%.*]], i32 [[I:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[USE:.*:]]
-; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 256
+; CHECK-NEXT:    [[I_FROZEN:%.*]] = freeze i32 [[I]]
+; CHECK-NEXT:    [[TMP0:%.*]] = and i32 [[I_FROZEN]], 63
+; CHECK-NEXT:    [[DOTGEPIDX:%.*]] = zext i32 [[TMP0]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[DOTGEPIDX]]
+; CHECK-NEXT:    [[E:%.*]] = load i32, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    br label %[[USE1:.*]]
 ; CHECK:       [[USE1]]:
 ; CHECK-NEXT:    call void @may_free_memory()
-; CHECK-NEXT:    [[E:%.*]] = extractelement <64 x i32> [[V]], i32 [[I]]
 ; CHECK-NEXT:    ret i32 [[E]]
 ;
 entry:
@@ -188,9 +198,17 @@ define i32 @get_and_set(ptr noalias align 256 dereferenceable(256) %p, i32 %i, i
 ; CHECK-LABEL: define i32 @get_and_set(
 ; CHECK-SAME: ptr noalias align 256 dereferenceable(256) [[P:%.*]], i32 [[I:%.*]], i32 [[X:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 256
-; CHECK-NEXT:    [[OLD:%.*]] = extractelement <64 x i32> [[V]], i32 [[I]]
-; CHECK-NEXT:    [[NEW:%.*]] = insertelement <64 x i32> [[V]], i32 [[X]], i32 [[I]]
-; CHECK-NEXT:    store <64 x i32> [[NEW]], ptr [[P]], align 256
+; CHECK-NEXT:    [[I_FROZEN:%.*]] = freeze i32 [[I]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[I_FROZEN]], 63
+; CHECK-NEXT:    [[DOTGEPIDX:%.*]] = zext i32 [[TMP1]] to i64
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[DOTGEPIDX]]
+; CHECK-NEXT:    [[OLD:%.*]] = load i32, ptr [[TMP2]], align 4
+; CHECK-NEXT:    [[I_FROZEN1:%.*]] = freeze i32 [[I]]
+; CHECK-NEXT:    [[TMP3:%.*]] = and i32 [[I_FROZEN1]], 63
+; CHECK-NEXT:    store <64 x i32> [[V]], ptr [[P]], align 256
+; CHECK-NEXT:    [[DOTGEPIDX2:%.*]] = zext i32 [[TMP3]] to i64
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[DOTGEPIDX2]]
+; CHECK-NEXT:    store i32 [[X]], ptr [[TMP4]], align 4
 ; CHECK-NEXT:    ret i32 [[OLD]]
 ;
   %v = load <64 x i32>, ptr %p, align 256
@@ -204,9 +222,12 @@ define i32 @get_and_set(ptr noalias align 256 dereferenceable(256) %p, i32 %i, i
 define i32 @extract_after_store(ptr noalias align 256 dereferenceable(256) %p, i32 %i, <64 x i32> %x) {
 ; CHECK-LABEL: define i32 @extract_after_store(
 ; CHECK-SAME: ptr noalias align 256 dereferenceable(256) [[P:%.*]], i32 [[I:%.*]], <64 x i32> [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 256
+; CHECK-NEXT:    [[I_FROZEN:%.*]] = freeze i32 [[I]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[I_FROZEN]], 63
+; CHECK-NEXT:    [[DOTGEPIDX:%.*]] = zext i32 [[TMP1]] to i64
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[DOTGEPIDX]]
+; CHECK-NEXT:    [[OLD:%.*]] = load i32, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    store <64 x i32> [[X]], ptr [[P]], align 256
-; CHECK-NEXT:    [[OLD:%.*]] = extractelement <64 x i32> [[V]], i32 [[I]]
 ; CHECK-NEXT:    ret i32 [[OLD]]
 ;
   %v = load <64 x i32>, ptr %p, align 256
@@ -218,10 +239,13 @@ define i32 @extract_after_store(ptr noalias align 256 dereferenceable(256) %p, i
 define i32 @non_power_of_2_elements(ptr align 256 dereferenceable(192) %p, i32 %i) {
 ; CHECK-LABEL: define i32 @non_power_of_2_elements(
 ; CHECK-SAME: ptr align 256 dereferenceable(192) [[P:%.*]], i32 [[I:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[V:%.*]] = load <48 x i32>, ptr [[P]], align 256
 ; CHECK-NEXT:    br label %[[USE:.*]]
 ; CHECK:       [[USE]]:
-; CHECK-NEXT:    [[E:%.*]] = extractelement <48 x i32> [[V]], i32 [[I]]
+; CHECK-NEXT:    [[I_FROZEN:%.*]] = freeze i32 [[I]]
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.umin.i32(i32 [[I_FROZEN]], i32 47)
+; CHECK-NEXT:    [[DOTGEPIDX:%.*]] = zext i32 [[TMP1]] to i64
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[DOTGEPIDX]]
+; CHECK-NEXT:    [[E:%.*]] = load i32, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    ret i32 [[E]]
 ;
   %v = load <48 x i32>, ptr %p, align 256
@@ -235,8 +259,10 @@ use:
 define i32 @narrow_index_type(ptr align 256 dereferenceable(256) %p, i6 %i) {
 ; CHECK-LABEL: define i32 @narrow_index_type(
 ; CHECK-SAME: ptr align 256 dereferenceable(256) [[P:%.*]], i6 [[I:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 256
-; CHECK-NEXT:    [[E:%.*]] = extractelement <64 x i32> [[V]], i6 [[I]]
+; CHECK-NEXT:    [[I_FROZEN:%.*]] = freeze i6 [[I]]
+; CHECK-NEXT:    [[I_FROZEN_GEPIDX:%.*]] = zext i6 [[I_FROZEN]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[I_FROZEN_GEPIDX]]
+; CHECK-NEXT:    [[E:%.*]] = load i32, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    ret i32 [[E]]
 ;
   %v = load <64 x i32>, ptr %p, align 256
@@ -248,12 +274,16 @@ define i32 @narrow_index_type(ptr align 256 dereferenceable(256) %p, i6 %i) {
 define i32 @shared_masked_index(ptr align 256 dereferenceable(256) %p, i32 %i) {
 ; CHECK-LABEL: define i32 @shared_masked_index(
 ; CHECK-SAME: ptr align 256 dereferenceable(256) [[P:%.*]], i32 [[I:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 256
-; CHECK-NEXT:    [[M:%.*]] = and i32 [[I]], 63
+; CHECK-NEXT:    [[I_FROZEN:%.*]] = freeze i32 [[I]]
+; CHECK-NEXT:    [[M:%.*]] = and i32 [[I_FROZEN]], 63
 ; CHECK-NEXT:    br label %[[USE:.*]]
 ; CHECK:       [[USE]]:
-; CHECK-NEXT:    [[A:%.*]] = extractelement <64 x i32> [[V]], i32 [[M]]
-; CHECK-NEXT:    [[B:%.*]] = extractelement <64 x i32> [[V]], i32 [[M]]
+; CHECK-NEXT:    [[M_GEPIDX1:%.*]] = zext i32 [[M]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[M_GEPIDX1]]
+; CHECK-NEXT:    [[A:%.*]] = load i32, ptr [[TMP1]], align 4
+; CHECK-NEXT:    [[M_GEPIDX:%.*]] = zext i32 [[M]] to i64
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[M_GEPIDX]]
+; CHECK-NEXT:    [[B:%.*]] = load i32, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    [[S:%.*]] = add i32 [[A]], [[B]]
 ; CHECK-NEXT:    ret i32 [[S]]
 ;
@@ -314,9 +344,12 @@ define i32 @may_free_but_not_write(ptr %p, i32 noundef %idx) {
 ; CHECK-LABEL: define i32 @may_free_but_not_write(
 ; CHECK-SAME: ptr [[P:%.*]], i32 noundef [[IDX:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 4
+; CHECK-NEXT:    [[IDX_FROZEN:%.*]] = freeze i32 [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = and i32 [[IDX_FROZEN]], 63
+; CHECK-NEXT:    [[DOTGEPIDX:%.*]] = zext i32 [[TMP0]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[DOTGEPIDX]]
+; CHECK-NEXT:    [[E:%.*]] = load i32, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    call void @may_free_elsewhere()
-; CHECK-NEXT:    [[E:%.*]] = extractelement <64 x i32> [[V]], i32 [[IDX]]
 ; CHECK-NEXT:    ret i32 [[E]]
 ;
 entry:
@@ -330,9 +363,12 @@ define i32 @nofree_call(ptr %p, i32 noundef %idx) {
 ; CHECK-LABEL: define i32 @nofree_call(
 ; CHECK-SAME: ptr [[P:%.*]], i32 noundef [[IDX:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 4
 ; CHECK-NEXT:    call void @nofree_elsewhere()
-; CHECK-NEXT:    [[E:%.*]] = extractelement <64 x i32> [[V]], i32 [[IDX]]
+; CHECK-NEXT:    [[IDX_FROZEN:%.*]] = freeze i32 [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = and i32 [[IDX_FROZEN]], 63
+; CHECK-NEXT:    [[DOTGEPIDX:%.*]] = zext i32 [[TMP0]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[DOTGEPIDX]]
+; CHECK-NEXT:    [[E:%.*]] = load i32, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    ret i32 [[E]]
 ;
 entry:
@@ -347,9 +383,12 @@ define i32 @unfreeable_argument(ptr noalias nofree readonly %p, i32 noundef %idx
 ; CHECK-LABEL: define i32 @unfreeable_argument(
 ; CHECK-SAME: ptr noalias nofree readonly [[P:%.*]], i32 noundef [[IDX:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[V:%.*]] = load <64 x i32>, ptr [[P]], align 4
 ; CHECK-NEXT:    call void @may_free_elsewhere()
-; CHECK-NEXT:    [[E:%.*]] = extractelement <64 x i32> [[V]], i32 [[IDX]]
+; CHECK-NEXT:    [[IDX_FROZEN:%.*]] = freeze i32 [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = and i32 [[IDX_FROZEN]], 63
+; CHECK-NEXT:    [[DOTGEPIDX:%.*]] = zext i32 [[TMP0]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[DOTGEPIDX]]
+; CHECK-NEXT:    [[E:%.*]] = load i32, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    ret i32 [[E]]
 ;
 entry:
