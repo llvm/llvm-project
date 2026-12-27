@@ -10475,3 +10475,80 @@ define <2 x i32> @test_padd_ws_ashr(<2 x i32> %a, i32 %b) {
   %res = add <2 x i32> %a, %splat
   ret <2 x i32> %res
 }
+
+define <4 x i16> @test_pssha_s_i16x4_mask255(<4 x i16> %a, i32 %shamt) {
+; RV32-LABEL: test_pssha_s_i16x4_mask255:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pssha.dhs a0, a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pssha_s_i16x4_mask255:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pssha.hs a0, a0, a1
+; RV64-NEXT:    ret
+  %masked = and i32 %shamt, 255
+  %res = call <4 x i16> @llvm.riscv.pssha.v4i16.i32(<4 x i16> %a, i32 %masked)
+  ret <4 x i16> %res
+}
+
+define <2 x i32> @test_psshar_s_i32x2_mask255(<2 x i32> %a, i32 %shamt) {
+; RV32-LABEL: test_psshar_s_i32x2_mask255:
+; RV32:       # %bb.0:
+; RV32-NEXT:    psshar.dws a0, a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_psshar_s_i32x2_mask255:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psshar.ws a0, a0, a1
+; RV64-NEXT:    ret
+  %masked = and i32 %shamt, 255
+  %res = call <2 x i32> @llvm.riscv.psshar.v2i32.i32(<2 x i32> %a, i32 %masked)
+  ret <2 x i32> %res
+}
+
+define <2 x i32> @test_psshl_s_u32x2_mask255(<2 x i32> %a, i32 %shamt) {
+; RV32-LABEL: test_psshl_s_u32x2_mask255:
+; RV32:       # %bb.0:
+; RV32-NEXT:    psshl.dws a0, a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_psshl_s_u32x2_mask255:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psshl.ws a0, a0, a1
+; RV64-NEXT:    ret
+  %masked = and i32 %shamt, 255
+  %res = call <2 x i32> @llvm.riscv.psshl.v2i32.i32(<2 x i32> %a, i32 %masked)
+  ret <2 x i32> %res
+}
+
+define <4 x i16> @test_psshlr_s_u16x4_mask255(<4 x i16> %a, i32 %shamt) {
+; RV32-LABEL: test_psshlr_s_u16x4_mask255:
+; RV32:       # %bb.0:
+; RV32-NEXT:    psshlr.dhs a0, a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_psshlr_s_u16x4_mask255:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psshlr.hs a0, a0, a1
+; RV64-NEXT:    ret
+  %masked = and i32 %shamt, 255
+  %res = call <4 x i16> @llvm.riscv.psshlr.v4i16.i32(<4 x i16> %a, i32 %masked)
+  ret <4 x i16> %res
+}
+
+define <4 x i16> @test_pssha_s_i16x4_mask127(<4 x i16> %a, i32 %shamt) {
+; RV32-LABEL: test_pssha_s_i16x4_mask127:
+; RV32:       # %bb.0:
+; RV32-NEXT:    andi a2, a2, 127
+; RV32-NEXT:    pssha.dhs a0, a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pssha_s_i16x4_mask127:
+; RV64:       # %bb.0:
+; RV64-NEXT:    andi a1, a1, 127
+; RV64-NEXT:    pssha.hs a0, a0, a1
+; RV64-NEXT:    ret
+  %masked = and i32 %shamt, 127
+  %res = call <4 x i16> @llvm.riscv.pssha.v4i16.i32(<4 x i16> %a, i32 %masked)
+  ret <4 x i16> %res
+}
