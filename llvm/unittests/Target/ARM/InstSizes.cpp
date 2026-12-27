@@ -236,15 +236,12 @@ TEST(InstSizes, PseudoInst) {
   runChecks(TM.get(), II, "", "  INLINEASM &\"movs  r0, #42\", 1\n", 6u,
             cmpInstSize);
 
-  // The asm falls through to its default destination, which has to follow it.
   runChecks(TM.get(), II,
             "  define void @foo() {\n"
             "  entry:\n"
             "    ret void\n"
             "  }\n",
             "  INLINEASM_BR &\"b ${0:l}\", 1, 13, blockaddress(@foo, "
-            "%ir-block.entry)\n"
-            "\n"
-            "  bb.1:\n",
+            "%ir-block.entry)\n",
             6u, cmpInstSize);
 }

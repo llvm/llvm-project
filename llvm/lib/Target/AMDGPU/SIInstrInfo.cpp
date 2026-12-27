@@ -3814,8 +3814,8 @@ void SIInstrInfo::insertSelect(MachineBasicBlock &MBB,
 }
 
 bool SIInstrInfo::isXcntDrain(const MachineInstr &MI) {
-  // An asm goto is a branch, but its asm is opaque and may not branch at all,
-  // so like any other inline asm, it isn't known to drain XCNT.
+  // An asm goto may be a branch, but its asm is opaque and may not branch at
+  // all, so like any other inline asm, it isn't known to drain XCNT.
   if (MI.isInlineAsm())
     return false;
 

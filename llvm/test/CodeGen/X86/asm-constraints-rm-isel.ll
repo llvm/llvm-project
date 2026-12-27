@@ -210,11 +210,11 @@ define i32 @test_output_i32_optnone() noinline optnone {
   ret i32 %r
 }
 
-; An asm goto output can be folded whether it's tied to an input or not, since
-; nothing follows the asm in its block.
+; The greedy allocator can't fold an asm goto output tied to an input, so it
+; stays a register as before. An untied one can be folded.
 define i32 @test_callbr_inout_i32(i32 %x) {
 ; CHECK-LABEL: name: test_callbr_inout_i32
-; CHECK: INLINEASM_BR {{.*}}, regdef:GR32{{[_A-Z0-9]*}} foldable, def %{{[0-9]+}}, reguse tiedto:$0, %{{[0-9]+}}(tied-def 3)
+; CHECK: INLINEASM_BR {{.*}}, regdef:GR32{{[_A-Z0-9]*}}, def %{{[0-9]+}}, reguse tiedto:$0, %{{[0-9]+}}(tied-def 3)
   %r = callbr i32 asm sideeffect "# $0 $2", "=rm,0,!i"(i32 %x)
       to label %fallthrough [label %indirect]
 fallthrough:
