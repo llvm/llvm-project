@@ -2244,6 +2244,7 @@ class LSRInstance {
 
   void CollectLoopInvariantFixupsAndFormulae();
 
+  static constexpr unsigned MaxReassociationDepth = 3;
   void GenerateReassociations(LSRUse &LU, unsigned LUIdx, Formula Base,
                               unsigned Depth = 0);
 
@@ -4029,6 +4030,7 @@ void LSRInstance::GenerateReassociationsImpl(LSRUse &LU, unsigned LUIdx,
   // Charge an extra level of recursion for every factor of 16 in the
   // number of operands.
   const unsigned WidthCost = Log2_32(AddOps.size()) >> 2;
+  const unsigned NextDepth = Depth + 1 + WidthCost;
 
   for (SmallVectorImpl<const SCEV *>::const_iterator J = AddOps.begin(),
                                                      JE = AddOps.end();
@@ -4038,10 +4040,10 @@ void LSRInstance::GenerateReassociationsImpl(LSRUse &LU, unsigned LUIdx,
     if (isa<SCEVUnknown>(*J) && !SE.isLoopInvariant(*J, L))
       continue;
 
-    // Rebuilding a wide sum for each invariant term is expensive. Keep
-    // invariant offsets together, but allow the pointer base to be split
-    // off for index reuse and constants to be folded into immediates.
-    if (WidthCost && !isa<SCEVConstant>(*J) &&
+    // On the last reassociation level, avoid rebuilding the sum for each
+    // invariant term. Still allow pointer bases to be split off for index
+    // reuse and constants to be folded into immediates.
+    if (NextDepth >= MaxReassociationDepth && !isa<SCEVConstant>(*J) &&
         !(*J)->getType()->isPointerTy() && SE.isLoopInvariant(*J, L))
       continue;
 
@@ -4103,8 +4105,7 @@ void LSRInstance::GenerateReassociationsImpl(LSRUse &LU, unsigned LUIdx,
     F.canonicalize(*L);
 
     if (InsertFormula(LU, LUIdx, F))
-      GenerateReassociations(LU, LUIdx, LU.Formulae.back(),
-                             Depth + 1 + WidthCost);
+      GenerateReassociations(LU, LUIdx, LU.Formulae.back(), NextDepth);
   }
 }
 
@@ -4113,7 +4114,7 @@ void LSRInstance::GenerateReassociations(LSRUse &LU, unsigned LUIdx,
                                          Formula Base, unsigned Depth) {
   assert(Base.isCanonical(*L) && "Input must be in the canonical form");
   // Arbitrarily cap recursion to protect compile time.
-  if (Depth >= 3)
+  if (Depth >= MaxReassociationDepth)
     return;
 
   for (size_t i = 0, e = Base.BaseRegs.size(); i != e; ++i)

@@ -3,14 +3,16 @@
 
 target triple = "x86_64-unknown-linux-gnu"
 
-; Look before filtering. The pointer can be separated from the integer
-; offset, but individual invariant addends should stay in the sum.
-; GEN: After generating reuse formulae:
+; With 17 operands (including the pointer and recurrence), the first split
+; advances the depth from 0 to 2. At depth 2, allow splitting off the pointer
+; but avoid building a new recurrence for every pair of invariant addends.
+; GEN-LABEL: After generating reuse formulae:
 ; GEN: LSR Use: Kind=Address
-; GEN-NOT: reg(%a{{[0-9]+}})
-; GEN: reg(%p) + 1*reg({
-; GEN-NOT: reg(%a{{[0-9]+}})
-; GEN: Filtering for use
+; GEN: reg(%a{{[0-9]+}}) + 1*reg({
+; GEN-NOT: reg(%a{{[0-9]+}}) + reg(%a{{[0-9]+}})
+; GEN: reg(%a{{[0-9]+}}) + reg(%p) + 1*reg({
+; GEN-NOT: reg(%a{{[0-9]+}}) + reg(%a{{[0-9]+}})
+; GEN-LABEL: Filtering for use
 ;
 ; CHECK-LABEL: @wide(
 ; CHECK: [[BASE:%.*]] = getelementptr i8, ptr %p, i64
