@@ -45,9 +45,9 @@ implemented as a:
   most probably are bugs (rather than style or readability issues), can be
   implemented effectively and with extremely low false-positive rate, it may
   make a good Clang diagnostic.
-- *Clang static analyzer check*: if the check requires some sort of control flow
+- *Clang Static Analyzer check*: if the check requires some sort of control flow
   analysis, it should probably be implemented as a static analyzer check.
-- *clang-tidy check* is a good choice for linter-style checks, checks that are
+- *Clang-Tidy check* is a good choice for linter-style checks, checks that are
   related to a certain coding style, checks that address code readability, etc.
 
 ## Preparing your Workspace
@@ -115,7 +115,7 @@ First, if you're not familiar with LLVM development, read through the [Getting
 Started with the LLVM System][getting started with the llvm system] document for
 instructions on setting up your workflow and the
 [LLVM Coding Standards][llvm coding standards] document to familiarize yourself
-with the coding style used in the project. Code reviews for clang-tidy
+with the coding style used in the project. Code reviews for Clang-Tidy
 contributions are done through [LLVM Github][llvm github].
 
 Next, you need to decide which module the check belongs to. Modules
