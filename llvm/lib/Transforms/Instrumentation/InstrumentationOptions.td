@@ -808,6 +808,8 @@ defm : BoolField<"tsan-instrument-read-before-write", "false",
   "Do not eliminate read instrumentation for read-before-writes">;
 defm : BoolField<"tsan-omit-by-pointer-capturing", "true",
   "Omit accesses due to pointer capturing">;
+defm : BoolField<"tsan-omit-covered-reads", "true",
+  "Omit reads covered by an earlier access in the same basic block">;
 
 // TypeSanitizer.cpp
 defm : BoolField<"tysan-outline-instrumentation", "true",

@@ -21,6 +21,7 @@
 #include "llvm/Transforms/Instrumentation/ThreadSanitizer.h"
 #include "InstrumentationOptions.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -45,6 +46,7 @@
 #include "llvm/Transforms/Utils/Instrumentation.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
+#include <optional>
 
 using namespace llvm;
 
@@ -61,6 +63,8 @@ STATISTIC(NumOmittedReadsFromConstantGlobals,
           "Number of reads from constant globals");
 STATISTIC(NumOmittedReadsFromVtable, "Number of vtable reads");
 STATISTIC(NumOmittedNonCaptured, "Number of accesses ignored due to capturing");
+STATISTIC(NumOmittedCoveredReads,
+          "Number of reads covered by an earlier access in the same block");
 
 const char kTsanModuleCtorName[] = "tsan.module_ctor";
 const char kTsanInitName[] = "__tsan_init";
@@ -107,6 +111,8 @@ private:
   void chooseInstructionsToInstrument(SmallVectorImpl<Instruction *> &Local,
                                       SmallVectorImpl<InstructionInfo> &All,
                                       const DataLayout &DL);
+  void omitCoveredReads(SmallVectorImpl<InstructionInfo> &All, size_t Start,
+                        const DataLayout &DL);
   bool addrPointsToConstantData(Value *Addr);
   int getMemoryAccessFuncIndex(Type *OrigTy, Value *Addr, const DataLayout &DL);
   void InsertRuntimeIgnores(Function &F);
@@ -399,12 +405,13 @@ bool ThreadSanitizer::addrPointsToConstantData(Value *Addr) {
 // Instrumenting some of the accesses may be proven redundant.
 // Currently handled:
 //  - read-before-write (within same BB, no calls or atomics between)
+//  - read covered by an earlier access (same conditions, see omitCoveredReads)
 //  - not captured variables
 //
 // We do not handle some of the patterns that should not survive
 // after the classic compiler optimizations.
-// E.g. two reads from the same temp should be eliminated by CSE,
-// two writes should be eliminated by DSE, etc.
+// E.g. two reads from the same temp with no store between them should be
+// eliminated by CSE, two writes should be eliminated by DSE, etc.
 //
 // 'Local' is a vector of insns within the same BB, with no calls or atomic
 // accesses between them.
@@ -412,6 +419,9 @@ bool ThreadSanitizer::addrPointsToConstantData(Value *Addr) {
 void ThreadSanitizer::chooseInstructionsToInstrument(
     SmallVectorImpl<Instruction *> &Local,
     SmallVectorImpl<InstructionInfo> &All, const DataLayout &DL) {
+  // The entries added below are in reverse program order; omitCoveredReads
+  // relies on it.
+  const size_t Start = All.size();
   DenseMap<Value *, size_t> WriteTargets; // Map of addresses to index in All
   // Iterate from the end.
   for (Instruction *I : reverse(Local)) {
@@ -469,7 +479,69 @@ void ThreadSanitizer::chooseInstructionsToInstrument(
       WriteTargets[Addr] = All.size() - 1;
     }
   }
+  // The flags below select entry points that only KCSAN implements, whose
+  // watchpoints do not follow happens-before.
+  if (Opts.tsan_omit_covered_reads && !Opts.tsan_distinguish_volatile &&
+      !Opts.tsan_compound_read_before_write)
+    omitCoveredReads(All, Start, DL);
   Local.clear();
+}
+
+// The size of an access whose check covers exactly its bytes within one 8-byte
+// shadow cell: an aligned access of 1, 2, 4 or 8 bytes.
+static std::optional<uint64_t> getSizeWithinOneCell(const Instruction *I,
+                                                    const DataLayout &DL) {
+  if (getLoadStorePointerOperand(I)->isSwiftError())
+    return std::nullopt;
+  const TypeSize Size = DL.getTypeStoreSize(getLoadStoreType(I));
+  if (Size.isScalable())
+    return std::nullopt;
+  const uint64_t Bytes = Size.getFixedValue();
+  if (!isPowerOf2_64(Bytes) || Bytes > 8 ||
+      getLoadStoreAlignment(I).value() < Bytes)
+    return std::nullopt;
+  return Bytes;
+}
+
+// A read B needs no check when an earlier access A to the same address is
+// checked and covers all bytes of B within one shadow cell. All[Start..] come
+// from one Local, which holds no call and no atomic access: a write racing
+// with B is then unordered with A too, and the race is reported at A (unless
+// A's record has left the shadow by then, as with read-before-write).
+// A vtable pointer load and a plain access do not cover each other, so that a
+// race keeps its kind in the report, and a vtable pointer store covers nothing:
+// __tsan_vptr_update leaves the shadow alone when the value does not change.
+void ThreadSanitizer::omitCoveredReads(SmallVectorImpl<InstructionInfo> &All,
+                                       size_t Start, const DataLayout &DL) {
+  // The largest size checked so far at an address, per kind of access.
+  SmallDenseMap<PointerIntPair<Value *, 1, bool>, uint64_t, 8> Checked;
+  SmallVector<bool, 8> Omit(All.size() - Start);
+  // All[Start..] is in reverse program order.
+  for (size_t I = All.size(); I-- > Start;) {
+    Instruction *Inst = All[I].Inst;
+    const bool IsWrite = isa<StoreInst>(Inst);
+    const bool IsVptr = isVtableAccess(Inst);
+    if (IsWrite && IsVptr)
+      continue;
+    const std::optional<uint64_t> Size = getSizeWithinOneCell(Inst, DL);
+    if (!Size)
+      continue;
+    auto [It, Inserted] =
+        Checked.try_emplace({getLoadStorePointerOperand(Inst), IsVptr}, *Size);
+    if (Inserted)
+      continue;
+    if (!IsWrite && It->second >= *Size) {
+      Omit[I - Start] = true;
+      ++NumOmittedCoveredReads;
+      continue;
+    }
+    It->second = std::max(It->second, *Size);
+  }
+  size_t Out = Start;
+  for (size_t I = Start; I < All.size(); ++I)
+    if (!Omit[I - Start])
+      All[Out++] = All[I];
+  All.truncate(Out);
 }
 
 static bool isTsanAtomic(const Instruction *I) {
