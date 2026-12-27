@@ -56,7 +56,7 @@ static llvm::symbolize::ErrorHandler symbolize_error_handler(
 }
 
 // Returns false if the result was truncated.
-static bool copyResult(const std::string &Result, char *Buffer, int MaxLength) {
+static bool copyResult(const std::string& Result, char* Buffer, int MaxLength) {
   if (MaxLength <= 0)
     return false;
   size_t Length = std::min<size_t>(Result.size(), MaxLength - 1);
