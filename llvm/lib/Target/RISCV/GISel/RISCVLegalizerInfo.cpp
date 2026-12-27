@@ -197,7 +197,12 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .customIf(typeIsLegalBoolVec(1, BoolVecTys, ST))
       .maxScalar(0, sXLen);
 
-  getActionDefinitionsBuilder(G_TRUNC).alwaysLegal();
+  getActionDefinitionsBuilder(G_TRUNC)
+      .customIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST)))
+      // FIXME: Truncate to i1 vectors with vand and vmsne.
+      .unsupportedIf(typeIsLegalBoolVec(0, BoolVecTys, ST))
+      .alwaysLegal();
 
   {
     LegalityPredicate ValidSextInRegWidth = all(sizeIs(0, 64), immIs(0, 32));
@@ -2067,6 +2072,31 @@ bool RISCVLegalizerInfo::legalizeFPExtTrunc(MachineInstr &MI,
   return true;
 }
 
+bool RISCVLegalizerInfo::legalizeVecTrunc(MachineInstr &MI,
+                                          MachineIRBuilder &MIB) const {
+  MachineRegisterInfo &MRI = *MIB.getMRI();
+  Register Dst = MI.getOperand(0).getReg();
+  Register Src = MI.getOperand(1).getReg();
+  LLT DstTy = MRI.getType(Dst);
+  LLT SrcTy = MRI.getType(Src);
+
+  // Use an all-ones mask and VLMAX, as SelectionDAG does.
+  auto [Mask, VL] = buildDefaultVLOps(DstTy, MIB, MRI);
+
+  // vnsrl.wi halves the element width, so truncate in steps.
+  unsigned DstBits = DstTy.getScalarSizeInBits();
+  for (unsigned Bits = SrcTy.getScalarSizeInBits() / 2; Bits > DstBits;
+       Bits /= 2) {
+    LLT MidTy = DstTy.changeElementType(LLT::integer(Bits));
+    Src = MIB.buildInstr(RISCV::G_TRUNC_VECTOR_VL, {MidTy}, {Src, Mask, VL})
+              .getReg(0);
+  }
+  MIB.buildInstr(RISCV::G_TRUNC_VECTOR_VL, {Dst}, {Src, Mask, VL});
+
+  MI.eraseFromParent();
+  return true;
+}
+
 bool RISCVLegalizerInfo::legalizeInsertSubvector(MachineInstr &MI,
                                                  LegalizerHelper &Helper,
                                                  MachineIRBuilder &MIB) const {
@@ -2537,6 +2567,8 @@ bool RISCVLegalizerInfo::legalizeCustom(
   case TargetOpcode::G_FPEXT:
   case TargetOpcode::G_FPTRUNC:
     return legalizeFPExtTrunc(MI, MIRBuilder);
+  case TargetOpcode::G_TRUNC:
+    return legalizeVecTrunc(MI, MIRBuilder);
   case TargetOpcode::G_BITREVERSE:
     return legalizeBitreverse(MI, MIRBuilder);
   case TargetOpcode::G_LOAD:
