@@ -3504,9 +3504,11 @@ Instruction *InstCombinerImpl::foldICmpBitCast(ICmpInst &Cmp) {
       // the FP extend/truncate because that cast does not change the sign-bit.
       // This is true for all standard IEEE-754 types and the X86 80-bit type.
       // The sign-bit is always the most significant bit in those types.
+      // For a NaN result, LangRef allows a non-deterministic sign bit, so only
+      // fold when the cast has a single use (otherwise uses could disagree).
       if (isSignBitCheck(Pred, *C, TrueIfSigned) &&
-          (match(BCSrcOp, m_FPExt(m_Value(X))) ||
-           match(BCSrcOp, m_FPTrunc(m_Value(X))))) {
+          (match(BCSrcOp, m_OneUse(m_FPExt(m_Value(X)))) ||
+           match(BCSrcOp, m_OneUse(m_FPTrunc(m_Value(X)))))) {
         // (bitcast (fpext/fptrunc X)) to iX) < 0 --> (bitcast X to iY) < 0
         // (bitcast (fpext/fptrunc X)) to iX) > -1 --> (bitcast X to iY) > -1
         Type *XType = X->getType();
