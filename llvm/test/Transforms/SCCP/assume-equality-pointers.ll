@@ -220,6 +220,34 @@ define ptr addrspace(1) @maybe_different_ptr_prov_addrspacecast(ptr %x) {
   ret ptr addrspace(1) %cast
 }
 
+@arr = external global i8
+
+define { ptr } @maybe_different_ptr_prov_aggregate(ptr %p) {
+; CHECK-LABEL: define { ptr } @maybe_different_ptr_prov_aggregate(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[P]], @arr
+; CHECK-NEXT:    br i1 [[CMP]], label %[[IF:.*]], label %[[EXIT:.*]]
+; CHECK:       [[IF]]:
+; CHECK-NEXT:    [[INSERT:%.*]] = insertvalue { ptr } poison, ptr [[P]], 0
+; CHECK-NEXT:    ret { ptr } [[INSERT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    call void @llvm.trap()
+; CHECK-NEXT:    unreachable
+;
+entry:
+  %cmp = icmp eq ptr %p, @arr
+  br i1 %cmp, label %if, label %exit
+
+if:
+  %insert = insertvalue { ptr } poison, ptr %p, 0
+  ret { ptr } %insert
+
+exit:
+  call void @llvm.trap()
+  unreachable
+}
+
 define i1 @assume_pointers_equality_can_replace_valid(ptr %x, ptr %y) {
 ; CHECK-LABEL: define i1 @assume_pointers_equality_can_replace_valid(
 ; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) {
