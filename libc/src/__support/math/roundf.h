@@ -1,9 +1,14 @@
-//===-- Implementation header for roundf ------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for roundf.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ROUNDF_H
@@ -13,7 +18,6 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
-#include "src/__support/macros/properties/architectures.h"
 #include "src/__support/macros/properties/compiler.h"
 #include "src/__support/macros/properties/cpu_features.h"
 
@@ -50,10 +54,9 @@ LIBC_INLINE LIBC_CONSTEXPR float roundf(float x) {
 #if __has_builtin(__builtin_roundf) && !defined(LIBC_USE_CONSTEXPR) &&         \
     (defined(__LIBC_USE_BUILTIN_ROUND) ||                                      \
      (defined(LIBC_COMPILER_IS_CLANG) &&                                       \
-      defined(LIBC_TARGET_CPU_HAS_FPU_FLOAT) &&                                \
-      (!defined(__ARM_ARCH) || (__ARM_ARCH >= 8)) &&                           \
-      (!defined(LIBC_TARGET_ARCH_IS_X86) ||                                    \
-       defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY))))
+      (defined(LIBC_TARGET_CPU_HAS_ROUND_FLOAT) ||                             \
+       (defined(LIBC_TARGET_CPU_HAS_SSE4_1) &&                                 \
+        defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)))))
   return __builtin_roundf(x);
 #else
   return fputil::round(x);
