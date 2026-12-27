@@ -8,8 +8,12 @@ define <4 x i1> @trunc(<4 x i32> %x, <4 x i32> %y) {
 ; CHECK-SAME: <4 x i32> [[X:%.*]], <4 x i32> [[Y:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:    [[A:%.*]] = trunc <4 x i32> [[X]] to <4 x i8>
 ; CHECK-NEXT:    [[B:%.*]] = trunc <4 x i32> [[Y]] to <4 x i8>
+; CHECK-NEXT:    [[C:%.*]] = trunc <4 x i32> [[X]] to <4 x i16>
+; CHECK-NEXT:    [[D:%.*]] = trunc <4 x i32> [[Y]] to <4 x i16>
 ; CHECK-NEXT:    [[P:%.*]] = icmp ult <4 x i8> [[A]], [[B]]
-; CHECK-NEXT:    ret <4 x i1> [[P]]
+; CHECK-NEXT:    [[Q:%.*]] = icmp ult <4 x i16> [[C]], [[D]]
+; CHECK-NEXT:    [[R:%.*]] = shufflevector <4 x i1> [[P]], <4 x i1> [[Q]], <4 x i32> <i32 0, i32 1, i32 6, i32 7>
+; CHECK-NEXT:    ret <4 x i1> [[R]]
 ;
   %a = trunc <4 x i32> %x to <4 x i8>
   %b = trunc <4 x i32> %y to <4 x i8>
@@ -26,8 +30,12 @@ define <4 x i1> @sitofp(<4 x i32> %x, <4 x i32> %y) {
 ; CHECK-SAME: <4 x i32> [[X:%.*]], <4 x i32> [[Y:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[A:%.*]] = sitofp <4 x i32> [[X]] to <4 x float>
 ; CHECK-NEXT:    [[B:%.*]] = sitofp <4 x i32> [[Y]] to <4 x float>
+; CHECK-NEXT:    [[C:%.*]] = sitofp <4 x i32> [[X]] to <4 x double>
+; CHECK-NEXT:    [[D:%.*]] = sitofp <4 x i32> [[Y]] to <4 x double>
 ; CHECK-NEXT:    [[P:%.*]] = fcmp olt <4 x float> [[A]], [[B]]
-; CHECK-NEXT:    ret <4 x i1> [[P]]
+; CHECK-NEXT:    [[Q:%.*]] = fcmp olt <4 x double> [[C]], [[D]]
+; CHECK-NEXT:    [[R:%.*]] = shufflevector <4 x i1> [[P]], <4 x i1> [[Q]], <4 x i32> <i32 0, i32 1, i32 6, i32 7>
+; CHECK-NEXT:    ret <4 x i1> [[R]]
 ;
   %a = sitofp <4 x i32> %x to <4 x float>
   %b = sitofp <4 x i32> %y to <4 x float>
@@ -44,8 +52,12 @@ define <4 x i1> @fptosi_sat(<4 x float> %x, <4 x float> %y) {
 ; CHECK-SAME: <4 x float> [[X:%.*]], <4 x float> [[Y:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[A:%.*]] = call <4 x i8> @llvm.fptosi.sat.v4i8.v4f32(<4 x float> [[X]])
 ; CHECK-NEXT:    [[B:%.*]] = call <4 x i8> @llvm.fptosi.sat.v4i8.v4f32(<4 x float> [[Y]])
+; CHECK-NEXT:    [[C:%.*]] = call <4 x i16> @llvm.fptosi.sat.v4i16.v4f32(<4 x float> [[X]])
+; CHECK-NEXT:    [[D:%.*]] = call <4 x i16> @llvm.fptosi.sat.v4i16.v4f32(<4 x float> [[Y]])
 ; CHECK-NEXT:    [[P:%.*]] = icmp sgt <4 x i8> [[A]], [[B]]
-; CHECK-NEXT:    ret <4 x i1> [[P]]
+; CHECK-NEXT:    [[Q:%.*]] = icmp sgt <4 x i16> [[C]], [[D]]
+; CHECK-NEXT:    [[R:%.*]] = shufflevector <4 x i1> [[P]], <4 x i1> [[Q]], <4 x i32> <i32 0, i32 1, i32 6, i32 7>
+; CHECK-NEXT:    ret <4 x i1> [[R]]
 ;
   %a = call <4 x i8> @llvm.fptosi.sat.v4i8.v4f32(<4 x float> %x)
   %b = call <4 x i8> @llvm.fptosi.sat.v4i8.v4f32(<4 x float> %y)
@@ -84,4 +96,23 @@ define <4 x i1> @bitcast_other_lane_count(<2 x i32> %x0, <2 x i32> %y0) {
   %h = shufflevector <8 x i1> %q, <8 x i1> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>
   %r = shufflevector <4 x i1> %p, <4 x i1> %h, <4 x i32> <i32 0, i32 1, i32 4, i32 5>
   ret <4 x i1> %r
+}
+
+; One cast has a scalar source, the other a vector of one lane.
+define <4 x i32> @scalar_and_one_lane(<1 x i64> %x, i64 %y) {
+; CHECK-LABEL: define <4 x i32> @scalar_and_one_lane(
+; CHECK-SAME: <1 x i64> [[X:%.*]], i64 [[Y:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[A:%.*]] = add <1 x i64> [[X]], splat (i64 5)
+; CHECK-NEXT:    [[B:%.*]] = add i64 [[Y]], 5
+; CHECK-NEXT:    [[BA:%.*]] = bitcast <1 x i64> [[A]] to <2 x i32>
+; CHECK-NEXT:    [[BB:%.*]] = bitcast i64 [[B]] to <2 x i32>
+; CHECK-NEXT:    [[S:%.*]] = shufflevector <2 x i32> [[BA]], <2 x i32> [[BB]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    ret <4 x i32> [[S]]
+;
+  %a = add <1 x i64> %x, <i64 5>
+  %b = add i64 %y, 5
+  %ba = bitcast <1 x i64> %a to <2 x i32>
+  %bb = bitcast i64 %b to <2 x i32>
+  %s = shufflevector <2 x i32> %ba, <2 x i32> %bb, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  ret <4 x i32> %s
 }

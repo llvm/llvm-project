@@ -4062,12 +4062,18 @@ bool VectorCombine::foldShuffleToIdentity(Instruction &I) {
         return false;
       if (V->getValueID() != FrontV->getValueID())
         return false;
+      // Below a compare or a cast the lanes can differ in type.
+      if (V->getType()->getScalarType() != FrontV->getType()->getScalarType())
+        return false;
       if (auto *CI = dyn_cast<CmpInst>(V))
         if (CI->getPredicate() != cast<CmpInst>(FrontV)->getPredicate())
           return false;
       if (auto *CI = dyn_cast<CastInst>(V))
+        // A bitcast can also have a scalar source, next to one with one lane.
         if (CI->getSrcTy()->getScalarType() !=
-            cast<CastInst>(FrontV)->getSrcTy()->getScalarType())
+                cast<CastInst>(FrontV)->getSrcTy()->getScalarType() ||
+            CI->getSrcTy()->isVectorTy() !=
+                cast<CastInst>(FrontV)->getSrcTy()->isVectorTy())
           return false;
       if (auto *SI = dyn_cast<SelectInst>(V))
         if (!isa<VectorType>(SI->getOperand(0)->getType()) ||
