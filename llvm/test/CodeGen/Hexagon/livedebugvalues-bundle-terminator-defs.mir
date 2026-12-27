@@ -3,9 +3,9 @@
 
 # A packet with a branch is a terminator, so no DBG_VALUE can follow it, but
 # what its instructions write still ends the locations there, so the packet's
-# successors don't get them. Nor can a parameter's entry value take over from
-# a location that the packet overwrites, since that needs a DBG_VALUE after the
-# packet too.
+# successors don't get them. A parameter's entry value that takes over from a
+# location that the packet overwrites can't follow the packet either, so it
+# takes effect in the packet's successors instead.
 
 --- |
   define void @test_def_in_branch_packet() !dbg !10 { ret void }
@@ -125,6 +125,7 @@ body: |
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   liveins: $r31
   ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   DBG_VALUE $r0, $noreg, !9, !DIExpression(DW_OP_LLVM_entry_value, 1), debug-location !DILocation(line: 3, scope: !7)
   ; CHECK-NEXT:   PS_jmpret $r31, implicit-def dead $pc, debug-location !DILocation(line: 3, scope: !7)
   bb.0:
     successors: %bb.1
