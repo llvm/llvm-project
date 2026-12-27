@@ -901,8 +901,7 @@ static Value *foldSelectICmpAndZeroShl(const ICmpInst *Cmp, Value *TVal,
       !match(TVal, m_Zero()) || !match(FVal, m_Shl(m_Specific(X), m_APInt(C2))))
     return nullptr;
 
-  if (!C1->isMask() ||
-      C1->countLeadingZeros() != static_cast<unsigned>(C2->getZExtValue()))
+  if (!C1->isMask() || *C2 != C1->countLeadingZeros())
     return nullptr;
 
   auto *FI = dyn_cast<Instruction>(FVal);
