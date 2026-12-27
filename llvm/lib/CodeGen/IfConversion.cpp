@@ -991,6 +991,14 @@ bool IfConverterImpl::ValidDiamond(BBInfo &TrueBBI, BBInfo &FalseBBI,
     return false;
   if (!TT && (TrueBBI.IsBrAnalyzable || FalseBBI.IsBrAnalyzable))
     return false;
+
+  // Neither side can be analyzed, so they have to end in the same
+  // instructions, which become the head's tail. That tail can fall through to
+  // only one block, so a side that can fall through, such as one that ends in
+  // an INLINEASM_BR with no branch after it, would lose its fallthrough.
+  if (!TT && (TrueBBI.BB->canFallThrough() || FalseBBI.BB->canFallThrough()))
+    return false;
+
   if  (TrueBBI.BB->pred_size() > 1 || FalseBBI.BB->pred_size() > 1)
     return false;
 
