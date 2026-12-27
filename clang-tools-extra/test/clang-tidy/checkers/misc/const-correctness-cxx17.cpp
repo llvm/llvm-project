@@ -58,6 +58,8 @@ struct GenericLambdaWidget {
   bool update(int) { return true; }
   bool read(int) const { return true; }
   static bool helper(int) { return true; }
+  bool change(int);
+  bool change(double);
 };
 
 struct GenericLambdaContext {
@@ -87,4 +89,11 @@ void generic_lambda_pointee(GenericLambdaContext &context, int key) {
     return widget->helper(value);
   };
   visit_static(key);
+
+  const auto visit_overloaded = [&](const auto &value) {
+    auto *widget = context.lookup(key);
+    // CHECK-FIXES: auto *widget = context.lookup(key);
+    return widget->change(value);
+  };
+  visit_overloaded(key);
 }
