@@ -77,15 +77,15 @@ void ARCPassConfig::addIRPasses() {
 }
 
 bool ARCPassConfig::addInstSelector() {
-  addPass(createARCISelDag(getARCTargetMachine(), getOptLevel()));
+  addPass(createARCISelDagLegacyPass(getARCTargetMachine(), getOptLevel()));
   return false;
 }
 
 void ARCPassConfig::addPreEmitPass() { addPass(createARCBranchFinalizePass()); }
 
 void ARCPassConfig::addPreRegAlloc() {
-    addPass(createARCExpandPseudosPass());
-    addPass(createARCOptAddrMode());
+  addPass(createARCExpandPseudosLegacyPass());
+  addPass(createARCOptAddrMode());
 }
 
 MachineFunctionInfo *ARCTargetMachine::createMachineFunctionInfo(
