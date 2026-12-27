@@ -1932,17 +1932,6 @@ gentbl_cc_library(
 )
 
 gentbl_cc_library(
-    name = "R600TargetParserDefGen",
-    tbl_outs = {"include/llvm/TargetParser/R600TargetParserDef.inc": ["-gen-amdgpu-target-def"]},
-    tblgen = ":llvm-min-tblgen",
-    td_file = "lib/Target/AMDGPU/R600TargetParserDef.td",
-    deps = [
-        ":AMDGPUTargetTdFiles",
-        ":CommonTargetTdFiles",
-    ],
-)
-
-gentbl_cc_library(
     name = "PPCGenTargetFeaturesGen",
     tbl_outs = {"include/llvm/TargetParser/PPCGenTargetFeatures.inc": ["-gen-target-features"]},
     tblgen = ":llvm-tblgen",
@@ -2045,7 +2034,6 @@ cc_library(
         "include/llvm/TargetParser/AMDGPUTargetParserDef.inc",
         "include/llvm/TargetParser/AVRGenTargetFeatures.inc",
         "include/llvm/TargetParser/RISCVTargetParserDef.inc",
-        "include/llvm/TargetParser/R600TargetParserDef.inc",
     ] + glob([
         "include/llvm/TargetParser/*.def",
     ]),
@@ -3194,7 +3182,6 @@ llvm_target_lib_list = [lib for lib in [
         "tbl_deps": [
             ":AMDGPUOptionsTableGen",
             ":amdgpu_isel_target_gen",
-            ":r600_target_gen",
         ],
     },
     {
@@ -4353,57 +4340,6 @@ gentbl_cc_library(
     },
     tblgen = ":llvm-tblgen",
     td_file = "lib/Target/AMDGPU/AMDGPUGISel.td",
-    deps = [
-        ":AMDGPUTargetTdFiles",
-        ":CommonTargetTdFiles",
-    ],
-)
-
-gentbl_cc_library(
-    name = "r600_target_gen",
-    strip_include_prefix = "lib/Target/AMDGPU",
-    tbl_outs = [
-        (
-            ["-gen-asm-writer"],
-            "lib/Target/AMDGPU/R600GenAsmWriter.inc",
-        ),
-        (
-            ["-gen-callingconv"],
-            "lib/Target/AMDGPU/R600GenCallingConv.inc",
-        ),
-        (
-            ["-gen-dag-isel"],
-            "lib/Target/AMDGPU/R600GenDAGISel.inc",
-        ),
-        (
-            ["-gen-dfa-packetizer"],
-            "lib/Target/AMDGPU/R600GenDFAPacketizer.inc",
-        ),
-        (
-            ["-gen-instr-info"],
-            "lib/Target/AMDGPU/R600GenInstrInfo.inc",
-        ),
-        (
-            ["-gen-emitter"],
-            "lib/Target/AMDGPU/R600GenMCCodeEmitter.inc",
-        ),
-        (
-            ["-gen-register-info"],
-            [
-                "lib/Target/AMDGPU/R600GenRegisterInfo.inc",
-                "lib/Target/AMDGPU/R600GenRegisterInfoEnums.inc",
-                "lib/Target/AMDGPU/R600GenRegisterInfoMCDesc.inc",
-                "lib/Target/AMDGPU/R600GenRegisterInfoHeader.inc",
-                "lib/Target/AMDGPU/R600GenRegisterInfoTargetDesc.inc",
-            ],
-        ),
-        (
-            ["-gen-subtarget"],
-            "lib/Target/AMDGPU/R600GenSubtargetInfo.inc",
-        ),
-    ],
-    tblgen = ":llvm-tblgen",
-    td_file = "lib/Target/AMDGPU/R600.td",
     deps = [
         ":AMDGPUTargetTdFiles",
         ":CommonTargetTdFiles",
