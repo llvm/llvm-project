@@ -188,3 +188,161 @@ func.func @vector_multi_reduction_1d_fastmath(%arg0: vector<8xf32>, %acc: f32) -
 }
 // ALL-LABEL: func @vector_multi_reduction_1d_fastmath
 //       ALL: vector.reduction <maxnumf>, %{{.+}}, %{{.+}} fastmath<nnan> : vector<8xf32> into f32
+
+// -----
+
+// Both dims scalable: scalable outer dim and scalable reduction dim.
+// The inner-parallel strategy transposes to vector<[4]x[2]xf32> and unrolls
+// the fixed part of the outer dim (which is 0 here, so no unrolling).
+// The inner-reduction strategy cannot unroll either scalable dim.
+func.func @vector_multi_reduction_both_scalable(%arg0: vector<[2]x[4]xf32>, %acc: vector<[2]xf32>) -> vector<[2]xf32> {
+    %0 = vector.multi_reduction <mul>, %arg0, %acc [1] : vector<[2]x[4]xf32> to vector<[2]xf32>
+    return %0 : vector<[2]xf32>
+}
+//       ALL-LABEL: func @vector_multi_reduction_both_scalable
+//        ALL-SAME: %[[INPUT:.+]]: vector<[2]x[4]xf32>, %[[ACC:.+]]: vector<[2]xf32>
+//  INNER-PARALLEL: %[[TRANSPOSED:.+]] = vector.transpose %[[INPUT]], [1, 0] : vector<[2]x[4]xf32> to vector<[4]x[2]xf32>
+//  INNER-PARALLEL: %[[V0:.+]] = vector.extract %[[TRANSPOSED]][0] : vector<[2]xf32> from vector<[4]x[2]xf32>
+//  INNER-PARALLEL: %[[RV0:.+]] = arith.mulf %[[V0]], %[[ACC]] : vector<[2]xf32>
+//  INNER-PARALLEL: %[[V1:.+]] = vector.extract %[[TRANSPOSED]][1] : vector<[2]xf32> from vector<[4]x[2]xf32>
+//  INNER-PARALLEL: %[[RV01:.+]] = arith.mulf %[[V1]], %[[RV0]] : vector<[2]xf32>
+//  INNER-PARALLEL: %[[V2:.+]] = vector.extract %[[TRANSPOSED]][2] : vector<[2]xf32> from vector<[4]x[2]xf32>
+//  INNER-PARALLEL: %[[RV012:.+]] = arith.mulf %[[V2]], %[[RV01]] : vector<[2]xf32>
+//  INNER-PARALLEL: %[[V3:.+]] = vector.extract %[[TRANSPOSED]][3] : vector<[2]xf32> from vector<[4]x[2]xf32>
+//  INNER-PARALLEL: %[[RESULT_VEC:.+]] = arith.mulf %[[V3]], %[[RV012]] : vector<[2]xf32>
+//  INNER-PARALLEL: return %[[RESULT_VEC]] : vector<[2]xf32>
+
+// -----
+
+// Both dims scalable: scalable reduction dim, fixed outer dim.
+func.func @vector_multi_reduction_scalable_reduction_fixed_outer(%arg0: vector<2x[4]xf32>, %acc: vector<2xf32>) -> vector<2xf32> {
+    %0 = vector.multi_reduction <add>, %arg0, %acc [1] : vector<2x[4]xf32> to vector<2xf32>
+    return %0 : vector<2xf32>
+}
+//       ALL-LABEL: func @vector_multi_reduction_scalable_reduction_fixed_outer
+//        ALL-SAME: %[[INPUT:.+]]: vector<2x[4]xf32>, %[[ACC:.+]]: vector<2xf32>
+// INNER-REDUCTION: %[[V0:.+]] = vector.extract %[[INPUT]][0] : vector<[4]xf32> from vector<2x[4]xf32>
+// INNER-REDUCTION: %[[ACC0:.+]] = vector.extract %[[ACC]][0] : f32 from vector<2xf32>
+// INNER-REDUCTION: %[[RV0:.+]] = vector.reduction <add>, %[[V0]], %[[ACC0]] : vector<[4]xf32> into f32
+// INNER-REDUCTION: %[[RESULT_VEC_0:.+]] = vector.insert %[[RV0]], %{{.+}} [0] : f32 into vector<2xf32>
+// INNER-REDUCTION: %[[V1:.+]] = vector.extract %[[INPUT]][1] : vector<[4]xf32> from vector<2x[4]xf32>
+// INNER-REDUCTION: %[[ACC1:.+]] = vector.extract %[[ACC]][1] : f32 from vector<2xf32>
+// INNER-REDUCTION: %[[RV1:.+]] = vector.reduction <add>, %[[V1]], %[[ACC1]] : vector<[4]xf32> into f32
+// INNER-REDUCTION: %[[RESULT_VEC:.+]] = vector.insert %[[RV1]], %[[RESULT_VEC_0]] [1] : f32 into vector<2xf32>
+// INNER-REDUCTION: return %[[RESULT_VEC]] : vector<2xf32>
+
+// -----
+
+// Masked version of @vector_multi_reduction_both_scalable.
+func.func @vector_multi_reduction_both_scalable_masked(%arg0: vector<[2]x[4]xf32>, %acc: vector<[2]xf32>, %mask: vector<[2]x[4]xi1>) -> vector<[2]xf32> {
+    %0 = vector.mask %mask { vector.multi_reduction <mul>, %arg0, %acc [1] : vector<[2]x[4]xf32> to vector<[2]xf32> } : vector<[2]x[4]xi1> -> vector<[2]xf32>
+    return %0 : vector<[2]xf32>
+}
+//       ALL-LABEL: func @vector_multi_reduction_both_scalable_masked
+//        ALL-SAME: %[[INPUT:.+]]: vector<[2]x[4]xf32>, %[[ACC:.+]]: vector<[2]xf32>, %[[MASK:.+]]: vector<[2]x[4]xi1>
+//  INNER-PARALLEL: %[[TPMASK:.+]] = vector.transpose %[[MASK]], [1, 0] : vector<[2]x[4]xi1> to vector<[4]x[2]xi1>
+//  INNER-PARALLEL: %[[TPINPUT:.+]] = vector.transpose %[[INPUT]], [1, 0] : vector<[2]x[4]xf32> to vector<[4]x[2]xf32>
+//  INNER-PARALLEL: %[[INNERVEC:.+]] = vector.extract %[[TPINPUT]][0] : vector<[2]xf32> from vector<[4]x[2]xf32>
+//  INNER-PARALLEL: %[[INNERMASK:.+]] = vector.extract %[[TPMASK]][0] : vector<[2]xi1> from vector<[4]x[2]xi1>
+//  INNER-PARALLEL: %[[REDUCED:.+]] = arith.mulf %[[INNERVEC]], %[[ACC]] : vector<[2]xf32>
+//  INNER-PARALLEL: arith.select %[[INNERMASK]], %[[REDUCED]], %[[ACC]] : vector<[2]xi1>, vector<[2]xf32>
+//  INNER-PARALLEL-COUNT-2: arith.select %{{.+}}, %{{.+}}, %{{.+}} : vector<[2]xi1>, vector<[2]xf32>
+//  INNER-PARALLEL: %[[RES:.+]] = arith.select %{{.+}}, %{{.+}}, %{{.+}} : vector<[2]xi1>, vector<[2]xf32>
+//  INNER-PARALLEL: return %[[RES]] : vector<[2]xf32>
+
+// -----
+
+// Rank-3 with scalable dims: one fixed dim and one scalable reduction dim.
+// Tests FlattenMultiReduction with a scalable dimension.
+func.func @vector_multi_reduction_rank3_scalable(%arg0: vector<2x[3]x4xf32>, %acc: vector<2xf32>) -> vector<2xf32> {
+    %0 = vector.multi_reduction <add>, %arg0, %acc fastmath<reassoc> [1, 2] : vector<2x[3]x4xf32> to vector<2xf32>
+    return %0 : vector<2xf32>
+}
+//       ALL-LABEL: func @vector_multi_reduction_rank3_scalable
+//        ALL-SAME: %[[INPUT:.+]]: vector<2x[3]x4xf32>, %[[ACC:.+]]: vector<2xf32>
+// INNER-REDUCTION-COUNT-2: vector.reduction <add>, %{{.+}}, %{{.+}} fastmath<reassoc> : vector<[3]x4xf32> into f32
+// INNER-PARALLEL-COUNT-24: arith.addf %{{.+}}, %{{.+}} fastmath<reassoc> : vector<2xf32>
+
+// -----
+
+// Rank-3 with scalable outer dim: tests transpose + unroll with a scalable dim.
+func.func @vector_multi_reduction_rank3_scalable_outer(%arg0: vector<[2]x3x4xf32>, %acc: vector<3xf32>) -> vector<3xf32> {
+    %0 = vector.multi_reduction <mul>, %arg0, %acc [0] : vector<[2]x3x4xf32> to vector<3xf32>
+    return %0 : vector<3xf32>
+}
+//       ALL-LABEL: func @vector_multi_reduction_rank3_scalable_outer
+//        ALL-SAME: %[[INPUT:.+]]: vector<[2]x3x4xf32>, %[[ACC:.+]]: vector<3xf32>
+// INNER-REDUCTION: vector.transpose %[[INPUT]], [1, 0, 2] : vector<[2]x3x4xf32> to vector<3x[2]x4xf32>
+//  INNER-PARALLEL: vector.transpose %[[INPUT]], [0, 2, 1] : vector<[2]x3x4xf32> to vector<[2]x4x3xf32>
+
+// -----
+
+// Masked rank-3 with scalable reduction dim.
+func.func @vector_multi_reduction_rank3_scalable_masked(%arg0: vector<2x[3]x4xf32>, %acc: vector<2xf32>, %mask: vector<2x[3]x4xi1>) -> vector<2xf32> {
+    %0 = vector.mask %mask { vector.multi_reduction <add>, %arg0, %acc [1, 2] : vector<2x[3]x4xf32> to vector<2xf32> } : vector<2x[3]x4xi1> -> vector<2xf32>
+    return %0 : vector<2xf32>
+}
+//       ALL-LABEL: func @vector_multi_reduction_rank3_scalable_masked
+//        ALL-SAME: %[[INPUT:.+]]: vector<2x[3]x4xf32>, %[[ACC:.+]]: vector<2xf32>, %[[MASK:.+]]: vector<2x[3]x4xi1>
+//  INNER-PARALLEL: vector.transpose %[[MASK]], [1, 0, 2] : vector<2x[3]x4xi1> to vector<[3]x2x4xi1>
+//  INNER-PARALLEL: vector.transpose %[[INPUT]], [1, 0, 2] : vector<2x[3]x4xf32> to vector<[3]x2x4xf32>
+//  INNER-PARALLEL-COUNT-3: vector.mask %{{.+}} { vector.multi_reduction <add>, %{{.+}}, %{{.+}} [1, 2] : vector<[2]x4xf32> to vector<[2]xf32> } : vector<[2]x4xi1> -> vector<[2]xf32>
+
+// -----
+
+// Different element types: i32 with scalable vector.
+func.func @vector_multi_reduction_scalable_i32(%arg0: vector<[2]x4xi32>, %acc: vector<[2]i32>) -> vector<[2]i32> {
+    %0 = vector.multi_reduction <add>, %arg0, %acc [1] : vector<[2]x4xi32> to vector<[2]i32>
+    return %0 : vector<[2]i32>
+}
+//       ALL-LABEL: func @vector_multi_reduction_scalable_i32
+//        ALL-SAME: %[[INPUT:.+]]: vector<[2]x4xi32>, %[[ACC:.+]]: vector<[2]i32>
+//  INNER-PARALLEL: %[[TRANSPOSED:.+]] = vector.transpose %[[INPUT]], [1, 0] : vector<[2]x4xi32> to vector<4x[2]xi32>
+//  INNER-PARALLEL: %[[V0:.+]] = vector.extract %[[TRANSPOSED]][0] : vector<[2]xi32> from vector<4x[2]xi32>
+//  INNER-PARALLEL: %[[RV0:.+]] = arith.addi %[[V0]], %[[ACC]] : vector<[2]xi32>
+//  INNER-PARALLEL: %[[V1:.+]] = vector.extract %[[TRANSPOSED]][1] : vector<[2]xi32> from vector<4x[2]xi32>
+//  INNER-PARALLEL: %[[RV01:.+]] = arith.addi %[[V1]], %[[RV0]] : vector<[2]xi32>
+//  INNER-PARALLEL: %[[V2:.+]] = vector.extract %[[TRANSPOSED]][2] : vector<[2]xi32> from vector<4x[2]xi32>
+//  INNER-PARALLEL: %[[RV012:.+]] = arith.addi %[[V2]], %[[RV01]] : vector<[2]xi32>
+//  INNER-PARALLEL: %[[V3:.+]] = vector.extract %[[TRANSPOSED]][3] : vector<[2]xi32> from vector<4x[2]xi32>
+//  INNER-PARALLEL: %[[RESULT_VEC:.+]] = arith.addi %[[V3]], %[[RV012]] : vector<[2]xi32>
+//  INNER-PARALLEL: return %[[RESULT_VEC]] : vector<[2]xi32>
+
+// -----
+
+// Different reduction operations with scalable vectors: min and max.
+func.func @vector_multi_reduction_scalable_min(%arg0: vector<[2]x4xf32>, %acc: vector<[2]xf32>) -> vector<[2]xf32> {
+    %0 = vector.multi_reduction <minimumf>, %arg0, %acc [1] : vector<[2]x4xf32> to vector<[2]xf32>
+    return %0 : vector<[2]xf32>
+}
+//       ALL-LABEL: func @vector_multi_reduction_scalable_min
+//        ALL-SAME: %[[INPUT:.+]]: vector<[2]x4xf32>, %[[ACC:.+]]: vector<[2]xf32>
+//  INNER-PARALLEL: %[[TRANSPOSED:.+]] = vector.transpose %[[INPUT]], [1, 0] : vector<[2]x4xf32> to vector<4x[2]xf32>
+//  INNER-PARALLEL: %[[V0:.+]] = vector.extract %[[TRANSPOSED]][0] : vector<[2]xf32> from vector<4x[2]xf32>
+//  INNER-PARALLEL: %[[RV0:.+]] = arith.minimumf %[[V0]], %[[ACC]] : vector<[2]xf32>
+//  INNER-PARALLEL: %[[V1:.+]] = vector.extract %[[TRANSPOSED]][1] : vector<[2]xf32> from vector<4x[2]xf32>
+//  INNER-PARALLEL: %[[RV01:.+]] = arith.minimumf %[[V1]], %[[RV0]] : vector<[2]xf32>
+//  INNER-PARALLEL: %[[V2:.+]] = vector.extract %[[TRANSPOSED]][2] : vector<[2]xf32> from vector<4x[2]xf32>
+//  INNER-PARALLEL: %[[RV012:.+]] = arith.minimumf %[[V2]], %[[RV01]] : vector<[2]xf32>
+//  INNER-PARALLEL: %[[V3:.+]] = vector.extract %[[TRANSPOSED]][3] : vector<[2]xf32> from vector<4x[2]xf32>
+//  INNER-PARALLEL: %[[RESULT_VEC:.+]] = arith.minimumf %[[V3]], %[[RV012]] : vector<[2]xf32>
+//  INNER-PARALLEL: return %[[RESULT_VEC]] : vector<[2]xf32>
+
+// -----
+
+func.func @vector_multi_reduction_scalable_max(%arg0: vector<[2]x4xf32>, %acc: vector<[2]xf32>) -> vector<[2]xf32> {
+    %0 = vector.multi_reduction <maximumf>, %arg0, %acc [1] : vector<[2]x4xf32> to vector<[2]xf32>
+    return %0 : vector<[2]xf32>
+}
+//       ALL-LABEL: func @vector_multi_reduction_scalable_max
+//        ALL-SAME: %[[INPUT:.+]]: vector<[2]x4xf32>, %[[ACC:.+]]: vector<[2]xf32>
+//  INNER-PARALLEL: %[[TRANSPOSED:.+]] = vector.transpose %[[INPUT]], [1, 0] : vector<[2]x4xf32> to vector<4x[2]xf32>
+//  INNER-PARALLEL: %[[V0:.+]] = vector.extract %[[TRANSPOSED]][0] : vector<[2]xf32> from vector<4x[2]xf32>
+//  INNER-PARALLEL: %[[RV0:.+]] = arith.maximumf %[[V0]], %[[ACC]] : vector<[2]xf32>
+//  INNER-PARALLEL: %[[V1:.+]] = vector.extract %[[TRANSPOSED]][1] : vector<[2]xf32> from vector<4x[2]xf32>
+//  INNER-PARALLEL: %[[RV01:.+]] = arith.maximumf %[[V1]], %[[RV0]] : vector<[2]xf32>
+//  INNER-PARALLEL: %[[V2:.+]] = vector.extract %[[TRANSPOSED]][2] : vector<[2]xf32> from vector<4x[2]xf32>
+//  INNER-PARALLEL: %[[RV012:.+]] = arith.maximumf %[[V2]], %[[RV01]] : vector<[2]xf32>
+//  INNER-PARALLEL: %[[V3:.+]] = vector.extract %[[TRANSPOSED]][3] : vector<[2]xf32> from vector<4x[2]xf32>
+//  INNER-PARALLEL: %[[RESULT_VEC:.+]] = arith.maximumf %[[V3]], %[[RV012]] : vector<[2]xf32>
+//  INNER-PARALLEL: return %[[RESULT_VEC]] : vector<[2]xf32>
