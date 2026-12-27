@@ -496,3 +496,61 @@ t:
 e:
   ret i32 0
 }
+
+; The PHIs at the top of an indirect destination have a single entry once the
+; callbr's block is its only predecessor. They're folded away, since the
+; landingpad must be the first instruction in the block, and their users read
+; the landingpad. Inserting the landingpad in front of them would leave the
+; PHIs below it, which the verifier rejects. %a, the default destination, gets
+; no landingpad, so its PHI is left alone.
+define i32 @test_single_phi() {
+; CHECK-LABEL: @test_single_phi(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[R:%.*]] = callbr i32 asm "", "=r,!i"()
+; CHECK-NEXT:            to label [[A:%.*]] [label [[B:%.*]]]
+; CHECK:       a:
+; CHECK-NEXT:    [[PA:%.*]] = phi i32 [ [[R]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    ret i32 [[PA]]
+; CHECK:       b:
+; CHECK-NEXT:    [[TMP0:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[R]])
+; CHECK-NEXT:    [[S:%.*]] = add i32 [[TMP0]], 3
+; CHECK-NEXT:    ret i32 [[S]]
+;
+entry:
+  %r = callbr i32 asm "", "=r,!i"() to label %a [label %b]
+
+a:
+  %pa = phi i32 [ %r, %entry ]
+  ret i32 %pa
+
+b:
+  %pb = phi i32 [ %r, %entry ]
+  %pb2 = phi i32 [ 3, %entry ]
+  %s = add i32 %pb, %pb2
+  ret i32 %s
+}
+
+; Likewise when two of the callbr's edges go to the indirect destination, which
+; isn't split, since the callbr's block is still its only predecessor. Its PHI
+; has an entry for each edge, and they're equal.
+define i32 @test_phi_on_identical_edges() {
+; CHECK-LABEL: @test_phi_on_identical_edges(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[R:%.*]] = callbr i32 asm "", "=r,!i,!i"()
+; CHECK-NEXT:            to label [[A:%.*]] [label [[B:%.*]], label [[B]]]
+; CHECK:       a:
+; CHECK-NEXT:    ret i32 0
+; CHECK:       b:
+; CHECK-NEXT:    [[TMP0:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[R]])
+; CHECK-NEXT:    ret i32 [[TMP0]]
+;
+entry:
+  %r = callbr i32 asm "", "=r,!i,!i"() to label %a [label %b, label %b]
+
+a:
+  ret i32 0
+
+b:
+  %pb = phi i32 [ %r, %entry ], [ %r, %entry ]
+  ret i32 %pb
+}
