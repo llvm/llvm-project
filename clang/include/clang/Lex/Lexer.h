@@ -144,6 +144,10 @@ class Lexer : public PreprocessorLexer {
 
   bool HasLeadingEmptyMacro = false;
 
+  /// True while skipping tokens in an excluded conditional block, so Unicode
+  /// whitespace is still checked in raw mode.
+  bool CheckUnicodeWS = false;
+
   /// True if this is the first time we're lexing the input file.
   bool IsFirstTimeLexingFile;
 
