@@ -4097,14 +4097,14 @@ to infer `captures`:
  * Volatile memory accesses capture the address of the pointer.
  * getelementptr, bitcast to pointer types, addrspacecast, select, phi: Do not capture anything.
  * load, va_arg: Do not capture anything (unless volatile).
- * icmp, ptrtoaddr, bitcast to byte types: Captures only address.
+ * icmp, ptrtoaddr: Captures only address.
  * ptrtoint: Captures address and provenance.
  * call/invoke: Depends on `captures` on arguments. The callee is never
    captured.
  * store, atomicrmw, cmpxchg: Capture the address and provenance of the value
    operand. Do not capture the pointer operand (unless volatile).
- * Other (including insertvalue and insertelement): Conservatively assume
-   address and provenance are captured.
+ * Other (including insertvalue, insertelement, bitcast to byte type):
+   Conservatively assume address and provenance are captured.
 
 (volatile)=
 
