@@ -701,8 +701,8 @@ void RISCVInsertVSETVLIImpl::doPRE(MachineBasicBlock &MBB) {
     return;
 
   // The vsetvli goes in front of UnavailablePred's terminators, so the state it
-  // sets is UnavailablePred's exit state only if they leave it alone. An
-  // INLINEASM_BR is a terminator that may change VL and VTYPE.
+  // sets is UnavailablePred's exit state only if they leave it alone, which a
+  // terminator such as an INLINEASM_BR may not.
   VSETVLIInfo TermInfo = AvailableInfo;
   for (const MachineInstr &Term : UnavailablePred->terminators()) {
     transferBefore(TermInfo, Term);
