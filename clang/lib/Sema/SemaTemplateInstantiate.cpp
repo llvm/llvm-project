@@ -1311,6 +1311,7 @@ void Sema::PrintInstantiationStack(InstantiationContextDiagFuncRef DiagFunc) {
     case CodeSynthesisContext::ExpansionStmtInstantiation:
       Diags.Report(Active->PointOfInstantiation,
                    diag::note_expansion_stmt_instantiation_here);
+      break;
     case CodeSynthesisContext::CopyingTemplateArg:
       DiagFunc(Active->PointOfInstantiation,
                PDiag(diag::note_copying_template_arg_here));
