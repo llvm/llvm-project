@@ -4362,6 +4362,19 @@ bool RISCVDAGToDAGISel::selectSHXADDOp(SDValue N, unsigned ShAmt,
         if (Trailing != ShAmt)
           return false;
 
+        // Look for (and (shl y, c3), c1) where c1 is a shifted mask with c3
+        // trailing zeros and c1>>c3 is a simm12. We can use an ANDI followed by
+        // a SHXADD with c3 for the X amount.
+        if (LeftShift && C2 == Trailing && N.hasOneUse() &&
+            isInt<12>(Mask >> C2)) {
+          SDLoc DL(N);
+          Val = SDValue(CurDAG->getMachineNode(
+                            RISCV::ANDI, DL, VT, N0.getOperand(0),
+                            CurDAG->getTargetConstant(Mask >> C2, DL, VT)),
+                        0);
+          return true;
+        }
+
         unsigned Opcode;
         // Look for (and (shl y, c2), c1) where c1 is a shifted mask with no
         // leading zeros and c3 trailing zeros. We can use an SRLI by c3-c2

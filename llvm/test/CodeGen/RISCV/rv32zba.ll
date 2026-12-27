@@ -1311,15 +1311,14 @@ define i32 @andi_sh1add(i32 %base, i32 %idx) {
 ;
 ; RV32ZBA-LABEL: andi_sh1add:
 ; RV32ZBA:       # %bb.0:
-; RV32ZBA-NEXT:    slli a1, a1, 24
-; RV32ZBA-NEXT:    srli a1, a1, 23
-; RV32ZBA-NEXT:    add a0, a0, a1
+; RV32ZBA-NEXT:    zext.b a1, a1
+; RV32ZBA-NEXT:    sh1add a0, a1, a0
 ; RV32ZBA-NEXT:    ret
 ;
 ; RV32XANDESPERF-LABEL: andi_sh1add:
 ; RV32XANDESPERF:       # %bb.0:
-; RV32XANDESPERF-NEXT:    nds.bfoz a1, a1, 1, 8
-; RV32XANDESPERF-NEXT:    add a0, a0, a1
+; RV32XANDESPERF-NEXT:    zext.b a1, a1
+; RV32XANDESPERF-NEXT:    nds.lea.h a0, a0, a1
 ; RV32XANDESPERF-NEXT:    ret
   %shl = shl i32 %idx, 1
   %and = and i32 %shl, 510
@@ -1337,15 +1336,14 @@ define i32 @andi_sh2add(i32 %base, i32 %idx) {
 ;
 ; RV32ZBA-LABEL: andi_sh2add:
 ; RV32ZBA:       # %bb.0:
-; RV32ZBA-NEXT:    slli a1, a1, 24
-; RV32ZBA-NEXT:    srli a1, a1, 22
-; RV32ZBA-NEXT:    add a0, a0, a1
+; RV32ZBA-NEXT:    zext.b a1, a1
+; RV32ZBA-NEXT:    sh2add a0, a1, a0
 ; RV32ZBA-NEXT:    ret
 ;
 ; RV32XANDESPERF-LABEL: andi_sh2add:
 ; RV32XANDESPERF:       # %bb.0:
-; RV32XANDESPERF-NEXT:    nds.bfoz a1, a1, 2, 9
-; RV32XANDESPERF-NEXT:    add a0, a0, a1
+; RV32XANDESPERF-NEXT:    zext.b a1, a1
+; RV32XANDESPERF-NEXT:    nds.lea.w a0, a0, a1
 ; RV32XANDESPERF-NEXT:    ret
   %shl = shl i32 %idx, 2
   %and = and i32 %shl, 1020
@@ -1363,15 +1361,14 @@ define i32 @andi_sh3add(i32 %base, i32 %idx) {
 ;
 ; RV32ZBA-LABEL: andi_sh3add:
 ; RV32ZBA:       # %bb.0:
-; RV32ZBA-NEXT:    slli a1, a1, 24
-; RV32ZBA-NEXT:    srli a1, a1, 21
-; RV32ZBA-NEXT:    add a0, a0, a1
+; RV32ZBA-NEXT:    zext.b a1, a1
+; RV32ZBA-NEXT:    sh3add a0, a1, a0
 ; RV32ZBA-NEXT:    ret
 ;
 ; RV32XANDESPERF-LABEL: andi_sh3add:
 ; RV32XANDESPERF:       # %bb.0:
-; RV32XANDESPERF-NEXT:    nds.bfoz a1, a1, 3, 10
-; RV32XANDESPERF-NEXT:    add a0, a0, a1
+; RV32XANDESPERF-NEXT:    zext.b a1, a1
+; RV32XANDESPERF-NEXT:    nds.lea.d a0, a0, a1
 ; RV32XANDESPERF-NEXT:    ret
   %shl = shl i32 %idx, 3
   %and = and i32 %shl, 2040
@@ -1389,15 +1386,14 @@ define i32 @andi_sh3add_2047(i32 %base, i32 %idx) {
 ;
 ; RV32ZBA-LABEL: andi_sh3add_2047:
 ; RV32ZBA:       # %bb.0:
-; RV32ZBA-NEXT:    slli a1, a1, 21
-; RV32ZBA-NEXT:    srli a1, a1, 18
-; RV32ZBA-NEXT:    add a0, a0, a1
+; RV32ZBA-NEXT:    andi a1, a1, 2047
+; RV32ZBA-NEXT:    sh3add a0, a1, a0
 ; RV32ZBA-NEXT:    ret
 ;
 ; RV32XANDESPERF-LABEL: andi_sh3add_2047:
 ; RV32XANDESPERF:       # %bb.0:
-; RV32XANDESPERF-NEXT:    nds.bfoz a1, a1, 3, 13
-; RV32XANDESPERF-NEXT:    add a0, a0, a1
+; RV32XANDESPERF-NEXT:    andi a1, a1, 2047
+; RV32XANDESPERF-NEXT:    nds.lea.d a0, a0, a1
 ; RV32XANDESPERF-NEXT:    ret
   %shl = shl i32 %idx, 3
   %and = and i32 %shl, 16376
