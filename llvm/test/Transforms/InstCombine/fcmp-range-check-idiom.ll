@@ -10,8 +10,8 @@ define i1 @test_and_olt(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp olt float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp olt float %x, 0x3C00000000000000
-  %cmp2 = fcmp ogt float %x, 0xBC00000000000000
+  %cmp1 = fcmp olt float %x, f0x20000000
+  %cmp2 = fcmp ogt float %x, f0xA0000000
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -23,8 +23,8 @@ define i1 @test_and_ole(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp ole float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp ole float %x, 0x3C00000000000000
-  %cmp2 = fcmp oge float %x, 0xBC00000000000000
+  %cmp1 = fcmp ole float %x, f0x20000000
+  %cmp2 = fcmp oge float %x, f0xA0000000
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -36,8 +36,8 @@ define i1 @test_or_ogt(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp ogt float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp ogt float %x, 0x3C00000000000000
-  %cmp2 = fcmp olt float %x, 0xBC00000000000000
+  %cmp1 = fcmp ogt float %x, f0x20000000
+  %cmp2 = fcmp olt float %x, f0xA0000000
   %cond = or i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -49,8 +49,8 @@ define i1 @test_or_oge(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp oge float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp oge float %x, 0x3C00000000000000
-  %cmp2 = fcmp ole float %x, 0xBC00000000000000
+  %cmp1 = fcmp oge float %x, f0x20000000
+  %cmp2 = fcmp ole float %x, f0xA0000000
   %cond = or i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -62,8 +62,8 @@ define i1 @test_and_ult(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp ult float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp ult float %x, 0x3C00000000000000
-  %cmp2 = fcmp ugt float %x, 0xBC00000000000000
+  %cmp1 = fcmp ult float %x, f0x20000000
+  %cmp2 = fcmp ugt float %x, f0xA0000000
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -75,8 +75,8 @@ define i1 @test_and_ule(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp ule float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp ule float %x, 0x3C00000000000000
-  %cmp2 = fcmp uge float %x, 0xBC00000000000000
+  %cmp1 = fcmp ule float %x, f0x20000000
+  %cmp2 = fcmp uge float %x, f0xA0000000
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -88,8 +88,8 @@ define i1 @test_or_ugt(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp ugt float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp ugt float %x, 0x3C00000000000000
-  %cmp2 = fcmp ult float %x, 0xBC00000000000000
+  %cmp1 = fcmp ugt float %x, f0x20000000
+  %cmp2 = fcmp ult float %x, f0xA0000000
   %cond = or i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -101,8 +101,8 @@ define i1 @test_or_uge(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp uge float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp uge float %x, 0x3C00000000000000
-  %cmp2 = fcmp ule float %x, 0xBC00000000000000
+  %cmp1 = fcmp uge float %x, f0x20000000
+  %cmp2 = fcmp ule float %x, f0xA0000000
   %cond = or i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -114,8 +114,8 @@ define i1 @test_and_olt_commuted(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp olt float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp olt float %x, 0x3C00000000000000
-  %cmp2 = fcmp ogt float %x, 0xBC00000000000000
+  %cmp1 = fcmp olt float %x, f0x20000000
+  %cmp2 = fcmp ogt float %x, f0xA0000000
   %cond = and i1 %cmp2, %cmp1
   ret i1 %cond
 }
@@ -176,8 +176,8 @@ define i1 @test_and_olt_logical(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp olt float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp olt float %x, 0x3C00000000000000
-  %cmp2 = fcmp ogt float %x, 0xBC00000000000000
+  %cmp1 = fcmp olt float %x, f0x20000000
+  %cmp2 = fcmp ogt float %x, f0xA0000000
   %cond = select i1 %cmp1, i1 %cmp2, i1 false
   ret i1 %cond
 }
@@ -244,8 +244,8 @@ define i1 @test_and_ogt(float %x) {
 ; CHECK-SAME: float [[X:%.*]]) {
 ; CHECK-NEXT:    ret i1 false
 ;
-  %cmp1 = fcmp ogt float %x, 0x3C00000000000000
-  %cmp2 = fcmp olt float %x, 0xBC00000000000000
+  %cmp1 = fcmp ogt float %x, f0x20000000
+  %cmp2 = fcmp olt float %x, f0xA0000000
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -257,8 +257,8 @@ define i1 @test_or_olt(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp ogt float [[TMP1]], f0xA0000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp olt float %x, 0x3C00000000000000
-  %cmp2 = fcmp ogt float %x, 0xBC00000000000000
+  %cmp1 = fcmp olt float %x, f0x20000000
+  %cmp2 = fcmp ogt float %x, f0xA0000000
   %cond = or i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -274,9 +274,9 @@ define i1 @test_and_olt_multiuse(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = and i1 [[CMP1]], [[CMP2]]
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp olt float %x, 0x3C00000000000000
+  %cmp1 = fcmp olt float %x, f0x20000000
   call void @use(i1 %cmp1)
-  %cmp2 = fcmp ogt float %x, 0xBC00000000000000
+  %cmp2 = fcmp ogt float %x, f0xA0000000
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -289,8 +289,8 @@ define i1 @test_and_olt_mismatched_lhs(float %x, float %y) {
 ; CHECK-NEXT:    [[COND:%.*]] = and i1 [[CMP1]], [[CMP2]]
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp olt float %x, 0x3C00000000000000
-  %cmp2 = fcmp ogt float %y, 0xBC00000000000000
+  %cmp1 = fcmp olt float %x, f0x20000000
+  %cmp2 = fcmp ogt float %y, f0xA0000000
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -300,8 +300,8 @@ define i1 @test_and_olt_same_sign(float %x) {
 ; CHECK-SAME: float [[X:%.*]]) {
 ; CHECK-NEXT:    ret i1 false
 ;
-  %cmp1 = fcmp olt float %x, 0x3C00000000000000
-  %cmp2 = fcmp ogt float %x, 0x3C00000000000000
+  %cmp1 = fcmp olt float %x, f0x20000000
+  %cmp2 = fcmp ogt float %x, f0x20000000
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -314,8 +314,8 @@ define i1 @test_and_olt_mismatched_mag(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = and i1 [[CMP1]], [[CMP2]]
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp olt float %x, 0x3C80000000000000
-  %cmp2 = fcmp ogt float %x, 0xBC00000000000000
+  %cmp1 = fcmp olt float %x, f0x24000000
+  %cmp2 = fcmp ogt float %x, f0xA0000000
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -328,8 +328,8 @@ define i1 @test_and_olt_wrong_pred2(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = and i1 [[CMP1]], [[CMP2]]
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp olt float %x, 0x3C00000000000000
-  %cmp2 = fcmp oge float %x, 0xBC00000000000000
+  %cmp1 = fcmp olt float %x, f0x20000000
+  %cmp2 = fcmp oge float %x, f0xA0000000
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -341,8 +341,8 @@ define i1 @test_and_olt_fmf_propagation(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp nnan ninf nsz olt float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp nsz nnan ninf olt float %x, 0x3C00000000000000
-  %cmp2 = fcmp nsz nnan ninf ogt float %x, 0xBC00000000000000
+  %cmp1 = fcmp nsz nnan ninf olt float %x, f0x20000000
+  %cmp2 = fcmp nsz nnan ninf ogt float %x, f0xA0000000
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -354,8 +354,8 @@ define i1 @test_and_olt_fmf_propagation_union(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp nnan ninf nsz olt float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp nnan ninf olt float %x, 0x3C00000000000000
-  %cmp2 = fcmp nsz nnan ogt float %x, 0xBC00000000000000
+  %cmp1 = fcmp nnan ninf olt float %x, f0x20000000
+  %cmp2 = fcmp nsz nnan ogt float %x, f0xA0000000
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -367,8 +367,8 @@ define i1 @test_and_olt_fmf_propagation_union_logical_rhs_poison(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp olt float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp ninf olt float %x, 0x3C00000000000000
-  %cmp2 = fcmp ogt float %x, 0xBC00000000000000
+  %cmp1 = fcmp ninf olt float %x, f0x20000000
+  %cmp2 = fcmp ogt float %x, f0xA0000000
   %cond = select i1 %cmp2, i1 %cmp1, i1 false
   ret i1 %cond
 }
@@ -380,8 +380,8 @@ define i1 @test_and_olt_fmf_propagation_union_logical_lhs_poison(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp ninf olt float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp olt float %x, 0x3C00000000000000
-  %cmp2 = fcmp ninf ogt float %x, 0xBC00000000000000
+  %cmp1 = fcmp olt float %x, f0x20000000
+  %cmp2 = fcmp ninf ogt float %x, f0xA0000000
   %cond = select i1 %cmp2, i1 %cmp1, i1 false
   ret i1 %cond
 }
@@ -393,8 +393,8 @@ define i1 @test_and_olt_fmf_propagation_union_logical_both_poison(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp ninf olt float [[TMP1]], f0x20000000
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp ninf olt float %x, 0x3C00000000000000
-  %cmp2 = fcmp ninf ogt float %x, 0xBC00000000000000
+  %cmp1 = fcmp ninf olt float %x, f0x20000000
+  %cmp2 = fcmp ninf ogt float %x, f0xA0000000
   %cond = select i1 %cmp2, i1 %cmp1, i1 false
   ret i1 %cond
 }

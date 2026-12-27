@@ -63,7 +63,7 @@ define { <2 x float>, <2 x float> } @foo(float %arg, <2 x float> %arg1, <2 x flo
 ; CHECK-FOLD-NEXT:    ret { <2 x float>, <2 x float> } [[I24]]
 ;
 bb:
-  %i = fcmp fast ogt float %arg, 0x3F747AE140000000
+  %i = fcmp fast ogt float %arg, f0x3BA3D70A
   br i1 %i, label %bb3, label %bb20, !unpredictable !0
 
 bb3:                                              ; preds = %bb
