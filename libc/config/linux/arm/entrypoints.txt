@@ -277,6 +277,9 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.sys.time.setitimer
     libc.src.sys.time.getitimer
 
+    # sys/times.h entrypoints
+    libc.src.sys.times.times
+
     # unistd.h entrypoints
     libc.src.unistd.alarm
     libc.src.unistd.access

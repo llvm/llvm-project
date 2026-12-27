@@ -1,0 +1,11 @@
+header: sys/times.h
+standards:
+  - posix
+types:
+  - type_name: struct_tms
+  - type_name: clock_t
+functions:
+  - name: times
+    return_type: clock_t
+    arguments:
+      - type: struct tms *
