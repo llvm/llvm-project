@@ -4095,9 +4095,9 @@ conservative assumptions. Here is an example set of rules that could be used
 to infer `captures`:
 
  * Volatile memory accesses capture the address of the pointer.
- * getelementptr, bitcast, addrspacecast, select, phi: Do not capture anything.
+ * getelementptr, bitcast to pointer types, addrspacecast, select, phi: Do not capture anything.
  * load, va_arg: Do not capture anything (unless volatile).
- * icmp, ptrtoaddr: Captures only address.
+ * icmp, ptrtoaddr, bitcast to byte types: Captures only address.
  * ptrtoint: Captures address and provenance.
  * call/invoke: Depends on `captures` on arguments. The callee is never
    captured.
