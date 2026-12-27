@@ -294,6 +294,9 @@ struct MachineVerifier {
 
   void visitMachineFunctionBefore();
   void visitMachineBasicBlockBefore(const MachineBasicBlock *MBB);
+  bool analyzeInlineAsmBrBlock(const MachineBasicBlock *MBB,
+                               const MachineInstr *AsmBr,
+                               const MachineBasicBlock *&TBB);
   void visitMachineBundleBefore(const MachineInstr *MI);
 
   /// Verify that all of \p MI's virtual register operands are scalars.
@@ -724,6 +727,40 @@ static bool hasPHIs(const MachineFunction &MF) {
          });
 }
 
+/// Find where \p MBB, which ends in the INLINEASM_BR \p AsmBr, goes after the
+/// asm, as analyzeBranch() would: set \p TBB to the target of the branch after
+/// the asm, or leave it null if the asm falls through. Return false if the
+/// block's shape leaves that unclear.
+bool MachineVerifier::analyzeInlineAsmBrBlock(const MachineBasicBlock *MBB,
+                                              const MachineInstr *AsmBr,
+                                              const MachineBasicBlock *&TBB) {
+  // A terminator in front of the asm would keep it off some of the block's
+  // paths, and the block's successors would no longer be just the asm's.
+  if (&*MBB->getFirstTerminator() != AsmBr) {
+    report("INLINEASM_BR isn't the first terminator in its block", AsmBr);
+    return false;
+  }
+
+  // verifyInlineAsm() reports anything but an unconditional branch after the
+  // asm.
+  MachineBasicBlock::const_iterator Br =
+      next_nodbg(MachineBasicBlock::const_iterator(AsmBr), MBB->end());
+  if (Br != MBB->end()) {
+    if (!Br->isUnconditionalBranch())
+      return false;
+    TBB = MBB->getInlineAsmBrBranchDest();
+    return TBB != nullptr;
+  }
+
+  // Unlike a block that may end in unreachable, the asm's block always goes
+  // somewhere after the asm, so the block it falls through to has to be there,
+  // and be a successor.
+  MachineFunction::const_iterator Fallthrough = std::next(MBB->getIterator());
+  if (Fallthrough == MF->end() || !MBB->isSuccessor(&*Fallthrough))
+    report("INLINEASM_BR falls through to a block that isn't a successor", MBB);
+  return true;
+}
+
 void
 MachineVerifier::visitMachineBasicBlockBefore(const MachineBasicBlock *MBB) {
   FirstTerminator = nullptr;
@@ -790,9 +827,15 @@ MachineVerifier::visitMachineBasicBlockBefore(const MachineBasicBlock *MBB) {
     report("MBB has more than one landing pad successor", MBB);
 
   // Call analyzeBranch. If it succeeds, there several more conditions to check.
+  // analyzeBranch() can't describe a block that ends in an INLINEASM_BR, but
+  // the asm's default destination is where the block goes after the asm, the
+  // same as a lone unconditional branch's target or a fallthrough, so the
+  // checks below hold for it too.
   const MachineBasicBlock *TBB = nullptr, *FBB = nullptr;
   SmallVector<MachineOperand, 4> Cond;
-  if (!TII->analyzeBranch(*MBB, TBB, FBB, Cond)) {
+  const MachineInstr *AsmBr = MBB->getInlineAsmBr();
+  if (AsmBr ? analyzeInlineAsmBrBlock(MBB, AsmBr, TBB)
+            : !TII->analyzeBranch(*MBB, TBB, FBB, Cond)) {
     // Ok, analyzeBranch thinks it knows what's going on with this block. Let's
     // check whether its answers match up with reality.
     if (!TBB && !FBB) {
@@ -1015,9 +1058,30 @@ void MachineVerifier::verifyInlineAsm(const MachineInstr *MI) {
         report("INLINEASM_BR indirect target missing from successor list", &MO,
                i);
 
+      if (!IndirectTargetMBB->isInlineAsmBrIndirectTarget())
+        report("INLINEASM_BR indirect target isn't marked as one", &MO, i);
+
       if (!IndirectTargetMBB->isPredecessor(MBB))
         report("INLINEASM_BR indirect target predecessor list missing parent",
                &MO, i);
+    }
+
+    // analyzeBranch() can't describe the asm's block, so updateTerminator()
+    // and SplitCriticalEdge() handle it themselves, which they can do only if
+    // the asm falls through to its default destination or is followed by a
+    // single unconditional branch to it. A non-terminator after the asm is
+    // reported as one after the first terminator.
+    if (!MI->isBundledWithPred()) {
+      SmallVector<const MachineInstr *, 2> TermsAfter;
+      for (const MachineInstr &Term : make_range(
+               std::next(MachineBasicBlock::const_iterator(MI)), MBB->end()))
+        if (Term.isTerminator())
+          TermsAfter.push_back(&Term);
+
+      if (TermsAfter.size() > 1 ||
+          (TermsAfter.size() == 1 && !TermsAfter[0]->isUnconditionalBranch()))
+        report("INLINEASM_BR may be followed only by an unconditional branch",
+               MI);
     }
   }
 }
