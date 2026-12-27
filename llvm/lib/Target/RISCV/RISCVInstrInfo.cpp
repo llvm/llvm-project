@@ -3604,8 +3604,11 @@ bool RISCVInstrInfo::verifyInstruction(const MachineInstr &MI,
     }
   }
 
-  if (int Idx = RISCVII::getFRMOpNum(Desc);
-      Idx >= 0 && MI.getOperand(Idx).getImm() == RISCVFPRndMode::DYN &&
+  int FRMIdx = RISCV::getNamedOperandIdx(MI.getOpcode(), RISCV::OpName::frm);
+  // Vector pseudos have FRM index indicated by TSFlags.
+  if (FRMIdx < 0)
+    FRMIdx = RISCVII::getFRMOpNum(Desc);
+  if (FRMIdx >= 0 && MI.getOperand(FRMIdx).getImm() == RISCVFPRndMode::DYN &&
       !MI.readsRegister(RISCV::FRM, /*TRI=*/nullptr)) {
     ErrInfo = "dynamic rounding mode should read FRM";
     return false;
@@ -4063,7 +4066,7 @@ RISCVInstrInfo::getOutliningCandidateInfo(
     unsigned MinRepeats) const {
 
   // Analyze each candidate and erase the ones that are not viable.
-  llvm::erase_if(RepeatedSequenceLocs, [this](const auto Candidate) {
+  llvm::erase_if(RepeatedSequenceLocs, [this](const auto &Candidate) {
     return analyzeCandidate(Candidate);
   });
 
@@ -4091,7 +4094,7 @@ RISCVInstrInfo::getOutliningCandidateInfo(
   // outlined body and the remaining code. To preserve correct unwind info, we
   // only outline when all CFIs in the function can be outlined together.
   for (outliner::Candidate &C : RepeatedSequenceLocs) {
-    std::vector<MCCFIInstruction> CFIInstructions =
+    const std::vector<MCCFIInstruction> &CFIInstructions =
         C.getMF()->getFrameInstructions();
 
     if (CFICount > 0 && CFICount != CFIInstructions.size())

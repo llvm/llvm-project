@@ -1419,6 +1419,156 @@ BasicBlock *llvm::SplitBlockPredecessors(BasicBlock *BB,
                                     /*DT=*/nullptr, LI, MSSAU, PreserveLCSSA);
 }
 
+// OrigBB is split by moving its incoming edges to new blocks. Each of them has
+// a clone of the landingpad and branches to OrigBB. First, a block is created
+// for the predecessors in Preds, then one for the remaining predecessors, if
+// any. If LI is given, OrigBB is a loop header and Preds has only loop
+// predecessors or only backedges, the backedges which are not in Preds go to a
+// separate new block. At the end, the landingpad in OrigBB is replaced with the
+// clone, or with a PHI of the clones.
+//
+// The drawings below show the resulting CFG, where New1, New2 and BE are newly
+// inserted blocks.
+//
+// Case 1: OrigBB is not the header of a loop, or no LoopInfo is given.
+// The blocks are rearranged as below:
+//
+// 1a. If Preds has only some predecessors, e.g. {P1, P2}, then they're
+//     redirected to New1 and others - to New2.
+//
+//  P1    P2    Q1    Q2                P1    P2      Q1    Q2
+//   \     \    /     /                  \    /        \    /
+//    \     v  v     /                    v  v          v  v
+//     +-> OrigBB <-+       --->          New1          New2
+//           |                               \          /
+//           v                                v        v
+//         rest                                 OrigBB
+//                                                |
+//                                                v
+//                                              rest
+//
+// 1b. If Preds has all predecessors, there is no New2.
+//
+// Case 2: OrigBB is the header of a loop.
+// Then the blocks are rearranged as below:
+//
+// E1 and E2 are loop predecessors, B1 and B2 are the sources of the loop's
+// backedges, and body is the rest of the loop.
+//
+// Before the split:
+//
+//       E1   E2
+//       |    |
+//       v    v
+//   +-> OrigBB <--+
+//   |      |      |
+//   |      v      |
+//   |     body    |
+//   |    /    \   |
+//   +-- B1    B2 -+
+//
+// 2a. Preds has only some loop predecessors, e.g. {E1}. They branch to New1.
+//     The remaining loop predecessors go to New2, and the backedges go to BE.
+//     OrigBB stays the header.
+//
+//       E1     E2
+//       |      |
+//       v      v
+//      New1   New2
+//        \    /
+//         v  v
+//    +-> OrigBB
+//    |      |
+//    |      v
+//    |     body
+//    |    |    |
+//    |   B1    B2
+//    |    \    /
+//    |     v  v
+//    +----- BE
+//
+// 2b. Preds has all loop predecessors and no backedges, i.e. {E1, E2}. Almost
+//     same as above: {E1, E2} branch to New1, the backedges go to BE, and there
+//     is no New2. OrigBB stays the header.
+//
+// 2c. Preds has only some backedges, e.g. {B1}. They branch to New1. The loop
+//     predecessors go to New2, and the remaining backedges go to BE. OrigBB
+//     stays the header.
+//
+//       E1     E2
+//        \     /
+//         v   v
+//          New2
+//           |
+//           v
+//    +-> OrigBB <--+
+//    |      |      |
+//    |      v      |
+//    |     body    |
+//    |    /    \   |
+//    |   B1    B2  |
+//    |   |     |   |
+//    |   v     v   |
+//    +- New1   BE -+
+//
+// 2d. Preds has all backedges and no loop predecessors, i.e. {B1, B2}. Almost
+//     same as above: {B1, B2} branch to New1, the loop predecessors go to New2,
+//     and there is no BE. OrigBB stays the header.
+//
+// 2e. Preds has all predecessors of OrigBB. They branch to New1, which becomes
+//     the header.
+//
+//        E1  E2
+//         |  |
+//         v  v
+//    +--> New1 <--+
+//    |     |      |
+//    |     v      |
+//    |   OrigBB   |
+//    |     |      |
+//    |     v      |
+//    |    body    |
+//    |   /    \   |
+//    +- B1    B2 -+
+//
+// 2f. Preds mixes loop predecessors and backedges, and leaves out a loop
+//     predecessor, e.g. {E1, B1}. They branch to New1. The other loop
+//     predecessors and the remaining backedges, if any, go to New2. The loop
+//     becomes irreducible: it can be entered through New1 and through New2.
+//
+//        E1        E2
+//        |         |
+//        v         v
+//    +-> New1      New2 <-+
+//    |     \       /      |
+//    |      v     v       |
+//    |       OrigBB       |
+//    |         |          |
+//    |         v          |
+//    |        body        |
+//    |       /    \       |
+//    +---- B1     B2 -----+
+//
+// 2g. Preds mixes all loop predecessors with some backedges, e.g. {E1, E2, B1}.
+//     They branch to New1, and the remaining backedges go to New2. The loop
+//     becomes two nested loops: New1 is the header of the outer one, and OrigBB
+//     is the header of the inner one.
+//
+//        E1  E2
+//         |  |
+//         v  v
+//    +--> New1
+//    |     |
+//    |     v
+//    |   OrigBB <--+
+//    |     |       |
+//    |     v       |
+//    |    body     |
+//    |   /    \    |
+//    +- B1    B2   |
+//             |    |
+//             v    |
+//            New2 -+
 static void SplitLandingPadPredecessorsImpl(
     BasicBlock *OrigBB, ArrayRef<BasicBlock *> Preds, const char *Suffix1,
     const char *Suffix2, SmallVectorImpl<BasicBlock *> &NewBBs,
@@ -1426,99 +1576,88 @@ static void SplitLandingPadPredecessorsImpl(
     MemorySSAUpdater *MSSAU, bool PreserveLCSSA) {
   assert(OrigBB->isLandingPad() && "Trying to split a non-landing pad!");
 
-  // Create a new basic block for OrigBB's predecessors listed in Preds. Insert
-  // it right before the original block.
-  BasicBlock *NewBB1 = BasicBlock::Create(OrigBB->getContext(),
-                                          OrigBB->getName() + Suffix1,
-                                          OrigBB->getParent(), OrigBB);
-  NewBBs.push_back(NewBB1);
+  LandingPadInst *LPad = OrigBB->getLandingPadInst();
+  // The clones of LPad in the new blocks.
+  SmallVector<Instruction *, 3> Clones;
 
-  // The new block unconditionally branches to the old block.
-  UncondBrInst *BI1 = UncondBrInst::Create(OrigBB, NewBB1);
-  BI1->setDebugLoc(OrigBB->getFirstNonPHIIt()->getDebugLoc());
-
-  // Move the edges from Preds to point to NewBB1 instead of OrigBB.
-  for (BasicBlock *Pred : Preds) {
-    // This is slightly more strict than necessary; the minimum requirement
-    // is that there be no more than one indirectbr branching to BB. And
-    // all BlockAddress uses would need to be updated.
-    assert(!isa<IndirectBrInst>(Pred->getTerminator()) &&
-           "Cannot split an edge from an IndirectBrInst");
-    Pred->getTerminator()->replaceUsesOfWith(OrigBB, NewBB1);
-  }
-
-  bool HasLoopExit = false;
-  UpdateAnalysisInformation(OrigBB, NewBB1, Preds, DTU, DT, LI, MSSAU,
-                            PreserveLCSSA, HasLoopExit);
-
-  // Update the PHI nodes in OrigBB with the values coming from NewBB1.
-  UpdatePHINodes(OrigBB, NewBB1, Preds, BI1, HasLoopExit);
-
-  // Move the remaining edges from OrigBB to point to NewBB2.
-  SmallVector<BasicBlock*, 8> NewBB2Preds;
-  for (pred_iterator i = pred_begin(OrigBB), e = pred_end(OrigBB);
-       i != e; ) {
-    BasicBlock *Pred = *i++;
-    if (Pred == NewBB1) continue;
-    assert(!isa<IndirectBrInst>(Pred->getTerminator()) &&
-           "Cannot split an edge from an IndirectBrInst");
-    NewBB2Preds.push_back(Pred);
-    e = pred_end(OrigBB);
-  }
-
-  BasicBlock *NewBB2 = nullptr;
-  if (!NewBB2Preds.empty()) {
-    // Create another basic block for the rest of OrigBB's predecessors.
-    NewBB2 = BasicBlock::Create(OrigBB->getContext(),
-                                OrigBB->getName() + Suffix2,
-                                OrigBB->getParent(), OrigBB);
-    NewBBs.push_back(NewBB2);
+  // Create a new basic block for OrigBB's predecessors listed in BBPreds.
+  // Insert it right before OrigBB, redirect the edges from BBPreds to it and
+  // clone the landingpad instruction into it.
+  auto CreateBlockForPreds = [&](ArrayRef<BasicBlock *> BBPreds,
+                                 const Twine &Suffix) {
+    BasicBlock *NewBB =
+        BasicBlock::Create(OrigBB->getContext(), OrigBB->getName() + Suffix,
+                           OrigBB->getParent(), OrigBB);
+    NewBBs.push_back(NewBB);
 
     // The new block unconditionally branches to the old block.
-    UncondBrInst *BI2 = UncondBrInst::Create(OrigBB, NewBB2);
-    BI2->setDebugLoc(OrigBB->getFirstNonPHIIt()->getDebugLoc());
+    UncondBrInst *BI = UncondBrInst::Create(OrigBB, NewBB);
+    BI->setDebugLoc(OrigBB->getFirstNonPHIIt()->getDebugLoc());
 
-    // Move the remaining edges from OrigBB to point to NewBB2.
-    for (BasicBlock *NewBB2Pred : NewBB2Preds)
-      NewBB2Pred->getTerminator()->replaceUsesOfWith(OrigBB, NewBB2);
+    for (BasicBlock *Pred : BBPreds) {
+      // This is slightly more strict than necessary; the minimum requirement
+      // is that there be no more than one indirectbr branching to BB. And
+      // all BlockAddress uses would need to be updated.
+      assert(!isa<IndirectBrInst>(Pred->getTerminator()) &&
+             "Cannot split an edge from an IndirectBrInst");
+      Pred->getTerminator()->replaceUsesOfWith(OrigBB, NewBB);
+    }
 
-    // Update DominatorTree, LoopInfo, and LCCSA analysis information.
-    HasLoopExit = false;
-    UpdateAnalysisInformation(OrigBB, NewBB2, NewBB2Preds, DTU, DT, LI, MSSAU,
+    bool HasLoopExit = false;
+    UpdateAnalysisInformation(OrigBB, NewBB, BBPreds, DTU, DT, LI, MSSAU,
                               PreserveLCSSA, HasLoopExit);
 
-    // Update the PHI nodes in OrigBB with the values coming from NewBB2.
-    UpdatePHINodes(OrigBB, NewBB2, NewBB2Preds, BI2, HasLoopExit);
-  }
+    // Update the PHI nodes in OrigBB with the values coming from NewBB.
+    UpdatePHINodes(OrigBB, NewBB, BBPreds, BI, HasLoopExit);
 
-  LandingPadInst *LPad = OrigBB->getLandingPadInst();
-  Instruction *Clone1 = LPad->clone();
-  Clone1->setName(Twine("lpad") + Suffix1);
-  Clone1->insertInto(NewBB1, NewBB1->getFirstInsertionPt());
+    Instruction *Clone = LPad->clone();
+    Clone->setName(Twine("lpad") + Suffix);
+    Clone->insertInto(NewBB, NewBB->getFirstInsertionPt());
+    Clones.push_back(Clone);
+    return NewBB;
+  };
 
-  if (NewBB2) {
-    Instruction *Clone2 = LPad->clone();
-    Clone2->setName(Twine("lpad") + Suffix2);
-    Clone2->insertInto(NewBB2, NewBB2->getFirstInsertionPt());
+  BasicBlock *NewBB1 = CreateBlockForPreds(Preds, Suffix1);
 
-    // Create a PHI node for the two cloned landingpad instructions only
-    // if the original landingpad instruction has some uses.
-    if (!LPad->use_empty()) {
-      assert(!LPad->getType()->isTokenTy() &&
-             "Split cannot be applied if LPad is token type. Otherwise an "
-             "invalid PHINode of token type would be created.");
-      PHINode *PN = PHINode::Create(LPad->getType(), 2, "lpad.phi", LPad->getIterator());
-      PN->addIncoming(Clone1, NewBB1);
-      PN->addIncoming(Clone2, NewBB2);
-      LPad->replaceAllUsesWith(PN);
+  // If the landingpad is the header of a loop, separate backedges from the
+  // other predecessors to redirect them through different blocks. This helps
+  // keep the OrigBB the header of its loop.
+  // TODO: Support Preds that contain both loop predecessors and backedges.
+  Loop *L = LI ? LI->getLoopFor(OrigBB) : nullptr;
+  bool SplitBackedges = L && L->getHeader() == OrigBB;
+
+  // Create basic blocks for the rest of OrigBB's predecessors.
+  SmallVector<BasicBlock *, 8> NewBB2Preds, BackedgePreds;
+  for (BasicBlock *Pred : predecessors(OrigBB)) {
+    if (Pred == NewBB1)
+      continue;
+    if (SplitBackedges && L->contains(Pred)) {
+      BackedgePreds.push_back(Pred);
+      continue;
     }
-    LPad->eraseFromParent();
-  } else {
-    // There is no second clone. Just replace the landing pad with the first
-    // clone.
-    LPad->replaceAllUsesWith(Clone1);
-    LPad->eraseFromParent();
+    NewBB2Preds.push_back(Pred);
   }
+  if (!NewBB2Preds.empty())
+    CreateBlockForPreds(NewBB2Preds, Suffix2);
+  if (!BackedgePreds.empty())
+    CreateBlockForPreds(BackedgePreds, Twine(Suffix2) + ".backedge");
+
+  if (Clones.size() == 1) {
+    // There is only one clone. Just replace the landing pad with it.
+    LPad->replaceAllUsesWith(Clones.front());
+  } else if (!LPad->use_empty()) {
+    // Create a PHI node for the cloned landingpad instructions only if the
+    // original landingpad instruction has some uses.
+    assert(!LPad->getType()->isTokenTy() &&
+           "Split cannot be applied if LPad is token type. Otherwise an "
+           "invalid PHINode of token type would be created.");
+    PHINode *PN = PHINode::Create(LPad->getType(), Clones.size(), "lpad.phi",
+                                  LPad->getIterator());
+    for (Instruction *Clone : Clones)
+      PN->addIncoming(Clone, Clone->getParent());
+    LPad->replaceAllUsesWith(PN);
+  }
+  LPad->eraseFromParent();
 }
 
 void llvm::SplitLandingPadPredecessors(BasicBlock *OrigBB,
