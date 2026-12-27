@@ -1486,10 +1486,16 @@ void AsmPrinter::emitFrameAlloc(const MachineInstr &MI) {
 /// information.
 static uint32_t getBBAddrMapMetadata(const MachineBasicBlock &MBB) {
   const TargetInstrInfo *TII = MBB.getParent()->getSubtarget().getInstrInfo();
+
+  // Path cloning can retarget an INLINEASM_BR's default edge, the only one a
+  // path can take, so it doesn't count the asm as an indirect branch. Match
+  // that here.
+  bool HasIndirectBranch = !MBB.empty() && MBB.back().isIndirectBranch() &&
+                           MBB.back().getOpcode() != TargetOpcode::INLINEASM_BR;
   return object::BBAddrMap::BBEntry::Metadata{
       MBB.isReturnBlock(), !MBB.empty() && TII->isTailCall(MBB.back()),
       MBB.isEHPad(), const_cast<MachineBasicBlock &>(MBB).canFallThrough(),
-      !MBB.empty() && MBB.rbegin()->isIndirectBranch()}
+      HasIndirectBranch}
       .encode();
 }
 
@@ -5089,8 +5095,11 @@ isBlockOnlyReachableByFallthrough(const MachineBasicBlock *MBB) const {
 
   // Check the terminators in the previous blocks
   for (const auto &MI : Pred->terminators()) {
-    // If it is not a simple branch, we are in a table somewhere.
-    if (!MI.isBranch() || MI.isIndirectBranch())
+    // If it is not a simple branch, we are in a table somewhere. An
+    // INLINEASM_BR names all of its targets as operands, even as an indirect
+    // branch, so the operand check below tells whether it can reach this block.
+    if (!MI.isBranch() ||
+        (MI.isIndirectBranch() && MI.getOpcode() != TargetOpcode::INLINEASM_BR))
       return false;
 
     // If we are the operands of one of the branches, this is not a fall
