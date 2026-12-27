@@ -2363,6 +2363,10 @@ struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
 
   /// Returns true if recipe \p Def can be safely handed for CSE.
   static bool canHandle(const VPSingleDefRecipe *Def) {
+    // Recipes without a result, e.g. terminators, cannot be merged.
+    if (Def->getScalarType()->isVoidTy())
+      return false;
+
     // We can extend the list of handled recipes in the future,
     // provided we account for the data embedded in them while checking for
     // equality or hashing.
@@ -2490,8 +2494,6 @@ void VPlanTransforms::cse(VPlan &Plan, const VPDominatorTree &VPDT) {
           It->second = Def;
           continue;
         }
-        // Keep only metadata common to both loads on the survivor.
-        cast<VPIRMetadata>(V)->intersect(*cast<VPIRMetadata>(Def));
       }
       // Only expansions in IR can replace expansions in IR.
       auto *DefExp = dyn_cast<VPExpandSCEVRecipe>(Def);
@@ -2500,6 +2502,9 @@ void VPlanTransforms::cse(VPlan &Plan, const VPDominatorTree &VPDT) {
         It->second = Def;
         continue;
       }
+      // Only keep metadata present on both V and Def.
+      if (auto *MD = dyn_cast<VPIRMetadata>(V))
+        MD->intersect(*cast<VPIRMetadata>(Def));
       // Only keep flags present on both V and Def.
       if (auto *RFlags = dyn_cast<VPRecipeWithIRFlags>(V))
         RFlags->intersectFlags(*cast<VPRecipeWithIRFlags>(Def));
