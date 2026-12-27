@@ -496,17 +496,15 @@ static const Expr *getSubExprInAddressOfExpr(const Expr &E) {
   return nullptr;
 }
 
-// Given an expression like `sizeof(X)`, returns the `Expr` corresponding to `X`
-// (after removing parens and implicit casts). Returns null if the expression
-// `E` is not a `sizeof` expression or is `sizeof(T)` for a type `T`.
-static const Expr *getSubExprInSizeOfExpr(const Expr &E) {
+// Given an expression `E`, returns the underlying `sizeof` expression (after
+// removing parens and implicit casts), or null if `E` is not a `sizeof`
+// expression.
+static const UnaryExprOrTypeTraitExpr *getSizeOfExpr(const Expr &E) {
   const auto *SizeOfExpr =
       dyn_cast<UnaryExprOrTypeTraitExpr>(E.IgnoreParenImpCasts());
   if (!SizeOfExpr || SizeOfExpr->getKind() != UETT_SizeOf)
     return nullptr;
-  if (SizeOfExpr->isArgumentType())
-    return nullptr;
-  return SizeOfExpr->getArgumentExpr()->IgnoreParenImpCasts();
+  return SizeOfExpr;
 }
 
 // Providing that `Ptr` is a pointer and `Size` is an unsigned-integral
@@ -1229,8 +1227,10 @@ getUnsafeLibcFunctionFamily(const FunctionDecl &Node) {
 }
 
 // Returns true if this is an unsafe call to `memset`.
-// The only call we currently consider safe is of the form
-// `memset(&x, 0, sizeof(x))`, with possible variations in parentheses.
+// The calls we currently consider safe are of the form
+// `memset(&x, val, sizeof(x))` or `memset(&x, val, sizeof(T))` where `x` has
+// type `T` (ignoring top-level qualifiers and references), with possible
+// variations in parentheses or `std::addressof(x)`.
 static bool isUnsafeMemset(const CallExpr &Node, ASTContext &Ctx) {
   const FunctionDecl *FD = Node.getDirectCallee();
   assert(FD && "It should have been checked that FD is non-null.");
@@ -1251,14 +1251,28 @@ static bool isUnsafeMemset(const CallExpr &Node, ASTContext &Ctx) {
     return true;
 
   // Now we have a known version of `memset`, consider it unsafe unless it's in
-  // the form `memset(&x, 0, sizeof(x))`.
+  // the form `memset(&x, val, sizeof(x))` or `memset(&x, val, sizeof(T))` where
+  // `x` has type `T`.
   const auto *AddressOfVar = dyn_cast_if_present<DeclRefExpr>(
       getSubExprInAddressOfExpr(*Node.getArg(0)));
   if (!AddressOfVar)
     return true;
 
-  const auto *SizeOfVar =
-      dyn_cast_if_present<DeclRefExpr>(getSubExprInSizeOfExpr(*Node.getArg(2)));
+  const UnaryExprOrTypeTraitExpr *SizeOfExpr = getSizeOfExpr(*Node.getArg(2));
+  if (!SizeOfExpr)
+    return true;
+
+  if (SizeOfExpr->isArgumentType()) {
+    QualType VarTy = AddressOfVar->getType();
+    QualType ArgTy = SizeOfExpr->getArgumentType().getNonReferenceType();
+    if (VarTy->isDependentType() || ArgTy->isDependentType())
+      return true;
+    return !Ctx.hasSameUnqualifiedType(Ctx.getUnqualifiedArrayType(VarTy),
+                                       Ctx.getUnqualifiedArrayType(ArgTy));
+  }
+
+  const auto *SizeOfVar = dyn_cast<DeclRefExpr>(
+      SizeOfExpr->getArgumentExpr()->IgnoreParenImpCasts());
   if (!SizeOfVar)
     return true;
 

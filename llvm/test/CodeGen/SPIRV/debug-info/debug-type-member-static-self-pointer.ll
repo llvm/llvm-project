@@ -1,4 +1,5 @@
 ; RUN: llc --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --implicit-check-not=DebugTypeMember --implicit-check-not=DebugGlobalVariable
+; RUN: %if spirv-tools %{ llc --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
 ; struct S { static S *inst; }; S *S::inst;
 ; inst points back at S, so S is emitted without inst. The member must not be

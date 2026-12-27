@@ -20,13 +20,15 @@
 }>
 
 // CHECK-LABEL:   func.func @matmul_complex
+// CHECK:         %[[ONE:.*]] = complex.constant [1.000000e+00 : f32, 0.000000e+00 : f32] : complex<f32>
 // CHECK:         scf.for
 // CHECK:           scf.for
 // CHECK:             %[[X:.*]] = memref.load
+// CHECK:             %[[XM:.*]] = complex.mul %[[X]], %[[ONE]] : complex<f32>
 // CHECK:             scf.for
 // CHECK:               %[[I:.*]] = memref.load
 // CHECK:               %[[Y:.*]] = memref.load
-// CHECK:               %[[M:.*]] = complex.add %[[Y]], %[[X]] : complex<f32>
+// CHECK:               %[[M:.*]] = complex.add %[[Y]], %[[XM]] : complex<f32>
 // CHECK:               memref.store %[[M]]
 // CHECK:             }
 // CHECK:           }

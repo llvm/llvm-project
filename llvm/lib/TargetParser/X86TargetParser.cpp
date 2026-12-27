@@ -401,6 +401,8 @@ constexpr EnumStringDef<ProcInfo> ProcessorDefs[] = {
   { {"wildcatlake"}, {CK_Lunarlake, FEATURE_AVX2, FeaturesPantherlake, 'p', false} },
   // Novalake microarchitecture based processors.
   { {"novalake"}, {CK_Novalake, FEATURE_AVX2, FeaturesNovalake, 'r', false} },
+  // Razorlake microarchitecture based processors.
+  { {"razorlake"}, {CK_Razorlake, FEATURE_AVX2, FeaturesNovalake, 'r', false} },
   // Sierraforest microarchitecture based processors.
   { {"sierraforest"}, {CK_Sierraforest, FEATURE_AVX2, FeaturesSierraforest, 'p', false} },
   // Grandridge microarchitecture based processors.
@@ -641,6 +643,11 @@ constexpr FeatureBitset ImpliedFeaturesAMX_AVX512 =
     FeatureAMX_TILE | FeatureAVX10_2;
 constexpr FeatureBitset ImpliedFeaturesHRESET = {};
 
+// ACE v1 Features
+constexpr FeatureBitset ImpliedFeaturesACEV1 = FeatureAVX10_1;
+constexpr FeatureBitset ImpliedFeaturesACE_OP_FP16 = FeatureACEV1;
+constexpr FeatureBitset ImpliedFeaturesACE_OP_FP32 = FeatureACEV1;
+
 constexpr FeatureBitset ImpliedFeaturesPREFETCHI = {};
 constexpr FeatureBitset ImpliedFeaturesCMPCCXADD = {};
 constexpr FeatureBitset ImpliedFeaturesRAOINT = {};
@@ -665,6 +672,9 @@ constexpr FeatureBitset ImpliedFeaturesAVX10_1 =
     FeatureAVX512DQ | FeatureAVX512VL;
 constexpr FeatureBitset ImpliedFeaturesAVX10_2 = FeatureAVX10_1;
 constexpr FeatureBitset ImpliedFeaturesAVX10_V2_AUX = FeatureAVX10_1;
+constexpr FeatureBitset ImpliedFeaturesAVX10_3 =
+    FeatureAVX10_2 | FeatureAVX10_V2_AUX;
+constexpr FeatureBitset ImpliedFeaturesAVX10VPMLDSABFLYDQ = FeatureAVX10_1;
 
 // APX Features
 constexpr FeatureBitset ImpliedFeaturesEGPR = {};

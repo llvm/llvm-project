@@ -73,10 +73,16 @@ public:
       auto Loop = Filler.addBasicBlock();
       auto Exit = Filler.addBasicBlock();
 
-      // Align the loop machine basic block to a target-specific boundary
-      // to promote optimal instruction fetch/predecoding conditions.
-      Loop.MBB->setAlignment(
-          Filler.MF.getSubtarget().getTargetLowering()->getPrefLoopAlignment());
+      // Align the loop machine basic block to the cache line size (falling back
+      // to the target's preferred loop alignment if unknown) to promote optimal
+      // instruction fetch/predecoding conditions.
+      const TargetSubtargetInfo &STI = Filler.MF.getSubtarget();
+      unsigned CacheLineSize = STI.getCacheLineSize();
+      Align LoopAlign =
+          CacheLineSize
+              ? Align(CacheLineSize)
+              : STI.getTargetLowering()->getPrefLoopAlignment(Filler.MF);
+      Loop.MBB->setAlignment(LoopAlign);
 
       const unsigned LoopUnrollFactor =
           LoopBodySize <= Instructions.size()

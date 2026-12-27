@@ -50,7 +50,6 @@ class Type;
 class raw_ostream;
 enum FPClassTest : unsigned;
 struct DenormalFPEnv;
-struct DenormalMode;
 
 enum class AllocFnKind : uint64_t {
   Unknown = 0,
@@ -129,8 +128,6 @@ public:
 #define GET_ATTR_ENUM
     #include "llvm/IR/Attributes.inc"
     EndAttrKinds, ///< Sentinel value useful for loops
-    EmptyKey,     ///< Use as Empty key for DenseMap of AttrKind
-    TombstoneKey, ///< Use as Tombstone key for DenseMap of AttrKind
   };
 
   static const unsigned NumEnumAttrKinds = LastEnumAttr - FirstEnumAttr + 1;

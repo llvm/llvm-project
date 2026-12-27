@@ -24,6 +24,10 @@ if(CMAKE_SYSTEM_NAME MATCHES "NetBSD")
   list(APPEND LLDB_PLUGINS lldbPluginProcessNetBSD)
 endif()
 
+if(CMAKE_SYSTEM_NAME MATCHES "OpenBSD")
+  list(APPEND LLDB_PLUGINS lldbPluginProcessOpenBSD)
+endif()
+
 if(CMAKE_SYSTEM_NAME MATCHES "Darwin")
   list(APPEND LLDB_PLUGINS lldbPluginObjectFileMachO)
 elseif(CMAKE_SYSTEM_NAME MATCHES "Windows")
@@ -42,9 +46,13 @@ lldb-server will advertise accelerator-plugins+ in qSupported." OFF)
 add_subdirectory(Plugins)
 
 set(LLDB_SERVER_PLUGINS)
+set(LLDB_SERVER_PCH_OPTS)
 
 if(LLDB_ENABLE_MOCK_ACCELERATOR_PLUGIN)
   list(APPEND LLDB_SERVER_PLUGINS lldbServerPluginMockAccelerator)
+  # lldb-server defines LLDB_ENABLE_MOCK_ACCELERATOR_PLUGIN, which conflicts
+  # with the reused PCH.
+  set(LLDB_SERVER_PCH_OPTS DISABLE_PCH_REUSE)
 endif()
 
 if(APPLE_EMBEDDED)
@@ -60,6 +68,7 @@ if(APPLE_EMBEDDED)
 endif()
 
 add_lldb_tool(lldb-server
+    ${LLDB_SERVER_PCH_OPTS}
     lldb-gdbserver.cpp
     lldb-platform.cpp
     lldb-server.cpp

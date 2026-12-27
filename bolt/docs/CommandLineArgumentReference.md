@@ -328,6 +328,11 @@
 
   List of symbol names that can be reordered
 
+- `--report-json=<file>`
+
+  Write run statistics and resource usage as JSON to <file> after successful
+  processing
+
 - `--retpoline-lfence`
 
   Determine if lfence instruction should exist in the retpoline

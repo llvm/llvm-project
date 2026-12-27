@@ -431,9 +431,12 @@ func.func @invalid_tuple_missing_greater(tuple<i32)
 
 // Should not crash because of deletion order here.
 func.func @invalid_region_dominance() {
-  "foo.use" (%1) : (i32) -> ()
   "foo.region"() ({
-    %1 = arith.constant 0 : i32  // This value is used outside of the region.
+  ^bb0:
+    "foo.use" (%1) : (i32) -> ()
+    "foo.yield" () : () -> ()
+  ^bb1:
+    %1 = arith.constant 0 : i32  // Used in a preceding block of the same region.
     "foo.yield" () : () -> ()
   }, {
     // expected-error @+1 {{expected operation name in quotes}}
@@ -462,12 +465,16 @@ func.func @invalid_region_block() {
 
 // Should not crash because of deletion order here.
 func.func @invalid_region_dominance() {
-  "foo.use" (%1) : (i32) -> ()
   "foo.region"() ({
+  ^bb0:
     "foo.region"() ({
-      %1 = arith.constant 0 : i32  // This value is used outside of the region.
+      "foo.use" (%1) : (i32) -> ()
       "foo.yield" () : () -> ()
     }) : () -> ()
+    "foo.yield" () : () -> ()
+  ^bb1:
+    %1 = arith.constant 0 : i32  // Used in a nested region of a preceding block.
+    "foo.yield" () : () -> ()
   }, {
     // expected-error @+1 {{expected operation name in quotes}}
     %2 = arith.constant 1 i32  // Syntax error causes region deletion.
@@ -558,11 +565,11 @@ func.func @ssa_name_missing_eq() {
 
 func.func @invalid_region_dominance() {
   "test.ssacfg_region"() ({
-    // expected-error @+1 {{operand #0 does not dominate this use}}
+    // expected-note @+1 {{used here}}
     "foo.use" (%def) : (i32) -> ()
     "foo.yield" () : () -> ()
   }, {
-    // expected-note @+1 {{operand defined here}}
+    // expected-error @+1 {{SSA value '%def' is used outside the region that defines it}}
     %def = "foo.def" () : () -> i32
   }) : () -> ()
   return
@@ -623,13 +630,12 @@ func.func @dominance_error_in_unreachable_op() -> i1 {
 
 func.func @invalid_region_dominance_with_dominance_free_regions() {
   test.graph_region {
+    // expected-note @+1 {{used here}}
     "foo.use" (%1) : (i32) -> ()
     "foo.region"() ({
+      // expected-error @+1 {{SSA value '%1' is used outside the region that defines it}}
       %1 = arith.constant 0 : i32  // This value is used outside of the region.
       "foo.yield" () : () -> ()
-    }, {
-      // expected-error @+1 {{expected operation name in quotes}}
-      %2 = arith.constant 1 i32  // Syntax error causes region deletion.
     }) : () -> ()
   }
   return
@@ -689,9 +695,11 @@ func.func @error_at_end_of_line() {
 // -----
 
 func.func @drop_references_on_block_parse_error(){
-  "test.user"(%i, %1) : (index, index) -> ()
   "test.op_with_region"() ({
-  ^bb0(%i : index):
+  ^bb0:
+    "test.user"(%i, %1) : (index, index) -> ()
+    "test.terminator"() : () -> ()
+  ^bb1(%i : index):
     // expected-error @below{{expected operation name in quotes}}
     %1 = "test.foo"() : () -> (index)
     // Syntax error to abort parsing this block.
@@ -706,5 +714,29 @@ func.func @redefined_recursive_alias_type() {
   "test.dummy_op_for_roundtrip"() : () -> !test.test_rec_alias<redef, i32>
   // expected-error @below {{recursive alias 'redef' redefined with a different body}}
   "test.dummy_op_for_roundtrip"() : () -> !test.test_rec_alias<redef, i64>
+  return
+}
+
+// -----
+
+func.func @forward_ref_defined_in_nested_region() -> i32 {
+  // expected-note @below {{used here}}
+  return %0 : i32
+  "test.op_with_region"() ({
+    // expected-error @below {{SSA value '%0' is used outside the region that defines it}}
+    %0 = "test.foo"() : () -> i32
+  }) : () -> ()
+}
+
+// -----
+
+func.func @forward_ref_defined_in_sibling_region() {
+  "test.op_with_regions"() ({
+    // expected-note @below {{used here}}
+    "test.user"(%0) : (i32) -> ()
+  }, {
+    // expected-error @below {{SSA value '%0' is used outside the region that defines it}}
+    %0 = "test.foo"() : () -> i32
+  }) : () -> ()
   return
 }

@@ -35,6 +35,7 @@ cc_library(
         "//flang/include/flang/Optimizer/OpenACC:FIROpenACCPassesIncGen",
         "//flang/include/flang/Optimizer/OpenACC:OpenACCHeaders",
         "//flang/include/flang/Optimizer/Support:FIRSupportHeaders",
+        "//flang/include/flang/Optimizer/Transforms:TransformsHeaders",
         "//flang/lib/Optimizer/Analysis:FIRAnalysis",
         "//flang/lib/Optimizer/Builder:FIRBuilder",
         "//flang/lib/Optimizer/Dialect:FIRDialect",

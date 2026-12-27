@@ -282,7 +282,8 @@ public:
       if (KTI.Kernel == nullptr)
         break;
       // Skip kernels issued in other queues.
-      if (KTI.AsyncInfo && !(AsyncInfoWrapperMatcher(*KTI.AsyncInfo)))
+      if (!KTI.AsyncInfo ||
+          (KTI.AsyncInfo && !(AsyncInfoWrapperMatcher(*KTI.AsyncInfo))))
         continue;
       Idx = I;
       break;

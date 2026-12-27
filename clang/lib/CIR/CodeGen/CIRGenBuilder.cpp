@@ -60,8 +60,7 @@ mlir::Value CIRGenBuilderTy::getArrayElement(mlir::Location arrayLocBegin,
   mlir::Value basePtr = arrayPtr;
   if (shouldDecay)
     basePtr = maybeBuildArrayDecay(arrayLocBegin, arrayPtr, eltTy);
-  const mlir::Type flatPtrTy = basePtr.getType();
-  return cir::PtrStrideOp::create(*this, arrayLocEnd, flatPtrTy, basePtr, idx);
+  return createPtrStride(arrayLocEnd, basePtr, idx, flags);
 }
 
 cir::ConstantOp CIRGenBuilderTy::getConstInt(mlir::Location loc,
@@ -196,6 +195,10 @@ uint64_t CIRGenBuilderTy::computeOffsetFromGlobalViewIndices(
       offset += layout.getTypeAllocSize(ty) * idx;
     } else if (mlir::isa<cir::IntType>(ty)) {
       // Integer element type: the index is a flat element count.
+      offset += (int64_t)layout.getTypeAllocSize(ty).getFixedValue() * idx;
+    } else if (mlir::isa<cir::PointerType>(ty)) {
+      // A global declared as a pointer, such as the vtable of a runtime class,
+      // is viewed as an array of pointers.
       offset += (int64_t)layout.getTypeAllocSize(ty).getFixedValue() * idx;
     } else {
       llvm_unreachable("unexpected type");
