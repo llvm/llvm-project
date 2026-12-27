@@ -1249,27 +1249,24 @@ void OrcSystemZ::writeResolverCode(char *ResolverWorkingMem,
                                    ExecutorAddr ResolverTargetAddress,
                                    ExecutorAddr ReentryFnAddr,
                                    ExecutorAddr ReentryCtxAddr) {
-  // Frame: 320 bytes below the incoming %r15.
-  //   0..159(%r15):   outgoing area for the reenter call
-  //   160..287(%r15): vector argument register save area (%v24-%v31)
-  //   288..311(%r15): STFLE facility list (3 doublewords)
-  //   336..447(%r15): caller's GPR save area, %r2..%r15  (16 + 320)
-  //   448..479(%r15): caller's FPR save area, %f0/%f2/%f4/%f6 (128 + 320)
+  // Frame (320 bytes):
+  //   0..159   register save area for the reentry call
+  //   160..287 saved %v24-%v31
+  //   288..311 STFLE buffer
+  //   336..447 saved %r2-%r15
+  //   448..479 saved %f0/%f2/%f4/%f6
   //
-  // On entry %r1 = trampoline + 8 and %r14 = original caller's return address.
-  // reenter(%r2 = ReentryCtxAddr, %r3 = trampoline address = %r1 - 8).
+  // The facility list lives in the resolver's local frame, outside the
+  // reentry call's register save area, and is reused when restoring vectors.
   //
-  // The reentry function returns the implementation address in %r2.
-  // Move it to %r1 before restoring the saved registers.
+  // On entry %r1 = trampoline + 8. The reentry callback gets the trampoline
+  // address in %r3 and returns the implementation address in %r2.
   //
-  // %r0 and %r1 are scratch and are not saved. %r0 is set to 2 before each
-  // STFLE so that exactly three doublewords (24 bytes) are stored.
+  // %r0/%r1 are scratch. %r0 = 2 makes STFLE write three doublewords.
+  // Check the vector facility at runtime so we test the executor, not the
+  // host. The restore path re-tests the saved facility list.
   //
-  // The vector facility is checked at runtime with STFLE so that the resolver
-  // is correct for the executor rather than the host that wrote it.
-  //
-  // Lctx is at 0x78 and lgrl is at 0x38: (0x78 - 0x38) / 2 = 0x20.
-  // Lfn  is at 0x80 and lgrl is at 0x3e: (0x80 - 0x3e) / 2 = 0x21.
+  // Lctx is at 0x70 (disp 0x1c), Lfn at 0x78 (disp 0x1d).
 
   // clang-format off
   const uint8_t ResolverCodeTemplate[] = {
@@ -1282,40 +1279,38 @@ void OrcSystemZ::writeResolverCode(char *ResolverWorkingMem,
 
       0xa7, 0x09, 0x00, 0x02,             // 0x1a: lghi %r0, 2
       0xb2, 0xb0, 0xf1, 0x20,             // 0x1e: stfle 288(%r15)
-      0x91, 0x40, 0xf1, 0x30,             // 0x22: tm   304(%r15), 0x40
-      0xa7, 0x84, 0x00, 0x05,             // 0x26: jz   .Lno_vstm
+      0x91, 0x40, 0xf1, 0x30,             // 0x22: tm   304(%r15), 0x40 (vector)
+      0xa7, 0x84, 0x00, 0x05,             // 0x26: jz   skip vstm
       0xe7, 0x8f, 0xf0, 0xa0, 0x0c, 0x3e, // 0x2a: vstm %v24, %v31, 160(%r15)
 
       0xb9, 0x04, 0x00, 0x31,             // 0x30: lgr   %r3, %r1
       0xa7, 0x3b, 0xff, 0xf8,             // 0x34: aghi  %r3, -8
-      0xc4, 0x28, 0x00, 0x00, 0x00, 0x20, // 0x38: lgrl  %r2, Lctx (disp = 0x20)
-      0xc4, 0x18, 0x00, 0x00, 0x00, 0x21, // 0x3e: lgrl  %r1, Lfn  (disp = 0x21)
+      0xc4, 0x28, 0x00, 0x00, 0x00, 0x1c, // 0x38: lgrl  %r2, Lctx (disp = 0x1c)
+      0xc4, 0x18, 0x00, 0x00, 0x00, 0x1d, // 0x3e: lgrl  %r1, Lfn  (disp = 0x1d)
       0x0d, 0xe1,                         // 0x44: basr  %r14, %r1
 
-      0xa7, 0x09, 0x00, 0x02,             // 0x46: lghi %r0, 2
-      0xb2, 0xb0, 0xf1, 0x20,             // 0x4a: stfle 288(%r15)
-      0x91, 0x40, 0xf1, 0x30,             // 0x4e: tm   304(%r15), 0x40
-      0xa7, 0x84, 0x00, 0x05,             // 0x52: jz   .Lno_vlm
-      0xe7, 0x8f, 0xf0, 0xa0, 0x0c, 0x36, // 0x56: vlm  %v24, %v31, 160(%r15)
+      0x91, 0x40, 0xf1, 0x30,             // 0x46: tm   304(%r15), 0x40 (re-check)
+      0xa7, 0x84, 0x00, 0x05,             // 0x4a: jz   skip vlm
+      0xe7, 0x8f, 0xf0, 0xa0, 0x0c, 0x36, // 0x4e: vlm  %v24, %v31, 160(%r15)
 
-      0x68, 0x00, 0xf1, 0xc0,             // 0x5c: ld    %f0, 448(%r15)
-      0x68, 0x20, 0xf1, 0xc8,             // 0x60: ld    %f2, 456(%r15)
-      0x68, 0x40, 0xf1, 0xd0,             // 0x64: ld    %f4, 464(%r15)
-      0x68, 0x60, 0xf1, 0xd8,             // 0x68: ld    %f6, 472(%r15)
-      0xb9, 0x04, 0x00, 0x12,             // 0x6c: lgr   %r1, %r2
-      0xeb, 0x2f, 0xf1, 0x50, 0x00, 0x04, // 0x70: lmg   %r2, %r15, 336(%r15)
-      0x07, 0xf1,                         // 0x76: br    %r1
+      0x68, 0x00, 0xf1, 0xc0,             // 0x54: ld    %f0, 448(%r15)
+      0x68, 0x20, 0xf1, 0xc8,             // 0x58: ld    %f2, 456(%r15)
+      0x68, 0x40, 0xf1, 0xd0,             // 0x5c: ld    %f4, 464(%r15)
+      0x68, 0x60, 0xf1, 0xd8,             // 0x60: ld    %f6, 472(%r15)
+      0xb9, 0x04, 0x00, 0x12,             // 0x64: lgr   %r1, %r2
+      0xeb, 0x2f, 0xf1, 0x50, 0x00, 0x04, // 0x68: lmg   %r2, %r15, 336(%r15)
+      0x07, 0xf1,                         // 0x6e: br    %r1
 
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 0x78: Lctx
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 0x80: Lfn
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 0x70: Lctx
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 0x78: Lfn
   };
   // clang-format on
 
   static_assert(sizeof(ResolverCodeTemplate) == ResolverCodeSize,
                 "ResolverCodeSize does not match template size");
 
-  const unsigned ReentryCtxAddrOffset = 0x78;
-  const unsigned ReentryFnAddrOffset = 0x80;
+  const unsigned ReentryCtxAddrOffset = 0x70;
+  const unsigned ReentryFnAddrOffset = 0x78;
 
   memcpy(ResolverWorkingMem, ResolverCodeTemplate,
          sizeof(ResolverCodeTemplate));

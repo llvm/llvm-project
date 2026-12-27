@@ -43,14 +43,13 @@ TEST(OrcABISupportTest, SystemZResolverUsesRuntimeVectorCheck) {
   const uint8_t JZ[] = {0xa7, 0x84, 0x00, 0x05};
   const uint8_t VSTM[] = {0xe7, 0x8f, 0xf0, 0xa0, 0x0c, 0x3e};
   const uint8_t VLM[] = {0xe7, 0x8f, 0xf0, 0xa0, 0x0c, 0x36};
-  const uint8_t LgrlCtx[] = {0xc4, 0x28, 0x00, 0x00, 0x00, 0x20};
-  const uint8_t LgrlFn[] = {0xc4, 0x18, 0x00, 0x00, 0x00, 0x21};
+  const uint8_t LgrlCtx[] = {0xc4, 0x28, 0x00, 0x00, 0x00, 0x1c};
+  const uint8_t LgrlFn[] = {0xc4, 0x18, 0x00, 0x00, 0x00, 0x1d};
 
   expectBytes(Bytes, FrameAlloc, 0x06);
   expectBytes(Bytes, StdF0, 0x0a);
 
-  // The resolver must query the executor's facility list, not the host CPU.
-  // GR0 must be set to 2 so STFLE stores exactly three doublewords.
+  // %r0 = 2 so STFLE stores three doublewords.
   expectBytes(Bytes, LGHI, 0x1a);
   expectBytes(Bytes, STFLE, 0x1e);
   expectBytes(Bytes, TM, 0x22);
@@ -59,20 +58,18 @@ TEST(OrcABISupportTest, SystemZResolverUsesRuntimeVectorCheck) {
   expectBytes(Bytes, LgrlCtx, 0x38);
   expectBytes(Bytes, LgrlFn, 0x3e);
 
-  expectBytes(Bytes, LGHI, 0x46);
-  expectBytes(Bytes, STFLE, 0x4a);
-  expectBytes(Bytes, TM, 0x4e);
-  expectBytes(Bytes, JZ, 0x52);
-  expectBytes(Bytes, VLM, 0x56);
-  expectBytes(Bytes, LdF0, 0x5c);
-  expectBytes(Bytes, LmgRestore, 0x70);
+  // Only one STFLE; the restore path re-tests the saved bits.
+  expectBytes(Bytes, TM, 0x46);
+  expectBytes(Bytes, JZ, 0x4a);
+  expectBytes(Bytes, VLM, 0x4e);
+  expectBytes(Bytes, LdF0, 0x54);
+  expectBytes(Bytes, LmgRestore, 0x68);
 
-  // Lctx/Lfn are consumed by big-endian s390x code, so they must be written
-  // big-endian even when the JIT host is little-endian.
+  // Lctx/Lfn are big-endian, even on a little-endian host.
   const uint8_t Ctx[] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08};
   const uint8_t Fn[] = {0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18};
-  expectBytes(Bytes, Ctx, 0x78);
-  expectBytes(Bytes, Fn, 0x80);
+  expectBytes(Bytes, Ctx, 0x70);
+  expectBytes(Bytes, Fn, 0x78);
 }
 
 TEST(OrcABISupportTest, SystemZTrampolineWritesBigEndianPointer) {
