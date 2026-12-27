@@ -63,8 +63,9 @@ void StaticAssertCheck::registerMatchers(MatchFinder *Finder) {
             AssertCondition);
 
   // The outermost conditional of an assert() expansion checks the assertion.
-  const auto NestedInAssert = hasAncestor(stmt(
-      anyOf(conditionalOperator(), ifStmt()), isExpandedFromMacro("assert")));
+  const auto NestedInAssert = hasAncestor(
+      stmt(anyOf(conditionalOperator(), ifStmt(), sizeOfExpr(anything())),
+           isExpandedFromMacro("assert")));
 
   Finder->addMatcher(conditionalOperator(hasCondition(Condition),
                                          unless(isInTemplateInstantiation()),
