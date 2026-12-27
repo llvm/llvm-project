@@ -49,6 +49,13 @@ int main() {
     abort();
   }
 
+  // Some pthread implementation (FreeBSD) init mtx and cv at the first time
+  // it is used. Force initialize so that it won't TSan unhappy.
+  {
+    std::lock_guard<std::mutex> lck(done_mutex);
+    cv.notify_one();
+  }
+
   // Spawn a thread that will just loop and get the mutex lock:
   pthread_t thread;
   pthread_create(&thread, NULL, ThreadFunc, NULL);
