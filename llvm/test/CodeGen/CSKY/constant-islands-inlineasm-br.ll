@@ -32,7 +32,6 @@ define i32 @test_indirect_target_next() {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
 ; CHECK-NEXT:    bsr32 .LBB0_3
-; CHECK-NEXT:    br32 .LBB0_2
 ; CHECK-NEXT:    .p2align 2
 ; CHECK-NEXT:  # %bb.1:
 ; CHECK-NEXT:    .p2align 2, 0x0

@@ -23,7 +23,6 @@ body: |
   ; CHECK-NEXT:   renamable $f0_32 = f2FLRW_S %const.1
   ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, imm, %bb.2
   ; CHECK-NEXT:   BR32 %bb.3
-  ; CHECK-NEXT:   BR32 %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1 (align 4):
   ; CHECK-NEXT:   successors:
@@ -77,7 +76,6 @@ body: |
   ; CHECK-NEXT:   renamable $r0 = LRW32 %const.1
   ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, imm, %bb.3
   ; CHECK-NEXT:   BR32 %bb.2
-  ; CHECK-NEXT:   BR32 %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1 (align 4):
   ; CHECK-NEXT:   successors:
@@ -130,7 +128,6 @@ body: |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   renamable $f0_32 = f2FLRW_S %const.1
   ; CHECK-NEXT:   BR32 %bb.2
-  ; CHECK-NEXT:   BR32 %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1 (align 4):
   ; CHECK-NEXT:   successors:
@@ -177,7 +174,6 @@ body: |
   ; CHECK-NEXT:   JSR32 killed $r1, csr_i32, implicit-def dead $r15
   ; CHECK-NEXT:   EH_LABEL <mcsymbol .Ltmp1>
   ; CHECK-NEXT:   BR32 %bb.3
-  ; CHECK-NEXT:   BR32 %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1 (align 4):
   ; CHECK-NEXT:   successors:

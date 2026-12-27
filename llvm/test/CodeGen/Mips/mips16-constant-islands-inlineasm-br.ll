@@ -16,7 +16,6 @@ define i32 @test_indirect_target_next() {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
 ; CHECK-NEXT:    b $BB0_3
-; CHECK-NEXT:    b $BB0_2 # 16 bit inst
 ; CHECK-NEXT:    .p2align 2
 ; CHECK-NEXT:  # %bb.1:
 ; CHECK-NEXT:  $CPI0_1:
@@ -61,7 +60,6 @@ define i32 @test_asm_goto_block_is_water() {
 ; CHECK-NEXT:    lw $2, $CPI1_1 # 16 bit inst
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    b $BB1_2 # 16 bit inst
 ; CHECK-NEXT:    b $BB1_2 # 16 bit inst
 ; CHECK-NEXT:    .p2align 2
 ; CHECK-NEXT:  # %bb.1:
