@@ -11,7 +11,7 @@ static_assert(__builtin_choose_expr(false, i, d) == 1.5);
 namespace GH239057 {
 template <typename T, typename U> struct S {
   static constexpr T t = 0;
-  static constexpr U u = __builtin_choose_expr(sizeof(T) == sizeof(U), t, u); // expected-error {{constexpr variable 'u' must be initialized by a constant expression}} \
+  static constexpr U u = __builtin_choose_expr(__is_same(T, U), t, u);        // expected-error {{constexpr variable 'u' must be initialized by a constant expression}} \
                                                                               // expected-note {{read of object outside its lifetime is not allowed in a constant expression}} \
                                                                               // expected-note {{declared here}}
 };
