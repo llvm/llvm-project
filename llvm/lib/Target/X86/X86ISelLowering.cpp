@@ -52237,23 +52237,22 @@ static SDValue combineInt64DivRemViaFPRefine(SDNode *N, bool IsSigned,
   SDValue B1 = Sel(BigB, One, B);
 
   SDValue R;
-  if (SDValue SclB = DAG.getSplatValue(Divisor)) {
-    // A uniform b needs one scalar divide. Build it from the splat's scalar so
-    // every vector width emits the same sequence, which lets MachineCSE share
-    // it between a loop and its epilogue. Keep it select-free: a cmov reads
-    // EFLAGS, which stops MachineLICM hoisting the divide out of the loop. The
-    // b >= 2^63 -> 1 substitution isn't needed here: those lanes divide 0 or 1
-    // by 1, and with r <= 2^-63 the final correction gets them right.
-    // fabs(sitofp(b)) equals uitofp(|b|) since rounding to nearest is
-    // symmetric, so no integer abs is needed either.
-    SDValue FB =
-        IsSigned ? DAG.getNode(ISD::FABS, DL, MVT::f64,
-                               DAG.getNode(ISD::SINT_TO_FP, DL, MVT::f64, SclB))
-                 : DAG.getNode(ISD::UINT_TO_FP, DL, MVT::f64, SclB);
+  if (DAG.getSplatValue(Divisor)) {
+    // A uniform b needs one scalar divide. Convert the low 128 bits of the
+    // broadcast the vector code has rather than moving b from a GPR, then
+    // divide lane 0 and broadcast. Converting at 128 bits for every width keeps
+    // the sequence the same for a loop and its epilogue. It is select-free, so
+    // MachineLICM can hoist it, and needs no b >= 2^63 -> 1 substitution:
+    // those lanes divide 0 or 1 by 1, which the final correction gets right
+    // with r <= 2^-63.
+    SDValue Lo = VT == MVT::v2i64 ? B : extract128BitVector(B, 0, DAG, DL);
+    SDValue FB0 = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::f64,
+                              DAG.getNode(ISD::UINT_TO_FP, DL, MVT::v2f64, Lo),
+                              DAG.getVectorIdxConstant(0, DL));
     R = DAG.getSplatBuildVector(
         FPVT, DL,
         DAG.getNode(ISD::FDIV, DL, MVT::f64,
-                    DAG.getConstantFP(1.0, DL, MVT::f64), FB));
+                    DAG.getConstantFP(1.0, DL, MVT::f64), FB0));
   } else {
     R = DAG.getNode(ISD::FDIV, DL, FPVT, DAG.getConstantFP(1.0, DL, FPVT),
                     DAG.getNode(ISD::UINT_TO_FP, DL, FPVT, B1));
