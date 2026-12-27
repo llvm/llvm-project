@@ -141,7 +141,7 @@ define <8 x i16> @special_values() {
 ; CHECK-LABEL: define <8 x i16> @special_values() {
 ; CHECK-NEXT:    ret <8 x i16> <i16 31744, i16 -1024, i16 32265, i16 -503, i16 0, i16 0, i16 0, i16 0>
 ;
-  %r = call <8 x i16> @llvm.x86.vcvtps2ph.128(<4 x float> <float 0x7FF0000000000000, float 0xFFF0000000000000, float 0x7FF82468A0000000, float 0xFFF02468A0000000>, i32 0)
+  %r = call <8 x i16> @llvm.x86.vcvtps2ph.128(<4 x float> <float +inf, float -inf, float +nan(0x12345), float -snan(0x12345)>, i32 0)
   ret <8 x i16> %r
 }
 

@@ -36,9 +36,9 @@ define void @test(ptr %p) {
   store volatile float %h, ptr %p
   %i = call float @llvm.amdgcn.fmul.legacy(float -inf, float +0.0) ; -inf
   store volatile float %i, ptr %p
-  %j = call float @llvm.amdgcn.fmul.legacy(float 0x7ff0001000000000, float -0.0) ; +nan
+  %j = call float @llvm.amdgcn.fmul.legacy(float +snan(0x80), float -0.0) ; +nan
   store volatile float %j, ptr %p
-  %k = call float @llvm.amdgcn.fmul.legacy(float -0.0, float 0xfff0000100000000) ; -nan
+  %k = call float @llvm.amdgcn.fmul.legacy(float -0.0, float -snan(0x8)) ; -nan
   store volatile float %k, ptr %p
   ret void
 }

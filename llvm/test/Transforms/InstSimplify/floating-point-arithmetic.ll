@@ -482,7 +482,7 @@ define float @fabs_select_nan_nan(i32 %c) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, float +qnan, float 0x7FF8000100000000
+  %select = select i1 %cmp, float +qnan, float +nan(0x8)
   %fabs = call float @llvm.fabs.f32(float %select)
   ret float %fabs
 }
@@ -494,7 +494,7 @@ define <2 x float> @fabs_select_nan_nan_vector(i32 %c) {
 ; CHECK-NEXT:    ret <2 x float> [[SELECT]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, <2 x float> <float +qnan, float +qnan>, <2 x float> <float 0x7FF8000100000000, float 0x7FF8000100000000>
+  %select = select i1 %cmp, <2 x float> <float +qnan, float +qnan>, <2 x float> <float +nan(0x8), float +nan(0x8)>
   %fabs = call <2 x float> @llvm.fabs.v2f32(<2 x float> %select)
   ret <2 x float> %fabs
 }
@@ -533,7 +533,7 @@ define float @fabs_select_negnan_negnan(i32 %c) {
 ; CHECK-NEXT:    ret float [[FABS]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, float -qnan, float 0x7FF8000100000000
+  %select = select i1 %cmp, float -qnan, float +nan(0x8)
   %fabs = call float @llvm.fabs.f32(float %select)
   ret float %fabs
 }
@@ -546,7 +546,7 @@ define <2 x float> @fabs_select_negnan_negnan_vector(i32 %c) {
 ; CHECK-NEXT:    ret <2 x float> [[FABS]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, <2 x float> <float -qnan, float -qnan>, <2 x float> <float 0x7FF8000100000000, float 0x7FF8000100000000>
+  %select = select i1 %cmp, <2 x float> <float -qnan, float -qnan>, <2 x float> <float +nan(0x8), float +nan(0x8)>
   %fabs = call <2 x float> @llvm.fabs.v2f32(<2 x float> %select)
   ret <2 x float> %fabs
 }

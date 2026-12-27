@@ -99,7 +99,7 @@ define float @minnum_float_p0_snan() {
 ; CHECK-LABEL: @minnum_float_p0_snan(
 ; CHECK-NEXT:    ret float +nan(0x200000)
 ;
-  %min = call float @llvm.minnum.f32(float 0.0, float 0x7FF4000000000000)
+  %min = call float @llvm.minnum.f32(float 0.0, float +snan(0x200000))
   ret float %min
 }
 
@@ -107,7 +107,7 @@ define float @minnum_float_snan_p0() {
 ; CHECK-LABEL: @minnum_float_snan_p0(
 ; CHECK-NEXT:    ret float +nan(0x200000)
 ;
-  %min = call float @llvm.minnum.f32(float 0x7FF4000000000000, float 0.0)
+  %min = call float @llvm.minnum.f32(float +snan(0x200000), float 0.0)
   ret float %min
 }
 
@@ -207,7 +207,7 @@ define float @maxnum_float_p0_snan() {
 ; CHECK-LABEL: @maxnum_float_p0_snan(
 ; CHECK-NEXT:    ret float +nan(0x200000)
 ;
-  %max = call float @llvm.maxnum.f32(float 0.0, float 0x7FF4000000000000)
+  %max = call float @llvm.maxnum.f32(float 0.0, float +snan(0x200000))
   ret float %max
 }
 
@@ -215,7 +215,7 @@ define float @maxnum_float_snan_p0() {
 ; CHECK-LABEL: @maxnum_float_snan_p0(
 ; CHECK-NEXT:    ret float +nan(0x200000)
 ;
-  %max = call float @llvm.maxnum.f32(float 0x7FF4000000000000, float 0.0)
+  %max = call float @llvm.maxnum.f32(float +snan(0x200000), float 0.0)
   ret float %max
 }
 
@@ -315,7 +315,7 @@ define float @minimum_float_p0_snan() {
 ; CHECK-LABEL: @minimum_float_p0_snan(
 ; CHECK-NEXT:    ret float +nan(0x200000)
 ;
-  %max = call float @llvm.minimum.f32(float 0.0, float 0x7FF4000000000000)
+  %max = call float @llvm.minimum.f32(float 0.0, float +snan(0x200000))
   ret float %max
 }
 
@@ -323,7 +323,7 @@ define float @minimum_float_snan_p0() {
 ; CHECK-LABEL: @minimum_float_snan_p0(
 ; CHECK-NEXT:    ret float +nan(0x200000)
 ;
-  %max = call float @llvm.minimum.f32(float 0x7FF4000000000000, float 0.0)
+  %max = call float @llvm.minimum.f32(float +snan(0x200000), float 0.0)
   ret float %max
 }
 
@@ -407,7 +407,7 @@ define float @maximum_float_p0_snan() {
 ; CHECK-LABEL: @maximum_float_p0_snan(
 ; CHECK-NEXT:    ret float +nan(0x200000)
 ;
-  %max = call float @llvm.maximum.f32(float 0.0, float 0x7FF4000000000000)
+  %max = call float @llvm.maximum.f32(float 0.0, float +snan(0x200000))
   ret float %max
 }
 
@@ -415,7 +415,7 @@ define float @maximum_float_snan_p0() {
 ; CHECK-LABEL: @maximum_float_snan_p0(
 ; CHECK-NEXT:    ret float +nan(0x200000)
 ;
-  %max = call float @llvm.maximum.f32(float 0x7FF4000000000000, float 0.0)
+  %max = call float @llvm.maximum.f32(float +snan(0x200000), float 0.0)
   ret float %max
 }
 
@@ -499,7 +499,7 @@ define float @minimumnum_float_p0_snan() {
 ; CHECK-LABEL: @minimumnum_float_p0_snan(
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %min = call float @llvm.minimumnum.f32(float 0.0, float 0x7FF4000000000000)
+  %min = call float @llvm.minimumnum.f32(float 0.0, float +snan(0x200000))
   ret float %min
 }
 
@@ -507,7 +507,7 @@ define float @minimumnum_float_snan_p0() {
 ; CHECK-LABEL: @minimumnum_float_snan_p0(
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %min = call float @llvm.minimumnum.f32(float 0x7FF4000000000000, float 0.0)
+  %min = call float @llvm.minimumnum.f32(float +snan(0x200000), float 0.0)
   ret float %min
 }
 
@@ -623,7 +623,7 @@ define float @maximumnum_float_p0_snan() {
 ; CHECK-LABEL: @maximumnum_float_p0_snan(
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %max = call float @llvm.maximumnum.f32(float 0.0, float 0x7FF4000000000000)
+  %max = call float @llvm.maximumnum.f32(float 0.0, float +snan(0x200000))
   ret float %max
 }
 
@@ -631,7 +631,7 @@ define float @maximumnum_float_snan_p0() {
 ; CHECK-LABEL: @maximumnum_float_snan_p0(
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %max = call float @llvm.maximumnum.f32(float 0x7FF4000000000000, float 0.0)
+  %max = call float @llvm.maximumnum.f32(float +snan(0x200000), float 0.0)
   ret float %max
 }
 
