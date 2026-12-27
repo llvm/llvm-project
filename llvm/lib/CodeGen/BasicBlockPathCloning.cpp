@@ -141,8 +141,8 @@ bool IsValidCloning(const MachineFunction &MF,
       }
     }
 
-    // An INLINEASM_BR is an indirect branch, but its indirect targets can't be
-    // on the path (see above), so the path goes on through its default
+    // An INLINEASM_BR's indirect targets can't be on the path (see above), so
+    // even as an indirect branch, the path goes on through its default
     // destination, which is retargeted like any fallthrough or direct branch.
     if (I != ClonePath.size() - 1 && !PathBB->empty() &&
         PathBB->back().isIndirectBranch() &&
