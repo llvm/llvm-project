@@ -28,6 +28,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/PriorityQueue.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
@@ -4892,36 +4893,17 @@ private:
       assert(NumOps > 0 && "No operands");
       if (ScheduleCopyableDataMap.empty())
         return false;
-      SmallDenseMap<TreeEntry *, unsigned> PotentiallyReorderedEntriesCount;
       ArrayRef<TreeEntry *> Entries = SLP.getTreeEntries(User);
       if (Entries.empty())
         return false;
       unsigned CurNumOps = 0;
       for (const Use &U : make_filter_range(
                User->operands(), [&](const Use &U) { return U.get() == Op; })) {
-        ++CurNumOps;
+        if (++CurNumOps != NumOps)
+          continue;
         // Check all tree entries, if they have operands replaced by copyable
         // data.
         for (TreeEntry *TE : Entries) {
-          unsigned Inc = 0;
-          bool IsNonSchedulableWithParentPhiNode =
-              TE->doesNotNeedToSchedule() && TE->UserTreeIndex &&
-              TE->UserTreeIndex.UserTE->hasState() &&
-              TE->UserTreeIndex.UserTE->State != TreeEntry::SplitVectorize &&
-              TE->UserTreeIndex.UserTE->getOpcode() == Instruction::PHI;
-          // Count the number of unique phi nodes, which are the parent for
-          // parent entry, and exit, if all the unique phis are processed.
-          if (IsNonSchedulableWithParentPhiNode) {
-            SmallPtrSet<Value *, 4> ParentsUniqueUsers;
-            const TreeEntry *ParentTE = TE->UserTreeIndex.UserTE;
-            for (PHINode *PHI : make_isa_range<PHINode>(ParentTE->Scalars))
-              if (ParentsUniqueUsers.insert(PHI).second &&
-                  is_contained(PHI->incoming_values(), User))
-                ++Inc;
-          } else {
-            Inc = count(TE->Scalars, User);
-          }
-
           // Check if the user is commutative.
           // The commutatives are handled later, as their operands can be
           // reordered.
@@ -4955,8 +4937,6 @@ private:
           if ((!IsCommutativeUser || IsCommutativeWithSameOps) &&
               (!isa<CmpInst>(User) ||
                User->getOperand(0) == User->getOperand(1))) {
-            if (CurNumOps != NumOps)
-              continue;
             // A reassociated node flattens the operand chain, so the operand
             // may be placed in any operand column rather than at the
             // instruction's operand number.
@@ -4975,67 +4955,42 @@ private:
                 continue;
               return false;
             }
-            EdgeInfo EI(TE, U.getOperandNo());
+            EdgeInfo EI(TE, mapInstToTreeOperandIdx(TE->getOpcode(),
+                                                    User->getOpcode(),
+                                                    U.getOperandNo()));
             if (getScheduleCopyableData(EI, Op))
               continue;
             return false;
           }
-          // Only count the occurrence matching this call's NumOps.
-          if (CurNumOps != NumOps)
-            continue;
-          PotentiallyReorderedEntriesCount.try_emplace(TE, 0)
-              .first->getSecond() += Inc;
-        }
-      }
-      if (PotentiallyReorderedEntriesCount.empty())
-        return true;
-      // Check the commutative/cmp entries.
-      for (auto &P : PotentiallyReorderedEntriesCount) {
-        SmallPtrSet<Value *, 4> ParentsUniqueUsers;
-        bool IsNonSchedulableWithParentPhiNode =
-            P.first->doesNotNeedToSchedule() && P.first->UserTreeIndex &&
-            P.first->UserTreeIndex.UserTE->hasState() &&
-            P.first->UserTreeIndex.UserTE->State != TreeEntry::SplitVectorize &&
-            P.first->UserTreeIndex.UserTE->getOpcode() == Instruction::PHI;
-        auto *It = find(P.first->Scalars, User);
-        do {
-          assert(It != P.first->Scalars.end() &&
-                 "User is not in the tree entry");
-          int Lane = std::distance(P.first->Scalars.begin(), It);
-          assert(Lane >= 0 && "Lane is not found");
-          if (isa<StoreInst, InsertValueInst>(User) &&
-              !P.first->ReorderIndices.empty())
-            Lane = P.first->ReorderIndices[Lane];
-          assert(Lane < static_cast<int>(P.first->Scalars.size()) &&
-                 "Couldn't find extract lane");
-          // Count the number of unique phi nodes, which are the parent for
-          // parent entry, and exit, if all the unique phis are processed.
-          if (IsNonSchedulableWithParentPhiNode) {
-            const TreeEntry *ParentTE = P.first->UserTreeIndex.UserTE;
-            Value *User = ParentTE->Scalars[Lane];
-            if (!ParentsUniqueUsers.insert(User).second) {
-              It =
-                  find(make_range(std::next(It), P.first->Scalars.end()), User);
-              continue;
-            }
-          }
+          assert(NumOps == 1 &&
+                 "Expected single occurrence for distinct commutable operands");
           // Flattened nodes may place an operand in any column; scan all of
           // them so copyable scheduling does not double-count.
-          for (unsigned OpIdx :
-               seq<unsigned>(P.first->hasReassocScalars()
-                                 ? P.first->getNumOperands()
-                                 : getNumberOfPotentiallyCommutativeOps(
-                                       P.first->getMainOp()))) {
-            if (P.first->getOperand(OpIdx)[Lane] == Op &&
-                getScheduleCopyableData(EdgeInfo(P.first, OpIdx), Op))
-              --P.getSecond();
+          unsigned NumOperands =
+              TE->hasReassocScalars()
+                  ? TE->getNumOperands()
+                  : getNumberOfPotentiallyCommutativeOps(TE->getMainOp());
+          [[maybe_unused]] bool FoundLane = false;
+          for (auto [Lane, V] : enumerate(TE->Scalars)) {
+            if (V != User)
+              continue;
+            FoundLane = true;
+            bool FoundOperand = false;
+            for (unsigned OpIdx : seq<unsigned>(NumOperands)) {
+              if (TE->getOperand(OpIdx)[Lane] != Op)
+                continue;
+              if (!getScheduleCopyableData(EdgeInfo(TE, OpIdx), Op))
+                return false;
+              FoundOperand = true;
+            }
+            if (!FoundOperand)
+              return false;
           }
-          // If parent node is schedulable, it will be handled correctly.
-          It = find(make_range(std::next(It), P.first->Scalars.end()), User);
-        } while (It != P.first->Scalars.end());
+          assert(FoundLane && "User is not in the tree entry");
+        }
+        return true;
       }
-      return all_of(PotentiallyReorderedEntriesCount,
-                    [&](const auto &P) { return P.second == NumOps - 1; });
+      llvm_unreachable("Operand occurrence not found");
     }
 
     SmallVector<ScheduleCopyableData *>
@@ -5284,6 +5239,14 @@ private:
             It->second[Scalar].push_back(Lane);
         return It->second.lookup(V);
       };
+      auto HasMatchingTreeOperands = [](const Instruction *In,
+                                        const TreeEntry *TE) {
+        return isa<ExtractValueInst, ExtractElementInst, CallBase>(In) ||
+               In->getNumOperands() == TE->getNumOperands() ||
+               (TE->getOpcode() == Instruction::Select &&
+                (isa<ZExtInst>(In) || match(In, m_LogicalOp()))) ||
+               TE->hasReassocScalars();
+      };
       auto ProcessBundleMember = [&](ScheduleEntity *BundleMember,
                                      ArrayRef<ScheduleBundle *> Bundles) {
         // Handle the def-use chain dependencies.
@@ -5390,8 +5353,7 @@ private:
               [&](Instruction *I, TreeEntry *UserTE, unsigned OpIdx,
                   SmallDenseSet<std::pair<const ScheduleEntity *, unsigned>>
                       &Checked,
-                  bool IsExpandedOperand = false,
-                  bool CopyableDepsOnly = false) {
+                  bool IsExpandedOperand = false) {
                 if (!ScheduleCopyableDataMap.empty()) {
                   const EdgeInfo EI = {UserTE, OpIdx};
                   if (ScheduleCopyableData *CD =
@@ -5402,8 +5364,6 @@ private:
                     return;
                   }
                 }
-                if (CopyableDepsOnly)
-                  return;
                 auto It = OperandsUses.find(I);
                 if (It == OperandsUses.end()) {
                   // Column value may be a peeled intermediate, not a direct
@@ -5415,8 +5375,20 @@ private:
                 }
                 if (It->second > 0) {
                   if (ScheduleData *OpSD = getScheduleData(I)) {
+                    unsigned CheckedOpIdx = mapTreeToInstOperandIdx(
+                        UserTE->getOpcode(), In->getOpcode(), OpIdx);
+                    // Map commuted columns back to the instruction's operand
+                    // index so swapped lanes release the same use only once.
+                    if (CheckedOpIdx < 2 && In->getNumOperands() >= 2 &&
+                        In->getOperand(CheckedOpIdx) != I &&
+                        In->getOperand(CheckedOpIdx ^ 1) == I &&
+                        (isa<CmpInst>(In) || isCommutative(In) ||
+                         isCommutative(UserTE->getMatchingMainOpOrAltOp(In),
+                                       In)))
+                      CheckedOpIdx ^= 1;
                     if (!IsExpandedOperand &&
-                        !Checked.insert(std::make_pair(OpSD, OpIdx)).second)
+                        !Checked.insert(std::make_pair(OpSD, CheckedOpIdx))
+                             .second)
                       return;
                     --It->getSecond();
                     assert(TotalOpCount > 0 && "No more operands to decrement");
@@ -5434,20 +5406,11 @@ private:
           for (ScheduleBundle *Bundle : Bundles) {
             if (ScheduleCopyableDataMap.empty() && TotalOpCount == 0)
               break;
-            SmallPtrSet<Value *, 4> ParentsUniqueUsers;
             // Need to search for the lane since the tree entry can be
             // reordered.
             SmallVector<unsigned, 1> InLanes =
                 GetLanes(Bundle->getTreeEntry(), In);
             assert(!InLanes.empty() && "Couldn't find extract lane");
-            bool IsNonSchedulableWithParentPhiNode =
-                Bundle->getTreeEntry()->doesNotNeedToSchedule() &&
-                Bundle->getTreeEntry()->UserTreeIndex &&
-                Bundle->getTreeEntry()->UserTreeIndex.UserTE->hasState() &&
-                Bundle->getTreeEntry()->UserTreeIndex.UserTE->State !=
-                    TreeEntry::SplitVectorize &&
-                Bundle->getTreeEntry()->UserTreeIndex.UserTE->getOpcode() ==
-                    Instruction::PHI;
             for (int Lane : InLanes) {
               if (isa<StoreInst, InsertValueInst>(In) &&
                   !Bundle->getTreeEntry()->ReorderIndices.empty())
@@ -5462,27 +5425,10 @@ private:
               // moment are extracts where their second (immediate) operand is
               // not added. Since immediates do not affect scheduler behavior
               // this is considered okay.
-              assert(
-                  In &&
-                  (isa<ExtractValueInst, ExtractElementInst, CallBase>(In) ||
-                   In->getNumOperands() ==
-                       Bundle->getTreeEntry()->getNumOperands() ||
-                   (isa<ZExtInst>(In) && Bundle->getTreeEntry()->getOpcode() ==
-                                             Instruction::Select) ||
-                   Bundle->getTreeEntry()->isCopyableElement(In) ||
-                   Bundle->getTreeEntry()->hasReassocScalars()) &&
-                  "Missed TreeEntry operands?");
-
-              // Count the number of unique phi nodes, which are the parent
-              // entry, and handle the non-copyable deps only on the first lane
-              // for each such phi. Copyable deps are counted per operand column
-              // lane and are released on every lane.
-              bool CopyableDepsOnly =
-                  IsNonSchedulableWithParentPhiNode &&
-                  !ParentsUniqueUsers
-                       .insert(Bundle->getTreeEntry()
-                                   ->UserTreeIndex.UserTE->Scalars[Lane])
-                       .second;
+              assert(In &&
+                     (HasMatchingTreeOperands(In, Bundle->getTreeEntry()) ||
+                      Bundle->getTreeEntry()->isCopyableElement(In)) &&
+                     "Missed TreeEntry operands?");
 
               // A blended-load operand node is the synthetic blend mask, not an
               // IR operand of the load. Use the real pointer operand for
@@ -5496,13 +5442,12 @@ private:
                         IsBlended ? In->getOperand(OpIdx)
                                   : Bundle->getTreeEntry()->getOperand(
                                         OpIdx)[Lane])) {
-                  FoundInOpColumns |= (I == In) && !CopyableDepsOnly;
+                  FoundInOpColumns |= I == In;
                   LLVM_DEBUG(dbgs() << "SLP:   check for readiness (def): "
                                     << *I << "\n");
                   DecrUnschedForInst(
                       I, Bundle->getTreeEntry(), OpIdx, Checked,
-                      Bundle->getTreeEntry()->isExpandedOperand(In, OpIdx),
-                      /*CopyableDepsOnly=*/CopyableDepsOnly);
+                      Bundle->getTreeEntry()->isExpandedOperand(In, OpIdx));
                 }
             }
           }
@@ -5660,12 +5605,9 @@ private:
         Instruction *In = SD->getInst();
         ArrayRef<TreeEntry *> Entries = R.getTreeEntries(In);
         if (!Entries.empty()) {
-          for (TreeEntry *TE : make_filter_range(Entries, [&](TreeEntry *TE) {
-                 return isa<ExtractValueInst, ExtractElementInst, CallBase>(
-                            In) ||
-                        In->getNumOperands() == TE->getNumOperands() ||
-                        TE->hasReassocScalars();
-               })) {
+          for (TreeEntry *TE : Entries) {
+            if (!HasMatchingTreeOperands(In, TE))
+              continue;
             auto &BundlePtr =
                 PseudoBundles.emplace_back(std::make_unique<ScheduleBundle>());
             BundlePtr->setTreeEntry(TE);
@@ -5724,9 +5666,7 @@ private:
                make_filter_range(R.getTreeEntries(In), [&](TreeEntry *TE) {
                  return !TE->isCopyableElement(In);
                })) {
-            if (!isa<ExtractValueInst, ExtractElementInst, CallBase>(In) &&
-                In->getNumOperands() != TE->getNumOperands() &&
-                !TE->hasReassocScalars())
+            if (!HasMatchingTreeOperands(In, TE))
               continue;
             if (any_of(SDBundles, [&](const ScheduleBundle *SDBundle) {
                   return SDBundle->getTreeEntry() == TE;
@@ -12846,9 +12786,10 @@ BoUpSLP::getScalarsVectorizationLegality(ArrayRef<Value *> VL, unsigned Depth,
                    }) &&
            "Cannot reuse inversed condition lane.");
     if (any_of(make_isa_range<Instruction>(VL), [&](Instruction *I) {
-          return isa<SelectInst, ZExtInst>(I) &&
-                 Candidate.InversedConditions.contains(I->getOperand(0)) &&
-                 !S.isCopyableElement(I);
+          return !S.isCopyableElement(I) &&
+                 any_of(I->operands(), [&](Value *Op) {
+                   return Candidate.InversedConditions.contains(Op);
+                 });
         })) {
       LLVM_DEBUG(dbgs() << "SLP: Gathering due to inversed condition.\n");
       return ScalarsVectorizationLegality(S, /*IsLegal=*/false);
@@ -18757,6 +18698,13 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
           return TTI->getCastInstrCost(Instruction::ZExt, I->getType(),
                                        I->getOperand(0)->getType(),
                                        TTI::getCastContextHint(I), CostKind, I);
+        // Bitwise or/and i1 lanes are modeled as logical selects.
+        if (match(I, m_LogicalOp()))
+          return TTI->getArithmeticInstrCost(
+              I->getOpcode(), I->getType(), CostKind,
+              TTI::getOperandInfo(I->getOperand(0)),
+              TTI::getOperandInfo(I->getOperand(1)),
+              {I->getOperand(0), I->getOperand(1)}, I, TLI);
         // The trunc X to i1 lanes are lowered to the bit test compares (e.g.
         // test on X86), not to the free truncates.
         auto *Cmp = dyn_cast<CmpInst>(I);
@@ -24520,10 +24468,14 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
   if (E->State == TreeEntry::SplitVectorize) {
     Res = FindLastInst();
     if (ArrayRef<TreeEntry *> Entries = getTreeEntries(Res); !Entries.empty()) {
-      for (auto *E : Entries) {
-        auto *I = dyn_cast_if_present<Instruction>(E->VectorizedValue);
+      for (const TreeEntry *TE : Entries) {
+        // Deleted and trimmed nodes do not emit a vector at Res.
+        if (Shared.DeletedNodes.contains(TE) ||
+            Shared.TransformedToGatherNodes.contains(TE))
+          continue;
+        auto *I = dyn_cast_if_present<Instruction>(TE->VectorizedValue);
         if (!I)
-          I = &getLastInstructionInBundle(E);
+          I = &getLastInstructionInBundle(TE);
         if (Res->getParent() == I->getParent() && Res->comesBefore(I))
           Res = I;
       }
@@ -25081,6 +25033,8 @@ public:
       // itself.
       if (!EI->hasOneUse() ||
           R.Shared.ExternalUsesAsOriginalScalar.contains(EI) ||
+          R.Shared.ExternalUsesAsOriginalScalar.contains(EI->user_back()) ||
+          R.Shared.ExternalUseReplacements.contains(EI) ||
           (E->UserTreeIndex && E->UserTreeIndex.EdgeIdx == UINT_MAX &&
            !R.isVectorized(EI) &&
            count_if(E->Scalars, [&](Value *V) { return V == EI; }) !=
@@ -26470,38 +26424,41 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
                  !match(E->getOperand(0)[P.index()], m_NonNegative());
         }))
       I->setNonNeg(false);
-    // A lane may be emitted in negated form (sub C, x as add x, -C, or an
-    // add/sub lane with swapped operands) when all its uses are
-    // sign-insensitive (icmp eq/ne 0 or abs). The value stays correct for
-    // such uses, but nsw/nuw of the original instruction do not cover the
+    // A lane may be emitted in negated form (sub C, x as add x, -C, or a sub,
+    // interchangeable, or copyable lane with swapped operands) when all its
+    // uses are sign-insensitive (icmp eq/ne 0 or abs). The value stays correct
+    // for such uses, but nsw/nuw of the original instruction do not cover the
     // negated overflow conditions.
-    if (E->State == TreeEntry::Vectorize && E->getNumOperands() == 2 &&
-        I->getType()->isIntOrIntVectorTy() &&
-        (Opcode == Instruction::Add || Opcode == Instruction::Sub)) {
-      auto IsNegatedLane = [&](Instruction *LaneI, unsigned Lane) {
-        unsigned LaneOpcode = LaneI->getOpcode();
-        if (LaneOpcode != Instruction::Add && LaneOpcode != Instruction::Sub)
+    if ((Opcode == Instruction::Add || Opcode == Instruction::Sub) &&
+        I->hasPoisonGeneratingFlags() && E->State == TreeEntry::Vectorize &&
+        E->getNumOperands() == 2) {
+      auto IsNegatedLane = [&](Value *V, unsigned Lane) {
+        if (E->hasCopyableElements() && E->isCopyableElement(V))
+          // Copyable lane V emitted as 0 - V.
+          return Opcode == Instruction::Sub && E->getOperand(1)[Lane] == V &&
+                 E->getOperand(0)[Lane] != V;
+        auto *LaneI = dyn_cast<Instruction>(V);
+        if (!LaneI)
           return false;
-        Value *L = E->getOperand(0)[Lane];
-        Value *R = E->getOperand(1)[Lane];
-        if (LaneOpcode == Opcode)
-          // Only a sub lane emitted with swapped operands is negated.
-          return Opcode == Instruction::Sub && L == LaneI->getOperand(1) &&
-                 R == LaneI->getOperand(0) && L != R;
+        unsigned LaneOpcode = LaneI->getOpcode();
         if (Opcode == Instruction::Add)
           // sub C, x emitted as x + -C.
-          return isa<ConstantInt>(LaneI->getOperand(0)) &&
+          return LaneOpcode == Instruction::Sub &&
+                 isa<ConstantInt>(LaneI->getOperand(0)) &&
                  !isa<ConstantInt>(LaneI->getOperand(1));
-        // add x, C emitted as -C - x.
-        return isa<ConstantInt>(L) && !isa<ConstantInt>(R);
+        Value *L = E->getOperand(0)[Lane];
+        Value *R = E->getOperand(1)[Lane];
+        if (LaneOpcode == Instruction::Sub)
+          // sub lane emitted with swapped operands.
+          return L == LaneI->getOperand(1) && R == LaneI->getOperand(0) &&
+                 L != R;
+        // Interchangeable lane (add x, C or op x, id) emitted as C' - x.
+        return isa<ConstantInt>(L) &&
+               (!isa<ConstantInt>(R) || L != LaneI->getOperand(0));
       };
       if (any_of(enumerate(E->Scalars), [&](const auto &P) {
-            auto *LaneI = dyn_cast<Instruction>(P.value());
-            return LaneI &&
-                   (!E->hasCopyableElements() ||
-                    !E->isCopyableElement(LaneI)) &&
-                   (VL.empty() || is_contained(VL, LaneI)) &&
-                   IsNegatedLane(LaneI, P.index());
+            return (VL.empty() || is_contained(VL, P.value())) &&
+                   IsNegatedLane(P.value(), P.index());
           }))
         I->dropPoisonGeneratingFlags();
     }
@@ -28823,6 +28780,17 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   else
     Builder.SetInsertPoint(F->getEntryBlock().begin());
 
+  // Externally used values, which are not operands of the reduction ops (e.g.
+  // gathered narrowed reduction leaves), may lose all users once the tree
+  // scalars are erased; keep them alive for the reduction epilogue. Too many
+  // users - keep conservatively.
+  if (Candidate.isReductionTree())
+    for (Instruction *I : make_isa_range<Instruction>(ExternallyUsedValues))
+      if (I->hasNUsesOrMore(UsesLimit) || none_of(I->users(), [&](User *U) {
+            return Candidate.UserIgnoreSet.contains(U);
+          }))
+        Shared.ExternalUseReplacements.insert(I);
+
   // Vectorize gather operands of the nodes with the external uses only.
   SmallVector<std::pair<TreeEntry *, Instruction *>> GatherEntries;
   // Multiple gather TEs may share the same UserTE - cache the per-UserTE
@@ -29101,7 +29069,8 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
                 DenseMap<BasicBlock *, Value *>>
       StructFieldExtracts;
   SmallDenseSet<Value *, 4> UsedInserts;
-  DenseMap<std::pair<Value *, Type *>, Value *> VectorCasts;
+  SmallDenseMap<std::pair<Value *, PointerIntPair<Type *, 1, bool>>, Value *>
+      VectorCasts;
   SmallDenseSet<Value *, 4> ScalarsWithNullptrUser;
   SmallDenseSet<ExtractElementInst *, 4> IgnoredExtracts;
   // The copyable lanes are equal to their scalars. The vector is reused only
@@ -29392,7 +29361,9 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           if (BWIt != Candidate.MinBWs.end() &&
               Vec->getType() != VU->getType()) {
             auto *ScalarTy = FTy->getElementType();
-            auto Key = std::make_pair(Vec, ScalarTy);
+            bool IsSigned = BWIt->second.second;
+            auto Key = std::make_pair(
+                Vec, PointerIntPair<Type *, 1, bool>(ScalarTy, IsSigned));
             auto VecIt = VectorCasts.find(Key);
             if (VecIt == VectorCasts.end() ||
                 !DT->dominates(VecIt->second, VU)) {
@@ -29417,7 +29388,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
                   getWidenedType(
                       ScalarTy,
                       cast<FixedVectorType>(Vec->getType())->getNumElements()),
-                  BWIt->second.second);
+                  IsSigned);
               VectorCasts.insert_or_assign(Key, Vec);
             } else {
               Vec = VecIt->second;
@@ -29806,16 +29777,6 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
         SI->setCondition(Constant::getNullValue(SI->getCondition()->getType()));
     }
   }
-  // Externally used values, which are not operands of the reduction ops (e.g.
-  // gathered narrowed reduction leaves), may lose all users once the tree
-  // scalars are erased; keep them alive for the reduction epilogue. Too many
-  // users - keep conservatively.
-  if (Candidate.isReductionTree())
-    for (Instruction *I : make_isa_range<Instruction>(ExternallyUsedValues))
-      if (I->hasNUsesOrMore(UsesLimit) || none_of(I->users(), [&](User *U) {
-            return Candidate.UserIgnoreSet.contains(U);
-          }))
-        Shared.ExternalUseReplacements.insert(I);
   // Retain to-be-deleted instructions for some debug-info bookkeeping and alias
   // cache correctness.
   // NOTE: removeInstructionAndOperands only marks the instruction for deletion
@@ -30486,17 +30447,16 @@ BoUpSLP::BlockScheduling::tryScheduleBundle(ArrayRef<Value *> VL, BoUpSLP *SLP,
     // the dependency counts of their operands once too many.
     const bool WillReSchedule =
         ReSchedule || (OldScheduleEnd && ScheduleEnd != OldScheduleEnd);
-    auto NeedsDependencyUpdate = [&](ScheduleData *SD) {
-      return isInSchedulingRegion(*SD) &&
-             (WillReSchedule || !SD->isScheduled());
-    };
-    for (ScheduleData *SD :
-         make_filter_range(RecalcCopyableOperandDeps, NeedsDependencyUpdate)) {
+    RecalcCopyableOperandDeps.remove_if([&](ScheduleData *SD) {
+      if (!isInSchedulingRegion(*SD))
+        return true;
+      if (!WillReSchedule && SD->isScheduled())
+        return false;
       if (SD->hasValidDependencies())
         SD->clearDirectDependencies();
       ControlDependentMembers.push_back(SD);
-    }
-    RecalcCopyableOperandDeps.clear();
+      return true;
+    });
     auto CheckIfNeedToClearDeps = [&](ScheduleBundle &Bundle) {
       auto ClearOperandDeps = [&](ScheduleData *OpSD) {
         OpSD->clearDirectDependencies();
@@ -30918,6 +30878,10 @@ void BoUpSLP::BlockScheduling::calculateDependencies(
           assert(Lane < static_cast<int>(EI.UserTE->Scalars.size()) &&
                  "Couldn't find extract lane");
           auto *In = cast<Instruction>(EI.UserTE->Scalars[Lane]);
+          if (!Visited.insert(In).second) {
+            It = find(make_range(std::next(It), Op.end()), CD->getInst());
+            continue;
+          }
           if (EI.UserTE->isCopyableElement(In)) {
             // We may have not have related copyable scheduling data, if the
             // instruction is non-schedulable.
@@ -30930,20 +30894,17 @@ void BoUpSLP::BlockScheduling::calculateDependencies(
                   (InsertInReadyList && UseSD->isReady()))
                 WorkList.push_back(UseSD);
             }
-          } else if (Visited.insert(In).second) {
-            if (ScheduleData *UseSD = getScheduleData(In)) {
-              unsigned ExtraDeps = 1;
-              // Increment twice, since the operand was expanded in binop.
-              if (EI.UserTE->isExpandedBinOp(In))
-                ExtraDeps = 2;
-              for_each(seq(ExtraDeps),
-                       [&](unsigned) { CD->incDependencies(); });
-              if (!UseSD->isScheduled())
-                CD->incrementUnscheduledDeps(ExtraDeps);
-              if (!UseSD->hasValidDependencies() ||
-                  (InsertInReadyList && UseSD->isReady()))
-                WorkList.push_back(UseSD);
-            }
+          } else if (ScheduleData *UseSD = getScheduleData(In)) {
+            unsigned ExtraDeps = 1;
+            // Increment twice, since the operand was expanded in binop.
+            if (EI.UserTE->isExpandedBinOp(In))
+              ExtraDeps = 2;
+            for_each(seq(ExtraDeps), [&](unsigned) { CD->incDependencies(); });
+            if (!UseSD->isScheduled())
+              CD->incrementUnscheduledDeps(ExtraDeps);
+            if (!UseSD->hasValidDependencies() ||
+                (InsertInReadyList && UseSD->isReady()))
+              WorkList.push_back(UseSD);
           }
           It = find(make_range(std::next(It), Op.end()), CD->getInst());
         } while (It != Op.end());
@@ -35936,9 +35897,11 @@ public:
     DenseMap<Value *, WeakTrackingVH> TrackedVals(ReducedVals.size() *
                                                   ReducedVals.front().size());
 
-    bool AnyBoolLogicOp = any_of(ReductionOps.back(), [](Value *V) {
-      return isBoolLogicOp(cast<Instruction>(V));
-    });
+    // Ordered reductions keep the original reduction ops intact.
+    bool AnyBoolLogicOp = RK == ReductionOrdering::Unordered &&
+                          any_of(ReductionOps.back(), [](Value *V) {
+                            return isBoolLogicOp(cast<Instruction>(V));
+                          });
     // A logical and/or op masks the poison of its second operand by the first
     // one, so the poison of a reduced value is masked by all the values
     // preceding it in the reduction. Only the non-poisonous parts (e.g. the
@@ -35953,6 +35916,9 @@ public:
     SmallDenseMap<Value *, unsigned> RdxValPos;
     if (AnyBoolLogicOp) {
       SmallPtrSet<Value *, 16> RdxOps(llvm::from_range, ReductionOps.front());
+#ifndef NDEBUG
+      SmallPtrSet<Value *, 16> Visited;
+#endif
       SmallVector<Value *> Worklist(1, ReductionRoot);
       while (!Worklist.empty()) {
         Value *V = Worklist.pop_back_val();
@@ -35960,6 +35926,8 @@ public:
           RdxValPos.try_emplace(V, RdxValPos.size());
           continue;
         }
+        assert(Visited.insert(V).second &&
+               "Expected a tree of unordered reduction ops.");
         auto *I = cast<Instruction>(V);
         Worklist.push_back(getRdxOperand(I, 1));
         Worklist.push_back(getRdxOperand(I, 0));

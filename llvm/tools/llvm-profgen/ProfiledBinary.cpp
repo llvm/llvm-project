@@ -869,8 +869,10 @@ void ProfiledBinary::disassemble(const ObjectFile *Obj) {
              << "]:\n\n";
     }
 
-    if (isa<ELFObjectFileBase>(Obj) && SectionName == ".plt")
+    if (isa<ELFObjectFileBase>(Obj) && SectionName == ".plt") {
+      PLTRange = {Section.getAddress(), Section.getAddress() + SectSize};
       continue;
+    }
 
     // Get the section data.
     ArrayRef<uint8_t> Bytes =
