@@ -5095,9 +5095,9 @@ isBlockOnlyReachableByFallthrough(const MachineBasicBlock *MBB) const {
 
   // Check the terminators in the previous blocks
   for (const auto &MI : Pred->terminators()) {
-    // If it is not a simple branch, we are in a table somewhere. INLINEASM_BR
-    // is an indirect branch, but it names all of its targets as operands, so
-    // the operand check below tells whether it can reach this block.
+    // If it is not a simple branch, we are in a table somewhere. An
+    // INLINEASM_BR names all of its targets as operands, even as an indirect
+    // branch, so the operand check below tells whether it can reach this block.
     if (!MI.isBranch() ||
         (MI.isIndirectBranch() && MI.getOpcode() != TargetOpcode::INLINEASM_BR))
       return false;
