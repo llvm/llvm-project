@@ -209,8 +209,11 @@ static NOINLINE void MapRodata(char* buffer, uptr size) {
         segment.IsReadable() && segment.IsExecutable() &&
         !segment.IsWritable() && IsAppMem(segment.start)) {
       // Assume it's .rodata
+      uptr end = RoundDown(segment.end, kShadowCell);
+      if (end <= segment.start)
+        continue;
       char *shadow_start = (char *)MemToShadow(segment.start);
-      char *shadow_end = (char *)MemToShadow(segment.end);
+      char* shadow_end = (char*)(MemToShadow(end - kShadowCell) + kShadowCnt);
       for (char *p = shadow_start; p < shadow_end;
            p += marker.size() * sizeof(RawShadow)) {
         internal_mmap(

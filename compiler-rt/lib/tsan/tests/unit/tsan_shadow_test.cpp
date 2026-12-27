@@ -245,4 +245,26 @@ struct MappingTest {
 
 TEST(Shadow, AllMappings) { ForEachMapping<MappingTest>(); }
 
+TEST(Shadow, DontNeedShadowForBoundary) {
+  DontNeedShadowFor(0, 0);
+
+  const uptr page_size = GetPageSizeCached();
+  const uptr regions[][2] = {
+      {LoAppMemBeg(), LoAppMemEnd()},
+      {MidAppMemBeg(), MidAppMemEnd()},
+      {HeapMemBeg(), HeapMemEnd()},
+      {HiAppMemBeg(), HiAppMemEnd()},
+  };
+  for (auto region : regions) {
+    if (region[0] == region[1])
+      continue;
+    uptr end = RoundDown(region[1], kShadowCell);
+    DontNeedShadowFor(end - kShadowCell, 0);
+    DontNeedShadowFor(end - 4, 4);
+    DontNeedShadowFor(end - kShadowCell, kShadowCell);
+    DontNeedShadowFor(end - page_size, page_size);
+    DontNeedShadowFor(end - page_size - 4, page_size);
+  }
+}
+
 }  // namespace __tsan

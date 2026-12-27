@@ -122,4 +122,31 @@ TEST(MetaMap, ResetSync) {
   CHECK_EQ(sz, 1 * sizeof(u64));
 }
 
+TEST(MetaMap, Boundary) {
+  ThreadState* thr = cur_thread();
+  SlotLocker locker(thr);
+  MetaMap* m = &ctx->metamap;
+  const uptr page_size = GetPageSizeCached();
+  const uptr regions[][2] = {
+      {LoAppMemBeg(), LoAppMemEnd()},
+      {MidAppMemBeg(), MidAppMemEnd()},
+      {HeapMemBeg(), HeapMemEnd()},
+      {HiAppMemBeg(), HiAppMemEnd()},
+  };
+  for (auto region : regions) {
+    if (region[0] == region[1])
+      continue;
+    uptr end = RoundDown(region[1], kMetaShadowCell);
+    m->FreeRange(thr->proc(), end - kMetaShadowCell, 0, true);
+    m->FreeRange(thr->proc(), end - 4, 4, true);
+    m->FreeRange(thr->proc(), end - kMetaShadowCell, kMetaShadowCell, true);
+    m->FreeRange(thr->proc(), end - page_size, page_size, true);
+  }
+
+  uptr lo_end = RoundDown(LoAppMemEnd(), kMetaShadowCell);
+  uptr span = 4 * kMetaShadowCell;
+  m->MoveMemory(lo_end - 2 * span, lo_end - span, span);
+  m->MoveMemory(lo_end - span, lo_end - 2 * span, span);
+}
+
 }  // namespace __tsan
