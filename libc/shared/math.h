@@ -427,6 +427,7 @@
 #include "math/nextupf16.h"
 #include "math/nextupl.h"
 #include "math/pow.h"
+#include "math/powbf16.h"
 #include "math/powf.h"
 #include "math/remainder.h"
 #include "math/remainderbf16.h"

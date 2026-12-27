@@ -1097,6 +1097,11 @@ math_mpfr_test(
 )
 
 math_mpfr_test(
+    name = "powbf16",
+    deps = ["//libc/src/__support/FPUtil:bfloat16"],
+)
+
+math_mpfr_test(
     name = "powf",
     deps = [
         "//libc/src/__support/math:powf_double_eval",

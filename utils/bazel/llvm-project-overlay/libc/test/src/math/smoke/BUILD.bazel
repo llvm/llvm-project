@@ -2178,6 +2178,13 @@ math_test(
 )
 
 math_test(
+    name = "powbf16",
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
+    ],
+)
+
+math_test(
     name = "powf",
     deps = [
         "//libc/src/__support/math:powf_double_eval",

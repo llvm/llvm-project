@@ -1459,6 +1459,16 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  powbf16
+  SRCS
+    powbf16.cpp
+  HDRS
+    ../powbf16.h
+  DEPENDS
+    libc.src.__support.math.powbf16
+)
+
+add_entrypoint_object(
   copysign
   SRCS
     copysign.cpp

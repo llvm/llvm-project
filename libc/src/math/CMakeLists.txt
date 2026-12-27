@@ -525,6 +525,7 @@ add_math_entrypoint_object(pow)
 add_math_entrypoint_object(powf)
 add_math_entrypoint_object(powi)
 add_math_entrypoint_object(powif)
+add_math_entrypoint_object(powbf16)
 
 add_math_entrypoint_object(remainder)
 add_math_entrypoint_object(remainderf)
