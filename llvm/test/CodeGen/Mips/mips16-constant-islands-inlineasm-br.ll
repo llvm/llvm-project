@@ -4,23 +4,70 @@
 ; MipsConstantIslands can't be run on its own from MIR, since it isn't a
 ; registered pass, so this runs the -O0 pipeline, which keeps the asm goto's
 ; branch to its default destination. The constant load in %entry can't reach a
-; pool past the .space in %ft, so the pass needs water within its range. %entry
-; ends in the asm goto and that branch, so it can't fall through, and the
-; island goes right after it. The pass took any block whose next block is a
-; successor to fall through, so it added a second branch, which the verifier
-; rejects after an INLINEASM_BR.
-define i32 @test_asm_goto_block_is_water() {
-; CHECK-LABEL: test_asm_goto_block_is_water:
+; pool past the .space in %ind, so the pass needs water within its range.
+; %entry ends in the asm goto and that branch, so it can't fall through, and
+; the island goes right after it. The pass took any block whose next block is
+; a successor to fall through, and the asm's indirect target is the next block
+; here, so it added a second, dead branch.
+define i32 @test_indirect_target_next() {
+; CHECK-LABEL: test_indirect_target_next:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    lw $2, $CPI0_1 # 16 bit inst
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    b $BB0_2 # 16 bit inst
+; CHECK-NEXT:    b $BB0_3
 ; CHECK-NEXT:    .p2align 2
 ; CHECK-NEXT:  # %bb.1:
 ; CHECK-NEXT:  $CPI0_1:
 ; CHECK-NEXT:    .4byte 305419896 # 0x12345678
-; CHECK-NEXT:  $BB0_2: # %ft
+; CHECK-NEXT:  $BB0_2: # Inline asm indirect target
+; CHECK-NEXT:    # %ind
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    .set push
+; CHECK-NEXT:    .set at
+; CHECK-NEXT:    .set macro
+; CHECK-NEXT:    .set reorder
+; CHECK-EMPTY:
+; CHECK-NEXT:    .space 40000
+; CHECK-EMPTY:
+; CHECK-NEXT:    .set pop
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    li $2, 1
+; CHECK-NEXT:    jrc $ra
+; CHECK-NEXT:  $BB0_3: # %ft
+; CHECK-NEXT:    li $2, 0
+; CHECK-NEXT:    jrc $ra
+; CHECK-NEXT:  # %bb.4:
+; CHECK-NEXT:    .insn
+entry:
+  callbr void asm "", "r,!i"(i32 305419896)
+          to label %ft [label %ind]
+
+ind:
+  call void asm sideeffect ".space 40000", ""()
+  ret i32 1
+
+ft:
+  ret i32 0
+}
+
+; Here the asm's default destination is the next block. canFallThrough() takes
+; a branch to the next block for a fallthrough in a block that it can analyze,
+; but it can't analyze one that ends in an INLINEASM_BR, so it sees that the
+; block ends in a barrier and can't fall through.
+define i32 @test_asm_goto_block_is_water() {
+; CHECK-LABEL: test_asm_goto_block_is_water:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    lw $2, $CPI1_1 # 16 bit inst
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    b $BB1_2 # 16 bit inst
+; CHECK-NEXT:    .p2align 2
+; CHECK-NEXT:  # %bb.1:
+; CHECK-NEXT:  $CPI1_1:
+; CHECK-NEXT:    .4byte 305419896 # 0x12345678
+; CHECK-NEXT:  $BB1_2: # %ft
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    .set push
 ; CHECK-NEXT:    .set at
@@ -33,7 +80,7 @@ define i32 @test_asm_goto_block_is_water() {
 ; CHECK-NEXT:    #NO_APP
 ; CHECK-NEXT:    li $2, 0
 ; CHECK-NEXT:    jrc $ra
-; CHECK-NEXT:  $BB0_3: # Inline asm indirect target
+; CHECK-NEXT:  $BB1_3: # Inline asm indirect target
 ; CHECK-NEXT:    # %ind
 ; CHECK-NEXT:    # Label of block must be emitted
 ; CHECK-NEXT:    li $2, 1
