@@ -350,6 +350,13 @@ size_t __wcsnrtombs(char* __restrict dst,
 }
 
 size_t __wcrtomb(char* __restrict s, wchar_t wc, mbstate_t* __restrict ps, __locale_t loc) {
+  // Handle the common case without switching locales: in the initial state, L'\0' converts to a single null byte in
+  // any locale. setlocale() may need to allocate, and during process shutdown that can fail and make the CRT abort.
+  if (wc == L'\0' && std::mbsinit(ps)) {
+    if (s)
+      *s = '\0';
+    return 1;
+  }
   __locale_guard __current(loc);
   return std::wcrtomb(s, wc, ps);
 }
