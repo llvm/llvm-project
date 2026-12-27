@@ -63,7 +63,8 @@ TEST_F(FormatTestSafeCxx, Lifetimes) {
              "  std2::str/a name;\n"
              "  const node/a^/a next;\n"
              "};");
-  verifySafe("auto pick/(a, b where b : a)(int^/a x, int^/b y) safe -> int^/a;");
+  verifySafe(
+      "auto pick/(a, b where b : a)(int^/a x, int^/b y) safe -> int^/a;");
   verifySafe("const char^/static s;");
   verifySafe("int/static n;");
   verifySafe("extern Box<int>/static b;");

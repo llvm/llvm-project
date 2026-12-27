@@ -268,8 +268,10 @@ private:
         next();
         continue;
       }
-      if (CurrentToken->isOneOf(tok::r_paren, tok::r_square, tok::r_brace))
+      if (CurrentToken->isOneOf(tok::r_paren, tok::r_square, tok::r_brace) ||
+          (CurrentToken->is(tok::colon) && ParentContext.InConditional)) {
         return false;
+      }
       const auto &Prev = *CurrentToken->Previous;
       // If a && or || is found and interpreted as a binary operator, this set
       // of angles is likely part of something like "a < b && c > d". If the
@@ -471,14 +473,16 @@ private:
       if (PrevNonComment->isAttribute()) {
         OpeningParen.setType(TT_AttributeLParen);
       } else if (PrevNonComment->isOneOf(TT_TypenameMacro, tok::kw_decltype,
-                                         tok::kw_typeof,
+                                         tok::kw_typeof, tok::kw_typeof_unqual,
 #define TRANSFORM_TYPE_TRAIT_DEF(_, Trait) tok::kw___##Trait,
 #include "clang/Basic/BuiltinTraits.inc"
                                          tok::kw__Atomic)) {
         OpeningParen.setType(TT_TypeDeclarationParen);
         // decltype() and typeof() usually contain expressions.
-        if (PrevNonComment->isOneOf(tok::kw_decltype, tok::kw_typeof))
+        if (PrevNonComment->isOneOf(tok::kw_decltype, tok::kw_typeof,
+                                    tok::kw_typeof_unqual)) {
           Contexts.back().IsExpression = true;
+        }
       }
     }
 
@@ -1324,21 +1328,26 @@ private:
   }
 
   bool parseConditional() {
+    const bool WasInConditional = Contexts.back().InConditional;
+    Contexts.back().InConditional = true;
+    bool Result = false;
     while (CurrentToken) {
       if (CurrentToken->is(tok::colon) && CurrentToken->is(TT_Unknown)) {
         CurrentToken->setType(TT_ConditionalExpr);
         next();
-        return true;
+        Result = true;
+        break;
       }
       // An unmatched `}` belongs to an enclosing parseBrace call, consuming it
       // here would pop that call's Scopes frame and trigger its assertion.
       // Return early instead.
       if (CurrentToken->is(tok::r_brace))
-        return false;
+        break;
       if (!consumeToken())
-        return false;
+        break;
     }
-    return false;
+    Contexts.back().InConditional = WasInConditional;
+    return Result;
   }
 
   bool parseTemplateDeclaration() {
@@ -2213,6 +2222,7 @@ private:
     FormatToken *FirstStartOfName = nullptr;
     bool CanBeExpression = true;
     bool CaretFound = false;
+    bool InConditional = false;
     bool InCpp11AttributeSpecifier = false;
     bool InCSharpAttributeSpecifier = false;
     bool InStaticAssertFirstArgument = false;
@@ -2496,8 +2506,8 @@ private:
     } else if (Current.is(tok::arrow) && Style.isVerilog()) {
       // The implication operator.
       Current.setType(TT_BinaryOperator);
-    } else if (Current.is(tok::arrow) && Current.SafeCxx &&
-               Current.Previous && Current.Previous->is(tok::r_paren) &&
+    } else if (Current.is(tok::arrow) && Current.SafeCxx && Current.Previous &&
+               Current.Previous->is(tok::r_paren) &&
                Current.Previous->MatchingParen &&
                Current.Previous->MatchingParen->Previous &&
                isSafeCxxMatch(*Current.Previous->MatchingParen->Previous)) {
@@ -3122,8 +3132,7 @@ private:
       if (Next && (Next->is(Keywords.kw_mut) ||
                    (Next->is(tok::kw_const) &&
                     PrevToken->isNoneOf(tok::identifier, tok::greater,
-                                        tok::r_square, tok::amp,
-                                        tok::ampamp) &&
+                                        tok::r_square, tok::amp, tok::ampamp) &&
                     !PrevToken->isTypeName(LangOpts)))) {
         return TT_UnaryOperator;
       }

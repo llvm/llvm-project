@@ -34,11 +34,14 @@
 ; O0-NEXT:   safe-stack
 ; O0-NEXT:   stack-protector
 ; O0-NEXT:   verify
+; O0-NEXT: ppc-asm-printer-begin
 ; O0-NEXT: function
 ; O0-NEXT:   machine-function
 ; O0-NEXT:     ppc-isel
+; O0-NEXT:     ppc-vsx-wacc-copy
 ; O0-NEXT:     finalize-isel
 ; O0-NEXT:     localstackalloc
+; O0-NEXT:     ppc-toc-reg-deps
 ; O0-NEXT:     phi-node-elimination
 ; O0-NEXT:     regallocfast
 ; O0-NEXT:     remove-redundant-debug-values
@@ -54,8 +57,12 @@
 ; O0-NEXT:     live-debug-values
 ; O0-NEXT:     machine-sanmd
 ; O0-NEXT:     stack-frame-layout
+; O0-NEXT:     ppc-expand-atomic-pseudo
+; O0-NEXT:     ppc-branch-selector
 ; O0-NEXT:     verify
+; O0-NEXT:     ppc-asm-printer
 ; O0-NEXT:   free-machine-function
+; O0-NEXT: ppc-asm-printer-end
 
 ; O3: require<MachineModuleAnalysis>
 ; O3-NEXT: require<profile-summary>
@@ -96,9 +103,11 @@
 ; O3-NEXT:   safe-stack
 ; O3-NEXT:   stack-protector
 ; O3-NEXT:   verify
+; O3-NEXT: ppc-asm-printer-begin
 ; O3-NEXT: function
 ; O3-NEXT:   machine-function
 ; O3-NEXT:     ppc-isel
+; O3-NEXT:     ppc-vsx-wacc-copy
 ; O3-NEXT:     finalize-isel
 ; O3-NEXT:     early-tailduplication
 ; O3-NEXT:     opt-phis
@@ -113,6 +122,7 @@
 ; O3-NEXT:     peephole-opt
 ; O3-NEXT:     dead-mi-elimination
 ; O3-NEXT:     dead-mi-elimination
+; O3-NEXT:     ppc-toc-reg-deps
 ; O3-NEXT:     detect-dead-lanes
 ; O3-NEXT:     init-undef
 ; O3-NEXT:     process-implicit-defs
@@ -146,11 +156,16 @@
 ; O3-NEXT:     fentry-insert
 ; O3-NEXT:     xray-instrumentation
 ; O3-NEXT:     patchable-function
+; O3-NEXT:     ppc-early-return
 ; O3-NEXT:     funclet-layout
 ; O3-NEXT:     remove-loads-into-fake-uses
 ; O3-NEXT:     stackmap-liveness
 ; O3-NEXT:     live-debug-values
 ; O3-NEXT:     machine-sanmd
 ; O3-NEXT:     stack-frame-layout
+; O3-NEXT:     ppc-expand-atomic-pseudo
+; O3-NEXT:     ppc-branch-selector
 ; O3-NEXT:     verify
+; O3-NEXT:     ppc-asm-printer
 ; O3-NEXT:   free-machine-function
+; O3-NEXT: ppc-asm-printer-end

@@ -335,6 +335,7 @@ void X86CodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
   // after all real instructions have been added to the epilog.
   if (TT.isOSWindows() && TT.isX86_64()) {
     addMachineFunctionPass(X86WinEHUnwindV2Pass(), PMW);
+    addMachineFunctionPass(X86WinEHUnwindV3Pass(), PMW);
   }
 }
 

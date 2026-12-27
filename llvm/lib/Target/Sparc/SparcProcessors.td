@@ -15,15 +15,17 @@ class Proc<string Name, list<SubtargetFeature> Features,
  : Processor<Name, NoItineraries, Features, TuneFeatures>;
 
 def : Proc<"generic",         [FeatureV8]>;
-def : Proc<"v7",              [FeatureSoftMulDiv, FeatureNoFSMULD]>;
+def : Proc<"v7",              []>;
+def : Proc<"cypress",         []>;
 def : Proc<"v8",              [FeatureV8]>;
 def : Proc<"supersparc",      [FeatureV8]>;
-def : Proc<"sparclite",       [FeatureSoftMulDiv, FeatureNoFSMULD]>;
-def : Proc<"f934",            [FeatureSoftMulDiv, FeatureNoFSMULD]>;
+def : Proc<"sparclite",       [FeatureSPARClite]>;
+def : Proc<"f930",            [FeatureSPARClite]>;
+def : Proc<"f934",            [FeatureSPARClite]>;
 def : Proc<"hypersparc",      [FeatureV8]>;
-def : Proc<"sparclite86x",    [FeatureSoftMulDiv, FeatureNoFSMULD]>;
-def : Proc<"sparclet",        [FeatureSoftMulDiv, FeatureNoFSMULD]>;
-def : Proc<"tsc701",          [FeatureSoftMulDiv, FeatureNoFSMULD]>;
+def : Proc<"sparclite86x",    [FeatureSPARClite]>;
+def : Proc<"sparclet",        [FeatureSPARClet]>;
+def : Proc<"tsc701",          [FeatureSPARClet]>;
 def : Proc<"myriad2",         [FeatureV8, FeatureLeon, LeonCASA]>;
 def : Proc<"myriad2.1",       [FeatureV8, FeatureLeon, LeonCASA]>;
 def : Proc<"myriad2.2",       [FeatureV8, FeatureLeon, LeonCASA]>;
@@ -79,6 +81,11 @@ def : Processor<"at697f", LEON2Itineraries,
 def : Processor<"leon3", LEON3Itineraries,
                 [FeatureV8, FeatureLeon, UMACSMACSupport, LeonCASA]>;
 
+// LEON 3 FT configured as SPARC V7, without the multiply and divide
+// instructions, as GCC's leon3v7.
+def : Processor<"leon3v7", LEON3Itineraries,
+                [FeatureLeon, LeonCASA]>;
+
 // LEON 3 FT (UT699). Does not support the CASA instruction.
 def : Processor<"ut699", LEON3Itineraries,
                 [FeatureV8, FeatureLeon, InsertNOPLoad, FeatureNoFSMULD,
@@ -102,4 +109,5 @@ def : Processor<"gr740", LEON4Itineraries,
 // LEON 5 generic
 def : ProcessorModel<"leon5", LEON5Model,
                      [FeatureV8, FeatureLeon, LeonCASA, LeonCycleCounter,
-                      FeaturePWRPSR, LeonStbarOptions]>;
+                      FeaturePWRPSR, LeonStbarOptions],
+                     [TuneLeon5LoopAlign]>;

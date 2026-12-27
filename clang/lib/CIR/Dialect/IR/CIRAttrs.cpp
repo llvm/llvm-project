@@ -380,6 +380,26 @@ LogicalResult OptInfoAttr::verify(function_ref<InFlightDiagnostic()> emitError,
 }
 
 //===----------------------------------------------------------------------===//
+// VScaleRangeAttr definitions
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+VScaleRangeAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                        uint32_t min, uint32_t max) {
+  if (min == 0)
+    return emitError() << "vscale_range minimum must be greater than 0";
+  if (!llvm::isPowerOf2_32(min))
+    return emitError() << "vscale_range minimum must be a power of two";
+  if (max == 0)
+    return success();
+  if (min > max)
+    return emitError() << "vscale_range minimum cannot be greater than maximum";
+  if (!llvm::isPowerOf2_32(max))
+    return emitError() << "vscale_range maximum must be a power of two";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // ConstPtrAttr definitions
 //===----------------------------------------------------------------------===//
 

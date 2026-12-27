@@ -3899,7 +3899,7 @@ CheckOriginalCallArgDeduction(Sema &S, TemplateDeductionInfo &Info,
     // FIXME: Resolve core issue (no number yet): if the original P is a
     // reference type and the transformed A is function type "noexcept F",
     // the deduced A can be F.
-    if (A->isFunctionType() && S.IsFunctionConversion(A, DeducedA))
+    if (A->isFunctionType() && Context.isFunctionConversion(A, DeducedA))
       return TemplateDeductionResult::Success;
 
     Qualifiers AQuals = A.getQualifiers();
@@ -3938,9 +3938,9 @@ CheckOriginalCallArgDeduction(Sema &S, TemplateDeductionInfo &Info,
   bool ObjCLifetimeConversion = false;
   if ((A->isAnyPointerType() || A->isMemberPointerType() ||
        A->isBorrowType()) &&
-      (S.IsQualificationConversion(A, DeducedA, false,
-                                   ObjCLifetimeConversion) ||
-       S.IsFunctionConversion(A, DeducedA)))
+      (Context.isQualificationConversion(A, DeducedA, false,
+                                         ObjCLifetimeConversion) ||
+       Context.isFunctionConversion(A, DeducedA)))
     return TemplateDeductionResult::Success;
 
   //    - If P is a class and P has the form simple-template-id, then the
@@ -6009,7 +6009,7 @@ static bool isAtLeastAsSpecializedAs(
 
   TemplateParameterList *TemplateParams = FT2->getTemplateParameters();
   SmallVector<DeducedTemplateArgument, 4> Deduced(TemplateParams->size());
-  TemplateDeductionInfo Info(Loc);
+  TemplateDeductionInfo Info(Loc, TemplateParams->getDepth());
 
   bool HasDeducedAnyParamFromReturnType = false;
   if (TPOC != TPOC_Call) {

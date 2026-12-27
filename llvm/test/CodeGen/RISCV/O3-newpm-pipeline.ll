@@ -110,7 +110,7 @@
 ; CHECK-NEXT:     riscv-expand-pseudo-post-ra
 ; CHECK-NEXT:     kcfi
 ; CHECK-NEXT:     riscv-load-store-opt
-; CHECK-NEXT:     post-RA-sched
+; CHECK-NEXT:     post-mi-sched
 ; CHECK-NEXT:     block-placement
 ; CHECK-NEXT:     fentry-insert
 ; CHECK-NEXT:     xray-instrumentation
@@ -125,7 +125,7 @@
 ; CHECK-NEXT:     stackmap-liveness
 ; CHECK-NEXT:     live-debug-values
 ; CHECK-NEXT:     machine-sanmd
-; CHECK-NEXT: MachineOutlinerPass
+; CHECK-NEXT: machine-outliner
 ; CHECK-NEXT: function
 ; CHECK-NEXT:   machine-function
 ; CHECK-NEXT:     cfi-fixup

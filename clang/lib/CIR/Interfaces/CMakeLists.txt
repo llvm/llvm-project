@@ -13,10 +13,11 @@ add_clang_library(MLIRCIRInterfaces
   MLIRCIROpInterfacesIncGen
   MLIRCIRLoopOpInterfaceIncGen
   MLIRCIRTypeInterfacesIncGen
-  mlir-headers
 
   LINK_LIBS
+  MLIRControlFlowInterfaces
   MLIRIR
+  MLIRLoopLikeInterface
   MLIRPtrMemorySpaceInterfaces
   MLIRSupport
  )

@@ -5032,7 +5032,7 @@ void CXXNameMangler::mangleRequirement(SourceLocation RequiresExprLoc,
     const auto *TR = cast<concepts::TypeRequirement>(Req);
     if (TR->isSubstitutionFailure())
       return HandleSubstitutionFailure(
-          TR->getSubstitutionDiagnostic()->DiagLoc);
+          TR->getSubstitutionDiagnostic()->getDiagLoc());
 
     Out << 'T';
     mangleType(TR->getType()->getType());
@@ -5044,7 +5044,7 @@ void CXXNameMangler::mangleRequirement(SourceLocation RequiresExprLoc,
     const auto *ER = cast<concepts::ExprRequirement>(Req);
     if (ER->isExprSubstitutionFailure())
       return HandleSubstitutionFailure(
-          ER->getExprSubstitutionDiagnostic()->DiagLoc);
+          ER->getExprSubstitutionDiagnostic()->getDiagLoc());
 
     Out << 'X';
     mangleExpression(ER->getExpr());
@@ -5056,7 +5056,7 @@ void CXXNameMangler::mangleRequirement(SourceLocation RequiresExprLoc,
       if (ER->getReturnTypeRequirement().isSubstitutionFailure())
         return HandleSubstitutionFailure(ER->getReturnTypeRequirement()
                                              .getSubstitutionDiagnostic()
-                                             ->DiagLoc);
+                                             ->getDiagLoc());
 
       Out << 'R';
       mangleTypeConstraint(ER->getReturnTypeRequirement().getTypeConstraint());
@@ -5758,8 +5758,25 @@ recurse:
       Out << "EE";
       break;
     }
-    mangleOperatorName(UnaryOperator::getOverloadedOperator(UO->getOpcode()),
-                       /*Arity=*/1);
+    auto MangleUnaryOp = [&](StringRef UnaryOperatorName) {
+      Out << "v18" << UnaryOperatorName;
+    };
+    switch (UO->getOpcode()) {
+    case UO_Extension:
+      // `__extension__` operator is transparent
+      break;
+    case UO_Real:
+      MangleUnaryOp("__real__");
+      break;
+    case UO_Imag:
+      MangleUnaryOp("__imag__");
+      break;
+    default:
+      OverloadedOperatorKind OperatorKind =
+          UnaryOperator::getOverloadedOperator(UO->getOpcode());
+      assert(OperatorKind != OO_None && "Unhandled non-overloadable unary");
+      mangleOperatorName(OperatorKind, /*Arity=*/1);
+    }
     mangleExpression(UO->getSubExpr());
     break;
   }

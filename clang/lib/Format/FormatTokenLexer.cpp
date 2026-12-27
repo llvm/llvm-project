@@ -721,8 +721,8 @@ bool FormatTokenLexer::tryMergeSafeCxxTokens() {
     return mergeSafeCxxRange(Tokens.size() - 2, /*AsIdentifier=*/false);
   }
 
-  if (Last.is(tok::greater) && Prev.is(tok::equal) &&
-      Prev.TokenText == "=" && !Last.hasWhitespaceBefore()) {
+  if (Last.is(tok::greater) && Prev.is(tok::equal) && Prev.TokenText == "=" &&
+      !Last.hasWhitespaceBefore()) {
     return mergeSafeCxxRange(Tokens.size() - 2, /*AsIdentifier=*/false);
   }
 
@@ -741,7 +741,8 @@ bool FormatTokenLexer::tryMergeSafeCxxTokens() {
 
   // A type trait in Circle's form, `T~is_trivially_copyable`.
   if (Last.is(tok::identifier) && !Last.hasWhitespaceBefore() &&
-      Prev.is(tok::tilde) && !Prev.hasWhitespaceBefore() && Tokens.size() >= 3 &&
+      Prev.is(tok::tilde) && !Prev.hasWhitespaceBefore() &&
+      Tokens.size() >= 3 &&
       (Tokens.end()[-3]->is(tok::identifier) ||
        Tokens.end()[-3]->isTypeName(LangOpts))) {
     return mergeSafeCxxRange(Tokens.size() - 3, /*AsIdentifier=*/false);

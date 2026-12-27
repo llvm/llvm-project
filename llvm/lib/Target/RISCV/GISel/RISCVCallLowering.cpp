@@ -69,6 +69,12 @@ struct RISCVOutgoingValueHandler : public CallLowering::OutgoingValueHandler {
                         const CCValAssign &VA,
                         ISD::ArgFlagsTy Flags = {}) override {
     Register ExtReg = extendRegister(ValVReg, VA);
+    // Floating point values passed in GPRs must be bitcast to integer.
+    // FIXME: Should this be in extendRegister?
+    LLT ExtTy = MRI.getType(ExtReg);
+    if (ExtTy.isFloat() && LLT(VA.getLocVT()).isInteger())
+      ExtReg =
+          MIRBuilder.buildBitcast(ExtTy.changeToInteger(), ExtReg).getReg(0);
     MIRBuilder.buildCopy(PhysReg, ExtReg);
     MIB.addUse(PhysReg, RegState::Implicit);
   }
@@ -334,6 +340,8 @@ static bool isSupportedArgumentType(Type *T, const RISCVSubtarget &Subtarget,
   if (T->isIntegerTy())
     return true;
   if (T->isHalfTy() || T->isFloatTy() || T->isDoubleTy() || T->isFP128Ty())
+    return true;
+  if (T->isBFloatTy() && Subtarget.hasStdExtZfbfmin())
     return true;
   if (T->isPointerTy())
     return true;
@@ -608,6 +616,12 @@ bool RISCVCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
 
   const RISCVSubtarget &Subtarget =
       MIRBuilder.getMF().getSubtarget<RISCVSubtarget>();
+
+  if (Info.Callee.isGlobal())
+    checkRISCVStateCall(MF.getFunction(), Info.Callee.getGlobal());
+  else if (Info.Callee.isSymbol())
+    checkRISCVStateCall(MF.getFunction(), Info.Callee.getSymbolName());
+
   for (auto &AInfo : Info.OrigArgs) {
     if (!isSupportedArgumentType(AInfo.Ty, Subtarget))
       return false;

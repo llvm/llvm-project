@@ -14,6 +14,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "clang/Basic/LinkerFlavor.h"
 #include "clang/Basic/TargetID.h"
 #include "clang/Basic/Version.h"
 #include "llvm/ADT/MapVector.h"
@@ -35,7 +36,6 @@
 #include "llvm/Option/ArgList.h"
 #include "llvm/Option/OptTable.h"
 #include "llvm/Option/Option.h"
-#include "llvm/Remarks/HotnessThresholdParser.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileOutputBuffer.h"
 #include "llvm/Support/FileSystem.h"
@@ -61,55 +61,14 @@ using namespace llvm;
 using namespace llvm::opt;
 using namespace llvm::object;
 
-// Various tools (e.g., llc and opt) duplicate this series of declarations for
-// options related to passes and remarks.
-
-static cl::opt<bool> RemarksWithHotness(
-    "pass-remarks-with-hotness",
-    cl::desc("With PGO, include profile count in optimization remarks"),
-    cl::Hidden);
-
-static cl::opt<std::optional<uint64_t>, false, remarks::HotnessThresholdParser>
-    RemarksHotnessThreshold(
-        "pass-remarks-hotness-threshold",
-        cl::desc("Minimum profile count required for "
-                 "an optimization remark to be output. "
-                 "Use 'auto' to apply the threshold from profile summary."),
-        cl::value_desc("N or 'auto'"), cl::init(0), cl::Hidden);
-
-static cl::opt<std::string>
-    RemarksFilename("pass-remarks-output",
-                    cl::desc("Output filename for pass remarks"),
-                    cl::value_desc("filename"));
-
-static cl::opt<std::string>
-    RemarksPasses("pass-remarks-filter",
-                  cl::desc("Only record optimization remarks from passes whose "
-                           "names match the given regular expression"),
-                  cl::value_desc("regex"));
-
-static cl::opt<std::string> RemarksFormat(
-    "pass-remarks-format",
-    cl::desc("The format used for serializing remarks (default: YAML)"),
-    cl::value_desc("format"), cl::init("yaml"));
-
-static cl::opt<std::string> PassPipeline(
-    "passes",
-    cl::desc(
-        "A textual description of the pass pipeline. To have analysis passes "
-        "available before a certain pass, add 'require<foo-analysis>'. "
-        "'-passes' overrides the pass pipeline (but not all effects) from "
-        "specifying '--opt-level=O?' (O2 is the default) to "
-        "clang-linker-wrapper.  Be sure to include the corresponding "
-        "'default<O?>' in '-passes'."));
-static cl::alias PassPipeline2("p", cl::aliasopt(PassPipeline),
-                               cl::desc("Alias for -passes"));
-
 /// Path of the current binary.
 static const char *LinkerExecutable;
 
 /// Save intermediary results.
 static bool SaveTemps = false;
+
+/// Flavor of the host linker, from '--linker-flavor='.
+static clang::LinkerFlavor HostLinkerFlavor = clang::LinkerFlavor::GNU;
 
 /// Print arguments without executing.
 static bool DryRun = false;
@@ -164,6 +123,14 @@ enum WrapperFlags {
   DeviceOnlyOption = (1 << 5),  // Options only used for device linking.
 };
 
+/// Option visibilities; see LinkerWrapperOpts.td. Must not overlap with
+/// llvm::opt::DefaultVis.
+enum WrapperVisibility {
+  GNUFlavor = (1 << 1),
+  MSVCFlavor = (1 << 2),
+  LLVMOption = (1 << 3), // Options in -mllvm and --offload-opt= values.
+};
+
 enum ID {
   OPT_INVALID = 0, // This is not an option ID.
 #define OPTION(...) LLVM_MAKE_OPT_ID(__VA_ARGS__),
@@ -201,6 +168,64 @@ void printCommands(ArrayRef<StringRef> CmdArgs) {
   exit(EXIT_FAILURE);
 }
 
+/// Return the linker flavor named by the last '--linker-flavor=' (default
+/// 'gnu'). The flavor decides which options are parsed, so it must be known
+/// before parsing; read it from the raw arguments.
+static clang::LinkerFlavor getLinkerFlavor(ArrayRef<const char *> ArgStrings) {
+  StringRef Name = clang::getLinkerFlavorName(clang::LinkerFlavor::GNU);
+  for (StringRef Arg : ArgStrings)
+    if (Arg.consume_front("--linker-flavor="))
+      Name = Arg;
+
+  std::optional<clang::LinkerFlavor> Flavor =
+      clang::getLinkerFlavorFromName(Name);
+  if (!Flavor)
+    reportError(createStringError(
+        "invalid linker flavor '" + Name.str() + "'; expected '" +
+        clang::getLinkerFlavorName(clang::LinkerFlavor::GNU) + "' or '" +
+        clang::getLinkerFlavorName(clang::LinkerFlavor::MSVC) + "'"));
+  return *Flavor;
+}
+
+/// Return the option visibility of \p Flavor.
+static unsigned getFlavorVisibility(clang::LinkerFlavor Flavor) {
+  switch (Flavor) {
+  case clang::LinkerFlavor::GNU:
+    return GNUFlavor;
+  case clang::LinkerFlavor::MSVC:
+    return MSVCFlavor;
+  }
+  llvm_unreachable("unknown linker flavor");
+}
+
+/// Return the visibility mask to parse with: shared options plus the options
+/// of \p Flavor.
+Visibility getWrapperVisibility(clang::LinkerFlavor Flavor) {
+  return Visibility(DefaultVis | getFlavorVisibility(Flavor));
+}
+
+/// Parse the wrapper's command line. Expanded response file strings are owned
+/// by \p Saver, which must outlive the returned list. If \p FlavorOut is set,
+/// it receives the linker flavor used for parsing.
+InputArgList parseWrapperArgs(int Argc, char **Argv, StringSaver &Saver,
+                              clang::LinkerFlavor *FlavorOut = nullptr) {
+  SmallVector<const char *, 0> ArgStrings;
+  cl::expandResponseFiles(Argc, Argv, /*EnvVar=*/nullptr, Saver, ArgStrings);
+
+  clang::LinkerFlavor Flavor = getLinkerFlavor(ArgStrings);
+  if (FlavorOut)
+    *FlavorOut = Flavor;
+
+  unsigned MissingArgIndex, MissingArgCount;
+  InputArgList Args =
+      getOptTable().ParseArgs(ArgStrings, MissingArgIndex, MissingArgCount,
+                              getWrapperVisibility(Flavor));
+  if (MissingArgCount)
+    reportError(createStringError(Twine(Args.getArgString(MissingArgIndex)) +
+                                  ": missing argument"));
+  return Args;
+}
+
 std::string getExecutableDir(const char *Name) {
   if (!CanonicalPrefixes)
     return sys::path::parent_path(LinkerExecutable).str();
@@ -226,10 +251,19 @@ Expected<StringRef> createOutputFile(const Twine &Prefix, StringRef Extension) {
   return TempFiles.back();
 }
 
+/// How a tool splits a response file into arguments.
+enum class RspQuoting {
+  POSIX,
+  Windows,
+};
+
 /// Execute the command \p ExecutablePath with the arguments \p Args.
 /// If \p Proc is set, launch without waiting and store the process handle.
+/// If the arguments are too long for the command line, they are passed in a
+/// response file written with \p Quoting.
 Error executeCommands(StringRef ExecutablePath, ArrayRef<StringRef> Args,
-                      sys::ProcessInfo *Proc = nullptr) {
+                      sys::ProcessInfo *Proc = nullptr,
+                      RspQuoting Quoting = RspQuoting::POSIX) {
   if (Verbose || DryRun)
     printCommands(Args);
 
@@ -264,7 +298,10 @@ Error executeCommands(StringRef ExecutablePath, ArrayRef<StringRef> Args,
   SmallString<256> Contents;
   raw_svector_ostream OS(Contents);
   for (StringRef Arg : llvm::drop_begin(Args)) {
-    sys::printArg(OS, Arg, /*Quote=*/true);
+    if (Quoting == RspQuoting::Windows)
+      sys::printWindowsArg(OS, Arg);
+    else
+      sys::printArg(OS, Arg, /*Quote=*/true);
     OS << " ";
   }
 
@@ -382,7 +419,12 @@ Error runLinker(ArrayRef<StringRef> Files, const ArgList &Args) {
   SmallVector<StringRef> LinkerArgs({LinkerPath});
   for (StringRef Arg : NewLinkerArgs)
     LinkerArgs.push_back(Arg);
-  if (Error Err = executeCommands(LinkerPath, LinkerArgs))
+  // MSVC-style linkers read response files with Windows quoting rules.
+  RspQuoting Quoting = HostLinkerFlavor == clang::LinkerFlavor::MSVC
+                           ? RspQuoting::Windows
+                           : RspQuoting::POSIX;
+  if (Error Err =
+          executeCommands(LinkerPath, LinkerArgs, /*Proc=*/nullptr, Quoting))
     return Err;
 
   if (Args.hasArg(OPT_relocatable))
@@ -853,15 +895,12 @@ wrapDeviceImages(ArrayRef<std::unique_ptr<MemoryBuffer>> Buffers,
             M, BuffersToWrap.front(), offloading::getOffloadEntryArray(M)))
       return std::move(Err);
     break;
-  case OFK_SYCL: {
-    // TODO: fill these options once the Driver supports them.
-    offloading::SYCLJITOptions Options;
+  case OFK_SYCL:
     if (Error Err = offloading::wrapSYCLBinaries(
-            M, BuffersToWrap.front(), Options,
+            M, BuffersToWrap.front(),
             /*IsFinalizedImage=*/Args.hasArg(OPT_relocatable)))
       return std::move(Err);
     break;
-  }
   default:
     return createStringError(getOffloadKindName(Kind) +
                              " wrapping is not supported");
@@ -1082,6 +1121,27 @@ bundleLinkedOutput(ArrayRef<OffloadingImage> Images, const ArgList &Args,
   }
 }
 
+/// Returns an error if a device image in \p Input has an "embed-virtual-arch"
+/// entry other than "0" or "1", e.g. "embed-virtual-arch=2" or
+/// "embed-virtual-arch=".
+static Error checkEmbedVirtualArch(ArrayRef<OffloadFile> Input) {
+  for (const OffloadFile &File : Input) {
+    const OffloadBinary &Image = *File.getBinary();
+    if (!Image.hasString("embed-virtual-arch"))
+      continue;
+    StringRef Embed = Image.getString("embed-virtual-arch");
+    if (Embed == "0" || Embed == "1")
+      continue;
+    std::string Msg = ("invalid 'embed-virtual-arch' value '" + Embed +
+                       "' in a device image for '" + Image.getArch() + "'")
+                          .str();
+    if (StringRef Code = Image.getString("code"); !Code.empty())
+      Msg += (" with code '" + Code + "'").str();
+    return createStringError(Msg);
+  }
+  return Error::success();
+}
+
 /// Returns a new ArgList containing arguments used for the device linking
 /// phase.
 DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
@@ -1115,10 +1175,10 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
     if (Image.getArch() == "generic")
       continue;
     ++NumNonGenericImages;
-    StringRef Embed = Image.getString("embed-virtual-arch");
     bool KeepsVirtualArch =
-        Embed.empty() ? embedsVirtualArchByDefault(Image.getOffloadKind())
-                      : Embed != "0";
+        Image.hasString("embed-virtual-arch")
+            ? Image.getString("embed-virtual-arch") != "0"
+            : embedsVirtualArchByDefault(Image.getOffloadKind());
     if (!KeepsVirtualArch)
       ++NumNonGenericAskingToDrop;
   }
@@ -1222,6 +1282,11 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
                        bool NeedsWrapping) {
   llvm::TimeTraceScope TimeScope("Handle all device input");
 
+  // Check every device image before starting any device link.
+  for (ArrayRef<OffloadFile> Input : LinkerInputFiles)
+    if (Error Err = checkEmbedVirtualArch(Input))
+      return std::move(Err);
+
   std::mutex ImageMtx;
   MapVector<OffloadKind, SmallVector<OffloadingImage, 0>> Images;
 
@@ -1235,13 +1300,9 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
 
     // Each thread needs its own copy of the base arguments to maintain
     // per-device argument storage of synthetic strings.
-    const OptTable &Tbl = getOptTable();
     BumpPtrAllocator Alloc;
     StringSaver Saver(Alloc);
-    auto BaseArgs =
-        Tbl.parseArgs(Argc, Argv, OPT_INVALID, Saver, [](StringRef Err) {
-          reportError(createStringError(Err));
-        });
+    auto BaseArgs = parseWrapperArgs(Argc, Argv, Saver);
     auto LinkerArgs = getLinkerArgs(Input, BaseArgs);
 
     uint16_t ActiveOffloadKindMask = 0u;
@@ -1674,9 +1735,7 @@ int main(int Argc, char **Argv) {
   const OptTable &Tbl = getOptTable();
   BumpPtrAllocator Alloc;
   StringSaver Saver(Alloc);
-  auto Args = Tbl.parseArgs(Argc, Argv, OPT_INVALID, Saver, [&](StringRef Err) {
-    reportError(createStringError(Err));
-  });
+  auto Args = parseWrapperArgs(Argc, Argv, Saver, &HostLinkerFlavor);
 
   if (Args.hasArg(OPT_help) || Args.hasArg(OPT_help_hidden)) {
     Tbl.printHelp(
@@ -1686,7 +1745,8 @@ int main(int Argc, char **Argv) {
         "for sections that require additional processing prior to linking.\n"
         "It will then transparently pass all arguments and input to the\n"
         "specified host linker to create the final binary.\n",
-        Args.hasArg(OPT_help_hidden), Args.hasArg(OPT_help_hidden));
+        Args.hasArg(OPT_help_hidden), Args.hasArg(OPT_help_hidden),
+        Visibility(getWrapperVisibility(HostLinkerFlavor) | LLVMOption));
     return EXIT_SUCCESS;
   }
   if (Args.hasArg(OPT_version)) {
@@ -1695,10 +1755,19 @@ int main(int Argc, char **Argv) {
   }
 
   // This forwards '-mllvm' arguments to LLVM if present.
-  SmallVector<const char *> NewArgv = {Argv[0]};
+  SmallVector<const char *> LLVMArgv;
   for (const opt::Arg *Arg : Args.filtered(OPT_mllvm))
-    NewArgv.push_back(Arg->getValue());
+    LLVMArgv.push_back(Arg->getValue());
   for (const opt::Arg *Arg : Args.filtered(OPT_offload_opt_eq_minus))
+    LLVMArgv.push_back(Arg->getValue());
+  unsigned MissingIndex, MissingCount;
+  InputArgList LLVMArgs = Tbl.ParseArgs(LLVMArgv, MissingIndex, MissingCount,
+                                        Visibility(LLVMOption));
+  if (MissingCount)
+    reportError(createStringError(LLVMArgs.getArgString(MissingIndex) +
+                                  Twine(": missing argument")));
+  SmallVector<const char *> NewArgv = {Argv[0]};
+  for (const opt::Arg *Arg : LLVMArgs.filtered(OPT_UNKNOWN, OPT_INPUT))
     NewArgv.push_back(Arg->getValue());
   cl::LibraryOptionsContext LibraryOptions;
   cl::parseCommandLineOptions(LibraryOptions, NewArgv);

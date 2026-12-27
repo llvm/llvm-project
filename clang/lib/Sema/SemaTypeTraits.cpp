@@ -1559,13 +1559,6 @@ bool Sema::CheckTypeTraitArity(unsigned Arity, SourceLocation Loc, size_t N) {
   return true;
 }
 
-enum class TypeTraitReturnType {
-  Bool,
-  SizeT,
-  StrongOrdering,
-  StringLiteral,
-};
-
 static TypeTraitReturnType GetReturnType(TypeTrait Kind) {
   if (Kind == TypeTrait::UTT_StructuredBindingSize)
     return TypeTraitReturnType::SizeT;

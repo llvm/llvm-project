@@ -24,7 +24,8 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   // LLVM-LABEL: define {{.*}} @get_virtual_fn(
   // LLVM:         call ptr @llvm.load.relative.i32(
   // PTR-LABEL: llvm.func @get_virtual_fn
-  // PTR:         %[[SLOT:.*]] = llvm.getelementptr inbounds %arg0[2] : (!llvm.ptr) -> !llvm.ptr, !llvm.ptr
+  // PTR:         %[[IDX:.*]] = llvm.mlir.constant(2 : i64) : i64
+  // PTR:         %[[SLOT:.*]] = llvm.getelementptr inbounds %arg0[%[[IDX]]] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.ptr
   // PTR:         llvm.load %[[SLOT]]
   cir.func @get_virtual_fn(%arg0: !cir.vptr) -> !cir.ptr<!cir.func<(!s32i) -> !s32i>> {
     %0 = cir.vtable.get_virtual_fn %arg0[2] : !cir.vptr -> !cir.ptr<!cir.func<(!s32i) -> !s32i>>
@@ -32,10 +33,12 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   }
 
   // REL-LABEL: llvm.func @get_virtual_fn_by_offset
-  // REL:         llvm.call_intrinsic "llvm.load.relative.i64"(%arg0, %arg1) : (!llvm.ptr, i64) -> !llvm.ptr
+  // REL:         llvm.call_intrinsic "llvm.load.relative.i64"(%arg0, %arg1) {cir.nosanitize} : (!llvm.ptr, i64) -> !llvm.ptr
   // PTR-LABEL: llvm.func @get_virtual_fn_by_offset
-  // PTR:         %[[SLOT:.*]] = llvm.getelementptr %arg0[%arg1] : (!llvm.ptr, i64) -> !llvm.ptr, i8
-  // PTR:         llvm.load %[[SLOT]]
+  // PTR:         %[[SLOT:.*]] = llvm.getelementptr %arg0[%arg1] {cir.nosanitize} : (!llvm.ptr, i64) -> !llvm.ptr, i8
+  // PTR:         llvm.load %[[SLOT]] {{.*}}{cir.nosanitize}
+  // LLVM-LABEL: define {{.*}} @get_virtual_fn_by_offset(
+  // LLVM:         call ptr @llvm.load.relative.i64(ptr %{{.*}}, i64 %{{.*}}), !nosanitize
   cir.func @get_virtual_fn_by_offset(%arg0: !cir.vptr, %arg1: !s64i) -> !cir.ptr<!cir.func<(!s32i) -> !s32i>> {
     %0 = cir.vtable.get_virtual_fn_by_offset %arg0[%arg1 : !s64i] : !cir.vptr -> !cir.ptr<!cir.func<(!s32i) -> !s32i>>
     cir.return %0 : !cir.ptr<!cir.func<(!s32i) -> !s32i>>

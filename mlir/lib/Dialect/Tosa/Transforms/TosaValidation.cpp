@@ -32,12 +32,8 @@
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/FormatVariadic.h"
 
-namespace mlir {
-namespace tosa {
 #define GEN_PASS_DEF_TOSAVALIDATION
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
-} // namespace tosa
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::tosa;
@@ -1642,13 +1638,31 @@ LogicalResult checkErrorIfScatter(Operation *op) {
   return success();
 }
 
+LogicalResult checkErrorIfAvgPool2d(Operation *op) {
+  auto avgPoolOp = dyn_cast<tosa::AvgPool2dOp>(op);
+  if (!avgPoolOp)
+    return success();
+
+  if (FailureOr<int64_t> maybeIZp = avgPoolOp.getInputZeroPoint();
+      succeeded(maybeIZp) && avgPoolOp.verifyInputZeroPoint(*maybeIZp).failed())
+    return failure();
+
+  if (FailureOr<int64_t> maybeOZp = avgPoolOp.getOutputZeroPoint();
+      succeeded(maybeOZp) &&
+      avgPoolOp.verifyOutputZeroPoint(*maybeOZp).failed())
+    return failure();
+
+  return success();
+}
+
 LogicalResult TosaValidation::applyErrorIfCheck(Operation *op) {
   if (failed(checkErrorIfResize(op, strictOpSpecAlignment)) ||
       failed(checkErrorIfMul(op)) || failed(checkErrorIfTable(op)) ||
       failed(checkErrorIfRescale(op)) || failed(checkErrorIfPad(op)) ||
       failed(checkErrorIfTile(op)) || failed(checkErrorIfReshape(op)) ||
       failed(checkErrorIfSlice(op)) || failed(checkErrorIfCondIf(op)) ||
-      failed(checkErrorIfWhileLoop(op)) || failed(checkErrorIfScatter(op)))
+      failed(checkErrorIfWhileLoop(op)) || failed(checkErrorIfScatter(op)) ||
+      failed(checkErrorIfAvgPool2d(op)))
     return failure();
   return success();
 }

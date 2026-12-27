@@ -79,6 +79,49 @@ constexpr bool test_arrays() {
     }
     return true;
 }
+
+// LWG3889: The elements of an array are destroyed in decreasing index order.
+struct DestructionLog {
+  int ids[6] = {};
+  int size   = 0;
+};
+
+struct Tracked {
+  int id;
+  DestructionLog* log;
+
+  constexpr ~Tracked() { log->ids[log->size++] = id; }
+};
+
+// Holds an array without destroying it, so that the test can end its lifetime with destroy_at.
+template <class T>
+union Storage {
+  T value;
+
+  constexpr ~Storage() {}
+};
+
+constexpr bool test_array_destruction_order() {
+  {
+    DestructionLog log;
+    Storage<Tracked[3]> storage{{{0, &log}, {1, &log}, {2, &log}}};
+    std::destroy_at(&storage.value);
+    assert(log.size == 3);
+    assert(log.ids[0] == 2);
+    assert(log.ids[1] == 1);
+    assert(log.ids[2] == 0);
+  }
+  {
+    DestructionLog log;
+    Storage<Tracked[3][2]> storage{{{{0, &log}, {1, &log}}, {{2, &log}, {3, &log}}, {{4, &log}, {5, &log}}}};
+    std::destroy_at(&storage.value);
+    assert(log.size == 6);
+    for (int i = 0; i != 6; ++i)
+      assert(log.ids[i] == 5 - i);
+  }
+
+  return true;
+}
 #endif
 
 TEST_CONSTEXPR_CXX20 bool test() {
@@ -132,7 +175,9 @@ int main(int, char**) {
     test();
 #if TEST_STD_VER > 17
     test_arrays();
+    test_array_destruction_order();
     static_assert(test());
+    static_assert(test_array_destruction_order());
     // TODO: Until std::construct_at has support for arrays, it's impossible to test this
     //       in a constexpr context (see https://reviews.llvm.org/D114903).
     // static_assert(test_arrays());

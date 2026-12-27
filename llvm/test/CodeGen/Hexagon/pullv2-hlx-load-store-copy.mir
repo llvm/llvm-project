@@ -22,7 +22,7 @@
 --- |
   target triple = "hexagon"
 
-  define dso_local void @test(ptr noundef captures(none) %out, ptr noundef readonly captures(none) %in) local_unnamed_addr {
+  define dso_local void @test(ptr noalias noundef captures(none) %out, ptr noalias noundef readonly captures(none) %in) local_unnamed_addr {
   entry:
     ret void
   }

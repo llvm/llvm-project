@@ -5191,6 +5191,9 @@ public:
     LLVM_PREFERRED_TYPE(bool)
     unsigned HasArmTypeAttributes : 1;
 
+    LLVM_PREFERRED_TYPE(unsigned)
+    unsigned RISCVAttributes : 3;
+
     LLVM_PREFERRED_TYPE(bool)
     unsigned EffectsHaveConditions : 1;
     unsigned NumFunctionEffects : 4;
@@ -5209,8 +5212,9 @@ public:
 
     FunctionTypeExtraBitfields()
         : NumExceptionType(0), HasExtraAttributeInfo(false),
-          HasArmTypeAttributes(false), EffectsHaveConditions(false),
-          NumFunctionEffects(0), Safe(false), HasSafeCondition(false) {}
+          HasArmTypeAttributes(false), RISCVAttributes(0),
+          EffectsHaveConditions(false), NumFunctionEffects(0), Safe(false),
+          HasSafeCondition(false) {}
   };
 
   /// A holder for extra information from attributes which aren't part of an
@@ -5256,12 +5260,57 @@ public:
     ARM_InOut = 4,
   };
 
+  /// RISC-V type attributes for states.
+  enum RISCVTypeAttributes : unsigned {
+    RISCVNormalFunction = 0,
+
+    // Describes the value of the xsfmm tile state using RISCVStateValue.
+    // Each tile gets 3 bits to store its state.
+    RISCVXsfmmShift = 0,
+    RISCVXsfmmMask = 0b111 << RISCVXsfmmShift,
+
+    // Currently using 3 bits for xsfmm
+    RISCVAttributeMask = 0b111
+  };
+
+  enum RISCVStateValue : unsigned {
+    RISCVNone = 0,
+    RISCVIn = 1,
+    RISCVOut = 2,
+    RISCVInOut = 3,
+    RISCVPreserves = 4,
+    RISCVNew = 5,
+  };
+
+  static const char *ToRISCVStateString(RISCVStateValue St) {
+    switch (St) {
+    case RISCVNone:
+      return "none";
+    case RISCVIn:
+      return "__riscv_in";
+    case RISCVOut:
+      return "__riscv_out";
+    case RISCVInOut:
+      return "__riscv_inout";
+    case RISCVPreserves:
+      return "__riscv_preserves";
+    case RISCVNew:
+      return "__riscv_new";
+    }
+    llvm_unreachable("Invalid RISC-V state value");
+  }
+
   static ArmStateValue getArmZAState(unsigned AttrBits) {
     return static_cast<ArmStateValue>((AttrBits & SME_ZAMask) >> SME_ZAShift);
   }
 
   static ArmStateValue getArmZT0State(unsigned AttrBits) {
     return static_cast<ArmStateValue>((AttrBits & SME_ZT0Mask) >> SME_ZT0Shift);
+  }
+
+  static RISCVStateValue getRISCVXsfmmState(unsigned AttrBits) {
+    return static_cast<RISCVStateValue>((AttrBits & RISCVXsfmmMask) >>
+                                        RISCVXsfmmShift);
   }
 
   /// A holder for Arm type attributes as described in the Arm C/C++
@@ -5863,6 +5912,8 @@ public:
     unsigned CFIUncheckedCallee : 1;
     LLVM_PREFERRED_TYPE(AArch64SMETypeAttributes)
     unsigned AArch64SMEAttributes : 9;
+    LLVM_PREFERRED_TYPE(RISCVTypeAttributes)
+    unsigned RISCVAttributes : 3;
     /// The Safe C++ safe-specifier. Stored in FunctionTypeExtraBitfields
     /// because FunctionTypeBitfields has no spare bits.
     LLVM_PREFERRED_TYPE(bool)
@@ -5870,12 +5921,13 @@ public:
 
     ExtProtoInfo()
         : Variadic(false), HasTrailingReturn(false), CFIUncheckedCallee(false),
-          AArch64SMEAttributes(SME_NormalFunction), Safe(false) {}
+          AArch64SMEAttributes(SME_NormalFunction),
+          RISCVAttributes(RISCVNormalFunction), Safe(false) {}
 
     ExtProtoInfo(CallingConv CC)
         : ExtInfo(CC), Variadic(false), HasTrailingReturn(false),
           CFIUncheckedCallee(false), AArch64SMEAttributes(SME_NormalFunction),
-          Safe(false) {}
+          RISCVAttributes(RISCVNormalFunction), Safe(false) {}
 
     ExtProtoInfo withSafe(bool IsSafe) {
       ExtProtoInfo Result(*this);
@@ -5898,6 +5950,7 @@ public:
     bool requiresFunctionProtoTypeExtraBitfields() const {
       return ExceptionSpec.Type == EST_Dynamic ||
              requiresFunctionProtoTypeArmAttributes() ||
+             requiresFunctionProtoTypeRISCVAttributes() ||
              requiresFunctionProtoTypeExtraAttributeInfo() ||
              !FunctionEffects.empty() || Safe || SafeCondition ||
              LifetimeInfo;
@@ -5916,6 +5969,17 @@ public:
         AArch64SMEAttributes |= Kind;
       else
         AArch64SMEAttributes &= ~Kind;
+    }
+
+    bool requiresFunctionProtoTypeRISCVAttributes() const {
+      return RISCVAttributes != RISCVNormalFunction;
+    }
+
+    void setRISCVAttribute(RISCVTypeAttributes Kind, bool Enable = true) {
+      if (Enable)
+        RISCVAttributes |= Kind;
+      else
+        RISCVAttributes &= ~Kind;
     }
   };
 
@@ -6102,6 +6166,7 @@ public:
     EPI.ExtParameterInfos = getExtParameterInfosOrNull();
     EPI.ExtraAttributeInfo = getExtraAttributeInfo();
     EPI.AArch64SMEAttributes = getAArch64SMEAttributes();
+    EPI.RISCVAttributes = getRISCVAttributes();
     EPI.FunctionEffects = getFunctionEffects();
     EPI.Safe = isSafe();
     EPI.SafeCondition = getSafeCondition();
@@ -6305,6 +6370,12 @@ public:
       return SME_NormalFunction;
     return getTrailingObjects<FunctionTypeArmAttributes>()
         ->AArch64SMEAttributes;
+  }
+
+  unsigned getRISCVAttributes() const {
+    if (!hasExtraBitfields())
+      return RISCVNormalFunction;
+    return getTrailingObjects<FunctionTypeExtraBitfields>()->RISCVAttributes;
   }
 
   ExtParameterInfo getExtParameterInfo(unsigned I) const {
