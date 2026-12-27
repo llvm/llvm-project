@@ -2922,6 +2922,7 @@ def ROCDL_CvtF32Fp8Op :
 def ROCDL_CvtPkF32Fp8Op :
     ROCDL_ConcreteNonMemIntrOp<"cvt.pk.f32.fp8", [Pure], 1, [1], ["wordSel"]>,
     Arguments<(ins I32:$src, I1Attr:$wordSel)> {
+  let results = (outs ROCDL_V2F32Type:$res);
   let summary = "Convert packed fp8 to packed f32";
   let description = [{
     Convert `src` based on $wordSel to packed fp32.
@@ -2940,6 +2941,7 @@ def ROCDL_CvtPkF32Fp8Op :
 def ROCDL_CvtPkF32Bf8Op :
     ROCDL_ConcreteNonMemIntrOp<"cvt.pk.f32.bf8", [Pure], 1, [1], ["wordSel"]>,
     Arguments<(ins I32:$src, I1Attr:$wordSel)> {
+  let results = (outs ROCDL_V2F32Type:$res);
   let summary = "Convert packed bf8 to packed f32";
   let description = [{
     Convert `src` based on $wordSel to packed fp32.
