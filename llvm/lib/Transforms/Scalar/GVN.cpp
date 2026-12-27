@@ -2763,12 +2763,14 @@ std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::accessMayModifyLocation(
     if (AR == AliasResult::MustAlias)
       return ReachingMemVal::getDef(Loc.Ptr, ClobberI);
 
-    if (AR == AliasResult::NoAlias) {
-      // If the locations do not alias we may still be able to skip over the
-      // clobbering instruction, even if it is atomic.
+    if (AR == AliasResult::NoAlias ||
+        (AR == AliasResult::MayAlias && isa<LoadInst>(ClobberI))) {
+      // If the locations do not alias, or the clobbering instruction is a load
+      // and thus cannot modify the location, we may still be able to skip over
+      // it, even if it is atomic.
       // The original load is either non-atomic or unordered. We can reorder
       // these across non-atomic, unordered or monotonic loads or across any
-      // store.
+      // non-aliasing store.
       if (!ClobberI->isAtomic() ||
           !isStrongerThan(GetOrdering(ClobberI), AtomicOrdering::Monotonic) ||
           isa<StoreInst>(ClobberI))
