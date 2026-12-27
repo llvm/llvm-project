@@ -69,3 +69,68 @@ b:
   %r2 = add i32 %r, 1
   ret i32 %r2
 }
+
+; An "=rm" output tied to an input can be folded too. The "r" input takes the
+; only register that the clobbers leave, so the output has to be in memory.
+; The "r" input is stored and reloaded instead of copied into that register,
+; since the asm's foldable use still counts for half in the output's spill
+; weight.
+define i32 @test_fold_tied_rm_output(i32 %x, i32 %y) {
+; CHECK-LABEL: test_fold_tied_rm_output:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    pushq %rbp
+; CHECK-NEXT:    .cfi_def_cfa_offset 16
+; CHECK-NEXT:    pushq %r15
+; CHECK-NEXT:    .cfi_def_cfa_offset 24
+; CHECK-NEXT:    pushq %r14
+; CHECK-NEXT:    .cfi_def_cfa_offset 32
+; CHECK-NEXT:    pushq %r13
+; CHECK-NEXT:    .cfi_def_cfa_offset 40
+; CHECK-NEXT:    pushq %r12
+; CHECK-NEXT:    .cfi_def_cfa_offset 48
+; CHECK-NEXT:    pushq %rbx
+; CHECK-NEXT:    .cfi_def_cfa_offset 56
+; CHECK-NEXT:    .cfi_offset %rbx, -56
+; CHECK-NEXT:    .cfi_offset %r12, -48
+; CHECK-NEXT:    .cfi_offset %r13, -40
+; CHECK-NEXT:    .cfi_offset %r14, -32
+; CHECK-NEXT:    .cfi_offset %r15, -24
+; CHECK-NEXT:    .cfi_offset %rbp, -16
+; CHECK-NEXT:    movl %esi, {{[-0-9]+}}(%r{{[sb]}}p) # 4-byte Spill
+; CHECK-NEXT:    movl %edi, {{[-0-9]+}}(%r{{[sb]}}p) # 4-byte Spill
+; CHECK-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %ebp # 4-byte Reload
+; CHECK-NEXT:    #APP # 4-byte Folded Reload
+; CHECK-NEXT:    addl %ebp, -{{[0-9]+}}(%rsp)
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:  # %bb.1: # %a
+; CHECK-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 4-byte Reload
+; CHECK-NEXT:  .LBB1_2: # %a
+; CHECK-NEXT:    popq %rbx
+; CHECK-NEXT:    .cfi_def_cfa_offset 48
+; CHECK-NEXT:    popq %r12
+; CHECK-NEXT:    .cfi_def_cfa_offset 40
+; CHECK-NEXT:    popq %r13
+; CHECK-NEXT:    .cfi_def_cfa_offset 32
+; CHECK-NEXT:    popq %r14
+; CHECK-NEXT:    .cfi_def_cfa_offset 24
+; CHECK-NEXT:    popq %r15
+; CHECK-NEXT:    .cfi_def_cfa_offset 16
+; CHECK-NEXT:    popq %rbp
+; CHECK-NEXT:    .cfi_def_cfa_offset 8
+; CHECK-NEXT:    retq
+; CHECK-NEXT:  .LBB1_3: # Inline asm indirect target
+; CHECK-NEXT:    # %b
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    .cfi_def_cfa_offset 56
+; CHECK-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 4-byte Reload
+; CHECK-NEXT:    incl %eax
+; CHECK-NEXT:    jmp .LBB1_2
+entry:
+  %r = callbr i32 asm "addl $2, $0", "=rm,0,r,!i,~{rax},~{rbx},~{rcx},~{rdx},~{rsi},~{rdi},~{r8},~{r9},~{r10},~{r11},~{r12},~{r13},~{r14},~{r15}"(i32 %x, i32 %y)
+          to label %a [label %b]
+a:
+  ret i32 %r
+b:
+  %r2 = add i32 %r, 1
+  ret i32 %r2
+}
