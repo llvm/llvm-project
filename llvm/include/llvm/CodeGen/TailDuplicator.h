@@ -77,9 +77,8 @@ public:
   LLVM_ABI static bool isSimpleBB(MachineBasicBlock *TailBB);
   LLVM_ABI bool shouldTailDuplicate(bool IsSimple, MachineBasicBlock &TailBB);
 
-  /// Returns true if TailBB can successfully be duplicated into PredBB
-  LLVM_ABI bool canTailDuplicate(MachineBasicBlock *TailBB,
-                                 MachineBasicBlock *PredBB);
+  /// Returns true if a block can successfully be duplicated into PredBB
+  LLVM_ABI bool canTailDuplicate(MachineBasicBlock *PredBB);
 
   /// Tail duplicate a single basic block into its predecessors, and then clean
   /// up.

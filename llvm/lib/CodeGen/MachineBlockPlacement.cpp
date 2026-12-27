@@ -1214,7 +1214,7 @@ bool MachineBlockPlacement::canTailDuplicateUnplacedPreds(
     if (Pred == BB || (BlockFilter && !BlockFilter->count(Pred)) ||
         (BlockToChain[Pred] == &Chain && !Succ->succ_empty()))
       continue;
-    if (!TailDup.canTailDuplicate(Succ, Pred)) {
+    if (!TailDup.canTailDuplicate(Pred)) {
       if (Successors.size() > 1 && hasSameSuccessors(*Pred, Successors))
         // This will result in a trellis after tail duplication, so we don't
         // need to copy Succ into this predecessor. In the presence
@@ -1369,7 +1369,7 @@ void MachineBlockPlacement::precomputeTriangleChains() {
     for (MachineBasicBlock *Pred : PDom->predecessors()) {
       if (Pred == &BB)
         continue;
-      if (!TailDup.canTailDuplicate(PDom, Pred)) {
+      if (!TailDup.canTailDuplicate(Pred)) {
         CanTailDuplicate = false;
         break;
       }
@@ -3340,7 +3340,7 @@ void MachineBlockPlacement::findDuplicateCandidates(
   for (MachineBasicBlock *Pred : Preds) {
     BlockFrequency PredFreq = getBlockCountOrFrequency(Pred);
 
-    if (!TailDup.canTailDuplicate(BB, Pred)) {
+    if (!TailDup.canTailDuplicate(Pred)) {
       // BB can't be duplicated into Pred, but it is possible to be layout
       // below Pred.
       if (!Fallthrough && isBestSuccessor(BB, Pred, BlockFilter)) {
