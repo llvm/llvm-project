@@ -844,6 +844,11 @@ void X86SpeculativeLoadHardeningImpl::unfoldCallAndJumpLoads(
         // to be vulnerable to Spectre v1.2 style attacks.
         continue;
 
+      case TargetOpcode::INLINEASM_BR:
+        // An asm goto's loads and branches are in its asm string, where we can
+        // neither unfold nor harden them, as with any other inline asm.
+        continue;
+
       case X86::CALL16m:
       case X86::CALL16m_NT:
       case X86::CALL32m:
@@ -2185,6 +2190,11 @@ void X86SpeculativeLoadHardeningImpl::hardenIndirectCallOrJumpInstr(
   case X86::FARJMP64m:
     // We don't need to harden either far calls or far jumps as they are
     // safe from Spectre.
+    return;
+
+  case TargetOpcode::INLINEASM_BR:
+    // An asm goto's branches are in its asm string, where we can't harden
+    // them, as with any other inline asm.
     return;
 
   default:

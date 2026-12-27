@@ -96,12 +96,17 @@ runX86SpeculativeExecutionSideEffectSuppression(MachineFunction &MF) {
       // may load or store. This LFENCE is intended to avoid leaking any secret
       // data due to a given load or store. This results in closing the cache
       // and memory timing side channels. We will treat terminators that load
-      // or store separately.
-      if (MI.mayLoadOrStore() && !MI.isTerminator()) {
+      // or store separately, except for an INLINEASM_BR, whose loads and stores
+      // are in its asm, like any other inline asm's, rather than part of the
+      // branch.
+      if (MI.mayLoadOrStore() &&
+          (!MI.isTerminator() ||
+           MI.getOpcode() == TargetOpcode::INLINEASM_BR)) {
         if (!PrevInstIsLFENCE) {
           BuildMI(MBB, MI, DebugLoc(), TII->get(X86::LFENCE));
           NumLFENCEsInserted++;
           Modified = true;
+          PrevInstIsLFENCE = true;
         }
         if (CLOpts.seses_one_lfence_per_bb)
           break;
