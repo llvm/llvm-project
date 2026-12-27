@@ -250,7 +250,7 @@ namespace {
 enum class VariableCategory { Value, Reference, Pointer };
 
 } // namespace
-bool ConstCorrectnessCheck::isReferencedInDecltype(const VarDecl *Var,
+static bool isReferencedInDecltype(const VarDecl *Var,
                                                    const Stmt *Scope,
                                                    ASTContext &Context) {
   return !match(findAll(declRefExpr(to(equalsNode(Var)),
