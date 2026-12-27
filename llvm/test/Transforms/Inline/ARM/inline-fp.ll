@@ -72,7 +72,7 @@ entry:
   %conv = zext i8 %value1 to i32
   %sub = add nsw i32 %conv, -1
   %conv1 = sitofp i32 %sub to float
-  %0 = tail call float @llvm.pow.f32(float 0x3FF028F5C0000000, float %conv1)
+  %0 = tail call float @llvm.pow.f32(float f0x3F8147AE, float %conv1)
   %mul = fmul float %0, 2.620000e+03
   %conv2 = sitofp i32 %response to float
   %sub3 = fsub float %conv2, %mul
@@ -110,7 +110,7 @@ entry:
   %conv = zext i8 %value1 to i32
   %sub = add nsw i32 %conv, -1
   %conv1 = sitofp i32 %sub to float
-  %0 = tail call float @llvm.pow.f32(float 0x3FF028F5C0000000, float %conv1)
+  %0 = tail call float @llvm.pow.f32(float f0x3F8147AE, float %conv1)
   %mul = fmul float %0, 2.620000e+03
   %conv2 = sitofp i32 %response to float
   %sub3 = fsub float %conv2, %mul
@@ -123,7 +123,7 @@ entry:
   %conv = zext i8 %value1 to i32
   %sub = add nsw i32 %conv, -1
   %conv1 = sitofp i32 %sub to float
-  %0 = tail call float @llvm.pow.f32(float 0x3FF028F5C0000000, float %conv1)
+  %0 = tail call float @llvm.pow.f32(float f0x3F8147AE, float %conv1)
   %mul = fsub float -0.0, %0
   %conv2 = sitofp i32 %response to float
   %sub3 = fsub float %conv2, %mul

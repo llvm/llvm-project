@@ -50,7 +50,7 @@ define double @constant_fold_fmuladd_f64() #0 {
 ; CHECK-LABEL: @constant_fold_frem_f32
 ; CHECK-NEXT: ret float f0x4D30D900
 define float @constant_fold_frem_f32() #0 {
-  %x = frem float 0x43cbfcd960000000, 0xc1e2b34a00000000
+  %x = frem float f0x5E5FE6CB, 0xc1e2b34a00000000
   ret float %x
 }
 

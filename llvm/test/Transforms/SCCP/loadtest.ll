@@ -6,7 +6,7 @@
 
 
 @X = constant i32 42		; <ptr> [#uses=1]
-@Y = constant [2 x { i32, float }] [ { i32, float } { i32 12, float 1.000000e+00 }, { i32, float } { i32 37, float 0x3FF3B2FEC0000000 } ]		; <ptr> [#uses=2]
+@Y = constant [2 x { i32, float }] [ { i32, float } { i32 12, float 1.000000e+00 }, { i32, float } { i32 37, float f0x3F9D97F6 } ]		; <ptr> [#uses=2]
 
 define i32 @test1() {
 ; CHECK-LABEL: @test1(

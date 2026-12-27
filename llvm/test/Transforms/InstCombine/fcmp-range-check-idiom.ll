@@ -189,8 +189,8 @@ define <2 x i1> @test_and_olt_poison(<2 x float> %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp olt <2 x float> [[TMP1]], splat (float f0x20000000)
 ; CHECK-NEXT:    ret <2 x i1> [[COND]]
 ;
-  %cmp1 = fcmp olt <2 x float> %x, <float 0x3C00000000000000, float poison>
-  %cmp2 = fcmp ogt <2 x float> %x, <float 0xBC00000000000000, float poison>
+  %cmp1 = fcmp olt <2 x float> %x, <float f0x20000000, float poison>
+  %cmp2 = fcmp ogt <2 x float> %x, <float f0xA0000000, float poison>
   %cond = and <2 x i1> %cmp1, %cmp2
   ret <2 x i1> %cond
 }

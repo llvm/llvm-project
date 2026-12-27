@@ -550,7 +550,7 @@ define i1 @pr92217() {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[Y]], 0
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
-  %x = call float @llvm.sqrt.f32(float 0xC6DEBE9E60000000)
+  %x = call float @llvm.sqrt.f32(float f0xF6F5F4F3)
   %y = bitcast float %x to i32
   %cmp = icmp slt i32 %y, 0
   ret i1 %cmp

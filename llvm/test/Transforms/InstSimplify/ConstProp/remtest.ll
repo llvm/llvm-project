@@ -13,7 +13,7 @@ define i32 @test2() {
 }
 
 define float @test3() {
-        %R = frem float 0x4028E66660000000, 0x405ECDA1C0000000          ; <float> [#uses=1]
+        %R = frem float f0x41473333, 0x405ECDA1C0000000          ; <float> [#uses=1]
         ret float %R
 }
 

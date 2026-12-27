@@ -91,7 +91,7 @@ define float @select_oeq_fdiv_swapped_fabs_or_fabs_src(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fdiv float 0x4170000000000000, %fabs.x
+  %mul.fabs.x = fdiv float f0x4B800000, %fabs.x
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select i1 %x.is.zero, float %mul.fabs.x, float %fabs.x
   ret float %select
@@ -454,7 +454,7 @@ define <3 x float> @select_oeq_fmul_fabs_or_fabs_src_vector_mixed_sign_zero(<3 x
 ; CHECK-NEXT:    ret <3 x float> [[SELECT]]
 ;
   %fabs.x = call <3 x float> @llvm.fabs.v3f32(<3 x float> %x)
-  %mul.fabs.x = fmul <3 x float> %fabs.x, splat (float 0x4170000000000000)
+  %mul.fabs.x = fmul <3 x float> %fabs.x, splat (float f0x4B800000)
   %x.is.zero = fcmp oeq <3 x float> %x, <float 0.0, float poison, float -0.0>
   %select = select <3 x i1> %x.is.zero, <3 x float> %mul.fabs.x, <3 x float> %fabs.x
   ret <3 x float> %select
