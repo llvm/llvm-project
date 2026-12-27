@@ -103,13 +103,13 @@ class VTileStoreBase<bits<2> mop, dag ins, string opcodestr, string argstr>
 }
 
 class VTileLoad<bits<2> mop, string opcodestr>
-    : VTileLoadBase<mop, (ins GPRMemZeroOffset:$rs1, GPR:$rs2,
+    : VTileLoadBase<mop, (ins BasePtrZeroOffset:$rs1, GPR:$rs2,
                               TileLambdaOp:$vlambda, VMaskOp:$vm),
                     opcodestr, "$vd, $rs1, $rs2$vlambda$vm">;
 
 class VTileStore<bits<2> mop, string opcodestr>
     : VTileStoreBase<mop,
-                     (ins VR:$vs3, GPRMemZeroOffset:$rs1, GPR:$rs2,
+                     (ins VR:$vs3, BasePtrZeroOffset:$rs1, GPR:$rs2,
                           TileLambdaOp:$vlambda, VMaskOp:$vm),
                      opcodestr, "$vs3, $rs1, $rs2$vlambda$vm">;
 
@@ -196,10 +196,10 @@ let Predicates = [HasStdExtZvvmtls] in {
   def VMTL_V : VTileLoad<0b00, "vmtl.v">;
   def VMTS_V : VTileStore<0b00, "vmts.v">;
   def : InstAlias<"vmtl.v $vd, $rs1, $rs2$vm",
-                  (VMTL_V VR:$vd, GPRMemZeroOffset:$rs1, GPR:$rs2, 0,
+                  (VMTL_V VR:$vd, BasePtrZeroOffset:$rs1, GPR:$rs2, 0,
                           VMaskOp:$vm), 0>;
   def : InstAlias<"vmts.v $vs3, $rs1, $rs2$vm",
-                  (VMTS_V VR:$vs3, GPRMemZeroOffset:$rs1, GPR:$rs2, 0,
+                  (VMTS_V VR:$vs3, BasePtrZeroOffset:$rs1, GPR:$rs2, 0,
                           VMaskOp:$vm), 0>;
 } // Predicates = [HasStdExtZvvmtls]
 
@@ -207,9 +207,9 @@ let Predicates = [HasStdExtZvvmttls] in {
   def VMTTL_V : VTileLoad<0b01, "vmttl.v">;
   def VMTTS_V : VTileStore<0b01, "vmtts.v">;
   def : InstAlias<"vmttl.v $vd, $rs1, $rs2$vm",
-                  (VMTTL_V VR:$vd, GPRMemZeroOffset:$rs1, GPR:$rs2, 0,
+                  (VMTTL_V VR:$vd, BasePtrZeroOffset:$rs1, GPR:$rs2, 0,
                            VMaskOp:$vm), 0>;
   def : InstAlias<"vmtts.v $vs3, $rs1, $rs2$vm",
-                  (VMTTS_V VR:$vs3, GPRMemZeroOffset:$rs1, GPR:$rs2, 0,
+                  (VMTTS_V VR:$vs3, BasePtrZeroOffset:$rs1, GPR:$rs2, 0,
                            VMaskOp:$vm), 0>;
 } // Predicates = [HasStdExtZvvmttls]

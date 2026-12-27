@@ -267,10 +267,9 @@ Value createReadOrMaskedRead(OpBuilder &builder, Location loc, Value source,
 
 /// Create a TransferWriteOp of `vecToStore` into `dest`.
 ///
-/// If the shape of the vector to write differs from the destination shape,
-/// masking is used to avoid out-of-bounds accesses. Set
+/// The write is masked unless it is statically in bounds. Set
 /// `useInBoundsInsteadOfMasking` to `true` to use the "in_bounds" attribute
-/// instead of explicit masks.
+/// instead of a mask.
 /// `writeIndices` specifies the offsets to use. If empty, all indices are set
 /// to 0. When `permutationMap` is provided, the in_bounds attribute is
 /// inferred from the map instead of the destination shape.
