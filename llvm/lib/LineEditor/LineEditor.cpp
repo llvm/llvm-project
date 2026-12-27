@@ -11,6 +11,7 @@
 #include "llvm/ADT/SmallString.h"
 #include "llvm/Config/config.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/Process.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <cassert>
@@ -301,7 +302,10 @@ void LineEditor::loadHistory() {}
 void LineEditor::setHistorySize(int size) {}
 
 std::optional<std::string> LineEditor::readLine() const {
-  ::fprintf(Data->Out, "%s", Prompt.c_str());
+  // Like libedit, prompt only when the input is a terminal; nothing echoes
+  // piped input, so the prompts would otherwise pile up on one line.
+  if (sys::Process::FileDescriptorIsDisplayed(fileno(Data->In)))
+    ::fprintf(Data->Out, "%s", Prompt.c_str());
 
   std::string Line;
   do {
