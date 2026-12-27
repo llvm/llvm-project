@@ -146,4 +146,56 @@ TYPED_TEST(WorkshareTest, DistributeBlockChunk) {
   EXPECT_EQ(Out, Expected);
 }
 
+TYPED_TEST(WorkshareTest, ForThreadChunkStride) {
+  static constexpr TypeParam NumIters = 9;
+
+  std::array<int, NumIters> Out = {};
+  static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1, 1,
+                                                         1, 1, 1, 1};
+
+  // The single thread visits successive chunks [0, 1], [2, 3], [4, 5],
+  // [6, 7], and the final partial chunk [8].
+  ompx::StaticLoopChunker<TypeParam>::For(
+      recordIterationVisit<TypeParam, NumIters>, &Out, NumIters,
+      /*NumThreads=*/1, /*TId=*/0, /*ThreadChunk=*/2,
+      /*OneIterationPerThread=*/false);
+
+  EXPECT_EQ(Out, Expected);
+}
+
+TYPED_TEST(WorkshareTest, DistributeBlockChunkStride) {
+  static constexpr TypeParam NumIters = 9;
+
+  std::array<int, NumIters> Out = {};
+  static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1, 1,
+                                                         1, 1, 1, 1};
+
+  // The single team executes every block chunk, including the final partial
+  // chunk, without skipping iterations between chunks.
+  ompx::StaticLoopChunker<TypeParam>::Distribute(
+      recordIterationVisit<TypeParam, NumIters>, &Out, NumIters,
+      /*NumBlocks=*/1, /*BId=*/0, /*BlockChunk=*/2,
+      /*OneIterationPerThread=*/false);
+
+  EXPECT_EQ(Out, Expected);
+}
+
+TYPED_TEST(WorkshareTest, DistributeForBlockChunkStride) {
+  static constexpr TypeParam NumIters = 9;
+
+  std::array<int, NumIters> Out = {};
+  static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1, 1,
+                                                         1, 1, 1, 1};
+
+  // One thread chunk per block chunk isolates advancement between block
+  // chunks. Each next chunk starts two iterations after the previous start.
+  ompx::StaticLoopChunker<TypeParam>::DistributeFor(
+      recordIterationVisit<TypeParam, NumIters>, &Out, NumIters,
+      /*NumThreads=*/1, /*TId=*/0, /*NumBlocks=*/1, /*BId=*/0,
+      /*TeamThreads=*/1, /*BlockChunk=*/2, /*ThreadChunk=*/2,
+      /*OneIterationPerThread=*/false);
+
+  EXPECT_EQ(Out, Expected);
+}
+
 } // namespace

@@ -101,6 +101,8 @@ template <typename Ty> class StaticLoopChunker {
     // Cover the entire iteration space, assumptions in the caller might allow
     // to simplify this loop to a conditional.
     do {
+      Ty ChunkStart = IV;
+
       Ty BlockChunkLeft =
           BlockChunk >= TId * ThreadChunk ? BlockChunk - TId * ThreadChunk : 0;
       Ty ThreadChunkLeft =
@@ -120,7 +122,8 @@ template <typename Ty> class StaticLoopChunker {
         ++IV;
       }
 
-      IV += KernelIteration;
+      // Advance from the chunk start, independent of progress within the chunk.
+      IV = ChunkStart + KernelIteration;
     } while (IV < NumIters);
   }
 
