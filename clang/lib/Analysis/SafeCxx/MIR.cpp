@@ -105,6 +105,15 @@ const FieldDecl *safecxx::mir::getBoxContents(const CXXRecordDecl *RD) {
   return nullptr;
 }
 
+const FieldDecl *
+safecxx::mir::getListElements(const CXXStdInitializerListExpr *E) {
+  // std::initializer_list has only pointers and a size.
+  for (const FieldDecl *FD : E->getType()->castAsCXXRecordDecl()->fields())
+    if (FD->getType()->isBorrowType())
+      return FD;
+  return nullptr;
+}
+
 void safecxx::mir::printPlace(llvm::raw_ostream &OS, const Place &P) {
   // Derefs wrap everything before them: (*_1).f
   std::string S = "_" + std::to_string(P.Local);

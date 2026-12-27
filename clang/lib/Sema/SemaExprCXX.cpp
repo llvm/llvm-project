@@ -4261,7 +4261,9 @@ Sema::ActOnCXXDelete(SourceLocation StartLoc, bool UseGlobal,
       // module but is hidden.
       if (Pointee->isEnumeralType() ||
           !RequireCompleteType(StartLoc, Pointee,
-                               LangOpts.CPlusPlus26
+                               // [Safe C++] The destructor wouldn't be called.
+                               LangOpts.CPlusPlus26 ||
+                                       isSafeCxxSafetyOn(StartLoc)
                                    ? diag::err_delete_incomplete
                                    : diag::warn_delete_incomplete,
                                Ex.get())) {

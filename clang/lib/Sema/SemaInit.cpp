@@ -4464,20 +4464,6 @@ static void TryListInitialization(Sema &S,
 ///
 /// \return true if we have handled initialization of an object of type
 /// std::initializer_list<T>, false otherwise.
-/// [Safe C++] Whether \p T, which Sema::isStdInitializerList accepts, is
-/// 'std2::initializer_list' rather than 'std::initializer_list'.
-static bool isSafeCxxStd2InitializerListType(QualType T) {
-  const Decl *D = nullptr;
-  if (const auto *TST = T->getAsNonAliasTemplateSpecializationType())
-    D = TST->getTemplateName().getAsTemplateDecl();
-  else
-    D = T->getAsCXXRecordDecl();
-  if (!D)
-    return false;
-  const auto *NS = dyn_cast<NamespaceDecl>(D->getDeclContext()->getRedeclContext());
-  return NS && NS->getIdentifier() && NS->getIdentifier()->isStr("std2");
-}
-
 static bool TryInitializerListConstruction(Sema &S,
                                            InitListExpr *List,
                                            QualType DestType,
@@ -4496,7 +4482,7 @@ static bool TryInitializerListConstruction(Sema &S,
   // 'std2::initializer_list' owns its elements, which are relocated out of
   // it, so they are not const.
   QualType ArrayType = S.Context.getConstantArrayType(
-      isSafeCxxStd2InitializerListType(DestType) ? E : E.withConst(),
+      S.isSafeCxxStd2InitializerList(DestType) ? E : E.withConst(),
       llvm::APInt(S.Context.getTypeSize(S.Context.getSizeType()),
                   List->getNumInitsWithEmbedExpanded()),
       nullptr, clang::ArraySizeModifier::Normal, 0);
@@ -8956,7 +8942,7 @@ ExprResult InitializationSequence::Perform(Sema &S,
 
         // [Safe C++] 'std2::initializer_list<E>': start and end pointers
         // 'E*' and a borrow of the elements.
-        if (isSafeCxxStd2InitializerListType(Step->Type)) {
+        if (S.isSafeCxxStd2InitializerList(Step->Type)) {
           auto IsElementPointer = [&](const FieldDecl *F) {
             return F->getType()->isPointerType() &&
                    S.Context.hasSameUnqualifiedType(

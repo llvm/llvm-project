@@ -405,7 +405,11 @@ private:
   llvm::function_ref<void(const UninitializedUse &)> Report;
   /// Whether uses are checked (the final pass) or only effects applied.
   bool Checking = false;
+  /// The places reported, and for each the causes: the location of the 'rel'
+  /// or 'drp' that took its value, or an invalid location for a declaration
+  /// that gave it none.
   llvm::DenseSet<unsigned> Reported;
+  llvm::DenseSet<std::pair<unsigned, SourceLocation>> ReportedCauses;
   /// In the checking pass, the statement being applied: its block and index
   /// (the number of statements, for the terminator).
   BlockId CurBlock = 0;
@@ -429,6 +433,9 @@ private:
                   UninitializedUse::Move &M);
   /// The moves the current use of \p Path can be reached from.
   void findMoves(unsigned Path, UninitializedUse &U);
+  /// Records that \p Path is reported as uninitialized because of \p Cause.
+  /// False if that was reported before, for it or an object that contains it.
+  bool addReportedCause(unsigned Path, SourceLocation Cause);
 
   void createPaths();
   void visitPlace(const Place &P);
@@ -561,6 +568,14 @@ static const NamedDecl *declOfMember(const FieldDecl *F,
   return Base;
 }
 
+bool InitChecker::addReportedCause(unsigned Path, SourceLocation Cause) {
+  for (int Up = Path; Up >= 0; Up = Paths[Up].Parent)
+    if (ReportedCauses.count({unsigned(Up), Cause}))
+      return false;
+  ReportedCauses.insert({Path, Cause});
+  return true;
+}
+
 void InitChecker::usePath(const State &S, unsigned Path, SourceLocation Loc) {
   if (!Checking)
     return;
@@ -578,19 +593,27 @@ void InitChecker::usePath(const State &S, unsigned Path, SourceLocation Loc) {
   if (isInitialized(S, Path, Kind))
     return;
 
-  // One error per place: later uses of it would repeat the same problem.
-  if (!Reported.insert(Path).second)
+  UninitializedUse U;
+  findMoves(Path, U);
+  // One error per place and cause: another use that every path reaches from
+  // causes already reported would repeat the same problem.
+  bool IsNew = false;
+  for (const UninitializedUse::Move &M : U.Moves)
+    IsNew |= addReportedCause(Path, M.Loc);
+  if (!U.OnlyMoved)
+    IsNew |= addReportedCause(Path, SourceLocation());
+  // If this use takes the value too ('rel x' of an 'x' that has none), what
+  // follows is still the same problem.
+  if (const auto &Statements = B.Blocks[CurBlock].Statements;
+      CurStmt < Statements.size())
+    if (UninitializedUse::Move M;
+        originAt(Statements[CurStmt], Path, M) == Origin::Moved)
+      addReportedCause(Path, M.Loc);
+  if (!IsNew)
     return;
-  // Nor for a subobject or enclosing object of a place already reported.
-  for (unsigned Up = Path; Paths[Up].Parent >= 0;) {
-    Up = Paths[Up].Parent;
-    if (Reported.count(Up))
-      return;
-  }
   for (unsigned Sub : Paths.subtree(Path))
     Reported.insert(Sub);
 
-  UninitializedUse U;
   U.K = Kind;
   U.Loc = Loc;
   U.Decl = Member < 0 ? L.Decl
@@ -600,7 +623,6 @@ void InitChecker::usePath(const State &S, unsigned Path, SourceLocation Loc) {
   U.Type = isArrayElements(Paths[Path].Field)
                ? Paths[Paths[Path].Parent].Type
                : Paths[Path].Type;
-  findMoves(Path, U);
   Report(U);
 }
 

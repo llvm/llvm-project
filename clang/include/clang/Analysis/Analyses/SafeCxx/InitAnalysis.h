@@ -79,8 +79,9 @@ struct UninitializedUse {
   bool OnlyMoved = false;
 };
 
-/// Reports the first use of each owned place of a variable or parameter
-/// that isn't definitely initialized at that use.
+/// Reports the uses of each owned place of a variable or parameter that isn't
+/// definitely initialized at that use: the first one for each declaration,
+/// 'rel' or 'drp' that left the place without a value.
 void checkInitialization(const Body &B,
                          llvm::function_ref<void(const UninitializedUse &)>
                              Report);

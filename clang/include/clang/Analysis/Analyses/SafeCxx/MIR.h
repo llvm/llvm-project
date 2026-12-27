@@ -39,6 +39,7 @@ class ASTContext;
 class ArraySubscriptExpr;
 class CallExpr;
 class CXXRecordDecl;
+class CXXStdInitializerListExpr;
 class Expr;
 class FieldDecl;
 class FunctionDecl;
@@ -184,6 +185,12 @@ void printPlace(llvm::raw_ostream &OS, const Place &P);
 /// borrow reached through a borrow it holds doesn't borrow the box. The
 /// member `__phantom_data` has type T and models that value.
 const FieldDecl *getBoxContents(const CXXRecordDecl *RD);
+
+/// The member of the `std2::initializer_list<T>` that \p E makes from a braced
+/// list which stands for the list's borrow of the array that holds its
+/// elements, or null when \p E makes a `std::initializer_list`. The list owns
+/// the elements, and the array only gives them storage.
+const FieldDecl *getListElements(const CXXStdInitializerListExpr *E);
 
 /// The index of \p E when it subscripts an array (not a pointer) of known
 /// size with an integer constant expression within the array's bounds: the

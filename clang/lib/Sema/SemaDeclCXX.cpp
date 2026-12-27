@@ -13268,11 +13268,7 @@ static bool isStdClassTemplate(Sema &S, QualType SugaredType, QualType *TypeArg,
   return true;
 }
 
-/// [Safe C++] Whether \p Ty is a specialization of the class template
-/// 'std2::initializer_list<T>', the list type a braced list initializes in
-/// Safe C++. It owns its elements: they are relocated out of it, and its
-/// destructor destroys the ones left.
-static bool isSafeCxxStd2InitializerList(QualType Ty, QualType *Element) {
+bool Sema::isSafeCxxStd2InitializerList(QualType Ty, QualType *Element) {
   const ClassTemplateDecl *Template = nullptr;
   ArrayRef<TemplateArgument> Arguments;
   if (const TemplateSpecializationType *TST =

@@ -1342,6 +1342,10 @@ public:
     /// goes to the exit block. The block that ends in the suspension has the
     /// CoroutineSuspendExpr as its terminator and the resumption first.
     bool AddCoroutineDestroyEdges = false;
+    /// Put the CFGFullExprCleanup of a full-expression after the destructors
+    /// of its temporaries instead of before them: one temporary's destructor
+    /// may use the storage of another, which lasts until all have run.
+    bool EndTemporariesAfterDtors = false;
 
     BuildOptions() = default;
 

@@ -521,9 +521,15 @@ void ConstraintBuilder::flow(llvm::ArrayRef<RegionId> Src,
 
 /// The field each operand of the aggregate \p RV initializes, when it is a
 /// braced or parenthesized initialization of a class of type \p Ty that has
-/// no base classes. False when the operands can't be matched to fields.
+/// no base classes, or makes a std2::initializer_list. False when the operands
+/// can't be matched to fields.
 static bool aggregateFields(const Rvalue &RV, QualType Ty,
                             llvm::SmallVectorImpl<const FieldDecl *> &Fields) {
+  if (const auto *List =
+          dyn_cast_or_null<CXXStdInitializerListExpr>(RV.Origin)) {
+    Fields.push_back(getListElements(List));
+    return true;
+  }
   if (Ty.isNull() || !RV.Origin ||
       !isa<InitListExpr, CXXParenListInitExpr>(RV.Origin))
     return false;

@@ -6787,6 +6787,17 @@ void Parser::ParseDeclarator(Declarator &D) {
       if (ParseSafeCxxLifetimeArg(Arg))
         D.getMutableDeclSpec().addLifetimeArg(Arg);
     }
+    // The qualifiers of the type can follow its lifetimes: 'S/a const^ p'.
+    while (Tok.isOneOf(tok::kw_const, tok::kw_volatile)) {
+      const char *PrevSpec = nullptr;
+      unsigned DiagID = 0;
+      if (D.getMutableDeclSpec().SetTypeQual(
+              Tok.is(tok::kw_const) ? DeclSpec::TQ_const
+                                    : DeclSpec::TQ_volatile,
+              Tok.getLocation(), PrevSpec, DiagID, getLangOpts()))
+        Diag(Tok, DiagID) << PrevSpec;
+      D.SetRangeEnd(ConsumeToken());
+    }
   }
 
   /// This implements the 'declarator' production in the C grammar, then checks

@@ -16875,14 +16875,29 @@ static ExprResult BuildOverloadedBinOp(Sema &S, Scope *Sc, SourceLocation OpLoc,
   return S.CreateOverloadedBinOp(OpLoc, Opc, Functions, LHS, RHS);
 }
 
+/// Whether \p RD declares assignment operators and all of them are deleted.
+static bool deletesAssignment(const CXXRecordDecl *RD) {
+  bool Deletes = false;
+  for (const NamedDecl *D : RD->lookup(
+           RD->getASTContext().DeclarationNames.getCXXOperatorName(OO_Equal))) {
+    const auto *MD = dyn_cast<CXXMethodDecl>(D);
+    if (!MD || !MD->isDeleted())
+      return false;
+    Deletes |= MD->isDeletedAsWritten();
+  }
+  return Deletes;
+}
+
 /// [Safe C++] 'x = prvalue', with safety on, where x has a class type that
 /// owns its value the Safe C++ way (its parameters are destroyed in the
 /// callee: a class completed with safety on, a tuple or an array): as in
 /// Circle and Rust, the prvalue is evaluated, x's value is destroyed (unless
 /// it was relocated) and the new value is relocated into x. No assignment
-/// operator is called. The result is a built-in assignment of class type,
-/// which CodeGen emits so (CodeGenFunction::EmitSafeCxxRelocatingAssign).
-/// Unset if the assignment is not one.
+/// operator is called. So is a class with a trivial destructor that deletes
+/// its assignment operators: it can be relocated though it can't be copied. The
+/// result is a built-in assignment of class type, which CodeGen emits so
+/// (CodeGenFunction::EmitSafeCxxRelocatingAssign). Unset if the assignment is
+/// not one.
 static std::optional<ExprResult>
 buildSafeCxxRelocatingAssign(Sema &S, SourceLocation OpLoc, Expr *LHS,
                              Expr *RHS) {
@@ -16895,8 +16910,11 @@ buildSafeCxxRelocatingAssign(Sema &S, SourceLocation OpLoc, Expr *LHS,
       !S.Context.hasSameUnqualifiedType(T, RHS->getType()))
     return std::nullopt;
   RD = RD->getDefinition();
-  if (!RD || RD->isUnion() || !RD->hasNonTrivialDestructor() ||
-      !RD->isParamDestroyedInCallee())
+  if (!RD || RD->isUnion())
+    return std::nullopt;
+  if (RD->hasNonTrivialDestructor()
+          ? !RD->isParamDestroyedInCallee()
+          : !S.isSafeCxxSafetyOn(RD->getLocation()) || !deletesAssignment(RD))
     return std::nullopt;
 
   // The old value is destroyed.
@@ -17055,6 +17073,19 @@ ExprResult Sema::BuildBinOp(Scope *S, SourceLocation OpLoc,
         RHSExpr = ConvRHS->get();
       }
     }
+  }
+
+  // [Safe C++] 'x = { a, b }' where x is a std2::initializer_list makes a list
+  // of the elements and relocates it into x.
+  if (getLangOpts().CPlusPlus && Opc == BO_Assign &&
+      isa<InitListExpr>(RHSExpr) && !LHSExpr->isTypeDependent() &&
+      isSafeCxxStd2InitializerList(LHSExpr->getType())) {
+    QualType T = LHSExpr->getType().getUnqualifiedType();
+    ExprResult List = PerformCopyInitialization(
+        InitializedEntity::InitializeTemporary(T), OpLoc, RHSExpr);
+    if (List.isInvalid())
+      return ExprError();
+    RHSExpr = List.get();
   }
 
   if (getLangOpts().CPlusPlus && Opc == BO_Assign)

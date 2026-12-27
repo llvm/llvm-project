@@ -816,6 +816,7 @@ private:
   void addScopeChangesHandling(LocalScope::const_iterator SrcPos,
                                LocalScope::const_iterator DstPos,
                                Stmt *S);
+  void addFullExprTemporaries(ExprWithCleanups *E, bool ExternallyDestructed);
   void addFullExprCleanupMarker(TempDtorContext &Context,
                                 const ExprWithCleanups *CleanupExpr);
   CFGBlock *createScopeChangesHandlingBlock(LocalScope::const_iterator SrcPos,
@@ -1850,12 +1851,8 @@ CFGBlock *CFGBuilder::addInitializer(CXXCtorInitializer *I) {
     if (HasTemporaries &&
         (BuildOpts.AddTemporaryDtors || BuildOpts.AddLifetime)) {
       // Generate destructors for temporaries in initialization expression.
-      TempDtorContext Context;
-      auto *FullExprWithCleanups = cast<ExprWithCleanups>(ActualInit);
-      VisitForTemporaries(FullExprWithCleanups->getSubExpr(),
-                          /*ExternallyDestructed=*/false, Context);
-
-      addFullExprCleanupMarker(Context, FullExprWithCleanups);
+      addFullExprTemporaries(cast<ExprWithCleanups>(ActualInit),
+                             /*ExternallyDestructed=*/false);
     }
   }
 
@@ -2072,6 +2069,29 @@ void CFGBuilder::addScopeChangesHandling(LocalScope::const_iterator SrcPos,
   // Append scopeEnds, destructor and lifetime with the terminator for
   // block left by goto.
   addAutomaticObjHandling(SrcPos, BasePos, S);
+}
+
+/// Add the destructors of the temporaries of the full-expression \p E, and the
+/// marker for the end of their storage.
+void CFGBuilder::addFullExprTemporaries(ExprWithCleanups *E,
+                                        bool ExternallyDestructed) {
+  TempDtorContext Context;
+  if (!BuildOpts.EndTemporariesAfterDtors) {
+    VisitForTemporaries(E->getSubExpr(), ExternallyDestructed, Context);
+    addFullExprCleanupMarker(Context, E);
+    return;
+  }
+
+  // The graph is built backwards, so the marker is added first and filled in
+  // once the temporaries are known.
+  BumpVectorContext &BVC = cfg->getBumpVectorContext();
+  auto *ExpiringMTEs =
+      new (cfg->getAllocator()) CFGFullExprCleanup::MTEVecTy(BVC, 1);
+  autoCreateBlock();
+  Block->appendFullExprCleanup(ExpiringMTEs, E, BVC);
+  VisitForTemporaries(E->getSubExpr(), ExternallyDestructed, Context);
+  for (const MaterializeTemporaryExpr *MTE : Context.CollectedMTEs)
+    ExpiringMTEs->push_back(MTE, BVC);
 }
 
 void CFGBuilder::addFullExprCleanupMarker(TempDtorContext &Context,
@@ -3271,12 +3291,8 @@ CFGBlock *CFGBuilder::VisitDeclSubExpr(DeclStmt *DS) {
     if (HasTemporaries &&
         (BuildOpts.AddTemporaryDtors || BuildOpts.AddLifetime)) {
       // Generate destructors for temporaries in initialization expression.
-      TempDtorContext Context;
-      auto *FullExprWithCleanups = cast<ExprWithCleanups>(Init);
-      VisitForTemporaries(FullExprWithCleanups->getSubExpr(),
-                          /*ExternallyDestructed=*/true, Context);
-
-      addFullExprCleanupMarker(Context, FullExprWithCleanups);
+      addFullExprTemporaries(cast<ExprWithCleanups>(Init),
+                             /*ExternallyDestructed=*/true);
     }
   }
 
@@ -5109,11 +5125,7 @@ CFGBlock *CFGBuilder::VisitExprWithCleanups(ExprWithCleanups *E,
   if (BuildOpts.AddTemporaryDtors || BuildOpts.AddLifetime) {
     // If adding implicit destructors visit the full expression for adding
     // destructors of temporaries.
-    TempDtorContext Context;
-    Expr *FullExpr = E->getSubExpr();
-    VisitForTemporaries(FullExpr, ExternallyDestructed, Context);
-
-    addFullExprCleanupMarker(Context, E);
+    addFullExprTemporaries(E, ExternallyDestructed);
 
     // Full expression has to be added as CFGStmt so it will be sequenced
     // before destructors of it's temporaries.

@@ -5542,6 +5542,13 @@ public:
   /// it is and Element is not NULL, assigns the element type to Element.
   bool isStdInitializerList(QualType Ty, QualType *Element);
 
+  /// [Safe C++] Tests whether Ty is a specialization of
+  /// 'std2::initializer_list', the list type a braced list initializes in Safe
+  /// C++, and if it is and Element is not null, assigns the element type to
+  /// Element. The list owns its elements: they are relocated out of it, and
+  /// its destructor destroys the ones left.
+  bool isSafeCxxStd2InitializerList(QualType Ty, QualType *Element = nullptr);
+
   /// Tests whether Ty is an instance of std::type_identity and, if
   /// it is and TypeArgument is not NULL, assigns the element type to Element.
   /// If MalformedDecl is not null, and type_identity was ruled out due to being

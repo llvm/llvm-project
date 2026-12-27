@@ -152,6 +152,9 @@ private:
   /// builder dropped, so that the CFG's own cleanups don't repeat them.
   llvm::DenseSet<const MaterializeTemporaryExpr *> EndedTemporaries;
   llvm::DenseSet<LocalId> DroppedTemporaries;
+  /// The arrays that hold the elements of std2::initializer_list objects. The
+  /// list destroys the elements, so the end of the array doesn't.
+  llvm::DenseSet<LocalId> ListArrays;
   llvm::DenseMap<const AbstractConditionalOperator *, LocalId>
       ConditionalResults;
   /// The operand variables of match expressions. Such a variable names the
@@ -1236,7 +1239,7 @@ void Builder::leaveScopes(const Stmt *S) {
       auto T = TemporaryLocals.find(MTE);
       if (T == TemporaryLocals.end())
         continue;
-      if (MTE->getType().isDestructedType())
+      if (MTE->getType().isDestructedType() && !ListArrays.count(T->second))
         emitPlaceStatement(Statement::Drop, Place(T->second), S->getBeginLoc(),
                            nullptr);
       emitPlaceStatement(Statement::StorageDead, Place(T->second),
@@ -1646,6 +1649,24 @@ Value Builder::lowerImpl(const Expr *E) {
       else
         RV.Operands.push_back(toOperand(V, Init));
     }
+    return finishPrvalue(E, std::move(RV));
+  }
+  // A std2::initializer_list borrows the array that holds its elements, so it
+  // can't be used once the array's storage ends.
+  if (const auto *List = dyn_cast<CXXStdInitializerListExpr>(E);
+      List && getListElements(List)) {
+    const Expr *Elements = List->getSubExpr();
+    Rvalue Borrow;
+    Borrow.K = Rvalue::Borrow;
+    Borrow.P = toPlace(lower(Elements), Elements);
+    Borrow.LoanRegion = B.newRegion();
+    Borrow.Origin = E;
+    ListArrays.insert(Borrow.P.Local);
+    LocalId T = newTemp(Ctx.getBorrowType(Elements->getType()), E);
+    emitAssign(Place(T), std::move(Borrow), E->getExprLoc(), E);
+    Rvalue RV;
+    RV.K = Rvalue::Aggregate;
+    RV.Operands.push_back(Operand::move(Place(T)));
     return finishPrvalue(E, std::move(RV));
   }
   // A choice constructed from an alternative is an aggregate of its payload.
@@ -2373,7 +2394,7 @@ void Builder::lowerElement(const CFGElement &Elt) {
     bool Destroyed = VD->getType()->isReferenceType();
     for (LocalId T : llvm::reverse(It->second)) {
       // The CFG has a destructor only for the last temporary of a reference.
-      if (!std::exchange(Destroyed, false) &&
+      if (!std::exchange(Destroyed, false) && !ListArrays.count(T) &&
           B.Locals[T].Type.isDestructedType())
         emitPlaceStatement(Statement::Drop, Place(T), End, nullptr);
       emitPlaceStatement(Statement::StorageDead, Place(T), End, nullptr);
@@ -2394,20 +2415,10 @@ void Builder::lowerElement(const CFGElement &Elt) {
     if (V.K == Value::None)
       return;
     Place P = toPlace(V, BTE);
-    if (P.isLocal() && DroppedTemporaries.count(P.Local))
+    if (P.isLocal() &&
+        (DroppedTemporaries.count(P.Local) || ListArrays.count(P.Local)))
       return;
     emitPlaceStatement(Statement::Drop, P, BTE->getEndLoc(), BTE);
-    // The CFG lists the end of a full expression's temporaries before their
-    // destructors; a drop belongs before the end of its storage.
-    auto &Stmts = Cur->Statements;
-    for (size_t I = Stmts.size() - 1; I-- > 0;)
-      if (Stmts[I].K == Statement::StorageDead &&
-          Stmts[I].Target.Local == P.Local) {
-        Statement Drop = std::move(Stmts.back());
-        Stmts.pop_back();
-        Stmts.insert(Stmts.begin() + I, std::move(Drop));
-        break;
-      }
     return;
   }
   case CFGElement::MemberDtor: {
@@ -2584,6 +2595,7 @@ bool Builder::build(Stmt *BodyStmt) {
   // A coroutine can be destroyed wherever it is suspended, which ends the
   // borrows and the objects in scope there.
   Opts.AddCoroutineDestroyEdges = true;
+  Opts.EndTemporariesAfterDtors = true;
   // An enumeration can hold values that are none of its enumerators, so a
   // switch with a case for each may still match none.
   Opts.AssumeReachableDefaultInSwitchStatements = true;
@@ -2676,6 +2688,16 @@ bool Builder::build(Stmt *BodyStmt) {
   for (const CFGBlock *Blk : Order) {
     BlockId Id = Ids[Blk];
     Cur = &B.Blocks[Id];
+    // A handler starts with its variable initialized from the exception.
+    if (const auto *Handler = dyn_cast_or_null<CXXCatchStmt>(Blk->getLabel());
+        Handler && Handler->getExceptionDecl()) {
+      LocalId L = localFor(Handler->getExceptionDecl());
+      start(L, Handler->getCatchLoc());
+      Rvalue Exception;
+      Exception.K = Rvalue::Opaque;
+      emitAssign(Place(L), std::move(Exception), Handler->getCatchLoc(),
+                 Handler);
+    }
     for (const CFGElement &Elt : *Blk)
       lowerElement(Elt);
     if (const Stmt *Jump = Blk->getTerminatorStmt();
