@@ -24,8 +24,9 @@ COMPILER_CHECK(errno_ENOMEM == ENOMEM);
 COMPILER_CHECK(errno_EBUSY == EBUSY);
 COMPILER_CHECK(errno_EINVAL == EINVAL);
 COMPILER_CHECK(errno_ERANGE == ERANGE);
-COMPILER_CHECK(errno_ENAMETOOLONG == ENAMETOOLONG);
-COMPILER_CHECK(errno_ENOSYS == ENOSYS);
+
+extern const int errno_ENAMETOOLONG = ENAMETOOLONG;
+extern const int errno_ENOSYS = ENOSYS;
 
 // EOWNERDEAD is not present in some older platforms.
 #if defined(EOWNERDEAD)
