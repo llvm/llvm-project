@@ -490,8 +490,8 @@ static bool isIndirectBranchOrTailCall(const MachineInstr &MI) {
   unsigned Opc = MI.getOpcode();
 
   // The trap that stops straight-line speculation past a branch can only go
-  // after a branch that never falls through. INLINEASM_BR is an indirect
-  // branch whose default destination can be the next block.
+  // after a branch that never falls through. An indirect branch that isn't a
+  // barrier, such as an INLINEASM_BR, can fall through to the next block.
   return (MI.getDesc().isIndirectBranch() && MI.getDesc().isBarrier()) ||
          Opc == X86::TAILJMPr || Opc == X86::TAILJMPm ||
          Opc == X86::TAILJMPr64 || Opc == X86::TAILJMPm64 ||
