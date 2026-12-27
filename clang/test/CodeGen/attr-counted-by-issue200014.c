@@ -132,7 +132,7 @@ size_t local_fam(size_t n) {
 // FRONTEND-NEXT:    [[COUNTED_BY_GEP:%.*]] = getelementptr inbounds i8, ptr [[AF]], i64 0
 // FRONTEND-NEXT:    [[COUNTED_BY_LOAD:%.*]] = load i64, ptr [[COUNTED_BY_GEP]], align 4
 // FRONTEND-NEXT:    [[FLEXIBLE_ARRAY_MEMBER_SIZE:%.*]] = mul nuw i64 [[COUNTED_BY_LOAD]], 1
-// FRONTEND-NEXT:    [[RESULT:%.*]] = sub nuw i64 [[FLEXIBLE_ARRAY_MEMBER_SIZE]], 2
+// FRONTEND-NEXT:    [[RESULT:%.*]] = sub i64 [[FLEXIBLE_ARRAY_MEMBER_SIZE]], 2
 // FRONTEND-NEXT:    [[TMP2:%.*]] = icmp sgt i64 [[RESULT]], -1
 // FRONTEND-NEXT:    [[TMP3:%.*]] = and i1 true, [[TMP2]]
 // FRONTEND-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i64 [[RESULT]], i64 0
@@ -229,7 +229,7 @@ size_t global_fam(void) {
 // FRONTEND-NEXT:  [[ENTRY:.*:]]
 // FRONTEND-NEXT:    [[COUNTED_BY_LOAD:%.*]] = load i64, ptr @gaf, align 4
 // FRONTEND-NEXT:    [[FLEXIBLE_ARRAY_MEMBER_SIZE:%.*]] = mul nuw i64 [[COUNTED_BY_LOAD]], 1
-// FRONTEND-NEXT:    [[RESULT:%.*]] = sub nuw i64 [[FLEXIBLE_ARRAY_MEMBER_SIZE]], 3
+// FRONTEND-NEXT:    [[RESULT:%.*]] = sub i64 [[FLEXIBLE_ARRAY_MEMBER_SIZE]], 3
 // FRONTEND-NEXT:    [[TMP0:%.*]] = icmp sgt i64 [[RESULT]], -1
 // FRONTEND-NEXT:    [[TMP1:%.*]] = and i1 true, [[TMP0]]
 // FRONTEND-NEXT:    [[TMP2:%.*]] = select i1 [[TMP1]], i64 [[RESULT]], i64 0
@@ -303,7 +303,7 @@ size_t ptr_fam(struct annotated_flex *p) {
 // FRONTEND-NEXT:    [[COUNTED_BY_GEP:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
 // FRONTEND-NEXT:    [[COUNTED_BY_LOAD:%.*]] = load i64, ptr [[COUNTED_BY_GEP]], align 4
 // FRONTEND-NEXT:    [[FLEXIBLE_ARRAY_MEMBER_SIZE:%.*]] = mul nuw i64 [[COUNTED_BY_LOAD]], 1
-// FRONTEND-NEXT:    [[RESULT:%.*]] = sub nuw i64 [[FLEXIBLE_ARRAY_MEMBER_SIZE]], 3
+// FRONTEND-NEXT:    [[RESULT:%.*]] = sub i64 [[FLEXIBLE_ARRAY_MEMBER_SIZE]], 3
 // FRONTEND-NEXT:    [[TMP0:%.*]] = icmp sgt i64 [[RESULT]], -1
 // FRONTEND-NEXT:    [[TMP1:%.*]] = and i1 true, [[TMP0]]
 // FRONTEND-NEXT:    [[TMP2:%.*]] = select i1 [[TMP1]], i64 [[RESULT]], i64 0

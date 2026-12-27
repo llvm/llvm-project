@@ -1222,8 +1222,11 @@ llvm::Value *CodeGenFunction::emitCountedByPointerSize(
                                          "index_size", !IsSigned, IsSigned);
 
     //  result = result - index_size;
-    Result =
-        Builder.CreateSub(Result, IndexSize, "result", !IsSigned, IsSigned);
+    //
+    // This is negative if the index is past the count. Don't mark it 'nuw', or
+    // the check in EmitPositiveResultOrZero is optimized away.
+    Result = Builder.CreateSub(Result, IndexSize, "result", /*HasNUW=*/false,
+                               /*HasNSW=*/IsSigned);
   }
 
   return EmitPositiveResultOrZero(*this, Result, Index, ResType, IsSigned);
@@ -1400,8 +1403,11 @@ llvm::Value *CodeGenFunction::emitCountedByMemberSize(
                             "index_size", !IsSigned, IsSigned);
 
       //  result = flexible_array_member_size - index_size;
+      //
+      // This is negative if the index is past the count. Don't mark it 'nuw',
+      // or the check in EmitPositiveResultOrZero is optimized away.
       Result = Builder.CreateSub(FlexibleArrayMemberSize, IndexSize, "result",
-                                 !IsSigned, IsSigned);
+                                 /*HasNUW=*/false, /*HasNSW=*/IsSigned);
     } else { // Option (1) 'ptr->array'
       //  result = flexible_array_member_size;
       Result = FlexibleArrayMemberSize;
