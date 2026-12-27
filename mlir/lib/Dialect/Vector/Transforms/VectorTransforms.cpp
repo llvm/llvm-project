@@ -1473,6 +1473,9 @@ public:
 
     Location loc = xferOp->getLoc();
     VectorType vtp = xferOp.getVectorType();
+    // The mask is built outside of an enclosing vector.mask, whose region can
+    // only hold the transfer op.
+    rewriter.setInsertionPoint(vector::getMaskingOpOrSelf(xferOp));
 
     // Create the in-bounds mask with all elements between [0 .. dim - offset)
     // set and [dim - offset .. vector_length) unset.
@@ -1489,16 +1492,27 @@ public:
         VectorType::get(vtp.getShape(), rewriter.getI1Type(),
                         vtp.getScalableDims()),
         b);
+    if (xferOp.isMasked()) {
+      // Intersect the in-bounds mask with the mask of the vector.mask.
+      auto maskOp = cast<vector::MaskOp>(xferOp.getMaskingOp().getOperation());
+      mask = arith::AndIOp::create(rewriter, loc, mask, maskOp.getMask());
+      rewriter.modifyOpInPlace(maskOp,
+                               [&]() { maskOp.getMaskMutable().assign(mask); });
+      rewriter.modifyOpInPlace(xferOp, [&]() {
+        xferOp.setInBoundsAttr(rewriter.getBoolArrayAttr({true}));
+      });
+      return success();
+    }
     if (xferOp.getMask()) {
       // Intersect the in-bounds with the mask specified as an op parameter.
       mask = arith::AndIOp::create(rewriter, loc, mask, xferOp.getMask());
     }
 
-    rewriter.modifyOpInPlace(xferOp, [&]() {
-      xferOp.getMaskMutable().assign(mask);
-      xferOp.setInBoundsAttr(rewriter.getBoolArrayAttr({true}));
-    });
-
+    auto newXferOp = cast<ConcreteOp>(rewriter.clone(*xferOp));
+    newXferOp.getMaskMutable().clear();
+    newXferOp.setInBoundsAttr(rewriter.getBoolArrayAttr({true}));
+    Operation *maskedOp = vector::maskOperation(rewriter, newXferOp, mask);
+    rewriter.replaceOp(xferOp, maskedOp->getResults());
     return success();
   }
 

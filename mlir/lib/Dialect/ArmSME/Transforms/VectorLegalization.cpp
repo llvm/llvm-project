@@ -141,6 +141,14 @@ void replaceWriteOp(ConversionPatternRewriter &rewriter,
     rewriter.replaceOp(maskOp, results);
 }
 
+/// Wraps `xferOp` in a `vector.mask` with `mask`, if any. Returns the op
+/// replacing `xferOp`.
+Operation *maskXferOp(OpBuilder &builder, Operation *xferOp, Value mask) {
+  if (!mask)
+    return xferOp;
+  return vector::maskOperation(builder, xferOp, mask);
+}
+
 /// Extracts a mask for an SME sub-tile from the mask of a larger vector type.
 Value extractSMEMask(OpBuilder &builder, Location loc, Value mask,
                      SMESubTile smeTile) {
@@ -335,12 +343,13 @@ struct LegalizeTransferReadOpsByDecomposition
     for (SMESubTile smeTile :
          decomposeToSMETiles(rewriter, vectorType, smeTileType, transposed)) {
       auto smeMask = extractSMEMask(rewriter, loc, mask, smeTile);
-      auto smeRead = vector::TransferReadOp::create(
+      Operation *smeRead = vector::TransferReadOp::create(
           rewriter, loc, smeTileType, readOp.getBase(),
           getSMESubTileIndices(rewriter, loc, readOp.getIndices(), smeTile),
-          readOp.getPermutationMapAttr(), readOp.getPadding(), smeMask,
-          readOp.getInBoundsAttr());
-      resultSMETiles.push_back(smeRead);
+          readOp.getPermutationMapAttr(), readOp.getPadding(),
+          /*mask=*/Value(), readOp.getInBoundsAttr());
+      smeRead = maskXferOp(rewriter, smeRead, smeMask);
+      resultSMETiles.push_back(smeRead->getResult(0));
     }
 
     rewriter.replaceOpWithMultiple(readOp, {resultSMETiles});
@@ -385,12 +394,13 @@ struct LegalizeTransferWriteOpsByDecomposition
     for (auto [index, smeTile] : llvm::enumerate(decomposeToSMETiles(
              rewriter, vectorType, smeTileType, transposed))) {
       auto smeMask = extractSMEMask(rewriter, loc, mask, smeTile);
-      auto smeWrite = vector::TransferWriteOp::create(
+      Operation *smeWrite = vector::TransferWriteOp::create(
           rewriter, loc, inputSMETiles[index], destTensorOrMemref,
           getSMESubTileIndices(rewriter, loc, writeOp.getIndices(), smeTile),
-          writeOp.getPermutationMapAttr(), smeMask, writeOp.getInBoundsAttr());
+          writeOp.getPermutationMapAttr(), writeOp.getInBoundsAttr());
+      smeWrite = maskXferOp(rewriter, smeWrite, smeMask);
       if (writeOp.hasPureTensorSemantics())
-        destTensorOrMemref = smeWrite.getResult();
+        destTensorOrMemref = smeWrite->getResult(0);
     }
 
     replaceWriteOp(rewriter, writeOp,
@@ -524,13 +534,13 @@ struct LegalizeMultiTileTransferWriteAsStoreLoop
       Value tile = inputSMETiles[index];
       auto slice =
           vector::ExtractOp::create(rewriter, loc, tile, tileSliceIndex);
-      vector::TransferWriteOp::create(
+      auto sliceWrite = vector::TransferWriteOp::create(
           rewriter, loc, slice, writeOp.getBase(),
           ValueRange{storeRow, storeCol},
           AffineMapAttr::get(writeOp.getPermutationMap().dropResult(0)),
-          sliceMask,
           rewriter.getBoolArrayAttr(
               ArrayRef<bool>(writeOp.getInBoundsValues()).drop_front()));
+      maskXferOp(rewriter, sliceWrite, sliceMask);
     }
 
     replaceWriteOp(rewriter, writeOp, {});
@@ -736,17 +746,18 @@ struct LiftIllegalVectorTransposeToMemory
     VectorType legalReadType = resultType.clone(readType.getElementType());
     // Note: The indices are all zero as the subview is already offset.
     SmallVector<Value> readIndices(illegalRead.getIndices().size(), zero);
-    auto legalRead = vector::TransferReadOp::create(
+    Operation *legalRead = vector::TransferReadOp::create(
         rewriter, loc, legalReadType, transposedSubview, readIndices,
-        illegalRead.getPermutationMapAttr(), illegalRead.getPadding(), mask,
-        inBoundsAttr);
+        illegalRead.getPermutationMapAttr(), illegalRead.getPadding(),
+        /*mask=*/Value(), inBoundsAttr);
+    legalRead = maskXferOp(rewriter, legalRead, mask);
 
     // Replace the transpose with the new read, extending the result if
     // necessary.
     rewriter.replaceOp(transposeOp, [&]() -> Operation * {
       if (extendOp)
         return rewriter.create(loc, extendOp->getName().getIdentifier(),
-                               Value(legalRead), resultType);
+                               legalRead->getResult(0), resultType);
       return legalRead;
     }());
 
@@ -886,12 +897,13 @@ struct LowerIllegalTransposeStoreViaZA
           arith::AddIOp::create(rewriter, loc, transposedRow, writeIndices[0]);
       Value destCol =
           arith::AddIOp::create(rewriter, loc, transposedCol, writeIndices[1]);
-      auto smeWrite = vector::TransferWriteOp::create(
+      Operation *smeWrite = vector::TransferWriteOp::create(
           rewriter, loc, tile, destTensorOrMemref, ValueRange{destRow, destCol},
-          transposeMap, subMask, rewriter.getBoolArrayAttr(transposedInBounds));
+          transposeMap, rewriter.getBoolArrayAttr(transposedInBounds));
+      smeWrite = vector::maskOperation(rewriter, smeWrite, subMask);
 
       if (writeOp.hasPureTensorSemantics())
-        destTensorOrMemref = smeWrite.getResult();
+        destTensorOrMemref = smeWrite->getResult(0);
     }
 
     if (writeOp.hasPureTensorSemantics())
