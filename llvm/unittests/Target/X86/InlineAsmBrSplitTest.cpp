@@ -209,8 +209,9 @@ body: |
   /// pass that runs after register allocation would.
   static MachineBasicBlock *split(MachineBasicBlock &From,
                                   MachineBasicBlock &To) {
-    return From.SplitCriticalEdge(&To, MachineBasicBlock::SplitCriticalEdgeAnalyses{
-                                           nullptr, nullptr, nullptr});
+    return From.SplitCriticalEdge(
+        &To, MachineBasicBlock::SplitCriticalEdgeAnalyses{nullptr, nullptr,
+                                                          nullptr});
   }
 
   /// Returns the block's INLINEASM_BR.
