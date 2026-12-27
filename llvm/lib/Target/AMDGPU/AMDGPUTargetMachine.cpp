@@ -503,6 +503,8 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeAMDGPUTarget() {
   initializeAMDGPURegBankLegalizeLegacyPass(*PR);
   initializeSILowerWWMCopiesLegacyPass(*PR);
   initializeAMDGPUMarkLastScratchLoadLegacyPass(*PR);
+  initializeAMDGPUAllocateVGPRObjectsLegacyPass(*PR);
+  initializeAMDGPUPrivateObjectVGPRsLegacyPass(*PR);
   initializeSILowerSGPRSpillsLegacyPass(*PR);
   initializeSIFixSGPRCopiesLegacyPass(*PR);
   initializeSIFixVGPRCopiesLegacyPass(*PR);
@@ -1603,6 +1605,7 @@ bool GCNPassConfig::addILPOpts() {
 
 bool GCNPassConfig::addInstSelector() {
   AMDGPUPassConfig::addInstSelector();
+  addPass(&AMDGPUAllocateVGPRObjectsLegacyID);
   addPass(&SIFixSGPRCopiesLegacyID);
   addPass(createSILowerI1CopiesLegacyPass());
   return false;
@@ -1643,6 +1646,7 @@ void GCNPassConfig::addPreGlobalInstructionSelect() {
 
 bool GCNPassConfig::addGlobalInstructionSelect() {
   addPass(new InstructionSelectLegacy(getOptLevel()));
+  addPass(&AMDGPUAllocateVGPRObjectsLegacyID);
   return false;
 }
 
@@ -1654,6 +1658,8 @@ void GCNPassConfig::addFastRegAlloc() {
   // TwoAddressInstructions, otherwise the processing of the tied operand of
   // SI_ELSE will introduce a copy of the tied operand source after the else.
   insertPass(&PHIEliminationID, &SILowerControlFlowLegacyID);
+
+  insertPass(&PHIEliminationID, &AMDGPUPrivateObjectVGPRsLegacyID);
 
   insertPass(&TwoAddressInstructionPassID, &SIWholeQuadModeID);
 
@@ -1676,6 +1682,8 @@ void GCNPassConfig::addOptimizedRegAlloc() {
   // TwoAddressInstructions, otherwise the processing of the tied operand of
   // SI_ELSE will introduce a copy of the tied operand source after the else.
   insertPass(&PHIEliminationID, &SILowerControlFlowLegacyID);
+
+  insertPass(&PHIEliminationID, &AMDGPUPrivateObjectVGPRsLegacyID);
 
   if (CLOpts.enable_rewrite_partial_reg_uses)
     insertPass(&RenameIndependentSubregsID, &GCNRewritePartialRegUsesID);
@@ -2380,6 +2388,7 @@ void AMDGPUCodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
 
 Error AMDGPUCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
   addMachineFunctionPass(AMDGPUISelDAGToDAGPass(TM), PMW);
+  addMachineFunctionPass(AMDGPUAllocateVGPRObjectsPass(), PMW);
   addMachineFunctionPass(SIFixSGPRCopiesPass(), PMW);
   addMachineFunctionPass(SILowerI1CopiesPass(), PMW);
   return Error::success();
@@ -2421,6 +2430,7 @@ void AMDGPUCodeGenPassBuilder::addPreGlobalInstructionSelect(
 Error AMDGPUCodeGenPassBuilder::addGlobalInstructionSelect(
     PassManagerWrapper &PMW) {
   addMachineFunctionPass(InstructionSelectPass(getOptLevel()), PMW);
+  addMachineFunctionPass(AMDGPUAllocateVGPRObjectsPass(), PMW);
   return Error::success();
 }
 
@@ -2453,6 +2463,8 @@ void AMDGPUCodeGenPassBuilder::addMachineSSAOptimization(
 
 Error AMDGPUCodeGenPassBuilder::addFastRegAlloc(PassManagerWrapper &PMW) {
   insertPass<PHIEliminationPass>(SILowerControlFlowPass());
+
+  insertPass<PHIEliminationPass>(AMDGPUPrivateObjectVGPRsPass());
 
   insertPass<TwoAddressInstructionPass>(SIWholeQuadModePass());
 
@@ -2512,6 +2524,8 @@ Error AMDGPUCodeGenPassBuilder::addOptimizedRegAlloc(PassManagerWrapper &PMW) {
   // TwoAddressInstructions, otherwise the processing of the tied operand of
   // SI_ELSE will introduce a copy of the tied operand source after the else.
   insertPass<PHIEliminationPass>(SILowerControlFlowPass());
+
+  insertPass<PHIEliminationPass>(AMDGPUPrivateObjectVGPRsPass());
 
   if (CLOpts.enable_rewrite_partial_reg_uses)
     insertPass<RenameIndependentSubregsPass>(GCNRewritePartialRegUsesPass());

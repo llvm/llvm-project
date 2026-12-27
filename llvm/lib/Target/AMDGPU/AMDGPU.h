@@ -273,6 +273,12 @@ extern char &AMDGPURegBankLegalizeLegacyID;
 void initializeAMDGPUMarkLastScratchLoadLegacyPass(PassRegistry &);
 extern char &AMDGPUMarkLastScratchLoadID;
 
+void initializeAMDGPUAllocateVGPRObjectsLegacyPass(PassRegistry &);
+extern char &AMDGPUAllocateVGPRObjectsLegacyID;
+
+void initializeAMDGPUPrivateObjectVGPRsLegacyPass(PassRegistry &);
+extern char &AMDGPUPrivateObjectVGPRsLegacyID;
+
 void initializeSILowerSGPRSpillsLegacyPass(PassRegistry &);
 extern char &SILowerSGPRSpillsLegacyID;
 
@@ -493,6 +499,24 @@ class AMDGPUMarkLastScratchLoadPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &AM);
+};
+
+class AMDGPUAllocateVGPRObjectsPass
+    : public RequiredPassInfoMixin<AMDGPUAllocateVGPRObjectsPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+class AMDGPUPrivateObjectVGPRsPass
+    : public RequiredPassInfoMixin<AMDGPUPrivateObjectVGPRsPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoPHIs();
+  }
 };
 
 class SIInsertAsyncBarrierArriveWorkaroundPass

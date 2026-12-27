@@ -17,6 +17,7 @@
 
 #include "AMDGPUResourceUsageAnalysis.h"
 #include "AMDGPU.h"
+#include "AMDGPUMachineInstrs.h"
 #include "AMDGPUTargetMachine.h"
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
@@ -224,8 +225,12 @@ AMDGPUResourceUsageAnalysisImpl::analyzeResourceUsage(
         if (!RC || !TRI.isVGPRClass(RC))
           continue;
 
-        if (MI.isCall() || MI.isMetaInstruction())
+        // A lifetime marker stands for the registers of its object, which the
+        // object's accesses reach only through an index.
+        if (MI.isCall() ||
+            (MI.isMetaInstruction() && !isa<AMDGPUMI::VGPRLifetimeInst>(MI))) {
           continue;
+        }
 
         unsigned Width =
             static_cast<unsigned>(divideCeil(TRI.getRegSizeInBits(*RC), 32));

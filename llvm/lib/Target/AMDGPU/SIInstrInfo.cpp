@@ -4665,6 +4665,16 @@ bool SIInstrInfo::checkInstOffsetsDoNotOverlap(const MachineInstr &MIa,
   return offsetsDoNotOverlap(Width0, Offset0, Width1, Offset1);
 }
 
+// The moves expandPostRAPseudo makes of an access carry the memory operands of
+// their dwords.
+static bool mayAccessVGPRAddressSpace(const MachineInstr &MI) {
+  return isa<AMDGPUMI::VLoadStoreIdxInst, AMDGPUMI::VGPRLifetimeInst>(MI) ||
+         any_of(MI.memoperands(), [](const MachineMemOperand *MMO) {
+           return AMDGPU::addrspacesMayAlias(MMO->getAddrSpace(),
+                                             AMDGPUAS::VGPR);
+         });
+}
+
 bool SIInstrInfo::areMemAccessesTriviallyDisjoint(const MachineInstr &MIa,
                                                   const MachineInstr &MIb) const {
   assert(MIa.mayLoadOrStore() &&
@@ -4684,6 +4694,13 @@ bool SIInstrInfo::areMemAccessesTriviallyDisjoint(const MachineInstr &MIa,
 
   if (MIa.isBundle() || MIb.isBundle())
     return false;
+
+  // A lifetime marker overwrites its whole object, so it may alias any access
+  // of the address space, before or after the access is expanded.
+  if (isa<AMDGPUMI::VGPRLifetimeInst>(MIa) ||
+      isa<AMDGPUMI::VGPRLifetimeInst>(MIb)) {
+    return !mayAccessVGPRAddressSpace(MIa) || !mayAccessVGPRAddressSpace(MIb);
+  }
 
   // These only alias each other, and only on overlapping dword ranges.
   const bool IsLdStIdxA = isa<AMDGPUMI::VLoadStoreIdxInst>(MIa);

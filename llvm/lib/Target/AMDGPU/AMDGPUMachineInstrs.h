@@ -62,6 +62,25 @@ public:
   }
 };
 
+// Wrapper for the markers that bound the live range of an object in the VGPR
+// "as memory" address space: (ins offset, size), both in bytes.
+class VGPRLifetimeInst : public MachineInstr {
+public:
+  bool isStart() const { return getOpcode() == AMDGPU::VGPR_LIFETIME_START; }
+  unsigned getOffset() const { return getOperand(0).getImm(); }
+  unsigned getSize() const { return getOperand(1).getImm(); }
+
+  // The registers the object occupies, one per dword.
+  unsigned getFirstVGPR() const { return getOffset() / 4; }
+  unsigned getNumVGPRs() const { return divideCeil(getSize(), 4); }
+
+  static bool classof(const MachineInstr *MI) {
+    unsigned Opc = MI->getOpcode();
+    return Opc == AMDGPU::VGPR_LIFETIME_START ||
+           Opc == AMDGPU::VGPR_LIFETIME_END;
+  }
+};
+
 } // end namespace AMDGPUMI
 } // end namespace llvm
 

@@ -700,7 +700,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Uni(S32, {{UniInVgprS32}, {Vgpr32}})
       .Div(S32, {{Vgpr32}, {Vgpr32}});
 
-  addRulesForGOpcs({G_FRAME_INDEX}).Any({{UniP5, _}, {{SgprP5}, {None}}});
+  addRulesForGOpcs({G_FRAME_INDEX}).Any({{UniPtr32, _}, {{SgprPtr32}, {None}}});
 
   addRulesForGOpcs({G_UBFX, G_SBFX}, Standard)
       .Uni(S32, {{Sgpr32}, {Sgpr32, Sgpr32, Sgpr32}, S_BFE})

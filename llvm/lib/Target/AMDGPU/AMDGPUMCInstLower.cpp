@@ -14,6 +14,7 @@
 
 #include "AMDGPUMCInstLower.h"
 #include "AMDGPUAsmPrinter.h"
+#include "AMDGPUMachineInstrs.h"
 #include "MCTargetDesc/AMDGPUInstPrinter.h"
 #include "MCTargetDesc/AMDGPUMCExpr.h"
 #include "MCTargetDesc/AMDGPUMCTargetDesc.h"
@@ -488,8 +489,17 @@ void AMDGPUAsmPrinter::emitInstruction(const MachineInstr *MI) {
     }
 
     if (MI->isMetaInstruction()) {
-      if (isVerbose())
-        OutStreamer->emitRawComment(" meta instruction");
+      if (!isVerbose())
+        return;
+      if (const auto *Marker = dyn_cast<AMDGPUMI::VGPRLifetimeInst>(MI)) {
+        unsigned First = Marker->getFirstVGPR();
+        OutStreamer->emitRawComment(
+            Twine(" VGPR lifetime ") + (Marker->isStart() ? "start" : "end") +
+            ": v[" + Twine(First) + ":" +
+            Twine(First + Marker->getNumVGPRs() - 1) + "]");
+        return;
+      }
+      OutStreamer->emitRawComment(" meta instruction");
       return;
     }
 
