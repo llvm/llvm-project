@@ -223,7 +223,7 @@ LIBC_INLINE constexpr word scalar_multiply_with_carry(cpp::array<word, N> &dst,
     word carry = mul_add_with_carry(acc, val, x);
     val = acc.advance(carry);
   }
-  return acc.carry();
+  return acc.sum();
 }
 
 // Products of up to this many words are fully unrolled. 4 words is enough for

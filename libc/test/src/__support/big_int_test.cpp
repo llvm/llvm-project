@@ -1407,7 +1407,7 @@ TEST(LlvmLibcUIntClassTest, WideCarryNarrowWords) {
     }
 
     auto to_u32 = [](const auto &src) {
-      constexpr size_t BYTES = src.size();
+      constexpr size_t BYTES = cpp::remove_cvref_t<decltype(src)>{}.size();
       BigInt<8 * BYTES, false, uint32_t> out{};
       for (size_t i = 0; i < BYTES / 4; ++i) {
         uint32_t w = 0;
@@ -1443,6 +1443,78 @@ TEST(LlvmLibcUIntClassTest, WideCarryNarrowWords) {
     EXPECT_TRUE(qhi8_as_32 <= exact_hi32);
     EXPECT_TRUE(exact_hi32 - qhi8_as_32 <= U32Big(N_BYTES - 1));
   }
+}
+
+TEST(LlvmLibcUIntClassTest, ScalarMultiplyWithCarry) {
+  auto check_word = [](auto tag) {
+    using Word = decltype(tag);
+    constexpr Word MAX = cpp::numeric_limits<Word>::max();
+
+    // Single-word (B - 1) * (B - 1) = (B - 2) * B + 1.
+    cpp::array<Word, 1> single{MAX};
+    EXPECT_EQ(multiword::scalar_multiply_with_carry(single, MAX),
+              static_cast<Word>(MAX - 1));
+    EXPECT_EQ(single[0], Word(1));
+
+    // Single-word zero and identity cases return carry 0.
+    cpp::array<Word, 1> z{MAX};
+    EXPECT_EQ(multiword::scalar_multiply_with_carry(z, Word(0)), Word(0));
+    EXPECT_EQ(z[0], Word(0));
+
+    cpp::array<Word, 1> id{MAX};
+    EXPECT_EQ(multiword::scalar_multiply_with_carry(id, Word(1)), Word(0));
+    EXPECT_EQ(id[0], MAX);
+
+    // Multi-word (B^4 - 1) * (B - 1) = (B - 2) * B^4 + (B^4 - B) + 1:
+    //   dst = {1, B - 1, B - 1, B - 1}, carry = B - 2.
+    cpp::array<Word, 4> quad{MAX, MAX, MAX, MAX};
+    EXPECT_EQ(multiword::scalar_multiply_with_carry(quad, MAX),
+              static_cast<Word>(MAX - 1));
+    EXPECT_EQ(quad[0], Word(1));
+    EXPECT_EQ(quad[1], MAX);
+    EXPECT_EQ(quad[2], MAX);
+    EXPECT_EQ(quad[3], MAX);
+  };
+
+  check_word(uint8_t{});
+  check_word(uint16_t{});
+  check_word(uint32_t{});
+#ifdef LIBC_TYPES_HAS_INT64
+  check_word(uint64_t{});
+#endif // LIBC_TYPES_HAS_INT64
+
+  // Verify BigInt::mul(WordType) return value and in-place result against
+  // ful_mul across word widths.
+  auto check_bigint_mul = [](auto a, auto x) {
+    using IntType = decltype(a);
+    using Word = typename IntType::word_type;
+    auto full = a.ful_mul(BigInt<IntType::WORD_SIZE, false, Word>(x));
+    Word carry = a.mul(x);
+    for (size_t i = 0; i < IntType::WORD_COUNT; ++i)
+      EXPECT_EQ(a[i], full[i]);
+    EXPECT_EQ(carry, full[IntType::WORD_COUNT]);
+  };
+
+  check_bigint_mul(
+      BigInt<64, false, uint16_t>({0xFFFFU, 0x1234U, 0xABCDU, 0xFFFFU}),
+      uint16_t(0xFFFFU));
+  check_bigint_mul(BigInt<128, false, uint32_t>({0xFFFF'FFFFU, 0x8000'0001U,
+                                                 0x1234'5678U, 0xFEDC'BA98U}),
+                   uint32_t(0xFFFF'FFFFU));
+#ifdef LIBC_TYPES_HAS_INT64
+  check_bigint_mul(
+      LL_UInt256({0xFFFF'FFFF'FFFF'FFFFULL, 0x8000'0000'0000'0001ULL,
+                  0x0123'4567'89AB'CDEFULL, 0xFEDC'BA98'7654'3210ULL}),
+      uint64_t(0xFFFF'FFFF'FFFF'FFFFULL));
+#endif // LIBC_TYPES_HAS_INT64
+
+  // Constexpr check on single-word carry.
+  constexpr auto CE_CARRY = []() {
+    cpp::array<uint8_t, 1> v{0xFF};
+    uint8_t c = multiword::scalar_multiply_with_carry(v, uint8_t(0xFF));
+    return static_cast<uint16_t>(v[0]) | (static_cast<uint16_t>(c) << 8);
+  }();
+  static_assert(CE_CARRY == 0xFE01U);
 }
 
 } // namespace LIBC_NAMESPACE_DECL
