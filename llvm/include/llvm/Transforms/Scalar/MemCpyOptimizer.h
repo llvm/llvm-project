@@ -21,6 +21,7 @@
 namespace llvm {
 
 class AAResults;
+class AllocaInst;
 class BatchAAResults;
 class AssumptionCache;
 class CallBase;
@@ -81,6 +82,9 @@ private:
   Instruction *tryMergingIntoMemset(Instruction *I, Value *StartPtr,
                                     Value *ByteOrPattern);
   bool moveUp(StoreInst *SI, Instruction *P, const LoadInst *LI);
+  /// Replace \p Alloca, if it effectively aliases a pointer, making its loads
+  /// and stores act on that pointer directly.
+  bool elideStackCopy(AllocaInst *Alloca);
   bool performStackMoveOptzn(Instruction *Load, Instruction *Store,
                              Value *DestPtr, Value *SrcPtr, TypeSize Size,
                              BatchAAResults &BAA);
