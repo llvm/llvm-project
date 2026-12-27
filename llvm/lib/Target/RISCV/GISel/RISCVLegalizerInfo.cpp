@@ -712,10 +712,10 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
            (EltTy == f64 && ST.hasVInstructionsF64());
   };
 
-  // With only Zvfhmin, f16 vectors are compared in f32 when the f32 vector is
-  // legal, up to LMUL 8.
+  // With only Zvfhmin, f16 vectors are extended to f32 for operations without
+  // an f16 instruction, when the f32 vector is legal, up to LMUL 8.
   // FIXME: Split nxv32f16, which would need LMUL 16 in f32.
-  LegalityPredicate FCmpZvfhminPred = [=, &ST](const LegalityQuery &Query) {
+  LegalityPredicate ZvfhminF16VecPred = [=, &ST](const LegalityQuery &Query) {
     LLT VecTy = Query.Types[1];
     return VecTy.getElementType() == f16 && !ST.hasVInstructionsF16() &&
            ST.hasVInstructionsF16Minimal() &&
@@ -728,7 +728,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
                     typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FCmpVecPred))
       .widenScalarIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
                          typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
-                         FCmpZvfhminPred),
+                         ZvfhminF16VecPred),
                      changeElementTo(1, f32))
       .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
       .legalFor(ST.hasStdExtD(), {{sXLen, f64}})
@@ -752,7 +752,26 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalFor(ST.hasStdExtZfbfmin(), {bf16})
       .lowerFor({f32, f64, f128, bf16});
 
+  // vfcvt.rtz, vfwcvt.rtz and vfncvt.rtz convert FP elements to integer
+  // elements of the same width, twice the width or half the width.
+  LegalityPredicate FPToIVecPred = [=, &ST](const LegalityQuery &Query) {
+    LLT IntEltTy = Query.Types[0].getElementType();
+    LLT FPEltTy = Query.Types[1].getElementType();
+    if (!(FPEltTy == f16 && ST.hasVInstructionsF16()) && FPEltTy != f32 &&
+        FPEltTy != f64)
+      return false;
+    unsigned IntSize = IntEltTy.getSizeInBits();
+    unsigned FPSize = FPEltTy.getSizeInBits();
+    return IntSize == FPSize || IntSize == 2 * FPSize || 2 * IntSize == FPSize;
+  };
+
   getActionDefinitionsBuilder({G_FPTOSI, G_FPTOUI})
+      .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                   typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FPToIVecPred))
+      .widenScalarIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                         typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
+                         ZvfhminF16VecPred),
+                     changeElementTo(1, f32))
       .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
       .legalFor(ST.hasStdExtD(), {{sXLen, f64}})
       .legalFor(ST.hasStdExtZfh(), {{sXLen, f16}})
