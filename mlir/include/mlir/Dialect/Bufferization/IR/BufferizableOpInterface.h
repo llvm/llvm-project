@@ -369,6 +369,12 @@ struct BufferizationOptions {
   /// a memref type with a fully dynamic layout map.
   UnknownTypeConverterFn unknownTypeConverterFn = nullptr;
 
+  /// Type conversion from the tensor result of a `bufferization.alloc_tensor`
+  /// to the buffer type of the allocation, e.g., to lower an encoding to a
+  /// memref layout. By default, the buffer is a memref with a static identity
+  /// layout.
+  UnknownTypeConverterFn allocTensorTypeConverterFn = nullptr;
+
   // Use during type conversion to determine the memory space for memref based
   // on the original tensor type if the memory space cannot be inferred.
   // Returning std::nullopt will cause bufferization to fail (useful to indicate
