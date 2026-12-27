@@ -17,6 +17,7 @@
 #include "llvm/Analysis/CGSCCPassManager.h"
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/Analysis/RuntimeLibcallInfo.h"
+#include "llvm/Analysis/StaticDataProfileInfo.h"
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/AsmPrinterAnalysis.h"
 #include "llvm/CodeGen/BranchFoldingPass.h"
@@ -95,6 +96,8 @@
 #include "llvm/CodeGen/StackMapLivenessAnalysis.h"
 #include "llvm/CodeGen/StackProtector.h"
 #include "llvm/CodeGen/StackSlotColoring.h"
+#include "llvm/CodeGen/StaticDataAnnotator.h"
+#include "llvm/CodeGen/StaticDataSplitter.h"
 #include "llvm/CodeGen/TailDuplication.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/CodeGen/TwoAddressInstructionPass.h"
@@ -300,6 +303,9 @@ Error CodeGenPassBuilder::buildPipelineImpl(
   addModulePass(RequireAnalysisPass<LibcallLoweringModuleAnalysis, Module>(),
                 PMW,
                 /*Force=*/true);
+  if (Opt.SplitStaticData || TM.Options.EnableStaticDataPartitioning)
+    addModulePass(RequireAnalysisPass<StaticDataProfileInfoAnalysis, Module>(),
+                  PMW, /*Force=*/true);
   addISelPasses(PMW);
   flushFPMsToMPM(PMW);
 
@@ -797,6 +803,15 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
     addMachineFunctionPass(
         MIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass::PassLast),
         PMW);
+  }
+
+  if (Opt.SplitStaticData || TM.Options.EnableStaticDataPartitioning) {
+    // The static data splitter pass is a machine function pass, and
+    // static data annotator pass is a module-wide pass. See the file comment
+    // in StaticDataAnnotator.cpp for the motivation.
+    addMachineFunctionPass(StaticDataSplitterPass(), PMW);
+    flushFPMsToMPM(PMW);
+    addModulePass(StaticDataAnnoatorPass(), PMW);
   }
 
   addPostBBSections(PMW);
