@@ -1828,12 +1828,72 @@ void VPlanTransforms::combineRecipes(VPlan &Plan) {
   }
 }
 
+static std::optional<std::pair<bool, unsigned>>
+getPermutationInvariantReductionOp(RecurKind RK) {
+  switch (RK) {
+  case RecurKind::Add:
+  case RecurKind::Mul:
+  case RecurKind::And:
+  case RecurKind::Or:
+  case RecurKind::Xor:
+    return std::make_pair(false, RecurrenceDescriptor::getOpcode(RK));
+  case RecurKind::SMin:
+  case RecurKind::SMax:
+  case RecurKind::UMin:
+  case RecurKind::UMax:
+    return std::make_pair(
+        true, static_cast<unsigned>(getMinMaxReductionIntrinsicOp(RK)));
+  default:
+    return std::nullopt;
+  }
+}
+
 void VPlanTransforms::simplifyReverses(VPlan &Plan) {
   // Pull out reverses from any elementwise op.
   // binop(reverse(x), reverse(y)) -> reverse(binop(x,y))
   vputils::pullOutPermutations(
       Plan, [](VPValue *&X) { return m_Reverse(m_VPValue(X)); },
       [](auto *X) { return new VPInstruction(VPInstruction::Reverse, X); });
+
+  // reduce.op(reverse(X)) -> reduce.op(X)
+  VPBasicBlock *HeaderVPBB = Plan.getVectorLoopRegion()->getEntryBasicBlock();
+  for (VPReductionPHIRecipe &Phi :
+       make_isa_range<VPReductionPHIRecipe>(HeaderVPBB->phis())) {
+    if (Phi.isInLoop())
+      continue;
+
+    auto ExpectedOp =
+        getPermutationInvariantReductionOp(Phi.getRecurrenceKind());
+    if (!ExpectedOp)
+      continue;
+
+    VPValue *Backedge = Phi.getBackedgeValue();
+    if (vputils::getOpcodeOrIntrinsicID(Backedge) != ExpectedOp)
+      continue;
+
+    auto *UpdateR = Backedge->getDefiningRecipe();
+    if (UpdateR->getNumOperands() != 2)
+      continue;
+
+    VPValue *ReducedV;
+    unsigned ReverseOpIdx = UpdateR->getOperand(0) == &Phi ? 1 : 0;
+    if (UpdateR->getOperand(1 - ReverseOpIdx) != &Phi ||
+        !match(UpdateR->getOperand(ReverseOpIdx),
+               m_Reverse(m_VPValue(ReducedV))))
+      continue;
+
+    // Only fold when no user observes individual accumulator lanes. This also
+    // rejects tail-folded reductions, because of middle.block select.
+    if (!all_of(Backedge->users(),
+                [&](VPUser *U) {
+                  return U == &Phi ||
+                         match(U, m_ComputeReductionResult(m_VPValue()));
+                }) ||
+        !all_of(Phi.users(), [&](VPUser *U) { return U == UpdateR; }))
+      continue;
+
+    UpdateR->setOperand(ReverseOpIdx, ReducedV);
+  }
 
   // reverse(reverse(x)) -> x
   VPValue *X;
