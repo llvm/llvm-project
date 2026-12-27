@@ -519,6 +519,10 @@ RcOptions parseRcOptions(ArrayRef<const char *> ArgsArr,
     Opts.PreprocessArgs.push_back(Arg->getValue());
   }
 
+  // After -I/-D/-U, so that a passed-through argument can override them.
+  for (const auto *Arg : InputArgs.filtered(OPT_clang_arg))
+    Opts.PreprocessArgs.push_back(Arg->getValue());
+
   Opts.InputFile = InArgsInfo[0];
   Opts.BeVerbose = InputArgs.hasArg(OPT_verbose);
   Opts.Preprocess = !InputArgs.hasArg(OPT_no_preprocess);
