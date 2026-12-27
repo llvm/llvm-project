@@ -7313,6 +7313,13 @@ static bool programUndefinedIfUndefOrPoison(const Value *V,
       }
     }
 
+    // Workaround for passes such as AtomicExpand that use
+    // IRBuilder<InstSimplifyFolder> on a block without a terminator. This is
+    // invalid IR, which InstSimplify does not support; this check only avoids
+    // a crash.
+    if (!BB->hasTerminator())
+      break;
+
     BB = BB->getSingleSuccessor();
     if (!BB || !Visited.insert(BB).second)
       break;

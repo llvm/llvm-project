@@ -776,6 +776,32 @@ bool MipsBranchExpansionImpl::handleSlot(Pred Predicate, Safe SafeInSlot) {
   for (MachineFunction::iterator FI = MFp->begin(); FI != MFp->end(); ++FI) {
     for (Iter I = FI->begin(); I != FI->end(); ++I) {
 
+      // An instruction in a delay slot runs right before the branch target,
+      // and before the next block if the branch is conditional. The delay slot
+      // filler checked those, but filling a later delay slot can move the
+      // first instruction there, so check them again.
+      if (I->isBranch(MachineInstr::IgnoreBundle) && I->isBundledWithSucc() &&
+          Predicate(*std::next(I.getInstrIterator()))) {
+        const MachineInstr &InSlot = *std::next(I.getInstrIterator());
+        SmallVector<MachineBasicBlock *, 2> Succs;
+        for (const MachineOperand &MO : I->operands())
+          if (MO.isMBB())
+            Succs.push_back(MO.getMBB());
+        if (I->isConditionalBranch(MachineInstr::IgnoreBundle) &&
+            std::next(FI) != MFp->end())
+          Succs.push_back(&*std::next(FI));
+
+        for (MachineBasicBlock *Succ : Succs) {
+          std::pair<Iter, bool> Res = getNextMachineInstr(Succ->begin(), Succ);
+          if (Res.second || SafeInSlot(*Res.first, InSlot))
+            continue;
+          TII->insertNop(*Res.first->getParent(), Res.first,
+                         InSlot.getDebugLoc());
+          NumInsertedNops++;
+          Changed = true;
+        }
+      }
+
       // Delay slot hazard handling. Use lookahead over state.
       if (!Predicate(*I))
         continue;
