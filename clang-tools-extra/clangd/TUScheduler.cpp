@@ -453,13 +453,14 @@ public:
     }
     {
       std::unique_lock<std::mutex> Lock(Mutex);
-      // If NextReq was requested with WantDiagnostics::Yes we cannot just drop
-      // that on the floor. Block until we start building it. This won't
-      // dead-lock as we are blocking the caller thread, while builds continue
-      // on preamble thread.
+      // Wait for the preamble thread to take any required request.
       ReqCV.wait(Lock, [this] {
-        return !NextReq || NextReq->WantDiags != WantDiagnostics::Yes;
+        return Done || !NextReq || NextReq->WantDiags != WantDiagnostics::Yes;
       });
+      // ASTWorker drains queued updates after stop(). Don't enqueue work
+      // that no thread can consume, or the next update may wait forever.
+      if (Done)
+        return;
       NextReq = std::move(Req);
     }
     // Let the worker thread know there's a request, notify_one is safe as there

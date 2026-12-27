@@ -208,6 +208,36 @@ TEST_F(TUSchedulerTests, MissingFiles) {
   S.remove(Added);
 }
 
+TEST_F(TUSchedulerTests, RemoveBeforeUpdateRuns) {
+  auto Opts = optsForTest();
+  Opts.AsyncThreadsCount = 1;
+  Notification Started, Proceed, Read;
+  std::atomic<bool> Released(false);
+  TUScheduler S(CDB, Opts);
+  auto File = testPath("foo.cpp");
+
+  // Hold the only worker permit until remove() stops the preamble thread.
+  S.run("block", File, [&] {
+    Started.notify();
+    Proceed.wait();
+  });
+  Started.wait();
+  updateWithCallback(S, File, "int x;", WantDiagnostics::Yes,
+                     [&] { Released = true; });
+  S.runWithAST("read", File, [&](llvm::Expected<InputsAndAST> AST) {
+    // A pending preamble would retain the update's context and block the
+    // next update forever. Check for that here instead of hanging the test.
+    EXPECT_TRUE(Released.load());
+    EXPECT_TRUE(bool(AST));
+    if (AST)
+      EXPECT_EQ(AST->Inputs.Contents, "int x;");
+    Read.notify();
+  });
+  S.remove(File);
+  Proceed.notify();
+  EXPECT_TRUE(Read.wait(timeoutSeconds(60)));
+}
+
 TEST_F(TUSchedulerTests, WantDiagnostics) {
   std::atomic<int> CallbackCount(0);
   {
