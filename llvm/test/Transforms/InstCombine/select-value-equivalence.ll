@@ -90,8 +90,7 @@ define <2 x float> @select_icmp_bitcast_same_lanes(<2 x i32> %x, <2 x float> %z)
 ; CHECK-LABEL: define <2 x float> @select_icmp_bitcast_same_lanes(
 ; CHECK-SAME: <2 x i32> [[X:%.*]], <2 x float> [[Z:%.*]]) {
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq <2 x i32> [[X]], <i32 5, i32 9>
-; CHECK-NEXT:    [[F:%.*]] = bitcast <2 x i32> [[X]] to <2 x float>
-; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x float> [[F]], <2 x float> [[Z]]
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x float> <float 7.006490e-45, float 1.261170e-44>, <2 x float> [[Z]]
 ; CHECK-NEXT:    ret <2 x float> [[R]]
 ;
   %c = icmp eq <2 x i32> %x, <i32 5, i32 9>

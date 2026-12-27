@@ -512,7 +512,7 @@ define <2 x i1> @PR50500_falseval(<2 x i1> %a, <2 x i1> %b) {
 define <2 x i1> @neg_shuffle_implied_poison_and(<2 x i1> %c, <2 x i1> noundef %x) {
 ; CHECK-LABEL: @neg_shuffle_implied_poison_and(
 ; CHECK-NEXT:    [[D:%.*]] = shufflevector <2 x i1> [[C:%.*]], <2 x i1> [[X:%.*]], <2 x i32> <i32 1, i32 2>
-; CHECK-NEXT:    [[R:%.*]] = and <2 x i1> [[C]], [[D]]
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i1> [[D]], <2 x i1> zeroinitializer
 ; CHECK-NEXT:    ret <2 x i1> [[R]]
 ;
   %d = shufflevector <2 x i1> %c, <2 x i1> %x, <2 x i32> <i32 1, i32 2>
@@ -524,7 +524,7 @@ define <2 x i1> @neg_shuffle_implied_poison_and(<2 x i1> %c, <2 x i1> noundef %x
 define <2 x i1> @neg_shuffle_implied_poison_or(<2 x i1> %c, <2 x i1> noundef %x) {
 ; CHECK-LABEL: @neg_shuffle_implied_poison_or(
 ; CHECK-NEXT:    [[D:%.*]] = shufflevector <2 x i1> [[C:%.*]], <2 x i1> [[X:%.*]], <2 x i32> <i32 1, i32 2>
-; CHECK-NEXT:    [[R:%.*]] = or <2 x i1> [[C]], [[D]]
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i1> splat (i1 true), <2 x i1> [[D]]
 ; CHECK-NEXT:    ret <2 x i1> [[R]]
 ;
   %d = shufflevector <2 x i1> %c, <2 x i1> %x, <2 x i32> <i32 1, i32 2>
@@ -536,7 +536,7 @@ define <vscale x 2 x i1> @neg_extract_insert_implied_poison(<vscale x 2 x i1> %c
 ; CHECK-LABEL: @neg_extract_insert_implied_poison(
 ; CHECK-NEXT:    [[E:%.*]] = extractelement <vscale x 2 x i1> [[C:%.*]], i64 1
 ; CHECK-NEXT:    [[D:%.*]] = insertelement <vscale x 2 x i1> [[X:%.*]], i1 [[E]], i64 0
-; CHECK-NEXT:    [[R:%.*]] = and <vscale x 2 x i1> [[C]], [[D]]
+; CHECK-NEXT:    [[R:%.*]] = select <vscale x 2 x i1> [[C]], <vscale x 2 x i1> [[D]], <vscale x 2 x i1> zeroinitializer
 ; CHECK-NEXT:    ret <vscale x 2 x i1> [[R]]
 ;
   %e = extractelement <vscale x 2 x i1> %c, i32 1

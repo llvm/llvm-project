@@ -1785,8 +1785,10 @@ define i8 @bittest_trunc_not_or(i8 %x) {
 ; A poison bit of %b poisons lane 0 of %d, but only one lane of %c.
 define <8 x b8> @neg_undef_implied_poison_byte(b8 %b, <8 x b8> noundef %x) {
 ; CHECK-LABEL: @neg_undef_implied_poison_byte(
-; CHECK-NEXT:    [[D:%.*]] = insertelement <8 x b8> [[X:%.*]], b8 [[B:%.*]], i32 0
-; CHECK-NEXT:    ret <8 x b8> [[D]]
+; CHECK-NEXT:    [[C:%.*]] = bitcast b8 [[B:%.*]] to <8 x i1>
+; CHECK-NEXT:    [[D:%.*]] = insertelement <8 x b8> [[X:%.*]], b8 [[B]], i32 0
+; CHECK-NEXT:    [[R:%.*]] = select <8 x i1> [[C]], <8 x b8> undef, <8 x b8> [[D]]
+; CHECK-NEXT:    ret <8 x b8> [[R]]
 ;
   %c = bitcast b8 %b to <8 x i1>
   %d = insertelement <8 x b8> %x, b8 %b, i32 0
