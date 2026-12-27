@@ -787,8 +787,7 @@ bool TailDuplicator::duplicateSimpleBB(
   return Changed;
 }
 
-bool TailDuplicator::canTailDuplicate(MachineBasicBlock *TailBB,
-                                      MachineBasicBlock *PredBB) {
+bool TailDuplicator::canTailDuplicate(MachineBasicBlock *PredBB) {
   // EH edges are ignored by analyzeBranch.
   if (PredBB->succ_size() > 1)
     return false;
@@ -842,7 +841,7 @@ bool TailDuplicator::tailDuplicate(bool IsSimple, MachineBasicBlock *TailBB,
     assert(TailBB != PredBB &&
            "Single-block loop should have been rejected earlier!");
 
-    if (!canTailDuplicate(TailBB, PredBB))
+    if (!canTailDuplicate(PredBB))
       continue;
 
     // Don't duplicate into a fall-through predecessor (at least for now).
