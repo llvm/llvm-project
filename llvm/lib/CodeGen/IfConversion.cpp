@@ -998,6 +998,7 @@ bool IfConverterImpl::ValidDiamond(BBInfo &TrueBBI, BBInfo &FalseBBI,
   // an INLINEASM_BR with no branch after it, would lose its fallthrough.
   if (!TT && (TrueBBI.BB->canFallThrough() || FalseBBI.BB->canFallThrough()))
     return false;
+
   if  (TrueBBI.BB->pred_size() > 1 || FalseBBI.BB->pred_size() > 1)
     return false;
 
