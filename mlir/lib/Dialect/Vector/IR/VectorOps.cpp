@@ -859,6 +859,9 @@ struct ElideSingleElementReduction : public OpRewritePattern<ReductionOp> {
       mask = reductionOp.getMaskingOp().getMask();
 
     auto vectorType = reductionOp.getSourceVectorType();
+    // A scalable vector<[1]xT> has vscale elements, not a single element.
+    if (vectorType.isScalable())
+      return failure();
     if (vectorType.getRank() != 0 && vectorType.getDimSize(0) != 1)
       return failure();
 
