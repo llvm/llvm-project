@@ -554,3 +554,77 @@ b:
   %pb = phi i32 [ %r, %entry ], [ %r, %entry ]
   ret i32 %pb
 }
+
+; The landingpad that an earlier run put in %b, or that IR printed after the
+; pass has, is replaced, rather than having a new one put in front of it, so
+; running the pass again gives the same result as running it once.
+define i32 @test_landingpads_already_there() {
+; CHECK-LABEL: @test_landingpads_already_there(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[R:%.*]] = callbr i32 asm "", "=r,!i"()
+; CHECK-NEXT:            to label [[A:%.*]] [label [[B:%.*]]]
+; CHECK:       a:
+; CHECK-NEXT:    ret i32 [[R]]
+; CHECK:       b:
+; CHECK-NEXT:    [[TMP0:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[R]])
+; CHECK-NEXT:    [[S:%.*]] = add i32 [[TMP0]], 1
+; CHECK-NEXT:    ret i32 [[S]]
+;
+entry:
+  %r = callbr i32 asm "", "=r,!i"() to label %a [label %b]
+
+a:
+  ret i32 %r
+
+b:
+  %lpb = call i32 @llvm.callbr.landingpad.i32(i32 %r)
+  %s = add i32 %lpb, 1
+  ret i32 %s
+}
+
+; The landingpad is valid here, since %a's only predecessor is the callbr's
+; block, but the indirect edge to %a is split, as %a is also the default
+; destination, after which %a has two predecessors. Its uses read a PHI of the
+; callbr and the new landingpad instead.
+define i32 @test_landingpad_on_identical_edges() {
+; CHECK-LABEL: @test_landingpad_on_identical_edges(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[R:%.*]] = callbr i32 asm "", "=r,!i"()
+; CHECK-NEXT:            to label [[A:%.*]] [label [[ENTRY_A_CRIT_EDGE:%.*]]]
+; CHECK:       entry.a_crit_edge:
+; CHECK-NEXT:    [[TMP0:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[R]])
+; CHECK-NEXT:    br label [[A]]
+; CHECK:       a:
+; CHECK-NEXT:    [[R1:%.*]] = phi i32 [ [[TMP0]], [[ENTRY_A_CRIT_EDGE]] ], [ [[R]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    ret i32 [[R1]]
+;
+entry:
+  %r = callbr i32 asm "", "=r,!i"() to label %a [label %a]
+
+a:
+  %lp = call i32 @llvm.callbr.landingpad.i32(i32 %r)
+  ret i32 %lp
+}
+
+; The landingpad is the output's only user, so once it's erased, the output is
+; unused and gets no landingpads.
+define void @test_unused_landingpad() {
+; CHECK-LABEL: @test_unused_landingpad(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[R:%.*]] = callbr i32 asm "", "=r,!i"()
+; CHECK-NEXT:            to label [[A:%.*]] [label [[B:%.*]]]
+; CHECK:       a:
+; CHECK-NEXT:    ret void
+; CHECK:       b:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %r = callbr i32 asm "", "=r,!i"() to label %a [label %b]
+
+a:
+  ret void
+
+b:
+  %lpb = call i32 @llvm.callbr.landingpad.i32(i32 %r)
+  ret void
+}
