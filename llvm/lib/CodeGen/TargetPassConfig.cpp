@@ -766,7 +766,7 @@ void TargetPassConfig::addIRPasses() {
     addPass(createGlobalMergeFuncPass());
 
   if (TM->getTargetTriple().isOSWindows())
-    addPass(createWindowsSecureHotPatchingPass());
+    addPass(createWindowsSecureHotPatchingLegacyPass());
 }
 
 /// Turn exception handling constructs into something the code generators can

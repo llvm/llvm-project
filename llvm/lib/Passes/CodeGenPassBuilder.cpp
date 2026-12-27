@@ -105,6 +105,7 @@
 #include "llvm/CodeGen/VirtRegMap.h"
 #include "llvm/CodeGen/WasmEHPrepare.h"
 #include "llvm/CodeGen/WinEHPrepare.h"
+#include "llvm/CodeGen/WindowsSecureHotPatching.h"
 #include "llvm/CodeGen/XRayInstrumentation.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/PassManager.h"
@@ -402,6 +403,9 @@ void CodeGenPassBuilder::addISelPasses(PassManagerWrapper &PMW) {
     addFunctionPass(ProfileInjectorPass(), PMW);
     flushFPMsToMPM(PMW);
   }
+
+  if (TM.getTargetTriple().isOSWindows())
+    addModulePass(WindowsSecureHotPatchingPass(), PMW);
 
   addGlobalMergePass(PMW);
   if (TM.useEmulatedTLS())
