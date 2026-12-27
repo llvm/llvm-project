@@ -783,25 +783,24 @@ define void @wide_interleave8(ptr %ptr, <vscale x 4 x double> %a, <vscale x 4 x 
 ; CHECK-NEXT:    .cfi_escape 0x10, 0x49, 0x09, 0x92, 0x2e, 0x00, 0x11, 0x70, 0x1e, 0x22, 0x40, 0x1c // $d9 @ cfa - 16 * VG - 16
 ; CHECK-NEXT:    .cfi_escape 0x10, 0x4a, 0x09, 0x92, 0x2e, 0x00, 0x11, 0x68, 0x1e, 0x22, 0x40, 0x1c // $d10 @ cfa - 24 * VG - 16
 ; CHECK-NEXT:    .cfi_escape 0x10, 0x4b, 0x09, 0x92, 0x2e, 0x00, 0x11, 0x60, 0x1e, 0x22, 0x40, 0x1c // $d11 @ cfa - 32 * VG - 16
-; CHECK-NEXT:    ldr z28, [x4, #1, mul vl]
-; CHECK-NEXT:    ldr z29, [x3, #1, mul vl]
+; CHECK-NEXT:    ldr z24, [x4, #1, mul vl]
+; CHECK-NEXT:    ldr z25, [x3, #1, mul vl]
 ; CHECK-NEXT:    ptrue p0.d
-; CHECK-NEXT:    ldr z30, [x2, #1, mul vl]
-; CHECK-NEXT:    ldr z31, [x1, #1, mul vl]
+; CHECK-NEXT:    ldr z26, [x2, #1, mul vl]
+; CHECK-NEXT:    ldr z27, [x1, #1, mul vl]
 ; CHECK-NEXT:    ldr z8, [x1]
 ; CHECK-NEXT:    ldr z9, [x2]
 ; CHECK-NEXT:    ldr z10, [x3]
 ; CHECK-NEXT:    ldr z11, [x4]
-; CHECK-NEXT:    zip2 z27.d, z7.d, z28.d
-; CHECK-NEXT:    zip2 z26.d, z5.d, z29.d
-; CHECK-NEXT:    zip2 z25.d, z3.d, z30.d
-; CHECK-NEXT:    zip2 z24.d, z1.d, z31.d
-; CHECK-NEXT:    st4d { z24.d - z27.d }, p0, [x0, #12, mul vl]
-; CHECK-NEXT:    zip1 z27.d, z7.d, z28.d
-; CHECK-NEXT:    zip1 z26.d, z5.d, z29.d
-; CHECK-NEXT:    zip1 z25.d, z3.d, z30.d
-; CHECK-NEXT:    zip1 z24.d, z1.d, z31.d
-; CHECK-NEXT:    st4d { z24.d - z27.d }, p0, [x0, #8, mul vl]
+; CHECK-NEXT:    zip2 z31.d, z7.d, z24.d
+; CHECK-NEXT:    zip2 z30.d, z5.d, z25.d
+; CHECK-NEXT:    zip2 z29.d, z3.d, z26.d
+; CHECK-NEXT:    zip2 z28.d, z1.d, z27.d
+; CHECK-NEXT:    st4d { z28.d - z31.d }, p0, [x0, #12, mul vl]
+; CHECK-NEXT:    zip1 z31.d, z7.d, z24.d
+; CHECK-NEXT:    zip1 z30.d, z5.d, z25.d
+; CHECK-NEXT:    zip1 z29.d, z3.d, z26.d
+; CHECK-NEXT:    zip1 z28.d, z1.d, z27.d
 ; CHECK-NEXT:    zip2 z27.d, z6.d, z11.d
 ; CHECK-NEXT:    zip2 z26.d, z4.d, z10.d
 ; CHECK-NEXT:    zip2 z25.d, z2.d, z9.d
@@ -809,11 +808,12 @@ define void @wide_interleave8(ptr %ptr, <vscale x 4 x double> %a, <vscale x 4 x 
 ; CHECK-NEXT:    st4d { z24.d - z27.d }, p0, [x0, #4, mul vl]
 ; CHECK-NEXT:    zip1 z27.d, z6.d, z11.d
 ; CHECK-NEXT:    zip1 z26.d, z4.d, z10.d
+; CHECK-NEXT:    zip1 z25.d, z2.d, z9.d
+; CHECK-NEXT:    zip1 z24.d, z0.d, z8.d
+; CHECK-NEXT:    st4d { z28.d - z31.d }, p0, [x0, #8, mul vl]
 ; CHECK-NEXT:    ldr z11, [sp] // 16-byte Folded Reload
 ; CHECK-NEXT:    ldr z10, [sp, #1, mul vl] // 16-byte Folded Reload
-; CHECK-NEXT:    zip1 z25.d, z2.d, z9.d
 ; CHECK-NEXT:    ldr z9, [sp, #2, mul vl] // 16-byte Folded Reload
-; CHECK-NEXT:    zip1 z24.d, z0.d, z8.d
 ; CHECK-NEXT:    ldr z8, [sp, #3, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    st4d { z24.d - z27.d }, p0, [x0]
 ; CHECK-NEXT:    addvl sp, sp, #4
@@ -974,21 +974,21 @@ define void @interleave1_nxi64_factor3(ptr %ptr, <vscale x 8 x i64> %s1, <vscale
 ; CHECK-NEXT:    .cfi_offset w29, -16
 ; CHECK-NEXT:    .cfi_escape 0x10, 0x48, 0x09, 0x92, 0x2e, 0x00, 0x11, 0x78, 0x1e, 0x22, 0x40, 0x1c // $d8 @ cfa - 8 * VG - 16
 ; CHECK-NEXT:    // kill: def $z7 killed $z7 killed $z6_z7_z8 def $z6_z7_z8
-; CHECK-NEXT:    mov z28.d, z6.d
-; CHECK-NEXT:    mov z25.d, z5.d
+; CHECK-NEXT:    mov z25.d, z6.d
+; CHECK-NEXT:    mov z28.d, z5.d
 ; CHECK-NEXT:    // kill: def $z4 killed $z4 killed $z3_z4_z5 def $z3_z4_z5
 ; CHECK-NEXT:    ptrue p0.d
 ; CHECK-NEXT:    mov z6.d, z3.d
-; CHECK-NEXT:    mov z27.d, z2.d
-; CHECK-NEXT:    mov z24.d, z1.d
+; CHECK-NEXT:    mov z24.d, z2.d
+; CHECK-NEXT:    mov z27.d, z1.d
 ; CHECK-NEXT:    ldr z8, [x1, #3, mul vl]
-; CHECK-NEXT:    ldr z26, [x1, #1, mul vl]
-; CHECK-NEXT:    ldr z29, [x1, #2, mul vl]
+; CHECK-NEXT:    ldr z29, [x1, #1, mul vl]
+; CHECK-NEXT:    ldr z26, [x1, #2, mul vl]
 ; CHECK-NEXT:    mov z3.d, z0.d
 ; CHECK-NEXT:    ldr z5, [x1]
 ; CHECK-NEXT:    st3d { z6.d - z8.d }, p0, [x0, #9, mul vl]
-; CHECK-NEXT:    st3d { z27.d - z29.d }, p0, [x0, #6, mul vl]
-; CHECK-NEXT:    st3d { z24.d - z26.d }, p0, [x0, #3, mul vl]
+; CHECK-NEXT:    st3d { z24.d - z26.d }, p0, [x0, #6, mul vl]
+; CHECK-NEXT:    st3d { z27.d - z29.d }, p0, [x0, #3, mul vl]
 ; CHECK-NEXT:    ldr z8, [sp] // 16-byte Folded Reload
 ; CHECK-NEXT:    st3d { z3.d - z5.d }, p0, [x0]
 ; CHECK-NEXT:    addvl sp, sp, #1
