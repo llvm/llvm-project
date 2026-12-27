@@ -440,6 +440,11 @@ def testAddConversionOnPatternTypeConverter():
         # CHECK: converted: i64
         print("converted:", converter.convert_type(F32Type.get()))
 
+        del converter, patterns
+        gc.collect()
+        # CHECK: callback alive after converter: False
+        print("callback alive after converter:", callback_refs[0]() is not None)
+
 
 # CHECK-LABEL: TEST: testReusePatternTypeConverter
 @run
@@ -479,3 +484,8 @@ def testReusePatternTypeConverter():
         apply_partial_conversion(module, addi_is_illegal(), reused)
         # CHECK: return %arg0 : i32
         print(module)
+
+        del reused
+        gc.collect()
+        # CHECK: converter alive after patterns: False
+        print("converter alive after patterns:", convert_ref() is not None)
