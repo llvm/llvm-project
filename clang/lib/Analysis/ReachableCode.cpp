@@ -512,6 +512,16 @@ static bool isInCoroutineStmt(const Stmt *DeadStmt, const CFGBlock *Block) {
 static bool isValidDeadStmt(const Stmt *S, const clang::CFGBlock *Block) {
   if (S->getBeginLoc().isInvalid())
     return false;
+  // A Safe C++ match comes after its arms, so it is never reached if they all
+  // leave it. If the match is dead as a whole, its operand is reported.
+  if (isa<SafeCxxMatchExpr>(S))
+    return false;
+  // An arm that is a jump or a block is held in a statement expression without
+  // '({', likewise not reached if the arm leaves the match. What is dead inside
+  // it is reported by itself.
+  if (const auto *SE = dyn_cast<StmtExpr>(S);
+      SE && SE->getLParenLoc() == SE->getSubStmt()->getBeginLoc())
+    return false;
   if (const BinaryOperator *BO = dyn_cast<BinaryOperator>(S))
     return BO->getOpcode() != BO_Comma;
   // Coroutine statements are never considered dead statements, because removing
