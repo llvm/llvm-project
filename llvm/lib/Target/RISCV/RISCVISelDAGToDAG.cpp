@@ -4351,6 +4351,27 @@ bool RISCVDAGToDAGISel::selectSHXADDOp(SDValue N, unsigned ShAmt,
       assert(C2 > 0 && C2 < Subtarget->getXLen() && "Unexpected shift amount!");
 
       unsigned XLen = Subtarget->getXLen();
+
+      // Look for (and (shl y, c2), c1) where c1>>c2 is a simm12. We can use an
+      // ANDI followed by a SHXADD with c2 for the X amount. The low c2 bits of
+      // c1 don't matter.
+      if (LeftShift && C2 == ShAmt && N.hasOneUse()) {
+        int64_t Imm =
+            cast<ConstantSDNode>(N.getOperand(1))->getSExtValue() >> C2;
+        // If Imm is -(1 << k), the AND and SHL are (y >> k) << (c2 + k). If
+        // c2 + k still fits a SHXADD, leave it to the SRLI path.
+        bool UseSRLI =
+            Imm < 0 && isPowerOf2_64(-Imm) && C2 + Log2_64(-Imm) <= 3;
+        if (isInt<12>(Imm) && !UseSRLI) {
+          SDLoc DL(N);
+          Val = SDValue(CurDAG->getMachineNode(
+                            RISCV::ANDI, DL, VT, N0.getOperand(0),
+                            CurDAG->getSignedTargetConstant(Imm, DL, VT)),
+                        0);
+          return true;
+        }
+      }
+
       if (LeftShift)
         Mask &= maskTrailingZeros<uint64_t>(C2);
       else
