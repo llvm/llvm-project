@@ -1464,6 +1464,7 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
           !CmpInst->isEquality() || !match(CmpInst->getOperand(1), m_Zero())) {
         return false;
       }
+      DropPoisonFlags.push_back(CmpInst);
       return true;
     });
     // All uses of PHI results in a compare with zero.
@@ -1478,7 +1479,7 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
             NonZeroConst = getAnyNonZeroConstInt(PN);
           if (NonZeroConst != VA) {
             replaceOperand(PN, I, NonZeroConst);
-            // The "disjoint" flag may no longer hold after the transform.
+            // The "disjoint" and "samesign" flags may no longer hold.
             for (Instruction *I : DropPoisonFlags)
               I->dropPoisonGeneratingFlags();
             MadeChange = true;

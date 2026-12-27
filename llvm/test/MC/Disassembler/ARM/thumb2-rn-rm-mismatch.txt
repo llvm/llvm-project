@@ -1,0 +1,22 @@
+# RUN: llvm-mc -triple=thumbv7 -disassemble %s 2>&1 | FileCheck %s
+
+# These instructions encode Rm in both the Rn and Rm fields.
+# A mismatch is UNPREDICTABLE.
+
+[0x08,0xbf]
+[0xb2,0xfa,0x81,0xf0]
+[0xb3,0xfa,0x83,0xf0]
+[0x92,0xfa,0xa4,0xf4]
+[0x98,0xfa,0x87,0xf0]
+[0x91,0xfa,0x93,0xf2]
+[0x94,0xfa,0xb2,0xf1]
+
+# CHECK-COUNT-5: warning: potentially undefined instruction encoding
+# CHECK-NOT: warning:
+# CHECK: it eq
+# CHECK-NEXT: clzeq r0, r1
+# CHECK-NEXT: clz r0, r3
+# CHECK-NEXT: rbit r4, r4
+# CHECK-NEXT: rev.w r0, r7
+# CHECK-NEXT: rev16.w r2, r3
+# CHECK-NEXT: revsh.w r1, r2
