@@ -5,6 +5,9 @@
 // All runtimes contain the same object, so it is enough to check one of them.
 // REQUIRES: internal_symbolizer, asan
 
+// Older versions do not have __isoc23_* functions.
+// REQUIRES: glibc-2.38
+
 // RUN: rm -rf %t && split-file %s %t
 // RUN: %clang -print-runtime-dir | tr -d '\n' > %t/dir
 // RUN: llvm-nm -f posix -g %{readfile:%t/dir}/libclang_rt.asan.a > %t/nm
