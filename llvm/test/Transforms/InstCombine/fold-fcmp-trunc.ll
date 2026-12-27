@@ -304,7 +304,7 @@ define i1 @fcmp_trunc_p0(double %0) {
 ; CHECK-NEXT:    ret i1 [[RESULT]]
 ;
   %trunc = fptrunc double %0 to float
-  %result = fcmp oge float %trunc, 0x00000000
+  %result = fcmp oge float %trunc, 0.0
   ret i1 %result
 }
 
@@ -317,7 +317,7 @@ define i1 @fcmp_trunc_n0(double %0) {
 ; CHECK-NEXT:    ret i1 [[RESULT]]
 ;
   %trunc = fptrunc double %0 to float
-  %result = fcmp ogt float %trunc, 0x8000000000000000
+  %result = fcmp ogt float %trunc, -0.0
   ret i1 %result
 }
 

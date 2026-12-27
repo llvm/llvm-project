@@ -151,8 +151,8 @@ define i1 @test_and_olt_zero(float %x) {
 ; CHECK-SAME: float [[X:%.*]]) {
 ; CHECK-NEXT:    ret i1 false
 ;
-  %cmp1 = fcmp olt float %x, 0x0000000000000000
-  %cmp2 = fcmp ogt float %x, 0x8000000000000000
+  %cmp1 = fcmp olt float %x, 0.0
+  %cmp2 = fcmp ogt float %x, -0.0
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -163,8 +163,8 @@ define i1 @test_and_ole_zero(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp oeq float [[X]], 0.000000e+00
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp ole float %x, 0x0000000000000000
-  %cmp2 = fcmp oge float %x, 0x8000000000000000
+  %cmp1 = fcmp ole float %x, 0.0
+  %cmp2 = fcmp oge float %x, -0.0
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -211,8 +211,8 @@ define i1 @test_and_ult_nan(float %x) {
 ; CHECK-SAME: float [[X:%.*]]) {
 ; CHECK-NEXT:    ret i1 true
 ;
-  %cmp1 = fcmp ult float %x, 0x7FF0000020000000
-  %cmp2 = fcmp ugt float %x, 0xFFF0000020000000
+  %cmp1 = fcmp ult float %x, +snan(0x1)
+  %cmp2 = fcmp ugt float %x, -snan(0x1)
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -222,8 +222,8 @@ define i1 @test_or_ogt_nan(float %x) {
 ; CHECK-SAME: float [[X:%.*]]) {
 ; CHECK-NEXT:    ret i1 false
 ;
-  %cmp1 = fcmp ogt float %x, 0x7FF0000020000000
-  %cmp2 = fcmp olt float %x, 0xFFF0000020000000
+  %cmp1 = fcmp ogt float %x, +snan(0x1)
+  %cmp2 = fcmp olt float %x, -snan(0x1)
   %cond = or i1 %cmp1, %cmp2
   ret i1 %cond
 }
@@ -233,8 +233,8 @@ define i1 @test_or_ugt_nan(float %x) {
 ; CHECK-SAME: float [[X:%.*]]) {
 ; CHECK-NEXT:    ret i1 true
 ;
-  %cmp1 = fcmp ugt float %x, 0x7FF0000020000000
-  %cmp2 = fcmp ult float %x, 0xFFF0000020000000
+  %cmp1 = fcmp ugt float %x, +snan(0x1)
+  %cmp2 = fcmp ult float %x, -snan(0x1)
   %cond = or i1 %cmp1, %cmp2
   ret i1 %cond
 }

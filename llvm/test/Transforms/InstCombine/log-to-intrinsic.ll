@@ -14,7 +14,7 @@ define float @test_logf_pos(float %f) {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
 entry:
-  %isinf = fcmp ole float %f, 0x0000000000000000
+  %isinf = fcmp ole float %f, 0.0
   br i1 %isinf, label %return, label %if.end
 
 if.end:
@@ -86,7 +86,7 @@ define float @test_log10f_pos(float %f) {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
 entry:
-  %isinf = fcmp ole float %f, 0x0000000000000000
+  %isinf = fcmp ole float %f, 0.0
   br i1 %isinf, label %return, label %if.end
 
 if.end:
@@ -158,7 +158,7 @@ define float @test_log2f_pos(float %f) {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
 entry:
-  %isinf = fcmp ole float %f, 0x0000000000000000
+  %isinf = fcmp ole float %f, 0.0
   br i1 %isinf, label %return, label %if.end
 
 if.end:
@@ -279,7 +279,7 @@ define float @metadata(float %f) {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
 entry:
-  %isinf = fcmp ole float %f, 0x0000000000000000
+  %isinf = fcmp ole float %f, 0.0
   br i1 %isinf, label %return, label %if.end
 
 if.end:
@@ -304,7 +304,7 @@ define float @test_logf_pos_denormalpreserve(float %f) denormal_fpenv(preservesi
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
 entry:
-  %isinf = fcmp ole float %f, 0x0000000000000000
+  %isinf = fcmp ole float %f, 0.0
   br i1 %isinf, label %return, label %if.end
 
 if.end:
@@ -328,7 +328,7 @@ define float @test_logf_pos_denormaldynamic(float %f) denormal_fpenv(dynamic)  {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
 entry:
-  %isinf = fcmp ole float %f, 0x0000000000000000
+  %isinf = fcmp ole float %f, 0.0
   br i1 %isinf, label %return, label %if.end
 
 if.end:

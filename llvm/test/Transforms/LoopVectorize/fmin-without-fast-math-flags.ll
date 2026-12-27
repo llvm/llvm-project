@@ -558,7 +558,7 @@ entry:
 
 loop:
   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
-  %min = phi float [ 0x7FF0000000000000, %entry ], [ %min.next, %loop ]
+  %min = phi float [ +inf, %entry ], [ %min.next, %loop ]
   %gep.src = getelementptr inbounds nuw float, ptr %src, i64 %iv
   %l = load float, ptr %gep.src, align 4
   %cmp = fcmp olt float %l, %min
