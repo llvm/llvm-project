@@ -5904,6 +5904,50 @@ static EvalStmtResult EvaluateLoopBody(StmtResult &Result, EvalInfo &Info,
   return ESR;
 }
 
+/// Evaluate the iterations of a 'for' statement, starting at its condition. The
+/// init-statement must already have been evaluated or jumped over.
+static EvalStmtResult EvaluateForLoop(StmtResult &Result, EvalInfo &Info,
+                                      const ForStmt *FS,
+                                      BlockScopeRAII &ForScope) {
+  while (true) {
+    BlockScopeRAII IterScope(Info);
+    bool Continue = true;
+    if (FS->getCond() && !EvaluateCond(Info, FS->getConditionVariable(),
+                                       FS->getCond(), Continue))
+      return ESR_Failed;
+
+    if (!Continue) {
+      if (!IterScope.destroy())
+        return ESR_Failed;
+      break;
+    }
+
+    EvalStmtResult ESR = EvaluateLoopBody(Result, Info, FS->getBody());
+    if (ShouldPropagateBreakContinue(Info, FS, {&IterScope, &ForScope}, ESR))
+      return ESR;
+    if (ESR != ESR_Continue) {
+      if (ESR != ESR_Failed && (!IterScope.destroy() || !ForScope.destroy()))
+        return ESR_Failed;
+      return ESR;
+    }
+
+    if (const auto *Inc = FS->getInc()) {
+      if (Inc->isValueDependent()) {
+        if (!EvaluateDependentExpr(Inc, Info))
+          return ESR_Failed;
+      } else {
+        FullExpressionRAII IncScope(Info);
+        if (!EvaluateIgnoredValue(Info, Inc) || !IncScope.destroy())
+          return ESR_Failed;
+      }
+    }
+
+    if (!IterScope.destroy())
+      return ESR_Failed;
+  }
+  return ForScope.destroy() ? ESR_Succeeded : ESR_Failed;
+}
+
 /// Evaluate a switch statement.
 static EvalStmtResult EvaluateSwitch(StmtResult &Result, EvalInfo &Info,
                                      const SwitchStmt *SS) {
@@ -6110,7 +6154,9 @@ static EvalStmtResult EvaluateStmt(StmtResult &Result, EvalInfo &Info,
             return ESR_Failed;
         }
       }
-      break;
+      // Run the remaining iterations here. Falling through to the code below
+      // would evaluate the loop from the start, including its init-statement.
+      return EvaluateForLoop(Result, Info, FS, Scope);
     }
 
     case Stmt::DeclStmtClass: {
@@ -6315,43 +6361,7 @@ static EvalStmtResult EvaluateStmt(StmtResult &Result, EvalInfo &Info,
         return ESR;
       }
     }
-    while (true) {
-      BlockScopeRAII IterScope(Info);
-      bool Continue = true;
-      if (FS->getCond() && !EvaluateCond(Info, FS->getConditionVariable(),
-                                         FS->getCond(), Continue))
-        return ESR_Failed;
-
-      if (!Continue) {
-        if (!IterScope.destroy())
-          return ESR_Failed;
-        break;
-      }
-
-      EvalStmtResult ESR = EvaluateLoopBody(Result, Info, FS->getBody());
-      if (ShouldPropagateBreakContinue(Info, FS, {&IterScope, &ForScope}, ESR))
-        return ESR;
-      if (ESR != ESR_Continue) {
-        if (ESR != ESR_Failed && (!IterScope.destroy() || !ForScope.destroy()))
-          return ESR_Failed;
-        return ESR;
-      }
-
-      if (const auto *Inc = FS->getInc()) {
-        if (Inc->isValueDependent()) {
-          if (!EvaluateDependentExpr(Inc, Info))
-            return ESR_Failed;
-        } else {
-          FullExpressionRAII IncScope(Info);
-          if (!EvaluateIgnoredValue(Info, Inc) || !IncScope.destroy())
-            return ESR_Failed;
-        }
-      }
-
-      if (!IterScope.destroy())
-        return ESR_Failed;
-    }
-    return ForScope.destroy() ? ESR_Succeeded : ESR_Failed;
+    return EvaluateForLoop(Result, Info, FS, ForScope);
   }
 
   case Stmt::CXXForRangeStmtClass: {
