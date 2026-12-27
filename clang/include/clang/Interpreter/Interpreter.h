@@ -25,7 +25,9 @@
 #include "llvm/ExecutionEngine/Orc/Shared/ExecutorAddress.h"
 #include "llvm/Support/Error.h"
 #include <cstdint>
+#include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace llvm {
@@ -40,6 +42,7 @@ namespace driver {
 class Compilation;
 } // namespace driver
 
+class CodeGenOptions;
 class CompilerInstance;
 class CXXRecordDecl;
 class Decl;
@@ -77,6 +80,10 @@ public:
   void SetDriverCompilationCallback(std::function<DriverCompilationFn> C) {
     CompilationCBs.push_back(std::move(C));
   }
+
+  /// The driver arguments of \p C, for \c Interpreter::setDriverArgs. Call it
+  /// in a driver compilation callback.
+  static std::vector<std::string> getDriverArgs(const driver::Compilation &C);
 
   llvm::Expected<std::unique_ptr<CompilerInstance>>
   CreateHost(OffloadType Type);
@@ -134,6 +141,12 @@ class Interpreter {
   /// Compiler instance performing the incremental compilation.
   std::unique_ptr<CompilerInstance> CI;
 
+  /// The driver arguments of the session, if the client set them, and the
+  /// CodeGenOptions they give at each optimization level and size used so far.
+  std::vector<std::string> DriverArgs;
+  std::map<std::pair<unsigned, unsigned>, std::unique_ptr<const CodeGenOptions>>
+      OptLevelCodeGenOpts;
+
   /// An optional compiler instance for CUDA offloading
   std::unique_ptr<CompilerInstance> DeviceCI;
 
@@ -173,8 +186,12 @@ public:
 
   /// Set the optimization level and size used to emit subsequently parsed
   /// input. \p OptSize mirrors \c CodeGenOptions::OptimizeSize (1 for -Os,
-  /// 2 for -Oz).
-  void setOptLevel(unsigned OptLevel, unsigned OptSize = 0);
+  /// 2 for -Oz). Fails if no -O flag matches \p OptLevel and \p OptSize.
+  llvm::Error setOptLevel(unsigned OptLevel, unsigned OptSize = 0);
+
+  /// Let \c setOptLevel change every option that the -O flag decides. Without
+  /// the driver arguments it changes the level, the size and the inlining mode.
+  void setDriverArgs(std::vector<std::string> Args);
 
   /// Undo N previous incremental inputs.
   llvm::Error Undo(unsigned N = 1);
@@ -220,6 +237,8 @@ private:
   std::string ValueTypeToString(const Value &V) const;
 
   llvm::Expected<Expr *> convertExprToValue(Expr *E);
+
+  const CodeGenOptions *optLevelCodeGenOpts(unsigned Level, unsigned Size);
 
   // When we deallocate clang::Value we need to run the destructor of the type.
   // This function forces emission of the needed dtor.

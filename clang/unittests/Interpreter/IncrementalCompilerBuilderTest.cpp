@@ -42,4 +42,23 @@ TEST(IncrementalCompilerBuilder, SetTargetTriple) {
   EXPECT_EQ(CI->getTargetOpts().Triple, "armv6-unknown-none-eabi");
 }
 
+TEST(IncrementalCompilerBuilder, DriverArgs) {
+// See SetTargetTriple.
+#ifdef __EMSCRIPTEN__
+  GTEST_SKIP() << "Test fails for Emscipten builds";
+#endif
+  std::vector<const char *> ClangArgv = {"-O1"};
+  auto CB = clang::IncrementalCompilerBuilder();
+  CB.SetCompilerArgs(ClangArgv);
+  CB.SetTargetTriple("armv6-none-eabi");
+  std::vector<std::string> Args;
+  CB.SetDriverCompilationCallback([&](const clang::driver::Compilation &C) {
+    Args = IncrementalCompilerBuilder::getDriverArgs(C);
+    return llvm::Error::success();
+  });
+  cantFail(CB.CreateCpp());
+  EXPECT_TRUE(llvm::is_contained(Args, "--target=armv6-none-eabi"));
+  EXPECT_TRUE(llvm::is_contained(Args, "-O1"));
+}
+
 } // end anonymous namespace
