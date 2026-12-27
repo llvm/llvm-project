@@ -33,8 +33,13 @@ namespace __sanitizer {
 #  define errno_EBUSY 16
 #  define errno_EINVAL 22
 #  define errno_ERANGE 34
-#  define errno_ENAMETOOLONG 36
-#  define errno_ENOSYS 38
+#  if defined(__FreeBSD__)
+#    define errno_ENAMETOOLONG 63
+#    define errno_ENOSYS 78
+#  else
+#    define errno_ENAMETOOLONG 36
+#    define errno_ENOSYS 38
+#  endif
 #endif
 
 // Those might not present or their value differ on different platforms.
