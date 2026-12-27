@@ -755,7 +755,7 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
       .clampScalar(1, s32, s64)
       .clampScalar(0, s32, s32)
       .scalarizeIf(scalarOrEltWiderThan(1, 64), 1)
-      .bitcastIf(isPointerVector(1), changeElementTo(1, s64))
+      .bitcastIf(isPointerVector(1), changeElementTo(1, i64))
       .minScalarEltSameAsIf(isVector(0), 0, 1)
       .minScalarOrEltIf(
           [=](const LegalityQuery &Query) { return Query.Types[1] == v2s16; },
