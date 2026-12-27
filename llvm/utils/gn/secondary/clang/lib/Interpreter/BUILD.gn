@@ -25,8 +25,8 @@ static_library("Interpreter") {
   ]
   sources = [
     "CodeCompletion.cpp",
-    "ErrorRecovery.cpp",
     "DeviceOffload.cpp",
+    "ErrorRecovery.cpp",
     "IncrementalAction.cpp",
     "IncrementalExecutorBuilder.cpp",
     "IncrementalParser.cpp",
