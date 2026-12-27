@@ -64,27 +64,9 @@ bool AMDGPUTargetStreamer::EmitHSAMetadataV3(StringRef HSAMetadataString) {
 
 unsigned AMDGPUTargetStreamer::getElfMach(StringRef GPU) {
   AMDGPU::GPUKind AK = parseArchAMDGCN(GPU);
-  if (AK == AMDGPU::GPUKind::GK_NONE)
-    AK = parseArchR600(GPU);
 
   // clang-format off
   switch (AK) {
-  case GK_R600:    return ELF::EF_AMDGPU_MACH_R600_R600;
-  case GK_R630:    return ELF::EF_AMDGPU_MACH_R600_R630;
-  case GK_RS880:   return ELF::EF_AMDGPU_MACH_R600_RS880;
-  case GK_RV670:   return ELF::EF_AMDGPU_MACH_R600_RV670;
-  case GK_RV710:   return ELF::EF_AMDGPU_MACH_R600_RV710;
-  case GK_RV730:   return ELF::EF_AMDGPU_MACH_R600_RV730;
-  case GK_RV770:   return ELF::EF_AMDGPU_MACH_R600_RV770;
-  case GK_CEDAR:   return ELF::EF_AMDGPU_MACH_R600_CEDAR;
-  case GK_CYPRESS: return ELF::EF_AMDGPU_MACH_R600_CYPRESS;
-  case GK_JUNIPER: return ELF::EF_AMDGPU_MACH_R600_JUNIPER;
-  case GK_REDWOOD: return ELF::EF_AMDGPU_MACH_R600_REDWOOD;
-  case GK_SUMO:    return ELF::EF_AMDGPU_MACH_R600_SUMO;
-  case GK_BARTS:   return ELF::EF_AMDGPU_MACH_R600_BARTS;
-  case GK_CAICOS:  return ELF::EF_AMDGPU_MACH_R600_CAICOS;
-  case GK_CAYMAN:  return ELF::EF_AMDGPU_MACH_R600_CAYMAN;
-  case GK_TURKS:   return ELF::EF_AMDGPU_MACH_R600_TURKS;
   case GK_GFX600:  return ELF::EF_AMDGPU_MACH_AMDGCN_GFX600;
   case GK_GFX601:  return ELF::EF_AMDGPU_MACH_AMDGCN_GFX601;
   case GK_GFX602:  return ELF::EF_AMDGPU_MACH_AMDGCN_GFX602;
@@ -756,25 +738,6 @@ void AMDGPUTargetELFStreamer::EmitNote(
 }
 
 unsigned AMDGPUTargetELFStreamer::getEFlags() {
-  switch (STI.getTargetTriple().getArch()) {
-  default:
-    llvm_unreachable("Unsupported Arch");
-  case Triple::r600:
-    return getEFlagsR600();
-  case Triple::amdgpu:
-    return getEFlagsAMDGCN();
-  }
-}
-
-unsigned AMDGPUTargetELFStreamer::getEFlagsR600() {
-  assert(STI.getTargetTriple().getArch() == Triple::r600);
-
-  return getElfMach(STI.getCPU());
-}
-
-unsigned AMDGPUTargetELFStreamer::getEFlagsAMDGCN() {
-  assert(STI.getTargetTriple().isAMDGCN());
-
   switch (STI.getTargetTriple().getOS()) {
   default:
     // TODO: Why are some tests have "mingw" listed as OS?

@@ -13,15 +13,16 @@
 namespace llvm {
 namespace memprof {
 
-// If `Map` has an entry keyed by `Str`, returns the entry iterator. Otherwise,
-// creates an owned copy of `Str`, adds a map entry for it and returns the
-// iterator.
-static std::pair<StringRef, uint64_t>
-saveStringToMap(DataAccessProfData::StringToIndexMap &Map,
-                llvm::UniqueStringSaver &Saver, StringRef Str) {
-  if (auto Iter = Map.find(Str); Iter != Map.end())
-    return *Iter;
-  auto [Iter, Inserted] = Map.try_emplace(Saver.save(Str), Map.size());
+std::pair<StringRef, uint64_t>
+DataAccessProfData::saveStringToMap(StringRef Str) {
+  auto [Iter, Inserted] = StrToIndexMap.try_emplace(Str, Strings.size());
+  if (Inserted) {
+    // Replace the key with an owned copy. Safe because the saved StringRef has
+    // identical contents, hash, and equality.
+    StringRef Saved = Saver.save(Str);
+    Iter->first = Saved;
+    Strings.push_back(Saved);
+  }
   return *Iter;
 }
 
@@ -75,8 +76,7 @@ Error DataAccessProfData::setDataAccessProfile(SymbolHandleRef Symbol,
     auto CanonicalName = getCanonicalName(std::get<StringRef>(Symbol));
     if (!CanonicalName)
       return CanonicalName.takeError();
-    std::tie(Key, RecordID) =
-        saveStringToMap(StrToIndexMap, Saver, *CanonicalName);
+    std::tie(Key, RecordID) = saveStringToMap(*CanonicalName);
   }
 
   auto [Iter, Inserted] =
@@ -99,8 +99,7 @@ Error DataAccessProfData::setDataAccessProfile(
   auto &Record = Records.back().second;
   for (const auto &Location : Locations)
     Record.Locations.push_back(
-        {saveStringToMap(StrToIndexMap, Saver, Location.FileName).first,
-         Location.Line});
+        {saveStringToMap(Location.FileName).first, Location.Line});
 
   return Error::success();
 }
@@ -114,8 +113,7 @@ Error DataAccessProfData::addKnownSymbolWithoutSamples(
   auto CanonicalName = getCanonicalName(std::get<StringRef>(SymbolID));
   if (!CanonicalName)
     return CanonicalName.takeError();
-  KnownColdSymbols.insert(
-      saveStringToMap(StrToIndexMap, Saver, *CanonicalName).first);
+  KnownColdSymbols.insert(saveStringToMap(*CanonicalName).first);
   return Error::success();
 }
 
@@ -133,8 +131,7 @@ void DataAccessProfData::merge(const DataAccessProfData &Other,
       KnownColdHashes.remove(RecordID);
     } else {
       StringRef CanonicalName = std::get<StringRef>(SymHandleRef);
-      std::tie(Key, RecordID) =
-          saveStringToMap(StrToIndexMap, Saver, CanonicalName);
+      std::tie(Key, RecordID) = saveStringToMap(CanonicalName);
       // Other has samples for this symbol, so it is no longer known-cold.
       KnownColdSymbols.remove(CanonicalName);
     }
@@ -146,8 +143,8 @@ void DataAccessProfData::merge(const DataAccessProfData &Other,
                                                Record.AccessCount);
 
     for (const internal::SourceLocationRef &Loc : RecordRef.Locations) {
-      internal::SourceLocationRef SavedLoc(
-          saveStringToMap(StrToIndexMap, Saver, Loc.FileName).first, Loc.Line);
+      internal::SourceLocationRef SavedLoc(saveStringToMap(Loc.FileName).first,
+                                           Loc.Line);
       if (!llvm::is_contained(Record.Locations, SavedLoc))
         Record.Locations.push_back(SavedLoc);
     }
@@ -155,8 +152,7 @@ void DataAccessProfData::merge(const DataAccessProfData &Other,
 
   for (StringRef ColdSym : Other.getKnownColdSymbols()) {
     if (!Records.contains(ColdSym))
-      KnownColdSymbols.insert(
-          saveStringToMap(StrToIndexMap, Saver, ColdSym).first);
+      KnownColdSymbols.insert(saveStringToMap(ColdSym).first);
   }
 
   for (uint64_t ColdHash : Other.getKnownColdHashes()) {
@@ -186,15 +182,13 @@ Error DataAccessProfData::deserialize(const unsigned char *&Ptr) {
 
 Error DataAccessProfData::serializeSymbolsAndFilenames(raw_ostream &OS) const {
   support::endian::Writer LE(OS, llvm::endianness::little);
-  LE.write<uint64_t>(StrToIndexMap.size());
+  LE.write<uint64_t>(Strings.size());
   LE.write<uint64_t>(KnownColdSymbols.size());
 
   std::vector<std::string> Strs;
-  Strs.reserve(StrToIndexMap.size() + KnownColdSymbols.size());
-  for (const auto &Str : StrToIndexMap)
-    Strs.push_back(Str.first.str());
-  for (const auto &Str : KnownColdSymbols)
-    Strs.push_back(Str.str());
+  Strs.reserve(Strings.size() + KnownColdSymbols.size());
+  llvm::append_range(Strs, Strings);
+  llvm::append_range(Strs, KnownColdSymbols);
 
   std::string CompressedStrings;
   if (!Strs.empty())
@@ -298,20 +292,23 @@ Error DataAccessProfData::deserializeSymbolsAndFilenames(
   uint64_t Len =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
 
-  // Size the tables up front. Note both containers (MapVector and SetVector)
-  // are insertion-ordered, so their iteration order does not depend on the
+  // Size the tables up front. Note `Strings` and `KnownColdSymbols` are
+  // insertion-ordered, so their iteration order does not depend on the
   // reserved capacity.
   StrToIndexMap.reserve(StrToIndexMap.size() + NumSampledSymbols);
+  Strings.reserve(Strings.size() + NumSampledSymbols);
   KnownColdSymbols.reserve(KnownColdSymbols.size() + NumColdKnownSymbols);
 
   // The first NumSampledSymbols strings are symbols with samples, and next
   // NumColdKnownSymbols strings are known cold symbols.
   uint64_t StringCnt = 0;
   std::function<Error(StringRef)> addName = [&](StringRef Name) {
-    if (StringCnt < NumSampledSymbols)
-      StrToIndexMap.try_emplace(Name, StrToIndexMap.size());
-    else
+    if (StringCnt < NumSampledSymbols) {
+      if (StrToIndexMap.try_emplace(Name, Strings.size()).second)
+        Strings.push_back(Name);
+    } else {
       KnownColdSymbols.insert(Name);
+    }
     ++StringCnt;
     return Error::success();
   };
@@ -324,9 +321,6 @@ Error DataAccessProfData::deserializeSymbolsAndFilenames(
 }
 
 Error DataAccessProfData::deserializeRecords(const unsigned char *&Ptr) {
-  SmallVector<StringRef> Strings =
-      llvm::to_vector(llvm::make_first_range(getStrToIndexMapRef()));
-
   uint64_t NumRecords =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
   Records.reserve(Records.size() + NumRecords);
