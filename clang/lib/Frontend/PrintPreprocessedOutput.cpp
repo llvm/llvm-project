@@ -14,6 +14,7 @@
 #include "clang/Basic/CharInfo.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/SourceManager.h"
+#include "clang/Basic/TargetInfo.h"
 #include "clang/Frontend/PreprocessorOutputOptions.h"
 #include "clang/Frontend/Utils.h"
 #include "clang/Lex/MacroInfo.h"
@@ -1215,7 +1216,8 @@ void clang::DoPrintPreprocessedInput(Preprocessor &PP, raw_ostream *OS,
   for (const char *Name : {"weak", "pack", "redefine_extname"})
     AddHandler("", Name);
   AddUnnamedHandler("STDC", false);
-  AddHandler("STDC", "FENV_ROUND");
+  AddHandler("STDC", "FENV_ROUND",
+             PP.getTargetInfo().hasStrictFP() || PP.getLangOpts().ExpStrictFP);
 
   PP.addPPCallbacks(std::unique_ptr<PPCallbacks>(Callbacks));
 
