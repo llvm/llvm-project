@@ -528,6 +528,13 @@ public:
   BuiltinVaListKind getBuiltinVaListKind() const override {
     return TargetInfo::CharPtrBuiltinVaList;
   }
+
+  CallingConvCheckResult checkCallingConvention(CallingConv CC) const override {
+    // CodeGen has no SwiftABIInfo for AIX, so do not inherit swiftcall support.
+    if (CC == CC_Swift)
+      return CCCR_Warning;
+    return PPC32TargetInfo::checkCallingConvention(CC);
+  }
 };
 
 class LLVM_LIBRARY_VISIBILITY AIXPPC64TargetInfo :
