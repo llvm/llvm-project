@@ -35,12 +35,15 @@
 
 #include "llvm/CodeGen/InlineAsmPrepare.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/iterator.h"
 #include "llvm/Analysis/CFG.h"
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
@@ -102,8 +105,26 @@ static bool isInSameBasicBlock(const Use &U, const BasicBlock *BB) {
   return I && I->getParent() == BB;
 }
 
-static void updateSSA(DominatorTree &DT, CallBrInst *CBR, CallInst *Intrinsic,
-                      SSAUpdater &SSAUpdate) {
+/// Return the landingpad in \p LandingPads whose block dominates \p BB, or
+/// nullptr if there's none, as at a join that several of them reach. Each
+/// landingpad's block has the callbr's block as its only predecessor, so no
+/// other landingpad reaches a block that one of them dominates.
+static CallInst *findDominatingLandingPad(ArrayRef<CallInst *> LandingPads,
+                                          const BasicBlock *BB,
+                                          const DominatorTree &DT) {
+  auto It = find_if(LandingPads, [&](const CallInst *LandingPad) {
+    return DT.dominates(LandingPad->getParent(), BB);
+  });
+  return It == LandingPads.end() ? nullptr : *It;
+}
+
+/// Rewrite the uses of \p CBR's output that \p Intrinsic, the landingpad in an
+/// indirect destination, reaches. A block that SSAUpdater rewrites a use in
+/// gets the value read there in \p JoinValues.
+static void
+updateSSA(DominatorTree &DT, CallBrInst *CBR, CallInst *Intrinsic,
+          SSAUpdater &SSAUpdate,
+          SmallDenseMap<const BasicBlock *, Value *, 4> &JoinValues) {
   SmallPtrSet<Use *, 4> Visited;
   BasicBlock *DefaultDest = CBR->getDefaultDest();
   BasicBlockEdge DefaultEdge(CBR->getParent(), DefaultDest);
@@ -137,6 +158,16 @@ static void updateSSA(DominatorTree &DT, CallBrInst *CBR, CallInst *Intrinsic,
       continue;
 
     SSAUpdate.RewriteUse(*U);
+
+    // Remember the value that the use reads, which a debug record at a join
+    // can read too. SSAUpdater puts its PHIs at the tops of blocks, so it's the
+    // value throughout the block. A PHI reads its value at the end of the
+    // incoming block.
+    auto *User = cast<Instruction>(U->getUser());
+    if (auto *PN = dyn_cast<PHINode>(User))
+      JoinValues[PN->getIncomingBlock(*U)] = U->get();
+    else
+      JoinValues[User->getParent()] = U->get();
   }
 }
 
@@ -184,6 +215,8 @@ static bool insertIntrinsicCalls(CallBrInst *CBR, DominatorTree &DT) {
   SSAUpdate.Initialize(CBR->getType(), CBR->getName());
   SSAUpdate.AddAvailableValue(CBR->getParent(), CBR);
 
+  SmallVector<CallInst *, 2> LandingPads;
+  SmallDenseMap<const BasicBlock *, Value *, 4> JoinValues;
   for (BasicBlock *IndDest : CBR->getIndirectDests()) {
     if (!Visited.insert(IndDest).second)
       continue;
@@ -194,12 +227,41 @@ static bool insertIntrinsicCalls(CallBrInst *CBR, DominatorTree &DT) {
     // of the callbr then get rewritten to the landingpad like any other use.
     FoldSingleEntryPHINodes(IndDest);
 
-    Builder.SetInsertPoint(&*IndDest->begin());
+    // Insert with the iterator form so the landingpad goes ahead of any debug
+    // records attached to the first instruction, which may refer to it.
+    Builder.SetInsertPoint(IndDest->begin());
     CallInst *Intrinsic = Builder.CreateIntrinsicWithoutFolding(
         CBR->getType(), Intrinsic::callbr_landingpad, {CBR});
     SSAUpdate.AddAvailableValue(IndDest, Intrinsic);
-    updateSSA(DT, CBR, Intrinsic, SSAUpdate);
+    LandingPads.push_back(Intrinsic);
+    updateSSA(DT, CBR, Intrinsic, SSAUpdate, JoinValues);
     Changed = true;
+  }
+
+  // Debug records aren't uses, so they're remapped here. As with a use, one
+  // that the edge to the default destination dominates keeps the callbr's
+  // value. Elsewhere, the callbr's value is that of the copies after the asm,
+  // which the indirect paths never run. One in a block that a landingpad
+  // dominates reads it, and one at a join reads the value that a use in its
+  // block was given. Without such a use, it would need a PHI of its own, and
+  // adding one for debug info alone would let -g change codegen, so its
+  // location is killed instead.
+  BasicBlockEdge DefaultEdge(CBR->getParent(), CBR->getDefaultDest());
+  SmallVector<DbgVariableRecord *, 4> DVRs;
+  findDbgUsers(CBR, DVRs);
+  for (DbgVariableRecord *DVR : DVRs) {
+    const BasicBlock *BB = DVR->getParent();
+    if (DT.dominates(DefaultEdge, BB))
+      continue;
+
+    Value *V = findDominatingLandingPad(LandingPads, BB, DT);
+    if (!V)
+      V = JoinValues.lookup(BB);
+
+    if (V)
+      DVR->replaceVariableLocationOp(CBR, V);
+    else
+      DVR->setKillLocation();
   }
 
   return Changed;
