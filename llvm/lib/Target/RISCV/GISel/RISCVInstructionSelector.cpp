@@ -604,7 +604,10 @@ RISCVInstructionSelector::selectSHXADDOp(MachineOperand &Root,
 
   if (LeftShift.has_value()) {
     assert(Mask.getBitWidth() == XLen && "Unexpected mask size!");
-    assert(C2 > 0 && C2 < XLen && "Unexpected shift amount!");
+
+    if (C2 <= 0 || C2 >= XLen)
+      return std::nullopt;
+
     if (*LeftShift)
       Mask &= maskTrailingZeros<uint64_t>(C2);
     else
@@ -652,6 +655,10 @@ RISCVInstructionSelector::selectSHXADDOp(MachineOperand &Root,
     LeftShift = false;
 
   if (LeftShift.has_value() && Mask.isShiftedMask()) {
+    if (C2 <= 0 || C2 >= XLen)
+      return std::nullopt;
+
+    assert(Mask.getBitWidth() == XLen && "Unexpected mask size!");
     unsigned Leading = XLen - Mask.getActiveBits();
     unsigned Trailing = Mask.countr_zero();
 
@@ -697,7 +704,8 @@ RISCVInstructionSelector::selectSHXADD_UWOp(MachineOperand &Root,
   if (mi_match(RootReg, *MRI,
                m_OneUse(m_GAnd(m_OneUse(m_GShl(m_Reg(RegX), m_ICst(C2))),
                                m_ICst(Mask))))) {
-    assert(C2 > 0 && C2 < Mask.getBitWidth() && "Unexpected shift amount!");
+    if (C2 <= 0 || C2 >= Mask.getBitWidth())
+      return std::nullopt;
     Mask &= maskTrailingZeros<uint64_t>(C2);
 
     if (Mask.isShiftedMask()) {
@@ -1527,8 +1535,20 @@ bool RISCVInstructionSelector::select(MachineInstr &MI) {
     return true;
   }
 
-  if (selectImpl(MI, *CoverageInfo))
+  // Remember the neighbors of MI to find the instructions selectImpl builds.
+  MachineBasicBlock &MBB = *MI.getParent();
+  MachineInstr *Prev = MI.getPrevNode();
+  MachineInstr *Next = MI.getNextNode();
+  if (selectImpl(MI, *CoverageInfo)) {
+    // The imported patterns do not run the post-ISel hook, which adds the
+    // implicit FRM use for a dynamic rounding mode.
+    auto Begin = Prev ? std::next(Prev->getIterator()) : MBB.begin();
+    auto End = Next ? Next->getIterator() : MBB.end();
+    for (MachineInstr &NewMI : make_range(Begin, End))
+      if (NewMI.getDesc().hasPostISelHook())
+        STI.getTargetLowering()->AdjustInstrPostInstrSelection(NewMI, nullptr);
     return true;
+  }
 
   switch (Opc) {
   case TargetOpcode::G_BITCAST:

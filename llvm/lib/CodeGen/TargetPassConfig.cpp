@@ -344,6 +344,7 @@ CGPassBuilderOption llvm::getCGPassBuilderOption(const TargetMachine &TM) {
       toBoolOrDefault(Opts.debugify_check_and_strip_all_safe);
   Opt.DisableRAFSProfileLoader = Opts.disable_ra_fsprofile_loader;
   Opt.DisableCFIFixup = Opts.disable_cfi_fixup;
+  Opt.SplitStaticData = Opts.split_static_data;
   return Opt;
 }
 
@@ -655,6 +656,13 @@ void TargetPassConfig::addVerifyPass(const std::string &Banner) {
     PM->add(createMachineVerifierPass(Banner));
 }
 
+void TargetPassConfig::addMIR2VecPrinters() {
+  if (Opts.print_mir2vec_vocab)
+    PM->add(createMIR2VecVocabPrinterLegacyPass(errs()));
+  if (Opts.print_mir2vec)
+    PM->add(createMIR2VecPrinterLegacyPass(errs()));
+}
+
 void TargetPassConfig::addDebugifyPass() {
   PM->add(createDebugifyMachineModulePass());
 }
@@ -758,7 +766,7 @@ void TargetPassConfig::addIRPasses() {
     addPass(createGlobalMergeFuncPass());
 
   if (TM->getTargetTriple().isOSWindows())
-    addPass(createWindowsSecureHotPatchingPass());
+    addPass(createWindowsSecureHotPatchingLegacyPass());
 }
 
 /// Turn exception handling constructs into something the code generators can
