@@ -347,10 +347,9 @@ MachineBasicBlock *MachineBasicBlock::getInlineAsmBrBranchDest() const {
   return Br ? getUncondBranchDest(*Br) : nullptr;
 }
 
-/// Return true if \p MBB has an INLINEASM_BR with \p Target among its labels.
-static bool hasInlineAsmBrLabel(const MachineBasicBlock &MBB,
-                                const MachineBasicBlock *Target) {
-  const MachineInstr *AsmBr = MBB.getInlineAsmBr();
+bool MachineBasicBlock::hasInlineAsmBrLabel(
+    const MachineBasicBlock *Target) const {
+  const MachineInstr *AsmBr = getInlineAsmBr();
   return AsmBr && any_of(AsmBr->operands(), [Target](const MachineOperand &MO) {
            return MO.isMBB() && MO.getMBB() == Target;
          });
@@ -1356,11 +1355,11 @@ MachineBasicBlock::SplitCriticalEdge(MachineBasicBlock *Succ,
   // If this block's asm had Succ as a label, NMBB is its label now. It takes
   // over as the indirect target, whose label must be emitted and which passes
   // must not delete. Succ remains one only if another asm still jumps to it.
-  if (hasInlineAsmBrLabel(*this, NMBB)) {
+  if (hasInlineAsmBrLabel(NMBB)) {
     NMBB->setIsInlineAsmBrIndirectTarget();
     NMBB->setLabelMustBeEmitted();
     if (none_of(Succ->predecessors(), [Succ](const MachineBasicBlock *Pred) {
-          return hasInlineAsmBrLabel(*Pred, Succ);
+          return Pred->hasInlineAsmBrLabel(Succ);
         }))
       Succ->setIsInlineAsmBrIndirectTarget(false);
   }
