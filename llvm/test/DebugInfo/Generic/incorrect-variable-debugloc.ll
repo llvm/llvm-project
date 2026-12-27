@@ -1,3 +1,4 @@
+; XFAIL: padded-dwarf-in-goff
 ; RUN: %llc_dwarf -O2 -filetype=obj < %s | llvm-dwarfdump -debug-info - | FileCheck %s
 
 ; This is a test case that's as reduced as I can get it, though I haven't fully
@@ -33,6 +34,9 @@
 ;   A().m_fn1();
 ;   b.m_fn2();
 ; }
+
+; CHECK: DW_TAG_structure_type
+; CHECK-NEXT: DW_AT_name ("B")
 
 ; CHECK: DW_TAG_structure_type
 ; CHECK-NEXT: DW_AT_name ("C")

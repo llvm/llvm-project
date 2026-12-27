@@ -1,26 +1,31 @@
-//===-- Single-precision sinh function ------------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Single-precision sinh implementation.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_SINHF_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_SINHF_H
 
-#include "sinhfcoshf_utils.h"
-#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/rounding_mode.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
+#include "src/__support/math/sinhfcoshf_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
 namespace math {
 
-LIBC_INLINE constexpr float sinhf(float x) {
+LIBC_INLINE float sinhf(float x) {
   using FPBits = typename fputil::FPBits<float>;
   FPBits xbits(x);
   uint32_t x_abs = xbits.abs().uintval();
@@ -32,16 +37,18 @@ LIBC_INLINE constexpr float sinhf(float x) {
 #ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
       // |x| = 0.0005589424981735646724700927734375
       if (LIBC_UNLIKELY(x_abs == 0x3a12'85ffU)) {
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+        return x;
+#else
         if (fputil::fenv_is_round_to_nearest())
           return x;
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
       }
 #endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
-      // |x| <= 2^-26
-      if (LIBC_UNLIKELY(x_abs <= 0x3280'0000U)) {
-        return static_cast<float>(
-            LIBC_UNLIKELY(x_abs == 0) ? x : (x + 0.25 * x * x * x));
-      }
+      // |x| <= 2^-26: 0 <= (|sinh(x)| - |x|) / |x| ~ x^2 / 6 < 2^-54.
+      if (LIBC_UNLIKELY(x_abs <= 0x3280'0000U))
+        return fputil::round_small_away_from_zero(x);
 
       double xdbl = x;
       double x2 = xdbl * xdbl;
@@ -61,19 +68,7 @@ LIBC_INLINE constexpr float sinhf(float x) {
     if (xbits.is_inf())
       return x;
 
-    int rounding = fputil::quick_get_round();
-    if (xbits.is_neg()) {
-      if (LIBC_UNLIKELY(rounding == FE_UPWARD || rounding == FE_TOWARDZERO))
-        return -FPBits::max_normal().get_val();
-    } else {
-      if (LIBC_UNLIKELY(rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO))
-        return FPBits::max_normal().get_val();
-    }
-
-    fputil::set_errno_if_required(ERANGE);
-    fputil::raise_except_if_required(FE_OVERFLOW);
-
-    return x + FPBits::inf(xbits.sign()).get_val();
+    return fputil::set_overflow<float>(xbits.sign());
   }
 
   // sinh(x) = (e^x - e^(-x)) / 2.

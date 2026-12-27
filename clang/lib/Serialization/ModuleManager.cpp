@@ -29,14 +29,13 @@
 #include "llvm/ADT/iterator.h"
 #include "llvm/Support/DOTGraphTraits.h"
 #include "llvm/Support/Error.h"
-#include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/GraphWriter.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include <cassert>
+#include <cstddef>
 #include <memory>
 #include <string>
-#include <system_error>
 
 using namespace clang;
 using namespace serialization;
@@ -48,9 +47,15 @@ ModuleManager::makeKey(const ModuleFileName &Name) const {
     StringRef ImplicitModuleSuffix = StringRef(Name).take_back(SuffixLen);
     if (auto *ModuleCacheDir = ModCache.getDirectoryPtr(ModuleCachePath))
       return ModuleFileKey(ModuleCacheDir, ImplicitModuleSuffix);
+  } else if (Name.isInMemory()) {
+    off_t Size;
+    time_t ModTime;
+    if (auto *Buf =
+            ModCache.getInMemoryModuleCache().lookupPCM(Name, Size, ModTime))
+      return ModuleFileKey(Buf);
   } else {
     if (auto ModuleFile = FileMgr.getOptionalFileRef(Name, /*OpenFile=*/true,
-                                                     /*CacheFailure=*/false,
+                                                     /*CacheFailure=*/true,
                                                      /*IsText=*/false))
       return ModuleFileKey(*ModuleFile);
   }
@@ -73,18 +78,6 @@ ModuleFile *ModuleManager::lookupByFileName(ModuleFileName Name) const {
 
 ModuleFile *ModuleManager::lookup(ModuleFileKey Key) const {
   return Modules.lookup(Key);
-}
-
-std::unique_ptr<llvm::MemoryBuffer>
-ModuleManager::lookupBuffer(StringRef Name, off_t &Size, time_t &ModTime) {
-  auto Entry = FileMgr.getOptionalFileRef(Name, /*OpenFile=*/false,
-                                          /*CacheFailure=*/false,
-                                          /*IsText=*/false);
-  if (!Entry)
-    return nullptr;
-  Size = Entry->getSize();
-  ModTime = Entry->getModificationTime();
-  return std::move(InMemoryBuffers[*Entry]);
 }
 
 bool ModuleManager::isModuleFileOutOfDate(off_t Size, time_t ModTime,
@@ -185,14 +178,9 @@ AddModuleResult ModuleManager::addModule(
   time_t ModTime = ExpectedModTime;
   llvm::MemoryBuffer *ModuleBuffer = nullptr;
   std::unique_ptr<llvm::MemoryBuffer> NewFileBuffer = nullptr;
-  if (std::unique_ptr<llvm::MemoryBuffer> Buffer =
-          lookupBuffer(FileName, Size, ModTime)) {
-    // The buffer was already provided for us.
-    ModuleBuffer = &getModuleCache().getInMemoryModuleCache().addBuiltPCM(
-        FileName, std::move(Buffer), Size, ModTime);
-  } else if (llvm::MemoryBuffer *Buffer =
-                 getModuleCache().getInMemoryModuleCache().lookupPCM(
-                     FileName, Size, ModTime)) {
+  if (llvm::MemoryBuffer *Buffer =
+          getModuleCache().getInMemoryModuleCache().lookupPCM(FileName, Size,
+                                                              ModTime)) {
     ModuleBuffer = Buffer;
   } else if (getModuleCache().getInMemoryModuleCache().shouldBuildPCM(
                  FileName)) {
@@ -205,6 +193,8 @@ AddModuleResult ModuleManager::addModule(
     return Result;
   } else {
     auto Buf = [&]() -> Expected<std::unique_ptr<llvm::MemoryBuffer>> {
+      assert(!FileName.isInMemory() && "In-memory module not found");
+
       // Implicit modules live in the module cache.
       if (FileName.getImplicitModuleSuffixLength())
         return ModCache.read(FileName, Size, ModTime);
@@ -215,7 +205,7 @@ AddModuleResult ModuleManager::addModule(
           FileName == StringRef("-")
               ? FileMgr.getSTDIN()
               : FileMgr.getFileRef(FileName, /*OpenFile=*/true,
-                                   /*CacheFailure=*/false,
+                                   /*CacheFailure=*/true,
                                    /*IsText=*/false);
       if (!Entry)
         return Entry.takeError();
@@ -238,7 +228,8 @@ AddModuleResult ModuleManager::addModule(
       return Result;
     }
 
-    NewFileBuffer = std::move(*Buf);
+    // Extract the AST file now, so that the readers don't have to.
+    NewFileBuffer = PCHContainerRdr.ExtractPCH(std::move(*Buf));
     ModuleBuffer = NewFileBuffer.get();
   }
 
@@ -252,7 +243,7 @@ AddModuleResult ModuleManager::addModule(
   NewModule->ModTime = ModTime;
   NewModule->Buffer = ModuleBuffer;
   // Initialize the stream.
-  NewModule->Data = PCHContainerRdr.ExtractPCH(*NewModule->Buffer);
+  NewModule->Data = NewModule->Buffer->getBuffer();
 
   // Check file properties.
   if (isModuleFileOutOfDate(Size, ModTime, ExpectedSize, ExpectedModTime,
@@ -295,6 +286,7 @@ void ModuleManager::removeModules(ModuleIterator First) {
 
   // Explicitly clear VisitOrder since we might not notice it is stale.
   VisitOrder.clear();
+  VisitRank.clear();
 
   // Collect the set of module file pointers that we'll be removing.
   llvm::SmallPtrSet<ModuleFile *, 4> victimSet(
@@ -324,14 +316,6 @@ void ModuleManager::removeModules(ModuleIterator First) {
     Modules.erase(victim->FileKey);
 
   Chain.erase(Chain.begin() + (First - begin()), Chain.end());
-}
-
-void
-ModuleManager::addInMemoryBuffer(StringRef FileName,
-                                 std::unique_ptr<llvm::MemoryBuffer> Buffer) {
-  FileEntryRef Entry =
-      FileMgr.getVirtualFileRef(FileName, Buffer->getBufferSize(), 0);
-  InMemoryBuffers[Entry] = std::move(Buffer);
 }
 
 std::unique_ptr<ModuleManager::VisitState> ModuleManager::allocateVisitState() {
@@ -379,51 +363,60 @@ ModuleManager::ModuleManager(FileManager &FileMgr, ModuleCache &ModCache,
     : FileMgr(FileMgr), ModCache(ModCache), PCHContainerRdr(PCHContainerRdr),
       HeaderSearchInfo(HeaderSearchInfo) {}
 
+void ModuleManager::ensureVisitOrder() {
+  if (VisitOrder.size() == Chain.size())
+    return;
+
+  unsigned N = size();
+  VisitOrder.clear();
+  VisitOrder.reserve(N);
+
+  // Record the number of incoming edges for each module. When we
+  // encounter a module with no incoming edges, push it into the queue
+  // to seed the queue.
+  SmallVector<ModuleFile *, 4> Queue;
+  Queue.reserve(N);
+  llvm::SmallVector<unsigned, 4> UnusedIncomingEdges;
+  UnusedIncomingEdges.resize(size());
+  for (ModuleFile &M : llvm::reverse(*this)) {
+    unsigned Size = M.ImportedBy.size();
+    UnusedIncomingEdges[M.Index] = Size;
+    if (!Size)
+      Queue.push_back(&M);
+  }
+
+  // Traverse the graph, making sure to visit a module before visiting any
+  // of its dependencies.
+  while (!Queue.empty()) {
+    ModuleFile *CurrentModule = Queue.pop_back_val();
+    VisitOrder.push_back(CurrentModule);
+
+    // For any module that this module depends on, push it on the
+    // stack (if it hasn't already been marked as visited).
+    for (ModuleFile *M : llvm::reverse(CurrentModule->Imports)) {
+      // Remove our current module as an impediment to visiting the
+      // module we depend on. If we were the last unvisited module
+      // that depends on this particular module, push it into the
+      // queue to be visited.
+      unsigned &NumUnusedEdges = UnusedIncomingEdges[M->Index];
+      if (NumUnusedEdges && (--NumUnusedEdges == 0))
+        Queue.push_back(M);
+    }
+  }
+
+  assert(VisitOrder.size() == N && "Visitation order is wrong?");
+
+  VisitRank.assign(N, 0);
+  for (unsigned I = 0; I != N; ++I)
+    VisitRank[VisitOrder[I]->Index] = I;
+
+  FirstVisitState = nullptr;
+}
+
 void ModuleManager::visit(llvm::function_ref<bool(ModuleFile &M)> Visitor,
                           llvm::SmallPtrSetImpl<ModuleFile *> *ModuleFilesHit) {
   // If the visitation order vector is the wrong size, recompute the order.
-  if (VisitOrder.size() != Chain.size()) {
-    unsigned N = size();
-    VisitOrder.clear();
-    VisitOrder.reserve(N);
-
-    // Record the number of incoming edges for each module. When we
-    // encounter a module with no incoming edges, push it into the queue
-    // to seed the queue.
-    SmallVector<ModuleFile *, 4> Queue;
-    Queue.reserve(N);
-    llvm::SmallVector<unsigned, 4> UnusedIncomingEdges;
-    UnusedIncomingEdges.resize(size());
-    for (ModuleFile &M : llvm::reverse(*this)) {
-      unsigned Size = M.ImportedBy.size();
-      UnusedIncomingEdges[M.Index] = Size;
-      if (!Size)
-        Queue.push_back(&M);
-    }
-
-    // Traverse the graph, making sure to visit a module before visiting any
-    // of its dependencies.
-    while (!Queue.empty()) {
-      ModuleFile *CurrentModule = Queue.pop_back_val();
-      VisitOrder.push_back(CurrentModule);
-
-      // For any module that this module depends on, push it on the
-      // stack (if it hasn't already been marked as visited).
-      for (ModuleFile *M : llvm::reverse(CurrentModule->Imports)) {
-        // Remove our current module as an impediment to visiting the
-        // module we depend on. If we were the last unvisited module
-        // that depends on this particular module, push it into the
-        // queue to be visited.
-        unsigned &NumUnusedEdges = UnusedIncomingEdges[M->Index];
-        if (NumUnusedEdges && (--NumUnusedEdges == 0))
-          Queue.push_back(M);
-      }
-    }
-
-    assert(VisitOrder.size() == N && "Visitation order is wrong?");
-
-    FirstVisitState = nullptr;
-  }
+  ensureVisitOrder();
 
   auto State = allocateVisitState();
   unsigned VisitNumber = State->NextVisitNumber++;
@@ -478,6 +471,55 @@ void ModuleManager::visit(llvm::function_ref<bool(ModuleFile &M)> Visitor,
   }
 
   returnVisitState(std::move(State));
+}
+
+void ModuleManager::visitSubset(
+    llvm::SmallVectorImpl<ModuleFile *> &Candidates,
+    llvm::function_ref<bool(ModuleFile &M)> Visitor) {
+  if (Candidates.empty())
+    return;
+  if (Candidates.size() == 1) {
+    (void)Visitor(*Candidates[0]);
+    return;
+  }
+
+  ensureVisitOrder();
+  llvm::sort(Candidates, [&](ModuleFile *A, ModuleFile *B) {
+    return VisitRank[A->Index] < VisitRank[B->Index];
+  });
+  Candidates.erase(llvm::unique(Candidates), Candidates.end());
+  if (Candidates.size() == 1) {
+    (void)Visitor(*Candidates[0]);
+    return;
+  }
+
+  unsigned MaxCandidateRank = VisitRank[Candidates.back()->Index];
+  llvm::SmallPtrSet<ModuleFile *, 32> Pruned;
+  llvm::SmallVector<ModuleFile *, 16> Stack;
+  for (size_t I = 0, E = Candidates.size(); I != E; ++I) {
+    ModuleFile *Current = Candidates[I];
+    if (!Pruned.empty() && Pruned.contains(Current))
+      continue;
+
+    if (!Visitor(*Current) || I + 1 == E)
+      continue;
+
+    // Prune transitive imports of Current that could still appear among
+    // remaining candidates. Since VisitOrder places importers before imports,
+    // any module with VisitRank > MaxCandidateRank (and all of its imports)
+    // cannot be in Candidates.
+    ModuleFile *Next = Current;
+    do {
+      for (ModuleFile *Imp : Next->Imports) {
+        if (VisitRank[Imp->Index] <= MaxCandidateRank &&
+            Pruned.insert(Imp).second)
+          Stack.push_back(Imp);
+      }
+      if (Stack.empty())
+        break;
+      Next = Stack.pop_back_val();
+    } while (true);
+  }
 }
 
 #ifndef NDEBUG

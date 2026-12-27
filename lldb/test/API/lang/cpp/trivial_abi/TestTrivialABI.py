@@ -2,21 +2,18 @@
 Test that we work properly with classes with the trivial_abi attribute
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
+@requireNotWasm("return value is unrecoverable from the operand stack at a step-out")
 class TestTrivialABI(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
     @skipUnlessSupportedTypeAttribute("trivial_abi")
     @expectedFailureAll(oslist=["windows"], bugnumber="llvm.org/pr37995")
-    @expectedFailureAll(
-        archs=["aarch64"], oslist=["freebsd", "linux"], bugnumber="llvm.org/pr44161"
-    )
     def test_call_trivial(self):
         """Test that we can print a variable & call a function with a trivial ABI class."""
         self.build()
@@ -62,7 +59,7 @@ class TestTrivialABI(TestBase):
         self.check_value(outVal_ret, 30)
 
     def expr_test(self, trivial):
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", self.main_source_file
         )
 

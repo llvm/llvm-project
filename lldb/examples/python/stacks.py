@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 import lldb
 import optparse
 import shlex
@@ -18,7 +18,7 @@ def stack_frames(debugger, command, exe_ctx, result, internal_dict):
         default=False,
     )
     try:
-        (options, args) = parser.parse_args(command_args)
+        options, args = parser.parse_args(command_args)
     except:
         return
 

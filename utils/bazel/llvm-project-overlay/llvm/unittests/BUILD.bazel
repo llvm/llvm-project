@@ -212,6 +212,8 @@ cc_test(
     ),
     deps = [
         "//llvm:CGData",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
@@ -252,6 +254,7 @@ cc_test(
         "//llvm:Plugins",
         "//llvm:Support",
         "//llvm:Target",
+        "//llvm:TargetParser",
         "//llvm:TestingSupport",
         "//third-party/unittest:gtest",
     ],
@@ -280,7 +283,27 @@ cc_test(
         "//llvm:MC",
         "//llvm:Support",
         "//llvm:Target",
+        "//llvm:TargetParser",
         "//third-party/unittest:gtest",
+    ],
+)
+
+cc_test(
+    name = "debuginfo_gsym_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/GSYM/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:DebugInfoDWARF",
+        "//llvm:DebugInfoGSYM",
+        "//llvm:ObjectYAML",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
     ],
 )
 
@@ -317,8 +340,76 @@ cc_test(
         "//llvm:ObjectYAML",
         "//llvm:Support",
         "//llvm:Target",
+        "//llvm:TargetParser",
         "//llvm:TestingSupport",
         "//llvm:config",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "debuginfo_btf_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/BTF/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:DebugInfoBTF",
+        "//llvm:ObjectYAML",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "debuginfo_codeview_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/CodeView/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:DebugInfoCodeView",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "debuginfo_msf_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/MSF/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:DebugInfoMSF",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "debuginfo_symbolizer_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/Symbolizer/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:Support",
+        "//llvm:Symbolize",
+        "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],
@@ -423,9 +514,11 @@ cc_test(
         "//llvm:OrcShared",
         "//llvm:OrcTargetProcess",
         "//llvm:Support",
+        "//llvm:Target",
         "//llvm:TargetParser",
         "//llvm:TestingSupport",
         "//llvm:config",
+        "//llvm:orc_headers",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],
@@ -507,6 +600,7 @@ cc_test(
     ),
     deps = [
         "//llvm:Core",
+        "//llvm:FrontendDirective",
         "//llvm:FrontendHLSL",
         "//llvm:FrontendOffloading",
         "//llvm:FrontendOpenACC",
@@ -556,6 +650,7 @@ cc_test(
         "//llvm:Object",
         "//llvm:Support",
         "//llvm:Target",
+        "//llvm:TargetParser",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],
@@ -578,6 +673,7 @@ cc_test(
         "//llvm:MC",
         "//llvm:Support",
         "//llvm:Target",
+        "//llvm:TargetParser",
         "//third-party/unittest:gtest",
     ],
 )
@@ -600,6 +696,30 @@ cc_test(
 )
 
 cc_test(
+    name = "dsymutil_tests",
+    size = "small",
+    srcs = ["tools/dsymutil/DsymutilTest.cpp"],
+    data = [
+        "//llvm:test/tools/dsymutil/Inputs/basic.macho.x86_64",
+        "//llvm:test/tools/dsymutil/Inputs/basic1.macho.x86_64.o",
+        "//llvm:test/tools/dsymutil/Inputs/basic2.macho.x86_64.o",
+        "//llvm:test/tools/dsymutil/Inputs/basic3.macho.x86_64.o",
+    ],
+    local_defines = [
+        r'DSYMUTIL_TEST_BINARY=\"$(rootpath //llvm:test/tools/dsymutil/Inputs/basic.macho.x86_64)\"',
+    ],
+    deps = [
+        "//llvm:Dsymutil",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//llvm:X86CodeGen",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
     name = "object_tests",
     size = "small",
     srcs = glob(
@@ -608,6 +728,7 @@ cc_test(
     ),
     deps = [
         "//llvm:BinaryFormat",
+        "//llvm:MC",
         "//llvm:Object",
         "//llvm:ObjectYAML",
         "//llvm:Support",
@@ -631,9 +752,19 @@ cc_test(
         "//llvm:ObjectYAML",
         "//llvm:Support",
         "//llvm:TestingSupport",
+        "//llvm:config",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],
+)
+
+gentbl_cc_library(
+    name = "library_opts_tests_gen",
+    strip_include_prefix = "Option",
+    tbl_outs = {"Option/LibraryOpts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "Option/LibraryOpts.td",
+    deps = ["//llvm:OptParserTdFiles"],
 )
 
 gentbl_cc_library(
@@ -674,10 +805,12 @@ cc_test(
         allow_empty = False,
     ),
     deps = [
+        ":library_opts_tests_gen",
         ":option_tests_gen",
         ":sub_command_opts_tests_gen",
         "//llvm:Option",
         "//llvm:Support",
+        "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],
@@ -735,6 +868,30 @@ cc_test(
         "//llvm:Support",
         "//llvm:Symbolize",
         "//llvm:TestingSupport",
+        "//llvm:config",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "TargetParserTests",
+    size = "small",
+    srcs = glob(
+        [
+            "TargetParser/*.cpp",
+        ],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:PISATargetParser",
+        "//llvm:PPCTargetParser",
+        "//llvm:SparcTargetParser",
+        "//llvm:Support",
+        "//llvm:TargetParser",
+        "//llvm:TestingSupport",
+        "//llvm:config",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
@@ -762,7 +919,7 @@ cc_test(
     copts = [
         "$(STACK_FRAME_UNLIMITED)",
     ],
-    linkstatic = 1,
+    linkstatic = True,
     tags = [
         "no-sandbox",  # FileSystemTest.permissions not compatible with the sandbox on MacOS
     ],
@@ -787,7 +944,7 @@ cc_test(
     copts = [
         "$(STACK_FRAME_UNLIMITED)",
     ],
-    linkstatic = 1,
+    linkstatic = True,
     deps = [
         "//llvm:AllTargetsCodeGens",
         "//llvm:Support",
@@ -804,7 +961,7 @@ cc_test(
     copts = [
         "$(STACK_FRAME_UNLIMITED)",
     ],
-    linkstatic = 1,
+    linkstatic = True,
     deps = [
         "//llvm:Support",
         "//third-party/unittest:gmock",
@@ -854,6 +1011,7 @@ cc_test(
         "//llvm:MC",
         "//llvm:Support",
         "//llvm:Target",
+        "//llvm:TargetParser",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],
@@ -890,6 +1048,7 @@ cc_test(
     deps = [
         "//llvm:Analysis",
         "//llvm:AsmParser",
+        "//llvm:BinaryFormat",
         "//llvm:Core",
         "//llvm:IPO",
         "//llvm:IRReader",
@@ -918,6 +1077,7 @@ cc_test(
     ) + [
         "tools/llvm-exegesis/Common/AssemblerUtils.h",
     ],
+    features = ["-layering_check"],
     includes = ["tools/llvm-exegesis"],
     deps = [
         "//llvm:AllTargetsCodeGens",

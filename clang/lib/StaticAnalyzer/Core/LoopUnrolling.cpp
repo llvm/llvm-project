@@ -32,31 +32,30 @@ struct LoopState {
 private:
   enum Kind { Normal, Unrolled } K;
   const Stmt *LoopStmt;
-  const LocationContext *LCtx;
+  const StackFrame *SF;
   unsigned maxStep;
-  LoopState(Kind InK, const Stmt *S, const LocationContext *L, unsigned N)
-      : K(InK), LoopStmt(S), LCtx(L), maxStep(N) {}
+  LoopState(Kind InK, const Stmt *S, const StackFrame *SF, unsigned N)
+      : K(InK), LoopStmt(S), SF(SF), maxStep(N) {}
 
 public:
-  static LoopState getNormal(const Stmt *S, const LocationContext *L,
-                             unsigned N) {
-    return LoopState(Normal, S, L, N);
+  static LoopState getNormal(const Stmt *S, const StackFrame *SF, unsigned N) {
+    return LoopState(Normal, S, SF, N);
   }
-  static LoopState getUnrolled(const Stmt *S, const LocationContext *L,
+  static LoopState getUnrolled(const Stmt *S, const StackFrame *SF,
                                unsigned N) {
-    return LoopState(Unrolled, S, L, N);
+    return LoopState(Unrolled, S, SF, N);
   }
   bool isUnrolled() const { return K == Unrolled; }
   unsigned getMaxStep() const { return maxStep; }
   const Stmt *getLoopStmt() const { return LoopStmt; }
-  const LocationContext *getLocationContext() const { return LCtx; }
+  const StackFrame *getStackFrame() const { return SF; }
   bool operator==(const LoopState &X) const {
     return K == X.K && LoopStmt == X.LoopStmt;
   }
   void Profile(llvm::FoldingSetNodeID &ID) const {
     ID.AddInteger(K);
     ID.AddPointer(LoopStmt);
-    ID.AddPointer(LCtx);
+    ID.AddPointer(SF);
     ID.AddInteger(maxStep);
   }
 };
@@ -67,7 +66,7 @@ public:
 // to unroll them.
 // TODO: The loop stack should not need to be in the program state since it is
 // lexical in nature. Instead, the stack of loops should be tracked in the
-// LocationContext.
+// StackFrame.
 REGISTER_LIST_WITH_PROGRAMSTATE(LoopStack, LoopState)
 
 namespace clang {
@@ -175,8 +174,7 @@ static bool isCapturedByReference(ExplodedNode *N, const DeclRefExpr *DR) {
 
   // Get the lambda CXXRecordDecl
   assert(DR->refersToEnclosingVariableOrCapture());
-  const LocationContext *LocCtxt = N->getLocationContext();
-  const Decl *D = LocCtxt->getDecl();
+  const Decl *D = N->getStackFrame()->getDecl();
   const auto *MD = cast<CXXMethodDecl>(D);
   assert(MD && MD->getParent()->isLambda() &&
          "Captured variable should only be seen while evaluating a lambda");
@@ -197,11 +195,9 @@ static bool isCapturedByReference(ExplodedNode *N, const DeclRefExpr *DR) {
 
 static bool isFoundInStmt(const Stmt *S, const VarDecl *VD) {
   if (const DeclStmt *DS = dyn_cast<DeclStmt>(S)) {
-    for (const Decl *D : DS->decls()) {
-      // Once we reach the declaration of the VD we can return.
-      if (D->getCanonicalDecl() == VD)
-        return true;
-    }
+    auto IsVD = [&](const Decl *D) { return D->getCanonicalDecl() == VD; };
+    // Once we reach the declaration of the VD we can return.
+    return llvm::any_of(DS->decls(), IsVD);
   }
   return false;
 }
@@ -226,6 +222,11 @@ static bool isPossiblyEscaped(ExplodedNode *N, const DeclRefExpr *DR) {
       (IsRefParamOrCapture && VD->getType()->isReferenceType()))
     return true;
 
+  // Building the matcher is expensive, so do it once for the whole walk.
+  const auto EscapeMatcher =
+      stmt(anyOf(callByRef(equalsNode(VD)), getAddrTo(equalsNode(VD)),
+                 assignedToRef(equalsNode(VD))));
+
   while (!N->pred_empty()) {
     // FIXME: getStmtForDiagnostics() does nasty things in order to provide
     // a valid statement for body farms, do we need this behavior here?
@@ -241,22 +242,18 @@ static bool isPossiblyEscaped(ExplodedNode *N, const DeclRefExpr *DR) {
 
     if (const auto *SS = dyn_cast<SwitchStmt>(S)) {
       if (const auto *CST = dyn_cast<CompoundStmt>(SS->getBody())) {
-        for (const Stmt *CB : CST->body()) {
-          if (isFoundInStmt(CB, VD))
-            return false;
-        }
+        auto DeclaresVD = [&](const Stmt *CB) { return isFoundInStmt(CB, VD); };
+        if (llvm::any_of(CST->body(), DeclaresVD))
+          return false;
       }
     }
 
     // Check the usage of the pass-by-ref function calls and adress-of operator
     // on VD and reference initialized by VD.
     ASTContext &ASTCtx =
-        N->getLocationContext()->getAnalysisDeclContext()->getASTContext();
+        N->getStackFrame()->getAnalysisDeclContext()->getASTContext();
     // Case 3 and 4:
-    auto Match =
-        match(stmt(anyOf(callByRef(equalsNode(VD)), getAddrTo(equalsNode(VD)),
-                         assignedToRef(equalsNode(VD)))),
-              *S, ASTCtx);
+    auto Match = match(EscapeMatcher, *S, ASTCtx);
     if (!Match.empty())
       return true;
 
@@ -270,15 +267,17 @@ static bool isPossiblyEscaped(ExplodedNode *N, const DeclRefExpr *DR) {
   llvm_unreachable("Reached root without finding the declaration of VD");
 }
 
-static bool shouldCompletelyUnroll(const Stmt *LoopStmt, ASTContext &ASTCtx,
-                                   ExplodedNode *Pred, unsigned &maxStep) {
+const LoopUnrollingCache::Entry LoopUnrollingCache::NotUnrollable = {nullptr,
+                                                                     0};
 
-  if (!isLoopStmt(LoopStmt))
-    return false;
-
+/// Returns the loop counter reference of \p LoopStmt and the number of
+/// iterations if the loop has the shape that can be completely unrolled.
+/// This depends only on the AST.
+static LoopUnrollingCache::Entry analyzeLoopShape(const Stmt *LoopStmt,
+                                                  ASTContext &ASTCtx) {
   auto Matches = match(forLoopMatcher(), *LoopStmt, ASTCtx);
   if (Matches.empty())
-    return false;
+    return LoopUnrollingCache::NotUnrollable;
 
   const auto *CounterVarRef = Matches[0].getNodeAs<DeclRefExpr>("initVarRef");
   const Expr *BoundNumExpr = Matches[0].getNodeAs<Expr>("boundNum");
@@ -286,7 +285,7 @@ static bool shouldCompletelyUnroll(const Stmt *LoopStmt, ASTContext &ASTCtx,
   Expr::EvalResult BoundNumResult;
   if (!BoundNumExpr || !BoundNumExpr->EvaluateAsInt(BoundNumResult, ASTCtx,
                                                     Expr::SE_NoSideEffects)) {
-    return false;
+    return LoopUnrollingCache::NotUnrollable;
   }
   llvm::APInt InitNum =
       Matches[0].getNodeAs<IntegerLiteral>("initNum")->getValue();
@@ -296,10 +295,27 @@ static bool shouldCompletelyUnroll(const Stmt *LoopStmt, ASTContext &ASTCtx,
 
   InitNum = InitNum.zext(MaxWidth);
   llvm::APInt BoundNum = BoundNumResult.Val.getInt().zext(MaxWidth);
+  unsigned MaxStep;
   if (CondOp->getOpcode() == BO_GE || CondOp->getOpcode() == BO_LE)
-    maxStep = (BoundNum - InitNum + 1).abs().getZExtValue();
+    MaxStep = (BoundNum - InitNum + 1).abs().getZExtValue();
   else
-    maxStep = (BoundNum - InitNum).abs().getZExtValue();
+    MaxStep = (BoundNum - InitNum).abs().getZExtValue();
+  return {CounterVarRef, MaxStep};
+}
+
+static bool shouldCompletelyUnroll(const Stmt *LoopStmt, ASTContext &ASTCtx,
+                                   ExplodedNode *Pred, unsigned &maxStep,
+                                   LoopUnrollingCache &Cache) {
+  if (!isLoopStmt(LoopStmt))
+    return false;
+
+  auto [It, Inserted] = Cache.Entries.try_emplace(LoopStmt);
+  if (Inserted)
+    It->second = analyzeLoopShape(LoopStmt, ASTCtx);
+  const DeclRefExpr *CounterVarRef = It->second.CounterVarRef;
+  if (!CounterVarRef)
+    return false;
+  maxStep = It->second.MaxStep;
 
   // Check if the counter of the loop is not escaped before.
   return !isPossiblyEscaped(Pred, CounterVarRef);
@@ -326,27 +342,28 @@ static bool madeNewBranch(ExplodedNode *N, const Stmt *LoopStmt) {
 
 // updateLoopStack is called on every basic block, therefore it needs to be fast
 ProgramStateRef updateLoopStack(const Stmt *LoopStmt, ASTContext &ASTCtx,
-                                ExplodedNode *Pred, unsigned maxVisitOnPath) {
+                                ExplodedNode *Pred, unsigned maxVisitOnPath,
+                                LoopUnrollingCache &Cache) {
   auto State = Pred->getState();
-  auto LCtx = Pred->getLocationContext();
+  auto SF = Pred->getStackFrame();
 
   if (!isLoopStmt(LoopStmt))
     return State;
 
   auto LS = State->get<LoopStack>();
   if (!LS.isEmpty() && LoopStmt == LS.getHead().getLoopStmt() &&
-      LCtx == LS.getHead().getLocationContext()) {
+      SF == LS.getHead().getStackFrame()) {
     if (LS.getHead().isUnrolled() && madeNewBranch(Pred, LoopStmt)) {
       State = State->set<LoopStack>(LS.getTail());
       State = State->add<LoopStack>(
-          LoopState::getNormal(LoopStmt, LCtx, maxVisitOnPath));
+          LoopState::getNormal(LoopStmt, SF, maxVisitOnPath));
     }
     return State;
   }
   unsigned maxStep;
-  if (!shouldCompletelyUnroll(LoopStmt, ASTCtx, Pred, maxStep)) {
+  if (!shouldCompletelyUnroll(LoopStmt, ASTCtx, Pred, maxStep, Cache)) {
     State = State->add<LoopStack>(
-        LoopState::getNormal(LoopStmt, LCtx, maxVisitOnPath));
+        LoopState::getNormal(LoopStmt, SF, maxVisitOnPath));
     return State;
   }
 
@@ -355,10 +372,10 @@ ProgramStateRef updateLoopStack(const Stmt *LoopStmt, ASTContext &ASTCtx,
   unsigned innerMaxStep = maxStep * outerStep;
   if (innerMaxStep > MAXIMUM_STEP_UNROLLED)
     State = State->add<LoopStack>(
-        LoopState::getNormal(LoopStmt, LCtx, maxVisitOnPath));
+        LoopState::getNormal(LoopStmt, SF, maxVisitOnPath));
   else
     State = State->add<LoopStack>(
-        LoopState::getUnrolled(LoopStmt, LCtx, innerMaxStep));
+        LoopState::getUnrolled(LoopStmt, SF, innerMaxStep));
   return State;
 }
 

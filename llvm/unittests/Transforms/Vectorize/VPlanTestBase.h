@@ -12,18 +12,24 @@
 #ifndef LLVM_UNITTESTS_TRANSFORMS_VECTORIZE_VPLANTESTBASE_H
 #define LLVM_UNITTESTS_TRANSFORMS_VECTORIZE_VPLANTESTBASE_H
 
+#include "../lib/Transforms/Vectorize/LoopVectorizationPlanner.h"
 #include "../lib/Transforms/Vectorize/VPlan.h"
 #include "../lib/Transforms/Vectorize/VPlanHelpers.h"
 #include "../lib/Transforms/Vectorize/VPlanTransforms.h"
+#include "../lib/Transforms/Vectorize/VectorizeOptions.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BasicAliasAnalysis.h"
+#include "llvm/Analysis/BranchProbabilityInfo.h"
 #include "llvm/Analysis/IVDescriptors.h"
 #include "llvm/Analysis/LoopInfo.h"
+#include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/AsmParser/Parser.h"
+#include "llvm/IR/CycleInfo.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/Support/SourceMgr.h"
+#include "llvm/Transforms/Vectorize/LoopVectorizationLegality.h"
 #include "gtest/gtest.h"
 
 namespace llvm {
@@ -42,6 +48,8 @@ protected:
   std::unique_ptr<ScalarEvolution> SE;
   std::unique_ptr<TargetLibraryInfoImpl> TLII;
   std::unique_ptr<TargetLibraryInfo> TLI;
+  std::unique_ptr<CycleInfo> CI;
+  std::unique_ptr<BranchProbabilityInfo> BPI;
 
   MapVector<PHINode *, InductionDescriptor> Inductions;
 
@@ -65,54 +73,62 @@ protected:
     LI.reset(new LoopInfo(*DT));
     AC.reset(new AssumptionCache(F));
     SE.reset(new ScalarEvolution(F, *TLI, *AC, *DT, *LI));
+    CI.reset(new CycleInfo());
+    CI->compute(F);
+    BPI.reset(new BranchProbabilityInfo(F, *CI, TLI.get(), DT.get()));
   }
 
   /// Build the VPlan for the loop starting from \p LoopHeader.
-  VPlanPtr buildVPlan(
-      BasicBlock *LoopHeader,
-      UncountableExitStyle Style = UncountableExitStyle::NoUncountableExit,
-      bool CreateLoopRegions = true) {
+  VPlanPtr buildVPlan(BasicBlock *LoopHeader, bool HasUncountableExits = false,
+                      bool CreateLoopRegions = true) {
     Function &F = *LoopHeader->getParent();
     assert(!verifyFunction(F) && "input function must be valid");
     doAnalysis(F);
 
     Loop *L = LI->getLoopFor(LoopHeader);
     PredicatedScalarEvolution PSE(*SE, *L);
-    auto Plan = VPlanTransforms::buildVPlan0(L, *LI, IntegerType::get(*Ctx, 64),
-                                             {}, PSE);
+    auto Plan = VPlanTransforms::buildVPlan0(
+        L, *LI, IntegerType::get(*Ctx, 64), PSE,
+        PSE.getSymbolicMaxBackedgeTakenCount(), /*LVer=*/nullptr,
+        [this]() -> const BranchProbabilityInfo & { return *BPI; });
 
-    if (Style != UncountableExitStyle::NoUncountableExit) {
+    OptimizationRemarkEmitter ORE(&F);
+    if (HasUncountableExits) {
       Inductions.clear();
-      // handleEarlyExits requires induction phi recipes.
+      // handleUncountableExits requires induction phi recipes.
       for (PHINode &Phi : LoopHeader->phis()) {
         InductionDescriptor ID;
         if (InductionDescriptor::isInductionPHI(&Phi, L, PSE, ID))
           Inductions[&Phi] = ID;
       }
+      VPDominatorTree VPDT(*Plan);
       VPlanTransforms::createHeaderPhiRecipes(
-          *Plan, PSE, *L, Inductions,
+          *Plan, PSE, *L, &ORE, VPDT, Inductions,
           MapVector<PHINode *, RecurrenceDescriptor>(),
+          MapVector<PHINode *, ConditionalInductionDescriptor>(),
           SmallPtrSet<const PHINode *, 1>(), SmallPtrSet<PHINode *, 1>(),
           /*AllowReordering=*/false);
+      TargetTransformInfo TTI(DL);
+      const auto &Opts = Ctx->getLibraryOptions().get<VectorizeOptions>();
+      AAResults AA(*TLI);
+      LoopAccessInfoManager LAIs(*SE, AA, *DT, *LI, &TTI, TLI.get(), AC.get());
+      LoopVectorizationLegality Legal(
+          Opts, L, PSE, DT.get(), &TTI, TLI.get(), &F, LAIs, LI.get(), &ORE,
+          /*R=*/nullptr, /*H=*/nullptr, /*DB=*/nullptr, AC.get(),
+          /*AllowRuntimeSCEVChecks=*/false, &AA);
+      VFSelectionContext Config(Opts, TTI, &Legal, L, F, PSE,
+                                /*DB=*/nullptr, &ORE, /*Hints=*/nullptr,
+                                /*OptForSize=*/false);
+      VPlanTransforms::handleUncountableExits(*Plan, &ORE, L, PSE, *DT,
+                                              AC.get(), Config);
+    } else
+      VPlanTransforms::handleCountableEarlyExits(*Plan);
+
+    if (CreateLoopRegions) {
+      VPlanTransforms::createLoopRegions(*Plan, {});
+      VPlanTransforms::addMiddleCheck(*Plan);
     }
-
-    VPlanTransforms::handleEarlyExits(*Plan, Style, L, PSE, *DT, AC.get());
-    VPlanTransforms::addMiddleCheck(*Plan, false);
-
-    if (CreateLoopRegions)
-      VPlanTransforms::createLoopRegions(*Plan);
     return Plan;
-  }
-
-  VPlanPtr buildVPlan0(BasicBlock *LoopHeader) {
-    Function &F = *LoopHeader->getParent();
-    assert(!verifyFunction(F) && "input function must be valid");
-    doAnalysis(F);
-
-    Loop *L = LI->getLoopFor(LoopHeader);
-    PredicatedScalarEvolution PSE(*SE, *L);
-    return VPlanTransforms::buildVPlan0(L, *LI, IntegerType::get(*Ctx, 64), {},
-                                        PSE);
   }
 };
 
@@ -133,7 +149,8 @@ protected:
   }
 
   VPlan &getPlan() {
-    Plans.push_back(std::make_unique<VPlan>(ScalarHeader));
+    Plans.push_back(
+        std::make_unique<VPlan>(ScalarHeader, IntegerType::get(C, 64)));
     VPlan &Plan = *Plans.back();
     VPValue *DefaultTC = Plan.getConstantInt(32, 1024);
     Plan.setTripCount(DefaultTC);

@@ -314,6 +314,9 @@ namespace {
     QualType FieldType;
     BlockCaptureEntityKind CopyKind, DisposeKind;
     BlockFieldFlags CopyFlags, DisposeFlags;
+    // Set by computeBlockInfo once the chunk has been placed right after
+    // the block header.
+    bool Placed = false;
 
     BlockLayoutChunk(CharUnits align, CharUnits size,
                      const BlockDecl::Capture *capture, llvm::Type *type,
@@ -582,9 +585,7 @@ static void computeBlockInfo(CodeGenModule &CGM, CodeGenFunction *CGF,
 
   // First, 'this'.
   if (block->capturesCXXThis()) {
-    assert(CGF && isa_and_nonnull<CXXMethodDecl>(CGF->CurFuncDecl) &&
-           "Can't capture 'this' outside a method");
-    QualType thisType = cast<CXXMethodDecl>(CGF->CurFuncDecl)->getThisType();
+    QualType thisType = block->getCXXThisType();
 
     // Theoretically, this could be in a different address space, so
     // don't assume standard pointer size/align.
@@ -680,35 +681,31 @@ static void computeBlockInfo(CodeGenModule &CGM, CodeGenFunction *CGF,
   // which has 7 bytes of padding, as opposed to the naive solution
   // which might have less (?).
   if (endAlign < maxFieldAlign) {
-    SmallVectorImpl<BlockLayoutChunk>::iterator
-      li = layout.begin() + 1, le = layout.end();
+    // Place each chunk that the current end is aligned for. Chunks that
+    // aren't aligned are skipped and placed by the loop below. Stop once
+    // the end is aligned for the maximum field. The first chunk has the
+    // maximum alignment, so it can't be placed here and is skipped.
+    for (BlockLayoutChunk &chunk : llvm::drop_begin(layout)) {
+      // Stop once we get to the alignment of the maximum field.
+      if (endAlign >= maxFieldAlign)
+        break;
 
-    // Look for something that the header end is already
-    // satisfactorily aligned for.
-    for (; li != le && endAlign < li->Alignment; ++li)
-      ;
+      // Skip anything the current end isn't aligned for. Besides chunks
+      // that are more aligned than the header end, this includes chunks
+      // that follow something whose size is not a multiple of its
+      // alignment (e.g., an over-aligned variable).
+      if (endAlign < chunk.Alignment)
+        continue;
 
-    // If we found something that's naturally aligned for the end of
-    // the header, keep adding things...
-    if (li != le) {
-      SmallVectorImpl<BlockLayoutChunk>::iterator first = li;
-      for (; li != le; ++li) {
-        assert(endAlign >= li->Alignment);
-
-        li->setIndex(info, elementTypes.size(), blockSize);
-        elementTypes.push_back(li->Type);
-        blockSize += li->Size;
-        endAlign = getLowBit(blockSize);
-
-        // ...until we get to the alignment of the maximum field.
-        if (endAlign >= maxFieldAlign) {
-          ++li;
-          break;
-        }
-      }
-      // Don't re-append everything we just appended.
-      layout.erase(first, li);
+      chunk.setIndex(info, elementTypes.size(), blockSize);
+      elementTypes.push_back(chunk.Type);
+      blockSize += chunk.Size;
+      endAlign = getLowBit(blockSize);
+      chunk.Placed = true;
     }
+    // Erase chunks we've already placed.
+    llvm::erase_if(layout,
+                   [](const BlockLayoutChunk &chunk) { return chunk.Placed; });
   }
 
   assert(endAlign == getLowBit(blockSize));
@@ -733,26 +730,20 @@ static void computeBlockInfo(CodeGenModule &CGM, CodeGenFunction *CGF,
 
   assert(endAlign >= maxFieldAlign);
   assert(endAlign == getLowBit(blockSize));
-  // Slam everything else on now.  This works because they have
-  // strictly decreasing alignment and we expect that size is always a
-  // multiple of alignment.
-  for (SmallVectorImpl<BlockLayoutChunk>::iterator
-         li = layout.begin(), le = layout.end(); li != le; ++li) {
-    if (endAlign < li->Alignment) {
-      // size may not be multiple of alignment. This can only happen with
-      // an over-aligned variable. We will be adding a padding field to
-      // make the size be multiple of alignment.
-      CharUnits padding = li->Alignment - endAlign;
-      elementTypes.push_back(llvm::ArrayType::get(CGM.Int8Ty,
-                                                  padding.getQuantity()));
-      blockSize += padding;
-      endAlign = getLowBit(blockSize);
+  // Slam everything else on now. Captures are sorted by decreasing
+  // alignment, but a capture's size may not be a multiple of its
+  // alignment (e.g., an over-aligned variable). If the current end isn't
+  // aligned for a chunk, add padding before it.
+  for (BlockLayoutChunk &chunk : layout) {
+    CharUnits alignedSize = blockSize.alignTo(chunk.Alignment);
+    if (alignedSize != blockSize) {
+      elementTypes.push_back(llvm::ArrayType::get(
+          CGM.Int8Ty, (alignedSize - blockSize).getQuantity()));
+      blockSize = alignedSize;
     }
-    assert(endAlign >= li->Alignment);
-    li->setIndex(info, elementTypes.size(), blockSize);
-    elementTypes.push_back(li->Type);
-    blockSize += li->Size;
-    endAlign = getLowBit(blockSize);
+    chunk.setIndex(info, elementTypes.size(), blockSize);
+    elementTypes.push_back(chunk.Type);
+    blockSize += chunk.Size;
   }
 
   info.buildCaptureMap();
@@ -1028,8 +1019,8 @@ llvm::Value *CodeGenFunction::EmitBlockLiteral(const CGBlockInfo &blockInfo) {
     } else {
       // Fake up a new variable so that EmitScalarInit doesn't think
       // we're referring to the variable in its own initializer.
-      ImplicitParamDecl BlockFieldPseudoVar(getContext(), type,
-                                            ImplicitParamKind::Other);
+      auto *BlockFieldPseudoVar = ImplicitParamDecl::Create(
+          getContext(), type, ImplicitParamKind::Other);
 
       // We use one of these or the other depending on whether the
       // reference is nested.
@@ -1042,7 +1033,7 @@ llvm::Value *CodeGenFunction::EmitBlockLiteral(const CGBlockInfo &blockInfo) {
       // FIXME: Pass a specific location for the expr init so that the store is
       // attributed to a reasonable location - otherwise it may be attributed to
       // locations of subexpressions in the initialization.
-      EmitExprAsInit(&l2r, &BlockFieldPseudoVar,
+      EmitExprAsInit(&l2r, BlockFieldPseudoVar,
                      MakeAddrLValue(blockField, type, AlignmentSource::Decl),
                      /*captured by init*/ false);
     }
@@ -1094,7 +1085,7 @@ llvm::Value *CodeGenFunction::EmitBlockLiteral(const CGBlockInfo &blockInfo) {
       auto *EWC = llvm::dyn_cast_or_null<ExprWithCleanups>(RetExpr);
       if (EWC)
         for (auto &C : EWC->getObjects())
-          if (auto *BD = C.dyn_cast<BlockDecl *>())
+          if (auto *BD = dyn_cast<BlockDecl *>(C))
             if (BD == blockDecl)
               return true;
       return false;
@@ -1418,7 +1409,8 @@ void CodeGenFunction::setBlockContextParameter(const ImplicitParamDecl *D,
 
   // Allocate a stack slot like for any local variable to guarantee optimal
   // debug info at -O0. The mem2reg pass will eliminate it when optimizing.
-  RawAddress alloc = CreateMemTemp(D->getType(), D->getName() + ".addr");
+  RawAddress alloc =
+      CreateMemTempWithoutCast(D->getType(), D->getName() + ".addr");
   Builder.CreateStore(arg, alloc);
   if (CGDebugInfo *DI = getDebugInfo()) {
     if (CGM.getCodeGenOpts().hasReducedDebugInfo()) {
@@ -1490,10 +1482,10 @@ llvm::Function *CodeGenFunction::GenerateBlockFunction(
 
   const IdentifierInfo *II = &CGM.getContext().Idents.get(".block_descriptor");
 
-  ImplicitParamDecl SelfDecl(getContext(), const_cast<BlockDecl *>(blockDecl),
-                             SourceLocation(), II, selfTy,
-                             ImplicitParamKind::ObjCSelf);
-  args.push_back(&SelfDecl);
+  auto *SelfDecl = ImplicitParamDecl::Create(
+      getContext(), const_cast<BlockDecl *>(blockDecl), SourceLocation(), II,
+      selfTy, ImplicitParamKind::ObjCSelf);
+  args.push_back(SelfDecl);
 
   // Now add the rest of the parameters.
   args.append(blockDecl->param_begin(), blockDecl->param_end());
@@ -1557,8 +1549,8 @@ llvm::Function *CodeGenFunction::GenerateBlockFunction(
     if (!capture.isConstant()) continue;
 
     CharUnits align = getContext().getDeclAlign(variable);
-    Address alloca =
-      CreateMemTemp(variable->getType(), align, "block.captured-const");
+    Address alloca = CreateMemTempWithoutCast(variable->getType(), align,
+                                              "block.captured-const");
 
     Builder.CreateStore(capture.getConstant(), alloca);
 
@@ -1575,6 +1567,7 @@ llvm::Function *CodeGenFunction::GenerateBlockFunction(
   else {
     PGO->assignRegionCounters(GlobalDecl(blockDecl), fn);
     incrementProfileCounter(blockDecl->getBody());
+    maybeCreateMCDCCondBitmap();
     EmitStmt(blockDecl->getBody());
   }
 
@@ -1586,7 +1579,7 @@ llvm::Function *CodeGenFunction::GenerateBlockFunction(
     entry_ptr = entry_ptr->getNextNode()->getIterator();
   else
     entry_ptr = entry->end();
-  Builder.SetInsertPoint(entry, entry_ptr);
+  Builder.SetInsertPoint(entry_ptr);
 
   // Emit debug information for all the DeclRefExprs.
   // FIXME: also for 'this'
@@ -1910,7 +1903,7 @@ static void setBlockHelperAttributesVisibility(bool CapturesNonExternalType,
     Fn->setVisibility(llvm::GlobalValue::HiddenVisibility);
     Fn->setUnnamedAddr(llvm::GlobalValue::UnnamedAddr::Global);
     CGM.SetLLVMFunctionAttributes(GlobalDecl(), FI, Fn, /*IsThunk=*/false);
-    CGM.SetLLVMFunctionAttributesForDefinition(nullptr, Fn);
+    CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), Fn);
   }
 }
 /// Generate the copy-helper function for a block closure object:
@@ -1934,12 +1927,12 @@ CodeGenFunction::GenerateCopyHelperFunction(const CGBlockInfo &blockInfo) {
 
   QualType ReturnTy = C.VoidTy;
 
-  FunctionArgList args;
-  ImplicitParamDecl DstDecl(C, C.VoidPtrTy, ImplicitParamKind::Other);
-  args.push_back(&DstDecl);
-  ImplicitParamDecl SrcDecl(C, C.VoidPtrTy, ImplicitParamKind::Other);
-  args.push_back(&SrcDecl);
+  auto *DstDecl =
+      ImplicitParamDecl::Create(C, C.VoidPtrTy, ImplicitParamKind::Other);
+  auto *SrcDecl =
+      ImplicitParamDecl::Create(C, C.VoidPtrTy, ImplicitParamKind::Other);
 
+  FunctionArgList args{DstDecl, SrcDecl};
   const CGFunctionInfo &FI =
       CGM.getTypes().arrangeBuiltinFunctionDeclaration(ReturnTy, args);
 
@@ -1953,20 +1946,16 @@ CodeGenFunction::GenerateCopyHelperFunction(const CGBlockInfo &blockInfo) {
   if (CGM.supportsCOMDAT())
     Fn->setComdat(CGM.getModule().getOrInsertComdat(FuncName));
 
-  SmallVector<QualType, 2> ArgTys;
-  ArgTys.push_back(C.VoidPtrTy);
-  ArgTys.push_back(C.VoidPtrTy);
-
   setBlockHelperAttributesVisibility(blockInfo.CapturesNonExternalType, Fn, FI,
                                      CGM);
   StartFunction(GlobalDecl(), ReturnTy, Fn, FI, args);
   auto AL = ApplyDebugLocation::CreateArtificial(*this);
 
-  Address src = GetAddrOfLocalVar(&SrcDecl);
+  Address src = GetAddrOfLocalVar(SrcDecl);
   src = Address(Builder.CreateLoad(src), blockInfo.StructureType,
                 blockInfo.BlockAlign);
 
-  Address dst = GetAddrOfLocalVar(&DstDecl);
+  Address dst = GetAddrOfLocalVar(DstDecl);
   dst = Address(Builder.CreateLoad(dst), blockInfo.StructureType,
                 blockInfo.BlockAlign);
 
@@ -2131,10 +2120,10 @@ CodeGenFunction::GenerateDestroyHelperFunction(const CGBlockInfo &blockInfo) {
 
   QualType ReturnTy = C.VoidTy;
 
-  FunctionArgList args;
-  ImplicitParamDecl SrcDecl(C, C.VoidPtrTy, ImplicitParamKind::Other);
-  args.push_back(&SrcDecl);
+  auto *SrcDecl =
+      ImplicitParamDecl::Create(C, C.VoidPtrTy, ImplicitParamKind::Other);
 
+  FunctionArgList args{SrcDecl};
   const CGFunctionInfo &FI =
       CGM.getTypes().arrangeBuiltinFunctionDeclaration(ReturnTy, args);
 
@@ -2148,9 +2137,6 @@ CodeGenFunction::GenerateDestroyHelperFunction(const CGBlockInfo &blockInfo) {
   if (CGM.supportsCOMDAT())
     Fn->setComdat(CGM.getModule().getOrInsertComdat(FuncName));
 
-  SmallVector<QualType, 1> ArgTys;
-  ArgTys.push_back(C.VoidPtrTy);
-
   setBlockHelperAttributesVisibility(blockInfo.CapturesNonExternalType, Fn, FI,
                                      CGM);
   StartFunction(GlobalDecl(), ReturnTy, Fn, FI, args);
@@ -2158,7 +2144,7 @@ CodeGenFunction::GenerateDestroyHelperFunction(const CGBlockInfo &blockInfo) {
 
   auto AL = ApplyDebugLocation::CreateArtificial(*this);
 
-  Address src = GetAddrOfLocalVar(&SrcDecl);
+  Address src = GetAddrOfLocalVar(SrcDecl);
   src = Address(Builder.CreateLoad(src), blockInfo.StructureType,
                 blockInfo.BlockAlign);
 
@@ -2400,13 +2386,12 @@ generateByrefCopyHelper(CodeGenFunction &CGF, const BlockByrefInfo &byrefInfo,
 
   QualType ReturnTy = Context.VoidTy;
 
-  FunctionArgList args;
-  ImplicitParamDecl Dst(Context, Context.VoidPtrTy, ImplicitParamKind::Other);
-  args.push_back(&Dst);
+  auto *Dst = ImplicitParamDecl::Create(Context, Context.VoidPtrTy,
+                                        ImplicitParamKind::Other);
+  auto *Src = ImplicitParamDecl::Create(Context, Context.VoidPtrTy,
+                                        ImplicitParamKind::Other);
 
-  ImplicitParamDecl Src(Context, Context.VoidPtrTy, ImplicitParamKind::Other);
-  args.push_back(&Src);
-
+  FunctionArgList args{Dst, Src};
   const CGFunctionInfo &FI =
       CGF.CGM.getTypes().arrangeBuiltinFunctionDeclaration(ReturnTy, args);
 
@@ -2418,10 +2403,6 @@ generateByrefCopyHelper(CodeGenFunction &CGF, const BlockByrefInfo &byrefInfo,
     llvm::Function::Create(LTy, llvm::GlobalValue::InternalLinkage,
                            "__Block_byref_object_copy_", &CGF.CGM.getModule());
 
-  SmallVector<QualType, 2> ArgTys;
-  ArgTys.push_back(Context.VoidPtrTy);
-  ArgTys.push_back(Context.VoidPtrTy);
-
   CGF.CGM.SetInternalFunctionAttributes(GlobalDecl(), Fn, FI);
 
   CGF.StartFunction(GlobalDecl(), ReturnTy, Fn, FI, args);
@@ -2430,14 +2411,14 @@ generateByrefCopyHelper(CodeGenFunction &CGF, const BlockByrefInfo &byrefInfo,
 
   if (generator.needsCopy()) {
     // dst->x
-    Address destField = CGF.GetAddrOfLocalVar(&Dst);
+    Address destField = CGF.GetAddrOfLocalVar(Dst);
     destField = Address(CGF.Builder.CreateLoad(destField), byrefInfo.Type,
                         byrefInfo.ByrefAlignment);
     destField =
         CGF.emitBlockByrefAddress(destField, byrefInfo, false, "dest-object");
 
     // src->x
-    Address srcField = CGF.GetAddrOfLocalVar(&Src);
+    Address srcField = CGF.GetAddrOfLocalVar(Src);
     srcField = Address(CGF.Builder.CreateLoad(srcField), byrefInfo.Type,
                        byrefInfo.ByrefAlignment);
     srcField =
@@ -2467,11 +2448,10 @@ generateByrefDisposeHelper(CodeGenFunction &CGF,
   ASTContext &Context = CGF.getContext();
   QualType R = Context.VoidTy;
 
-  FunctionArgList args;
-  ImplicitParamDecl Src(CGF.getContext(), Context.VoidPtrTy,
-                        ImplicitParamKind::Other);
-  args.push_back(&Src);
+  auto *Src = ImplicitParamDecl::Create(CGF.getContext(), Context.VoidPtrTy,
+                                        ImplicitParamKind::Other);
 
+  FunctionArgList args{Src};
   const CGFunctionInfo &FI =
     CGF.CGM.getTypes().arrangeBuiltinFunctionDeclaration(R, args);
 
@@ -2484,9 +2464,6 @@ generateByrefDisposeHelper(CodeGenFunction &CGF,
                            "__Block_byref_object_dispose_",
                            &CGF.CGM.getModule());
 
-  SmallVector<QualType, 1> ArgTys;
-  ArgTys.push_back(Context.VoidPtrTy);
-
   CGF.CGM.SetInternalFunctionAttributes(GlobalDecl(), Fn, FI);
 
   CGF.StartFunction(GlobalDecl(), R, Fn, FI, args);
@@ -2494,7 +2471,7 @@ generateByrefDisposeHelper(CodeGenFunction &CGF,
   auto AL = ApplyDebugLocation::CreateArtificial(CGF);
 
   if (generator.needsDispose()) {
-    Address addr = CGF.GetAddrOfLocalVar(&Src);
+    Address addr = CGF.GetAddrOfLocalVar(Src);
     addr = Address(CGF.Builder.CreateLoad(addr), byrefInfo.Type,
                    byrefInfo.ByrefAlignment);
     addr = CGF.emitBlockByrefAddress(addr, byrefInfo, false, "object");
@@ -2523,16 +2500,15 @@ static T *buildByrefHelpers(CodeGenModule &CGM, const BlockByrefInfo &byrefInfo,
   llvm::FoldingSetNodeID id;
   generator.Profile(id);
 
-  void *insertPos;
-  BlockByrefHelpers *node
-    = CGM.ByrefHelpersCache.FindNodeOrInsertPos(id, insertPos);
+  llvm::FoldingSetInsertToken InsertToken;
+  BlockByrefHelpers *node = CGM.ByrefHelpersCache.lookup(id, InsertToken);
   if (node) return static_cast<T*>(node);
 
   generator.CopyHelper = buildByrefCopyHelper(CGM, byrefInfo, generator);
   generator.DisposeHelper = buildByrefDisposeHelper(CGM, byrefInfo, generator);
 
   T *copy = new (CGM.getContext()) T(std::forward<T>(generator));
-  CGM.ByrefHelpersCache.InsertNode(copy, insertPos);
+  CGM.ByrefHelpersCache.insert(copy, InsertToken);
   return copy;
 }
 

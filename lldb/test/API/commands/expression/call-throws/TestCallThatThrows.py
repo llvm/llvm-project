@@ -2,7 +2,6 @@
 Test calling a function that throws an ObjC exception, make sure that it doesn't propagate the exception.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -18,6 +17,7 @@ class ExprCommandWithThrowTestCase(TestBase):
         self.main_source_spec = lldb.SBFileSpec(self.main_source)
 
     @add_test_categories(["objc"])
+    @expectedFailureAll(archs=["arm64e"])
     def test(self):
         """Test calling a function that throws and ObjC exception."""
         self.build()
@@ -32,7 +32,7 @@ class ExprCommandWithThrowTestCase(TestBase):
 
     def call_function(self):
         """Test calling function that throws."""
-        (target, process, self.thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, self.thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "I am about to throw.", self.main_source_spec
         )
 

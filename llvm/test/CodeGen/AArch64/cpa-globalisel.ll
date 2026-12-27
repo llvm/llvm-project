@@ -65,13 +65,12 @@ define void @maddpt1(i32 %pos, ptr %val) {
 ;
 ; CHECK-CPA-O3-LABEL: maddpt1:
 ; CHECK-CPA-O3:       // %bb.0: // %entry
-; CHECK-CPA-O3-NEXT:    // kill: def $w0 killed $w0 def $x0
-; CHECK-CPA-O3-NEXT:    sxtw x9, w0
 ; CHECK-CPA-O3-NEXT:    mov w8, #48 // =0x30
 ; CHECK-CPA-O3-NEXT:    ldr q0, [x1]
-; CHECK-CPA-O3-NEXT:    adrp x10, array2
-; CHECK-CPA-O3-NEXT:    add x10, x10, :lo12:array2
-; CHECK-CPA-O3-NEXT:    maddpt x8, x9, x8, x10
+; CHECK-CPA-O3-NEXT:    adrp x9, array2
+; CHECK-CPA-O3-NEXT:    add x9, x9, :lo12:array2
+; CHECK-CPA-O3-NEXT:    smull x8, w0, w8
+; CHECK-CPA-O3-NEXT:    addpt x8, x9, x8
 ; CHECK-CPA-O3-NEXT:    str q0, [x8]
 ; CHECK-CPA-O3-NEXT:    ldr q0, [x1, #16]
 ; CHECK-CPA-O3-NEXT:    str q0, [x8, #16]
@@ -665,8 +664,8 @@ define hidden void @multidim() {
 ; CHECK-CPA-O0-NEXT:    add w9, w9, #1
 ; CHECK-CPA-O0-NEXT:    ldrb w8, [x8, w9, sxtw]
 ; CHECK-CPA-O0-NEXT:    uxtb w8, w8
-; CHECK-CPA-O0-NEXT:    cbz w8, .LBB14_2
-; CHECK-CPA-O0-NEXT:    b .LBB14_1
+; CHECK-CPA-O0-NEXT:    cbnz w8, .LBB14_1
+; CHECK-CPA-O0-NEXT:    b .LBB14_2
 ; CHECK-CPA-O0-NEXT:  .LBB14_1:
 ; CHECK-CPA-O0-NEXT:    ldr x0, [sp, #8] // 8-byte Reload
 ; CHECK-CPA-O0-NEXT:    bl printf
@@ -718,8 +717,8 @@ define hidden void @multidim() {
 ; CHECK-NOCPA-O0-NEXT:    add w9, w9, #1
 ; CHECK-NOCPA-O0-NEXT:    ldrb w8, [x8, w9, sxtw]
 ; CHECK-NOCPA-O0-NEXT:    uxtb w8, w8
-; CHECK-NOCPA-O0-NEXT:    cbz w8, .LBB14_2
-; CHECK-NOCPA-O0-NEXT:    b .LBB14_1
+; CHECK-NOCPA-O0-NEXT:    cbnz w8, .LBB14_1
+; CHECK-NOCPA-O0-NEXT:    b .LBB14_2
 ; CHECK-NOCPA-O0-NEXT:  .LBB14_1:
 ; CHECK-NOCPA-O0-NEXT:    ldr x0, [sp, #8] // 8-byte Reload
 ; CHECK-NOCPA-O0-NEXT:    bl printf

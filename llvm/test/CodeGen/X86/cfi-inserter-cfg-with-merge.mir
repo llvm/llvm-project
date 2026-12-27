@@ -1,4 +1,5 @@
 # RUN: llc -o - %s -mtriple=x86_64-- -verify-cfiinstrs -run-pass=cfi-instr-inserter
+# RUN: llc -o - %s -mtriple=x86_64-- -verify-cfiinstrs -passes=cfi-instr-inserter
 
 --- |
   define void @foo() { ret void }
@@ -7,6 +8,7 @@
 name: foo
 body: |
   bb.0:
+    liveins: $eflags
     JCC_1 %bb.3, 4, implicit $eflags
   bb.1:
     CFI_INSTRUCTION def_cfa_offset 24

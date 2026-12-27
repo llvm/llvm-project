@@ -161,21 +161,21 @@ define <4 x i16> @sdiv_v4i16(<4 x i16> %x, <4 x i16> %y, <4 x i1> %m) {
 ; CHECK-NEXT:    mffprwz 5, 1
 ; CHECK-NEXT:    mffprwz 6, 2
 ; CHECK-NEXT:    mtvsrd 36, 3
+; CHECK-NEXT:    mfvsrd 3, 34
 ; CHECK-NEXT:    mtvsrd 37, 4
 ; CHECK-NEXT:    mtvsrd 32, 5
-; CHECK-NEXT:    mfvsrd 5, 34
-; CHECK-NEXT:    rldicl 8, 5, 48, 48
-; CHECK-NEXT:    rldicl 9, 5, 32, 48
+; CHECK-NEXT:    rldicl 8, 3, 48, 48
+; CHECK-NEXT:    rldicl 9, 3, 32, 48
 ; CHECK-NEXT:    extsh 8, 8
 ; CHECK-NEXT:    extsh 9, 9
 ; CHECK-NEXT:    vmrghh 5, 0, 5
 ; CHECK-NEXT:    mtvsrd 32, 6
 ; CHECK-NEXT:    vmrghh 4, 0, 4
 ; CHECK-NEXT:    mtvsrd 32, 7
-; CHECK-NEXT:    clrldi 7, 5, 48
-; CHECK-NEXT:    rldicl 5, 5, 16, 48
+; CHECK-NEXT:    clrldi 7, 3, 48
+; CHECK-NEXT:    rldicl 3, 3, 16, 48
 ; CHECK-NEXT:    extsh 7, 7
-; CHECK-NEXT:    extsh 5, 5
+; CHECK-NEXT:    extsh 3, 3
 ; CHECK-NEXT:    xxmrglw 1, 36, 37
 ; CHECK-NEXT:    vspltish 4, 15
 ; CHECK-NEXT:    vsplth 0, 0, 3
@@ -184,49 +184,49 @@ define <4 x i16> @sdiv_v4i16(<4 x i16> %x, <4 x i16> %y, <4 x i1> %m) {
 ; CHECK-NEXT:    xxmrgld 37, 0, 1
 ; CHECK-NEXT:    xxswapd 1, 34
 ; CHECK-NEXT:    vslh 5, 5, 4
-; CHECK-NEXT:    mffprd 3, 1
+; CHECK-NEXT:    mffprd 4, 1
 ; CHECK-NEXT:    vsrah 4, 5, 4
-; CHECK-NEXT:    clrldi 10, 3, 48
-; CHECK-NEXT:    rldicl 11, 3, 48, 48
+; CHECK-NEXT:    clrldi 10, 4, 48
+; CHECK-NEXT:    rldicl 11, 4, 48, 48
 ; CHECK-NEXT:    extsh 10, 10
 ; CHECK-NEXT:    extsh 11, 11
 ; CHECK-NEXT:    xxsel 0, 32, 35, 36
-; CHECK-NEXT:    mffprd 6, 0
-; CHECK-NEXT:    clrldi 12, 6, 48
+; CHECK-NEXT:    mffprd 5, 0
+; CHECK-NEXT:    clrldi 12, 5, 48
 ; CHECK-NEXT:    extsh 12, 12
 ; CHECK-NEXT:    divw 7, 7, 12
-; CHECK-NEXT:    rldicl 12, 6, 48, 48
+; CHECK-NEXT:    rldicl 12, 5, 48, 48
 ; CHECK-NEXT:    extsh 12, 12
 ; CHECK-NEXT:    divw 8, 8, 12
+; CHECK-NEXT:    rldicl 12, 5, 32, 48
+; CHECK-NEXT:    rldicl 5, 5, 16, 48
 ; CHECK-NEXT:    xxswapd 2, 0
-; CHECK-NEXT:    mffprd 4, 2
-; CHECK-NEXT:    rldicl 12, 6, 32, 48
-; CHECK-NEXT:    rldicl 6, 6, 16, 48
-; CHECK-NEXT:    extsh 6, 6
+; CHECK-NEXT:    mffprd 6, 2
+; CHECK-NEXT:    extsh 5, 5
 ; CHECK-NEXT:    extsh 12, 12
-; CHECK-NEXT:    divw 5, 5, 6
-; CHECK-NEXT:    clrldi 6, 4, 48
+; CHECK-NEXT:    divw 3, 3, 5
+; CHECK-NEXT:    clrldi 5, 6, 48
 ; CHECK-NEXT:    divw 9, 9, 12
-; CHECK-NEXT:    rldicl 12, 3, 32, 48
-; CHECK-NEXT:    rldicl 3, 3, 16, 48
-; CHECK-NEXT:    extsh 6, 6
+; CHECK-NEXT:    rldicl 12, 4, 32, 48
+; CHECK-NEXT:    extsh 5, 5
 ; CHECK-NEXT:    extsh 12, 12
-; CHECK-NEXT:    extsh 3, 3
-; CHECK-NEXT:    divw 6, 10, 6
-; CHECK-NEXT:    rldicl 10, 4, 48, 48
+; CHECK-NEXT:    divw 5, 10, 5
+; CHECK-NEXT:    rldicl 10, 6, 48, 48
 ; CHECK-NEXT:    extsh 10, 10
 ; CHECK-NEXT:    mtvsrd 34, 7
 ; CHECK-NEXT:    divw 10, 11, 10
-; CHECK-NEXT:    rldicl 11, 4, 32, 48
-; CHECK-NEXT:    rldicl 4, 4, 16, 48
+; CHECK-NEXT:    rldicl 11, 6, 32, 48
 ; CHECK-NEXT:    extsh 11, 11
-; CHECK-NEXT:    extsh 4, 4
 ; CHECK-NEXT:    mtvsrd 35, 8
 ; CHECK-NEXT:    divw 11, 12, 11
-; CHECK-NEXT:    divw 3, 3, 4
+; CHECK-NEXT:    mtvsrd 37, 3
+; CHECK-NEXT:    rldicl 3, 4, 16, 48
+; CHECK-NEXT:    rldicl 4, 6, 16, 48
 ; CHECK-NEXT:    mtvsrd 36, 9
-; CHECK-NEXT:    mtvsrd 37, 5
-; CHECK-NEXT:    mtvsrd 32, 6
+; CHECK-NEXT:    extsh 3, 3
+; CHECK-NEXT:    extsh 4, 4
+; CHECK-NEXT:    divw 3, 3, 4
+; CHECK-NEXT:    mtvsrd 32, 5
 ; CHECK-NEXT:    vmrghh 2, 3, 2
 ; CHECK-NEXT:    vmrghh 3, 5, 4
 ; CHECK-NEXT:    mtvsrd 36, 10
@@ -331,41 +331,37 @@ define <2 x i128> @sdiv_v2i128(<2 x i128> %x, <2 x i128> %y, <2 x i1> %m) nounwi
 define <3 x i10> @sdiv_v3i10(<3 x i10> %x, <3 x i10> %y, <3 x i1> %m) {
 ; CHECK-LABEL: sdiv_v3i10:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    mtfprwz 0, 9
-; CHECK-NEXT:    mtfprwz 1, 10
-; CHECK-NEXT:    addis 9, 2, .LCPI7_0@toc@ha
-; CHECK-NEXT:    addi 9, 9, .LCPI7_0@toc@l
-; CHECK-NEXT:    mtvsrwz 38, 8
+; CHECK-NEXT:    lbz 12, 96(1)
+; CHECK-NEXT:    li 11, 0
+; CHECK-NEXT:    mtfprwz 2, 7
+; CHECK-NEXT:    rldimi 9, 10, 32, 0
+; CHECK-NEXT:    mtvsrwz 33, 8
 ; CHECK-NEXT:    vspltisw 4, 11
+; CHECK-NEXT:    xxleqv 38, 38, 38
 ; CHECK-NEXT:    vadduwm 4, 4, 4
-; CHECK-NEXT:    lxvd2x 2, 0, 9
-; CHECK-NEXT:    xxmrghw 35, 1, 0
+; CHECK-NEXT:    rldimi 12, 11, 32, 0
+; CHECK-NEXT:    addis 11, 2, .LCPI7_0@toc@ha
+; CHECK-NEXT:    addi 11, 11, .LCPI7_0@toc@l
+; CHECK-NEXT:    mtfprd 1, 12
+; CHECK-NEXT:    lxvd2x 0, 0, 11
+; CHECK-NEXT:    xxswapd 34, 0
 ; CHECK-NEXT:    mtfprwz 0, 6
-; CHECK-NEXT:    lbz 6, 96(1)
-; CHECK-NEXT:    mtfprwz 1, 7
-; CHECK-NEXT:    mtvsrwz 32, 6
-; CHECK-NEXT:    addis 6, 2, .LCPI7_1@toc@ha
-; CHECK-NEXT:    addi 6, 6, .LCPI7_1@toc@l
-; CHECK-NEXT:    xxswapd 34, 2
-; CHECK-NEXT:    xxmrghw 37, 1, 0
-; CHECK-NEXT:    mtfprwz 1, 4
-; CHECK-NEXT:    lxvd2x 0, 0, 6
-; CHECK-NEXT:    vperm 5, 6, 5, 2
-; CHECK-NEXT:    mtvsrwz 38, 5
-; CHECK-NEXT:    vslw 5, 5, 4
-; CHECK-NEXT:    vsraw 5, 5, 4
-; CHECK-NEXT:    vperm 3, 0, 3, 2
-; CHECK-NEXT:    xxswapd 32, 0
+; CHECK-NEXT:    xxmrghw 35, 2, 0
+; CHECK-NEXT:    mtfprd 0, 9
+; CHECK-NEXT:    vperm 3, 1, 3, 2
+; CHECK-NEXT:    mtvsrwz 33, 5
+; CHECK-NEXT:    vslw 3, 3, 4
+; CHECK-NEXT:    vsraw 3, 3, 4
+; CHECK-NEXT:    xxmrghd 37, 1, 0
 ; CHECK-NEXT:    mtfprwz 0, 3
-; CHECK-NEXT:    xxland 35, 35, 32
-; CHECK-NEXT:    xxleqv 32, 32, 32
-; CHECK-NEXT:    vslw 3, 3, 0
-; CHECK-NEXT:    vsraw 3, 3, 0
-; CHECK-NEXT:    xxmrghw 33, 1, 0
-; CHECK-NEXT:    vperm 1, 6, 1, 2
-; CHECK-NEXT:    vspltisw 6, 1
-; CHECK-NEXT:    xxsel 0, 38, 37, 35
-; CHECK-NEXT:    vslw 3, 1, 4
+; CHECK-NEXT:    mtfprwz 1, 4
+; CHECK-NEXT:    vslw 5, 5, 6
+; CHECK-NEXT:    vsraw 5, 5, 6
+; CHECK-NEXT:    xxmrghw 32, 1, 0
+; CHECK-NEXT:    vperm 0, 1, 0, 2
+; CHECK-NEXT:    vspltisw 1, 1
+; CHECK-NEXT:    xxsel 0, 33, 35, 37
+; CHECK-NEXT:    vslw 3, 0, 4
 ; CHECK-NEXT:    vsraw 3, 3, 4
 ; CHECK-NEXT:    xxswapd 1, 0
 ; CHECK-NEXT:    xxsldwi 3, 0, 0, 1
@@ -374,10 +370,10 @@ define <3 x i10> @sdiv_v3i10(<3 x i10> %x, <3 x i10> %y, <3 x i1> %m) {
 ; CHECK-NEXT:    xxsldwi 4, 35, 35, 1
 ; CHECK-NEXT:    mffprwz 4, 2
 ; CHECK-NEXT:    divw 3, 4, 3
-; CHECK-NEXT:    mffprwz 4, 3
+; CHECK-NEXT:    mffprwz 4, 4
 ; CHECK-NEXT:    mtfprwz 1, 3
-; CHECK-NEXT:    mffprwz 3, 4
-; CHECK-NEXT:    divw 3, 3, 4
+; CHECK-NEXT:    mffprwz 3, 3
+; CHECK-NEXT:    divw 3, 4, 3
 ; CHECK-NEXT:    mfvsrwz 4, 35
 ; CHECK-NEXT:    mtfprwz 2, 3
 ; CHECK-NEXT:    mffprwz 3, 0

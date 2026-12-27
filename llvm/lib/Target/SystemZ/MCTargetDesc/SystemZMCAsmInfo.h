@@ -19,17 +19,14 @@ enum SystemZAsmDialect { AD_GNU = 0, AD_HLASM = 1 };
 
 class SystemZMCAsmInfoELF : public MCAsmInfoELF {
 public:
-  explicit SystemZMCAsmInfoELF(const Triple &TT);
+  explicit SystemZMCAsmInfoELF(const Triple &TT,
+                               const MCTargetOptions &Options);
 };
 
 class SystemZMCAsmInfoGOFF : public MCAsmInfoGOFF {
 public:
-  explicit SystemZMCAsmInfoGOFF(const Triple &TT);
-  bool isAcceptableChar(char C) const override;
-  void printSpecifierExpr(raw_ostream &OS,
-                          const MCSpecifierExpr &Expr) const override;
-  bool evaluateAsRelocatableImpl(const MCSpecifierExpr &Expr, MCValue &Res,
-                                 const MCAssembler *Asm) const override;
+  explicit SystemZMCAsmInfoGOFF(const Triple &TT,
+                                const MCTargetOptions &Options);
 };
 
 namespace SystemZ {
@@ -52,6 +49,7 @@ enum {
   S_RCon, // Address of ADA of symbol.
   S_VCon, // Address of external function symbol.
   S_QCon, // Class-based offset.
+  S_JCon, // Length of element or part.
 };
 } // namespace SystemZ
 

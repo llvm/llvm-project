@@ -69,20 +69,20 @@ class TestGdbRemoteAuxvSupport(gdbremote_testcase.GdbRemoteTestCaseBase):
         self.assertIsNotNone(content_raw)
         return (word_size, self.decode_gdbremote_binary(content_raw))
 
-    @skipIfWindows  # no auxv support.
-    @skipIfDarwin
+    @requireNotWindows("no auxv support.")
+    @requireNotDarwin("no auxv support.")
     def test_supports_auxv(self):
         self.build()
         self.set_inferior_startup_launch()
         self.assertTrue(self.has_auxv_support())
 
-    @skipIfWindows
+    @requireNotWindows("no auxv support.")
     @expectedFailureNetBSD
     def test_auxv_data_is_correct_size(self):
         self.build()
         self.set_inferior_startup_launch()
 
-        (word_size, auxv_data) = self.get_raw_auxv_data()
+        word_size, auxv_data = self.get_raw_auxv_data()
         self.assertIsNotNone(auxv_data)
 
         # Ensure auxv data is a multiple of 2*word_size (there should be two
@@ -90,13 +90,13 @@ class TestGdbRemoteAuxvSupport(gdbremote_testcase.GdbRemoteTestCaseBase):
         self.assertEqual(len(auxv_data) % (2 * word_size), 0)
         self.trace("auxv contains {} entries".format(len(auxv_data) / (2 * word_size)))
 
-    @skipIfWindows
+    @requireNotWindows("no auxv support.")
     @expectedFailureNetBSD
     def test_auxv_keys_look_valid(self):
         self.build()
         self.set_inferior_startup_launch()
 
-        (word_size, auxv_data) = self.get_raw_auxv_data()
+        word_size, auxv_data = self.get_raw_auxv_data()
         self.assertIsNotNone(auxv_data)
 
         # Grab endian.
@@ -120,7 +120,7 @@ class TestGdbRemoteAuxvSupport(gdbremote_testcase.GdbRemoteTestCaseBase):
             self.assertGreaterEqual(auxv_key, 1)
             self.assertLessEqual(auxv_key, 2500)
 
-    @skipIfWindows
+    @requireNotWindows("no auxv support.")
     @expectedFailureNetBSD
     def test_auxv_chunked_reads_work(self):
         self.build()
@@ -130,7 +130,7 @@ class TestGdbRemoteAuxvSupport(gdbremote_testcase.GdbRemoteTestCaseBase):
         # return the same data as a single larger read.
 
         # Grab the auxv data with a single large read here.
-        (word_size, auxv_data) = self.get_raw_auxv_data()
+        word_size, auxv_data = self.get_raw_auxv_data()
         self.assertIsNotNone(auxv_data)
 
         # Grab endian.

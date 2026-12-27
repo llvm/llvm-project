@@ -10,7 +10,6 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#include "DXILFlattenArrays.h"
 #include "DirectX.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLExtras.h"
@@ -23,7 +22,6 @@
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include <cassert>
-#include <cstddef>
 #include <cstdint>
 #include <utility>
 
@@ -218,11 +216,6 @@ bool DXILFlattenArraysVisitor::visitGetElementPtrInst(GetElementPtrInst &GEP) {
     return false;
 
   Value *PtrOperand = GEP.getPointerOperand();
-  // It shouldn't(?) be possible for the pointer operand of a GEP to be a PHI
-  // node unless HLSL has pointers. If this assumption is incorrect or HLSL gets
-  // pointer types, then the handling of this case can be implemented later.
-  assert(!isa<PHINode>(PtrOperand) &&
-         "Pointer operand of GEP should not be a PHI Node");
 
   // Replace a GEP ConstantExpr pointer operand with a GEP instruction so that
   // it can be visited
@@ -232,14 +225,10 @@ bool DXILFlattenArraysVisitor::visitGetElementPtrInst(GetElementPtrInst &GEP) {
         cast<GetElementPtrInst>(PtrOpGEPCE->getAsInstruction());
     OldGEPI->insertBefore(GEP.getIterator());
 
-    IRBuilder<> Builder(&GEP);
     SmallVector<Value *> Indices(GEP.indices());
-    Value *NewGEP =
-        Builder.CreateGEP(GEP.getSourceElementType(), OldGEPI, Indices,
-                          GEP.getName(), GEP.getNoWrapFlags());
-    assert(isa<GetElementPtrInst>(NewGEP) &&
-           "Expected newly-created GEP to be an instruction");
-    GetElementPtrInst *NewGEPI = cast<GetElementPtrInst>(NewGEP);
+    GetElementPtrInst *NewGEPI = GetElementPtrInst::Create(
+        GEP.getSourceElementType(), OldGEPI, Indices, GEP.getNoWrapFlags(),
+        GEP.getName(), GEP.getIterator());
 
     GEP.replaceAllUsesWith(NewGEPI);
     GEP.eraseFromParent();
@@ -290,14 +279,14 @@ bool DXILFlattenArraysVisitor::visitGetElementPtrInst(GetElementPtrInst &GEP) {
       RootTy = GlobalVar->getValueType();
     } else if (auto *Alloca = dyn_cast<AllocaInst>(PtrOperand))
       RootTy = Alloca->getAllocatedType();
-    assert(!isMultiDimensionalArray(RootTy) &&
-           "Expected root array type to be flattened");
-
     // If the root type is not an array, we don't need to do any flattening
     if (!isa<ArrayType>(RootTy))
       return false;
 
-    Info.RootFlattenedArrayType = cast<ArrayType>(RootTy);
+    // Through a PHI, the GEP source type still describes the original array.
+    // Keep offsets relative to that pointer, using an equivalent flat type.
+    auto [TotalElements, BaseType] = getElementCountAndType(RootTy);
+    Info.RootFlattenedArrayType = ArrayType::get(BaseType, TotalElements);
   }
 
   // GEPs without users or GEPs with non-GEP users should be replaced such that
@@ -311,8 +300,7 @@ bool DXILFlattenArraysVisitor::visitGetElementPtrInst(GetElementPtrInst &GEP) {
   if (ReplaceThisGEP) {
     unsigned BytesPerElem =
         DL.getTypeAllocSize(Info.RootFlattenedArrayType->getArrayElementType());
-    assert(isPowerOf2_32(BytesPerElem) &&
-           "Bytes per element should be a power of 2");
+    assert(BytesPerElem && "Array elements must have nonzero size");
 
     // Compute the 32-bit index for this flattened GEP from the constant and
     // variable byte offsets in the GEPInfo
@@ -335,7 +323,10 @@ bool DXILFlattenArraysVisitor::visitGetElementPtrInst(GetElementPtrInst &GEP) {
         // Multiplier.
         VI = Builder.CreateMul(VarIndex,
                                Builder.getInt32(Multiplier.getZExtValue()));
-        VI = Builder.CreateLShr(VI, Builder.getInt32(Log2_32(BytesPerElem)));
+        if (isPowerOf2_32(BytesPerElem))
+          VI = Builder.CreateLShr(VI, Builder.getInt32(Log2_32(BytesPerElem)));
+        else
+          VI = Builder.CreateSDiv(VI, Builder.getInt32(BytesPerElem));
       } else
         VI = Builder.CreateMul(
             VarIndex,
@@ -344,19 +335,10 @@ bool DXILFlattenArraysVisitor::visitGetElementPtrInst(GetElementPtrInst &GEP) {
     }
 
     // Construct a new GEP for the flattened array to replace the current GEP
-    Value *NewGEP = Builder.CreateGEP(
+    GetElementPtrInst *NewGEP = GetElementPtrInst::Create(
         Info.RootFlattenedArrayType, Info.RootPointerOperand,
-        {ZeroIndex, FlattenedIndex}, GEP.getName(), GEP.getNoWrapFlags());
-
-    // If the pointer operand is a global variable and all indices are 0,
-    // IRBuilder::CreateGEP will return the global variable instead of creating
-    // a GEP instruction or GEP ConstantExpr. In this case we have to create and
-    // insert our own GEP instruction.
-    if (!isa<GEPOperator>(NewGEP))
-      NewGEP = GetElementPtrInst::Create(
-          Info.RootFlattenedArrayType, Info.RootPointerOperand,
-          {ZeroIndex, FlattenedIndex}, GEP.getNoWrapFlags(), GEP.getName(),
-          Builder.GetInsertPoint());
+        {ZeroIndex, FlattenedIndex}, GEP.getNoWrapFlags(), GEP.getName(),
+        Builder.GetInsertPoint());
 
     // Replace the current GEP with the new GEP. Store GEPInfo into the map
     // for later use in case this GEP was not the end of the chain
@@ -459,7 +441,7 @@ static void flattenGlobalArrays(
 
     // Copy relevant attributes
     NewGlobal->setUnnamedAddr(G.getUnnamedAddr());
-    if (G.getAlignment() > 0) {
+    if (G.getAlign()) {
       NewGlobal->setAlignment(G.getAlign());
     }
 
@@ -491,7 +473,8 @@ static bool flattenArrays(Module &M) {
   return MadeChange;
 }
 
-PreservedAnalyses DXILFlattenArrays::run(Module &M, ModuleAnalysisManager &) {
+PreservedAnalyses DXILFlattenArraysPass::run(Module &M,
+                                             ModuleAnalysisManager &) {
   bool MadeChanges = flattenArrays(M);
   if (!MadeChanges)
     return PreservedAnalyses::all();

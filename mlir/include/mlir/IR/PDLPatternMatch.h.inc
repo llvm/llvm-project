@@ -14,6 +14,7 @@
 #if MLIR_ENABLE_PDL_IN_PATTERNMATCH
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinOps.h"
+#include "llvm/ADT/TypeSwitch.h"
 
 namespace mlir {
 //===----------------------------------------------------------------------===//
@@ -28,14 +29,25 @@ namespace mlir {
 class PDLValue {
 public:
   /// The underlying kind of a PDL value.
-  enum class Kind { Attribute, Operation, Type, TypeRange, Value, ValueRange };
+  enum class Kind {
+    Attribute,
+    Block,
+    Operation,
+    Region,
+    Type,
+    TypeRange,
+    Value,
+    ValueRange
+  };
 
   /// Construct a new PDL value.
   PDLValue(const PDLValue &other) = default;
   PDLValue(std::nullptr_t = nullptr) {}
   PDLValue(Attribute value)
       : value(value.getAsOpaquePointer()), kind(Kind::Attribute) {}
+  PDLValue(Block *value) : value(value), kind(Kind::Block) {}
   PDLValue(Operation *value) : value(value), kind(Kind::Operation) {}
+  PDLValue(Region *value) : value(value), kind(Kind::Region) {}
   PDLValue(Type value) : value(value.getAsOpaquePointer()), kind(Kind::Type) {}
   PDLValue(TypeRange *value) : value(value), kind(Kind::TypeRange) {}
   PDLValue(Value value)
@@ -94,8 +106,9 @@ private:
   /// Return the kind used for the given T.
   template <typename T>
   static Kind getKindOf() {
-    return static_cast<Kind>(index_of_t<T, Attribute, Operation *, Type,
-                                        TypeRange, Value, ValueRange>::value);
+    return static_cast<Kind>(
+        index_of_t<T, Attribute, Block *, Operation *, Region *, Type,
+                   TypeRange, Value, ValueRange>::value);
   }
 
   /// The internal implementation of `cast`, that returns the underlying value
@@ -142,8 +155,14 @@ public:
   /// Push a new Attribute value onto the result list.
   void push_back(Attribute value) { results.push_back(value); }
 
+  /// Push a new Block onto the result list.
+  void push_back(Block *value) { results.push_back(value); }
+
   /// Push a new Operation onto the result list.
   void push_back(Operation *value) { results.push_back(value); }
+
+  /// Push a new Region onto the result list.
+  void push_back(Region *value) { results.push_back(value); }
 
   /// Push a new Type onto the result list.
   void push_back(Type value) { results.push_back(value); }
@@ -423,7 +442,7 @@ struct ProcessPDLValueBasedOn {
 
 /// This struct provides a simplified model for processing types that have
 /// "builtin" PDLValue support:
-///   * Attribute, Operation *, Type, TypeRange, ValueRange
+///   * Attribute, Block *, Operation *, Region *, Type, TypeRange, ValueRange
 template <typename T>
 struct ProcessBuiltinPDLValue {
   static LogicalResult
@@ -510,6 +529,12 @@ struct ProcessPDLValue<std::string>
 };
 
 //===----------------------------------------------------------------------===//
+// Block
+
+template <>
+struct ProcessPDLValue<Block *> : public ProcessBuiltinPDLValue<Block *> {};
+
+//===----------------------------------------------------------------------===//
 // Operation
 
 template <>
@@ -519,7 +544,14 @@ template <typename T>
 struct ProcessPDLValue<T, std::enable_if_t<std::is_base_of<OpState, T>::value>>
     : public ProcessDerivedPDLValue<T, Operation *> {
   static T processAsArg(Operation *value) { return cast<T>(value); }
+  using ProcessDerivedPDLValue<T, Operation *>::processAsArg;
 };
+
+//===----------------------------------------------------------------------===//
+// Region
+
+template <>
+struct ProcessPDLValue<Region *> : public ProcessBuiltinPDLValue<Region *> {};
 
 //===----------------------------------------------------------------------===//
 // Type
@@ -640,8 +672,8 @@ void assertArgs(PatternRewriter &rewriter, ArrayRef<PDLValue> values,
 
 /// Store a single result within the result list.
 template <typename T>
-static LogicalResult processResults(PatternRewriter &rewriter,
-                                    PDLResultList &results, T &&value) {
+LogicalResult processResults(PatternRewriter &rewriter, PDLResultList &results,
+                             T &&value) {
   ProcessPDLValue<T>::processAsResult(rewriter, results,
                                       std::forward<T>(value));
   return success();
@@ -649,9 +681,8 @@ static LogicalResult processResults(PatternRewriter &rewriter,
 
 /// Store a std::pair<> as individual results within the result list.
 template <typename T1, typename T2>
-static LogicalResult processResults(PatternRewriter &rewriter,
-                                    PDLResultList &results,
-                                    std::pair<T1, T2> &&pair) {
+LogicalResult processResults(PatternRewriter &rewriter, PDLResultList &results,
+                             std::pair<T1, T2> &&pair) {
   if (failed(processResults(rewriter, results, std::move(pair.first))) ||
       failed(processResults(rewriter, results, std::move(pair.second))))
     return failure();
@@ -660,9 +691,8 @@ static LogicalResult processResults(PatternRewriter &rewriter,
 
 /// Store a std::tuple<> as individual results within the result list.
 template <typename... Ts>
-static LogicalResult processResults(PatternRewriter &rewriter,
-                                    PDLResultList &results,
-                                    std::tuple<Ts...> &&tuple) {
+LogicalResult processResults(PatternRewriter &rewriter, PDLResultList &results,
+                             std::tuple<Ts...> &&tuple) {
   auto applyFn = [&](auto &&...args) {
     return (succeeded(processResults(rewriter, results, std::move(args))) &&
             ...);
@@ -677,9 +707,8 @@ inline LogicalResult processResults(PatternRewriter &rewriter,
   return result;
 }
 template <typename T>
-static LogicalResult processResults(PatternRewriter &rewriter,
-                                    PDLResultList &results,
-                                    FailureOr<T> &&result) {
+LogicalResult processResults(PatternRewriter &rewriter, PDLResultList &results,
+                             FailureOr<T> &&result) {
   if (failed(result))
     return failure();
   return processResults(rewriter, results, std::move(*result));
@@ -946,6 +975,42 @@ private:
   llvm::StringMap<PDLRewriteFunction> rewriteFunctions;
 };
 } // namespace mlir
+
+namespace llvm {
+/// A PDLValue is present if it holds a non-null value.
+template <>
+struct ValueIsPresent<mlir::PDLValue> {
+  using UnwrappedType = mlir::PDLValue;
+  static inline bool isPresent(const mlir::PDLValue &value) {
+    return static_cast<bool>(value);
+  }
+  static inline decltype(auto) unwrapValue(mlir::PDLValue &value) {
+    return value;
+  }
+};
+
+/// Add support for llvm style casts from PDLValue to the types it can hold.
+template <typename To>
+struct CastInfo<To, mlir::PDLValue> {
+  using CastResultType = std::conditional_t<std::is_constructible_v<bool, To>,
+                                            To, std::optional<To>>;
+
+  static inline bool isPossible(const mlir::PDLValue &value) {
+    return value.isa<To>();
+  }
+  static inline To doCast(const mlir::PDLValue &value) {
+    return value.cast<To>();
+  }
+  static inline CastResultType castFailed() { return CastResultType(); }
+  static inline CastResultType doCastIfPossible(const mlir::PDLValue &value) {
+    return value.dyn_cast<To>();
+  }
+};
+template <typename To>
+struct CastInfo<To, const mlir::PDLValue>
+    : ConstStrippingForwardingCast<To, const mlir::PDLValue,
+                                   CastInfo<To, mlir::PDLValue>> {};
+} // namespace llvm
 
 #else
 

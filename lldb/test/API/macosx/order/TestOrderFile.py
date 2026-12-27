@@ -2,7 +2,6 @@
 Test that debug symbols have the correct order as specified by the order file.
 """
 
-
 import re
 import lldb
 from lldbsuite.test.decorators import *
@@ -11,7 +10,7 @@ from lldbsuite.test import lldbutil
 
 
 class OrderFileTestCase(TestBase):
-    @skipUnlessDarwin
+    @requireDarwin
     def test(self):
         """Test debug symbols follow the correct order by the order file."""
         self.build()

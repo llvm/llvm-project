@@ -24,6 +24,9 @@
 #include "lldb/Utility/State.h"
 #include "llvm/Support/Errno.h"
 
+#include <chrono>
+#include <thread>
+
 using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::process_freebsd;
@@ -90,7 +93,7 @@ NativeProcessFreeBSD::Manager::Launch(ProcessLaunchInfo &launch_info,
   assert(wpid == pid);
   UNUSED_IF_ASSERT_DISABLED(wpid);
   if (!WIFSTOPPED(wstatus)) {
-    LLDB_LOG(log, "Could not sync with inferior process: wstatus={1}",
+    LLDB_LOG(log, "Could not sync with inferior process: wstatus={0}",
              WaitStatus::Decode(wstatus));
     return llvm::createStringError("could not sync with inferior process");
   }
@@ -316,22 +319,7 @@ void NativeProcessFreeBSD::MonitorSIGTRAP(lldb::pid_t pid) {
                info.pl_siginfo.si_addr);
 
       if (thread) {
-        auto &regctx = static_cast<NativeRegisterContextFreeBSD &>(
-            thread->GetRegisterContext());
-        auto thread_info =
-            m_threads_stepping_with_breakpoint.find(thread->GetID());
-        if (thread_info != m_threads_stepping_with_breakpoint.end() &&
-            llvm::is_contained(thread_info->second, regctx.GetPC())) {
-          thread->SetStoppedByTrace();
-          for (auto &&bp_addr : thread_info->second) {
-            Status brkpt_error = RemoveBreakpoint(bp_addr);
-            if (brkpt_error.Fail())
-              LLDB_LOG(log, "pid = {0} remove stepping breakpoint: {1}",
-                       thread_info->first, brkpt_error);
-          }
-          m_threads_stepping_with_breakpoint.erase(thread_info);
-        } else
-          thread->SetStoppedByBreakpoint();
+        thread->SetStoppedByBreakpoint();
         FixupBreakpointPCAsNeeded(*thread);
         SetCurrentThreadID(thread->GetID());
       }
@@ -860,7 +848,15 @@ void NativeProcessFreeBSD::RemoveThread(lldb::tid_t thread_id) {
 Status NativeProcessFreeBSD::Attach() {
   // Attach to the requested process.
   // An attach will cause the thread to stop with a SIGSTOP.
-  Status status = PtraceWrapper(PT_ATTACH, m_pid);
+  // PT_ATTACH fails with EBUSY while the process is in execve, so retry for a
+  // second.  EBUSY also means that it is already traced, so do not wait longer.
+  Status status;
+  for (int retries = 100;; --retries) {
+    status = PtraceWrapper(PT_ATTACH, m_pid);
+    if (status.GetError() != EBUSY || retries == 0)
+      break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
   if (status.Fail())
     return status;
 
@@ -886,8 +882,10 @@ Status NativeProcessFreeBSD::Attach() {
   return Status();
 }
 
-Status NativeProcessFreeBSD::ReadMemory(lldb::addr_t addr, void *buf,
-                                        size_t size, size_t &bytes_read) {
+Status NativeProcessFreeBSD::ReadMemory(const ProcessAddress &process_addr,
+                                        void *buf, size_t size,
+                                        size_t &bytes_read) {
+  lldb::addr_t addr = process_addr.GetValue();
   unsigned char *dst = static_cast<unsigned char *>(buf);
   struct ptrace_io_desc io;
 
@@ -913,8 +911,8 @@ Status NativeProcessFreeBSD::ReadMemory(lldb::addr_t addr, void *buf,
   return Status();
 }
 
-Status NativeProcessFreeBSD::WriteMemory(lldb::addr_t addr, const void *buf,
-                                         size_t size, size_t &bytes_written) {
+Status NativeProcessFreeBSD::DoWriteMemory(lldb::addr_t addr, const void *buf,
+                                           size_t size, size_t &bytes_written) {
   const unsigned char *src = static_cast<const unsigned char *>(buf);
   Status error;
   struct ptrace_io_desc io;
@@ -1076,7 +1074,8 @@ NativeProcessFreeBSD::SaveCore(llvm::StringRef path_hint) {
   }
   error = PtraceWrapper(PT_COREDUMP, GetID(), &pc, sizeof(pc));
 
-  std::error_code close_err = closeFile(pc.pc_fd);
+  llvm::sys::fs::file_t fd = pc.pc_fd;
+  std::error_code close_err = closeFile(fd);
   if (error.Fail())
     return error.ToError();
   if (close_err)

@@ -140,6 +140,38 @@ RUN: llvm-readobj --hex-dump=.rdata out.dll | FileCheck --check-prefix=AUXIAT %s
 AUXIAT:      0x180005000 00000000 00000000 00000000 00000000
 AUXIAT-NEXT: 0x180005010 1c200080 01000000 00000000 00000000
 
+# Both delay IATs use ARM64 pointer encodings, even though the EC slot points
+# to a guest thunk. The thunk's own instruction operands use AMD64 encodings.
+RUN: lld-link -machine:arm64x -dll -noentry -out:fixup.dll -pdb:fixup.pdb \
+RUN:          -debug -debugtype:cv,fixup loadconfig-arm64.obj loadconfig-arm64ec.obj \
+RUN:          arm64-helper.obj arm64ec-helper.obj test-arm64.obj test-arm64ec.obj \
+RUN:          test-arm64.lib test-arm64ec.lib -delayload:test.dll
+RUN: llvm-readobj --file-headers --coff-imports --coff-load-config fixup.dll > fixup.txt
+RUN: llvm-pdbutil dump --fixups fixup.pdb >> fixup.txt
+RUN: FileCheck %s --check-prefix=FIXUP < fixup.txt
+
+FIXUP: ImageBase: 0x[[#%X,BASE:]]
+FIXUP: DelayImport {
+FIXUP: ImportAddressTable: 0x[[#%X,ARM_IAT:]]
+FIXUP: ImportNameTable: 0x[[#%X,ARM_INT:]]
+FIXUP: Address: 0x[[#%X,ARM_THUNK:]]
+FIXUP: AuxiliaryDelayloadIAT: 0x[[#%X,AUX_IAT:]]
+FIXUP-NEXT: AuxiliaryDelayloadIATCopy: 0x[[#%X,AUX_COPY:]]
+FIXUP: HybridObject {
+FIXUP: DelayImport {
+FIXUP: ImportAddressTable: 0x[[#%X,EC_IAT:]]
+FIXUP: ImportNameTable: 0x[[#%X,EC_INT:]]
+FIXUP: Address: 0x[[#%X,EC_THUNK:]]
+FIXUP: Fixup Data
+FIXUP-DAG: [[#%.8X,ARM_THUNK - BASE]] | .text | [[#%.8X,ARM_IAT]] | .data | ARM64_PAGEBASE_REL21 | 0x0000 | DATA
+FIXUP-DAG: [[#%.8X,EC_THUNK - BASE + 3]] | .text | [[#%.8X,EC_IAT]] | .data | AMD64_REL32 | 0x1000 | GUEST
+FIXUP-DAG: [[#%.8X,ARM_INT]] | .rdata | {{[0-9A-F]+}} | .rdata | ARM64_ADDR32NB | 0x0000 | DATA
+FIXUP-DAG: [[#%.8X,EC_INT]] | .rdata | {{[0-9A-F]+}} | .rdata | ARM64_ADDR32NB | 0x0000 | DATA
+FIXUP-DAG: [[#%.8X,ARM_IAT]] | .data | [[#%.8X,ARM_THUNK - BASE]] | .text | ARM64_ADDR64 | 0x8000 | FUNCTION
+FIXUP-DAG: [[#%.8X,EC_IAT]] | .data | [[#%.8X,EC_THUNK - BASE]] | .text | ARM64_ADDR64 | 0x8000 | FUNCTION
+FIXUP-DAG: [[#%.8X,AUX_IAT + 16]] | .rdata | [[#%X,IMPCHECK:]] | .text | ARM64_ADDR64 | 0x8000 | FUNCTION
+FIXUP-DAG: [[#%.8X,AUX_COPY + 16]] | .rdata | [[#%.8X,IMPCHECK]] | .text | ARM64_ADDR64 | 0x8000 | FUNCTION
+
 
 # Test delayed-load import from native code only.
 

@@ -13,7 +13,7 @@ function(collect_object_file_deps target result)
     foreach(dep IN LISTS deps)
       collect_object_file_deps(${dep} dep_targets)
       list(APPEND all_deps ${dep_targets})
-    endforeach(dep)
+    endforeach()
     list(REMOVE_DUPLICATES all_deps)
     set(${result} ${all_deps} PARENT_SCOPE)
     return()
@@ -26,7 +26,7 @@ function(collect_object_file_deps target result)
       get_target_property(aliasee ${entrypoint_target} "DEPS")
       if(NOT aliasee)
         message(FATAL_ERROR
-                "Entrypoint alias ${entrypoint_target} does not have an aliasee.")
+          "Entrypoint alias ${entrypoint_target} does not have an aliasee.")
       endif()
       set(entrypoint_target ${aliasee})
     endif()
@@ -34,7 +34,7 @@ function(collect_object_file_deps target result)
     foreach(dep IN LISTS deps)
       collect_object_file_deps(${dep} dep_targets)
       list(APPEND all_deps ${dep_targets})
-    endforeach(dep)
+    endforeach()
     list(REMOVE_DUPLICATES all_deps)
     set(${result} ${all_deps} PARENT_SCOPE)
     return()
@@ -47,16 +47,16 @@ function(collect_object_file_deps target result)
     set(${result} ${deps} PARENT_SCOPE)
     return()
   endif()
-endfunction(collect_object_file_deps)
+endfunction()
 
 function(get_all_object_file_deps result fq_deps_list)
   set(all_deps "")
   foreach(dep ${fq_deps_list})
     get_target_property(dep_type ${dep} "TARGET_TYPE")
     if(NOT ((${dep_type} STREQUAL ${ENTRYPOINT_OBJ_TARGET_TYPE}) OR
-            (${dep_type} STREQUAL ${ENTRYPOINT_EXT_TARGET_TYPE})))
+        (${dep_type} STREQUAL ${ENTRYPOINT_EXT_TARGET_TYPE})))
       message(FATAL_ERROR "Dependency '${dep}' of 'add_entrypoint_collection' is "
-                          "not an 'add_entrypoint_object' or 'add_entrypoint_external' target.")
+        "not an 'add_entrypoint_object' or 'add_entrypoint_external' target.")
     endif()
     collect_object_file_deps(${dep} recursive_deps)
     list(APPEND all_deps ${recursive_deps})
@@ -69,54 +69,43 @@ function(get_all_object_file_deps result fq_deps_list)
         get_target_property(aliasee ${entrypoint_target} "DEPS")
         if(NOT aliasee)
           message(FATAL_ERROR
-                  "Entrypoint alias ${entrypoint_target} does not have an aliasee.")
+            "Entrypoint alias ${entrypoint_target} does not have an aliasee.")
         endif()
         set(entrypoint_target ${aliasee})
       endif()
     endif()
     list(APPEND all_deps ${entrypoint_target})
-  endforeach(dep)
+  endforeach()
   list(REMOVE_DUPLICATES all_deps)
   set(${result} ${all_deps} PARENT_SCOPE)
 endfunction()
 
 # A rule to build a library from a collection of entrypoint objects and bundle
-# it in a single LLVM-IR bitcode file.
+# it in a single LLVM IR module.
 # Usage:
-#     add_gpu_entrypoint_library(
-#       DEPENDS <list of add_entrypoint_object targets>
+#     add_bitcode_entrypoint_library(
+#       target_name
+#       base_target_name
+#       OUTPUT_NAME <output file name>
 #     )
 function(add_bitcode_entrypoint_library target_name base_target_name)
   cmake_parse_arguments(
-    "ENTRYPOINT_LIBRARY"
-    "" # No optional arguments
-    "" # No single value arguments
-    "DEPENDS" # Multi-value arguments
+    "ARG"
+    ""
+    "OUTPUT_NAME"
+    ""
     ${ARGN}
   )
-  if(NOT ENTRYPOINT_LIBRARY_DEPENDS)
-    message(FATAL_ERROR "'add_entrypoint_library' target requires a DEPENDS list "
-                        "of 'add_entrypoint_object' targets.")
+  if(NOT ARG_OUTPUT_NAME)
+    message(FATAL_ERROR "'add_bitcode_entrypoint_library' target requires an "
+      "OUTPUT_NAME.")
   endif()
-
-  get_fq_deps_list(fq_deps_list ${ENTRYPOINT_LIBRARY_DEPENDS})
-  get_all_object_file_deps(all_deps "${fq_deps_list}")
-
-  set(objects "")
-  foreach(dep IN LISTS all_deps)
-    set(object $<$<STREQUAL:$<TARGET_NAME_IF_EXISTS:${dep}>,${dep}>:$<TARGET_OBJECTS:${dep}>>)
-    list(APPEND objects ${object})
-  endforeach()
-
-  add_executable(${target_name} ${objects})
-  if(LIBC_TARGET_ARCHITECTURE_IS_SPIRV)
-      target_link_options(${target_name} PRIVATE "${LIBC_COMPILE_OPTIONS_DEFAULT}"
-                      "-nostdlib" "-emit-llvm")
-  else()  
-      target_link_options(${target_name} PRIVATE "${LIBC_COMPILE_OPTIONS_DEFAULT}"
-                      "-r" "-nostdlib" "-flto" "-Wl,--lto-emit-llvm")
-  endif()
-endfunction(add_bitcode_entrypoint_library)
+  llvm_link_bitcode(${target_name}
+    OUTPUT ${LIBC_LIBRARY_DIR}/${ARG_OUTPUT_NAME}
+    INPUTS $<TARGET_FILE:${base_target_name}>
+    DEPENDS ${base_target_name}
+  )
+endfunction()
 
 # A rule to build a library from a collection of entrypoint objects.
 # Usage:
@@ -137,7 +126,7 @@ function(add_entrypoint_library target_name)
   )
   if(NOT ENTRYPOINT_LIBRARY_DEPENDS)
     message(FATAL_ERROR "'add_entrypoint_library' target requires a DEPENDS list "
-                        "of 'add_entrypoint_object' targets.")
+      "of 'add_entrypoint_object' targets.")
   endif()
 
   get_fq_deps_list(fq_deps_list ${ENTRYPOINT_LIBRARY_DEPENDS})
@@ -146,15 +135,15 @@ function(add_entrypoint_library target_name)
   set(objects "")
   foreach(dep IN LISTS all_deps)
     list(APPEND objects $<$<STREQUAL:$<TARGET_NAME_IF_EXISTS:${dep}>,${dep}>:$<TARGET_OBJECTS:${dep}>>)
-  endforeach(dep)
+  endforeach()
 
   add_library(
     ${target_name}
     STATIC
-    ${objects}
+      ${objects}
   )
   set_target_properties(${target_name} PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${LIBC_LIBRARY_DIR})
-endfunction(add_entrypoint_library)
+endfunction()
 
 set(HDR_LIBRARY_TARGET_TYPE "HDR_LIBRARY")
 
@@ -184,18 +173,36 @@ function(create_header_library fq_target_name)
   add_library(${fq_target_name} INTERFACE)
   target_sources(${fq_target_name} INTERFACE ${ADD_HEADER_HDRS})
   if(ADD_HEADER_DEPENDS)
-    add_dependencies(${fq_target_name} ${ADD_HEADER_DEPENDS})
-
-    # `*.__copied_hdr__` is created only to copy the header files to the target
-    # location, not to be linked against.
+    # `*.__copied_hdr__`, `*.__generated_hdr__`, and other UTILITY targets
+    # cannot be linked against; record only those with add_dependencies and rely
+    # on target_link_libraries(INTERFACE) for library ordering and usage
+    # requirements (avoiding exponential memory usage during generation in
+    # CMake 3.31).
+    #
+    # TODO(lntue): Clean this up when refactoring our cmake build system.
     set(link_lib "")
+    set(util_deps "")
     foreach(dep ${ADD_HEADER_DEPENDS})
-      if (NOT dep MATCHES "__copied_hdr__")
+      if(dep MATCHES "__copied_hdr__$|__generated_hdr__$")
+        list(APPEND util_deps ${dep})
+      elseif(TARGET ${dep})
+        get_target_property(dep_type ${dep} TYPE)
+        if(dep_type STREQUAL "UTILITY")
+          list(APPEND util_deps ${dep})
+        else()
+          list(APPEND link_lib ${dep})
+        endif()
+      else()
         list(APPEND link_lib ${dep})
       endif()
     endforeach()
 
-    target_link_libraries(${fq_target_name} INTERFACE ${link_lib})
+    if(util_deps)
+      add_dependencies(${fq_target_name} ${util_deps})
+    endif()
+    if(link_lib)
+      target_link_libraries(${fq_target_name} INTERFACE ${link_lib})
+    endif()
   endif()
   if(ADD_HEADER_COMPILE_OPTIONS)
     target_compile_options(${fq_target_name} INTERFACE ${ADD_HEADER_COMPILE_OPTIONS})
@@ -208,7 +215,7 @@ function(create_header_library fq_target_name)
       DEPS "${ADD_HEADER_DEPENDS}"
       FLAGS "${ADD_HEADER_FLAGS}"
   )
-endfunction(create_header_library)
+endfunction()
 
 # Rule to add header only libraries.
 # Usage
@@ -225,4 +232,4 @@ function(add_header_library target_name)
     CREATE_TARGET create_header_library
     ${ARGN}
   )
-endfunction(add_header_library)
+endfunction()

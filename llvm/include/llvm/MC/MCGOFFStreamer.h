@@ -15,7 +15,6 @@
 
 namespace llvm {
 class GOFFObjectWriter;
-class MCSymbolGOFF;
 
 class LLVM_ABI MCGOFFStreamer : public MCObjectStreamer {
 
@@ -37,7 +36,7 @@ public:
   bool emitSymbolAttribute(MCSymbol *Symbol, MCSymbolAttr Attribute) override;
 
   void emitCommonSymbol(MCSymbol *Symbol, uint64_t Size,
-                        Align ByteAlignment) override {}
+                        Align ByteAlignment) override;
 };
 
 } // end namespace llvm

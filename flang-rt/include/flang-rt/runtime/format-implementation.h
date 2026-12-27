@@ -85,9 +85,9 @@ RT_API_ATTRS int FormatControl<CONTEXT>::GetIntField(
   }
   int result{0};
   while (ch >= '0' && ch <= '9') {
-    constexpr int tenth{std::numeric_limits<int>::max() / 10};
+    constexpr int tenth{common::numeric_limits<int>::max() / 10};
     if (result > tenth ||
-        ch - '0' > std::numeric_limits<int>::max() - 10 * result) {
+        ch - '0' > common::numeric_limits<int>::max() - 10 * result) {
       handler.SignalError(
           IostatErrorInFormat, "FORMAT integer field out of range");
       if (hadError) {
@@ -469,9 +469,8 @@ RT_API_ATTRS int FormatControl<CONTEXT>::CueUpNextDataEdit(
       if (ch != 'P') { // 1PE5.2 - comma not required (C1302)
         CharType peek{Capitalize(PeekNext())};
         if (peek >= 'A' && peek <= 'Z') {
-          if ((ch == 'A' && peek == 'T' /* anticipate F'202X AT editing */) ||
-              ch == 'B' || ch == 'D' || ch == 'E' || ch == 'R' || ch == 'S' ||
-              ch == 'T') {
+          if ((ch == 'A' && peek == 'T') || ch == 'B' || ch == 'D' ||
+              ch == 'E' || ch == 'R' || ch == 'S' || ch == 'T') {
             // Assume a two-letter edit descriptor
             next = peek;
             ++offset_;
@@ -493,6 +492,7 @@ RT_API_ATTRS int FormatControl<CONTEXT>::CueUpNextDataEdit(
               (ch == 'A' || ch == 'I' || ch == 'B' || ch == 'E' || ch == 'D' ||
                   ch == 'O' || ch == 'Z' || ch == 'F' || ch == 'G' ||
                   ch == 'L')) ||
+          (ch == 'A' && next == 'T') ||
           (ch == 'E' && (next == 'N' || next == 'S' || next == 'X')) ||
           (ch == 'D' && next == 'T')) {
         // Data edit descriptor found
@@ -539,6 +539,15 @@ RT_API_ATTRS common::optional<DataEdit> FormatControl<CONTEXT>::GetNextDataEdit(
     stack_[height_].start = start; // after repeat count
     stack_[height_].remaining = repeat - edit.repeat;
     ++height_;
+  }
+  if (start == lastDataEdit_.start) {
+    edit.descriptor = lastDataEdit_.descriptor;
+    edit.variation = lastDataEdit_.variation;
+    edit.width = lastDataEdit_.width;
+    edit.digits = lastDataEdit_.digits;
+    edit.expoDigits = lastDataEdit_.expoDigits;
+    offset_ = lastDataEdit_.end;
+    return edit;
   }
   edit.descriptor = static_cast<char>(Capitalize(GetNextChar(context)));
   if (edit.descriptor == 'D' && Capitalize(PeekNext()) == 'T') {
@@ -604,13 +613,20 @@ RT_API_ATTRS common::optional<DataEdit> FormatControl<CONTEXT>::GetNextDataEdit(
         edit.variation = next;
         ++offset_;
       }
+    } else if (edit.descriptor == 'A') {
+      if (static_cast<char>(Capitalize(PeekNext())) == 'T') {
+        edit.variation = 'T';
+        ++offset_;
+      }
     }
     // Width is optional for A[w] in the standard and optional
     // for Lw in most compilers.
+    // AT does not accept a width.
     // Intel & (presumably, from bug report) Fujitsu allow
     // a missing 'w' & 'd'/'m' for other edit descriptors -- but not
     // 'd'/'m' with a missing 'w' -- and so interpret "(E)" as "(E0)".
-    if (CharType ch{PeekNext()}; (ch >= '0' && ch <= '9') || ch == '.') {
+    if (CharType ch{PeekNext()};
+        edit.variation != 'T' && ((ch >= '0' && ch <= '9') || ch == '.')) {
       edit.width = GetIntField(context);
       if constexpr (std::is_base_of_v<InputStatementState, CONTEXT>) {
         if (edit.width.value_or(-1) == 0) {
@@ -626,6 +642,22 @@ RT_API_ATTRS common::optional<DataEdit> FormatControl<CONTEXT>::GetNextDataEdit(
           edit.expoDigits = GetIntField(context);
         }
       }
+    }
+    // Reusing this edit when control returns to `start` is correct only
+    // because parsing a non-DT data edit depends on nothing but the FORMAT
+    // text at that offset, which a conforming program does not modify during
+    // the statement (F2023 12.12 p3); edit.modes and edit.repeat are
+    // recomputed on reuse. An edit whose parsing reads or updates the context
+    // must not be cached, as DT edits are not, since parsing them fills
+    // context.ioType/vList.
+    if (!context.InError()) {
+      lastDataEdit_.start = start;
+      lastDataEdit_.end = offset_;
+      lastDataEdit_.descriptor = edit.descriptor;
+      lastDataEdit_.variation = edit.variation;
+      lastDataEdit_.width = edit.width;
+      lastDataEdit_.digits = edit.digits;
+      lastDataEdit_.expoDigits = edit.expoDigits;
     }
   }
   return edit;

@@ -34,7 +34,7 @@ func.func @dim_out_of_bounds_2(%idx1 : index, %idx2 : index) -> index {
 //  CHECK-NEXT:           tensor.dim %[[arg]], %[[c2]]
 //  CHECK-NEXT:           return
 func.func @dynamic_dim_of_transpose_op(%arg0: tensor<1x2x?x8xi8>) -> index {
-  %1 = tosa.transpose %arg0 { perms = array<i32: 0, 3, 1, 2> }: (tensor<1x2x?x8xi8>) -> tensor<1x8x2x?xi8>
+  %1 = tosa.transpose %arg0 perms([0, 3, 1, 2]) : (tensor<1x2x?x8xi8>) -> tensor<1x8x2x?xi8>
   %c3 = arith.constant 3 : index
   %dim = tensor.dim %1, %c3 : tensor<1x8x2x?xi8>
   return %dim : index
@@ -46,9 +46,23 @@ func.func @dynamic_dim_of_transpose_op(%arg0: tensor<1x2x?x8xi8>) -> index {
 //  CHECK:           arith.constant 100 : index
 //  CHECK:           return
 func.func @static_dim_of_transpose_op(%arg0: tensor<1x100x?x8xi8>) -> index {
-  %1 = tosa.transpose %arg0 { perms = array<i32: 0, 3, 1, 2> }: (tensor<1x100x?x8xi8>) -> tensor<1x8x100x?xi8>
+  %1 = tosa.transpose %arg0 perms([0, 3, 1, 2]) : (tensor<1x100x?x8xi8>) -> tensor<1x8x100x?xi8>
   %c2 = arith.constant 2 : index
   %dim = tensor.dim %1, %c2 : tensor<1x8x100x?xi8>
+  return %dim : index
+}
+
+// -----
+
+// The shape of a transpose of an unranked tensor cannot be reified.
+// CHECK-LABEL:   func.func @dim_of_transpose_op_unranked_input(
+//  CHECK-SAME:                                   %[[arg:.*]]: tensor<*xi32>) -> index {
+//       CHECK:           %[[t:.*]] = tosa.transpose %[[arg]]
+//       CHECK:           tensor.dim %[[t]]
+func.func @dim_of_transpose_op_unranked_input(%arg0: tensor<*xi32>) -> index {
+  %1 = tosa.transpose %arg0 perms([0, 2, 1, 3]) : (tensor<*xi32>) -> tensor<?x3x2x2xi32>
+  %c0 = arith.constant 0 : index
+  %dim = tensor.dim %1, %c0 : tensor<?x3x2x2xi32>
   return %dim : index
 }
 

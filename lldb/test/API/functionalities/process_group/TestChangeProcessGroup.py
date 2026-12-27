@@ -1,6 +1,5 @@
 """Test that we handle inferiors which change their process group"""
 
-
 import os
 import lldb
 from lldbsuite.test.decorators import *
@@ -8,6 +7,7 @@ from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
+@requireNotWasm("no fork()/setpgid() on WebAssembly")
 class ChangeProcessGroupTestCase(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
@@ -18,7 +18,7 @@ class ChangeProcessGroupTestCase(TestBase):
         self.line = line_number("main.c", "// Set breakpoint here")
 
     @skipIfFreeBSD  # Times out on FreeBSD llvm.org/pr23731
-    @skipIfWindows  # setpgid call does not exist on Windows
+    @requirePOSIX  # setpgid call does not exist on Windows
     @expectedFailureAndroid("http://llvm.org/pr23762", api_levels=[16])
     @expectedFailureNetBSD
     @skipIftvOS  # fork not available on tvOS.
@@ -44,8 +44,10 @@ class ChangeProcessGroupTestCase(TestBase):
             if lldb.remote_platform:
                 lldb.remote_platform.Kill(int(pid))
             else:
-                if os.path.exists("/proc/" + pid):
+                try:
                     os.kill(int(pid), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
         self.addTearDownHook(cleanupChild)
 
@@ -56,7 +58,7 @@ class ChangeProcessGroupTestCase(TestBase):
         listener = lldb.SBListener("my.attach.listener")
         error = lldb.SBError()
         process = target.AttachToProcessWithID(listener, int(pid), error)
-        self.assertTrue(error.Success() and process, PROCESS_IS_VALID)
+        self.assertSuccess(error)
 
         # set a breakpoint just before the setpgid() call
         lldbutil.run_break_set_by_file_and_line(

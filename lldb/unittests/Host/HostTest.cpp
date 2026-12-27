@@ -30,6 +30,16 @@ extern const char *TestMainArgv0;
 
 static cl::opt<uint64_t> test_arg("test-arg");
 
+// Only PATH is forwarded: the child has to find the LLVM DLL when it is built
+// as a shared library, but must not inherit lit's GTEST_* sharding variables.
+static Environment GetChildEnvironment() {
+  Environment env;
+  for (const auto &kv : Host::GetEnvironment())
+    if (kv.first().equals_insensitive("PATH"))
+      env.insert(std::make_pair(kv.first(), kv.second));
+  return env;
+}
+
 TEST(Host, WaitStatusFormat) {
   EXPECT_EQ("W01", formatv("{0:g}", WaitStatus{WaitStatus::Exit, 1}).str());
   EXPECT_EQ("X02", formatv("{0:g}", WaitStatus{WaitStatus::Signal, 2}).str());
@@ -81,6 +91,7 @@ TEST(Host, LaunchProcessSetsArgv0) {
   info.SetExecutableFile(
       FileSpec(llvm::sys::fs::getMainExecutable(TestMainArgv0, &test_arg)),
       /*add_exe_file_as_first_arg=*/false);
+  info.GetEnvironment() = GetChildEnvironment();
   info.GetArguments().AppendArgument("HelloArgv0");
   info.GetArguments().AppendArgument(
       "--gtest_filter=Host.LaunchProcessSetsArgv0");
@@ -109,6 +120,7 @@ TEST(Host, FindProcesses) {
   ProcessInstanceInfoMatch match(TestMainArgv0, NameMatch::Equals);
   info.SetExecutableFile(FileSpec(TestMainArgv0),
                          /*add_exe_file_as_first_arg=*/true);
+  info.GetEnvironment() = GetChildEnvironment();
   info.GetArguments().AppendArgument("--gtest_filter=Host.FindProcesses");
   info.GetArguments().AppendArgument("--test-arg=48");
   std::promise<int> exit_status;
@@ -127,7 +139,7 @@ TEST(Host, FindProcesses) {
   ASSERT_TRUE(foundPID);
   llvm::scope_exit clean_up([&] {
     Host::Kill(info.GetProcessID(), SIGKILL);
-    exit_status.get_future().get();
+    exit_status.get_future().wait();
   });
 }
 
@@ -153,6 +165,7 @@ TEST(Host, LaunchProcessDuplicatesHandle) {
   ProcessLaunchInfo info;
   info.SetExecutableFile(FileSpec(TestMainArgv0),
                          /*add_exe_file_as_first_arg=*/true);
+  info.GetEnvironment() = GetChildEnvironment();
   info.GetArguments().AppendArgument(
       "--gtest_filter=Host.LaunchProcessDuplicatesHandle");
   info.GetArguments().AppendArgument(
@@ -167,4 +180,15 @@ TEST(Host, LaunchProcessDuplicatesHandle) {
       pipe.Read(msg, sizeof(msg), std::chrono::seconds(10));
   ASSERT_THAT_EXPECTED(bytes_read, llvm::Succeeded());
   ASSERT_EQ(llvm::StringRef(msg, *bytes_read), test_msg);
+}
+
+TEST(Host, URLEncode) {
+  // Unreserved characters (RFC 3986) are kept literal.
+  EXPECT_EQ(Host::URLEncode("AZaz09-_.~"), "AZaz09-_.~");
+  // Everything else, including query-string metacharacters, is percent-encoded.
+  EXPECT_EQ(Host::URLEncode("a b&c=d"), "a%20b%26c%3Dd");
+  EXPECT_EQ(Host::URLEncode("/?#"), "%2F%3F%23");
+  // High bytes are encoded as two upper-case hex digits.
+  EXPECT_EQ(Host::URLEncode("\xC3\xA9"), "%C3%A9");
+  EXPECT_EQ(Host::URLEncode(""), "");
 }

@@ -93,13 +93,11 @@ int check_load(st1 *s1) {
 
 // LLVM:define dso_local i32 @check_load
 // LLVM:  [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
-// LLVM:  [[MEMBER:%.*]] = getelementptr inbounds nuw %struct.st1, ptr [[LOAD]], i32 0, i32 0
+// LLVM:  [[MEMBER:%.*]] = getelementptr inbounds nuw i8, ptr [[LOAD]], i64 0
 // LLVM:  [[LOADVOL:%.*]] = load volatile i32, ptr [[MEMBER]], align 4
 // LLVM:  [[LSHR:%.*]] = lshr i32 [[LOADVOL]], 9
 // LLVM:  [[CLEAR:%.*]] = and i32 [[LSHR]], 1
-// LLVM:  store i32 [[CLEAR]], ptr [[RETVAL:%.*]], align 4
-// LLVM:  [[RET:%.*]] = load i32, ptr [[RETVAL]], align 4
-// LLVM:  ret i32 [[RET]]
+// LLVM:  ret i32 [[CLEAR]]
 
 // OGCG: define dso_local i32 @check_load
 // OGCG:   [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
@@ -109,14 +107,17 @@ int check_load(st1 *s1) {
 // OGCG:   ret i32 [[CLEAR]]
 
 // this volatile bit-field container overlaps with a zero-length bit-field,
-// so it may be accessed without using the container's width.
+// so it may be accessed without using the container's width.  That bit-field
+// belongs to no access unit and holds no storage. It is a member of the CIR
+// record but no field of the lowered struct, so `b` sits one index later in CIR
+// than it does in LLVM, at the same offset.
 int check_load_exception(st3 *s3) {
   return s3->b;
 }
 
 // CIR:  cir.func {{.*}} @check_load_exception
 // CIR:    [[LOAD:%.*]] = cir.load align(8) {{.*}} : !cir.ptr<!cir.ptr<!rec_st3>>, !cir.ptr<!rec_st3>
-// CIR:    [[MEMBER:%.*]] = cir.get_member [[LOAD]][2] {name = "b"} : !cir.ptr<!rec_st3> -> !cir.ptr<!u8i>
+// CIR:    [[MEMBER:%.*]] = cir.get_member [[LOAD]][3] {name = "b"} : !cir.ptr<!rec_st3> -> !cir.ptr<!u8i>
 // CIR:    [[BITFI:%.*]] = cir.get_bitfield align(4) (#bfi_b1, [[MEMBER]] {is_volatile} : !cir.ptr<!u8i>) -> !u32i
 // CIR:    [[CAST:%.*]] = cir.cast integral [[BITFI]] : !u32i -> !s32i
 // CIR:    cir.store [[CAST]], [[RETVAL:%.*]] : !s32i, !cir.ptr<!s32i>
@@ -125,17 +126,15 @@ int check_load_exception(st3 *s3) {
 
 // LLVM:define dso_local i32 @check_load_exception
 // LLVM:  [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
-// LLVM:  [[MEMBER:%.*]] = getelementptr inbounds nuw %struct.st3, ptr [[LOAD]], i32 0, i32 2
+// LLVM:  [[MEMBER:%.*]] = getelementptr inbounds nuw i8, ptr [[LOAD]], i64 4
 // LLVM:  [[LOADVOL:%.*]] = load volatile i8, ptr [[MEMBER]], align 4
 // LLVM:  [[CLEAR:%.*]] = and i8 [[LOADVOL]], 31
 // LLVM:  [[CAST:%.*]] = zext i8 [[CLEAR]] to i32
-// LLVM:  store i32 [[CAST]], ptr [[RETVAL:%.*]], align 4
-// LLVM:  [[RET:%.*]] = load i32, ptr [[RETVAL]], align 4
-// LLVM:  ret i32 [[RET]]
+// LLVM:  ret i32 [[CAST]]
 
 // OGCG: define dso_local i32 @check_load_exception
 // OGCG:   [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
-// OGCG:   [[MEMBER:%.*]] = getelementptr inbounds nuw %struct.st3, ptr [[LOAD]], i32 0, i32 2
+// OGCG:   [[MEMBER:%.*]] = getelementptr inbounds nuw i8, ptr [[LOAD]], i64 4
 // OGCG:   [[LOADVOL:%.*]] = load volatile i8, ptr [[MEMBER]], align 4
 // OGCG:   [[CLEAR:%.*]] = and i8 [[LOADVOL]], 31
 // OGCG:   [[CAST:%.*]] = zext i8 [[CLEAR]] to i32
@@ -161,12 +160,10 @@ int clip_load_exception2(clip *c) {
 
 // LLVM:define dso_local i32 @clip_load_exception2
 // LLVM:  [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
-// LLVM:  [[MEMBER:%.*]] = getelementptr inbounds nuw %struct.clip, ptr [[LOAD]], i32 0, i32 0
+// LLVM:  [[MEMBER:%.*]] = getelementptr inbounds nuw i8, ptr [[LOAD]], i64 0
 // LLVM:  [[LOADVOL:%.*]] = load volatile i24, ptr [[MEMBER]], align 4
 // LLVM:  [[CAST:%.*]] = sext i24 [[LOADVOL]] to i32
-// LLVM:  store i32 [[CAST]], ptr [[RETVAL:%.*]], align 4
-// LLVM:  [[RET:%.*]] = load i32, ptr [[RETVAL]], align 4
-// LLVM:  ret i32 [[RET]]
+// LLVM:  ret i32 [[CAST]]
 
 // OGCG: define dso_local i32 @clip_load_exception2
 // OGCG:   [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
@@ -187,7 +184,7 @@ void check_store(st2 *s2) {
 
 // LLVM:define dso_local void @check_store
 // LLVM:  [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
-// LLVM:  [[MEMBER:%.*]] = getelementptr inbounds nuw %struct.st2, ptr [[LOAD]], i32 0, i32 0
+// LLVM:  [[MEMBER:%.*]] = getelementptr inbounds nuw i8, ptr [[LOAD]], i64 0
 // LLVM:  [[LOADVOL:%.*]] = load volatile i16, ptr [[MEMBER]], align 8
 // LLVM:  [[CLEAR:%.*]] = and i16 [[LOADVOL]], -8
 // LLVM:  [[SET:%.*]] = or i16 [[CLEAR]], 1
@@ -211,13 +208,13 @@ void check_store_exception(st3 *s3) {
 // CIR:  cir.func {{.*}} @check_store_exception
 // CIR:    [[CONST:%.*]] = cir.const #cir.int<2> : !u32i
 // CIR:    [[LOAD:%.*]] = cir.load align(8) {{.*}} : !cir.ptr<!cir.ptr<!rec_st3>>, !cir.ptr<!rec_st3>
-// CIR:    [[MEMBER:%.*]] = cir.get_member [[LOAD]][2] {name = "b"} : !cir.ptr<!rec_st3> -> !cir.ptr<!u8i>
+// CIR:    [[MEMBER:%.*]] = cir.get_member [[LOAD]][3] {name = "b"} : !cir.ptr<!rec_st3> -> !cir.ptr<!u8i>
 // CIR:    [[SETBF:%.*]] = cir.set_bitfield align(4) (#bfi_b1, [[MEMBER]] : !cir.ptr<!u8i>, [[CONST]] : !u32i) {is_volatile} -> !u32i
 // CIR:    cir.return
 
 // LLVM:define dso_local void @check_store_exception
 // LLVM:  [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
-// LLVM:  [[MEMBER:%.*]] = getelementptr inbounds nuw %struct.st3, ptr [[LOAD]], i32 0, i32 2
+// LLVM:  [[MEMBER:%.*]] = getelementptr inbounds nuw i8, ptr [[LOAD]], i64 4
 // LLVM:  [[LOADVOL:%.*]] = load volatile i8, ptr [[MEMBER]], align 4
 // LLVM:  [[CLEAR:%.*]] = and i8 [[LOADVOL]], -32
 // LLVM:  [[SET:%.*]] = or i8 [[CLEAR]], 2
@@ -226,7 +223,7 @@ void check_store_exception(st3 *s3) {
 
 // OGCG: define dso_local void @check_store_exception
 // OGCG:   [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
-// OGCG:   [[MEMBER:%.*]] = getelementptr inbounds nuw %struct.st3, ptr [[LOAD]], i32 0, i32 2
+// OGCG:   [[MEMBER:%.*]] = getelementptr inbounds nuw i8, ptr [[LOAD]], i64 4
 // OGCG:   [[LOADVOL:%.*]] = load volatile i8, ptr [[MEMBER]], align 4
 // OGCG:   [[CLEAR:%.*]] = and i8 [[LOADVOL]], -32
 // OGCG:   [[SET:%.*]] = or i8 [[CLEAR]], 2
@@ -246,7 +243,7 @@ void clip_store_exception2(clip *c) {
 
 // LLVM:define dso_local void @clip_store_exception2
 // LLVM:  [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
-// LLVM:  [[MEMBER:%.*]] = getelementptr inbounds nuw %struct.clip, ptr [[LOAD]], i32 0, i32 0
+// LLVM:  [[MEMBER:%.*]] = getelementptr inbounds nuw i8, ptr [[LOAD]], i64 0
 // LLVM:  store volatile i24 3, ptr [[MEMBER]], align 4
 // LLVM:  ret void
 
@@ -267,7 +264,7 @@ void check_store_second_member (st4 *s4) {
 
 // LLVM: define dso_local void @check_store_second_member
 // LLVM:   [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
-// LLVM:   [[MEMBER:%.*]] = getelementptr inbounds nuw %struct.st4, ptr [[LOAD]], i32 0, i32 2
+// LLVM:   [[MEMBER:%.*]] = getelementptr inbounds nuw i8, ptr [[LOAD]], i64 8
 // LLVM:   [[VAL:%.*]] = load volatile i64, ptr [[MEMBER]], align 8
 // LLVM:   [[CLEAR:%.*]] = and i64 [[VAL]], -65536
 // LLVM:   [[SET:%.*]] = or i64 [[CLEAR]], 1
@@ -275,7 +272,7 @@ void check_store_second_member (st4 *s4) {
 
 // OGCG: define dso_local void @check_store_second_member
 // OGCG:   [[LOAD:%.*]] = load ptr, ptr {{.*}}, align 8
-// OGCG:   [[MEMBER:%.*]] = getelementptr inbounds i64, ptr [[LOAD]], i64 1
+// OGCG:   [[MEMBER:%.*]] = getelementptr inbounds i8, ptr [[LOAD]], i64 8
 // OGCG:   [[LOADBF:%.*]] = load volatile i64, ptr [[MEMBER]], align 8
 // OGCG:   [[CLR:%.*]] = and i64 [[LOADBF]], -65536
 // OGCG:   [[SET:%.*]] = or i64 [[CLR]], 1

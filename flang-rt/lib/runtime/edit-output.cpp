@@ -567,6 +567,45 @@ RT_API_ATTRS bool RealOutputEditing<KIND>::EditFOutput(const DataEdit &edit) {
       zeroesBeforePoint = 1;
       ++totalLength;
     }
+#if !defined(RT_DEVICE_COMPILATION)
+    // Fast path: assemble the whole field (padding, sign, digits, point,
+    // fractional zeroes, trailing blanks) into one buffer and emit it with a
+    // single Emit() call.
+    int leadingSpaces{width > totalLength ? width - totalLength : 0};
+    constexpr int maxAssembledField{512};
+    if (!edit.IsListDirected() &&
+        leadingSpaces + totalLength <= maxAssembledField) {
+      char field[maxAssembledField];
+      char *p{field};
+      auto copyFrom{[&](const char *from, int n) {
+        if (n > 0) {
+          std::memcpy(p, from, n);
+          p += n;
+        }
+      }};
+      auto fillWith{[&](char c, int n) {
+        if (n > 0) {
+          std::memset(p, c, n);
+          p += n;
+        }
+      }};
+      fillWith(' ', leadingSpaces);
+      copyFrom(convertedStr, signLength + digitsBeforePoint);
+      fillWith('0', zeroesBeforePoint);
+      *p++ = edit.modes.editingFlags & decimalComma ? ',' : '.';
+      fillWith('0', zeroesAfterPoint);
+      copyFrom(convertedStr + signLength + digitsBeforePoint, digitsAfterPoint);
+      fillWith('0', trailingZeroes);
+      fillWith(' ', trailingBlanks_);
+      // Safety check: the number of characters written (p - field) must equal
+      // the field width computed (leadingSpaces + totalLength). If they
+      // differ, the buffer was mis-filled, so stop instead of emitting a
+      // wrong-length field.
+      RUNTIME_CHECK(
+          io_.GetIoErrorHandler(), p - field == leadingSpaces + totalLength);
+      return EmitAscii(io_, field, static_cast<std::size_t>(p - field));
+    }
+#endif // !defined(RT_DEVICE_COMPILATION)
     return EmitPrefix(edit, totalLength, width) &&
         EmitAscii(io_, convertedStr, signLength + digitsBeforePoint) &&
         EmitRepeated(io_, '0', zeroesBeforePoint) &&
@@ -921,6 +960,14 @@ template <typename CHAR>
 RT_API_ATTRS bool EditCharacterOutput(IoStatementState &io,
     const DataEdit &edit, const CHAR *x, std::size_t length) {
   int len{static_cast<int>(length)};
+  if (edit.descriptor == 'A' && edit.variation == 'T') {
+    // AT edit descriptor: output character value with trailing blanks
+    // removed (F2023 13.7.5.3.1).
+    while (len > 0 && x[len - 1] == static_cast<CHAR>(' ')) {
+      --len;
+    }
+    return EmitEncoded(io, x, len);
+  }
   int width{edit.width.value_or(len)};
   switch (edit.descriptor) {
   case 'A':

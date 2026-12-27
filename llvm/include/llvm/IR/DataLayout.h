@@ -47,7 +47,6 @@ namespace llvm {
 class GlobalVariable;
 class LLVMContext;
 class StructLayout;
-class Triple;
 class Value;
 
 // FIXME: Currently the DataLayout string carries a "preferred alignment"
@@ -95,6 +94,8 @@ public:
     bool HasExternalState;
     // Symbolic name of the address space.
     std::string AddrSpaceName;
+    /// The null pointer bit representation for this address space.
+    APInt NullPtrValue;
 
     LLVM_ABI bool operator==(const PointerSpec &Other) const;
   };
@@ -131,8 +132,7 @@ private:
   };
   ManglingModeT ManglingMode = MM_None;
 
-  // FIXME: `unsigned char` truncates the value parsed by `parseSpecifier`.
-  SmallVector<unsigned char, 8> LegalIntWidths;
+  SmallVector<unsigned, 4> LegalIntWidths;
 
   /// Primitive type specifications. Sorted and uniqued by type bit width.
   SmallVector<PrimitiveSpec, 6> IntSpecs;
@@ -164,13 +164,16 @@ private:
   void setPointerSpec(uint32_t AddrSpace, uint32_t BitWidth, Align ABIAlign,
                       Align PrefAlign, uint32_t IndexBitWidth,
                       bool HasUnstableRepr, bool HasExternalState,
-                      StringRef AddrSpaceName);
+                      StringRef AddrSpaceName, APInt NullPtrValue);
 
   /// Internal helper to get alignment for integer of given bitwidth.
   LLVM_ABI Align getIntegerAlignment(uint32_t BitWidth, bool abi_or_pref) const;
 
   /// Internal helper method that returns requested alignment for type.
   Align getAlignment(Type *Ty, bool abi_or_pref) const;
+
+  /// getTypeAllocSize for types other than integers and pointers.
+  TypeSize getAggregateOrOtherTypeAllocSize(Type *Ty) const;
 
   /// Attempts to parse primitive specification ('i', 'f', or 'v').
   Error parsePrimitiveSpec(StringRef Spec);
@@ -217,6 +220,26 @@ public:
 
   /// Whether vectors are element aligned, rather than naturally aligned.
   bool vectorsAreElementAligned() const { return VectorsAreElementAligned; }
+
+  /// Return the effective alignment specifications, including defaults,
+  /// sorted by bit width. Each width occurs at most once per type category.
+  ArrayRef<PrimitiveSpec> getIntegerSpecs() const { return IntSpecs; }
+  ArrayRef<PrimitiveSpec> getFloatSpecs() const { return FloatSpecs; }
+  ArrayRef<PrimitiveSpec> getVectorSpecs() const { return VectorSpecs; }
+
+  /// Return the pointer specifications sorted by address space, including
+  /// the default pointer specification for address space zero.
+  ArrayRef<PointerSpec> getPointerSpecs() const { return PointerSpecs; }
+
+  /// Return the native integer widths in specification order.
+  ArrayRef<unsigned> getLegalIntWidths() const { return LegalIntWidths; }
+
+  /// Return the aggregate alignments before accounting for struct fields.
+  Align getAggregateABIAlignment() const { return StructABIAlignment; }
+  Align getAggregatePrefAlignment() const { return StructPrefAlignment; }
+
+  /// Return the mangling mode code, or an empty string if unspecified.
+  LLVM_ABI StringRef getManglingMode() const;
 
   /// Returns the string representation of the DataLayout.
   ///
@@ -440,6 +463,11 @@ public:
   bool hasExternalState(Type *Ty) const {
     auto *PTy = dyn_cast<PointerType>(Ty->getScalarType());
     return PTy && hasExternalState(PTy->getPointerAddressSpace());
+  }
+
+  /// Returns the null pointer bit pattern for the given address space.
+  APInt getNullPtrValue(unsigned AS) const {
+    return getPointerSpec(AS).NullPtrValue;
   }
 
   /// Returns whether passes must avoid introducing `inttoptr` instructions

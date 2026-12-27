@@ -788,18 +788,24 @@ void GH67492() {
 // FIXME: This currently causes clang to crash in C++11 mode.
 #if __cplusplus >= 201402L
 namespace GH83267 {
-auto l = [](auto a) { return 1; };
+auto l = [](auto a) { return 1; }; // #l-gh83267
 using type = decltype(l);
 
 template<>
-auto type::operator()(int a) const { // expected-error{{lambda call operator should not be explicitly specialized or instantiated}}
+auto type::operator()(int a) const { // expected-error {{a member of a lambda should not be explicitly specialized}}
+                                     //   expected-note@#l-gh83267 {{defined here}}
   return c; // expected-error {{use of undeclared identifier 'c'}}
 }
 
-auto ll = [](auto a) { return 1; }; // expected-error{{lambda call operator should not be explicitly specialized or instantiated}}
+auto ll = [](auto a) -> int { return 1; }; // #ll-gh83267
 using t = decltype(ll);
-template auto t::operator()<int>(int a) const; // expected-note {{in instantiation}}
+template auto t::operator()<int>(int a) const -> int; // expected-error {{a member of a lambda should not be explicitly instantiated}}
+                                                      //   expected-note@#ll-gh83267 {{defined here}}
 
+template <typename T>
+using cll = int(*)(T);
+template t::operator cll<int>() const; // expected-error {{a member of a lambda should not be explicitly instantiated}}
+                                       //   expected-note@#ll-gh83267 {{defined here}}
 }
 #endif
 
@@ -854,3 +860,30 @@ namespace GH26540 {
 #undef NOEXCEPT17
 #undef CONSTEXPR17
 }
+
+namespace cwg3035 {
+static union {
+  int x = [] { return 42; }();
+  // FIXME-error@-1 {{lambda expressions are not allowed in anonymous unions}}
+};
+} // namespace cwg3035
+
+#if __cplusplus >= 201103L
+namespace GH15198 {
+auto x = [](int a) {}; // #gh15198-lambda
+
+struct X {
+  friend void decltype(x)::operator()(int a = 0) const;
+  // expected-error@-1 {{a member of a lambda should not be the target of a friend declaration}}
+  // expected-error@-2 {{return type of out-of-line definition of 'GH15198::(lambda)::operator()' differs from that in the declaration}}
+  // expected-note@#gh15198-lambda {{previous definition is here}}
+};
+
+void test() {
+  x();
+  // expected-error@-1 {{no matching function for call to object of type}}
+  // expected-note@#gh15198-lambda {{candidate function not viable: requires single argument 'a', but no arguments were provided}}
+  // expected-note@#gh15198-lambda {{conversion candidate of type 'void (*)(int)'}}
+}
+} // namespace GH15198
+#endif

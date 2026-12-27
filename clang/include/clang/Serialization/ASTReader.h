@@ -46,6 +46,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/ADT/iterator.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Bitstream/BitstreamReader.h"
@@ -60,7 +61,6 @@
 #include <deque>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -246,7 +246,7 @@ public:
     return true;
   }
 
-  /// Similiar to member function of \c visitInputFile but should
+  /// Similar to member function of \c visitInputFile but should
   /// be defined when there is a distinction between the file name
   /// and the name-as-requested. For example, when deserializing input
   /// files from precompiled AST files.
@@ -418,14 +418,13 @@ struct LookupBlockOffsets : VisibleLookupBlockOffsets {
 /// The AST reader provides lazy de-serialization of declarations, as
 /// required when traversing the AST. Only those AST nodes that are
 /// actually required will be de-serialized.
-class ASTReader
-  : public ExternalPreprocessorSource,
-    public ExternalPreprocessingRecordSource,
-    public ExternalHeaderFileInfoSource,
-    public ExternalSemaSource,
-    public IdentifierInfoLookup,
-    public ExternalSLocEntrySource
-{
+class ASTReader : public ExternalPreprocessorSource,
+                  public ExternalPreprocessingRecordSource,
+                  public ExternalHeaderFileInfoSource,
+                  public ExternalSemaSource,
+                  public IdentifierInfoLookup,
+                  public ExternalSLocEntrySource,
+                  public ExternalSubmoduleSource {
 public:
   /// Types of AST files.
   friend class ASTDeclMerger;
@@ -489,7 +488,6 @@ private:
 
   SourceManager &SourceMgr;
   FileManager &FileMgr;
-  const PCHContainerReader &PCHContainerRdr;
   DiagnosticsEngine &Diags;
   // Sema has duplicate logic, but SemaObj can sometimes be null so ASTReader
   // has its own version.
@@ -541,6 +539,30 @@ private:
   /// A map of global bit offsets to the module that stores entities
   /// at those bit offsets.
   ContinuousRangeMap<uint64_t, ModuleFile*, 4> GlobalBitOffsetsMap;
+
+  /// Number of loaded non-empty HeaderFileInfo tables above which
+  /// GetHeaderFileInfo builds HeaderFileInfoIndex instead of scanning
+  /// ModuleMgr.
+  static constexpr unsigned HeaderFileInfoIndexThreshold = 4;
+
+  /// Unified index mapping header (Size, ModTime) to loaded ModuleFiles whose
+  /// HeaderFileInfoTable contains an entry with that (Size, ModTime).
+  llvm::DenseMap<std::pair<uint64_t, uint64_t>,
+                 llvm::TinyPtrVector<ModuleFile *>>
+      HeaderFileInfoIndex;
+
+  /// Loaded ModuleFiles with non-empty HeaderFileInfoTables not yet added to
+  /// HeaderFileInfoIndex.
+  llvm::SmallVector<ModuleFile *, 16> UnindexedHeaderFileInfoModules;
+
+  /// Cache of FileEntry pointers known not to have HeaderFileInfo in any
+  /// currently loaded module file (used below HeaderFileInfoIndexThreshold and
+  /// for multi-candidate (Size, ModTime) collision misses). Cleared whenever a
+  /// new non-empty HeaderFileInfoTable is loaded.
+  llvm::DenseSet<const FileEntry *> NegativeHeaderFileInfoCache;
+
+  bool HeaderFileInfoIndexBuilt = false;
+  bool HasTimestampedHeaderFileInfo = false;
 
   /// A map of negated SLocEntryIDs to the modules containing them.
   ContinuousRangeMap<unsigned, ModuleFile*, 64> GlobalSLocEntryMap;
@@ -642,14 +664,19 @@ private:
   llvm::DenseMap<std::pair<DeclContext *, IdentifierInfo *>, NamedDecl *>
       ImportedTypedefNamesForLinkage;
 
+  /// Friends declared in implicit instantiations of class templates, keyed
+  /// by the canonical class and the friend's name, for merging. AST files
+  /// may leave these out of their namespace's lookup table (see
+  /// isHiddenFriendOfImplicitInstantiation), so a copy loaded earlier can't
+  /// reliably be found through the namespace.
+  llvm::DenseMap<std::pair<const Decl *, DeclarationName>,
+                 SmallVector<NamedDecl *, 1>>
+      InstantiatedFriendsForMerging;
+
   /// Mergeable declaration contexts that have anonymous declarations
   /// within them, and those anonymous declarations.
   llvm::DenseMap<Decl*, llvm::SmallVector<NamedDecl*, 2>>
     AnonymousDeclarationsForMerging;
-
-  /// Map from numbering information for lambdas to the corresponding lambdas.
-  llvm::DenseMap<std::pair<const Decl *, unsigned>, NamedDecl *>
-      LambdaDeclarationsForMerging;
 
   /// Key used to identify LifetimeExtendedTemporaryDecl for merging,
   /// containing the lifetime-extending declaration and the mangling number.
@@ -790,14 +817,6 @@ private:
   /// been loaded.
   std::vector<MacroInfo *> MacrosLoaded;
 
-  using LoadedMacroInfo =
-      std::pair<IdentifierInfo *, serialization::SubmoduleID>;
-
-  /// A set of #undef directives that we have loaded; used to
-  /// deduplicate the same #undef information coming from multiple module
-  /// files.
-  llvm::DenseSet<LoadedMacroInfo> LoadedUndefs;
-
   /// A vector containing submodules that have already been loaded.
   ///
   /// This vector is indexed by the Submodule ID (-1). NULL submodule entries
@@ -819,32 +838,6 @@ private:
   /// A mapping from each of the hidden submodules to the deserialized
   /// declarations in that submodule that could be made visible.
   HiddenNamesMapType HiddenNamesMap;
-
-  /// A module import, export, or conflict that hasn't yet been resolved.
-  struct UnresolvedModuleRef {
-    /// The file in which this module resides.
-    ModuleFile *File;
-
-    /// The module that is importing or exporting.
-    Module *Mod;
-
-    /// The kind of module reference.
-    enum { Import, Export, Conflict, Affecting } Kind;
-
-    /// The local ID of the module that is being exported.
-    unsigned ID;
-
-    /// Whether this is a wildcard export.
-    LLVM_PREFERRED_TYPE(bool)
-    unsigned IsWildcard : 1;
-
-    /// String data.
-    StringRef String;
-  };
-
-  /// The set of module imports and exports that still need to be
-  /// resolved.
-  SmallVector<UnresolvedModuleRef, 2> UnresolvedModuleRefs;
 
   /// A vector containing selectors that have already been loaded.
   ///
@@ -1051,12 +1044,6 @@ private:
   /// The OpenCL extension settings.
   OpenCLOptions OpenCLExtensions;
 
-  /// Extensions required by an OpenCL type.
-  llvm::DenseMap<const Type *, std::set<std::string>> OpenCLTypeExtMap;
-
-  /// Extensions required by an OpenCL declaration.
-  llvm::DenseMap<const Decl *, std::set<std::string>> OpenCLDeclExtMap;
-
   /// A list of the namespaces we've seen.
   SmallVector<GlobalDeclID, 4> KnownNamespaces;
 
@@ -1082,6 +1069,13 @@ private:
 
   /// The IDs of all decls with function effects to be checked.
   SmallVector<GlobalDeclID> DeclsWithEffectsToVerify;
+
+  /// OpenMP 'requires' directives read from the AST file.
+  SmallVector<GlobalDeclID> OpenMPRequiresDecls;
+
+  /// Deferred OpenMP offload vtables read from the AST file.
+  SmallVector<std::pair<GlobalDeclID, SourceLocation::UIntTy>>
+      OpenMPDeferredOffloadVTables;
 
   /// The RISC-V intrinsic pragma(including RVV, SiFive and Andes).
   SmallVector<bool, 3> RISCVVecIntrinsicPragma;
@@ -1437,6 +1431,11 @@ private:
 
   llvm::DenseMap<const Decl *, bool> DefinitionSource;
 
+  /// Whether the current compilation produces the object file for \p F, and
+  /// so must emit the definitions that \p F expects its object file to
+  /// provide.
+  bool isCompilingObjectFileFor(const ModuleFile &F);
+
   /// Friend functions that were defined but might have had their bodies
   /// removed.
   llvm::DenseSet<const FunctionDecl *> ThisDeclarationWasADefinitionSet;
@@ -1612,8 +1611,10 @@ private:
   ASTReadResult ReadModuleMapFileBlock(RecordData &Record, ModuleFile &F,
                                        const ModuleFile *ImportedBy,
                                        unsigned ClientLoadCapabilities);
-  llvm::Error ReadSubmoduleBlock(ModuleFile &F,
-                                 unsigned ClientLoadCapabilities);
+
+  void ReadDirectoryDependencies(const RecordData &Record, ModuleFile &F);
+  bool isDirectoryDependencyOutOfDate(ModuleFile &F, bool Complain);
+
   static bool ParseLanguageOptions(const RecordData &Record,
                                    StringRef ModuleFilename, bool Complain,
                                    ASTReaderListener &Listener,
@@ -1776,6 +1777,9 @@ private:
 
   /// Get a predefined Decl from ASTContext.
   Decl *getPredefinedDecl(PredefinedDeclIDs ID);
+
+  /// Incrementally add UnindexedHeaderFileInfoModules into HeaderFileInfoIndex.
+  void updateHeaderFileInfoIndex();
 
 public:
   /// Load the AST file and validate its contents against the given
@@ -1994,12 +1998,6 @@ public:
 
   /// Update the state of Sema after loading some additional modules.
   void UpdateSema();
-
-  /// Add in-memory (virtual file) buffer.
-  void addInMemoryBuffer(StringRef &FileName,
-                         std::unique_ptr<llvm::MemoryBuffer> Buffer) {
-    ModuleMgr.addInMemoryBuffer(FileName, std::move(Buffer));
-  }
 
   /// Finalizes the AST reader's state before writing an AST file to
   /// disk.
@@ -2352,7 +2350,7 @@ public:
   void ReadExtVectorDecls(SmallVectorImpl<TypedefNameDecl *> &Decls) override;
 
   void ReadUnusedLocalTypedefNameCandidates(
-      llvm::SmallSetVector<const TypedefNameDecl *, 4> &Decls) override;
+      llvm::SmallPtrSetImpl<const TypedefNameDecl *> &Decls) override;
 
   void ReadDeclsToCheckForDeferredDiags(
       llvm::SmallSetVector<Decl *, 4> &Decls) override;
@@ -2376,8 +2374,6 @@ public:
   void ReadLateParsedTemplates(
       llvm::MapVector<const FunctionDecl *, std::unique_ptr<LateParsedTemplate>>
           &LPTMap) override;
-
-  void AssignedLambdaNumbering(CXXRecordDecl *Lambda) override;
 
   /// Load a selector from disk, registering its ID if it exists.
   void LoadSelector(Selector Sel);
@@ -2444,8 +2440,7 @@ public:
                                                   unsigned LocalID) const;
 
   /// Retrieve the submodule that corresponds to a global submodule ID.
-  ///
-  Module *getSubmodule(serialization::SubmoduleID GlobalID);
+  Module *getSubmodule(uint32_t GlobalID) override;
 
   /// Retrieve the module that corresponds to the given module ID.
   ///
@@ -2501,6 +2496,18 @@ public:
     return SourceLocationEncoding::decode(Raw);
   }
 
+  /// Read a source location offset from \p Record at \p Idx, returning it
+  /// together with a chain anchored at that offset + \p InitialDelta for delta
+  /// decoding the locations that follow.
+  static std::pair<SourceLocation::UIntTy, SourceLocationEncoding::Chain>
+  ReadSourceLocationOffset(const RecordDataImpl &Record, unsigned Idx,
+                           SourceLocation::UIntTy InitialDelta);
+
+  /// Read an SLocEntry record's first field, returning it together with a
+  /// chain anchored at that entry.
+  static std::pair<SourceLocation::UIntTy, SourceLocationEncoding::Chain>
+  ReadEntryOffset(const RecordDataImpl &Record);
+
   /// Read a source location from raw form.
   SourceLocation ReadSourceLocation(ModuleFile &MF, RawLocEncoding Raw) const {
     if (!MF.ModuleOffsetMap.empty())
@@ -2514,6 +2521,12 @@ public:
            "Run out source location space");
 
     return TranslateSourceLocation(*OwningModuleFile, Loc);
+  }
+
+  /// Read a source location from delta-encoded form.
+  SourceLocation ReadSourceLocation(ModuleFile &MF, RawLocEncoding Raw,
+                                    SourceLocationEncoding::Chain &Chain) {
+    return ReadSourceLocation(MF, Chain.deltaDecode(Raw));
   }
 
   /// Translate a source location from another module file's source

@@ -29,9 +29,10 @@ public:
 
   // Write out the decl info for the objects in the given map in the specified
   // format.
-  virtual llvm::Error generateDocumentation(
-      StringRef RootDir, llvm::StringMap<doc::OwnedPtr<doc::Info>> Infos,
-      const ClangDocContext &CDCtx, std::string DirName = "") = 0;
+  virtual llvm::Error generateDocumentation(StringRef RootDir,
+                                            llvm::StringMap<doc::Info *> Infos,
+                                            const ClangDocContext &CDCtx,
+                                            std::string DirName = "") = 0;
 
   // This function writes a file with the index previously constructed.
   // It can be overwritten by any of the inherited generators.
@@ -85,7 +86,9 @@ public:
     return llvm::Error::success();
   }
 
-  void render(llvm::json::Value &V, raw_ostream &OS) { T.render(V, OS); }
+  void render(const llvm::json::Value &V, raw_ostream &OS) const {
+    T.render(V, OS);
+  }
 
   void setEscapeCharacters(const llvm::DenseMap<char, std::string> Characters) {
     T.overrideEscapeCharacters(Characters);
@@ -131,18 +134,17 @@ struct MustacheGenerator : public Generator {
   /// 3. Iterates over the JSON files, recreates the directory structure from
   /// JSON, and calls generateDocForJSON for each file.
   /// 4. A file of the desired format is created.
-  llvm::Error generateDocumentation(
-      StringRef RootDir, llvm::StringMap<doc::OwnedPtr<doc::Info>> Infos,
-      const clang::doc::ClangDocContext &CDCtx, std::string DirName) override;
+  llvm::Error generateDocumentation(StringRef RootDir,
+                                    llvm::StringMap<doc::Info *> Infos,
+                                    const clang::doc::ClangDocContext &CDCtx,
+                                    std::string DirName) override;
 };
 
 // This anchor is used to force the linker to link in the generated object file
 // and thus register the generators.
-extern volatile int YAMLGeneratorAnchorSource;
 extern volatile int MDGeneratorAnchorSource;
 extern volatile int HTMLGeneratorAnchorSource;
 extern volatile int JSONGeneratorAnchorSource;
-extern volatile int MDMustacheGeneratorAnchorSource;
 
 } // namespace doc
 } // namespace clang

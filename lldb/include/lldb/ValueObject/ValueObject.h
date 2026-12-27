@@ -27,6 +27,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 
 #include <functional>
@@ -356,17 +357,22 @@ public:
 
   virtual bool CanProvideValue();
 
+  /// Returns whether objects of the type of this value occupy no memory, so
+  /// that the value has no data and needs no location. A value whose size is
+  /// unknown is assumed to occupy memory.
+  bool HasNoStorage();
+
   // Subclasses must implement the functions below.
   virtual llvm::Expected<uint64_t> GetByteSize() = 0;
 
   virtual lldb::ValueType GetValueType() const = 0;
 
   // Subclasses can implement the functions below.
-  virtual ConstString GetTypeName() { return GetCompilerType().GetTypeName(); }
+  virtual std::string GetTypeName() { return GetCompilerType().GetTypeName(); }
 
-  virtual ConstString GetDisplayTypeName() { return GetTypeName(); }
+  virtual std::string GetDisplayTypeName() { return GetTypeName(); }
 
-  virtual ConstString GetQualifiedTypeName() {
+  virtual std::string GetQualifiedTypeName() {
     return GetCompilerType().GetTypeName();
   }
 
@@ -396,8 +402,6 @@ public:
   bool IsUninitializedReference();
 
   virtual bool IsBaseClass() { return false; }
-
-  bool IsBaseClass(uint32_t &depth);
 
   virtual bool IsDereferenceOfParent() { return false; }
 
@@ -456,14 +460,14 @@ public:
   /// Update an existing integer ValueObject with a new integer value. If
   /// can_update_var is true, will allow updating objects associated with
   /// program variables; otherwise not.
-  void SetValueFromInteger(const llvm::APInt &value, Status &error,
-                           bool can_update_var = true);
+  llvm::Error SetValueFromInteger(const llvm::APInt &value,
+                                  bool can_update_var = true);
 
   /// Update an existing integer ValueObject with an integer value created
   /// frome 'new_val_sp'. If can_update_var is true, will allow updating objects
   /// associated with program variables; otherwise not.
-  void SetValueFromInteger(lldb::ValueObjectSP new_val_sp, Status &error,
-                           bool can_update_var = true);
+  llvm::Error SetValueFromInteger(lldb::ValueObjectSP new_val_sp,
+                                  bool can_update_var = true);
 
   virtual bool SetValueFromCString(const char *value_str, Status &error);
 
@@ -484,7 +488,7 @@ public:
   // The functions below should NOT be modified by subclasses
   const Status &GetError();
 
-  ConstString GetName() const { return m_name; }
+  llvm::StringRef GetName() const { return m_name; }
 
   /// Returns a unique id for this ValueObject.
   lldb::user_id_t GetID() const { return m_id.GetID(); }
@@ -498,6 +502,11 @@ public:
   virtual lldb::ValueObjectSP GetChildMemberWithName(llvm::StringRef name,
                                                      bool can_create = true);
 
+  /// Return the index of the child named \c name.
+  ///
+  /// The error is for LLDB developers, not for the user: a missing child is the
+  /// ordinary negative answer to a lookup. Callers that cannot propagate it
+  /// should log it rather than call \c llvm::consumeError.
   virtual llvm::Expected<size_t> GetIndexOfChildWithName(llvm::StringRef name);
 
   llvm::Expected<uint32_t> GetNumChildren(uint32_t max = UINT32_MAX);
@@ -571,7 +580,7 @@ public:
   /// Change the name of the current ValueObject. Should *not* be used from a
   /// synthetic child provider as it would change the name of the non synthetic
   /// child as well.
-  void SetName(ConstString name) { m_name = name; }
+  void SetName(std::string name) { m_name = std::move(name); }
 
   struct AddrAndType {
     lldb::addr_t address = LLDB_INVALID_ADDRESS;
@@ -585,24 +594,28 @@ public:
 
   AddrAndType GetPointerValue();
 
-  lldb::ValueObjectSP GetSyntheticChild(ConstString key) const;
+  /// Map \p pointer to the process load address of its pointee using the
+  /// pointee's address space.
+  AddrAndType MapPointerToLoadAddress(AddrAndType pointer);
+
+  lldb::ValueObjectSP GetSyntheticChild(llvm::StringRef key) const;
 
   lldb::ValueObjectSP GetSyntheticArrayMember(size_t index, bool can_create);
 
   lldb::ValueObjectSP GetSyntheticBitFieldChild(uint32_t from, uint32_t to,
                                                 bool can_create);
 
-  lldb::ValueObjectSP GetSyntheticExpressionPathChild(const char *expression,
-                                                      bool can_create);
+  lldb::ValueObjectSP
+  GetSyntheticExpressionPathChild(llvm::StringRef expression, bool can_create);
 
   virtual lldb::ValueObjectSP
   GetSyntheticChildAtOffset(uint32_t offset, const CompilerType &type,
-                            bool can_create,
-                            ConstString name_const_str = ConstString());
+                            bool can_create, std::string name = {});
 
-  virtual lldb::ValueObjectSP
-  GetSyntheticBase(uint32_t offset, const CompilerType &type, bool can_create,
-                   ConstString name_const_str = ConstString());
+  virtual lldb::ValueObjectSP GetSyntheticBase(uint32_t offset,
+                                               const CompilerType &type,
+                                               bool can_create,
+                                               std::string name = {});
 
   virtual lldb::ValueObjectSP GetDynamicValue(lldb::DynamicValueType valueType);
 
@@ -622,7 +635,7 @@ public:
   GetQualifiedRepresentationIfAvailable(lldb::DynamicValueType dynValue,
                                         bool synthValue);
 
-  virtual lldb::ValueObjectSP CreateConstantValue(ConstString name);
+  virtual lldb::ValueObjectSP CreateConstantValue(std::string name);
 
   virtual lldb::ValueObjectSP Dereference(Status &error);
 
@@ -630,7 +643,7 @@ public:
   /// ValueObject as its parent. It should be used when we want to change the
   /// name of a ValueObject without modifying the actual ValueObject itself
   /// (e.g. sythetic child provider).
-  virtual lldb::ValueObjectSP Clone(ConstString new_name);
+  virtual lldb::ValueObjectSP Clone(std::string new_name);
 
   virtual lldb::ValueObjectSP AddressOf(Status &error);
 
@@ -643,10 +656,10 @@ public:
 
   virtual lldb::ValueObjectSP DoCast(const CompilerType &compiler_type);
 
-  virtual lldb::ValueObjectSP CastPointerType(const char *name,
+  virtual lldb::ValueObjectSP CastPointerType(std::string name,
                                               CompilerType &ast_type);
 
-  virtual lldb::ValueObjectSP CastPointerType(const char *name,
+  virtual lldb::ValueObjectSP CastPointerType(std::string name,
                                               lldb::TypeSP &type_sp);
 
   /// Return the target load address associated with this value object.
@@ -714,63 +727,69 @@ public:
   /// should instead use the method CreateChildValueObjectFrom***.
   /// That is more straightforward and will ensure the right parent is used.
 
-  static lldb::ValueObjectSP CreateValueObjectFromExpression(
-      llvm::StringRef name, llvm::StringRef expression,
-      const ExecutionContext &exe_ctx, ValueObject *parent = nullptr);
+  static lldb::ValueObjectSP
+  CreateValueObjectFromExpression(std::string name, llvm::StringRef expression,
+                                  const ExecutionContext &exe_ctx,
+                                  ValueObject *parent = nullptr);
 
-  static lldb::ValueObjectSP CreateValueObjectFromExpression(
-      llvm::StringRef name, llvm::StringRef expression,
-      const ExecutionContext &exe_ctx, const EvaluateExpressionOptions &options,
-      ValueObject *parent = nullptr);
+  static lldb::ValueObjectSP
+  CreateValueObjectFromExpression(std::string name, llvm::StringRef expression,
+                                  const ExecutionContext &exe_ctx,
+                                  const EvaluateExpressionOptions &options,
+                                  ValueObject *parent = nullptr);
 
   /// Given an address either create a value object containing the value at
   /// that address, or create a value object containing the address itself
   /// (pointer value), depending on whether the parameter 'do_deref' is true or
   /// false.
   static lldb::ValueObjectSP CreateValueObjectFromAddress(
-      llvm::StringRef name, uint64_t address, const ExecutionContext &exe_ctx,
+      std::string name, uint64_t address, const ExecutionContext &exe_ctx,
       CompilerType type, bool do_deref = true, ValueObject *parent = nullptr);
 
   static lldb::ValueObjectSP
-  CreateValueObjectFromData(llvm::StringRef name, const DataExtractor &data,
+  CreateValueObjectFromData(std::string name, const DataExtractor &data,
                             const ExecutionContext &exe_ctx, CompilerType type,
                             ValueObject *parent = nullptr);
 
   /// Create a value object containing the given APInt value.
-  static lldb::ValueObjectSP CreateValueObjectFromAPInt(
-      const ExecutionContext &exe_ctx, const llvm::APInt &v, CompilerType type,
-      llvm::StringRef name, ValueObject *parent = nullptr);
+  static lldb::ValueObjectSP
+  CreateValueObjectFromAPInt(const ExecutionContext &exe_ctx,
+                             const llvm::APInt &v, CompilerType type,
+                             std::string name, ValueObject *parent = nullptr);
 
   /// Create a value object containing the given APFloat value.
-  static lldb::ValueObjectSP CreateValueObjectFromAPFloat(
-      const ExecutionContext &exe_ctx, const llvm::APFloat &v,
-      CompilerType type, llvm::StringRef name, ValueObject *parent = nullptr);
+  static lldb::ValueObjectSP
+  CreateValueObjectFromAPFloat(const ExecutionContext &exe_ctx,
+                               const llvm::APFloat &v, CompilerType type,
+                               std::string name, ValueObject *parent = nullptr);
 
   /// Create a value object containing the given Scalar value.
   static lldb::ValueObjectSP
   CreateValueObjectFromScalar(const ExecutionContext &exe_ctx, Scalar &s,
-                              CompilerType type, llvm::StringRef name,
+                              CompilerType type, std::string name,
                               ValueObject *parent = nullptr);
 
   /// Create a value object containing the given boolean value.
-  static lldb::ValueObjectSP CreateValueObjectFromBool(
-      const ExecutionContext &exe_ctx, lldb::TypeSystemSP typesystem,
-      bool value, llvm::StringRef name, ValueObject *parent = nullptr);
+  static lldb::ValueObjectSP
+  CreateValueObjectFromBool(const ExecutionContext &exe_ctx,
+                            lldb::TypeSystemSP typesystem, bool value,
+                            std::string name, ValueObject *parent = nullptr);
 
   /// Create a nullptr value object with the specified type (must be a
   /// nullptr type).
   static lldb::ValueObjectSP
   CreateValueObjectFromNullptr(const ExecutionContext &exe_ctx,
-                               CompilerType type, llvm::StringRef name,
+                               CompilerType type, std::string name,
                                ValueObject *parent = nullptr);
 
   /// These are the appropriate routines to make a ValueObject that get managed
   /// by this ValueObject (and all the other members of its Cluster).
   lldb::ValueObjectSP CreateChildValueObjectFromExpression(
-      llvm::StringRef name, llvm::StringRef expression,
+      std::string name, llvm::StringRef expression,
       const ExecutionContext &exe_ctx,
       const EvaluateExpressionOptions &options) {
-    return CreateValueObjectFromExpression(name, expression, exe_ctx, options,
+    return CreateValueObjectFromExpression(std::move(name), expression, exe_ctx,
+                                           options,
                                            /*parent=*/this);
   }
 
@@ -779,17 +798,19 @@ public:
   /// (pointer value), depending on whether the parameter 'do_deref' is true or
   /// false.
   lldb::ValueObjectSP
-  CreateChildValueObjectFromAddress(llvm::StringRef name, uint64_t address,
+  CreateChildValueObjectFromAddress(std::string name, uint64_t address,
                                     const ExecutionContext &exe_ctx,
                                     CompilerType type, bool do_deref = true) {
-    return CreateValueObjectFromAddress(name, address, exe_ctx, type, do_deref,
+    return CreateValueObjectFromAddress(std::move(name), address, exe_ctx, type,
+                                        do_deref,
                                         /*parent=*/this);
   }
 
-  lldb::ValueObjectSP CreateChildValueObjectFromData(
-      llvm::StringRef name, const DataExtractor &data,
-      const ExecutionContext &exe_ctx, CompilerType type) {
-    return CreateValueObjectFromData(name, data, exe_ctx, type,
+  lldb::ValueObjectSP
+  CreateChildValueObjectFromData(std::string name, const DataExtractor &data,
+                                 const ExecutionContext &exe_ctx,
+                                 CompilerType type) {
+    return CreateValueObjectFromData(std::move(name), data, exe_ctx, type,
                                      /*parent=*/this);
   }
 
@@ -797,32 +818,35 @@ public:
   lldb::ValueObjectSP
   CreateChildValueObjectFromAPInt(const ExecutionContext &exe_ctx,
                                   const llvm::APInt &v, CompilerType type,
-                                  llvm::StringRef name) {
-    return CreateValueObjectFromAPInt(exe_ctx, v, type, name, /*parent=*/this);
+                                  std::string name) {
+    return CreateValueObjectFromAPInt(exe_ctx, v, type, std::move(name),
+                                      /*parent=*/this);
   }
 
   /// Create a value object containing the given APFloat value.
   lldb::ValueObjectSP
   CreateChildValueObjectFromAPFloat(const ExecutionContext &exe_ctx,
                                     const llvm::APFloat &v, CompilerType type,
-                                    llvm::StringRef name) {
-    return CreateValueObjectFromAPFloat(exe_ctx, v, type, name,
+                                    std::string name) {
+    return CreateValueObjectFromAPFloat(exe_ctx, v, type, std::move(name),
                                         /*parent=*/this);
   }
 
   /// Create a value object containing the given Scalar value.
   lldb::ValueObjectSP
   CreateChildValueObjectFromScalar(const ExecutionContext &exe_ctx, Scalar &s,
-                                   CompilerType type, llvm::StringRef name) {
-    return CreateValueObjectFromScalar(exe_ctx, s, type, name, /*parent=*/this);
+                                   CompilerType type, std::string name) {
+    return CreateValueObjectFromScalar(exe_ctx, s, type, std::move(name),
+                                       /*parent=*/this);
   }
 
   /// Create a value object containing the given boolean value.
   lldb::ValueObjectSP
   CreateChildValueObjectFromBool(const ExecutionContext &exe_ctx,
                                  lldb::TypeSystemSP typesystem, bool value,
-                                 llvm::StringRef name) {
-    return CreateValueObjectFromBool(exe_ctx, typesystem, value, name,
+                                 std::string name) {
+    return CreateValueObjectFromBool(exe_ctx, typesystem, value,
+                                     std::move(name),
                                      /*parent=*/this);
   }
 
@@ -830,8 +854,9 @@ public:
   /// nullptr type).
   lldb::ValueObjectSP
   CreateChildValueObjectFromNullptr(const ExecutionContext &exe_ctx,
-                                    CompilerType type, llvm::StringRef name) {
-    return CreateValueObjectFromNullptr(exe_ctx, type, name, /*parent=*/this);
+                                    CompilerType type, std::string name) {
+    return CreateValueObjectFromNullptr(exe_ctx, type, std::move(name),
+                                        /*parent=*/this);
   }
 
   lldb::ValueObjectSP Persist();
@@ -852,6 +877,16 @@ public:
   virtual bool SetData(DataExtractor &data, Status &error);
 
   virtual bool GetIsConstant() const { return m_update_point.IsConstant(); }
+
+  /// Check if the value may be writable. Returns an error describing
+  /// why this value cannot be modified. Success does not guarantee a
+  /// write will succeed; other runtime conditions can still cause
+  /// SetValue* to fail.
+  virtual llvm::Error CanSetValue() {
+    if (GetIsConstant())
+      return llvm::createStringError("value is not in a writable location");
+    return llvm::Error::success();
+  }
 
   bool NeedsUpdating() {
     const bool accept_invalid_exe_ctx =
@@ -906,18 +941,37 @@ public:
     m_synthetic_children_sp = synth_sp;
   }
 
+  void SetSyntheticChildrenOverride(const lldb::SyntheticChildrenSP &synth_sp) {
+    if (synth_sp.get() == m_synthetic_children_override_sp.get())
+      return;
+    ClearUserVisibleData(eClearUserVisibleDataItemsSyntheticChildren);
+    m_synthetic_children_override_sp = synth_sp;
+  }
+
   lldb::SyntheticChildrenSP GetSyntheticChildren() {
     UpdateFormatsIfNeeded();
+    if (m_synthetic_children_override_sp)
+      return m_synthetic_children_override_sp;
     return m_synthetic_children_sp;
+  }
+
+  virtual SyntheticChildrenFrontEnd *GetSyntheticChildrenFrontEnd() {
+    return nullptr;
   }
 
   // Use GetParent for display purposes, but if you want to tell the parent to
   // update itself then use m_parent.  The ValueObjectDynamicValue's parent is
   // not the correct parent for displaying, they are really siblings, so for
   // display it needs to route through to its grandparent.
-  virtual ValueObject *GetParent() { return m_parent; }
+  virtual ValueObject *GetParent() {
+    return m_logical_parent ? m_logical_parent : m_parent;
+  }
 
-  virtual const ValueObject *GetParent() const { return m_parent; }
+  virtual const ValueObject *GetParent() const {
+    return m_logical_parent ? m_logical_parent : m_parent;
+  }
+
+  void SetLogicalParent(ValueObject *parent) { m_logical_parent = parent; }
 
   ValueObject *GetNonBaseClassParent();
 
@@ -970,6 +1024,8 @@ public:
 
   lldb::ValueObjectSP CheckValueObjectOwnership(ValueObject *child);
 
+  virtual void *GetImplementation() { return nullptr; }
+
 protected:
   typedef ClusterManager<ValueObject> ValueObjectManager;
 
@@ -1014,10 +1070,43 @@ protected:
     size_t m_children_count = 0;
   };
 
+  using ValueObjectManagerSP = std::shared_ptr<ValueObjectManager>;
+
+  /// The following two functions are helpers for Create methods
+  /// for ValueObject subclasses that need to optionally receive
+  /// a parent or external manager.
+  /// This returns a ValueObjectManagerSP that is either the SP of the
+  /// parent - if it is non-null, or a new manager if null.
+  static ValueObjectManagerSP ReuseManagerIfParent(ValueObject *parent) {
+    ValueObjectManagerSP manager_sp;
+    if (parent)
+      manager_sp = parent->GetManager()->shared_from_this();
+    else
+      manager_sp = ValueObjectManager::Create();
+    return manager_sp;
+  }
+
+  /// If manager is null, makes a new ValueObjectManager and sets
+  /// manager to the new ValueObjectManager.  It also returns the
+  /// shared pointer which is necessary to keep the new manager alive.
+  static ValueObjectManagerSP
+  CreateManagerIfEmpty(ValueObjectManager *&manager) {
+    ValueObjectManagerSP manager_sp;
+    if (!manager) {
+      manager_sp = ValueObjectManager::Create();
+      manager = manager_sp.get();
+    }
+    return manager_sp;
+  }
+
   // Classes that inherit from ValueObject can see and modify these
 
   /// The parent value object, or nullptr if this has no parent.
   ValueObject *m_parent = nullptr;
+  /// The parent to report from GetParent() when m_parent does not reflect the
+  /// "display" (i.e logical) parent. Used for synthetic children whose logical
+  /// parent is the synthetic ValueObject. See also GetParent().
+  ValueObject *m_logical_parent = nullptr;
   /// The root of the hierarchy for this ValueObject (or nullptr if never
   /// calculated).
   ValueObject *m_root = nullptr;
@@ -1026,7 +1115,7 @@ protected:
   /// the context & stop id are the same before updating.
   EvaluationPoint m_update_point;
   /// The name of this object.
-  ConstString m_name;
+  std::string m_name;
   /// A data extractor that can be used to extract the value.
   DataExtractor m_data;
   Value m_value;
@@ -1056,7 +1145,7 @@ protected:
   ValueObjectManager *m_manager = nullptr;
 
   ChildrenManager m_children;
-  std::map<ConstString, ValueObject *> m_synthetic_children;
+  llvm::StringMap<ValueObject *> m_synthetic_children;
 
   ValueObject *m_dynamic_value = nullptr;
   ValueObject *m_synthetic_value = nullptr;
@@ -1071,7 +1160,13 @@ protected:
   uint32_t m_last_format_mgr_revision = 0;
   lldb::TypeSummaryImplSP m_type_summary_sp;
   lldb::TypeFormatImplSP m_type_format_sp;
+
+  /// As determined by `DataVisualization` - may be overridden
   lldb::SyntheticChildrenSP m_synthetic_children_sp;
+
+  /// Sticky override of `m_synthetic_children_sp`
+  lldb::SyntheticChildrenSP m_synthetic_children_override_sp;
+
   ProcessModID m_user_id_of_forced_summary;
   AddressType m_address_type_of_ptr_or_ref_children = eAddressTypeInvalid;
 
@@ -1166,7 +1261,7 @@ protected:
   void ClearUserVisibleData(
       uint32_t items = ValueObject::eClearUserVisibleDataItemsAllStrings);
 
-  void AddSyntheticChild(ConstString key, ValueObject *valobj);
+  void AddSyntheticChild(llvm::StringRef key, ValueObject *valobj);
 
   DataExtractor &GetDataExtractor();
 
@@ -1213,7 +1308,7 @@ public:
 
   ValueImpl(lldb::ValueObjectSP in_valobj_sp,
             lldb::DynamicValueType use_dynamic, bool use_synthetic,
-            const char *name = nullptr);
+            std::string name = {});
 
   ValueImpl(const ValueImpl &rhs) = default;
 
@@ -1224,7 +1319,8 @@ public:
   lldb::ValueObjectSP GetRootSP() { return m_valobj_sp; }
 
   lldb::ValueObjectSP GetSP(Process::StopLocker &stop_locker,
-                            std::unique_lock<std::recursive_mutex> &lock,
+                            TargetAPIMutex &api_mutex,
+                            std::unique_lock<TargetAPIMutex> &lock,
                             Status &error);
 
   void SetUseDynamic(lldb::DynamicValueType use_dynamic) {
@@ -1261,7 +1357,7 @@ private:
   lldb::ValueObjectSP m_valobj_sp;
   lldb::DynamicValueType m_use_dynamic;
   bool m_use_synthetic;
-  ConstString m_name;
+  std::string m_name;
 };
 
 class ValueLocker {
@@ -1269,14 +1365,15 @@ public:
   ValueLocker() = default;
 
   lldb::ValueObjectSP GetLockedSP(ValueImpl &in_value) {
-    return in_value.GetSP(m_stop_locker, m_lock, m_lock_error);
+    return in_value.GetSP(m_stop_locker, m_api_mutex, m_lock, m_lock_error);
   }
 
   Status &GetError() { return m_lock_error; }
 
 private:
   Process::StopLocker m_stop_locker;
-  std::unique_lock<std::recursive_mutex> m_lock;
+  TargetAPIMutex m_api_mutex;
+  std::unique_lock<TargetAPIMutex> m_lock;
   Status m_lock_error;
 };
 

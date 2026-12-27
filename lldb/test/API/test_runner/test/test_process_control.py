@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 """
 Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 See https://llvm.org/LICENSE.txt for license information.
@@ -10,7 +10,6 @@ within the LLDB test suite.
 
 Tests the process_control module.
 """
-
 
 # System imports.
 import os

@@ -17,6 +17,7 @@
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/TargetLowering.h"
+#include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/Module.h"
 
 #define DEBUG_TYPE "inline-asm-lowering"
@@ -24,6 +25,16 @@
 using namespace llvm;
 
 void InlineAsmLowering::anchor() {}
+
+/// Emit an inline asm error diagnostic and materialize undef values for the
+/// call results so that the rest of the function remains well-formed.
+static void emitInlineAsmError(MachineIRBuilder &MIRBuilder,
+                               const CallBase &Call, const Twine &Message,
+                               ArrayRef<Register> ResRegs) {
+  Call.getContext().diagnose(DiagnosticInfoInlineAsm(Call, Message));
+  for (Register Reg : ResRegs)
+    MIRBuilder.buildUndef(Reg);
+}
 
 namespace {
 
@@ -34,6 +45,9 @@ public:
   /// Regs - If this is a register or register class operand, this
   /// contains the set of assigned registers corresponding to the operand.
   SmallVector<Register, 1> Regs;
+
+  /// The register class selected for this operand's constraint.
+  const TargetRegisterClass *RegClass = nullptr;
 
   explicit GISelAsmOperandInfo(const TargetLowering::AsmOperandInfo &Info)
       : TargetLowering::AsmOperandInfo(Info) {}
@@ -101,6 +115,7 @@ static void getRegistersForValue(MachineFunction &MF,
   // RC is unset only on failure. Return immediately.
   if (!RC)
     return;
+  OpInfo.RegClass = RC;
 
   // No need to allocate a matching input constraint since the constraint it's
   // matching to has already been allocated.
@@ -208,7 +223,7 @@ static bool buildAnyextOrCopy(Register Dst, Register Src,
                            "destination register class\n");
       return false;
     }
-    Src = MIRBuilder.buildAnyExt(LLT::scalar(DstSize), Src).getReg(0);
+    Src = MIRBuilder.buildAnyExt(LLT::integer(DstSize), Src).getReg(0);
   }
 
   MIRBuilder.buildCopy(Dst, Src);
@@ -321,7 +336,27 @@ bool InlineAsmLowering::lowerInlineAsm(
 
     switch (OpInfo.Type) {
     case InlineAsm::isOutput:
+      // An address constraint (e.g. "p") passes an address to the asm, which
+      // only an input has.
+      if (OpInfo.ConstraintType == TargetLowering::C_Address) {
+        emitInlineAsmError(MIRBuilder, Call,
+                           "cannot handle address constraint '" +
+                               Twine(OpInfo.ConstraintCode) + "' for an output",
+                           GetOrCreateVRegs(Call));
+        return true;
+      }
+
       if (OpInfo.ConstraintType == TargetLowering::C_Memory) {
+        // A direct output is the call's result, with no address to write to.
+        if (!OpInfo.isIndirect) {
+          emitInlineAsmError(MIRBuilder, Call,
+                             "cannot handle direct memory outputs for "
+                             "constraint '" +
+                                 Twine(OpInfo.ConstraintCode) + "'",
+                             GetOrCreateVRegs(Call));
+          return true;
+        }
+
         const InlineAsm::ConstraintCode ConstraintID =
             TLI->getInlineAsmMemConstraint(OpInfo.ConstraintCode);
         assert(ConstraintID != InlineAsm::ConstraintCode::Unknown &&
@@ -347,9 +382,12 @@ bool InlineAsmLowering::lowerInlineAsm(
 
         // Find a register that we can use.
         if (OpInfo.Regs.empty()) {
-          LLVM_DEBUG(dbgs()
-                     << "Couldn't allocate output register for constraint\n");
-          return false;
+          emitInlineAsmError(MIRBuilder, Call,
+                             "could not allocate output register for "
+                             "constraint '" +
+                                 Twine(OpInfo.ConstraintCode) + "'",
+                             GetOrCreateVRegs(Call));
+          return true;
         }
 
         // Add information to the INLINEASM instruction to know that this
@@ -388,7 +426,11 @@ bool InlineAsmLowering::lowerInlineAsm(
         unsigned InstFlagIdx = StartIdx;
         for (unsigned i = 0; i < DefIdx; ++i)
           InstFlagIdx += getNumOpRegs(*Inst, InstFlagIdx) + 1;
-        assert(getNumOpRegs(*Inst, InstFlagIdx) == 1 && "Wrong flag");
+        if (getNumOpRegs(*Inst, InstFlagIdx) != 1) {
+          LLVM_DEBUG(dbgs() << "Matching input constraints with multiple "
+                               "registers are not supported yet\n");
+          return false;
+        }
 
         const InlineAsm::Flag MatchedOperandFlag(Inst->getOperand(InstFlagIdx).getImm());
         if (MatchedOperandFlag.isMemKind()) {
@@ -411,14 +453,14 @@ bool InlineAsmLowering::lowerInlineAsm(
         // We need the tied input to live in the same register class as the def.
         //
         // - if Def is a vreg, we can just use its regclass.
-        // - if Def is a physreg, create a vreg in the minimal regclass for that
-        //   physreg.
+        // - if Def is a physreg, create a vreg in the regclass selected for its
+        //   constraint.
         //
         // Otherwise RegBankSelect may leave it in the wrong bank (e.g. GPR even
         // though it's tied to an FP physreg).
-        const TargetRegisterClass *RC = Def.isVirtual()
-                                            ? MRI->getRegClass(Def)
-                                            : TRI->getMinimalPhysRegClass(Def);
+        const TargetRegisterClass *RC =
+            Def.isVirtual() ? MRI->getRegClass(Def) : OpInfo.RegClass;
+        assert(RC && "Expected a register class for matching constraint");
 
         // Materialize `In` in a new vreg that has a register class that matches
         // the register class of `Def`.
@@ -528,19 +570,16 @@ bool InlineAsmLowering::lowerInlineAsm(
 
       // Copy the input into the appropriate registers.
       if (OpInfo.Regs.empty()) {
-        LLVM_DEBUG(
-            dbgs()
-            << "Couldn't allocate input register for register constraint\n");
-        return false;
+        emitInlineAsmError(MIRBuilder, Call,
+                           "could not allocate input reg for constraint '" +
+                               Twine(OpInfo.ConstraintCode) + "'",
+                           GetOrCreateVRegs(Call));
+        return true;
       }
 
       unsigned NumRegs = OpInfo.Regs.size();
       ArrayRef<Register> SourceRegs = GetOrCreateVRegs(*OpInfo.CallOperandVal);
-      assert(NumRegs == SourceRegs.size() &&
-             "Expected the number of input registers to match the number of "
-             "source registers");
-
-      if (NumRegs > 1) {
+      if (NumRegs != 1 || SourceRegs.size() != 1) {
         LLVM_DEBUG(dbgs() << "Input operands with multiple input registers are "
                              "not supported yet\n");
         return false;
@@ -560,6 +599,15 @@ bool InlineAsmLowering::lowerInlineAsm(
     }
 
     case InlineAsm::isClobber: {
+      // A clobber picks an address constraint if one of its alternatives is
+      // "p" (e.g. "~{cc}p"), but there's no address to pass to the asm.
+      if (OpInfo.ConstraintType == TargetLowering::C_Address) {
+        emitInlineAsmError(MIRBuilder, Call,
+                           "cannot handle address constraint '" +
+                               Twine(OpInfo.ConstraintCode) + "' for a clobber",
+                           GetOrCreateVRegs(Call));
+        return true;
+      }
 
       const unsigned NumRegs = OpInfo.Regs.size();
       if (NumRegs > 0) {
@@ -568,6 +616,7 @@ bool InlineAsmLowering::lowerInlineAsm(
 
         for (Register Reg : OpInfo.Regs) {
           Inst.addReg(Reg, RegState::Define | RegState::EarlyClobber |
+                               RegState::Dead |
                                getImplRegState(Reg.isPhysical()));
         }
       }
@@ -625,11 +674,9 @@ bool InlineAsmLowering::lowerInlineAsm(
       if (ResTy.isScalar() && ResTy.getSizeInBits() < SrcSize) {
         // First copy the non-typed virtual register into a generic virtual
         // register
-        Register Tmp1Reg =
-            MRI->createGenericVirtualRegister(LLT::scalar(SrcSize));
-        MIRBuilder.buildCopy(Tmp1Reg, SrcReg);
+        auto Copy = MIRBuilder.buildCopy(LLT::integer(SrcSize), SrcReg);
         // Need to truncate the result of the register
-        MIRBuilder.buildTrunc(ResRegs[i], Tmp1Reg);
+        MIRBuilder.buildTrunc(ResRegs[i], Copy);
       } else if (ResTy.getSizeInBits() == SrcSize) {
         MIRBuilder.buildCopy(ResRegs[i], SrcReg);
       } else {

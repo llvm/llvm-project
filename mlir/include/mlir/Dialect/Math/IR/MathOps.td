@@ -48,7 +48,8 @@ class Math_FloatClassificationOp<string mnemonic, list<Trait> traits = []> :
                         "::mlir::arith::FastMathFlags::none">:$fastmath);
   let results = (outs BoolLike:$result);
 
-  let assemblyFormat = "$operand attr-dict `:` type($operand)";
+  let assemblyFormat = [{ $operand (`fastmath` `` $fastmath^)?
+                          attr-dict `:` type($operand) }];
 }
 
 // Base class for unary math operations on floating point types. Require an
@@ -110,11 +111,48 @@ class Math_FloatTernaryOp<string mnemonic, list<Trait> traits = []> :
                           attr-dict `:` type($result) }];
 }
 
+// Base class for floating point ternary operations with an optional rounding
+// mode.
+class Math_FloatTernaryOpWithRoundingMode<string mnemonic,
+                                          list<Trait> traits = []> :
+    Math_FloatTernaryOp<mnemonic,
+      !listconcat([DeclareOpInterfaceMethods<ArithRoundingModeInterface>],
+                  traits)> {
+  let arguments = (ins FloatLike:$a, FloatLike:$b, FloatLike:$c,
+      DefaultValuedAttr<Arith_FastMathAttr,
+                        "::mlir::arith::FastMathFlags::none">:$fastmath,
+      OptionalAttr<Arith_RoundingModeAttr>:$roundingmode);
+  let builders = [
+    OpBuilder<(ins "Value":$a, "Value":$b, "Value":$c,
+      CArg<"::mlir::arith::FastMathFlags",
+           "::mlir::arith::FastMathFlags::none">:$fastmath), [{
+      build($_builder, $_state, a, b, c, fastmath,
+            ::mlir::arith::RoundingModeAttr{});
+    }]>,
+    OpBuilder<(ins "Value":$a, "Value":$b, "Value":$c,
+      "::mlir::arith::FastMathFlagsAttr":$fastmath), [{
+      build($_builder, $_state, a, b, c, fastmath,
+            ::mlir::arith::RoundingModeAttr{});
+    }]>,
+    OpBuilder<(ins "Type":$type, "Value":$a, "Value":$b, "Value":$c,
+      CArg<"::mlir::arith::FastMathFlags",
+           "::mlir::arith::FastMathFlags::none">:$fastmath), [{
+      build($_builder, $_state, type, a, b, c,
+            ::mlir::arith::FastMathFlagsAttr::get(
+                $_builder.getContext(), fastmath),
+            ::mlir::arith::RoundingModeAttr{});
+    }]>,
+  ];
+  let assemblyFormat = [{ $a `,` $b `,` $c ($roundingmode^)?
+                          (`fastmath` `` $fastmath^)?
+                          attr-dict `:` type($result) }];
+}
+
 //===----------------------------------------------------------------------===//
 // AbsFOp
 //===----------------------------------------------------------------------===//
 
-def Math_AbsFOp : Math_FloatUnaryOp<"absf"> {
+def Math_AbsFOp : Math_FloatUnaryOp<"absf", [Idempotent]> {
   let summary = "floating point absolute-value operation";
   let description = [{
     The `absf` operation computes the absolute value. It takes one operand of
@@ -135,7 +173,7 @@ def Math_AbsFOp : Math_FloatUnaryOp<"absf"> {
 // AbsIOp
 //===----------------------------------------------------------------------===//
 
-def Math_AbsIOp : Math_IntegerUnaryOp<"absi"> {
+def Math_AbsIOp : Math_IntegerUnaryOp<"absi", [Idempotent]> {
   let summary = "integer absolute-value operation";
   let description = [{
     The `absi` operation computes the absolute value. It takes one operand of
@@ -329,13 +367,15 @@ def Math_CbrtOp : Math_FloatUnaryOp<"cbrt"> {
 
     Note: This op is not equivalent to powf(..., 1/3.0).
   }];
+
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
 // CeilOp
 //===----------------------------------------------------------------------===//
 
-def Math_CeilOp : Math_FloatUnaryOp<"ceil"> {
+def Math_CeilOp : Math_FloatUnaryOp<"ceil", [Idempotent]> {
   let summary = "ceiling of the specified value";
   let description = [{
     The `ceil` operation computes the ceiling of a given value. It takes one
@@ -388,7 +428,7 @@ def Math_ClampFOp : Math_FloatTernaryOp<"clampf"> {
 // CopySignOp
 //===----------------------------------------------------------------------===//
 
-def Math_CopySignOp : Math_FloatBinaryOp<"copysign"> {
+def Math_CopySignOp : Math_FloatBinaryOp<"copysign", [Idempotent]> {
   let summary = "A copysign operation";
   let description = [{
     The `copysign` returns a value with the magnitude of the first operand and
@@ -516,9 +556,8 @@ def Math_SinhOp : Math_FloatUnaryOp<"sinh"> {
 //===----------------------------------------------------------------------===//
 
 def Math_SincosOp : Math_Op<"sincos",
-    [SameOperandsAndResultShape,
-     DeclareOpInterfaceMethods<ArithFastMathInterface>,
-     AllTypesMatch<["operand", "sin", "cos"]>]> {
+    [SameOperandsAndResultType,
+     DeclareOpInterfaceMethods<ArithFastMathInterface>]> {
   let summary = "sine and cosine of the specified value";
   let description = [{
     The `sincos` operation computes both the sine and cosine of a given value
@@ -544,8 +583,10 @@ def Math_SincosOp : Math_Op<"sincos",
                           attr-dict `:` type($operand) }];
 
   let extraClassDeclaration = [{
-    std::optional<SmallVector<int64_t, 4>> getShapeForUnroll();
+    std::optional<SmallVector<int64_t, 4>> getIterationShapeToUnroll();
   }];
+
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -725,7 +766,7 @@ def Math_ExpM1Op : Math_FloatUnaryOp<"expm1"> {
 // FloorOp
 //===----------------------------------------------------------------------===//
 
-def Math_FloorOp : Math_FloatUnaryOp<"floor"> {
+def Math_FloorOp : Math_FloatUnaryOp<"floor", [Idempotent]> {
   let summary = "floor of the specified value";
   let description = [{
     The `floor` operation computes the floor of a given value. It takes one
@@ -747,7 +788,7 @@ def Math_FloorOp : Math_FloatUnaryOp<"floor"> {
 // FmaOp
 //===----------------------------------------------------------------------===//
 
-def Math_FmaOp : Math_FloatTernaryOp<"fma"> {
+def Math_FmaOp : Math_FloatTernaryOpWithRoundingMode<"fma"> {
   let summary = "floating point fused multipy-add operation";
   let description = [{
     The `fma` operation takes three operands and returns one result, each of
@@ -759,12 +800,16 @@ def Math_FmaOp : Math_FloatTernaryOp<"fma"> {
     ```mlir
     // Scalar fused multiply-add: d = a*b + c
     %d = math.fma %a, %b, %c : f64
+
+    // With an explicit IEEE-754 rounding mode.
+    %e = math.fma %a, %b, %c to_nearest_even : f64
     ```
 
     The semantics of the operation correspond to those of the `llvm.fma`
-    [intrinsic](https://llvm.org/docs/LangRef.html#llvm-fma-intrinsic). In the
-    particular case of lowering to LLVM, this is guaranteed to lower
-    to the `llvm.fma.*` intrinsic.
+    [intrinsic](https://llvm.org/docs/LangRef.html#llvm-fma-intrinsic). When
+    no rounding mode is set, lowering to LLVM is guaranteed to produce the
+    `llvm.fma.*` intrinsic. When a rounding mode is set, the LLVM lowering
+    instead produces `llvm.experimental.constrained.fma`.
   }];
 }
 
@@ -1065,7 +1110,7 @@ def Math_TanhOp : Math_FloatUnaryOp<"tanh"> {
 // RoundEvenOp
 //===----------------------------------------------------------------------===//
 
-def Math_RoundEvenOp : Math_FloatUnaryOp<"roundeven"> {
+def Math_RoundEvenOp : Math_FloatUnaryOp<"roundeven", [Idempotent]> {
   let summary = "round of the specified value with halfway cases to even";
   let description = [{
     The `roundeven` operation returns the operand rounded to the nearest integer
@@ -1089,7 +1134,7 @@ def Math_RoundEvenOp : Math_FloatUnaryOp<"roundeven"> {
 // RoundOp
 //===----------------------------------------------------------------------===//
 
-def Math_RoundOp : Math_FloatUnaryOp<"round"> {
+def Math_RoundOp : Math_FloatUnaryOp<"round", [Idempotent]> {
   let summary = "round of the specified value";
   let description = [{
     The `round` operation returns the operand rounded to the nearest integer
@@ -1113,7 +1158,7 @@ def Math_RoundOp : Math_FloatUnaryOp<"round"> {
 // TruncOp
 //===----------------------------------------------------------------------===//
 
-def Math_TruncOp : Math_FloatUnaryOp<"trunc"> {
+def Math_TruncOp : Math_FloatUnaryOp<"trunc", [Idempotent]> {
   let summary = "trunc of the specified value";
   let description = [{
     The `trunc` operation returns the operand rounded to the nearest integer
@@ -1148,7 +1193,7 @@ def Math_FPowIOp : Math_Op<"fpowi",
     The operation is elementwise for non-scalars, e.g.:
 
     ```mlir
-    %v = math.fpowi %base, %power : vector<2xf32>, vector<2xi32
+    %v = math.fpowi %base, %power : vector<2xf32>, vector<2xi32>
     ```
 
     The result is a vector of:
@@ -1172,9 +1217,7 @@ def Math_FPowIOp : Math_Op<"fpowi",
   let assemblyFormat = [{ $lhs `,` $rhs (`fastmath` `` $fastmath^)?
                           attr-dict `:` type($lhs) `,` type($rhs) }];
 
-  // TODO: add a constant folder using pow[f] for cases, when
-  //       the power argument is exactly representable in floating
-  //       point type of the base.
+  let hasFolder = 1;
 }
 
 #endif // MATH_OPS

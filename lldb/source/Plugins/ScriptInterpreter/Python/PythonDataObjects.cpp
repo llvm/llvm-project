@@ -16,13 +16,22 @@
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/Stream.h"
 
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/simple_ilist.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/Errno.h"
 
+#ifdef _WIN32
+#include "lldb/Host/windows/windows.h"
+#endif
+
 #include <cstdio>
+#include <mutex>
+#include <utility>
 #include <variant>
+#include <vector>
 
 using namespace lldb_private;
 using namespace lldb;
@@ -31,6 +40,281 @@ using llvm::cantFail;
 using llvm::Error;
 using llvm::Expected;
 using llvm::Twine;
+
+// FIXME: Call PyThreadState_GetInterpreter directly when Python 3.9 becomes the
+// minimum.
+#if PY_VERSION_HEX >= 0x03090000 && defined(Py_LIMITED_API) &&                 \
+    Py_LIMITED_API < 0x03090000
+extern "C" PyAPI_FUNC(PyInterpreterState *)
+    PyThreadState_GetInterpreter(PyThreadState *tstate);
+#endif
+
+static PyInterpreterState *GetInterpreter(PyThreadState *thread_state) {
+#if PY_VERSION_HEX >= 0x03090000
+  return PyThreadState_GetInterpreter(thread_state);
+#else
+  llvm_unreachable("sub-interpreters are not enabled");
+#endif
+}
+
+/// The main interpreter after EnableSubInterpreters succeeded.
+static PyInterpreterState *g_main_interpreter = nullptr;
+
+static bool g_has_terminate_interpreter_bug = false;
+
+bool python::EnableSubInterpreters() {
+  // Python isolates sub-interpreters as of 3.12, but the API to select one is
+  // available as of 3.9.
+  PyObject *hexversion = PySys_GetObject("hexversion");
+  long version = hexversion ? PyLong_AsLong(hexversion) : 0;
+  if (PY_VERSION_HEX < 0x03090000 || version < 0x030c0000)
+    return false;
+
+  g_main_interpreter = GetInterpreter(PyThreadState_Get());
+  assert(PyInterpreterState_GetID(g_main_interpreter) == kMainInterpreterID &&
+         "not in the main interpreter");
+  // Before Python 3.12.8 and 3.13.1, terminating an interpreter frees interned
+  // strings that other interpreters still use (python/cpython#116510).
+  g_has_terminate_interpreter_bug =
+      version < 0x030c0800 || (version >= 0x030d0000 && version < 0x030d0100);
+  return true;
+}
+
+namespace {
+class SubInterpreters {
+public:
+  void Add(PyInterpreterState *interpreter,
+           PyThreadState *initial_thread_state) {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    SubInterpreter &sub = m_interpreters[PyInterpreterState_GetID(interpreter)];
+    assert(!sub.interpreter && "sub-interpreter already added");
+    sub.interpreter = interpreter;
+    sub.initial_thread_state = initial_thread_state;
+  }
+
+  /// Returns whether CreateSubInterpreter created the interpreter, even if it
+  /// has terminated since.
+  bool Contains(int64_t id) {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    return m_interpreters.count(id);
+  }
+
+  /// Returns the interpreter and keeps it from terminating until Release.
+  /// Returns null if it has terminated.
+  PyInterpreterState *Acquire(int64_t id) {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    auto it = m_interpreters.find(id);
+    assert(it != m_interpreters.end() && "not a sub-interpreter");
+    if (!it->second.interpreter)
+      return nullptr;
+    ++it->second.users;
+    return it->second.interpreter;
+  }
+
+  void Release(int64_t id) {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    --m_interpreters[id].users;
+  }
+
+  /// Marks the interpreter as terminated if the caller is the only one that
+  /// acquired it. Sets the value of its StructuredPythonObjects to null and
+  /// returns the objects to release in \p objects. Returns the thread state
+  /// Py_NewInterpreter made, or null if the interpreter is still in use.
+  PyThreadState *Terminate(int64_t id, std::vector<PyObject *> &objects) {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    SubInterpreter &sub = m_interpreters[id];
+    if (sub.users != 1)
+      return nullptr;
+    sub.interpreter = nullptr;
+    sub.users = 0;
+    for (StructuredPythonObject &object : sub.objects) {
+      if (object.IsReleasedOnTerminate())
+        objects.push_back(static_cast<PyObject *>(object.GetValue()));
+      object.SetValue(nullptr);
+    }
+    sub.objects.clear();
+    return std::exchange(sub.initial_thread_state, nullptr);
+  }
+
+  /// Returns false if the object's interpreter has terminated.
+  bool Track(StructuredPythonObject &object) {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    auto it = m_interpreters.find(object.GetInterpreter());
+    if (it == m_interpreters.end() || !it->second.interpreter)
+      return false;
+    it->second.objects.push_back(object);
+    return true;
+  }
+
+  void Untrack(StructuredPythonObject &object) {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    m_interpreters[object.GetInterpreter()].objects.remove(object);
+  }
+
+private:
+  struct SubInterpreter {
+    /// Null if the interpreter has terminated.
+    PyInterpreterState *interpreter = nullptr;
+    /// The thread state Py_NewInterpreter made.
+    PyThreadState *initial_thread_state = nullptr;
+    /// The number of GILs that hold the interpreter.
+    unsigned users = 0;
+    llvm::simple_ilist<StructuredPythonObject> objects;
+  };
+
+  std::mutex m_mutex;
+  llvm::SmallDenseMap<int64_t, SubInterpreter, 8> m_interpreters;
+};
+} // namespace
+
+static SubInterpreters &GetSubInterpreters() {
+  // Intentional leak to allow taking the GIL in the destructor chain.
+  static SubInterpreters *g_sub_interpreters = new SubInterpreters();
+  return *g_sub_interpreters;
+}
+
+Expected<int64_t> python::CreateSubInterpreter() {
+  if (!g_main_interpreter)
+    return llvm::createStringError("sub-interpreters are not enabled");
+
+  PyThreadState *previous = PyThreadState_Get();
+  PyThreadState *thread_state = Py_NewInterpreter();
+  if (!thread_state)
+    return llvm::createStringError("Py_NewInterpreter failed");
+
+  // Keep the thread state Py_NewInterpreter made. Python 3.12 cannot create a
+  // thread state for an interpreter whose last one was deleted.
+  PyInterpreterState *interpreter = GetInterpreter(thread_state);
+  GetSubInterpreters().Add(interpreter, thread_state);
+  PyThreadState_Swap(previous);
+  return PyInterpreterState_GetID(interpreter);
+}
+
+int64_t python::GetCurrentSubInterpreter() {
+  if (!g_main_interpreter)
+    return kMainInterpreterID;
+  int64_t id = PyInterpreterState_GetID(GetInterpreter(PyThreadState_Get()));
+  return GetSubInterpreters().Contains(id) ? id : kMainInterpreterID;
+}
+
+GIL::GIL(int64_t id) {
+  PyInterpreterState *interpreter =
+      id == kMainInterpreterID ? nullptr : GetSubInterpreters().Acquire(id);
+  if (interpreter)
+    m_interpreter = id;
+  else
+    interpreter = g_main_interpreter;
+
+  // PyGILState_Ensure chooses the interpreter itself: the one this thread ran
+  // last, or else the main interpreter. Use it if that is the selected
+  // interpreter, or if none is selected.
+  PyThreadState *last = PyGILState_GetThisThreadState();
+  if (!interpreter || (last ? GetInterpreter(last) == interpreter
+                            : interpreter == g_main_interpreter)) {
+    m_state = PyGILState_Ensure();
+    assert(!PyErr_Occurred());
+    return;
+  }
+
+  // PyThreadState_Swap attaches the new thread state, which takes the GIL.
+  m_thread_state = PyThreadState_New(interpreter);
+  m_previous_thread_state = PyThreadState_Swap(m_thread_state);
+}
+
+GIL::~GIL() {
+  if (m_thread_state) {
+    PyThreadState_Clear(m_thread_state);
+    PyThreadState_Swap(m_previous_thread_state);
+    PyThreadState_Delete(m_thread_state);
+  } else {
+    PyGILState_Release(m_state);
+  }
+
+  // Terminating an interpreter deletes the thread states it has left, so the
+  // interpreter is released after this thread state is deleted.
+  if (m_interpreter != kMainInterpreterID)
+    GetSubInterpreters().Release(m_interpreter);
+}
+
+/// Returns whether a thread that a script started still runs in the current
+/// interpreter.
+static bool HasPythonThreads() {
+  Expected<PythonModule> thread = PythonModule::Import("_thread");
+  if (!thread) {
+    llvm::consumeError(thread.takeError());
+    return true;
+  }
+  Expected<long long> count = As<long long>(thread->CallMethod("_count"));
+  if (!count) {
+    llvm::consumeError(count.takeError());
+    return true;
+  }
+  return *count != 0;
+}
+
+bool GIL::TerminateInterpreter(llvm::function_ref<void()> release) {
+  // Terminating an interpreter waits for the threads its scripts started, or
+  // stops them, and needs a thread state that nothing else uses.
+  if (g_has_terminate_interpreter_bug || m_interpreter == kMainInterpreterID ||
+      !m_thread_state || HasPythonThreads())
+    return false;
+
+  std::vector<PyObject *> objects;
+  PyThreadState *initial_thread_state =
+      GetSubInterpreters().Terminate(m_interpreter, objects);
+  if (!initial_thread_state)
+    return false;
+
+  release();
+  for (PyObject *object : objects)
+    Py_XDECREF(object);
+
+  // Py_EndInterpreter requires the current thread state to be the last one.
+  PyThreadState_Clear(initial_thread_state);
+  PyThreadState_Delete(initial_thread_state);
+  Py_EndInterpreter(m_thread_state);
+  PyThreadState_Swap(m_previous_thread_state);
+
+  // The sub-interpreter is gone, so this turns into a GIL taken with
+  // PyGILState_Ensure.
+  m_thread_state = nullptr;
+  m_interpreter = kMainInterpreterID;
+  m_state = PyGILState_Ensure();
+  return true;
+}
+
+StructuredPythonObject::StructuredPythonObject(PythonObject obj,
+                                               bool release_on_terminate)
+    : StructuredData::Generic(obj.release()),
+      m_interpreter(GetCurrentSubInterpreter()),
+      m_release_on_terminate(release_on_terminate) {
+  // An interpreter that is terminating no longer releases what LLDB holds, so
+  // LLDB holds nothing new.
+  if (GetValue() && m_interpreter != kMainInterpreterID &&
+      !GetSubInterpreters().Track(*this)) {
+    Py_XDECREF(static_cast<PyObject *>(GetValue()));
+    SetValue(nullptr);
+  }
+}
+
+StructuredPythonObject::~StructuredPythonObject() {
+  // The object can outlive Python when both go down at process exit.
+  if (!Py_IsInitialized())
+    return;
+  // A terminating sub-interpreter sets its values to null, so only the main
+  // interpreter's values can be read without the GIL.
+  if (m_interpreter == kMainInterpreterID && !GetValue())
+    return;
+  // Any thread may drop the last reference, but the object has to be
+  // released in its own interpreter.
+  GIL gil(m_interpreter);
+  auto *object = static_cast<PyObject *>(GetValue());
+  if (!object)
+    return;
+  if (m_interpreter != kMainInterpreterID)
+    GetSubInterpreters().Untrack(*this);
+  Py_DECREF(object);
+}
 
 template <> Expected<bool> python::As<bool>(Expected<PythonObject> &&obj) {
   if (!obj)
@@ -697,7 +981,7 @@ PythonObject PythonDictionary::GetItemForKey(const PythonObject &key) const {
 
 Expected<PythonObject>
 PythonDictionary::GetItem(const PythonObject &key) const {
-  if (!IsValid())
+  if (!IsValid() || !key.IsValid())
     return nullDeref();
   PyObject *o = PyDict_GetItemWithError(m_py_obj, key.get());
   if (PyErr_Occurred())
@@ -840,22 +1124,116 @@ def main(f):
     return ArgInfo(count, varargs)
 )";
 
-Expected<PythonCallable::ArgInfo> PythonCallable::GetArgInfo() const {
-  ArgInfo result = {};
-  if (!IsValid())
-    return nullDeref();
-
+// inspect.signature() is deeply recursive and expensive in C-stack terms;
+// reentrant scripted callbacks dispatched through GetArgInfo() can turn
+// that into a fatal stack overflow instead of a catchable Python
+// RecursionError. GetArgInfo() never calls this itself; callers fall back
+// to it explicitly when they need to handle callables its cheaper,
+// attribute-only approach can't (e.g. builtins).
+Expected<PythonCallable::ArgInfo>
+PythonCallable::GetArgInfoFromInspectSignature(const PythonCallable &callable) {
+  PythonCallable::ArgInfo result = {};
   // no need to synchronize access to this global, we already have the GIL
   static PythonScript get_arg_info(get_arg_info_script);
-  Expected<PythonObject> pyarginfo = get_arg_info(*this);
+  Expected<PythonObject> pyarginfo = get_arg_info(callable);
   if (!pyarginfo)
     return pyarginfo.takeError();
   long long count =
       cantFail(As<long long>(pyarginfo.get().GetAttribute("count")));
   bool has_varargs =
       cantFail(As<bool>(pyarginfo.get().GetAttribute("has_varargs")));
-  result.max_positional_args = has_varargs ? ArgInfo::UNBOUNDED : count;
+  result.max_positional_args =
+      has_varargs ? PythonCallable::ArgInfo::UNBOUNDED : count;
+  return result;
+}
 
+// GetArgInfo()'s branches, top to bottom (`func` is what each branch ends up
+// introspecting; the final step is always func.__code__.co_argcount/co_flags):
+//
+//   callable
+//   |-- has __self__          -> func = __func__           (bound method;
+//   |                             fails for slot wrappers, e.g. (1).__add__)
+//   |-- has __code__ already  -> func = callable            (plain function)
+//   `-- neither
+//       |-- is a class
+//       |   |-- __init__ has __code__ -> func = __init__
+//       |   `-- else: check __new__ too (object.__init__ is lenient about
+//       |       extra args once __new__ is overridden)
+//       |       |-- __new__ has __code__ -> func = __new__
+//       |       `-- else                  -> ArgInfo{0} (object's defaults)
+//       `-- is an instance
+//           `-- func = __call__ (unwrap __func__ if bound)
+//               `-- no __code__ -> error (e.g. a builtin)
+Expected<PythonCallable::ArgInfo> PythonCallable::GetArgInfo() const {
+  if (!IsValid())
+    return nullDeref();
+
+  PythonObject func = *this;
+  bool implicit_first_arg = false;
+  if (HasAttribute("__self__")) {
+    implicit_first_arg = true;
+    Expected<PythonObject> func_or_err = GetAttribute("__func__");
+    if (!func_or_err)
+      return func_or_err.takeError();
+    func = *func_or_err;
+  } else if (!HasAttribute("__code__")) {
+    implicit_first_arg = true;
+    if (PyType_Check(m_py_obj)) {
+      Expected<PythonObject> init_or_err = GetAttribute("__init__");
+      if (!init_or_err)
+        return init_or_err.takeError();
+      func = *init_or_err;
+      if (!func.HasAttribute("__code__")) {
+        // __init__ is still object.__init__. A class may customize
+        // __new__ instead and leave __init__ untouched, which makes
+        // object.__init__ lenient about extra arguments -- so check
+        // __new__ too before concluding there are none.
+        Expected<PythonObject> new_or_err = GetAttribute("__new__");
+        if (!new_or_err)
+          return new_or_err.takeError();
+        func = *new_or_err;
+        if (!func.HasAttribute("__code__"))
+          return ArgInfo{0};
+      }
+    } else {
+      Expected<PythonObject> call_or_err = GetAttribute("__call__");
+      if (!call_or_err)
+        return call_or_err.takeError();
+      func = *call_or_err;
+      if (func.HasAttribute("__self__")) {
+        Expected<PythonObject> inner_or_err = func.GetAttribute("__func__");
+        if (!inner_or_err)
+          return inner_or_err.takeError();
+        func = *inner_or_err;
+      }
+      if (!func.HasAttribute("__code__"))
+        return llvm::createStringError("__call__ has no __code__");
+    }
+  }
+
+  Expected<PythonObject> code_or_err = func.GetAttribute("__code__");
+  if (!code_or_err)
+    return code_or_err.takeError();
+  PythonObject code = *code_or_err;
+
+  Expected<long long> argcount =
+      As<long long>(code.GetAttribute("co_argcount"));
+  if (!argcount)
+    return argcount.takeError();
+  Expected<long long> flags = As<long long>(code.GetAttribute("co_flags"));
+  if (!flags)
+    return flags.takeError();
+
+  ArgInfo result = {};
+  // Mirrors CPython's CO_VARARGS from <code.h>, which isn't reliably
+  // visible across the Python versions/platforms this file builds against.
+  constexpr long long kCoFlagVarArgs = 0x04;
+  if (*flags & kCoFlagVarArgs) {
+    result.max_positional_args = ArgInfo::UNBOUNDED;
+  } else {
+    long long count = *argcount - (implicit_first_arg ? 1 : 0);
+    result.max_positional_args = count > 0 ? static_cast<unsigned>(count) : 0;
+  }
   return result;
 }
 
@@ -905,6 +1283,66 @@ bool PythonFile::Check(PyObject *py_obj) {
   }
   return !!r;
 }
+
+#if defined(_WIN32) && !defined(_DLL)
+// When LLVM is built with a different CRT allocator, it's built against the
+// static C runtime. The official Python builds link to the dynamic C runtime.
+// Since the file descriptors are managed per CRT instance, liblldb and Python
+// have different fd mappings. This translates between the two using the msvcrt
+// module.
+int PythonFile::TranslateFdToPython(int our_fd) {
+  intptr_t handle = _get_osfhandle(our_fd);
+  if (handle == 0 || (HANDLE)handle == INVALID_HANDLE_VALUE)
+    return -1;
+
+  PyObject *msvcrt = PyImport_ImportModule("msvcrt");
+  if (!msvcrt)
+    return -1;
+  PyObject *open_osf = PyObject_GetAttrString(msvcrt, "open_osfhandle");
+  Py_XDECREF(msvcrt);
+  if (!open_osf)
+    return -1;
+  PyObject *fd_obj =
+      PyObject_CallFunction(open_osf, "Li", (long long)handle, 0);
+  Py_XDECREF(open_osf);
+  if (!fd_obj)
+    return -1;
+
+  long theirs = PyLong_AsLong(fd_obj);
+  Py_XDECREF(fd_obj);
+  if (PyErr_Occurred()) {
+    PyErr_Clear();
+    return -1;
+  }
+  return (int)theirs;
+}
+
+int PythonFile::TranslateFdFromPython(int their_fd) {
+  PyObject *msvcrt = PyImport_ImportModule("msvcrt");
+  if (!msvcrt)
+    return -1;
+  PyObject *get_handle = PyObject_GetAttrString(msvcrt, "get_osfhandle");
+  Py_XDECREF(msvcrt);
+  if (!get_handle)
+    return -1;
+  PyObject *handle_obj = PyObject_CallFunction(get_handle, "i", their_fd);
+  Py_XDECREF(get_handle);
+  if (!handle_obj)
+    return -1;
+
+  size_t handle = PyLong_AsSize_t(handle_obj);
+  Py_XDECREF(handle_obj);
+  if (PyErr_Occurred()) {
+    PyErr_Clear();
+    return -1;
+  }
+
+  return _open_osfhandle((intptr_t)handle, 0);
+}
+#else
+int PythonFile::TranslateFdToPython(int our_fd) { return our_fd; }
+int PythonFile::TranslateFdFromPython(int their_fd) { return their_fd; }
+#endif
 
 const char *PythonException::toCString() const {
   if (!m_repr_bytes)
@@ -965,10 +1403,7 @@ bool PythonException::Matches(PyObject *exc) const {
 const char read_exception_script[] = R"(
 import sys
 from traceback import print_exception
-if sys.version_info.major < 3:
-  from StringIO import StringIO
-else:
-  from io import StringIO
+from io import StringIO
 def main(exc_type, exc_value, tb):
   f = StringIO()
   print_exception(exc_type, exc_value, tb, file=f)
@@ -1020,26 +1455,27 @@ GetOptionsForPyObject(const PythonObject &obj) {
 // is hold a reference to the python object and close or flush it
 // when the File is closed.
 namespace {
+Status InterpreterTerminated() {
+  return Status::FromErrorString(
+      "the file's Python interpreter has terminated");
+}
+
 template <typename Base> class OwnedPythonFile : public Base {
 public:
   template <typename... Args>
   OwnedPythonFile(const PythonFile &file, bool borrowed, Args... args)
-      : Base(args...), m_py_obj(file), m_borrowed(borrowed) {
-    assert(m_py_obj);
+      : Base(args...), m_py_obj(file, /*release_on_terminate=*/false),
+        m_borrowed(borrowed) {
+    assert(file);
   }
 
-  ~OwnedPythonFile() override {
-    assert(m_py_obj);
-    GIL takeGIL;
-    Close();
-    // we need to ensure the python object is released while we still
-    // hold the GIL
-    m_py_obj.Reset();
-  }
+  ~OwnedPythonFile() override { Close(); }
 
   bool IsPythonSideValid() const {
-    GIL takeGIL;
-    auto closed = As<bool>(m_py_obj.GetAttribute("closed"));
+    auto [gil, file] = LockPythonFile();
+    if (!file.IsAllocated())
+      return false;
+    auto closed = As<bool>(file.GetAttribute("closed"));
     if (!closed) {
       llvm::consumeError(closed.takeError());
       return false;
@@ -1052,11 +1488,10 @@ public:
   }
 
   Status Close() override {
-    assert(m_py_obj);
     Status py_error, base_error;
-    GIL takeGIL;
-    if (!m_borrowed) {
-      auto r = m_py_obj.CallMethod("close");
+    auto [gil, file] = LockPythonFile();
+    if (!m_borrowed && file.IsAllocated()) {
+      auto r = file.CallMethod("close");
       if (!r)
         py_error = Status::FromError(r.takeError());
     }
@@ -1067,15 +1502,32 @@ public:
     return base_error.Clone();
   };
 
+  /// Returns null if the file's interpreter has terminated. The caller must
+  /// hold the GIL.
   PyObject *GetPythonObject() const {
-    assert(m_py_obj.IsValid());
-    return m_py_obj.get();
+    return static_cast<PyObject *>(m_py_obj.GetValue());
   }
 
   static bool classof(const File *file) = delete;
 
 protected:
-  PythonFile m_py_obj;
+  /// The GIL of the file's interpreter and the Python file, which is not
+  /// allocated if that interpreter has terminated.
+  struct LockedPythonFile {
+    GIL gil;
+    // Declared after the GIL, so it is released while the GIL is held.
+    PythonObject file;
+  };
+
+  LockedPythonFile LockPythonFile() const {
+    return {GIL(m_py_obj.GetInterpreter()),
+            PythonObject(PyRefType::Borrowed, GetPythonObject())};
+  }
+
+  /// Not released when its interpreter terminates: Python closes a file when
+  /// it releases it, and this file may still use the descriptor.
+  /// FIXME: The Python file leaks if its interpreter terminates first.
+  StructuredPythonObject m_py_obj;
   bool m_borrowed;
 };
 } // namespace
@@ -1110,11 +1562,12 @@ public:
   bool IsValid() const override { return IsPythonSideValid(); }
 
   Status Close() override {
-    assert(m_py_obj);
-    GIL takeGIL;
+    auto [gil, file] = LockPythonFile();
+    if (!file.IsAllocated())
+      return InterpreterTerminated();
     if (m_borrowed)
       return Flush();
-    auto r = m_py_obj.CallMethod("close");
+    auto r = file.CallMethod("close");
     if (!r)
       // Cloning since the wrapped exception may still reference the PyThread.
       return Status::FromError(r.takeError()).Clone();
@@ -1122,8 +1575,10 @@ public:
   }
 
   Status Flush() override {
-    GIL takeGIL;
-    auto r = m_py_obj.CallMethod("flush");
+    auto [gil, file] = LockPythonFile();
+    if (!file.IsAllocated())
+      return InterpreterTerminated();
+    auto r = file.CallMethod("flush");
     if (!r)
       // Cloning since the wrapped exception may still reference the PyThread.
       return Status::FromError(r.takeError()).Clone();
@@ -1131,8 +1586,10 @@ public:
   }
 
   Expected<File::OpenOptions> GetOptions() const override {
-    GIL takeGIL;
-    return GetOptionsForPyObject(m_py_obj);
+    auto [gil, file] = LockPythonFile();
+    if (!file.IsAllocated())
+      return InterpreterTerminated().takeError();
+    return GetOptionsForPyObject(file);
   }
 
   static char ID;
@@ -1158,7 +1615,9 @@ public:
   int GetDescriptor() const override { return m_descriptor; }
 
   Status Write(const void *buf, size_t &num_bytes) override {
-    GIL takeGIL;
+    auto [gil, file] = LockPythonFile();
+    if (!file.IsAllocated())
+      return InterpreterTerminated();
     PyObject *pybuffer_p = PyMemoryView_FromMemory(
         const_cast<char *>((const char *)buf), num_bytes, PyBUF_READ);
     if (!pybuffer_p)
@@ -1166,7 +1625,7 @@ public:
       return Status::FromError(llvm::make_error<PythonException>()).Clone();
     auto pybuffer = Take<PythonObject>(pybuffer_p);
     num_bytes = 0;
-    auto bytes_written = As<long long>(m_py_obj.CallMethod("write", pybuffer));
+    auto bytes_written = As<long long>(file.CallMethod("write", pybuffer));
     if (!bytes_written)
       return Status::FromError(bytes_written.takeError());
     if (bytes_written.get() < 0)
@@ -1178,10 +1637,11 @@ public:
   }
 
   Status Read(void *buf, size_t &num_bytes) override {
-    GIL takeGIL;
+    auto [gil, file] = LockPythonFile();
+    if (!file.IsAllocated())
+      return InterpreterTerminated();
     static_assert(sizeof(long long) >= sizeof(size_t), "overflow");
-    auto pybuffer_obj =
-        m_py_obj.CallMethod("read", (unsigned long long)num_bytes);
+    auto pybuffer_obj = file.CallMethod("read", (unsigned long long)num_bytes);
     if (!pybuffer_obj)
       // Cloning since the wrapped exception may still reference the PyThread.
       return Status::FromError(pybuffer_obj.takeError()).Clone();
@@ -1216,14 +1676,16 @@ public:
   int GetDescriptor() const override { return m_descriptor; }
 
   Status Write(const void *buf, size_t &num_bytes) override {
-    GIL takeGIL;
+    auto [gil, file] = LockPythonFile();
+    if (!file.IsAllocated())
+      return InterpreterTerminated();
     auto pystring =
         PythonString::FromUTF8(llvm::StringRef((const char *)buf, num_bytes));
     if (!pystring)
       return Status::FromError(pystring.takeError());
     num_bytes = 0;
     auto bytes_written =
-        As<long long>(m_py_obj.CallMethod("write", pystring.get()));
+        As<long long>(file.CallMethod("write", pystring.get()));
     if (!bytes_written)
       // Cloning since the wrapped exception may still reference the PyThread.
       return Status::FromError(bytes_written.takeError()).Clone();
@@ -1236,7 +1698,9 @@ public:
   }
 
   Status Read(void *buf, size_t &num_bytes) override {
-    GIL takeGIL;
+    auto [gil, file] = LockPythonFile();
+    if (!file.IsAllocated())
+      return InterpreterTerminated();
     size_t num_chars = num_bytes / 6;
     size_t orig_num_bytes = num_bytes;
     num_bytes = 0;
@@ -1245,7 +1709,7 @@ public:
           "can't read less than 6 bytes from a utf8 text stream");
     }
     auto pystring = As<PythonString>(
-        m_py_obj.CallMethod("read", (unsigned long long)num_chars));
+        file.CallMethod("read", (unsigned long long)num_chars));
     if (!pystring)
       // Cloning since the wrapped exception may still reference the PyThread.
       return Status::FromError(pystring.takeError()).Clone();
@@ -1274,6 +1738,12 @@ llvm::Expected<FileSP> PythonFile::ConvertToFile(bool borrowed) {
     PyErr_Clear();
     return ConvertToFileForcingUseOfScriptingIOMethods(borrowed);
   }
+  fd = TranslateFdFromPython(fd);
+  if (fd < 0) {
+    PyErr_Clear();
+    return llvm::createStringError("failed to translate Python fd to our fd");
+  }
+
   auto options = GetOptionsForPyObject(*this);
   if (!options)
     return options.takeError();
@@ -1318,6 +1788,12 @@ PythonFile::ConvertToFileForcingUseOfScriptingIOMethods(bool borrowed) {
   if (fd < 0) {
     PyErr_Clear();
     fd = File::kInvalidDescriptor;
+  } else {
+    fd = TranslateFdFromPython(fd);
+    if (fd < 0) {
+      PyErr_Clear();
+      return llvm::createStringError("failed to translate Python fd to our fd");
+    }
   }
 
   auto io_module = PythonModule::Import("io");
@@ -1383,8 +1859,8 @@ Expected<PythonFile> PythonFile::FromFile(File &file, const char *mode) {
   }
 
   PyObject *file_obj;
-  file_obj = PyFile_FromFd(file.GetDescriptor(), nullptr, mode, -1, nullptr,
-                           "ignore", nullptr, /*closefd=*/0);
+  file_obj = PyFile_FromFd(TranslateFdToPython(file.GetDescriptor()), nullptr,
+                           mode, -1, nullptr, "ignore", nullptr, /*closefd=*/0);
 
   if (!file_obj)
     return exception();
@@ -1392,14 +1868,15 @@ Expected<PythonFile> PythonFile::FromFile(File &file, const char *mode) {
   return Take<PythonFile>(file_obj);
 }
 
-Error PythonScript::Init() {
-  if (function.IsValid())
-    return Error::success();
+Expected<PythonCallable> PythonScript::GetFunction() {
+  if (cached && cached->GetValue() &&
+      cached->GetInterpreter() == GetCurrentSubInterpreter())
+    return Retain<PythonCallable>(static_cast<PyObject *>(cached->GetValue()));
 
   PythonDictionary globals(PyInitialValue::Empty);
   auto builtins = PythonModule::BuiltinsModule();
   if (Error error = globals.SetItem("__builtins__", builtins))
-    return error;
+    return std::move(error);
   PyObject *o = RunString(script, Py_file_input, globals.get(), globals.get());
   if (!o)
     return exception();
@@ -1407,9 +1884,10 @@ Error PythonScript::Init() {
   auto f = As<PythonCallable>(globals.GetItem("main"));
   if (!f)
     return f.takeError();
-  function = std::move(f.get());
-
-  return Error::success();
+  // Releasing the function of another interpreter can let other threads run,
+  // so the caller gets a reference of its own.
+  cached = std::make_unique<StructuredPythonObject>(f.get());
+  return f;
 }
 
 llvm::Expected<PythonObject>

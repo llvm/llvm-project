@@ -129,13 +129,14 @@ class ModuleManager {
   /// Preprocessor's HeaderSearchInfo containing the module map.
   const HeaderSearch &HeaderSearchInfo;
 
-  /// A lookup of in-memory (virtual file) buffers.
-  // FIXME: No need to key this by `FileEntry`.
-  llvm::DenseMap<const FileEntry *, std::unique_ptr<llvm::MemoryBuffer>>
-      InMemoryBuffers;
-
   /// The visitation order.
   SmallVector<ModuleFile *, 4> VisitOrder;
+
+  /// Maps ModuleFile::Index to its position in VisitOrder.
+  SmallVector<unsigned, 4> VisitRank;
+
+  /// Recompute VisitOrder and VisitRank if the module chain changed.
+  void ensureVisitOrder();
 
   /// The list of module files that both we and the global module index
   /// know about.
@@ -245,10 +246,6 @@ public:
   /// Returns the module associated with the given module file key.
   ModuleFile *lookup(ModuleFileKey Key) const;
 
-  /// Returns the in-memory (virtual file) buffer with the given name
-  std::unique_ptr<llvm::MemoryBuffer> lookupBuffer(StringRef Name, off_t &Size,
-                                                   time_t &ModTime);
-
   /// Number of modules loaded
   unsigned size() const { return Chain.size(); }
 
@@ -292,10 +289,6 @@ public:
   /// Remove the modules starting from First (to the end).
   void removeModules(ModuleIterator First);
 
-  /// Add an in-memory buffer the list of known buffers
-  void addInMemoryBuffer(StringRef FileName,
-                         std::unique_ptr<llvm::MemoryBuffer> Buffer);
-
   /// Set the global module index.
   void setGlobalIndex(GlobalModuleIndex *Index);
 
@@ -324,6 +317,12 @@ public:
   /// manager that is *not* in this set can be skipped.
   void visit(llvm::function_ref<bool(ModuleFile &M)> Visitor,
              llvm::SmallPtrSetImpl<ModuleFile *> *ModuleFilesHit = nullptr);
+
+  /// Visit only the module files in \p Candidates in the same topological
+  /// order and dependency-pruning semantics as \c visit(). Sorts and
+  /// deduplicates \p Candidates in place.
+  void visitSubset(llvm::SmallVectorImpl<ModuleFile *> &Candidates,
+                   llvm::function_ref<bool(ModuleFile &M)> Visitor);
 
   /// View the graphviz representation of the module graph.
   void viewGraph();

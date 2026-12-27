@@ -31,7 +31,6 @@ namespace llvm {
 //    implemented yet.
 class MCSectionXCOFF final : public MCSection {
   friend class MCContext;
-  friend class MCAsmInfoXCOFF;
 
   std::optional<XCOFF::CsectProperties> CsectProp;
   MCSymbolXCOFF *const QualName;
@@ -91,10 +90,8 @@ class MCSectionXCOFF final : public MCSection {
     setAlignment(Align(DefaultTextAlignVal));
   }
 
-  void printCsectDirective(raw_ostream &OS) const;
-
 public:
-  ~MCSectionXCOFF();
+  LLVM_ABI ~MCSectionXCOFF();
 
   XCOFF::StorageMappingClass getMappingClass() const {
     assert(isCsect() && "Only csect section has mapping class property!");

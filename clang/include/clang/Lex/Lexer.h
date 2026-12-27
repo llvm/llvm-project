@@ -23,6 +23,7 @@
 #include "llvm/ADT/StringRef.h"
 #include <cassert>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -106,7 +107,10 @@ class Lexer : public PreprocessorLexer {
   bool LineComment;
 
   // True if lexer for _Pragma handling.
-  bool Is_PragmaLexer;
+  bool Is_PragmaLexer = false;
+
+  // True if lexing a pasted token where any identifier is a valid ud-suffix.
+  bool AllowReservedUDSuffix = false;
 
   //===--------------------------------------------------------------------===//
   // Context-specific lexing flags set by the preprocessor.
@@ -119,7 +123,7 @@ class Lexer : public PreprocessorLexer {
   ///
   /// When this is set to 2 it returns comments and whitespace.  When set to 1
   /// it returns comments, when it is set to 0 it returns normal tokens only.
-  unsigned char ExtendedTokenMode;
+  unsigned char ExtendedTokenMode = 0;
 
   //===--------------------------------------------------------------------===//
   // Context that changes as the file is lexed.
@@ -132,23 +136,23 @@ class Lexer : public PreprocessorLexer {
 
   // IsAtStartOfLine - True if the next lexed token should get the "start of
   // line" flag set on it.
-  bool IsAtStartOfLine;
+  bool IsAtStartOfLine = true;
 
-  bool IsAtPhysicalStartOfLine;
+  bool IsAtPhysicalStartOfLine = true;
 
-  bool HasLeadingSpace;
+  bool HasLeadingSpace = false;
 
-  bool HasLeadingEmptyMacro;
+  bool HasLeadingEmptyMacro = false;
 
   /// True if this is the first time we're lexing the input file.
   bool IsFirstTimeLexingFile;
 
   // NewLinePtr - A pointer to new line character '\n' being lexed. For '\r\n',
   // it also points to '\n.'
-  const char *NewLinePtr;
+  const char *NewLinePtr = nullptr;
 
   // CurrentConflictMarkerState - The kind of conflict marker we are handling.
-  ConflictMarkerKind CurrentConflictMarkerState;
+  ConflictMarkerKind CurrentConflictMarkerState = CMK_None;
 
   /// Non-empty if this \p Lexer is \p isDependencyDirectivesLexer().
   ArrayRef<dependency_directives_scan::Directive> DepDirectives;
@@ -157,7 +161,9 @@ class Lexer : public PreprocessorLexer {
   /// next token to use from the current dependency directive.
   unsigned NextDepDirectiveTokenIndex = 0;
 
-  void InitLexer(const char *BufStart, const char *BufPtr, const char *BufEnd);
+  Lexer(Preprocessor *PP, FileID FID, SourceLocation FileLoc,
+        const LangOptions &LangOpts, const char *BufStart, const char *BufPtr,
+        const char *BufEnd, bool IsFirstIncludeOfFile);
 
 public:
   /// Lexer constructor - Create a new lexer object for the specified buffer
@@ -186,11 +192,10 @@ public:
 
   /// Create_PragmaLexer: Lexer constructor - Create a new lexer object for
   /// _Pragma expansion.  This has a variety of magic semantics that this method
-  /// sets up.  It returns a new'd Lexer that must be delete'd when done.
-  static Lexer *Create_PragmaLexer(SourceLocation SpellingLoc,
-                                   SourceLocation ExpansionLocStart,
-                                   SourceLocation ExpansionLocEnd,
-                                   unsigned TokLen, Preprocessor &PP);
+  /// sets up.
+  static std::unique_ptr<Lexer> Create_PragmaLexer(
+      SourceLocation SpellingLoc, SourceLocation ExpansionLocStart,
+      SourceLocation ExpansionLocEnd, unsigned TokLen, Preprocessor &PP);
 
   /// getFileLoc - Return the File Location for the file we are lexing out of.
   /// The physical location encodes the location where the characters come from,
@@ -272,6 +277,10 @@ public:
     ExtendedTokenMode = Mode ? 1 : 0;
   }
 
+  /// When enabled in C++11 and later, lex any identifier following a character
+  /// or string literal as its ud-suffix (used during token pasting).
+  void setAllowReservedUDSuffix(bool Allow) { AllowReservedUDSuffix = Allow; }
+
   /// Sets the extended token mode back to its initial value, according to the
   /// language options and preprocessor. This controls whether the lexer
   /// produces comment and whitespace tokens.
@@ -293,6 +302,8 @@ public:
   /// Diag - Forwarding function for diagnostics.  This translate a source
   /// position in the current buffer into a SourceLocation object for rendering.
   DiagnosticBuilder Diag(const char *Loc, unsigned DiagID) const;
+
+  DiagnosticBuilder DiagCompat(const char *Loc, unsigned CompatDiagId) const;
 
   /// getSourceLocation - Return a source location identifier for the specified
   /// offset in the current file.
@@ -372,6 +383,14 @@ public:
                                      const SourceManager &SM,
                                      const LangOptions &LangOpts);
 
+  /// Finds the end of an identifier-continuation sequence starting at \p Loc.
+  /// This consumes identifier continuation characters (letters, digits,
+  /// underscores, dollar signs if enabled, UCNs, and unicode), and returns
+  /// the source location immediately after the consumed sequence.
+  static SourceLocation
+  findEndOfIdentifierContinuation(SourceLocation Loc, const SourceManager &SM,
+                                  const LangOptions &LangOpts);
+
   /// Relex the token at the specified location.
   /// \returns true if there was a failure, false on success.
   static bool getRawToken(SourceLocation Loc, Token &Result,
@@ -387,7 +406,7 @@ public:
                                             const LangOptions &LangOpts);
 
   /// Get the physical length (including trigraphs and escaped newlines) of the
-  /// first \p Characters characters of the token starting at TokStart.
+  /// first \p CharNo characters of the token starting at TokStart.
   static unsigned getTokenPrefixLength(SourceLocation TokStart,
                                        unsigned CharNo,
                                        const SourceManager &SM,

@@ -44,7 +44,8 @@ LLVM_ABI FunctionPass *createDeadStoreEliminationPass();
 //
 // SROA - Replace aggregates or pieces of aggregates with scalar SSA values.
 //
-LLVM_ABI FunctionPass *createSROAPass(bool PreserveCFG = true);
+LLVM_ABI FunctionPass *createSROAPass(bool PreserveCFG = true,
+                                      bool AggregateToVector = false);
 
 //===----------------------------------------------------------------------===//
 //
@@ -74,9 +75,9 @@ LLVM_ABI Pass *createLoopTermFoldPass();
 LLVM_ABI Pass *createLoopUnrollPass(int OptLevel = 2,
                                     bool OnlyWhenForced = false,
                                     bool ForgetAllSCEV = false,
-                                    int Threshold = -1, int Count = -1,
-                                    int AllowPartial = -1, int Runtime = -1,
-                                    int UpperBound = -1, int AllowPeeling = -1);
+                                    int Threshold = -1, int AllowPartial = -1,
+                                    int Runtime = -1, int UpperBound = -1,
+                                    int AllowPeeling = -1);
 
 //===----------------------------------------------------------------------===//
 //
@@ -112,6 +113,9 @@ LLVM_ABI FunctionPass *createFlattenCFGPass();
 /// regions that only contain uniform branches.
 LLVM_ABI Pass *createStructurizeCFGPass(bool SkipUniformRegions = false);
 
+/// Hoist zero-cost conditional values and simplify merge PHIs.
+LLVM_ABI Pass *createHoistZeroCostConditionalValuesPass();
+
 //===----------------------------------------------------------------------===//
 //
 // TailCallElimination - This pass eliminates call instructions to the current
@@ -136,7 +140,7 @@ LLVM_ABI FunctionPass *createConstantHoistingPass();
 //
 // Sink - Code Sinking
 //
-LLVM_ABI FunctionPass *createSinkingPass();
+LLVM_ABI FunctionPass *createSinkingPass(bool AvoidPostDominators = false);
 
 //===----------------------------------------------------------------------===//
 //

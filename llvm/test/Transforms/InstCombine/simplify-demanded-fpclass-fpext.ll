@@ -6,6 +6,7 @@ declare nofpclass(qnan inf norm sub zero) half @returns_snan_f16()
 declare nofpclass(nan ninf norm sub zero) half @returns_pinf_f16()
 declare nofpclass(nan pinf norm sub zero) half @returns_ninf_f16()
 declare nofpclass(nan norm sub zero) half @returns_inf_f16()
+declare nofpclass(nan norm sub zero) double @returns_inf_f64()
 declare nofpclass(norm sub zero) half @returns_inf_or_nan_f16()
 
 declare nofpclass(inf nan norm psub zero) half @returns_nsub_f16()
@@ -27,8 +28,7 @@ declare nofpclass(inf norm sub) half @returns_zero_or_nan_f16()
 define nofpclass(inf norm sub zero qnan) float @ret_only_snan__fpext(half %x) {
 ; CHECK-LABEL: define nofpclass(qnan inf zero sub norm) float @ret_only_snan__fpext(
 ; CHECK-SAME: half [[X:%.*]]) {
-; CHECK-NEXT:    [[RESULT:%.*]] = fpext ninf half [[X]] to float
-; CHECK-NEXT:    ret float [[RESULT]]
+; CHECK-NEXT:    ret float poison
 ;
   %result = fpext half %x to float
   ret float %result
@@ -37,7 +37,7 @@ define nofpclass(inf norm sub zero qnan) float @ret_only_snan__fpext(half %x) {
 define nofpclass(inf norm sub zero snan) float @ret_only_qnan__fpext(half %x) {
 ; CHECK-LABEL: define nofpclass(snan inf zero sub norm) float @ret_only_qnan__fpext(
 ; CHECK-SAME: half [[X:%.*]]) {
-; CHECK-NEXT:    ret float 0x7FF8000000000000
+; CHECK-NEXT:    ret float +qnan
 ;
   %result = fpext half %x to float
   ret float %result
@@ -46,7 +46,7 @@ define nofpclass(inf norm sub zero snan) float @ret_only_qnan__fpext(half %x) {
 define nofpclass(inf norm sub zero) float @ret_only_nan__fpext(half %x) {
 ; CHECK-LABEL: define nofpclass(inf zero sub norm) float @ret_only_nan__fpext(
 ; CHECK-SAME: half [[X:%.*]]) {
-; CHECK-NEXT:    ret float 0x7FF8000000000000
+; CHECK-NEXT:    ret float +qnan
 ;
   %result = fpext half %x to float
   ret float %result
@@ -65,7 +65,7 @@ define nofpclass(nan norm sub zero) float @ret_only_inf__fpext(half %x) {
 define nofpclass(nan pinf norm sub zero) float @ret_only_ninf__fpext(half %x) {
 ; CHECK-LABEL: define nofpclass(nan pinf zero sub norm) float @ret_only_ninf__fpext(
 ; CHECK-SAME: half [[X:%.*]]) {
-; CHECK-NEXT:    ret float 0xFFF0000000000000
+; CHECK-NEXT:    ret float -inf
 ;
   %result = fpext half %x to float
   ret float %result
@@ -74,7 +74,7 @@ define nofpclass(nan pinf norm sub zero) float @ret_only_ninf__fpext(half %x) {
 define nofpclass(nan ninf norm sub zero) float @ret_only_pinf__fpext(half %x) {
 ; CHECK-LABEL: define nofpclass(nan ninf zero sub norm) float @ret_only_pinf__fpext(
 ; CHECK-SAME: half [[X:%.*]]) {
-; CHECK-NEXT:    ret float 0x7FF0000000000000
+; CHECK-NEXT:    ret float +inf
 ;
   %result = fpext half %x to float
   ret float %result
@@ -415,7 +415,7 @@ define nofpclass(inf nan norm pzero psub) float @ret_only_nsub_nzero__fpext(half
 define nofpclass(ninf) float @ret_no_ninf__fpext__inf() {
 ; CHECK-LABEL: define nofpclass(ninf) float @ret_no_ninf__fpext__inf() {
 ; CHECK-NEXT:    [[INF:%.*]] = call half @returns_inf_f16()
-; CHECK-NEXT:    ret float 0x7FF0000000000000
+; CHECK-NEXT:    ret float +inf
 ;
   %inf = call half @returns_inf_f16()
   %result = fpext half %inf to float
@@ -426,7 +426,7 @@ define nofpclass(ninf) float @ret_no_ninf__fpext__inf() {
 define nofpclass(pinf) float @ret_no_pinf__fpext__inf() {
 ; CHECK-LABEL: define nofpclass(pinf) float @ret_no_pinf__fpext__inf() {
 ; CHECK-NEXT:    [[INF:%.*]] = call half @returns_inf_f16()
-; CHECK-NEXT:    ret float 0xFFF0000000000000
+; CHECK-NEXT:    ret float -inf
 ;
   %inf = call half @returns_inf_f16()
   %result = fpext half %inf to float
@@ -484,4 +484,15 @@ define nofpclass(snan) float @qnan_result_demands_snan_src(i1 %cond, half %unkno
   %select = select i1 %cond, half %snan, half %unknown
   %result = fpext half %select to float
   ret float %result
+}
+
+define nofpclass(inf norm sub zero) ppc_fp128 @ret_only_nan__fpext_f64_to_ppcf128() {
+; CHECK-LABEL: define nofpclass(inf zero sub norm) ppc_fp128 @ret_only_nan__fpext_f64_to_ppcf128() {
+; CHECK-NEXT:    [[INF:%.*]] = call double @returns_inf_f64()
+; CHECK-NEXT:    [[RESULT:%.*]] = fpext double [[INF]] to ppc_fp128
+; CHECK-NEXT:    ret ppc_fp128 [[RESULT]]
+;
+  %inf = call double @returns_inf_f64()
+  %result = fpext double %inf to ppc_fp128
+  ret ppc_fp128 %result
 }

@@ -124,10 +124,15 @@ void CommandReturnObject::SetError(Status error) {
 
 void CommandReturnObject::SetError(llvm::Error error) {
   // Retrieve any diagnostics.
-  error = llvm::handleErrors(std::move(error), [&](DiagnosticError &error) {
-    SetStatus(eReturnStatusFailed);
-    m_diagnostics = error.GetDetails();
-  });
+  error = llvm::handleErrors(
+      std::move(error), [&](DiagnosticError &error) -> llvm::Error {
+        SetStatus(eReturnStatusFailed);
+        m_diagnostics = error.GetDetails();
+        // Return one whenever there are no details to show.
+        if (m_diagnostics.empty())
+          return llvm::createStringError(error.message());
+        return llvm::Error::success();
+      });
   if (error) {
     AppendError(llvm::toString(std::move(error)));
   }
@@ -181,7 +186,7 @@ void CommandReturnObject::Clear() {
   if (stream_sp)
     static_cast<StreamString *>(stream_sp.get())->Clear();
   m_diagnostics.clear();
-  m_status = eReturnStatusStarted;
+  m_status = eReturnStatusInvalid;
   m_did_change_process_state = false;
   m_suppress_immediate_output = false;
   m_interactive = true;

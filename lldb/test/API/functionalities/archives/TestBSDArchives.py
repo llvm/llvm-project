@@ -1,6 +1,5 @@
 """Test breaking inside functions defined within a BSD archive file libfoo.a."""
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -94,7 +93,7 @@ class BSDArchivesTestCase(TestBase):
             )
 
     @skipIfRemote
-    @skipUnlessDarwin
+    @requireDarwin
     def test_frame_var_errors_when_archive_missing(self):
         """
         Break inside a() and remove libfoo.a to make sure we can't load
@@ -110,7 +109,7 @@ class BSDArchivesTestCase(TestBase):
         # loaded and we should see an error when trying to read varibles.
         os.unlink(libfoo_path)
 
-        (target, process, thread, bkpt) = lldbutil.run_to_name_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_name_breakpoint(
             self, "a", bkpt_module=exe
         )
 
@@ -168,7 +167,7 @@ class BSDArchivesTestCase(TestBase):
         self.assertEqual(spec.GetObjectSize(), size_b, libfoothin_path)
 
     @skipIfRemote
-    @skipUnlessDarwin
+    @requireDarwin
     def test_frame_var_errors_when_thin_archive_malformed(self):
         """
         Create thin archive libfoo.a and make it malformed to make sure
@@ -198,7 +197,7 @@ class BSDArchivesTestCase(TestBase):
             substrs=["Breakpoint 1: where = a.out`a, address ="],
         )
         # Break at a() should fail
-        (target, process, thread, bkpt) = lldbutil.run_to_name_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_name_breakpoint(
             self, "a", bkpt_module=exe
         )
         error_strings = [
@@ -209,7 +208,7 @@ class BSDArchivesTestCase(TestBase):
         self.check_frame_variable_errors(thread, error_strings)
 
         # Break at b() should succeed
-        (target, process, thread, bkpt) = lldbutil.run_to_name_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_name_breakpoint(
             self, "b", bkpt_module=exe
         )
         self.expect(
@@ -222,7 +221,7 @@ class BSDArchivesTestCase(TestBase):
         )
 
     @skipIfRemote
-    @skipUnlessDarwin
+    @requireDarwin
     def test_frame_var_errors_when_mtime_mistmatch_for_object_in_archive(self):
         """
         Break inside a() and modify the modification time for "a.o" within
@@ -243,7 +242,7 @@ class BSDArchivesTestCase(TestBase):
         os.utime(a_path, None)
         self.build(make_targets=["libfoo.a"])
 
-        (target, process, thread, bkpt) = lldbutil.run_to_name_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_name_breakpoint(
             self, "a", bkpt_module=exe
         )
 

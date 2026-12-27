@@ -1,0 +1,33 @@
+// RUN: cir-opt %s -cir-to-llvm -o - | FileCheck %s -check-prefix=MLIR
+// RUN: cir-translate %s -cir-to-llvmir --disable-cc-lowering | FileCheck %s -check-prefix=LLVM
+
+module attributes {cir.triple = "aarch64-unknown-linux-gnu"} {
+  cir.func @vr_fixed() attributes {vscale_range = #cir.vscale_range<min = 4, max = 4>} {
+    cir.return
+  }
+  cir.func @vr_range() attributes {vscale_range = #cir.vscale_range<min = 1, max = 16>} {
+    cir.return
+  }
+  cir.func @vr_unbounded() attributes {vscale_range = #cir.vscale_range<min = 2, max = 0>} {
+    cir.return
+  }
+  cir.func private @vr_decl() attributes {vscale_range = #cir.vscale_range<min = 1, max = 16>}
+  cir.func @vr_absent() {
+    cir.return
+  }
+}
+
+// MLIR: llvm.func @vr_fixed() vscale_range(4, 4) {
+// MLIR: llvm.func @vr_range() vscale_range(1, 16) {
+// MLIR: llvm.func @vr_unbounded() vscale_range(2, 0) {
+// MLIR: llvm.func @vr_decl() vscale_range(1, 16)
+// MLIR: llvm.func @vr_absent() {
+// MLIR-NOT: vscale_range
+
+// LLVM: define void @vr_fixed() #[[FIXED:[0-9]+]]
+// LLVM: define void @vr_range() #[[RANGE:[0-9]+]]
+// LLVM: define void @vr_unbounded() #[[UNBOUNDED:[0-9]+]]
+// LLVM: define void @vr_absent() {
+// LLVM: attributes #[[FIXED]] = { vscale_range(4,4) }
+// LLVM: attributes #[[RANGE]] = { vscale_range(1,16) }
+// LLVM: attributes #[[UNBOUNDED]] = { vscale_range(2,0) }

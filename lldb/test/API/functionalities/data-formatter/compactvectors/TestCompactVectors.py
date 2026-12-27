@@ -2,7 +2,6 @@
 Test lldb data formatter subsystem.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -17,7 +16,7 @@ class CompactVectorsFormattingTestCase(TestBase):
         self.line = line_number("main.cpp", "// Set break point at this line.")
 
     @skipIf(compiler="clang", compiler_version=["<", "19.0"])
-    @skipUnlessDarwin
+    @requireDarwin
     def test_with_run_command(self):
         """Test that that file and class static variables display correctly."""
         self.build()

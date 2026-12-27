@@ -8,7 +8,11 @@ add_mlir_conversion_library(MLIRFuncToEmitC
   DEPENDS
   MLIRConversionPassIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRConvertToEmitC>"
+  PUBLIC
+  MLIREmitCCommonConversion
   MLIREmitCDialect
   MLIRFuncDialect
   MLIRPass

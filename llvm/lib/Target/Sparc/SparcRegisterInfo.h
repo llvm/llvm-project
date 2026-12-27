@@ -19,14 +19,9 @@
 #include "SparcGenRegisterInfo.inc"
 
 namespace llvm {
-class SparcSubtarget;
 
 struct SparcRegisterInfo : public SparcGenRegisterInfo {
-private:
-  const bool Is64Bit;
-
-public:
-  explicit SparcRegisterInfo(const SparcSubtarget &STI);
+  SparcRegisterInfo();
 
   /// Code Generation virtual methods...
   const MCPhysReg *getCalleeSavedRegs(const MachineFunction *MF) const override;
@@ -38,13 +33,22 @@ public:
   BitVector getReservedRegs(const MachineFunction &MF) const override;
   bool isReservedReg(const MachineFunction &MF, MCRegister Reg) const;
 
-  const TargetRegisterClass *getPointerRegClass(unsigned Kind) const override;
-
   bool eliminateFrameIndex(MachineBasicBlock::iterator II,
                            int SPAdj, unsigned FIOperandNum,
                            RegScavenger *RS = nullptr) const override;
 
   Register getFrameRegister(const MachineFunction &MF) const override;
+
+  const TargetRegisterClass *
+  getScratchRegClass(const MachineFunction &MF) const;
+
+  bool requiresRegisterScavenging(const MachineFunction &MF) const override {
+    return true;
+  }
+
+  bool requiresFrameIndexScavenging(const MachineFunction &MF) const override {
+    return true;
+  }
 };
 
 } // end namespace llvm

@@ -416,6 +416,14 @@ public:
 
 class NoTerminator : public DynamicOpTraitImpl<OpTrait::NoTerminator> {};
 
+class IsIsolatedFromAbove
+    : public DynamicOpTraitImpl<OpTrait::IsIsolatedFromAbove> {
+public:
+  LogicalResult verifyRegionTrait(Operation *op) const override {
+    return OpTrait::impl::verifyIsIsolatedFromAbove(op);
+  }
+};
+
 } // namespace DynamicOpTraits
 
 //===----------------------------------------------------------------------===//
@@ -432,6 +440,15 @@ class DynamicOpDefinition : public OperationName::Impl {
 public:
   using GetCanonicalizationPatternsFn =
       llvm::unique_function<void(RewritePatternSet &, MLIRContext *) const>;
+
+  static bool classof(const OperationName::Impl *impl) {
+    return impl->isDynamic();
+  }
+
+  /// Look up a dynamic operation definition by its fully qualified name.
+  /// Returns nullptr if the operation is unregistered or is not dynamic.
+  /// The returned definition is owned by the context.
+  static DynamicOpDefinition *lookup(StringRef name, MLIRContext *context);
 
   /// Create a new op at runtime. The op is registered only after passing it to
   /// the dialect using registerDynamicOp.
@@ -544,7 +561,8 @@ public:
   void setInherentAttr(Operation *op, StringAttr name, Attribute value) final {
     llvm::report_fatal_error("Unsupported setInherentAttr on Dynamic dialects");
   }
-  void populateInherentAttrs(Operation *op, NamedAttrList &attrs) final {}
+  void walkInherentAttrs(Operation *op,
+                         OperationName::InherentAttrVisitor visitor) final {}
   LogicalResult
   verifyInherentAttrs(OperationName opName, NamedAttrList &attributes,
                       function_ref<InFlightDiagnostic()> emitError) final {
@@ -570,6 +588,8 @@ public:
   llvm::hash_code hashProperties(PropertyRef prop) final { return {}; }
 
 private:
+  bool isDynamic() const final { return true; }
+
   DynamicOpDefinition(
       StringRef name, ExtensibleDialect *dialect,
       OperationName::VerifyInvariantsFn &&verifyFn,
@@ -579,9 +599,6 @@ private:
       OperationName::FoldHookFn &&foldHookFn,
       GetCanonicalizationPatternsFn &&getCanonicalizationPatternsFn,
       OperationName::PopulateDefaultAttrsFn &&populateDefaultAttrsFn);
-
-  /// Dialect defining this operation.
-  ExtensibleDialect *getdialect();
 
   OperationName::VerifyInvariantsFn verifyFn;
   OperationName::VerifyRegionInvariantsFn verifyRegionFn;

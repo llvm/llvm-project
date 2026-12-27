@@ -2,7 +2,7 @@
 ; RUN: opt -aa-pipeline=basic-aa -passes=attributor -attributor-manifest-internal  -attributor-annotate-decl-cs  -S < %s | FileCheck %s --check-prefixes=CHECK,TUNIT
 ; RUN: opt -aa-pipeline=basic-aa -passes=attributor-cgscc -attributor-manifest-internal  -attributor-annotate-decl-cs -S < %s | FileCheck %s --check-prefixes=CHECK,CGSCC
 
-target triple = "amdgcn-amd-amdhsa"
+target triple = "amdgpu7.00-amd-amdhsa"
 
 %struct.ident_t = type { i32, i32, i32, i32, ptr }
 @ReachableKernel = internal addrspace(3) global i32 3, align 4
@@ -441,7 +441,7 @@ declare dso_local void @use(i32, i32, i32) nosync norecurse nounwind
 ; TUNIT: attributes #[[ATTR3]] = { norecurse nosync nounwind memory(readwrite, argmem: none) }
 ; TUNIT: attributes #[[ATTR4]] = { nofree nosync nounwind willreturn memory(write) }
 ; TUNIT: attributes #[[ATTR5]] = { nosync nounwind }
-; TUNIT: attributes #[[ATTR6]] = { nosync nounwind memory(write) }
+; TUNIT: attributes #[[ATTR6]] = { nosync nounwind willreturn memory(write) }
 ; TUNIT: attributes #[[ATTR7]] = { nounwind }
 ;.
 ; CGSCC: attributes #[[ATTR0]] = { norecurse nosync nounwind "kernel" }
@@ -450,5 +450,5 @@ declare dso_local void @use(i32, i32, i32) nosync norecurse nounwind
 ; CGSCC: attributes #[[ATTR3]] = { nosync nounwind }
 ; CGSCC: attributes #[[ATTR4]] = { nounwind }
 ; CGSCC: attributes #[[ATTR5]] = { nofree nounwind willreturn memory(write) }
-; CGSCC: attributes #[[ATTR6]] = { nounwind memory(write) }
+; CGSCC: attributes #[[ATTR6]] = { nounwind willreturn memory(write) }
 ;.

@@ -27,7 +27,6 @@ protected:
   std::string CPU;
 
   bool HardFloat = false;
-  bool HardFloatABI = false;
   bool FPUV2_SF = false;
   bool FPUV2_DF = false;
   bool FPUV3_SF = false;
@@ -65,7 +64,7 @@ public:
     return false;
   }
 
-  bool setCPU(const std::string &Name) override;
+  bool setCPU(StringRef Name) override;
 
   bool isValidCPUName(StringRef Name) const override;
 

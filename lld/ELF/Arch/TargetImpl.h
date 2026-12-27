@@ -45,7 +45,7 @@ inline void applyBranchToBranchOptImpl(
         [&getBranchInfoAtTarget](
             Relocation &r,
             uint64_t addend) -> std::pair<Relocation *, uint64_t> {
-      auto *target = dyn_cast_or_null<Defined>(r.sym);
+      auto *target = dyn_cast<Defined>(r.sym);
       // We don't allow preemptible symbols or ifuncs (may go somewhere else),
       // absolute symbols (runtime behavior unknown), non-executable or writable
       // memory (ditto) or non-regular sections (no section data).
@@ -53,14 +53,12 @@ inline void applyBranchToBranchOptImpl(
           !target->section ||
           !(target->section->flags & llvm::ELF::SHF_EXECINSTR) ||
           (target->section->flags & llvm::ELF::SHF_WRITE) ||
-          target->section->kind() != SectionBase::Regular)
+          target->section->kind() != InputSection::Regular)
         return {nullptr, 0};
-      return getBranchInfoAtTarget(*cast<InputSection>(target->section),
-                                   target->value + addend);
+      return getBranchInfoAtTarget(*target->section, target->value + addend);
     };
-    for (InputSectionBase *sb : f->getSections()) {
-      auto *s = dyn_cast_or_null<InputSection>(sb);
-      if (!s)
+    for (InputSection *s : f->getSections()) {
+      if (!s || !s->isDirectToOS())
         continue;
       for (Relocation &r : s->relocations) {
         std::optional<uint64_t> addend = getControlTransferAddend(*s, r);

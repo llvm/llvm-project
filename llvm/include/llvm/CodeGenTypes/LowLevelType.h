@@ -29,17 +29,16 @@
 #define LLVM_CODEGEN_LOWLEVELTYPE_H
 
 #include "llvm/ADT/APFloat.h"
-#include "llvm/ADT/DenseMapInfo.h"
 #include "llvm/ADT/bit.h"
 #include "llvm/CodeGenTypes/MachineValueType.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
+#include <atomic>
 #include <cassert>
 
 namespace llvm {
 
-class Type;
 class raw_ostream;
 
 class LLT {
@@ -272,8 +271,14 @@ public:
   constexpr bool isPointerVector() const {
     return Info == Kind::VECTOR_POINTER;
   }
+  constexpr bool isIntegerOrIntegerVector() const {
+    return isInteger() || isIntegerVector();
+  }
   constexpr bool isPointerOrPointerVector() const {
     return isPointer() || isPointerVector();
+  }
+  constexpr bool isFloatOrFloatVector() const {
+    return isFloat() || isFloatVector();
   }
 
   constexpr bool isScalar() const {
@@ -305,11 +310,40 @@ public:
            isFloat(APFloatBase::S_IEEEdouble) ||
            isFloat(APFloatBase::S_IEEEquad);
   }
-  constexpr bool isBFloat16() const { return isFloat(FpSemantics::S_BFloat); }
-  constexpr bool isX86FP80() const {
+
+  bool isFloat16() const {
+    if (!getUseExtended())
+      return isAnyScalar() && getSizeInBits() == 16;
+    return isFloat(APFloatBase::S_IEEEhalf);
+  }
+  bool isFloat32() const {
+    if (!getUseExtended())
+      return isAnyScalar() && getSizeInBits() == 32;
+    return isFloat(APFloatBase::S_IEEEsingle);
+  }
+  bool isFloat64() const {
+    if (!getUseExtended())
+      return isAnyScalar() && getSizeInBits() == 64;
+    return isFloat(APFloatBase::S_IEEEdouble);
+  }
+  bool isFloat128() const {
+    if (!getUseExtended())
+      return isAnyScalar() && getSizeInBits() == 128;
+    return isFloat(APFloatBase::S_IEEEquad);
+  }
+  bool isBFloat16() const {
+    if (!getUseExtended())
+      return false;
+    return isFloat(FpSemantics::S_BFloat);
+  }
+  bool isX86FP80() const {
+    if (!getUseExtended())
+      return false;
     return isFloat(FpSemantics::S_x87DoubleExtended);
   }
-  constexpr bool isPPCF128() const {
+  bool isPPCF128() const {
+    if (!getUseExtended())
+      return false;
     return isFloat(FpSemantics::S_PPCDoubleDouble);
   }
 
@@ -451,8 +485,7 @@ public:
   /// \p Factor elements.
   LLT multiplyElements(int Factor) const {
     if (isVector()) {
-      return scalarOrVector(getElementCount().multiplyCoefficientBy(Factor),
-                            getElementType());
+      return scalarOrVector(getElementCount() * Factor, getElementType());
     }
 
     return fixed_vector(Factor, *this);
@@ -506,6 +539,9 @@ public:
 #endif
 
   bool operator==(const LLT &RHS) const {
+    if (Info == RHS.Info && RawData == RHS.RawData)
+      return true;
+
     if (isAnyScalar() || RHS.isAnyScalar())
       return isScalar() == RHS.isScalar() &&
              getScalarSizeInBits() == RHS.getScalarSizeInBits();
@@ -514,12 +550,11 @@ public:
       return getElementType() == RHS.getElementType() &&
              getElementCount() == RHS.getElementCount();
 
-    return Info == RHS.Info && RawData == RHS.RawData;
+    return false;
   }
 
   bool operator!=(const LLT &RHS) const { return !(*this == RHS); }
 
-  friend struct DenseMapInfo<LLT>;
   friend class GISelInstProfileBuilder;
 
 private:
@@ -672,35 +707,26 @@ public:
     return ((uint64_t)RawData) | ((uint64_t)Info) << 60;
   }
 
-  static bool getUseExtended() { return ExtendedLLT; }
-  static void setUseExtended(bool Enable) { ExtendedLLT = Enable; }
+  static bool getUseExtended() {
+    return ExtendedLLT.load(std::memory_order_relaxed);
+  }
+  static void setUseExtended(bool Enable) {
+    ExtendedLLT.store(Enable, std::memory_order_relaxed);
+  }
 
 private:
-  static bool ExtendedLLT;
+  // Enabled during target construction, which may run concurrently. Relaxed
+  // ordering suffices because the flag publishes no other state.
+  //
+  // FIXME: Scope this per target rather than globally:
+  // https://github.com/llvm/llvm-project/issues/219517.
+  LLVM_ABI static std::atomic<bool> ExtendedLLT;
 };
 
 inline raw_ostream &operator<<(raw_ostream &OS, const LLT &Ty) {
   Ty.print(OS);
   return OS;
 }
-
-template <> struct DenseMapInfo<LLT> {
-  static inline LLT getEmptyKey() {
-    LLT Invalid;
-    Invalid.Info = LLT::Kind::POINTER;
-    return Invalid;
-  }
-  static inline LLT getTombstoneKey() {
-    LLT Invalid;
-    Invalid.Info = LLT::Kind::VECTOR_ANY;
-    return Invalid;
-  }
-  static inline unsigned getHashValue(const LLT &Ty) {
-    uint64_t Val = Ty.getUniqueRAWLLTData();
-    return DenseMapInfo<uint64_t>::getHashValue(Val);
-  }
-  static bool isEqual(const LLT &LHS, const LLT &RHS) { return LHS == RHS; }
-};
 
 } // namespace llvm
 

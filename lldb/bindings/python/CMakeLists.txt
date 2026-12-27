@@ -5,6 +5,10 @@ if ("${SWIG_VERSION}" VERSION_LESS "4.1.0")
   message(STATUS "SWIG version ${SWIG_VERSION} uses `-py3` flag.")
 endif()
 
+if (NOT LLDB_ENABLE_PYTHON_LIMITED_API)
+    set(SWIG_EXTRA_FLAGS ${SWIG_EXTRA_FLAGS} -fastproxy -olddefs)
+endif()
+
 add_custom_command(
   OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/LLDBWrapPython.cpp
   OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/lldb.py
@@ -103,6 +107,7 @@ function(finish_swig_python swig_target lldb_python_bindings_dir lldb_python_tar
     "utils"
     FILES "${LLDB_SOURCE_DIR}/examples/python/in_call_stack.py"
           "${LLDB_SOURCE_DIR}/examples/python/symbolication.py"
+          "${LLDB_SOURCE_DIR}/examples/python/delayed_enable.py"
   )
 
   create_python_package(
@@ -116,6 +121,12 @@ function(finish_swig_python swig_target lldb_python_bindings_dir lldb_python_tar
     "${LLDB_SOURCE_DIR}/examples/python/templates/scripted_platform.py"
     "${LLDB_SOURCE_DIR}/examples/python/templates/operating_system.py"
     "${LLDB_SOURCE_DIR}/examples/python/templates/scripted_thread_plan.py"
+    "${LLDB_SOURCE_DIR}/examples/python/templates/scripted_breakpoint.py"
+    "${LLDB_SOURCE_DIR}/examples/python/templates/scripted_hook.py"
+    "${LLDB_SOURCE_DIR}/examples/python/templates/scripted_stackframe_recognizer.py"
+    "${LLDB_SOURCE_DIR}/examples/python/templates/scripted_command.py"
+    "${LLDB_SOURCE_DIR}/examples/python/templates/scripted_string_summary.py"
+    "${LLDB_SOURCE_DIR}/examples/python/templates/scripted_synthetic_children.py"
     )
 
   if(APPLE)
@@ -125,6 +136,14 @@ function(finish_swig_python swig_target lldb_python_bindings_dir lldb_python_tar
       FILES "${LLDB_SOURCE_DIR}/examples/python/crashlog.py"
             "${LLDB_SOURCE_DIR}/examples/python/crashlog_scripted_process.py"
             "${LLDB_SOURCE_DIR}/examples/darwin/heap_find/heap.py")
+
+    # The crashlog shell wrapper runs the crashlog.py next to it. It isn't a
+    # Python module, so keep it out of the package's __init__.py.
+    create_python_package(
+      ${swig_target}
+      ${lldb_python_target_dir} "macosx"
+      FILES "${LLDB_SOURCE_DIR}/examples/python/crashlog"
+            NOINIT)
 
     create_python_package(
       ${swig_target}
@@ -140,15 +159,35 @@ function(finish_swig_python swig_target lldb_python_bindings_dir lldb_python_tar
             "${LLDB_SOURCE_DIR}/examples/python/diagnose_nsstring.py")
   endif()
 
-  if(LLDB_BUILD_FRAMEWORK)
-    set(LIBLLDB_SYMLINK_DEST "${LLDB_FRAMEWORK_ABSOLUTE_BUILD_DIR}/LLDB.framework/LLDB")
+  if (LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS)
+    # The SWIG wrapper lives in the plugin library in this mode.
+    set(liblldb_filename "liblldbPluginScriptInterpreterPython${CMAKE_SHARED_LIBRARY_SUFFIX}")
+  elseif (LLDB_BUILD_FRAMEWORK)
+    set(liblldb_filename "LLDB")
   else()
-    set(LIBLLDB_SYMLINK_DEST "${LLVM_SHLIB_OUTPUT_INTDIR}/liblldb${CMAKE_SHARED_LIBRARY_SUFFIX}")
+    set(liblldb_filename "liblldb${CMAKE_SHARED_LIBRARY_SUFFIX}")
+  endif()
+  if(LLDB_BUILD_FRAMEWORK)
+    set(LIBLLDB_SYMLINK_DEST "${LLDB_FRAMEWORK_ABSOLUTE_BUILD_DIR}/LLDB.framework/${liblldb_filename}")
+  else()
+    set(LIBLLDB_SYMLINK_DEST "${LLVM_SHLIB_OUTPUT_INTDIR}/${liblldb_filename}")
   endif()
   set(LIBLLDB_SYMLINK_OUTPUT_FILE "_lldb${LLDB_PYTHON_EXT_SUFFIX}")
   create_relative_symlink(${swig_target} ${LIBLLDB_SYMLINK_DEST}
                           ${lldb_python_target_dir}/native/ ${LIBLLDB_SYMLINK_OUTPUT_FILE})
 
+  # On Windows, DLLs must reside alongside the .pyd extension so the loader finds them.
+  # Without this, importing _lldb fails at runtime when vcpkg-provided DLLs are not on PATH.
+  if(WIN32 AND DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
+    file(GLOB _lldb_vcpkg_runtime_dlls
+      "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin/*.dll")
+    if(_lldb_vcpkg_runtime_dlls)
+      add_custom_command(TARGET ${swig_target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          ${_lldb_vcpkg_runtime_dlls} "${lldb_python_target_dir}/native/"
+        COMMENT "Staging vcpkg runtime DLLs next to _lldb.pyd")
+    endif()
+  endif()
 
   if (NOT WIN32)
   add_dependencies(${swig_target} lldb-python-wrapper)
@@ -161,6 +200,9 @@ function(finish_swig_python swig_target lldb_python_bindings_dir lldb_python_tar
   endif()
 
   add_dependencies(${swig_target} swig_wrapper_python liblldb lldb-argdumper)
+  if (LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS)
+    add_dependencies(${swig_target} lldbPluginScriptInterpreterPython)
+  endif()
   set_target_properties(${swig_target} swig_wrapper_python PROPERTIES FOLDER "lldb misc")
 
   # Ensure we do the python post-build step when building lldb.
@@ -177,17 +219,25 @@ function(finish_swig_python swig_target lldb_python_bindings_dir lldb_python_tar
     string(REPLACE ${CMAKE_CFG_INTDIR} "\$\{CMAKE_INSTALL_CONFIG_NAME\}" lldb_python_target_dir ${lldb_python_target_dir})
   endif()
   set(python_scripts_target "${swig_target}-scripts")
-  set(python_scripts_install_target "install-${python_scripts_target}")
   add_custom_target(${python_scripts_target})
   add_dependencies(${python_scripts_target} ${swig_target})
+  # Files are installed as 0644 by default. crashlog.py is also run directly
+  # as a script (Xcode exposes it as usr/bin/crashlog), and the crashlog shell
+  # wrapper exists only to be run, so install both as 0755. Set the mode
+  # explicitly rather than copying it from the source tree, so a read-only
+  # checkout doesn't produce read-only installed files.
   install(DIRECTORY ${lldb_python_target_dir}/../
           DESTINATION ${LLDB_PYTHON_INSTALL_PATH}
-          COMPONENT ${python_scripts_target})
-  if (NOT LLVM_ENABLE_IDE)
-    add_llvm_install_targets(${python_scripts_install_target}
-                             COMPONENT ${python_scripts_target}
-                             DEPENDS ${python_scripts_target})
-  endif()
+          COMPONENT ${python_scripts_target}
+          PATTERN "crashlog.py"
+            PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+                        GROUP_READ GROUP_EXECUTE
+                        WORLD_READ WORLD_EXECUTE
+          PATTERN "crashlog"
+            PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+                        GROUP_READ GROUP_EXECUTE
+                        WORLD_READ WORLD_EXECUTE)
+  add_swig_install_targets(${swig_target} ${python_scripts_target})
 
   # Add a Post-Build Event to copy the custom Python DLL to the lldb binaries dir so that Windows can find it when launching
   # lldb.exe or any other executables that were linked with liblldb.
@@ -209,6 +259,10 @@ function(add_python_wrapper target)
 
   add_dependencies(${target} swig_wrapper_python)
   add_swig_wrapper(${target} ${lldb_python_wrapper})
+  if (WIN32 AND LLDB_ENABLE_PYTHON_LIMITED_API AND Python3_SABI_LIBRARIES)
+    target_link_libraries(${target} PRIVATE ${Python3_SABI_LIBRARIES})
+    target_link_directories(${target} PUBLIC ${Python3_SABI_LIBRARY_DIRS})
+  endif()
 
   # lib/pythonX.Y/dist-packages/lldb/_lldb.so is a symlink to lib/liblldb.so,
   # which depends on lib/libLLVM*.so (BUILD_SHARED_LIBS) or lib/libLLVM-10git.so

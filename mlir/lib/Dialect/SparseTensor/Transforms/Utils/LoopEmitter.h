@@ -257,7 +257,8 @@ private:
         : tidLvls(tidLvls), loop(loop), userCodeBlock(userBlock), iv(iv) {
       // Attached a special tag to loop emitter generated loop.
       if (loopTag)
-        loop->setAttr(LoopEmitter::getLoopEmitterLoopAttrName(), loopTag);
+        loop->setDiscardableAttr(LoopEmitter::getLoopEmitterLoopAttrName(),
+                                 loopTag);
     }
     // The set of <tensor, lvl>, with *only* trivial index expressions, that are
     // used as the condition for the generated loop. Extra information is
@@ -281,13 +282,6 @@ private:
 
   /// Whether the list of the sparse condition should be iterated by for loop.
   bool shouldIteratedByForLoop(ArrayRef<SparseIterator *> spIters);
-
-  /// Generates instructions to compute the coordinate of tensors[tid][lvl]
-  /// under the current loop context.  The final argument is the
-  /// collapsed-output level, whereas this function handles converting
-  /// that to the uncollapsed-input level
-  Value genSparseCrd(OpBuilder &builder, Location loc, TensorId tid,
-                     Level dstLvl);
 
   bool isSynTensor(TensorId tid) const { return tid == getSynTensorId(); }
 

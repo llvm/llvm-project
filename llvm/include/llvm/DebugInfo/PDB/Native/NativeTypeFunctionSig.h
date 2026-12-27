@@ -18,7 +18,7 @@
 namespace llvm {
 namespace pdb {
 
-class NativeTypeFunctionSig : public NativeRawSymbol {
+class LLVM_ABI NativeTypeFunctionSig : public NativeRawSymbol {
 protected:
   void initialize() override;
 
@@ -59,7 +59,6 @@ private:
   };
 
   SymIndexId ClassParentId = 0;
-  codeview::TypeIndex Index;
   codeview::ArgListRecord ArgList;
   bool IsMemberFunction = false;
 };

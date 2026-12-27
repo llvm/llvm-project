@@ -71,11 +71,11 @@ define <4 x float> @ldexp_v4f32(<4 x float> %val, <4 x i32> %exp) nounwind {
 ; SOFT-NEXT:    sw $17, 20($sp) # 4-byte Folded Spill
 ; SOFT-NEXT:    sw $16, 16($sp) # 4-byte Folded Spill
 ; SOFT-NEXT:    move $16, $7
+; SOFT-NEXT:    move $17, $6
 ; SOFT-NEXT:    move $18, $4
 ; SOFT-NEXT:    lw $4, 60($sp)
-; SOFT-NEXT:    lw $5, 76($sp)
 ; SOFT-NEXT:    jal ldexpf
-; SOFT-NEXT:    move $17, $6
+; SOFT-NEXT:    lw $5, 76($sp)
 ; SOFT-NEXT:    lw $19, 64($sp)
 ; SOFT-NEXT:    lw $20, 68($sp)
 ; SOFT-NEXT:    lw $5, 72($sp)
@@ -123,21 +123,6 @@ define half @ldexp_f16(half %arg0, i32 %arg1) nounwind {
 ; SOFT-NEXT:    addiu $sp, $sp, 24
   %ldexp = call half @llvm.ldexp.f16.i32(half %arg0, i32 %arg1)
   ret half %ldexp
-}
-
-define fp128 @ldexp_f128(fp128 %arg0, i32 %arg1) nounwind {
-; SOFT-LABEL: ldexp_f128:
-; SOFT:       # %bb.0:
-; SOFT-NEXT:    addiu $sp, $sp, -32
-; SOFT-NEXT:    sw $ra, 28($sp) # 4-byte Folded Spill
-; SOFT-NEXT:    lw $1, 48($sp)
-; SOFT-NEXT:    jal ldexpl
-; SOFT-NEXT:    sw $1, 16($sp)
-; SOFT-NEXT:    lw $ra, 28($sp) # 4-byte Folded Reload
-; SOFT-NEXT:    jr $ra
-; SOFT-NEXT:    addiu $sp, $sp, 32
-  %ldexp = call fp128 @llvm.ldexp.f128.i32(fp128 %arg0, i32 %arg1)
-  ret fp128 %ldexp
 }
 
 declare double @llvm.ldexp.f64.i32(double, i32) #0

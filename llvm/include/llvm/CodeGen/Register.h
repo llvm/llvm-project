@@ -104,10 +104,7 @@ public:
   /// Utility to check-convert this value to a MCRegister. The caller is
   /// expected to have already validated that this Register is, indeed,
   /// physical.
-  MCRegister asMCReg() const {
-    assert(!isValid() || isPhysical());
-    return MCRegister(Reg);
-  }
+  MCRegister asMCReg() const { return MCRegister::from(Reg); }
 
   constexpr bool isValid() const { return Reg != MCRegister::NoRegister; }
 
@@ -163,12 +160,6 @@ public:
 
 // Provide DenseMapInfo for Register
 template <> struct DenseMapInfo<Register> {
-  static inline Register getEmptyKey() {
-    return DenseMapInfo<unsigned>::getEmptyKey();
-  }
-  static inline Register getTombstoneKey() {
-    return DenseMapInfo<unsigned>::getTombstoneKey();
-  }
   static unsigned getHashValue(const Register &Val) {
     return DenseMapInfo<unsigned>::getHashValue(Val.id());
   }

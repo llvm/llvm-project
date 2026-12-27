@@ -36,7 +36,7 @@ define <8 x float> @sitofp_v8i8_float(<8 x i8> %a) {
 define <16 x float> @sitofp_v16i8_float(<16 x i8> %a) {
 ; CHECK-LABEL: sitofp_v16i8_float:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NEXT:    mov d1, v0.d[1]
 ; CHECK-NEXT:    zip1 v2.8b, v0.8b, v0.8b
 ; CHECK-NEXT:    zip2 v0.8b, v0.8b, v0.8b
 ; CHECK-NEXT:    zip1 v3.8b, v1.8b, v0.8b
@@ -87,27 +87,27 @@ define <8 x float> @sitofp_i32_float(<8 x i32> %a) {
 define <8 x float> @sitofp_i64_float(<8 x i64> %a) {
 ; CHECK-LABEL: sitofp_i64_float:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov x8, v0.d[1]
-; CHECK-NEXT:    mov x9, v2.d[1]
+; CHECK-NEXT:    mov x9, v0.d[1]
+; CHECK-NEXT:    mov x8, v2.d[1]
 ; CHECK-NEXT:    fmov x10, d0
-; CHECK-NEXT:    fmov x11, d2
 ; CHECK-NEXT:    scvtf s0, x10
-; CHECK-NEXT:    mov x10, v3.d[1]
-; CHECK-NEXT:    scvtf s4, x8
-; CHECK-NEXT:    scvtf s5, x9
-; CHECK-NEXT:    scvtf s2, x11
-; CHECK-NEXT:    fmov x9, d1
-; CHECK-NEXT:    fmov x11, d3
-; CHECK-NEXT:    mov x8, v1.d[1]
-; CHECK-NEXT:    scvtf s1, x9
+; CHECK-NEXT:    scvtf s4, x9
+; CHECK-NEXT:    fmov x9, d2
+; CHECK-NEXT:    scvtf s5, x8
+; CHECK-NEXT:    fmov x8, d1
+; CHECK-NEXT:    scvtf s2, x9
+; CHECK-NEXT:    mov x9, v1.d[1]
+; CHECK-NEXT:    scvtf s1, x8
+; CHECK-NEXT:    fmov x8, d3
 ; CHECK-NEXT:    mov v0.s[1], v4.s[0]
-; CHECK-NEXT:    scvtf s3, x11
 ; CHECK-NEXT:    mov v2.s[1], v5.s[0]
 ; CHECK-NEXT:    scvtf s4, x8
+; CHECK-NEXT:    mov x8, v3.d[1]
 ; CHECK-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-NEXT:    scvtf s1, x10
-; CHECK-NEXT:    mov v2.s[2], v3.s[0]
-; CHECK-NEXT:    mov v0.s[3], v4.s[0]
+; CHECK-NEXT:    scvtf s3, x9
+; CHECK-NEXT:    mov v2.s[2], v4.s[0]
+; CHECK-NEXT:    scvtf s1, x8
+; CHECK-NEXT:    mov v0.s[3], v3.s[0]
 ; CHECK-NEXT:    mov v2.s[3], v1.s[0]
 ; CHECK-NEXT:    mov v1.16b, v2.16b
 ; CHECK-NEXT:    ret
@@ -145,7 +145,7 @@ define <8 x float> @uitofp_v8i8_float(<8 x i8> %a) {
 define <16 x float> @uitofp_v16i8_float(<16 x i8> %a) {
 ; CHECK-LABEL: uitofp_v16i8_float:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NEXT:    mov d1, v0.d[1]
 ; CHECK-NEXT:    zip1 v2.8b, v0.8b, v0.8b
 ; CHECK-NEXT:    zip2 v0.8b, v0.8b, v0.8b
 ; CHECK-NEXT:    zip1 v3.8b, v1.8b, v0.8b
@@ -192,27 +192,27 @@ define <8 x float> @uitofp_i32_float(<8 x i32> %a) {
 define <8 x float> @uitofp_i64_float(<8 x i64> %a) {
 ; CHECK-LABEL: uitofp_i64_float:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov x8, v0.d[1]
-; CHECK-NEXT:    mov x9, v2.d[1]
+; CHECK-NEXT:    mov x9, v0.d[1]
+; CHECK-NEXT:    mov x8, v2.d[1]
 ; CHECK-NEXT:    fmov x10, d0
-; CHECK-NEXT:    fmov x11, d2
 ; CHECK-NEXT:    ucvtf s0, x10
-; CHECK-NEXT:    mov x10, v3.d[1]
-; CHECK-NEXT:    ucvtf s4, x8
-; CHECK-NEXT:    ucvtf s5, x9
-; CHECK-NEXT:    ucvtf s2, x11
-; CHECK-NEXT:    fmov x9, d1
-; CHECK-NEXT:    fmov x11, d3
-; CHECK-NEXT:    mov x8, v1.d[1]
-; CHECK-NEXT:    ucvtf s1, x9
+; CHECK-NEXT:    ucvtf s4, x9
+; CHECK-NEXT:    fmov x9, d2
+; CHECK-NEXT:    ucvtf s5, x8
+; CHECK-NEXT:    fmov x8, d1
+; CHECK-NEXT:    ucvtf s2, x9
+; CHECK-NEXT:    mov x9, v1.d[1]
+; CHECK-NEXT:    ucvtf s1, x8
+; CHECK-NEXT:    fmov x8, d3
 ; CHECK-NEXT:    mov v0.s[1], v4.s[0]
-; CHECK-NEXT:    ucvtf s3, x11
 ; CHECK-NEXT:    mov v2.s[1], v5.s[0]
 ; CHECK-NEXT:    ucvtf s4, x8
+; CHECK-NEXT:    mov x8, v3.d[1]
 ; CHECK-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-NEXT:    ucvtf s1, x10
-; CHECK-NEXT:    mov v2.s[2], v3.s[0]
-; CHECK-NEXT:    mov v0.s[3], v4.s[0]
+; CHECK-NEXT:    ucvtf s3, x9
+; CHECK-NEXT:    mov v2.s[2], v4.s[0]
+; CHECK-NEXT:    ucvtf s1, x8
+; CHECK-NEXT:    mov v0.s[3], v3.s[0]
 ; CHECK-NEXT:    mov v2.s[3], v1.s[0]
 ; CHECK-NEXT:    mov v1.16b, v2.16b
 ; CHECK-NEXT:    ret
@@ -225,7 +225,7 @@ define <4 x double> @sitofp_v4i8_double(<4 x i8> %a) {
 ; CHECK-LABEL: sitofp_v4i8_double:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NEXT:    mov d1, v0.d[1]
 ; CHECK-NEXT:    shl v0.2s, v0.2s, #24
 ; CHECK-NEXT:    sshr v0.2s, v0.2s, #24
 ; CHECK-NEXT:    shl v1.2s, v1.2s, #24
@@ -275,7 +275,7 @@ define <8 x double> @sitofp_v8i8_double(<8 x i8> %a) {
 define <16 x double> @sitofp_v16i8_double(<16 x i8> %a) {
 ; CHECK-LABEL: sitofp_v16i8_double:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NEXT:    mov d1, v0.d[1]
 ; CHECK-NEXT:    mov b2, v0.b[0]
 ; CHECK-NEXT:    mov b3, v0.b[2]
 ; CHECK-NEXT:    mov b4, v0.b[4]
@@ -380,7 +380,7 @@ define <4 x double> @uitofp_v4i8_double(<4 x i8> %a) {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ushll v0.4s, v0.4h, #0
 ; CHECK-NEXT:    movi d1, #0x0000ff000000ff
-; CHECK-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
+; CHECK-NEXT:    mov d2, v0.d[1]
 ; CHECK-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-NEXT:    and v1.8b, v2.8b, v1.8b
 ; CHECK-NEXT:    ushll v0.2d, v0.2s, #0
@@ -425,7 +425,7 @@ define <8 x double> @uitofp_v8i8_double(<8 x i8> %a) {
 define <16 x double> @uitofp_v16i8_double(<16 x i8> %a) {
 ; CHECK-LABEL: uitofp_v16i8_double:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
+; CHECK-NEXT:    mov d2, v0.d[1]
 ; CHECK-NEXT:    mov b3, v0.b[0]
 ; CHECK-NEXT:    mov b4, v0.b[2]
 ; CHECK-NEXT:    mov b5, v0.b[4]

@@ -218,10 +218,9 @@ TidyProvider disableUnusableChecks(llvm::ArrayRef<std::string> ExtraBadChecks) {
       // code, which is often the case when clangd
       // tries to build an AST.
       "-bugprone-use-after-move",
-      // Alias for bugprone-use-after-move.
-      "-hicpp-invalid-access-moved",
       // Check uses dataflow analysis, which might hang/crash unexpectedly on
       // incomplete code.
+      "-bugprone-unchecked-expected-access",
       "-bugprone-unchecked-optional-access",
       "-abseil-unchecked-statusor-access");
 

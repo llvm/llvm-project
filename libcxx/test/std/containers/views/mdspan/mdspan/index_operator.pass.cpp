@@ -23,16 +23,10 @@
 // Preconditions:
 //   * extents_type::index-cast(i) is a multidimensional index in extents_.
 
-// GCC warns about comma operator changing its meaning inside [] in C++23
-#if defined(__GNUC__) && !defined(__clang_major__)
-#  pragma GCC diagnostic push
-#  pragma GCC diagnostic ignored "-Wcomma-subscript"
-#endif
-
 #include <mdspan>
 #include <cassert>
 #include <cstdint>
-#include <span> // dynamic_extent
+#include <span>
 
 #include "test_macros.h"
 
@@ -61,7 +55,7 @@ constexpr void iterate(MDS mds, Args... args) {
   constexpr int r = static_cast<int>(MDS::extents_type::rank()) - 1 - static_cast<int>(sizeof...(Args));
   if constexpr (-1 == r) {
     int* ptr1 = &mds[args...];
-    int* ptr2 = &(mds.accessor().access(mds.data_handle(), mds.mapping()(args...)));
+    int* ptr2 = &(mds.accessor().access(mds.data_handle(), static_cast<std::size_t>(mds.mapping()(args...))));
     assert(ptr1 == ptr2);
 
     std::array<typename MDS::index_type, MDS::rank()> args_arr{static_cast<typename MDS::index_type>(args)...};
@@ -196,14 +190,44 @@ constexpr void test_layout_large() {
   test_iteration(construct_mapping(Layout(), std::extents<int64_t, D, 4, 1, D>(3, 6)));
 }
 
+struct NoCopyIndex {
+  int val = 0;
+  constexpr NoCopyIndex(int v) : val(v) {}
+  constexpr NoCopyIndex(const NoCopyIndex&) = delete;
+  constexpr operator int() const noexcept { return val; }
+};
+
 // mdspan::operator[] casts to index_type before calling mapping
 // mapping requirements only require the index operator to mixed integer types not anything convertible to index_type
-constexpr void test_index_cast_happens() {}
+constexpr void test_index_cast() {
+  std::array data{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+  const std::mdspan m{data.data(), std::dextents<int, 1>{10}};
+
+  std::array indices{NoCopyIndex{3}};
+
+  assert(&m[NoCopyIndex{3}] == &data[3]);
+  assert(&m[indices] == &data[3]);
+  assert(&m[std::span{indices}] == &data[3]);
+
+  // LWG3995: Issue with custom index conversion in <mdspan>
+  // NoCopyIndex index(3);
+  // assert(&m[index] == &data[3]);
+}
+
+struct RValueInt {
+  constexpr operator int() && noexcept { return 0; }
+};
 
 constexpr bool test() {
   test_layout<std::layout_left>();
   test_layout<std::layout_right>();
   test_layout<layout_wrapping_integral<4>>();
+
+  int data[1]{};
+  std::mdspan m(data, std::extents<int, 1>{1});
+  TEST_IGNORE_NODISCARD m[RValueInt{}];
+
+  test_index_cast();
   return true;
 }
 
@@ -224,6 +248,3 @@ int main(int, char**) {
   test_large();
   return 0;
 }
-#if defined(__GNUC__) && !defined(__clang_major__)
-#  pragma GCC diagnostic pop
-#endif

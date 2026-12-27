@@ -184,3 +184,20 @@ namespace CopyArrayDummy {
     *(T *)&s = (T){0, 1, 2, 3};
   }
 }
+
+namespace CopyArrayCast {
+  typedef float __m128 __attribute__((__vector_size__(16)));
+  constexpr __m128 foo{1.0f, 2.0f, 3.0f, 4.0f};
+
+  typedef long T __attribute__((vector_size(4 * sizeof(long))));
+
+  void bar(void) { *(T *)&foo = (T{0, 1, 2, 3}); }
+}
+
+namespace OPE {
+  using C __attribute__((vector_size(8))) = int;
+  constexpr C c[3] = {{0, 1}, {2, 3}, {4, 5}};
+  static_assert(c[3][0], ""); // both-error {{not an integral constant expression}} \
+                              // ref-note {{cannot access vector element of pointer past the end of object}} \
+                              // expected-note {{read of dereferenced one-past-the-end pointer}}
+}
