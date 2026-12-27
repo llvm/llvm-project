@@ -38,6 +38,7 @@
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
+#include "llvm/IR/Operator.h"
 #include "llvm/IR/PredIteratorCache.h"
 #include "llvm/IR/Type.h"
 #include "llvm/IR/Use.h"
@@ -385,6 +386,8 @@ MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
     return I->mayReadOrWriteMemory();
   };
 
+  const Value *MemLocObj = getUnderlyingObject(MemLoc.Ptr);
+
   // Walk backwards through the basic block, looking for dependencies.
   while (ScanIt != BB->begin()) {
     Instruction *Inst = &*--ScanIt;
@@ -455,6 +458,18 @@ MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
           return MemDepResult::getClobber(LI);
         if (LI->getOrdering() != AtomicOrdering::Monotonic)
           return MemDepResult::getClobber(LI);
+      }
+
+      // Loads only depend on loads that must or partially alias. Skip the alias
+      // query if the underlying objects differ, unless one of them is a phi, a
+      // select or a GEP, which AA may be able to look through. It is a GEP if
+      // getUnderlyingObject reached its lookup limit.
+      if (isLoad) {
+        const Value *LoadObj = getUnderlyingObject(LI->getPointerOperand());
+        if (LoadObj != MemLocObj &&
+            !isa<GEPOperator, PHINode, SelectInst>(LoadObj) &&
+            !isa<GEPOperator, PHINode, SelectInst>(MemLocObj))
+          continue;
       }
 
       MemoryLocation LoadLoc = MemoryLocation::get(LI);
@@ -548,8 +563,7 @@ MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
     // looking for a clobber in many cases; that's an alias property and is
     // handled by BasicAA.
     if (isa<AllocaInst>(Inst) || isNoAliasCall(Inst)) {
-      const Value *AccessPtr = getUnderlyingObject(MemLoc.Ptr);
-      if (AccessPtr == Inst || BatchAA.isMustAlias(Inst, AccessPtr))
+      if (MemLocObj == Inst || BatchAA.isMustAlias(Inst, MemLocObj))
         return MemDepResult::getDef(Inst);
     }
 

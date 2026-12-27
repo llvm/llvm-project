@@ -83,7 +83,10 @@ define i8 @lookup_limit_at_call(ptr %p) {
 ; CHECK-NEXT:    [[GEP_8:%.*]] = getelementptr i8, ptr [[GEP_7]], i64 1
 ; CHECK-NEXT:    [[GEP_9:%.*]] = getelementptr i8, ptr [[GEP_8]], i64 1
 ; CHECK-NEXT:    [[GEP_10:%.*]] = getelementptr i8, ptr [[GEP_9]], i64 1
-; CHECK-NEXT:    ret i8 0
+; CHECK-NEXT:    [[L_A:%.*]] = load i8, ptr [[GEP_A]], align 1
+; CHECK-NEXT:    [[L_B:%.*]] = load i8, ptr [[GEP_10]], align 1
+; CHECK-NEXT:    [[SUB:%.*]] = sub i8 [[L_A]], [[L_B]]
+; CHECK-NEXT:    ret i8 [[SUB]]
 ;
 entry:
   %launder = call ptr @llvm.launder.invariant.group.p0(ptr %p)
