@@ -139,7 +139,6 @@ struct FPFastMathDefaultInfo {
   bool SignedZeroInfNanPreserve = false;
   bool FPFastMathDefault = false;
 
-  FPFastMathDefaultInfo() = default;
   FPFastMathDefaultInfo(const Type *Ty, unsigned FastMathFlags)
       : Ty(Ty), FastMathFlags(FastMathFlags) {}
 };
