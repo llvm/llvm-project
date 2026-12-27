@@ -1,9 +1,4 @@
-; RUN: opt < %s -passes=simplifycfg,instcombine -S | FileCheck --implicit-check-not="{{[^-]}}1.000000e-01" --implicit-check-not=-1.000000e-01 %s
-
-; CHECK: {{[^-]}}1.000000e-01
-; CHECK: -1.000000e-01
-; CHECK: {{[^-]}}1.000000e-01
-; CHECK: -1.000000e-01
+; RUN: opt < %s -passes=simplifycfg,instcombine -S | FileCheck %s
 
 ; check constant folding for 'frem'.  PR 3316.
 
@@ -11,6 +6,8 @@
 target datalayout = "e-p:32:32:32-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:32:64-f32:32:32-f64:32:64-v64:64:64-v128:128:128-a0:0:64-f80:128:128"
 target triple = "i386-apple-darwin9.6"
 
+; CHECK-LABEL: define{{.*}} @test1(
+; CHECK: ret float 1.000000e-01
 define float @test1() nounwind {
 entry:
 	%retval = alloca float		; <ptr> [#uses=2]
@@ -28,6 +25,8 @@ return:		; preds = %entry
 	ret float %retval1
 }
 
+; CHECK-LABEL: define{{.*}} @test2(
+; CHECK: ret float -1.000000e-01
 define float @test2() nounwind {
 entry:
 	%retval = alloca float		; <ptr> [#uses=2]
@@ -45,6 +44,8 @@ return:		; preds = %entry
 	ret float %retval1
 }
 
+; CHECK-LABEL: define{{.*}} @test3(
+; CHECK: ret float 1.000000e-01
 define float @test3() nounwind {
 entry:
 	%retval = alloca float		; <ptr> [#uses=2]
@@ -62,6 +63,8 @@ return:		; preds = %entry
 	ret float %retval1
 }
 
+; CHECK-LABEL: define{{.*}} @test4(
+; CHECK: ret float -1.000000e-01
 define float @test4() nounwind {
 entry:
 	%retval = alloca float		; <ptr> [#uses=2]

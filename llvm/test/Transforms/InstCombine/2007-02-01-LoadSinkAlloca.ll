@@ -1,10 +1,12 @@
-; RUN: opt < %s -passes='function(instcombine),function(mem2reg)' -S | FileCheck --implicit-check-not="%B = alloca" %s
+; RUN: opt < %s -passes='function(instcombine),function(mem2reg)' -S | FileCheck %s
 
 ; Ensure that instcombine doesn't sink the loads in entry/cond_true into 
 ; cond_next.  Doing so prevents mem2reg from promoting the B alloca.
 
 ; CHECK-LABEL: define{{.*}} @test2(
+; CHECK-NOT: %B = alloca
 ; CHECK: %A = alloca
+; CHECK-NOT: %B = alloca
 define i32 @test2(i32 %C) {
 entry:
 	%A = alloca i32
