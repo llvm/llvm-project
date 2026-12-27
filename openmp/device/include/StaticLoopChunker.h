@@ -144,8 +144,7 @@ public:
     ASSERT(TId >= 0 && TId < NumThreads, "Bad thread ID");
     ASSERT(ThreadChunk >= 0, "Bad thread count");
 
-    // There are no blocks involved here.
-    Ty BlockChunk = 0;
+    // Treat the threads as a single block.
     Ty NumBlocks = 1;
     Ty BId = 0;
 
@@ -158,11 +157,13 @@ public:
     if (OneIterationPerThread)
       ASSERT(NumThreads >= NumIters, "Broken assumption");
 
-    if (ThreadChunk != 1)
+    if (ThreadChunk != 1) {
+      // Each block chunk contains one chunk per participating thread.
+      Ty BlockChunk = NumThreads * ThreadChunk;
       normalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
                                 ThreadChunk, NumThreads, TId, NumIters,
                                 OneIterationPerThread);
-    else
+    } else
       normalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
                                 NumIters, OneIterationPerThread);
   }
