@@ -63,65 +63,65 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[2:3]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    v_writelane_b32 v22, s2, 30
+; CHECK-NEXT:    v_writelane_b32 v22, s3, 31
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[16:19]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_writelane_b32 v22, s16, 30
-; CHECK-NEXT:    v_writelane_b32 v22, s17, 31
-; CHECK-NEXT:    v_writelane_b32 v22, s18, 32
-; CHECK-NEXT:    v_writelane_b32 v22, s19, 33
+; CHECK-NEXT:    v_writelane_b32 v22, s16, 32
+; CHECK-NEXT:    v_writelane_b32 v22, s17, 33
+; CHECK-NEXT:    v_writelane_b32 v22, s18, 34
+; CHECK-NEXT:    v_writelane_b32 v22, s19, 35
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[16:23]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_writelane_b32 v22, s16, 34
-; CHECK-NEXT:    v_writelane_b32 v22, s17, 35
-; CHECK-NEXT:    v_writelane_b32 v22, s18, 36
-; CHECK-NEXT:    v_writelane_b32 v22, s19, 37
-; CHECK-NEXT:    v_writelane_b32 v22, s20, 38
-; CHECK-NEXT:    v_writelane_b32 v22, s21, 39
-; CHECK-NEXT:    v_writelane_b32 v22, s22, 40
-; CHECK-NEXT:    v_writelane_b32 v22, s23, 41
+; CHECK-NEXT:    v_writelane_b32 v22, s16, 36
+; CHECK-NEXT:    v_writelane_b32 v22, s17, 37
+; CHECK-NEXT:    v_writelane_b32 v22, s18, 38
+; CHECK-NEXT:    v_writelane_b32 v22, s19, 39
+; CHECK-NEXT:    v_writelane_b32 v22, s20, 40
+; CHECK-NEXT:    v_writelane_b32 v22, s21, 41
+; CHECK-NEXT:    v_writelane_b32 v22, s22, 42
+; CHECK-NEXT:    v_writelane_b32 v22, s23, 43
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
+; CHECK-NEXT:    s_cmp_lg_u32 s0, 0
 ; CHECK-NEXT:    ;;#ASMSTART
-; CHECK-NEXT:    ; def s[4:19]
+; CHECK-NEXT:    ; def s[0:15]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_writelane_b32 v22, s4, 42
-; CHECK-NEXT:    v_writelane_b32 v22, s5, 43
-; CHECK-NEXT:    v_writelane_b32 v22, s6, 44
-; CHECK-NEXT:    v_writelane_b32 v22, s7, 45
-; CHECK-NEXT:    v_writelane_b32 v22, s8, 46
-; CHECK-NEXT:    v_writelane_b32 v22, s9, 47
-; CHECK-NEXT:    v_writelane_b32 v22, s10, 48
-; CHECK-NEXT:    v_writelane_b32 v22, s11, 49
-; CHECK-NEXT:    v_writelane_b32 v22, s12, 50
-; CHECK-NEXT:    v_writelane_b32 v22, s13, 51
-; CHECK-NEXT:    v_writelane_b32 v22, s14, 52
-; CHECK-NEXT:    v_writelane_b32 v22, s15, 53
-; CHECK-NEXT:    v_writelane_b32 v22, s16, 54
-; CHECK-NEXT:    v_writelane_b32 v22, s17, 55
-; CHECK-NEXT:    v_writelane_b32 v22, s18, 56
-; CHECK-NEXT:    v_writelane_b32 v22, s19, 57
+; CHECK-NEXT:    v_writelane_b32 v22, s0, 44
+; CHECK-NEXT:    v_writelane_b32 v22, s1, 45
+; CHECK-NEXT:    v_writelane_b32 v22, s2, 46
+; CHECK-NEXT:    v_writelane_b32 v22, s3, 47
+; CHECK-NEXT:    v_writelane_b32 v22, s4, 48
+; CHECK-NEXT:    v_writelane_b32 v22, s5, 49
+; CHECK-NEXT:    v_writelane_b32 v22, s6, 50
+; CHECK-NEXT:    v_writelane_b32 v22, s7, 51
+; CHECK-NEXT:    v_writelane_b32 v22, s8, 52
+; CHECK-NEXT:    v_writelane_b32 v22, s9, 53
+; CHECK-NEXT:    v_writelane_b32 v22, s10, 54
+; CHECK-NEXT:    v_writelane_b32 v22, s11, 55
+; CHECK-NEXT:    v_writelane_b32 v22, s12, 56
+; CHECK-NEXT:    v_writelane_b32 v22, s13, 57
+; CHECK-NEXT:    v_writelane_b32 v22, s14, 58
+; CHECK-NEXT:    v_writelane_b32 v22, s15, 59
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[34:35]
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    ;;#ASMSTART
-; CHECK-NEXT:    ; def s[36:39]
+; CHECK-NEXT:    ; def s[0:3]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_writelane_b32 v22, s36, 58
-; CHECK-NEXT:    v_writelane_b32 v22, s37, 59
-; CHECK-NEXT:    v_writelane_b32 v22, s38, 60
-; CHECK-NEXT:    v_writelane_b32 v22, s39, 61
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[36:43]
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    ; implicit-def: $vgpr23 : SGPR spill to VGPR lane
-; CHECK-NEXT:    v_writelane_b32 v22, s36, 62
-; CHECK-NEXT:    v_writelane_b32 v23, s38, 0
-; CHECK-NEXT:    v_writelane_b32 v23, s39, 1
-; CHECK-NEXT:    v_writelane_b32 v23, s40, 2
-; CHECK-NEXT:    v_writelane_b32 v23, s41, 3
-; CHECK-NEXT:    v_writelane_b32 v23, s42, 4
-; CHECK-NEXT:    v_writelane_b32 v22, s37, 63
-; CHECK-NEXT:    v_writelane_b32 v23, s43, 5
+; CHECK-NEXT:    v_writelane_b32 v22, s36, 60
+; CHECK-NEXT:    v_writelane_b32 v23, s40, 0
+; CHECK-NEXT:    v_writelane_b32 v22, s37, 61
+; CHECK-NEXT:    v_writelane_b32 v23, s41, 1
+; CHECK-NEXT:    v_writelane_b32 v22, s38, 62
+; CHECK-NEXT:    v_writelane_b32 v23, s42, 2
+; CHECK-NEXT:    v_writelane_b32 v22, s39, 63
+; CHECK-NEXT:    v_writelane_b32 v23, s43, 3
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[36:51]
 ; CHECK-NEXT:    ;;#ASMEND
@@ -131,45 +131,45 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[4:7]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_writelane_b32 v23, s4, 6
-; CHECK-NEXT:    v_writelane_b32 v23, s5, 7
-; CHECK-NEXT:    v_writelane_b32 v23, s6, 8
-; CHECK-NEXT:    v_writelane_b32 v23, s7, 9
+; CHECK-NEXT:    v_writelane_b32 v23, s4, 4
+; CHECK-NEXT:    v_writelane_b32 v23, s5, 5
+; CHECK-NEXT:    v_writelane_b32 v23, s6, 6
+; CHECK-NEXT:    v_writelane_b32 v23, s7, 7
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[4:11]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_writelane_b32 v23, s4, 10
-; CHECK-NEXT:    v_writelane_b32 v23, s5, 11
-; CHECK-NEXT:    v_writelane_b32 v23, s6, 12
-; CHECK-NEXT:    v_writelane_b32 v23, s7, 13
-; CHECK-NEXT:    v_writelane_b32 v23, s8, 14
-; CHECK-NEXT:    v_writelane_b32 v23, s9, 15
-; CHECK-NEXT:    v_writelane_b32 v23, s10, 16
-; CHECK-NEXT:    v_writelane_b32 v23, s11, 17
+; CHECK-NEXT:    v_writelane_b32 v23, s4, 8
+; CHECK-NEXT:    v_writelane_b32 v23, s5, 9
+; CHECK-NEXT:    v_writelane_b32 v23, s6, 10
+; CHECK-NEXT:    v_writelane_b32 v23, s7, 11
+; CHECK-NEXT:    v_writelane_b32 v23, s8, 12
+; CHECK-NEXT:    v_writelane_b32 v23, s9, 13
+; CHECK-NEXT:    v_writelane_b32 v23, s10, 14
+; CHECK-NEXT:    v_writelane_b32 v23, s11, 15
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[4:19]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_writelane_b32 v23, s4, 18
-; CHECK-NEXT:    v_writelane_b32 v23, s5, 19
-; CHECK-NEXT:    v_writelane_b32 v23, s6, 20
-; CHECK-NEXT:    v_writelane_b32 v23, s7, 21
-; CHECK-NEXT:    v_writelane_b32 v23, s8, 22
-; CHECK-NEXT:    v_writelane_b32 v23, s9, 23
-; CHECK-NEXT:    v_writelane_b32 v23, s10, 24
-; CHECK-NEXT:    v_writelane_b32 v23, s11, 25
-; CHECK-NEXT:    v_writelane_b32 v23, s12, 26
-; CHECK-NEXT:    v_writelane_b32 v23, s13, 27
-; CHECK-NEXT:    v_writelane_b32 v23, s14, 28
-; CHECK-NEXT:    v_writelane_b32 v23, s15, 29
-; CHECK-NEXT:    v_writelane_b32 v23, s16, 30
-; CHECK-NEXT:    v_writelane_b32 v23, s17, 31
-; CHECK-NEXT:    v_writelane_b32 v23, s18, 32
-; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    s_cmp_lg_u32 s0, 0
-; CHECK-NEXT:    v_writelane_b32 v23, s19, 33
+; CHECK-NEXT:    v_writelane_b32 v23, s4, 16
+; CHECK-NEXT:    v_writelane_b32 v23, s5, 17
+; CHECK-NEXT:    v_writelane_b32 v23, s6, 18
+; CHECK-NEXT:    v_writelane_b32 v23, s7, 19
+; CHECK-NEXT:    v_writelane_b32 v23, s8, 20
+; CHECK-NEXT:    v_writelane_b32 v23, s9, 21
+; CHECK-NEXT:    v_writelane_b32 v23, s10, 22
+; CHECK-NEXT:    v_writelane_b32 v23, s11, 23
+; CHECK-NEXT:    v_writelane_b32 v23, s12, 24
+; CHECK-NEXT:    v_writelane_b32 v23, s13, 25
+; CHECK-NEXT:    v_writelane_b32 v23, s14, 26
+; CHECK-NEXT:    v_writelane_b32 v23, s15, 27
+; CHECK-NEXT:    v_writelane_b32 v23, s16, 28
+; CHECK-NEXT:    v_writelane_b32 v23, s17, 29
+; CHECK-NEXT:    v_writelane_b32 v23, s18, 30
+; CHECK-NEXT:    v_writelane_b32 v23, s19, 31
 ; CHECK-NEXT:    ;;#ASMSTART
-; CHECK-NEXT:    ; def s[0:1]
+; CHECK-NEXT:    ; def s[4:5]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    v_writelane_b32 v23, s4, 32
+; CHECK-NEXT:    v_writelane_b32 v23, s5, 33
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[20:23]
 ; CHECK-NEXT:    ;;#ASMEND
@@ -199,31 +199,31 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:  ; %bb.1: ; %ret
 ; CHECK-NEXT:    s_endpgm
 ; CHECK-NEXT:  .LBB0_2: ; %bb0
+; CHECK-NEXT:    s_mov_b64 s[18:19], s[2:3]
 ; CHECK-NEXT:    s_mov_b64 s[16:17], s[0:1]
 ; CHECK-NEXT:    v_readlane_b32 s0, v22, 0
-; CHECK-NEXT:    v_readlane_b32 s4, v22, 2
 ; CHECK-NEXT:    v_readlane_b32 s1, v22, 1
-; CHECK-NEXT:    v_readlane_b32 s5, v22, 3
-; CHECK-NEXT:    v_readlane_b32 s6, v22, 4
-; CHECK-NEXT:    v_readlane_b32 s7, v22, 5
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:1]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    v_readlane_b32 s0, v22, 2
+; CHECK-NEXT:    v_readlane_b32 s1, v22, 3
+; CHECK-NEXT:    v_readlane_b32 s2, v22, 4
+; CHECK-NEXT:    v_readlane_b32 s3, v22, 5
 ; CHECK-NEXT:    ;;#ASMSTART
-; CHECK-NEXT:    ; use s[4:7]
+; CHECK-NEXT:    ; use s[0:3]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_readlane_b32 s4, v22, 6
-; CHECK-NEXT:    v_readlane_b32 s5, v22, 7
-; CHECK-NEXT:    v_readlane_b32 s6, v22, 8
-; CHECK-NEXT:    v_readlane_b32 s7, v22, 9
-; CHECK-NEXT:    v_readlane_b32 s8, v22, 10
-; CHECK-NEXT:    v_readlane_b32 s9, v22, 11
-; CHECK-NEXT:    v_readlane_b32 s10, v22, 12
-; CHECK-NEXT:    v_readlane_b32 s11, v22, 13
+; CHECK-NEXT:    v_readlane_b32 s0, v22, 6
+; CHECK-NEXT:    v_readlane_b32 s1, v22, 7
+; CHECK-NEXT:    v_readlane_b32 s2, v22, 8
+; CHECK-NEXT:    v_readlane_b32 s3, v22, 9
+; CHECK-NEXT:    v_readlane_b32 s4, v22, 10
+; CHECK-NEXT:    v_readlane_b32 s5, v22, 11
+; CHECK-NEXT:    v_readlane_b32 s6, v22, 12
+; CHECK-NEXT:    v_readlane_b32 s7, v22, 13
 ; CHECK-NEXT:    ;;#ASMSTART
-; CHECK-NEXT:    ; use s[4:11]
+; CHECK-NEXT:    ; use s[0:7]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    s_mov_b64 s[18:19], s[2:3]
 ; CHECK-NEXT:    v_readlane_b32 s0, v22, 14
 ; CHECK-NEXT:    v_readlane_b32 s1, v22, 15
 ; CHECK-NEXT:    v_readlane_b32 s2, v22, 16
@@ -245,69 +245,67 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    v_readlane_b32 s0, v22, 30
 ; CHECK-NEXT:    v_readlane_b32 s1, v22, 31
-; CHECK-NEXT:    v_readlane_b32 s2, v22, 32
-; CHECK-NEXT:    v_readlane_b32 s3, v22, 33
 ; CHECK-NEXT:    ;;#ASMSTART
-; CHECK-NEXT:    ; use s[18:19]
+; CHECK-NEXT:    ; use s[0:1]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    v_readlane_b32 s0, v22, 32
+; CHECK-NEXT:    v_readlane_b32 s1, v22, 33
+; CHECK-NEXT:    v_readlane_b32 s2, v22, 34
+; CHECK-NEXT:    v_readlane_b32 s3, v22, 35
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:3]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_readlane_b32 s0, v22, 34
-; CHECK-NEXT:    v_readlane_b32 s1, v22, 35
-; CHECK-NEXT:    v_readlane_b32 s2, v22, 36
-; CHECK-NEXT:    v_readlane_b32 s3, v22, 37
-; CHECK-NEXT:    v_readlane_b32 s4, v22, 38
-; CHECK-NEXT:    v_readlane_b32 s5, v22, 39
-; CHECK-NEXT:    v_readlane_b32 s6, v22, 40
-; CHECK-NEXT:    v_readlane_b32 s7, v22, 41
+; CHECK-NEXT:    v_readlane_b32 s0, v22, 36
+; CHECK-NEXT:    v_readlane_b32 s1, v22, 37
+; CHECK-NEXT:    v_readlane_b32 s2, v22, 38
+; CHECK-NEXT:    v_readlane_b32 s3, v22, 39
+; CHECK-NEXT:    v_readlane_b32 s4, v22, 40
+; CHECK-NEXT:    v_readlane_b32 s5, v22, 41
+; CHECK-NEXT:    v_readlane_b32 s6, v22, 42
+; CHECK-NEXT:    v_readlane_b32 s7, v22, 43
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:7]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_readlane_b32 s0, v22, 42
-; CHECK-NEXT:    v_readlane_b32 s1, v22, 43
-; CHECK-NEXT:    v_readlane_b32 s2, v22, 44
-; CHECK-NEXT:    v_readlane_b32 s3, v22, 45
-; CHECK-NEXT:    v_readlane_b32 s4, v22, 46
-; CHECK-NEXT:    v_readlane_b32 s5, v22, 47
-; CHECK-NEXT:    v_readlane_b32 s6, v22, 48
-; CHECK-NEXT:    v_readlane_b32 s7, v22, 49
-; CHECK-NEXT:    v_readlane_b32 s8, v22, 50
-; CHECK-NEXT:    v_readlane_b32 s9, v22, 51
-; CHECK-NEXT:    v_readlane_b32 s10, v22, 52
-; CHECK-NEXT:    v_readlane_b32 s11, v22, 53
-; CHECK-NEXT:    v_readlane_b32 s12, v22, 54
-; CHECK-NEXT:    v_readlane_b32 s13, v22, 55
-; CHECK-NEXT:    v_readlane_b32 s14, v22, 56
-; CHECK-NEXT:    v_readlane_b32 s15, v22, 57
+; CHECK-NEXT:    v_readlane_b32 s0, v22, 44
+; CHECK-NEXT:    v_readlane_b32 s1, v22, 45
+; CHECK-NEXT:    v_readlane_b32 s2, v22, 46
+; CHECK-NEXT:    v_readlane_b32 s3, v22, 47
+; CHECK-NEXT:    v_readlane_b32 s4, v22, 48
+; CHECK-NEXT:    v_readlane_b32 s5, v22, 49
+; CHECK-NEXT:    v_readlane_b32 s6, v22, 50
+; CHECK-NEXT:    v_readlane_b32 s7, v22, 51
+; CHECK-NEXT:    v_readlane_b32 s8, v22, 52
+; CHECK-NEXT:    v_readlane_b32 s9, v22, 53
+; CHECK-NEXT:    v_readlane_b32 s10, v22, 54
+; CHECK-NEXT:    v_readlane_b32 s11, v22, 55
+; CHECK-NEXT:    v_readlane_b32 s12, v22, 56
+; CHECK-NEXT:    v_readlane_b32 s13, v22, 57
+; CHECK-NEXT:    v_readlane_b32 s14, v22, 58
+; CHECK-NEXT:    v_readlane_b32 s15, v22, 59
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:15]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_readlane_b32 s0, v22, 58
-; CHECK-NEXT:    v_readlane_b32 s1, v22, 59
-; CHECK-NEXT:    v_readlane_b32 s2, v22, 60
-; CHECK-NEXT:    v_readlane_b32 s3, v22, 61
+; CHECK-NEXT:    v_readlane_b32 s0, v22, 60
+; CHECK-NEXT:    v_readlane_b32 s1, v22, 61
+; CHECK-NEXT:    v_readlane_b32 s2, v22, 62
+; CHECK-NEXT:    v_readlane_b32 s3, v22, 63
+; CHECK-NEXT:    v_readlane_b32 s4, v23, 0
+; CHECK-NEXT:    v_readlane_b32 s5, v23, 1
+; CHECK-NEXT:    v_readlane_b32 s6, v23, 2
+; CHECK-NEXT:    v_readlane_b32 s7, v23, 3
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[34:35]
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    ;;#ASMSTART
-; CHECK-NEXT:    ; use s[0:3]
+; CHECK-NEXT:    ; use s[16:19]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_readlane_b32 s0, v22, 62
-; CHECK-NEXT:    v_readlane_b32 s1, v22, 63
-; CHECK-NEXT:    v_readlane_b32 s2, v23, 0
-; CHECK-NEXT:    v_readlane_b32 s3, v23, 1
-; CHECK-NEXT:    v_readlane_b32 s4, v23, 2
-; CHECK-NEXT:    v_readlane_b32 s5, v23, 3
-; CHECK-NEXT:    v_readlane_b32 s6, v23, 4
-; CHECK-NEXT:    v_readlane_b32 s7, v23, 5
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:7]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_readlane_b32 s0, v23, 6
-; CHECK-NEXT:    v_readlane_b32 s1, v23, 7
-; CHECK-NEXT:    v_readlane_b32 s2, v23, 8
-; CHECK-NEXT:    v_readlane_b32 s3, v23, 9
+; CHECK-NEXT:    v_readlane_b32 s0, v23, 4
+; CHECK-NEXT:    v_readlane_b32 s1, v23, 5
+; CHECK-NEXT:    v_readlane_b32 s2, v23, 6
+; CHECK-NEXT:    v_readlane_b32 s3, v23, 7
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[36:51]
 ; CHECK-NEXT:    ;;#ASMEND
@@ -317,35 +315,40 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:3]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_readlane_b32 s0, v23, 10
-; CHECK-NEXT:    v_readlane_b32 s1, v23, 11
-; CHECK-NEXT:    v_readlane_b32 s2, v23, 12
-; CHECK-NEXT:    v_readlane_b32 s3, v23, 13
-; CHECK-NEXT:    v_readlane_b32 s4, v23, 14
-; CHECK-NEXT:    v_readlane_b32 s5, v23, 15
-; CHECK-NEXT:    v_readlane_b32 s6, v23, 16
-; CHECK-NEXT:    v_readlane_b32 s7, v23, 17
+; CHECK-NEXT:    v_readlane_b32 s0, v23, 8
+; CHECK-NEXT:    v_readlane_b32 s1, v23, 9
+; CHECK-NEXT:    v_readlane_b32 s2, v23, 10
+; CHECK-NEXT:    v_readlane_b32 s3, v23, 11
+; CHECK-NEXT:    v_readlane_b32 s4, v23, 12
+; CHECK-NEXT:    v_readlane_b32 s5, v23, 13
+; CHECK-NEXT:    v_readlane_b32 s6, v23, 14
+; CHECK-NEXT:    v_readlane_b32 s7, v23, 15
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:7]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_readlane_b32 s0, v23, 18
-; CHECK-NEXT:    v_readlane_b32 s1, v23, 19
-; CHECK-NEXT:    v_readlane_b32 s2, v23, 20
-; CHECK-NEXT:    v_readlane_b32 s3, v23, 21
-; CHECK-NEXT:    v_readlane_b32 s4, v23, 22
-; CHECK-NEXT:    v_readlane_b32 s5, v23, 23
-; CHECK-NEXT:    v_readlane_b32 s6, v23, 24
-; CHECK-NEXT:    v_readlane_b32 s7, v23, 25
-; CHECK-NEXT:    v_readlane_b32 s8, v23, 26
-; CHECK-NEXT:    v_readlane_b32 s9, v23, 27
-; CHECK-NEXT:    v_readlane_b32 s10, v23, 28
-; CHECK-NEXT:    v_readlane_b32 s11, v23, 29
-; CHECK-NEXT:    v_readlane_b32 s12, v23, 30
-; CHECK-NEXT:    v_readlane_b32 s13, v23, 31
-; CHECK-NEXT:    v_readlane_b32 s14, v23, 32
-; CHECK-NEXT:    v_readlane_b32 s15, v23, 33
+; CHECK-NEXT:    v_readlane_b32 s0, v23, 16
+; CHECK-NEXT:    v_readlane_b32 s1, v23, 17
+; CHECK-NEXT:    v_readlane_b32 s2, v23, 18
+; CHECK-NEXT:    v_readlane_b32 s3, v23, 19
+; CHECK-NEXT:    v_readlane_b32 s4, v23, 20
+; CHECK-NEXT:    v_readlane_b32 s5, v23, 21
+; CHECK-NEXT:    v_readlane_b32 s6, v23, 22
+; CHECK-NEXT:    v_readlane_b32 s7, v23, 23
+; CHECK-NEXT:    v_readlane_b32 s8, v23, 24
+; CHECK-NEXT:    v_readlane_b32 s9, v23, 25
+; CHECK-NEXT:    v_readlane_b32 s10, v23, 26
+; CHECK-NEXT:    v_readlane_b32 s11, v23, 27
+; CHECK-NEXT:    v_readlane_b32 s12, v23, 28
+; CHECK-NEXT:    v_readlane_b32 s13, v23, 29
+; CHECK-NEXT:    v_readlane_b32 s14, v23, 30
+; CHECK-NEXT:    v_readlane_b32 s15, v23, 31
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:15]
+; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    v_readlane_b32 s0, v23, 32
+; CHECK-NEXT:    v_readlane_b32 s1, v23, 33
+; CHECK-NEXT:    ;;#ASMSTART
+; CHECK-NEXT:    ; use s[0:1]
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    v_readlane_b32 s0, v23, 34
 ; CHECK-NEXT:    v_readlane_b32 s1, v23, 35
@@ -363,9 +366,6 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    v_readlane_b32 s13, v23, 47
 ; CHECK-NEXT:    v_readlane_b32 s14, v23, 48
 ; CHECK-NEXT:    v_readlane_b32 s15, v23, 49
-; CHECK-NEXT:    ;;#ASMSTART
-; CHECK-NEXT:    ; use s[16:17]
-; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[20:23]
 ; CHECK-NEXT:    ;;#ASMEND
