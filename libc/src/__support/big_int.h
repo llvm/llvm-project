@@ -185,14 +185,29 @@ LIBC_INLINE constexpr word mul_add_with_carry(cpp::array<word, N> &dst, word b,
 }
 
 // An array of two elements serving as an accumulator during multiword
-// computations.
-template <typename T> struct Accumulator final : cpp::array<T, 2> {
+// computations. Each column sums up to MAX_TERMS partial products, so the
+// carry out of the 2-word accumulator is bounded by MAX_TERMS - 1. When that
+// bound exceeds numeric_limits<T>::max(), widen carry_type to size_t and
+// propagate upper carry bits into the next column on advance().
+template <typename T, size_t MAX_TERMS = 1>
+struct Accumulator final : cpp::array<T, 2> {
   using UP = cpp::array<T, 2>;
+  static constexpr bool WIDE_CARRY =
+      (sizeof(T) < sizeof(size_t)) && (MAX_TERMS > 1) &&
+      (MAX_TERMS - 1 > static_cast<size_t>(cpp::numeric_limits<T>::max()));
+  using carry_type = cpp::conditional_t<WIDE_CARRY, size_t, T>;
+
   LIBC_INLINE constexpr Accumulator() : UP({0, 0}) {}
-  LIBC_INLINE constexpr T advance(T carry_in) {
+  LIBC_INLINE constexpr T advance(carry_type &carry) {
     auto result = UP::front();
     UP::front() = UP::back();
-    UP::back() = carry_in;
+    if constexpr (WIDE_CARRY) {
+      UP::back() = static_cast<T>(carry);
+      carry >>= cpp::numeric_limits<T>::digits;
+    } else {
+      UP::back() = carry;
+      carry = 0;
+    }
     return result;
   }
   LIBC_INLINE constexpr T sum() const { return UP::front(); }
@@ -205,10 +220,10 @@ LIBC_INLINE constexpr word scalar_multiply_with_carry(cpp::array<word, N> &dst,
                                                       word x) {
   Accumulator<word> acc;
   for (auto &val : dst) {
-    const word carry = mul_add_with_carry(acc, val, x);
+    word carry = mul_add_with_carry(acc, val, x);
     val = acc.advance(carry);
   }
-  return acc.carry();
+  return acc.sum();
 }
 
 // Products of up to this many words are fully unrolled. 4 words is enough for
@@ -225,11 +240,12 @@ LIBC_INLINE constexpr word multiply_with_carry(cpp::array<word, O> &dst,
                                                const cpp::array<word, M> &lhs,
                                                const cpp::array<word, N> &rhs) {
   static_assert(O >= M + N);
-  Accumulator<word> acc;
+  using AccType = Accumulator<word, (M < N ? M : N)>;
+  AccType acc;
+  typename AccType::carry_type carry = 0;
   auto step = [&](size_t i) {
     const size_t lower_idx = i < N ? 0 : i - N + 1;
     const size_t upper_idx = i < M ? i : M - 1;
-    word carry = 0;
     for (size_t j = lower_idx; j <= upper_idx; ++j)
       carry += mul_add_with_carry(acc, lhs[j], rhs[i - j]);
     dst[i] = acc.advance(carry);
@@ -273,9 +289,10 @@ multiply_lo(const cpp::array<word, N> &lhs, const cpp::array<word, N> &rhs) {
     // General N >= 3: accumulate the low N - 1 columns with full carry
     // propagation.
     cpp::array<word, N> dst{};
-    Accumulator<word> acc;
+    using AccType = Accumulator<word, N - 1>;
+    AccType acc;
+    typename AccType::carry_type carry = 0;
     auto step = [&](size_t i) {
-      word carry = 0;
       for (size_t j = 0; j <= i; ++j)
         carry += mul_add_with_carry(acc, lhs[j], rhs[i - j]);
       dst[i] = acc.advance(carry);
@@ -334,14 +351,14 @@ LIBC_ALWAYS_INLINE constexpr void quick_mul_hi(cpp::array<word, N> &dst,
     }
     return;
   }
-  Accumulator<word> acc;
-  word carry = 0;
+  using AccType = Accumulator<word, N>;
+  AccType acc;
+  typename AccType::carry_type carry = 0;
   // First round of accumulation for those at N - 1 in the full product.
   for (size_t i = 0; i < N; ++i)
     carry += mul_add_with_carry(acc, lhs[i], rhs[N - 1 - i]);
   for (size_t i = N; i < 2 * N - 1; ++i) {
     acc.advance(carry);
-    carry = 0;
     for (size_t j = i - N + 1; j < N; ++j)
       carry += mul_add_with_carry(acc, lhs[j], rhs[i - j]);
     dst[i - N] = acc.sum();
