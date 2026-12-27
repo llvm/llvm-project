@@ -23,6 +23,7 @@ add_header_library(
   DEPENDS
     .architectures
     .compiler
+    libc.src.__support.macros.config
 )
 
 add_header_library(

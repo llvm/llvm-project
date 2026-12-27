@@ -443,6 +443,30 @@ BasicBlock *getSESERegionEntry(ArrayRef<Value *> VL, const InstructionsState &S,
 std::pair<Instruction *, SmallVector<Value *>>
 convertTo(Instruction *I, const InstructionsState &S);
 
+/// Operand indices of a binary operator and a select instruction.
+enum BinOpIdx : unsigned { BinOpLHS = 0, BinOpRHS = 1 };
+enum SelectOpIdx : unsigned { SelectCond = 0, SelectTrue = 1, SelectFalse = 2 };
+
+/// Maps operand index \p OpIdx of a scalar instruction with \p InstOpcode to
+/// its operand column in a tree entry with \p TreeOpcode.
+inline unsigned mapInstToTreeOperandIdx(unsigned TreeOpcode,
+                                        unsigned InstOpcode, unsigned OpIdx) {
+  if (TreeOpcode == Instruction::Select && InstOpcode == Instruction::Or &&
+      OpIdx == BinOpRHS)
+    return SelectFalse;
+  return OpIdx;
+}
+
+/// Maps operand column \p OpIdx in a tree entry with \p TreeOpcode back to the
+/// operand index of a scalar instruction with \p InstOpcode.
+inline unsigned mapTreeToInstOperandIdx(unsigned TreeOpcode,
+                                        unsigned InstOpcode, unsigned OpIdx) {
+  if (TreeOpcode == Instruction::Select && InstOpcode == Instruction::Or &&
+      OpIdx == SelectFalse)
+    return BinOpRHS;
+  return OpIdx;
+}
+
 /// Checks if the specified instruction \p I is an alternate operation for
 /// the given \p MainOp and \p AltOp instructions.
 bool isAlternateInstruction(Instruction *I, Instruction *MainOp,
