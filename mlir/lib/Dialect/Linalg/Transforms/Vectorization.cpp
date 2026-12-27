@@ -436,8 +436,7 @@ Value VectorizationState::getOrCreateMaskFor(
   // Compute permuted projection of the iteration space to be masked and the
   // corresponding mask shape. If the resulting iteration space dimensions are
   // static and identical to a fixed-width mask shape, masking is not needed for
-  // this operation. A scalable dim holds vscale times its base size, so a
-  // matching static size still needs a mask.
+  // this operation.
   // TODO: Improve this check. Only projected permutation indexing maps are
   // supported.
   SmallVector<int64_t> permutedStaticSizes =

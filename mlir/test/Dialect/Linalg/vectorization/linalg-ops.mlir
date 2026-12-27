@@ -986,11 +986,15 @@ func.func @mmt4d_scalable_static_with_assume(%A: memref<16x16x8x1xf32>, %B: memr
 }
 // CHECK-LABEL:   func.func @mmt4d_scalable_static_with_assume(
 // CHECK-SAME:      %{{.*}}: memref<16x16x8x1xf32>, %[[B:.*]]: memref<?x16x4x1xf32>,
-// CHECK-DAG:       %[[C16:.*]] = arith.constant 16 : index
+// CHECK-DAG:       %[[C16_M:.*]] = arith.constant 16 : index
+// CHECK-DAG:       %[[C16_K:.*]] = arith.constant 16 : index
 // CHECK-DAG:       %[[C8:.*]] = arith.constant 8 : index
 // CHECK-DAG:       %[[C4:.*]] = arith.constant 4 : index
+// CHECK-DAG:       %[[C1:.*]] = arith.constant 1 : index
 // CHECK-DAG:       %[[DIM:.*]] = memref.dim %[[B]], %{{.*}} : memref<?x16x4x1xf32>
-// CHECK:           %[[MASK_C:.*]] = vector.create_mask %[[C16]], %[[DIM]], %[[C8]], %[[C4]] : vector<16x16x8x[4]xi1>
+// CHECK:           %[[MASK_B:.*]] = vector.create_mask %[[DIM]], %[[C16_K]], %[[C4]], %[[C1]] : vector<16x16x[4]x1xi1>
+// CHECK:           vector.mask %[[MASK_B]] { vector.transfer_read %[[B]]{{.*}} : memref<?x16x4x1xf32>, vector<16x16x16x8x[4]x1xf32> }
+// CHECK:           %[[MASK_C:.*]] = vector.create_mask %[[C16_M]], %[[DIM]], %[[C8]], %[[C4]] : vector<16x16x8x[4]xi1>
 // CHECK:           vector.mask %[[MASK_C]] { vector.transfer_write {{.*}} : vector<16x16x8x[4]xf32>, memref<16x?x8x4xf32> }
 
 module attributes {transform.with_named_sequence} {
