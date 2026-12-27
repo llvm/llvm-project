@@ -2562,7 +2562,7 @@ define <16 x i8> @buildvec_v16i8_undef_edges(ptr %p) {
 ; RVA22U64-NEXT:    lbu a0, 161(a0)
 ; RVA22U64-NEXT:    or a1, a1, a3
 ; RVA22U64-NEXT:    slli a5, a5, 24
-; RVA22U64-NEXT:    or a1, a1, a5
+; RVA22U64-NEXT:    add.uw a1, a5, a1
 ; RVA22U64-NEXT:    slli a4, a4, 8
 ; RVA22U64-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
 ; RVA22U64-NEXT:    vmv.v.x v8, a1
@@ -3395,13 +3395,21 @@ define <4 x i1> @buildvec_v4i1_pack_undemanded_elt(<8 x i1> %x, <1 x i1> %y) {
 ; RV32VB-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
 ; RV32VB-NEXT:    vmv.v.i v9, 0
 ; RV32VB-NEXT:    vmv.x.s a0, v0
-; RV32VB-NEXT:    slli a1, a0, 26
-; RV32VB-NEXT:    andi a0, a0, 256
-; RV32VB-NEXT:    srli a1, a1, 31
-; RV32VB-NEXT:    or a0, a1, a0
-; RV32VB-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
-; RV32VB-NEXT:    vmv.v.x v10, a0
-; RV32VB-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV32VB-NEXT:    srli a1, a0, 5
+; RV32VB-NEXT:    srli a2, a0, 7
+; RV32VB-NEXT:    srli a0, a0, 2
+; RV32VB-NEXT:    andi a1, a1, 1
+; RV32VB-NEXT:    andi a2, a2, 1
+; RV32VB-NEXT:    andi a0, a0, 1
+; RV32VB-NEXT:    slli a1, a1, 16
+; RV32VB-NEXT:    slli a2, a2, 24
+; RV32VB-NEXT:    slli a0, a0, 24
+; RV32VB-NEXT:    or a1, a2, a1
+; RV32VB-NEXT:    srli a0, a0, 16
+; RV32VB-NEXT:    or a0, a0, a1
+; RV32VB-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; RV32VB-NEXT:    vmv.s.x v10, a0
+; RV32VB-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
 ; RV32VB-NEXT:    vand.vi v10, v10, 1
 ; RV32VB-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
 ; RV32VB-NEXT:    vfirst.m a0, v0
@@ -3496,12 +3504,20 @@ define <4 x i1> @buildvec_v4i1_pack_undemanded_elt(<8 x i1> %x, <1 x i1> %y) {
 ; RVA22U64-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
 ; RVA22U64-NEXT:    vmv.v.i v9, 0
 ; RVA22U64-NEXT:    vmv.x.s a0, v0
-; RVA22U64-NEXT:    andi a1, a0, 256
-; RVA22U64-NEXT:    bexti a0, a0, 5
-; RVA22U64-NEXT:    or a0, a0, a1
-; RVA22U64-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
-; RVA22U64-NEXT:    vmv.v.x v10, a0
-; RVA22U64-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RVA22U64-NEXT:    srli a1, a0, 5
+; RVA22U64-NEXT:    srli a2, a0, 7
+; RVA22U64-NEXT:    srli a0, a0, 2
+; RVA22U64-NEXT:    andi a1, a1, 1
+; RVA22U64-NEXT:    andi a2, a2, 1
+; RVA22U64-NEXT:    andi a0, a0, 1
+; RVA22U64-NEXT:    slli a1, a1, 16
+; RVA22U64-NEXT:    slli a2, a2, 24
+; RVA22U64-NEXT:    slli a0, a0, 8
+; RVA22U64-NEXT:    or a1, a1, a2
+; RVA22U64-NEXT:    add.uw a0, a0, a1
+; RVA22U64-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; RVA22U64-NEXT:    vmv.s.x v10, a0
+; RVA22U64-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
 ; RVA22U64-NEXT:    vand.vi v10, v10, 1
 ; RVA22U64-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
 ; RVA22U64-NEXT:    vfirst.m a0, v0
