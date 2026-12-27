@@ -52,9 +52,9 @@ TYPED_TEST(WorkshareTest, DistributeForNoLoopNumThreads) {
       NumTeams, TeamThreads, [&](uint32_t BlockId, uint32_t ThreadId) {
         ompx::StaticLoopChunker<TypeParam>::DistributeFor(
             recordIterationVisit<TypeParam, NumIters>, &Out, NumIters,
-            /*num_threads=*/256, ThreadId, NumTeams, BlockId, TeamThreads,
-            /*block_chunk=*/0, /*thread_chunk=*/0,
-            /*one_iteration_per_thread=*/true);
+            /*NumThreads=*/256, ThreadId, NumTeams, BlockId, TeamThreads,
+            /*BlockChunk=*/0, /*ThreadChunk=*/0,
+            /*OneIterationPerThread=*/true);
       });
 
   EXPECT_EQ(Out, Expected);
@@ -78,8 +78,8 @@ TYPED_TEST(WorkshareTest, DistributeForLoopNumThreads) {
         ompx::StaticLoopChunker<TypeParam>::DistributeFor(
             recordIterationVisit<TypeParam, NumIters>, &Out, NumIters,
             RequestedThreads, ThreadId, NumTeams, BlockId, TeamThreads,
-            /*block_chunk=*/0, /*thread_chunk=*/0,
-            /*one_iteration_per_thread=*/false);
+            /*BlockChunk=*/0, /*ThreadChunk=*/0,
+            /*OneIterationPerThread=*/false);
       });
 
   EXPECT_EQ(Out, Expected);
