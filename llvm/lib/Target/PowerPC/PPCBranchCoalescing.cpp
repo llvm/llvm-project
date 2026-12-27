@@ -273,10 +273,9 @@ bool PPCBranchCoalescing::canCoalesceBranch(CoalescingCandidateInfo &Cand) {
   // either of which may be an asm goto's label.
   if (Cand.BranchBlock->getInlineAsmBr() ||
       Cand.BranchBlock->isInlineAsmBrIndirectTarget() ||
-      any_of(Cand.BranchBlock->successors(),
-             [](const MachineBasicBlock *Succ) {
-               return Succ->isInlineAsmBrIndirectTarget();
-             })) {
+      any_of(Cand.BranchBlock->successors(), [](const MachineBasicBlock *Succ) {
+        return Succ->isInlineAsmBrIndirectTarget();
+      })) {
     LLVM_DEBUG(dbgs() << "Inline Asm Br - skip\n");
     return false;
   }
