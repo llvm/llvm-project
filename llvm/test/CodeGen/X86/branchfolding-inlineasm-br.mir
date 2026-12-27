@@ -1,0 +1,43 @@
+# RUN: llc -mtriple=x86_64-- -run-pass=branch-folder -verify-machineinstrs %s -o - | FileCheck %s
+
+# The INLINEASM_BR falls through along its default edge into a block that only
+# branches on. Splitting that edge for code the register allocator then
+# coalesced away leaves such a block behind. Branch folding can't analyze the
+# INLINEASM_BR, but it can still give it an explicit branch to the final
+# destination and remove the block.
+---
+name: test_fallthrough_into_branch_only_block
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $edi
+
+    INLINEASM_BR &"", sideeffect attdialect, imm, %bb.2
+
+  bb.1:
+    successors: %bb.3
+    liveins: $edi
+
+    JMP_1 %bb.3
+
+  bb.2 (inlineasm-br-indirect-target):
+    successors: %bb.3
+
+    $edi = MOV32ri 1
+
+  bb.3:
+    liveins: $edi
+
+    $eax = COPY $edi
+    RET 0, $eax
+...
+
+# CHECK-LABEL: name: test_fallthrough_into_branch_only_block
+# CHECK:       bb.0:
+# CHECK-NEXT:    successors: %bb.[[JOIN:[0-9]+]]({{.*}}), %bb.[[IND:[0-9]+]]({{.*}})
+# CHECK:         INLINEASM_BR &"", sideeffect attdialect, imm, %bb.[[IND]]
+# CHECK-NEXT:    JMP_1 %bb.[[JOIN]]
+# CHECK-NEXT:  {{  $}}
+# CHECK-NEXT:  bb.[[IND]] (inlineasm-br-indirect-target):
+# CHECK:       bb.[[JOIN]]:
+# CHECK-NEXT:    liveins: $edi
