@@ -4,7 +4,7 @@
 ; A declare on live storage, so the OpVariable is there, but the variable's
 ; type has no DWARF address space and its DebugTypePointer is skipped.
 
-; CHECK: OpVariable {{%[0-9]+}} Function
+; CHECK: OpVariable %[[#]] Function
 ; CHECK: OpExtInst {{.*}} DebugFunctionDefinition
 
 target triple = "spirv64-unknown-unknown"

@@ -149,9 +149,9 @@ define void @test4(i32 %n) uwtable personality ptr @__FrameHandler {
 ; CHECK-NEXT:    mov w20, wzr
 ; CHECK-NEXT:  .LBB3_1: // %while_cond
 ; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:  .Ltmp0:
+; CHECK-NEXT:  .Ltmp0: // EH_LABEL
 ; CHECK-NEXT:    bl foo
-; CHECK-NEXT:  .Ltmp1:
+; CHECK-NEXT:  .Ltmp1: // EH_LABEL
 ; CHECK-NEXT:  // %bb.2: // %while_cond_x.split
 ; CHECK-NEXT:    // in Loop: Header=BB3_1 Depth=1
 ; CHECK-NEXT:    add x8, x0, #9, lsl #12 // =36864
@@ -174,7 +174,7 @@ define void @test4(i32 %n) uwtable personality ptr @__FrameHandler {
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB3_5: // %cleanup
 ; CHECK-NEXT:    .cfi_restore_state
-; CHECK-NEXT:  .Ltmp2:
+; CHECK-NEXT:  .Ltmp2: // EH_LABEL
 ; CHECK-NEXT:    mov x19, x0
 ; CHECK-NEXT:    bl foo2
 ; CHECK-NEXT:    mov x0, x19
@@ -290,4 +290,36 @@ bb6:                                              ; preds = %bb
   %i7 = call ptr @llvm.launder.invariant.group.p0(ptr nonnull undef)
   %i8 = icmp eq i32 %arg, 0
   br i1 %i8, label %bb2, label %bb1
+}
+
+; The result of a callbr is available in all of its destinations, and the
+; callbr ends its block, so no new base after it dominates both uses.
+define void @test_callbr(ptr %p, i32 %n) {
+; CHECK-LABEL: test_callbr:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    //APP
+; CHECK-NEXT:    //NO_APP
+; CHECK-NEXT:  // %bb.1: // %fall
+; CHECK-NEXT:    mov w9, #40000 // =0x9c40
+; CHECK-NEXT:    str wzr, [x8, x9]
+; CHECK-NEXT:    ret
+; CHECK-NEXT:  .LBB6_2: // Inline asm indirect target
+; CHECK-NEXT:    // %indirect
+; CHECK-NEXT:    // Label of block must be emitted
+; CHECK-NEXT:    mov w9, #40004 // =0x9c44
+; CHECK-NEXT:    str w1, [x8, x9]
+; CHECK-NEXT:    ret
+entry:
+  %struct = callbr ptr asm "", "=r,r,!i"(ptr %p)
+          to label %fall [label %indirect]
+
+fall:
+  %gep0 = getelementptr %struct_type, ptr %struct, i64 0, i32 1
+  store i32 0, ptr %gep0
+  ret void
+
+indirect:
+  %gep1 = getelementptr %struct_type, ptr %struct, i64 0, i32 2
+  store i32 %n, ptr %gep1
+  ret void
 }

@@ -12,6 +12,8 @@
 #include "TestingSupport.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/ASTMatchers/ASTMatchers.h"
+#include "clang/Analysis/FlowSensitive/DataflowAnalysisContext.h"
+#include "clang/Basic/LLVM.h"
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Frontend/TextDiagnostic.h"
 #include "clang/Tooling/Tooling.h"
@@ -47,11 +49,13 @@ static void ReplaceAllOccurrences(std::string &S, const std::string &Pattern,
 struct OptionalTypeIdentifier {
   std::string NamespaceName;
   std::string TypeName;
+  BoolModelKind BoolModel = BoolModelKind::SAT;
 };
 
 static raw_ostream &operator<<(raw_ostream &OS,
                                const OptionalTypeIdentifier &TypeId) {
-  OS << TypeId.NamespaceName << "::" << TypeId.TypeName;
+  OS << TypeId.NamespaceName << "::" << TypeId.TypeName << " ("
+     << (TypeId.BoolModel == BoolModelKind::SAT ? "SAT" : "Simple") << ")";
   return OS;
 }
 
@@ -97,6 +101,9 @@ protected:
                             bool IgnoreSmartPointerDereference) {
     ReplaceAllOccurrences(SourceCode, "$ns", GetParam().NamespaceName);
     ReplaceAllOccurrences(SourceCode, "$optional", GetParam().TypeName);
+    ReplaceAllOccurrences(
+        SourceCode, "$unsafe_if_simple",
+        GetParam().BoolModel == BoolModelKind::Simple ? "// [[unsafe]]" : "");
 
     auto Headers = getMockHeaders();
     Headers.emplace_back("unchecked_optional_access_test.h", R"(
@@ -119,6 +126,9 @@ protected:
             [](ASTContext &Ctx, Environment &Env) {
               return UncheckedOptionalAccessModel(Ctx, Env);
             })
+            .withBuiltinOptions({/*ContextSensitiveOpts=*/std::nullopt,
+                                 /*Logger=*/nullptr,
+                                 /*BoolModel=*/GetParam().BoolModel})
             .withDiagnosisCallbacks(
                 {/*Before=*/[&Diagnostics,
                              Diagnoser =
@@ -179,11 +189,16 @@ protected:
 
 INSTANTIATE_TEST_SUITE_P(
     UncheckedOptionalUseTestInst, UncheckedOptionalAccessTest,
-    ::testing::Values(OptionalTypeIdentifier{"std", "optional"},
-                      OptionalTypeIdentifier{"absl", "optional"},
-                      OptionalTypeIdentifier{"base", "Optional"}),
+    ::testing::Values(
+        OptionalTypeIdentifier{"std", "optional", BoolModelKind::SAT},
+        OptionalTypeIdentifier{"std", "optional", BoolModelKind::Simple},
+        OptionalTypeIdentifier{"absl", "optional", BoolModelKind::SAT},
+        OptionalTypeIdentifier{"absl", "optional", BoolModelKind::Simple},
+        OptionalTypeIdentifier{"base", "Optional", BoolModelKind::SAT},
+        OptionalTypeIdentifier{"base", "Optional", BoolModelKind::Simple}),
     [](const ::testing::TestParamInfo<OptionalTypeIdentifier> &Info) {
-      return Info.param.NamespaceName;
+      return Info.param.NamespaceName + "_" +
+             (Info.param.BoolModel == BoolModelKind::SAT ? "SAT" : "Simple");
     });
 
 // Verifies that similarly-named types are ignored.
@@ -946,7 +961,7 @@ TEST_P(UncheckedOptionalAccessTest, OptionalReturnedFromFuntionCall) {
   ExpectDiagnosticsFor(
       R"(
     #include "unchecked_optional_access_test.h"
-    
+
     struct S {
       $ns::$optional<float> x;
     } s;
@@ -1821,14 +1836,16 @@ TEST_P(UncheckedOptionalAccessTest, AssignThroughLvalueReferencePtr) {
   )");
 }
 
-TEST_P(UncheckedOptionalAccessTest, CorrelatedBranches) {
+TEST_P(UncheckedOptionalAccessTest, CorrelatedBranchesShortCircuit) {
+  // `SimpleBoolModel` does not retain disjunctive formulas across
+  // short-circuit `||`, so it cannot prove `opt.has_value()`.
   ExpectDiagnosticsFor(R"code(
     #include "unchecked_optional_access_test.h"
 
     void target(bool b, $ns::$optional<int> opt) {
       if (b || opt.has_value()) {
         if (!b) {
-          opt.value();
+          opt.value(); $unsafe_if_simple
         }
       }
     }
@@ -1840,11 +1857,13 @@ TEST_P(UncheckedOptionalAccessTest, CorrelatedBranches) {
     void target(bool b, $ns::$optional<int> opt) {
       if (b && !opt.has_value()) return;
       if (b) {
-        opt.value();
+        opt.value(); $unsafe_if_simple
       }
     }
   )code");
+}
 
+TEST_P(UncheckedOptionalAccessTest, CorrelatedBranchesMutatedCondition) {
   ExpectDiagnosticsFor(
       R"code(
     #include "unchecked_optional_access_test.h"
@@ -1864,11 +1883,14 @@ TEST_P(UncheckedOptionalAccessTest, CorrelatedBranches) {
       if (b) return;
       if (opt.has_value()) b = true;
       if (b) {
-        opt.value();
+        opt.value(); $unsafe_if_simple
       }
     }
   )code");
+}
 
+TEST_P(UncheckedOptionalAccessTest,
+       CorrelatedBranchesNoShortCircuitNoMutation) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_optional_access_test.h"
 
@@ -1892,7 +1914,9 @@ TEST_P(UncheckedOptionalAccessTest, CorrelatedBranches) {
       }
     }
   )");
+}
 
+TEST_P(UncheckedOptionalAccessTest, CorrelatedBranchesDeadCode) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_optional_access_test.h"
 
@@ -2638,7 +2662,9 @@ TEST_P(UncheckedOptionalAccessTest, SmartPointerAccessorMixed) {
                        /*IgnoreSmartPointerDereference=*/false);
 }
 
-TEST_P(UncheckedOptionalAccessTest, ConstBoolAccessor) {
+TEST_P(UncheckedOptionalAccessTest, ConstBoolAccessorCorrelatedBranches) {
+  // `SimpleBoolModel` does not track path-conditioned correlations across the
+  // join after `if (a.isFoo()) { opt = 1; }`.
   ExpectDiagnosticsFor(R"cc(
     #include "unchecked_optional_access_test.h"
 
@@ -2653,7 +2679,7 @@ TEST_P(UncheckedOptionalAccessTest, ConstBoolAccessor) {
         opt = 1;
       }
       if (a.isFoo()) {
-        opt.value();
+        opt.value(); $unsafe_if_simple
       }
     }
   )cc");
@@ -2860,14 +2886,14 @@ TEST_P(
       struct B {
         const A& getA() const { return a; }
 
-        void callWithoutChanges() const { 
-          // no-op 
+        void callWithoutChanges() const {
+          // no-op
         }
 
         A a;
       };
 
-      void target(B& b) {  
+      void target(B& b) {
         if (b.getA().get().has_value()) {
           b.callWithoutChanges(); // calling const method which cannot change A
           b.getA().get().value();
@@ -3012,6 +3038,68 @@ TEST_P(UncheckedOptionalAccessTest, AssertFalseGtestMacroWithNullableValue) {
 
       ASSERT_FALSE(opt.isNull());
       EXPECT_EQ(*opt, 42);
+    }
+  )cc");
+}
+
+// The optional class is recognized by name, so its template parameters need
+// not start with the value type. Here the first parameter is the derived class
+// (CRTP); the value type must come from `value_type`, not template argument 0.
+// This is not how folly::Optional is really defined.
+// A name recognized by the model was required so it was reused for this test
+// to hit the CRTP edge case.
+TEST_P(UncheckedOptionalAccessTest, OptionalWithDerivedFirstTemplateParam) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_optional_access_test.h"
+
+    namespace folly {
+    template <typename Derived, typename T>
+    class Optional {
+    public:
+      using value_type = T;
+      bool has_value() const;
+      T &operator*();
+      T &value();
+    };
+    } // namespace folly
+
+    struct IntOptional : folly::Optional<IntOptional, int> {};
+
+    void target(IntOptional opt) {
+      *opt; // [[unsafe]]
+      if (opt.has_value()) {
+        opt.value();
+      }
+    }
+  )cc");
+}
+
+// Simple test when value type is a reference
+TEST_P(UncheckedOptionalAccessTest, OptionalWithReferenceTemplateParam) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_optional_access_test.h"
+
+    void target(std::optional<int&> opt) {
+      *opt; // [[unsafe]]
+      if (opt.has_value()) {
+        opt.value();
+      }
+    }
+  )cc");
+}
+
+// Check that outer is engaged, since it refers to inner, even though inner is
+// empty. We should pick up T as the underlying type and not refer to inner's
+// has_value to determine emptiness.
+TEST_P(UncheckedOptionalAccessTest, OptionalWithinOptionalWithReference) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_optional_access_test.h"
+
+    void target(std::optional<int> inner) {
+      inner = std::nullopt;
+      std::optional<std::optional<int>&> outer(inner);
+      *outer;
+      *inner; // [[unsafe]]
     }
   )cc");
 }

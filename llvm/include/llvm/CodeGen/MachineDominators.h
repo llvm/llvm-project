@@ -23,7 +23,6 @@
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/GenericDomTree.h"
-#include <cassert>
 #include <optional>
 
 namespace llvm {
@@ -117,6 +116,14 @@ class MachineDominatorTreePrinterPass
 
 public:
   explicit MachineDominatorTreePrinterPass(raw_ostream &OS) : OS(OS) {}
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
+};
+
+/// Verifier pass for \c MachineDominatorTree.
+class MachineDominatorTreeVerifierPass
+    : public RequiredPassInfoMixin<MachineDominatorTreeVerifierPass> {
+public:
   LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &MFAM);
 };

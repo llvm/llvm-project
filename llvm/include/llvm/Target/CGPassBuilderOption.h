@@ -66,6 +66,7 @@ struct CGPassBuilderOption {
   bool EnableLoopTermFold = false;
   bool MISchedPostRA = false;
   bool EnableGCEmptyBlocks = false;
+  bool SplitStaticData = false;
 
   bool DisableLSR = false;
   bool DisableCGP = false;
@@ -91,6 +92,7 @@ struct CGPassBuilderOption {
 
   cl::boolOrDefault EnableFastISelOption = cl::boolOrDefault::BOU_UNSET;
   cl::boolOrDefault EnableRegAllocFastTied = cl::boolOrDefault::BOU_UNSET;
+  cl::boolOrDefault EnableMachinePipeliner = cl::boolOrDefault::BOU_UNSET;
   cl::boolOrDefault EnableGlobalISelOption = cl::boolOrDefault::BOU_UNSET;
   cl::boolOrDefault DebugifyAndStripAll = cl::boolOrDefault::BOU_UNSET;
   cl::boolOrDefault DebugifyCheckAndStripAll = cl::boolOrDefault::BOU_UNSET;

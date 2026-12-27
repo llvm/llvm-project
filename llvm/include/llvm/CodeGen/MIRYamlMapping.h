@@ -15,13 +15,13 @@
 #define LLVM_CODEGEN_MIRYAMLMAPPING_H
 
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachineJumpTableInfo.h"
 #include "llvm/CodeGen/TargetFrameLowering.h"
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Support/SMLoc.h"
 #include "llvm/Support/YAMLTraits.h"
 #include "llvm/Support/raw_ostream.h"
-#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -879,7 +879,7 @@ template <> struct MappingTraits<MachineFunction> {
     YamlIO.mapOptional("regBankSelected", MF.RegBankSelected, false);
     YamlIO.mapOptional("selected", MF.Selected, false);
     YamlIO.mapOptional("failedISel", MF.FailedISel, false);
-    YamlIO.mapOptional("tracksRegLiveness", MF.TracksRegLiveness, false);
+    YamlIO.mapOptional("tracksRegLiveness", MF.TracksRegLiveness, true);
     YamlIO.mapOptional("hasWinCFI", MF.HasWinCFI, false);
 
     // PHIs must be not be capitalized, since it will clash with the MIR opcode

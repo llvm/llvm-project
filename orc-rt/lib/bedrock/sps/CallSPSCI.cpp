@@ -16,11 +16,11 @@
 #include <string>
 #include <vector>
 
-namespace orc_rt::sps_ci {
+namespace orc_rt::sps::ci {
 
 using VoidVoidFn = void();
 
-void call_void_void(move_only_function<void()> Return, VoidVoidFn Fn) {
+static void call_void_void(move_only_function<void()> Return, VoidVoidFn Fn) {
   Fn();
   Return();
 }
@@ -40,8 +40,8 @@ makeNullTerminatedCStringArray(std::vector<std::string> &U) {
   return V;
 }
 
-void call_main(move_only_function<void(int64_t)> Return, MainFn Main,
-               std::vector<std::string> Args) {
+static void call_main(move_only_function<void(int64_t)> Return, MainFn Main,
+                      std::vector<std::string> Args) {
   auto ArgV = makeNullTerminatedCStringArray(Args);
   // Use Args.size() below, not ArgV.size, because ArgV contains a null
   // terminator.
@@ -60,4 +60,4 @@ Error addCall(SimpleSymbolTable &ST) {
   return ST.addUnique(orc_rt_ci_sps_call_interface);
 }
 
-} // namespace orc_rt::sps_ci
+} // namespace orc_rt::sps::ci

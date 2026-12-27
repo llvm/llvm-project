@@ -1208,6 +1208,12 @@ def X86vmcvtph2hf8 : SDNode<"X86ISD::VMCVTPH2HF8",
 def X86vmcvtph2hf8s : SDNode<"X86ISD::VMCVTPH2HF8S",
                         SDTAVX10CONVERT_I8F16_MASK>;
 
+// AVX10.3 VPINTERLEAVE
+def X86vpinterleavehb : SDNode<"X86ISD::VPINTERLEAVEHB", SDTShuff2Op>;
+def X86vpinterleavelb : SDNode<"X86ISD::VPINTERLEAVELB", SDTShuff2Op>;
+def X86vpinterleavehw : SDNode<"X86ISD::VPINTERLEAVEHW", SDTShuff2Op>;
+def X86vpinterleavelw : SDNode<"X86ISD::VPINTERLEAVELW", SDTShuff2Op>;
+
 // AVX10 V2 AUX convert SDTypeProfiles
 def SDTAVX10CONVERT_I8F32 : SDTypeProfile<1, 1, [
   SDTCVecEltisVT<0, i8>, SDTCVecEltisVT<1, f32>
@@ -1814,14 +1820,14 @@ def X86pcmpgtm : PatFrag<(ops node:$src1, node:$src2),
                          (setcc node:$src1, node:$src2, SETGT)>;
 
 def X86pcmpm_imm : SDNodeXForm<setcc, [{
-  ISD::CondCode CC = cast<CondCodeSDNode>(N->getOperand(2))->get();
+  ISD::CondCode CC = N->getOperandCondCode(2);
   uint8_t SSECC = X86::getVPCMPImmForCond(CC);
   return getI8Imm(SSECC, SDLoc(N));
 }]>;
 
 // Swapped operand version of the above.
 def X86pcmpm_imm_commute : SDNodeXForm<setcc, [{
-  ISD::CondCode CC = cast<CondCodeSDNode>(N->getOperand(2))->get();
+  ISD::CondCode CC = N->getOperandCondCode(2);
   uint8_t SSECC = X86::getVPCMPImmForCond(CC);
   SSECC = X86::getSwappedVPCMPImm(SSECC);
   return getI8Imm(SSECC, SDLoc(N));
@@ -1829,25 +1835,25 @@ def X86pcmpm_imm_commute : SDNodeXForm<setcc, [{
 
 def X86pcmpm : PatFrag<(ops node:$src1, node:$src2, node:$cc),
                        (setcc node:$src1, node:$src2, node:$cc), [{
-  ISD::CondCode CC = cast<CondCodeSDNode>(N->getOperand(2))->get();
+  ISD::CondCode CC = N->getOperandCondCode(2);
   return !ISD::isUnsignedIntSetCC(CC);
 }], X86pcmpm_imm>;
 
 def X86pcmpm_su : PatFrag<(ops node:$src1, node:$src2, node:$cc),
                           (setcc node:$src1, node:$src2, node:$cc), [{
-  ISD::CondCode CC = cast<CondCodeSDNode>(N->getOperand(2))->get();
+  ISD::CondCode CC = N->getOperandCondCode(2);
   return N->hasOneUse() && !ISD::isUnsignedIntSetCC(CC);
 }], X86pcmpm_imm>;
 
 def X86pcmpum : PatFrag<(ops node:$src1, node:$src2, node:$cc),
                         (setcc node:$src1, node:$src2, node:$cc), [{
-  ISD::CondCode CC = cast<CondCodeSDNode>(N->getOperand(2))->get();
+  ISD::CondCode CC = N->getOperandCondCode(2);
   return ISD::isUnsignedIntSetCC(CC);
 }], X86pcmpm_imm>;
 
 def X86pcmpum_su : PatFrag<(ops node:$src1, node:$src2, node:$cc),
                            (setcc node:$src1, node:$src2, node:$cc), [{
-  ISD::CondCode CC = cast<CondCodeSDNode>(N->getOperand(2))->get();
+  ISD::CondCode CC = N->getOperandCondCode(2);
   return N->hasOneUse() && ISD::isUnsignedIntSetCC(CC);
 }], X86pcmpm_imm>;
 

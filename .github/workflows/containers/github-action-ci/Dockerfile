@@ -46,7 +46,7 @@ COPY --from=stage1-toolchain $LLVM_SYSROOT $LLVM_SYSROOT
 # Need perl-modules for clang analyzer tests.
 # Need git for SPIRV-Tools tests.
 # Need binutils-dev instead of binutils to build the linker LTO plugin.
-# Need libedit, libxml2 and lzma for LLDB.
+# Need libedit and lzma for LLDB, and libxml2 for llvm-mt.
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y \
     binutils-dev \
@@ -94,7 +94,7 @@ WORKDIR /home/gha
 
 FROM ci-container AS ci-container-agent
 
-ENV GITHUB_RUNNER_VERSION=2.338.1
+ENV GITHUB_RUNNER_VERSION=2.339.1
 
 RUN mkdir actions-runner && \
     cd actions-runner && \

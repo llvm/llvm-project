@@ -333,12 +333,15 @@ namespace llvm {
                                        unsigned Depth = 0) const override;
 
     Align
-    getPrefLoopAlignment(MachineLoop *ML,
+    getPrefLoopAlignment(const MachineFunction &MF, MachineLoop *ML,
                          const MachineBasicBlock *BlockToAlign) const override;
 
     bool shouldInsertFencesForAtomic(const Instruction *I) const override {
       return true;
     }
+
+    /// True unless the subtarget has FeatureFenceKeepsReservation.
+    bool fenceClearsLoadLinkedReservation() const override;
 
     Value *emitLoadLinked(IRBuilderBase &Builder, Type *ValueTy, Value *Addr,
                           AtomicOrdering Ord) const override;
@@ -352,6 +355,10 @@ namespace llvm {
                                    AtomicOrdering Ord) const override;
 
     bool shouldInlineQuadwordAtomics() const;
+
+    ISD::NodeType getExtendForAtomicCmpSwapArg() const override {
+      return ISD::ZERO_EXTEND;
+    }
 
     TargetLowering::AtomicExpansionKind
     shouldExpandAtomicRMWInIR(const AtomicRMWInst *AI) const override;
@@ -621,6 +628,10 @@ namespace llvm {
 
     bool hasMultipleConditionRegisters(EVT VT) const override;
 
+    bool
+    shouldReduceLoadWidth(SDNode *Load, ISD::LoadExtType ExtTy, EVT NewVT,
+                          std::optional<unsigned> ByteOffset) const override;
+
   private:
     struct ReuseLoadInfo {
       SDValue Ptr;
@@ -741,7 +752,6 @@ namespace llvm {
     SDValue LowerINTRINSIC_WO_CHAIN(SDValue Op, SelectionDAG &DAG) const;
     SDValue LowerINTRINSIC_VOID(SDValue Op, SelectionDAG &DAG) const;
     SDValue LowerBSWAP(SDValue Op, SelectionDAG &DAG) const;
-    SDValue LowerATOMIC_CMP_SWAP(SDValue Op, SelectionDAG &DAG) const;
     SDValue LowerIS_FPCLASS(SDValue Op, SelectionDAG &DAG) const;
     SDValue LowerADDSUBO_CARRY(SDValue Op, SelectionDAG &DAG) const;
     SDValue LowerADDSUBO(SDValue Op, SelectionDAG &DAG) const;

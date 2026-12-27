@@ -8,6 +8,7 @@ add_mlir_dialect_library(MLIRXeGPUTransforms
   XeGPUPropagateLayout.cpp
   XeGPUVectorLinearize.cpp
   XeGPUPeepHoleOptimizer.cpp
+  XeGPUInsertPrefetch.cpp
   XeGPULayoutImpl.cpp
 
   ADDITIONAL_HEADER_DIRS
@@ -27,6 +28,7 @@ add_mlir_dialect_library(MLIRXeGPUTransforms
   MLIRTransforms
   MLIRGPUDialect
   MLIRXeGPUUtils
+  MLIRXeGPUuArch
   MLIRGPUUtils
   MLIRVectorTransforms
 )

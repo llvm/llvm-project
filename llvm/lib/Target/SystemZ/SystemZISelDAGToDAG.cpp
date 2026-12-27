@@ -10,11 +10,13 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "SystemZ.h"
 #include "SystemZISelLowering.h"
 #include "SystemZTargetMachine.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/IR/Module.h"
+#include "llvm/Support/CodeGen.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/raw_ostream.h"
@@ -408,8 +410,13 @@ char SystemZDAGToDAGISelLegacy::ID = 0;
 
 INITIALIZE_PASS(SystemZDAGToDAGISelLegacy, DEBUG_TYPE, PASS_NAME, false, false)
 
-FunctionPass *llvm::createSystemZISelDag(SystemZTargetMachine &TM,
-                                         CodeGenOptLevel OptLevel) {
+SystemZISelDAGToDAGPass::SystemZISelDAGToDAGPass(SystemZTargetMachine &TM,
+                                                 CodeGenOptLevel OptLevel)
+    : SelectionDAGISelPass(
+          std::make_unique<SystemZDAGToDAGISel>(TM, OptLevel)) {}
+
+FunctionPass *llvm::createSystemZISelDagLegacyPass(SystemZTargetMachine &TM,
+                                                   CodeGenOptLevel OptLevel) {
   return new SystemZDAGToDAGISelLegacy(TM, OptLevel);
 }
 
@@ -1240,8 +1247,8 @@ void SystemZDAGToDAGISel::loadVectorConstant(
     ReplaceNode(Node, BitCast.getNode());
     SelectCode(BitCast.getNode());
   } else { // half, float or double
-    unsigned SubRegIdx = (VT.getSizeInBits() == 16   ? SystemZ::subreg_h16
-                          : VT.getSizeInBits() == 32 ? SystemZ::subreg_h32
+    unsigned SubRegIdx = (VT.getSizeInBits() == 16   ? SystemZ::subreg_hhh16
+                          : VT.getSizeInBits() == 32 ? SystemZ::subreg_hh32
                                                      : SystemZ::subreg_h64);
     ReplaceNode(
         Node, CurDAG->getTargetExtractSubreg(SubRegIdx, DL, VT, Op).getNode());
@@ -1798,6 +1805,8 @@ void SystemZDAGToDAGISel::Select(SDNode *Node) {
   }
 
   case ISD::BUILD_VECTOR: {
+    if (!Subtarget->hasVector())
+      break;
     auto *BVN = cast<BuildVectorSDNode>(Node);
     SystemZVectorConstantInfo VCI(BVN);
     if (VCI.isVectorConstantLegal(*Subtarget)) {

@@ -1,5 +1,5 @@
-// RUN: mlir-opt --split-input-file -pass-pipeline="builtin.module(convert-memref-to-spirv{bool-num-bits=8}, cse)" %s | FileCheck %s
-// RUN: mlir-opt --split-input-file -pass-pipeline="builtin.module(convert-memref-to-spirv{bool-num-bits=8 use-64bit-index=true}, cse)" %s \
+// RUN: mlir-opt --split-input-file --pass-pipeline="builtin.module(convert-memref-to-spirv{bool-num-bits=8}, cse)" %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --pass-pipeline="builtin.module(convert-memref-to-spirv{bool-num-bits=8 use-64bit-index=true}, cse)" %s \
 // RUN: | FileCheck --check-prefix=CHECK64 %s
 
 // Check that with proper compute and storage extensions, we don't need to
@@ -590,7 +590,7 @@ func.func @extract_aligned_pointer_as_index_kernel(%m: memref<?xf32, #spirv.stor
   // CHECK64: %[[I64:.*]] = spirv.ConvertPtrToU {{%.*}} : !spirv.ptr<f32, CrossWorkgroup> to i64
   // CHECK64: %[[R:.*]] = builtin.unrealized_conversion_cast %[[I64]] : i64 to index
 
-  // CHECK: return %[[R:.*]] : index
+  // CHECK: return %[[R]] : index
   return %0: index
 }
 }
@@ -608,7 +608,7 @@ func.func @extract_aligned_pointer_as_index_shader(%m: memref<?xf32, #spirv.stor
   // CHECK64: %[[I64:.*]] = spirv.ConvertPtrToU {{%.*}} : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f32>)>, CrossWorkgroup> to i64
   // CHECK64: %[[R:.*]] = builtin.unrealized_conversion_cast %[[I64]] : i64 to index
 
-  // CHECK: return %[[R:.*]] : index
+  // CHECK: return %[[R]] : index
   return %0: index
 }
 }
@@ -724,6 +724,53 @@ module attributes {
 // CHECK: memref.copy
 func.func @copy_dynamic_shape_kernel(%arg0: memref<?xf32, #spirv.storage_class<CrossWorkgroup>>, %arg1: memref<?xf32, #spirv.storage_class<CrossWorkgroup>>) {
   memref.copy %arg0, %arg1 : memref<?xf32, #spirv.storage_class<CrossWorkgroup>> to memref<?xf32, #spirv.storage_class<CrossWorkgroup>>
+  return
+}
+
+} // end module
+
+// -----
+
+// Check memref.copy is lowered only for layouts equivalent to identity.
+
+module attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Kernel, Addresses], []>, #spirv.resource_limits<>>
+} {
+
+// CHECK-LABEL: func @copy_canonical_strided
+// CHECK: spirv.CopyMemory
+func.func @copy_canonical_strided(%arg0: memref<2x4xf32, strided<[4, 1]>, #spirv.storage_class<CrossWorkgroup>>, %arg1: memref<2x4xf32, #spirv.storage_class<CrossWorkgroup>>) {
+  memref.copy %arg0, %arg1 : memref<2x4xf32, strided<[4, 1]>, #spirv.storage_class<CrossWorkgroup>> to memref<2x4xf32, #spirv.storage_class<CrossWorkgroup>>
+  return
+}
+
+// CHECK-LABEL: func @copy_transposed
+// CHECK: memref.copy
+func.func @copy_transposed(%arg0: memref<4x4xf32, #spirv.storage_class<CrossWorkgroup>>, %arg1: memref<4x4xf32, strided<[1, 4]>, #spirv.storage_class<CrossWorkgroup>>) {
+  memref.copy %arg0, %arg1 : memref<4x4xf32, #spirv.storage_class<CrossWorkgroup>> to memref<4x4xf32, strided<[1, 4]>, #spirv.storage_class<CrossWorkgroup>>
+  return
+}
+
+// CHECK-LABEL: func @copy_transposed_source
+// CHECK: memref.copy
+func.func @copy_transposed_source(%arg0: memref<4x4xf32, strided<[1, 4]>, #spirv.storage_class<CrossWorkgroup>>, %arg1: memref<4x4xf32, #spirv.storage_class<CrossWorkgroup>>) {
+  memref.copy %arg0, %arg1 : memref<4x4xf32, strided<[1, 4]>, #spirv.storage_class<CrossWorkgroup>> to memref<4x4xf32, #spirv.storage_class<CrossWorkgroup>>
+  return
+}
+
+// CHECK-LABEL: func @copy_offset
+// CHECK: memref.copy
+func.func @copy_offset(%arg0: memref<4xf32, strided<[1], offset: 2>, #spirv.storage_class<CrossWorkgroup>>, %arg1: memref<4xf32, strided<[1], offset: 2>, #spirv.storage_class<CrossWorkgroup>>) {
+  memref.copy %arg0, %arg1 : memref<4xf32, strided<[1], offset: 2>, #spirv.storage_class<CrossWorkgroup>> to memref<4xf32, strided<[1], offset: 2>, #spirv.storage_class<CrossWorkgroup>>
+  return
+}
+
+// Stride 8 makes the converted storage larger than the view.
+// CHECK-LABEL: func @copy_unit_dim_stride
+// CHECK: memref.copy
+func.func @copy_unit_dim_stride(%arg0: memref<1x4xf32, strided<[8, 1]>, #spirv.storage_class<CrossWorkgroup>>, %arg1: memref<1x4xf32, strided<[8, 1]>, #spirv.storage_class<CrossWorkgroup>>) {
+  memref.copy %arg0, %arg1 : memref<1x4xf32, strided<[8, 1]>, #spirv.storage_class<CrossWorkgroup>> to memref<1x4xf32, strided<[8, 1]>, #spirv.storage_class<CrossWorkgroup>>
   return
 }
 

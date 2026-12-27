@@ -23,7 +23,7 @@ by the {program}`llvm-ifs`:
 
 ```
 --- !ifs-v1
-IFSVersion: 3.0
+IFSVersion: 3.1
 SoName: libtest.so /* Optional */
 Target: x86_64-unknown-linux-gnu   /* Optional, format 1, same format as llvm target triple */
 Target: { Arch: x86_64, Endianness: little, Bitwidth: 64 } /* Optional, format 2 */
@@ -34,7 +34,8 @@ Symbols:
   - { Name: sym1, Type: Object, Size: 0 }
   - { Name: sym2, Type: Func, Weak: false }
   - { Name: sym3, Type: TLS }
-  - { Name: sym4, Type: Unknown, Warning: foo }
+  - { Name: sym4, Type: Object, Size: 8, Unique: true }
+  - { Name: sym5, Type: Unknown, Warning: foo }
 ...
 ```
 
@@ -55,7 +56,8 @@ Symbols:
   - `Type`: Whether the symbol is an object, function, no-type, thread local storage, or unknown. Symbol types not explicitly supported are mapped as unknown to improve signal-to-noise ratio.
   - `Size`: The size of the symbol in question, doesn't apply to functions, and is optional for NoType symbols.
   - `Undefined`: Whether or not the symbol is defined in this shared object file.
-  - `Weak`: Whether or not the symbol should be treated as weak.
+  - `Weak` (optional): Whether or not the symbol uses weak binding (`STB_WEAK`). Mutually exclusive with `Unique: true`; omitting both `Weak` and `Unique` (or setting both to `false`) implies standard global binding (`STB_GLOBAL`).
+  - `Unique` (optional, IFS 3.1+): Whether or not the symbol uses GNU unique global binding (`STB_GNU_UNIQUE`). Mutually exclusive with `Weak: true`; omitting both `Weak` and `Unique` (or setting both to `false`) implies standard global binding (`STB_GLOBAL`). When any symbol specifies `Unique: true`, generated ELF stubs emit `STB_GNU_UNIQUE` for unique symbols and set `EI_OSABI` to `ELFOSABI_GNU`.
   - `Warning` (optional): Warning text to output when this symbol is linked against.
 
 This YAML based text format contains everything that is needed to generate a
@@ -103,6 +105,24 @@ Specify the output file for ELF shared object stub.
 
 :::{option} --output-ifs=<output-filename>
 Specify the output file for text IFS.
+:::
+
+:::{option} --output-ifs-version=<auto|minimal|latest|major.minor>
+Specify the IFS version to emit for text IFS output. Accepted values are:
+
+- `auto` (default): For text IFS inputs, preserve the input IFS version (or
+  the highest input version when merging multiple IFS files), upgrading if
+  required by features present in the output stub, and normalizing major-only
+  or subminor versions to `<major>.<minor>`. For ELF inputs, emit the minimum
+  IFS version required by the features present in the output stub.
+- `minimal`: Emit the minimum IFS version required by the features present in
+  the output stub (for example, `3.0` when no 3.1+ features such as
+  `Unique: true` are present, or `3.1` otherwise).
+- `latest`: Always emit the latest supported IFS version.
+- `<major>.<minor>`: Emit the explicitly requested IFS version (for example,
+  `3.0` or `3.1`). If the output stub uses features that require a newer IFS
+  version than the requested version (such as `Unique: true`, which requires
+  IFS 3.1 or later), an error is reported.
 :::
 
 :::{option} --output-tbd=<output-filename>

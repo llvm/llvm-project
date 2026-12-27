@@ -1,8 +1,8 @@
 if(LIBC_TESTS_CAN_USE_MPFR OR LIBC_TESTS_CAN_USE_MPC)
   add_library(libc.utils.MPCommon STATIC
-    MPCommon.cpp
-    MPCommon.h
-    mpfr_inc.h
+      MPCommon.cpp
+      MPCommon.h
+      mpfr_inc.h
   )
   _get_common_test_compile_options(compile_options "" "")
   # mpfr/gmp headers do not work with -ffreestanding flag.
@@ -11,11 +11,13 @@ if(LIBC_TESTS_CAN_USE_MPFR OR LIBC_TESTS_CAN_USE_MPC)
   add_dependencies(
     libc.utils.MPCommon
     libc.hdr.stdint_proxy
+    libc.src.__support.CPP.algorithm
     libc.src.__support.CPP.string
     libc.src.__support.CPP.string_view
     libc.src.__support.CPP.type_traits
     libc.src.__support.FPUtil.bfloat16
     libc.src.__support.FPUtil.cast
+    libc.src.__support.FPUtil.float16
     libc.src.__support.FPUtil.float80
     libc.src.__support.FPUtil.fp_bits
     libc.test.UnitTest.FPTestHelpers
@@ -35,8 +37,8 @@ endif()
 
 if(LIBC_TESTS_CAN_USE_MPFR)
   add_library(libc.utils.MPFRWrapper STATIC
-    MPFRUtils.cpp
-    MPFRUtils.h
+      MPFRUtils.cpp
+      MPFRUtils.h
   )
   _get_common_test_compile_options(compile_options "" "")
   # mpfr/gmp headers do not work with -ffreestanding flag.
@@ -49,6 +51,7 @@ if(LIBC_TESTS_CAN_USE_MPFR)
     libc.src.__support.CPP.array
     libc.src.__support.CPP.stringstream
     libc.src.__support.FPUtil.bfloat16
+    libc.src.__support.FPUtil.float16
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.fpbits_str
     libc.test.UnitTest.FPTestHelpers

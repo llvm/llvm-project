@@ -283,6 +283,12 @@ public:
     ForceDisable, // Always disable regardless of the target default.
   };
 
+  enum class SmallIntABICompatKind {
+    Platform, // Compat with platform ABI (high bits unspecified).
+    Clang23,  // Compat with old Clang ABI (high bits zero/sign-extended).
+    Both,     // Compat with both. Extend in caller, don't assume in callee.
+  };
+
   /// The code model to use (-mcmodel).
   std::string CodeModel;
 
@@ -297,6 +303,9 @@ public:
 
   /// The filename with path we use for coverage notes files.
   std::string CoverageNotesFile;
+
+  /// Whether to force absolute paths in coverage notes files.
+  bool UseAbsolutePathsInNotesFile;
 
   /// Regexes separated by a semi-colon to filter the files to instrument.
   std::string ProfileFilterFiles;
@@ -315,6 +324,9 @@ public:
 
   /// The string to embed in coverage mapping as the current working directory.
   std::string CoverageCompilationDir;
+
+  /// The compilation directory to use for sanitizer metadata.
+  std::string SanitizeCompilationDir;
 
   /// The string to embed in the debug information for the compile unit, if
   /// non-empty.
@@ -557,6 +569,9 @@ public:
 
   /// List of dynamic shared object files to be loaded as pass plugins.
   std::vector<std::string> PassPlugins;
+
+  /// "<plugin>,<arg>" values of -fpass-plugin-arg=.
+  std::vector<std::string> PassPluginArgs;
 
   /// List of pass builder callbacks.
   std::vector<std::function<void(llvm::PassBuilder &)>> PassBuilderCallbacks;

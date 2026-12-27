@@ -38,6 +38,9 @@ TEST(Numeric, Erfc_scaled) {
 #if HAS_FLOAT80
   EXPECT_NEAR(RTNAME(ErfcScaled10)(Real<10>{20.0}), 0.02817434874, 1.0e-8);
 #endif
+#if HAS_LDBL128
+  EXPECT_NEAR(RTNAME(ErfcScaled16)(Real<16>{20.0}), 0.02817434874, 1.0e-8);
+#endif
 }
 
 TEST(Numeric, Exponent) {
@@ -267,13 +270,13 @@ TEST(Numeric, SelectedRealKind) {
   std::int64_t d[11] = {2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2};
   EXPECT_EQ(RTNAME(SelectedRealKind)(
                 __FILE__, __LINE__, &p[0], 2, &r[0], 4, &d[0], 8),
-      2);
+      3);
   EXPECT_EQ(RTNAME(SelectedRealKind)(
                 __FILE__, __LINE__, &p[1], 2, &r[1], 4, &d[1], 8),
       -5);
   EXPECT_EQ(RTNAME(SelectedRealKind)(
                 __FILE__, __LINE__, &p[2], 2, &r[2], 4, &d[2], 8),
-      2);
+      3);
   EXPECT_EQ(RTNAME(SelectedRealKind)(
                 __FILE__, __LINE__, &p[3], 2, &r[3], 4, &d[3], 8),
       4);
@@ -282,7 +285,7 @@ TEST(Numeric, SelectedRealKind) {
       -1);
   EXPECT_EQ(RTNAME(SelectedRealKind)(
                 __FILE__, __LINE__, &p[5], 2, &r[5], 4, &d[5], 8),
-      2);
+      3);
   EXPECT_EQ(RTNAME(SelectedRealKind)(
                 __FILE__, __LINE__, &p[6], 2, &r[6], 4, &d[6], 8),
       3);
@@ -300,15 +303,27 @@ TEST(Numeric, SelectedRealKind) {
       -3);
   EXPECT_EQ(
       RTNAME(SelectedRealKind)(__FILE__, __LINE__, &p_s, 1, &r[0], 4, &d[0], 8),
-      2);
+      3);
   EXPECT_EQ(RTNAME(SelectedRealKind)(
                 __FILE__, __LINE__, nullptr, 0, &r[0], 4, &d[0], 8),
-      2);
+      3);
   EXPECT_EQ(RTNAME(SelectedRealKind)(
                 __FILE__, __LINE__, &p[0], 2, nullptr, 0, &d[0], 8),
-      2);
+      3);
   EXPECT_EQ(RTNAME(SelectedRealKind)(
                 __FILE__, __LINE__, &p[0], 2, &r[0], 4, nullptr, 0),
+      3);
+
+  std::int16_t p3 = 3;
+  std::int32_t r0 = 0, r5 = 5;
+  EXPECT_EQ(
+      RTNAME(SelectedRealKind)(__FILE__, __LINE__, &p3, 2, &r0, 4, &d[0], 8),
+      2);
+  EXPECT_EQ(
+      RTNAME(SelectedRealKind)(__FILE__, __LINE__, &p3, 2, &r5, 4, &d[0], 8),
+      4);
+  EXPECT_EQ(RTNAME(SelectedRealKindMasked)(
+                __FILE__, __LINE__, &p[2], 2, &r0, 4, &d[0], 8, 1 << 2),
       2);
 }
 
@@ -332,6 +347,15 @@ TEST(Numeric, FPowI) {
   EXPECT_EQ(RTNAME(FPow4i)(Real<4>{0.5}, Int<4>{-1}), Real<4>{2});
   EXPECT_EQ(RTNAME(FPow4i)(Real<4>{-3}, Int<4>{3}), Real<4>{-27});
   EXPECT_EQ(RTNAME(FPow4i)(Real<4>{-2}, Int<4>{-3}), Real<4>{-0.125});
+  EXPECT_EQ(RTNAME(FPow4i)(Real<4>{3}, Int<4>{-2}), Real<4>{1} / Real<4>{9});
+  EXPECT_EQ(
+      RTNAME(FPow4i)(Real<4>{7}, Int<4>{-5}), Real<4>{1} / Real<4>{16807});
+  EXPECT_EQ(
+      RTNAME(FPow4i)(Real<4>{2}, Int<4>{-133}), std::ldexp(Real<4>{1}, -133));
+  EXPECT_EQ(RTNAME(FPow4i)(Real<4>{3}, Int<4>{-88}),
+      static_cast<Real<4>>(std::pow(3.0f, -88.0f)));
+  EXPECT_EQ(RTNAME(FPow4i)(Real<4>{2}, std::numeric_limits<Int<4>>::min()),
+      Real<4>{0});
 
   EXPECT_EQ(RTNAME(FPow4k)(Real<4>{0}, Int<8>{0}), Real<4>{1});
   EXPECT_EQ(RTNAME(FPow4k)(Real<4>{0.3}, Int<8>{0}), Real<4>{1});
@@ -339,6 +363,8 @@ TEST(Numeric, FPowI) {
   EXPECT_EQ(RTNAME(FPow4k)(Real<4>{0.5}, Int<8>{-1}), Real<4>{2});
   EXPECT_EQ(RTNAME(FPow4k)(Real<4>{-3}, Int<8>{3}), Real<4>{-27});
   EXPECT_EQ(RTNAME(FPow4k)(Real<4>{-2}, Int<8>{-3}), Real<4>{-0.125});
+  EXPECT_EQ(
+      RTNAME(FPow4k)(Real<4>{2}, Int<8>{-133}), std::ldexp(Real<4>{1}, -133));
 
   EXPECT_EQ(RTNAME(FPow8i)(Real<8>{0}, Int<4>{0}), Real<8>{1});
   EXPECT_EQ(RTNAME(FPow8i)(Real<8>{0.3}, Int<4>{0}), Real<8>{1});
@@ -346,6 +372,10 @@ TEST(Numeric, FPowI) {
   EXPECT_EQ(RTNAME(FPow8i)(Real<8>{0.5}, Int<4>{-1}), Real<8>{2});
   EXPECT_EQ(RTNAME(FPow8i)(Real<8>{-3}, Int<4>{3}), Real<8>{-27});
   EXPECT_EQ(RTNAME(FPow8i)(Real<8>{-2}, Int<4>{-3}), Real<8>{-0.125});
+  EXPECT_EQ(
+      RTNAME(FPow8i)(Real<8>{2}, Int<4>{-1070}), std::ldexp(Real<8>{1}, -1070));
+  EXPECT_EQ(RTNAME(FPow8i)(Real<8>{2}, std::numeric_limits<Int<4>>::min()),
+      Real<8>{0});
 
   EXPECT_EQ(RTNAME(FPow8k)(Real<8>{0}, Int<8>{0}), Real<8>{1});
   EXPECT_EQ(RTNAME(FPow8k)(Real<8>{0.3}, Int<8>{0}), Real<8>{1});
@@ -353,6 +383,8 @@ TEST(Numeric, FPowI) {
   EXPECT_EQ(RTNAME(FPow8k)(Real<8>{0.5}, Int<8>{-1}), Real<8>{2});
   EXPECT_EQ(RTNAME(FPow8k)(Real<8>{-3}, Int<8>{3}), Real<8>{-27});
   EXPECT_EQ(RTNAME(FPow8k)(Real<8>{-2}, Int<8>{-3}), Real<8>{-0.125});
+  EXPECT_EQ(RTNAME(FPow8k)(Real<8>{2}, std::numeric_limits<Int<8>>::min()),
+      Real<8>{0});
 
 #if HAS_FLOAT80
   EXPECT_EQ(RTNAME(FPow10i)(Real<10>{0}, Int<4>{0}), Real<10>{1});

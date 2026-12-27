@@ -7,8 +7,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/CodeGenUtils/CallUtils.h"
+#include "clang/AST/Attr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/Basic/TargetCXXABI.h"
+#include "clang/Basic/TargetInfo.h"
 
 namespace clang::CodeGenUtils {
 
@@ -25,6 +27,47 @@ llvm::FPClassTest getNoFPClassTestMask(const LangOptions &LangOpts) {
   if (LangOpts.NoHonorNaNs)
     Mask |= llvm::fcNan;
   return Mask;
+}
+
+bool isArgumentMaybeUndef(const Decl *TargetDecl, unsigned NumRequiredArgs,
+                          unsigned ArgNo) {
+  const auto *FD = dyn_cast_or_null<FunctionDecl>(TargetDecl);
+  if (!FD)
+    return false;
+
+  // Assume variadic arguments do not have maybe_undef attribute.
+  if (ArgNo >= NumRequiredArgs)
+    return false;
+
+  // Check if argument has maybe_undef attribute.
+  if (ArgNo < FD->getNumParams()) {
+    const ParmVarDecl *Param = FD->getParamDecl(ArgNo);
+    if (Param && Param->hasAttr<MaybeUndefAttr>())
+      return true;
+  }
+
+  return false;
+}
+
+bool isConstOnlyWithoutErrno(const Decl *TargetDecl,
+                             const LangOptions &LangOpts) {
+  const FunctionDecl *FD = dyn_cast<FunctionDecl>(TargetDecl);
+  if (LangOpts.MathErrno || !FD)
+    return false;
+
+  const ConstAttr *Const = FD->getAttr<ConstAttr>();
+  if (!Const || !Const->isImplicit())
+    return false;
+
+  unsigned BuiltinID = FD->getBuiltinID();
+  if (!BuiltinID)
+    return false;
+
+  const ASTContext &Ctx = FD->getASTContext();
+  const llvm::Triple &TT = Ctx.getTargetInfo().getTriple();
+  return Ctx.BuiltinInfo.isConstWithoutErrnoAndExceptions(BuiltinID) &&
+         !Builtin::Context::isConstForTriple(BuiltinID, TT) &&
+         TT.supportsMathErrno();
 }
 
 EvaluationOrder getCallArgEvaluationOrder(const CallExpr *E) {
