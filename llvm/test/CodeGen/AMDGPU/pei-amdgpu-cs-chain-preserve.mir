@@ -12,6 +12,7 @@
   define amdgpu_cs_chain_preserve void @dont_preserve_if_no_chain_calls() #0 {ret void}
   define amdgpu_cs_chain_preserve void @dont_preserve_v0_v7() #0 {ret void}
   define amdgpu_cs_chain_preserve void @dont_preserve_sgpr() #0 {ret void}
+  define amdgpu_cs_chain_preserve void @dont_preserve_args_lo16() #0 {ret void}
 
   attributes #0 = { nounwind }
 ...
@@ -265,5 +266,34 @@ body:             |
     renamable $sgpr4_sgpr5 = SI_PC_ADD_REL_OFFSET target-flags(amdgpu-gotprel32-lo) @callee + 4, target-flags(amdgpu-gotprel32-hi) @callee + 12, implicit-def dead $scc
     renamable $sgpr4_sgpr5 = S_LOAD_DWORDX2_IMM killed renamable $sgpr4_sgpr5, 0, 0 :: (dereferenceable invariant load (p0) from got, addrspace 4)
     SI_CS_CHAIN_TC_W32 killed renamable $sgpr4_sgpr5, @callee, 0, -1, amdgpu_allvgprs, implicit $sgpr0
+
+...
+
+# The 16-bit argument in $vgpr8_lo16 means the whole of $vgpr8 is not preserved.
+---
+name:            dont_preserve_args_lo16
+frameInfo:
+  hasTailCall:     true
+machineFunctionInfo:
+  stackPtrOffsetReg: '$sgpr32'
+  isChainFunction: true
+  returnsVoid:     true
+body:             |
+  bb.0:
+    liveins: $sgpr0, $vgpr0, $vgpr8
+
+    ; GCN-LABEL: name: dont_preserve_args_lo16
+    ; GCN: liveins: $sgpr0, $vgpr0, $vgpr8
+    ; GCN-NEXT: {{  $}}
+    ; GCN-NEXT: S_NOP 0, implicit-def $vgpr8
+    ; GCN-NEXT: $vgpr8_lo16 = COPY $vgpr0_lo16
+    ; GCN-NEXT: renamable $sgpr4_sgpr5 = SI_PC_ADD_REL_OFFSET target-flags(amdgpu-gotprel32-lo) @callee + 4, target-flags(amdgpu-gotprel32-hi) @callee + 12, implicit-def dead $scc
+    ; GCN-NEXT: renamable $sgpr4_sgpr5 = S_LOAD_DWORDX2_IMM killed renamable $sgpr4_sgpr5, 0, 0 :: (dereferenceable invariant load (p0) from got, addrspace 4)
+    ; GCN-NEXT: SI_CS_CHAIN_TC_W32 killed renamable $sgpr4_sgpr5, @callee, 0, -1, amdgpu_allvgprs, implicit $sgpr0, implicit $vgpr8_lo16
+    S_NOP 0, implicit-def $vgpr8
+    $vgpr8_lo16 = COPY $vgpr0_lo16
+    renamable $sgpr4_sgpr5 = SI_PC_ADD_REL_OFFSET target-flags(amdgpu-gotprel32-lo) @callee + 4, target-flags(amdgpu-gotprel32-hi) @callee + 12, implicit-def dead $scc
+    renamable $sgpr4_sgpr5 = S_LOAD_DWORDX2_IMM killed renamable $sgpr4_sgpr5, 0, 0 :: (dereferenceable invariant load (p0) from got, addrspace 4)
+    SI_CS_CHAIN_TC_W32 killed renamable $sgpr4_sgpr5, @callee, 0, -1, amdgpu_allvgprs, implicit $sgpr0, implicit $vgpr8_lo16
 
 ...
