@@ -1168,6 +1168,39 @@ func.func @op_multi_reduction(%A: tensor<10x20x30xf32>,
 
 // -----
 
+// Multiple batch dims, e.g., the batch and head dims of multi-head attention.
+#mapA = affine_map<(b, h, m, n, k) -> (b, h, m, k)>
+#mapB = affine_map<(b, h, m, n, k) -> (b, h, k, n)>
+#mapC = affine_map<(b, h, m, n, k) -> (b, h, m, n)>
+func.func @op_multi_batch(%A: tensor<?x?x?x?xf32>, %B: tensor<?x?x?x?xf32>,
+                          %C: tensor<?x?x?x?xf32>) -> tensor<?x?x?x?xf32> {
+  %0 = linalg.generic
+    {indexing_maps = [#mapA, #mapB, #mapC],
+    iterator_types = ["parallel", "parallel", "parallel", "parallel", "reduction"]}
+    ins(%A, %B : tensor<?x?x?x?xf32>, tensor<?x?x?x?xf32>)
+    outs(%C : tensor<?x?x?x?xf32>) {
+  ^bb0(%a: f32, %b: f32, %c: f32):
+    %1 = arith.mulf %a, %b : f32
+    %2 = arith.addf %c, %1 : f32
+    linalg.yield %2 : f32
+  } -> tensor<?x?x?x?xf32>
+  return %0 : tensor<?x?x?x?xf32>
+}
+
+// ALL-DAG: #[[$MAP_A:.+]] = affine_map<(d0, d1, d2, d3, d4) -> (d0, d1, d2, d4)>
+// ALL-DAG: #[[$MAP_B:.+]] = affine_map<(d0, d1, d2, d3, d4) -> (d0, d1, d4, d3)>
+// ALL-DAG: #[[$MAP_C:.+]] = affine_map<(d0, d1, d2, d3, d4) -> (d0, d1, d2, d3)>
+
+// ALL-LABEL: op_multi_batch
+// ALL-SAME: %[[A:.+]]: tensor<?x?x?x?xf32>, %[[B:.+]]: tensor<?x?x?x?xf32>, %[[C:.+]]: tensor<?x?x?x?xf32>) -> tensor<?x?x?x?xf32>
+
+// ALL-NOT: linalg.generic
+// ALL: linalg.contract indexing_maps = {{\[}}#[[$MAP_A]], #[[$MAP_B]], #[[$MAP_C]]{{\]}}
+// ALL-SAME: ins(%[[A]], %[[B]] : tensor<?x?x?x?xf32>, tensor<?x?x?x?xf32>)
+// ALL-SAME: outs(%[[C]] : tensor<?x?x?x?xf32>) -> tensor<?x?x?x?xf32>
+
+// -----
+
 // Batch dim not in identity position: batch dim d0 appears at result
 // position 1 in A's map instead of position 0.
 #mapBni0 = affine_map<(d0, d1, d2, d3) -> (d1, d0, d3)>
