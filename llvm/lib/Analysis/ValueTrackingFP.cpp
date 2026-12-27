@@ -386,6 +386,12 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
   assert(Depth <= MaxAnalysisRecursionDepth && "Limit Search Depth");
 
+  // No support for PPCDoubleDouble.
+  if (V->getType()->getScalarType()->isMultiUnitFPType()) {
+    Known.resetAll();
+    return;
+  }
+
   if (auto *CFP = dyn_cast<ConstantFP>(V)) {
     Known = KnownFPClass(CFP->getValueAPF());
     return;
@@ -1037,7 +1043,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
       const Value *ExpArg = II->getArgOperand(1);
       ConstantRange ExpKnownRange =
-          ((KnownSrc.getKnownFPClasses() & ExpInfoMask) != fcNone)
+          !KnownSrc.isKnownNever(ExpInfoMask)
               ? computeConstantRange(ExpArg, /*ForSigned=*/true, Q, Depth + 1)
               : ConstantRange::getFull(
                     ExpArg->getType()->getScalarSizeInBits());
