@@ -30,9 +30,21 @@ public:
 
 FunctionPass *createCSKYISelDagLegacyPass(CSKYTargetMachine &TM,
                                           CodeGenOptLevel OptLevel);
-FunctionPass *createCSKYConstantIslandPass();
 
-void initializeCSKYConstantIslandsPass(PassRegistry &);
+class CSKYConstantIslandPass
+    : public RequiredPassInfoMixin<CSKYConstantIslandPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+};
+
+FunctionPass *createCSKYConstantIslandLegacyPass();
+
+void initializeCSKYConstantIslandLegacyPass(PassRegistry &);
 void initializeCSKYDAGToDAGISelLegacyPass(PassRegistry &);
 
 } // namespace llvm

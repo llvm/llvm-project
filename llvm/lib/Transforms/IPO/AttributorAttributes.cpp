@@ -12221,65 +12221,39 @@ private:
 namespace {
 
 struct AAInvariantLoadPointerImpl
-    : public StateWrapper<BitIntegerState<uint8_t, 15>,
-                          AAInvariantLoadPointer> {
+    : public StateWrapper<BooleanState, AAInvariantLoadPointer> {
+  using Base = StateWrapper<BooleanState, AAInvariantLoadPointer>;
 
-  enum {
-    // pointer does not alias within the bounds of the function
-    IS_NOALIAS = 1 << 0,
-    // pointer is not involved in any effectful instructions within the bounds
-    // of the function
-    IS_NOEFFECT = 1 << 1,
-    // loads are invariant within the bounds of the function
-    IS_LOCALLY_INVARIANT = 1 << 2,
-    // memory lifetime is constrained within the bounds of the function
-    IS_LOCALLY_CONSTRAINED = 1 << 3,
-
-    IS_BEST_STATE = IS_NOALIAS | IS_NOEFFECT | IS_LOCALLY_INVARIANT |
-                    IS_LOCALLY_CONSTRAINED,
-  };
-  static_assert(getBestState() == IS_BEST_STATE, "Unexpected best state");
-
-  using Base =
-      StateWrapper<BitIntegerState<uint8_t, 15>, AAInvariantLoadPointer>;
-
-  // the BitIntegerState is optimistic about IS_NOALIAS and IS_NOEFFECT, but
-  // pessimistic about IS_KNOWN_INVARIANT
   AAInvariantLoadPointerImpl(const IRPosition &IRP, Attributor &A)
       : Base(IRP) {}
 
-  bool isKnownInvariant() const final {
-    return isKnownLocallyInvariant() && isKnown(IS_LOCALLY_CONSTRAINED);
-  }
+  bool isKnownInvariant() const final { return isKnown(); }
 
-  bool isKnownLocallyInvariant() const final {
-    if (isKnown(IS_LOCALLY_INVARIANT))
-      return true;
-    return isKnown(IS_NOALIAS | IS_NOEFFECT);
-  }
-
-  bool isAssumedInvariant() const final {
-    return isAssumedLocallyInvariant() && isAssumed(IS_LOCALLY_CONSTRAINED);
-  }
-
-  bool isAssumedLocallyInvariant() const final {
-    if (isAssumed(IS_LOCALLY_INVARIANT))
-      return true;
-    return isAssumed(IS_NOALIAS | IS_NOEFFECT);
-  }
+  bool isAssumedInvariant() const final { return isAssumed(); }
 
   ChangeStatus updateImpl(Attributor &A) override {
-    ChangeStatus Changed = ChangeStatus::UNCHANGED;
-
-    Changed |= updateNoAlias(A);
-    if (requiresNoAlias() && !isAssumed(IS_NOALIAS))
+    // A pointer is invariant if all of its underlying objects are invariant,
+    // and nothing writes through the pointer itself.
+    const auto IsInvariant = [&](const Value &Obj) {
+      if (&Obj == &getAssociatedValue())
+        return isInvariantRoot();
+      const auto *IsInvariantLoadPointer =
+          A.getOrCreateAAFor<AAInvariantLoadPointer>(
+              IRPosition::value(Obj), this, DepClassTy::REQUIRED);
+      return IsInvariantLoadPointer &&
+             IsInvariantLoadPointer->isAssumedInvariant();
+    };
+    // Early exit: a position without a function scope (e.g., a global) is never
+    // an invariant root.
+    if (!getAnchorScope() || !hasNoEffectLoads(A))
       return indicatePessimisticFixpoint();
-
-    Changed |= updateNoEffect(A);
-
-    Changed |= updateLocalInvariance(A);
-
-    return Changed;
+    const auto *AUO = A.getOrCreateAAFor<AAUnderlyingObjects>(
+        getIRPosition(), this, DepClassTy::REQUIRED);
+    if (!AUO || !AUO->forallUnderlyingObjects(IsInvariant))
+      return indicatePessimisticFixpoint();
+    if (!isAssumedReadOnly(A))
+      return indicatePessimisticFixpoint();
+    return ChangeStatus::UNCHANGED;
   }
 
   ChangeStatus manifest(Attributor &A) override {
@@ -12324,169 +12298,37 @@ struct AAInvariantLoadPointerImpl
   void trackStatistics() const override {}
 
 private:
-  /// Indicate that noalias is required for the pointer to be invariant.
-  bool requiresNoAlias() const {
-    switch (getPositionKind()) {
-    default:
-      // Conservatively default to require noalias.
-      return true;
-    case IRP_FLOAT:
-    case IRP_RETURNED:
-    case IRP_CALL_SITE:
+  /// An underlying object that is the pointer itself (a root) must prove its
+  /// invariance from facts only: it must be a noalias argument, or the noalias
+  /// result of a read-only nosync call, in an entry function.
+  bool isInvariantRoot() const {
+    const Function *F = getAnchorScope();
+    if (!F || isCallableCC(F->getCallingConv()))
       return false;
-    case IRP_CALL_SITE_RETURNED: {
-      const auto &CB = cast<CallBase>(getAnchorValue());
-      return !isIntrinsicReturningPointerAliasingArgumentWithoutCapturing(
-          &CB, /*MustPreserveOffset=*/false);
-    }
-    case IRP_ARGUMENT: {
-      const Function *F = getAssociatedFunction();
-      assert(F && "no associated function for argument");
-      return !isCallableCC(F->getCallingConv());
-    }
-    }
+    const Value &V = getAssociatedValue();
+    if (const auto *Arg = dyn_cast<Argument>(&V))
+      return Arg->hasNoAliasAttr();
+    if (const auto *CB = dyn_cast<CallBase>(&V))
+      return CB->hasRetAttr(Attribute::NoAlias) && CB->onlyReadsMemory() &&
+             CB->hasFnAttr(Attribute::NoSync);
+    return false;
   }
 
-  bool isExternal() const {
-    const Function *F = getAssociatedFunction();
-    if (!F)
-      return true;
-    return isCallableCC(F->getCallingConv()) &&
-           getPositionKind() != IRP_CALL_SITE_RETURNED;
-  }
-
-  ChangeStatus updateNoAlias(Attributor &A) {
-    if (isKnown(IS_NOALIAS) || !isAssumed(IS_NOALIAS))
-      return ChangeStatus::UNCHANGED;
-
-    // Try to use AANoAlias.
-    if (const auto *ANoAlias = A.getOrCreateAAFor<AANoAlias>(
-            getIRPosition(), this, DepClassTy::REQUIRED)) {
-      if (ANoAlias->isKnownNoAlias()) {
-        addKnownBits(IS_NOALIAS);
-        return ChangeStatus::CHANGED;
-      }
-
-      if (!ANoAlias->isAssumedNoAlias()) {
-        removeAssumedBits(IS_NOALIAS);
-        return ChangeStatus::CHANGED;
-      }
-
-      return ChangeStatus::UNCHANGED;
-    }
-
-    // Try to infer noalias from argument attribute, since it is applicable for
-    // the duration of the function.
-    if (const Argument *Arg = getAssociatedArgument()) {
-      if (Arg->hasNoAliasAttr()) {
-        addKnownBits(IS_NOALIAS);
-        return ChangeStatus::UNCHANGED;
-      }
-
-      // Noalias information is not provided, and cannot be inferred,
-      // so we conservatively assume the pointer aliases.
-      removeAssumedBits(IS_NOALIAS);
-      return ChangeStatus::CHANGED;
-    }
-
-    return ChangeStatus::UNCHANGED;
-  }
-
-  ChangeStatus updateNoEffect(Attributor &A) {
-    if (isKnown(IS_NOEFFECT) || !isAssumed(IS_NOEFFECT))
-      return ChangeStatus::UNCHANGED;
-
-    if (!getAssociatedFunction())
-      return indicatePessimisticFixpoint();
-
-    if (isa<AllocaInst>(&getAssociatedValue()))
-      return indicatePessimisticFixpoint();
-
-    const auto HasNoEffectLoads = [&](const Use &U, bool &) {
+  /// Return true if no load through the pointer has side effects (e.g., a
+  /// volatile or ordered load).
+  bool hasNoEffectLoads(Attributor &A) const {
+    const auto IsNoEffectLoad = [&](const Use &U, bool &) {
       const auto *LI = dyn_cast<LoadInst>(U.getUser());
       return !LI || !LI->mayHaveSideEffects();
     };
-    if (!A.checkForAllUses(HasNoEffectLoads, *this, getAssociatedValue()))
-      return indicatePessimisticFixpoint();
-
-    if (const auto *AMemoryBehavior = A.getOrCreateAAFor<AAMemoryBehavior>(
-            getIRPosition(), this, DepClassTy::REQUIRED)) {
-      // For non-instructions, try to use AAMemoryBehavior to infer the readonly
-      // attribute
-      if (!AMemoryBehavior->isAssumedReadOnly())
-        return indicatePessimisticFixpoint();
-
-      if (AMemoryBehavior->isKnownReadOnly()) {
-        addKnownBits(IS_NOEFFECT);
-        return ChangeStatus::UNCHANGED;
-      }
-
-      return ChangeStatus::UNCHANGED;
-    }
-
-    if (const Argument *Arg = getAssociatedArgument()) {
-      if (Arg->onlyReadsMemory()) {
-        addKnownBits(IS_NOEFFECT);
-        return ChangeStatus::UNCHANGED;
-      }
-
-      // Readonly information is not provided, and cannot be inferred from
-      // AAMemoryBehavior.
-      return indicatePessimisticFixpoint();
-    }
-
-    return ChangeStatus::UNCHANGED;
+    return A.checkForAllUses(IsNoEffectLoad, *this, getAssociatedValue());
   }
 
-  ChangeStatus updateLocalInvariance(Attributor &A) {
-    if (isKnown(IS_LOCALLY_INVARIANT) || !isAssumed(IS_LOCALLY_INVARIANT))
-      return ChangeStatus::UNCHANGED;
-
-    // try to infer invariance from underlying objects
-    const auto *AUO = A.getOrCreateAAFor<AAUnderlyingObjects>(
+  /// Return true if nothing is assumed to write through the pointer.
+  bool isAssumedReadOnly(Attributor &A) const {
+    const auto *AMemoryBehavior = A.getOrCreateAAFor<AAMemoryBehavior>(
         getIRPosition(), this, DepClassTy::REQUIRED);
-    if (!AUO)
-      return ChangeStatus::UNCHANGED;
-
-    bool UsedAssumedInformation = false;
-    const auto IsLocallyInvariantLoadIfPointer = [&](const Value &V) {
-      if (!V.getType()->isPointerTy())
-        return true;
-      const auto *IsInvariantLoadPointer =
-          A.getOrCreateAAFor<AAInvariantLoadPointer>(IRPosition::value(V), this,
-                                                     DepClassTy::REQUIRED);
-      // Conservatively fail if invariance cannot be inferred.
-      if (!IsInvariantLoadPointer)
-        return false;
-
-      if (IsInvariantLoadPointer->isKnownLocallyInvariant())
-        return true;
-      if (!IsInvariantLoadPointer->isAssumedLocallyInvariant())
-        return false;
-
-      UsedAssumedInformation = true;
-      return true;
-    };
-    if (!AUO->forallUnderlyingObjects(IsLocallyInvariantLoadIfPointer))
-      return indicatePessimisticFixpoint();
-
-    if (const auto *CB = dyn_cast<CallBase>(&getAnchorValue())) {
-      if (isIntrinsicReturningPointerAliasingArgumentWithoutCapturing(
-              CB, /*MustPreserveOffset=*/false)) {
-        for (const Value *Arg : CB->args()) {
-          if (!IsLocallyInvariantLoadIfPointer(*Arg))
-            return indicatePessimisticFixpoint();
-        }
-      }
-    }
-
-    if (!UsedAssumedInformation) {
-      // Pointer is known and not just assumed to be locally invariant.
-      addKnownBits(IS_LOCALLY_INVARIANT);
-      return ChangeStatus::CHANGED;
-    }
-
-    return ChangeStatus::UNCHANGED;
+    return AMemoryBehavior && AMemoryBehavior->isAssumedReadOnly();
   }
 };
 
@@ -12499,57 +12341,18 @@ struct AAInvariantLoadPointerReturned final : AAInvariantLoadPointerImpl {
   AAInvariantLoadPointerReturned(const IRPosition &IRP, Attributor &A)
       : AAInvariantLoadPointerImpl(IRP, A) {}
 
-  void initialize(Attributor &) override {
-    removeAssumedBits(IS_LOCALLY_CONSTRAINED);
-  }
+  void initialize(Attributor &) override { indicatePessimisticFixpoint(); }
 };
 
 struct AAInvariantLoadPointerCallSiteReturned final
     : AAInvariantLoadPointerImpl {
   AAInvariantLoadPointerCallSiteReturned(const IRPosition &IRP, Attributor &A)
       : AAInvariantLoadPointerImpl(IRP, A) {}
-
-  void initialize(Attributor &A) override {
-    // Nothing is known about the result of an indirect call.
-    const Function *F = getAssociatedFunction();
-    if (!F) {
-      indicatePessimisticFixpoint();
-      return;
-    }
-
-    if (!F->isDeclaration() && !F->isIntrinsic())
-      return AAInvariantLoadPointerImpl::initialize(A);
-
-    const auto &CB = cast<CallBase>(getAnchorValue());
-    if (isIntrinsicReturningPointerAliasingArgumentWithoutCapturing(
-            &CB, /*MustPreserveOffset=*/false))
-      return AAInvariantLoadPointerImpl::initialize(A);
-
-    if (F->onlyReadsMemory() && F->hasNoSync())
-      return AAInvariantLoadPointerImpl::initialize(A);
-
-    // At this point, the function is opaque, so we conservatively assume
-    // non-invariance.
-    indicatePessimisticFixpoint();
-  }
 };
 
 struct AAInvariantLoadPointerArgument final : AAInvariantLoadPointerImpl {
   AAInvariantLoadPointerArgument(const IRPosition &IRP, Attributor &A)
       : AAInvariantLoadPointerImpl(IRP, A) {}
-
-  void initialize(Attributor &) override {
-    const Function *F = getAssociatedFunction();
-    assert(F && "no associated function for argument");
-
-    if (!isCallableCC(F->getCallingConv())) {
-      addKnownBits(IS_LOCALLY_CONSTRAINED);
-      return;
-    }
-
-    if (!F->hasLocalLinkage())
-      removeAssumedBits(IS_LOCALLY_CONSTRAINED);
-  }
 };
 
 struct AAInvariantLoadPointerCallSiteArgument final

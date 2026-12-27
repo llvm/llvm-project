@@ -37,7 +37,9 @@ set(ORC_RT_HEADERS
     orc-rt/bedrock/sps/MemoryAccessSPSCI.h
     orc-rt/bedrock/sps/NativeDylibManagerSPSCI.h
     orc-rt/bedrock/sps/SimpleNativeMemoryMapSPSCI.h
+    orc-rt/bedrock/sps/sys/posix/LoaderEngineDlfcnAdapterSPSCI.h
     orc-rt/bedrock/sys/posix/DlfcnLoaderAdapter.h
+    orc-rt/bedrock/sys/posix/LoaderEngineDlfcnAdapter.h
     orc-rt/connect-socket/SocketConnector.h
     orc-rt/connect-socket/SocketHandle.h
     orc-rt/connect-socket/sps/SimpleRemoteCAOverSocket.h
