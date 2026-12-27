@@ -10,6 +10,9 @@
 # RUN: not %{lit} -a %{inputs}/shtest-env-windows | FileCheck %s
 # CHECK: FAIL: shtest-env-windows :: conflict.txt
 # CHECK: cannot pass 'Foo' and 'FOO' with different values to a Windows process
+# CHECK: PASS: shtest-env-windows :: distinct.txt
 # CHECK: PASS: shtest-env-windows :: equal.txt
+# CHECK: FAIL: shtest-env-windows :: unicode.txt
+# CHECK: cannot pass 'LIT_{{.*}}pfel' and 'LIT_{{.*}}pfel' with different values to a Windows process
 # CHECK: FAIL: shtest-env-windows :: unset.txt
 # CHECK: cannot both set 'Foo' and unset 'FOO' for a Windows process

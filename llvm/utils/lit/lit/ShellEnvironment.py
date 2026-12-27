@@ -52,6 +52,34 @@ class InternalShellError(Exception):
         self.message = message
 
 
+def _windows_env_key(env, unset_vars):
+    names = [*env, *unset_vars]
+    if all(name.isascii() for name in names):
+        return str.upper
+
+    if any("\0" in name for name in names):
+        raise ValueError("embedded null character")
+
+    # Python upper() can expand one character into several (e.g. ß to SS).
+    # Compare the entire set together since aliases can span ASCII and Unicode.
+    import ctypes
+    from functools import cmp_to_key
+
+    def compare(left, right):
+        result = ctypes.windll.kernel32.CompareStringOrdinal(left, -1, right, -1, 1)
+        if not result:
+            raise ctypes.WinError()
+        return result - 2  # CSTR_EQUAL
+
+    keys = {}
+    first = None
+    for name in sorted(names, key=cmp_to_key(compare)):
+        if first is None or compare(first, name):
+            first = name
+        keys[name] = first
+    return keys.__getitem__
+
+
 class ShellEnvironment:
     """Mutable shell environment containing things like CWD and env vars.
 
@@ -87,10 +115,11 @@ class ShellEnvironment:
             return self.env
 
         # Collapse equal aliases without changing what a bare 'env' prints.
+        key = _windows_env_key(self.env, self.unset_vars)
         names = {}
         child = {}
         for name, value in self.env.items():
-            first = names.setdefault(name.upper(), name)
+            first = names.setdefault(key(name), name)
             if first == name:
                 child[name] = value
             elif child[first] != value:
@@ -102,7 +131,7 @@ class ShellEnvironment:
         for name in self.unset_vars:
             if name in self.env:  # Reassigned after env -u.
                 continue
-            other = names.get(name.upper())
+            other = names.get(key(name))
             if other is not None:
                 raise InternalShellError(
                     cmd,
