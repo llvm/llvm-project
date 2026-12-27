@@ -72,9 +72,9 @@ protected:
 void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   const PPCOptions &CLOpts = getTM().getCLOpts();
 
-  if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(XFabian): Add PPCBoolRetToIntPass
-  }
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addFunctionPass(PPCBoolRetToIntPass(getTM()), PMW);
+
   addFunctionPass(AtomicExpandPass(getTM()), PMW);
 
   // Lower generic MASSV routines to PowerPC subtarget-specific entries.

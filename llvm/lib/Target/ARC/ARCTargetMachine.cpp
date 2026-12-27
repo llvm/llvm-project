@@ -81,7 +81,9 @@ bool ARCPassConfig::addInstSelector() {
   return false;
 }
 
-void ARCPassConfig::addPreEmitPass() { addPass(createARCBranchFinalizePass()); }
+void ARCPassConfig::addPreEmitPass() {
+  addPass(createARCBranchFinalizeLegacyPass());
+}
 
 void ARCPassConfig::addPreRegAlloc() {
   addPass(createARCExpandPseudosLegacyPass());

@@ -21,6 +21,12 @@ MODULE_PASS("ppc-asm-printer-end", PPCAsmPrinterEndPass())
 MODULE_PASS("ppc-gen-scalar-mass", PPCGenScalarMASSEntriesPass())
 #undef MODULE_PASS
 
+#ifndef FUNCTION_PASS
+#define FUNCTION_PASS(NAME, CREATE_PASS)
+#endif
+FUNCTION_PASS("ppc-bool-ret-to-int", PPCBoolRetToIntPass(*this))
+#undef FUNCTION_PASS
+
 #ifndef MACHINE_FUNCTION_PASS
 #define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
 #endif

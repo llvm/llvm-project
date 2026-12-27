@@ -33,7 +33,6 @@
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
 #include "llvm/Analysis/ScopedNoAliasAA.h"
-#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
@@ -1007,11 +1006,6 @@ static VPValue *optimizeEarlyExitInductionUser(VPlan &Plan, VPValue *Op,
     const InductionDescriptor &ID = WideIV->getInductionDescriptor();
     VPValue *Start = WideIV->getStartValue();
     VPValue *Step = WideIV->getStepValue();
-    // The scalar loop does not execute the step for an exit in the first
-    // iteration, so a poison step must not make the exit value poison.
-    auto *StepIRV = dyn_cast<VPIRValue>(Step);
-    if (!StepIRV || !isGuaranteedNotToBePoison(StepIRV->getValue()))
-      Step = B.createFreeze(Step, DL);
     EndValue = B.createDerivedIV(
         ID.getKind(), dyn_cast_or_null<FPMathOperator>(ID.getInductionBinOp()),
         Start, EndValue, Step);
@@ -4872,10 +4866,25 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
                                m_Specific(&Plan.getVectorTripCount()))) &&
          "unexpected branch-on-count");
 
+  // TODO: Support IVs used outside the loop, by passing the number of
+  // iterations processed per part to ExtractLastLane, instead of implicitly
+  // using State.VF.
+  auto IsUsedOutsideLoop = [VectorLoop](VPValue *V) {
+    return any_of(V->users(), [VectorLoop](VPUser *U) {
+      return cast<VPRecipeBase>(U)->getRegion() != VectorLoop;
+    });
+  };
+  if (IsUsedOutsideLoop(VectorLoop->getCanonicalIV()))
+    return nullptr;
+
   SmallVector<VPInterleaveRecipe *> StoreGroups;
   DenseMap<VPValue *, SmallVector<VPValue *>> FirstMembersOf;
   std::optional<ElementCount> VFToOptimize;
   for (auto &R : *VectorLoop->getEntryBasicBlock()) {
+    // Also check the IV recipes skipped below.
+    if (any_of(R.definedValues(), IsUsedOutsideLoop))
+      return nullptr;
+
     if (isa<VPDerivedIVRecipe, VPScalarIVStepsRecipe>(&R) &&
         vputils::onlyFirstLaneUsed(cast<VPSingleDefRecipe>(&R)))
       continue;
@@ -4889,16 +4898,6 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
 
     auto *InterleaveR = dyn_cast<VPInterleaveRecipe>(&R);
     if (R.mayWriteToMemory() && !InterleaveR)
-      return nullptr;
-
-    // Bail out if any recipe defines a vector value used outside the
-    // vector loop region.
-    if (any_of(R.definedValues(), [&](VPValue *V) {
-          return any_of(V->users(), [&](VPUser *U) {
-            auto *UR = cast<VPRecipeBase>(U);
-            return UR->getParent()->getParent() != VectorLoop;
-          });
-        }))
       return nullptr;
 
     // All other ops are allowed, but we reject uses that cannot be converted

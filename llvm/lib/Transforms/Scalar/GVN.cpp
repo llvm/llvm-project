@@ -2609,14 +2609,15 @@ static Instruction *findInvariantGroupValue(LoadInst *L, DominatorTree &DT) {
   // FIXME: This loop is potentially O(n^2) due to repeated dominates checks.
   for (User *U : PointerOperand->users()) {
     auto *I = dyn_cast<Instruction>(U);
-    if (!I || I == L || !DT.dominates(I, MostDominatingInstruction))
+    if (!I || I == L)
       continue;
 
     // If we hit a load/store with an invariant.group metadata and the same
     // pointer operand, we can assume that value pointed to by the pointer
     // operand didn't change.
-    if (I->hasMetadata(LLVMContext::MD_invariant_group) &&
-        PointerOperand == getLoadStorePointerOperand(I) && !I->isVolatile())
+    if (I->hasMetadata(LLVMContext::MD_invariant_group) && !I->isVolatile() &&
+        PointerOperand == getLoadStorePointerOperand(I) &&
+        DT.dominates(I, MostDominatingInstruction))
       MostDominatingInstruction = I;
   }
 
