@@ -277,10 +277,11 @@ void llvm::emitLinkerFlagsForGlobalCOFF(raw_ostream &OS, const GlobalValue *GV,
 
 void llvm::emitLinkerFlagsForUsedCOFF(raw_ostream &OS, const GlobalValue *GV,
                                       const Triple &T, Mangler &M) {
-  if (!T.isWindowsMSVCEnvironment())
+  bool IsMSVC = T.isWindowsMSVCEnvironment();
+  if (!IsMSVC && !T.isOSCygMing())
     return;
 
-  OS << " /INCLUDE:";
+  OS << (IsMSVC ? " /INCLUDE:" : " -include:");
   bool NeedQuotes = GV->hasName() && !canBeUnquotedInDirective(GV->getName());
   if (NeedQuotes)
     OS << "\"";
