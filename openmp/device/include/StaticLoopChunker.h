@@ -93,6 +93,7 @@ template <typename Ty> class StaticLoopChunker {
                                         Ty NumIters,
                                         bool OneIterationPerThread) {
     Ty KernelIteration = NumBlocks * BlockChunk;
+    Ty ThreadIteration = NumThreads * ThreadChunk;
 
     // Start index in the chunked space.
     Ty IV = BId * BlockChunk + TId * ThreadChunk;
@@ -105,21 +106,30 @@ template <typename Ty> class StaticLoopChunker {
 
       Ty BlockChunkLeft =
           BlockChunk >= TId * ThreadChunk ? BlockChunk - TId * ThreadChunk : 0;
-      Ty ThreadChunkLeft =
-          ThreadChunk <= BlockChunkLeft ? ThreadChunk : BlockChunkLeft;
+      while (BlockChunkLeft) {
+        Ty ThreadChunkStart = IV;
+        Ty ThreadChunkLeft =
+            ThreadChunk <= BlockChunkLeft ? ThreadChunk : BlockChunkLeft;
 
-      while (ThreadChunkLeft--) {
-        // Given the blocking it's hard to keep track of what to execute.
-        if (IV >= NumIters)
-          return;
+        while (ThreadChunkLeft--) {
+          // Given the blocking it's hard to keep track of what to execute.
+          if (IV >= NumIters)
+            return;
 
-        // Execute the loop body.
-        LoopBody(IV, Arg);
+          // Execute the loop body.
+          LoopBody(IV, Arg);
 
-        if (OneIterationPerThread)
-          return;
+          if (OneIterationPerThread)
+            return;
 
-        ++IV;
+          ++IV;
+        }
+
+        // Take the next chunk assigned to this thread within the block chunk.
+        if (ThreadIteration >= BlockChunkLeft)
+          break;
+        BlockChunkLeft -= ThreadIteration;
+        IV = ThreadChunkStart + ThreadIteration;
       }
 
       // Advance from the chunk start, independent of progress within the chunk.
