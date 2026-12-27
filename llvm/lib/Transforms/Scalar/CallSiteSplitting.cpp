@@ -59,6 +59,7 @@
 #include "ScalarOptions.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
+#include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/IntrinsicInst.h"
@@ -130,7 +131,9 @@ static void recordCondition(CallBase &CB, BasicBlock *From, BasicBlock *To,
 
   ICmpInst *Cmp = cast<ICmpInst>(Cond);
   if (Pred == ICmpInst::ICMP_EQ || Pred == ICmpInst::ICMP_NE)
-    if (isCondRelevantToAnyCallArgument(Cmp, CB))
+    if (isCondRelevantToAnyCallArgument(Cmp, CB) &&
+        canReplacePointersIfEqual(Cmp->getOperand(0), Cmp->getOperand(1),
+                                  CB.getDataLayout()))
       Conditions.push_back({Cmp, From->getTerminator()->getSuccessor(0) == To
                                      ? Pred
                                      : Cmp->getInverseCmpPredicate()});
