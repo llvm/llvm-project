@@ -282,6 +282,11 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/bugprone/std-namespace-modification>` when checking
   lambda closure types used as template arguments.
 
+- Improved {doc}`bugprone-string-literal-with-embedded-nul
+  <clang-tidy/checks/bugprone/string-literal-with-embedded-nul>` to also check
+  `std::basic_string_view` construction and `std::basic_string` construction
+  with an explicit allocator.
+
 - Improved {doc}`bugprone-unchecked-optional-access
   <clang-tidy/checks/bugprone/unchecked-optional-access>` check:
 
@@ -539,6 +544,10 @@ infrastructure are described first, followed by tool-specific sections.
   - Fixed false positives on parentheses that determine the deduced type in
     `decltype((x))` and in the initializers and return statements of
     `decltype(auto)` declarations.
+
+- Improved {doc}`readability-redundant-smartptr-get
+  <clang-tidy/checks/readability/redundant-smartptr-get>` check by diagnosing
+  redundant `get()` calls on smart pointers returned through type aliases.
 
 - Improved {doc}`readability-simplify-boolean-expr
   <clang-tidy/checks/readability/simplify-boolean-expr>` check:

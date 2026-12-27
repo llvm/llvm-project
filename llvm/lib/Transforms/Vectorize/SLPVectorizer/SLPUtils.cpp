@@ -461,12 +461,12 @@ bool isCommutative(const Instruction *I, const Value *ValWithUses,
             all_of(
                 ValWithUses->uses(),
                 [&](const Use &U) {
-                  // Commutative, if icmp eq/ne sub, 0
-                  CmpPredicate Pred;
-                  if (match(U.getUser(),
-                            m_ICmp(Pred, m_Specific(U.get()), m_Zero())) &&
-                      (Pred == ICmpInst::ICMP_EQ || Pred == ICmpInst::ICMP_NE))
-                    return true;
+                  // Commutative, if icmp eq/ne sub, 0 without samesign.
+                  // Swapping operands flips the sign of a nonzero difference.
+                  if (auto *CI = dyn_cast<ICmpInst>(U.getUser()))
+                    return CI->isEquality() && !CI->hasSameSign() &&
+                           CI->getOperand(0) == U.get() &&
+                           match(CI->getOperand(1), m_Zero());
                   // Commutative, if abs(sub nsw, true) or abs(sub, false).
                   // A lane without wrap flags, like an or converted to sub,
                   // does not clear nsw of the vector sub.

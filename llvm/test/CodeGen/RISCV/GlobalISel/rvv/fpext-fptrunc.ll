@@ -95,3 +95,51 @@ define <vscale x 4 x float> @fptrunc_nxv4f64_nxv4f32(<vscale x 4 x double> %a) {
   %r = fptrunc <vscale x 4 x double> %a to <vscale x 4 x float>
   ret <vscale x 4 x float> %r
 }
+
+define <vscale x 1 x double> @fpext_nxv1f16_nxv1f64(<vscale x 1 x half> %a) {
+; CHECK-LABEL: fpext_nxv1f16_nxv1f64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e16, mf4, ta, ma
+; CHECK-NEXT:    vfwcvt.f.f.v v9, v8
+; CHECK-NEXT:    vsetvli zero, zero, e32, mf2, ta, ma
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v9
+; CHECK-NEXT:    ret
+  %r = fpext <vscale x 1 x half> %a to <vscale x 1 x double>
+  ret <vscale x 1 x double> %r
+}
+
+define <vscale x 4 x double> @fpext_nxv4f16_nxv4f64(<vscale x 4 x half> %a) {
+; CHECK-LABEL: fpext_nxv4f16_nxv4f64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; CHECK-NEXT:    vfwcvt.f.f.v v12, v8
+; CHECK-NEXT:    vsetvli zero, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v12
+; CHECK-NEXT:    ret
+  %r = fpext <vscale x 4 x half> %a to <vscale x 4 x double>
+  ret <vscale x 4 x double> %r
+}
+
+define <vscale x 1 x half> @fptrunc_nxv1f64_nxv1f16(<vscale x 1 x double> %a) {
+; CHECK-LABEL: fptrunc_nxv1f64_nxv1f16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, mf2, ta, ma
+; CHECK-NEXT:    vfncvt.rod.f.f.w v9, v8
+; CHECK-NEXT:    vsetvli zero, zero, e16, mf4, ta, ma
+; CHECK-NEXT:    vfncvt.f.f.w v8, v9
+; CHECK-NEXT:    ret
+  %r = fptrunc <vscale x 1 x double> %a to <vscale x 1 x half>
+  ret <vscale x 1 x half> %r
+}
+
+define <vscale x 4 x half> @fptrunc_nxv4f64_nxv4f16(<vscale x 4 x double> %a) {
+; CHECK-LABEL: fptrunc_nxv4f64_nxv4f16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vfncvt.rod.f.f.w v12, v8
+; CHECK-NEXT:    vsetvli zero, zero, e16, m1, ta, ma
+; CHECK-NEXT:    vfncvt.f.f.w v8, v12
+; CHECK-NEXT:    ret
+  %r = fptrunc <vscale x 4 x double> %a to <vscale x 4 x half>
+  ret <vscale x 4 x half> %r
+}
