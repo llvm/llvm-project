@@ -1300,3 +1300,133 @@ define ptr @shl_add_knownbits(ptr %p, i32 %i) {
   %r = getelementptr i8, ptr %p, i32 %shr
   ret ptr %r
 }
+
+define i32 @andi_sh1add(i32 %base, i32 %idx) {
+; RV32I-LABEL: andi_sh1add:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    slli a1, a1, 24
+; RV32I-NEXT:    srli a1, a1, 23
+; RV32I-NEXT:    add a0, a0, a1
+; RV32I-NEXT:    ret
+;
+; RV32ZBA-LABEL: andi_sh1add:
+; RV32ZBA:       # %bb.0:
+; RV32ZBA-NEXT:    slli a1, a1, 24
+; RV32ZBA-NEXT:    srli a1, a1, 23
+; RV32ZBA-NEXT:    add a0, a0, a1
+; RV32ZBA-NEXT:    ret
+;
+; RV32XANDESPERF-LABEL: andi_sh1add:
+; RV32XANDESPERF:       # %bb.0:
+; RV32XANDESPERF-NEXT:    nds.bfoz a1, a1, 1, 8
+; RV32XANDESPERF-NEXT:    add a0, a0, a1
+; RV32XANDESPERF-NEXT:    ret
+  %shl = shl i32 %idx, 1
+  %and = and i32 %shl, 510
+  %add = add i32 %base, %and
+  ret i32 %add
+}
+
+define i32 @andi_sh2add(i32 %base, i32 %idx) {
+; RV32I-LABEL: andi_sh2add:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    slli a1, a1, 24
+; RV32I-NEXT:    srli a1, a1, 22
+; RV32I-NEXT:    add a0, a0, a1
+; RV32I-NEXT:    ret
+;
+; RV32ZBA-LABEL: andi_sh2add:
+; RV32ZBA:       # %bb.0:
+; RV32ZBA-NEXT:    slli a1, a1, 24
+; RV32ZBA-NEXT:    srli a1, a1, 22
+; RV32ZBA-NEXT:    add a0, a0, a1
+; RV32ZBA-NEXT:    ret
+;
+; RV32XANDESPERF-LABEL: andi_sh2add:
+; RV32XANDESPERF:       # %bb.0:
+; RV32XANDESPERF-NEXT:    nds.bfoz a1, a1, 2, 9
+; RV32XANDESPERF-NEXT:    add a0, a0, a1
+; RV32XANDESPERF-NEXT:    ret
+  %shl = shl i32 %idx, 2
+  %and = and i32 %shl, 1020
+  %add = add i32 %base, %and
+  ret i32 %add
+}
+
+define i32 @andi_sh3add(i32 %base, i32 %idx) {
+; RV32I-LABEL: andi_sh3add:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    slli a1, a1, 24
+; RV32I-NEXT:    srli a1, a1, 21
+; RV32I-NEXT:    add a0, a0, a1
+; RV32I-NEXT:    ret
+;
+; RV32ZBA-LABEL: andi_sh3add:
+; RV32ZBA:       # %bb.0:
+; RV32ZBA-NEXT:    slli a1, a1, 24
+; RV32ZBA-NEXT:    srli a1, a1, 21
+; RV32ZBA-NEXT:    add a0, a0, a1
+; RV32ZBA-NEXT:    ret
+;
+; RV32XANDESPERF-LABEL: andi_sh3add:
+; RV32XANDESPERF:       # %bb.0:
+; RV32XANDESPERF-NEXT:    nds.bfoz a1, a1, 3, 10
+; RV32XANDESPERF-NEXT:    add a0, a0, a1
+; RV32XANDESPERF-NEXT:    ret
+  %shl = shl i32 %idx, 3
+  %and = and i32 %shl, 2040
+  %add = add i32 %base, %and
+  ret i32 %add
+}
+
+define i32 @andi_sh3add_2047(i32 %base, i32 %idx) {
+; RV32I-LABEL: andi_sh3add_2047:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    slli a1, a1, 21
+; RV32I-NEXT:    srli a1, a1, 18
+; RV32I-NEXT:    add a0, a0, a1
+; RV32I-NEXT:    ret
+;
+; RV32ZBA-LABEL: andi_sh3add_2047:
+; RV32ZBA:       # %bb.0:
+; RV32ZBA-NEXT:    slli a1, a1, 21
+; RV32ZBA-NEXT:    srli a1, a1, 18
+; RV32ZBA-NEXT:    add a0, a0, a1
+; RV32ZBA-NEXT:    ret
+;
+; RV32XANDESPERF-LABEL: andi_sh3add_2047:
+; RV32XANDESPERF:       # %bb.0:
+; RV32XANDESPERF-NEXT:    nds.bfoz a1, a1, 3, 13
+; RV32XANDESPERF-NEXT:    add a0, a0, a1
+; RV32XANDESPERF-NEXT:    ret
+  %shl = shl i32 %idx, 3
+  %and = and i32 %shl, 16376
+  %add = add i32 %base, %and
+  ret i32 %add
+}
+
+define i32 @andi_sh3add_4095(i32 %base, i32 %idx) {
+; RV32I-LABEL: andi_sh3add_4095:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    slli a1, a1, 20
+; RV32I-NEXT:    srli a1, a1, 17
+; RV32I-NEXT:    add a0, a0, a1
+; RV32I-NEXT:    ret
+;
+; RV32ZBA-LABEL: andi_sh3add_4095:
+; RV32ZBA:       # %bb.0:
+; RV32ZBA-NEXT:    slli a1, a1, 20
+; RV32ZBA-NEXT:    srli a1, a1, 17
+; RV32ZBA-NEXT:    add a0, a0, a1
+; RV32ZBA-NEXT:    ret
+;
+; RV32XANDESPERF-LABEL: andi_sh3add_4095:
+; RV32XANDESPERF:       # %bb.0:
+; RV32XANDESPERF-NEXT:    nds.bfoz a1, a1, 3, 14
+; RV32XANDESPERF-NEXT:    add a0, a0, a1
+; RV32XANDESPERF-NEXT:    ret
+  %shl = shl i32 %idx, 3
+  %and = and i32 %shl, 32760
+  %add = add i32 %base, %and
+  ret i32 %add
+}

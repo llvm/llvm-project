@@ -5086,3 +5086,133 @@ define i64 @exactashr1mul36(i64 %a) {
   %d = mul i64 %c, 36
   ret i64 %d
 }
+
+define i64 @andi_sh1add(i64 %base, i64 %idx) {
+; RV64I-LABEL: andi_sh1add:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    slli a1, a1, 56
+; RV64I-NEXT:    srli a1, a1, 55
+; RV64I-NEXT:    add a0, a0, a1
+; RV64I-NEXT:    ret
+;
+; RV64ZBA-LABEL: andi_sh1add:
+; RV64ZBA:       # %bb.0:
+; RV64ZBA-NEXT:    slli a1, a1, 56
+; RV64ZBA-NEXT:    srli a1, a1, 55
+; RV64ZBA-NEXT:    add a0, a0, a1
+; RV64ZBA-NEXT:    ret
+;
+; RV64XANDESPERF-LABEL: andi_sh1add:
+; RV64XANDESPERF:       # %bb.0:
+; RV64XANDESPERF-NEXT:    nds.bfoz a1, a1, 1, 8
+; RV64XANDESPERF-NEXT:    add a0, a0, a1
+; RV64XANDESPERF-NEXT:    ret
+  %shl = shl i64 %idx, 1
+  %and = and i64 %shl, 510
+  %add = add i64 %base, %and
+  ret i64 %add
+}
+
+define i64 @andi_sh2add(i64 %base, i64 %idx) {
+; RV64I-LABEL: andi_sh2add:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    slli a1, a1, 56
+; RV64I-NEXT:    srli a1, a1, 54
+; RV64I-NEXT:    add a0, a0, a1
+; RV64I-NEXT:    ret
+;
+; RV64ZBA-LABEL: andi_sh2add:
+; RV64ZBA:       # %bb.0:
+; RV64ZBA-NEXT:    slli a1, a1, 56
+; RV64ZBA-NEXT:    srli a1, a1, 54
+; RV64ZBA-NEXT:    add a0, a0, a1
+; RV64ZBA-NEXT:    ret
+;
+; RV64XANDESPERF-LABEL: andi_sh2add:
+; RV64XANDESPERF:       # %bb.0:
+; RV64XANDESPERF-NEXT:    nds.bfoz a1, a1, 2, 9
+; RV64XANDESPERF-NEXT:    add a0, a0, a1
+; RV64XANDESPERF-NEXT:    ret
+  %shl = shl i64 %idx, 2
+  %and = and i64 %shl, 1020
+  %add = add i64 %base, %and
+  ret i64 %add
+}
+
+define i64 @andi_sh3add(i64 %base, i64 %idx) {
+; RV64I-LABEL: andi_sh3add:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    slli a1, a1, 56
+; RV64I-NEXT:    srli a1, a1, 53
+; RV64I-NEXT:    add a0, a0, a1
+; RV64I-NEXT:    ret
+;
+; RV64ZBA-LABEL: andi_sh3add:
+; RV64ZBA:       # %bb.0:
+; RV64ZBA-NEXT:    slli a1, a1, 56
+; RV64ZBA-NEXT:    srli a1, a1, 53
+; RV64ZBA-NEXT:    add a0, a0, a1
+; RV64ZBA-NEXT:    ret
+;
+; RV64XANDESPERF-LABEL: andi_sh3add:
+; RV64XANDESPERF:       # %bb.0:
+; RV64XANDESPERF-NEXT:    nds.bfoz a1, a1, 3, 10
+; RV64XANDESPERF-NEXT:    add a0, a0, a1
+; RV64XANDESPERF-NEXT:    ret
+  %shl = shl i64 %idx, 3
+  %and = and i64 %shl, 2040
+  %add = add i64 %base, %and
+  ret i64 %add
+}
+
+define i64 @andi_sh3add_2047(i64 %base, i64 %idx) {
+; RV64I-LABEL: andi_sh3add_2047:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    slli a1, a1, 53
+; RV64I-NEXT:    srli a1, a1, 50
+; RV64I-NEXT:    add a0, a0, a1
+; RV64I-NEXT:    ret
+;
+; RV64ZBA-LABEL: andi_sh3add_2047:
+; RV64ZBA:       # %bb.0:
+; RV64ZBA-NEXT:    slli a1, a1, 53
+; RV64ZBA-NEXT:    srli a1, a1, 50
+; RV64ZBA-NEXT:    add a0, a0, a1
+; RV64ZBA-NEXT:    ret
+;
+; RV64XANDESPERF-LABEL: andi_sh3add_2047:
+; RV64XANDESPERF:       # %bb.0:
+; RV64XANDESPERF-NEXT:    nds.bfoz a1, a1, 3, 13
+; RV64XANDESPERF-NEXT:    add a0, a0, a1
+; RV64XANDESPERF-NEXT:    ret
+  %shl = shl i64 %idx, 3
+  %and = and i64 %shl, 16376
+  %add = add i64 %base, %and
+  ret i64 %add
+}
+
+define i64 @andi_sh3add_4095(i64 %base, i64 %idx) {
+; RV64I-LABEL: andi_sh3add_4095:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    slli a1, a1, 52
+; RV64I-NEXT:    srli a1, a1, 49
+; RV64I-NEXT:    add a0, a0, a1
+; RV64I-NEXT:    ret
+;
+; RV64ZBA-LABEL: andi_sh3add_4095:
+; RV64ZBA:       # %bb.0:
+; RV64ZBA-NEXT:    slli a1, a1, 52
+; RV64ZBA-NEXT:    srli a1, a1, 49
+; RV64ZBA-NEXT:    add a0, a0, a1
+; RV64ZBA-NEXT:    ret
+;
+; RV64XANDESPERF-LABEL: andi_sh3add_4095:
+; RV64XANDESPERF:       # %bb.0:
+; RV64XANDESPERF-NEXT:    nds.bfoz a1, a1, 3, 14
+; RV64XANDESPERF-NEXT:    add a0, a0, a1
+; RV64XANDESPERF-NEXT:    ret
+  %shl = shl i64 %idx, 3
+  %and = and i64 %shl, 32760
+  %add = add i64 %base, %and
+  ret i64 %add
+}
