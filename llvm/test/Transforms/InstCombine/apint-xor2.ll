@@ -5,8 +5,6 @@
 
 ; CHECK-NOT: xor{{ }}
 
-; END.
-
 
 ; CHECK-LABEL: define{{.*}} @test1(
 ; CHECK-NOT: xor{{ }}

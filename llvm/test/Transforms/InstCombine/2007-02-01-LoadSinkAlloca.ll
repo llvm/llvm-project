@@ -1,5 +1,4 @@
 ; RUN: opt < %s -passes='function(instcombine),function(mem2reg)' -S | FileCheck --implicit-check-not="%B = alloca" %s
-; END.
 
 ; Ensure that instcombine doesn't sink the loads in entry/cond_true into 
 ; cond_next.  Doing so prevents mem2reg from promoting the B alloca.

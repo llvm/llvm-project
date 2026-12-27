@@ -1,5 +1,4 @@
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
-; END.
 
 	%struct.p = type <{ i8, i32 }>
 @t = global %struct.p <{ i8 1, i32 10 }>		; <ptr> [#uses=1]

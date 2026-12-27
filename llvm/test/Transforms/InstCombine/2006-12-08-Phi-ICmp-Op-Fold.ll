@@ -1,5 +1,4 @@
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
-; END.
 target datalayout = "e-p:32:32"
 target triple = "i686-pc-linux-gnu"
 	%struct.point = type { i32, i32 }

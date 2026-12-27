@@ -15,8 +15,6 @@
 
 ; CHECK-NOT: or{{ }}
 
-; END.
-
 ; CHECK-LABEL: define{{.*}} @test1(
 ; CHECK-NOT: or{{ }}
 define i17 @test1(i17 %X, i17 %Y) {
