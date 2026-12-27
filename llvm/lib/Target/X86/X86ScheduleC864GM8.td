@@ -231,6 +231,9 @@ def : SchedAlias<WriteFCMOV, C4GM8WriteMicrocoded>;
 def : SchedAlias<WriteLDMXCSR, C4GM8WriteMicrocoded>;
 def : SchedAlias<WriteSTMXCSR, C4GM8WriteMicrocoded>;
 
+// marking WriteUnsupported as Unsupported
+defm : X86WriteResPairUnsupported<WriteUnsupported>;
+
 // Integer Instructions
 
 defm : C4GM8WriteRes<WriteRMW, [C4GM8AGU, C4GM8Store], C864GM8Model.StoreLatency, [1, 1], 0>;
@@ -471,11 +474,9 @@ defm : C4GM8WriteResFPPair<WriteFAddY, [C4GM8FPU13], 3>;
 defm : C4GM8WriteResFPPair<WriteFAddZ, [C4GM8FPU13], 3, [2], 1>;
 defm : C4GM8WriteResFPPair<WriteFHAdd, [C4GM8FPU13], 7, [8], 4, 3>;
 defm : C4GM8WriteResFPPair<WriteFHAddY, [C4GM8FPU13], 7, [8], 4, 3>;
-defm : X86WriteResPairUnsupported<WriteFHAddZ>;
 defm : C4GM8WriteResFPPair<WritePHAdd, [C4GM8FPU13], 3, [8], 4, 3>;
 defm : C4GM8WriteResFPPair<WritePHAddX, [C4GM8FPU13], 3, [8], 4, 3>;
 defm : C4GM8WriteResFPPair<WritePHAddY, [C4GM8FPU13], 3, [8], 4, 3>;
-defm : X86WriteResPairUnsupported<WritePHAddZ>;
 defm : C4GM8WriteResFPPair<WriteFMul, [C4GM8FPU02], 3>;
 defm : C4GM8WriteResFPPair<WriteFMulX, [C4GM8FPU02], 3>;
 defm : C4GM8WriteResFPPair<WriteFMulY, [C4GM8FPU02], 3>;
