@@ -705,14 +705,15 @@ bool LoongArchInstrInfo::analyzeBranch(MachineBasicBlock &MBB,
     return false;
 
   // Count the number of terminators and find the first unconditional or
-  // indirect branch.
+  // indirect branch. Skip an indirect branch that isn't a barrier, such as an
+  // INLINEASM_BR: it can fall through, so the branch after it isn't dead.
   MachineBasicBlock::iterator FirstUncondOrIndirectBr = MBB.end();
   int NumTerminators = 0;
   for (auto J = I.getReverse(); J != MBB.rend() && isUnpredicatedTerminator(*J);
        J++) {
     NumTerminators++;
     if (J->getDesc().isUnconditionalBranch() ||
-        J->getDesc().isIndirectBranch()) {
+        (J->getDesc().isIndirectBranch() && J->getDesc().isBarrier())) {
       FirstUncondOrIndirectBr = J.getReverse();
     }
   }
@@ -953,7 +954,8 @@ unsigned LoongArchInstrInfo::removeBranch(MachineBasicBlock &MBB,
   if (I == MBB.end())
     return 0;
 
-  if (!I->getDesc().isBranch())
+  // An INLINEASM_BR isn't a branch that insertBranch() can put back.
+  if (!I->getDesc().isBranch() || I->getOpcode() == TargetOpcode::INLINEASM_BR)
     return 0;
 
   // Remove the branch.

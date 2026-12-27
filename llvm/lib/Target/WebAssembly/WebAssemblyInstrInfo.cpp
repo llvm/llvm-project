@@ -155,7 +155,8 @@ unsigned WebAssemblyInstrInfo::removeBranch(MachineBasicBlock &MBB,
     --I;
     if (I->isDebugInstr())
       continue;
-    if (!I->isTerminator())
+    // An INLINEASM_BR isn't a branch that insertBranch() can put back.
+    if (!I->isTerminator() || I->getOpcode() == TargetOpcode::INLINEASM_BR)
       break;
     // Remove the branch.
     I->eraseFromParent();
