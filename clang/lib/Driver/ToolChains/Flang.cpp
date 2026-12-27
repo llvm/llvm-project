@@ -283,6 +283,7 @@ void Flang::addDebugOptions(const llvm::opt::ArgList &Args, const JobAction &JA,
                    options::OPT_pedantic,
                    options::OPT_std_EQ,
                    options::OPT_W_Joined,
+                   options::OPT_fmax_errors_EQ,
                    options::OPT_fconvert_EQ,
                    options::OPT_fpass_plugin_EQ,
                    options::OPT_fpass_plugin_arg_EQ,
@@ -297,6 +298,10 @@ void Flang::addDebugOptions(const llvm::opt::ArgList &Args, const JobAction &JA,
                    options::OPT_fopenacc_multiple_names_in_routine,
                    options::OPT_fno_openacc_multiple_names_in_routine,
                    options::OPT_finstrument_functions});
+
+  // Forward whichever of -fbacktrace/-fno-backtrace appears last. Pass
+  // neither when the user did not specify one; the frontend default is on.
+  Args.addLastArg(CmdArgs, options::OPT_fbacktrace, options::OPT_fno_backtrace);
 
   llvm::codegenoptions::DebugInfoKind DebugInfoKind;
   bool hasDwarfNArg = getDwarfNArg(Args) != nullptr;

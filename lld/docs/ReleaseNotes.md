@@ -32,6 +32,13 @@ from the [LLVM releases web site](https://llvm.org/releases/).
 * Added `--pass-plugin-arg=<plugin>,<arg>`, which passes `<arg>` to the pass plugin named `<plugin>`.
 * `--mmap-output-file` and `--no-mmap-output-file` were swapped in LLVM 21 and 22.
   They now mean what they say again; the default behavior is unchanged.
+* ELF linker scripts now support `EXCLUDE_FILE` before a filename pattern.
+  `EXCLUDE_FILE(foo.o) *(.text .rodata)` excludes both sections from `foo.o`.
+  Inside the list, `EXCLUDE_FILE` now applies only to the next pattern, so
+  `*(EXCLUDE_FILE(foo.o) .text .rodata)` still matches `.rodata` from `foo.o`.
+* With `--gc-sections`, `KEEP` now honors `EXCLUDE_FILE` whether it appears
+  before the filename pattern or inside the section list. Sections excluded
+  from a `KEEP` rule remain eligible for garbage collection.
 
 ### Breaking changes
 
