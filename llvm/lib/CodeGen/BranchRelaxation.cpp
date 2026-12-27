@@ -575,18 +575,16 @@ bool BranchRelaxation::fixupConditionalBranch(MachineInstr &MI) {
   return true;
 }
 
-/// Return true if an INLINEASM_BR in \p MBB can go to \p Succ.
+/// Return true if \p MBB's INLINEASM_BR can go to \p Succ.
 static bool hasInlineAsmBrTo(const MachineBasicBlock &MBB,
                              const MachineBasicBlock *Succ) {
   if (!Succ->isInlineAsmBrIndirectTarget())
     return false;
 
-  return any_of(MBB.instrs(), [Succ](const MachineInstr &MI) {
-    return MI.getOpcode() == TargetOpcode::INLINEASM_BR &&
-           any_of(MI.operands(), [Succ](const MachineOperand &MO) {
-             return MO.isMBB() && MO.getMBB() == Succ;
-           });
-  });
+  const MachineInstr *AsmBr = MBB.getInlineAsmBr();
+  return AsmBr && any_of(AsmBr->operands(), [Succ](const MachineOperand &MO) {
+           return MO.isMBB() && MO.getMBB() == Succ;
+         });
 }
 
 bool BranchRelaxation::fixupUnconditionalBranch(MachineInstr &MI) {
