@@ -783,9 +783,8 @@ struct WarpOpElementwise : public WarpDistributionPattern {
     for (OpOperand &operand : elementWise->getOpOperands()) {
       Type targetType = operand.get().getType();
       if (auto operandType = dyn_cast<VectorType>(targetType)) {
-        auto vecType = dyn_cast<VectorType>(distributedVal.getType());
-        assert(vecType &&
-               "unexpected yield of vector from op with scalar result type");
+        // Vector operands imply a vector result for elementwise ops.
+        auto vecType = cast<VectorType>(distributedVal.getType());
         targetType =
             VectorType::get(vecType.getShape(), operandType.getElementType());
       }
