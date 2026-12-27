@@ -24,6 +24,7 @@ define void @fn1(ptr byval(%struct.S0) align 8 %p1) {
 ; CHECK:       [[IF_THEN6]]:
 ; CHECK-NEXT:    [[F3:%.*]] = getelementptr inbounds [[STRUCT_S0]], ptr [[P1]], i64 0, i32 2
 ; CHECK-NEXT:    [[F5:%.*]] = getelementptr inbounds [[STRUCT_S0]], ptr [[P1]], i64 0, i32 3
+; CHECK-NEXT:    [[BF_LOAD38_PRE:%.*]] = load i16, ptr [[F5]], align 8
 ; CHECK-NEXT:    br label %[[IF_END36:.*]]
 ; CHECK:       [[FOR_COND18]]:
 ; CHECK-NEXT:    call void @fn4()
@@ -37,12 +38,12 @@ define void @fn1(ptr byval(%struct.S0) align 8 %p1) {
 ; CHECK-NEXT:    [[BF_LOAD27:%.*]] = load i16, ptr [[F526]], align 8
 ; CHECK-NEXT:    br label %[[IF_END36]]
 ; CHECK:       [[IF_END36]]:
+; CHECK-NEXT:    [[BF_LOAD38:%.*]] = phi i16 [ poison, %[[FOR_COND18_IF_END36_CRIT_EDGE]] ], [ poison, %[[IF_END]] ], [ [[BF_LOAD38_PRE]], %[[IF_THEN6]] ]
 ; CHECK-NEXT:    [[F537:%.*]] = getelementptr inbounds [[STRUCT_S0]], ptr [[P1]], i64 0, i32 3
-; CHECK-NEXT:    [[BF_LOAD38:%.*]] = load i16, ptr [[F537]], align 8
 ; CHECK-NEXT:    [[BF_CLEAR39:%.*]] = and i16 [[BF_LOAD38]], -16384
 ; CHECK-NEXT:    br label %[[IF_END40]]
 ; CHECK:       [[IF_END40]]:
-; CHECK-NEXT:    [[BF_LOAD522:%.*]] = phi i16 [ [[BF_LOAD38]], %[[IF_END36]] ], [ poison, %[[IF_THEN]] ]
+; CHECK-NEXT:    [[BF_LOAD52:%.*]] = phi i16 [ [[BF_LOAD38]], %[[IF_END36]] ], [ poison, %[[IF_THEN]] ]
 ; CHECK-NEXT:    [[F6:%.*]] = getelementptr inbounds [[STRUCT_S0]], ptr [[P1]], i64 0, i32 4
 ; CHECK-NEXT:    [[TMP18:%.*]] = load i32, ptr [[F6]], align 4
 ; CHECK-NEXT:    call void @fn2(i32 [[TMP18]])
@@ -50,16 +51,11 @@ define void @fn1(ptr byval(%struct.S0) align 8 %p1) {
 ; CHECK-NEXT:    [[TMP19:%.*]] = load i32, ptr [[F8]], align 4
 ; CHECK-NEXT:    [[TOBOOL41:%.*]] = icmp eq i32 [[TMP19]], 0
 ; CHECK-NEXT:    br i1 true, label %[[IF_END40_IF_END50_CRIT_EDGE:.*]], label %[[IF_THEN42:.*]]
-; CHECK:       [[IF_END40_IF_END50_CRIT_EDGE]]:
-; CHECK-NEXT:    [[F551_PHI_TRANS_INSERT:%.*]] = getelementptr inbounds [[STRUCT_S0]], ptr [[P1]], i64 0, i32 3
-; CHECK-NEXT:    [[BF_LOAD52_PRE:%.*]] = load i16, ptr [[F551_PHI_TRANS_INSERT]], align 8
-; CHECK-NEXT:    br label %[[IF_END50:.*]]
 ; CHECK:       [[IF_THEN42]]:
 ; CHECK-NEXT:    [[F547:%.*]] = getelementptr inbounds [[STRUCT_S0]], ptr [[P1]], i64 0, i32 3
 ; CHECK-NEXT:    [[BF_LOAD48:%.*]] = load i16, ptr [[F547]], align 8
-; CHECK-NEXT:    br label %[[IF_END50]]
-; CHECK:       [[IF_END50]]:
-; CHECK-NEXT:    [[BF_LOAD52:%.*]] = phi i16 [ [[BF_LOAD52_PRE]], %[[IF_END40_IF_END50_CRIT_EDGE]] ], [ [[BF_LOAD522]], %[[IF_THEN42]] ]
+; CHECK-NEXT:    br label %[[IF_END40_IF_END50_CRIT_EDGE]]
+; CHECK:       [[IF_END40_IF_END50_CRIT_EDGE]]:
 ; CHECK-NEXT:    [[F551:%.*]] = getelementptr inbounds [[STRUCT_S0]], ptr [[P1]], i64 0, i32 3
 ; CHECK-NEXT:    [[BF_CLEAR53:%.*]] = and i16 [[BF_LOAD52]], -16384
 ; CHECK-NEXT:    ret void

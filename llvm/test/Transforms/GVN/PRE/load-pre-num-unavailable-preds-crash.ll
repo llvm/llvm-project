@@ -10,25 +10,18 @@ define void @e() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br i1 true, label %[[FOR_END4:.*]], label %[[ENTRY_C_CRIT_EDGE:.*]]
 ; CHECK:       [[ENTRY_C_CRIT_EDGE]]:
-; CHECK-NEXT:    [[DOTPRE1:%.*]] = load i32, ptr null, align 4
 ; CHECK-NEXT:    br label %[[C:.*]]
 ; CHECK:       [[FOR_END4]]:
 ; CHECK-NEXT:    store i32 0, ptr getelementptr inbounds nuw (i8, ptr @b, i64 4), align 4
 ; CHECK-NEXT:    [[DOTPRE:%.*]] = load i32, ptr null, align 4
 ; CHECK-NEXT:    br label %[[FOR_COND5:.*]]
 ; CHECK:       [[FOR_COND5]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = phi i32 [ [[TMP1:%.*]], %[[C]] ], [ [[DOTPRE]], %[[FOR_END4]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1:%.*]], %[[C]] ], [ 0, %[[FOR_END4]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = phi i32 [ [[TMP1]], %[[C]] ], [ [[DOTPRE]], %[[FOR_END4]] ]
 ; CHECK-NEXT:    [[CMP6:%.*]] = icmp eq i32 [[TMP0]], 0
-; CHECK-NEXT:    br i1 [[CMP6]], label %[[FOR_COND5_C_CRIT_EDGE:.*]], label %[[FOR_END8:.*]]
-; CHECK:       [[FOR_COND5_C_CRIT_EDGE]]:
-; CHECK-NEXT:    [[DOTPRE2:%.*]] = load i32, ptr getelementptr inbounds nuw (i8, ptr @b, i64 4), align 4
-; CHECK-NEXT:    br label %[[C]]
+; CHECK-NEXT:    br i1 [[CMP6]], label %[[C]], label %[[FOR_END8:.*]]
 ; CHECK:       [[C]]:
-; CHECK-NEXT:    [[TMP1]] = phi i32 [ poison, %[[ENTRY_C_CRIT_EDGE]] ], [ [[DOTPRE2]], %[[FOR_COND5_C_CRIT_EDGE]] ]
-; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[DOTPRE1]], %[[ENTRY_C_CRIT_EDGE]] ], [ 0, %[[FOR_COND5_C_CRIT_EDGE]] ]
-; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[TMP2]], 1
-; CHECK-NEXT:    [[IDXPROM:%.*]] = zext i32 [[ADD]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [4 x i8], ptr @b, i64 [[IDXPROM]]
+; CHECK-NEXT:    [[TMP1]] = phi i32 [ poison, %[[ENTRY_C_CRIT_EDGE]] ], [ [[TMP2]], %[[FOR_COND5]] ]
 ; CHECK-NEXT:    store i32 [[TMP1]], ptr null, align 4
 ; CHECK-NEXT:    br label %[[FOR_COND5]]
 ; CHECK:       [[FOR_END8]]:
