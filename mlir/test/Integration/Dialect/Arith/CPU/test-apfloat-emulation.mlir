@@ -31,6 +31,12 @@ func.func @denormal_f8() -> f8E4M3FN {
   return %cst : f8E4M3FN
 }
 
+// Put the divisor in a separate function so that remf is not constant-folded.
+func.func @divisor_f8() -> f8E4M3FN {
+  %cst = arith.constant 0.75 : f8E4M3FN
+  return %cst : f8E4M3FN
+}
+
 func.func @entry() {
   %a1 = arith.constant 1.4 : f8E4M3FN
   %a2 = arith.constant 1.4 : f32
@@ -72,6 +78,13 @@ func.func @entry() {
   // Bit pattern: 10, interpreted as signed integer: -2
   %cvt_int_unsigned = arith.fptoui %cvt : f8E4M3FN to i2
   vector.print %cvt_int_unsigned : i2
+
+  // remf has fmod semantics: 2.0 rem 0.75 = 0.5 (not IEEE remainder -0.25).
+  %two = arith.constant 2.0 : f8E4M3FN
+  %divisor = func.call @divisor_f8() : () -> f8E4M3FN
+  %rem = arith.remf %two, %divisor : f8E4M3FN
+  // CHECK-NEXT: 0.5
+  vector.print %rem : f8E4M3FN
 
   // CHECK-NEXT: -6
   // Bit pattern: 1...11110111, interpreted as signed: -9
