@@ -763,15 +763,15 @@ let Predicates = [UseHVX] in {
   def: Pat<(VecQ8 (trunc HVI8:$Vs)),
            (V6_vandvrt HvxVR:$Vs, (ToI32 0x01010101))>;
   def: Pat<(VecQ16 (trunc HVI16:$Vs)),
-           (V6_vandvrt HvxVR:$Vs, (ToI32 0x01010101))>;
+           (V6_vgtuh (V6_vaslh $Vs, (ToI32 15)), (V6_vd0))>;
   def: Pat<(VecQ32 (trunc HVI32:$Vs)),
-           (V6_vandvrt HvxVR:$Vs, (ToI32 0x01010101))>;
+           (V6_vgtuw (V6_vaslw $Vs, (ToI32 31)), (V6_vd0))>;
   def: Pat<(VecQ8 (trunc HWI16:$Vss)),
-           (Combineq(VecQ16(V6_vandvrt (HiVec $Vss), (ToI32 0x01010101))),
-           (VecQ16 (V6_vandvrt (LoVec $Vss), (ToI32 0x01010101))))>;
+           (Combineq (VecQ16 (V6_vgtuh (V6_vaslh (HiVec $Vss), (ToI32 15)), (V6_vd0))),
+                     (VecQ16 (V6_vgtuh (V6_vaslh (LoVec $Vss), (ToI32 15)), (V6_vd0))))>;
   def: Pat<(VecQ16 (trunc HWI32:$Vss)),
-           (Combineq(VecQ32(V6_vandvrt (HiVec $Vss), (ToI32 0x01010101))),
-           (VecQ32 (V6_vandvrt (LoVec $Vss), (ToI32 0x01010101))))>;
+           (Combineq (VecQ32 (V6_vgtuw (V6_vaslw (HiVec $Vss), (ToI32 31)), (V6_vd0))),
+                     (VecQ32 (V6_vgtuw (V6_vaslw (LoVec $Vss), (ToI32 31)), (V6_vd0))))>;
 }
 
 let Predicates = [UseHVX] in {

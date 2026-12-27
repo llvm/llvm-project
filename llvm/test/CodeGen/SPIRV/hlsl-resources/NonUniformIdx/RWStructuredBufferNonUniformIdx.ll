@@ -4,10 +4,10 @@
 ; CHECK-DAG: OpCapability Shader
 ; CHECK-DAG: OpCapability ShaderNonUniformEXT
 ; CHECK-DAG: OpCapability StorageBufferArrayNonUniformIndexingEXT
-; CHECK-DAG: OpDecorate {{%[0-9]+}} NonUniformEXT
-; CHECK-DAG: OpDecorate {{%[0-9]+}} NonUniformEXT
-; CHECK-DAG: OpDecorate {{%[0-9]+}} NonUniformEXT
-; CHECK-DAG: OpDecorate {{%[0-9]+}} NonUniformEXT
+; CHECK-DAG: OpDecorate %[[#]] NonUniformEXT
+; CHECK-DAG: OpDecorate %[[#]] NonUniformEXT
+; CHECK-DAG: OpDecorate %[[#]] NonUniformEXT
+; CHECK-DAG: OpDecorate %[[#]] NonUniformEXT
 ; CHECK-DAG: OpDecorate %[[#access1:]] NonUniformEXT
 @ReadWriteStructuredBuf.str = private unnamed_addr constant [23 x i8] c"ReadWriteStructuredBuf\00", align 1
 
@@ -21,7 +21,7 @@ entry:
   %4 = load <4 x i32>, ptr addrspace(11) %3, align 16
   %vecins.i = insertelement <4 x i32> %4, i32 99, i64 0
 ; CHECK: %[[#access1]] = OpAccessChain {{.*}}
-; CHECK: OpStore %[[#access1]] {{%[0-9]+}}
+; CHECK: OpStore %[[#access1]] %[[#]]
   store <4 x i32> %vecins.i, ptr addrspace(11) %3, align 16
   ret void
 }

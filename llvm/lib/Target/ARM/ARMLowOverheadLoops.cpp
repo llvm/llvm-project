@@ -355,7 +355,6 @@ namespace {
     ReachingDefInfo &RDI;
     const TargetRegisterInfo &TRI;
     const ARMBaseInstrInfo &TII;
-    MachineFunction *MF = nullptr;
     MachineBasicBlock::iterator StartInsertPt;
     MachineBasicBlock *StartInsertBB = nullptr;
     MachineInstr *Start = nullptr;
@@ -375,7 +374,6 @@ namespace {
                     const TargetRegisterInfo &TRI, const ARMBaseInstrInfo &TII)
         : ML(ML), MLI(MLI), RDI(RDI), TRI(TRI), TII(TII),
           TPNumElements(MachineOperand::CreateImm(0)) {
-      MF = ML.getHeader()->getParent();
       if (auto *MBB = ML.getLoopPreheader())
         Preheader = MBB;
       else if (auto *MBB = MLI.findLoopPreheader(&ML, true, true))

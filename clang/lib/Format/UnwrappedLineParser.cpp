@@ -516,13 +516,20 @@ void UnwrappedLineParser::calculateBraceTypes(bool ExpectClassBody) {
   SmallVector<StackEntry, 8> LBraceStack;
   assert(Tok->is(tok::l_brace));
 
+  const FormatToken *BeforeMacro = nullptr;
   do {
     auto *NextTok = Tokens->getNextNonComment();
+    const FormatToken *PreviousTokenForNext = Tok;
+    // A macro replacement token is not adjacent to the surrounding code.
+    if (BeforeMacro && NextTok->HasUnescapedNewline)
+      PreviousTokenForNext = std::exchange(BeforeMacro, nullptr);
 
     if (!Line->InMacroBody && !Style.isTableGen()) {
       // Skip PPDirective lines (except macro definitions) and comments.
       while (NextTok->is(tok::hash)) {
         NextTok = Tokens->getNextToken();
+        if (NextTok->is(tok::pp_define))
+          BeforeMacro = PreviousTokenForNext;
         if (NextTok->isOneOf(tok::pp_not_keyword, tok::pp_define))
           break;
         do {
@@ -663,7 +670,7 @@ void UnwrappedLineParser::calculateBraceTypes(bool ExpectClassBody) {
       break;
     }
 
-    PrevTok = Tok;
+    PrevTok = PreviousTokenForNext;
     Tok = NextTok;
   } while (Tok->isNot(tok::eof) && !LBraceStack.empty());
 
@@ -5404,14 +5411,14 @@ void UnwrappedLineParser::readToken(int LevelDifference) {
       PreviousWasComment = FormatTok->is(tok::comment);
       FirstNonCommentOnLine = IsFirstNonCommentOnLine(
           FirstNonCommentOnLine, *FormatTok, PreviousWasComment);
-      // If the #endif of a potential include guard is the last thing in the
-      // file, then we found an include guard.
+      // An include guard must enclose the whole file.
       if (IsEndIf && PP.IncludeGuard == IG_Defined && PP.BranchLevel == -1 &&
-          getIncludeGuardState(Style.IndentPPDirectives) == IG_Inited &&
-          (eof() ||
-           (PreviousWasComment &&
-            Tokens->peekNextToken(/*SkipComment=*/true)->is(tok::eof)))) {
-        PP.IncludeGuard = IG_Found;
+          getIncludeGuardState(Style.IndentPPDirectives) == IG_Inited) {
+        const bool EndsFile =
+            eof() ||
+            (PreviousWasComment &&
+             Tokens->peekNextToken(/*SkipComment=*/true)->is(tok::eof));
+        PP.IncludeGuard = EndsFile ? IG_Found : IG_Rejected;
       }
     }
 

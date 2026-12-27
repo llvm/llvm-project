@@ -112,7 +112,7 @@ bool SBFunction::GetDescription(SBStream &s) {
              m_opaque_ptr->GetID(), m_opaque_ptr->GetName().AsCString(""));
     Type *func_type = m_opaque_ptr->GetType();
     if (func_type)
-      s.Printf(", type = %s", func_type->GetName().AsCString(""));
+      s.Printf(", type = %s", func_type->GetName().c_str());
     return true;
   }
   s.Printf("No value");

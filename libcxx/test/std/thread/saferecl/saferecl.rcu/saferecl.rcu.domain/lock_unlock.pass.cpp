@@ -27,6 +27,7 @@
 #include <rcu>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "make_test_thread.h"
 #include "test_macros.h"
