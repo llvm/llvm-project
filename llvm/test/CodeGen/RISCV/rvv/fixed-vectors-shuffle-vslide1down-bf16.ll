@@ -46,18 +46,14 @@ define <4 x bfloat> @vslide1down_4xbf16_inverted(<4 x bfloat> %v, bfloat %b) {
 ; ZVFBFA-LABEL: vslide1down_4xbf16_inverted:
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetivli zero, 4, e16alt, mf2, ta, ma
-; ZVFBFA-NEXT:    vfmv.s.f v9, fa0
-; ZVFBFA-NEXT:    vslidedown.vi v8, v8, 1
-; ZVFBFA-NEXT:    vslideup.vi v8, v9, 3
+; ZVFBFA-NEXT:    vfslide1down.vf v8, v8, fa0
 ; ZVFBFA-NEXT:    ret
 ;
 ; ZVFBFMIN-LABEL: vslide1down_4xbf16_inverted:
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    fmv.x.h a0, fa0
 ; ZVFBFMIN-NEXT:    vsetivli zero, 4, e16, mf2, ta, ma
-; ZVFBFMIN-NEXT:    vslidedown.vi v8, v8, 1
-; ZVFBFMIN-NEXT:    vmv.s.x v9, a0
-; ZVFBFMIN-NEXT:    vslideup.vi v8, v9, 3
+; ZVFBFMIN-NEXT:    vslide1down.vx v8, v8, a0
 ; ZVFBFMIN-NEXT:    ret
   %v1 = shufflevector <4 x bfloat> %v, <4 x bfloat> poison, <4 x i32> <i32 1, i32 2, i32 3, i32 poison>
   %v2 = insertelement <4 x bfloat> %v1, bfloat %b, i64 3

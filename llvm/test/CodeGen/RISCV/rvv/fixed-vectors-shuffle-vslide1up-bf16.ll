@@ -49,10 +49,8 @@ define <4 x bfloat> @vslide1up_4xbf16(<4 x bfloat> %v, bfloat %b) {
 define <4 x bfloat> @vslide1up_4xbf16_inverted(<4 x bfloat> %v, bfloat %b) {
 ; ZVFBFA-LABEL: vslide1up_4xbf16_inverted:
 ; ZVFBFA:       # %bb.0:
-; ZVFBFA-NEXT:    vsetivli zero, 4, e16, mf2, ta, ma
-; ZVFBFA-NEXT:    vslideup.vi v9, v8, 1
-; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, mf2, tu, ma
-; ZVFBFA-NEXT:    vfmv.s.f v9, fa0
+; ZVFBFA-NEXT:    vsetivli zero, 4, e16alt, mf2, ta, ma
+; ZVFBFA-NEXT:    vfslide1up.vf v9, v8, fa0
 ; ZVFBFA-NEXT:    vmv1r.v v8, v9
 ; ZVFBFA-NEXT:    ret
 ;
@@ -60,9 +58,7 @@ define <4 x bfloat> @vslide1up_4xbf16_inverted(<4 x bfloat> %v, bfloat %b) {
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    fmv.x.h a0, fa0
 ; ZVFBFMIN-NEXT:    vsetivli zero, 4, e16, mf2, ta, ma
-; ZVFBFMIN-NEXT:    vslideup.vi v9, v8, 1
-; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, mf2, tu, ma
-; ZVFBFMIN-NEXT:    vmv.s.x v9, a0
+; ZVFBFMIN-NEXT:    vslide1up.vx v9, v8, a0
 ; ZVFBFMIN-NEXT:    vmv1r.v v8, v9
 ; ZVFBFMIN-NEXT:    ret
   %v1 = shufflevector <4 x bfloat> %v, <4 x bfloat> poison, <4 x i32> <i32 poison, i32 0, i32 1, i32 2>

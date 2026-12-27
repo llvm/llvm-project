@@ -5984,6 +5984,17 @@ static SDValue compressShuffleOfShuffles(ShuffleVectorSDNode *SVN,
                               NewMask);
 }
 
+// Return true if the mask could describe a slide of Mask.size() - abs(Offset)
+// elements from concat_vector(V1, V2)[Base:] to [Offset:].
+static bool isSlideMask(ArrayRef<int> Mask, unsigned Base, int Offset) {
+  const unsigned S = (Offset > 0) ? 0 : -Offset;
+  const unsigned E = Mask.size() - ((Offset > 0) ? Offset : 0);
+  for (unsigned I = S; I != E; ++I)
+    if (Mask[I] >= 0 && (unsigned)Mask[I] != Base + I + Offset)
+      return false;
+  return true;
+}
+
 /// Match v(f)slide1up/down idioms.  These operations involve sliding
 /// N-1 elements to make room for an inserted scalar at one end.
 static SDValue lowerVECTOR_SHUFFLEAsVSlide1(const SDLoc &DL, MVT VT,
@@ -6001,17 +6012,6 @@ static SDValue lowerVECTOR_SHUFFLEAsVSlide1(const SDLoc &DL, MVT VT,
   SDValue Splat = cast<BuildVectorSDNode>(V1)->getSplatValue();
   if (!Splat)
     return SDValue();
-
-  // Return true if the mask could describe a slide of Mask.size() - 1
-  // elements from concat_vector(V1, V2)[Base:] to [Offset:].
-  auto isSlideMask = [](ArrayRef<int> Mask, unsigned Base, int Offset) {
-    const unsigned S = (Offset > 0) ? 0 : -Offset;
-    const unsigned E = Mask.size() - ((Offset > 0) ? Offset : 0);
-    for (unsigned i = S; i != E; ++i)
-      if (Mask[i] >= 0 && (unsigned)Mask[i] != Base + i + Offset)
-        return false;
-    return true;
-  };
 
   const unsigned NumElts = VT.getVectorNumElements();
   bool IsVSlidedown = isSlideMask(Mask, OpsSwapped ? 0 : NumElts, 1);
@@ -25238,7 +25238,8 @@ static SDValue performBUILD_VECTORCombine(SDNode *N, SelectionDAG &DAG,
 
   assert(!VT.isScalableVector() && "unexpected build vector");
 
-  if (VT.getVectorNumElements() == 1)
+  if (VT.getVectorNumElements() == 1 ||
+      cast<BuildVectorSDNode>(N)->getSplatValue())
     return SDValue();
 
   const unsigned Opcode = N->op_begin()->getNode()->getOpcode();
@@ -25415,9 +25416,73 @@ static SDValue performVECREDUCECombine(SDNode *N, SelectionDAG &DAG,
   return SDValue();
 }
 
-static SDValue performINSERT_VECTOR_ELTCombine(SDNode *N, SelectionDAG &DAG,
-                                               const RISCVSubtarget &Subtarget,
-                                               const RISCVTargetLowering &TLI) {
+// Combine insert_vector_elt (vector_shuffle V1, V2, Mask), InVal, Elt into
+// a slide1up/slide1down-shaped vector_shuffle when Elt is 0 or NumElts - 1
+// and all other non-undef lanes slide a single source vector by 1.
+static SDValue combineInsertEltOfSlideShuffle(SDNode *N, SelectionDAG &DAG,
+                                              const RISCVSubtarget &Subtarget) {
+  SDValue InVec = N->getOperand(0);
+  SDValue InVal = N->getOperand(1);
+  EVT VT = N->getValueType(0);
+  if (InVec.getOpcode() != ISD::VECTOR_SHUFFLE || !VT.isSimple() ||
+      InVal.isUndef())
+    return SDValue();
+
+  MVT VecVT = VT.getSimpleVT();
+  unsigned NumElts = VecVT.getVectorNumElements();
+  if (NumElts <= 1 || !useRVVForFixedLengthVectorVT(VecVT, Subtarget))
+    return SDValue();
+
+  // Skip i1 masks (no vslide1up/down on mask registers) and integer elements
+  // wider than XLEN (e.g., i64 on RV32, where a BUILD_VECTOR scalar would
+  // spill to the stack instead of lowering via two i32 vslide1downs).
+  MVT EltVT = VecVT.getVectorElementType();
+  if (EltVT == MVT::i1 ||
+      (EltVT.isInteger() && EltVT.bitsGT(Subtarget.getXLenVT())))
+    return SDValue();
+
+  auto *IndexC = dyn_cast<ConstantSDNode>(N->getOperand(2));
+  if (!IndexC)
+    return SDValue();
+  uint64_t Elt = IndexC->getZExtValue();
+  bool IsSlideUp = (Elt == 0);
+  if (!IsSlideUp && Elt != NumElts - 1)
+    return SDValue();
+
+  auto *SVN = cast<ShuffleVectorSDNode>(InVec);
+  ArrayRef<int> Mask = SVN->getMask();
+  int Offset = IsSlideUp ? -1 : 1;
+  unsigned Start = IsSlideUp ? 1 : 0;
+  if (!any_of(Mask.slice(Start, NumElts - 1), [](int M) { return M >= 0; }))
+    return SDValue();
+
+  SDValue Src;
+  if (isSlideMask(Mask, 0, Offset))
+    Src = SVN->getOperand(0);
+  else if (isSlideMask(Mask, NumElts, Offset))
+    Src = SVN->getOperand(1);
+  if (!Src || Src.isUndef())
+    return SDValue();
+
+  SDLoc DL(N);
+  SmallVector<int, 16> NewMask(NumElts, -1);
+  NewMask[Elt] = NumElts;
+  for (unsigned I = Start, E = Start + NumElts - 1; I != E; ++I)
+    if (Mask[I] >= 0)
+      NewMask[I] = I + Offset;
+
+  SmallVector<SDValue, 16> BuildOps(NumElts,
+                                    DAG.getUNDEF(InVal.getValueType()));
+  BuildOps[0] = InVal;
+  SDValue ScalarVec = DAG.getBuildVector(VecVT, DL, BuildOps);
+  return DAG.getVectorShuffle(VecVT, DL, Src, ScalarVec, NewMask);
+}
+
+static SDValue
+performINSERT_VECTOR_ELTCombine(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
+                                const RISCVSubtarget &Subtarget,
+                                const RISCVTargetLowering &TLI) {
+  SelectionDAG &DAG = DCI.DAG;
   SDValue InVec = N->getOperand(0);
   SDValue InVal = N->getOperand(1);
   SDValue EltNo = N->getOperand(2);
@@ -25459,6 +25524,10 @@ static SDValue performINSERT_VECTOR_ELTCombine(SDNode *N, SelectionDAG &DAG,
                               InVecRHS, InValRHS, EltNo);
     return DAG.getNode(InVecOpcode, DL, VT, LHS, RHS);
   }
+
+  if (DCI.isBeforeLegalizeOps())
+    if (SDValue V = combineInsertEltOfSlideShuffle(N, DAG, Subtarget))
+      return V;
 
   // Given insert_vector_elt (concat_vectors ...), InVal, Elt
   // move the insert_vector_elt to the source operand of the concat_vector.
@@ -27492,7 +27561,7 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
       return V;
     break;
   case ISD::INSERT_VECTOR_ELT:
-    if (SDValue V = performINSERT_VECTOR_ELTCombine(N, DAG, Subtarget, *this))
+    if (SDValue V = performINSERT_VECTOR_ELTCombine(N, DCI, Subtarget, *this))
       return V;
     break;
   case RISCVISD::VFMV_V_F_VL: {
