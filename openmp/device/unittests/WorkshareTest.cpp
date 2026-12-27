@@ -126,4 +126,24 @@ TYPED_TEST(WorkshareTest, ForThreadChunk) {
   EXPECT_EQ(Out, Expected);
 }
 
+TYPED_TEST(WorkshareTest, DistributeBlockChunk) {
+  static constexpr TypeParam NumIters = 4;
+  static constexpr uint32_t NumTeams = 2;
+
+  std::array<int, NumIters> Out = {};
+  static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
+
+  // Each team's single thread executes its entire two-iteration block chunk:
+  // team 0 visits [0, 1], and team 1 visits [2, 3].
+  forEachTeamAndThread(NumTeams, /*TeamThreads=*/1,
+                       [&](uint32_t BlockId, uint32_t) {
+                         ompx::StaticLoopChunker<TypeParam>::Distribute(
+                             recordIterationVisit<TypeParam, NumIters>, &Out,
+                             NumIters, NumTeams, BlockId, /*BlockChunk=*/2,
+                             /*OneIterationPerThread=*/false);
+                       });
+
+  EXPECT_EQ(Out, Expected);
+}
+
 } // namespace
