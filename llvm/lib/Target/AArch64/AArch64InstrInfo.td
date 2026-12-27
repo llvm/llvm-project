@@ -1389,6 +1389,26 @@ def fdiv_ninf : PatFrag<(ops node:$lhs, node:$rhs),
   }];
 }
 
+// Match an integer-to-f16 conversion that can't overflow to +/-inf because the
+// integer is known to be small enough.
+def sint_to_f16_finite : PatFrag<(ops node:$src), (sint_to_fp node:$src), [{
+  SDValue Src = N->getOperand(0);
+  return CurDAG->ComputeNumSignBits(Src) + 15 >= Src.getScalarValueSizeInBits();
+}]> {
+  let GISelPredicateCode = [{
+    Register Src = MI.getOperand(1).getReg();
+    return VT->computeNumSignBits(Src) + 15 >=
+           MRI.getType(Src).getScalarSizeInBits();
+  }];
+}
+def uint_to_f16_finite : PatFrag<(ops node:$src), (uint_to_fp node:$src), [{
+  return CurDAG->computeKnownBits(N->getOperand(0)).countMaxActiveBits() <= 15;
+}]> {
+  let GISelPredicateCode = [{
+    return VT->getKnownBits(MI.getOperand(1).getReg()).countMaxActiveBits() <= 15;
+  }];
+}
+
 //===----------------------------------------------------------------------===//
 
 //===----------------------------------------------------------------------===//
@@ -10235,6 +10255,28 @@ defm : CVTFRecipPat<v4f32, v4i32, V128, fixedpoint_recip_v4f32>;
 let Predicates = [HasNEON, HasFullFP16] in {
 defm : CVTFRecipPat<v4f16, v4i16, V64, fixedpoint_recip_v4f16, fmul_ninf>;
 defm : CVTFRecipPat<v8f16, v8i16, V128, fixedpoint_recip_v8f16, fmul_ninf>;
+}
+
+// The fold is also right without ninf if the integer can't overflow f16.
+multiclass FiniteIntegerToF16Pats<SDPatternOperator OpNode, string INST> {
+  def : Pat<(f16 (fmul (f16 (OpNode (i32 GPR32:$Rn))), fixedpoint_recip_f16_i32:$scale)),
+            (!cast<Instruction>(INST # "SWHri") GPR32:$Rn, fixedpoint_recip_f16_i32:$scale)>;
+  def : Pat<(f16 (fmul (f16 (OpNode (i64 GPR64:$Rn))), fixedpoint_recip_f16_i64:$scale)),
+            (!cast<Instruction>(INST # "SXHri") GPR64:$Rn, fixedpoint_recip_f16_i64:$scale)>;
+  def : Pat<(f16 (fdiv (f16 (OpNode (i32 GPR32:$Rn))), fixedpoint_f16_i32:$scale)),
+            (!cast<Instruction>(INST # "SWHri") GPR32:$Rn, fixedpoint_f16_i32:$scale)>;
+  def : Pat<(f16 (fdiv (f16 (OpNode (i64 GPR64:$Rn))), fixedpoint_f16_i64:$scale)),
+            (!cast<Instruction>(INST # "SXHri") GPR64:$Rn, fixedpoint_f16_i64:$scale)>;
+}
+let Predicates = [HasFullFP16] in {
+defm : FiniteIntegerToF16Pats<sint_to_f16_finite, "SCVTF">;
+defm : FiniteIntegerToF16Pats<uint_to_f16_finite, "UCVTF">;
+}
+let Predicates = [HasNEON, HasFullFP16] in {
+def : Pat<(v4f16 (fmul (uint_to_f16_finite (v4i16 V64:$Rn)), fixedpoint_recip_v4f16:$scale)),
+          (UCVTFv4i16_shift V64:$Rn, (fixedpoint_recip_vec_xform fixedpoint_recip_v4f16:$scale))>;
+def : Pat<(v8f16 (fmul (uint_to_f16_finite (v8i16 V128:$Rn)), fixedpoint_recip_v8f16:$scale)),
+          (UCVTFv8i16_shift V128:$Rn, (fixedpoint_recip_vec_xform fixedpoint_recip_v8f16:$scale))>;
 }
 
 def VImm0080:         PatLeaf<(AArch64movi_shift (i32 128), (i32 0))>;

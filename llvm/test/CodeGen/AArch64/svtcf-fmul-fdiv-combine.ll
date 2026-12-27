@@ -90,6 +90,32 @@ entry:
   ret half %div
 }
 
+define half @scvtf_f16_i16_2(i16 %state) {
+; CHECK-LABEL: scvtf_f16_i16_2:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    sxth w8, w0
+; CHECK-NEXT:    scvtf h0, w8, #1
+; CHECK-NEXT:    ret
+entry:
+  %ext = sext i16 %state to i32
+  %conv = sitofp i32 %ext to half
+  %div = fmul half %conv, 5.000000e-01
+  ret half %div
+}
+
+define half @ucvtf_f16_i8_16(i8 %state) {
+; CHECK-LABEL: ucvtf_f16_i8_16:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    and w8, w0, #0xff
+; CHECK-NEXT:    ucvtf h0, w8, #4
+; CHECK-NEXT:    ret
+entry:
+  %ext = zext i8 %state to i32
+  %conv = uitofp i32 %ext to half
+  %div = fmul half %conv, 6.250000e-02
+  ret half %div
+}
+
 define float @scvtf_f32_2(i32 %state) {
 ; CHECK-LABEL: scvtf_f32_2:
 ; CHECK:       // %bb.0: // %entry

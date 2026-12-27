@@ -707,6 +707,314 @@ define half @scvtf_f16_i64_7_ninf(i64 %long) {
   ret half %fix
 }
 
+define half @scvtf_f16_i16_15(i16 %short) {
+; CHECK-SD-NO16-LABEL: scvtf_f16_i16_15:
+; CHECK-SD-NO16:       // %bb.0:
+; CHECK-SD-NO16-NEXT:    sxth w8, w0
+; CHECK-SD-NO16-NEXT:    movi v0.2s, #56, lsl #24
+; CHECK-SD-NO16-NEXT:    scvtf s1, w8
+; CHECK-SD-NO16-NEXT:    fcvt h1, s1
+; CHECK-SD-NO16-NEXT:    fcvt s1, h1
+; CHECK-SD-NO16-NEXT:    fmul s0, s1, s0
+; CHECK-SD-NO16-NEXT:    fcvt h0, s0
+; CHECK-SD-NO16-NEXT:    ret
+;
+; CHECK-FP16-LABEL: scvtf_f16_i16_15:
+; CHECK-FP16:       // %bb.0:
+; CHECK-FP16-NEXT:    sxth w8, w0
+; CHECK-FP16-NEXT:    scvtf h0, w8, #15
+; CHECK-FP16-NEXT:    ret
+;
+; CHECK-GI-NO16-LABEL: scvtf_f16_i16_15:
+; CHECK-GI-NO16:       // %bb.0:
+; CHECK-GI-NO16-NEXT:    sxth w8, w0
+; CHECK-GI-NO16-NEXT:    movi v0.2s, #71, lsl #24
+; CHECK-GI-NO16-NEXT:    scvtf s1, w8
+; CHECK-GI-NO16-NEXT:    fcvt h1, s1
+; CHECK-GI-NO16-NEXT:    fcvt s1, h1
+; CHECK-GI-NO16-NEXT:    fdiv s0, s1, s0
+; CHECK-GI-NO16-NEXT:    fcvt h0, s0
+; CHECK-GI-NO16-NEXT:    ret
+  %cvt = sitofp i16 %short to half
+  %fix = fdiv half %cvt, 32768.0
+  ret half %fix
+}
+
+define half @scvtf_f16_i64_i16_7(i16 %short) {
+; CHECK-SD-NO16-LABEL: scvtf_f16_i64_i16_7:
+; CHECK-SD-NO16:       // %bb.0:
+; CHECK-SD-NO16-NEXT:    sxth w8, w0
+; CHECK-SD-NO16-NEXT:    movi v0.2s, #60, lsl #24
+; CHECK-SD-NO16-NEXT:    scvtf s1, w8
+; CHECK-SD-NO16-NEXT:    fcvt h1, s1
+; CHECK-SD-NO16-NEXT:    fcvt s1, h1
+; CHECK-SD-NO16-NEXT:    fmul s0, s1, s0
+; CHECK-SD-NO16-NEXT:    fcvt h0, s0
+; CHECK-SD-NO16-NEXT:    ret
+;
+; CHECK-SD-FP16-LABEL: scvtf_f16_i64_i16_7:
+; CHECK-SD-FP16:       // %bb.0:
+; CHECK-SD-FP16-NEXT:    sxth w8, w0
+; CHECK-SD-FP16-NEXT:    scvtf h0, w8, #7
+; CHECK-SD-FP16-NEXT:    ret
+;
+; CHECK-GI-NO16-LABEL: scvtf_f16_i64_i16_7:
+; CHECK-GI-NO16:       // %bb.0:
+; CHECK-GI-NO16-NEXT:    // kill: def $w0 killed $w0 def $x0
+; CHECK-GI-NO16-NEXT:    sxth x8, w0
+; CHECK-GI-NO16-NEXT:    movi v0.2s, #67, lsl #24
+; CHECK-GI-NO16-NEXT:    scvtf s1, x8
+; CHECK-GI-NO16-NEXT:    fcvt h1, s1
+; CHECK-GI-NO16-NEXT:    fcvt s1, h1
+; CHECK-GI-NO16-NEXT:    fdiv s0, s1, s0
+; CHECK-GI-NO16-NEXT:    fcvt h0, s0
+; CHECK-GI-NO16-NEXT:    ret
+;
+; CHECK-GI-FP16-LABEL: scvtf_f16_i64_i16_7:
+; CHECK-GI-FP16:       // %bb.0:
+; CHECK-GI-FP16-NEXT:    // kill: def $w0 killed $w0 def $x0
+; CHECK-GI-FP16-NEXT:    sxth x8, w0
+; CHECK-GI-FP16-NEXT:    scvtf h0, x8, #7
+; CHECK-GI-FP16-NEXT:    ret
+  %ext = sext i16 %short to i64
+  %cvt = sitofp i64 %ext to half
+  %fix = fdiv half %cvt, 128.0
+  ret half %fix
+}
+
+define half @scvtf_f16_i32_mask_15(i32 %int) {
+; CHECK-SD-NO16-LABEL: scvtf_f16_i32_mask_15:
+; CHECK-SD-NO16:       // %bb.0:
+; CHECK-SD-NO16-NEXT:    and w8, w0, #0x7fff
+; CHECK-SD-NO16-NEXT:    movi v0.2s, #56, lsl #24
+; CHECK-SD-NO16-NEXT:    scvtf s1, w8
+; CHECK-SD-NO16-NEXT:    fcvt h1, s1
+; CHECK-SD-NO16-NEXT:    fcvt s1, h1
+; CHECK-SD-NO16-NEXT:    fmul s0, s1, s0
+; CHECK-SD-NO16-NEXT:    fcvt h0, s0
+; CHECK-SD-NO16-NEXT:    ret
+;
+; CHECK-FP16-LABEL: scvtf_f16_i32_mask_15:
+; CHECK-FP16:       // %bb.0:
+; CHECK-FP16-NEXT:    and w8, w0, #0x7fff
+; CHECK-FP16-NEXT:    scvtf h0, w8, #15
+; CHECK-FP16-NEXT:    ret
+;
+; CHECK-GI-NO16-LABEL: scvtf_f16_i32_mask_15:
+; CHECK-GI-NO16:       // %bb.0:
+; CHECK-GI-NO16-NEXT:    and w8, w0, #0x7fff
+; CHECK-GI-NO16-NEXT:    movi v0.2s, #71, lsl #24
+; CHECK-GI-NO16-NEXT:    scvtf s1, w8
+; CHECK-GI-NO16-NEXT:    fcvt h1, s1
+; CHECK-GI-NO16-NEXT:    fcvt s1, h1
+; CHECK-GI-NO16-NEXT:    fdiv s0, s1, s0
+; CHECK-GI-NO16-NEXT:    fcvt h0, s0
+; CHECK-GI-NO16-NEXT:    ret
+  %mask = and i32 %int, 32767
+  %cvt = sitofp i32 %mask to half
+  %fix = fdiv half %cvt, 32768.0
+  ret half %fix
+}
+
+define half @scvtf_f16_i32_mask_16_no_fold(i32 %int) {
+; CHECK-SD-NO16-LABEL: scvtf_f16_i32_mask_16_no_fold:
+; CHECK-SD-NO16:       // %bb.0:
+; CHECK-SD-NO16-NEXT:    and w8, w0, #0xffff
+; CHECK-SD-NO16-NEXT:    movi v0.2s, #56, lsl #24
+; CHECK-SD-NO16-NEXT:    scvtf s1, w8
+; CHECK-SD-NO16-NEXT:    fcvt h1, s1
+; CHECK-SD-NO16-NEXT:    fcvt s1, h1
+; CHECK-SD-NO16-NEXT:    fmul s0, s1, s0
+; CHECK-SD-NO16-NEXT:    fcvt h0, s0
+; CHECK-SD-NO16-NEXT:    ret
+;
+; CHECK-SD-FP16-LABEL: scvtf_f16_i32_mask_16_no_fold:
+; CHECK-SD-FP16:       // %bb.0:
+; CHECK-SD-FP16-NEXT:    and w9, w0, #0xffff
+; CHECK-SD-FP16-NEXT:    mov w8, #30720 // =0x7800
+; CHECK-SD-FP16-NEXT:    scvtf h0, w9
+; CHECK-SD-FP16-NEXT:    fmov h1, w8
+; CHECK-SD-FP16-NEXT:    fdiv h0, h0, h1
+; CHECK-SD-FP16-NEXT:    ret
+;
+; CHECK-GI-NO16-LABEL: scvtf_f16_i32_mask_16_no_fold:
+; CHECK-GI-NO16:       // %bb.0:
+; CHECK-GI-NO16-NEXT:    and w8, w0, #0xffff
+; CHECK-GI-NO16-NEXT:    movi v0.2s, #71, lsl #24
+; CHECK-GI-NO16-NEXT:    scvtf s1, w8
+; CHECK-GI-NO16-NEXT:    fcvt h1, s1
+; CHECK-GI-NO16-NEXT:    fcvt s1, h1
+; CHECK-GI-NO16-NEXT:    fdiv s0, s1, s0
+; CHECK-GI-NO16-NEXT:    fcvt h0, s0
+; CHECK-GI-NO16-NEXT:    ret
+;
+; CHECK-GI-FP16-LABEL: scvtf_f16_i32_mask_16_no_fold:
+; CHECK-GI-FP16:       // %bb.0:
+; CHECK-GI-FP16-NEXT:    and w8, w0, #0xffff
+; CHECK-GI-FP16-NEXT:    movi v0.4h, #120, lsl #8
+; CHECK-GI-FP16-NEXT:    scvtf h1, w8
+; CHECK-GI-FP16-NEXT:    fdiv h0, h1, h0
+; CHECK-GI-FP16-NEXT:    ret
+  %mask = and i32 %int, 65535
+  %cvt = sitofp i32 %mask to half
+  %fix = fdiv half %cvt, 32768.0
+  ret half %fix
+}
+
+define half @ucvtf_f16_i8_8(i8 %byte) {
+; CHECK-SD-NO16-LABEL: ucvtf_f16_i8_8:
+; CHECK-SD-NO16:       // %bb.0:
+; CHECK-SD-NO16-NEXT:    and w8, w0, #0xff
+; CHECK-SD-NO16-NEXT:    ucvtf s0, w8
+; CHECK-SD-NO16-NEXT:    mov w8, #998244352 // =0x3b800000
+; CHECK-SD-NO16-NEXT:    fmov s1, w8
+; CHECK-SD-NO16-NEXT:    fcvt h0, s0
+; CHECK-SD-NO16-NEXT:    fcvt s0, h0
+; CHECK-SD-NO16-NEXT:    fmul s0, s0, s1
+; CHECK-SD-NO16-NEXT:    fcvt h0, s0
+; CHECK-SD-NO16-NEXT:    ret
+;
+; CHECK-FP16-LABEL: ucvtf_f16_i8_8:
+; CHECK-FP16:       // %bb.0:
+; CHECK-FP16-NEXT:    and w8, w0, #0xff
+; CHECK-FP16-NEXT:    ucvtf h0, w8, #8
+; CHECK-FP16-NEXT:    ret
+;
+; CHECK-GI-NO16-LABEL: ucvtf_f16_i8_8:
+; CHECK-GI-NO16:       // %bb.0:
+; CHECK-GI-NO16-NEXT:    and w8, w0, #0xff
+; CHECK-GI-NO16-NEXT:    ucvtf s0, w8
+; CHECK-GI-NO16-NEXT:    mov w8, #1132462080 // =0x43800000
+; CHECK-GI-NO16-NEXT:    fmov s1, w8
+; CHECK-GI-NO16-NEXT:    fcvt h0, s0
+; CHECK-GI-NO16-NEXT:    fcvt s0, h0
+; CHECK-GI-NO16-NEXT:    fdiv s0, s0, s1
+; CHECK-GI-NO16-NEXT:    fcvt h0, s0
+; CHECK-GI-NO16-NEXT:    ret
+  %cvt = uitofp i8 %byte to half
+  %fix = fdiv half %cvt, 256.0
+  ret half %fix
+}
+
+define half @ucvtf_f16_i32_mask_15(i32 %int) {
+; CHECK-SD-NO16-LABEL: ucvtf_f16_i32_mask_15:
+; CHECK-SD-NO16:       // %bb.0:
+; CHECK-SD-NO16-NEXT:    and w8, w0, #0x7fff
+; CHECK-SD-NO16-NEXT:    movi v0.2s, #56, lsl #24
+; CHECK-SD-NO16-NEXT:    ucvtf s1, w8
+; CHECK-SD-NO16-NEXT:    fcvt h1, s1
+; CHECK-SD-NO16-NEXT:    fcvt s1, h1
+; CHECK-SD-NO16-NEXT:    fmul s0, s1, s0
+; CHECK-SD-NO16-NEXT:    fcvt h0, s0
+; CHECK-SD-NO16-NEXT:    ret
+;
+; CHECK-FP16-LABEL: ucvtf_f16_i32_mask_15:
+; CHECK-FP16:       // %bb.0:
+; CHECK-FP16-NEXT:    and w8, w0, #0x7fff
+; CHECK-FP16-NEXT:    ucvtf h0, w8, #15
+; CHECK-FP16-NEXT:    ret
+;
+; CHECK-GI-NO16-LABEL: ucvtf_f16_i32_mask_15:
+; CHECK-GI-NO16:       // %bb.0:
+; CHECK-GI-NO16-NEXT:    and w8, w0, #0x7fff
+; CHECK-GI-NO16-NEXT:    movi v0.2s, #71, lsl #24
+; CHECK-GI-NO16-NEXT:    ucvtf s1, w8
+; CHECK-GI-NO16-NEXT:    fcvt h1, s1
+; CHECK-GI-NO16-NEXT:    fcvt s1, h1
+; CHECK-GI-NO16-NEXT:    fdiv s0, s1, s0
+; CHECK-GI-NO16-NEXT:    fcvt h0, s0
+; CHECK-GI-NO16-NEXT:    ret
+  %mask = and i32 %int, 32767
+  %cvt = uitofp i32 %mask to half
+  %fix = fdiv half %cvt, 32768.0
+  ret half %fix
+}
+
+define half @ucvtf_f16_i32_mask_16_no_fold(i32 %int) {
+; CHECK-SD-NO16-LABEL: ucvtf_f16_i32_mask_16_no_fold:
+; CHECK-SD-NO16:       // %bb.0:
+; CHECK-SD-NO16-NEXT:    and w8, w0, #0xffff
+; CHECK-SD-NO16-NEXT:    movi v0.2s, #56, lsl #24
+; CHECK-SD-NO16-NEXT:    ucvtf s1, w8
+; CHECK-SD-NO16-NEXT:    fcvt h1, s1
+; CHECK-SD-NO16-NEXT:    fcvt s1, h1
+; CHECK-SD-NO16-NEXT:    fmul s0, s1, s0
+; CHECK-SD-NO16-NEXT:    fcvt h0, s0
+; CHECK-SD-NO16-NEXT:    ret
+;
+; CHECK-SD-FP16-LABEL: ucvtf_f16_i32_mask_16_no_fold:
+; CHECK-SD-FP16:       // %bb.0:
+; CHECK-SD-FP16-NEXT:    and w9, w0, #0xffff
+; CHECK-SD-FP16-NEXT:    mov w8, #30720 // =0x7800
+; CHECK-SD-FP16-NEXT:    ucvtf h0, w9
+; CHECK-SD-FP16-NEXT:    fmov h1, w8
+; CHECK-SD-FP16-NEXT:    fdiv h0, h0, h1
+; CHECK-SD-FP16-NEXT:    ret
+;
+; CHECK-GI-NO16-LABEL: ucvtf_f16_i32_mask_16_no_fold:
+; CHECK-GI-NO16:       // %bb.0:
+; CHECK-GI-NO16-NEXT:    and w8, w0, #0xffff
+; CHECK-GI-NO16-NEXT:    movi v0.2s, #71, lsl #24
+; CHECK-GI-NO16-NEXT:    ucvtf s1, w8
+; CHECK-GI-NO16-NEXT:    fcvt h1, s1
+; CHECK-GI-NO16-NEXT:    fcvt s1, h1
+; CHECK-GI-NO16-NEXT:    fdiv s0, s1, s0
+; CHECK-GI-NO16-NEXT:    fcvt h0, s0
+; CHECK-GI-NO16-NEXT:    ret
+;
+; CHECK-GI-FP16-LABEL: ucvtf_f16_i32_mask_16_no_fold:
+; CHECK-GI-FP16:       // %bb.0:
+; CHECK-GI-FP16-NEXT:    and w8, w0, #0xffff
+; CHECK-GI-FP16-NEXT:    movi v0.4h, #120, lsl #8
+; CHECK-GI-FP16-NEXT:    ucvtf h1, w8
+; CHECK-GI-FP16-NEXT:    fdiv h0, h1, h0
+; CHECK-GI-FP16-NEXT:    ret
+  %mask = and i32 %int, 65535
+  %cvt = uitofp i32 %mask to half
+  %fix = fdiv half %cvt, 32768.0
+  ret half %fix
+}
+
+define half @ucvtf_f16_i64_mask_15(i64 %long) {
+; CHECK-SD-NO16-LABEL: ucvtf_f16_i64_mask_15:
+; CHECK-SD-NO16:       // %bb.0:
+; CHECK-SD-NO16-NEXT:    and w8, w0, #0x7fff
+; CHECK-SD-NO16-NEXT:    movi v0.2s, #60, lsl #24
+; CHECK-SD-NO16-NEXT:    ucvtf s1, w8
+; CHECK-SD-NO16-NEXT:    fcvt h1, s1
+; CHECK-SD-NO16-NEXT:    fcvt s1, h1
+; CHECK-SD-NO16-NEXT:    fmul s0, s1, s0
+; CHECK-SD-NO16-NEXT:    fcvt h0, s0
+; CHECK-SD-NO16-NEXT:    ret
+;
+; CHECK-SD-FP16-LABEL: ucvtf_f16_i64_mask_15:
+; CHECK-SD-FP16:       // %bb.0:
+; CHECK-SD-FP16-NEXT:    and w8, w0, #0x7fff
+; CHECK-SD-FP16-NEXT:    ucvtf h0, w8, #7
+; CHECK-SD-FP16-NEXT:    ret
+;
+; CHECK-GI-NO16-LABEL: ucvtf_f16_i64_mask_15:
+; CHECK-GI-NO16:       // %bb.0:
+; CHECK-GI-NO16-NEXT:    and x8, x0, #0x7fff
+; CHECK-GI-NO16-NEXT:    movi v0.2s, #67, lsl #24
+; CHECK-GI-NO16-NEXT:    ucvtf s1, x8
+; CHECK-GI-NO16-NEXT:    fcvt h1, s1
+; CHECK-GI-NO16-NEXT:    fcvt s1, h1
+; CHECK-GI-NO16-NEXT:    fdiv s0, s1, s0
+; CHECK-GI-NO16-NEXT:    fcvt h0, s0
+; CHECK-GI-NO16-NEXT:    ret
+;
+; CHECK-GI-FP16-LABEL: ucvtf_f16_i64_mask_15:
+; CHECK-GI-FP16:       // %bb.0:
+; CHECK-GI-FP16-NEXT:    and x8, x0, #0x7fff
+; CHECK-GI-FP16-NEXT:    ucvtf h0, x8, #7
+; CHECK-GI-FP16-NEXT:    ret
+  %mask = and i64 %long, 32767
+  %cvt = uitofp i64 %mask to half
+  %fix = fdiv half %cvt, 128.0
+  ret half %fix
+}
+
 ; uitofp
 
 define float @ucvtf_f32_i32_7(i32 %int) {
