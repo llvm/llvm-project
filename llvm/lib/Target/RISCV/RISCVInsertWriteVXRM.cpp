@@ -186,7 +186,8 @@ struct BlockData {
   // Keeps track of what VXRM is anticipated at the start of the basic block.
   VXRMInfo AnticipatedIn;
 
-  // Keeps track of what VXRM is anticipated at the end of the basic block.
+  // Keeps track of what VXRM is anticipated at the end of the basic block, in
+  // front of its terminators, which is where a write for it goes.
   VXRMInfo AnticipatedOut;
 
   // Keeps track of whether the block is already in the queue.
@@ -239,6 +240,13 @@ char RISCVInsertWriteVXRMLegacy::ID = 0;
 INITIALIZE_PASS(RISCVInsertWriteVXRMLegacy, DEBUG_TYPE,
                 RISCV_INSERT_WRITE_VXRM_NAME, false, false)
 
+/// Return true if \p MI may leave VXRM with a value that this pass doesn't
+/// know, as a call or inline asm may.
+static bool mayChangeVXRM(const MachineInstr &MI) {
+  return MI.isCall() || MI.isInlineAsm() ||
+         MI.modifiesRegister(RISCV::VXRM, /*TRI=*/nullptr);
+}
+
 bool RISCVInsertWriteVXRMImpl::computeVXRMChanges(
     const MachineBasicBlock &MBB) {
   BlockData &BBInfo = BlockInfo[MBB.getNumber()];
@@ -257,8 +265,7 @@ bool RISCVInsertWriteVXRMImpl::computeVXRMChanges(
       continue;
     }
 
-    if (MI.isCall() || MI.isInlineAsm() ||
-        MI.modifiesRegister(RISCV::VXRM, /*TRI=*/nullptr)) {
+    if (mayChangeVXRM(MI)) {
       if (!BBInfo.VXRMUse.isValid())
         BBInfo.VXRMUse.setUnknown();
 
@@ -431,8 +438,7 @@ void RISCVInsertWriteVXRMImpl::emitWriteVXRM(MachineBasicBlock &MBB) {
       continue;
     }
 
-    if (MI.isCall() || MI.isInlineAsm() ||
-        MI.modifiesRegister(RISCV::VXRM, /*TRI=*/nullptr))
+    if (mayChangeVXRM(MI))
       Info.setUnknown();
   }
 
