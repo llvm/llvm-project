@@ -28,7 +28,8 @@ define i16 @SQLDriversW(ptr %henv, i16 zeroext  %fDir, ptr %szDrvDesc, i16 signe
 ; CHECK-NEXT:    movw $-2, %ax
 ; CHECK-NEXT:    jne LBB0_6
 ; CHECK-NEXT:  ## %bb.4: ## %bb37
-; CHECK-NEXT:    movw $0, 40(%ecx)
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    movw %ax, 40(%ecx)
 ; CHECK-NEXT:    movb $1, %al
 ; CHECK-NEXT:    testb %al, %al
 ; CHECK-NEXT:    leal (,%ebp,4), %ebp

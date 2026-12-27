@@ -213,61 +213,75 @@ define void @merge_const_store_vec(i32 %count, ptr nocapture %p) nounwind uwtabl
 define void @merge_nonconst_store(i32 %count, i8 %zz, ptr nocapture %p) nounwind uwtable noinline ssp {
 ; X86-BWON-LABEL: merge_nonconst_store:
 ; X86-BWON:       # %bb.0:
+; X86-BWON-NEXT:    pushl %esi
+; X86-BWON-NEXT:    .cfi_def_cfa_offset 8
+; X86-BWON-NEXT:    .cfi_offset %esi, -8
 ; X86-BWON-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-BWON-NEXT:    testl %eax, %eax
 ; X86-BWON-NEXT:    jle .LBB3_3
 ; X86-BWON-NEXT:  # %bb.1: # %.lr.ph.preheader
 ; X86-BWON-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-BWON-NEXT:    movzbl {{[0-9]+}}(%esp), %edx
+; X86-BWON-NEXT:    movl $1798, %esi # imm = 0x706
 ; X86-BWON-NEXT:    .p2align 4
 ; X86-BWON-NEXT:  .LBB3_2: # %.lr.ph
 ; X86-BWON-NEXT:    # =>This Inner Loop Header: Depth=1
 ; X86-BWON-NEXT:    movl $67305985, (%ecx) # imm = 0x4030201
 ; X86-BWON-NEXT:    movb %dl, 4(%ecx)
-; X86-BWON-NEXT:    movw $1798, 5(%ecx) # imm = 0x706
+; X86-BWON-NEXT:    movw %si, 5(%ecx)
 ; X86-BWON-NEXT:    movb $8, 7(%ecx)
 ; X86-BWON-NEXT:    addl $8, %ecx
 ; X86-BWON-NEXT:    decl %eax
 ; X86-BWON-NEXT:    jne .LBB3_2
 ; X86-BWON-NEXT:  .LBB3_3: # %._crit_edge
+; X86-BWON-NEXT:    popl %esi
+; X86-BWON-NEXT:    .cfi_def_cfa_offset 4
 ; X86-BWON-NEXT:    retl
 ;
 ; X86-BWOFF-LABEL: merge_nonconst_store:
 ; X86-BWOFF:       # %bb.0:
+; X86-BWOFF-NEXT:    pushl %esi
+; X86-BWOFF-NEXT:    .cfi_def_cfa_offset 8
+; X86-BWOFF-NEXT:    .cfi_offset %esi, -8
 ; X86-BWOFF-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-BWOFF-NEXT:    testl %eax, %eax
 ; X86-BWOFF-NEXT:    jle .LBB3_3
 ; X86-BWOFF-NEXT:  # %bb.1: # %.lr.ph.preheader
 ; X86-BWOFF-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-BWOFF-NEXT:    movb {{[0-9]+}}(%esp), %dl
+; X86-BWOFF-NEXT:    movl $1798, %esi # imm = 0x706
 ; X86-BWOFF-NEXT:    .p2align 4
 ; X86-BWOFF-NEXT:  .LBB3_2: # %.lr.ph
 ; X86-BWOFF-NEXT:    # =>This Inner Loop Header: Depth=1
 ; X86-BWOFF-NEXT:    movl $67305985, (%ecx) # imm = 0x4030201
 ; X86-BWOFF-NEXT:    movb %dl, 4(%ecx)
-; X86-BWOFF-NEXT:    movw $1798, 5(%ecx) # imm = 0x706
+; X86-BWOFF-NEXT:    movw %si, 5(%ecx)
 ; X86-BWOFF-NEXT:    movb $8, 7(%ecx)
 ; X86-BWOFF-NEXT:    addl $8, %ecx
 ; X86-BWOFF-NEXT:    decl %eax
 ; X86-BWOFF-NEXT:    jne .LBB3_2
 ; X86-BWOFF-NEXT:  .LBB3_3: # %._crit_edge
+; X86-BWOFF-NEXT:    popl %esi
+; X86-BWOFF-NEXT:    .cfi_def_cfa_offset 4
 ; X86-BWOFF-NEXT:    retl
 ;
 ; X64-LABEL: merge_nonconst_store:
 ; X64:       # %bb.0:
 ; X64-NEXT:    testl %edi, %edi
-; X64-NEXT:    jle .LBB3_2
+; X64-NEXT:    jle .LBB3_3
+; X64-NEXT:  # %bb.1: # %.lr.ph.preheader
+; X64-NEXT:    movl $1798, %eax # imm = 0x706
 ; X64-NEXT:    .p2align 4
-; X64-NEXT:  .LBB3_1: # %.lr.ph
+; X64-NEXT:  .LBB3_2: # %.lr.ph
 ; X64-NEXT:    # =>This Inner Loop Header: Depth=1
 ; X64-NEXT:    movl $67305985, (%rdx) # imm = 0x4030201
 ; X64-NEXT:    movb %sil, 4(%rdx)
-; X64-NEXT:    movw $1798, 5(%rdx) # imm = 0x706
+; X64-NEXT:    movw %ax, 5(%rdx)
 ; X64-NEXT:    movb $8, 7(%rdx)
 ; X64-NEXT:    addq $8, %rdx
 ; X64-NEXT:    decl %edi
-; X64-NEXT:    jne .LBB3_1
-; X64-NEXT:  .LBB3_2: # %._crit_edge
+; X64-NEXT:    jne .LBB3_2
+; X64-NEXT:  .LBB3_3: # %._crit_edge
 ; X64-NEXT:    retq
   %1 = icmp sgt i32 %count, 0
   br i1 %1, label %.lr.ph, label %._crit_edge
@@ -1502,14 +1516,16 @@ define void @almost_consecutive_stores(ptr %p) {
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movb $0, (%eax)
 ; X86-NEXT:    movb $1, 42(%eax)
-; X86-NEXT:    movw $770, 2(%eax) # imm = 0x302
+; X86-NEXT:    movl $770, %ecx # imm = 0x302
+; X86-NEXT:    movw %cx, 2(%eax)
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: almost_consecutive_stores:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movb $0, (%rdi)
 ; X64-NEXT:    movb $1, 42(%rdi)
-; X64-NEXT:    movw $770, 2(%rdi) # imm = 0x302
+; X64-NEXT:    movl $770, %eax # imm = 0x302
+; X64-NEXT:    movw %ax, 2(%rdi)
 ; X64-NEXT:    retq
   store i8 0, ptr %p
   %p1 = getelementptr i8, ptr %p, i64 42

@@ -46,8 +46,9 @@ define dso_local void @redundant_stores_merging_reverse() {
 define dso_local void @overlapping_stores_merging() {
 ; CHECK-LABEL: overlapping_stores_merging:
 ; CHECK:       # %bb.0:
+; CHECK-NEXT:    movl $2, %eax
 ; CHECK-NEXT:    movl $1, b(%rip)
-; CHECK-NEXT:    movw $2, b+3(%rip)
+; CHECK-NEXT:    movw %ax, b+3(%rip)
 ; CHECK-NEXT:    retq
   store i16 0, ptr getelementptr inbounds ([8 x i8], ptr @b, i64 0, i64 2), align 2
   store i16 2, ptr getelementptr inbounds ([8 x i8], ptr @b, i64 0, i64 3), align 1

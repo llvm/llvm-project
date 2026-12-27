@@ -1167,15 +1167,21 @@ define <16 x i8> @merge_16i8_i8_01u3uuzzuuuuuzzz(ptr %ptr) nounwind uwtable noin
 ;
 ; X86-SSE1-LABEL: merge_16i8_i8_01u3uuzzuuuuuzzz:
 ; X86-SSE1:       # %bb.0:
+; X86-SSE1-NEXT:    pushl %esi
+; X86-SSE1-NEXT:    .cfi_def_cfa_offset 8
+; X86-SSE1-NEXT:    .cfi_offset %esi, -8
 ; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-SSE1-NEXT:    movzwl (%ecx), %edx
 ; X86-SSE1-NEXT:    movzbl 3(%ecx), %ecx
+; X86-SSE1-NEXT:    xorl %esi, %esi
+; X86-SSE1-NEXT:    movw %si, 13(%eax)
 ; X86-SSE1-NEXT:    movb %cl, 3(%eax)
 ; X86-SSE1-NEXT:    movw %dx, (%eax)
+; X86-SSE1-NEXT:    movw %si, 6(%eax)
 ; X86-SSE1-NEXT:    movb $0, 15(%eax)
-; X86-SSE1-NEXT:    movw $0, 13(%eax)
-; X86-SSE1-NEXT:    movw $0, 6(%eax)
+; X86-SSE1-NEXT:    popl %esi
+; X86-SSE1-NEXT:    .cfi_def_cfa_offset 4
 ; X86-SSE1-NEXT:    retl $4
 ;
 ; X86-SSE41-LABEL: merge_16i8_i8_01u3uuzzuuuuuzzz:
@@ -1212,14 +1218,20 @@ define <16 x i8> @merge_16i8_i8_0123uu67uuuuuzzz(ptr %ptr) nounwind uwtable noin
 ;
 ; X86-SSE1-LABEL: merge_16i8_i8_0123uu67uuuuuzzz:
 ; X86-SSE1:       # %bb.0:
+; X86-SSE1-NEXT:    pushl %esi
+; X86-SSE1-NEXT:    .cfi_def_cfa_offset 8
+; X86-SSE1-NEXT:    .cfi_offset %esi, -8
 ; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-SSE1-NEXT:    movl (%ecx), %edx
 ; X86-SSE1-NEXT:    movzwl 6(%ecx), %ecx
+; X86-SSE1-NEXT:    xorl %esi, %esi
+; X86-SSE1-NEXT:    movw %si, 13(%eax)
 ; X86-SSE1-NEXT:    movw %cx, 6(%eax)
 ; X86-SSE1-NEXT:    movl %edx, (%eax)
 ; X86-SSE1-NEXT:    movb $0, 15(%eax)
-; X86-SSE1-NEXT:    movw $0, 13(%eax)
+; X86-SSE1-NEXT:    popl %esi
+; X86-SSE1-NEXT:    .cfi_def_cfa_offset 4
 ; X86-SSE1-NEXT:    retl $4
 ;
 ; X86-SSE41-LABEL: merge_16i8_i8_0123uu67uuuuuzzz:

@@ -119,7 +119,8 @@ define void @PR83077(ptr %a) {
 ; X86-NEXT:    movl $22, %ecx
 ; X86-NEXT:    movl %edx, %edi
 ; X86-NEXT:    rep;stosl %eax, %es:(%edi)
-; X86-NEXT:    movw $-1, 88(%edx)
+; X86-NEXT:    movl $65535, %eax ## imm = 0xFFFF
+; X86-NEXT:    movw %ax, 88(%edx)
 ; X86-NEXT:    popl %edi
 ; X86-NEXT:    retl
 ;
@@ -133,7 +134,8 @@ define void @PR83077(ptr %a) {
 ; SSE-NEXT:    movl $22, %ecx
 ; SSE-NEXT:    movl %edx, %edi
 ; SSE-NEXT:    rep;stosl %eax, %es:(%edi)
-; SSE-NEXT:    movw $-1, 88(%edx)
+; SSE-NEXT:    movl $65535, %eax ## imm = 0xFFFF
+; SSE-NEXT:    movw %ax, 88(%edx)
 ; SSE-NEXT:    popl %edi
 ; SSE-NEXT:    retl
 ;

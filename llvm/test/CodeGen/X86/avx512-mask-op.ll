@@ -4349,8 +4349,9 @@ define <64 x i1> @mask64_insert(i32 %a) {
 ; KNL-NEXT:    cmpb $1, %sil
 ; KNL-NEXT:    movl $65532, %ecx ## imm = 0xFFFC
 ; KNL-NEXT:    sbbl $-1, %ecx
+; KNL-NEXT:    movl $65533, %edx ## imm = 0xFFFD
+; KNL-NEXT:    movw %dx, 6(%rdi)
 ; KNL-NEXT:    movw %cx, (%rdi)
-; KNL-NEXT:    movw $-3, 6(%rdi)
 ; KNL-NEXT:    movl $-131075, 2(%rdi) ## imm = 0xFFFDFFFD
 ; KNL-NEXT:    retq
 ;
@@ -4381,8 +4382,9 @@ define <64 x i1> @mask64_insert(i32 %a) {
 ; AVX512DQ-NEXT:    cmpb $1, %sil
 ; AVX512DQ-NEXT:    movl $65532, %ecx ## imm = 0xFFFC
 ; AVX512DQ-NEXT:    sbbl $-1, %ecx
+; AVX512DQ-NEXT:    movl $65533, %edx ## imm = 0xFFFD
+; AVX512DQ-NEXT:    movw %dx, 6(%rdi)
 ; AVX512DQ-NEXT:    movw %cx, (%rdi)
-; AVX512DQ-NEXT:    movw $-3, 6(%rdi)
 ; AVX512DQ-NEXT:    movl $-131075, 2(%rdi) ## imm = 0xFFFDFFFD
 ; AVX512DQ-NEXT:    retq
 ;

@@ -8,7 +8,8 @@ define void @PR57474() nounwind {
 ; CHECK-NEXT:    movq %rsp, %rbp
 ; CHECK-NEXT:    movq %rsp, %rax
 ; CHECK-NEXT:    leaq -16(%rax), %rsp
-; CHECK-NEXT:    movw $-32768, -16(%rax) # imm = 0x8000
+; CHECK-NEXT:    movl $32768, %ecx # imm = 0x8000
+; CHECK-NEXT:    movw %cx, -16(%rax)
 ; CHECK-NEXT:    movq %rbp, %rsp
 ; CHECK-NEXT:    popq %rbp
 ; CHECK-NEXT:    retq

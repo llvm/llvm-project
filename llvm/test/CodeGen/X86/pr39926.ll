@@ -6,7 +6,8 @@ define i8 @test_offset(ptr %base) {
 ; CHECK-NEXT:    pushq %rax
 ; CHECK-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-NEXT:    movb $0, 7(%rdi)
-; CHECK-NEXT:    movw $0, 5(%rdi)
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    movw %ax, 5(%rdi)
 ; CHECK-NEXT:    movl $0, 1(%rdi)
 ; CHECK-NEXT:    movl -4(%rdi), %eax
 ; CHECK-NEXT:    movl %eax, -{{[0-9]+}}(%rsp)

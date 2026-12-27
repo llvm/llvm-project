@@ -244,6 +244,9 @@ let RecomputePerFunction = 1 in {
   def OptForSize   : Predicate<"shouldOptForSize(MF)">;
   def OptForMinSize : Predicate<"MF->getFunction().hasMinSize()">;
   def OptForSpeed  : Predicate<"!shouldOptForSize(MF)">;
+  def SlowImm16    : Predicate<"!Subtarget->hasFastImm16() && "
+                               "!shouldOptForSize(MF) && "
+                               "TM.getOptLevel() != CodeGenOptLevel::None">;
   def UseIncDec : Predicate<"!Subtarget->slowIncDec() || "
                             "shouldOptForSize(MF)">;
   def NoSSE41_Or_OptForSize : Predicate<"shouldOptForSize(MF) || "

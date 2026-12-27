@@ -4483,7 +4483,8 @@ define i32 @pr67287(<2 x i64> %broadcast.splatinsert25) {
 ; SSE2-NEXT:    testb %cl, %al
 ; SSE2-NEXT:    jne .LBB97_2
 ; SSE2-NEXT:  # %bb.1:
-; SSE2-NEXT:    movw $0, 0
+; SSE2-NEXT:    xorl %eax, %eax
+; SSE2-NEXT:    movw %ax, 0
 ; SSE2-NEXT:  .LBB97_2: # %middle.block
 ; SSE2-NEXT:    xorl %eax, %eax
 ; SSE2-NEXT:    retq
@@ -4501,7 +4502,8 @@ define i32 @pr67287(<2 x i64> %broadcast.splatinsert25) {
 ; SSE41-NEXT:    testb %cl, %al
 ; SSE41-NEXT:    jne .LBB97_2
 ; SSE41-NEXT:  # %bb.1:
-; SSE41-NEXT:    movw $0, 0
+; SSE41-NEXT:    xorl %eax, %eax
+; SSE41-NEXT:    movw %ax, 0
 ; SSE41-NEXT:  .LBB97_2: # %middle.block
 ; SSE41-NEXT:    xorl %eax, %eax
 ; SSE41-NEXT:    retq
@@ -4518,7 +4520,8 @@ define i32 @pr67287(<2 x i64> %broadcast.splatinsert25) {
 ; AVX1-NEXT:    testb %cl, %al
 ; AVX1-NEXT:    jne .LBB97_2
 ; AVX1-NEXT:  # %bb.1:
-; AVX1-NEXT:    movw $0, 0
+; AVX1-NEXT:    xorl %eax, %eax
+; AVX1-NEXT:    movw %ax, 0
 ; AVX1-NEXT:  .LBB97_2: # %middle.block
 ; AVX1-NEXT:    xorl %eax, %eax
 ; AVX1-NEXT:    retq
@@ -4535,7 +4538,8 @@ define i32 @pr67287(<2 x i64> %broadcast.splatinsert25) {
 ; AVX2-NEXT:    testb %cl, %al
 ; AVX2-NEXT:    jne .LBB97_2
 ; AVX2-NEXT:  # %bb.1:
-; AVX2-NEXT:    movw $0, 0
+; AVX2-NEXT:    xorl %eax, %eax
+; AVX2-NEXT:    movw %ax, 0
 ; AVX2-NEXT:  .LBB97_2: # %middle.block
 ; AVX2-NEXT:    xorl %eax, %eax
 ; AVX2-NEXT:    retq
@@ -4553,7 +4557,8 @@ define i32 @pr67287(<2 x i64> %broadcast.splatinsert25) {
 ; KNL-NEXT:    testb %cl, %al
 ; KNL-NEXT:    jne .LBB97_2
 ; KNL-NEXT:  # %bb.1:
-; KNL-NEXT:    movw $0, 0
+; KNL-NEXT:    xorl %eax, %eax
+; KNL-NEXT:    movw %ax, 0
 ; KNL-NEXT:  .LBB97_2: # %middle.block
 ; KNL-NEXT:    xorl %eax, %eax
 ; KNL-NEXT:    vzeroupper
@@ -4571,7 +4576,8 @@ define i32 @pr67287(<2 x i64> %broadcast.splatinsert25) {
 ; SKX-NEXT:    testb %cl, %al
 ; SKX-NEXT:    jne .LBB97_2
 ; SKX-NEXT:  # %bb.1:
-; SKX-NEXT:    movw $0, 0
+; SKX-NEXT:    xorl %eax, %eax
+; SKX-NEXT:    movw %ax, 0
 ; SKX-NEXT:  .LBB97_2: # %middle.block
 ; SKX-NEXT:    xorl %eax, %eax
 ; SKX-NEXT:    retq

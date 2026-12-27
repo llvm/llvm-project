@@ -69,8 +69,9 @@ define dso_local void @set_7_bytes(ptr noalias nocapture) nounwind #0 {
 define dso_local void @set_7_bytes_volatile(ptr noalias nocapture) nounwind #0 {
 ; CHECK-LABEL: set_7_bytes_volatile:
 ; CHECK:       # %bb.0:
+; CHECK-NEXT:    movl $257, %eax # imm = 0x101
+; CHECK-NEXT:    movw %ax, 4(%rdi)
 ; CHECK-NEXT:    movb $1, 6(%rdi)
-; CHECK-NEXT:    movw $257, 4(%rdi) # imm = 0x101
 ; CHECK-NEXT:    movl $16843009, (%rdi) # imm = 0x1010101
 ; CHECK-NEXT:    retq
   tail call void @llvm.memset.p0.i64(ptr align 1 %0, i8 1, i64 7, i1 true)

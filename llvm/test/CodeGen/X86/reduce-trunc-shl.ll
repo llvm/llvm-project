@@ -140,12 +140,14 @@ define void @trunc_shl_15_i16_i64(ptr %out, ptr %in) {
 define void @trunc_shl_16_i16_i64(ptr %out, ptr %in) {
 ; SSE2-LABEL: trunc_shl_16_i16_i64:
 ; SSE2:       # %bb.0:
-; SSE2-NEXT:    movw $0, (%rdi)
+; SSE2-NEXT:    xorl %eax, %eax
+; SSE2-NEXT:    movw %ax, (%rdi)
 ; SSE2-NEXT:    retq
 ;
 ; AVX2-LABEL: trunc_shl_16_i16_i64:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    movw $0, (%rdi)
+; AVX2-NEXT:    xorl %eax, %eax
+; AVX2-NEXT:    movw %ax, (%rdi)
 ; AVX2-NEXT:    retq
   %val = load i64, ptr %in
   %shl = shl i64 %val, 16

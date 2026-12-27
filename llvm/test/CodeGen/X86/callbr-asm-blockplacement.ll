@@ -53,7 +53,8 @@ define i32 @foo(i32 %arg, ptr %arg3) nounwind {
 ; CHECK-NEXT:  .LBB0_5: # Inline asm indirect target
 ; CHECK-NEXT:    # %bb18
 ; CHECK-NEXT:    # Label of block must be emitted
-; CHECK-NEXT:    movw $0, 14(%r14)
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    movw %ax, 14(%r14)
 ; CHECK-NEXT:    addq $8, %rsp
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %r12
