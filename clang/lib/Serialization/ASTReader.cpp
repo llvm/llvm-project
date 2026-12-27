@@ -9308,12 +9308,6 @@ ASTReader::getModuleLocalLookupTables(DeclContext *Primary) const {
   return I == ModuleLocalLookups.end() ? nullptr : &I->second;
 }
 
-const serialization::reader::DeclContextLookupTable *
-ASTReader::getTULocalLookupTables(DeclContext *Primary) const {
-  auto I = TULocalLookups.find(Primary);
-  return I == TULocalLookups.end() ? nullptr : &I->second;
-}
-
 serialization::reader::LazySpecializationInfoLookupTable *
 ASTReader::getLoadedSpecializationsLookupTables(const Decl *D, bool IsPartial) {
   assert(D->isCanonicalDecl());

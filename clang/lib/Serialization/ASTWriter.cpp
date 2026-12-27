@@ -5094,13 +5094,9 @@ void ASTWriter::GenerateNameLookupTable(
       TULookupGenerator.insert(Key, TULocalTrait.getData(IDs), TULocalTrait);
     }
 
-    // See the above comment. We won't emit the merged table if we're generating
-    // reduced BMI.
-    auto *TULocalLookups = (!isGeneratingReducedBMI() && Chain)
-                               ? Chain->getTULocalLookupTables(DC)
-                               : nullptr;
-    TULookupGenerator.emit(TULookupTable, TULocalTrait,
-                           TULocalLookups ? &TULocalLookups->Table : nullptr);
+    // TU-local lookup tables are only loaded for MK_MainFile and are never
+    // merged across AST files.
+    TULookupGenerator.emit(TULookupTable, TULocalTrait, /*Base=*/nullptr);
   }
 }
 

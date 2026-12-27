@@ -1533,9 +1533,6 @@ public:
   const serialization::reader::ModuleLocalLookupTable *
   getModuleLocalLookupTables(DeclContext *Primary) const;
 
-  const serialization::reader::DeclContextLookupTable *
-  getTULocalLookupTables(DeclContext *Primary) const;
-
   /// Get the loaded specializations lookup tables for \p D,
   /// if any.
   serialization::reader::LazySpecializationInfoLookupTable *
