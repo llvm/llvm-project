@@ -98,9 +98,8 @@ private:
   template <typename T>
   using SplitAndOpcFunc =
       std::function<std::optional<OpcodePair>(T, unsigned, T &, T &)>;
-  using BuildMIFunc =
-      std::function<void(MachineInstr &, OpcodePair, unsigned, unsigned,
-                         Register, Register, Register)>;
+  using BuildMIFunc = std::function<void(MachineInstr &, OpcodePair, unsigned,
+                                         unsigned, Register, Register)>;
 
   /// For instructions where an immediate operand could be split into two
   /// separate immediate instructions, use the splitTwoPartImm two handle the
@@ -137,6 +136,7 @@ private:
   bool trySplitLogicalImm(unsigned Opc, MachineInstr &MI,
                           SplitStrategy Strategy, unsigned OtherOpc = 0);
   bool visitORR(MachineInstr &MI);
+  bool visitZExtORR(MachineInstr &MI);
   bool visitCSEL(MachineInstr &MI);
   bool visitINSERT(MachineInstr &MI);
   bool visitINSviGPR(MachineInstr &MI, unsigned Opc);
@@ -279,17 +279,61 @@ bool AArch64MIPeepholeOptImpl::trySplitLogicalImm(unsigned Opc,
         return std::nullopt;
       },
       [&TII = TII](MachineInstr &MI, OpcodePair Opcode, unsigned Imm0,
-                   unsigned Imm1, Register SrcReg, Register NewTmpReg,
-                   Register NewDstReg) {
+                   unsigned Imm1, Register NewTmpReg, Register NewDstReg) {
         DebugLoc DL = MI.getDebugLoc();
         MachineBasicBlock *MBB = MI.getParent();
         BuildMI(*MBB, MI, DL, TII->get(Opcode.first), NewTmpReg)
-            .addReg(SrcReg)
+            .add(MI.getOperand(1))
             .addImm(Imm0);
         BuildMI(*MBB, MI, DL, TII->get(Opcode.second), NewDstReg)
             .addReg(NewTmpReg)
             .addImm(Imm1);
       });
+}
+
+// ORRWrr WZR, Src is a zero-extending copy. Uses that don't need the zeroed
+// high bits can read Src directly.
+bool AArch64MIPeepholeOptImpl::visitZExtORR(MachineInstr &MI) {
+  if (MI.getOperand(1).getReg() != AArch64::WZR)
+    return false;
+
+  const MachineOperand &SrcMO = MI.getOperand(2);
+  Register DstReg = MI.getOperand(0).getReg();
+  Register SrcReg = SrcMO.getReg();
+  if (!SrcReg.isVirtual() || !DstReg.isVirtual())
+    return false;
+
+  const TargetRegisterClass *SrcRC = MRI->getRegClass(SrcReg);
+  const TargetRegisterClass *NewRC = MRI->getRegClass(DstReg);
+  if (unsigned SubReg = SrcMO.getSubReg()) {
+    NewRC = TRI->getMatchingSuperRegClass(SrcRC, NewRC, SubReg);
+    if (!NewRC)
+      return false;
+  }
+
+  if (!MRI->constrainRegClass(SrcReg, NewRC))
+    return false;
+
+  bool Changed = false;
+  for (MachineOperand &MO : make_early_inc_range(MRI->use_operands(DstReg))) {
+    if (MO.getParent()->isSubregToReg())
+      continue;
+
+    LLVM_DEBUG(dbgs() << "Optimizing: " << *MO.getParent());
+    MO.substVirtReg(SrcReg, SrcMO.getSubReg(), *TRI);
+    if (SrcMO.isUndef())
+      MO.setIsUndef();
+    LLVM_DEBUG(dbgs() << "        to: " << *MO.getParent());
+    Changed |= !MO.isDebug();
+  }
+
+  if (MRI->use_nodbg_empty(DstReg)) {
+    LLVM_DEBUG(dbgs() << "  Removing: " << MI);
+    MI.eraseFromParent();
+    Changed = true;
+  }
+
+  return Changed;
 }
 
 bool AArch64MIPeepholeOptImpl::visitORR(MachineInstr &MI) {
@@ -363,7 +407,8 @@ bool AArch64MIPeepholeOptImpl::visitORR(MachineInstr &MI) {
 
 bool AArch64MIPeepholeOptImpl::visitCSEL(MachineInstr &MI) {
   // Replace CSEL with MOV when both inputs are the same register.
-  if (MI.getOperand(1).getReg() != MI.getOperand(2).getReg())
+  if (MI.getOperand(1).getReg() != MI.getOperand(2).getReg() ||
+      MI.getOperand(1).getSubReg() != MI.getOperand(2).getSubReg())
     return false;
 
   auto ZeroReg =
@@ -374,7 +419,7 @@ bool AArch64MIPeepholeOptImpl::visitCSEL(MachineInstr &MI) {
   BuildMI(*MI.getParent(), MI, MI.getDebugLoc(), TII->get(OrOpcode))
       .addReg(MI.getOperand(0).getReg(), RegState::Define)
       .addReg(ZeroReg)
-      .addReg(MI.getOperand(1).getReg())
+      .add(MI.getOperand(1))
       .addImm(0);
 
   MI.eraseFromParent();
@@ -479,12 +524,11 @@ bool AArch64MIPeepholeOptImpl::visitADDSUB(unsigned PosOpc, unsigned NegOpc,
         return std::nullopt;
       },
       [&TII = TII](MachineInstr &MI, OpcodePair Opcode, unsigned Imm0,
-                   unsigned Imm1, Register SrcReg, Register NewTmpReg,
-                   Register NewDstReg) {
+                   unsigned Imm1, Register NewTmpReg, Register NewDstReg) {
         DebugLoc DL = MI.getDebugLoc();
         MachineBasicBlock *MBB = MI.getParent();
         BuildMI(*MBB, MI, DL, TII->get(Opcode.first), NewTmpReg)
-            .addReg(SrcReg)
+            .add(MI.getOperand(1))
             .addImm(Imm0)
             .addImm(12);
         BuildMI(*MBB, MI, DL, TII->get(Opcode.second), NewDstReg)
@@ -528,12 +572,11 @@ bool AArch64MIPeepholeOptImpl::visitADDSSUBS(OpcodePair PosOpcs,
         return OP;
       },
       [&TII = TII](MachineInstr &MI, OpcodePair Opcode, unsigned Imm0,
-                   unsigned Imm1, Register SrcReg, Register NewTmpReg,
-                   Register NewDstReg) {
+                   unsigned Imm1, Register NewTmpReg, Register NewDstReg) {
         DebugLoc DL = MI.getDebugLoc();
         MachineBasicBlock *MBB = MI.getParent();
         BuildMI(*MBB, MI, DL, TII->get(Opcode.first), NewTmpReg)
-            .addReg(SrcReg)
+            .add(MI.getOperand(1))
             .addImm(Imm0)
             .addImm(12);
         BuildMI(*MBB, MI, DL, TII->get(Opcode.second), NewDstReg)
@@ -633,6 +676,14 @@ bool AArch64MIPeepholeOptImpl::splitTwoPartImm(MachineInstr &MI,
   // Get old registers destinations and new register destinations
   Register DstReg = MI.getOperand(0).getReg();
   Register SrcReg = MI.getOperand(1).getReg();
+  const TargetRegisterClass *SrcRC = FirstInstrOperandRC;
+  if (unsigned SubReg = MI.getOperand(1).getSubReg()) {
+    SrcRC = TRI->getMatchingSuperRegClass(MRI->getRegClass(SrcReg),
+                                          FirstInstrOperandRC, SubReg);
+    if (!SrcRC)
+      return false;
+  }
+
   Register NewTmpReg = MRI->createVirtualRegister(FirstInstrDstRC);
   // In the situation that DstReg is not Virtual (likely WZR or XZR), we want to
   // reuse that same destination register.
@@ -641,13 +692,13 @@ bool AArch64MIPeepholeOptImpl::splitTwoPartImm(MachineInstr &MI,
                            : DstReg;
 
   // Constrain registers based on their new uses
-  MRI->constrainRegClass(SrcReg, FirstInstrOperandRC);
+  MRI->constrainRegClass(SrcReg, SrcRC);
   MRI->constrainRegClass(NewTmpReg, SecondInstrOperandRC);
   if (DstReg != NewDstReg)
     MRI->constrainRegClass(NewDstReg, MRI->getRegClass(DstReg));
 
   // Call the delegating operation to build the instruction
-  BuildInstr(MI, Opcode, Imm0, Imm1, SrcReg, NewTmpReg, NewDstReg);
+  BuildInstr(MI, Opcode, Imm0, Imm1, NewTmpReg, NewDstReg);
 
   // replaceRegWith changes MI's definition register. Keep it for SSA form until
   // deleting MI. Only if we made a new destination register.
@@ -1021,7 +1072,8 @@ bool AArch64MIPeepholeOptImpl::run(MachineFunction &MF) {
                                                 SplitStrategy::Disjoint);
         break;
       case AArch64::ORRWrr:
-        Changed |= trySplitLogicalImm<uint32_t>(AArch64::ORRWri, MI,
+        Changed |= visitZExtORR(MI) ||
+                   trySplitLogicalImm<uint32_t>(AArch64::ORRWri, MI,
                                                 SplitStrategy::Disjoint);
         break;
       case AArch64::ORRXrr:

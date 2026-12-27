@@ -131,7 +131,7 @@ body: |
     ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr32sp = COPY [[SUBREG_TO_REG]].sub_32
     ; CHECK-NEXT: [[ADDWri:%[0-9]+]]:gpr32sp = ADDWri [[COPY2]], 1, 0
     ; CHECK-NEXT: $w0 = COPY [[ADDWri]]
-    ; CHECK-NEXT: $w1 = COPY [[ORRWrr]]
+    ; CHECK-NEXT: $w1 = COPY [[COPY1]]
     ; CHECK-NEXT: RET_ReallyLR implicit $w0
     %0:gpr64 = COPY $x0
     %1:gpr32 = COPY %0.sub_32
@@ -141,5 +141,289 @@ body: |
     %5:gpr32sp = ADDWri %4, 1, 0
     $w0 = COPY %5
     $w1 = COPY %2
+    RET_ReallyLR implicit $w0
+...
+---
+name: redundantZExtOrr
+body: |
+  bb.0:
+    liveins: $x0, $w1
+    ; CHECK-LABEL: name: redundantZExtOrr
+    ; CHECK: liveins: $x0, $w1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr32 = COPY $w1
+    ; CHECK-NEXT: [[UMADDLrrr:%[0-9]+]]:gpr64 = UMADDLrrr [[COPY]].sub_32, [[COPY1]], $xzr
+    ; CHECK-NEXT: $x0 = COPY [[UMADDLrrr]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $x0
+    %0:gpr64 = COPY $x0
+    %1:gpr32 = COPY $w1
+    %2:gpr32 = ORRWrr $wzr, %0.sub_32
+    %3:gpr64 = UMADDLrrr %2, %1, $xzr
+    $x0 = COPY %3
+    RET_ReallyLR implicit $x0
+...
+---
+name: zextOrrSubregToRegUse
+body: |
+  bb.0:
+    liveins: $x0, $w1
+    ; CHECK-LABEL: name: zextOrrSubregToRegUse
+    ; CHECK: liveins: $x0, $w1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr32 = COPY $w1
+    ; CHECK-NEXT: [[ORRWrr:%[0-9]+]]:gpr32 = ORRWrr $wzr, [[COPY]].sub_32
+    ; CHECK-NEXT: [[UMADDLrrr:%[0-9]+]]:gpr64 = UMADDLrrr [[COPY]].sub_32, [[COPY1]], $xzr
+    ; CHECK-NEXT: [[SUBREG_TO_REG:%[0-9]+]]:gpr64 = SUBREG_TO_REG [[ORRWrr]], %subreg.sub_32
+    ; CHECK-NEXT: [[ADDXrr:%[0-9]+]]:gpr64 = ADDXrr [[UMADDLrrr]], [[SUBREG_TO_REG]]
+    ; CHECK-NEXT: $x0 = COPY [[ADDXrr]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $x0
+    %0:gpr64 = COPY $x0
+    %1:gpr32 = COPY $w1
+    %2:gpr32 = ORRWrr $wzr, %0.sub_32
+    %3:gpr64 = UMADDLrrr %2, %1, $xzr
+    %4:gpr64 = SUBREG_TO_REG %2, %subreg.sub_32
+    %5:gpr64 = ADDXrr %3, %4
+    $x0 = COPY %5
+    RET_ReallyLR implicit $x0
+...
+---
+name: zextOrrSplitLogicalImmUse
+body: |
+  bb.0:
+    liveins: $x0
+    ; CHECK-LABEL: name: zextOrrSplitLogicalImmUse
+    ; CHECK: liveins: $x0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; CHECK-NEXT: [[ANDWri:%[0-9]+]]:gpr32common = ANDWri [[COPY]].sub_32, 1419
+    ; CHECK-NEXT: [[ANDWri1:%[0-9]+]]:gpr32common = ANDWri [[ANDWri]], 725
+    ; CHECK-NEXT: $w0 = COPY [[ANDWri1]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %0:gpr64 = COPY $x0
+    %1:gpr32 = ORRWrr $wzr, %0.sub_32
+    %2:gpr32 = MOVi32imm 2098176
+    %3:gpr32 = ANDWrr %1, %2
+    $w0 = COPY %3
+    RET_ReallyLR implicit $w0
+...
+---
+name: zextOrrSplitAddImmUse
+body: |
+  bb.0:
+    liveins: $x0
+    ; CHECK-LABEL: name: zextOrrSplitAddImmUse
+    ; CHECK: liveins: $x0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64common = COPY $x0
+    ; CHECK-NEXT: [[ADDWri:%[0-9]+]]:gpr32sp = ADDWri [[COPY]].sub_32, 273, 12
+    ; CHECK-NEXT: [[ADDWri1:%[0-9]+]]:gpr32common = ADDWri [[ADDWri]], 273, 0
+    ; CHECK-NEXT: $w0 = COPY [[ADDWri1]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %0:gpr64 = COPY $x0
+    %1:gpr32 = ORRWrr $wzr, %0.sub_32
+    %2:gpr32 = MOVi32imm 1118481
+    %3:gpr32 = ADDWrr %1, %2
+    $w0 = COPY %3
+    RET_ReallyLR implicit $w0
+...
+---
+name: zextOrrCselUse
+body: |
+  bb.0:
+    liveins: $x0, $nzcv
+    ; CHECK-LABEL: name: zextOrrCselUse
+    ; CHECK: liveins: $x0, $nzcv
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; CHECK-NEXT: [[ORRWrs:%[0-9]+]]:gpr32 = ORRWrs $wzr, [[COPY]].sub_32, 0
+    ; CHECK-NEXT: $w0 = COPY [[ORRWrs]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %0:gpr64 = COPY $x0
+    %1:gpr32 = ORRWrr $wzr, %0.sub_32
+    %2:gpr32 = CSELWr %1, %1, 0, implicit $nzcv
+    $w0 = COPY %2
+    RET_ReallyLR implicit $w0
+...
+---
+name: zextOrrUndefUse
+body: |
+  bb.0:
+    liveins: $w1
+    ; CHECK-LABEL: name: zextOrrUndefUse
+    ; CHECK: liveins: $w1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr32 = COPY $w1
+    ; CHECK-NEXT: [[UMADDLrrr:%[0-9]+]]:gpr64 = UMADDLrrr undef %2.sub_32:gpr64, [[COPY]], $xzr
+    ; CHECK-NEXT: $x0 = COPY [[UMADDLrrr]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $x0
+    %1:gpr32 = COPY $w1
+    %2:gpr32 = ORRWrr $wzr, undef %0.sub_32:gpr64
+    %3:gpr64 = UMADDLrrr %2, %1, $xzr
+    $x0 = COPY %3
+    RET_ReallyLR implicit $x0
+...
+---
+name: zextOrrUndefSplitLogicalImmUse
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: zextOrrUndefSplitLogicalImmUse
+    ; CHECK: [[ANDWri:%[0-9]+]]:gpr32common = ANDWri undef %1.sub_32:gpr64, 1419
+    ; CHECK-NEXT: [[ANDWri1:%[0-9]+]]:gpr32common = ANDWri [[ANDWri]], 725
+    ; CHECK-NEXT: $w0 = COPY [[ANDWri1]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %1:gpr32 = ORRWrr $wzr, undef %0.sub_32:gpr64
+    %2:gpr32 = MOVi32imm 2098176
+    %3:gpr32 = ANDWrr %1, %2
+    $w0 = COPY %3
+    RET_ReallyLR implicit $w0
+...
+---
+name: zextOrrUndefCselUse
+body: |
+  bb.0:
+    liveins: $nzcv
+    ; CHECK-LABEL: name: zextOrrUndefCselUse
+    ; CHECK: liveins: $nzcv
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[ORRWrs:%[0-9]+]]:gpr32 = ORRWrs $wzr, undef %1.sub_32:gpr64, 0
+    ; CHECK-NEXT: $w0 = COPY [[ORRWrs]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %1:gpr32 = ORRWrr $wzr, undef %0.sub_32:gpr64
+    %2:gpr32 = CSELWr %1, %1, 0, implicit $nzcv
+    $w0 = COPY %2
+    RET_ReallyLR implicit $w0
+...
+---
+name: zextOrrSplitSubsImmUse
+body: |
+  bb.0:
+    liveins: $x0
+    ; CHECK-LABEL: name: zextOrrSplitSubsImmUse
+    ; CHECK: liveins: $x0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64common = COPY $x0
+    ; CHECK-NEXT: [[SUBWri:%[0-9]+]]:gpr32sp = SUBWri [[COPY]].sub_32, 273, 12
+    ; CHECK-NEXT: [[SUBSWri:%[0-9]+]]:gpr32 = SUBSWri [[SUBWri]], 273, 0, implicit-def $nzcv
+    ; CHECK-NEXT: [[CSINCWr:%[0-9]+]]:gpr32 = CSINCWr $wzr, $wzr, 1, implicit $nzcv
+    ; CHECK-NEXT: $w0 = COPY [[CSINCWr]]
+    ; CHECK-NEXT: $w1 = COPY [[SUBSWri]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0, implicit $w1
+    %0:gpr64 = COPY $x0
+    %1:gpr32 = ORRWrr $wzr, %0.sub_32
+    %2:gpr32 = MOVi32imm 1118481
+    %3:gpr32 = SUBSWrr %1, %2, implicit-def $nzcv
+    %4:gpr32 = CSINCWr $wzr, $wzr, 1, implicit $nzcv
+    $w0 = COPY %4
+    $w1 = COPY %3
+    RET_ReallyLR implicit $w0, implicit $w1
+...
+
+# Use of a copy of the zero-extend.
+---
+name: zextOrrCopyUse
+body: |
+  bb.0:
+    liveins: $x0, $w1, $x2
+    ; CHECK-LABEL: name: zextOrrCopyUse
+    ; CHECK: liveins: $x0, $w1, $x2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr32 = COPY $w1
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr64 = COPY $x2
+    ; CHECK-NEXT: [[ORRWrr:%[0-9]+]]:gpr32 = ORRWrr $wzr, [[COPY]].sub_32
+    ; CHECK-NEXT: [[SUBREG_TO_REG:%[0-9]+]]:gpr64 = SUBREG_TO_REG [[ORRWrr]], %subreg.sub_32
+    ; CHECK-NEXT: [[COPY3:%[0-9]+]]:gpr32 = COPY [[COPY]].sub_32
+    ; CHECK-NEXT: [[UMADDLrrr:%[0-9]+]]:gpr64 = UMADDLrrr [[COPY3]], [[COPY1]], [[COPY2]]
+    ; CHECK-NEXT: $x0 = COPY [[UMADDLrrr]]
+    ; CHECK-NEXT: $x1 = COPY [[SUBREG_TO_REG]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $x0, implicit $x1
+    %0:gpr64 = COPY $x0
+    %1:gpr32 = COPY $w1
+    %2:gpr64 = COPY $x2
+    %3:gpr32 = ORRWrr $wzr, %0.sub_32
+    %4:gpr64 = SUBREG_TO_REG %3, %subreg.sub_32
+    %5:gpr32 = COPY %3
+    %6:gpr64 = UMADDLrrr %5, %1, %2
+    $x0 = COPY %6
+    $x1 = COPY %4
+    RET_ReallyLR implicit $x0, implicit $x1
+...
+
+# SUBREG_TO_REG only uses the high bits written by its input's def, so the
+# copy between it and the zero-extend can still be rewritten.
+---
+name: zextOrrCopySubregToRegUse
+body: |
+  bb.0:
+    liveins: $x0
+    ; CHECK-LABEL: name: zextOrrCopySubregToRegUse
+    ; CHECK: liveins: $x0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr32 = COPY [[COPY]].sub_32
+    ; CHECK-NEXT: [[SUBREG_TO_REG:%[0-9]+]]:gpr64 = SUBREG_TO_REG [[COPY1]], %subreg.sub_32
+    ; CHECK-NEXT: $x0 = COPY [[SUBREG_TO_REG]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $x0
+    %0:gpr64 = COPY $x0
+    %1:gpr32 = ORRWrr $wzr, %0.sub_32
+    %2:gpr32 = COPY %1
+    %3:gpr64 = SUBREG_TO_REG %2, %subreg.sub_32
+    $x0 = COPY %3
+    RET_ReallyLR implicit $x0
+...
+
+# SUBREG_TO_REG only uses the high bits written by its input's def, so the
+# PHI between it and the zero-extend can still be rewritten.
+---
+name: zextOrrPhiSubregToRegUse
+body: |
+  ; CHECK-LABEL: name: zextOrrPhiSubregToRegUse
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; CHECK-NEXT:   liveins: $x0, $w1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32 = COPY $w1
+  ; CHECK-NEXT:   CBZW [[COPY1]], %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32 = PHI [[COPY]].sub_32, %bb.0, [[COPY1]], %bb.1
+  ; CHECK-NEXT:   [[SUBREG_TO_REG:%[0-9]+]]:gpr64 = SUBREG_TO_REG [[PHI]], %subreg.sub_32
+  ; CHECK-NEXT:   $x0 = COPY [[SUBREG_TO_REG]]
+  ; CHECK-NEXT:   RET_ReallyLR implicit $x0
+  bb.0:
+    liveins: $x0, $w1
+    %0:gpr64 = COPY $x0
+    %1:gpr32 = COPY $w1
+    %2:gpr32 = ORRWrr $wzr, %0.sub_32
+    CBZW %1, %bb.2
+
+  bb.1:
+    %3:gpr32 = ORRWrr $wzr, %1
+
+  bb.2:
+    %4:gpr32 = PHI %2, %bb.0, %3, %bb.1
+    %5:gpr64 = SUBREG_TO_REG %4, %subreg.sub_32
+    $x0 = COPY %5
+    RET_ReallyLR implicit $x0
+...
+---
+name: zextOrrPhysRegDef
+body: |
+  bb.0:
+    liveins: $x0
+    ; CHECK-LABEL: name: zextOrrPhysRegDef
+    ; CHECK: liveins: $x0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; CHECK-NEXT: $w0 = ORRWrr $wzr, [[COPY]].sub_32
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %0:gpr64 = COPY $x0
+    $w0 = ORRWrr $wzr, %0.sub_32
     RET_ReallyLR implicit $w0
 ...
