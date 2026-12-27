@@ -14,6 +14,7 @@
 #include "CSKYSubtarget.h"
 #include "CSKYTargetMachine.h"
 #include "MCTargetDesc/CSKYMCTargetDesc.h"
+#include "llvm/CodeGen/FunctionLoweringInfo.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
@@ -208,6 +209,15 @@ bool CSKYDAGToDAGISel::selectInlineAsm(SDNode *N) {
 
       Register GPVR = MRI.createVirtualRegister(&CSKY::GPRPairRegClass);
       PairedReg = CurDAG->getRegister(GPVR, MVT::i64);
+
+      // The asm can branch to an indirect target before the copies below, which
+      // only the path to the default destination runs. So have each indirect
+      // target copy the halves itself.
+      if (N->getOpcode() == ISD::INLINEASM_BR) {
+        FuncInfo->InlineAsmBrOutputSubRegs[Reg0] = {GPVR, CSKY::sub32_0};
+        FuncInfo->InlineAsmBrOutputSubRegs[Reg1] = {GPVR, CSKY::sub32_32};
+      }
+
       SDValue Chain = SDValue(N, 0);
 
       SDNode *GU = N->getGluedUser();

@@ -13,6 +13,7 @@
 #include "Sparc.h"
 #include "SparcSelectionDAGInfo.h"
 #include "SparcTargetMachine.h"
+#include "llvm/CodeGen/FunctionLoweringInfo.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/Support/CodeGen.h"
@@ -258,6 +259,15 @@ bool SparcDAGToDAGISel::tryInlineAsm(SDNode *N){
 
       Register GPVR = MRI.createVirtualRegister(&SP::IntPairRegClass);
       PairedReg = CurDAG->getRegister(GPVR, MVT::v2i32);
+
+      // The asm can branch to an indirect target before the copies below, which
+      // only the path to the default destination runs. So have each indirect
+      // target copy the halves itself.
+      if (N->getOpcode() == ISD::INLINEASM_BR) {
+        FuncInfo->InlineAsmBrOutputSubRegs[Reg0] = {GPVR, SP::sub_even};
+        FuncInfo->InlineAsmBrOutputSubRegs[Reg1] = {GPVR, SP::sub_odd};
+      }
+
       SDValue Chain = SDValue(N,0);
 
       SDNode *GU = N->getGluedUser();
