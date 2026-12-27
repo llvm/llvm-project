@@ -2506,12 +2506,14 @@ void VPlanTransforms::cse(VPlan &Plan, const VPDominatorTree &VPDT) {
         It->second = Def;
         continue;
       }
+      // Calls with different ABI attributes cannot be merged.
+      if (auto *Call = dyn_cast<VPWidenCallRecipe>(V))
+        if (!Call->intersectAttrs(*cast<VPWidenCallRecipe>(Def),
+                                  Plan.getContext()))
+          continue;
       // Only keep flags present on both V and Def.
       if (auto *RFlags = dyn_cast<VPRecipeWithIRFlags>(V))
         RFlags->intersectFlags(*cast<VPRecipeWithIRFlags>(Def));
-      // Only keep call attributes valid for both V and Def.
-      if (auto *Call = dyn_cast<VPWidenCallRecipe>(V))
-        Call->intersectAttrs(*cast<VPWidenCallRecipe>(Def), Plan.getContext());
       Def->replaceAllUsesWith(V);
       // Reset Plan's TC when TC expressions are CSE'd.
       if (Def == Plan.getTripCount())
