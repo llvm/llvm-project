@@ -20422,6 +20422,17 @@ static bool isVariableCapturable(CapturingScopeInfo *CSI, ValueDecl *Var,
     }
     return false;
   }
+  // A reference to a slice or a `dyn` type is two words. The code for blocks
+  // and captured regions keeps the address of the object only.
+  if (!IsLambda && Var->getType()->isReferenceType() &&
+      Var->getType()->isSafeCxxFatPointerType()) {
+    if (Diagnose) {
+      S.Diag(Loc, diag::err_safecxx_capture_unsized_reference)
+          << Var << Var->getType() << !IsBlock;
+      S.Diag(Var->getLocation(), diag::note_previous_decl) << Var;
+    }
+    return false;
+  }
   // Prohibit structs with flexible array members too.
   // We cannot capture what is in the tail end of the struct.
   if (const auto *VTD = Var->getType()->getAsRecordDecl();

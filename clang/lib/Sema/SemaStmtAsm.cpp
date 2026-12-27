@@ -383,6 +383,13 @@ StmtResult Sema::ActOnGCCAsmStmt(SourceLocation AsmLoc, bool IsSimple,
           << OutputExpr->getType() << 0 /*Input*/
           << OutputExpr->getSourceRange());
 
+    // The address and the length or method table don't fit in one register.
+    if (Info.allowsRegister() && OutputExpr->getType()->isSafeCxxFatPointerType())
+      return StmtError(
+          Diag(OutputExpr->getBeginLoc(), diag::err_safecxx_asm_fat_pointer)
+          << OutputExpr->getType() << Info.getConstraintStr()
+          << OutputExpr->getSourceRange());
+
     OutputConstraintInfos.push_back(Info);
 
     // If this is dependent, just continue.
@@ -519,6 +526,11 @@ StmtResult Sema::ActOnGCCAsmStmt(SourceLocation AsmLoc, bool IsSimple,
             << InputExpr->getType() << Info.getConstraintStr()
             << InputExpr->getSourceRange());
       }
+      if (InputExpr->getType()->isSafeCxxFatPointerType())
+        return StmtError(
+            Diag(InputExpr->getBeginLoc(), diag::err_safecxx_asm_fat_pointer)
+            << InputExpr->getType() << Info.getConstraintStr()
+            << InputExpr->getSourceRange());
     }
 
     if (InputExpr->getType()->isBitIntType())

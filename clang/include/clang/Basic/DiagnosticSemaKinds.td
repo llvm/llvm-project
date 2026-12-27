@@ -4552,6 +4552,12 @@ def err_safecxx_dyn_interface : Error<
 def err_safecxx_dyn_incomplete : Error<
   "the size of %0 isn't known when compiling; use it behind a borrow or a "
   "pointer">;
+def err_safecxx_asm_fat_pointer : Error<
+  "%0 is two words and cannot be the operand of asm constraint '%1'; pass its "
+  "address and its length or method table separately">;
+def err_safecxx_capture_unsized_reference : Error<
+  "%select{a block|a captured region}2 cannot capture %0 of type %1; "
+  "use a pointer or a borrow">;
 def err_safecxx_dyn_pointer_arg : Error<
   "argument to '%0' must be a pointer to a 'dyn' type (have %1)">;
 def err_safecxx_dyn_marker : Error<
