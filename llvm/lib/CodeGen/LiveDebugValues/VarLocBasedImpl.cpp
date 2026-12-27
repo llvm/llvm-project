@@ -1515,10 +1515,9 @@ void VarLocBasedLDV::emitEntryValues(MachineInstr &MI,
                                      VarLocMap &VarLocIDs,
                                      InstToEntryLocMap &EntryValTransfers,
                                      VarLocsInRange &KillSet) {
-  // Do not insert entry value locations after a terminator.
-  if (isInTerminatorBundle(MI))
-    return;
-
+  // A DBG_VALUE can't follow a terminator, so the entry value of a parameter
+  // that a terminator overwrites only takes effect in the block's successors.
+  bool InsertAfterMI = !isInTerminatorBundle(MI);
   for (uint32_t ID : KillSet) {
     // The KillSet IDs are indices for the universal location bucket.
     LocIndex Idx = LocIndex(LocIndex::kUniversalLocation, ID);
@@ -1541,7 +1540,8 @@ void VarLocBasedLDV::emitEntryValues(MachineInstr &MI,
     LocIndices EntryValueIDs = VarLocIDs.insert(EntryLoc);
     assert(EntryValueIDs.size() == 1 &&
            "EntryValue loc should not be variadic");
-    EntryValTransfers.insert({&MI, EntryValueIDs.back()});
+    if (InsertAfterMI)
+      EntryValTransfers.insert({&MI, EntryValueIDs.back()});
     OpenRanges.insert(EntryValueIDs, EntryLoc);
   }
 }
