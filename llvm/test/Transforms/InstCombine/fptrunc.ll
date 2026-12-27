@@ -430,3 +430,56 @@ define half @fdiv_narrow_ninf_on_both(half %x, half %y) {
   %r = fptrunc ninf float %m to half
   ret half %r
 }
+
+; Negative test: the sitofp result of INT_MIN does not fit into half, so the
+; fadd cannot be narrowed (it would compute -inf + y instead of -2^31 + y).
+
+define half @fptrunc_fadd_sitofp_out_of_range(i32 %a, half %y) {
+; CHECK-LABEL: @fptrunc_fadd_sitofp_out_of_range(
+; CHECK-NEXT:    [[AND:%.*]] = and i32 [[A:%.*]], -2147483648
+; CHECK-NEXT:    [[TMP1:%.*]] = sitofp i32 [[AND]] to half
+; CHECK-NEXT:    [[R:%.*]] = fadd half [[Y:%.*]], [[TMP1]]
+; CHECK-NEXT:    ret half [[R]]
+;
+  %and = and i32 %a, -2147483648
+  %x = sitofp i32 %and to float
+  %ye = fpext half %y to float
+  %add = fadd float %x, %ye
+  %r = fptrunc float %add to half
+  ret half %r
+}
+
+define half @fptrunc_fadd_sitofp_in_range(i32 %a, half %y) {
+; CHECK-LABEL: @fptrunc_fadd_sitofp_in_range(
+; CHECK-NEXT:    [[AND:%.*]] = and i32 [[A:%.*]], 32768
+; CHECK-NEXT:    [[TMP1:%.*]] = uitofp nneg i32 [[AND]] to half
+; CHECK-NEXT:    [[R:%.*]] = fadd half [[Y:%.*]], [[TMP1]]
+; CHECK-NEXT:    ret half [[R]]
+;
+  %and = and i32 %a, 32768
+  %x = sitofp i32 %and to float
+  %ye = fpext half %y to float
+  %add = fadd float %x, %ye
+  %r = fptrunc float %add to half
+  ret half %r
+}
+
+; uitofp nneg is the same as sitofp, so only the magnitude bits of %s need to
+; fit into the significand of float.
+
+define float @fptrunc_fadd_uitofp_nneg(i32 %a, float %y) {
+; CHECK-LABEL: @fptrunc_fadd_uitofp_nneg(
+; CHECK-NEXT:    [[S:%.*]] = ashr i32 [[A:%.*]], 8
+; CHECK-NEXT:    [[X:%.*]] = uitofp nneg i32 [[S]] to double
+; CHECK-NEXT:    [[YE:%.*]] = fpext float [[Y:%.*]] to double
+; CHECK-NEXT:    [[ADD:%.*]] = fadd double [[X]], [[YE]]
+; CHECK-NEXT:    [[R:%.*]] = fptrunc double [[ADD]] to float
+; CHECK-NEXT:    ret float [[R]]
+;
+  %s = ashr i32 %a, 8
+  %x = uitofp nneg i32 %s to double
+  %ye = fpext float %y to double
+  %add = fadd double %x, %ye
+  %r = fptrunc double %add to float
+  ret float %r
+}
