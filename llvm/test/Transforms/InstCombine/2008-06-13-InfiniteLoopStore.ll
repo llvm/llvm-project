@@ -3,6 +3,7 @@
 
 @g_139 = global i32 0           ; <ptr> [#uses=2]
 
+; The store in the infinite loop must not be merged with the store in entry.
 define void @func_56(i32 %p_60) nounwind  {
 ; CHECK-LABEL: define void @func_56(
 ; CHECK-SAME: i32 [[P_60:%.*]]) #[[ATTR0:[0-9]+]] {

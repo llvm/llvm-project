@@ -5,6 +5,7 @@ target triple = "i686-pc-linux-gnu"
 
 ; PR1850
 
+; The compare must not be folded to false. The pointers are only 32 bits.
 define i1 @test() {
 ; CHECK-LABEL: define i1 @test() {
 ; CHECK-NEXT:    ret i1 true

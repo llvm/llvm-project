@@ -3,6 +3,7 @@
 
 ; PR2330
 
+; The sub must not be turned into a negate of %a (sub i32 0, %a).
 define i32 @foo(i32 %a) nounwind {
 ; CHECK-LABEL: define i32 @foo(
 ; CHECK-SAME: i32 [[A:%.*]]) #[[ATTR0:[0-9]+]] {

@@ -3,6 +3,7 @@
 
 @b_rec.0 = external global i32          ; <ptr> [#uses=2]
 
+; There should be no call to abort left.
 define void @_Z12h000007_testv(ptr %P) {
 ; CHECK-LABEL: define void @_Z12h000007_testv(
 ; CHECK-SAME: ptr [[P:%.*]]) {

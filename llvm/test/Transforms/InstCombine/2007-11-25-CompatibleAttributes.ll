@@ -5,6 +5,7 @@
 
 @.str = internal constant [4 x i8] c"%d\0A\00"		; <ptr> [#uses=1]
 
+; The call should be direct, with no bitcast of the callee.
 define i32 @main(i32 %argc, ptr %argv) {
 ; CHECK-LABEL: define i32 @main(
 ; CHECK-SAME: i32 [[ARGC:%.*]], ptr [[ARGV:%.*]]) {

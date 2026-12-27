@@ -6,6 +6,7 @@ target datalayout = "e-p:32:32:32-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:32:64-f3
 target triple = "i386-apple-darwin8"
 @g_1 = internal global i32 0		; <ptr> [#uses=3]
 
+; The two volatile loads must not be merged.
 define i32 @main() nounwind  {
 ; CHECK-LABEL: define i32 @main(
 ; CHECK-SAME: ) #[[ATTR0:[0-9]+]] {
