@@ -78,9 +78,12 @@ __device__ __host__ int load_g() { return g; }
 // HOST-NEXT: }
 // HOST: attributes #[[HOST_ATTR]] = { {{.*}}nounwind{{.*}} }
 
-// With RDC the per-TU helper calls the hidden module-wide initializer emitted
-// by clang-linker-wrapper, which is the only place that calls
-// __cudaInitModule.
+// With RDC each TU has its own local handle slot populated by OffloadWrapper
+// through an OffloadGlobalHandleEntry (flags = 4) in llvm_offload_entries, and
+// calls __cudaInitModule directly just like non-RDC.
+// RDC-DAG: @__cuda_managed_rt_handle = internal global ptr null, align 8
+// RDC-DAG: @.offloading.entry.__cuda_managed_rt_handle = internal constant %struct.__tgt_offload_entry { i64 0, i16 1, i16 2, i32 4, ptr @__cuda_managed_rt_handle, {{.*}}, i64 8, i64 0, ptr null }, section "llvm_offload_entries"
+// RDC-DAG: @llvm.used = appending global [1 x ptr] [ptr @.offloading.entry.__cuda_managed_rt_handle], section "llvm.metadata"
 // RDC-DAG: @__cuda_managed_rt_inited = internal global i8 0
 //      RDC: define {{.*}}@_Z6load_gv()
 // RDC-NEXT: entry:
@@ -92,14 +95,13 @@ __device__ __host__ int load_g() { return g; }
 // RDC-NEXT:   %1 = icmp ne i8 %0, 0
 // RDC-NEXT:   br i1 %1, label %exit, label %init
 //      RDC: init:
-// RDC-NEXT:   %2 = call i8 @__cuda_init_managed_rt_module()
+// RDC-NEXT:   %gpubin.handle = load ptr, ptr @__cuda_managed_rt_handle, align 8
+// RDC-NEXT:   %2 = call i8 @__cudaInitModule(ptr %gpubin.handle)
 // RDC-NEXT:   store atomic i8 %2, ptr @__cuda_managed_rt_inited release, align 1
 // RDC-NEXT:   br label %exit
 //      RDC: exit:
 // RDC-NEXT:   ret void
 // RDC-NEXT: }
-// RDC-DAG: declare hidden i8 @__cuda_init_managed_rt_module()
-// RDC-NOT: __cudaInitModule
 
 // With the nvcc-compatible RDC ABI the fatbin handle is saved by the
 // linked-binary registration callback and used for the lazy initialization.
@@ -108,10 +110,9 @@ __device__ __host__ int load_g() { return g; }
 // NVCCABI-NEXT: entry:
 // NVCCABI-NEXT:   %0 = load atomic i8, ptr @__cuda_managed_rt_inited acquire, align 1
 // NVCCABI: init:
-// NVCCABI-NEXT:   %managed.rt.handle = load ptr, ptr @__cuda_managed_rt_handle, align 8
-// NVCCABI-NEXT:   %2 = call i8 @__cudaInitModule(ptr %managed.rt.handle)
+// NVCCABI-NEXT:   %gpubin.handle = load ptr, ptr @__cuda_managed_rt_handle, align 8
+// NVCCABI-NEXT:   %2 = call i8 @__cudaInitModule(ptr %gpubin.handle)
 // NVCCABI: store ptr %0, ptr @__cuda_managed_rt_handle, align 8
-// NVCCABI-NOT: __cuda_init_managed_rt_module
 
 // The LLVM offloading runtime is unaffected.
 // OFFLOAD-NOT: __cuda_init_managed_rt
@@ -135,5 +136,4 @@ __device__ __host__ int load_g() { return g; }
 // HOSTONLY-NEXT: }
 // HOSTONLY-NOT: @__cuda_managed_rt_inited
 // HOSTONLY-NOT: __cudaInitModule
-// HOSTONLY-NOT: __cuda_init_managed_rt_module
 // HOSTONLY: attributes #[[HO_ATTR]] = { {{.*}}nounwind{{.*}} }

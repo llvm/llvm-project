@@ -420,6 +420,8 @@ Function *createRegisterGlobalsFunction(Module &M, bool IsHIP,
   auto *SwManagedBB = BasicBlock::Create(C, "sw.managed", RegGlobalsFn);
   auto *SwSurfaceBB = BasicBlock::Create(C, "sw.surface", RegGlobalsFn);
   auto *SwTextureBB = BasicBlock::Create(C, "sw.texture", RegGlobalsFn);
+  auto *SwHandleBB =
+      IsHIP ? nullptr : BasicBlock::Create(C, "sw.handle", RegGlobalsFn);
   auto *IfEndBB = BasicBlock::Create(C, "if.end", RegGlobalsFn);
   auto *ExitBB = BasicBlock::Create(C, "while.end", RegGlobalsFn);
 
@@ -545,6 +547,18 @@ Function *createRegisterGlobalsFunction(Module &M, bool IsHIP,
   Switch->addCase(Builder.getInt32(llvm::offloading::OffloadGlobalTextureEntry),
                   SwTextureBB);
 
+  if (SwHandleBB) {
+    // Populate a per-TU fatbin handle slot (used by CUDA lazy managed init).
+    Builder.SetInsertPoint(SwHandleBB);
+    Builder.CreateAlignedStore(
+        RegGlobalsFn->arg_begin(), Addr,
+        Align(M.getDataLayout().getPointerTypeSize(Int8PtrTy)));
+    Builder.CreateBr(IfEndBB);
+    Switch->addCase(
+        Builder.getInt32(llvm::offloading::OffloadGlobalHandleEntry),
+        SwHandleBB);
+  }
+
   Builder.SetInsertPoint(IfEndBB);
   auto *NewEntry = Builder.CreateInBoundsGEP(
       offloading::getEntryTy(M), Entry, ConstantInt::get(getSizeTTy(M), 1));
@@ -556,56 +570,6 @@ Function *createRegisterGlobalsFunction(Module &M, bool IsHIP,
   Builder.CreateRetVoid();
 
   return RegGlobalsFn;
-}
-
-// Create the hidden slow path of the per-TU lazy managed runtime initializer.
-// It is hidden so a main executable and a dlopen'ed DSO bind to their own
-// copy. This assumes a single linked image per module (cross-DSO extern
-// __managed__ is unsupported; see HIPManagedAttrDocs).
-static void createInitManagedRtFunction(Module &M,
-                                        GlobalVariable *BinaryHandleGlobal) {
-  if (M.getFunction("__cuda_init_managed_rt_module"))
-    return;
-
-  LLVMContext &C = M.getContext();
-  auto *PtrTy = PointerType::getUnqual(C);
-  Type *Int8Ty = Type::getInt8Ty(C);
-
-  auto *Inited = new GlobalVariable(
-      M, Int8Ty, /*isConstant=*/false, GlobalValue::InternalLinkage,
-      ConstantInt::get(Int8Ty, 0), "__cuda_managed_rt_module_inited");
-  auto *Fn = Function::Create(FunctionType::get(Int8Ty, /*isVarArg=*/false),
-                              GlobalValue::ExternalLinkage,
-                              "__cuda_init_managed_rt_module", &M);
-  Fn->setVisibility(GlobalValue::HiddenVisibility);
-  Fn->setDoesNotThrow();
-
-  auto *EntryBB = BasicBlock::Create(C, "entry", Fn);
-  auto *InitBB = BasicBlock::Create(C, "init", Fn);
-  auto *ExitBB = BasicBlock::Create(C, "exit", Fn);
-  IRBuilder<> Builder(EntryBB);
-  // Acquire/release orders the managed pointer writes done by
-  // __cudaInitModule before subsequent accesses; concurrent first accesses
-  // are fine because __cudaInitModule is idempotent and thread-safe.
-  LoadInst *InitedV = Builder.CreateLoad(Int8Ty, Inited);
-  InitedV->setAtomic(AtomicOrdering::Acquire);
-  Builder.CreateCondBr(
-      Builder.CreateICmpNE(InitedV, ConstantInt::get(Int8Ty, 0)), ExitBB,
-      InitBB);
-  Builder.SetInsertPoint(InitBB);
-  Value *Handle = Builder.CreateAlignedLoad(
-      PtrTy, BinaryHandleGlobal,
-      Align(M.getDataLayout().getPointerTypeSize(PtrTy)));
-  FunctionCallee InitModule = M.getOrInsertFunction(
-      "__cudaInitModule", FunctionType::get(Int8Ty, PtrTy, false));
-  Value *Result = Builder.CreateCall(InitModule, Handle);
-  Builder.CreateStore(Result, Inited)->setAtomic(AtomicOrdering::Release);
-  Builder.CreateBr(ExitBB);
-  Builder.SetInsertPoint(ExitBB);
-  PHINode *Phi = Builder.CreatePHI(Int8Ty, 2);
-  Phi->addIncoming(InitedV, EntryBB);
-  Phi->addIncoming(Result, InitBB);
-  Builder.CreateRet(Phi);
 }
 
 // Create the constructor and destructor to register the fatbinary with the CUDA
@@ -670,10 +634,6 @@ void createRegisterFatbinFunction(Module &M, GlobalVariable *FatbinDesc,
     CtorBuilder.CreateCall(RegFatbinEnd, Handle);
   CtorBuilder.CreateCall(AtExit, DtorFunc);
   CtorBuilder.CreateRetVoid();
-
-  // Hidden slow path called by the per-TU lazy managed init helper.
-  if (!IsHIP)
-    createInitManagedRtFunction(M, BinaryHandleGlobal);
 
   // Create the destructor to unregister the image with the runtime. We cannot
   // use a standard global destructor after CUDA 9.2 so this must be called by

@@ -80,7 +80,6 @@
 // CUDA-SAME: no_sanitize_hwaddress
 // CUDA-SAME: align 8
 // CUDA-NEXT: @.cuda.binary_handle = internal global ptr null
-// CUDA-NEXT: @__cuda_managed_rt_module_inited = internal global i8 0
 
 // CUDA: @llvm.global_ctors = appending global [1 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 101, ptr @.cuda.fatbin_reg, ptr null }]
 
@@ -147,6 +146,7 @@
 // CUDA-NEXT:     i32 1, label %sw.managed
 // CUDA-NEXT:     i32 2, label %sw.surface
 // CUDA-NEXT:     i32 3, label %sw.texture
+// CUDA-NEXT:     i32 4, label %sw.handle
 // CUDA-NEXT:   ]
 //
 //      CUDA: sw.global:
@@ -163,6 +163,10 @@
 //      CUDA: sw.texture:
 // CUDA-NEXT:   br label %if.end
 //
+//      CUDA: sw.handle:
+// CUDA-NEXT:   store ptr %0, ptr %addr, align 8
+// CUDA-NEXT:   br label %if.end
+//
 //      CUDA: if.end:
 // CUDA-NEXT:   %16 = getelementptr inbounds i8, ptr %entry1, i64 56
 // CUDA-NEXT:   %17 = icmp eq ptr %16, @__stop_llvm_offload_entries
@@ -170,24 +174,6 @@
 //
 //      CUDA: while.end:
 // CUDA-NEXT:   ret void
-// CUDA-NEXT: }
-//
-// The hidden slow path of clang's per-TU lazy managed runtime initializer.
-//      CUDA: define hidden i8 @__cuda_init_managed_rt_module() #{{[0-9]+}} {
-// CUDA-NEXT: entry:
-// CUDA-NEXT:   %0 = load atomic i8, ptr @__cuda_managed_rt_module_inited acquire, align 1
-// CUDA-NEXT:   %1 = icmp ne i8 %0, 0
-// CUDA-NEXT:   br i1 %1, label %exit, label %init
-//
-//      CUDA: init:
-// CUDA-NEXT:   %2 = load ptr, ptr @.cuda.binary_handle, align 8
-// CUDA-NEXT:   %3 = call i8 @__cudaInitModule(ptr %2)
-// CUDA-NEXT:   store atomic i8 %3, ptr @__cuda_managed_rt_module_inited release, align 1
-// CUDA-NEXT:   br label %exit
-//
-//      CUDA: exit:
-// CUDA-NEXT:   %4 = phi i8 [ %0, %entry ], [ %3, %init ]
-// CUDA-NEXT:   ret i8 %4
 // CUDA-NEXT: }
 
 // RUN: llvm-offload-binary -o %t.out --image=file=%t.elf.o,kind=hip,triple=amdgpu-amd-amdhsa,arch=gfx908

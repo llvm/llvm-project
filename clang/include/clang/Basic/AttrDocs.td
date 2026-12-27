@@ -8310,10 +8310,10 @@ For CUDA, device code accesses the symbol directly. The host registers it with
 first host access through `__cudaInitModule`.
 
 For CUDA in RDC mode, a managed variable cannot be shared across DSO boundaries:
-each linked image initializes its own fatbin through a hidden helper. A consumer
-DSO that declares an `extern __managed__` variable defined in another DSO will
-either fail to link (if it has no CUDA device code of its own) or initialize
-only its own fatbin, leaving the defining DSO's shadow pointer uninitialized.
+each TU receives the fatbin handle of its own linked image via its offloading
+entries, so a consumer DSO that declares an `extern __managed__` variable
+defined in another DSO will not initialize the defining DSO's fatbin and will
+observe an uninitialized shadow pointer.
   }];
 }
 
