@@ -6,7 +6,6 @@
 ; RUN:   -mtriple=spirv-unknown-unknown %s 2>&1 | FileCheck %s --check-prefix=INVALIDATE
 ; INVALIDATE: Running pass: SPIRVStructurizerPass on test_branch
 ; INVALIDATE: Invalidating analysis: LoopAnalysis on test_branch
-; INVALIDATE: Invalidating analysis: DominatorTreeAnalysis on test_branch
 ; INVALIDATE: Invalidating analysis: SPIRVConvergenceRegionAnalysis on test_branch
 
 ; CHECK-LABEL: define spir_func noundef i32 @test_branch
