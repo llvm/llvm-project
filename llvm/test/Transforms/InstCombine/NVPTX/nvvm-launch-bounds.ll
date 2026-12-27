@@ -5,9 +5,7 @@
 define ptx_kernel i32 @tid_x_maxntid_128() "nvvm.maxntid"="128" {
 ; CHECK-LABEL: define ptx_kernel i32 @tid_x_maxntid_128(
 ; CHECK-SAME: ) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.nvvm.read.ptx.sreg.tid.x()
-; CHECK-NEXT:    [[Q1:%.*]] = lshr i32 [[TID]], 7
-; CHECK-NEXT:    ret i32 [[Q1]]
+; CHECK-NEXT:    ret i32 0
 ;
   %tid = call i32 @llvm.nvvm.read.ptx.sreg.tid.x()
   %q = udiv i32 %tid, 128
@@ -18,7 +16,7 @@ define ptx_kernel i32 @tid_x_maxntid_128() "nvvm.maxntid"="128" {
 define ptx_kernel i32 @tid_x_maxntid_129() "nvvm.maxntid"="129" {
 ; CHECK-LABEL: define ptx_kernel i32 @tid_x_maxntid_129(
 ; CHECK-SAME: ) #[[ATTR1:[0-9]+]] {
-; CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.nvvm.read.ptx.sreg.tid.x()
+; CHECK-NEXT:    [[TID:%.*]] = call range(i32 0, 129) i32 @llvm.nvvm.read.ptx.sreg.tid.x()
 ; CHECK-NEXT:    [[Q1:%.*]] = lshr i32 [[TID]], 7
 ; CHECK-NEXT:    ret i32 [[Q1]]
 ;
@@ -31,7 +29,7 @@ define ptx_kernel i32 @tid_x_maxntid_129() "nvvm.maxntid"="129" {
 define ptx_kernel i32 @tid_x_maxntid_product() "nvvm.maxntid"="32,4" {
 ; CHECK-LABEL: define ptx_kernel i32 @tid_x_maxntid_product(
 ; CHECK-SAME: ) #[[ATTR2:[0-9]+]] {
-; CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.nvvm.read.ptx.sreg.tid.x()
+; CHECK-NEXT:    [[TID:%.*]] = call range(i32 0, 128) i32 @llvm.nvvm.read.ptx.sreg.tid.x()
 ; CHECK-NEXT:    [[Q1:%.*]] = lshr i32 [[TID]], 5
 ; CHECK-NEXT:    ret i32 [[Q1]]
 ;
@@ -53,7 +51,7 @@ define i32 @not_a_kernel() "nvvm.maxntid"="128" {
 define ptx_kernel i32 @ntid_y_reqntid() "nvvm.reqntid"="32,4,1" {
 ; CHECK-LABEL: define ptx_kernel i32 @ntid_y_reqntid(
 ; CHECK-SAME: ) #[[ATTR3:[0-9]+]] {
-; CHECK-NEXT:    [[NTID:%.*]] = call i32 @llvm.nvvm.read.ptx.sreg.ntid.y()
+; CHECK-NEXT:    [[NTID:%.*]] = call range(i32 4, 5) i32 @llvm.nvvm.read.ptx.sreg.ntid.y()
 ; CHECK-NEXT:    ret i32 [[NTID]]
 ;
   %ntid = call i32 @llvm.nvvm.read.ptx.sreg.ntid.y()
@@ -63,7 +61,7 @@ define ptx_kernel i32 @ntid_y_reqntid() "nvvm.reqntid"="32,4,1" {
 define ptx_kernel i32 @intersect_call_range() "nvvm.maxntid"="128" {
 ; CHECK-LABEL: define ptx_kernel i32 @intersect_call_range(
 ; CHECK-SAME: ) #[[ATTR0]] {
-; CHECK-NEXT:    [[TID:%.*]] = call range(i32 32, 192) i32 @llvm.nvvm.read.ptx.sreg.tid.x()
+; CHECK-NEXT:    [[TID:%.*]] = call range(i32 32, 128) i32 @llvm.nvvm.read.ptx.sreg.tid.x()
 ; CHECK-NEXT:    ret i32 [[TID]]
 ;
   %tid = call range(i32 32, 192) i32 @llvm.nvvm.read.ptx.sreg.tid.x()
