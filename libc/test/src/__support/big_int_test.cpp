@@ -1311,4 +1311,138 @@ TEST(LlvmLibcUIntClassTest, IntegralConstructor) {
   }
 }
 
+TEST(LlvmLibcUIntClassTest, WideCarryNarrowWords) {
+  static_assert(!multiword::Accumulator<uint8_t, 256>::WIDE_CARRY);
+  static_assert(multiword::Accumulator<uint8_t, 257>::WIDE_CARRY);
+  static_assert(!multiword::Accumulator<uint32_t, 1024>::WIDE_CARRY);
+#ifdef LIBC_TYPES_HAS_INT64
+  static_assert(!multiword::Accumulator<uint64_t, 1024>::WIDE_CARRY);
+#endif // LIBC_TYPES_HAS_INT64
+
+  // For a = 2^(8*N) - 1 (all 0xFF bytes), a^2 = 2^(16*N) - 2*2^(8*N) + 1:
+  //   full[0] = 0x01, full[1..N-1] = 0x00,
+  //   full[N] = 0xFE, full[N+1..2*N-1] = 0xFF.
+  // For N >= 258, column carries exceed uint8_t::max() (255); for N = 520,
+  // column carries exceed 512.
+  auto check_all_ones_square = [](auto tag) {
+    constexpr size_t N = decltype(tag)::value;
+    cpp::array<uint8_t, N> a{};
+    for (uint8_t &v : a)
+      v = 0xFF;
+
+    cpp::array<uint8_t, 2 * N> full{};
+    EXPECT_EQ(multiword::multiply_with_carry(full, a, a), uint8_t(0));
+    EXPECT_EQ(full[0], uint8_t(0x01));
+    for (size_t i = 1; i < N; ++i)
+      EXPECT_EQ(full[i], uint8_t(0x00));
+    EXPECT_EQ(full[N], uint8_t(0xFE));
+    for (size_t i = N + 1; i < 2 * N; ++i)
+      EXPECT_EQ(full[i], uint8_t(0xFF));
+
+    auto lo = multiword::multiply_lo(a, a);
+    EXPECT_EQ(lo[0], uint8_t(0x01));
+    for (size_t i = 1; i < N; ++i)
+      EXPECT_EQ(lo[i], uint8_t(0x00));
+
+    cpp::array<uint8_t, N> qhi{};
+    multiword::quick_mul_hi(qhi, a, a);
+    cpp::array<uint8_t, N> diff{};
+    for (size_t i = 0; i < N; ++i)
+      diff[i] = full[N + i];
+    // Verify 0 <= exact_hi - qhi <= N - 1.
+    EXPECT_EQ(multiword::sub_with_borrow(diff, qhi), uint8_t(0));
+    size_t err =
+        static_cast<size_t>(diff[0]) | (static_cast<size_t>(diff[1]) << 8);
+    EXPECT_LE(err, N - 1);
+    for (size_t i = 2; i < N; ++i)
+      EXPECT_EQ(diff[i], uint8_t(0));
+  };
+
+  check_all_ones_square(cpp::integral_constant<size_t, 257>{});
+  check_all_ones_square(cpp::integral_constant<size_t, 258>{});
+  check_all_ones_square(cpp::integral_constant<size_t, 259>{});
+  check_all_ones_square(cpp::integral_constant<size_t, 261>{});
+  check_all_ones_square(cpp::integral_constant<size_t, 520>{});
+
+  // Asymmetric M != N with column carries > 255:
+  //   (2^(8*M) - 1) * (2^(8*N) - 1) = 2^(8*(M+N)) - 2^(8*M) - 2^(8*N) + 1
+  // For M > N:
+  //   full[0] = 0x01, full[1..N-1] = 0x00, full[N..M-1] = 0xFF,
+  //   full[M] = 0xFE, full[M+1..M+N-1] = 0xFF.
+  {
+    constexpr size_t M = 300;
+    constexpr size_t N = 260;
+    cpp::array<uint8_t, M> lhs{};
+    cpp::array<uint8_t, N> rhs{};
+    for (uint8_t &v : lhs)
+      v = 0xFF;
+    for (uint8_t &v : rhs)
+      v = 0xFF;
+
+    cpp::array<uint8_t, M + N> full{};
+    EXPECT_EQ(multiword::multiply_with_carry(full, lhs, rhs), uint8_t(0));
+    EXPECT_EQ(full[0], uint8_t(0x01));
+    for (size_t i = 1; i < N; ++i)
+      EXPECT_EQ(full[i], uint8_t(0x00));
+    for (size_t i = N; i < M; ++i)
+      EXPECT_EQ(full[i], uint8_t(0xFF));
+    EXPECT_EQ(full[M], uint8_t(0xFE));
+    for (size_t i = M + 1; i < M + N; ++i)
+      EXPECT_EQ(full[i], uint8_t(0xFF));
+  }
+
+  // Non-uniform 2112-bit operands: compare uint8_t (264 words, wide carry)
+  // against uint32_t (66 words, single-word carry) across multiply_with_carry,
+  // multiply_lo, and quick_mul_hi.
+  {
+    constexpr size_t N_BYTES = 264;
+    constexpr size_t N_U32 = N_BYTES / 4;
+    using U32Big = BigInt<8 * N_BYTES, false, uint32_t>;
+
+    cpp::array<uint8_t, N_BYTES> a8{};
+    cpp::array<uint8_t, N_BYTES> b8{};
+    for (size_t i = 0; i < N_BYTES; ++i) {
+      a8[i] = static_cast<uint8_t>(0xFFU - (i % 7U));
+      b8[i] = static_cast<uint8_t>(0xFEU - ((3U * i) % 5U));
+    }
+
+    auto to_u32 = [](const auto &src) {
+      constexpr size_t BYTES = src.size();
+      BigInt<8 * BYTES, false, uint32_t> out{};
+      for (size_t i = 0; i < BYTES / 4; ++i) {
+        uint32_t w = 0;
+        for (size_t b = 0; b < 4; ++b)
+          w |= static_cast<uint32_t>(src[4 * i + b]) << (8 * b);
+        out[i] = w;
+      }
+      return out;
+    };
+
+    U32Big a32 = to_u32(a8);
+    U32Big b32 = to_u32(b8);
+
+    cpp::array<uint8_t, 2 * N_BYTES> full8{};
+    EXPECT_EQ(multiword::multiply_with_carry(full8, a8, b8), uint8_t(0));
+    auto full32 = a32.ful_mul(b32);
+    auto full8_as_32 = to_u32(full8);
+    for (size_t i = 0; i < 2 * N_U32; ++i)
+      EXPECT_EQ(full8_as_32[i], full32[i]);
+
+    auto lo8 = multiword::multiply_lo(a8, b8);
+    U32Big lo32 = a32 * b32;
+    U32Big lo8_as_32 = to_u32(lo8);
+    for (size_t i = 0; i < N_U32; ++i)
+      EXPECT_EQ(lo8_as_32[i], lo32[i]);
+
+    cpp::array<uint8_t, N_BYTES> qhi8{};
+    multiword::quick_mul_hi(qhi8, a8, b8);
+    U32Big exact_hi32{};
+    for (size_t i = 0; i < N_U32; ++i)
+      exact_hi32[i] = full32[N_U32 + i];
+    U32Big qhi8_as_32 = to_u32(qhi8);
+    EXPECT_TRUE(qhi8_as_32 <= exact_hi32);
+    EXPECT_TRUE(exact_hi32 - qhi8_as_32 <= U32Big(N_BYTES - 1));
+  }
+}
+
 } // namespace LIBC_NAMESPACE_DECL
