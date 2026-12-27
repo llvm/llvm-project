@@ -104,9 +104,9 @@ getScalarConstantAttrFromDenseSplat(Value input) {
   if (!splatValue)
     return std::nullopt;
 
-  // The constant may be stored with a different element type than the value it
-  // defines: a quantized `tosa.const`, for one, holds its storage type. Such a
-  // splat cannot be used to build a constant of the value's type.
+  // The splat may have a different type than the elements of the value: a
+  // constant of quantized type, for one, holds its storage type. Such a splat
+  // cannot be used to build a constant of the value's type.
   if (splatValue.getType() != getElementTypeOrSelf(input.getType()))
     return std::nullopt;
 

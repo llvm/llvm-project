@@ -1560,7 +1560,7 @@ func.func @broadcast_splat_constant_complex(%init: tensor<2x3xcomplex<f32>>)
 func.func @broadcast_splat_constant_quantized(
     %init: tensor<2x3x!quant.uniform<i8:f32, 1.000000e+00>>)
     -> tensor<2x3x!quant.uniform<i8:f32, 1.000000e+00>> {
-  %cst = "tosa.const"() <{values = dense<0> : tensor<3xi8>}>
+  %cst = "test.constant"() <{value = dense<0> : tensor<3xi8>}>
       : () -> tensor<3x!quant.uniform<i8:f32, 1.000000e+00>>
   %0 = linalg.broadcast
       ins(%cst: tensor<3x!quant.uniform<i8:f32, 1.000000e+00>>)
@@ -1728,7 +1728,7 @@ func.func @transpose_splat_constant_complex(%init: tensor<3x2xcomplex<f32>>)
 func.func @transpose_splat_constant_quantized(
     %init: tensor<3x2x!quant.uniform<i8:f32, 1.000000e+00>>)
     -> tensor<3x2x!quant.uniform<i8:f32, 1.000000e+00>> {
-  %cst = "tosa.const"() <{values = dense<0> : tensor<2x3xi8>}>
+  %cst = "test.constant"() <{value = dense<0> : tensor<2x3xi8>}>
       : () -> tensor<2x3x!quant.uniform<i8:f32, 1.000000e+00>>
   %0 = linalg.transpose
       ins(%cst: tensor<2x3x!quant.uniform<i8:f32, 1.000000e+00>>)
