@@ -946,6 +946,13 @@ static bool parseFrontendArgs(FrontendOptions &opts, llvm::opt::ArgList &args,
     }
   }
 
+  // -fbacktrace is the default, matching gfortran. -fno-backtrace is passed to
+  // the runtime by setting FLANG_ERROR_BACKTRACE when that variable is not
+  // already set, so an explicit environment value still wins.
+  if (!args.hasFlag(clang::options::OPT_fbacktrace,
+                    clang::options::OPT_fno_backtrace, /*Default=*/true))
+    opts.envDefaults.push_back({"FLANG_ERROR_BACKTRACE", "0"});
+
   // Set conversion based on -fconvert=<value>
   if (const auto *arg = args.getLastArg(clang::options::OPT_fconvert_EQ)) {
     const char *argValue = arg->getValue();
@@ -1243,6 +1250,22 @@ static bool parseDiagArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
             clang::DiagnosticsEngine::Error, "Unknown diagnostic option: -W%0");
         diags.Report(diagID) << wArg;
       }
+    }
+  }
+
+  // -fmax-errors=<N>
+  if (const llvm::opt::Arg *arg =
+          args.getLastArg(clang::options::OPT_fmax_errors_EQ)) {
+    llvm::StringRef value{arg->getValue()};
+    std::size_t maxErrors{0};
+    if (value.getAsInteger(/*Radix=*/10, maxErrors)) {
+      diags.Report(clang::diag::err_drv_invalid_value)
+          << arg->getAsString(args) << value;
+    } else if (res.getMaxErrors() == 0) {
+      // -Wfatal-errors is equivalent to -fmax-errors=1 and was handled above.
+      // It takes precedence over `-fmax-errors`, so only set the limit if
+      // it has not already been set.
+      res.setMaxErrors(maxErrors);
     }
   }
 
