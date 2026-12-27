@@ -234,14 +234,16 @@ static Value dropUnitDimsFromMask(OpBuilder &b, Location loc, Value mask,
 // vector.shape_cast followed by vector.transfer_read on vector without leading
 // 1 dimensions.
 struct CastAwayTransferReadLeadingOneDim
-    : public OpRewritePattern<vector::TransferReadOp> {
-  using Base::Base;
+    : public MaskableOpRewritePattern<vector::TransferReadOp> {
+  using MaskableOpRewritePattern::MaskableOpRewritePattern;
 
-  LogicalResult matchAndRewrite(vector::TransferReadOp read,
-                                PatternRewriter &rewriter) const override {
-    // TODO(#78787): Not supported masked op yet.
-    if (cast<MaskableOpInterface>(read.getOperation()).isMasked())
-      return failure();
+  FailureOr<Value>
+  matchAndRewriteMaskableOp(vector::TransferReadOp read,
+                            MaskingOpInterface maskingOp,
+                            PatternRewriter &rewriter) const override {
+    // The passthru would need the leading unit dims dropped too.
+    if (maskingOp && maskingOp.hasPassthru())
+      return rewriter.notifyMatchFailure(read, "vector.mask with passthru");
 
     if (read.getTransferRank() == 0)
       return rewriter.notifyMatchFailure(
@@ -272,17 +274,20 @@ struct CastAwayTransferReadLeadingOneDim
       inBoundsAttr = rewriter.getArrayAttr(
           read.getInBoundsAttr().getValue().take_back(newType.getRank()));
 
-    Value mask = Value();
-    if (read.getMask())
-      mask = dropUnitDimsFromMask(rewriter, read.getLoc(), read.getMask(),
-                                  newType, newMap);
+    Value mask = maskingOp ? maskingOp.getMask() : read.getMask();
+    if (mask)
+      mask =
+          dropUnitDimsFromMask(rewriter, read.getLoc(), mask, newType, newMap);
 
-    auto newRead = vector::TransferReadOp::create(
+    Operation *newRead = vector::TransferReadOp::create(
         rewriter, read.getLoc(), newType, read.getBase(), read.getIndices(),
-        AffineMapAttr::get(newMap), read.getPadding(), mask, inBoundsAttr);
-    rewriter.replaceOpWithNewOp<vector::BroadcastOp>(read, oldType, newRead);
-
-    return success();
+        AffineMapAttr::get(newMap), read.getPadding(),
+        maskingOp ? Value() : mask, inBoundsAttr);
+    if (maskingOp)
+      newRead = vector::maskOperation(rewriter, newRead, mask);
+    return vector::BroadcastOp::create(rewriter, read.getLoc(), oldType,
+                                       newRead->getResult(0))
+        .getResult();
   }
 };
 
@@ -290,15 +295,13 @@ struct CastAwayTransferReadLeadingOneDim
 // vector.shape_cast followed by vector.transfer_write on vector without leading
 // 1 dimensions.
 struct CastAwayTransferWriteLeadingOneDim
-    : public OpRewritePattern<vector::TransferWriteOp> {
-  using Base::Base;
+    : public MaskableOpRewritePattern<vector::TransferWriteOp> {
+  using MaskableOpRewritePattern::MaskableOpRewritePattern;
 
-  LogicalResult matchAndRewrite(vector::TransferWriteOp write,
-                                PatternRewriter &rewriter) const override {
-    // TODO(#78787): Not supported masked op yet.
-    if (cast<MaskableOpInterface>(write.getOperation()).isMasked())
-      return failure();
-
+  FailureOr<Value>
+  matchAndRewriteMaskableOp(vector::TransferWriteOp write,
+                            MaskingOpInterface maskingOp,
+                            PatternRewriter &rewriter) const override {
     if (write.getTransferRank() == 0)
       return rewriter.notifyMatchFailure(
           write, "Nothing to trim - the transfer itself has rank zero");
@@ -330,22 +333,20 @@ struct CastAwayTransferWriteLeadingOneDim
     auto newVector = rewriter.createOrFold<vector::ShapeCastOp>(
         write.getLoc(), newType, write.getVector());
 
-    if (write.getMask()) {
-      Value newMask = dropUnitDimsFromMask(rewriter, write.getLoc(),
-                                           write.getMask(), newType, newMap);
-      rewriter.replaceOpWithNewOp<vector::TransferWriteOp>(
-          write, newVector, write.getBase(), write.getIndices(),
-          AffineMapAttr::get(newMap), newMask, inBoundsAttr);
-      return success();
-    }
+    Value mask = maskingOp ? maskingOp.getMask() : write.getMask();
+    if (mask)
+      mask =
+          dropUnitDimsFromMask(rewriter, write.getLoc(), mask, newType, newMap);
 
-    rewriter.replaceOpWithNewOp<vector::TransferWriteOp>(
-        write, newVector, write.getBase(), write.getIndices(),
-        AffineMapAttr::get(newMap), inBoundsAttr);
-    return success();
+    Operation *newWrite = vector::TransferWriteOp::create(
+        rewriter, write.getLoc(), newVector, write.getBase(),
+        write.getIndices(), AffineMapAttr::get(newMap),
+        maskingOp ? Value() : mask, inBoundsAttr);
+    if (maskingOp)
+      newWrite = vector::maskOperation(rewriter, newWrite, mask);
+    return newWrite->getNumResults() ? newWrite->getResult(0) : Value();
   }
 };
-
 } // namespace
 
 // Takes `oldVal` and "drops" the leading unit dim with either ShapeCastOp or

@@ -143,7 +143,11 @@ void TransferOptimization::deadStoreOp(vector::TransferWriteOp write) {
           cast<MemrefValue>(nextWrite.getBase()),
           cast<MemrefValue>(write.getBase()));
       bool sameValue = checkSameValueWAW(nextWrite, write);
-      bool postDominates = postDominators.postDominates(nextWrite, write);
+      // Dominance is checked on the vector.mask of masked writes, as ops in
+      // different regions do not dominate each other.
+      Operation *nextWriteRoot = vector::getMaskingOpOrSelf(nextWrite);
+      bool postDominates = postDominators.postDominates(
+          nextWriteRoot, vector::getMaskingOpOrSelf(write));
       LDBG() << "    -> Same view: " << sameView
              << ", Same value: " << sameValue
              << ", Post-dominates: " << postDominates;
@@ -151,13 +155,14 @@ void TransferOptimization::deadStoreOp(vector::TransferWriteOp write) {
       if (sameView && sameValue && postDominates) {
         LDBG() << "    -> Valid overwrite candidate found";
         if (firstOverwriteCandidate == nullptr ||
-            postDominators.postDominates(firstOverwriteCandidate, nextWrite)) {
+            postDominators.postDominates(firstOverwriteCandidate,
+                                         nextWriteRoot)) {
           LDBG() << "    -> New first overwrite candidate: " << *nextWrite;
-          firstOverwriteCandidate = nextWrite;
+          firstOverwriteCandidate = nextWriteRoot;
         } else {
           LDBG() << "    -> Keeping existing first overwrite candidate";
-          assert(
-              postDominators.postDominates(nextWrite, firstOverwriteCandidate));
+          assert(postDominators.postDominates(nextWriteRoot,
+                                              firstOverwriteCandidate));
         }
         continue;
       }
@@ -224,7 +229,8 @@ void TransferOptimization::deadStoreOp(vector::TransferWriteOp write) {
   }
   LDBG() << "Found dead store: " << *write.getOperation()
          << " overwritten by: " << *firstOverwriteCandidate;
-  opToErase.push_back(write.getOperation());
+  // A masked write goes together with its vector.mask.
+  opToErase.push_back(vector::getMaskingOpOrSelf(write));
 }
 
 /// A transfer_write candidate to storeToLoad forwarding must:
@@ -288,19 +294,25 @@ void TransferOptimization::storeToLoadForwarding(vector::TransferReadOp read) {
       bool sameView =
           memref::isSameViewOrTrivialAlias(cast<MemrefValue>(read.getBase()),
                                            cast<MemrefValue>(write.getBase()));
-      bool dominates = dominators.dominates(write, read);
+      // Dominance is checked on the vector.mask of masked transfers, as ops
+      // in different regions do not dominate each other.
+      bool dominates = dominators.dominates(vector::getMaskingOpOrSelf(write),
+                                            vector::getMaskingOpOrSelf(read));
       bool sameValue = checkSameValueRAW(write, read);
       LDBG() << "    -> Same view: " << sameView << ", Dominates: " << dominates
              << ", Same value: " << sameValue;
 
       if (sameView && dominates && sameValue) {
         LDBG() << "    -> Valid forwarding candidate found";
-        if (lastwrite == nullptr || dominators.dominates(lastwrite, write)) {
+        if (lastwrite == nullptr ||
+            dominators.dominates(vector::getMaskingOpOrSelf(lastwrite),
+                                 vector::getMaskingOpOrSelf(write))) {
           LDBG() << "    -> New last write candidate: " << *write;
           lastwrite = write;
         } else {
           LDBG() << "    -> Keeping existing last write candidate";
-          assert(dominators.dominates(write, lastwrite));
+          assert(dominators.dominates(vector::getMaskingOpOrSelf(write),
+                                      vector::getMaskingOpOrSelf(lastwrite)));
         }
         continue;
       }
@@ -318,7 +330,7 @@ void TransferOptimization::storeToLoadForwarding(vector::TransferReadOp read) {
   }
 
   LDBG() << "Last write candidate: " << *lastwrite;
-  Region *topRegion = lastwrite->getParentRegion();
+  Region *topRegion = vector::getMaskingOpOrSelf(lastwrite)->getParentRegion();
   Operation *readAncestor = findAncestorOpInRegion(topRegion, read);
   assert(readAncestor &&
          "read op should be recursively part of the top region");
@@ -349,8 +361,8 @@ void TransferOptimization::storeToLoadForwarding(vector::TransferReadOp read) {
       continue;
     }
 
-    bool lastWritePostDominates =
-        postDominators.postDominates(lastwrite, write);
+    bool lastWritePostDominates = postDominators.postDominates(
+        vector::getMaskingOpOrSelf(lastwrite), write);
     LDBG() << "  -> Last write post-dominates blocking write: "
            << lastWritePostDominates;
     if (!lastWritePostDominates) {
@@ -362,8 +374,10 @@ void TransferOptimization::storeToLoadForwarding(vector::TransferReadOp read) {
 
   LDBG() << "Forward value from " << *lastwrite.getOperation()
          << " to: " << *read.getOperation();
-  read.replaceAllUsesWith(lastwrite.getVector());
-  opToErase.push_back(read.getOperation());
+  // A masked read goes together with its vector.mask.
+  Operation *readRoot = vector::getMaskingOpOrSelf(read);
+  readRoot->getResult(0).replaceAllUsesWith(lastwrite.getVector());
+  opToErase.push_back(readRoot);
 }
 
 /// Converts OpFoldResults to int64_t shape without unit dims.
@@ -462,6 +476,21 @@ static FailureOr<Value> maskDropNonScalableUnitDims(PatternRewriter &rewriter,
   return MaskOp::create(rewriter, loc, reducedType, reduced).getResult();
 }
 
+/// Returns `mask` with the non-scalable unit dims dropped, as `reducedType`.
+/// A vector.create_mask or vector.constant_mask is rebuilt with the reduced
+/// type, any other mask is shape_cast.
+static Value dropMaskUnitDims(PatternRewriter &rewriter, Location loc,
+                              Value mask, VectorType reducedType) {
+  FailureOr<Value> reducedMask = failure();
+  if (auto createMaskOp = mask.getDefiningOp<vector::CreateMaskOp>())
+    reducedMask = maskDropNonScalableUnitDims(rewriter, loc, createMaskOp);
+  else if (auto constantMaskOp = mask.getDefiningOp<vector::ConstantMaskOp>())
+    reducedMask = maskDropNonScalableUnitDims(rewriter, loc, constantMaskOp);
+  if (succeeded(reducedMask) && reducedMask->getType() == reducedType)
+    return *reducedMask;
+  return rewriter.createOrFold<vector::ShapeCastOp>(loc, reducedType, mask);
+}
+
 namespace {
 
 /// Rewrites `vector.transfer_read` ops where the source has unit dims, by
@@ -553,6 +582,12 @@ class TransferReadDropUnitDimsPattern
       }
     }
 
+    Value reducedRegionMask;
+    if (maskingOp)
+      reducedRegionMask = dropMaskUnitDims(
+          rewriter, loc, maskingOp.getMask(),
+          reducedVectorType.cloneWith(std::nullopt, rewriter.getI1Type()));
+
     LDBG() << "  -> Creating rank-reduced subview and new transfer_read";
     Value reducedShapeSource =
         rankReducingSubviewDroppingUnitDims(rewriter, loc, source);
@@ -568,15 +603,12 @@ class TransferReadDropUnitDimsPattern
 
     if (maskingOp) {
       LDBG() << "  -> Applying masking operation";
-      auto shapeCastMask = rewriter.createOrFold<vector::ShapeCastOp>(
-          loc, reducedVectorType.cloneWith(std::nullopt, rewriter.getI1Type()),
-          maskingOp.getMask());
       Value passthru;
       if (maskingOp.hasPassthru())
         passthru = rewriter.createOrFold<vector::ShapeCastOp>(
             loc, reducedVectorType, maskingOp.getPassthru());
       newTransferReadOp = mlir::vector::maskOperation(
-          rewriter, newTransferReadOp, shapeCastMask, passthru);
+          rewriter, newTransferReadOp, reducedRegionMask, passthru);
     }
 
     auto shapeCast = rewriter.createOrFold<vector::ShapeCastOp>(
@@ -676,6 +708,12 @@ class TransferWriteDropUnitDimsPattern
             transferWriteOp, "Mask reduction required, but failed");
       }
     }
+    Value reducedRegionMask;
+    if (maskingOp)
+      reducedRegionMask = dropMaskUnitDims(
+          rewriter, loc, maskingOp.getMask(),
+          reducedVectorType.cloneWith(std::nullopt, rewriter.getI1Type()));
+
     LDBG() << "  -> Creating rank-reduced subview and new transfer_write";
     Value reducedShapeSource =
         rankReducingSubviewDroppingUnitDims(rewriter, loc, source);
@@ -692,11 +730,8 @@ class TransferWriteDropUnitDimsPattern
 
     if (maskingOp) {
       LDBG() << "  -> Applying masking operation";
-      auto shapeCastMask = rewriter.createOrFold<vector::ShapeCastOp>(
-          loc, reducedVectorType.cloneWith(std::nullopt, rewriter.getI1Type()),
-          maskingOp.getMask());
-      newXferWrite =
-          mlir::vector::maskOperation(rewriter, newXferWrite, shapeCastMask);
+      newXferWrite = mlir::vector::maskOperation(rewriter, newXferWrite,
+                                                 reducedRegionMask);
     }
 
     if (transferWriteOp.hasPureTensorSemantics()) {
