@@ -96,11 +96,11 @@ class ModulePass;
   class PPCBoolRetToIntPass
       : public OptionalPassInfoMixin<PPCBoolRetToIntPass> {
   public:
-    PPCBoolRetToIntPass(const PPCTargetMachine &TM) : TM(&TM) {}
+    PPCBoolRetToIntPass(const PPCTargetMachine &TM) : TM(TM) {}
     PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
 
   private:
-    const PPCTargetMachine *TM;
+    const PPCTargetMachine &TM;
   };
 
   FunctionPass *createPPCBoolRetToIntLegacyPass();

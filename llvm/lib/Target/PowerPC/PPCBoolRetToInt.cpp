@@ -40,7 +40,6 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/Argument.h"
-#include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instruction.h"
@@ -269,7 +268,7 @@ public:
   }
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.addPreserved<DominatorTreeWrapperPass>();
+    AU.setPreservesCFG();
     FunctionPass::getAnalysisUsage(AU);
   }
 };
@@ -287,9 +286,9 @@ FunctionPass *llvm::createPPCBoolRetToIntLegacyPass() {
 
 PreservedAnalyses PPCBoolRetToIntPass::run(Function &F,
                                            FunctionAnalysisManager &FAM) {
-  if (!runBoolRetToInt(F, *TM))
+  if (!runBoolRetToInt(F, TM))
     return PreservedAnalyses::all();
   PreservedAnalyses PA;
-  PA.preserve<DominatorTreeAnalysis>();
+  PA.preserveSet<CFGAnalyses>();
   return PA;
 }
