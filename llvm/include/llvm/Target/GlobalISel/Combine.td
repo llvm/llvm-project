@@ -1945,7 +1945,8 @@ def constant_fold_fma : GICombineRule<
 
 def constant_fold_cast_op_frags : GICombinePatFrag<
   (outs root:$dst), (ins),
-  !foreach(op, [G_ZEXT, G_SEXT, G_ANYEXT], (pattern (op $dst, $src)))>;
+  !foreach(op, [G_ZEXT, G_SEXT, G_ANYEXT, G_PTRTOINT],
+          (pattern (op $dst, $src)))>;
 
 def constant_fold_cast_op : GICombineRule<
   (defs root:$dst, build_fn_matchinfo:$matchinfo),
