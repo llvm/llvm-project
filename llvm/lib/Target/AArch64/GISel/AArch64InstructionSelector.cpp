@@ -4274,8 +4274,8 @@ bool AArch64InstructionSelector::selectUnmergeValues(MachineInstr &I,
   if (NarrowTy.getSizeInBits() * NumElts == 128) {
     InsertRegs.assign(NumInsertRegs, SrcReg);
   } else {
-    // No. We have to perform subregister inserts. For each insert, create an
-    // implicit def and a subregister insert, and save the register we create.
+    // No. Insert the source into the low part of an undefined 128-bit register
+    // once, and copy all lanes from it.
     // Use the source type here. The destination count and element width can
     // describe a different shape with the same total size.
     const TargetRegisterClass *RC =
@@ -4284,27 +4284,25 @@ bool AArch64InstructionSelector::selectUnmergeValues(MachineInstr &I,
     bool Found = getSubRegForClass(RC, TRI, SubReg);
     (void)Found;
     assert(Found && "expected to find last operand's subeg idx");
-    for (unsigned Idx = 0; Idx < NumInsertRegs; ++Idx) {
-      Register ImpDefReg = MRI.createVirtualRegister(&AArch64::FPR128RegClass);
-      MachineInstr &ImpDefMI =
-          *BuildMI(MBB, I, I.getDebugLoc(), TII.get(TargetOpcode::IMPLICIT_DEF),
-                   ImpDefReg);
+    Register ImpDefReg = MRI.createVirtualRegister(&AArch64::FPR128RegClass);
+    MachineInstr &ImpDefMI =
+        *BuildMI(MBB, I, I.getDebugLoc(), TII.get(TargetOpcode::IMPLICIT_DEF),
+                 ImpDefReg);
 
-      // Now, create the subregister insert from SrcReg.
-      Register InsertReg = MRI.createVirtualRegister(&AArch64::FPR128RegClass);
-      MachineInstr &InsMI =
-          *BuildMI(MBB, I, I.getDebugLoc(),
-                   TII.get(TargetOpcode::INSERT_SUBREG), InsertReg)
-               .addUse(ImpDefReg)
-               .addUse(SrcReg)
-               .addImm(SubReg);
+    // Now, create the subregister insert from SrcReg.
+    Register InsertReg = MRI.createVirtualRegister(&AArch64::FPR128RegClass);
+    MachineInstr &InsMI =
+        *BuildMI(MBB, I, I.getDebugLoc(), TII.get(TargetOpcode::INSERT_SUBREG),
+                 InsertReg)
+             .addUse(ImpDefReg)
+             .addUse(SrcReg)
+             .addImm(SubReg);
 
-      constrainSelectedInstRegOperands(ImpDefMI, TII, TRI, RBI);
-      constrainSelectedInstRegOperands(InsMI, TII, TRI, RBI);
+    constrainSelectedInstRegOperands(ImpDefMI, TII, TRI, RBI);
+    constrainSelectedInstRegOperands(InsMI, TII, TRI, RBI);
 
-      // Save the register so that we can copy from it after.
-      InsertRegs.push_back(InsertReg);
-    }
+    // Save the register so that we can copy from it after.
+    InsertRegs.assign(NumInsertRegs, InsertReg);
   }
 
   Register CopyTo = I.getOperand(0).getReg();

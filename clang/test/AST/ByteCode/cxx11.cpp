@@ -535,3 +535,18 @@ namespace ArrayOfUnknownBound {
   constexpr Y *p = yarr;
   constexpr int *q = &p->a;
 }
+
+namespace GH134796 {
+struct C {
+  int a;
+};
+struct S {
+  constexpr S() {
+    ((C*)this)->a = 12; // both-warning {{use of this statement in a constexpr constructor is a C++14 extension}}
+    // expected-note@-1 {{cast that performs the conversions of a reinterpret_cast is not allowed in a constant expression}}
+    // ref-note@-2 {{subexpression not valid in a constant expression}}
+  }
+};
+constexpr S s; // both-error {{constexpr variable 's' must be initialized by a constant expression}} \
+               // both-note {{in call to 'S()'}}
+} // namespace GH134796

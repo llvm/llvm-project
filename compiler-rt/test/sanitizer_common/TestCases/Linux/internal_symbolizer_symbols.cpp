@@ -1,6 +1,20 @@
-# This file is used to control symbols used by internal symbolizer. We want to
-# avoid unexpected dependency on function intercepted by sanitizers.
+// Check that the internal symbolizer has only expected global symbols, so it
+// does not depend on more functions intercepted by sanitizers.
 
+// All runtimes contain the same object, so it is enough to check one of them.
+// REQUIRES: internal_symbolizer, asan
+
+// RUN: rm -rf %t && split-file %s %t
+// RUN: %clang -print-runtime-dir | tr -d '\n' > %t/dir
+// RUN: llvm-nm -f posix -g %{readfile:%t/dir}/libclang_rt.asan.a > %t/nm
+// RUN: sed -n '/^RTSanitizerCommonSymbolizerInternal/,/^$/p' %t/nm > %t/object
+// RUN: grep ' ' %t/object | cut -f 1,2 -d ' ' > %t/symbols
+// RUN: grep -xF "__sanitizer_symbolize_code T" %t/symbols
+// Print unexpected symbols.
+// RUN: not grep -vxFf %t/expected %t/symbols
+
+// clang-format off
+//--- expected
 _GLOBAL_OFFSET_TABLE_ U
 _ZN11__sanitizer13internal_mmapEPvjiiiy U
 _ZN11__sanitizer13internal_mmapEPvmiiiy U
