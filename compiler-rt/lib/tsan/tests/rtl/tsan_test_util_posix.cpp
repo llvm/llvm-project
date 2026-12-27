@@ -71,6 +71,8 @@ void TestPassReportsThrough(bool enable) {
 
 namespace __tsan {
 bool OnReport(const ReportDesc *rep, bool suppressed) {
+  if (suppressed)
+    return true;
   if (expect_report) {
     if (rep->typ != expect_report_type) {
       printf("Expected report of type %d, got type %d\n",
