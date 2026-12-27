@@ -1,7 +1,5 @@
 ; RUN: opt < %s -passes='function(instcombine),function(mem2reg)' -S | FileCheck %s
 
-; CHECK-NOT: i32 1
-
 ; When propagating the load through the select, make sure that the load is
 ; inserted where the original load was, not where the select is.  Not doing
 ; so could produce incorrect results!

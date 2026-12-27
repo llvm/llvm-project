@@ -3,8 +3,6 @@
 ;
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
-; CHECK-NOT: rem
-
 
 ; CHECK-LABEL: define{{.*}} @test1(
 ; CHECK-NOT: rem

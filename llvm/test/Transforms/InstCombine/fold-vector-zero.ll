@@ -1,7 +1,5 @@
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
-; CHECK-NOT: zeroinitializer
-
 ; CHECK-LABEL: define{{.*}} @foo(
 ; CHECK-NOT: zeroinitializer
 define void @foo(i64 %A, i64 %B) {

@@ -1,7 +1,5 @@
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
-; CHECK-NOT: 34
-
 ; CHECK-LABEL: define{{.*}} @test(
 ; CHECK-NOT: 34
 define i32 @test(i32 %X) {

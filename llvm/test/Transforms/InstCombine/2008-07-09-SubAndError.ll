@@ -1,7 +1,5 @@
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
-; CHECK-NOT: sub i32 0
-
 ; PR2330
 
 ; CHECK-LABEL: define{{.*}} @foo(

@@ -1,7 +1,5 @@
 ; RUN: opt < %s -passes=instcombine,simplifycfg -S | FileCheck %s
 
-; CHECK-NOT: call void @abort
-
 @b_rec.0 = external global i32          ; <ptr> [#uses=2]
 
 ; CHECK-LABEL: define{{.*}} @_Z12h000007_testv(

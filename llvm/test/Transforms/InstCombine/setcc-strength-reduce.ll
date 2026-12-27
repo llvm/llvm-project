@@ -3,7 +3,6 @@
 ; into equivalent setne,eq instructions.
 ;
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
-; CHECK-NOT: icmp {{[^en]}}
 
 ; CHECK-LABEL: define{{.*}} @test1(
 ; CHECK: icmp {{eq|ne}}

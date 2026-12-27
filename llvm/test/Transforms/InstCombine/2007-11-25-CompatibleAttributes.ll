@@ -1,7 +1,5 @@
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
-; CHECK-NOT: bitcast
-
 ; PR1716
 
 @.str = internal constant [4 x i8] c"%d\0A\00"		; <ptr> [#uses=1]

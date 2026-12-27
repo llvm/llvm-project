@@ -3,8 +3,6 @@
 
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
-; CHECK-NOT: xor
-
 ; CHECK-LABEL: define{{.*}} @test1(
 ; CHECK-NOT: xor
 define i33 @test1(i33 %A) {

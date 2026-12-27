@@ -1,7 +1,5 @@
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
-; CHECK-NOT: mul
-
 ; CHECK-LABEL: define{{.*}} @test(
 ; CHECK-NOT: mul
 define i26 @test(i26 %a) nounwind  {

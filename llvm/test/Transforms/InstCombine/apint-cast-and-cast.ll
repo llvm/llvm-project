@@ -1,7 +1,5 @@
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
-; CHECK-NOT: bitcast
-
 ; CHECK-LABEL: define{{.*}} @test1(
 ; CHECK-NOT: bitcast
 define i19 @test1(i43 %val) {
