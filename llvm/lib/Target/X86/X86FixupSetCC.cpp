@@ -80,169 +80,170 @@ FunctionPass *llvm::createX86FixupSetCCLegacyPass() {
   return new X86FixupSetCCLegacy();
 }
 
-static bool fixupSetCC(MachineFunction &MF) {
-  bool Changed = false;
+// Find a setcc/setzucc (if ZU is enabled) that is used by a zext.
+// This doesn't have to be the only use, the transformation is safe
+// regardless.
+static bool fixupSetCC(MachineInstr &MI, MachineInstr *FlagsDefMI,
+                       SmallVectorImpl<MachineInstr *> &ToErase) {
+  MachineBasicBlock &MBB = *MI.getParent();
+  MachineFunction &MF = *MBB.getParent();
   MachineRegisterInfo *MRI = &MF.getRegInfo();
   const X86Subtarget *ST = &MF.getSubtarget<X86Subtarget>();
   const X86InstrInfo *TII = ST->getInstrInfo();
 
-  SmallVector<MachineInstr*, 4> ToErase;
-
-  for (auto &MBB : MF) {
-    MachineInstr *FlagsDefMI = nullptr;
-    for (auto &MI : MBB) {
-      // Remember the most recent preceding eflags defining instruction.
-      if (MI.definesRegister(X86::EFLAGS, /*TRI=*/nullptr))
-        FlagsDefMI = &MI;
-
-      // Find a setcc/setzucc (if ZU is enabled) that is used by a zext.
-      // This doesn't have to be the only use, the transformation is safe
-      // regardless.
-      if (MI.getOpcode() != X86::SETCCr && MI.getOpcode() != X86::SETZUCCr)
-        continue;
-
-      MachineInstr *ZExt = nullptr;
-      Register Reg0 = MI.getOperand(0).getReg();
-      for (auto &Use : MRI->use_instructions(Reg0))
-        if (Use.getOpcode() == X86::MOVZX32rr8)
-          ZExt = &Use;
-
-      if (!ZExt)
-        continue;
-
-      if (!FlagsDefMI)
-        continue;
-
-      // When ZU is available and not disabled by tuning, we rewrite to
-      // setzucc, which doesn't clobber eflags; otherwise we insert a MOV32r0
-      // (which does clobber eflags) before FlagsDefMI.
-      bool UseSetZUCC = ST->hasZU() && !ST->preferLegacySetCC();
-
-      // We'd like to put something that clobbers eflags directly before
-      // FlagsDefMI. This can't hurt anything after FlagsDefMI, because
-      // it, itself, by definition, clobbers eflags. But it may happen that
-      // FlagsDefMI also *uses* eflags, in which case the transformation is
-      // invalid.
-      if (!UseSetZUCC &&
-          FlagsDefMI->readsRegister(X86::EFLAGS, /*TRI=*/nullptr))
-        continue;
-
-      // On 32-bit, we need to be careful to force an ABCD register.
-      const TargetRegisterClass *RC =
-          ST->is64Bit() ? &X86::GR32RegClass : &X86::GR32_ABCDRegClass;
-      if (!MRI->constrainRegClass(ZExt->getOperand(0).getReg(), RC)) {
-        // If we cannot constrain the register, we would need an additional copy
-        // and are better off keeping the MOVZX32rr8 we have now.
-        continue;
-      }
-
-      ++NumSubstZexts;
-      Changed = true;
-
-      // X86 setcc/setzucc only takes an output GR8, so fake a GR32 input by
-      // inserting the setcc/setzucc result into the low byte of the zeroed
-      // register.
-      Register ZeroReg = MRI->createVirtualRegister(RC);
-      if (UseSetZUCC) {
-        MI.setDesc(TII->get(X86::SETZUCCr));
-        BuildMI(*ZExt->getParent(), ZExt, ZExt->getDebugLoc(),
-                TII->get(TargetOpcode::IMPLICIT_DEF), ZeroReg);
-      } else {
-        // Initialize a register with 0. This must go before the eflags def
-        BuildMI(MBB, FlagsDefMI, MI.getDebugLoc(), TII->get(X86::MOV32r0),
-                ZeroReg)
-            .setOperandDead(1);
-      }
-
-      BuildMI(*ZExt->getParent(), ZExt, ZExt->getDebugLoc(),
-              TII->get(X86::INSERT_SUBREG), ZExt->getOperand(0).getReg())
-          .addReg(ZeroReg)
-          .addReg(Reg0)
-          .addImm(X86::sub_8bit);
-
-      // Redirect the debug-instr-number to the setcc.
-      if (unsigned InstrNum = ZExt->peekDebugInstrNum())
-        MF.makeDebugValueSubstitution({InstrNum, 0},
-                                      {MI.getDebugInstrNum(), 0});
-
-      ToErase.push_back(ZExt);
-    }
+  MachineInstr *ZExt = nullptr;
+  Register Reg0 = MI.getOperand(0).getReg();
+  for (MachineInstr &Use : MRI->use_nodbg_instructions(Reg0)) {
+    if (Use.getOpcode() == X86::MOVZX32rr8)
+      ZExt = &Use;
   }
 
-  for (auto &I : ToErase)
-    I->eraseFromParent();
+  if (!ZExt)
+    return false;
 
-  return Changed;
+  if (!FlagsDefMI)
+    return false;
+
+  // When ZU is available and not disabled by tuning, we rewrite to
+  // setzucc, which doesn't clobber eflags; otherwise we insert a MOV32r0
+  // (which does clobber eflags) before FlagsDefMI.
+  bool UseSetZUCC = ST->hasZU() && !ST->preferLegacySetCC();
+
+  // We'd like to put something that clobbers eflags directly before
+  // FlagsDefMI. This can't hurt anything after FlagsDefMI, because
+  // it, itself, by definition, clobbers eflags. But it may happen that
+  // FlagsDefMI also *uses* eflags, in which case the transformation is
+  // invalid.
+  if (!UseSetZUCC && FlagsDefMI->readsRegister(X86::EFLAGS, /*TRI=*/nullptr))
+    return false;
+
+  // On 32-bit, we need to be careful to force an ABCD register.
+  const TargetRegisterClass *RC =
+      ST->is64Bit() ? &X86::GR32RegClass : &X86::GR32_ABCDRegClass;
+  if (!MRI->constrainRegClass(ZExt->getOperand(0).getReg(), RC)) {
+    // If we cannot constrain the register, we would need an additional copy
+    // and are better off keeping the MOVZX32rr8 we have now.
+    return false;
+  }
+
+  ++NumSubstZexts;
+
+  // X86 setcc/setzucc only takes an output GR8, so fake a GR32 input by
+  // inserting the setcc/setzucc result into the low byte of the zeroed
+  // register.
+  Register ZeroReg = MRI->createVirtualRegister(RC);
+  if (UseSetZUCC) {
+    MI.setDesc(TII->get(X86::SETZUCCr));
+    BuildMI(*ZExt->getParent(), ZExt, ZExt->getDebugLoc(),
+            TII->get(TargetOpcode::IMPLICIT_DEF), ZeroReg);
+  } else {
+    // Initialize a register with 0. This must go before the eflags def
+    BuildMI(MBB, FlagsDefMI, MI.getDebugLoc(), TII->get(X86::MOV32r0), ZeroReg)
+        .setOperandDead(1);
+  }
+
+  BuildMI(*ZExt->getParent(), ZExt, ZExt->getDebugLoc(),
+          TII->get(X86::INSERT_SUBREG), ZExt->getOperand(0).getReg())
+      .addReg(ZeroReg)
+      .addReg(Reg0)
+      .addImm(X86::sub_8bit);
+
+  // Redirect the debug-instr-number to the setcc.
+  if (unsigned InstrNum = ZExt->peekDebugInstrNum())
+    MF.makeDebugValueSubstitution({InstrNum, 0}, {MI.getDebugInstrNum(), 0});
+
+  ToErase.push_back(ZExt);
+  return true;
 }
 
-static bool fixupMovbeZExt(MachineFunction &MF) {
-  bool Changed = false;
+static bool fixupMovbeZExt(MachineInstr &MI,
+                           SmallVectorImpl<MachineInstr *> &ToErase) {
+  MachineBasicBlock &MBB = *MI.getParent();
+  MachineFunction &MF = *MBB.getParent();
   MachineRegisterInfo *MRI = &MF.getRegInfo();
   const X86Subtarget *ST = &MF.getSubtarget<X86Subtarget>();
   const X86InstrInfo *TII = ST->getInstrInfo();
   const TargetRegisterInfo *TRI = ST->getRegisterInfo();
 
-  SmallVector<MachineInstr *, 4> ToErase;
+  // Look for a zero-extension whose source is a 16-bit MOVBE load
+  // (legacy or EVEX encoded).
+  Register SrcReg = MI.getOperand(1).getReg();
+  if (!SrcReg.isVirtual())
+    return false;
+  MachineInstr *MovbeInstruction = MRI->getVRegDef(SrcReg);
+  if (!MovbeInstruction ||
+      (MovbeInstruction->getOpcode() != X86::MOVBE16rm &&
+       MovbeInstruction->getOpcode() != X86::MOVBE16rm_EVEX))
+    return false;
 
-  for (auto &MBB : MF) {
-    for (auto &MI : MBB) {
-      if (MI.getOpcode() != X86::MOVZX32rr16)
-        continue;
-
-      // Look for a zero-extension whose source is a 16-bit MOVBE load
-      // (legacy or EVEX encoded).
-      Register SrcReg = MI.getOperand(1).getReg();
-      if (!SrcReg.isVirtual())
-        continue;
-      MachineInstr *MovbeInstruction = MRI->getVRegDef(SrcReg);
-      if (!MovbeInstruction ||
-          (MovbeInstruction->getOpcode() != X86::MOVBE16rm &&
-           MovbeInstruction->getOpcode() != X86::MOVBE16rm_EVEX))
-        continue;
-
-      MachineBasicBlock *MovbeMBB = MovbeInstruction->getParent();
-      MachineInstr *InsertBefore = nullptr;
-      MachineBasicBlock::LivenessQueryResult Liveness =
-          MovbeMBB->computeRegisterLiveness(TRI, X86::EFLAGS, MovbeInstruction);
-      if (Liveness == MachineBasicBlock::LQR_Dead) {
-        InsertBefore = MovbeInstruction;
-      } else {
-        // EFLAGS may be live at the load, or its liveness is unknown. Walk back
-        // to the instruction that defines EFLAGS; if it does not read EFLAGS,
-        // put the xor right before it, where the flags it clobbers are
-        // overwritten at once.
-        MachineBasicBlock::iterator I = MovbeInstruction->getIterator();
-        while (I != MovbeMBB->begin()) {
-          --I;
-          if (I->modifiesRegister(X86::EFLAGS, TRI)) {
-            // If this instruction also reads EFLAGS (e.g. ADC), give up, like
-            // fixupSetCC does; walking further back is possible but rare.
-            if (!I->readsRegister(X86::EFLAGS, TRI))
-              InsertBefore = &*I;
-            break;
-          }
-        }
+  MachineBasicBlock *MovbeMBB = MovbeInstruction->getParent();
+  MachineInstr *InsertBefore = nullptr;
+  MachineBasicBlock::LivenessQueryResult Liveness =
+      MovbeMBB->computeRegisterLiveness(TRI, X86::EFLAGS, MovbeInstruction);
+  if (Liveness == MachineBasicBlock::LQR_Dead) {
+    InsertBefore = MovbeInstruction;
+  } else {
+    // EFLAGS may be live at the load, or its liveness is unknown. Walk back
+    // to the instruction that defines EFLAGS; if it does not read EFLAGS,
+    // put the xor right before it, where the flags it clobbers are
+    // overwritten at once.
+    MachineBasicBlock::iterator I = MovbeInstruction->getIterator();
+    while (I != MovbeMBB->begin()) {
+      --I;
+      if (I->modifiesRegister(X86::EFLAGS, TRI)) {
+        // If this instruction also reads EFLAGS (e.g. ADC), give up, like
+        // fixupSetCC does; walking further back is possible but rare.
+        if (!I->readsRegister(X86::EFLAGS, TRI))
+          InsertBefore = &*I;
+        break;
       }
-      if (!InsertBefore)
-        continue;
-      Register ZeroReg = MRI->createVirtualRegister(&X86::GR32RegClass);
-      BuildMI(*InsertBefore->getParent(), InsertBefore,
-              MovbeInstruction->getDebugLoc(), TII->get(X86::MOV32r0), ZeroReg)
-          .setOperandDead(1);
-      BuildMI(MBB, MI, MI.getDebugLoc(), TII->get(X86::INSERT_SUBREG),
-              MI.getOperand(0).getReg())
-          .addReg(ZeroReg)
-          .addReg(SrcReg)
-          .addImm(X86::sub_16bit);
-      // Redirect the debug-instr-number to the movbe.
-      if (unsigned InstrNum = MI.peekDebugInstrNum())
-        MF.makeDebugValueSubstitution(
-            {InstrNum, 0}, {MovbeInstruction->getDebugInstrNum(), 0});
-      ToErase.push_back(&MI);
-      Changed = true;
-      ++NumSubstMovbeZexts;
     }
   }
+  if (!InsertBefore)
+    return false;
+  Register ZeroReg = MRI->createVirtualRegister(&X86::GR32RegClass);
+  BuildMI(*InsertBefore->getParent(), InsertBefore,
+          MovbeInstruction->getDebugLoc(), TII->get(X86::MOV32r0), ZeroReg)
+      .setOperandDead(1);
+  BuildMI(MBB, MI, MI.getDebugLoc(), TII->get(X86::INSERT_SUBREG),
+          MI.getOperand(0).getReg())
+      .addReg(ZeroReg)
+      .addReg(SrcReg)
+      .addImm(X86::sub_16bit);
+  // Redirect the debug-instr-number to the movbe.
+  if (unsigned InstrNum = MI.peekDebugInstrNum())
+    MF.makeDebugValueSubstitution({InstrNum, 0},
+                                  {MovbeInstruction->getDebugInstrNum(), 0});
+  ToErase.push_back(&MI);
+  ++NumSubstMovbeZexts;
+  return true;
+}
+
+static bool fixupFunction(MachineFunction &MF) {
+  bool Changed = false;
+  SmallVector<MachineInstr *, 4> ToErase;
+
+  for (MachineBasicBlock &MBB : MF) {
+    MachineInstr *FlagsDefMI = nullptr;
+    for (MachineInstr &MI : MBB) {
+      // Remember the most recent preceding eflags defining instruction.
+      if (MI.definesRegister(X86::EFLAGS, /*TRI=*/nullptr))
+        FlagsDefMI = &MI;
+
+      switch (MI.getOpcode()) {
+      case X86::SETCCr:
+      case X86::SETZUCCr:
+        Changed |= fixupSetCC(MI, FlagsDefMI, ToErase);
+        break;
+      case X86::MOVZX32rr16:
+        Changed |= fixupMovbeZExt(MI, ToErase);
+        break;
+      default:
+        break;
+      }
+    }
+  }
+
   for (MachineInstr *ZExt : ToErase)
     ZExt->eraseFromParent();
 
@@ -250,16 +251,13 @@ static bool fixupMovbeZExt(MachineFunction &MF) {
 }
 
 bool X86FixupSetCCLegacy::runOnMachineFunction(MachineFunction &MF) {
-  bool Changed = fixupSetCC(MF);
-  Changed |= fixupMovbeZExt(MF);
-  return Changed;
+  return fixupFunction(MF);
 }
 
 PreservedAnalyses X86FixupSetCCPass::run(MachineFunction &MF,
                                          MachineFunctionAnalysisManager &MFAM) {
   MFPropsModifier _(*this, MF);
-  bool Changed = fixupSetCC(MF);
-  Changed |= fixupMovbeZExt(MF);
+  bool Changed = fixupFunction(MF);
   return Changed ? getMachineFunctionPassPreservedAnalyses()
                        .preserveSet<CFGAnalyses>()
                  : PreservedAnalyses::all();
