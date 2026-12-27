@@ -247,10 +247,10 @@ define i1 @ptest_or_v16i1(ptr %a, ptr %b) {
 ; NONEON-NOSVE-NEXT:    csetm w18, ne
 ; NONEON-NOSVE-NEXT:    fcmp s1, #0.0
 ; NONEON-NOSVE-NEXT:    ldr q1, [x1, #48]
+; NONEON-NOSVE-NEXT:    str q1, [sp, #80]
 ; NONEON-NOSVE-NEXT:    csinv w18, w18, wzr, eq
 ; NONEON-NOSVE-NEXT:    fcmp s2, #0.0
 ; NONEON-NOSVE-NEXT:    ldr s2, [sp, #32]
-; NONEON-NOSVE-NEXT:    str q1, [sp, #80]
 ; NONEON-NOSVE-NEXT:    csetm w0, ne
 ; NONEON-NOSVE-NEXT:    fcmp s0, #0.0
 ; NONEON-NOSVE-NEXT:    ldp s0, s1, [sp, #80]
@@ -456,10 +456,10 @@ define i1 @ptest_and_v16i1(ptr %a, ptr %b) {
 ; NONEON-NOSVE-NEXT:    csetm w18, ne
 ; NONEON-NOSVE-NEXT:    fcmp s1, #0.0
 ; NONEON-NOSVE-NEXT:    ldr q1, [x1, #48]
+; NONEON-NOSVE-NEXT:    str q1, [sp, #80]
 ; NONEON-NOSVE-NEXT:    csel w18, w18, wzr, ne
 ; NONEON-NOSVE-NEXT:    fcmp s2, #0.0
 ; NONEON-NOSVE-NEXT:    ldr s2, [sp, #32]
-; NONEON-NOSVE-NEXT:    str q1, [sp, #80]
 ; NONEON-NOSVE-NEXT:    csetm w0, ne
 ; NONEON-NOSVE-NEXT:    fcmp s0, #0.0
 ; NONEON-NOSVE-NEXT:    ldp s0, s1, [sp, #80]

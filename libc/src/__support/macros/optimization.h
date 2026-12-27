@@ -1,11 +1,15 @@
-//===-- Portable optimization macros ----------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-// This header file defines portable macros for performance optimization.
+///
+/// \file
+/// This header file defines portable macros for performance optimization.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MACROS_OPTIMIZATION_H
 #define LLVM_LIBC_SRC___SUPPORT_MACROS_OPTIMIZATION_H
@@ -47,17 +51,24 @@ LIBC_ALWAYS_INLINE void do_not_optimize_impl(LIBC_UNUSED float &val) {
   asm("" : "+x"(val));
 #elif defined(LIBC_TARGET_ARCH_IS_X86)
   asm("" : "+t"(val));
-#elif defined(LIBC_TARGET_CPU_HAS_RISCV_FPU_FLOAT)
+#elif defined(LIBC_TARGET_CPU_HAS_RISCV_FPU_FLOAT) ||                          \
+    defined(LIBC_TARGET_ARCH_IS_NVPTX) ||                                      \
+    ((defined(LIBC_TARGET_ARCH_IS_ANY_POWERPC) ||                              \
+      defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) ||                            \
+      defined(LIBC_TARGET_ARCH_IS_S390X)) &&                                   \
+     defined(LIBC_TARGET_CPU_HAS_FPU_FLOAT))
   asm("" : "+f"(val));
 #elif defined(LIBC_TARGET_ARCH_IS_AMDGPU)
   asm("" : "+v"(val));
-#elif defined(LIBC_TARGET_ARCH_IS_NVPTX)
-  asm("" : "+f"(val));
 #elif defined(LIBC_TARGET_ARCH_IS_ARM) ||                                      \
     defined(LIBC_TARGET_ARCH_IS_ANY_RISCV) ||                                  \
-    defined(LIBC_TARGET_ARCH_IS_WASM) || defined(LIBC_TARGET_ARCH_IS_HEXAGON)
+    defined(LIBC_TARGET_ARCH_IS_WASM) ||                                       \
+    defined(LIBC_TARGET_ARCH_IS_HEXAGON) ||                                    \
+    defined(LIBC_TARGET_ARCH_IS_ANY_POWERPC) ||                                \
+    defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) ||                              \
+    defined(LIBC_TARGET_ARCH_IS_S390X)
   asm("" : "+r"(val));
-#endif
+#endif // target arch
 #endif // !LIBC_COMPILER_IS_MSVC
 }
 
@@ -69,30 +80,63 @@ LIBC_ALWAYS_INLINE void do_not_optimize_impl(LIBC_UNUSED double &val) {
   asm("" : "+x"(val));
 #elif defined(LIBC_TARGET_ARCH_IS_X86)
   asm("" : "+t"(val));
-#elif defined(LIBC_TARGET_CPU_HAS_RISCV_FPU_DOUBLE)
+#elif defined(LIBC_TARGET_CPU_HAS_RISCV_FPU_DOUBLE) ||                         \
+    ((defined(LIBC_TARGET_ARCH_IS_ANY_POWERPC) ||                              \
+      defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) ||                            \
+      defined(LIBC_TARGET_ARCH_IS_S390X)) &&                                   \
+     defined(LIBC_TARGET_CPU_HAS_FPU_DOUBLE))
   asm("" : "+f"(val));
 #elif defined(LIBC_TARGET_ARCH_IS_AMDGPU)
   asm("" : "+v"(val));
 #elif defined(LIBC_TARGET_ARCH_IS_NVPTX)
   asm("" : "+d"(val));
-#elif defined(LIBC_TARGET_ARCH_IS_RISCV64) || defined(LIBC_TARGET_ARCH_IS_WASM)
+#elif defined(LIBC_TARGET_ARCH_IS_RISCV64) ||                                  \
+    defined(LIBC_TARGET_ARCH_IS_WASM) ||                                       \
+    defined(LIBC_TARGET_ARCH_IS_HEXAGON) ||                                    \
+    defined(LIBC_TARGET_ARCH_IS_POWERPC64) ||                                  \
+    defined(LIBC_TARGET_ARCH_IS_LOONGARCH64) ||                                \
+    defined(LIBC_TARGET_ARCH_IS_S390X)
   asm("" : "+r"(val));
-#endif
+#endif // target arch
 #endif // !LIBC_COMPILER_IS_MSVC
 }
 
-template <typename T>
-LIBC_ALWAYS_INLINE LIBC_CONSTEXPR_DEFAULT void do_not_optimize(T &val) {
+template <typename T, typename... Ts>
+LIBC_ALWAYS_INLINE LIBC_CONSTEXPR_DEFAULT void do_not_optimize(T &first,
+                                                               Ts &...rest) {
 #if LIBC_HAS_BUILTIN_IS_CONSTANT_EVALUATED
   if (!__builtin_is_constant_evaluated())
-#endif
-    do_not_optimize_impl(val);
+#endif // LIBC_HAS_BUILTIN_IS_CONSTANT_EVALUATED
+    (do_not_optimize_impl(first), ..., do_not_optimize_impl(rest));
+}
+
+template <typename T, typename... Ts>
+LIBC_ALWAYS_INLINE constexpr auto do_not_optimize_noop(T &first, Ts &...rest)
+    -> decltype((do_not_optimize_impl(first), ...,
+                 do_not_optimize_impl(rest))) {
+  (static_cast<void>(first), ..., static_cast<void>(rest));
+}
+
+// Hide the base pointer of a constant table from the optimizer on targets
+// where loading paired constants from memory (such as AArch64 ldp) is cheaper
+// than materializing each floating-point constant individually.
+// Intentionally not `constexpr`: its argument is typically a constant address
+// `&TABLE`, so a `constexpr` wrapper guarded by `is_constant_evaluated()`
+// would be constant-evaluated by the front-end for `const T &c = *...`,
+// dropping the barrier.
+template <typename T>
+LIBC_ALWAYS_INLINE const T *load_constants_from(const T *table) {
+#if defined(LIBC_TARGET_ARCH_IS_AARCH64) && !defined(LIBC_COMPILER_IS_MSVC)
+  asm("" : "+r"(table));
+#endif // LIBC_TARGET_ARCH_IS_AARCH64 && !LIBC_COMPILER_IS_MSVC
+  return table;
 }
 
 } // namespace details
 } // namespace LIBC_NAMESPACE_DECL
 
-#define LIBC_DO_NOT_OPTIMIZE(var) LIBC_NAMESPACE::details::do_not_optimize(var)
+#define LIBC_DO_NOT_OPTIMIZE(...)                                              \
+  LIBC_NAMESPACE::details::do_not_optimize(__VA_ARGS__)
 
 #define LIBC_LIKELY(x)                                                         \
   (__builtin_expect(LIBC_NAMESPACE::details::expects_bool_condition((x)), true))
@@ -160,17 +204,21 @@ LIBC_ALWAYS_INLINE LIBC_CONSTEXPR_DEFAULT void do_not_optimize(T &val) {
 
 #if ((LIBC_MATH) & LIBC_MATH_ASSUME_ROUND_NEAREST_ONLY)
 #define LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-#define LIBC_DO_NOT_OPTIMIZE_ROUNDING(var) ((void)(var))
+#define LIBC_DO_NOT_OPTIMIZE_ROUNDING(...)                                     \
+  LIBC_NAMESPACE::details::do_not_optimize_noop(__VA_ARGS__)
 #else
-#define LIBC_DO_NOT_OPTIMIZE_ROUNDING(var) LIBC_DO_NOT_OPTIMIZE(var)
-#endif
+#define LIBC_DO_NOT_OPTIMIZE_ROUNDING(...) LIBC_DO_NOT_OPTIMIZE(__VA_ARGS__)
+#endif // ((LIBC_MATH) & LIBC_MATH_ASSUME_ROUND_NEAREST_ONLY)
 
 // Helper macros to compare math implementation namespace tokens in #if
 // directives (e.g. when LIBC_MATH_<FUNC>_IMPL is overridden via -D).
 #define LIBC_MATH_IMPL_ID_double_eval 1
-#define LIBC_MATH_IMPL_ID_float_eval 2
-#define LIBC_MATH_IMPL_ID_float_eval_cr_rn 3
-#define LIBC_MATH_IMPL_ID_integer_eval 4
+#define LIBC_MATH_IMPL_ID_double_eval_fast 2
+#define LIBC_MATH_IMPL_ID_double_eval_small 3
+#define LIBC_MATH_IMPL_ID_float_eval 4
+#define LIBC_MATH_IMPL_ID_float_eval_cr_rn 5
+#define LIBC_MATH_IMPL_ID_integer_eval 6
+
 #define LIBC_MATH_IMPL_CONCAT_INNER(a, b) a##b
 #define LIBC_MATH_IMPL_CONCAT(a, b) LIBC_MATH_IMPL_CONCAT_INNER(a, b)
 #define LIBC_MATH_IMPL_IS(impl, target)                                        \

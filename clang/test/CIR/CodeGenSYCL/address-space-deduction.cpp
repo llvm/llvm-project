@@ -101,18 +101,18 @@
 // LLVM-NEXT: store ptr addrspace(4) %[[VAR23_ASCAST]], ptr addrspace(4) %[[CP_ASCAST]], align 8
 // LLVM-NEXT: %[[TMP3:.*]] = load ptr addrspace(4), ptr addrspace(4) %[[CP_ASCAST]], align 8
 // LLVM-NEXT: store i8 41, ptr addrspace(4) %[[TMP3]], align 1
-// LLVM-NEXT: %[[TMP4:.*]] = getelementptr i32, ptr addrspace(4) %[[ARR_ASCAST]], i32 0
+// LLVM-NEXT: %[[TMP4:.*]] = getelementptr i8, ptr addrspace(4) %[[ARR_ASCAST]], i64 0
 // LLVM-NEXT: store ptr addrspace(4) %[[TMP4]], ptr addrspace(4) %[[CPP_ASCAST]], align 8
 // LLVM-NEXT: %[[TMP5:.*]] = load ptr addrspace(4), ptr addrspace(4) %[[CPP_ASCAST]], align 8
 // LLVM-NEXT: store i8 43, ptr addrspace(4) %[[TMP5]], align 1
-// LLVM-NEXT: %[[TMP6:.*]] = getelementptr i32, ptr addrspace(4) %[[ARR_ASCAST]], i32 0
-// LLVM-NEXT: %[[TMP7:.*]] = getelementptr inbounds i32, ptr addrspace(4) %[[TMP6]], i64 10
+// LLVM-NEXT: %[[TMP6:.*]] = getelementptr i8, ptr addrspace(4) %[[ARR_ASCAST]], i64 0
+// LLVM-NEXT: %[[TMP7:.*]] = getelementptr inbounds i8, ptr addrspace(4) %[[TMP6]], i64 40
 // LLVM-NEXT: store ptr addrspace(4) %[[TMP7]], ptr addrspace(4) %[[APTR_ASCAST]], align 8
 // LLVM-NEXT: br label %[[TMP8:.*]]
 // LLVM: [[TMP8]]:
 // LLVM-NEXT: %[[TMP9:.*]] = load ptr addrspace(4), ptr addrspace(4) %[[APTR_ASCAST]], align 8
-// LLVM-NEXT: %[[TMP10:.*]] = getelementptr i32, ptr addrspace(4) %[[ARR_ASCAST]], i32 0
-// LLVM-NEXT: %[[TMP11:.*]] = getelementptr inbounds nuw i32, ptr addrspace(4) %[[TMP10]], i64 168
+// LLVM-NEXT: %[[TMP10:.*]] = getelementptr i8, ptr addrspace(4) %[[ARR_ASCAST]], i64 0
+// LLVM-NEXT: %[[TMP11:.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) %[[TMP10]], i64 672
 // LLVM-NEXT: %[[TMP12:.*]] = icmp ult ptr addrspace(4) %[[TMP9]], %[[TMP11]]
 // LLVM-NEXT: br i1 %[[TMP12]], label %[[TMP13:.*]], label %[[TMP14:.*]]
 // LLVM: [[TMP13]]:
@@ -149,16 +149,16 @@
 // OGCG-NEXT: store ptr addrspace(4) %[[VAR23_ASCAST]], ptr addrspace(4) %[[CP_ASCAST]], align 8
 // OGCG-NEXT: %[[TMP1:.*]] = load ptr addrspace(4), ptr addrspace(4) %[[CP_ASCAST]], align 8
 // OGCG-NEXT: store i8 41, ptr addrspace(4) %[[TMP1]], align 1
-// OGCG-NEXT: %[[ARRAYDECAY:.*]] = getelementptr inbounds [42 x i32], ptr addrspace(4) %[[ARR_ASCAST]], i64 0, i64 0
+// OGCG-NEXT: %[[ARRAYDECAY:.*]] = getelementptr inbounds i8, ptr addrspace(4) %[[ARR_ASCAST]], i64 0
 // OGCG-NEXT: store ptr addrspace(4) %[[ARRAYDECAY]], ptr addrspace(4) %[[CPP_ASCAST]], align 8
 // OGCG-NEXT: %[[TMP2:.*]] = load ptr addrspace(4), ptr addrspace(4) %[[CPP_ASCAST]], align 8
 // OGCG-NEXT: store i8 43, ptr addrspace(4) %[[TMP2]], align 1
-// OGCG-NEXT: %[[ARRAYDECAY1:.*]] = getelementptr inbounds [42 x i32], ptr addrspace(4) %[[ARR_ASCAST]], i64 0, i64 0
-// OGCG-NEXT: %[[ADD_PTR:.*]] = getelementptr inbounds i32, ptr addrspace(4) %[[ARRAYDECAY1]], i64 10
+// OGCG-NEXT: %[[ARRAYDECAY1:.*]] = getelementptr inbounds i8, ptr addrspace(4) %[[ARR_ASCAST]], i64 0
+// OGCG-NEXT: %[[ADD_PTR:.*]] = getelementptr inbounds i8, ptr addrspace(4) %[[ARRAYDECAY1]], i64 40
 // OGCG-NEXT: store ptr addrspace(4) %[[ADD_PTR]], ptr addrspace(4) %[[APTR_ASCAST]], align 8
 // OGCG-NEXT: %[[TMP3:.*]] = load ptr addrspace(4), ptr addrspace(4) %[[APTR_ASCAST]], align 8
-// OGCG-NEXT: %[[ARRAYDECAY2:.*]] = getelementptr inbounds [42 x i32], ptr addrspace(4) %[[ARR_ASCAST]], i64 0, i64 0
-// OGCG-NEXT: %[[ADD_PTR3:.*]] = getelementptr inbounds nuw i32, ptr addrspace(4) %[[ARRAYDECAY2]], i64 168
+// OGCG-NEXT: %[[ARRAYDECAY2:.*]] = getelementptr inbounds i8, ptr addrspace(4) %[[ARR_ASCAST]], i64 0
+// OGCG-NEXT: %[[ADD_PTR3:.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) %[[ARRAYDECAY2]], i64 672
 // OGCG-NEXT: %[[CMP4:.*]] = icmp ult ptr addrspace(4) %[[TMP3]], %[[ADD_PTR3]]
 // OGCG-NEXT: br i1 %[[CMP4]], label %[[IF_THEN:.*]], label %[[IF_END:.*]]
 // OGCG: [[IF_THEN]]:

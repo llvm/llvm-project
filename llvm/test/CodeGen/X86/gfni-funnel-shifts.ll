@@ -143,69 +143,67 @@ define <16 x i8> @var_fshr_v16i8(<16 x i8> %a, <16 x i8> %b, <16 x i8> %amt) nou
 ; GFNISSE:       # %bb.0:
 ; GFNISSE-NEXT:    movdqa {{.*#+}} xmm3 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
 ; GFNISSE-NEXT:    movdqa %xmm2, %xmm4
-; GFNISSE-NEXT:    pandn %xmm3, %xmm4
-; GFNISSE-NEXT:    movq {{.*#+}} xmm5 = [9241421688590303745,0]
-; GFNISSE-NEXT:    movdqa %xmm5, %xmm6
+; GFNISSE-NEXT:    pand %xmm3, %xmm4
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm5 = [9447771867089440001,9447771867089440001]
+; GFNISSE-NEXT:    pshufb %xmm4, %xmm5
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm6 = [9277662557957324543,9277662557957324543]
 ; GFNISSE-NEXT:    pshufb %xmm4, %xmm6
-; GFNISSE-NEXT:    movq {{.*#+}} xmm7 = [72909780498219007,0]
-; GFNISSE-NEXT:    movdqa %xmm7, %xmm8
-; GFNISSE-NEXT:    pshufb %xmm4, %xmm8
+; GFNISSE-NEXT:    pand %xmm1, %xmm6
+; GFNISSE-NEXT:    gf2p8mulb %xmm5, %xmm6
+; GFNISSE-NEXT:    pandn %xmm3, %xmm2
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm1 = [9241421688590303745,9241421688590303745]
+; GFNISSE-NEXT:    pshufb %xmm2, %xmm1
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm3 = [72909780498219007,72909780498219007]
+; GFNISSE-NEXT:    pshufb %xmm2, %xmm3
 ; GFNISSE-NEXT:    paddb %xmm0, %xmm0
-; GFNISSE-NEXT:    pand %xmm8, %xmm0
-; GFNISSE-NEXT:    gf2p8mulb %xmm6, %xmm0
-; GFNISSE-NEXT:    movdqa {{.*#+}} xmm4 = [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm4, %xmm1
-; GFNISSE-NEXT:    pand %xmm3, %xmm2
-; GFNISSE-NEXT:    pshufb %xmm2, %xmm7
-; GFNISSE-NEXT:    pand %xmm1, %xmm7
-; GFNISSE-NEXT:    pshufb %xmm2, %xmm5
-; GFNISSE-NEXT:    gf2p8mulb %xmm7, %xmm5
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm4, %xmm5
-; GFNISSE-NEXT:    por %xmm5, %xmm0
+; GFNISSE-NEXT:    pand %xmm3, %xmm0
+; GFNISSE-NEXT:    gf2p8mulb %xmm1, %xmm0
+; GFNISSE-NEXT:    por %xmm6, %xmm0
 ; GFNISSE-NEXT:    retq
 ;
 ; GFNIAVX1-LABEL: var_fshr_v16i8:
 ; GFNIAVX1:       # %bb.0:
 ; GFNIAVX1-NEXT:    vbroadcastss {{.*#+}} xmm3 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
-; GFNIAVX1-NEXT:    vpandn %xmm3, %xmm2, %xmm4
-; GFNIAVX1-NEXT:    vmovq {{.*#+}} xmm5 = [1,2,4,8,16,32,64,128,0,0,0,0,0,0,0,0]
-; GFNIAVX1-NEXT:    vpshufb %xmm4, %xmm5, %xmm6
-; GFNIAVX1-NEXT:    vmovq {{.*#+}} xmm7 = [72909780498219007,0]
-; GFNIAVX1-NEXT:    vpshufb %xmm4, %xmm7, %xmm4
-; GFNIAVX1-NEXT:    vpaddb %xmm0, %xmm0, %xmm0
-; GFNIAVX1-NEXT:    vpand %xmm4, %xmm0, %xmm0
-; GFNIAVX1-NEXT:    vgf2p8mulb %xmm6, %xmm0, %xmm0
-; GFNIAVX1-NEXT:    vmovddup {{.*#+}} xmm4 = [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
+; GFNIAVX1-NEXT:    vpand %xmm3, %xmm2, %xmm4
+; GFNIAVX1-NEXT:    vmovddup {{.*#+}} xmm5 = [9447771867089440001,9447771867089440001]
+; GFNIAVX1-NEXT:    # xmm5 = mem[0,0]
+; GFNIAVX1-NEXT:    vpshufb %xmm4, %xmm5, %xmm5
+; GFNIAVX1-NEXT:    vmovddup {{.*#+}} xmm6 = [9277662557957324543,9277662557957324543]
+; GFNIAVX1-NEXT:    # xmm6 = mem[0,0]
+; GFNIAVX1-NEXT:    vpshufb %xmm4, %xmm6, %xmm4
+; GFNIAVX1-NEXT:    vpand %xmm4, %xmm1, %xmm1
+; GFNIAVX1-NEXT:    vgf2p8mulb %xmm5, %xmm1, %xmm1
+; GFNIAVX1-NEXT:    vpandn %xmm3, %xmm2, %xmm2
+; GFNIAVX1-NEXT:    vmovddup {{.*#+}} xmm3 = [9241421688590303745,9241421688590303745]
+; GFNIAVX1-NEXT:    # xmm3 = mem[0,0]
+; GFNIAVX1-NEXT:    vpshufb %xmm2, %xmm3, %xmm3
+; GFNIAVX1-NEXT:    vmovddup {{.*#+}} xmm4 = [72909780498219007,72909780498219007]
 ; GFNIAVX1-NEXT:    # xmm4 = mem[0,0]
-; GFNIAVX1-NEXT:    vgf2p8affineqb $0, %xmm4, %xmm1, %xmm1
-; GFNIAVX1-NEXT:    vpand %xmm3, %xmm2, %xmm2
-; GFNIAVX1-NEXT:    vpshufb %xmm2, %xmm7, %xmm3
-; GFNIAVX1-NEXT:    vpand %xmm3, %xmm1, %xmm1
-; GFNIAVX1-NEXT:    vpshufb %xmm2, %xmm5, %xmm2
-; GFNIAVX1-NEXT:    vgf2p8mulb %xmm2, %xmm1, %xmm1
-; GFNIAVX1-NEXT:    vgf2p8affineqb $0, %xmm4, %xmm1, %xmm1
+; GFNIAVX1-NEXT:    vpshufb %xmm2, %xmm4, %xmm2
+; GFNIAVX1-NEXT:    vpaddb %xmm0, %xmm0, %xmm0
+; GFNIAVX1-NEXT:    vpand %xmm2, %xmm0, %xmm0
+; GFNIAVX1-NEXT:    vgf2p8mulb %xmm3, %xmm0, %xmm0
 ; GFNIAVX1-NEXT:    vpor %xmm1, %xmm0, %xmm0
 ; GFNIAVX1-NEXT:    retq
 ;
 ; GFNIAVX2-LABEL: var_fshr_v16i8:
 ; GFNIAVX2:       # %bb.0:
 ; GFNIAVX2-NEXT:    vpbroadcastb {{.*#+}} xmm3 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
-; GFNIAVX2-NEXT:    vpandn %xmm3, %xmm2, %xmm4
-; GFNIAVX2-NEXT:    vmovq {{.*#+}} xmm5 = [1,2,4,8,16,32,64,128,0,0,0,0,0,0,0,0]
-; GFNIAVX2-NEXT:    vpshufb %xmm4, %xmm5, %xmm6
-; GFNIAVX2-NEXT:    vmovq {{.*#+}} xmm7 = [72909780498219007,0]
-; GFNIAVX2-NEXT:    vpshufb %xmm4, %xmm7, %xmm4
+; GFNIAVX2-NEXT:    vpand %xmm3, %xmm2, %xmm4
+; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} xmm5 = [9447771867089440001,9447771867089440001]
+; GFNIAVX2-NEXT:    vpshufb %xmm4, %xmm5, %xmm5
+; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} xmm6 = [9277662557957324543,9277662557957324543]
+; GFNIAVX2-NEXT:    vpshufb %xmm4, %xmm6, %xmm4
+; GFNIAVX2-NEXT:    vpand %xmm4, %xmm1, %xmm1
+; GFNIAVX2-NEXT:    vgf2p8mulb %xmm5, %xmm1, %xmm1
+; GFNIAVX2-NEXT:    vpandn %xmm3, %xmm2, %xmm2
+; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} xmm3 = [9241421688590303745,9241421688590303745]
+; GFNIAVX2-NEXT:    vpshufb %xmm2, %xmm3, %xmm3
+; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} xmm4 = [72909780498219007,72909780498219007]
+; GFNIAVX2-NEXT:    vpshufb %xmm2, %xmm4, %xmm2
 ; GFNIAVX2-NEXT:    vpaddb %xmm0, %xmm0, %xmm0
-; GFNIAVX2-NEXT:    vpand %xmm4, %xmm0, %xmm0
-; GFNIAVX2-NEXT:    vgf2p8mulb %xmm6, %xmm0, %xmm0
-; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} xmm4 = [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
-; GFNIAVX2-NEXT:    vgf2p8affineqb $0, %xmm4, %xmm1, %xmm1
-; GFNIAVX2-NEXT:    vpand %xmm3, %xmm2, %xmm2
-; GFNIAVX2-NEXT:    vpshufb %xmm2, %xmm7, %xmm3
-; GFNIAVX2-NEXT:    vpand %xmm3, %xmm1, %xmm1
-; GFNIAVX2-NEXT:    vpshufb %xmm2, %xmm5, %xmm2
-; GFNIAVX2-NEXT:    vgf2p8mulb %xmm2, %xmm1, %xmm1
-; GFNIAVX2-NEXT:    vgf2p8affineqb $0, %xmm4, %xmm1, %xmm1
+; GFNIAVX2-NEXT:    vpand %xmm2, %xmm0, %xmm0
+; GFNIAVX2-NEXT:    vgf2p8mulb %xmm3, %xmm0, %xmm0
 ; GFNIAVX2-NEXT:    vpor %xmm1, %xmm0, %xmm0
 ; GFNIAVX2-NEXT:    retq
 ;
@@ -639,29 +637,23 @@ define <32 x i8> @var_fshl_v32i8(<32 x i8> %a, <32 x i8> %b, <32 x i8> %amt) nou
 ; GFNIAVX2:       # %bb.0:
 ; GFNIAVX2-NEXT:    vpunpckhbw {{.*#+}} ymm3 = ymm1[8],ymm0[8],ymm1[9],ymm0[9],ymm1[10],ymm0[10],ymm1[11],ymm0[11],ymm1[12],ymm0[12],ymm1[13],ymm0[13],ymm1[14],ymm0[14],ymm1[15],ymm0[15],ymm1[24],ymm0[24],ymm1[25],ymm0[25],ymm1[26],ymm0[26],ymm1[27],ymm0[27],ymm1[28],ymm0[28],ymm1[29],ymm0[29],ymm1[30],ymm0[30],ymm1[31],ymm0[31]
 ; GFNIAVX2-NEXT:    vpxor %xmm4, %xmm4, %xmm4
-; GFNIAVX2-NEXT:    vpunpckhwd {{.*#+}} ymm5 = ymm4[4],ymm3[4],ymm4[5],ymm3[5],ymm4[6],ymm3[6],ymm4[7],ymm3[7],ymm4[12],ymm3[12],ymm4[13],ymm3[13],ymm4[14],ymm3[14],ymm4[15],ymm3[15]
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm5 = ymm4[0],ymm3[1],ymm4[2],ymm3[3],ymm4[4],ymm3[5],ymm4[6],ymm3[7],ymm4[8],ymm3[9],ymm4[10],ymm3[11],ymm4[12],ymm3[13],ymm4[14],ymm3[15]
 ; GFNIAVX2-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm2, %ymm2
 ; GFNIAVX2-NEXT:    vpunpckhbw {{.*#+}} ymm6 = ymm2[8],ymm4[8],ymm2[9],ymm4[9],ymm2[10],ymm4[10],ymm2[11],ymm4[11],ymm2[12],ymm4[12],ymm2[13],ymm4[13],ymm2[14],ymm4[14],ymm2[15],ymm4[15],ymm2[24],ymm4[24],ymm2[25],ymm4[25],ymm2[26],ymm4[26],ymm2[27],ymm4[27],ymm2[28],ymm4[28],ymm2[29],ymm4[29],ymm2[30],ymm4[30],ymm2[31],ymm4[31]
-; GFNIAVX2-NEXT:    vpunpckhwd {{.*#+}} ymm7 = ymm6[4],ymm4[4],ymm6[5],ymm4[5],ymm6[6],ymm4[6],ymm6[7],ymm4[7],ymm6[12],ymm4[12],ymm6[13],ymm4[13],ymm6[14],ymm4[14],ymm6[15],ymm4[15]
+; GFNIAVX2-NEXT:    vpsrld $16, %ymm6, %ymm7
 ; GFNIAVX2-NEXT:    vpsllvd %ymm7, %ymm5, %ymm5
-; GFNIAVX2-NEXT:    vpsrld $16, %ymm5, %ymm5
-; GFNIAVX2-NEXT:    vpunpcklwd {{.*#+}} ymm3 = ymm4[0],ymm3[0],ymm4[1],ymm3[1],ymm4[2],ymm3[2],ymm4[3],ymm3[3],ymm4[8],ymm3[8],ymm4[9],ymm3[9],ymm4[10],ymm3[10],ymm4[11],ymm3[11]
-; GFNIAVX2-NEXT:    vpunpcklwd {{.*#+}} ymm6 = ymm6[0],ymm4[0],ymm6[1],ymm4[1],ymm6[2],ymm4[2],ymm6[3],ymm4[3],ymm6[8],ymm4[8],ymm6[9],ymm4[9],ymm6[10],ymm4[10],ymm6[11],ymm4[11]
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm6 = ymm6[0],ymm4[1],ymm6[2],ymm4[3],ymm6[4],ymm4[5],ymm6[6],ymm4[7],ymm6[8],ymm4[9],ymm6[10],ymm4[11],ymm6[12],ymm4[13],ymm6[14],ymm4[15]
 ; GFNIAVX2-NEXT:    vpsllvd %ymm6, %ymm3, %ymm3
-; GFNIAVX2-NEXT:    vpsrld $16, %ymm3, %ymm3
-; GFNIAVX2-NEXT:    vpackusdw %ymm5, %ymm3, %ymm3
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm3 = ymm3[0],ymm5[1],ymm3[2],ymm5[3],ymm3[4],ymm5[5],ymm3[6],ymm5[7],ymm3[8],ymm5[9],ymm3[10],ymm5[11],ymm3[12],ymm5[13],ymm3[14],ymm5[15]
 ; GFNIAVX2-NEXT:    vpsrlw $8, %ymm3, %ymm3
 ; GFNIAVX2-NEXT:    vpunpcklbw {{.*#+}} ymm0 = ymm1[0],ymm0[0],ymm1[1],ymm0[1],ymm1[2],ymm0[2],ymm1[3],ymm0[3],ymm1[4],ymm0[4],ymm1[5],ymm0[5],ymm1[6],ymm0[6],ymm1[7],ymm0[7],ymm1[16],ymm0[16],ymm1[17],ymm0[17],ymm1[18],ymm0[18],ymm1[19],ymm0[19],ymm1[20],ymm0[20],ymm1[21],ymm0[21],ymm1[22],ymm0[22],ymm1[23],ymm0[23]
-; GFNIAVX2-NEXT:    vpunpckhwd {{.*#+}} ymm1 = ymm4[4],ymm0[4],ymm4[5],ymm0[5],ymm4[6],ymm0[6],ymm4[7],ymm0[7],ymm4[12],ymm0[12],ymm4[13],ymm0[13],ymm4[14],ymm0[14],ymm4[15],ymm0[15]
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm1 = ymm4[0],ymm0[1],ymm4[2],ymm0[3],ymm4[4],ymm0[5],ymm4[6],ymm0[7],ymm4[8],ymm0[9],ymm4[10],ymm0[11],ymm4[12],ymm0[13],ymm4[14],ymm0[15]
 ; GFNIAVX2-NEXT:    vpunpcklbw {{.*#+}} ymm2 = ymm2[0],ymm4[0],ymm2[1],ymm4[1],ymm2[2],ymm4[2],ymm2[3],ymm4[3],ymm2[4],ymm4[4],ymm2[5],ymm4[5],ymm2[6],ymm4[6],ymm2[7],ymm4[7],ymm2[16],ymm4[16],ymm2[17],ymm4[17],ymm2[18],ymm4[18],ymm2[19],ymm4[19],ymm2[20],ymm4[20],ymm2[21],ymm4[21],ymm2[22],ymm4[22],ymm2[23],ymm4[23]
-; GFNIAVX2-NEXT:    vpunpckhwd {{.*#+}} ymm5 = ymm2[4],ymm4[4],ymm2[5],ymm4[5],ymm2[6],ymm4[6],ymm2[7],ymm4[7],ymm2[12],ymm4[12],ymm2[13],ymm4[13],ymm2[14],ymm4[14],ymm2[15],ymm4[15]
+; GFNIAVX2-NEXT:    vpsrld $16, %ymm2, %ymm5
 ; GFNIAVX2-NEXT:    vpsllvd %ymm5, %ymm1, %ymm1
-; GFNIAVX2-NEXT:    vpsrld $16, %ymm1, %ymm1
-; GFNIAVX2-NEXT:    vpunpcklwd {{.*#+}} ymm0 = ymm4[0],ymm0[0],ymm4[1],ymm0[1],ymm4[2],ymm0[2],ymm4[3],ymm0[3],ymm4[8],ymm0[8],ymm4[9],ymm0[9],ymm4[10],ymm0[10],ymm4[11],ymm0[11]
-; GFNIAVX2-NEXT:    vpunpcklwd {{.*#+}} ymm2 = ymm2[0],ymm4[0],ymm2[1],ymm4[1],ymm2[2],ymm4[2],ymm2[3],ymm4[3],ymm2[8],ymm4[8],ymm2[9],ymm4[9],ymm2[10],ymm4[10],ymm2[11],ymm4[11]
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm2 = ymm2[0],ymm4[1],ymm2[2],ymm4[3],ymm2[4],ymm4[5],ymm2[6],ymm4[7],ymm2[8],ymm4[9],ymm2[10],ymm4[11],ymm2[12],ymm4[13],ymm2[14],ymm4[15]
 ; GFNIAVX2-NEXT:    vpsllvd %ymm2, %ymm0, %ymm0
-; GFNIAVX2-NEXT:    vpsrld $16, %ymm0, %ymm0
-; GFNIAVX2-NEXT:    vpackusdw %ymm1, %ymm0, %ymm0
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm0 = ymm0[0],ymm1[1],ymm0[2],ymm1[3],ymm0[4],ymm1[5],ymm0[6],ymm1[7],ymm0[8],ymm1[9],ymm0[10],ymm1[11],ymm0[12],ymm1[13],ymm0[14],ymm1[15]
 ; GFNIAVX2-NEXT:    vpsrlw $8, %ymm0, %ymm0
 ; GFNIAVX2-NEXT:    vpackuswb %ymm3, %ymm0, %ymm0
 ; GFNIAVX2-NEXT:    retq
@@ -669,22 +661,21 @@ define <32 x i8> @var_fshl_v32i8(<32 x i8> %a, <32 x i8> %b, <32 x i8> %amt) nou
 ; GFNIAVX512VL-LABEL: var_fshl_v32i8:
 ; GFNIAVX512VL:       # %bb.0:
 ; GFNIAVX512VL-NEXT:    vpbroadcastd {{.*#+}} ymm3 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
-; GFNIAVX512VL-NEXT:    vpand %ymm3, %ymm2, %ymm4
-; GFNIAVX512VL-NEXT:    vbroadcasti128 {{.*#+}} ymm5 = [9241421688590303745,0,9241421688590303745,0]
-; GFNIAVX512VL-NEXT:    # ymm5 = mem[0,1,0,1]
-; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm5, %ymm6
-; GFNIAVX512VL-NEXT:    vbroadcasti128 {{.*#+}} ymm7 = [72909780498219007,0,72909780498219007,0]
-; GFNIAVX512VL-NEXT:    # ymm7 = mem[0,1,0,1]
-; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm7, %ymm4
-; GFNIAVX512VL-NEXT:    vpand %ymm4, %ymm0, %ymm0
-; GFNIAVX512VL-NEXT:    vgf2p8mulb %ymm6, %ymm0, %ymm0
-; GFNIAVX512VL-NEXT:    vpandn %ymm3, %ymm2, %ymm2
-; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm5, %ymm3
-; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm7, %ymm2
-; GFNIAVX512VL-NEXT:    vgf2p8affineqb $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %ymm1, %ymm1 # [2,4,8,16,32,64,128,0,2,4,8,16,32,64,128,0,2,4,8,16,32,64,128,0,2,4,8,16,32,64,128,0]
-; GFNIAVX512VL-NEXT:    vpand %ymm2, %ymm1, %ymm1
-; GFNIAVX512VL-NEXT:    vgf2p8mulb %ymm3, %ymm1, %ymm1
-; GFNIAVX512VL-NEXT:    vgf2p8affineqb $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %ymm1, %ymm1 # [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
+; GFNIAVX512VL-NEXT:    vpandn %ymm3, %ymm2, %ymm4
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm5 = [9447771867089440001,9447771867089440001,9447771867089440001,9447771867089440001]
+; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm5, %ymm5
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm6 = [9277662557957324543,9277662557957324543,9277662557957324543,9277662557957324543]
+; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm6, %ymm4
+; GFNIAVX512VL-NEXT:    vgf2p8affineqb $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %ymm1, %ymm1 # [0,128,64,32,16,8,4,2,0,128,64,32,16,8,4,2,0,128,64,32,16,8,4,2,0,128,64,32,16,8,4,2]
+; GFNIAVX512VL-NEXT:    vpand %ymm4, %ymm1, %ymm1
+; GFNIAVX512VL-NEXT:    vgf2p8mulb %ymm5, %ymm1, %ymm1
+; GFNIAVX512VL-NEXT:    vpand %ymm3, %ymm2, %ymm2
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [9241421688590303745,9241421688590303745,9241421688590303745,9241421688590303745]
+; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm3, %ymm3
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm4 = [72909780498219007,72909780498219007,72909780498219007,72909780498219007]
+; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm4, %ymm2
+; GFNIAVX512VL-NEXT:    vpand %ymm2, %ymm0, %ymm0
+; GFNIAVX512VL-NEXT:    vgf2p8mulb %ymm3, %ymm0, %ymm0
 ; GFNIAVX512VL-NEXT:    vpor %ymm1, %ymm0, %ymm0
 ; GFNIAVX512VL-NEXT:    retq
 ;
@@ -707,46 +698,41 @@ define <32 x i8> @var_fshl_v32i8(<32 x i8> %a, <32 x i8> %b, <32 x i8> %amt) nou
 define <32 x i8> @var_fshr_v32i8(<32 x i8> %a, <32 x i8> %b, <32 x i8> %amt) nounwind {
 ; GFNISSE-LABEL: var_fshr_v32i8:
 ; GFNISSE:       # %bb.0:
-; GFNISSE-NEXT:    movdqa {{.*#+}} xmm7 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
-; GFNISSE-NEXT:    movdqa %xmm4, %xmm8
-; GFNISSE-NEXT:    pandn %xmm7, %xmm8
-; GFNISSE-NEXT:    movq {{.*#+}} xmm6 = [9241421688590303745,0]
-; GFNISSE-NEXT:    movdqa %xmm6, %xmm9
-; GFNISSE-NEXT:    pshufb %xmm8, %xmm9
-; GFNISSE-NEXT:    movq {{.*#+}} xmm10 = [72909780498219007,0]
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm6 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
+; GFNISSE-NEXT:    movdqa %xmm4, %xmm7
+; GFNISSE-NEXT:    pand %xmm6, %xmm7
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm8 = [9447771867089440001,9447771867089440001]
+; GFNISSE-NEXT:    movdqa %xmm8, %xmm9
+; GFNISSE-NEXT:    pshufb %xmm7, %xmm9
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm10 = [9277662557957324543,9277662557957324543]
 ; GFNISSE-NEXT:    movdqa %xmm10, %xmm11
-; GFNISSE-NEXT:    pshufb %xmm8, %xmm11
+; GFNISSE-NEXT:    pshufb %xmm7, %xmm11
+; GFNISSE-NEXT:    pand %xmm2, %xmm11
+; GFNISSE-NEXT:    gf2p8mulb %xmm9, %xmm11
+; GFNISSE-NEXT:    pandn %xmm6, %xmm4
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm2 = [9241421688590303745,9241421688590303745]
+; GFNISSE-NEXT:    movdqa %xmm2, %xmm7
+; GFNISSE-NEXT:    pshufb %xmm4, %xmm7
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm9 = [72909780498219007,72909780498219007]
+; GFNISSE-NEXT:    movdqa %xmm9, %xmm12
+; GFNISSE-NEXT:    pshufb %xmm4, %xmm12
 ; GFNISSE-NEXT:    paddb %xmm0, %xmm0
-; GFNISSE-NEXT:    pand %xmm11, %xmm0
-; GFNISSE-NEXT:    gf2p8mulb %xmm9, %xmm0
-; GFNISSE-NEXT:    movdqa {{.*#+}} xmm8 = [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm8, %xmm2
-; GFNISSE-NEXT:    pand %xmm7, %xmm4
-; GFNISSE-NEXT:    movdqa %xmm10, %xmm9
-; GFNISSE-NEXT:    pshufb %xmm4, %xmm9
-; GFNISSE-NEXT:    pand %xmm2, %xmm9
-; GFNISSE-NEXT:    movdqa %xmm6, %xmm2
-; GFNISSE-NEXT:    pshufb %xmm4, %xmm2
-; GFNISSE-NEXT:    gf2p8mulb %xmm9, %xmm2
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm8, %xmm2
-; GFNISSE-NEXT:    por %xmm2, %xmm0
-; GFNISSE-NEXT:    movdqa %xmm5, %xmm2
-; GFNISSE-NEXT:    pandn %xmm7, %xmm2
-; GFNISSE-NEXT:    movdqa %xmm6, %xmm4
-; GFNISSE-NEXT:    pshufb %xmm2, %xmm4
-; GFNISSE-NEXT:    movdqa %xmm10, %xmm9
-; GFNISSE-NEXT:    pshufb %xmm2, %xmm9
+; GFNISSE-NEXT:    pand %xmm12, %xmm0
+; GFNISSE-NEXT:    gf2p8mulb %xmm7, %xmm0
+; GFNISSE-NEXT:    por %xmm11, %xmm0
+; GFNISSE-NEXT:    movdqa %xmm5, %xmm4
+; GFNISSE-NEXT:    pand %xmm6, %xmm4
+; GFNISSE-NEXT:    pshufb %xmm4, %xmm8
+; GFNISSE-NEXT:    pshufb %xmm4, %xmm10
+; GFNISSE-NEXT:    pand %xmm3, %xmm10
+; GFNISSE-NEXT:    gf2p8mulb %xmm8, %xmm10
+; GFNISSE-NEXT:    pandn %xmm6, %xmm5
+; GFNISSE-NEXT:    pshufb %xmm5, %xmm2
+; GFNISSE-NEXT:    pshufb %xmm5, %xmm9
 ; GFNISSE-NEXT:    paddb %xmm1, %xmm1
 ; GFNISSE-NEXT:    pand %xmm9, %xmm1
-; GFNISSE-NEXT:    gf2p8mulb %xmm4, %xmm1
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm8, %xmm3
-; GFNISSE-NEXT:    pand %xmm7, %xmm5
-; GFNISSE-NEXT:    pshufb %xmm5, %xmm10
-; GFNISSE-NEXT:    pand %xmm3, %xmm10
-; GFNISSE-NEXT:    pshufb %xmm5, %xmm6
-; GFNISSE-NEXT:    gf2p8mulb %xmm10, %xmm6
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm8, %xmm6
-; GFNISSE-NEXT:    por %xmm6, %xmm1
+; GFNISSE-NEXT:    gf2p8mulb %xmm2, %xmm1
+; GFNISSE-NEXT:    por %xmm10, %xmm1
 ; GFNISSE-NEXT:    retq
 ;
 ; GFNIAVX1-LABEL: var_fshr_v32i8:
@@ -754,21 +740,24 @@ define <32 x i8> @var_fshr_v32i8(<32 x i8> %a, <32 x i8> %b, <32 x i8> %amt) nou
 ; GFNIAVX1-NEXT:    vbroadcastss {{.*#+}} ymm3 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
 ; GFNIAVX1-NEXT:    vandps %ymm3, %ymm2, %ymm2
 ; GFNIAVX1-NEXT:    vextractf128 $1, %ymm2, %xmm4
-; GFNIAVX1-NEXT:    vmovq {{.*#+}} xmm5 = [1,2,4,8,16,32,64,128,0,0,0,0,0,0,0,0]
+; GFNIAVX1-NEXT:    vmovddup {{.*#+}} xmm5 = [9447771867089440001,9447771867089440001]
+; GFNIAVX1-NEXT:    # xmm5 = mem[0,0]
 ; GFNIAVX1-NEXT:    vpshufb %xmm4, %xmm5, %xmm6
-; GFNIAVX1-NEXT:    vpshufb %xmm2, %xmm5, %xmm7
-; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm6, %ymm7, %ymm6
-; GFNIAVX1-NEXT:    vmovq {{.*#+}} xmm7 = [72909780498219007,0]
-; GFNIAVX1-NEXT:    vpshufb %xmm4, %xmm7, %xmm8
-; GFNIAVX1-NEXT:    vpshufb %xmm2, %xmm7, %xmm9
-; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm8, %ymm9, %ymm8
-; GFNIAVX1-NEXT:    vbroadcastsd {{.*#+}} ymm9 = [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
-; GFNIAVX1-NEXT:    vgf2p8affineqb $0, %ymm9, %ymm1, %ymm1
-; GFNIAVX1-NEXT:    vandps %ymm1, %ymm8, %ymm1
-; GFNIAVX1-NEXT:    vgf2p8mulb %ymm6, %ymm1, %ymm1
-; GFNIAVX1-NEXT:    vgf2p8affineqb $0, %ymm9, %ymm1, %ymm1
+; GFNIAVX1-NEXT:    vpshufb %xmm2, %xmm5, %xmm5
+; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm6, %ymm5, %ymm5
+; GFNIAVX1-NEXT:    vmovddup {{.*#+}} xmm6 = [9277662557957324543,9277662557957324543]
+; GFNIAVX1-NEXT:    # xmm6 = mem[0,0]
+; GFNIAVX1-NEXT:    vpshufb %xmm4, %xmm6, %xmm7
+; GFNIAVX1-NEXT:    vpshufb %xmm2, %xmm6, %xmm6
+; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm7, %ymm6, %ymm6
+; GFNIAVX1-NEXT:    vandps %ymm6, %ymm1, %ymm1
+; GFNIAVX1-NEXT:    vgf2p8mulb %ymm5, %ymm1, %ymm1
 ; GFNIAVX1-NEXT:    vpxor %xmm3, %xmm4, %xmm4
+; GFNIAVX1-NEXT:    vmovddup {{.*#+}} xmm5 = [9241421688590303745,9241421688590303745]
+; GFNIAVX1-NEXT:    # xmm5 = mem[0,0]
 ; GFNIAVX1-NEXT:    vpshufb %xmm4, %xmm5, %xmm6
+; GFNIAVX1-NEXT:    vmovddup {{.*#+}} xmm7 = [72909780498219007,72909780498219007]
+; GFNIAVX1-NEXT:    # xmm7 = mem[0,0]
 ; GFNIAVX1-NEXT:    vpshufb %xmm4, %xmm7, %xmm4
 ; GFNIAVX1-NEXT:    vextractf128 $1, %ymm0, %xmm8
 ; GFNIAVX1-NEXT:    vpaddb %xmm8, %xmm8, %xmm8
@@ -787,48 +776,42 @@ define <32 x i8> @var_fshr_v32i8(<32 x i8> %a, <32 x i8> %b, <32 x i8> %amt) nou
 ; GFNIAVX2-LABEL: var_fshr_v32i8:
 ; GFNIAVX2:       # %bb.0:
 ; GFNIAVX2-NEXT:    vpbroadcastb {{.*#+}} ymm3 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
-; GFNIAVX2-NEXT:    vpandn %ymm3, %ymm2, %ymm4
-; GFNIAVX2-NEXT:    vbroadcasti128 {{.*#+}} ymm5 = [9241421688590303745,0,9241421688590303745,0]
-; GFNIAVX2-NEXT:    # ymm5 = mem[0,1,0,1]
-; GFNIAVX2-NEXT:    vpshufb %ymm4, %ymm5, %ymm6
-; GFNIAVX2-NEXT:    vbroadcasti128 {{.*#+}} ymm7 = [72909780498219007,0,72909780498219007,0]
-; GFNIAVX2-NEXT:    # ymm7 = mem[0,1,0,1]
-; GFNIAVX2-NEXT:    vpshufb %ymm4, %ymm7, %ymm4
+; GFNIAVX2-NEXT:    vpand %ymm3, %ymm2, %ymm4
+; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} ymm5 = [9447771867089440001,9447771867089440001,9447771867089440001,9447771867089440001]
+; GFNIAVX2-NEXT:    vpshufb %ymm4, %ymm5, %ymm5
+; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} ymm6 = [9277662557957324543,9277662557957324543,9277662557957324543,9277662557957324543]
+; GFNIAVX2-NEXT:    vpshufb %ymm4, %ymm6, %ymm4
+; GFNIAVX2-NEXT:    vpand %ymm4, %ymm1, %ymm1
+; GFNIAVX2-NEXT:    vgf2p8mulb %ymm5, %ymm1, %ymm1
+; GFNIAVX2-NEXT:    vpandn %ymm3, %ymm2, %ymm2
+; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [9241421688590303745,9241421688590303745,9241421688590303745,9241421688590303745]
+; GFNIAVX2-NEXT:    vpshufb %ymm2, %ymm3, %ymm3
+; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} ymm4 = [72909780498219007,72909780498219007,72909780498219007,72909780498219007]
+; GFNIAVX2-NEXT:    vpshufb %ymm2, %ymm4, %ymm2
 ; GFNIAVX2-NEXT:    vpaddb %ymm0, %ymm0, %ymm0
-; GFNIAVX2-NEXT:    vpand %ymm4, %ymm0, %ymm0
-; GFNIAVX2-NEXT:    vgf2p8mulb %ymm6, %ymm0, %ymm0
-; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} ymm4 = [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
-; GFNIAVX2-NEXT:    vgf2p8affineqb $0, %ymm4, %ymm1, %ymm1
-; GFNIAVX2-NEXT:    vpand %ymm3, %ymm2, %ymm2
-; GFNIAVX2-NEXT:    vpshufb %ymm2, %ymm7, %ymm3
-; GFNIAVX2-NEXT:    vpand %ymm3, %ymm1, %ymm1
-; GFNIAVX2-NEXT:    vpshufb %ymm2, %ymm5, %ymm2
-; GFNIAVX2-NEXT:    vgf2p8mulb %ymm2, %ymm1, %ymm1
-; GFNIAVX2-NEXT:    vgf2p8affineqb $0, %ymm4, %ymm1, %ymm1
+; GFNIAVX2-NEXT:    vpand %ymm2, %ymm0, %ymm0
+; GFNIAVX2-NEXT:    vgf2p8mulb %ymm3, %ymm0, %ymm0
 ; GFNIAVX2-NEXT:    vpor %ymm1, %ymm0, %ymm0
 ; GFNIAVX2-NEXT:    retq
 ;
 ; GFNIAVX512VL-LABEL: var_fshr_v32i8:
 ; GFNIAVX512VL:       # %bb.0:
 ; GFNIAVX512VL-NEXT:    vpbroadcastd {{.*#+}} ymm3 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
-; GFNIAVX512VL-NEXT:    vpandn %ymm3, %ymm2, %ymm4
-; GFNIAVX512VL-NEXT:    vbroadcasti128 {{.*#+}} ymm5 = [9241421688590303745,0,9241421688590303745,0]
-; GFNIAVX512VL-NEXT:    # ymm5 = mem[0,1,0,1]
-; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm5, %ymm6
-; GFNIAVX512VL-NEXT:    vbroadcasti128 {{.*#+}} ymm7 = [72909780498219007,0,72909780498219007,0]
-; GFNIAVX512VL-NEXT:    # ymm7 = mem[0,1,0,1]
-; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm7, %ymm4
+; GFNIAVX512VL-NEXT:    vpand %ymm3, %ymm2, %ymm4
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm5 = [9447771867089440001,9447771867089440001,9447771867089440001,9447771867089440001]
+; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm5, %ymm5
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm6 = [9277662557957324543,9277662557957324543,9277662557957324543,9277662557957324543]
+; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm6, %ymm4
+; GFNIAVX512VL-NEXT:    vpand %ymm4, %ymm1, %ymm1
+; GFNIAVX512VL-NEXT:    vgf2p8mulb %ymm5, %ymm1, %ymm1
+; GFNIAVX512VL-NEXT:    vpandn %ymm3, %ymm2, %ymm2
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [9241421688590303745,9241421688590303745,9241421688590303745,9241421688590303745]
+; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm3, %ymm3
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm4 = [72909780498219007,72909780498219007,72909780498219007,72909780498219007]
+; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm4, %ymm2
 ; GFNIAVX512VL-NEXT:    vpaddb %ymm0, %ymm0, %ymm0
-; GFNIAVX512VL-NEXT:    vpand %ymm4, %ymm0, %ymm0
-; GFNIAVX512VL-NEXT:    vgf2p8mulb %ymm6, %ymm0, %ymm0
-; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm4 = [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
-; GFNIAVX512VL-NEXT:    vgf2p8affineqb $0, %ymm4, %ymm1, %ymm1
-; GFNIAVX512VL-NEXT:    vpand %ymm3, %ymm2, %ymm2
-; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm7, %ymm3
-; GFNIAVX512VL-NEXT:    vpand %ymm3, %ymm1, %ymm1
-; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm5, %ymm2
-; GFNIAVX512VL-NEXT:    vgf2p8mulb %ymm2, %ymm1, %ymm1
-; GFNIAVX512VL-NEXT:    vgf2p8affineqb $0, %ymm4, %ymm1, %ymm1
+; GFNIAVX512VL-NEXT:    vpand %ymm2, %ymm0, %ymm0
+; GFNIAVX512VL-NEXT:    vgf2p8mulb %ymm3, %ymm0, %ymm0
 ; GFNIAVX512VL-NEXT:    vpor %ymm1, %ymm0, %ymm0
 ; GFNIAVX512VL-NEXT:    retq
 ;
@@ -1527,56 +1510,44 @@ define <64 x i8> @var_fshl_v64i8(<64 x i8> %a, <64 x i8> %b, <64 x i8> %amt) nou
 ; GFNIAVX2:       # %bb.0:
 ; GFNIAVX2-NEXT:    vpunpckhbw {{.*#+}} ymm7 = ymm2[8],ymm0[8],ymm2[9],ymm0[9],ymm2[10],ymm0[10],ymm2[11],ymm0[11],ymm2[12],ymm0[12],ymm2[13],ymm0[13],ymm2[14],ymm0[14],ymm2[15],ymm0[15],ymm2[24],ymm0[24],ymm2[25],ymm0[25],ymm2[26],ymm0[26],ymm2[27],ymm0[27],ymm2[28],ymm0[28],ymm2[29],ymm0[29],ymm2[30],ymm0[30],ymm2[31],ymm0[31]
 ; GFNIAVX2-NEXT:    vpxor %xmm6, %xmm6, %xmm6
-; GFNIAVX2-NEXT:    vpunpckhwd {{.*#+}} ymm8 = ymm6[4],ymm7[4],ymm6[5],ymm7[5],ymm6[6],ymm7[6],ymm6[7],ymm7[7],ymm6[12],ymm7[12],ymm6[13],ymm7[13],ymm6[14],ymm7[14],ymm6[15],ymm7[15]
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm8 = ymm6[0],ymm7[1],ymm6[2],ymm7[3],ymm6[4],ymm7[5],ymm6[6],ymm7[7],ymm6[8],ymm7[9],ymm6[10],ymm7[11],ymm6[12],ymm7[13],ymm6[14],ymm7[15]
 ; GFNIAVX2-NEXT:    vpbroadcastb {{.*#+}} ymm9 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
 ; GFNIAVX2-NEXT:    vpand %ymm4, %ymm9, %ymm4
 ; GFNIAVX2-NEXT:    vpunpckhbw {{.*#+}} ymm10 = ymm4[8],ymm6[8],ymm4[9],ymm6[9],ymm4[10],ymm6[10],ymm4[11],ymm6[11],ymm4[12],ymm6[12],ymm4[13],ymm6[13],ymm4[14],ymm6[14],ymm4[15],ymm6[15],ymm4[24],ymm6[24],ymm4[25],ymm6[25],ymm4[26],ymm6[26],ymm4[27],ymm6[27],ymm4[28],ymm6[28],ymm4[29],ymm6[29],ymm4[30],ymm6[30],ymm4[31],ymm6[31]
-; GFNIAVX2-NEXT:    vpunpckhwd {{.*#+}} ymm11 = ymm10[4],ymm6[4],ymm10[5],ymm6[5],ymm10[6],ymm6[6],ymm10[7],ymm6[7],ymm10[12],ymm6[12],ymm10[13],ymm6[13],ymm10[14],ymm6[14],ymm10[15],ymm6[15]
+; GFNIAVX2-NEXT:    vpsrld $16, %ymm10, %ymm11
 ; GFNIAVX2-NEXT:    vpsllvd %ymm11, %ymm8, %ymm8
-; GFNIAVX2-NEXT:    vpsrld $16, %ymm8, %ymm8
-; GFNIAVX2-NEXT:    vpunpcklwd {{.*#+}} ymm7 = ymm6[0],ymm7[0],ymm6[1],ymm7[1],ymm6[2],ymm7[2],ymm6[3],ymm7[3],ymm6[8],ymm7[8],ymm6[9],ymm7[9],ymm6[10],ymm7[10],ymm6[11],ymm7[11]
-; GFNIAVX2-NEXT:    vpunpcklwd {{.*#+}} ymm10 = ymm10[0],ymm6[0],ymm10[1],ymm6[1],ymm10[2],ymm6[2],ymm10[3],ymm6[3],ymm10[8],ymm6[8],ymm10[9],ymm6[9],ymm10[10],ymm6[10],ymm10[11],ymm6[11]
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm10 = ymm10[0],ymm6[1],ymm10[2],ymm6[3],ymm10[4],ymm6[5],ymm10[6],ymm6[7],ymm10[8],ymm6[9],ymm10[10],ymm6[11],ymm10[12],ymm6[13],ymm10[14],ymm6[15]
 ; GFNIAVX2-NEXT:    vpsllvd %ymm10, %ymm7, %ymm7
-; GFNIAVX2-NEXT:    vpsrld $16, %ymm7, %ymm7
-; GFNIAVX2-NEXT:    vpackusdw %ymm8, %ymm7, %ymm7
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm7 = ymm7[0],ymm8[1],ymm7[2],ymm8[3],ymm7[4],ymm8[5],ymm7[6],ymm8[7],ymm7[8],ymm8[9],ymm7[10],ymm8[11],ymm7[12],ymm8[13],ymm7[14],ymm8[15]
 ; GFNIAVX2-NEXT:    vpsrlw $8, %ymm7, %ymm7
 ; GFNIAVX2-NEXT:    vpunpcklbw {{.*#+}} ymm0 = ymm2[0],ymm0[0],ymm2[1],ymm0[1],ymm2[2],ymm0[2],ymm2[3],ymm0[3],ymm2[4],ymm0[4],ymm2[5],ymm0[5],ymm2[6],ymm0[6],ymm2[7],ymm0[7],ymm2[16],ymm0[16],ymm2[17],ymm0[17],ymm2[18],ymm0[18],ymm2[19],ymm0[19],ymm2[20],ymm0[20],ymm2[21],ymm0[21],ymm2[22],ymm0[22],ymm2[23],ymm0[23]
-; GFNIAVX2-NEXT:    vpunpckhwd {{.*#+}} ymm2 = ymm6[4],ymm0[4],ymm6[5],ymm0[5],ymm6[6],ymm0[6],ymm6[7],ymm0[7],ymm6[12],ymm0[12],ymm6[13],ymm0[13],ymm6[14],ymm0[14],ymm6[15],ymm0[15]
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm2 = ymm6[0],ymm0[1],ymm6[2],ymm0[3],ymm6[4],ymm0[5],ymm6[6],ymm0[7],ymm6[8],ymm0[9],ymm6[10],ymm0[11],ymm6[12],ymm0[13],ymm6[14],ymm0[15]
 ; GFNIAVX2-NEXT:    vpunpcklbw {{.*#+}} ymm4 = ymm4[0],ymm6[0],ymm4[1],ymm6[1],ymm4[2],ymm6[2],ymm4[3],ymm6[3],ymm4[4],ymm6[4],ymm4[5],ymm6[5],ymm4[6],ymm6[6],ymm4[7],ymm6[7],ymm4[16],ymm6[16],ymm4[17],ymm6[17],ymm4[18],ymm6[18],ymm4[19],ymm6[19],ymm4[20],ymm6[20],ymm4[21],ymm6[21],ymm4[22],ymm6[22],ymm4[23],ymm6[23]
-; GFNIAVX2-NEXT:    vpunpckhwd {{.*#+}} ymm8 = ymm4[4],ymm6[4],ymm4[5],ymm6[5],ymm4[6],ymm6[6],ymm4[7],ymm6[7],ymm4[12],ymm6[12],ymm4[13],ymm6[13],ymm4[14],ymm6[14],ymm4[15],ymm6[15]
+; GFNIAVX2-NEXT:    vpsrld $16, %ymm4, %ymm8
 ; GFNIAVX2-NEXT:    vpsllvd %ymm8, %ymm2, %ymm2
-; GFNIAVX2-NEXT:    vpsrld $16, %ymm2, %ymm2
-; GFNIAVX2-NEXT:    vpunpcklwd {{.*#+}} ymm0 = ymm6[0],ymm0[0],ymm6[1],ymm0[1],ymm6[2],ymm0[2],ymm6[3],ymm0[3],ymm6[8],ymm0[8],ymm6[9],ymm0[9],ymm6[10],ymm0[10],ymm6[11],ymm0[11]
-; GFNIAVX2-NEXT:    vpunpcklwd {{.*#+}} ymm4 = ymm4[0],ymm6[0],ymm4[1],ymm6[1],ymm4[2],ymm6[2],ymm4[3],ymm6[3],ymm4[8],ymm6[8],ymm4[9],ymm6[9],ymm4[10],ymm6[10],ymm4[11],ymm6[11]
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm4 = ymm4[0],ymm6[1],ymm4[2],ymm6[3],ymm4[4],ymm6[5],ymm4[6],ymm6[7],ymm4[8],ymm6[9],ymm4[10],ymm6[11],ymm4[12],ymm6[13],ymm4[14],ymm6[15]
 ; GFNIAVX2-NEXT:    vpsllvd %ymm4, %ymm0, %ymm0
-; GFNIAVX2-NEXT:    vpsrld $16, %ymm0, %ymm0
-; GFNIAVX2-NEXT:    vpackusdw %ymm2, %ymm0, %ymm0
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm0 = ymm0[0],ymm2[1],ymm0[2],ymm2[3],ymm0[4],ymm2[5],ymm0[6],ymm2[7],ymm0[8],ymm2[9],ymm0[10],ymm2[11],ymm0[12],ymm2[13],ymm0[14],ymm2[15]
 ; GFNIAVX2-NEXT:    vpsrlw $8, %ymm0, %ymm0
 ; GFNIAVX2-NEXT:    vpackuswb %ymm7, %ymm0, %ymm0
 ; GFNIAVX2-NEXT:    vpunpckhbw {{.*#+}} ymm2 = ymm3[8],ymm1[8],ymm3[9],ymm1[9],ymm3[10],ymm1[10],ymm3[11],ymm1[11],ymm3[12],ymm1[12],ymm3[13],ymm1[13],ymm3[14],ymm1[14],ymm3[15],ymm1[15],ymm3[24],ymm1[24],ymm3[25],ymm1[25],ymm3[26],ymm1[26],ymm3[27],ymm1[27],ymm3[28],ymm1[28],ymm3[29],ymm1[29],ymm3[30],ymm1[30],ymm3[31],ymm1[31]
-; GFNIAVX2-NEXT:    vpunpckhwd {{.*#+}} ymm4 = ymm6[4],ymm2[4],ymm6[5],ymm2[5],ymm6[6],ymm2[6],ymm6[7],ymm2[7],ymm6[12],ymm2[12],ymm6[13],ymm2[13],ymm6[14],ymm2[14],ymm6[15],ymm2[15]
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm4 = ymm6[0],ymm2[1],ymm6[2],ymm2[3],ymm6[4],ymm2[5],ymm6[6],ymm2[7],ymm6[8],ymm2[9],ymm6[10],ymm2[11],ymm6[12],ymm2[13],ymm6[14],ymm2[15]
 ; GFNIAVX2-NEXT:    vpand %ymm5, %ymm9, %ymm5
 ; GFNIAVX2-NEXT:    vpunpckhbw {{.*#+}} ymm7 = ymm5[8],ymm6[8],ymm5[9],ymm6[9],ymm5[10],ymm6[10],ymm5[11],ymm6[11],ymm5[12],ymm6[12],ymm5[13],ymm6[13],ymm5[14],ymm6[14],ymm5[15],ymm6[15],ymm5[24],ymm6[24],ymm5[25],ymm6[25],ymm5[26],ymm6[26],ymm5[27],ymm6[27],ymm5[28],ymm6[28],ymm5[29],ymm6[29],ymm5[30],ymm6[30],ymm5[31],ymm6[31]
-; GFNIAVX2-NEXT:    vpunpckhwd {{.*#+}} ymm8 = ymm7[4],ymm6[4],ymm7[5],ymm6[5],ymm7[6],ymm6[6],ymm7[7],ymm6[7],ymm7[12],ymm6[12],ymm7[13],ymm6[13],ymm7[14],ymm6[14],ymm7[15],ymm6[15]
+; GFNIAVX2-NEXT:    vpsrld $16, %ymm7, %ymm8
 ; GFNIAVX2-NEXT:    vpsllvd %ymm8, %ymm4, %ymm4
-; GFNIAVX2-NEXT:    vpsrld $16, %ymm4, %ymm4
-; GFNIAVX2-NEXT:    vpunpcklwd {{.*#+}} ymm2 = ymm6[0],ymm2[0],ymm6[1],ymm2[1],ymm6[2],ymm2[2],ymm6[3],ymm2[3],ymm6[8],ymm2[8],ymm6[9],ymm2[9],ymm6[10],ymm2[10],ymm6[11],ymm2[11]
-; GFNIAVX2-NEXT:    vpunpcklwd {{.*#+}} ymm7 = ymm7[0],ymm6[0],ymm7[1],ymm6[1],ymm7[2],ymm6[2],ymm7[3],ymm6[3],ymm7[8],ymm6[8],ymm7[9],ymm6[9],ymm7[10],ymm6[10],ymm7[11],ymm6[11]
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm7 = ymm7[0],ymm6[1],ymm7[2],ymm6[3],ymm7[4],ymm6[5],ymm7[6],ymm6[7],ymm7[8],ymm6[9],ymm7[10],ymm6[11],ymm7[12],ymm6[13],ymm7[14],ymm6[15]
 ; GFNIAVX2-NEXT:    vpsllvd %ymm7, %ymm2, %ymm2
-; GFNIAVX2-NEXT:    vpsrld $16, %ymm2, %ymm2
-; GFNIAVX2-NEXT:    vpackusdw %ymm4, %ymm2, %ymm2
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm2 = ymm2[0],ymm4[1],ymm2[2],ymm4[3],ymm2[4],ymm4[5],ymm2[6],ymm4[7],ymm2[8],ymm4[9],ymm2[10],ymm4[11],ymm2[12],ymm4[13],ymm2[14],ymm4[15]
 ; GFNIAVX2-NEXT:    vpsrlw $8, %ymm2, %ymm2
 ; GFNIAVX2-NEXT:    vpunpcklbw {{.*#+}} ymm1 = ymm3[0],ymm1[0],ymm3[1],ymm1[1],ymm3[2],ymm1[2],ymm3[3],ymm1[3],ymm3[4],ymm1[4],ymm3[5],ymm1[5],ymm3[6],ymm1[6],ymm3[7],ymm1[7],ymm3[16],ymm1[16],ymm3[17],ymm1[17],ymm3[18],ymm1[18],ymm3[19],ymm1[19],ymm3[20],ymm1[20],ymm3[21],ymm1[21],ymm3[22],ymm1[22],ymm3[23],ymm1[23]
-; GFNIAVX2-NEXT:    vpunpckhwd {{.*#+}} ymm3 = ymm6[4],ymm1[4],ymm6[5],ymm1[5],ymm6[6],ymm1[6],ymm6[7],ymm1[7],ymm6[12],ymm1[12],ymm6[13],ymm1[13],ymm6[14],ymm1[14],ymm6[15],ymm1[15]
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm3 = ymm6[0],ymm1[1],ymm6[2],ymm1[3],ymm6[4],ymm1[5],ymm6[6],ymm1[7],ymm6[8],ymm1[9],ymm6[10],ymm1[11],ymm6[12],ymm1[13],ymm6[14],ymm1[15]
 ; GFNIAVX2-NEXT:    vpunpcklbw {{.*#+}} ymm4 = ymm5[0],ymm6[0],ymm5[1],ymm6[1],ymm5[2],ymm6[2],ymm5[3],ymm6[3],ymm5[4],ymm6[4],ymm5[5],ymm6[5],ymm5[6],ymm6[6],ymm5[7],ymm6[7],ymm5[16],ymm6[16],ymm5[17],ymm6[17],ymm5[18],ymm6[18],ymm5[19],ymm6[19],ymm5[20],ymm6[20],ymm5[21],ymm6[21],ymm5[22],ymm6[22],ymm5[23],ymm6[23]
-; GFNIAVX2-NEXT:    vpunpckhwd {{.*#+}} ymm5 = ymm4[4],ymm6[4],ymm4[5],ymm6[5],ymm4[6],ymm6[6],ymm4[7],ymm6[7],ymm4[12],ymm6[12],ymm4[13],ymm6[13],ymm4[14],ymm6[14],ymm4[15],ymm6[15]
+; GFNIAVX2-NEXT:    vpsrld $16, %ymm4, %ymm5
 ; GFNIAVX2-NEXT:    vpsllvd %ymm5, %ymm3, %ymm3
-; GFNIAVX2-NEXT:    vpsrld $16, %ymm3, %ymm3
-; GFNIAVX2-NEXT:    vpunpcklwd {{.*#+}} ymm1 = ymm6[0],ymm1[0],ymm6[1],ymm1[1],ymm6[2],ymm1[2],ymm6[3],ymm1[3],ymm6[8],ymm1[8],ymm6[9],ymm1[9],ymm6[10],ymm1[10],ymm6[11],ymm1[11]
-; GFNIAVX2-NEXT:    vpunpcklwd {{.*#+}} ymm4 = ymm4[0],ymm6[0],ymm4[1],ymm6[1],ymm4[2],ymm6[2],ymm4[3],ymm6[3],ymm4[8],ymm6[8],ymm4[9],ymm6[9],ymm4[10],ymm6[10],ymm4[11],ymm6[11]
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm4 = ymm4[0],ymm6[1],ymm4[2],ymm6[3],ymm4[4],ymm6[5],ymm4[6],ymm6[7],ymm4[8],ymm6[9],ymm4[10],ymm6[11],ymm4[12],ymm6[13],ymm4[14],ymm6[15]
 ; GFNIAVX2-NEXT:    vpsllvd %ymm4, %ymm1, %ymm1
-; GFNIAVX2-NEXT:    vpsrld $16, %ymm1, %ymm1
-; GFNIAVX2-NEXT:    vpackusdw %ymm3, %ymm1, %ymm1
+; GFNIAVX2-NEXT:    vpblendw {{.*#+}} ymm1 = ymm1[0],ymm3[1],ymm1[2],ymm3[3],ymm1[4],ymm3[5],ymm1[6],ymm3[7],ymm1[8],ymm3[9],ymm1[10],ymm3[11],ymm1[12],ymm3[13],ymm1[14],ymm3[15]
 ; GFNIAVX2-NEXT:    vpsrlw $8, %ymm1, %ymm1
 ; GFNIAVX2-NEXT:    vpackuswb %ymm2, %ymm1, %ymm1
 ; GFNIAVX2-NEXT:    retq
@@ -1586,30 +1557,29 @@ define <64 x i8> @var_fshl_v64i8(<64 x i8> %a, <64 x i8> %b, <64 x i8> %amt) nou
 ; GFNIAVX512VL-NEXT:    vpbroadcastd {{.*#+}} zmm3 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
 ; GFNIAVX512VL-NEXT:    vpandq %zmm3, %zmm2, %zmm2
 ; GFNIAVX512VL-NEXT:    vextracti64x4 $1, %zmm2, %ymm4
-; GFNIAVX512VL-NEXT:    vbroadcasti128 {{.*#+}} ymm5 = [9241421688590303745,0,9241421688590303745,0]
-; GFNIAVX512VL-NEXT:    # ymm5 = mem[0,1,0,1]
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm5 = [9241421688590303745,9241421688590303745,9241421688590303745,9241421688590303745]
 ; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm5, %ymm6
-; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm5, %ymm7
-; GFNIAVX512VL-NEXT:    vinserti64x4 $1, %ymm6, %zmm7, %zmm6
-; GFNIAVX512VL-NEXT:    vbroadcasti128 {{.*#+}} ymm7 = [72909780498219007,0,72909780498219007,0]
-; GFNIAVX512VL-NEXT:    # ymm7 = mem[0,1,0,1]
-; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm7, %ymm8
-; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm7, %ymm9
-; GFNIAVX512VL-NEXT:    vinserti64x4 $1, %ymm8, %zmm9, %zmm8
-; GFNIAVX512VL-NEXT:    vpandq %zmm8, %zmm0, %zmm0
-; GFNIAVX512VL-NEXT:    vgf2p8mulb %zmm6, %zmm0, %zmm0
+; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm5, %ymm5
+; GFNIAVX512VL-NEXT:    vinserti64x4 $1, %ymm6, %zmm5, %zmm5
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm6 = [72909780498219007,72909780498219007,72909780498219007,72909780498219007]
+; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm6, %ymm7
+; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm6, %ymm6
+; GFNIAVX512VL-NEXT:    vinserti64x4 $1, %ymm7, %zmm6, %zmm6
+; GFNIAVX512VL-NEXT:    vpandq %zmm6, %zmm0, %zmm0
+; GFNIAVX512VL-NEXT:    vgf2p8mulb %zmm5, %zmm0, %zmm0
 ; GFNIAVX512VL-NEXT:    vpxor %ymm3, %ymm4, %ymm4
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm5 = [9447771867089440001,9447771867089440001,9447771867089440001,9447771867089440001]
 ; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm5, %ymm6
 ; GFNIAVX512VL-NEXT:    vpxor %ymm3, %ymm2, %ymm2
 ; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm5, %ymm3
 ; GFNIAVX512VL-NEXT:    vinserti64x4 $1, %ymm6, %zmm3, %zmm3
-; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm7, %ymm4
-; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm7, %ymm2
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm5 = [9277662557957324543,9277662557957324543,9277662557957324543,9277662557957324543]
+; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm5, %ymm4
+; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm5, %ymm2
 ; GFNIAVX512VL-NEXT:    vinserti64x4 $1, %ymm4, %zmm2, %zmm2
-; GFNIAVX512VL-NEXT:    vgf2p8affineqb $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %zmm1, %zmm1 # [2,4,8,16,32,64,128,0,2,4,8,16,32,64,128,0,2,4,8,16,32,64,128,0,2,4,8,16,32,64,128,0,2,4,8,16,32,64,128,0,2,4,8,16,32,64,128,0,2,4,8,16,32,64,128,0,2,4,8,16,32,64,128,0]
+; GFNIAVX512VL-NEXT:    vgf2p8affineqb $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %zmm1, %zmm1 # [0,128,64,32,16,8,4,2,0,128,64,32,16,8,4,2,0,128,64,32,16,8,4,2,0,128,64,32,16,8,4,2,0,128,64,32,16,8,4,2,0,128,64,32,16,8,4,2,0,128,64,32,16,8,4,2,0,128,64,32,16,8,4,2]
 ; GFNIAVX512VL-NEXT:    vpandq %zmm2, %zmm1, %zmm1
 ; GFNIAVX512VL-NEXT:    vgf2p8mulb %zmm3, %zmm1, %zmm1
-; GFNIAVX512VL-NEXT:    vgf2p8affineqb $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %zmm1, %zmm1 # [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
 ; GFNIAVX512VL-NEXT:    vporq %zmm1, %zmm0, %zmm0
 ; GFNIAVX512VL-NEXT:    retq
 ;
@@ -1635,186 +1605,173 @@ define <64 x i8> @var_fshr_v64i8(<64 x i8> %a, <64 x i8> %b, <64 x i8> %amt) nou
 ; GFNISSE-LABEL: var_fshr_v64i8:
 ; GFNISSE:       # %bb.0:
 ; GFNISSE-NEXT:    movdqa {{[0-9]+}}(%rsp), %xmm12
-; GFNISSE-NEXT:    movdqa {{.*#+}} xmm9 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm8 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
 ; GFNISSE-NEXT:    movdqa %xmm12, %xmm11
-; GFNISSE-NEXT:    pandn %xmm9, %xmm11
-; GFNISSE-NEXT:    movq {{.*#+}} xmm8 = [9241421688590303745,0]
-; GFNISSE-NEXT:    movdqa %xmm8, %xmm13
+; GFNISSE-NEXT:    pand %xmm8, %xmm11
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm10 = [9447771867089440001,9447771867089440001]
+; GFNISSE-NEXT:    movdqa %xmm10, %xmm13
 ; GFNISSE-NEXT:    pshufb %xmm11, %xmm13
-; GFNISSE-NEXT:    movq {{.*#+}} xmm10 = [72909780498219007,0]
-; GFNISSE-NEXT:    movdqa %xmm10, %xmm14
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm9 = [9277662557957324543,9277662557957324543]
+; GFNISSE-NEXT:    movdqa %xmm9, %xmm14
 ; GFNISSE-NEXT:    pshufb %xmm11, %xmm14
-; GFNISSE-NEXT:    movdqa {{[0-9]+}}(%rsp), %xmm15
-; GFNISSE-NEXT:    paddb %xmm0, %xmm0
-; GFNISSE-NEXT:    pand %xmm14, %xmm0
-; GFNISSE-NEXT:    gf2p8mulb %xmm13, %xmm0
-; GFNISSE-NEXT:    movdqa {{.*#+}} xmm11 = [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm11, %xmm4
-; GFNISSE-NEXT:    pand %xmm9, %xmm12
-; GFNISSE-NEXT:    movdqa %xmm10, %xmm13
+; GFNISSE-NEXT:    pand %xmm4, %xmm14
+; GFNISSE-NEXT:    gf2p8mulb %xmm13, %xmm14
+; GFNISSE-NEXT:    pandn %xmm8, %xmm12
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm4 = [9241421688590303745,9241421688590303745]
+; GFNISSE-NEXT:    movdqa %xmm4, %xmm13
 ; GFNISSE-NEXT:    pshufb %xmm12, %xmm13
-; GFNISSE-NEXT:    pand %xmm4, %xmm13
-; GFNISSE-NEXT:    movdqa %xmm8, %xmm4
-; GFNISSE-NEXT:    pshufb %xmm12, %xmm4
-; GFNISSE-NEXT:    gf2p8mulb %xmm13, %xmm4
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm11, %xmm4
-; GFNISSE-NEXT:    por %xmm4, %xmm0
-; GFNISSE-NEXT:    movdqa %xmm15, %xmm4
-; GFNISSE-NEXT:    pandn %xmm9, %xmm4
-; GFNISSE-NEXT:    movdqa %xmm8, %xmm12
-; GFNISSE-NEXT:    pshufb %xmm4, %xmm12
-; GFNISSE-NEXT:    movdqa %xmm10, %xmm13
-; GFNISSE-NEXT:    pshufb %xmm4, %xmm13
+; GFNISSE-NEXT:    movdqa {{.*#+}} xmm11 = [72909780498219007,72909780498219007]
+; GFNISSE-NEXT:    movdqa %xmm11, %xmm15
+; GFNISSE-NEXT:    pshufb %xmm12, %xmm15
+; GFNISSE-NEXT:    movdqa {{[0-9]+}}(%rsp), %xmm12
+; GFNISSE-NEXT:    paddb %xmm0, %xmm0
+; GFNISSE-NEXT:    pand %xmm15, %xmm0
+; GFNISSE-NEXT:    gf2p8mulb %xmm13, %xmm0
+; GFNISSE-NEXT:    por %xmm14, %xmm0
+; GFNISSE-NEXT:    movdqa %xmm12, %xmm13
+; GFNISSE-NEXT:    pand %xmm8, %xmm13
+; GFNISSE-NEXT:    movdqa %xmm10, %xmm14
+; GFNISSE-NEXT:    pshufb %xmm13, %xmm14
+; GFNISSE-NEXT:    movdqa %xmm9, %xmm15
+; GFNISSE-NEXT:    pshufb %xmm13, %xmm15
+; GFNISSE-NEXT:    pand %xmm5, %xmm15
+; GFNISSE-NEXT:    gf2p8mulb %xmm14, %xmm15
+; GFNISSE-NEXT:    pandn %xmm8, %xmm12
+; GFNISSE-NEXT:    movdqa %xmm4, %xmm5
+; GFNISSE-NEXT:    pshufb %xmm12, %xmm5
+; GFNISSE-NEXT:    movdqa %xmm11, %xmm13
+; GFNISSE-NEXT:    pshufb %xmm12, %xmm13
+; GFNISSE-NEXT:    movdqa {{[0-9]+}}(%rsp), %xmm12
 ; GFNISSE-NEXT:    paddb %xmm1, %xmm1
 ; GFNISSE-NEXT:    pand %xmm13, %xmm1
-; GFNISSE-NEXT:    movdqa {{[0-9]+}}(%rsp), %xmm4
-; GFNISSE-NEXT:    gf2p8mulb %xmm12, %xmm1
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm11, %xmm5
-; GFNISSE-NEXT:    pand %xmm9, %xmm15
-; GFNISSE-NEXT:    movdqa %xmm10, %xmm12
-; GFNISSE-NEXT:    pshufb %xmm15, %xmm12
-; GFNISSE-NEXT:    pand %xmm5, %xmm12
-; GFNISSE-NEXT:    movdqa %xmm8, %xmm5
-; GFNISSE-NEXT:    pshufb %xmm15, %xmm5
-; GFNISSE-NEXT:    gf2p8mulb %xmm12, %xmm5
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm11, %xmm5
-; GFNISSE-NEXT:    por %xmm5, %xmm1
-; GFNISSE-NEXT:    movdqa %xmm4, %xmm5
-; GFNISSE-NEXT:    pandn %xmm9, %xmm5
-; GFNISSE-NEXT:    movdqa %xmm8, %xmm12
-; GFNISSE-NEXT:    pshufb %xmm5, %xmm12
+; GFNISSE-NEXT:    gf2p8mulb %xmm5, %xmm1
+; GFNISSE-NEXT:    por %xmm15, %xmm1
+; GFNISSE-NEXT:    movdqa %xmm12, %xmm5
+; GFNISSE-NEXT:    pand %xmm8, %xmm5
 ; GFNISSE-NEXT:    movdqa %xmm10, %xmm13
 ; GFNISSE-NEXT:    pshufb %xmm5, %xmm13
+; GFNISSE-NEXT:    movdqa %xmm9, %xmm14
+; GFNISSE-NEXT:    pshufb %xmm5, %xmm14
+; GFNISSE-NEXT:    pand %xmm6, %xmm14
+; GFNISSE-NEXT:    gf2p8mulb %xmm13, %xmm14
+; GFNISSE-NEXT:    pandn %xmm8, %xmm12
+; GFNISSE-NEXT:    movdqa %xmm4, %xmm5
+; GFNISSE-NEXT:    pshufb %xmm12, %xmm5
+; GFNISSE-NEXT:    movdqa %xmm11, %xmm6
+; GFNISSE-NEXT:    pshufb %xmm12, %xmm6
 ; GFNISSE-NEXT:    paddb %xmm2, %xmm2
-; GFNISSE-NEXT:    pand %xmm13, %xmm2
+; GFNISSE-NEXT:    pand %xmm6, %xmm2
+; GFNISSE-NEXT:    gf2p8mulb %xmm5, %xmm2
 ; GFNISSE-NEXT:    movdqa {{[0-9]+}}(%rsp), %xmm5
-; GFNISSE-NEXT:    gf2p8mulb %xmm12, %xmm2
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm11, %xmm6
-; GFNISSE-NEXT:    pand %xmm9, %xmm4
-; GFNISSE-NEXT:    movdqa %xmm10, %xmm12
-; GFNISSE-NEXT:    pshufb %xmm4, %xmm12
-; GFNISSE-NEXT:    pand %xmm6, %xmm12
-; GFNISSE-NEXT:    movdqa %xmm8, %xmm6
-; GFNISSE-NEXT:    pshufb %xmm4, %xmm6
-; GFNISSE-NEXT:    gf2p8mulb %xmm12, %xmm6
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm11, %xmm6
-; GFNISSE-NEXT:    por %xmm6, %xmm2
-; GFNISSE-NEXT:    movdqa %xmm5, %xmm4
-; GFNISSE-NEXT:    pandn %xmm9, %xmm4
-; GFNISSE-NEXT:    movdqa %xmm8, %xmm6
-; GFNISSE-NEXT:    pshufb %xmm4, %xmm6
-; GFNISSE-NEXT:    movdqa %xmm10, %xmm12
-; GFNISSE-NEXT:    pshufb %xmm4, %xmm12
+; GFNISSE-NEXT:    por %xmm14, %xmm2
+; GFNISSE-NEXT:    movdqa %xmm5, %xmm6
+; GFNISSE-NEXT:    pand %xmm8, %xmm6
+; GFNISSE-NEXT:    pshufb %xmm6, %xmm10
+; GFNISSE-NEXT:    pshufb %xmm6, %xmm9
+; GFNISSE-NEXT:    pand %xmm7, %xmm9
+; GFNISSE-NEXT:    gf2p8mulb %xmm10, %xmm9
+; GFNISSE-NEXT:    pandn %xmm8, %xmm5
+; GFNISSE-NEXT:    pshufb %xmm5, %xmm4
+; GFNISSE-NEXT:    pshufb %xmm5, %xmm11
 ; GFNISSE-NEXT:    paddb %xmm3, %xmm3
-; GFNISSE-NEXT:    pand %xmm12, %xmm3
-; GFNISSE-NEXT:    gf2p8mulb %xmm6, %xmm3
-; GFNISSE-NEXT:    pand %xmm9, %xmm5
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm11, %xmm7
-; GFNISSE-NEXT:    pshufb %xmm5, %xmm10
-; GFNISSE-NEXT:    pand %xmm7, %xmm10
-; GFNISSE-NEXT:    pshufb %xmm5, %xmm8
-; GFNISSE-NEXT:    gf2p8mulb %xmm10, %xmm8
-; GFNISSE-NEXT:    gf2p8affineqb $0, %xmm11, %xmm8
-; GFNISSE-NEXT:    por %xmm8, %xmm3
+; GFNISSE-NEXT:    pand %xmm11, %xmm3
+; GFNISSE-NEXT:    gf2p8mulb %xmm4, %xmm3
+; GFNISSE-NEXT:    por %xmm9, %xmm3
 ; GFNISSE-NEXT:    retq
 ;
 ; GFNIAVX1-LABEL: var_fshr_v64i8:
 ; GFNIAVX1:       # %bb.0:
 ; GFNIAVX1-NEXT:    vbroadcastss {{.*#+}} ymm6 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
-; GFNIAVX1-NEXT:    vandps %ymm6, %ymm4, %ymm8
-; GFNIAVX1-NEXT:    vextractf128 $1, %ymm8, %xmm9
-; GFNIAVX1-NEXT:    vmovq {{.*#+}} xmm4 = [1,2,4,8,16,32,64,128,0,0,0,0,0,0,0,0]
-; GFNIAVX1-NEXT:    vpshufb %xmm9, %xmm4, %xmm7
-; GFNIAVX1-NEXT:    vpshufb %xmm8, %xmm4, %xmm10
-; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm7, %ymm10, %ymm10
-; GFNIAVX1-NEXT:    vmovq {{.*#+}} xmm7 = [72909780498219007,0]
-; GFNIAVX1-NEXT:    vpshufb %xmm9, %xmm7, %xmm11
-; GFNIAVX1-NEXT:    vpshufb %xmm8, %xmm7, %xmm12
-; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm11, %ymm12, %ymm11
-; GFNIAVX1-NEXT:    vbroadcastsd {{.*#+}} ymm12 = [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
-; GFNIAVX1-NEXT:    vgf2p8affineqb $0, %ymm12, %ymm2, %ymm2
-; GFNIAVX1-NEXT:    vandps %ymm2, %ymm11, %ymm2
-; GFNIAVX1-NEXT:    vgf2p8mulb %ymm10, %ymm2, %ymm2
-; GFNIAVX1-NEXT:    vgf2p8affineqb $0, %ymm12, %ymm2, %ymm2
-; GFNIAVX1-NEXT:    vpxor %xmm6, %xmm9, %xmm9
-; GFNIAVX1-NEXT:    vpshufb %xmm9, %xmm4, %xmm10
-; GFNIAVX1-NEXT:    vpshufb %xmm9, %xmm7, %xmm9
-; GFNIAVX1-NEXT:    vextractf128 $1, %ymm0, %xmm11
-; GFNIAVX1-NEXT:    vpaddb %xmm11, %xmm11, %xmm11
-; GFNIAVX1-NEXT:    vpand %xmm9, %xmm11, %xmm9
-; GFNIAVX1-NEXT:    vgf2p8mulb %xmm10, %xmm9, %xmm9
-; GFNIAVX1-NEXT:    vpxor %xmm6, %xmm8, %xmm8
-; GFNIAVX1-NEXT:    vpshufb %xmm8, %xmm4, %xmm10
-; GFNIAVX1-NEXT:    vpshufb %xmm8, %xmm7, %xmm8
-; GFNIAVX1-NEXT:    vpaddb %xmm0, %xmm0, %xmm0
-; GFNIAVX1-NEXT:    vpand %xmm0, %xmm8, %xmm0
-; GFNIAVX1-NEXT:    vgf2p8mulb %xmm10, %xmm0, %xmm0
-; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm9, %ymm0, %ymm0
-; GFNIAVX1-NEXT:    vorps %ymm2, %ymm0, %ymm0
-; GFNIAVX1-NEXT:    vandps %ymm6, %ymm5, %ymm2
-; GFNIAVX1-NEXT:    vextractf128 $1, %ymm2, %xmm5
-; GFNIAVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm8
-; GFNIAVX1-NEXT:    vpshufb %xmm2, %xmm4, %xmm9
-; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm8, %ymm9, %ymm8
-; GFNIAVX1-NEXT:    vpshufb %xmm5, %xmm7, %xmm9
-; GFNIAVX1-NEXT:    vpshufb %xmm2, %xmm7, %xmm10
+; GFNIAVX1-NEXT:    vandps %ymm6, %ymm4, %ymm7
+; GFNIAVX1-NEXT:    vextractf128 $1, %ymm7, %xmm4
+; GFNIAVX1-NEXT:    vmovddup {{.*#+}} xmm8 = [9447771867089440001,9447771867089440001]
+; GFNIAVX1-NEXT:    # xmm8 = mem[0,0]
+; GFNIAVX1-NEXT:    vpshufb %xmm4, %xmm8, %xmm9
+; GFNIAVX1-NEXT:    vpshufb %xmm7, %xmm8, %xmm10
 ; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm9, %ymm10, %ymm9
-; GFNIAVX1-NEXT:    vgf2p8affineqb $0, %ymm12, %ymm3, %ymm3
+; GFNIAVX1-NEXT:    vmovddup {{.*#+}} xmm10 = [9277662557957324543,9277662557957324543]
+; GFNIAVX1-NEXT:    # xmm10 = mem[0,0]
+; GFNIAVX1-NEXT:    vpshufb %xmm4, %xmm10, %xmm11
+; GFNIAVX1-NEXT:    vpshufb %xmm7, %xmm10, %xmm12
+; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm11, %ymm12, %ymm11
+; GFNIAVX1-NEXT:    vandps %ymm2, %ymm11, %ymm2
+; GFNIAVX1-NEXT:    vgf2p8mulb %ymm9, %ymm2, %ymm9
+; GFNIAVX1-NEXT:    vpxor %xmm6, %xmm4, %xmm11
+; GFNIAVX1-NEXT:    vmovddup {{.*#+}} xmm2 = [9241421688590303745,9241421688590303745]
+; GFNIAVX1-NEXT:    # xmm2 = mem[0,0]
+; GFNIAVX1-NEXT:    vpshufb %xmm11, %xmm2, %xmm12
+; GFNIAVX1-NEXT:    vmovddup {{.*#+}} xmm4 = [72909780498219007,72909780498219007]
+; GFNIAVX1-NEXT:    # xmm4 = mem[0,0]
+; GFNIAVX1-NEXT:    vpshufb %xmm11, %xmm4, %xmm11
+; GFNIAVX1-NEXT:    vextractf128 $1, %ymm0, %xmm13
+; GFNIAVX1-NEXT:    vpaddb %xmm13, %xmm13, %xmm13
+; GFNIAVX1-NEXT:    vpand %xmm11, %xmm13, %xmm11
+; GFNIAVX1-NEXT:    vgf2p8mulb %xmm12, %xmm11, %xmm11
+; GFNIAVX1-NEXT:    vpxor %xmm6, %xmm7, %xmm7
+; GFNIAVX1-NEXT:    vpshufb %xmm7, %xmm2, %xmm12
+; GFNIAVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
+; GFNIAVX1-NEXT:    vpaddb %xmm0, %xmm0, %xmm0
+; GFNIAVX1-NEXT:    vpand %xmm7, %xmm0, %xmm0
+; GFNIAVX1-NEXT:    vgf2p8mulb %xmm12, %xmm0, %xmm0
+; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm11, %ymm0, %ymm0
+; GFNIAVX1-NEXT:    vorps %ymm0, %ymm9, %ymm0
+; GFNIAVX1-NEXT:    vandps %ymm6, %ymm5, %ymm5
+; GFNIAVX1-NEXT:    vextractf128 $1, %ymm5, %xmm7
+; GFNIAVX1-NEXT:    vpshufb %xmm7, %xmm8, %xmm9
+; GFNIAVX1-NEXT:    vpshufb %xmm5, %xmm8, %xmm8
+; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm9, %ymm8, %ymm8
+; GFNIAVX1-NEXT:    vpshufb %xmm7, %xmm10, %xmm9
+; GFNIAVX1-NEXT:    vpshufb %xmm5, %xmm10, %xmm10
+; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm9, %ymm10, %ymm9
 ; GFNIAVX1-NEXT:    vandps %ymm3, %ymm9, %ymm3
 ; GFNIAVX1-NEXT:    vgf2p8mulb %ymm8, %ymm3, %ymm3
-; GFNIAVX1-NEXT:    vgf2p8affineqb $0, %ymm12, %ymm3, %ymm3
-; GFNIAVX1-NEXT:    vpxor %xmm6, %xmm5, %xmm5
-; GFNIAVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm8
-; GFNIAVX1-NEXT:    vpshufb %xmm5, %xmm7, %xmm5
+; GFNIAVX1-NEXT:    vpxor %xmm6, %xmm7, %xmm7
+; GFNIAVX1-NEXT:    vpshufb %xmm7, %xmm2, %xmm8
+; GFNIAVX1-NEXT:    vpshufb %xmm7, %xmm4, %xmm7
 ; GFNIAVX1-NEXT:    vextractf128 $1, %ymm1, %xmm9
 ; GFNIAVX1-NEXT:    vpaddb %xmm9, %xmm9, %xmm9
-; GFNIAVX1-NEXT:    vpand %xmm5, %xmm9, %xmm5
-; GFNIAVX1-NEXT:    vgf2p8mulb %xmm8, %xmm5, %xmm5
-; GFNIAVX1-NEXT:    vpxor %xmm6, %xmm2, %xmm2
-; GFNIAVX1-NEXT:    vpshufb %xmm2, %xmm4, %xmm4
-; GFNIAVX1-NEXT:    vpshufb %xmm2, %xmm7, %xmm2
+; GFNIAVX1-NEXT:    vpand %xmm7, %xmm9, %xmm7
+; GFNIAVX1-NEXT:    vgf2p8mulb %xmm8, %xmm7, %xmm7
+; GFNIAVX1-NEXT:    vpxor %xmm6, %xmm5, %xmm5
+; GFNIAVX1-NEXT:    vpshufb %xmm5, %xmm2, %xmm2
+; GFNIAVX1-NEXT:    vpshufb %xmm5, %xmm4, %xmm4
 ; GFNIAVX1-NEXT:    vpaddb %xmm1, %xmm1, %xmm1
-; GFNIAVX1-NEXT:    vpand %xmm2, %xmm1, %xmm1
-; GFNIAVX1-NEXT:    vgf2p8mulb %xmm4, %xmm1, %xmm1
-; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm5, %ymm1, %ymm1
+; GFNIAVX1-NEXT:    vpand %xmm4, %xmm1, %xmm1
+; GFNIAVX1-NEXT:    vgf2p8mulb %xmm2, %xmm1, %xmm1
+; GFNIAVX1-NEXT:    vinsertf128 $1, %xmm7, %ymm1, %ymm1
 ; GFNIAVX1-NEXT:    vorps %ymm3, %ymm1, %ymm1
 ; GFNIAVX1-NEXT:    retq
 ;
 ; GFNIAVX2-LABEL: var_fshr_v64i8:
 ; GFNIAVX2:       # %bb.0:
 ; GFNIAVX2-NEXT:    vpbroadcastb {{.*#+}} ymm6 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
-; GFNIAVX2-NEXT:    vpandn %ymm6, %ymm4, %ymm7
-; GFNIAVX2-NEXT:    vbroadcasti128 {{.*#+}} ymm8 = [9241421688590303745,0,9241421688590303745,0]
-; GFNIAVX2-NEXT:    # ymm8 = mem[0,1,0,1]
+; GFNIAVX2-NEXT:    vpand %ymm6, %ymm4, %ymm7
+; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} ymm8 = [9447771867089440001,9447771867089440001,9447771867089440001,9447771867089440001]
 ; GFNIAVX2-NEXT:    vpshufb %ymm7, %ymm8, %ymm9
-; GFNIAVX2-NEXT:    vbroadcasti128 {{.*#+}} ymm10 = [72909780498219007,0,72909780498219007,0]
-; GFNIAVX2-NEXT:    # ymm10 = mem[0,1,0,1]
+; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} ymm10 = [9277662557957324543,9277662557957324543,9277662557957324543,9277662557957324543]
 ; GFNIAVX2-NEXT:    vpshufb %ymm7, %ymm10, %ymm7
+; GFNIAVX2-NEXT:    vpand %ymm7, %ymm2, %ymm2
+; GFNIAVX2-NEXT:    vgf2p8mulb %ymm9, %ymm2, %ymm2
+; GFNIAVX2-NEXT:    vpandn %ymm6, %ymm4, %ymm4
+; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} ymm7 = [9241421688590303745,9241421688590303745,9241421688590303745,9241421688590303745]
+; GFNIAVX2-NEXT:    vpshufb %ymm4, %ymm7, %ymm9
+; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} ymm11 = [72909780498219007,72909780498219007,72909780498219007,72909780498219007]
+; GFNIAVX2-NEXT:    vpshufb %ymm4, %ymm11, %ymm4
 ; GFNIAVX2-NEXT:    vpaddb %ymm0, %ymm0, %ymm0
-; GFNIAVX2-NEXT:    vpand %ymm7, %ymm0, %ymm0
+; GFNIAVX2-NEXT:    vpand %ymm4, %ymm0, %ymm0
 ; GFNIAVX2-NEXT:    vgf2p8mulb %ymm9, %ymm0, %ymm0
-; GFNIAVX2-NEXT:    vpbroadcastq {{.*#+}} ymm7 = [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
-; GFNIAVX2-NEXT:    vgf2p8affineqb $0, %ymm7, %ymm2, %ymm2
-; GFNIAVX2-NEXT:    vpand %ymm6, %ymm4, %ymm4
-; GFNIAVX2-NEXT:    vpshufb %ymm4, %ymm10, %ymm9
-; GFNIAVX2-NEXT:    vpand %ymm2, %ymm9, %ymm2
-; GFNIAVX2-NEXT:    vpshufb %ymm4, %ymm8, %ymm4
-; GFNIAVX2-NEXT:    vgf2p8mulb %ymm4, %ymm2, %ymm2
-; GFNIAVX2-NEXT:    vgf2p8affineqb $0, %ymm7, %ymm2, %ymm2
 ; GFNIAVX2-NEXT:    vpor %ymm2, %ymm0, %ymm0
-; GFNIAVX2-NEXT:    vpandn %ymm6, %ymm5, %ymm2
+; GFNIAVX2-NEXT:    vpand %ymm6, %ymm5, %ymm2
 ; GFNIAVX2-NEXT:    vpshufb %ymm2, %ymm8, %ymm4
 ; GFNIAVX2-NEXT:    vpshufb %ymm2, %ymm10, %ymm2
+; GFNIAVX2-NEXT:    vpand %ymm2, %ymm3, %ymm2
+; GFNIAVX2-NEXT:    vgf2p8mulb %ymm4, %ymm2, %ymm2
+; GFNIAVX2-NEXT:    vpandn %ymm6, %ymm5, %ymm3
+; GFNIAVX2-NEXT:    vpshufb %ymm3, %ymm7, %ymm4
+; GFNIAVX2-NEXT:    vpshufb %ymm3, %ymm11, %ymm3
 ; GFNIAVX2-NEXT:    vpaddb %ymm1, %ymm1, %ymm1
-; GFNIAVX2-NEXT:    vpand %ymm2, %ymm1, %ymm1
+; GFNIAVX2-NEXT:    vpand %ymm3, %ymm1, %ymm1
 ; GFNIAVX2-NEXT:    vgf2p8mulb %ymm4, %ymm1, %ymm1
-; GFNIAVX2-NEXT:    vgf2p8affineqb $0, %ymm7, %ymm3, %ymm2
-; GFNIAVX2-NEXT:    vpand %ymm6, %ymm5, %ymm3
-; GFNIAVX2-NEXT:    vpshufb %ymm3, %ymm10, %ymm4
-; GFNIAVX2-NEXT:    vpand %ymm4, %ymm2, %ymm2
-; GFNIAVX2-NEXT:    vpshufb %ymm3, %ymm8, %ymm3
-; GFNIAVX2-NEXT:    vgf2p8mulb %ymm3, %ymm2, %ymm2
-; GFNIAVX2-NEXT:    vgf2p8affineqb $0, %ymm7, %ymm2, %ymm2
 ; GFNIAVX2-NEXT:    vpor %ymm2, %ymm1, %ymm1
 ; GFNIAVX2-NEXT:    retq
 ;
@@ -1823,28 +1780,25 @@ define <64 x i8> @var_fshr_v64i8(<64 x i8> %a, <64 x i8> %b, <64 x i8> %amt) nou
 ; GFNIAVX512VL-NEXT:    vpbroadcastd {{.*#+}} zmm3 = [7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7]
 ; GFNIAVX512VL-NEXT:    vpandq %zmm3, %zmm2, %zmm2
 ; GFNIAVX512VL-NEXT:    vextracti64x4 $1, %zmm2, %ymm4
-; GFNIAVX512VL-NEXT:    vbroadcasti128 {{.*#+}} ymm5 = [9241421688590303745,0,9241421688590303745,0]
-; GFNIAVX512VL-NEXT:    # ymm5 = mem[0,1,0,1]
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm5 = [9447771867089440001,9447771867089440001,9447771867089440001,9447771867089440001]
 ; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm5, %ymm6
-; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm5, %ymm7
-; GFNIAVX512VL-NEXT:    vinserti64x4 $1, %ymm6, %zmm7, %zmm6
-; GFNIAVX512VL-NEXT:    vbroadcasti128 {{.*#+}} ymm7 = [72909780498219007,0,72909780498219007,0]
-; GFNIAVX512VL-NEXT:    # ymm7 = mem[0,1,0,1]
-; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm7, %ymm8
-; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm7, %ymm9
-; GFNIAVX512VL-NEXT:    vinserti64x4 $1, %ymm8, %zmm9, %zmm8
-; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} zmm9 = [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
-; GFNIAVX512VL-NEXT:    vgf2p8affineqb $0, %zmm9, %zmm1, %zmm1
-; GFNIAVX512VL-NEXT:    vpandq %zmm8, %zmm1, %zmm1
-; GFNIAVX512VL-NEXT:    vgf2p8mulb %zmm6, %zmm1, %zmm1
-; GFNIAVX512VL-NEXT:    vgf2p8affineqb $0, %zmm9, %zmm1, %zmm1
+; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm5, %ymm5
+; GFNIAVX512VL-NEXT:    vinserti64x4 $1, %ymm6, %zmm5, %zmm5
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm6 = [9277662557957324543,9277662557957324543,9277662557957324543,9277662557957324543]
+; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm6, %ymm7
+; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm6, %ymm6
+; GFNIAVX512VL-NEXT:    vinserti64x4 $1, %ymm7, %zmm6, %zmm6
+; GFNIAVX512VL-NEXT:    vpandq %zmm6, %zmm1, %zmm1
+; GFNIAVX512VL-NEXT:    vgf2p8mulb %zmm5, %zmm1, %zmm1
 ; GFNIAVX512VL-NEXT:    vpxor %ymm3, %ymm4, %ymm4
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm5 = [9241421688590303745,9241421688590303745,9241421688590303745,9241421688590303745]
 ; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm5, %ymm6
 ; GFNIAVX512VL-NEXT:    vpxor %ymm3, %ymm2, %ymm2
 ; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm5, %ymm3
 ; GFNIAVX512VL-NEXT:    vinserti64x4 $1, %ymm6, %zmm3, %zmm3
-; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm7, %ymm4
-; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm7, %ymm2
+; GFNIAVX512VL-NEXT:    vpbroadcastq {{.*#+}} ymm5 = [72909780498219007,72909780498219007,72909780498219007,72909780498219007]
+; GFNIAVX512VL-NEXT:    vpshufb %ymm4, %ymm5, %ymm4
+; GFNIAVX512VL-NEXT:    vpshufb %ymm2, %ymm5, %ymm2
 ; GFNIAVX512VL-NEXT:    vinserti64x4 $1, %ymm4, %zmm2, %zmm2
 ; GFNIAVX512VL-NEXT:    vpaddb %ymm0, %ymm0, %ymm4
 ; GFNIAVX512VL-NEXT:    vextracti64x4 $1, %zmm0, %ymm0

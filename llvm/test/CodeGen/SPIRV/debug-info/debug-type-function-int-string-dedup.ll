@@ -3,12 +3,12 @@
 
 ; Two distinct !DIBasicType nodes named "int" share one OpString "int".
 
-; CHECK: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
 ; CHECK-COUNT-1: OpString "int"
-; CHECK-DAG: [[type_void:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[type_int32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[flag_zero:%[0-9]+]] = OpConstant [[type_int32]] 0{{$}}
-; CHECK-DAG: OpExtInst [[type_void]] [[ext]] DebugTypeFunction [[flag_zero]]
+; CHECK-DAG: %[[#type_void:]] = OpTypeVoid
+; CHECK-DAG: %[[#type_int32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#flag_zero:]] = OpConstant %[[#type_int32]] 0{{$}}
+; CHECK-DAG: OpExtInst %[[#type_void]] %[[#ext]] DebugTypeFunction %[[#flag_zero]]
 
 target triple = "spirv64-unknown-unknown"
 

@@ -212,7 +212,14 @@ C++2c, informally referred to as C++2d.</p>
 <tr>
   <td><code>break label;</code> and <code>continue label;</code></td>
   <td><a href="https://wg21.link/P3568R4">P3568R4</a></td>
-  <td class="none" align="center">No</td>
+  <td class="partial" align="center">
+    <details>
+      <summary>Clang 24 (Partial)</summary>
+      <code>break label</code> and <code>continue label</code> are supported,
+      but duplicate labels in the same function or labels in expansion
+      statements are not yet allowed.
+    </details>
+  </td>
 </tr>
 </table>
 </details>
@@ -522,6 +529,11 @@ C++23, informally referred to as C++26.</p>
   <td>Early Adoption of an Always-Enforced Label</td>
   <td><a href="https://wg21.link/P4451R2">P4451R2</a></td>
   <td class="none" align="center">No</td>
+ </tr>
+ <tr>
+  <td>Pragmatic approach to standard structural types</td>
+  <td><a href="https://wg21.link/P3861R1">P3861R1</a></td>
+  <td class="unreleased" align="center">Clang 24</td>
  </tr>
 </table>
 </details>

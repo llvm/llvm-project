@@ -6,6 +6,7 @@
 !s8i = !cir.int<s, 8>
 !rec_TwoLong = !cir.struct<"TwoLong" {data !s64i, data !s64i}>
 !rec_ThreeInt = !cir.struct<"ThreeInt" {data !s32i, data !s32i, data !s32i}>
+!rec_ThreeIntC = !cir.struct<class "ThreeIntC" {data !s32i, data !s32i, data !s32i}>
 !rec_OneInt = !cir.struct<"OneInt" {data !s32i}>
 
 #expand_two = {
@@ -111,6 +112,25 @@ cir.func @takes_three_int(%arg0: !rec_ThreeInt)
 // CHECK:         cir.store %[[B]], %[[P1]] : !s32i, !cir.ptr<!s32i>
 // CHECK:         %[[P2:.*]] = cir.get_member %[[S]][2]
 // CHECK:         cir.store %[[C]], %[[P2]] : !s32i, !cir.ptr<!s32i>
+
+// A class-keyed record expands the same way.
+
+cir.func @takes_class(%arg0: !rec_ThreeIntC)
+    requires_call_conv_lowering attributes { test_classify = #expand_three } {
+  cir.return
+}
+
+cir.func @caller_class() requires_call_conv_lowering attributes { test_classify = #passthrough } {
+  %0 = cir.alloca "s" align(4) : !cir.ptr<!rec_ThreeIntC>
+  %1 = cir.load %0 : !cir.ptr<!rec_ThreeIntC>, !rec_ThreeIntC
+  cir.call @takes_class(%1) : (!rec_ThreeIntC) -> ()
+  cir.return
+}
+
+// CHECK-LABEL: cir.func{{.*}} @takes_class(
+// CHECK-SAME:    %{{.*}}: !s32i, %{{.*}}: !s32i, %{{.*}}: !s32i)
+// CHECK-LABEL: cir.func{{.*}} @caller_class()
+// CHECK:         cir.call @takes_class(%{{.*}}, %{{.*}}, %{{.*}}) : (!s32i, !s32i, !s32i) -> ()
 
 // Forward declaration: signature is flattened, no body to instrument.
 

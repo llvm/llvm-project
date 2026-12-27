@@ -13,12 +13,8 @@
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/IR/Operation.h"
 
-namespace mlir {
-namespace bufferization {
 #define GEN_PASS_DEF_BUFFERRESULTSTOOUTPARAMSPASS
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h.inc"
-} // namespace bufferization
-} // namespace mlir
 
 using namespace mlir;
 using AllocationFn = bufferization::BufferResultsToOutParamsOpts::AllocationFn;
@@ -180,9 +176,8 @@ updateReturnOps(func::FuncOp func, ArrayRef<BlockArgument> appendedEntryArgs,
       bool hoistDynamicAllocs =
           options.hoistDynamicAllocs &&
           !cast<MemRefType>(orig.getType()).hasStaticShape();
-      // Keep non-hoistable allocations such as memref.realloc and
-      // bufferization.clone. Erasing them would discard the data they preserve
-      // or reproduce in their results.
+      // Keep non-hoistable allocations such as memref.realloc. Erasing them
+      // would discard the data they preserve in their results.
       auto allocOp = dyn_cast_if_present<bufferization::AllocationOpInterface>(
           orig.getDefiningOp());
       if ((hoistStaticAllocs || hoistDynamicAllocs) && allocOp &&

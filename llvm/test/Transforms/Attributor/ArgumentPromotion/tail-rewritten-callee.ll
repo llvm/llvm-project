@@ -13,13 +13,13 @@ define internal i32 @g(ptr %q) {
 ; TUNIT-SAME: i32 [[TMP0:%.*]]) #[[ATTR0:[0-9]+]] {
 ; TUNIT-NEXT:    [[Q_PRIV:%.*]] = alloca i32, align 4
 ; TUNIT-NEXT:    store i32 [[TMP0]], ptr [[Q_PRIV]], align 4
-; TUNIT-NEXT:    [[V:%.*]] = load i32, ptr [[Q_PRIV]], align 4, !invariant.load [[META0:![0-9]+]]
+; TUNIT-NEXT:    [[V:%.*]] = load i32, ptr [[Q_PRIV]], align 4
 ; TUNIT-NEXT:    call void @use(i32 [[V]])
 ; TUNIT-NEXT:    ret i32 [[V]]
 ;
 ; CGSCC-LABEL: define internal i32 @g(
 ; CGSCC-SAME: ptr nofree noundef nonnull readonly align 4 captures(none) dereferenceable(4) [[Q:%.*]]) {
-; CGSCC-NEXT:    [[V:%.*]] = load i32, ptr [[Q]], align 4, !invariant.load [[META0:![0-9]+]]
+; CGSCC-NEXT:    [[V:%.*]] = load i32, ptr [[Q]], align 4
 ; CGSCC-NEXT:    call void @use(i32 [[V]])
 ; CGSCC-NEXT:    ret i32 [[V]]
 ;
@@ -33,7 +33,7 @@ define internal void @f(ptr %p) {
 ; TUNIT-SAME: i32 [[TMP0:%.*]]) #[[ATTR0]] {
 ; TUNIT-NEXT:    [[P_PRIV:%.*]] = alloca i32, align 4
 ; TUNIT-NEXT:    store i32 [[TMP0]], ptr [[P_PRIV]], align 4
-; TUNIT-NEXT:    [[V:%.*]] = load i32, ptr [[P_PRIV]], align 4, !invariant.load [[META0]]
+; TUNIT-NEXT:    [[V:%.*]] = load i32, ptr [[P_PRIV]], align 4
 ; TUNIT-NEXT:    call void @use(i32 [[V]])
 ; TUNIT-NEXT:    [[TMP2:%.*]] = load i32, ptr [[P_PRIV]], align 4
 ; TUNIT-NEXT:    [[R:%.*]] = call i32 @g(i32 [[TMP2]])
@@ -44,7 +44,7 @@ define internal void @f(ptr %p) {
 ; CGSCC-SAME: i32 [[TMP0:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CGSCC-NEXT:    [[P_PRIV:%.*]] = alloca i32, align 4
 ; CGSCC-NEXT:    store i32 [[TMP0]], ptr [[P_PRIV]], align 4
-; CGSCC-NEXT:    [[V:%.*]] = load i32, ptr [[P_PRIV]], align 4, !invariant.load [[META0]]
+; CGSCC-NEXT:    [[V:%.*]] = load i32, ptr [[P_PRIV]], align 4
 ; CGSCC-NEXT:    call void @use(i32 [[V]])
 ; CGSCC-NEXT:    [[R:%.*]] = call i32 @g(ptr noalias nofree noundef nonnull readonly align 4 captures(none) dereferenceable(4) [[P_PRIV]])
 ; CGSCC-NEXT:    call void @use(i32 [[R]])
@@ -78,8 +78,3 @@ define void @caller(i32 %x) {
   call void @f(ptr %a)
   ret void
 }
-;.
-; TUNIT: [[META0]] = !{}
-;.
-; CGSCC: [[META0]] = !{}
-;.

@@ -48,6 +48,7 @@ int __attribute__((target("arch=skylake"))) foo(void) {return 42;}
 int __attribute__((target("arch=skylake-avx512"))) foo(void) {return 43;}
 int __attribute__((target("arch=cannonlake"))) foo(void) {return 44;}
 int __attribute__((target("arch=cascadelake"))) foo(void) {return 45;}
+int __attribute__((target("arch=razorlake"))) foo(void) {return 47;}
 int __attribute__((target("default"))) foo(void) { return 2; }
 
 int bar(void) {
@@ -116,6 +117,12 @@ void calls_pr50025(void) { pr50025(); }
 inline __attribute__((target("default"))) void pr50025b(void) { must_be_emitted(); }
 inline __attribute__((target("default"))) void pr50025c(void) { pr50025b(); }
 void calls_pr50025c(void) { pr50025c(); }
+
+int __attribute__((target("default"))) avx10_3_mv(void) { return 0; }
+int __attribute__((target("avx10.2"))) avx10_3_mv(void) { return 1; }
+int __attribute__((target("apxf"))) avx10_3_mv(void) { return 2; }
+int __attribute__((target("avx10.3"))) avx10_3_mv(void) { return 3; }
+int bar_avx10_3(void) { return avx10_3_mv(); }
 
 // LINUX: $foo.resolver = comdat any
 // LINUX: $foo_inline.resolver = comdat any
@@ -257,6 +264,8 @@ void calls_pr50025c(void) { pr50025c(); }
 // ITANIUM: ret i32 44
 // ITANIUM: define{{.*}} i32 @foo.arch_cascadelake()
 // ITANIUM: ret i32 45
+// ITANIUM: define{{.*}} i32 @foo.arch_razorlake()
+// ITANIUM: ret i32 47
 // ITANIUM: define{{.*}} i32 @foo()
 // ITANIUM: ret i32 2
 // ITANIUM: define{{.*}} i32 @bar()
@@ -352,6 +361,8 @@ void calls_pr50025c(void) { pr50025c(); }
 // WINDOWS: ret i32 44
 // WINDOWS: define dso_local i32 @foo.arch_cascadelake()
 // WINDOWS: ret i32 45
+// WINDOWS: define dso_local i32 @foo.arch_razorlake()
+// WINDOWS: ret i32 47
 // WINDOWS: define dso_local i32 @foo()
 // WINDOWS: ret i32 2
 // WINDOWS: define dso_local i32 @bar()
@@ -388,6 +399,7 @@ void calls_pr50025c(void) { pr50025c(); }
 // ITANIUM: ret ptr @foo.arch_haswell
 // ITANIUM: ret ptr @foo.arch_broadwell
 // ITANIUM: ret ptr @foo.arch_skylake
+// ITANIUM: ret ptr @foo.arch_razorlake
 // ITANIUM: ret ptr @foo.arch_sandybridge
 // ITANIUM: ret ptr @foo.arch_ivybridge
 // ITANIUM: ret ptr @foo.arch_westmere
@@ -438,6 +450,7 @@ void calls_pr50025c(void) { pr50025c(); }
 // WINDOWS: call i32 @foo.arch_haswell
 // WINDOWS: call i32 @foo.arch_broadwell
 // WINDOWS: call i32 @foo.arch_skylake
+// WINDOWS: call i32 @foo.arch_razorlake
 // WINDOWS: call i32 @foo.arch_sandybridge
 // WINDOWS: call i32 @foo.arch_ivybridge
 // WINDOWS: call i32 @foo.arch_westmere
@@ -591,6 +604,25 @@ void calls_pr50025c(void) { pr50025c(); }
 // WINDOWS-NOT: @foo_used.avx_sse4.2(
 // WINDOWS-NOT: @foo_used2(
 // WINDOWS: define linkonce_odr dso_local void @foo_used2.avx_sse4.2(i32 noundef %{{.*}}, double noundef %{{.*}})
+
+// ITANIUM: define weak_odr ptr @avx10_3_mv.resolver() #[[ATTR_RESOLVER]]
+// LINUX-SAME: comdat
+// ITANIUM: call void @__cpu_indicator_init()
+// ITANIUM: load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_features2, i64 8)
+// ITANIUM: and i32 %{{.*}}, -2147483648
+// ITANIUM: ret ptr @avx10_3_mv.avx10.3
+// ITANIUM: ret ptr @avx10_3_mv.apxf
+// ITANIUM: ret ptr @avx10_3_mv.avx10.2
+// ITANIUM: ret ptr @avx10_3_mv{{$}}
+
+// WINDOWS: define weak_odr dso_local i32 @avx10_3_mv.resolver() #[[ATTR_RESOLVER]] comdat
+// WINDOWS: call void @__cpu_indicator_init()
+// WINDOWS: load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_features2, i64 8)
+// WINDOWS: and i32 %{{.*}}, -2147483648
+// WINDOWS: musttail call i32 @avx10_3_mv.avx10.3()
+// WINDOWS: musttail call i32 @avx10_3_mv.apxf()
+// WINDOWS: musttail call i32 @avx10_3_mv.avx10.2()
+// WINDOWS: musttail call i32 @avx10_3_mv()
 
 // ITANIUM: declare i32 @foo.arch_sandybridge()
 // WINDOWS: declare dso_local i32 @foo.arch_sandybridge()

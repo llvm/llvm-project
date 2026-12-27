@@ -10,16 +10,16 @@
 ; CHECK-NOT:  OpTypeInt 64 0
 
 define void @main() "hlsl.shader"="pixel"  {
-; CHECK:         %[[FUNC:[0-9]+]] = OpFunction %[[VOID:[0-9]+]] None %[[FNTYPE:[0-9]+]] ; -- Begin function main
-; CHECK-NEXT:     %[[LABEL:[0-9]+]] = OpLabel
-; CHECK-NEXT:    %[[LOAD1:[0-9]+]] = OpLoad %[[IMG_TYPE:[a-zA-Z0-9_]+]] %[[IMG_VAR:[a-zA-Z0-9_]+]]
-; CHECK-NEXT:    %[[READ:[0-9]+]] = OpImageRead %[[VEC4:[a-zA-Z0-9_]+]] %[[LOAD1]] %[[COORD:[a-zA-Z0-9_]+]]
-; CHECK-NEXT:    %[[EXTRACT1:[0-9]+]] = OpCompositeExtract %[[FLOAT:[a-zA-Z0-9_]+]] %[[READ]] 0
-; CHECK-NEXT:    %[[EXTRACT2:[0-9]+]] = OpCompositeExtract %[[FLOAT]] %[[READ]] 1
-; CHECK-NEXT:    %[[ADD:[0-9]+]] = OpFAdd %[[FLOAT]] %[[EXTRACT2]] %[[EXTRACT1]]
-; CHECK-NEXT:    %[[INSERT:[0-9]+]] = OpCompositeInsert %[[VEC4]] %[[ADD]] %[[READ]] 0
-; CHECK-NEXT:    %[[LOAD2:[0-9]+]] = OpLoad %[[IMG_TYPE]] %[[IMG_VAR]]
-; CHECK-NEXT:          OpImageWrite %[[LOAD2]] %[[COORD]] %[[INSERT]]
+; CHECK:         %[[#FUNC:]] = OpFunction %[[#VOID:]] None %[[#FNTYPE:]] ; -- Begin function main
+; CHECK-NEXT:     %[[#LABEL:]] = OpLabel
+; CHECK-NEXT:    %[[#LOAD1:]] = OpLoad %[[#IMG_TYPE:]] %[[#IMG_VAR:]]
+; CHECK-NEXT:    %[[#READ:]] = OpImageRead %[[#VEC4:]] %[[#LOAD1]] %[[#COORD:]]
+; CHECK-NEXT:    %[[#EXTRACT1:]] = OpCompositeExtract %[[#FLOAT:]] %[[#READ]] 0
+; CHECK-NEXT:    %[[#EXTRACT2:]] = OpCompositeExtract %[[#FLOAT]] %[[#READ]] 1
+; CHECK-NEXT:    %[[#ADD:]] = OpFAdd %[[#FLOAT]] %[[#EXTRACT2]] %[[#EXTRACT1]]
+; CHECK-NEXT:    %[[#INSERT:]] = OpCompositeInsert %[[#VEC4]] %[[#ADD]] %[[#READ]] 0
+; CHECK-NEXT:    %[[#LOAD2:]] = OpLoad %[[#IMG_TYPE]] %[[#IMG_VAR]]
+; CHECK-NEXT:          OpImageWrite %[[#LOAD2]] %[[#COORD]] %[[#INSERT]]
 ; CHECK-NEXT:          OpReturn
 ; CHECK-NEXT:          OpFunctionEnd
 entry:

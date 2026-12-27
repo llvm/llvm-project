@@ -142,15 +142,18 @@ static void SymbolizeDataCallback(void *vdata, uintptr_t, const char *symname,
   }
 }
 
-static void ErrorCallback(void *, const char *, int) {}
+static void ErrorCallback(void*, const char* msg, int errnum) {
+  VReport(2, "Libbacktrace error callback: %s (errnum: %d)\n", msg, errnum);
+}
 }  // extern "C"
 
 }  // namespace
 
 LibbacktraceSymbolizer *LibbacktraceSymbolizer::get(LowLevelAllocator *alloc) {
   // State created in backtrace_create_state is leaked.
-  void *state = (void *)(backtrace_create_state("/proc/self/exe", 0,
-                                                ErrorCallback, NULL));
+  // Don't pass an initial filename as libbacktrace handles many different
+  // cases.
+  void* state = (void*)(backtrace_create_state(nullptr, 0, ErrorCallback, nullptr));
   if (!state)
     return 0;
   return new(*alloc) LibbacktraceSymbolizer(state);

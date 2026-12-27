@@ -37,16 +37,16 @@ __device__ void local_array() { S arr[4]; }
 
 // LLVMCIR-LABEL: define {{.*}}@_Z11local_arrayv
 // LLVMCIR: %[[ARR:.*]] = addrspacecast ptr %{{.*}} to ptr addrspace(4)
-// LLVMCIR: getelementptr %struct.S, ptr addrspace(4) %[[ARR]], i32 0
+// LLVMCIR: getelementptr i8, ptr addrspace(4) %[[ARR]], i64 0
 // LLVMCIR: call spir_func addrspace(4) void @_ZN1SC1Ev(ptr addrspace(4) {{.*}})
-// LLVMCIR: getelementptr %struct.S, ptr addrspace(4) %[[ARR]], i32 0
+// LLVMCIR: getelementptr i8, ptr addrspace(4) %[[ARR]], i64 0
 // LLVMCIR: call spir_func addrspace(4) void @_ZN1SD1Ev(ptr addrspace(4) {{.*}})
 
 // OGCG-LABEL: define {{.*}}@_Z11local_arrayv
 // OGCG: %[[ARR:.*]] = addrspacecast ptr %{{.*}} to ptr addrspace(4)
-// OGCG: getelementptr inbounds [4 x %struct.S], ptr addrspace(4) %[[ARR]], i32 0, i32 0
+// OGCG: getelementptr inbounds i8, ptr addrspace(4) %[[ARR]], i64 0
 // OGCG: call spir_func addrspace(4) void @_ZN1SC1Ev(ptr addrspace(4) {{.*}})
-// OGCG: getelementptr inbounds [4 x %struct.S], ptr addrspace(4) %[[ARR]], i32 0, i32 0
+// OGCG: getelementptr inbounds i8, ptr addrspace(4) %[[ARR]], i64 0
 // OGCG: call spir_func addrspace(4) void @_ZN1SD1Ev(ptr addrspace(4) {{.*}})
 
 __device__ S *new_array(int n) { return new S[n]; }
@@ -74,13 +74,13 @@ __device__ void delete_array(S *p) { delete[] p; }
 // CIR: %[[COOKIE:.*]] = cir.cast bitcast %[[ALLOC]] : !cir.ptr<!u8i, target_address_space(4)> -> !cir.ptr<!u64i, target_address_space(4)>
 // CIR: cir.load align(4) %[[COOKIE]] : !cir.ptr<!u64i, target_address_space(4)>, !u64i
 // CIR: cir.call @_ZN1SD1Ev(%{{.*}}) {{.*}} : (!cir.ptr<!rec_S, target_address_space(4)>) -> ()
-// CIR: cir.call @_ZdaPvm(%[[VOID]], %{{.*}}) {{.*}} : (!cir.ptr<!void, target_address_space(4)>, !u64i) -> ()
+// CIR: cir.call @_ZdaPvm(%[[VOID]], %{{.*}}) {{.*}} : (!cir.ptr<!void, target_address_space(4)> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 
 // LLVMCIR-LABEL: define {{.*}}@_Z12delete_arrayP1S
 // LLVMCIR: %[[ALLOC:.*]] = getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 -8
 // LLVMCIR: load i64, ptr addrspace(4) %[[ALLOC]], align 4
 // LLVMCIR: call spir_func addrspace(4) void @_ZN1SD1Ev(ptr addrspace(4) %{{.*}})
-// LLVMCIR: call spir_func addrspace(4) void @_ZdaPvm(ptr addrspace(4) %[[ALLOC]], i64 %{{.*}})
+// LLVMCIR: call spir_func addrspace(4) void @_ZdaPvm(ptr addrspace(4) allocptr noundef %[[ALLOC]], i64 noundef %{{.*}})
 
 // OGCG-LABEL: define {{.*}}@_Z12delete_arrayP1S
 // OGCG: %[[ALLOC:.*]] = getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 -8

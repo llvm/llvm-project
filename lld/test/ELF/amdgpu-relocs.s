@@ -11,6 +11,7 @@
 .text
 
 kernel0:
+  .reloc ., BFD_RELOC_NONE, .data
   s_mov_b32 s0, common_var0@GOTPCREL+4
   s_mov_b32 s0, common_var1@gotpcrel32@lo+4
   s_mov_b32 s0, common_var2@gotpcrel32@hi+4

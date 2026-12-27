@@ -50,13 +50,9 @@ STATISTIC(NumAggregateReconstructionsSimplified,
           "Number of aggregate reconstructions turned into reuse of the "
           "original aggregate");
 
-/// Return true if the value is cheaper to scalarize than it is to leave as a
-/// vector operation. If the extract index \p EI is a constant integer then
-/// some operations may be cheap to scalarize.
-///
-/// FIXME: It's possible to create more instructions than previously existed.
-static bool cheapToScalarize(Value *V, Value *EI) {
-  ConstantInt *CEI = dyn_cast<ConstantInt>(EI);
+/// Check whether `extractelement V, Idx` folds away.
+static bool willExtractFold(Value *V, Value *Idx) {
+  ConstantInt *CEI = dyn_cast<ConstantInt>(Idx);
 
   // If we can pick a scalar constant value out of a vector, that is free.
   if (auto *C = dyn_cast<Constant>(V))
@@ -75,7 +71,16 @@ static bool cheapToScalarize(Value *V, Value *EI) {
   if (match(V, m_InsertElt(m_Value(), m_Value(), m_ConstantInt())))
     return CEI;
 
-  if (match(V, m_OneUse(m_Load(m_Value()))))
+  return match(V, m_OneUse(m_Load(m_Value())));
+}
+
+/// Return true if the value is cheaper to scalarize than it is to leave as a
+/// vector operation. If the extract index \p EI is a constant integer then
+/// some operations may be cheap to scalarize.
+///
+/// FIXME: It's possible to create more instructions than previously existed.
+static bool cheapToScalarize(Value *V, Value *EI) {
+  if (willExtractFold(V, EI))
     return true;
 
   if (match(V, m_OneUse(m_UnOp())))
@@ -591,16 +596,17 @@ Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
 
   if (auto *I = dyn_cast<Instruction>(SrcVec)) {
     if (auto *IE = dyn_cast<InsertElementInst>(I)) {
-      // instsimplify already handled the case where the indices are constants
-      // and equal by value, if both are constants, they must not be the same
-      // value, extract from the pre-inserted value instead.
-      if (isa<Constant>(IE->getOperand(2)) && IndexC)
+      // If both indices are constants with different values, extract from the
+      // pre-inserted value instead.
+      auto *InsIdxC = dyn_cast<ConstantInt>(IE->getOperand(2));
+      if (InsIdxC && IndexC &&
+          !APInt::isSameValue(InsIdxC->getValue(), IndexC->getValue()))
         return replaceOperand(EI, 0, IE->getOperand(0));
     } else if (auto *GEP = dyn_cast<GetElementPtrInst>(I)) {
       auto *VecType = cast<VectorType>(GEP->getType());
       ElementCount EC = VecType->getElementCount();
-      uint64_t IdxVal = IndexC ? IndexC->getZExtValue() : 0;
-      if (IndexC && IdxVal < EC.getKnownMinValue() && GEP->hasOneUse()) {
+      if (IndexC && IndexC->getValue().ult(EC.getKnownMinValue()) &&
+          GEP->hasOneUse()) {
         // Find out why we have a vector result - these are a few examples:
         //  1. We have a scalar pointer and a vector of indices, or
         //  2. We have a vector of pointers and a scalar index, or
@@ -1810,10 +1816,10 @@ Instruction *InstCombinerImpl::visitInsertElementInst(InsertElementInst &IE) {
 
     Value *BaseVec, *OtherScalar;
     uint64_t OtherIndexVal;
-    if (match(VecOp, m_OneUse(m_InsertElt(m_Value(BaseVec),
-                                          m_Value(OtherScalar),
-                                          m_ConstantInt(OtherIndexVal)))) &&
-        !isa<Constant>(OtherScalar) && OtherIndexVal > IndexC->getZExtValue()) {
+    if (match(VecOp,
+              m_OneUse(m_InsertElt(m_Value(BaseVec), m_Value(OtherScalar),
+                                   m_ConstantInt(OtherIndexVal)))) &&
+        !isa<Constant>(OtherScalar) && IndexC->getValue().ult(OtherIndexVal)) {
       Value *NewIns = Builder.CreateInsertElement(BaseVec, ScalarOp, IdxOp);
       return InsertElementInst::Create(NewIns, OtherScalar,
                                        Builder.getInt64(OtherIndexVal));

@@ -3,88 +3,88 @@
 
 target triple = "spir64-unknown-unknown"
 
-; CHECK-DAG: %[[Char:.*]] = OpTypeInt 8 0
-; CHECK-DAG: %[[CharVec2:.*]] = OpTypeVector %[[Char]] 2
-; CHECK-DAG: %[[CharVec3:.*]] = OpTypeVector %[[Char]] 3
+; CHECK-DAG: %[[#Char:]] = OpTypeInt 8 0
+; CHECK-DAG: %[[#CharVec2:]] = OpTypeVector %[[#Char]] 2
+; CHECK-DAG: %[[#CharVec3:]] = OpTypeVector %[[#Char]] 3
 
-; CHECK-DAG: %[[Short:.*]] = OpTypeInt 16 0
-; CHECK-DAG: %[[ShortVec2:.*]] = OpTypeVector %[[Short]] 2
-; CHECK-DAG: %[[ShortVec3:.*]] = OpTypeVector %[[Short]] 3
+; CHECK-DAG: %[[#Short:]] = OpTypeInt 16 0
+; CHECK-DAG: %[[#ShortVec2:]] = OpTypeVector %[[#Short]] 2
+; CHECK-DAG: %[[#ShortVec3:]] = OpTypeVector %[[#Short]] 3
 
-; CHECK-DAG: %[[Int:.*]] = OpTypeInt 32 0
-; CHECK-DAG: %[[IntVec2:.*]] = OpTypeVector %[[Int]] 2
-; CHECK-DAG: %[[IntVec3:.*]] = OpTypeVector %[[Int]] 3
+; CHECK-DAG: %[[#Int:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#IntVec2:]] = OpTypeVector %[[#Int]] 2
+; CHECK-DAG: %[[#IntVec3:]] = OpTypeVector %[[#Int]] 3
 
-; CHECK-DAG: %[[Long:.*]] = OpTypeInt 64 0
-; CHECK-DAG: %[[LongVec2:.*]] = OpTypeVector %[[Long]] 2
-; CHECK-DAG: %[[LongVec3:.*]] = OpTypeVector %[[Long]] 3
+; CHECK-DAG: %[[#Long:]] = OpTypeInt 64 0
+; CHECK-DAG: %[[#LongVec2:]] = OpTypeVector %[[#Long]] 2
+; CHECK-DAG: %[[#LongVec3:]] = OpTypeVector %[[#Long]] 3
 
 ; CHECK: OpFunction
-; CHECK: %[[Shuffle1:.*]] = OpVectorShuffle %[[CharVec2]] %[[#]] %[[#]] 1 0xFFFFFFFF
-; CHECK: %[[Added1:.*]] = OpExtInst %[[CharVec2]] %[[#]] u_min %[[#]] %[[#]]
-; CHECK: %[[Vec2CharR:.*]] = OpCompositeExtract %[[Char]] %[[Added1]] 0
-; CHECK: OpReturnValue %[[Vec2CharR]]
+; CHECK: %[[#Shuffle1:]] = OpVectorShuffle %[[#CharVec2]] %[[#]] %[[#]] 1 0xFFFFFFFF
+; CHECK: %[[#Added1:]] = OpExtInst %[[#CharVec2]] %[[#]] u_min %[[#]] %[[#]]
+; CHECK: %[[#Vec2CharR:]] = OpCompositeExtract %[[#Char]] %[[#Added1]] 0
+; CHECK: OpReturnValue %[[#Vec2CharR]]
 ; CHECK: OpFunctionEnd
 
 ; CHECK: OpFunction
-; CHECK: %[[ParamVec3Char:.*]] = OpFunctionParameter %[[CharVec3]]
-; CHECK: %[[Vec3CharItem0:.*]] = OpCompositeExtract %[[Char]] %[[ParamVec3Char]] 0
-; CHECK: %[[Vec3CharItem1:.*]] = OpCompositeExtract %[[Char]] %[[ParamVec3Char]] 1
-; CHECK: %[[Vec3CharItem2:.*]] = OpCompositeExtract %[[Char]] %[[ParamVec3Char]] 2
-; CHECK: %[[Vec3CharR1:.*]] = OpExtInst %[[Char]] %[[#]] u_min %[[Vec3CharItem0]] %[[Vec3CharItem1]]
-; CHECK: %[[Vec3CharR2:.*]] = OpExtInst %[[Char]] %[[#]] u_min %[[Vec3CharR1]] %[[Vec3CharItem2]]
-; CHECK: OpReturnValue %[[Vec3CharR2]]
+; CHECK: %[[#ParamVec3Char:]] = OpFunctionParameter %[[#CharVec3]]
+; CHECK: %[[#Vec3CharItem0:]] = OpCompositeExtract %[[#Char]] %[[#ParamVec3Char]] 0
+; CHECK: %[[#Vec3CharItem1:]] = OpCompositeExtract %[[#Char]] %[[#ParamVec3Char]] 1
+; CHECK: %[[#Vec3CharItem2:]] = OpCompositeExtract %[[#Char]] %[[#ParamVec3Char]] 2
+; CHECK: %[[#Vec3CharR1:]] = OpExtInst %[[#Char]] %[[#]] u_min %[[#Vec3CharItem0]] %[[#Vec3CharItem1]]
+; CHECK: %[[#Vec3CharR2:]] = OpExtInst %[[#Char]] %[[#]] u_min %[[#Vec3CharR1]] %[[#Vec3CharItem2]]
+; CHECK: OpReturnValue %[[#Vec3CharR2]]
 ; CHECK: OpFunctionEnd
 
 ; CHECK: OpFunction
-; CHECK: %[[Shuffle1:.*]] = OpVectorShuffle %[[ShortVec2]] %[[#]] %[[#]] 1 0xFFFFFFFF
-; CHECK: %[[Added1:.*]] = OpExtInst %[[ShortVec2]] %[[#]] u_min %[[#]] %[[#]]
-; CHECK: %[[Vec2ShortR:.*]] = OpCompositeExtract %[[Short]] %[[Added1]] 0
-; CHECK: OpReturnValue %[[Vec2ShortR]]
+; CHECK: %[[#Shuffle1:]] = OpVectorShuffle %[[#ShortVec2]] %[[#]] %[[#]] 1 0xFFFFFFFF
+; CHECK: %[[#Added1:]] = OpExtInst %[[#ShortVec2]] %[[#]] u_min %[[#]] %[[#]]
+; CHECK: %[[#Vec2ShortR:]] = OpCompositeExtract %[[#Short]] %[[#Added1]] 0
+; CHECK: OpReturnValue %[[#Vec2ShortR]]
 ; CHECK: OpFunctionEnd
 
 ; CHECK: OpFunction
-; CHECK: %[[ParamVec3Short:.*]] = OpFunctionParameter %[[ShortVec3]]
-; CHECK: %[[Vec3ShortItem0:.*]] = OpCompositeExtract %[[Short]] %[[ParamVec3Short]] 0
-; CHECK: %[[Vec3ShortItem1:.*]] = OpCompositeExtract %[[Short]] %[[ParamVec3Short]] 1
-; CHECK: %[[Vec3ShortItem2:.*]] = OpCompositeExtract %[[Short]] %[[ParamVec3Short]] 2
-; CHECK: %[[Vec3ShortR1:.*]] = OpExtInst %[[Short]] %[[#]] u_min %[[Vec3ShortItem0]] %[[Vec3ShortItem1]]
-; CHECK: %[[Vec3ShortR2:.*]] = OpExtInst %[[Short]] %[[#]] u_min %[[Vec3ShortR1]] %[[Vec3ShortItem2]]
-; CHECK: OpReturnValue %[[Vec3ShortR2]]
+; CHECK: %[[#ParamVec3Short:]] = OpFunctionParameter %[[#ShortVec3]]
+; CHECK: %[[#Vec3ShortItem0:]] = OpCompositeExtract %[[#Short]] %[[#ParamVec3Short]] 0
+; CHECK: %[[#Vec3ShortItem1:]] = OpCompositeExtract %[[#Short]] %[[#ParamVec3Short]] 1
+; CHECK: %[[#Vec3ShortItem2:]] = OpCompositeExtract %[[#Short]] %[[#ParamVec3Short]] 2
+; CHECK: %[[#Vec3ShortR1:]] = OpExtInst %[[#Short]] %[[#]] u_min %[[#Vec3ShortItem0]] %[[#Vec3ShortItem1]]
+; CHECK: %[[#Vec3ShortR2:]] = OpExtInst %[[#Short]] %[[#]] u_min %[[#Vec3ShortR1]] %[[#Vec3ShortItem2]]
+; CHECK: OpReturnValue %[[#Vec3ShortR2]]
 ; CHECK: OpFunctionEnd
 
 ; CHECK: OpFunction
-; CHECK: %[[Shuffle1:.*]] = OpVectorShuffle %[[IntVec2]] %[[#]] %[[#]] 1 0xFFFFFFFF
-; CHECK: %[[Added1:.*]] = OpExtInst %[[IntVec2]] %[[#]] u_min %[[#]] %[[#]]
-; CHECK: %[[Vec2IntR:.*]] = OpCompositeExtract %[[Int]] %[[Added1]] 0
-; CHECK: OpReturnValue %[[Vec2IntR]]
+; CHECK: %[[#Shuffle1:]] = OpVectorShuffle %[[#IntVec2]] %[[#]] %[[#]] 1 0xFFFFFFFF
+; CHECK: %[[#Added1:]] = OpExtInst %[[#IntVec2]] %[[#]] u_min %[[#]] %[[#]]
+; CHECK: %[[#Vec2IntR:]] = OpCompositeExtract %[[#Int]] %[[#Added1]] 0
+; CHECK: OpReturnValue %[[#Vec2IntR]]
 ; CHECK: OpFunctionEnd
 
 ; CHECK: OpFunction
-; CHECK: %[[ParamVec3Int:.*]] = OpFunctionParameter %[[IntVec3]]
-; CHECK: %[[Vec3IntItem0:.*]] = OpCompositeExtract %[[Int]] %[[ParamVec3Int]] 0
-; CHECK: %[[Vec3IntItem1:.*]] = OpCompositeExtract %[[Int]] %[[ParamVec3Int]] 1
-; CHECK: %[[Vec3IntItem2:.*]] = OpCompositeExtract %[[Int]] %[[ParamVec3Int]] 2
-; CHECK: %[[Vec3IntR1:.*]] = OpExtInst %[[Int]] %[[#]] u_min %[[Vec3IntItem0]] %[[Vec3IntItem1]]
-; CHECK: %[[Vec3IntR2:.*]] = OpExtInst %[[Int]] %[[#]] u_min %[[Vec3IntR1]] %[[Vec3IntItem2]]
-; CHECK: OpReturnValue %[[Vec3IntR2]]
+; CHECK: %[[#ParamVec3Int:]] = OpFunctionParameter %[[#IntVec3]]
+; CHECK: %[[#Vec3IntItem0:]] = OpCompositeExtract %[[#Int]] %[[#ParamVec3Int]] 0
+; CHECK: %[[#Vec3IntItem1:]] = OpCompositeExtract %[[#Int]] %[[#ParamVec3Int]] 1
+; CHECK: %[[#Vec3IntItem2:]] = OpCompositeExtract %[[#Int]] %[[#ParamVec3Int]] 2
+; CHECK: %[[#Vec3IntR1:]] = OpExtInst %[[#Int]] %[[#]] u_min %[[#Vec3IntItem0]] %[[#Vec3IntItem1]]
+; CHECK: %[[#Vec3IntR2:]] = OpExtInst %[[#Int]] %[[#]] u_min %[[#Vec3IntR1]] %[[#Vec3IntItem2]]
+; CHECK: OpReturnValue %[[#Vec3IntR2]]
 ; CHECK: OpFunctionEnd
 
 ; CHECK: OpFunction
-; CHECK: %[[Shuffle1:.*]] = OpVectorShuffle %[[LongVec2]] %[[#]] %[[#]] 1 0xFFFFFFFF
-; CHECK: %[[Added1:.*]] = OpExtInst %[[LongVec2]] %[[#]] u_min %[[#]] %[[#]]
-; CHECK: %[[Vec2LongR:.*]] = OpCompositeExtract %[[Long]] %[[Added1]] 0
-; CHECK: OpReturnValue %[[Vec2LongR]]
+; CHECK: %[[#Shuffle1:]] = OpVectorShuffle %[[#LongVec2]] %[[#]] %[[#]] 1 0xFFFFFFFF
+; CHECK: %[[#Added1:]] = OpExtInst %[[#LongVec2]] %[[#]] u_min %[[#]] %[[#]]
+; CHECK: %[[#Vec2LongR:]] = OpCompositeExtract %[[#Long]] %[[#Added1]] 0
+; CHECK: OpReturnValue %[[#Vec2LongR]]
 ; CHECK: OpFunctionEnd
 
 ; CHECK: OpFunction
-; CHECK: %[[ParamVec3Long:.*]] = OpFunctionParameter %[[LongVec3]]
-; CHECK: %[[Vec3LongItem0:.*]] = OpCompositeExtract %[[Long]] %[[ParamVec3Long]] 0
-; CHECK: %[[Vec3LongItem1:.*]] = OpCompositeExtract %[[Long]] %[[ParamVec3Long]] 1
-; CHECK: %[[Vec3LongItem2:.*]] = OpCompositeExtract %[[Long]] %[[ParamVec3Long]] 2
-; CHECK: %[[Vec3LongR1:.*]] = OpExtInst %[[Long]] %[[#]] u_min %[[Vec3LongItem0]] %[[Vec3LongItem1]]
-; CHECK: %[[Vec3LongR2:.*]] = OpExtInst %[[Long]] %[[#]] u_min %[[Vec3LongR1]] %[[Vec3LongItem2]]
-; CHECK: OpReturnValue %[[Vec3LongR2]]
+; CHECK: %[[#ParamVec3Long:]] = OpFunctionParameter %[[#LongVec3]]
+; CHECK: %[[#Vec3LongItem0:]] = OpCompositeExtract %[[#Long]] %[[#ParamVec3Long]] 0
+; CHECK: %[[#Vec3LongItem1:]] = OpCompositeExtract %[[#Long]] %[[#ParamVec3Long]] 1
+; CHECK: %[[#Vec3LongItem2:]] = OpCompositeExtract %[[#Long]] %[[#ParamVec3Long]] 2
+; CHECK: %[[#Vec3LongR1:]] = OpExtInst %[[#Long]] %[[#]] u_min %[[#Vec3LongItem0]] %[[#Vec3LongItem1]]
+; CHECK: %[[#Vec3LongR2:]] = OpExtInst %[[#Long]] %[[#]] u_min %[[#Vec3LongR1]] %[[#Vec3LongItem2]]
+; CHECK: OpReturnValue %[[#Vec3LongR2]]
 ; CHECK: OpFunctionEnd
 
 define spir_func i8 @test_vector_reduce_umin_v2i8(<2 x i8> %v) {

@@ -146,6 +146,7 @@ end:
 define <4 x i32> @usdot_in_loop_nonzero_acc(ptr %p1, ptr %p2, <4 x i32> %init){
 ; CHECK-LABEL: usdot_in_loop_nonzero_acc:
 ; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vori.b $vr1, $vr0, 0
 ; CHECK-NEXT:    move $a2, $zero
 ; CHECK-NEXT:    ori $a3, $zero, 16
 ; CHECK-NEXT:    .p2align 4, , 16
@@ -153,17 +154,16 @@ define <4 x i32> @usdot_in_loop_nonzero_acc(ptr %p1, ptr %p2, <4 x i32> %init){
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    vldx $vr2, $a0, $a2
 ; CHECK-NEXT:    vldx $vr3, $a1, $a2
-; CHECK-NEXT:    vori.b $vr1, $vr0, 0
-; CHECK-NEXT:    vmulwod.h.bu.b $vr0, $vr3, $vr2
-; CHECK-NEXT:    vhaddw.w.h $vr0, $vr0, $vr0
+; CHECK-NEXT:    vori.b $vr0, $vr1, 0
+; CHECK-NEXT:    vmulwod.h.bu.b $vr1, $vr3, $vr2
+; CHECK-NEXT:    vhaddw.w.h $vr1, $vr1, $vr1
 ; CHECK-NEXT:    vmulwev.h.bu.b $vr2, $vr3, $vr2
 ; CHECK-NEXT:    vhaddw.w.h $vr2, $vr2, $vr2
-; CHECK-NEXT:    vadd.w $vr0, $vr2, $vr0
+; CHECK-NEXT:    vadd.w $vr1, $vr2, $vr1
 ; CHECK-NEXT:    addi.d $a2, $a2, 16
-; CHECK-NEXT:    vadd.w $vr0, $vr0, $vr1
+; CHECK-NEXT:    vadd.w $vr1, $vr1, $vr0
 ; CHECK-NEXT:    bne $a2, $a3, .LBB5_1
 ; CHECK-NEXT:  # %bb.2: # %end
-; CHECK-NEXT:    vori.b $vr0, $vr1, 0
 ; CHECK-NEXT:    ret
 entry:
   br label %vector.body
