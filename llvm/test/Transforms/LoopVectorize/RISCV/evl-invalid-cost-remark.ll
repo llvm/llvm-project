@@ -11,6 +11,7 @@
 define void @f(ptr noalias %a, ptr noalias %b, i64 %n) minsize {
 entry:
   br label %loop
+
 loop:
   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
   %p = getelementptr i32, ptr %b, i64 %iv
@@ -20,6 +21,7 @@ loop:
   %iv.next = add nuw nsw i64 %iv, 1
   %ec = icmp eq i64 %iv.next, %n
   br i1 %ec, label %exit, label %loop
+
 exit:
   ret void
 }
