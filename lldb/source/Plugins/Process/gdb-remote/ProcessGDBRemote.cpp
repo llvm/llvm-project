@@ -7330,6 +7330,14 @@ void ProcessGDBRemote::DidFork(
     // Replay immediate removals in the child. Pending disables flush on resume.
     if (!removed.empty())
       DidForkSwitchSoftwareBreakpoints(false, false, removed);
+
+    // fork leaves only the calling thread. The stop ID has not changed, so
+    // invalidate the parent's thread list before preparing the next resume.
+    m_thread_ids = {child_tid};
+    m_thread_pcs.clear();
+    m_thread_list.SetStopID(0);
+    UpdateThreadListIfNeeded();
+    m_thread_list.SetSelectedThreadByID(child_tid);
   }
 }
 
