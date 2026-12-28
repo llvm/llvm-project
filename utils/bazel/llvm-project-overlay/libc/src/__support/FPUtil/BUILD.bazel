@@ -2,9 +2,7 @@
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-load("@bazel_skylib//lib:selects.bzl", "selects")
 load("//libc:libc_build_rules.bzl", "libc_support_library")
-load("//libc:platforms.bzl", "PLATFORM_CPU_ARM64", "PLATFORM_CPU_RISCV64", "PLATFORM_CPU_X86_64")
 
 package(
     default_visibility = ["//visibility:public"],
@@ -331,12 +329,7 @@ libc_support_library(
         "generic/sqrt.h",
         "generic/sqrt_80_bit_long_double.h",
         "sqrt.h",
-    ] + selects.with_or({
-        "//conditions:default": [],
-        PLATFORM_CPU_X86_64: ["x86_64/sqrt.h"],
-        PLATFORM_CPU_ARM64: ["aarch64/sqrt.h"],
-        PLATFORM_CPU_RISCV64: ["riscv/sqrt.h"],
-    }),
+    ],
     deps = [
         ":cast",
         ":dyadic_float",
@@ -352,6 +345,7 @@ libc_support_library(
         "//libc/src/__support/macros/properties:architectures",
         "//libc/src/__support/macros/properties:compiler",
         "//libc/src/__support/macros/properties:cpu_features",
+        "//libc/src/__support/macros/properties:types",
     ],
 )
 
