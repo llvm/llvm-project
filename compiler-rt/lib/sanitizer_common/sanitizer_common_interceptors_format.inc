@@ -469,45 +469,63 @@ static int printf_get_value_size(PrintfDirective *dir) {
   return format_get_value_size(dir->convSpecifier, dir->lengthModifier, true);
 }
 
-#define SKIP_SCALAR_ARG(aq, convSpecifier, size)                   \
-  do {                                                             \
-    if (format_is_float_conv(convSpecifier)) {                     \
-      switch (size) {                                              \
-      case 8:                                                      \
-        va_arg(*aq, double);                                       \
-        break;                                                     \
-      case 12:                                                     \
-        va_arg(*aq, long double);                                  \
-        break;                                                     \
-      case 16:                                                     \
-        va_arg(*aq, long double);                                  \
-        break;                                                     \
-      default:                                                     \
-        Report("WARNING: unexpected floating-point arg size"       \
-               " in printf interceptor: %zu\n", static_cast<uptr>(size));             \
-        return;                                                    \
-      }                                                            \
-    } else {                                                       \
-      switch (size) {                                              \
-      case 1:                                                      \
-      case 2:                                                      \
-      case 4:                                                      \
-        va_arg(*aq, u32);                                          \
-        break;                                                     \
-      case 8:                                                      \
-        va_arg(*aq, u64);                                          \
-        break;                                                     \
-      default:                                                     \
-        Report("WARNING: unexpected arg size"                      \
-               " in printf interceptor: %zu\n", static_cast<uptr>(size));             \
-        return;                                                    \
-      }                                                            \
-    }                                                              \
-  } while (0)
+// IEEE binary128 long double (-mabi=ieeelongdouble on PPC64LE) is passed in
+// variadic calls 16-byte aligned, while IBM double-double long double is only
+// 8-byte aligned. Use an aggregate with the 16-byte alignment to skip such an
+// argument regardless of the long double format the runtime is built with.
+struct alignas(16) Ieee128Arg {
+  char data[16];
+};
+
+#  define SKIP_SCALAR_ARG(aq, convSpecifier, size, ieee128)   \
+    do {                                                      \
+      if (format_is_float_conv(convSpecifier)) {              \
+        switch (size) {                                       \
+          case 8:                                             \
+            va_arg(*aq, double);                              \
+            break;                                            \
+          case 12:                                            \
+            va_arg(*aq, long double);                         \
+            break;                                            \
+          case 16:                                            \
+            if (ieee128)                                      \
+              va_arg(*aq, Ieee128Arg);                        \
+            else                                              \
+              va_arg(*aq, long double);                       \
+            break;                                            \
+          default:                                            \
+            Report(                                           \
+                "WARNING: unexpected floating-point arg size" \
+                " in printf interceptor: %zu\n",              \
+                static_cast<uptr>(size));                     \
+            return;                                           \
+        }                                                     \
+      } else {                                                \
+        switch (size) {                                       \
+          case 1:                                             \
+          case 2:                                             \
+          case 4:                                             \
+            va_arg(*aq, u32);                                 \
+            break;                                            \
+          case 8:                                             \
+            va_arg(*aq, u64);                                 \
+            break;                                            \
+          default:                                            \
+            Report(                                           \
+                "WARNING: unexpected arg size"                \
+                " in printf interceptor: %zu\n",              \
+                static_cast<uptr>(size));                     \
+            return;                                           \
+        }                                                     \
+      }                                                       \
+    } while (0)
 
 // Common part of *printf interceptors.
 // Process format string and va_list, and report all load ranges.
-static void printf_common(void *ctx, const char *format, va_list aq) {
+// `ieee128` is set for the *ieee128 variants, whose long double arguments are
+// IEEE binary128 values.
+static void printf_common(void* ctx, const char* format, va_list aq,
+                          bool ieee128 = false) {
   COMMON_INTERCEPTOR_READ_RANGE(ctx, format, internal_strlen(format) + 1);
 
   const char *p = format;
@@ -528,12 +546,10 @@ static void printf_common(void *ctx, const char *format, va_list aq) {
       break;
     }
     if (dir.starredWidth) {
-      // Dynamic width
-      SKIP_SCALAR_ARG(&aq, 'd', sizeof(int));
+      SKIP_SCALAR_ARG(&aq, 'd', sizeof(int), false);
     }
     if (dir.starredPrecision) {
-      // Dynamic precision
-      SKIP_SCALAR_ARG(&aq, 'd', sizeof(int));
+      SKIP_SCALAR_ARG(&aq, 'd', sizeof(int), false);
     }
     // %m does not require an argument: strlen(errno).
     if (dir.convSpecifier == 'm')
@@ -583,7 +599,7 @@ static void printf_common(void *ctx, const char *format, va_list aq) {
       }
     } else {
       // Skip non-pointer args
-      SKIP_SCALAR_ARG(&aq, dir.convSpecifier, size);
+      SKIP_SCALAR_ARG(&aq, dir.convSpecifier, size, ieee128);
     }
   }
 }
