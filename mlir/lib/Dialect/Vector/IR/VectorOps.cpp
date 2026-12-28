@@ -862,6 +862,11 @@ struct ElideSingleElementReduction : public OpRewritePattern<ReductionOp> {
     if (vectorType.getRank() != 0 && vectorType.getDimSize(0) != 1)
       return failure();
 
+    // Without an accumulator, extracting the element would drop the mask and
+    // return the wrong value when the element is masked off.
+    if (mask && !reductionOp.getAcc())
+      return failure();
+
     Location loc = reductionOp.getLoc();
     if (mask)
       mask = ExtractOp::create(rewriter, loc, mask);
