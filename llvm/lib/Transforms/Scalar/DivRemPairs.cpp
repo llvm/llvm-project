@@ -188,7 +188,7 @@ static bool optimizeDivRem(Function &F, const TargetTransformInfo &TTI,
 
   // Process each entry in the worklist.
   for (DivRemPairWorklistEntry &E : Worklist) {
-    if (!DebugCounter::shouldExecute(DRPCounter))
+    if (!F.getContext().getDebugCounters().shouldExecute(DRPCounter))
       continue;
 
     bool HasDivRemOp = TTI.hasDivRemOp(E.getType(), E.isSigned());

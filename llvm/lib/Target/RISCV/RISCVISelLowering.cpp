@@ -4973,8 +4973,13 @@ static SDValue lowerBuildVectorViaPacking(SDValue Op, SelectionDAG &DAG,
                              ElemDL, XLenVT, A, B),
           0);
 
-    A = DAG.getNode(ISD::AND, SDLoc(A), XLenVT, A, Mask);
-    B = DAG.getNode(ISD::AND, SDLoc(B), XLenVT, B, Mask);
+    // A frozen undef or poison element can take any value, so use zero instead.
+    A = A.isUndef()
+            ? DAG.getConstant(0, SDLoc(A), XLenVT)
+            : DAG.getNode(ISD::AND, SDLoc(A), XLenVT, DAG.getFreeze(A), Mask);
+    B = B.isUndef()
+            ? DAG.getConstant(0, SDLoc(B), XLenVT)
+            : DAG.getNode(ISD::AND, SDLoc(B), XLenVT, DAG.getFreeze(B), Mask);
     SDValue ShtAmt = DAG.getConstant(ElemSizeInBits, ElemDL, XLenVT);
     return DAG.getNode(ISD::OR, ElemDL, XLenVT, A,
                        DAG.getNode(ISD::SHL, ElemDL, XLenVT, B, ShtAmt),
@@ -32104,7 +32109,8 @@ bool RISCVTargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
       Op == Instruction::SExt || Op == Instruction::ExtractElement ||
       Op == Instruction::Select || Op == Instruction::FCmp ||
       Op == Instruction::FPExt || Op == Instruction::FPTrunc ||
-      Op == Instruction::FPToSI || Op == Instruction::FPToUI)
+      Op == Instruction::FPToSI || Op == Instruction::FPToUI ||
+      Op == Instruction::Trunc)
     return false;
 
   if (auto *II = dyn_cast<IntrinsicInst>(&Inst)) {
