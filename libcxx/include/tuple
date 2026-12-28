@@ -375,9 +375,6 @@ public:
 
   __tuple_leaf(const __tuple_leaf& __t) = default;
   __tuple_leaf(__tuple_leaf&& __t)      = default;
-
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 _Hp& get() noexcept { return __value_; }
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 const _Hp& get() const noexcept { return __value_; }
 };
 
 template <size_t _Ip, class _Hp>
@@ -420,9 +417,6 @@ public:
 
   __tuple_leaf(__tuple_leaf const&) = default;
   __tuple_leaf(__tuple_leaf&&)      = default;
-
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 _Hp& get() noexcept { return __value_; }
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 const _Hp& get() const noexcept { return __value_; }
 };
 
 template <class... _Tp>
@@ -1031,28 +1025,28 @@ template <size_t _Ip, class... _Tp>
 [[__nodiscard__]] inline _LIBCPP_CONSTEXPR_SINCE_CXX14 typename tuple_element<_Ip, tuple<_Tp...> >::type&
 get(tuple<_Tp...>& __t) noexcept {
   using type _LIBCPP_NODEBUG = typename tuple_element<_Ip, tuple<_Tp...> >::type;
-  return static_cast<__tuple_leaf<_Ip, type>&>(__t.__base_).get();
+  return static_cast<__tuple_leaf<_Ip, type>&>(__t.__base_).__value_;
 }
 
 template <size_t _Ip, class... _Tp>
 [[__nodiscard__]] inline _LIBCPP_CONSTEXPR_SINCE_CXX14 const typename tuple_element<_Ip, tuple<_Tp...> >::type&
 get(const tuple<_Tp...>& __t) noexcept {
   using type _LIBCPP_NODEBUG = typename tuple_element<_Ip, tuple<_Tp...> >::type;
-  return static_cast<const __tuple_leaf<_Ip, type>&>(__t.__base_).get();
+  return static_cast<const __tuple_leaf<_Ip, type>&>(__t.__base_).__value_;
 }
 
 template <size_t _Ip, class... _Tp>
 [[__nodiscard__]] inline _LIBCPP_CONSTEXPR_SINCE_CXX14 typename tuple_element<_Ip, tuple<_Tp...> >::type&&
 get(tuple<_Tp...>&& __t) noexcept {
   using type _LIBCPP_NODEBUG = typename tuple_element<_Ip, tuple<_Tp...> >::type;
-  return static_cast<type&&>(static_cast<__tuple_leaf<_Ip, type>&&>(__t.__base_).get());
+  return static_cast<type&&>(static_cast<__tuple_leaf<_Ip, type>&&>(__t.__base_).__value_);
 }
 
 template <size_t _Ip, class... _Tp>
 [[__nodiscard__]] inline _LIBCPP_CONSTEXPR_SINCE_CXX14 const typename tuple_element<_Ip, tuple<_Tp...> >::type&&
 get(const tuple<_Tp...>&& __t) noexcept {
   using type _LIBCPP_NODEBUG = typename tuple_element<_Ip, tuple<_Tp...> >::type;
-  return static_cast<const type&&>(static_cast<const __tuple_leaf<_Ip, type>&&>(__t.__base_).get());
+  return static_cast<const type&&>(static_cast<const __tuple_leaf<_Ip, type>&&>(__t.__base_).__value_);
 }
 
 #    if _LIBCPP_STD_VER >= 14
