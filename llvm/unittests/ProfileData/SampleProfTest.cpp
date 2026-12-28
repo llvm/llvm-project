@@ -1487,15 +1487,40 @@ TEST_F(SampleProfTest, SkipProfileSymbolListExtBinary) {
   ASSERT_NE(ReadFoo, nullptr);
   EXPECT_EQ(ReadFoo->getTotalSamples(), 7711u);
 
-  // Disabling SecProfileSymbolList leaves the symbol list null while still
+  // Disabling SecProfileSymbolList skips reading the section while still
   // reading function samples intact.
-  readProfile(M, ProfileFile.path());
-  Reader->setReadProfileSymbolList(false);
-  ASSERT_TRUE(NoError(Reader->read()));
-  EXPECT_EQ(Reader->getProfileSymbolList(), nullptr);
-  const FunctionSamples *ReadFooSkipped = Reader->getSamplesFor("foo");
+  struct SectionTrackingReader final : public SampleProfileReaderExtBinary {
+    using SampleProfileReaderExtBinary::SampleProfileReaderExtBinary;
+    bool SawProfileSymbolList = false;
+
+    std::error_code readProfileHeader() { return readHeader(); }
+    bool hasProfileSymbolList() const { return ProfSymList != nullptr; }
+
+    std::error_code readOneSection(const uint8_t *Start, uint64_t Size,
+                                   const SecHdrTableEntry &Entry) override {
+      if (Entry.Type == SecProfileSymbolList)
+        SawProfileSymbolList = true;
+      return SampleProfileReaderExtBinary::readOneSection(Start, Size, Entry);
+    }
+  };
+
+  auto BufOrErr = MemoryBuffer::getFile(ProfileFile.path());
+  ASSERT_TRUE(NoError(BufOrErr.getError()));
+  SectionTrackingReader TrackingReader(std::move(*BufOrErr), Context);
+  ASSERT_TRUE(NoError(TrackingReader.readProfileHeader()));
+  TrackingReader.setModule(&M);
+  TrackingReader.setReadProfileSymbolList(false);
+  ASSERT_TRUE(NoError(TrackingReader.read()));
+  EXPECT_FALSE(TrackingReader.SawProfileSymbolList);
+  EXPECT_FALSE(TrackingReader.hasProfileSymbolList());
+  const FunctionSamples *ReadFooSkipped = TrackingReader.getSamplesFor("foo");
   ASSERT_NE(ReadFooSkipped, nullptr);
   EXPECT_EQ(ReadFooSkipped->getTotalSamples(), 7711u);
+
+#if GTEST_HAS_DEATH_TEST && !defined(NDEBUG)
+  EXPECT_DEATH(TrackingReader.getProfileSymbolList(),
+               "Cannot get profile symbol list when reading it is disabled");
+#endif
 }
 
 } // end anonymous namespace
