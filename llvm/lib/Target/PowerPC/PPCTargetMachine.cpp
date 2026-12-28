@@ -67,7 +67,7 @@ LLVMInitializePowerPCTarget() {
   initializePPCEarlyReturnLegacyPass(PR);
   initializePPCVSXWACCCopyLegacyPass(PR);
   initializePPCVSXFMAMutatePass(PR);
-  initializePPCVSXSwapRemovalPass(PR);
+  initializePPCVSXSwapRemovalLegacyPass(PR);
   initializePPCReduceCRLogicalsPass(PR);
   initializePPCBranchSelectorLegacyPass(PR);
   initializePPCBranchCoalescingPass(PR);
@@ -443,7 +443,7 @@ void PPCPassConfig::addMachineSSAOptimization() {
   // introduced at code generation to normalize vector element order.
   if (TM->getTargetTriple().getArch() == Triple::ppc64le &&
       CLOpts.vsx_swap_removal)
-    addPass(createPPCVSXSwapRemovalPass());
+    addPass(createPPCVSXSwapRemovalLegacyPass());
   // Reduce the number of cr-logical ops.
   if (CLOpts.reduce_cr_logicals && getOptLevel() != CodeGenOptLevel::None)
     addPass(createPPCReduceCRLogicalsPass());
