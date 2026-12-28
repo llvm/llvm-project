@@ -60,6 +60,11 @@ static bool runCGProfilePass(Module &M, FunctionAnalysisManager &FAM,
     uint64_t &Count = Counts[std::make_pair(F, CalledF)];
     Count = SaturatingAdd(Count, NewCount);
   };
+  // Without entry counts there is nothing to do.
+  if (none_of(M, [](const Function &F) {
+        return !F.isDeclaration() && F.getEntryCount();
+      }))
+    return false;
   // Ignore error here.  Indirect calls are ignored if this fails.
   consumeError(Symtab.create(M, InLTO));
   for (auto &F : M) {
