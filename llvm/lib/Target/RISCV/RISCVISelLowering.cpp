@@ -4974,10 +4974,12 @@ static SDValue lowerBuildVectorViaPacking(SDValue Op, SelectionDAG &DAG,
           0);
 
     // A frozen undef or poison element can take any value, so use zero instead.
-    A = A.isUndef() ? DAG.getConstant(0, SDLoc(A), XLenVT) : DAG.getFreeze(A);
-    B = B.isUndef() ? DAG.getConstant(0, SDLoc(B), XLenVT) : DAG.getFreeze(B);
-    A = DAG.getNode(ISD::AND, SDLoc(A), XLenVT, A, Mask);
-    B = DAG.getNode(ISD::AND, SDLoc(B), XLenVT, B, Mask);
+    A = A.isUndef()
+            ? DAG.getConstant(0, SDLoc(A), XLenVT)
+            : DAG.getNode(ISD::AND, SDLoc(A), XLenVT, DAG.getFreeze(A), Mask);
+    B = B.isUndef()
+            ? DAG.getConstant(0, SDLoc(B), XLenVT)
+            : DAG.getNode(ISD::AND, SDLoc(B), XLenVT, DAG.getFreeze(B), Mask);
     SDValue ShtAmt = DAG.getConstant(ElemSizeInBits, ElemDL, XLenVT);
     return DAG.getNode(ISD::OR, ElemDL, XLenVT, A,
                        DAG.getNode(ISD::SHL, ElemDL, XLenVT, B, ShtAmt),
