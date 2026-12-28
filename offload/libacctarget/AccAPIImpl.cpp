@@ -20,7 +20,10 @@
 #include "device.h"
 #include "openacc.h"
 
+#include "llvm/ADT/STLExtras.h"
+
 #include <cstdint>
+#include <initializer_list>
 #include <variant>
 
 namespace llvm::acc::impl::f {
@@ -45,6 +48,25 @@ static int fortranWaitAny(DeviceTy &Device, int Count, const int64_t *WaitArg) {
     return Index;
   // Adjust indexing for fortran
   return Index + 1;
+}
+
+/// Check the arguments of the routine \p Routine: false if \p Bytes is zero
+/// and there is nothing to do. It is an error if one of \p Ptrs is a null
+/// pointer.
+static bool checkDataArgs(const char *Routine, size_t Bytes,
+                          std::initializer_list<const void *> Ptrs) {
+  if (Bytes == 0)
+    return false;
+  if (llvm::is_contained(Ptrs, nullptr))
+    REPORT_FATAL() << Routine << ": null pointer with " << Bytes << " bytes";
+  return true;
+}
+
+/// It is an error if the operations of the routine \p Routine failed with
+/// \p Rc.
+static void checkResult(const char *Routine, int Rc) {
+  if (Rc != OFFLOAD_SUCCESS)
+    REPORT_FATAL() << Routine << " failed";
 }
 
 namespace llvm::acc::impl::f {
@@ -173,42 +195,101 @@ void acc_map_data(void *data_arg, void *data_dev, size_t bytes) {
 
 void acc_memcpy_d2d(void *data_arg_dest, void *data_arg_src, size_t bytes,
                     int dev_num_dest, int dev_num_src) {
-  ACC_API_NYI();
+  acc_memcpy_d2d_async(data_arg_dest, data_arg_src, bytes, dev_num_dest,
+                       dev_num_src, acc_async_sync);
 }
 
 void acc_memcpy_d2d_async(void *data_arg_dest, void *data_arg_src, size_t bytes,
                           int dev_num_dest, int dev_num_src,
                           int64_t async_arg_src) {
-  ACC_API_NYI();
+  if (!checkDataArgs("acc_memcpy_d2d", bytes, {data_arg_dest, data_arg_src}))
+    return;
+  // OpenACC 3.4, sec. 3.2.30: The device numbers are of the current device
+  // type.
+  DeviceTy &Dest = getDM().getDeviceOrAbort(dev_num_dest);
+  DeviceTy &Src = getDM().getDeviceOrAbort(dev_num_src);
+  auto GetDevicePtr = [&](DeviceTy &Device, void *HostPtr, int DevNum) {
+    void *DevicePtr = getDevicePtr(Device, HostPtr, bytes);
+    if (!DevicePtr)
+      REPORT_FATAL() << "acc_memcpy_d2d: the host data at " << HostPtr
+                     << " is not present on device " << DevNum;
+    return DevicePtr;
+  };
+  void *DestPtr = GetDevicePtr(Dest, data_arg_dest, dev_num_dest);
+  void *SrcPtr = GetDevicePtr(Src, data_arg_src, dev_num_src);
+  if (&Dest == &Src && DestPtr == SrcPtr)
+    return;
+  int Rc = withQueue(Src, async_arg_src, [&](AsyncInfoTy &AsyncInfo) {
+    return Src.dataExchange(SrcPtr, Dest, DestPtr, bytes, AsyncInfo);
+  });
+  checkResult("acc_memcpy_d2d", Rc);
 }
 
 void acc_memcpy_device(void *data_dev_dest, void *data_dev_src, size_t bytes) {
-  ACC_API_NYI();
+  acc_memcpy_device_async(data_dev_dest, data_dev_src, bytes, acc_async_sync);
 }
 
 void acc_memcpy_device_async(void *data_dev_dest, void *data_dev_src,
                              size_t bytes, int64_t async_arg) {
-  ACC_API_NYI();
+  if (!checkDataArgs("acc_memcpy_device", bytes,
+                     {data_dev_dest, data_dev_src}) ||
+      data_dev_dest == data_dev_src)
+    return;
+  int Rc = withDeviceAndQueue(acc_device_current, async_arg,
+                              [&](DeviceTy &Device, AsyncInfoTy &AsyncInfo) {
+                                return Device.dataExchange(data_dev_src, Device,
+                                                           data_dev_dest, bytes,
+                                                           AsyncInfo);
+                              });
+  checkResult("acc_memcpy_device", Rc);
 }
 
 void acc_memcpy_from_device(void *data_host_dest, void *data_dev_src,
                             size_t bytes) {
-  ACC_API_NYI();
+  acc_memcpy_from_device_async(data_host_dest, data_dev_src, bytes,
+                               acc_async_sync);
 }
 
 void acc_memcpy_from_device_async(void *data_host_dest, void *data_dev_src,
                                   size_t bytes, int64_t async_arg) {
-  ACC_API_NYI();
+  if (!checkDataArgs("acc_memcpy_from_device", bytes,
+                     {data_host_dest, data_dev_src}))
+    return;
+  int Rc = withDeviceAndQueue(
+      acc_device_current, async_arg,
+      [&](DeviceTy &Device, AsyncInfoTy &AsyncInfo) {
+        // OpenACC 3.4, sec. 3.2.27: The same address in shared memory is not
+        // copied.
+        if (sharesMemory(Device) && data_host_dest == data_dev_src)
+          return OFFLOAD_SUCCESS;
+        return Device.retrieveData(data_host_dest, data_dev_src, bytes,
+                                   AsyncInfo);
+      });
+  checkResult("acc_memcpy_from_device", Rc);
 }
 
 void acc_memcpy_to_device(void *data_dev_dest, void *data_host_src,
                           size_t bytes) {
-  ACC_API_NYI();
+  acc_memcpy_to_device_async(data_dev_dest, data_host_src, bytes,
+                             acc_async_sync);
 }
 
 void acc_memcpy_to_device_async(void *data_dev_dest, void *data_host_src,
                                 size_t bytes, int64_t async_arg) {
-  ACC_API_NYI();
+  if (!checkDataArgs("acc_memcpy_to_device", bytes,
+                     {data_dev_dest, data_host_src}))
+    return;
+  int Rc = withDeviceAndQueue(
+      acc_device_current, async_arg,
+      [&](DeviceTy &Device, AsyncInfoTy &AsyncInfo) {
+        // OpenACC 3.4, sec. 3.2.26: The same address in shared memory is not
+        // copied.
+        if (sharesMemory(Device) && data_dev_dest == data_host_src)
+          return OFFLOAD_SUCCESS;
+        return Device.submitData(data_dev_dest, data_host_src, bytes,
+                                 AsyncInfo);
+      });
+  checkResult("acc_memcpy_to_device", Rc);
 }
 
 int acc_on_device(acc_device_t dev_type) { ACC_API_NYI(); }
