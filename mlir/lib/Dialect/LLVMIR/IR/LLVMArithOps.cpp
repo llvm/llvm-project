@@ -127,7 +127,6 @@ OpFoldResult LLVM::SubOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 // MulOp
 //===----------------------------------------------------------------------===//
-
 OpFoldResult LLVM::MulOp::fold(FoldAdaptor adaptor) {
   // x * 1 = x
   if (matchPattern(adaptor.getRhs(), m_One()))

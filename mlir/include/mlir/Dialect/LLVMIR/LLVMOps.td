@@ -161,7 +161,7 @@ def LLVM_SubOp : LLVM_IntArithmeticOpWithOverflowFlag<"sub", "Sub", [Pure]> {
   let hasFolder = 1;
 }
 def LLVM_MulOp : LLVM_IntArithmeticOpWithOverflowFlag<"mul", "Mul",
-    [Commutative, Pure]>{
+    [Commutative, Pure]> {
   let hasFolder = 1;
 }
 def LLVM_UDivOp : LLVM_IntArithmeticOpWithExactFlag<"udiv", "UDiv",
