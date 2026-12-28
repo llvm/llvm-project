@@ -18,6 +18,7 @@
 #include "hdr/math_macros.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/hypot.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/hypotf_double_eval.h"
@@ -57,6 +58,10 @@ LIBC_NOINLINE float hypotf_float_eval(float x, float y) {
 
 LIBC_NOINLINE float hypotf_integer_eval(float x, float y) {
   return LIBC_NAMESPACE::math::integer_eval::hypotf(x, y);
+}
+
+LIBC_NOINLINE float hypotf_fputil(float x, float y) {
+  return LIBC_NAMESPACE::fputil::hypot<float>(x, y);
 }
 
 class HypotfSmokeTest : public HypotTestTemplate<float> {
@@ -260,6 +265,7 @@ LIST_HYPOTF_SMOKE_TESTS(Default, LIBC_NAMESPACE::hypotf)
 LIST_HYPOTF_SMOKE_TESTS(DoubleEval, hypotf_double_eval)
 LIST_HYPOTF_SMOKE_TESTS(FloatEval, hypotf_float_eval)
 LIST_HYPOTF_SMOKE_TESTS(IntegerEval, hypotf_integer_eval)
+LIST_HYPOTF_SMOKE_TESTS(FPUtil, hypotf_fputil)
 
 #ifdef LIBC_TEST_FTZ_DAZ
 #define LIST_HYPOTF_FTZ_DAZ_TESTS(suffix, func)                                \

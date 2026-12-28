@@ -5210,9 +5210,18 @@ add_header_library(
   HDRS
     hypot_integer_eval.h
   DEPENDS
-    libc.src.__support.FPUtil.hypot
+    .hypot_utils
+    libc.hdr.fenv_macros
+    libc.src.__support.CPP.type_traits
+    libc.src.__support.FPUtil.except_value_utils
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.rounding_mode
+    libc.src.__support.common
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.uint128
 )
 
 add_header_library(
@@ -5272,9 +5281,18 @@ add_header_library(
   HDRS
     hypotf_integer_eval.h
   DEPENDS
-    libc.src.__support.FPUtil.hypot
+    .hypot_utils
+    libc.hdr.fenv_macros
+    libc.src.__support.CPP.bit
+    libc.src.__support.CPP.type_traits
+    libc.src.__support.FPUtil.except_value_utils
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.rounding_mode
+    libc.src.__support.common
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
 )
 
 add_header_library(

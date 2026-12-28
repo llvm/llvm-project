@@ -2300,6 +2300,8 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.hypotf
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.hypot
+    libc.src.__support.macros.attributes
     libc.src.__support.math.hypotf_double_eval
     libc.src.__support.math.hypotf_float_eval
     libc.src.__support.math.hypotf_integer_eval
@@ -2317,6 +2319,8 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.hypot
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.hypot
+    libc.src.__support.macros.attributes
     libc.src.__support.math.hypot_double_eval
     libc.src.__support.math.hypot_float_eval
     libc.src.__support.math.hypot_integer_eval

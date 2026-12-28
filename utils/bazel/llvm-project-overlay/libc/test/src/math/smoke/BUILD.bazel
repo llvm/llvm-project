@@ -1594,6 +1594,7 @@ math_test(
     name = "hypot",
     hdrs = ["HypotTest.h"],
     deps = [
+        "//libc/src/__support/FPUtil:hypot",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/math:hypot_double_eval",
         "//libc/src/__support/math:hypot_float_eval",
@@ -1613,6 +1614,7 @@ math_test(
     name = "hypotf",
     hdrs = ["HypotTest.h"],
     deps = [
+        "//libc/src/__support/FPUtil:hypot",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/math:hypotf_double_eval",
         "//libc/src/__support/math:hypotf_float_eval",

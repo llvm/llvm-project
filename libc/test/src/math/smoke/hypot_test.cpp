@@ -18,6 +18,7 @@
 #include "hdr/math_macros.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/hypot.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/hypot_double_eval.h"
@@ -31,7 +32,36 @@
 #define TOLERANCE 0
 #endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
+#if LIBC_HAS_CONSTANT_EVALUATION
 static_assert(LIBC_NAMESPACE::math::integer_eval::hypot(3.0, 4.0) == 5.0);
+static_assert(
+    LIBC_NAMESPACE::fputil::FPBits<double>(
+        LIBC_NAMESPACE::math::integer_eval::hypot(
+            LIBC_NAMESPACE::fputil::FPBits<double>(uint64_t(3)).get_val(),
+            LIBC_NAMESPACE::fputil::FPBits<double>(uint64_t(4)).get_val()))
+        .uintval() == uint64_t(5));
+static_assert(LIBC_NAMESPACE::math::integer_eval::hypot(
+                  0x0.aaf2565475e40p-1022, 0x0.3b8ad4382cc59p-1022) ==
+              0x0.b504f9af79459p-1022);
+static_assert(LIBC_NAMESPACE::math::integer_eval::hypot(0x1.6a09e667f3b9cp+0,
+                                                        0x1.6a09e667f3bcfp+0) ==
+              0x1.fffffffffffdfp+0);
+static_assert(
+    LIBC_NAMESPACE::fputil::FPBits<double>(
+        LIBC_NAMESPACE::math::integer_eval::hypot(
+            LIBC_NAMESPACE::fputil::FPBits<double>(uint64_t(1)).get_val(),
+            LIBC_NAMESPACE::fputil::FPBits<double>(uint64_t(1)).get_val()))
+        .uintval() == uint64_t(1));
+static_assert(LIBC_NAMESPACE::math::integer_eval::hypot(
+                  0x0.fffffffffffffp-1022, 0x0.fffffffffffffp-1022) ==
+              0x1.6a09e667f3bcbp-1022);
+static_assert(LIBC_NAMESPACE::math::integer_eval::hypot(0x1.fffffffffffffp+1023,
+                                                        1.0) ==
+              0x1.fffffffffffffp+1023);
+static_assert(LIBC_NAMESPACE::math::integer_eval::hypot(
+                  0x1.6a132af1af105p+1023, 0x1.6a00a1a17af7ep+1023) ==
+              0x1.fffffffffffffp+1023);
+#endif // LIBC_HAS_CONSTANT_EVALUATION
 
 LIBC_NOINLINE double hypot_double_eval(double x, double y) {
   return LIBC_NAMESPACE::math::double_eval::hypot(x, y);
@@ -43,6 +73,10 @@ LIBC_NOINLINE double hypot_float_eval(double x, double y) {
 
 LIBC_NOINLINE double hypot_integer_eval(double x, double y) {
   return LIBC_NAMESPACE::math::integer_eval::hypot(x, y);
+}
+
+LIBC_NOINLINE double hypot_fputil(double x, double y) {
+  return LIBC_NAMESPACE::fputil::hypot<double>(x, y);
 }
 
 class HypotSmokeTest : public HypotTestTemplate<double> {
@@ -250,6 +284,23 @@ public:
 #endif // !LIBC_MATH_HAS_NO_EXCEPT
     }
   }
+
+#ifdef LIBC_TEST_FTZ_DAZ
+  void test_ftz_daz_normal(Func func) {
+    const unsigned modes[] = {
+        LIBC_NAMESPACE::testing::FTZ, LIBC_NAMESPACE::testing::DAZ,
+        LIBC_NAMESPACE::testing::FTZ | LIBC_NAMESPACE::testing::DAZ};
+    for (unsigned mode : modes) {
+      LIBC_NAMESPACE::testing::ModifyMXCSR mxcsr(mode);
+      EXPECT_FP_EQ(0x1.6a09e667f3bcdp-1022, func(0x1.0p-1022, 0x1.0p-1022));
+      EXPECT_FP_EQ(0x1.6a09e667f3bf9p-1007,
+                   func(0x1.0p-1007, 0x1.000000000003fp-1007));
+      EXPECT_FP_EQ(0x1.6a09e667f3bcdp-400, func(0x1.0p-400, 0x1.0p-400));
+      EXPECT_FP_EQ(0x1.fffffffffffdfp-1022,
+                   func(0x1.6a09e667f3b9cp-1022, 0x1.6a09e667f3bcfp-1022));
+    }
+  }
+#endif // LIBC_TEST_FTZ_DAZ
 };
 
 #define LIST_HYPOT_SMOKE_TESTS(suffix, func, tolerance)                        \
@@ -263,3 +314,19 @@ LIST_HYPOT_SMOKE_TESTS(Default, LIBC_NAMESPACE::hypot, TOLERANCE)
 LIST_HYPOT_SMOKE_TESTS(DoubleEval, hypot_double_eval, TOLERANCE)
 LIST_HYPOT_SMOKE_TESTS(FloatEval, hypot_float_eval, /*tolerance=*/0)
 LIST_HYPOT_SMOKE_TESTS(IntegerEval, hypot_integer_eval, /*tolerance=*/0)
+LIST_HYPOT_SMOKE_TESTS(FPUtil, hypot_fputil, /*tolerance=*/0)
+
+#ifdef LIBC_TEST_FTZ_DAZ
+TEST_F(LlvmLibcHypotTestDefault, FTZDAZNormal) {
+  test_ftz_daz_normal(&LIBC_NAMESPACE::hypot);
+}
+TEST_F(LlvmLibcHypotTestDoubleEval, FTZDAZNormal) {
+  test_ftz_daz_normal(&hypot_double_eval);
+}
+TEST_F(LlvmLibcHypotTestFloatEval, FTZDAZNormal) {
+  test_ftz_daz_normal(&hypot_float_eval);
+}
+TEST_F(LlvmLibcHypotTestIntegerEval, FTZDAZNormal) {
+  test_ftz_daz_normal(&hypot_integer_eval);
+}
+#endif // LIBC_TEST_FTZ_DAZ

@@ -4130,6 +4130,7 @@ add_fp_unittest(
     libc.src.math.hypotf
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.hypot
     libc.src.__support.macros.attributes
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.architectures
@@ -4166,6 +4167,7 @@ add_fp_unittest(
     libc.src.math.hypot
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.hypot
     libc.src.__support.macros.attributes
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.architectures

@@ -808,6 +808,8 @@ math_mpfr_test(
     name = "hypot",
     hdrs = ["HypotTest.h"],
     deps = [
+        "//libc/src/__support/FPUtil:hypot",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/math:hypot_double_eval",
         "//libc/src/__support/math:hypot_float_eval",
         "//libc/src/__support/math:hypot_integer_eval",
@@ -829,6 +831,8 @@ math_mpfr_test(
         "hypotf_hard_to_round.h",
     ],
     deps = [
+        "//libc/src/__support/FPUtil:hypot",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/math:hypotf_double_eval",
         "//libc/src/__support/math:hypotf_float_eval",
         "//libc/src/__support/math:hypotf_integer_eval",
