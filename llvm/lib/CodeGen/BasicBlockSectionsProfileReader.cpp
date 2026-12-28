@@ -591,11 +591,9 @@ Error BasicBlockSectionsProfileReader::ReadProfile() {
   }
 }
 
-bool BasicBlockSectionsProfileReaderWrapperPass::doInitialization(Module &M) {
-  if (!BBSPR.MBuf)
-    return false;
+void BasicBlockSectionsProfileReader::readProfileForModule(const Module &M) {
   // Get the function name to debug info filename mapping.
-  BBSPR.FunctionNameToDIFilename.clear();
+  FunctionNameToDIFilename.clear();
   for (const Function &F : M) {
     SmallString<128> DIFilename;
     if (F.isDeclaration())
@@ -607,21 +605,31 @@ bool BasicBlockSectionsProfileReaderWrapperPass::doInitialization(Module &M) {
         DIFilename = sys::path::remove_leading_dotslash(CU->getFilename());
     }
     [[maybe_unused]] bool inserted =
-        BBSPR.FunctionNameToDIFilename.try_emplace(F.getName(), DIFilename)
-            .second;
+        FunctionNameToDIFilename.try_emplace(F.getName(), DIFilename).second;
     assert(inserted);
   }
-  if (auto Err = BBSPR.ReadProfile())
+  if (auto Err = ReadProfile())
     report_fatal_error(std::move(Err));
+}
+
+bool BasicBlockSectionsProfileReaderWrapperPass::doInitialization(Module &M) {
+  if (!BBSPR.MBuf)
+    return false;
+  BBSPR.readProfileForModule(M);
   return false;
 }
 
 AnalysisKey BasicBlockSectionsProfileReaderAnalysis::Key;
 
 BasicBlockSectionsProfileReader
-BasicBlockSectionsProfileReaderAnalysis::run(Function &F,
-                                             FunctionAnalysisManager &AM) {
-  return BasicBlockSectionsProfileReader(TM->getBBSectionsFuncListBuf());
+BasicBlockSectionsProfileReaderAnalysis::run(Module &M,
+                                             ModuleAnalysisManager &AM) {
+  const MemoryBuffer *Buf = TM ? TM->getBBSectionsFuncListBuf() : nullptr;
+  if (!Buf)
+    return BasicBlockSectionsProfileReader();
+  BasicBlockSectionsProfileReader BBSPR(Buf);
+  BBSPR.readProfileForModule(M);
+  return BBSPR;
 }
 
 bool BasicBlockSectionsProfileReaderWrapperPass::isFunctionHot(
