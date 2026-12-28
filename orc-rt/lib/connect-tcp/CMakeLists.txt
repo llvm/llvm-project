@@ -11,30 +11,26 @@
 
 # The connectors are portable: they reach the system through the primitives in
 # connect-tcp/TCP.h, which have an implementation per system.
-set(ORC_RT_CONNECT_TCP_SOURCES
+add_library(orc-rt-connect-tcp-objects OBJECT
   TCPConnectConnector.cpp
   TCPConnectorHelpers.cpp
   TCPListenConnector.cpp
 )
 
-set(ORC_RT_CONNECT_TCP_POSIX_SOURCES
-  host/posix/TCPConnect.cpp
-  host/posix/TCPListen.cpp
-  host/posix/TCPSocket.cpp
-)
-
-# TODO: Windows has stubs only, which report TCP as not yet supported.
-set(ORC_RT_CONNECT_TCP_WINDOWS_SOURCES
-  host/windows/TCPConnect.cpp
-  host/windows/TCPListen.cpp
-)
-
 # Composed the way lib/bedrock/CMakeLists.txt composes its per-system sources;
 # see the note there.
-if (ORC_RT_TARGET_POSIX)
-  list(APPEND ORC_RT_CONNECT_TCP_SOURCES ${ORC_RT_CONNECT_TCP_POSIX_SOURCES})
-elseif (WIN32)
-  list(APPEND ORC_RT_CONNECT_TCP_SOURCES ${ORC_RT_CONNECT_TCP_WINDOWS_SOURCES})
+if(ORC_RT_TARGET_POSIX)
+  target_sources(orc-rt-connect-tcp-objects PRIVATE
+    host/posix/TCPConnect.cpp
+    host/posix/TCPListen.cpp
+    host/posix/TCPSocket.cpp
+  )
+elseif(WIN32)
+  # TODO: Windows has stubs only, which report TCP as not yet supported.
+  target_sources(orc-rt-connect-tcp-objects PRIVATE
+    host/windows/TCPConnect.cpp
+    host/windows/TCPListen.cpp
+  )
 else()
   message(WARNING
     "orc-rt: no TCP implementation for ${CMAKE_SYSTEM_NAME}; "
@@ -42,20 +38,9 @@ else()
     "above")
 endif()
 
-add_library(orc-rt-connect-tcp-objects OBJECT ${ORC_RT_CONNECT_TCP_SOURCES})
-
-set_target_properties(orc-rt-connect-tcp-objects PROPERTIES
-  POSITION_INDEPENDENT_CODE ${ORC_RT_ENABLE_PIC}
-  C_VISIBILITY_PRESET hidden
-  CXX_VISIBILITY_PRESET hidden
-  VISIBILITY_INLINES_HIDDEN ON
-)
-
-target_link_libraries(orc-rt-connect-tcp-objects PUBLIC orc-rt-headers)
-
-# Apply RTTI and exceptions compile flags
-target_compile_options(orc-rt-connect-tcp-objects
-  PRIVATE ${ORC_RT_COMPILE_FLAGS})
+target_link_libraries(orc-rt-connect-tcp-objects
+  PUBLIC orc-rt-headers
+  PRIVATE orc-rt-compile-options)
 
 # The shipped library. Support comes through orc-rt-connect's dependence on
 # Bedrock; see lib/connect/CMakeLists.txt.

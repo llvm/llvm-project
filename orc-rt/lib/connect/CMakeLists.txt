@@ -5,25 +5,15 @@
 # Transports are separate libraries built on this one (orc-rt-connect-socket,
 # for example), so that which transports an executor can use is decided by what
 # it links. Nothing in this library opens a channel of any kind.
-set(ORC_RT_CONNECT_SOURCES
+add_library(orc-rt-connect-objects OBJECT
   ConnectionSpec.cpp
   ConnectorRegistry.cpp
   sps/SimpleRemoteCA.cpp
-  )
-
-add_library(orc-rt-connect-objects OBJECT ${ORC_RT_CONNECT_SOURCES})
-
-set_target_properties(orc-rt-connect-objects PROPERTIES
-  POSITION_INDEPENDENT_CODE ${ORC_RT_ENABLE_PIC}
-  C_VISIBILITY_PRESET hidden
-  CXX_VISIBILITY_PRESET hidden
-  VISIBILITY_INLINES_HIDDEN ON
 )
 
-target_link_libraries(orc-rt-connect-objects PUBLIC orc-rt-headers)
-
-# Apply RTTI and exceptions compile flags
-target_compile_options(orc-rt-connect-objects PRIVATE ${ORC_RT_COMPILE_FLAGS})
+target_link_libraries(orc-rt-connect-objects
+  PUBLIC orc-rt-headers
+  PRIVATE orc-rt-compile-options)
 
 # The shipped library. It does not embed Support's objects: it links Bedrock,
 # which already carries them, so a process linking both gets one copy rather

@@ -1,5 +1,4 @@
 add_custom_target(OrcRTUnitTests)
-set_target_properties(OrcRTUnitTests PROPERTIES FOLDER "orc-rt/Tests")
 
 if (NOT TARGET llvm_gtest)
   message(WARNING "orc-rt unittests disabled due to GTest being unavailable; "
@@ -14,16 +13,16 @@ set(LLVM_REQUIRES_EH ${ORC_RT_ENABLE_EXCEPTIONS})
 # Adds a unit test suite. Sources come first; LINK_LIBS names the object
 # libraries the suite links and must come last.
 function(add_orc_rt_unittest test_name)
-  cmake_parse_arguments(ARG "" "" "LINK_LIBS" ${ARGN})
+  cmake_parse_arguments(PARSE_ARGV 1 ARG "" "" "LINK_LIBS")
   add_unittest(OrcRTUnitTests ${test_name} ${ARG_UNPARSED_ARGUMENTS}
     DISABLE_LLVM_LINK_LLVM_DYLIB)
-  target_compile_options(${test_name} PRIVATE ${ORC_RT_COMPILE_FLAGS})
-
   # Shared test helpers (CommonTestUtils.h, DirectCaller.h, ...) live at the
   # root of this directory, so tests in the layer subdirectories can include
   # them by bare name.
-  target_include_directories(${test_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-  target_link_libraries(${test_name} PRIVATE ${ARG_LINK_LIBS})
+  target_include_directories(${test_name}
+    PRIVATE ${CMAKE_CURRENT_FUNCTION_LIST_DIR})
+  target_link_libraries(${test_name}
+    PRIVATE orc-rt-compile-options ${ARG_LINK_LIBS})
 endfunction()
 
 if (ORC_RT_TARGET_POSIX)
@@ -209,12 +208,9 @@ set_target_properties(RTTICrossDylibTestLib PROPERTIES
   PREFIX ""
   CXX_VISIBILITY_PRESET hidden
   VISIBILITY_INLINES_HIDDEN ON
-  DEFINE_SYMBOL ORC_RT_TEST_DLL_EXPORTS
-  FOLDER "orc-rt/Tests")
-
-target_compile_options(RTTICrossDylibTestLib PRIVATE ${ORC_RT_COMPILE_FLAGS})
+  DEFINE_SYMBOL ORC_RT_TEST_DLL_EXPORTS)
 
 target_link_libraries(RTTICrossDylibTestLib
-  PRIVATE orc-rt-bedrock-objects orc-rt-support-objects)
+  PRIVATE orc-rt-compile-options orc-rt-bedrock-objects orc-rt-support-objects)
 
 target_link_libraries(SupportTests PRIVATE RTTICrossDylibTestLib)

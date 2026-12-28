@@ -6,56 +6,39 @@
 # library alone gives a process no way to reach a peer, or be reached by one.
 
 # Socket support is per system only, so there are no portable sources.
-set(ORC_RT_CONNECT_SOCKET_SOURCES
-  )
-
-set(ORC_RT_CONNECT_SOCKET_POSIX_SOURCES
-  host/posix/SocketConnector.cpp
-  host/posix/SocketHandle.cpp
-  host/posix/sps/SimpleRemoteCAOverSocket.cpp
-)
-
-# TODO: Windows has stubs only. The connector and the CA report the socket
-# transport as not yet supported, and SocketHandle does not close the socket it
-# owns.
-set(ORC_RT_CONNECT_SOCKET_WINDOWS_SOURCES
-  host/windows/SocketConnector.cpp
-  host/windows/SocketHandle.cpp
-  host/windows/sps/SimpleRemoteCAOverSocket.cpp
-)
-
-# Composed the way lib/bedrock/CMakeLists.txt composes its per-system sources;
-# see the note there.
-if (ORC_RT_TARGET_POSIX)
-  list(APPEND ORC_RT_CONNECT_SOCKET_SOURCES
-    ${ORC_RT_CONNECT_SOCKET_POSIX_SOURCES})
-elseif (WIN32)
-  list(APPEND ORC_RT_CONNECT_SOCKET_SOURCES
-    ${ORC_RT_CONNECT_SOCKET_WINDOWS_SOURCES})
-else()
+if(NOT ORC_RT_TARGET_POSIX AND NOT WIN32)
   # With no portable sources there is no library to build.
   message(WARNING
     "orc-rt: no socket implementation for ${CMAKE_SYSTEM_NAME}; "
     "add an orc-rt/lib/connect-socket/host/<system>/ directory and compose it "
-    "above")
+    "below")
   return()
 endif()
 
-add_library(orc-rt-connect-socket-objects OBJECT
-  ${ORC_RT_CONNECT_SOCKET_SOURCES})
+add_library(orc-rt-connect-socket-objects OBJECT)
 
-set_target_properties(orc-rt-connect-socket-objects PROPERTIES
-  POSITION_INDEPENDENT_CODE ${ORC_RT_ENABLE_PIC}
-  C_VISIBILITY_PRESET hidden
-  CXX_VISIBILITY_PRESET hidden
-  VISIBILITY_INLINES_HIDDEN ON
-)
+# Composed the way lib/bedrock/CMakeLists.txt composes its per-system sources;
+# see the note there.
+if(ORC_RT_TARGET_POSIX)
+  target_sources(orc-rt-connect-socket-objects PRIVATE
+    host/posix/SocketConnector.cpp
+    host/posix/SocketHandle.cpp
+    host/posix/sps/SimpleRemoteCAOverSocket.cpp
+  )
+elseif(WIN32)
+  # TODO: Windows has stubs only. The connector and the CA report the socket
+  # transport as not yet supported, and SocketHandle does not close the socket
+  # it owns.
+  target_sources(orc-rt-connect-socket-objects PRIVATE
+    host/windows/SocketConnector.cpp
+    host/windows/SocketHandle.cpp
+    host/windows/sps/SimpleRemoteCAOverSocket.cpp
+  )
+endif()
 
-target_link_libraries(orc-rt-connect-socket-objects PUBLIC orc-rt-headers)
-
-# Apply RTTI and exceptions compile flags
-target_compile_options(orc-rt-connect-socket-objects
-  PRIVATE ${ORC_RT_COMPILE_FLAGS})
+target_link_libraries(orc-rt-connect-socket-objects
+  PUBLIC orc-rt-headers
+  PRIVATE orc-rt-compile-options)
 
 # The shipped library. Support comes through orc-rt-connect's dependence on
 # Bedrock; see lib/connect/CMakeLists.txt.
