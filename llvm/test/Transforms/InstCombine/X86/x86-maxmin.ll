@@ -155,7 +155,6 @@ entry:
   ret <32 x half> %max
 }
 
-
 ; Negative Test Cases (Operands Could be NaN)
 
 define <4 x float> @test_sse_max_ps_unknown(<4 x i32> %x, <4 x float> %y) {
@@ -172,7 +171,6 @@ entry:
   ret <4 x float> %max
 }
 
-
 define <4 x float> @test_sse_max_ps_both_unknown(<4 x float> %x, <4 x float> %y) {
 ; CHECK-LABEL: define <4 x float> @test_sse_max_ps_both_unknown(
 ; CHECK-SAME: <4 x float> [[X:%.*]], <4 x float> [[Y:%.*]]) {
@@ -185,3 +183,148 @@ entry:
   ret <4 x float> %max
 }
 
+define <4 x float> @test_sse_max_ps_x_inf(<4 x float> nofpclass(nan nzero sub) %x, <4 x float> nofpclass(nan zero sub inf) %y) {
+; CHECK-LABEL: define <4 x float> @test_sse_max_ps_x_inf(
+; CHECK-SAME: <4 x float> nofpclass(nan nzero sub) [[X:%.*]], <4 x float> nofpclass(nan inf zero sub) [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MAX:%.*]] = call <4 x float> @llvm.maxnum.v4f32(<4 x float> [[X]], <4 x float> [[Y]])
+; CHECK-NEXT:    ret <4 x float> [[MAX]]
+;
+entry:
+  %max = tail call noundef <4 x float> @llvm.x86.sse.max.ps(<4 x float> %x, <4 x float> %y)
+  ret <4 x float> %max
+}
+
+define <4 x float> @test_sse_max_ps_y_inf(<4 x float> nofpclass(nan nzero sub inf) %x, <4 x float> nofpclass(nan zero sub) %y) {
+; CHECK-LABEL: define <4 x float> @test_sse_max_ps_y_inf(
+; CHECK-SAME: <4 x float> nofpclass(nan inf nzero sub) [[X:%.*]], <4 x float> nofpclass(nan zero sub) [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MAX:%.*]] = call <4 x float> @llvm.maxnum.v4f32(<4 x float> [[X]], <4 x float> [[Y]])
+; CHECK-NEXT:    ret <4 x float> [[MAX]]
+;
+entry:
+  %max = tail call noundef <4 x float> @llvm.x86.sse.max.ps(<4 x float> %x, <4 x float> %y)
+  ret <4 x float> %max
+}
+
+define <4 x float> @test_sse_max_ps_both_inf(<4 x float> nofpclass(nan nzero sub) %x, <4 x float> nofpclass(nan zero sub) %y) {
+; CHECK-LABEL: define <4 x float> @test_sse_max_ps_both_inf(
+; CHECK-SAME: <4 x float> nofpclass(nan nzero sub) [[X:%.*]], <4 x float> nofpclass(nan zero sub) [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MAX:%.*]] = call <4 x float> @llvm.maxnum.v4f32(<4 x float> [[X]], <4 x float> [[Y]])
+; CHECK-NEXT:    ret <4 x float> [[MAX]]
+;
+entry:
+  %max = tail call noundef <4 x float> @llvm.x86.sse.max.ps(<4 x float> %x, <4 x float> %y)
+  ret <4 x float> %max
+}
+
+define <4 x float> @test_sse_min_ps_x_inf(<4 x float> nofpclass(nan nzero sub) %x, <4 x float> nofpclass(nan zero sub inf) %y) {
+; CHECK-LABEL: define <4 x float> @test_sse_min_ps_x_inf(
+; CHECK-SAME: <4 x float> nofpclass(nan nzero sub) [[X:%.*]], <4 x float> nofpclass(nan inf zero sub) [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MIN:%.*]] = call <4 x float> @llvm.minnum.v4f32(<4 x float> [[X]], <4 x float> [[Y]])
+; CHECK-NEXT:    ret <4 x float> [[MIN]]
+;
+entry:
+  %min = tail call noundef <4 x float> @llvm.x86.sse.min.ps(<4 x float> %x, <4 x float> %y)
+  ret <4 x float> %min
+}
+
+define <4 x float> @test_sse_min_ps_y_inf(<4 x float> nofpclass(nan nzero sub inf) %x, <4 x float> nofpclass(nan zero sub) %y) {
+; CHECK-LABEL: define <4 x float> @test_sse_min_ps_y_inf(
+; CHECK-SAME: <4 x float> nofpclass(nan inf nzero sub) [[X:%.*]], <4 x float> nofpclass(nan zero sub) [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MIN:%.*]] = call <4 x float> @llvm.minnum.v4f32(<4 x float> [[X]], <4 x float> [[Y]])
+; CHECK-NEXT:    ret <4 x float> [[MIN]]
+;
+entry:
+  %min = tail call noundef <4 x float> @llvm.x86.sse.min.ps(<4 x float> %x, <4 x float> %y)
+  ret <4 x float> %min
+}
+
+define <4 x float> @test_sse_min_ps_both_inf(<4 x float> nofpclass(nan nzero sub) %x, <4 x float> nofpclass(nan zero sub) %y) {
+; CHECK-LABEL: define <4 x float> @test_sse_min_ps_both_inf(
+; CHECK-SAME: <4 x float> nofpclass(nan nzero sub) [[X:%.*]], <4 x float> nofpclass(nan zero sub) [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MIN:%.*]] = call <4 x float> @llvm.minnum.v4f32(<4 x float> [[X]], <4 x float> [[Y]])
+; CHECK-NEXT:    ret <4 x float> [[MIN]]
+;
+entry:
+  %min = tail call noundef <4 x float> @llvm.x86.sse.min.ps(<4 x float> %x, <4 x float> %y)
+  ret <4 x float> %min
+}
+
+
+
+;; CONTINUE FROM HERE
+
+; Allow subnormal inputs when the denormal mode is IEEE
+; Currently llvm.x86.sse.(min|max).ps cannot fold to llvm.(min|max)num.v4f32 if the inputs could be subnormal due to possible denormal flushing. However, if the denormal mode is IEEE*, then denormal flushing should not occur, which means that llvm.x86.sse.(min|max).ps and llvm.(min|max)num.v4f32 would handle subnormal inputs identically.
+; * I am not sure if the output denormal mode also needs to be IEEE.
+; ^ need to verify this
+
+; IEEE
+
+; One subnormal
+define <4 x float> @test_sse_max_ps_one_sub_ieee(<4 x float> nofpclass(nan nzero norm inf) %x, <4 x float> nofpclass(nan zero sub inf) %y) {
+; CHECK-LABEL: define <4 x float> @test_sse_max_ps_one_sub_ieee(
+; CHECK-SAME: <4 x float> nofpclass(nan inf nzero norm) [[X:%.*]], <4 x float> nofpclass(nan inf zero sub) [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MAX:%.*]] = tail call noundef <4 x float> @llvm.x86.sse.max.ps(<4 x float> [[X]], <4 x float> [[Y]])
+; CHECK-NEXT:    ret <4 x float> [[MAX]]
+;
+entry:
+  %max = tail call noundef <4 x float> @llvm.x86.sse.max.ps(<4 x float> %x, <4 x float> %y)
+  ret <4 x float> %max
+}
+
+; Both subnormal
+define <4 x float> @test_sse_max_ps_both_sub_ieee(<4 x float> nofpclass(nan nzero norm inf) %x, <4 x float> nofpclass(nan zero norm inf) %y) {
+; CHECK-LABEL: define <4 x float> @test_sse_max_ps_both_sub_ieee(
+; CHECK-SAME: <4 x float> nofpclass(nan inf nzero norm) [[X:%.*]], <4 x float> nofpclass(nan inf zero norm) [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MAX:%.*]] = tail call noundef <4 x float> @llvm.x86.sse.max.ps(<4 x float> [[X]], <4 x float> [[Y]])
+; CHECK-NEXT:    ret <4 x float> [[MAX]]
+;
+entry:
+  %max = tail call noundef <4 x float> @llvm.x86.sse.max.ps(<4 x float> %x, <4 x float> %y)
+  ret <4 x float> %max
+}
+
+; NOT IEEE
+
+; One subnormal
+define <4 x float> @test_sse_max_ps_one_sub_dynamic(<4 x float> nofpclass(nan nzero norm inf) %x, <4 x float> nofpclass(nan zero sub inf) %y) #0 {
+; CHECK-LABEL: define <4 x float> @test_sse_max_ps_one_sub_dynamic(
+; CHECK-SAME: <4 x float> nofpclass(nan inf nzero norm) [[X:%.*]], <4 x float> nofpclass(nan inf zero sub) [[Y:%.*]]) #[[ATTR1:[0-9]+]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MAX:%.*]] = tail call noundef <4 x float> @llvm.x86.sse.max.ps(<4 x float> [[X]], <4 x float> [[Y]])
+; CHECK-NEXT:    ret <4 x float> [[MAX]]
+;
+entry:
+  %max = tail call noundef <4 x float> @llvm.x86.sse.max.ps(<4 x float> %x, <4 x float> %y)
+  ret <4 x float> %max
+}
+
+; Both subnormal
+define <4 x float> @test_sse_max_ps_both_sub_dynamic(<4 x float> nofpclass(nan nzero norm inf) %x, <4 x float> nofpclass(nan zero norm inf) %y) #0 {
+; CHECK-LABEL: define <4 x float> @test_sse_max_ps_both_sub_dynamic(
+; CHECK-SAME: <4 x float> nofpclass(nan inf nzero norm) [[X:%.*]], <4 x float> nofpclass(nan inf zero norm) [[Y:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MAX:%.*]] = tail call noundef <4 x float> @llvm.x86.sse.max.ps(<4 x float> [[X]], <4 x float> [[Y]])
+; CHECK-NEXT:    ret <4 x float> [[MAX]]
+;
+entry:
+  %max = tail call noundef <4 x float> @llvm.x86.sse.max.ps(<4 x float> %x, <4 x float> %y)
+  ret <4 x float> %max
+}
+
+; The fold can also occur for -0.0 provided that +0.0 is not a possible input (also watch for input denormals flushing to zero).
+; llvm.x86.sse.(min|max).ps(not_pos_zero, not_pos_zero) should be able to fold to llvm.(min|max)num.v4f32(not_pos_zero, not_pos_zero)
+
+; By default its ieee|ieee
+; Right now, just assume that only input matters
+attributes #0 = { denormal_fpenv(ieee|dynamic) } ; Negative test (if it is just input mode that matters)
+attributes #1 = { denormal_fpenv(dynamic|dynamic) } ; Negative test (if both modes matter)
+attributes #2 = { denormal_fpenv(dynamic|ieee) } ; If output mode doesn't matter

@@ -1725,8 +1725,8 @@ static Value *simplifyX86FPMaxMin(const IntrinsicInst &II, InstCombiner &IC,
   APInt DemandedElts =
       IsScalar ? APInt::getOneBitSet(VWidth, 0) : APInt::getAllOnes(VWidth);
 
-  FPClassTest Forbidden0 = fcNan | fcInf | fcSubnormal;
-  FPClassTest Forbidden1 = fcNan | fcInf | fcSubnormal;
+  FPClassTest Forbidden0 = fcNan | fcSubnormal;
+  FPClassTest Forbidden1 = fcNan | fcSubnormal;
   if (NewIID == Intrinsic::maxnum) {
     // For maxnum, only forbid NegZero in the second operand.
     Forbidden1 |= fcNegZero;
