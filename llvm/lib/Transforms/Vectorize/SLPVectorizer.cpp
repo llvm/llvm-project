@@ -701,7 +701,7 @@ public:
   /// It may happen, if all gather nodes are loads and they cannot be
   /// "clusterized". In this case even subgraphs cannot be vectorized more
   /// effectively than the base graph.
-  bool isTreeNotExtendable() const;
+  bool isCurrentTreeNotExtendable() const;
 
   bool isStridedLoad(ArrayRef<Value *> PointerOps, Type *ScalarTy,
                      Align Alignment, const int64_t Diff,
@@ -20121,7 +20121,7 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
   return true;
 }
 
-bool BoUpSLP::isTreeNotExtendable() const {
+bool BoUpSLP::isCurrentTreeNotExtendable() const {
   if (getCurrentCanonicalGraphSize() != getCurrentTreeSize()) {
     constexpr unsigned SmallTree = 3;
     if (Candidate.getRootNode().isNonPowOf2Vec() &&
@@ -36376,7 +36376,7 @@ public:
           if (!AdjustReducedVals()) {
             MarkAnalyzedVals(VL);
             unsigned Offset = Pos == Start ? Pos : Pos - 1;
-            if (ReduxWidth > ReductionLimit && V.isTreeNotExtendable()) {
+            if (ReduxWidth > ReductionLimit && V.isCurrentTreeNotExtendable()) {
               // Add subvectors of VL to the list of the analyzed values.
               for (unsigned VF = getFloorFullVectorNumberOfElements(
                        *TTI, VL.front()->getType(), ReduxWidth - 1,
