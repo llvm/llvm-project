@@ -58,6 +58,7 @@ class ClassTemplateDecl;
 class ConstructorUsingShadowDecl;
 class CXXBasePath;
 class CXXBasePaths;
+class ChoiceAlternativeDecl;
 class CXXConstructorDecl;
 class CXXDestructorDecl;
 class CXXFinalOverriderMap;
@@ -677,6 +678,10 @@ public:
   ctor_iterator ctor_end() const {
     return ctor_iterator(decls_end());
   }
+
+  /// The alternatives of a Safe C++ choice, in order.
+  llvm::iterator_range<specific_decl_iterator<ChoiceAlternativeDecl>>
+  alternatives() const;
 
   /// An iterator over friend declarations.  All of these are defined
   /// in DeclFriend.h.

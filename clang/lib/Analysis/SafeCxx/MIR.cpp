@@ -93,14 +93,10 @@ bool safecxx::mir::isSlicePatternPlace(const CallExpr *E) {
 
 const FieldDecl *safecxx::mir::getBoxContents(const CXXRecordDecl *RD) {
   if (!RD || !RD->getIdentifier() || RD->getName() != "box" ||
-      !RD->hasDefinition())
-    return nullptr;
-  const auto *NS = dyn_cast<NamespaceDecl>(RD->getDeclContext());
-  if (!NS || !NS->getIdentifier() || NS->getName() != "std2" ||
-      !NS->getDeclContext()->getRedeclContext()->isTranslationUnit())
+      !RD->hasDefinition() || !RD->isInStd2Namespace())
     return nullptr;
   for (const FieldDecl *FD : RD->getDefinition()->fields())
-    if (FD->getIdentifier() && FD->getName() == "__phantom_data")
+    if (FD->isSafeCxxPhantomData())
       return FD;
   return nullptr;
 }

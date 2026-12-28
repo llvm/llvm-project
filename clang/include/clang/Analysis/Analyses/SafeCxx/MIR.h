@@ -386,12 +386,11 @@ public:
 
 /// Whether the lowering to MIR follows what \p S does, so that the
 /// initialization analysis and the borrow checker see it. A statement or
-/// declaration kind it has no case for, an expression it can only treat as
+/// declaration kind it has no case for, or an expression it can only treat as
 /// a value read from its operands when that expression names a place or
-/// takes its value from a statement, and the coroutine constructs are not
-/// followed: what they do with borrows goes unchecked, so a safe context
-/// must not hold them. New kinds of statement are not followed until they
-/// are added here.
+/// takes its value from a statement, is not followed: what it does with
+/// borrows goes unchecked, so a safe context must not hold it. New kinds of
+/// statement are not followed until they are added here.
 bool isModelled(const ASTContext &Ctx, const Stmt *S);
 
 /// Whether \p L stands for a thread_local variable, or for a temporary that

@@ -9024,11 +9024,24 @@ public:
   /// when it came from a PCH or module).
   ClassTemplateDecl *getSafeCxxTupleTemplate();
 
-  /// Safe C++: attaches an implicit class template created in a C++20 module
-  /// unit (`__safecxx_tuple`, `__safecxx_array`, `__safecxx_impl`) and its
-  /// pattern to the global module, so that every module unit and importer
-  /// shares one template.
-  void attachSafeCxxImplicitTemplateToGlobalModule(ClassTemplateDecl *TD);
+  /// Safe C++: the implicit class template named \p Name in the translation
+  /// unit, for which \p IsTemplate holds; null if there is none yet.
+  ClassTemplateDecl *
+  findSafeCxxImplicitTemplate(StringRef Name,
+                              bool (*IsTemplate)(const TemplateDecl *));
+
+  /// Safe C++: creates the implicit class template \p Name in the translation
+  /// unit. \p SetUpPattern completes its pattern before anything can see it.
+  ClassTemplateDecl *createSafeCxxImplicitTemplate(
+      StringRef Name, ArrayRef<NamedDecl *> Params,
+      llvm::function_ref<void(CXXRecordDecl *)> SetUpPattern = nullptr);
+
+  /// Safe C++: the type that names the specialization of the implicit class
+  /// template \p Template for \p Args, written at \p Loc; null on error.
+  TypeSourceInfo *
+  buildSafeCxxImplicitTemplateId(ClassTemplateDecl *Template,
+                                 SourceLocation Loc,
+                                 TemplateArgumentListInfo &Args);
 
   /// The name of the field that element \p Index of the Safe C++ member pack
   /// \p Pack ('Ts... m') is instantiated as: 'm#Index'. The '#' keeps these
@@ -9088,6 +9101,10 @@ public:
   /// Safe C++: build the slice type `[T; dyn]`. The element type must be a
   /// complete object type, as for an array; null on error.
   QualType BuildSafeCxxSliceType(QualType Element, SourceRange Brackets);
+
+  /// Safe C++: the type that \p T points to or borrows, or null; \p IsBorrow
+  /// says which.
+  static QualType getSafeCxxPointerOrBorrowPointee(QualType T, bool &IsBorrow);
 
   /// Safe C++: if \p FromType is a pointer or borrow to an array of N T and
   /// \p ToType is the same kind of pointer to a slice of T, ignoring
@@ -9578,6 +9595,13 @@ public:
   /// bytes can't be relocated.
   bool isSafeCxxLegacyClassForRelocation(const CXXRecordDecl *RD) const;
 
+  /// Safe C++: whether a function hands over an object of type \p T that it
+  /// owns, such as a local it returns, by relocation instead of by moving it:
+  /// a class that can be relocated and whose destructor the relocation saves,
+  /// or that can be neither copied nor moved, such as one that holds a mutable
+  /// borrow.
+  bool isSafeCxxPassedByRelocation(QualType T);
+
   /// Safe C++: build `cpy x`, a copy of \p E as a new prvalue, marked as
   /// requested (ParenExpr::isSafeCxxCpy).
   ExprResult BuildSafeCxxCopy(SourceLocation OpLoc, Expr *E);
@@ -9591,6 +9615,10 @@ public:
   /// built for `cpy`, and the class isn't marked `[[safety::copy]]`.
   bool isSafeCxxImplicitCopyRestricted(const CXXMethodDecl *Fn,
                                        const Expr *Arg, SourceLocation Loc);
+
+  /// Safe C++: report that the implicit copy of the lvalue \p E needs `cpy` or
+  /// `rel`.
+  void diagnoseSafeCxxImplicitCopy(Expr *E);
 
   /// Safe C++: set while building the copy that `cpy` requests.
   bool SafeCxxAllowImplicitCopy = false;

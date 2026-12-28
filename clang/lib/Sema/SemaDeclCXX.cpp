@@ -5469,9 +5469,8 @@ static bool collectSafeCxxChoicePayloadInitializers(Sema &S,
                                                     BaseAndFieldInfo &Info,
                                                     FieldDecl *Storage) {
   auto *Choice = cast<CXXRecordDecl>(Storage->getParent());
-  for (Decl *D : Choice->decls()) {
-    auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
-    FieldDecl *Payload = Alt ? Alt->getStorageField() : nullptr;
+  for (ChoiceAlternativeDecl *Alt : Choice->alternatives()) {
+    FieldDecl *Payload = Alt->getStorageField();
     if (!Payload || Payload->isInvalidDecl())
       continue;
     auto *Chain = new (S.Context) NamedDecl *[2]{Storage, Payload};
@@ -9546,9 +9545,6 @@ void Sema::DeclareImplicitEqualityComparison(CXXRecordDecl *RD,
   popCodeSynthesisContext();
 }
 
-/// Define a defaulted function whose body is synthesized by \p BuildBody: a
-/// defaulted comparison operator function or a defaulted postfix increment or
-/// decrement operator function.
 /// Safe C++: checks the definition just built for \p FD, a function declared
 /// '= default' and 'safe'. Safe code calls such a function on the strength
 /// of its type, so the definition must perform only safe operations. A
@@ -9557,13 +9553,14 @@ static void checkSafeCxxDefaultedDefinition(Sema &S, FunctionDecl *FD) {
   if (FD->isImplicit() || FD->isInvalidDecl() || !FD->getBody())
     return;
   const auto *FPT = FD->getType()->getAs<FunctionProtoType>();
-  if (!FPT || !FPT->isSafe() ||
-      !S.PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
-                                    FD->getLocation()))
+  if (!FPT || !FPT->isSafe() || !S.isSafeCxxSafetyOn(FD->getLocation()))
     return;
   S.CheckSafeFunctionBody(FD, FD->getBody());
 }
 
+/// Define a defaulted function whose body is synthesized by \p BuildBody: a
+/// defaulted comparison operator function or a defaulted postfix increment or
+/// decrement operator function.
 static void defineDefaultedFunctionWithSynthesizedBody(
     Sema &S, SourceLocation UseLoc, FunctionDecl *FD,
     llvm::function_ref<StmtResult(SourceLocation BodyLoc)> BuildBody) {
@@ -10588,8 +10585,6 @@ bool SpecialMemberDeletionInfo::shouldDeleteForBase(CXXBaseSpecifier *Base) {
   return shouldDeleteForClassSubobject(BaseClass, Base, 0);
 }
 
-/// Check whether we should delete a special member function due to the class
-/// having a particular non-static data member.
 /// A phantom mutable borrow gives the class the borrow's uniqueness, as a
 /// real one does: an iterator that hands out T^ must not be copied.
 bool SpecialMemberDeletionInfo::visitPhantomField(FieldDecl *FD) {
@@ -10601,6 +10596,8 @@ bool SpecialMemberDeletionInfo::visitPhantomField(FieldDecl *FD) {
   return shouldDeleteForField(FD);
 }
 
+/// Check whether we should delete a special member function due to the class
+/// having a particular non-static data member.
 bool SpecialMemberDeletionInfo::shouldDeleteForField(FieldDecl *FD) {
   QualType FieldType = S.Context.getBaseElementType(FD->getType());
   CXXRecordDecl *FieldRecord = FieldType->getAsCXXRecordDecl();
@@ -10758,6 +10755,21 @@ bool SpecialMemberDeletionInfo::shouldDeleteForAllConstMembers() {
 /// Determine whether a defaulted special member function should be defined as
 /// deleted, as specified in C++11 [class.ctor]p5, C++11 [class.copy]p11,
 /// C++11 [class.copy]p23, and C++11 [class.dtor]p5.
+/// The special member of its payloads that the special member \p CSM of a Safe
+/// C++ choice calls: an assignment constructs the source's payload in place of
+/// the target's.
+static CXXSpecialMemberKind
+getSafeCxxPayloadSpecialMember(CXXSpecialMemberKind CSM) {
+  switch (CSM) {
+  case CXXSpecialMemberKind::CopyAssignment:
+    return CXXSpecialMemberKind::CopyConstructor;
+  case CXXSpecialMemberKind::MoveAssignment:
+    return CXXSpecialMemberKind::MoveConstructor;
+  default:
+    return CSM;
+  }
+}
+
 bool Sema::ShouldDeleteSpecialMember(CXXMethodDecl *MD,
                                      CXXSpecialMemberKind CSM,
                                      InheritedConstructorInfo *ICI,
@@ -10786,9 +10798,8 @@ bool Sema::ShouldDeleteSpecialMember(CXXMethodDecl *MD,
   // [Safe C++] A choice is default-constructible only with a 'default'
   // alternative.
   if (RD->isChoice() && CSM == CXXSpecialMemberKind::DefaultConstructor &&
-      llvm::none_of(RD->decls(), [](const Decl *D) {
-        const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
-        return Alt && Alt->isDefault() && !Alt->isInvalidDecl();
+      llvm::none_of(RD->alternatives(), [](const ChoiceAlternativeDecl *Alt) {
+        return Alt->isDefault() && !Alt->isInvalidDecl();
       })) {
     if (Diagnose)
       Diag(RD->getLocation(), diag::note_safecxx_choice_no_default) << RD;
@@ -10878,34 +10889,21 @@ bool Sema::ShouldDeleteSpecialMember(CXXMethodDecl *MD,
   if (RD->isChoice()) {
     if (CSM == CXXSpecialMemberKind::DefaultConstructor)
       return false;
-    CXXSpecialMemberKind PayloadCSM = CSM;
-    if (CSM == CXXSpecialMemberKind::CopyAssignment)
-      PayloadCSM = CXXSpecialMemberKind::CopyConstructor;
-    else if (CSM == CXXSpecialMemberKind::MoveAssignment)
-      PayloadCSM = CXXSpecialMemberKind::MoveConstructor;
-    SpecialMemberDeletionInfo PayloadSMI(*this, MD, PayloadCSM, ICI, Diagnose);
-    PayloadSMI.InChoicePayload = true;
-    for (Decl *D : RD->decls()) {
-      auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
-      FieldDecl *Payload = Alt ? Alt->getStorageField() : nullptr;
-      if (Payload && !Payload->isInvalidDecl() &&
-          PayloadSMI.shouldDeleteForField(Payload))
-        return true;
-    }
+    CXXSpecialMemberKind PayloadCSM = getSafeCxxPayloadSpecialMember(CSM);
+    auto IsDeletedFor = [&](CXXSpecialMemberKind Kind) {
+      SpecialMemberDeletionInfo PayloadSMI(*this, MD, Kind, ICI, Diagnose);
+      PayloadSMI.InChoicePayload = true;
+      return llvm::any_of(RD->alternatives(),
+                          [&](const ChoiceAlternativeDecl *Alt) {
+                            FieldDecl *Payload = Alt->getStorageField();
+                            return Payload && !Payload->isInvalidDecl() &&
+                                   PayloadSMI.shouldDeleteForField(Payload);
+                          });
+    };
     // Assignment also destroys the target's payload.
-    if (PayloadCSM != CSM) {
-      SpecialMemberDeletionInfo DtorSMI(
-          *this, MD, CXXSpecialMemberKind::Destructor, ICI, Diagnose);
-      DtorSMI.InChoicePayload = true;
-      for (Decl *D : RD->decls()) {
-        auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
-        FieldDecl *Payload = Alt ? Alt->getStorageField() : nullptr;
-        if (Payload && !Payload->isInvalidDecl() &&
-            DtorSMI.shouldDeleteForField(Payload))
-          return true;
-      }
-    }
-    return false;
+    return IsDeletedFor(PayloadCSM) ||
+           (PayloadCSM != CSM &&
+            IsDeletedFor(CXXSpecialMemberKind::Destructor));
   }
 
   SpecialMemberDeletionInfo SMI(*this, MD, CSM, ICI, Diagnose);
@@ -13285,12 +13283,7 @@ bool Sema::isSafeCxxStd2InitializerList(QualType Ty, QualType *Element) {
       Arguments[0].getKind() != TemplateArgument::Type)
     return false;
   const IdentifierInfo *II = Template->getIdentifier();
-  if (!II || !II->isStr("initializer_list"))
-    return false;
-  const auto *NS =
-      dyn_cast<NamespaceDecl>(Template->getDeclContext()->getRedeclContext());
-  if (!NS || !NS->getIdentifier() || !NS->getIdentifier()->isStr("std2") ||
-      !NS->getParent()->getRedeclContext()->isTranslationUnit())
+  if (!II || !II->isStr("initializer_list") || !Template->isInStd2Namespace())
     return false;
   if (Element)
     *Element = Arguments[0].getAsType();
@@ -15079,18 +15072,13 @@ ComputeDefaultedSpecialMemberExceptionSpec(
   // destroys the target's payload and constructs the source's. The default
   // constructor stores only the tag.
   if (ClassDecl->isChoice()) {
-    CXXSpecialMemberKind PayloadCSM = CSM;
-    if (CSM == CXXSpecialMemberKind::CopyAssignment)
-      PayloadCSM = CXXSpecialMemberKind::CopyConstructor;
-    else if (CSM == CXXSpecialMemberKind::MoveAssignment)
-      PayloadCSM = CXXSpecialMemberKind::MoveConstructor;
+    CXXSpecialMemberKind PayloadCSM = getSafeCxxPayloadSpecialMember(CSM);
     SpecialMemberExceptionSpecInfo PayloadInfo(S, MD, PayloadCSM, ICI,
                                                MD->getLocation());
     if (CSM == CXXSpecialMemberKind::DefaultConstructor)
       return PayloadInfo.ExceptSpec;
-    for (Decl *D : ClassDecl->decls()) {
-      auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
-      FieldDecl *Payload = Alt ? Alt->getStorageField() : nullptr;
+    for (ChoiceAlternativeDecl *Alt : ClassDecl->alternatives()) {
+      FieldDecl *Payload = Alt->getStorageField();
       if (!Payload || Payload->isInvalidDecl())
         continue;
       PayloadInfo.visitField(Payload);

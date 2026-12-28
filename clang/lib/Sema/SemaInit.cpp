@@ -6823,18 +6823,14 @@ void InitializationSequence::InitializeFrom(Sema &S,
   // [Safe C++] A '.a(args)' initializer of a choice takes its choice type
   // from the entity being initialized. Initializing another class, its
   // constructors' parameters give it a type (see TryCopyInitialization).
-  auto IsUnresolvedChoice = [](Expr *E) {
-    auto *Choice = dyn_cast<SafeCxxChoiceExpr>(E->IgnoreParens());
-    return Choice && !Choice->getAlternative() &&
-           Choice->getType()->isPlaceholderType();
-  };
   QualType EntityType = Entity.getType().getNonReferenceType();
   const auto *EntityRecord = EntityType->getAsCXXRecordDecl();
   bool ForConstructor = EntityRecord && !EntityRecord->isChoice() &&
                         !EntityType->isDependentType();
-  if (Args.size() == 1 && IsUnresolvedChoice(Args[0]) && !ForConstructor) {
+  if (Args.size() == 1 && SafeCxxChoiceExpr::getUnresolved(Args[0]) &&
+      !ForConstructor) {
     ExprResult Resolved = S.ResolveSafeCxxChoiceExpr(
-        cast<SafeCxxChoiceExpr>(Args[0]->IgnoreParens()), Entity.getType(),
+        SafeCxxChoiceExpr::getUnresolved(Args[0]), Entity.getType(),
         /*Diagnose=*/true);
     if (Resolved.isInvalid()) {
       SetFailed(FK_PlaceholderType);
@@ -6849,7 +6845,7 @@ void InitializationSequence::InitializeFrom(Sema &S,
   // something of dependent type.
   for (unsigned I = 0, E = Args.size(); I != E; ++I)
     if (Args[I]->getType()->isNonOverloadPlaceholderType() &&
-        !(ForConstructor && IsUnresolvedChoice(Args[I]))) {
+        !(ForConstructor && SafeCxxChoiceExpr::getUnresolved(Args[I]))) {
       // FIXME: should we be doing this here?
       ExprResult result = S.CheckPlaceholderExpr(Args[I]);
       if (result.isInvalid()) {
@@ -7818,10 +7814,7 @@ PerformConstructorInitialization(Sema &S,
   if (NumArgs == 1 &&
       S.isSafeCxxImplicitCopyRestricted(Constructor, Args.front(),
                                         Args.front()->getExprLoc()))
-    S.Diag(Args.front()->getExprLoc(), diag::err_safecxx_implicit_copy)
-        << Args.front()->getType().getUnqualifiedType()
-        << Args.front()->getSourceRange()
-        << S.safeCxxPrefixFixIts(Args.front(), "cpy");
+    S.diagnoseSafeCxxImplicitCopy(Args.front());
 
   // Determine the arguments required to actually perform the constructor
   // call.

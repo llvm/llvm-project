@@ -265,22 +265,17 @@ void AggExprEmitter::VisitUnaryRel(UnaryOperator *E) {
     return;
   }
 
+  // A relocated value that is not used is destroyed.
+  if (Dest.isIgnored() && T.isDestructedType()) {
+    CGF.EmitSafeCxxDrop(E->getSubExpr(), E);
+    return;
+  }
+
   // A parameter its caller destroys is moved from, not relocated: the
   // caller destroys what is left.
   if (const CXXConstructorDecl *Move =
           CGF.getSafeCxxCallerDestroyedParamMove(E->getSubExpr())) {
     LValue Src = CGF.EmitLValue(E->getSubExpr());
-    if (Dest.isIgnored()) {
-      // A value relocated unused is destroyed: move it into a temporary
-      // that is destroyed at once.
-      RawAddress Tmp = CGF.CreateMemTemp(T, "rel.tmp");
-      CGF.EmitSafeCxxMoveConstruct(Move, Tmp, Src.getAddress(),
-                                   E->getExprLoc());
-      if (QualType::DestructionKind Kind = T.isDestructedType())
-        CGF.emitDestroy(Tmp, T, CGF.getDestroyer(Kind),
-                        /*useEHCleanupForArray=*/false);
-      return;
-    }
     CGF.EmitSafeCxxMoveConstruct(Move, Dest.getAddress(), Src.getAddress(),
                                  E->getExprLoc());
     return;
@@ -299,26 +294,15 @@ void AggExprEmitter::VisitUnaryRel(UnaryOperator *E) {
   }
 
   LValue Src = CGF.EmitLValue(E->getSubExpr());
-  auto ClearFlag = [&] {
-    if (Flag.isValid())
-      CGF.Builder.CreateStore(CGF.Builder.getFalse(), Flag);
-  };
-  if (Dest.isIgnored()) {
-    // The relocated value would be destroyed unused: destroy it in place. The
-    // flag is cleared first, so that the variable's cleanup doesn't destroy it
-    // again if the destructor throws.
-    ClearFlag();
-    if (QualType::DestructionKind Kind = T.isDestructedType())
-      CGF.emitDestroy(Src.getAddress(), T, CGF.getDestroyer(Kind),
-                      /*useEHCleanupForArray=*/false);
-  } else {
-    ASTContext &Ctx = CGF.getContext();
-    CharUnits Size = Dest.mayOverlap() ? Ctx.getTypeInfoDataSizeInChars(T).Width
-                                       : Ctx.getTypeSizeInChars(T);
-    CGF.Builder.CreateMemCpy(Dest.getAddress(), Src.getAddress(),
-                             CGF.CGM.getSize(Size), Dest.isVolatile());
-    ClearFlag();
-  }
+  if (Dest.isIgnored())
+    return;
+  ASTContext &Ctx = CGF.getContext();
+  CharUnits Size = Dest.mayOverlap() ? Ctx.getTypeInfoDataSizeInChars(T).Width
+                                     : Ctx.getTypeSizeInChars(T);
+  CGF.Builder.CreateMemCpy(Dest.getAddress(), Src.getAddress(),
+                           CGF.CGM.getSize(Size), Dest.isVolatile());
+  if (Flag.isValid())
+    CGF.Builder.CreateStore(CGF.Builder.getFalse(), Flag);
 }
 
 /// EmitAggLoadOfLValue - Given an expression with aggregate type that

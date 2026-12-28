@@ -491,6 +491,10 @@ public:
 
   bool isInStdNamespace() const;
 
+  /// Whether this is declared in the top-level namespace `std2`, the standard
+  /// library of Safe C++.
+  bool isInStd2Namespace() const;
+
   // Return true if this is a FileContext Decl.
   bool isFileContextDecl() const;
 

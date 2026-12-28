@@ -906,9 +906,8 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
   case tok::period:
     // Safe C++: '.' identifier ['(' expression-list ')'] constructs the
     // choice that the surrounding initialization expects.
-    if (getLangOpts().CPlusPlus && NextToken().is(tok::identifier) &&
-        PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
-                                   Tok.getLocation())) {
+    if (NextToken().is(tok::identifier) &&
+        isSafeCxxSafetyOn(Tok.getLocation())) {
       Res = ParseSafeCxxChoiceDotExpression();
       break;
     }
@@ -1237,7 +1236,7 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
     SourceLocation SavedLoc = ConsumeToken();
     // Safe C++ '&' 'const' cast-expression: a pointer to const, which also
     // binds a const lvalue reference.
-    if (Tok.is(tok::kw_const) && isSafeCxxBorrowCaret(SavedLoc)) {
+    if (Tok.is(tok::kw_const) && isSafeCxxSafetyOn(SavedLoc)) {
       ConsumeToken();
       return ParseSafeCxxAddrOfOperand(SavedLoc, /*IsAddr=*/false,
                                        /*IsConst=*/true);
@@ -1665,7 +1664,7 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
     return ParseObjCAtExpression(AtLoc);
   }
   case tok::caret:
-    if (isSafeCxxBorrowCaret(Tok.getLocation())) {
+    if (isSafeCxxSafetyOn(Tok.getLocation())) {
       if (NotPrimaryExpression)
         *NotPrimaryExpression = true;
       return ParseSafeCxxBorrowExpression();
@@ -2086,7 +2085,7 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
       SmallString<16> Buffer;
       bool Invalid = false;
       StringRef Spelling = PP.getSpelling(Tok, Buffer, &Invalid);
-      if (Invalid || !isSafeCxxBorrowCaret(Tok.getLocation()) ||
+      if (Invalid || !isSafeCxxSafetyOn(Tok.getLocation()) ||
           Spelling.size() < 2 || Spelling[0] != '.' || !isDigit(Spelling[1]))
         return LHS;
       LHS = ParseSafeCxxTupleElementAccess(LHS, tok::unknown, SourceLocation());
@@ -2101,7 +2100,7 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
 
       // Safe C++ tuple element access, 't. 0' or 'p->0'.
       if (Tok.is(tok::numeric_constant) &&
-          isSafeCxxBorrowCaret(Tok.getLocation())) {
+          isSafeCxxSafetyOn(Tok.getLocation())) {
         LHS = ParseSafeCxxTupleElementAccess(LHS, OpKind, OpLoc);
         break;
       }
@@ -3114,7 +3113,7 @@ Parser::ParseParenExpression(ParenParseOption &ExprType, bool StopIfCastExpr,
           Result.get(), OpenLoc, RParenLoc, OMPDimensions, OMPBracketsRanges);
     }
     return Result;
-  } else if (isSafeCxxBorrowCaret(OpenLoc)) {
+  } else if (isSafeCxxSafetyOn(OpenLoc)) {
     Result = ParseSafeCxxParenOrTupleExpression(ExprType, T);
     if (ExprType == ParenParseOption::FoldExpr)
       return Result;

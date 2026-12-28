@@ -9776,9 +9776,8 @@ ExprResult Sema::ActOnConditionalOp(SourceLocation QuestionLoc,
   // Safe C++: an operand written '.some(x)' or '.none' takes its choice type
   // from the other operand.
   auto ResolveFrom = [&](Expr *&E, const Expr *Other) {
-    auto *Alternative = dyn_cast<SafeCxxChoiceExpr>(E->IgnoreParens());
-    if (!Alternative ||
-        E->getType() != Context.SafeCxxChoiceAlternativeTy)
+    SafeCxxChoiceExpr *Alternative = SafeCxxChoiceExpr::getUnresolved(E);
+    if (!Alternative)
       return true;
     const CXXRecordDecl *Choice = Other->getType()->getAsCXXRecordDecl();
     if (!Choice || !Choice->isChoice())
@@ -17024,10 +17023,8 @@ ExprResult Sema::BuildBinOp(Scope *S, SourceLocation OpLoc,
   }
 
   // [Safe C++] 'x = .a(args)' constructs a value of the choice type of 'x'.
-  if (auto *Choice = dyn_cast<SafeCxxChoiceExpr>(RHSExpr->IgnoreParens());
-      Choice && Opc == BO_Assign && !Choice->getAlternative() &&
-      Choice->getType()->isPlaceholderType() &&
-      !LHSExpr->isTypeDependent()) {
+  if (SafeCxxChoiceExpr *Choice = SafeCxxChoiceExpr::getUnresolved(RHSExpr);
+      Choice && Opc == BO_Assign && !LHSExpr->isTypeDependent()) {
     ExprResult Resolved = ResolveSafeCxxChoiceExpr(Choice, LHSExpr->getType(),
                                                    /*Diagnose=*/true);
     if (Resolved.isInvalid())

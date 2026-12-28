@@ -532,9 +532,7 @@ public:
 
   std::string rustRecord(const CXXRecordDecl *RD, ArrayRef<LifetimeArg> &Args) {
     unsigned N = Ctx.getNumClassLifetimeParams(RD);
-    unsigned NumNamed = 0;
-    if (auto Named = Ctx.getClassLifetimeParams(RD))
-      NumNamed = Named->size();
+    unsigned NumNamed = Ctx.getNumNamedClassLifetimes(RD);
     ArrayRef<LifetimeArg> Mine = Args.take_front(N);
     Args = Args.drop_front(std::min<size_t>(N, Args.size()));
     std::vector<std::string> Lifetimes;
@@ -545,17 +543,9 @@ public:
         Mine.drop_front(std::min<size_t>(NumNamed, Mine.size()));
     std::vector<std::string> TypeArgs;
     if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD))
-      for (const TemplateArgument &A : Spec->getTemplateArgs().asArray()) {
-        auto AddType = [&](const TemplateArgument &Arg) {
-          if (Arg.getKind() == TemplateArgument::Type)
-            TypeArgs.push_back(rustType(Arg.getAsType(), Invented));
-        };
-        if (A.getKind() == TemplateArgument::Pack)
-          for (const TemplateArgument &P : A.pack_elements())
-            AddType(P);
-        else
-          AddType(A);
-      }
+      forEachTypeArgument(Spec->getTemplateArgs().asArray(), [&](QualType T) {
+        TypeArgs.push_back(rustType(T, Invented));
+      });
     auto Generic = [&](StringRef Name) {
       std::vector<std::string> All = Lifetimes;
       All.insert(All.end(), TypeArgs.begin(), TypeArgs.end());
@@ -1031,10 +1021,9 @@ public:
     J.arrayBegin();
     if (RD->hasDefinition()) {
       if (RD->isChoice()) {
-        for (const Decl *D : RD->decls())
-          if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D))
-            Member(Alt->getName(),
-                   Alt->hasPayload() ? Alt->getPayloadType() : QualType());
+        for (const ChoiceAlternativeDecl *Alt : RD->alternatives())
+          Member(Alt->getName(),
+                 Alt->hasPayload() ? Alt->getPayloadType() : QualType());
       } else {
         for (const FieldDecl *F : RD->fields())
           Member(F->getName(), F->getType());

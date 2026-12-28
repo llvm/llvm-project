@@ -1645,10 +1645,7 @@ Sema::BuildCXXTypeConstructExpr(TypeSourceInfo *TInfo,
   // [Safe C++] 'T(.a(args))' is a direct-initialization, so that the choice
   // type of '.a' comes from T or its constructors.
   bool UnresolvedChoiceArg =
-      Exprs.size() == 1 &&
-      Exprs[0]->getType()->isSpecificPlaceholderType(
-          BuiltinType::SafeCxxChoiceAlternative) &&
-      isa<SafeCxxChoiceExpr>(Exprs[0]->IgnoreParens());
+      Exprs.size() == 1 && SafeCxxChoiceExpr::getUnresolved(Exprs[0]);
   if (Exprs.size() == 1 && !ListInitialization &&
       !isa<InitListExpr>(Exprs[0]) && !UnresolvedChoiceArg) {
     Expr *Arg = Exprs[0];

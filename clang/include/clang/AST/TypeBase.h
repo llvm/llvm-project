@@ -8074,22 +8074,13 @@ void printTemplateArgumentList(raw_ostream &OS,
                                const PrintingPolicy &Policy,
                                const TemplateParameterList *TPL = nullptr);
 
-/// Print the arguments of a Safe C++ tuple type as the type is written:
-/// `(T, U)`, `(T, )` for one element, or `()`. Packs are flattened.
-void printSafeCxxTupleArguments(raw_ostream &OS,
+/// If \p TD is the template of the Safe C++ tuple, array or dyn types, print
+/// its specialization for \p Args as the type is written and return true:
+/// `(T, U)`, `(T, )` for one element, `()`, `[T; N]`, `dyn I + send + sync`.
+/// Packs in a tuple are flattened.
+bool printSafeCxxSpecialization(raw_ostream &OS, const TemplateDecl *TD,
                                 ArrayRef<TemplateArgument> Args,
                                 const PrintingPolicy &Policy);
-
-/// Print the arguments of a Safe C++ array type as the type is written:
-/// `[T; N]`.
-void printSafeCxxArrayArguments(raw_ostream &OS,
-                                ArrayRef<TemplateArgument> Args,
-                                const PrintingPolicy &Policy);
-
-/// Print the arguments of a Safe C++ dyn type as the type is written:
-/// `dyn I`, `dyn I + send + sync`.
-void printSafeCxxDynArguments(raw_ostream &OS, ArrayRef<TemplateArgument> Args,
-                              const PrintingPolicy &Policy);
 
 /// Make a best-effort determination of whether the type T can be produced by
 /// substituting Args into the default argument of Param.

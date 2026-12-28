@@ -25,8 +25,6 @@
 // are those of the object: the lifetimes of the object type of an explicit
 // object parameter and those the class's template arguments bring into the
 // signature are the class's, at a call those of the object called on.
-//  - A base class subobject's regions are fresh regions equal to every
-//    region of the object.
 //
 // Variance (ASTContext::collectLifetimeVariance): a position under a mutable
 // borrow or a pointer to non-const, or a lifetime argument of a class for a
@@ -101,15 +99,8 @@ static void collectDropUses(const ASTContext &Ctx, QualType T,
   // argument brings, in order.
   if (auto Named = Ctx.getClassLifetimeParams(RD))
     Uses.append(Named->size(), true);
-  auto Visit = [&](const TemplateArgument &Arg, auto &Self) -> void {
-    if (Arg.getKind() == TemplateArgument::Type)
-      collectDropUses(Ctx, Arg.getAsType(), Uses);
-    else if (Arg.getKind() == TemplateArgument::Pack)
-      for (const TemplateArgument &Elem : Arg.pack_elements())
-        Self(Elem, Self);
-  };
-  for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray())
-    Visit(Arg, Visit);
+  forEachTypeArgument(Spec->getTemplateArgs().asArray(),
+                      [&](QualType T) { collectDropUses(Ctx, T, Uses); });
   if (Uses.size() - Begin != N)
     All(true);
 }

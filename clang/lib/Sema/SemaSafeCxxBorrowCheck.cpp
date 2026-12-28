@@ -128,7 +128,7 @@ void Sema::CheckSafeCxxDefaultInitialization(SourceLocation Loc,
   if ((!Inherited &&
        (!Ctor->isDefaultConstructor() || Ctor->isUserProvided())) ||
       Ctor->isTrivial() || Ctor->isDeleted() || Loc.isInvalid() ||
-      !PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc))
+      !isSafeCxxSafetyOn(Loc))
     return;
   // Inside the definition of a defaulted constructor, whether the object was
   // zero-initialized first is known only where that constructor is called,
@@ -208,9 +208,7 @@ void Sema::CheckSafeCxxNonLocalInitializer(VarDecl *VD) {
   const Expr *Init = VD->getInit();
   if (!Init || Init->containsErrors() || Init->isInstantiationDependent() ||
       VD->isConstexpr() || VD->isTemplated() ||
-      VD->getType()->isDependentType() ||
-      !PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
-                                  VD->getLocation()))
+      VD->getType()->isDependentType() || !isSafeCxxSafetyOn(VD->getLocation()))
     return;
   // The initializer runs as if in a function of its own.
   QualType T = Context.getFunctionType(Context.VoidTy, {},

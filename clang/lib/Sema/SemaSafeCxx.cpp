@@ -323,11 +323,8 @@ static bool isFailedAssert(Sema &S, const CallExpr *CE,
     return false;
   return llvm::all_of(CE->arguments(), [](const Expr *Arg) {
     const Expr *E = Arg->IgnoreParenImpCasts();
-    while (const auto *UO = dyn_cast<UnaryOperator>(E)) {
-      if (UO->getOpcode() != UO_Extension)
-        return false;
-      E = UO->getSubExpr()->IgnoreParenImpCasts();
-    }
+    if (isa<UnaryOperator>(E))
+      return false;
     return !Arg->getType()->isPointerType() ||
            isa<StringLiteral, PredefinedExpr, SourceLocExpr>(E);
   });
@@ -1958,10 +1955,9 @@ static void forEachDestroyedSubobject(const CXXDestructorDecl *Dtor,
   const CXXRecordDecl *RD = Dtor->getParent();
   if (RD->isChoice()) {
     // A choice destroys its active payload, never its storage union.
-    for (const Decl *D : RD->decls())
-      if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D))
-        if (const FieldDecl *Payload = Alt->getStorageField())
-          Visit(Payload->getType());
+    for (const ChoiceAlternativeDecl *Alt : RD->alternatives())
+      if (const FieldDecl *Payload = Alt->getStorageField())
+        Visit(Payload->getType());
   } else if (!RD->isUnion()) {
     for (const FieldDecl *Field : RD->fields())
       if (!Field->isSafeCxxPhantomData())
@@ -1988,15 +1984,7 @@ static void forEachOwnedElement(const CXXDestructorDecl *Dtor,
   const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
   if (!Spec || !Dtor->hasAttr<SafeCxxDropOnlyAttr>())
     return;
-  auto VisitArg = [&](const TemplateArgument &Arg, auto &Self) -> void {
-    if (Arg.getKind() == TemplateArgument::Type)
-      Visit(Arg.getAsType());
-    else if (Arg.getKind() == TemplateArgument::Pack)
-      for (const TemplateArgument &Elem : Arg.pack_elements())
-        Self(Elem, Self);
-  };
-  for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray())
-    VisitArg(Arg, VisitArg);
+  forEachTypeArgument(Spec->getTemplateArgs().asArray(), Visit);
 }
 
 /// The destructor that destroying an object of type \p T runs, or null if it
@@ -2481,8 +2469,7 @@ static void noteUnsafeCallee(Sema &S, const FunctionDecl *Callee) {
       !Def->isTemplated() && !Def->isTemplateInstantiation() &&
       !Def->getTemplateInstantiationPattern() && !IsLambda &&
       !(isa<CXXMethodDecl>(Def) && cast<CXXMethodDecl>(Def)->isVirtual()) &&
-      !Def->isInvalidDecl() &&
-      S.PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc);
+      !Def->isInvalidDecl() && S.isSafeCxxSafetyOn(Loc);
   SourceLocation Insert;
   if (CanBeSafe) {
     UnsafeOperationFinder Finder(S, /*StopAtFirst=*/true);

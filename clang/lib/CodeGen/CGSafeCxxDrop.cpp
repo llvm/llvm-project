@@ -382,14 +382,11 @@ struct SafeCxxBindingPartialDestroy final : EHScopeStack::Cleanup {
   Address Addr;
   QualType Ty;
   RawAddress Active;
-  SmallVector<std::pair<CodeGenFunction::SafeCxxSubobjectPath, RawAddress>, 1>
-      MemberFlags;
+  CodeGenFunction::SafeCxxSubobjectFlags MemberFlags;
   SafeCxxBindingPartialDestroy(
       Address Addr, QualType Ty, RawAddress Active,
-      ArrayRef<std::pair<CodeGenFunction::SafeCxxSubobjectPath, RawAddress>>
-          MemberFlags)
-      : Addr(Addr), Ty(Ty), Active(Active),
-        MemberFlags(MemberFlags.begin(), MemberFlags.end()) {}
+      const CodeGenFunction::SafeCxxSubobjectFlags &MemberFlags)
+      : Addr(Addr), Ty(Ty), Active(Active), MemberFlags(MemberFlags) {}
   void Emit(CodeGenFunction &CGF, Flags) override;
 };
 } // namespace
@@ -537,6 +534,35 @@ void SafeCxxBindingPartialDestroy::Emit(CodeGenFunction &CGF, Flags) {
   CGF.EmitBlock(ContBB);
 }
 
+/// The flag that \p Flags holds for \p D, or an invalid address.
+template <typename DeclT>
+static RawAddress
+lookUpFlag(const llvm::DenseMap<const DeclT *, RawAddress> &Flags,
+           const DeclT *D) {
+  auto It = Flags.find(D);
+  return It == Flags.end() ? RawAddress::invalid() : It->second;
+}
+
+RawAddress CodeGenFunction::createSafeCxxDropFlag(const Twine &Name) {
+  RawAddress Flag =
+      CreateTempAlloca(Builder.getInt1Ty(), CharUnits::One(), Name + ".owned");
+  Builder.CreateStore(Builder.getTrue(), Flag);
+  return Flag;
+}
+
+void CodeGenFunction::createSafeCxxFieldDropFlags(
+    const ValueDecl *D, ArrayRef<SafeCxxSubobjectPath> Paths,
+    SafeCxxSubobjectFlags &Flags) {
+  Flags.clear();
+  for (const SafeCxxSubobjectPath &Path : Paths) {
+    std::string Name = D->getName().str();
+    for (const SafeCxxSubobject &St : Path)
+      Name += "." +
+              (St.Field ? St.Field->getName().str() : std::to_string(St.Index));
+    Flags.push_back({Path, createSafeCxxDropFlag(Name)});
+  }
+}
+
 void CodeGenFunction::pushSafeCxxBindingPartialDestroy(const BindingDecl *BD) {
   collectSafeCxxEndedVarsOnce();
   auto It = SafeCxxEndedBindingFields.find(BD);
@@ -551,17 +577,7 @@ void CodeGenFunction::pushSafeCxxBindingPartialDestroy(const BindingDecl *BD) {
   // Each member subobject `rel` or `drp` names has a flag, set while it is
   // owned; the cleanup runs only once one of them has ended a member.
   auto &Flags = SafeCxxBindingFieldDropFlags[BD];
-  Flags.clear();
-  for (const auto &Path : It->second) {
-    std::string Name = BD->getName().str();
-    for (const SafeCxxSubobject &St : Path)
-      Name += "." +
-              (St.Field ? St.Field->getName().str() : std::to_string(St.Index));
-    RawAddress Flag = CreateTempAlloca(Builder.getInt1Ty(), CharUnits::One(),
-                                       Name + ".owned");
-    Builder.CreateStore(Builder.getTrue(), Flag);
-    Flags.push_back({Path, Flag});
-  }
+  createSafeCxxFieldDropFlags(BD, It->second, Flags);
   RawAddress Active = CreateTempAlloca(Builder.getInt1Ty(), CharUnits::One(),
                                        BD->getName() + ".partly");
   Builder.CreateStore(Builder.getFalse(), Active);
@@ -577,13 +593,12 @@ bool CodeGenFunction::markSafeCxxBindingPartlyEnded(const Expr *Operand) {
       getSafeCxxEndedBindingField(getContext(), Operand, Path, Owner);
   if (!BD)
     return true;
-  auto Active = SafeCxxBindingPartialActive.find(BD);
-  auto OwnerFlag = SafeCxxDropFlags.find(Owner);
-  if (Active == SafeCxxBindingPartialActive.end() ||
-      OwnerFlag == SafeCxxDropFlags.end())
+  RawAddress Active = lookUpFlag(SafeCxxBindingPartialActive, BD);
+  RawAddress OwnerFlag = lookUpFlag(SafeCxxDropFlags, Owner);
+  if (!Active.isValid() || !OwnerFlag.isValid())
     return false;
-  Builder.CreateStore(Builder.getFalse(), OwnerFlag->second);
-  Builder.CreateStore(Builder.getTrue(), Active->second);
+  Builder.CreateStore(Builder.getFalse(), OwnerFlag);
+  Builder.CreateStore(Builder.getTrue(), Active);
   return true;
 }
 
@@ -591,24 +606,10 @@ void CodeGenFunction::pushSafeCxxPartialDestroy(const VarDecl *D,
                                                 Address Addr) {
   // Each subobject `rel` or `drp` names has a flag, set while it is owned;
   // the variable itself has one too if they also name all of it.
-  auto &Flags = SafeCxxFieldDropFlags[D];
-  Flags.clear();
-  for (const auto &Path : SafeCxxEndedFields.lookup(D)) {
-    std::string Name = D->getName().str();
-    for (const SafeCxxSubobject &St : Path)
-      Name += "." +
-              (St.Field ? St.Field->getName().str() : std::to_string(St.Index));
-    RawAddress Flag = CreateTempAlloca(Builder.getInt1Ty(), CharUnits::One(),
-                                       Name + ".owned");
-    Builder.CreateStore(Builder.getTrue(), Flag);
-    Flags.push_back({Path, Flag});
-  }
-  if (SafeCxxEndedVars->count(D)) {
-    RawAddress Flag = CreateTempAlloca(Builder.getInt1Ty(), CharUnits::One(),
-                                       D->getName() + ".owned");
-    Builder.CreateStore(Builder.getTrue(), Flag);
-    SafeCxxDropFlags.insert_or_assign(D, Flag);
-  }
+  createSafeCxxFieldDropFlags(D, SafeCxxEndedFields.lookup(D),
+                              SafeCxxFieldDropFlags[D]);
+  if (SafeCxxEndedVars->count(D))
+    SafeCxxDropFlags.insert_or_assign(D, createSafeCxxDropFlag(D->getName()));
   // The operand of a match may be a temporary of a conditionally evaluated
   // expression.
   pushFullExprCleanup<SafeCxxPartialDestroy>(
@@ -618,8 +619,7 @@ void CodeGenFunction::pushSafeCxxPartialDestroy(const VarDecl *D,
 void CodeGenFunction::emitSafeCxxPartialDestroy(Address Addr, QualType Ty,
                                                 const VarDecl *D) {
   SafeCxxDropNode Root(SafeCxxFieldDropFlags.lookup(D));
-  if (auto It = SafeCxxDropFlags.find(D); It != SafeCxxDropFlags.end())
-    Root.Flag = It->second;
+  Root.Flag = lookUpFlag(SafeCxxDropFlags, D);
   emitSafeCxxDestroyOwned(*this, Addr, Ty, Root);
 }
 
@@ -642,9 +642,7 @@ void CodeGenFunction::pushSafeCxxDropFlag(const VarDecl *D) {
 
   // The flag is set each time the variable is initialized, and the
   // destructor cleanup just pushed runs only while it is set.
-  RawAddress Flag = CreateTempAlloca(Builder.getInt1Ty(), CharUnits::One(),
-                                     D->getName() + ".owned");
-  Builder.CreateStore(Builder.getTrue(), Flag);
+  RawAddress Flag = createSafeCxxDropFlag(D->getName());
   Scope.setActiveFlag(Flag);
   Scope.setTestFlagInNormalCleanup();
   Scope.setTestFlagInEHCleanup();
@@ -676,8 +674,8 @@ void CodeGenFunction::EmitSafeCxxAutoVarCleanup(
   }
   if (!Deferred)
     return;
-  if (auto It = SafeCxxDropFlags.find(&D); It != SafeCxxDropFlags.end())
-    Builder.CreateStore(Builder.getFalse(), It->second);
+  if (RawAddress Flag = lookUpFlag(SafeCxxDropFlags, &D); Flag.isValid())
+    Builder.CreateStore(Builder.getFalse(), Flag);
   if (auto It = SafeCxxFieldDropFlags.find(&D);
       It != SafeCxxFieldDropFlags.end())
     for (const auto &PathFlag : It->second)
@@ -685,11 +683,8 @@ void CodeGenFunction::EmitSafeCxxAutoVarCleanup(
 }
 
 RawAddress CodeGenFunction::getSafeCxxDropFlag(const Expr *Operand) {
-  if (const VarDecl *VD = getSafeCxxEndedVar(Operand)) {
-    if (auto It = SafeCxxDropFlags.find(VD); It != SafeCxxDropFlags.end())
-      return It->second;
-    return RawAddress::invalid();
-  }
+  if (const VarDecl *VD = getSafeCxxEndedVar(Operand))
+    return lookUpFlag(SafeCxxDropFlags, VD);
   CodeGenFunction::SafeCxxSubobjectPath Path;
   if (const VarDecl *VD = getSafeCxxEndedField(getContext(), Operand, Path)) {
     if (auto It = SafeCxxFieldDropFlags.find(VD);
@@ -736,10 +731,6 @@ LValue CodeGenFunction::EmitSafeCxxRelocatingAssign(const BinaryOperator *E) {
     if (const auto *B = dyn_cast<BindingDecl>(DRE->getDecl());
         B && B->getBinding() && getSafeCxxPayloadChoice(B->getBinding()))
       BD = B;
-  auto FlagOf = [](const auto &Flags, const auto *D) {
-    auto It = Flags.find(D);
-    return It == Flags.end() ? RawAddress::invalid() : It->second;
-  };
   SmallVector<RawAddress, 4> Flags;
   const VarDecl *Owner = getSafeCxxEndedVar(L);
   SafeCxxSubobjectPath Path;
@@ -748,8 +739,8 @@ LValue CodeGenFunction::EmitSafeCxxRelocatingAssign(const BinaryOperator *E) {
     // if a part was: then the cleanup of the binding owns the rest.
     SafeCxxDropNode Node(SafeCxxBindingFieldDropFlags.lookup(BD));
     Node.collectFlags(Flags);
-    RawAddress Owned = FlagOf(SafeCxxDropFlags, Owner);
-    RawAddress Partly = FlagOf(SafeCxxBindingPartialActive, BD);
+    RawAddress Owned = lookUpFlag(SafeCxxDropFlags, Owner);
+    RawAddress Partly = lookUpFlag(SafeCxxBindingPartialActive, BD);
     llvm::BasicBlock *ContBB = nullptr;
     llvm::Value *IsPartly = nullptr;
     if (Owned.isValid()) {
@@ -770,7 +761,7 @@ LValue CodeGenFunction::EmitSafeCxxRelocatingAssign(const BinaryOperator *E) {
     }
   } else if (Owner) {
     SafeCxxDropNode Node(SafeCxxFieldDropFlags.lookup(Owner));
-    Node.Flag = FlagOf(SafeCxxDropFlags, Owner);
+    Node.Flag = lookUpFlag(SafeCxxDropFlags, Owner);
     Node.collectFlags(Flags);
     emitSafeCxxDestroyOwned(*this, Addr, Ty, Node);
   } else {
@@ -838,4 +829,34 @@ void CodeGenFunction::EmitSafeCxxMoveConstruct(const CXXConstructorDecl *Ctor,
                          /*Delegating=*/false, Dest, Args,
                          AggValueSlot::DoesNotOverlap, Loc,
                          /*NewPointerIsChecked=*/false);
+}
+
+void CodeGenFunction::EmitSafeCxxDrop(const Expr *Operand, const Expr *E) {
+  QualType T = Operand->getType();
+  QualType::DestructionKind Kind = T.isDestructedType();
+  if (!Kind)
+    return;
+  // A parameter its caller destroys is moved into a temporary that is
+  // destroyed now; the caller destroys what is left.
+  if (const CXXConstructorDecl *Move =
+          getSafeCxxCallerDestroyedParamMove(Operand)) {
+    LValue LV = EmitLValue(Operand);
+    RawAddress Tmp = CreateMemTemp(T, "drp.tmp");
+    EmitSafeCxxMoveConstruct(Move, Tmp, LV.getAddress(), E->getExprLoc());
+    emitDestroy(Tmp, T, getDestroyer(Kind), /*useEHCleanupForArray=*/false);
+    return;
+  }
+  // Only a variable or a member subobject of one (through '.') has a drop
+  // flag.
+  RawAddress Flag = getSafeCxxDropFlag(Operand);
+  if (!Flag.isValid() || !markSafeCxxBindingPartlyEnded(Operand)) {
+    CGM.ErrorUnsupported(E, "drop of a type with a non-trivial destructor");
+    return;
+  }
+  // The flag is cleared first, so that the variable's cleanup doesn't destroy
+  // the object again if the destructor throws.
+  LValue LV = EmitLValue(Operand);
+  Builder.CreateStore(Builder.getFalse(), Flag);
+  emitDestroy(LV.getAddress(), T, getDestroyer(Kind),
+              /*useEHCleanupForArray=*/false);
 }

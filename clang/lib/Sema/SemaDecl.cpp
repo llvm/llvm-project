@@ -16051,9 +16051,7 @@ static void CheckExplicitObjectParameter(Sema &S, ParmVarDecl *P,
          "explicit parameter in non-cplusplus mode");
   // Safe C++ 'self' parameters are explicit object parameters in any
   // language mode.
-  if (!S.getLangOpts().CPlusPlus23 &&
-      !S.getPreprocessor().isSafeCxxFeatureEnabled(
-          Preprocessor::SafeCxxFeature::Safety, ExplicitThisLoc))
+  if (!S.getLangOpts().CPlusPlus23 && !S.isSafeCxxSafetyOn(ExplicitThisLoc))
     S.Diag(ExplicitThisLoc, diag::err_cxx20_deducing_this)
         << P->getSourceRange();
 
@@ -17076,9 +17074,7 @@ Decl *Sema::ActOnFinishFunctionBody(Decl *dcl, Stmt *Body, bool IsInstantiation,
   // the safety feature is on are checked: a function defined elsewhere, such
   // as a library function marked safe by API notes, is trusted.
   if (FD && Body && !FD->isInvalidDecl() && !FD->isDependentContext() &&
-      !FD->hasSkippedBody() &&
-      PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
-                                 FD->getLocation())) {
+      !FD->hasSkippedBody() && isSafeCxxSafetyOn(FD->getLocation())) {
     if (const auto *FPT = FD->getType()->getAs<FunctionProtoType>();
         FPT && FPT->isSafe())
       CheckSafeFunctionBody(FD, Body);

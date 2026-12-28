@@ -668,7 +668,7 @@ Parser::isCXX11AttributeSpecifier(bool Disambiguate,
 
   // In Safe C++, '[[T; N]; M]' is an array type. An attribute specifier
   // never has a ';' directly inside its outer brackets.
-  if (isSafeCxxBorrowCaret(Tok.getLocation()) && isSafeCxxArrayTypeAhead())
+  if (isSafeCxxSafetyOn(Tok.getLocation()) && isSafeCxxArrayTypeAhead())
     return CXX11AttributeKind::NotAttributeSpecifier;
 
   // No tentative parsing if we don't need to look for ']]' or a lambda.
@@ -873,7 +873,7 @@ Parser::TPResult Parser::TryParsePtrOperatorSeq() {
 
     // A '^^' token where safety is on is two borrow declarators.
     if (Tok.isOneOf(tok::star, tok::amp, tok::caret, tok::ampamp) ||
-        (Tok.is(tok::caretcaret) && isSafeCxxBorrowCaret(Tok.getLocation())) ||
+        (Tok.is(tok::caretcaret) && isSafeCxxSafetyOn(Tok.getLocation())) ||
         (Tok.is(tok::annot_cxxscope) && NextToken().is(tok::star))) {
       // ptr-operator
       bool IsCaret = Tok.isOneOf(tok::caret, tok::caretcaret);
@@ -1166,8 +1166,8 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
   };
   switch (Tok.getKind()) {
   case tok::identifier: {
-    // Safe C++: the keywords 'mut', 'addr', 'rel' and 'drp' start an
-    // expression.
+    // Safe C++: the keywords 'mut', 'addr', 'rel', 'drp' and 'cpy'
+    // start an expression.
     if (isSafeCxxMutKeyword() || isSafeCxxAddrKeyword() ||
         isSafeCxxRelocationKeyword())
       return TPResult::False;

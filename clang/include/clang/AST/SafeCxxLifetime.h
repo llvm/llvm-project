@@ -93,7 +93,6 @@ public:
   Kind getKind() const { return K; }
   bool isUnbound() const { return K == Unbound; }
   bool isUnboundStatic() const { return K == Unbound && Index == 1; }
-  bool isParam() const { return K == FunctionParam || K == ClassParam; }
 
   /// For a function lifetime parameter, the number of enclosing function
   /// types with lifetime parameters between the use and the binder.

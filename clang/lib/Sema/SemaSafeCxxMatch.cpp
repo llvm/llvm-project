@@ -84,12 +84,11 @@ void Sema::ActOnSafeCxxChoiceAlternative(
 
   ChoiceAlternativeDecl *PrevDefault = nullptr;
   unsigned Index = 0;
-  for (Decl *D : Choice->decls())
-    if (auto *Prev = dyn_cast<ChoiceAlternativeDecl>(D)) {
-      ++Index;
-      if (Prev->isDefault() && !PrevDefault)
-        PrevDefault = Prev;
-    }
+  for (ChoiceAlternativeDecl *Prev : Choice->alternatives()) {
+    ++Index;
+    if (Prev->isDefault() && !PrevDefault)
+      PrevDefault = Prev;
+  }
 
   ChoiceAlternativeDecl *Alt = BuildSafeCxxChoiceAlternative(
       Choice, DefaultLoc, NameLoc, Name, PayloadTSI, RParenLoc, Index);
@@ -146,10 +145,7 @@ void Sema::ActOnSafeCxxChoiceAlternativesEnd(Decl *ChoiceDecl) {
 
 void Sema::BuildSafeCxxChoiceStorage(CXXRecordDecl *Choice) {
   assert(!Choice->isDependentContext() && "dependent choice has no storage");
-  SmallVector<ChoiceAlternativeDecl *, 8> Alts;
-  for (Decl *D : Choice->decls())
-    if (auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D))
-      Alts.push_back(Alt);
+  SmallVector<ChoiceAlternativeDecl *, 8> Alts(Choice->alternatives());
 
   SourceLocation Loc = Choice->getLocation();
   auto AddField = [&](RecordDecl *Parent, const IdentifierInfo *Name,
@@ -286,9 +282,7 @@ Sema::BuildSafeCxxChoiceExpr(ChoiceAlternativeDecl *Alt, IdentifierInfo *Name,
   QualType PayloadTy = Alt->getPayloadType();
   SmallVector<Expr *, 4> Inits(Args.begin(), Args.end());
   if (Inits.size() == 1)
-    if (auto *Inner = dyn_cast<SafeCxxChoiceExpr>(Inits[0]->IgnoreParens());
-        Inner && !Inner->getAlternative() &&
-        Inner->getType()->isPlaceholderType()) {
+    if (SafeCxxChoiceExpr *Inner = SafeCxxChoiceExpr::getUnresolved(Inits[0])) {
       ExprResult Resolved =
           ResolveSafeCxxChoiceExpr(Inner, PayloadTy, /*Diagnose=*/true);
       if (Resolved.isInvalid())
@@ -330,6 +324,16 @@ ExprResult Sema::ActOnSafeCxxChoiceDotExpr(
                                    RParenLoc, /*ArgsAsWritten=*/true);
 }
 
+/// The alternative of \p Choice that is named \p Name, or null.
+static ChoiceAlternativeDecl *
+findSafeCxxChoiceAlternative(const CXXRecordDecl *Choice,
+                             const IdentifierInfo *Name) {
+  for (ChoiceAlternativeDecl *Alt : Choice->alternatives())
+    if (Alt->getIdentifier() == Name)
+      return Alt;
+  return nullptr;
+}
+
 ExprResult Sema::ResolveSafeCxxChoiceExpr(SafeCxxChoiceExpr *E, QualType Target,
                                           bool Diagnose) {
   assert(!E->getAlternative() && "choice expression already resolved");
@@ -347,13 +351,8 @@ ExprResult Sema::ResolveSafeCxxChoiceExpr(SafeCxxChoiceExpr *E, QualType Target,
     return ExprError();
 
   Choice = Choice->getDefinition();
-  ChoiceAlternativeDecl *Alt = nullptr;
-  for (Decl *D : Choice->decls())
-    if (auto *A = dyn_cast<ChoiceAlternativeDecl>(D);
-        A && A->getIdentifier() == E->getName()) {
-      Alt = A;
-      break;
-    }
+  ChoiceAlternativeDecl *Alt =
+      findSafeCxxChoiceAlternative(Choice, E->getName());
   if (!Alt) {
     if (Diagnose)
       Diag(E->getNameLoc(), diag::err_safecxx_choice_not_alternative)
@@ -617,16 +616,6 @@ getSafeCxxAggregateParts(ASTContext &Ctx, QualType T,
   return SafeCxxAggregateKind::Aggregate;
 }
 
-static ChoiceAlternativeDecl *
-findSafeCxxChoiceAlternative(const CXXRecordDecl *Choice,
-                             const IdentifierInfo *Name) {
-  for (Decl *D : Choice->decls())
-    if (auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
-        Alt && Alt->getIdentifier() == Name)
-      return Alt;
-  return nullptr;
-}
-
 /// For an lvalue \p Choice of choice type, an lvalue naming the payload of
 /// \p Alt, which has the choice's cv-qualifiers unless it is a reference.
 static Expr *buildSafeCxxChoicePayload(ASTContext &Ctx, Expr *Choice,
@@ -711,9 +700,8 @@ Expr *Sema::BuildSafeCxxChoicePayload(Expr *Choice, ChoiceAlternativeDecl *Alt,
 
 ChoiceAlternativeDecl *
 Sema::getSafeCxxUnwrapAlternative(const CXXRecordDecl *Choice) {
-  for (Decl *D : Choice->decls())
-    if (auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
-        Alt && Alt->hasAttr<SafeCxxUnwrapAttr>())
+  for (ChoiceAlternativeDecl *Alt : Choice->alternatives())
+    if (Alt->hasAttr<SafeCxxUnwrapAttr>())
       return Alt;
   return nullptr;
 }
@@ -1363,9 +1351,9 @@ public:
                                 diag::err_incomplete_type))
         return true;
       SmallVector<SafeCxxPattern *, 4> Branches;
-      for (Decl *D : Choice->getDefinition()->decls()) {
-        auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
-        if (!Alt || Alt->isInvalidDecl() || !Alt->hasPayload() ||
+      for (ChoiceAlternativeDecl *Alt :
+           Choice->getDefinition()->alternatives()) {
+        if (Alt->isInvalidDecl() || !Alt->hasPayload() ||
             !Ctx.hasSameUnqualifiedType(Alt->getPayloadType(), PayloadTy))
           continue;
         Branches.push_back(SafeCxxPattern::CreateAlternative(
@@ -1815,10 +1803,9 @@ private:
   const ChoiceAlternativeDecl *alternative(QualType Ty,
                                            const llvm::APSInt &Index) {
     if (const CXXRecordDecl *Choice = choiceOf(Ty))
-      for (const Decl *D : Choice->decls())
-        if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
-            Alt && llvm::APSInt::isSameValue(
-                       llvm::APSInt::getUnsigned(Alt->getIndex()), Index))
+      for (const ChoiceAlternativeDecl *Alt : Choice->alternatives())
+        if (llvm::APSInt::isSameValue(
+                llvm::APSInt::getUnsigned(Alt->getIndex()), Index))
           return Alt;
     return nullptr;
   }
@@ -1921,9 +1908,8 @@ private:
   std::optional<SmallVector<llvm::APSInt, 8>> allCtors(QualType Ty) {
     SmallVector<llvm::APSInt, 8> All;
     if (const CXXRecordDecl *Choice = choiceOf(Ty)) {
-      for (const Decl *D : Choice->decls())
-        if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D))
-          All.push_back(llvm::APSInt::getUnsigned(Alt->getIndex()));
+      for (const ChoiceAlternativeDecl *Alt : Choice->alternatives())
+        All.push_back(llvm::APSInt::getUnsigned(Alt->getIndex()));
       return All;
     }
     if (Ty->isBooleanType()) {

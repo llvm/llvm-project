@@ -42,11 +42,8 @@ bool Parser::isSafeCxxMatchKeyword() {
 }
 
 bool Parser::isSafeCxxUnwrapExpression() {
-  return getLangOpts().CPlusPlus &&
-         Tok.isOneOf(tok::kw_return, tok::kw_break, tok::kw_continue) &&
-         NextToken().is(tok::question) &&
-         PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
-                                    Tok.getLocation());
+  return Tok.isOneOf(tok::kw_return, tok::kw_break, tok::kw_continue) &&
+         NextToken().is(tok::question) && isSafeCxxSafetyOn(Tok.getLocation());
 }
 
 ExprResult Parser::ParseSafeCxxUnwrapExpression() {
@@ -114,10 +111,7 @@ ExprResult Parser::ParseSafeCxxUnwrapExpression() {
   };
   const char *Var = "__unwrapped";
   Add(tok::l_brace);
-  for (Decl *D : Choice->decls()) {
-    auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
-    if (!Alt)
-      continue;
+  for (ChoiceAlternativeDecl *Alt : Choice->alternatives()) {
     StringRef Name = Alt->getName();
     Add(tok::period);
     Add(tok::identifier, Name);

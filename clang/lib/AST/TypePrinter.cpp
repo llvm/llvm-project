@@ -1625,24 +1625,10 @@ void TypePrinter::printTagType(const TagType *T, raw_ostream &OS) {
     return;
   }
 
-  if (isSafeCxxTupleRecord(D)) {
-    printSafeCxxTupleArguments(
-        OS, cast<ClassTemplateSpecializationDecl>(D)->getTemplateArgs().asArray(),
-        Policy);
-    spaceBeforePlaceHolder(OS);
-    return;
-  }
-  if (isSafeCxxArrayRecord(D)) {
-    printSafeCxxArrayArguments(
-        OS, cast<ClassTemplateSpecializationDecl>(D)->getTemplateArgs().asArray(),
-        Policy);
-    spaceBeforePlaceHolder(OS);
-    return;
-  }
-  if (isSafeCxxDynRecord(D)) {
-    printSafeCxxDynArguments(
-        OS, cast<ClassTemplateSpecializationDecl>(D)->getTemplateArgs().asArray(),
-        Policy);
+  if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(D);
+      Spec && !isa<ClassTemplatePartialSpecializationDecl>(Spec) &&
+      printSafeCxxSpecialization(OS, Spec->getSpecializedTemplate(),
+                                 Spec->getTemplateArgs().asArray(), Policy)) {
     spaceBeforePlaceHolder(OS);
     return;
   }
@@ -1844,18 +1830,7 @@ void TypePrinter::printTemplateId(const TemplateSpecializationType *T,
 
   TemplateDecl *TD =
       T->getTemplateName().getAsTemplateDecl(/*IgnoreDeduced=*/true);
-  if (isSafeCxxTupleTemplate(TD)) {
-    printSafeCxxTupleArguments(OS, T->template_arguments(), Policy);
-    spaceBeforePlaceHolder(OS);
-    return;
-  }
-  if (isSafeCxxArrayTemplate(TD)) {
-    printSafeCxxArrayArguments(OS, T->template_arguments(), Policy);
-    spaceBeforePlaceHolder(OS);
-    return;
-  }
-  if (isSafeCxxDynTemplate(TD)) {
-    printSafeCxxDynArguments(OS, T->template_arguments(), Policy);
+  if (printSafeCxxSpecialization(OS, TD, T->template_arguments(), Policy)) {
     spaceBeforePlaceHolder(OS);
     return;
   }
@@ -2749,7 +2724,7 @@ void clang::printTemplateArgumentList(raw_ostream &OS,
   printTemplateArgumentList(OS, Args.arguments(), Policy, TPL);
 }
 
-void clang::printSafeCxxTupleArguments(raw_ostream &OS,
+static void printSafeCxxTupleArguments(raw_ostream &OS,
                                        ArrayRef<TemplateArgument> Args,
                                        const PrintingPolicy &Policy) {
   PrintingPolicy InnerPolicy = Policy;
@@ -2773,7 +2748,7 @@ void clang::printSafeCxxTupleArguments(raw_ostream &OS,
   OS << ')';
 }
 
-void clang::printSafeCxxDynArguments(raw_ostream &OS,
+static void printSafeCxxDynArguments(raw_ostream &OS,
                                      ArrayRef<TemplateArgument> Args,
                                      const PrintingPolicy &Policy) {
   OS << "dyn ";
@@ -2795,7 +2770,7 @@ void clang::printSafeCxxDynArguments(raw_ostream &OS,
   }
 }
 
-void clang::printSafeCxxArrayArguments(raw_ostream &OS,
+static void printSafeCxxArrayArguments(raw_ostream &OS,
                                        ArrayRef<TemplateArgument> Args,
                                        const PrintingPolicy &Policy) {
   PrintingPolicy InnerPolicy = Policy;
@@ -2807,6 +2782,20 @@ void clang::printSafeCxxArrayArguments(raw_ostream &OS,
     Args[1].print(InnerPolicy, OS, /*IncludeType=*/false);
   }
   OS << ']';
+}
+
+bool clang::printSafeCxxSpecialization(raw_ostream &OS, const TemplateDecl *TD,
+                                       ArrayRef<TemplateArgument> Args,
+                                       const PrintingPolicy &Policy) {
+  if (isSafeCxxTupleTemplate(TD))
+    printSafeCxxTupleArguments(OS, Args, Policy);
+  else if (isSafeCxxArrayTemplate(TD))
+    printSafeCxxArrayArguments(OS, Args, Policy);
+  else if (isSafeCxxDynTemplate(TD))
+    printSafeCxxDynArguments(OS, Args, Policy);
+  else
+    return false;
+  return true;
 }
 
 void clang::printTemplateArgumentList(raw_ostream &OS,

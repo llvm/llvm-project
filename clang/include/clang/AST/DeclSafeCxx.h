@@ -16,6 +16,7 @@
 #define LLVM_CLANG_AST_DECLSAFECXX_H
 
 #include "clang/AST/DeclCXX.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 
 namespace clang {
 
@@ -101,6 +102,13 @@ public:
   static bool classof(const Decl *D) { return classofKind(D->getKind()); }
   static bool classofKind(Kind K) { return K == Decl::ChoiceAlternative; }
 };
+
+inline llvm::iterator_range<
+    DeclContext::specific_decl_iterator<ChoiceAlternativeDecl>>
+CXXRecordDecl::alternatives() const {
+  using iterator = specific_decl_iterator<ChoiceAlternativeDecl>;
+  return {iterator(decls_begin()), iterator(decls_end())};
+}
 
 /// The name of the implicit class template behind Safe C++ tuple types.
 inline constexpr llvm::StringLiteral SafeCxxTupleTemplateName =
@@ -205,6 +213,16 @@ bool isSafeCxxInterfaceTemplate(const TemplateDecl *TD);
 /// declares it: the class I<int> for the interface that is written `I<int>`.
 /// Null for any other template.
 const CXXRecordDecl *getSafeCxxInterfaceTemplateRecord(const Decl *TD);
+
+/// Whether \p Fn holds for each type among the template arguments \p Args,
+/// those in packs included. Stops at the first for which it does not.
+bool allTypeArguments(ArrayRef<TemplateArgument> Args,
+                      llvm::function_ref<bool(QualType)> Fn);
+
+/// Calls \p Fn with each type among the template arguments \p Args, those in
+/// packs included, in order.
+void forEachTypeArgument(ArrayRef<TemplateArgument> Args,
+                         llvm::function_ref<void(QualType)> Fn);
 
 } // namespace clang
 

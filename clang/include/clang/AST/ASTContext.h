@@ -1609,6 +1609,9 @@ public:
   std::optional<ArrayRef<const IdentifierInfo *>>
   getClassLifetimeParams(const CXXRecordDecl *RD) const;
 
+  /// Safe C++: how many lifetime parameters getClassLifetimeParams returns.
+  unsigned getNumNamedClassLifetimes(const CXXRecordDecl *RD) const;
+
   /// Safe C++: the named lifetime parameters of class \p RD that are declared
   /// '= static', one bit each.
   unsigned getStaticClassLifetimes(const CXXRecordDecl *RD) const;
@@ -1629,9 +1632,6 @@ public:
   /// name their template parameters (`ref_cell<T>::ref` holds a `T*`).
   unsigned getNumClassLifetimeParams(const CXXRecordDecl *RD) const;
 
-  /// Whether \p RD is the closure type of a safe lambda, which holds a shared
-  /// borrow of each variable that it captures by reference. The lifetime
-  /// parameter of the closure type is the lifetime of those borrows too.
   /// A relation between two lifetimes of what a closure holds that its body
   /// relies on, and that the function creating the closure meets, as rustc
   /// propagates a closure's requirements to its creator. A lifetime is named
@@ -1650,6 +1650,9 @@ public:
   llvm::DenseMap<const CXXRecordDecl *, SmallVector<ClosureOutlives, 1>>
       SafeCxxClosureOutlives;
 
+  /// Whether \p RD is the closure type of a safe lambda, which holds a shared
+  /// borrow of each variable that it captures by reference. The lifetime
+  /// parameter of the closure type is the lifetime of those borrows too.
   bool closureBorrowsReferences(const CXXRecordDecl *RD) const;
 
   /// Safe C++: append the lifetime arguments on \p T to \p Args, in the order

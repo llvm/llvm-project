@@ -727,9 +727,8 @@ static Address getSafeCxxChoiceNiche(CodeGenFunction &CGF, LValue Choice,
                                      const ChoiceAlternativeDecl *&Payload,
                                      const ChoiceAlternativeDecl *&Empty) {
   Payload = Empty = nullptr;
-  for (const Decl *D : RD->decls())
-    if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D))
-      (Alt->getStorageField() ? Payload : Empty) = Alt;
+  for (const ChoiceAlternativeDecl *Alt : RD->alternatives())
+    (Alt->getStorageField() ? Payload : Empty) = Alt;
   assert(Payload && Empty && "a niche choice has one payload and one empty");
   LValue LV = emitSafeCxxChoicePayloadLValue(CGF, Choice, Payload);
   return LV.getAddress().withElementType(CGF.IntPtrTy);
@@ -777,9 +776,8 @@ void CodeGen::emitSafeCxxChoiceSwitch(
     llvm::function_ref<bool(const ChoiceAlternativeDecl *)> Wanted,
     llvm::function_ref<void(const ChoiceAlternativeDecl *)> Body) {
   SmallVector<const ChoiceAlternativeDecl *, 8> Alts;
-  for (const Decl *D : Choice->decls())
-    if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
-        Alt && Alt->getStorageField() && Wanted(Alt))
+  for (const ChoiceAlternativeDecl *Alt : Choice->alternatives())
+    if (Alt->getStorageField() && Wanted(Alt))
       Alts.push_back(Alt);
   if (Alts.empty())
     return;
@@ -818,13 +816,9 @@ void CodeGen::emitSafeCxxChoicePayloadDestroy(CodeGenFunction &CGF, LValue This,
 
 bool CodeGen::isSafeCxxStd2InitializerList(const RecordDecl *RD) {
   const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
-  if (!Spec || !Spec->getIdentifier() ||
-      !Spec->getIdentifier()->isStr("initializer_list"))
-    return false;
-  const auto *NS =
-      dyn_cast<NamespaceDecl>(Spec->getDeclContext()->getRedeclContext());
-  return NS && NS->getIdentifier() && NS->getIdentifier()->isStr("std2") &&
-         NS->getParent()->getRedeclContext()->isTranslationUnit();
+  return Spec && Spec->getIdentifier() &&
+         Spec->getIdentifier()->isStr("initializer_list") &&
+         Spec->isInStd2Namespace();
 }
 
 void CodeGen::emitSafeCxxStd2InitializerList(CodeGenFunction &CGF,

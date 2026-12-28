@@ -758,32 +758,7 @@ public:
   // destructor at the end of its scope. A trivially destructible place
   // needs no code.
   Value *VisitUnaryDrp(const UnaryOperator *E) {
-    QualType T = E->getSubExpr()->getType();
-    QualType::DestructionKind Kind = T.isDestructedType();
-    if (!Kind)
-      return nullptr;
-    // A parameter its caller destroys is moved into a temporary that is
-    // destroyed now; the caller destroys what is left.
-    if (const CXXConstructorDecl *Move =
-            CGF.getSafeCxxCallerDestroyedParamMove(E->getSubExpr())) {
-      LValue LV = CGF.EmitLValue(E->getSubExpr());
-      RawAddress Tmp = CGF.CreateMemTemp(T, "drp.tmp");
-      CGF.EmitSafeCxxMoveConstruct(Move, Tmp, LV.getAddress(), E->getExprLoc());
-      CGF.emitDestroy(Tmp, T, CGF.getDestroyer(Kind),
-                      /*useEHCleanupForArray=*/false);
-      return nullptr;
-    }
-    // Only a variable or a member subobject of one (through '.') has a drop
-    // flag.
-    RawAddress Flag = CGF.getSafeCxxDropFlag(E->getSubExpr());
-    if (!Flag.isValid() || !CGF.markSafeCxxBindingPartlyEnded(E->getSubExpr())) {
-      CGF.CGM.ErrorUnsupported(E, "drop of a type with a non-trivial destructor");
-      return nullptr;
-    }
-    LValue LV = CGF.EmitLValue(E->getSubExpr());
-    CGF.Builder.CreateStore(Builder.getFalse(), Flag);
-    CGF.emitDestroy(LV.getAddress(), T, CGF.getDestroyer(Kind),
-                    /*useEHCleanupForArray=*/false);
+    CGF.EmitSafeCxxDrop(E->getSubExpr(), E);
     return nullptr;
   }
   Value *VisitUnaryDeref(const UnaryOperator *E) {

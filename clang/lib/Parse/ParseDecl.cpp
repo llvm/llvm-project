@@ -2023,7 +2023,7 @@ Parser::DeclGroupPtrTy Parser::ParseSimpleDeclaration(
 bool Parser::MightBeDeclarator(DeclaratorContext Context) {
   switch (Tok.getKind()) {
   case tok::caretcaret:
-    return isSafeCxxBorrowCaret(Tok.getLocation());
+    return isSafeCxxSafetyOn(Tok.getLocation());
   case tok::annot_cxxscope:
   case tok::annot_template_id:
   case tok::caret:
@@ -6754,7 +6754,7 @@ void Parser::ParseDeclaratorInternal(Declarator &D,
   // With -freflection '^^' is lexed as one token. In a declarator where
   // safety is on it is two borrow declarators, as in 'int^^ p'.
   bool SplitCaretCaret = false;
-  if (Kind == tok::caretcaret && isSafeCxxBorrowCaret(Tok.getLocation())) {
+  if (Kind == tok::caretcaret && isSafeCxxSafetyOn(Tok.getLocation())) {
     SplitCaretCaret = true;
     Kind = tok::caret;
   }
@@ -6797,7 +6797,7 @@ void Parser::ParseDeclaratorInternal(Declarator &D,
     D.ExtendWithDeclSpec(DS);
 
     // The lifetime argument of a Safe C++ borrow, as in 'int^/a'.
-    bool IsBorrow = Kind == tok::caret && isSafeCxxBorrowCaret(Loc);
+    bool IsBorrow = Kind == tok::caret && isSafeCxxSafetyOn(Loc);
     std::optional<ParsedLifetimeArg> BorrowLifetime;
     if (IsBorrow && isSafeCxxLifetimeArgStart()) {
       ParsedLifetimeArg Arg;

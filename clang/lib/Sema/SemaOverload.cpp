@@ -1245,8 +1245,7 @@ checkPlaceholderForOverload(Sema &S, Expr *&E,
 
     // [Safe C++] A '.a(args)' call argument is resolved against each
     // candidate's parameter type (see TryCopyInitialization).
-    if (placeholder->getKind() == BuiltinType::SafeCxxChoiceAlternative &&
-        unbridgedCasts && isa<SafeCxxChoiceExpr>(E->IgnoreParens()))
+    if (unbridgedCasts && SafeCxxChoiceExpr::getUnresolved(E))
       return false;
 
     // Go ahead and check everything else.
@@ -6085,9 +6084,7 @@ TryCopyInitialization(Sema &S, Expr *From, QualType ToType,
                       bool AllowExplicit) {
   // [Safe C++] '.a(args)' converts as the choice it constructs when resolved
   // against the parameter's type; it doesn't convert if that fails.
-  if (auto *Choice = dyn_cast<SafeCxxChoiceExpr>(From->IgnoreParens());
-      Choice && !Choice->getAlternative() &&
-      Choice->getType()->isPlaceholderType()) {
+  if (SafeCxxChoiceExpr *Choice = SafeCxxChoiceExpr::getUnresolved(From)) {
     ExprResult Resolved;
     {
       Sema::SFINAETrap Trap(S);
@@ -6906,9 +6903,6 @@ static bool isSafeCxxMutObject(const Expr *Obj) {
   return T->isRecordType() && Obj->isInSafeCxxMutContext();
 }
 
-/// For overload resolution, give an object in the Safe C++ mutable context
-/// the type of a mutable borrow of it, so that 'self^' candidates are viable
-/// and preferred to 'const self^' ones.
 /// For overload resolution, treat the object of a member call as const when
 /// calling a non-const member function on it would need `mut` (see
 /// Sema::isSafeCxxMutableObjectRestricted), so that only const member
@@ -6955,6 +6949,10 @@ static bool isSafeCxxMutatingOperator(OverloadedOperatorKind Op) {
   }
 }
 
+/// For overload resolution, give an object in the Safe C++ mutable context
+/// the type of a mutable borrow of it, so that 'self^' candidates are viable
+/// and preferred to 'const self^' ones.
+/// Any other object is restricted (restrictSafeCxxObjectType).
 static void adjustSafeCxxMutObjectType(Sema &S, const Expr *Obj,
                                        QualType &ObjectType) {
   if (ObjectType.isNull() || !Obj)
@@ -6966,6 +6964,17 @@ static void adjustSafeCxxMutObjectType(Sema &S, const Expr *Obj,
   restrictSafeCxxObjectType(S, Obj, ObjectType->isPointerType(),
                             /*MemberExpr=*/nullptr, Obj->getExprLoc(),
                             ObjectType);
+}
+
+/// \p Obj without its parentheses and the qualification conversion that may
+/// have been applied to a Safe C++ borrow.
+static const Expr *ignoreSafeCxxBorrowQualification(const Expr *Obj) {
+  Obj = Obj->IgnoreParens();
+  if (const auto *ICE = dyn_cast<ImplicitCastExpr>(Obj);
+      ICE && ICE->getCastKind() == CK_NoOp &&
+      ICE->getSubExpr()->getType()->isBorrowType())
+    return ICE->getSubExpr();
+  return Obj;
 }
 
 static QualType GetExplicitObjectType(Sema &S, const Expr *MemExprE) {
@@ -6983,13 +6992,9 @@ static QualType GetExplicitObjectType(Sema &S, const Expr *MemExprE) {
   // A Safe C++ borrow base keeps its borrow type, so that it can initialize a
   // 'self^' parameter directly.
   if (Base) {
-    const Expr *Borrow = Base->IgnoreParens();
-    if (const auto *ICE = dyn_cast<ImplicitCastExpr>(Borrow);
-        ICE && ICE->getCastKind() == CK_NoOp &&
-        ICE->getSubExpr()->getType()->isBorrowType())
-      Borrow = ICE->getSubExpr();
-    if (Borrow->getType()->isBorrowType())
-      return Borrow->getType();
+    if (QualType T = ignoreSafeCxxBorrowQualification(Base)->getType();
+        T->isBorrowType())
+      return T;
     if (isSafeCxxMutObject(Base))
       return S.Context.getBorrowType(Base->getType());
   }
@@ -7018,11 +7023,7 @@ static Expr *GetExplicitObjectExpr(Sema &S, Expr *Obj,
 
   // A Safe C++ borrow object is passed as is to a borrow explicit object
   // parameter ('self^'), and otherwise refers to the object it borrows.
-  Expr *Borrow = Obj->IgnoreParens();
-  if (auto *ICE = dyn_cast<ImplicitCastExpr>(Borrow);
-      ICE && ICE->getCastKind() == CK_NoOp &&
-      ICE->getSubExpr()->getType()->isBorrowType())
-    Borrow = ICE->getSubExpr();
+  Expr *Borrow = const_cast<Expr *>(ignoreSafeCxxBorrowQualification(Obj));
   if (const auto *BT = Borrow->getType()->getAs<BorrowType>()) {
     if (Fun->getNumParams() > 0 &&
         Fun->getParamDecl(0)->getType()->isBorrowType())
@@ -16064,10 +16065,7 @@ ExprResult Sema::CreateOverloadedBinOp(SourceLocation OpLoc,
           if (Method->isCopyAssignmentOperator() &&
               FnDecl->getParamDecl(ParamIdx)->getType()->isReferenceType() &&
               isSafeCxxImplicitCopyRestricted(Method, Args[1], OpLoc))
-            Diag(Args[1]->getExprLoc(), diag::err_safecxx_implicit_copy)
-                << Args[1]->getType().getUnqualifiedType()
-                << Args[1]->getSourceRange()
-                << safeCxxPrefixFixIts(Args[1], "cpy");
+            diagnoseSafeCxxImplicitCopy(Args[1]);
           Arg1 = PerformCopyInitialization(
               InitializedEntity::InitializeParameter(
                   Context, FnDecl->getParamDecl(ParamIdx)),

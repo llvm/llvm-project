@@ -1005,6 +1005,18 @@ void CXXRecordDecl::addedMember(Decl *D) {
   if (const auto *Field = dyn_cast<FieldDecl>(D)) {
     ASTContext &Context = getASTContext();
 
+    // [Safe C++] A mutable borrow is unique, so a class that holds one has
+    // no implicit copy or move (Sema::ShouldDeleteSpecialMember gives the
+    // reason when one is asked for).
+    auto HandleMutableBorrow = [this](QualType T) {
+      if (!T->isBorrowType() || T->getPointeeType().isConstQualified())
+        return;
+      data().DefaultedCopyConstructorIsDeleted = true;
+      data().DefaultedMoveConstructorIsDeleted = true;
+      data().NeedOverloadResolutionForCopyAssignment = true;
+      data().NeedOverloadResolutionForMoveAssignment = true;
+    };
+
     // C++2a [class]p7:
     //   A standard-layout class is a class that:
     //    [...]
@@ -1029,20 +1041,13 @@ void CXXRecordDecl::addedMember(Decl *D) {
 
     // A Safe C++ phantom data member has no storage, so it affects none of
     // the other class properties computed here, except that a phantom
-    // mutable borrow makes the class unique as a real one does (see the
-    // borrow rule below). Aggregate initialization would have to skip it, as
-    // Circle does, which is not implemented, so the class is not an
-    // aggregate.
+    // mutable borrow makes the class unique as a real one does. Aggregate
+    // initialization would have to skip it, as Circle does, which is not
+    // implemented, so the class is not an aggregate.
     if (Field->isSafeCxxPhantomData()) {
       data().Aggregate = false;
       data().PlainOldData = false;
-      QualType T = Context.getBaseElementType(Field->getType());
-      if (T->isBorrowType() && !T->getPointeeType().isConstQualified()) {
-        data().DefaultedCopyConstructorIsDeleted = true;
-        data().DefaultedMoveConstructorIsDeleted = true;
-        data().NeedOverloadResolutionForCopyAssignment = true;
-        data().NeedOverloadResolutionForMoveAssignment = true;
-      }
+      HandleMutableBorrow(Context.getBaseElementType(Field->getType()));
       return;
     }
 
@@ -1207,15 +1212,7 @@ void CXXRecordDecl::addedMember(Decl *D) {
         data().DefaultedCopyConstructorIsDeleted = true;
     }
 
-    // [Safe C++] A mutable borrow is unique, so a class that holds one has
-    // no implicit copy or move (Sema::ShouldDeleteSpecialMember gives the
-    // reason when one is asked for).
-    if (T->isBorrowType() && !T->getPointeeType().isConstQualified()) {
-      data().DefaultedCopyConstructorIsDeleted = true;
-      data().DefaultedMoveConstructorIsDeleted = true;
-      data().NeedOverloadResolutionForCopyAssignment = true;
-      data().NeedOverloadResolutionForMoveAssignment = true;
-    }
+    HandleMutableBorrow(T);
 
     if (isUnion() && !Field->isMutable()) {
       if (Field->hasInClassInitializer())

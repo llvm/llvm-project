@@ -2395,9 +2395,8 @@ void ASTStmtReader::VisitSafeCxxMatchExpr(SafeCxxMatchExpr *E) {
   for (unsigned I = 0, N = 1 + E->NumArms * SafeCxxMatchExpr::StmtsPerArm;
        I != N; ++I)
     Children[I] = Record.readSubStmt();
-  if (DecompositionDecl *Var = E->getOperandVar())
-    for (unsigned I = 0; I != E->NumArms; ++I)
-      setSafeCxxPatternDecomposedDecl(E->getArmPattern(I), Var);
+  for (unsigned I = 0; I != E->NumArms; ++I)
+    setSafeCxxPatternDecomposedDecl(E->getArmPattern(I), E->getOperandVar());
 }
 
 void ASTStmtReader::VisitSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {

@@ -1121,12 +1121,12 @@ public:
     return SemaRef.Context.getTypedefType(Keyword, Qualifier, Typedef);
   }
 
-  /// Build a new MacroDefined type.
   /// Build a new Safe C++ lifetime-bound type.
   QualType RebuildLifetimeBoundType(QualType T, ArrayRef<LifetimeArg> Args) {
     return SemaRef.Context.getLifetimeBoundType(T, Args);
   }
 
+  /// Build a new MacroDefined type.
   QualType RebuildMacroQualifiedType(QualType T,
                                      const IdentifierInfo *MacroII) {
     return SemaRef.Context.getMacroQualifiedType(T, MacroII);

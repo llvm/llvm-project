@@ -1664,9 +1664,11 @@ public:
     }
   };
   using SafeCxxSubobjectPath = SmallVector<SafeCxxSubobject, 2>;
+  /// Safe C++: subobjects of a variable, each with its drop flag.
+  using SafeCxxSubobjectFlags =
+      SmallVector<std::pair<SafeCxxSubobjectPath, RawAddress>, 1>;
 
 private:
-
   /// Safe C++: for each local variable or parameter of the current function,
   /// and each match's variable for a temporary operand, the subobjects that
   /// are operands of `rel` or `drp`; computed with SafeCxxEndedVars.
@@ -1676,23 +1678,18 @@ private:
 
   /// Safe C++: the drop flags of those subobjects, for variables with a
   /// partial destroy cleanup (pushSafeCxxPartialDestroy).
-  llvm::DenseMap<const VarDecl *,
-                 SmallVector<std::pair<SafeCxxSubobjectPath, RawAddress>,
-                             1>>
-      SafeCxxFieldDropFlags;
+  llvm::DenseMap<const VarDecl *, SafeCxxSubobjectFlags> SafeCxxFieldDropFlags;
 
   /// Safe C++: for each match binding to a payload, the subobjects of the
-  /// payload that are operands of `rel` or `drp`; computed with SafeCxxEndedVars, which then holds the variable that owns
-  /// the payload.
+  /// payload that are operands of `rel` or `drp`; computed with
+  /// SafeCxxEndedVars, which then holds the variable that owns the payload.
   llvm::DenseMap<const BindingDecl *,
                  SmallVector<SafeCxxSubobjectPath, 1>>
       SafeCxxEndedBindingFields;
 
   /// Safe C++: the drop flags of those subobjects, while the arm of the
   /// binding is emitted (pushSafeCxxBindingPartialDestroy).
-  llvm::DenseMap<const BindingDecl *,
-                 SmallVector<std::pair<SafeCxxSubobjectPath, RawAddress>,
-                             1>>
+  llvm::DenseMap<const BindingDecl *, SafeCxxSubobjectFlags>
       SafeCxxBindingFieldDropFlags;
 
   /// Safe C++: for those bindings, the flag that activates the cleanup that
@@ -1700,6 +1697,15 @@ private:
   llvm::DenseMap<const BindingDecl *, RawAddress> SafeCxxBindingPartialActive;
 
   void collectSafeCxxEndedVarsOnce();
+
+  /// Safe C++: a new drop flag for what \p Name says, which is owned now.
+  RawAddress createSafeCxxDropFlag(const Twine &Name);
+
+  /// Safe C++: set \p Flags to new drop flags for the subobjects \p Paths of
+  /// \p D.
+  void createSafeCxxFieldDropFlags(const ValueDecl *D,
+                                   ArrayRef<SafeCxxSubobjectPath> Paths,
+                                   SafeCxxSubobjectFlags &Flags);
 
   /// Make `rel` and `drp` of the parameter of a coroutine clear the drop flags
   /// of the copy in the coroutine's frame, which \p Copy has just declared.
@@ -1759,6 +1765,11 @@ public:
   /// destroy the old one unless its drop flags say it was relocated, relocate
   /// the new value in and set the flags. Returns the assigned object.
   LValue EmitSafeCxxRelocatingAssign(const BinaryOperator *E);
+
+  /// Safe C++: destroy the object that \p Operand (of `drp`, or of a `rel`
+  /// whose result is unused) names, and clear its drop flag. \p E is the
+  /// whole expression.
+  void EmitSafeCxxDrop(const Expr *Operand, const Expr *E);
 
   /// Move-construct the object at \p Dest from the one at \p Src with
   /// \p Ctor (from getSafeCxxCallerDestroyedParamMove).

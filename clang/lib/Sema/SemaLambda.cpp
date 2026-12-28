@@ -1733,8 +1733,7 @@ static void addFunctionPointerConversion(Sema &S, SourceRange IntroducerRange,
   SourceLocation Loc = IntroducerRange.getBegin();
   // Safe C++: it only gives a pointer, whose type says whether the function
   // is safe to call.
-  ConvExtInfo.Safe = S.PP.isSafeCxxFeatureEnabled(
-      Preprocessor::SafeCxxFeature::Safety, Loc);
+  ConvExtInfo.Safe = S.isSafeCxxSafetyOn(Loc);
   QualType ConvTy = S.Context.getFunctionType(PtrToFunctionTy, {}, ConvExtInfo);
 
   DeclarationName ConversionName
@@ -2349,8 +2348,7 @@ ExprResult Sema::BuildLambdaExpr(SourceLocation StartLoc,
   if (Stmt *Body = CallOperator->getBody();
       Body && !CallOperator->isInvalidDecl() &&
       !CallOperator->isDependentContext() &&
-      PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
-                                 CallOperator->getLocation()))
+      isSafeCxxSafetyOn(CallOperator->getLocation()))
     CheckSafeCxxFunctionDefinition(CallOperator, Body);
 
   Cleanup.mergeFrom(LambdaCleanup);

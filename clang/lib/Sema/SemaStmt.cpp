@@ -4519,23 +4519,9 @@ static Expr *relocateSafeCxxReturnedLocal(Sema &S, Expr *E) {
     return nullptr;
   const auto *VD = dyn_cast<VarDecl>(DRE->getDecl());
   if (!VD || !VD->hasLocalStorage() || VD->getType()->isReferenceType() ||
-      VD->getType().isVolatileQualified() ||
       VD->getDeclContext()->getRedeclContext() != S.CurContext)
     return nullptr;
-  CXXRecordDecl *RD = VD->getType()->getAsCXXRecordDecl();
-  if (!RD || !RD->hasDefinition() || RD->isUnion() ||
-      S.getSafeCxxRelocation(VD->getType()) ==
-          Sema::SafeCxxRelocation::Deleted)
-    return nullptr;
-  // A class that can be neither copied nor moved, such as one that holds a
-  // mutable borrow, can only be returned by relocation, whatever its
-  // destructor.
-  auto Unusable = [](const CXXConstructorDecl *Ctor) {
-    return !Ctor || Ctor->isDeleted();
-  };
-  if (!(RD->hasNonTrivialDestructor() && RD->isParamDestroyedInCallee()) &&
-      !(Unusable(S.LookupCopyingConstructor(RD, Qualifiers::Const)) &&
-        Unusable(S.LookupMovingConstructor(RD, 0))))
+  if (!S.isSafeCxxPassedByRelocation(VD->getType()))
     return nullptr;
 
   // The returned object must be the local itself, not a conversion of it.

@@ -620,9 +620,7 @@ void Sema::noteSafeCxxConstOverload(const Expr *E) {
     return;
   // 'this' is mutable in a non-const member function without 'mut'.
   if (isa<CXXThisExpr>(Obj->IgnoreParenImpCasts()) ||
-      Obj->isInSafeCxxMutContext() ||
-      !PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
-                                  E->getExprLoc()))
+      Obj->isInSafeCxxMutContext() || !isSafeCxxSafetyOn(E->getExprLoc()))
     return;
   bool HasNonConst = false;
   for (const NamedDecl *ND : MD->getParent()->lookup(MD->getDeclName())) {
@@ -686,7 +684,7 @@ bool Sema::isSafeCxxImplicitCopyRestricted(const CXXMethodDecl *Fn,
   if (Ctor ? !Ctor->isCopyConstructor() && !IsBorrowCopyCtor(Ctor)
            : !Fn->isCopyAssignmentOperator())
     return false;
-  if (!PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc))
+  if (!isSafeCxxSafetyOn(Loc))
     return false;
   // Type traits and overload resolution test copyability without copying,
   // and a copy made during constant evaluation (a template argument) has no
@@ -707,14 +705,33 @@ bool Sema::isSafeCxxImplicitCopyRestricted(const CXXMethodDecl *Fn,
               .isTriviallyCopyableType(Context);
 }
 
+bool Sema::isSafeCxxPassedByRelocation(QualType T) {
+  CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+  if (!RD || !RD->hasDefinition() || RD->isUnion() || T.isVolatileQualified() ||
+      getSafeCxxRelocation(T) == SafeCxxRelocation::Deleted)
+    return false;
+  if (RD->hasNonTrivialDestructor() && RD->isParamDestroyedInCallee())
+    return true;
+  auto Unusable = [](const CXXConstructorDecl *Ctor) {
+    return !Ctor || Ctor->isDeleted();
+  };
+  return Unusable(LookupCopyingConstructor(RD, Qualifiers::Const)) &&
+         Unusable(LookupMovingConstructor(RD, 0));
+}
+
+void Sema::diagnoseSafeCxxImplicitCopy(Expr *E) {
+  Diag(E->getExprLoc(), diag::err_safecxx_implicit_copy)
+      << E->getType().getUnqualifiedType() << E->getSourceRange()
+      << safeCxxPrefixFixIts(E, "cpy");
+}
+
 bool Sema::isSafeCxxMutableBindingRestricted(const Expr *E) {
   if (SafeCxxAllowMutableBinding)
     return false;
   if (!getLangOpts().CPlusPlus || !E || !E->isLValue() ||
       E->getType().isConstQualified() || E->getType()->isFunctionType())
     return false;
-  if (!PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
-                                  E->getExprLoc()))
+  if (!isSafeCxxSafetyOn(E->getExprLoc()))
     return false;
   if (E->isInSafeCxxMutContext())
     return false;
@@ -724,8 +741,7 @@ bool Sema::isSafeCxxMutableBindingRestricted(const Expr *E) {
 bool Sema::isSafeCxxMutableObjectRestricted(const Expr *Base, bool IsArrow,
                                             const Expr *MemberExpr,
                                             SourceLocation Loc) {
-  if (!getLangOpts().CPlusPlus ||
-      !PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc))
+  if (!isSafeCxxSafetyOn(Loc))
     return false;
   if (MemberExpr && MemberExpr->isInSafeCxxMutContext())
     return false;
@@ -763,8 +779,7 @@ Expr *Sema::getSafeCxxReferenceOperand(Expr *Init, QualType RefTo) {
   if (!Operand->isLValue() || Operand->refersToBitField() ||
       Operand->getType()->isFunctionType())
     return nullptr;
-  if (!PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
-                                  UO->getOperatorLoc()))
+  if (!isSafeCxxSafetyOn(UO->getOperatorLoc()))
     return nullptr;
   ExprResult Marked = BuildSafeCxxMutExpr(UO->getOperatorLoc(), Operand);
   return Marked.isUsable() ? Marked.get() : nullptr;

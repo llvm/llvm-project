@@ -215,19 +215,10 @@ static bool mentionsTemplateTypeParm(QualType T) {
     return mentionsTemplateTypeParm(AT->getElementType());
   if (const auto *ST = dyn_cast<SafeCxxSliceType>(Ty))
     return mentionsTemplateTypeParm(ST->getElementType());
-  if (const auto *TST = dyn_cast<TemplateSpecializationType>(Ty)) {
-    for (const TemplateArgument &Arg : TST->template_arguments()) {
-      if (Arg.getKind() == TemplateArgument::Type &&
-          mentionsTemplateTypeParm(Arg.getAsType()))
-        return true;
-      if (Arg.getKind() == TemplateArgument::Pack)
-        for (const TemplateArgument &P : Arg.pack_elements())
-          if (P.getKind() == TemplateArgument::Type &&
-              mentionsTemplateTypeParm(P.getAsType()))
-            return true;
-    }
-    return false;
-  }
+  if (const auto *TST = dyn_cast<TemplateSpecializationType>(Ty))
+    return !allTypeArguments(TST->template_arguments(), [](QualType T) {
+      return !mentionsTemplateTypeParm(T);
+    });
   return false;
 }
 
@@ -264,23 +255,10 @@ collectTemplateTypeParms(const ASTContext &Ctx, QualType T,
     return collectTemplateTypeParms(Ctx, AT->getElementType(), Params);
   if (const auto *ST = dyn_cast<SafeCxxSliceType>(Ty))
     return collectTemplateTypeParms(Ctx, ST->getElementType(), Params);
-  if (const auto *TST = dyn_cast<TemplateSpecializationType>(Ty)) {
-    for (const TemplateArgument &Arg : TST->template_arguments()) {
-      if (Arg.getKind() == TemplateArgument::Type) {
-        if (!collectTemplateTypeParms(Ctx, Arg.getAsType(), Params))
-          return false;
-      } else if (Arg.getKind() == TemplateArgument::Pack ||
-                 Arg.getKind() == TemplateArgument::Template ||
-                 Arg.getKind() == TemplateArgument::TemplateExpansion) {
-        if (Arg.getKind() == TemplateArgument::Pack)
-          for (const TemplateArgument &P : Arg.pack_elements())
-            if (P.getKind() == TemplateArgument::Type &&
-                !collectTemplateTypeParms(Ctx, P.getAsType(), Params))
-              return false;
-      }
-    }
-    return true;
-  }
+  if (const auto *TST = dyn_cast<TemplateSpecializationType>(Ty))
+    return allTypeArguments(TST->template_arguments(), [&](QualType T) {
+      return collectTemplateTypeParms(Ctx, T, Params);
+    });
   return !Ty->isDependentType();
 }
 
@@ -320,19 +298,11 @@ static unsigned findArgLifetimes(const ASTContext &Ctx, QualType Whole,
   if (!Spec)
     return Size;
   unsigned At = Base;
-  if (auto Named = Ctx.getClassLifetimeParams(Spec))
-    At += Named->size();
+  At += Ctx.getNumNamedClassLifetimes(Spec);
   llvm::SmallDenseSet<unsigned, 4> Nested;
-  auto Visit = [&](const TemplateArgument &Arg) {
-    if (Arg.getKind() == TemplateArgument::Type)
-      At += findArgLifetimes(Ctx, Arg.getAsType(), Part, At, Nested);
-  };
-  for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray()) {
-    if (Arg.getKind() == TemplateArgument::Pack)
-      llvm::for_each(Arg.pack_elements(), Visit);
-    else
-      Visit(Arg);
-  }
+  forEachTypeArgument(Spec->getTemplateArgs().asArray(), [&](QualType T) {
+    At += findArgLifetimes(Ctx, T, Part, At, Nested);
+  });
   // The arguments account for every lifetime the class doesn't declare.
   if (At == Base + Size)
     Found.insert(Nested.begin(), Nested.end());
@@ -362,16 +332,11 @@ static bool mapArgLifetimes(const ASTContext &Ctx, QualType Whole,
   if (!Found.empty() || !Spec || Ctx.getClassLifetimeParams(Spec))
     return false;
   unsigned Begin = Subs.size();
-  auto Visit = [&](const TemplateArgument &Arg) {
-    return Arg.getKind() != TemplateArgument::Type ||
-           mapArgLifetimes(Ctx, Whole, Arg.getAsType(), Subs);
-  };
-  for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray())
-    if (Arg.getKind() == TemplateArgument::Pack
-            ? !llvm::all_of(Arg.pack_elements(), Visit)
-            : !Visit(Arg))
-      return false;
-  return Subs.size() - Begin == Scratch.size();
+  return allTypeArguments(Spec->getTemplateArgs().asArray(),
+                          [&](QualType T) {
+                            return mapArgLifetimes(Ctx, Whole, T, Subs);
+                          }) &&
+         Subs.size() - Begin == Scratch.size();
 }
 
 /// A dependent name of the one template parameter \p Sole, \p Old, was
@@ -468,8 +433,7 @@ static bool getDependentSpecializationArgs(const ASTContext &Ctx,
     return false;
   }
   if (CTD)
-    if (auto Named = Ctx.getClassLifetimeParams(CTD->getTemplatedDecl()))
-      NumOwn = Named->size();
+    NumOwn = Ctx.getNumNamedClassLifetimes(CTD->getTemplatedDecl());
   return true;
 }
 
@@ -730,8 +694,7 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
                     TST->getTemplateName().getAsTemplateDecl()))
               LeafRD = CTD->getTemplatedDecl();
         if (LeafRD)
-          if (auto Named = getClassLifetimeParams(LeafRD))
-            NumOwn = Named->size();
+          NumOwn = getNumNamedClassLifetimes(LeafRD);
         // Of the lifetimes the leaf's template arguments contribute, only
         // those from an argument that names a template parameter came with
         // the substitution; a class written in the signature (opt<ref> in a
@@ -999,8 +962,7 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
       ReturnsSelfFrom = ClassBegin;
     unsigned Declared = 0;
     if (const CXXRecordDecl *RD = SelfTy->getAsCXXRecordDecl())
-      if (auto Named = getClassLifetimeParams(RD))
-        Declared = Named->size();
+      Declared = getNumNamedClassLifetimes(RD);
     if (Declared == 1 && SlotSize(0) > ClassBegin - SlotBegins[0])
       ElideFrom = ClassBegin;
   }
@@ -1158,18 +1120,10 @@ static bool hasOuterLifetimeRefs(QualType T,
     return hasOuterLifetimeRefs(FT->getReturnType(), Seen);
   }
   if (const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
-          Ty->getAsCXXRecordDecl())) {
-    for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray()) {
-      if (Arg.getKind() == TemplateArgument::Type &&
-          hasOuterLifetimeRefs(Arg.getAsType(), Seen))
-        return true;
-      if (Arg.getKind() == TemplateArgument::Pack)
-        for (const TemplateArgument &P : Arg.pack_elements())
-          if (P.getKind() == TemplateArgument::Type &&
-              hasOuterLifetimeRefs(P.getAsType(), Seen))
-            return true;
-    }
-  }
+          Ty->getAsCXXRecordDecl()))
+    return !allTypeArguments(
+        Spec->getTemplateArgs().asArray(),
+        [&](QualType T) { return !hasOuterLifetimeRefs(T, Seen); });
   return false;
 }
 
@@ -1374,6 +1328,11 @@ ASTContext::getClassLifetimeParams(const CXXRecordDecl *RD) const {
   if (const CXXRecordDecl *Decl = findClassLifetimeDecl(RD))
     return SafeCxxClassLifetimeParams.find(Decl)->second;
   return std::nullopt;
+}
+
+unsigned ASTContext::getNumNamedClassLifetimes(const CXXRecordDecl *RD) const {
+  auto Named = getClassLifetimeParams(RD);
+  return Named ? Named->size() : 0;
 }
 
 /// For a decltype type \p T in a member of the class template specialization
@@ -1622,29 +1581,18 @@ std::optional<unsigned> ASTContext::getInventedClassLifetimeBase(
                       *PackIndex >= TArgs[Index].pack_size()
                 : TArgs[Index].getKind() != TemplateArgument::Type)
     return std::nullopt;
-  unsigned Base = 0;
-  if (auto Named = getClassLifetimeParams(RD))
-    Base = Named->size();
+  unsigned Base = getNumNamedClassLifetimes(RD);
   SmallVector<LifetimeArg, 4> Scratch;
-  auto Count = [&](const TemplateArgument &Arg) {
-    if (Arg.getKind() != TemplateArgument::Type)
-      return;
+  auto Count = [&](QualType T) {
     Scratch.clear();
-    collectLifetimeArgs(Arg.getAsType().getCanonicalType(), Scratch);
+    collectLifetimeArgs(T.getCanonicalType(), Scratch);
     Base += Scratch.size();
   };
-  for (unsigned I = 0; I != Index; ++I) {
-    if (TArgs[I].getKind() == TemplateArgument::Pack)
-      for (const TemplateArgument &P : TArgs[I].pack_elements())
-        Count(P);
-    else
-      Count(TArgs[I]);
-  }
+  forEachTypeArgument(TArgs.take_front(Index), Count);
   // Pack indices count from the last element.
   if (PackIndex)
-    for (const TemplateArgument &P :
-         TArgs[Index].pack_elements().drop_back(*PackIndex + 1))
-      Count(P);
+    forEachTypeArgument(TArgs[Index].pack_elements().drop_back(*PackIndex + 1),
+                        Count);
   return Base;
 }
 
@@ -1961,24 +1909,17 @@ ASTContext::getClassLifetimeOutlives(const CXXRecordDecl *RD) const {
   return Result;
 }
 
-/// The class template specialization type that \p T spells, looking through
-/// sugar, or null.
-static const TemplateSpecializationType *
-findTemplateSpecialization(const ASTContext &Ctx, QualType T) {
+const TemplateSpecializationType *
+ASTContext::findTemplateSpecialization(QualType T) const {
   while (true) {
     if (const auto *TST = dyn_cast<TemplateSpecializationType>(T.getTypePtr());
         TST && !TST->isTypeAlias())
       return TST;
-    QualType Desugared = T.getSingleStepDesugaredType(Ctx);
+    QualType Desugared = T.getSingleStepDesugaredType(*this);
     if (Desugared == T)
       return nullptr;
     T = Desugared;
   }
-}
-
-const TemplateSpecializationType *
-ASTContext::findTemplateSpecialization(QualType T) const {
-  return ::findTemplateSpecialization(*this, T);
 }
 
 /// Whether \p RD has the invented lifetime parameters of the class template
@@ -2037,10 +1978,8 @@ unsigned ASTContext::getNumClassLifetimeParams(const CXXRecordDecl *RD) const {
     SafeCxxInventedClassLifetimes[RD] = Num;
     return Num;
   }
-  unsigned Num = 0;
-  if (auto Named = getClassLifetimeParams(RD))
-    Num = Named->size();
-  Num += getOwnInventedClassLifetimes(RD);
+  unsigned Num =
+      getNumNamedClassLifetimes(RD) + getOwnInventedClassLifetimes(RD);
   if (!inheritsEnclosingLifetimes(RD))
     return Num;
   for (const DeclContext *DC = RD->getDeclContext();
@@ -2079,17 +2018,9 @@ ASTContext::getOwnInventedClassLifetimes(const CXXRecordDecl *RD) const {
   if (It != SafeCxxInventedClassLifetimes.end())
     return It->second;
   SmallVector<LifetimeArg, 4> Missing;
-  auto Count = [&](const TemplateArgument &Arg) {
-    if (Arg.getKind() == TemplateArgument::Type)
-      collectLifetimeArgs(Arg.getAsType().getCanonicalType(), Missing);
-  };
-  for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray()) {
-    if (Arg.getKind() == TemplateArgument::Pack)
-      for (const TemplateArgument &P : Arg.pack_elements())
-        Count(P);
-    else
-      Count(Arg);
-  }
+  forEachTypeArgument(Spec->getTemplateArgs().asArray(), [&](QualType T) {
+    collectLifetimeArgs(T.getCanonicalType(), Missing);
+  });
   SafeCxxInventedClassLifetimes[Spec] = Missing.size();
   if (llvm::any_of(Missing, [](LifetimeArg A) { return A.isUnboundStatic(); }))
     SafeCxxInventedLifetimeDefaults[Spec] = {Missing.begin(), Missing.end()};

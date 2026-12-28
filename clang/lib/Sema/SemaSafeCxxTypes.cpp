@@ -31,26 +31,87 @@
 using namespace clang;
 using namespace clang::safecxx;
 
-/// The implicit declarations of the allocation functions are attached to the
-/// global module in the same way. Specializations of the shared template are
-/// then the same types everywhere.
-void Sema::attachSafeCxxImplicitTemplateToGlobalModule(ClassTemplateDecl *TD) {
+//===----------------------------------------------------------------------===//
+// Implicit class templates
+//===----------------------------------------------------------------------===//
+
+ClassTemplateDecl *
+Sema::findSafeCxxImplicitTemplate(StringRef Name,
+                                  bool (*IsTemplate)(const TemplateDecl *)) {
+  for (NamedDecl *D :
+       Context.getTranslationUnitDecl()->lookup(&Context.Idents.get(Name)))
+    if (auto *TD = dyn_cast<ClassTemplateDecl>(D); IsTemplate(TD))
+      return TD;
+  return nullptr;
+}
+
+ClassTemplateDecl *Sema::createSafeCxxImplicitTemplate(
+    StringRef Name, ArrayRef<NamedDecl *> Params,
+    llvm::function_ref<void(CXXRecordDecl *)> SetUpPattern) {
+  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
+  IdentifierInfo *II = &Context.Idents.get(Name);
+  auto *ParamList = TemplateParameterList::Create(
+      Context, SourceLocation(), SourceLocation(), Params, SourceLocation(),
+      /*RequiresClause=*/nullptr);
+  auto *Pattern = CXXRecordDecl::Create(Context, TagTypeKind::Struct, TU,
+                                        SourceLocation(), SourceLocation(), II);
+  Pattern->setImplicit();
+  auto *TD = ClassTemplateDecl::Create(Context, TU, SourceLocation(),
+                                       DeclarationName(II), ParamList, Pattern);
+  TD->setImplicit();
+  Pattern->setDescribedClassTemplate(TD);
+  if (SetUpPattern)
+    SetUpPattern(Pattern);
+
+  // In a module unit the template is attached to the global module, as the
+  // implicit declarations of the allocation functions are, so that every
+  // module unit and importer shares it and its specializations are the same
+  // types everywhere.
   Module *Current = getCurrentModule();
-  if (!getLangOpts().CPlusPlusModules || !Current ||
-      Current->isExplicitGlobalModule())
-    return;
-  // Inside a linkage-specification the current module is already a fragment of
-  // the global module.
-  Module *GMF = Current;
-  if (!Current->isImplicitGlobalModule()) {
-    GMF = PushGlobalModuleFragment(SourceLocation());
-    PopGlobalModuleFragment();
+  if (getLangOpts().CPlusPlusModules && Current &&
+      !Current->isExplicitGlobalModule()) {
+    // Inside a linkage-specification the current module is already a fragment
+    // of the global module.
+    Module *GMF = Current;
+    if (!Current->isImplicitGlobalModule()) {
+      GMF = PushGlobalModuleFragment(SourceLocation());
+      PopGlobalModuleFragment();
+    }
+    for (Decl *D : {static_cast<Decl *>(TD), static_cast<Decl *>(Pattern)}) {
+      D->setModuleOwnershipKind(
+          Decl::ModuleOwnershipKind::ReachableWhenImported);
+      D->setLocalOwningModule(GMF);
+    }
   }
-  for (Decl *D :
-       {static_cast<Decl *>(TD), static_cast<Decl *>(TD->getTemplatedDecl())}) {
-    D->setModuleOwnershipKind(Decl::ModuleOwnershipKind::ReachableWhenImported);
-    D->setLocalOwningModule(GMF);
-  }
+  TU->addDecl(TD);
+  return TD;
+}
+
+TypeSourceInfo *
+Sema::buildSafeCxxImplicitTemplateId(ClassTemplateDecl *Template,
+                                     SourceLocation Loc,
+                                     TemplateArgumentListInfo &Args) {
+  QualType T = CheckTemplateIdType(ElaboratedTypeKeyword::None,
+                                   TemplateName(Template), Loc, Args,
+                                   /*Scope=*/nullptr,
+                                   /*ForNestedNameSpecifier=*/false);
+  if (T.isNull())
+    return nullptr;
+  TypeLocBuilder TLB;
+  TLB.push<TemplateSpecializationTypeLoc>(T).set(
+      SourceLocation(), NestedNameSpecifierLoc(), SourceLocation(), Loc, Args);
+  return TLB.getTypeSourceInfo(Context, T);
+}
+
+/// The parsed type of the elements of a tuple, array or slice whose bracket is
+/// at \p Loc; null on error.
+static TypeSourceInfo *getElementType(Sema &S, ParsedType Element,
+                                      SourceLocation Loc) {
+  TypeSourceInfo *TSI = nullptr;
+  QualType T = S.GetTypeFromParser(Element, &TSI);
+  if (T.isNull())
+    return nullptr;
+  return TSI ? TSI : S.Context.getTrivialTypeSourceInfo(T, Loc);
 }
 
 //===----------------------------------------------------------------------===//
@@ -61,34 +122,25 @@ ClassTemplateDecl *Sema::getSafeCxxTupleTemplate() {
   if (SafeCxxTupleTemplate)
     return SafeCxxTupleTemplate;
 
-  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
-  IdentifierInfo *II = &Context.Idents.get(SafeCxxTupleTemplateName);
-  for (NamedDecl *D : TU->lookup(II))
-    if (auto *TD = dyn_cast<ClassTemplateDecl>(D); isSafeCxxTupleTemplate(TD))
-      return SafeCxxTupleTemplate = TD;
+  if (ClassTemplateDecl *TD = findSafeCxxImplicitTemplate(
+          SafeCxxTupleTemplateName, isSafeCxxTupleTemplate))
+    return SafeCxxTupleTemplate = TD;
 
   // template <class... Ts> struct __safecxx_tuple {};
+  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
   auto *Param = TemplateTypeParmDecl::Create(
       Context, TU, SourceLocation(), SourceLocation(), /*D=*/0, /*P=*/0,
       &Context.Idents.get("Ts"), /*Typename=*/false, /*ParameterPack=*/true);
   Param->setImplicit();
-  auto *Params = TemplateParameterList::Create(
-      Context, SourceLocation(), SourceLocation(), {Param}, SourceLocation(),
-      /*RequiresClause=*/nullptr);
-  auto *Pattern = CXXRecordDecl::Create(Context, TagTypeKind::Struct, TU,
-                                        SourceLocation(), SourceLocation(), II);
-  Pattern->setImplicit();
-  auto *TD = ClassTemplateDecl::Create(Context, TU, SourceLocation(),
-                                       DeclarationName(II), Params, Pattern);
-  TD->setImplicit();
-  Pattern->setDescribedClassTemplate(TD);
-  // The pattern has no members: instantiating a specialization gives it the
-  // fields its arguments call for (BuildSafeCxxTupleFields).
-  Pattern->startDefinition();
-  Pattern->completeDefinition();
-  attachSafeCxxImplicitTemplateToGlobalModule(TD);
-  TU->addDecl(TD);
-  return SafeCxxTupleTemplate = TD;
+  NamedDecl *ParamDecls[] = {Param};
+  return SafeCxxTupleTemplate = createSafeCxxImplicitTemplate(
+             SafeCxxTupleTemplateName, ParamDecls, [&](CXXRecordDecl *Pattern) {
+               // The pattern has no members: instantiating a specialization
+               // gives it the fields its arguments call for
+               // (BuildSafeCxxTupleFields).
+               Pattern->startDefinition();
+               Pattern->completeDefinition();
+             });
 }
 
 TypeResult Sema::ActOnSafeCxxTupleType(SourceLocation LParenLoc,
@@ -96,28 +148,18 @@ TypeResult Sema::ActOnSafeCxxTupleType(SourceLocation LParenLoc,
                                        SourceLocation RParenLoc) {
   TemplateArgumentListInfo Args(LParenLoc, RParenLoc);
   for (ParsedType Element : Elements) {
-    TypeSourceInfo *TSI = nullptr;
-    QualType T = GetTypeFromParser(Element, &TSI);
-    if (T.isNull())
-      return true;
+    TypeSourceInfo *TSI = getElementType(*this, Element, LParenLoc);
     if (!TSI)
-      TSI = Context.getTrivialTypeSourceInfo(T, LParenLoc);
-    Args.addArgument(TemplateArgumentLoc(TemplateArgument(T), TSI));
+      return true;
+    Args.addArgument(
+        TemplateArgumentLoc(TemplateArgument(TSI->getType()), TSI));
   }
 
-  ClassTemplateDecl *TD = getSafeCxxTupleTemplate();
-  QualType Tuple = CheckTemplateIdType(ElaboratedTypeKeyword::None,
-                                       TemplateName(TD), LParenLoc, Args,
-                                       /*Scope=*/nullptr,
-                                       /*ForNestedNameSpecifier=*/false);
-  if (Tuple.isNull())
+  TypeSourceInfo *Tuple = buildSafeCxxImplicitTemplateId(
+      getSafeCxxTupleTemplate(), LParenLoc, Args);
+  if (!Tuple)
     return true;
-
-  TypeLocBuilder TLB;
-  TLB.push<TemplateSpecializationTypeLoc>(Tuple).set(
-      SourceLocation(), NestedNameSpecifierLoc(), SourceLocation(), LParenLoc,
-      Args);
-  return CreateParsedType(Tuple, TLB.getTypeSourceInfo(Context, Tuple));
+  return CreateParsedType(Tuple->getType(), Tuple);
 }
 
 ExprResult Sema::ActOnSafeCxxTupleExpr(SourceLocation LParenLoc,
@@ -166,16 +208,10 @@ ExprResult Sema::ActOnSafeCxxTupleExpr(SourceLocation LParenLoc,
         Context.getTrivialTypeSourceInfo(T, E->getBeginLoc())));
   }
 
-  QualType Tuple = CheckTemplateIdType(
-      ElaboratedTypeKeyword::None, TemplateName(getSafeCxxTupleTemplate()),
-      LParenLoc, Args, /*Scope=*/nullptr, /*ForNestedNameSpecifier=*/false);
-  if (Tuple.isNull())
+  TypeSourceInfo *TSI = buildSafeCxxImplicitTemplateId(
+      getSafeCxxTupleTemplate(), LParenLoc, Args);
+  if (!TSI)
     return ExprError();
-  TypeLocBuilder TLB;
-  TLB.push<TemplateSpecializationTypeLoc>(Tuple).set(
-      SourceLocation(), NestedNameSpecifierLoc(), SourceLocation(), LParenLoc,
-      Args);
-  TypeSourceInfo *TSI = TLB.getTypeSourceInfo(Context, Tuple);
 
   // The braces of the init list are the parentheses, which marks this as a
   // tuple expression (getSafeCxxTupleExprElements).
@@ -485,13 +521,12 @@ ClassTemplateDecl *Sema::getSafeCxxArrayTemplate() {
   if (SafeCxxArrayTemplate)
     return SafeCxxArrayTemplate;
 
-  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
-  IdentifierInfo *II = &Context.Idents.get(SafeCxxArrayTemplateName);
-  for (NamedDecl *D : TU->lookup(II))
-    if (auto *TD = dyn_cast<ClassTemplateDecl>(D); isSafeCxxArrayTemplate(TD))
-      return SafeCxxArrayTemplate = TD;
+  if (ClassTemplateDecl *TD = findSafeCxxImplicitTemplate(
+          SafeCxxArrayTemplateName, isSafeCxxArrayTemplate))
+    return SafeCxxArrayTemplate = TD;
 
   // template <class T, size_t N> struct __safecxx_array {};
+  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
   auto *TParam = TemplateTypeParmDecl::Create(
       Context, TU, SourceLocation(), SourceLocation(), /*D=*/0, /*P=*/0,
       &Context.Idents.get("T"), /*Typename=*/false, /*ParameterPack=*/false);
@@ -503,53 +538,32 @@ ClassTemplateDecl *Sema::getSafeCxxArrayTemplate() {
       Context.getTrivialTypeSourceInfo(SizeTy));
   NParam->setImplicit();
   NamedDecl *ParamDecls[] = {TParam, NParam};
-  auto *Params = TemplateParameterList::Create(
-      Context, SourceLocation(), SourceLocation(), ParamDecls, SourceLocation(),
-      /*RequiresClause=*/nullptr);
-  auto *Pattern = CXXRecordDecl::Create(Context, TagTypeKind::Struct, TU,
-                                        SourceLocation(), SourceLocation(), II);
-  Pattern->setImplicit();
-  auto *TD = ClassTemplateDecl::Create(Context, TU, SourceLocation(),
-                                       DeclarationName(II), Params, Pattern);
-  TD->setImplicit();
-  Pattern->setDescribedClassTemplate(TD);
-  // As for tuples, a specialization gets its field when it is instantiated
-  // (BuildSafeCxxArrayFields).
-  Pattern->startDefinition();
-  Pattern->completeDefinition();
-  attachSafeCxxImplicitTemplateToGlobalModule(TD);
-  TU->addDecl(TD);
-  return SafeCxxArrayTemplate = TD;
+  return SafeCxxArrayTemplate = createSafeCxxImplicitTemplate(
+             SafeCxxArrayTemplateName, ParamDecls, [&](CXXRecordDecl *Pattern) {
+               // As for tuples, a specialization gets its field when it is
+               // instantiated (BuildSafeCxxArrayFields).
+               Pattern->startDefinition();
+               Pattern->completeDefinition();
+             });
 }
 
 TypeResult Sema::ActOnSafeCxxArrayType(SourceLocation LSquareLoc,
                                        ParsedType Element, Expr *Size,
                                        SourceLocation RSquareLoc) {
-  TypeSourceInfo *TSI = nullptr;
-  QualType T = GetTypeFromParser(Element, &TSI);
-  if (T.isNull() || !Size)
+  TypeSourceInfo *TSI = getElementType(*this, Element, LSquareLoc);
+  if (!TSI || !Size)
     return true;
-  if (!TSI)
-    TSI = Context.getTrivialTypeSourceInfo(T, LSquareLoc);
 
   TemplateArgumentListInfo Args(LSquareLoc, RSquareLoc);
-  Args.addArgument(TemplateArgumentLoc(TemplateArgument(T), TSI));
+  Args.addArgument(TemplateArgumentLoc(TemplateArgument(TSI->getType()), TSI));
   Args.addArgument(
       TemplateArgumentLoc(TemplateArgument(Size, /*IsCanonical=*/false), Size));
 
-  ClassTemplateDecl *TD = getSafeCxxArrayTemplate();
-  QualType Array = CheckTemplateIdType(ElaboratedTypeKeyword::None,
-                                       TemplateName(TD), LSquareLoc, Args,
-                                       /*Scope=*/nullptr,
-                                       /*ForNestedNameSpecifier=*/false);
-  if (Array.isNull())
+  TypeSourceInfo *Array = buildSafeCxxImplicitTemplateId(
+      getSafeCxxArrayTemplate(), LSquareLoc, Args);
+  if (!Array)
     return true;
-
-  TypeLocBuilder TLB;
-  TLB.push<TemplateSpecializationTypeLoc>(Array).set(
-      SourceLocation(), NestedNameSpecifierLoc(), SourceLocation(), LSquareLoc,
-      Args);
-  return CreateParsedType(Array, TLB.getTypeSourceInfo(Context, Array));
+  return CreateParsedType(Array->getType(), Array);
 }
 
 QualType Sema::BuildSafeCxxSliceType(QualType Element, SourceRange Brackets) {
@@ -576,15 +590,12 @@ QualType Sema::BuildSafeCxxSliceType(QualType Element, SourceRange Brackets) {
 TypeResult Sema::ActOnSafeCxxSliceType(SourceLocation LSquareLoc,
                                        ParsedType Element,
                                        SourceLocation RSquareLoc) {
-  TypeSourceInfo *ElementTSI = nullptr;
-  QualType T = GetTypeFromParser(Element, &ElementTSI);
-  if (T.isNull())
-    return true;
+  TypeSourceInfo *ElementTSI = getElementType(*this, Element, LSquareLoc);
   if (!ElementTSI)
-    ElementTSI = Context.getTrivialTypeSourceInfo(T, LSquareLoc);
+    return true;
 
-  QualType Slice =
-      BuildSafeCxxSliceType(T, SourceRange(LSquareLoc, RSquareLoc));
+  QualType Slice = BuildSafeCxxSliceType(ElementTSI->getType(),
+                                         SourceRange(LSquareLoc, RSquareLoc));
   if (Slice.isNull())
     return true;
 
@@ -599,22 +610,11 @@ TypeResult Sema::ActOnSafeCxxSliceType(SourceLocation LSquareLoc,
 QualType Sema::getSafeCxxArrayToSliceConversion(QualType FromType,
                                                 QualType ToType) {
   // Only like converts to like: a pointer to a pointer, a borrow to a borrow.
-  auto GetPointee = [](QualType T, bool &IsBorrow) -> QualType {
-    if (const auto *P = T->getAs<PointerType>()) {
-      IsBorrow = false;
-      return P->getPointeeType();
-    }
-    if (const auto *B = T->getAs<BorrowType>()) {
-      IsBorrow = true;
-      return B->getPointeeType();
-    }
-    return QualType();
-  };
   bool ToBorrow = false, FromBorrow = false;
-  QualType ToPointee = GetPointee(ToType, ToBorrow);
+  QualType ToPointee = getSafeCxxPointerOrBorrowPointee(ToType, ToBorrow);
   if (ToPointee.isNull() || !ToPointee->isSafeCxxSliceType())
     return QualType();
-  QualType FromPointee = GetPointee(FromType, FromBorrow);
+  QualType FromPointee = getSafeCxxPointerOrBorrowPointee(FromType, FromBorrow);
   if (FromPointee.isNull() || FromBorrow != ToBorrow)
     return QualType();
   QualType Element;
@@ -635,12 +635,8 @@ bool Sema::isSafeCxxStringConstantConversion(Expr *From, QualType ToType) {
   const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
       ToType->getAsCXXRecordDecl());
   if (!Spec || !Spec->getIdentifier() ||
-      !Spec->getIdentifier()->isStr("string_constant"))
-    return false;
-  const auto *NS =
-      dyn_cast<NamespaceDecl>(Spec->getDeclContext()->getRedeclContext());
-  if (!NS || !NS->getIdentifier() || !NS->getIdentifier()->isStr("std2") ||
-      !NS->getDeclContext()->getRedeclContext()->isTranslationUnit())
+      !Spec->getIdentifier()->isStr("string_constant") ||
+      !Spec->isInStd2Namespace())
     return false;
   const TemplateArgumentList &Args = Spec->getTemplateArgs();
   if (Args.size() != 1 || Args[0].getKind() != TemplateArgument::Type)

@@ -351,9 +351,8 @@ void Sema::CheckClassLifetimeParamsUsed(const CXXRecordDecl *RD) {
   // A choice's members are its alternatives' payloads, not its storage union.
   SmallVector<const ValueDecl *, 8> Members;
   if (RD->isChoice()) {
-    for (const Decl *D : RD->decls())
-      if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
-          Alt && Alt->hasPayload())
+    for (const ChoiceAlternativeDecl *Alt : RD->alternatives())
+      if (Alt->hasPayload())
         Members.push_back(Alt);
   } else {
     for (const FieldDecl *Field : RD->fields())

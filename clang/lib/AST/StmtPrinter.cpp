@@ -1945,12 +1945,9 @@ void StmtPrinter::VisitCallExpr(CallExpr *Call) {
 /// subscript 'x[i; unsafe]' of a class passes to its 'operator[]'.
 static bool isSafeCxxNoRuntimeCheck(QualType T) {
   const auto *RD = T->getAsCXXRecordDecl();
-  if (!RD || !RD->getIdentifier() ||
-      !RD->getIdentifier()->isStr("no_runtime_check"))
-    return false;
-  const auto *NS = dyn_cast<NamespaceDecl>(RD->getDeclContext());
-  return NS && NS->getIdentifier() && NS->getIdentifier()->isStr("std2") &&
-         NS->getDeclContext()->getRedeclContext()->isTranslationUnit();
+  return RD && RD->getIdentifier() &&
+         RD->getIdentifier()->isStr("no_runtime_check") &&
+         RD->isInStd2Namespace();
 }
 
 static bool isImplicitThis(const Expr *E) {

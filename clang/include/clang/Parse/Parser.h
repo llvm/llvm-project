@@ -3096,19 +3096,25 @@ private:
   /// \p NoTypeYet says the caller knows no type specifier came before it.
   bool TryAnnotateSafeCxxTupleType(bool NoTypeYet = false);
 
+  /// Replace the tokens parsed since \p StartLoc with an annot_typename token
+  /// for \p T that ends at \p EndLoc, as for decltype.
+  void annotateSafeCxxType(TypeResult T, SourceLocation StartLoc,
+                           SourceLocation EndLoc);
+
+  /// Tentatively parse a type-id. Returns false if there is none.
+  bool TryParseSafeCxxTypeId();
+
   /// Tentatively: whether the tokens from the current '(' form a tuple type.
   bool isSafeCxxTupleTypeAhead();
 
   /// If safety is on and the current '[' begins a Safe C++ array type,
   ///   array-type:
   ///     '[' type-id ';' constant-expression ']'
-  ///     '[' type-id ';' 'dyn' ']'        (a slice; not supported yet)
+  ///     '[' type-id ';' 'dyn' ']'        (a slice)
   /// parse it and replace its tokens with an annot_typename token, returning
   /// true. \p NoTypeYet is as for TryAnnotateSafeCxxTupleType. An attribute
   /// '[[...]]' has no ';' directly inside its outer brackets, so it is never
-  /// taken for an array type; but where attributes are parsed before the
-  /// declaration specifiers, a nested array type '[[T; N]; M]' is taken for
-  /// an attribute (as in Circle).
+  /// taken for an array type.
   bool TryAnnotateSafeCxxArrayType(bool NoTypeYet = false);
 
   /// Whether the current token is the `dyn` that begins a dyn type.
@@ -3312,9 +3318,8 @@ public:
   /// Whether \p T is the Safe C++ contextual keyword \p II at a location
   /// where `#feature on safety` is in effect.
   bool isSafeCxxKeyword(const Token &T, const IdentifierInfo *II) const {
-    return II && T.is(tok::identifier) && T.getIdentifierInfo() == II &&
-           PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
-                                      T.getLocation());
+    return T.is(tok::identifier) && T.getIdentifierInfo() == II &&
+           isSafeCxxSafetyOn(T.getLocation());
   }
 
   /// Whether the current token is the Safe C++ 'unsafe' type qualifier. When
@@ -3326,9 +3331,9 @@ public:
                                 tok::l_brace, tok::l_paren, tok::colon);
   }
 
-  /// Whether a '^' at \p Loc forms a Safe C++ borrow rather than a block
-  /// pointer: in C++ where `#feature on safety` is in effect.
-  bool isSafeCxxBorrowCaret(SourceLocation Loc) const {
+  /// Whether `#feature on safety` is in effect at \p Loc, in C++. A '^' there
+  /// forms a borrow rather than a block pointer.
+  bool isSafeCxxSafetyOn(SourceLocation Loc) const {
     return getLangOpts().CPlusPlus &&
            PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
                                       Loc);
@@ -3341,7 +3346,7 @@ public:
   /// Whether the current token starts a Safe C++ lifetime argument, '/a' or
   /// '/static', where safety is on.
   bool isSafeCxxLifetimeArgStart() {
-    return Tok.is(tok::slash) && isSafeCxxBorrowCaret(Tok.getLocation()) &&
+    return Tok.is(tok::slash) && isSafeCxxSafetyOn(Tok.getLocation()) &&
            NextToken().isOneOf(tok::identifier, tok::kw_static);
   }
 
@@ -3350,7 +3355,7 @@ public:
   /// aren't of that form.
   unsigned getSafeCxxLifetimeArgsBeforeColonColon() {
     if (NextToken().isNot(tok::slash) ||
-        !isSafeCxxBorrowCaret(NextToken().getLocation()))
+        !isSafeCxxSafetyOn(NextToken().getLocation()))
       return 0;
     unsigned N = 0;
     while (GetLookAheadToken(2 * N + 1).is(tok::slash) &&
@@ -3363,7 +3368,7 @@ public:
   /// Whether the current token starts a Safe C++ lifetime-parameter-list,
   /// '/(', where safety is on.
   bool isSafeCxxLifetimeParamListStart() {
-    return Tok.is(tok::slash) && isSafeCxxBorrowCaret(Tok.getLocation()) &&
+    return Tok.is(tok::slash) && isSafeCxxSafetyOn(Tok.getLocation()) &&
            NextToken().is(tok::l_paren);
   }
 

@@ -2024,18 +2024,8 @@ static VarDecl *buildVarDecl(Sema &S, SourceLocation Loc, QualType Type,
 /// the parameter, as for `return x;`, and for a class that can't be copied or
 /// moved. Returns null for a parameter that is copied the C++ way.
 static Expr *relocateSafeCxxParameter(Sema &S, SourceLocation Loc, Expr *Ref) {
-  QualType T = Ref->getType();
-  CXXRecordDecl *RD = T->getAsCXXRecordDecl();
-  if (!S.isSafeCxxSafetyOn(Loc) || !RD || !RD->hasDefinition() ||
-      RD->isUnion() || T.isVolatileQualified() ||
-      S.getSafeCxxRelocation(T) == Sema::SafeCxxRelocation::Deleted)
-    return nullptr;
-  auto Unusable = [](const CXXConstructorDecl *Ctor) {
-    return !Ctor || Ctor->isDeleted();
-  };
-  if (!(RD->hasNonTrivialDestructor() && RD->isParamDestroyedInCallee()) &&
-      !(Unusable(S.LookupCopyingConstructor(RD, Qualifiers::Const)) &&
-        Unusable(S.LookupMovingConstructor(RD, 0))))
+  if (!S.isSafeCxxSafetyOn(Loc) ||
+      !S.isSafeCxxPassedByRelocation(Ref->getType()))
     return nullptr;
   ExprResult Rel = S.BuildSafeCxxRelocation(Loc, Ref, /*IsDrop=*/false);
   return Rel.isUsable() ? Rel.get() : nullptr;

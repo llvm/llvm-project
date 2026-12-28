@@ -227,6 +227,16 @@ public:
   static SafeCxxChoiceExpr *CreateEmpty(const ASTContext &Ctx,
                                         unsigned NumSubExprs);
 
+  /// \p E if it is, in parentheses or not, an '.a(args)' whose choice type
+  /// isn't known yet; null otherwise.
+  static SafeCxxChoiceExpr *getUnresolved(Expr *E) {
+    auto *Choice = dyn_cast<SafeCxxChoiceExpr>(E->IgnoreParens());
+    return Choice && !Choice->getAlternative() &&
+                   Choice->getType()->isPlaceholderType()
+               ? Choice
+               : nullptr;
+  }
+
   /// The alternative constructed; null while the choice type is unknown.
   ChoiceAlternativeDecl *getAlternative() const { return Alt; }
   IdentifierInfo *getName() const { return Name; }
@@ -412,10 +422,8 @@ public:
   static SafeCxxPattern *CreateEmpty(const ASTContext &C, unsigned NumChildren);
 
   PatternKind getPatternKind() const { return Kind; }
-  bool isWildcard() const { return Kind == Wildcard; }
   bool isBinding() const { return Kind == Binding; }
   bool isAlternative() const { return Kind == Alternative; }
-  bool isValue() const { return Kind == Value; }
   bool isOr() const { return Kind == Or; }
   bool isAggregate() const { return Kind == Aggregate; }
   bool isRange() const { return Kind == Range; }

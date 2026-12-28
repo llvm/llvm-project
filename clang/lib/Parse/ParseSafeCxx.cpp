@@ -556,15 +556,12 @@ bool Parser::isSafeCxxTypeTraitSuffix(const Token &Tilde, const Token &Name) {
   // ones it does not know. 'T~string' is the name of the type.
   const IdentifierInfo *II = Name.getIdentifierInfo();
   return (II->getName().starts_with("is_") || II->isStr("string")) &&
-         PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
-                                    Tilde.getLocation());
+         isSafeCxxSafetyOn(Tilde.getLocation());
 }
 
 bool Parser::isSafeCxxTypeComparison(const Token &Op) {
-  return getLangOpts().CPlusPlus &&
-         Op.isOneOf(tok::equalequal, tok::exclaimequal) &&
-         PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
-                                    Op.getLocation());
+  return Op.isOneOf(tok::equalequal, tok::exclaimequal) &&
+         isSafeCxxSafetyOn(Op.getLocation());
 }
 
 ExprResult Parser::ParseSafeCxxTypeComparison(DeclSpec &LHS) {
@@ -803,6 +800,38 @@ void Parser::ParseSafeCxxImplSpecifier(DeclSpec &DS,
                       /*EnteringContext=*/true, DSC, Attributes);
 }
 
+void Parser::annotateSafeCxxType(TypeResult T, SourceLocation StartLoc,
+                                 SourceLocation EndLoc) {
+  if (PP.isBacktrackEnabled())
+    PP.RevertCachedTokens(1);
+  else
+    PP.EnterToken(Tok, /*IsReinject=*/true);
+  Tok.setKind(tok::annot_typename);
+  setTypeAnnotation(Tok, T);
+  Tok.setAnnotationEndLoc(EndLoc);
+  Tok.setLocation(StartLoc);
+  PP.AnnotateCachedTokens(Tok);
+}
+
+bool Parser::TryParseSafeCxxTypeId() {
+  // type-specifier-seq
+  TPResult TPR = isCXXDeclarationSpecifier(ImplicitTypenameContext::No);
+  if (TPR == TPResult::False || TPR == TPResult::Error)
+    return false;
+  do {
+    if (TryConsumeDeclarationSpecifier() == TPResult::Error)
+      return false;
+    TPR = isCXXDeclarationSpecifier(ImplicitTypenameContext::No);
+    if (TPR == TPResult::Error)
+      return false;
+  } while (TPR != TPResult::False);
+
+  // abstract-declarator[opt]
+  TPR = TryParseDeclarator(/*mayBeAbstract=*/true,
+                           /*mayHaveIdentifier=*/false);
+  return TPR != TPResult::False && TPR != TPResult::Error;
+}
+
 bool Parser::isSafeCxxTupleTypeAhead() {
   assert(Tok.is(tok::l_paren) && "a tuple type begins with '('");
 
@@ -841,22 +870,7 @@ bool Parser::isSafeCxxTupleTypeAhead() {
     return true; // '()'
 
   for (unsigned Count = 1;; ++Count) {
-    // type-specifier-seq
-    TPResult TPR = isCXXDeclarationSpecifier(ImplicitTypenameContext::No);
-    if (TPR == TPResult::False || TPR == TPResult::Error)
-      return false;
-    do {
-      if (TryConsumeDeclarationSpecifier() == TPResult::Error)
-        return false;
-      TPR = isCXXDeclarationSpecifier(ImplicitTypenameContext::No);
-      if (TPR == TPResult::Error)
-        return false;
-    } while (TPR != TPResult::False);
-
-    // abstract-declarator[opt] '...'[opt]
-    TPR = TryParseDeclarator(/*mayBeAbstract=*/true,
-                             /*mayHaveIdentifier=*/false);
-    if (TPR == TPResult::False || TPR == TPResult::Error)
+    if (!TryParseSafeCxxTypeId())
       return false;
     TryConsumeToken(tok::ellipsis);
 
@@ -921,25 +935,11 @@ bool Parser::isSafeCxxArrayTypeAhead() {
   llvm::SaveAndRestore SavePrevTok(PrevTokLocation);
   RevertingTentativeParsingAction PA(*this);
   ConsumeBracket();
-  TPResult TPR = isCXXDeclarationSpecifier(ImplicitTypenameContext::No);
-  if (TPR == TPResult::False || TPR == TPResult::Error)
-    return false;
-  do {
-    if (TryConsumeDeclarationSpecifier() == TPResult::Error)
-      return false;
-    TPR = isCXXDeclarationSpecifier(ImplicitTypenameContext::No);
-    if (TPR == TPResult::Error)
-      return false;
-  } while (TPR != TPResult::False);
-  TPR = TryParseDeclarator(/*mayBeAbstract=*/true,
-                           /*mayHaveIdentifier=*/false);
-  if (TPR == TPResult::False || TPR == TPResult::Error)
-    return false;
-  return Tok.is(tok::semi);
+  return TryParseSafeCxxTypeId() && Tok.is(tok::semi);
 }
 
 bool Parser::TryAnnotateSafeCxxArrayType(bool NoTypeYet) {
-  if (Tok.isNot(tok::l_square) || !isSafeCxxBorrowCaret(Tok.getLocation()))
+  if (Tok.isNot(tok::l_square) || !isSafeCxxSafetyOn(Tok.getLocation()))
     return false;
   if (!NoTypeYet && isSafeCxxPrevTokenTypeEnd())
     return false;
@@ -975,16 +975,7 @@ bool Parser::TryAnnotateSafeCxxArrayType(bool NoTypeYet) {
     Array = Actions.ActOnSafeCxxArrayType(Brackets.getOpenLocation(),
                                           Element.get(), Size.get(), EndLoc);
 
-  // Replace the tokens with the annotation, as for decltype.
-  if (PP.isBacktrackEnabled())
-    PP.RevertCachedTokens(1);
-  else
-    PP.EnterToken(Tok, /*IsReinject=*/true);
-  Tok.setKind(tok::annot_typename);
-  setTypeAnnotation(Tok, Array);
-  Tok.setAnnotationEndLoc(EndLoc);
-  Tok.setLocation(StartLoc);
-  PP.AnnotateCachedTokens(Tok);
+  annotateSafeCxxType(Array, StartLoc, EndLoc);
   return true;
 }
 
@@ -1039,21 +1030,12 @@ bool Parser::TryAnnotateSafeCxxDynType() {
     // when what follows a '::' or a '+' is missing or unknown.
     EndLoc = PrevTokLocation;
 
-  // Replace the tokens with the annotation, as for decltype.
-  if (PP.isBacktrackEnabled())
-    PP.RevertCachedTokens(1);
-  else
-    PP.EnterToken(Tok, /*IsReinject=*/true);
-  Tok.setKind(tok::annot_typename);
-  setTypeAnnotation(Tok, Dyn);
-  Tok.setAnnotationEndLoc(EndLoc);
-  Tok.setLocation(StartLoc);
-  PP.AnnotateCachedTokens(Tok);
+  annotateSafeCxxType(Dyn, StartLoc, EndLoc);
   return true;
 }
 
 bool Parser::TryAnnotateSafeCxxTupleType(bool NoTypeYet) {
-  if (Tok.isNot(tok::l_paren) || !isSafeCxxBorrowCaret(Tok.getLocation()))
+  if (Tok.isNot(tok::l_paren) || !isSafeCxxSafetyOn(Tok.getLocation()))
     return false;
   if (!NoTypeYet && isSafeCxxPrevTokenTypeEnd())
     return false;
@@ -1089,16 +1071,7 @@ bool Parser::TryAnnotateSafeCxxTupleType(bool NoTypeYet) {
     Tuple = Actions.ActOnSafeCxxTupleType(Parens.getOpenLocation(), Elements,
                                           EndLoc);
 
-  // Replace the tokens with the annotation, as for decltype.
-  if (PP.isBacktrackEnabled())
-    PP.RevertCachedTokens(1);
-  else
-    PP.EnterToken(Tok, /*IsReinject=*/true);
-  Tok.setKind(tok::annot_typename);
-  setTypeAnnotation(Tok, Tuple);
-  Tok.setAnnotationEndLoc(EndLoc);
-  Tok.setLocation(StartLoc);
-  PP.AnnotateCachedTokens(Tok);
+  annotateSafeCxxType(Tuple, StartLoc, EndLoc);
   return true;
 }
 
@@ -1137,7 +1110,7 @@ StmtResult Parser::ParseUnsafeBlock() {
 NamedDecl *
 Parser::ParseSafeCxxInterfaceConstrainedParameter(unsigned Depth,
                                                   unsigned Position) {
-  if (!isSafeCxxBorrowCaret(Tok.getLocation()))
+  if (!isSafeCxxSafetyOn(Tok.getLocation()))
     return nullptr;
   // The shape '[::] (identifier ::)* identifier identifier' followed by the
   // end of the parameter or its default argument.
@@ -1368,7 +1341,7 @@ ExprResult Parser::ParseSafeCxxFormat(Expr *LHS, StringLiteral *Format) {
 bool Parser::ParseSafeCxxPostfixSuffix(ExprResult &LHS) {
   if (!Tok.isOneOf(tok::amp, tok::caret, tok::period, tok::tilde,
                    tok::identifier) ||
-      !isSafeCxxBorrowCaret(Tok.getLocation()))
+      !isSafeCxxSafetyOn(Tok.getLocation()))
     return false;
 
   // Applies \p Build to the operand, whose parentheses may still be a list.

@@ -463,8 +463,8 @@ Parser::TPResult Parser::isStartOfTemplateTypeParameter() {
 
     case tok::plus:
       // A Safe C++ lifetime binder parameter, 'class T+'.
-      return isSafeCxxBorrowCaret(Tok.getLocation()) ? TPResult::True
-                                                     : TPResult::False;
+      return isSafeCxxSafetyOn(Tok.getLocation()) ? TPResult::True
+                                                  : TPResult::False;
 
     default:
       return TPResult::False;
@@ -516,8 +516,8 @@ Parser::TPResult Parser::isStartOfTemplateTypeParameter() {
 
   case tok::plus:
     // A Safe C++ lifetime binder parameter, 'typename T+'.
-    return isSafeCxxBorrowCaret(Tok.getLocation()) ? TPResult::True
-                                                   : TPResult::False;
+    return isSafeCxxSafetyOn(Tok.getLocation()) ? TPResult::True
+                                                : TPResult::False;
 
   default:
     return TPResult::False;
@@ -718,8 +718,7 @@ NamedDecl *Parser::ParseTypeParameter(unsigned Depth, unsigned Position) {
   // A Safe C++ lifetime binder parameter, 'typename T+'. Every class template
   // invents template lifetime parameters for the lifetime binders of its
   // arguments, so 'T+' means the same as 'T'.
-  if (Tok.is(tok::plus) && ParamName &&
-      isSafeCxxBorrowCaret(Tok.getLocation()))
+  if (Tok.is(tok::plus) && ParamName && isSafeCxxSafetyOn(Tok.getLocation()))
     ConsumeToken();
 
   // Grab a default argument (if available).

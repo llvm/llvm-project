@@ -1005,18 +1005,10 @@ ClassTemplateSpecializationDecl::CreateDeserialized(ASTContext &C,
 
 void ClassTemplateSpecializationDecl::getNameForDiagnostic(
     raw_ostream &OS, const PrintingPolicy &Policy, bool Qualified) const {
-  if (isSafeCxxTupleRecord(this)) {
-    printSafeCxxTupleArguments(OS, getTemplateArgs().asArray(), Policy);
+  if (!isa<ClassTemplatePartialSpecializationDecl>(this) &&
+      printSafeCxxSpecialization(OS, getSpecializedTemplate(),
+                                 getTemplateArgs().asArray(), Policy))
     return;
-  }
-  if (isSafeCxxArrayRecord(this)) {
-    printSafeCxxArrayArguments(OS, getTemplateArgs().asArray(), Policy);
-    return;
-  }
-  if (isSafeCxxDynRecord(this)) {
-    printSafeCxxDynArguments(OS, getTemplateArgs().asArray(), Policy);
-    return;
-  }
   if (isSafeCxxImplRecord(this))
     OS << "impl";
   else

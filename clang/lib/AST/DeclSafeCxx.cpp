@@ -238,3 +238,20 @@ bool FieldDecl::isSafeCxxChoiceNiche() const {
   const IdentifierInfo *II = getIdentifier();
   return II && isImplicit() && II->isStr("choice.niche");
 }
+
+bool clang::allTypeArguments(ArrayRef<TemplateArgument> Args,
+                             llvm::function_ref<bool(QualType)> Fn) {
+  return llvm::all_of(Args, [&](const TemplateArgument &Arg) {
+    if (Arg.getKind() == TemplateArgument::Pack)
+      return allTypeArguments(Arg.pack_elements(), Fn);
+    return Arg.getKind() != TemplateArgument::Type || Fn(Arg.getAsType());
+  });
+}
+
+void clang::forEachTypeArgument(ArrayRef<TemplateArgument> Args,
+                                llvm::function_ref<void(QualType)> Fn) {
+  allTypeArguments(Args, [&](QualType T) {
+    Fn(T);
+    return true;
+  });
+}

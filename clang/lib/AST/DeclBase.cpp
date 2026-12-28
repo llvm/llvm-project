@@ -455,6 +455,14 @@ bool Decl::isInStdNamespace() const {
   return DC && DC->getNonTransparentContext()->isStdNamespace();
 }
 
+bool Decl::isInStd2Namespace() const {
+  const DeclContext *DC = getDeclContext();
+  const auto *NS =
+      dyn_cast_or_null<NamespaceDecl>(DC ? DC->getRedeclContext() : nullptr);
+  return NS && NS->getIdentifier() && NS->getIdentifier()->isStr("std2") &&
+         NS->getParent()->getRedeclContext()->isTranslationUnit();
+}
+
 bool Decl::isFileContextDecl() const {
   const auto *DC = dyn_cast<DeclContext>(this);
   return DC && DC->isFileContext();

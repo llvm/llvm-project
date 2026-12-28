@@ -64,14 +64,13 @@ ClassTemplateDecl *Sema::getSafeCxxDynTemplate() {
   if (SafeCxxDynTemplate)
     return SafeCxxDynTemplate;
 
-  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
-  IdentifierInfo *II = &Context.Idents.get(SafeCxxDynTemplateName);
-  for (NamedDecl *D : TU->lookup(II))
-    if (auto *TD = dyn_cast<ClassTemplateDecl>(D); isSafeCxxDynTemplate(TD))
-      return SafeCxxDynTemplate = TD;
+  if (ClassTemplateDecl *TD = findSafeCxxImplicitTemplate(
+          SafeCxxDynTemplateName, isSafeCxxDynTemplate))
+    return SafeCxxDynTemplate = TD;
 
   // template <template <class> class Interface, bool Send, bool Sync>
   // struct __safecxx_dyn/(b = static);
+  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
   auto MarkerParam = [&](unsigned Position, StringRef Name) {
     auto *Param = NonTypeTemplateParmDecl::Create(
         Context, TU, SourceLocation(), SourceLocation(), /*D=*/0, Position,
@@ -82,23 +81,14 @@ ClassTemplateDecl *Sema::getSafeCxxDynTemplate() {
   };
   NamedDecl *ParamDecls[] = {createSafeCxxInterfaceParam(Context, 0),
                              MarkerParam(1, "Send"), MarkerParam(2, "Sync")};
-  auto *Params = TemplateParameterList::Create(
-      Context, SourceLocation(), SourceLocation(), ParamDecls, SourceLocation(),
-      /*RequiresClause=*/nullptr);
-  auto *Pattern = CXXRecordDecl::Create(Context, TagTypeKind::Struct, TU,
-                                        SourceLocation(), SourceLocation(), II);
-  Pattern->setImplicit();
-  auto *TD = ClassTemplateDecl::Create(Context, TU, SourceLocation(),
-                                       DeclarationName(II), Params, Pattern);
-  TD->setImplicit();
-  Pattern->setDescribedClassTemplate(TD);
-  // What the object borrows outlives b.
-  Context.setClassLifetimeParams(Pattern, {&Context.Idents.get("b")});
-  Pattern->addAttr(SafeCxxStaticLifetimesAttr::CreateImplicit(
-      Context, /*Mask=*/1, SourceLocation()));
-  attachSafeCxxImplicitTemplateToGlobalModule(TD);
-  TU->addDecl(TD);
-  return SafeCxxDynTemplate = TD;
+  return SafeCxxDynTemplate = createSafeCxxImplicitTemplate(
+             SafeCxxDynTemplateName, ParamDecls, [&](CXXRecordDecl *Pattern) {
+               // What the object borrows outlives b.
+               Context.setClassLifetimeParams(Pattern,
+                                              {&Context.Idents.get("b")});
+               Pattern->addAttr(SafeCxxStaticLifetimesAttr::CreateImplicit(
+                   Context, /*Mask=*/1, SourceLocation()));
+             });
 }
 
 TypeResult Sema::ActOnSafeCxxDynType(SourceLocation DynLoc,
@@ -123,32 +113,24 @@ TypeResult Sema::ActOnSafeCxxDynType(SourceLocation DynLoc,
     Args.addArgument(
         TemplateArgumentLoc(TemplateArgument(Lit, /*IsCanonical=*/false), Lit));
   }
-  QualType Dyn = CheckTemplateIdType(ElaboratedTypeKeyword::None,
-                                     TemplateName(getSafeCxxDynTemplate()),
-                                     DynLoc, Args, /*Scope=*/nullptr,
-                                     /*ForNestedNameSpecifier=*/false);
-  if (Dyn.isNull())
+  TypeSourceInfo *Dyn =
+      buildSafeCxxImplicitTemplateId(getSafeCxxDynTemplate(), DynLoc, Args);
+  if (!Dyn)
     return true;
-
-  TypeLocBuilder TLB;
-  TLB.push<TemplateSpecializationTypeLoc>(Dyn).set(
-      SourceLocation(), NestedNameSpecifierLoc(), SourceLocation(), DynLoc,
-      Args);
-  return CreateParsedType(Dyn, TLB.getTypeSourceInfo(Context, Dyn));
+  return CreateParsedType(Dyn->getType(), Dyn);
 }
 
 ClassTemplateDecl *Sema::getSafeCxxImplTemplate() {
   if (SafeCxxImplTemplate)
     return SafeCxxImplTemplate;
 
-  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
-  IdentifierInfo *II = &Context.Idents.get(SafeCxxImplTemplateName);
-  for (NamedDecl *D : TU->lookup(II))
-    if (auto *TD = dyn_cast<ClassTemplateDecl>(D); isSafeCxxImplTemplate(TD))
-      return SafeCxxImplTemplate = TD;
+  if (ClassTemplateDecl *TD = findSafeCxxImplicitTemplate(
+          SafeCxxImplTemplateName, isSafeCxxImplTemplate))
+    return SafeCxxImplTemplate = TD;
 
   // template <class Self, template <class> class Interface>
   // struct __safecxx_impl;
+  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
   auto *SelfParam = TemplateTypeParmDecl::Create(
       Context, TU, SourceLocation(), SourceLocation(), /*D=*/0, /*P=*/0,
       &Context.Idents.get("Self"), /*Typename=*/false,
@@ -156,19 +138,8 @@ ClassTemplateDecl *Sema::getSafeCxxImplTemplate() {
   SelfParam->setImplicit();
   NamedDecl *ParamDecls[] = {SelfParam,
                              createSafeCxxInterfaceParam(Context, 1)};
-  auto *Params = TemplateParameterList::Create(
-      Context, SourceLocation(), SourceLocation(), ParamDecls, SourceLocation(),
-      /*RequiresClause=*/nullptr);
-  auto *Pattern = CXXRecordDecl::Create(Context, TagTypeKind::Struct, TU,
-                                        SourceLocation(), SourceLocation(), II);
-  Pattern->setImplicit();
-  auto *TD = ClassTemplateDecl::Create(Context, TU, SourceLocation(),
-                                       DeclarationName(II), Params, Pattern);
-  TD->setImplicit();
-  Pattern->setDescribedClassTemplate(TD);
-  attachSafeCxxImplicitTemplateToGlobalModule(TD);
-  TU->addDecl(TD);
-  return SafeCxxImplTemplate = TD;
+  return SafeCxxImplTemplate =
+             createSafeCxxImplicitTemplate(SafeCxxImplTemplateName, ParamDecls);
 }
 
 TemplateArgumentLoc Sema::getSafeCxxInterfaceArgument(TemplateName Interface,
@@ -620,12 +591,8 @@ void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
 static bool isSafeCxxSendSyncInterface(const ClassTemplateDecl *Interface,
                                        bool &Sync) {
   const IdentifierInfo *II = Interface->getIdentifier();
-  if (!II || !(II->isStr("send") || II->isStr("sync")))
-    return false;
-  const auto *NS =
-      dyn_cast<NamespaceDecl>(Interface->getDeclContext()->getRedeclContext());
-  if (!NS || !NS->getIdentifier() || !NS->getIdentifier()->isStr("std2") ||
-      !NS->getDeclContext()->getRedeclContext()->isTranslationUnit())
+  if (!II || !(II->isStr("send") || II->isStr("sync")) ||
+      !Interface->isInStd2Namespace())
     return false;
   Sync = II->isStr("sync");
   return true;
@@ -793,8 +760,7 @@ bool Sema::defineSafeCxxDynImpl(ClassTemplateSpecializationDecl *Impl,
   return true;
 }
 
-/// The type that \p T points to or borrows, or null; \p IsBorrow says which.
-static QualType getSafeCxxPointerOrBorrowPointee(QualType T, bool &IsBorrow) {
+QualType Sema::getSafeCxxPointerOrBorrowPointee(QualType T, bool &IsBorrow) {
   if (const auto *P = T->getAs<PointerType>()) {
     IsBorrow = false;
     return P->getPointeeType();
