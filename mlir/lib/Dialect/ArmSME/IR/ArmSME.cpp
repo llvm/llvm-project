@@ -13,6 +13,8 @@
 #include "mlir/Dialect/ArmSME/IR/ArmSME.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 
+MLIR_DEFINE_EXPLICIT_TYPE_ID(mlir::arm_sme::ZAResource)
+
 using namespace mlir;
 using namespace mlir::arm_sme;
 
