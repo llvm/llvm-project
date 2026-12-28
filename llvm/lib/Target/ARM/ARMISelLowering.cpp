@@ -447,6 +447,7 @@ void ARMTargetLowering::addMVEVectorTypes(bool HasMVEFP) {
     setOperationAction(ISD::VSELECT, VT, Expand);
     setOperationAction(ISD::SELECT, VT, Expand);
     setOperationAction(ISD::SELECT_CC, VT, Expand);
+    setOperationAction(ISD::INSERT_SUBVECTOR, VT, Expand);
 
     if (!HasMVEFP) {
       setOperationAction(ISD::SINT_TO_FP, VT, Expand);
@@ -751,6 +752,30 @@ ARMTargetLowering::ARMTargetLowering(const TargetMachine &TM_,
     setOperationAction(ISD::FP_TO_UINT, MVT::v8i16, Custom);
     setOperationAction(ISD::FP_TO_SINT, MVT::v4i16, Custom);
     setOperationAction(ISD::FP_TO_SINT, MVT::v8i16, Custom);
+
+    // VCVT to integer saturates and converts NaN to 0, matching
+    // FP_TO_[SU]INT_SAT at the element width.
+    for (MVT VT : {MVT::v2i32, MVT::v4i32}) {
+      setOperationAction(ISD::FP_TO_SINT_SAT, VT, Custom);
+      setOperationAction(ISD::FP_TO_UINT_SAT, VT, Custom);
+    }
+    // A saturation width half the source width converts at the source width,
+    // then narrows with VQMOVN.
+    setOperationAction(ISD::FP_TO_SINT_SAT, MVT::v4i16, Custom);
+    setOperationAction(ISD::FP_TO_UINT_SAT, MVT::v4i16, Custom);
+    if (Subtarget->hasFullFP16()) {
+      for (MVT VT : {MVT::v8i8, MVT::v8i16}) {
+        setOperationAction(ISD::FP_TO_SINT_SAT, VT, Custom);
+        setOperationAction(ISD::FP_TO_UINT_SAT, VT, Custom);
+      }
+    }
+
+    // VQMOVN / VQMOVUN. As on AArch64, the action is keyed on the source type.
+    for (MVT VT : {MVT::v8i16, MVT::v4i32, MVT::v2i64}) {
+      setOperationAction(ISD::TRUNCATE_SSAT_S, VT, Legal);
+      setOperationAction(ISD::TRUNCATE_SSAT_U, VT, Legal);
+      setOperationAction(ISD::TRUNCATE_USAT_U, VT, Legal);
+    }
 
     setOperationAction(ISD::FP_ROUND,   MVT::v2f32, Expand);
     setOperationAction(ISD::FP_EXTEND,  MVT::v2f64, Expand);
@@ -1139,6 +1164,8 @@ ARMTargetLowering::ARMTargetLowering(const TargetMachine &TM_,
     setOperationAction({ISD::ATOMIC_LOAD, ISD::ATOMIC_STORE}, MVT::i64,
                        LibCall);
   }
+
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
 
   // Compute supported atomic widths.
   if (TT.isOSLinux() || (!Subtarget->isMClass() && Subtarget->hasV6Ops())) {
@@ -2669,14 +2696,14 @@ ARMTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
   assert(Mask && "Missing call preserved mask for calling convention");
   Ops.push_back(DAG.getRegisterMask(Mask));
 
-  if (InGlue.getNode())
+  if (InGlue)
     Ops.push_back(InGlue);
 
   if (isTailCall) {
     MF.getFrameInfo().setHasTailCall();
     SDValue Ret = DAG.getNode(ARMISD::TC_RETURN, dl, MVT::Other, Ops);
     if (CLI.CFIType)
-      Ret.getNode()->setCFIType(CLI.CFIType->getZExtValue());
+      Ret->setCFIType(CLI.CFIType->getZExtValue());
     DAG.addNoMergeSiteInfo(Ret.getNode(), CLI.NoMerge);
     DAG.addCallSiteInfo(Ret.getNode(), std::move(CSInfo));
     return Ret;
@@ -2685,7 +2712,7 @@ ARMTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
   // Returns a chain and a flag for retval copy to use.
   Chain = DAG.getNode(CallOpc, dl, {MVT::Other, MVT::Glue}, Ops);
   if (CLI.CFIType)
-    Chain.getNode()->setCFIType(CLI.CFIType->getZExtValue());
+    Chain->setCFIType(CLI.CFIType->getZExtValue());
   DAG.addNoMergeSiteInfo(Chain.getNode(), CLI.NoMerge);
   InGlue = Chain.getValue(1);
   DAG.addCallSiteInfo(Chain.getNode(), std::move(CSInfo));
@@ -3098,7 +3125,7 @@ ARMTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
 
   // Update chain and glue.
   RetOps[0] = Chain;
-  if (Glue.getNode())
+  if (Glue)
     RetOps.push_back(Glue);
 
   // CPUs which aren't M-class use a special sequence to return from
@@ -3877,6 +3904,15 @@ ARMTargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op, SelectionDAG &DAG,
   SDLoc dl(Op);
   switch (IntNo) {
   default: return SDValue();    // Don't custom lower most intrinsics.
+  case Intrinsic::arm_neon_vqmovns:
+    return DAG.getNode(ISD::TRUNCATE_SSAT_S, dl, Op.getValueType(),
+                       Op.getOperand(1));
+  case Intrinsic::arm_neon_vqmovnu:
+    return DAG.getNode(ISD::TRUNCATE_USAT_U, dl, Op.getValueType(),
+                       Op.getOperand(1));
+  case Intrinsic::arm_neon_vqmovnsu:
+    return DAG.getNode(ISD::TRUNCATE_SSAT_U, dl, Op.getValueType(),
+                       Op.getOperand(1));
   case Intrinsic::localaddress: {
     const MachineFunction &MF = DAG.getMachineFunction();
     const auto *RegInfo = Subtarget->getRegisterInfo();
@@ -5068,7 +5104,7 @@ SDValue ARMTargetLowering::LowerSELECT(SDValue Op, SelectionDAG &DAG) const {
         False = SelectTrue;
       }
 
-      if (True.getNode() && False.getNode())
+      if (True && False)
         return getCMOV(dl, Op.getValueType(), True, False, Cond.getOperand(2),
                        Cond.getOperand(3), DAG);
     }
@@ -5434,7 +5470,7 @@ SDValue ARMTargetLowering::LowerSELECT_CC(SDValue Op, SelectionDAG &DAG) const {
 
     // If softenSetCCOperands only returned one value, we should compare it to
     // zero.
-    if (!RHS.getNode()) {
+    if (!RHS) {
       RHS = DAG.getConstant(0, dl, LHS.getValueType());
       CC = ISD::SETNE;
     }
@@ -5686,7 +5722,7 @@ SDValue ARMTargetLowering::LowerBR_CC(SDValue Op, SelectionDAG &DAG) const {
 
     // If softenSetCCOperands only returned one value, we should compare it to
     // zero.
-    if (!RHS.getNode()) {
+    if (!RHS) {
       RHS = DAG.getConstant(0, dl, LHS.getValueType());
       CC = ISD::SETNE;
     }
@@ -5865,20 +5901,55 @@ static SDValue LowerFP_TO_INT_SAT(SDValue Op, SelectionDAG &DAG,
   if (VT == MVT::v8i16 && ToVT == MVT::i16 && FromVT == MVT::v8f16 &&
       Subtarget->hasMVEFloatOps())
     return Op;
+  if (Subtarget->hasNEON() && VT.getScalarType() == ToVT) {
+    if ((VT == MVT::v2i32 && FromVT == MVT::v2f32) ||
+        (VT == MVT::v4i32 && FromVT == MVT::v4f32))
+      return Op;
+    if (Subtarget->hasFullFP16() &&
+        ((VT == MVT::v4i16 && FromVT == MVT::v4f16) ||
+         (VT == MVT::v8i16 && FromVT == MVT::v8f16)))
+      return Op;
+  }
 
-  if (FromVT != MVT::v4f32 && FromVT != MVT::v8f16)
+  // A source twice as wide as the result, saturating at the result width:
+  // convert at the source width, then narrow with VQMOVN.
+  if (Subtarget->hasNEON() && VT.getScalarType() == ToVT &&
+      ((VT == MVT::v4i16 && FromVT == MVT::v4f32) ||
+       (VT == MVT::v8i8 && FromVT == MVT::v8f16 && Subtarget->hasFullFP16()))) {
+    SDLoc DL(Op);
+    EVT WideVT = VT.widenIntegerVectorElementType(*DAG.getContext());
+    SDValue CVT = DAG.getNode(Op.getOpcode(), DL, WideVT, Op.getOperand(0),
+                              DAG.getValueType(WideVT.getScalarType()));
+    return DAG.getNode(Op.getOpcode() == ISD::FP_TO_SINT_SAT
+                           ? ISD::TRUNCATE_SSAT_S
+                           : ISD::TRUNCATE_USAT_U,
+                       DL, VT, CVT);
+  }
+
+  // Otherwise convert at the full element width and clamp. That needs a
+  // source supported above whose element width matches the result's.
+  bool ClampableSrc = FromVT == MVT::v4f32 || FromVT == MVT::v8f16 ||
+                      (Subtarget->hasNEON() &&
+                       (FromVT == MVT::v2f32 ||
+                        (FromVT == MVT::v4f16 && Subtarget->hasFullFP16())));
+  if (!ClampableSrc || VT.getScalarSizeInBits() != FromVT.getScalarSizeInBits())
     return SDValue();
 
   SDLoc DL(Op);
   bool IsSigned = Op.getOpcode() == ISD::FP_TO_SINT_SAT;
-  unsigned BW = ToVT.getScalarSizeInBits() - IsSigned;
+  unsigned EltBits = VT.getScalarSizeInBits();
+  unsigned SatBits = ToVT.getScalarSizeInBits();
+  APInt MaxVal = IsSigned ? APInt::getSignedMaxValue(SatBits).sext(EltBits)
+                          : APInt::getMaxValue(SatBits).zext(EltBits);
   SDValue CVT = DAG.getNode(Op.getOpcode(), DL, VT, Op.getOperand(0),
                             DAG.getValueType(VT.getScalarType()));
   SDValue Max = DAG.getNode(IsSigned ? ISD::SMIN : ISD::UMIN, DL, VT, CVT,
-                            DAG.getConstant((1 << BW) - 1, DL, VT));
+                            DAG.getConstant(MaxVal, DL, VT));
   if (IsSigned)
-    Max = DAG.getNode(ISD::SMAX, DL, VT, Max,
-                      DAG.getSignedConstant(-(1 << BW), DL, VT));
+    Max = DAG.getNode(
+        ISD::SMAX, DL, VT, Max,
+        DAG.getConstant(APInt::getSignedMinValue(SatBits).sext(EltBits), DL,
+                        VT));
   return Max;
 }
 
@@ -6848,10 +6919,10 @@ static SDValue LowerVSETCC(SDValue Op, SelectionDAG &DAG,
         AndOp = Op1;
 
       // Ignore bitconvert.
-      if (AndOp.getNode() && AndOp.getOpcode() == ISD::BITCAST)
+      if (AndOp && AndOp.getOpcode() == ISD::BITCAST)
         AndOp = AndOp.getOperand(0);
 
-      if (AndOp.getNode() && AndOp.getOpcode() == ISD::AND) {
+      if (AndOp && AndOp.getOpcode() == ISD::AND) {
         Op0 = DAG.getNode(ISD::BITCAST, dl, CmpVT, AndOp.getOperand(0));
         Op1 = DAG.getNode(ISD::BITCAST, dl, CmpVT, AndOp.getOperand(1));
         SDValue Result = DAG.getNode(ARMISD::VTST, dl, CmpVT, Op0, Op1);
@@ -7653,7 +7724,7 @@ SDValue ARMTargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG,
           isVMOVModifiedImm(SplatBits.getZExtValue(), SplatUndef.getZExtValue(),
                             SplatBitSize, DAG, dl, VmovVT, VT, VMOVModImm);
 
-      if (Val.getNode()) {
+      if (Val) {
         SDValue Vmov = DAG.getNode(ARMISD::VMOVIMM, dl, VmovVT, Val);
         return DAG.getNode(ARMISD::VECTOR_REG_CAST, dl, VT, Vmov);
       }
@@ -7663,7 +7734,7 @@ SDValue ARMTargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG,
       Val = isVMOVModifiedImm(
           NegatedImm, SplatUndef.getZExtValue(), SplatBitSize, DAG, dl, VmovVT,
           VT, ST->hasMVEIntegerOps() ? MVEVMVNModImm : VMVNModImm);
-      if (Val.getNode()) {
+      if (Val) {
         SDValue Vmov = DAG.getNode(ARMISD::VMVNIMM, dl, VmovVT, Val);
         return DAG.getNode(ARMISD::VECTOR_REG_CAST, dl, VT, Vmov);
       }
@@ -7727,7 +7798,7 @@ SDValue ARMTargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG,
   }
   if (ValueCounts.size() != 1)
     usesOnlyOneValue = false;
-  if (!Value.getNode() && !ValueCounts.empty())
+  if (!Value && !ValueCounts.empty())
     Value = ValueCounts.begin()->first;
 
   if (ValueCounts.empty())
@@ -7798,12 +7869,12 @@ SDValue ARMTargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG,
       EVT VecVT = EVT::getVectorVT(*DAG.getContext(), IVT, NumElts);
       SDValue Val = DAG.getBuildVector(VecVT, dl, Ops);
       Val = LowerBUILD_VECTOR(Val, DAG, ST);
-      if (Val.getNode())
+      if (Val)
         return DAG.getNode(ISD::BITCAST, dl, VT, Val);
     }
     if (usesOnlyOneValue) {
       SDValue Val = IsSingleInstrConstant(Value, DAG, ST, dl);
-      if (isConstant && Val.getNode())
+      if (isConstant && Val)
         return DAG.getNode(ARMISD::VDUP, dl, VT, Val);
     }
   }
@@ -8245,7 +8316,7 @@ static SDValue LowerVECTOR_SHUFFLEv8i8(SDValue Op,
   for (int I : ShuffleMask)
     VTBLMask.push_back(DAG.getSignedConstant(I, DL, MVT::i32));
 
-  if (V2.getNode()->isUndef())
+  if (V2->isUndef())
     return DAG.getNode(ARMISD::VTBL1, DL, MVT::v8i8, V1,
                        DAG.getBuildVector(MVT::v8i8, DL, VTBLMask));
 
@@ -9547,10 +9618,7 @@ static SDValue LowerUDIV(SDValue Op, SelectionDAG &DAG,
     N0 = DAG.getNode(ISD::CONCAT_VECTORS, dl, MVT::v8i16, N0, N2);
     N0 = LowerCONCAT_VECTORS(N0, DAG, ST);
 
-    N0 = DAG.getNode(ISD::INTRINSIC_WO_CHAIN, dl, MVT::v8i8,
-                     DAG.getConstant(Intrinsic::arm_neon_vqmovnsu, dl,
-                                     MVT::i32),
-                     N0);
+    N0 = DAG.getNode(ISD::TRUNCATE_SSAT_U, dl, MVT::v8i8, N0);
     return N0;
   }
 
@@ -10162,7 +10230,7 @@ static void ReplaceREADCYCLECOUNTER(SDNode *N,
 
 static SDValue createGPRPairNode2xi32(SelectionDAG &DAG, SDValue V0,
                                       SDValue V1) {
-  SDLoc dl(V0.getNode());
+  SDLoc dl(V0);
   SDValue RegClass =
       DAG.getTargetConstant(ARM::GPRPairRegClassID, dl, MVT::i32);
   SDValue SubReg0 = DAG.getTargetConstant(ARM::gsub_0, dl, MVT::i32);
@@ -10173,7 +10241,7 @@ static SDValue createGPRPairNode2xi32(SelectionDAG &DAG, SDValue V0,
 }
 
 static SDValue createGPRPairNodei64(SelectionDAG &DAG, SDValue V) {
-  SDLoc dl(V.getNode());
+  SDLoc dl(V);
   auto [VLo, VHi] = DAG.SplitScalar(V, dl, MVT::i32, MVT::i32);
   bool isBigEndian = DAG.getDataLayout().isBigEndian();
   if (isBigEndian)
@@ -10226,7 +10294,7 @@ SDValue ARMTargetLowering::LowerFSETCC(SDValue Op, SelectionDAG &DAG) const {
   if (isUnsupportedFloatingType(LHS.getValueType())) {
     softenSetCCOperands(DAG, LHS.getValueType(), LHS, RHS, CC, dl, LHS, RHS,
                         Chain, IsSignaling);
-    if (!RHS.getNode()) {
+    if (!RHS) {
       RHS = DAG.getConstant(0, dl, LHS.getValueType());
       CC = ISD::SETNE;
     }
@@ -10653,7 +10721,7 @@ void ARMTargetLowering::ReplaceNodeResults(SDNode *N,
     Res = LowerFP_TO_INT_SAT(SDValue(N, 0), DAG, Subtarget);
     break;
   }
-  if (Res.getNode())
+  if (Res)
     Results.push_back(Res);
 }
 
@@ -12475,10 +12543,10 @@ SDValue combineSelectAndUseCommutative(SDNode *N, bool AllOnes,
                                        TargetLowering::DAGCombinerInfo &DCI) {
   SDValue N0 = N->getOperand(0);
   SDValue N1 = N->getOperand(1);
-  if (N0.getNode()->hasOneUse())
+  if (N0->hasOneUse())
     if (SDValue Result = combineSelectAndUse(N, N0, N1, DCI, AllOnes))
       return Result;
-  if (N1.getNode()->hasOneUse())
+  if (N1->hasOneUse())
     if (SDValue Result = combineSelectAndUse(N, N1, N0, DCI, AllOnes))
       return Result;
   return SDValue();
@@ -13428,7 +13496,7 @@ static SDValue PerformADDCombineWithOperands(SDNode *N, SDValue N0, SDValue N1,
     return Result;
 
   // fold (add (select cc, 0, c), x) -> (select cc, x, (add, x, c))
-  if (N0.getNode()->hasOneUse())
+  if (N0->hasOneUse())
     if (SDValue Result = combineSelectAndUse(N, N0, N1, DCI))
       return Result;
   return SDValue();
@@ -14003,7 +14071,7 @@ static SDValue PerformSUBCombine(SDNode *N,
   SDValue N1 = N->getOperand(1);
 
   // fold (sub x, (select cc, 0, c)) -> (select cc, x, (sub, x, c))
-  if (N1.getNode()->hasOneUse())
+  if (N1->hasOneUse())
     if (SDValue Result = combineSelectAndUse(N, N1, N0, DCI))
       return Result;
 
@@ -14370,7 +14438,7 @@ static SDValue PerformANDCombine(SDNode *N,
       SDValue Val = isVMOVModifiedImm((~SplatBits).getZExtValue(),
                                       SplatUndef.getZExtValue(), SplatBitSize,
                                       DAG, dl, VbicVT, VT, OtherModImm);
-      if (Val.getNode()) {
+      if (Val) {
         SDValue Input =
             DAG.getNode(ARMISD::VECTOR_REG_CAST, dl, VbicVT, N->getOperand(0));
         SDValue Vbic = DAG.getNode(ARMISD::VBICIMM, dl, VbicVT, Input, Val);
@@ -14713,7 +14781,7 @@ static SDValue PerformORCombine(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
       SDValue Val =
           isVMOVModifiedImm(SplatBits.getZExtValue(), SplatUndef.getZExtValue(),
                             SplatBitSize, DAG, dl, VorrVT, VT, OtherModImm);
-      if (Val.getNode()) {
+      if (Val) {
         SDValue Input =
             DAG.getNode(ARMISD::VECTOR_REG_CAST, dl, VorrVT, N->getOperand(0));
         SDValue Vorr = DAG.getNode(ARMISD::VORRIMM, dl, VorrVT, Input, Val);
@@ -17550,7 +17618,7 @@ static SDValue PerformVMulVCTPCombine(SDNode *N, SelectionDAG &DAG,
     return SDValue();
 
   SDValue Op = N->getOperand(0);
-  unsigned OpOpcode = Op.getNode()->getOpcode();
+  unsigned OpOpcode = Op.getOpcode();
   if (!N->getValueType(0).isVector() || !N->getValueType(0).isSimple() ||
       (OpOpcode != ISD::SINT_TO_FP && OpOpcode != ISD::UINT_TO_FP))
     return SDValue();
@@ -19142,7 +19210,7 @@ ARMTargetLowering::PerformCMOVCombine(SDNode *N, SelectionDAG &DAG) const {
                         DAG.getConstant(ShiftAmount, dl, MVT::i32));
   }
 
-  if (Res.getNode()) {
+  if (Res) {
     KnownBits Known = DAG.computeKnownBits(SDValue(N,0));
     // Capture demanded bits information that would be otherwise lost.
     if (Known.Zero == 0xfffffffe)
@@ -21222,7 +21290,7 @@ void ARMTargetLowering::LowerAsmOperandForConstraint(SDValue Op,
     break;
   }
 
-  if (Result.getNode()) {
+  if (Result) {
     Ops.push_back(Result);
     return;
   }

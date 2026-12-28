@@ -1194,6 +1194,7 @@ define amdgpu_ps float @v_fma_f32_sgpr_vgpr_vgpr(float inreg %x, float %y, float
 ; GFX11-LABEL: v_fma_f32_sgpr_vgpr_vgpr:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_fma_f32 v0, s0, v0, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: v_fma_f32_sgpr_vgpr_vgpr:
@@ -1233,6 +1234,7 @@ define amdgpu_ps float @v_fma_f32_vgpr_sgpr_vgpr(float %x, float inreg %y, float
 ; GFX11-LABEL: v_fma_f32_vgpr_sgpr_vgpr:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_fma_f32 v0, s0, v0, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: v_fma_f32_vgpr_sgpr_vgpr:
@@ -1282,6 +1284,7 @@ define amdgpu_ps float @v_fma_f32_sgpr_sgpr_sgpr(float inreg %x, float inreg %y,
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX11-NEXT:    v_fma_f32 v0, s1, s0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: v_fma_f32_sgpr_sgpr_sgpr:
@@ -1475,6 +1478,7 @@ define amdgpu_ps float @dont_crash_after_fma_mix_select_attempt(float inreg %x, 
 ; GFX11-LABEL: dont_crash_after_fma_mix_select_attempt:
 ; GFX11:       ; %bb.0: ; %.entry
 ; GFX11-NEXT:    v_fma_f32 v0, |s0|, v0, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: dont_crash_after_fma_mix_select_attempt:
@@ -1528,12 +1532,14 @@ define amdgpu_ps half @fma_s16_uniform(half inreg %a, half inreg %b, half inreg 
 ; GFX11-TRUE16:       ; %bb.0:
 ; GFX11-TRUE16-NEXT:    v_mov_b16_e32 v0.l, s2
 ; GFX11-TRUE16-NEXT:    v_fma_f16 v0.l, s1, s0, v0.l
+; GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-FAKE16-LABEL: fma_s16_uniform:
 ; GFX11-FAKE16:       ; %bb.0:
 ; GFX11-FAKE16-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX11-FAKE16-NEXT:    v_fma_f16 v0, s1, s0, v0
+; GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: fma_s16_uniform:
@@ -1584,6 +1590,7 @@ define amdgpu_ps float @fma_s32_uniform(float inreg %a, float inreg %b, float in
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX11-NEXT:    v_fma_f32 v0, s1, s0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: fma_s32_uniform:
@@ -1732,6 +1739,7 @@ define amdgpu_ps <2 x half> @fma_v2s16_uniform(<2 x half> inreg %a, <2 x half> i
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX11-NEXT:    v_pk_fma_f16 v0, s0, s1, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: fma_v2s16_uniform:
@@ -1794,6 +1802,7 @@ define amdgpu_ps <2 x float> @fma_v2s32_uniform(<2 x float> inreg %a, <2 x float
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s4 :: v_dual_mov_b32 v1, s5
 ; GFX11-NEXT:    v_fma_f32 v0, s2, s0, v0
 ; GFX11-NEXT:    v_fma_f32 v1, s3, s1, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: fma_v2s32_uniform:

@@ -23,6 +23,7 @@
 #include "clang/Basic/OperatorKinds.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/Debug.h"
+#include <functional>
 #include <optional>
 
 #define DEBUG_TYPE "body-farm"
@@ -250,7 +251,8 @@ ValueDecl *ASTMaker::findMemberField(const RecordDecl *RD, StringRef Name) {
 // Creation functions for faux ASTs.
 //===----------------------------------------------------------------------===//
 
-using FunctionFarmer = Stmt *(*)(ASTContext &C, const FunctionDecl *D);
+using FunctionFarmer =
+    std::function<Stmt *(ASTContext &C, const FunctionDecl *D)>;
 
 static CallExpr *create_call_once_funcptr_call(ASTContext &C, ASTMaker M,
                                                const ParmVarDecl *Callback,

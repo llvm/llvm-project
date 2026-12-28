@@ -68,6 +68,7 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringSwitch.h"
@@ -99,7 +100,8 @@ static void injectCondLpIndexStores(
     mlir::Value structArg, mlir::Region &region,
     const llvm::MapVector<mlir::Value, std::string> &valAddrToSymName,
     llvm::function_ref<mlir::Value(fir::FirOpBuilder &, mlir::Location)>
-        genIndexVal);
+        genIndexVal,
+    bool indexAtWrite = false);
 
 static mlir::Value
 computeFlattenedCanonicalIV(fir::FirOpBuilder &builder, mlir::Location loc,
@@ -1192,6 +1194,15 @@ static void threadPrivatizeVars(lower::AbstractConverter &converter,
                              semantics::Symbol::Flag::OmpThreadprivate,
                              /*collectSymbols=*/true,
                              /*collectHostAssociatedSymbols=*/true);
+  // A namelist group reference (e.g. WRITE(*, nml)) also references the
+  // group's objects, which collectSymbolSet doesn't include.
+  lower::pft::visitAllSymbols(eval, [&](const semantics::Symbol &sym) {
+    if (const auto *details =
+            sym.GetUltimate().detailsIf<semantics::NamelistDetails>())
+      for (const semantics::Symbol &obj : details->objects())
+        if (obj.GetUltimate().test(semantics::Symbol::Flag::OmpThreadprivate))
+          threadprivateSyms.insert(&obj.GetUltimate());
+  });
   // Store symbols using pointers to prevent combining of variables with the
   // same name.
   llvm::SmallPtrSet<const semantics::Symbol *, 8> threadprivateSymPtrs;
@@ -1472,9 +1483,13 @@ static void getDeclareTargetInfo(
     cp.processEnter(symbolAndClause);
     cp.processLink(symbolAndClause);
     cp.processTo(symbolAndClause);
+    cp.processIndirect(clauseOps);
 
-    cp.processTODO<clause::Indirect>(converter.getCurrentLocation(),
-                                     llvm::omp::Directive::OMPD_declare_target);
+    // The `indirect` clause applies to the functions named by the directive
+    // (it requires an `enter` or `to` clause). Propagate the directive-level
+    // value to each captured symbol so it reaches the declare target attribute.
+    for (DeclareTargetCaptureInfo &sym : symbolAndClause)
+      sym.indirect = clauseOps.indirect;
   }
 }
 
@@ -1498,7 +1513,8 @@ static void collectDeferredDeclareTargets(
 
     if (!op) {
       deferredDeclareTarget.push_back({symClause.clause, clauseOps.deviceType,
-                                       symClause.automap, symClause.symbol});
+                                       symClause.automap, symClause.indirect,
+                                       symClause.symbol});
     }
   }
 }
@@ -1748,7 +1764,8 @@ getImplicitMapTypeAndKind(fir::FirOpBuilder &firOpBuilder,
 static void
 markDeclareTarget(mlir::Operation *op, lower::AbstractConverter &converter,
                   mlir::omp::DeclareTargetCaptureClause captureClause,
-                  mlir::omp::DeclareTargetDeviceType deviceType, bool automap) {
+                  mlir::omp::DeclareTargetDeviceType deviceType, bool automap,
+                  bool indirect) {
   // TODO: Add support for program local variables with declare target applied
   auto declareTargetOp = llvm::dyn_cast<mlir::omp::DeclareTargetInterface>(op);
   if (!declareTargetOp)
@@ -1758,19 +1775,31 @@ markDeclareTarget(mlir::Operation *op, lower::AbstractConverter &converter,
 
   // The function or global already has a declare target applied to it, very
   // likely through implicit capture (usage in another declare target
-  // function/subroutine). It should be marked as any if it has been assigned
-  // both host and nohost, else we skip, as there is no change
+  // function/subroutine), or because it is named by more than one declare
+  // target directive. It should be marked as any if it has been assigned both
+  // host and nohost. The `indirect` modifier is a capability: once any
+  // declaration requests it, it must stay set, so it is merged with logical OR
+  // rather than overwritten (which could drop a previous `indirect = true`).
   if (mlir::omp::DeclareTargetAttr declareTargetAttr =
           declareTargetOp.getDeclareTarget()) {
+    bool mergedIndirect = declareTargetAttr.getIndirect() || indirect;
+
     if (declareTargetAttr.getDeviceType() != deviceType)
       declareTargetOp.setDeclareTarget(mlir::omp::DeclareTargetDeviceType::any,
                                        captureClause, automap,
-                                       /*implicit=*/false);
+                                       /*implicit=*/false, mergedIndirect);
+    else if (mergedIndirect != declareTargetAttr.getIndirect())
+      // Same device type, but a later declaration added `indirect`; update it
+      // while preserving the already-established capture clause and automap.
+      declareTargetOp.setDeclareTarget(declareTargetAttr.getDeviceType(),
+                                       declareTargetAttr.getCaptureClause(),
+                                       declareTargetAttr.getAutomap(),
+                                       /*implicit=*/false, mergedIndirect);
     return;
   }
 
   declareTargetOp.setDeclareTarget(deviceType, captureClause, automap,
-                                   /*implicit=*/false);
+                                   /*implicit=*/false, indirect);
 }
 
 // Take a declare target directive, and mark the globals and functions
@@ -1799,7 +1828,7 @@ static void markDeclareTargetWithDirective(
       continue;
 
     markDeclareTarget(op, converter, symClause.clause, clauseOps.deviceType,
-                      symClause.automap);
+                      symClause.automap, symClause.indirect);
   }
 }
 
@@ -3658,12 +3687,76 @@ genParallelOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
 
 static mlir::omp::ScanOp
 genScanOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
-          semantics::SemanticsContext &semaCtx, mlir::Location loc,
-          const ConstructQueue &queue, ConstructQueue::const_iterator item) {
+          semantics::SemanticsContext &semaCtx, lower::pft::Evaluation &eval,
+          mlir::Location loc, const ConstructQueue &queue,
+          ConstructQueue::const_iterator item) {
   mlir::omp::ScanOperands clauseOps;
   genScanClauses(converter, semaCtx, item->clauses, loc, clauseOps);
-  return mlir::omp::ScanOp::create(converter.getFirOpBuilder(),
-                                   converter.getCurrentLocation(), clauseOps);
+  mlir::omp::ScanOp scanOp = mlir::omp::ScanOp::create(
+      converter.getFirOpBuilder(), converter.getCurrentLocation(), clauseOps);
+
+  /// Scan reduction is not implemented with nested workshare loops, linear
+  /// clause, tiling
+  mlir::omp::LoopNestOp loopNestOp =
+      scanOp->getParentOfType<mlir::omp::LoopNestOp>();
+  llvm::SmallVector<mlir::omp::LoopWrapperInterface> loopWrappers;
+  loopNestOp.gatherWrappers(loopWrappers);
+  mlir::Operation *loopWrapperOp = loopWrappers.front().getOperation();
+  if (llvm::isa<mlir::omp::SimdOp>(loopWrapperOp))
+    TODO(loc, "unsupported simd");
+  if (loopWrappers.size() > 1)
+    TODO(loc, "unsupported composite");
+  mlir::omp::WsloopOp wsLoopOp = llvm::cast<mlir::omp::WsloopOp>(loopWrapperOp);
+  bool isNested =
+      (loopNestOp.getNumLoops() > 1) ||
+      (wsLoopOp && (wsLoopOp->getParentOfType<mlir::omp::WsloopOp>()));
+  if (isNested)
+    TODO(loc, "Scan directive inside nested workshare loops");
+  if (wsLoopOp && !wsLoopOp.getLinearVars().empty())
+    TODO(loc, "Scan directive with linear clause");
+  if (loopNestOp.getTileSizes())
+    TODO(loc, "Scan directive with loop tiling");
+
+  // All loop indices should be loaded after the scan construct as otherwise,
+  // it would result in using the index variable across scan directive.
+  // (`Intra-iteration dependences from a statement in the structured
+  // block sequence that precede a scan directive to a statement in the
+  // structured block sequence that follows a scan directive must not exist,
+  // except for dependences for the list items specified in an inclusive or
+  // exclusive clause.`).
+  // TODO: Nested loops are not handled.
+  mlir::Region &region = loopNestOp->getRegion(0);
+  mlir::Value indexVal = fir::getBase(region.getArgument(0));
+  // The scan directive's immediate parent is not necessarily the DO construct
+  // it binds to: other constructs (for example a BLOCK) may be nested between
+  // the scan directive and the DO loop. Walk up the parent-construct chain to
+  // the nearest enclosing DO construct, whose induction variable is the scan
+  // loop's index.
+  lower::pft::Evaluation *doConstructEval = eval.parentConstruct;
+  bool crossesBlockConstruct = false;
+  while (doConstructEval && !doConstructEval->isA<parser::DoConstruct>()) {
+    if (doConstructEval->isA<parser::BlockConstruct>())
+      crossesBlockConstruct = true;
+    doConstructEval = doConstructEval->parentConstruct;
+  }
+  assert(doConstructEval &&
+         "Expected an enclosing DO construct for the scan directive");
+  // A BLOCK construct brackets its body with stacksave/stackrestore. Since the
+  // scan directive splits the loop body into separate input- and scan-phase
+  // loops, that bracket would be torn across the two loops and produce invalid
+  // IR (the stacksave would not dominate the stackrestore), so reject it.
+  if (crossesBlockConstruct)
+    TODO(loc, "Scan directive nested inside a BLOCK construct");
+  fir::FirOpBuilder &firOpBuilder = converter.getFirOpBuilder();
+  // Fetch the associated DO loop's induction variable symbol.
+  // getIterationVariableSymbol safely handles a missing loop control or a
+  // non-bounds DO (e.g. DO WHILE) by returning null, rather than dereferencing
+  // the optional loop control and the bounds variant unconditionally.
+  semantics::Symbol *loopVarSym = getIterationVariableSymbol(*doConstructEval);
+  assert(loopVarSym && "Expected the scan loop's iteration variable symbol");
+  mlir::Operation *storeOp = setLoopVar(converter, loc, indexVal, loopVarSym);
+  firOpBuilder.setInsertionPointAfter(storeOp);
+  return scanOp;
 }
 
 /// Walk up the parent-op chain from the current insertion point and return
@@ -5241,7 +5334,8 @@ static mlir::omp::WsloopOp genStandaloneDo(
         builder, loc, lpType, structArg, loopNestOp.getRegion(), condLpValAddrs,
         [&](fir::FirOpBuilder &b, mlir::Location l) -> mlir::Value {
           return computeFlattenedCanonicalIV(b, l, loopNestOp);
-        });
+        },
+        wsloopOp.hasReductionModifier(mlir::omp::ReductionModifier::inscan));
   }
 
   // Post-reduction copy-back.  When nowait is absent, the wsloop's implicit
@@ -5947,7 +6041,7 @@ genOMPDispatch(lower::AbstractConverter &converter, lower::SymMap &symTable,
                                   loc, queue, item);
     break;
   case llvm::omp::Directive::OMPD_scan:
-    newOp = genScanOp(converter, symTable, semaCtx, loc, queue, item);
+    newOp = genScanOp(converter, symTable, semaCtx, eval, loc, queue, item);
     break;
   case llvm::omp::Directive::OMPD_section:
     llvm_unreachable("genOMPDispatch: OMPD_section");
@@ -6465,7 +6559,8 @@ static void injectCondLpIndexStores(
     mlir::Value structArg, mlir::Region &region,
     const llvm::MapVector<mlir::Value, std::string> &valAddrToSymName,
     llvm::function_ref<mlir::Value(fir::FirOpBuilder &, mlir::Location)>
-        genIndexVal) {
+        genIndexVal,
+    bool indexAtWrite) {
   // Look through hlfir.declare to find the underlying struct field address.
   // When symbols are bound via bindCondLpSymsToStructFields, the lowering
   // wraps the fir.coordinate_of result in hlfir.declare, so the actual write
@@ -6536,10 +6631,10 @@ static void injectCondLpIndexStores(
     });
   });
 
-  // Compute the canonical index once at the region entry so that it dominates
-  // all write sites (which may be inside nested fir.if blocks).
+  // Compute the index at the region entry unless scan splits its execution
+  // into phases, in which case it must be computed at each write site.
   mlir::Value indexVal;
-  if (!writes.empty()) {
+  if (!writes.empty() && !indexAtWrite) {
     mlir::OpBuilder::InsertionGuard guard(builder);
     builder.setInsertionPointToStart(&region.front());
     indexVal = genIndexVal(builder, loc);
@@ -6560,6 +6655,11 @@ static void injectCondLpIndexStores(
 
     mlir::OpBuilder::InsertionGuard guard(builder);
     builder.setInsertionPointAfter(writeOp);
+    mlir::Value writeIndex =
+        indexAtWrite ? genIndexVal(builder, loc) : indexVal;
+    if (writeIndex.getType() != builder.getI64Type())
+      writeIndex = fir::ConvertOp::create(builder, loc, builder.getI64Type(),
+                                          writeIndex);
 
     // The value just written to the private copy of the list item.
     mlir::Value curVal = fir::LoadOp::create(builder, loc, writeAddr);
@@ -6581,11 +6681,11 @@ static void injectCondLpIndexStores(
     // overwrite a higher-index one.
     mlir::Value curIdx = fir::LoadOp::create(builder, loc, idxAddr);
     mlir::Value cmp = mlir::arith::CmpIOp::create(
-        builder, loc, mlir::arith::CmpIPredicate::sge, indexVal, curIdx);
+        builder, loc, mlir::arith::CmpIPredicate::sge, writeIndex, curIdx);
     auto ifOp = fir::IfOp::create(builder, loc, cmp, /*withElseRegion=*/false);
     builder.setInsertionPointToStart(&ifOp.getThenRegion().front());
     fir::StoreOp::create(builder, loc, curVal, valAddr);
-    fir::StoreOp::create(builder, loc, indexVal, idxAddr);
+    fir::StoreOp::create(builder, loc, writeIndex, idxAddr);
   }
 }
 
@@ -7144,11 +7244,10 @@ void Fortran::lower::materializeUserReduction(
   // enclosing the use that materializes it.
   mlir::SaveStateStack<OpenMPContextFrame> context{converter.getStateStack(),
                                                    OpenMPContextFrame::Reset{}};
-  for (const auto *decl : userDetails->GetDeclList()) {
+  for (const auto *decl : userDetails->GetSortedDirectives(semaCtx)) {
     const auto *reductionDecl =
         std::get_if<parser::OmpDeclareReductionDirective>(&decl->u);
-    if (!reductionDecl)
-      continue;
+    assert(reductionDecl && "Expecting declare reduction directive");
     // The combiner-in-clause form (OpenMP 6.0 `declare reduction(id:type)
     // combiner(...)`) is not lowered even in the same-file path; skip it so an
     // imported one does not abort. A referenced one still gets the clause TODO.
@@ -9036,7 +9135,7 @@ bool Fortran::lower::markOpenMPDeferredDeclareTargetFunctions(
       deviceCodeFound = true;
 
     markDeclareTarget(op, converter, declTar.declareTargetCaptureClause,
-                      devType, declTar.automap);
+                      devType, declTar.automap, declTar.indirect);
   }
 
   return deviceCodeFound;

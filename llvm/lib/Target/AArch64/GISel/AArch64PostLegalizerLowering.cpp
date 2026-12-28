@@ -1486,12 +1486,14 @@ void applyUnmergeExtToUnmerge(MachineInstr &MI, MachineRegisterInfo &MRI,
   Observer.changedInstr(MI);
 }
 
-/// \returns true if \p MaskReg is a 128-bit constant vector whose low lanes are
-/// all ones up to \p KeptBits bits, and whose other lanes are all zeros.
-static bool isVectorLowLaneMask(Register MaskReg, unsigned KeptBits,
+/// \returns true if \p MaskReg is a \p VecBits-bit constant vector whose low
+/// lanes are all ones up to \p KeptBits bits, and whose other lanes are all
+/// zeros.
+static bool isVectorLowLaneMask(Register MaskReg, unsigned VecBits,
+                                unsigned KeptBits,
                                 const MachineRegisterInfo &MRI) {
   LLT Ty = MRI.getType(MaskReg);
-  if (!Ty.isFixedVector() || Ty.getSizeInBits() != 128)
+  if (!Ty.isFixedVector() || Ty.getSizeInBits() != VecBits)
     return false;
   auto *Mask = getOpcodeDef<GBuildVector>(MaskReg, MRI);
   if (!Mask)

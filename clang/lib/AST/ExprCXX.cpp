@@ -36,6 +36,7 @@
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/STLForwardCompat.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/ErrorHandling.h"
 #include <cassert>
@@ -43,6 +44,7 @@
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <variant>
 
 using namespace clang;
 
@@ -1903,18 +1905,27 @@ TypeTraitExpr::TypeTraitExpr(
   assert(static_cast<unsigned>(Kind) == TypeTraitExprBits.Kind &&
          "TypeTraitExprBits.Kind overflow!");
 
-  TypeTraitExprBits.IsBooleanTypeTrait = std::holds_alternative<bool>(Value);
-  TypeTraitExprBits.IsComparisonResult =
-      std::holds_alternative<ComparisonCategoryResult>(Value);
-  TypeTraitExprBits.IsStringLiteral = std::holds_alternative<APValue>(Value) &&
-                                      std::get<APValue>(Value).isLValue();
-  assert((!TypeTraitExprBits.IsStringLiteral ||
-          isa_and_nonnull<StringLiteral>(std::get<APValue>(Value)
-                                             .getLValueBase()
-                                             .dyn_cast<const Expr *>())) &&
-         "expected type trait result to refer to a string literal");
+  if (std::holds_alternative<bool>(Value)) {
+    TypeTraitExprBits.ReturnType =
+        llvm::to_underlying(TypeTraitReturnType::Bool);
+  } else if (std::holds_alternative<ComparisonCategoryResult>(Value)) {
+    TypeTraitExprBits.ReturnType =
+        llvm::to_underlying(TypeTraitReturnType::StrongOrdering);
+  } else if (std::holds_alternative<APValue>(Value)) {
+    if (std::get<APValue>(Value).isLValue()) {
+      assert((isa_and_nonnull<StringLiteral>(std::get<APValue>(Value)
+                                                 .getLValueBase()
+                                                 .dyn_cast<const Expr *>())) &&
+             "expected type trait result to refer to a string literal");
+      TypeTraitExprBits.ReturnType =
+          llvm::to_underlying(TypeTraitReturnType::StringLiteral);
+    } else {
+      TypeTraitExprBits.ReturnType =
+          llvm::to_underlying(TypeTraitReturnType::SizeT);
+    }
+  }
 
-  if (TypeTraitExprBits.IsBooleanTypeTrait)
+  if (isStoredAsBoolean())
     TypeTraitExprBits.Value = std::get<bool>(Value);
   else {
     if (auto *CCR = std::get_if<ComparisonCategoryResult>(&Value)) {
@@ -1933,16 +1944,16 @@ TypeTraitExpr::TypeTraitExpr(
 
   setDependence(computeDependence(this));
 
-  assert((TypeTraitExprBits.IsBooleanTypeTrait || isValueDependent() ||
-          getAPValue().isInt() || getAPValue().isAbsent() ||
+  assert((isStoredAsBoolean() || isValueDependent() || getAPValue().isInt() ||
+          getAPValue().isAbsent() ||
           (isStoredAsStringLiteral() && getAPValue().isLValue())) &&
          "unexpected type trait value");
 }
 
-TypeTraitExpr::TypeTraitExpr(EmptyShell Empty, bool IsStoredAsBool)
+TypeTraitExpr::TypeTraitExpr(EmptyShell Empty, TypeTraitReturnType ResultKind)
     : Expr(TypeTraitExprClass, Empty) {
-  TypeTraitExprBits.IsBooleanTypeTrait = IsStoredAsBool;
-  if (!IsStoredAsBool)
+  TypeTraitExprBits.ReturnType = llvm::to_underlying(ResultKind);
+  if (!isStoredAsBoolean())
     ::new (getTrailingObjects<APValue>()) APValue();
 }
 
@@ -1996,11 +2007,11 @@ TypeTraitExpr *TypeTraitExpr::Create(const ASTContext &C, QualType T,
 }
 
 TypeTraitExpr *TypeTraitExpr::CreateDeserialized(const ASTContext &C,
-                                                 bool IsStoredAsBool,
+                                                 TypeTraitReturnType ResultKind,
                                                  unsigned NumArgs) {
   void *Mem = C.Allocate(totalSizeToAlloc<APValue, TypeSourceInfo *>(
-      IsStoredAsBool ? 0 : 1, NumArgs));
-  return new (Mem) TypeTraitExpr(EmptyShell(), IsStoredAsBool);
+      ResultKind == TypeTraitReturnType::Bool ? 0 : 1, NumArgs));
+  return new (Mem) TypeTraitExpr(EmptyShell(), ResultKind);
 }
 
 CXXReflectExpr::CXXReflectExpr(EmptyShell Empty)

@@ -1,3 +1,57 @@
+'backend:AArch64':
+  - '\[AArch64\]'
+
+'backend:AMDGPU':
+  - '/((?<!\[mlir\]))\[AMDGPU\]/i'
+
+'backend:ARM':
+  - '\[ARM\]'
+
+'backend:AVR':
+  - '\[AVR\]'
+
+'backend:BPF':
+  - '\[BPF\]'
+
+'backend:DirectX':
+  - '\[DirectX\]'
+
+'backend:Hexagon':
+  - '/\[Hexagon\]/i'
+
+'backend:loongarch':
+  - '\[LoongArch\]'
+
+'backend:m68k':
+  - '/\[m68k\]/i'
+
+'backend:MIPS':
+  - '/\[MIPS\]/i'
+
+'backend:NVPTX':
+  - '\[NVPTX\]'
+
+'backend:PowerPC':
+  - '\[PowerPC\]'
+
+'backend:RISC-V':
+  - '\[RISCV\]'
+
+'backend:Sparc':
+  - '/\[Sparc\]/i'
+
+'backend:SystemZ':
+  - '\[SystemZ\]'
+
+'backend:VE':
+  - '\[VE\]'
+
+'backend:WebAssembly':
+  - '/((?<!\[lld\]))\[WebAssembly\]/i'
+
+'backend:X86':
+  - '\[X86\]'
+
 'bolt':
   - '/\bbolt(?!\-)\b/i'
 
@@ -64,9 +118,6 @@
 'flang:runtime':
   - '/\[flang\]\[(flang-rt|runtime)\]/i'
   - '^\[flang-rt\]'
-
-'mlir':
-  - '/\bmlir(?!\-)\b/i'
 
 'false-negative':
   - '\b[Ff]alse[- ]negative\b'
@@ -146,6 +197,60 @@
 'missed-optimization':
   - '/\bmissed optimization\b/i'
 
+'mlir':
+  - '/\[mlir\]\s/i'
+
+'mlir:affine':
+  - '/\[mlir\]\[affine\]/i'
+
+'mlir:arith':
+  - '/\[mlir\]\[arith\]/i'
+
+'mlir:bufferization':
+  - '/\[mlir\]\[bufferization\]/i'
+
+'mlir:gpu':
+  - '/\[mlir\]\[gpu\]/i'
+
+'mlir:linalg':
+  - '/\[mlir\]\[linalg\]/i'
+
+'mlir:math':
+  - '/\[mlir\]\[math\]/i'
+
+'mlir:memref':
+  - '/\[mlir\]\[memref\]/i'
+
+'mlir:openmp':
+  - '/\[mlir\]\[openmp\]/i'
+
+'mlir:python':
+  - '/\[mlir\]\[python\]/i'
+
+'mlir:scf':
+  - '/\[mlir\]\[scf\]/i'
+
+'mlir:shard':
+  - '/\[mlir\]\[shard\]/i'
+
+'mlir:sparsetensor':
+  - '/\[mlir\]\[(sparse|sparse_?tensor)\]/i'
+
+'mlir:spirv':
+  - '/\[mlir\]\[spir\-?v\]/i'
+
+'mlir:tensor':
+  - '/\[mlir\]\[tensor\]/i'
+
+'mlir:tosa':
+  - '/\[mlir\]\[tosa\]/i'
+
+'mlir:vector':
+  - '/\[mlir\]\[vector\]/i'
+
+'offload':
+  - '\[offload\]'
+
 'PGO':
   - '\bPGO\b'
 
@@ -167,6 +272,14 @@
 'platform:windows':
   - '/\bWindows\b\i'
 
+'polly':
+  - '\b[Pp]olly\b'
+
+'SYCL':
+  - '\b(libsycl|SYCL)\b'
+
 'tools:llubi':
   - '\bllubi\b'
  
+'tools:llvm-mca':
+  - '\[llvm\-mca\]'

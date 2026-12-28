@@ -1162,12 +1162,14 @@ bool HexagonHardwareLoops::containsInvalidInstruction(MachineLoop *L,
   return false;
 }
 
-/// Returns true if the instruction is dead.  This was essentially
-/// copied from DeadMachineInstructionElim::isDead, but with special cases
-/// for inline asm, physical registers and instructions with side effects
-/// removed.
+/// Returns true if the instruction has no side effects and its definitions are
+/// unused, or only used in a removable cycle with PHIs.
 bool HexagonHardwareLoops::isDead(const MachineInstr *MI,
                               SmallVectorImpl<MachineInstr *> &DeadPhis) const {
+  // A post-increment induction update can still have required memory effects.
+  if (!MI->wouldBeTriviallyDead())
+    return false;
+
   // Examine each operand.
   for (const MachineOperand &MO : MI->operands()) {
     if (!MO.isReg() || !MO.isDef())

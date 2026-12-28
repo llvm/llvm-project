@@ -75,16 +75,13 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMAnalysis
       LLVMAsmParser
       LLVMAsmPrinter
-      LLVMBPFCodeGen
       LLVMBitReader
       LLVMBitWriter
-      LLVMCGData
       LLVMCodeGen
       LLVMCore
       LLVMCoroutines
       LLVMDebugInfoCodeView
       LLVMDebugInfoLogicalView
-      LLVMDebuginfod
       LLVMFrontendOpenMP
       LLVMGlobalISel
       LLVMHexagonAsmParser
@@ -95,8 +92,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMInterpreter
       LLVMJITLink
       LLVMLTO
-      LLVMLoongArchCodeGen
-      LLVMLoongArchDesc
       LLVMMCJIT
       LLVMMipsCodeGen
       LLVMObjCARCOpts
@@ -122,7 +117,7 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMipo
       )
     if (TARGET ${lib})
-      target_compile_options(${lib} PRIVATE -Wno-error=global-constructors)
+      target_compile_options(${lib} PRIVATE -Wno-global-constructors)
     endif()
   endforeach()
 endif()

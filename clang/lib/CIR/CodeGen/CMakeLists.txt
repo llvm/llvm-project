@@ -79,6 +79,7 @@ add_clang_library(clangCIR
   CIROpenMPSupport
   MLIRArithDialect
   MLIRCIR
+  MLIRCIRAnalysis
   MLIRCIRInterfaces
   MLIRDLTIDialect
   MLIRLLVMDialect

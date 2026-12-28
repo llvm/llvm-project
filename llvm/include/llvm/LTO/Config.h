@@ -340,13 +340,12 @@ struct LTOLLVMDiagnosticHandler : public DiagnosticHandler {
 // FIXME: This should not be required as diagnostic handler is not callback.
 struct LTOLLVMContext : LLVMContext {
 
-  LTOLLVMContext(const Config &C) : DiagHandler(C.DiagHandler) {
+  LTOLLVMContext(const Config &C)
+      : LLVMContext(C.LibraryOptions), DiagHandler(C.DiagHandler) {
     setDiscardValueNames(C.ShouldDiscardValueNames);
     enableDebugTypeODRUniquing();
     setDiagnosticHandler(
         std::make_unique<LTOLLVMDiagnosticHandler>(&DiagHandler), true);
-    if (C.LibraryOptions)
-      getLibraryOptions().assign(*C.LibraryOptions);
   }
   DiagnosticHandlerFunction DiagHandler;
 };
