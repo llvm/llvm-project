@@ -63,8 +63,6 @@ private:
       : __value_(std::forward<_Args>(__args)..., __a) {}
 
 public:
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 __tuple_leaf& operator=(const __tuple_leaf&) = delete;
-
   constexpr __tuple_leaf() noexcept(is_nothrow_default_constructible<_Hp>::value) : __value_() {
     static_assert(!is_reference<_Hp>::value, "Attempted to default construct a reference element in a tuple");
   }
@@ -91,9 +89,6 @@ public:
     static_assert(!__reference_constructs_from_temporary_v<_Hp, _Tp&&>,
                   "Attempted construction of reference element binds to a temporary whose lifetime has ended");
   }
-
-  __tuple_leaf(const __tuple_leaf& __t) = default;
-  __tuple_leaf(__tuple_leaf&& __t)      = default;
 };
 
 template <size_t _Ip, class _Hp>
@@ -115,8 +110,6 @@ private:
       : __value_(std::forward<_Args>(__args)..., __a) {}
 
 public:
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 __tuple_leaf& operator=(const __tuple_leaf&) = delete;
-
   constexpr __tuple_leaf() noexcept(is_nothrow_default_constructible<_Hp>::value) {}
 
   template <class _Alloc>
@@ -133,9 +126,6 @@ public:
 
   _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit __tuple_leaf(_Tp&& __t) noexcept(is_nothrow_constructible<_Hp, _Tp>::value)
       : __value_(std::forward<_Tp>(__t)) {}
-
-  __tuple_leaf(__tuple_leaf const&) = default;
-  __tuple_leaf(__tuple_leaf&&)      = default;
 };
 
 template <class... _Tp>
@@ -186,9 +176,6 @@ struct _LIBCPP_DECLSPEC_EMPTY_BASES
             std::forward<__copy_cvref_t<_Tuple, __tuple_element_t<_Indx, __remove_cvref_t<_Tuple>>>>(
                 std::get<_Indx>(__t)))... {}
 
-  __simple_tuple_impl(const __simple_tuple_impl&) = default;
-  __simple_tuple_impl(__simple_tuple_impl&&)      = default;
-
   _LIBCPP_CONSTEXPR_SINCE_CXX14 void swap(__simple_tuple_impl& __t) noexcept(__all<__is_nothrow_swappable_v<_Tp>...>::value) {
     using std::swap;
     ((void)swap(static_cast<__tuple_leaf<_Indx, _Tp>&>(*this).__value_,
@@ -204,12 +191,28 @@ struct _LIBCPP_DECLSPEC_EMPTY_BASES
      ...);
   }
 
-  template <class _Self, class _Func>
-  static constexpr __direct_invoke_result_t<_Func, __tuple_forward<_Self, _Tp>...>
-  __apply(_Self&& __self, _Func&& __func) noexcept(__is_nothrow_invocable_v<_Func, __tuple_forward<_Self, _Tp>...>) {
-    return std::__invoke(std::forward<_Func>(__func),
-                         static_cast<__tuple_forward<_Self, _Tp>&&>(
-                             static_cast<__copy_cvref_t<_Self, __tuple_leaf<_Indx, _Tp>>&&>(__self).__value_)...);
+  template <class _Self, class _Func, class... _Args>
+  static constexpr __direct_invoke_result_t<_Func, __tuple_forward<_Self, _Tp>..., _Args...>
+  __apply(_Self&& __self,
+          _Func&& __func,
+          _Args&&... __args) noexcept(__is_nothrow_invocable_v<_Func, __tuple_forward<_Self, _Tp>..., _Args...>) {
+    return std::__invoke(
+        std::forward<_Func>(__func),
+        static_cast<__tuple_forward<_Self, _Tp>&&>(
+            static_cast<__copy_cvref_t<_Self, __tuple_leaf<_Indx, _Tp>>&&>(__self).__value_)...,
+        std::forward<_Args>(__args)...);
+  }
+
+  template <class _Self, class _Func, class... _Args>
+  static constexpr __direct_invoke_result_t<_Func, _Args..., __tuple_forward<_Self, _Tp>...>
+  __apply_back(_Self&& __self,
+               _Func&& __func,
+               _Args&&... __args) noexcept(__is_nothrow_invocable_v<_Func, _Args..., __tuple_forward<_Self, _Tp>...>) {
+    return std::__invoke(
+        std::forward<_Func>(__func),
+        std::forward<_Args>(__args)...,
+        static_cast<__tuple_forward<_Self, _Tp>&&>(
+            static_cast<__copy_cvref_t<_Self, __tuple_leaf<_Indx, _Tp>>&&>(__self).__value_)...);
   }
 };
 

@@ -56,6 +56,7 @@ void test() {
     F f;
     auto f1 = std::bind_back(f);
     // expected-error-re@*:* {{static assertion failed{{.*}}bind_back requires decay_t<F> to be move constructible}}
+    // expected-error@*:* {{call to deleted constructor of 'F'}}
   }
 
   { // Mandates: (is_constructible_v<decay_t<Args>, Args> && ...)
@@ -68,6 +69,7 @@ void test() {
     Arg x;
     auto f = std::bind_back([](const Arg&) {}, x);
     // expected-error-re@*:* {{static assertion failed{{.*}}bind_back requires all decay_t<Args> to be constructible from respective Args}}
+    // expected-error@*:* 0-1{{no matching constructor}}
     // expected-error@*:* 0-1{{call to deleted constructor of 'F'}}
     // expected-error@*:* 0-1{{call to deleted constructor of 'Arg'}}
   }
