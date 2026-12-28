@@ -1,0 +1,29 @@
+// RUN: %clang_cc1 %s -fsyntax-only -verify -Wreturn-type -Wunreachable-code \
+// RUN:   -Wno-unused-value -Wno-vla-cxx-extension
+
+// A temporary in an unevaluated operand is never destroyed, so its noreturn
+// destructor must not end the function.
+
+struct NoReturn {
+  NoReturn();
+  [[noreturn]] ~NoReturn();
+  int m();
+};
+struct Return {
+  Return();
+  ~Return();
+};
+void g();
+
+int sizeofOperand() {
+  (void)(Return(), sizeof(NoReturn().m()));
+} // expected-warning {{non-void function does not return a value}}
+
+void sizeofOperandIsReachable() {
+  (void)(Return(), sizeof(NoReturn().m()));
+  g();
+}
+
+int alignofOperand() {
+  (void)(Return(), __alignof__(NoReturn().m()));
+} // expected-warning {{non-void function does not return a value}}

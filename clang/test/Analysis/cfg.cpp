@@ -741,6 +741,99 @@ void noexceptOperandIsUnevaluated() {
   (void)(NoexceptTmp().m(), noexcept(NoexceptTmp()));
 }
 
+struct UnevalTmp {
+  UnevalTmp();
+  ~UnevalTmp();
+  int m();
+};
+
+// CHECK-LABEL: void sizeofOperandIsUnevaluated()
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// CHECK-NEXT:    6: sizeof (UnevalTmp().m())
+// CHECK-NEXT:    7: ... , [B1.6]
+// CHECK-NEXT:    8: (void)([B1.7]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:    9: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:   10: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void sizeofOperandIsUnevaluated() {
+  (void)(UnevalTmp().m(), sizeof(UnevalTmp().m()));
+}
+
+// CHECK-LABEL: void alignofOperandIsUnevaluated()
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// CHECK-NEXT:    6: __alignof (UnevalTmp().m())
+// CHECK-NEXT:    7: ... , [B1.6]
+// CHECK-NEXT:    8: (void)([B1.7]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:    9: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:   10: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void alignofOperandIsUnevaluated() {
+  (void)(UnevalTmp().m(), __alignof__(UnevalTmp().m()));
+}
+
+// The VLA size is a full-expression of its own, which destroys its temporary.
+// CHECK-LABEL: void vlaSizeIsAFullExpression(int n)
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// WARNINGS-NEXT:    6: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    6: UnevalTmp() (CXXConstructExpr, [B1.7], [B1.8], UnevalTmp)
+// CHECK-NEXT:    7: [B1.6] (BindTemporary)
+// CHECK-NEXT:    8: [B1.7]
+// CHECK-NEXT:    9: [B1.8].m
+// CHECK-NEXT:   10: [B1.9]()
+// CHECK-NEXT:   11: n
+// CHECK-NEXT:   12: [B1.11] (ImplicitCastExpr, LValueToRValue, int)
+// CHECK-NEXT:   13: [B1.10] + [B1.12]
+// CHECK-NEXT:   14: (FullExprCleanup collected 1 MTE: [B1.7])
+// CHECK-NEXT:   15: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:   16: sizeof(int[UnevalTmp().m() + n])
+// CHECK-NEXT:   17: ... , [B1.16]
+// CHECK-NEXT:   18: (void)([B1.17]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:   19: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:   20: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void vlaSizeIsAFullExpression(int n) {
+  (void)(UnevalTmp().m(), sizeof(int[UnevalTmp().m() + n]));
+}
+
 // CHECK-LABEL: template<> int *PR18472<int>()
 // CHECK: [B2 (ENTRY)]
 // CHECK-NEXT:   Succs (1): B1
