@@ -86,6 +86,7 @@ def V2I16:  PatLeaf<(v2i16   IntRegs:$R)>;
 def V8I8:   PatLeaf<(v8i8    DoubleRegs:$R)>;
 def V4I16:  PatLeaf<(v4i16   DoubleRegs:$R)>;
 def V2I32:  PatLeaf<(v2i32   DoubleRegs:$R)>;
+def V2F32:  PatLeaf<(v2f32   DoubleRegs:$R)>;
 
 def SDTVecLeaf:
   SDTypeProfile<1, 0, [SDTCisVec<0>]>;
@@ -581,7 +582,8 @@ defm: NopCast_pat<i32,    v4i8, IntRegs>;
 defm: NopCast_pat<v2i16,  v4i8, IntRegs>;
 defm: NopCast_pat<f32,   v2i16, IntRegs>;
 defm: NopCast_pat<f32,    v4i8, IntRegs>;
-// All of these are bitcastable to one another: i64, f64, v2i32, v4i16, v8i8.
+// All of these are bitcastable to one another: i64, f64, v2i32, v4i16, v8i8,
+// v2f32.
 defm: NopCast_pat<i64,   v2i32, DoubleRegs>;
 defm: NopCast_pat<i64,   v4i16, DoubleRegs>;
 defm: NopCast_pat<i64,    v8i8, DoubleRegs>;
@@ -591,7 +593,11 @@ defm: NopCast_pat<v4i16,  v8i8, DoubleRegs>;
 defm: NopCast_pat<f64,   v2i32, DoubleRegs>;
 defm: NopCast_pat<f64,   v4i16, DoubleRegs>;
 defm: NopCast_pat<f64,    v8i8, DoubleRegs>;
-
+defm: NopCast_pat<v2f32,   i64, DoubleRegs>;
+defm: NopCast_pat<v2f32,   f64, DoubleRegs>;
+defm: NopCast_pat<v2f32, v2i32, DoubleRegs>;
+defm: NopCast_pat<v2f32, v4i16, DoubleRegs>;
+defm: NopCast_pat<v2f32,  v8i8, DoubleRegs>;
 
 // --(3) Extend/truncate/saturate ----------------------------------------
 //
@@ -705,6 +711,30 @@ def: Pat<(v4i8  (ssat V4I16:$Rs, v4i8)),  (S2_vsathb  V4I16:$Rs)>;
 def: Pat<(v2i16 (ssat V2I32:$Rs, v2i16)), (S2_vsatwh  V2I32:$Rs)>;
 def: Pat<(v4i8  (usat V4I16:$Rs, v4i8)),  (S2_vsathub V4I16:$Rs)>;
 def: Pat<(v2i16 (usat V2I32:$Rs, v2i16)), (S2_vsatwuh V2I32:$Rs)>;
+
+// The same narrowing saturations, reached through the *generic* nodes that
+// DAGCombiner forms from a min/max clamp followed by a truncate.  The
+// HexagonISD::SSAT / USAT patterns above are only produced by the HVX
+// lowering path, so without these the scalar-SIMD clamp-and-narrow idiom is
+// scalarized into a per-lane extract / A2_sat* / repack sequence.
+//
+// The node names encode input and output signedness separately:
+//   truncssat_s - signed input,   signed output   (ISA sat_8  / sat_16)
+//   truncssat_u - signed input,   unsigned output (ISA usat_8 / usat_16)
+//   truncusat_u - unsigned input, unsigned output
+// vsathb/vsatwh implement the signed->signed forms and vsathub/vsatwuh the
+// signed->unsigned ones, matching the ISA's sat_N / usat_N definitions.
+//
+// truncusat_u is deliberately NOT matched here.  DAGCombiner forms it from a
+// bare umin(x, 2^N-1) with no lower clamp, i.e. the input is interpreted as
+// unsigned, whereas vsathub/vsatwuh clamp a *signed* input and map anything
+// negative to 0.  For a v4i16 input of 0xffff the unsigned semantics require
+// 255 while vsathub yields 0, so reusing these instructions there would be a
+// miscompile.
+def: Pat<(v4i8  (truncssat_s V4I16:$Rs)), (S2_vsathb  V4I16:$Rs)>;
+def: Pat<(v2i16 (truncssat_s V2I32:$Rs)), (S2_vsatwh  V2I32:$Rs)>;
+def: Pat<(v4i8  (truncssat_u V4I16:$Rs)), (S2_vsathub V4I16:$Rs)>;
+def: Pat<(v2i16 (truncssat_u V2I32:$Rs)), (S2_vsatwuh V2I32:$Rs)>;
 
 
 // --(4) Logical ---------------------------------------------------------
@@ -1077,6 +1107,8 @@ def: Pat<(vselect V4I1:$Pu, V4I16:$Rs, V4I16:$Rt),
          (C2_vmux V4I1:$Pu, V4I16:$Rs, V4I16:$Rt)>;
 def: Pat<(vselect V2I1:$Pu, V2I32:$Rs, V2I32:$Rt),
          (C2_vmux V2I1:$Pu, V2I32:$Rs, V2I32:$Rt)>;
+def: Pat<(vselect V2I1:$Pu, V2F32:$Rs, V2F32:$Rt),
+         (C2_vmux V2I1:$Pu, V2F32:$Rs, V2F32:$Rt)>;
 
 def: Pat<(vselect (pnot V8I1:$Pu), V8I8:$Rs, V8I8:$Rt),
          (C2_vmux V8I1:$Pu, V8I8:$Rt, V8I8:$Rs)>;
@@ -1084,6 +1116,8 @@ def: Pat<(vselect (pnot V4I1:$Pu), V4I16:$Rs, V4I16:$Rt),
          (C2_vmux V4I1:$Pu, V4I16:$Rt, V4I16:$Rs)>;
 def: Pat<(vselect (pnot V2I1:$Pu), V2I32:$Rs, V2I32:$Rt),
          (C2_vmux V2I1:$Pu, V2I32:$Rt, V2I32:$Rs)>;
+def: Pat<(vselect (pnot V2I1:$Pu), V2F32:$Rs, V2F32:$Rt),
+         (C2_vmux V2I1:$Pu, V2F32:$Rt, V2F32:$Rs)>;
 
 
 // From LegalizeDAG.cpp: (Pu ? Pv : Pw) <=> (Pu & Pv) | (!Pu & Pw).
@@ -1765,6 +1799,18 @@ def: OpR_RR_pat<F2_sfmax,     pf2<fmaximumnum>, f32, F32>;
 def: OpR_RR_pat<F2_sfmin,     pf2<fminnum>, f32, F32>;
 def: OpR_RR_pat<F2_sfmax,     pf2<fmaxnum>, f32, F32>;
 
+let Predicates = [HasV83, UseAudio] in {
+  def: OpR_RR_pat<F7_vsfadd,  pf2<fadd>,    v2f32, V2F32>;
+  def: OpR_RR_pat<F7_vsfsub,  pf2<fsub>,    v2f32, V2F32>;
+  def: OpR_RR_pat<F7_vsfmpy,  pf2<fmul>,    v2f32, V2F32>;
+}
+def: Pat<(fabs V2F32:$Rs),
+         (Combinew (S2_clrbit_i (HiReg $Rs), 31),
+                   (S2_clrbit_i (LoReg $Rs), 31))>;
+def: Pat<(fneg V2F32:$Rs),
+         (Combinew (S2_togglebit_i (HiReg $Rs), 31),
+                   (S2_togglebit_i (LoReg $Rs), 31))>;
+
 let Predicates = [HasV66] in {
   def: OpR_RR_pat<F2_dfadd,     pf2<fadd>,    f64, F64>;
   def: OpR_RR_pat<F2_dfsub,     pf2<fsub>,    f64, F64>;
@@ -2155,6 +2201,20 @@ def: Pat<(i32 (trunc (sra (Su<Mul> Sext64:$Rs, Sext64:$Rt), (i32 32)))),
 def: Pat<(i32 (trunc (srl (Su<Mul> Sext64:$Rs, Sext64:$Rt), (i32 32)))),
          (M2_mpy_up (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
 
+// mpy(Rs,Rt):rnd computes ((Rs * Rt) + 0x80000000) >> 32 on the full 64-bit
+// product, i.e. the rounded high word of a 32x32 signed multiply.  The add of
+// the rounding constant must happen in 64 bits: matching a 32-bit
+// (mulhs + carry) form would be wrong because the constant can carry into the
+// high word.  Requiring the widened operands and the i64 add makes that
+// explicit, and Su<Mul> keeps the product single-use so the plain 64-bit
+// product is not also materialized.
+def: Pat<(i32 (trunc (sra (add (Su<Mul> Sext64:$Rs, Sext64:$Rt),
+                               (i64 2147483648)), (i32 32)))),
+         (M2_dpmpyss_rnd_s0 (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
+def: Pat<(i32 (trunc (srl (add (Su<Mul> Sext64:$Rs, Sext64:$Rt),
+                               (i64 2147483648)), (i32 32)))),
+         (M2_dpmpyss_rnd_s0 (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
+
 def: Pat<(mul (Zext64 I32:$Rs), (Zext64 I32:$Rt)),
          (M2_dpmpyuu_s0 I32:$Rs, I32:$Rt)>;
 def: Pat<(mul (Aext64 I32:$Rs), (Aext64 I32:$Rt)),
@@ -2266,6 +2326,13 @@ def: Pat<(fma F32:$Rs, F32:$Rt, F32:$Rx),
 def: Pat<(fma (fneg F32:$Rs), F32:$Rt, F32:$Rx),
          (F2_sffms F32:$Rx, F32:$Rs, F32:$Rt)>;
 
+let Predicates = [HasV83, UseAudio] in {
+  def: Pat<(fma V2F32:$Rs, V2F32:$Rt, V2F32:$Rx),
+           (F7_vsffma V2F32:$Rx, V2F32:$Rs, V2F32:$Rt)>;
+  def: Pat<(fma (fneg V2F32:$Rs), V2F32:$Rt, V2F32:$Rx),
+           (F7_vsffms V2F32:$Rx, V2F32:$Rs, V2F32:$Rt)>;
+}
+
 // v2i32 mul: Hexagon has no single-instruction v2i32 multiply, so lower a
 // v2i32 mul that did not match one of the halfword patterns (vmpyh / vmac2)
 // as two scalar M2_mpyi on the low and high words, combined back into a
@@ -2352,6 +2419,26 @@ def: Pat<(i32 (parity (i32 (Su<And> I32:$Rs, I32:$Rt)))),
          (S4_parity I32:$Rs, I32:$Rt)>;
 def: Pat<(i64 (parity (i64 (Su<And> I64:$Rss, I64:$Rtt)))),
          (ToZext64 (S2_parityp I64:$Rss, I64:$Rtt))>;
+
+// Count leading sign bits.  clb(Rs) counts the leading bits equal to the sign
+// bit, including the sign bit itself, so clb(Rs) == ctls(Rs) + 1 for every Rs
+// (ISD::CTLS excludes the sign bit; at Rs == 0 and Rs == -1 both give 32 and
+// 31).  DAGCombiner forms CTLS from the generic idioms
+//   ctlz(Rs ^ (Rs >> 31))                -> (add (ctls Rs), 1)
+//   ctlz(((Rs ^ (Rs >> 31)) << 1) | 1)   -> (ctls Rs)
+// once CTLS is Legal, so match the "+1" form directly to clb.
+def: Pat<(i32 (ctls I32:$Rs)),          (A2_addi (S2_clb I32:$Rs), -1)>;
+let AddedComplexity = 20 in
+def: Pat<(i32 (add (ctls I32:$Rs), 1)), (S2_clb I32:$Rs)>;
+
+// Normalization amount.  normamt(Rs) is clb(Rs) - 1 == ctls(Rs) for every Rs
+// except 0, where ctls is 31 but normamt is defined to be 0.  Match only the
+// form that guards the zero case explicitly, so the 0 -> 31 mismatch cannot
+// occur.
+let AddedComplexity = 20 in
+def: Pat<(i32 (select (i1 (seteq I32:$Rs, (i32 0))), (i32 0),
+                      (i32 (ctls I32:$Rs)))),
+         (S2_clbnorm I32:$Rs)>;
 
 def: Pat<(bitreverse I32:$Rs),    (S2_brev I32:$Rs)>;
 def: Pat<(bitreverse I64:$Rss),   (S2_brevp I64:$Rss)>;
@@ -2732,6 +2819,7 @@ let AddedComplexity = 20 in {
   defm: Loadxi_pat<load,            v8i8,  anyimm3, L2_loadrd_io>;
   defm: Loadxi_pat<load,            f32,   anyimm2, L2_loadri_io>;
   defm: Loadxi_pat<load,            f64,   anyimm3, L2_loadrd_io>;
+  defm: Loadxi_pat<load,            v2f32, anyimm3, L2_loadrd_io>;
   // No sextloadi1.
 
   defm: Loadxi_pat<atomic_load_azext_8 ,  i32, anyimm0, L2_loadrub_io>;
@@ -2784,6 +2872,7 @@ let AddedComplexity  = 60 in {
   def: Loadxu_pat<load,         v8i8,  anyimm3, L4_loadrd_ur>;
   def: Loadxu_pat<load,         f32,   anyimm2, L4_loadri_ur>;
   def: Loadxu_pat<load,         f64,   anyimm3, L4_loadrd_ur>;
+  def: Loadxu_pat<load,         v2f32, anyimm3, L4_loadrd_ur>;
 
   def: Loadxum_pat<sextloadi1,  i32, anyimm0, L1toI32,  L4_loadrub_ur>;
   def: Loadxum_pat<extloadi1,   i64, anyimm0, ToAext64, L4_loadrub_ur>;
@@ -2819,6 +2908,7 @@ let AddedComplexity = 40 in {
   def: Loadxr_shl_pat<load,          v8i8,  L4_loadrd_rr>;
   def: Loadxr_shl_pat<load,          f32,   L4_loadri_rr>;
   def: Loadxr_shl_pat<load,          f64,   L4_loadrd_rr>;
+  def: Loadxr_shl_pat<load,          v2f32, L4_loadrd_rr>;
 }
 
 let AddedComplexity = 20 in {
@@ -2839,6 +2929,7 @@ let AddedComplexity = 20 in {
   def: Loadxr_add_pat<load,          v8i8,  L4_loadrd_rr>;
   def: Loadxr_add_pat<load,          f32,   L4_loadri_rr>;
   def: Loadxr_add_pat<load,          f64,   L4_loadrd_rr>;
+  def: Loadxr_add_pat<load,          v2f32, L4_loadrd_rr>;
 }
 
 let AddedComplexity = 40 in {
@@ -2895,6 +2986,7 @@ let AddedComplexity  = 60 in {
   def: Loada_pat<load,            v8i8,  anyimm3, PS_loadrdabs>;
   def: Loada_pat<load,            f32,   anyimm2, PS_loadriabs>;
   def: Loada_pat<load,            f64,   anyimm3, PS_loadrdabs>;
+  def: Loada_pat<load,            v2f32, anyimm3, PS_loadrdabs>;
 
   def: Loada_pat<atomic_load_azext_8,   i32, anyimm0, PS_loadrubabs>;
   def: Loada_pat<atomic_load_azext_16,  i32, anyimm1, PS_loadruhabs>;
@@ -2940,6 +3032,7 @@ let AddedComplexity  = 100 in {
   def: Loada_pat<load,            v8i8,  addrgp,  L2_loadrdgp>;
   def: Loada_pat<load,            f32,   addrgp,  L2_loadrigp>;
   def: Loada_pat<load,            f64,   addrgp,  L2_loadrdgp>;
+  def: Loada_pat<load,            v2f32, addrgp,  L2_loadrdgp>;
 
   def: Loada_pat<atomic_load_azext_8,   i32, addrgp,  L2_loadrubgp>;
   def: Loada_pat<atomic_load_azext_16,  i32, addrgp,  L2_loadruhgp>;
@@ -3204,6 +3297,7 @@ let AddedComplexity = 120 in {
   def: Storea_pat<store,                    V2I32, addrgp, S2_storerdgp>;
   def: Storea_pat<store,                      F32, addrgp, S2_storerigp>;
   def: Storea_pat<store,                      F64, addrgp, S2_storerdgp>;
+  def: Storea_pat<store,                    V2F32, addrgp, S2_storerdgp>;
   def: Storea_pat<atomic_store_8,             I32, addrgp, S2_storerbgp>;
   def: Storea_pat<atomic_store_16,            I32, addrgp, S2_storerhgp>;
   def: Storea_pat<atomic_store_32,            I32, addrgp, S2_storerigp>;
@@ -3233,6 +3327,7 @@ let AddedComplexity = 110 in {
   def: Storea_pat<store,                    V2I32, anyimm3, PS_storerdabs>;
   def: Storea_pat<store,                      F32, anyimm2, PS_storeriabs>;
   def: Storea_pat<store,                      F64, anyimm3, PS_storerdabs>;
+  def: Storea_pat<store,                    V2F32, anyimm3, PS_storerdabs>;
   def: Storea_pat<atomic_store_8,             I32, anyimm0, PS_storerbabs>;
   def: Storea_pat<atomic_store_16,            I32, anyimm1, PS_storerhabs>;
   def: Storea_pat<atomic_store_32,            I32, anyimm2, PS_storeriabs>;
@@ -3262,6 +3357,7 @@ let AddedComplexity = 100 in {
   def: Storexu_shl_pat<store,         V2I32, anyimm3, S4_storerd_ur>;
   def: Storexu_shl_pat<store,           F32, anyimm2, S4_storeri_ur>;
   def: Storexu_shl_pat<store,           F64, anyimm3, S4_storerd_ur>;
+  def: Storexu_shl_pat<store,         V2F32, anyimm3, S4_storerd_ur>;
 
   def: Pat<(store I1:$Pu, (add (shl I32:$Rs, u2_0ImmPred:$u2), anyimm:$A)),
            (S4_storerb_ur IntRegs:$Rs, imm:$u2, imm:$A, (I1toI32 I1:$Pu))>;
@@ -3280,6 +3376,7 @@ let AddedComplexity = 90 in {
   def: Storexr_shl_pat<store,         V2I32, S4_storerd_rr>;
   def: Storexr_shl_pat<store,           F32, S4_storeri_rr>;
   def: Storexr_shl_pat<store,           F64, S4_storerd_rr>;
+  def: Storexr_shl_pat<store,         V2F32, S4_storerd_rr>;
 
   def: Pat<(store I1:$Pu, (add (shl I32:$Rs, u2_0ImmPred:$u2), I32:$Rt)),
            (S4_storerb_rr IntRegs:$Rt, IntRegs:$Rs, imm:$u2, (I1toI32 I1:$Pu))>;
@@ -3342,6 +3439,7 @@ let AddedComplexity = 60 in {
   defm: Storexi_fi_add_pat<store,         V2I32, anyimm, S2_storerd_io>;
   defm: Storexi_fi_add_pat<store,           F32, anyimm, S2_storeri_io>;
   defm: Storexi_fi_add_pat<store,           F64, anyimm, S2_storerd_io>;
+  defm: Storexi_fi_add_pat<store,         V2F32, anyimm, S2_storerd_io>;
   defm: Storexim_fi_add_pat<store, I1, anyimm, I1toI32, S2_storerb_io>;
 
   def: Storexi_fi_pat<truncstorei8,     I32, S2_storerb_io>;
@@ -3355,6 +3453,7 @@ let AddedComplexity = 60 in {
   def: Storexi_fi_pat<store,          V2I32, S2_storerd_io>;
   def: Storexi_fi_pat<store,            F32, S2_storeri_io>;
   def: Storexi_fi_pat<store,            F64, S2_storerd_io>;
+  def: Storexi_fi_pat<store,          V2F32, S2_storerd_io>;
   def: Storexim_fi_pat<store, I1, I1toI32, S2_storerb_io>;
 }
 
@@ -3390,6 +3489,7 @@ let AddedComplexity = 40 in {
   defm: Storexi_pat<store,          V2I32, anyimm3, S2_storerd_io>;
   defm: Storexi_pat<store,            F32, anyimm2, S2_storeri_io>;
   defm: Storexi_pat<store,            F64, anyimm3, S2_storerd_io>;
+  defm: Storexi_pat<store,          V2F32, anyimm3, S2_storerd_io>;
 
   defm: Storexim_pat<truncstorei8,  I64, anyimm0, LoReg,   S2_storerb_io>;
   defm: Storexim_pat<truncstorei16, I64, anyimm1, LoReg,   S2_storerh_io>;
@@ -3420,6 +3520,7 @@ let AddedComplexity = 30 in {
   def: Storexr_add_pat<store,         V2I32, S4_storerd_rr>;
   def: Storexr_add_pat<store,           F32, S4_storeri_rr>;
   def: Storexr_add_pat<store,           F64, S4_storerd_rr>;
+  def: Storexr_add_pat<store,         V2F32, S4_storerd_rr>;
 
   def: Pat<(store I1:$Pu, (add I32:$Rs, I32:$Rt)),
            (S4_storerb_rr IntRegs:$Rs, IntRegs:$Rt, 0, (I1toI32 I1:$Pu))>;
@@ -3449,6 +3550,7 @@ let AddedComplexity = 10 in {
   def: Storexi_base_pat<store,          V2I32, S2_storerd_io>;
   def: Storexi_base_pat<store,            F32, S2_storeri_io>;
   def: Storexi_base_pat<store,            F64, S2_storerd_io>;
+  def: Storexi_base_pat<store,          V2F32, S2_storerd_io>;
 
   def: Storexim_base_pat<truncstorei8,  I64, LoReg,   S2_storerb_io>;
   def: Storexim_base_pat<truncstorei16, I64, LoReg,   S2_storerh_io>;

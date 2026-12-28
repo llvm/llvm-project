@@ -87,6 +87,8 @@ defm : OptionalEnumField<"epilogue-tail-folding-policy", "TailFoldingPolicyTy", 
   "Epilogue-tail-folding preferences over creating an epilogue loop">;
 defm : OptionalValueField<"epilogue-vectorization-minimum-VF", "unsigned",
   "Only loops with vectorization factor equal to or larger than the specified value are considered for epilogue vectorization">;
+defm : ValueField<"epilogue-vectorization-force-VF", "ElementCount", "ElementCount::getFixed(1)",
+  "When epilogue vectorization is enabled, and a value greater than 1 is specified, forces the given VF for all applicable epilogue loops. Note: This allows all scalable VFs >= vscale x 1.">;
 defm : OptionalBoolField<"force-ordered-reductions",
   "Enable the vectorisation of loops with in-order (strict) FP reductions">;
 defm : BoolField<"force-partial-aliasing-vectorization", "false",

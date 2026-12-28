@@ -37,6 +37,7 @@ libc_support_library(
         "//libc/hdr:stdint_proxy",
         "//libc/hdr/types:size_t",
         "//libc/include:llvm_libc_types_size_t",
+        "//libc/src/__support:bytes",
         "//libc/src/__support:common",
         "//libc/src/__support/CPP:bitset",
         "//libc/src/__support/CPP:limits",
@@ -77,9 +78,11 @@ libc_function(
     srcs = ["memccpy.cpp"],
     hdrs = ["memccpy.h"],
     deps = [
+        ":utils",
         "//libc/src/__support:common",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:null_check",
+        "//libc/src/string/memory_utils",
     ],
 )
 

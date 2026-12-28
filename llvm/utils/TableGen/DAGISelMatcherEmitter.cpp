@@ -648,6 +648,11 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
     OS << "OPC_MoveParent,\n";
     return 1;
 
+  case Matcher::MoveAncestors:
+    OS << "OPC_MoveAncestors" << cast<MoveAncestorsMatcher>(N)->getNumLevels()
+       << ",\n";
+    return 1;
+
   case Matcher::CheckSame:
     OS << "OPC_CheckSame, " << cast<CheckSameMatcher>(N)->getMatchNumber()
        << ",\n";
@@ -1167,7 +1172,7 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
     auto NumCoveredBytes = 0;
     if (InstrumentCoverage) {
       if (const MorphNodeToMatcher *SNT = dyn_cast<MorphNodeToMatcher>(N)) {
-        NumCoveredBytes = 3;
+        NumCoveredBytes = 5; // OPC_Coverage and its 4-byte coverage index
         OS << "OPC_Coverage, ";
         std::string src =
             GetPatFromTreePatternNode(SNT->getPattern().getSrcPattern());
@@ -1332,7 +1337,7 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
     const CompleteMatchMatcher *CM = cast<CompleteMatchMatcher>(N);
     auto NumCoveredBytes = 0;
     if (InstrumentCoverage) {
-      NumCoveredBytes = 3;
+      NumCoveredBytes = 5; // OPC_Coverage and its 4-byte coverage index
       OS << "OPC_Coverage, ";
       std::string src =
           GetPatFromTreePatternNode(CM->getPattern().getSrcPattern());
@@ -1652,6 +1657,8 @@ static StringRef getOpcodeString(Matcher::KindTy Kind) {
     return "OPC_EmitNodeXForm";
   case Matcher::CompleteMatch:
     return "OPC_CompleteMatch";
+  case Matcher::MoveAncestors:
+    return "OPC_MoveAncestors";
   }
 
   llvm_unreachable("Unhandled opcode?");

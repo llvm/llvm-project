@@ -69,8 +69,8 @@ define void @aarch64_vector_interleave6(ptr %ptr, <2 x double> %a, <2 x double> 
 ; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
 ; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
 ; CHECK-NEXT:    stp q7, q6, [x0, #64]
-; CHECK-NEXT:    stp q4, q16, [x0, #32]
 ; CHECK-NEXT:    stp q0, q2, [x0]
+; CHECK-NEXT:    stp q4, q16, [x0, #32]
 ; CHECK-NEXT:    ret
   %interleave = call <12 x double> @llvm.vector.interleave6.v12f64(<2 x double> %a, <2 x double> %b, <2 x double> %c, <2 x double> %d, <2 x double> %e, <2 x double> %f)
   store <12 x double> %interleave, ptr %ptr, align 8
@@ -90,8 +90,8 @@ define void @aarch64_vector_interleave8(ptr %ptr, <2 x double> %a, <2 x double> 
 ; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
 ; CHECK-NEXT:    stp q17, q16, [x0, #96]
 ; CHECK-NEXT:    stp q4, q6, [x0, #32]
-; CHECK-NEXT:    stp q19, q18, [x0, #64]
 ; CHECK-NEXT:    stp q0, q2, [x0]
+; CHECK-NEXT:    stp q19, q18, [x0, #64]
 ; CHECK-NEXT:    ret
   %interleave = call <16 x double> @llvm.vector.interleave8.v16f64(<2 x double> %a, <2 x double> %b, <2 x double> %c, <2 x double> %d, <2 x double> %e, <2 x double> %f, <2 x double> %g, <2 x double> %h)
   store <16 x double> %interleave, ptr %ptr, align 8
@@ -310,8 +310,8 @@ define void @wide_vector_interleave_st3_i32_dreg(ptr %output, <6 x i32> %v0, <6 
 ; CHECK-NEXT:    ld1 { v4.s }[1], [x9]
 ; CHECK-NEXT:    ld1 { v2.s }[3], [x8]
 ; CHECK-NEXT:    str d4, [x0, #64]
-; CHECK-NEXT:    stp q0, q1, [x0, #32]
 ; CHECK-NEXT:    stp q3, q2, [x0]
+; CHECK-NEXT:    stp q0, q1, [x0, #32]
 ; CHECK-NEXT:    ret
   %interleave = call <18 x i32> @llvm.vector.interleave3.v18i32(<6 x i32> %v0, <6 x i32> %v1, <6 x i32> %v2)
   store <18 x i32> %interleave, ptr %output, align 4
@@ -576,8 +576,8 @@ define void @wide_interleave6_store_fixed(ptr %ptr, <4 x double> %a, <4 x double
 ; CHECK-NEXT:    zip1 v0.2d, v0.2d, v2.2d
 ; CHECK-NEXT:    stp q7, q3, [x0, #64]
 ; CHECK-NEXT:    stp q21, q20, [x0, #160]
-; CHECK-NEXT:    stp q5, q16, [x0, #32]
 ; CHECK-NEXT:    stp q0, q1, [x0]
+; CHECK-NEXT:    stp q5, q16, [x0, #32]
 ; CHECK-NEXT:    ret
   %interleave = call <24 x double> @llvm.vector.interleave6.v24f64(<4 x double> %a, <4 x double> %b, <4 x double> %c, <4 x double> %d, <4 x double> %e, <4 x double> %f)
   store <24 x double> %interleave, ptr %ptr, align 8
@@ -613,8 +613,8 @@ define void @wide_interleave8_store_fixed(ptr %output, <4 x double> %a, <4 x dou
 ; CHECK-NEXT:    zip1 v4.2d, v4.2d, v6.2d
 ; CHECK-NEXT:    stp q25, q22, [x0, #224]
 ; CHECK-NEXT:    stp q3, q1, [x0, #32]
-; CHECK-NEXT:    stp q5, q16, [x0, #64]
 ; CHECK-NEXT:    stp q0, q4, [x0]
+; CHECK-NEXT:    stp q5, q16, [x0, #64]
 ; CHECK-NEXT:    ret
   %interleave = call <32 x double> @llvm.vector.interleave8.v32f64(<4 x double> %a, <4 x double> %b, <4 x double> %c, <4 x double> %d, <4 x double> %e, <4 x double> %f, <4 x double> %g, <4 x double> %h)
   store <32 x double> %interleave, ptr %output, align 8

@@ -27,7 +27,7 @@ LLVM_LIBC_FUNCTION(int, asprintf,
                                  // destruction automatically.
   va_end(vlist);
 #ifdef LIBC_COPT_PRINTF_MODULAR
-  LIBC_INLINE_ASM(".reloc ., BFD_RELOC_NONE, __printf_float");
+  asm volatile(".reloc ., BFD_RELOC_NONE, __printf_float");
   auto ret_val = printf_core::vasprintf_internal<true>(buffer, format, args);
 #else
   auto ret_val = printf_core::vasprintf_internal(buffer, format, args);

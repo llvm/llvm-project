@@ -104,7 +104,7 @@ static void embedSYCLDeviceBinary(CompilerInstance &CI, llvm::Module &M) {
   std::unique_ptr<llvm::MemoryBuffer> buffer = std::move(bufferOrErr.get());
   if (llvm::Error err = llvm::offloading::wrapSYCLBinaries(
           M, ArrayRef<char>(buffer->getBufferStart(), buffer->getBufferSize()),
-          llvm::offloading::SYCLJITOptions(), /*IsFinalizedImage=*/true)) {
+          /*IsFinalizedImage=*/true)) {
     CI.getDiagnostics().Report(diag::err_fe_error_backend)
         << llvm::toString(std::move(err));
     return;
@@ -229,12 +229,11 @@ static void emitCIRModuleOutput(
     if (LangOpts.SYCLIsHost && !CGO.OffloadBinaryToEmbedFile.empty())
       embedSYCLDeviceBinary(CI, *LLVMModule);
 
-    // CUDA, HIP and OpenMP offloading rely on host-side offload entries that
-    // are not emitted on the ClangIR path yet, so embedding their device
-    // objects would produce a host object that cannot be registered.
+    // Nothing registers embedded objects for OpenMP or non-RDC CUDA yet.
     // LangOptions::CUDA is also set for HIP.
     if (!CGO.OffloadObjects.empty() &&
-        (LangOpts.CUDA || !LangOpts.OMPTargetTriples.empty())) {
+        ((LangOpts.CUDA && !LangOpts.GPURelocatableDeviceCode) ||
+         !LangOpts.OMPTargetTriples.empty())) {
       DiagnosticsEngine &Diags = CI.getDiagnostics();
       Diags.Report(Diags.getCustomDiagID(
           DiagnosticsEngine::Error,
@@ -483,13 +482,12 @@ public:
 
 void CIRGenConsumer::anchor() {}
 
-CIRGenAction::CIRGenAction(OutputType Act)
-    : Ctx(std::make_unique<llvm::LLVMContext>()), Action(Act) {}
+CIRGenAction::CIRGenAction(OutputType Act) : Action(Act) {}
 
 CIRGenAction::~CIRGenAction() { MLIRMod.release(); }
 
 bool CIRGenAction::BeginSourceFileAction(CompilerInstance &CI) {
-  Ctx->getLibraryOptions().assign(CI.getLibraryOptions());
+  Ctx = std::make_unique<llvm::LLVMContext>(&CI.getLibraryOptions());
   Ctx->setVirtualFileSystem(CI.getVirtualFileSystemPtr());
   if (clang::loadLinkModules(CI, *Ctx, LinkModules,
                              /*OnlyInternalized=*/false))

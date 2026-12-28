@@ -2144,51 +2144,14 @@ declare <1 x i64> @llvm.llrint.v1i64.v1f64(<1 x double>)
 define <2 x i64> @llrint_v2i64_v2f64(<2 x double> %x) nounwind {
 ; BE-LABEL: llrint_v2i64_v2f64:
 ; BE:       # %bb.0:
-; BE-NEXT:    mflr r0
-; BE-NEXT:    stdu r1, -160(r1)
-; BE-NEXT:    li r3, 144
-; BE-NEXT:    std r0, 176(r1)
-; BE-NEXT:    stxvd2x v31, r1, r3 # 16-byte Folded Spill
-; BE-NEXT:    vmr v31, v2
-; BE-NEXT:    xxlor f1, v31, v31
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    xxswapd vs1, v31
-; BE-NEXT:    std r3, 128(r1)
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    std r3, 136(r1)
-; BE-NEXT:    addi r3, r1, 128
-; BE-NEXT:    lxvd2x v2, 0, r3
-; BE-NEXT:    li r3, 144
-; BE-NEXT:    lxvd2x v31, r1, r3 # 16-byte Folded Reload
-; BE-NEXT:    addi r1, r1, 160
-; BE-NEXT:    ld r0, 16(r1)
-; BE-NEXT:    mtlr r0
+; BE-NEXT:    xvrdpic vs0, v2
+; BE-NEXT:    xvcvdpsxds v2, vs0
 ; BE-NEXT:    blr
 ;
 ; CHECK-LABEL: llrint_v2i64_v2f64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    mflr r0
-; CHECK-NEXT:    stdu r1, -64(r1)
-; CHECK-NEXT:    li r3, 48
-; CHECK-NEXT:    std r0, 80(r1)
-; CHECK-NEXT:    stxvd2x v31, r1, r3 # 16-byte Folded Spill
-; CHECK-NEXT:    vmr v31, v2
-; CHECK-NEXT:    xxlor f1, v31, v31
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    xxswapd vs1, v31
-; CHECK-NEXT:    mtvsrd v31, r3
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    mtfprd f0, r3
-; CHECK-NEXT:    li r3, 48
-; CHECK-NEXT:    xxmrghd v2, v31, vs0
-; CHECK-NEXT:    lxvd2x v31, r1, r3 # 16-byte Folded Reload
-; CHECK-NEXT:    addi r1, r1, 64
-; CHECK-NEXT:    ld r0, 16(r1)
-; CHECK-NEXT:    mtlr r0
+; CHECK-NEXT:    xvrdpic vs0, v2
+; CHECK-NEXT:    xvcvdpsxds v2, vs0
 ; CHECK-NEXT:    blr
   %a = call <2 x i64> @llvm.llrint.v2i64.v2f64(<2 x double> %x)
   ret <2 x i64> %a
@@ -2198,81 +2161,18 @@ declare <2 x i64> @llvm.llrint.v2i64.v2f64(<2 x double>)
 define <4 x i64> @llrint_v4i64_v4f64(<4 x double> %x) nounwind {
 ; BE-LABEL: llrint_v4i64_v4f64:
 ; BE:       # %bb.0:
-; BE-NEXT:    mflr r0
-; BE-NEXT:    stdu r1, -192(r1)
-; BE-NEXT:    li r3, 160
-; BE-NEXT:    std r0, 208(r1)
-; BE-NEXT:    stxvd2x v30, r1, r3 # 16-byte Folded Spill
-; BE-NEXT:    vmr v30, v2
-; BE-NEXT:    li r3, 176
-; BE-NEXT:    xxlor f1, v30, v30
-; BE-NEXT:    stxvd2x v31, r1, r3 # 16-byte Folded Spill
-; BE-NEXT:    vmr v31, v3
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    xxswapd vs1, v30
-; BE-NEXT:    std r3, 128(r1)
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    xxlor f1, v31, v31
-; BE-NEXT:    std r3, 136(r1)
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    xxswapd vs1, v31
-; BE-NEXT:    std r3, 144(r1)
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    std r3, 152(r1)
-; BE-NEXT:    addi r3, r1, 128
-; BE-NEXT:    lxvd2x v2, 0, r3
-; BE-NEXT:    addi r3, r1, 144
-; BE-NEXT:    lxvd2x v3, 0, r3
-; BE-NEXT:    li r3, 176
-; BE-NEXT:    lxvd2x v31, r1, r3 # 16-byte Folded Reload
-; BE-NEXT:    li r3, 160
-; BE-NEXT:    lxvd2x v30, r1, r3 # 16-byte Folded Reload
-; BE-NEXT:    addi r1, r1, 192
-; BE-NEXT:    ld r0, 16(r1)
-; BE-NEXT:    mtlr r0
+; BE-NEXT:    xvrdpic vs0, v2
+; BE-NEXT:    xvcvdpsxds v2, vs0
+; BE-NEXT:    xvrdpic vs0, v3
+; BE-NEXT:    xvcvdpsxds v3, vs0
 ; BE-NEXT:    blr
 ;
 ; CHECK-LABEL: llrint_v4i64_v4f64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    mflr r0
-; CHECK-NEXT:    stdu r1, -80(r1)
-; CHECK-NEXT:    li r3, 48
-; CHECK-NEXT:    std r0, 96(r1)
-; CHECK-NEXT:    stxvd2x v30, r1, r3 # 16-byte Folded Spill
-; CHECK-NEXT:    vmr v30, v2
-; CHECK-NEXT:    li r3, 64
-; CHECK-NEXT:    xxlor f1, v30, v30
-; CHECK-NEXT:    stxvd2x v31, r1, r3 # 16-byte Folded Spill
-; CHECK-NEXT:    vmr v31, v3
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    xxswapd vs1, v30
-; CHECK-NEXT:    mtvsrd v30, r3
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    mtfprd f0, r3
-; CHECK-NEXT:    xxlor f1, v31, v31
-; CHECK-NEXT:    xxmrghd v30, v30, vs0
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    xxswapd vs1, v31
-; CHECK-NEXT:    mtvsrd v31, r3
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    mtfprd f0, r3
-; CHECK-NEXT:    li r3, 64
-; CHECK-NEXT:    vmr v2, v30
-; CHECK-NEXT:    xxmrghd v3, v31, vs0
-; CHECK-NEXT:    lxvd2x v31, r1, r3 # 16-byte Folded Reload
-; CHECK-NEXT:    li r3, 48
-; CHECK-NEXT:    lxvd2x v30, r1, r3 # 16-byte Folded Reload
-; CHECK-NEXT:    addi r1, r1, 80
-; CHECK-NEXT:    ld r0, 16(r1)
-; CHECK-NEXT:    mtlr r0
+; CHECK-NEXT:    xvrdpic vs0, v2
+; CHECK-NEXT:    xvcvdpsxds v2, vs0
+; CHECK-NEXT:    xvrdpic vs0, v3
+; CHECK-NEXT:    xvcvdpsxds v3, vs0
 ; CHECK-NEXT:    blr
   %a = call <4 x i64> @llvm.llrint.v4i64.v4f64(<4 x double> %x)
   ret <4 x i64> %a
@@ -2282,141 +2182,26 @@ declare <4 x i64> @llvm.llrint.v4i64.v4f64(<4 x double>)
 define <8 x i64> @llrint_v8i64_v8f64(<8 x double> %x) nounwind {
 ; BE-LABEL: llrint_v8i64_v8f64:
 ; BE:       # %bb.0:
-; BE-NEXT:    mflr r0
-; BE-NEXT:    stdu r1, -256(r1)
-; BE-NEXT:    li r3, 192
-; BE-NEXT:    std r0, 272(r1)
-; BE-NEXT:    stxvd2x v28, r1, r3 # 16-byte Folded Spill
-; BE-NEXT:    li r3, 208
-; BE-NEXT:    vmr v28, v2
-; BE-NEXT:    stxvd2x v29, r1, r3 # 16-byte Folded Spill
-; BE-NEXT:    li r3, 224
-; BE-NEXT:    xxlor f1, v28, v28
-; BE-NEXT:    vmr v29, v3
-; BE-NEXT:    stxvd2x v30, r1, r3 # 16-byte Folded Spill
-; BE-NEXT:    li r3, 240
-; BE-NEXT:    vmr v30, v4
-; BE-NEXT:    stxvd2x v31, r1, r3 # 16-byte Folded Spill
-; BE-NEXT:    vmr v31, v5
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    xxswapd vs1, v28
-; BE-NEXT:    std r3, 128(r1)
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    xxlor f1, v29, v29
-; BE-NEXT:    std r3, 136(r1)
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    xxswapd vs1, v29
-; BE-NEXT:    std r3, 144(r1)
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    xxlor f1, v30, v30
-; BE-NEXT:    std r3, 152(r1)
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    xxswapd vs1, v30
-; BE-NEXT:    std r3, 160(r1)
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    xxlor f1, v31, v31
-; BE-NEXT:    std r3, 168(r1)
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    xxswapd vs1, v31
-; BE-NEXT:    std r3, 176(r1)
-; BE-NEXT:    bl llrint
-; BE-NEXT:    nop
-; BE-NEXT:    std r3, 184(r1)
-; BE-NEXT:    addi r3, r1, 128
-; BE-NEXT:    lxvd2x v2, 0, r3
-; BE-NEXT:    addi r3, r1, 144
-; BE-NEXT:    lxvd2x v3, 0, r3
-; BE-NEXT:    addi r3, r1, 160
-; BE-NEXT:    lxvd2x v4, 0, r3
-; BE-NEXT:    addi r3, r1, 176
-; BE-NEXT:    lxvd2x v5, 0, r3
-; BE-NEXT:    li r3, 240
-; BE-NEXT:    lxvd2x v31, r1, r3 # 16-byte Folded Reload
-; BE-NEXT:    li r3, 224
-; BE-NEXT:    lxvd2x v30, r1, r3 # 16-byte Folded Reload
-; BE-NEXT:    li r3, 208
-; BE-NEXT:    lxvd2x v29, r1, r3 # 16-byte Folded Reload
-; BE-NEXT:    li r3, 192
-; BE-NEXT:    lxvd2x v28, r1, r3 # 16-byte Folded Reload
-; BE-NEXT:    addi r1, r1, 256
-; BE-NEXT:    ld r0, 16(r1)
-; BE-NEXT:    mtlr r0
+; BE-NEXT:    xvrdpic vs0, v2
+; BE-NEXT:    xvcvdpsxds v2, vs0
+; BE-NEXT:    xvrdpic vs0, v3
+; BE-NEXT:    xvcvdpsxds v3, vs0
+; BE-NEXT:    xvrdpic vs0, v4
+; BE-NEXT:    xvcvdpsxds v4, vs0
+; BE-NEXT:    xvrdpic vs0, v5
+; BE-NEXT:    xvcvdpsxds v5, vs0
 ; BE-NEXT:    blr
 ;
 ; CHECK-LABEL: llrint_v8i64_v8f64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    mflr r0
-; CHECK-NEXT:    stdu r1, -112(r1)
-; CHECK-NEXT:    li r3, 48
-; CHECK-NEXT:    std r0, 128(r1)
-; CHECK-NEXT:    stxvd2x v28, r1, r3 # 16-byte Folded Spill
-; CHECK-NEXT:    li r3, 64
-; CHECK-NEXT:    vmr v28, v2
-; CHECK-NEXT:    stxvd2x v29, r1, r3 # 16-byte Folded Spill
-; CHECK-NEXT:    li r3, 80
-; CHECK-NEXT:    xxlor f1, v28, v28
-; CHECK-NEXT:    vmr v29, v3
-; CHECK-NEXT:    stxvd2x v30, r1, r3 # 16-byte Folded Spill
-; CHECK-NEXT:    li r3, 96
-; CHECK-NEXT:    vmr v30, v4
-; CHECK-NEXT:    stxvd2x v31, r1, r3 # 16-byte Folded Spill
-; CHECK-NEXT:    vmr v31, v5
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    xxswapd vs1, v28
-; CHECK-NEXT:    mtvsrd v28, r3
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    mtfprd f0, r3
-; CHECK-NEXT:    xxlor f1, v29, v29
-; CHECK-NEXT:    xxmrghd v28, v28, vs0
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    xxswapd vs1, v29
-; CHECK-NEXT:    mtvsrd v29, r3
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    mtfprd f0, r3
-; CHECK-NEXT:    xxlor f1, v30, v30
-; CHECK-NEXT:    xxmrghd v29, v29, vs0
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    xxswapd vs1, v30
-; CHECK-NEXT:    mtvsrd v30, r3
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    mtfprd f0, r3
-; CHECK-NEXT:    xxlor f1, v31, v31
-; CHECK-NEXT:    xxmrghd v30, v30, vs0
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    xxswapd vs1, v31
-; CHECK-NEXT:    mtvsrd v31, r3
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    nop
-; CHECK-NEXT:    mtfprd f0, r3
-; CHECK-NEXT:    li r3, 96
-; CHECK-NEXT:    vmr v4, v30
-; CHECK-NEXT:    vmr v3, v29
-; CHECK-NEXT:    vmr v2, v28
-; CHECK-NEXT:    xxmrghd v5, v31, vs0
-; CHECK-NEXT:    lxvd2x v31, r1, r3 # 16-byte Folded Reload
-; CHECK-NEXT:    li r3, 80
-; CHECK-NEXT:    lxvd2x v30, r1, r3 # 16-byte Folded Reload
-; CHECK-NEXT:    li r3, 64
-; CHECK-NEXT:    lxvd2x v29, r1, r3 # 16-byte Folded Reload
-; CHECK-NEXT:    li r3, 48
-; CHECK-NEXT:    lxvd2x v28, r1, r3 # 16-byte Folded Reload
-; CHECK-NEXT:    addi r1, r1, 112
-; CHECK-NEXT:    ld r0, 16(r1)
-; CHECK-NEXT:    mtlr r0
+; CHECK-NEXT:    xvrdpic vs0, v2
+; CHECK-NEXT:    xvcvdpsxds v2, vs0
+; CHECK-NEXT:    xvrdpic vs0, v3
+; CHECK-NEXT:    xvcvdpsxds v3, vs0
+; CHECK-NEXT:    xvrdpic vs0, v4
+; CHECK-NEXT:    xvcvdpsxds v4, vs0
+; CHECK-NEXT:    xvrdpic vs0, v5
+; CHECK-NEXT:    xvcvdpsxds v5, vs0
 ; CHECK-NEXT:    blr
   %a = call <8 x i64> @llvm.llrint.v8i64.v8f64(<8 x double> %x)
   ret <8 x i64> %a

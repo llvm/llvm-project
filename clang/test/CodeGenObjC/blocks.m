@@ -150,3 +150,67 @@ void test6(id a, long long b) {
 
 // CHECK-LABEL: define void @test6(
 // CHECK: alloca <{ ptr, i32, i32, ptr, ptr, ptr, i64 }>,
+
+// A capture whose size is not a multiple of its alignment must not cause the
+// following capture to be placed at a misaligned offset. SN_M is a struct with
+// size N and alignment M.
+
+typedef struct { char c[3]; } S3_4 __attribute__((aligned(4)));
+typedef struct { char c[3]; } S3_16 __attribute__((aligned(16)));
+typedef struct { char c[5]; } S5_4 __attribute__((aligned(4)));
+typedef struct { char c[6]; } S6_1;
+typedef struct { char c[7]; } S7_1;
+typedef struct { _Alignas(64) char c; } S64_64;
+void use(void (^)(void));
+
+// Block layout:
+//    0 | header (20 bytes)
+//   20 | a (S5_4)
+//   25 | c (S7_1)
+//   32 | x (S3_16)
+//   35 | padding (1 byte)
+//   36 | p
+void sink7(S3_16, S5_4, void *, S7_1);
+void test7(void *p) {
+  S3_16 x = {0};
+  S5_4 a = {0};
+  S7_1 c = {0};
+  use(^{ sink7(x, a, p, c); });
+}
+
+// CHECK-LABEL: define void @test7(
+// CHECK: alloca <{ ptr, i32, i32, ptr, ptr, %struct.S5_4, %struct.S7_1, %struct.S3_16, [1 x i8], ptr }>, align 16
+
+// Block layout:
+//    0 | header (20 bytes)
+//   20 | a (S5_4)
+//   25 | c (S6_1)
+//   31 | padding (1 byte)
+//   32 | x (S3_16)
+//   35 | padding (1 byte)
+//   36 | p
+void sink8(S3_16, S5_4, void *, S6_1);
+void test8(void *p) {
+  S3_16 x = {0};
+  S5_4 a = {0};
+  S6_1 c = {0};
+  use(^{ sink8(x, a, p, c); });
+}
+
+// CHECK-LABEL: define void @test8(
+// CHECK: alloca <{ ptr, i32, i32, ptr, ptr, %struct.S5_4, %struct.S6_1, [1 x i8], %struct.S3_16, [1 x i8], ptr }>, align 16
+
+// Block layout:
+//    0 | header (20 bytes)
+//   20 | s (S3_4)
+//   23 | padding (41 bytes)
+//   64 | b (S64_64)
+//  128 | p
+void sink9(S3_4, void *, S64_64);
+void test9(void *p, S64_64 b) {
+  S3_4 s = {0};
+  use(^{ sink9(s, p, b); });
+}
+
+// CHECK-LABEL: define void @test9(
+// CHECK: alloca <{ ptr, i32, i32, ptr, ptr, %struct.S3_4, [41 x i8], %struct.S64_64, ptr }>, align 64

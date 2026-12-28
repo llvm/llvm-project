@@ -517,6 +517,49 @@ static void materializeMapInfoForEntryOp(
   entryOp->erase();
 }
 
+/// Lower FIR array and character types on `acc.alloc` to scalar element types
+/// by folding static extents and character lengths into `count` operands.
+static void prepareAllocOp(acc::AllocOp op) {
+  Type ty = op.getAllocType();
+  int64_t staticCount = 1;
+  bool changed = false;
+
+  if (auto seqTy = dyn_cast<fir::SequenceType>(ty)) {
+    for (int64_t dim : seqTy.getShape())
+      if (dim != fir::SequenceType::getUnknownExtent())
+        staticCount *= dim;
+    ty = seqTy.getEleTy();
+    changed = true;
+  }
+
+  if (auto charTy = dyn_cast<fir::CharacterType>(ty)) {
+    if (charTy.hasConstantLen() &&
+        charTy.getLen() != fir::CharacterType::singleton()) {
+      staticCount *= charTy.getLen();
+      ty = fir::CharacterType::getSingleton(op.getContext(), charTy.getFKind());
+      changed = true;
+    } else if (charTy.hasDynamicLen()) {
+      ty = fir::CharacterType::getSingleton(op.getContext(), charTy.getFKind());
+      changed = true;
+    }
+  }
+
+  if (!changed)
+    return;
+
+  OpBuilder builder(op);
+  SmallVector<Value> counts(op.getCounts().begin(), op.getCounts().end());
+  if (staticCount != 1)
+    counts.push_back(
+        arith::ConstantIndexOp::create(builder, op.getLoc(), staticCount));
+
+  auto newAlloc =
+      acc::AllocOp::create(builder, op.getLoc(), op.getType(), ty, counts,
+                           op.getAsyncOperand(), op.getAsyncOnly());
+  op.replaceAllUsesWith(newAlloc.getResult());
+  op.erase();
+}
+
 struct ACCMapInfoPrep
     : public fir::acc::impl::ACCMapInfoPrepBase<ACCMapInfoPrep> {
   void runOnOperation() override {
@@ -547,7 +590,12 @@ struct ACCMapInfoPrep
     // Collect before rewriting, which replaces and erases the entry ops.
     SmallVector<Operation *> entryOps;
     SmallVector<acc::PrivatizeOp> privatizeOps;
+    SmallVector<acc::AllocOp> allocOps;
     func->walk([&](Operation *op) {
+      if (auto allocOp = dyn_cast<acc::AllocOp>(op)) {
+        allocOps.push_back(allocOp);
+        return;
+      }
       if (auto privatizeOp = dyn_cast<acc::PrivatizeOp>(op)) {
         privatizeOps.push_back(privatizeOp);
         return;
@@ -583,6 +631,9 @@ struct ACCMapInfoPrep
       op.getResult().replaceAllUsesExcept(mapInfo->getAccVar(),
                                           mapInfo->getOperation());
     }
+
+    for (acc::AllocOp op : allocOps)
+      prepareAllocOp(op);
   }
 
 private:

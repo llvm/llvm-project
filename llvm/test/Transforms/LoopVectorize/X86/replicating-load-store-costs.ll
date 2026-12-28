@@ -1049,6 +1049,7 @@ define void @replicated_load_wide_store_derived_iv_and(ptr noalias %src, ptr %ds
 ; I64-LABEL: define void @replicated_load_wide_store_derived_iv_and(
 ; I64-SAME: ptr noalias [[SRC:%.*]], ptr [[DST:%.*]], i32 [[STEP:%.*]]) {
 ; I64-NEXT:  [[ENTRY:.*:]]
+; I64-NEXT:    [[TMP1:%.*]] = freeze i32 [[STEP]]
 ; I64-NEXT:    br label %[[VECTOR_SCEVCHECK:.*]]
 ; I64:       [[VECTOR_SCEVCHECK]]:
 ; I64-NEXT:    [[TMP0:%.*]] = trunc i32 [[STEP]] to i1
@@ -1057,25 +1058,25 @@ define void @replicated_load_wide_store_derived_iv_and(ptr noalias %src, ptr %ds
 ; I64-NEXT:    [[TMP13:%.*]] = or i1 [[TMP0]], [[IDENT_CHECK]]
 ; I64-NEXT:    br i1 [[TMP13]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; I64:       [[VECTOR_PH]]:
-; I64-NEXT:    [[TMP14:%.*]] = shl i32 [[STEP]], 7
+; I64-NEXT:    [[TMP5:%.*]] = shl i32 [[TMP1]], 7
 ; I64-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; I64:       [[VECTOR_BODY]]:
 ; I64-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; I64-NEXT:    [[TMP15:%.*]] = trunc i64 [[INDEX]] to i32
-; I64-NEXT:    [[TMP16:%.*]] = mul i32 [[TMP15]], [[STEP]]
-; I64-NEXT:    [[TMP17:%.*]] = mul i32 1, [[STEP]]
+; I64-NEXT:    [[TMP16:%.*]] = mul i32 [[TMP15]], [[TMP1]]
+; I64-NEXT:    [[TMP17:%.*]] = mul i32 1, [[TMP1]]
 ; I64-NEXT:    [[TMP18:%.*]] = add i32 [[TMP16]], [[TMP17]]
-; I64-NEXT:    [[TMP19:%.*]] = mul i32 2, [[STEP]]
+; I64-NEXT:    [[TMP19:%.*]] = mul i32 2, [[TMP1]]
 ; I64-NEXT:    [[TMP20:%.*]] = add i32 [[TMP16]], [[TMP19]]
-; I64-NEXT:    [[TMP21:%.*]] = mul i32 3, [[STEP]]
+; I64-NEXT:    [[TMP21:%.*]] = mul i32 3, [[TMP1]]
 ; I64-NEXT:    [[TMP22:%.*]] = add i32 [[TMP16]], [[TMP21]]
-; I64-NEXT:    [[TMP23:%.*]] = mul i32 4, [[STEP]]
+; I64-NEXT:    [[TMP23:%.*]] = mul i32 4, [[TMP1]]
 ; I64-NEXT:    [[TMP24:%.*]] = add i32 [[TMP16]], [[TMP23]]
-; I64-NEXT:    [[TMP25:%.*]] = mul i32 5, [[STEP]]
+; I64-NEXT:    [[TMP25:%.*]] = mul i32 5, [[TMP1]]
 ; I64-NEXT:    [[TMP26:%.*]] = add i32 [[TMP16]], [[TMP25]]
-; I64-NEXT:    [[TMP27:%.*]] = mul i32 6, [[STEP]]
+; I64-NEXT:    [[TMP27:%.*]] = mul i32 6, [[TMP1]]
 ; I64-NEXT:    [[TMP28:%.*]] = add i32 [[TMP16]], [[TMP27]]
-; I64-NEXT:    [[TMP29:%.*]] = mul i32 7, [[STEP]]
+; I64-NEXT:    [[TMP29:%.*]] = mul i32 7, [[TMP1]]
 ; I64-NEXT:    [[TMP30:%.*]] = add i32 [[TMP16]], [[TMP29]]
 ; I64-NEXT:    [[TMP39:%.*]] = getelementptr float, ptr [[SRC]], i32 [[TMP16]]
 ; I64-NEXT:    [[TMP40:%.*]] = getelementptr float, ptr [[SRC]], i32 [[TMP18]]
