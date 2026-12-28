@@ -235,9 +235,8 @@ infrastructure are described first, followed by tool-specific sections.
 
 - Improved {doc}`bugprone-exception-escape
   <clang-tidy/checks/bugprone/exception-escape>` check by adding the
-  `IgnoreBadAlloc` option. When set to `false`, `new` expressions that may
-  throw `std::bad_alloc` are diagnosed. The default (`true`) keeps the previous
-  behavior.
+  {option}`IgnoreBadAlloc`. When set to `false`, `new` expressions that may
+  throw `std::bad_alloc` are diagnosed.
 
 - Improved {doc}`bugprone-implicit-widening-of-multiplication-result
   <clang-tidy/checks/bugprone/implicit-widening-of-multiplication-result>` check
