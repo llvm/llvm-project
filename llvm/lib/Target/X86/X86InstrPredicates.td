@@ -195,6 +195,7 @@ def HasAMXFP8    : Predicate<"Subtarget->hasAMXFP8()">;
 def HasAMXMOVRS  : Predicate<"Subtarget->hasAMXMOVRS()">;
 def HasAMXAVX512 : Predicate<"Subtarget->hasAMXAVX512()">;
 def HasACEV1     : Predicate<"Subtarget->hasACEV1()">;
+def HasACEV2     : Predicate<"Subtarget->hasACEV2()">;
 def HasACE_OP_FP16 : Predicate<"Subtarget->hasACE_OP_FP16()">;
 def HasACE_OP_FP32 : Predicate<"Subtarget->hasACE_OP_FP32()">;
 def HasAMXTILE_Or_ACEV1 : Predicate<"Subtarget->hasAMXTILE() || Subtarget->hasACEV1()">;

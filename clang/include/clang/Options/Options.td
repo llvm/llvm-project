@@ -7635,6 +7635,10 @@ def macev1 : Flag<["-"], "macev1">, Group<m_x86_Features_Group>,
              HelpText<"Enable ACE V1 instructions">;
 def mno_acev1 : Flag<["-"], "mno-acev1">, Group<m_x86_Features_Group>,
                 HelpText<"Disable ACE V1 instructions">;
+def macev2 : Flag<["-"], "macev2">, Group<m_x86_Features_Group>,
+             HelpText<"Enable ACE V2 instructions">;
+def mno_acev2 : Flag<["-"], "mno-acev2">, Group<m_x86_Features_Group>,
+                HelpText<"Disable ACE V2 instructions">;
 def maceopfp16 : Flag<["-"], "maceopfp16">, Group<m_x86_Features_Group>,
                  HelpText<"Enable ACE FP16 rank-2 outer product instructions">;
 def mno_aceopfp16 : Flag<["-"], "mno-aceopfp16">, Group<m_x86_Features_Group>,

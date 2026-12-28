@@ -421,6 +421,8 @@ bool X86TargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
       HasAMXAVX512 = true;
     } else if (Feature == "+acev1") {
       HasACEV1 = true;
+    } else if (Feature == "+acev2") {
+      HasACEV2 = true;
     } else if (Feature == "+aceopfp16") {
       HasACEOPFP16 = true;
     } else if (Feature == "+aceopfp32") {
@@ -982,6 +984,8 @@ void X86TargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__AMX_AVX512__");
   if (HasACEV1)
     Builder.defineMacro("__ACEV1__");
+  if (HasACEV2)
+    Builder.defineMacro("__ACEV2__");
   if (HasACEOPFP16)
     Builder.defineMacro("__ACEOPFP16__");
   if (HasACEOPFP32)
@@ -1126,6 +1130,7 @@ bool X86TargetInfo::isValidFeatureName(StringRef Name) const {
       .Case("amx-movrs", true)
       .Case("amx-tile", true)
       .Case("acev1", true)
+      .Case("acev2", true)
       .Case("aceopfp16", true)
       .Case("aceopfp32", true)
       .Case("avx", true)
@@ -1254,6 +1259,7 @@ bool X86TargetInfo::hasFeature(StringRef Feature) const {
       .Case("amx-movrs", HasAMXMOVRS)
       .Case("amx-tile", HasAMXTILE)
       .Case("acev1", HasACEV1)
+      .Case("acev2", HasACEV2)
       .Case("aceopfp16", HasACEOPFP16)
       .Case("aceopfp32", HasACEOPFP32)
       .Case("avx", SSELevel >= AVX)

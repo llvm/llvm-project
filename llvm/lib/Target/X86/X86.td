@@ -376,6 +376,9 @@ def FeatureAVX10VPMLDSABFLYDQ
 def FeatureACEV1 : SubtargetFeature<"acev1", "HasACEV1", "true",
                                     "Support ACEV1 (AI Compute Extensions v1) instructions",
                                     [FeatureAVX10_1]>;
+def FeatureACEV2 : SubtargetFeature<"acev2", "HasACEV2", "true",
+                                    "Support ACEV2 (AI Compute Extensions v2) instructions",
+                                    [FeatureACEV1]>;
 def FeatureACE_OP_FP16 : SubtargetFeature<"aceopfp16", "HasACE_OP_FP16", "true",
                                           "Support ACE FP16 rank-2 outer product instructions",
                                           [FeatureACEV1]>;
