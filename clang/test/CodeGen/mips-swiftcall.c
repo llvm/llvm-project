@@ -41,7 +41,8 @@ void call_context_error(void *self) {
 typedef struct { intptr a, b, c, d; } four_words;
 
 SWIFTCALL four_words return_four(void) { return (four_words){1, 2, 3, 4}; }
-// CHECK:       define{{.*}} swiftcc { [[INT]], [[INT]], [[INT]], [[INT]] } @return_four()
+// CHECK-LABEL: define{{.*}} swiftcc {{.*}} @return_four()
+// CHECK:         ret { [[INT]], [[INT]], [[INT]], [[INT]] }
 
 SWIFTCALL void take_four(four_words s) {}
 // CHECK-LABEL: define{{.*}} swiftcc void @take_four(
