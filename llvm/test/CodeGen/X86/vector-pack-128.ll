@@ -349,7 +349,9 @@ define <8 x i16> @concat_trunc_packssdw_lo_hi(<4 x i32> %x) {
 ; SSE2:       # %bb.0:
 ; SSE2-NEXT:    psrad $17, %xmm0
 ; SSE2-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [5,5,5,5]
-; SSE2-NEXT:    packssdw %xmm0, %xmm0
+; SSE2-NEXT:    movdqa %xmm0, %xmm1
+; SSE2-NEXT:    psrad $16, %xmm1
+; SSE2-NEXT:    packssdw %xmm1, %xmm0
 ; SSE2-NEXT:    retq
 ;
 ; SSE4-LABEL: concat_trunc_packssdw_lo_hi:
