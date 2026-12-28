@@ -2179,7 +2179,7 @@ __tree<_Tp, _Compare, _Allocator>::__erase_unique(const _Key& __k) {
   iterator __i = find(__k);
   if (__i == end())
     return 0;
-  erase(__i);
+  remove(__i);
   return 1;
 }
 

@@ -180,6 +180,14 @@ TEST_CONSTEXPR_CXX26 bool test() {
   }
 #endif
 
+  {
+    std::set<int> s;
+    s.insert(1);
+    s.insert(2);
+    s.erase(1);
+    assert(s.begin() != s.end());
+    assert(*s.begin() == 2);
+  }
   return true;
 }
 
