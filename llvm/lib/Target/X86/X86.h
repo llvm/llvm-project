@@ -74,6 +74,10 @@ class X86FPStackifierPass : public OptionalPassInfoMixin<X86FPStackifierPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FPStackifierLegacyPass();
@@ -94,6 +98,10 @@ class X86InsertVZeroUpperPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86InsertVZeroUpperLegacyPass();
@@ -115,6 +123,10 @@ class X86PadShortFunctionsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86PadShortFunctionsLegacyPass();
@@ -126,6 +138,10 @@ class X86FixupLEAsPass : public OptionalPassInfoMixin<X86FixupLEAsPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FixupLEAsLegacyPass();
@@ -137,6 +153,10 @@ class X86FixupInstTuningPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FixupInstTuningLegacyPass();
@@ -147,6 +167,10 @@ class X86FixupVectorConstantsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FixupVectorConstantsLegacyPass();
@@ -210,6 +234,10 @@ class X86TileConfigPass : public OptionalPassInfoMixin<X86TileConfigPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoPHIs();
+  }
 };
 
 FunctionPass *createX86TileConfigLegacyPass();
@@ -230,6 +258,10 @@ class X86FastTileConfigPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoPHIs();
+  }
 };
 
 FunctionPass *createX86FastTileConfigLegacyPass();
@@ -298,6 +330,10 @@ class X86ExpandPseudoPass : public RequiredPassInfoMixin<X86ExpandPseudoPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86ExpandPseudoLegacyPass();
@@ -320,6 +356,10 @@ class X86FixupBWInstsPass : public OptionalPassInfoMixin<X86FixupBWInstsPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FixupBWInstsLegacyPass();
@@ -341,6 +381,10 @@ class X86CompressEVEXPass : public OptionalPassInfoMixin<X86CompressEVEXPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86CompressEVEXLegacyPass();

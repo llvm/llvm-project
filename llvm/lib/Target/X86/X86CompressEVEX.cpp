@@ -45,6 +45,7 @@
 #include "X86Subtarget.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -803,6 +804,7 @@ bool CompressEVEXLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86CompressEVEXPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = runOnMF(MF);
   if (!Changed)
     return PreservedAnalyses::all();
