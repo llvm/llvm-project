@@ -2451,7 +2451,6 @@ bool CombineRuleBuilder::emitCodeGenInstructionMatchPattern(
 /// associated function/data structures.
 class GICombinerEmitter final : public GlobalISelMatchTableExecutorEmitter {
   const RecordKeeper &Records;
-  StringRef Name;
   const CodeGenTarget &Target;
   const Record *Combiner;
   unsigned NextRuleID = 0;
@@ -2503,7 +2502,7 @@ class GICombinerEmitter final : public GlobalISelMatchTableExecutorEmitter {
 
 public:
   explicit GICombinerEmitter(const RecordKeeper &RK,
-                             const CodeGenTarget &Target, StringRef Name,
+                             const CodeGenTarget &Target,
                              const Record *Combiner);
   ~GICombinerEmitter() override = default;
 
@@ -2747,8 +2746,8 @@ void GICombinerEmitter::emitRunCustomAction(raw_ostream &OS) {
 
 GICombinerEmitter::GICombinerEmitter(const RecordKeeper &RK,
                                      const CodeGenTarget &Target,
-                                     StringRef Name, const Record *Combiner)
-    : Records(RK), Name(Name), Target(Target), Combiner(Combiner) {}
+                                     const Record *Combiner)
+    : Records(RK), Target(Target), Combiner(Combiner) {}
 
 MatchTable
 GICombinerEmitter::buildMatchTable(MutableArrayRef<RuleMatcher> Rules) {
@@ -2882,7 +2881,7 @@ static void EmitGICombiner(const RecordKeeper &RK, raw_ostream &OS) {
     const Record *CombinerDef = RK.getDef(Combiner);
     if (!CombinerDef)
       PrintFatalError("Could not find " + Combiner);
-    GICombinerEmitter(RK, Target, Combiner, CombinerDef).run(OS);
+    GICombinerEmitter(RK, Target, CombinerDef).run(OS);
   }
 }
 
