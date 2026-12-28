@@ -5336,6 +5336,18 @@ let Features = "avx10v2aux", Attributes = [NoThrow, Const, RequiredVectorWidth<5
   def vunpackb512 : X86Builtin<"_Vector<64, char>(_Vector<64, char>, _Constant unsigned char)">;
 }
 
+let Features = "avx10vpmldsabflydq", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
+  def mldsabflydq128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<4, int>, _Vector<4, int>, _Constant int)">;
+}
+
+let Features = "avx10vpmldsabflydq", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
+  def mldsabflydq256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<8, int>, _Vector<8, int>, _Constant int)">;
+}
+
+let Features = "avx10vpmldsabflydq", Attributes = [NoThrow, Const, RequiredVectorWidth<512>] in {
+  def mldsabflydq512 : X86Builtin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>, _Vector<16, int>, _Constant int)">;
+}
+
 let Features = "avx512bmm", Attributes = [NoThrow, Const, Constexpr, RequiredVectorWidth<512>] in {
   def bmacor16x16x16_v32hi : X86Builtin<"_Vector<32, short>(_Vector<32, short>, _Vector<32, short>, _Vector<32, short>)">;
   def bmacxor16x16x16_v32hi : X86Builtin<"_Vector<32, short>(_Vector<32, short>, _Vector<32, short>, _Vector<32, short>)">;
