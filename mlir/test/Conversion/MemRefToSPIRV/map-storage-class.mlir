@@ -89,6 +89,12 @@ func.func @type_attribute() {
 
 // -----
 
+// VULKAN: memref.global "private" @inherent_type_attribute : memref<f32, #spirv.storage_class<Workgroup>>
+// OPENCL: memref.global "private" @inherent_type_attribute : memref<f32, #spirv.storage_class<Workgroup>>
+memref.global "private" @inherent_type_attribute : memref<f32, 3>
+
+// -----
+
 // Signed and unsigned integer memory spaces are mapped like signless ones.
 
 // VULKAN-LABEL: func @non_signless_memory_spaces
@@ -160,6 +166,11 @@ func.func @missing_mapping() {
   %0 = "dialect.memref_producer"() : () -> (memref<f32, 2>)
   return
 }
+
+// -----
+
+// expected-error @+1 {{failed to legalize}}
+memref.global "private" @missing_mapping_inherent_attr : memref<f32, 2>
 
 // -----
 

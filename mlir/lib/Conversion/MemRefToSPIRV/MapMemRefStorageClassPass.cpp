@@ -236,11 +236,17 @@ static bool isLegalOp(Operation *op) {
                         isLegalType);
   }
 
+  bool inherentAttrsLegal = true;
+  op->getName().walkInherentAttrs(op, [&](StringRef, Attribute &attr) {
+    inherentAttrsLegal &= isLegalAttr(attr);
+  });
+
   auto attrs = llvm::map_range(
       op->getDiscardableAttrDictionary().getValue(),
       [](const NamedAttribute &attr) { return attr.getValue(); });
 
-  return llvm::all_of(op->getOperandTypes(), isLegalType) &&
+  return inherentAttrsLegal &&
+         llvm::all_of(op->getOperandTypes(), isLegalType) &&
          llvm::all_of(op->getResultTypes(), isLegalType) &&
          llvm::all_of(attrs, isLegalAttr);
 }
