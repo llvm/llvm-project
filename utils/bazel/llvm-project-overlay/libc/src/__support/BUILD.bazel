@@ -441,6 +441,8 @@ libc_support_library(
     deps = [
         "//libc/hdr:stdint_proxy",
         "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:compiler",
     ],
 )

@@ -11,6 +11,7 @@
 
 #include "src/__support/CPP/bit.h"
 #include "src/__support/CPP/simd.h"
+#include "src/__support/bytes.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
@@ -27,6 +28,7 @@ shift_mask(cpp::simd_mask<char> mask, size_t shift) {
 }
 
 LIBC_INLINE_NO_SANITIZE_OOB_ACCESS size_t string_length(const char *src) {
+  src = internal::hide_object(src);
   constexpr cpp::simd<char> null_byte = cpp::splat('\0');
 
   size_t alignment = alignof(cpp::simd<char>);
@@ -139,6 +141,7 @@ find_first_character(const unsigned char *s, unsigned char c, size_t n) {
   if (n == 0)
     return nullptr;
 
+  s = internal::hide_object(s);
   constexpr size_t min_page_size = 4096;
   static_assert(cpp::has_single_bit(min_page_size) &&
                     cpp::has_single_bit(LOOP_BLOCK_SIZE) &&
