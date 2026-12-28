@@ -126,6 +126,11 @@ void aix::Linker::ConstructJob(Compilation &C, const JobAction &JA,
         << A->getSpelling() << D.getTargetTriple();
   }
 
+  if (Arg *A = Args.getLastArg(options::OPT_static_openmp)) {
+    D.Diag(diag::err_drv_unsupported_opt_for_target)
+        << A->getSpelling() << D.getTargetTriple();
+  }
+
   // Force static linking when "-static" is present.
   if (Args.hasArg(options::OPT_static))
     CmdArgs.push_back("-bnso");
