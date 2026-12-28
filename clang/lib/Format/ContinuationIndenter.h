@@ -275,8 +275,21 @@ struct ParenState {
   /// on a level.
   unsigned FirstLessLess = 0;
 
-  /// The column of a \c ? in a conditional expression;
+  /// The token that set \c FirstLessLess, used as its alignment anchor.
+  ///
+  /// Not considered for memoization as it only affects whitespace emission
+  /// during path reconstruction.
+  const FormatToken *FirstLessLessTok = nullptr;
+
+  /// The column of a \c ? (or its true operand when
+  /// \c BreakBeforeTernaryOperators is false) in a conditional expression.
   unsigned QuestionColumn = 0;
+
+  /// The token that set \c QuestionColumn, used as its alignment anchor.
+  ///
+  /// Not considered for memoization as it only affects whitespace emission
+  /// during path reconstruction.
+  const FormatToken *QuestionTok = nullptr;
 
   /// The position of the colon in an ObjC method declaration/call.
   unsigned ColonPos = 0;
