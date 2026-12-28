@@ -10,6 +10,8 @@ define i64 @select_discards_fptoui(float %x, i64 %idx) {
 ; CHECK-NEXT:    lui a2, 8
 ; CHECK-NEXT:    addi a2, a2, -656
 ; CHECK-NEXT:    srl a0, a2, a0
+; CHECK-NEXT:    slli a0, a0, 63
+; CHECK-NEXT:    srai a0, a0, 63
 ; CHECK-NEXT:    srli a1, a1, 15
 ; CHECK-NEXT:    and a0, a0, a1
 ; CHECK-NEXT:    ret
