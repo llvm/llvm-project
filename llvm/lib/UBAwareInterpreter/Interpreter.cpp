@@ -2609,7 +2609,9 @@ public:
 
     // Write the handle slot before publishing the child thread so a failing
     // store (e.g., invalid pointer or alignment UB) never spawns an observable
-    // child thread.
+    // child thread. Storing as a provenance-free pointer-sized integer works
+    // for both integer and opaque-pointer pthread_t ABIs (loading as `ptr`
+    // yields nullary provenance so dereferencing the handle is UB).
     const uint32_t ChildTid = Threads.size();
     const unsigned PtrBW = DL.getPointerSizeInBits(/*AS=*/0);
     store(HandlePtr, DL.getPointerABIAlignment(/*AS=*/0),

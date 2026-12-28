@@ -565,6 +565,19 @@ AnyValue Library::executePthreadCreate(ArrayRef<AnyValue> Args) {
   return AnyValue(APInt(Executor.getIntSize(), 0));
 }
 
+/// Extract an opaque thread handle encoded as either a pointer-sized integer
+/// or a provenance-free AS0 pointer. Returns std::nullopt if a pointer argument
+/// carries provenance of a real memory object.
+static std::optional<uint64_t> extractThreadHandle(const AnyValue &Val) {
+  if (Val.isPointer()) {
+    const Pointer &Ptr = Val.asPointer();
+    if (Ptr.provenance().getMemoryObject())
+      return std::nullopt;
+    return Ptr.address().getZExtValue();
+  }
+  return Val.asInteger().getZExtValue();
+}
+
 std::optional<AnyValue> Library::executePthreadJoin(ArrayRef<AnyValue> Args) {
   // Args layout: [0]=pthread_t thread, [1]=void **retval.
   // Writing back the child's return pointer via retval is not modeled yet;
@@ -577,8 +590,13 @@ std::optional<AnyValue> Library::executePthreadJoin(ArrayRef<AnyValue> Args) {
   }
 
   // Safe because getExLibFunc() bounds PtrBW <= 64.
-  uint64_t TargetHandle = Args[0].asInteger().getZExtValue();
-  return Threads.joinThread(TargetHandle);
+  std::optional<uint64_t> TargetHandle = extractThreadHandle(Args[0]);
+  if (!TargetHandle) {
+    Executor.reportError() << "invalid pthread_join on non-handle pointer: "
+                           << getCurrentInst();
+    return std::nullopt;
+  }
+  return Threads.joinThread(*TargetHandle);
 }
 
 std::optional<AnyValue> Library::executeExLibcall(ExLibFunc EF,
