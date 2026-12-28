@@ -84,30 +84,6 @@ LIBC_INLINE_VAR constexpr fputil::DoubleDouble COEFFS[9] = {
     {0x1.e1e1e1e1e1e1ep-61, 0x1.e1e1e1e1e1e1ep-5},   // 1/17
 };
 
-// Veltkamp's splitting of a double precision into hi + lo, where the hi part is
-// slightly smaller than an even split, so that the product of
-//   hi * (s1 * k + s2) is exact,
-// where:
-//   s1, s2 are single precsion,
-//   1/16 <= s1/s2 <= 1
-//   1/16 <= k <= 1 is an integer.
-// So the maximal precision of (s1 * k + s2) is:
-//   prec(s1 * k + s2) = 2 + log2(msb(s2)) - log2(lsb(k_d * s1))
-//                     = 2 + log2(msb(s1)) + 4 - log2(lsb(k_d)) - log2(lsb(s1))
-//                     = 2 + log2(lsb(s1)) + 23 + 4 - (-4) - log2(lsb(s1))
-//                     = 33.
-// Thus, the Veltkamp splitting constant is C = 2^33 + 1.
-// This is used when FMA instruction is not available.
-[[maybe_unused]] LIBC_INLINE constexpr fputil::DoubleDouble split_d(double a) {
-  fputil::DoubleDouble r{0.0, 0.0};
-  constexpr double C = 0x1.0p33 + 1.0;
-  double t1 = C * a;
-  double t2 = a - t1;
-  r.hi = t1 + t2;
-  r.lo = a - r.hi;
-  return r;
-}
-
 // Compute atan( num_d / den_d ) in double-double precision.
 //   num_d      = min(|x|, |y|)
 //   den_d      = max(|x|, |y|)
@@ -142,10 +118,18 @@ LIBC_INLINE float atan2f_double_double(double num_d, double den_d, double q_d,
 #else
   // Compute `(num_r - q.hi * den_r) / den_r` accurately without FMA
   // instructions.
-  fputil::DoubleDouble q_hi_dd = split_d(q.hi);
-  double t1 = fputil::sub_multiply(num_r, q_hi_dd.hi, den_r); // Exact
-  double t2 = fputil::sub_multiply(t1, q_hi_dd.lo, den_r);
-  q.lo = t2 / den_r;
+  // Let e = log2(msb(den_d)).  When idx != 0, num_d / den_d >= 1/32, so
+  // log2(msb(num_d)) >= e - 5 and:
+  //   log2(lsb(k_d * num_d)) >= -4 + (e - 5) - 23 = e - 32,
+  //   log2(msb(den_r)) <= e + 1,
+  //   prec(den_r) <= (e + 1) - (e - 32) + 1 = 34.
+  // When idx == 0, den_r = den_d and prec(den_r) <= 24.
+  // So prec(den_r) <= 51, and q.hi * den_r = p.hi + p.lo is exact in all
+  // rounding modes.  The remainder num_r - q.hi * den_r of the division is
+  // representable, so the two subtractions are exact.
+  fputil::DoubleDouble p = fputil::exact_mult<double, 28>(q.hi, den_r);
+  double t = (num_r - p.hi) - p.lo;
+  q.lo = t / den_r;
 #endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
 
   // Taylor polynomial, evaluating using Horner's scheme:
