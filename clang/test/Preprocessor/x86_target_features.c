@@ -768,6 +768,22 @@
 // NO-AVX10VPMLDSABFLYDQ-NOT: __AVX10VPMLDSABFLYDQ__
 // NO-AVX10_2: #define __AVX512F__ 1
 
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10bmm -x c -E -dM -o - %s | FileCheck  -check-prefix=AVX10BMM %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mno-avx10bmm -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10BMM %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10bmm -mno-avx10.1 -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10BMM %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10bmm -mno-avx512bmm -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10BMM %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.3 -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10BMM %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.1 -mavx512bmm -mno-avx10bmm -x c -E -dM -o - %s | FileCheck  -check-prefix=AVX10BMM-KEEP %s
+// AVX10BMM: #define __AVX10BMM__ 1
+// AVX10BMM: #define __AVX10_1__ 1
+// AVX10BMM-NOT: #define __AVX10_2__ 1
+// AVX10BMM: #define __AVX512BMM__ 1
+// AVX10BMM: #define __AVX512VL__ 1
+// NO-AVX10BMM-NOT: __AVX10BMM__
+// AVX10BMM-KEEP-NOT: __AVX10BMM__
+// AVX10BMM-KEEP: #define __AVX10_1__ 1
+// AVX10BMM-KEEP: #define __AVX512BMM__ 1
+
 // RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.3 -x c -E -dM -o - %s | FileCheck  -check-prefix=AVX10_3 %s
 // RUN: %clang -target i686-unknown-linux-gnu -march=atom -mno-avx10.3 -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10_3 %s
 // RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.3 -mno-avx10.2 -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10_3 %s

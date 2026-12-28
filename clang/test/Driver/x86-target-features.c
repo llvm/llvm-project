@@ -421,6 +421,11 @@
 // AVX10_V2_AUX: "-target-feature" "+avx10v2aux"
 // NO-AVX10_V2_AUX: "-target-feature" "-avx10v2aux"
 
+// RUN: %clang --target=i386 -mavx10bmm %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=AVX10BMM %s
+// RUN: %clang --target=i386 -mno-avx10bmm %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=NO-AVX10BMM %s
+// AVX10BMM: "-target-feature" "+avx10bmm"
+// NO-AVX10BMM: "-target-feature" "-avx10bmm"
+
 // RUN: %clang --target=i386 -mavx10vpmldsabflydq %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=AVX10VPMLDSABFLYDQ %s
 // RUN: %clang --target=i386 -mno-avx10vpmldsabflydq %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=NO-AVX10VPMLDSABFLYDQ %s
 // AVX10VPMLDSABFLYDQ: "-target-feature" "+avx10vpmldsabflydq"

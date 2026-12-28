@@ -2408,6 +2408,10 @@ StringMap<bool> sys::getHostCPUFeatures() {
   bool HasLeaf24Subleaf1 =
       HasLeaf24 && EAX >= 1 &&
       !getX86CpuIDAndInfoEx(0x24, 0x1, &EAX, &EBX, &ECX, &EDX);
+  Features["avx10bmm"] = HasAVX10 && HasLeaf24Subleaf1 && ((ECX >> 1) & 1);
+  // AVX10BMM implies AVX512BMM, which has its own CPUID bit on AMD only. Keep
+  // them consistent, as an explicit "-avx512bmm" would also disable AVX10BMM.
+  Features["avx512bmm"] |= Features["avx10bmm"];
   Features["avx10v2aux"] = HasAVX10 && HasLeaf24Subleaf1 && ((ECX >> 3) & 1);
   Features["avx10vpmldsabflydq"] =
       HasAVX10 && HasLeaf24Subleaf1 && ((ECX >> 7) & 1);
