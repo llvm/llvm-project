@@ -250,8 +250,15 @@ int32_t __kmpc_cancel_barrier(IdentTy *Loc, int32_t TId) {
 }
 
 void __kmpc_barrier(IdentTy *Loc, int32_t TId) {
-  if (mapping::isSPMDMode())
+  if (mapping::isSPMDMode()) {
+    // The other threads of the block do not reach a barrier in a parallel
+    // region with one thread, e.g. a nested one. Outside of parallel regions,
+    // all threads of the block execute the code, and its barriers, e.g. those
+    // of a reduction across teams.
+    if (icv::Level && omp_get_num_threads() == 1)
+      return __kmpc_flush(Loc);
     return __kmpc_barrier_simple_spmd(Loc, TId);
+  }
 
   // Generic parallel regions are run with multiple of the warp size or single
   // threaded, in the latter case we need to stop here.

@@ -1,6 +1,7 @@
 // RUN: %libomptarget-compile-run-and-check-generic
 // RUN: %libomptarget-compileopt-run-and-check-generic
-// FIXME: The barrier waits for threads that are not in the parallel region.
+// FIXME: Needs malloc for the thread states, which Intel GPUs lack. The similar
+// bug64959.c is flaky on the other GPUs.
 // UNSUPPORTED: gpu
 
 // The nested regions have one thread each. The threads of the outer region

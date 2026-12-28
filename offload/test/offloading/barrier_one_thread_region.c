@@ -1,7 +1,5 @@
 // RUN: %libomptarget-compile-run-and-check-generic
 // RUN: %libomptarget-compileopt-run-and-check-generic
-// FIXME: The barrier waits for threads that are not in the parallel region.
-// UNSUPPORTED: gpu
 
 // The parallel region has one thread, but its value of num_threads is only
 // known on the device, so the team is launched with more threads. The other
