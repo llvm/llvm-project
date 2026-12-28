@@ -839,25 +839,25 @@ define amdgpu_kernel void @s_test_sdiv32_64(ptr addrspace(1) %out, i64 %x, i64 %
 ; GCN-IR-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x9
 ; GCN-IR-NEXT:    s_load_dwordx2 s[4:5], s[4:5], 0xd
 ; GCN-IR-NEXT:    s_waitcnt lgkmcnt(0)
-; GCN-IR-NEXT:    s_ashr_i32 s9, s3, 31
-; GCN-IR-NEXT:    s_mov_b32 s8, s3
-; GCN-IR-NEXT:    s_ashr_i32 s3, s5, 31
-; GCN-IR-NEXT:    s_mov_b32 s2, s5
+; GCN-IR-NEXT:    s_ashr_i32 s7, s3, 31
+; GCN-IR-NEXT:    s_mov_b32 s6, s3
+; GCN-IR-NEXT:    s_mov_b32 s2, s7
+; GCN-IR-NEXT:    s_mov_b32 s3, s7
+; GCN-IR-NEXT:    s_ashr_i32 s9, s5, 31
+; GCN-IR-NEXT:    s_xor_b64 s[10:11], s[6:7], s[2:3]
+; GCN-IR-NEXT:    s_mov_b32 s8, s5
 ; GCN-IR-NEXT:    s_mov_b32 s4, s9
 ; GCN-IR-NEXT:    s_mov_b32 s5, s9
-; GCN-IR-NEXT:    s_xor_b64 s[10:11], s[8:9], s[4:5]
-; GCN-IR-NEXT:    s_mov_b32 s6, s3
-; GCN-IR-NEXT:    s_mov_b32 s7, s3
-; GCN-IR-NEXT:    s_sub_u32 s12, s10, s9
-; GCN-IR-NEXT:    s_subb_u32 s13, s11, s9
-; GCN-IR-NEXT:    s_xor_b64 s[8:9], s[2:3], s[6:7]
-; GCN-IR-NEXT:    s_sub_u32 s2, s8, s3
-; GCN-IR-NEXT:    s_subb_u32 s3, s9, s3
-; GCN-IR-NEXT:    v_cmp_eq_u64_e64 s[10:11], s[2:3], 0
+; GCN-IR-NEXT:    s_sub_u32 s12, s10, s7
+; GCN-IR-NEXT:    s_subb_u32 s13, s11, s7
+; GCN-IR-NEXT:    s_xor_b64 s[6:7], s[8:9], s[4:5]
+; GCN-IR-NEXT:    s_sub_u32 s6, s6, s9
+; GCN-IR-NEXT:    s_subb_u32 s7, s7, s9
+; GCN-IR-NEXT:    v_cmp_eq_u64_e64 s[10:11], s[6:7], 0
 ; GCN-IR-NEXT:    v_cmp_eq_u64_e64 s[14:15], s[12:13], 0
 ; GCN-IR-NEXT:    s_flbit_i32_b64 s18, s[12:13]
 ; GCN-IR-NEXT:    s_or_b64 s[16:17], s[10:11], s[14:15]
-; GCN-IR-NEXT:    s_flbit_i32_b64 s14, s[2:3]
+; GCN-IR-NEXT:    s_flbit_i32_b64 s14, s[6:7]
 ; GCN-IR-NEXT:    s_sub_u32 s10, s14, s18
 ; GCN-IR-NEXT:    s_subb_u32 s11, 0, 0
 ; GCN-IR-NEXT:    v_cmp_gt_u64_e64 s[20:21], s[10:11], 63
@@ -879,8 +879,8 @@ define amdgpu_kernel void @s_test_sdiv32_64(ptr addrspace(1) %out, i64 %x, i64 %
 ; GCN-IR-NEXT:    s_cbranch_vccnz .LBB5_4
 ; GCN-IR-NEXT:  ; %bb.2: ; %udiv-preheader
 ; GCN-IR-NEXT:    s_lshr_b64 s[12:13], s[12:13], s16
-; GCN-IR-NEXT:    s_add_u32 s16, s2, -1
-; GCN-IR-NEXT:    s_addc_u32 s17, s3, -1
+; GCN-IR-NEXT:    s_add_u32 s16, s6, -1
+; GCN-IR-NEXT:    s_addc_u32 s17, s7, -1
 ; GCN-IR-NEXT:    s_not_b64 s[8:9], s[14:15]
 ; GCN-IR-NEXT:    s_add_u32 s18, s8, s18
 ; GCN-IR-NEXT:    s_addc_u32 s19, s9, 0
@@ -898,7 +898,7 @@ define amdgpu_kernel void @s_test_sdiv32_64(ptr addrspace(1) %out, i64 %x, i64 %
 ; GCN-IR-NEXT:    s_ashr_i32 s14, s8, 31
 ; GCN-IR-NEXT:    s_mov_b32 s15, s14
 ; GCN-IR-NEXT:    s_and_b32 s8, s14, 1
-; GCN-IR-NEXT:    s_and_b64 s[20:21], s[14:15], s[2:3]
+; GCN-IR-NEXT:    s_and_b64 s[20:21], s[14:15], s[6:7]
 ; GCN-IR-NEXT:    s_sub_u32 s12, s12, s20
 ; GCN-IR-NEXT:    s_subb_u32 s13, s13, s21
 ; GCN-IR-NEXT:    s_add_u32 s18, s18, 1
@@ -907,10 +907,10 @@ define amdgpu_kernel void @s_test_sdiv32_64(ptr addrspace(1) %out, i64 %x, i64 %
 ; GCN-IR-NEXT:    s_cselect_b64 vcc, exec, 0
 ; GCN-IR-NEXT:    s_cbranch_vccz .LBB5_3
 ; GCN-IR-NEXT:  .LBB5_4: ; %udiv-loop-exit
-; GCN-IR-NEXT:    s_lshl_b64 s[2:3], s[10:11], 1
-; GCN-IR-NEXT:    s_or_b64 s[16:17], s[8:9], s[2:3]
+; GCN-IR-NEXT:    s_lshl_b64 s[6:7], s[10:11], 1
+; GCN-IR-NEXT:    s_or_b64 s[16:17], s[8:9], s[6:7]
 ; GCN-IR-NEXT:  .LBB5_5: ; %udiv-end
-; GCN-IR-NEXT:    s_xor_b64 s[4:5], s[6:7], s[4:5]
+; GCN-IR-NEXT:    s_xor_b64 s[4:5], s[4:5], s[2:3]
 ; GCN-IR-NEXT:    s_xor_b64 s[6:7], s[16:17], s[4:5]
 ; GCN-IR-NEXT:    s_sub_u32 s4, s6, s4
 ; GCN-IR-NEXT:    s_subb_u32 s5, s7, s5

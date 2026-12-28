@@ -58,29 +58,25 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:    s_and_saveexec_b32 s27, s5
 ; CHECK-NEXT:    s_cbranch_execz .LBB0_53
 ; CHECK-NEXT:  ; %bb.4: ; %bb46
-; CHECK-NEXT:    v_lshrrev_b32_e32 v10, 16, v3
 ; CHECK-NEXT:    v_lshlrev_b64_e32 v[4:5], 6, v[2:3]
 ; CHECK-NEXT:    v_lshrrev_b64 v[7:8], 3, v[2:3]
+; CHECK-NEXT:    v_mov_b32_e32 v46, 0
+; CHECK-NEXT:    v_dual_fmamk_f32 v6, v22, 0x38d1b717, v18 :: v_dual_mov_b32 v71, v21
 ; CHECK-NEXT:    v_fmamk_f32 v4, v20, 0x38d1b717, v16
-; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(SKIP_4) | instid1(VALU_DEP_4)
-; CHECK-NEXT:    v_dual_mov_b32 v46, 0 :: v_dual_and_b32 v11, 0x81, v10
-; CHECK-NEXT:    v_dual_mov_b32 v71, v21 :: v_dual_and_b32 v6, 0x200, v10
-; CHECK-NEXT:    v_and_b32_e32 v13, 0xfcc00000, v5
+; CHECK-NEXT:    v_and_b32_e32 v11, 0xfcc00000, v5
+; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_3) | instid1(VALU_DEP_4)
+; CHECK-NEXT:    v_dual_mov_b32 v69, v6 :: v_dual_and_b32 v8, 0x1fff, v8
 ; CHECK-NEXT:    v_fmamk_f32 v5, v21, 0x38d1b717, v17
+; CHECK-NEXT:    v_lshrrev_b32_e32 v10, 16, v3
 ; CHECK-NEXT:    v_dual_mov_b32 v67, v4 :: v_dual_and_b32 v56, 0xffffff, v40
-; CHECK-NEXT:    v_cmp_eq_u32_e64 s5, 0, v6
-; CHECK-NEXT:    v_fmamk_f32 v6, v22, 0x38d1b717, v18
-; CHECK-NEXT:    v_and_b32_e32 v8, 0x1fff, v8
+; CHECK-NEXT:    v_or_b32_e32 v8, v11, v8
+; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(SKIP_2) | instid1(VALU_DEP_4)
 ; CHECK-NEXT:    v_mov_b32_e32 v68, v5
-; CHECK-NEXT:    v_cmp_ne_u32_e64 s6, 0, v11
-; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; CHECK-NEXT:    v_dual_mov_b32 v70, v20 :: v_dual_mov_b32 v69, v6
-; CHECK-NEXT:    v_or_b32_e32 v8, v13, v8
+; CHECK-NEXT:    v_mov_b32_e32 v70, v20
 ; CHECK-NEXT:    v_mov_b32_e32 v72, v22
-; CHECK-NEXT:    v_mov_b32_e32 v52, v7
+; CHECK-NEXT:    v_dual_mov_b32 v52, v7 :: v_dual_mov_b32 v53, v8
 ; CHECK-NEXT:    s_mov_b32 s14, -1
-; CHECK-NEXT:    s_mov_b32 s8, exec_lo
-; CHECK-NEXT:    v_mov_b32_e32 v53, v8
+; CHECK-NEXT:    s_mov_b32 s6, exec_lo
 ; CHECK-NEXT:    v_cmpx_ne_u32_e32 -1, v35
 ; CHECK-NEXT:    s_cbranch_execz .LBB0_6
 ; CHECK-NEXT:  ; %bb.5: ; %bb73
@@ -89,21 +85,24 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:    v_dual_mov_b32 v71, v21 :: v_dual_mov_b32 v68, v5
 ; CHECK-NEXT:    v_mov_b32_e32 v69, v6
 ; CHECK-NEXT:    v_mov_b32_e32 v67, v4
-; CHECK-NEXT:    s_mov_b32 s16, 0
-; CHECK-NEXT:    s_brev_b32 s17, 1
-; CHECK-NEXT:    s_mov_b32 s18, s16
-; CHECK-NEXT:    s_mov_b32 s19, s16
-; CHECK-NEXT:    image_bvh8_intersect_ray v[50:59], [v[7:8], v[24:25], v[67:69], v[70:72], v35], s[16:19]
+; CHECK-NEXT:    s_mov_b32 s8, 0
+; CHECK-NEXT:    s_brev_b32 s9, 1
+; CHECK-NEXT:    s_mov_b32 s10, s8
+; CHECK-NEXT:    s_mov_b32 s11, s8
+; CHECK-NEXT:    image_bvh8_intersect_ray v[50:59], [v[7:8], v[24:25], v[67:69], v[70:72], v35], s[8:11]
 ; CHECK-NEXT:    v_mov_b32_e32 v25, v11
 ; CHECK-NEXT:  .LBB0_6: ; %bb88
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s8
-; CHECK-NEXT:    v_dual_mov_b32 v44, 0 :: v_dual_and_b32 v13, 4, v10
+; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s6
+; CHECK-NEXT:    v_dual_mov_b32 v44, 0 :: v_dual_and_b32 v11, 0x200, v10
+; CHECK-NEXT:    v_dual_mov_b32 v42, 0 :: v_dual_and_b32 v13, 0x81, v10
+; CHECK-NEXT:    v_dual_mov_b32 v45, 0 :: v_dual_and_b32 v14, 4, v10
 ; CHECK-NEXT:    v_lshrrev_b32_e32 v19, 31, v40
+; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
+; CHECK-NEXT:    v_cmp_eq_u32_e64 s5, 0, v11
+; CHECK-NEXT:    v_cmp_ne_u32_e64 s6, 0, v13
 ; CHECK-NEXT:    v_bfe_u32 v10, v15, 12, 4
 ; CHECK-NEXT:    v_bfe_u32 v11, v15, 8, 4
-; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_4)
-; CHECK-NEXT:    v_cmp_eq_u32_e64 s7, 0, v13
-; CHECK-NEXT:    v_dual_mov_b32 v45, 0 :: v_dual_mov_b32 v42, 0
+; CHECK-NEXT:    v_cmp_eq_u32_e64 s7, 0, v14
 ; CHECK-NEXT:    v_mov_b32_e32 v41, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v13, 5
 ; CHECK-NEXT:    s_mov_b32 s16, 0
