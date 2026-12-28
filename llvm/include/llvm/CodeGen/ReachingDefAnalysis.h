@@ -118,8 +118,6 @@ private:
   const TargetInstrInfo *TII = nullptr;
   LoopTraversal::TraversalOrder TraversedMBBOrder;
   unsigned NumRegUnits = 0;
-  unsigned NumStackObjects = 0;
-  int ObjectIndexBegin = 0;
   /// Instruction that defined each register, relative to the beginning of the
   /// current basic block.  When a LiveRegsDefInfo is used to represent a
   /// live-out register, this value is relative to the end of the basic block,
@@ -348,6 +346,7 @@ public:
 
 class LLVM_ABI ReachingDefInfoWrapperPass : public MachineFunctionPass {
   ReachingDefInfo RDI;
+  MachineFunction *PendingMF = nullptr;
 
 public:
   static char ID;
@@ -357,10 +356,12 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override;
   MachineFunctionProperties getRequiredProperties() const override;
   bool runOnMachineFunction(MachineFunction &F) override;
-  void releaseMemory() override { RDI.releaseMemory(); }
+  void releaseMemory() override {
+    RDI.releaseMemory();
+    PendingMF = nullptr;
+  }
 
-  ReachingDefInfo &getRDI() { return RDI; }
-  const ReachingDefInfo &getRDI() const { return RDI; }
+  ReachingDefInfo &getRDI();
 };
 
 } // namespace llvm

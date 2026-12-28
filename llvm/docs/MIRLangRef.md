@@ -64,7 +64,7 @@ below can be used:
     `# RUN: llc -o - %s -mtriple=x86_64-- -run-pass=post-ra-pseudos | FileCheck %s`
 
 The MIR files are target dependent, so they have to be placed in the
-target-specific test directories (`lib/CodeGen/TARGETNAME`). They also need to
+target-specific test directories (`test/CodeGen/TARGETNAME`). They also need to
 specify a target triple or a target architecture either in the `RUN` line or in
 the embedded LLVM IR module.
 
@@ -510,6 +510,9 @@ dead $eax = XOR32rr undef $eax, undef $eax, implicit-def dead $eflags, implicit-
 
 Note that subregister-index, register-class and type cannot be specified for
 physical registers. Additionally, tied-def can only be specified for a use.
+
+If a tied use and its def are the same virtual register, they must use the
+same subregister index.
 
 (register-flags)=
 

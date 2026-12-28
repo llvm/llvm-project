@@ -85,7 +85,7 @@ declare noalias ptr @calloc(i32, i32) nounwind allockind("alloc,zeroed") allocsi
 declare noalias ptr @malloc(i32) allockind("alloc,uninitialized") allocsize(0) "alloc-family"="malloc"
 declare noalias ptr @aligned_alloc(i32, i32) allockind("alloc,uninitialized,aligned") allocsize(1) "alloc-family"="malloc"
 declare noalias ptr @other_aligned_alloc(i32, i32) allockind("alloc,uninitialized,aligned") allocsize(1) "alloc-family"="malloc"
-declare void @free(ptr) allockind("free") "alloc-family"="malloc"
+declare void @free(ptr allocptr) allockind("free") "alloc-family"="malloc"
 
 define i1 @foo() {
 ; CHECK-LABEL: @foo(
@@ -333,4 +333,45 @@ define void @test16(ptr nonnull nofree %foo) {
 ;
   call void @free(ptr %foo)
   ret void
+}
+
+; Make sure we don't crash when the allocation call does not have a direct
+; Function callee (e.g. indirect call or GlobalAlias).
+define i1 @indirect_alloc_cmp(ptr %alloc_fn, i32 %size) {
+; CHECK-LABEL: @indirect_alloc_cmp(
+; CHECK-NEXT:    ret i1 false
+;
+  %p = call ptr %alloc_fn(i32 %size) allockind("alloc,uninitialized") "alloc-family"="malloc"
+  %cmp = icmp eq ptr %p, null
+  ret i1 %cmp
+}
+
+@alloc_alias = weak alias ptr (i32), ptr @alloc_impl
+
+define ptr @alloc_impl(i32 %size) {
+; CHECK-LABEL: @alloc_impl(
+; CHECK-NEXT:    ret ptr null
+;
+  ret ptr null
+}
+
+define i1 @alias_alloc_cmp(i32 %size) {
+; CHECK-LABEL: @alias_alloc_cmp(
+; CHECK-NEXT:    ret i1 false
+;
+  %p = call ptr @alloc_alias(i32 %size) allockind("alloc,uninitialized") "alloc-family"="malloc"
+  %cmp = icmp eq ptr %p, null
+  ret i1 %cmp
+}
+
+; Using the CallBase overload of TLI.getLibFunc also skips nobuiltin calls, so
+; a nobuiltin call to @aligned_alloc is not treated as the aligned_alloc
+; libfunc.
+define i1 @aligned_alloc_nobuiltin(i32 %size, i32 %alignment) {
+; CHECK-LABEL: @aligned_alloc_nobuiltin(
+; CHECK-NEXT:    ret i1 true
+;
+  %p = tail call ptr @aligned_alloc(i32 %alignment, i32 %size) nobuiltin
+  %cmp = icmp ne ptr %p, null
+  ret i1 %cmp
 }

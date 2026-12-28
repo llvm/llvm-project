@@ -6,12 +6,20 @@ load("//llvm:lit_test.bzl", "lit_test")
 
 licenses(["notice"])
 
-# The other tests here build an inferior with %build or %clang_host, which the
-# bazel setup doesn't support yet, or run lldb itself through %lldb, which
-# sources the lit-lldb-init-quiet file CMake writes into the test execution
-# root. %lldb-noinit doesn't.
-lit_test(
-    name = "TestDefaultModuleCachePath.test.test",
-    srcs = ["TestDefaultModuleCachePath.test"],
-    data = ["//lldb/test/Shell:lit_data"],
-)
+[
+    lit_test(
+        name = "%s.test" % src,
+        srcs = [src],
+        data = glob(["Inputs/**"]) + [
+            "//lldb/test/Shell:lit_data",
+        ],
+    )
+    for src in glob(
+        ["*.test"],
+        exclude = [
+            # Expects the module cache under CMake's lldb-test-build.noindex
+            # directory; lit.site.cfg.py puts it in TEST_TMPDIR.
+            "TestModuleCacheSanity.test",
+        ],
+    )
+]

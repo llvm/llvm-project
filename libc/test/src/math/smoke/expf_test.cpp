@@ -16,6 +16,8 @@
 #include "hdr/math_macros.h"
 #include "hdr/stdint_proxy.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/rounding_mode.h"
+#include "src/__support/macros/properties/cpu_features.h"
 #include "src/__support/math/expf_double_eval.h"
 #include "src/__support/math/expf_float_eval.h"
 #include "src/__support/math/expf_integer_eval.h"
@@ -35,6 +37,19 @@ public:
     }
     if (check_errno)
       EXPECT_MATH_ERRNO(0);
+
+    // A signaling NaN with its sign bit set takes the underflow branch.
+    const float neg_sNaN = LIBC_NAMESPACE::testing::opaque(
+        FPBits::signaling_nan(Sign::NEG).get_val());
+    if (check_snan_invalid) {
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(neg_sNaN), FE_INVALID);
+    } else {
+      EXPECT_FP_EQ(aNaN, func(neg_sNaN));
+    }
+    if (check_errno)
+      EXPECT_MATH_ERRNO(0);
+    EXPECT_TRUE(FPBits(func(sNaN)).is_quiet_nan());
+    EXPECT_TRUE(FPBits(func(neg_sNaN)).is_quiet_nan());
 
     EXPECT_FP_EQ_ALL_ROUNDING(aNaN, func(aNaN));
     if (check_errno)

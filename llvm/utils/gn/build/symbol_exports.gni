@@ -29,6 +29,7 @@ template("symbol_exports") {
   rebased_linker_file = rebase_path(linker_file, root_build_dir)
 
   config_name = "${target_name}_config"
+
   config(config_name) {
     # FIXME: With this setup, targets are not relinked automatically
     # when the input exports file is touched but nothing else changes.

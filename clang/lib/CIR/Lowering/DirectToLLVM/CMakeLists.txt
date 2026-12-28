@@ -1,5 +1,6 @@
 set(LLVM_LINK_COMPONENTS
   Core
+  FrontendOffloading
   Support
   TransformUtils
   )
@@ -7,16 +8,15 @@ set(LLVM_LINK_COMPONENTS
 add_clang_library(clangCIRLoweringDirectToLLVM
   LowerToLLVM.cpp
   LowerToLLVMIR.cpp
+  LowerToLLVMMetadata.cpp
   LowerToLLVMOffloadPrintf.cpp
   LowerToLLVMOffloadPrintfAMDGPU.cpp
   LowerToLLVMOffloadPrintfNVPTX.cpp
   LowerToLLVMOpenCLMetadata.cpp
 
   DEPENDS
+  # CIRLowering is not published; each consumer lists it.
   CIRLowering
-  MLIRCIREnumsGen
-  MLIRCIRPassIncGen
-  mlir-headers
 
   LINK_LIBS
   clangCIRLoweringCommon
@@ -28,6 +28,7 @@ add_clang_library(clangCIRLoweringDirectToLLVM
   MLIRFuncDialect
   MLIRLLVMCommonConversion
   MLIRLLVMDialect
+  MLIRLLVMIRTransforms
   MLIRLLVMToLLVMIRTranslation
   MLIROpenMPDialect
   MLIROpenMPToLLVMConversion

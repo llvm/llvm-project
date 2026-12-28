@@ -17,6 +17,6 @@ void section_2d(int P, int I) {
 }
 
 // CHECK-LABEL: define {{.*}}@{{__omp_offloading_.+}}section_2d
-// CHECK-NOT: getelementptr inbounds{{.*}}[8 x [4 x i32]]
-// CHECK: getelementptr{{.*}}[8 x [4 x i32]]
-// CHECK: getelementptr inbounds{{.*}}[4 x i32]
+// CHECK-NOT: getelementptr inbounds{{.*}}[16 x i8]
+// CHECK: getelementptr [16 x i8]
+// CHECK: getelementptr inbounds{{.*}}[4 x i8]

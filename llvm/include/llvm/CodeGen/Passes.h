@@ -319,7 +319,7 @@ LLVM_ABI extern char &StackFrameLayoutAnalysisPassID;
 LLVM_ABI extern char &IfConverterID;
 
 LLVM_ABI FunctionPass *
-createIfConverter(std::function<bool(const MachineFunction &)> Ftor);
+createIfConverterLegacyPass(std::function<bool(const MachineFunction &)> Ftor);
 
 /// MachineBlockPlacement - This pass places basic blocks based on branch
 /// probabilities.
@@ -576,7 +576,7 @@ LLVM_ABI FunctionPass *createTypePromotionLegacyPass();
 /// Add Flow Sensitive Discriminators. PassNum specifies the
 /// sequence number of this pass (starting from 1).
 LLVM_ABI FunctionPass *
-createMIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass P);
+createMIRAddFSDiscriminatorsLegacyPass(sampleprof::FSDiscriminatorPass P);
 
 /// Read Flow Sensitive Profile.
 LLVM_ABI FunctionPass *
@@ -603,7 +603,7 @@ LLVM_ABI extern char &FixupStatepointCallerSavedID;
 
 /// When learning an eviction policy, extract score(reward) information,
 /// otherwise this does nothing
-LLVM_ABI FunctionPass *createRegAllocScoringPass();
+LLVM_ABI FunctionPass *createRegAllocScoringLegacyPass();
 
 /// JMC instrument pass.
 LLVM_ABI ModulePass *createJMCInstrumenterPass();

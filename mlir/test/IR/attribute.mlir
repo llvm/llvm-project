@@ -619,6 +619,40 @@ func.func @tf32_elements_attr() {
 
 // -----
 
+// Test MXI8 dense elements at both storage endpoints and around zero.
+
+// CHECK-LABEL: func @mxi8_elements_attr
+func.func @mxi8_elements_attr() {
+  // CHECK: "foo"() {attr = dense<tensor<4xmxi8> : [-128 : i8, -1 : i8, 0 : i8, 127 : i8]>} : () -> ()
+  "foo"() {attr = dense<tensor<4xmxi8> : [-128 : i8, -1 : i8, 0 : i8, 127 : i8]>} : () -> ()
+  // CHECK: "foo"() {attr = dense<tensor<3xmxi8> : 64 : i8>} : () -> ()
+  "foo"() {attr = dense<tensor<3xmxi8> : 64 : i8>} : () -> ()
+  // CHECK: "foo"() {attr = dense<vector<2xmxi8> : [-128 : i8, 127 : i8]>} : () -> ()
+  "foo"() {attr = dense<vector<2xmxi8> : [-128 : i8, 127 : i8]>} : () -> ()
+  return
+}
+
+// -----
+
+// CHECK-LABEL: func @mxi8_hex_elements_attr
+func.func @mxi8_hex_elements_attr() {
+  // CHECK: "foo"() {attr = dense<tensor<1xmxi8> : -128 : i8>} : () -> ()
+  "foo"() {attr = dense<"0x80"> : tensor<1xmxi8>} : () -> ()
+  // CHECK: "foo"() {attr = dense<tensor<3xmxi8> : 64 : i8>} : () -> ()
+  "foo"() {attr = dense<"0x40"> : tensor<3xmxi8>} : () -> ()
+  // CHECK: "foo"() {attr = dense<tensor<4xmxi8> : [-128 : i8, -1 : i8, 0 : i8, 127 : i8]>} : () -> ()
+  "foo"() {attr = dense<"0x80FF007F"> : tensor<4xmxi8>} : () -> ()
+  // CHECK: "foo"() {attr = dense<vector<2xmxi8> : [-128 : i8, 127 : i8]>} : () -> ()
+  "foo"() {attr = dense<"0x807F"> : vector<2xmxi8>} : () -> ()
+  // CHECK: "foo"() {attr = sparse<0, -128> : tensor<1xmxi8>} : () -> ()
+  "foo"() {attr = sparse<0, "0x80"> : tensor<1xmxi8>} : () -> ()
+  // CHECK: "foo"() {attr = sparse<[0, 2], [-128, 127]> : tensor<3xmxi8>} : () -> ()
+  "foo"() {attr = sparse<[0, 2], "0x807F"> : tensor<3xmxi8>} : () -> ()
+  return
+}
+
+// -----
+
 //===----------------------------------------------------------------------===//
 // Test StringElementsAttr
 //===----------------------------------------------------------------------===//
@@ -980,4 +1014,25 @@ func.func @type_attr_of_fail() {
     // expected-error @below {{failed to satisfy constraint: type attribute of 64-bit signless integer}}
     test.type_attr_of i32
     return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Test attribute constraints referencing $_op
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @operand_index_attr_pass
+func.func @operand_index_attr_pass(%arg0: i32, %arg1: i32) {
+  // CHECK: "test.operand_index_attr"(%arg0, %arg1) <{index = 1 : i64}>
+  "test.operand_index_attr"(%arg0, %arg1) {index = 1 : i64} : (i32, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @operand_index_attr_fail(%arg0: i32, %arg1: i32) {
+  // expected-error @+1 {{'test.operand_index_attr' op attribute 'index' failed to satisfy constraint: 64-bit signless integer attribute whose value is less than the number of operands}}
+  "test.operand_index_attr"(%arg0, %arg1) {index = 2 : i64} : (i32, i32) -> ()
+  return
 }

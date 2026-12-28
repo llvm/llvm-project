@@ -63,10 +63,12 @@ static MachineInstr *findVCMPToFoldIntoVPST(MachineBasicBlock::iterator MI,
                                             unsigned &NewOpcode) {
   // Search backwards to the instruction that defines VPR. This may or not
   // be a VCMP, we check that after this loop. If we find another instruction
-  // that reads cpsr, we return nullptr.
+  // that reads VPR, we return nullptr. Debug instructions are skipped.
   MachineBasicBlock::iterator CmpMI = MI;
   while (CmpMI != MI->getParent()->begin()) {
     --CmpMI;
+    if (CmpMI->isDebugInstr())
+      continue;
     if (CmpMI->modifiesRegister(ARM::VPR, TRI))
       break;
     if (CmpMI->readsRegister(ARM::VPR, TRI))

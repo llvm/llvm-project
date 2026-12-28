@@ -17,10 +17,11 @@ emitc.class @foo {
 // CHECK-NEXT:   public:
 // CHECK-NEXT:    float fieldName0[1];
 // CHECK-NEXT:    float fieldName1[1];
-// CHECK-NEXT:    const std::map<std::string, char*> reflectionMap = { { "another_feature", reinterpret_cast<char*>(&fieldName0) },
-// CHECK-SAME:                                                         { "some_feature", reinterpret_cast<char*>(&fieldName1) } };
+// CHECK-NEXT:    const std::map<std::string, std::pair<char*, size_t>> reflectionMap = { { "another_feature", { reinterpret_cast<char*>(&fieldName0), sizeof(fieldName0) } },
+// CHECK-SAME:                                                         { "some_feature", { reinterpret_cast<char*>(&fieldName1), sizeof(fieldName1) } } };
 // CHECK-NEXT:    char* getBufferForName(std::string [[ARG:v[0-9]+]]) {
-// CHECK-NEXT:      char* [[VAR:v[0-9]+]] = reflectionMap.at([[ARG]]);
+// CHECK-NEXT:      std::pair<char*, size_t> [[ENTRY:v[0-9]+]] = reflectionMap.at([[ARG]]);
+// CHECK-NEXT:      char* [[VAR:v[0-9]+]] = [[ENTRY]].first;
 // CHECK-NEXT:      return [[VAR]];
 // CHECK-NEXT:    }
 // CHECK-NEXT:    void bar() {
@@ -47,9 +48,10 @@ emitc.class @foo_unsupported_attrs {
 // CHECK-NEXT:   public:
 // CHECK-NEXT:    float fieldName0[1];
 // CHECK-NEXT:    float fieldName1[1];
-// CHECK-NEXT:    const std::map<std::string, char*> reflectionMap = { { "another_feature", reinterpret_cast<char*>(&fieldName0) } };
+// CHECK-NEXT:    const std::map<std::string, std::pair<char*, size_t>> reflectionMap = { { "another_feature", { reinterpret_cast<char*>(&fieldName0), sizeof(fieldName0) } } };
 // CHECK-NEXT:    char* getBufferForName(std::string [[VAL_1:v[0-9]+]]) {
-// CHECK-NEXT:      char* [[VAL_2:v[0-9]+]] = reflectionMap.at([[VAL_1]]);
+// CHECK-NEXT:      std::pair<char*, size_t> [[ENTRY:v[0-9]+]] = reflectionMap.at([[VAL_1]]);
+// CHECK-NEXT:      char* [[VAL_2:v[0-9]+]] = [[ENTRY]].first;
 // CHECK-NEXT:      return [[VAL_2]];
 // CHECK-NEXT:    }
 // CHECK-NEXT:    void bar() {

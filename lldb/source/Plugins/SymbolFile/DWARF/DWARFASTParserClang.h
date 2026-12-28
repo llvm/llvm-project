@@ -41,16 +41,20 @@ class SymbolFileDWARF;
 
 struct ParsedDWARFTypeAttributes;
 
-class DWARFASTParserClang : public lldb_private::plugin::dwarf::DWARFASTParser {
+class DWARFASTParserClang
+    : public llvm::RTTIExtends<DWARFASTParserClang,
+                               lldb_private::plugin::dwarf::DWARFASTParser> {
 public:
   DWARFASTParserClang(lldb_private::TypeSystemClang &ast);
 
   ~DWARFASTParserClang() override;
 
   // LLVM RTTI support
-  static bool classof(const DWARFASTParser *Parser) {
-    return Parser->GetKind() == Kind::DWARFASTParserClang;
-  }
+  static char ID;
+
+  /// Returns a new parser for \p type_system if it is a TypeSystemClang.
+  static std::unique_ptr<DWARFASTParser>
+  CreateInstance(lldb_private::TypeSystem &type_system);
 
   // DWARFASTParser interface.
   lldb::TypeSP
@@ -85,6 +89,19 @@ public:
 
   lldb_private::ClangASTImporter &GetClangASTImporter();
 
+  bool CanCompleteTypeFromImporter(
+      const lldb_private::CompilerType &compiler_type) override;
+
+  bool CompleteTypeFromImporter(
+      const lldb_private::CompilerType &compiler_type) override;
+
+  void *GetCachedDeclContext(
+      const lldb_private::plugin::dwarf::DWARFDIE &die) override;
+
+  void LinkCachedDeclContextToDIE(
+      void *decl_ctx,
+      const lldb_private::plugin::dwarf::DWARFDIE &die) override;
+
   /// Extracts an value for a given Clang integer type from a DWARFFormValue.
   ///
   /// \param int_type The Clang type that defines the bit size and signedness
@@ -114,8 +131,9 @@ public:
   std::string
   GetDIEClassTemplateParams(lldb_private::plugin::dwarf::DWARFDIE die) override;
 
-  void MapDeclDIEToDefDIE(const lldb_private::plugin::dwarf::DWARFDIE &decl_die,
-                          const lldb_private::plugin::dwarf::DWARFDIE &def_die);
+  void MapDeclDIEToDefDIE(
+      const lldb_private::plugin::dwarf::DWARFDIE &decl_die,
+      const lldb_private::plugin::dwarf::DWARFDIE &def_die) override;
 
   /// Get the object parameter DIE if one exists, otherwise returns
   /// a default DWARFDIE.
@@ -192,7 +210,7 @@ protected:
 
   void GetUniqueTypeNameAndDeclaration(
       const lldb_private::plugin::dwarf::DWARFDIE &die,
-      lldb::LanguageType language, lldb_private::ConstString &unique_typename,
+      lldb::LanguageType language, std::string &unique_typename,
       lldb_private::Declaration &decl_declaration);
 
   bool ParseChildMembers(
@@ -556,7 +574,7 @@ struct ParsedDWARFTypeAttributes {
   bool exports_symbols = false;
   clang::StorageClass storage = clang::SC_None;
   const char *mangled_name = nullptr;
-  lldb_private::ConstString name;
+  llvm::StringRef name;
   lldb_private::Declaration decl;
   lldb_private::plugin::dwarf::DWARFFormValue abstract_origin;
   lldb_private::plugin::dwarf::DWARFFormValue containing_type;
@@ -571,8 +589,8 @@ struct ParsedDWARFTypeAttributes {
   uint32_t bit_stride = 0;
   uint32_t byte_stride = 0;
   uint32_t encoding = 0;
-  /// Address space class (translated from DW_AT_address_class).
-  clang::LangAS address_class = clang::LangAS::Default;
+  /// DW_AT_address_class of a pointer or reference type.
+  lldb::addr_space_t address_class = LLDB_DEFAULT_ADDRESS_SPACE_ID;
 
   ///< Indicates ref-qualifier of C++ member function if present.
   ///< Is RQ_None otherwise.

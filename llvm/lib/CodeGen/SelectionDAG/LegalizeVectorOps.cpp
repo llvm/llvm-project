@@ -141,6 +141,7 @@ class VectorLegalizer {
   SDValue ExpandSELECT(SDNode *Node);
   std::pair<SDValue, SDValue> ExpandLoad(SDNode *N);
   SDValue ExpandStore(SDNode *N);
+  SDValue ExpandSubByteInsertExtractVectorElt(SDNode *Node);
   SDValue ExpandFNEG(SDNode *Node);
   SDValue ExpandFABS(SDNode *Node);
   SDValue ExpandFCOPYSIGN(SDNode *Node);
@@ -192,6 +193,9 @@ class VectorLegalizer {
                              bool NonArithmetic);
 
   void PromoteVECTOR_COMPRESS(SDNode *Node, SmallVectorImpl<SDValue> &Results);
+
+  void PromoteVECTOR_SHUFFLE_VAR(SDNode *Node,
+                                 SmallVectorImpl<SDValue> &Results);
 
 public:
   VectorLegalizer(SelectionDAG& dag) :
@@ -299,7 +303,7 @@ SDValue VectorLegalizer::LegalizeOp(SDValue Op) {
     EVT LoadedVT = LD->getMemoryVT();
     if (LoadedVT.isVector() && ExtType != ISD::NON_EXTLOAD)
       Action = TLI.getLoadAction(LD->getValueType(0), LoadedVT, LD->getAlign(),
-                                 LD->getAddressSpace(), ExtType, false);
+                                 LD->getAddressSpace(), ExtType);
     break;
   }
   case ISD::STORE: {
@@ -309,6 +313,17 @@ SDValue VectorLegalizer::LegalizeOp(SDValue Op) {
     if (StVT.isVector() && ST->isTruncatingStore())
       Action = TLI.getTruncStoreAction(ValVT, StVT, ST->getAlign(),
                                        ST->getAddressSpace());
+    break;
+  }
+  case ISD::EXTRACT_VECTOR_ELT:
+  case ISD::INSERT_VECTOR_ELT: {
+    // Expanding a variable index through the stack cannot address elements
+    // narrower than a byte. Constant indices are left to LegalizeDAG.
+    EVT VecVT = Node->getOperand(0).getValueType();
+    SDValue Idx = Node->getOperand(Node->getNumOperands() - 1);
+    if (!VecVT.getVectorElementType().isByteSized() &&
+        !isa<ConstantSDNode>(Idx))
+      Action = TLI.getOperationAction(Node->getOpcode(), VecVT);
     break;
   }
   case ISD::MERGE_VALUES:
@@ -761,6 +776,19 @@ void VectorLegalizer::PromoteVECTOR_COMPRESS(
   Results.push_back(Result);
 }
 
+void VectorLegalizer::PromoteVECTOR_SHUFFLE_VAR(
+    SDNode *Node, SmallVectorImpl<SDValue> &Results) {
+  SDLoc DL(Node);
+  MVT VT = Node->getSimpleValueType(0);
+  MVT PromotedVT = TLI.getTypeToPromoteTo(Node->getOpcode(), VT);
+  // Zero-extend so the truncate back can see the high bits are clear.
+  SDValue Vec =
+      DAG.getNode(ISD::ZERO_EXTEND, DL, PromotedVT, Node->getOperand(0));
+  SDValue Result = DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, PromotedVT, Vec,
+                               Node->getOperand(1));
+  Results.push_back(DAG.getNode(ISD::TRUNCATE, DL, VT, Result));
+}
+
 void VectorLegalizer::Promote(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
   // For a few operations there is a specific concept for promotion based on
   // the operand's type.
@@ -816,6 +844,9 @@ void VectorLegalizer::Promote(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
     return;
   case ISD::VECTOR_COMPRESS:
     PromoteVECTOR_COMPRESS(Node, Results);
+    return;
+  case ISD::VECTOR_SHUFFLE_VAR:
+    PromoteVECTOR_SHUFFLE_VAR(Node, Results);
     return;
 
   case ISD::FP_ROUND:
@@ -959,6 +990,27 @@ std::pair<SDValue, SDValue> VectorLegalizer::ExpandLoad(SDNode *N) {
   return TLI.scalarizeVectorLoad(LD, DAG);
 }
 
+SDValue VectorLegalizer::ExpandSubByteInsertExtractVectorElt(SDNode *Node) {
+  SDLoc DL(Node);
+  LLVMContext &Ctx = *DAG.getContext();
+  SDValue Vec = Node->getOperand(0);
+  EVT VecVT = Vec.getValueType();
+  EVT EltVT = VecVT.getVectorElementType().getRoundIntegerType(Ctx);
+  EVT WideVT = VecVT.changeElementType(Ctx, EltVT);
+  Vec = DAG.getNode(ISD::ANY_EXTEND, DL, WideVT, Vec);
+
+  if (Node->getOpcode() == ISD::EXTRACT_VECTOR_ELT) {
+    SDValue Elt = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, EltVT, Vec,
+                              Node->getOperand(1));
+    return DAG.getAnyExtOrTrunc(Elt, DL, Node->getValueType(0));
+  }
+
+  SDValue Elt = DAG.getAnyExtOrTrunc(Node->getOperand(1), DL, EltVT);
+  SDValue Ins = DAG.getNode(ISD::INSERT_VECTOR_ELT, DL, WideVT, Vec, Elt,
+                            Node->getOperand(2));
+  return DAG.getNode(ISD::TRUNCATE, DL, VecVT, Ins);
+}
+
 SDValue VectorLegalizer::ExpandStore(SDNode *N) {
   StoreSDNode *ST = cast<StoreSDNode>(N);
   SDValue TF = TLI.scalarizeVectorStore(ST, DAG);
@@ -979,6 +1031,10 @@ void VectorLegalizer::Expand(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
   case ISD::MERGE_VALUES:
     for (unsigned i = 0, e = Node->getNumValues(); i != e; ++i)
       Results.push_back(Node->getOperand(i));
+    return;
+  case ISD::EXTRACT_VECTOR_ELT:
+  case ISD::INSERT_VECTOR_ELT:
+    Results.push_back(ExpandSubByteInsertExtractVectorElt(Node));
     return;
   case ISD::VECTOR_INTERLEAVE:
     TLI.expandVectorInterleave(Node, Results, DAG);
@@ -1221,6 +1277,13 @@ void VectorLegalizer::Expand(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
       return;
     }
     break;
+  case ISD::LRINT:
+  case ISD::LLRINT:
+    if (SDValue Expanded = TLI.expandXRINT(Node, DAG)) {
+      Results.push_back(Expanded);
+      return;
+    }
+    break;
   case ISD::FP_TO_SINT_SAT:
   case ISD::FP_TO_UINT_SAT:
     // Expand the fpsosisat if it is scalable to prevent it from unrolling below.
@@ -1364,9 +1427,28 @@ void VectorLegalizer::Expand(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
     Results.push_back(ExpandMASK_BEFOREFIRST(Node));
     return;
 
+  case ISD::FMA:
+    // afn permits evaluating the f16 FMA in f32. Preserve scalar f16 FMA
+    // lowering that splitting can still reach.
+    if (Node->getValueType(0).getVectorElementType() == MVT::f16 &&
+        Node->getFlags().hasApproximateFuncs() &&
+        !TLI.isOperationLegalOrCustom(ISD::FMA, MVT::f16) &&
+        TLI.isOperationLegal(ISD::FMA, MVT::f32)) {
+      EVT VT = Node->getValueType(0);
+      EVT F32VT = VT.changeVectorElementType(*DAG.getContext(), MVT::f32);
+      SDLoc DL(Node);
+      SDValue A = DAG.getNode(ISD::FP_EXTEND, DL, F32VT, Node->getOperand(0));
+      SDValue B = DAG.getNode(ISD::FP_EXTEND, DL, F32VT, Node->getOperand(1));
+      SDValue C = DAG.getNode(ISD::FP_EXTEND, DL, F32VT, Node->getOperand(2));
+      SDValue FMA = DAG.getNode(ISD::FMA, DL, F32VT, A, B, C, Node->getFlags());
+      Results.push_back(
+          DAG.getNode(ISD::FP_ROUND, DL, VT, FMA,
+                      DAG.getIntPtrConstant(0, DL, /*isTarget=*/true)));
+      return;
+    }
+    [[fallthrough]];
   case ISD::FADD:
   case ISD::FMUL:
-  case ISD::FMA:
   case ISD::FDIV:
   case ISD::FCEIL:
   case ISD::FFLOOR:
@@ -1754,7 +1836,8 @@ SDValue VectorLegalizer::ExpandVP_MERGE(SDNode *Node) {
   SDValue EVLMask =
       DAG.getSetCC(DL, MaskVT, StepVec, SplatEVL, ISD::CondCode::SETULT);
 
-  SDValue FullMask = DAG.getNode(ISD::AND, DL, MaskVT, Mask, EVLMask);
+  SDValue FullMask =
+      DAG.getNode(ISD::AND, DL, MaskVT, DAG.getFreeze(Mask), EVLMask);
   return DAG.getSelect(DL, Node->getValueType(0), FullMask, Op1, Op2);
 }
 

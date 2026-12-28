@@ -32,7 +32,7 @@ using namespace llvm;
 
 static StringRef knownBundleName(unsigned BundleTagID) {
   switch (BundleTagID) {
-#define ATTR(Name, Str)                                                        \
+#define ATTR(Name, Str, Properties)                                            \
   case LLVMContext::OB_##Name:                                                 \
     return #Str;
 #include "llvm/IR/BundleAttributes.def"
@@ -65,7 +65,11 @@ static StringRef knownBundleName(unsigned BundleTagID) {
   llvm_unreachable("covered switch");
 }
 
-LLVMContext::LLVMContext() : pImpl(new LLVMContextImpl(*this)) {
+LLVMContext::LLVMContext(const cl::LibraryOptionsContext *Options)
+    : pImpl(new LLVMContextImpl(*this)) {
+  if (Options)
+    setLibraryOptions(*Options);
+
   // Create the fixed metadata kinds. This is done in the same order as the
   // MD_* enum values so that they correspond.
   std::pair<unsigned, StringRef> MDKinds[] = {
@@ -368,7 +372,11 @@ void LLVMContext::setOptPassGate(OptPassGate& OPG) {
   pImpl->setOptPassGate(OPG);
 }
 
-cl::LibraryOptionsContext &LLVMContext::getLibraryOptions() const {
+void LLVMContext::setLibraryOptions(const cl::LibraryOptionsContext &O) {
+  pImpl->LibraryOptions.assign(O);
+}
+
+const cl::LibraryOptionsContext &LLVMContext::getLibraryOptions() const {
   return pImpl->LibraryOptions;
 }
 
