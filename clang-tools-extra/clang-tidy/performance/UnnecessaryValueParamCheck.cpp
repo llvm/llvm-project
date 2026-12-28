@@ -109,6 +109,25 @@ void UnnecessaryValueParamCheck::check(const MatchFinder::MatchResult &Result) {
     }
   }
 
+  // A signature change affects every instantiation, including those that
+  // take a different branch of an if constexpr.
+  if (const auto *Template = Function->getPrimaryTemplate()) {
+    const unsigned Index = Param->getFunctionScopeIndex();
+    for (const auto *Other : Template->specializations()) {
+      if (Other->getCanonicalDecl() == Function->getCanonicalDecl() ||
+          Other->getTemplateSpecializationKind() ==
+              TSK_ExplicitSpecialization ||
+          !Other->doesThisDeclarationHaveABody())
+        continue;
+      if (Other->getNumParams() != Function->getNumParams())
+        return;
+      auto *OtherAnalyzer =
+          FunctionParmMutationAnalyzer::getFunctionParmMutationAnalyzer(
+              *Other, *Result.Context, MutationAnalyzerCache);
+      if (OtherAnalyzer->isMutated(Other->getParamDecl(Index)))
+        return;
+    }
+  }
   handleConstRefFix(*Function, *Param, *Result.Context);
 }
 
