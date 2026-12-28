@@ -9,7 +9,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ISSIGNALINGBF16_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_ISSIGNALINGBF16_H
 
-#include "src/__support/FPUtil/BasicOperations.h"
+#include "src/__support/FPUtil/basic_operations.h"
 #include "src/__support/FPUtil/bfloat16.h"
 #include "src/__support/macros/config.h"
 

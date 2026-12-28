@@ -6,8 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_BASICOPERATIONS_H
-#define LLVM_LIBC_SRC___SUPPORT_FPUTIL_BASICOPERATIONS_H
+#ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_BASIC_OPERATIONS_H
+#define LLVM_LIBC_SRC___SUPPORT_FPUTIL_BASIC_OPERATIONS_H
 
 #include "FEnvImpl.h"
 #include "FPBits.h"
@@ -430,4 +430,4 @@ setpayload(T &res, T pl) {
 } // namespace fputil
 } // namespace LIBC_NAMESPACE_DECL
 
-#endif // LLVM_LIBC_SRC___SUPPORT_FPUTIL_BASICOPERATIONS_H
+#endif // LLVM_LIBC_SRC___SUPPORT_FPUTIL_BASIC_OPERATIONS_H

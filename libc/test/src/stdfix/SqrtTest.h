@@ -17,7 +17,7 @@
 #include "test/UnitTest/Test.h"
 
 #include "src/__support/CPP/bit.h"
-#include "src/__support/FPUtil/BasicOperations.h"
+#include "src/__support/FPUtil/basic_operations.h"
 #include "src/__support/FPUtil/sqrt.h"
 #include "src/__support/fixed_point/fx_rep.h"
 
