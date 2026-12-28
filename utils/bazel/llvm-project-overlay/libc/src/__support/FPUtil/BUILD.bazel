@@ -358,8 +358,8 @@ libc_support_library(
 libc_support_library(
     name = "fma",
     hdrs = [
-        "FMA.h",
-        "generic/FMA.h",
+        "fma.h",
+        "generic/fma.h",
     ],
     deps = [
         ":basic_operations",
