@@ -1843,7 +1843,7 @@ define void @PR51226() {
   ret void
 }
 
-; The lower half is an extending load of the same address, not a broadcast.
+; Negative Test: The lower half is an extending load of the same address, not a broadcast.
 define <4 x i64> @zextload_v4i16_v4i64_insert_load_v2i64(ptr %p) {
 ; X86-AVX1-LABEL: zextload_v4i16_v4i64_insert_load_v2i64:
 ; X86-AVX1:       # %bb.0:
