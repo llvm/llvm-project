@@ -14,12 +14,9 @@ define amdgpu_kernel void @or_disjoint(i32 %x, ptr addrspace(1) %out) #0 {
 ; CHECK-NEXT:    s_clause 0x1
 ; CHECK-NEXT:    s_load_b32 s2, s[4:5], 0x24
 ; CHECK-NEXT:    s_load_b64 s[0:1], s[4:5], 0x2c
-; CHECK-NEXT:    v_mov_b32_e32 v1, 0
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    s_bitset1_b32 s2, 8
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    v_mov_b32_e32 v0, s2
-; CHECK-NEXT:    ds_load_b32 v0, v0
+; CHECK-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s2
+; CHECK-NEXT:    ds_load_b32 v0, v0 offset:256
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    global_store_b32 v1, v0, s[0:1]
 ; CHECK-NEXT:    s_endpgm
@@ -39,8 +36,6 @@ define amdgpu_kernel void @mul_nuw(i32 %x, ptr addrspace(1) %out) #0 {
 ; CHECK-NEXT:    s_load_b32 s2, s[4:5], 0x24
 ; CHECK-NEXT:    s_load_b64 s[0:1], s[4:5], 0x2c
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    s_and_b32 s2, s2, 0xffffff
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; CHECK-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
 ; CHECK-NEXT:    global_store_b32 v0, v1, s[0:1]
 ; CHECK-NEXT:    s_endpgm

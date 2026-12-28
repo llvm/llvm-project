@@ -1939,6 +1939,18 @@ void DAGCombiner::Run(CombineLevel AtLevel) {
 }
 
 SDValue DAGCombiner::visit(SDNode *N) {
+  // getNode moves a constant operand of a commutative binop to the RHS, but an
+  // operand can become a constant after the node is created. Do the same here,
+  // and keep the node's flags.
+  if (N->getNumOperands() == 2 && TLI.isCommutativeBinOp(N->getOpcode())) {
+    SDValue N0 = N->getOperand(0), N1 = N->getOperand(1);
+    SDValue Op0 = N0, Op1 = N1;
+    DAG.canonicalizeCommutativeBinop(N->getOpcode(), Op0, Op1);
+    if (Op0 != N0)
+      return DAG.getNode(N->getOpcode(), SDLoc(N), N->getVTList(), {Op0, Op1},
+                         N->getFlags());
+  }
+
   // clang-format off
   switch (N->getOpcode()) {
   default: break;
@@ -3280,11 +3292,6 @@ SDValue DAGCombiner::visitADD(SDNode *N) {
           DAG.FoldConstantArithmetic(ISD::ADD, DL, VT, {N0, N1}, N->getFlags()))
     return C;
 
-  // canonicalize constant to RHS
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(ISD::ADD, DL, VT, N1, N0, N->getFlags());
-
   if (areBitwiseNotOfEachother(N0, N1))
     return DAG.getAllOnesConstant(DL, VT);
 
@@ -3580,12 +3587,6 @@ SDValue DAGCombiner::visitADDC(SDNode *N) {
     return CombineTo(N, DAG.getNode(ISD::ADD, DL, VT, N0, N1),
                      DAG.getNode(ISD::CARRY_FALSE, DL, MVT::Glue));
 
-  // canonicalize constant to RHS.
-  ConstantSDNode *N0C = dyn_cast<ConstantSDNode>(N0);
-  ConstantSDNode *N1C = dyn_cast<ConstantSDNode>(N1);
-  if (N0C && !N1C)
-    return DAG.getNode(ISD::ADDC, DL, N->getVTList(), N1, N0);
-
   // fold (addc x, 0) -> x + no carry out
   if (isNullConstant(N1))
     return CombineTo(N, N0, DAG.getNode(ISD::CARRY_FALSE,
@@ -3640,11 +3641,6 @@ SDValue DAGCombiner::visitADDO(SDNode *N) {
   if (SDValue C = DAG.FoldConstantArithmetic(N->getOpcode(), DL, N->getVTList(),
                                              {N0, N1}))
     return C;
-
-  // canonicalize constant to RHS.
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(N->getOpcode(), DL, N->getVTList(), N1, N0);
 
   // fold (addo x, 0) -> x + no carry out
   if (isNullOrNullSplat(N1))
@@ -4986,12 +4982,12 @@ SDValue DAGCombiner::visitMUL(SDNode *N) {
           DAG.FoldConstantArithmetic(ISD::MUL, DL, VT, {N0, N1}, N->getFlags()))
     return C;
 
-  // canonicalize constant to RHS (vector doesn't have to splat).  An opaque
-  // constant on the RHS is treated as non-constant so that a foldable constant
-  // still ends up on the RHS.
+  // visit() has moved a constant to the RHS. An opaque constant on the RHS is
+  // treated as non-constant here, so that a foldable constant still ends up on
+  // the RHS.
   if (DAG.isConstantIntBuildVectorOrConstantInt(N0, /*AllowOpaques=*/false) &&
       !DAG.isConstantIntBuildVectorOrConstantInt(N1, /*AllowOpaques=*/false))
-    return DAG.getNode(ISD::MUL, DL, VT, N1, N0);
+    return DAG.getNode(ISD::MUL, DL, VT, N1, N0, N->getFlags());
 
   bool N1IsConst = false;
   bool N1IsOpaqueConst = false;
@@ -5775,11 +5771,6 @@ SDValue DAGCombiner::visitMULHS(SDNode *N) {
   if (SDValue C = DAG.FoldConstantArithmetic(ISD::MULHS, DL, VT, {N0, N1}))
     return C;
 
-  // canonicalize constant to RHS.
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(ISD::MULHS, DL, N->getVTList(), N1, N0);
-
   if (VT.isVector()) {
     if (SDValue FoldedVOp = SimplifyVBinOp(N, DL))
       return FoldedVOp;
@@ -5853,11 +5844,6 @@ SDValue DAGCombiner::visitMULHU(SDNode *N) {
   // fold (mulhu c1, c2)
   if (SDValue C = DAG.FoldConstantArithmetic(ISD::MULHU, DL, VT, {N0, N1}))
     return C;
-
-  // canonicalize constant to RHS.
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(ISD::MULHU, DL, N->getVTList(), N1, N0);
 
   if (VT.isVector()) {
     if (SDValue FoldedVOp = SimplifyVBinOp(N, DL))
@@ -5963,11 +5949,6 @@ SDValue DAGCombiner::visitAVG(SDNode *N) {
   if (SDValue C = DAG.FoldConstantArithmetic(Opcode, DL, VT, {N0, N1}))
     return C;
 
-  // canonicalize constant to RHS.
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(Opcode, DL, N->getVTList(), N1, N0);
-
   if (VT.isVector())
     if (SDValue FoldedVOp = SimplifyVBinOp(N, DL))
       return FoldedVOp;
@@ -6067,11 +6048,6 @@ SDValue DAGCombiner::visitABD(SDNode *N) {
   // fold (abd c1, c2)
   if (SDValue C = DAG.FoldConstantArithmetic(Opcode, DL, VT, {N0, N1}))
     return C;
-
-  // canonicalize constant to RHS.
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(Opcode, DL, N->getVTList(), N1, N0);
 
   if (VT.isVector())
     if (SDValue FoldedVOp = SimplifyVBinOp(N, DL))
@@ -6230,11 +6206,6 @@ SDValue DAGCombiner::visitSMUL_LOHI(SDNode *N) {
                                              {N0, N1}))
     return C;
 
-  // canonicalize constant to RHS (vector doesn't have to splat)
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(ISD::SMUL_LOHI, DL, N->getVTList(), N1, N0);
-
   // If the type twice as wide is legal, transform to a wider multiply plus a
   // shift.
   if (shouldWidenMulLoHi(TLI, VT, ISD::SMUL_LOHI, N0, N1)) {
@@ -6271,11 +6242,6 @@ SDValue DAGCombiner::visitUMUL_LOHI(SDNode *N) {
   if (SDValue C = DAG.FoldConstantArithmetic(N->getOpcode(), DL, N->getVTList(),
                                              {N0, N1}))
     return C;
-
-  // canonicalize constant to RHS (vector doesn't have to splat)
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(ISD::UMUL_LOHI, DL, N->getVTList(), N1, N0);
 
   // (umul_lohi N0, 0) -> (0, 0)
   if (isNullConstant(N1)) {
@@ -6594,11 +6560,6 @@ SDValue DAGCombiner::visitIMINMAX(SDNode *N) {
   // If the operands are the same, this is a no-op.
   if (N0 == N1)
     return N0;
-
-  // canonicalize constant to RHS
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(Opcode, DL, VT, N1, N0);
 
   // fold vector ops
   if (VT.isVector())
@@ -8142,11 +8103,6 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
   if (SDValue C = DAG.FoldConstantArithmetic(ISD::AND, DL, VT, {N0, N1}))
     return C;
 
-  // canonicalize constant to RHS
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(ISD::AND, DL, VT, N1, N0);
-
   if (areBitwiseNotOfEachother(N0, N1))
     return DAG.getConstant(APInt::getZero(VT.getScalarSizeInBits()), DL, VT);
 
@@ -9191,11 +9147,6 @@ SDValue DAGCombiner::visitOR(SDNode *N) {
   if (SDValue C =
           DAG.FoldConstantArithmetic(ISD::OR, DL, VT, {N0, N1}, N->getFlags()))
     return C;
-
-  // canonicalize constant to RHS
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(ISD::OR, DL, VT, N1, N0);
 
   // fold vector ops
   if (VT.isVector()) {
@@ -10850,11 +10801,6 @@ SDValue DAGCombiner::visitXOR(SDNode *N) {
   // fold (xor c1, c2) -> c1^c2
   if (SDValue C = DAG.FoldConstantArithmetic(ISD::XOR, DL, VT, {N0, N1}))
     return C;
-
-  // canonicalize constant to RHS
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(ISD::XOR, DL, VT, N1, N0);
 
   // fold vector ops
   if (VT.isVector()) {
@@ -12829,11 +12775,6 @@ SDValue DAGCombiner::visitCLMUL(SDNode *N) {
   // fold (clmul c1, c2)
   if (SDValue C = DAG.FoldConstantArithmetic(Opcode, DL, VT, {N0, N1}))
     return C;
-
-  // canonicalize constant to RHS
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(Opcode, DL, VT, N1, N0);
 
   // fold (clmul x, 0) -> 0
   if (isNullConstant(N1) || ISD::isConstantSplatVectorAllZeros(N1))
@@ -19997,10 +19938,6 @@ SDValue DAGCombiner::visitFADD(SDNode *N) {
           DAG.FoldConstantArithmetic(ISD::FADD, DL, VT, {N0, N1}, Flags))
     return C;
 
-  // canonicalize constant to RHS
-  if (N0CFP && !N1CFP)
-    return DAG.getNode(ISD::FADD, DL, VT, N1, N0);
-
   // fold vector ops
   if (VT.isVector())
     if (SDValue FoldedVOp = SimplifyVBinOp(N, DL))
@@ -20408,11 +20345,6 @@ SDValue DAGCombiner::visitFMUL(SDNode *N) {
   if (SDValue C =
           DAG.FoldConstantArithmetic(ISD::FMUL, DL, VT, {N0, N1}, Flags))
     return C;
-
-  // canonicalize constant to RHS
-  if (DAG.isConstantFPBuildVectorOrConstantFP(N0) &&
-     !DAG.isConstantFPBuildVectorOrConstantFP(N1))
-    return DAG.getNode(ISD::FMUL, DL, VT, N1, N0);
 
   // fold vector ops
   if (VT.isVector())
@@ -21800,11 +21732,6 @@ SDValue DAGCombiner::visitFMinMax(SDNode *N) {
           DAG.FoldConstantArithmetic(Opc, SDLoc(N), VT, {N0, N1}, Flags))
     return C;
 
-  // Canonicalize to constant on RHS.
-  if (DAG.isConstantFPBuildVectorOrConstantFP(N0) &&
-      !DAG.isConstantFPBuildVectorOrConstantFP(N1))
-    return DAG.getNode(N->getOpcode(), SDLoc(N), VT, N1, N0);
-
   if (const ConstantFPSDNode *N1CFP = isConstOrConstSplatFP(N1)) {
     const APFloat &AF = N1CFP->getValueAPF();
 
@@ -22029,7 +21956,7 @@ SDValue DAGCombiner::rebuildSetCC(SDValue N) {
     // replacements interal to the visit.
     while (N.getOpcode() == ISD::XOR) {
       HandleSDNode XORHandle(N);
-      SDValue Tmp = visitXOR(N.getNode());
+      SDValue Tmp = visit(N.getNode());
       // No simplification done.
       if (!Tmp.getNode())
         break;
