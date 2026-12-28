@@ -674,7 +674,7 @@ void AMDGPUDAGToDAGISel::SelectBuildVector(SDNode *N, unsigned RegClassID) {
   // they have to be the only defined elements: packing every pair of a fully
   // defined vector can drag values out of AGPRs, where the per-lane copies this
   // otherwise expands to are cheaper.
-  if (IsGCN && Subtarget->hasPkMovB32() && N->isDivergent() &&
+  if (Subtarget->hasPkMovB32() && N->isDivergent() &&
       EltVT.getSizeInBits() == 32 && N->getNumOperands() == NumVectorElts) {
     SmallVector<SmallVector<SDValue, 9>, 2> PairOps(NumVectorElts / 2);
     bool AnyPacked = false;
