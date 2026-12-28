@@ -78,8 +78,8 @@ libc_support_library(
 )
 
 libc_support_library(
-    name = "acos",
-    hdrs = ["acos.h"],
+    name = "acos_double_eval",
+    hdrs = ["acos_double_eval.h"],
     deps = [
         ":asin_utils",
         "//libc/src/__support/FPUtil:double_double",
@@ -93,6 +93,16 @@ libc_support_library(
         "//libc/src/__support/macros:optimization",
         "//libc/src/__support/macros/properties:cpu_features",
         "//libc/src/__support/macros/properties:types",
+    ],
+)
+
+libc_support_library(
+    name = "acos",
+    hdrs = ["acos.h"],
+    deps = [
+        ":acos_double_eval",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
     ],
 )
 
@@ -422,8 +432,8 @@ libc_support_library(
 )
 
 libc_support_library(
-    name = "asin",
-    hdrs = ["asin.h"],
+    name = "asin_double_eval",
+    hdrs = ["asin_double_eval.h"],
     deps = [
         ":asin_utils",
         "//libc/src/__support/FPUtil:double_double",
@@ -437,6 +447,16 @@ libc_support_library(
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
         "//libc/src/__support/macros/properties:cpu_features",
+    ],
+)
+
+libc_support_library(
+    name = "asin",
+    hdrs = ["asin.h"],
+    deps = [
+        ":asin_double_eval",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
     ],
 )
 
