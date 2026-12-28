@@ -7,7 +7,7 @@
 define i32 @load_i16(ptr %p) {
 ; BE-LABEL: load_i16:
 ; BE:       # %bb.0:
-; BE-NEXT:    # implicit-def: $at
+; BE-NEXT:    # implicit-def: $r1
 ; BE-NEXT:    lwl $1, 0($4)
 ; BE-NEXT:    lwr $1, 3($4)
 ; BE-NEXT:    srl $2, $1, 16
@@ -16,7 +16,7 @@ define i32 @load_i16(ptr %p) {
 ;
 ; LE-LABEL: load_i16:
 ; LE:       # %bb.0:
-; LE-NEXT:    # implicit-def: $at
+; LE-NEXT:    # implicit-def: $r1
 ; LE-NEXT:    lwl $1, 3($4)
 ; LE-NEXT:    lwr $1, 0($4)
 ; LE-NEXT:    andi $2, $1, 65535
@@ -40,7 +40,7 @@ define i32 @load_i16(ptr %p) {
 define i32 @load_i24(ptr %p) {
 ; BE-LABEL: load_i24:
 ; BE:       # %bb.0:
-; BE-NEXT:    # implicit-def: $at
+; BE-NEXT:    # implicit-def: $r1
 ; BE-NEXT:    lwl $1, 0($4)
 ; BE-NEXT:    lwr $1, 3($4)
 ; BE-NEXT:    srl $1, $1, 8
@@ -51,7 +51,7 @@ define i32 @load_i24(ptr %p) {
 ;
 ; LE-LABEL: load_i24:
 ; LE:       # %bb.0:
-; LE-NEXT:    # implicit-def: $at
+; LE-NEXT:    # implicit-def: $r1
 ; LE-NEXT:    lwl $1, 3($4)
 ; LE-NEXT:    lwr $1, 0($4)
 ; LE-NEXT:    sll $1, $1, 8
@@ -81,7 +81,7 @@ define i32 @load_i24(ptr %p) {
 define i64 @load_i40(ptr %p) {
 ; BE-LABEL: load_i40:
 ; BE:       # %bb.0:
-; BE-NEXT:    # implicit-def: $v0
+; BE-NEXT:    # implicit-def: $r2
 ; BE-NEXT:    lwl $2, 1($4)
 ; BE-NEXT:    lwr $2, 4($4)
 ; BE-NEXT:    lbu $1, 0($4)
@@ -93,7 +93,7 @@ define i64 @load_i40(ptr %p) {
 ;
 ; LE-LABEL: load_i40:
 ; LE:       # %bb.0:
-; LE-NEXT:    # implicit-def: $v0
+; LE-NEXT:    # implicit-def: $r2
 ; LE-NEXT:    lwl $2, 3($4)
 ; LE-NEXT:    lwr $2, 0($4)
 ; LE-NEXT:    lbu $1, 4($4)
@@ -128,10 +128,10 @@ define i64 @load_i40(ptr %p) {
 define i64 @load_i64(ptr %p) {
 ; BE-LABEL: load_i64:
 ; BE:       # %bb.0:
-; BE-NEXT:    # implicit-def: $v1
+; BE-NEXT:    # implicit-def: $r3
 ; BE-NEXT:    lwl $3, 4($4)
 ; BE-NEXT:    lwr $3, 7($4)
-; BE-NEXT:    # implicit-def: $v0
+; BE-NEXT:    # implicit-def: $r2
 ; BE-NEXT:    lwl $2, 0($4)
 ; BE-NEXT:    lwr $2, 3($4)
 ; BE-NEXT:    jr $ra
@@ -139,10 +139,10 @@ define i64 @load_i64(ptr %p) {
 ;
 ; LE-LABEL: load_i64:
 ; LE:       # %bb.0:
-; LE-NEXT:    # implicit-def: $v0
+; LE-NEXT:    # implicit-def: $r2
 ; LE-NEXT:    lwl $2, 3($4)
 ; LE-NEXT:    lwr $2, 0($4)
-; LE-NEXT:    # implicit-def: $v1
+; LE-NEXT:    # implicit-def: $r3
 ; LE-NEXT:    lwl $3, 7($4)
 ; LE-NEXT:    lwr $3, 4($4)
 ; LE-NEXT:    jr $ra
@@ -161,6 +161,145 @@ define i64 @load_i64(ptr %p) {
 ; LE-R6-NEXT:    jrc $ra
   %v = load i64, ptr %p, align 1
   ret i64 %v
+}
+
+; Vector elements are stored in the same order for both endiannesses.
+define void @store_v2i32(ptr %p) {
+; BE-LABEL: store_v2i32:
+; BE:       # %bb.0:
+; BE-NEXT:    ori $2, $zero, 1
+; BE-NEXT:    ori $1, $zero, 2
+; BE-NEXT:    sw $2, 0($4)
+; BE-NEXT:    sw $1, 4($4)
+; BE-NEXT:    jr $ra
+; BE-NEXT:    nop
+;
+; LE-LABEL: store_v2i32:
+; LE:       # %bb.0:
+; LE-NEXT:    ori $2, $zero, 1
+; LE-NEXT:    ori $1, $zero, 2
+; LE-NEXT:    sw $2, 0($4)
+; LE-NEXT:    sw $1, 4($4)
+; LE-NEXT:    jr $ra
+; LE-NEXT:    nop
+;
+; BE-R6-LABEL: store_v2i32:
+; BE-R6:       # %bb.0:
+; BE-R6-NEXT:    ori $2, $zero, 1
+; BE-R6-NEXT:    ori $1, $zero, 2
+; BE-R6-NEXT:    sw $2, 0($4)
+; BE-R6-NEXT:    sw $1, 4($4)
+; BE-R6-NEXT:    jrc $ra
+;
+; LE-R6-LABEL: store_v2i32:
+; LE-R6:       # %bb.0:
+; LE-R6-NEXT:    ori $2, $zero, 1
+; LE-R6-NEXT:    ori $1, $zero, 2
+; LE-R6-NEXT:    sw $2, 0($4)
+; LE-R6-NEXT:    sw $1, 4($4)
+; LE-R6-NEXT:    jrc $ra
+  store <2 x i32> <i32 1, i32 2>, ptr %p
+  ret void
+}
+
+define void @store_v3i16(ptr %p) {
+; BE-LABEL: store_v3i16:
+; BE:       # %bb.0:
+; BE-NEXT:    ori $3, $zero, 1
+; BE-NEXT:    ori $2, $zero, 2
+; BE-NEXT:    ori $1, $zero, 3
+; BE-NEXT:    sh $3, 0($4)
+; BE-NEXT:    sh $2, 2($4)
+; BE-NEXT:    sh $1, 4($4)
+; BE-NEXT:    jr $ra
+; BE-NEXT:    nop
+;
+; LE-LABEL: store_v3i16:
+; LE:       # %bb.0:
+; LE-NEXT:    ori $3, $zero, 1
+; LE-NEXT:    ori $2, $zero, 2
+; LE-NEXT:    ori $1, $zero, 3
+; LE-NEXT:    sh $3, 0($4)
+; LE-NEXT:    sh $2, 2($4)
+; LE-NEXT:    sh $1, 4($4)
+; LE-NEXT:    jr $ra
+; LE-NEXT:    nop
+;
+; BE-R6-LABEL: store_v3i16:
+; BE-R6:       # %bb.0:
+; BE-R6-NEXT:    ori $3, $zero, 1
+; BE-R6-NEXT:    ori $2, $zero, 2
+; BE-R6-NEXT:    ori $1, $zero, 3
+; BE-R6-NEXT:    sh $3, 0($4)
+; BE-R6-NEXT:    sh $2, 2($4)
+; BE-R6-NEXT:    sh $1, 4($4)
+; BE-R6-NEXT:    jrc $ra
+;
+; LE-R6-LABEL: store_v3i16:
+; LE-R6:       # %bb.0:
+; LE-R6-NEXT:    ori $3, $zero, 1
+; LE-R6-NEXT:    ori $2, $zero, 2
+; LE-R6-NEXT:    ori $1, $zero, 3
+; LE-R6-NEXT:    sh $3, 0($4)
+; LE-R6-NEXT:    sh $2, 2($4)
+; LE-R6-NEXT:    sh $1, 4($4)
+; LE-R6-NEXT:    jrc $ra
+  store <3 x i16> <i16 1, i16 2, i16 3>, ptr %p
+  ret void
+}
+
+define void @store_v4i8(ptr %p) {
+; BE-LABEL: store_v4i8:
+; BE:       # %bb.0:
+; BE-NEXT:    ori $5, $zero, 1
+; BE-NEXT:    ori $3, $zero, 2
+; BE-NEXT:    ori $2, $zero, 3
+; BE-NEXT:    ori $1, $zero, 4
+; BE-NEXT:    sb $5, 0($4)
+; BE-NEXT:    sb $3, 1($4)
+; BE-NEXT:    sb $2, 2($4)
+; BE-NEXT:    sb $1, 3($4)
+; BE-NEXT:    jr $ra
+; BE-NEXT:    nop
+;
+; LE-LABEL: store_v4i8:
+; LE:       # %bb.0:
+; LE-NEXT:    ori $5, $zero, 1
+; LE-NEXT:    ori $3, $zero, 2
+; LE-NEXT:    ori $2, $zero, 3
+; LE-NEXT:    ori $1, $zero, 4
+; LE-NEXT:    sb $5, 0($4)
+; LE-NEXT:    sb $3, 1($4)
+; LE-NEXT:    sb $2, 2($4)
+; LE-NEXT:    sb $1, 3($4)
+; LE-NEXT:    jr $ra
+; LE-NEXT:    nop
+;
+; BE-R6-LABEL: store_v4i8:
+; BE-R6:       # %bb.0:
+; BE-R6-NEXT:    ori $5, $zero, 1
+; BE-R6-NEXT:    ori $3, $zero, 2
+; BE-R6-NEXT:    ori $2, $zero, 3
+; BE-R6-NEXT:    ori $1, $zero, 4
+; BE-R6-NEXT:    sb $5, 0($4)
+; BE-R6-NEXT:    sb $3, 1($4)
+; BE-R6-NEXT:    sb $2, 2($4)
+; BE-R6-NEXT:    sb $1, 3($4)
+; BE-R6-NEXT:    jrc $ra
+;
+; LE-R6-LABEL: store_v4i8:
+; LE-R6:       # %bb.0:
+; LE-R6-NEXT:    ori $5, $zero, 1
+; LE-R6-NEXT:    ori $3, $zero, 2
+; LE-R6-NEXT:    ori $2, $zero, 3
+; LE-R6-NEXT:    ori $1, $zero, 4
+; LE-R6-NEXT:    sb $5, 0($4)
+; LE-R6-NEXT:    sb $3, 1($4)
+; LE-R6-NEXT:    sb $2, 2($4)
+; LE-R6-NEXT:    sb $1, 3($4)
+; LE-R6-NEXT:    jrc $ra
+  store <4 x i8> <i8 1, i8 2, i8 3, i8 4>, ptr %p
+  ret void
 }
 
 define void @store_i16(ptr %p, i32 %x) {

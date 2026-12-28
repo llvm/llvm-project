@@ -235,13 +235,13 @@ int main(void) {
 // CHECK: call void @__atomic_load(i64 noundef 8, ptr noundef [[X_ADDR:@.+]], ptr noundef [[EXPECTED_ADDR:%.+]], i32 noundef 0)
 // CHECK: br label %[[CONT:.+]]
 // CHECK: [[CONT]]
-// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw { i32, i32 }, ptr [[EXPECTED_ADDR]], i32 0, i32 0
+// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[EXPECTED_ADDR]], i64 0
 // CHECK: [[X_RE:%.+]] = load i32, ptr [[X_RE_ADDR]]
-// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw { i32, i32 }, ptr [[EXPECTED_ADDR]], i32 0, i32 1
+// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[EXPECTED_ADDR]], i64 4
 // CHECK: [[X_IM:%.+]] = load i32, ptr [[X_IM_ADDR]]
 // <Skip checks for complex calculations>
-// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw { i32, i32 }, ptr [[DESIRED_ADDR:%.+]], i32 0, i32 0
-// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw { i32, i32 }, ptr [[DESIRED_ADDR]], i32 0, i32 1
+// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[DESIRED_ADDR:%.+]], i64 0
+// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[DESIRED_ADDR]], i64 4
 // CHECK: store i32 %{{.+}}, ptr [[X_RE_ADDR]]
 // CHECK: store i32 %{{.+}}, ptr [[X_IM_ADDR]]
 // CHECK: [[SUCCESS_FAIL:%.+]] = call zeroext i1 @__atomic_compare_exchange(i64 noundef 8, ptr noundef [[X_ADDR]], ptr noundef [[EXPECTED_ADDR]], ptr noundef [[DESIRED_ADDR]], i32 noundef 0, i32 noundef 0)
@@ -254,13 +254,13 @@ int main(void) {
 // CHECK: call void @__atomic_load(i64 noundef 8, ptr noundef [[X_ADDR:@.+]], ptr noundef [[EXPECTED_ADDR:%.+]], i32 noundef 0)
 // CHECK: br label %[[CONT:.+]]
 // CHECK: [[CONT]]
-// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw { float, float }, ptr [[EXPECTED_ADDR]], i32 0, i32 0
+// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[EXPECTED_ADDR]], i64 0
 // CHECK: [[X_RE:%.+]] = load float, ptr [[X_RE_ADDR]]
-// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw { float, float }, ptr [[EXPECTED_ADDR]], i32 0, i32 1
+// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[EXPECTED_ADDR]], i64 4
 // CHECK: [[X_IM:%.+]] = load float, ptr [[X_IM_ADDR]]
 // <Skip checks for complex calculations>
-// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw { float, float }, ptr [[DESIRED_ADDR:%.+]], i32 0, i32 0
-// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw { float, float }, ptr [[DESIRED_ADDR]], i32 0, i32 1
+// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[DESIRED_ADDR:%.+]], i64 0
+// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[DESIRED_ADDR]], i64 4
 // CHECK: store float %{{.+}}, ptr [[X_RE_ADDR]]
 // CHECK: store float %{{.+}}, ptr [[X_IM_ADDR]]
 // CHECK: [[SUCCESS_FAIL:%.+]] = call zeroext i1 @__atomic_compare_exchange(i64 noundef 8, ptr noundef [[X_ADDR]], ptr noundef [[EXPECTED_ADDR]], ptr noundef [[DESIRED_ADDR]], i32 noundef 0, i32 noundef 0)
@@ -273,19 +273,19 @@ int main(void) {
 // CHECK: call void @__atomic_load(i64 noundef 16, ptr noundef [[X_ADDR:@.+]], ptr noundef [[EXPECTED_ADDR:%.+]], i32 noundef 5)
 // CHECK: br label %[[CONT:.+]]
 // CHECK: [[CONT]]
-// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw { double, double }, ptr [[EXPECTED_ADDR]], i32 0, i32 0
+// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[EXPECTED_ADDR]], i64 0
 // CHECK: [[X_RE:%.+]] = load double, ptr [[X_RE_ADDR]]
-// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw { double, double }, ptr [[EXPECTED_ADDR]], i32 0, i32 1
+// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[EXPECTED_ADDR]], i64 8
 // CHECK: [[X_IM:%.+]] = load double, ptr [[X_IM_ADDR]]
 // <Skip checks for complex calculations>
-// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw { double, double }, ptr [[DESIRED_ADDR:%.+]], i32 0, i32 0
-// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw { double, double }, ptr [[DESIRED_ADDR]], i32 0, i32 1
+// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[DESIRED_ADDR:%.+]], i64 0
+// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[DESIRED_ADDR]], i64 8
 // CHECK: store double %{{.+}}, ptr [[X_RE_ADDR]]
 // CHECK: store double %{{.+}}, ptr [[X_IM_ADDR]]
 // CHECK: [[SUCCESS_FAIL:%.+]] = call zeroext i1 @__atomic_compare_exchange(i64 noundef 16, ptr noundef [[X_ADDR]], ptr noundef [[EXPECTED_ADDR]], ptr noundef [[DESIRED_ADDR]], i32 noundef 5, i32 noundef 5)
 // CHECK: br i1 [[SUCCESS_FAIL]], label %[[EXIT:.+]], label %[[CONT]]
 // CHECK: [[EXIT]]
-// CHECK: call{{.*}} @__kmpc_flush(
+// CHECK-NOT: call{{.*}} @__kmpc_flush(
 #pragma omp atomic seq_cst
   cdx = cdx - cdv;
 // CHECK: [[BV:%.+]] = load i8, ptr @{{.+}}
@@ -330,7 +330,7 @@ int main(void) {
 // CHECK: [[SUCCESS_FAIL:%.+]] = extractvalue { i8, i1 } [[RES]], 1
 // CHECK: br i1 [[SUCCESS_FAIL]], label %[[EXIT:.+]], label %[[CONT]]
 // CHECK: [[EXIT]]
-// CHECK: call{{.*}} @__kmpc_flush(
+// CHECK-NOT: call{{.*}} @__kmpc_flush(
 #pragma omp atomic update, seq_cst
   cx = cx >> ucv;
 // CHECK: [[SV:%.+]]  = load i16, ptr @{{.+}},
@@ -369,7 +369,7 @@ int main(void) {
   lx = lx % usv;
 // CHECK: [[EXPR:%.+]] = load i32, ptr @{{.+}}
 // CHECK: atomicrmw or ptr @{{.+}}, i32 [[EXPR]] seq_cst, align 4
-// CHECK: call{{.*}} @__kmpc_flush(
+// CHECK-NOT: call{{.*}} @__kmpc_flush(
 #pragma omp atomic seq_cst, update
   uix = iv | uix;
 // CHECK: [[EXPR:%.+]] = load i32, ptr @{{.+}}
@@ -380,13 +380,13 @@ int main(void) {
 // CHECK: call void @__atomic_load(i64 noundef 8, ptr noundef [[X_ADDR:@.+]], ptr noundef [[EXPECTED_ADDR:%.+]], i32 noundef 0)
 // CHECK: br label %[[CONT:.+]]
 // CHECK: [[CONT]]
-// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw { i32, i32 }, ptr [[EXPECTED_ADDR]], i32 0, i32 0
+// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[EXPECTED_ADDR]], i64 0
 // CHECK: [[X_RE:%.+]] = load i32, ptr [[X_RE_ADDR]]
-// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw { i32, i32 }, ptr [[EXPECTED_ADDR]], i32 0, i32 1
+// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[EXPECTED_ADDR]], i64 4
 // CHECK: [[X_IM:%.+]] = load i32, ptr [[X_IM_ADDR]]
 // <Skip checks for complex calculations>
-// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw { i32, i32 }, ptr [[DESIRED_ADDR:%.+]], i32 0, i32 0
-// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw { i32, i32 }, ptr [[DESIRED_ADDR]], i32 0, i32 1
+// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[DESIRED_ADDR:%.+]], i64 0
+// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[DESIRED_ADDR]], i64 4
 // CHECK: store i32 %{{.+}}, ptr [[X_RE_ADDR]]
 // CHECK: store i32 %{{.+}}, ptr [[X_IM_ADDR]]
 // CHECK: [[SUCCESS_FAIL:%.+]] = call zeroext i1 @__atomic_compare_exchange(i64 noundef 8, ptr noundef [[X_ADDR]], ptr noundef [[EXPECTED_ADDR]], ptr noundef [[DESIRED_ADDR]], i32 noundef 0, i32 noundef 0)
@@ -450,15 +450,17 @@ int main(void) {
 // CHECK: call void @__atomic_load(i64 noundef 8, ptr noundef [[X_ADDR:@.+]], ptr noundef [[EXPECTED_ADDR:%.+]], i32 noundef 0)
 // CHECK: br label %[[CONT:.+]]
 // CHECK: [[CONT]]
-// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw { i32, i32 }, ptr [[EXPECTED_ADDR]], i32 0, i32 0
+// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[EXPECTED_ADDR]], i64 0
 // CHECK: [[X_RE:%.+]] = load i32, ptr [[X_RE_ADDR]]
-// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw { i32, i32 }, ptr [[EXPECTED_ADDR]], i32 0, i32 1
+// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[EXPECTED_ADDR]], i64 4
 // CHECK: [[X_IM:%.+]] = load i32, ptr [[X_IM_ADDR]]
 // <Skip checks for complex calculations>
-// CHECK: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw { i32, i32 }, ptr [[DESIRED_ADDR:%.+]], i32 0, i32 0
-// CHECK: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw { i32, i32 }, ptr [[DESIRED_ADDR]], i32 0, i32 1
-// CHECK: store i32 %{{.+}}, ptr [[X_RE_ADDR]]
-// CHECK: store i32 %{{.+}}, ptr [[X_IM_ADDR]]
+// CHECK: [[NEW_RE:%.+]] = fptosi float %{{.+}} to i32
+// CHECK-NEXT: [[NEW_IM:%.+]] = fptosi float %{{.+}} to i32
+// CHECK-NEXT: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[DESIRED_ADDR:%.+]], i64 0
+// CHECK-NEXT: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[DESIRED_ADDR]], i64 4
+// CHECK: store i32 [[NEW_RE]], ptr [[X_RE_ADDR]]
+// CHECK: store i32 [[NEW_IM]], ptr [[X_IM_ADDR]]
 // CHECK: [[SUCCESS_FAIL:%.+]] = call zeroext i1 @__atomic_compare_exchange(i64 noundef 8, ptr noundef [[X_ADDR]], ptr noundef [[EXPECTED_ADDR]], ptr noundef [[DESIRED_ADDR]], i32 noundef 0, i32 noundef 0)
 // CHECK: br i1 [[SUCCESS_FAIL]], label %[[EXIT:.+]], label %[[CONT]]
 // CHECK: [[EXIT]]
@@ -500,7 +502,7 @@ int main(void) {
 // CHECK: [[SUCCESS_FAIL:%.+]] = extractvalue { i8, i1 } [[RES]], 1
 // CHECK: br i1 [[SUCCESS_FAIL]], label %[[EXIT:.+]], label %[[CONT]]
 // CHECK: [[EXIT]]
-// CHECK: call{{.*}} @__kmpc_flush(
+// CHECK-NOT: call{{.*}} @__kmpc_flush(
 #pragma omp atomic update release
   bx = ldv * bx;
 // CHECK: [[EXPR_RE:%.+]] = load i32, ptr [[CIV_ADDR:@.+]],
@@ -849,7 +851,7 @@ int main(void) {
 // CHECK: [[DIV:%.+]] = fdiv double [[EXPR]], [[X_RVAL]]
 // CHECK: [[NEW_VAL:%.+]] = fptosi double [[DIV]] to i32
 // CHECK: call void @llvm.write_register.i32([[REG]], i32 [[NEW_VAL]])
-// CHECK: call{{.*}} @__kmpc_flush(
+// CHECK-NOT: call{{.*}} @__kmpc_flush(
 #pragma omp atomic seq_cst
   rix = dv / rix;
 

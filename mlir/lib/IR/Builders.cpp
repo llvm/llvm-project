@@ -331,6 +331,8 @@ ArrayAttr Builder::getAffineMapArrayAttr(ArrayRef<AffineMap> values) {
 }
 
 TypedAttr Builder::getZeroAttr(Type type) {
+  if (llvm::isa<MXI8Type>(type))
+    return getI8IntegerAttr(0);
   if (llvm::isa<FloatType>(type))
     return getFloatAttr(type, 0.0);
   if (llvm::isa<IndexType>(type))
@@ -341,7 +343,7 @@ TypedAttr Builder::getZeroAttr(Type type) {
   if (llvm::isa<RankedTensorType, VectorType>(type)) {
     auto vtType = llvm::cast<ShapedType>(type);
     auto element = getZeroAttr(vtType.getElementType());
-    if (!element)
+    if (!element || !isa<DenseElementType>(vtType.getElementType()))
       return {};
     return DenseElementsAttr::get(vtType, element);
   }
@@ -359,7 +361,7 @@ TypedAttr Builder::getOneAttr(Type type) {
   if (llvm::isa<RankedTensorType, VectorType>(type)) {
     auto vtType = llvm::cast<ShapedType>(type);
     auto element = getOneAttr(vtType.getElementType());
-    if (!element)
+    if (!element || !isa<DenseElementType>(vtType.getElementType()))
       return {};
     return DenseElementsAttr::get(vtType, element);
   }

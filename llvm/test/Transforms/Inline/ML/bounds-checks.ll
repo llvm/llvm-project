@@ -13,6 +13,7 @@ target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16
 target triple = "x86_64-grtev4-linux-gnu"
 
 declare i64 @f1()
+declare void @use(ptr)
 
 define i64 @f2() #0 {
   %r = call i64 @f1()
@@ -33,6 +34,17 @@ define i64 @top() {
   ret i64 %r3
 }
 
+define void @f3(i64 %n) #0 {
+  %a = alloca i8, i64 %n
+  call void @use(ptr %a)
+  ret void
+}
+
+define void @dyn_alloca_caller(i64 %n) {
+  call void @f3(i64 %n)
+  ret void
+}
+
 attributes #0 = { alwaysinline }
 
 ; CHECK-LABEL: @top
@@ -42,3 +54,6 @@ attributes #0 = { alwaysinline }
 ; it won't be inlined.
 ; NOBOUNDS-NOT: @some_function
 ; BOUNDS: call i64 @some_function
+; CHECK-LABEL: @dyn_alloca_caller
+; f3 must be inlined despite its dynamic alloca.
+; CHECK-NOT: call void @f3

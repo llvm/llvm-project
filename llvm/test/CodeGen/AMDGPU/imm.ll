@@ -2522,22 +2522,24 @@ define amdgpu_vs void @literal_folding(float %arg) {
 ; GCN:       ; %bb.0: ; %main_body
 ; GCN-NEXT:    v_mul_f32_e32 v1, 0x3f4353f8, v0
 ; GCN-NEXT:    v_mul_f32_e32 v0, 0xbf4353f8, v0
-; GCN-NEXT:    exp pos0, v1, v1, v0, v0 done
+; GCN-NEXT:    ;;#ASMSTART
+; GCN-NEXT:    ; use v1, v0
+; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    s_endpgm
 ;
 ; GFX942-LABEL: literal_folding:
 ; GFX942:       ; %bb.0: ; %main_body
 ; GFX942-NEXT:    v_mul_f32_e32 v1, 0x3f4353f8, v0
 ; GFX942-NEXT:    v_mul_f32_e32 v0, 0xbf4353f8, v0
-; GFX942-NEXT:    exp pos0, v1, v1, v0, v0 done
+; GFX942-NEXT:    ;;#ASMSTART
+; GFX942-NEXT:    ; use v1, v0
+; GFX942-NEXT:    ;;#ASMEND
 ; GFX942-NEXT:    s_endpgm
 main_body:
   %tmp = fmul float %arg, 0x3FE86A7F00000000
   %tmp1 = fmul float %arg, 0xBFE86A7F00000000
-  call void @llvm.amdgcn.exp.f32(i32 12, i32 15, float %tmp, float %tmp, float %tmp1, float %tmp1, i1 true, i1 false) #0
+  call void asm sideeffect "; use $0, $1", "v,v"(float %tmp, float %tmp1)
   ret void
 }
-
-declare void @llvm.amdgcn.exp.f32(i32, i32, float, float, float, float, i1, i1) #0
 
 attributes #0 = { nounwind }

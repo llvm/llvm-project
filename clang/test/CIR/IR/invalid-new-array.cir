@@ -1,0 +1,60 @@
+// RUN: cir-opt %s -verify-diagnostics -split-input-file
+
+!void = !cir.void
+!u32i = !cir.int<u, 32>
+!u64i = !cir.int<u, 64>
+
+module {
+  cir.func @bad_new_array_unknown_callee(%size: !u64i) {
+    // expected-error@+1 {{'@_Znam' does not reference a valid function}}
+    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void>
+    cir.return
+  }
+}
+
+// -----
+
+!void = !cir.void
+!u32i = !cir.int<u, 32>
+!u64i = !cir.int<u, 64>
+
+module {
+  cir.func private @_Znam(!u64i) -> !cir.ptr<!void>
+
+  cir.func @bad_new_array_operand_type(%size: !u32i) {
+    // expected-error@+1 {{operand types must match the parameters of '@_Znam'}}
+    %0 = cir.new_array @_Znam(%size) : (!u32i) -> !cir.ptr<!void>
+    cir.return
+  }
+}
+
+// -----
+
+!void = !cir.void
+!u64i = !cir.int<u, 64>
+
+module {
+  cir.func private @_Znam(!u64i) -> !cir.ptr<!void>
+
+  cir.func @bad_new_array_operand_count(%size: !u64i) {
+    // expected-error@+1 {{operand types must match the parameters of '@_Znam'}}
+    %0 = cir.new_array @_Znam(%size, %size) : (!u64i, !u64i) -> !cir.ptr<!void>
+    cir.return
+  }
+}
+
+// -----
+
+!void = !cir.void
+!u8i = !cir.int<u, 8>
+!u64i = !cir.int<u, 64>
+
+module {
+  cir.func private @_Znam(!u64i) -> !cir.ptr<!void>
+
+  cir.func @bad_new_array_result_type(%size: !u64i) {
+    // expected-error@+1 {{result type must match the return type of '@_Znam'}}
+    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!u8i>
+    cir.return
+  }
+}

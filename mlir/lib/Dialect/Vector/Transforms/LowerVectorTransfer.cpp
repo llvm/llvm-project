@@ -30,36 +30,31 @@ inverseTransposeInBoundsAttr(OpBuilder &builder, ArrayAttr attr,
   return builder.getBoolArrayAttr(newInBoundsValues);
 }
 
-/// Extend the rank of a vector Value by `addedRanks` by adding outer unit
-/// dimensions.
-static Value extendVectorRank(OpBuilder &builder, Location loc, Value vec,
-                              int64_t addedRank) {
-  auto originalVecType = cast<VectorType>(vec.getType());
-  SmallVector<int64_t> newShape(addedRank, 1);
-  newShape.append(originalVecType.getShape().begin(),
-                  originalVecType.getShape().end());
-
-  SmallVector<bool> newScalableDims(addedRank, false);
-  newScalableDims.append(originalVecType.getScalableDims().begin(),
-                         originalVecType.getScalableDims().end());
-  VectorType newVecType = VectorType::get(
-      newShape, originalVecType.getElementType(), newScalableDims);
-  return vector::BroadcastOp::create(builder, loc, newVecType, vec);
-}
-
-/// Extend the rank of a vector Value by `addedRanks` by adding inner unit
-/// dimensions.
-static Value extendMaskRank(OpBuilder &builder, Location loc, Value vec,
-                            int64_t addedRank) {
-  Value broadcasted = extendVectorRank(builder, loc, vec, addedRank);
-  SmallVector<int64_t> permutation;
-  for (int64_t i = addedRank,
-               e = cast<VectorType>(broadcasted.getType()).getRank();
-       i < e; ++i)
-    permutation.push_back(i);
-  for (int64_t i = 0; i < addedRank; ++i)
-    permutation.push_back(i);
-  return vector::TransposeOp::create(builder, loc, broadcasted, permutation);
+/// Insert unit dims into `vec` so that they are at `unitDimPositions` in the
+/// result, e.g. position 1 turns `vector<4x8xf32>` into `vector<4x1x8xf32>`.
+static Value insertUnitDims(OpBuilder &builder, Location loc, Value vec,
+                            ArrayRef<int64_t> unitDimPositions) {
+  auto vecType = cast<VectorType>(vec.getType());
+  int64_t numUnitDims = unitDimPositions.size();
+  // Broadcast to add the unit dims as the outermost dims.
+  SmallVector<int64_t> newDims(numUnitDims, 1);
+  llvm::append_range(newDims, vecType.getShape());
+  SmallVector<bool> newScalableFlags(numUnitDims, false);
+  llvm::append_range(newScalableFlags, vecType.getScalableDims());
+  VectorType newVecType =
+      VectorType::get(newDims, vecType.getElementType(), newScalableFlags);
+  Value broadcast = vector::BroadcastOp::create(builder, loc, newVecType, vec);
+  // Transpose them into place. The other dims keep their order.
+  SmallVector<int64_t> permutation(newDims.size(), -1);
+  for (auto [i, pos] : llvm::enumerate(unitDimPositions))
+    permutation[pos] = i;
+  int64_t nextDim = numUnitDims;
+  for (int64_t &dim : permutation)
+    if (dim == -1)
+      dim = nextDim++;
+  if (isIdentityPermutation(permutation))
+    return broadcast;
+  return vector::TransposeOp::create(builder, loc, broadcast, permutation);
 }
 
 //===----------------------------------------------------------------------===//
@@ -261,10 +256,6 @@ struct TransferWriteNonPermutationLowering
     // TODO: support 0-d corner case.
     if (op.getTransferRank() == 0)
       return rewriter.notifyMatchFailure(op, "0-d corner case not supported");
-    // TODO: Support transfer_write inside MaskOp case.
-    if (maskOp)
-      return rewriter.notifyMatchFailure(op, "Masked case not supported");
-
     SmallVector<unsigned> permutation;
     AffineMap map = op.getPermutationMap();
     if (map.isPermutationOfMinorIdentityWithBroadcasting(permutation)) {
@@ -279,28 +270,36 @@ struct TransferWriteNonPermutationLowering
     for (AffineExpr exp : map.getResults())
       foundDim[cast<AffineDimExpr>(exp).getPosition()] = true;
     SmallVector<AffineExpr> exprs;
-    bool foundFirstDim = false;
+    std::optional<size_t> firstDim;
     SmallVector<int64_t> missingInnerDim;
     for (size_t i = 0; i < foundDim.size(); i++) {
       if (foundDim[i]) {
-        foundFirstDim = true;
+        if (!firstDim)
+          firstDim = i;
         continue;
       }
-      if (!foundFirstDim)
+      if (!firstDim)
         continue;
       // Once we found one outer dimension existing in the map keep track of all
-      // the missing dimensions after that.
-      missingInnerDim.push_back(i);
+      // the missing dimensions after that, relative to that dimension.
+      missingInnerDim.push_back(i - *firstDim);
       exprs.push_back(rewriter.getAffineDimExpr(i));
     }
     // Vector: add unit dims at the beginning of the shape.
-    Value newVec = extendVectorRank(rewriter, op.getLoc(), op.getVector(),
-                                    missingInnerDim.size());
-    // Mask: add unit dims at the end of the shape.
+    Value newVec = insertUnitDims(
+        rewriter, op.getLoc(), op.getVector(),
+        llvm::to_vector(llvm::seq<int64_t>(missingInnerDim.size())));
+    // Mask: add unit dims at the positions of the missing dimensions. Dim 0 of
+    // the mask is the first written dim.
     Value newMask;
     if (op.getMask())
-      newMask = extendMaskRank(rewriter, op.getLoc(), op.getMask(),
-                               missingInnerDim.size());
+      newMask =
+          insertUnitDims(rewriter, op.getLoc(), op.getMask(), missingInnerDim);
+    // Same for the mask of an enclosing vector.mask, re-applied below.
+    Value newRegionMask;
+    if (maskOp)
+      newRegionMask = insertUnitDims(rewriter, op.getLoc(), maskOp.getMask(),
+                                     missingInnerDim);
     exprs.append(map.getResults().begin(), map.getResults().end());
     AffineMap newMap =
         AffineMap::get(map.getNumDims(), 0, exprs, op.getContext());
@@ -313,8 +312,11 @@ struct TransferWriteNonPermutationLowering
     auto newWrite = vector::TransferWriteOp::create(
         rewriter, op.getLoc(), newVec, op.getBase(), op.getIndices(),
         AffineMapAttr::get(newMap), newMask, newInBoundsAttr);
+    Operation *rewritten = newWrite;
+    if (maskOp)
+      rewritten = vector::maskOperation(rewriter, newWrite, newRegionMask);
     if (newWrite.hasPureTensorSemantics())
-      return newWrite.getResult();
+      return rewritten->getResult(0);
     // In the memref case there's no return value. Use empty value to signal
     // success.
     return Value();
@@ -340,9 +342,11 @@ struct TransferOpReduceRank
     // TODO: support 0-d corner case.
     if (op.getTransferRank() == 0)
       return rewriter.notifyMatchFailure(op, "0-d corner case not supported");
-    // TODO: support masked case.
-    if (maskOp)
-      return rewriter.notifyMatchFailure(op, "Masked case not supported");
+    // The passthru has the leading broadcast dims, so it cannot be forwarded
+    // to the lower-rank read.
+    // TODO: support the passthru with a select after the broadcast.
+    if (maskOp && maskOp.hasPassthru())
+      return rewriter.notifyMatchFailure(op, "vector.mask with passthru");
 
     AffineMap map = op.getPermutationMap();
     unsigned numLeadingBroadcast = 0;
@@ -381,13 +385,17 @@ struct TransferOpReduceRank
             ? rewriter.getArrayAttr(
                   op.getInBoundsAttr().getValue().take_back(reducedShapeRank))
             : ArrayAttr();
-    Value newRead = vector::TransferReadOp::create(
+    Operation *newRead = vector::TransferReadOp::create(
         rewriter, op.getLoc(), newReadType, op.getBase(), op.getIndices(),
         AffineMapAttr::get(newMap), op.getPadding(), op.getMask(),
         newInBoundsAttr);
+    // Re-apply an enclosing vector.mask. The mask has no dim for the broadcast
+    // dims, so it is the same for the lower-rank read.
+    if (maskOp)
+      newRead = vector::maskOperation(rewriter, newRead, maskOp.getMask());
     return vector::BroadcastOp::create(rewriter, op.getLoc(), originalVecType,
-                                       newRead)
-        .getVector();
+                                       newRead->getResult(0))
+        .getResult();
   }
 };
 
@@ -431,8 +439,6 @@ struct TransferReadToVectorLoadLowering
           read, "vector type is greater than max transfer rank");
     }
 
-    if (maskOp)
-      return rewriter.notifyMatchFailure(read, "Masked case not supported");
     SmallVector<unsigned> broadcastedDims;
     // Permutations are handled by VectorToSCF or
     // populateVectorTransferPermutationMapLoweringPatterns.
@@ -473,20 +479,31 @@ struct TransferReadToVectorLoadLowering
     if (read.hasOutOfBoundsDim())
       return rewriter.notifyMatchFailure(read, "out-of-bounds needs mask");
 
-    // Create vector load op.
+    // TODO: Support a passthru with broadcasted dims, it has the broadcasted
+    // type while the masked load has the unbroadcasted one.
+    if (maskOp && maskOp.hasPassthru() && !broadcastedDims.empty())
+      return rewriter.notifyMatchFailure(
+          read, "passthru with broadcasted dims not supported");
+
+    // Create vector load/maskedload op.
     Operation *res;
-    if (read.getMask()) {
+
+    Value mask = maskOp ? maskOp.getMask() : read.getMask();
+    if (mask) {
       if (read.getVectorType().getRank() != 1)
         // vector.maskedload operates on 1-D vectors.
         return rewriter.notifyMatchFailure(
             read, "vector type is not rank 1, can't create masked load, needs "
                   "VectorToSCF");
 
-      Value fill = vector::BroadcastOp::create(
-          rewriter, read.getLoc(), unbroadcastedVectorType, read.getPadding());
+      Value passthru = maskOp && maskOp.getPassthru()
+                           ? maskOp.getPassthru()
+                           : vector::BroadcastOp::create(
+                                 rewriter, read.getLoc(),
+                                 unbroadcastedVectorType, read.getPadding());
       res = vector::MaskedLoadOp::create(
           rewriter, read.getLoc(), unbroadcastedVectorType, read.getBase(),
-          read.getIndices(), read.getMask(), fill);
+          read.getIndices(), mask, passthru);
     } else {
       res = vector::LoadOp::create(rewriter, read.getLoc(),
                                    unbroadcastedVectorType, read.getBase(),
@@ -527,8 +544,6 @@ struct TransferWriteToVectorStoreLowering
       return rewriter.notifyMatchFailure(
           write, "vector type is greater than max transfer rank");
     }
-    if (maskOp)
-      return rewriter.notifyMatchFailure(write, "Masked case not supported");
 
     // Permutations are handled by VectorToSCF or
     // populateVectorTransferPermutationMapLoweringPatterns.
@@ -570,7 +585,9 @@ struct TransferWriteToVectorStoreLowering
       return rewriter.notifyMatchFailure(write.getLoc(), [=](Diagnostic &diag) {
         diag << "out of bounds dim: " << write;
       });
-    if (write.getMask()) {
+
+    Value mask = maskOp ? maskOp.getMask() : write.getMask();
+    if (mask) {
       if (write.getVectorType().getRank() != 1)
         // vector.maskedstore operates on 1-D vectors.
         return rewriter.notifyMatchFailure(
@@ -581,7 +598,7 @@ struct TransferWriteToVectorStoreLowering
             });
 
       vector::MaskedStoreOp::create(rewriter, write.getLoc(), write.getBase(),
-                                    write.getIndices(), write.getMask(),
+                                    write.getIndices(), mask,
                                     write.getVector());
     } else {
       vector::StoreOp::create(rewriter, write.getLoc(), write.getVector(),

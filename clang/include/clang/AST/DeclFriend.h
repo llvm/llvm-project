@@ -100,7 +100,7 @@ public:
   /// If this friend declaration doesn't name a type, return the inner
   /// declaration.
   virtual NamedDecl *getFriendDecl() const {
-    return Friend.dyn_cast<NamedDecl *>();
+    return dyn_cast<NamedDecl *>(Friend);
   }
 
   /// Retrieves the location of the '...', if present.
@@ -189,6 +189,18 @@ inline void CXXRecordDecl::pushFriendDecl(FriendDecl *FD) {
   FD->NextFriend = data().FirstFriend;
   data().FirstFriend = FD;
 }
+
+/// Determine whether \p D is a function (not a function template) that was
+/// first declared as a friend in an implicit instantiation of a class template,
+/// and that has a parameter whose type is that class, or a reference or pointer
+/// to it.
+///
+/// Ordinary name lookup can't find such a friend unless it's redeclared
+/// outside the class, and argument-dependent lookup finds it through the
+/// class. AST files leave it out of their namespace lookup tables when it was
+/// defined in the class, so Sema looks for it in the friends of the classes
+/// involved instead.
+bool isHiddenFriendOfImplicitInstantiation(const NamedDecl *D);
 
 } // namespace clang
 

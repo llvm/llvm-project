@@ -21,6 +21,7 @@
 #include "flang/Optimizer/Builder/BoxValue.h"
 #include "flang/Optimizer/Builder/FIRBuilder.h"
 #include "flang/Optimizer/Dialect/FIRAttr.h"
+#include "flang/Parser/message.h"
 #include "flang/Semantics/symbol.h"
 #include "flang/Support/Fortran.h"
 #include "mlir/IR/Builders.h"
@@ -209,16 +210,19 @@ public:
   /// expression value. The clean-up for this temporary is added to \p context.
   virtual fir::ExtendedValue genExprAddr(const SomeExpr &expr,
                                          StatementContext &context,
-                                         mlir::Location *locPtr = nullptr) = 0;
+                                         mlir::Location *locPtr = nullptr,
+                                         bool allowCoarray = false) = 0;
 
   /// Generate the address of the location holding the expression, \p expr.
   fir::ExtendedValue genExprAddr(mlir::Location loc, const SomeExpr *expr,
-                                 StatementContext &stmtCtx) {
-    return genExprAddr(*expr, stmtCtx, &loc);
+                                 StatementContext &stmtCtx,
+                                 bool allowCoarray = false) {
+    return genExprAddr(*expr, stmtCtx, &loc, allowCoarray);
   }
   fir::ExtendedValue genExprAddr(mlir::Location loc, const SomeExpr &expr,
-                                 StatementContext &stmtCtx) {
-    return genExprAddr(expr, stmtCtx, &loc);
+                                 StatementContext &stmtCtx,
+                                 bool allowCoarray = false) {
+    return genExprAddr(expr, stmtCtx, &loc, allowCoarray);
   }
 
   /// Generate the computations of the expression to produce a value.
@@ -241,7 +245,8 @@ public:
   /// storage without making a temporary.
   virtual fir::ExtendedValue genExprBox(mlir::Location loc,
                                         const SomeExpr &expr,
-                                        StatementContext &stmtCtx) = 0;
+                                        StatementContext &stmtCtx,
+                                        bool allowCoarray = false) = 0;
 
   /// Generate the address of the box describing the variable designated
   /// by the expression. The expression must be an allocatable or pointer
@@ -337,6 +342,9 @@ public:
   /// Get the converter's current scope
   virtual const Fortran::semantics::Scope &getCurrentScope() = 0;
 
+  /// Get the current PFT evaluation, or null when lowering a function prologue.
+  virtual pft::Evaluation *getCurrentEvaluation() = 0;
+
   //===--------------------------------------------------------------------===//
   // FIR/MLIR
   //===--------------------------------------------------------------------===//
@@ -397,6 +405,9 @@ public:
     return loweringOptions;
   }
 
+  /// Emit -W/-Werror warnings after lowering; losing them on fatal TODOs is OK.
+  Fortran::parser::Messages &getLoweringMessages() { return loweringMessages; }
+
   /// Find the symbol in one level up of symbol map such as for host-association
   /// in OpenMP code or return null.
   virtual Fortran::lower::SymbolBox
@@ -420,6 +431,7 @@ public:
 private:
   /// Options controlling lowering behavior.
   const Fortran::lower::LoweringOptions &loweringOptions;
+  Fortran::parser::Messages loweringMessages;
 };
 
 } // namespace lower

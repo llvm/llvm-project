@@ -350,10 +350,11 @@ static ShadowMapping getShadowMapping(const InstrumentationOptions &Opts,
   return Mapping;
 }
 
-void llvm::getAddressSanitizerParams(const Triple &TargetTriple, int LongSize,
+void llvm::getAddressSanitizerParams(const LLVMContext &Ctx,
+                                     const Triple &TargetTriple, int LongSize,
                                      bool IsKasan, uint64_t *ShadowBase,
                                      int *MappingScale, bool *OrShadowOffset) {
-  auto Mapping = getShadowMapping(InstrumentationOptions::Global, TargetTriple,
+  auto Mapping = getShadowMapping(getInstrumentationOptions(Ctx), TargetTriple,
                                   LongSize, IsKasan);
   *ShadowBase = Mapping.Offset;
   *MappingScale = Mapping.Scale;
@@ -667,6 +668,7 @@ private:
   // These arrays is indexed by AccessIsWrite and Experiment.
   FunctionCallee AsanErrorCallbackSized[2][2];
   FunctionCallee AsanMemoryAccessCallbackSized[2][2];
+  FunctionCallee AsanAssumeDereferenceableCallback;
 
   FunctionCallee AsanMemmove, AsanMemcpy, AsanMemset;
   Value *LocalDynamicShadow = nullptr;
@@ -683,15 +685,13 @@ class ModuleAddressSanitizer {
 public:
   ModuleAddressSanitizer(const InstrumentationOptions &Opts, Module &M,
                          bool InsertVersionCheck, bool CompileKernel = false,
-                         bool Recover = false, bool UseGlobalsGC = true,
-                         bool UseOdrIndicator = true,
+                         bool UseGlobalsGC = true, bool UseOdrIndicator = true,
                          AsanDtorKind DestructorKind = AsanDtorKind::Global,
                          AsanCtorKind ConstructorKind = AsanCtorKind::Global)
       : Opts(Opts), M(M), Inserter(M),
         CompileKernel(valueOr(Opts.asan_kernel, CompileKernel)),
         InsertVersionCheck(valueOr(Opts.asan_guard_against_version_mismatch,
                                    InsertVersionCheck)),
-        Recover(valueOr(Opts.asan_recover, Recover)),
         UseGlobalsGC(UseGlobalsGC && Opts.asan_globals_live_support &&
                      !this->CompileKernel),
         // Enable aliases as they should have no downside with ODR indicators.
@@ -712,7 +712,6 @@ public:
     C = &(M.getContext());
     int LongSize = M.getDataLayout().getPointerSizeInBits();
     IntptrTy = Type::getIntNTy(*C, LongSize);
-    PtrTy = PointerType::getUnqual(*C);
     TargetTriple = M.getTargetTriple();
     Mapping =
         getShadowMapping(Opts, TargetTriple, LongSize, this->CompileKernel);
@@ -765,7 +764,6 @@ private:
   AsanFunctionInserter Inserter;
   bool CompileKernel;
   bool InsertVersionCheck;
-  bool Recover;
   bool UseGlobalsGC;
   bool UsePrivateAlias;
   bool UseOdrIndicator;
@@ -773,7 +771,6 @@ private:
   AsanDtorKind DestructorKind;
   AsanCtorKind ConstructorKind;
   Type *IntptrTy;
-  PointerType *PtrTy;
   LLVMContext *C;
   Triple TargetTriple;
   ShadowMapping Mapping;
@@ -808,7 +805,6 @@ struct FunctionStackPoisoner : public InstVisitor<FunctionStackPoisoner> {
   DIBuilder DIB;
   LLVMContext *C;
   Type *IntptrTy;
-  Type *IntptrPtrTy;
   ShadowMapping Mapping;
 
   SmallVector<AllocaInst *, 16> AllocaVec;
@@ -844,9 +840,7 @@ struct FunctionStackPoisoner : public InstVisitor<FunctionStackPoisoner> {
                         RuntimeCallInserter &RTCI)
       : Opts(ASan.Opts), F(F), ASan(ASan), RTCI(RTCI),
         DIB(*F.getParent(), /*AllowUnresolved*/ false), C(ASan.C),
-        IntptrTy(ASan.IntptrTy),
-        IntptrPtrTy(PointerType::get(IntptrTy->getContext(), 0)),
-        Mapping(ASan.Mapping),
+        IntptrTy(ASan.IntptrTy), Mapping(ASan.Mapping),
         PoisonStack(Opts.asan_stack &&
                     !F.getParent()->getTargetTriple().isAMDGPU()) {}
 
@@ -1056,11 +1050,10 @@ PreservedAnalyses AddressSanitizerPass::run(Module &M,
   if (checkIfAlreadyInstrumented(M, "nosanitize_address"))
     return PreservedAnalyses::all();
 
-  const InstrumentationOptions &Opts = InstrumentationOptions::Global;
-  ModuleAddressSanitizer ModuleSanitizer(Opts, M, Options.InsertVersionCheck,
-                                         Options.CompileKernel, Options.Recover,
-                                         UseGlobalGC, UseOdrIndicator,
-                                         DestructorKind, ConstructorKind);
+  const InstrumentationOptions &Opts = getInstrumentationOptions(M);
+  ModuleAddressSanitizer ModuleSanitizer(
+      Opts, M, Options.InsertVersionCheck, Options.CompileKernel, UseGlobalGC,
+      UseOdrIndicator, DestructorKind, ConstructorKind);
   bool Modified = false;
   auto &FAM = MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
   const StackSafetyGlobalInfo *const SSGI =
@@ -1222,6 +1215,12 @@ bool AddressSanitizer::ignoreAccess(Instruction *Inst, Value *Ptr) {
   // selection. As such they cannot have regular uses like an instrumentation
   // function and it makes no sense to track them as memory.
   if (Ptr->isSwiftError())
+    return true;
+
+  // Ignore Swift async context addresses. On WebAssembly they lower to a
+  // local, which cannot have regular uses like an instrumentation function.
+  if (auto *II = dyn_cast<IntrinsicInst>(Ptr);
+      II && II->getIntrinsicID() == Intrinsic::swift_async_context_addr)
     return true;
 
   // Treat memory accesses to promotable allocas as non-interesting since they
@@ -2139,8 +2138,7 @@ void ModuleAddressSanitizer::SetComdatForGlobalMetadata(
     }
 
     if (!InternalSuffix.empty() && G->hasLocalLinkage()) {
-      std::string Name = std::string(G->getName());
-      Name += InternalSuffix;
+      std::string Name = (G->getName() + "." + InternalSuffix).str();
       C = M.getOrInsertComdat(Name);
     } else {
       C = M.getOrInsertComdat(G->getName());
@@ -2675,6 +2673,12 @@ bool ModuleAddressSanitizer::instrumentModule() {
 
 void AddressSanitizer::initializeCallbacks(const TargetLibraryInfo *TLI) {
   IRBuilder<> IRB(M);
+
+  const std::string EndingStr = Recover ? "_noabort" : "";
+  AsanAssumeDereferenceableCallback = M.getOrInsertFunction(
+      "__asan_report_assume_dereferenceable" + EndingStr,
+      FunctionType::get(IRB.getVoidTy(), {IntptrTy, IntptrTy}, false));
+
   // Create __asan_report* callbacks.
   // IsWrite, TypeSize and Exp are encoded in the function name.
   for (int Exp = 0; Exp < 2; Exp++) {
@@ -2900,6 +2904,7 @@ bool AddressSanitizer::instrumentFunction(Function &F,
   SmallVector<Instruction *, 8> NoReturnCalls;
   SmallVector<BasicBlock *, 16> AllBlocks;
   SmallVector<Instruction *, 16> PointerComparisonsOrSubtracts;
+  SmallVector<AssumeInst *, 8> DerefAssumptions;
 
   // Fill the set of memory operations to instrument.
   for (auto &BB : F) {
@@ -2914,6 +2919,7 @@ bool AddressSanitizer::instrumentFunction(Function &F,
       SmallVector<InterestingMemoryOperand, 1> InterestingOperands;
       getInterestingMemoryOperands(&Inst, InterestingOperands, TTI);
 
+      AssumeInst *AI;
       if (!InterestingOperands.empty()) {
         for (auto &Operand : InterestingOperands) {
           if (Opts.asan_opt && Opts.asan_opt_same_temp) {
@@ -2943,6 +2949,12 @@ bool AddressSanitizer::instrumentFunction(Function &F,
         // ok, take it.
         IntrinToInstrument.push_back(MI);
         NumInsnsPerBB++;
+      } else if (Opts.asan_instrument_assume_dereferenceable &&
+                 (AI = dyn_cast<AssumeInst>(&Inst))) {
+        if (AI->getOperandBundle("dereferenceable")) {
+          DerefAssumptions.push_back(AI);
+          NumInsnsPerBB++;
+        }
       } else {
         if (auto *CB = dyn_cast<CallBase>(&Inst)) {
           // A call inside BB.
@@ -2990,6 +3002,28 @@ bool AddressSanitizer::instrumentFunction(Function &F,
 
   for (auto *Inst : PointerComparisonsOrSubtracts) {
     FunctionModified |= instrumentPointerComparisonOrSubtraction(Inst, RTCI);
+  }
+
+  for (auto *AI : DerefAssumptions) {
+    if (auto Bundle = AI->getOperandBundle("dereferenceable")) {
+      Value *Ptr = Bundle->Inputs[0];
+      Value *Size = Bundle->Inputs[1];
+
+      // Skip if size is exactly 0 without generating IR.
+      if (auto *CI = dyn_cast<ConstantInt>(Size)) {
+        if (CI->getValue().zextOrTrunc(IntptrTy->getIntegerBitWidth()).isZero())
+          continue;
+      }
+
+      IRBuilder<> IRB(AI);
+      Value *AddrLong = IRB.CreatePointerCast(Ptr, IntptrTy);
+      Value *SizeExt = IRB.CreateZExtOrTrunc(Size, IntptrTy);
+
+      RTCI.createRuntimeCall(IRB, AsanAssumeDereferenceableCallback,
+                             {AddrLong, SizeExt});
+
+      FunctionModified = true;
+    }
   }
 
   if (ChangedStack || !NoReturnCalls.empty())
@@ -3496,8 +3530,8 @@ void FunctionStackPoisoner::processStaticAllocas() {
   for (const auto &Desc : SVD) {
     AllocaInst *AI = Desc.AI;
     replaceDbgDeclare(AI, LocalStackBaseAlloca, DIB, DIExprFlags, Desc.Offset);
-    Value *NewAllocaPtr = IRB.CreatePtrAdd(
-        LocalStackBase, ConstantInt::get(IntptrTy, Desc.Offset));
+    Value *NewAllocaPtr =
+        IRB.CreatePtrAddWithUnsignedOffset(LocalStackBase, Desc.Offset);
     if (NewAllocaPtr->getType() != AI->getType())
       NewAllocaPtr = IRB.CreateAddrSpaceCast(NewAllocaPtr, AI->getType());
     AI->replaceAllUsesWith(NewAllocaPtr);
@@ -3509,16 +3543,16 @@ void FunctionStackPoisoner::processStaticAllocas() {
   IRB.CreateStore(ConstantInt::get(IntptrTy, kCurrentStackFrameMagic),
                   LocalStackBase);
   // Write the frame description constant to redzone[1].
-  Value *BasePlus1 = IRB.CreatePtrAdd(
-      LocalStackBase, ConstantInt::get(IntptrTy, ASan.LongSize / 8));
+  Value *BasePlus1 =
+      IRB.CreatePtrAddWithUnsignedOffset(LocalStackBase, ASan.LongSize / 8);
   GlobalVariable *StackDescriptionGlobal =
       createPrivateGlobalForString(*F.getParent(), DescriptionString,
                                    /*AllowMerging*/ true, genName("stack"));
   Value *Description = IRB.CreatePointerCast(StackDescriptionGlobal, IntptrTy);
   IRB.CreateStore(Description, BasePlus1);
   // Write the PC to redzone[2].
-  Value *BasePlus2 = IRB.CreatePtrAdd(
-      LocalStackBase, ConstantInt::get(IntptrTy, 2 * ASan.LongSize / 8));
+  Value *BasePlus2 =
+      IRB.CreatePtrAddWithUnsignedOffset(LocalStackBase, 2 * ASan.LongSize / 8);
   IRB.CreateStore(IRB.CreatePointerCast(&F, IntptrTy), BasePlus2);
 
   const auto &ShadowAfterScope = GetShadowBytesAfterScope(SVD, L);
@@ -3687,8 +3721,7 @@ void FunctionStackPoisoner::handleDynamicAllocaCall(AllocaInst *AI) {
   Value *NewAddressPtr = IRB.CreateIntToPtr(NewAddress, AI->getType());
 
   // Remove lifetime markers now that this is no longer an alloca.
-  for (User *U : make_early_inc_range(AI->users())) {
-    auto *I = cast<Instruction>(U);
+  for (Instruction *I : make_early_inc_range(AI->users())) {
     if (I->isLifetimeStartOrEnd())
       I->eraseFromParent();
   }

@@ -8,7 +8,9 @@
 
 #include "clang/CodeGenUtils/ItaniumCXXABIUtils.h"
 #include "clang/AST/CXXInheritance.h"
+#include "clang/AST/ExprCXX.h"
 #include "clang/AST/RecordLayout.h"
+#include "clang/CodeGenUtils/ClassUtils.h"
 
 namespace clang::CodeGenUtils {
 
@@ -187,6 +189,234 @@ unsigned extractPBaseFlags(const ASTContext &Ctx, QualType &Type) {
   }
 
   return Flags;
+}
+
+/// Given a builtin type, returns whether the type info for that type is
+/// defined in the standard library.
+static bool typeInfoIsInStandardLibrary(const BuiltinType *Ty) {
+  // Itanium C++ ABI 2.9.2:
+  //   Basic type information (e.g. for "int", "bool", etc.) will be kept in
+  //   the run-time support library. Specifically, the run-time support
+  //   library should contain type_info objects for the types X, X* and
+  //   X const*, for every X in: void, std::nullptr_t, bool, wchar_t, char,
+  //   unsigned char, signed char, short, unsigned short, int, unsigned int,
+  //   long, unsigned long, long long, unsigned long long, float, double,
+  //   long double, char16_t, char32_t, and the IEEE 754r decimal and
+  //   half-precision floating point types.
+  //
+  // GCC also emits RTTI for __int128.
+  // FIXME: We do not emit RTTI information for decimal types here.
+
+  // Types added here must also be added to EmitFundamentalRTTIDescriptors in
+  // clang/lib/CodeGen/ItaniumCXXABI.cpp.
+  switch (Ty->getKind()) {
+  case BuiltinType::Void:
+  case BuiltinType::NullPtr:
+  case BuiltinType::Bool:
+  case BuiltinType::WChar_S:
+  case BuiltinType::WChar_U:
+  case BuiltinType::Char_U:
+  case BuiltinType::Char_S:
+  case BuiltinType::UChar:
+  case BuiltinType::SChar:
+  case BuiltinType::Short:
+  case BuiltinType::UShort:
+  case BuiltinType::Int:
+  case BuiltinType::UInt:
+  case BuiltinType::Long:
+  case BuiltinType::ULong:
+  case BuiltinType::LongLong:
+  case BuiltinType::ULongLong:
+  case BuiltinType::Half:
+  case BuiltinType::Float:
+  case BuiltinType::Double:
+  case BuiltinType::LongDouble:
+  case BuiltinType::Float16:
+  case BuiltinType::Float128:
+  case BuiltinType::Ibm128:
+  case BuiltinType::Char8:
+  case BuiltinType::Char16:
+  case BuiltinType::Char32:
+  case BuiltinType::Int128:
+  case BuiltinType::UInt128:
+    return true;
+
+#define IMAGE_TYPE(ImgType, Id, SingletonId, Access, Suffix)                   \
+  case BuiltinType::Id:
+#include "clang/Basic/OpenCLImageTypes.def"
+#define EXT_OPAQUE_TYPE(ExtType, Id, Ext) case BuiltinType::Id:
+#include "clang/Basic/OpenCLExtensionTypes.def"
+  case BuiltinType::OCLSampler:
+  case BuiltinType::OCLEvent:
+  case BuiltinType::OCLClkEvent:
+  case BuiltinType::OCLQueue:
+  case BuiltinType::OCLReserveID:
+#define SVE_TYPE(Name, Id, SingletonId) case BuiltinType::Id:
+#include "clang/Basic/AArch64ACLETypes.def"
+#define PPC_VECTOR_TYPE(Name, Id, Size) case BuiltinType::Id:
+#include "clang/Basic/PPCTypes.def"
+#define RVV_TYPE(Name, Id, SingletonId) case BuiltinType::Id:
+#include "clang/Basic/RISCVVTypes.def"
+#define WASM_TYPE(Name, Id, SingletonId) case BuiltinType::Id:
+#include "clang/Basic/WebAssemblyReferenceTypes.def"
+#define AMDGPU_TYPE(Name, Id, SingletonId, Width, Align) case BuiltinType::Id:
+#include "clang/Basic/AMDGPUTypes.def"
+#define HLSL_INTANGIBLE_TYPE(Name, Id, SingletonId) case BuiltinType::Id:
+#include "clang/Basic/HLSLIntangibleTypes.def"
+#define HLSL_PACKED_TYPE(Name, Id, SingletonId) case BuiltinType::Id:
+#include "clang/Basic/HLSLPackedTypes.def"
+#define SPIRV_TYPE(Name, Id, SingletonId) case BuiltinType::Id:
+#include "clang/Basic/SPIRVTypes.def"
+  case BuiltinType::ShortAccum:
+  case BuiltinType::Accum:
+  case BuiltinType::LongAccum:
+  case BuiltinType::UShortAccum:
+  case BuiltinType::UAccum:
+  case BuiltinType::ULongAccum:
+  case BuiltinType::ShortFract:
+  case BuiltinType::Fract:
+  case BuiltinType::LongFract:
+  case BuiltinType::UShortFract:
+  case BuiltinType::UFract:
+  case BuiltinType::ULongFract:
+  case BuiltinType::SatShortAccum:
+  case BuiltinType::SatAccum:
+  case BuiltinType::SatLongAccum:
+  case BuiltinType::SatUShortAccum:
+  case BuiltinType::SatUAccum:
+  case BuiltinType::SatULongAccum:
+  case BuiltinType::SatShortFract:
+  case BuiltinType::SatFract:
+  case BuiltinType::SatLongFract:
+  case BuiltinType::SatUShortFract:
+  case BuiltinType::SatUFract:
+  case BuiltinType::SatULongFract:
+  case BuiltinType::BFloat16:
+  case BuiltinType::MetaInfo:
+    return false;
+
+  case BuiltinType::Dependent:
+#define BUILTIN_TYPE(Id, SingletonId)
+#define PLACEHOLDER_TYPE(Id, SingletonId) case BuiltinType::Id:
+#include "clang/AST/BuiltinTypes.def"
+    llvm_unreachable("asking for RRTI for a placeholder type!");
+
+  case BuiltinType::ObjCId:
+  case BuiltinType::ObjCClass:
+  case BuiltinType::ObjCSel:
+    llvm_unreachable("FIXME: Objective-C types are unsupported!");
+  }
+
+  llvm_unreachable("Invalid BuiltinType Kind!");
+}
+
+static bool typeInfoIsInStandardLibrary(const PointerType *PointerTy) {
+  QualType PointeeTy = PointerTy->getPointeeType();
+  const BuiltinType *BuiltinTy = dyn_cast<BuiltinType>(PointeeTy);
+  if (!BuiltinTy)
+    return false;
+
+  // Check the qualifiers.
+  Qualifiers Quals = PointeeTy.getQualifiers();
+  Quals.removeConst();
+
+  if (!Quals.empty())
+    return false;
+
+  return typeInfoIsInStandardLibrary(BuiltinTy);
+}
+
+bool isStandardLibraryRTTIDescriptor(QualType Ty) {
+  // Type info for builtin types is defined in the standard library.
+  if (const BuiltinType *BuiltinTy = dyn_cast<BuiltinType>(Ty))
+    return typeInfoIsInStandardLibrary(BuiltinTy);
+
+  // Type info for some pointer types to builtin types is defined in the
+  // standard library.
+  if (const PointerType *PointerTy = dyn_cast<PointerType>(Ty))
+    return typeInfoIsInStandardLibrary(PointerTy);
+
+  return false;
+}
+
+// Returns true if Base is known to be a direct base class of Derived at offset
+// 0 for any access made through Derived*. This may conservatively return false
+// in some cases even if Base will be at offset 0.
+static bool isZeroOffsetBaseClass(const ASTContext &Ctx,
+                                  const CXXRecordDecl *Base,
+                                  const CXXRecordDecl *Derived) {
+  const ASTRecordLayout &Layout = Ctx.getASTRecordLayout(Derived);
+  return !Layout.isPrimaryBaseVirtual() &&
+         declaresSameEntity(Base, Layout.getPrimaryBase());
+}
+
+// Returns true if a CFI check would be emitted for Base, but not for Derived.
+// This can happen when Base and Derived have different LTO visibilities.
+static bool mayLoseCFICheckForDerived(const CXXRecordDecl *Base,
+                                      const CXXRecordDecl *Derived,
+                                      const SanitizerSet &SanOpts,
+                                      const CodeGenOptions &CGOpts,
+                                      const llvm::Triple &Triple) {
+  return SanOpts.has(SanitizerKind::CFIVCall) && !CGOpts.SanitizeCfiCrossDso &&
+         hasHiddenLTOVisibility(Base, CGOpts, Triple) &&
+         !hasHiddenLTOVisibility(Derived, CGOpts, Triple);
+}
+
+const CXXRecordDecl *getVCallTypeTestClass(const ASTContext &Ctx,
+                                           const CXXMethodDecl *MD,
+                                           const CallExpr *CE,
+                                           const SanitizerSet &SanOpts,
+                                           const CodeGenOptions &CGOpts,
+                                           const llvm::Triple &Triple) {
+  const CXXRecordDecl *DeclClass = MD->getParent();
+  if (!CE)
+    return DeclClass;
+
+  const Expr *ObjectExpr = nullptr;
+  if (const auto *MemberCall = dyn_cast<CXXMemberCallExpr>(CE))
+    ObjectExpr = MemberCall->getImplicitObjectArgument();
+  else if (const auto *OperatorCall = dyn_cast<CXXOperatorCallExpr>(CE))
+    ObjectExpr = OperatorCall->getArg(0);
+
+  if (!ObjectExpr)
+    return DeclClass;
+
+  // Virtual calls are emitted with a derived-to-base cast for the object
+  // argument to the class type that declares the function. If we want to
+  // use a type that is not just the declaring class, we have to look through
+  // this cast.
+  const auto *CastExpr = dyn_cast<ImplicitCastExpr>(ObjectExpr->IgnoreParens());
+  if (!CastExpr ||
+      CastExpr->getCastKind() != CastKind::CK_UncheckedDerivedToBase)
+    return DeclClass;
+
+  QualType CallerTy = CastExpr->getSubExpr()->getType();
+  if (CallerTy->isPointerType())
+    CallerTy = CallerTy->getPointeeType();
+
+  const auto *CallerClass = CallerTy->getAsCXXRecordDecl();
+  if (!CallerClass)
+    return DeclClass;
+
+  // Find the most derived type of the declaring class in the cast path that
+  // still shares its vptrs. The last entry in the path will always be the
+  // class declaring the virtual function.
+  const CXXRecordDecl *TypeTestClass = DeclClass;
+  for (const CXXBaseSpecifier *Base :
+       llvm::drop_begin(llvm::reverse(CastExpr->path()))) {
+    const CXXRecordDecl *RD = Base->getType()->getAsCXXRecordDecl();
+    if (!isZeroOffsetBaseClass(Ctx, TypeTestClass, RD) ||
+        mayLoseCFICheckForDerived(TypeTestClass, RD, SanOpts, CGOpts, Triple))
+      return TypeTestClass;
+    TypeTestClass = RD;
+  }
+
+  if (isZeroOffsetBaseClass(Ctx, TypeTestClass, CallerClass) &&
+      !mayLoseCFICheckForDerived(TypeTestClass, CallerClass, SanOpts, CGOpts,
+                                 Triple))
+    TypeTestClass = CallerClass;
+
+  return TypeTestClass;
 }
 
 } // namespace clang::CodeGenUtils

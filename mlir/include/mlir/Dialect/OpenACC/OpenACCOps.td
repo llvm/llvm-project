@@ -39,31 +39,36 @@ class OpenACC_Op<string mnemonic, list<Trait> traits = []> :
 def OpenACC_ReductionOperatorNone    : I32EnumAttrCase<"AccNone", 0, "none">;
 def OpenACC_ReductionOperatorAdd     : I32EnumAttrCase<"AccAdd", 1, "add">;
 def OpenACC_ReductionOperatorMul     : I32EnumAttrCase<"AccMul", 2, "mul">;
-// When NaNs or signed zeros are possible, AccMax and AccMin parallel reductions
-// cannot guarantee stable results for floating-point values.
+// When NaNs or signed zeros are possible, AccMax and AccMin parallel
+// reductions cannot guarantee stable results for floating-point values.
 // As such, auto-parallelization of such reductions cannot be done.
 // The FrontEnds can use alternative max/min reduction kinds (see below)
 // to enable auto-parallelization.
 def OpenACC_ReductionOperatorMax     : I32EnumAttrCase<"AccMax", 3, "max">;
 def OpenACC_ReductionOperatorMin     : I32EnumAttrCase<"AccMin", 4, "min">;
-def OpenACC_ReductionOperatorAnd     : I32EnumAttrCase<"AccIand", 5, "iand">;
-def OpenACC_ReductionOperatorOr      : I32EnumAttrCase<"AccIor", 6, "ior">;
-def OpenACC_ReductionOperatorXor     : I32EnumAttrCase<"AccXor", 7, "xor">;
-def OpenACC_ReductionOperatorLogEqv  : I32EnumAttrCase<"AccEqv", 8, "eqv">;
-def OpenACC_ReductionOperatorLogNeqv : I32EnumAttrCase<"AccNeqv", 9, "neqv">;
-def OpenACC_ReductionOperatorLogAnd  : I32EnumAttrCase<"AccLand", 10, "land">;
-def OpenACC_ReductionOperatorLogOr   : I32EnumAttrCase<"AccLor", 11, "lor">;
+// Signed and unsigned integer max/min reductions.
+def OpenACC_ReductionOperatorMaxS    : I32EnumAttrCase<"AccMaxS", 5, "maxs">;
+def OpenACC_ReductionOperatorMaxU    : I32EnumAttrCase<"AccMaxU", 6, "maxu">;
+def OpenACC_ReductionOperatorMinS    : I32EnumAttrCase<"AccMinS", 7, "mins">;
+def OpenACC_ReductionOperatorMinU    : I32EnumAttrCase<"AccMinU", 8, "minu">;
 // The following reduction operators correspond to arith::AtomicRMWKind kinds
 // named alike. They can only be applied to floating-point types.
 // These reductions can be auto-parallelized.
 def OpenACC_ReductionOperatorMaximum
-    : I32EnumAttrCase<"AccMaximumf", 12, "maximumf">;
+    : I32EnumAttrCase<"AccMaximumf", 9, "maximumf">;
 def OpenACC_ReductionOperatorMinimum
-    : I32EnumAttrCase<"AccMinimumf", 13, "minimumf">;
+    : I32EnumAttrCase<"AccMinimumf", 10, "minimumf">;
 def OpenACC_ReductionOperatorMaxnum
-    : I32EnumAttrCase<"AccMaxnumf", 14, "maxnumf">;
+    : I32EnumAttrCase<"AccMaxnumf", 11, "maxnumf">;
 def OpenACC_ReductionOperatorMinnum
-    : I32EnumAttrCase<"AccMinnumf", 15, "minnumf">;
+    : I32EnumAttrCase<"AccMinnumf", 12, "minnumf">;
+def OpenACC_ReductionOperatorAnd     : I32EnumAttrCase<"AccIand", 13, "iand">;
+def OpenACC_ReductionOperatorOr      : I32EnumAttrCase<"AccIor", 14, "ior">;
+def OpenACC_ReductionOperatorXor     : I32EnumAttrCase<"AccXor", 15, "xor">;
+def OpenACC_ReductionOperatorLogEqv  : I32EnumAttrCase<"AccEqv", 16, "eqv">;
+def OpenACC_ReductionOperatorLogNeqv : I32EnumAttrCase<"AccNeqv", 17, "neqv">;
+def OpenACC_ReductionOperatorLogAnd  : I32EnumAttrCase<"AccLand", 18, "land">;
+def OpenACC_ReductionOperatorLogOr   : I32EnumAttrCase<"AccLor", 19, "lor">;
 
 def OpenACC_ReductionOperator
     : I32EnumAttr<
@@ -71,31 +76,33 @@ def OpenACC_ReductionOperator
           // Built-in reduction operations supported by OpenACC
           // according OpenACC 3.3:
           //
-          //  |-------------------|----------------------|
-          //  | Language operator |                      |
-          //  |-------------------|   ReductionOperator  |
-          //  | C/C++   | Fortran |                      |
-          //  |------------------------------------------|
-          //  |     +   |      +  |         add          |
-          //  |     *   |      *  |         mul          |
-          //  |   max   |    max  | max/maximumf/maxnumf |
-          //  |   min   |    min  | min/minimumf/minnumf |
-          //  |     &   |   iand  |        iand          |
-          //  |     |   |    ior  |         ior          |
-          //  |     ^   |   ieor  |         xor          |
-          //  |    &&   |  .and.  |        land          |
-          //  |    ||   |   .or.  |         lor          |
-          //  |         |  .eqv.  |         eqv          |
-          //  |         | .neqv.  |        neqv          |
-          //  |------------------------------------------|
+          //  |-------------------|---------------------------------|
+          //  | Language operator |                                 |
+          //  |-------------------|        ReductionOperator        |
+          //  | C/C++   | Fortran |                                 |
+          //  |-----------------------------------------------------|
+          //  |     +   |      +  |               add               |
+          //  |     *   |      *  |               mul               |
+          //  |   max   |    max  | max/maxs/maxu/maximumf/maxnumf  |
+          //  |   min   |    min  | min/mins/minu/minimumf/minnumf  |
+          //  |     &   |   iand  |              iand               |
+          //  |     |   |    ior  |               ior               |
+          //  |     ^   |   ieor  |               xor               |
+          //  |    &&   |  .and.  |              land               |
+          //  |    ||   |   .or.  |               lor               |
+          //  |         |  .eqv.  |               eqv               |
+          //  |         | .neqv.  |              neqv               |
+          //  |-----------------------------------------------------|
           //
           //  The different max/min ReductionOperator's have different behavior
-          //  when the arguments may be NaNs or signed zeros:
-          //    * max/min - in general, produces inconsistent results
-          //      in parallel execution, because it is not commutative.
-          //      The max/min returns the second argument,
-          //      when one of the arguments is NaN,
-          //      or both arguments are zeros regardless of the sign.
+          //  for integer signedness and floating-point NaNs or signed zeros:
+          //    * max/min - in general, produces inconsistent results in parallel
+          //      execution for floating-point values, because it is not
+          //      commutative. It returns the second argument when one of the
+          //      arguments is NaN, or both arguments are zeros regardless of
+          //      the sign.
+          //    * maxs/mins - signed integer max/min.
+          //    * maxu/minu - unsigned integer max/min.
           //    * maximumf/minimumf - safe to parallelize, corresponds to
           //      maximum/minimum defined in IEEE-754-2019.
           //    * maxnumf/minnumf - safe to parallelize, corresponds to
@@ -103,12 +110,14 @@ def OpenACC_ReductionOperator
           "built-in reduction operations supported by OpenACC",
           [OpenACC_ReductionOperatorNone, OpenACC_ReductionOperatorAdd,
            OpenACC_ReductionOperatorMul, OpenACC_ReductionOperatorMax,
-           OpenACC_ReductionOperatorMin, OpenACC_ReductionOperatorAnd,
+           OpenACC_ReductionOperatorMin, OpenACC_ReductionOperatorMaxS,
+           OpenACC_ReductionOperatorMaxU, OpenACC_ReductionOperatorMinS,
+           OpenACC_ReductionOperatorMinU, OpenACC_ReductionOperatorMaximum,
+           OpenACC_ReductionOperatorMinimum, OpenACC_ReductionOperatorMaxnum,
+           OpenACC_ReductionOperatorMinnum, OpenACC_ReductionOperatorAnd,
            OpenACC_ReductionOperatorOr, OpenACC_ReductionOperatorXor,
            OpenACC_ReductionOperatorLogEqv, OpenACC_ReductionOperatorLogNeqv,
-           OpenACC_ReductionOperatorLogAnd, OpenACC_ReductionOperatorLogOr,
-           OpenACC_ReductionOperatorMaximum, OpenACC_ReductionOperatorMinimum,
-           OpenACC_ReductionOperatorMaxnum, OpenACC_ReductionOperatorMinnum]> {
+           OpenACC_ReductionOperatorLogAnd, OpenACC_ReductionOperatorLogOr]> {
   let genSpecializedAttr = 0;
   let cppNamespace = "::mlir::acc";
 }
@@ -348,6 +357,7 @@ class OpenACC_Attr<string name, string attrMnemonic,
                    list<Trait> traits = [],
                    string baseCppClass = "::mlir::Attribute">
     : AttrDef<OpenACC_Dialect, name, traits, baseCppClass> {
+  let cppIncludes = ["mlir/Dialect/OpenACC/OpenACC.h"];
   let mnemonic = attrMnemonic;
 }
 
@@ -1783,7 +1793,7 @@ def OpenACC_ReductionRecipeOp
 def OpenACC_ParallelOp
     : OpenACC_Op<"parallel",
                  [AttrSizedOperandSegments, AutomaticAllocationScope,
-                  RecursiveMemoryEffects,
+                  HasParallelRegion, RecursiveMemoryEffects,
                   DeclareOpInterfaceMethods<ComputeRegionOpInterface>,
                   DeclareOpInterfaceMethods<RegionBranchOpInterface,
                                             ["getSuccessorInputs"]>,
@@ -1819,12 +1829,12 @@ def OpenACC_ParallelOp
       OptionalAttr<DeviceTypeArrayAttr>:$waitOperandsDeviceType,
       OptionalAttr<BoolArrayAttr>:$hasWaitDevnum,
       OptionalAttr<DeviceTypeArrayAttr>:$waitOnly,
-      Variadic<IntOrIndex>:$numGangs,
+      Variadic<AnySignlessIntegerOrIndex>:$numGangs,
       OptionalAttr<DenseI32ArrayAttr>:$numGangsSegments,
       OptionalAttr<DeviceTypeArrayAttr>:$numGangsDeviceType,
-      Variadic<IntOrIndex>:$numWorkers,
+      Variadic<AnySignlessIntegerOrIndex>:$numWorkers,
       OptionalAttr<DeviceTypeArrayAttr>:$numWorkersDeviceType,
-      Variadic<IntOrIndex>:$vectorLength,
+      Variadic<AnySignlessIntegerOrIndex>:$vectorLength,
       OptionalAttr<DeviceTypeArrayAttr>:$vectorLengthDeviceType,
       Optional<I1>:$ifCond,
       Optional<I1>:$selfCond,
@@ -2180,12 +2190,12 @@ def OpenACC_KernelsOp
       OptionalAttr<DeviceTypeArrayAttr>:$waitOperandsDeviceType,
       OptionalAttr<BoolArrayAttr>:$hasWaitDevnum,
       OptionalAttr<DeviceTypeArrayAttr>:$waitOnly,
-      Variadic<IntOrIndex>:$numGangs,
+      Variadic<AnySignlessIntegerOrIndex>:$numGangs,
       OptionalAttr<DenseI32ArrayAttr>:$numGangsSegments,
       OptionalAttr<DeviceTypeArrayAttr>:$numGangsDeviceType,
-      Variadic<IntOrIndex>:$numWorkers,
+      Variadic<AnySignlessIntegerOrIndex>:$numWorkers,
       OptionalAttr<DeviceTypeArrayAttr>:$numWorkersDeviceType,
-      Variadic<IntOrIndex>:$vectorLength,
+      Variadic<AnySignlessIntegerOrIndex>:$vectorLength,
       OptionalAttr<DeviceTypeArrayAttr>:$vectorLengthDeviceType,
       Optional<I1>:$ifCond, Optional<I1>:$selfCond, UnitAttr:$selfAttr,
       Variadic<OpenACC_AnyPointerOrMappableType>:$reductionOperands,
@@ -2665,7 +2675,7 @@ def OpenACC_HostDataOp
 def OpenACC_LoopOp
     : OpenACC_Op<
           "loop", [AttrSizedOperandSegments, AutomaticAllocationScope,
-                   RecursiveMemoryEffects,
+                   HasParallelRegion, RecursiveMemoryEffects,
                    DeclareOpInterfaceMethods<ComputeRegionOpInterface>,
                    DeclareOpInterfaceMethods<LoopLikeOpInterface>,
                    DeclareOpInterfaceMethods<RegionBranchOpInterface,
@@ -2686,6 +2696,13 @@ def OpenACC_LoopOp
     such a representation makes sure no intermediate transformation such
     as Loop Invariant Code Motion breaks the property requested by the
     clause on the loop constructs.
+
+    The `tile` operands hold the sizes of the `tile` clause in source order.
+    As defined by the OpenACC specification (version 3.4, section 2.9.8), the
+    first size applies to the innermost associated loop and the last size to
+    the outermost one: with `n` sizes, the size at position `k` applies to
+    induction variable `n - 1 - k`. A size of `-1` represents `*`, an
+    implementation-defined tile size.
 
     Each `acc.loop` holds private and reduction operands which are the
     ssa values from the corresponding `acc.private` or `acc.reduction`
@@ -2721,6 +2738,12 @@ def OpenACC_LoopOp
     corresponding `device_type` attributes must be updated to maintain
     consistency between operands and their target device types.
 
+    The `vectorStatic` and `vectorUnroll` attributes hold the chunk size and
+    the unroll factor of the `static` and `unroll` arguments of the `vector`
+    clause, and `seqUnroll` holds the unroll factor of the `unroll` argument
+    of the `seq` clause. Each has one value per entry of its `DeviceType`
+    attribute. A value of `-1` represents `*`, an implementation-defined size.
+
     The `unstructured` attribute indicates that the loops inside the OpenACC
     construct contain early exits and cannot be lowered to structured MLIR
     operations. When this flag is set, the acc.loop should have no induction
@@ -2735,13 +2758,13 @@ def OpenACC_LoopOp
       OptionalAttr<DenseBoolArrayAttr>:$inclusiveUpperbound,
       OptionalAttr<I64ArrayAttr>:$collapse,
       OptionalAttr<DeviceTypeArrayAttr>:$collapseDeviceType,
-      Variadic<IntOrIndex>:$gangOperands,
+      Variadic<AnySignlessIntegerOrIndex>:$gangOperands,
       OptionalAttr<GangArgTypeArrayAttr>:$gangOperandsArgType,
       OptionalAttr<DenseI32ArrayAttr>:$gangOperandsSegments,
       OptionalAttr<DeviceTypeArrayAttr>:$gangOperandsDeviceType,
-      Variadic<IntOrIndex>:$workerNumOperands,
+      Variadic<AnySignlessIntegerOrIndex>:$workerNumOperands,
       OptionalAttr<DeviceTypeArrayAttr>:$workerNumOperandsDeviceType,
-      Variadic<IntOrIndex>:$vectorOperands,
+      Variadic<AnySignlessIntegerOrIndex>:$vectorOperands,
       OptionalAttr<DeviceTypeArrayAttr>:$vectorOperandsDeviceType,
       OptionalAttr<DeviceTypeArrayAttr>:$seq,
       OptionalAttr<DeviceTypeArrayAttr>:$independent,
@@ -2756,6 +2779,12 @@ def OpenACC_LoopOp
       Variadic<OpenACC_AnyPointerOrMappableType>:$privateOperands,
       Variadic<OpenACC_AnyPointerOrMappableType>:$firstprivateOperands,
       Variadic<AnyType>:$reductionOperands,
+      OptionalAttr<I64ArrayAttr>:$vectorStatic,
+      OptionalAttr<DeviceTypeArrayAttr>:$vectorStaticDeviceType,
+      OptionalAttr<I64ArrayAttr>:$vectorUnroll,
+      OptionalAttr<DeviceTypeArrayAttr>:$vectorUnrollDeviceType,
+      OptionalAttr<I64ArrayAttr>:$seqUnroll,
+      OptionalAttr<DeviceTypeArrayAttr>:$seqUnrollDeviceType,
       OptionalAttr<OpenACC_CombinedConstructsAttr>:$combined,
       UnitAttr:$unstructured
   );
@@ -2814,6 +2843,18 @@ def OpenACC_LoopOp
     /// device_type.
     bool hasVector(mlir::acc::DeviceType deviceType);
 
+    /// Return the chunk size of the static argument of the vector clause for
+    /// the given device_type if present. `*` is returned as -1.
+    std::optional<int64_t>
+    getVectorStaticValue(mlir::acc::DeviceType deviceType);
+    /// Return the unroll factor of the unroll argument of the vector clause
+    /// for the given device_type if present. `*` is returned as -1.
+    std::optional<int64_t>
+    getVectorUnrollValue(mlir::acc::DeviceType deviceType);
+    /// Return the unroll factor of the unroll argument of the seq clause for
+    /// the given device_type if present. `*` is returned as -1.
+    std::optional<int64_t> getSeqUnrollValue(mlir::acc::DeviceType deviceType);
+
     /// Return the value of the worker clause if present.
     mlir::Value getWorkerValue();
     /// Return the value of the worker clause for the given device_type 
@@ -2826,10 +2867,11 @@ def OpenACC_LoopOp
     /// device_type.
     bool hasWorker(mlir::acc::DeviceType deviceType);
 
-    /// Return the values of the tile clause if present.
+    /// Return the values of the tile clause if present, in clause order: the
+    /// first value is the tile size of the innermost associated loop.
     mlir::Operation::operand_range getTileValues();
     /// Return the values of the tile clause for the given device_type if
-    /// present.
+    /// present, in clause order.
     mlir::Operation::operand_range
     getTileValues(mlir::acc::DeviceType deviceType);
 
@@ -2866,7 +2908,8 @@ def OpenACC_LoopOp
     void setCollapseForDeviceTypes(MLIRContext *, llvm::ArrayRef<DeviceType>,
                                    llvm::APInt);
     // Sets the tile values for this 'loop' for a set of DeviceTypes. All of the
-    // values should be integral constants, with the '*' represented as a '-1'.
+    // values should be integral constants in clause order, with the '*'
+    // represented as a '-1'.
     void setTileForDeviceTypes(MLIRContext *, llvm::ArrayRef<DeviceType>,
                                mlir::ValueRange);
 
@@ -2956,6 +2999,12 @@ def OpenACC_LoopOp
       | `independent` custom<DeviceTypeArrayAttr>($independent)
       | `auto_` custom<DeviceTypeArrayAttr>($auto_)
       | `unstructured` $unstructured
+      | `vectorStatic` `(` custom<ArrayAttr>($vectorStatic) `)`
+      | `vectorStaticDeviceType` `(` custom<ArrayAttr>($vectorStaticDeviceType) `)`
+      | `vectorUnroll` `(` custom<ArrayAttr>($vectorUnroll) `)`
+      | `vectorUnrollDeviceType` `(` custom<ArrayAttr>($vectorUnrollDeviceType) `)`
+      | `seqUnroll` `(` custom<ArrayAttr>($seqUnroll) `)`
+      | `seqUnrollDeviceType` `(` custom<ArrayAttr>($seqUnrollDeviceType) `)`
     )
     attr-dict-with-keyword
   }];
@@ -3003,6 +3052,12 @@ def OpenACC_LoopOp
           /*privateOperands=*/{},
           /*firstprivateOperands=*/{},
           /*reductionOperands=*/{},
+          /*vectorStatic=*/nullptr,
+          /*vectorStaticDeviceType=*/nullptr,
+          /*vectorUnroll=*/nullptr,
+          /*vectorUnrollDeviceType=*/nullptr,
+          /*seqUnroll=*/nullptr,
+          /*seqUnrollDeviceType=*/nullptr,
           /*combined=*/nullptr);
       }]
     >
@@ -3013,7 +3068,7 @@ def OpenACC_LoopOp
 def OpenACC_YieldOp : OpenACC_Op<"yield", [Pure, ReturnLike, Terminator,
     ParentOneOf<["FirstprivateRecipeOp, LoopOp, ParallelOp, PrivateRecipeOp,"
                  "ReductionRecipeOp, ReductionInitOp, ReductionCombineRegionOp,"
-                 "SerialOp, AtomicUpdateOp, ComputeRegionOp"]>]> {
+                 "ReductionDestroyOp, SerialOp, AtomicUpdateOp, ComputeRegionOp"]>]> {
   let summary = "Acc yield and termination operation";
 
   let description = [{
@@ -3230,7 +3285,7 @@ def OpenACC_DeclareEnterOp : OpenACC_Op<"declare_enter",
     Example showing `acc declare create(a)`:
 
     ```mlir
-    %0 = acc.create varPtr(%a : !llvm.ptr) -> !llvm.ptr
+    %0 = acc.create varPtr(%a : !llvm.ptr) varType(i32) -> !llvm.ptr
     acc.declare_enter dataOperands(%0 : !llvm.ptr)
     ```
   }];
@@ -3262,9 +3317,9 @@ def OpenACC_DeclareExitOp : OpenACC_Op<"declare_exit",
     Example showing `acc declare device_resident(a)`:
 
     ```mlir
-    %0 = acc.getdeviceptr varPtr(%a : !llvm.ptr) -> !llvm.ptr {dataClause = #acc.data_clause<declare_device_resident>}
+    %0 = acc.getdeviceptr varPtr(%a : !llvm.ptr) varType(i32) dataClause(acc_declare_device_resident) -> !llvm.ptr
     acc.declare_exit dataOperands(%0 : !llvm.ptr)
-    acc.delete accPtr(%0 : !llvm.ptr) {dataClause = #acc.data_clause<declare_device_resident>}
+    acc.delete accPtr(%0 : !llvm.ptr) dataClause(acc_declare_device_resident)
     ```
   }];
 
@@ -3302,8 +3357,9 @@ def OpenACC_GlobalConstructorOp : OpenACC_Op<"global_ctor",
     }
     acc.global_ctor @acc_constructor {
       %0 = llvm.mlir.addressof @globalvar : !llvm.ptr
-      %1 = acc.create varPtr(%0 : !llvm.ptr) -> !llvm.ptr
+      %1 = acc.create varPtr(%0 : !llvm.ptr) varType(i32) -> !llvm.ptr
       acc.declare_enter dataOperands(%1 : !llvm.ptr)
+      acc.terminator
     }
     ```
   }];
@@ -3338,9 +3394,10 @@ def OpenACC_GlobalDestructorOp : OpenACC_Op<"global_dtor",
     }
     acc.global_dtor @acc_destructor {
       %0 = llvm.mlir.addressof @globalvar : !llvm.ptr
-      %1 = acc.getdeviceptr varPtr(%0 : !llvm.ptr) -> !llvm.ptr {dataClause = #acc.data_clause<create>}
+      %1 = acc.getdeviceptr varPtr(%0 : !llvm.ptr) varType(i32) dataClause(acc_create) -> !llvm.ptr
       acc.declare_exit dataOperands(%1 : !llvm.ptr)
-      acc.delete accPtr(%1 : !llvm.ptr) {dataClause = #acc.data_clause<create>}
+      acc.delete accPtr(%1 : !llvm.ptr) dataClause(acc_create)
+      acc.terminator
     }
     ```
   }];
@@ -3481,6 +3538,9 @@ def OpenACC_RoutineOp
 
     std::optional<::std::variant<mlir::SymbolRefAttr, mlir::StringAttr>> getBindNameValue();
     std::optional<::std::variant<mlir::SymbolRefAttr, mlir::StringAttr>> getBindNameValue(mlir::acc::DeviceType deviceType);
+
+    /// Return the effective bind name for a given target device type
+    std::optional<::std::variant<mlir::SymbolRefAttr, mlir::StringAttr>> getEffectiveBindName(mlir::acc::DeviceType targetDeviceType);
 
     // Add an entry to the 'seq' attribute for each additional device types.
     void addSeq(MLIRContext *, llvm::ArrayRef<DeviceType>);
@@ -3852,12 +3912,6 @@ def OpenACC_OnDeviceOp : OpenACC_Op<"on_device"> {
     Represents a call to the OpenACC `acc_on_device` runtime function
     (OpenACC 3.4, section 3.2.15). The result indicates whether execution is
     on the given device type.
-
-    The call is evaluated at compile time only when device specialization
-    runs and the call is inside the code being specialized. On that path, a
-    compile-time constant device type folds to a constant result. Otherwise
-    the call remains a runtime call. The device type must be one of the
-    defined accelerator types.
 
     Example:
 

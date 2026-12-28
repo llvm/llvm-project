@@ -10,8 +10,8 @@
 #define FORTRAN_COMMON_ERFC_SCALED_H_
 
 #include "flang/Common/api-attrs.h"
+#include "flang/Common/numeric-limits.h"
 #include <cmath>
-#include <limits>
 
 namespace Fortran::common {
 template <typename T> inline RT_API_ATTRS T ErfcScaled(T arg) {
@@ -39,7 +39,7 @@ template <typename T> inline RT_API_ATTRS T ErfcScaled(T arg) {
 
   constexpr T sqrtpi{1.7724538509078120380404576221783883301349L};
   constexpr T rsqrtpi{0.5641895835477562869480794515607725858440L};
-  constexpr T epsilonby2{std::numeric_limits<T>::epsilon() * 0.5};
+  constexpr T epsilonby2{common::numeric_limits<T>::epsilon() * 0.5};
   constexpr T xneg{-26.628e0};
   constexpr T xhuge{6.71e7};
   constexpr T thresh{0.46875e0};
@@ -47,7 +47,7 @@ template <typename T> inline RT_API_ATTRS T ErfcScaled(T arg) {
   constexpr T one{1.0};
   constexpr T four{4.0};
   constexpr T sixteen{16.0};
-  constexpr T xmax{1.0 / (sqrtpi * std::numeric_limits<T>::min())};
+  constexpr T xmax{1.0 / (sqrtpi * common::numeric_limits<T>::min())};
   static_assert(xmax > xhuge, "xmax must be greater than xhuge");
 
   T ysq;
@@ -106,7 +106,7 @@ template <typename T> inline RT_API_ATTRS T ErfcScaled(T arg) {
   //  fix up for negative argument, erf, etc.
   if (x < zero) {
     if (x < xneg) {
-      result = std::numeric_limits<T>::max();
+      result = common::numeric_limits<T>::max();
     } else {
       ysq = trunc(x * sixteen) / sixteen;
       del = (x - ysq) * (x + ysq);
@@ -116,5 +116,102 @@ template <typename T> inline RT_API_ATTRS T ErfcScaled(T arg) {
   }
   return result;
 }
+
+// ErfcScaledQuad() quad-precision implementation.
+
+template <typename T, typename Ops> inline T ErfcScaledQuad(T x) {
+  // Where the two branches meet.
+  //
+  // Below it, ERFC_SCALED is exp(x*x)*erfc(x) evaluated directly, which is only
+  // possible while neither factor leaves the format: exp(x*x) overflows
+  // binary128 above x = 106.567 (x*x > 16384*ln2) and erfc underflows above x =
+  // 106.536.
+  //
+  // Above it, the asymptotic expansion is used. That reaches one epsilon of
+  // binary128 from about x = 12 upwards - 1.4e-6 eps at x = 12, but still 1.3e8
+  // eps at x = 8 - so it must not be used below there.
+  //
+  // The usable window is therefore [12, 106.5], and sixteen sits with margin on
+  // both sides: the series is already good to 0.59 eps there, and the direct
+  // form is a factor of six short of overflowing.
+  constexpr T kDirectThreshold{16};
+  constexpr T kLeadingTermThreshold{0x1p64};
+  // at the direct-to-asymptotic switch, the next term is below one epsilon.
+  // Terms of the asymptotic series. Twenty-two are needed at the threshold; the
+  // series does not begin to diverge until k ~ x*x = 256, so the same count is
+  // safe everywhere above it and only grows more accurate.
+
+  // Note: experimentation shows that the series continues to converge beyond 22
+  //       iterations.
+  constexpr int kTerms{22};
+
+  // Express kNegativeThreshold and sqrt(pi), as the sum of three doubles.
+  //
+  // Not one literal: an unsuffixed literal is a double, and an L suffix would
+  // cap this at the 64-bit mantissa of x86-64 long double and put a 1e-19 floor
+  // under every result. A Q suffix would be wrong when this type is long
+  // double. Three exactly representable doubles sum to sqrt(pi) within 7.6e-17
+  // eps of binary128 and need no suffix at all.
+  constexpr T kNegativeThreshold{static_cast<T>(-.10656699022818532e+3) +
+      static_cast<T>(0.54880521371683973e-014) +
+      static_cast<T>(-.49303806576313238e-031)};
+
+  constexpr T kSqrtPi{static_cast<T>(1.772453850905516) +
+      static_cast<T>(-7.666586499825799e-17) +
+      static_cast<T>(-1.3058334907945429e-33)};
+
+  auto scaledExpOfSquare = [](T a) {
+    // exp() amplifies the rounding error of a squaring by a factor of x*x -
+    // some 250 epsilons near the threshold. So the square is taken exactly: x*x
+    // = u + e with e the FMA residual, and exp(u + e) = exp(u)*exp(e) is
+    // expanded as exp(u)*(1 + e), which suffices because e is below 1e-30 here
+    // and the dropped e*e/2 is below 1e-60.
+    //
+    // Without this the error reaches 123 eps on arguments whose square is not
+    // exactly representable - and stays near 0.4 eps on arguments whose square
+    // is, which is exactly why an accuracy test must not step by 0.5.
+    const T u{a * a};
+    const T e{Ops::fma(a, a, -u)};
+    return Ops::exp(u) * (1 + e);
+  };
+
+  auto positive = [&](T a) {
+    if (a < kDirectThreshold) {
+      return scaledExpOfSquare(a) * Ops::erfc(a);
+    }
+
+    // erfcx(a) ~ (1 - 1/(2*a^2) + 3/(4*a^4) - ...) / (a*sqrt(pi)).
+    // at a >= 2^64 the first omitted correction is at most 2^-129.
+    // avoid squaring a in that range.
+    T sum{1};
+    if (a < kLeadingTermThreshold) {
+      const T inv2x2{1 / (2 * a * a)};
+      T term{1};
+
+      for (int k{1}; k <= kTerms; ++k) {
+        const T prevSum{sum};
+        term *= -static_cast<T>(2 * k - 1) * inv2x2;
+        sum += term;
+        if (sum == prevSum) {
+          break;
+        }
+      }
+    }
+    return (sum / kSqrtPi) / a;
+  };
+
+  if (x >= 0) {
+    return positive(x);
+  }
+
+  if (x < kNegativeThreshold) {
+    return static_cast<T>(common::numeric_limits<double>::infinity());
+  }
+
+  // erfcx(-a) = 2*exp(a*a) - erfcx(a) for a >= 0.
+  const T ax{-x};
+  return 2 * scaledExpOfSquare(ax) - positive(ax);
+}
+
 } // namespace Fortran::common
 #endif // FORTRAN_COMMON_ERFC_SCALED_H_

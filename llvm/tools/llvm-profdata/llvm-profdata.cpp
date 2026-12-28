@@ -15,6 +15,7 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Debuginfod/BuildIDFetcher.h"
 #include "llvm/HTTP/HTTPClient.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/Object/Binary.h"
@@ -1707,6 +1708,7 @@ static Error mergeSampleProfile(const WeightedFileVector &Inputs,
   sampleprof::ProfileSymbolList WriterList;
   std::optional<bool> ProfileIsProbeBased;
   std::optional<bool> ProfileIsCS;
+  auto DataAccessProfData = std::make_unique<memprof::DataAccessProfData>();
   for (const auto &Input : Inputs) {
     auto FS = vfs::getRealFileSystem();
     auto ReaderOrErr = SampleProfileReader::create(Input.Filename, Context, *FS,
@@ -1763,6 +1765,10 @@ static Error mergeSampleProfile(const WeightedFileVector &Inputs,
       }
     }
 
+    if (std::unique_ptr<memprof::DataAccessProfData> DataProf =
+            Reader->takeDataAccessProfileData())
+      DataAccessProfData->merge(*DataProf, Input.Weight);
+
     if (!DropProfileSymbolList) {
       std::unique_ptr<sampleprof::ProfileSymbolList> ReaderList =
           Reader->getProfileSymbolList();
@@ -1812,6 +1818,14 @@ static Error mergeSampleProfile(const WeightedFileVector &Inputs,
   auto Buffer = std::move(*BufferOrErr);
   handleExtBinaryWriter(*Writer, OutputFormat, Buffer.get(), WriterList,
                         CompressAllSections, UseMD5, GenPartialProfile);
+
+  if (!DataAccessProfData->empty()) {
+    if (OutputFormat == PF_Text || OutputFormat == PF_Ext_Binary)
+      Writer->setDataAccessProfData(std::move(DataAccessProfData));
+    else
+      warn("data access profiles are not supported by the output format and "
+           "will be dropped");
+  }
 
   // If OutputSizeLimit is 0 (default), it is the same as write().
   if (std::error_code EC =
@@ -3437,9 +3451,8 @@ static Error showSampleProfile(ShowFormat SFormat, raw_fd_ostream &OS) {
   }
 
   if (ShowProfileSymbolList) {
-    std::unique_ptr<sampleprof::ProfileSymbolList> ReaderList =
-        Reader->getProfileSymbolList();
-    ReaderList->dump(OS);
+    if (auto ReaderList = Reader->getProfileSymbolList())
+      ReaderList->dump(OS);
   }
 
   if (ShowDetailedSummary) {
@@ -3609,7 +3622,7 @@ static Error order_main() {
       IdToPageNumber[Node.Id] = IdToPageNumber.size() / 32;
 
     SmallSet<unsigned, 0> TouchedPages;
-    unsigned Area = 0;
+    uint64_t Area = 0;
     for (auto &Trace : TestTraces) {
       for (auto Id : Trace.FunctionNameRefs) {
         auto It = IdToPageNumber.find(Id);
@@ -3620,7 +3633,8 @@ static Error order_main() {
       }
       TouchedPages.clear();
     }
-    OS << "# Total area under the page fault curve: " << (float)Area << "\n";
+    OS << "# Average area under the page fault curve: "
+       << (float)Area / TestTraces.size() << "\n";
   }
   OS << "# Warning: Mach-O may prefix symbols with \"_\" depending on the "
         "linkage and this output does not take that into account. Some "

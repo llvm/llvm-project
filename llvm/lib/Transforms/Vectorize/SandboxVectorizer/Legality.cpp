@@ -30,6 +30,14 @@ void LegalityResult::dump() const {
 }
 #endif // NDEBUG
 
+bool LegalityAnalysis::anyAtomicOrVolatile(BndlRef<Value *> Bndl) {
+  return any_of(Bndl, [](Value *V) {
+    if (auto *LI = dyn_cast<LoadInst>(V))
+      return !LI->isSimple();
+    return !cast<StoreInst>(V)->isSimple();
+  });
+}
+
 std::optional<ResultReason>
 LegalityAnalysis::notVectorizableBasedOnOpcodesAndTypes(BndlRef<Value *> Bndl) {
   auto *I0 = cast<Instruction>(Bndl[0]);
@@ -148,10 +156,14 @@ LegalityAnalysis::notVectorizableBasedOnOpcodesAndTypes(BndlRef<Value *> Bndl) {
   case Instruction::Opcode::Xor:
     return std::nullopt;
   case Instruction::Opcode::Load:
+    if (anyAtomicOrVolatile(Bndl))
+      return ResultReason::AtomicOrVolatile;
     if (VecUtils::areConsecutive<LoadInst>(Bndl, SE, DL))
       return std::nullopt;
     return ResultReason::NotConsecutive;
   case Instruction::Opcode::Store:
+    if (anyAtomicOrVolatile(Bndl))
+      return ResultReason::AtomicOrVolatile;
     if (VecUtils::areConsecutive<StoreInst>(Bndl, SE, DL))
       return std::nullopt;
     return ResultReason::NotConsecutive;
@@ -214,7 +226,8 @@ LegalityAnalysis::getHowToCollectValues(BndlRef<Value *> Bndl) const {
   return CollectDescr(std::move(Vec));
 }
 
-bool LegalityAnalysis::isAlignmentSupported(ArrayRef<Value *> Values) const {
+template <typename ValueT>
+bool LegalityAnalysis::isAlignmentSupported(BndlRef<ValueT *> Values) const {
   Value *V0 = Values[0];
   if (!isa<LoadInst>(V0) && !isa<StoreInst>(V0))
     return true;
@@ -233,10 +246,15 @@ bool LegalityAnalysis::isAlignmentSupported(ArrayRef<Value *> Values) const {
   return Supported;
 }
 
+template bool
+LegalityAnalysis::isAlignmentSupported(BndlRef<Instruction *> Values) const;
+template bool
+LegalityAnalysis::isAlignmentSupported(BndlRef<Value *> Values) const;
+
 const LegalityResult &LegalityAnalysis::canVectorize(BndlRef<Value *> Bndl,
                                                      bool SkipScheduling) {
   // If Bndl contains values other than instructions, we need to Pack.
-  if (any_of(Bndl, [](auto *V) { return !isa<Instruction>(V); }))
+  if (!LegalityAnalysis::allInstructions(Bndl))
     return createLegalityResult<Pack>(ResultReason::NotInstructions);
   // Pack if not in the same BB.
   if (LegalityAnalysis::differentBlock(Bndl))
@@ -272,6 +290,55 @@ const LegalityResult &LegalityAnalysis::canVectorize(BndlRef<Value *> Bndl,
     if (!Sched.trySchedule(IBndl))
       return createLegalityResult<Pack>(ResultReason::CantSchedule);
   }
+
+  return createLegalityResult<Widen>();
+}
+
+const LegalityResult &LegalityAnalysis::canVectorizeLSV(BndlRef<Value *> Bndl) {
+  // Check if all instructions.
+  if (!LegalityAnalysis::allInstructions(Bndl))
+    return createLegalityResult<Pack>(ResultReason::NotInstructions);
+
+  // Check if in the same BB.
+  if (LegalityAnalysis::differentBlock(Bndl))
+    return createLegalityResult<Pack>(ResultReason::DiffBBs);
+
+  // Check if instructions repeat.
+  if (!LegalityAnalysis::areUnique(Bndl))
+    return createLegalityResult<Pack>(ResultReason::RepeatedInstrs);
+
+  // Check opcodes.
+  auto Opc0 = cast<Instruction>(Bndl[0])->getOpcode();
+  if (Opc0 != Instruction::Opcode::Load && Opc0 != Instruction::Opcode::Store)
+    return createLegalityResult<Pack>(ResultReason::UnsupportedOpcodes);
+  for (auto *BndlV : drop_begin(Bndl))
+    if (cast<Instruction>(BndlV)->getOpcode() != Opc0)
+      return createLegalityResult<Pack>(ResultReason::DiffOpcodes);
+
+  // Widening would drop the atomicity or volatility of the accesses.
+  if (anyAtomicOrVolatile(Bndl))
+    return createLegalityResult<Pack>(ResultReason::AtomicOrVolatile);
+
+  // Check if the target supports the alignment of the generated vector.
+  if (!isAlignmentSupported(Bndl))
+    return createLegalityResult<Pack>(ResultReason::AlignmentNotSupported);
+
+  // Check if the loads or stores access consecutive memory.
+  bool Consecutive =
+      isa<StoreInst>(Bndl[0])
+          ? VecUtils::areConsecutive<StoreInst, Value>(Bndl, SE, DL)
+          : VecUtils::areConsecutive<LoadInst, Value>(Bndl, SE, DL);
+  if (!Consecutive)
+    return createLegalityResult<Pack>(ResultReason::NotConsecutive);
+
+  // Check scheduling.
+  // TODO: Try to remove the IBndl vector.
+  SmallVector<Instruction *, 8> IBndl;
+  IBndl.reserve(Bndl.size());
+  for (auto *V : Bndl)
+    IBndl.push_back(cast<Instruction>(V));
+  if (!Sched.trySchedule(IBndl))
+    return createLegalityResult<Pack>(ResultReason::CantSchedule);
 
   return createLegalityResult<Widen>();
 }

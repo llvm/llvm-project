@@ -13,14 +13,16 @@
 #include "lldb/Symbol/SymbolFile.h"
 
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/DebugInfo/CodeView/CVRecord.h"
 #include "llvm/DebugInfo/CodeView/SymbolRecord.h"
 #include "llvm/DebugInfo/PDB/PDBTypes.h"
 
 #include "CompileUnitIndex.h"
-#include "PdbIndex.h"
 #include "PdbAstBuilder.h"
+#include "PdbIndex.h"
 #include <optional>
+#include <set>
 
 namespace clang {
 class TagDecl;
@@ -110,7 +112,7 @@ public:
 
   size_t ParseVariablesForContext(const SymbolContext &sc) override;
 
-  void AddSymbols(Symtab &symtab) override;
+  bool AddOrModifySymbols(Symtab &symtab) override;
 
   CompilerDecl GetDeclForUID(lldb::user_id_t uid) override;
   CompilerDeclContext GetDeclContextForUID(lldb::user_id_t uid) override;
@@ -190,6 +192,8 @@ private:
       return lhs.file_addr < rhs.file_addr;
     }
   };
+  using LineSet =
+      std::set<lldb_private::LineTable::Entry, LineTableEntryComparator>;
 
   // From address range relative to function base to source line number.
   using RangeSourceLineVector =
@@ -204,6 +208,10 @@ private:
   };
 
   void BuildParentMap();
+
+  static void MarkPrologueAndEpilogue(LineSet &line_set, lldb::addr_t func_addr,
+                                      const llvm::codeview::ProcSym &proc,
+                                      bool is_arm64);
 
   uint32_t CalculateNumCompileUnits() override;
 
@@ -237,6 +245,9 @@ private:
   lldb::TypeSP CreateProcedureType(PdbTypeSymId type_id,
                                    const llvm::codeview::ProcedureRecord &pr,
                                    CompilerType ct);
+  lldb::TypeSP CreateAliasType(PdbTypeSymId type_id,
+                               const llvm::codeview::AliasRecord &record,
+                               CompilerType ct);
   lldb::TypeSP CreateClassStructUnion(PdbTypeSymId type_id,
                                       const llvm::codeview::TagRecord &record,
                                       size_t size, CompilerType ct);
@@ -248,6 +259,8 @@ private:
   lldb::TypeSP GetOrCreateType(llvm::codeview::TypeIndex ti);
   lldb::VariableSP GetOrCreateGlobalVariable(PdbGlobalSymId var_id);
   Block *GetOrCreateBlock(PdbCompilandSymId block_id);
+  lldb::VariableSP GetOrCreateLocalStaticVariable(PdbCompilandSymId scope_id,
+                                                  PdbCompilandSymId var_id);
   lldb::VariableSP GetOrCreateLocalVariable(PdbCompilandSymId scope_id,
                                             PdbCompilandSymId var_id,
                                             bool is_param,
@@ -284,6 +297,11 @@ private:
   void ParseInlineSite(PdbCompilandSymId inline_site_id, Address func_addr);
 
   std::vector<CompilerContext> GetContextForType(llvm::codeview::TypeIndex ti);
+  std::vector<CompilerContext> GetContextForTypedef(PdbGlobalSymId id);
+
+  /// Returns true if \p udt is a typedef rather than the S_UDT that is emitted
+  /// for every tag type.
+  bool IsTypedefUdt(const llvm::codeview::UDTSym &udt);
 
   /// Caches the basenames of symbols found in the globals stream.
   ///
@@ -308,6 +326,18 @@ private:
                                            PdbTypeSymId func_ty);
 
   std::string MakeFunctionCallLabel(PdbSymUid uid, llvm::StringRef lookup_name);
+
+  /// Index the S_INLINESITE records of all compile units by the name of the
+  /// function they inline.
+  void CacheInlineSiteNames();
+
+  /// Append the inlined function at the S_INLINESITE \p inline_site_id.
+  void AppendInlineSite(PdbCompilandSymId inline_site_id,
+                        SymbolContextList &sc_list);
+
+  /// Append the function referenced by the S_PROCREF/S_LPROCREF \p global.
+  void AppendFunctionForProcRef(PdbGlobalSymId global,
+                                SymbolContextList &sc_list);
 
   /// Find the S_GPROC32/S_LPROC32 record named \p qualified_name whose type is
   /// \p method_type.
@@ -351,6 +381,10 @@ private:
   std::once_flag m_cached_udt_declarations;
 
   lldb_private::UniqueCStringMap<uint32_t> m_type_base_names;
+  /// typedef basename -> Global ID(s) of its S_UDT
+  lldb_private::UniqueCStringMap<uint32_t> m_typedef_base_names;
+  /// Qualified name of a scope of a typedef -> Global ID of a typedef in it.
+  llvm::StringMap<uint32_t> m_typedef_scopes;
 
   /// mangled name/full function name -> Global ID(s)
   lldb_private::UniqueCStringMap<uint32_t> m_func_full_names;
@@ -358,6 +392,13 @@ private:
   lldb_private::UniqueCStringMap<uint32_t> m_func_base_names;
   /// method basename -> Global ID(s)
   lldb_private::UniqueCStringMap<uint32_t> m_func_method_names;
+
+  /// inlined function basename/full name/method basename -> UID(s) of its
+  /// S_INLINESITEs
+  bool m_cached_inline_site_names = false;
+  lldb_private::UniqueCStringMap<uint64_t> m_inline_site_base_names;
+  lldb_private::UniqueCStringMap<uint64_t> m_inline_site_full_names;
+  lldb_private::UniqueCStringMap<uint64_t> m_inline_site_method_names;
 
   /// global variable basename -> Global ID(s)
   lldb_private::UniqueCStringMap<uint32_t> m_global_variable_base_names;

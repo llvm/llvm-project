@@ -9,7 +9,6 @@ from lldbsuite.test import lldbutil
 
 
 class StdVectorDataFormatterTestCase(TestBase):
-    TEST_WITH_PDB_DEBUG_INFO = True
     SHARED_BUILD_TESTCASE = False
 
     def check_numbers(self, var_name, show_ptr=False):
@@ -56,7 +55,7 @@ class StdVectorDataFormatterTestCase(TestBase):
 
     def do_test(self):
         """Test that that file and class static variables display correctly."""
-        (self.target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        self.target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "break here", lldb.SBFileSpec("main.cpp", False)
         )
 
@@ -205,7 +204,7 @@ class StdVectorDataFormatterTestCase(TestBase):
 
     def do_test_ref_and_ptr(self):
         """Test that that file and class static variables display correctly."""
-        (self.target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        self.target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Stop here to check by ref", lldb.SBFileSpec("main.cpp", False)
         )
 

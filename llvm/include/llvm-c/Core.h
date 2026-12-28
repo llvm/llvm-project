@@ -2891,6 +2891,24 @@ LLVM_C_ABI void LLVMSetUnnamedAddress(LLVMValueRef Global,
                                       LLVMUnnamedAddr UnnamedAddr);
 
 /**
+ * Returns whether the global value is marked as dso_local, i.e. whether it
+ * will resolve to a symbol within the same linkage unit.
+ *
+ * @see llvm::GlobalValue::isDSOLocal()
+ */
+LLVM_C_ABI LLVMBool LLVMIsDSOLocal(LLVMValueRef Global);
+
+/**
+ * Sets whether the global value is marked as dso_local.
+ *
+ * Note that globals with local linkage or non-default visibility are always
+ * implicitly dso_local.
+ *
+ * @see llvm::GlobalValue::setDSOLocal()
+ */
+LLVM_C_ABI void LLVMSetDSOLocal(LLVMValueRef Global, LLVMBool IsDSOLocal);
+
+/**
  * Returns the "value type" of a global value.  This differs from the formal
  * type of a global value which is always a pointer type.
  *
@@ -3580,6 +3598,14 @@ LLVM_C_ABI LLVMValueRef LLVMMetadataAsValue(LLVMContextRef C,
  * Obtain a Value as a Metadata.
  */
 LLVM_C_ABI LLVMMetadataRef LLVMValueAsMetadata(LLVMValueRef Val);
+
+/**
+ * Return a string representation of the metadata. Use
+ * LLVMDisposeMessage to free the string.
+ *
+ * @see llvm::Metadata::print()
+ */
+LLVM_C_ABI char *LLVMPrintMetadataToString(LLVMMetadataRef MD);
 
 /**
  * Obtain the underlying string from a MDString value.
@@ -4611,11 +4637,16 @@ LLVM_C_ABI const unsigned *LLVMGetIndices(LLVMValueRef Inst);
  * @{
  */
 
-LLVM_C_ABI LLVMBuilderRef LLVMCreateBuilderInContext(LLVMContextRef C);
+LLVM_C_ABI
+LLVM_ATTRIBUTE_C_DEPRECATED(
+    LLVMBuilderRef LLVMCreateBuilderInContext(LLVMContextRef C),
+    "Use LLVMCreateBuilderForModule instead");
 LLVM_C_ABI
 LLVM_ATTRIBUTE_C_DEPRECATED(LLVMBuilderRef LLVMCreateBuilder(void),
                             "Use of the global context is deprecated, use "
-                            "LLVMCreateBuilderInContext instead");
+                            "LLVMCreateBuilderForModule instead");
+
+LLVM_C_ABI LLVMBuilderRef LLVMCreateBuilderForModule(LLVMModuleRef M);
 /**
  * Set the builder position before Instr but after any attached debug records,
  * or if Instr is null set the position to the end of Block.
@@ -5050,6 +5081,27 @@ LLVM_C_ABI LLVMValueRef LLVMBuildGEPWithNoWrapFlags(
 LLVM_C_ABI LLVMValueRef LLVMBuildStructGEP2(LLVMBuilderRef B, LLVMTypeRef Ty,
                                             LLVMValueRef Pointer, unsigned Idx,
                                             const char *Name);
+
+/**
+ * Create an unscaled ptradd instruction, currently represented as
+ * getelementptr i8.
+ *
+ * @see llvm::IRBuilderBase::CreatePtrAdd()
+ */
+LLVM_C_ABI LLVMValueRef LLVMBuildPtrAdd(LLVMBuilderRef B, LLVMValueRef Pointer,
+                                        LLVMValueRef Offset, const char *Name,
+                                        LLVMGEPNoWrapFlags NoWrapFlags);
+
+/**
+ * Create a scaled ptradd instruction, currently represented as
+ * getelementptr [Scale x i8].
+ *
+ * @see llvm::IRBuilderBase::CreateScaledPtrAdd()
+ */
+LLVM_C_ABI LLVMValueRef LLVMBuildScaledPtrAdd(
+    LLVMBuilderRef B, LLVMValueRef Pointer, uint64_t Scale, LLVMValueRef Offset,
+    const char *Name, LLVMGEPNoWrapFlags NoWrapFlags);
+
 LLVM_C_ABI LLVMValueRef LLVMBuildGlobalString(LLVMBuilderRef B, const char *Str,
                                               const char *Name);
 /**

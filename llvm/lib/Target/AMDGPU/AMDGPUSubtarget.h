@@ -21,6 +21,35 @@
 
 namespace llvm {
 
+namespace AMDGPU {
+// DPP/Iterative option enables the atomic optimizer with given strategy
+// whereas None disables the atomic optimizer.
+enum class ScanOptions { DPP, Iterative, None };
+
+enum class AntiHintRule {
+  None,
+  MFMAWAW,
+  MFMAWAR,
+  WMMAWARAB,
+  SWMMACWARIndex,
+  WMMAWAW,
+  TransWAR,
+  MemAddrWAR,
+  VAVdstWAR,
+  All,
+};
+
+enum class CarriedLatency { Off, Fence, All };
+
+enum class LDSLoweringKind { module, table, kernel, hybrid };
+} // namespace AMDGPU
+} // namespace llvm
+
+#define OPTIONS_STRUCT_DECL
+#include "AMDGPUOptions.inc"
+
+namespace llvm {
+
 enum AMDGPUDwarfFlavour : unsigned;
 class Function;
 class Instruction;
@@ -31,10 +60,6 @@ class AMDGPUSubtarget {
 public:
   enum Generation {
     INVALID = 0,
-    R600 = 1,
-    R700 = 2,
-    EVERGREEN = 3,
-    NORTHERN_ISLANDS = 4,
     SOUTHERN_ISLANDS = 5,
     SEA_ISLANDS = 6,
     VOLCANIC_ISLANDS = 7,
@@ -46,16 +71,15 @@ public:
   };
 
 private:
+  const AMDGPUOptions &CLOpts;
   const Triple &TargetTriple;
 
 protected:
-  bool HasMulI24 = true;
-  bool HasMulU24 = true;
   bool HasSMulHi = false;
   bool HasFminFmaxLegacy = true;
 
   unsigned NumWorkGroupSIMDs = 4;
-  // Set from TableGen subtarget features; R600Subtarget sets it directly.
+  // Set from TableGen subtarget features.
   unsigned MaxWavesPerEU = 0;
   unsigned LocalMemorySize = 0;
   unsigned AddressableLocalMemorySize = 0;
@@ -65,7 +89,10 @@ protected:
   unsigned FlatOffsetBitWidth = 0;
 
 public:
-  AMDGPUSubtarget(const Triple &TT) : TargetTriple(TT) {}
+  AMDGPUSubtarget(const Triple &TT, const AMDGPUOptions &CLOpts)
+      : CLOpts(CLOpts), TargetTriple(TT) {}
+
+  const AMDGPUOptions &getCLOpts() const { return CLOpts; }
 
   static const AMDGPUSubtarget &get(const MachineFunction &MF);
   static const AMDGPUSubtarget &get(const TargetMachine &TM,
@@ -82,6 +109,10 @@ public:
   /// \returns Subtarget's default values if explicitly requested values cannot
   /// be converted to integer, or violate subtarget's specifications.
   std::pair<unsigned, unsigned> getFlatWorkGroupSizes(const Function &F) const;
+
+  /// \returns true if the maximum flat work-group size for \p F is at most the
+  /// wavefront size, so a work-group may fit in a single wavefront.
+  bool isSingleWavefrontWorkgroup(const Function &F) const;
 
   /// \returns The required size of workgroups that will be used to execute \p F
   /// in the \p Dim dimension, if it is known (from `!reqd_work_group_size`
@@ -179,8 +210,6 @@ public:
     return isAmdHsaOS() || isMesaKernel(F);
   }
 
-  bool isGCN() const { return TargetTriple.isAMDGCN(); }
-
   //==---------------------------------------------------------------------===//
   // TableGen-generated feature getters.
   //==---------------------------------------------------------------------===//
@@ -197,14 +226,6 @@ public:
   // supported and the support for fake True16 instructions is removed.
   bool useRealTrue16Insts() const {
     return hasTrue16BitInsts() && enableRealTrue16Insts();
-  }
-
-  bool hasMulI24() const {
-    return HasMulI24;
-  }
-
-  bool hasMulU24() const {
-    return HasMulU24;
   }
 
   bool hasSMulHi() const {

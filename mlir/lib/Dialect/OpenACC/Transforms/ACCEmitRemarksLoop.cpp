@@ -13,6 +13,7 @@
 
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/OpenACC/Analysis/OpenACCSupport.h"
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/OpenACCParMapping.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtilsLoop.h"
@@ -23,19 +24,14 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCEMITREMARKSLOOP
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-emit-remarks-loop"
 
 using namespace mlir;
 
 namespace {
-
 static bool
 computeRegionInSpecializedAccRoutine(acc::ComputeRegionOp computeRegion) {
   if (auto func = computeRegion->getParentOfType<FunctionOpInterface>())
@@ -158,8 +154,13 @@ class ACCEmitRemarksLoop
 public:
   using ACCEmitRemarksLoopBase<ACCEmitRemarksLoop>::ACCEmitRemarksLoopBase;
 
+  void getDependentDialects(DialectRegistry &registry) const override {
+    ACCEmitRemarksLoopBase<ACCEmitRemarksLoop>::getDependentDialects(registry);
+    acc::registerAllExtensions(registry);
+  }
+
   void runOnOperation() override {
-    func::FuncOp func = getOperation();
+    FunctionOpInterface func = getOperation();
     acc::OpenACCSupport &accSupport = getAnalysis<acc::OpenACCSupport>();
     acc::DefaultACCToGPUMappingPolicy policy;
     if (gpuDimSeparator.empty())
@@ -179,5 +180,4 @@ public:
     });
   }
 };
-
 } // namespace
