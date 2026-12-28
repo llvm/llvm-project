@@ -294,6 +294,14 @@ namespace std {
     typedef __vector_iterator<T, const T *, const T &> const_iterator;
 
     vector() : _start(0), _finish(0), _end_of_storage(0) {}
+#ifdef STD_VECTOR_INLINE_GROWTH
+    // Leaves spare capacity, so 'push_back' does not reallocate.
+    explicit vector(size_type n)
+        : _start(new T[2 * n]), _finish(_start + n),
+          _end_of_storage(_start + 2 * n) {}
+#else
+    explicit vector(size_type n);
+#endif
     template <typename InputIterator>
     vector(InputIterator first, InputIterator last);
     vector(const vector &other);
@@ -303,6 +311,14 @@ namespace std {
     size_t size() const {
       return size_t(_finish - _start);
     }
+    size_t capacity() const;
+    void reserve(size_t n);
+    void resize(size_t n);
+    void shrink_to_fit();
+    T *data();
+    const T *data() const;
+    T &at(size_t n);
+    const T &at(size_t n) const;
 
     vector& operator=(const vector &other);
     vector& operator=(vector &&other);
@@ -315,8 +331,22 @@ namespace std {
 
     void clear();
 
+#ifdef STD_VECTOR_INLINE_GROWTH
+    void __grow();
+    void push_back(const T &value) {
+      if (_finish == _end_of_storage)
+        __grow();
+      *_finish++ = value;
+    }
+    void push_back(T &&value) {
+      if (_finish == _end_of_storage)
+        __grow();
+      *_finish++ = static_cast<T &&>(value);
+    }
+#else
     void push_back(const T &value);
     void push_back(T &&value);
+#endif
     template<class... Args>
     void emplace_back(Args&&... args);
     void pop_back();
