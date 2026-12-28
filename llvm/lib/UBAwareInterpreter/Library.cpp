@@ -24,6 +24,20 @@ static uint64_t getMaxAlign(const DataLayout &DL, unsigned AS) {
   return DL.getPointerABIAlignment(AS).value() >= 8 ? 16 : 8;
 }
 
+/// Return true if the half-open byte ranges `[P1, P1 + Len1)` and
+/// `[P2, P2 + Len2)` overlap. Compare raw pointer addresses directly (relying
+/// on llubi assigning disjoint global address ranges to distinct
+/// MemoryObjects) to avoid an extra verifyMemAccess call just to obtain the
+/// MemoryObject after readCString has already validated the source range.
+static bool checkOverlap(const Pointer &P1, uint64_t Len1, const Pointer &P2,
+                         uint64_t Len2) {
+  if (Len1 == 0 || Len2 == 0)
+    return false;
+  const uint64_t Start1 = P1.address().getZExtValue();
+  const uint64_t Start2 = P2.address().getZExtValue();
+  return Start1 < Start2 ? (Start2 - Start1) < Len1 : (Start1 - Start2) < Len2;
+}
+
 Library::Library(Context &Ctx, EventHandler &Handler, const DataLayout &DL,
                  ExecutorBase &Executor)
     : Ctx(Ctx), Handler(Handler), DL(DL), Executor(Executor) {}
@@ -179,23 +193,20 @@ AnyValue Library::executeMemcmp(ArrayRef<AnyValue> Args, Type *RetTy) {
   // UndefValueBehavior and any poison byte propagates poison (matching
   // SimplifyLibCalls lowering of memcmp to load + sub/icmp).
   Type *I8Ty = Type::getInt8Ty(Ctx.getContext());
-  ArrayRef<Byte> B1 = MO1->getBytes().slice(Off1, Len);
-  ArrayRef<Byte> B2 = MO2->getBytes().slice(Off2, Len);
-  std::optional<int64_t> FirstDiff;
+  std::optional<int> FirstDiff;
   for (uint64_t I = 0; I != Len; ++I) {
-    AnyValue V1 = Ctx.fromBytes(B1.slice(I, 1), I8Ty);
-    AnyValue V2 = Ctx.fromBytes(B2.slice(I, 1), I8Ty);
+    AnyValue V1 = Ctx.load(*MO1, Off1 + I, I8Ty);
+    AnyValue V2 = Ctx.load(*MO2, Off2 + I, I8Ty);
     if (V1.isPoison() || V2.isPoison())
       return AnyValue::poison();
     if (!FirstDiff) {
-      int64_t Diff = static_cast<int64_t>(V1.asInteger().getZExtValue()) -
-                     static_cast<int64_t>(V2.asInteger().getZExtValue());
-      if (Diff != 0)
-        FirstDiff = Diff;
+      uint8_t C1 = V1.asInteger().getZExtValue();
+      uint8_t C2 = V2.asInteger().getZExtValue();
+      if (C1 != C2)
+        FirstDiff = static_cast<int>(C1) - static_cast<int>(C2);
     }
   }
-  return AnyValue(APInt(RetBW, static_cast<uint64_t>(FirstDiff.value_or(0)),
-                        /*isSigned=*/true));
+  return AnyValue(APInt(RetBW, FirstDiff.value_or(0), /*isSigned=*/true));
 }
 
 AnyValue Library::executeStrlen(ArrayRef<AnyValue> Args, Type *RetTy) {
@@ -214,15 +225,38 @@ AnyValue Library::executeStrcmp(ArrayRef<AnyValue> Args, Type *RetTy,
     if (*MaxLen == 0)
       return AnyValue(APInt(RetBW, 0));
   }
-  auto S1 = Executor.readCString(Args[0].asPointer(), MaxLen);
-  if (!S1)
-    return AnyValue::poison();
-  auto S2 = Executor.readCString(Args[1].asPointer(), MaxLen);
-  if (!S2)
-    return AnyValue::poison();
-  int Cmp = S1->compare(*S2);
-  int64_t Res = Cmp < 0 ? -1 : (Cmp > 0 ? 1 : 0);
-  return AnyValue(APInt(RetBW, static_cast<uint64_t>(Res), /*isSigned=*/true));
+
+  const Pointer &P1 = Args[0].asPointer();
+  const Pointer &P2 = Args[1].asPointer();
+  const APInt &Addr1 = P1.address();
+  const APInt &Addr2 = P2.address();
+  Type *I8Ty = Type::getInt8Ty(Ctx.getContext());
+
+  for (uint64_t Offset = 0; !MaxLen || Offset < *MaxLen; ++Offset) {
+    auto [MO1, Off1] = Executor.verifyMemAccess(
+        P1.getWithNewAddr(Addr1 + Offset), 1, Align(1), /*IsStore=*/false);
+    if (!MO1)
+      return AnyValue::poison();
+    auto [MO2, Off2] = Executor.verifyMemAccess(
+        P2.getWithNewAddr(Addr2 + Offset), 1, Align(1), /*IsStore=*/false);
+    if (!MO2)
+      return AnyValue::poison();
+
+    AnyValue V1 = Ctx.load(*MO1, Off1, I8Ty);
+    AnyValue V2 = Ctx.load(*MO2, Off2, I8Ty);
+    if (V1.isPoison() || V2.isPoison())
+      return AnyValue::poison();
+
+    uint8_t C1 = V1.asInteger().getZExtValue();
+    uint8_t C2 = V2.asInteger().getZExtValue();
+    if (C1 != C2) {
+      int Diff = static_cast<int>(C1) - static_cast<int>(C2);
+      return AnyValue(APInt(RetBW, Diff, /*isSigned=*/true));
+    }
+    if (C1 == 0)
+      return AnyValue(APInt(RetBW, 0));
+  }
+  return AnyValue(APInt(RetBW, 0));
 }
 
 AnyValue Library::executeStrcpy(ArrayRef<AnyValue> Args) {
@@ -234,6 +268,12 @@ AnyValue Library::executeStrcpy(ArrayRef<AnyValue> Args) {
                                                   Align(1), /*IsStore=*/true);
   if (!DstMO)
     return AnyValue::poison();
+  if (checkOverlap(Args[0].asPointer(), CopyLen, Args[1].asPointer(),
+                   CopyLen)) {
+    Executor.reportImmediateUB()
+        << "strcpy with overlapping source and destination.";
+    return AnyValue::poison();
+  }
   Ctx.storeRawBytes(*DstMO, DstOff, Str->c_str(), CopyLen);
   return Args[0];
 }
@@ -249,6 +289,12 @@ AnyValue Library::executeStrncpy(ArrayRef<AnyValue> Args) {
                                                   Align(1), /*IsStore=*/true);
   if (!DstMO)
     return AnyValue::poison();
+  const uint64_t SrcReadLen = std::min<uint64_t>(Str->size() + 1, N);
+  if (checkOverlap(Args[0].asPointer(), N, Args[1].asPointer(), SrcReadLen)) {
+    Executor.reportImmediateUB()
+        << "strncpy with overlapping source and destination.";
+    return AnyValue::poison();
+  }
   const uint64_t CopyBytes = std::min<uint64_t>(Str->size(), N);
   if (CopyBytes > 0)
     Ctx.storeRawBytes(*DstMO, DstOff, Str->data(), CopyBytes);

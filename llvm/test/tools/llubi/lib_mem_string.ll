@@ -6,6 +6,7 @@ target triple = "x86_64-unknown-linux-gnu"
 @.str.abc = private unnamed_addr constant [4 x i8] c"abc\00", align 1
 @.str.abd = private unnamed_addr constant [4 x i8] c"abd\00", align 1
 @.str.hi = private unnamed_addr constant [3 x i8] c"hi\00", align 1
+@.str.a = private unnamed_addr constant [4 x i8] c"a\00\00\00", align 1
 
 declare void @bzero(ptr, i64)
 declare i32 @memcmp(ptr, ptr, i64)
@@ -43,10 +44,24 @@ define i32 @main() {
   %cp3 = call ptr @strncpy(ptr %buf, ptr @.str.abc, i64 2)
   %cp3_ncmp = call i32 @strncmp(ptr %cp3, ptr @.str.abc, i64 2)
 
+  ; strncmp must stop at the first differing byte without reading uninit tail.
+  %uninit_b = alloca [4 x i8], align 1
+  store i8 98, ptr %uninit_b, align 1
+  %ncmp_short = call i32 @strncmp(ptr @.str.a, ptr %uninit_b, i64 4)
+
+  ; strncpy only reads up to the NUL terminator, so [0, 2) and [2, 7) do not overlap.
+  %nbuf = alloca [8 x i8], align 1
+  store i8 97, ptr %nbuf, align 1
+  %nbuf1 = getelementptr inbounds i8, ptr %nbuf, i64 1
+  store i8 0, ptr %nbuf1, align 1
+  %nbuf2 = getelementptr inbounds i8, ptr %nbuf, i64 2
+  %cp4 = call ptr @strncpy(ptr %nbuf2, ptr %nbuf, i64 5)
+  %cp4_cmp = call i32 @strcmp(ptr %cp4, ptr @.str.a)
+
   ret i32 0
 }
 ; CHECK: Entering function: main
-; CHECK-NEXT:   %buf = alloca [6 x i8], align 1 => ptr 0x16 [buf]
+; CHECK-NEXT:   %buf = alloca [6 x i8], align 1 => ptr 0x1B [buf]
 ; CHECK-NEXT:   call void @bzero(ptr %buf, i64 6)
 ; CHECK-NEXT:   %z0 = load i8, ptr %buf, align 1 => i8 0
 ; CHECK-NEXT:   %len = call i64 @strlen(ptr @.str.abc) => i64 3
@@ -59,13 +74,23 @@ define i32 @main() {
 ; CHECK-NEXT:   %mc_eq = call i32 @memcmp(ptr @.str.abc, ptr @.str.abd, i64 2) => i32 0
 ; CHECK-NEXT:   %mc_lt = call i32 @memcmp(ptr @.str.abc, ptr @.str.abd, i64 3) => i32 -1
 ; CHECK-NEXT:   %mc_zero = call i32 @memcmp(ptr null, ptr null, i64 0) => i32 0
-; CHECK-NEXT:   %cp1 = call ptr @strcpy(ptr %buf, ptr @.str.abc) => ptr 0x16 [buf]
+; CHECK-NEXT:   %cp1 = call ptr @strcpy(ptr %buf, ptr @.str.abc) => ptr 0x1B [buf]
 ; CHECK-NEXT:   %cp1_cmp = call i32 @strcmp(ptr %cp1, ptr @.str.abc) => i32 0
-; CHECK-NEXT:   %cp2 = call ptr @strncpy(ptr %buf, ptr @.str.hi, i64 5) => ptr 0x16 [buf]
-; CHECK-NEXT:   %pad_byte = getelementptr inbounds i8, ptr %cp2, i64 4 => ptr 0x1A [buf + 4]
+; CHECK-NEXT:   %cp2 = call ptr @strncpy(ptr %buf, ptr @.str.hi, i64 5) => ptr 0x1B [buf]
+; CHECK-NEXT:   %pad_byte = getelementptr inbounds i8, ptr %cp2, i64 4 => ptr 0x1F [buf + 4]
 ; CHECK-NEXT:   %pad_val = load i8, ptr %pad_byte, align 1 => i8 0
 ; CHECK-NEXT:   %cp2_len = call i64 @strlen(ptr %cp2) => i64 2
-; CHECK-NEXT:   %cp3 = call ptr @strncpy(ptr %buf, ptr @.str.abc, i64 2) => ptr 0x16 [buf]
+; CHECK-NEXT:   %cp3 = call ptr @strncpy(ptr %buf, ptr @.str.abc, i64 2) => ptr 0x1B [buf]
 ; CHECK-NEXT:   %cp3_ncmp = call i32 @strncmp(ptr %cp3, ptr @.str.abc, i64 2) => i32 0
+; CHECK-NEXT:   %uninit_b = alloca [4 x i8], align 1 => ptr 0x22 [uninit_b]
+; CHECK-NEXT:   store i8 98, ptr %uninit_b, align 1
+; CHECK-NEXT:   %ncmp_short = call i32 @strncmp(ptr @.str.a, ptr %uninit_b, i64 4) => i32 -1
+; CHECK-NEXT:   %nbuf = alloca [8 x i8], align 1 => ptr 0x27 [nbuf]
+; CHECK-NEXT:   store i8 97, ptr %nbuf, align 1
+; CHECK-NEXT:   %nbuf1 = getelementptr inbounds i8, ptr %nbuf, i64 1 => ptr 0x28 [nbuf + 1]
+; CHECK-NEXT:   store i8 0, ptr %nbuf1, align 1
+; CHECK-NEXT:   %nbuf2 = getelementptr inbounds i8, ptr %nbuf, i64 2 => ptr 0x29 [nbuf + 2]
+; CHECK-NEXT:   %cp4 = call ptr @strncpy(ptr %nbuf2, ptr %nbuf, i64 5) => ptr 0x29 [nbuf + 2]
+; CHECK-NEXT:   %cp4_cmp = call i32 @strcmp(ptr %cp4, ptr @.str.a) => i32 0
 ; CHECK-NEXT:   ret i32 0
 ; CHECK-NEXT: Exiting function: main

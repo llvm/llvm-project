@@ -40,7 +40,7 @@ class Library {
   AnyValue executeMemcmp(ArrayRef<AnyValue> Args, Type *RetTy);
   /// Execute C strlen(s) via ExecutorBase::readCString.
   AnyValue executeStrlen(ArrayRef<AnyValue> Args, Type *RetTy);
-  /// Execute C strcmp(s1, s2) / strncmp(s1, s2, n) via readCString.
+  /// Execute C strcmp(s1, s2) / strncmp(s1, s2, n) byte-by-byte.
   AnyValue executeStrcmp(ArrayRef<AnyValue> Args, Type *RetTy, bool Bounded);
   /// Execute C strcpy(dst, src) via readCString + checked range write.
   AnyValue executeStrcpy(ArrayRef<AnyValue> Args);
