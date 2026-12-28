@@ -1510,7 +1510,7 @@ TEST_F(SampleProfTest, SkipProfileSymbolListExtBinary) {
   ASSERT_TRUE(NoError(TrackingReader.readProfileHeader()));
   TrackingReader.setModule(&M);
   TrackingReader.setReadProfileSymbolList(false);
-  ASSERT_TRUE(NoError(TrackingReader.read()));
+  ASSERT_TRUE(NoError(TrackingReader.SampleProfileReader::read()));
   EXPECT_FALSE(TrackingReader.SawProfileSymbolList);
   EXPECT_FALSE(TrackingReader.hasProfileSymbolList());
   const FunctionSamples *ReadFooSkipped = TrackingReader.getSamplesFor("foo");
