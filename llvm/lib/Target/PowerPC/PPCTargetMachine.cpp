@@ -71,7 +71,7 @@ LLVMInitializePowerPCTarget() {
   initializePPCReduceCRLogicalsPass(PR);
   initializePPCBranchSelectorLegacyPass(PR);
   initializePPCBranchCoalescingPass(PR);
-  initializePPCBoolRetToIntPass(PR);
+  initializePPCBoolRetToIntLegacyPass(PR);
   initializePPCPreEmitPeepholePass(PR);
   initializePPCTLSDynamicCallPass(PR);
   initializePPCMIPeepholePass(PR);
@@ -356,7 +356,7 @@ TargetPassConfig *PPCTargetMachine::createPassConfig(PassManagerBase &PM) {
 
 void PPCPassConfig::addIRPasses() {
   if (TM->getOptLevel() != CodeGenOptLevel::None)
-    addPass(createPPCBoolRetToIntPass());
+    addPass(createPPCBoolRetToIntLegacyPass());
   addPass(createAtomicExpandLegacyPass());
 
   // Lower generic MASSV routines to PowerPC subtarget-specific entries.

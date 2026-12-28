@@ -451,13 +451,20 @@ bool EhFrameHeader::updateAllocSize(Ctx &ctx) {
   // will not need another iteration.
   EhFrameSection *ehFrame = ctx.in.ehFrame.get();
 
-  // Determine if 64-bit encodings are needed.
+  // Determine if 64-bit encodings are needed. If all sections are in range, so
+  // are the FDEs and their PCs.
+  int64_t hdrVA = getVA();
   std::atomic<bool> newLarge =
-      !isInt<32>(ehFrame->getParent()->addr - getVA() - 4);
-  forEachFde([&](size_t, int64_t pcRel, int64_t fdeVARel) {
-    if (!isInt<32>(pcRel) || !isInt<32>(fdeVARel))
-      newLarge = true;
-  });
+      !isInt<32>(ehFrame->getParent()->addr - hdrVA - 4);
+  if (llvm::any_of(ctx.outputSections, [=](OutputSection *osec) {
+        return (osec->flags & SHF_ALLOC) &&
+               (!isInt<32>(osec->addr - hdrVA) ||
+                !isInt<32>(osec->addr + osec->size - hdrVA));
+      }))
+    forEachFde([&](size_t, int64_t pcRel, int64_t fdeVARel) {
+      if (!isInt<32>(pcRel) || !isInt<32>(fdeVARel))
+        newLarge = true;
+    });
   large = newLarge;
 
   // Compute size.
