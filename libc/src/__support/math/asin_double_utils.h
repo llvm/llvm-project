@@ -31,9 +31,16 @@ namespace asin_double_internal {
 using DoubleDouble = fputil::DoubleDouble;
 using FPBits = fputil::FPBits<double>;
 
-// DoubleDouble representation of pi/2 (shared with atan2_utils.h):
+// DoubleDouble representations of pi and pi/2 (shared with atan2_utils.h):
+LIBC_INLINE_VAR constexpr DoubleDouble PI = {0x1.1a62633145c07p-53,
+                                             0x1.921fb54442d18p+1};
 LIBC_INLINE_VAR constexpr DoubleDouble PI_OVER_2 = {0x1.1a62633145c07p-54,
                                                     0x1.921fb54442d18p+0};
+
+// Base constant for acos(x) on 0.5 < |x| < 1.0 indexed by sign bit of x:
+//   x > 0:  acos(x) = 2 * sqrt(u) * F(u)        (base = 0)
+//   x < 0:  acos(x) = pi - 2 * sqrt(u) * F(u)   (base = pi)
+LIBC_INLINE_VAR constexpr DoubleDouble ACOS_LARGE_BASE[2] = {{0.0, 0.0}, PI};
 
 // Piecewise degree-7 polynomial approximations of:
 //   F_i(t) = asin(sqrt(i / 64 + t)) / sqrt(i / 64 + t)

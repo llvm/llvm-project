@@ -12,7 +12,14 @@ exports_files(["libc_math_test_rules.bzl"])
 
 licenses(["notice"])
 
-math_mpfr_test(name = "acos")
+math_mpfr_test(
+    name = "acos",
+    deps = [
+        "//libc/src/__support:common",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:acos_double_eval",
+    ],
+)
 
 math_mpfr_test(
     name = "acosbf16",

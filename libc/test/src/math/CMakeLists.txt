@@ -3137,6 +3137,11 @@ add_fp_unittest(
   SRCS
     acos_test.cpp
   DEPENDS
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.acos_double_eval
     libc.src.math.acos
 )
 

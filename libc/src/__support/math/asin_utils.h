@@ -40,12 +40,6 @@ LIBC_INLINE LIBC_CONSTEXPR float asin_eval_float(float xsq) {
 using DoubleDouble = fputil::DoubleDouble;
 using DFloat128 = fputil::DyadicFloat<128>;
 
-LIBC_INLINE_VAR constexpr DoubleDouble PI = {0x1.1a62633145c07p-53,
-                                             0x1.921fb54442d18p1};
-
-LIBC_INLINE_VAR constexpr DoubleDouble PI_OVER_TWO = {0x1.1a62633145c07p-54,
-                                                      0x1.921fb54442d18p0};
-
 // > Q = fpminimax(asin(x)/x, [|0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24|],
 //                 [|1, D...|], [0, 0.5]);
 // > dirtyinfnorm((asin(x) - x*Q)/x, [0, 0.5]);
@@ -596,12 +590,6 @@ LIBC_INLINE_VAR constexpr DFloat128 ASIN_COEFFS_F128[17][16] = {
         {Sign::POS, -129, 0x9d19c289'fc0e8aa4'f351418b'b760ce90_u128},
     },
 };
-
-LIBC_INLINE_VAR constexpr DFloat128 PI_OVER_TWO_F128 = {
-    Sign::POS, -127, 0xc90fdaa2'2168c234'c4c6628b'80dc1cd1_u128};
-
-LIBC_INLINE_VAR constexpr DFloat128 PI_F128 = {
-    Sign::POS, -126, 0xc90fdaa2'2168c234'c4c6628b'80dc1cd1_u128};
 
 LIBC_INLINE constexpr DFloat128 asin_eval(const DFloat128 &u, unsigned idx) {
   return fputil::polyeval(u, ASIN_COEFFS_F128[idx][0], ASIN_COEFFS_F128[idx][1],
