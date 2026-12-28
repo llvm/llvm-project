@@ -143,8 +143,7 @@ struct AMDGPUIncomingArgHandler : public CallLowering::IncomingValueHandler {
     IncomingValueHandler::assignValueToReg(ValVReg, PhysReg, VA);
   }
 
-  void readLaneToSGPR(Register ValVReg, Register PhysReg,
-                      const CCValAssign &VA) {
+  void readLaneToSGPR(Register ValVReg, Register PhysReg) {
     // Handle inreg parameters passed through VGPRs due to SGPR exhaustion.
     // When SGPRs are exhausted, the calling convention may allocate inreg
     // parameters to VGPRs. We insert readfirstlane to move the value from
@@ -156,25 +155,9 @@ struct AMDGPUIncomingArgHandler : public CallLowering::IncomingValueHandler {
     // because the inreg attribute information is not preserved in MIR. We could
     // use WWM_COPY (or similar instructions) and mark it as foldable to enable
     // later optimization passes to eliminate the redundant readfirstlane.
-    if (VA.getLocVT().getSizeInBits() < 32) {
-      auto Copy = MIRBuilder.buildCopy(LLT::integer(32), PhysReg);
-      auto ToSGPR = MIRBuilder
-                        .buildIntrinsic(Intrinsic::amdgcn_readfirstlane,
-                                        {MRI.getType(Copy.getReg(0))})
-                        .addReg(Copy.getReg(0));
-      auto Extended =
-          buildExtensionHint(VA, ToSGPR.getReg(0), LLT(VA.getLocVT()));
-      LLT ValTy = MRI.getType(ValVReg);
-      if (ValTy.isInteger()) {
-        MIRBuilder.buildTrunc(ValVReg, Extended);
-      } else {
-        auto Trunc = MIRBuilder.buildTrunc(LLT::integer(ValTy.getSizeInBits()),
-                                           Extended);
-        MIRBuilder.buildBitcast(ValVReg, Trunc);
-      }
-      return;
-    }
-
+    //
+    // An inreg argument is always promoted to at least 32-bit by the calling
+    // convention, so the value is never narrower than the register here.
     auto Copy = MIRBuilder.buildCopy(MRI.getType(ValVReg), PhysReg);
     MIRBuilder.buildIntrinsic(Intrinsic::amdgcn_readfirstlane, ValVReg)
         .addReg(Copy.getReg(0));
@@ -190,7 +173,7 @@ struct AMDGPUIncomingArgHandler : public CallLowering::IncomingValueHandler {
 
     // Inreg flag should be the same across SplitArg[i]
     if (Flags.isInReg() && TRI->isVGPR(MRI, PhysReg))
-      readLaneToSGPR(ValVReg, PhysReg, VA);
+      readLaneToSGPR(ValVReg, PhysReg);
     else
       copyToReg(ValVReg, PhysReg, VA);
   }
