@@ -84,6 +84,16 @@ constexpr bool test() {
     assert(base(std::get<0>(std::move(r))) == a);           // move from It
     assert(base(base(std::get<1>(std::move(r)))) == a + 3); // copy from Sent
   }
+  { // Test std::apply - libc++ has an implementation that doesn't use std::get.
+    using R  = std::ranges::subrange<int*, const int*>;
+    using CR = const R;
+    R r;
+    CR cr;
+    std::apply([](std::same_as<int*> auto&&, std::same_as<const int*> auto&&) {}, r);
+    std::apply([](std::same_as<int*> auto&&, std::same_as<const int*> auto&&) {}, cr);
+    std::apply([](std::same_as<int*> auto&&, std::same_as<const int*> auto&&) {}, R());
+    std::apply([](std::same_as<int*> auto&&, std::same_as<const int*> auto&&) {}, CR());
+  }
 
   return true;
 }

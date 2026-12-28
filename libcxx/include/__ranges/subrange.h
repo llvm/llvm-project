@@ -35,11 +35,11 @@
 #include <__type_traits/conditional.h>
 #include <__type_traits/decay.h>
 #include <__type_traits/integral_constant.h>
+#include <__type_traits/invoke.h>
 #include <__type_traits/is_pointer.h>
-#include <__type_traits/is_reference.h>
 #include <__type_traits/make_unsigned.h>
-#include <__type_traits/remove_const.h>
 #include <__type_traits/remove_pointer.h>
+#include <__utility/forward.h>
 #include <__utility/move.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
@@ -191,6 +191,13 @@ public:
     if constexpr (_StoreSize)
       __size_ -= std::__to_unsigned_like(__d);
     return *this;
+  }
+
+  template <class _Self, class _Func>
+  static constexpr __direct_invoke_result_t<_Func, _Iter, _Sent>
+  __apply(_Self&& __self, _Func&& __func) noexcept(__is_nothrow_invocable_v<_Func, _Iter, _Sent>) {
+    return std::__invoke(
+        std::forward<_Func>(__func), std::forward<_Self>(__self).begin(), std::forward<_Self>(__self).end());
   }
 };
 
