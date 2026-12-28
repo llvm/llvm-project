@@ -69,6 +69,13 @@ public:
   std::vector<RegisterValue> computeRegisterInitialValues(
       const std::vector<InstructionTemplate> &Snippet) const;
 
+  /// Fill in the memory operands and return the base register. Use \p Reg
+  /// unless the instruction requires a fixed register.
+  static MCRegister assignMemoryOperandRegister(const LLVMState &State,
+                                                InstructionTemplate &IT,
+                                                MCRegister Reg,
+                                                unsigned Offset);
+
 protected:
   const LLVMState &State;
   const Options Opts;

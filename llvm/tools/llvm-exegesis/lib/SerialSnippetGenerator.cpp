@@ -135,15 +135,17 @@ static void appendCodeTemplates(const LLVMState &State,
           State.getTargetMachine().getMCRegisterInfo().getRegClass(
               DefOp.getExplicitRegClassID());
 
-      // Register classes of def operand and memory operand must be the same
-      // to perform aliasing.
       if (!RegClass.contains(ScratchMemoryRegister))
         return;
 
-      ET.fillMemoryOperands(Variant, ScratchMemoryRegister, 0);
+      // Only the scratch buffer is set up for a chain of dependent loads.
+      // Writing a load result to SP would invalidate the stack frame.
+      const MCRegister BaseRegister =
+          SnippetGenerator::assignMemoryOperandRegister(
+              State, Variant, ScratchMemoryRegister, 0);
+      if (BaseRegister != ScratchMemoryRegister)
+        return;
 
-      // Only force the def register to ScratchMemoryRegister if the target
-      // hasn't assigned a value yet.
       MCOperand &DefVal = Variant.getValueFor(DefOp);
       if (!DefVal.isValid())
         DefVal = MCOperand::createReg(ScratchMemoryRegister);
