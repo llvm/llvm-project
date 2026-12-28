@@ -33,7 +33,7 @@ Error L0KernelTy::readKernelProperties(L0ProgramTy &Program) {
   KernelPR.SIMDWidth = KP.maxSubgroupSize;
   KernelPR.Width = KP.maxSubgroupSize;
   KernelPR.NumKernelArgs = KP.numKernelArgs;
-  KernelPR.LocalMemSize = KP.localMemSize;
+  StaticBlockMemSize = KP.localMemSize;
 
   if (KP.pNext)
     KernelPR.Width = KPrefGRPSize.preferredMultiple;
