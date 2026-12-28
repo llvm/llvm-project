@@ -89,16 +89,16 @@ void bad6(incomplete &, int = 0) {}
 
 // Kernel parameters cannot have a reference to array type.
 
-// expected-error@+5 {{'int (&)[2]' is not a valid SYCL kernel parameter type}}
-// expected-error@+4 {{'const long (&)[2]' is not a valid SYCL kernel parameter type}}
-// expected-error@+3 {{'int (&&)[2]' is not a valid SYCL kernel parameter type}}
-// expected-error@+2 {{'int (&)[]' is not a valid SYCL kernel parameter type}}
+// expected-error@+5 {{'int (&)[2]' cannot be used as the type of a kernel parameter}}
+// expected-error@+4 {{'const long (&)[2]' cannot be used as the type of a kernel parameter}}
+// expected-error@+3 {{'int (&&)[2]' cannot be used as the type of a kernel parameter}}
+// expected-error@+2 {{'int (&)[]' cannot be used as the type of a kernel parameter}}
 [[clang::sycl_kernel_entry_point(BADKN<7>)]]
 void bad7(int(&)[2], const long(&)[2], int(&&)[2], int(&)[]);
 
-// expected-error@+5 {{'U (&)[N]' is not a valid SYCL kernel parameter type}}
-// expected-error@+4 {{'int &[2]' is not a valid SYCL kernel parameter type}}
-// expected-error@+3 {{'int (&)[3]' is not a valid SYCL kernel parameter type}}
+// expected-error@+5 {{'U (&)[N]' cannot be used as the type of a kernel parameter}}
+// expected-error@+4 {{'int &[2]' cannot be used as the type of a kernel parameter}}
+// expected-error@+3 {{'int (&)[3]' cannot be used as the type of a kernel parameter}}
 template<typename KN, typename T, typename U, int N>
 [[clang::sycl_kernel_entry_point(KN)]]
 void bad8(T&, U(&)[N]) {}
@@ -108,13 +108,13 @@ template void bad8<BADKN<8>>(int(&)[2], int(&)[3]);
 
 // Kernel parameters cannot have a reference to function type.
 
-// expected-error@+2 {{'void (&)()' is not a valid SYCL kernel parameter type}}
+// expected-error@+2 {{'void (&)()' cannot be used as the type of a kernel parameter}}
 [[clang::sycl_kernel_entry_point(BADKN<9>)]]
 void bad9(void(&)());
 
-// expected-error@+5 {{'U (&)(P)' is not a valid SYCL kernel parameter type}}
-// expected-error@+4 {{'void (&)()' is not a valid SYCL kernel parameter type}}
-// expected-error@+3 {{'int (&)(long)' is not a valid SYCL kernel parameter type}}
+// expected-error@+5 {{'U (&)(P)' cannot be used as the type of a kernel parameter}}
+// expected-error@+4 {{'void (&)()' cannot be used as the type of a kernel parameter}}
+// expected-error@+3 {{'int (&)(long)' cannot be used as the type of a kernel parameter}}
 template<typename KN, typename T, typename U, typename P>
 [[clang::sycl_kernel_entry_point(KN)]]
 void bad10(T&, U(&)(P)) {}

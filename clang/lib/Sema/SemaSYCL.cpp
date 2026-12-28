@@ -435,9 +435,7 @@ void SemaSYCL::CheckSYCLEntryPointFunctionDecl(FunctionDecl *FD) {
     if (ParamType->isReferenceType()) {
       QualType NonRefParamType = ParamType.getNonReferenceType();
       if (NonRefParamType->isArrayType() || NonRefParamType->isFunctionType()) {
-        Diag(PVD->getLocation(),
-             diag::err_sycl_entry_point_invalid_parameter_type)
-            << ParamType;
+        Diag(PVD->getLocation(), diag::err_bad_kernel_param_type) << ParamType;
         SKEPAttr->setInvalidAttr();
       }
     }
