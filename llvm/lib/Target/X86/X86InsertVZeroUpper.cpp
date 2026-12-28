@@ -163,35 +163,10 @@ static bool callHasRegMask(MachineInstr &MI) {
   return false;
 }
 
-/// The Win64 unwinder finds an epilogue by its instructions, and a vzeroupper
-/// is not allowed there. If I ends an epilogue, return the start of the
-/// epilogue, otherwise return I.
-static MachineBasicBlock::iterator
-skipWinEpilogueBackward(MachineBasicBlock::iterator I, MachineBasicBlock &MBB) {
-  if (I == MBB.begin())
-    return I;
-  MachineBasicBlock::iterator It = prev_nodbg(I, MBB.begin());
-  if (It->getOpcode() != X86::SEH_EndEpilogue)
-    return I;
-  while (It != MBB.begin()) {
-    --It;
-    if (It->getOpcode() == X86::SEH_BeginEpilogue)
-      return It;
-    // A vzeroupper before this instruction would change its operands.
-    bool UsesYmmOrZmm = hasYmmOrZmmReg(*It);
-    assert(!UsesYmmOrZmm && "Epilogue uses a YMM/ZMM register");
-    if (UsesYmmOrZmm)
-      break;
-  }
-  return I;
-}
-
-/// Insert a vzeroupper instruction before I, or before the Windows epilogue
-/// that I ends.
+/// Insert a vzeroupper instruction before I.
 static bool insertVZeroUpper(MachineBasicBlock::iterator I,
                              MachineBasicBlock &MBB,
                              const TargetInstrInfo *TII) {
-  I = skipWinEpilogueBackward(I, MBB);
   BuildMI(MBB, I, I->getDebugLoc(), TII->get(X86::VZEROUPPER));
   ++NumVZU;
   return true;
@@ -217,6 +192,9 @@ static bool processBasicBlock(MachineBasicBlock &MBB,
   // calls.
   BlockExitState CurState = PASS_THROUGH;
   BlockStates[MBB.getNumber()].FirstUnguardedCall = MBB.end();
+  // The Win64 unwinder finds an epilogue by its instructions, and a vzeroupper
+  // is not allowed there. The one for a return is inserted before the epilogue.
+  MachineBasicBlock::iterator WinEpilogueStart = MBB.end();
   bool MadeChange = false;
 
   for (MachineInstr &MI : MBB) {
@@ -235,11 +213,21 @@ static bool processBasicBlock(MachineBasicBlock &MBB,
       continue;
     }
 
+    if (MI.getOpcode() == X86::SEH_BeginEpilogue) {
+      WinEpilogueStart = MI;
+      continue;
+    }
+
     // Shortcut: don't need to check regular instructions in dirty state.
-    if (!IsControlFlow && CurState == EXITS_DIRTY)
+    if (!IsControlFlow && CurState == EXITS_DIRTY &&
+        WinEpilogueStart == MBB.end())
       continue;
 
     if (hasYmmOrZmmReg(MI)) {
+      // A vzeroupper before the epilogue would change this register.
+      assert((IsControlFlow || WinEpilogueStart == MBB.end()) &&
+             "Epilogue uses a YMM/ZMM register");
+      WinEpilogueStart = MBB.end();
       // We found a ymm/zmm-using instruction; this could be an AVX/AVX512
       // instruction, or it could be control flow.
       CurState = EXITS_DIRTY;
@@ -266,11 +254,14 @@ static bool processBasicBlock(MachineBasicBlock &MBB,
     // that might execute SSE code.
     // FIXME: In some cases, we may want to move the VZEROUPPER into a
     // predecessor block.
+    MachineBasicBlock::iterator InsertPt =
+        WinEpilogueStart != MBB.end() ? WinEpilogueStart
+                                      : MachineBasicBlock::iterator(MI);
     if (CurState == EXITS_DIRTY) {
       // After the inserted VZEROUPPER the state becomes clean again, but
       // other YMM/ZMM may appear before other subsequent calls or even before
       // the end of the BB.
-      MadeChange |= insertVZeroUpper(MI, MBB, TII);
+      MadeChange |= insertVZeroUpper(InsertPt, MBB, TII);
       CurState = EXITS_CLEAN;
     } else if (CurState == PASS_THROUGH) {
       // If this block is currently in pass-through state and we encounter a
@@ -278,7 +269,7 @@ static bool processBasicBlock(MachineBasicBlock &MBB,
       // block has successors that exit dirty. Record the location of the call,
       // and set the state to EXITS_CLEAN, but do not insert the vzeroupper yet.
       // It will be inserted later if necessary.
-      BlockStates[MBB.getNumber()].FirstUnguardedCall = MI;
+      BlockStates[MBB.getNumber()].FirstUnguardedCall = InsertPt;
       CurState = EXITS_CLEAN;
     }
   }

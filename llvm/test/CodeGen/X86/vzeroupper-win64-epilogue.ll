@@ -155,6 +155,35 @@ exit:
   ret void
 }
 
+; Registers are cleared between the end of the epilogue and ret.
+define void @zero_call_used_regs(ptr %p) nounwind uwtable "zero-call-used-regs"="used-gpr" {
+; CHECK-LABEL: zero_call_used_regs:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pushq %rsi
+; CHECK-NEXT:    .seh_pushreg %rsi
+; CHECK-NEXT:    subq $32, %rsp
+; CHECK-NEXT:    .seh_stackalloc 32
+; CHECK-NEXT:    .seh_endprologue
+; CHECK-NEXT:    movq %rcx, %rsi
+; CHECK-NEXT:    callq use
+; CHECK-NEXT:    vmovdqa (%rsi), %ymm0
+; CHECK-NEXT:    vpaddd %ymm0, %ymm0, %ymm0
+; CHECK-NEXT:    vmovdqa %ymm0, (%rsi)
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    .seh_startepilogue
+; CHECK-NEXT:    addq $32, %rsp
+; CHECK-NEXT:    popq %rsi
+; CHECK-NEXT:    .seh_endepilogue
+; CHECK-NEXT:    xorl %ecx, %ecx
+; CHECK-NEXT:    retq
+; CHECK-NEXT:    .seh_endproc
+  call void @use(ptr %p)
+  %v = load <8 x i32>, ptr %p, align 32
+  %r = add <8 x i32> %v, %v
+  store <8 x i32> %r, ptr %p, align 32
+  ret void
+}
+
 ; No epilogue: vzeroupper stays right before ret.
 define void @leaf(ptr %p) nounwind {
 ; CHECK-LABEL: leaf:
