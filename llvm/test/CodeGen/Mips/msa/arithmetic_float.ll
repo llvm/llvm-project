@@ -109,9 +109,9 @@ define void @fma_v4f32(ptr %d, ptr %a, ptr %b,
   ; CHECK-DAG: ld.w [[R3:\$w[0-9]+]], 0($7)
   %4 = tail call <4 x float> @llvm.fma.v4f32 (<4 x float> %1, <4 x float> %2,
                                               <4 x float> %3)
-  ; CHECK-DAG: fmadd.w [[R1]], [[R2]], [[R3]]
+  ; CHECK-DAG: fmadd.w [[R3]], [[R1]], [[R2]]
   store <4 x float> %4, ptr %d
-  ; CHECK-DAG: st.w [[R1]], 0($4)
+  ; CHECK-DAG: st.w [[R3]], 0($4)
 
   ret void
   ; CHECK: .size fma_v4f32
@@ -129,9 +129,9 @@ define void @fma_v2f64(ptr %d, ptr %a, ptr %b,
   ; CHECK-DAG: ld.d [[R3:\$w[0-9]+]], 0($7)
   %4 = tail call <2 x double> @llvm.fma.v2f64 (<2 x double> %1, <2 x double> %2,
                                                <2 x double> %3)
-  ; CHECK-DAG: fmadd.d [[R1]], [[R2]], [[R3]]
+  ; CHECK-DAG: fmadd.d [[R3]], [[R1]], [[R2]]
   store <2 x double> %4, ptr %d
-  ; CHECK-DAG: st.d [[R1]], 0($4)
+  ; CHECK-DAG: st.d [[R3]], 0($4)
 
   ret void
   ; CHECK: .size fma_v2f64
@@ -243,13 +243,10 @@ define void @fexp2_v4f32(ptr %c, ptr %a) nounwind {
   ; CHECK: fexp2_v4f32:
 
   %1 = load <4 x float>, ptr %a
-  ; CHECK-DAG: ld.w [[R1:\$w[0-9]+]], 0($5)
   %2 = tail call <4 x float> @llvm.exp2.v4f32 (<4 x float> %1)
-  ; CHECK-DAG: ldi.w [[R3:\$w[0-9]+]], 1
-  ; CHECK-DAG: ffint_u.w [[R4:\$w[0-9]+]], [[R3]]
-  ; CHECK-DAG: fexp2.w [[R4:\$w[0-9]+]], [[R3]], [[R1]]
+  ; CHECK-COUNT-4: jal exp2f{{$}}
   store <4 x float> %2, ptr %c
-  ; CHECK-DAG: st.w [[R4]], 0($4)
+  ; CHECK: st.w {{\$w[0-9]+}}, 0($16)
 
   ret void
   ; CHECK: .size fexp2_v4f32
@@ -259,13 +256,10 @@ define void @fexp2_v2f64(ptr %c, ptr %a) nounwind {
   ; CHECK: fexp2_v2f64:
 
   %1 = load <2 x double>, ptr %a
-  ; CHECK-DAG: ld.d [[R1:\$w[0-9]+]], 0($5)
   %2 = tail call <2 x double> @llvm.exp2.v2f64 (<2 x double> %1)
-  ; CHECK-DAG: ldi.d [[R3:\$w[0-9]+]], 1
-  ; CHECK-DAG: ffint_u.d [[R4:\$w[0-9]+]], [[R3]]
-  ; CHECK-DAG: fexp2.d [[R4:\$w[0-9]+]], [[R3]], [[R1]]
+  ; CHECK-COUNT-2: jal exp2{{$}}
   store <2 x double> %2, ptr %c
-  ; CHECK-DAG: st.d [[R4]], 0($4)
+  ; CHECK: st.d {{\$w[0-9]+}}, 0($16)
 
   ret void
   ; CHECK: .size fexp2_v2f64
@@ -275,14 +269,12 @@ define void @fexp2_v4f32_2(ptr %c, ptr %a) nounwind {
   ; CHECK: fexp2_v4f32_2:
 
   %1 = load <4 x float>, ptr %a
-  ; CHECK-DAG: ld.w [[R1:\$w[0-9]+]], 0($5)
   %2 = tail call <4 x float> @llvm.exp2.v4f32 (<4 x float> %1)
   %3 = fmul <4 x float> <float 2.0, float 2.0, float 2.0, float 2.0>, %2
-  ; CHECK-DAG: ldi.w [[R3:\$w[0-9]+]], 1
-  ; CHECK-DAG: ffint_u.w [[R4:\$w[0-9]+]], [[R3]]
-  ; CHECK-DAG: fexp2.w [[R5:\$w[0-9]+]], [[R4]], [[R1]]
+  ; CHECK-COUNT-4: jal exp2f{{$}}
+  ; CHECK: fadd.w [[R1:\$w[0-9]+]], [[R2:\$w[0-9]+]], [[R2]]
   store <4 x float> %3, ptr %c
-  ; CHECK-DAG: st.w [[R5]], 0($4)
+  ; CHECK: st.w [[R1]], 0($16)
 
   ret void
   ; CHECK: .size fexp2_v4f32_2
@@ -292,17 +284,47 @@ define void @fexp2_v2f64_2(ptr %c, ptr %a) nounwind {
   ; CHECK: fexp2_v2f64_2:
 
   %1 = load <2 x double>, ptr %a
-  ; CHECK-DAG: ld.d [[R1:\$w[0-9]+]], 0($5)
   %2 = tail call <2 x double> @llvm.exp2.v2f64 (<2 x double> %1)
   %3 = fmul <2 x double> <double 2.0, double 2.0>, %2
-  ; CHECK-DAG: ldi.d [[R2:\$w[0-9]+]], 1
-  ; CHECK-DAG: ffint_u.d [[R3:\$w[0-9]+]], [[R2]]
-  ; CHECK-DAG: fexp2.d [[R4:\$w[0-9]+]], [[R3]], [[R1]]
+  ; CHECK-COUNT-2: jal exp2{{$}}
+  ; CHECK: fadd.d [[R1:\$w[0-9]+]], [[R2:\$w[0-9]+]], [[R2]]
   store <2 x double> %3, ptr %c
-  ; CHECK-DAG: st.d [[R4]], 0($4)
+  ; CHECK: st.d [[R1]], 0($16)
 
   ret void
   ; CHECK: .size fexp2_v2f64_2
+}
+
+define void @fldexp_v4f32(ptr %c, ptr %a, ptr %b) nounwind {
+  ; CHECK: fldexp_v4f32:
+
+  %1 = load <4 x float>, ptr %a
+  ; CHECK-DAG: ld.w [[R1:\$w[0-9]+]], 0($5)
+  %2 = load <4 x i32>, ptr %b
+  ; CHECK-DAG: ld.w [[R2:\$w[0-9]+]], 0($6)
+  %3 = tail call <4 x float> @llvm.ldexp.v4f32.v4i32 (<4 x float> %1, <4 x i32> %2)
+  ; CHECK-DAG: fexp2.w [[R3:\$w[0-9]+]], [[R1]], [[R2]]
+  store <4 x float> %3, ptr %c
+  ; CHECK-DAG: st.w [[R3]], 0($4)
+
+  ret void
+  ; CHECK: .size fldexp_v4f32
+}
+
+define void @fldexp_v2f64(ptr %c, ptr %a, ptr %b) nounwind {
+  ; CHECK: fldexp_v2f64:
+
+  %1 = load <2 x double>, ptr %a
+  ; CHECK-DAG: ld.d [[R1:\$w[0-9]+]], 0($5)
+  %2 = load <2 x i64>, ptr %b
+  ; CHECK-DAG: ld.d [[R2:\$w[0-9]+]], 0($6)
+  %3 = tail call <2 x double> @llvm.ldexp.v2f64.v2i64 (<2 x double> %1, <2 x i64> %2)
+  ; CHECK-DAG: fexp2.d [[R3:\$w[0-9]+]], [[R1]], [[R2]]
+  store <2 x double> %3, ptr %c
+  ; CHECK-DAG: st.d [[R3]], 0($4)
+
+  ret void
+  ; CHECK: .size fldexp_v2f64
 }
 
 define void @fsqrt_v4f32(ptr %c, ptr %a) nounwind {

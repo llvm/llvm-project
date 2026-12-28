@@ -8,7 +8,7 @@ void foo() {}
 //  LITTLE-DAG:     i16 = dense<16> : vector<2xi64>,
 //  LITTLE-DAG:     i32 = dense<32> : vector<2xi64>,
 //  LITTLE-DAG:     i8 = dense<8> : vector<2xi64>,
-//  LITTLE-DAG:     i1 = dense<8> : vector<2xi64>,
+//  LITTLE-DAG:     f32 = dense<32> : vector<2xi64>,
 //  LITTLE-DAG:     !llvm.ptr = dense<64> : vector<4xi64>,
 //  LITTLE-DAG:     f80 = dense<128> : vector<2xi64>,
 //  LITTLE-DAG:     i128 = dense<128> : vector<2xi64>,
@@ -21,3 +21,4 @@ void foo() {}
 //  LITTLE-DAG:     f64 = dense<64> : vector<2xi64>,
 //  LITTLE-DAG:     "dlti.stack_alignment" = 128 : i64
 //  LITTLE-DAG:     "dlti.endianness" = "little"
+//  LITTLE-DAG:     !cir.int<u, 1, bitint> = #cir.bitint_spec<max_align = 64>

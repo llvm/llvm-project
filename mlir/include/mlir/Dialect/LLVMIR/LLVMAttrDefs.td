@@ -21,6 +21,7 @@ class LLVM_Attr<string name, string attrMnemonic,
                 list<Trait> traits = [],
                 string baseCppClass = "::mlir::Attribute">
     : AttrDef<LLVM_Dialect, name, traits, baseCppClass> {
+  let cppIncludes = ["mlir/Dialect/LLVMIR/LLVMAttrs.h"];
   let mnemonic = attrMnemonic;
 }
 
@@ -128,6 +129,7 @@ def LoopVectorizeAttr : LLVM_Attr<"LoopVectorize", "loop_vectorize"> {
     OptionalParameter<"BoolAttr">:$predicateEnable,
     OptionalParameter<"BoolAttr">:$scalableEnable,
     OptionalParameter<"IntegerAttr">:$width,
+    OptionalParameter<"BoolAttr">:$fpUnsafeEnable,
     OptionalParameter<"LoopAnnotationAttr">:$followupVectorized,
     OptionalParameter<"LoopAnnotationAttr">:$followupEpilogue,
     OptionalParameter<"LoopAnnotationAttr">:$followupAll
@@ -979,6 +981,21 @@ def LLVM_DICommonBlockAttr : LLVM_Attr<"DICommonBlock", "di_common_block",
 }
 
 //===----------------------------------------------------------------------===//
+// DIEnumeratorAttr
+//===----------------------------------------------------------------------===//
+
+def LLVM_DIEnumeratorAttr : LLVM_Attr<"DIEnumerator", "di_enumerator",
+                                      /*traits=*/[], "DINodeAttr"> {
+  let parameters = (ins
+    OptionalParameter<"StringAttr">:$name,
+    "IntegerAttr":$value,
+    DefaultValuedParameter<"bool", "false">:$isUnsigned
+  );
+  let assemblyFormat = "`<` struct(params) `>`";
+  let genVerifyDecl = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // DIGenericSubrangeAttr
 //===----------------------------------------------------------------------===//
 
@@ -1084,6 +1101,55 @@ def LLVM_MemoryEffectsAttr : LLVM_Attr<"MemoryEffects", "memory_effects"> {
 }
 
 //===----------------------------------------------------------------------===//
+// CapturesAttr
+//===----------------------------------------------------------------------===//
+
+def LLVM_CaptureComponentsParameter : AttrParameter<
+    "::llvm::CaptureComponents", "captured pointer components"> {
+  list<string> cppIncludes = ["llvm/Support/ModRef.h"];
+}
+
+def LLVM_CapturesAttr : LLVM_Attr<"Captures", "captures"> {
+  let summary = "Components of a pointer that may be captured";
+  let description = [{
+    Corresponds to the `captures(...)` parameter attribute of LLVM IR.
+    `other` holds the components of the pointer that may be captured other
+    than through the return value, and `ret` the components that may be
+    captured through the return value.
+
+    The syntax is the one of LLVM IR: the components captured through the
+    return value follow `ret:`, and are the same as the other components when
+    `ret:` is absent. Components captured only through the return value
+    require a pointer result.
+
+    Use `llvm.captures = #llvm.captures<none>` for a pointer that cannot be
+    captured. LLVM IR export also accepts the deprecated unit attribute
+    `llvm.nocapture` for this case. An argument cannot have both attributes.
+
+    Example:
+
+    ```mlir
+    llvm.func @f(!llvm.ptr {llvm.captures = #llvm.captures<address>})
+    llvm.func @g(!llvm.ptr {llvm.captures = #llvm.captures<address_is_null, ret: address, provenance>}) -> !llvm.ptr
+    ```
+  }];
+  let parameters = (ins LLVM_CaptureComponentsParameter:$other,
+                        LLVM_CaptureComponentsParameter:$ret);
+  let builders = [
+    AttrBuilder<(ins "::llvm::CaptureInfo":$captureInfo), [{
+      return $_get($_ctxt, captureInfo.getOtherComponents(),
+                   captureInfo.getRetComponents());
+    }]>
+  ];
+  let extraClassDeclaration = [{
+    ::llvm::CaptureInfo getCaptureInfo() const {
+      return ::llvm::CaptureInfo(getOther(), getRet());
+    }
+  }];
+  let hasCustomAssemblyFormat = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // DenormalFPEnvAttr
 //===----------------------------------------------------------------------===//
 
@@ -1103,12 +1169,15 @@ def LLVM_AliasScopeDomainAttr : LLVM_Attr<"AliasScopeDomain",
                                           "alias_scope_domain"> {
   let parameters = (ins
     "Attribute":$id,
+    DefaultValuedParameter<"bool", "false">:$disjointScopes,
     OptionalParameter<"StringAttr">:$description
   );
 
   let builders = [
-    AttrBuilder<(ins CArg<"StringAttr", "{}">:$description), [{
-      return $_get($_ctxt, DistinctAttr::create(UnitAttr::get($_ctxt)), description);
+    AttrBuilder<(ins CArg<"StringAttr", "{}">:$description,
+                     CArg<"bool", "false">:$disjointScopes), [{
+      return $_get($_ctxt, DistinctAttr::create(UnitAttr::get($_ctxt)),
+                   disjointScopes, description);
     }]>
   ];
 
@@ -1116,6 +1185,18 @@ def LLVM_AliasScopeDomainAttr : LLVM_Attr<"AliasScopeDomain",
 
   let description = [{
     Defines a domain that may be associated with an alias scope.
+
+    If `disjointScopes` is set, the scopes of this domain are disjoint: an
+    operation listing some of them in its `alias_scopes` is implicitly in the
+    `noalias_scopes` of every other scope of this domain, so those complements
+    need not be spelled out.
+
+    Example:
+    ```mlir
+    #domain = #llvm.alias_scope_domain<id = distinct[0]<>, disjointScopes = true>
+    #scope1 = #llvm.alias_scope<id = distinct[1]<>, domain = #domain>
+    #scope2 = #llvm.alias_scope<id = distinct[2]<>, domain = #domain>
+    ```
 
     See the following link for more details:
     https://llvm.org/docs/LangRef.html#noalias-and-alias-scope-metadata
@@ -1382,6 +1463,43 @@ def LLVM_TBAATagAttr : LLVM_Attr<"TBAATag", "tbaa_tag"> {
 def LLVM_TBAATagArrayAttr
     : TypedArrayAttrBase<LLVM_TBAATagAttr,
                          LLVM_TBAATagAttr.summary # " array"> {
+  let constBuilderCall = ?;
+}
+
+//===----------------------------------------------------------------------===//
+// TBAAStructFieldAttr
+//===----------------------------------------------------------------------===//
+
+def LLVM_TBAAStructFieldAttr
+    : LLVM_Attr<"TBAAStructField", "tbaa_struct_field"> {
+  let parameters = (ins
+    "uint64_t":$offset,
+    "uint64_t":$size,
+    "TBAATagAttr":$tag
+  );
+
+  let summary = "One field of an LLVM dialect tbaa.struct description";
+
+  let description = [{
+    One entry of a `!tbaa.struct` node, which describes the fields an aggregate
+    copy touches so that the copy is not treated as one opaque access. The
+    fields need not be contiguous: a gap is padding, which carries no data.
+
+    Example:
+    ```mlir
+    #field = #llvm.tbaa_struct_field<offset = 0, size = 4, tag = #tbaa_tag>
+    ```
+  }];
+
+  let assemblyFormat = "`<` struct(params) `>`";
+
+  // Generate mnemonic alias for the attribute.
+  let genMnemonicAlias = 1;
+}
+
+def LLVM_TBAAStructFieldArrayAttr
+    : TypedArrayAttrBase<LLVM_TBAAStructFieldAttr,
+                         LLVM_TBAAStructFieldAttr.summary # " array"> {
   let constBuilderCall = ?;
 }
 
@@ -1964,5 +2082,59 @@ def LLVM_AnyMDAttr : AnyAttrOf<[
     LLVM_MDNullAttr, LLVM_MDAddrSpaceCastAttr, LLVM_MDNodeAttr],
     "LLVM metadata attribute (md_string, md_const, md_global_value, md_null, "
     "md_addrspacecast, or md_node)">;
+
+//===----------------------------------------------------------------------===//
+// MemProfMIBAttr
+//===----------------------------------------------------------------------===//
+
+def LLVM_MemProfContextSizeAttr
+    : LLVM_Attr<"MemProfContextSize", "memprof_context_size"> {
+  let parameters = (ins
+    "uint64_t":$id,
+    "uint64_t":$size
+  );
+
+  let summary = "One full-context size record of a MemProf MemInfoBlock";
+
+  let description = [{
+    A `(context id, total size)` pair carried by a `!memprof` MemInfoBlock when
+    the profile was gathered with full context-size information.
+
+    Example:
+    ```mlir
+    #ctx = #llvm.memprof_context_size<id = 123456789, size = 4096>
+    ```
+  }];
+
+  let assemblyFormat = "`<` struct(params) `>`";
+}
+
+def LLVM_MemProfMIBAttr : LLVM_Attr<"MemProfMIB", "memprof_mib"> {
+  let parameters = (ins
+    "DenseI64ArrayAttr":$call_stack,
+    "StringAttr":$alloc_type,
+    OptionalArrayRefParameter<"MemProfContextSizeAttr">:$context_sizes
+  );
+
+  let summary = "One MemInfoBlock of LLVM dialect memprof metadata";
+
+  let description = [{
+    One MemInfoBlock of a `!memprof` node: the allocation call stack it was
+    profiled on, its allocation-type tag (`"cold"`, `"notcold"`, ...), and
+    optionally the per-context total sizes behind it. The tag is singular:
+    the LLVM verifier requires operand 1 to be the one MDString.
+
+    Example:
+    ```mlir
+    #mib = #llvm.memprof_mib<call_stack = [123456789], alloc_type = "cold">
+    ```
+
+    See the following link for more details:
+    https://llvm.org/docs/LangRef.html#memprof-metadata
+  }];
+
+  let assemblyFormat = "`<` struct(params) `>`";
+  let genVerifyDecl = 1;
+}
 
 #endif // LLVMIR_ATTRDEFS

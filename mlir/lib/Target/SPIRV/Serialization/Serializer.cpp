@@ -117,14 +117,15 @@ void encodeInstructionInto(SmallVectorImpl<uint32_t> &binary, spirv::Opcode op,
   binary.append(operands.begin(), operands.end());
 }
 
-Serializer::Serializer(spirv::ModuleOp module,
+Serializer::Serializer(spirv::ModuleOp moduleOp,
                        const SerializationOptions &options)
-    : module(module), mlirBuilder(module.getContext()), options(options) {}
+    : moduleOp(moduleOp), mlirBuilder(moduleOp.getContext()), options(options) {
+}
 
 LogicalResult Serializer::serialize() {
   LLVM_DEBUG(llvm::dbgs() << "+++ starting serialization +++\n");
 
-  if (failed(module.verifyInvariants()))
+  if (failed(moduleOp.verifyInvariants()))
     return failure();
 
   // TODO: handle the other sections
@@ -135,11 +136,11 @@ LogicalResult Serializer::serialize() {
   processMemoryModel();
   processDebugInfo();
 
-  moveFuncDeclarationsToTop(module);
+  moveFuncDeclarationsToTop(moduleOp);
 
   // Iterate over the module body to serialize it. Assumptions are that there is
   // only one basic block in the moduleOp
-  for (auto &op : *module.getBody()) {
+  for (auto &op : *moduleOp.getBody()) {
     if (failed(processOperation(&op))) {
       return failure();
     }
@@ -159,7 +160,7 @@ void Serializer::collect(SmallVectorImpl<uint32_t> &binary) {
   binary.clear();
   binary.reserve(moduleSize);
 
-  spirv::appendModuleHeader(binary, module.getVceTriple()->getVersion(),
+  spirv::appendModuleHeader(binary, moduleOp.getVceTriple()->getVersion(),
                             nextID);
   binary.append(capabilities.begin(), capabilities.end());
   binary.append(extensions.begin(), extensions.end());
@@ -209,7 +210,7 @@ uint32_t Serializer::getOrCreateFunctionID(StringRef fnName) {
 }
 
 void Serializer::processCapability() {
-  for (auto cap : module.getVceTriple()->getCapabilities())
+  for (auto cap : moduleOp.getVceTriple()->getCapabilities())
     encodeInstructionInto(capabilities, spirv::Opcode::OpCapability,
                           {static_cast<uint32_t>(cap)});
 }
@@ -218,7 +219,7 @@ void Serializer::addLongCompositesCapability() {
   if (longCompositesEmitted)
     return;
   longCompositesEmitted = true;
-  auto vceTriple = module.getVceTriple();
+  auto vceTriple = moduleOp.getVceTriple();
   if (!llvm::is_contained(vceTriple->getCapabilities(),
                           spirv::Capability::LongCompositesINTEL))
     encodeInstructionInto(
@@ -259,7 +260,7 @@ void Serializer::encodeInstructionWithContinuationInto(
 void Serializer::processDebugInfo() {
   if (!options.emitDebugInfo)
     return;
-  auto fileLoc = dyn_cast<FileLineColLoc>(module.getLoc());
+  auto fileLoc = dyn_cast<FileLineColLoc>(moduleOp.getLoc());
   auto fileName = fileLoc ? fileLoc.getFilename().strref() : "<unknown>";
   fileID = getNextID();
   SmallVector<uint32_t, 16> operands;
@@ -272,12 +273,12 @@ void Serializer::processDebugInfo() {
 LogicalResult Serializer::processExtension() {
   llvm::SmallVector<uint32_t, 16> extName;
   llvm::SmallSet<Extension, 4> deducedExts(
-      llvm::from_range, module.getVceTriple()->getExtensions());
+      llvm::from_range, moduleOp.getVceTriple()->getExtensions());
   auto nonSemanticInfoExt = spirv::Extension::SPV_KHR_non_semantic_info;
   if (options.emitDebugInfo && !deducedExts.contains(nonSemanticInfoExt)) {
-    TargetEnvAttr targetEnvAttr = lookupTargetEnvOrDefault(module);
+    TargetEnvAttr targetEnvAttr = lookupTargetEnvOrDefault(moduleOp);
     if (!is_contained(targetEnvAttr.getExtensions(), nonSemanticInfoExt))
-      return module.emitError(
+      return moduleOp.emitError(
           "SPV_KHR_non_semantic_info extension not available");
     deducedExts.insert(nonSemanticInfoExt);
   }
@@ -290,8 +291,8 @@ LogicalResult Serializer::processExtension() {
 }
 
 void Serializer::processMemoryModel() {
-  auto mm = static_cast<uint32_t>(module.getMemoryModel());
-  auto am = static_cast<uint32_t>(module.getAddressingModel());
+  auto mm = static_cast<uint32_t>(moduleOp.getMemoryModel());
+  auto am = static_cast<uint32_t>(moduleOp.getAddressingModel());
 
   encodeInstructionInto(memoryModel, spirv::Opcode::OpMemoryModel, {am, mm});
 }
@@ -309,6 +310,9 @@ static std::string getDecorationName(StringRef attrName) {
     return "CacheControlLoadINTEL";
   if (attrName == "cache_control_store_intel")
     return "CacheControlStoreINTEL";
+  // convertToCamelFromSnakeCase will not capitalize "KHR".
+  if (attrName == "per_vertex_khr")
+    return "PerVertexKHR";
 
   return llvm::convertToCamelFromSnakeCase(attrName, /*capitalizeFirst=*/true);
 }
@@ -383,7 +387,9 @@ LogicalResult Serializer::processDecorationAttr(Location loc, uint32_t resultID,
   case spirv::Decoration::Binding:
   case spirv::Decoration::DescriptorSet:
   case spirv::Decoration::Location:
+  case spirv::Decoration::SpecId:
   case spirv::Decoration::Index:
+  case spirv::Decoration::InputAttachmentIndex:
   case spirv::Decoration::Offset:
   case spirv::Decoration::XfbBuffer:
   case spirv::Decoration::XfbStride:
@@ -408,8 +414,10 @@ LogicalResult Serializer::processDecorationAttr(Location loc, uint32_t resultID,
            << stringifyDecoration(decoration);
   case spirv::Decoration::Aliased:
   case spirv::Decoration::AliasedPointer:
+  case spirv::Decoration::Centroid:
   case spirv::Decoration::Flat:
   case spirv::Decoration::NonReadable:
+  case spirv::Decoration::NonUniform:
   case spirv::Decoration::NonWritable:
   case spirv::Decoration::NoPerspective:
   case spirv::Decoration::NoSignedWrap:
@@ -424,6 +432,7 @@ LogicalResult Serializer::processDecorationAttr(Location loc, uint32_t resultID,
   case spirv::Decoration::CPacked:
   case spirv::Decoration::Invariant:
   case spirv::Decoration::Patch:
+  case spirv::Decoration::PerVertexKHR:
   case spirv::Decoration::Coherent:
   case spirv::Decoration::Volatile:
   case spirv::Decoration::SaturatedConversion:
@@ -666,6 +675,13 @@ LogicalResult Serializer::prepareBasicType(
     return success();
   }
 
+  if (isa<::mlir::MXI8Type>(type)) {
+    typeEnum = spirv::Opcode::OpTypeFloat;
+    operands.push_back(8);
+    operands.push_back(static_cast<uint32_t>(spirv::FPEncoding::MXInt8EXT));
+    return success();
+  }
+
   if (auto floatType = dyn_cast<FloatType>(type)) {
     typeEnum = spirv::Opcode::OpTypeFloat;
     operands.push_back(floatType.getWidth());
@@ -680,6 +696,18 @@ LogicalResult Serializer::prepareBasicType(
       operands.push_back(
           static_cast<uint32_t>(spirv::FPEncoding::Float8E5M2EXT));
     }
+    if (isa<Float4E2M1FNType>(floatType))
+      operands.push_back(
+          static_cast<uint32_t>(spirv::FPEncoding::Float4E2M1EXT));
+    if (isa<Float6E2M3FNType>(floatType))
+      operands.push_back(
+          static_cast<uint32_t>(spirv::FPEncoding::Float6E2M3EXT));
+    if (isa<Float6E3M2FNType>(floatType))
+      operands.push_back(
+          static_cast<uint32_t>(spirv::FPEncoding::Float6E3M2EXT));
+    if (isa<Float8E8M0FNUType>(floatType))
+      operands.push_back(
+          static_cast<uint32_t>(spirv::FPEncoding::Float8UnsignedE8M0EXT));
 
     return success();
   }
@@ -749,7 +777,7 @@ LogicalResult Serializer::prepareBasicType(
 
       // 2. Find the pointee (enclosing) struct.
       auto structType = spirv::StructType::getIdentified(
-          module.getContext(), pointeeStruct.getIdentifier());
+          moduleOp.getContext(), pointeeStruct.getIdentifier());
 
       if (!structType)
         return failure();
@@ -806,6 +834,12 @@ LogicalResult Serializer::prepareBasicType(
 
   if (isa<spirv::NamedBarrierType>(type)) {
     typeEnum = spirv::Opcode::OpTypeNamedBarrier;
+    return success();
+  }
+
+  if (auto untypedPtrType = dyn_cast<spirv::UntypedPointerType>(type)) {
+    typeEnum = spirv::Opcode::OpTypeUntypedPointerKHR;
+    operands.push_back(static_cast<uint32_t>(untypedPtrType.getStorageClass()));
     return success();
   }
 
@@ -1025,14 +1059,15 @@ Serializer::prepareGraphType(Location loc, GraphType type,
 
 uint32_t Serializer::prepareConstant(Location loc, Type constType,
                                      Attribute valueAttr) {
-  if (auto id = prepareConstantScalar(loc, valueAttr)) {
-    return id;
-  }
+  uint32_t scalarID = prepareConstantScalar(loc, constType, valueAttr);
+  if (scalarID || isa<::mlir::MXI8Type>(constType))
+    return scalarID;
 
   // This is a composite literal. We need to handle each component separately
   // and then emit an OpConstantComposite for the whole.
 
-  if (auto id = getConstantID(valueAttr)) {
+  std::pair<Attribute, Type> valueTypePair{valueAttr, constType};
+  if (auto id = getConstantCompositeID(valueTypePair)) {
     return id;
   }
 
@@ -1049,6 +1084,10 @@ uint32_t Serializer::prepareConstant(Location loc, Type constType,
                                             /*dim=*/0, index);
   } else if (auto arrayAttr = dyn_cast<ArrayAttr>(valueAttr)) {
     resultID = prepareArrayConstant(loc, constType, arrayAttr);
+  } else if (isa<spirv::NullAttr>(valueAttr)) {
+    resultID = getNextID();
+    encodeInstructionInto(typesGlobalValues, spirv::Opcode::OpConstantNull,
+                          {typeID, resultID});
   }
 
   if (resultID == 0) {
@@ -1056,7 +1095,7 @@ uint32_t Serializer::prepareConstant(Location loc, Type constType,
     return 0;
   }
 
-  constIDMap[valueAttr] = resultID;
+  constCompositeIDMap[valueTypePair] = resultID;
   return resultID;
 }
 
@@ -1103,6 +1142,9 @@ Serializer::prepareDenseElementsConstant(Location loc, Type constType,
     if (auto attr = dyn_cast<DenseFPElementsAttr>(valueAttr)) {
       return prepareConstantFp(loc, attr.getValues<FloatAttr>()[index]);
     }
+    if (isa<::mlir::MXI8Type>(constType))
+      return prepareConstant(loc, constType,
+                             valueAttr.getValues<Attribute>()[index]);
     return 0;
   }
 
@@ -1167,6 +1209,16 @@ Serializer::prepareDenseElementsConstant(Location loc, Type constType,
 
 uint32_t Serializer::prepareConstantScalar(Location loc, Attribute valueAttr,
                                            bool isSpec) {
+  if (auto typedAttr = dyn_cast<TypedAttr>(valueAttr))
+    return prepareConstantScalar(loc, typedAttr.getType(), valueAttr, isSpec);
+  return 0;
+}
+
+uint32_t Serializer::prepareConstantScalar(Location loc, Type constType,
+                                           Attribute valueAttr, bool isSpec) {
+  if (isa<::mlir::MXI8Type>(constType))
+    return prepareConstantMXI8(loc, constType, valueAttr, isSpec);
+
   if (auto floatAttr = dyn_cast<FloatAttr>(valueAttr)) {
     return prepareConstantFp(loc, floatAttr, isSpec);
   }
@@ -1178,6 +1230,25 @@ uint32_t Serializer::prepareConstantScalar(Location loc, Attribute valueAttr,
   }
 
   return 0;
+}
+
+uint32_t Serializer::prepareConstantMXI8(Location loc, Type constType,
+                                         Attribute valueAttr, bool isSpec) {
+  auto intAttr = dyn_cast<IntegerAttr>(valueAttr);
+  if (!intAttr || !intAttr.getType().isSignlessInteger(8)) {
+    emitError(loc, "expected a signless i8 attribute for mxi8 constant");
+    return 0;
+  }
+  uint32_t bits = static_cast<uint32_t>(intAttr.getValue().getZExtValue());
+  uint32_t typeID = 0;
+  if (failed(processType(loc, constType, typeID)))
+    return 0;
+  uint32_t resultID = getNextID();
+  encodeInstructionInto(typesGlobalValues,
+                        isSpec ? spirv::Opcode::OpSpecConstant
+                               : spirv::Opcode::OpConstant,
+                        {typeID, resultID, bits});
+  return resultID;
 }
 
 uint32_t Serializer::prepareConstantBool(Location loc, BoolAttr boolAttr,
@@ -1347,10 +1418,12 @@ uint32_t Serializer::prepareConstantFp(Location loc, FloatAttr floatAttr,
     } words = llvm::bit_cast<DoubleWord>(value.convertToDouble());
     encodeInstructionInto(typesGlobalValues, opcode,
                           {typeID, resultID, words.word1, words.word2});
-  } else if (llvm::is_contained({&APFloat::IEEEhalf(), &APFloat::BFloat(),
-                                 &APFloat::Float8E4M3FN(),
-                                 &APFloat::Float8E5M2()},
-                                semantics)) {
+  } else if (llvm::is_contained(
+                 {&APFloat::IEEEhalf(), &APFloat::BFloat(),
+                  &APFloat::Float8E4M3FN(), &APFloat::Float8E5M2(),
+                  &APFloat::Float4E2M1FN(), &APFloat::Float6E2M3FN(),
+                  &APFloat::Float6E3M2FN(), &APFloat::Float8E8M0FNU()},
+                 semantics)) {
     uint32_t word =
         static_cast<uint32_t>(value.bitcastToAPInt().getZExtValue());
     encodeInstructionInto(typesGlobalValues, opcode, {typeID, resultID, word});
@@ -1370,21 +1443,6 @@ uint32_t Serializer::prepareConstantFp(Location loc, FloatAttr floatAttr,
   return resultID;
 }
 
-// Returns type of attribute. In case of a TypedAttr this will simply return
-// the type. But for an ArrayAttr which is untyped and can be multidimensional
-// it creates the ArrayType recursively.
-static Type getValueType(Attribute attr) {
-  if (auto typedAttr = dyn_cast<TypedAttr>(attr)) {
-    return typedAttr.getType();
-  }
-
-  if (auto arrayAttr = dyn_cast<ArrayAttr>(attr)) {
-    return spirv::ArrayType::get(getValueType(arrayAttr[0]), arrayAttr.size());
-  }
-
-  return nullptr;
-}
-
 uint32_t Serializer::prepareConstantCompositeReplicate(Location loc,
                                                        Type resultType,
                                                        Attribute valueAttr) {
@@ -1398,7 +1456,6 @@ uint32_t Serializer::prepareConstantCompositeReplicate(Location loc,
     return 0;
   }
 
-  Type valueType = getValueType(valueAttr);
   if (!valueAttr)
     return 0;
 
@@ -1408,7 +1465,7 @@ uint32_t Serializer::prepareConstantCompositeReplicate(Location loc,
   Type elementType = compositeType.getElementType(0);
 
   uint32_t constandID;
-  if (elementType == valueType) {
+  if (elementType == spirv::getConstantValueType(valueAttr, elementType)) {
     constandID = prepareConstant(loc, elementType, valueAttr);
   } else {
     constandID = prepareConstantCompositeReplicate(loc, elementType, valueAttr);

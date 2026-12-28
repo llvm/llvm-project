@@ -13,7 +13,6 @@
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/Dialect.h"
-#include "mlir/IR/DialectImplementation.h"
 
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -336,6 +335,13 @@ static LogicalResult combineOneSpec(
     }
 
     Type typeSample = cast<Type>(kvp.second.front().getKey());
+    // Builtin integers and floats have no DataLayoutTypeInterface. Let the
+    // more local layout override the alignment for matching types.
+    if (typeSample.isIntOrFloat()) {
+      overwriteDuplicateEntries(entriesForType[kvp.first], kvp.second);
+      continue;
+    }
+
     assert(&typeSample.getDialect() !=
                typeSample.getContext()->getLoadedDialect<BuiltinDialect>() &&
            "unexpected data layout entry for built-in type");
@@ -698,10 +704,6 @@ public:
 } // namespace
 
 void DLTIDialect::initialize() {
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include "mlir/Dialect/DLTI/DLTIAttrs.cpp.inc"
-      >();
   addInterfaces<TargetDataLayoutInterface>();
   ModuleOp::attachInterface<ModuleDLTIQueryOpInterface>(*getContext());
 }

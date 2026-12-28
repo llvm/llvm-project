@@ -11,6 +11,8 @@
 # RUN: llvm-mc -filetype=obj -triple=x86_64 end.s -o end.o
 # RUN: llvm-mc -filetype=obj -triple=x86_64 end2.s -o end2.o
 # RUN: llvm-mc -filetype=obj -triple=x86_64 past.s -o past.o
+# RUN: llvm-mc -filetype=obj -triple=i386 rel-a.s -o rel-a.o
+# RUN: llvm-mc -filetype=obj -triple=i386 rel-b.s -o rel-b.o
 
 ## f1 and f2 reach "foo" from different offsets in different files, and so do
 ## the section symbols g1 and g2. f3 reaches another string, f4 another offset.
@@ -41,6 +43,12 @@
 # FAR: error: far2.o:(.rodata.str1.1): offset 0xfffffffffffffffc is outside the section
 # RUN: not ld.lld end.o end2.o past.o --icf=all 2>&1 | FileCheck %s --check-prefix=END --implicit-check-not=error:
 # END: error: past.o:(.rodata.cst8): offset 0x9 is outside the section
+
+## REL relocations into merge sections use implicit addends.
+# RUN: ld.lld rel-a.o rel-b.o --icf=all --print-icf-sections | \
+# RUN:   FileCheck %s --check-prefix=REL --implicit-check-not=section
+# REL:      selected section rel-a.o:(.data.rel.ro.same1)
+# REL-NEXT:   removing identical section rel-b.o:(.data.rel.ro.same2)
 
 #--- a.s
 .globl _start
@@ -177,3 +185,37 @@ _start:
 
 .section .text.c,"ax"
 .quad .rodata.cst8+9
+
+#--- rel-a.s
+.globl _start
+_start:
+  ret
+
+.section .rodata.str,"aMS",@progbits,1
+.asciz "common"
+.asciz "foo"
+
+.section .rodata.str2,"aMS",@progbits,1
+.asciz "aaa"
+.asciz "same"
+
+.section .data.rel.ro.diff1,"aw"
+.long .rodata.str+7
+
+.section .data.rel.ro.same1,"aw"
+.long .rodata.str2+4
+
+#--- rel-b.s
+.section .rodata.str,"aMS",@progbits,1
+.asciz "common"
+.asciz "bar"
+
+.section .rodata.str2,"aMS",@progbits,1
+.asciz "bbb"
+.asciz "same"
+
+.section .data.rel.ro.diff2,"aw"
+.long .rodata.str+7
+
+.section .data.rel.ro.same2,"aw"
+.long .rodata.str2+4

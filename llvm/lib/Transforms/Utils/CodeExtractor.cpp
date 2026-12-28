@@ -253,7 +253,6 @@ buildExtractionBlockSet(ArrayRef<BasicBlock *> BBs, DominatorTree *DT,
 static bool isAlignmentPreservedForAddrCast(const Triple &TargetTriple) {
   switch (TargetTriple.getArch()) {
   case Triple::ArchType::amdgpu:
-  case Triple::ArchType::r600:
     return true;
   // TODO: Add other architectures for which we are certain that alignment
   // is preserved during address space cast operations.
@@ -895,6 +894,7 @@ Function *CodeExtractor::constructFunctionDeclaration(
       case Attribute::CoroDestroyOnlyWhenComplete:
       case Attribute::CoroElideSafe:
       case Attribute::NoDivergenceSource:
+      case Attribute::AlwaysUniform:
       case Attribute::NoCreateUndefOrPoison:
         continue;
       // Those attributes should be safe to propagate to the extracted function.
@@ -907,6 +907,7 @@ Function *CodeExtractor::constructFunctionDeclaration(
       case Attribute::HybridPatchable:
       case Attribute::NoRecurse:
       case Attribute::InlineHint:
+      case Attribute::LikelyModuleLocal:
       case Attribute::MinSize:
       case Attribute::NoCallback:
       case Attribute::NoDuplicate:
@@ -988,8 +989,6 @@ Function *CodeExtractor::constructFunctionDeclaration(
       //  These are not really attributes.
       case Attribute::None:
       case Attribute::EndAttrKinds:
-      case Attribute::EmptyKey:
-      case Attribute::TombstoneKey:
       case Attribute::DeadOnReturn:
         llvm_unreachable("Not a function attribute");
       }
@@ -1496,8 +1495,10 @@ CodeExtractor::extractCodeRegion(const CodeExtractorAnalysisCache &CEAC,
   LLVM_DEBUG(newFunction->dump());
   LLVM_DEBUG(llvm::dbgs() << "After extractCodeRegion - oldFunction:\n");
   LLVM_DEBUG(oldFunction->dump());
-  LLVM_DEBUG(if (AC && verifyAssumptionCache(*oldFunction, *newFunction, AC))
-                 report_fatal_error("Stale Asumption cache for old Function!"));
+#ifndef NDEBUG
+  if (AC && verifyAssumptionCache(*oldFunction, *newFunction, AC))
+    report_fatal_error("Stale Asumption cache for old Function!");
+#endif
   return newFunction;
 }
 
@@ -2087,8 +2088,8 @@ bool CodeExtractor::verifyAssumptionCache(const Function &OldFunc,
         continue;
       if (AffectedCI->getFunction() != &OldFunc)
         return true;
-      auto *AssumedInst = cast<Instruction>(AffectedCI->getOperand(0));
-      if (AssumedInst->getFunction() != &OldFunc)
+      auto *AssumedInst = dyn_cast<Instruction>(AffectedCI->getOperand(0));
+      if (AssumedInst && AssumedInst->getFunction() != &OldFunc)
         return true;
     }
   }

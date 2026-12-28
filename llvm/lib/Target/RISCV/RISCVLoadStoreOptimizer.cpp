@@ -101,7 +101,6 @@ class RISCVLoadStoreOptImpl {
                         MachineBasicBlock::iterator &MBBI, bool IsLoad);
 
   AliasAnalysis *AA;
-  MachineRegisterInfo *MRI;
   const RISCVInstrInfo *TII;
   const RISCVRegisterInfo *TRI;
   const RISCVSubtarget *STI = nullptr;
@@ -124,7 +123,6 @@ bool RISCVLoadStoreOptImpl::runOnMachineFunction(
   STI = &MF.getSubtarget<RISCVSubtarget>();
   TII = STI->getInstrInfo();
   TRI = STI->getRegisterInfo();
-  MRI = &MF.getRegInfo();
   AA = GetAA();
   ModifiedRegUnits.init(*TRI);
   UsedRegUnits.init(*TRI);
@@ -414,16 +412,12 @@ bool RISCVLoadStoreOptImpl::tryConvertToXqcilsmLdStPair(
   if (!isMemOpAligned(*First, Align(4)) || !isMemOpAligned(*Second, Align(4)))
     return false;
 
-  auto &FirstOp0 = First->getOperand(0);
-  auto &SecondOp0 = Second->getOperand(0);
+  const auto &FirstOp0 = First->getOperand(0);
+  const auto &SecondOp0 = Second->getOperand(0);
 
   int64_t Off1 = FirstOp2.getImm();
   int64_t Off2 = SecondOp2.getImm();
-
-  if (Off2 < Off1) {
-    std::swap(FirstOp0, SecondOp0);
-    std::swap(Off1, Off2);
-  }
+  assert(Off1 < Off2 && "Expected instructions to be ordered by offset");
 
   if (!isShiftedUInt<5, 2>(Off1) || (Off2 - Off1 != 4))
     return false;
@@ -850,15 +844,22 @@ void RISCVLoadStoreOptImpl::splitLdSdIntoTwo(MachineBasicBlock &MBB,
     ++NumLD2LW;
     LLVM_DEBUG(dbgs() << "Split LD back to two LW instructions\n");
   } else {
-    assert(
-        FirstReg != SecondReg &&
-        "First register and second register is impossible to be same register");
+    // Unlike loads, the two source registers of a store may be identical.
+    // RISCVPreAllocZilsdOpt only requires them to be distinct virtual
+    // registers; if they hold the same value (e.g. %1 = COPY %0), the register
+    // coalescer can merge them, giving after RA:
+    //   PseudoSD_RV32_OPT killed $x12, $x12, killed $x10, 40
+    // SD needs an even/odd pair, so split into two SWs. Both SWs read the
+    // register, so only the second may carry the kill flag.
+    bool SameReg = FirstReg == SecondReg;
+    bool FirstKill = FirstOp.isKill() && !SameReg;
+    bool SecondKill = SecondOp.isKill() || (SameReg && FirstOp.isKill());
     MIB1 = BuildMI(MBB, MBBI, DL, TII->get(Opc))
-               .addReg(FirstReg, getKillRegState(FirstOp.isKill()))
+               .addReg(FirstReg, getKillRegState(FirstKill))
                .addReg(BaseReg);
 
     MIB2 = BuildMI(MBB, MBBI, DL, TII->get(Opc))
-               .addReg(SecondReg, getKillRegState(SecondOp.isKill()))
+               .addReg(SecondReg, getKillRegState(SecondKill))
                .addReg(BaseReg, getKillRegState(BaseOp.isKill()));
 
     ++NumSD2SW;

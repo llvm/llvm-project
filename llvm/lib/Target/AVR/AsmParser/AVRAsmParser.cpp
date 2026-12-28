@@ -6,13 +6,13 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "AVRRegisterInfo.h"
 #include "MCTargetDesc/AVRMCAsmInfo.h"
 #include "MCTargetDesc/AVRMCELFStreamer.h"
 #include "MCTargetDesc/AVRMCTargetDesc.h"
 #include "TargetInfo/AVRTargetInfo.h"
 
 #include "llvm/ADT/APInt.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCInst.h"
@@ -30,11 +30,16 @@
 #include "llvm/Support/MathExtras.h"
 
 #include <array>
-#include <sstream>
 
 #define DEBUG_TYPE "avr-asm-parser"
 
 using namespace llvm;
+
+static MCRegister toDREG(const MCRegisterInfo &MRI, MCRegister Reg,
+                         unsigned From = AVR::sub_lo) {
+  MCRegisterClass const *Class = &getAVRMCRegisterClass(AVR::DREGSRegClassID);
+  return MRI.getMatchingSuperReg(Reg, From, Class);
+}
 
 namespace {
 /// Parses AVR assembly from a stream.
@@ -62,6 +67,8 @@ class AVRAsmParser : public MCTargetAsmParser {
   bool parseInstruction(ParseInstructionInfo &Info, StringRef Name,
                         SMLoc NameLoc, OperandVector &Operands) override;
 
+  bool parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) override;
+
   ParseStatus parseDirective(AsmToken DirectiveID) override;
 
   ParseStatus parseMemriOperand(OperandVector &Operands);
@@ -71,17 +78,18 @@ class AVRAsmParser : public MCTargetAsmParser {
   MCRegister parseRegisterName();
   MCRegister parseRegister(bool RestoreOnFailure = false);
   bool tryParseRegisterOperand(OperandVector &Operands);
-  bool tryParseExpression(OperandVector &Operands, int64_t offset);
+  bool tryParseExpression(OperandVector &Operands);
   bool tryParseRelocExpression(OperandVector &Operands);
   void eatComma();
 
-  unsigned validateTargetOperandClass(MCParsedAsmOperand &Op,
-                                      unsigned Kind) override;
+  /// The symbol for '.' in the instruction being parsed. AVR evaluates '.' in
+  /// instruction operands to the location after the instruction, so the
+  /// symbol is defined once the instruction has been emitted.
+  MCSymbol *DotSymbol = nullptr;
+  bool ParsingInstructionOperands = false;
 
-  MCRegister toDREG(MCRegister Reg, unsigned From = AVR::sub_lo) {
-    MCRegisterClass const *Class = &getAVRMCRegisterClass(AVR::DREGSRegClassID);
-    return MRI->getMatchingSuperReg(Reg, From, Class);
-  }
+  unsigned validateTargetOperandClass(const MCParsedAsmOperand &Op,
+                                      unsigned Kind) override;
 
   bool emit(MCInst &Instruction, SMLoc Loc, MCStreamer &Out) const;
   bool invalidOperand(SMLoc Loc, OperandVector const &Operands,
@@ -112,10 +120,12 @@ class AVROperand : public MCParsedAsmOperand {
 public:
   AVROperand(StringRef Tok, SMLoc S)
       : Kind(k_Token), Tok(Tok), Start(S), End(S) {}
-  AVROperand(MCRegister Reg, SMLoc S, SMLoc E)
-      : Kind(k_Register), RegImm({Reg, nullptr}), Start(S), End(E) {}
-  AVROperand(MCExpr const *Imm, SMLoc S, SMLoc E)
-      : Kind(k_Immediate), RegImm({0, Imm}), Start(S), End(E) {}
+  AVROperand(MCRegister Reg, SMLoc S, SMLoc E,
+             const MCRegisterInfo *MRI = nullptr)
+      : Kind(k_Register), RegImm({Reg, nullptr}), Start(S), End(E), MRI(MRI) {}
+  AVROperand(MCExpr const *Imm, SMLoc S, SMLoc E,
+             const MCRegisterInfo *MRI = nullptr)
+      : Kind(k_Immediate), RegImm({0, Imm}), Start(S), End(E), MRI(MRI) {}
   AVROperand(MCRegister Reg, MCExpr const *Imm, SMLoc S, SMLoc E)
       : Kind(k_Memri), RegImm({Reg, Imm}), Start(S), End(E) {}
 
@@ -129,13 +139,36 @@ public:
   };
 
   SMLoc Start, End;
+  /// Needed to convert GPR8 registers to DREGS in addDREGSRegOperands.
+  const MCRegisterInfo *MRI = nullptr;
 
 public:
-  void addRegOperands(MCInst &Inst, unsigned N) const {
-    assert(Kind == k_Register && "Unexpected operand kind");
-    assert(N == 1 && "Invalid number of operands!");
+  /// Returns the register for a register operand or a bare register number
+  /// (GCC accepts e.g. "24" for r24), or an invalid register otherwise.
+  MCRegister getRegOrBareNumber() const {
+    if (Kind == k_Register)
+      return getReg();
+    if (Kind == k_Immediate)
+      if (const auto *CE = dyn_cast<MCConstantExpr>(getImm()))
+        if (0 <= CE->getValue() && CE->getValue() <= 31)
+          return AVR::R0 + CE->getValue();
+    return MCRegister();
+  }
 
-    Inst.addOperand(MCOperand::createReg(getReg()));
+  void addRegOperands(MCInst &Inst, unsigned N) const {
+    assert(N == 1 && "Invalid number of operands!");
+    MCRegister Reg = getRegOrBareNumber();
+    assert(Reg && "Unexpected operand kind");
+    Inst.addOperand(MCOperand::createReg(Reg));
+  }
+
+  void addDREGSRegOperands(MCInst &Inst, unsigned N) const {
+    assert(N == 1 && "Invalid number of operands!");
+    MCRegister Reg = getRegOrBareNumber();
+    assert(Reg && "Unexpected operand kind");
+    if (MCRegister DReg = toDREG(*MRI, Reg))
+      Reg = DReg;
+    Inst.addOperand(MCOperand::createReg(Reg));
   }
 
   void addExpr(MCInst &Inst, const MCExpr *Expr) const {
@@ -209,39 +242,19 @@ public:
     return std::make_unique<AVROperand>(Str, S);
   }
 
-  static std::unique_ptr<AVROperand> CreateReg(MCRegister Reg, SMLoc S,
-                                               SMLoc E) {
-    return std::make_unique<AVROperand>(Reg, S, E);
+  static std::unique_ptr<AVROperand> CreateReg(MCRegister Reg, SMLoc S, SMLoc E,
+                                               const MCRegisterInfo *MRI) {
+    return std::make_unique<AVROperand>(Reg, S, E, MRI);
   }
 
-  static std::unique_ptr<AVROperand> CreateImm(const MCExpr *Val, SMLoc S,
-                                               SMLoc E) {
-    return std::make_unique<AVROperand>(Val, S, E);
+  static std::unique_ptr<AVROperand>
+  CreateImm(const MCExpr *Val, SMLoc S, SMLoc E, const MCRegisterInfo *MRI) {
+    return std::make_unique<AVROperand>(Val, S, E, MRI);
   }
 
   static std::unique_ptr<AVROperand>
   CreateMemri(MCRegister Reg, const MCExpr *Val, SMLoc S, SMLoc E) {
     return std::make_unique<AVROperand>(Reg, Val, S, E);
-  }
-
-  void makeToken(StringRef Token) {
-    Kind = k_Token;
-    Tok = Token;
-  }
-
-  void makeReg(MCRegister Reg) {
-    Kind = k_Register;
-    RegImm = {Reg, nullptr};
-  }
-
-  void makeImm(MCExpr const *Ex) {
-    Kind = k_Immediate;
-    RegImm = {0, Ex};
-  }
-
-  void makeMemri(MCRegister Reg, MCExpr const *Imm) {
-    Kind = k_Memri;
-    RegImm = {Reg, Imm};
   }
 
   SMLoc getStartLoc() const override { return Start; }
@@ -329,9 +342,18 @@ bool AVRAsmParser::matchAndEmitInstruction(SMLoc Loc, unsigned &Opcode,
   unsigned MatchResult =
       MatchInstructionImpl(Operands, Inst, ErrorInfo, MatchingInlineAsm);
 
+  if (MatchResult == Match_Success) {
+    bool Result = emit(Inst, Loc, Out);
+    if (DotSymbol) {
+      Out.emitLabel(DotSymbol);
+      DotSymbol = nullptr;
+    }
+    return Result;
+  }
+
+  DotSymbol = nullptr;
+
   switch (MatchResult) {
-  case Match_Success:
-    return emit(Inst, Loc, Out);
   case Match_MissingFeature:
     return missingFeature(Loc, ErrorInfo);
   case Match_InvalidOperand:
@@ -388,7 +410,7 @@ MCRegister AVRAsmParser::parseRegister(bool RestoreOnFailure) {
 
       if (Parser.getTok().is(AsmToken::Identifier)) {
         // Convert lower (even) register to DREG
-        Reg = toDREG(parseRegisterName());
+        Reg = toDREG(*MRI, parseRegisterName());
       }
       if (!Reg && RestoreOnFailure) {
         getLexer().UnLex(std::move(ColonTok));
@@ -413,13 +435,26 @@ bool AVRAsmParser::tryParseRegisterOperand(OperandVector &Operands) {
     return Error(Parser.getTok().getLoc(), "invalid register on avrtiny");
 
   AsmToken const &T = Parser.getTok();
-  Operands.push_back(AVROperand::CreateReg(Reg, T.getLoc(), T.getEndLoc()));
+  Operands.push_back(
+      AVROperand::CreateReg(Reg, T.getLoc(), T.getEndLoc(), MRI));
   Parser.Lex(); // Eat register token.
 
   return false;
 }
 
-bool AVRAsmParser::tryParseExpression(OperandVector &Operands, int64_t offset) {
+bool AVRAsmParser::parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) {
+  if (ParsingInstructionOperands && getLexer().is(AsmToken::Dot)) {
+    if (!DotSymbol)
+      DotSymbol = getContext().createTempSymbol();
+    Res = MCSymbolRefExpr::create(DotSymbol, getContext());
+    EndLoc = getLexer().getTok().getEndLoc();
+    Parser.Lex(); // Eat the token.
+    return false;
+  }
+  return getParser().parsePrimaryExpr(Res, EndLoc, nullptr);
+}
+
+bool AVRAsmParser::tryParseExpression(OperandVector &Operands) {
   SMLoc S = Parser.getTok().getLoc();
 
   if (!tryParseRelocExpression(Operands))
@@ -438,13 +473,8 @@ bool AVRAsmParser::tryParseExpression(OperandVector &Operands, int64_t offset) {
   if (getParser().parseExpression(Expression))
     return true;
 
-  if (offset) {
-    Expression = MCBinaryExpr::createAdd(
-        Expression, MCConstantExpr::create(offset, getContext()), getContext());
-  }
-
   SMLoc E = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer() - 1);
-  Operands.push_back(AVROperand::CreateImm(Expression, S, E));
+  Operands.push_back(AVROperand::CreateImm(Expression, S, E, MRI));
   return false;
 }
 
@@ -515,7 +545,7 @@ bool AVRAsmParser::tryParseRelocExpression(OperandVector &Operands) {
       AVRMCExpr::create(ModifierKind, InnerExpression, isNegated, getContext());
 
   SMLoc E = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer() - 1);
-  Operands.push_back(AVROperand::CreateImm(Expression, S, E));
+  Operands.push_back(AVROperand::CreateImm(Expression, S, E, MRI));
 
   return false;
 }
@@ -535,9 +565,8 @@ bool AVRAsmParser::parseOperand(OperandVector &Operands, bool maybeReg) {
     [[fallthrough]];
   case AsmToken::LParen:
   case AsmToken::Integer:
-    return tryParseExpression(Operands, 0);
   case AsmToken::Dot:
-    return tryParseExpression(Operands, 2);
+    return tryParseExpression(Operands);
   case AsmToken::Plus:
   case AsmToken::Minus: {
     // If the sign preceeds a number, parse the number,
@@ -547,7 +576,8 @@ bool AVRAsmParser::parseOperand(OperandVector &Operands, bool maybeReg) {
     case AsmToken::BigNum:
     case AsmToken::Identifier:
     case AsmToken::Real:
-      if (!tryParseExpression(Operands, 0))
+    case AsmToken::Dot:
+      if (!tryParseExpression(Operands))
         return false;
       break;
     default:
@@ -628,6 +658,10 @@ bool AVRAsmParser::parseInstruction(ParseInstructionInfo &Info,
                                     StringRef Mnemonic, SMLoc NameLoc,
                                     OperandVector &Operands) {
   Operands.push_back(AVROperand::CreateToken(Mnemonic, NameLoc));
+
+  DotSymbol = nullptr;
+  ParsingInstructionOperands = true;
+  llvm::scope_exit Reset([this] { ParsingInstructionOperands = false; });
 
   int OperandNum = -1;
   while (getLexer().isNot(AsmToken::EndOfStatement)) {
@@ -743,44 +777,34 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeAVRAsmParser() {
 #include "AVRGenAsmMatcher.inc"
 
 // Uses enums defined in AVRGenAsmMatcher.inc
-unsigned AVRAsmParser::validateTargetOperandClass(MCParsedAsmOperand &AsmOp,
-                                                  unsigned ExpectedKind) {
-  AVROperand &Op = static_cast<AVROperand &>(AsmOp);
+unsigned
+AVRAsmParser::validateTargetOperandClass(const MCParsedAsmOperand &AsmOp,
+                                         unsigned ExpectedKind) {
+  const AVROperand &Op = static_cast<const AVROperand &>(AsmOp);
   MatchClassKind Expected = static_cast<MatchClassKind>(ExpectedKind);
+  if (Expected <= MCK_LAST_TOKEN || Expected > MCK_LAST_REGISTER)
+    return Match_InvalidOperand;
 
   // If need be, GCC converts bare numbers to register names
   // It's ugly, but GCC supports it.
+  MCRegister Reg = Op.getRegOrBareNumber();
+  if (!Reg)
+    return Match_InvalidOperand;
   if (Op.isImm()) {
-    if (MCConstantExpr const *Const = dyn_cast<MCConstantExpr>(Op.getImm())) {
-      int64_t RegNum = Const->getValue();
-
-      // Reject R0~R15 on avrtiny.
-      if (0 <= RegNum && RegNum <= 15 &&
-          STI->hasFeature(AVR::FeatureTinyEncoding))
-        return Match_InvalidRegisterOnTiny;
-
-      std::ostringstream RegName;
-      RegName << "r" << RegNum;
-      if (MCRegister Reg = MatchRegisterName(RegName.str())) {
-        Op.makeReg(Reg);
-        if (validateOperandClass(Op, Expected, *STI) == Match_Success) {
-          return Match_Success;
-        }
-      }
-      // Let the other quirks try their magic.
-    }
+    // Reject R0~R15 on avrtiny.
+    if (Reg.id() - AVR::R0 <= 15 && STI->hasFeature(AVR::FeatureTinyEncoding))
+      return Match_InvalidRegisterOnTiny;
+    AVROperand RegOp(Reg, Op.getStartLoc(), Op.getEndLoc());
+    if (validateOperandClass(RegOp, Expected, *STI) == Match_Success)
+      return Match_Success;
   }
 
-  if (Op.isReg()) {
-    // If the instruction uses a register pair but we got a single, lower
-    // register we perform a "class cast".
-    if (isSubclass(Expected, MCK_DREGS)) {
-      MCRegister correspondingDREG = toDREG(Op.getReg());
-
-      if (correspondingDREG) {
-        Op.makeReg(correspondingDREG);
-        return validateOperandClass(Op, Expected, *STI);
-      }
+  // If the instruction uses a register pair but we got a single, lower
+  // register we perform a "class cast".
+  if (isSubclass(Expected, MCK_DREGS)) {
+    if (MCRegister CorrespondingDREG = toDREG(*MRI, Reg)) {
+      AVROperand RegOp(CorrespondingDREG, Op.getStartLoc(), Op.getEndLoc());
+      return validateOperandClass(RegOp, Expected, *STI);
     }
   }
   return Match_InvalidOperand;

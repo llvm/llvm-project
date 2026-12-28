@@ -7,6 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "Plugins/Language/CPlusPlus/CPlusPlusLanguage.h"
+#include "Plugins/Language/D/DLanguage.h"
+#include "Plugins/Language/Rust/RustLanguage.h"
 #include "Plugins/ObjectFile/ELF/ObjectFileELF.h"
 #include "Plugins/SymbolFile/Symtab/SymbolFileSymtab.h"
 #include "TestingSupport/SubsystemRAII.h"
@@ -28,8 +30,11 @@
 
 #include "gtest/gtest.h"
 
+#include <atomic>
 #include <cstdlib>
 #include <memory>
+#include <thread>
+#include <vector>
 
 using namespace lldb;
 using namespace lldb_private;
@@ -84,6 +89,7 @@ TEST(MangledTest, EmptyForInvalidName) {
 }
 
 TEST(MangledTest, ResultForValidRustV0Name) {
+  SubsystemRAII<RustLanguage> subsystems;
   ConstString mangled_name("_RNvC1a4main");
   Mangled the_mangled(mangled_name);
   ConstString the_demangled = the_mangled.GetDemangledName();
@@ -93,6 +99,7 @@ TEST(MangledTest, ResultForValidRustV0Name) {
 }
 
 TEST(MangledTest, EmptyForInvalidRustV0Name) {
+  SubsystemRAII<RustLanguage> subsystems;
   ConstString mangled_name("_RRR");
   Mangled the_mangled(mangled_name);
   ConstString the_demangled = the_mangled.GetDemangledName();
@@ -101,6 +108,7 @@ TEST(MangledTest, EmptyForInvalidRustV0Name) {
 }
 
 TEST(MangledTest, ResultForValidDLangName) {
+  SubsystemRAII<DLanguage> subsystems;
   ConstString mangled_name("_Dmain");
   Mangled the_mangled(mangled_name);
   ConstString the_demangled = the_mangled.GetDemangledName();
@@ -117,22 +125,107 @@ TEST(MangledTest, SameForInvalidDLangPrefixedName) {
   EXPECT_STREQ("_DDD", the_demangled.GetCString());
 }
 
-TEST(MangledTest, RecognizeSwiftMangledNames) {
-  llvm::StringRef valid_swift_mangled_names[] = {
-      "_TtC4main7MyClass",   // Mangled objc class name
-      "_TtP4main3Foo_",      // Mangld objc protocol name
-      "$s4main3BarCACycfC",  // Mangled name
-      "_$s4main3BarCACycfC", // Mangled name with leading underscore
-      "$S4main3BarCACycfC",  // Older swift mangled name
-      "_$S4main3BarCACycfC", // Older swift mangled name
-                             // with leading underscore
-      // Mangled swift filename
-      "@__swiftmacro_4main16FunVariableNames9OptionSetfMm_.swift",
-  };
+TEST(MangledTest, RegisterManglingScheme) {
+  Mangled::ManglingScheme scheme = Mangled::RegisterManglingScheme(
+      {"$test1_", "$test2_"}, eLanguageTypeAda83);
+  ASSERT_NE(scheme, Mangled::eManglingSchemeNone);
+  EXPECT_EQ(Mangled::GetManglingScheme("$test1_foo"), scheme);
+  EXPECT_EQ(Mangled::GetManglingScheme("$test2_foo"), scheme);
+  EXPECT_EQ(Mangled::GetManglingScheme("$test3_foo"),
+            Mangled::eManglingSchemeNone);
+  EXPECT_EQ(Mangled::GetLanguageForManglingScheme(scheme), eLanguageTypeAda83);
+  EXPECT_EQ(Mangled("$test1_foo").GetMangledName(), ConstString("$test1_foo"));
 
-  for (llvm::StringRef mangled : valid_swift_mangled_names)
-    EXPECT_EQ(Mangled::GetManglingScheme(mangled),
-              Mangled::eManglingSchemeSwift);
+  // Registering the scheme again, as a plugin that is initialized again would,
+  // returns the same scheme.
+  EXPECT_EQ(Mangled::RegisterManglingScheme({"$test1_", "$test2_"},
+                                            eLanguageTypeAda83),
+            scheme);
+
+  Mangled::UnregisterManglingScheme(scheme);
+  EXPECT_EQ(Mangled::GetManglingScheme("$test1_foo"),
+            Mangled::eManglingSchemeNone);
+  EXPECT_EQ(Mangled("$test1_foo").GetDemangledName(),
+            ConstString("$test1_foo"));
+
+  // Registering it again after unregistering it, as a plugin that is
+  // terminated and initialized again would, reactivates the same scheme.
+  EXPECT_EQ(Mangled::RegisterManglingScheme({"$test1_", "$test2_"},
+                                            eLanguageTypeAda83),
+            scheme);
+  EXPECT_EQ(Mangled::GetManglingScheme("$test1_foo"), scheme);
+  Mangled::UnregisterManglingScheme(scheme);
+}
+
+TEST(MangledTest, RegisterManglingSchemeWithMatcher) {
+  Mangled::ManglingScheme scheme = Mangled::RegisterManglingScheme(
+      {"$test4_"}, eLanguageTypeAda83, [](llvm::StringRef name) {
+        return name.consume_front("$test4_") && !name.empty() &&
+               llvm::isDigit(name.front());
+      });
+  ASSERT_NE(scheme, Mangled::eManglingSchemeNone);
+  EXPECT_EQ(Mangled::GetManglingScheme("$test4_1foo"), scheme);
+  EXPECT_EQ(Mangled::GetManglingScheme("$test4_foo"),
+            Mangled::eManglingSchemeNone);
+  EXPECT_EQ(Mangled::GetManglingScheme("$test4_"),
+            Mangled::eManglingSchemeNone);
+  Mangled::UnregisterManglingScheme(scheme);
+}
+
+// Mangling schemes are looked up on many threads while plugins may be
+// initialized and terminated. A lookup must always find a scheme that stays
+// registered, and for a scheme that is being registered and unregistered,
+// either that scheme or none.
+TEST(MangledTest, ManglingSchemeLookupWhileRegistering) {
+  Mangled::ManglingScheme stable =
+      Mangled::RegisterManglingScheme({"$test5_"}, eLanguageTypeAda83);
+  ASSERT_NE(stable, Mangled::eManglingSchemeNone);
+
+  std::atomic<bool> done = false;
+  std::atomic<unsigned> started = 0;
+  std::atomic<unsigned> wrong_answers = 0;
+  auto reader = [&] {
+    ++started;
+    do {
+      if (Mangled::GetManglingScheme("$test5_foo") != stable)
+        ++wrong_answers;
+      if (Mangled::GetLanguageForManglingScheme(stable) != eLanguageTypeAda83)
+        ++wrong_answers;
+      if (Mangled::GetManglingScheme("$test7_foo") !=
+          Mangled::eManglingSchemeNone)
+        ++wrong_answers;
+      Mangled::ManglingScheme found = Mangled::GetManglingScheme("$test6_foo");
+      if (found != Mangled::eManglingSchemeNone &&
+          Mangled::GetLanguageForManglingScheme(found) != eLanguageTypeAda95)
+        ++wrong_answers;
+    } while (!done);
+  };
+  const unsigned num_readers = 4;
+  std::vector<std::thread> readers;
+  for (unsigned i = 0; i < num_readers; ++i)
+    readers.emplace_back(reader);
+  // Make sure the readers overlap with registering a new scheme.
+  while (started < num_readers)
+    std::this_thread::yield();
+
+  Mangled::ManglingScheme toggled =
+      Mangled::RegisterManglingScheme({"$test6_"}, eLanguageTypeAda95);
+  for (int i = 0; i < 1000; ++i) {
+    Mangled::UnregisterManglingScheme(toggled);
+    EXPECT_EQ(Mangled::RegisterManglingScheme({"$test6_"}, eLanguageTypeAda95),
+              toggled);
+  }
+  done = true;
+  for (std::thread &thread : readers)
+    thread.join();
+
+  EXPECT_NE(toggled, Mangled::eManglingSchemeNone);
+  EXPECT_NE(toggled, stable);
+  EXPECT_EQ(wrong_answers, 0u);
+  Mangled::UnregisterManglingScheme(toggled);
+  EXPECT_EQ(Mangled::GetManglingScheme("$test6_foo"),
+            Mangled::eManglingSchemeNone);
+  Mangled::UnregisterManglingScheme(stable);
 }
 
 TEST(MangledTest, BoolConversionOperator) {
@@ -270,7 +363,7 @@ Symbols:
 
   auto Count = [M](const char *Name, FunctionNameType Type) -> int {
     SymbolContextList SymList;
-    M->FindFunctionSymbols(ConstString(Name), Type, SymList);
+    M->FindFunctionSymbols(Name, Type, SymList);
     return SymList.GetSize();
   };
 

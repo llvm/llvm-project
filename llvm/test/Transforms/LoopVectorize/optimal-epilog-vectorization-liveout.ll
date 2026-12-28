@@ -405,7 +405,9 @@ define double @test_multiple_iv_live_outs(ptr %dst, i64 %N, i64 %i, i64 %start) 
 ; CHECK-SAME: ptr [[DST:%.*]], i64 [[N:%.*]], i64 [[I:%.*]], i64 [[START:%.*]]) {
 ; CHECK-NEXT:  [[ITER_CHECK:.*]]:
 ; CHECK-NEXT:    [[UMAX:%.*]] = call i64 @llvm.umax.i64(i64 [[N]], i64 1)
+; CHECK-NEXT:    [[TMP18:%.*]] = freeze i64 [[I]]
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[UMAX]], 2
+; CHECK-NEXT:    [[TMP19:%.*]] = freeze i64 [[I]]
 ; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
 ; CHECK:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[UMAX]], 4
@@ -413,9 +415,9 @@ define double @test_multiple_iv_live_outs(ptr %dst, i64 %N, i64 %i, i64 %start) 
 ; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[UMAX]], 3
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[UMAX]], [[TMP0]]
-; CHECK-NEXT:    [[TMP1:%.*]] = mul i64 [[N_VEC]], [[I]]
+; CHECK-NEXT:    [[TMP1:%.*]] = mul i64 [[N_VEC]], [[TMP18]]
 ; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[START]], [[TMP1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = sitofp i64 [[N_VEC]] to double
+; CHECK-NEXT:    [[TMP3:%.*]] = uitofp i64 [[N_VEC]] to double
 ; CHECK-NEXT:    [[TMP4:%.*]] = fmul fast double 2.500000e+00, [[TMP3]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = fadd fast double 0.000000e+00, [[TMP4]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
@@ -429,7 +431,7 @@ define double @test_multiple_iv_live_outs(ptr %dst, i64 %N, i64 %i, i64 %start) 
 ; CHECK-NEXT:    [[TMP7:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP15:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
-; CHECK-NEXT:    [[IND_ESCAPE:%.*]] = sub i64 [[TMP2]], [[I]]
+; CHECK-NEXT:    [[IND_ESCAPE:%.*]] = sub i64 [[TMP2]], [[TMP18]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = fsub fast double [[TMP5]], 2.500000e+00
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[UMAX]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
@@ -441,9 +443,9 @@ define double @test_multiple_iv_live_outs(ptr %dst, i64 %N, i64 %i, i64 %start) 
 ; CHECK-NEXT:    [[BC_RESUME_VAL2:%.*]] = phi double [ [[TMP5]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0.000000e+00, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; CHECK-NEXT:    [[TMP9:%.*]] = and i64 [[UMAX]], 1
 ; CHECK-NEXT:    [[N_VEC3:%.*]] = sub i64 [[UMAX]], [[TMP9]]
-; CHECK-NEXT:    [[TMP10:%.*]] = mul i64 [[N_VEC3]], [[I]]
+; CHECK-NEXT:    [[TMP10:%.*]] = mul i64 [[N_VEC3]], [[TMP19]]
 ; CHECK-NEXT:    [[TMP11:%.*]] = add i64 [[START]], [[TMP10]]
-; CHECK-NEXT:    [[TMP12:%.*]] = sitofp i64 [[N_VEC3]] to double
+; CHECK-NEXT:    [[TMP12:%.*]] = uitofp i64 [[N_VEC3]] to double
 ; CHECK-NEXT:    [[TMP13:%.*]] = fmul fast double 2.500000e+00, [[TMP12]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = fadd fast double 0.000000e+00, [[TMP13]]
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x double> poison, double [[BC_RESUME_VAL2]], i64 0
@@ -460,7 +462,7 @@ define double @test_multiple_iv_live_outs(ptr %dst, i64 %N, i64 %i, i64 %start) 
 ; CHECK-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT6]], [[N_VEC3]]
 ; CHECK-NEXT:    br i1 [[TMP16]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP16:![0-9]+]]
 ; CHECK:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
-; CHECK-NEXT:    [[IND_ESCAPE8:%.*]] = sub i64 [[TMP11]], [[I]]
+; CHECK-NEXT:    [[IND_ESCAPE8:%.*]] = sub i64 [[TMP11]], [[TMP19]]
 ; CHECK-NEXT:    [[TMP17:%.*]] = fsub fast double [[TMP14]], 2.500000e+00
 ; CHECK-NEXT:    [[CMP_N9:%.*]] = icmp eq i64 [[UMAX]], [[N_VEC3]]
 ; CHECK-NEXT:    br i1 [[CMP_N9]], label %[[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]

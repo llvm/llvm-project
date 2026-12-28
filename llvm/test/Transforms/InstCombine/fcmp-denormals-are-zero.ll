@@ -18,7 +18,7 @@ define void @denormal_input_preserve_sign_fcmp_olt_smallest_normalized(float %f3
 ; CHECK-NEXT:    ret void
 ;
   %f32.fabs = call float @llvm.fabs.f32(float %f32)
-  %cmpf32 = fcmp olt float %f32.fabs, 0x3810000000000000
+  %cmpf32 = fcmp olt float %f32.fabs, f0x00800000
   store volatile i1 %cmpf32, ptr @var
 
   %f64.fabs = call double @llvm.fabs.f64(double %f64)
@@ -30,7 +30,7 @@ define void @denormal_input_preserve_sign_fcmp_olt_smallest_normalized(float %f3
   store volatile i1 %cmpf16, ptr @var
 
   %f32.fabs.flags = call nsz nnan float @llvm.fabs.f32(float %f32)
-  %cmpf32.flags = fcmp olt float %f32.fabs.flags, 0x3810000000000000
+  %cmpf32.flags = fcmp olt float %f32.fabs.flags, f0x00800000
   store volatile i1 %cmpf32.flags, ptr @var
 
   ret void
@@ -49,7 +49,7 @@ define void @denormal_input_preserve_sign_fcmp_uge_smallest_normalized(float %f3
 ; CHECK-NEXT:    ret void
 ;
   %f32.fabs = call float @llvm.fabs.f32(float %f32)
-  %cmpf32 = fcmp uge float %f32.fabs, 0x3810000000000000
+  %cmpf32 = fcmp uge float %f32.fabs, f0x00800000
   store volatile i1 %cmpf32, ptr @var
 
   %f64.fabs = call double @llvm.fabs.f64(double %f64)
@@ -75,7 +75,7 @@ define void @denormal_input_preserve_sign_fcmp_oge_smallest_normalized(float %f3
 ; CHECK-NEXT:    ret void
 ;
   %f32.fabs = call float @llvm.fabs.f32(float %f32)
-  %cmpf32 = fcmp oge float %f32.fabs, 0x3810000000000000
+  %cmpf32 = fcmp oge float %f32.fabs, f0x00800000
   store volatile i1 %cmpf32, ptr @var
 
   %f64.fabs = call double @llvm.fabs.f64(double %f64)
@@ -101,7 +101,7 @@ define void @denormal_input_preserve_sign_fcmp_ult_smallest_normalized(float %f3
 ; CHECK-NEXT:    ret void
 ;
   %f32.fabs = call float @llvm.fabs.f32(float %f32)
-  %cmpf32 = fcmp ult float %f32.fabs, 0x3810000000000000
+  %cmpf32 = fcmp ult float %f32.fabs, f0x00800000
   store volatile i1 %cmpf32, ptr @var
 
   %f64.fabs = call double @llvm.fabs.f64(double %f64)
@@ -125,7 +125,7 @@ define void @denormal_input_preserve_sign_vector_fcmp_olt_smallest_normalized(<2
 ; CHECK-NEXT:    ret void
 ;
   %f32.fabs = call <2 x float> @llvm.fabs.v2f32(<2 x float> %f32)
-  %cmpf32 = fcmp olt <2 x float> %f32.fabs, <float 0x3810000000000000, float 0x3810000000000000>
+  %cmpf32 = fcmp olt <2 x float> %f32.fabs, <float f0x00800000, float f0x00800000>
   store volatile <2 x i1> %cmpf32, ptr @var
 
   %f64.fabs = call <2 x double> @llvm.fabs.v2f64(<2 x double> %f64)
@@ -149,7 +149,7 @@ define void @denormal_input_preserve_sign_vector_fcmp_uge_smallest_normalized(<2
 ; CHECK-NEXT:    ret void
 ;
   %f32.fabs = call <2 x float> @llvm.fabs.v2f32(<2 x float> %f32)
-  %cmpf32 = fcmp uge <2 x float> %f32.fabs, <float 0x3810000000000000, float 0x3810000000000000>
+  %cmpf32 = fcmp uge <2 x float> %f32.fabs, <float f0x00800000, float f0x00800000>
   store volatile <2 x i1> %cmpf32, ptr @var
 
   %f64.fabs = call <2 x double> @llvm.fabs.v2f64(<2 x double> %f64)
@@ -173,7 +173,7 @@ define void @denormal_input_preserve_sign_vector_fcmp_oge_smallest_normalized(<2
 ; CHECK-NEXT:    ret void
 ;
   %f32.fabs = call <2 x float> @llvm.fabs.v2f32(<2 x float> %f32)
-  %cmpf32 = fcmp oge <2 x float> %f32.fabs, <float 0x3810000000000000, float 0x3810000000000000>
+  %cmpf32 = fcmp oge <2 x float> %f32.fabs, <float f0x00800000, float f0x00800000>
   store volatile <2 x i1> %cmpf32, ptr @var
 
   %f64.fabs = call <2 x double> @llvm.fabs.v2f64(<2 x double> %f64)
@@ -197,7 +197,7 @@ define void @denormal_input_preserve_sign_vector_fcmp_ult_smallest_normalized(<2
 ; CHECK-NEXT:    ret void
 ;
   %f32.fabs = call <2 x float> @llvm.fabs.v2f32(<2 x float> %f32)
-  %cmpf32 = fcmp ult <2 x float> %f32.fabs, <float 0x3810000000000000, float 0x3810000000000000>
+  %cmpf32 = fcmp ult <2 x float> %f32.fabs, <float f0x00800000, float f0x00800000>
   store volatile <2 x i1> %cmpf32, ptr @var
 
   %f64.fabs = call <2 x double> @llvm.fabs.v2f64(<2 x double> %f64)
@@ -223,7 +223,7 @@ define void @denormal_input_positive_zero_fcmp_olt_smallest_normalized(float %f3
 ; CHECK-NEXT:    ret void
 ;
   %f32.fabs = call float @llvm.fabs.f32(float %f32)
-  %cmpf32 = fcmp olt float %f32.fabs, 0x3810000000000000
+  %cmpf32 = fcmp olt float %f32.fabs, f0x00800000
   store volatile i1 %cmpf32, ptr @var
 
   %f64.fabs = call double @llvm.fabs.f64(double %f64)
@@ -251,7 +251,7 @@ define void @denormal_input_ieee(float %f32, double %f64, half %f16) #2 {
 ; CHECK-NEXT:    ret void
 ;
   %f32.fabs = call float @llvm.fabs.f32(float %f32)
-  %cmpf32 = fcmp olt float %f32.fabs, 0x3810000000000000
+  %cmpf32 = fcmp olt float %f32.fabs, f0x00800000
   store volatile i1 %cmpf32, ptr @var
 
   %f64.fabs = call double @llvm.fabs.f64(double %f64)
@@ -278,7 +278,7 @@ define void @denormal_input_preserve_sign_f32_only(float %f32, double %f64, half
 ; CHECK-NEXT:    ret void
 ;
   %f32.fabs = call float @llvm.fabs.f32(float %f32)
-  %cmpf32 = fcmp olt float %f32.fabs, 0x3810000000000000
+  %cmpf32 = fcmp olt float %f32.fabs, f0x00800000
   store volatile i1 %cmpf32, ptr @var
 
   %f64.fabs = call double @llvm.fabs.f64(double %f64)
@@ -305,7 +305,7 @@ define void @wrong_fcmp_type_ole(float %f32, double %f64, half %f16) #0 {
 ; CHECK-NEXT:    ret void
 ;
   %f32.fabs = call float @llvm.fabs.f32(float %f32)
-  %cmpf32 = fcmp ole float %f32.fabs, 0x3810000000000000
+  %cmpf32 = fcmp ole float %f32.fabs, f0x00800000
   store volatile i1 %cmpf32, ptr @var
 
   %f64.fabs = call double @llvm.fabs.f64(double %f64)
@@ -328,7 +328,7 @@ define void @missing_fabs(float %f32, double %f64, half %f16) #0 {
 ; CHECK-NEXT:    store volatile i1 [[CMPF16]], ptr @var, align 1
 ; CHECK-NEXT:    ret void
 ;
-  %cmpf32 = fcmp olt float %f32, 0x3810000000000000
+  %cmpf32 = fcmp olt float %f32, f0x00800000
   store volatile i1 %cmpf32, ptr @var
 
   %cmpf64 = fcmp olt double %f64, 0x10000000000000

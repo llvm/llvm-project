@@ -1202,6 +1202,86 @@ define double @ldexp_i16_exp_narrow_int_negative() {
   ret double %r
 }
 
+define float @ldexp_neg127_preservesign(float %x) denormal_fpenv(preservesign) {
+; CHECK-LABEL: define float @ldexp_neg127_preservesign
+; CHECK-SAME: (float [[X:%.*]]) #[[ATTR1:[0-9]+]] {
+; CHECK-NEXT:    [[LDEXP:%.*]] = call float @llvm.ldexp.f32.i32(float [[X]], i32 -127)
+; CHECK-NEXT:    ret float [[LDEXP]]
+;
+  %ldexp = call float @llvm.ldexp.f32.i32(float %x, i32 -127)
+  ret float %ldexp
+}
+
+define float @ldexp_neg127_positivezero(float %x) denormal_fpenv(positivezero) {
+; CHECK-LABEL: define float @ldexp_neg127_positivezero
+; CHECK-SAME: (float [[X:%.*]]) #[[ATTR2:[0-9]+]] {
+; CHECK-NEXT:    [[LDEXP:%.*]] = call float @llvm.ldexp.f32.i32(float [[X]], i32 -127)
+; CHECK-NEXT:    ret float [[LDEXP]]
+;
+  %ldexp = call float @llvm.ldexp.f32.i32(float %x, i32 -127)
+  ret float %ldexp
+}
+
+define float @ldexp_neg127_dynamic(float %x) denormal_fpenv(dynamic) {
+; CHECK-LABEL: define float @ldexp_neg127_dynamic
+; CHECK-SAME: (float [[X:%.*]]) #[[ATTR3:[0-9]+]] {
+; CHECK-NEXT:    [[LDEXP:%.*]] = call float @llvm.ldexp.f32.i32(float [[X]], i32 -127)
+; CHECK-NEXT:    ret float [[LDEXP]]
+;
+  %ldexp = call float @llvm.ldexp.f32.i32(float %x, i32 -127)
+  ret float %ldexp
+}
+
+define float @ldexp_neg126_preservesign(float %x) denormal_fpenv(preservesign) {
+; CHECK-LABEL: define float @ldexp_neg126_preservesign
+; CHECK-SAME: (float [[X:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[LDEXP:%.*]] = fmul float [[X]], f0x00800000
+; CHECK-NEXT:    ret float [[LDEXP]]
+;
+  %ldexp = call float @llvm.ldexp.f32.i32(float %x, i32 -126)
+  ret float %ldexp
+}
+
+define float @ldexp_neg127_dynamic_out_ieee_in(float %x) denormal_fpenv(dynamic|ieee) {
+; CHECK-LABEL: define float @ldexp_neg127_dynamic_out_ieee_in
+; CHECK-SAME: (float [[X:%.*]]) #[[ATTR4:[0-9]+]] {
+; CHECK-NEXT:    [[LDEXP:%.*]] = fmul float [[X]], f0x00400000
+; CHECK-NEXT:    ret float [[LDEXP]]
+;
+  %ldexp = call float @llvm.ldexp.f32.i32(float %x, i32 -127)
+  ret float %ldexp
+}
+
+define float @ldexp_neg127_ieee_out_dynamic_in(float %x) denormal_fpenv(ieee|dynamic) {
+; CHECK-LABEL: define float @ldexp_neg127_ieee_out_dynamic_in
+; CHECK-SAME: (float [[X:%.*]]) #[[ATTR5:[0-9]+]] {
+; CHECK-NEXT:    [[LDEXP:%.*]] = call float @llvm.ldexp.f32.i32(float [[X]], i32 -127)
+; CHECK-NEXT:    ret float [[LDEXP]]
+;
+  %ldexp = call float @llvm.ldexp.f32.i32(float %x, i32 -127)
+  ret float %ldexp
+}
+
+define float @ldexp_neg127_ieee_out_preservesign_in(float %x) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: define float @ldexp_neg127_ieee_out_preservesign_in
+; CHECK-SAME: (float [[X:%.*]]) #[[ATTR6:[0-9]+]] {
+; CHECK-NEXT:    [[LDEXP:%.*]] = call float @llvm.ldexp.f32.i32(float [[X]], i32 -127)
+; CHECK-NEXT:    ret float [[LDEXP]]
+;
+  %ldexp = call float @llvm.ldexp.f32.i32(float %x, i32 -127)
+  ret float %ldexp
+}
+
+define double @ldexp_f64_neg1023_preservesign(double %x) denormal_fpenv(preservesign) {
+; CHECK-LABEL: define double @ldexp_f64_neg1023_preservesign
+; CHECK-SAME: (double [[X:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[LDEXP:%.*]] = call double @llvm.ldexp.f64.i32(double [[X]], i32 -1023)
+; CHECK-NEXT:    ret double [[LDEXP]]
+;
+  %ldexp = call double @llvm.ldexp.f64.i32(double %x, i32 -1023)
+  ret double %ldexp
+}
+
 attributes #0 = { strictfp }
 
 !0 = !{i32 -127, i32 0}
