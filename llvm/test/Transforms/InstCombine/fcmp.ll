@@ -2880,3 +2880,24 @@ define i1 @fabs_uitofp_sub_ogt_neg_half(i16 %x, i16 %y) {
   %cmp = fcmp ogt half %abs, -0.5
   ret i1 %cmp
 }
+
+define i1 @fabs_uitofp_sub_ult_neg_half(i16 %x, i16 %y) {
+; CHECK-LABEL: @fabs_uitofp_sub_ult_neg_half(
+; CHECK-NEXT:    [[A:%.*]] = shl i16 [[X:%.*]], 5
+; CHECK-NEXT:    [[B:%.*]] = shl i16 [[Y:%.*]], 5
+; CHECK-NEXT:    [[FA:%.*]] = uitofp i16 [[A]] to half
+; CHECK-NEXT:    [[FB:%.*]] = uitofp i16 [[B]] to half
+; CHECK-NEXT:    [[SUB:%.*]] = fsub half [[FA]], [[FB]]
+; CHECK-NEXT:    [[ABS:%.*]] = call half @llvm.fabs.f16(half [[SUB]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ult half [[ABS]], -5.000000e-01
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %a = shl i16 %x, 5
+  %b = shl i16 %y, 5
+  %fa = uitofp i16 %a to half
+  %fb = uitofp i16 %b to half
+  %sub = fsub half %fa, %fb
+  %abs = call half @llvm.fabs.f16(half %sub)
+  %cmp = fcmp ult half %abs, -0.5
+  ret i1 %cmp
+}
