@@ -57,7 +57,7 @@ define float @fneg_nsz_extra_use(float %x, float %y) {
 ; CHECK-LABEL: @fneg_nsz_extra_use(
 ; CHECK-NEXT:    [[NEG:%.*]] = fneg nsz float [[Y:%.*]]
 ; CHECK-NEXT:    call void @use(float [[NEG]])
-; CHECK-NEXT:    [[ADD:%.*]] = fsub float [[X:%.*]], [[Y]]
+; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[X:%.*]], [[NEG]]
 ; CHECK-NEXT:    ret float [[ADD]]
 ;
   %neg = fneg nsz float %y
@@ -70,7 +70,7 @@ define <2 x float> @fneg_nsz_extra_use_vec(<2 x float> %x, <2 x float> %y) {
 ; CHECK-LABEL: @fneg_nsz_extra_use_vec(
 ; CHECK-NEXT:    [[NEG:%.*]] = fneg nsz <2 x float> [[Y:%.*]]
 ; CHECK-NEXT:    call void @use_vec(<2 x float> [[NEG]])
-; CHECK-NEXT:    [[ADD:%.*]] = fsub <2 x float> [[X:%.*]], [[Y]]
+; CHECK-NEXT:    [[ADD:%.*]] = fadd <2 x float> [[X:%.*]], [[NEG]]
 ; CHECK-NEXT:    ret <2 x float> [[ADD]]
 ;
   %neg = fneg nsz <2 x float> %y

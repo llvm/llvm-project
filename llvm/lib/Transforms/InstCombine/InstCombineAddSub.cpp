@@ -2169,9 +2169,14 @@ Instruction *InstCombinerImpl::visitFAdd(BinaryOperator &I) {
     return replaceInstUsesWith(I, A);
 
   // (-X) + Y --> Y - X
+  // A shared negation with nsz can choose either sign for zero. Bypassing
+  // it is only safe if the add also ignores the sign of zero.
   Value *X, *Y;
+  Instruction *Neg;
   // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
-  if (match(&I, m_c_FAdd(m_FNegOrFSubNegZero(m_Value(X)), m_Value(Y))))
+  if (match(&I, m_c_FAdd(m_Instruction(Neg, m_FNegOrFSubNegZero(m_Value(X))),
+                         m_Value(Y))) &&
+      (!Neg->hasNoSignedZeros() || I.hasNoSignedZeros() || Neg->hasOneUse()))
     return BinaryOperator::CreateFSubFMF(Y, X, &I);
 
   // Similar to above, but look through fmul/fdiv for the negated term.
