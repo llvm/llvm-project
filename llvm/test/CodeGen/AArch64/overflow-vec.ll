@@ -391,14 +391,10 @@ define <3 x i8> @sadd_v3i8(<3 x i8> %a, <3 x i8> %b) {
 ; CHECK-GI-NEXT:    mov b7, v1.b[2]
 ; CHECK-GI-NEXT:    mov b3, v4.b[1]
 ; CHECK-GI-NEXT:    mov b6, v4.b[2]
-; CHECK-GI-NEXT:    fmov w8, s5
-; CHECK-GI-NEXT:    fmov w9, s3
-; CHECK-GI-NEXT:    mov v1.h[1], w8
-; CHECK-GI-NEXT:    fmov w8, s7
-; CHECK-GI-NEXT:    mov v4.h[1], w9
-; CHECK-GI-NEXT:    fmov w9, s6
-; CHECK-GI-NEXT:    mov v1.h[2], w8
-; CHECK-GI-NEXT:    mov v4.h[2], w9
+; CHECK-GI-NEXT:    mov v1.h[1], v5.h[0]
+; CHECK-GI-NEXT:    mov v4.h[1], v3.h[0]
+; CHECK-GI-NEXT:    mov v1.h[2], v7.h[0]
+; CHECK-GI-NEXT:    mov v4.h[2], v6.h[0]
 ; CHECK-GI-NEXT:    eor v1.8b, v1.8b, v4.8b
 ; CHECK-GI-NEXT:    umov w8, v1.h[0]
 ; CHECK-GI-NEXT:    umov w9, v1.h[1]
@@ -523,17 +519,13 @@ define <3 x i8> @ssub_v3i8(<3 x i8> %a, <3 x i8> %b) {
 ; CHECK-GI-NEXT:    mov b4, v1.b[1]
 ; CHECK-GI-NEXT:    mov b6, v1.b[2]
 ; CHECK-GI-NEXT:    uzp1 v2.8b, v2.8b, v0.8b
-; CHECK-GI-NEXT:    fmov w8, s4
+; CHECK-GI-NEXT:    mov v1.h[1], v4.h[0]
 ; CHECK-GI-NEXT:    cmgt v3.8b, v3.8b, v2.8b
-; CHECK-GI-NEXT:    mov v1.h[1], w8
-; CHECK-GI-NEXT:    fmov w8, s6
+; CHECK-GI-NEXT:    mov v1.h[2], v6.h[0]
 ; CHECK-GI-NEXT:    mov b5, v3.b[1]
 ; CHECK-GI-NEXT:    mov b7, v3.b[2]
-; CHECK-GI-NEXT:    mov v1.h[2], w8
-; CHECK-GI-NEXT:    fmov w9, s5
-; CHECK-GI-NEXT:    mov v3.h[1], w9
-; CHECK-GI-NEXT:    fmov w9, s7
-; CHECK-GI-NEXT:    mov v3.h[2], w9
+; CHECK-GI-NEXT:    mov v3.h[1], v5.h[0]
+; CHECK-GI-NEXT:    mov v3.h[2], v7.h[0]
 ; CHECK-GI-NEXT:    eor v1.8b, v1.8b, v3.8b
 ; CHECK-GI-NEXT:    umov w8, v1.h[0]
 ; CHECK-GI-NEXT:    umov w9, v1.h[1]
@@ -2452,12 +2444,11 @@ define <3 x i32> @umul_v3i32(<3 x i32> %a, <3 x i32> %b) {
 ; CHECK-GI-NEXT:    mul v1.4s, v0.4s, v1.4s
 ; CHECK-GI-NEXT:    ushr v3.2d, v3.2d, #32
 ; CHECK-GI-NEXT:    umull x8, w8, w9
-; CHECK-GI-NEXT:    mov d4, v3.d[1]
 ; CHECK-GI-NEXT:    fmov x10, d3
+; CHECK-GI-NEXT:    mov d4, v3.d[1]
 ; CHECK-GI-NEXT:    lsr x8, x8, #32
 ; CHECK-GI-NEXT:    fmov s3, w10
-; CHECK-GI-NEXT:    fmov x9, d4
-; CHECK-GI-NEXT:    mov v3.s[1], w9
+; CHECK-GI-NEXT:    mov v3.s[1], v4.s[0]
 ; CHECK-GI-NEXT:    mov v3.s[2], w8
 ; CHECK-GI-NEXT:    cmeq v2.4s, v3.4s, v2.4s
 ; CHECK-GI-NEXT:    mvn v2.16b, v2.16b
@@ -2494,13 +2485,12 @@ define <3 x i32> @smul_v3i32(<3 x i32> %a, <3 x i32> %b) {
 ; CHECK-GI-NEXT:    mul v1.4s, v0.4s, v1.4s
 ; CHECK-GI-NEXT:    sshr v2.2d, v2.2d, #32
 ; CHECK-GI-NEXT:    smull x8, w8, w9
-; CHECK-GI-NEXT:    mov d3, v2.d[1]
 ; CHECK-GI-NEXT:    fmov x10, d2
+; CHECK-GI-NEXT:    mov d3, v2.d[1]
 ; CHECK-GI-NEXT:    asr x8, x8, #32
 ; CHECK-GI-NEXT:    fmov s2, w10
-; CHECK-GI-NEXT:    fmov x9, d3
+; CHECK-GI-NEXT:    mov v2.s[1], v3.s[0]
 ; CHECK-GI-NEXT:    cmlt v3.4s, v1.4s, #0
-; CHECK-GI-NEXT:    mov v2.s[1], w9
 ; CHECK-GI-NEXT:    mov v2.s[2], w8
 ; CHECK-GI-NEXT:    cmeq v2.4s, v2.4s, v3.4s
 ; CHECK-GI-NEXT:    mvn v2.16b, v2.16b

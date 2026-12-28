@@ -14,24 +14,17 @@ define <8 x i8> @extract_2_v4i16(<4 x i16> %a, <4 x i16> %b) {
 ; CHECK-GI-NEXT:    mov h2, v0.h[1]
 ; CHECK-GI-NEXT:    mov h3, v0.h[2]
 ; CHECK-GI-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-GI-NEXT:    fmov w8, s2
-; CHECK-GI-NEXT:    mov h2, v0.h[3]
-; CHECK-GI-NEXT:    mov v0.b[1], w8
-; CHECK-GI-NEXT:    fmov w8, s3
-; CHECK-GI-NEXT:    mov h3, v1.h[2]
-; CHECK-GI-NEXT:    mov v0.b[2], w8
-; CHECK-GI-NEXT:    fmov w8, s2
-; CHECK-GI-NEXT:    mov h2, v1.h[1]
-; CHECK-GI-NEXT:    mov v0.b[3], w8
-; CHECK-GI-NEXT:    fmov w8, s1
-; CHECK-GI-NEXT:    mov h1, v1.h[3]
-; CHECK-GI-NEXT:    mov v0.b[4], w8
-; CHECK-GI-NEXT:    fmov w8, s2
-; CHECK-GI-NEXT:    mov v0.b[5], w8
-; CHECK-GI-NEXT:    fmov w8, s3
-; CHECK-GI-NEXT:    mov v0.b[6], w8
-; CHECK-GI-NEXT:    fmov w8, s1
-; CHECK-GI-NEXT:    mov v0.b[7], w8
+; CHECK-GI-NEXT:    mov h4, v0.h[3]
+; CHECK-GI-NEXT:    mov h5, v1.h[1]
+; CHECK-GI-NEXT:    mov h6, v1.h[2]
+; CHECK-GI-NEXT:    mov h7, v1.h[3]
+; CHECK-GI-NEXT:    mov v0.b[1], v2.b[0]
+; CHECK-GI-NEXT:    mov v0.b[2], v3.b[0]
+; CHECK-GI-NEXT:    mov v0.b[3], v4.b[0]
+; CHECK-GI-NEXT:    mov v0.b[4], v1.b[0]
+; CHECK-GI-NEXT:    mov v0.b[5], v5.b[0]
+; CHECK-GI-NEXT:    mov v0.b[6], v6.b[0]
+; CHECK-GI-NEXT:    mov v0.b[7], v7.b[0]
 ; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-GI-NEXT:    ret
 entry:
@@ -128,46 +121,31 @@ define <16 x i8> @extract_4_v4i16(<4 x i16> %a, <4 x i16> %b, <4 x i16> %c, <4 x
 ; CHECK-GI-NEXT:    // kill: def $d1 killed $d1 def $q1
 ; CHECK-GI-NEXT:    // kill: def $d2 killed $d2 def $q2
 ; CHECK-GI-NEXT:    // kill: def $d3 killed $d3 def $q3
-; CHECK-GI-NEXT:    fmov w8, s4
-; CHECK-GI-NEXT:    mov h4, v0.h[3]
-; CHECK-GI-NEXT:    mov v0.b[1], w8
-; CHECK-GI-NEXT:    fmov w8, s5
-; CHECK-GI-NEXT:    mov h5, v1.h[2]
-; CHECK-GI-NEXT:    mov v0.b[2], w8
-; CHECK-GI-NEXT:    fmov w8, s4
-; CHECK-GI-NEXT:    mov h4, v1.h[1]
-; CHECK-GI-NEXT:    mov v0.b[3], w8
-; CHECK-GI-NEXT:    fmov w8, s1
-; CHECK-GI-NEXT:    mov h1, v1.h[3]
-; CHECK-GI-NEXT:    mov v0.b[4], w8
-; CHECK-GI-NEXT:    fmov w8, s4
-; CHECK-GI-NEXT:    mov h4, v2.h[2]
-; CHECK-GI-NEXT:    mov v0.b[5], w8
-; CHECK-GI-NEXT:    fmov w8, s5
-; CHECK-GI-NEXT:    mov v0.b[6], w8
-; CHECK-GI-NEXT:    fmov w8, s1
-; CHECK-GI-NEXT:    mov h1, v2.h[1]
-; CHECK-GI-NEXT:    mov v0.b[7], w8
-; CHECK-GI-NEXT:    fmov w8, s2
-; CHECK-GI-NEXT:    mov v0.b[8], w8
-; CHECK-GI-NEXT:    fmov w8, s1
-; CHECK-GI-NEXT:    mov h1, v2.h[3]
-; CHECK-GI-NEXT:    mov h2, v3.h[2]
-; CHECK-GI-NEXT:    mov v0.b[9], w8
-; CHECK-GI-NEXT:    fmov w8, s4
-; CHECK-GI-NEXT:    mov v0.b[10], w8
-; CHECK-GI-NEXT:    fmov w8, s1
-; CHECK-GI-NEXT:    mov h1, v3.h[1]
-; CHECK-GI-NEXT:    mov v0.b[11], w8
-; CHECK-GI-NEXT:    fmov w8, s3
-; CHECK-GI-NEXT:    mov v0.b[12], w8
-; CHECK-GI-NEXT:    fmov w8, s1
-; CHECK-GI-NEXT:    mov h1, v3.h[3]
-; CHECK-GI-NEXT:    mov v0.b[13], w8
-; CHECK-GI-NEXT:    fmov w8, s2
-; CHECK-GI-NEXT:    mov v0.b[14], w8
-; CHECK-GI-NEXT:    fmov w8, s1
-; CHECK-GI-NEXT:    mov v0.b[15], w8
+; CHECK-GI-NEXT:    mov h6, v0.h[3]
+; CHECK-GI-NEXT:    mov h7, v1.h[1]
+; CHECK-GI-NEXT:    mov h16, v1.h[2]
+; CHECK-GI-NEXT:    mov h17, v1.h[3]
+; CHECK-GI-NEXT:    mov h18, v2.h[1]
+; CHECK-GI-NEXT:    mov h19, v2.h[2]
+; CHECK-GI-NEXT:    mov h20, v2.h[3]
+; CHECK-GI-NEXT:    mov h21, v3.h[1]
+; CHECK-GI-NEXT:    mov h22, v3.h[2]
+; CHECK-GI-NEXT:    mov h23, v3.h[3]
+; CHECK-GI-NEXT:    mov v0.b[1], v4.b[0]
+; CHECK-GI-NEXT:    mov v0.b[2], v5.b[0]
+; CHECK-GI-NEXT:    mov v0.b[3], v6.b[0]
+; CHECK-GI-NEXT:    mov v0.b[4], v1.b[0]
+; CHECK-GI-NEXT:    mov v0.b[5], v7.b[0]
+; CHECK-GI-NEXT:    mov v0.b[6], v16.b[0]
+; CHECK-GI-NEXT:    mov v0.b[7], v17.b[0]
+; CHECK-GI-NEXT:    mov v0.b[8], v2.b[0]
+; CHECK-GI-NEXT:    mov v0.b[9], v18.b[0]
+; CHECK-GI-NEXT:    mov v0.b[10], v19.b[0]
+; CHECK-GI-NEXT:    mov v0.b[11], v20.b[0]
+; CHECK-GI-NEXT:    mov v0.b[12], v3.b[0]
+; CHECK-GI-NEXT:    mov v0.b[13], v21.b[0]
+; CHECK-GI-NEXT:    mov v0.b[14], v22.b[0]
+; CHECK-GI-NEXT:    mov v0.b[15], v23.b[0]
 ; CHECK-GI-NEXT:    ret
 entry:
   %a0 = extractelement <4 x i16> %a, i32 0
@@ -328,17 +306,15 @@ define <16 x i8> @extract_4_mixed(<4 x i16> %a, <4 x i32> %b, <4 x i32> %c, <4 x
 ; CHECK-GI-NEXT:    mov h4, v0.h[1]
 ; CHECK-GI-NEXT:    mov h5, v0.h[2]
 ; CHECK-GI-NEXT:    // kill: def $d3 killed $d3 def $q3
-; CHECK-GI-NEXT:    mov w9, v1.s[2]
-; CHECK-GI-NEXT:    fmov w8, s4
-; CHECK-GI-NEXT:    mov h4, v0.h[3]
-; CHECK-GI-NEXT:    mov v0.b[1], w8
-; CHECK-GI-NEXT:    fmov w8, s5
-; CHECK-GI-NEXT:    mov h5, v3.h[2]
-; CHECK-GI-NEXT:    mov v0.b[2], w8
-; CHECK-GI-NEXT:    fmov w8, s4
-; CHECK-GI-NEXT:    mov h4, v3.h[1]
-; CHECK-GI-NEXT:    mov v0.b[3], w8
+; CHECK-GI-NEXT:    mov h6, v0.h[3]
 ; CHECK-GI-NEXT:    mov w8, v1.s[1]
+; CHECK-GI-NEXT:    mov w9, v1.s[2]
+; CHECK-GI-NEXT:    mov h7, v3.h[1]
+; CHECK-GI-NEXT:    mov h16, v3.h[2]
+; CHECK-GI-NEXT:    mov h17, v3.h[3]
+; CHECK-GI-NEXT:    mov v0.b[1], v4.b[0]
+; CHECK-GI-NEXT:    mov v0.b[2], v5.b[0]
+; CHECK-GI-NEXT:    mov v0.b[3], v6.b[0]
 ; CHECK-GI-NEXT:    mov v0.b[4], v1.b[0]
 ; CHECK-GI-NEXT:    mov v0.b[5], w8
 ; CHECK-GI-NEXT:    mov w8, v1.s[3]
@@ -351,15 +327,10 @@ define <16 x i8> @extract_4_mixed(<4 x i16> %a, <4 x i32> %b, <4 x i32> %c, <4 x
 ; CHECK-GI-NEXT:    mov w8, v2.s[3]
 ; CHECK-GI-NEXT:    mov v0.b[10], w9
 ; CHECK-GI-NEXT:    mov v0.b[11], w8
-; CHECK-GI-NEXT:    fmov w8, s3
-; CHECK-GI-NEXT:    mov h3, v3.h[3]
-; CHECK-GI-NEXT:    mov v0.b[12], w8
-; CHECK-GI-NEXT:    fmov w8, s4
-; CHECK-GI-NEXT:    mov v0.b[13], w8
-; CHECK-GI-NEXT:    fmov w8, s5
-; CHECK-GI-NEXT:    mov v0.b[14], w8
-; CHECK-GI-NEXT:    fmov w8, s3
-; CHECK-GI-NEXT:    mov v0.b[15], w8
+; CHECK-GI-NEXT:    mov v0.b[12], v3.b[0]
+; CHECK-GI-NEXT:    mov v0.b[13], v7.b[0]
+; CHECK-GI-NEXT:    mov v0.b[14], v16.b[0]
+; CHECK-GI-NEXT:    mov v0.b[15], v17.b[0]
 ; CHECK-GI-NEXT:    ret
 entry:
   %a0 = extractelement <4 x i16> %a, i32 0
