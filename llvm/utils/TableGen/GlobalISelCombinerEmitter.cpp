@@ -743,7 +743,8 @@ private:
                                    StringMap<unsigned> &OperandToTempRegID);
 
   /// \returns true if \p P is a G_CONSTANT/G_FCONSTANT that redefines a def of
-  /// the match root, and whose immediate is GITypeOf that same def.
+  /// the match root, and whose immediate is either untyped or GITypeOf that
+  /// same def.
   ///
   /// The type of such a constant is only known at runtime, and it has to be
   /// splatted if that type is a fixed vector. A single BuildMIAction cannot do
@@ -2178,15 +2179,19 @@ bool CombineRuleBuilder::isInPlaceRootConstant(
   if (!P.is("G_CONSTANT") && !P.is("G_FCONSTANT"))
     return false;
 
-  // An immediate with an explicit type has to keep using that type, as it may
-  // carry information the register does not have (e.g. f16 on an s16 register).
   const InstructionOperand &Imm = P.getOperand(1);
-  if (!Imm.hasImmValue() || Imm.isNamedImmediate() || !Imm.getType().isTypeOf())
+  if (!Imm.hasImmValue() || Imm.isNamedImmediate())
     return false;
 
   StringRef DefName = P.getOperand(0).getOperandName();
-  return Imm.getType().getTypeOfOpName() == DefName &&
-         MatchOpTable.getDef(DefName) == MatchRoot;
+  if (MatchOpTable.getDef(DefName) != MatchRoot)
+    return false;
+
+  // Without a type, the constant uses the type of the def. GITypeOf that def is
+  // the same thing. Any other type has to be preserved, as it may carry
+  // information the register does not have (e.g. f16 on an s16 register).
+  const PatternType Ty = Imm.getType();
+  return !Ty || (Ty.isTypeOf() && Ty.getTypeOfOpName() == DefName);
 }
 
 bool CombineRuleBuilder::emitInPlaceRootConstant(
@@ -2217,7 +2222,8 @@ bool CombineRuleBuilder::emitCodeGenInstructionApplyImmOperand(
   //
   // No type means we emit a simple imm.
   // G_CONSTANT/G_FCONSTANT are special cases and need a typed immediate
-  // though so this is likely a mistake.
+  // though so this is likely a mistake. Those that redefine the match root with
+  // an untyped immediate never get here, see isInPlaceRootConstant.
   const bool isGConstant = P.is("G_CONSTANT");
   const bool isGFConstant = P.is("G_FCONSTANT");
   const auto Ty = O.getType();
