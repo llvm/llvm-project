@@ -79,7 +79,7 @@ char unavailable __attribute__((unavailable));
         "precise": "c:@num"
       },
       "kind": {
-        "displayName": "Global Variable",
+        "displayName": "Global variable",
         "identifier": "c.var"
       },
       "location": {

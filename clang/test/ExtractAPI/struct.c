@@ -172,7 +172,7 @@ struct Color {
         "precise": "c:@S@Color@FI@Red"
       },
       "kind": {
-        "displayName": "Instance Property",
+        "displayName": "Instance property",
         "identifier": "c.property"
       },
       "location": {
@@ -228,7 +228,7 @@ struct Color {
         "precise": "c:@S@Color@FI@Green"
       },
       "kind": {
-        "displayName": "Instance Property",
+        "displayName": "Instance property",
         "identifier": "c.property"
       },
       "location": {
@@ -284,7 +284,7 @@ struct Color {
         "precise": "c:@S@Color@FI@Blue"
       },
       "kind": {
-        "displayName": "Instance Property",
+        "displayName": "Instance property",
         "identifier": "c.property"
       },
       "location": {
@@ -357,7 +357,7 @@ struct Color {
         "precise": "c:@S@Color@FI@Alpha"
       },
       "kind": {
-        "displayName": "Instance Property",
+        "displayName": "Instance property",
         "identifier": "c.property"
       },
       "location": {

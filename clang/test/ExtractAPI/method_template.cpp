@@ -201,7 +201,7 @@ class Foo {
         "precise": "c:@S@Foo@FT@>1#TBar#t0.0#v#"
       },
       "kind": {
-        "displayName": "Method Template",
+        "displayName": "Method template",
         "identifier": "c++.method"
       },
       "location": {

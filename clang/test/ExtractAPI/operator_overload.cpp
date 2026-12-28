@@ -176,7 +176,7 @@ class Foo {
         "precise": "c:@S@Foo@F@operator+#I#"
       },
       "kind": {
-        "displayName": "Instance Method",
+        "displayName": "Instance method",
         "identifier": "c++.method"
       },
       "location": {

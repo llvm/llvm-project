@@ -139,7 +139,7 @@ template<typename T> T Fizz(int Buzz);
         "precise": "c:@FT@>1#TFoo#t0.0#v#"
       },
       "kind": {
-        "displayName": "Function Template",
+        "displayName": "Function template",
         "identifier": "c++.func"
       },
       "location": {
@@ -273,7 +273,7 @@ template<typename T> T Fizz(int Buzz);
         "precise": "c:@FT@>1#TFizz#I#t0.0#"
       },
       "kind": {
-        "displayName": "Function Template",
+        "displayName": "Function template",
         "identifier": "c++.func"
       },
       "location": {

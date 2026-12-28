@@ -90,7 +90,7 @@ typedef MyStruct MyStructStruct;
 // MYSTRUCTSTRUCT-NEXT:  }
 // MYSTRUCTSTRUCT-NEXT:],
 // MYSTRUCTSTRUCT:     "kind": {
-// MYSTRUCTSTRUCT-NEXT:  "displayName": "Type Alias",
+// MYSTRUCTSTRUCT-NEXT:  "displayName": "Type alias",
 // MYSTRUCTSTRUCT-NEXT:  "identifier": "c{{(\+\+)?}}.typealias"
 
 // RUN: FileCheck %s --input-file %t/typedefchain-c.symbols.json --check-prefix MYENUM
@@ -185,7 +185,7 @@ typedef MyEnum MyEnumEnum;
 // MYENUMENUM-NEXT:   }
 // MYENUMENUM-NEXT: ],
 // MYENUMENUM:      "kind": {
-// MYENUMENUM-NEXT:   "displayName": "Type Alias",
+// MYENUMENUM-NEXT:   "displayName": "Type alias",
 // MYENUMENUM-NEXT:   "identifier": "c{{(\+\+)?}}.typealias"
 // MYENUMENUM-NEXT: },
 // MYENUMENUM: "title": "MyEnumEnum"

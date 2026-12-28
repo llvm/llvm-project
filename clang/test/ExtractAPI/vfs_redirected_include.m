@@ -123,7 +123,7 @@ int OtherInt;
         "precise": "c:@MyInt"
       },
       "kind": {
-        "displayName": "Global Variable",
+        "displayName": "Global variable",
         "identifier": "objective-c.var"
       },
       "location": {
@@ -178,7 +178,7 @@ int OtherInt;
         "precise": "c:@MyChar"
       },
       "kind": {
-        "displayName": "Global Variable",
+        "displayName": "Global variable",
         "identifier": "objective-c.var"
       },
       "location": {

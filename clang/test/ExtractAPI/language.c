@@ -94,7 +94,7 @@ char objcpp;
         "precise": "c:@c"
       },
       "kind": {
-        "displayName": "Global Variable",
+        "displayName": "Global variable",
         "identifier": "c.var"
       },
       "location": {
@@ -178,7 +178,7 @@ char objcpp;
         "precise": "c:@objc"
       },
       "kind": {
-        "displayName": "Global Variable",
+        "displayName": "Global variable",
         "identifier": "objective-c.var"
       },
       "location": {
@@ -262,7 +262,7 @@ char objcpp;
         "precise": "c:@objcpp"
       },
       "kind": {
-        "displayName": "Global Variable",
+        "displayName": "Global variable",
         "identifier": "objective-c++.var"
       },
       "location": {

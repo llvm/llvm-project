@@ -91,7 +91,7 @@ template<typename T> T Foo = T(3.14);
         "precise": "c:@Foo"
       },
       "kind": {
-        "displayName": "Global Variable Template",
+        "displayName": "Global variable template",
         "identifier": "c++.var"
       },
       "location": {

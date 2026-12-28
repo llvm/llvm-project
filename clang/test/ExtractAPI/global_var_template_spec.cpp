@@ -93,7 +93,7 @@ template<> int Foo<int>;
         "precise": "c:@Foo"
       },
       "kind": {
-        "displayName": "Global Variable Template",
+        "displayName": "Global variable template",
         "identifier": "c++.var"
       },
       "location": {
@@ -174,7 +174,7 @@ template<> int Foo<int>;
         "precise": "c:@Foo>#I"
       },
       "kind": {
-        "displayName": "Global Variable Template Specialization",
+        "displayName": "Global variable template specialization",
         "identifier": "c++.var"
       },
       "location": {

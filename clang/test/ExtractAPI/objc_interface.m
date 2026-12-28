@@ -90,7 +90,7 @@
 // PROP-NEXT:   }
 // PROP-NEXT: ],
 // PROP:      "kind": {
-// PROP-NEXT:   "displayName": "Instance Property",
+// PROP-NEXT:   "displayName": "Instance property",
 // PROP-NEXT:   "identifier": "objective-c.property"
 // PROP-NEXT: },
 // PROP:   "title": "Property"
@@ -176,7 +176,7 @@
 // GET-NEXT:   ]
 // GET-NEXT: },
 // GET:      "kind": {
-// GET-NEXT:   "displayName": "Type Method",
+// GET-NEXT:   "displayName": "Type method",
 // GET-NEXT:   "identifier": "objective-c.type.method"
 // GET-NEXT: },
 // GET:   "title": "getWithProperty:"
@@ -311,7 +311,7 @@
 // SET-NEXT:   ]
 // SET-NEXT: },
 // SET:      "kind": {
-// SET-NEXT:   "displayName": "Instance Method",
+// SET-NEXT:   "displayName": "Instance method",
 // SET-NEXT:   "identifier": "objective-c.method"
 // SET-NEXT: },
 // SET:   "title": "setProperty:andOtherThing:"
@@ -346,7 +346,7 @@
 // IVAR-NEXT:   }
 // IVAR-NEXT: ],
 // IVAR:      "kind": {
-// IVAR-NEXT:   "displayName": "Instance Variable",
+// IVAR-NEXT:   "displayName": "Instance variable",
 // IVAR-NEXT:   "identifier": "objective-c.ivar"
 // IVAR-NEXT: },
 // IVAR: "title": "Ivar"

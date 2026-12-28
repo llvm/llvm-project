@@ -145,7 +145,7 @@
         "precise": "c:objc(cs)Foo(im)init"
       },
       "kind": {
-        "displayName": "Instance Method",
+        "displayName": "Instance method",
         "identifier": "objective-c.method"
       },
       "location": {
@@ -220,7 +220,7 @@
         "precise": "c:objc(cs)Foo(im)reset"
       },
       "kind": {
-        "displayName": "Instance Method",
+        "displayName": "Instance method",
         "identifier": "objective-c.method"
       },
       "location": {
