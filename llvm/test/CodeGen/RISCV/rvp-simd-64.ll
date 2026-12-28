@@ -10556,14 +10556,12 @@ define <4 x i16> @test_pssha_s_i16x4_mask127(<4 x i16> %a, i32 %shamt) {
 define <8 x i8> @test_psll_s_u8x8_8(<8 x i8> %a) {
 ; RV32-LABEL: test_psll_s_u8x8_8:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    li a2, 8
-; RV32-NEXT:    psll.dbs a0, a0, a2
+; RV32-NEXT:    mvd a0, zero
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_psll_s_u8x8_8:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, 8
-; RV64-NEXT:    psll.bs a0, a0, a1
+; RV64-NEXT:    li a0, 0
 ; RV64-NEXT:    ret
   %res = call <8 x i8> @llvm.riscv.psll.v8i8(<8 x i8> %a, i32 8)
   ret <8 x i8> %res
@@ -10572,14 +10570,12 @@ define <8 x i8> @test_psll_s_u8x8_8(<8 x i8> %a) {
 define <4 x i16> @test_psrl_s_u16x4_31(<4 x i16> %a) {
 ; RV32-LABEL: test_psrl_s_u16x4_31:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    li a2, 31
-; RV32-NEXT:    psrl.dhs a0, a0, a2
+; RV32-NEXT:    mvd a0, zero
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_psrl_s_u16x4_31:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, 31
-; RV64-NEXT:    psrl.hs a0, a0, a1
+; RV64-NEXT:    li a0, 0
 ; RV64-NEXT:    ret
   %res = call <4 x i16> @llvm.riscv.psrl.v4i16(<4 x i16> %a, i32 31)
   ret <4 x i16> %res
@@ -10588,31 +10584,21 @@ define <4 x i16> @test_psrl_s_u16x4_31(<4 x i16> %a) {
 define <4 x i16> @test_psra_s_i16x4_16(<4 x i16> %a) {
 ; RV32-LABEL: test_psra_s_i16x4_16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    li a2, 16
-; RV32-NEXT:    psra.dhs a0, a0, a2
+; RV32-NEXT:    psrai.dh a0, a0, 15
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_psra_s_i16x4_16:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, 16
-; RV64-NEXT:    psra.hs a0, a0, a1
+; RV64-NEXT:    psrai.h a0, a0, 15
 ; RV64-NEXT:    ret
   %res = call <4 x i16> @llvm.riscv.psra.v4i16(<4 x i16> %a, i32 16)
   ret <4 x i16> %res
 }
 
 define <2 x i32> @test_psll_s_u32x2_32(<2 x i32> %a) {
-; RV32-LABEL: test_psll_s_u32x2_32:
-; RV32:       # %bb.0:
-; RV32-NEXT:    li a2, 32
-; RV32-NEXT:    psll.dws a0, a0, a2
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: test_psll_s_u32x2_32:
-; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, 32
-; RV64-NEXT:    psll.ws a0, a0, a1
-; RV64-NEXT:    ret
+; CHECK-LABEL: test_psll_s_u32x2_32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ret
   %res = call <2 x i32> @llvm.riscv.psll.v2i32(<2 x i32> %a, i32 32)
   ret <2 x i32> %res
 }
@@ -10620,14 +10606,12 @@ define <2 x i32> @test_psll_s_u32x2_32(<2 x i32> %a) {
 define <4 x i16> @test_psrl_s_u16x4_33(<4 x i16> %a) {
 ; RV32-LABEL: test_psrl_s_u16x4_33:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    li a2, 33
-; RV32-NEXT:    psrl.dhs a0, a0, a2
+; RV32-NEXT:    psrli.dh a0, a0, 1
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_psrl_s_u16x4_33:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, 33
-; RV64-NEXT:    psrl.hs a0, a0, a1
+; RV64-NEXT:    psrli.h a0, a0, 1
 ; RV64-NEXT:    ret
   %res = call <4 x i16> @llvm.riscv.psrl.v4i16(<4 x i16> %a, i32 33)
   ret <4 x i16> %res
@@ -10636,14 +10620,12 @@ define <4 x i16> @test_psrl_s_u16x4_33(<4 x i16> %a) {
 define <8 x i8> @test_psra_s_i8x8_63(<8 x i8> %a) {
 ; RV32-LABEL: test_psra_s_i8x8_63:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    li a2, 63
-; RV32-NEXT:    psra.dbs a0, a0, a2
+; RV32-NEXT:    psrai.db a0, a0, 7
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_psra_s_i8x8_63:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, 63
-; RV64-NEXT:    psra.bs a0, a0, a1
+; RV64-NEXT:    psrai.b a0, a0, 7
 ; RV64-NEXT:    ret
   %res = call <8 x i8> @llvm.riscv.psra.v8i8(<8 x i8> %a, i32 63)
   ret <8 x i8> %res
