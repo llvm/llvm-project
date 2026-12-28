@@ -201,6 +201,13 @@ inline RISCVRegPressure maxPerRegFile(const RISCVRegPressure &P1,
   return Res;
 }
 
+/// Pair of resulting pressure after an instruction and peak pressure at the
+/// instruction (accounting for early-clobber defs and dead defs).
+struct RISCVRPState {
+  RISCVRegPressure Cur;
+  RISCVRegPressure Peak;
+};
+
 /// Live register set at a program point, tracking both virtual registers (with
 /// precise LaneBitmasks) and allocatable physical register units (32-bit masks
 /// per register file).
@@ -327,6 +334,9 @@ protected:
     MaxPressure = maxPerRegFile(MaxPressure, RP);
   }
 
+  LaneBitmask getLastUsedLanes(Register Reg, SlotIndex Pos) const;
+  bool isLastUsedPhysUnit(MCRegUnit Unit, SlotIndex Pos) const;
+
 public:
   /// Resets tracker at the specified slot index \p SI.
   void reset(const MachineFunction &MF, SlotIndex SI,
@@ -357,6 +367,10 @@ public:
 
   /// Move to the state of RP just before \p MI.
   void recede(const MachineInstr &MI);
+
+  /// Speculatively computes the resulting and peak pressure if \p MI were
+  /// bottom-scheduled next, without mutating this tracker or cloning LiveRegs.
+  RISCVRPState bumpUpwardPressure(const MachineInstr &MI) const;
 };
 
 //===----------------------------------------------------------------------===//
@@ -365,6 +379,7 @@ public:
 
 /// Downward RP tracker advancing down the instruction stream.
 class RISCVDownwardRPTracker : public RISCVRPTracker {
+  MachineBasicBlock::const_iterator RegionBegin;
   MachineBasicBlock::const_iterator NextMI;
   MachineBasicBlock::const_iterator MBBEnd;
 
@@ -378,6 +393,10 @@ public:
   explicit RISCVDownwardRPTracker(LiveIntervals &LIS) : RISCVRPTracker(LIS) {}
 
   using RISCVRPTracker::reset;
+
+  void setRegionBegin(MachineBasicBlock::const_iterator Begin) {
+    RegionBegin = Begin;
+  }
 
   MachineBasicBlock::const_iterator getNext() const { return NextMI; }
 
@@ -399,6 +418,16 @@ public:
                MachineBasicBlock::const_iterator End,
                const RISCVRegFileInfo &ExtRFI,
                const LiveRegSet *LiveRegsCopy = nullptr);
+
+  /// Manually advances to the state after \p MI (used by Pre-RA scheduling).
+  void advance(const MachineInstr &MI);
+
+  /// Speculatively computes the resulting and peak pressure if \p MI were
+  /// top-scheduled next, without mutating this tracker or cloning LiveRegs.
+  RISCVRPState
+  bumpDownwardPressure(const MachineInstr *MI, const RISCVRegisterInfo *TRI,
+                       MachineBasicBlock::const_iterator CurrentPos =
+                           MachineBasicBlock::const_iterator()) const;
 };
 
 //===----------------------------------------------------------------------===//

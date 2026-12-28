@@ -17,14 +17,60 @@ using namespace llvm;
 
 #define DEBUG_TYPE "riscv-prera-sched-strategy"
 
-/// Priority order among RISC-V register files when evaluating spill risk:
-/// VR > GPR > FPR > MR.
+/// Priority order among RISC-V register files when evaluating spill risk and
+/// breaking pressure ties: VR > GPR > FPR > MR.
 static constexpr RISCVRegPressure::RegKind RegKindPriority[] = {
     RISCVRegPressure::VR,
     RISCVRegPressure::GPR,
     RISCVRegPressure::FPR,
     RISCVRegPressure::MR,
 };
+
+static constexpr unsigned MinCriticalLimitForMargin = 2;
+static constexpr unsigned MaxVRCriticalMargin = 4;
+static constexpr unsigned MaxScalarCriticalMargin = 2;
+static constexpr unsigned CriticalMarginDivisor = 4;
+
+static unsigned getKindPriorityRank(RISCVRegPressure::RegKind Kind) {
+  switch (Kind) {
+  case RISCVRegPressure::VR:
+    return 0;
+  case RISCVRegPressure::GPR:
+    return 1;
+  case RISCVRegPressure::FPR:
+    return 2;
+  case RISCVRegPressure::MR:
+    return 3;
+  default:
+    return RISCVRegPressure::TOTAL_KINDS;
+  }
+}
+
+static unsigned getDefaultCriticalMargin(RISCVRegPressure::RegKind Kind,
+                                         unsigned Limit) {
+  if (Limit <= MinCriticalLimitForMargin)
+    return 0;
+  switch (Kind) {
+  case RISCVRegPressure::VR:
+    return std::min(MaxVRCriticalMargin, Limit / CriticalMarginDivisor);
+  case RISCVRegPressure::GPR:
+  case RISCVRegPressure::FPR:
+    return std::min(MaxScalarCriticalMargin, Limit / CriticalMarginDivisor);
+  case RISCVRegPressure::MR:
+    return 1u;
+  default:
+    return 0;
+  }
+}
+
+static MachineInstr *getLastMIForRegion(MachineBasicBlock::iterator RegionBegin,
+                                        MachineBasicBlock::iterator RegionEnd) {
+  assert(RegionBegin != RegionEnd && "Region must not be empty");
+  auto It = skipDebugInstructionsBackward(std::prev(RegionEnd), RegionBegin);
+  if (It->isDebugInstr())
+    return nullptr;
+  return &*It;
+}
 
 static bool isStrictlyWorseSpillOrConflict(const RISCVRegPressure &Before,
                                            const RISCVRegPressure &After,
@@ -61,6 +107,119 @@ static bool isStrictlyWorseSpillOrConflict(const RISCVRegPressure &Before,
     return TupAfter > TupBefore;
 
   return false;
+}
+
+static bool tryRISCVMetric(int TryDelta, RISCVRegPressure::RegKind TryKind,
+                           int CandDelta, RISCVRegPressure::RegKind CandKind,
+                           GenericSchedulerBase::SchedCandidate &TryCand,
+                           GenericSchedulerBase::SchedCandidate &Cand,
+                           GenericSchedulerBase::CandReason Reason,
+                           bool AvoidIncreaseAcrossBoundaries) {
+  // Prefer a candidate that actively reduces pressure/conflicts over one that
+  // does not, even across top/bottom boundaries.
+  if (tryGreater(TryDelta < 0, CandDelta < 0, TryCand, Cand, Reason))
+    return true;
+
+  if (Cand.AtTop != TryCand.AtTop) {
+    // For hard constraints (fixed conflicts & spill deficits), also avoid
+    // picking a boundary that introduces new conflicts/spills over one that
+    // does not.
+    if (AvoidIncreaseAcrossBoundaries &&
+        tryLess(TryDelta > 0, CandDelta > 0, TryCand, Cand, Reason))
+      return true;
+    return false;
+  }
+
+  // Same boundary: compare exact delta magnitude.
+  if (tryLess(TryDelta, CandDelta, TryCand, Cand, Reason))
+    return true;
+
+  // Tie-break equal nonzero deltas by register file priority (VR > GPR > FPR >
+  // MR). When decreasing (< 0), prefer relieving the higher-priority file; when
+  // increasing (> 0), prefer avoiding the higher-priority file.
+  if (TryDelta != 0 && TryKind != CandKind) {
+    unsigned TryRank = getKindPriorityRank(TryKind);
+    unsigned CandRank = getKindPriorityRank(CandKind);
+    if (TryDelta < 0)
+      return tryLess(static_cast<int>(TryRank), static_cast<int>(CandRank),
+                     TryCand, Cand, Reason);
+    return tryGreater(static_cast<int>(TryRank), static_cast<int>(CandRank),
+                      TryCand, Cand, Reason);
+  }
+
+  return false;
+}
+
+//===----------------------------------------------------------------------===//
+// RISCVPreRAMachineSchedStrategy
+//===----------------------------------------------------------------------===//
+
+RISCVPreRAMachineSchedStrategy::RISCVPreRAMachineSchedStrategy(
+    const MachineSchedContext *C)
+    : GenericScheduler(C), ST(&C->MF->getSubtarget<RISCVSubtarget>()),
+      CLOpts(ST->getCLOpts()), VIA(ST, C->LIS), DownwardTracker(*C->LIS),
+      UpwardTracker(*C->LIS), UseRISCVTrackers(CLOpts.use_reg_pressure_tracker),
+      CheckCombinational(CLOpts.rp_check_combinational_alloc) {
+  DownwardTracker.setCheckCombinational(CheckCombinational);
+  UpwardTracker.setCheckCombinational(CheckCombinational);
+}
+
+void RISCVPreRAMachineSchedStrategy::initialize(ScheduleDAGMI *DAGIn) {
+  GenericScheduler::initialize(DAGIn);
+
+  TopEvalCache.clear();
+  BotEvalCache.clear();
+
+  if (!UseRISCVTrackers || !DAG->isTrackingPressure())
+    return;
+
+  if (!RFI || !RFI->isInitialized()) {
+    OwnedRFI.init(DAG->MF, Context->RegClassInfo);
+    RFI = &OwnedRFI;
+  }
+
+  // If RISCVScheduleDAGMILive did not pre-seed trackers (e.g. with a generic
+  // ScheduleDAGMILive), initialize them directly from the region bounds.
+  if (!TrackersReadyForRegion && DAG->begin() != DAG->end()) {
+    MachineBasicBlock::iterator FirstNonDbg =
+        skipDebugInstructionsForward(DAG->begin(), DAG->end());
+    if (FirstNonDbg != DAG->end()) {
+      RISCVLiveRegSet LiveIn =
+          getRISCVLiveRegsBefore(*FirstNonDbg, *DAG->getLIS(), *RFI);
+      DownwardTracker.reset(DAG->MF, LiveIn, *RFI);
+      DownwardTracker.setRegionBegin(DAG->begin());
+      if (MachineInstr *LastMI = getLastMIForRegion(DAG->begin(), DAG->end())) {
+        RISCVLiveRegSet LiveOut =
+            getRISCVLiveRegsAfter(*LastMI, *DAG->getLIS(), *RFI);
+        UpwardTracker.reset(DAG->MF, LiveOut, *RFI);
+      } else {
+        UpwardTracker.reset(DAG->MF, LiveIn, *RFI);
+      }
+      RISCVDownwardRPTracker Scan(*DAG->getLIS());
+      Scan.setCheckCombinational(CheckCombinational);
+      Scan.advance(DAG->begin(), DAG->end(), *RFI, &LiveIn);
+      RegionScheduledMaxRP = Scan.moveMaxPressure();
+      TrackersReadyForRegion = true;
+    }
+  }
+
+  for (unsigned K = 0; K < RISCVRegPressure::TOTAL_KINDS; ++K) {
+    auto Kind = static_cast<RISCVRegPressure::RegKind>(K);
+    unsigned Lim = RFI->getAllocatableLimit(Kind);
+    unsigned Margin = getDefaultCriticalMargin(Kind, Lim);
+    CriticalLimits[K] = Lim > Margin ? Lim - Margin : 0;
+  }
+
+  LLVM_DEBUG(
+      dbgs() << "RISCV RP limits: GPR="
+             << RFI->getAllocatableLimit(RISCVRegPressure::GPR) << "(crit "
+             << CriticalLimits[RISCVRegPressure::GPR]
+             << "), FPR=" << RFI->getAllocatableLimit(RISCVRegPressure::FPR)
+             << "(crit " << CriticalLimits[RISCVRegPressure::FPR]
+             << "), VR=" << RFI->getAllocatableLimit(RISCVRegPressure::VR)
+             << "(crit " << CriticalLimits[RISCVRegPressure::VR]
+             << "), MR=" << RFI->getAllocatableLimit(RISCVRegPressure::MR)
+             << "(crit " << CriticalLimits[RISCVRegPressure::MR] << ")\n");
 }
 
 RISCV::VSETVLIInfo
@@ -109,62 +268,259 @@ bool RISCVPreRAMachineSchedStrategy::tryVSETVLIInfo(
   return false;
 }
 
+RISCVRPState
+RISCVPreRAMachineSchedStrategy::getRISCVTrackerPressure(bool AtTop,
+                                                        SUnit *SU) const {
+  const MachineInstr *MI = SU->getInstr();
+  if (AtTop)
+    return DownwardTracker.bumpDownwardPressure(
+        MI, static_cast<const RISCVRegisterInfo *>(TRI), DAG->top());
+  return UpwardTracker.bumpUpwardPressure(*MI);
+}
+
+void RISCVPreRAMachineSchedStrategy::evaluateRISCVPressure(
+    SUnit *SU, bool AtTop, RISCVPressureEval &Eval) const {
+  Eval.reset();
+
+  const RISCVRPTracker &Tracker =
+      AtTop ? static_cast<const RISCVRPTracker &>(DownwardTracker)
+            : static_cast<const RISCVRPTracker &>(UpwardTracker);
+  RISCVRegPressure CurRP = Tracker.getPressure();
+  RISCVRPState Spec = getRISCVTrackerPressure(AtTop, SU);
+
+  Eval.Valid = true;
+
+  auto AccumulatePeakDelta = [&](auto GetMetric, int &OutDelta,
+                                 RISCVRegPressure::RegKind &OutPrimaryKind) {
+    int TotalDelta = 0;
+    for (RISCVRegPressure::RegKind K : RegKindPriority) {
+      unsigned CurV = GetMetric(CurRP, K);
+      unsigned PeakV = GetMetric(Spec.Peak, K);
+      unsigned NewV = GetMetric(Spec.Cur, K);
+      int DeltaK = 0;
+      if (PeakV > CurV)
+        DeltaK = static_cast<int>(PeakV - CurV);
+      else if (NewV < CurV)
+        DeltaK = -static_cast<int>(CurV - NewV);
+      if (DeltaK != 0) {
+        TotalDelta += DeltaK;
+        if (OutPrimaryKind == RISCVRegPressure::TOTAL_KINDS)
+          OutPrimaryKind = K;
+      }
+    }
+    OutDelta = TotalDelta;
+  };
+
+  // 1) Fixed-register conflicts (e.g. VMV0 / $v0, GPRX1, MR0).
+  AccumulatePeakDelta(
+      [](const RISCVRegPressure &RP, RISCVRegPressure::RegKind K) {
+        return RP.getFixedConflicts(K);
+      },
+      Eval.FixedConflictDelta, Eval.PrimaryConflictKind);
+
+  // 2) Combinational allocatability deficit / spill risk.
+  AccumulatePeakDelta(
+      [](const RISCVRegPressure &RP, RISCVRegPressure::RegKind K) {
+        return RP.getAllocDeficit(K);
+      },
+      Eval.AllocDeficitDelta, Eval.PrimaryExcessKind);
+
+  // 3) Critical pressure (per-file when approaching register limits).
+  int BestCritDelta = 0;
+  bool HasCritDelta = false;
+  for (RISCVRegPressure::RegKind K : RegKindPriority) {
+    unsigned CritLim = CriticalLimits[K];
+    unsigned CurN = CurRP.getNumRegs(K);
+    unsigned PeakN = Spec.Peak.getNumRegs(K);
+    unsigned NewN = Spec.Cur.getNumRegs(K);
+    if (PeakN <= CritLim && CurN <= CritLim)
+      continue;
+
+    int DeltaK = 0;
+    int PeakOver = PeakN > CritLim ? static_cast<int>(PeakN - CritLim) : 0;
+    int CurOver = CurN > CritLim ? static_cast<int>(CurN - CritLim) : 0;
+    if (PeakOver > CurOver)
+      DeltaK = PeakOver - CurOver;
+    else if (NewN < CurN && CurOver > 0)
+      DeltaK = static_cast<int>(NewN) - static_cast<int>(CurN);
+
+    if (DeltaK != 0 && (!HasCritDelta || (DeltaK < 0 && BestCritDelta >= 0) ||
+                        (DeltaK > BestCritDelta && BestCritDelta >= 0))) {
+      BestCritDelta = DeltaK;
+      Eval.PrimaryCriticalKind = K;
+      HasCritDelta = true;
+    }
+  }
+  if (HasCritDelta)
+    Eval.CriticalDelta = BestCritDelta;
+
+  // 4) Tuple weight delta and partial-tuple opening delta (inactive lanes
+  //    newly reserved when opening a tuple via a subregister operand).
+  int TupleDelta = 0;
+  for (RISCVRegPressure::RegKind K : RegKindPriority) {
+    unsigned CurWT = CurRP.getTuplesWeight(K);
+    unsigned PeakWT = Spec.Peak.getTuplesWeight(K);
+    unsigned NewWT = Spec.Cur.getTuplesWeight(K);
+    if (PeakWT > CurWT)
+      TupleDelta += static_cast<int>(PeakWT - CurWT);
+    else if (NewWT < CurWT)
+      TupleDelta -= static_cast<int>(CurWT - NewWT);
+  }
+  Eval.TupleWeightDelta = TupleDelta;
+
+  int PartialTupleDelta = 0;
+  {
+    const MachineInstr *MI = SU->getInstr();
+    const RISCVLiveRegSet &CurLive = Tracker.getLiveRegs();
+    SmallDenseMap<unsigned, LaneBitmask, 4> NewPartialMasks;
+    for (const MachineOperand &MO : const_mi_bundle_ops(*MI)) {
+      if (!MO.isReg() || !MO.getReg().isVirtual() || MO.getSubReg() == 0)
+        continue;
+      bool OpensReg =
+          AtTop ? (MO.isDef() && !MO.isDead())
+                : (MO.isUse() && MO.readsReg() && !MO.isInternalRead());
+      if (!OpensReg)
+        continue;
+      Register Reg = MO.getReg();
+      if (CurLive.VirtRegs.count(Reg.id()))
+        continue;
+      const RISCVRegClassAllocInfo &Info =
+          RFI->getRCInfo(DAG->MRI.getRegClass(Reg));
+      if (!Info.IsTuple || Info.Kind == RISCVRegPressure::TOTAL_KINDS ||
+          Info.RegWeight <= 1)
+        continue;
+      NewPartialMasks[Reg.id()] |= TRI->getSubRegIndexLaneMask(MO.getSubReg());
+    }
+    for (const auto &[RegNum, Mask] : NewPartialMasks) {
+      Register Reg(RegNum);
+      const RISCVRegClassAllocInfo &Info =
+          RFI->getRCInfo(DAG->MRI.getRegClass(Reg));
+      LaneBitmask MaxMask = DAG->MRI.getMaxLaneMaskForVReg(Reg);
+      LaneBitmask Covered = Mask & MaxMask;
+      if (Covered != MaxMask) {
+        unsigned ActLanes = llvm::popcount(
+            static_cast<unsigned>(RFI->getRelMask(Info, Covered)));
+        if (Info.RegWeight > ActLanes)
+          PartialTupleDelta += static_cast<int>(Info.RegWeight - ActLanes);
+      }
+    }
+  }
+  Eval.PartialTupleDelta = PartialTupleDelta;
+
+  // 5) Region max pressure delta (only when exceeding current scheduled max).
+  for (RISCVRegPressure::RegKind K : RegKindPriority) {
+    unsigned MaxSeen = RegionScheduledMaxRP.getNumRegs(K);
+    unsigned PeakN = Spec.Peak.getNumRegs(K);
+    if (PeakN > MaxSeen) {
+      int DeltaK = static_cast<int>(PeakN - MaxSeen);
+      if (Eval.PrimaryMaxKind == RISCVRegPressure::TOTAL_KINDS ||
+          DeltaK > Eval.MaxDelta) {
+        Eval.MaxDelta = DeltaK;
+        Eval.PrimaryMaxKind = K;
+      }
+    }
+  }
+}
+
+const RISCVPressureEval &
+RISCVPreRAMachineSchedStrategy::getOrEvaluatePressure(SUnit *SU,
+                                                      bool AtTop) const {
+  auto &Cache = AtTop ? TopEvalCache : BotEvalCache;
+  auto It = Cache.find(SU->NodeNum);
+  if (It != Cache.end())
+    return It->second;
+  RISCVPressureEval &Eval = Cache[SU->NodeNum];
+  evaluateRISCVPressure(SU, AtTop, Eval);
+  return Eval;
+}
+
 bool RISCVPreRAMachineSchedStrategy::tryCandidate(SchedCandidate &Cand,
                                                   SchedCandidate &TryCand,
                                                   SchedBoundary *Zone) const {
-  //-------------------------------------------------------------------------//
-  // Below is copied from `GenericScheduler::tryCandidate`.
-  // FIXME: Is there a way to not replicate this?
-  //-------------------------------------------------------------------------//
   // Initialize the candidate if needed.
   if (!Cand.isValid()) {
     TryCand.Reason = FirstValid;
     return true;
   }
 
-  // Bias PhysReg Defs and copies to their uses and defined respectively.
+  bool UseCustomRP =
+      UseRISCVTrackers && TrackersReadyForRegion && DAG->isTrackingPressure();
+  const RISCVPressureEval *CandEval = nullptr;
+  const RISCVPressureEval *TryEval = nullptr;
+  if (UseCustomRP) {
+    CandEval = &getOrEvaluatePressure(Cand.SU, Cand.AtTop);
+    TryEval = &getOrEvaluatePressure(TryCand.SU, TryCand.AtTop);
+    UseCustomRP = CandEval->Valid && TryEval->Valid;
+  }
+
+  // 1) Fixed-register conflicts (highest priority: prevents overlapping fixed
+  //    registers such as VMV0 / $v0, GPRX1, MR0 even before biasPhysReg).
+  if (UseCustomRP &&
+      (TryEval->FixedConflictDelta != 0 || CandEval->FixedConflictDelta != 0)) {
+    if (tryRISCVMetric(TryEval->FixedConflictDelta,
+                       TryEval->PrimaryConflictKind,
+                       CandEval->FixedConflictDelta,
+                       CandEval->PrimaryConflictKind, TryCand, Cand, RegExcess,
+                       /*AvoidIncreaseAcrossBoundaries=*/true))
+      return TryCand.Reason != NoCand;
+  }
+
+  // 2) Bias PhysReg Defs and copies to their uses and defs respectively.
   if (tryGreater(biasPhysReg(TryCand.SU, TryCand.AtTop),
                  biasPhysReg(Cand.SU, Cand.AtTop), TryCand, Cand, PhysReg))
     return TryCand.Reason != NoCand;
 
-  // Avoid exceeding the target's limit.
-  if (DAG->isTrackingPressure() &&
-      tryPressure(TryCand.RPDelta.Excess, Cand.RPDelta.Excess, TryCand, Cand,
-                  RegExcess, TRI, DAG->MF))
-    return TryCand.Reason != NoCand;
+  // 3) Avoid exceeding target register limits or combinational allocatability
+  //    constraints (LMUL alignment, segment contiguity, NoV0, GPRPair, GPRC).
+  if (UseCustomRP) {
+    if (TryEval->AllocDeficitDelta != 0 || CandEval->AllocDeficitDelta != 0) {
+      if (tryRISCVMetric(TryEval->AllocDeficitDelta, TryEval->PrimaryExcessKind,
+                         CandEval->AllocDeficitDelta,
+                         CandEval->PrimaryExcessKind, TryCand, Cand, RegExcess,
+                         /*AvoidIncreaseAcrossBoundaries=*/true))
+        return TryCand.Reason != NoCand;
+      if (Cand.AtTop == TryCand.AtTop &&
+          tryLess(TryEval->TupleWeightDelta, CandEval->TupleWeightDelta,
+                  TryCand, Cand, RegExcess))
+        return TryCand.Reason != NoCand;
+    }
 
-  // Avoid increasing the max critical pressure in the scheduled region.
-  if (DAG->isTrackingPressure() &&
-      tryPressure(TryCand.RPDelta.CriticalMax, Cand.RPDelta.CriticalMax,
-                  TryCand, Cand, RegCritical, TRI, DAG->MF))
-    return TryCand.Reason != NoCand;
+    // 4) Avoid increasing critical pressure when approaching register limits.
+    if (TryEval->CriticalDelta != 0 || CandEval->CriticalDelta != 0) {
+      if (tryRISCVMetric(TryEval->CriticalDelta, TryEval->PrimaryCriticalKind,
+                         CandEval->CriticalDelta, CandEval->PrimaryCriticalKind,
+                         TryCand, Cand, RegCritical,
+                         /*AvoidIncreaseAcrossBoundaries=*/false))
+        return TryCand.Reason != NoCand;
+      if (Cand.AtTop == TryCand.AtTop &&
+          tryLess(TryEval->TupleWeightDelta, CandEval->TupleWeightDelta,
+                  TryCand, Cand, RegCritical))
+        return TryCand.Reason != NoCand;
+    }
+  } else {
+    if (DAG->isTrackingPressure() &&
+        tryPressure(TryCand.RPDelta.Excess, Cand.RPDelta.Excess, TryCand, Cand,
+                    RegExcess, TRI, DAG->MF))
+      return TryCand.Reason != NoCand;
 
-  // We only compare a subset of features when comparing nodes between
-  // Top and Bottom boundary. Some properties are simply incomparable, in many
-  // other instances we should only override the other boundary if something
-  // is a clear good pick on one boundary. Skip heuristics that are more
-  // "tie-breaking" in nature.
+    if (DAG->isTrackingPressure() &&
+        tryPressure(TryCand.RPDelta.CriticalMax, Cand.RPDelta.CriticalMax,
+                    TryCand, Cand, RegCritical, TRI, DAG->MF))
+      return TryCand.Reason != NoCand;
+  }
+
   bool SameBoundary = Zone != nullptr;
   if (SameBoundary) {
-    // For loops that are acyclic path limited, aggressively schedule for
-    // latency. Within an single cycle, whenever CurrMOps > 0, allow normal
-    // heuristics to take precedence.
     if (Rem.IsAcyclicLatencyLimited && !Zone->getCurrMOps() &&
         tryLatency(TryCand, Cand, *Zone))
       return TryCand.Reason != NoCand;
 
-    // Prioritize instructions that read unbuffered resources by stall cycles.
     if (tryLess(Zone->getLatencyStallCycles(TryCand.SU),
                 Zone->getLatencyStallCycles(Cand.SU), TryCand, Cand, Stall))
       return TryCand.Reason != NoCand;
   }
 
-  // Keep clustered nodes together to encourage downstream peephole
-  // optimizations which may reduce resource requirements.
-  //
-  // This is a best effort to set things up for a post-RA pass. Optimizations
-  // like generating loads of multiple registers should ideally be done within
-  // the scheduler pass by combining the loads during DAG postprocessing.
+  // Keep clustered nodes together.
   unsigned CandZoneCluster = Cand.AtTop ? TopClusterID : BotClusterID;
   unsigned TryCandZoneCluster = TryCand.AtTop ? TopClusterID : BotClusterID;
   bool CandIsClusterSucc =
@@ -177,20 +533,37 @@ bool RISCVPreRAMachineSchedStrategy::tryCandidate(SchedCandidate &Cand,
     return TryCand.Reason != NoCand;
 
   if (SameBoundary) {
-    // Weak edges are for clustering and other constraints.
     if (tryLess(getWeakLeft(TryCand.SU, TryCand.AtTop),
                 getWeakLeft(Cand.SU, Cand.AtTop), TryCand, Cand, Weak))
       return TryCand.Reason != NoCand;
   }
 
-  // Avoid increasing the max pressure of the entire region.
-  if (DAG->isTrackingPressure() &&
-      tryPressure(TryCand.RPDelta.CurrentMax, Cand.RPDelta.CurrentMax, TryCand,
-                  Cand, RegMax, TRI, DAG->MF))
+  // Avoid increasing the max pressure of the entire region, and avoid opening
+  // additional partially-live tuples when an already-open tuple or scalar
+  // instruction can be scheduled instead.
+  if (UseCustomRP) {
+    if (TryEval->MaxDelta != 0 || CandEval->MaxDelta != 0) {
+      if (tryRISCVMetric(TryEval->MaxDelta, TryEval->PrimaryMaxKind,
+                         CandEval->MaxDelta, CandEval->PrimaryMaxKind, TryCand,
+                         Cand, RegMax, /*AvoidIncreaseAcrossBoundaries=*/false))
+        return TryCand.Reason != NoCand;
+      if (Cand.AtTop == TryCand.AtTop &&
+          tryLess(TryEval->TupleWeightDelta, CandEval->TupleWeightDelta,
+                  TryCand, Cand, RegMax))
+        return TryCand.Reason != NoCand;
+    }
+    if (Cand.AtTop == TryCand.AtTop &&
+        (TryEval->PartialTupleDelta != 0 || CandEval->PartialTupleDelta != 0) &&
+        tryLess(TryEval->PartialTupleDelta, CandEval->PartialTupleDelta,
+                TryCand, Cand, RegMax))
+      return TryCand.Reason != NoCand;
+  } else if (DAG->isTrackingPressure() &&
+             tryPressure(TryCand.RPDelta.CurrentMax, Cand.RPDelta.CurrentMax,
+                         TryCand, Cand, RegMax, TRI, DAG->MF)) {
     return TryCand.Reason != NoCand;
+  }
 
   if (SameBoundary) {
-    // Avoid critical resource consumption and balance the schedule.
     TryCand.initResourceDelta(DAG, SchedModel);
     if (tryLess(TryCand.ResDelta.CritResources, Cand.ResDelta.CritResources,
                 TryCand, Cand, ResourceReduce))
@@ -200,29 +573,20 @@ bool RISCVPreRAMachineSchedStrategy::tryCandidate(SchedCandidate &Cand,
                    ResourceDemand))
       return TryCand.Reason != NoCand;
 
-    // Avoid serializing long latency dependence chains.
-    // For acyclic path limited loops, latency was already checked above.
     if (!RegionPolicy.DisableLatencyHeuristic && TryCand.Policy.ReduceLatency &&
         !Rem.IsAcyclicLatencyLimited && tryLatency(TryCand, Cand, *Zone))
       return TryCand.Reason != NoCand;
 
-    // Fall through to original instruction order.
     if ((Zone->isTop() && TryCand.SU->NodeNum < Cand.SU->NodeNum) ||
         (!Zone->isTop() && TryCand.SU->NodeNum > Cand.SU->NodeNum))
       TryCand.Reason = NodeOrder;
   }
 
-  //-------------------------------------------------------------------------//
-  // Below is RISC-V specific scheduling heuristics.
-  //-------------------------------------------------------------------------//
-
-  // Add RISC-V specific heuristic only when TryCand isn't selected or
-  // selected as node order.
+  // RISC-V specific VSETVLI heuristic when TryCand isn't selected or only
+  // selected by NodeOrder.
   if (TryCand.Reason != NodeOrder && TryCand.Reason != NoCand)
     return true;
 
-  // TODO: We should not use `CandReason::Cluster` here, but is there a
-  // mechanism to extend this enum?
   if (ST->enableVsetvliSchedHeuristic() &&
       tryVSETVLIInfo(getVSETVLIInfo(TryCand.SU->getInstr()),
                      getVSETVLIInfo(Cand.SU->getInstr()), TryCand, Cand,
@@ -243,6 +607,34 @@ void RISCVPreRAMachineSchedStrategy::leaveMBB() {
 }
 
 void RISCVPreRAMachineSchedStrategy::schedNode(SUnit *SU, bool IsTopNode) {
+  if (UseRISCVTrackers && TrackersReadyForRegion && DAG->isTrackingPressure()) {
+    MachineInstr *MI = SU->getInstr();
+    RISCVRegPressure PrevMax = RegionScheduledMaxRP;
+    if (IsTopNode) {
+      DownwardTracker.advance(*MI);
+      RegionScheduledMaxRP =
+          maxPerRegFile(RegionScheduledMaxRP, DownwardTracker.getMaxPressure());
+    } else {
+      UpwardTracker.recede(*MI);
+      RegionScheduledMaxRP =
+          maxPerRegFile(RegionScheduledMaxRP, UpwardTracker.getMaxPressure());
+    }
+    DownwardTracker.setRegionBegin(DAG->top());
+
+    // Top downward evaluation depends on LIS indices (which bottom moves also
+    // update), so always refresh TopEvalCache and invalidate TopCand on bottom
+    // moves. Invalidate BotCand/BotEvalCache when Bot moved or region max grew.
+    TopEvalCache.clear();
+    if (!IsTopNode)
+      TopCand.SU = nullptr;
+    if (!IsTopNode || RegionScheduledMaxRP != PrevMax) {
+      BotEvalCache.clear();
+      BotCand.SU = nullptr;
+    }
+    if (RegionScheduledMaxRP != PrevMax)
+      TopCand.SU = nullptr;
+  }
+
   GenericScheduler::schedNode(SU, IsTopNode);
   if (ST->enableVsetvliSchedHeuristic()) {
     MachineInstr *MI = SU->getInstr();
@@ -275,12 +667,13 @@ RISCVScheduleDAGMILive::RISCVScheduleDAGMILive(
       CLOpts(ST.getCLOpts()) {}
 
 void RISCVScheduleDAGMILive::schedule() {
-  if (!CLOpts.use_reg_pressure_tracker || !LIS || !ShouldTrackPressure) {
+  auto &S = static_cast<RISCVPreRAMachineSchedStrategy &>(*SchedImpl);
+  if (!S.useRISCVTrackers() || !LIS || !ShouldTrackPressure) {
     ScheduleDAGMILive::schedule();
     return;
   }
   // Collect all scheduling regions; actual scheduling happens in
-  // finalizeSchedule() with batch LiveIns and post-schedule pressure checks.
+  // finalizeSchedule() with batch LiveIns/LiveOuts and post-schedule checks.
   Regions.push_back(std::pair(RegionBegin, RegionEnd));
 }
 
@@ -295,6 +688,20 @@ RISCVScheduleDAGMILive::getRegionLiveInMap() const {
       RegionFirstMIs.push_back(&*NonDbg);
   }
   return getRISCVLiveRegMap(RegionFirstMIs, /*After=*/false, *LIS, RFI);
+}
+
+DenseMap<MachineInstr *, RISCVLiveRegSet>
+RISCVScheduleDAGMILive::getRegionLiveOutMap() const {
+  assert(!Regions.empty());
+  std::vector<MachineInstr *> RegionLastMIs;
+  RegionLastMIs.reserve(Regions.size());
+  for (auto &[RegBegin, RegEnd] : reverse(Regions)) {
+    if (RegBegin == RegEnd)
+      continue;
+    if (MachineInstr *LastMI = getLastMIForRegion(RegBegin, RegEnd))
+      RegionLastMIs.push_back(LastMI);
+  }
+  return getRISCVLiveRegMap(RegionLastMIs, /*After=*/true, *LIS, RFI);
 }
 
 RISCVRegPressure
@@ -459,8 +866,17 @@ bool RISCVScheduleDAGMILive::shouldRevertScheduling(
 }
 
 void RISCVScheduleDAGMILive::scheduleRegionsWithRISCVRP() {
+  auto &S = static_cast<RISCVPreRAMachineSchedStrategy &>(*SchedImpl);
+
   RFI.init(MF, RegClassInfo);
   BBLiveInMap = getRegionLiveInMap();
+  auto LiveOutMap = getRegionLiveOutMap();
+  LiveOuts.resize(Regions.size());
+  for (unsigned I = 0, E = Regions.size(); I != E; ++I) {
+    if (MachineInstr *LastMI =
+            getLastMIForRegion(Regions[I].first, Regions[I].second))
+      LiveOuts[I] = LiveOutMap.lookup(LastMI);
+  }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   if (CLOpts.print_max_rp_before_sched) {
@@ -507,6 +923,11 @@ void RISCVScheduleDAGMILive::scheduleRegionsWithRISCVRP() {
                       << " pressure before scheduling: "
                       << print(PressureBefore, &RFI));
 
+    S.getDownwardTracker().reset(MF, LiveIns[RegionIdx], RFI);
+    S.getDownwardTracker().setRegionBegin(RegionBegin);
+    S.getUpwardTracker().reset(MF, LiveOuts[RegionIdx], RFI);
+    S.setRegionPressureState(PressureBefore, &RFI);
+
     ScheduleDAGMILive::schedule();
 
     Regions[RegionIdx] = std::pair(RegionBegin, RegionEnd);
@@ -523,6 +944,7 @@ void RISCVScheduleDAGMILive::scheduleRegionsWithRISCVRP() {
       Pressure[RegionIdx] = PressureAfter;
     }
 
+    S.clearRegionTrackerState();
     exitRegion();
   }
 
@@ -538,7 +960,8 @@ void RISCVScheduleDAGMILive::scheduleRegionsWithRISCVRP() {
 }
 
 void RISCVScheduleDAGMILive::finalizeSchedule() {
-  if (!CLOpts.use_reg_pressure_tracker || !LIS || Regions.empty())
+  auto &S = static_cast<RISCVPreRAMachineSchedStrategy &>(*SchedImpl);
+  if (!S.useRISCVTrackers() || !LIS || Regions.empty())
     return;
 
   LiveIns.resize(Regions.size());

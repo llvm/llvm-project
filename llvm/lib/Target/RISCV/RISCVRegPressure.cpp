@@ -354,6 +354,76 @@ collectVirtualRegUses(SmallVectorImpl<VRegMaskOrUnit> &VRegMaskOrUnits,
   }
 }
 
+static LaneBitmask getLanesWithProperty(
+    const LiveIntervals &LIS, const MachineRegisterInfo &MRI,
+    bool TrackLaneMasks, Register Reg, SlotIndex Pos,
+    function_ref<bool(const LiveRange &LR, SlotIndex Pos)> Property) {
+  assert(Reg.isVirtual());
+  if (!LIS.hasInterval(Reg))
+    return LaneBitmask::getNone();
+  const LiveInterval &LI = LIS.getInterval(Reg);
+  LaneBitmask Result;
+  if (TrackLaneMasks && LI.hasSubRanges()) {
+    for (const LiveInterval::SubRange &SR : LI.subranges()) {
+      if (Property(SR, Pos))
+        Result |= SR.LaneMask;
+    }
+  } else if (Property(LI, Pos)) {
+    Result =
+        TrackLaneMasks ? MRI.getMaxLaneMaskForVReg(Reg) : LaneBitmask::getAll();
+  }
+  return Result;
+}
+
+static LaneBitmask findUseBetween(Register Reg, LaneBitmask LastUseMask,
+                                  SlotIndex PriorUseIdx, SlotIndex NextUseIdx,
+                                  const MachineRegisterInfo &MRI,
+                                  const TargetRegisterInfo *TRI,
+                                  const LiveIntervals *LIS) {
+  for (const MachineOperand &MO : MRI.use_nodbg_operands(Reg)) {
+    if (MO.isUndef())
+      continue;
+    const MachineInstr *MI = MO.getParent();
+    if (!LIS->getSlotIndexes()->hasIndex(*MI))
+      continue;
+    SlotIndex InstSlot = LIS->getInstructionIndex(*MI).getRegSlot();
+    if (!(InstSlot >= PriorUseIdx && InstSlot < NextUseIdx))
+      continue;
+
+    unsigned SubRegIdx = MO.getSubReg();
+    LaneBitmask UseMask = SubRegIdx ? TRI->getSubRegIndexLaneMask(SubRegIdx)
+                                    : MRI.getMaxLaneMaskForVReg(Reg);
+    LastUseMask &= ~UseMask;
+    if (LastUseMask.none())
+      return LaneBitmask::getNone();
+  }
+  return LastUseMask;
+}
+
+static bool hasPhysUseBetween(MCRegUnit Unit, SlotIndex PriorUseIdx,
+                              SlotIndex NextUseIdx,
+                              const MachineRegisterInfo &MRI,
+                              const TargetRegisterInfo *TRI,
+                              const LiveIntervals *LIS) {
+  for (MCRegUnitRootIterator Root(Unit, TRI); Root.isValid(); ++Root) {
+    for (MCPhysReg SuperReg : TRI->superregs_inclusive(*Root)) {
+      if (MRI.use_nodbg_empty(SuperReg))
+        continue;
+      for (const MachineOperand &MO : MRI.use_nodbg_operands(SuperReg)) {
+        if (MO.isUndef())
+          continue;
+        const MachineInstr *MI = MO.getParent();
+        if (!LIS->getSlotIndexes()->hasIndex(*MI))
+          continue;
+        SlotIndex InstSlot = LIS->getInstructionIndex(*MI).getRegSlot();
+        if (InstSlot >= PriorUseIdx && InstSlot < NextUseIdx)
+          return true;
+      }
+    }
+  }
+  return false;
+}
+
 /// Invokes \p Fn(Unit, Kind, Idx) for every currently live allocatable physical
 /// register unit clobbered by a RegMask operand on \p MI.
 template <typename FnTy>
@@ -1004,9 +1074,110 @@ void RISCVRPTracker::reset(const MachineFunction &MF,
       getRISCVRegPressure(*MRI, LiveRegs, *RFI, CheckCombinational);
 }
 
+LaneBitmask RISCVRPTracker::getLastUsedLanes(Register Reg,
+                                             SlotIndex Pos) const {
+  return getLanesWithProperty(
+      LIS, *MRI, /*TrackLaneMasks=*/true, Reg, Pos.getBaseIndex(),
+      [](const LiveRange &LR, SlotIndex P) {
+        const LiveRange::Segment *S = LR.getSegmentContaining(P);
+        return S != nullptr && S->end == P.getRegSlot();
+      });
+}
+
+bool RISCVRPTracker::isLastUsedPhysUnit(MCRegUnit Unit, SlotIndex Pos) const {
+  const LiveRange &LR = LIS.getRegUnit(Unit);
+  SlotIndex Base = Pos.getBaseIndex();
+  const LiveRange::Segment *S = LR.getSegmentContaining(Base);
+  return S != nullptr && S->end == Base.getRegSlot();
+}
+
 //===----------------------------------------------------------------------===//
 // RISCVUpwardRPTracker
 //===----------------------------------------------------------------------===//
+
+/// Shared upward transition kernel used by both in-place recede() and
+/// zero-copy speculative bumpUpwardPressure().
+template <typename GetVirtFn, typename SetVirtFn>
+static void applyUpwardStep(
+    const MachineInstr &MI, const CollectedInstrDefs &Defs,
+    const RISCVLiveRegSet &BaseLive, RISCVRegPressure &CurRP,
+    std::array<RegUnitBitmask, RISCVRegPressure::TOTAL_KINDS> &CurPhys,
+    const VirtRegOverlayMap *OverlayPtr,
+    const std::array<RegUnitBitmask, RISCVRegPressure::TOTAL_KINDS> *PhysPtr,
+    GetVirtFn &&GetVirtMask, SetVirtFn &&SetVirtMask, const LiveIntervals &LIS,
+    const MachineRegisterInfo &MRI, const RISCVRegFileInfo &RFI,
+    bool CheckCombinational) {
+  const TargetRegisterInfo *TRI = MRI.getTargetRegisterInfo();
+  RegKindMask TouchedKinds = Defs.DefTouchedKinds;
+
+  for (const auto &[RegNum, DefMask] : Defs.KillVirtDefs) {
+    LaneBitmask PrevMask = GetVirtMask(RegNum);
+    if (PrevMask.none())
+      continue;
+    LaneBitmask NewMask = PrevMask & ~DefMask;
+    if (NewMask != PrevMask) {
+      CurRP.inc(Register(RegNum), PrevMask, NewMask, MRI, RFI);
+      SetVirtMask(RegNum, NewMask);
+    }
+  }
+
+  for (unsigned K = 0; K < RISCVRegPressure::TOTAL_KINDS; ++K) {
+    RegUnitBitmask Killed = CurPhys[K] & Defs.AllPhysDefs[K];
+    if (Killed) {
+      CurPhys[K] &= ~Killed;
+      CurRP.incPhysUnit(static_cast<RISCVRegPressure::RegKind>(K),
+                        -static_cast<int>(llvm::popcount(Killed)));
+    }
+  }
+
+  forEachClobberedPhysUnit(
+      MI, CurPhys, TRI, RFI,
+      [&](MCRegUnit, RISCVRegPressure::RegKind Kind, unsigned Idx) {
+        CurPhys[Kind] &= ~(RegUnitBitmask(1) << Idx);
+        CurRP.incPhysUnit(Kind, -1);
+        TouchedKinds |= static_cast<RegKindMask>(1u << Kind);
+      });
+
+  SmallVector<VRegMaskOrUnit, 8> RegUses;
+  collectVirtualRegUses(RegUses, MI, LIS, MRI);
+  for (const VRegMaskOrUnit &U : RegUses) {
+    if (U.LaneMask.none())
+      continue;
+    Register Reg = U.VRegOrUnit.asVirtualReg();
+    const RISCVRegClassAllocInfo &Info = RFI.getRCInfo(MRI.getRegClass(Reg));
+    if (Info.Kind == RISCVRegPressure::TOTAL_KINDS || Info.NumValidRegs == 0)
+      continue;
+    LaneBitmask PrevMask = GetVirtMask(Reg);
+    LaneBitmask NewMask = PrevMask | U.LaneMask;
+    if (NewMask != PrevMask) {
+      CurRP.inc(Reg, PrevMask, NewMask, MRI, RFI);
+      SetVirtMask(Reg, NewMask);
+      TouchedKinds |= static_cast<RegKindMask>(1u << Info.Kind);
+    }
+  }
+
+  for (const MachineOperand &MO : const_mi_bundle_ops(MI)) {
+    if (!MO.isReg() || !MO.getReg() || !MO.getReg().isPhysical())
+      continue;
+    if (!MO.isUse() || !MO.readsReg() || MO.isInternalRead())
+      continue;
+    for (MCRegUnit Unit : TRI->regunits(MO.getReg().asMCReg())) {
+      auto [Kind, Idx] = RFI.getUnitInfo(Unit);
+      if (Kind == RISCVRegPressure::TOTAL_KINDS)
+        continue;
+      RegUnitBitmask Bit = RegUnitBitmask(1) << Idx;
+      if (!(CurPhys[Kind] & Bit)) {
+        CurPhys[Kind] |= Bit;
+        CurRP.incPhysUnit(Kind, 1);
+        TouchedKinds |= static_cast<RegKindMask>(1u << Kind);
+      }
+    }
+  }
+
+  if (TouchedKinds != 0)
+    RFI.evaluateAllocatability(BaseLive, MRI, CurRP, TouchedKinds,
+                               CheckCombinational, OverlayPtr, PhysPtr);
+}
 
 void RISCVUpwardRPTracker::recede(const MachineInstr &MI) {
   assert(MRI && RFI && "call reset first");
@@ -1015,7 +1186,6 @@ void RISCVUpwardRPTracker::recede(const MachineInstr &MI) {
   if (MI.isDebugInstr())
     return;
 
-  const TargetRegisterInfo *TRI = MRI->getTargetRegisterInfo();
   CollectedInstrDefs Defs = collectInstrDefs(MI, LIS, *MRI, *RFI);
 
   // Peak pressure at the def slot (including dead defs).
@@ -1026,74 +1196,20 @@ void RISCVUpwardRPTracker::recede(const MachineInstr &MI) {
   else
     updateMaxPressure(CurPressure);
 
-  RegKindMask TouchedKinds = Defs.DefTouchedKinds;
-  for (const auto &[RegNum, DefMask] : Defs.KillVirtDefs) {
+  auto GetVirtMask = [&](unsigned RegNum) -> LaneBitmask {
     auto It = LiveRegs.VirtRegs.find(RegNum);
-    if (It == LiveRegs.VirtRegs.end())
-      continue;
-    LaneBitmask PrevMask = It->second;
-    LaneBitmask NewMask = PrevMask & ~DefMask;
-    CurPressure.inc(Register(RegNum), PrevMask, NewMask, *MRI, *RFI);
+    return It != LiveRegs.VirtRegs.end() ? It->second : LaneBitmask::getNone();
+  };
+  auto SetVirtMask = [&](unsigned RegNum, LaneBitmask NewMask) {
     if (NewMask.none())
-      LiveRegs.VirtRegs.erase(It);
+      LiveRegs.VirtRegs.erase(RegNum);
     else
-      It->second = NewMask;
-  }
+      LiveRegs.VirtRegs[RegNum] = NewMask;
+  };
 
-  for (unsigned K = 0; K < RISCVRegPressure::TOTAL_KINDS; ++K) {
-    RegUnitBitmask Killed = LiveRegs.PhysMasks[K] & Defs.AllPhysDefs[K];
-    if (Killed) {
-      LiveRegs.PhysMasks[K] &= ~Killed;
-      CurPressure.incPhysUnit(static_cast<RISCVRegPressure::RegKind>(K),
-                              -static_cast<int>(llvm::popcount(Killed)));
-    }
-  }
-
-  forEachClobberedPhysUnit(
-      MI, LiveRegs.PhysMasks, TRI, *RFI,
-      [&](MCRegUnit, RISCVRegPressure::RegKind Kind, unsigned Idx) {
-        LiveRegs.PhysMasks[Kind] &= ~(RegUnitBitmask(1) << Idx);
-        CurPressure.incPhysUnit(Kind, -1);
-        TouchedKinds |= static_cast<RegKindMask>(1u << Kind);
-      });
-
-  SmallVector<VRegMaskOrUnit, 8> RegUses;
-  collectVirtualRegUses(RegUses, MI, LIS, *MRI);
-  for (const VRegMaskOrUnit &U : RegUses) {
-    if (U.LaneMask.none())
-      continue;
-    Register Reg = U.VRegOrUnit.asVirtualReg();
-    const RISCVRegClassAllocInfo &Info = RFI->getRCInfo(MRI->getRegClass(Reg));
-    if (Info.Kind == RISCVRegPressure::TOTAL_KINDS || Info.NumValidRegs == 0)
-      continue;
-    LaneBitmask &LiveMask = LiveRegs.VirtRegs[Reg];
-    LaneBitmask PrevMask = LiveMask;
-    LiveMask |= U.LaneMask;
-    CurPressure.inc(Reg, PrevMask, LiveMask, *MRI, *RFI);
-    TouchedKinds |= static_cast<RegKindMask>(1u << Info.Kind);
-  }
-
-  for (const MachineOperand &MO : const_mi_bundle_ops(MI)) {
-    if (!MO.isReg() || !MO.getReg() || !MO.getReg().isPhysical())
-      continue;
-    if (!MO.isUse() || !MO.readsReg() || MO.isInternalRead())
-      continue;
-    for (MCRegUnit Unit : TRI->regunits(MO.getReg().asMCReg())) {
-      auto [Kind, Idx] = RFI->getUnitInfo(Unit);
-      if (Kind == RISCVRegPressure::TOTAL_KINDS)
-        continue;
-      RegUnitBitmask Bit = RegUnitBitmask(1) << Idx;
-      if (!(LiveRegs.PhysMasks[Kind] & Bit)) {
-        LiveRegs.PhysMasks[Kind] |= Bit;
-        CurPressure.incPhysUnit(Kind, 1);
-        TouchedKinds |= static_cast<RegKindMask>(1u << Kind);
-      }
-    }
-  }
-
-  if (TouchedKinds != 0)
-    RFI->evaluateAllocatability(LiveRegs, *MRI, CurPressure, TouchedKinds,
-                                CheckCombinational);
+  applyUpwardStep(MI, Defs, LiveRegs, CurPressure, LiveRegs.PhysMasks,
+                  /*OverlayPtr=*/nullptr, /*PhysPtr=*/nullptr, GetVirtMask,
+                  SetVirtMask, LIS, *MRI, *RFI, CheckCombinational);
 
   // Peak pressure at use + early-clobber slot.
   if (Defs.HasECDefs)
@@ -1106,6 +1222,53 @@ void RISCVUpwardRPTracker::recede(const MachineInstr &MI) {
 
   assert(CurPressure ==
          getRISCVRegPressure(*MRI, LiveRegs, *RFI, CheckCombinational));
+}
+
+RISCVRPState
+RISCVUpwardRPTracker::bumpUpwardPressure(const MachineInstr &MI) const {
+  assert(MRI && RFI && "call reset first");
+  if (MI.isDebugInstr())
+    return {CurPressure, CurPressure};
+
+  CollectedInstrDefs Defs = collectInstrDefs(MI, LIS, *MRI, *RFI);
+
+  RISCVRegPressure Peak = CurPressure;
+  if (Defs.DefTouchedKinds != 0)
+    Peak = maxPerRegFile(Peak, computeOverlayDefsPeak(
+                                   LiveRegs, CurPressure,
+                                   /*BaseOverlay=*/nullptr, LiveRegs.PhysMasks,
+                                   Defs.AllVirtDefs, Defs.AllPhysDefs, *MRI,
+                                   *RFI, CheckCombinational));
+
+  RISCVRegPressure NewCur = CurPressure;
+  VirtRegOverlayMap CurOverlay;
+  std::array<RegUnitBitmask, RISCVRegPressure::TOTAL_KINDS> CurPhys =
+      LiveRegs.PhysMasks;
+
+  auto GetVirtMask = [&](unsigned RegNum) -> LaneBitmask {
+    auto OIt = CurOverlay.find(RegNum);
+    if (OIt != CurOverlay.end())
+      return OIt->second;
+    auto It = LiveRegs.VirtRegs.find(RegNum);
+    return It != LiveRegs.VirtRegs.end() ? It->second : LaneBitmask::getNone();
+  };
+  auto SetVirtMask = [&](unsigned RegNum, LaneBitmask NewMask) {
+    CurOverlay[RegNum] = NewMask;
+  };
+
+  applyUpwardStep(MI, Defs, LiveRegs, NewCur, CurPhys, &CurOverlay, &CurPhys,
+                  GetVirtMask, SetVirtMask, LIS, *MRI, *RFI,
+                  CheckCombinational);
+
+  Peak = maxPerRegFile(Peak, NewCur);
+
+  if (Defs.HasECDefs)
+    Peak = maxPerRegFile(
+        Peak, computeOverlayDefsPeak(LiveRegs, NewCur, &CurOverlay, CurPhys,
+                                     Defs.ECOnlyVirtDefs, Defs.ECOnlyPhysDefs,
+                                     *MRI, *RFI, CheckCombinational));
+
+  return {NewCur, Peak};
 }
 
 //===----------------------------------------------------------------------===//
@@ -1296,6 +1459,7 @@ bool RISCVDownwardRPTracker::reset(const MachineInstr &MI,
   MBBEnd = MI.getParent()->end();
   assert((End == MBBEnd || End->getParent()->end() == MBBEnd) &&
          "end unrelated to MI block");
+  RegionBegin = &MI;
   NextMI = &MI;
   NextMI = skipDebugInstructionsForward(NextMI, End);
 
@@ -1356,6 +1520,197 @@ bool RISCVDownwardRPTracker::advance(MachineBasicBlock::const_iterator Begin,
   if (!reset(*Begin, End, ExtRFI, LiveRegsCopy))
     return false;
   return advance(End);
+}
+
+void RISCVDownwardRPTracker::advance(const MachineInstr &MI) {
+  if (MI.isDebugInstr()) {
+    LastTrackedMI = &MI;
+    return;
+  }
+  retireDeadUses(MI);
+  addDefs(MI);
+  retireDeadDefs(MI, LIS.getInstructionIndex(MI).getDeadSlot());
+  LastTrackedMI = &MI;
+}
+
+RISCVRPState RISCVDownwardRPTracker::bumpDownwardPressure(
+    const MachineInstr *MI, const RISCVRegisterInfo *TRI,
+    MachineBasicBlock::const_iterator CurrentPos) const {
+  assert(MRI && RFI && "call reset first");
+  if (!MI || MI->isDebugInstr() || !LIS.getSlotIndexes()->hasIndex(*MI))
+    return {CurPressure, CurPressure};
+
+  SlotIndex SlotIdx = LIS.getInstructionIndex(*MI).getRegSlot();
+  const MachineBasicBlock *MBB = MI->getParent();
+
+  MachineBasicBlock::const_iterator StartPos;
+  if (CurrentPos.isValid())
+    StartPos = CurrentPos;
+  else if (LastTrackedMI.isValid())
+    StartPos = std::next(LastTrackedMI);
+  else if (RegionBegin.isValid() && RegionBegin->getParent() == MBB)
+    StartPos = RegionBegin;
+  else
+    StartPos = MBB->begin();
+
+  MachineBasicBlock::const_iterator IdxPos =
+      skipDebugInstructionsForward(StartPos, MBB->end());
+  SlotIndex CurrIdx = IdxPos == MBB->end()
+                          ? LIS.getMBBEndIdx(MBB)
+                          : LIS.getInstructionIndex(*IdxPos).getRegSlot();
+
+  // 1) Check early-clobber peak before retiring dead uses.
+  RISCVRegPressure Peak = CurPressure;
+  CollectedInstrDefs ECDefs =
+      collectInstrDefs(*MI, LIS, *MRI, *RFI, /*EarlyClobberOnly=*/true);
+  if (ECDefs.HasECDefs)
+    Peak = computeOverlayDefsPeak(
+        LiveRegs, CurPressure, /*BaseOverlay=*/nullptr, LiveRegs.PhysMasks,
+        ECDefs.AllVirtDefs, ECDefs.AllPhysDefs, *MRI, *RFI, CheckCombinational);
+
+  // 2) Collect operands and adjust lane liveness using LIS.
+  RegisterOperands RegOpers;
+  RegOpers.collect(*MI, *TRI, *MRI, /*TrackLaneMasks=*/true,
+                   /*IgnoreDead=*/false);
+  RegOpers.adjustLaneLiveness(LIS, *MRI, SlotIdx);
+
+  RISCVRegPressure TempPressure = CurPressure;
+  VirtRegOverlayMap CurOverlay;
+  std::array<RegUnitBitmask, RISCVRegPressure::TOTAL_KINDS> CurPhys =
+      LiveRegs.PhysMasks;
+  RegKindMask TouchedKinds = 0;
+
+  auto GetCurVirtMask = [&](unsigned RegNum) -> LaneBitmask {
+    auto OIt = CurOverlay.find(RegNum);
+    if (OIt != CurOverlay.end())
+      return OIt->second;
+    auto It = LiveRegs.VirtRegs.find(RegNum);
+    return It != LiveRegs.VirtRegs.end() ? It->second : LaneBitmask::getNone();
+  };
+
+  // Retire last uses (virtual & physical).
+  for (const VRegMaskOrUnit &Use : RegOpers.Uses) {
+    if (Use.VRegOrUnit.isVirtualReg()) {
+      Register Reg = Use.VRegOrUnit.asVirtualReg();
+      const RISCVRegClassAllocInfo &Info =
+          RFI->getRCInfo(MRI->getRegClass(Reg));
+      if (Info.Kind == RISCVRegPressure::TOTAL_KINDS || Info.NumValidRegs == 0)
+        continue;
+      LaneBitmask LastUseMask = getLastUsedLanes(Reg, SlotIdx);
+      if (LastUseMask.none())
+        continue;
+      LastUseMask =
+          findUseBetween(Reg, LastUseMask, CurrIdx, SlotIdx, *MRI, TRI, &LIS);
+      if (LastUseMask.none())
+        continue;
+
+      LaneBitmask LiveMask = GetCurVirtMask(Reg);
+      LaneBitmask NewMask = LiveMask & ~LastUseMask;
+      if (NewMask != LiveMask) {
+        TempPressure.inc(Reg, LiveMask, NewMask, *MRI, *RFI);
+        CurOverlay[Reg] = NewMask;
+        TouchedKinds |= static_cast<RegKindMask>(1u << Info.Kind);
+      }
+    } else {
+      MCRegUnit Unit = Use.VRegOrUnit.asMCRegUnit();
+      auto [Kind, Idx] = RFI->getUnitInfo(Unit);
+      if (Kind == RISCVRegPressure::TOTAL_KINDS)
+        continue;
+      RegUnitBitmask Bit = RegUnitBitmask(1) << Idx;
+      if (!(CurPhys[Kind] & Bit))
+        continue;
+      if (!isLastUsedPhysUnit(Unit, SlotIdx))
+        continue;
+      if (hasPhysUseBetween(Unit, CurrIdx, SlotIdx, *MRI, TRI, &LIS))
+        continue;
+      CurPhys[Kind] &= ~Bit;
+      TempPressure.incPhysUnit(Kind, -1);
+      TouchedKinds |= static_cast<RegKindMask>(1u << Kind);
+    }
+  }
+
+  // Retire physical registers clobbered by a RegMask if they have no
+  // intervening use and are dead after MI.
+  SlotIndex DeadSlot = SlotIdx.getDeadSlot();
+  forEachClobberedPhysUnit(
+      *MI, CurPhys, TRI, *RFI,
+      [&](MCRegUnit Unit, RISCVRegPressure::RegKind Kind, unsigned Idx) {
+        if (hasPhysUseBetween(Unit, CurrIdx, SlotIdx, *MRI, TRI, &LIS))
+          return;
+        if (!LIS.getRegUnit(Unit).liveAt(DeadSlot)) {
+          CurPhys[Kind] &= ~(RegUnitBitmask(1) << Idx);
+          TempPressure.incPhysUnit(Kind, -1);
+          TouchedKinds |= static_cast<RegKindMask>(1u << Kind);
+        }
+      });
+
+  auto ApplyDefOps =
+      [&](ArrayRef<VRegMaskOrUnit> DefOps, RISCVRegPressure &TargetRP,
+          VirtRegOverlayMap &Overlay,
+          std::array<RegUnitBitmask, RISCVRegPressure::TOTAL_KINDS> &Phys,
+          RegKindMask &Touched) {
+        for (const VRegMaskOrUnit &Def : DefOps) {
+          if (Def.VRegOrUnit.isVirtualReg()) {
+            Register Reg = Def.VRegOrUnit.asVirtualReg();
+            if (!LIS.hasInterval(Reg))
+              continue;
+            const RISCVRegClassAllocInfo &Info =
+                RFI->getRCInfo(MRI->getRegClass(Reg));
+            if (Info.Kind == RISCVRegPressure::TOTAL_KINDS ||
+                Info.NumValidRegs == 0)
+              continue;
+            auto OIt = Overlay.find(Reg);
+            LaneBitmask LiveMask =
+                OIt != Overlay.end() ? OIt->second : GetCurVirtMask(Reg);
+            LaneBitmask NewMask = LiveMask | Def.LaneMask;
+            if (NewMask != LiveMask) {
+              TargetRP.inc(Reg, LiveMask, NewMask, *MRI, *RFI);
+              Overlay[Reg] = NewMask;
+              Touched |= static_cast<RegKindMask>(1u << Info.Kind);
+            }
+          } else {
+            MCRegUnit Unit = Def.VRegOrUnit.asMCRegUnit();
+            auto [Kind, Idx] = RFI->getUnitInfo(Unit);
+            if (Kind == RISCVRegPressure::TOTAL_KINDS)
+              continue;
+            RegUnitBitmask Bit = RegUnitBitmask(1) << Idx;
+            if (!(Phys[Kind] & Bit)) {
+              Phys[Kind] |= Bit;
+              TargetRP.incPhysUnit(Kind, 1);
+              Touched |= static_cast<RegKindMask>(1u << Kind);
+            }
+          }
+        }
+      };
+
+  // Generate liveness for live defs.
+  ApplyDefOps(RegOpers.Defs, TempPressure, CurOverlay, CurPhys, TouchedKinds);
+
+  if (TouchedKinds != 0)
+    RFI->evaluateAllocatability(LiveRegs, *MRI, TempPressure, TouchedKinds,
+                                CheckCombinational, &CurOverlay, &CurPhys);
+
+  Peak = maxPerRegFile(Peak, TempPressure);
+
+  // Account for dead defs in Peak (they require physical registers at MI even
+  // though they die immediately afterward).
+  if (!RegOpers.DeadDefs.empty()) {
+    RISCVRegPressure DeadPeak = TempPressure;
+    VirtRegOverlayMap DeadOverlay = CurOverlay;
+    std::array<RegUnitBitmask, RISCVRegPressure::TOTAL_KINDS> DeadPhys =
+        CurPhys;
+    RegKindMask DeadTouched = 0;
+
+    ApplyDefOps(RegOpers.DeadDefs, DeadPeak, DeadOverlay, DeadPhys,
+                DeadTouched);
+    if (DeadTouched != 0) {
+      RFI->evaluateAllocatability(LiveRegs, *MRI, DeadPeak, DeadTouched,
+                                  CheckCombinational, &DeadOverlay, &DeadPhys);
+      Peak = maxPerRegFile(Peak, DeadPeak);
+    }
+  }
+
+  return {TempPressure, Peak};
 }
 
 //===----------------------------------------------------------------------===//
