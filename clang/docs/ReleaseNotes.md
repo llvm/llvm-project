@@ -360,9 +360,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   diagnosed as an extension in C++2d mode. They remain available in all earlier
   C++ language modes as an extension, controlled by `-Wc++2d-extensions` and
   `-Wpre-c++2d-compat-pedantic`. `-Woctal-prefix-extension` is still accepted,
-  but no longer has any effect. Octal literals without a `0o` or `0O` prefix,
-  such as `007` (but not `0`), are not diagnosed as deprecated yet, but will be
-  in a future version of Clang.
+  but no longer has any effect. Octal literals (other than `0`) without a `0o`
+  or `0O` prefix, such as `007`, are not diagnosed as deprecated yet, but will
+  be in a future version of Clang.
 
 #### C++2c Feature Support
 
