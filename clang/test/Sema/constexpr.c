@@ -478,3 +478,44 @@ static_assert(s2[0].L[2] == 'x');// expected-warning {{folding it to a constant 
 
 x y; // expected-error{{unknown type name 'x'}}
 constexpr int *p = (int*){y};
+
+struct gh254654_inner { float f; };
+struct gh254654_outer { double d; struct gh254654_inner inner; };
+union gh254654_union { double d; int i; };
+
+constexpr double gh254654_two = 2.0;
+constexpr struct gh254654_outer gh254654_s = {3.0, {4.0f}};
+constexpr union gh254654_union gh254654_u = {5.0};
+
+static_assert((int)gh254654_two == 2);
+static_assert((int)(gh254654_two) == 2);
+static_assert((int)gh254654_s.d == 3);
+static_assert((int)gh254654_s.inner.f == 4);
+static_assert((int)gh254654_u.d == 5);
+
+int gh254654_array[(int)gh254654_two];
+struct gh254654_bitfield { int width : (int)gh254654_two; };
+enum gh254654_enum { gh254654_enumerator = (int)gh254654_two };
+
+void gh254654_switch(int n) {
+  switch (n) {
+  case (int)gh254654_two:
+    break;
+  }
+}
+
+constexpr double gh254654_too_big = 1e30;
+int gh254654_overflow[(int)gh254654_too_big]; // expected-error {{variable length array declaration not allowed at file scope}}
+
+const double gh254654_not_constexpr = 2.0;
+static_assert((int)gh254654_not_constexpr == 2); // expected-warning {{folding it to a constant is a GNU extension}}
+
+const struct gh254654_outer *gh254654_ptr = &gh254654_s;
+static_assert((int)gh254654_ptr->d == 3); // expected-error {{static assertion expression is not an integral constant expression}}
+
+static_assert((int)(gh254654_two + 1.0) == 3); // expected-warning {{folding it to a constant is a GNU extension}}
+
+constexpr double gh254654_no_init; // expected-error {{must be initialized by a constant expression}} \
+                                   // expected-note {{declared here}}
+static_assert((int)gh254654_no_init == 0); // expected-error {{static assertion expression is not an integral constant expression}} \
+                                           // expected-note {{initializer of 'gh254654_no_init' is unknown}}
