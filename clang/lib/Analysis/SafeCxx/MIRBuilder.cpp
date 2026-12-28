@@ -32,7 +32,6 @@
 #include "clang/Analysis/CFG.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
-#include "llvm/ADT/PointerUnion.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include <deque>
@@ -106,6 +105,9 @@ private:
   const FunctionDecl *FD;
   Body &B;
 
+  /// The blocks of the CFG, in the order of the body's, and their numbers.
+  std::vector<const CFGBlock *> Order;
+  llvm::DenseMap<const CFGBlock *, BlockId> Ids;
   /// The block statements are appended to.
   BasicBlock *Cur = nullptr;
   LocalId ThisLocal = 0;
@@ -117,7 +119,6 @@ private:
   llvm::DenseMap<const MaterializeTemporaryExpr *, LocalId> TemporaryLocals;
   llvm::DenseMap<const VarDecl *, llvm::SmallVector<LocalId, 1>>
       ExtendedTemporaries;
-  llvm::DenseMap<const CXXBindTemporaryExpr *, Place> BoundTemporaries;
   /// The arms of conditional operators, and the operator they belong to.
   llvm::DenseMap<const Expr *, const AbstractConditionalOperator *> Arms;
   /// The operands of conditional operators that a constant condition never
@@ -266,6 +267,17 @@ private:
   // Pre-pass.
   void prepare(const Stmt *S);
   void prepareVar(const VarDecl *VD);
+  void prepareMatch(const SafeCxxMatchExpr *M);
+  void prepareBinding(const BindingDecl *BD);
+  void prepareRangeFor(const CXXForRangeStmt *FRS);
+  void prepareTemporary(const MaterializeTemporaryExpr *MTE);
+  void prepareCall(const CallExpr *CE);
+  /// `*Ptr`, or `Ptr->m`; \p NamesObject unless m is a member function.
+  void prepareIndirection(const Expr *Ptr, bool NamesObject);
+  void markConditionalUse(const Stmt *S);
+  /// Keeps \p E from being lowered on its own; its parent lowers what is in
+  /// it.
+  void skip(const Expr *E) { Values[E] = Value(); }
   void recordJump(const Stmt *S);
   void findTwoPhaseBorrow(const CallExpr *CE);
   void setTarget(const Expr *E, Target T);
@@ -283,16 +295,45 @@ private:
   // Expressions.
   Value lower(const Expr *E);
   Value lowerImpl(const Expr *E);
+  Value lowerDeclRef(const DeclRefExpr *DRE);
+  Value lowerMember(const MemberExpr *ME);
+  Value lowerThis(const CXXThisExpr *E);
   Value lowerCast(const CastExpr *CE);
   Value lowerUnary(const UnaryOperator *UO);
   Value lowerBinary(const BinaryOperator *BO);
+  Value lowerSlicePattern(const CallExpr *CE);
   Value lowerCall(const CallExpr *CE);
   Value lowerConstruct(const CXXConstructExpr *CE);
+  Value lowerTemporary(const MaterializeTemporaryExpr *MTE);
+  Value lowerSubscript(const ArraySubscriptExpr *ASE);
+  Value lowerConditional(const AbstractConditionalOperator *CO);
+  Value lowerMatch(const SafeCxxMatchExpr *M);
+  Value lowerDefaultInit(const CXXDefaultInitExpr *DIE);
+  /// \p E, a value made of \p Inits.
+  Value lowerAggregate(const Expr *E, llvm::ArrayRef<const Expr *> Inits);
+  Value lowerInitializerList(const CXXStdInitializerListExpr *List);
+  Value lowerLambda(const LambdaExpr *LE);
+  /// An expression that isn't modeled: a value read from its operands.
   Value lowerOpaque(const Expr *E);
   /// Stores \p RV into the target of \p E, or into a new temporary.
   Value finishPrvalue(const Expr *E, Rvalue RV);
-  /// The place of a call's result, or none for void.
-  std::optional<Place> callDest(const Expr *E, bool &IsGlvalue);
+  /// A borrow of \p P with a loan of its own.
+  Rvalue borrowOf(Place P, bool Shared, const Expr *Origin = nullptr);
+
+  // Calls. These add operands to a call that emitCall then finishes.
+  void addMemberObject(Statement &Call, const CXXMemberCallExpr *MCE);
+  void addOperatorObject(Statement &Call, const Expr *Obj,
+                         const CXXMethodDecl *Method);
+  void addArguments(Statement &Call, llvm::ArrayRef<const Expr *> Args);
+  /// Emits \p Call, lowered from \p E, and gives its result.
+  Value emitCall(Statement Call, const Expr *E);
+
+  // Values and places.
+  /// Whether \p E is a borrow of an object, or 'this' of the function itself:
+  /// what it points to is a place, not just an address.
+  bool isObjectPointer(const Expr *E) const;
+  /// The variable, or the object that the reference \p VD refers to.
+  Place variablePlace(const VarDecl *VD);
   Operand toOperand(const Value &V, const Expr *E);
   Place toPlace(const Value &V, const Expr *E);
   Place derefOf(const Operand &O, const Expr *E);
@@ -321,11 +362,34 @@ private:
   Operand argument(const Expr *Arg, QualType ParamTy);
   Operand addressOf(const Place &P, QualType PointeeTy, const Expr *E,
                     bool Assigns = false, bool Overwrites = false);
+  /// If \p E is an arm of a conditional operator or of a match, stores its
+  /// value \p V as the result of that.
   void deliverArm(const Expr *E, const Value &V);
   void deliverMatchArm(const Expr *E, const Value &V);
+  void deliverValue(LocalId Result, const Expr *E, const Value &V,
+                    bool AsAddress);
+
+  // The function as a whole.
+  void createSignatureLocals(ArrayRef<const Stmt *> ParamCopies);
+  void prepareInitializers();
+  void numberBlocks(const CFG &Cfg);
+  void findDeadArms(const CFG &Cfg);
+  void lowerBlock(const CFGBlock *Blk);
+  void setTerminator(const CFG &Cfg, const CFGBlock *Blk);
 
   // CFG elements.
   void lowerElement(const CFGElement &Elt);
+  void lowerExprElement(const Expr *E);
+  /// The destructor of \p VD, run at \p End.
+  void dropVariable(const VarDecl *VD, SourceLocation End);
+  /// The end of the storage of \p VD and of the temporaries it extends.
+  void endVariable(const VarDecl *VD, SourceLocation End);
+  void dropTemporary(const CXXBindTemporaryExpr *BTE);
+  /// The end of the storage of the temporary \p L, and before it its
+  /// destructor unless that has run (\p Destroyed).
+  void endTemporary(LocalId L, SourceLocation Loc, bool Destroyed = false);
+  /// The destructor of a member or base class, at the end of a destructor.
+  void dropSubobject(Projection Part);
   void lowerDecl(const DeclStmt *DS);
   void lowerMatchOperand(const VarDecl *VD, const DeclStmt *DS);
   void lowerReturn(const ReturnStmt *RS);
@@ -457,8 +521,6 @@ void Builder::start(LocalId L, SourceLocation Loc) {
 // Pre-pass
 //===----------------------------------------------------------------------===//
 
-/// The operand of an expression that passes its prvalue operand through
-/// unchanged, or null.
 /// The expression whose value the statement expression \p E has, its last
 /// statement; null if \p E isn't a statement expression with a value.
 static const Expr *stmtExprValue(const Expr *E) {
@@ -480,6 +542,8 @@ static const Expr *ignoreParensAndCleanups(const Expr *E) {
   }
 }
 
+/// The operand of an expression that passes its prvalue operand through
+/// unchanged, or null.
 static const Expr *passThrough(const Expr *E) {
   if (const auto *PE = dyn_cast<ParenExpr>(E))
     return PE->getSubExpr();
@@ -724,21 +788,24 @@ void Builder::prepare(const Stmt *S) {
     --UnsafeDepth;
     return;
   }
+
   // Unevaluated operands are never lowered.
   if (isa<UnaryExprOrTypeTraitExpr, CXXSafeExpr, CXXNoexceptExpr,
           RequiresExpr, ConceptSpecializationExpr, BlockExpr>(S))
     return;
-  // The operand as written is part of the common expression.
+  if (const auto *TE = dyn_cast<CXXTypeidExpr>(S);
+      TE && !TE->isPotentiallyEvaluated())
+    return;
+
+  // Those whose children aren't what is evaluated.
   if (const auto *CSE = dyn_cast<CoroutineSuspendExpr>(S)) {
+    // The operand as written is part of the common expression.
     prepare(CSE->getCommonExpr());
     prepare(CSE->getReadyExpr());
     prepare(CSE->getSuspendExpr());
     prepare(CSE->getResumeExpr());
     return;
   }
-  if (const auto *TE = dyn_cast<CXXTypeidExpr>(S);
-      TE && !TE->isPotentiallyEvaluated())
-    return;
   // A default member initializer isn't a child of the expression that uses it.
   if (const auto *DIE = dyn_cast<CXXDefaultInitExpr>(S)) {
     prepare(DIE->getExpr());
@@ -751,83 +818,10 @@ void Builder::prepare(const Stmt *S) {
       prepare(Init);
     return;
   }
-
-  // A match's patterns aren't evaluated; its bindings' expressions are, at
-  // the start of their arm.
   if (const auto *M = dyn_cast<SafeCxxMatchExpr>(S)) {
-    MatchOperandVars.insert(M->getOperandVar());
-    Matches[M->getOperandVar()] = M;
-    // A temporary the operand variable extends is ended there too: at
-    // most as late as CodeGen destroys it, and where Rust ends the
-    // temporaries of a scrutinee.
-    const VarDecl *OperandVar = M->getOperandVar();
-    llvm::SmallVector<const Stmt *, 8> Work{OperandVar->getInit()};
-    while (!Work.empty()) {
-      const Stmt *Sub = Work.pop_back_val();
-      if (!Sub || isa<LambdaExpr, SafeCxxMatchExpr>(Sub))
-        continue;
-      if (const auto *MTE = dyn_cast<MaterializeTemporaryExpr>(Sub);
-          MTE && (!MTE->getExtendingDecl() ||
-                  MTE->getExtendingDecl() == OperandVar))
-        MatchTemporaries[FullExpr].push_back(MTE);
-      Work.append(Sub->child_begin(), Sub->child_end());
-    }
-    prepare(M->getOperandDeclStmt());
-    bool HasValue = !M->isConcise() && !M->getType()->isVoidType();
-    SourceLocation OperandLoc =
-        OperandVar->getInit()
-            ? OperandVar->getInit()->IgnoreImplicit()->getExprLoc()
-            : M->getExprLoc();
-    for (unsigned I = 0; I < M->getNumArms(); ++I) {
-      SafeCxxMatchExpr::Arm Arm = M->getArm(I);
-      llvm::SmallVector<const Stmt *, 8> Tests{Arm.Cond};
-      while (!Tests.empty()) {
-        const Stmt *T = Tests.pop_back_val();
-        if (!T || isa<LambdaExpr, SafeCxxMatchExpr>(T))
-          continue;
-        MatchTestLocs.try_emplace(T, OperandLoc);
-        Tests.append(T->child_begin(), T->child_end());
-      }
-      prepare(Arm.Cond);
-      llvm::SmallVector<BindingDecl *, 4> Bindings;
-      Arm.Pattern->collectBindings(Bindings);
-      for (const BindingDecl *BD : Bindings) {
-        // A holding variable is declared at the start of the arm.
-        if (const VarDecl *HV = SafeCxxPattern::getHoldingVar(BD)) {
-          prepareVar(HV);
-          continue;
-        }
-        // An or-pattern's binding chooses among its branches' bindings,
-        // which may be or-pattern bindings themselves.
-        llvm::SmallVector<const Expr *, 4> Work{BD->getBinding()};
-        while (!Work.empty()) {
-          const auto *CO = dyn_cast_or_null<ConditionalOperator>(Work.pop_back_val());
-          if (!CO)
-            continue;
-          OrBindings.insert(CO);
-          Work.push_back(CO->getTrueExpr());
-          Work.push_back(CO->getFalseExpr());
-        }
-        prepare(BD->getBinding());
-      }
-      // The temporaries of a guard and of an arm end with it.
-      auto PreparePart = [&](const Expr *Part) {
-        llvm::SaveAndRestore Outer(FullExpr);
-        llvm::SaveAndRestore OwnScope(InExpr, false);
-        if (Part && isa<ExprWithCleanups>(Part))
-          FullExpr = ignoreParensAndCleanups(Part);
-        prepare(Part);
-      };
-      PreparePart(Arm.Guard);
-      if (HasValue && Arm.Body && !SafeCxxMatchExpr::armDiverges(Arm.Body))
-        MatchArms[ignoreParensAndCleanups(Arm.Body)] = M;
-      bool Unsafe = SafeFunction && Arm.UnsafeLoc.isValid();
-      llvm::SaveAndRestore InUnsafe(UnsafeDepth, UnsafeDepth + Unsafe);
-      PreparePart(Arm.Body);
-    }
+    prepareMatch(M);
     return;
   }
-
   if (const auto *DS = dyn_cast<DeclStmt>(S)) {
     for (const Decl *D : DS->decls())
       if (const auto *VD = dyn_cast<VarDecl>(D))
@@ -835,92 +829,17 @@ void Builder::prepare(const Stmt *S) {
     return;
   }
 
-  // How the result of a glvalue conditional operator is used decides the
-  // loan its arms take: reading it or borrowing it shared needs a shared
-  // loan, and any other use (a mutable borrow, an assignment, the object of
-  // a call) may change the operand. A parent is seen before its operands,
-  // so the first mark is the use's.
-  if (const auto *UO = dyn_cast<UnaryOperator>(S);
-      UO && (UO->getOpcode() == UO_Borrow || UO->getOpcode() == UO_BorrowConst))
-    markGlvalueConditional(UO->getSubExpr(), UO->getOpcode() == UO_Borrow);
-  else if (const auto *Load = dyn_cast<ImplicitCastExpr>(S);
-           Load && Load->getCastKind() == CK_LValueToRValue) {
-    // A value that carries lifetimes (a borrow read out of one of two
-    // variables) is not tied to the variable it was read from: each arm
-    // reads its own operand. A conversion to a shared borrow is the load's
-    // parent, so it has been recorded by now.
-    const auto *CO = dyn_cast<AbstractConditionalOperator>(
-        Load->getSubExpr()->IgnoreParens());
-    if (CO && CO->isGLValue() && !CO->getType()->isArithmeticType() &&
-        !CO->getType()->isEnumeralType())
-      markReadConditional(CO, SharedReborrowLoads.count(Load));
-    else
-      markGlvalueConditional(Load->getSubExpr(), /*Mutable=*/false);
-  }
-  else if (const auto *CO = dyn_cast<AbstractConditionalOperator>(S))
-    markGlvalueConditional(CO, !CO->getType().isConstQualified());
+  markConditionalUse(S);
   if (const auto *RS = dyn_cast<ReturnStmt>(S)) {
     if (const Expr *RV = RS->getRetValue();
         RV && RV->isPRValue() && !FD->getReturnType()->isReferenceType())
       setTarget(RV, {Target::Return});
   } else if (const auto *FRS = dyn_cast<CXXForRangeStmt>(S)) {
-    // The increment of a loop over a std2 iterator, 'next(^__iter)',
-    // replaces '__next' (CodeGen destroys it and initializes it from the
-    // call), so the old value is dead once the call is made.
-    const auto *Begin = FRS->getBeginStmt();
-    const auto *End = FRS->getEndStmt();
-    const auto *IterVar = Begin && Begin->isSingleDecl()
-                              ? dyn_cast<VarDecl>(Begin->getSingleDecl())
-                              : nullptr;
-    const auto *NextVar = End && End->isSingleDecl()
-                              ? dyn_cast<VarDecl>(End->getSingleDecl())
-                              : nullptr;
-    const Expr *Inc = FRS->getInc();
-    if (IterVar && NextVar && Inc && Inc->isPRValue() &&
-        IterVar->getIdentifier() && IterVar->getName().starts_with("__iter") &&
-        NextVar->getIdentifier() && NextVar->getName().starts_with("__next"))
-      setTarget(Inc, {Target::Var, NextVar});
+    prepareRangeFor(FRS);
   } else if (const auto *MTE = dyn_cast<MaterializeTemporaryExpr>(S)) {
-    Target T{Target::Temporary};
-    T.MTE = MTE;
-    setTarget(MTE->getSubExpr(), T);
-    if (!ScopeStack.empty() &&
-        (!MTE->getExtendingDecl() ||
-         MatchOperandVars.count(MTE->getExtendingDecl())))
-      ScopeStack.back()->Temporaries.push_back(MTE);
-    // The CFG has no destructor for the value of a match, only for the
-    // temporaries its arms make on the way to it.
-    if (!MTE->getExtendingDecl() &&
-        isa<SafeCxxMatchExpr>(MTE->getSubExpr()->IgnoreParenImpCasts()))
-      MatchTemporaries[FullExpr].push_back(MTE);
+    prepareTemporary(MTE);
   } else if (const auto *CE = dyn_cast<CallExpr>(S)) {
-    // The borrow of a box that is the object argument of its operator* or
-    // operator-> isn't evaluated: the call is a place or a borrow of the
-    // box's value (boxContents).
-    if (const Expr *Arg = boxOperatorObject(CE))
-      Values[Arg] = Value();
-    // What the object is, is decided before the arguments are evaluated.
-    const Expr *Object = nullptr;
-    if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(CE))
-      Object = MCE->getImplicitObjectArgument();
-    else if (const auto *OCE = dyn_cast<CXXOperatorCallExpr>(CE);
-             OCE && OCE->getNumArgs() > 1 && !OCE->isAssignmentOp() &&
-             isa_and_nonnull<CXXMethodDecl>(OCE->getDirectCallee()) &&
-             OCE->getArg(0)->isGLValue())
-      Object = OCE->getArg(0);
-    if (Object && llvm::any_of(CE->arguments(), [&](const Expr *Arg) {
-          return Arg != Object && Arg->HasSideEffects(Ctx);
-        }))
-      PinnedObjects[Object->IgnoreParens()] = CE;
-    // A member call through `b->` on a box: the call names the place.
-    if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(CE))
-      if (const auto *ME =
-              dyn_cast<MemberExpr>(MCE->getCallee()->IgnoreParens());
-          ME && ME->isArrow() && MCE->getImplicitObjectArgument() &&
-          boxOperatorObject(MCE->getImplicitObjectArgument()))
-        Values[MCE->getImplicitObjectArgument()->IgnoreParenImpCasts()] =
-            Value();
-    findTwoPhaseBorrow(CE);
+    prepareCall(CE);
   } else if (const auto *CO = dyn_cast<AbstractConditionalOperator>(S)) {
     Arms[CO->getTrueExpr()->IgnoreParens()] = CO;
     Arms[CO->getFalseExpr()->IgnoreParens()] = CO;
@@ -932,49 +851,217 @@ void Builder::prepare(const Stmt *S) {
             dyn_cast<ImplicitCastExpr>(Conv->getSubExpr()->IgnoreParens());
         Load && Load->getCastKind() == CK_LValueToRValue)
       SharedReborrowLoads.insert(Load);
-  } else if (isa<UnaryOperator, MemberExpr>(S)) {
-    // `*b` and `b->m` on a box name the place of the box's value; the call
-    // of operator* or operator-> under them isn't evaluated.
-    const Expr *BoxCall = nullptr;
-    if (const auto *UO = dyn_cast<UnaryOperator>(S);
-        UO && UO->getOpcode() == UO_Deref)
-      BoxCall = UO->getSubExpr();
-    else if (const auto *ME = dyn_cast<MemberExpr>(S);
-             ME && ME->isArrow() && isa<FieldDecl>(ME->getMemberDecl()))
-      BoxCall = ME->getBase();
-    if (BoxCall && boxOperatorObject(BoxCall))
-      Values[BoxCall->IgnoreParenImpCasts()] = Value();
-    const Expr *Ptr = nullptr;
-    if (const auto *UO = dyn_cast<UnaryOperator>(S);
-        UO && UO->getOpcode() == UO_Deref)
-      Ptr = UO->getSubExpr();
-    else if (const auto *ME = dyn_cast<MemberExpr>(S); ME && ME->isArrow())
-      Ptr = ME->getBase();
-    // Conversions of the borrow to a pointer (`p->f` on a borrow) pass the
-    // place through.
-    llvm::SmallVector<const Expr *, 2> Chain;
-    const auto *Cast =
-        Ptr ? dyn_cast<ImplicitCastExpr>(Ptr->IgnoreParens()) : nullptr;
-    while (Cast && (Cast->getCastKind() == CK_NoOp || isBaseCast(Cast))) {
-      Chain.push_back(Cast);
-      Cast = dyn_cast<ImplicitCastExpr>(Cast->getSubExpr()->IgnoreParens());
-    }
-    if (Cast && Cast->getCastKind() == CK_LValueToRValue &&
-        Cast->getType()->isBorrowType()) {
-      DerefLoads.insert(Cast);
-      DerefLoads.insert(Chain.begin(), Chain.end());
-    }
+  } else if (const auto *UO = dyn_cast<UnaryOperator>(S);
+             UO && UO->getOpcode() == UO_Deref) {
+    prepareIndirection(UO->getSubExpr(), /*NamesObject=*/true);
+  } else if (const auto *ME = dyn_cast<MemberExpr>(S); ME && ME->isArrow()) {
+    prepareIndirection(ME->getBase(), isa<FieldDecl>(ME->getMemberDecl()));
   } else if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(S)) {
     // The decay of a subscripted array isn't an access of its own; the
     // subscript indexes the array place.
-    if (const auto *Decay = dyn_cast<ImplicitCastExpr>(
-            ASE->getBase()->IgnoreParens());
+    if (const auto *Decay =
+            dyn_cast<ImplicitCastExpr>(ASE->getBase()->IgnoreParens());
         Decay && Decay->getCastKind() == CK_ArrayToPointerDecay)
-      Values[Decay] = Value();
+      skip(Decay);
   }
 
   for (const Stmt *Child : S->children())
     prepare(Child);
+}
+
+/// Calls \p Fn on \p Root and on each statement below it, but not on those in
+/// lambdas and matches.
+static void forEachOwnStmt(const Stmt *Root,
+                           llvm::function_ref<void(const Stmt *)> Fn) {
+  llvm::SmallVector<const Stmt *, 8> Work{Root};
+  while (!Work.empty()) {
+    const Stmt *S = Work.pop_back_val();
+    if (!S || isa<LambdaExpr, SafeCxxMatchExpr>(S))
+      continue;
+    Fn(S);
+    Work.append(S->child_begin(), S->child_end());
+  }
+}
+
+/// A match's patterns aren't evaluated; its bindings' expressions are, at
+/// the start of their arm.
+void Builder::prepareMatch(const SafeCxxMatchExpr *M) {
+  const VarDecl *OperandVar = M->getOperandVar();
+  MatchOperandVars.insert(OperandVar);
+  Matches[OperandVar] = M;
+  // A temporary the operand variable extends is ended there too: at
+  // most as late as CodeGen destroys it, and where Rust ends the
+  // temporaries of a scrutinee.
+  forEachOwnStmt(OperandVar->getInit(), [&](const Stmt *S) {
+    if (const auto *MTE = dyn_cast<MaterializeTemporaryExpr>(S);
+        MTE &&
+        (!MTE->getExtendingDecl() || MTE->getExtendingDecl() == OperandVar))
+      MatchTemporaries[FullExpr].push_back(MTE);
+  });
+  prepare(M->getOperandDeclStmt());
+
+  bool HasValue = !M->isConcise() && !M->getType()->isVoidType();
+  SourceLocation OperandLoc =
+      OperandVar->getInit()
+          ? OperandVar->getInit()->IgnoreImplicit()->getExprLoc()
+          : M->getExprLoc();
+  // The temporaries of a guard and of an arm end with it.
+  auto PreparePart = [&](const Expr *Part) {
+    llvm::SaveAndRestore Outer(FullExpr);
+    llvm::SaveAndRestore OwnScope(InExpr, false);
+    if (Part && isa<ExprWithCleanups>(Part))
+      FullExpr = ignoreParensAndCleanups(Part);
+    prepare(Part);
+  };
+  for (unsigned I = 0; I < M->getNumArms(); ++I) {
+    SafeCxxMatchExpr::Arm Arm = M->getArm(I);
+    forEachOwnStmt(Arm.Cond, [&](const Stmt *Test) {
+      MatchTestLocs.try_emplace(Test, OperandLoc);
+    });
+    prepare(Arm.Cond);
+    llvm::SmallVector<BindingDecl *, 4> Bindings;
+    Arm.Pattern->collectBindings(Bindings);
+    for (const BindingDecl *BD : Bindings)
+      prepareBinding(BD);
+    PreparePart(Arm.Guard);
+    if (HasValue && Arm.Body && !SafeCxxMatchExpr::armDiverges(Arm.Body))
+      MatchArms[ignoreParensAndCleanups(Arm.Body)] = M;
+    bool Unsafe = SafeFunction && Arm.UnsafeLoc.isValid();
+    llvm::SaveAndRestore InUnsafe(UnsafeDepth, UnsafeDepth + Unsafe);
+    PreparePart(Arm.Body);
+  }
+}
+
+void Builder::prepareBinding(const BindingDecl *BD) {
+  // A holding variable is declared at the start of the arm.
+  if (const VarDecl *HV = SafeCxxPattern::getHoldingVar(BD)) {
+    prepareVar(HV);
+    return;
+  }
+  // An or-pattern's binding chooses among its branches' bindings,
+  // which may be or-pattern bindings themselves.
+  llvm::SmallVector<const Expr *, 4> Work{BD->getBinding()};
+  while (!Work.empty()) {
+    const auto *CO = dyn_cast_or_null<ConditionalOperator>(Work.pop_back_val());
+    if (!CO)
+      continue;
+    OrBindings.insert(CO);
+    Work.push_back(CO->getTrueExpr());
+    Work.push_back(CO->getFalseExpr());
+  }
+  prepare(BD->getBinding());
+}
+
+/// How the result of a glvalue conditional operator is used decides the
+/// loan its arms take: reading it or borrowing it shared needs a shared
+/// loan, and any other use (a mutable borrow, an assignment, the object of
+/// a call) may change the operand. A parent is seen before its operands,
+/// so the first mark is the use's.
+void Builder::markConditionalUse(const Stmt *S) {
+  if (const auto *UO = dyn_cast<UnaryOperator>(S)) {
+    if (UO->getOpcode() == UO_Borrow || UO->getOpcode() == UO_BorrowConst)
+      markGlvalueConditional(UO->getSubExpr(), UO->getOpcode() == UO_Borrow);
+    return;
+  }
+  if (const auto *CO = dyn_cast<AbstractConditionalOperator>(S)) {
+    markGlvalueConditional(CO, !CO->getType().isConstQualified());
+    return;
+  }
+  const auto *Load = dyn_cast<ImplicitCastExpr>(S);
+  if (!Load || Load->getCastKind() != CK_LValueToRValue)
+    return;
+  // A value that carries lifetimes (a borrow read out of one of two
+  // variables) is not tied to the variable it was read from: each arm
+  // reads its own operand. A conversion to a shared borrow is the load's
+  // parent, so it has been recorded by now.
+  const auto *CO =
+      dyn_cast<AbstractConditionalOperator>(Load->getSubExpr()->IgnoreParens());
+  if (CO && CO->isGLValue() && !CO->getType()->isArithmeticType() &&
+      !CO->getType()->isEnumeralType())
+    markReadConditional(CO, SharedReborrowLoads.count(Load));
+  else
+    markGlvalueConditional(Load->getSubExpr(), /*Mutable=*/false);
+}
+
+/// The increment of a loop over a std2 iterator, 'next(^__iter)',
+/// replaces '__next' (CodeGen destroys it and initializes it from the
+/// call), so the old value is dead once the call is made.
+void Builder::prepareRangeFor(const CXXForRangeStmt *FRS) {
+  auto Variable = [](const DeclStmt *DS, StringRef Prefix) -> const VarDecl * {
+    if (!DS || !DS->isSingleDecl())
+      return nullptr;
+    const auto *VD = dyn_cast<VarDecl>(DS->getSingleDecl());
+    return VD && VD->getIdentifier() && VD->getName().starts_with(Prefix)
+               ? VD
+               : nullptr;
+  };
+  const VarDecl *Next = Variable(FRS->getEndStmt(), "__next");
+  const Expr *Inc = FRS->getInc();
+  if (Variable(FRS->getBeginStmt(), "__iter") && Next && Inc &&
+      Inc->isPRValue())
+    setTarget(Inc, {Target::Var, Next});
+}
+
+void Builder::prepareTemporary(const MaterializeTemporaryExpr *MTE) {
+  Target T{Target::Temporary};
+  T.MTE = MTE;
+  setTarget(MTE->getSubExpr(), T);
+  const ValueDecl *Extending = MTE->getExtendingDecl();
+  if (!ScopeStack.empty() && (!Extending || MatchOperandVars.count(Extending)))
+    ScopeStack.back()->Temporaries.push_back(MTE);
+  // The CFG has no destructor for the value of a match, only for the
+  // temporaries its arms make on the way to it.
+  if (!Extending &&
+      isa<SafeCxxMatchExpr>(MTE->getSubExpr()->IgnoreParenImpCasts()))
+    MatchTemporaries[FullExpr].push_back(MTE);
+}
+
+void Builder::prepareCall(const CallExpr *CE) {
+  // The borrow of a box that is the object argument of its operator* or
+  // operator-> isn't evaluated: the call is a place or a borrow of the
+  // box's value (boxContents).
+  if (const Expr *Arg = boxOperatorObject(CE))
+    skip(Arg);
+  // What the object is, is decided before the arguments are evaluated.
+  const auto *MCE = dyn_cast<CXXMemberCallExpr>(CE);
+  const Expr *Object = nullptr;
+  if (MCE)
+    Object = MCE->getImplicitObjectArgument();
+  else if (const auto *OCE = dyn_cast<CXXOperatorCallExpr>(CE);
+           OCE && OCE->getNumArgs() > 1 && !OCE->isAssignmentOp() &&
+           isa_and_nonnull<CXXMethodDecl>(OCE->getDirectCallee()) &&
+           OCE->getArg(0)->isGLValue())
+    Object = OCE->getArg(0);
+  if (Object && llvm::any_of(CE->arguments(), [&](const Expr *Arg) {
+        return Arg != Object && Arg->HasSideEffects(Ctx);
+      }))
+    PinnedObjects[Object->IgnoreParens()] = CE;
+  // A member call through `b->` on a box: the call names the place.
+  if (MCE && Object && boxOperatorObject(Object))
+    if (const auto *ME = dyn_cast<MemberExpr>(MCE->getCallee()->IgnoreParens());
+        ME && ME->isArrow())
+      skip(Object->IgnoreParenImpCasts());
+  findTwoPhaseBorrow(CE);
+}
+
+void Builder::prepareIndirection(const Expr *Ptr, bool NamesObject) {
+  // `*b` and `b->m` on a box name the place of the box's value; the call
+  // of operator* or operator-> under them isn't evaluated.
+  if (NamesObject && boxOperatorObject(Ptr))
+    skip(Ptr->IgnoreParenImpCasts());
+  // Conversions of the borrow to a pointer (`p->f` on a borrow) pass the
+  // place through.
+  llvm::SmallVector<const Expr *, 2> Chain;
+  const auto *Cast = dyn_cast<ImplicitCastExpr>(Ptr->IgnoreParens());
+  while (Cast && (Cast->getCastKind() == CK_NoOp || isBaseCast(Cast))) {
+    Chain.push_back(Cast);
+    Cast = dyn_cast<ImplicitCastExpr>(Cast->getSubExpr()->IgnoreParens());
+  }
+  if (Cast && Cast->getCastKind() == CK_LValueToRValue &&
+      Cast->getType()->isBorrowType()) {
+    DerefLoads.insert(Cast);
+    DerefLoads.insert(Chain.begin(), Chain.end());
+  }
 }
 
 //===----------------------------------------------------------------------===//
@@ -1018,6 +1105,39 @@ static Rvalue useOf(Operand O, const Expr *E) {
   RV.Operands.push_back(std::move(O));
   RV.Origin = E;
   return RV;
+}
+
+/// The address of \p P, which allows writes if \p Mutable.
+static Rvalue addressRvalue(Place P, bool Mutable,
+                            const Expr *Origin = nullptr) {
+  Rvalue RV;
+  RV.K = Rvalue::AddressOf;
+  RV.P = std::move(P);
+  RV.Mutable = Mutable;
+  RV.Origin = Origin;
+  return RV;
+}
+
+Rvalue Builder::borrowOf(Place P, bool Shared, const Expr *Origin) {
+  Rvalue RV;
+  RV.K = Shared ? Rvalue::SharedBorrow : Rvalue::Borrow;
+  RV.P = std::move(P);
+  RV.LoanRegion = B.newRegion();
+  RV.Origin = Origin;
+  return RV;
+}
+
+bool Builder::isObjectPointer(const Expr *E) const {
+  if (E->getType()->isBorrowType())
+    return true;
+  // In a lambda's body 'this' is the enclosing object's, held by the closure.
+  return isa<CXXThisExpr>(E) && HasThis && !InAggregateDefaultInit &&
+         !isLambdaCallOperator(B.Function);
+}
+
+Place Builder::variablePlace(const VarDecl *VD) {
+  Place P(localFor(VD));
+  return VD->getType()->isReferenceType() ? P.project(Projection::deref()) : P;
 }
 
 Operand Builder::toOperand(const Value &V, const Expr *E) {
@@ -1084,16 +1204,21 @@ static const UnaryOperator *boxOperatorObject(const Expr *E) {
   return UO;
 }
 
+/// The member of the box that holds the value that \p E, a call for which
+/// boxOperatorObject gives an object, leads to.
+static Projection boxContentsField(const Expr *E) {
+  const auto *OCE = cast<CXXOperatorCallExpr>(E->IgnoreParenImpCasts());
+  const auto *MD = cast<CXXMethodDecl>(OCE->getCalleeDecl());
+  return Projection::field(getBoxContents(MD->getParent()));
+}
+
 std::optional<Place> Builder::boxContents(const Expr *E) {
   const UnaryOperator *Obj = boxOperatorObject(E);
   if (!Obj)
     return std::nullopt;
-  const auto *OCE = cast<CXXOperatorCallExpr>(E->IgnoreParenImpCasts());
-  const auto *MD = cast<CXXMethodDecl>(OCE->getCalleeDecl());
   // The place is in `b` itself, not in the borrow of it.
   const Expr *Box = Obj->getSubExpr();
-  return toPlace(lower(Box), Box)
-      .project(Projection::field(getBoxContents(MD->getParent())));
+  return toPlace(lower(Box), Box).project(boxContentsField(E));
 }
 
 Place Builder::toBase(Place P, const CastExpr *Cast) {
@@ -1120,10 +1245,7 @@ Place Builder::pointeeOf(const Expr *Ptr, const Expr *E) {
       break;
     From = Cast->getSubExpr()->IgnoreParens();
   }
-  if (!From->isPRValue() ||
-      !(From->getType()->isBorrowType() ||
-        (isa<CXXThisExpr>(From) && HasThis && !InAggregateDefaultInit &&
-         !isLambdaCallOperator(B.Function))))
+  if (!From->isPRValue() || !isObjectPointer(From))
     return derefOf(toOperand(lower(Ptr), Ptr), E);
   Place P = derefOf(toOperand(lower(From), From), E);
   for (const CastExpr *Cast : llvm::reverse(Bases))
@@ -1143,12 +1265,8 @@ void Builder::pinPath(const Place &P, const Expr *E,
         Pins.push_back(It->second);
         return;
       }
-    Rvalue RV;
-    RV.K = Rvalue::SharedBorrow;
+    Rvalue RV = borrowOf(Part, /*Shared=*/true, E);
     RV.Shallow = true;
-    RV.P = Part;
-    RV.LoanRegion = B.newRegion();
-    RV.Origin = E;
     LocalId Tmp = newTemp(Ctx.getBorrowType(T.withConst()), E);
     emitAssign(Place(Tmp), std::move(RV), E->getExprLoc(), E);
     Pins.push_back(Tmp);
@@ -1214,14 +1332,8 @@ std::optional<Place> Builder::bindingPlace(const Expr *E) {
   if (const auto *UO = dyn_cast<UnaryOperator>(E)) {
     if (UO->getOpcode() != UO_Deref)
       return std::nullopt;
-    if (const UnaryOperator *Box = boxOperatorObject(UO->getSubExpr())) {
-      const auto *OCE = cast<CXXOperatorCallExpr>(
-          UO->getSubExpr()->IgnoreParenImpCasts());
-      return Project(Box->getSubExpr(),
-                     Projection::field(getBoxContents(
-                         cast<CXXMethodDecl>(OCE->getCalleeDecl())
-                             ->getParent())));
-    }
+    if (const UnaryOperator *Box = boxOperatorObject(UO->getSubExpr()))
+      return Project(Box->getSubExpr(), boxContentsField(UO->getSubExpr()));
     if (!UO->getSubExpr()->getType()->isBorrowType())
       return std::nullopt;
     return Project(UO->getSubExpr(), Projection::deref());
@@ -1244,23 +1356,15 @@ void Builder::leaveScopes(const Stmt *S) {
       auto T = TemporaryLocals.find(MTE);
       if (T == TemporaryLocals.end())
         continue;
-      if (MTE->getType().isDestructedType() && !ListArrays.count(T->second))
-        emitPlaceStatement(Statement::Drop, Place(T->second), S->getBeginLoc(),
-                           nullptr);
-      emitPlaceStatement(Statement::StorageDead, Place(T->second),
-                         S->getBeginLoc(), nullptr);
+      endTemporary(T->second, S->getBeginLoc());
     }
 }
 
 Operand Builder::addressOf(const Place &P, QualType PointeeTy,
                            const Expr *E, bool Assigns, bool Overwrites) {
-  Rvalue RV;
-  RV.K = Rvalue::AddressOf;
-  RV.P = P;
-  RV.Mutable = !PointeeTy.isConstQualified();
+  Rvalue RV = addressRvalue(P, !PointeeTy.isConstQualified(), E);
   RV.Assigns = Assigns;
   RV.Overwrites = Overwrites;
-  RV.Origin = E;
   LocalId T = newTemp(Ctx.getPointerType(PointeeTy), E);
   emitAssign(Place(T), std::move(RV), E->getExprLoc(), E);
   return Operand::move(Place(T));
@@ -1288,52 +1392,34 @@ void Builder::deliverArm(const Expr *E, const Value &V) {
   Arms.erase(It);
   LocalId R = conditionalResult(CO);
   if (OrBindings.count(CO)) {
-    Rvalue RV;
-    RV.K = CO->getType().isConstQualified() ? Rvalue::SharedBorrow
-                                            : Rvalue::Borrow;
-    RV.P = toPlace(V, E);
-    RV.LoanRegion = B.newRegion();
     // The branch's expression is implicit; the loan is the binding's.
-    RV.Origin = CO;
-    emitAssign(Place(R), std::move(RV), CO->getExprLoc(), CO);
-  } else if (auto Marked = GlvalueConditionals.find(CO);
-             Marked != GlvalueConditionals.end()) {
-    Rvalue RV;
-    RV.K = Marked->second ? Rvalue::Borrow : Rvalue::SharedBorrow;
-    RV.P = toPlace(V, E);
-    RV.LoanRegion = B.newRegion();
-    RV.Origin = E;
-    emitAssign(Place(R), std::move(RV), E->getExprLoc(), E);
-  } else if (auto Read = ReadConditionals.find(CO);
-             Read != ReadConditionals.end()) {
+    emitAssign(Place(R),
+               borrowOf(toPlace(V, E), CO->getType().isConstQualified(), CO),
+               CO->getExprLoc(), CO);
+    return;
+  }
+  if (auto Marked = GlvalueConditionals.find(CO);
+      Marked != GlvalueConditionals.end()) {
+    emitAssign(Place(R), borrowOf(toPlace(V, E), /*Shared=*/!Marked->second, E),
+               E->getExprLoc(), E);
+    return;
+  }
+  if (auto Read = ReadConditionals.find(CO); Read != ReadConditionals.end()) {
     // The read of the result is a read of the operand this arm names, so it
     // is checked against the loans of that operand. Reading a mutable
     // borrow reborrows what it refers to, as a load of the operand does.
     Place P = toPlace(V, E);
     QualType T = E->getType();
-    if (T->isBorrowType() && !T->getPointeeType().isConstQualified()) {
-      Rvalue RV;
-      RV.K = Read->second ? Rvalue::SharedBorrow : Rvalue::Borrow;
-      RV.P = P.project(Projection::deref());
-      RV.LoanRegion = B.newRegion();
-      RV.Origin = E;
-      emitAssign(Place(R), std::move(RV), E->getExprLoc(), E);
-    } else
-      emitAssign(Place(R), useOf(Operand::copy(std::move(P)), E),
-                 E->getExprLoc(), E);
-  } else if (CO->isGLValue())
+    bool Reborrows =
+        T->isBorrowType() && !T->getPointeeType().isConstQualified();
     emitAssign(Place(R),
-               [&] {
-                 Rvalue RV;
-                 RV.K = Rvalue::AddressOf;
-                 RV.P = toPlace(V, E);
-                 RV.Mutable = !E->getType().isConstQualified();
-                 RV.Origin = E;
-                 return RV;
-               }(),
+               Reborrows ? borrowOf(P.project(Projection::deref()),
+                                    /*Shared=*/Read->second, E)
+                         : useOf(Operand::copy(std::move(P)), E),
                E->getExprLoc(), E);
-  else
-    emitAssign(Place(R), useOf(toOperand(V, E), E), E->getExprLoc(), E);
+    return;
+  }
+  deliverValue(R, E, V, CO->isGLValue());
 }
 
 void Builder::deliverMatchArm(const Expr *E, const Value &V) {
@@ -1342,17 +1428,16 @@ void Builder::deliverMatchArm(const Expr *E, const Value &V) {
     return;
   const SafeCxxMatchExpr *M = It->second;
   MatchArms.erase(It);
-  LocalId R = matchResult(M);
-  if (M->isGLValue()) {
-    Rvalue RV;
-    RV.K = Rvalue::AddressOf;
-    RV.P = toPlace(V, E);
-    RV.Mutable = !E->getType().isConstQualified();
-    RV.Origin = E;
-    emitAssign(Place(R), std::move(RV), E->getExprLoc(), E);
-    return;
-  }
-  emitAssign(Place(R), useOf(toOperand(V, E), E), E->getExprLoc(), E);
+  deliverValue(matchResult(M), E, V, M->isGLValue());
+}
+
+void Builder::deliverValue(LocalId Result, const Expr *E, const Value &V,
+                           bool AsAddress) {
+  emitAssign(Place(Result),
+             AsAddress ? addressRvalue(toPlace(V, E),
+                                       !E->getType().isConstQualified(), E)
+                       : useOf(toOperand(V, E), E),
+             E->getExprLoc(), E);
 }
 
 Value Builder::lower(const Expr *E) {
@@ -1413,336 +1498,280 @@ Value Builder::lowerImpl(const Expr *E) {
     return Value::place(
         Place(newLocal(Local::NonLocal, E->getType(), nullptr, E)));
 
-  if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
-    if (const auto *VD = dyn_cast<VarDecl>(DRE->getDecl())) {
-      if (auto It = MatchOperandPlaces.find(VD);
-          It != MatchOperandPlaces.end())
-        return Value::place(It->second);
-      Place P(localFor(VD));
-      if (VD->getType()->isReferenceType())
-        P = P.project(Projection::deref());
-      return Value::place(std::move(P));
-    }
-    // A binding names the subobject its expression does: a member or an
-    // element of the object a structured binding declaration decomposes, or
-    // of a match's operand. Uses of it are uses of that place.
-    if (const auto *BD = dyn_cast<BindingDecl>(DRE->getDecl())) {
-      // In a lambda that captures it, it is a member of the closure.
-      if (isLambdaCallOperator(B.Function) &&
-          DRE->refersToEnclosingVariableOrCapture()) {
-        auto [It, New] = DeclLocals.try_emplace(BD, 0);
-        if (New)
-          It->second = newLocal(Local::NonLocal,
-                                BD->getType().getNonReferenceType(), BD,
-                                nullptr);
-        return Value::place(Place(It->second));
-      }
-      if (auto Pins = BindingPins.find(BD); Pins != BindingPins.end())
-        usePins(Pins->second, E);
-      if (const Expr *Binding = BD->getBinding())
-        return lower(Binding);
-      return lowerOpaque(E);
-    }
-    return Value::operand(Operand::constant(E));
-  }
-
-  if (const auto *ME = dyn_cast<MemberExpr>(E)) {
-    if (const auto *F = dyn_cast<FieldDecl>(ME->getMemberDecl())) {
-      std::optional<Place> Boxed;
-      if (ME->isArrow())
-        Boxed = boxContents(ME->getBase());
-      Place P;
-      if (Boxed) {
-        P = std::move(*Boxed);
-      } else {
-        P = ME->isArrow() ? pointeeOf(ME->getBase(), E)
-                          : toPlace(lower(ME->getBase()), ME->getBase());
-      }
-      P = P.project(Projection::field(F));
-      if (F->getType()->isReferenceType())
-        P = P.project(Projection::deref());
-      return Value::place(std::move(P));
-    }
-    if (const auto *VD = dyn_cast<VarDecl>(ME->getMemberDecl())) {
-      Place P(localFor(VD));
-      if (VD->getType()->isReferenceType())
-        P = P.project(Projection::deref());
-      return Value::place(std::move(P));
-    }
-    // A bound member function: the call lowers the object argument.
-    return Value();
-  }
-
-  if (isa<CXXThisExpr>(E)) {
-    // The aggregate being built, which has no place yet.
-    if (InAggregateDefaultInit)
-      return lowerOpaque(E);
-    // In the body of a lambda, 'this' is a pointer that the closure holds.
-    if (HasThis && isLambdaCallOperator(B.Function)) {
-      Rvalue RV;
-      RV.K = Rvalue::Opaque;
-      RV.Operands.push_back(Operand::copy(Place(ThisLocal)));
-      return finishPrvalue(E, std::move(RV));
-    }
-    if (HasThis)
-      return Value::operand(Operand::copy(Place(ThisLocal)));
-    return lowerOpaque(E);
-  }
-
+  if (const auto *DRE = dyn_cast<DeclRefExpr>(E))
+    return lowerDeclRef(DRE);
+  if (const auto *ME = dyn_cast<MemberExpr>(E))
+    return lowerMember(ME);
+  if (const auto *This = dyn_cast<CXXThisExpr>(E))
+    return lowerThis(This);
   if (const auto *Cast = dyn_cast<CastExpr>(E))
     return lowerCast(Cast);
   if (const auto *UO = dyn_cast<UnaryOperator>(E))
     return lowerUnary(UO);
   if (const auto *BO = dyn_cast<BinaryOperator>(E))
     return lowerBinary(BO);
-  if (const auto *CE = dyn_cast<CallExpr>(E)) {
-    if (isSlicePatternPlace(CE)) {
-      const Expr *Object = CE->getArg(0);
-      Place P = toPlace(lower(Object), Object);
-      auto Operand = [&](unsigned I) {
-        return cast<IntegerLiteral>(CE->getArg(I))->getValue().getZExtValue();
-      };
-      if (CE->getBuiltinCallee() == Builtin::BI__slice_pattern_element)
-        return Value::place(P.project(
-            Projection::sliceElement(Operand(1), Operand(2), Operand(3))));
-      QualType Element;
-      uint64_t Size;
-      if (Ctx.getSafeCxxArrayElements(Object->getType(), Element, Size))
-        return Value::place(P.project(Projection::subslice(
-            Operand(1), Size - Operand(2), /*FromEnd=*/false)));
-      return Value::place(P.project(
-          Projection::subslice(Operand(1), Operand(2), /*FromEnd=*/true)));
-    }
-    // `b->` on a box used as the borrow it returns (the object argument of a
-    // `self^` member function) is a borrow of the box's value.
-    if (std::optional<Place> Boxed = boxContents(CE)) {
-      const auto *BT = CE->getType()->getAs<BorrowType>();
-      Rvalue RV;
-      RV.K = BT && BT->getPointeeType().isConstQualified()
-                 ? Rvalue::SharedBorrow
-                 : Rvalue::Borrow;
-      RV.P = std::move(*Boxed);
-      RV.LoanRegion = B.newRegion();
-      return finishPrvalue(CE, std::move(RV));
-    }
-    return lowerCall(CE);
-  }
+  if (const auto *CE = dyn_cast<CallExpr>(E))
+    return isSlicePatternPlace(CE) ? lowerSlicePattern(CE) : lowerCall(CE);
   if (const auto *CE = dyn_cast<CXXConstructExpr>(E))
     return lowerConstruct(CE);
+  if (const auto *MTE = dyn_cast<MaterializeTemporaryExpr>(E))
+    return lowerTemporary(MTE);
+  if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(E))
+    return lowerSubscript(ASE);
+  if (const auto *CO = dyn_cast<AbstractConditionalOperator>(E))
+    return lowerConditional(CO);
+  if (const auto *M = dyn_cast<SafeCxxMatchExpr>(E))
+    return lowerMatch(M);
 
-  if (const auto *MTE = dyn_cast<MaterializeTemporaryExpr>(E)) {
-    LocalId L = temporaryFor(MTE);
-    start(L, E->getExprLoc());
-    const Expr *Sub = MTE->getSubExpr();
-    Value V = lower(Sub);
-    if (V.K != Value::Written)
-      emitAssign(Place(L), useOf(toOperand(V, Sub), Sub), E->getExprLoc(), E);
-    return Value::place(Place(L));
-  }
-
-  if (const auto *BTE = dyn_cast<CXXBindTemporaryExpr>(E)) {
-    // Only reached when the bind isn't a pass-through (never in practice).
-    return lower(BTE->getSubExpr());
-  }
-
-  if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(E)) {
-    const Expr *Base = ASE->getBase()->IgnoreParens();
-    // An array subscripted at a constant index within its bounds names
-    // that element, as a field names a member.
-    if (std::optional<uint64_t> Offset = constantArrayIndex(Ctx, ASE)) {
-      const Expr *Array = cast<ImplicitCastExpr>(Base)->getSubExpr();
-      return Value::place(toPlace(lower(Array), Array)
-                              .project(Projection::constantIndex(*Offset)));
-    }
-    Value Idx = lower(ASE->getIdx());
-    Operand IdxOp = toOperand(Idx, ASE->getIdx());
-    auto IndexLocal = [&]() -> LocalId {
-      if (IdxOp.K != Operand::Constant && IdxOp.P.isLocal())
-        return IdxOp.P.Local;
-      LocalId IdxLocal = newTemp(ASE->getIdx()->getType(), ASE->getIdx());
-      emitAssign(Place(IdxLocal), useOf(IdxOp, ASE->getIdx()),
-                 E->getExprLoc(), E);
-      return IdxLocal;
-    };
-    if (const auto *Decay = dyn_cast<ImplicitCastExpr>(Base);
-        Decay && Decay->getCastKind() == CK_ArrayToPointerDecay) {
-      Place Array = toPlace(lower(Decay->getSubExpr()), Decay->getSubExpr());
-      return Value::place(Array.project(Projection::index(IndexLocal())));
-    }
-    // A slice is indexed in place, as an array is.
-    if (Base->getType()->isSafeCxxSliceType()) {
-      Place Slice = toPlace(lower(Base), Base);
-      return Value::place(Slice.project(Projection::index(IndexLocal())));
-    }
-    // Pointer arithmetic: *(base + idx).
-    Value BaseV = lower(ASE->getBase());
-    Rvalue Sum;
-    Sum.K = Rvalue::Binary;
-    Sum.Opcode = BO_Add;
-    Sum.Operands.push_back(toOperand(BaseV, ASE->getBase()));
-    Sum.Operands.push_back(IdxOp);
-    Sum.Origin = E;
-    LocalId T = newTemp(ASE->getBase()->getType(), E);
-    emitAssign(Place(T), std::move(Sum), E->getExprLoc(), E);
-    return Value::place(Place(T).project(Projection::deref()));
-  }
-
-  if (const auto *CO = dyn_cast<AbstractConditionalOperator>(E)) {
-    // Each arm stored its value into the result when it was lowered. An arm
-    // the CFG didn't list is lowered here.
-    for (const Expr *Arm : {CO->getTrueExpr(), CO->getFalseExpr()})
-      if (Arms.count(Arm->IgnoreParens()) &&
-          !DeadArms.contains(Arm->IgnoreParens()))
-        lower(Arm->IgnoreParens());
-    LocalId R = conditionalResult(CO);
-    // A result that is only read holds the value its arm read.
-    if (ReadConditionals.count(CO))
-      return Value::place(Place(R));
-    if (CO->isGLValue())
-      return Value::place(Place(R).project(Projection::deref()));
-    return finishPrvalue(E, useOf(Operand::move(Place(R)), E));
-  }
-
-  if (const auto *M = dyn_cast<SafeCxxMatchExpr>(E)) {
-    // A concise match's bool only decides control flow, like '&&'.
-    if (M->isConcise()) {
-      Rvalue RV;
-      RV.K = Rvalue::Opaque;
-      return finishPrvalue(E, std::move(RV));
-    }
-    if (M->getType()->isVoidType())
-      return Value();
-    // Each arm stored its value into the result when it was lowered.
-    LocalId R = matchResult(M);
-    if (M->isGLValue())
-      return Value::place(Place(R).project(Projection::deref()));
-    return finishPrvalue(E, useOf(Operand::move(Place(R)), E));
-  }
-
-  if (const auto *OVE = dyn_cast<OpaqueValueExpr>(E)) {
-    if (const Expr *Src = OVE->getSourceExpr())
-      return lower(Src);
-    return lowerOpaque(E);
-  }
+  if (const auto *OVE = dyn_cast<OpaqueValueExpr>(E))
+    return OVE->getSourceExpr() ? lower(OVE->getSourceExpr()) : lowerOpaque(E);
   if (const auto *CE = dyn_cast<ChooseExpr>(E))
     return lower(CE->getChosenSubExpr());
   if (const auto *GSE = dyn_cast<GenericSelectionExpr>(E);
       GSE && !GSE->isResultDependent())
     return lower(GSE->getResultExpr());
-  if (const auto *DIE = dyn_cast<CXXDefaultInitExpr>(E)) {
-    const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD);
-    bool IsMember =
-        Ctor && llvm::any_of(Ctor->inits(), [&](const CXXCtorInitializer *I) {
-          return I->getInit() && I->getInit()->IgnoreImplicit() == DIE;
-        });
-    llvm::SaveAndRestore OfAggregate(InAggregateDefaultInit,
-                                     InAggregateDefaultInit || !IsMember);
-    return lower(DIE->getExpr());
-  }
+  if (const auto *DIE = dyn_cast<CXXDefaultInitExpr>(E))
+    return lowerDefaultInit(DIE);
 
   if (const auto *ILE = dyn_cast<InitListExpr>(E)) {
     if (const InitListExpr *Semantic = ILE->getSemanticForm())
       ILE = Semantic;
     if (ILE->isTransparent())
       return lower(ILE->getInit(0));
-    Rvalue RV;
-    RV.K = Rvalue::Aggregate;
-    for (const Expr *Init : ILE->inits()) {
-      Value V = lower(Init);
-      if (Init->isGLValue())
-        RV.Operands.push_back(addressOf(toPlace(V, Init), Init->getType(), Init));
-      else
-        RV.Operands.push_back(toOperand(V, Init));
-    }
-    return finishPrvalue(E, std::move(RV));
+    return lowerAggregate(E, ILE->inits());
   }
-  // A std2::initializer_list borrows the array that holds its elements, so it
-  // can't be used once the array's storage ends.
-  if (const auto *List = dyn_cast<CXXStdInitializerListExpr>(E);
-      List && getListElements(List)) {
-    const Expr *Elements = List->getSubExpr();
-    Rvalue Borrow;
-    Borrow.K = Rvalue::Borrow;
-    Borrow.P = toPlace(lower(Elements), Elements);
-    Borrow.LoanRegion = B.newRegion();
-    Borrow.Origin = E;
-    ListArrays.insert(Borrow.P.Local);
-    LocalId T = newTemp(Ctx.getBorrowType(Elements->getType()), E);
-    emitAssign(Place(T), std::move(Borrow), E->getExprLoc(), E);
-    Rvalue RV;
-    RV.K = Rvalue::Aggregate;
-    RV.Operands.push_back(Operand::move(Place(T)));
-    return finishPrvalue(E, std::move(RV));
-  }
+  if (const auto *PLE = dyn_cast<CXXParenListInitExpr>(E))
+    return lowerAggregate(E, PLE->getInitExprs());
   // A choice constructed from an alternative is an aggregate of its payload.
   if (const auto *Choice = dyn_cast<SafeCxxChoiceExpr>(E)) {
-    Rvalue RV;
-    RV.K = Rvalue::Aggregate;
-    if (const Expr *Payload = Choice->getPayload()) {
-      Value V = lower(Payload);
-      if (Payload->isGLValue())
-        RV.Operands.push_back(
-            addressOf(toPlace(V, Payload), Payload->getType(), Payload));
-      else
-        RV.Operands.push_back(toOperand(V, Payload));
-    }
-    return finishPrvalue(E, std::move(RV));
+    const Expr *Payload = Choice->getPayload();
+    return lowerAggregate(E, llvm::ArrayRef(&Payload, Payload ? 1 : 0));
   }
-  if (const auto *PLE = dyn_cast<CXXParenListInitExpr>(E)) {
-    Rvalue RV;
-    RV.K = Rvalue::Aggregate;
-    for (const Expr *Init : PLE->getInitExprs()) {
-      Value V = lower(Init);
-      if (Init->isGLValue())
-        RV.Operands.push_back(addressOf(toPlace(V, Init), Init->getType(), Init));
-      else
-        RV.Operands.push_back(toOperand(V, Init));
+  if (const auto *List = dyn_cast<CXXStdInitializerListExpr>(E);
+      List && getListElements(List))
+    return lowerInitializerList(List);
+  if (const auto *LE = dyn_cast<LambdaExpr>(E))
+    return lowerLambda(LE);
+
+  // Default arguments are shared between calls, so what is in them isn't
+  // lowered; new and delete, throw and the rest aren't modeled yet.
+  return lowerOpaque(E);
+}
+
+Value Builder::lowerDeclRef(const DeclRefExpr *DRE) {
+  if (const auto *VD = dyn_cast<VarDecl>(DRE->getDecl())) {
+    if (auto It = MatchOperandPlaces.find(VD); It != MatchOperandPlaces.end())
+      return Value::place(It->second);
+    return Value::place(variablePlace(VD));
+  }
+  // A binding names the subobject its expression does: a member or an
+  // element of the object a structured binding declaration decomposes, or
+  // of a match's operand. Uses of it are uses of that place.
+  if (const auto *BD = dyn_cast<BindingDecl>(DRE->getDecl())) {
+    // In a lambda that captures it, it is a member of the closure.
+    if (isLambdaCallOperator(B.Function) &&
+        DRE->refersToEnclosingVariableOrCapture()) {
+      auto [It, New] = DeclLocals.try_emplace(BD, 0);
+      if (New)
+        It->second = newLocal(Local::NonLocal,
+                              BD->getType().getNonReferenceType(), BD, nullptr);
+      return Value::place(Place(It->second));
     }
-    return finishPrvalue(E, std::move(RV));
+    if (auto Pins = BindingPins.find(BD); Pins != BindingPins.end())
+      usePins(Pins->second, DRE);
+    if (const Expr *Binding = BD->getBinding())
+      return lower(Binding);
+    return lowerOpaque(DRE);
+  }
+  return Value::operand(Operand::constant(DRE));
+}
+
+Value Builder::lowerMember(const MemberExpr *ME) {
+  if (const auto *VD = dyn_cast<VarDecl>(ME->getMemberDecl()))
+    return Value::place(variablePlace(VD));
+  const auto *F = dyn_cast<FieldDecl>(ME->getMemberDecl());
+  // A bound member function: the call lowers the object argument.
+  if (!F)
+    return Value();
+  const Expr *Base = ME->getBase();
+  std::optional<Place> P;
+  if (ME->isArrow())
+    P = boxContents(Base);
+  if (!P)
+    P = ME->isArrow() ? pointeeOf(Base, ME) : toPlace(lower(Base), Base);
+  P = P->project(Projection::field(F));
+  if (F->getType()->isReferenceType())
+    P = P->project(Projection::deref());
+  return Value::place(std::move(*P));
+}
+
+Value Builder::lowerThis(const CXXThisExpr *E) {
+  // In an aggregate's default member initializer it is the aggregate being
+  // built, which has no place yet.
+  if (InAggregateDefaultInit || !HasThis)
+    return lowerOpaque(E);
+  Operand This = Operand::copy(Place(ThisLocal));
+  if (!isLambdaCallOperator(B.Function))
+    return Value::operand(std::move(This));
+  // In the body of a lambda, 'this' is a pointer that the closure holds.
+  Rvalue RV;
+  RV.K = Rvalue::Opaque;
+  RV.Operands.push_back(std::move(This));
+  return finishPrvalue(E, std::move(RV));
+}
+
+Value Builder::lowerSlicePattern(const CallExpr *CE) {
+  const Expr *Object = CE->getArg(0);
+  Place P = toPlace(lower(Object), Object);
+  auto Operand = [&](unsigned I) {
+    return cast<IntegerLiteral>(CE->getArg(I))->getValue().getZExtValue();
+  };
+  if (CE->getBuiltinCallee() == Builtin::BI__slice_pattern_element)
+    return Value::place(P.project(
+        Projection::sliceElement(Operand(1), Operand(2), Operand(3))));
+  QualType Element;
+  uint64_t Size;
+  if (Ctx.getSafeCxxArrayElements(Object->getType(), Element, Size))
+    return Value::place(P.project(Projection::subslice(
+        Operand(1), Size - Operand(2), /*FromEnd=*/false)));
+  return Value::place(P.project(
+      Projection::subslice(Operand(1), Operand(2), /*FromEnd=*/true)));
+}
+
+Value Builder::lowerTemporary(const MaterializeTemporaryExpr *MTE) {
+  LocalId L = temporaryFor(MTE);
+  start(L, MTE->getExprLoc());
+  const Expr *Sub = MTE->getSubExpr();
+  Value V = lower(Sub);
+  if (V.K != Value::Written)
+    emitAssign(Place(L), useOf(toOperand(V, Sub), Sub), MTE->getExprLoc(), MTE);
+  return Value::place(Place(L));
+}
+
+Value Builder::lowerSubscript(const ArraySubscriptExpr *ASE) {
+  const Expr *Base = ASE->getBase()->IgnoreParens();
+  // An array subscripted at a constant index within its bounds names
+  // that element, as a field names a member.
+  if (std::optional<uint64_t> Offset = constantArrayIndex(Ctx, ASE)) {
+    const Expr *Array = cast<ImplicitCastExpr>(Base)->getSubExpr();
+    return Value::place(toPlace(lower(Array), Array)
+                            .project(Projection::constantIndex(*Offset)));
+  }
+  const Expr *Idx = ASE->getIdx();
+  Operand Index = toOperand(lower(Idx), Idx);
+
+  // An array or a slice is indexed in place.
+  const Expr *Sequence = nullptr;
+  if (const auto *Decay = dyn_cast<ImplicitCastExpr>(Base);
+      Decay && Decay->getCastKind() == CK_ArrayToPointerDecay)
+    Sequence = Decay->getSubExpr();
+  else if (Base->getType()->isSafeCxxSliceType())
+    Sequence = Base;
+  if (Sequence) {
+    Place P = toPlace(lower(Sequence), Sequence);
+    if (Index.K != Operand::Constant && Index.P.isLocal())
+      return Value::place(P.project(Projection::index(Index.P.Local)));
+    LocalId T = newTemp(Idx->getType(), Idx);
+    emitAssign(Place(T), useOf(Index, Idx), ASE->getExprLoc(), ASE);
+    return Value::place(P.project(Projection::index(T)));
   }
 
-  if (const auto *LE = dyn_cast<LambdaExpr>(E)) {
-    Rvalue RV;
-    RV.K = Rvalue::Aggregate;
-    bool Borrows = Ctx.closureBorrowsReferences(LE->getLambdaClass());
-    for (const Expr *Init : LE->capture_inits()) {
-      if (!Init)
-        continue;
-      Value V = lower(Init);
-      if (Init->isGLValue() && Borrows) {
-        Rvalue Borrow;
-        Borrow.K = Rvalue::SharedBorrow;
-        Borrow.P = toPlace(V, Init);
-        Borrow.LoanRegion = B.newRegion();
-        Borrow.Origin = Init;
-        LocalId T =
-            newTemp(Ctx.getBorrowType(Init->getType().withConst()), Init);
-        emitAssign(Place(T), std::move(Borrow), Init->getExprLoc(), Init);
-        RV.Operands.push_back(Operand::move(Place(T)));
-      } else if (Init->isGLValue()) {
-        RV.Operands.push_back(addressOf(toPlace(V, Init), Init->getType(), Init));
-      } else {
-        RV.Operands.push_back(toOperand(V, Init));
-      }
-    }
-    return finishPrvalue(E, std::move(RV));
-  }
+  // Pointer arithmetic: *(base + idx).
+  Rvalue Sum;
+  Sum.K = Rvalue::Binary;
+  Sum.Opcode = BO_Add;
+  Sum.Operands.push_back(toOperand(lower(ASE->getBase()), ASE->getBase()));
+  Sum.Operands.push_back(std::move(Index));
+  Sum.Origin = ASE;
+  LocalId T = newTemp(ASE->getBase()->getType(), ASE);
+  emitAssign(Place(T), std::move(Sum), ASE->getExprLoc(), ASE);
+  return Value::place(Place(T).project(Projection::deref()));
+}
 
-  // Default arguments are shared between calls, so they aren't lowered
-  // through the per-expression map; new and delete, throw, statement
-  // expressions and the rest aren't modeled yet.
-  if (isa<CXXDefaultArgExpr>(E)) {
+Value Builder::lowerConditional(const AbstractConditionalOperator *CO) {
+  // Each arm stored its value into the result when it was lowered. An arm
+  // the CFG didn't list is lowered here.
+  for (const Expr *Arm : {CO->getTrueExpr(), CO->getFalseExpr()})
+    if (Arms.count(Arm->IgnoreParens()) &&
+        !DeadArms.contains(Arm->IgnoreParens()))
+      lower(Arm->IgnoreParens());
+  LocalId R = conditionalResult(CO);
+  // A result that is only read holds the value its arm read.
+  if (ReadConditionals.count(CO))
+    return Value::place(Place(R));
+  if (CO->isGLValue())
+    return Value::place(Place(R).project(Projection::deref()));
+  return finishPrvalue(CO, useOf(Operand::move(Place(R)), CO));
+}
+
+Value Builder::lowerMatch(const SafeCxxMatchExpr *M) {
+  // A concise match's bool only decides control flow, like '&&'.
+  if (M->isConcise()) {
     Rvalue RV;
     RV.K = Rvalue::Opaque;
-    if (E->isGLValue()) {
-      LocalId T = newTemp(referenceTo(E), E);
-      RV.Origin = E;
-      emitAssign(Place(T), std::move(RV), E->getExprLoc(), E);
-      return Value::place(Place(T).project(Projection::deref()));
-    }
-    return finishPrvalue(E, std::move(RV));
+    return finishPrvalue(M, std::move(RV));
   }
-  return lowerOpaque(E);
+  if (M->getType()->isVoidType())
+    return Value();
+  // Each arm stored its value into the result when it was lowered.
+  LocalId R = matchResult(M);
+  if (M->isGLValue())
+    return Value::place(Place(R).project(Projection::deref()));
+  return finishPrvalue(M, useOf(Operand::move(Place(R)), M));
+}
+
+Value Builder::lowerDefaultInit(const CXXDefaultInitExpr *DIE) {
+  const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD);
+  bool IsMember =
+      Ctor && llvm::any_of(Ctor->inits(), [&](const CXXCtorInitializer *I) {
+        return I->getInit() && I->getInit()->IgnoreImplicit() == DIE;
+      });
+  llvm::SaveAndRestore OfAggregate(InAggregateDefaultInit,
+                                   InAggregateDefaultInit || !IsMember);
+  return lower(DIE->getExpr());
+}
+
+Value Builder::lowerAggregate(const Expr *E,
+                              llvm::ArrayRef<const Expr *> Inits) {
+  Rvalue RV;
+  RV.K = Rvalue::Aggregate;
+  for (const Expr *Init : Inits)
+    RV.Operands.push_back(argument(Init, QualType()));
+  return finishPrvalue(E, std::move(RV));
+}
+
+/// A std2::initializer_list borrows the array that holds its elements, so it
+/// can't be used once the array's storage ends.
+Value Builder::lowerInitializerList(const CXXStdInitializerListExpr *List) {
+  const Expr *Elements = List->getSubExpr();
+  Rvalue Borrow =
+      borrowOf(toPlace(lower(Elements), Elements), /*Shared=*/false, List);
+  ListArrays.insert(Borrow.P.Local);
+  LocalId T = newTemp(Ctx.getBorrowType(Elements->getType()), List);
+  emitAssign(Place(T), std::move(Borrow), List->getExprLoc(), List);
+  Rvalue RV;
+  RV.K = Rvalue::Aggregate;
+  RV.Operands.push_back(Operand::move(Place(T)));
+  return finishPrvalue(List, std::move(RV));
+}
+
+Value Builder::lowerLambda(const LambdaExpr *LE) {
+  Rvalue RV;
+  RV.K = Rvalue::Aggregate;
+  bool Borrows = Ctx.closureBorrowsReferences(LE->getLambdaClass());
+  for (const Expr *Init : LE->capture_inits()) {
+    if (!Init)
+      continue;
+    if (!Borrows || !Init->isGLValue()) {
+      RV.Operands.push_back(argument(Init, QualType()));
+      continue;
+    }
+    Rvalue Borrow = borrowOf(toPlace(lower(Init), Init), /*Shared=*/true, Init);
+    LocalId T = newTemp(Ctx.getBorrowType(Init->getType().withConst()), Init);
+    emitAssign(Place(T), std::move(Borrow), Init->getExprLoc(), Init);
+    RV.Operands.push_back(Operand::move(Place(T)));
+  }
+  return finishPrvalue(LE, std::move(RV));
 }
 
 Value Builder::lowerCast(const CastExpr *CE) {
@@ -1765,40 +1794,29 @@ Value Builder::lowerCast(const CastExpr *CE) {
   // and two usable mutable borrows of one object can't arise from a copy.
   if (CE->getCastKind() == CK_LValueToRValue && Sub->getType()->isBorrowType() &&
       !Sub->getType()->getPointeeType().isConstQualified()) {
-    Rvalue RV;
-    RV.K = SharedReborrowLoads.count(CE) ? Rvalue::SharedBorrow
-                                          : Rvalue::Borrow;
-    RV.TwoPhase = RV.K == Rvalue::Borrow && TwoPhaseBorrows.count(CE);
-    RV.P = toPlace(lower(Sub), Sub).project(Projection::deref());
-    RV.LoanRegion = B.newRegion();
+    bool Shared = SharedReborrowLoads.count(CE);
+    Rvalue RV =
+        borrowOf(toPlace(lower(Sub), Sub).project(Projection::deref()), Shared);
+    RV.TwoPhase = !Shared && TwoPhaseBorrows.count(CE);
     return finishPrvalue(CE, std::move(RV));
   }
 
   // A borrow of an object converted to a borrow of its base class is a borrow
   // of that part of the object.
   if (isBaseCast(CE) && CE->getType()->isBorrowType() &&
-      Sub->getType()->isBorrowType()) {
-    Rvalue RV;
-    RV.K = CE->getType()->getPointeeType().isConstQualified()
-               ? Rvalue::SharedBorrow
-               : Rvalue::Borrow;
-    RV.P = toBase(pointeeOf(Sub, CE), CE);
-    RV.LoanRegion = B.newRegion();
-    return finishPrvalue(CE, std::move(RV));
-  }
+      Sub->getType()->isBorrowType())
+    return finishPrvalue(
+        CE, borrowOf(toBase(pointeeOf(Sub, CE), CE),
+                     CE->getType()->getPointeeType().isConstQualified()));
 
   switch (CE->getCastKind()) {
   case CK_LValueToRValue:
     return finishPrvalue(CE, useOf(Operand::copy(toPlace(lower(Sub), Sub)), CE));
   case CK_ArrayToPointerDecay: {
-    Rvalue RV;
-    RV.K = Rvalue::AddressOf;
-    RV.P = toPlace(lower(Sub), Sub);
-    QualType Elt = Ctx.getAsArrayType(Sub->getType())
-                       ? Ctx.getAsArrayType(Sub->getType())->getElementType()
-                       : QualType();
-    RV.Mutable = !Elt.isNull() && !Elt.isConstQualified();
-    return finishPrvalue(CE, std::move(RV));
+    const ArrayType *AT = Ctx.getAsArrayType(Sub->getType());
+    return finishPrvalue(
+        CE, addressRvalue(toPlace(lower(Sub), Sub),
+                          AT && !AT->getElementType().isConstQualified()));
   }
   case CK_FunctionToPointerDecay:
   case CK_BuiltinFnToFnPtr:
@@ -1806,12 +1824,6 @@ Value Builder::lowerCast(const CastExpr *CE) {
   case CK_ToVoid:
     lower(Sub);
     return Value();
-  case CK_NoOp:
-  case CK_ConstructorConversion:
-  case CK_UserDefinedConversion:
-    if (Sub->isPRValue())
-      return lower(Sub);
-    [[fallthrough]];
   default: {
     Value V = lower(Sub);
     Rvalue RV;
@@ -1832,15 +1844,12 @@ Value Builder::lowerUnary(const UnaryOperator *UO) {
     return Value::place(pointeeOf(Sub, UO));
   case UO_Borrow:
   case UO_BorrowConst: {
-    Rvalue RV;
     // '^' on a const operand gives a shared borrow.
     bool Shared = UO->getOpcode() == UO_BorrowConst ||
                   (UO->getType()->isBorrowType() &&
                    UO->getType()->getPointeeType().isConstQualified());
-    RV.K = Shared ? Rvalue::SharedBorrow : Rvalue::Borrow;
-    RV.TwoPhase = RV.K == Rvalue::Borrow && TwoPhaseBorrows.count(UO);
-    RV.P = toPlace(lower(Sub), Sub);
-    RV.LoanRegion = B.newRegion();
+    Rvalue RV = borrowOf(toPlace(lower(Sub), Sub), Shared);
+    RV.TwoPhase = !Shared && TwoPhaseBorrows.count(UO);
     return finishPrvalue(UO, std::move(RV));
   }
   case UO_AddrOf: {
@@ -1848,11 +1857,8 @@ Value Builder::lowerUnary(const UnaryOperator *UO) {
     if (UO->getType()->isMemberPointerType() ||
         Sub->getType()->isFunctionType() || !Sub->isGLValue())
       return Value::operand(Operand::constant(UO));
-    Rvalue RV;
-    RV.K = Rvalue::AddressOf;
-    RV.P = toPlace(lower(Sub), Sub);
-    RV.Mutable = !Sub->getType().isConstQualified();
-    return finishPrvalue(UO, std::move(RV));
+    return finishPrvalue(UO, addressRvalue(toPlace(lower(Sub), Sub),
+                                           !Sub->getType().isConstQualified()));
   }
   case UO_PreInc:
   case UO_PreDec:
@@ -1896,17 +1902,15 @@ Value Builder::lowerUnary(const UnaryOperator *UO) {
     return Value();
   }
   case UO_Length:
-  case UO_AsPointer: {
+  case UO_AsPointer:
     // Both read only where the array or slice is, as '&' does.
     if (!Sub->isGLValue())
       return lowerOpaque(UO);
-    Rvalue RV;
-    RV.K = Rvalue::AddressOf;
-    RV.P = toPlace(lower(Sub), Sub);
-    RV.Mutable = UO->getOpcode() == UO_AsPointer &&
-                 !UO->getType()->getPointeeType().isConstQualified();
-    return finishPrvalue(UO, std::move(RV));
-  }
+    return finishPrvalue(
+        UO,
+        addressRvalue(toPlace(lower(Sub), Sub),
+                      UO->getOpcode() == UO_AsPointer &&
+                          !UO->getType()->getPointeeType().isConstQualified()));
   case UO_Real:
   case UO_Imag:
   case UO_Coawait:
@@ -1980,21 +1984,6 @@ Operand Builder::argument(const Expr *Arg, QualType ParamTy) {
   return toOperand(V, Arg);
 }
 
-std::optional<Place> Builder::callDest(const Expr *E, bool &IsGlvalue) {
-  IsGlvalue = E->isGLValue();
-  if (IsGlvalue)
-    return Place(newTemp(referenceTo(E), E));
-  if (E->getType()->isVoidType())
-    return std::nullopt;
-  auto It = Targets.find(E);
-  if (It != Targets.end()) {
-    Place Dest = targetPlace(It->second);
-    start(Dest.Local, E->getExprLoc());
-    return Dest;
-  }
-  return Place(newTemp(E->getType(), E));
-}
-
 /// Where the scope of \p VD ends: the closing brace of its block, or the
 /// statement that leaves it (return, break, continue, goto).
 SourceLocation Builder::scopeEndLoc(const Stmt *Trigger,
@@ -2020,110 +2009,129 @@ static const FunctionProtoType *calleeProtoType(QualType T) {
   return T->getAs<FunctionProtoType>();
 }
 
+/// The first of a member call's operands: the object, by its address.
+void Builder::addMemberObject(Statement &Call, const CXXMemberCallExpr *MCE) {
+  const Expr *Obj = MCE->getImplicitObjectArgument();
+  if (!Obj)
+    return;
+  auto AddAddress = [&](const Place &P, QualType T) {
+    const CXXMethodDecl *Method = MCE->getMethodDecl();
+    if (Method && Method->isConst())
+      T = T.withConst();
+    Call.Args.push_back(addressOf(P, T, Obj));
+  };
+  const auto *ME = dyn_cast<MemberExpr>(MCE->getCallee()->IgnoreParens());
+  if (!ME || !ME->isArrow()) {
+    AddAddress(toPlace(lower(Obj), Obj), Obj->getType());
+    return;
+  }
+  // `b->f()` on a box is `(*b).f()`; Obj is the call of operator->.
+  if (std::optional<Place> Boxed = boxContents(Obj)) {
+    AddAddress(*Boxed, Obj->getType()->getPointeeType());
+    return;
+  }
+  Value V = lower(Obj);
+  // The call borrows the object, as `(*p).f()` does.
+  if (isObjectPointer(Obj->IgnoreParenImpCasts()))
+    AddAddress(pointeeOf(Obj, Obj), Obj->getType()->getPointeeType());
+  else
+    Call.Args.push_back(toOperand(V, Obj));
+}
+
+/// The first operand of an overloaded operator that is a member: the object,
+/// by its address.
+void Builder::addOperatorObject(Statement &Call, const Expr *Obj,
+                                const CXXMethodDecl *Method) {
+  bool Assigns =
+      Method->isCopyAssignmentOperator() || Method->isMoveAssignmentOperator();
+  Place P = toPlace(lower(Obj), Obj);
+  // A trivial assignment to a whole variable that has no destructor
+  // replaces its value without reading it.
+  bool Overwrites = Assigns && Method->isTrivial() && P.isLocal() &&
+                    !Obj->getType().isDestructedType();
+  Call.Args.push_back(addressOf(
+      P, Method->isConst() ? Obj->getType().withConst() : Obj->getType(), Obj,
+      Assigns, Overwrites));
+  if (Overwrites)
+    Call.Overwritten = P.Local;
+}
+
+void Builder::addArguments(Statement &Call, llvm::ArrayRef<const Expr *> Args) {
+  const FunctionProtoType *FPT = Call.CalleeType;
+  for (unsigned I = 0; I < Args.size(); ++I)
+    Call.Args.push_back(argument(Args[I], FPT && I < FPT->getNumParams()
+                                              ? FPT->getParamType(I)
+                                              : QualType()));
+}
+
+Value Builder::emitCall(Statement Call, const Expr *E) {
+  Call.K = Statement::Call;
+  Call.Loc = E->getExprLoc();
+  Call.Origin = E;
+  Value Result;
+  if (E->isGLValue()) {
+    Call.Dest = Place(newTemp(referenceTo(E), E));
+    Result = Value::place(Call.Dest->project(Projection::deref()));
+  } else if (E->getType()->isVoidType()) {
+    // It has no result.
+  } else if (auto It = Targets.find(E); It != Targets.end()) {
+    Call.Dest = targetPlace(It->second);
+    start(Call.Dest->Local, E->getExprLoc());
+    Result = Value::written();
+  } else {
+    Call.Dest = Place(newTemp(E->getType(), E));
+    Result = Value::operand(Operand::move(*Call.Dest));
+  }
+  emit(std::move(Call));
+  return Result;
+}
+
 Value Builder::lowerCall(const CallExpr *CE) {
-  Statement St;
-  St.K = Statement::Call;
-  St.Loc = CE->getExprLoc();
-  St.Origin = CE;
+  // `b->` on a box used as the borrow it returns (the object argument of a
+  // `self^` member function) is a borrow of the box's value.
+  if (std::optional<Place> Boxed = boxContents(CE)) {
+    const auto *BT = CE->getType()->getAs<BorrowType>();
+    return finishPrvalue(
+        CE, borrowOf(std::move(*Boxed),
+                     BT && BT->getPointeeType().isConstQualified()));
+  }
+
+  Statement Call;
   const FunctionDecl *Callee = CE->getDirectCallee();
-  St.Callee = Callee;
-  St.CalleeType = Callee ? Callee->getType()->getAs<FunctionProtoType>()
-                         : calleeProtoType(CE->getCallee()->getType());
+  const Expr *CalleeExpr = CE->getCallee();
+  Call.Callee = Callee;
+  Call.CalleeType = Callee ? Callee->getType()->getAs<FunctionProtoType>()
+                           : calleeProtoType(CalleeExpr->getType());
 
   ArrayRef<const Expr *> Args(CE->getArgs(), CE->getNumArgs());
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Callee);
-
+  bool HasObject = false;
   if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(CE)) {
-    const Expr *Obj = MCE->getImplicitObjectArgument();
-    const auto *ME = dyn_cast<MemberExpr>(MCE->getCallee()->IgnoreParens());
-    std::optional<Place> Boxed;
-    if (Obj && ME && ME->isArrow())
-      Boxed = boxContents(Obj);
-    if (Boxed) {
-      // `b->f()` on a box is `(*b).f()`; Obj is the call of operator->.
-      QualType T = Obj->getType()->getAs<BorrowType>()
-                       ? Obj->getType()->getAs<BorrowType>()->getPointeeType()
-                       : Obj->getType()->getPointeeType();
-      St.Args.push_back(addressOf(*Boxed, Method && Method->isConst()
-                                              ? T.withConst()
-                                              : T,
-                                  Obj));
-    } else if (Obj) {
-      Value OV = lower(Obj);
-      const Expr *From = Obj->IgnoreParenImpCasts();
-      if (ME && ME->isArrow() &&
-          (From->getType()->isBorrowType() ||
-           (isa<CXXThisExpr>(From) && HasThis && !InAggregateDefaultInit &&
-            !isLambdaCallOperator(B.Function)))) {
-        // The call borrows the object, as `(*p).f()` does.
-        QualType T = Obj->getType()->getPointeeType();
-        St.Args.push_back(addressOf(
-            pointeeOf(Obj, Obj),
-            Method && Method->isConst() ? T.withConst() : T, Obj));
-      } else if (ME && ME->isArrow())
-        St.Args.push_back(toOperand(OV, Obj));
-      else
-        St.Args.push_back(addressOf(
-            toPlace(OV, Obj),
-            Method && Method->isConst() ? Obj->getType().withConst()
-                                        : Obj->getType(),
-            Obj));
-    }
-    if (!Callee)
-      St.CalleeOperand = toOperand(lower(MCE->getCallee()), MCE->getCallee());
+    addMemberObject(Call, MCE);
+    HasObject = true;
   } else if (isa<CXXOperatorCallExpr>(CE) && Method &&
              Method->isImplicitObjectMemberFunction() && !Args.empty()) {
-    const Expr *Obj = Args.front();
-    bool Assigns = Method->isCopyAssignmentOperator() ||
-                   Method->isMoveAssignmentOperator();
-    Place ObjPlace = toPlace(lower(Obj), Obj);
-    // A trivial assignment to a whole variable that has no destructor
-    // replaces its value without reading it.
-    bool Overwrites = Assigns && Method->isTrivial() && ObjPlace.isLocal() &&
-                      !Obj->getType().isDestructedType();
-    St.Args.push_back(addressOf(
-        ObjPlace,
-        Method->isConst() ? Obj->getType().withConst() : Obj->getType(), Obj,
-        Assigns, Overwrites));
-    if (Overwrites)
-      St.Overwritten = ObjPlace.Local;
+    addOperatorObject(Call, Args.front(), Method);
     Args = Args.drop_front();
-  } else if (!Callee) {
-    St.CalleeOperand = toOperand(lower(CE->getCallee()), CE->getCallee());
-  } else {
-    lower(CE->getCallee());
+    HasObject = true;
   }
+  if (!Callee)
+    Call.CalleeOperand = toOperand(lower(CalleeExpr), CalleeExpr);
+  else if (!HasObject)
+    lower(CalleeExpr);
 
-  const FunctionProtoType *FPT = St.CalleeType;
-  for (unsigned I = 0; I < Args.size(); ++I) {
-    QualType ParamTy;
-    if (FPT && I < FPT->getNumParams())
-      ParamTy = FPT->getParamType(I);
-    St.Args.push_back(argument(Args[I], ParamTy));
-  }
-
+  addArguments(Call, Args);
   if (auto It = ObjectPins.find(CE); It != ObjectPins.end())
     usePins(It->second, CE);
-
-  bool IsGlvalue;
-  St.Dest = callDest(CE, IsGlvalue);
-  std::optional<Place> Dest = St.Dest;
-  emit(std::move(St));
-  if (!Dest)
-    return Value();
-  if (IsGlvalue)
-    return Value::place(Dest->project(Projection::deref()));
-  if (Targets.count(CE))
-    return Value::written();
-  return Value::operand(Operand::move(*Dest));
+  return emitCall(std::move(Call), CE);
 }
 
 Value Builder::lowerConstruct(const CXXConstructExpr *CE) {
+  const CXXConstructorDecl *Ctor = CE->getConstructor();
   // Default-initialization by a trivial default constructor leaves the
   // object uninitialized, as for a scalar declared without an initializer.
   // An empty class has nothing to leave uninitialized.
-  if (const CXXConstructorDecl *Ctor = CE->getConstructor();
-      Ctor->isDefaultConstructor() && Ctor->isTrivial() &&
+  if (Ctor->isDefaultConstructor() && Ctor->isTrivial() &&
       !CE->requiresZeroInitialization() && !Ctor->getParent()->isEmpty()) {
     auto It = Targets.find(CE);
     if (It != Targets.end()) {
@@ -2133,27 +2141,11 @@ Value Builder::lowerConstruct(const CXXConstructExpr *CE) {
     return Value::operand(Operand::move(Place(newTemp(CE->getType(), CE))));
   }
 
-  Statement St;
-  St.K = Statement::Call;
-  St.Loc = CE->getExprLoc();
-  St.Origin = CE;
-  St.Callee = CE->getConstructor();
-  St.CalleeType = CE->getConstructor()->getType()->getAs<FunctionProtoType>();
-  const FunctionProtoType *FPT = St.CalleeType;
-  for (unsigned I = 0; I < CE->getNumArgs(); ++I) {
-    const Expr *Arg = CE->getArg(I);
-    QualType ParamTy;
-    if (FPT && I < FPT->getNumParams())
-      ParamTy = FPT->getParamType(I);
-    St.Args.push_back(argument(Arg, ParamTy));
-  }
-  bool IsGlvalue;
-  St.Dest = callDest(CE, IsGlvalue);
-  std::optional<Place> Dest = St.Dest;
-  emit(std::move(St));
-  if (Targets.count(CE))
-    return Value::written();
-  return Value::operand(Operand::move(*Dest));
+  Statement Call;
+  Call.Callee = Ctor;
+  Call.CalleeType = Ctor->getType()->getAs<FunctionProtoType>();
+  addArguments(Call, llvm::ArrayRef(CE->getArgs(), CE->getNumArgs()));
+  return emitCall(std::move(Call), CE);
 }
 
 //===----------------------------------------------------------------------===//
@@ -2165,16 +2157,12 @@ void Builder::initialize(Place Dest, const Expr *Init, bool IsReference,
   Value V = lower(Init);
   if (V.K == Value::Written)
     return;
-  if (IsReference) {
-    Rvalue RV;
-    RV.K = Rvalue::AddressOf;
-    RV.P = toPlace(V, Init);
-    RV.Mutable = !Init->getType().isConstQualified();
-    RV.Origin = Init;
-    emitAssign(std::move(Dest), std::move(RV), Loc, S);
-    return;
-  }
-  emitAssign(std::move(Dest), useOf(toOperand(V, Init), Init), Loc, S);
+  emitAssign(std::move(Dest),
+             IsReference
+                 ? addressRvalue(toPlace(V, Init),
+                                 !Init->getType().isConstQualified(), Init)
+                 : useOf(toOperand(V, Init), Init),
+             Loc, S);
 }
 
 void Builder::lowerDecl(const DeclStmt *DS) {
@@ -2213,12 +2201,8 @@ void Builder::lowerMatchOperand(const VarDecl *VD, const DeclStmt *DS) {
   // scrutinee does, even when no arm tests or binds anything: so matching a
   // relocated object is an error. A borrow of the operand doesn't conflict
   // with the inspection, only with the tests and bindings that touch it.
-  Rvalue RV;
-  RV.K = Rvalue::AddressOf;
-  RV.P = P;
-  RV.Mutable = false;
+  Rvalue RV = addressRvalue(P, /*Mutable=*/false, Init);
   RV.Inspects = true;
-  RV.Origin = Init;
   LocalId T = newTemp(Ctx.getPointerType(Init->getType().withConst()), Init);
   emitAssign(Place(T), std::move(RV), Init->getExprLoc(), DS);
   if (B.Locals[P.Local].K == Local::Temp &&
@@ -2294,11 +2278,9 @@ void Builder::lowerAsm(const GCCAsmStmt *AS) {
 void Builder::usePromise(const VarDecl *VD, SourceLocation Loc) {
   if (!Promise || VD != Promise)
     return;
-  Rvalue RV;
-  RV.K = Rvalue::AddressOf;
-  RV.P = Place(localFor(VD));
-  RV.Mutable = true;
+  Rvalue RV = addressRvalue(Place(localFor(VD)), /*Mutable=*/true);
   LocalId T = newTemp(Ctx.getPointerType(VD->getType()), nullptr);
+  // Not through emitAssign: the address initializes nothing.
   Statement S;
   S.K = Statement::Assign;
   S.Dest = Place(T);
@@ -2313,41 +2295,8 @@ void Builder::lowerElement(const CFGElement &Elt) {
   case CFGElement::Constructor:
   case CFGElement::CXXRecordTypedCall: {
     const Stmt *S = Elt.castAs<CFGStmt>().getStmt();
-    if (const auto *E = dyn_cast<Expr>(S)) {
-      Value V = lower(E);
-      if (E == CoroutineResult && !E->getType()->isVoidType())
-        initialize(Place(0), E, FD->getReturnType()->isReferenceType(),
-                   E->getExprLoc(), E);
-      if (auto It = PinnedObjects.find(E); It != PinnedObjects.end()) {
-        const CallExpr *Call = It->second;
-        PinnedObjects.erase(It);
-        if (V.K == Value::PlaceValue)
-          pinPath(E->isGLValue() ? V.P : V.P.project(Projection::deref()), E,
-                  ObjectPins[Call]);
-      }
-      // An expression statement reads the place it names.
-      if (V.K == Value::PlaceValue && StatementExprs.contains(E) &&
-          !E->getType()->isVoidType() && !E->getType()->isFunctionType()) {
-        LocalId T = newTemp(E->getType(), E);
-        emitAssign(Place(T), useOf(Operand::copy(V.P), E), E->getExprLoc(),
-                   E);
-      }
-      if (auto It = MatchTemporaries.find(E); It != MatchTemporaries.end()) {
-        for (const MaterializeTemporaryExpr *MTE : It->second) {
-          auto T = TemporaryLocals.find(MTE);
-          if (T == TemporaryLocals.end() || !EndedTemporaries.insert(MTE).second)
-            continue;
-          if (MTE->getType().isDestructedType()) {
-            emitPlaceStatement(Statement::Drop, Place(T->second),
-                               MTE->getEndLoc(), nullptr);
-            DroppedTemporaries.insert(T->second);
-          }
-          emitPlaceStatement(Statement::StorageDead, Place(T->second),
-                             MTE->getEndLoc(), nullptr);
-        }
-        MatchTemporaries.erase(It);
-      }
-    }
+    if (const auto *E = dyn_cast<Expr>(S))
+      lowerExprElement(E);
     else if (const auto *DS = dyn_cast<DeclStmt>(S))
       lowerDecl(DS);
     else if (const auto *RS = dyn_cast<ReturnStmt>(S))
@@ -2362,93 +2311,30 @@ void Builder::lowerElement(const CFGElement &Elt) {
     lowerInitializer(Elt.castAs<CFGInitializer>().getInitializer());
     return;
   case CFGElement::AutomaticObjectDtor: {
-    const VarDecl *VD = Elt.castAs<CFGAutomaticObjDtor>().getVarDecl();
-    usePromise(VD, scopeEndLoc(
-                       Elt.castAs<CFGAutomaticObjDtor>().getTriggerStmt(), VD));
-    Place P(localFor(VD));
-    if (VD->getType()->isReferenceType()) {
-      // The destructor is the lifetime-extended temporary's.
-      auto It = ExtendedTemporaries.find(VD);
-      if (It == ExtendedTemporaries.end() || It->second.empty())
-        return;
-      P = Place(It->second.back());
-    }
-    emitPlaceStatement(
-        Statement::Drop, std::move(P),
-        scopeEndLoc(Elt.castAs<CFGAutomaticObjDtor>().getTriggerStmt(), VD),
-        nullptr);
+    auto Dtor = Elt.castAs<CFGAutomaticObjDtor>();
+    const VarDecl *VD = Dtor.getVarDecl();
+    dropVariable(VD, scopeEndLoc(Dtor.getTriggerStmt(), VD));
     return;
   }
   case CFGElement::LifetimeEnds: {
-    const VarDecl *VD = Elt.castAs<CFGLifetimeEnds>().getVarDecl();
-    SourceLocation End =
-        scopeEndLoc(Elt.castAs<CFGLifetimeEnds>().getTriggerStmt(), VD);
-    if (!VD->getType().isDestructedType())
-      usePromise(VD, End);
-    LocalId L = localFor(VD);
-    if (isa<ParmVarDecl>(VD))
-      if (const CXXRecordDecl *RD = VD->getType()->getAsCXXRecordDecl();
-          RD && RD->hasDefinition() && !RD->hasTrivialDestructor())
-        emitPlaceStatement(Statement::Drop, Place(L), End,
-                           nullptr);
-    emitPlaceStatement(Statement::StorageDead, Place(L), End,
-                       nullptr);
-    auto It = ExtendedTemporaries.find(VD);
-    if (It == ExtendedTemporaries.end())
-      return;
-    bool Destroyed = VD->getType()->isReferenceType();
-    for (LocalId T : llvm::reverse(It->second)) {
-      // The CFG has a destructor only for the last temporary of a reference.
-      if (!std::exchange(Destroyed, false) && !ListArrays.count(T) &&
-          B.Locals[T].Type.isDestructedType())
-        emitPlaceStatement(Statement::Drop, Place(T), End, nullptr);
-      emitPlaceStatement(Statement::StorageDead, Place(T), End, nullptr);
-    }
+    auto Ends = Elt.castAs<CFGLifetimeEnds>();
+    const VarDecl *VD = Ends.getVarDecl();
+    endVariable(VD, scopeEndLoc(Ends.getTriggerStmt(), VD));
     return;
   }
-  case CFGElement::TemporaryDtor: {
-    const CXXBindTemporaryExpr *BTE =
-        Elt.castAs<CFGTemporaryDtor>().getBindTemporaryExpr();
-    // A temporary lowered into a variable (the increment of a loop over a
-    // std2 iterator) lives on as that variable, and one lowered into a
-    // member by a member initializer lives on as part of the object.
-    if (auto It = Targets.find(BTE);
-        It != Targets.end() &&
-        (It->second.K == Target::Var || It->second.K == Target::Member))
-      return;
-    Value V = lower(BTE);
-    if (V.K == Value::None)
-      return;
-    Place P = toPlace(V, BTE);
-    if (P.isLocal() &&
-        (DroppedTemporaries.count(P.Local) || ListArrays.count(P.Local)))
-      return;
-    emitPlaceStatement(Statement::Drop, P, BTE->getEndLoc(), BTE);
+  case CFGElement::TemporaryDtor:
+    dropTemporary(Elt.castAs<CFGTemporaryDtor>().getBindTemporaryExpr());
     return;
-  }
-  case CFGElement::MemberDtor: {
-    if (!HasThis)
-      return;
-    const FieldDecl *F = Elt.castAs<CFGMemberDtor>().getFieldDecl();
-    emitPlaceStatement(Statement::Drop,
-                       Place(ThisLocal)
-                           .project(Projection::deref())
-                           .project(Projection::field(F)),
-                       FD->getEndLoc(), nullptr);
+  case CFGElement::MemberDtor:
+    dropSubobject(
+        Projection::field(Elt.castAs<CFGMemberDtor>().getFieldDecl()));
     return;
-  }
-  case CFGElement::BaseDtor: {
-    if (!HasThis)
-      return;
-    const CXXBaseSpecifier *BS = Elt.castAs<CFGBaseDtor>().getBaseSpecifier();
-    emitPlaceStatement(
-        Statement::Drop,
-        Place(ThisLocal)
-            .project(Projection::deref())
-            .project(Projection::base(BS->getType()->getAsCXXRecordDecl())),
-        FD->getEndLoc(), nullptr);
+  case CFGElement::BaseDtor:
+    dropSubobject(Projection::base(Elt.castAs<CFGBaseDtor>()
+                                       .getBaseSpecifier()
+                                       ->getType()
+                                       ->getAsCXXRecordDecl()));
     return;
-  }
   case CFGElement::FullExprCleanup:
     for (const MaterializeTemporaryExpr *MTE :
          Elt.castAs<CFGFullExprCleanup>().getExpiringMTEs()) {
@@ -2461,6 +2347,101 @@ void Builder::lowerElement(const CFGElement &Elt) {
   default:
     return;
   }
+}
+
+void Builder::lowerExprElement(const Expr *E) {
+  Value V = lower(E);
+  if (E == CoroutineResult && !E->getType()->isVoidType())
+    initialize(Place(0), E, FD->getReturnType()->isReferenceType(),
+               E->getExprLoc(), E);
+  if (auto It = PinnedObjects.find(E); It != PinnedObjects.end()) {
+    const CallExpr *Call = It->second;
+    PinnedObjects.erase(It);
+    if (V.K == Value::PlaceValue)
+      pinPath(E->isGLValue() ? V.P : V.P.project(Projection::deref()), E,
+              ObjectPins[Call]);
+  }
+  // An expression statement reads the place it names.
+  if (V.K == Value::PlaceValue && StatementExprs.contains(E) &&
+      !E->getType()->isVoidType() && !E->getType()->isFunctionType()) {
+    LocalId T = newTemp(E->getType(), E);
+    emitAssign(Place(T), useOf(Operand::copy(V.P), E), E->getExprLoc(), E);
+  }
+  if (auto It = MatchTemporaries.find(E); It != MatchTemporaries.end()) {
+    for (const MaterializeTemporaryExpr *MTE : It->second) {
+      auto T = TemporaryLocals.find(MTE);
+      if (T == TemporaryLocals.end() || !EndedTemporaries.insert(MTE).second)
+        continue;
+      endTemporary(T->second, MTE->getEndLoc());
+      DroppedTemporaries.insert(T->second);
+    }
+    MatchTemporaries.erase(It);
+  }
+}
+
+void Builder::dropVariable(const VarDecl *VD, SourceLocation End) {
+  usePromise(VD, End);
+  Place P(localFor(VD));
+  if (VD->getType()->isReferenceType()) {
+    // The destructor is the lifetime-extended temporary's.
+    auto It = ExtendedTemporaries.find(VD);
+    if (It == ExtendedTemporaries.end() || It->second.empty())
+      return;
+    P = Place(It->second.back());
+  }
+  emitPlaceStatement(Statement::Drop, std::move(P), End, nullptr);
+}
+
+void Builder::endVariable(const VarDecl *VD, SourceLocation End) {
+  if (!VD->getType().isDestructedType())
+    usePromise(VD, End);
+  LocalId L = localFor(VD);
+  if (isa<ParmVarDecl>(VD))
+    if (const CXXRecordDecl *RD = VD->getType()->getAsCXXRecordDecl();
+        RD && RD->hasDefinition() && !RD->hasTrivialDestructor())
+      emitPlaceStatement(Statement::Drop, Place(L), End, nullptr);
+  emitPlaceStatement(Statement::StorageDead, Place(L), End, nullptr);
+  auto It = ExtendedTemporaries.find(VD);
+  if (It == ExtendedTemporaries.end())
+    return;
+  // The CFG has a destructor only for the last temporary of a reference.
+  bool Destroyed = VD->getType()->isReferenceType();
+  for (LocalId T : llvm::reverse(It->second))
+    endTemporary(T, End, std::exchange(Destroyed, false));
+}
+
+void Builder::dropTemporary(const CXXBindTemporaryExpr *BTE) {
+  // A temporary lowered into a variable (the increment of a loop over a
+  // std2 iterator) lives on as that variable, and one lowered into a
+  // member by a member initializer lives on as part of the object.
+  if (auto It = Targets.find(BTE);
+      It != Targets.end() &&
+      (It->second.K == Target::Var || It->second.K == Target::Member))
+    return;
+  Value V = lower(BTE);
+  if (V.K == Value::None)
+    return;
+  Place P = toPlace(V, BTE);
+  if (P.isLocal() &&
+      (DroppedTemporaries.count(P.Local) || ListArrays.count(P.Local)))
+    return;
+  emitPlaceStatement(Statement::Drop, P, BTE->getEndLoc(), BTE);
+}
+
+void Builder::dropSubobject(Projection Part) {
+  if (!HasThis)
+    return;
+  emitPlaceStatement(
+      Statement::Drop,
+      Place(ThisLocal).project(Projection::deref()).project(std::move(Part)),
+      FD->getEndLoc(), nullptr);
+}
+
+void Builder::endTemporary(LocalId L, SourceLocation Loc, bool Destroyed) {
+  // A std2::initializer_list destroys the elements of its array.
+  if (!Destroyed && !ListArrays.count(L) && B.Locals[L].Type.isDestructedType())
+    emitPlaceStatement(Statement::Drop, Place(L), Loc, nullptr);
+  emitPlaceStatement(Statement::StorageDead, Place(L), Loc, nullptr);
 }
 
 /// The block that control passes to from \p Blk along the edge \p Succ, or
@@ -2568,24 +2549,7 @@ static Stmt *coroutineStatements(ASTContext &Ctx, const CoroutineBodyStmt *S,
                               S->getBeginLoc(), S->getEndLoc());
 }
 
-bool Builder::build(Stmt *BodyStmt) {
-  if (!BodyStmt)
-    return false;
-
-  // The copies a coroutine makes of its parameters, in order.
-  ArrayRef<const Stmt *> ParamCopies;
-  if (const auto *Coroutine = dyn_cast<CoroutineBodyStmt>(BodyStmt)) {
-    B.IsCoroutine = true;
-    ParamCopies = Coroutine->getParamMoves();
-    Promise = Coroutine->getPromiseDecl();
-    CoroutineEnd = Coroutine->getEndLoc();
-    BodyStmt = coroutineStatements(Ctx, Coroutine, CoroutineResult);
-    if (CoroutineResult && CoroutineResult->isPRValue() &&
-        !FD->getReturnType()->isReferenceType() &&
-        !CoroutineResult->getType()->isVoidType())
-      setTarget(CoroutineResult, {Target::Return});
-  }
-
+static CFG::BuildOptions cfgOptions() {
   CFG::BuildOptions Opts;
   Opts.PruneTriviallyFalseEdges = true;
   Opts.PruneByComparisons = false;
@@ -2605,13 +2569,11 @@ bool Builder::build(Stmt *BodyStmt) {
   // switch with a case for each may still match none.
   Opts.AssumeReachableDefaultInSwitchStatements = true;
   Opts.setAllAlwaysAdd();
-  std::unique_ptr<CFG> Cfg = CFG::buildCFG(FD, BodyStmt, &Ctx, Opts);
-  if (!Cfg)
-    return false;
+  return Opts;
+}
 
-  B.Function = FD;
-  if (const auto *FPT = FD->getType()->getAs<FunctionProtoType>())
-    SafeFunction = FPT->isSafe();
+/// The return slot, 'this' and the parameters, which are the first locals.
+void Builder::createSignatureLocals(ArrayRef<const Stmt *> ParamCopies) {
   newLocal(Local::Return, FD->getReturnType(), nullptr, nullptr);
   if (const auto *MD = dyn_cast<CXXMethodDecl>(FD);
       MD && MD->isImplicitObjectMemberFunction()) {
@@ -2627,125 +2589,166 @@ bool Builder::build(Stmt *BodyStmt) {
     for (auto [Copy, P] : llvm::zip(ParamCopies, FD->parameters()))
       DeclLocals[cast<VarDecl>(cast<DeclStmt>(Copy)->getSingleDecl())] =
           DeclLocals[P];
+}
 
-  if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD))
-    for (const CXXCtorInitializer *I : Ctor->inits()) {
-      const FieldDecl *F = I->getAnyMember();
-      if (I->getInit() && I->getInit()->isPRValue() &&
-          !(F && F->getType()->isReferenceType())) {
-        Target T{Target::Member};
-        T.Init = I;
-        setTarget(I->getInit(), T);
-      }
-      prepare(I->getInit());
+void Builder::prepareInitializers() {
+  const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD);
+  if (!Ctor)
+    return;
+  for (const CXXCtorInitializer *I : Ctor->inits()) {
+    const FieldDecl *F = I->getAnyMember();
+    if (I->getInit() && I->getInit()->isPRValue() &&
+        !(F && F->getType()->isReferenceType())) {
+      Target T{Target::Member};
+      T.Init = I;
+      setTarget(I->getInit(), T);
     }
-  prepare(BodyStmt);
-
-  computeReturns(*Cfg, B);
-
-  // Number blocks in reverse post-order from the entry; unreachable blocks
-  // follow.
-  std::vector<const CFGBlock *> Order;
-  llvm::DenseMap<const CFGBlock *, BlockId> Ids;
-  {
-    llvm::DenseSet<const CFGBlock *> Visited;
-    std::vector<const CFGBlock *> PostOrder;
-    std::vector<std::pair<const CFGBlock *, CFGBlock::const_succ_iterator>>
-        Stack;
-    const CFGBlock *Entry = &Cfg->getEntry();
-    Visited.insert(Entry);
-    Stack.push_back({Entry, Entry->succ_begin()});
-    while (!Stack.empty()) {
-      auto &[Blk, It] = Stack.back();
-      if (It == Blk->succ_end()) {
-        PostOrder.push_back(Blk);
-        Stack.pop_back();
-        continue;
-      }
-      const CFGBlock *Succ = followedSuccessor(*Cfg, Blk, *It);
-      ++It;
-      if (Succ && Visited.insert(Succ).second)
-        Stack.push_back({Succ, Succ->succ_begin()});
-    }
-    Order.assign(PostOrder.rbegin(), PostOrder.rend());
-    for (const CFGBlock *Blk : *Cfg)
-      if (!Visited.count(Blk))
-        Order.push_back(Blk);
-    for (BlockId I = 0; I < Order.size(); ++I)
-      Ids[Order[I]] = I;
-    B.Blocks.resize(Order.size());
-    for (BlockId I = 0; I < Order.size(); ++I)
-      B.Blocks[I].Reachable = Visited.count(Order[I]);
+    prepare(I->getInit());
   }
-  B.Entry = Ids[&Cfg->getEntry()];
+}
 
-  for (const CFGBlock *Blk : *Cfg)
-    if (const auto *CO = dyn_cast_or_null<AbstractConditionalOperator>(
-            Blk->getTerminatorStmt());
-        CO && Blk->getTerminator().isStmtBranch() &&
-        Blk->succ_size() == 2) {
-      if (!Blk->succ_begin()->getReachableBlock())
-        DeadArms.insert(CO->getTrueExpr()->IgnoreParens());
-      if (!std::next(Blk->succ_begin())->getReachableBlock())
-        DeadArms.insert(CO->getFalseExpr()->IgnoreParens());
-    }
-
-  for (const CFGBlock *Blk : Order) {
-    BlockId Id = Ids[Blk];
-    Cur = &B.Blocks[Id];
-    // A handler starts with its variable initialized from the exception.
-    if (const auto *Handler = dyn_cast_or_null<CXXCatchStmt>(Blk->getLabel());
-        Handler && Handler->getExceptionDecl()) {
-      LocalId L = localFor(Handler->getExceptionDecl());
-      start(L, Handler->getCatchLoc());
-      Rvalue Exception;
-      Exception.K = Rvalue::Opaque;
-      emitAssign(Place(L), std::move(Exception), Handler->getCatchLoc(),
-                 Handler);
-    }
-    for (const CFGElement &Elt : *Blk)
-      lowerElement(Elt);
-    if (const Stmt *Jump = Blk->getTerminatorStmt();
-        isa_and_nonnull<BreakStmt, ContinueStmt, GotoStmt>(Jump))
-      leaveScopes(Jump);
-
-    Terminator &T = B.Blocks[Id].Term;
-    if (Blk == &Cfg->getExit()) {
-      T.K = Terminator::Return;
-      // The function's own end location isn't set until its body is
-      // attached, after this check.
-      T.Loc = BodyStmt->getEndLoc();
+/// Numbers the blocks in reverse post-order from the entry; unreachable
+/// blocks follow.
+void Builder::numberBlocks(const CFG &Cfg) {
+  llvm::DenseSet<const CFGBlock *> Visited;
+  std::vector<const CFGBlock *> PostOrder;
+  std::vector<std::pair<const CFGBlock *, CFGBlock::const_succ_iterator>> Stack;
+  const CFGBlock *Entry = &Cfg.getEntry();
+  Visited.insert(Entry);
+  Stack.push_back({Entry, Entry->succ_begin()});
+  while (!Stack.empty()) {
+    auto &[Blk, It] = Stack.back();
+    if (It == Blk->succ_end()) {
+      PostOrder.push_back(Blk);
+      Stack.pop_back();
       continue;
     }
-    for (const CFGBlock::AdjacentBlock &Succ : Blk->succs())
-      if (const CFGBlock *S = followedSuccessor(*Cfg, Blk, Succ))
-        T.Targets.push_back(Ids[S]);
-    if (const Stmt *TS = Blk->getTerminatorStmt()) {
-      T.Loc = TS->getBeginLoc();
-      // Such a block goes to where the coroutine resumes, then to where it is
-      // destroyed.
-      if (isa<CoroutineSuspendExpr>(TS) && T.Targets.size() == 2 &&
-          T.Targets[1] != Ids[&Cfg->getExit()])
-        B.Blocks[T.Targets[1]].DestroysCoroutine = true;
+    const CFGBlock *Succ = followedSuccessor(Cfg, Blk, *It);
+    ++It;
+    if (Succ && Visited.insert(Succ).second)
+      Stack.push_back({Succ, Succ->succ_begin()});
+  }
+  Order.assign(PostOrder.rbegin(), PostOrder.rend());
+  for (const CFGBlock *Blk : Cfg)
+    if (!Visited.count(Blk))
+      Order.push_back(Blk);
+  B.Blocks.resize(Order.size());
+  for (BlockId I = 0; I < Order.size(); ++I) {
+    Ids[Order[I]] = I;
+    B.Blocks[I].Reachable = Visited.count(Order[I]);
+  }
+  B.Entry = Ids[Entry];
+}
+
+void Builder::findDeadArms(const CFG &Cfg) {
+  for (const CFGBlock *Blk : Cfg) {
+    const auto *CO =
+        dyn_cast_or_null<AbstractConditionalOperator>(Blk->getTerminatorStmt());
+    if (!CO || !Blk->getTerminator().isStmtBranch() || Blk->succ_size() != 2)
+      continue;
+    if (!Blk->succ_begin()->getReachableBlock())
+      DeadArms.insert(CO->getTrueExpr()->IgnoreParens());
+    if (!std::next(Blk->succ_begin())->getReachableBlock())
+      DeadArms.insert(CO->getFalseExpr()->IgnoreParens());
+  }
+}
+
+void Builder::lowerBlock(const CFGBlock *Blk) {
+  Cur = &B.Blocks[Ids[Blk]];
+  // A handler starts with its variable initialized from the exception.
+  if (const auto *Handler = dyn_cast_or_null<CXXCatchStmt>(Blk->getLabel());
+      Handler && Handler->getExceptionDecl()) {
+    LocalId L = localFor(Handler->getExceptionDecl());
+    start(L, Handler->getCatchLoc());
+    Rvalue Exception;
+    Exception.K = Rvalue::Opaque;
+    emitAssign(Place(L), std::move(Exception), Handler->getCatchLoc(), Handler);
+  }
+  for (const CFGElement &Elt : *Blk)
+    lowerElement(Elt);
+  if (const Stmt *Jump = Blk->getTerminatorStmt();
+      isa_and_nonnull<BreakStmt, ContinueStmt, GotoStmt>(Jump))
+    leaveScopes(Jump);
+}
+
+void Builder::setTerminator(const CFG &Cfg, const CFGBlock *Blk) {
+  Terminator &T = Cur->Term;
+  for (const CFGBlock::AdjacentBlock &Succ : Blk->succs())
+    if (const CFGBlock *S = followedSuccessor(Cfg, Blk, Succ))
+      T.Targets.push_back(Ids[S]);
+  if (const Stmt *TS = Blk->getTerminatorStmt()) {
+    T.Loc = TS->getBeginLoc();
+    // Such a block goes to where the coroutine resumes, then to where it is
+    // destroyed.
+    if (isa<CoroutineSuspendExpr>(TS) && T.Targets.size() == 2 &&
+        T.Targets[1] != Ids[&Cfg.getExit()])
+      B.Blocks[T.Targets[1]].DestroysCoroutine = true;
+  }
+  if (T.Targets.empty()) {
+    T.K = Terminator::Unreachable;
+    return;
+  }
+  if (T.Targets.size() == 1) {
+    T.K = Terminator::Goto;
+    return;
+  }
+  T.K = Terminator::Switch;
+  if (const auto *Cond =
+          dyn_cast_or_null<Expr>(Blk->getTerminatorCondition())) {
+    auto It = Values.find(Cond);
+    if (It != Values.end() && It->second.K != Value::None)
+      T.Condition = toOperand(It->second, Cond);
+  }
+}
+
+bool Builder::build(Stmt *BodyStmt) {
+  if (!BodyStmt)
+    return false;
+
+  // The copies a coroutine makes of its parameters, in order.
+  ArrayRef<const Stmt *> ParamCopies;
+  if (const auto *Coroutine = dyn_cast<CoroutineBodyStmt>(BodyStmt)) {
+    B.IsCoroutine = true;
+    ParamCopies = Coroutine->getParamMoves();
+    Promise = Coroutine->getPromiseDecl();
+    CoroutineEnd = Coroutine->getEndLoc();
+    BodyStmt = coroutineStatements(Ctx, Coroutine, CoroutineResult);
+    if (CoroutineResult && CoroutineResult->isPRValue() &&
+        !FD->getReturnType()->isReferenceType() &&
+        !CoroutineResult->getType()->isVoidType())
+      setTarget(CoroutineResult, {Target::Return});
+  }
+
+  std::unique_ptr<CFG> Cfg = CFG::buildCFG(FD, BodyStmt, &Ctx, cfgOptions());
+  if (!Cfg)
+    return false;
+
+  B.Function = FD;
+  if (const auto *FPT = FD->getType()->getAs<FunctionProtoType>())
+    SafeFunction = FPT->isSafe();
+  createSignatureLocals(ParamCopies);
+  prepareInitializers();
+  prepare(BodyStmt);
+  computeReturns(*Cfg, B);
+  numberBlocks(*Cfg);
+  findDeadArms(*Cfg);
+
+  const CFGBlock *Exit = &Cfg->getExit();
+  for (const CFGBlock *Blk : Order) {
+    lowerBlock(Blk);
+    if (Blk != Exit) {
+      setTerminator(*Cfg, Blk);
+      continue;
     }
-    if (T.Targets.empty()) {
-      T.K = Terminator::Unreachable;
-    } else if (T.Targets.size() == 1) {
-      T.K = Terminator::Goto;
-    } else {
-      T.K = Terminator::Switch;
-      if (const auto *Cond =
-              dyn_cast_or_null<Expr>(Blk->getTerminatorCondition())) {
-        auto It = Values.find(Cond);
-        if (It != Values.end() && It->second.K != Value::None)
-          T.Condition = toOperand(It->second, Cond);
-      }
-    }
+    // The function's own end location isn't set until its body is
+    // attached, after this check.
+    Cur->Term.K = Terminator::Return;
+    Cur->Term.Loc = BodyStmt->getEndLoc();
   }
 
   // A borrow of a thread_local variable, or of a temporary that lives as long
   // as one, ends by the time the function returns.
-  Cur = &B.Blocks[Ids[&Cfg->getExit()]];
+  Cur = &B.Blocks[Ids[Exit]];
   for (LocalId L = 0, E = B.Locals.size(); L != E; ++L)
     if (isThreadLocal(B.Locals[L]))
       emitPlaceStatement(Statement::StorageDead, Place(L),
