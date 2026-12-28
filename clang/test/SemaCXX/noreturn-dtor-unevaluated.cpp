@@ -59,3 +59,11 @@ int genericDefaultSelected() {
 int genericSelectedAssociation() {
   (void)(Return(), _Generic(0, long: 0, int: NoReturn().m()));
 } // no-warning: the selected association is evaluated
+
+int chooseExprNotChosen() {
+  (void)(Return(), __builtin_choose_expr(1, 0, NoReturn().m()));
+} // expected-warning {{non-void function does not return a value}}
+
+int chooseExprChosen() {
+  (void)(Return(), __builtin_choose_expr(1, NoReturn().m(), 0));
+} // no-warning: the chosen subexpression is evaluated
