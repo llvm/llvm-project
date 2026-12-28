@@ -786,15 +786,6 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       break;
     }
     case Intrinsic::canonicalize: {
-      FPClassTest InterestedSrcs = InterestedClasses;
-      // Subnormals flush to zero, and the NSZ flag may demand the other zero.
-      if (InterestedClasses & fcZero)
-        InterestedSrcs |= fcZero | fcSubnormal;
-
-      KnownFPClass KnownSrc;
-      computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedSrcs,
-                          KnownSrc, Q, Depth + 1);
-
       const Function *F = II->getFunction();
       const fltSemantics &Flt =
           II->getType()->getScalarType()->getFltSemantics();
@@ -802,6 +793,20 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
           F ? F->getDenormalMode(Flt) : DenormalMode::getDynamic();
 
       const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
+
+      FPClassTest InterestedSrcs = InterestedClasses;
+      // Subnormals flush to zero, and the NSZ flag may demand the other zero.
+      if (InterestedClasses & fcZero) {
+        if (Mode != DenormalMode::getIEEE())
+          InterestedSrcs |= fcSubnormal;
+        if (HasNSZ)
+          InterestedSrcs |= fcZero;
+      }
+
+      KnownFPClass KnownSrc;
+      computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedSrcs,
+                          KnownSrc, Q, Depth + 1);
+
       Known = KnownFPClass::canonicalize(KnownSrc, Flt, Mode, HasNSZ);
       break;
     }

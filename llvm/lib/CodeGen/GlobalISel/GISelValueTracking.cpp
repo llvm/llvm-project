@@ -1729,20 +1729,25 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     break;
   }
   case TargetOpcode::G_FCANONICALIZE: {
-    FPClassTest InterestedSrcs = InterestedClasses;
-    // Subnormals flush to zero, and the NSZ flag may demand the other zero.
-    if (InterestedClasses & fcZero)
-      InterestedSrcs |= fcZero | fcSubnormal;
-
     Register Val = MI.getOperand(1).getReg();
-    KnownFPClass KnownSrc;
-    computeKnownFPClass(Val, DemandedElts, InterestedSrcs, KnownSrc, Depth + 1);
-
     LLT Ty = MRI.getType(Val).getScalarType();
     const fltSemantics &FPType = getFltSemanticForLLT(Ty);
     DenormalMode Mode = MF->getDenormalMode(FPType);
 
     const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+
+    FPClassTest InterestedSrcs = InterestedClasses;
+    // Subnormals flush to zero, and the NSZ flag may demand the other zero.
+    if (InterestedClasses & fcZero) {
+      if (Mode != DenormalMode::getIEEE())
+        InterestedSrcs |= fcSubnormal;
+      if (HasNSZ)
+        InterestedSrcs |= fcZero;
+    }
+
+    KnownFPClass KnownSrc;
+    computeKnownFPClass(Val, DemandedElts, InterestedSrcs, KnownSrc, Depth + 1);
+
     Known = KnownFPClass::canonicalize(KnownSrc, FPType, Mode, HasNSZ);
     break;
   }
