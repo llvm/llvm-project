@@ -479,3 +479,240 @@ define void @and_extract_subvector_not_combine_v4i64(ptr %pa, ptr %dst) nounwind
   store <2 x i64> %and, ptr %dst
   ret void
 }
+
+define <16 x i16> @and_not_combine_splatimm_i8_v16i16(<16 x i16> %a) nounwind {
+; CHECK-LABEL: and_not_combine_splatimm_i8_v16i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvrepli.b $xr1, -128
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+  %and = and <16 x i16> %a, splat (i16 -32640)
+  %xor = xor <16 x i16> %and, splat (i16 -32640)
+  ret <16 x i16> %xor
+}
+
+define <8 x i32> @and_not_combine_splatimm_i8_v8i32(<8 x i32> %a) nounwind {
+; CHECK-LABEL: and_not_combine_splatimm_i8_v8i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvrepli.b $xr1, -128
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+  %and = and <8 x i32> %a, splat (i32 -2139062144)
+  %xor = xor <8 x i32> %and, splat (i32 -2139062144)
+  ret <8 x i32> %xor
+}
+
+define <4 x i64> @and_not_combine_splatimm_i8_v4i64(<4 x i64> %a) nounwind {
+; CHECK-LABEL: and_not_combine_splatimm_i8_v4i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvrepli.b $xr1, -128
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+  %and = and <4 x i64> %a, splat (i64 -9187201950435737472)
+  %xor = xor <4 x i64> %and, splat (i64 -9187201950435737472)
+  ret <4 x i64> %xor
+}
+
+define <32 x i8> @and_not_combine_splatimm_i8_multiuse_v32i8(<32 x i8> %a, <32 x i8> %b) nounwind {
+; CHECK-LABEL: and_not_combine_splatimm_i8_multiuse_v32i8:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvrepli.b $xr2, -4
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr2
+; CHECK-NEXT:    xvandn.v $xr1, $xr1, $xr2
+; CHECK-NEXT:    xvadd.b $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+  %and.a = and <32 x i8> %a, splat (i8 -4)
+  %xor.a = xor <32 x i8> %and.a, splat (i8 -4)
+  %and.b = and <32 x i8> %b, splat (i8 -4)
+  %xor.b = xor <32 x i8> %and.b, splat (i8 -4)
+  %add = add <32 x i8> %xor.a, %xor.b
+  ret <32 x i8> %add
+}
+
+define <4 x i64> @and_not_combine_splatimm_i8_multiuse_v4i64(<4 x i64> %a, <4 x i64> %b) nounwind {
+; CHECK-LABEL: and_not_combine_splatimm_i8_multiuse_v4i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvrepli.b $xr2, -4
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr2
+; CHECK-NEXT:    xvandn.v $xr1, $xr1, $xr2
+; CHECK-NEXT:    xvadd.d $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+  %and.a = and <4 x i64> %a, splat (i64 -217020518514230020)
+  %xor.a = xor <4 x i64> %and.a, splat (i64 -217020518514230020)
+  %and.b = and <4 x i64> %b, splat (i64 -217020518514230020)
+  %xor.b = xor <4 x i64> %and.b, splat (i64 -217020518514230020)
+  %add = add <4 x i64> %xor.a, %xor.b
+  ret <4 x i64> %add
+}
+
+define <32 x i8> @not_and_not_combine_splatimm_i8_v32i8(<32 x i8> %a) nounwind {
+; CHECK-LABEL: not_and_not_combine_splatimm_i8_v32i8:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvori.b $xr0, $xr0, 240
+; CHECK-NEXT:    ret
+  %not = xor <32 x i8> %a, splat (i8 -1)
+  %and = and <32 x i8> %not, splat (i8 15)
+  %xor = xor <32 x i8> %and, splat (i8 -1)
+  ret <32 x i8> %xor
+}
+
+define <16 x i16> @not_and_not_combine_splatimm_i8_v16i16(<16 x i16> %a) nounwind {
+; CHECK-LABEL: not_and_not_combine_splatimm_i8_v16i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvrepli.b $xr1, 15
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvxori.b $xr0, $xr0, 255
+; CHECK-NEXT:    ret
+  %not = xor <16 x i16> %a, splat (i16 -1)
+  %and = and <16 x i16> %not, splat (i16 3855)
+  %xor = xor <16 x i16> %and, splat (i16 -1)
+  ret <16 x i16> %xor
+}
+
+define <8 x i32> @not_and_not_combine_splatimm_i8_v8i32(<8 x i32> %a) nounwind {
+; CHECK-LABEL: not_and_not_combine_splatimm_i8_v8i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvrepli.b $xr1, 15
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvxori.b $xr0, $xr0, 255
+; CHECK-NEXT:    ret
+  %not = xor <8 x i32> %a, splat (i32 -1)
+  %and = and <8 x i32> %not, splat (i32 252645135)
+  %xor = xor <8 x i32> %and, splat (i32 -1)
+  ret <8 x i32> %xor
+}
+
+define <4 x i64> @not_and_not_combine_splatimm_i8_v4i64(<4 x i64> %a) nounwind {
+; CHECK-LABEL: not_and_not_combine_splatimm_i8_v4i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvrepli.b $xr1, 15
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvxori.b $xr0, $xr0, 255
+; CHECK-NEXT:    ret
+  %not = xor <4 x i64> %a, splat (i64 -1)
+  %and = and <4 x i64> %not, splat (i64 1085102592571150095)
+  %xor = xor <4 x i64> %and, splat (i64 -1)
+  ret <4 x i64> %xor
+}
+
+define <32 x i8> @and_not_or_combine_splatimm_i8_v32i8(<32 x i8> %a) nounwind {
+; CHECK-LABEL: and_not_or_combine_splatimm_i8_v32i8:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvnori.b $xr0, $xr0, 243
+; CHECK-NEXT:    ret
+  %or = or <32 x i8> %a, splat (i8 3)
+  %not = xor <32 x i8> %or, splat (i8 -1)
+  %and = and <32 x i8> %not, splat (i8 15)
+  ret <32 x i8> %and
+}
+
+define <16 x i16> @and_not_or_combine_splatimm_i8_v16i16(<16 x i16> %a) nounwind {
+; CHECK-LABEL: and_not_or_combine_splatimm_i8_v16i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvori.b $xr0, $xr0, 3
+; CHECK-NEXT:    xvrepli.b $xr1, 15
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+  %or = or <16 x i16> %a, splat (i16 771)
+  %not = xor <16 x i16> %or, splat (i16 -1)
+  %and = and <16 x i16> %not, splat (i16 3855)
+  ret <16 x i16> %and
+}
+
+define <8 x i32> @and_not_or_combine_splatimm_i8_v8i32(<8 x i32> %a) nounwind {
+; CHECK-LABEL: and_not_or_combine_splatimm_i8_v8i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvori.b $xr0, $xr0, 3
+; CHECK-NEXT:    xvrepli.b $xr1, 15
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+  %or = or <8 x i32> %a, splat (i32 50529027)
+  %not = xor <8 x i32> %or, splat (i32 -1)
+  %and = and <8 x i32> %not, splat (i32 252645135)
+  ret <8 x i32> %and
+}
+
+define <4 x i64> @and_not_or_combine_splatimm_i8_v4i64(<4 x i64> %a) nounwind {
+; CHECK-LABEL: and_not_or_combine_splatimm_i8_v4i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvori.b $xr0, $xr0, 3
+; CHECK-NEXT:    xvrepli.b $xr1, 15
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+  %or = or <4 x i64> %a, splat (i64 217020518514230019)
+  %not = xor <4 x i64> %or, splat (i64 -1)
+  %and = and <4 x i64> %not, splat (i64 1085102592571150095)
+  ret <4 x i64> %and
+}
+
+;; The merged constant would not be a splat of bytes and is expensive to load.
+define <8 x i32> @and_not_or_not_combine_splatimm_v8i32(<8 x i32> %a) nounwind {
+; CHECK-LABEL: and_not_or_not_combine_splatimm_v8i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvbitseti.w $xr0, $xr0, 0
+; CHECK-NEXT:    xvrepli.b $xr1, 15
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+  %or = or <8 x i32> %a, splat (i32 1)
+  %not = xor <8 x i32> %or, splat (i32 -1)
+  %and = and <8 x i32> %not, splat (i32 252645135)
+  ret <8 x i32> %and
+}
+
+define <32 x i8> @not_xor_and_not_combine_splatimm_i8_v32i8(<32 x i8> %a, <32 x i8> %b) nounwind {
+; CHECK-LABEL: not_xor_and_not_combine_splatimm_i8_v32i8:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvori.b $xr0, $xr0, 240
+; CHECK-NEXT:    xvxor.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+  %not = xor <32 x i8> %a, splat (i8 -1)
+  %and = and <32 x i8> %not, splat (i8 15)
+  %xor = xor <32 x i8> %and, %b
+  %res = xor <32 x i8> %xor, splat (i8 -1)
+  ret <32 x i8> %res
+}
+
+define <16 x i16> @not_xor_and_not_combine_splatimm_i8_v16i16(<16 x i16> %a, <16 x i16> %b) nounwind {
+; CHECK-LABEL: not_xor_and_not_combine_splatimm_i8_v16i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvrepli.b $xr2, 15
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr2
+; CHECK-NEXT:    xvxor.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvxori.b $xr0, $xr0, 255
+; CHECK-NEXT:    ret
+  %not = xor <16 x i16> %a, splat (i16 -1)
+  %and = and <16 x i16> %not, splat (i16 3855)
+  %xor = xor <16 x i16> %and, %b
+  %res = xor <16 x i16> %xor, splat (i16 -1)
+  ret <16 x i16> %res
+}
+
+define <8 x i32> @not_xor_and_not_combine_splatimm_i8_v8i32(<8 x i32> %a, <8 x i32> %b) nounwind {
+; CHECK-LABEL: not_xor_and_not_combine_splatimm_i8_v8i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvrepli.b $xr2, 15
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr2
+; CHECK-NEXT:    xvxor.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvxori.b $xr0, $xr0, 255
+; CHECK-NEXT:    ret
+  %not = xor <8 x i32> %a, splat (i32 -1)
+  %and = and <8 x i32> %not, splat (i32 252645135)
+  %xor = xor <8 x i32> %and, %b
+  %res = xor <8 x i32> %xor, splat (i32 -1)
+  ret <8 x i32> %res
+}
+
+define <4 x i64> @not_xor_and_not_combine_splatimm_i8_v4i64(<4 x i64> %a, <4 x i64> %b) nounwind {
+; CHECK-LABEL: not_xor_and_not_combine_splatimm_i8_v4i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvrepli.b $xr2, 15
+; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr2
+; CHECK-NEXT:    xvxor.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvxori.b $xr0, $xr0, 255
+; CHECK-NEXT:    ret
+  %not = xor <4 x i64> %a, splat (i64 -1)
+  %and = and <4 x i64> %not, splat (i64 1085102592571150095)
+  %xor = xor <4 x i64> %and, %b
+  %res = xor <4 x i64> %xor, splat (i64 -1)
+  ret <4 x i64> %res
+}
