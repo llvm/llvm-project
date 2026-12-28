@@ -1575,3 +1575,19 @@ define i32 @shl_sub_ashr(i32 %x, i32 %c, i32 %y) {
 declare void @use(i32)
 declare void @use8(i8)
 declare void @use64(i64)
+
+define i8 @ashr_shl_add_nsw_var_shift_multi_use(i8 %x, i8 %z) {
+; CHECK-LABEL: define i8 @ashr_shl_add_nsw_var_shift_multi_use(
+; CHECK-SAME: i8 [[X:%.*]], i8 [[Z:%.*]]) {
+; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X]], [[Z]]
+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i8 [[SHL]], 40
+; CHECK-NEXT:    call void @use8(i8 [[ADD]])
+; CHECK-NEXT:    [[R:%.*]] = ashr i8 [[ADD]], [[Z]]
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %shl = shl nsw i8 %x, %z
+  %add = add nsw i8 %shl, 40
+  call void @use8(i8 %add)
+  %r = ashr i8 %add, %z
+  ret i8 %r
+}
