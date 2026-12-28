@@ -1,0 +1,11 @@
+# REQUIRES: x86-registered-target
+# RUN: cp %S/Inputs/global_prefixes.ll %t.ll
+# RUN: %update_test_checks %t.ll --check-globals
+# RUN: FileCheck %s < %t.ll
+
+# Prefixes used only for attribute checks must not appear in the unused list.
+# CHECK: ; SSE2: attributes
+# CHECK: ; AVX2: attributes
+# CHECK: ;; NOTE: These prefixes are unused
+# CHECK-NEXT: ; UNUSED: {{.*}}
+# CHECK-NOT: ;
