@@ -13,9 +13,14 @@
 #ifndef LLVM_LIB_TARGET_RISCV_RISCVMACHINESCHEDULER_H
 #define LLVM_LIB_TARGET_RISCV_RISCVMACHINESCHEDULER_H
 
+#include "RISCVRegPressure.h"
 #include "RISCVSubtarget.h"
 #include "RISCVVSETVLIInfoAnalysis.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/MachineScheduler.h"
+#include <memory>
+#include <utility>
 
 namespace llvm {
 
@@ -43,6 +48,46 @@ protected:
   void enterMBB(MachineBasicBlock *MBB) override;
   void leaveMBB() override;
   void schedNode(SUnit *SU, bool IsTopNode) override;
+};
+
+using RISCVRegionBoundaries =
+    std::pair<MachineBasicBlock::iterator, MachineBasicBlock::iterator>;
+
+/// Custom ScheduleDAGMILive for RISC-V, modeled after GCNScheduleDAGMILive.
+/// Collects scheduling regions, computes batch LiveIns and baseline real
+/// RISCVRegPressure, and reverts region schedules that strictly worsen spill
+/// or fixed-register conflict risk.
+class RISCVScheduleDAGMILive final : public ScheduleDAGMILive {
+  const RISCVSubtarget &ST;
+  const RISCVOptions &CLOpts;
+  RISCVRegFileInfo RFI;
+
+  SmallVector<RISCVRegionBoundaries, 32> Regions;
+  SmallVector<RISCVLiveRegSet, 32> LiveIns;
+  SmallVector<RISCVRegPressure, 32> Pressure;
+
+  DenseMap<const MachineBasicBlock *, RISCVLiveRegSet> MBBLiveIns;
+  DenseMap<MachineInstr *, RISCVLiveRegSet> BBLiveInMap;
+
+  DenseMap<MachineInstr *, RISCVLiveRegSet> getRegionLiveInMap() const;
+
+  void computeBlockPressure(unsigned RegionIdx, const MachineBasicBlock *MBB);
+  RISCVRegPressure getRealRegPressure(unsigned RegionIdx) const;
+
+  void modifyRegionSchedule(unsigned RegionIdx,
+                            ArrayRef<MachineInstr *> MIOrder);
+
+  bool shouldRevertScheduling(const RISCVRegPressure &Before,
+                              const RISCVRegPressure &After) const;
+
+  void scheduleRegionsWithRISCVRP();
+
+public:
+  RISCVScheduleDAGMILive(MachineSchedContext *C,
+                         std::unique_ptr<MachineSchedStrategy> S);
+
+  void schedule() override;
+  void finalizeSchedule() override;
 };
 
 } // end namespace llvm

@@ -22,6 +22,7 @@
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBundle.h"
+#include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/RegisterPressure.h"
 #include "llvm/InitializePasses.h"
@@ -888,6 +889,74 @@ RISCVLiveRegSet llvm::getRISCVLiveRegs(SlotIndex SI, LiveIntervals &LIS,
   return LiveRegs;
 }
 
+DenseMap<MachineInstr *, RISCVLiveRegSet>
+llvm::getRISCVLiveRegMap(ArrayRef<MachineInstr *> Instrs, bool After,
+                         LiveIntervals &LIS, const RISCVRegFileInfo &RFI) {
+  DenseMap<MachineInstr *, RISCVLiveRegSet> LiveRegMap;
+  if (Instrs.empty())
+    return LiveRegMap;
+
+  std::vector<SlotIndex> Indexes;
+  Indexes.reserve(Instrs.size());
+  auto &SII = *LIS.getSlotIndexes();
+  for (MachineInstr *I : Instrs) {
+    assert(!I->isDebugInstr() && "Expected non-debug instruction");
+    SlotIndex SI = SII.getInstructionIndex(*I);
+    Indexes.push_back(After ? SI.getDeadSlot() : SI.getBaseIndex());
+  }
+  llvm::sort(Indexes);
+  Indexes.erase(std::unique(Indexes.begin(), Indexes.end()), Indexes.end());
+
+  const MachineRegisterInfo &MRI = Instrs.front()->getMF()->getRegInfo();
+  const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
+  SmallVector<SlotIndex, 32> LiveIdxs, SRLiveIdxs;
+
+  for (unsigned I = 0, E = MRI.getNumVirtRegs(); I != E; ++I) {
+    Register Reg = Register::index2VirtReg(I);
+    if (!LIS.hasInterval(Reg))
+      continue;
+    const RISCVRegClassAllocInfo &Info = RFI.getRCInfo(MRI.getRegClass(Reg));
+    if (Info.Kind == RISCVRegPressure::TOTAL_KINDS || Info.NumValidRegs == 0)
+      continue;
+
+    const LiveInterval &LI = LIS.getInterval(Reg);
+    LiveIdxs.clear();
+    if (!LI.findIndexesLiveAt(Indexes, std::back_inserter(LiveIdxs)))
+      continue;
+    if (!LI.hasSubRanges()) {
+      LaneBitmask MaxMask = MRI.getMaxLaneMaskForVReg(Reg);
+      for (SlotIndex SI : LiveIdxs)
+        LiveRegMap[SII.getInstructionFromIndex(SI)].VirtRegs[Reg] = MaxMask;
+    } else {
+      for (const auto &S : LI.subranges()) {
+        SRLiveIdxs.clear();
+        S.findIndexesLiveAt(LiveIdxs, std::back_inserter(SRLiveIdxs));
+        for (SlotIndex SI : SRLiveIdxs)
+          LiveRegMap[SII.getInstructionFromIndex(SI)].VirtRegs[Reg] |=
+              S.LaneMask;
+      }
+    }
+  }
+
+  for (unsigned U = 0, EU = TRI.getNumRegUnits(); U != EU; ++U) {
+    MCRegUnit Unit = static_cast<MCRegUnit>(U);
+    auto [Kind, Idx] = RFI.getUnitInfo(Unit);
+    if (Kind == RISCVRegPressure::TOTAL_KINDS)
+      continue;
+    if (!isPhysUnitUsed(Unit, LIS, MRI, TRI))
+      continue;
+    const LiveRange &LR = LIS.getRegUnit(Unit);
+    LiveIdxs.clear();
+    if (!LR.findIndexesLiveAt(Indexes, std::back_inserter(LiveIdxs)))
+      continue;
+    for (SlotIndex SI : LiveIdxs)
+      LiveRegMap[SII.getInstructionFromIndex(SI)].PhysMasks[Kind] |=
+          (RegUnitBitmask(1) << Idx);
+  }
+
+  return LiveRegMap;
+}
+
 RISCVRegPressure llvm::getRISCVRegPressure(const MachineRegisterInfo &MRI,
                                            const RISCVLiveRegSet &LiveRegs,
                                            const RISCVRegFileInfo &RFI,
@@ -1551,3 +1620,91 @@ bool RISCVRegPressurePrinter::runOnMachineFunction(MachineFunction &MF) {
   OS << "...\n";
   return false;
 }
+
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+LLVM_DUMP_METHOD void llvm::dumpMaxRISCVRegPressure(
+    MachineFunction &MF, RISCVRegPressure::RegKind Kind, LiveIntervals &LIS,
+    const MachineLoopInfo *MLI, const RISCVRegFileInfo *ExtRFI) {
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  const TargetRegisterInfo *TRI = MRI.getTargetRegisterInfo();
+  RISCVRegFileInfo LocalRFI;
+  const RISCVRegFileInfo *RFI = ExtRFI;
+  if (!RFI || !RFI->isInitialized()) {
+    LocalRFI.init(MF);
+    RFI = &LocalRFI;
+  }
+
+  auto &OS = dbgs();
+  const char *RegName = RISCVRegPressure::getName(Kind);
+
+  unsigned MaxNumRegs = 0;
+  const MachineInstr *MaxPressureMI = nullptr;
+  RISCVUpwardRPTracker RPT(LIS);
+  for (const MachineBasicBlock &MBB : MF) {
+    if (MBB.empty())
+      continue;
+    RPT.reset(MF, LIS.getSlotIndexes()->getMBBEndIdx(&MBB).getPrevSlot(), *RFI);
+    for (const MachineInstr &MI : reverse(MBB)) {
+      if (MI.isDebugInstr())
+        continue;
+      RPT.resetMaxPressure();
+      RPT.recede(MI);
+      unsigned InstrMax = RPT.getMaxPressure().getNumRegs(Kind);
+      if (InstrMax > MaxNumRegs) {
+        MaxNumRegs = InstrMax;
+        MaxPressureMI = &MI;
+      }
+    }
+  }
+
+  if (!MaxPressureMI) {
+    OS << "\n*** No " << RegName << " pressure in " << MF.getName() << " ***\n";
+    return;
+  }
+
+  SlotIndex MISlot = LIS.getInstructionIndex(*MaxPressureMI);
+  SlotIndex ECSlot = MISlot.getRegSlot(true);
+  SlotIndex RSlot = MISlot.getRegSlot(false);
+  auto ECLiveSet = getRISCVLiveRegs(ECSlot, LIS, MRI, *RFI, Kind);
+  auto RLiveSet = getRISCVLiveRegs(RSlot, LIS, MRI, *RFI, Kind);
+  unsigned ECNumRegs =
+      getRISCVRegPressure(MRI, ECLiveSet, *RFI).getNumRegs(Kind);
+  unsigned RNumRegs = getRISCVRegPressure(MRI, RLiveSet, *RFI).getNumRegs(Kind);
+  auto *LiveSet = ECNumRegs > RNumRegs ? &ECLiveSet : &RLiveSet;
+  SlotIndex MaxPressureSlot = ECNumRegs > RNumRegs ? ECSlot : RSlot;
+
+  auto printLoc = [&](const MachineBasicBlock *MBB, SlotIndex SI) {
+    return Printable([&, MBB, SI](raw_ostream &OS) {
+      OS << SI << ':' << printMBBReference(*MBB);
+      if (MLI)
+        if (const MachineLoop *ML = MLI->getLoopFor(MBB))
+          OS << " (LoopHdr " << printMBBReference(*ML->getHeader())
+             << ", Depth " << ML->getLoopDepth() << ")";
+    });
+  };
+
+  OS << "\n*** Register pressure info (" << RegName << "s) for " << MF.getName()
+     << " ***\n";
+  OS << "Max pressure is " << MaxNumRegs << ' ' << RegName << "s at "
+     << printLoc(MaxPressureMI->getParent(), MaxPressureSlot) << ": "
+     << *MaxPressureMI;
+
+  for (auto [RegNum, LaneMask] : LiveSet->VirtRegs) {
+    Register Reg(RegNum);
+    RISCVRegPressure RP;
+    RP.inc(Reg, LaneBitmask::getNone(), LaneMask, MRI, *RFI);
+    OS << "  " << printReg(Reg, TRI) << ':'
+       << TRI->getRegClassName(MRI.getRegClass(Reg)) << ", LiveMask "
+       << PrintLaneMask(LaneMask) << " (" << RP.getNumRegs(Kind) << ' '
+       << RegName << "s)\n";
+  }
+  RegUnitBitmask PM = LiveSet->PhysMasks[Kind];
+  while (PM) {
+    unsigned Idx = llvm::countr_zero(PM);
+    MCRegister Phys = getPhysRegForKindIdx(Kind, Idx);
+    OS << "  " << printReg(Phys, TRI) << " (fixed physical " << RegName
+       << ")\n";
+    PM &= PM - 1;
+  }
+}
+#endif

@@ -25,6 +25,7 @@
 #define LLVM_LIB_TARGET_RISCV_RISCVREGPRESSURE_H
 
 #include "RISCVRegisterInfo.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/LiveIntervals.h"
@@ -40,6 +41,7 @@
 namespace llvm {
 
 class MachineFunction;
+class MachineLoopInfo;
 class MachineRegisterInfo;
 class RISCVRegFileInfo;
 class raw_ostream;
@@ -340,6 +342,7 @@ public:
   const RISCVRegPressure &getMaxPressure() const { return MaxPressure; }
   void resetMaxPressure() { MaxPressure = CurPressure; }
   RISCVRegPressure getPressure() const { return CurPressure; }
+  LiveRegSet moveLiveRegs() { return std::move(LiveRegs); }
 };
 
 //===----------------------------------------------------------------------===//
@@ -412,6 +415,27 @@ RISCVLiveRegSet getRISCVLiveRegs(
     const RISCVRegFileInfo &RFI,
     RISCVRegPressure::RegKind RegKind = RISCVRegPressure::TOTAL_KINDS);
 
+/// Computes a batch map MachineInstr* -> LiveRegSet (virtual + physical) for
+/// all instructions in \p Instrs, either before (\p After == false) or after
+/// (\p After == true) each instruction.
+DenseMap<MachineInstr *, RISCVLiveRegSet>
+getRISCVLiveRegMap(ArrayRef<MachineInstr *> Instrs, bool After,
+                   LiveIntervals &LIS, const RISCVRegFileInfo &RFI);
+
+inline RISCVLiveRegSet getRISCVLiveRegsAfter(const MachineInstr &MI,
+                                             LiveIntervals &LIS,
+                                             const RISCVRegFileInfo &RFI) {
+  return getRISCVLiveRegs(LIS.getInstructionIndex(MI).getDeadSlot(), LIS,
+                          MI.getMF()->getRegInfo(), RFI);
+}
+
+inline RISCVLiveRegSet getRISCVLiveRegsBefore(const MachineInstr &MI,
+                                              LiveIntervals &LIS,
+                                              const RISCVRegFileInfo &RFI) {
+  return getRISCVLiveRegs(LIS.getInstructionIndex(MI).getBaseIndex(), LIS,
+                          MI.getMF()->getRegInfo(), RFI);
+}
+
 RISCVRegPressure getRISCVRegPressure(const MachineRegisterInfo &MRI,
                                      const RISCVLiveRegSet &LiveRegs,
                                      const RISCVRegFileInfo &RFI,
@@ -433,6 +457,13 @@ struct RISCVRegPressurePrinter : public MachineFunctionPass {
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 };
+
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+void dumpMaxRISCVRegPressure(MachineFunction &MF,
+                             RISCVRegPressure::RegKind Kind, LiveIntervals &LIS,
+                             const MachineLoopInfo *MLI,
+                             const RISCVRegFileInfo *ExtRFI = nullptr);
+#endif
 
 } // end namespace llvm
 

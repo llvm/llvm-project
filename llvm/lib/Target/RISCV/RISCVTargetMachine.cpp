@@ -226,7 +226,9 @@ bool RISCVTargetMachine::isNoopAddrSpaceCast(const DataLayout &DL,
 ScheduleDAGInstrs *
 RISCVTargetMachine::createMachineScheduler(MachineSchedContext *C) const {
   const RISCVSubtarget &ST = C->MF->getSubtarget<RISCVSubtarget>();
-  ScheduleDAGMILive *DAG = createSchedLive<RISCVPreRAMachineSchedStrategy>(C);
+  ScheduleDAGMILive *DAG = new RISCVScheduleDAGMILive(
+      C, std::make_unique<RISCVPreRAMachineSchedStrategy>(C));
+  DAG->addMutation(createCopyConstrainDAGMutation(DAG->TII));
 
   // Add MacroFusion mutation first with a higher priority than later clustering
   const auto &MacroFusions = ST.getMacroFusions();

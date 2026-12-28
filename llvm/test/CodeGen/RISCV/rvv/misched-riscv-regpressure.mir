@@ -1,0 +1,87 @@
+# RUN: llc -mtriple=riscv64 -mattr=+v -run-pass=machine-scheduler -riscv-use-reg-pressure-tracker=true -riscv-rp-revert-schedule=true -riscv-vector-mask-mutation=false -verify-machineinstrs -verify-misched -o - %s | FileCheck %s
+# RUN: llc -mtriple=riscv64 -mattr=+v -run-pass=machine-scheduler -riscv-use-reg-pressure-tracker=true -riscv-rp-revert-schedule=true -riscv-vector-mask-mutation=false -riscv-print-max-rp-before-sched=true -riscv-print-max-rp-after-sched=true -verify-machineinstrs -verify-misched -o /dev/null %s 2>&1 | FileCheck %s --check-prefix=MAXRP
+# RUN: llc -mtriple=riscv64 -mattr=+v -run-pass=machine-scheduler -riscv-use-reg-pressure-tracker=false -verify-machineinstrs -o /dev/null %s
+
+# Test RISCVScheduleDAGMILive batch LiveIn computation, multi-region and
+# single-successor block tracking, schedule revert when scheduling introduces a
+# fixed-register (VMV0) conflict, and max register pressure diagnostics.
+
+---
+name: revert_vmv0_conflict
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $v8, $v9, $v10, $v11
+    ; Original order has zero VMV0 overlap (FCNF=0). If GenericScheduler
+    ; reorders the two vmv0 COPYs to overlap (FCNF=1), RISCVScheduleDAGMILive
+    ; detects the regression and reverts the region schedule cleanly.
+    ; CHECK-LABEL: name: revert_vmv0_conflict
+    ; CHECK: [[M1:%[0-9]+]]:vmv0 = COPY
+    ; CHECK-NOT: :vmv0 = COPY
+    ; CHECK: %{{[0-9]+}}:vrnov0 = PseudoVMERGE_VIM_M1 {{.*}}, [[M1]],
+    ; CHECK: [[M2:%[0-9]+]]:vmv0 = COPY
+    ; CHECK-NOT: :vmv0 = COPY
+    ; CHECK: %{{[0-9]+}}:vrnov0 = PseudoVMERGE_VIM_M1 {{.*}}, [[M2]],
+    ; MAXRP: *** Register pressure info (VRs) for revert_vmv0_conflict ***
+    ; MAXRP: Max pressure is {{[0-9]+}} VRs at
+    %0:vr = COPY $v8
+    %1:vr = COPY $v9
+    %2:vrnov0 = COPY $v10
+    %3:vrnov0 = COPY $v11
+    %4:vmv0 = COPY %0
+    %6:vrnov0 = PseudoVMERGE_VIM_M1 undef $noreg, %2, 1, %4, 1, 3
+    %5:vmv0 = COPY %1
+    %7:vrnov0 = PseudoVMERGE_VIM_M1 undef $noreg, %3, 1, %5, 1, 3
+    %8:vr = PseudoVADD_VV_M1 undef $noreg, %6, %7, 1, 3, 0
+    $v0 = COPY %8
+    PseudoRET implicit $v0
+...
+---
+name: multi_region_call_and_dbg_value
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $v8, $v9, $v10, $v11
+    ; Two regions separated by PseudoCALL with a DBG_VALUE and single-successor
+    ; transition to bb.1; both regions must preserve non-overlapping VMV0 live
+    ; ranges and pass MachineVerifier / -verify-misched.
+    ; CHECK-LABEL: name: multi_region_call_and_dbg_value
+    ; CHECK: [[M1:%[0-9]+]]:vmv0 = COPY
+    ; CHECK-NOT: :vmv0 = COPY
+    ; CHECK: %{{[0-9]+}}:vrnov0 = PseudoVMERGE_VIM_M1 {{.*}}, [[M1]],
+    ; CHECK: [[M2:%[0-9]+]]:vmv0 = COPY
+    ; CHECK-NOT: :vmv0 = COPY
+    ; CHECK: %{{[0-9]+}}:vrnov0 = PseudoVMERGE_VIM_M1 {{.*}}, [[M2]],
+    ; CHECK: PseudoCALL
+    ; CHECK: [[M3:%[0-9]+]]:vmv0 = COPY
+    ; CHECK-NOT: :vmv0 = COPY
+    ; CHECK: %{{[0-9]+}}:vrnov0 = PseudoVMERGE_VIM_M1 {{.*}}, [[M3]],
+    ; CHECK: [[M4:%[0-9]+]]:vmv0 = COPY
+    ; CHECK-NOT: :vmv0 = COPY
+    ; CHECK: %{{[0-9]+}}:vrnov0 = PseudoVMERGE_VIM_M1 {{.*}}, [[M4]],
+    %0:vr = COPY $v8
+    %1:vr = COPY $v9
+    %2:vrnov0 = COPY $v10
+    %3:vrnov0 = COPY $v11
+    DBG_VALUE %0, 0
+    %4:vmv0 = COPY %0
+    %6:vrnov0 = PseudoVMERGE_VIM_M1 undef $noreg, %2, 1, %4, 1, 3
+    %5:vmv0 = COPY %1
+    %7:vrnov0 = PseudoVMERGE_VIM_M1 undef $noreg, %3, 1, %5, 1, 3
+    %8:vr = PseudoVADD_VV_M1 undef $noreg, %6, %7, 1, 3, 0
+    $v8 = COPY %8
+    PseudoCALL target-flags(riscv-call) &callee, csr_ilp32_lp64, implicit-def dead $x1, implicit $v8, implicit-def $x2, implicit-def $v8
+    %9:vr = COPY $v8
+    %10:vrnov0 = COPY %9
+    %11:vmv0 = COPY %9
+    %13:vrnov0 = PseudoVMERGE_VIM_M1 undef $noreg, %10, 2, %11, 1, 3
+    %12:vmv0 = COPY %9
+    %14:vrnov0 = PseudoVMERGE_VIM_M1 undef $noreg, %10, 3, %12, 1, 3
+    %15:vr = PseudoVADD_VV_M1 undef $noreg, %13, %14, 1, 3, 0
+    PseudoBR %bb.1
+
+  bb.1:
+    %16:vr = PseudoVADD_VV_M1 undef $noreg, %15, %15, 1, 3, 0
+    $v8 = COPY %16
+    PseudoRET implicit $v8
+...
