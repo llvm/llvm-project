@@ -19,9 +19,11 @@
 namespace llvm::ubi {
 Frame::Frame(Function &F, CallBase *CallSite, Frame *LastFrame,
              ArrayRef<AnyValue> Args, AnyValue &RetVal,
-             const TargetLibraryInfoImpl &TLIImpl)
+             const TargetLibraryInfoImpl &TLIImpl,
+             CapturedProvenanceList CapturedProvenances)
     : Func(F), LastFrame(LastFrame), CallSite(CallSite), Args(Args),
-      RetVal(RetVal), TLI(TLIImpl, &F) {
+      RetVal(RetVal), TLI(TLIImpl, &F),
+      CapturedProvenances(std::move(CapturedProvenances)) {
   assert((Args.size() == F.arg_size() ||
           (F.isVarArg() && Args.size() >= F.arg_size())) &&
          "Expected enough arguments to call the function.");
@@ -60,14 +62,17 @@ void ExecutorBase::reportErrorString(StringRef Msg) {
 std::pair<MemoryObject *, uint64_t>
 ExecutorBase::verifyMemAccess(const Pointer &Ptr, uint64_t AccessSize,
                               Align Alignment, bool IsStore) {
-  auto *MO = Ctx.checkProvenance(Ptr, [](const Provenance &) {
-    // TODO: check provenance
+  auto *MO = Ctx.checkProvenance(Ptr, [IsStore](const Provenance &Prov) {
+    ModRefInfo MR = Prov.getCapability();
+    if (IsStore ? !isModSet(MR) : !isRefSet(MR))
+      return false;
+
     // TODO: check inrange(S, E)
     return true;
   });
   if (!MO) {
-    reportImmediateUB()
-        << "Invalid memory access via a pointer with nullary provenance.";
+    reportImmediateUB() << "Invalid memory access via " << Ptr << ": missing "
+                        << (IsStore ? "mod" : "ref") << " capability.";
     return {};
   }
   const APInt &Address = Ptr.address();

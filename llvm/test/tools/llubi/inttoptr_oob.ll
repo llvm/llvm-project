@@ -26,5 +26,5 @@ define void @main() {
 ; CHECK-NEXT:   %ptr_inbounds_oob = getelementptr inbounds i8, ptr %ptr, i64 5 => poison
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   store i64 0, ptr %ptr_oob, align 4 at @main <stdin>:16
-; CHECK-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; CHECK-NEXT: Immediate UB detected: Invalid memory access via ptr 0xD [wildcard]: missing mod capability.
 ; CHECK-NEXT: error: Execution of function 'main' failed.

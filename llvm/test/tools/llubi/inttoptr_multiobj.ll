@@ -36,5 +36,5 @@ define void @main() {
 ; CHECK-NEXT:   store i32 0, ptr %p, align 4
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   store i16 0, ptr %gep2, align 2 at @main <stdin>:23
-; CHECK-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; CHECK-NEXT: Immediate UB detected: Invalid memory access via ptr 0x12 [alloc2 + 2]: missing mod capability.
 ; CHECK-NEXT: error: Execution of function 'main' failed.

@@ -11,5 +11,5 @@ define i32 @main() {
 ; CHECK: Entering function: main
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   %1 = call i32 @puts(ptr null) at @main <stdin>:7
-; CHECK-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; CHECK-NEXT: Immediate UB detected: Invalid memory access via ptr 0x0 [nullary]: missing ref capability.
 ; CHECK-NEXT: error: Execution of function 'main' failed.
