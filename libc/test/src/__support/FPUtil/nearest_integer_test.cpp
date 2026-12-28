@@ -39,9 +39,15 @@ template <typename T> void test_all_rounding_modes() {
       {T(-1.75), T(-2.0)},  {T(2.0), T(2.0)},       {T(-2.0), T(-2.0)},
       {T(1.0e6), T(1.0e6)}, {T(-1.0e6), T(-1.0e6)},
   };
-  constexpr RoundingMode MODES[] = {RoundingMode::Nearest, RoundingMode::Upward,
-                                    RoundingMode::Downward,
-                                    RoundingMode::TowardZero};
+  // With LIBC_MATH_ASSUME_ROUND_NEAREST_ONLY, only round-to-nearest is tested.
+  constexpr RoundingMode MODES[] = {
+      RoundingMode::Nearest,
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+      RoundingMode::Upward,
+      RoundingMode::Downward,
+      RoundingMode::TowardZero,
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+  };
   for (RoundingMode mode : MODES) {
     ForceRoundingMode r(mode);
     if (!r.success)
@@ -59,7 +65,6 @@ template <typename T> void test_all_rounding_modes() {
 
 } // anonymous namespace
 
-#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 TEST(LlvmLibcNearestIntegerTest, FloatAllRoundingModes) {
   test_all_rounding_modes<float>();
 }
@@ -67,4 +72,3 @@ TEST(LlvmLibcNearestIntegerTest, FloatAllRoundingModes) {
 TEST(LlvmLibcNearestIntegerTest, DoubleAllRoundingModes) {
   test_all_rounding_modes<double>();
 }
-#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
