@@ -489,6 +489,15 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   expression into account where possible. This can improve devirtualization
   when `-fwhole-program-vtables` or `-fdevirtualize-speculatively` is used.
 
+- Reduced BMIs no longer contain the implicit instantiations of templates from
+  the global module fragment that only the module unit's own code needs, such
+  as instantiations used only by the bodies of non-inline functions. Importers
+  that need one instantiate it themselves. This makes reduced BMIs smaller and
+  usually makes translation units that import them faster to compile. Modules can
+  instantiate commonly used specializations for their importers; see
+  {doc}`StandardCPlusPlusModules`. The previous behavior can be restored with
+  `-Xclang -fno-modules-elide-unused-gmf-instantiations`.
+
 ### New Compiler Flags
 
 - Added `--[no-]offload-embed-virtual-arch` for device offloading, which
@@ -594,6 +603,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   source file name into the names of functions with internal linkage, profiles
   collected with these flags by older compilers may no longer match such
   functions.
+
+- `-ffile-prefix-map` is now also applied to the source file paths recorded in
+  the BMIs of C++20 named modules. This lets BMIs built in different build
+  directories be bit-identical. Map the build directory to `.` to have the
+  recorded paths resolved against the importer's working directory. Header
+  units, precompiled headers and Clang modules (built from a module map) are
+  not affected.
 
 ### Removed Compiler Flags
 
@@ -1906,6 +1922,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   CUDA device code. Previously these were silently ignored, potentially causing
   link-time failures. `dynamic_cast<void*>` is still allowed because it does not
   use RTTI.
+
+- On FreeBSD, `--hip-link` and links with HIP inputs now add the HIP runtime
+  library (`libamdhip64.so`) as on Linux, so `-lamdhip64` no longer has to be
+  passed by hand. Similarly, `-fsycl` now adds the SYCL runtime library
+  (`libLLVMSYCL.so`).
 
 #### CUDA Support
 

@@ -182,6 +182,54 @@ func.func @extract_scalar_poison_idx_non_cst(%a: vector<4x5xf32>) -> f32 {
 
 // -----
 
+// Dynamic poison index (-1) folded in-place when extracting from
+// vector.from_elements must fold to ub.poison rather than indexing -1.
+
+// CHECK-LABEL: @extract_scalar_poison_idx_from_elements
+func.func @extract_scalar_poison_idx_from_elements(%a: f32, %b: f32) -> f32 {
+  // CHECK-NEXT: %[[UB:.*]] = ub.poison : f32
+  //  CHECK-NOT: vector.extract
+  // CHECK-NEXT: return %[[UB]] : f32
+  %v = vector.from_elements %a, %b : vector<2xf32>
+  %c_neg_1 = arith.constant -1 : index
+  %0 = vector.extract %v[%c_neg_1] : f32 from vector<2xf32>
+  return %0 : f32
+}
+
+// -----
+
+// Dynamic poison index (-1) folded in-place when extracting from a dense
+// constant must fold to ub.poison rather than reading out-of-bounds.
+
+// CHECK-LABEL: @extract_scalar_poison_idx_dense_src
+func.func @extract_scalar_poison_idx_dense_src() -> f32 {
+  // CHECK-NEXT: %[[UB:.*]] = ub.poison : f32
+  //  CHECK-NOT: vector.extract
+  // CHECK-NEXT: return %[[UB]] : f32
+  %v = arith.constant dense<[1.0, 2.0]> : vector<2xf32>
+  %c_neg_1 = arith.constant -1 : index
+  %0 = vector.extract %v[%c_neg_1] : f32 from vector<2xf32>
+  return %0 : f32
+}
+
+// -----
+
+// Dynamic poison index (-1) folded in-place when extracting from a broadcast
+// with a unit dimension must fold to ub.poison rather than replacing -1 with 0.
+
+// CHECK-LABEL: @extract_vector_poison_idx_broadcast
+func.func @extract_vector_poison_idx_broadcast(%a: vector<1x4xf32>) -> vector<4xf32> {
+  // CHECK-NEXT: %[[UB:.*]] = ub.poison : vector<4xf32>
+  //  CHECK-NOT: vector.extract
+  // CHECK-NEXT: return %[[UB]] : vector<4xf32>
+  %b = vector.broadcast %a : vector<1x4xf32> to vector<2x1x4xf32>
+  %c_neg_1 = arith.constant -1 : index
+  %0 = vector.extract %b[0, %c_neg_1] : vector<4xf32> from vector<2x1x4xf32>
+  return %0 : vector<4xf32>
+}
+
+// -----
+
 // Similar to test above, but now the index is out-of-bounds.
 
 // CHECK-LABEL: @no_fold_extract_scalar_oob_idx
@@ -4457,6 +4505,19 @@ func.func @insert_scalar_poison_idx_dense_dest() -> vector<2xf16> {
   %val = arith.constant 2.5 : f16
   %0 = vector.insert %val, %cst [%idx] : f16 into vector<2xf16>
   return %0 : vector<2xf16>
+}
+
+// -----
+
+// CHECK-LABEL: @insert_scalar_poison_idx_use_chain
+func.func @insert_scalar_poison_idx_use_chain(%a: vector<2xf32>, %x: f32, %y: f32) -> vector<2xf32> {
+  // CHECK-NEXT: %[[UB:.*]] = ub.poison : vector<2xf32>
+  //  CHECK-NOT: vector.insert
+  // CHECK-NEXT: return %[[UB]] : vector<2xf32>
+  %idx = arith.constant -1 : index
+  %0 = vector.insert %x, %a[%idx] : f32 into vector<2xf32>
+  %1 = vector.insert %y, %0[%idx] : f32 into vector<2xf32>
+  return %1 : vector<2xf32>
 }
 
 // -----

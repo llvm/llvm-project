@@ -690,13 +690,13 @@ exit:
   ret void
 }
 
-; FIXME: The min profitable TC is too low, as it is computed using VF 2 but the
-; narrowed plan processes 1 iteration.
+; The narrowed VF 2 plan processes 1 iteration per vector iteration, so the min
+; profitable TC is computed using 1 instead of 2.
 define void @test_narrowed_min_profitable_tc_with_rt_checks(ptr %dst, ptr %src.a, ptr %src.b, i64 %n) {
 ; CHECK-LABEL: define void @test_narrowed_min_profitable_tc_with_rt_checks(
 ; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC_A:%.*]], ptr [[SRC_B:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 2
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 9
 ; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_MEMCHECK:.*]]
 ; CHECK:       [[VECTOR_MEMCHECK]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = shl i64 [[N]], 4
@@ -758,6 +758,72 @@ loop:
   store double %mul.1, ptr %dst.1, align 8
   %iv.next = add nuw nsw i64 %iv, 1
   %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Same as above, but with a constant trip count that is less than the min
+; profitable TC. Make sure the loop is not vectorized.
+define void @test_narrowed_min_profitable_tc_greater_than_tc(ptr %dst, ptr %src.a, ptr %src.b) {
+; CHECK-LABEL: define void @test_narrowed_min_profitable_tc_greater_than_tc(
+; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC_A:%.*]], ptr [[SRC_B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[IDX:%.*]] = shl nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[A_0:%.*]] = getelementptr inbounds double, ptr [[SRC_A]], i64 [[IDX]]
+; CHECK-NEXT:    [[L_A_0:%.*]] = load double, ptr [[A_0]], align 8
+; CHECK-NEXT:    [[A_1:%.*]] = getelementptr inbounds double, ptr [[A_0]], i64 1
+; CHECK-NEXT:    [[L_A_1:%.*]] = load double, ptr [[A_1]], align 8
+; CHECK-NEXT:    [[B_0:%.*]] = getelementptr inbounds double, ptr [[SRC_B]], i64 [[IDX]]
+; CHECK-NEXT:    [[L_B_0:%.*]] = load double, ptr [[B_0]], align 8
+; CHECK-NEXT:    [[B_1:%.*]] = getelementptr inbounds double, ptr [[B_0]], i64 1
+; CHECK-NEXT:    [[L_B_1:%.*]] = load double, ptr [[B_1]], align 8
+; CHECK-NEXT:    [[REM_0:%.*]] = frem double [[L_A_0]], [[L_B_0]]
+; CHECK-NEXT:    [[REM_1:%.*]] = frem double [[L_A_1]], [[L_B_1]]
+; CHECK-NEXT:    [[REM2_0:%.*]] = frem double [[REM_0]], [[L_B_0]]
+; CHECK-NEXT:    [[REM2_1:%.*]] = frem double [[REM_1]], [[L_B_1]]
+; CHECK-NEXT:    [[MUL_0:%.*]] = fmul double [[REM2_0]], [[L_B_0]]
+; CHECK-NEXT:    [[MUL_1:%.*]] = fmul double [[REM2_1]], [[L_B_1]]
+; CHECK-NEXT:    [[DST_0:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 [[IDX]]
+; CHECK-NEXT:    store double [[MUL_0]], ptr [[DST_0]], align 8
+; CHECK-NEXT:    [[DST_1:%.*]] = getelementptr inbounds double, ptr [[DST_0]], i64 1
+; CHECK-NEXT:    store double [[MUL_1]], ptr [[DST_1]], align 8
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 6
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %idx = shl nuw nsw i64 %iv, 1
+  %a.0 = getelementptr inbounds double, ptr %src.a, i64 %idx
+  %l.a.0 = load double, ptr %a.0, align 8
+  %a.1 = getelementptr inbounds double, ptr %a.0, i64 1
+  %l.a.1 = load double, ptr %a.1, align 8
+  %b.0 = getelementptr inbounds double, ptr %src.b, i64 %idx
+  %l.b.0 = load double, ptr %b.0, align 8
+  %b.1 = getelementptr inbounds double, ptr %b.0, i64 1
+  %l.b.1 = load double, ptr %b.1, align 8
+  %rem.0 = frem double %l.a.0, %l.b.0
+  %rem.1 = frem double %l.a.1, %l.b.1
+  %rem2.0 = frem double %rem.0, %l.b.0
+  %rem2.1 = frem double %rem.1, %l.b.1
+  %mul.0 = fmul double %rem2.0, %l.b.0
+  %mul.1 = fmul double %rem2.1, %l.b.1
+  %dst.0 = getelementptr inbounds double, ptr %dst, i64 %idx
+  store double %mul.0, ptr %dst.0, align 8
+  %dst.1 = getelementptr inbounds double, ptr %dst.0, i64 1
+  store double %mul.1, ptr %dst.1, align 8
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 6
   br i1 %ec, label %exit, label %loop
 
 exit:
