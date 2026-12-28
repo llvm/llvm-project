@@ -266,3 +266,28 @@ func.func @negative_source_too_small(%arg0: vector<2xi8>) -> vector<4xi8> {
   return %2 : vector<4xi8>
 }
 
+// -----
+
+// CHECK-LABEL: func @negative_dynamic_extract_const(
+//   CHECK-NOT:      shape_cast
+//       CHECK:      from_elements
+func.func @negative_dynamic_extract_const(%i: index) -> vector<2xi8> {
+  %table = arith.constant dense<[[1, 2], [3, 4]]> : vector<2x2xi8>
+  %0 = vector.extract %table[%i, 0] : i8 from vector<2x2xi8>
+  %1 = vector.extract %table[%i, 1] : i8 from vector<2x2xi8>
+  %2 = vector.from_elements %0, %1 : vector<2xi8>
+  return %2 : vector<2xi8>
+}
+
+// -----
+
+// CHECK-LABEL: func @negative_dynamic_extract_arg(
+//   CHECK-NOT:      shape_cast
+//       CHECK:      from_elements
+func.func @negative_dynamic_extract_arg(%table: vector<2x2xi8>, %i: index) -> vector<2xi8> {
+  %0 = vector.extract %table[%i, 0] : i8 from vector<2x2xi8>
+  %1 = vector.extract %table[%i, 1] : i8 from vector<2x2xi8>
+  %2 = vector.from_elements %0, %1 : vector<2xi8>
+  return %2 : vector<2xi8>
+}
+

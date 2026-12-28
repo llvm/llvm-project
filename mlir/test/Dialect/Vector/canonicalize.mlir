@@ -5061,37 +5061,3 @@ func.func @select_uniform_unselected_poison_vector(%p: i1, %a: vector<4xi32>) ->
   %x = arith.select %m, %a, %bad : vector<4xi1>, vector<4xi32>
   return %x : vector<4xi32>
 }
-
-// -----
-
-// Do not fold vector.from_elements of vector.extract with dynamic indices
-// into a shape_cast (or constant row 0).
-// CHECK-LABEL: func.func @from_elements_dynamic_extract_const(
-// CHECK-SAME: %[[I:.*]]: index
-// CHECK-NEXT: %[[CST:.*]] = arith.constant dense<{{\[\[1, 2\], \[3, 4\]\]}}> : vector<2x2xi8>
-// CHECK-NEXT: %[[E0:.*]] = vector.extract %[[CST]][%[[I]], 0] : i8 from vector<2x2xi8>
-// CHECK-NEXT: %[[E1:.*]] = vector.extract %[[CST]][%[[I]], 1] : i8 from vector<2x2xi8>
-// CHECK-NEXT: %[[R:.*]] = vector.from_elements %[[E0]], %[[E1]] : vector<2xi8>
-// CHECK-NEXT: return %[[R]] : vector<2xi8>
-func.func @from_elements_dynamic_extract_const(%i: index) -> vector<2xi8> {
-  %table = arith.constant dense<[[1, 2], [3, 4]]> : vector<2x2xi8>
-  %0 = vector.extract %table[%i, 0] : i8 from vector<2x2xi8>
-  %1 = vector.extract %table[%i, 1] : i8 from vector<2x2xi8>
-  %2 = vector.from_elements %0, %1 : vector<2xi8>
-  return %2 : vector<2xi8>
-}
-
-// -----
-
-// CHECK-LABEL: func.func @from_elements_dynamic_extract_arg(
-// CHECK-SAME: %[[T:.*]]: vector<2x2xi8>, %[[I:.*]]: index
-// CHECK-NEXT: %[[E0:.*]] = vector.extract %[[T]][%[[I]], 0] : i8 from vector<2x2xi8>
-// CHECK-NEXT: %[[E1:.*]] = vector.extract %[[T]][%[[I]], 1] : i8 from vector<2x2xi8>
-// CHECK-NEXT: %[[R:.*]] = vector.from_elements %[[E0]], %[[E1]] : vector<2xi8>
-// CHECK-NEXT: return %[[R]] : vector<2xi8>
-func.func @from_elements_dynamic_extract_arg(%table: vector<2x2xi8>, %i: index) -> vector<2xi8> {
-  %0 = vector.extract %table[%i, 0] : i8 from vector<2x2xi8>
-  %1 = vector.extract %table[%i, 1] : i8 from vector<2x2xi8>
-  %2 = vector.from_elements %0, %1 : vector<2xi8>
-  return %2 : vector<2xi8>
-}
