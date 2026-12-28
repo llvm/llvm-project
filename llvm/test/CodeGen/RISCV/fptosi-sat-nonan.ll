@@ -6,11 +6,7 @@ define i64 @fptosi_sat_maxnum_zero(float %x) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    fmv.w.x fa5, zero
 ; CHECK-NEXT:    fmax.s fa5, fa0, fa5
-; CHECK-NEXT:    feq.s a0, fa5, fa5
-; CHECK-NEXT:    fcvt.l.s a1, fa5, rtz
-; CHECK-NEXT:    seqz a0, a0
-; CHECK-NEXT:    addi a0, a0, -1
-; CHECK-NEXT:    and a0, a0, a1
+; CHECK-NEXT:    fcvt.l.s a0, fa5, rtz
 ; CHECK-NEXT:    ret
   %m = call float @llvm.maxnum.f32(float %x, float 0.0)
   %r = call i64 @llvm.fptosi.sat.i64.f32(float %m)
@@ -20,11 +16,7 @@ define i64 @fptosi_sat_maxnum_zero(float %x) {
 define i32 @fptosi_sat_nofpclass(float nofpclass(nan) %x) {
 ; CHECK-LABEL: fptosi_sat_nofpclass:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    feq.s a0, fa0, fa0
-; CHECK-NEXT:    fcvt.w.s a1, fa0, rtz
-; CHECK-NEXT:    seqz a0, a0
-; CHECK-NEXT:    addi a0, a0, -1
-; CHECK-NEXT:    and a0, a0, a1
+; CHECK-NEXT:    fcvt.w.s a0, fa0, rtz
 ; CHECK-NEXT:    ret
   %r = call i32 @llvm.fptosi.sat.i32.f32(float %x)
   ret i32 %r

@@ -3815,6 +3815,7 @@ static SDValue lowerFP_TO_INT_SAT(SDValue Op, SelectionDAG &DAG,
   // don't produce 0 for nan. We can use a conversion instruction and fix the
   // nan case with a compare and a select.
   SDValue Src = Op.getOperand(0);
+  bool SrcIsNeverNaN = DAG.isKnownNeverNaN(Src);
 
   MVT DstVT = Op.getSimpleValueType();
   EVT SatVT = cast<VTSDNode>(Op.getOperand(1))->getVT();
@@ -3845,6 +3846,9 @@ static SDValue lowerFP_TO_INT_SAT(SDValue Op, SelectionDAG &DAG,
 
     if (Opc == RISCVISD::FCVT_WU_RV64)
       FpToInt = DAG.getZeroExtendInReg(FpToInt, DL, MVT::i32);
+
+    if (SrcIsNeverNaN)
+      return FpToInt;
 
     SDValue ZeroInt = DAG.getConstant(0, DL, DstVT);
     return DAG.getSelectCC(DL, Src, Src, ZeroInt, FpToInt,
@@ -3878,9 +3882,11 @@ static SDValue lowerFP_TO_INT_SAT(SDValue Op, SelectionDAG &DAG,
 
   auto [Mask, VL] = getDefaultVLOps(DstVT, DstContainerVT, DL, DAG, Subtarget);
 
-  SDValue IsNan = DAG.getNode(RISCVISD::SETCC_VL, DL, Mask.getValueType(),
-                              {Src, Src, DAG.getCondCode(ISD::SETNE),
-                               DAG.getUNDEF(Mask.getValueType()), Mask, VL});
+  SDValue IsNan;
+  if (!SrcIsNeverNaN)
+    IsNan = DAG.getNode(RISCVISD::SETCC_VL, DL, Mask.getValueType(),
+                        {Src, Src, DAG.getCondCode(ISD::SETNE),
+                         DAG.getUNDEF(Mask.getValueType()), Mask, VL});
 
   // Need to widen by more than 1 step, promote the FP type, then do a widening
   // convert.
@@ -3910,11 +3916,13 @@ static SDValue lowerFP_TO_INT_SAT(SDValue Op, SelectionDAG &DAG,
     Res = DAG.getNode(ClipOpc, DL, CvtContainerVT, Res, Mask, VL);
   }
 
-  SDValue SplatZero = DAG.getNode(
-      RISCVISD::VMV_V_X_VL, DL, DstContainerVT, DAG.getUNDEF(DstContainerVT),
-      DAG.getConstant(0, DL, Subtarget.getXLenVT()), VL);
-  Res = DAG.getNode(RISCVISD::VMERGE_VL, DL, DstContainerVT, IsNan, SplatZero,
-                    Res, DAG.getUNDEF(DstContainerVT), VL);
+  if (!SrcIsNeverNaN) {
+    SDValue SplatZero = DAG.getNode(
+        RISCVISD::VMV_V_X_VL, DL, DstContainerVT, DAG.getUNDEF(DstContainerVT),
+        DAG.getConstant(0, DL, Subtarget.getXLenVT()), VL);
+    Res = DAG.getNode(RISCVISD::VMERGE_VL, DL, DstContainerVT, IsNan, SplatZero,
+                      Res, DAG.getUNDEF(DstContainerVT), VL);
+  }
 
   if (DstVT.isFixedLengthVector())
     Res = convertFromScalableVector(DstVT, Res, DAG, Subtarget);

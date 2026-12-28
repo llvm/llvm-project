@@ -8,9 +8,7 @@ define <4 x i32> @fptosi_sat_const_vector() {
 ; CHECK-NEXT:    vid.v v8
 ; CHECK-NEXT:    vadd.vi v8, v8, 1
 ; CHECK-NEXT:    vfcvt.f.x.v v8, v8
-; CHECK-NEXT:    vmfne.vv v0, v8, v8
 ; CHECK-NEXT:    vfcvt.rtz.x.f.v v8, v8
-; CHECK-NEXT:    vmerge.vim v8, v8, 0, v0
 ; CHECK-NEXT:    ret
   %r = call <4 x i32> @llvm.fptosi.sat.v4i32.v4f32(<4 x float> <float 1.0, float 2.0, float 3.0, float 4.0>)
   ret <4 x i32> %r

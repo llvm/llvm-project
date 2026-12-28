@@ -96,10 +96,8 @@ define <vscale x 2 x bfloat> @vsitofp_nxv2bf16_nxv2i64(<vscale x 2 x i64> %va, <
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e64, m2, ta, mu
 ; CHECK-NEXT:    vfcvt.f.x.v v10, v8
-; CHECK-NEXT:    vmfne.vv v0, v10, v10
 ; CHECK-NEXT:    vrsub.vi v12, v8, 0
 ; CHECK-NEXT:    vfcvt.rtz.x.f.v v14, v10
-; CHECK-NEXT:    vmerge.vim v14, v14, 0, v0
 ; CHECK-NEXT:    vrsub.vi v16, v14, 0
 ; CHECK-NEXT:    vmax.vv v12, v8, v12
 ; CHECK-NEXT:    vmax.vv v16, v14, v16
@@ -121,10 +119,8 @@ define <vscale x 2 x bfloat> @vsitofp_nxv2bf16_nxv2i64_unmasked(<vscale x 2 x i6
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e64, m2, ta, mu
 ; CHECK-NEXT:    vfcvt.f.x.v v10, v8
-; CHECK-NEXT:    vmfne.vv v0, v10, v10
 ; CHECK-NEXT:    vrsub.vi v12, v8, 0
 ; CHECK-NEXT:    vfcvt.rtz.x.f.v v14, v10
-; CHECK-NEXT:    vmerge.vim v14, v14, 0, v0
 ; CHECK-NEXT:    vrsub.vi v16, v14, 0
 ; CHECK-NEXT:    vmax.vv v12, v8, v12
 ; CHECK-NEXT:    vmax.vv v16, v14, v16

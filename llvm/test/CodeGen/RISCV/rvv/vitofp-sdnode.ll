@@ -933,9 +933,7 @@ define <vscale x 1 x bfloat> @vsitofp_nxv1i64_nxv1bf16(<vscale x 1 x i64> %va) {
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e64, m1, ta, mu
 ; ZVFBFMIN-NEXT:    vfcvt.f.x.v v9, v8
-; ZVFBFMIN-NEXT:    vmfne.vv v0, v9, v9
 ; ZVFBFMIN-NEXT:    vfcvt.rtz.x.f.v v10, v9
-; ZVFBFMIN-NEXT:    vmerge.vim v10, v10, 0, v0
 ; ZVFBFMIN-NEXT:    vrsub.vi v11, v8, 0
 ; ZVFBFMIN-NEXT:    vrsub.vi v12, v10, 0
 ; ZVFBFMIN-NEXT:    vmax.vv v11, v8, v11
@@ -954,9 +952,7 @@ define <vscale x 1 x bfloat> @vsitofp_nxv1i64_nxv1bf16(<vscale x 1 x i64> %va) {
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e64, m1, ta, mu
 ; ZVFBFA-NEXT:    vfcvt.f.x.v v9, v8
-; ZVFBFA-NEXT:    vmfne.vv v0, v9, v9
 ; ZVFBFA-NEXT:    vfcvt.rtz.x.f.v v10, v9
-; ZVFBFA-NEXT:    vmerge.vim v10, v10, 0, v0
 ; ZVFBFA-NEXT:    vrsub.vi v11, v8, 0
 ; ZVFBFA-NEXT:    vrsub.vi v12, v10, 0
 ; ZVFBFA-NEXT:    vmax.vv v11, v8, v11
@@ -979,9 +975,7 @@ define <vscale x 1 x bfloat> @vuitofp_nxv1i64_nxv1bf16(<vscale x 1 x i64> %va) {
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e64, m1, ta, mu
 ; ZVFBFMIN-NEXT:    vfcvt.f.xu.v v9, v8
-; ZVFBFMIN-NEXT:    vmfne.vv v0, v9, v9
 ; ZVFBFMIN-NEXT:    vfcvt.rtz.xu.f.v v10, v9
-; ZVFBFMIN-NEXT:    vmerge.vim v10, v10, 0, v0
 ; ZVFBFMIN-NEXT:    vmsltu.vv v0, v8, v10
 ; ZVFBFMIN-NEXT:    vadd.vi v9, v9, -1, v0.t
 ; ZVFBFMIN-NEXT:    vmsne.vv v0, v10, v8
@@ -996,9 +990,7 @@ define <vscale x 1 x bfloat> @vuitofp_nxv1i64_nxv1bf16(<vscale x 1 x i64> %va) {
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e64, m1, ta, mu
 ; ZVFBFA-NEXT:    vfcvt.f.xu.v v9, v8
-; ZVFBFA-NEXT:    vmfne.vv v0, v9, v9
 ; ZVFBFA-NEXT:    vfcvt.rtz.xu.f.v v10, v9
-; ZVFBFA-NEXT:    vmerge.vim v10, v10, 0, v0
 ; ZVFBFA-NEXT:    vmsltu.vv v0, v8, v10
 ; ZVFBFA-NEXT:    vadd.vi v9, v9, -1, v0.t
 ; ZVFBFA-NEXT:    vmsne.vv v0, v10, v8
@@ -1017,10 +1009,8 @@ define <vscale x 2 x bfloat> @vsitofp_nxv2i64_nxv2bf16(<vscale x 2 x i64> %va) {
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e64, m2, ta, mu
 ; ZVFBFMIN-NEXT:    vfcvt.f.x.v v10, v8
-; ZVFBFMIN-NEXT:    vmfne.vv v0, v10, v10
 ; ZVFBFMIN-NEXT:    vrsub.vi v12, v8, 0
 ; ZVFBFMIN-NEXT:    vfcvt.rtz.x.f.v v14, v10
-; ZVFBFMIN-NEXT:    vmerge.vim v14, v14, 0, v0
 ; ZVFBFMIN-NEXT:    vrsub.vi v16, v14, 0
 ; ZVFBFMIN-NEXT:    vmax.vv v12, v8, v12
 ; ZVFBFMIN-NEXT:    vmax.vv v16, v14, v16
@@ -1038,10 +1028,8 @@ define <vscale x 2 x bfloat> @vsitofp_nxv2i64_nxv2bf16(<vscale x 2 x i64> %va) {
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e64, m2, ta, mu
 ; ZVFBFA-NEXT:    vfcvt.f.x.v v10, v8
-; ZVFBFA-NEXT:    vmfne.vv v0, v10, v10
 ; ZVFBFA-NEXT:    vrsub.vi v12, v8, 0
 ; ZVFBFA-NEXT:    vfcvt.rtz.x.f.v v14, v10
-; ZVFBFA-NEXT:    vmerge.vim v14, v14, 0, v0
 ; ZVFBFA-NEXT:    vrsub.vi v16, v14, 0
 ; ZVFBFA-NEXT:    vmax.vv v12, v8, v12
 ; ZVFBFA-NEXT:    vmax.vv v16, v14, v16
@@ -1063,9 +1051,7 @@ define <vscale x 2 x bfloat> @vuitofp_nxv2i64_nxv2bf16(<vscale x 2 x i64> %va) {
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e64, m2, ta, mu
 ; ZVFBFMIN-NEXT:    vfcvt.f.xu.v v10, v8
-; ZVFBFMIN-NEXT:    vmfne.vv v0, v10, v10
 ; ZVFBFMIN-NEXT:    vfcvt.rtz.xu.f.v v12, v10
-; ZVFBFMIN-NEXT:    vmerge.vim v12, v12, 0, v0
 ; ZVFBFMIN-NEXT:    vmsltu.vv v0, v8, v12
 ; ZVFBFMIN-NEXT:    vadd.vi v10, v10, -1, v0.t
 ; ZVFBFMIN-NEXT:    vmsne.vv v0, v12, v8
@@ -1080,9 +1066,7 @@ define <vscale x 2 x bfloat> @vuitofp_nxv2i64_nxv2bf16(<vscale x 2 x i64> %va) {
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e64, m2, ta, mu
 ; ZVFBFA-NEXT:    vfcvt.f.xu.v v10, v8
-; ZVFBFA-NEXT:    vmfne.vv v0, v10, v10
 ; ZVFBFA-NEXT:    vfcvt.rtz.xu.f.v v12, v10
-; ZVFBFA-NEXT:    vmerge.vim v12, v12, 0, v0
 ; ZVFBFA-NEXT:    vmsltu.vv v0, v8, v12
 ; ZVFBFA-NEXT:    vadd.vi v10, v10, -1, v0.t
 ; ZVFBFA-NEXT:    vmsne.vv v0, v12, v8
@@ -1101,10 +1085,8 @@ define <vscale x 4 x bfloat> @vsitofp_nxv4i64_nxv4bf16(<vscale x 4 x i64> %va) {
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e64, m4, ta, mu
 ; ZVFBFMIN-NEXT:    vfcvt.f.x.v v12, v8
-; ZVFBFMIN-NEXT:    vmfne.vv v0, v12, v12
 ; ZVFBFMIN-NEXT:    vrsub.vi v16, v8, 0
 ; ZVFBFMIN-NEXT:    vfcvt.rtz.x.f.v v20, v12
-; ZVFBFMIN-NEXT:    vmerge.vim v20, v20, 0, v0
 ; ZVFBFMIN-NEXT:    vrsub.vi v24, v20, 0
 ; ZVFBFMIN-NEXT:    vmax.vv v16, v8, v16
 ; ZVFBFMIN-NEXT:    vmax.vv v24, v20, v24
@@ -1122,10 +1104,8 @@ define <vscale x 4 x bfloat> @vsitofp_nxv4i64_nxv4bf16(<vscale x 4 x i64> %va) {
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e64, m4, ta, mu
 ; ZVFBFA-NEXT:    vfcvt.f.x.v v12, v8
-; ZVFBFA-NEXT:    vmfne.vv v0, v12, v12
 ; ZVFBFA-NEXT:    vrsub.vi v16, v8, 0
 ; ZVFBFA-NEXT:    vfcvt.rtz.x.f.v v20, v12
-; ZVFBFA-NEXT:    vmerge.vim v20, v20, 0, v0
 ; ZVFBFA-NEXT:    vrsub.vi v24, v20, 0
 ; ZVFBFA-NEXT:    vmax.vv v16, v8, v16
 ; ZVFBFA-NEXT:    vmax.vv v24, v20, v24
@@ -1147,9 +1127,7 @@ define <vscale x 4 x bfloat> @vuitofp_nxv4i64_nxv4bf16(<vscale x 4 x i64> %va) {
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e64, m4, ta, mu
 ; ZVFBFMIN-NEXT:    vfcvt.f.xu.v v12, v8
-; ZVFBFMIN-NEXT:    vmfne.vv v0, v12, v12
 ; ZVFBFMIN-NEXT:    vfcvt.rtz.xu.f.v v16, v12
-; ZVFBFMIN-NEXT:    vmerge.vim v16, v16, 0, v0
 ; ZVFBFMIN-NEXT:    vmsltu.vv v0, v8, v16
 ; ZVFBFMIN-NEXT:    vadd.vi v12, v12, -1, v0.t
 ; ZVFBFMIN-NEXT:    vmsne.vv v0, v16, v8
@@ -1164,9 +1142,7 @@ define <vscale x 4 x bfloat> @vuitofp_nxv4i64_nxv4bf16(<vscale x 4 x i64> %va) {
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e64, m4, ta, mu
 ; ZVFBFA-NEXT:    vfcvt.f.xu.v v12, v8
-; ZVFBFA-NEXT:    vmfne.vv v0, v12, v12
 ; ZVFBFA-NEXT:    vfcvt.rtz.xu.f.v v16, v12
-; ZVFBFA-NEXT:    vmerge.vim v16, v16, 0, v0
 ; ZVFBFA-NEXT:    vmsltu.vv v0, v8, v16
 ; ZVFBFA-NEXT:    vadd.vi v12, v12, -1, v0.t
 ; ZVFBFA-NEXT:    vmsne.vv v0, v16, v8
@@ -1190,7 +1166,25 @@ define <vscale x 8 x bfloat> @vsitofp_nxv8i64_nxv8bf16(<vscale x 8 x i64> %va) {
 ; ZVFBFMIN-NEXT:    sub sp, sp, a0
 ; ZVFBFMIN-NEXT:    .cfi_escape 0x0f, 0x0d, 0x72, 0x00, 0x11, 0x10, 0x22, 0x11, 0x20, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # sp + 16 + 32 * vlenb
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e64, m8, ta, mu
-; ZVFBFMIN-NEXT:    vfcvt.f.x.v v16, v8
+; ZVFBFMIN-NEXT:    vfcvt.f.x.v v24, v8
+; ZVFBFMIN-NEXT:    csrr a0, vlenb
+; ZVFBFMIN-NEXT:    slli a0, a0, 4
+; ZVFBFMIN-NEXT:    add a0, sp, a0
+; ZVFBFMIN-NEXT:    addi a0, a0, 16
+; ZVFBFMIN-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
+; ZVFBFMIN-NEXT:    vrsub.vi v16, v8, 0
+; ZVFBFMIN-NEXT:    addi a0, sp, 16
+; ZVFBFMIN-NEXT:    vs8r.v v16, (a0) # vscale x 64-byte Folded Spill
+; ZVFBFMIN-NEXT:    vfcvt.rtz.x.f.v v0, v24
+; ZVFBFMIN-NEXT:    csrr a0, vlenb
+; ZVFBFMIN-NEXT:    slli a0, a0, 3
+; ZVFBFMIN-NEXT:    add a0, sp, a0
+; ZVFBFMIN-NEXT:    addi a0, a0, 16
+; ZVFBFMIN-NEXT:    vs8r.v v0, (a0) # vscale x 64-byte Folded Spill
+; ZVFBFMIN-NEXT:    vrsub.vi v24, v0, 0
+; ZVFBFMIN-NEXT:    addi a0, sp, 16
+; ZVFBFMIN-NEXT:    vl8r.v v16, (a0) # vscale x 64-byte Folded Reload
+; ZVFBFMIN-NEXT:    vmax.vv v16, v8, v16
 ; ZVFBFMIN-NEXT:    csrr a0, vlenb
 ; ZVFBFMIN-NEXT:    slli a0, a0, 3
 ; ZVFBFMIN-NEXT:    mv a1, a0
@@ -1199,65 +1193,36 @@ define <vscale x 8 x bfloat> @vsitofp_nxv8i64_nxv8bf16(<vscale x 8 x i64> %va) {
 ; ZVFBFMIN-NEXT:    add a0, sp, a0
 ; ZVFBFMIN-NEXT:    addi a0, a0, 16
 ; ZVFBFMIN-NEXT:    vs8r.v v16, (a0) # vscale x 64-byte Folded Spill
-; ZVFBFMIN-NEXT:    vmfne.vv v0, v16, v16
-; ZVFBFMIN-NEXT:    vfcvt.rtz.x.f.v v16, v16
-; ZVFBFMIN-NEXT:    vmerge.vim v16, v16, 0, v0
-; ZVFBFMIN-NEXT:    csrr a0, vlenb
-; ZVFBFMIN-NEXT:    slli a0, a0, 4
-; ZVFBFMIN-NEXT:    add a0, sp, a0
-; ZVFBFMIN-NEXT:    addi a0, a0, 16
-; ZVFBFMIN-NEXT:    vs8r.v v16, (a0) # vscale x 64-byte Folded Spill
-; ZVFBFMIN-NEXT:    vrsub.vi v0, v8, 0
-; ZVFBFMIN-NEXT:    addi a0, sp, 16
-; ZVFBFMIN-NEXT:    vs8r.v v0, (a0) # vscale x 64-byte Folded Spill
-; ZVFBFMIN-NEXT:    vrsub.vi v0, v16, 0
+; ZVFBFMIN-NEXT:    vmax.vv v16, v0, v24
 ; ZVFBFMIN-NEXT:    csrr a0, vlenb
 ; ZVFBFMIN-NEXT:    slli a0, a0, 3
+; ZVFBFMIN-NEXT:    mv a1, a0
+; ZVFBFMIN-NEXT:    slli a0, a0, 1
+; ZVFBFMIN-NEXT:    add a0, a0, a1
 ; ZVFBFMIN-NEXT:    add a0, sp, a0
 ; ZVFBFMIN-NEXT:    addi a0, a0, 16
-; ZVFBFMIN-NEXT:    vs8r.v v0, (a0) # vscale x 64-byte Folded Spill
-; ZVFBFMIN-NEXT:    addi a0, sp, 16
-; ZVFBFMIN-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
-; ZVFBFMIN-NEXT:    vmax.vv v0, v8, v0
-; ZVFBFMIN-NEXT:    vs8r.v v0, (a0) # vscale x 64-byte Folded Spill
-; ZVFBFMIN-NEXT:    csrr a0, vlenb
-; ZVFBFMIN-NEXT:    slli a0, a0, 3
-; ZVFBFMIN-NEXT:    add a0, sp, a0
-; ZVFBFMIN-NEXT:    addi a0, a0, 16
-; ZVFBFMIN-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
-; ZVFBFMIN-NEXT:    vmax.vv v0, v16, v0
-; ZVFBFMIN-NEXT:    addi a0, sp, 16
 ; ZVFBFMIN-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
-; ZVFBFMIN-NEXT:    vmsltu.vv v16, v24, v0
+; ZVFBFMIN-NEXT:    vmsltu.vv v7, v24, v16
+; ZVFBFMIN-NEXT:    addi a0, sp, 16
+; ZVFBFMIN-NEXT:    vs1r.v v7, (a0) # vscale x 8-byte Folded Spill
 ; ZVFBFMIN-NEXT:    csrr a0, vlenb
 ; ZVFBFMIN-NEXT:    slli a0, a0, 3
 ; ZVFBFMIN-NEXT:    add a0, sp, a0
 ; ZVFBFMIN-NEXT:    addi a0, a0, 16
-; ZVFBFMIN-NEXT:    vs1r.v v16, (a0) # vscale x 8-byte Folded Spill
-; ZVFBFMIN-NEXT:    csrr a0, vlenb
-; ZVFBFMIN-NEXT:    slli a0, a0, 4
-; ZVFBFMIN-NEXT:    add a0, sp, a0
-; ZVFBFMIN-NEXT:    addi a0, a0, 16
-; ZVFBFMIN-NEXT:    vl8r.v v16, (a0) # vscale x 64-byte Folded Reload
-; ZVFBFMIN-NEXT:    vmsne.vv v7, v16, v8
-; ZVFBFMIN-NEXT:    csrr a0, vlenb
-; ZVFBFMIN-NEXT:    slli a0, a0, 3
-; ZVFBFMIN-NEXT:    add a0, sp, a0
-; ZVFBFMIN-NEXT:    addi a0, a0, 16
+; ZVFBFMIN-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
+; ZVFBFMIN-NEXT:    vmsne.vv v16, v24, v8
+; ZVFBFMIN-NEXT:    addi a0, sp, 16
 ; ZVFBFMIN-NEXT:    vl1r.v v0, (a0) # vscale x 8-byte Folded Reload
 ; ZVFBFMIN-NEXT:    csrr a0, vlenb
-; ZVFBFMIN-NEXT:    slli a0, a0, 3
-; ZVFBFMIN-NEXT:    mv a1, a0
-; ZVFBFMIN-NEXT:    slli a0, a0, 1
-; ZVFBFMIN-NEXT:    add a0, a0, a1
+; ZVFBFMIN-NEXT:    slli a0, a0, 4
 ; ZVFBFMIN-NEXT:    add a0, sp, a0
 ; ZVFBFMIN-NEXT:    addi a0, a0, 16
-; ZVFBFMIN-NEXT:    vl8r.v v16, (a0) # vscale x 64-byte Folded Reload
-; ZVFBFMIN-NEXT:    vadd.vi v16, v16, -1, v0.t
-; ZVFBFMIN-NEXT:    vmv1r.v v0, v7
-; ZVFBFMIN-NEXT:    vor.vi v16, v16, 1, v0.t
+; ZVFBFMIN-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
+; ZVFBFMIN-NEXT:    vadd.vi v24, v24, -1, v0.t
+; ZVFBFMIN-NEXT:    vmv1r.v v0, v16
+; ZVFBFMIN-NEXT:    vor.vi v24, v24, 1, v0.t
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e32, m4, ta, ma
-; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v12, v16
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v12, v24
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, m2, ta, ma
 ; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v12
 ; ZVFBFMIN-NEXT:    csrr a0, vlenb
@@ -1277,7 +1242,25 @@ define <vscale x 8 x bfloat> @vsitofp_nxv8i64_nxv8bf16(<vscale x 8 x i64> %va) {
 ; ZVFBFA-NEXT:    sub sp, sp, a0
 ; ZVFBFA-NEXT:    .cfi_escape 0x0f, 0x0d, 0x72, 0x00, 0x11, 0x10, 0x22, 0x11, 0x20, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # sp + 16 + 32 * vlenb
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e64, m8, ta, mu
-; ZVFBFA-NEXT:    vfcvt.f.x.v v16, v8
+; ZVFBFA-NEXT:    vfcvt.f.x.v v24, v8
+; ZVFBFA-NEXT:    csrr a0, vlenb
+; ZVFBFA-NEXT:    slli a0, a0, 4
+; ZVFBFA-NEXT:    add a0, sp, a0
+; ZVFBFA-NEXT:    addi a0, a0, 16
+; ZVFBFA-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
+; ZVFBFA-NEXT:    vrsub.vi v16, v8, 0
+; ZVFBFA-NEXT:    addi a0, sp, 16
+; ZVFBFA-NEXT:    vs8r.v v16, (a0) # vscale x 64-byte Folded Spill
+; ZVFBFA-NEXT:    vfcvt.rtz.x.f.v v0, v24
+; ZVFBFA-NEXT:    csrr a0, vlenb
+; ZVFBFA-NEXT:    slli a0, a0, 3
+; ZVFBFA-NEXT:    add a0, sp, a0
+; ZVFBFA-NEXT:    addi a0, a0, 16
+; ZVFBFA-NEXT:    vs8r.v v0, (a0) # vscale x 64-byte Folded Spill
+; ZVFBFA-NEXT:    vrsub.vi v24, v0, 0
+; ZVFBFA-NEXT:    addi a0, sp, 16
+; ZVFBFA-NEXT:    vl8r.v v16, (a0) # vscale x 64-byte Folded Reload
+; ZVFBFA-NEXT:    vmax.vv v16, v8, v16
 ; ZVFBFA-NEXT:    csrr a0, vlenb
 ; ZVFBFA-NEXT:    slli a0, a0, 3
 ; ZVFBFA-NEXT:    mv a1, a0
@@ -1286,65 +1269,36 @@ define <vscale x 8 x bfloat> @vsitofp_nxv8i64_nxv8bf16(<vscale x 8 x i64> %va) {
 ; ZVFBFA-NEXT:    add a0, sp, a0
 ; ZVFBFA-NEXT:    addi a0, a0, 16
 ; ZVFBFA-NEXT:    vs8r.v v16, (a0) # vscale x 64-byte Folded Spill
-; ZVFBFA-NEXT:    vmfne.vv v0, v16, v16
-; ZVFBFA-NEXT:    vfcvt.rtz.x.f.v v16, v16
-; ZVFBFA-NEXT:    vmerge.vim v16, v16, 0, v0
-; ZVFBFA-NEXT:    csrr a0, vlenb
-; ZVFBFA-NEXT:    slli a0, a0, 4
-; ZVFBFA-NEXT:    add a0, sp, a0
-; ZVFBFA-NEXT:    addi a0, a0, 16
-; ZVFBFA-NEXT:    vs8r.v v16, (a0) # vscale x 64-byte Folded Spill
-; ZVFBFA-NEXT:    vrsub.vi v0, v8, 0
-; ZVFBFA-NEXT:    addi a0, sp, 16
-; ZVFBFA-NEXT:    vs8r.v v0, (a0) # vscale x 64-byte Folded Spill
-; ZVFBFA-NEXT:    vrsub.vi v0, v16, 0
+; ZVFBFA-NEXT:    vmax.vv v16, v0, v24
 ; ZVFBFA-NEXT:    csrr a0, vlenb
 ; ZVFBFA-NEXT:    slli a0, a0, 3
+; ZVFBFA-NEXT:    mv a1, a0
+; ZVFBFA-NEXT:    slli a0, a0, 1
+; ZVFBFA-NEXT:    add a0, a0, a1
 ; ZVFBFA-NEXT:    add a0, sp, a0
 ; ZVFBFA-NEXT:    addi a0, a0, 16
-; ZVFBFA-NEXT:    vs8r.v v0, (a0) # vscale x 64-byte Folded Spill
-; ZVFBFA-NEXT:    addi a0, sp, 16
-; ZVFBFA-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
-; ZVFBFA-NEXT:    vmax.vv v0, v8, v0
-; ZVFBFA-NEXT:    vs8r.v v0, (a0) # vscale x 64-byte Folded Spill
-; ZVFBFA-NEXT:    csrr a0, vlenb
-; ZVFBFA-NEXT:    slli a0, a0, 3
-; ZVFBFA-NEXT:    add a0, sp, a0
-; ZVFBFA-NEXT:    addi a0, a0, 16
-; ZVFBFA-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
-; ZVFBFA-NEXT:    vmax.vv v0, v16, v0
-; ZVFBFA-NEXT:    addi a0, sp, 16
 ; ZVFBFA-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
-; ZVFBFA-NEXT:    vmsltu.vv v16, v24, v0
+; ZVFBFA-NEXT:    vmsltu.vv v7, v24, v16
+; ZVFBFA-NEXT:    addi a0, sp, 16
+; ZVFBFA-NEXT:    vs1r.v v7, (a0) # vscale x 8-byte Folded Spill
 ; ZVFBFA-NEXT:    csrr a0, vlenb
 ; ZVFBFA-NEXT:    slli a0, a0, 3
 ; ZVFBFA-NEXT:    add a0, sp, a0
 ; ZVFBFA-NEXT:    addi a0, a0, 16
-; ZVFBFA-NEXT:    vs1r.v v16, (a0) # vscale x 8-byte Folded Spill
-; ZVFBFA-NEXT:    csrr a0, vlenb
-; ZVFBFA-NEXT:    slli a0, a0, 4
-; ZVFBFA-NEXT:    add a0, sp, a0
-; ZVFBFA-NEXT:    addi a0, a0, 16
-; ZVFBFA-NEXT:    vl8r.v v16, (a0) # vscale x 64-byte Folded Reload
-; ZVFBFA-NEXT:    vmsne.vv v7, v16, v8
-; ZVFBFA-NEXT:    csrr a0, vlenb
-; ZVFBFA-NEXT:    slli a0, a0, 3
-; ZVFBFA-NEXT:    add a0, sp, a0
-; ZVFBFA-NEXT:    addi a0, a0, 16
+; ZVFBFA-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
+; ZVFBFA-NEXT:    vmsne.vv v16, v24, v8
+; ZVFBFA-NEXT:    addi a0, sp, 16
 ; ZVFBFA-NEXT:    vl1r.v v0, (a0) # vscale x 8-byte Folded Reload
 ; ZVFBFA-NEXT:    csrr a0, vlenb
-; ZVFBFA-NEXT:    slli a0, a0, 3
-; ZVFBFA-NEXT:    mv a1, a0
-; ZVFBFA-NEXT:    slli a0, a0, 1
-; ZVFBFA-NEXT:    add a0, a0, a1
+; ZVFBFA-NEXT:    slli a0, a0, 4
 ; ZVFBFA-NEXT:    add a0, sp, a0
 ; ZVFBFA-NEXT:    addi a0, a0, 16
-; ZVFBFA-NEXT:    vl8r.v v16, (a0) # vscale x 64-byte Folded Reload
-; ZVFBFA-NEXT:    vadd.vi v16, v16, -1, v0.t
-; ZVFBFA-NEXT:    vmv1r.v v0, v7
-; ZVFBFA-NEXT:    vor.vi v16, v16, 1, v0.t
+; ZVFBFA-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
+; ZVFBFA-NEXT:    vadd.vi v24, v24, -1, v0.t
+; ZVFBFA-NEXT:    vmv1r.v v0, v16
+; ZVFBFA-NEXT:    vor.vi v24, v24, 1, v0.t
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e32, m4, ta, ma
-; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v12, v16
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v12, v24
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m2, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v12
 ; ZVFBFA-NEXT:    csrr a0, vlenb
@@ -1363,9 +1317,7 @@ define <vscale x 8 x bfloat> @vuitofp_nxv8i64_nxv8bf16(<vscale x 8 x i64> %va) {
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e64, m8, ta, mu
 ; ZVFBFMIN-NEXT:    vfcvt.f.xu.v v16, v8
-; ZVFBFMIN-NEXT:    vmfne.vv v0, v16, v16
 ; ZVFBFMIN-NEXT:    vfcvt.rtz.xu.f.v v24, v16
-; ZVFBFMIN-NEXT:    vmerge.vim v24, v24, 0, v0
 ; ZVFBFMIN-NEXT:    vmsltu.vv v0, v8, v24
 ; ZVFBFMIN-NEXT:    vadd.vi v16, v16, -1, v0.t
 ; ZVFBFMIN-NEXT:    vmsne.vv v0, v24, v8
@@ -1380,9 +1332,7 @@ define <vscale x 8 x bfloat> @vuitofp_nxv8i64_nxv8bf16(<vscale x 8 x i64> %va) {
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e64, m8, ta, mu
 ; ZVFBFA-NEXT:    vfcvt.f.xu.v v16, v8
-; ZVFBFA-NEXT:    vmfne.vv v0, v16, v16
 ; ZVFBFA-NEXT:    vfcvt.rtz.xu.f.v v24, v16
-; ZVFBFA-NEXT:    vmerge.vim v24, v24, 0, v0
 ; ZVFBFA-NEXT:    vmsltu.vv v0, v8, v24
 ; ZVFBFA-NEXT:    vadd.vi v16, v16, -1, v0.t
 ; ZVFBFA-NEXT:    vmsne.vv v0, v24, v8
