@@ -2818,9 +2818,9 @@ static bool isPowerOfTwoRecurrence(const PHINode *PN, bool OrZero,
             Q.IIQ.hasNoSignedWrap(BO)) &&
            isKnownToBeAPowerOfTwo(Step, OrZero, Q, Depth);
   case Instruction::SDiv:
-    // Start value must not be signmask for signed division, so simply being a
-    // power of two is not sufficient, and it has to be a constant.
-    if (!match(Start, m_Power2()) || match(Start, m_SignMask()))
+    // No lane of the start value may be signmask for signed division, so simply
+    // being a power of two is not sufficient, and it has to be a constant.
+    if (!match(Start, m_Power2()) || !match(Start, m_StrictlyPositive()))
       return false;
     [[fallthrough]];
   case Instruction::UDiv:
@@ -2832,7 +2832,7 @@ static bool isPowerOfTwoRecurrence(const PHINode *PN, bool OrZero,
   case Instruction::Shl:
     return OrZero || Q.IIQ.hasNoUnsignedWrap(BO) || Q.IIQ.hasNoSignedWrap(BO);
   case Instruction::AShr:
-    if (!match(Start, m_Power2()) || match(Start, m_SignMask()))
+    if (!match(Start, m_Power2()) || !match(Start, m_StrictlyPositive()))
       return false;
     [[fallthrough]];
   case Instruction::LShr:
@@ -7312,6 +7312,13 @@ static bool programUndefinedIfUndefOrPoison(const Value *V,
         YieldsPoison.insert(&I);
       }
     }
+
+    // Workaround for passes such as AtomicExpand that use
+    // IRBuilder<InstSimplifyFolder> on a block without a terminator. This is
+    // invalid IR, which InstSimplify does not support; this check only avoids
+    // a crash.
+    if (!BB->hasTerminator())
+      break;
 
     BB = BB->getSingleSuccessor();
     if (!BB || !Visited.insert(BB).second)

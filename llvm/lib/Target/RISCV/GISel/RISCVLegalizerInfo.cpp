@@ -662,6 +662,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
 
   // vfwcvt.f.f.v and vfncvt.f.f.w convert between FP elements where one is
   // twice the width of the other. f16 and f64 are converted through f32.
+  // vfwcvtbf16.f.f.v and vfncvtbf16.f.f.w convert between bf16 and f32.
   LegalityPredicate FPExtTruncVecPred = [=, &ST](const LegalityQuery &Query) {
     LLT WideEltTy = Query.Types[0].getElementType();
     LLT NarrowEltTy = Query.Types[1].getElementType();
@@ -672,7 +673,9 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
            (NarrowEltTy == f32 && WideEltTy == f64 &&
             ST.hasVInstructionsF64()) ||
            (NarrowEltTy == f16 && WideEltTy == f64 &&
-            ST.hasVInstructionsF16Minimal() && ST.hasVInstructionsF64());
+            ST.hasVInstructionsF16Minimal() && ST.hasVInstructionsF64()) ||
+           (NarrowEltTy == bf16 && WideEltTy == f32 &&
+            ST.hasVInstructionsBF16Minimal());
   };
 
   getActionDefinitionsBuilder(G_FPTRUNC)
@@ -709,10 +712,24 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
            (EltTy == f64 && ST.hasVInstructionsF64());
   };
 
+  // With only Zvfhmin, f16 vectors are extended to f32 for operations without
+  // an f16 instruction, when the f32 vector is legal, up to LMUL 8.
+  // FIXME: Split nxv32f16, which would need LMUL 16 in f32.
+  LegalityPredicate ZvfhminF16VecPred = [=, &ST](const LegalityQuery &Query) {
+    LLT VecTy = Query.Types[1];
+    return VecTy.getElementType() == f16 && !ST.hasVInstructionsF16() &&
+           ST.hasVInstructionsF16Minimal() &&
+           VecTy.getElementCount().getKnownMinValue() <= 16;
+  };
+
   getActionDefinitionsBuilder(G_FCMP)
       // Vector predicates without an instruction are rewritten.
       .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
                     typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FCmpVecPred))
+      .widenScalarIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
+                         typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
+                         ZvfhminF16VecPred),
+                     changeElementTo(1, f32))
       .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
       .legalFor(ST.hasStdExtD(), {{sXLen, f64}})
       .legalFor(ST.hasStdExtZfh(), {{sXLen, f16}})
@@ -735,7 +752,26 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalFor(ST.hasStdExtZfbfmin(), {bf16})
       .lowerFor({f32, f64, f128, bf16});
 
+  // vfcvt.rtz, vfwcvt.rtz and vfncvt.rtz convert FP elements to integer
+  // elements of the same width, twice the width or half the width.
+  LegalityPredicate FPToIVecPred = [=, &ST](const LegalityQuery &Query) {
+    LLT IntEltTy = Query.Types[0].getElementType();
+    LLT FPEltTy = Query.Types[1].getElementType();
+    if (!(FPEltTy == f16 && ST.hasVInstructionsF16()) && FPEltTy != f32 &&
+        FPEltTy != f64)
+      return false;
+    unsigned IntSize = IntEltTy.getSizeInBits();
+    unsigned FPSize = FPEltTy.getSizeInBits();
+    return IntSize == FPSize || IntSize == 2 * FPSize || 2 * IntSize == FPSize;
+  };
+
   getActionDefinitionsBuilder({G_FPTOSI, G_FPTOUI})
+      .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                   typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FPToIVecPred))
+      .widenScalarIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                         typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
+                         ZvfhminF16VecPred),
+                     changeElementTo(1, f32))
       .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
       .legalFor(ST.hasStdExtD(), {{sXLen, f64}})
       .legalFor(ST.hasStdExtZfh(), {{sXLen, f16}})
@@ -963,8 +999,9 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .clampScalar(0, sXLen, sXLen)
       .lower();
 
-  getActionDefinitionsBuilder(
-      {G_ATOMICRMW_MAX, G_ATOMICRMW_MIN, G_ATOMICRMW_UMAX, G_ATOMICRMW_UMIN})
+  getActionDefinitionsBuilder({G_ATOMICRMW_MAX, G_ATOMICRMW_MIN,
+                               G_ATOMICRMW_UMAX, G_ATOMICRMW_UMIN,
+                               G_ATOMICRMW_NAND})
       .legalFor(ST.hasStdExtZalrsc(), {{sXLen, p0}})
       .clampScalar(0, sXLen, sXLen)
       .unsupported();
@@ -1116,6 +1153,7 @@ bool RISCVLegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
   case Intrinsic::riscv_masked_atomicrmw_xchg:
   case Intrinsic::riscv_masked_atomicrmw_max:
   case Intrinsic::riscv_masked_atomicrmw_min:
+  case Intrinsic::riscv_masked_atomicrmw_nand:
   case Intrinsic::riscv_masked_atomicrmw_umax:
   case Intrinsic::riscv_masked_atomicrmw_umin:
   case Intrinsic::riscv_masked_cmpxchg:
