@@ -8,9 +8,10 @@ results. Therefore, it may be more resource intensive (RAM, CPU) than the
 average clang-tidy check.
 
 Identifies unsafe accesses to values and errors contained in
-`std::expected<T, E>` or `tl::expected<T, E>`
-([TartanLlama/expected](https://github.com/TartanLlama/expected)) objects.
-Below we will refer to both types as `expected<T, E>`. The `map` and
+`std::expected<T, E>`, `tl::expected<T, E>`
+([TartanLlama/expected](https://github.com/TartanLlama/expected)) or
+`bsl::expected<T, E>` ([BDE](https://github.com/bloomberg/bde)) objects.
+Below we will refer to these types as `expected<T, E>`. The `map` and
 `map_error` member functions of `tl::expected` are treated like `transform`
 and `transform_error`.
 
@@ -65,7 +66,8 @@ int g(std::expected<int, Error> e) {
   result without a check of its own is diagnosed, even when it is safe.
 - GoogleTest macros such as `ASSERT_TRUE(e.has_value())` are not recognized
   yet.
-- Classes derived from `std::expected` or `tl::expected` are not analyzed.
+- Classes derived from `std::expected`, `tl::expected` or `bsl::expected` are
+  not analyzed.
 - Unsafe accesses inside lambdas are not reported yet:
 
   ```c++
