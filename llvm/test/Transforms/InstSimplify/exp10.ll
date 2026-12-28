@@ -171,7 +171,7 @@ define float @exp10_two() {
 
 define float @exp10_negtwo() {
 ; CHECK-LABEL: define float @exp10_negtwo() {
-; CHECK-NEXT:    ret float f0x3C23D70A
+; CHECK-NEXT:    ret float 1.000000e-02
 ;
   %ret = call float @llvm.exp10.f32(float -2.0)
   ret float %ret

@@ -580,7 +580,7 @@ define i32 @test_frexp_f64_i32_only_use_exp(double %a) nounwind {
 define { float, i32 } @pr160981() {
 ; X64-LABEL: pr160981:
 ; X64:       # %bb.0:
-; X64-NEXT:    movss {{.*#+}} xmm0 = [9.9999988E-1,0.0E+0,0.0E+0,0.0E+0]
+; X64-NEXT:    movss {{.*#+}} xmm0 = [9.99999881E-1,0.0E+0,0.0E+0,0.0E+0]
 ; X64-NEXT:    movl $-126, %eax
 ; X64-NEXT:    retq
 ;

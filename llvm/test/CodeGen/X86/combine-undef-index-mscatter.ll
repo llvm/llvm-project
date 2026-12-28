@@ -19,7 +19,7 @@ define void @main(<24 x ptr> %x)
 ; CHECK-NEXT:    vmovups {{[0-9]+}}(%rsp), %zmm1
 ; CHECK-NEXT:    vmovups {{[0-9]+}}(%rsp), %zmm2
 ; CHECK-NEXT:    kxnorw %k0, %k0, %k1
-; CHECK-NEXT:    vbroadcastf128 {{.*#+}} ymm3 = [8.33005607E-1,8.435871E-1,1.69435993E-1,8.33005607E-1,8.33005607E-1,8.435871E-1,1.69435993E-1,8.33005607E-1]
+; CHECK-NEXT:    vbroadcastf128 {{.*#+}} ymm3 = [8.33005607E-1,8.43587101E-1,1.69435993E-1,8.33005607E-1,8.33005607E-1,8.43587101E-1,1.69435993E-1,8.33005607E-1]
 ; CHECK-NEXT:    # ymm3 = mem[0,1,0,1]
 ; CHECK-NEXT:    kxnorw %k0, %k0, %k2
 ; CHECK-NEXT:    vscatterqps %ymm3, (,%zmm0) {%k2}

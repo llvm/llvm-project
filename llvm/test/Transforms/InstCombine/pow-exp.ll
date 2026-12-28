@@ -385,7 +385,7 @@ define double @pow_multiuse(double %e) {
 
 define double @pow_ok_base_no_afn(double %e) {
 ; CHECK-LABEL: @pow_ok_base_no_afn(
-; CHECK-NEXT:    [[CALL:%.*]] = tail call nnan ninf double @pow(double f0x3FE6666666666666, double [[E:%.*]])
+; CHECK-NEXT:    [[CALL:%.*]] = tail call nnan ninf double @pow(double 7.000000e-01, double [[E:%.*]])
 ; CHECK-NEXT:    ret double [[CALL]]
 ;
   %call = tail call nnan ninf double @pow(double 0x3FE6666666666666, double %e)
@@ -394,7 +394,7 @@ define double @pow_ok_base_no_afn(double %e) {
 
 define double @pow_ok_base_no_nnan(double %e) {
 ; CHECK-LABEL: @pow_ok_base_no_nnan(
-; CHECK-NEXT:    [[CALL:%.*]] = tail call ninf afn double @pow(double f0x3FE6666666666666, double [[E:%.*]])
+; CHECK-NEXT:    [[CALL:%.*]] = tail call ninf afn double @pow(double 7.000000e-01, double [[E:%.*]])
 ; CHECK-NEXT:    ret double [[CALL]]
 ;
   %call = tail call afn ninf double @pow(double 0x3FE6666666666666, double %e)
@@ -470,7 +470,7 @@ define float @powf_multiuse(float %e) {
 
 define float @powf_ok_base_no_afn(float %e) {
 ; CHECK-LABEL: @powf_ok_base_no_afn(
-; CHECK-NEXT:    [[CALL:%.*]] = tail call float @powf(float f0x3F333333, float [[E:%.*]])
+; CHECK-NEXT:    [[CALL:%.*]] = tail call float @powf(float 7.000000e-01, float [[E:%.*]])
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = tail call float @powf(float 0x3FE6666660000000, float %e)

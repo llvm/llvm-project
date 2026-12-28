@@ -41,7 +41,7 @@ entry:
 ; CHECK-NEXT:   %bitcast_int2int = bitcast i32 1 to i32 => i32 1
 ; CHECK-NEXT:   %bitcast_int2int_poison = bitcast i32 poison to i32 => poison
 ; CHECK-NEXT:   %bitcast_int2float1 = bitcast i32 0 to float => float 0.000000e+00
-; CHECK-NEXT:   %bitcast_int2float2 = bitcast i32 5033160 to float => float 0x004CCCC8
+; CHECK-NEXT:   %bitcast_int2float2 = bitcast i32 5033160 to float => float 7.052960e-39
 ; CHECK-NEXT:   %bitcast_float2float1 = bitcast float 2.000000e+00 to float => float 2.000000e+00
 ; CHECK-NEXT:   %bitcast_float2float2 = bitcast float f0x3D4CCCC8 to float => float 0x3D4CCCC8
 ; CHECK-NEXT:   %bitcast_float2int = bitcast float 2.000000e+00 to i32 => i32 1073741824

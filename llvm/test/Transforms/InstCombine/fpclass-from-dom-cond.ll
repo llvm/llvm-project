@@ -98,7 +98,7 @@ define float @test4(float %x) {
 ; CHECK-LABEL: define float @test4(
 ; CHECK-SAME: float [[X:%.*]]) {
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp olt float [[X]], f0x358637BD
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp olt float [[X]], 1.000000e-06
 ; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[IF_END:%.*]]
 ; CHECK:       if.then:
 ; CHECK-NEXT:    ret float 1.000000e+00

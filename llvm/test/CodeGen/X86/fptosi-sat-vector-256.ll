@@ -2415,7 +2415,7 @@ define <16 x i64> @test_signed_v16i64_v16f16(<16 x half> %f) nounwind {
 ; AVX2-NEXT:    vpsrlq $48, %xmm1, %xmm0
 ; AVX2-NEXT:    vcvtph2ps %xmm0, %xmm0
 ; AVX2-NEXT:    vcvttss2si %xmm0, %rsi
-; AVX2-NEXT:    vmovss {{.*#+}} xmm2 = [-9.22337203E+18,0.0E+0,0.0E+0,0.0E+0]
+; AVX2-NEXT:    vmovss {{.*#+}} xmm2 = [-9.22337204E+18,0.0E+0,0.0E+0,0.0E+0]
 ; AVX2-NEXT:    vucomiss %xmm2, %xmm0
 ; AVX2-NEXT:    movabsq $-9223372036854775808, %rax # imm = 0x8000000000000000
 ; AVX2-NEXT:    cmovbq %rax, %rsi
@@ -2595,7 +2595,7 @@ define <16 x i64> @test_signed_v16i64_v16f16(<16 x half> %f) nounwind {
 ; AVX512-NEXT:    vpsrldq {{.*#+}} xmm1 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; AVX512-NEXT:    vcvtph2ps %xmm1, %xmm3
 ; AVX512-NEXT:    vcvttss2si %xmm3, %rsi
-; AVX512-NEXT:    vmovss {{.*#+}} xmm1 = [-9.22337203E+18,0.0E+0,0.0E+0,0.0E+0]
+; AVX512-NEXT:    vmovss {{.*#+}} xmm1 = [-9.22337204E+18,0.0E+0,0.0E+0,0.0E+0]
 ; AVX512-NEXT:    vucomiss %xmm1, %xmm3
 ; AVX512-NEXT:    movabsq $-9223372036854775808, %rax # imm = 0x8000000000000000
 ; AVX512-NEXT:    cmovbq %rax, %rsi
