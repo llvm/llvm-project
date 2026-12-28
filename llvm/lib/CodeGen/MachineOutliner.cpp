@@ -153,39 +153,11 @@ struct InstructionMapper {
   /// at index i in \p UnsignedVec for each index i.
   SmallVector<MachineBasicBlock::iterator> InstrList;
 
-  // Set if we added an illegal number in the previous step.
-  // Since each illegal number is unique, we only need one of them between
-  // each range of legal numbers. This lets us make sure we don't add more
-  // than one illegal number per range.
-  bool AddedIllegalLastTime = false;
-
   /// Maps \p *It to a legal integer.
-  ///
-  /// Updates \p CanOutlineWithPrevInstr, \p HaveLegalRange, \p InstrListForMBB,
-  /// \p UnsignedVecForMBB, \p InstructionIntegerMap, and \p LegalInstrNumber.
-  ///
-  /// \returns The integer that \p *It was mapped to.
-  unsigned mapToLegalUnsigned(
-      MachineBasicBlock::iterator &It, bool &CanOutlineWithPrevInstr,
-      bool &HaveLegalRange, unsigned &NumLegalInBlock,
-      SmallVector<unsigned> &UnsignedVecForMBB,
-      SmallVector<MachineBasicBlock::iterator> &InstrListForMBB) {
-    // We added something legal, so we should unset the AddedLegalLastTime
-    // flag.
-    AddedIllegalLastTime = false;
-
-    // If we have at least two adjacent legal instructions (which may have
-    // invisible instructions in between), remember that.
-    if (CanOutlineWithPrevInstr)
-      HaveLegalRange = true;
-    CanOutlineWithPrevInstr = true;
-
-    // Keep track of the number of legal instructions we insert.
-    NumLegalInBlock++;
-
+  void mapToLegalUnsigned(MachineBasicBlock::iterator It) {
     // Get the integer for this instruction or give it the current
     // LegalInstrNumber.
-    InstrListForMBB.push_back(It);
+    InstrList.push_back(It);
     MachineInstr &MI = *It;
     bool WasInserted;
     DenseMap<MachineInstr *, unsigned, MachineInstrExpressionTrait>::iterator
@@ -198,7 +170,7 @@ struct InstructionMapper {
     if (WasInserted)
       LegalInstrNumber++;
 
-    UnsignedVecForMBB.push_back(MINumber);
+    UnsignedVec.push_back(MINumber);
 
     // Make sure we don't overflow or use any integers reserved by the DenseMap.
     if (LegalInstrNumber >= IllegalInstrNumber)
@@ -206,48 +178,26 @@ struct InstructionMapper {
 
     // Statistics.
     ++NumLegalInUnsignedVec;
-    return MINumber;
   }
 
-  /// Maps \p *It to an illegal integer.
-  ///
-  /// Updates \p InstrListForMBB, \p UnsignedVecForMBB, and \p
-  /// IllegalInstrNumber.
-  ///
-  /// \returns The integer that \p *It was mapped to.
-  unsigned mapToIllegalUnsigned(
-      MachineBasicBlock::iterator &It, bool &CanOutlineWithPrevInstr,
-      SmallVector<unsigned> &UnsignedVecForMBB,
-      SmallVector<MachineBasicBlock::iterator> &InstrListForMBB) {
-    // Can't outline an illegal instruction. Set the flag.
-    CanOutlineWithPrevInstr = false;
-
-    // Only add one illegal number per range of legal numbers.
-    if (AddedIllegalLastTime)
-      return IllegalInstrNumber;
-
-    // Remember that we added an illegal number last time.
-    AddedIllegalLastTime = true;
-    unsigned MINumber = IllegalInstrNumber;
-
-    InstrListForMBB.push_back(It);
-    UnsignedVecForMBB.push_back(IllegalInstrNumber);
+  /// Append a unique separator after a mapped range.
+  void mapToIllegalUnsigned(MachineBasicBlock::iterator It) {
+    InstrList.push_back(It);
+    UnsignedVec.push_back(IllegalInstrNumber);
     IllegalInstrNumber--;
     // Statistics.
     ++NumIllegalInUnsignedVec;
 
     assert(LegalInstrNumber < IllegalInstrNumber &&
            "Instruction mapping overflow!");
-
-    return MINumber;
   }
 
   /// Transforms a \p MachineBasicBlock into a \p vector of \p unsigneds
   /// and appends it to \p UnsignedVec and \p InstrList.
   ///
   /// Two instructions are assigned the same integer if they are identical.
-  /// If an instruction is deemed unsafe to outline, then it will be assigned an
-  /// unique integer. The resulting mapping is searched for repeated sequences.
+  /// Each range ends with a unique separator so matches cannot cross ranges.
+  /// The resulting mapping is searched for repeated sequences.
   ///
   /// \param MBB The \p MachineBasicBlock to be translated into integers.
   /// \param TII \p TargetInstrInfo for the function.
@@ -270,28 +220,34 @@ struct InstructionMapper {
     if (OutlinableRanges.empty())
       return;
 
-    // Store info for the MBB for later outlining.
-    MBBFlagsMap[&MBB] = Flags;
-
+    size_t BlockStart = UnsignedVec.size();
     MachineBasicBlock::iterator It = MBB.begin();
 
-    // The number of instructions in this block that will be considered for
-    // outlining.
-    unsigned NumLegalInBlock = 0;
+    // Outlining requires at least two legal instructions. Wait for the second
+    // before mapping the first so we can append directly to the output.
+    // FIXME: A minimum of two may not be suitable for targets like X86 which
+    // support many instruction lengths.
+    MachineBasicBlock::iterator FirstLegal;
+    unsigned NumLegalInRange = 0;
+    auto MapLegal = [&] {
+      ++NumLegalInRange;
+      if (NumLegalInRange == 1) {
+        FirstLegal = It;
+        return;
+      }
+      if (NumLegalInRange == 2)
+        mapToLegalUnsigned(FirstLegal);
+      mapToLegalUnsigned(It);
+    };
 
-    // True if we have at least two legal instructions which aren't separated
-    // by an illegal instruction.
-    bool HaveLegalRange = false;
-
-    // True if we can perform outlining given the last mapped (non-invisible)
-    // instruction. This lets us know if we have a legal range.
-    bool CanOutlineWithPrevInstr = false;
+    auto EndRange = [&] {
+      if (NumLegalInRange >= 2)
+        mapToIllegalUnsigned(It);
+      NumLegalInRange = 0;
+    };
 
     // FIXME: Should this all just be handled in the target, rather than using
     // repeated calls to getOutliningType?
-    SmallVector<unsigned> UnsignedVecForMBB;
-    SmallVector<MachineBasicBlock::iterator> InstrListForMBB;
-
     LLVM_DEBUG(dbgs() << "*** Mapping outlinable ranges ***\n");
     for (auto &OutlinableRange : OutlinableRanges) {
       auto OutlinableRangeBegin = OutlinableRange.first;
@@ -310,8 +266,7 @@ struct InstructionMapper {
 #ifndef NDEBUG
         ++NumSkippedInRange;
 #endif
-        mapToIllegalUnsigned(It, CanOutlineWithPrevInstr, UnsignedVecForMBB,
-                             InstrListForMBB);
+        EndRange();
       }
 #ifndef NDEBUG
       LLVM_DEBUG(dbgs() << "Skipped " << NumSkippedInRange
@@ -326,52 +281,32 @@ struct InstructionMapper {
         // Keep track of where this instruction is in the module.
         switch (TII.getOutliningType(GetMF, It, Flags)) {
         case InstrType::Illegal:
-          mapToIllegalUnsigned(It, CanOutlineWithPrevInstr, UnsignedVecForMBB,
-                               InstrListForMBB);
+          EndRange();
           break;
 
         case InstrType::Legal:
-          mapToLegalUnsigned(It, CanOutlineWithPrevInstr, HaveLegalRange,
-                             NumLegalInBlock, UnsignedVecForMBB,
-                             InstrListForMBB);
+          MapLegal();
           break;
 
         case InstrType::LegalTerminator:
-          mapToLegalUnsigned(It, CanOutlineWithPrevInstr, HaveLegalRange,
-                             NumLegalInBlock, UnsignedVecForMBB,
-                             InstrListForMBB);
-          // The instruction also acts as a terminator, so we have to record
-          // that in the string.
-          mapToIllegalUnsigned(It, CanOutlineWithPrevInstr, UnsignedVecForMBB,
-                               InstrListForMBB);
+          MapLegal();
+          EndRange();
           break;
 
         case InstrType::Invisible:
-          // Normally this is set by mapTo(Blah)Unsigned, but we just want to
-          // skip this instruction. So, unset the flag here.
           ++NumInvisible;
-          AddedIllegalLastTime = false;
           break;
         }
       }
     }
 
-    LLVM_DEBUG(dbgs() << "HaveLegalRange = " << HaveLegalRange << "\n");
+    EndRange();
 
-    // Are there enough legal instructions in the block for outlining to be
-    // possible?
-    // FIXME: A minimum of two may not be suitable for targets like X86 which
-    // support many instruction lengths.
+    bool HaveLegalRange = UnsignedVec.size() != BlockStart;
+    LLVM_DEBUG(dbgs() << "HaveLegalRange = " << HaveLegalRange << "\n");
     if (HaveLegalRange) {
-      // After we're done every insertion, uniquely terminate this part of the
-      // "string". This makes sure we won't match across basic block or function
-      // boundaries since the "end" is encoded uniquely and thus appears in no
-      // repeated substring.
-      mapToIllegalUnsigned(It, CanOutlineWithPrevInstr, UnsignedVecForMBB,
-                           InstrListForMBB);
+      MBBFlagsMap[&MBB] = Flags;
       ++NumSentinels;
-      append_range(InstrList, InstrListForMBB);
-      append_range(UnsignedVec, UnsignedVecForMBB);
     }
   }
 };
