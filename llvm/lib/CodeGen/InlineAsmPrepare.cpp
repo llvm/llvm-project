@@ -214,12 +214,42 @@ static bool processCallBrInst(Function &F, CallBrInst *CBR, DominatorTree *DT) {
   return Changed;
 }
 
-static SmallVector<CallBrInst *, 2> findCallBrs(Function &F) {
+/// Erase the llvm.callbr.landingpads that already read \p CBR, such as those
+/// that an earlier run of this pass put in, and give their users \p CBR, which
+/// is the same value. A new landingpad would otherwise go in front of an old
+/// one, and splitting an edge can give an old one's block other predecessors,
+/// so the landingpads are all put back afresh. Returns true if any was erased.
+static bool eraseLandingPads(CallBrInst *CBR) {
+  SmallVector<IntrinsicInst *, 2> LandingPads;
+  for (User *U : CBR->users())
+    if (auto *II = dyn_cast<IntrinsicInst>(U))
+      if (II->getIntrinsicID() == Intrinsic::callbr_landingpad)
+        LandingPads.push_back(II);
+
+  for (IntrinsicInst *LandingPad : LandingPads) {
+    LandingPad->replaceAllUsesWith(CBR);
+    LandingPad->eraseFromParent();
+  }
+
+  return !LandingPads.empty();
+}
+
+/// Return the callbrs whose outputs need landingpads. Sets \p Changed if
+/// landingpads were erased along the way.
+static SmallVector<CallBrInst *, 2> findCallBrs(Function &F, bool &Changed) {
   SmallVector<CallBrInst *, 2> CBRs;
-  for (BasicBlock &BB : F)
-    if (auto *CBR = dyn_cast<CallBrInst>(BB.getTerminator()))
-      if (!CBR->getType()->isVoidTy() && !CBR->use_empty())
-        CBRs.push_back(CBR);
+  for (BasicBlock &BB : F) {
+    auto *CBR = dyn_cast<CallBrInst>(BB.getTerminator());
+    if (!CBR || CBR->getType()->isVoidTy())
+      continue;
+
+    // Erase the old landingpads first, so that a callbr whose output only
+    // they used counts as unused.
+    Changed |= eraseLandingPads(CBR);
+    if (!CBR->use_empty())
+      CBRs.push_back(CBR);
+  }
+
   return CBRs;
 }
 
@@ -234,9 +264,10 @@ static bool runImpl(Function &F, ArrayRef<CallBrInst *> CBRs,
 }
 
 bool InlineAsmPrepare::runOnFunction(Function &F) {
-  SmallVector<CallBrInst *, 2> CBRs = findCallBrs(F);
+  bool Changed = false;
+  SmallVector<CallBrInst *, 2> CBRs = findCallBrs(F, Changed);
   if (CBRs.empty())
-    return false;
+    return Changed;
 
   // It's highly likely that most programs do not contain CallBrInsts. Follow a
   // similar pattern from SafeStackLegacyPass::runOnFunction to reuse previous
@@ -254,18 +285,17 @@ bool InlineAsmPrepare::runOnFunction(Function &F) {
     DT = &*LazilyComputedDomTree;
   }
 
-  return runImpl(F, CBRs, DT);
+  return runImpl(F, CBRs, DT) || Changed;
 }
 
 PreservedAnalyses InlineAsmPreparePass::run(Function &F,
                                             FunctionAnalysisManager &FAM) {
-  SmallVector<CallBrInst *, 2> CBRs = findCallBrs(F);
-  if (CBRs.empty())
-    return PreservedAnalyses::all();
+  bool Changed = false;
+  SmallVector<CallBrInst *, 2> CBRs = findCallBrs(F, Changed);
+  if (!CBRs.empty())
+    Changed |= runImpl(F, CBRs, &FAM.getResult<DominatorTreeAnalysis>(F));
 
-  auto *DT = &FAM.getResult<DominatorTreeAnalysis>(F);
-
-  if (runImpl(F, CBRs, DT)) {
+  if (Changed) {
     PreservedAnalyses PA;
     PA.preserve<DominatorTreeAnalysis>();
     return PA;
