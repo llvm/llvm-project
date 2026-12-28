@@ -114,6 +114,12 @@ struct AArch64LoadStoreOpt {
   // Track which register units have been modified and used.
   LiveRegUnits ModifiedRegUnits, UsedRegUnits;
   LiveRegUnits DefinedInBB;
+  // The first instruction of the block that DefinedInBB does not include yet,
+  // or std::nullopt if DefinedInBB is not set up for the block.
+  std::optional<MachineBasicBlock::iterator> FirstUntracked;
+
+  // Update DefinedInBB with all the instructions up to and including MBBI.
+  void trackDefinedRegisters(MachineBasicBlock::iterator MBBI);
 
   // Scan the instructions looking for a load/store that can be combined
   // with the current instruction into a load/store pair.
@@ -2185,6 +2191,7 @@ AArch64LoadStoreOpt::findMatchingInsn(MachineBasicBlock::iterator I,
           // opportunity to allow the renaming of Reg between FirstMI and MI
           // and combine MI into FirstMI; otherwise bail and keep looking.
           if (SameLoadReg) {
+            trackDefinedRegisters(I);
             std::optional<MCPhysReg> RenameReg =
                 findRenameRegForSameLdStRegPair(MaybeCanRename, FirstMI, MI,
                                                 Reg, DefinedInBB, UsedInBetween,
@@ -2225,6 +2232,10 @@ AArch64LoadStoreOpt::findMatchingInsn(MachineBasicBlock::iterator I,
             return MBBI;
           }
 
+          // Zero stores are never renamed, and they are merged before
+          // FirstUntracked is set for this block.
+          if (!FindNarrowMerge)
+            trackDefinedRegisters(I);
           std::optional<MCPhysReg> RenameReg = findRenameRegForSameLdStRegPair(
               MaybeCanRename, FirstMI, MI, Reg, DefinedInBB, UsedInBetween,
               RequiredClasses, TRI);
@@ -2827,6 +2838,20 @@ bool AArch64LoadStoreOpt::tryToMergeZeroStInst(
   return false;
 }
 
+void AArch64LoadStoreOpt::trackDefinedRegisters(
+    MachineBasicBlock::iterator MBBI) {
+  if (!FirstUntracked) {
+    MachineBasicBlock &MBB = *MBBI->getParent();
+    if (MBB.getParent()->getRegInfo().tracksLiveness()) {
+      DefinedInBB.clear();
+      DefinedInBB.addLiveIns(MBB);
+    }
+    FirstUntracked = MBB.begin();
+  }
+  for (auto E = std::next(MBBI); *FirstUntracked != E; ++*FirstUntracked)
+    updateDefinedRegisters(**FirstUntracked, DefinedInBB, TRI);
+}
+
 // Find loads and stores that can be merged into a single load or store pair
 // instruction.
 bool AArch64LoadStoreOpt::tryToPairLdStInst(MachineBasicBlock::iterator &MBBI) {
@@ -2900,11 +2925,10 @@ bool AArch64LoadStoreOpt::tryToPairLdStInst(MachineBasicBlock::iterator &MBBI) {
   if (TII->hasUnscaledLdStOffset(MI))
     ++NumUnscaledPairCreated;
 
+  // mergePairedInsns updates DefinedInBB and erases MBBI, so track it first.
+  trackDefinedRegisters(MBBI);
   MBBI = mergePairedInsns(MBBI, Paired, Flags);
-  // Collect liveness info for instructions between Prev and the new position
-  // MBBI.
-  for (auto I = std::next(Prev); I != MBBI; I++)
-    updateDefinedRegisters(*I, DefinedInBB, TRI);
+  FirstUntracked = std::next(Prev);
 
   return true;
 }
@@ -3222,16 +3246,10 @@ bool AArch64LoadStoreOpt::optimizeBlock(MachineBasicBlock &MBB,
   //        ; becomes
   //        ldp q0, q1, [x2]
 
-  if (MBB.getParent()->getRegInfo().tracksLiveness()) {
-    DefinedInBB.clear();
-    DefinedInBB.addLiveIns(MBB);
-  }
+  FirstUntracked = std::nullopt;
 
   for (MachineBasicBlock::iterator MBBI = MBB.begin(), E = MBB.end();
        MBBI != E;) {
-    // Track currently live registers up to this point, to help with
-    // searching for a rename register on demand.
-    updateDefinedRegisters(*MBBI, DefinedInBB, TRI);
     if (TII->isPairableLdStInst(*MBBI) && tryToPairLdStInst(MBBI))
       Modified = true;
     else
