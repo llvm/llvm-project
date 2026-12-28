@@ -3661,14 +3661,12 @@ module {
 
 module {
   llvm.module_flags [#llvm.mlir.module_flag<error, "Large Data Threshold", 65536 : i64>,
-                     #llvm.mlir.module_flag<error, "untyped", 4>,
                      #llvm.mlir.module_flag<error, "i8", -1 : i8>,
-                     #llvm.mlir.module_flag<error, "i1", true : i1>]
+                     #llvm.mlir.module_flag<error, "i1", true>]
 }
 
-// CHECK: !llvm.module.flags = !{![[#LDT:]], ![[#UNTYPED:]], ![[#I8:]], ![[#I1:]], {{.*}}}
+// CHECK: !llvm.module.flags = !{![[#LDT:]], ![[#I8:]], ![[#I1:]], {{.*}}}
 // CHECK: ![[#LDT]] = !{i32 1, !"Large Data Threshold", i64 65536}
-// CHECK: ![[#UNTYPED]] = !{i32 1, !"untyped", i32 4}
 // CHECK: ![[#I8]] = !{i32 1, !"i8", i8 -1}
 // CHECK: ![[#I1]] = !{i32 1, !"i1", i1 true}
 

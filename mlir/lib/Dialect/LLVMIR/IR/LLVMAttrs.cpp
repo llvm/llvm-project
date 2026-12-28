@@ -48,13 +48,6 @@ static ParseResult parseSourceLanguage(AsmParser &parser,
 static void printSourceLanguage(AsmPrinter &printer,
                                 DISourceLanguageNameAttr language);
 
-/// Parses a module flag value. Untyped integer literals are i32 and untyped
-/// `true` and `false` are i1.
-static ParseResult parseModuleFlagValue(AsmParser &parser, Attribute &value);
-
-/// Prints a module flag value. Integers always carry their type.
-static void printModuleFlagValue(AsmPrinter &printer, Attribute value);
-
 #include "mlir/Dialect/LLVMIR/LLVMAttrInterfaces.cpp.inc"
 #include "mlir/Dialect/LLVMIR/LLVMOpsEnums.cpp.inc"
 #define GET_ATTRDEF_CLASSES
@@ -775,9 +768,9 @@ LogicalResult LLVM::detail::verifyModuleFlagValue(
   }
 
   if (auto intAttr = dyn_cast<IntegerAttr>(value)) {
-    if (!isa<IntegerType>(intAttr.getType()))
+    if (!intAttr.getType().isSignlessInteger())
       return emitError() << "integer module flag value for key '" << key
-                         << "' must have an integer type";
+                         << "' must have a signless integer type";
     return success();
   }
 
@@ -806,54 +799,6 @@ ModuleFlagAttr::verify(function_ref<InFlightDiagnostic()> emitError,
                        LLVM::ModFlagBehavior flagBehavior, StringAttr key,
                        Attribute value) {
   return LLVM::detail::verifyModuleFlagValue(key, value, emitError);
-}
-
-static ParseResult parseModuleFlagValue(AsmParser &parser, Attribute &value) {
-  SMLoc loc = parser.getCurrentLocation();
-  Builder &builder = parser.getBuilder();
-  APInt intValue;
-  IntegerType type;
-  if (succeeded(parser.parseOptionalKeyword("true"))) {
-    intValue = APInt(/*numBits=*/2, 1);
-    type = builder.getI1Type();
-  } else if (succeeded(parser.parseOptionalKeyword("false"))) {
-    intValue = APInt(/*numBits=*/2, 0);
-    type = builder.getI1Type();
-  } else {
-    OptionalParseResult intResult = parser.parseOptionalInteger(intValue);
-    if (!intResult.has_value())
-      return parser.parseAttribute(value);
-    if (failed(*intResult))
-      return failure();
-    // Most LLVM module flags hold i32 values, so untyped literals are i32.
-    type = builder.getI32Type();
-  }
-
-  if (succeeded(parser.parseOptionalColon())) {
-    SMLoc typeLoc = parser.getCurrentLocation();
-    if (parser.parseType(type))
-      return failure();
-    if (!type.isSignless())
-      return parser.emitError(typeLoc)
-             << "expected a signless integer type, got " << type;
-  }
-
-  unsigned width = type.getWidth();
-  if (intValue.isNegative() ? intValue.getSignificantBits() > width
-                            : intValue.getActiveBits() > width)
-    return parser.emitError(loc) << "integer value too large for " << type;
-  value = IntegerAttr::get(type, intValue.sextOrTrunc(width));
-  return success();
-}
-
-static void printModuleFlagValue(AsmPrinter &printer, Attribute value) {
-  // The generic printer elides i64, which would then parse back as i32.
-  if (auto intAttr = dyn_cast<IntegerAttr>(value)) {
-    printer.printAttributeWithoutType(intAttr);
-    printer << " : " << intAttr.getType();
-    return;
-  }
-  printer.printAttribute(value);
 }
 
 ModFlagBehavior ModuleFlagAttr::getModuleFlagBehavior() const {
