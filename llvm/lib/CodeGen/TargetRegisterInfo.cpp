@@ -54,12 +54,16 @@ TargetRegisterInfo::TargetRegisterInfo(
     const SubRegCoveredBits *SubRegIdxRanges,
     const LaneBitmask *SubRegIndexLaneMasks, LaneBitmask CoveringLanes,
     const RegClassInfo *const RCInfos,
-    const MVT::SimpleValueType *const RCVTLists, unsigned Mode)
+    const MVT::SimpleValueType *const RCVTLists, ArrayRef<uint32_t> RegMaskData,
+    StringTable RegMaskNames, ArrayRef<StringTable::Offset> RegMaskNameOffs,
+    unsigned Mode)
     : InfoDesc(ID), SubRegIndexStrings(SubRegIndexStrings),
       SubRegIndexNameOffsets(SubRegIndexNameOffsets),
       SubRegIdxRanges(SubRegIdxRanges),
       SubRegIndexLaneMasks(SubRegIndexLaneMasks), CoveringLanes(CoveringLanes),
-      RCInfos(RCInfos), RCVTLists(RCVTLists), HwMode(Mode) {}
+      RCInfos(RCInfos), RCVTLists(RCVTLists), RegMaskData(RegMaskData),
+      RegMaskNames(RegMaskNames), RegMaskNameOffs(RegMaskNameOffs),
+      HwMode(Mode) {}
 
 TargetRegisterInfo::~TargetRegisterInfo() = default;
 
