@@ -490,6 +490,7 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `-mcpu=chipsalliance-veer-eh1` for the CHIPS Alliance VeeR EH1
   processor, with a scheduling model.
 * The behavior of i128 arguments with the LP64E ABI now matches gcc.
+* Updated P extension to 0.61.
 
 ### Changes to the WebAssembly Backend
 
