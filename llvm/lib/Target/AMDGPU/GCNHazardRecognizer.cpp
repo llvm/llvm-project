@@ -2649,34 +2649,25 @@ bool GCNHazardRecognizer::fixReturnToEpilogVALUHazards(MachineInstr *MI) {
 
 bool GCNHazardRecognizer::fixVALUTransCoexecutionHazards(MachineInstr *MI) {
   if (!ST.hasTransCoexecutionHazard() || // Coexecution disabled.
-      !SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true) ||
+      !SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false) ||
       SIInstrInfo::isTRANS(*MI))
     return false;
 
   const SIInstrInfo *TII = ST.getInstrInfo();
   const SIRegisterInfo *TRI = ST.getRegisterInfo();
-  const MachineRegisterInfo &MRI = MF.getRegInfo();
 
-  // Memory ordering covers LDS DMA's VGPR operands, so only its scalar
-  // operands can hazard here. DMA still expires the hazard below because
-  // it issues on the VALU pipe.
-  bool IsLDSDMA = SIInstrInfo::isLDSDMA(*MI);
-
-  auto IsTransHazardFn = [MI, TII, TRI, &MRI, IsLDSDMA](const MachineInstr &I) {
+  auto IsTransHazardFn = [MI, TII, TRI](const MachineInstr &I) {
     if (!SIInstrInfo::isTRANS(I))
       return false;
 
-    // RAW: Trans(I) writes, MI reads.
+    // RAW: Trans(I) writes, VALU(MI) reads.
     Register TransDef = TII->getNamedOperand(I, AMDGPU::OpName::vdst)->getReg();
-    for (const MachineOperand &Use : MI->explicit_uses()) {
-      if (!Use.isReg() ||
-          (IsLDSDMA && TRI->isVectorRegister(MRI, Use.getReg())))
-        continue;
-      if (TRI->regsOverlap(TransDef, Use.getReg()))
+    for (const MachineOperand &ValuUse : MI->explicit_uses()) {
+      if (ValuUse.isReg() && TRI->regsOverlap(TransDef, ValuUse.getReg()))
         return true;
     }
 
-    // WAR: Trans(I) reads, MI writes. Use modifiesRegister for
+    // WAR: Trans(I) reads, VALU(MI) writes. Use modifiesRegister for
     // multi-dest VALUs.
     for (const MachineOperand &TransUse : I.explicit_uses()) {
       if (TransUse.isReg() && MI->modifiesRegister(TransUse.getReg(), TRI))
