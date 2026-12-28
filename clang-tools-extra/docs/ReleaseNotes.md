@@ -373,6 +373,11 @@ infrastructure are described first, followed by tool-specific sections.
   crash while using it with {program}`clangd` when the initializer of a
   variable is defined in an included file.
 
+- Fixed a bug in {doc}`modernize-concat-nested-namespaces
+  <clang-tidy/checks/modernize/concat-nested-namespaces>` that could change
+  the nesting order of namespaces when a macro introduced an inline
+  namespace.
+
 - Fixed false positive in {doc}`modernize-make-unique
   <clang-tidy/checks/modernize/make-unique>` in presence of private, protected
   or deleted destructor.

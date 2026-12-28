@@ -95,6 +95,10 @@ void NS::appendCloseComment(NamespaceName &Str) const {
 
 bool ConcatNestedNamespacesCheck::unsupportedNamespace(const NamespaceDecl &ND,
                                                        bool IsChild) const {
+  // Check the child too so we never concatenate across a skipped namespace.
+  const SourceManager &Sources = ND.getASTContext().getSourceManager();
+  if (!locationsInSameFile(Sources, ND.getBeginLoc(), ND.getRBraceLoc()))
+    return true;
   if (ND.isAnonymousNamespace() || !ND.attrs().empty())
     return true;
   if (getLangOpts().CPlusPlus20) {
@@ -167,10 +171,6 @@ void ConcatNestedNamespacesCheck::reportDiagnostic(
 void ConcatNestedNamespacesCheck::check(
     const ast_matchers::MatchFinder::MatchResult &Result) {
   const NamespaceDecl &ND = *Result.Nodes.getNodeAs<NamespaceDecl>("namespace");
-  const SourceManager &Sources = *Result.SourceManager;
-
-  if (!locationsInSameFile(Sources, ND.getBeginLoc(), ND.getRBraceLoc()))
-    return;
 
   if (unsupportedNamespace(ND, false))
     return;
@@ -186,7 +186,7 @@ void ConcatNestedNamespacesCheck::check(
     return;
 
   if (Namespaces.size() > 1)
-    reportDiagnostic(Sources, getLangOpts());
+    reportDiagnostic(*Result.SourceManager, getLangOpts());
 
   Namespaces.clear();
 }
