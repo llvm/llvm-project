@@ -513,8 +513,17 @@ AMDGPUBreakLoadClusterDepsImpl::getVecClusters(MachineBasicBlock &MBB) {
         ClusterLoads.push_back(&*It);
         ClusterRAWHazards |=
             getVGPRUnits(It->getOperand(getLoadDestIdx(*It)).getReg());
-      } else
-        ClusterRAWHazards.reset(getUsesAndDefsFor(*It).first);
+      } else {
+        // A value computed from a cluster load's result depends on that load
+        // as much as the result itself does, so a load reading it cannot
+        // issue with the cluster either.  Any other def ends the hazard.
+        BitVector Defs, Uses;
+        std::tie(Defs, Uses) = getUsesAndDefsFor(*It);
+        if (Uses.anyCommon(ClusterRAWHazards))
+          ClusterRAWHazards |= Defs;
+        else
+          ClusterRAWHazards.reset(Defs);
+      }
     }
 
     if (ClusterLoads.size() > 1)

@@ -415,14 +415,14 @@ define amdgpu_kernel void @i8_mad_sat_16(ptr addrspace(1) %out, ptr addrspace(1)
 ; SI-NEXT:    v_mov_b32_e32 v3, s5
 ; SI-NEXT:    v_mov_b32_e32 v5, s7
 ; SI-NEXT:    s_waitcnt vmcnt(1)
-; SI-NEXT:    v_add_u32_e32 v8, vcc, s2, v6
+; SI-NEXT:    v_add_u32_e32 v0, vcc, s2, v6
 ; SI-NEXT:    s_waitcnt vmcnt(0)
-; SI-NEXT:    v_addc_u32_e32 v9, vcc, v1, v7, vcc
+; SI-NEXT:    v_addc_u32_e32 v1, vcc, v1, v7, vcc
 ; SI-NEXT:    v_add_u32_e32 v2, vcc, s4, v6
 ; SI-NEXT:    v_addc_u32_e32 v3, vcc, v3, v7, vcc
 ; SI-NEXT:    v_add_u32_e32 v4, vcc, s6, v6
 ; SI-NEXT:    v_addc_u32_e32 v5, vcc, v5, v7, vcc
-; SI-NEXT:    flat_load_sbyte v0, v[8:9]
+; SI-NEXT:    flat_load_sbyte v0, v[0:1]
 ; SI-NEXT:    flat_load_sbyte v1, v[2:3]
 ; SI-NEXT:    flat_load_sbyte v2, v[4:5]
 ; SI-NEXT:    v_mov_b32_e32 v3, s1
@@ -456,14 +456,14 @@ define amdgpu_kernel void @i8_mad_sat_16(ptr addrspace(1) %out, ptr addrspace(1)
 ; VI-NEXT:    v_mov_b32_e32 v3, s5
 ; VI-NEXT:    v_mov_b32_e32 v5, s7
 ; VI-NEXT:    s_waitcnt vmcnt(1)
-; VI-NEXT:    v_add_u32_e32 v8, vcc, s2, v6
+; VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v6
 ; VI-NEXT:    s_waitcnt vmcnt(0)
-; VI-NEXT:    v_addc_u32_e32 v9, vcc, v1, v7, vcc
+; VI-NEXT:    v_addc_u32_e32 v1, vcc, v1, v7, vcc
 ; VI-NEXT:    v_add_u32_e32 v2, vcc, s4, v6
 ; VI-NEXT:    v_addc_u32_e32 v3, vcc, v3, v7, vcc
 ; VI-NEXT:    v_add_u32_e32 v4, vcc, s6, v6
 ; VI-NEXT:    v_addc_u32_e32 v5, vcc, v5, v7, vcc
-; VI-NEXT:    flat_load_sbyte v0, v[8:9]
+; VI-NEXT:    flat_load_sbyte v0, v[0:1]
 ; VI-NEXT:    flat_load_sbyte v1, v[2:3]
 ; VI-NEXT:    flat_load_sbyte v2, v[4:5]
 ; VI-NEXT:    v_mov_b32_e32 v3, s1
@@ -565,16 +565,16 @@ define amdgpu_kernel void @i8_mad_32(ptr addrspace(1) %out, ptr addrspace(1) %a,
 ; SI-NEXT:    v_mov_b32_e32 v6, s7
 ; SI-NEXT:    s_mov_b32 s3, 0xf000
 ; SI-NEXT:    s_waitcnt vmcnt(1)
-; SI-NEXT:    v_add_u32_e32 v8, vcc, s2, v4
+; SI-NEXT:    v_add_u32_e32 v0, vcc, s2, v4
 ; SI-NEXT:    s_waitcnt vmcnt(0)
-; SI-NEXT:    v_addc_u32_e32 v9, vcc, v1, v5, vcc
+; SI-NEXT:    v_addc_u32_e32 v1, vcc, v1, v5, vcc
 ; SI-NEXT:    v_add_u32_e32 v2, vcc, s4, v4
 ; SI-NEXT:    v_addc_u32_e32 v3, vcc, v3, v5, vcc
-; SI-NEXT:    v_add_u32_e32 v10, vcc, s6, v4
-; SI-NEXT:    v_addc_u32_e32 v11, vcc, v6, v5, vcc
-; SI-NEXT:    flat_load_sbyte v0, v[8:9]
+; SI-NEXT:    v_add_u32_e32 v4, vcc, s6, v4
+; SI-NEXT:    v_addc_u32_e32 v5, vcc, v6, v5, vcc
+; SI-NEXT:    flat_load_sbyte v0, v[0:1]
 ; SI-NEXT:    flat_load_sbyte v1, v[2:3]
-; SI-NEXT:    flat_load_sbyte v2, v[10:11]
+; SI-NEXT:    flat_load_sbyte v2, v[4:5]
 ; SI-NEXT:    s_mov_b32 s2, -1
 ; SI-NEXT:    s_waitcnt vmcnt(0)
 ; SI-NEXT:    v_mad_u16 v0, v0, v1, v2
@@ -604,16 +604,16 @@ define amdgpu_kernel void @i8_mad_32(ptr addrspace(1) %out, ptr addrspace(1) %a,
 ; VI-NEXT:    v_mov_b32_e32 v6, s7
 ; VI-NEXT:    s_mov_b32 s3, 0xf000
 ; VI-NEXT:    s_waitcnt vmcnt(1)
-; VI-NEXT:    v_add_u32_e32 v8, vcc, s2, v4
+; VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v4
 ; VI-NEXT:    s_waitcnt vmcnt(0)
-; VI-NEXT:    v_addc_u32_e32 v9, vcc, v1, v5, vcc
+; VI-NEXT:    v_addc_u32_e32 v1, vcc, v1, v5, vcc
 ; VI-NEXT:    v_add_u32_e32 v2, vcc, s4, v4
 ; VI-NEXT:    v_addc_u32_e32 v3, vcc, v3, v5, vcc
-; VI-NEXT:    v_add_u32_e32 v10, vcc, s6, v4
-; VI-NEXT:    v_addc_u32_e32 v11, vcc, v6, v5, vcc
-; VI-NEXT:    flat_load_sbyte v0, v[8:9]
+; VI-NEXT:    v_add_u32_e32 v4, vcc, s6, v4
+; VI-NEXT:    v_addc_u32_e32 v5, vcc, v6, v5, vcc
+; VI-NEXT:    flat_load_sbyte v0, v[0:1]
 ; VI-NEXT:    flat_load_sbyte v1, v[2:3]
-; VI-NEXT:    flat_load_sbyte v2, v[10:11]
+; VI-NEXT:    flat_load_sbyte v2, v[4:5]
 ; VI-NEXT:    s_mov_b32 s2, -1
 ; VI-NEXT:    s_waitcnt vmcnt(0)
 ; VI-NEXT:    v_mad_u16 v0, v0, v1, v2
@@ -706,16 +706,16 @@ define amdgpu_kernel void @i8_mad_64(ptr addrspace(1) %out, ptr addrspace(1) %a,
 ; SI-NEXT:    v_mov_b32_e32 v6, s7
 ; SI-NEXT:    s_mov_b32 s3, 0xf000
 ; SI-NEXT:    s_waitcnt vmcnt(1)
-; SI-NEXT:    v_add_u32_e32 v8, vcc, s2, v4
+; SI-NEXT:    v_add_u32_e32 v0, vcc, s2, v4
 ; SI-NEXT:    s_waitcnt vmcnt(0)
-; SI-NEXT:    v_addc_u32_e32 v9, vcc, v1, v5, vcc
+; SI-NEXT:    v_addc_u32_e32 v1, vcc, v1, v5, vcc
 ; SI-NEXT:    v_add_u32_e32 v2, vcc, s4, v4
 ; SI-NEXT:    v_addc_u32_e32 v3, vcc, v3, v5, vcc
-; SI-NEXT:    v_add_u32_e32 v10, vcc, s6, v4
-; SI-NEXT:    v_addc_u32_e32 v11, vcc, v6, v5, vcc
-; SI-NEXT:    flat_load_sbyte v0, v[8:9]
+; SI-NEXT:    v_add_u32_e32 v4, vcc, s6, v4
+; SI-NEXT:    v_addc_u32_e32 v5, vcc, v6, v5, vcc
+; SI-NEXT:    flat_load_sbyte v0, v[0:1]
 ; SI-NEXT:    flat_load_sbyte v1, v[2:3]
-; SI-NEXT:    flat_load_sbyte v2, v[10:11]
+; SI-NEXT:    flat_load_sbyte v2, v[4:5]
 ; SI-NEXT:    s_mov_b32 s2, -1
 ; SI-NEXT:    s_waitcnt vmcnt(0)
 ; SI-NEXT:    v_mad_u16 v0, v0, v1, v2
@@ -746,16 +746,16 @@ define amdgpu_kernel void @i8_mad_64(ptr addrspace(1) %out, ptr addrspace(1) %a,
 ; VI-NEXT:    v_mov_b32_e32 v6, s7
 ; VI-NEXT:    s_mov_b32 s3, 0xf000
 ; VI-NEXT:    s_waitcnt vmcnt(1)
-; VI-NEXT:    v_add_u32_e32 v8, vcc, s2, v4
+; VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v4
 ; VI-NEXT:    s_waitcnt vmcnt(0)
-; VI-NEXT:    v_addc_u32_e32 v9, vcc, v1, v5, vcc
+; VI-NEXT:    v_addc_u32_e32 v1, vcc, v1, v5, vcc
 ; VI-NEXT:    v_add_u32_e32 v2, vcc, s4, v4
 ; VI-NEXT:    v_addc_u32_e32 v3, vcc, v3, v5, vcc
-; VI-NEXT:    v_add_u32_e32 v10, vcc, s6, v4
-; VI-NEXT:    v_addc_u32_e32 v11, vcc, v6, v5, vcc
-; VI-NEXT:    flat_load_sbyte v0, v[8:9]
+; VI-NEXT:    v_add_u32_e32 v4, vcc, s6, v4
+; VI-NEXT:    v_addc_u32_e32 v5, vcc, v6, v5, vcc
+; VI-NEXT:    flat_load_sbyte v0, v[0:1]
 ; VI-NEXT:    flat_load_sbyte v1, v[2:3]
-; VI-NEXT:    flat_load_sbyte v2, v[10:11]
+; VI-NEXT:    flat_load_sbyte v2, v[4:5]
 ; VI-NEXT:    s_mov_b32 s2, -1
 ; VI-NEXT:    s_waitcnt vmcnt(0)
 ; VI-NEXT:    v_mad_u16 v0, v0, v1, v2
