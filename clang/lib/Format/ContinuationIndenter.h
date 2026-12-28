@@ -235,14 +235,15 @@ struct ParenState {
       : Tok(Tok), Indent(Indent), AlignedTo(nullptr), LastSpace(LastSpace),
         NestedBlockIndent(Indent.Total), BreakBeforeClosingBrace(false),
         BreakBeforeClosingParen(false), BreakBeforeClosingAngle(false),
-        AvoidBinPacking(AvoidBinPacking), BreakBeforeParameter(false),
-        NoLineBreak(NoLineBreak), NoLineBreakInOperand(false),
-        LastOperatorWrapped(true), ContainsLineBreak(false),
-        ContainsUnwrappedBuilder(false), AlignColons(true),
-        ObjCSelectorNameFound(false), HasMultipleNestedBlocks(false),
-        NestedBlockInlined(false), IsInsideObjCArrayLiteral(false),
-        IsCSharpGenericTypeConstraint(false), IsChainedConditional(false),
-        IsWrappedConditional(false), UnindentOperator(false) {}
+        OpenerCouldNotBreak(false), AvoidBinPacking(AvoidBinPacking),
+        BreakBeforeParameter(false), NoLineBreak(NoLineBreak),
+        NoLineBreakInOperand(false), LastOperatorWrapped(true),
+        ContainsLineBreak(false), ContainsUnwrappedBuilder(false),
+        AlignColons(true), ObjCSelectorNameFound(false),
+        HasMultipleNestedBlocks(false), NestedBlockInlined(false),
+        IsInsideObjCArrayLiteral(false), IsCSharpGenericTypeConstraint(false),
+        IsChainedConditional(false), IsWrappedConditional(false),
+        UnindentOperator(false) {}
 
   /// The token opening this parenthesis level, or nullptr if this level is
   /// opened by fake parenthesis.
@@ -321,6 +322,10 @@ struct ParenState {
 
   /// Whether a newline needs to be inserted before a closing angle `>`.
   bool BreakBeforeClosingAngle : 1;
+
+  /// Whether breaking right after \c Tok was disallowed by a rule other than
+  /// inherited \c NoLineBreak (e.g., nested braced lists or grouping parens).
+  bool OpenerCouldNotBreak : 1;
 
   /// Avoid bin packing, i.e. multiple parameters/elements on multiple
   /// lines, in this context.
@@ -410,6 +415,8 @@ struct ParenState {
       return BreakBeforeClosingParen;
     if (BreakBeforeClosingAngle != Other.BreakBeforeClosingAngle)
       return BreakBeforeClosingAngle;
+    if (OpenerCouldNotBreak != Other.OpenerCouldNotBreak)
+      return OpenerCouldNotBreak;
     if (QuestionColumn != Other.QuestionColumn)
       return QuestionColumn < Other.QuestionColumn;
     if (AvoidBinPacking != Other.AvoidBinPacking)
