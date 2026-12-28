@@ -2652,6 +2652,14 @@ llvm.func @nvvm_duplicate_fp_modifier(%a: f32, %b: f32) {
 
 // -----
 
+llvm.func @rocdl_workitem_id_wrong_width() {
+  // expected-error@+1 {{'rocdl.workitem.id.x' op result #0 must be 32-bit signless integer, but got 'i64'}}
+  %0 = rocdl.workitem.id.x : i64
+  llvm.return
+}
+
+// -----
+
 llvm.func @rocdl_asyncmark_unknown_stage() {
   // expected-error@+1 {{custom op 'rocdl.asyncmark' expected string or keyword containing one of the following enum values for attribute 'stages' [all, tensor, global_load_async_to_lds, global_load_async_to_lds_mcast, global_store_async_from_lds, buffer_global_load]}}
   rocdl.asyncmark stages = not_a_stage

@@ -75,6 +75,7 @@ class ROCDL_SpecialIdRegisterOp<string mnemonic> :
     ROCDL_IntrPure1Op<mnemonic>,
     Arguments<(ins OptionalAttr<LLVM_ConstantRangeAttr>:$range)> {
   let partition = ROCDL_IndexPartition;
+  let results = (outs I32:$res);
   string llvmBuilder = baseLlvmBuilder # setRangeRetAttrCode # baseLlvmBuilderCoda;
   string mlirBuilder = baseMlirBuilder # importRangeRetAttrCode # baseMlirBuilderCoda;
 
