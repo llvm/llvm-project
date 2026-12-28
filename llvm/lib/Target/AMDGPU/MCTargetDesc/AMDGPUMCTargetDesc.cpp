@@ -16,8 +16,6 @@
 #include "AMDGPUInstPrinter.h"
 #include "AMDGPUMCAsmInfo.h"
 #include "AMDGPUTargetStreamer.h"
-#include "R600InstPrinter.h"
-#include "R600MCTargetDesc.h"
 #include "TargetInfo/AMDGPUTargetInfo.h"
 #include "llvm/MC/MCAsmBackend.h"
 #include "llvm/MC/MCCodeEmitter.h"
@@ -42,16 +40,8 @@ using namespace llvm;
 #define GET_SUBTARGETINFO_MC_DESC
 #include "AMDGPUGenSubtargetInfo.inc"
 
-#define NoSchedModel NoSchedModelR600
-#define GET_SUBTARGETINFO_MC_DESC
-#include "R600GenSubtargetInfo.inc"
-#undef NoSchedModelR600
-
 #define GET_REGINFO_MC_DESC
 #include "AMDGPUGenRegisterInfo.inc"
-
-#define GET_REGINFO_MC_DESC
-#include "R600GenRegisterInfo.inc"
 
 static MCInstrInfo *createAMDGPUMCInstrInfo() {
   MCInstrInfo *X = new MCInstrInfo();
@@ -61,10 +51,7 @@ static MCInstrInfo *createAMDGPUMCInstrInfo() {
 
 static MCRegisterInfo *createAMDGPUMCRegisterInfo(const Triple &TT) {
   MCRegisterInfo *X = new MCRegisterInfo();
-  if (TT.getArch() == Triple::r600)
-    InitR600MCRegisterInfo(X, 0);
-  else
-    InitAMDGPUMCRegisterInfo(X, AMDGPU::PC_REG);
+  InitAMDGPUMCRegisterInfo(X, AMDGPU::PC_REG);
   return X;
 }
 
@@ -76,9 +63,6 @@ MCRegisterInfo *llvm::createGCNMCRegisterInfo(AMDGPUDwarfFlavour DwarfFlavour) {
 
 static MCSubtargetInfo *
 createAMDGPUMCSubtargetInfo(const Triple &TT, StringRef CPU, StringRef FS) {
-  if (TT.getArch() == Triple::r600)
-    return createR600MCSubtargetInfoImpl(TT, CPU, /*TuneCPU*/ CPU, FS);
-
   StringRef ResolvedCPU = CPU;
   if (ResolvedCPU.empty())
     ResolvedCPU = AMDGPU::getArchNameFromSubArch(TT.getSubArch());
@@ -124,8 +108,6 @@ static MCInstPrinter *createAMDGPUMCInstPrinter(const Triple &T,
                                                 const MCAsmInfo &MAI,
                                                 const MCInstrInfo &MII,
                                                 const MCRegisterInfo &MRI) {
-  if (T.getArch() == Triple::r600)
-    return new R600InstPrinter(MAI, MII, MRI);
   return new AMDGPUInstPrinter(MAI, MII, MRI);
 }
 
@@ -185,9 +167,6 @@ void AMDGPUMCInstrAnalysis::updateState(const MCInst &Inst,
 }
 
 unsigned getMaxInstLength(const MCSubtargetInfo &STI) {
-  if (STI.getTargetTriple().getArch() == Triple::r600)
-    return 16;
-
   // Maximum for NSA encoded images
   if (STI.hasFeature(AMDGPU::FeatureNSAEncoding))
     return 20;
@@ -217,10 +196,7 @@ LLVMInitializeAMDGPUTargetMC() {
   TargetRegistry::RegisterMCInstrInfo(getTheGCNTarget(), createAMDGPUMCInstrInfo);
   TargetRegistry::RegisterMCInstrInfo(getTheGCNLegacyTarget(),
                                       createAMDGPUMCInstrInfo);
-  TargetRegistry::RegisterMCInstrInfo(getTheR600Target(),
-                                      createR600MCInstrInfo);
-  for (Target *T :
-       {&getTheR600Target(), &getTheGCNTarget(), &getTheGCNLegacyTarget()}) {
+  for (Target *T : {&getTheGCNTarget(), &getTheGCNLegacyTarget()}) {
     RegisterMCAsmInfo<AMDGPUMCAsmInfo> X(*T);
 
     TargetRegistry::RegisterMCRegInfo(*T, createAMDGPUMCRegisterInfo);
@@ -230,14 +206,6 @@ LLVMInitializeAMDGPUTargetMC() {
     TargetRegistry::RegisterMCAsmBackend(*T, createAMDGPUAsmBackend);
     TargetRegistry::RegisterELFStreamer(*T, createMCStreamer);
   }
-
-  // R600 specific registration
-  TargetRegistry::RegisterMCCodeEmitter(getTheR600Target(),
-                                        createR600MCCodeEmitter);
-  TargetRegistry::RegisterObjectTargetStreamer(
-      getTheR600Target(), createAMDGPUObjectTargetStreamer);
-  TargetRegistry::RegisterNullTargetStreamer(getTheR600Target(),
-                                             createAMDGPUNullTargetStreamer);
 
   // GCN specific registration
   for (Target *T : {&getTheGCNTarget(), &getTheGCNLegacyTarget()}) {
