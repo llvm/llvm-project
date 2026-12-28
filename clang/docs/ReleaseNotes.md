@@ -1113,6 +1113,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `S::f(...)` naming static member functions, are now ordered by the quality of
   their argument conversions, as candidates for free functions already were.
 
+- Fixed false-positive `-Wfunction-effects` warnings for calls to `consteval`
+  functions and for calls in constant expressions, `static_assert` conditions,
+  and initializers of `constexpr` variables.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
