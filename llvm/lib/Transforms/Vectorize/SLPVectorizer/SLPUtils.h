@@ -646,6 +646,15 @@ bool areTwoInsertFromSameBuildVector(
     InsertElementInst *VU, InsertElementInst *V,
     function_ref<Value *(InsertElementInst *)> GetBaseOperand);
 
+/// Checks if \p V is a <N x T> value built from exactly N scalar inserts into
+/// poison with constant, distinct lane indices. If so, fills \p Elts with the
+/// inserted scalars in lane order and returns true. \p V itself may have
+/// several users, but the intermediate inserts must have a single use and the
+/// inserted scalars must not satisfy \p IsVectorized. Such a value can be
+/// gathered by inserting the scalars straight into a wider vector.
+bool isScalarInsertChain(Value *V, SmallVectorImpl<Value *> &Elts,
+                         function_ref<bool(const Value *)> IsVectorized);
+
 /// Emits a freeze of \p V right after its definition, or at the entry block of
 /// \p F for non-instructions, preserving \p Builder's insert point.
 Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,

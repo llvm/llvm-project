@@ -2177,4 +2177,29 @@ Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,
   return Builder.CreateFreeze(V, Name);
 }
 
+bool isScalarInsertChain(Value *V, SmallVectorImpl<Value *> &Elts,
+                         function_ref<bool(const Value *)> IsVectorized) {
+  auto *VecTy = dyn_cast<FixedVectorType>(V->getType());
+  if (!VecTy)
+    return false;
+  const unsigned NumElts = VecTy->getNumElements();
+  Elts.assign(NumElts, nullptr);
+  Value *Cur = V;
+  while (auto *IE = dyn_cast<InsertElementInst>(Cur)) {
+    auto *Idx = dyn_cast<ConstantInt>(IE->getOperand(2));
+    Value *Elt = IE->getOperand(1);
+    // The value itself may have several users (e.g. an add and a sub), the
+    // intermediate inserts must not.
+    if ((Cur != V && !IE->hasOneUse()) || !Idx ||
+        Idx->getZExtValue() >= NumElts || Elts[Idx->getZExtValue()] ||
+        Elt->getType() != VecTy->getElementType() ||
+        (Cur != V && IsVectorized(IE)) ||
+        (isa<Instruction>(Elt) && IsVectorized(Elt)))
+      return false;
+    Elts[Idx->getZExtValue()] = Elt;
+    Cur = IE->getOperand(0);
+  }
+  return isa<PoisonValue>(Cur) && !is_contained(Elts, nullptr);
+}
+
 } // namespace llvm::slpvectorizer
