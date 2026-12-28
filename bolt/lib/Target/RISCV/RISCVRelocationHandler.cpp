@@ -120,6 +120,8 @@ bool RISCVRelocationHandler::isSupported(uint32_t Type) const {
   case ELF::R_RISCV_CALL:
   case ELF::R_RISCV_CALL_PLT:
   case ELF::R_RISCV_BRANCH:
+  case ELF::R_RISCV_QC_E_BRANCH:
+  case ELF::R_RISCV_QC_E_CALL_PLT:
   case ELF::R_RISCV_RELAX:
   case ELF::R_RISCV_GOT_HI20:
   case ELF::R_RISCV_PCREL_HI20:
@@ -154,6 +156,9 @@ size_t RISCVRelocationHandler::getSizeForType(uint32_t Type) const {
   case ELF::R_RISCV_RVC_JUMP:
   case ELF::R_RISCV_RVC_BRANCH:
     return 2;
+  case ELF::R_RISCV_QC_E_BRANCH:
+  case ELF::R_RISCV_QC_E_CALL_PLT:
+    return 6;
   case ELF::R_RISCV_JAL:
   case ELF::R_RISCV_BRANCH:
   case ELF::R_RISCV_PCREL_HI20:
@@ -185,6 +190,7 @@ bool RISCVRelocationHandler::skipRelocationType(uint32_t Type) const {
   case ELF::R_RISCV_NONE:
   case ELF::R_RISCV_RELAX:
   case ELF::R_RISCV_ALIGN:
+  case ELF::R_RISCV_VENDOR:
     return true;
   }
 }
@@ -236,6 +242,13 @@ static uint64_t extractBImmRISCV(uint32_t Contents) {
       (((Contents >> 7) & 0x1) << 11) | (((Contents >> 31) & 0x1) << 12));
 }
 
+static uint64_t extractQCEJImmRISCV(uint64_t Contents) {
+  return SignExtend64<32>(
+      (((Contents >> 32) & 0xffff) << 16) | (((Contents >> 31) & 0x1) << 12) |
+      (((Contents >> 25) & 0x3f) << 5) | (((Contents >> 17) & 0x7) << 13) |
+      (((Contents >> 8) & 0xf) << 1) | (((Contents >> 7) & 0x1) << 11));
+}
+
 uint64_t RISCVRelocationHandler::extractValue(uint32_t Type, uint64_t Contents,
                                               uint64_t PC) const {
   switch (Type) {
@@ -252,7 +265,10 @@ uint64_t RISCVRelocationHandler::extractValue(uint32_t Type, uint64_t Contents,
     return extractUImmRISCV(Contents & 0xffffffff) +
            extractIImmRISCV(Contents >> 32);
   case ELF::R_RISCV_BRANCH:
+  case ELF::R_RISCV_QC_E_BRANCH:
     return extractBImmRISCV(Contents);
+  case ELF::R_RISCV_QC_E_CALL_PLT:
+    return extractQCEJImmRISCV(Contents);
   case ELF::R_RISCV_GOT_HI20:
   case ELF::R_RISCV_TLS_GOT_HI20:
   case ELF::R_RISCV_TLS_GD_HI20:
@@ -326,6 +342,8 @@ bool RISCVRelocationHandler::isPCRelative(uint32_t Type) const {
   case ELF::R_RISCV_CALL:
   case ELF::R_RISCV_CALL_PLT:
   case ELF::R_RISCV_BRANCH:
+  case ELF::R_RISCV_QC_E_BRANCH:
+  case ELF::R_RISCV_QC_E_CALL_PLT:
   case ELF::R_RISCV_GOT_HI20:
   case ELF::R_RISCV_PCREL_HI20:
   case ELF::R_RISCV_PCREL_LO12_I:

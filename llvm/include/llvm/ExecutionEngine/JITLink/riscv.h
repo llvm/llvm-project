@@ -233,6 +233,18 @@ enum EdgeKind_riscv : Edge::Kind {
   /// Fixup expression:
   ///   Fixup <- V - Target - Addend
   R_RISCV_SUB_ULEB128,
+
+  /// Qualcomm 48-bit PC-relative conditional branch.
+  ///
+  /// Fixup expression:
+  ///   Fixup <- (Target - Fixup + Addend)
+  R_RISCV_QC_E_BRANCH,
+
+  /// Qualcomm 48-bit PC-relative direct jump or call.
+  ///
+  /// Fixup expression:
+  ///   Fixup <- (Target - Fixup + Addend)
+  R_RISCV_QC_E_CALL_PLT,
 };
 
 /// Returns a string name for the given riscv edge. For debugging purposes

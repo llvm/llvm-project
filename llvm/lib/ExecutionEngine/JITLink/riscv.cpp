@@ -88,6 +88,10 @@ const char *getEdgeKindName(Edge::Kind K) {
     return "R_RISCV_SET_ULEB128";
   case R_RISCV_SUB_ULEB128:
     return "R_RISCV_SUB_ULEB128";
+  case R_RISCV_QC_E_BRANCH:
+    return "R_RISCV_QC_E_BRANCH";
+  case R_RISCV_QC_E_CALL_PLT:
+    return "R_RISCV_QC_E_CALL_PLT";
   }
   return getGenericEdgeKindName(K);
 }
