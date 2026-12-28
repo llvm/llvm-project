@@ -14,37 +14,40 @@
 #include "llvm/DebugInfo/LogicalView/Core/LVLocation.h"
 #include "llvm/DebugInfo/LogicalView/Core/LVOptions.h"
 #include "llvm/Support/FormatVariadic.h"
+#include <queue>
 
 using namespace llvm;
 using namespace llvm::logicalview;
 
-#define DEBUG_TYPE "Range"
-
 void LVRange::startSearch() {
-  RangesTree.clear();
+  sort();
+  SmallVector<LVAddress> Bounds;
+  for (const LVRangeEntry &RangeEntry : RangeEntries)
+    Bounds.append({RangeEntry.lower(), RangeEntry.upper() + 1});
+  llvm::sort(Bounds);
+  Bounds.erase(llvm::unique(Bounds), Bounds.end());
 
-  LLVM_DEBUG({ dbgs() << "\nRanges Tree entries:\n"; });
-
-  // Traverse the ranges and store them into the interval tree.
-  for (LVRangeEntry &RangeEntry : RangeEntries) {
-    LLVM_DEBUG({
-      LVScope *Scope = RangeEntry.scope();
-      dbgs() << "Scope: " << format_decimal(Scope->getLevel(), 5) << " "
-             << "Range: [" << hexValue(RangeEntry.lower()) << ":"
-             << hexValue(RangeEntry.upper()) << "]\n";
-    });
-
-    RangesTree.insert(RangeEntry.lower(), RangeEntry.upper(),
-                      RangeEntry.scope());
+  // Sweep the addresses, with the deepest started range on top. For ranges of
+  // the same level, which overlap in relocatable files, prefer the first.
+  // Ended ranges are popped only when they reach the top.
+  auto Less = [](const LVRangeEntry *A, const LVRangeEntry *B) {
+    return std::pair(A->scope()->getLevel(), B) <
+           std::pair(B->scope()->getLevel(), A);
+  };
+  std::priority_queue<const LVRangeEntry *, std::vector<const LVRangeEntry *>,
+                      decltype(Less)>
+      Started(Less);
+  Segments.clear();
+  const LVRangeEntry *Next = RangeEntries.data();
+  const LVRangeEntry *End = Next + RangeEntries.size();
+  for (LVAddress Bound : Bounds) {
+    for (; Next != End && Next->lower() == Bound; ++Next)
+      Started.push(Next);
+    while (!Started.empty() && Started.top()->upper() < Bound)
+      Started.pop();
+    Segments.emplace_back(Bound,
+                          Started.empty() ? nullptr : Started.top()->scope());
   }
-
-  // Create the interval tree.
-  RangesTree.create();
-
-  LLVM_DEBUG({
-    dbgs() << "\nRanges Tree:\n";
-    RangesTree.print(dbgs());
-  });
 }
 
 // Add the pair in an ascending order, with the smallest ranges at the
@@ -83,29 +86,9 @@ void LVRange::addEntry(LVScope *Scope) {
 
 // Get the scope associated with the input address.
 LVScope *LVRange::getEntry(LVAddress Address) const {
-  LLVM_DEBUG({ dbgs() << formatv("Searching: {0:x8}\nFound: ", Address); });
-
-  LVScope *Target = nullptr;
-  LVLevel TargetLevel = 0;
-  LVLevel Level = 0;
-  LVScope *Scope = nullptr;
-  for (LVRangesTree::find_iterator Iter = RangesTree.find(Address),
-                                   End = RangesTree.find_end();
-       Iter != End; ++Iter) {
-    LLVM_DEBUG({
-      dbgs() << formatv("[{0:x8},{1:x8}] ", Iter->left(), Iter->right());
-    });
-    Scope = Iter->value();
-    Level = Scope->getLevel();
-    if (Level > TargetLevel) {
-      TargetLevel = Level;
-      Target = Scope;
-    }
-  }
-
-  LLVM_DEBUG({ dbgs() << (Scope ? "\n" : "None\n"); });
-
-  return Target;
+  auto It = llvm::partition_point(
+      Segments, [=](const auto &Segment) { return Segment.first <= Address; });
+  return It == Segments.begin() ? nullptr : std::prev(It)->second;
 }
 
 // Find the associated Scope for the given ranges values.
