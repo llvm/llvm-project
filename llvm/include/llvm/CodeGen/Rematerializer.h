@@ -206,6 +206,13 @@ public:
     rematerializerNoteRegWillBeDeleted(const Rematerializer &Remater,
                                        RegisterIdx RegIdx) {}
 
+    /// Called just before user \p UseMI in region \p UseRegion is transferred
+    /// from register \p FromRegIdx to register \p ToRegIdx. At this point \p
+    /// UseMI still uses \p FromRegIdx.
+    virtual void rematerializerNoteUserWillBeTransferred(
+        const Rematerializer &Remater, RegisterIdx FromRegIdx,
+        RegisterIdx ToRegIdx, unsigned UseRegion, MachineInstr &UseMI) {}
+
     virtual ~Listener() = default;
 
   private:
@@ -472,6 +479,14 @@ private:
       Listen->rematerializerNoteRegWillBeDeleted(*this, RegIdx);
   }
 
+  void noteUserWillBeTransferred(RegisterIdx FromRegIdx, RegisterIdx ToRegIdx,
+                                 unsigned UseRegion,
+                                 MachineInstr &UseMI) const {
+    for (Listener *Listen : Listeners)
+      Listen->rematerializerNoteUserWillBeTransferred(
+          *this, FromRegIdx, ToRegIdx, UseRegion, UseMI);
+  }
+
   /// Rematerializable registers identified since the rematerializer's creation,
   /// both dead and alive, originals and rematerializations. No register is ever
   /// deleted. Indices inside this vector serve as handles for rematerializable
@@ -577,7 +592,7 @@ private:
   /// Implementation of \ref Rematerializer::transferUser that doesn't update
   /// register users.
   void transferUserImpl(RegisterIdx FromRegIdx, RegisterIdx ToRegIdx,
-                        MachineInstr &UserMI);
+                        unsigned UseRegion, MachineInstr &UserMI);
 
   /// Deletes register \p RootIdx, which must not have any users left. If the
   /// register is deleted, recursively deletes any of its transitive
@@ -588,78 +603,75 @@ private:
 };
 
 /// Rematerializer listener with the ability to re-create deleted registers and
-/// rollback rematerializations. Starts recording register deletions and
-/// rematerializations as soon as it is attached to the rematerializer.
+/// rollback rematerializations. Starts recording register deletions and user
+/// transfers as soon as it is attached to the rematerializer. Rollback undoes
+/// them in reverse order. Rematerializations created while recording are
+/// deleted during rollback when their last user is transferred back.
 class LLVM_ABI Rollbacker : public Rematerializer::Listener {
 public:
   Rollbacker() = default;
 
-  /// Re-creates all deleted registers and rolls back all rematerializations
-  /// that were recorded.
+  /// Undoes all recorded register deletions and user transfers, in reverse
+  /// order, then clears the record. This re-creates all deleted registers and
+  /// rolls back all rematerializations that were recorded.
   void rollback(Rematerializer &Remater);
-
-  void rematerializerNoteRegCreated(const Rematerializer &Remater,
-                                    RegisterIdx RegIdx) override;
 
   void rematerializerNoteRegWillBeDeleted(const Rematerializer &Remater,
                                           RegisterIdx RegIdx) override;
 
+  void rematerializerNoteUserWillBeTransferred(const Rematerializer &Remater,
+                                               RegisterIdx FromRegIdx,
+                                               RegisterIdx ToRegIdx,
+                                               unsigned UseRegion,
+                                               MachineInstr &UseMI) override;
+
 private:
+  /// A deleted register (original or rematerialized).
   struct DeadReg {
     /// Register index.
     RegisterIdx Idx;
-    /// Original register.
+    /// Virtual register the register defined.
     Register DefReg;
-    /// Original definitions of the register. The underlying MIs no longer exist
-    /// at rollback time, but may be referenced as re-creation positions for
-    /// previously deleted registers.
-    SmallVector<MachineInstr *, 1> Defs;
+    /// Number of definitions the register had.
+    unsigned NumDefs;
 
     DeadReg(RegisterIdx Idx, const Rematerializer &Remater)
         : Idx(Idx), DefReg(Remater.getReg(Idx).getDefReg()),
-          Defs(Remater.getReg(Idx).Defs) {}
+          NumDefs(Remater.getReg(Idx).Defs.size()) {}
+  };
+
+  /// A user transfer between two rematerializable registers.
+  struct Transfer {
+    /// The registers between which the transfer happened.
+    RegisterIdx FromIdx, ToIdx;
+    /// The use's containing region.
+    unsigned UseRegion;
+    /// The use.
+    MachineInstr *UseMI;
   };
 
   /// An insertion position in the MIR, either a MachineInstr* to insert before
   /// or a MachineBasicBlock* to insert at the end of.
   using InsertBeforePos = PointerUnion<MachineInstr *, MachineBasicBlock *>;
 
-  /// Original registers that have been deleted, in order of deletion.
+  /// Registers that have been deleted, in order of deletion.
   SmallVector<DeadReg> DeadRegs;
-  /// Re-creation positions for all original registers that have been deleted,
-  /// one per defining instruction, in program order for any given register and
-  /// in register deletion order overall. A position is either a MachineInstr*
-  /// that existed in the MIR at the time the rollbacker was attached to the
+  /// Definitions and re-creation positions for all deleted definitions, in
+  /// reverse program order for any given register and in register deletion
+  /// order overall. A re-creation position is either a MachineInstr* that
+  /// existed in the MIR at the time the rollbacker was attached to the
   /// rematerializer, or a MachineBasicBlock*.
-  SmallVector<InsertBeforePos> Positions;
-  /// Maps all re-creation positions that exist in \ref Positions to the indices
-  /// of elements holding that position in the vector.
-  DenseMap<InsertBeforePos, SmallDenseSet<unsigned, 1>> PosToIdx;
-  /// Registers which have been rematerialized (from original index to
-  /// rematerialized index).
-  DenseMap<RegisterIdx, Rematerializer::RematsOf> Rematerializations;
-  /// Used to block further recording of events whenver we are actively rolling
-  /// back.
+  SmallVector<std::pair<MachineInstr *, InsertBeforePos>> DeadDefs;
+  /// Users that have been transferred, in order.
+  SmallVector<Transfer> Transfers;
+  /// Kinds of recorded events.
+  enum class Event { Deletion, Transfer };
+  /// All recorded events, in order. The N-th Deletion (resp. Transfer) event
+  /// corresponds to the N-th element of \ref DeadRegs (resp. \ref Transfers).
+  SmallVector<Event> Events;
+  /// Used to block further recording of events whenever we are actively
+  /// rolling back.
   bool RollingBack = false;
-
-  InsertBeforePos makePos(MachineBasicBlock::iterator It,
-                          MachineBasicBlock *MBB) const {
-    if (It == MBB->end())
-      return InsertBeforePos(MBB);
-    return InsertBeforePos(&*It);
-  }
-
-  /// Whether \p MI would be deleted if we were to rollback later. These are MIs
-  /// defining rematerializable registers whose creation has been recorded by
-  /// the rollbacker.
-  bool isRollbackableMI(const MachineInstr &MI,
-                        const Rematerializer &Remater) const;
-
-  /// Switches all positions that point to \p MI to \p It in the \ref Positions
-  /// vector, and updates \ref PosToIdx accordingly. This is used when it
-  /// becomes known that \p MI is about to be deleted from the MIR and thus
-  /// becomes an invalid re-creation position.
-  void invalidatePosition(MachineInstr *MI, MachineBasicBlock::iterator It);
 };
 
 } // namespace llvm
