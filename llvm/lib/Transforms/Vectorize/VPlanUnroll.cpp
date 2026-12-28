@@ -796,6 +796,29 @@ static void dissolveReplicateRegion(VPRegionBlock *Region, ElementCount VF,
   for (VPBlockBase *VPB : vp_depth_first_shallow(FirstLaneEntry))
     VPB->setParent(ParentRegion);
 
+  // Create a BuildVector in the successor for each predicated phi used beyond
+  // lane 0. Check before converting the phis to single scalars, as users may
+  // report that they only use the first lane of a single-scalar operand.
+  // Set lane 0 here and fill the remaining poison operands when cloning.
+  // BuildVectors are recorded to be replaced later by chains of insert-element
+  // and widen phis.
+  unsigned NumLanes = VF.getFixedValue();
+  SmallVector<VPInstruction *> BuildVectors;
+  for (VPPredInstPHIRecipe &Phi :
+       map_range(FirstLaneExiting->phis(), CastTo<VPPredInstPHIRecipe>)) {
+    if (VF.isScalar() || vputils::onlyFirstLaneUsed(&Phi))
+      continue;
+
+    Type *ScalarTy = Phi.getScalarType();
+    VPValue *Poison = Plan.getPoison(ScalarTy);
+    SmallVector<VPValue *> BVOps(NumLanes, Poison);
+    auto *BV = new VPInstruction(VPInstruction::BuildVector, BVOps);
+    BuildVectors.push_back(BV);
+    Phi.replaceAllUsesWith(BV);
+    BV->setOperand(0, &Phi);
+    BV->insertBefore(*Successor, Successor->getFirstNonPhi());
+  }
+
   // Process the original blocks for lane 0: converting their recipes to
   // single-scalar.
   convertRecipesInRegionBlocksToSingleScalar(Plan, IdxTy, FirstLaneEntry, VF);
@@ -806,29 +829,6 @@ static void dissolveReplicateRegion(VPRegionBlock *Region, ElementCount VF,
     VPBlockUtils::connectBlocks(Predecessor, FirstLaneEntry);
     VPBlockUtils::connectBlocks(FirstLaneExiting, Successor);
     return;
-  }
-
-  // Create a BuildVector in successor block for every VPPhi in (first lane's)
-  // exiting block having vector uses. All their
-  // operands are initialized to poison and will be replaced when processing
-  // each clone, except for the operand of the first lane which set here.
-  // BuildVectors are recorded to be replaced later by chains of insert-element
-  // and widen phis.
-  unsigned NumLanes = VF.getFixedValue();
-  SmallVector<VPInstruction *> BuildVectors;
-  for (auto &R : FirstLaneExiting->phis()) {
-    auto *Phi = cast<VPPhi>(&R);
-    if (vputils::onlyFirstLaneUsed(Phi))
-      continue;
-
-    Type *ScalarTy = Phi->getScalarType();
-    VPValue *Poison = Plan.getPoison(ScalarTy);
-    SmallVector<VPValue *> BVOps(NumLanes, Poison);
-    auto *BV = new VPInstruction(VPInstruction::BuildVector, BVOps);
-    BuildVectors.push_back(BV);
-    Phi->replaceAllUsesWith(BV);
-    BV->setOperand(0, Phi);
-    BV->insertBefore(*Successor, Successor->getFirstNonPhi());
   }
 
   // Clone converted blocks for remaining lanes and process each in reverse
