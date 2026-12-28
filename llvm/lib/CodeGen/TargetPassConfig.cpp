@@ -313,6 +313,7 @@ CGPassBuilderOption llvm::getCGPassBuilderOption(const TargetMachine &TM) {
   const CodeGenOptions &Opts = getOpts(TM);
   CGPassBuilderOption Opt;
   Opt.EnableGlobalISelAbort = Opts.global_isel_abort;
+  Opt.FunctionSplitting = Opts.function_splitting;
   if (Opts.enable_ipra != BoolOrDefault::Default)
     Opt.EnableIPRA = Opts.enable_ipra == BoolOrDefault::True;
   Opt.EnableFastISelOption = toBoolOrDefault(Opts.fast_isel);
@@ -1170,7 +1171,7 @@ void TargetPassConfig::addMachinePasses() {
       else
         addPass(llvm::createInsertCodePrefetchPass());
     }
-    addPass(llvm::createBasicBlockSectionsPass(SplitFunctionsWithPGO));
+    addPass(llvm::createBBSectionsLegacyPass(SplitFunctionsWithPGO));
   }
 
   addPostBBSections();

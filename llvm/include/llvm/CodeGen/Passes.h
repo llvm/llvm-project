@@ -66,7 +66,7 @@ LLVM_ABI MachineFunctionPass *createGCEmptyBasicBlocksLegacyPass();
 /// \p SplitWithPGO is true, it also splits functions without a basic block
 /// sections profile using their PGO/AutoFDO profile (-function-splitting=all).
 LLVM_ABI MachineFunctionPass *
-createBasicBlockSectionsPass(bool SplitWithPGO = false);
+createBBSectionsLegacyPass(bool SplitWithPGO = false);
 
 LLVM_ABI MachineFunctionPass *createBasicBlockPathCloningPass();
 
