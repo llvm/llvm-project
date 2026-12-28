@@ -378,6 +378,10 @@ public:
     return Unique.size() == Values.size();
   }
 
+  /// \returns true if any of the loads or stores in \p Bndl is atomic or
+  /// volatile.
+  LLVM_ABI static bool anyAtomicOrVolatile(BndlRef<Value *> Bndl);
+
   /// \returns true if the alignment of the vector composed of \p Values has
   /// alignment that is supported by the target.
   template <typename ValueT>

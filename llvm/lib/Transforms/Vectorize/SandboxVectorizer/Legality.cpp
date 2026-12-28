@@ -30,9 +30,7 @@ void LegalityResult::dump() const {
 }
 #endif // NDEBUG
 
-/// \returns true if any of the loads or stores in \p Bndl is atomic or
-/// volatile.
-static bool anyAtomicOrVolatile(BndlRef<Value *> Bndl) {
+bool LegalityAnalysis::anyAtomicOrVolatile(BndlRef<Value *> Bndl) {
   return any_of(Bndl, [](Value *V) {
     if (auto *LI = dyn_cast<LoadInst>(V))
       return !LI->isSimple();
