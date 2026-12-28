@@ -21,7 +21,6 @@
 #include "src/__support/FPUtil/polyeval.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
-#include "src/__support/macros/properties/cpu_features.h"
 #include "src/__support/math/exp10f_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -80,15 +79,15 @@ LIBC_INLINE float tanhf(float x) {
   double k = 0;
   // mk = -k
   int mk = 0;
-#ifdef LIBC_TARGET_CPU_HAS_NEAREST_INT
-  k = fputil::nearest_integer(xd * LOG2_E_EXP2_6);
-  mk = -static_cast<int>(k);
-#else
-  const double half_way = xbits.is_neg() ? 0.5 : -0.5;
+  if constexpr (fputil::HAS_ROUNDEVEN<double>) {
+    k = fputil::nearest_integer(xd * LOG2_E_EXP2_6);
+    mk = -static_cast<int>(k);
+  } else {
+    const double half_way = xbits.is_neg() ? 0.5 : -0.5;
 
-  mk = static_cast<int>(fputil::sub_multiply(half_way, xd, LOG2_E_EXP2_6));
-  k = static_cast<double>(-mk);
-#endif // LIBC_TARGET_CPU_HAS_NEAREST_INT
+    mk = static_cast<int>(fputil::sub_multiply(half_way, xd, LOG2_E_EXP2_6));
+    k = static_cast<double>(-mk);
+  }
   // -hi = floor(-k * 2^(-MID_BITS))
   // exp_mhi = shift -hi to the exponent field of double precision.
   int64_t exp_mhi = static_cast<int64_t>(mk >> ExpBase::MID_BITS)
