@@ -1950,8 +1950,8 @@ define amdgpu_kernel void @store_load_vindex_small_offset_kernel(i32 %n) {
 ; GFX10-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GFX10-NEXT:    s_lshl_b32 s0, s0, 7
 ; GFX10-NEXT:    s_addk_i32 s0, 0x100
-; GFX10-NEXT:    v_sub_nc_u32_e32 v4, s0, v0
-; GFX10-NEXT:    scratch_load_dword v0, v4, off offset:124 glc dlc
+; GFX10-NEXT:    v_sub_nc_u32_e32 v0, s0, v0
+; GFX10-NEXT:    scratch_load_dword v0, v0, off offset:124 glc dlc
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-NEXT:    s_endpgm
 ;
@@ -2084,8 +2084,8 @@ define amdgpu_kernel void @store_load_vindex_small_offset_kernel(i32 %n) {
 ; GFX1030-PAL-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GFX1030-PAL-NEXT:    s_lshl_b32 s0, s0, 7
 ; GFX1030-PAL-NEXT:    s_addk_i32 s0, 0x100
-; GFX1030-PAL-NEXT:    v_sub_nc_u32_e32 v4, s0, v0
-; GFX1030-PAL-NEXT:    scratch_load_dword v0, v4, off offset:124 glc dlc
+; GFX1030-PAL-NEXT:    v_sub_nc_u32_e32 v0, s0, v0
+; GFX1030-PAL-NEXT:    scratch_load_dword v0, v0, off offset:124 glc dlc
 ; GFX1030-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1030-PAL-NEXT:    s_endpgm
 ;
@@ -3246,8 +3246,8 @@ define amdgpu_kernel void @store_load_vindex_large_offset_kernel(i32 %n) {
 ; GFX10-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GFX10-NEXT:    s_lshl_b32 s0, s0, 7
 ; GFX10-NEXT:    s_addk_i32 s0, 0x4004
-; GFX10-NEXT:    v_sub_nc_u32_e32 v4, s0, v0
-; GFX10-NEXT:    scratch_load_dword v0, v4, off offset:124 glc dlc
+; GFX10-NEXT:    v_sub_nc_u32_e32 v0, s0, v0
+; GFX10-NEXT:    scratch_load_dword v0, v0, off offset:124 glc dlc
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-NEXT:    s_endpgm
 ;
@@ -3383,8 +3383,8 @@ define amdgpu_kernel void @store_load_vindex_large_offset_kernel(i32 %n) {
 ; GFX1030-PAL-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GFX1030-PAL-NEXT:    s_lshl_b32 s0, s0, 7
 ; GFX1030-PAL-NEXT:    s_addk_i32 s0, 0x4004
-; GFX1030-PAL-NEXT:    v_sub_nc_u32_e32 v4, s0, v0
-; GFX1030-PAL-NEXT:    scratch_load_dword v0, v4, off offset:124 glc dlc
+; GFX1030-PAL-NEXT:    v_sub_nc_u32_e32 v0, s0, v0
+; GFX1030-PAL-NEXT:    scratch_load_dword v0, v0, off offset:124 glc dlc
 ; GFX1030-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1030-PAL-NEXT:    s_endpgm
 ;

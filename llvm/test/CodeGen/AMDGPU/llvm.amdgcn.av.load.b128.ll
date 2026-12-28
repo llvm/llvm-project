@@ -6425,10 +6425,10 @@ define <4 x float> @global_load_f32_natural_addressing(ptr addrspace(1) %sbase, 
 ; GFX1100-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1100-SDAG-NEXT:    v_lshlrev_b64 v[2:3], 2, v[2:3]
-; GFX1100-SDAG-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v2
+; GFX1100-SDAG-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v2
 ; GFX1100-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1100-SDAG-NEXT:    v_add_co_ci_u32_e64 v5, null, v1, v3, vcc_lo
-; GFX1100-SDAG-NEXT:    global_load_b128 v[0:3], v[4:5], off glc
+; GFX1100-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, v1, v3, vcc_lo
+; GFX1100-SDAG-NEXT:    global_load_b128 v[0:3], v[0:1], off glc
 ; GFX1100-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -6456,10 +6456,10 @@ define <4 x float> @global_load_f32_natural_addressing(ptr addrspace(1) %sbase, 
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1310-SDAG-NEXT:    v_lshlrev_b64_e32 v[4:5], 2, v[4:5]
-; GFX1310-SDAG-NEXT:    v_add_co_u32 v6, vcc_lo, v0, v4
+; GFX1310-SDAG-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v4
 ; GFX1310-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v7, null, v1, v5, vcc_lo
-; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[6:7], off scope:SCOPE_SE
+; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, v1, v5, vcc_lo
+; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[0:1], off scope:SCOPE_SE
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
@@ -6508,10 +6508,10 @@ define <4 x float> @global_load_f32_natural_addressing(ptr addrspace(1) %sbase, 
 ; GFX1100-ISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1100-ISEL-NEXT:    v_lshlrev_b64 v[2:3], 2, v[2:3]
-; GFX1100-ISEL-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v2
+; GFX1100-ISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v2
 ; GFX1100-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1100-ISEL-NEXT:    v_add_co_ci_u32_e64 v5, null, v1, v3, vcc_lo
-; GFX1100-ISEL-NEXT:    global_load_b128 v[0:3], v[4:5], off glc
+; GFX1100-ISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, v1, v3, vcc_lo
+; GFX1100-ISEL-NEXT:    global_load_b128 v[0:3], v[0:1], off glc
 ; GFX1100-ISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-ISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -6539,10 +6539,10 @@ define <4 x float> @global_load_f32_natural_addressing(ptr addrspace(1) %sbase, 
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1310-ISEL-NEXT:    v_lshlrev_b64_e32 v[4:5], 2, v[4:5]
-; GFX1310-ISEL-NEXT:    v_add_co_u32 v6, vcc_lo, v0, v4
+; GFX1310-ISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v4
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v7, null, v1, v5, vcc_lo
-; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[6:7], off scope:SCOPE_SE
+; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, v1, v5, vcc_lo
+; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[0:1], off scope:SCOPE_SE
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %voffset = load i32, ptr addrspace(1) %voffset.ptr
@@ -6593,9 +6593,9 @@ define <4 x float> @global_load_f32_natural_addressing_immoffset(ptr addrspace(1
 ; GFX1100-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX1100-SDAG-NEXT:    global_load_b32 v2, v[2:3], off
 ; GFX1100-SDAG-NEXT:    s_waitcnt vmcnt(0)
-; GFX1100-SDAG-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v2
-; GFX1100-SDAG-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
-; GFX1100-SDAG-NEXT:    global_load_b128 v[0:3], v[4:5], off offset:128 glc
+; GFX1100-SDAG-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v2
+; GFX1100-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1100-SDAG-NEXT:    global_load_b128 v[0:3], v[0:1], off offset:128 glc
 ; GFX1100-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -6620,9 +6620,9 @@ define <4 x float> @global_load_f32_natural_addressing_immoffset(ptr addrspace(1
 ; GFX1310-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-SDAG-NEXT:    global_load_b32 v2, v[2:3], off
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-SDAG-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v2
-; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
-; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[4:5], off offset:128 scope:SCOPE_DEV
+; GFX1310-SDAG-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v2
+; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[0:1], off offset:128 scope:SCOPE_DEV
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
@@ -6665,9 +6665,9 @@ define <4 x float> @global_load_f32_natural_addressing_immoffset(ptr addrspace(1
 ; GFX1100-ISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX1100-ISEL-NEXT:    global_load_b32 v2, v[2:3], off
 ; GFX1100-ISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX1100-ISEL-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v2
-; GFX1100-ISEL-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
-; GFX1100-ISEL-NEXT:    global_load_b128 v[0:3], v[4:5], off offset:128 glc
+; GFX1100-ISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v2
+; GFX1100-ISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1100-ISEL-NEXT:    global_load_b128 v[0:3], v[0:1], off offset:128 glc
 ; GFX1100-ISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-ISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -6691,9 +6691,9 @@ define <4 x float> @global_load_f32_natural_addressing_immoffset(ptr addrspace(1
 ; GFX1310-ISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-ISEL-NEXT:    global_load_b32 v2, v[2:3], off
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v2
-; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
-; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[4:5], off offset:128 scope:SCOPE_DEV
+; GFX1310-ISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v2
+; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[0:1], off offset:128 scope:SCOPE_DEV
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %voffset = load i32, ptr addrspace(1) %voffset.ptr
@@ -6750,9 +6750,9 @@ define <4 x float> @global_load_f32_zext_vgpr_range(ptr addrspace(1) %sbase, ptr
 ; GFX1100-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-SDAG-NEXT:    v_lshlrev_b32_e32 v2, 2, v2
 ; GFX1100-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1100-SDAG-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v2
-; GFX1100-SDAG-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
-; GFX1100-SDAG-NEXT:    global_load_b128 v[0:3], v[4:5], off glc
+; GFX1100-SDAG-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v2
+; GFX1100-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1100-SDAG-NEXT:    global_load_b128 v[0:3], v[0:1], off glc
 ; GFX1100-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -6779,9 +6779,9 @@ define <4 x float> @global_load_f32_zext_vgpr_range(ptr addrspace(1) %sbase, ptr
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    v_lshlrev_b32_e32 v4, 2, v2
 ; GFX1310-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1310-SDAG-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v4
-; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
-; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[4:5], off scope:SCOPE_SYS
+; GFX1310-SDAG-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v4
+; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[0:1], off scope:SCOPE_SYS
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
@@ -6829,9 +6829,9 @@ define <4 x float> @global_load_f32_zext_vgpr_range(ptr addrspace(1) %sbase, ptr
 ; GFX1100-ISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-ISEL-NEXT:    v_lshlrev_b32_e32 v2, 2, v2
 ; GFX1100-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1100-ISEL-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v2
-; GFX1100-ISEL-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
-; GFX1100-ISEL-NEXT:    global_load_b128 v[0:3], v[4:5], off glc
+; GFX1100-ISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v2
+; GFX1100-ISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1100-ISEL-NEXT:    global_load_b128 v[0:3], v[0:1], off glc
 ; GFX1100-ISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-ISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -6859,9 +6859,9 @@ define <4 x float> @global_load_f32_zext_vgpr_range(ptr addrspace(1) %sbase, ptr
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    v_lshlrev_b32_e32 v4, 2, v2
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1310-ISEL-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v4
-; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
-; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[4:5], off scope:SCOPE_SYS
+; GFX1310-ISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v4
+; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[0:1], off scope:SCOPE_SYS
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %voffset = load i32, ptr addrspace(1) %voffset.ptr, !range !4, !noundef !{}
@@ -6917,9 +6917,9 @@ define <4 x float> @global_load_f32_zext_vgpr_range_imm_offset(ptr addrspace(1) 
 ; GFX1100-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-SDAG-NEXT:    v_lshlrev_b32_e32 v2, 2, v2
 ; GFX1100-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1100-SDAG-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v2
-; GFX1100-SDAG-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
-; GFX1100-SDAG-NEXT:    global_load_b128 v[0:3], v[4:5], off offset:400
+; GFX1100-SDAG-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v2
+; GFX1100-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1100-SDAG-NEXT:    global_load_b128 v[0:3], v[0:1], off offset:400
 ; GFX1100-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -6946,9 +6946,9 @@ define <4 x float> @global_load_f32_zext_vgpr_range_imm_offset(ptr addrspace(1) 
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    v_lshlrev_b32_e32 v4, 2, v2
 ; GFX1310-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1310-SDAG-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v4
-; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
-; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[4:5], off offset:400
+; GFX1310-SDAG-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v4
+; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[0:1], off offset:400
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
@@ -6996,9 +6996,9 @@ define <4 x float> @global_load_f32_zext_vgpr_range_imm_offset(ptr addrspace(1) 
 ; GFX1100-ISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-ISEL-NEXT:    v_lshlrev_b32_e32 v2, 2, v2
 ; GFX1100-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1100-ISEL-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v2
-; GFX1100-ISEL-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
-; GFX1100-ISEL-NEXT:    global_load_b128 v[0:3], v[4:5], off offset:400
+; GFX1100-ISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v2
+; GFX1100-ISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1100-ISEL-NEXT:    global_load_b128 v[0:3], v[0:1], off offset:400
 ; GFX1100-ISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-ISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -7026,9 +7026,9 @@ define <4 x float> @global_load_f32_zext_vgpr_range_imm_offset(ptr addrspace(1) 
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    v_lshlrev_b32_e32 v4, 2, v2
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1310-ISEL-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v4
-; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
-; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[4:5], off offset:400
+; GFX1310-ISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v4
+; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[0:1], off offset:400
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %voffset = load i32, ptr addrspace(1) %voffset.ptr, !range !4, !noundef !{}
@@ -7087,10 +7087,10 @@ define <4 x float> @global_load_f32_zext_vgpr_range_too_large(ptr addrspace(1) %
 ; GFX1100-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1100-SDAG-NEXT:    v_lshlrev_b64 v[2:3], 2, v[2:3]
-; GFX1100-SDAG-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v2
+; GFX1100-SDAG-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v2
 ; GFX1100-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1100-SDAG-NEXT:    v_add_co_ci_u32_e64 v5, null, v1, v3, vcc_lo
-; GFX1100-SDAG-NEXT:    global_load_b128 v[0:3], v[4:5], off glc
+; GFX1100-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, v1, v3, vcc_lo
+; GFX1100-SDAG-NEXT:    global_load_b128 v[0:3], v[0:1], off glc
 ; GFX1100-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -7118,10 +7118,10 @@ define <4 x float> @global_load_f32_zext_vgpr_range_too_large(ptr addrspace(1) %
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1310-SDAG-NEXT:    v_lshlrev_b64_e32 v[4:5], 2, v[4:5]
-; GFX1310-SDAG-NEXT:    v_add_co_u32 v6, vcc_lo, v0, v4
+; GFX1310-SDAG-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v4
 ; GFX1310-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v7, null, v1, v5, vcc_lo
-; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[6:7], off scope:SCOPE_SE
+; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, v1, v5, vcc_lo
+; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[0:1], off scope:SCOPE_SE
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
@@ -7170,10 +7170,10 @@ define <4 x float> @global_load_f32_zext_vgpr_range_too_large(ptr addrspace(1) %
 ; GFX1100-ISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1100-ISEL-NEXT:    v_lshlrev_b64 v[2:3], 2, v[2:3]
-; GFX1100-ISEL-NEXT:    v_add_co_u32 v4, vcc_lo, v0, v2
+; GFX1100-ISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v2
 ; GFX1100-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1100-ISEL-NEXT:    v_add_co_ci_u32_e64 v5, null, v1, v3, vcc_lo
-; GFX1100-ISEL-NEXT:    global_load_b128 v[0:3], v[4:5], off glc
+; GFX1100-ISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, v1, v3, vcc_lo
+; GFX1100-ISEL-NEXT:    global_load_b128 v[0:3], v[0:1], off glc
 ; GFX1100-ISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100-ISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -7201,10 +7201,10 @@ define <4 x float> @global_load_f32_zext_vgpr_range_too_large(ptr addrspace(1) %
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1310-ISEL-NEXT:    v_lshlrev_b64_e32 v[4:5], 2, v[4:5]
-; GFX1310-ISEL-NEXT:    v_add_co_u32 v6, vcc_lo, v0, v4
+; GFX1310-ISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v4
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v7, null, v1, v5, vcc_lo
-; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[6:7], off scope:SCOPE_SE
+; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, v1, v5, vcc_lo
+; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[0:1], off scope:SCOPE_SE
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %voffset = load i32, ptr addrspace(1) %voffset.ptr, !range !5, !noundef !{}
@@ -15149,9 +15149,9 @@ define <4 x float> @global_load_saddr_f32_natural_addressing_immoffset(ptr addrs
 ; GFX1310-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-SDAG-NEXT:    global_load_b32 v0, v[0:1], off
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-SDAG-NEXT:    v_add_co_u32 v4, s0, s0, v0
-; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v5, null, s1, 0, s0
-; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[4:5], off offset:128 scope:SCOPE_SE
+; GFX1310-SDAG-NEXT:    v_add_co_u32 v2, s0, s0, v0
+; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v3, null, s1, 0, s0
+; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[2:3], off offset:128 scope:SCOPE_SE
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
@@ -15215,9 +15215,9 @@ define <4 x float> @global_load_saddr_f32_natural_addressing_immoffset(ptr addrs
 ; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_mov_b32 v2, s0
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_add_co_u32 v4, vcc_lo, v2, v0
-; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v3, vcc_lo
-; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[4:5], off offset:128 scope:SCOPE_SE
+; GFX1310-ISEL-NEXT:    v_add_co_u32 v2, vcc_lo, v2, v0
+; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v3, null, 0, v3, vcc_lo
+; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[2:3], off offset:128 scope:SCOPE_SE
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %voffset = load i32, ptr addrspace(1) %voffset.ptr
@@ -15294,9 +15294,9 @@ define <4 x float> @global_load_f32_saddr_zext_vgpr_range(ptr addrspace(1) inreg
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    v_lshlrev_b32_e32 v2, 2, v0
 ; GFX1310-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1310-SDAG-NEXT:    v_add_co_u32 v4, s0, s0, v2
-; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v5, null, s1, 0, s0
-; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[4:5], off scope:SCOPE_DEV
+; GFX1310-SDAG-NEXT:    v_add_co_u32 v2, s0, s0, v2
+; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v3, null, s1, 0, s0
+; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[2:3], off scope:SCOPE_DEV
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
@@ -15366,9 +15366,9 @@ define <4 x float> @global_load_f32_saddr_zext_vgpr_range(ptr addrspace(1) inreg
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    v_lshlrev_b32_e32 v4, 2, v0
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX1310-ISEL-NEXT:    v_add_co_u32 v4, vcc_lo, v2, v4
-; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v3, vcc_lo
-; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[4:5], off scope:SCOPE_DEV
+; GFX1310-ISEL-NEXT:    v_add_co_u32 v2, vcc_lo, v2, v4
+; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v3, null, 0, v3, vcc_lo
+; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[2:3], off scope:SCOPE_DEV
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %voffset = load i32, ptr addrspace(1) %voffset.ptr, !range !4, !noundef !{}
@@ -15444,9 +15444,9 @@ define <4 x float> @global_load_f32_saddr_zext_vgpr_range_imm_offset(ptr addrspa
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    v_lshlrev_b32_e32 v2, 2, v0
 ; GFX1310-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1310-SDAG-NEXT:    v_add_co_u32 v4, s0, s0, v2
-; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v5, null, s1, 0, s0
-; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[4:5], off offset:400 scope:SCOPE_SYS
+; GFX1310-SDAG-NEXT:    v_add_co_u32 v2, s0, s0, v2
+; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v3, null, s1, 0, s0
+; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[2:3], off offset:400 scope:SCOPE_SYS
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
@@ -15516,9 +15516,9 @@ define <4 x float> @global_load_f32_saddr_zext_vgpr_range_imm_offset(ptr addrspa
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    v_lshlrev_b32_e32 v4, 2, v0
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX1310-ISEL-NEXT:    v_add_co_u32 v4, vcc_lo, v2, v4
-; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v3, vcc_lo
-; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[4:5], off offset:400 scope:SCOPE_SYS
+; GFX1310-ISEL-NEXT:    v_add_co_u32 v2, vcc_lo, v2, v4
+; GFX1310-ISEL-NEXT:    v_add_co_ci_u32_e64 v3, null, 0, v3, vcc_lo
+; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v[2:3], off offset:400 scope:SCOPE_SYS
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %voffset = load i32, ptr addrspace(1) %voffset.ptr, !range !4, !noundef !{}

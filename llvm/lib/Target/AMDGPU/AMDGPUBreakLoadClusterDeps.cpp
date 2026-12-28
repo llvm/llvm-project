@@ -52,6 +52,7 @@
 #include "SIMachineFunctionInfo.h"
 #include "SIRegisterInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -100,13 +101,17 @@ class AMDGPUBreakLoadClusterDepsImpl {
   }
   std::vector<std::vector<MachineInstr *>>
   getVecClusters(MachineBasicBlock &MBB);
+  std::pair<BitVector, BitVector>
+  getClusterConflicts(ArrayRef<MachineInstr *> ClusterLoads, unsigned LoadIdx,
+                      BitVector &EarlierLoadRegs);
   std::pair<BitVector, BitVector> getUsesAndDefsFor(MachineInstr &MI) const;
   Register promoteToSuperRegister(MachineInstr &MI, Register SubReg, bool Defs,
                                   bool Uses);
   Register renameRegister(Register FromReg, Register ToReg, Register RenameReg);
   bool findReplaceRegisterOperand(MachineInstr &MI, unsigned OpNum,
                                   const BitVector &BannedRegs,
-                                  bool MIMustBeKiller = false);
+                                  bool MIMustBeKiller = false,
+                                  ArrayRef<MachineInstr *> EarlierLoads = {});
 
   // The VGPR destination of a VMEM load is `vdst` (FLAT/global/scratch) or
   // `vdata` (MUBUF/MTBUF).  Return its operand index, or -1 if there is none.
@@ -212,7 +217,7 @@ Register AMDGPUBreakLoadClusterDepsImpl::renameRegister(Register FromReg,
 
 bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
     MachineInstr &MI, unsigned OpNum, const BitVector &BannedRegs,
-    bool MIMustBeKiller) {
+    bool MIMustBeKiller, ArrayRef<MachineInstr *> EarlierLoads) {
   MachineBasicBlock &MBB = *MI.getParent();
   MachineInstr *DefToRename = nullptr, *KillerIns = nullptr;
   Register OldReg = MI.getOperand(OpNum).getReg();
@@ -375,6 +380,21 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
                             OldRegClobbers))
         return false;
 
+  // EarlierLoads are the cluster loads MI conflicts with.  A window that also
+  // renames one of them carries the conflict along instead of removing it
+  // (e.g. two loads reading v[5:6], with only v5 redefined between them: the
+  // pair's def of v6 precedes the first load, so both loads would move to the
+  // new pair together).
+  for (MachineBasicBlock::iterator It = DefToRename->getIterator(),
+                                   End = std::next(MachineBasicBlock::iterator(
+                                       KillerIns->getIterator()));
+       It != End; ++It)
+    if (is_contained(EarlierLoads, &*It) &&
+        any_of(It->operands(), [&](const MachineOperand &Operand) {
+          return Operand.isReg() && TRI->regsOverlap(Operand.getReg(), OldReg);
+        }))
+      return false;
+
   // Now, perform the rename between (DefToRename, KillerIns)
 
   // Find a free register of OldReg's class: not live after KillerIns, not used
@@ -505,6 +525,71 @@ AMDGPUBreakLoadClusterDepsImpl::getVecClusters(MachineBasicBlock &MBB) {
   return ToReturn;
 }
 
+// Return the registers of ClusterLoads[LoadIdx] whose sharing with an earlier
+// load of the cluster actually holds the loads apart, i.e. those worth
+// renaming.  The first set holds registers it reads:
+//  - one that an earlier load read or wrote, and that a non-load redefined in
+//    between: the false dependency on the address chain that this pass exists
+//    to break.
+// The second set holds registers it writes:
+//  - one that an earlier load wrote, and whose loaded value was read in
+//    between: the reader pins this load below the earlier one;
+//  - with XNACK, one that an earlier load read: a replayed clause must not see
+//    its inputs overwritten.
+// Two loads merely reading the same register do not conflict.  Also set
+// EarlierLoadRegs to every register the earlier loads read or wrote.
+std::pair<BitVector, BitVector>
+AMDGPUBreakLoadClusterDepsImpl::getClusterConflicts(
+    ArrayRef<MachineInstr *> ClusterLoads, unsigned LoadIdx,
+    BitVector &EarlierLoadRegs) {
+  BitVector LoadUses(NumRegUnits), LoadDefs(NumRegUnits);
+  // Parts of LoadUses/LoadDefs redefined by a non-load after a load touched
+  // them.
+  BitVector Redefined(NumRegUnits);
+  // Parts of LoadDefs read since they were loaded.
+  BitVector Consumed(NumRegUnits);
+  MachineInstr &Load = *ClusterLoads[LoadIdx];
+  unsigned NextLoad = 0;
+  for (MachineBasicBlock::iterator It(ClusterLoads[0]); &*It != &Load; ++It) {
+    if (It->isDebugInstr())
+      continue;
+    BitVector Defs, Uses;
+    std::tie(Defs, Uses) = getUsesAndDefsFor(*It);
+    // getVecClusters puts every VGPR load between the first and last load of
+    // a cluster into the cluster, so cluster loads are met in order here.
+    if (&*It == ClusterLoads[NextLoad]) {
+      ++NextLoad;
+      LoadUses |= Uses;
+      LoadDefs |= Defs;
+      Consumed.reset(Defs);
+      continue;
+    }
+    Uses &= LoadDefs;
+    Consumed |= Uses;
+    BitVector Touched = LoadUses;
+    Touched |= LoadDefs;
+    Defs &= Touched;
+    Redefined |= Defs;
+  }
+  EarlierLoadRegs = LoadUses;
+  EarlierLoadRegs |= LoadDefs;
+
+  BitVector InsDefs, InsUses;
+  std::tie(InsDefs, InsUses) = getUsesAndDefsFor(Load);
+  BitVector ReadConflicts = InsUses;
+  ReadConflicts &= EarlierLoadRegs;
+  ReadConflicts &= Redefined;
+  BitVector WriteConflicts = InsDefs;
+  WriteConflicts &= LoadDefs;
+  WriteConflicts &= Consumed;
+  if (ST->isXNACKEnabled()) {
+    BitVector WARConflicts = InsDefs;
+    WARConflicts &= LoadUses;
+    WriteConflicts |= WARConflicts;
+  }
+  return {ReadConflicts, WriteConflicts};
+}
+
 // Scavenge free VGPRs and rename along each address def chain so the chains
 // become register-disjoint, staying within the budget.  The downstream
 // post-RA load-cluster scheduler then reorders the now independent loads into
@@ -515,48 +600,58 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
 
   std::vector<std::vector<MachineInstr *>> VecClusters = getVecClusters(MBB);
   for (std::vector<MachineInstr *> &ClusterLoads : VecClusters) {
-    BitVector UsedLoadPhysregs(NumRegUnits);
-    for (std::vector<MachineInstr *>::iterator VecIt = ClusterLoads.begin();
-         VecIt != ClusterLoads.end(); ++VecIt) {
-      MachineInstr &VecLoadIns = **VecIt;
+    for (unsigned LoadIdx = 0; LoadIdx < ClusterLoads.size(); ++LoadIdx) {
+      MachineInstr &VecLoadIns = *ClusterLoads[LoadIdx];
 
       // If it's used or defined by a load that could be in our cluster, it's
       // _NOT_ free.
-      BitVector BannedRegs = UsedLoadPhysregs;
-      for (auto FutureVecLoad = std::next(VecIt);
-           FutureVecLoad != ClusterLoads.end(); ++FutureVecLoad) {
-        auto UsesAndDefs = getUsesAndDefsFor(**FutureVecLoad);
-        BannedRegs |= UsesAndDefs.first;
-        BannedRegs |= UsesAndDefs.second;
-      }
+      BitVector EarlierLoadRegs, ReadConflicts, WriteConflicts;
+      std::tie(ReadConflicts, WriteConflicts) =
+          getClusterConflicts(ClusterLoads, LoadIdx, EarlierLoadRegs);
+      auto getBannedRegs = [&]() {
+        BitVector BannedRegs = EarlierLoadRegs;
+        for (unsigned Later = LoadIdx + 1; Later < ClusterLoads.size();
+             ++Later) {
+          auto UsesAndDefs = getUsesAndDefsFor(*ClusterLoads[Later]);
+          BannedRegs |= UsesAndDefs.first;
+          BannedRegs |= UsesAndDefs.second;
+        }
+        return BannedRegs;
+      };
 
-      BitVector InsDefs, InsUses;
-      std::tie(InsDefs, InsUses) = getUsesAndDefsFor(VecLoadIns);
-
-      // Check if we have something to rename due to WAR across cluster.
-      BitVector WarConflicts = InsUses;
-      WarConflicts |= InsDefs;
-      WarConflicts &= UsedLoadPhysregs;
-      while (WarConflicts.any()) {
-        Register OldReg = getUnitRoot(WarConflicts.find_first());
+      // Rename away conflicts with earlier loads of the cluster.  A conflict on
+      // a register the load reads is removed by renaming the value it reads,
+      // and one on a register it writes by renaming what it writes, so pick the
+      // operand on the conflicting side.
+      while (ReadConflicts.any() || WriteConflicts.any()) {
+        bool OnRead = ReadConflicts.any();
+        Register OldReg =
+            getUnitRoot((OnRead ? ReadConflicts : WriteConflicts).find_first());
         unsigned OpNum;
-        for (OpNum = 0; OpNum < VecLoadIns.getNumOperands(); OpNum++)
-          if (VecLoadIns.getOperand(OpNum).isReg() &&
-              TRI->regsOverlap(OldReg, VecLoadIns.getOperand(OpNum).getReg()))
+        for (OpNum = 0; OpNum < VecLoadIns.getNumOperands(); OpNum++) {
+          const MachineOperand &Operand = VecLoadIns.getOperand(OpNum);
+          if (Operand.isReg() && Operand.isUse() == OnRead &&
+              TRI->regsOverlap(OldReg, Operand.getReg()))
             break;
+        }
         assert(OpNum != VecLoadIns.getNumOperands() &&
                "There should be a conflicting register operand.  Where is it?");
-        if (!findReplaceRegisterOperand(VecLoadIns, OpNum, BannedRegs))
+        if (!findReplaceRegisterOperand(
+                VecLoadIns, OpNum, getBannedRegs(),
+                /*MIMustBeKiller=*/false,
+                ArrayRef(ClusterLoads).take_front(LoadIdx)))
           break;
         ToReturn = true;
-
-        std::tie(InsDefs, InsUses) = getUsesAndDefsFor(VecLoadIns);
-        WarConflicts = InsUses;
-        WarConflicts |= InsDefs;
-        WarConflicts &= UsedLoadPhysregs;
+        std::tie(ReadConflicts, WriteConflicts) =
+            getClusterConflicts(ClusterLoads, LoadIdx, EarlierLoadRegs);
       }
 
-      // Check if we have something to rename due to WAR within a single load.
+      // A load that overwrites its own address only matters with XNACK: a
+      // replayed clause must not see its inputs overwritten.
+      if (!ST->isXNACKEnabled())
+        continue;
+      BitVector InsDefs, InsUses;
+      std::tie(InsDefs, InsUses) = getUsesAndDefsFor(VecLoadIns);
       BitVector SelfConflicts = InsUses;
       SelfConflicts &= InsDefs;
       while (SelfConflicts.any()) {
@@ -569,7 +664,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
             break;
         assert(OpNum != VecLoadIns.getNumOperands() &&
                "There should be a conflicting register operand.  Where is it?");
-        BitVector SelfBannedRegs = BannedRegs;
+        BitVector SelfBannedRegs = getBannedRegs();
         SelfBannedRegs |= InsDefs;
         if (!findReplaceRegisterOperand(VecLoadIns, OpNum, SelfBannedRegs,
                                         true))
@@ -580,10 +675,6 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
         SelfConflicts = InsUses;
         SelfConflicts &= InsDefs;
       }
-
-      // Coda
-      UsedLoadPhysregs |= InsDefs;
-      UsedLoadPhysregs |= InsUses;
     }
   }
 

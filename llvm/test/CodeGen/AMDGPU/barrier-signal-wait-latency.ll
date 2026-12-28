@@ -141,9 +141,9 @@ define amdgpu_kernel void @test_barrier_multiple(ptr addrspace(1) %out, i32 %siz
 ; OPT-NEXT:    global_store_b32 v3, v4, s[0:1]
 ; OPT-NEXT:    s_barrier_signal -1
 ; OPT-NEXT:    s_barrier_wait -1
-; OPT-NEXT:    global_load_b32 v2, v[6:7], off
+; OPT-NEXT:    global_load_b32 v0, v[6:7], off
 ; OPT-NEXT:    s_wait_loadcnt 0x0
-; OPT-NEXT:    global_store_b32 v3, v2, s[0:1]
+; OPT-NEXT:    global_store_b32 v3, v0, s[0:1]
 ; OPT-NEXT:    s_endpgm
 ;
 ; NOOPT-LABEL: test_barrier_multiple:
@@ -177,9 +177,9 @@ define amdgpu_kernel void @test_barrier_multiple(ptr addrspace(1) %out, i32 %siz
 ; NOOPT-NEXT:    global_store_b32 v4, v2, s[0:1]
 ; NOOPT-NEXT:    s_barrier_signal -1
 ; NOOPT-NEXT:    s_barrier_wait -1
-; NOOPT-NEXT:    global_load_b32 v3, v[6:7], off
+; NOOPT-NEXT:    global_load_b32 v0, v[6:7], off
 ; NOOPT-NEXT:    s_wait_loadcnt 0x0
-; NOOPT-NEXT:    global_store_b32 v4, v3, s[0:1]
+; NOOPT-NEXT:    global_store_b32 v4, v0, s[0:1]
 ; NOOPT-NEXT:    s_endpgm
 entry:
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
