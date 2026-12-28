@@ -657,10 +657,11 @@ template <typename T> struct X {
 static_assert(X<int>::a == 2);
 const void *p = &X<int>::b;
 
-int n = 1;
+int n = 1; // #n
 struct NotConstant {
-  static inline int g = plus1_ptr()(n); // expected-error {{call to consteval function 'static_data_member::plus1_ptr' produces a consteval-only value outside of an immediate function context}} \
-                                        // expected-note@#plus1 {{the address of consteval function 'plus1' is a consteval-only value}}
+  static inline int g = plus1_ptr()(n); // expected-error {{call to consteval function 'static_data_member::plus1' is not a constant expression}} \
+                                        // expected-note {{read of non-const variable 'n' is not allowed in a constant expression}} \
+                                        // expected-note@#n {{declared here}}
 };
 
 struct Other { static int x; };

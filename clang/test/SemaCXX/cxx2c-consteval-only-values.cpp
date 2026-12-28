@@ -20,12 +20,14 @@ namespace example4 {
 consteval int id(int x) { return x; }
 template <auto F>
 constexpr auto apply_to(int i) { return F(i); } // #apply_to
-// FIXME: The reason should be that F(i) is not a constant expression; calls
-// through a pointer to an immediate function are not treated as immediate
-// invocations.
 auto p = &apply_to<id>; // expected-error {{non-constexpr variable 'p' cannot be initialized with a consteval-only value}}
                         // expected-note@#apply_to {{the address of immediate function 'apply_to<&example4::id>' is a consteval-only value}}
-                        // expected-note@#apply_to {{'apply_to<&example4::id>' is an immediate function because its body evaluates the address of a consteval function 'id'}}
+                        // expected-note@#apply_to {{'apply_to<&example4::id>' is an immediate function because its body contains a call to a consteval function 'id' and that call is not a constant expression}}
+
+// F(42) is an immediate invocation that is a constant expression.
+template <auto F>
+constexpr auto apply_to_42() { return F(42); }
+auto q = &apply_to_42<id>;
 } // namespace example4
 
 namespace section4_2 {
@@ -61,7 +63,7 @@ struct Node { const Node *next; int (*fp)(int); };
 extern const Node n2;
 constexpr Node n1 = {&n2, nullptr}; // #n1
 constexpr Node n2 = {&n1, plus1};   // #n2
-int use_n1() { return n1.next->fp(1); }  // expected-error {{cannot use variable 'n1' holding a consteval-only value outside of an immediate function context}}
+auto use_n1() { return n1.next->fp; }    // expected-error {{cannot use variable 'n1' holding a consteval-only value outside of an immediate function context}}
                                          // expected-note@#n1 {{declared here}}
                                          // expected-note@#n2 {{the address of 'n2' is a consteval-only value}}
 
@@ -69,14 +71,14 @@ extern const Node n4;
 constexpr Node n3 = {&n4, nullptr}; // #n3
 int early() { return n3.next ? 1 : 0; }
 constexpr Node n4 = {&n3, plus1};   // #n4
-int late() { return n3.next->fp(1); } // expected-error {{cannot use variable 'n3' holding a consteval-only value outside of an immediate function context}}
+auto late() { return n3.next->fp; }   // expected-error {{cannot use variable 'n3' holding a consteval-only value outside of an immediate function context}}
                                       // expected-note@#n3 {{declared here}}
                                       // expected-note@#n4 {{the address of 'n4' is a consteval-only value}}
 
 consteval auto get() { return plus1; }
 constexpr const auto &t = get(); // #t
 static_assert(t(1) == 2);
-int use_t() { return t(1); } // expected-error {{cannot use variable 't' holding a consteval-only value outside of an immediate function context}}
+auto use_t() { return t; }   // expected-error {{cannot use variable 't' holding a consteval-only value outside of an immediate function context}}
                              // expected-note@#t {{declared here}}
                              // expected-note@#t {{the address of this temporary object is a consteval-only value}}
 } // namespace immediate_objects
@@ -85,7 +87,7 @@ namespace references {
 const auto &cr = plus1;     // expected-error {{non-constexpr variable 'cr' cannot be initialized with a consteval-only value}}
                             // expected-note@#plus1 {{the address of consteval function 'plus1' is a consteval-only value}}
 constexpr auto &ok = plus1;
-int f() { return ok(1); }   // expected-error {{cannot use variable 'ok' holding a consteval-only value outside of an immediate function context}}
+auto f() { return ok; }     // expected-error {{cannot use variable 'ok' holding a consteval-only value outside of an immediate function context}}
                             // expected-note@-2 {{declared here}}
                             // expected-note@#plus1 {{the address of consteval function 'plus1' is a consteval-only value}}
 } // namespace references
@@ -121,13 +123,12 @@ struct S {
   static constexpr int v = p(1);
 };
 static_assert(S::p(1) == 2);
-int f(S s) { return s.p(1); }      // expected-error {{cannot use variable 'p' holding a consteval-only value outside of an immediate function context}}
+auto f(S s) { return s.p; }        // expected-error {{cannot use variable 'p' holding a consteval-only value outside of an immediate function context}}
                                    // expected-note@#S_p {{declared here}}
                                    // expected-note@#plus1 {{the address of consteval function 'plus1' is a consteval-only value}}
-template <class T> constexpr int member_use(T s) { return s.p(1); } // #member_use
+template <class T> constexpr int member_use(T s) { return s.p(1); }
 static_assert(member_use(S{}) == 2);
-auto mu = &member_use<S>; // expected-error {{non-constexpr variable 'mu' cannot be initialized with a consteval-only value}}
-                          // expected-note@#member_use {{the address of immediate function 'member_use<static_members::S>' is a consteval-only value}}
+auto mu = &member_use<S>;
 consteval int call(int (*fp)(int)) { return fp(1); }
 int nested(S s) { return call(s.p) + call(s.p); }
 } // namespace static_members
@@ -135,7 +136,7 @@ int nested(S s) { return call(s.p) + call(s.p); }
 namespace template_parameter_objects {
 struct S { int (*fp)(int); };
 template <S V> constexpr int call(int x) { return V.fp(x); }
-template <S V> int call_runtime() { return V.fp(1); } // expected-error {{cannot use template parameter object}}
+template <S V> bool call_runtime() { return V.fp; }   // expected-error {{cannot use template parameter object}}
                                                       // expected-note@#plus1 {{the address of consteval function 'plus1' is a consteval-only value}}
 static_assert(call<S{plus1}>(1) == 2);
 int x = call_runtime<S{plus1}>(); // expected-note {{in instantiation of function template specialization}}
@@ -147,17 +148,15 @@ auto pa = addr<S{plus1}>; // expected-error {{non-constexpr variable 'pa' cannot
 
 namespace substituted_values {
 constexpr int (*fns[2])(int) = {plus1, plus1}; // #fns
-template <int (*const *P)(int)> int deref() { return (*P)(1); } // expected-error {{cannot use template parameter 'P' holding a consteval-only value outside of an immediate function context}}
+template <int (*const *P)(int)> bool deref() { return *P; }     // expected-error {{cannot use template parameter 'P' holding a consteval-only value outside of an immediate function context}}
                                                                 // expected-note@#fns {{the address of 'fns' is a consteval-only value}}
 int a = deref<&fns[1]>(); // expected-note {{in instantiation of function template specialization}}
 
 struct Base { consteval int twice(int x) const { return 2 * x; } };
 struct Derived : Base {};
-template <int (Derived::*M)(int) const> constexpr int call_mp() { return (Derived{}.*M)(21); } // #call_mp
+template <int (Derived::*M)(int) const> constexpr int call_mp() { return (Derived{}.*M)(21); }
 static_assert(call_mp<static_cast<int (Derived::*)(int) const>(&Base::twice)>() == 42);
-auto c = &call_mp<static_cast<int (Derived::*)(int) const>(&Base::twice)>; // expected-error {{non-constexpr variable 'c' cannot be initialized with a consteval-only value}}
-                                                                           // expected-note@#call_mp {{the address of immediate function 'call_mp<&Base::twice>' is a consteval-only value}}
-                                                                           // expected-note@#call_mp {{'call_mp<&Base::twice>' is an immediate function because its body uses 'M', which holds a consteval-only value}}
+auto c = &call_mp<static_cast<int (Derived::*)(int) const>(&Base::twice)>;
 } // namespace substituted_values
 
 namespace templates {
@@ -173,14 +172,15 @@ Callback from_variable_rt = copy_of<Callback{plus1}>;         // expected-error 
 static_assert(from_member(1) == 2 && from_variable.fn(2) == 3);
 
 template <auto Fn> struct Apply {
-  static int at_runtime(int v) { return Fn(v); } // expected-error {{cannot take address of consteval function 'plus1' outside of an immediate invocation}}
-                                                 // expected-note@#plus1 {{declared here}}
+  static int at_runtime(int v) { return Fn(v); } // #at_runtime expected-error {{call to consteval function 'plus1' is not a constant expression}}
+                                                 // expected-note@#at_runtime {{function parameter 'v' with unknown value cannot be used in a constant expression}}
+                                                 // expected-note@#at_runtime {{declared here}}
   static constexpr int escalating(int v) { return Fn(v); } // #escalating
 };
 int applied = Apply<plus1>::at_runtime(1); // expected-note {{in instantiation of member function}}
 auto escalating_rt = Apply<plus1>::escalating; // expected-error {{non-constexpr variable 'escalating_rt' cannot be initialized with a consteval-only value}}
                                                // expected-note@#escalating {{the address of immediate function 'escalating' is a consteval-only value}}
-                                               // expected-note@#escalating {{'escalating' is an immediate function because its body evaluates the address of a consteval function 'plus1'}}
+                                               // expected-note@#escalating {{'escalating' is an immediate function because its body contains a call to a consteval function 'plus1' and that call is not a constant expression}}
 } // namespace templates
 
 namespace escalation {
@@ -189,7 +189,7 @@ template <class T> constexpr int use(T x) { return p(x); } // #use
 int a = use(1);
 int b(int x) {
   return use(x); // expected-error {{call to immediate function 'escalation::use<int>' is not a constant expression}}
-                 // expected-note@#use {{'use<int>' is an immediate function because its body uses 'p', which holds a consteval-only value}}
+                 // expected-note@#use {{'use<int>' is an immediate function because its body contains a call to a consteval function 'plus1' and that call is not a constant expression}}
                  // expected-note@-2 {{function parameter 'x' with unknown value cannot be used in a constant expression}}
                  // expected-note@-4 {{declared here}}
 }

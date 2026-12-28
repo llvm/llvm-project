@@ -202,12 +202,9 @@ template <auto F>
 constexpr void ex() { // #ex
   auto x = F(); // #ex-call
 }
-// FIXME: The reason should be that F() is an immediate constant expression;
-// calls through a pointer to an immediate function are not treated as
-// immediate invocations.
 auto p = &ex<refl>; // expected-error {{non-constexpr variable 'p' cannot be initialized with a consteval-only value}}
                     // expected-note@#ex {{the address of immediate function 'ex<&example3::refl>' is a consteval-only value}}
-                    // expected-note@#ex-call {{'ex<&example3::refl>' is an immediate function because its body evaluates the address of a consteval function 'refl'}}
+                    // expected-note@#ex-call {{'ex<&example3::refl>' is an immediate function because its body contains a call to a consteval function 'refl' that produces a consteval-only value}}
 } // namespace example3
 
 namespace section4 {

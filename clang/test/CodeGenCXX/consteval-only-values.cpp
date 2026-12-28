@@ -24,3 +24,11 @@ void f() {
   constexpr auto refl = ^^int;
 #endif
 }
+
+// Calls through constants are immediate invocations.
+constexpr auto fp = plus1;
+template <auto F> int call() { return F(1) + fp(2); }
+// CHECK-LABEL: define {{.*}} @_Z4callITnDaXadL_Z5plus1iEEEiv()
+// CHECK-NEXT: entry:
+// CHECK-NEXT: ret i32 5
+int (*pc)() = &call<plus1>;

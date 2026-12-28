@@ -7968,6 +7968,9 @@ public:
   /// invocation.
   ExprResult CheckForImmediateInvocation(ExprResult E, FunctionDecl *Decl);
 
+  /// Returns the immediate function that \p Call invokes, if any.
+  FunctionDecl *getImmediateCallee(const CallExpr *Call) const;
+
   void MarkExpressionAsImmediateEscalating(Expr *E);
 
   /// Whether expressions in the current context can be immediate-escalating

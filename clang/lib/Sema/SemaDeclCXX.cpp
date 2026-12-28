@@ -2718,7 +2718,8 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
           E->getAPValueResult().isConstevalOnly()) {
         Expr *Sub = E->getSubExpr()->IgnoreImplicit();
         if (auto *Call = dyn_cast<CallExpr>(Sub)) {
-          Diag(E, Call->getDirectCallee(), diag::ConstevalOnlyReason::Call,
+          Diag(E, SemaRef.getImmediateCallee(Call),
+               diag::ConstevalOnlyReason::Call,
                diag::note_immediate_function_consteval_only_reason);
           return false;
         }
@@ -2741,11 +2742,18 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
     }
 
     bool TraverseCallExpr(CallExpr *E) override {
-      if (const auto *DR =
-              dyn_cast<DeclRefExpr>(E->getCallee()->IgnoreImplicit());
-          DR && DR->isImmediateEscalating() && E->getDirectCallee()) {
-        Diag(E, E->getDirectCallee(), NonConstantCall);
+      auto IsImmediateEscalating = [](const Expr *Callee) {
+        if (const auto *DR = dyn_cast<DeclRefExpr>(Callee))
+          return DR->isImmediateEscalating();
+        if (const auto *Subst = dyn_cast<SubstNonTypeTemplateParmExpr>(Callee))
+          return Subst->isImmediateEscalating();
         return false;
+      };
+      if (IsImmediateEscalating(E->getCallee()->IgnoreImplicit())) {
+        if (const FunctionDecl *FD = SemaRef.getImmediateCallee(E)) {
+          Diag(E, FD, NonConstantCall);
+          return false;
+        }
       }
       return DynamicRecursiveASTVisitor::TraverseCallExpr(E);
     }

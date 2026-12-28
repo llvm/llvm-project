@@ -19022,9 +19022,11 @@ void Sema::MarkExpressionAsImmediateEscalating(Expr *E) {
          "immediate escalating context");
   if (auto *Call = dyn_cast<CallExpr>(E->IgnoreImplicit());
       Call && Call->getCallee()) {
-    if (auto *DeclRef =
-            dyn_cast<DeclRefExpr>(Call->getCallee()->IgnoreImplicit()))
+    Expr *Callee = Call->getCallee()->IgnoreImplicit();
+    if (auto *DeclRef = dyn_cast<DeclRefExpr>(Callee))
       DeclRef->setIsImmediateEscalating(true);
+    else if (auto *Subst = dyn_cast<SubstNonTypeTemplateParmExpr>(Callee))
+      Subst->setIsImmediateEscalating(true);
   } else if (auto *Ctr = dyn_cast<CXXConstructExpr>(E->IgnoreImplicit())) {
     Ctr->setIsImmediateEscalating(true);
   } else if (auto *DeclRef = dyn_cast<DeclRefExpr>(E->IgnoreImplicit())) {
@@ -19132,11 +19134,36 @@ void Sema::checkConstevalOnlyInitializer(const VarDecl *VD) {
   noteConstevalOnlyValue(*this, *Value, Init->getExprLoc());
 }
 
+FunctionDecl *Sema::getImmediateCallee(const CallExpr *Call) const {
+  const ValueDecl *D = Call->getDirectCallee();
+  if (!D) {
+    const Expr *Callee = Call->getCallee()->IgnoreParens();
+    if (const auto *BO = dyn_cast<BinaryOperator>(Callee);
+        BO && BO->isPtrMemOp())
+      Callee = BO->getRHS();
+    if (!Callee->isValueDependent())
+      D = Callee->getAsBuiltinConstantDeclRef(Context);
+  }
+  const auto *FD = dyn_cast_if_present<FunctionDecl>(D);
+  return FD && FD->isImmediateFunction() ? const_cast<FunctionDecl *>(FD)
+                                         : nullptr;
+}
+
 ExprResult Sema::CheckForImmediateInvocation(ExprResult E, FunctionDecl *Decl) {
-  if (isUnevaluatedContext() || !E.isUsable() || !Decl ||
-      !Decl->isImmediateFunction() || isAlwaysConstantEvaluatedContext() ||
+  if (isUnevaluatedContext() || !E.isUsable() ||
+      isAlwaysConstantEvaluatedContext() ||
       isCheckingDefaultArgumentOrInitializer() ||
       RebuildingImmediateInvocation || isImmediateFunctionContext())
+    return E;
+
+  // A callee that designates an immediate function without naming it contains
+  // an immediate constant expression or an immediate invocation.
+  const ExpressionEvaluationContextRecord &Rec = ExprEvalContexts.back();
+  if (!Decl && (!Rec.ReferenceToConsteval.empty() ||
+                !Rec.ImmediateInvocationCandidates.empty()))
+    if (auto *Call = dyn_cast<CallExpr>(E.get()->IgnoreImplicit()))
+      Decl = getImmediateCallee(Call);
+  if (!Decl || !Decl->isImmediateFunction())
     return E;
 
   /// Opportunistically remove the callee from ReferencesToConsteval if we can.
@@ -19234,7 +19261,7 @@ static void EvaluateAndDiagnoseImmediateInvocation(
       InnerExpr = FunctionalCast->getSubExpr()->IgnoreImplicit();
     FunctionDecl *FD = nullptr;
     if (auto *Call = dyn_cast<CallExpr>(InnerExpr))
-      FD = cast<FunctionDecl>(Call->getCalleeDecl());
+      FD = SemaRef.getImmediateCallee(Call);
     else if (auto *Call = dyn_cast<CXXConstructExpr>(InnerExpr))
       FD = Call->getConstructor();
     else if (auto *Cast = dyn_cast<CastExpr>(InnerExpr))
