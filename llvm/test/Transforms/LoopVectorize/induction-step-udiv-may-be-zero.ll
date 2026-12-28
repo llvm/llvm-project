@@ -149,6 +149,7 @@ define i32 @step_udiv_may_be_poison(i32 %n, i32 %x) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = freeze i32 [[D]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.umax.i32(i32 [[TMP0]], i32 1)
 ; CHECK-NEXT:    [[TMP2:%.*]] = udiv i32 1, [[TMP1]]
+; CHECK-NEXT:    [[TMP7:%.*]] = freeze i32 [[TMP2]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = add i32 [[N]], 1
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ule i32 [[TMP3]], 4
 ; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
@@ -157,7 +158,7 @@ define i32 @step_udiv_may_be_poison(i32 %n, i32 %x) {
 ; CHECK-NEXT:    [[TMP5:%.*]] = icmp eq i32 [[TMP4]], 0
 ; CHECK-NEXT:    [[TMP6:%.*]] = select i1 [[TMP5]], i32 4, i32 [[TMP4]]
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub i32 [[TMP3]], [[TMP6]]
-; CHECK-NEXT:    [[TMP7:%.*]] = mul i32 [[N_VEC]], [[TMP2]]
+; CHECK-NEXT:    [[TMP9:%.*]] = mul i32 [[N_VEC]], [[TMP7]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]

@@ -1380,6 +1380,12 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     return;
   }
 
+  // No support for PPCDoubleDouble.
+  if (DstTy.getScalarType().isPPCF128()) {
+    Known.resetAll();
+    return;
+  }
+
   if (auto Cst = GFConstant::getConstant(R, MRI)) {
     switch (Cst->getKind()) {
     case GFConstant::GFConstantKind::Scalar: {
@@ -1778,7 +1784,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
 
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
-    Known = KnownFPClass::minMaxLike(KnownLHS, KnownRHS, Kind, Mode);
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::minMaxLike(KnownLHS, KnownRHS, Kind, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FCANONICALIZE: {

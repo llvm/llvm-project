@@ -7313,8 +7313,10 @@ static bool programUndefinedIfUndefOrPoison(const Value *V,
       }
     }
 
-    // IRBuilder with InstSimplifyFolder can query ValueTracking while
-    // constructing a basic block before its terminator has been emitted.
+    // Workaround for passes such as AtomicExpand that use
+    // IRBuilder<InstSimplifyFolder> on a block without a terminator. This is
+    // invalid IR, which InstSimplify does not support; this check only avoids
+    // a crash.
     if (!BB->hasTerminator())
       break;
 
