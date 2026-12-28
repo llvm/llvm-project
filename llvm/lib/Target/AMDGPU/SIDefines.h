@@ -709,6 +709,8 @@ enum CPol {
   TH_TYPE_STORE = 1 << 28,  // TH_STORE policy
   TH_TYPE_ATOMIC = 1 << 29, // TH_ATOMIC policy
   TH_REAL_BYPASS = 1 << 30, // is TH=3 bypass policy or not
+  // A numeric TH, encoded as is.
+  TH_TYPE_RAW = TH_TYPE_LOAD | TH_TYPE_STORE | TH_TYPE_ATOMIC,
   // TH_PREFETCH policy
   TH_TYPE_PREFETCH = 1 << 26,
 
@@ -729,6 +731,16 @@ enum PrefetchTH {
   PREFETCH_NT_RT_SPEC = 4,
   PREFETCH_RT_NT_SPEC = 5,
   PREFETCH_NT_HT_SPEC = 6,
+
+  // With vmem-prefetch-512b, th 4-7 are 512B versions of th 0-3.
+  PREFETCH_RT_SPEC_256B = 0,
+  PREFETCH_RT_NONSPEC_256B = 1,
+  PREFETCH_HT_SPEC_256B = 2,
+  PREFETCH_HT_NONSPEC_256B = 3,
+  PREFETCH_RT_SPEC_512B = 4,
+  PREFETCH_RT_NONSPEC_512B = 5,
+  PREFETCH_HT_SPEC_512B = 6,
+  PREFETCH_HT_NONSPEC_512B = 7,
 };
 
 } // namespace CPol

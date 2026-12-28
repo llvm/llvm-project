@@ -1513,46 +1513,27 @@ public:
 
   /// Returns whether \p Loc is located in a <built-in> file.
   bool isWrittenInBuiltinFile(SourceLocation Loc) const {
-    PresumedLoc Presumed = getPresumedLoc(Loc);
-    if (Presumed.isInvalid())
-      return false;
-    StringRef Filename(Presumed.getFilename());
-    return Filename == "<built-in>";
+    return getPresumedFilename(Loc) == "<built-in>";
   }
 
   /// Returns whether \p Loc is located in a <command line> file.
   bool isWrittenInCommandLineFile(SourceLocation Loc) const {
-    PresumedLoc Presumed = getPresumedLoc(Loc);
-    if (Presumed.isInvalid())
-      return false;
-    StringRef Filename(Presumed.getFilename());
-    return Filename == "<command line>";
+    return getPresumedFilename(Loc) == "<command line>";
   }
 
   /// Returns whether \p Loc is located in a <scratch space> file.
   bool isWrittenInScratchSpace(SourceLocation Loc) const {
-    PresumedLoc Presumed = getPresumedLoc(Loc);
-    if (Presumed.isInvalid())
-      return false;
-    StringRef Filename(Presumed.getFilename());
-    return Filename == "<scratch space>";
+    return getPresumedFilename(Loc) == "<scratch space>";
   }
 
   /// Returns whether \p Loc is located in a <module-includes> file.
   bool isWrittenInModuleIncludes(SourceLocation Loc) const {
-    PresumedLoc Presumed = getPresumedLoc(Loc);
-    if (Presumed.isInvalid())
-      return false;
-    StringRef Filename(Presumed.getFilename());
-    return Filename == "<module-includes>";
+    return getPresumedFilename(Loc) == "<module-includes>";
   }
 
   /// Returns whether \p Loc is located in a built-in or command line source.
   bool isInPredefinedFile(SourceLocation Loc) const {
-    PresumedLoc Presumed = getPresumedLoc(Loc);
-    if (Presumed.isInvalid())
-      return false;
-    StringRef Filename(Presumed.getFilename());
+    StringRef Filename = getPresumedFilename(Loc);
     return Filename == "<built-in>" || Filename == "<command line>";
   }
 
@@ -1996,6 +1977,7 @@ private:
   SourceLocation getSpellingLocSlowCase(SourceLocation Loc) const;
   SourceLocation getFileLocSlowCase(SourceLocation Loc,
                                     unsigned MaxDepth) const;
+  StringRef getPresumedFilename(SourceLocation Loc) const;
 
   /// A chunk of a macro argument expansion that was spelled in the file whose
   /// macro argument cache is being computed: \c Length bytes at
