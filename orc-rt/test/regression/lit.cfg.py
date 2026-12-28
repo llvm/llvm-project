@@ -25,6 +25,24 @@ llvm_config.with_environment(
 )
 llvm_config.with_environment("PATH", test_tools_dir, append_path=True)
 
+# Per-tool paths resolved by CMake as IMPORTED targets (e.g. when standalone
+# builds mix pre-installed tools with on-demand orc-rt-llvm-tools).
+orc_rt_tool_paths = getattr(config, "orc_rt_llvm_tool_paths", {})
+for tool in ("FileCheck", "not", "count", "split-file"):
+    if tool in orc_rt_tool_paths:
+        lit_config.params.setdefault(tool, orc_rt_tool_paths[tool])
+
+
+def find_orc_rt_llvm_tool(name):
+    override = orc_rt_tool_paths.get(name)
+    if override:
+        if os.path.isfile(override):
+            lit_config.note("using {}: {}".format(name, override))
+            return override
+        return None
+    return llvm_config.use_llvm_tool(name)
+
+
 llvm_config.use_default_substitutions()
 
 # split-file is required, like FileCheck and not: it's an LLVM utility, so it
@@ -41,7 +59,7 @@ config.substitutions.append(("%{ogre}", ogre))
 # %{test-dylib} is the path to a minimal shared library (test/Inputs/
 # orc-rt-test-dylib.c), for tests that load, search, and close a host library.
 config.substitutions.append(("%{test-dylib}", config.orc_rt_test_dylib))
-llvm_jitlink = llvm_config.use_llvm_tool("llvm-jitlink")
+llvm_jitlink = find_orc_rt_llvm_tool("llvm-jitlink")
 if llvm_jitlink:
     config.available_features.add("llvm-jitlink")
     config.substitutions.append(
@@ -108,7 +126,7 @@ config.substitutions.append(
 # Unlike %{cc}, it can't be overridden, so that object format tests always
 # check the runtime against the same assembler. Tests that use it must be
 # gated on the llvm-mc feature.
-llvm_mc = llvm_config.use_llvm_tool("llvm-mc")
+llvm_mc = find_orc_rt_llvm_tool("llvm-mc")
 if llvm_mc:
     config.available_features.add("llvm-mc")
     config.substitutions.append(
