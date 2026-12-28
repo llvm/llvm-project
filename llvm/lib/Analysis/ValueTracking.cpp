@@ -7474,10 +7474,12 @@ static SelectPatternResult matchClamp(CmpInst::Predicate Pred,
 
 /// If the input value is the result of a 'not' op, constant integer, or vector
 /// splat of a constant integer, return the bitwise-not source value.
+/// The 'not' must not have poison elements. A min/max would also be poison
+/// there if the select picks the other arm.
 /// TODO: This could be extended to handle non-splat vector integer constants.
 static Value *getNotValue(Value *V) {
   Value *NotV;
-  if (match(V, m_Not(m_Value(NotV))))
+  if (match(V, m_NotForbidPoison(m_Value(NotV))))
     return NotV;
 
   const APInt *C;
@@ -9277,6 +9279,7 @@ ConstantRange llvm::computeConstantRange(const Value *V, bool ForSigned,
 
   unsigned BitWidth = V->getType()->getScalarSizeInBits();
   ConstantRange CR = ConstantRange::getFull(BitWidth);
+  const Value *BitCastSrc;
   if (auto *BO = dyn_cast<BinaryOperator>(V)) {
     APInt Lower = APInt(BitWidth, 0);
     APInt Upper = APInt(BitWidth, 0);
@@ -9305,6 +9308,13 @@ ConstantRange llvm::computeConstantRange(const Value *V, bool ForSigned,
     ConstantRange SrcCR =
         computeConstantRange(SExt->getOperand(0), ForSigned, SQ, Depth + 1);
     CR = SrcCR.signExtend(BitWidth);
+  } else if (match(V, m_ElementWiseBitCast(m_Value(BitCastSrc))) &&
+             BitCastSrc->getType()->isFPOrFPVectorTy()) {
+    KnownFPClass KnownSrc =
+        computeKnownFPClass(BitCastSrc, fcAllFlags, SQ, Depth + 1);
+    CR = ConstantRange::fromKnownFPClass(
+        KnownSrc, BitCastSrc->getType()->getScalarType()->getFltSemantics(),
+        ForSigned);
   } else if (isa<FPToUIInst>(V) || isa<FPToSIInst>(V)) {
     APInt Lower = APInt(BitWidth, 0);
     APInt Upper = APInt(BitWidth, 0);

@@ -51,7 +51,7 @@ Error ARCCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
 
 void ARCCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
   addMachineFunctionPass(ARCExpandPseudosPass(), PMW);
-  // TODO(XFabian): Add ARCOptAddrModePass
+  addMachineFunctionPass(ARCOptAddrModePass(), PMW);
 }
 
 void ARCCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
