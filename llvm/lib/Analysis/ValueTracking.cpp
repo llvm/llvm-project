@@ -6492,6 +6492,7 @@ static bool canCreateUndefOrPoison(const Operator *Op, UndefPoisonKind Kind,
       return false;
 
     auto *I = cast<Instruction>(Op);
+    // Bail out if we can't get the data layout from the instruction.
     if (!I->getParent() || !I->getFunction())
       return true;
 
