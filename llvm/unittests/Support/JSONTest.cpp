@@ -65,6 +65,47 @@ TEST(JSONTest, Move) {
   EXPECT_EQ("null", s(CopyN));
 }
 
+TEST(JSONTest, CopyAssignFromNestedValue) {
+  // Force a heap allocation so a dangling string is detected by ASan.
+  std::string Expected(1024, 'x');
+  Value Document = Object{{"payload", Expected}};
+
+  const Value &Payload = *Document.getAsObject()->get("payload");
+  Document = Payload;
+
+  ASSERT_TRUE(Document.getAsString());
+  EXPECT_EQ(Expected, *Document.getAsString());
+}
+
+TEST(JSONTest, MoveAssignFromNestedValue) {
+  Value Document = Object{{"payload", Object{{"items", Array{"text", 7}}}}};
+
+  Value &Payload = *Document.getAsObject()->get("payload");
+  Document = std::move(Payload);
+
+  const Object *Result = Document.getAsObject();
+  ASSERT_NE(nullptr, Result);
+  const Array *Items = Result->getArray("items");
+  ASSERT_NE(nullptr, Items);
+  ASSERT_EQ(2u, Items->size());
+  ASSERT_TRUE((*Items)[0].getAsString());
+  EXPECT_EQ("text", *(*Items)[0].getAsString());
+  EXPECT_EQ(7, (*Items)[1].getAsInteger());
+}
+
+TEST(JSONTest, SelfAssignment) {
+  std::string Expected(1024, 'x');
+  Value V = Expected;
+  Value &Alias = V;
+  V = Alias;
+  ASSERT_TRUE(V.getAsString());
+  EXPECT_EQ(Expected, *V.getAsString());
+
+  V = std::move(Alias);
+  ASSERT_TRUE(V.getAsString());
+  EXPECT_EQ(Expected, *V.getAsString());
+}
+
 TEST(JSONTest, StringOwnership) {
   char X[] = "Hello";
   Value Alias = static_cast<const char *>(X);
@@ -174,6 +215,13 @@ TEST(JSONTest, ObjectKeyCopyAssignment) {
   // Without Owned.reset() in copy assignment, this incorrectly becomes "owned".
   ObjectKey Copy = Destination;
   EXPECT_EQ("borrowed", Copy.str());
+
+  Destination = ObjectKey(std::string("owned again"));
+  ObjectKey Moved = std::move(Destination);
+  EXPECT_EQ("owned again", Moved.str());
+  Destination = Source;
+  Destination = std::move(Moved);
+  EXPECT_EQ("owned again", Destination.str());
 }
 
 TEST(JSONTest, CopyValueAfterErasingOwnedObjectKey) {
@@ -195,17 +243,6 @@ TEST(JSONTest, CopyValueAfterErasingOwnedObjectKey) {
   EXPECT_EQ(nullptr, CopiedObject->get("removed"));
   EXPECT_EQ(std::optional<int64_t>(2), CopiedObject->getInteger("remaining"));
   EXPECT_EQ(1u, CopiedObject->size());
-}
-
-TEST(JSONTest, AssignFromNestedValue) {
-  std::string Expected(1024, 'x');
-  Value Document = Object{{"payload", Expected}};
-
-  const Value &Payload = *Document.getAsObject()->get("payload");
-  Document = Payload;
-
-  ASSERT_TRUE(Document.getAsString());
-  EXPECT_EQ(Expected, *Document.getAsString());
 }
 
 TEST(JSONTest, Parse) {

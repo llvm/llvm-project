@@ -372,6 +372,7 @@ public:
             Value * = nullptr>
   Value(const T &V) : Value(toJSON(V)) {}
 
+  // The source may be nested in *this, so copy or move it before destruction.
   Value &operator=(Value M) {
     destroy();
     moveFrom(std::move(M));
