@@ -270,6 +270,7 @@ add_llvm_component_library(LLVMCodeGen
   TwoAddressInstructionPass.cpp
   TypePromotion.cpp
   UnreachableBlockElim.cpp
+  GuardedIntrinsicInfo.cpp
   ValueTypes.cpp
   VLIWMachineScheduler.cpp
   VirtRegMap.cpp
