@@ -110,7 +110,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMSelectionDAG
       LLVMTarget
       LLVMTransformUtils
-      LLVMVectorize
       LLVMWebAssemblyCodeGen
       LLVMX86CodeGen
       )
