@@ -11,7 +11,7 @@
           },
           "mimeType": "text/plain",
           "roles": [
-            "resultFile"
+            "analysisTarget"
           ]
         }
       ],
