@@ -1845,6 +1845,8 @@ TEST(APFloatTest, toString) {
 TEST(APFloatTest, toStringRounding) {
   EXPECT_EQ("8.0E+3", convertToString(8499.0, 1, 0));
   EXPECT_EQ("9.0E+3", convertToString(8500.0, 1, 0));
+  EXPECT_EQ("-8.0E+3", convertToString(-8499.0, 1, 0));
+  EXPECT_EQ("-9.0E+3", convertToString(-8500.0, 1, 0));
   EXPECT_EQ("1.0E+4", convertToString(9999.0, 1, 0));
   EXPECT_EQ("9.000000e+09", convertToString(8999999488.0, 6, 0, false));
 }
