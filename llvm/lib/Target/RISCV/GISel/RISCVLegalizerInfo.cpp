@@ -560,7 +560,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
         .widenScalarToNextPow2(0)
         .clampScalar(0, sXLen, sDoubleXLen);
 
-    getActionDefinitionsBuilder({G_SMULH, G_UMULH}).lowerFor({sXLen});
+    getActionDefinitionsBuilder({G_SMULH, G_UMULH})
+        .lowerIf(scalarNarrowerThan(0, XLen + 1));
 
     getActionDefinitionsBuilder({G_SMULO, G_UMULO})
         .minScalar(0, sXLen)
