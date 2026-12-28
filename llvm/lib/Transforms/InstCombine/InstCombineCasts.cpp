@@ -1615,11 +1615,16 @@ bool TypeEvaluationHelper::canEvaluateZExtdImpl(Value *V, Type *Ty,
     // get into trouble with cyclic PHIs here because we only consider
     // instructions with a single use.
     PHINode *PN = cast<PHINode>(I);
-    if (!canEvaluateZExtdImpl(PN->getIncomingValue(0), Ty, BitsToClear, IC,
-                              CtxI))
+    // As for truncation, the zext may be in a different loop iteration.
+    auto CanEvaluateIncoming = [&](unsigned Idx, unsigned &Bits) {
+      Instruction *IncomingCtx = PN->getIncomingBlock(Idx)->getTerminator();
+      return canEvaluateZExtdImpl(PN->getIncomingValue(Idx), Ty, Bits, IC,
+                                  IncomingCtx);
+    };
+    if (!CanEvaluateIncoming(0, BitsToClear))
       return false;
     for (unsigned i = 1, e = PN->getNumIncomingValues(); i != e; ++i)
-      if (!canEvaluateZExtdImpl(PN->getIncomingValue(i), Ty, Tmp, IC, CtxI) ||
+      if (!CanEvaluateIncoming(i, Tmp) ||
           // TODO: If important, we could handle the case when the BitsToClear
           // are known zero in the disagreeing input.
           Tmp != BitsToClear)
