@@ -2286,17 +2286,18 @@ define amdgpu_kernel void @load_v7i8_to_v7f32(ptr addrspace(1) noalias %out, ptr
 ; GFX11-TRUE16:       ; %bb.0:
 ; GFX11-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
-; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-TRUE16-NEXT:    v_dual_mov_b32 v8, 0 :: v_dual_lshlrev_b32 v11, 3, v0
+; GFX11-TRUE16-NEXT:    v_mov_b32_e32 v8, 0
+; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-TRUE16-NEXT:    v_lshlrev_b32_e32 v12, 3, v0
 ; GFX11-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-TRUE16-NEXT:    s_clause 0x6
-; GFX11-TRUE16-NEXT:    global_load_d16_u8 v0, v11, s[2:3] offset:5
-; GFX11-TRUE16-NEXT:    global_load_d16_hi_u8 v0, v11, s[2:3] offset:4
-; GFX11-TRUE16-NEXT:    global_load_u8 v6, v11, s[2:3] offset:6
-; GFX11-TRUE16-NEXT:    global_load_u8 v2, v11, s[2:3] offset:3
-; GFX11-TRUE16-NEXT:    global_load_u8 v4, v11, s[2:3] offset:2
-; GFX11-TRUE16-NEXT:    global_load_u8 v5, v11, s[2:3] offset:1
-; GFX11-TRUE16-NEXT:    global_load_u8 v7, v11, s[2:3]
+; GFX11-TRUE16-NEXT:    global_load_d16_u8 v0, v12, s[2:3] offset:5
+; GFX11-TRUE16-NEXT:    global_load_d16_hi_u8 v0, v12, s[2:3] offset:4
+; GFX11-TRUE16-NEXT:    global_load_u8 v6, v12, s[2:3] offset:6
+; GFX11-TRUE16-NEXT:    global_load_u8 v2, v12, s[2:3] offset:3
+; GFX11-TRUE16-NEXT:    global_load_u8 v4, v12, s[2:3] offset:2
+; GFX11-TRUE16-NEXT:    global_load_u8 v5, v12, s[2:3] offset:1
+; GFX11-TRUE16-NEXT:    global_load_u8 v7, v12, s[2:3]
 ; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(5)
 ; GFX11-TRUE16-NEXT:    v_lshlrev_b16 v0.l, 8, v0.l
 ; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(4)

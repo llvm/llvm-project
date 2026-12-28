@@ -1129,17 +1129,17 @@ define void @flat_i88_align2(ptr %p, ptr %out) {
 ; GFX12-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-NEXT:    s_wait_kmcnt 0x0
-; GFX12-NEXT:    v_add_co_u32 v4, vcc_lo, v0, 8
+; GFX12-NEXT:    v_add_co_u32 v12, vcc_lo, v0, 8
 ; GFX12-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
+; GFX12-NEXT:    v_add_co_ci_u32_e64 v13, null, 0, v1, vcc_lo
 ; GFX12-NEXT:    v_add_co_u32 v6, vcc_lo, v0, 10
 ; GFX12-NEXT:    s_wait_alu depctr_va_vcc(0)
 ; GFX12-NEXT:    v_add_co_ci_u32_e64 v7, null, 0, v1, vcc_lo
 ; GFX12-NEXT:    s_clause 0x5
-; GFX12-NEXT:    flat_load_u16 v8, v[4:5] offset:-2
-; GFX12-NEXT:    flat_load_u16 v9, v[4:5]
-; GFX12-NEXT:    flat_load_d16_u8 v12, v[6:7]
-; GFX12-NEXT:    flat_load_u16 v13, v[0:1] offset:4
+; GFX12-NEXT:    flat_load_u16 v8, v[12:13] offset:-2
+; GFX12-NEXT:    flat_load_u16 v9, v[12:13]
+; GFX12-NEXT:    flat_load_d16_u8 v14, v[6:7]
+; GFX12-NEXT:    flat_load_u16 v15, v[0:1] offset:4
 ; GFX12-NEXT:    flat_load_u16 v10, v[0:1]
 ; GFX12-NEXT:    flat_load_u16 v11, v[0:1] offset:2
 ; GFX12-NEXT:    v_add_co_u32 v0, vcc_lo, v2, 10
@@ -1150,13 +1150,13 @@ define void @flat_i88_align2(ptr %p, ptr %out) {
 ; GFX12-NEXT:    v_add_co_ci_u32_e64 v6, null, 0, v3, vcc_lo
 ; GFX12-NEXT:    s_wait_loadcnt_dscnt 0x303
 ; GFX12-NEXT:    s_clause 0x1
-; GFX12-NEXT:    flat_store_b8 v[0:1], v12
+; GFX12-NEXT:    flat_store_b8 v[0:1], v14
 ; GFX12-NEXT:    flat_store_b16 v[5:6], v8
 ; GFX12-NEXT:    s_wait_loadcnt_dscnt 0x103
 ; GFX12-NEXT:    s_clause 0x2
 ; GFX12-NEXT:    flat_store_b16 v[2:3], v10
 ; GFX12-NEXT:    flat_store_b16 v[2:3], v9 offset:8
-; GFX12-NEXT:    flat_store_b16 v[2:3], v13 offset:4
+; GFX12-NEXT:    flat_store_b16 v[2:3], v15 offset:4
 ; GFX12-NEXT:    s_wait_loadcnt_dscnt 0x5
 ; GFX12-NEXT:    flat_store_b16 v[2:3], v11 offset:2
 ; GFX12-NEXT:    s_wait_dscnt 0x0

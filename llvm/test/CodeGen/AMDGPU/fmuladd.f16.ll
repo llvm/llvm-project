@@ -89,18 +89,18 @@ define amdgpu_kernel void @fmuladd_f16(ptr addrspace(1) %out, ptr addrspace(1) %
 ; GFX11-FLUSH-TRUE16-LABEL: fmuladd_f16:
 ; GFX11-FLUSH-TRUE16:       ; %bb.0:
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b256 s[0:7], s[4:5], 0x24
-; GFX11-FLUSH-TRUE16-NEXT:    v_mov_b32_e32 v3, 0
+; GFX11-FLUSH-TRUE16-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    s_clause 0x2
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3]
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[4:5]
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[6:7]
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3]
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[4:5]
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[6:7]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v1.l
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: fmuladd_f16:
@@ -123,15 +123,15 @@ define amdgpu_kernel void @fmuladd_f16(ptr addrspace(1) %out, ptr addrspace(1) %
 ; GFX11-DENORM-TRUE16-LABEL: fmuladd_f16:
 ; GFX11-DENORM-TRUE16:       ; %bb.0:
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b256 s[0:7], s[4:5], 0x24
-; GFX11-DENORM-TRUE16-NEXT:    v_mov_b32_e32 v3, 0
+; GFX11-DENORM-TRUE16-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    s_clause 0x2
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3]
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[4:5]
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[6:7]
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3]
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[4:5]
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[6:7]
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_fmac_f16_e32 v1.l, v0.l, v0.h
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v3, v1, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v4, v1, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: fmuladd_f16:
@@ -234,18 +234,18 @@ define amdgpu_kernel void @fmul_fadd_f16(ptr addrspace(1) %out, ptr addrspace(1)
 ; GFX11-FLUSH-TRUE16-LABEL: fmul_fadd_f16:
 ; GFX11-FLUSH-TRUE16:       ; %bb.0:
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b256 s[0:7], s[4:5], 0x24
-; GFX11-FLUSH-TRUE16-NEXT:    v_mov_b32_e32 v3, 0
+; GFX11-FLUSH-TRUE16-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    s_clause 0x2
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3]
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[4:5]
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[6:7]
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3]
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[4:5]
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[6:7]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v1.l
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: fmul_fadd_f16:
@@ -268,18 +268,18 @@ define amdgpu_kernel void @fmul_fadd_f16(ptr addrspace(1) %out, ptr addrspace(1)
 ; GFX11-DENORM-TRUE16-LABEL: fmul_fadd_f16:
 ; GFX11-DENORM-TRUE16:       ; %bb.0:
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b256 s[0:7], s[4:5], 0x24
-; GFX11-DENORM-TRUE16-NEXT:    v_mov_b32_e32 v3, 0
+; GFX11-DENORM-TRUE16-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    s_clause 0x2
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3]
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[4:5]
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[6:7]
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3]
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[4:5]
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[6:7]
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(1)
 ; GFX11-DENORM-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-DENORM-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v1.l
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: fmul_fadd_f16:
@@ -382,18 +382,18 @@ define amdgpu_kernel void @fmul_fadd_contract_f16(ptr addrspace(1) %out, ptr add
 ; GFX11-FLUSH-TRUE16-LABEL: fmul_fadd_contract_f16:
 ; GFX11-FLUSH-TRUE16:       ; %bb.0:
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b256 s[0:7], s[4:5], 0x24
-; GFX11-FLUSH-TRUE16-NEXT:    v_mov_b32_e32 v3, 0
+; GFX11-FLUSH-TRUE16-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    s_clause 0x2
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3]
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[4:5]
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[6:7]
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3]
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[4:5]
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[6:7]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v1.l
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: fmul_fadd_contract_f16:
@@ -416,15 +416,15 @@ define amdgpu_kernel void @fmul_fadd_contract_f16(ptr addrspace(1) %out, ptr add
 ; GFX11-DENORM-TRUE16-LABEL: fmul_fadd_contract_f16:
 ; GFX11-DENORM-TRUE16:       ; %bb.0:
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b256 s[0:7], s[4:5], 0x24
-; GFX11-DENORM-TRUE16-NEXT:    v_mov_b32_e32 v3, 0
+; GFX11-DENORM-TRUE16-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    s_clause 0x2
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3]
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[4:5]
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[6:7]
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3]
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[4:5]
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[6:7]
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_fmac_f16_e32 v1.l, v0.l, v0.h
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v3, v1, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v4, v1, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: fmul_fadd_contract_f16:
@@ -519,16 +519,16 @@ define amdgpu_kernel void @fmuladd_2.0_a_b_f16(ptr addrspace(1) %out, ptr addrsp
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.h
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: fmuladd_2.0_a_b_f16:
@@ -553,14 +553,14 @@ define amdgpu_kernel void @fmuladd_2.0_a_b_f16(ptr addrspace(1) %out, ptr addrsp
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_fmac_f16_e32 v0.h, 2.0, v0.l
-; GFX11-DENORM-TRUE16-NEXT:    global_store_d16_hi_b16 v1, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_d16_hi_b16 v2, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: fmuladd_2.0_a_b_f16:
@@ -659,16 +659,16 @@ define amdgpu_kernel void @fmuladd_a_2.0_b_f16(ptr addrspace(1) %out, ptr addrsp
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.h
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: fmuladd_a_2.0_b_f16:
@@ -693,14 +693,14 @@ define amdgpu_kernel void @fmuladd_a_2.0_b_f16(ptr addrspace(1) %out, ptr addrsp
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_fmac_f16_e32 v0.h, 2.0, v0.l
-; GFX11-DENORM-TRUE16-NEXT:    global_store_d16_hi_b16 v1, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_d16_hi_b16 v2, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: fmuladd_a_2.0_b_f16:
@@ -801,16 +801,16 @@ define amdgpu_kernel void @fadd_a_a_b_f16(ptr addrspace(1) %out,
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.h
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: fadd_a_a_b_f16:
@@ -835,16 +835,16 @@ define amdgpu_kernel void @fadd_a_a_b_f16(ptr addrspace(1) %out,
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-DENORM-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.h
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: fadd_a_a_b_f16:
@@ -950,16 +950,16 @@ define amdgpu_kernel void @fadd_b_a_a_f16(ptr addrspace(1) %out,
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.h, v0.l
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: fadd_b_a_a_f16:
@@ -984,16 +984,16 @@ define amdgpu_kernel void @fadd_b_a_a_f16(ptr addrspace(1) %out,
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-DENORM-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.h, v0.l
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: fadd_b_a_a_f16:
@@ -1097,16 +1097,16 @@ define amdgpu_kernel void @fmuladd_neg_2.0_a_b_f16(ptr addrspace(1) %out, ptr ad
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_sub_f16_e32 v0.l, v0.h, v0.l
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: fmuladd_neg_2.0_a_b_f16:
@@ -1131,14 +1131,14 @@ define amdgpu_kernel void @fmuladd_neg_2.0_a_b_f16(ptr addrspace(1) %out, ptr ad
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_fmac_f16_e32 v0.h, -2.0, v0.l
-; GFX11-DENORM-TRUE16-NEXT:    global_store_d16_hi_b16 v1, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_d16_hi_b16 v2, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: fmuladd_neg_2.0_a_b_f16:
@@ -1237,16 +1237,16 @@ define amdgpu_kernel void @fmuladd_neg_2.0_neg_a_b_f16(ptr addrspace(1) %out, pt
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.h, v0.l
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: fmuladd_neg_2.0_neg_a_b_f16:
@@ -1271,14 +1271,14 @@ define amdgpu_kernel void @fmuladd_neg_2.0_neg_a_b_f16(ptr addrspace(1) %out, pt
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_fmac_f16_e32 v0.h, 2.0, v0.l
-; GFX11-DENORM-TRUE16-NEXT:    global_store_d16_hi_b16 v1, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_d16_hi_b16 v2, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: fmuladd_neg_2.0_neg_a_b_f16:
@@ -1379,16 +1379,16 @@ define amdgpu_kernel void @fmuladd_2.0_neg_a_b_f16(ptr addrspace(1) %out, ptr ad
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_sub_f16_e32 v0.l, v0.h, v0.l
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: fmuladd_2.0_neg_a_b_f16:
@@ -1413,14 +1413,14 @@ define amdgpu_kernel void @fmuladd_2.0_neg_a_b_f16(ptr addrspace(1) %out, ptr ad
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_fmac_f16_e32 v0.h, -2.0, v0.l
-; GFX11-DENORM-TRUE16-NEXT:    global_store_d16_hi_b16 v1, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_d16_hi_b16 v2, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: fmuladd_2.0_neg_a_b_f16:
@@ -1521,16 +1521,16 @@ define amdgpu_kernel void @fmuladd_2.0_a_neg_b_f16(ptr addrspace(1) %out, ptr ad
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_sub_f16_e32 v0.l, v0.l, v0.h
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: fmuladd_2.0_a_neg_b_f16:
@@ -1555,14 +1555,14 @@ define amdgpu_kernel void @fmuladd_2.0_a_neg_b_f16(ptr addrspace(1) %out, ptr ad
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_fma_f16 v0.l, v0.l, 2.0, -v0.h
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: fmuladd_2.0_a_neg_b_f16:
@@ -1683,18 +1683,18 @@ define amdgpu_kernel void @mad_sub_f16(ptr addrspace(1) noalias nocapture %out, 
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v4, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[2:3] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[2:3] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[2:3] offset:4 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[2:3] offset:4 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_sub_f16_e32 v0.l, v0.l, v1.l
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: mad_sub_f16:
@@ -1721,18 +1721,18 @@ define amdgpu_kernel void @mad_sub_f16(ptr addrspace(1) noalias nocapture %out, 
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v4, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[2:3] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[2:3] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[2:3] offset:4 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[2:3] offset:4 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-DENORM-TRUE16-NEXT:    v_sub_f16_e32 v0.l, v0.l, v1.l
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: mad_sub_f16:
@@ -1859,18 +1859,18 @@ define amdgpu_kernel void @mad_sub_inv_f16(ptr addrspace(1) noalias nocapture %o
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v4, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[2:3] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[2:3] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[2:3] offset:4 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[2:3] offset:4 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_sub_f16_e32 v0.l, v1.l, v0.l
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: mad_sub_inv_f16:
@@ -1897,18 +1897,18 @@ define amdgpu_kernel void @mad_sub_inv_f16(ptr addrspace(1) noalias nocapture %o
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v4, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[2:3] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[2:3] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[2:3] offset:4 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[2:3] offset:4 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-DENORM-TRUE16-NEXT:    v_sub_f16_e32 v0.l, v1.l, v0.l
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: mad_sub_inv_f16:
@@ -2035,18 +2035,18 @@ define amdgpu_kernel void @mad_sub_fabs_f16(ptr addrspace(1) noalias nocapture %
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v4, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[2:3] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[2:3] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[2:3] offset:4 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[2:3] offset:4 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_sub_f16_e64 v0.l, v0.l, |v1.l|
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: mad_sub_fabs_f16:
@@ -2073,18 +2073,18 @@ define amdgpu_kernel void @mad_sub_fabs_f16(ptr addrspace(1) noalias nocapture %
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v4, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[2:3] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[2:3] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[2:3] offset:4 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[2:3] offset:4 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-DENORM-TRUE16-NEXT:    v_sub_f16_e64 v0.l, v0.l, |v1.l|
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: mad_sub_fabs_f16:
@@ -2212,18 +2212,18 @@ define amdgpu_kernel void @mad_sub_fabs_inv_f16(ptr addrspace(1) noalias nocaptu
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v4, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[2:3] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[2:3] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[2:3] offset:4 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[2:3] offset:4 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_sub_f16_e64 v0.l, |v1.l|, v0.l
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: mad_sub_fabs_inv_f16:
@@ -2250,18 +2250,18 @@ define amdgpu_kernel void @mad_sub_fabs_inv_f16(ptr addrspace(1) noalias nocaptu
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v4, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[2:3] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[2:3] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[2:3] offset:4 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[2:3] offset:4 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-DENORM-TRUE16-NEXT:    v_sub_f16_e64 v0.l, |v1.l|, v0.l
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: mad_sub_fabs_inv_f16:
@@ -2389,18 +2389,18 @@ define amdgpu_kernel void @neg_neg_mad_f16(ptr addrspace(1) noalias nocapture %o
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v4, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[2:3] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[2:3] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[2:3] offset:4 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[2:3] offset:4 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v1.l, v0.l
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: neg_neg_mad_f16:
@@ -2427,18 +2427,18 @@ define amdgpu_kernel void @neg_neg_mad_f16(ptr addrspace(1) noalias nocapture %o
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v4, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[2:3] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[2:3] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[2:3] offset:4 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[2:3] offset:4 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v0.h
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-DENORM-TRUE16-NEXT:    v_add_f16_e32 v0.l, v1.l, v0.l
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: neg_neg_mad_f16:
@@ -2567,18 +2567,18 @@ define amdgpu_kernel void @mad_fabs_sub_f16(ptr addrspace(1) noalias nocapture %
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v4, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[2:3] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[2:3] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[2:3] offset:4 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[2:3] offset:4 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_mul_f16_e64 v0.l, v0.l, |v0.h|
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_sub_f16_e32 v0.l, v0.l, v1.l
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: mad_fabs_sub_f16:
@@ -2605,18 +2605,18 @@ define amdgpu_kernel void @mad_fabs_sub_f16(ptr addrspace(1) noalias nocapture %
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v4, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v3, s[2:3] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v4, s[2:3] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v3, s[2:3] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v4, s[2:3] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v3, s[2:3] offset:4 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v1, v4, s[2:3] offset:4 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_mul_f16_e64 v0.l, v0.l, |v0.h|
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-DENORM-TRUE16-NEXT:    v_sub_f16_e32 v0.l, v0.l, v1.l
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v3, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v4, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: mad_fabs_sub_f16:
@@ -2726,16 +2726,16 @@ define amdgpu_kernel void @fsub_c_fadd_a_a_f16(ptr addrspace(1) %out, ptr addrsp
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_sub_f16_e32 v0.l, v0.h, v0.l
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: fsub_c_fadd_a_a_f16:
@@ -2760,16 +2760,16 @@ define amdgpu_kernel void @fsub_c_fadd_a_a_f16(ptr addrspace(1) %out, ptr addrsp
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-DENORM-TRUE16-NEXT:    v_sub_f16_e32 v0.l, v0.h, v0.l
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: fsub_c_fadd_a_a_f16:
@@ -2874,16 +2874,16 @@ define amdgpu_kernel void @fsub_fadd_a_a_c_f16(ptr addrspace(1) %out, ptr addrsp
 ; GFX11-FLUSH-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-FLUSH-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-FLUSH-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-FLUSH-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-FLUSH-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-FLUSH-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FLUSH-TRUE16-NEXT:    v_sub_f16_e32 v0.l, v0.l, v0.h
-; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-FLUSH-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-FLUSH-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-FLUSH-FAKE16-LABEL: fsub_fadd_a_a_c_f16:
@@ -2908,16 +2908,16 @@ define amdgpu_kernel void @fsub_fadd_a_a_c_f16(ptr addrspace(1) %out, ptr addrsp
 ; GFX11-DENORM-TRUE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-DENORM-TRUE16-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 1, v0
+; GFX11-DENORM-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v1, s[0:1] glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_b16 v0, v2, s[0:1] glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v1, s[0:1] offset:2 glc dlc
+; GFX11-DENORM-TRUE16-NEXT:    global_load_d16_hi_b16 v0, v2, s[0:1] offset:2 glc dlc
 ; GFX11-DENORM-TRUE16-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-DENORM-TRUE16-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.l
 ; GFX11-DENORM-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-DENORM-TRUE16-NEXT:    v_sub_f16_e32 v0.l, v0.l, v0.h
-; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
+; GFX11-DENORM-TRUE16-NEXT:    global_store_b16 v2, v0, s[0:1]
 ; GFX11-DENORM-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX11-DENORM-FAKE16-LABEL: fsub_fadd_a_a_c_f16:

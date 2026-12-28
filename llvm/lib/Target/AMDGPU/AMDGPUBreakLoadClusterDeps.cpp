@@ -69,10 +69,9 @@ using namespace llvm;
 
 #define DEBUG_TYPE "amdgpu-break-load-cluster-deps"
 
-// The subreg sets only ever hold 32-bit VGPRs, so they are indexed by
-// (Reg - AMDGPU::VGPR0) into a BitVector sized to the number of 32-bit VGPRs,
-// rather than one spanning every target register (which would be tens of
-// thousands of bits).
+// Register sets are BitVectors over register units, holding only the units of
+// VGPRs.  Register units keep the 16-bit halves of a VGPR apart, so a write to
+// one half is never mistaken for a write to the other.
 
 namespace {
 
@@ -83,10 +82,10 @@ class AMDGPUBreakLoadClusterDepsImpl {
   const SIInstrInfo *TII = nullptr;
   MachineRegisterInfo *MRI = nullptr;
   unsigned OccupancyBudget;
-  // Number of 32-bit VGPRs; the size of every subreg-set BitVector below.
-  unsigned NumVGPR32 = 0;
+  // Number of register units; the size of every register-set BitVector below.
+  unsigned NumRegUnits = 0;
 
-  // True if any subreg set in \p A is not set in \p B (i.e. A \ B is
+  // True if any unit set in \p A is not set in \p B (i.e. A \ B is
   // non-empty).
   static bool anySubregsOutside(const BitVector &A, const BitVector &B) {
     BitVector Tmp = A;
@@ -94,7 +93,11 @@ class AMDGPUBreakLoadClusterDepsImpl {
     return Tmp.any();
   }
 
-  BitVector getVGPR32Components(Register Reg) const;
+  BitVector getVGPRUnits(Register Reg) const;
+  // A register containing register unit \p Unit.
+  MCRegister getUnitRoot(unsigned Unit) const {
+    return *MCRegUnitRootIterator(static_cast<MCRegUnit>(Unit), TRI);
+  }
   std::vector<std::vector<MachineInstr *>>
   getVecClusters(MachineBasicBlock &MBB);
   std::pair<BitVector, BitVector> getUsesAndDefsFor(MachineInstr &MI) const;
@@ -158,41 +161,30 @@ public:
 
 } // end anonymous namespace
 
-// Return the set of 32-bit VGPR subregs covered by physical VGPR `Reg` (any
-// width), indexed by (subreg - AMDGPU::VGPR0).
+// Return the register units covered by physical VGPR `Reg` (any width), or the
+// empty set if `Reg` is not a VGPR.
 inline BitVector
-AMDGPUBreakLoadClusterDepsImpl::getVGPR32Components(Register Reg) const {
-  BitVector ToReturn(NumVGPR32);
+AMDGPUBreakLoadClusterDepsImpl::getVGPRUnits(Register Reg) const {
+  BitVector ToReturn(NumRegUnits);
   if (!TRI->isVGPR(*MRI, Reg))
     return ToReturn;
 
-  for (Register Subreg : TRI->subregs_inclusive(Reg)) {
-    if (TRI->getPhysRegBaseClass(Subreg)->getSizeInBits() < 32)
-      for (Register Super : TRI->superregs(Subreg)) {
-        if (TRI->getPhysRegBaseClass(Super)->getSizeInBits() == 32) {
-          ToReturn.set(Super - AMDGPU::VGPR0);
-          break;
-        }
-      }
-    else if (TRI->getPhysRegBaseClass(Subreg)->getSizeInBits() == 32)
-      ToReturn.set(Subreg - AMDGPU::VGPR0);
-  }
-
+  for (MCRegUnit Unit : TRI->regunits(Reg.asMCReg()))
+    ToReturn.set(static_cast<unsigned>(Unit));
   return ToReturn;
 }
 
-// Return a pair of BitVectors set to the 32-bit VGPR subregs defined and used
+// Return a pair of BitVectors set to the VGPR register units defined and used
 // by the passed instruction.  The .first element of the pair is the set of
-// 32-bit VGPR subregs defines.  The .second element is the sef of 32-bit VGPR
-// subregs used.
+// units defined.  The .second element is the set of units used.
 inline std::pair<BitVector, BitVector>
 AMDGPUBreakLoadClusterDepsImpl::getUsesAndDefsFor(MachineInstr &MI) const {
-  std::pair<BitVector, BitVector> ToReturn{BitVector(NumVGPR32),
-                                           BitVector(NumVGPR32)};
+  std::pair<BitVector, BitVector> ToReturn{BitVector(NumRegUnits),
+                                           BitVector(NumRegUnits)};
   for (unsigned I = 0; I < MI.getNumOperands(); I++)
     if (MI.getOperand(I).isReg())
       (*(MI.getOperand(I).isDef() ? &ToReturn.first : &ToReturn.second)) |=
-          getVGPR32Components(MI.getOperand(I).getReg());
+          getVGPRUnits(MI.getOperand(I).getReg());
   return ToReturn;
 }
 
@@ -224,23 +216,23 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
   MachineBasicBlock &MBB = *MI.getParent();
   MachineInstr *DefToRename = nullptr, *KillerIns = nullptr;
   Register OldReg = MI.getOperand(OpNum).getReg();
-  BitVector OldRegClobbers = getVGPR32Components(OldReg);
+  BitVector OldRegClobbers = getVGPRUnits(OldReg);
   if (MI.getOperand(OpNum).isDef())
     DefToRename = &MI;
   else
     KillerIns = &MI;
 
   bool Changed = true;
-  MachineBasicBlock::iterator ForwardWalkIt;
   while (Changed) {
     Changed = false;
 
     // First, go forward from def to find the kill
     if (DefToRename) {
-      BitVector ClobberedSubregs(NumVGPR32), DefinedSubregs(NumVGPR32);
+      BitVector ClobberedSubregs(NumRegUnits), DefinedSubregs(NumRegUnits);
       MachineInstr *NewKiller = KillerIns ? KillerIns : nullptr;
       Register OldOldReg = OldReg;
-      for (ForwardWalkIt = DefToRename->getIterator();
+      for (MachineBasicBlock::iterator ForwardWalkIt =
+               DefToRename->getIterator();
            anySubregsOutside(OldRegClobbers, ClobberedSubregs) &&
            ForwardWalkIt != MBB.end();
            ++ForwardWalkIt) {
@@ -274,7 +266,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
         if (NewOldReg != OldReg) {
           Changed = true;
           OldReg = NewOldReg;
-          OldRegClobbers = getVGPR32Components(OldReg);
+          OldRegClobbers = getVGPRUnits(OldReg);
         }
       }
 
@@ -296,7 +288,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
 
     // Second, go backward from killer to find the def
     if (KillerIns) {
-      BitVector ClobberedSubregs(NumVGPR32);
+      BitVector ClobberedSubregs(NumRegUnits);
       MachineInstr *NewDef = DefToRename ? DefToRename : nullptr;
       bool PassedDefToRename = false;
       for (MachineBasicBlock::reverse_iterator RIt =
@@ -379,24 +371,9 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
     for (const MachineOperand &Operand : It->operands())
       if (Operand.isReg() && !(&*It == KillerIns && Operand.isDef()) &&
           TRI->regsOverlap(Operand.getReg(), OldReg) &&
-          anySubregsOutside(getVGPR32Components(Operand.getReg()),
+          anySubregsOutside(getVGPRUnits(Operand.getReg()),
                             OldRegClobbers))
         return false;
-
-  // Additionally, bail if 16-bit VGPR operands may be confusing the
-  // clobber logic.
-  for (MachineBasicBlock::iterator It = DefToRename->getIterator(),
-                                   End = ForwardWalkIt;
-       It != End; ++It) {
-    if (It->isDebugInstr())
-      continue;
-    for (const MachineOperand &Operand : It->operands())
-      if (Operand.isReg() && Operand.getReg() != OldReg &&
-          TRI->isVGPR(*MRI, Operand.getReg()) &&
-          TRI->getPhysRegBaseClass(Operand.getReg())->getSizeInBits() < 32 &&
-          OldRegClobbers.anyCommon(getVGPR32Components(Operand.getReg())))
-        return false;
-  }
 
   // Now, perform the rename between (DefToRename, KillerIns)
 
@@ -408,13 +385,15 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
   RegScavenger RS;
   RS.enterBasicBlockEnd(MBB);
   RS.backward(std::next(MachineBasicBlock::iterator(KillerIns)));
-  // The scavenger only knows liveness, so mark the individual 32-bit VGPRs we
-  // can't use as used: those at or above the budget and those in BannedRegs.
-  // Marking whole candidate tuples instead would also block every tuple that
-  // merely overlaps them.
-  for (unsigned Idx = 0; Idx < NumVGPR32; ++Idx)
-    if (Idx >= OccupancyBudget || BannedRegs.test(Idx))
-      RS.setRegUsed(AMDGPU::VGPR0 + Idx);
+  // The scavenger only knows liveness, so mark what we can't use as used: the
+  // 32-bit VGPRs at or above the budget, and the units in BannedRegs.  Marking
+  // whole candidate tuples instead would also block every tuple that merely
+  // overlaps them.
+  for (MCPhysReg Reg : AMDGPU::VGPR_32RegClass)
+    if (TRI->getHWRegIndex(Reg) >= OccupancyBudget)
+      RS.setRegUsed(Reg);
+  for (unsigned Unit : BannedRegs.set_bits())
+    RS.setRegUsed(getUnitRoot(Unit));
   Register NewBaseReg = RS.scavengeRegisterBackwards(
       DefinedRegClass, std::next(MachineBasicBlock::iterator(DefToRename)),
       /*RestoreAfter=*/false, /*SPAdj=*/0, /*AllowSpill=*/false);
@@ -422,7 +401,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
     return false;
 
   auto renameRegisters = [&](bool DryRun) {
-    BitVector RedefinedRegs(NumVGPR32);
+    BitVector RedefinedRegs(NumRegUnits);
     // Actually rename the register
     for (unsigned Op = 0; Op < DefToRename->getNumOperands(); Op++)
       if (DefToRename->getOperand(Op).isReg() &&
@@ -438,7 +417,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
           DefToRename->getOperand(Op).setIsRenamable(true);
         } else if (!DefToRename->getOperand(Op).isRenamable())
           return false;
-        RedefinedRegs |= getVGPR32Components(NewDef);
+        RedefinedRegs |= getVGPRUnits(NewDef);
       }
     for (MachineBasicBlock::iterator RenameIt =
              std::next(MachineBasicBlock::iterator(DefToRename->getIterator()));
@@ -447,7 +426,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
         if (RenameIt->getOperand(Op).isReg() &&
             TRI->regsOverlap(RenameIt->getOperand(Op).getReg(), OldReg) &&
             (RenameIt->getOperand(Op).isDef() ||
-             RedefinedRegs.anyCommon(getVGPR32Components(
+             RedefinedRegs.anyCommon(getVGPRUnits(
                  renameRegister(OldReg, NewBaseReg,
                                 RenameIt->getOperand(Op).getReg()))))) {
           Register NewReg =
@@ -457,7 +436,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
           // so every part must be: an in-place update can read a register pair
           // only half of which was redefined earlier in the window.
           if (RenameIt->getOperand(Op).isUse() &&
-              anySubregsOutside(getVGPR32Components(NewReg), RedefinedRegs))
+              anySubregsOutside(getVGPRUnits(NewReg), RedefinedRegs))
             return false;
           if (!DryRun) {
             RenameIt->getOperand(Op).setReg(NewReg);
@@ -466,7 +445,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
             return false;
 
           if (RenameIt->getOperand(Op).isDef())
-            RedefinedRegs |= getVGPR32Components(NewReg);
+            RedefinedRegs |= getVGPRUnits(NewReg);
         }
     for (unsigned Op = 0; Op < KillerIns->getNumOperands(); Op++)
       if (KillerIns->getOperand(Op).isReg() &&
@@ -503,7 +482,7 @@ AMDGPUBreakLoadClusterDepsImpl::getVecClusters(MachineBasicBlock &MBB) {
 
     BitVector InsDefs, InsUses;
     std::tie(InsDefs, InsUses) = getUsesAndDefsFor(VecLoadIns);
-    BitVector ClusterRAWHazards(NumVGPR32);
+    BitVector ClusterRAWHazards(NumRegUnits);
     std::vector<MachineInstr *> ClusterLoads;
     for (; It != End; ++It) {
       if (isVGPRLoad(*It)) {
@@ -513,7 +492,7 @@ AMDGPUBreakLoadClusterDepsImpl::getVecClusters(MachineBasicBlock &MBB) {
 
         ClusterLoads.push_back(&*It);
         ClusterRAWHazards |=
-            getVGPR32Components(It->getOperand(getLoadDestIdx(*It)).getReg());
+            getVGPRUnits(It->getOperand(getLoadDestIdx(*It)).getReg());
       } else
         ClusterRAWHazards.reset(getUsesAndDefsFor(*It).first);
     }
@@ -536,7 +515,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
 
   std::vector<std::vector<MachineInstr *>> VecClusters = getVecClusters(MBB);
   for (std::vector<MachineInstr *> &ClusterLoads : VecClusters) {
-    BitVector UsedLoadPhysregs(NumVGPR32);
+    BitVector UsedLoadPhysregs(NumRegUnits);
     for (std::vector<MachineInstr *>::iterator VecIt = ClusterLoads.begin();
          VecIt != ClusterLoads.end(); ++VecIt) {
       MachineInstr &VecLoadIns = **VecIt;
@@ -559,7 +538,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
       WarConflicts |= InsDefs;
       WarConflicts &= UsedLoadPhysregs;
       while (WarConflicts.any()) {
-        Register OldReg = AMDGPU::VGPR0 + WarConflicts.find_first();
+        Register OldReg = getUnitRoot(WarConflicts.find_first());
         unsigned OpNum;
         for (OpNum = 0; OpNum < VecLoadIns.getNumOperands(); OpNum++)
           if (VecLoadIns.getOperand(OpNum).isReg() &&
@@ -581,7 +560,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
       BitVector SelfConflicts = InsUses;
       SelfConflicts &= InsDefs;
       while (SelfConflicts.any()) {
-        Register OldReg = AMDGPU::VGPR0 + SelfConflicts.find_first();
+        Register OldReg = getUnitRoot(SelfConflicts.find_first());
         unsigned OpNum;
         for (OpNum = 0; OpNum < VecLoadIns.getNumOperands(); OpNum++)
           if (VecLoadIns.getOperand(OpNum).isReg() &&
@@ -616,9 +595,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::run(MachineFunction &MF) {
   TRI = ST->getRegisterInfo();
   TII = ST->getInstrInfo();
   MRI = &MF.getRegInfo();
-  // Subreg sets are indexed by (Reg - AMDGPU::VGPR0), so size them to the
-  // number of 32-bit VGPRs the target defines.
-  NumVGPR32 = AMDGPU::VGPR_32RegClass.getNumRegs();
+  NumRegUnits = TRI->getNumRegUnits();
   // getDynamicVGPRBlockSize() already returns 0 when dynamic VGPRs are
   // disabled, so no need to guard on isDynamicVGPREnabled().
   unsigned DynamicBlockSize =
