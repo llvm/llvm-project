@@ -25,22 +25,26 @@
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 
+template <class _Func1, class _Func2>
 struct __compose_op {
+  tuple<_Func1, _Func2> __funcs_;
+
   template <class _Tuple, class... _Args>
   static constexpr auto operator()(_Tuple&& __funcs, _Args&&... __args) noexcept(noexcept(std::invoke(
-      std::get<0>(std::forward<_Tuple>(__funcs)),
-      std::invoke(std::get<1>(std::forward<_Tuple>(__funcs)), std::forward<_Args>(__args)...))))
+      std::get<0>(std::forward<_Tuple>(__funcs).__funcs_),
+      std::invoke(std::get<1>(std::forward<_Tuple>(__funcs).__funcs_), std::forward<_Args>(__args)...))))
       -> decltype(std::invoke(
-          std::get<0>(std::forward<_Tuple>(__funcs)),
-          std::invoke(std::get<1>(std::forward<_Tuple>(__funcs)), std::forward<_Args>(__args)...))) {
-    return std::invoke(std::get<0>(std::forward<_Tuple>(__funcs)),
-                       std::invoke(std::get<1>(std::forward<_Tuple>(__funcs)), std::forward<_Args>(__args)...));
+          std::get<0>(std::forward<_Tuple>(__funcs).__funcs_),
+          std::invoke(std::get<1>(std::forward<_Tuple>(__funcs).__funcs_), std::forward<_Args>(__args)...))) {
+    return std::invoke(
+        std::get<0>(std::forward<_Tuple>(__funcs).__funcs_),
+        std::invoke(std::get<1>(std::forward<_Tuple>(__funcs).__funcs_), std::forward<_Args>(__args)...));
   }
 };
 
 template <class _Fn1, class _Fn2>
-struct __compose_t : __perfect_forward<__compose_op, tuple<_Fn1, _Fn2>> {
-  using __perfect_forward<__compose_op, tuple<_Fn1, _Fn2>>::__perfect_forward;
+struct __compose_t : __perfect_forward<__compose_op<_Fn1, _Fn2>> {
+  using __perfect_forward<__compose_op<_Fn1, _Fn2>>::__perfect_forward;
 };
 
 template <class _Fn1, class _Fn2>
