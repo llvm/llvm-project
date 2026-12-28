@@ -174,6 +174,9 @@ void TaggedUnionMemberCountCheck::check(
 
   const auto *UnionDef = UnionField->getType()->castAsRecordDecl();
   const auto *EnumDef = TagField->getType()->castAsEnumDecl();
+  // The enumerators aren't known without a definition.
+  if (!EnumDef->isCompleteDefinition())
+    return;
 
   const std::size_t UnionMemberCount = llvm::range_size(UnionDef->fields());
   auto [TagCount, CountingEnumConstantDecl] = getNumberOfEnumValues(EnumDef);

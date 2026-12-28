@@ -281,7 +281,7 @@ class TemplatedClassButTaggedUnionPartIsNotTemplated {
 };
 
 template <typename T>
-struct DependentEnumWithMatchingCounts { // No warning expected
+struct DependentEnumWithMatchingCounts { // No warnings expected
   enum { A = 1, B = 2 } Kind;
   union { int I; T Other; } Data;
 };
@@ -291,6 +291,20 @@ template <typename T>
 struct DependentEnumWithTooFewTags {
   enum { A, B } Kind;
   union { int I; float F; T Other; } Data;
+};
+
+template <typename T>
+struct ScopedDependentEnum { // No warnings expected
+  enum class Tag { A, B } Kind;
+  union { int I; T Other; } Data;
+};
+ScopedDependentEnum<int> InstantiatedScopedEnum;
+
+enum ForwardDeclaredTag : int;
+
+struct ForwardDeclaredEnum { // No warnings expected
+  ForwardDeclaredTag Kind;
+  union { int I; float F; } Data;
 };
 
 #define DECLARE_TAGGED_UNION_STRUCT(Tag, Union, Name)\
