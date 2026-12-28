@@ -765,6 +765,10 @@ public:
   /// Control whether to read the profile symbol list section in ExtBinary mode.
   void setReadProfileSymbolList(bool Read) { ReadProfileSymbolList = Read; }
 
+  /// Control whether to read function-profile sections (name tables, offset
+  /// tables, LBR/composite profiles, and function metadata) in ExtBinary mode.
+  void setReadFunctionProfiles(bool Read) { ReadFunctionProfiles = Read; }
+
   /// Return whether any name in the profile contains ".__uniq." suffix.
   virtual bool hasUniqSuffix() { return false; }
 
@@ -890,6 +894,9 @@ protected:
 
   /// If true, read SecProfileSymbolList in ExtBinary mode.
   bool ReadProfileSymbolList = true;
+
+  /// If true, read function-profile sections in ExtBinary mode.
+  bool ReadFunctionProfiles = true;
 
   std::unique_ptr<ProfileSymbolList> ProfSymList;
 };

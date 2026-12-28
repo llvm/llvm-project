@@ -1830,6 +1830,10 @@ bool SampleProfileLoader::doInitialization(Module &M,
   }
   Reader = std::move(ReaderOrErr.get());
   Reader->setSkipFlatProf(LTOPhase == ThinOrFullLTOPhase::ThinLTOPostLink);
+  const bool HasDefinedFunctions =
+      llvm::any_of(M, [](const Function &F) { return !F.isDeclaration(); });
+  Reader->setReadFunctionProfiles(HasDefinedFunctions);
+  Reader->setReadProfileSymbolList(HasDefinedFunctions);
   // set module before reading the profile so reader may be able to only
   // read the function profiles which are used by the current module.
   Reader->setModule(&M);
@@ -1839,7 +1843,8 @@ bool SampleProfileLoader::doInitialization(Module &M,
     return false;
   }
 
-  PSL = Reader->getProfileSymbolList();
+  if (HasDefinedFunctions)
+    PSL = Reader->getProfileSymbolList();
 
   DisableSampleProfileInlining =
       !valueOr(Opts.sample_loader_inlining, !DisableSampleProfileInlining);

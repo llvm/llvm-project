@@ -1523,4 +1523,90 @@ TEST_F(SampleProfTest, SkipProfileSymbolListExtBinary) {
 #endif
 }
 
+TEST_F(SampleProfTest, SkipFunctionProfilesExtBinary) {
+  TempFile ProfileFile("skip_payloads", "", "", /*Unique=*/true);
+  createWriter(SampleProfileFormat::SPF_Ext_Binary, ProfileFile.path());
+
+  bool SavedProfileIsProbeBased = FunctionSamples::ProfileIsProbeBased;
+  FunctionSamples::ProfileIsProbeBased = true;
+
+  FunctionSamples FooSamples;
+  FooSamples.setFunction(FunctionId("foo"));
+  FooSamples.addTotalSamples(7711);
+  FooSamples.addHeadSamples(610);
+  FooSamples.addBodySamples(1, 0, 610);
+
+  SampleProfileMap Profiles;
+  Profiles[FooSamples.getContext()] = FooSamples;
+
+  ProfileSymbolList List;
+  List.add("zoo", true);
+  Writer->setProfileSymbolList(&List);
+
+  auto DAP = std::make_unique<memprof::DataAccessProfData>();
+  ASSERT_THAT_ERROR(
+      DAP->setDataAccessProfile(memprof::SymbolHandleRef("global_var"), 10),
+      Succeeded());
+  Writer->setDataAccessProfData(std::move(DAP));
+
+  ASSERT_TRUE(NoError(Writer->write(Profiles)));
+  Writer->getOutputStream().flush();
+  FunctionSamples::ProfileIsProbeBased = false;
+
+  Module M("decl_only_module", Context);
+  FunctionType *FnTy = FunctionType::get(Type::getVoidTy(Context), false);
+  M.getOrInsertFunction("foo", FnTy);
+
+  struct SectionTrackingReader final : public SampleProfileReaderExtBinary {
+    using SampleProfileReaderExtBinary::SampleProfileReaderExtBinary;
+    bool SawSummary = false;
+    bool SawFuncSection = false;
+    bool SawProfileSymbolList = false;
+    bool SawDataAccessProfile = false;
+
+    std::error_code readProfileHeader() { return readHeader(); }
+
+    std::error_code readOneSection(const uint8_t *Start, uint64_t Size,
+                                   const SecHdrTableEntry &Entry) override {
+      switch (Entry.Type) {
+      case SecProfSummary:
+        SawSummary = true;
+        break;
+      case SecProfileSymbolList:
+        SawProfileSymbolList = true;
+        break;
+      case SecDataAccessProfile:
+        SawDataAccessProfile = true;
+        break;
+      default:
+        SawFuncSection = true;
+        break;
+      }
+      return SampleProfileReaderExtBinary::readOneSection(Start, Size, Entry);
+    }
+  };
+
+  // Disabling function profiles alone skips function sections while still
+  // reading summary, profile symbol list, and data access profiles.
+  auto BufOrErr = MemoryBuffer::getFile(ProfileFile.path());
+  ASSERT_TRUE(NoError(BufOrErr.getError()));
+  SectionTrackingReader FuncSkippedReader(std::move(*BufOrErr), Context);
+  ASSERT_TRUE(NoError(FuncSkippedReader.readProfileHeader()));
+  FuncSkippedReader.setModule(&M);
+  FuncSkippedReader.setReadFunctionProfiles(false);
+  ASSERT_TRUE(NoError(FuncSkippedReader.SampleProfileReader::read()));
+
+  EXPECT_TRUE(FuncSkippedReader.SawSummary);
+  EXPECT_FALSE(FuncSkippedReader.SawFuncSection);
+  EXPECT_TRUE(FuncSkippedReader.SawProfileSymbolList);
+  EXPECT_TRUE(FuncSkippedReader.SawDataAccessProfile);
+  EXPECT_TRUE(FuncSkippedReader.profileIsProbeBased());
+  EXPECT_TRUE(FunctionSamples::ProfileIsProbeBased);
+  EXPECT_EQ(FuncSkippedReader.getSummary().getTotalCount(), 610u);
+  EXPECT_TRUE(FuncSkippedReader.getProfiles().empty());
+  EXPECT_NE(FuncSkippedReader.getDataAccessProfileData(), nullptr);
+
+  FunctionSamples::ProfileIsProbeBased = SavedProfileIsProbeBased;
+}
+
 } // end anonymous namespace
