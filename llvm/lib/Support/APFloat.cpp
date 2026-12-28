@@ -4189,7 +4189,8 @@ namespace {
     if (bits <= bitsRequired) return;
 
     unsigned tensRemovable = (bits - bitsRequired) * 59 / 196;
-    if (!tensRemovable) return;
+    if (tensRemovable <= 1) return;
+    --tensRemovable;
 
     exp += tensRemovable;
 

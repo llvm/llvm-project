@@ -1842,6 +1842,13 @@ TEST(APFloatTest, toString) {
   }
 }
 
+TEST(APFloatTest, toStringRounding) {
+  EXPECT_EQ("8.0E+3", convertToString(8499.0, 1, 0));
+  EXPECT_EQ("9.0E+3", convertToString(8500.0, 1, 0));
+  EXPECT_EQ("1.0E+4", convertToString(9999.0, 1, 0));
+  EXPECT_EQ("9.000000e+09", convertToString(8999999488.0, 6, 0, false));
+}
+
 static std::string convertToStringShortest(const APFloat &F, unsigned Pad = 3,
                                            bool Tr = true) {
   llvm::SmallVector<char, 100> Buffer;
@@ -1944,9 +1951,7 @@ TEST(APFloatTest, toStringShortest) {
   ASSERT_EQ("6.7108864E+17",
             convertToStringShortest(
                 APFloat(APFloat::IEEEsingle(), APInt(32, 0x5D1502F9))));
-  // FIXME: 9.0E+9 also parses back, but toString truncates the guard digit
-  // before it rounds and prints 8.0E+9 at precision 1.
-  ASSERT_EQ("8.999999E+9", convertToStringShortest(APFloat(8.999999e9f)));
+  ASSERT_EQ("9.0E+9", convertToStringShortest(APFloat(8.999999e9f)));
 
   // Half precision and bfloat.
   ASSERT_EQ("0.1",
