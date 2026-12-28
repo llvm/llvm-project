@@ -757,6 +757,16 @@ CodeGenModule::CodeGenModule(ASTContext &C,
 
 CodeGenModule::~CodeGenModule() {}
 
+StringRef CodeGenModule::getSanitizeCompilationDir() {
+  if (!SanitizeCompilationDir) {
+    SmallString<256> Dir(CodeGenOpts.SanitizeCompilationDir);
+    if (!Dir.empty())
+      Context.getSourceManager().getFileManager().makeAbsolutePath(Dir);
+    SanitizeCompilationDir = std::string(Dir);
+  }
+  return *SanitizeCompilationDir;
+}
+
 void CodeGenModule::createObjCRuntime() {
   // This is just isGNUFamily(), but we want to force implementors of
   // new ABIs to decide how best to do this.

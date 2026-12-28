@@ -23,6 +23,7 @@ add_llvm_unittest(UtilsTests
   DynamicDebuggingTest.cpp
   FunctionComparatorTest.cpp
   InstructionWorklistTest.cpp
+  InstrumentationTest.cpp
   IntegerDivisionTest.cpp
   LocalTest.cpp
   LoopRotationUtilsTest.cpp
