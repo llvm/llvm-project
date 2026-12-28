@@ -544,6 +544,12 @@ bool TypeEvaluationHelper::canEvaluateTruncatedPred(Value *V, Type *Ty,
                                                     InstCombinerImpl &IC,
                                                     Instruction *CtxI) {
   auto *I = cast<Instruction>(V);
+  // Visited caches the result by value. A shared instruction may also be
+  // reached through a different PHI edge, so only use facts valid at its
+  // definition when checking its operand tree.
+  if (!I->hasOneUse())
+    CtxI = I;
+
   Type *OrigTy = V->getType();
   switch (I->getOpcode()) {
   case Instruction::Add:
@@ -644,10 +650,12 @@ bool TypeEvaluationHelper::canEvaluateTruncatedPred(Value *V, Type *Ty,
     // get into trouble with cyclic PHIs here because canEvaluate handles use
     // chain loops.
     PHINode *PN = cast<PHINode>(I);
-    return llvm::all_of(
-        PN->incoming_values(), [this, Ty, &IC, CtxI](Value *IncValue) {
-          return canEvaluateTruncatedImpl(IncValue, Ty, IC, CtxI);
-        });
+    // The trunc may see a different loop iteration than the incoming
+    // value. Query facts at the incoming edge instead.
+    return llvm::all_of(PN->incoming_values(), [&](Use &U) {
+      Instruction *IncomingCtx = PN->getIncomingBlock(U)->getTerminator();
+      return canEvaluateTruncatedImpl(U, Ty, IC, IncomingCtx);
+    });
   }
   case Instruction::FPToUI:
   case Instruction::FPToSI: {

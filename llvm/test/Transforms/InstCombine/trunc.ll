@@ -1719,13 +1719,15 @@ define i32 @trunc_lshr_previous(ptr %p) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[R:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[WORDS:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[PREV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[WORDS:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[X:%.*]] = load volatile i32, ptr [[P:%.*]], align 4
-; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[X]], 3
-; CHECK-NEXT:    [[WORDS]] = lshr i32 [[SUM]], 2
+; CHECK-NEXT:    [[WIDE:%.*]] = zext i32 [[X]] to i64
+; CHECK-NEXT:    [[SUM:%.*]] = add nuw nsw i64 [[WIDE]], 3
+; CHECK-NEXT:    [[WORDS]] = lshr i64 [[SUM]], 2
 ; CHECK-NEXT:    [[SMALL:%.*]] = icmp ult i32 [[X]], 1000
 ; CHECK-NEXT:    br i1 [[SMALL]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
+; CHECK-NEXT:    [[R:%.*]] = trunc nsw i64 [[PREV]] to i32
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
 entry:
@@ -1751,14 +1753,16 @@ define i32 @trunc_lshr_shared(ptr %p) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[PREV:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[WORDS:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[PREV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[WORDS:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[X:%.*]] = load volatile i32, ptr [[P:%.*]], align 4
-; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[X]], 3
-; CHECK-NEXT:    [[WORDS]] = lshr i32 [[SUM]], 2
+; CHECK-NEXT:    [[WIDE:%.*]] = zext i32 [[X]] to i64
+; CHECK-NEXT:    [[SUM:%.*]] = add nuw nsw i64 [[WIDE]], 3
+; CHECK-NEXT:    [[WORDS]] = lshr i64 [[SUM]], 2
 ; CHECK-NEXT:    [[SMALL:%.*]] = icmp ult i32 [[X]], 1000
 ; CHECK-NEXT:    br i1 [[SMALL]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[R:%.*]] = add nuw nsw i32 [[WORDS]], [[PREV]]
+; CHECK-NEXT:    [[BOTH:%.*]] = add nuw nsw i64 [[WORDS]], [[PREV]]
+; CHECK-NEXT:    [[R:%.*]] = trunc i64 [[BOTH]] to i32
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
 entry:
