@@ -24,6 +24,7 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LiveRangeEdit.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -289,6 +290,7 @@ bool X86TileConfigLegacy::runOnMachineFunction(MachineFunction &MF) {
 
 PreservedAnalyses X86TileConfigPass::run(MachineFunction &MF,
                                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = tileConfig(
       MF, [&MFAM, &MF]() { return &MFAM.getResult<LiveIntervalsAnalysis>(MF); },
       [&MFAM, &MF]() { return &MFAM.getResult<VirtRegMapAnalysis>(MF); });

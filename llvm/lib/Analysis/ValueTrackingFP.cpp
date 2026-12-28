@@ -386,6 +386,12 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
   assert(Depth <= MaxAnalysisRecursionDepth && "Limit Search Depth");
 
+  // No support for PPCDoubleDouble.
+  if (V->getType()->getScalarType()->isMultiUnitFPType()) {
+    Known.resetAll();
+    return;
+  }
+
   if (auto *CFP = dyn_cast<ConstantFP>(V)) {
     Known = KnownFPClass(CFP->getValueAPF());
     return;
@@ -803,8 +809,9 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
                   II->getType()->getScalarType()->getFltSemantics())
             : DenormalMode::getDynamic();
 
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
       Known = KnownFPClass::minMaxLike(KnownLHS, KnownRHS, getMinMaxKind(IID),
-                                       Mode);
+                                       Mode, HasNSZ);
       break;
     }
     case Intrinsic::canonicalize: {
@@ -1037,7 +1044,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
       const Value *ExpArg = II->getArgOperand(1);
       ConstantRange ExpKnownRange =
-          ((KnownSrc.getKnownFPClasses() & ExpInfoMask) != fcNone)
+          !KnownSrc.isKnownNever(ExpInfoMask)
               ? computeConstantRange(ExpArg, /*ForSigned=*/true, Q, Depth + 1)
               : ConstantRange::getFull(
                     ExpArg->getType()->getScalarSizeInBits());
@@ -1620,6 +1627,10 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         switch (II->getIntrinsicID()) {
         case Intrinsic::fma:
         case Intrinsic::fmuladd: {
+          // The phi has to be the addend. If it is a factor, L and R are the
+          // other factor and the addend, so L == R doesn't mean a square.
+          if (II->getArgOperand(2) != P)
+            break;
           KnownFPClass KnownStart;
           computeKnownFPClass(Init, DemandedElts, InterestedClasses, KnownStart,
                               Q, Depth + 1);

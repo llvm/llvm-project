@@ -7313,8 +7313,10 @@ static bool programUndefinedIfUndefOrPoison(const Value *V,
       }
     }
 
-    // IRBuilder with InstSimplifyFolder can query ValueTracking while
-    // constructing a basic block before its terminator has been emitted.
+    // Workaround for passes such as AtomicExpand that use
+    // IRBuilder<InstSimplifyFolder> on a block without a terminator. This is
+    // invalid IR, which InstSimplify does not support; this check only avoids
+    // a crash.
     if (!BB->hasTerminator())
       break;
 
@@ -9275,6 +9277,7 @@ ConstantRange llvm::computeConstantRange(const Value *V, bool ForSigned,
 
   unsigned BitWidth = V->getType()->getScalarSizeInBits();
   ConstantRange CR = ConstantRange::getFull(BitWidth);
+  const Value *BitCastSrc;
   if (auto *BO = dyn_cast<BinaryOperator>(V)) {
     APInt Lower = APInt(BitWidth, 0);
     APInt Upper = APInt(BitWidth, 0);
@@ -9303,6 +9306,13 @@ ConstantRange llvm::computeConstantRange(const Value *V, bool ForSigned,
     ConstantRange SrcCR =
         computeConstantRange(SExt->getOperand(0), ForSigned, SQ, Depth + 1);
     CR = SrcCR.signExtend(BitWidth);
+  } else if (match(V, m_ElementWiseBitCast(m_Value(BitCastSrc))) &&
+             BitCastSrc->getType()->isFPOrFPVectorTy()) {
+    KnownFPClass KnownSrc =
+        computeKnownFPClass(BitCastSrc, fcAllFlags, SQ, Depth + 1);
+    CR = ConstantRange::fromKnownFPClass(
+        KnownSrc, BitCastSrc->getType()->getScalarType()->getFltSemantics(),
+        ForSigned);
   } else if (isa<FPToUIInst>(V) || isa<FPToSIInst>(V)) {
     APInt Lower = APInt(BitWidth, 0);
     APInt Upper = APInt(BitWidth, 0);

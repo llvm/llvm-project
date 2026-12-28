@@ -116,6 +116,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
   class DAGCombiner {
     SelectionDAG &DAG;
+    DebugCounters &DebugCounterInstance;
     const TargetLowering &TLI;
     const SelectionDAGTargetInfo *STI;
     CombineLevel Level = BeforeLegalizeTypes;
@@ -210,7 +211,8 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
   public:
     DAGCombiner(SelectionDAG &D, BatchAAResults *BatchAA, CodeGenOptLevel OL)
-        : DAG(D), TLI(D.getTargetLoweringInfo()),
+        : DAG(D), DebugCounterInstance(D.getContext()->getDebugCounters()),
+          TLI(D.getTargetLoweringInfo()),
           STI(D.getSubtarget().getSelectionDAGInfo()), OptLevel(OL),
           BatchAA(BatchAA) {
       ForCodeSize = DAG.shouldOptForSize();
@@ -2137,7 +2139,7 @@ SDValue DAGCombiner::visit(SDNode *N) {
 }
 
 SDValue DAGCombiner::combine(SDNode *N) {
-  if (!DebugCounter::shouldExecute(DAGCombineCounter))
+  if (!DebugCounterInstance.shouldExecute(DAGCombineCounter))
     return SDValue();
 
   SDValue RV;
@@ -2944,41 +2946,6 @@ SDValue DAGCombiner::visitADDLike(SDNode *N) {
   EVT VT = N0.getValueType();
   SDLoc DL(N);
 
-  // fold (add x, undef) -> undef
-  if (N0.isUndef())
-    return N0;
-  if (N1.isUndef())
-    return N1;
-
-  // fold (add c1, c2) -> c1+c2
-  // only forward flags if operation was originally an add
-  if (SDValue C = DAG.FoldConstantArithmetic(
-          ISD::ADD, DL, VT, {N0, N1},
-          N->getOpcode() == ISD::ADD ? N->getFlags() : SDNodeFlags()))
-    return C;
-
-  // canonicalize constant to RHS
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(ISD::ADD, DL, VT, N1, N0);
-
-  if (areBitwiseNotOfEachother(N0, N1))
-    return DAG.getConstant(APInt::getAllOnes(VT.getScalarSizeInBits()), DL, VT);
-
-  // fold vector ops
-  if (VT.isVector()) {
-    if (SDValue FoldedVOp = SimplifyVBinOp(N, DL))
-      return FoldedVOp;
-
-    // fold (add x, 0) -> x, vector edition
-    if (ISD::isConstantSplatVectorAllZeros(N1))
-      return N0;
-  }
-
-  // fold (add x, 0) -> x
-  if (isNullConstant(N1))
-    return N0;
-
   if (N0.getOpcode() == ISD::SUB) {
     SDValue N00 = N0.getOperand(0);
     SDValue N01 = N0.getOperand(1);
@@ -3301,6 +3268,39 @@ SDValue DAGCombiner::visitADD(SDNode *N) {
   SDValue N1 = N->getOperand(1);
   EVT VT = N0.getValueType();
   SDLoc DL(N);
+
+  // fold (add x, undef) -> undef
+  if (N0.isUndef())
+    return N0;
+  if (N1.isUndef())
+    return N1;
+
+  // fold (add c1, c2) -> c1+c2
+  if (SDValue C =
+          DAG.FoldConstantArithmetic(ISD::ADD, DL, VT, {N0, N1}, N->getFlags()))
+    return C;
+
+  // canonicalize constant to RHS
+  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
+      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
+    return DAG.getNode(ISD::ADD, DL, VT, N1, N0, N->getFlags());
+
+  if (areBitwiseNotOfEachother(N0, N1))
+    return DAG.getAllOnesConstant(DL, VT);
+
+  // fold vector ops
+  if (VT.isVector()) {
+    if (SDValue FoldedVOp = SimplifyVBinOp(N, DL))
+      return FoldedVOp;
+
+    // fold (add x, 0) -> x, vector edition
+    if (ISD::isConstantSplatVectorAllZeros(N1))
+      return N0;
+  }
+
+  // fold (add x, 0) -> x
+  if (isNullConstant(N1))
+    return N0;
 
   if (SDValue Combined = visitADDLike(N))
     return Combined;
@@ -12144,13 +12144,16 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
 
   if (N0.getOpcode() == ISD::SHL) {
     // fold (srl (shl nuw x, c), c) -> x
-    if (N0.getOperand(1) == N1 && N0->getFlags().hasNoUnsignedWrap())
+    bool IsNUW = N0->getFlags().hasNoUnsignedWrap();
+    if (N0.getOperand(1) == N1 && IsNUW)
       return N0.getOperand(0);
 
     // fold (srl (shl x, c1), c2) -> (and (shl x, (sub c1, c2), MASK) or
     //                               (and (srl x, (sub c2, c1), MASK)
-    if ((N0.getOperand(1) == N1 || N0->hasOneUse()) &&
-        TLI.shouldFoldConstantShiftPairToMask(N)) {
+    // If the shl is nuw, it does not shift out any set bits, so no mask is
+    // needed. The result is one shift, so the shl can have other uses.
+    if (IsNUW || ((N0.getOperand(1) == N1 || N0->hasOneUse()) &&
+                  TLI.shouldFoldConstantShiftPairToMask(N))) {
       auto MatchShiftAmount = [OpSizeInBits](ConstantSDNode *LHS,
                                              ConstantSDNode *RHS) {
         const APInt &LHSC = LHS->getAPIntValue();
@@ -12163,10 +12166,13 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
                                     /*AllowTypeMismatch*/ true)) {
         SDValue N01 = DAG.getZExtOrTrunc(N0.getOperand(1), DL, ShiftVT);
         SDValue Diff = DAG.getNode(ISD::SUB, DL, ShiftVT, N01, N1);
+        SDValue Shift = DAG.getNode(ISD::SHL, DL, VT, N0.getOperand(0), Diff,
+                                    N0->getFlags());
+        if (IsNUW)
+          return Shift;
         SDValue Mask = DAG.getAllOnesConstant(DL, VT);
         Mask = DAG.getNode(ISD::SRL, DL, VT, Mask, N01);
         Mask = DAG.getNode(ISD::SHL, DL, VT, Mask, Diff);
-        SDValue Shift = DAG.getNode(ISD::SHL, DL, VT, N0.getOperand(0), Diff);
         return DAG.getNode(ISD::AND, DL, VT, Shift, Mask);
       }
       if (ISD::matchBinaryPredicate(N0.getOperand(1), N1, MatchShiftAmount,
@@ -12174,9 +12180,12 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
                                     /*AllowTypeMismatch*/ true)) {
         SDValue N01 = DAG.getZExtOrTrunc(N0.getOperand(1), DL, ShiftVT);
         SDValue Diff = DAG.getNode(ISD::SUB, DL, ShiftVT, N1, N01);
+        SDValue Shift = DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), Diff,
+                                    N->getFlags());
+        if (IsNUW)
+          return Shift;
         SDValue Mask = DAG.getAllOnesConstant(DL, VT);
         Mask = DAG.getNode(ISD::SRL, DL, VT, Mask, N1);
-        SDValue Shift = DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), Diff);
         return DAG.getNode(ISD::AND, DL, VT, Shift, Mask);
       }
     }
@@ -17443,7 +17452,7 @@ SDValue DAGCombiner::visitIS_FPCLASS(SDNode *N) {
   KnownFPClass Known = DAG.computeKnownFPClass(Src, Mask);
 
   // All possible classes are within the mask: result is always true.
-  if ((~Mask & Known.getKnownFPClasses()) == fcNone)
+  if (Known.isKnownAlways(Mask))
     return DAG.getBoolConstant(true, DL, VT, Src.getValueType());
 
   // Clear test bits we know must be false from the source value.
