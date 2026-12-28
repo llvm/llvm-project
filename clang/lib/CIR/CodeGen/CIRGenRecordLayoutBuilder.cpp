@@ -181,6 +181,17 @@ struct CIRRecordLowering final {
                           /*isNamedBitField=*/false);
   }
 
+  /// Return true if the field has no storage in the CIR record layout.
+  /// A potentially-overlapping field that still holds ABI data keeps its
+  /// member, since otherwise its bytes read as padding.
+  bool isEmptyFieldForCIRLayout(const FieldDecl *fd) const {
+    if (fd->isZeroLengthBitField())
+      return true;
+    return fd->isPotentiallyOverlapping() &&
+           CodeGenUtils::isEmptyFieldForLayout(astContext, fd) &&
+           isEmptyFieldForABI(astContext, fd);
+  }
+
   /// The mark for a base subobject.  A base contributes no ABI data when it is
   /// empty for the ABI, which is not the same as CXXRecordDecl::isEmpty(): a
   /// base holding only unnamed bit-fields is laid out but carries no data.
@@ -622,7 +633,7 @@ CIRRecordLowering::accumulateBitFields(RecordDecl::field_iterator field,
           // non-reusable tail padding.
           CharUnits limitOffset;
           for (auto probe = field; probe != fieldEnd; ++probe)
-            if (!CodeGenUtils::isEmptyFieldForLayout(astContext, *probe)) {
+            if (!isEmptyFieldForCIRLayout(*probe)) {
               // A member with storage sets the limit.
               assert((getFieldBitOffset(*probe) % charBits) == 0 &&
                      "Next storage is not byte-aligned");
@@ -720,35 +731,26 @@ void CIRRecordLowering::accumulateFields(bool nonVirtualBaseType) {
       field = accumulateBitFields(field, fieldEnd);
       assert((field == fieldEnd || !field->isBitField()) &&
              "Failed to accumulate all the bitfields");
-    } else if (CodeGenUtils::isEmptyFieldForLayout(astContext, *field) &&
-               field->isPotentiallyOverlapping()) {
-      // We lay out normal empty fields, as they are required for GEPs/getting
-      // function pointers. However 'no-unique-address' lends some additional
-      // complexity. These fields take up no real space, but would also have to
-      // be the correct 'GEP' offset to work here, but then mess with the
-      // layout.  We likely need to come up with a new 'type' to support these,
-      // then figure out some way to lower these to the correct offset, likely
-      // by calculating the correct offset into the struct, and forming a
+    } else if (isEmptyFieldForCIRLayout(*field)) {
+      // We lay out normal empty fields for the ABI mark, while
+      // emitAddrOfFieldStorage addresses them by byte offset instead of member
+      // index. However 'no-unique-address' lends some additional complexity.
+      // These fields take up no real space, but would also have to be the
+      // correct 'GEP' offset to work here, but then mess with the layout.  We
+      // likely need to come up with a new 'type' to support these, then figure
+      // out some way to lower these to the correct offset, likely by
+      // calculating the correct offset into the struct, and forming a
       // replacement by-byte GEP in LowerToLLVM.  However, this is only a
       // problem with taking the address of one of these, so it is in practice
       // not a horrifyingly problematic issue.
       assert(!cir::MissingFeatures::noUniqueAddressLayout());
-      // Dropping the field leaves no member to mark, so its bytes read as
-      // padding.  That is only sound when the field carries no ABI data, so
-      // make sure we add a member for it. if it does.
-      if (!isEmptyFieldForABI(astContext, *field))
-        members.push_back(
-            MemberInfo(bitsToCharUnits(getFieldBitOffset(*field)),
-                       MemberInfo::InfoKind::Field,
-                       getStorageType(field->getType()->getAsCXXRecordDecl()),
-                       getFieldMemberKind(*field), *field));
       ++field;
     } else {
       // Use base subobject layout for potentially-overlapping fields,
       // as it is done in RecordLayoutBuilder.
       //
-      // The mark comes from isEmptyFieldForABI, not the isEmptyFieldForLayout
-      // above.  Neither predicate subsumes the other.
+      // A field kept here can still be empty for the ABI (a C empty struct
+      // or zero-length array), so its mark comes from isEmptyFieldForABI.
       members.push_back(MemberInfo(
           bitsToCharUnits(getFieldBitOffset(*field)),
           MemberInfo::InfoKind::Field,
