@@ -1855,13 +1855,15 @@ define <4 x i64> @zextload_v4i16_v4i64_insert_load_v2i64(ptr %p) {
 ; X86-AVX2-LABEL: zextload_v4i16_v4i64_insert_load_v2i64:
 ; X86-AVX2:       # %bb.0:
 ; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-AVX2-NEXT:    vbroadcastf128 {{.*#+}} ymm0 = mem[0,1,0,1]
+; X86-AVX2-NEXT:    vpmovzxwq {{.*#+}} ymm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
+; X86-AVX2-NEXT:    vinserti128 $1, (%eax), %ymm0, %ymm0
 ; X86-AVX2-NEXT:    retl
 ;
 ; X86-AVX512-LABEL: zextload_v4i16_v4i64_insert_load_v2i64:
 ; X86-AVX512:       # %bb.0:
 ; X86-AVX512-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-AVX512-NEXT:    vbroadcasti128 {{.*#+}} ymm0 = mem[0,1,0,1]
+; X86-AVX512-NEXT:    vpmovzxwq {{.*#+}} ymm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
+; X86-AVX512-NEXT:    vinserti128 $1, (%eax), %ymm0, %ymm0
 ; X86-AVX512-NEXT:    retl
 ;
 ; X64-AVX1-LABEL: zextload_v4i16_v4i64_insert_load_v2i64:
@@ -1872,12 +1874,14 @@ define <4 x i64> @zextload_v4i16_v4i64_insert_load_v2i64(ptr %p) {
 ;
 ; X64-AVX2-LABEL: zextload_v4i16_v4i64_insert_load_v2i64:
 ; X64-AVX2:       # %bb.0:
-; X64-AVX2-NEXT:    vbroadcastf128 {{.*#+}} ymm0 = mem[0,1,0,1]
+; X64-AVX2-NEXT:    vpmovzxwq {{.*#+}} ymm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
+; X64-AVX2-NEXT:    vinserti128 $1, (%rdi), %ymm0, %ymm0
 ; X64-AVX2-NEXT:    retq
 ;
 ; X64-AVX512-LABEL: zextload_v4i16_v4i64_insert_load_v2i64:
 ; X64-AVX512:       # %bb.0:
-; X64-AVX512-NEXT:    vbroadcasti128 {{.*#+}} ymm0 = mem[0,1,0,1]
+; X64-AVX512-NEXT:    vpmovzxwq {{.*#+}} ymm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
+; X64-AVX512-NEXT:    vinserti128 $1, (%rdi), %ymm0, %ymm0
 ; X64-AVX512-NEXT:    retq
   %x = load <4 x i16>, ptr %p, align 1
   %lo = zext <4 x i16> %x to <4 x i64>
@@ -1907,7 +1911,8 @@ define <8 x i64> @sextload_v8i16_v8i64_insert_load_v4i64(ptr %p) {
 ; X86-AVX512-LABEL: sextload_v8i16_v8i64_insert_load_v4i64:
 ; X86-AVX512:       # %bb.0:
 ; X86-AVX512-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-AVX512-NEXT:    vbroadcasti64x4 {{.*#+}} zmm0 = mem[0,1,2,3,0,1,2,3]
+; X86-AVX512-NEXT:    vpmovsxwq (%eax), %zmm0
+; X86-AVX512-NEXT:    vinserti64x4 $1, (%eax), %zmm0, %zmm0
 ; X86-AVX512-NEXT:    retl
 ;
 ; X64-AVX1-LABEL: sextload_v8i16_v8i64_insert_load_v4i64:
@@ -1926,7 +1931,8 @@ define <8 x i64> @sextload_v8i16_v8i64_insert_load_v4i64(ptr %p) {
 ;
 ; X64-AVX512-LABEL: sextload_v8i16_v8i64_insert_load_v4i64:
 ; X64-AVX512:       # %bb.0:
-; X64-AVX512-NEXT:    vbroadcasti64x4 {{.*#+}} zmm0 = mem[0,1,2,3,0,1,2,3]
+; X64-AVX512-NEXT:    vpmovsxwq (%rdi), %zmm0
+; X64-AVX512-NEXT:    vinserti64x4 $1, (%rdi), %zmm0, %zmm0
 ; X64-AVX512-NEXT:    retq
   %x = load <8 x i16>, ptr %p, align 1
   %lo = sext <8 x i16> %x to <8 x i64>
@@ -1940,12 +1946,14 @@ define <4 x double> @fpextload_v4f32_v4f64_insert_load_v2f64(ptr %p) {
 ; X86-LABEL: fpextload_v4f32_v4f64_insert_load_v2f64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    vbroadcastf128 {{.*#+}} ymm0 = mem[0,1,0,1]
+; X86-NEXT:    vcvtps2pd (%eax), %ymm0
+; X86-NEXT:    vinsertf128 $1, (%eax), %ymm0, %ymm0
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: fpextload_v4f32_v4f64_insert_load_v2f64:
 ; X64:       # %bb.0:
-; X64-NEXT:    vbroadcastf128 {{.*#+}} ymm0 = mem[0,1,0,1]
+; X64-NEXT:    vcvtps2pd (%rdi), %ymm0
+; X64-NEXT:    vinsertf128 $1, (%rdi), %ymm0, %ymm0
 ; X64-NEXT:    retq
   %x = load <4 x float>, ptr %p, align 1
   %lo = fpext <4 x float> %x to <4 x double>
