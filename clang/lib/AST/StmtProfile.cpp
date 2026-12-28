@@ -1617,6 +1617,8 @@ StmtProfiler::VisitUnaryExprOrTypeTraitExpr(const UnaryExprOrTypeTraitExpr *S) {
 
 void StmtProfiler::VisitArraySubscriptExpr(const ArraySubscriptExpr *S) {
   VisitExpr(S);
+  if (S->isSafeCxxUnsafe())
+    ID.AddBoolean(true);
 }
 
 void StmtProfiler::VisitMatrixSingleSubscriptExpr(

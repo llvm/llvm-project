@@ -850,6 +850,12 @@ cir::FuncOp CIRGenFunction::generateCode(clang::GlobalDecl gd, cir::FuncOp fn,
 
   SourceLocation loc = funcDecl->getLocation();
   Stmt *body = funcDecl->getBody();
+
+  // The checks that a safe function makes when it runs (bounds, overflow,
+  // division) aren't generated, and its callers rely on them.
+  if (const auto *fpt = funcDecl->getType()->getAs<FunctionProtoType>();
+      fpt && fpt->isSafe() && !getLangOpts().SafeCxxNoPanic)
+    cgm.errorNYI(funcDecl->getSourceRange(), "Safe C++: safe function");
   SourceRange bodyRange =
       body ? body->getSourceRange() : funcDecl->getLocation();
 

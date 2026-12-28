@@ -23,6 +23,7 @@
 #include "clang/Basic/LLVM.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/FoldingSet.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/Support/TrailingObjects.h"
 #include <cassert>
 #include <cstdint>
@@ -180,6 +181,14 @@ struct LifetimeTypeConstraint {
            L.ShorterType == R.ShorterType && L.Shorter == R.Shorter;
   }
 };
+
+/// Print constraints as in a where-clause, 'a : b, T : c'. \p PrintLifetime
+/// prints the lifetime parameter with the given index, or 'static'.
+void printLifetimeConstraints(raw_ostream &OS,
+                              ArrayRef<LifetimeConstraint> Lifetimes,
+                              ArrayRef<LifetimeTypeConstraint> Types,
+                              llvm::function_ref<void(unsigned)> PrintLifetime,
+                              const PrintingPolicy &Policy);
 
 /// The lifetime parameterization of a function type: its lifetime
 /// parameters, their outlives-constraints, and the lifetime arguments on its

@@ -599,8 +599,9 @@ public:
           {"unordered_set", "std::collections::HashSet"},
       };
       for (auto [Cxx, Rust] : Keyed)
-        if (Name == Cxx && (TypeArgs.back() == "std2::less<" + Arg(0) + ">" ||
-                            TypeArgs.back() == "std2::hash<" + Arg(0) + ">")) {
+        if (Name == Cxx && !TypeArgs.empty() &&
+            (TypeArgs.back() == "std2::less<" + Arg(0) + ">" ||
+             TypeArgs.back() == "std2::hash<" + Arg(0) + ">")) {
           TypeArgs.pop_back();
           return Generic(Rust);
         }

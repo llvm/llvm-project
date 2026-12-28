@@ -2088,6 +2088,12 @@ public:
   bool getSafeCxxArrayElements(QualType T, QualType &Element,
                                uint64_t &Length) const;
 
+  /// Safe C++: whether relocating a \p T runs a user-defined relocation
+  /// constructor, its own or a base's or member's. Copying its bytes would
+  /// skip that constructor. An 'unsafe'-qualified object is relocated as
+  /// bytes on its author's word, as in Sema::getSafeCxxRelocation.
+  bool hasSafeCxxUserRelocation(QualType T) const;
+
   /// Return the uniqued sugar type for Safe C++ lifetime arguments \p Args
   /// on \p Underlying. The qualifiers of \p Underlying are kept outside the
   /// new node.

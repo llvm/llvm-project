@@ -1026,9 +1026,7 @@ public:
         !isa<UserDefinedLiteral>(CE) && !CE->containsErrors() &&
         isSafeCallee(CE))
       found(CE, UnsafeOpKind::LiteralOperatorByName);
-    exemptUnsafeParamInits(FD, CE->arguments(),
-                           isa<CXXOperatorCallExpr>(CE) &&
-                               isa_and_nonnull<CXXMethodDecl>(FD));
+    exemptUnsafeParamInits(FD, CE->arguments(), hasObjectArgument(CE));
     // A defaulted assignment copies an array of trivially copyable elements
     // with a memory builtin; the copy is the compiler's and stays within
     // the two members.
@@ -1053,16 +1051,16 @@ public:
                !isExemptCall(CE)) {
       if (const CXXDestructorDecl *Dtor =
               findDestructionInCall(SemaRef, FD, CE->getExprLoc())) {
+        size_t NumFound = Found.size();
         found(CE, UnsafeOpKind::DestroyingCall, FD);
-        Found.back().Destroys = Dtor;
+        if (Found.size() != NumFound)
+          Found.back().Destroys = Dtor;
       }
     }
     if (Callees && FD)
       Callees->push_back(FD);
     markReferenceArguments(returnsArgument(CE) ? nullptr : FD, CE->arguments(),
-                           isa<CXXOperatorCallExpr>(CE) &&
-                               isa_and_nonnull<CXXMethodDecl>(FD) &&
-                               !cast<CXXMethodDecl>(FD)->isStatic());
+                           hasObjectArgument(CE));
     // What a returned reference refers to may be gone.
     if (CE->isGLValue() && !CE->containsErrors() &&
         !UnusedReferences.count(CE) && !returnsArgument(CE) &&
@@ -1567,6 +1565,15 @@ public:
       else
         return;
     }
+  }
+
+  /// Whether the first argument of \p CE is the object of a member operator,
+  /// for which the function has no parameter. An explicit object parameter is
+  /// a parameter; a static operator is given its object all the same.
+  static bool hasObjectArgument(const CallExpr *CE) {
+    const auto *MD = dyn_cast_or_null<CXXMethodDecl>(CE->getDirectCallee());
+    return isa<CXXOperatorCallExpr>(CE) && MD &&
+           !MD->isExplicitObjectMemberFunction();
   }
 
   /// Marks the arguments of a call that initialize reference parameters.

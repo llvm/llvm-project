@@ -539,35 +539,6 @@ Sema::SafeCxxRelocation Sema::getSafeCxxRelocation(QualType T,
   return SafeCxxRelocation::Trivial;
 }
 
-bool Sema::hasSafeCxxUserRelocation(QualType T) {
-  T = Context.getBaseElementType(T);
-  const auto *RD = T->getAsCXXRecordDecl();
-  // An invalid class, which may contain itself, already has its error.
-  if (!RD || !RD->hasDefinition() || T->isDependentType() ||
-      isUnsafeQualified(T) || RD->getDefinition()->isInvalidDecl())
-    return false;
-  RD = RD->getDefinition();
-  DeclarationName Name = Context.DeclarationNames.getCXXOperatorName(OO_Rel);
-  for (NamedDecl *ND : RD->lookup(Name)) {
-    const auto *FD = dyn_cast<FunctionDecl>(ND);
-    if (!FD || FD->isInvalidDecl() || FD->isDeleted())
-      continue;
-    const auto *SD = FD->getAttr<SafeCxxSpecialDefinitionAttr>();
-    if (!SD)
-      return true;
-    if (SD->getKind() == SafeCxxSpecialDefinitionAttr::Trivial)
-      return false;
-    break;
-  }
-  for (const CXXBaseSpecifier &BS : RD->bases())
-    if (hasSafeCxxUserRelocation(BS.getType()))
-      return true;
-  for (const FieldDecl *F : RD->fields())
-    if (!F->isSafeCxxStorageless() && hasSafeCxxUserRelocation(F->getType()))
-      return true;
-  return false;
-}
-
 ExprResult Sema::BuildSafeCxxCopy(SourceLocation OpLoc, Expr *E) {
   if (E->hasPlaceholderType()) {
     ExprResult R = CheckPlaceholderExpr(E);

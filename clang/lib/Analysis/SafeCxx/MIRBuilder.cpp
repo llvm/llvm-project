@@ -739,6 +739,11 @@ void Builder::prepare(const Stmt *S) {
   if (const auto *TE = dyn_cast<CXXTypeidExpr>(S);
       TE && !TE->isPotentiallyEvaluated())
     return;
+  // A default member initializer isn't a child of the expression that uses it.
+  if (const auto *DIE = dyn_cast<CXXDefaultInitExpr>(S)) {
+    prepare(DIE->getExpr());
+    return;
+  }
   // A lambda's body is a separate function; only its captures are
   // evaluated here.
   if (const auto *LE = dyn_cast<LambdaExpr>(S)) {

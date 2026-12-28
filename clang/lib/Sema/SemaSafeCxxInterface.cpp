@@ -500,7 +500,7 @@ void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
   auto InterfaceMember = [&](const NamedDecl *M) {
     std::string Name;
     llvm::raw_string_ostream OS(Name);
-    OS << *Interface << "::" << M->getName();
+    OS << *Interface << "::" << *M;
     return Name;
   };
   std::string ImplName;

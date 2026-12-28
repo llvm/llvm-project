@@ -9577,11 +9577,6 @@ public:
   /// container whose nodes point at a header inside the object), so its
   /// bytes can't be relocated.
   bool isSafeCxxLegacyClassForRelocation(const CXXRecordDecl *RD) const;
-  /// Safe C++: whether relocating a \p T runs a user-defined relocation
-  /// constructor, its own or a base's or member's. Copying its bytes would
-  /// skip that constructor. An 'unsafe'-qualified object is relocated as
-  /// bytes on its author's word, as in getSafeCxxRelocation.
-  bool hasSafeCxxUserRelocation(QualType T);
 
   /// Safe C++: build `cpy x`, a copy of \p E as a new prvalue, marked as
   /// requested (ParenExpr::isSafeCxxCpy).

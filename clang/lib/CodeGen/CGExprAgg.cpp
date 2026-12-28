@@ -253,41 +253,9 @@ public:
 //                                Utilities
 //===----------------------------------------------------------------------===//
 
-/// EmitAggLoadOfLValue - Given an expression with aggregate type that
-/// represents a value lvalue, this method emits the address of the lvalue,
-/// then loads the result into DestPtr.
-/// Whether relocating a \p T runs a user-defined relocation constructor, its
-/// own or a subobject's (Sema::getSafeCxxRelocation).
-static bool hasUserSafeCxxRelocation(ASTContext &Ctx, QualType T) {
-  const auto *RD = Ctx.getBaseElementType(T)->getAsCXXRecordDecl();
-  if (!RD || !RD->hasDefinition())
-    return false;
-  RD = RD->getDefinition();
-  DeclarationName Name = Ctx.DeclarationNames.getCXXOperatorName(OO_Rel);
-  for (const NamedDecl *ND : RD->lookup(Name)) {
-    const auto *FD = dyn_cast<FunctionDecl>(ND);
-    if (!FD || FD->isInvalidDecl() || FD->isDeleted())
-      continue;
-    const auto *SD = FD->getAttr<SafeCxxSpecialDefinitionAttr>();
-    if (!SD)
-      return true;
-    if (SD->getKind() == SafeCxxSpecialDefinitionAttr::Trivial)
-      return false;
-    break;
-  }
-  for (const CXXBaseSpecifier &BS : RD->bases())
-    if (hasUserSafeCxxRelocation(Ctx, BS.getType()))
-      return true;
-  for (const FieldDecl *F : RD->fields())
-    if (!F->isSafeCxxStorageless() &&
-        hasUserSafeCxxRelocation(Ctx, F->getType()))
-      return true;
-  return false;
-}
-
 void AggExprEmitter::VisitUnaryRel(UnaryOperator *E) {
   QualType T = E->getType();
-  if (hasUserSafeCxxRelocation(CGF.getContext(), T)) {
+  if (CGF.getContext().hasSafeCxxUserRelocation(T)) {
     CGF.CGM.ErrorUnsupported(E, "relocation by a relocation constructor");
     return;
   }
@@ -330,8 +298,15 @@ void AggExprEmitter::VisitUnaryRel(UnaryOperator *E) {
   }
 
   LValue Src = CGF.EmitLValue(E->getSubExpr());
+  auto ClearFlag = [&] {
+    if (Flag.isValid())
+      CGF.Builder.CreateStore(CGF.Builder.getFalse(), Flag);
+  };
   if (Dest.isIgnored()) {
-    // The relocated value would be destroyed unused: destroy it in place.
+    // The relocated value would be destroyed unused: destroy it in place. The
+    // flag is cleared first, so that the variable's cleanup doesn't destroy it
+    // again if the destructor throws.
+    ClearFlag();
     if (QualType::DestructionKind Kind = T.isDestructedType())
       CGF.emitDestroy(Src.getAddress(), T, CGF.getDestroyer(Kind),
                       /*useEHCleanupForArray=*/false);
@@ -341,11 +316,13 @@ void AggExprEmitter::VisitUnaryRel(UnaryOperator *E) {
                                        : Ctx.getTypeSizeInChars(T);
     CGF.Builder.CreateMemCpy(Dest.getAddress(), Src.getAddress(),
                              CGF.CGM.getSize(Size), Dest.isVolatile());
+    ClearFlag();
   }
-  if (Flag.isValid())
-    CGF.Builder.CreateStore(CGF.Builder.getFalse(), Flag);
 }
 
+/// EmitAggLoadOfLValue - Given an expression with aggregate type that
+/// represents a value lvalue, this method emits the address of the lvalue,
+/// then loads the result into DestPtr.
 void AggExprEmitter::EmitAggLoadOfLValue(const Expr *E) {
   LValue LV = CGF.EmitCheckedLValue(E, CodeGenFunction::TCK_Load);
 

@@ -1116,6 +1116,8 @@ public:
       for (LifetimeArg Arg : Lifetimes->getArgs())
         ID.AddInteger(Arg.getOpaqueValue());
     }
+    if (T->isSafe())
+      ID.AddBoolean(true);
 
     VisitFunctionType(T);
   }

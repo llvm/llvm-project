@@ -1194,6 +1194,9 @@ bool ASTStructuralEquivalence::isEquivalent(
     if (Proto1->isVariadic() != Proto2->isVariadic())
       return false;
 
+    if (Proto1->isSafe() != Proto2->isSafe())
+      return false;
+
     if (Proto1->getMethodQuals() != Proto2->getMethodQuals())
       return false;
 

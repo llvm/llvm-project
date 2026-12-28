@@ -1253,6 +1253,21 @@ void DeclPrinter::VisitCXXRecordDecl(CXXRecordDecl *D) {
           Out << " = static";
         ++Index;
       });
+      ArrayRef<const IdentifierInfo *> Names;
+      ArrayRef<LifetimeConstraint> LifetimeConstraints;
+      ArrayRef<LifetimeTypeConstraint> TypeConstraints;
+      Context.getDeclaredClassLifetimes(D, Names, LifetimeConstraints,
+                                        TypeConstraints);
+      if (!LifetimeConstraints.empty() || !TypeConstraints.empty()) {
+        Out << (Lifetimes->empty() ? "where " : " where ");
+        printLifetimeConstraints(
+            Out, LifetimeConstraints, TypeConstraints,
+            [&](unsigned I) {
+              Out << (I == LifetimeConstraint::Static ? "static"
+                                                      : Names[I]->getName());
+            },
+            Policy);
+      }
       Out << ')';
     }
   }

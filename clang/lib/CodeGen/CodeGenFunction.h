@@ -1747,9 +1747,11 @@ public:
   getSafeCxxCallerDestroyedParamMove(const Expr *Operand);
 
   /// Safe C++: whether \p E is a relocating assignment, a built-in assignment
-  /// of class type (Sema's buildSafeCxxRelocatingAssign).
+  /// of class type (Sema's buildSafeCxxRelocatingAssign). HLSL has built-in
+  /// assignments of class type of its own, which copy.
   bool isSafeCxxRelocatingAssign(const BinaryOperator *E) const {
     return E->getOpcode() == BO_Assign && getLangOpts().CPlusPlus &&
+           !getLangOpts().HLSL &&
            E->getType()->isRecordType();
   }
 

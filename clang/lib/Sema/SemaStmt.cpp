@@ -3375,21 +3375,26 @@ StmtResult Sema::BuildCXXForRangeStmt(
   StmtResult EndDeclStmt = End;
   ExprResult NotEqExpr = Cond, IncrExpr = Inc;
 
+  auto BuildSafeCxxForRange = [&] {
+    if (BeginDeclStmt.get() || CoawaitLoc.isValid())
+      return SafeCxxIteratorForRange::NotApplicable;
+    SafeCxxIteratorForRange Built = BuildSafeCxxIntegerForRange(
+        *this, S, RangeVar, LoopVar, ColonLoc, Kind, BeginDeclStmt, EndDeclStmt,
+        NotEqExpr, IncrExpr);
+    if (Built == SafeCxxIteratorForRange::NotApplicable)
+      Built = BuildSafeCxxIteratorForRange(*this, S, RangeVar, LoopVar,
+                                           ColonLoc, Kind, BeginDeclStmt,
+                                           EndDeclStmt, NotEqExpr, IncrExpr);
+    return Built;
+  };
+
   if (RangeVarType->isDependentType()) {
     // The range is implicitly used as a placeholder when it is dependent.
     RangeVar->markUsed(Context);
     ActOnDependentForRangeInitializer(LoopVar, Kind);
-  } else if (!BeginDeclStmt.get() && CoawaitLoc.isInvalid() &&
-             (BuildSafeCxxIntegerForRange(*this, S, RangeVar, LoopVar,
-                                          ColonLoc, Kind, BeginDeclStmt,
-                                          EndDeclStmt, NotEqExpr, IncrExpr) !=
-                  SafeCxxIteratorForRange::NotApplicable ||
-              BuildSafeCxxIteratorForRange(*this, S, RangeVar, LoopVar,
-                                           ColonLoc, Kind, BeginDeclStmt,
-                                           EndDeclStmt, NotEqExpr, IncrExpr) !=
-                  SafeCxxIteratorForRange::NotApplicable)) {
-    if (!BeginDeclStmt.isUsable() || !EndDeclStmt.isUsable() ||
-        !NotEqExpr.isUsable() || !IncrExpr.isUsable())
+  } else if (SafeCxxIteratorForRange Built = BuildSafeCxxForRange();
+             Built != SafeCxxIteratorForRange::NotApplicable) {
+    if (Built == SafeCxxIteratorForRange::Invalid)
       return StmtError();
   } else if (!BeginDeclStmt.get()) {
     StmtResult RebuildResult;

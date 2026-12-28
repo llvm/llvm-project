@@ -11,6 +11,7 @@
 #include "clang/Basic/IdentifierTable.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/raw_ostream.h"
 
 using namespace clang;
@@ -50,8 +51,7 @@ FunctionLifetimeInfo::FunctionLifetimeInfo(
     : NumParams(NumParams), NumConstraints(Constraints.size()),
       NumTypeConstraints(TypeConstraints.size()), NumArgs(Args.size()),
       HasNames(!Names.empty()) {
-  llvm::uninitialized_copy(Names,
-                           getTrailingObjects<const IdentifierInfo *>());
+  llvm::uninitialized_copy(Names, getTrailingObjects<const IdentifierInfo *>());
   llvm::uninitialized_copy(Constraints,
                            getTrailingObjects<LifetimeConstraint>());
   llvm::uninitialized_copy(TypeConstraints,
@@ -130,6 +130,36 @@ void FunctionLifetimeInfo::printMangled(raw_ostream &OS) const {
   }
 }
 
+void clang::printLifetimeConstraints(
+    raw_ostream &OS, ArrayRef<LifetimeConstraint> Lifetimes,
+    ArrayRef<LifetimeTypeConstraint> Types,
+    llvm::function_ref<void(unsigned)> PrintLifetime,
+    const PrintingPolicy &Policy) {
+  auto PrintSide = [&](const Type *Ty, unsigned I) {
+    if (!Ty) {
+      PrintLifetime(I);
+      return;
+    }
+    QualType(Ty, 0).print(OS, Policy);
+    if (const auto *Parm = Ty->getAs<TemplateTypeParmType>();
+        Parm && Parm->isParameterPack())
+      OS << "...";
+  };
+  llvm::ListSeparator Comma;
+  for (const LifetimeConstraint &C : Lifetimes) {
+    OS << Comma;
+    PrintLifetime(C.Longer);
+    OS << " : ";
+    PrintLifetime(C.Shorter);
+  }
+  for (const LifetimeTypeConstraint &C : Types) {
+    OS << Comma;
+    PrintSide(C.LongerType, C.Longer);
+    OS << " : ";
+    PrintSide(C.ShorterType, C.Shorter);
+  }
+}
+
 void FunctionLifetimeInfo::printParams(raw_ostream &OS,
                                        const PrintingPolicy &Policy) const {
   // Parameters invented by lifetime elision have no name. With spelled names,
@@ -151,16 +181,6 @@ void FunctionLifetimeInfo::printParams(raw_ostream &OS,
     else
       OS << '#' << I;
   };
-  auto PrintSide = [&](const Type *Ty, unsigned I) {
-    if (!Ty) {
-      PrintLifetime(I);
-      return;
-    }
-    QualType(Ty, 0).print(OS, Policy);
-    if (const auto *Parm = Ty->getAs<TemplateTypeParmType>();
-        Parm && Parm->isParameterPack())
-      OS << "...";
-  };
   OS << "/(";
   for (unsigned I = 0; I != Printed.size(); ++I) {
     if (I)
@@ -169,23 +189,8 @@ void FunctionLifetimeInfo::printParams(raw_ostream &OS,
   }
   if (NumConstraints || NumTypeConstraints) {
     OS << (Printed.empty() ? "where " : " where ");
-    bool First = true;
-    for (const LifetimeConstraint &C : getConstraints()) {
-      if (!First)
-        OS << ", ";
-      First = false;
-      PrintLifetime(C.Longer);
-      OS << " : ";
-      PrintLifetime(C.Shorter);
-    }
-    for (const LifetimeTypeConstraint &C : getTypeConstraints()) {
-      if (!First)
-        OS << ", ";
-      First = false;
-      PrintSide(C.LongerType, C.Longer);
-      OS << " : ";
-      PrintSide(C.ShorterType, C.Shorter);
-    }
+    printLifetimeConstraints(OS, getConstraints(), getTypeConstraints(),
+                             PrintLifetime, Policy);
   }
   OS << ')';
 }
