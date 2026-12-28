@@ -2686,6 +2686,16 @@ multiclass VOP2_Real_e64_vi <bits<10> op> {
     VOP3e_vi <op, !cast<VOP3_Pseudo>(NAME#"_e64").Pfl>;
 }
 
+// The hardware ignores clamp and omod, so accept any value when decoding.
+multiclass VOP2_Real_e64_ignore_clamp_omod_vi <bits<10> op> {
+  def _e64_vi :
+    VOP3_Real<!cast<VOP3_Pseudo>(NAME#"_e64"), SIEncodingFamily.VI>,
+    VOP3e_vi <op, !cast<VOP3_Pseudo>(NAME#"_e64").Pfl> {
+      let Inst{15} = ?;
+      let Inst{60-59} = ?;
+    }
+}
+
 multiclass VOP2_Real_e64only_vi <bits<10> op> {
   def _e64_vi :
     VOP3_Real<!cast<VOP3_Pseudo>(NAME#"_e64"), SIEncodingFamily.VI>,
@@ -2948,6 +2958,13 @@ multiclass VOP2_Real_DOT_ACC_gfx9<bits<6> op> : Base_VOP2_Real_e32e64_vi<op> {
   def _dpp_vi : VOP2_DPP<op, !cast<VOP2_DPP_Pseudo>(NAME#"_dpp")>;
 }
 
+multiclass VOP2_Real_FDOT_ACC_gfx9<bits<6> op> :
+  VOP2_Real_e32_vi<op>,
+  VOP2_Real_e64_ignore_clamp_omod_vi<{0, 1, 0, 0, op{5-0}}> {
+  let SubtargetPredicate = isGFX9Only in
+  def _dpp_vi : VOP2_DPP<op, !cast<VOP2_DPP_Pseudo>(NAME#"_dpp")>;
+}
+
 multiclass VOP2_Real_DOT_ACC_gfx10<bits<6> op> :
   VOP2_Real_e32_gfx10<op>,
   VOP2_Real_dpp_gfx10<op>,
@@ -2960,7 +2977,7 @@ multiclass VOP2Only_Real_DOT_ACC_gfx10<bits<6> op> : VOP2_Real_dpp_gfx10<op>,
 }
 
 let OtherPredicates = [HasDot5Insts] in {
-  defm V_DOT2C_F32_F16 : VOP2_Real_DOT_ACC_gfx9<0x37>;
+  defm V_DOT2C_F32_F16 : VOP2_Real_FDOT_ACC_gfx9<0x37>;
   // NB: Opcode conflicts with V_DOT8C_I32_I4
   // This opcode exists in gfx 10.1* only
   defm V_DOT2C_F32_F16 : VOP2Only_Real_DOT_ACC_gfx10<0x02>;
@@ -2986,5 +3003,5 @@ let SubtargetPredicate = HasDot3Insts in {
 
 let OtherPredicates = [HasDot13Insts] in {
   let DecoderNamespace = "GFX950" in
-  defm V_DOT2C_F32_BF16 : VOP2_Real_DOT_ACC_gfx9<0x16>;
+  defm V_DOT2C_F32_BF16 : VOP2_Real_FDOT_ACC_gfx9<0x16>;
 }
