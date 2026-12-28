@@ -4103,7 +4103,7 @@ to infer `captures`:
    captured.
  * store, atomicrmw, cmpxchg: Capture the address and provenance of the value
    operand. Do not capture the pointer operand (unless volatile).
- * Other (including insertvalue, insertelement, bitcast to byte type):
+ * Other (including insertvalue, insertelement, and bitcast to byte type):
    Conservatively assume address and provenance are captured.
 
 (volatile)=
