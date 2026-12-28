@@ -427,8 +427,7 @@ void coincide_decl(){
       // CHECK-MESSAGES: [[@LINE-1]]:7: warning: multiple declarations in a single statement reduces readability
       // CHECK-FIXES: decltype(f(x,y)) y,z;
     }
-  }
-  // here we only emit warning no fixIt transformation occur to prevent buggy fixits.
+  }// here we only emit warning no fixIt transformation occur to prevent buggy fixits.
 }
 
 void g() try {

@@ -50,7 +50,7 @@ static SourceLocation findStartOfIndirection(SourceLocation Start,
   return Start;
 }
 
-// to check whether DeclName is present in the DeclType.
+// to check whether DeclName is colliding with DeclType.
 static bool isDeclNameCollide(const DeclStmt *WholeDecl,
                               const TypeLoc *DeclTypeLoc, ASTContext *Ctx) {
   return llvm::any_of(WholeDecl->decls(), [DeclTypeLoc, Ctx](const Decl *D) {
