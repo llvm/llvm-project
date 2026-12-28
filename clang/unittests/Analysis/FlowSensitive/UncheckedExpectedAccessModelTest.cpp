@@ -1576,6 +1576,197 @@ TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpectedUnchecked) {
   )");
 }
 
+TEST_P(UncheckedExpectedAccessTest, ConstructWithAllocator) {
+  // Only `bsl::expected` is allocator-aware.
+  if (GetParam().NamespaceName != "bsl")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target() {
+      bsl::expected<bsl::string, int> e1("x");
+      e1.value();
+      e1->size();
+      e1.error(); // [[unsafe:error]]
+      bsl::expected<int, bsl::string> e2(bsl::unexpect, "x");
+      e2.error();
+      *e2; // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::allocator<> a) {
+      Expected e1(bsl::allocator_arg, a);
+      *e1;
+      e1.error(); // [[unsafe:error]]
+      Expected e2(bsl::allocator_arg, a, "x");
+      *e2;
+      e2.error(); // [[unsafe:error]]
+      Expected e3(bsl::allocator_arg, a, bsl::in_place, "x");
+      *e3;
+      e3.error(); // [[unsafe:error]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::allocator<> a) {
+      Expected e1(bsl::allocator_arg, a, bsl::unexpect, "x");
+      e1.error();
+      *e1; // [[unsafe]]
+      const bsl::unexpected<bsl::string> u("x");
+      Expected e2(bsl::allocator_arg, a, u);
+      e2.error();
+      *e2; // [[unsafe]]
+      Expected e3(bsl::allocator_arg, a, bsl::unexpected<bsl::string>("x"));
+      e3.error();
+      *e3; // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::allocator<> a) {
+      bsl::expected<void, bsl::string> e1(bsl::allocator_arg, a);
+      e1.value();
+      bsl::expected<void, bsl::string> e2(bsl::allocator_arg, a, bsl::unexpect, "x");
+      e2.error();
+      e2.value(); // [[unsafe]]
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, ConstructWithAllocatorFromExpected) {
+  // Only `bsl::expected` is allocator-aware.
+  if (GetParam().NamespaceName != "bsl")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(Expected src, bsl::allocator<> a) {
+      Expected dst(bsl::allocator_arg, a, src);
+      *dst; // [[unsafe]]
+      dst.error(); // [[unsafe:error]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(Expected src, bsl::allocator<> a) {
+      if (src) {
+        Expected dst(bsl::allocator_arg, a, src);
+        *dst;
+      } else {
+        Expected dst(bsl::allocator_arg, a, src);
+        dst.error();
+      }
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(Expected src, bsl::allocator<> a) {
+      Expected dst(bsl::allocator_arg, a, std::move(src));
+      *dst; // [[unsafe]]
+      dst.error(); // [[unsafe:error]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(Expected src, bsl::allocator<> a) {
+      if (src) {
+        Expected dst(bsl::allocator_arg, a, std::move(src));
+        *dst;
+      } else {
+        Expected dst(bsl::allocator_arg, a, std::move(src));
+        dst.error();
+      }
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::expected<const char *, const char *> src, bsl::allocator<> a) {
+      Expected dst(bsl::allocator_arg, a, src);
+      *dst; // [[unsafe]]
+      dst.error(); // [[unsafe:error]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::expected<const char *, const char *> src, bsl::allocator<> a) {
+      if (src) {
+        Expected dst(bsl::allocator_arg, a, src);
+        *dst;
+      } else {
+        Expected dst(bsl::allocator_arg, a, src);
+        dst.error();
+      }
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::expected<const char *, const char *> src, bsl::allocator<> a) {
+      Expected dst(bsl::allocator_arg, a, std::move(src));
+      *dst; // [[unsafe]]
+      dst.error(); // [[unsafe:error]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::expected<const char *, const char *> src, bsl::allocator<> a) {
+      if (src) {
+        Expected dst(bsl::allocator_arg, a, std::move(src));
+        *dst;
+      } else {
+        Expected dst(bsl::allocator_arg, a, std::move(src));
+        dst.error();
+      }
+    }
+  )");
+}
+
 TEST_P(UncheckedExpectedAccessTest, ConstructThenAssignUnexpected) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"

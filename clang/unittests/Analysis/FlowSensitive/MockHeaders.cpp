@@ -1392,12 +1392,24 @@ static constexpr char BslExpectedHeader[] = R"(
 // Mock of `bsl::expected` from https://github.com/bloomberg/bde.
 //
 // Unlike `std::expected`, it inherits most of its accessors from internal base
-// classes, and its constructors are constrained by defaulted parameters.
+// classes, and its constructors are constrained by defaulted parameters. If the
+// value or the error type is allocator-aware, so is the expected.
 
 #include "std_expected.h"
 #include "std_type_traits.h"
 
+namespace std {
+struct allocator_arg_t {
+  explicit allocator_arg_t() = default;
+};
+inline constexpr allocator_arg_t allocator_arg{};
+} // namespace std
+
 namespace BloombergLP {
+namespace bslma {
+template <class T> struct UsesBslmaAllocator : std::false_type {};
+} // namespace bslma
+
 namespace bslmf {
 template <class T> using MovableRef_Deduced = T &&;
 } // namespace bslmf
@@ -1411,6 +1423,28 @@ struct Expected_ExpNoSuchType {
 
 namespace bsl {
 
+template <class T = char> class allocator {};
+
+// An allocator-aware type.
+class string {
+public:
+  string();
+  string(const char *s, const allocator<> &a = allocator<>());
+  int size() const;
+};
+
+} // namespace bsl
+
+namespace BloombergLP {
+namespace bslma {
+template <> struct UsesBslmaAllocator<bsl::string> : std::true_type {};
+} // namespace bslma
+} // namespace BloombergLP
+
+namespace bsl {
+
+using std::allocator_arg;
+using std::allocator_arg_t;
 using std::in_place;
 using std::in_place_t;
 
@@ -1497,9 +1531,29 @@ constexpr bool Expected_ConstructsFromValue =
     (!std::is_same<typename std::remove_cv<T>::type, bool>::value ||
      !Expected_IsBslExpected_v<remove_cvref_t<U>>);
 
+template <class T, class E>
+constexpr bool Expected_UsesBslma_v =
+    BloombergLP::bslma::UsesBslmaAllocator<T>::value ||
+    BloombergLP::bslma::UsesBslmaAllocator<E>::value;
+
+// The type of the allocator parameter. If neither the value nor the error type
+// is allocator-aware, it cannot be constructed.
+template <bool UsesBslma> struct Expected_AllocType {
+  using type = allocator<>;
+};
+template <> struct Expected_AllocType<false> {
+  struct type {
+  private:
+    explicit type(int) = delete;
+  };
+};
+
 // The base class of `expected<T, E>` for a non-`void` value type.
-template <class T, class E> class Expected_Base {
+template <class T, class E, bool UsesBslma = Expected_UsesBslma_v<T, E>>
+class Expected_Base {
 public:
+  typedef typename Expected_AllocType<UsesBslma>::type AllocType;
+
   template <class... Args>
   std::enable_if_t<__is_constructible(T, Args...), T &>
   emplace(Args &&...args) noexcept;
@@ -1532,8 +1586,11 @@ public:
 };
 
 // The base class of `expected<void, E>`.
-template <class E> class Expected_VoidBase {
+template <class E, bool UsesBslma = Expected_UsesBslma_v<void, E>>
+class Expected_VoidBase {
 public:
+  typedef typename Expected_AllocType<UsesBslma>::type AllocType;
+
   void emplace() noexcept;
 
   bool has_value() const noexcept;
@@ -1584,8 +1641,10 @@ template <class Self, class F> struct Expected_TransformErrorResult {
 template <class T, class E>
 class expected : public Expected_BaseType<T, E>::type {
   using NoSuchType = BloombergLP::bslstl::Expected_ExpNoSuchType;
+  using Base = typename Expected_BaseType<T, E>::type;
 
 public:
+  typedef typename Base::AllocType AllocType;
   typedef T value_type;
   typedef E error_type;
   typedef unexpected<E> unexpected_type;
@@ -1618,6 +1677,43 @@ public:
 
   template <class... Args> explicit expected(in_place_t, Args &&...args);
   template <class... Args> explicit expected(unexpect_t, Args &&...args);
+
+  // Allocator-extended versions of the constructors above.
+  expected(allocator_arg_t, AllocType allocator);
+  expected(allocator_arg_t, AllocType allocator, const expected &original);
+  expected(allocator_arg_t, AllocType allocator, expected &&original);
+
+  template <class U, class G>
+  expected(allocator_arg_t, AllocType allocator, const expected<U, G> &other,
+           Expected_EnableIf<Expected_ConstructsFromExpected<
+               T, E, U, G, typename Expected_ConstRef<U>::type, const G &>> =
+               NoSuchType(0));
+  template <class U, class G>
+  expected(allocator_arg_t, AllocType allocator,
+           BloombergLP::bslmf::MovableRef_Deduced<expected<U, G>> other,
+           Expected_EnableIf<
+               Expected_ConstructsFromExpected<T, E, U, G, U, G>> =
+               NoSuchType(0));
+
+  template <class U>
+  expected(allocator_arg_t, AllocType allocator, U &&value,
+           Expected_EnableIf<Expected_ConstructsFromValue<T, E, U>> =
+               NoSuchType(0));
+
+  template <class G>
+  expected(allocator_arg_t, AllocType allocator, const unexpected<G> &error,
+           Expected_EnableIf<__is_constructible(E, const G &)> = NoSuchType(0));
+  template <class G>
+  expected(allocator_arg_t, AllocType allocator,
+           BloombergLP::bslmf::MovableRef_Deduced<unexpected<G>> error,
+           Expected_EnableIf<__is_constructible(E, G)> = NoSuchType(0));
+
+  template <class... Args>
+  explicit expected(allocator_arg_t, AllocType allocator, in_place_t,
+                    Args &&...args);
+  template <class... Args>
+  explicit expected(allocator_arg_t, AllocType allocator, unexpect_t,
+                    Args &&...args);
 
   expected &operator=(const expected &rhs);
   expected &operator=(expected &&rhs);

@@ -163,28 +163,33 @@ auto expectedConstructor() {
       unless(anyOf(isCopyConstructor(), isMoveConstructor())))));
 }
 
+auto isErrorStateArgument() {
+  return expr(
+      anyOf(hasType(namedDecl(hasAnyName("std::unexpect_t", "tl::unexpect_t",
+                                         "bsl::unexpect_t"))),
+            hasUnexpectedType()));
+}
+
 // `expected(unexpect_t, ...)`, `expected(const unexpected<G> &)` and
 // `expected(unexpected<G> &&)`.
 auto expectedErrorConstructor() {
-  return cxxConstructExpr(
-      expectedConstructor(),
-      hasArgument(0, anyOf(hasType(namedDecl(hasAnyName("std::unexpect_t",
-                                                        "tl::unexpect_t",
-                                                        "bsl::unexpect_t"))),
-                           hasUnexpectedType())));
+  return cxxConstructExpr(expectedConstructor(),
+                          hasArgument(0, isErrorStateArgument()));
 }
 
-// `expected(const expected<U, G> &)` and `expected(expected<U, G> &&)`,
-// matched by declaration since `expected(U &&)` may also take an `expected`.
-// `bsl::expected` constrains them with additional defaulted parameters.
-AST_MATCHER(CXXConstructorDecl, expectedConvertingConstructorDecl) {
+// Matches constructor templates whose parameter `Index` is an `expected<U, G>`
+// and is the last one without a default argument. They are matched by
+// declaration since `expected(U &&)` may also take an `expected`.
+AST_MATCHER_P(CXXConstructorDecl, isConvertingFromExpectedParam, unsigned,
+              Index) {
   const FunctionTemplateDecl *Template = Node.getPrimaryTemplate();
   if (Template == nullptr)
     return false;
   const FunctionDecl *Pattern = Template->getTemplatedDecl();
-  if (Pattern->getMinRequiredArguments() != 1)
+  // `bsl::expected` constrains its constructors with defaulted parameters.
+  if (Pattern->getMinRequiredArguments() != Index + 1)
     return false;
-  const auto *ParamType = Pattern->getParamDecl(0)
+  const auto *ParamType = Pattern->getParamDecl(Index)
                               ->getType()
                               .getNonReferenceType()
                               ->getAs<TemplateSpecializationType>();
@@ -196,10 +201,42 @@ AST_MATCHER(CXXConstructorDecl, expectedConvertingConstructorDecl) {
          isExpectedClass(*ParamTemplate->getTemplatedDecl());
 }
 
+// `expected(const expected<U, G> &)` and `expected(expected<U, G> &&)`.
 auto expectedConvertingConstructor() {
   return cxxConstructExpr(
       expectedConstructor(),
-      hasDeclaration(cxxConstructorDecl(expectedConvertingConstructorDecl())));
+      hasDeclaration(cxxConstructorDecl(isConvertingFromExpectedParam(0))));
+}
+
+// `expected(allocator_arg_t, allocator, ...)`. Only `bsl::expected` has these
+// constructors.
+auto expectedAllocatorExtendedConstructor() {
+  return cxxConstructExpr(
+      expectedConstructor(),
+      hasArgument(0, hasType(namedDecl(hasAnyName("std::allocator_arg_t",
+                                                  "bsl::allocator_arg_t")))));
+}
+
+// Allocator-extended versions of the constructors that are matched by
+// `expectedErrorConstructor`.
+auto expectedAllocatorExtendedErrorConstructor() {
+  return cxxConstructExpr(expectedAllocatorExtendedConstructor(),
+                          hasArgument(2, isErrorStateArgument()));
+}
+
+// `expected(allocator_arg_t, allocator, const expected &)` and
+// `expected(allocator_arg_t, allocator, expected &&)`.
+AST_MATCHER(CXXConstructorDecl, isAllocatorExtendedCopyOrMove) {
+  return Node.getPrimaryTemplate() == nullptr && Node.getNumParams() == 3 &&
+         isExpectedType(Node.getParamDecl(2)->getType().getNonReferenceType());
+}
+
+// Allocator-extended versions of the copy, move and converting constructors.
+auto expectedAllocatorExtendedConvertingConstructor() {
+  return cxxConstructExpr(
+      expectedAllocatorExtendedConstructor(),
+      hasDeclaration(cxxConstructorDecl(anyOf(
+          isConvertingFromExpectedParam(2), isAllocatorExtendedCopyOrMove()))));
 }
 
 // Copy and move assignments are handled by the framework.
@@ -378,13 +415,24 @@ void transferErrorConstructor(const CXXConstructExpr *E,
   constructExpected(*E, State.Env.getBoolLiteralValue(false), State.Env);
 }
 
+/// The new expected holds a value if and only if `Source` does.
+void constructFromExpected(const CXXConstructExpr &E, const Expr &Source,
+                           Environment &Env) {
+  if (BoolValue *HasValueVal =
+          getHasValue(Env, Env.get<RecordStorageLocation>(Source)))
+    constructExpected(E, *HasValueVal, Env);
+}
+
 void transferConvertingConstructor(const CXXConstructExpr *E,
                                    const MatchFinder::MatchResult &,
                                    LatticeTransferState &State) {
-  // The new expected holds a value if and only if the source does.
-  if (BoolValue *HasValueVal = getHasValue(
-          State.Env, State.Env.get<RecordStorageLocation>(*E->getArg(0))))
-    constructExpected(*E, *HasValueVal, State.Env);
+  constructFromExpected(*E, *E->getArg(0), State.Env);
+}
+
+void transferAllocatorExtendedConvertingConstructor(
+    const CXXConstructExpr *E, const MatchFinder::MatchResult &,
+    LatticeTransferState &State) {
+  constructFromExpected(*E, *E->getArg(2), State.Env);
 }
 
 void assignExpected(const CXXOperatorCallExpr &E, BoolValue &HasValueVal,
@@ -460,6 +508,13 @@ auto buildTransferMatchSwitch() {
       // expected::expected (converting)
       .CaseOfCFGStmt<CXXConstructExpr>(expectedConvertingConstructor(),
                                        transferConvertingConstructor)
+      // bsl::expected::expected (allocator, then unexpect_t or unexpected)
+      .CaseOfCFGStmt<CXXConstructExpr>(
+          expectedAllocatorExtendedErrorConstructor(), transferErrorConstructor)
+      // bsl::expected::expected (allocator, then copy, move or converting)
+      .CaseOfCFGStmt<CXXConstructExpr>(
+          expectedAllocatorExtendedConvertingConstructor(),
+          transferAllocatorExtendedConvertingConstructor)
       // expected::expected (value, default, in place)
       .CaseOfCFGStmt<CXXConstructExpr>(expectedConstructor(),
                                        transferValueConstructor)
