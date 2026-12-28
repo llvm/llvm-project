@@ -1,0 +1,175 @@
+## The JVT has SHF_EXECINSTR but contains target addresses, not instructions.
+## Check the table and its users even when -j hides the other section.
+## Use distinct targets for indices 0, 31 and 32. Only the raw entries
+## preserve bit 0 for cm.jt and cm.jalt.
+
+# RUN: yaml2obj %s -o %t
+# RUN: llvm-objdump -d --mattr=+zcmt %t | FileCheck %s --check-prefixes=TEXT,JVT
+# RUN: llvm-objdump -d --mattr=+zcmt -j .text %t | \
+# RUN:   FileCheck %s --check-prefix=TEXT
+# RUN: llvm-objdump -D -j .riscv.jvt %t | FileCheck %s --check-prefix=JVT
+
+# TEXT-LABEL: <_start>:
+# TEXT-NEXT: 1000: a002 cm.jt 0x0 # 0x1008 <foo>
+# TEXT-NEXT: 1002: a07e cm.jt 0x1f # 0x100a <bar>
+# TEXT-NEXT: 1004: a082 cm.jalt 0x20 # 0x1000 <_start>
+# TEXT-NEXT: 1006: a3fe cm.jalt 0xff{{$}}
+
+# JVT-LABEL: Disassembly of section .riscv.jvt:
+# JVT:      00002000 <__jvt_base$>:
+# JVT-NEXT: 2000: 00001009 jvt.jt[0]: foo
+# JVT-NEXT: ...
+# JVT-NEXT: 207c: 0000100a jvt.jt[31]: bar
+# JVT-NEXT: 2080: 00001001 jvt.jalt[32]: _start
+
+## Keep table-relative indices and hide addresses and raw entries.
+# RUN: llvm-objdump -d -j .riscv.jvt --start-address=0x2078 \
+# RUN:   --stop-address=0x2080 --no-show-raw-insn --no-leading-addr -z %t | \
+# RUN:   FileCheck %s --check-prefix=RANGE --match-full-lines
+# RANGE:      <__jvt_base$>:
+# RANGE-NEXT: jvt.jt[30]: <unknown>
+# RANGE-NEXT: jvt.jt[31]: bar
+# RANGE-NOT:  jvt.jalt
+
+## Missing symbols, a mismatched or misaligned base, and a missing table
+## all prevent target annotations. A present table can still be displayed.
+# RUN: llvm-strip --strip-all %t -o - | llvm-objdump -d --mattr=+zcmt - | \
+# RUN:   FileCheck %s --check-prefixes=NO-TARGET,STRIPPED
+# RUN: yaml2obj %s -D BASE=0x2004 | llvm-objdump -d --mattr=+zcmt - | \
+# RUN:   FileCheck %s --check-prefixes=NO-TARGET,BAD-BASE
+# RUN: yaml2obj %s -D ADDR=0x2004 -D BASE=0x2004 | \
+# RUN:   llvm-objdump -d --mattr=+zcmt - | \
+# RUN:   FileCheck %s --check-prefixes=NO-TARGET,BAD-BASE
+# RUN: llvm-objcopy --remove-section=.riscv.jvt %t - | \
+# RUN:   llvm-objdump -d --mattr=+zcmt - | \
+# RUN:   FileCheck %s --check-prefix=NO-TARGET --implicit-check-not=.riscv.jvt
+
+# NO-TARGET: cm.jt 0x0{{$}}
+# NO-TARGET: cm.jalt 0x20{{$}}
+# STRIPPED:  2000: 00001009 jvt.jt[0]: <unknown>
+# STRIPPED:  2080: 00001001 jvt.jalt[32]: <unknown>
+# BAD-BASE:  00001009 jvt.jt[0]: foo
+
+## Unrelocated entries must retain their relocation records in -dr output.
+# RUN: echo '_start: cm.jt 0; .section .riscv.jvt,"ax"; .word foo, bar' | \
+# RUN:   llvm-mc -triple=riscv32 -mattr=+zcmt -filetype=obj | \
+# RUN:   llvm-objdump -dr --mattr=+zcmt - | FileCheck %s --check-prefix=REL
+# REL: cm.jt 0x0{{$}}
+# REL: R_RISCV_32 foo
+# REL: R_RISCV_32 bar
+
+## Xqccmt shares these encodings but has different table semantics.
+# RUN: llvm-objdump -d -j .text --mattr=+experimental-xqccmt %t | \
+# RUN:   FileCheck %s --check-prefix=QC
+# QC: qc.cm.jt 0x0{{$}}
+# QC: qc.cm.jalt 0x20{{$}}
+
+## A table at address 0 must not label padding as __jvt_base$.
+# RUN: yaml2obj %s -D ADDR=0 -D BASE=0 | llvm-objdump -d --mattr=+zcmt - | \
+# RUN:   FileCheck %s --check-prefixes=TEXT,ZERO
+# ZERO:      0: 00001009 jvt.jt[0]: foo
+# ZERO-NEXT: ...
+# ZERO-NEXT: 7c: 0000100a jvt.jt[31]: bar
+
+## Index 255 is valid. Bytes past the end of a full table are data.
+# RUN: yaml2obj %s -D SIZE=0x404 -o %t.full
+# RUN: llvm-objdump -d -z --start-address=0x23fc %t.full | \
+# RUN:   FileCheck %s --check-prefix=LAST
+# LAST:      23fc: 00000000 jvt.jalt[255]: <unknown>
+# LAST-NEXT: 2400: 00 00 00 00
+# LAST-NOT:  jvt.jalt[256]
+
+## Without -z, folding must stop at the end of the table.
+# RUN: llvm-objdump -d --start-address=0x23f8 %t.full | \
+# RUN:   FileCheck %s --check-prefix=FOLD
+# FOLD:      ...
+# FOLD-NEXT: 2400: 00 00 00 00
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_RISCV
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x1000
+    Content: 02A07EA082A0FEA382808280
+  - Name:    .riscv.jvt
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: [[ADDR=0x2000]]
+    Size:    [[SIZE=<none>]]
+## Entries 1-30 are padding, six per line.
+    Content: "09100000\
+              000000000000000000000000000000000000000000000000\
+              000000000000000000000000000000000000000000000000\
+              000000000000000000000000000000000000000000000000\
+              000000000000000000000000000000000000000000000000\
+              000000000000000000000000000000000000000000000000\
+              0A10000001100000"
+Symbols:
+  - Name:    _start
+    Section: .text
+    Value:   0x1000
+  - Name:    foo
+    Section: .text
+    Value:   0x1008
+  - Name:    bar
+    Section: .text
+    Value:   0x100a
+  - Name:    __jvt_base$
+    Section: .riscv.jvt
+    Value:   [[BASE=0x2000]]
+
+## Use all 64 bits of the address and do not discard a valid target at zero.
+## The last two bytes are too short to service the jump to index 2.
+# RUN: yaml2obj --docnum=2 %s | llvm-objdump -d --mattr=+zcmt - | \
+# RUN:   FileCheck %s --check-prefix=RV64
+# RV64:      cm.jt 0x0 # 0x100001000 <high>
+# RV64-NEXT: cm.jt 0x1 # 0x0 <low>
+# RV64-NEXT: cm.jt 0x2{{$}}
+# RV64:      2000: 0000000100001000 jvt.jt[0]: high
+# RV64-NEXT: 2008: 0000000000000000 jvt.jt[1]: low
+# RV64-NEXT: 2010: 12 34
+# RV64-NOT:  jvt.jt[2]
+
+## Table entries use the ELF data byte order.
+# RUN: yaml2obj --docnum=2 %s -D DATA=ELFDATA2MSB -D HIGH=0000000100001000 \
+# RUN:   | llvm-objdump -d -j .riscv.jvt - | FileCheck %s --check-prefix=BE
+# BE: 2000: 0000000100001000 jvt.jt[0]: high
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    [[DATA=ELFDATA2LSB]]
+  Type:    ET_EXEC
+  Machine: EM_RISCV
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0
+    Content: 02A006A00AA0
+  - Name:    .text.high
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x100001000
+    Content: '8280'
+  - Name:    .riscv.jvt
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x2000
+    Content: '[[HIGH=0010000001000000]]00000000000000001234'
+Symbols:
+  - Name:    low
+    Section: .text
+    Value:   0
+  - Name:    high
+    Section: .text.high
+    Value:   0x100001000
+  - Name:    __jvt_base$
+    Section: .riscv.jvt
+    Value:   0x2000

@@ -186,6 +186,12 @@ public:
   evaluateBranch(const MCInst &Inst, uint64_t Addr, uint64_t Size,
                  uint64_t &Target) const;
 
+  /// Return the constant jump table index of a table jump or call, if any.
+  /// Resolving the destination requires the contents of the table.
+  virtual std::optional<unsigned> getTableJumpIndex(const MCInst &Inst) const {
+    return std::nullopt;
+  }
+
   /// Given an instruction tries to get the address of a memory operand. Returns
   /// the address on success.
   virtual std::optional<uint64_t>
