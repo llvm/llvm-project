@@ -71,6 +71,36 @@ func.func @ceildivui_vector4_invalid(%arg0: vector<2xi16>, %arg1: vector<2xi16>)
 
 // -----
 
+func.func @shrui_i8_invalid(%arg0: i8, %arg1: i8) {
+  // expected-error @+2 {{failed to legalize operation 'arith.shrui'}}
+  // expected-error @+1 {{bitwidth emulation is not implemented yet on unsigned op}}
+  %0 = arith.shrui %arg0, %arg1: i8
+  return
+}
+
+// -----
+
+// The GL and CL patterns each report the emulation error.
+func.func @maxui_i8_invalid(%arg0: i8, %arg1: i8) {
+  // expected-error @+3 {{failed to legalize operation 'arith.maxui'}}
+  // expected-error @+2 {{bitwidth emulation is not implemented yet on unsigned op}}
+  // expected-error @+1 {{bitwidth emulation is not implemented yet on unsigned op}}
+  %0 = arith.maxui %arg0, %arg1: i8
+  return
+}
+
+// -----
+
+func.func @minui_vector_invalid(%arg0: vector<2xi16>, %arg1: vector<2xi16>) {
+  // expected-error @+3 {{failed to legalize operation 'arith.minui'}}
+  // expected-error @+2 {{bitwidth emulation is not implemented yet on unsigned op}}
+  // expected-error @+1 {{bitwidth emulation is not implemented yet on unsigned op}}
+  %0 = arith.minui %arg0, %arg1: vector<2xi16>
+  return
+}
+
+// -----
+
 func.func @int_vector_invalid_bitwidth(%arg0: vector<2xi12>) {
   // expected-error @+1 {{failed to legalize operation 'arith.addi'}}
   %0 = arith.addi %arg0, %arg0: vector<2xi12>
