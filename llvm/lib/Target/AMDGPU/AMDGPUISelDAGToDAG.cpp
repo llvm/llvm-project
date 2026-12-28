@@ -2771,9 +2771,6 @@ bool AMDGPUDAGToDAGISel::SelectSMRDBufferSgprImm(SDValue N, SDValue &SOffset,
 bool AMDGPUDAGToDAGISel::SelectMOVRELOffset(SDValue Index,
                                             SDValue &Base,
                                             SDValue &Offset) const {
-  if (!Subtarget->hasMovrel() && !Subtarget->hasVGPRIndexMode())
-    return false;
-
   SDLoc DL(Index);
 
   if (CurDAG->isBaseWithConstantOffset(Index)) {

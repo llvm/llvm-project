@@ -3181,6 +3181,7 @@ multiclass SI_INDIRECT_Pattern <ValueType vt, ValueType eltvt, string VecSize> {
   >;
 }
 
+let SubtargetPredicate = HasMovrelOrVGPRIndexMode in {
 defm : SI_INDIRECT_Pattern <v2f32, f32, "V2">;
 defm : SI_INDIRECT_Pattern<v3f32, f32, "V3">;
 defm : SI_INDIRECT_Pattern <v4f32, f32, "V4">;
@@ -3208,6 +3209,7 @@ defm : SI_INDIRECT_Pattern <v11i32, i32, "V11">;
 defm : SI_INDIRECT_Pattern <v12i32, i32, "V12">;
 defm : SI_INDIRECT_Pattern <v16i32, i32, "V16">;
 defm : SI_INDIRECT_Pattern <v32i32, i32, "V32">;
+} // End SubtargetPredicate = HasMovrelOrVGPRIndexMode
 
 //===----------------------------------------------------------------------===//
 // SAD Patterns
