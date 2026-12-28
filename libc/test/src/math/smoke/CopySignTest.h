@@ -33,6 +33,9 @@ public:
 
     EXPECT_FP_EQ(neg_zero, func(zero, T(-1.0)));
     EXPECT_FP_EQ(zero, func(neg_zero, T(1.0)));
+
+    EXPECT_FP_EQ_WITH_EXCEPTION(T(-1.0), func(T(1.0), neg_zero), 0);
+    EXPECT_FP_EQ_WITH_EXCEPTION(T(1.0), func(T(-1.0), zero), 0);
   }
 
   void testRange(CopySignFunc func) {
