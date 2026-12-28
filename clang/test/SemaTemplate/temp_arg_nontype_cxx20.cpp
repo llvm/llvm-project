@@ -170,6 +170,8 @@ static_assert(C<S1, T1>);
 //   expected-note@#CannotCopy-S1-copy-ctor {{candidate constructor not viable: 1st argument ('const S1') would lose const qualifier}}
 //   expected-note@#CannotCopy-S1-default-ctor {{candidate constructor not viable: requires 0 arguments, but 1 was provided}}
 //   expected-note@#CannotCopy-T1-S1 {{passing argument to parameter here}}
+// expected-error@-8 {{static assertion failed}}
+//   expected-note@-9 {{because 'C<S1, T1>' evaluated to false}}
 
 struct S2 {
   S2() = default; // #CannotCopy-S2-default-ctor
@@ -185,6 +187,8 @@ static_assert(C<S2, T2>);
 //   expected-note@#CannotCopy-S2-copy-ctor {{explicit constructor is not a candidate}}
 //   expected-note@#CannotCopy-S2-default-ctor {{candidate constructor not viable: requires 0 arguments, but 1 was provided}}
 //   expected-note@#CannotCopy-T2-S2 {{passing argument to parameter here}}
+// expected-error@-8 {{static assertion failed}}
+//   expected-note@-9 {{because 'C<S2, T2>' evaluated to false}}
 
 struct S3 {
   S3() = default;
@@ -199,6 +203,8 @@ static_assert(C<S3, T3>);
 //   expected-note@-4 {{while checking the satisfaction of concept 'C<S3, T3>' requested here}}
 //   expected-note@#CannotCopy-C {{non-constexpr constructor 'S3' cannot be used in a constant expression}}
 //   expected-note@#CannotCopy-S3-copy-ctor {{declared here}}
+// expected-error@-7 {{static assertion failed}}
+//   expected-note@-8 {{because 'C<S3, T3>' evaluated to false}}
 
 struct S4 {
   S4() = default;
@@ -229,6 +235,8 @@ static_assert(C<S5, T5>);
 //   expected-note@#CannotCopy-S5 {{copy constructor of 'S5' is implicitly deleted because base class 'Base5' has a deleted copy constructor}}
 //   expected-note@#CannotCopy-Base5-copy-ctor {{'Base5' has been explicitly marked deleted here}}
 //   expected-note@#CannotCopy-T5-S5 {{passing argument to parameter here}}
+// expected-error@-8 {{static assertion failed}}
+//   expected-note@-9 {{because 'C<S5, T5>' evaluated to false}}
 
 template <typename = void>
 struct S6 {
@@ -245,6 +253,8 @@ static_assert(C<S6<>, T6>);
 //   expected-note@-4 {{while checking the satisfaction of concept 'C<S6<>, T6>' requested here}}
 //   expected-note@#CannotCopy-S6-copy-ctor {{'S6' has been explicitly marked deleted here}}
 //   expected-note@#CannotCopy-T6-S6 {{passing argument to parameter here}}
+// expected-error@-7 {{static assertion failed}}
+//   expected-note@-8 {{because 'C<S6<>, T6>' evaluated to false}}
 
 struct Base7 {
   Base7() = default;
@@ -261,6 +271,8 @@ static_assert(C<S7, T7>);
 //   expected-note@#CannotCopy-S7 {{candidate constructor (the implicit copy constructor) not viable: 1st argument ('const S7') would lose const qualifier}}
 //   expected-note@#CannotCopy-S7 {{candidate constructor (the implicit default constructor) not viable: requires 0 arguments, but 1 was provided}}
 //   expected-note@#CannotCopy-T7-S7 {{passing argument to parameter here}}
+// expected-error@-8 {{static assertion failed}}
+//   expected-note@-9 {{because 'C<S7, T7>' evaluated to false}}
 
 template <typename> constexpr bool False = false;
 template <typename T = void>
