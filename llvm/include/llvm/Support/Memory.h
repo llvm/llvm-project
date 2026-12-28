@@ -43,7 +43,6 @@ namespace sys {
   private:
     void *Address;    ///< Address of first byte of memory area
     size_t AllocatedSize; ///< Size, in bytes of the memory area
-    unsigned Flags = 0;
     friend class Memory;
   };
 

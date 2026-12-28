@@ -417,9 +417,6 @@ private:
   /// List of bodies of anonymous macros.
   std::deque<MCAsmMacro> MacroLikeBodies;
 
-  /// Keeps track of how many .macro's have been instantiated.
-  unsigned NumOfMacroInstantiations;
-
   /// The values from the last parsed cpp hash file line comment if any.
   struct CppHashInfoTy {
     StringRef Filename;
@@ -991,8 +988,6 @@ MasmParser::MasmParser(SourceMgr &SM, MCContext &Ctx, MCStreamer &Out,
   initializeDirectiveKindMap();
   PlatformParser->Initialize(*this);
   initializeBuiltinSymbolMaps();
-
-  NumOfMacroInstantiations = 0;
 }
 
 MasmParser::~MasmParser() {
@@ -2787,8 +2782,6 @@ bool MasmParser::handleMacroEntry(const MCAsmMacro *M, SMLoc NameLoc,
   MacroInstantiation *MI = new MacroInstantiation{
       NameLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()};
   ActiveMacros.push_back(MI);
-
-  ++NumOfMacroInstantiations;
 
   // Jump to the macro instantiation and prime the lexer.
   CurBuffer = SrcMgr.AddNewSourceBuffer(std::move(Instantiation), SMLoc());
