@@ -81,3 +81,136 @@ define i32 @frexp_exp_select_isfinite_zero(float %x) {
   %result = select i1 %is_finite, i32 0, i32 %exp
   ret i32 %result
 }
+
+; All three multiplies should be fused into the adds. Both operands of the last
+; fadd are combined into fmas, but only the second one has an fmul as its
+; addend.
+define float @fadd_of_two_fmas(float %a, float %b, float %c, float %d, float %e) {
+; CHECK-LABEL: fadd_of_two_fmas:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    v_fma_f32 v4, v0, v1, v4
+; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; CHECK-NEXT:    v_fmac_f32_e32 v4, v0, v1
+; CHECK-NEXT:    v_fmac_f32_e32 v4, v2, v3
+; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; CHECK-NEXT:    v_mov_b32_e32 v0, v4
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %mul0 = fmul fast float %a, %b
+  %add0 = fadd fast float %mul0, %e
+  %mul1 = fmul fast float %c, %d
+  %add1 = fadd fast float %mul1, %mul0
+  %add2 = fadd fast float %add0, %add1
+  ret float %add2
+}
+
+; Here %mul1 can only be fused by reassociating the last fadd. Without
+; topological sorting that happens before %add0 is combined into an fma.
+define float @fadd_of_two_fmas_mul1_not_contract(float %a, float %b, float %c, float %d, float %e) {
+; CHECK-LABEL: fadd_of_two_fmas_mul1_not_contract:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    v_fma_f32 v4, v0, v1, v4
+; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; CHECK-NEXT:    v_fmac_f32_e32 v4, v2, v3
+; CHECK-NEXT:    v_fmac_f32_e32 v4, v0, v1
+; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; CHECK-NEXT:    v_mov_b32_e32 v0, v4
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %mul0 = fmul contract float %a, %b
+  %add0 = fadd contract float %mul0, %e
+  %mul1 = fmul float %c, %d
+  %add1 = fadd contract float %mul1, %mul0
+  %add2 = fadd reassoc contract float %add0, %add1
+  ret float %add2
+}
+
+; (x * 3.0) * 2.0 +/- y should be a single fma. With topological sorting the
+; multiply by 2.0 has already been canonicalized to (fadd x, x) when its user is
+; visited, so the fma is created by a target combine.
+define float @fadd_of_fmul_two_of_fmul_const(float %x, float %y) {
+; CHECK-LABEL: fadd_of_fmul_two_of_fmul_const:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    v_fmamk_f32 v0, v0, 0x40c00000, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %mul = fmul float %x, 3.0
+  %two = fmul contract float %mul, 2.0
+  %add = fadd reassoc contract float %two, %y
+  ret float %add
+}
+
+define float @fadd_of_fmul_two_of_fmul_const_commuted(float %x, float %y) {
+; CHECK-LABEL: fadd_of_fmul_two_of_fmul_const_commuted:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    v_fmamk_f32 v0, v0, 0x40c00000, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %mul = fmul float %x, 3.0
+  %two = fmul contract float %mul, 2.0
+  %add = fadd reassoc contract float %y, %two
+  ret float %add
+}
+
+define float @fsub_of_fmul_two_of_fmul_const(float %x, float %y) {
+; CHECK-LABEL: fsub_of_fmul_two_of_fmul_const:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    v_fma_f32 v0, v0, 0x40c00000, -v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %mul = fmul float %x, 3.0
+  %two = fmul contract float %mul, 2.0
+  %sub = fsub reassoc contract float %two, %y
+  ret float %sub
+}
+
+define float @fsub_from_fmul_two_of_fmul_const(float %x, float %y) {
+; CHECK-LABEL: fsub_from_fmul_two_of_fmul_const:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    v_fmamk_f32 v0, v0, 0xc0c00000, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %mul = fmul float %x, 3.0
+  %two = fmul contract float %mul, 2.0
+  %sub = fsub reassoc contract float %y, %two
+  ret float %sub
+}
+
+; x * 2.0 - x should be folded to x.
+define float @fsub_of_fmul_two_and_self(float %x) {
+; CHECK-LABEL: fsub_of_fmul_two_and_self:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %two = fmul contract float %x, 2.0
+  %sub = fsub reassoc contract float %two, %x
+  ret float %sub
+}

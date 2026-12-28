@@ -704,10 +704,10 @@ public:
   TimePassesHandler &getTimePasses() { return TimePasses; }
 };
 
-extern template class BlockDataT<EmptyData>;
-extern template class FuncDataT<EmptyData>;
-extern template class IRDataT<EmptyData>;
-extern template class IRComparer<EmptyData>;
+extern template class LLVM_TEMPLATE_ABI BlockDataT<EmptyData>;
+extern template class LLVM_TEMPLATE_ABI FuncDataT<EmptyData>;
+extern template class LLVM_TEMPLATE_ABI IRDataT<EmptyData>;
+extern template class LLVM_TEMPLATE_ABI IRComparer<EmptyData>;
 
 } // namespace llvm
 

@@ -5,7 +5,7 @@ define <2 x i32> @mul_mask_rhs(<2 x i32> %a) {
 ; CHECK-LABEL: mul_mask_rhs:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    mov v0.s[1], wzr
+; CHECK-NEXT:    fmov s0, s0
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-NEXT:    ret
   %r = mul <2 x i32> %a, <i32 1, i32 0>
@@ -16,7 +16,7 @@ define <2 x i32> @mul_mask_lhs(<2 x i32> %a) {
 ; CHECK-LABEL: mul_mask_lhs:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    mov v0.s[1], wzr
+; CHECK-NEXT:    fmov s0, s0
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-NEXT:    ret
   %r = mul <2 x i32> <i32 1, i32 0>, %a
@@ -31,7 +31,7 @@ define <2 x i32> @sdiv_const_vec(<2 x i32> %a) {
 ; CHECK-NEXT:    ldr d1, [x8, :lo12:.LCPI2_1]
 ; CHECK-NEXT:    adrp x8, .LCPI2_0
 ; CHECK-NEXT:    smull v1.2d, v0.2s, v1.2s
-; CHECK-NEXT:    mov v0.s[1], wzr
+; CHECK-NEXT:    fmov s0, s0
 ; CHECK-NEXT:    shrn v1.2s, v1.2d, #32
 ; CHECK-NEXT:    add v0.2s, v1.2s, v0.2s
 ; CHECK-NEXT:    ldr d1, [x8, :lo12:.LCPI2_0]

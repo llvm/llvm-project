@@ -842,6 +842,7 @@ protected:
     // FIXME: __BOOL__ should not be defined under -std=c89.
     Builder.defineMacro("__BOOL__");
     Builder.defineMacro("__COMPILER_VER__", "0x50000000");
+    Builder.defineMacro("__GOFF__");
     Builder.defineMacro("__LONGNAME__");
     Builder.defineMacro("__MVS__");
     Builder.defineMacro("__THW_370__");

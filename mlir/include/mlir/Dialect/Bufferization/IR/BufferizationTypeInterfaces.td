@@ -62,6 +62,10 @@ def Bufferization_BufferLikeTypeInterface
   let description = [{
     Indicates that this type is a buffer type (similarly to a MLIR builtin
     memref) for bufferization purposes.
+
+    `isBufferLike` refines whether a particular instance of the type is
+    buffer-like; `isa<BufferLikeType>` requires both a registered model and
+    this predicate.
   }];
 
   let methods = [
@@ -78,8 +82,23 @@ def Bufferization_BufferLikeTypeInterface
                     "::mlir::Value":$buffer),
       /*methodBody=*/"",
       /*defaultImplementation=*/"return ::mlir::failure();"
+    >,
+    InterfaceMethod<[{
+        Returns whether this instance of the type is a buffer type for
+        bufferization purposes. A type overrides this when only some of its
+        instances are, for example when that depends on its parameters.
+      }],
+      /*retTy=*/"bool",
+      /*methodName=*/"isBufferLike",
+      /*args=*/(ins),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/"return true;"
     >
   ];
+
+  let extraClassOf = [{
+    return $_type.isBufferLike();
+  }];
 }
 
 #endif // BUFFERIZATION_TYPE_INTERFACES

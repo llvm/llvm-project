@@ -102,6 +102,10 @@ class LLVM_ABI LoadStoreVec final : public RegionPass {
   /// Builds a single vector load out of \p Loads. \returns the new load.
   LoadInst *createVectorLoad(BndlRef<Value *> Loads);
 
+  /// Builds a single vector store out of \p Stores with a vector operand \p
+  /// VecOp. \returns the new store.
+  StoreInst *createVectorStore(BndlRef<Value *> Stores, Value *VecOp);
+
   /// \returns true if a vector of type \p FromTy can be unpacked as each
   /// of \p ToTypes.
   template <typename TypeRangeT>

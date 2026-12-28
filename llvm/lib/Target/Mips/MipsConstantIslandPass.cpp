@@ -26,6 +26,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -435,8 +436,10 @@ bool MipsConstantIslandImpl::runOnMachineFunction(MachineFunction &mf) {
   // Perform the initial placement of the constant pool entries.  To start with,
   // we put them all at the end of the function.
   std::vector<MachineInstr*> CPEMIs;
-  if (!MCP->isEmpty())
+  if (!MCP->isEmpty()) {
     doInitialPlacement(CPEMIs);
+    MadeChange = true;
+  }
 
   /// The next UID to take is the first unused one.
   initPICLabelUId(CPEMIs.size());
@@ -1643,6 +1646,7 @@ bool MipsConstantIslandLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 MipsConstantIslandPass::run(MachineFunction &MF,
                             MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   MipsConstantIslandImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

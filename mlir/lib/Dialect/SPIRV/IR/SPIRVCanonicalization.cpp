@@ -140,13 +140,10 @@ struct ArithmeticExtendedBinaryFold final : OpRewritePattern<Op> {
     Value lhs = op.getOperand1();
     Value rhs = op.getOperand2();
 
-    // iaddcarry  (x, 0) = <0, x>
-    // isubborrow (x, 0) = <x, 0>
+    // iaddcarry/isubborrow (x, 0) = <x, 0>
     if (matchPattern(rhs, m_Zero())) {
-      std::array<Value, 2> constituents =
-          IsSub ? std::array{lhs, rhs} : std::array{rhs, lhs};
-      rewriter.replaceOpWithNewOp<spirv::CompositeConstructOp>(op, op.getType(),
-                                                               constituents);
+      rewriter.replaceOpWithNewOp<spirv::CompositeConstructOp>(
+          op, op.getType(), ValueRange{lhs, rhs});
       return success();
     }
 
@@ -394,7 +391,7 @@ OpFoldResult spirv::CompositeExtractOp::fold(FoldAdaptor adaptor) {
   if (auto constructOp =
           compositeOp.getDefiningOp<spirv::CompositeConstructOp>()) {
     auto type = cast<spirv::CompositeType>(constructOp.getType());
-    if (getIndices().size() == 1 &&
+    if (getIndices().size() == 1 && type.hasCompileTimeKnownNumElements() &&
         constructOp.getConstituents().size() == type.getNumElements()) {
       auto i = cast<IntegerAttr>(*getIndices().begin());
       if (i.getValue().getSExtValue() <

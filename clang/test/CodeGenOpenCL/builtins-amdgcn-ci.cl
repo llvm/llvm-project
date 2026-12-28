@@ -1,12 +1,12 @@
 // REQUIRES: amdgpu-registered-target
-// RUN: %clang_cc1 -cl-std=CL2.0 -O0 -triple amdgpu7.01-unknown-unknown -emit-llvm -o - %s | FileCheck %s
-// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -cl-std=CL2.0 -O0 -triple amdgpu7.01-unknown-unknown -emit-llvm -o - %s | FileCheck %s %}
-// RUN: %clang_cc1 -cl-std=CL2.0 -O0 -triple amdgpu8.03-unknown-unknown -emit-llvm -o - %s | FileCheck %s
-// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -cl-std=CL2.0 -O0 -triple amdgpu8.03-unknown-unknown -emit-llvm -o - %s | FileCheck %s %}
-// RUN: %clang_cc1 -cl-std=CL2.0 -O0 -triple amdgpu9.06-unknown-unknown -emit-llvm -o - %s | FileCheck %s
-// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -cl-std=CL2.0 -O0 -triple amdgpu9.06-unknown-unknown -emit-llvm -o - %s | FileCheck %s %}
-// RUN: %clang_cc1 -cl-std=CL2.0 -O0 -triple amdgpu10.10-unknown-unknown -emit-llvm -o - %s | FileCheck %s
-// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -cl-std=CL2.0 -O0 -triple amdgpu10.10-unknown-unknown -emit-llvm -o - %s | FileCheck %s %}
+// RUN: %clang_cc1 -cl-std=CL2.0 -O0 -triple amdgpu7.01-unknown-unknown -emit-llvm -o - %s | FileCheck --check-prefixes=CHECK,WBINVL1 %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -cl-std=CL2.0 -O0 -triple amdgpu7.01-unknown-unknown -emit-llvm -o - %s | FileCheck --check-prefixes=CHECK,WBINVL1 %s %}
+// RUN: %clang_cc1 -cl-std=CL2.0 -O0 -triple amdgpu8.03-unknown-unknown -emit-llvm -o - %s | FileCheck --check-prefixes=CHECK,WBINVL1 %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -cl-std=CL2.0 -O0 -triple amdgpu8.03-unknown-unknown -emit-llvm -o - %s | FileCheck --check-prefixes=CHECK,WBINVL1 %s %}
+// RUN: %clang_cc1 -cl-std=CL2.0 -O0 -triple amdgpu9.06-unknown-unknown -emit-llvm -o - %s | FileCheck --check-prefixes=CHECK,WBINVL1 %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -cl-std=CL2.0 -O0 -triple amdgpu9.06-unknown-unknown -emit-llvm -o - %s | FileCheck --check-prefixes=CHECK,WBINVL1 %s %}
+// RUN: %clang_cc1 -cl-std=CL2.0 -O0 -triple amdgpu10.10-unknown-unknown -emit-llvm -o - %s | FileCheck --check-prefixes=CHECK,NOWBINVL1 %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -cl-std=CL2.0 -O0 -triple amdgpu10.10-unknown-unknown -emit-llvm -o - %s | FileCheck --check-prefixes=CHECK,NOWBINVL1 %s %}
 
 typedef unsigned int uint;
 typedef unsigned long ulong;
@@ -19,10 +19,12 @@ void test_s_dcache_inv_vol()
 }
 
 // CHECK-LABEL: @test_buffer_wbinvl1_vol
-// CHECK: call void @llvm.amdgcn.buffer.wbinvl1.vol()
+// WBINVL1: call void @llvm.amdgcn.buffer.wbinvl1.vol()
+// NOWBINVL1-NOT: @llvm.amdgcn.buffer.wbinvl1.vol
 void test_buffer_wbinvl1_vol()
 {
-  __builtin_amdgcn_buffer_wbinvl1_vol();
+  if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_buffer_wbinvl1_vol))
+    __builtin_amdgcn_buffer_wbinvl1_vol();
 }
 
 // CHECK-LABEL: @test_gws_sema_release_all(

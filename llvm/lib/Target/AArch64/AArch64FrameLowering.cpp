@@ -849,13 +849,25 @@ void AArch64FrameLowering::emitZeroCallUsedRegs(BitVector RegsToZero,
   bool HasFPR = STI.hasFPARMv8();
   for (MCRegister Reg : RegsToZero.set_bits()) {
     if (TRI.isGeneralPurposeRegister(MF, Reg)) {
-      // For GPRs, we only care to clear out the 64-bit register.
-      if (MCRegister XReg = getRegisterOrZero(Reg, HasSVE))
-        GPRsToZero.set(XReg);
-    } else if (HasFPR && AArch64InstrInfo::isFpOrNEON(Reg)) {
-      // For FPRs,
-      if (MCRegister XReg = getRegisterOrZero(Reg, HasSVE))
-        FPRsToZero.set(XReg);
+      // For GPRs, we only care to clear out the 64-bit registers. This also
+      // covers the X registers of a GPR64x8 tuple (e.g. of an ld64b).
+      for (MCPhysReg SubReg : TRI.subregs_inclusive(Reg)) {
+        if (!AArch64::GPR64RegClass.contains(SubReg) &&
+            !AArch64::GPR32RegClass.contains(SubReg))
+          continue;
+        if (MCRegister XReg = getRegisterOrZero(SubReg, HasSVE))
+          GPRsToZero.set(XReg);
+      }
+    } else if (HasFPR) {
+      // For FP/vector registers, clear the full register behind each B/H/S/D/Q
+      // register that Reg contains. This also covers Z registers and register
+      // tuples (e.g. the Q0_Q1 of an ld2), which getRegisterOrZero doesn't map.
+      for (MCPhysReg SubReg : TRI.subregs_inclusive(Reg)) {
+        if (!AArch64InstrInfo::isFpOrNEON(SubReg))
+          continue;
+        if (MCRegister XReg = getRegisterOrZero(SubReg, HasSVE))
+          FPRsToZero.set(XReg);
+      }
     }
   }
 
