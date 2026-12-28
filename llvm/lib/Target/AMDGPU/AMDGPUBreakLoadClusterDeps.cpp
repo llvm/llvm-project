@@ -56,6 +56,7 @@
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
 
@@ -399,47 +400,25 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
 
   // Now, perform the rename between (DefToRename, KillerIns)
 
-  // Find a free reg.
-  //
-  // We track liveness by hand with LiveRegUnits rather than using RegScavenger.
-  // RegScavenger is the wrong tool here because we have additional constraints
-  // on our search that RegScavenger does not support.  We need a register that
-  // is excluded from BannedRegs, which are the registers used by sibling
-  // cluster loads, and does not exceed our occupancy-derived VGPR limit.
-  LiveRegUnits LRU(*TRI);
-  LRU.addLiveOuts(MBB);
-  for (MachineBasicBlock::reverse_iterator LiveRIt = MBB.rbegin();
-       &*LiveRIt != &*KillerIns; ++LiveRIt)
-    if (!LiveRIt->isDebugInstr()) // debug instructions must not affect liveness
-      LRU.stepBackward(*LiveRIt);
-  for (MachineBasicBlock::reverse_iterator AccumIt =
-           KillerIns->getReverseIterator();
-       &*AccumIt != DefToRename; ++AccumIt)
-    if (!AccumIt->isDebugInstr())
-      LRU.accumulate(*AccumIt);
-
-  // Iterate over registers in physical register class
+  // Find a free register of OldReg's class: not live after KillerIns, not used
+  // or defined in (DefToRename, KillerIns], not used by a sibling cluster load
+  // (BannedRegs), and within the occupancy-derived VGPR budget.
   const TargetRegisterClass &DefinedRegClass =
       *TRI->getPhysRegBaseClass(OldReg);
-  // A candidate tuple occupies CandSubregs 32-bit registers starting at its
-  // hardware index, so its highest subreg is index + CandSubregs - 1.  Require
-  // the whole tuple to fit under the budget, not just its first subreg.
-  unsigned CandSubregs =
-      TRI->getRegSizeInBits(DefinedRegClass).getFixedValue() / 32;
-  unsigned I;
-  for (I = 0; I < DefinedRegClass.getRegisters().size(); I++) {
-    if (TRI->getHWRegIndex(DefinedRegClass.getRegisters()[I]) + CandSubregs >
-        OccupancyBudget)
-      continue;
-    if (!MRI->isReserved(DefinedRegClass.getRegisters()[I]) &&
-        LRU.available(DefinedRegClass.getRegisters()[I]) &&
-        !getVGPR32Components(DefinedRegClass.getRegisters()[I])
-             .anyCommon(BannedRegs))
-      break;
-  }
-
-  // Fail if we couldn't find a suitable free register
-  if (I == DefinedRegClass.getRegisters().size())
+  RegScavenger RS;
+  RS.enterBasicBlockEnd(MBB);
+  RS.backward(std::next(MachineBasicBlock::iterator(KillerIns)));
+  // The scavenger only knows liveness, so mark the individual 32-bit VGPRs we
+  // can't use as used: those at or above the budget and those in BannedRegs.
+  // Marking whole candidate tuples instead would also block every tuple that
+  // merely overlaps them.
+  for (unsigned Idx = 0; Idx < NumVGPR32; ++Idx)
+    if (Idx >= OccupancyBudget || BannedRegs.test(Idx))
+      RS.setRegUsed(AMDGPU::VGPR0 + Idx);
+  Register NewBaseReg = RS.scavengeRegisterBackwards(
+      DefinedRegClass, std::next(MachineBasicBlock::iterator(DefToRename)),
+      /*RestoreAfter=*/false, /*SPAdj=*/0, /*AllowSpill=*/false);
+  if (!NewBaseReg)
     return false;
 
   auto renameRegisters = [&](bool DryRun) {
@@ -450,7 +429,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
           DefToRename->getOperand(Op).isDef() &&
           TRI->regsOverlap(DefToRename->getOperand(Op).getReg(), OldReg)) {
         Register NewDef =
-            renameRegister(OldReg, DefinedRegClass.getRegisters()[I],
+            renameRegister(OldReg, NewBaseReg,
                            DefToRename->getOperand(Op).getReg());
         if (!DryRun) {
           DefToRename->getOperand(Op).setReg(NewDef);
@@ -469,10 +448,10 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
             TRI->regsOverlap(RenameIt->getOperand(Op).getReg(), OldReg) &&
             (RenameIt->getOperand(Op).isDef() ||
              RedefinedRegs.anyCommon(getVGPR32Components(
-                 renameRegister(OldReg, DefinedRegClass.getRegisters()[I],
+                 renameRegister(OldReg, NewBaseReg,
                                 RenameIt->getOperand(Op).getReg()))))) {
           Register NewReg =
-              renameRegister(OldReg, DefinedRegClass.getRegisters()[I],
+              renameRegister(OldReg, NewBaseReg,
                              RenameIt->getOperand(Op).getReg());
           // A use is renamed once any part of it is redefined in the window,
           // so every part must be: an in-place update can read a register pair
@@ -495,7 +474,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
           TRI->regsOverlap(KillerIns->getOperand(Op).getReg(), OldReg)) {
         if (!DryRun) {
           KillerIns->getOperand(Op).setReg(
-              renameRegister(OldReg, DefinedRegClass.getRegisters()[I],
+              renameRegister(OldReg, NewBaseReg,
                              KillerIns->getOperand(Op).getReg()));
           KillerIns->getOperand(Op).setIsRenamable(true);
         } else if (!KillerIns->getOperand(Op).isRenamable())
