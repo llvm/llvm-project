@@ -33,16 +33,12 @@ define void @bork(ptr nocapture align 4 %dst) nounwind {
 ;
 ; SLOW_64-LABEL: bork:
 ; SLOW_64:       # %bb.0:
-; SLOW_64-NEXT:    movq $0, 72(%rdi)
-; SLOW_64-NEXT:    movq $0, 64(%rdi)
-; SLOW_64-NEXT:    movq $0, 56(%rdi)
-; SLOW_64-NEXT:    movq $0, 48(%rdi)
-; SLOW_64-NEXT:    movq $0, 40(%rdi)
-; SLOW_64-NEXT:    movq $0, 32(%rdi)
-; SLOW_64-NEXT:    movq $0, 24(%rdi)
-; SLOW_64-NEXT:    movq $0, 16(%rdi)
-; SLOW_64-NEXT:    movq $0, 8(%rdi)
-; SLOW_64-NEXT:    movq $0, (%rdi)
+; SLOW_64-NEXT:    xorps %xmm0, %xmm0
+; SLOW_64-NEXT:    movups %xmm0, 64(%rdi)
+; SLOW_64-NEXT:    movups %xmm0, 48(%rdi)
+; SLOW_64-NEXT:    movups %xmm0, 32(%rdi)
+; SLOW_64-NEXT:    movups %xmm0, 16(%rdi)
+; SLOW_64-NEXT:    movups %xmm0, (%rdi)
 ; SLOW_64-NEXT:    retq
   call void @llvm.memset.p0.i64(ptr align 4 %dst, i8 0, i64 80, i1 false)
   ret void

@@ -878,8 +878,8 @@ define void @call_many_leading_args(PrimTy %x) nounwind {
 ; CHECK-MSVC64-I128-NEXT:    subq $72, %rsp
 ; CHECK-MSVC64-I128-NEXT:    movq %rdx, 56(%rsp)
 ; CHECK-MSVC64-I128-NEXT:    movq %rcx, 48(%rsp)
-; CHECK-MSVC64-I128-NEXT:    movq $0, 40(%rsp)
-; CHECK-MSVC64-I128-NEXT:    movq $0, 32(%rsp)
+; CHECK-MSVC64-I128-NEXT:    xorps %xmm0, %xmm0
+; CHECK-MSVC64-I128-NEXT:    movups %xmm0, 32(%rsp)
 ; CHECK-MSVC64-I128-NEXT:    xorl %ecx, %ecx
 ; CHECK-MSVC64-I128-NEXT:    xorl %edx, %edx
 ; CHECK-MSVC64-I128-NEXT:    xorl %r8d, %r8d
@@ -913,8 +913,8 @@ define void @call_many_leading_args(PrimTy %x) nounwind {
 ; CHECK-MINGW-I128-NEXT:    subq $72, %rsp
 ; CHECK-MINGW-I128-NEXT:    movq %rdx, 56(%rsp)
 ; CHECK-MINGW-I128-NEXT:    movq %rcx, 48(%rsp)
-; CHECK-MINGW-I128-NEXT:    movq $0, 40(%rsp)
-; CHECK-MINGW-I128-NEXT:    movq $0, 32(%rsp)
+; CHECK-MINGW-I128-NEXT:    xorps %xmm0, %xmm0
+; CHECK-MINGW-I128-NEXT:    movups %xmm0, 32(%rsp)
 ; CHECK-MINGW-I128-NEXT:    xorl %ecx, %ecx
 ; CHECK-MINGW-I128-NEXT:    xorl %edx, %edx
 ; CHECK-MINGW-I128-NEXT:    xorl %r8d, %r8d

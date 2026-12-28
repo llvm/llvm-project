@@ -1568,35 +1568,20 @@ define i1 @subcarry_ult_2x128(i128 %x0, i128 %x1, i128 %y0, i128 %y1) nounwind {
 
 ; i256 borrow chain - exercises the non-simple EVT path (i256->i128->i64/i32).
 define i1 @subcarry_ult_2x256(i256 %x0, i256 %x1, i256 %y0, i256 %y1) nounwind {
-; X64-SSE2-LABEL: subcarry_ult_2x256:
-; X64-SSE2:       # %bb.0:
-; X64-SSE2-NEXT:    movq 16(%rsp), %rax
-; X64-SSE2-NEXT:    movq 8(%rsp), %r10
-; X64-SSE2-NEXT:    cmpq 24(%rsp), %rdi
-; X64-SSE2-NEXT:    sbbq 32(%rsp), %rsi
-; X64-SSE2-NEXT:    sbbq 40(%rsp), %rdx
-; X64-SSE2-NEXT:    sbbq 48(%rsp), %rcx
-; X64-SSE2-NEXT:    sbbq 56(%rsp), %r8
-; X64-SSE2-NEXT:    sbbq 64(%rsp), %r9
-; X64-SSE2-NEXT:    sbbq 72(%rsp), %r10
-; X64-SSE2-NEXT:    sbbq 80(%rsp), %rax
-; X64-SSE2-NEXT:    setb %al
-; X64-SSE2-NEXT:    retq
-;
-; X64-AVX512-LABEL: subcarry_ult_2x256:
-; X64-AVX512:       # %bb.0:
-; X64-AVX512-NEXT:    movq 8(%rsp), %rax
-; X64-AVX512-NEXT:    movq 16(%rsp), %r10
-; X64-AVX512-NEXT:    cmpq 24(%rsp), %rdi
-; X64-AVX512-NEXT:    sbbq 32(%rsp), %rsi
-; X64-AVX512-NEXT:    sbbq 40(%rsp), %rdx
-; X64-AVX512-NEXT:    sbbq 48(%rsp), %rcx
-; X64-AVX512-NEXT:    sbbq 56(%rsp), %r8
-; X64-AVX512-NEXT:    sbbq 64(%rsp), %r9
-; X64-AVX512-NEXT:    sbbq 72(%rsp), %rax
-; X64-AVX512-NEXT:    sbbq 80(%rsp), %r10
-; X64-AVX512-NEXT:    setb %al
-; X64-AVX512-NEXT:    retq
+; X64-LABEL: subcarry_ult_2x256:
+; X64:       # %bb.0:
+; X64-NEXT:    movq 8(%rsp), %rax
+; X64-NEXT:    movq 16(%rsp), %r10
+; X64-NEXT:    cmpq 24(%rsp), %rdi
+; X64-NEXT:    sbbq 32(%rsp), %rsi
+; X64-NEXT:    sbbq 40(%rsp), %rdx
+; X64-NEXT:    sbbq 48(%rsp), %rcx
+; X64-NEXT:    sbbq 56(%rsp), %r8
+; X64-NEXT:    sbbq 64(%rsp), %r9
+; X64-NEXT:    sbbq 72(%rsp), %rax
+; X64-NEXT:    sbbq 80(%rsp), %r10
+; X64-NEXT:    setb %al
+; X64-NEXT:    retq
 ;
 ; X86-LABEL: subcarry_ult_2x256:
 ; X86:       # %bb.0:

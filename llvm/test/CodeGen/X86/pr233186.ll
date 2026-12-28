@@ -11,8 +11,8 @@ define <2 x i128> @PR233186(<2 x i128> %x, <2 x i128> %a) nounwind {
 ; SSE2-NEXT:    movq %rcx, %r9
 ; SSE2-NEXT:    movq %rdi, %rax
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r11
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rbx
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rdi
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rbx
 ; SSE2-NEXT:    movl %r10d, %ecx
 ; SSE2-NEXT:    shrdq %cl, %rdx, %rsi
 ; SSE2-NEXT:    movl %edi, %ecx
@@ -28,11 +28,11 @@ define <2 x i128> @PR233186(<2 x i128> %x, <2 x i128> %a) nounwind {
 ; SSE2-NEXT:    cmovneq %rdx, %rsi
 ; SSE2-NEXT:    cmovneq %r14, %rdx
 ; SSE2-NEXT:    cmpq $128, %r10
-; SSE2-NEXT:    sbbq $0, %rbx
+; SSE2-NEXT:    sbbq $0, %r11
 ; SSE2-NEXT:    cmovaeq %r14, %rsi
 ; SSE2-NEXT:    cmovaeq %r14, %rdx
 ; SSE2-NEXT:    cmpq $128, %rdi
-; SSE2-NEXT:    sbbq $0, %r11
+; SSE2-NEXT:    sbbq $0, %rbx
 ; SSE2-NEXT:    cmovaeq %r14, %r9
 ; SSE2-NEXT:    cmovaeq %r14, %r8
 ; SSE2-NEXT:    movq %r8, 24(%rax)

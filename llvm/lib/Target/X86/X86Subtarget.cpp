@@ -256,6 +256,7 @@ void X86Subtarget::initSubtargetFeatures(StringRef CPU, StringRef TuneCPU,
   if (CPU.empty())
     CPU = "generic";
 
+  bool HasDefaultTuneCPU = TuneCPU.empty();
   if (TuneCPU.empty())
     TuneCPU = "i586"; // FIXME: "generic" is more modern than llc tests expect.
 
@@ -275,6 +276,13 @@ void X86Subtarget::initSubtargetFeatures(StringRef CPU, StringRef TuneCPU,
 
   // Parse features string and set the CPU.
   ParseSubtargetFeatures(CPU, TuneCPU, FullFS);
+
+  // The i586 fallback tuning marks unaligned 16-byte accesses as slow, which
+  // prevents merging 64-bit loads/stores into SSE2 instructions. Ignore that
+  // when TuneCPU was defaulted, unless slow-unaligned-mem-16 was explicitly
+  // requested.
+  if (HasDefaultTuneCPU && Is64Bit && !FS.contains("slow-unaligned-mem-16"))
+    IsUnalignedMem16Slow = false;
 
   // All CPUs that implement SSE4.2 or SSE4A support unaligned accesses of
   // 16-bytes and under that are reasonably fast. These features were

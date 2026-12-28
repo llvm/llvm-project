@@ -172,13 +172,10 @@ define void @large_caller_new_value(%twenty_bytes* byval(%twenty_bytes) align 4 
 ;
 ; X64-LABEL: large_caller_new_value:
 ; X64:       # %bb.0: # %entry
-; X64-NEXT:    movabs rax, 4294967296
-; X64-NEXT:    mov qword ptr [rsp - 20], rax
-; X64-NEXT:    movabs rcx, 12884901890
-; X64-NEXT:    mov qword ptr [rsp - 12], rcx
+; X64-NEXT:    movaps {{.*#+}} xmm0 = [0,1,2,3]
+; X64-NEXT:    movups xmmword ptr [rsp - 20], xmm0
 ; X64-NEXT:    mov dword ptr [rsp - 4], 4
-; X64-NEXT:    mov qword ptr [rsp + 8], rax
-; X64-NEXT:    mov qword ptr [rsp + 16], rcx
+; X64-NEXT:    movaps xmmword ptr [rsp + 8], xmm0
 ; X64-NEXT:    mov dword ptr [rsp + 24], 4
 ; X64-NEXT:    jmp large_callee@PLT # TAILCALL
 entry:
@@ -248,24 +245,18 @@ define void @swap_byvals(%twenty_bytes* byval(%twenty_bytes) align 4 %a, %twenty
 ;
 ; X64-LABEL: swap_byvals:
 ; X64:       # %bb.0: # %entry
-; X64-NEXT:    movaps xmm0, xmmword ptr [rsp + 8]
-; X64-NEXT:    movaps xmmword ptr [rsp - 56], xmm0
 ; X64-NEXT:    mov eax, dword ptr [rsp + 24]
 ; X64-NEXT:    mov dword ptr [rsp - 40], eax
+; X64-NEXT:    movaps xmm0, xmmword ptr [rsp + 8]
+; X64-NEXT:    movaps xmmword ptr [rsp - 56], xmm0
 ; X64-NEXT:    mov ecx, dword ptr [rsp + 48]
 ; X64-NEXT:    mov dword ptr [rsp - 8], ecx
-; X64-NEXT:    mov rdx, qword ptr [rsp + 32]
-; X64-NEXT:    mov rsi, qword ptr [rsp + 40]
-; X64-NEXT:    mov qword ptr [rsp - 16], rsi
-; X64-NEXT:    mov qword ptr [rsp - 24], rdx
-; X64-NEXT:    mov qword ptr [rsp + 8], rdx
-; X64-NEXT:    mov qword ptr [rsp + 16], rsi
+; X64-NEXT:    movups xmm1, xmmword ptr [rsp + 32]
+; X64-NEXT:    movaps xmmword ptr [rsp - 24], xmm1
+; X64-NEXT:    movaps xmmword ptr [rsp + 8], xmm1
 ; X64-NEXT:    mov dword ptr [rsp + 24], ecx
+; X64-NEXT:    movups xmmword ptr [rsp + 32], xmm0
 ; X64-NEXT:    mov dword ptr [rsp + 48], eax
-; X64-NEXT:    mov rax, qword ptr [rsp - 56]
-; X64-NEXT:    mov rcx, qword ptr [rsp - 48]
-; X64-NEXT:    mov qword ptr [rsp + 32], rax
-; X64-NEXT:    mov qword ptr [rsp + 40], rcx
 ; X64-NEXT:    jmp two_byvals_callee@PLT # TAILCALL
 entry:
   musttail call void @two_byvals_callee(%twenty_bytes* byval(%twenty_bytes) align 4 %b, %twenty_bytes* byval(%twenty_bytes) align 4 %a)
@@ -341,10 +332,8 @@ define void @large_caller_from_global(%twenty_bytes* byval(%twenty_bytes) align 
 ; X64-NEXT:    mov rax, qword ptr [rip + large_global@GOTPCREL]
 ; X64-NEXT:    mov ecx, dword ptr [rax + 16]
 ; X64-NEXT:    mov dword ptr [rsp + 24], ecx
-; X64-NEXT:    mov rcx, qword ptr [rax]
-; X64-NEXT:    mov rax, qword ptr [rax + 8]
-; X64-NEXT:    mov qword ptr [rsp + 16], rax
-; X64-NEXT:    mov qword ptr [rsp + 8], rcx
+; X64-NEXT:    movups xmm0, xmmword ptr [rax]
+; X64-NEXT:    movaps xmmword ptr [rsp + 8], xmm0
 ; X64-NEXT:    jmp large_callee@PLT # TAILCALL
 entry:
   musttail call void @large_callee(%twenty_bytes* byval(%twenty_bytes) align 4 @large_global)

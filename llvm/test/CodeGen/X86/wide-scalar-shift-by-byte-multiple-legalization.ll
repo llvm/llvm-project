@@ -2717,159 +2717,145 @@ define void @lshr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-NO-SHLD-NO-BMI2-SSE2-LABEL: lshr_32bytes:
 ; X64-NO-SHLD-NO-BMI2-SSE2:       # %bb.0:
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rcx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rsi,8), %eax
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rcx,8), %eax
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andb $24, %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl %sil, %edi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andb $24, %cl
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl %cl, %edi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rdi), %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rdi), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rdi), %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r11,%r11), %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r10, %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r9, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r9,%r9), %r10
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r8, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r8, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rdi), %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -40(%rsp,%rdi), %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r11, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r8, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r11, %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r9, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rdi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 16(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, (%rdx)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-LABEL: lshr_32bytes:
 ; X64-HAVE-SHLD-NO-BMI2-SSE2:       # %bb.0:
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rsi,8), %ecx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %eax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rax,8), %ecx
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andb $24, %sil
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl %sil, %eax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax), %rsi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %rsi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andb $24, %al
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl %al, %eax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax), %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax), %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax), %rax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r9
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    # kill: def $cl killed $cl killed $ecx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, 24(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, (%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 24(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-LABEL: lshr_32bytes:
 ; X64-NO-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rsi,8), %r9d
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %eax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rax,8), %ecx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %r9d, %eax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %sil
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl %sil, %ecx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rcx), %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rcx), %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rsi, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %r9b
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %r9, %r10, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r8, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, -72(%rsp,%rcx), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %rsi, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %r9, %rsi, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r8, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rdi, %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rcx), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rcx,%rcx), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %r9, %r8, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rdi, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rcx, %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %ecx, %esi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %al
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl %al, %eax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, -72(%rsp,%rax), %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %cl
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax), %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax), %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r8,%r8), %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r10, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rdi, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r9, %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax), %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rax,%rax), %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r11, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rdi, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r8, %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r9, %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r9, %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rdi, %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %rax, %rax
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 24(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, (%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, 16(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, (%rdx)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-LABEL: lshr_32bytes:
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rsi,8), %ecx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %eax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rax,8), %ecx
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %sil
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl %sil, %eax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax), %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rcx, %rax, %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %al
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl %al, %eax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax), %rsi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax), %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, %r8
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r8
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax), %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rcx, %rsi, %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 24(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, (%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-NO-BMI2-SSE4-LABEL: lshr_32bytes:
@@ -4174,162 +4160,148 @@ define void @lshr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; X64-NO-SHLD-NO-BMI2-SSE2-LABEL: lshr_32bytes_dwordOff:
 ; X64-NO-SHLD-NO-BMI2-SSE2:       # %bb.0:
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rcx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %eax
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %ecx, %eax
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlb $5, %al
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andb $6, %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl %sil, %edi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andb $6, %cl
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl %cl, %edi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rdi,4), %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rdi,4), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rdi,4), %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r11,%r11), %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r10, %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r9, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r9,%r9), %r10
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r8, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r8, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rdi,4), %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -40(%rsp,%rdi,4), %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r11, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r8, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r11, %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r9, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rdi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 16(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, (%rdx)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-LABEL: lshr_32bytes_dwordOff:
 ; X64-HAVE-SHLD-NO-BMI2-SSE2:       # %bb.0:
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %eax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shlb $5, %cl
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andb $6, %sil
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl %sil, %eax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax,4), %rsi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax,4), %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax,4), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax,4), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %rsi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, 24(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, (%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andb $6, %al
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl %al, %eax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax,4), %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax,4), %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax,4), %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax,4), %rax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 24(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-LABEL: lshr_32bytes_dwordOff:
 ; X64-NO-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %esi, %r9d
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlb $5, %r9b
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %eax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlb $5, %cl
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %r9d, %eax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $6, %sil
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl %sil, %ecx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rcx,4), %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rcx,4), %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rsi, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %r9b
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %r9, %r10, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r8, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, -72(%rsp,%rcx,4), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %rsi, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %r9, %rsi, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r8, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rdi, %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rcx,4), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rcx,%rcx), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %r9, %r8, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rdi, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rcx, %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %ecx, %esi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $6, %al
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl %al, %eax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, -72(%rsp,%rax,4), %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %cl
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax,4), %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax,4), %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r8,%r8), %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r10, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rdi, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r9, %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax,4), %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rax,%rax), %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r11, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rdi, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r8, %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r9, %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r9, %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rdi, %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %rax, %rax
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 24(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, (%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, 16(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, (%rdx)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-LABEL: lshr_32bytes_dwordOff:
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %eax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shlb $5, %cl
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $6, %sil
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl %sil, %eax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax,4), %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax,4), %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax,4), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax,4), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rcx, %rax, %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $6, %al
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl %al, %eax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax,4), %rsi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax,4), %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, %r8
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r8
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax,4), %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax,4), %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rcx, %rsi, %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 24(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, (%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-NO-BMI2-SSE4-LABEL: lshr_32bytes_dwordOff:
@@ -4732,27 +4704,19 @@ define void @lshr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 define void @lshr_32bytes_qwordOff(ptr %src.ptr, ptr %qwordOff.ptr, ptr %dst) nounwind {
 ; X64-SSE2-LABEL: lshr_32bytes_qwordOff:
 ; X64-SSE2:       # %bb.0:
-; X64-SSE2-NEXT:    movq (%rdi), %rax
-; X64-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-SSE2-NEXT:    movzbl (%rsi), %eax
+; X64-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    andl $3, %esi
-; X64-SSE2-NEXT:    movq -72(%rsp,%rsi,8), %rax
-; X64-SSE2-NEXT:    movq -64(%rsp,%rsi,8), %rcx
-; X64-SSE2-NEXT:    movq -48(%rsp,%rsi,8), %rdi
-; X64-SSE2-NEXT:    movq -56(%rsp,%rsi,8), %rsi
-; X64-SSE2-NEXT:    movq %rsi, 16(%rdx)
-; X64-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-SSE2-NEXT:    movq %rax, (%rdx)
-; X64-SSE2-NEXT:    movq %rcx, 8(%rdx)
+; X64-SSE2-NEXT:    andl $3, %eax
+; X64-SSE2-NEXT:    movups -72(%rsp,%rax,8), %xmm0
+; X64-SSE2-NEXT:    movups -56(%rsp,%rax,8), %xmm1
+; X64-SSE2-NEXT:    movups %xmm1, 16(%rdx)
+; X64-SSE2-NEXT:    movups %xmm0, (%rdx)
 ; X64-SSE2-NEXT:    retq
 ;
 ; X64-SSE42-LABEL: lshr_32bytes_qwordOff:
@@ -4901,46 +4865,41 @@ define void @lshr_32bytes_qwordOff(ptr %src.ptr, ptr %qwordOff.ptr, ptr %dst) no
 define void @shl_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-NO-SHLD-NO-BMI2-SSE2-LABEL: shl_32bytes:
 ; X64-NO-SHLD-NO-BMI2-SSE2:       # %bb.0:
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rcx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rsi,8), %eax
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rcx,8), %eax
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andb $24, %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    negb %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movsbq %sil, %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -32(%rsp,%rdi), %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -24(%rsp,%rdi), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andb $24, %cl
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    negb %cl
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movsbq %cl, %rdi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -16(%rsp,%rdi), %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r11
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -24(%rsp,%rdi), %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r8, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -40(%rsp,%rdi), %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -32(%rsp,%rdi), %rdi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r10, %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -8(%rsp,%rdi), %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -16(%rsp,%rdi), %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r10, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r9, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rdi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r9
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r9
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r9
@@ -4948,117 +4907,106 @@ define void @shl_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, (%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, 16(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 24(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, 8(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, 16(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 24(%rdx)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-LABEL: shl_32bytes:
 ; X64-HAVE-SHLD-NO-BMI2-SSE2:       # %bb.0:
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rsi,8), %ecx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %eax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rax,8), %ecx
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andb $24, %sil
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    negb %sil
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movsbq %sil, %rax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andb $24, %al
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    negb %al
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movsbq %al, %rax
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -24(%rsp,%rax), %rsi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -16(%rsp,%rax), %rdi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %rsi, %rdi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -40(%rsp,%rax), %r8
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -32(%rsp,%rax), %rax
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %rax, %rsi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %r8, %rax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r9
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    # kill: def $cl killed $cl killed $ecx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %r8, %rax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, 8(%rdx)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, (%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-LABEL: shl_32bytes:
 ; X64-NO-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rsi,8), %r9d
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %eax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rax,8), %ecx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %r9d, %eax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %sil
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    negb %sil
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movsbq %sil, %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -40(%rsp,%rcx), %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -32(%rsp,%rcx), %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rax, %rdi, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %r9b
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rax, %rsi, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %r9, %rsi, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r8, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rax, -16(%rsp,%rcx), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -24(%rsp,%rcx), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rax, %rcx, %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %r9, %rcx, %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r8, %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %ecx, %esi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %al
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    negb %al
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movsbq %al, %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, -16(%rsp,%rax), %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %cl
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -24(%rsp,%rax), %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, %r8, %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rcx, %r8, %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rdi, %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -40(%rsp,%rax), %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -32(%rsp,%rax), %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, %rax, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rcx, %rax, %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r9, %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, %rdi, %rsi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %r9, %rdi, %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rax, %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, (%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, 16(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, 24(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rcx, %rdi, %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r10, %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, (%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 16(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 24(%rdx)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-LABEL: shl_32bytes:
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rsi,8), %ecx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %eax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rax,8), %ecx
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %sil
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    negb %sil
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movsbq %sil, %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %al
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    negb %al
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movsbq %al, %rax
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -24(%rsp,%rax), %rsi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -16(%rsp,%rax), %rdi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %rsi, %rdi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -40(%rsp,%rax), %r8
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -32(%rsp,%rax), %rax
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %rax, %rsi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r8, %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    # kill: def $cl killed $cl killed $rcx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %r8, %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r8, %rcx
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 8(%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, (%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 8(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-NO-BMI2-SSE4-LABEL: shl_32bytes:
@@ -6399,48 +6347,43 @@ define void @shl_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 define void @shl_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) nounwind {
 ; X64-NO-SHLD-NO-BMI2-SSE2-LABEL: shl_32bytes_dwordOff:
 ; X64-NO-SHLD-NO-BMI2-SSE2:       # %bb.0:
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rcx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %eax
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %ecx, %eax
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlb $5, %al
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlb $2, %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andb $24, %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    negb %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movsbq %sil, %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -32(%rsp,%rdi), %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -24(%rsp,%rdi), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlb $2, %cl
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andb $24, %cl
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    negb %cl
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movsbq %cl, %rdi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -16(%rsp,%rdi), %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r11
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -24(%rsp,%rdi), %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r8, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -40(%rsp,%rdi), %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -32(%rsp,%rdi), %rdi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r10, %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -8(%rsp,%rdi), %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -16(%rsp,%rdi), %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r10, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r9, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rdi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r9
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r9
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r9
@@ -6448,122 +6391,111 @@ define void @shl_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) nou
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, (%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, 16(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 24(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, 8(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, 16(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 24(%rdx)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-LABEL: shl_32bytes_dwordOff:
 ; X64-HAVE-SHLD-NO-BMI2-SSE2:       # %bb.0:
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %eax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shlb $5, %cl
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shlb $2, %sil
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andb $24, %sil
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    negb %sil
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movsbq %sil, %rax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shlb $2, %al
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andb $24, %al
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    negb %al
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movsbq %al, %rax
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -24(%rsp,%rax), %rsi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -16(%rsp,%rax), %rdi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %rsi, %rdi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -40(%rsp,%rax), %r8
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -32(%rsp,%rax), %rax
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %rax, %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r9
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %r8, %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, 8(%rdx)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, (%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-LABEL: shl_32bytes_dwordOff:
 ; X64-NO-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %esi, %eax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlb $5, %al
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %eax
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlb $2, %sil
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %sil
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    negb %sil
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movsbq %sil, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -40(%rsp,%rsi), %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -32(%rsp,%rsi), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r8, %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %al
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %rdi, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rdi, %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r9, %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, -16(%rsp,%rsi), %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -24(%rsp,%rsi), %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %rsi, %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rsi, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r9, %rsi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlb $5, %cl
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %ecx, %esi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlb $2, %al
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %al
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    negb %al
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movsbq %al, %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, -16(%rsp,%rax), %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %cl
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -24(%rsp,%rax), %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, %r8, %r9
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %r8, %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rcx, %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, (%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rcx, %r8, %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rdi, %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -40(%rsp,%rax), %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -32(%rsp,%rax), %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, %rax, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rcx, %rax, %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r9, %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, %rdi, %rsi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rcx, %rdi, %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r10, %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, (%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, 8(%rdx)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 16(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 24(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 24(%rdx)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-LABEL: shl_32bytes_dwordOff:
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %eax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shlb $5, %cl
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shlb $2, %sil
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %sil
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    negb %sil
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movsbq %sil, %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shlb $2, %al
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %al
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    negb %al
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movsbq %al, %rax
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -24(%rsp,%rax), %rsi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -16(%rsp,%rax), %rdi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %rsi, %rdi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -40(%rsp,%rax), %r8
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -32(%rsp,%rax), %rax
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %rax, %rsi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r8, %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    # kill: def $cl killed $cl killed $rcx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %r8, %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r8, %rcx
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 8(%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, (%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 8(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-NO-BMI2-SSE4-LABEL: shl_32bytes_dwordOff:
@@ -6987,30 +6919,22 @@ define void @shl_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) nou
 define void @shl_32bytes_qwordOff(ptr %src.ptr, ptr %qwordOff.ptr, ptr %dst) nounwind {
 ; X64-SSE2-LABEL: shl_32bytes_qwordOff:
 ; X64-SSE2:       # %bb.0:
-; X64-SSE2-NEXT:    movq (%rdi), %rax
-; X64-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-SSE2-NEXT:    movq 24(%rdi), %rdi
-; X64-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-SSE2-NEXT:    movzbl (%rsi), %eax
+; X64-SSE2-NEXT:    xorps %xmm2, %xmm2
+; X64-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    shlb $3, %sil
-; X64-SSE2-NEXT:    andb $24, %sil
-; X64-SSE2-NEXT:    negb %sil
-; X64-SSE2-NEXT:    movsbq %sil, %rax
-; X64-SSE2-NEXT:    movq -40(%rsp,%rax), %rcx
-; X64-SSE2-NEXT:    movq -32(%rsp,%rax), %rsi
-; X64-SSE2-NEXT:    movq -16(%rsp,%rax), %rdi
-; X64-SSE2-NEXT:    movq -24(%rsp,%rax), %rax
-; X64-SSE2-NEXT:    movq %rax, 16(%rdx)
-; X64-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-SSE2-NEXT:    movq %rcx, (%rdx)
-; X64-SSE2-NEXT:    movq %rsi, 8(%rdx)
+; X64-SSE2-NEXT:    shlb $3, %al
+; X64-SSE2-NEXT:    andb $24, %al
+; X64-SSE2-NEXT:    negb %al
+; X64-SSE2-NEXT:    movsbq %al, %rax
+; X64-SSE2-NEXT:    movups -40(%rsp,%rax), %xmm0
+; X64-SSE2-NEXT:    movups -24(%rsp,%rax), %xmm1
+; X64-SSE2-NEXT:    movups %xmm1, 16(%rdx)
+; X64-SSE2-NEXT:    movups %xmm0, (%rdx)
 ; X64-SSE2-NEXT:    retq
 ;
 ; X64-SSE42-LABEL: shl_32bytes_qwordOff:
@@ -7175,16 +7099,14 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-NO-SHLD-NO-BMI2-SSE2-LABEL: ashr_32bytes:
 ; X64-NO-SHLD-NO-BMI2-SSE2:       # %bb.0:
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rcx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %rcx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rsi,8), %eax
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    sarq $63, %rdi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
@@ -7194,50 +7116,48 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl %sil, %edi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rdi), %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rdi), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rdi), %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r11,%r11), %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r10, %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r9, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r9,%r9), %r10
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r8, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r8, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rdi), %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -40(%rsp,%rdi), %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r11, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r8, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r11, %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r9, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    sarq %cl, %rdi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 16(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, (%rdx)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-LABEL: ashr_32bytes:
 ; X64-HAVE-SHLD-NO-BMI2-SSE2:       # %bb.0:
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %rax
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rsi,8), %ecx
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    sarq $63, %rdi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
@@ -7245,77 +7165,74 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andb $24, %sil
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl %sil, %eax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax), %rsi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %rsi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax), %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax), %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax), %rax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r9
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    # kill: def $cl killed $cl killed $ecx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    sarq %cl, %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, 24(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, (%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    sarq %cl, %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 24(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-LABEL: ashr_32bytes:
 ; X64-NO-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rcx
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rsi,8), %r9d
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rsi,8), %edi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    sarq $63, %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %r9d, %eax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    sarq $63, %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %edi, %eax
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %sil
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl %sil, %ecx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rcx), %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rcx), %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rsi, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %r9b
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %r9, %r10, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r8, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, -72(%rsp,%rcx), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %rsi, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %r9, %rsi, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r8, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rdi, %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, -72(%rsp,%rcx), %rsi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %dil
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rcx), %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rcx), %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r8,%r8), %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r10, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rsi, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %r9, %rsi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rcx), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rcx,%rcx), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %r9, %r8, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rdi, %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rcx,%rcx), %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r11, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rsi, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %r8, %rsi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r9, %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r9, %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rsi, %rdi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    sarxq %rax, %rcx, %rax
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 24(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, (%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, 16(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, (%rdx)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-LABEL: ashr_32bytes:
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %rax
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rsi,8), %ecx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    sarq $63, %rdi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
@@ -7323,19 +7240,20 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $24, %sil
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl %sil, %eax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax), %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    sarxq %rcx, %rax, %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax), %rsi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax), %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, %r8
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r8
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax), %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    sarxq %rcx, %rsi, %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 24(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, (%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-NO-BMI2-SSE4-LABEL: ashr_32bytes:
@@ -8811,17 +8729,15 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; X64-NO-SHLD-NO-BMI2-SSE2-LABEL: ashr_32bytes_dwordOff:
 ; X64-NO-SHLD-NO-BMI2-SSE2:       # %bb.0:
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rcx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %rcx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %eax
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlb $5, %al
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    sarq $63, %rdi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
@@ -8831,51 +8747,49 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movzbl %sil, %edi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rdi,4), %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rdi,4), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rdi,4), %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r11,%r11), %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r10, %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r9, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r9,%r9), %r10
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r8, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r8, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rdi,4), %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -40(%rsp,%rdi,4), %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r11, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r8, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r11, %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r9, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    sarq %cl, %rdi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 16(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, (%rdx)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-LABEL: ashr_32bytes_dwordOff:
 ; X64-HAVE-SHLD-NO-BMI2-SSE2:       # %bb.0:
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %rax
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shlb $5, %cl
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    sarq $63, %rdi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
@@ -8883,78 +8797,75 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andb $6, %sil
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movzbl %sil, %eax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax,4), %rsi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax,4), %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax,4), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax,4), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %rsi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    sarq %cl, %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, 24(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, (%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax,4), %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax,4), %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax,4), %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax,4), %rax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    sarq %cl, %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 24(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-LABEL: ashr_32bytes_dwordOff:
 ; X64-NO-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rcx
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %esi, %r9d
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlb $5, %r9b
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %esi, %edi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlb $5, %dil
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    sarq $63, %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %r9d, %eax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    sarq $63, %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %edi, %eax
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $6, %sil
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl %sil, %ecx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rcx,4), %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rcx,4), %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rsi, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %r9b
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %r9, %r10, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r8, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, -72(%rsp,%rcx,4), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %rsi, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %r9, %rsi, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r8, %rsi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rdi, %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, -72(%rsp,%rcx,4), %rsi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %dil
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rcx,4), %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rcx,4), %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r8,%r8), %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r10, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rsi, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %r9, %rsi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rcx,4), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rcx,%rcx), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %r9, %r8, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rdi, %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rcx,%rcx), %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r11, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rsi, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %r8, %rsi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r9, %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r9, %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rsi, %rdi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    sarxq %rax, %rcx, %rax
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 24(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, (%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, 16(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, (%rdx)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-LABEL: ashr_32bytes_dwordOff:
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %rax
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %rdi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl (%rsi), %esi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shlb $5, %cl
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    sarq $63, %rdi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
@@ -8962,19 +8873,20 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andb $6, %sil
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movzbl %sil, %eax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax,4), %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax,4), %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax,4), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax,4), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    sarxq %rcx, %rax, %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax,4), %rsi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax,4), %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, %r8
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r8
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax,4), %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax,4), %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    sarxq %rcx, %rsi, %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 24(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, (%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-NO-BMI2-SSE4-LABEL: ashr_32bytes_dwordOff:
@@ -9461,29 +9373,23 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 define void @ashr_32bytes_qwordOff(ptr %src.ptr, ptr %qwordOff.ptr, ptr %dst) nounwind {
 ; X64-SSE2-LABEL: ashr_32bytes_qwordOff:
 ; X64-SSE2:       # %bb.0:
-; X64-SSE2-NEXT:    movq (%rdi), %rax
-; X64-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-SSE2-NEXT:    movq 24(%rdi), %rdi
+; X64-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-SSE2-NEXT:    movq 16(%rdi), %rax
+; X64-SSE2-NEXT:    movq 24(%rdi), %rcx
 ; X64-SSE2-NEXT:    movzbl (%rsi), %esi
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
 ; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
 ; X64-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    sarq $63, %rdi
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    sarq $63, %rcx
+; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
 ; X64-SSE2-NEXT:    andl $3, %esi
-; X64-SSE2-NEXT:    movq -72(%rsp,%rsi,8), %rax
-; X64-SSE2-NEXT:    movq -64(%rsp,%rsi,8), %rcx
-; X64-SSE2-NEXT:    movq -48(%rsp,%rsi,8), %rdi
-; X64-SSE2-NEXT:    movq -56(%rsp,%rsi,8), %rsi
-; X64-SSE2-NEXT:    movq %rsi, 16(%rdx)
-; X64-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-SSE2-NEXT:    movq %rax, (%rdx)
-; X64-SSE2-NEXT:    movq %rcx, 8(%rdx)
+; X64-SSE2-NEXT:    movups -72(%rsp,%rsi,8), %xmm0
+; X64-SSE2-NEXT:    movups -56(%rsp,%rsi,8), %xmm1
+; X64-SSE2-NEXT:    movups %xmm1, 16(%rdx)
+; X64-SSE2-NEXT:    movups %xmm0, (%rdx)
 ; X64-SSE2-NEXT:    retq
 ;
 ; X64-SSE42-LABEL: ashr_32bytes_qwordOff:
@@ -9686,106 +9592,102 @@ define void @ashr_32bytes_qwordOff(ptr %src.ptr, ptr %qwordOff.ptr, ptr %dst) no
 define void @lshr_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-NO-SHLD-NO-BMI2-SSE2-LABEL: lshr_64bytes:
 ; X64-NO-SHLD-NO-BMI2-SSE2:       # %bb.0:
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbp
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r15
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r14
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r13
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r12
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 32(%rdi), %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 40(%rdi), %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 48(%rdi), %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 56(%rdi), %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl (%rsi), %edi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rax
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups 48(%rdi), %xmm3
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl (%rsi), %r8d
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm4, %xmm4
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rdi,8), %eax
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%r8,8), %eax
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %eax
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %edi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -128(%rsp,%rdi), %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -120(%rsp,%rdi), %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -112(%rsp,%rdi), %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%rbx,%rbx), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r11, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %r8d
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -128(%rsp,%r8), %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -120(%rsp,%r8), %r9
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r8, %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r9,%r9), %rdi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r10, %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -104(%rsp,%rdi), %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rdi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r10, %rdi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -104(%rsp,%r8), %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -96(%rsp,%rdi), %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -96(%rsp,%r8), %r15
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r15,%r15), %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r14, %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r10, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %rbx, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -88(%rsp,%rdi), %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %rbx, %r11
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -112(%rsp,%r8), %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, %r14
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -80(%rsp,%rdi), %r12
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r12,%r12), %r13
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r10, %r10
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r13
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r14, %r13
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r14, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -88(%rsp,%r8), %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, %r12
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r12
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -80(%rsp,%r8), %r13
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r13,%r13), %rbp
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbp
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r12, %rbp
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r14, %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r15, %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r13
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%r8), %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r8,%r8), %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r13, %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r9
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %rbx, %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r15, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r9, %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r12
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rdi), %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r12, %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 56(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, 48(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 32(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r13, 40(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 56(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r15, 48(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, 32(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbp, 40(%rdx)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 16(%rdx)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, 24(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, (%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, (%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq $8, %rsp
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %r12
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %r13
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %r14
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbp
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-LABEL: lshr_64bytes:
@@ -9793,59 +9695,52 @@ define void @lshr_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r15
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r14
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rcx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %r10
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 32(%rdi), %r11
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 40(%rdi), %rbx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 48(%rdi), %r14
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 56(%rdi), %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups 48(%rdi), %xmm3
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movl (%rsi), %eax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm4, %xmm4
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rax,8), %ecx
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %ecx
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %eax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -112(%rsp,%rax), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -128(%rsp,%rax), %rsi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -120(%rsp,%rax), %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -96(%rsp,%rax), %r10
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -104(%rsp,%rax), %r11
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -96(%rsp,%rax), %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -104(%rsp,%rax), %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -112(%rsp,%rax), %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -80(%rsp,%rax), %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -88(%rsp,%rax), %r11
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, %rbx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r10, %rbx
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rbx
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r11, %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %r11
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r11, %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -80(%rsp,%rax), %r11
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -88(%rsp,%rax), %r14
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, %r15
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r11, %r15
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r14, %r10
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r11
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r9, %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -128(%rsp,%rax), %r14
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -120(%rsp,%rax), %rax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, %r15
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r9, %r15
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r14
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    # kill: def $cl killed $cl killed $ecx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, 48(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, 56(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 32(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r15, 40(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 24(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, (%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r11
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r15, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 48(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, 56(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 32(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 40(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 16(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 24(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, (%rdx)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    popq %r14
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    popq %r15
@@ -9855,83 +9750,75 @@ define void @lshr_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-NO-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r15
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r14
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r13
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r12
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 32(%rdi), %r11
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 40(%rdi), %rbx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 48(%rdi), %r14
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 56(%rdi), %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 48(%rdi), %xmm3
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl (%rsi), %eax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm4, %xmm4
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rax,8), %edi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %edi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %edi, %esi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %eax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -120(%rsp,%rax), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -112(%rsp,%rax), %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r8, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, -128(%rsp,%rax), %r8
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %dil
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r9,%r9), %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -120(%rsp,%rax), %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -112(%rsp,%rax), %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r10,%r10), %rcx
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %rcx, %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r10, %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, -128(%rsp,%rax), %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r8, %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r8, %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -104(%rsp,%rax), %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r11, %rbx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -96(%rsp,%rax), %r14
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r14,%r14), %r8
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r8, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r10, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -104(%rsp,%rax), %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r10, %r11
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -96(%rsp,%rax), %rbx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rbx,%rbx), %r14
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r14, %r14
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r11, %r14
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r9, %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r10, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r10, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r9, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -88(%rsp,%rax), %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r9, %r11
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -80(%rsp,%rax), %r15
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r15,%r15), %r12
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r12, %r12
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r11, %r12
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %rbx, %r11
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r9, %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r9, %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r11, %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r15, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rbx, %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r9, %rbx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r11, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r11, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rbx, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -88(%rsp,%rax), %rbx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %rbx, %r15
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -80(%rsp,%rax), %r12
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r12,%r12), %r13
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r13, %r13
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r15, %r13
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r14, %r14
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %rbx, %rbx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %rbx, %rbx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r14, %rbx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r12, %r14
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rax,%rax), %rbx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %rbx, %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r11, %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rax,%rax), %r15
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r15, %r15
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r14, %r15
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r10, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r9, %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r9, %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r10, %rdi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %rax, %rax
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 56(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, 48(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, 32(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r12, 40(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 16(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r14, 24(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, (%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, 8(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq $8, %rsp
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r15, 48(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, 32(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r13, 40(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, 16(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 24(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, (%rdx)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r12
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r13
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r14
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r15
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
@@ -9941,59 +9828,52 @@ define void @lshr_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r15
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r14
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rcx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %r10
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 32(%rdi), %r11
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 40(%rdi), %rbx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 48(%rdi), %r14
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 56(%rdi), %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 48(%rdi), %xmm3
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movl (%rsi), %eax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm4, %xmm4
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rax,8), %ecx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %ecx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %eax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -112(%rsp,%rax), %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -128(%rsp,%rax), %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -120(%rsp,%rax), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -96(%rsp,%rax), %r10
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -104(%rsp,%rax), %r11
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -96(%rsp,%rax), %rsi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -104(%rsp,%rax), %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, %r8
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r8
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -112(%rsp,%rax), %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -80(%rsp,%rax), %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -88(%rsp,%rax), %r11
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, %rbx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r10, %rbx
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %rbx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r11, %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -80(%rsp,%rax), %r11
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -88(%rsp,%rax), %r14
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r14, %r15
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r11, %r15
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r14, %r10
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r11
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rcx, %rax, %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %r11
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r11, %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -128(%rsp,%rax), %r14
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -120(%rsp,%rax), %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, %r15
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r9, %r15
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rcx, %r11, %r9
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    # kill: def $cl killed $cl killed $rcx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, 48(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 32(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r15, 40(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, 24(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, (%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 56(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r14
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r15, 8(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, 48(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 32(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, 40(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 16(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 24(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r14, (%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, 56(%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r14
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r15
@@ -12594,47 +12474,31 @@ define void @lshr_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 define void @lshr_64bytes_qwordOff(ptr %src.ptr, ptr %qwordOff.ptr, ptr %dst) nounwind {
 ; X64-SSE2-LABEL: lshr_64bytes_qwordOff:
 ; X64-SSE2:       # %bb.0:
-; X64-SSE2-NEXT:    pushq %rbx
-; X64-SSE2-NEXT:    movq (%rdi), %rax
-; X64-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-SSE2-NEXT:    movq 24(%rdi), %r9
-; X64-SSE2-NEXT:    movq 32(%rdi), %r10
-; X64-SSE2-NEXT:    movq 40(%rdi), %r11
-; X64-SSE2-NEXT:    movq 48(%rdi), %rbx
-; X64-SSE2-NEXT:    movq 56(%rdi), %rdi
-; X64-SSE2-NEXT:    movl (%rsi), %esi
-; X64-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-SSE2-NEXT:    pushq %rax
+; X64-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-SSE2-NEXT:    movups 48(%rdi), %xmm3
+; X64-SSE2-NEXT:    movl (%rsi), %eax
+; X64-SSE2-NEXT:    xorps %xmm4, %xmm4
+; X64-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    andl $7, %esi
-; X64-SSE2-NEXT:    movq -128(%rsp,%rsi,8), %rax
-; X64-SSE2-NEXT:    movq -120(%rsp,%rsi,8), %rcx
-; X64-SSE2-NEXT:    movq -104(%rsp,%rsi,8), %rdi
-; X64-SSE2-NEXT:    movq -112(%rsp,%rsi,8), %r8
-; X64-SSE2-NEXT:    movq -88(%rsp,%rsi,8), %r9
-; X64-SSE2-NEXT:    movq -96(%rsp,%rsi,8), %r10
-; X64-SSE2-NEXT:    movq -72(%rsp,%rsi,8), %r11
-; X64-SSE2-NEXT:    movq -80(%rsp,%rsi,8), %rsi
-; X64-SSE2-NEXT:    movq %rsi, 48(%rdx)
-; X64-SSE2-NEXT:    movq %r11, 56(%rdx)
-; X64-SSE2-NEXT:    movq %r10, 32(%rdx)
-; X64-SSE2-NEXT:    movq %r9, 40(%rdx)
-; X64-SSE2-NEXT:    movq %r8, 16(%rdx)
-; X64-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-SSE2-NEXT:    movq %rax, (%rdx)
-; X64-SSE2-NEXT:    movq %rcx, 8(%rdx)
-; X64-SSE2-NEXT:    popq %rbx
+; X64-SSE2-NEXT:    andl $7, %eax
+; X64-SSE2-NEXT:    movups -128(%rsp,%rax,8), %xmm0
+; X64-SSE2-NEXT:    movups -112(%rsp,%rax,8), %xmm1
+; X64-SSE2-NEXT:    movups -96(%rsp,%rax,8), %xmm2
+; X64-SSE2-NEXT:    movups -80(%rsp,%rax,8), %xmm3
+; X64-SSE2-NEXT:    movups %xmm3, 48(%rdx)
+; X64-SSE2-NEXT:    movups %xmm1, 16(%rdx)
+; X64-SSE2-NEXT:    movups %xmm2, 32(%rdx)
+; X64-SSE2-NEXT:    movups %xmm0, (%rdx)
+; X64-SSE2-NEXT:    popq %rax
 ; X64-SSE2-NEXT:    retq
 ;
 ; X64-SSE42-LABEL: lshr_64bytes_qwordOff:
@@ -12946,102 +12810,94 @@ define void @shl_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r13
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r12
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 32(%rdi), %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 40(%rdi), %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 48(%rdi), %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 56(%rdi), %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl (%rsi), %esi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups 48(%rdi), %xmm3
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl (%rsi), %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm4, %xmm4
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rsi,8), %eax
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rcx,8), %eax
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %eax
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %esi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    negl %esi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movslq %esi, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rbx), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rbx), %rdi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    negl %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movslq %ecx, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -24(%rsp,%r9), %rdi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, %r10
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r10
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -32(%rsp,%r9), %r11
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r10, %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -40(%rsp,%rbx), %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, %r14
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rbx), %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r11
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -40(%rsp,%r9), %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r11, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%r9), %r15
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r15, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r14, %r11
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %rbx, %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r15
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %rdi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%r9), %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%r9), %r12
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r12, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r15, %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -24(%rsp,%rbx), %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, %r12
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r15, %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r12
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -32(%rsp,%rbx), %r13
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r13, %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, %r15
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r15
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r15
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r12, %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -16(%rsp,%r9), %r12
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r12, %r13
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r13
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %rdi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r13, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -8(%rsp,%rbx), %r12
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r12
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -16(%rsp,%rbx), %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, %r13
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r13
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r13
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r12, %r13
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %rbx, %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rdi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r13, %rdi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -8(%rsp,%r9), %r9
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, 48(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r13, 56(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 32(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r15, 40(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 16(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %r12
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r12
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r9, %r12
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, (%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r12, 56(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 48(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r15, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 16(%rdx)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, 24(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 32(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 40(%rdx)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %r12
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %r13
@@ -13051,66 +12907,59 @@ define void @shl_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ;
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-LABEL: shl_64bytes:
 ; X64-HAVE-SHLD-NO-BMI2-SSE2:       # %bb.0:
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r15
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r14
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 32(%rdi), %r10
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 40(%rdi), %r11
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 48(%rdi), %rbx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 56(%rdi), %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movl (%rsi), %esi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups 48(%rdi), %xmm3
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movl (%rsi), %eax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    xorps %xmm4, %xmm4
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rsi,8), %ecx
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rax,8), %ecx
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %ecx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %esi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    negl %esi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movslq %esi, %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax), %rsi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -40(%rsp,%rax), %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %rsi, %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax), %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax), %r10
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %r10, %rsi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -32(%rsp,%rax), %r11
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -24(%rsp,%rax), %rbx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, %r14
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %r11, %r14
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %rdi, %r11
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -16(%rsp,%rax), %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -8(%rsp,%rax), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %rdi, %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %rbx, %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %r9, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %eax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    negl %eax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movslq %eax, %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -32(%rsp,%rdi), %rax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -24(%rsp,%rdi), %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %rax, %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -40(%rsp,%rdi), %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %r9, %rax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -48(%rsp,%rdi), %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %r10, %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -64(%rsp,%rdi), %r11
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -56(%rsp,%rdi), %rbx
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %rbx, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -16(%rsp,%rdi), %r14
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, %r15
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %r8, %r15
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -8(%rsp,%rdi), %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %r14, %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r8
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    # kill: def $cl killed $cl killed $ecx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 48(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, 56(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, 32(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, 40(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 24(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, (%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    addq $8, %rsp
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shldq %cl, %r11, %rbx
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 56(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r15, 48(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 16(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, 24(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, 32(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 40(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, (%rdx)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    popq %r14
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    popq %r15
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-LABEL: shl_64bytes:
@@ -13120,79 +12969,71 @@ define void @shl_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r12
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %rbx
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 32(%rdi), %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 40(%rdi), %r11
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 48(%rdi), %rbx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 56(%rdi), %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl (%rsi), %r14d
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 48(%rdi), %xmm3
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl (%rsi), %esi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm4, %xmm4
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%r14,8), %eax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rsi,8), %eax
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %eax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %eax, %esi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %r14d
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    negl %r14d
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movslq %r14d, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%r8), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%r8), %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, %r10, %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %esi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    negl %esi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movslq %esi, %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -24(%rsp,%rdi), %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r8, %r9
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %al
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, %rcx, %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rcx, %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r9, %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -40(%rsp,%r8), %r11
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, %r11, %rbx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%r8), %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, %r9, %r14
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -32(%rsp,%rdi), %rsi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %rsi, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %rsi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rsi, %rsi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r9, %rsi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -40(%rsp,%rdi), %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r9, %r11
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %r9
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %r9, %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rbx, %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r10, %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rdi), %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r10, %rbx
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %r10
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %r10, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r14, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -24(%rsp,%r8), %rbx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, %rbx, %r14
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -32(%rsp,%r8), %r15
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, %r15, %r12
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %r15
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %r15, %r15
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r14, %r15
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r11, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rdi), %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rdi), %r14
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r14, %r15
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %r14
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %r14, %r14
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rbx, %r14
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r11, %rbx
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %r11
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %r11, %r11
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r12, %r11
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, -8(%rsp,%r8), %r14
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -16(%rsp,%r8), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rsi, %r8, %rsi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r15, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -16(%rsp,%rdi), %r15
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r15, %r12
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %r8
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %r8, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r14, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %rbx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %rbx, %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rsi, %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, (%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 48(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 56(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, 32(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r15, 40(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 16(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, 24(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r12, %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, -8(%rsp,%rdi), %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrq %r15
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rax, %r15, %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rcx, %rax
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, (%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 56(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 48(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r14, 16(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 24(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, 32(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 40(%rdx)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq $8, %rsp
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r12
@@ -13202,65 +13043,58 @@ define void @shl_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ;
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-LABEL: shl_64bytes:
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r15
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r14
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 32(%rdi), %r10
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 40(%rdi), %r11
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 48(%rdi), %rbx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 56(%rdi), %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movl (%rsi), %esi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 48(%rdi), %xmm3
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movl (%rsi), %eax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    xorps %xmm4, %xmm4
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rsi,8), %ecx
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rax,8), %ecx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %ecx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %esi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    negl %esi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movslq %esi, %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax), %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -40(%rsp,%rax), %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %eax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    negl %eax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    cltq
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -32(%rsp,%rax), %rsi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -24(%rsp,%rax), %rdi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, %r8
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %rsi, %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax), %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax), %r10
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %r10, %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -32(%rsp,%rax), %r11
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -24(%rsp,%rax), %rbx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, %r14
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %r11, %r14
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %rdi, %r11
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -16(%rsp,%rax), %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -40(%rsp,%rax), %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %r9, %rsi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -48(%rsp,%rax), %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %r10, %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -64(%rsp,%rax), %r11
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -56(%rsp,%rax), %rbx
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %rbx, %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -16(%rsp,%rax), %r14
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r14, %r15
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %rdi, %r15
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -8(%rsp,%rax), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %rdi, %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %rbx, %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %r9, %r10
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r9, %rcx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, 48(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %r14, %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rcx, %r11, %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shldq %cl, %r11, %rbx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 56(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, 32(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r14, 40(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 24(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, (%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 8(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    addq $8, %rsp
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r15, 48(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, 8(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 16(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, 24(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 32(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 40(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, (%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r14
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r15
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-NO-SHLD-NO-BMI2-SSE4-LABEL: shl_64bytes:
@@ -15941,50 +15775,34 @@ define void @shl_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 define void @shl_64bytes_qwordOff(ptr %src.ptr, ptr %qwordOff.ptr, ptr %dst) nounwind {
 ; X64-SSE2-LABEL: shl_64bytes_qwordOff:
 ; X64-SSE2:       # %bb.0:
-; X64-SSE2-NEXT:    pushq %rbx
-; X64-SSE2-NEXT:    movq (%rdi), %rax
-; X64-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-SSE2-NEXT:    movq 24(%rdi), %r9
-; X64-SSE2-NEXT:    movq 32(%rdi), %r10
-; X64-SSE2-NEXT:    movq 40(%rdi), %r11
-; X64-SSE2-NEXT:    movq 48(%rdi), %rbx
-; X64-SSE2-NEXT:    movq 56(%rdi), %rdi
-; X64-SSE2-NEXT:    movl (%rsi), %esi
-; X64-SSE2-NEXT:    xorps %xmm0, %xmm0
+; X64-SSE2-NEXT:    pushq %rax
+; X64-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-SSE2-NEXT:    movups 48(%rdi), %xmm3
+; X64-SSE2-NEXT:    movl (%rsi), %eax
+; X64-SSE2-NEXT:    xorps %xmm4, %xmm4
+; X64-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm4, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    shll $3, %esi
-; X64-SSE2-NEXT:    andl $56, %esi
-; X64-SSE2-NEXT:    negl %esi
-; X64-SSE2-NEXT:    movslq %esi, %rax
-; X64-SSE2-NEXT:    movq -64(%rsp,%rax), %rcx
-; X64-SSE2-NEXT:    movq -56(%rsp,%rax), %rsi
-; X64-SSE2-NEXT:    movq -40(%rsp,%rax), %rdi
-; X64-SSE2-NEXT:    movq -48(%rsp,%rax), %r8
-; X64-SSE2-NEXT:    movq -24(%rsp,%rax), %r9
-; X64-SSE2-NEXT:    movq -32(%rsp,%rax), %r10
-; X64-SSE2-NEXT:    movq -8(%rsp,%rax), %r11
-; X64-SSE2-NEXT:    movq -16(%rsp,%rax), %rax
-; X64-SSE2-NEXT:    movq %rax, 48(%rdx)
-; X64-SSE2-NEXT:    movq %r11, 56(%rdx)
-; X64-SSE2-NEXT:    movq %r10, 32(%rdx)
-; X64-SSE2-NEXT:    movq %r9, 40(%rdx)
-; X64-SSE2-NEXT:    movq %r8, 16(%rdx)
-; X64-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-SSE2-NEXT:    movq %rcx, (%rdx)
-; X64-SSE2-NEXT:    movq %rsi, 8(%rdx)
-; X64-SSE2-NEXT:    popq %rbx
+; X64-SSE2-NEXT:    shll $3, %eax
+; X64-SSE2-NEXT:    andl $56, %eax
+; X64-SSE2-NEXT:    negl %eax
+; X64-SSE2-NEXT:    cltq
+; X64-SSE2-NEXT:    movups -64(%rsp,%rax), %xmm0
+; X64-SSE2-NEXT:    movups -48(%rsp,%rax), %xmm1
+; X64-SSE2-NEXT:    movups -32(%rsp,%rax), %xmm2
+; X64-SSE2-NEXT:    movups -16(%rsp,%rax), %xmm3
+; X64-SSE2-NEXT:    movups %xmm3, 48(%rdx)
+; X64-SSE2-NEXT:    movups %xmm1, 16(%rdx)
+; X64-SSE2-NEXT:    movups %xmm2, 32(%rdx)
+; X64-SSE2-NEXT:    movups %xmm0, (%rdx)
+; X64-SSE2-NEXT:    popq %rax
 ; X64-SSE2-NEXT:    retq
 ;
 ; X64-SSE42-LABEL: shl_64bytes_qwordOff:
@@ -16309,110 +16127,108 @@ define void @shl_64bytes_qwordOff(ptr %src.ptr, ptr %qwordOff.ptr, ptr %dst) nou
 define void @ashr_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-NO-SHLD-NO-BMI2-SSE2-LABEL: ashr_64bytes:
 ; X64-NO-SHLD-NO-BMI2-SSE2:       # %bb.0:
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbp
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r15
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r14
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r13
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r12
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rax
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 32(%rdi), %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 40(%rdi), %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 48(%rdi), %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 56(%rdi), %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rax
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 48(%rdi), %rax
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq 56(%rdi), %rcx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl (%rsi), %edi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    sarq $63, %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    sarq $63, %rcx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rdi,8), %eax
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %eax
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %edi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -128(%rsp,%rdi), %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -120(%rsp,%rdi), %r8
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -112(%rsp,%rdi), %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%rbx,%rbx), %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r9
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r11, %r9
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -120(%rsp,%rdi), %r9
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r8, %r8
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %esi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    notb %sil
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r9,%r9), %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r10, %r8
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -104(%rsp,%rdi), %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -96(%rsp,%rdi), %r15
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r15,%r15), %r11
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r14, %r11
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r10, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %rbx, %r10
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -88(%rsp,%rdi), %rbx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %rbx, %r11
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -112(%rsp,%rdi), %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, %r14
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -80(%rsp,%rdi), %r12
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r12,%r12), %r13
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r10, %r10
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r13
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r14, %r13
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r14, %r10
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -88(%rsp,%rdi), %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, %r12
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r12
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -80(%rsp,%rdi), %r13
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%r13,%r13), %rbp
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbp
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r12, %rbp
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %r14, %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r15, %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r13
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rdi), %rdi
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r13, %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r9
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq %rbx, %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r15, %rbx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shrq %cl, %r12
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rdi), %rdi
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    leaq (%rdi,%rdi), %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %esi, %ecx
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    shlq %cl, %r14
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r12, %r14
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    orq %r9, %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movl %eax, %ecx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    sarq %cl, %rdi
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 56(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, 48(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 32(%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r13, 40(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r15, 48(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, 32(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbp, 40(%rdx)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 16(%rdx)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, 24(%rdx)
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, (%rdx)
-; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    addq $8, %rsp
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %r12
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %r13
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %r14
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %r15
+; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbp
 ; X64-NO-SHLD-NO-BMI2-SSE2-NEXT:    retq
 ;
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-LABEL: ashr_64bytes:
@@ -16420,23 +16236,17 @@ define void @ashr_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r15
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    pushq %r14
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq (%rdi), %rcx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 24(%rdi), %r10
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 32(%rdi), %r11
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 40(%rdi), %rbx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 48(%rdi), %r14
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 48(%rdi), %rcx
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq 56(%rdi), %rdi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movl (%rsi), %eax
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    sarq $63, %rdi
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
@@ -16449,34 +16259,35 @@ define void @ashr_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    leal (,%rax,8), %ecx
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %ecx
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    andl $56, %eax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -112(%rsp,%rax), %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -128(%rsp,%rax), %rsi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -120(%rsp,%rax), %r9
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rdi
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -96(%rsp,%rax), %r10
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -104(%rsp,%rax), %r11
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -96(%rsp,%rax), %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -104(%rsp,%rax), %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -112(%rsp,%rax), %r9
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r9, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %r10
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -80(%rsp,%rax), %r8
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -88(%rsp,%rax), %r11
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, %rbx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r10, %rbx
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rbx
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r11, %rdi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %r11
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r11, %r8
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -80(%rsp,%rax), %r11
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -88(%rsp,%rax), %r14
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, %r15
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r11, %r15
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r14, %r10
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r11
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r9, %rsi
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -128(%rsp,%rax), %r14
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq -120(%rsp,%rax), %rax
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, %r15
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %r9, %r15
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r14
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    # kill: def $cl killed $cl killed $ecx
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    sarq %cl, %rax
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, 48(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rax, 56(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 32(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r15, 40(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 16(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 24(%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, (%rdx)
-; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    sarq %cl, %r11
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r15, 8(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r8, 48(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r11, 56(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rdi, 32(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rbx, 40(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r10, 16(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %rsi, 24(%rdx)
+; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    movq %r14, (%rdx)
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    popq %r14
 ; X64-HAVE-SHLD-NO-BMI2-SSE2-NEXT:    popq %r15
@@ -16486,26 +16297,20 @@ define void @ashr_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-NO-SHLD-HAVE-BMI2-SSE2:       # %bb.0:
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r15
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r14
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r13
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r12
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 32(%rdi), %r11
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 40(%rdi), %rbx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 48(%rdi), %r14
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 48(%rdi), %rcx
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 56(%rdi), %rdi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl (%rsi), %eax
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    sarq $63, %rdi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
@@ -16519,54 +16324,54 @@ define void @ashr_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %edi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movl %edi, %esi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %eax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -120(%rsp,%rax), %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -112(%rsp,%rax), %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r8, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, -128(%rsp,%rax), %r8
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    notb %dil
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r9,%r9), %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -120(%rsp,%rax), %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -112(%rsp,%rax), %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r10,%r10), %rcx
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %rcx, %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r10, %rcx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, -128(%rsp,%rax), %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r8, %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r8, %rcx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -104(%rsp,%rax), %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r11, %rbx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -96(%rsp,%rax), %r14
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r14,%r14), %r8
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r8, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r10, %r8
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -104(%rsp,%rax), %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r10, %r11
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -96(%rsp,%rax), %rbx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rbx,%rbx), %r14
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r14, %r14
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r11, %r14
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r9, %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r10, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r10, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r9, %r10
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -88(%rsp,%rax), %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r9, %r11
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -80(%rsp,%rax), %r15
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r15,%r15), %r12
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r12, %r12
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r11, %r12
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %rbx, %r11
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r9, %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r9, %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r11, %r9
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r15, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rbx, %r8
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r9, %rbx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r11, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r11, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %rbx, %r11
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -88(%rsp,%rax), %rbx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %rbx, %r15
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -80(%rsp,%rax), %r12
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%r12,%r12), %r13
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r13, %r13
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r15, %r13
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r14, %r14
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %rbx, %rbx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %rbx, %rbx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r14, %rbx
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r12, %r14
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %rax
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rax,%rax), %rbx
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %rbx, %rdi
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r11, %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    leaq (%rax,%rax), %r15
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r15, %r15
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r14, %r15
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shrxq %rsi, %r10, %r10
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq %r9, %r9
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    shlxq %rdi, %r9, %rdi
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    orq %r10, %rdi
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    sarxq %rsi, %rax, %rax
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 56(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, 48(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, 32(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r12, 40(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 16(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r14, 24(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, (%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, 8(%rdx)
-; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    addq $8, %rsp
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, 8(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r15, 48(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, 32(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r13, 40(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, 16(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 24(%rdx)
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, (%rdx)
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r12
+; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r13
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r14
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r15
 ; X64-NO-SHLD-HAVE-BMI2-SSE2-NEXT:    retq
@@ -16576,23 +16381,17 @@ define void @ashr_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r15
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %r14
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    pushq %rbx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq (%rdi), %rcx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 8(%rdi), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 16(%rdi), %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 24(%rdi), %r10
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 32(%rdi), %r11
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 40(%rdi), %rbx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 48(%rdi), %r14
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 48(%rdi), %rcx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq 56(%rdi), %rdi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movl (%rsi), %eax
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r14, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    sarq $63, %rdi
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
@@ -16605,34 +16404,35 @@ define void @ashr_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    leal (,%rax,8), %ecx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %ecx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    andl $56, %eax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -112(%rsp,%rax), %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -128(%rsp,%rax), %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -120(%rsp,%rax), %r8
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r9
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -96(%rsp,%rax), %r10
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -104(%rsp,%rax), %r11
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -96(%rsp,%rax), %rsi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -104(%rsp,%rax), %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, %r8
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rsi, %r8
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -112(%rsp,%rax), %r9
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %r10
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -80(%rsp,%rax), %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -88(%rsp,%rax), %r11
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, %rbx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r10, %rbx
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rdi, %rbx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r11, %rsi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -80(%rsp,%rax), %r11
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -88(%rsp,%rax), %r14
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r14, %r15
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r11, %r15
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r14, %r10
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %rax
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r11
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    sarxq %rcx, %rax, %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -72(%rsp,%rax), %r11
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r11, %rdi
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -128(%rsp,%rax), %r14
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq -120(%rsp,%rax), %rax
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, %r15
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r9, %r15
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    sarxq %rcx, %r11, %r9
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    # kill: def $cl killed $cl killed $rcx
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %r8, %rdi
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r11, 48(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 32(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r15, 40(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 16(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, 24(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, (%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, 8(%rdx)
-; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rax, 56(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    shrdq %cl, %rax, %r14
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r15, 8(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rdi, 48(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rsi, 32(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %rbx, 40(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r10, 16(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r8, 24(%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r14, (%rdx)
+; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    movq %r9, 56(%rdx)
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %rbx
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r14
 ; X64-HAVE-SHLD-HAVE-BMI2-SSE2-NEXT:    popq %r15
@@ -19538,51 +19338,37 @@ define void @ashr_64bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 define void @ashr_64bytes_qwordOff(ptr %src.ptr, ptr %qwordOff.ptr, ptr %dst) nounwind {
 ; X64-SSE2-LABEL: ashr_64bytes_qwordOff:
 ; X64-SSE2:       # %bb.0:
-; X64-SSE2-NEXT:    pushq %rbx
-; X64-SSE2-NEXT:    movq (%rdi), %rax
-; X64-SSE2-NEXT:    movq 8(%rdi), %rcx
-; X64-SSE2-NEXT:    movq 16(%rdi), %r8
-; X64-SSE2-NEXT:    movq 24(%rdi), %r9
-; X64-SSE2-NEXT:    movq 32(%rdi), %r10
-; X64-SSE2-NEXT:    movq 40(%rdi), %r11
-; X64-SSE2-NEXT:    movq 48(%rdi), %rbx
-; X64-SSE2-NEXT:    movq 56(%rdi), %rdi
+; X64-SSE2-NEXT:    pushq %rax
+; X64-SSE2-NEXT:    movups (%rdi), %xmm0
+; X64-SSE2-NEXT:    movups 16(%rdi), %xmm1
+; X64-SSE2-NEXT:    movups 32(%rdi), %xmm2
+; X64-SSE2-NEXT:    movq 48(%rdi), %rax
+; X64-SSE2-NEXT:    movq 56(%rdi), %rcx
 ; X64-SSE2-NEXT:    movl (%rsi), %esi
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rbx, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
 ; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
 ; X64-SSE2-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    sarq $63, %rdi
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
-; X64-SSE2-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    sarq $63, %rcx
+; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; X64-SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
 ; X64-SSE2-NEXT:    andl $7, %esi
-; X64-SSE2-NEXT:    movq -128(%rsp,%rsi,8), %rax
-; X64-SSE2-NEXT:    movq -120(%rsp,%rsi,8), %rcx
-; X64-SSE2-NEXT:    movq -104(%rsp,%rsi,8), %rdi
-; X64-SSE2-NEXT:    movq -112(%rsp,%rsi,8), %r8
-; X64-SSE2-NEXT:    movq -88(%rsp,%rsi,8), %r9
-; X64-SSE2-NEXT:    movq -96(%rsp,%rsi,8), %r10
-; X64-SSE2-NEXT:    movq -72(%rsp,%rsi,8), %r11
-; X64-SSE2-NEXT:    movq -80(%rsp,%rsi,8), %rsi
-; X64-SSE2-NEXT:    movq %rsi, 48(%rdx)
-; X64-SSE2-NEXT:    movq %r11, 56(%rdx)
-; X64-SSE2-NEXT:    movq %r10, 32(%rdx)
-; X64-SSE2-NEXT:    movq %r9, 40(%rdx)
-; X64-SSE2-NEXT:    movq %r8, 16(%rdx)
-; X64-SSE2-NEXT:    movq %rdi, 24(%rdx)
-; X64-SSE2-NEXT:    movq %rax, (%rdx)
-; X64-SSE2-NEXT:    movq %rcx, 8(%rdx)
-; X64-SSE2-NEXT:    popq %rbx
+; X64-SSE2-NEXT:    movups -128(%rsp,%rsi,8), %xmm0
+; X64-SSE2-NEXT:    movups -112(%rsp,%rsi,8), %xmm1
+; X64-SSE2-NEXT:    movups -96(%rsp,%rsi,8), %xmm2
+; X64-SSE2-NEXT:    movups -80(%rsp,%rsi,8), %xmm3
+; X64-SSE2-NEXT:    movups %xmm3, 48(%rdx)
+; X64-SSE2-NEXT:    movups %xmm1, 16(%rdx)
+; X64-SSE2-NEXT:    movups %xmm2, 32(%rdx)
+; X64-SSE2-NEXT:    movups %xmm0, (%rdx)
+; X64-SSE2-NEXT:    popq %rax
 ; X64-SSE2-NEXT:    retq
 ;
 ; X64-SSE42-LABEL: ashr_64bytes_qwordOff:

@@ -3272,8 +3272,8 @@ define <2 x i32> @smulo_v2i128(<2 x i128> %a0, <2 x i128> %a1, ptr %p2) nounwind
 ; SSE2-NEXT:    movq %rcx, %r11
 ; SSE2-NEXT:    movq %rdx, %rcx
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r15
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r12
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r13
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r12
 ; SSE2-NEXT:    movq %rsi, %rbp
 ; SSE2-NEXT:    sarq $63, %rbp
 ; SSE2-NEXT:    imulq %r8, %rbp
@@ -3380,8 +3380,8 @@ define <2 x i32> @smulo_v2i128(<2 x i128> %a0, <2 x i128> %a1, ptr %p2) nounwind
 ; SSSE3-NEXT:    movq %rcx, %r11
 ; SSSE3-NEXT:    movq %rdx, %rcx
 ; SSSE3-NEXT:    movq {{[0-9]+}}(%rsp), %r15
-; SSSE3-NEXT:    movq {{[0-9]+}}(%rsp), %r12
 ; SSSE3-NEXT:    movq {{[0-9]+}}(%rsp), %r13
+; SSSE3-NEXT:    movq {{[0-9]+}}(%rsp), %r12
 ; SSSE3-NEXT:    movq %rsi, %rbp
 ; SSSE3-NEXT:    sarq $63, %rbp
 ; SSSE3-NEXT:    imulq %r8, %rbp
@@ -3488,8 +3488,8 @@ define <2 x i32> @smulo_v2i128(<2 x i128> %a0, <2 x i128> %a1, ptr %p2) nounwind
 ; SSE41-NEXT:    movq %rcx, %r11
 ; SSE41-NEXT:    movq %rdx, %rcx
 ; SSE41-NEXT:    movq {{[0-9]+}}(%rsp), %r15
-; SSE41-NEXT:    movq {{[0-9]+}}(%rsp), %r12
 ; SSE41-NEXT:    movq {{[0-9]+}}(%rsp), %r13
+; SSE41-NEXT:    movq {{[0-9]+}}(%rsp), %r12
 ; SSE41-NEXT:    movq %rsi, %rbp
 ; SSE41-NEXT:    sarq $63, %rbp
 ; SSE41-NEXT:    imulq %r8, %rbp

@@ -816,9 +816,9 @@ define void @combineShiftOfShiftedLogic(i128 %a1, i32 %a2, ptr %p) {
 ; X64:       # %bb.0:
 ; X64-NEXT:    # kill: def $edx killed $edx def $rdx
 ; X64-NEXT:    shlq $32, %rdx
+; X64-NEXT:    xorps %xmm0, %xmm0
+; X64-NEXT:    movups %xmm0, (%rcx)
 ; X64-NEXT:    movq %rdx, 16(%rcx)
-; X64-NEXT:    movq $0, 8(%rcx)
-; X64-NEXT:    movq $0, (%rcx)
 ; X64-NEXT:    retq
   %zext1 = zext i128 %a1 to i192
   %zext2 = zext i32 %a2 to i192
