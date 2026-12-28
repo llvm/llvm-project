@@ -279,9 +279,11 @@ define i64 @count_v16i64(ptr %keys, i64 %probe) {
 ; AVX2-NEXT:    vpcmpgtq 32(%rdi), %ymm0, %ymm1
 ; AVX2-NEXT:    vpcmpgtq (%rdi), %ymm0, %ymm2
 ; AVX2-NEXT:    vpcmpgtq 96(%rdi), %ymm0, %ymm3
-; AVX2-NEXT:    vpackssdw %ymm1, %ymm2, %ymm1
 ; AVX2-NEXT:    vpcmpgtq 64(%rdi), %ymm0, %ymm0
+; AVX2-NEXT:    vpackssdw %ymm1, %ymm2, %ymm1
 ; AVX2-NEXT:    vpackssdw %ymm3, %ymm0, %ymm0
+; AVX2-NEXT:    vpermq {{.*#+}} ymm0 = ymm0[0,2,1,3]
+; AVX2-NEXT:    vpermq {{.*#+}} ymm1 = ymm1[0,2,1,3]
 ; AVX2-NEXT:    vpackssdw %ymm0, %ymm1, %ymm0
 ; AVX2-NEXT:    vpmovmskb %ymm0, %eax
 ; AVX2-NEXT:    popcntl %eax, %eax
@@ -333,21 +335,24 @@ define i32 @PR256724(ptr %p) {
 ;
 ; SSE42-LABEL: PR256724:
 ; SSE42:       # %bb.0:
-; SSE42-NEXT:    movups (%rdi), %xmm0
+; SSE42-NEXT:    movdqu (%rdi), %xmm0
+; SSE42-NEXT:    pshufb {{.*#+}} xmm0 = xmm0[3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12]
 ; SSE42-NEXT:    movmskps %xmm0, %eax
 ; SSE42-NEXT:    popcntl %eax, %eax
 ; SSE42-NEXT:    retq
 ;
 ; AVX2-LABEL: PR256724:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vmovups (%rdi), %xmm0
+; AVX2-NEXT:    vmovdqu (%rdi), %xmm0
+; AVX2-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12]
 ; AVX2-NEXT:    vmovmskps %xmm0, %eax
 ; AVX2-NEXT:    popcntl %eax, %eax
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: PR256724:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vmovups (%rdi), %xmm0
+; AVX512-NEXT:    vmovdqu (%rdi), %xmm0
+; AVX512-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12]
 ; AVX512-NEXT:    vmovmskps %xmm0, %eax
 ; AVX512-NEXT:    popcntl %eax, %eax
 ; AVX512-NEXT:    retq
