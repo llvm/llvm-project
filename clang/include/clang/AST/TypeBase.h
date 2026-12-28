@@ -1118,6 +1118,10 @@ public:
   /// Return true if this is a trivially copyable type (C++0x [basic.types]p9)
   bool isTriviallyCopyableType(const ASTContext &Context) const;
 
+  /// Return true if this is an implicit-lifetime type
+  /// (C++26 [basic.types.general]p8). A class type must be complete.
+  bool isImplicitLifetimeType() const;
+
   /// Return true if the type is safe to bitwise copy using memcpy/memmove.
   ///
   /// This is an extension in clang: bitwise cloneable types act as trivially

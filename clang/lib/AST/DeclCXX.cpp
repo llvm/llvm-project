@@ -628,6 +628,32 @@ bool CXXRecordDecl::isTriviallyCopyable() const {
   return true;
 }
 
+bool CXXRecordDecl::isImplicitLifetime() const {
+  // C++26 [class.prop]p8:
+  //   A class S is an implicit-lifetime class if
+  //   - it is an aggregate whose destructor is not user-provided or
+  //   - it has at least one trivial eligible constructor and a trivial,
+  //     non-deleted destructor.
+  const CXXDestructorDecl *Dtor = getDestructor();
+  if (isAggregate() && (!Dtor || !Dtor->isUserProvided()))
+    return true;
+  if (!hasTrivialDestructor() || (Dtor && Dtor->isDeleted()))
+    return false;
+  for (const CXXConstructorDecl *Ctor : ctors())
+    if (Ctor->isTrivial() && !Ctor->isDeleted() &&
+        !Ctor->isIneligibleOrNotSelected())
+      return true;
+
+  // Constructors that haven't been implicitly declared yet.
+  if (needsImplicitDefaultConstructor() && hasTrivialDefaultConstructor())
+    return true;
+  if (needsImplicitCopyConstructor() && hasTrivialCopyConstructor() &&
+      !defaultedCopyConstructorIsDeleted())
+    return true;
+  return needsImplicitMoveConstructor() && hasTrivialMoveConstructor() &&
+         !defaultedMoveConstructorIsDeleted();
+}
+
 bool CXXRecordDecl::isTriviallyCopyConstructible() const {
 
   //   A trivially copy constructible class is a class that:

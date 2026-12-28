@@ -93,6 +93,13 @@ struct E1 { E1(int); union { NT s; }; };
 static_assert(!__is_destructible(E1));
 struct E2 { union { NT s; }; };
 static_assert(TRIVIAL(E2) == CXX26);
+// Such a class isn't an implicit-lifetime class: its destructor is deleted,
+// even though it has trivial copy and move constructors.
+struct TrivialCopy { ~TrivialCopy(); };
+union IL1 { IL1(int); TrivialCopy s; };
+static_assert(!__builtin_is_implicit_lifetime(IL1));
+struct IL2 { IL2(int); union { TrivialCopy s; }; };
+static_assert(!__builtin_is_implicit_lifetime(IL2));
 // An inherited constructor is not user-provided in the derived class.
 struct B { B(int); };
 struct E3 : B { using B::B; union { NT s; }; };

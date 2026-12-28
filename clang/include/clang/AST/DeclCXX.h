@@ -1456,6 +1456,10 @@ public:
     return isTriviallyCopyable() && hasTrivialDefaultConstructor();
   }
 
+  /// Determine whether this class is an implicit-lifetime class
+  /// (C++26 [class.prop]p8).
+  bool isImplicitLifetime() const;
+
   /// Determine whether this class is a literal type.
   ///
   /// C++20 [basic.types]p10:

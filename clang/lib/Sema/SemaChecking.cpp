@@ -2402,7 +2402,7 @@ static ExprResult BuiltinStartLifetime(Sema &S, CallExpr *TheCall) {
     return Invalid(Kind::CVQualified, T);
   if (!T->isAggregateType())
     return Invalid(Kind::NotAggregate, T);
-  if (!S.isImplicitLifetimeType(T))
+  if (!T.isImplicitLifetimeType())
     return Invalid(Kind::NotImplicitLifetime, T);
   return TheCall;
 }
