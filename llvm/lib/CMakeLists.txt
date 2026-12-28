@@ -80,7 +80,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMCodeGen
       LLVMCore
       LLVMCoroutines
-      LLVMDebugInfoCodeView
       LLVMDebugInfoLogicalView
       LLVMFrontendOpenMP
       LLVMGlobalISel
