@@ -431,6 +431,12 @@ private:
   };
   MaybeExpr CheckStructureConstructor(parser::CharBlock typeName,
       const semantics::DerivedTypeSpec &, std::list<ComponentSpec> &&);
+  semantics::Scope *GetPDTInstanceScope();
+  bool IsPDTInstantiationInProgress(const semantics::DerivedTypeSpec &);
+  const semantics::DeclTypeSpec &FindOrInstantiateType(
+      semantics::Scope &, semantics::DerivedTypeSpec &&);
+  const semantics::DerivedTypeSpec &InstantiateInPDTInstance(
+      const semantics::DerivedTypeSpec &);
   MaybeExpr AnalyzeEnumerationConstructor(parser::CharBlock typeName,
       const semantics::DerivedTypeSpec &,
       const std::list<parser::ComponentSpec> &);
@@ -533,6 +539,7 @@ public:
         std::get<std::optional<parser::ScalarIntConstantExpr>>(x.t)};
     return !init || !parser::IsBOZLiteral(*init);
   }
+  bool Pre(const parser::AllocateShapeSpecListOrBounds &);
   bool Pre(const parser::DataStmtObject &);
   void Post(const parser::DataStmtObject &);
   bool Pre(const parser::DataImpliedDo &);

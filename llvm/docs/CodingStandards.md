@@ -122,7 +122,8 @@ the [black](https://github.com/psf/black) utility, which is PEP 8 compliant.
 Use its default rules. For example, avoid specifying `--line-length` even
 though it does not default to 80. The default rules can change between major
 versions of black. In order to avoid unnecessary churn in the formatting rules,
-we currently use black version 23.x in LLVM.
+we currently use black version 26.x in LLVM, and update it to the current
+version when a new LLVM version starts development, or when required.
 
 When contributing a patch unrelated to formatting, you should format only the
 Python code that the patch modifies. For this purpose, use the [darker]
@@ -138,7 +139,7 @@ Here are some quick examples, but see the black and darker documentation for
 details:
 
 ```bash
-$ pip install black=='23.*' darker # install black 23.x and darker
+$ pip install black=='26.*' darker # install black 26.x and darker
 $ darker test.py                   # format uncommitted changes
 $ darker -r HEAD^ test.py          # also format changes from last commit
 $ black test.py                    # format entire file

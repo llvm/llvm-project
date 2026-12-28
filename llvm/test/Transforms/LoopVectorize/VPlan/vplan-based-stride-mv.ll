@@ -1179,7 +1179,7 @@ exit:
 }
 
 
-; Interleave group with non-constant stride. Probabably doesn't make sense to
+; Interleave group with non-constant stride. Probably doesn't make sense to
 ; speculate the stride here (as a heuristic).
 define void @strided_interleave(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'strided_interleave'

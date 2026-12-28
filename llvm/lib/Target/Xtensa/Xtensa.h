@@ -15,6 +15,7 @@
 #define LLVM_LIB_TARGET_XTENSA_XTENSA_H
 
 #include "MCTargetDesc/XtensaMCTargetDesc.h"
+#include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/PassRegistry.h"
 #include "llvm/Support/CodeGen.h"
 
@@ -23,8 +24,13 @@ class FunctionPass;
 class PassRegistry;
 class XtensaTargetMachine;
 
-FunctionPass *createXtensaISelDag(XtensaTargetMachine &TM,
-                                  CodeGenOptLevel OptLevel);
+class XtensaISelDAGToDAGPass : public SelectionDAGISelPass {
+public:
+  XtensaISelDAGToDAGPass(XtensaTargetMachine &TM, CodeGenOptLevel OptLevel);
+};
+
+FunctionPass *createXtensaISelDagLegacyPass(XtensaTargetMachine &TM,
+                                            CodeGenOptLevel OptLevel);
 void initializeXtensaAsmPrinterPass(PassRegistry &);
 } // namespace llvm
 #endif // LLVM_LIB_TARGET_XTENSA_XTENSA_H

@@ -506,6 +506,45 @@ static void denormalizeStringVector(ArgumentConsumer Consumer,
   }
 }
 
+/// Parses -fclangir-analysis-warnings= in command line order.
+/// -fno-clangir-analysis-warnings drops the ones before it.
+static std::optional<ClangIRAnalysisWarningSet>
+normalizeClangIRAnalysisWarnings(OptSpecifier Opt, unsigned TableIndex,
+                                 const ArgList &Args,
+                                 DiagnosticsEngine &Diags) {
+  assert(TableIndex < SimpleEnumValueTablesSize);
+  const SimpleEnumValueTable &Table = SimpleEnumValueTables[TableIndex];
+  ClangIRAnalysisWarningSet Warnings;
+  for (const Arg *A : Args.filtered(Opt, OPT_fno_clangir_analysis_warnings)) {
+    if (A->getOption().matches(OPT_fno_clangir_analysis_warnings)) {
+      Warnings = ClangIRAnalysisWarningSet();
+      continue;
+    }
+    for (StringRef Value : A->getValues()) {
+      if (auto W = findValueTableByName(Table, Value))
+        Warnings.insert(static_cast<ClangIRAnalysisWarning>(W->Value));
+      else
+        Diags.Report(diag::err_drv_invalid_value)
+            << A->getAsString(Args) << Value;
+    }
+  }
+  return Warnings;
+}
+
+static void denormalizeClangIRAnalysisWarnings(
+    ArgumentConsumer Consumer, unsigned SpellingOffset,
+    Option::OptionClass OptClass, unsigned TableIndex,
+    const ClangIRAnalysisWarningSet &Warnings) {
+  assert(TableIndex < SimpleEnumValueTablesSize);
+  const SimpleEnumValueTable &Table = SimpleEnumValueTables[TableIndex];
+  SmallVector<StringRef> Values;
+  for (const SimpleEnumValue &V : llvm::ArrayRef(Table.Table, Table.Size))
+    if (Warnings.contains(static_cast<ClangIRAnalysisWarning>(V.Value)))
+      Values.push_back(V.Name);
+  denormalizeString(Consumer, SpellingOffset, OptClass, TableIndex,
+                    llvm::join(Values, ","));
+}
+
 static std::optional<std::string> normalizeTriple(OptSpecifier Opt,
                                                   int TableIndex,
                                                   const ArgList &Args,
@@ -613,9 +652,6 @@ static bool FixupInvocation(CompilerInvocation &Invocation,
     Diags.Report(diag::err_drv_reflection_requires_cxx26)
         << Args.getLastArg(options::OPT_freflection)->getAsString(Args);
   }
-
-  LangOpts.NamedLoops =
-      Args.hasFlag(OPT_fnamed_loops, OPT_fno_named_loops, LangOpts.C2y);
 
   // Prevent the user from specifying both -fsycl-is-device and -fsycl-is-host.
   if (LangOpts.SYCLIsDevice && LangOpts.SYCLIsHost)
@@ -1506,9 +1542,11 @@ void CompilerInvocation::setDefaultPointerAuthOptions(
     else
       Opts.CXXVTTVTablePointers =
           PointerAuthSchema(Key::ASDA, false, Discrimination::None);
-
-    Opts.CXXVirtualFunctionPointers = Opts.CXXVirtualVariadicFunctionPointers =
-        PointerAuthSchema(Key::ASIA, true, Discrimination::Decl);
+    if (!LangOpts.RelativeCXXABIVTables) {
+      Opts.CXXVirtualFunctionPointers =
+          Opts.CXXVirtualVariadicFunctionPointers =
+              PointerAuthSchema(Key::ASIA, true, Discrimination::Decl);
+    }
     Opts.CXXMemberFunctionPointers =
         PointerAuthSchema(Key::ASIA, false, Discrimination::Type);
 
@@ -3388,6 +3426,10 @@ static void GenerateHeaderSearchArgs(const HeaderSearchOptions &Opts,
   for (const auto &Path : Opts.PrebuiltModulePaths)
     GenerateArg(Consumer, OPT_fprebuilt_module_path, Path);
 
+  for (const auto &[From, To] : Opts.ModuleSerializationPrefixMap)
+    GenerateArg(Consumer, OPT_fmodule_serialization_prefix_map_EQ,
+                From + "=" + To);
+
   for (const auto &Macro : Opts.ModulesIgnoreMacros)
     GenerateArg(Consumer, OPT_fmodules_ignore_macro, Macro.val());
 
@@ -3511,6 +3553,12 @@ static bool ParseHeaderSearchArgs(HeaderSearchOptions &Opts, ArgList &Args,
   }
   for (const auto *A : Args.filtered(OPT_fprebuilt_module_path))
     Opts.AddPrebuiltModulePath(A->getValue());
+
+  for (StringRef Arg :
+       Args.getAllArgValues(OPT_fmodule_serialization_prefix_map_EQ)) {
+    auto [From, To] = Arg.split('=');
+    Opts.ModuleSerializationPrefixMap.emplace_back(From.str(), To.str());
+  }
 
   for (const auto *A : Args.filtered(OPT_fmodules_ignore_macro)) {
     StringRef MacroDef = A->getValue();
@@ -4568,6 +4616,26 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
     }
   }
 
+  // -fzos-le-char-mode=ascii is the default and is accepted but ignored.
+  if (Arg *CharMode = Args.getLastArg(OPT_fzos_le_char_mode_EQ)) {
+    if (!T.isOSzOS()) {
+      Diags.Report(diag::err_drv_unsupported_opt_for_target)
+          << CharMode->getAsString(Args) << T.getArchName();
+    } else {
+      StringRef CharModeStr = CharMode->getValue();
+      unsigned Index = llvm::StringSwitch<unsigned>(CharModeStr)
+                           .Case("ebcdic", 0)
+                           .Case("ascii", 1)
+                           .Default(~0U);
+      if (Index == ~0U)
+        Diags.Report(diag::err_drv_invalid_value)
+            << CharMode->getSpelling() << CharModeStr;
+      else if (Index == 0)
+        Diags.Report(diag::err_drv_unsupported_option_argument)
+            << CharMode->getSpelling() << CharModeStr;
+    }
+  }
+
   if (Arg *A = Args.getLastArg(OPT_msign_return_address_EQ)) {
     StringRef SignScope = A->getValue();
 
@@ -4629,8 +4697,8 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
 
   for (const auto &A : Args.getAllArgValues(OPT_fmacro_prefix_map_EQ)) {
     auto Split = StringRef(A).split('=');
-    Opts.MacroPrefixMap.insert(
-        {std::string(Split.first), std::string(Split.second)});
+    Opts.MacroPrefixMap.insert_or_assign(std::string(Split.first),
+                                         std::string(Split.second));
   }
 
   Opts.UseTargetPathSeparator =
@@ -5397,6 +5465,8 @@ std::string CompilerInvocation::computeContextHash() const {
       HBuilder.add(UserEntry);
     }
 
+    HBuilder.addRange(ppOpts.EmbedEntries);
+
     HBuilder.addRange(getFrontendOpts().ModuleMapFiles);
 
     HBuilder.addRange(hsOpts.VFSOverlayFiles);
@@ -5540,6 +5610,7 @@ void CowCompilerInvocation::visitMutPaths(
   // Codegen options.
   RETURN_IF(CodeGenOpts, CodeGenOpts->DebugCompilationDir);
   RETURN_IF(CodeGenOpts, CodeGenOpts->CoverageCompilationDir);
+  RETURN_IF(CodeGenOpts, CodeGenOpts->SanitizeCompilationDir);
 
   // Sanitizer options.
   RETURN_IF_MANY(LangOpts, LangOpts->NoSanitizeFiles);
@@ -5606,6 +5677,7 @@ void CompilerInvocation::clearImplicitModuleBuildOptions() {
   getHeaderSearchOpts().ModulesValidateOncePerBuildSession = false;
   getHeaderSearchOpts().ModulesValidateDirectoryDependencies = false;
   getHeaderSearchOpts().BuildSessionTimestamp = 0;
+  getHeaderSearchOpts().ImplicitModulesValidationKeys.clear();
   // The specific values we canonicalize to for pruning don't affect behaviour,
   /// so use the default values so they may be dropped from the command-line.
   getHeaderSearchOpts().ModuleCachePruneInterval = 7 * 24 * 60 * 60;

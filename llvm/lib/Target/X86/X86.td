@@ -363,12 +363,25 @@ def FeatureAVX10_2_512 : SubtargetFeature<"avx10.2-512", "HasAVX10_2_512", "true
 def FeatureAVX10_V2_AUX : SubtargetFeature<"avx10v2aux", "HasAVX10_V2_AUX", "true",
                                            "Support AVX10 V2 AUX instructions",
                                            [FeatureAVX10_1]>;
+def FeatureAVX10_3 : SubtargetFeature<"avx10.3", "HasAVX10_3", "true",
+                                      "Support AVX10.3 instructions",
+                                      [FeatureAVX10_2, FeatureAVX10_V2_AUX]>;
+def FeatureAVX10VPMLDSABFLYDQ
+    : SubtargetFeature<"avx10vpmldsabflydq", "HasAVX10VPMLDSABFLYDQ", "true",
+                       "Support AVX10 VPMLDSABFLYDQ instructions",
+                       [FeatureAVX10_1]>;
 // AMX-TILE is not implied. ACE configures tile palette 2, which supports only
 // LDTILECFG, STTILECFG, TILEZERO and TILERELEASE; those are predicated on
 // HasAMXTILE_Or_ACEV1. A target with both palettes needs -mamx-tile as well.
 def FeatureACEV1 : SubtargetFeature<"acev1", "HasACEV1", "true",
                                     "Support ACEV1 (AI Compute Extensions v1) instructions",
                                     [FeatureAVX10_1]>;
+def FeatureACE_OP_FP16 : SubtargetFeature<"aceopfp16", "HasACE_OP_FP16", "true",
+                                          "Support ACE FP16 rank-2 outer product instructions",
+                                          [FeatureACEV1]>;
+def FeatureACE_OP_FP32 : SubtargetFeature<"aceopfp32", "HasACE_OP_FP32", "true",
+                                          "Support ACE FP32 rank-1 outer product instructions",
+                                          [FeatureACEV1]>;
 def FeatureEGPR : SubtargetFeature<"egpr", "HasEGPR", "true",
                                    "Support extended general purpose register">;
 def FeaturePush2Pop2 : SubtargetFeature<"push2pop2", "HasPush2Pop2", "true",
@@ -753,6 +766,12 @@ def TuningFastScalarFSQRT
 def TuningFastVectorFSQRT
     : SubtargetFeature<"fast-vector-fsqrt", "HasFastVectorFSQRT",
                        "true", "Vector SQRT is fast (disable Newton-Raphson)",
+                       [], InlineIgnore>;
+// True if 256-bit vector FP instructions are nearly as fast as their
+// 128-bit vector FP instructions.
+def TuningFastVectorFP256
+    : SubtargetFeature<"fast-vector-fp256", "HasFastVectorFP256",
+                       "true", "256-bit vector FP is fast (enable fast costs)",
                        [], InlineIgnore>;
 
 // If lzcnt has equivalent latency/throughput to most simple integer ops, it can
@@ -1852,6 +1871,7 @@ def ProcessorFeatures {
                                           TuningFast15ByteNOP,
                                           TuningFastScalarFSQRT,
                                           TuningFastVectorFSQRT,
+                                          TuningFastVectorFP256,
                                           TuningFastScalarShiftMasks,
                                           TuningFastVariablePerLaneShuffle,
                                           TuningFastMOVBE,
@@ -2149,20 +2169,21 @@ def : ProcModel<"raptorlake", AlderlakePModel,
                 ProcessorFeatures.ADLFeatures, ProcessorFeatures.ADLTuning>;
 def : ProcModel<"meteorlake", AlderlakePModel,
                 ProcessorFeatures.ADLFeatures, ProcessorFeatures.ADLTuning>;
-def : ProcModel<"arrowlake", AlderlakePModel,
+def : ProcModel<"arrowlake", LunarlakePModel,
                 ProcessorFeatures.ARLFeatures, ProcessorFeatures.ADLTuning>;
-def : ProcModel<"arrowlake-s", AlderlakePModel,
+def : ProcModel<"arrowlake-s", LunarlakePModel,
                 ProcessorFeatures.ARLSFeatures, ProcessorFeatures.ADLTuning>;
 def : ProcessorAlias<"arrowlake_s", "arrowlake-s">;
 def : ProcModel<"lunarlake", LunarlakePModel, ProcessorFeatures.ARLSFeatures,
                 ProcessorFeatures.ADLTuning>;
 foreach P = ["pantherlake", "wildcatlake"] in {
-  def : ProcModel<P, AlderlakePModel, ProcessorFeatures.PTLFeatures,
+  def : ProcModel<P, LunarlakePModel, ProcessorFeatures.PTLFeatures,
                   ProcessorFeatures.ADLTuning>;
 }
-def : ProcModel<"novalake", AlderlakePModel, ProcessorFeatures.NVLFeatures,
-                ProcessorFeatures.NVLTuning>;
-
+foreach P = ["novalake", "razorlake"] in {
+  def : ProcModel<P, AlderlakePModel, ProcessorFeatures.NVLFeatures,
+                  ProcessorFeatures.NVLTuning>;
+}
 def : ProcModel<"clearwaterforest", AlderlakePModel,
                 ProcessorFeatures.CWFFeatures, ProcessorFeatures.ADLTuning>;
 def : ProcModel<"emeraldrapids", SapphireRapidsModel,

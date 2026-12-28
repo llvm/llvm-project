@@ -23,7 +23,7 @@ entry:
   ret i32 %1, !dbg !24
 }
 
-; CHECK-NOT: llvm.tt:0:0$0:0
+; CHECK-NOT: llvm.tt
 
 ; Function Attrs: nounwind readnone
 declare ptr @llvm.preserve.struct.access.index.p0.p0.tts(ptr, i32, i32)

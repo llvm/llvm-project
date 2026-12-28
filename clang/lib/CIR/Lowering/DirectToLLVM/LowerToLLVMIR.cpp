@@ -22,6 +22,7 @@
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/GlobalVariable.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
@@ -75,6 +76,24 @@ public:
 };
 } // namespace
 
+/// The "Code Model" module flag holds an llvm::CodeModel::Model value, as
+/// written by llvm::Module::setCodeModel.
+static llvm::CodeModel::Model convertCodeModelToLLVMIR(cir::CodeModel model) {
+  switch (model) {
+  case cir::CodeModel::Tiny:
+    return llvm::CodeModel::Tiny;
+  case cir::CodeModel::Small:
+    return llvm::CodeModel::Small;
+  case cir::CodeModel::Kernel:
+    return llvm::CodeModel::Kernel;
+  case cir::CodeModel::Medium:
+    return llvm::CodeModel::Medium;
+  case cir::CodeModel::Large:
+    return llvm::CodeModel::Large;
+  }
+  llvm_unreachable("Unknown CIR code model");
+}
+
 /// Implementation of the dialect interface that converts CIR attributes to LLVM
 /// IR metadata.
 class CIRDialectLLVMIRTranslationInterface
@@ -113,10 +132,29 @@ public:
                cir::CIRDialect::getTypeMetadataAttrName()) {
       if (mlir::failed(amendTypeMetadata(op, attribute, moduleTranslation)))
         return mlir::failure();
+    } else if (attribute.getName() ==
+               cir::CIRDialect::getInternalTypeIdAttrName()) {
+      if (mlir::failed(amendInternalTypeId(op, instructions, attribute,
+                                           moduleTranslation)))
+        return mlir::failure();
+    } else if (attribute.getName() ==
+               cir::CIRDialect::getVCallVisibilityAttrName()) {
+      if (mlir::failed(amendVCallVisibility(op, attribute, moduleTranslation)))
+        return mlir::failure();
+    } else if (auto global = dyn_cast<mlir::LLVM::GlobalOp>(op)) {
+      if (mlir::failed(amendGlobal(global, attribute, moduleTranslation)))
+        return mlir::failure();
     } else if (attribute.getName() == "cir.riscv_nontemporal_domain") {
       if (mlir::failed(amendRISCVNontemporalDomain(op, instructions, attribute,
                                                    moduleTranslation)))
         return mlir::failure();
+    } else if (attribute.getName() ==
+               cir::CIRDialect::getNoSanitizeAttrName()) {
+      llvm::MDNode *node =
+          llvm::MDNode::get(moduleTranslation.getLLVMContext(),
+                            llvm::ArrayRef<llvm::Metadata *>());
+      for (llvm::Instruction *inst : instructions)
+        inst->setMetadata(llvm::LLVMContext::MD_nosanitize, node);
     } else if (attribute.getName() == cir::CIRDialect::getSrcLocAttrName()) {
       if (mlir::failed(amendSrcLoc(instructions, attribute, moduleTranslation)))
         return mlir::failure();
@@ -145,20 +183,60 @@ private:
       return op->emitError() << "unexpected " << attribute.getName();
 
     llvm::LLVMContext &ctx = moduleTranslation.getLLVMContext();
-    auto &internalIds =
-        moduleTranslation.getOrCreateExtension<InternalTypeIds>();
     for (auto entry : entries.getAsRange<cir::TypeMetadataAttr>()) {
       llvm::Metadata *id;
-      if (entry.getInternal()) {
-        llvm::MDNode *&node = internalIds.ids[entry.getTypeId()];
-        if (!node)
-          node = llvm::MDNode::getDistinct(ctx, {});
-        id = node;
-      } else {
+      if (entry.getInternal())
+        id = getInternalTypeId(entry.getTypeId(), moduleTranslation);
+      else
         id = llvm::MDString::get(ctx, entry.getTypeId().getValue());
-      }
       gv->addTypeMetadata(entry.getOffset(), id);
     }
+    return mlir::success();
+  }
+
+  static llvm::MDNode *
+  getInternalTypeId(mlir::StringAttr typeId,
+                    mlir::LLVM::ModuleTranslation &moduleTranslation) {
+    llvm::MDNode *&node =
+        moduleTranslation.getOrCreateExtension<InternalTypeIds>().ids[typeId];
+    if (!node)
+      node = llvm::MDNode::getDistinct(moduleTranslation.getLLVMContext(), {});
+    return node;
+  }
+
+  // Replace the type id operand of a type test with the distinct node of an
+  // internal type.
+  mlir::LogicalResult
+  amendInternalTypeId(mlir::Operation *op,
+                      llvm::ArrayRef<llvm::Instruction *> instructions,
+                      mlir::NamedAttribute attribute,
+                      mlir::LLVM::ModuleTranslation &moduleTranslation) const {
+    auto typeId = mlir::dyn_cast<mlir::StringAttr>(attribute.getValue());
+    auto *call = instructions.empty()
+                     ? nullptr
+                     : llvm::dyn_cast<llvm::IntrinsicInst>(instructions.back());
+    if (!typeId || !call ||
+        (call->getIntrinsicID() != llvm::Intrinsic::type_test &&
+         call->getIntrinsicID() != llvm::Intrinsic::public_type_test))
+      return op->emitError() << "unexpected " << attribute.getName();
+    call->setArgOperand(1, llvm::MetadataAsValue::get(
+                               moduleTranslation.getLLVMContext(),
+                               getInternalTypeId(typeId, moduleTranslation)));
+    return mlir::success();
+  }
+
+  // Attach !vcall_visibility metadata to a vtable.
+  mlir::LogicalResult
+  amendVCallVisibility(mlir::Operation *op, mlir::NamedAttribute attribute,
+                       mlir::LLVM::ModuleTranslation &moduleTranslation) const {
+    auto vis = mlir::dyn_cast<cir::VCallVisibilityAttr>(attribute.getValue());
+    auto *gv = llvm::dyn_cast_if_present<llvm::GlobalVariable>(
+        moduleTranslation.lookupGlobal(op));
+    if (!vis || !gv)
+      return op->emitError() << "unexpected " << attribute.getName();
+    if (vis.getValue() != cir::VCallVisibility::Public)
+      gv->setVCallVisibilityMetadata(
+          static_cast<llvm::GlobalObject::VCallVisibility>(vis.getValue()));
     return mlir::success();
   }
 
@@ -255,12 +333,49 @@ private:
     return mlir::success();
   }
 
+  // Mirrors ModuleTranslation::createTBAAMetadata and must stay in sync with
+  // it: amendModule runs first, and MDNode uniquing makes both produce the
+  // same nodes.
+  static llvm::MDNode *buildTBAANode(llvm::LLVMContext &ctx,
+                                     mlir::Attribute node) {
+    llvm::IntegerType *offsetTy = llvm::IntegerType::get(ctx, 64);
+    auto offset = [&](int64_t value) {
+      return llvm::ConstantAsMetadata::get(
+          llvm::ConstantInt::get(offsetTy, value));
+    };
+    if (auto root = mlir::dyn_cast<mlir::LLVM::TBAARootAttr>(node))
+      return llvm::MDNode::get(ctx, llvm::MDString::get(ctx, root.getId()));
+    if (auto tag = mlir::dyn_cast<mlir::LLVM::TBAATagAttr>(node)) {
+      llvm::SmallVector<llvm::Metadata *, 4> operands{
+          buildTBAANode(ctx, tag.getBaseType()),
+          buildTBAANode(ctx, tag.getAccessType()), offset(tag.getOffset())};
+      if (tag.getConstant())
+        operands.push_back(offset(1));
+      return llvm::MDNode::get(ctx, operands);
+    }
+    auto descriptor = mlir::cast<mlir::LLVM::TBAATypeDescriptorAttr>(node);
+    llvm::SmallVector<llvm::Metadata *> operands{
+        llvm::MDString::get(ctx, descriptor.getId())};
+    for (mlir::LLVM::TBAAMemberAttr member : descriptor.getMembers()) {
+      operands.push_back(buildTBAANode(ctx, member.getTypeDesc()));
+      operands.push_back(offset(member.getOffset()));
+    }
+    return llvm::MDNode::get(ctx, operands);
+  }
+
   // Translate CIR's module attributes to LLVM's module metadata
   mlir::LogicalResult
   amendModule(mlir::ModuleOp mod, mlir::NamedAttribute attribute,
               mlir::LLVM::ModuleTranslation &moduleTranslation) const {
     llvm::Module *llvmModule = moduleTranslation.getLLVMModule();
     llvm::LLVMContext &llvmContext = llvmModule->getContext();
+
+    if (attribute.getName() == cir::CIRDialect::getErrnoTBAAAttrName()) {
+      if (auto tag =
+              mlir::dyn_cast<mlir::LLVM::TBAATagAttr>(attribute.getValue()))
+        llvmModule->getOrInsertNamedMetadata("llvm.errno.tbaa")
+            ->addOperand(buildTBAANode(llvmContext, tag));
+    }
 
     if (attribute.getName() ==
         cir::CIRDialect::getAMDGPUCodeObjectVersionAttrName()) {
@@ -304,7 +419,50 @@ private:
                                   static_cast<uint32_t>(intAttr.getInt()));
       }
     }
+    if (attribute.getName() == cir::CIRDialect::getCodeModelAttrName()) {
+      if (auto codeModel =
+              mlir::dyn_cast<cir::CodeModelAttr>(attribute.getValue()))
+        llvmModule->setCodeModel(
+            convertCodeModelToLLVMIR(codeModel.getValue()));
+    }
 
+    if (attribute.getName() ==
+        cir::CIRDialect::getLargeDataThresholdAttrName()) {
+      if (auto intAttr =
+              mlir::dyn_cast<mlir::IntegerAttr>(attribute.getValue()))
+        llvmModule->setLargeDataThreshold(intAttr.getValue().getZExtValue());
+    }
+
+    if (attribute.getName() ==
+        cir::CIRDialect::getVirtualFunctionElimAttrName()) {
+      if (auto vfe = mlir::dyn_cast<mlir::BoolAttr>(attribute.getValue()))
+        llvmModule->addModuleFlag(llvm::Module::Error, "Virtual Function Elim",
+                                  vfe.getValue());
+    }
+
+    if (attribute.getName() ==
+        cir::CIRDialect::getS390xVisibleVectorABIAttrName())
+      llvmModule->addModuleFlag(llvm::Module::Warning,
+                                "s390x-visible-vector-ABI", 1);
+
+    return mlir::success();
+  }
+
+  // Translate CIR global variable attributes to LLVM global variable fields.
+  mlir::LogicalResult
+  amendGlobal(mlir::LLVM::GlobalOp global, mlir::NamedAttribute attribute,
+              mlir::LLVM::ModuleTranslation &moduleTranslation) const {
+    if (attribute.getName() ==
+        cir::CIRDialect::getSanitizerMetadataAttrName()) {
+      if (auto attr = mlir::dyn_cast<cir::SanitizerMetadataAttr>(
+              attribute.getValue())) {
+        llvm::GlobalVariable::SanitizerMetadata metadata;
+        metadata.NoAddress = attr.getNoAddress();
+        metadata.NoHWAddress = attr.getNoHwAddress();
+        cast<llvm::GlobalVariable>(moduleTranslation.lookupGlobal(global))
+            ->setSanitizerMetadata(metadata);
+      }
+    }
     return mlir::success();
   }
 };

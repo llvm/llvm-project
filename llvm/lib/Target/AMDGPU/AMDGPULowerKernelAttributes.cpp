@@ -15,6 +15,7 @@
 #include "AMDGPU.h"
 #include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/Analysis/ConstantFolding.h"
+#include "llvm/Analysis/InstructionSimplify.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/IR/Constants.h"
@@ -330,12 +331,39 @@ static bool processUse(CallInst *CI, bool IsV5OrAbove) {
                  : (I == 1 ? m_Intrinsic<Intrinsic::amdgcn_workgroup_id_y>()
                            : m_Intrinsic<Intrinsic::amdgcn_workgroup_id_z>());
 
-      for (User *ICmp : BlockCount->users()) {
+      SmallVector<Instruction *, 2> ICmps;
+      for (User *ICmp : BlockCount->users())
         if (match(ICmp, m_SpecificICmp(ICmpInst::ICMP_ULT, GroupIDIntrin,
-                                       m_Specific(BlockCount)))) {
-          ICmp->replaceAllUsesWith(llvm::ConstantInt::getTrue(ICmp->getType()));
-          MadeChange = true;
-        }
+                                       m_Specific(BlockCount))))
+          ICmps.push_back(cast<Instruction>(ICmp));
+
+      // Simplify through the users as well: a function compiled without
+      // uniform-work-group-size and then inlined here reads its group size
+      // from select(workgroup_id < block_count, group size, remainder), and
+      // this turns that offset back into a constant.
+      for (Instruction *ICmp : ICmps) {
+        replaceAndRecursivelySimplify(ICmp,
+                                      ConstantInt::getTrue(ICmp->getType()));
+        MadeChange = true;
+      }
+    }
+
+    // Pick up the group size loads whose offset has just become constant, so
+    // that the block count upgrade below can see them.
+    for (User *U : CI->users()) {
+      int64_t Offset = 0;
+      if (!U->getType()->isPointerTy() || !U->hasOneUse() ||
+          GetPointerBaseWithConstantOffset(U, Offset, DL) != CI ||
+          Offset < HIDDEN_GROUP_SIZE_X || Offset > HIDDEN_GROUP_SIZE_Z ||
+          Offset % 2 != 0)
+        continue;
+      auto *Load = dyn_cast<LoadInst>(*U->user_begin());
+      if (!Load || !Load->isSimple() || !Load->getType()->isIntegerTy(16))
+        continue;
+      int I = (Offset - HIDDEN_GROUP_SIZE_X) / 2;
+      if (!GroupSizes[I]) {
+        GroupSizes[I] = Load;
+        MadeChange |= annotateGroupSizeLoadWithRangeMD(Load, false);
       }
     }
 

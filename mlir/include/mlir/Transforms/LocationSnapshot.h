@@ -24,10 +24,12 @@ class Location;
 class Operation;
 class OpPrintingFlags;
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_LOCATIONSNAPSHOT
 #include "mlir/Transforms/Passes.h.inc"
 
+namespace mlir {
 /// This function generates new locations from the given IR by snapshotting the
 /// IR to the given stream, and using the printed locations within that stream.
 /// The generated locations replace the current operation locations.
@@ -50,7 +52,6 @@ void generateLocationsFromIR(raw_ostream &os, StringRef fileName, StringRef tag,
 /// `filename` is empty, a temporary file is generated instead.
 LogicalResult generateLocationsFromIR(StringRef fileName, StringRef tag,
                                       Operation *op, OpPrintingFlags flags);
-
 } // namespace mlir
 
 #endif // MLIR_TRANSFORMS_LOCATIONSNAPSHOT_H

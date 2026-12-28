@@ -58,11 +58,13 @@ public:
     // constructors:
     error_code() noexcept;
     error_code(int val, const error_category& cat) noexcept;
+    error_code(int, const error_category&&) = delete;
     template <class ErrorCodeEnum>
         error_code(ErrorCodeEnum e) noexcept;
 
     // modifiers:
     void assign(int val, const error_category& cat) noexcept;
+    void assign(int, const error_category&&) = delete;
     template <class ErrorCodeEnum>
         error_code& operator=(ErrorCodeEnum e) noexcept;
     void clear() noexcept;
@@ -86,11 +88,13 @@ public:
     // constructors:
     error_condition() noexcept;
     error_condition(int val, const error_category& cat) noexcept;
+    error_condition(int, const error_category&&) = delete;
     template <class ErrorConditionEnum>
         error_condition(ErrorConditionEnum e) noexcept;
 
     // modifiers:
     void assign(int val, const error_category& cat) noexcept;
+    void assign(int, const error_category&&) = delete;
     template <class ErrorConditionEnum>
         error_condition& operator=(ErrorConditionEnum e) noexcept;
     void clear() noexcept;

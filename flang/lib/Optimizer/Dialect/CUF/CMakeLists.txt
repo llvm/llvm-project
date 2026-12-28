@@ -6,7 +6,6 @@ add_flang_library(CUFDialect
   CUFToLLVMIRTranslation.cpp
 
   DEPENDS
-  CUFAttrsIncGen
   CUFOpsIncGen
 
   LINK_LIBS
@@ -18,9 +17,6 @@ add_flang_library(CUFDialect
   AsmParser
   AsmPrinter
   Remarks
-
-  MLIR_DEPS
-  MLIRIR
 
   MLIR_LIBS
   MLIRIR

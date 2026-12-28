@@ -11,17 +11,22 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/errno_macros.h"
+#include "hdr/stdint_proxy.h"
+#include "hdr/stdio_macros.h"
+#include "hdr/types/size_t.h"
+#include "src/__support/CPP/limits.h"
+#include "src/__support/CPP/scope.h"
 #include "src/stdio/clearerr.h"
 #include "src/stdio/fclose.h"
 #include "src/stdio/fflush.h"
 #include "src/stdio/fopen.h"
 #include "src/stdio/fread.h"
 #include "src/stdio/fwrite.h"
+#include "src/stdio/remove.h"
 #include "src/stdio/setvbuf.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
 #include "test/UnitTest/Test.h"
-
-#include "hdr/stdio_macros.h"
 
 using LlvmLibcSetvbufTest = LIBC_NAMESPACE::testing::ErrnoCheckingTest;
 
@@ -184,4 +189,30 @@ TEST(LlvmLibcSetbufTest, InvalidBufferMode) {
   ASSERT_ERRNO_EQ(EINVAL);
 
   ASSERT_EQ(0, LIBC_NAMESPACE::fclose(f));
+}
+
+TEST_F(LlvmLibcSetvbufTest, OversizedNullBufferFailsWithENOMEM) {
+  const auto FILENAME = libc_make_test_file_path("setvbuf_oversized.test");
+  LIBC_NAMESPACE::cpp::scope_exit remove_file(
+      [&] { (void)LIBC_NAMESPACE::remove(FILENAME); });
+
+  ::FILE *f = LIBC_NAMESPACE::fopen(FILENAME, "w");
+  ASSERT_NE(f, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit close_file(
+      [&] { (void)LIBC_NAMESPACE::fclose(f); });
+
+  constexpr size_t OVER_MAX =
+      static_cast<size_t>(LIBC_NAMESPACE::cpp::numeric_limits<int32_t>::max()) +
+      1;
+  ASSERT_NE(LIBC_NAMESPACE::setvbuf(f, nullptr, _IOFBF, OVER_MAX), 0);
+  ASSERT_ERRNO_EQ(ENOMEM);
+
+  // Stream remains usable for a subsequent valid setvbuf call.
+  ASSERT_EQ(LIBC_NAMESPACE::setvbuf(f, nullptr, _IOFBF, 16), 0);
+  ASSERT_ERRNO_SUCCESS();
+  ASSERT_EQ(LIBC_NAMESPACE::fwrite("ok", 1, 2, f), size_t(2));
+  close_file.release();
+  ASSERT_EQ(LIBC_NAMESPACE::fclose(f), 0);
+  remove_file.release();
+  ASSERT_EQ(LIBC_NAMESPACE::remove(FILENAME), 0);
 }

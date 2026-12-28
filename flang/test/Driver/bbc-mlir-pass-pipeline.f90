@@ -40,6 +40,7 @@ end program
 ! CHECK-NEXT: 'func.func' Pipeline
 ! CHECK-NEXT:   CudaHeapAllocPromotion
 ! CHECK-NEXT:   AllocationPlacement
+! CHECK-NEXT:   AttachDeclareScope
 
 ! CHECK-NEXT: Inliner
 ! CHECK-NEXT: SimplifyRegionLite

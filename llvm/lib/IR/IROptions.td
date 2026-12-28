@@ -50,8 +50,23 @@ defm : ValueField<"non-global-value-max-name-size", "int", "1024",
 defm : BoolField<"i2p-p2i-opt", "true",
   "Enable inttoptr/ptrtoint roundtrip optimization">;
 
+// LLVMContext.cpp
+defm : ListField<"debug-counter", "StringRef",
+  "Comma separated list of debug counter skip and count">;
+defm : BoolField<"debug-counter-print-all", "false",
+  "Enable and print out all accumulated debug counter values">;
+defm : BoolField<"debug-counter-print-queries", "false",
+  "Print out each query of an enabled debug counter">;
+defm : BoolField<"debug-counter-break-on-last", "false",
+  "Insert a break point on the last enabled count of a chunks list">;
+
 // ProfDataUtils.cpp
 defm : BoolField<"elide-all-zero-branch-weights", "ElideAllZeroBranchWeightsDefault", "">;
+// This option is mainly used when constructing the pass pipeline, but is
+// defined here so that it can also control all zero branch weight elision in llvm::setBranchWeights and
+// avoid layering issues.
+defm : BoolField<"profcheck-in-pipeline", "false",
+  "Adds profile verification to the pipeline, erroring if profile information is dropped">;
 
 // SafepointIRVerifier.cpp
 // This option is used for writing test cases. Instead of crashing the program
@@ -66,3 +81,6 @@ defm : BoolField<"verify-noalias-scope-decl-dom", "false",
 // TODO: Remove the old spellings after 2027-04.
 def : AliasOf<"disable-auto-upgrade-debug-info", "auto-upgrade-debug-info=false">;
 def : AliasOf<"disable-i2p-p2i-opt", "i2p-p2i-opt=false">;
+
+// TODO: Remove the old spelling after 2027-06.
+def : AliasOf<"enable-profcheck-in-pipeline", "profcheck-in-pipeline">;
