@@ -111,6 +111,51 @@ exit:
   ret i1 %ret
 }
 
+; The branch uses the result of the comparison before the store.
+define i1 @cmp_in_predecessor(ptr dereferenceable(8) %a, ptr dereferenceable(8) %b) {
+; X86-LABEL: @cmp_in_predecessor(
+; X86-NEXT:  entry:
+; X86-NEXT:    [[A0:%.*]] = load i32, ptr [[A:%.*]], align 4
+; X86-NEXT:    [[B0:%.*]] = load i32, ptr [[B:%.*]], align 4
+; X86-NEXT:    [[EQ0:%.*]] = icmp eq i32 [[A0]], [[B0]]
+; X86-NEXT:    store i32 0, ptr [[B]], align 4
+; X86-NEXT:    br label [[FIRST:%.*]]
+; X86:       first:
+; X86-NEXT:    br i1 [[EQ0]], label [[SECOND:%.*]], label [[EXIT:%.*]]
+; X86:       second:
+; X86-NEXT:    [[PA:%.*]] = getelementptr i32, ptr [[A]], i64 1
+; X86-NEXT:    [[PB:%.*]] = getelementptr i32, ptr [[B]], i64 1
+; X86-NEXT:    [[A1:%.*]] = load i32, ptr [[PA]], align 4
+; X86-NEXT:    [[B1:%.*]] = load i32, ptr [[PB]], align 4
+; X86-NEXT:    [[EQ1:%.*]] = icmp eq i32 [[A1]], [[B1]]
+; X86-NEXT:    br label [[EXIT]]
+; X86:       exit:
+; X86-NEXT:    [[RES:%.*]] = phi i1 [ false, [[FIRST]] ], [ [[EQ1]], [[SECOND]] ]
+; X86-NEXT:    ret i1 [[RES]]
+;
+entry:
+  %a0 = load i32, ptr %a
+  %b0 = load i32, ptr %b
+  %eq0 = icmp eq i32 %a0, %b0
+  store i32 0, ptr %b
+  br label %first
+
+first:
+  br i1 %eq0, label %second, label %exit
+
+second:
+  %pa = getelementptr i32, ptr %a, i64 1
+  %pb = getelementptr i32, ptr %b, i64 1
+  %a1 = load i32, ptr %pa
+  %b1 = load i32, ptr %pb
+  %eq1 = icmp eq i32 %a1, %b1
+  br label %exit
+
+exit:
+  %res = phi i1 [ false, %first ], [ %eq1, %second ]
+  ret i1 %res
+}
+
 !0 = !{i32 0, i32 2}
 !1 = !{}
 !2 = !{!"function_entry_count", i32 100}
