@@ -83,13 +83,13 @@ LIBC_INLINE float logf(float x) {
       return round_result_slightly_up(-0x1.659ec8p-9f);
     case 0x41178febU: // x = 0x1.2f1fd6p+3f
       return round_result_slightly_up(0x1.1fcbcep+1f);
-#ifdef LIBC_TARGET_CPU_HAS_FMA
+#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
     case 0x3f800000U: // x = 1.0f
       return 0.0f;
 #else
     case 0x1e88452dU: // x = 0x1.108a5ap-66f
       return round_result_slightly_up(-0x1.6d7b18p+5f);
-#endif // LIBC_TARGET_CPU_HAS_FMA
+#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
     }
 #endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
     // Subnormal inputs.
@@ -151,13 +151,13 @@ LIBC_INLINE float logf(float x) {
     }
   }
 
-#ifndef LIBC_TARGET_CPU_HAS_FMA
+#ifndef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
   // Returning the correct +0 when x = 1.0 for non-FMA targets with FE_DOWNWARD
   // rounding mode.
   if (LIBC_UNLIKELY((x_u & 0x007f'ffffU) == 0))
     return static_cast<float>(
         static_cast<double>(m + xbits.get_biased_exponent()) * LOG_2);
-#endif // LIBC_TARGET_CPU_HAS_FMA
+#endif // !LIBC_TARGET_CPU_HAS_FMA_DOUBLE
 
   uint32_t mant = xbits.get_mantissa();
   // Extract 7 leading fractional bits of the mantissa

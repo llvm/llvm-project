@@ -144,14 +144,30 @@ add_header_library(
 )
 
 add_header_library(
+  fma_builtins
+  HDRS
+    fma_builtins.h
+  DEPENDS
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.properties.architectures
+    libc.src.__support.macros.properties.compiler
+    libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.macros.properties.types
+  FLAGS
+    FMA_OPT
+)
+
+add_header_library(
   fma
   HDRS
     fma.h
   DEPENDS
-    libc.src.__support.common
+    .fma_builtins
     libc.src.__support.CPP.type_traits
     libc.src.__support.FPUtil.generic.fma
-    libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
   FLAGS
     FMA_OPT
 )
@@ -161,13 +177,11 @@ add_header_library(
   HDRS
     multiply_add.h
   DEPENDS
-    libc.src.__support.common
+    .fma_builtins
     libc.src.__support.CPP.type_traits
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
-    libc.src.__support.macros.properties.architectures
-    libc.src.__support.macros.properties.compiler
-    libc.src.__support.macros.properties.cpu_features
   FLAGS
     FMA_OPT
 )
