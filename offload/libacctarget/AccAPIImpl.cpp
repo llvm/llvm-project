@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "AccPrint.h"
+#include "DataMapping.h"
 #include "Debug.h"
 #include "DeviceManager.h"
 #include "QueueManager.h"
@@ -20,6 +21,7 @@
 #include "openacc.h"
 
 #include <cstdint>
+#include <optional>
 
 namespace llvm::acc::impl::f {
 #include "AccFImplDecls.inc"
@@ -43,6 +45,18 @@ static int fortranWaitAny(DeviceTy &Device, int Count, const int64_t *WaitArg) {
     return Index;
   // Adjust indexing for fortran
   return Index + 1;
+}
+
+/// The data section described by the Fortran descriptor \p Desc of
+/// \p Routine, which must be contiguous.
+static ContigDataSectionTy
+getContigDataSectionOrAbort(const char *Routine, const CFI_cdesc_t *Desc) {
+  std::optional<ContigDataSectionTy> Section = getContigDataSection(Desc);
+  // OpenACC 3.4, sec. 3.2: An acc_error_invalid_data_section error is issued
+  // if the data section is not contiguous.
+  if (!Section)
+    REPORT_FATAL() << Routine << ": the data section is not contiguous";
+  return *Section;
 }
 
 namespace llvm::acc::impl::f {
@@ -101,7 +115,12 @@ void acc_delete_finalize_async(void *data_arg, size_t bytes,
   ACC_API_NYI();
 }
 
-void *acc_deviceptr(void *data_arg) { ACC_API_NYI(); }
+void *acc_deviceptr(void *data_arg) {
+  // OpenACC 3.4, sec. 3.2.23: A null pointer is returned as it is.
+  if (!data_arg)
+    return nullptr;
+  return getDevicePtr(getDM().getDeviceOrAbort(), data_arg);
+}
 
 void acc_free(void *data_dev) {
   if (!data_dev)
@@ -133,13 +152,20 @@ void acc_get_property_string(int dev_num, acc_device_t dev_type,
   ACC_API_NYI();
 }
 
-void *acc_hostptr(void *data_dev) { ACC_API_NYI(); }
+void *acc_hostptr(void *data_dev) {
+  // OpenACC 3.4, sec. 3.2.24: A null pointer is returned as it is.
+  if (!data_dev)
+    return nullptr;
+  return getHostPtr(getDM().getDeviceOrAbort(), data_dev);
+}
 
 void acc_init(acc_device_t dev_type) { ACC_API_NYI(); }
 
 void acc_init_device(int dev_num, acc_device_t dev_type) { ACC_API_NYI(); }
 
-int acc_is_present(void *data_arg, size_t bytes) { ACC_API_NYI(); }
+int acc_is_present(void *data_arg, size_t bytes) {
+  return isPresent(getDM().getDeviceOrAbort(), data_arg, bytes);
+}
 
 void *acc_malloc(size_t bytes) {
   // OpenACC 3.4, sec. 3.2.16: acc_malloc returns a null pointer if bytes is
@@ -150,7 +176,11 @@ void *acc_malloc(size_t bytes) {
 }
 
 void acc_map_data(void *data_arg, void *data_dev, size_t bytes) {
-  ACC_API_NYI();
+  if (!data_arg || !data_dev)
+    REPORT_FATAL() << "acc_map_data: null pointer";
+  if (bytes == 0)
+    REPORT_FATAL() << "acc_map_data: zero bytes";
+  mapData(getDM().getDeviceOrAbort(), data_arg, data_dev, bytes);
 }
 
 void acc_memcpy_d2d(void *data_arg_dest, void *data_arg_src, size_t bytes,
@@ -211,7 +241,11 @@ void acc_shutdown(acc_device_t dev_type) { ACC_API_NYI(); }
 
 void acc_shutdown_device(int dev_num, acc_device_t dev_type) { ACC_API_NYI(); }
 
-void acc_unmap_data(void *data_arg) { ACC_API_NYI(); }
+void acc_unmap_data(void *data_arg) {
+  if (!data_arg)
+    REPORT_FATAL() << "acc_unmap_data: null pointer";
+  unmapData(getDM().getDeviceOrAbort(), data_arg);
+}
 
 void acc_update_device(void *data_arg, size_t bytes) { ACC_API_NYI(); }
 
@@ -320,7 +354,10 @@ void cfi_acc_detach_finalize_async(const CFI_cdesc_t *ptr_addr,
   ACC_API_NYI();
 }
 
-int cfi_acc_is_present(const CFI_cdesc_t *data_arg) { ACC_API_NYI(); }
+int cfi_acc_is_present(const CFI_cdesc_t *data_arg) {
+  auto [Ptr, Bytes] = getContigDataSectionOrAbort("acc_is_present", data_arg);
+  return acc_is_present(Ptr, Bytes);
+}
 
 void cfi_acc_update_device(const CFI_cdesc_t *data_arg) { ACC_API_NYI(); }
 

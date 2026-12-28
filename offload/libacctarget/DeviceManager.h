@@ -11,6 +11,7 @@
 
 #include "Shared/Debug.h"
 #include "Shared/EnvironmentVar.h"
+#include "device.h"
 #include "omptarget.h"
 #include "openacc.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -67,6 +68,14 @@ toConcreteDeviceType(acc_device_t DeviceType) {
     if (Info.AccType == DeviceType)
       return Info.Type;
   return std::nullopt;
+}
+
+/// Whether \p Device shares memory with the program. The host does: all data
+/// is in shared memory, present at its host address (OpenACC 3.4, sec. 2.6).
+inline bool sharesMemory(const DeviceTy &Device) {
+  // TODO Maybe this should also return 1 for GPUs when OpenACC is compiled with
+  // the unified memory model when we add support for that.
+  return Device.getBackend() == OL_PLATFORM_BACKEND_HOST;
 }
 
 /// Maintains the OpenACC device mapping.
