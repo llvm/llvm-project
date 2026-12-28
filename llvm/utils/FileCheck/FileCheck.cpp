@@ -123,15 +123,19 @@ enum DumpInputValue {
 
 static cl::list<DumpInputValue> DumpInputs(
     "dump-input",
-    cl::desc("Dump input to stderr, adding annotations representing\n"
-             "currently enabled diagnostics.  When there are multiple\n"
-             "occurrences of this option, the <value> that appears earliest\n"
-             "in the list below has precedence.  The default is 'fail'.\n"),
+    cl::desc("Instead of printing diagnostics about the input in the\n"
+             "traditional compiler-diagnostic format, dump the input to\n"
+             "stderr alongside annotations representing the diagnostics.\n"
+             "When there are multiple occurrences of this option, the <value>\n"
+             "that appears earliest in the list below has precedence.  The\n"
+             "default is 'fail'.\n"),
     cl::value_desc("mode"),
-    cl::values(clEnumValN(DumpInputHelp, "help", "Explain input dump and quit"),
-               clEnumValN(DumpInputAlways, "always", "Always dump input"),
-               clEnumValN(DumpInputFail, "fail", "Dump input on failure"),
-               clEnumValN(DumpInputNever, "never", "Never dump input")));
+    cl::values(
+        clEnumValN(DumpInputHelp, "help", "Explain input dump and quit"),
+        clEnumValN(DumpInputAlways, "always", "Always dump input"),
+        clEnumValN(DumpInputFail, "fail", "Dump input on failure"),
+        clEnumValN(DumpInputNever, "never",
+                   "Never dump input (enable traditional diagnostics)")));
 
 // The order of DumpInputFilterValue members affects their precedence, as
 // documented for -dump-input-filter below.
@@ -1340,8 +1344,7 @@ int main(int argc, char **argv) {
                      : 1;
   if (DumpInput == DumpInputAlways ||
       (ExitCode == 1 && DumpInput == DumpInputFail)) {
-    errs() << "\n"
-           << "Input file: " << InputFilename << "\n"
+    errs() << "Input file: " << InputFilename << "\n"
            << "Check file: " << CheckFilename << "\n"
            << "\n"
            << "-dump-input=help explains the following input dump.\n"

@@ -507,8 +507,9 @@ public:
                                       SmallVectorImpl<char> &OutputBuffer);
 
   /// Checks the input to FileCheck provided in the \p Buffer against the
-  /// expected strings read from the check file and record diagnostics emitted
-  /// in \p Diags. Errors are recorded against \p SM.
+  /// expected strings read from the check file.  Records emitted diagnostics
+  /// in \p Diags, or prints them if \p Diags is \c nullptr.  Errors are
+  /// reported against \p SM.
   ///
   /// \returns false if the input fails to satisfy the checks.
   LLVM_ABI bool checkInput(SourceMgr &SM, StringRef Buffer,
