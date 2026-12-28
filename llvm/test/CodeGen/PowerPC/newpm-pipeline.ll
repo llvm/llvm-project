@@ -111,6 +111,7 @@
 ; O3-NEXT:     ppc-isel
 ; O3-NEXT:     ppc-vsx-wacc-copy
 ; O3-NEXT:     finalize-isel
+; O3-NEXT:     ppc-ctrloops
 ; O3-NEXT:     early-tailduplication
 ; O3-NEXT:     opt-phis
 ; O3-NEXT:     stack-coloring

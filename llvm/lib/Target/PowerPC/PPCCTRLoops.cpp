@@ -52,22 +52,16 @@ STATISTIC(NumCTRLoops, "Number of CTR loops generated");
 STATISTIC(NumNormalLoops, "Number of normal compare + branch loops generated");
 
 namespace {
-class PPCCTRLoops : public MachineFunctionPass {
+class PPCCTRLoopsImpl {
 public:
-  static char ID;
+  PPCCTRLoopsImpl(const MachineLoopInfo &MLI) : MLI(MLI) {}
 
-  PPCCTRLoops() : MachineFunctionPass(ID) {}
-
-  void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.addRequired<MachineLoopInfoWrapperPass>();
-    MachineFunctionPass::getAnalysisUsage(AU);
-  }
-
-  bool runOnMachineFunction(MachineFunction &MF) override;
+  bool run(MachineFunction &MF);
 
 private:
   const PPCInstrInfo *TII = nullptr;
   MachineRegisterInfo *MRI = nullptr;
+  const MachineLoopInfo &MLI;
 
   bool processLoop(MachineLoop *ML);
   bool isCTRClobber(MachineInstr *MI, bool CheckReads) const;
@@ -75,22 +69,38 @@ private:
                          MachineInstr *Dec);
   void expandCTRLoops(MachineLoop *ML, MachineInstr *Start, MachineInstr *Dec);
 };
+
+class PPCCTRLoopsLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+
+  PPCCTRLoopsLegacy() : MachineFunctionPass(ID) {}
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.addRequired<MachineLoopInfoWrapperPass>();
+    AU.setPreservesCFG();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  bool runOnMachineFunction(MachineFunction &MF) override;
+};
 } // namespace
 
-char PPCCTRLoops::ID = 0;
+char PPCCTRLoopsLegacy::ID = 0;
 
-INITIALIZE_PASS_BEGIN(PPCCTRLoops, DEBUG_TYPE, "PowerPC CTR loops generation",
-                      false, false)
+INITIALIZE_PASS_BEGIN(PPCCTRLoopsLegacy, DEBUG_TYPE,
+                      "PowerPC CTR loops generation", false, false)
 INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
-INITIALIZE_PASS_END(PPCCTRLoops, DEBUG_TYPE, "PowerPC CTR loops generation",
-                    false, false)
+INITIALIZE_PASS_END(PPCCTRLoopsLegacy, DEBUG_TYPE,
+                    "PowerPC CTR loops generation", false, false)
 
-FunctionPass *llvm::createPPCCTRLoopsPass() { return new PPCCTRLoops(); }
+FunctionPass *llvm::createPPCCTRLoopsLegacyPass() {
+  return new PPCCTRLoopsLegacy();
+}
 
-bool PPCCTRLoops::runOnMachineFunction(MachineFunction &MF) {
+bool PPCCTRLoopsImpl::run(MachineFunction &MF) {
   bool Changed = false;
 
-  auto &MLI = getAnalysis<MachineLoopInfoWrapperPass>().getLI();
   TII = static_cast<const PPCInstrInfo *>(MF.getSubtarget().getInstrInfo());
   MRI = &MF.getRegInfo();
 
@@ -111,7 +121,7 @@ bool PPCCTRLoops::runOnMachineFunction(MachineFunction &MF) {
   return Changed;
 }
 
-bool PPCCTRLoops::isCTRClobber(MachineInstr *MI, bool CheckReads) const {
+bool PPCCTRLoopsImpl::isCTRClobber(MachineInstr *MI, bool CheckReads) const {
   if (!CheckReads) {
     // If we are only checking for defs, that is we are going to find
     // definitions before MTCTRloop, for this case:
@@ -138,7 +148,7 @@ bool PPCCTRLoops::isCTRClobber(MachineInstr *MI, bool CheckReads) const {
   return false;
 }
 
-bool PPCCTRLoops::processLoop(MachineLoop *ML) {
+bool PPCCTRLoopsImpl::processLoop(MachineLoop *ML) {
   bool Changed = false;
 
   // Align with HardwareLoop pass, process inner loops first.
@@ -232,8 +242,8 @@ bool PPCCTRLoops::processLoop(MachineLoop *ML) {
   return true;
 }
 
-void PPCCTRLoops::expandNormalLoops(MachineLoop *ML, MachineInstr *Start,
-                                    MachineInstr *Dec) {
+void PPCCTRLoopsImpl::expandNormalLoops(MachineLoop *ML, MachineInstr *Start,
+                                        MachineInstr *Dec) {
   bool Is64Bit =
       Start->getParent()->getParent()->getSubtarget<PPCSubtarget>().isPPC64();
 
@@ -308,8 +318,8 @@ void PPCCTRLoops::expandNormalLoops(MachineLoop *ML, MachineInstr *Start,
   Dec->eraseFromParent();
 }
 
-void PPCCTRLoops::expandCTRLoops(MachineLoop *ML, MachineInstr *Start,
-                                 MachineInstr *Dec) {
+void PPCCTRLoopsImpl::expandCTRLoops(MachineLoop *ML, MachineInstr *Start,
+                                     MachineInstr *Dec) {
   bool Is64Bit =
       Start->getParent()->getParent()->getSubtarget<PPCSubtarget>().isPPC64();
 
@@ -352,4 +362,19 @@ void PPCCTRLoops::expandCTRLoops(MachineLoop *ML, MachineInstr *Start,
   // Remove the pseudo instructions.
   BrInstr->eraseFromParent();
   Dec->eraseFromParent();
+}
+
+bool PPCCTRLoopsLegacy::runOnMachineFunction(MachineFunction &MF) {
+  MachineLoopInfo &MLI = getAnalysis<MachineLoopInfoWrapperPass>().getLI();
+  return PPCCTRLoopsImpl(MLI).run(MF);
+}
+
+PreservedAnalyses PPCCTRLoopsPass::run(MachineFunction &MF,
+                                       MachineFunctionAnalysisManager &MFAM) {
+  MachineLoopInfo &MLI = MFAM.getResult<MachineLoopAnalysis>(MF);
+  if (!PPCCTRLoopsImpl(MLI).run(MF))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }

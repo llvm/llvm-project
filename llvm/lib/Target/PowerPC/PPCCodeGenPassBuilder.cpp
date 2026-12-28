@@ -183,9 +183,8 @@ void PPCCodeGenPassBuilder::addMachineSSAOptimization(PassManagerWrapper &PMW) {
 
   // Run CTR loops pass before any cfg modification pass to prevent the
   // canonical form of hardware loop from being destroyed.
-  if (CLOpts.ctr_loops && getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(XFabian): Add PPCCTRLoopsPass
-  }
+  if (CLOpts.ctr_loops && getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(PPCCTRLoopsPass(), PMW);
 
   // PPCBranchCoalescingPass need to be done before machine sinking
   // since it merges empty blocks.

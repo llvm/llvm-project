@@ -79,7 +79,7 @@ LLVMInitializePowerPCTarget() {
   initializePPCGenScalarMASSEntriesLegacyPass(PR);
   initializePPCExpandAtomicPseudoLegacyPass(PR);
   initializeGlobalISel(PR);
-  initializePPCCTRLoopsPass(PR);
+  initializePPCCTRLoopsLegacyPass(PR);
   initializePPCDAGToDAGISelLegacyPass(PR);
   initializePPCPrepareIFuncsOnAIXPass(PR);
   initializePPCLinuxAsmPrinterPass(PR);
@@ -432,7 +432,7 @@ void PPCPassConfig::addMachineSSAOptimization() {
   // Run CTR loops pass before any cfg modification pass to prevent the
   // canonical form of hardware loop from being destroied.
   if (CLOpts.ctr_loops && getOptLevel() != CodeGenOptLevel::None)
-    addPass(createPPCCTRLoopsPass());
+    addPass(createPPCCTRLoopsLegacyPass());
 
   // PPCBranchCoalescingPass need to be done before machine sinking
   // since it merges empty blocks.
