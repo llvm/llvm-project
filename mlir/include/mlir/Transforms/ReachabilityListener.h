@@ -21,7 +21,6 @@
 #include "llvm/ADT/SmallVector.h"
 
 namespace mlir {
-
 /// Tracks which blocks are reachable from their region's entry block while
 /// patterns rewrite the CFG, so that a driver can skip operations in blocks
 /// that a rewrite disconnected. Notifications only record what changed;
@@ -110,7 +109,6 @@ private:
 
   Region *const scope;
 };
-
 } // namespace mlir
 
 #endif // MLIR_TRANSFORMS_REACHABILITYLISTENER_H

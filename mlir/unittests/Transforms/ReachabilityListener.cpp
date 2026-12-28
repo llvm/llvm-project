@@ -17,7 +17,6 @@
 using namespace mlir;
 
 namespace {
-
 /// Helper to retrieve the `idx`-th block of a region.
 static Block *getBlock(Region &region, unsigned idx) {
   auto it = region.begin();
@@ -330,5 +329,4 @@ TEST_F(ReachabilityListenerTest, ForwardsNotifications) {
   EXPECT_EQ(wrapped.inserted, 1u);
   EXPECT_EQ(wrapped.erased, 1u);
 }
-
 } // namespace
