@@ -3232,7 +3232,10 @@ static void DiagnoseForRangeReferenceVariableCopies(Sema &SemaRef,
       const MemberExpr *ME = cast<MemberExpr>(Call->getCallee());
       E = ME->getBase();
     } else if (const CallExpr *Call = dyn_cast<CallExpr>(E)) {
-      // A conversion function with an explicit object parameter.
+      assert(
+          isa_and_present<CXXConversionDecl>(Call->getCalleeDecl()) &&
+          Call->getDirectCallee()->hasCXXExplicitFunctionObjectParameter() &&
+          "expected a conversion function with an explicit object parameter");
       E = Call->getArg(0);
     } else {
       const MaterializeTemporaryExpr *MTE = cast<MaterializeTemporaryExpr>(E);
