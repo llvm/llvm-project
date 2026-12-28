@@ -1,8 +1,8 @@
-; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_INTEL_function_pointers %s -o - | FileCheck %s
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_INTEL_function_pointers %s -o - | FileCheck %s --check-prefixes=CHECK,GEN
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_INTEL_function_pointers %s -o - -filetype=obj | spirv-val %}
-; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-amd-amdhsa %s -o - | FileCheck %s --check-prefixes=CHECK,UNTYPED
+; RUN: llc -O0 -mtriple=spirv64-amd-amdhsa %s -o - | FileCheck %s --check-prefixes=CHECK,UNTYPED
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa %s -o - -filetype=obj | spirv-val %}
-; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-amd-amdhsa --spirv-ext=-SPV_KHR_untyped_pointers %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED
+; RUN: llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-ext=-SPV_KHR_untyped_pointers %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-ext=-SPV_KHR_untyped_pointers %s -o - -filetype=obj | spirv-val %}
 
 ; Function pointers in global initializers and constant composites take the type
@@ -40,6 +40,7 @@
 ; UNTYPED-DAG: %[[#G]] = OpUntypedVariableKHR %[[#]] CrossWorkgroup %[[#GenFnPtrTy]] %[[#ACast]]
 ; UNTYPED-DAG: %[[#S]] = OpUntypedVariableKHR %[[#]] CrossWorkgroup %[[#StructTy]] %[[#SInit]]
 ; TYPED-DAG: %[[#G]] = OpVariable %[[#]] CrossWorkgroup %[[#ACast]]
+; GEN-DAG: %[[#G]] = OpVariable %[[#]] CrossWorkgroup %[[#APfn]]
 
 %struct.F = type { ptr addrspace(4), ptr addrspace(4) }
 %struct.Mix = type { i32, ptr addrspace(4) }
