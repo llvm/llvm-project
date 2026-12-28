@@ -181,6 +181,14 @@ MACHINE_FUNCTION_PASS("xray-instrumentation", XRayInstrumentationPass())
 #endif
 
 MACHINE_FUNCTION_PASS_WITH_PARAMS(
+    "bb-sections", "BBSectionsPass",
+    [](bool SplitWithPGO) { return BBSectionsPass(SplitWithPGO); },
+    [](StringRef Params) {
+      return parseSinglePassOption(Params, "split-with-pgo", "BBSectionsPass");
+    },
+    "split-with-pgo")
+
+MACHINE_FUNCTION_PASS_WITH_PARAMS(
     "block-placement", "MachineBlockPlacementPass",
     [](bool AllowTailMerge) {
       // Default is true.
@@ -240,7 +248,6 @@ MACHINE_FUNCTION_PASS_WITH_PARAMS(
 #ifndef DUMMY_MACHINE_FUNCTION_PASS
 #define DUMMY_MACHINE_FUNCTION_PASS(NAME, PASS_NAME)
 #endif
-DUMMY_MACHINE_FUNCTION_PASS("bbsections-prepare", BasicBlockSectionsPass)
 DUMMY_MACHINE_FUNCTION_PASS("fs-profile-loader", MIRProfileLoaderNewPass)
 DUMMY_MACHINE_FUNCTION_PASS("ra-basic", RABasicPass)
 DUMMY_MACHINE_FUNCTION_PASS("ra-pbqp", RAPBQPPass)

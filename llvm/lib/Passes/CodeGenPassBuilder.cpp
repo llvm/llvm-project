@@ -20,6 +20,7 @@
 #include "llvm/Analysis/StaticDataProfileInfo.h"
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/AsmPrinterAnalysis.h"
+#include "llvm/CodeGen/BBSections.h"
 #include "llvm/CodeGen/BranchFoldingPass.h"
 #include "llvm/CodeGen/CFIFixup.h"
 #include "llvm/CodeGen/CodeGenPrepare.h"
@@ -168,6 +169,9 @@ CodeGenPassBuilder::CodeGenPassBuilder(TargetMachine &TM,
 
   if (Opt.EnableGlobalISelAbort)
     TM.Options.GlobalISelAbort = *Opt.EnableGlobalISelAbort;
+
+  if (Opt.FunctionSplitting)
+    TM.Options.FunctionSplitting = *Opt.FunctionSplitting;
 
   if (Opt.EnableRegAllocFastTied != cl::boolOrDefault::BOU_UNSET)
     TM.setEnableTiedFastRegAlloc(Opt.EnableRegAllocFastTied ==
@@ -817,6 +821,14 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
     flushFPMsToMPM(PMW);
     addModulePass(StaticDataAnnoatorPass(), PMW);
   }
+
+  const bool SplitFunctionsWithPGO =
+      TM.Options.FunctionSplitting == FunctionSplittingMode::All;
+  const bool RunBBSections =
+      TM.getBBSectionsType() != llvm::BasicBlockSection::None ||
+      SplitFunctionsWithPGO;
+  if (RunBBSections)
+    addMachineFunctionPass(BBSectionsPass(SplitFunctionsWithPGO), PMW);
 
   addPostBBSections(PMW);
 
