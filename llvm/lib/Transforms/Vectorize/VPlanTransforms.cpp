@@ -6690,14 +6690,14 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
       VPValue *StoredValue = nullptr;
       Type *DataTy;
       Intrinsic::ID IntrinID;
-      AttributeList AL;
+      AttributeList Attrs;
       if (auto *StoreR = dyn_cast<VPWidenStoreRecipe>(&R)) {
         StoredValue = StoreR->getStoredValue();
         DataTy = StoredValue->getScalarType();
         IntrinID = Intrinsic::experimental_vp_strided_store;
         ConstantRange StrideRange(Step->getAPInt());
         LLVMContext &LLVMCtx = Plan.getContext();
-        AL = AL.addParamAttribute(
+        Attrs = Attrs.addParamAttribute(
             LLVMCtx, {2},
             Attribute::get(LLVMCtx, Attribute::Range, StrideRange));
       } else {
@@ -6714,7 +6714,7 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
         const InstructionCost CurrentCost = MemR->computeCost(VF, Ctx);
         const InstructionCost StridedLoadStoreCost =
             VPWidenMemIntrinsicRecipe::computeMemIntrinsicCost(
-                IntrinID, VectorTy, MemR->isMasked(), Alignment, AL, Ctx);
+                IntrinID, VectorTy, MemR->isMasked(), Alignment, Attrs, Ctx);
         return StridedLoadStoreCost < CurrentCost;
       };
 
@@ -6776,7 +6776,7 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
       auto *StridedR = Builder.createWidenMemIntrinsic(
           IntrinID, Ops,
           StoredValue ? Type::getVoidTy(Plan.getContext()) : DataTy, Alignment,
-          *MemR, R.getDebugLoc());
+          *MemR, VPIRAttributes(Attrs), R.getDebugLoc());
       if (!StoredValue)
         cast<VPWidenLoadRecipe>(&R)->replaceAllUsesWith(StridedR);
       R.eraseFromParent();

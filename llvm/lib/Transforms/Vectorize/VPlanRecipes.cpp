@@ -2648,20 +2648,9 @@ InstructionCost VPWidenMemIntrinsicRecipe::computeMemIntrinsicCost(
 InstructionCost
 VPWidenMemIntrinsicRecipe::computeCost(ElementCount VF,
                                        VPCostContext &Ctx) const {
-  Intrinsic::ID IID = getVectorIntrinsicID();
-  // Pass the range of the stride of strided store to check whether unordered
-  // access can be used.
-  // FIXME: Construct recipe with AttributeList
-  AttributeList Attrs;
-  const APInt *Stride;
-  if (IID == Intrinsic::experimental_vp_strided_store &&
-      match(getOperand(2), m_APInt(Stride)))
-    Attrs = Attrs.addParamAttribute(
-        Ctx.LLVMCtx, {2},
-        Attribute::get(Ctx.LLVMCtx, Attribute::Range, ConstantRange(*Stride)));
-  return computeMemIntrinsicCost(IID, getAccessType(VF),
-                                 !match(getMask(), m_True()), Alignment, Attrs,
-                                 Ctx);
+  return computeMemIntrinsicCost(getVectorIntrinsicID(), getAccessType(VF),
+                                 !match(getMask(), m_True()), Alignment,
+                                 getAttrs(), Ctx);
 }
 
 void VPHistogramRecipe::execute(VPTransformState &State) {

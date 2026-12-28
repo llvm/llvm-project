@@ -1271,6 +1271,9 @@ public:
     return CallAttrs.hasFnAttr(Kind) || CalleeFnAttrs.hasAttribute(Kind);
   }
 
+  /// Returns the call-site attributes.
+  const AttributeList &getAttrs() const { return CallAttrs; }
+
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   /// Print return-value attributes carried with this object.
   void printRetAttrs(raw_ostream &O) const;
@@ -1925,9 +1928,10 @@ protected:
                          ArrayRef<VPValue *> CallArguments, Type *Ty,
                          const VPIRFlags &Flags = {},
                          const VPIRMetadata &MD = {},
+                         const VPIRAttributes &Attrs = {},
                          DebugLoc DL = DebugLoc::getUnknown())
       : VPRecipeWithIRFlags(SC, CallArguments, Ty, Flags, DL), VPIRMetadata(MD),
-        VectorIntrinsicID(VectorIntrinsicID) {}
+        VPIRAttributes(Attrs), VectorIntrinsicID(VectorIntrinsicID) {}
 
   /// Helper function to produce the widened intrinsic call.
   CallInst *createVectorCall(VPTransformState &State);
@@ -1940,7 +1944,7 @@ public:
                          DebugLoc DL = DebugLoc::getUnknown())
       : VPWidenIntrinsicRecipe(VPRecipeBase::VPWidenIntrinsicSC,
                                VectorIntrinsicID, CallArguments, Ty, Flags, MD,
-                               DL) {
+                               /*Attrs=*/{}, DL) {
     setUnderlyingValue(&CI);
   }
 
@@ -1951,14 +1955,14 @@ public:
                          DebugLoc DL = DebugLoc::getUnknown())
       : VPWidenIntrinsicRecipe(VPRecipeBase::VPWidenIntrinsicSC,
                                VectorIntrinsicID, CallArguments, Ty, Flags,
-                               Metadata, DL) {}
+                               Metadata, /*Attrs=*/{}, DL) {}
 
   ~VPWidenIntrinsicRecipe() override = default;
 
   VPWidenIntrinsicRecipe *clone() override {
     auto *New = new VPWidenIntrinsicRecipe(
         VPRecipeBase::VPWidenIntrinsicSC, VectorIntrinsicID, operands(),
-        getScalarType(), *this, *this, getDebugLoc());
+        getScalarType(), *this, *this, *this, getDebugLoc());
     New->setUnderlyingValue(getUnderlyingValue());
     return New;
   }
@@ -2044,10 +2048,11 @@ public:
   VPWidenMemIntrinsicRecipe(Intrinsic::ID VectorIntrinsicID,
                             ArrayRef<VPValue *> CallArguments, Type *Ty,
                             Align Alignment, const VPIRMetadata &MD = {},
+                            const VPIRAttributes &Attrs = {},
                             DebugLoc DL = DebugLoc::getUnknown())
       : VPWidenIntrinsicRecipe(VPRecipeBase::VPWidenMemIntrinsicSC,
-                               VectorIntrinsicID, CallArguments, Ty, {}, MD,
-                               DL),
+                               VectorIntrinsicID, CallArguments, Ty,
+                               /*Flags=*/{}, MD, Attrs, DL),
         Alignment(Alignment) {
     assert(getVectorMemoryIntrinsicPointerArgIdx(VectorIntrinsicID) &&
            getVectorIntrinsicMaskArgIdx(VectorIntrinsicID) &&
@@ -2062,7 +2067,7 @@ public:
   VPWidenMemIntrinsicRecipe *clone() override {
     return new VPWidenMemIntrinsicRecipe(getVectorIntrinsicID(), operands(),
                                          getScalarType(), Alignment, *this,
-                                         getDebugLoc());
+                                         *this, getDebugLoc());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenMemIntrinsicSC)

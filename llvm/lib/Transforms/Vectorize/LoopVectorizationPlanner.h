@@ -573,11 +573,13 @@ public:
         VectorIntrinsicID, CallArguments, Ty, Flags, MD, DL));
   }
 
-  VPWidenMemIntrinsicRecipe *createWidenMemIntrinsic(
-      Intrinsic::ID VectorIntrinsicID, ArrayRef<VPValue *> CallArguments,
-      Type *Ty, Align Alignment, const VPIRMetadata &MD, DebugLoc DL) {
+  VPWidenMemIntrinsicRecipe *
+  createWidenMemIntrinsic(Intrinsic::ID VectorIntrinsicID,
+                          ArrayRef<VPValue *> CallArguments, Type *Ty,
+                          Align Alignment, const VPIRMetadata &MD,
+                          const VPIRAttributes &Attrs, DebugLoc DL) {
     return tryInsertInstruction(new VPWidenMemIntrinsicRecipe(
-        VectorIntrinsicID, CallArguments, Ty, Alignment, MD, DL));
+        VectorIntrinsicID, CallArguments, Ty, Alignment, MD, Attrs, DL));
   }
 
   /// Create a recipe widening \p Load, loading from \p Addr with \p Mask (may
