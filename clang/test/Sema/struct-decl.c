@@ -109,3 +109,31 @@ struct InAnonymousFollowedByEmpty {
   struct FlexibleArrayMem a; // expected-warning {{field 'a' with variable sized type 'struct FlexibleArrayMem' not at the end of a struct or class is a GNU extension}}
   struct {};
 };
+
+// GH117559: a non-trailing nested flexible array does not make the containing
+// struct variable-sized.
+struct NestedNonTrailing {
+  struct FollowedByNamed a; // no-warning
+  int i;
+};
+
+struct NestedTrailing {
+  struct FlexibleArrayMem a;
+};
+struct StillVariableSized {
+  struct NestedTrailing a; // expected-warning {{field 'a' with variable sized type 'struct NestedTrailing' not at the end of a struct or class is a GNU extension}}
+  int i;
+};
+
+union FlexibleUnion {
+  struct FlexibleArrayMem a;
+  int i;
+};
+struct UnionStillVariableSized {
+  union FlexibleUnion a; // expected-warning {{field 'a' with variable sized type 'union FlexibleUnion' not at the end of a struct or class is a GNU extension}}
+  int i;
+};
+struct NestedNonTrailingUnion {
+  struct UnionStillVariableSized a; // no-warning
+  int i;
+};

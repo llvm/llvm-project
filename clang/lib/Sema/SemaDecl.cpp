@@ -20422,9 +20422,10 @@ void Sema::ActOnFields(Scope *S, SourceLocation RecLoc, Decl *EnclosingDecl,
       continue;
     } else if (const auto *RD = FDTy->getAsRecordDecl()) {
       if (Record && RD->hasFlexibleArrayMember()) {
-        // A type which contains a flexible array member is considered to be a
-        // flexible array member.
-        Record->setHasFlexibleArrayMember(true);
+        // A nested flexible array member only makes a struct variable-sized
+        // when it is at the end. Any member of a union can be variable-sized.
+        if (Record->isUnion() || IsLastField)
+          Record->setHasFlexibleArrayMember(true);
         if (!Record->isUnion()) {
           // If this is a struct/class and this is not the last element, reject
           // it.  Note that GCC supports variable sized arrays in the middle of

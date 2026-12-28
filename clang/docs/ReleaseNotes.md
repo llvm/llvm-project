@@ -1113,6 +1113,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `S::f(...)` naming static member functions, are now ordered by the quality of
   their argument conversions, as candidates for free functions already were.
 
+- Fixed incorrect `-Wgnu-variable-sized-type-not-at-end` warnings on fields
+  whose type is a struct that has a flexible array member in the middle.
+  (#GH117559)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping

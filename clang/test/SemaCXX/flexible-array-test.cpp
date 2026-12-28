@@ -14,12 +14,20 @@ void QMap<Key, T>::insert(const Key &, const T &avalue)
   v = avalue;
 }
 
+// Defining the default constructor must also work when an anonymous member
+// exposes a flexible array but the outer class is not variable-sized.
 struct Rec {
   union { // expected-warning-re {{variable sized type '{{.*}}' not at the end of a struct or class is a GNU extension}}
     int u0[];
   };
   int x;
 } rec;
+
+// GH117559: the non-trailing flexible array does not make Rec variable-sized.
+struct NestedRec {
+  Rec r; // no-warning
+  int x;
+};
 
 struct inotify_event
 {
