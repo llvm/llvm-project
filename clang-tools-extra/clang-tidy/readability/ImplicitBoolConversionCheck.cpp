@@ -228,9 +228,8 @@ static bool isCastAllowedInCondition(const ImplicitCastExpr *Cast,
       const Stmt *S = N.get<Stmt>();
       if (!S)
         return false;
-      if (isa<IfStmt>(S) || isa<ConditionalOperator>(S) || isa<ForStmt>(S) ||
-          isa<WhileStmt>(S) || isa<DoStmt>(S) ||
-          isa<BinaryConditionalOperator>(S))
+      if (isa<IfStmt>(S) || isa<ForStmt>(S) || isa<WhileStmt>(S) ||
+          isa<DoStmt>(S) || isa<AbstractConditionalOperator>(S))
         return true;
       if (isa<ParenExpr>(S) || isa<ImplicitCastExpr>(S) ||
           isa<ExprWithCleanups>(S) || isUnaryLogicalNotOperator(S) ||
