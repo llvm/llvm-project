@@ -358,9 +358,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Clang now has partial support for [P0085R5](https://wg21.link/p0085r5) (`0o`
   and `0O` prefixes for octal literals). Literals such as `0o17` are no longer
   diagnosed as an extension in C++2d mode. They remain available in all earlier
-  C++ language modes as an extension, controlled by `-Wc++2d-extensions` (or
-  `-Woctal-prefix-extension` for this feature alone) and
-  `-Wpre-c++2d-compat-pedantic`. Unprefixed octal literals other than `0`, such
+  C++ language modes as an extension, controlled by `-Wc++2d-extensions` and
+  `-Wpre-c++2d-compat-pedantic`. `-Woctal-prefix-extension` is still accepted,
+  but no longer has any effect. Unprefixed octal literals other than `0`, such
   as `007`, are not diagnosed as deprecated yet, but will be in a future version
   of Clang.
 

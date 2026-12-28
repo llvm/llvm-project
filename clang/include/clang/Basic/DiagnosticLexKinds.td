@@ -275,12 +275,9 @@ def ext_octal_literal : Extension<
 def warn_c2y_compat_octal_literal : Warning<
   "octal integer literals are incompatible with standards before C2y">,
   InGroup<CPre2yCompat>, DefaultIgnore, SuppressInSystemMacro;
-def ext_octal_literal_cxx29 : Extension<
-  "octal integer literals are a C++2d extension">,
-  InGroup<OctalPrefix>, SuppressInSystemMacro;
-def warn_cxx26_compat_octal_literal : Warning<
-  "octal integer literals are incompatible with C++ standards before C++2d">,
-  InGroup<CXXPre29CompatPedantic>, DefaultIgnore, SuppressInSystemMacro;
+defm octal_literal : CXX29Compat<
+  "octal integer literals with a '0o' or '0O' prefix are", /*ext_warn=*/false>,
+  SuppressInSystemMacro;
 def warn_unprefixed_octal_deprecated : Warning<
   "octal literals without a '0o' prefix are deprecated">,
   InGroup<DeprecatedOctalLiterals>, SuppressInSystemMacro;

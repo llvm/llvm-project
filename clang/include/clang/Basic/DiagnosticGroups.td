@@ -45,7 +45,6 @@ def CXX14BinaryLiteral : DiagGroup<"c++14-binary-literal">;
 def CXXPre14CompatBinaryLiteral : DiagGroup<"c++98-c++11-compat-binary-literal">;
 def BinaryLiteral : DiagGroup<"binary-literal", [CXX14BinaryLiteral,
                                                  CXXPre14CompatBinaryLiteral]>;
-def OctalPrefix : DiagGroup<"octal-prefix-extension">;
 def GNUCompoundLiteralInitializer : DiagGroup<"gnu-compound-literal-initializer">;
 def SingleBitBitFieldConstantConversion :
   DiagGroup<"single-bit-bitfield-constant-conversion">;
@@ -1647,7 +1646,7 @@ def CXX26 : DiagGroup<"c++26-extensions">;
 
 // A warning group for warnings about using C++29 features as extensions in
 // earlier C++ versions.
-def CXX29 : DiagGroup<"c++2d-extensions", [OctalPrefix]>;
+def CXX29 : DiagGroup<"c++2d-extensions">;
 
 def : DiagGroup<"c++0x-extensions", [CXX11]>;
 def : DiagGroup<"c++1y-extensions", [CXX14]>;
@@ -1676,6 +1675,10 @@ def C2y : DiagGroup<"c2y-extensions", [StaticInInline, CounterExt]>;
 // Previously supported warning group which is no longer pertinent as binary
 // literals are a C++14 and C23 extension now instead of a GNU extension.
 def GNUBinaryLiteral : DiagGroup<"gnu-binary-literal">;
+
+// Previously supported warning group which is no longer pertinent as 0o/0O
+// octal literals are a C++2d and C2y extension now instead of a Clang extension.
+def : DiagGroup<"octal-prefix-extension">;
 
 // A warning group for warnings about GCC extensions.
 def GNU : DiagGroup<"gnu", [GNUAlignofExpression, GNUAnonymousStruct,
