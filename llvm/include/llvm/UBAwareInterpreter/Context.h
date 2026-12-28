@@ -22,7 +22,6 @@
 #include <random>
 
 namespace llvm {
-class IntrinsicInst;
 class VAArgInst;
 } // namespace llvm
 
