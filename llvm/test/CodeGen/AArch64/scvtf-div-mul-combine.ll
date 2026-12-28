@@ -363,18 +363,11 @@ define <8 x half> @uitofp_v8i8_to_v8f16_fdiv_256(<8 x i8> %in) {
 }
 
 define <4 x half> @uitofp_v4i8_to_v4f16_fmul_half(<4 x i8> %in) {
-; CHECK-SD-LABEL: uitofp_v4i8_to_v4f16_fmul_half:
-; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    bic.4h v0, #255, lsl #8
-; CHECK-SD-NEXT:    ucvtf.4h v0, v0, #1
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: uitofp_v4i8_to_v4f16_fmul_half:
-; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    movi d1, #0xff00ff00ff00ff
-; CHECK-GI-NEXT:    and.8b v0, v0, v1
-; CHECK-GI-NEXT:    ucvtf.4h v0, v0, #1
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: uitofp_v4i8_to_v4f16_fmul_half:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    bic.4h v0, #255, lsl #8
+; CHECK-NEXT:    ucvtf.4h v0, v0, #1
+; CHECK-NEXT:    ret
   %ext = zext <4 x i8> %in to <4 x i16>
   %conv = uitofp <4 x i16> %ext to <4 x half>
   %mul = fmul <4 x half> %conv, splat (half 0xH3800)
@@ -382,18 +375,11 @@ define <4 x half> @uitofp_v4i8_to_v4f16_fmul_half(<4 x i8> %in) {
 }
 
 define <8 x half> @uitofp_v8f16_mask_15_fmul_half(<8 x i16> %in) {
-; CHECK-SD-LABEL: uitofp_v8f16_mask_15_fmul_half:
-; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    bic.8h v0, #128, lsl #8
-; CHECK-SD-NEXT:    ucvtf.8h v0, v0, #1
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: uitofp_v8f16_mask_15_fmul_half:
-; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    mvni.8h v1, #128, lsl #8
-; CHECK-GI-NEXT:    and.16b v0, v0, v1
-; CHECK-GI-NEXT:    ucvtf.8h v0, v0, #1
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: uitofp_v8f16_mask_15_fmul_half:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    bic.8h v0, #128, lsl #8
+; CHECK-NEXT:    ucvtf.8h v0, v0, #1
+; CHECK-NEXT:    ret
   %mask = and <8 x i16> %in, splat (i16 32767)
   %conv = uitofp <8 x i16> %mask to <8 x half>
   %mul = fmul <8 x half> %conv, splat (half 0xH3800)
