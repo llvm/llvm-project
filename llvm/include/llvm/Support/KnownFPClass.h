@@ -331,6 +331,12 @@ public:
     return *this;
   }
 
+  /// The value must be a class possible in both this and RHS.
+  KnownFPClass &operator&=(const KnownFPClass &RHS) {
+    KnownFPMask &= RHS.KnownFPMask;
+    return *this;
+  }
+
   void knownNot(FPClassMask RuleOut) { KnownFPMask &= ~RuleOut; }
 
   void knownNot(FPClassTest RuleOut) { knownNot(toFPClassMask(RuleOut)); }

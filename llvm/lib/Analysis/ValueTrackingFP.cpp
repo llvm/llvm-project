@@ -1675,10 +1675,10 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     if (!CR.isFullSet() && !CR.isEmptySet()) {
       // The range may wrap in either the unsigned or signed domain, so use
       // both.
-      Known = Known.unionWith(KnownFPClass::fromUnsignedRange(
-          Flt, CR.getUnsignedMin(), CR.getUnsignedMax()));
-      Known = Known.unionWith(KnownFPClass::fromSignedRange(
-          Flt, CR.getSignedMin(), CR.getSignedMax()));
+      Known &= KnownFPClass::fromUnsignedRange(Flt, CR.getUnsignedMin(),
+                                               CR.getUnsignedMax());
+      Known &= KnownFPClass::fromSignedRange(Flt, CR.getSignedMin(),
+                                             CR.getSignedMax());
     }
     break;
   }
