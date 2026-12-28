@@ -14,6 +14,8 @@
 #include "llvm/Support/ManagedStatic.h"
 #include "llvm/Support/Signals.h"
 
+#include <atomic>
+
 #ifdef _WIN32
 #include "llvm/Support/Windows/WindowsSupport.h"
 #endif
@@ -31,6 +33,11 @@
 #define STDERR_FILENO 2
 #endif
 #endif
+
+static std::atomic<bool> &initializedFlag() {
+  static std::atomic<bool> Initialized{false};
+  return Initialized;
+}
 
 static void RaiseLimits() {
 #ifdef _AIX
@@ -75,10 +82,15 @@ using namespace llvm::sys;
 InitLLVM::InitLLVM(int &Argc, const char **&Argv,
                    bool InstallPipeSignalExitHandler,
                    bool NeedsPOSIXUtilitySignalHandling) {
+  initializedFlag() = true;
+
 #ifndef NDEBUG
-  static std::atomic<bool> Initialized{false};
-  assert(!Initialized && "InitLLVM was already initialized!");
-  Initialized = true;
+  // We want to enforce a single instance of InitLLVM being created during
+  // a program's lifetime to ensure that we don't overwrite signal handlers
+  // or set up the stack printer again.
+  static std::atomic<bool> EverInitialized{false};
+  assert(!EverInitialized && "InitLLVM was already initialized!");
+  EverInitialized = true;
 #endif
 
   // Bring stdin/stdout/stderr into a known state.
@@ -144,4 +156,7 @@ InitLLVM::InitLLVM(int &Argc, const char **&Argv,
 InitLLVM::~InitLLVM() {
   CleanupStdHandles(nullptr);
   llvm_shutdown();
+  initializedFlag() = false;
 }
+
+bool InitLLVM::isInitialized() { return initializedFlag().load(); }

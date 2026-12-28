@@ -46,6 +46,9 @@ public:
 
   LLVM_ABI ~InitLLVM();
 
+  /// Returns true when an InitLLVM instance is currently alive.
+  LLVM_ABI static bool isInitialized();
+
 private:
   BumpPtrAllocator Alloc;
   SmallVector<const char *, 0> Args;
