@@ -265,6 +265,13 @@ struct ParenState {
   ///                             OtherParameter));
   unsigned LastSpace;
 
+  /// The alignment anchor for \c LastSpace when \c LastSpace points to an
+  /// aligned column rather than an ordinary indentation column.
+  ///
+  /// Not considered for memoization as it only affects whitespace emission
+  /// during path reconstruction.
+  const FormatToken *LastSpaceAlignedTo = nullptr;
+
   /// If a block relative to this parenthesis level gets wrapped, indent
   /// it this much.
   unsigned NestedBlockIndent;
