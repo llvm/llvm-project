@@ -181,18 +181,26 @@ void llvm::forEachRepeatedSubstring(
     unsigned Len, Begin;
   };
   SmallVector<Range> Stack = {{0, 0}};
-  SmallVector<unsigned> Starts;
+  SmallVector<unsigned> Filtered;
   for (unsigned End = 1; End != N; ++End) {
     unsigned Begin = End - 1, L = LCP(End);
     while (Stack.back().Len > L) {
       unsigned Len = Stack.back().Len;
       Begin = Stack.pop_back_val().Begin;
-      Starts.clear();
-      for (unsigned K = Begin; K != End; ++K)
-        if (AllOccurrences || std::max(LCP(K), LCP(K + 1)) == Len)
-          Starts.push_back(SA[K]);
-      if (Starts.size() < 2)
-        continue;
+      MutableArrayRef<unsigned> Starts;
+      if (AllOccurrences) {
+        // Later LCP queries never revisit this range. Enclosing ranges
+        // need only the set of starts, so we can sort in place.
+        Starts = MutableArrayRef(SA).slice(Begin, End - Begin);
+      } else {
+        Filtered.clear();
+        for (unsigned K = Begin; K != End; ++K)
+          if (std::max(LCP(K), LCP(K + 1)) == Len)
+            Filtered.push_back(SA[K]);
+        if (Filtered.size() < 2)
+          continue;
+        Starts = Filtered;
+      }
       // Pass a comparator to avoid qsort's indirect calls.
       llvm::sort(Starts, std::less<>());
       Fn(Len, Starts);

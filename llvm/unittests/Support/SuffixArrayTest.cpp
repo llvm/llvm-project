@@ -71,6 +71,14 @@ TEST(SuffixArrayTest, RepeatedSubstrings) {
   EXPECT_TRUE(find({100}, true).empty());
 }
 
+TEST(SuffixArrayTest, NestedRanges) {
+  // The starts of 111 appear as {1, 0} in SA and are sorted before we
+  // visit the enclosing range for 11.
+  unsigned Str[] = {1, 1, 1, 1, 0, 1, 1, Boundary};
+  EXPECT_EQ(find(Str, true), (Repeats{{3, {0, 1}}, {2, {0, 1, 2, 5}}}));
+  EXPECT_EQ(find(Str, false), (Repeats{{3, {0, 1}}, {2, {2, 5}}}));
+}
+
 TEST(SuffixArrayTest, DistinctLMSSubstrings) {
   // The LMS suffixes at 1, 3 and 5 have distinct ranks in reverse order.
   // A final induction is still needed to order suffixes 0 and 2.
