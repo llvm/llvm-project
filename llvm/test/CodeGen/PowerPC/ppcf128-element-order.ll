@@ -16,7 +16,7 @@ define i1 @isinf_fabs_pinf() nounwind {
 ;
 ; LE-LABEL: isinf_fabs_pinf:
 ; LE:       # %bb.0:
-; LE-NEXT:    li 3, 0
+; LE-NEXT:    li 3, 1
 ; LE-NEXT:    blr
 ;
 ; LE-O0-LABEL: isinf_fabs_pinf:
@@ -42,8 +42,8 @@ define i1 @is_pos_normal_one() nounwind {
 ;
 ; LE-O0-LABEL: is_pos_normal_one:
 ; LE-O0:       # %bb.0:
-; LE-O0-NEXT:    crxor 20, 20, 20
-; LE-O0-NEXT:    li 3, 0
+; LE-O0-NEXT:    creqv 20, 20, 20
+; LE-O0-NEXT:    li 3, 1
 ; LE-O0-NEXT:    blr
   %class = call i1 @llvm.is.fpclass.ppcf128(ppc_fp128 1.0, i32 256) ; 0x100 = "+normal"
   ret i1 %class
@@ -62,8 +62,8 @@ define i1 @is_neg_normal_neg_one() nounwind {
 ;
 ; LE-O0-LABEL: is_neg_normal_neg_one:
 ; LE-O0:       # %bb.0:
-; LE-O0-NEXT:    crxor 20, 20, 20
-; LE-O0-NEXT:    li 3, 0
+; LE-O0-NEXT:    creqv 20, 20, 20
+; LE-O0-NEXT:    li 3, 1
 ; LE-O0-NEXT:    blr
   %class = call i1 @llvm.is.fpclass.ppcf128(ppc_fp128 -1.0, i32 8) ; 0x8 = "-normal"
   ret i1 %class

@@ -4347,8 +4347,15 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
   }
   case ISD::EXTRACT_ELEMENT: {
     Known = computeKnownBits(Op.getOperand(0), Depth+1);
-    const unsigned Index = Op.getConstantOperandVal(1);
+    unsigned Index = Op.getConstantOperandVal(1);
     const unsigned EltBitWidth = Op.getValueSizeInBits();
+
+    // Element 1 of a ppc_fp128 is always the high-order double, but known bits
+    // use the i128 layout, which has the high-order double in the low 64 bits
+    // on little-endian targets.
+    if (Op.getOperand(0).getValueType() == MVT::ppcf128 &&
+        getDataLayout().isLittleEndian())
+      Index = 1 - Index;
 
     Known = Known.extractBits(EltBitWidth, Index * EltBitWidth);
     break;
