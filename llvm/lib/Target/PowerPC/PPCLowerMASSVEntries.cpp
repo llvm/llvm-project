@@ -188,5 +188,8 @@ PreservedAnalyses PPCLowerMASSVEntriesPass::run(Module &M,
                                                 ModuleAnalysisManager &MAM) {
   if (!lowerMASSVEntries(M, TM))
     return PreservedAnalyses::all();
-  return PreservedAnalyses::none();
+  PreservedAnalyses PA;
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }
