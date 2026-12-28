@@ -547,6 +547,12 @@ LLVM_ABI bool freezeUsesAfterDef(FreezeInst &FI, DominatorTree &DT,
 /// lossless, \p A is preferred.
 LLVM_ABI Type *getLosslessMergedType(Type *A, Type *B, const DataLayout &DL);
 
+/// Return the type \p EarlierLI must have for a later load of type \p LaterTy
+/// from the same location to be replaced by it without dropping provenance or
+/// spreading poison. If \p EarlierLI cannot be retyped, return null.
+LLVM_ABI Type *getLosslessLoadCSEType(const LoadInst &EarlierLI, Type *LaterTy,
+                                      const DataLayout &DL);
+
 //===----------------------------------------------------------------------===//
 //  Assorted
 //
