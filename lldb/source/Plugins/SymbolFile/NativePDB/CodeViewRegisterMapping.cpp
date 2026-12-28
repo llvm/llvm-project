@@ -945,6 +945,27 @@ uint32_t lldb_private::npdb::GetDWARFRegisterNumber(
   }
 }
 
+uint32_t lldb_private::npdb::GetGenericRegisterNumber(
+    llvm::codeview::RegisterId register_id) {
+  if (register_id == llvm::codeview::RegisterId::VFRAME)
+    return LLDB_REGNUM_GENERIC_FP;
+
+  return LLDB_INVALID_REGNUM;
+}
+
+uint32_t lldb_private::npdb::GetRegisterNumber(llvm::Triple::ArchType arch_type,
+                                              RegisterId register_id,
+                                              lldb::RegisterKind register_kind) {
+  switch (register_kind) {
+  case lldb::eRegisterKindDWARF:
+    return GetDWARFRegisterNumber(arch_type, register_id);
+  case lldb::eRegisterKindLLDB:
+    return GetLLDBRegisterNumber(arch_type, register_id);
+  default:
+    return GetGenericRegisterNumber(register_id);
+  }
+}
+
 uint32_t
 lldb_private::npdb::GetRegisterSize(llvm::codeview::RegisterId register_id) {
   switch(register_id) {

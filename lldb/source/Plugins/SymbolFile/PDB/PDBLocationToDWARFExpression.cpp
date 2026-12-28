@@ -58,10 +58,11 @@ GetCorrespondingFrameData(const IPDBSession &session,
 }
 
 static bool EmitVFrameEvaluationDWARFExpression(
-    llvm::StringRef program, llvm::Triple::ArchType arch_type, Stream &stream) {
-  // VFrame value always stored in $TO pseudo-register
+    llvm::StringRef program, llvm::Triple::ArchType arch_type, Stream &stream,
+    RegisterKind &register_kind) {
+  // VFrame value always stored in $T0 pseudo-register
   return TranslateFPOProgramToDWARFExpression(program, "$T0", arch_type,
-                                              stream);
+                                              stream, register_kind);
 }
 
 DWARFExpression ConvertPDBLocationToDWARFExpression(
@@ -109,14 +110,15 @@ DWARFExpression ConvertPDBLocationToDWARFExpression(
     auto reg_id = symbol.getRegisterId();
     if (reg_id == llvm::codeview::RegisterId::VFRAME) {
       if (auto fd = GetCorrespondingFrameData(symbol.getSession(), ranges)) {
+        // register_kind is set by EmitVFrameEvaluationDWARFExpression() to
+        // whichever kind the registers it embedded were actually resolved
+        // under (see TranslateFPOProgramToDWARFExpression()'s doc comment).
         if (EmitVFrameEvaluationDWARFExpression(fd->getProgram(), arch_type,
-                                                stream)) {
+                                                stream, register_kind)) {
           int32_t offset = symbol.getOffset();
           stream.PutHex8(DW_OP_consts);
           stream.PutSLEB128(offset);
           stream.PutHex8(DW_OP_plus);
-
-          register_kind = eRegisterKindLLDB;
 
           is_constant = false;
           break;

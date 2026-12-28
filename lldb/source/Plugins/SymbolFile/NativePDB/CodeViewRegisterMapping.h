@@ -9,6 +9,7 @@
 #ifndef LLDB_SOURCE_PLUGINS_SYMBOLFILE_NATIVEPDB_CODEVIEWREGISTERMAPPING_H
 #define LLDB_SOURCE_PLUGINS_SYMBOLFILE_NATIVEPDB_CODEVIEWREGISTERMAPPING_H
 
+#include "lldb/lldb-enumerations.h"
 #include "llvm/DebugInfo/CodeView/CodeView.h"
 #include "llvm/TargetParser/Triple.h"
 
@@ -17,6 +18,11 @@ namespace npdb {
 
 uint32_t GetLLDBRegisterNumber(llvm::Triple::ArchType arch_type,
                                llvm::codeview::RegisterId register_id);
+
+/// Maps CodeView's synthetic, architecture-independent registers (currently
+/// just RegisterId::VFRAME) to their eRegisterKindGeneric number. Returns
+/// LLDB_INVALID_REGNUM for every other register.
+uint32_t GetGenericRegisterNumber(llvm::codeview::RegisterId register_id);
 
 /// Maps a CodeView register id to the architecture-standard DWARF register
 /// number (eRegisterKindDWARF), when one is defined for that register.
@@ -31,6 +37,19 @@ uint32_t GetLLDBRegisterNumber(llvm::Triple::ArchType arch_type,
 /// GetLLDBRegisterNumber() in that case.
 uint32_t GetDWARFRegisterNumber(llvm::Triple::ArchType arch_type,
                                 llvm::codeview::RegisterId register_id);
+
+/// Resolves register_id's raw number under register_kind, dispatching to
+/// GetDWARFRegisterNumber(), GetLLDBRegisterNumber() or
+/// GetGenericRegisterNumber() as register_kind says. Callers that reference
+/// more than one register in a single DWARFExpression must decide
+/// register_kind once for the whole expression rather than call this
+/// per-register with whatever kind happens to resolve each one: a
+/// DWARFExpression carries a single RegisterKind for its entire byte
+/// stream, so mixing kinds between registers in the same expression means
+/// some of its raw numbers get misinterpreted at evaluation time.
+uint32_t GetRegisterNumber(llvm::Triple::ArchType arch_type,
+                          llvm::codeview::RegisterId register_id,
+                          lldb::RegisterKind register_kind);
 
 uint32_t GetRegisterSize(llvm::codeview::RegisterId register_id);
 

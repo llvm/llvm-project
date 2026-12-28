@@ -183,7 +183,7 @@ RegisterInfo g_register_infos[] = {
     DEFINE_GPR(rip, "pc", LLDB_REGNUM_GENERIC_PC),
     {
         DEFINE_GPR_BIN(eflags, "flags"),
-        {LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM, LLDB_REGNUM_GENERIC_FLAGS,
+        {dwarf_rflags_x86_64, dwarf_rflags_x86_64, LLDB_REGNUM_GENERIC_FLAGS,
          LLDB_INVALID_REGNUM, lldb_rflags_x86_64},
         nullptr,
         nullptr,
