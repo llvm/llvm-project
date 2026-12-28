@@ -229,6 +229,24 @@ void IDFCalculatorBase<NodeTy, IsPostDom>::calculate(
       [](DomTreeNodeBase<NodeTy> *Node) { return Node->getDFSNumIn(); });
 }
 
+/// Append the iterated dominance frontier of \p DefBlocks to \p IDFBlocks,
+/// pruned to \p LiveInBlocks when supplied.
+/// \p GetCFGChildren and \p GetDomChildren specify the edges to visit.
+/// Each CFG child must have a node in \p DT. \p GetRank must assign each
+/// visited dominator tree node a stable, unique index in [0, NumNodes).
+template <class NodeTy, bool IsPostDom, class GetCFGChildrenT,
+          class GetDomChildrenT, class GetRankT>
+void calculateIDF(const DominatorTreeBase<NodeTy, IsPostDom> &DT,
+                  const SmallPtrSetImpl<NodeTy *> &DefBlocks,
+                  const SmallPtrSetImpl<NodeTy *> *LiveInBlocks,
+                  unsigned NumNodes, SmallVectorImpl<NodeTy *> &IDFBlocks,
+                  GetCFGChildrenT GetCFGChildren,
+                  GetDomChildrenT GetDomChildren, GetRankT GetRank) {
+  IDFCalculatorDetail::calculate(DT, DefBlocks, LiveInBlocks, NumNodes,
+                                 IDFBlocks, GetCFGChildren, GetDomChildren,
+                                 GetRank);
+}
+
 } // end of namespace llvm
 
 #endif
