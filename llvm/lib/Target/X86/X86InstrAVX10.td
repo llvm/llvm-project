@@ -761,6 +761,31 @@ defm VCVT2PH2HF8S : avx512_binop_all<0x1b, "vcvt2ph2hf8s", SchedWriteCvtPD2PS,
                                       X86vcvt2ph2hf8s, [HasAVX10_2], [HasAVX10_2]>,
                                      EVEX_CD8<16, CD8VF>, T_MAP5, XD;
 
+defm VCVT2BF162BF8 : avx512_binop_all<0x74, "vcvt2bf162bf8", SchedWriteCvtPD2PS,
+                                      avx512vl_bf16_info, avx512vl_i8_info,
+                                      X86vcvt2bf162bf8, [HasAVX10_3], [HasAVX10_3]>,
+                                      T8, XD, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVT2BF162BF8S : avx512_binop_all<0x74, "vcvt2bf162bf8s", SchedWriteCvtPD2PS,
+                                       avx512vl_bf16_info, avx512vl_i8_info,
+                                       X86vcvt2bf162bf8s, [HasAVX10_3], [HasAVX10_3]>,
+                                       T_MAP5, XD, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVT2BF162HF8 : avx512_binop_all<0x18, "vcvt2bf162hf8", SchedWriteCvtPD2PS,
+                                      avx512vl_bf16_info, avx512vl_i8_info,
+                                      X86vcvt2bf162hf8, [HasAVX10_3], [HasAVX10_3]>,
+                                      T_MAP5, XD, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVT2BF162HF8S : avx512_binop_all<0x1b, "vcvt2bf162hf8s", SchedWriteCvtPD2PS,
+                                       avx512vl_bf16_info, avx512vl_i8_info,
+                                       X86vcvt2bf162hf8s, [HasAVX10_3], [HasAVX10_3]>,
+                                       T_MAP5, XD, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVT2BF162UF8 : avx512_binop_all<0x16, "vcvt2bf162uf8", SchedWriteCvtPD2PS,
+                                      avx512vl_bf16_info, avx512vl_i8_info,
+                                      X86vcvt2bf162uf8, [HasAVX10_3], [HasAVX10_3]>,
+                                      T_MAP5, XD, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVT2BF162UF8S : avx512_binop_all<0x17, "vcvt2bf162uf8s", SchedWriteCvtPD2PS,
+                                       avx512vl_bf16_info, avx512vl_i8_info,
+                                       X86vcvt2bf162uf8s, [HasAVX10_3], [HasAVX10_3]>,
+                                       T_MAP5, XD, EVEX_CD8<16, CD8VF>, REX_W;
+
 //TODO: Merge into avx512_vcvt_fp, diffrence is one more source register here.
 multiclass avx10_convert_3op_packed<bits<8> OpCode, string OpcodeStr,
                                     X86VectorVTInfo vt_dst, X86VectorVTInfo vt_src1,
@@ -832,61 +857,63 @@ multiclass avx10_convert_3op<bits<8> OpCode, string OpcodeStr,
            X86SchedWriteWidths sched,
            SDPatternOperator OpNode,
            SDPatternOperator MaskOpNode,
+           list<Predicate> prds = [HasAVX10_2],
+           AVX512VLVectorVTInfo vt_bias = vt_dst,
            PatFrag bcast128 = vt_src.info128.BroadcastLdFrag,
            PatFrag loadVT128 = vt_src.info128.LdFrag,
            RegisterClass maskRC128 = vt_src.info128.KRCWM> {
-  let Predicates = [HasAVX10_2] in {
+  let Predicates = prds in {
     defm Z : avx10_convert_3op_packed<OpCode, OpcodeStr, vt_dst.info256,
-               vt_dst.info512, vt_src.info512, OpNode, OpNode, sched.ZMM>,
+               vt_bias.info512, vt_src.info512, OpNode, OpNode, sched.ZMM>,
                EVEX_V512, EVEX_CD8<16, CD8VF>;
     defm Z256 : avx10_convert_3op_packed<OpCode, OpcodeStr, vt_dst.info128,
-                  vt_dst.info256, vt_src.info256, OpNode, OpNode, sched.YMM>,
+                  vt_bias.info256, vt_src.info256, OpNode, OpNode, sched.YMM>,
                   EVEX_V256, EVEX_CD8<16, CD8VF>;
     defm Z128 : avx10_convert_3op_packed<OpCode, OpcodeStr, vt_dst.info128,
-                  vt_dst.info128, vt_src.info128,
+                  vt_bias.info128, vt_src.info128,
                   null_frag, null_frag, sched.XMM>,
                   EVEX_V128, EVEX_CD8<16, CD8VF>;
     // Special patterns to allow use of MaskOpNode for masking 128 version. Instruction
     // patterns have been disabled with null_frag.
-    def : Pat<(vt_dst.info128.VT (OpNode (vt_dst.info128.VT VR128X:$src1),
+    def : Pat<(vt_dst.info128.VT (OpNode (vt_bias.info128.VT VR128X:$src1),
                                          (vt_src.info128.VT VR128X:$src2))),
               (!cast<Instruction>(NAME # "Z128rr") VR128X:$src1, VR128X:$src2)>;
-    def : Pat<(MaskOpNode (vt_dst.info128.VT VR128X:$src1),
+    def : Pat<(MaskOpNode (vt_bias.info128.VT VR128X:$src1),
                           (vt_src.info128.VT VR128X:$src2),
                           (vt_dst.info128.VT VR128X:$src0), maskRC128:$mask),
               (!cast<Instruction>(NAME # "Z128rrk") VR128X:$src0, maskRC128:$mask,
                           VR128X:$src1, VR128X:$src2)>;
-    def : Pat<(MaskOpNode (vt_dst.info128.VT VR128X:$src1),
+    def : Pat<(MaskOpNode (vt_bias.info128.VT VR128X:$src1),
                           (vt_src.info128.VT VR128X:$src2),
                           vt_dst.info128.ImmAllZerosV, maskRC128:$mask),
               (!cast<Instruction>(NAME # "Z128rrkz") maskRC128:$mask,
                           VR128X:$src1, VR128X:$src2)>;
 
-    def : Pat<(vt_dst.info128.VT (OpNode (vt_dst.info128.VT VR128X:$src1),
+    def : Pat<(vt_dst.info128.VT (OpNode (vt_bias.info128.VT VR128X:$src1),
                                          (loadVT128 addr:$src2))),
               (!cast<Instruction>(NAME # "Z128rm") VR128X:$src1, addr:$src2)>;
-    def : Pat<(MaskOpNode (vt_dst.info128.VT VR128X:$src1),
+    def : Pat<(MaskOpNode (vt_bias.info128.VT VR128X:$src1),
                           (loadVT128 addr:$src2),
                           (vt_dst.info128.VT VR128X:$src0),
                           maskRC128:$mask),
               (!cast<Instruction>(NAME # "Z128rmk") VR128X:$src0, maskRC128:$mask,
                           VR128X:$src1, addr:$src2)>;
-    def : Pat<(MaskOpNode (vt_dst.info128.VT VR128X:$src1),
+    def : Pat<(MaskOpNode (vt_bias.info128.VT VR128X:$src1),
                           (loadVT128 addr:$src2),
                           vt_dst.info128.ImmAllZerosV,
                           maskRC128:$mask),
               (!cast<Instruction>(NAME # "Z128rmkz") maskRC128:$mask,
                           VR128X:$src1, addr:$src2)>;
 
-    def : Pat<(vt_dst.info128.VT (OpNode (vt_dst.info128.VT VR128X:$src1),
+    def : Pat<(vt_dst.info128.VT (OpNode (vt_bias.info128.VT VR128X:$src1),
                                          (vt_src.info128.VT (bcast128 addr:$src2)))),
               (!cast<Instruction>(NAME # "Z128rmb") VR128X:$src1, addr:$src2)>;
-    def : Pat<(MaskOpNode (vt_dst.info128.VT VR128X:$src1),
+    def : Pat<(MaskOpNode (vt_bias.info128.VT VR128X:$src1),
                           (vt_src.info128.VT (bcast128 addr:$src2)),
                           (vt_dst.info128.VT VR128X:$src0), maskRC128:$mask),
               (!cast<Instruction>(NAME # "Z128rmbk") VR128X:$src0, maskRC128:$mask,
                            VR128X:$src1, addr:$src2)>;
-    def : Pat<(MaskOpNode (vt_dst.info128.VT VR128X:$src1),
+    def : Pat<(MaskOpNode (vt_bias.info128.VT VR128X:$src1),
                           (vt_src.info128.VT (bcast128 addr:$src2)),
                           vt_dst.info128.ImmAllZerosV, maskRC128:$mask),
               (!cast<Instruction>(NAME # "Z128rmbkz") maskRC128:$mask,
@@ -915,6 +942,31 @@ defm VCVTBIASPH2HF8S : avx10_convert_3op<0x1b, "vcvtbiasph2hf8s",
                                          X86vcvtbiasph2hf8s, X86vmcvtbiasph2hf8s>,
                                          T_MAP5, PS;
 
+defm VCVTBIASBF162BF8 : avx10_convert_3op<0x74, "vcvtbiasbf162bf8",
+                                          avx512vl_i8_info, avx512vl_bf16_info,
+                                          SchedWriteCvtPD2PS,
+                                          X86vcvtbiasbf162bf8, X86vmcvtbiasbf162bf8,
+                                          [HasAVX10_3], avx512vl_i16_info>,
+                                          T8, PS, REX_W;
+defm VCVTBIASBF162BF8S : avx10_convert_3op<0x74, "vcvtbiasbf162bf8s",
+                                           avx512vl_i8_info, avx512vl_bf16_info,
+                                           SchedWriteCvtPD2PS,
+                                           X86vcvtbiasbf162bf8s, X86vmcvtbiasbf162bf8s,
+                                           [HasAVX10_3], avx512vl_i16_info>,
+                                           T_MAP5, PS, REX_W;
+defm VCVTBIASBF162HF8 : avx10_convert_3op<0x18, "vcvtbiasbf162hf8",
+                                          avx512vl_i8_info, avx512vl_bf16_info,
+                                          SchedWriteCvtPD2PS,
+                                          X86vcvtbiasbf162hf8, X86vmcvtbiasbf162hf8,
+                                          [HasAVX10_3], avx512vl_i16_info>,
+                                          T_MAP5, PS, REX_W;
+defm VCVTBIASBF162HF8S : avx10_convert_3op<0x1b, "vcvtbiasbf162hf8s",
+                                           avx512vl_i8_info, avx512vl_bf16_info,
+                                           SchedWriteCvtPD2PS,
+                                           X86vcvtbiasbf162hf8s, X86vmcvtbiasbf162hf8s,
+                                           [HasAVX10_3], avx512vl_i16_info>,
+                                           T_MAP5, PS, REX_W;
+
 defm VCVTPH2BF8 : avx512_cvt_trunc_ne<0x74, "vcvtph2bf8", avx512vl_i8_info,
                                         avx512vl_f16_info, SchedWriteCvtPD2PS,
                                         X86vcvtph2bf8, X86vmcvtph2bf8,
@@ -939,6 +991,87 @@ defm VCVTPH2HF8S : avx512_cvt_trunc_ne<0x1b, "vcvtph2hf8s", avx512vl_i8_info,
                                          [HasAVX10_2], [HasAVX10_2]>,
                                          T_MAP5, XS, EVEX_CD8<16, CD8VF>;
 
+defm VCVTBF162BF8 : avx512_cvt_trunc_ne<0x74, "vcvtbf162bf8", avx512vl_i8_info,
+                                        avx512vl_bf16_info, SchedWriteCvtPD2PS,
+                                        X86vcvtbf162bf8, X86vmcvtbf162bf8,
+                                        [HasAVX10_3], [HasAVX10_3]>,
+                                        T8, XS, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVTBF162BF8S : avx512_cvt_trunc_ne<0x74, "vcvtbf162bf8s", avx512vl_i8_info,
+                                         avx512vl_bf16_info, SchedWriteCvtPD2PS,
+                                         X86vcvtbf162bf8s, X86vmcvtbf162bf8s,
+                                         [HasAVX10_3], [HasAVX10_3]>,
+                                         T_MAP5, XS, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVTBF162HF8 : avx512_cvt_trunc_ne<0x18, "vcvtbf162hf8", avx512vl_i8_info,
+                                        avx512vl_bf16_info, SchedWriteCvtPD2PS,
+                                        X86vcvtbf162hf8, X86vmcvtbf162hf8,
+                                        [HasAVX10_3], [HasAVX10_3]>,
+                                        T_MAP5, XS, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVTBF162HF8S : avx512_cvt_trunc_ne<0x1b, "vcvtbf162hf8s", avx512vl_i8_info,
+                                         avx512vl_bf16_info, SchedWriteCvtPD2PS,
+                                         X86vcvtbf162hf8s, X86vmcvtbf162hf8s,
+                                         [HasAVX10_3], [HasAVX10_3]>,
+                                         T_MAP5, XS, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVTBF162UF8 : avx512_cvt_trunc_ne<0x16, "vcvtbf162uf8", avx512vl_i8_info,
+                                        avx512vl_bf16_info, SchedWriteCvtPD2PS,
+                                        X86vcvtbf162uf8, X86vmcvtbf162uf8,
+                                        [HasAVX10_3], [HasAVX10_3]>,
+                                        T_MAP5, XS, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVTBF162UF8S : avx512_cvt_trunc_ne<0x17, "vcvtbf162uf8s", avx512vl_i8_info,
+                                         avx512vl_bf16_info, SchedWriteCvtPD2PS,
+                                         X86vcvtbf162uf8s, X86vmcvtbf162uf8s,
+                                         [HasAVX10_3], [HasAVX10_3]>,
+                                         T_MAP5, XS, EVEX_CD8<16, CD8VF>, REX_W;
+
+multiclass avx10bf16_cvt_trunc_suffix_alias<string OpStr, string Sfx, string Instr,
+                                            X86VectorVTInfo _Dst,
+                                            X86VectorVTInfo _Src,
+                                            RegisterClass MaskRC> {
+  def : InstAlias<OpStr#Sfx#"\t{$src, $dst {${mask}}|$dst {${mask}}, $src}",
+                  (!cast<Instruction>(Instr#"rrk")
+                   _Dst.RC:$dst, MaskRC:$mask, _Src.RC:$src), 0, "att">;
+  def : InstAlias<OpStr#Sfx#"\t{$src, $dst {${mask}} {z}|"
+                  "$dst {${mask}} {z}, $src}",
+                  (!cast<Instruction>(Instr#"rrkz")
+                   _Dst.RC:$dst, MaskRC:$mask, _Src.RC:$src), 0, "att">;
+  def : InstAlias<OpStr#Sfx#"\t{${src}"#_Src.BroadcastStr#", $dst|"
+                  "$dst, ${src}"#_Src.BroadcastStr#"}",
+                  (!cast<Instruction>(Instr#"rmb")
+                   _Dst.RC:$dst, _Src.ScalarMemOp:$src), 0, "att">;
+  def : InstAlias<OpStr#Sfx#"\t{${src}"#_Src.BroadcastStr#", $dst {${mask}}|"
+                  "$dst {${mask}}, ${src}"#_Src.BroadcastStr#"}",
+                  (!cast<Instruction>(Instr#"rmbk")
+                   _Dst.RC:$dst, MaskRC:$mask, _Src.ScalarMemOp:$src), 0, "att">;
+  def : InstAlias<OpStr#Sfx#"\t{${src}"#_Src.BroadcastStr#", $dst {${mask}} {z}|"
+                  "$dst {${mask}} {z}, ${src}"#_Src.BroadcastStr#"}",
+                  (!cast<Instruction>(Instr#"rmbkz")
+                   _Dst.RC:$dst, MaskRC:$mask, _Src.ScalarMemOp:$src), 0, "att">;
+}
+
+// avx512_cvt_trunc_ne already supplies the alias for the unmasked register
+// form, so only the masked register forms and the three broadcast forms are
+// added here.
+// TODO: the other avx512_cvt_trunc_ne users (VCVTPH2BF8/HF8{,S} and
+// VCVTNEPS2BF16) have the same gap; these aliases could move into that
+// multiclass, generalised over its DstVTI/SrcVTI parameters.
+multiclass avx10bf16_cvt_trunc_suffix_aliases<string Instr,
+                                              AVX512VLVectorVTInfo DstVTI,
+                                              AVX512VLVectorVTInfo SrcVTI> {
+  defvar OpStr = !tolower(Instr);
+  let Predicates = [HasAVX10_3] in {
+    defm : avx10bf16_cvt_trunc_suffix_alias<OpStr, "x", Instr#"Z128",
+                                            DstVTI.info128, SrcVTI.info128,
+                                            SrcVTI.info128.KRCWM>;
+    defm : avx10bf16_cvt_trunc_suffix_alias<OpStr, "y", Instr#"Z256",
+                                            DstVTI.info128, SrcVTI.info256,
+                                            DstVTI.info128.KRCWM>;
+  }
+}
+
+foreach Instr = ["VCVTBF162BF8", "VCVTBF162BF8S", "VCVTBF162HF8",
+                 "VCVTBF162HF8S", "VCVTBF162UF8", "VCVTBF162UF8S"] in
+  defm : avx10bf16_cvt_trunc_suffix_aliases<Instr, avx512vl_i8_info,
+                                            avx512vl_bf16_info>;
+
 multiclass avx10_convert_2op_nomb_packed<bits<8> opc, string OpcodeStr,
                                          X86VectorVTInfo _dest, X86VectorVTInfo _src,
                                          SDNode OpNode, X86MemOperand x86memop,
@@ -959,8 +1092,9 @@ multiclass avx10_convert_2op_nomb_packed<bits<8> opc, string OpcodeStr,
 }
 
 multiclass avx10_convert_2op_nomb<string OpcodeStr, AVX512VLVectorVTInfo _dest,
-                                  AVX512VLVectorVTInfo _src, bits<8> opc, SDNode OpNode> {
-  let Predicates = [HasAVX10_2] in {
+                                  AVX512VLVectorVTInfo _src, bits<8> opc, SDNode OpNode,
+                                  list<Predicate> prds = [HasAVX10_2]> {
+  let Predicates = prds in {
   defm Z : avx10_convert_2op_nomb_packed<opc, OpcodeStr, _dest.info512, _src.info256,
                                          OpNode, f256mem, WriteCvtPH2PSZ>, EVEX_V512;
   defm Z128 : avx10_convert_2op_nomb_packed<opc, OpcodeStr, _dest.info128, _src.info128,
@@ -974,6 +1108,15 @@ let ExeDomain = SSEPackedInt in
 defm VCVTHF82PH : avx10_convert_2op_nomb<"vcvthf82ph", avx512vl_f16_info,
                                          avx512vl_i8_info, 0x1e, X86vcvthf82ph>,
                   TB, XD, T_MAP5, EVEX, EVEX_CD8<16, CD8VH>;
+
+defm VCVTBF82BF16 : avx10_convert_2op_nomb<"vcvtbf82bf16", avx512vl_bf16_info,
+                                           avx512vl_i8_info, 0x1f, X86vcvtbf82bf16,
+                                           [HasAVX10_3]>,
+                    TB, XD, T_MAP5, EVEX, EVEX_CD8<16, CD8VH>, REX_W;
+defm VCVTHF82BF16 : avx10_convert_2op_nomb<"vcvthf82bf16", avx512vl_bf16_info,
+                                           avx512vl_i8_info, 0x1f, X86vcvthf82bf16,
+                                           [HasAVX10_3]>,
+                    TB, XD, T_MAP5, EVEX, EVEX_CD8<16, CD8VH>;
 
 //-------------------------------------------------
 // AVX10 BF16 instructions
