@@ -3509,11 +3509,10 @@ private:
 
     Load->copyMetadata(LI, {LLVMContext::MD_mem_parallel_loop_access,
                             LLVMContext::MD_access_group});
-    // !noundef only applies if the new load reads the same bits as LI, other
-    // bits may be undef.
+    // If the new load reads the same bits as LI, all load metadata still applies.
     if (NewBeginOffset == NewAllocaBeginOffset &&
         NewEndOffset == NewAllocaEndOffset)
-      Load->copyMetadata(LI, LLVMContext::MD_noundef);
+      copyMetadataForLoad(*Load, LI);
     return extractVector(IRB, Load, BeginIndex, EndIndex, "vec");
   }
 
@@ -3529,10 +3528,10 @@ private:
       IntegerType *ExtractTy = Type::getIntNTy(LI.getContext(), SliceSize * 8);
       V = extractInteger(DL, IRB, V, ExtractTy, Offset, "extract");
     } else {
-      // The new load reads the same bits as LI, !noundef still applies.
+      // The new load reads the same bits as LI, so all load metadata still applies.
       assert(SliceSize == DL.getTypeStoreSize(NewAllocaTy).getFixedValue() &&
              "New load must cover exactly the slice");
-      Load->copyMetadata(LI, LLVMContext::MD_noundef);
+      copyMetadataForLoad(*Load, LI);
     }
     // It is possible that the extracted type is not the load type. This
     // happens if there is a load past the end of the alloca, and as

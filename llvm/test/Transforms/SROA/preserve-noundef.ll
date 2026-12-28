@@ -66,6 +66,8 @@ define <2 x float> @vector_load_uninitialized_field(<2 x float> %x) {
 define i64 @int_load_of_ptr_range(ptr %x) {
 ; CHECK-LABEL: define i64 @int_load_of_ptr_range(
 ; CHECK-SAME: ptr [[X:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ne ptr [[X]], null
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
 ; CHECK-NEXT:    [[TMP2:%.*]] = ptrtoint ptr [[X]] to i64
 ; CHECK-NEXT:    ret i64 [[TMP2]]
 ;
