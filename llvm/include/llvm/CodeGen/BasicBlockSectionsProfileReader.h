@@ -102,11 +102,17 @@ struct FunctionOptimizationProfile {
 
 class BasicBlockSectionsProfileReader {
 public:
+  friend class BasicBlockSectionsProfileReaderAnalysis;
   friend class BasicBlockSectionsProfileReaderWrapperPass;
   BasicBlockSectionsProfileReader(const MemoryBuffer *Buf)
       : MBuf(Buf), LineIt(*Buf, /*SkipBlanks=*/true, /*CommentMarker=*/'#'){};
 
   BasicBlockSectionsProfileReader() = default;
+
+  bool invalidate(Module &, const PreservedAnalyses &,
+                  ModuleAnalysisManager::Invalidator &) {
+    return false;
+  }
 
   // Returns true if function \p FuncName is hot based on the basic block
   // section profile.
@@ -162,6 +168,9 @@ private:
   // positive integer.
   Expected<UniqueBBID> parseUniqueBBID(StringRef S) const;
 
+  // Populates FunctionNameToDIFilename for the module and reads the profile.
+  void readProfileForModule(const Module &M);
+
   // Reads the basic block sections profile for functions in this module.
   Error ReadProfile();
 
@@ -209,9 +218,9 @@ class BasicBlockSectionsProfileReaderAnalysis
 public:
   LLVM_ABI static AnalysisKey Key;
   typedef BasicBlockSectionsProfileReader Result;
-  BasicBlockSectionsProfileReaderAnalysis(const TargetMachine &TM) : TM(&TM) {}
+  BasicBlockSectionsProfileReaderAnalysis(const TargetMachine *TM) : TM(TM) {}
 
-  LLVM_ABI Result run(Function &F, FunctionAnalysisManager &AM);
+  LLVM_ABI Result run(Module &M, ModuleAnalysisManager &AM);
 
 private:
   const TargetMachine *TM;
