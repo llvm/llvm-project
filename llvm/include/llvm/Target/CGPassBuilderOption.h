@@ -68,6 +68,7 @@ struct CGPassBuilderOption {
   bool EnableGCEmptyBlocks = false;
   bool SplitStaticData = false;
   bool BasicBlockSectionMatchInfer = false;
+  bool PropellerMatchBBID = false;
 
   bool DisableLSR = false;
   bool DisableCGP = false;
