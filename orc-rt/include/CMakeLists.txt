@@ -209,3 +209,64 @@ target_sources(ogre
     FILES
       orc-rt-internal/tools/OptionParser.h
 )
+
+# LLVM prefers explicit file lists over globs, so use a glob only to verify
+# that the installed public headers stay in sync with disk.
+get_property(_install_targets GLOBAL PROPERTY ORC_RT_INSTALL_TARGETS)
+set(ORC_RT_INSTALLED_HEADERS)
+foreach(_target IN LISTS _install_targets)
+  get_target_property(_headers ${_target} HEADER_SET)
+  if(_headers)
+    list(APPEND ORC_RT_INSTALLED_HEADERS ${_headers})
+  endif()
+endforeach()
+
+list(REMOVE_ITEM ORC_RT_INSTALLED_HEADERS
+  "${CMAKE_CURRENT_BINARY_DIR}/orc-rt-c/config.h")
+
+if(NOT ORC_RT_INSTALLED_HEADERS)
+  message(FATAL_ERROR "No public headers found in orc-rt FILE_SET HEADERS.")
+endif()
+
+string(REPLACE "${CMAKE_CURRENT_SOURCE_DIR}/" ""
+  ORC_RT_INSTALLED_HEADERS "${ORC_RT_INSTALLED_HEADERS}")
+
+file(GLOB_RECURSE ORC_RT_DISK_INCLUDES
+  RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
+  CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
+list(FILTER ORC_RT_DISK_INCLUDES EXCLUDE REGEX "^orc-rt-internal/")
+
+if(NOT ORC_RT_TARGET_POSIX)
+  list(REMOVE_ITEM ORC_RT_DISK_INCLUDES
+    orc-rt-c/bedrock/host/posix/dlfcn-host.h
+    orc-rt/bedrock/sps/DWARFEHFrameRegistrarSPSCI.h)
+endif()
+if(NOT APPLE)
+  list(REMOVE_ITEM ORC_RT_DISK_INCLUDES
+    orc-rt/bedrock/sps/StandaloneMachOUnwindInfoRegistrarSPSCI.h)
+endif()
+if(NOT TARGET orc-rt-connect-socket)
+  list(FILTER ORC_RT_DISK_INCLUDES EXCLUDE REGEX "^orc-rt/connect-socket/")
+endif()
+
+set(ORC_RT_NOT_INCLUDED ${ORC_RT_DISK_INCLUDES})
+list(REMOVE_ITEM ORC_RT_NOT_INCLUDED ${ORC_RT_INSTALLED_HEADERS})
+
+set(ORC_RT_STALE ${ORC_RT_INSTALLED_HEADERS})
+if(ORC_RT_DISK_INCLUDES)
+  list(REMOVE_ITEM ORC_RT_STALE ${ORC_RT_DISK_INCLUDES})
+endif()
+
+if(ORC_RT_NOT_INCLUDED OR ORC_RT_STALE)
+  set(_msg "orc-rt public headers are out of sync with ${CMAKE_CURRENT_SOURCE_DIR}.")
+  if(ORC_RT_NOT_INCLUDED)
+    string(JOIN "\n  " _s ${ORC_RT_NOT_INCLUDED})
+    string(APPEND _msg "\nOn disk but not listed:\n  ${_s}")
+  endif()
+  if(ORC_RT_STALE)
+    string(JOIN "\n  " _s ${ORC_RT_STALE})
+    string(APPEND _msg "\nListed but not on disk:\n  ${_s}")
+  endif()
+  message(FATAL_ERROR "${_msg}")
+endif()
