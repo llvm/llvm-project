@@ -15,6 +15,7 @@ math_test(
     deps = [
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/math:acos_double_eval",
+        "//libc/src/__support/math:acos_double_eval_fast",
     ],
 )
 
@@ -49,6 +50,7 @@ math_test(
     deps = [
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/math:asin_double_eval",
+        "//libc/src/__support/math:asin_double_eval_fast",
     ],
 )
 

@@ -19,12 +19,17 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/asin_double_eval.h"
+#include "src/__support/math/asin_double_eval_fast.h"
 #include "src/math/asin.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
 
 LIBC_NOINLINE double asin_double_eval(double x) {
   return LIBC_NAMESPACE::math::double_eval::asin(x);
+}
+
+LIBC_NOINLINE double asin_double_eval_fast(double x) {
+  return LIBC_NAMESPACE::math::double_eval_fast::asin(x);
 }
 
 class AsinTest : public LIBC_NAMESPACE::testing::FPTest<double> {
@@ -184,19 +189,15 @@ public:
 
 LIST_ASIN_TESTS(Default, LIBC_NAMESPACE::asin);
 LIST_ASIN_TESTS(DoubleEval, asin_double_eval);
+LIST_ASIN_TESTS(DoubleEvalFast, asin_double_eval_fast);
 
-#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+#if !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS) &&                              \
+    !defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)
 TEST_F(LlvmLibcAsinTestDefault, SmallInputs) {
   test_small_inputs_cr(&LIBC_NAMESPACE::asin);
 }
 TEST_F(LlvmLibcAsinTestDefault, HardToRound) {
   test_hard_to_round(&LIBC_NAMESPACE::asin);
-}
-TEST_F(LlvmLibcAsinTestDoubleEval, SmallInputs) {
-  test_small_inputs_cr(&asin_double_eval);
-}
-TEST_F(LlvmLibcAsinTestDoubleEval, HardToRound) {
-  test_hard_to_round(&asin_double_eval);
 }
 #ifdef LIBC_TEST_FTZ_DAZ
 TEST_F(LlvmLibcAsinTestDefault, FTZMode) { test_ftz(&LIBC_NAMESPACE::asin); }
@@ -204,6 +205,18 @@ TEST_F(LlvmLibcAsinTestDefault, DAZMode) { test_daz(&LIBC_NAMESPACE::asin); }
 TEST_F(LlvmLibcAsinTestDefault, FTZDAZMode) {
   test_ftzdaz(&LIBC_NAMESPACE::asin);
 }
+#endif // LIBC_TEST_FTZ_DAZ
+#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS &&
+       // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+TEST_F(LlvmLibcAsinTestDoubleEval, SmallInputs) {
+  test_small_inputs_cr(&asin_double_eval);
+}
+TEST_F(LlvmLibcAsinTestDoubleEval, HardToRound) {
+  test_hard_to_round(&asin_double_eval);
+}
+#ifdef LIBC_TEST_FTZ_DAZ
 TEST_F(LlvmLibcAsinTestDoubleEval, FTZMode) { test_ftz(&asin_double_eval); }
 TEST_F(LlvmLibcAsinTestDoubleEval, DAZMode) { test_daz(&asin_double_eval); }
 TEST_F(LlvmLibcAsinTestDoubleEval, FTZDAZMode) {

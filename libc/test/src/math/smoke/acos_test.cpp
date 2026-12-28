@@ -19,12 +19,17 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/acos_double_eval.h"
+#include "src/__support/math/acos_double_eval_fast.h"
 #include "src/math/acos.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
 
 LIBC_NOINLINE double acos_double_eval(double x) {
   return LIBC_NAMESPACE::math::double_eval::acos(x);
+}
+
+LIBC_NOINLINE double acos_double_eval_fast(double x) {
+  return LIBC_NAMESPACE::math::double_eval_fast::acos(x);
 }
 
 class AcosTest : public LIBC_NAMESPACE::testing::FPTest<double> {
@@ -178,19 +183,15 @@ public:
 
 LIST_ACOS_TESTS(Default, LIBC_NAMESPACE::acos);
 LIST_ACOS_TESTS(DoubleEval, acos_double_eval);
+LIST_ACOS_TESTS(DoubleEvalFast, acos_double_eval_fast);
 
-#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+#if !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS) &&                              \
+    !defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)
 TEST_F(LlvmLibcAcosTestDefault, SmallInputs) {
   test_small_inputs_cr(&LIBC_NAMESPACE::acos);
 }
 TEST_F(LlvmLibcAcosTestDefault, HardToRound) {
   test_hard_to_round(&LIBC_NAMESPACE::acos);
-}
-TEST_F(LlvmLibcAcosTestDoubleEval, SmallInputs) {
-  test_small_inputs_cr(&acos_double_eval);
-}
-TEST_F(LlvmLibcAcosTestDoubleEval, HardToRound) {
-  test_hard_to_round(&acos_double_eval);
 }
 #ifdef LIBC_TEST_FTZ_DAZ
 TEST_F(LlvmLibcAcosTestDefault, FTZMode) { test_ftz(&LIBC_NAMESPACE::acos); }
@@ -198,6 +199,18 @@ TEST_F(LlvmLibcAcosTestDefault, DAZMode) { test_daz(&LIBC_NAMESPACE::acos); }
 TEST_F(LlvmLibcAcosTestDefault, FTZDAZMode) {
   test_ftzdaz(&LIBC_NAMESPACE::acos);
 }
+#endif // LIBC_TEST_FTZ_DAZ
+#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS &&
+       // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+TEST_F(LlvmLibcAcosTestDoubleEval, SmallInputs) {
+  test_small_inputs_cr(&acos_double_eval);
+}
+TEST_F(LlvmLibcAcosTestDoubleEval, HardToRound) {
+  test_hard_to_round(&acos_double_eval);
+}
+#ifdef LIBC_TEST_FTZ_DAZ
 TEST_F(LlvmLibcAcosTestDoubleEval, FTZMode) { test_ftz(&acos_double_eval); }
 TEST_F(LlvmLibcAcosTestDoubleEval, DAZMode) { test_daz(&acos_double_eval); }
 TEST_F(LlvmLibcAcosTestDoubleEval, FTZDAZMode) {
