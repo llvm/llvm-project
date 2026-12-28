@@ -37,6 +37,7 @@
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCSymbolELF.h"
 #include "llvm/Object/ELFTypes.h"
+#include "llvm/Support/ErrorHandling.h"
 
 using namespace llvm;
 #define DEBUG_TYPE "insert-code-prefetch"
@@ -219,11 +220,15 @@ InsertCodePrefetchPass::run(MachineFunction &MF,
                             MachineFunctionAnalysisManager &MFAM) {
   auto GetProfileReader = [&MF,
                            &MFAM]() -> const BasicBlockSectionsProfileReader & {
-    FunctionAnalysisManager &FAM =
-        MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
-            .getManager();
-    return FAM.getResult<BasicBlockSectionsProfileReaderAnalysis>(
-        MF.getFunction());
+    ModuleAnalysisManagerMachineFunctionProxy::Result &MAMProxy =
+        MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF);
+    const BasicBlockSectionsProfileReader *BBSPR =
+        MAMProxy.getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(
+            *MF.getFunction().getParent());
+    if (!BBSPR)
+      reportFatalUsageError(
+          "BasicBlockSectionsProfileReaderAnalysis must be available");
+    return *BBSPR;
   };
   if (!runInsertCodePrefetch(MF, GetProfileReader))
     return PreservedAnalyses::all();

@@ -347,6 +347,7 @@ CGPassBuilderOption llvm::getCGPassBuilderOption(const TargetMachine &TM) {
   Opt.DisableCFIFixup = Opts.disable_cfi_fixup;
   Opt.SplitStaticData = Opts.split_static_data;
   Opt.BasicBlockSectionMatchInfer = Opts.basic_block_section_match_infer;
+  Opt.PropellerMatchBBID = Opts.propeller_match_bbid;
   return Opt;
 }
 
@@ -1166,7 +1167,7 @@ void TargetPassConfig::addMachinePasses() {
       addPass(llvm::createBasicBlockSectionsProfileReaderWrapperPass(
           TM->getBBSectionsFuncListBuf()));
       if (!Opts.basic_block_section_match_infer || Opts.propeller_match_bbid)
-        addPass(llvm::createBasicBlockPathCloningPass());
+        addPass(llvm::createBasicBlockPathCloningLegacyPass());
       if (Opts.basic_block_section_match_infer)
         addPass(llvm::createBasicBlockMatchingAndInferencePass());
       else

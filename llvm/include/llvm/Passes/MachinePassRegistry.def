@@ -61,6 +61,7 @@ MACHINE_FUNCTION_ANALYSIS("virtregmap", VirtRegMapAnalysis())
 #endif
 MACHINE_FUNCTION_PASS("block-placement-stats", MachineBlockPlacementStatsPass())
 MACHINE_FUNCTION_PASS("branch-relaxation", BranchRelaxationPass())
+MACHINE_FUNCTION_PASS("bb-path-cloning", BasicBlockPathCloningPass())
 MACHINE_FUNCTION_PASS("break-false-deps", BreakFalseDepsPass())
 MACHINE_FUNCTION_PASS("cfguard-longjmp", CFGuardLongjmpPass())
 MACHINE_FUNCTION_PASS("cfi-fixup", CFIFixupPass())

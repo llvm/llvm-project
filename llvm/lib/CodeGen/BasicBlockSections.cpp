@@ -799,16 +799,12 @@ MachineFunctionPass *llvm::createBBSectionsLegacyPass(bool SplitWithPGO) {
 
 PreservedAnalyses BBSectionsPass::run(MachineFunction &MF,
                                       MachineFunctionAnalysisManager &MFAM) {
-  FunctionAnalysisManager &FAM =
-      MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
-          .getManager();
-  const BasicBlockSectionsProfileReader *BBSPR =
-      FAM.getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(
-          MF.getFunction());
   ModuleAnalysisManagerMachineFunctionProxy::Result &MAMProxy =
       MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF);
-  ProfileSummaryInfo *PSI = MAMProxy.getCachedResult<ProfileSummaryAnalysis>(
-      *MF.getFunction().getParent());
+  Module &M = *MF.getFunction().getParent();
+  const BasicBlockSectionsProfileReader *BBSPR =
+      MAMProxy.getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(M);
+  ProfileSummaryInfo *PSI = MAMProxy.getCachedResult<ProfileSummaryAnalysis>(M);
   auto GetMBFI = [&MFAM, &MF]() -> MachineBlockFrequencyInfo & {
     return MFAM.getResult<MachineBlockFrequencyAnalysis>(MF);
   };
