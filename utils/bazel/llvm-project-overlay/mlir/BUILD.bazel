@@ -4058,7 +4058,6 @@ cc_library(
         ":XeGPUEnumsIncGen",
         ":XeGPUIncGen",
         ":XeGPUOpInterfaceIncGen",
-        ":XeGPUuArch",
         ":XeVMDialect",
         "//llvm:Support",
     ],
@@ -4146,11 +4145,13 @@ cc_library(
 
 cc_library(
     name = "XeGPUuArch",
+    srcs = glob(["lib/Dialect/XeGPU/uArch/*.cpp"]),
     hdrs = glob(["include/mlir/Dialect/XeGPU/uArch/*.h"]),
     includes = ["include"],
     deps = [
         ":IR",
         "//llvm:Support",
+        "//llvm:TargetParser",
     ],
 )
 

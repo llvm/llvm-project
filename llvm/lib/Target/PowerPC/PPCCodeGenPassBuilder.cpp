@@ -72,9 +72,9 @@ protected:
 void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   const PPCOptions &CLOpts = getTM().getCLOpts();
 
-  if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(XFabian): Add PPCBoolRetToIntPass
-  }
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addFunctionPass(PPCBoolRetToIntPass(getTM()), PMW);
+
   addFunctionPass(AtomicExpandPass(getTM()), PMW);
 
   // Lower generic MASSV routines to PowerPC subtarget-specific entries.
@@ -83,7 +83,8 @@ void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   // Generate PowerPC target-specific entries for scalar math functions
   // that are available in IBM MASS (scalar) library.
   if (getOptLevel() == CodeGenOptLevel::Aggressive && CLOpts.scalar_mass) {
-    // TODO(XFabian): Add PPCGenScalarMASSEntriesPass
+    flushFPMsToMPM(PMW);
+    addModulePass(PPCGenScalarMASSEntriesPass(), PMW);
   }
 
   // If explicitly requested, add explicit data prefetch intrinsics.
@@ -145,7 +146,7 @@ Error PPCCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
   }
 #endif
 
-  // TODO(XFabian): Add PPCVSXWACCCopyPass
+  addMachineFunctionPass(PPCVSXWACCCopyPass(), PMW);
   return Error::success();
 }
 

@@ -1188,7 +1188,9 @@ public:
                                   nullptr, "vector.scevcheck");
 
       SCEVCheckCond = SCEVExp.expandCodeForPredicate(
-          &UnionPred, SCEVCheckBlock->getTerminator());
+          &UnionPred, SCEVCheckBlock->getTerminator(),
+          /*NeedsFreeze=*/LAI &&
+              LAI->getRuntimePointerChecking()->hasCompressedPtrs());
       if (isa<Constant>(SCEVCheckCond)) {
         // Clean up directly after expanding the predicate to a constant, to
         // avoid further expansions re-using anything left over from SCEVExp.
@@ -4949,6 +4951,7 @@ void LoopVectorizationPlanner::plan(ElementCount UserVF, unsigned UserIC) {
   FixedScalableVFPair MaxFactors = CM->computeMaxVF(UserVF, UserIC);
   if (!MaxFactors) // Cases that should not to be vectorized nor interleaved.
     return;
+  Config.setMaxVFs(MaxFactors);
 
   Config.collectInLoopReductions();
   // Cases that may be vectorized may be optimized by unit stride predicates.
@@ -6194,7 +6197,8 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan1() {
       return nullptr;
 
     if (!RUN_VPLAN_PASS(VPlanTransforms::handleUncountableExits, *VPlan0, ORE,
-                        OrigLoop, PSE, *DT, Legal->getAssumptionCache())) {
+                        OrigLoop, PSE, *DT, Legal->getAssumptionCache(),
+                        Config)) {
       return nullptr;
     }
   } else {
@@ -6981,7 +6985,8 @@ static bool isOutsideLoopWorkProfitable(GeneratedRTChecks &Checks,
   //      early exits, the vector.early.exit blocks.
   //  * VecC is the cost of a single vector iteration.
   //  * TC is the actual trip count of the loop
-  //  * VF is the vectorization factor
+  //  * VF is the effective vectorization factor, i.e. the number of original
+  //    iterations processed per vector iteration
   //  * EpiCost is the cost of the generated epilogue, including the cost
   //    of the remaining scalar operations.
   //
@@ -6995,7 +7000,7 @@ static bool isOutsideLoopWorkProfitable(GeneratedRTChecks &Checks,
   // For now we assume the epilogue cost EpiC = 0 for simplicity. Note that
   // the computations are performed on doubles, not integers and the result
   // is rounded up, hence we get an upper estimate of the TC.
-  unsigned IntVF = estimateElementCount(VF.Width, VScale);
+  unsigned IntVF = estimateElementCount(Plan.getEffectiveVF(VF.Width), VScale);
   uint64_t Div = ScalarC * IntVF - VF.Cost.getValue();
   uint64_t MinTC1 =
       Div == 0 ? 0 : divideCeil(TotalCost.getValue() * IntVF, Div);

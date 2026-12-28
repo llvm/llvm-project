@@ -798,7 +798,7 @@ lldb::TypeSP SymbolFileNativePDB::CreateTagType(PdbTypeSymId type_id,
     LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), maybeDecl.takeError(),
                    "Failed to resolve declaration for '{1}': {0}", uname);
 
-  TypeSP underlying_type = GetOrCreateType(er.UnderlyingType);
+  TypeSP underlying_type = GetOrCreateType(GetEnumUnderlyingType(er));
 
   return MakeType(
       toOpaqueUid(type_id), std::move(uname),
@@ -3601,6 +3601,12 @@ SymbolFileNativePDB::GetContextForType(TypeIndex ti) {
         Type::GetTypeScopeAndBasename(tag.name());
     if (!parsed_name)
       return {{tag.contextKind(), ConstString(tag.name())}};
+
+    // A function-local type (Scoped) is named after its function, e.g.
+    // "main::Local". Like SymbolFileDWARF, whose lookup context stops at the
+    // enclosing DW_TAG_subprogram, look it up by its own name only.
+    if (tag.asTag().isScoped())
+      return {{tag.contextKind(), ConstString(parsed_name->basename)}};
 
     // assume everything is a namespace at first
     for (llvm::StringRef scope : parsed_name->scope) {
