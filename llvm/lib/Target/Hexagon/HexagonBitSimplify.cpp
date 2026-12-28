@@ -2279,6 +2279,9 @@ bool BitSimplification::genBitSplit(MachineInstr *MI,
       return false;
   }
 
+  DebugCounters &DC =
+      MI->getMF()->getFunction().getContext().getDebugCounters();
+
   // Now, find the other bitfield among AVs.
   for (unsigned S = AVs.find_first(); S; S = AVs.find_next(S)) {
     // The number of leading zeros here should be the number of trailing
@@ -2318,7 +2321,7 @@ bool BitSimplification::genBitSplit(MachineInstr *MI,
       continue;
 
     // Generate bitsplit where S is defined.
-    if (!DebugCounter::shouldExecute(BitSplitCounter))
+    if (!DC.shouldExecute(BitSplitCounter))
       return false;
     MachineInstr *DefS = MRI.getVRegDef(S);
     assert(DefS != nullptr);
@@ -2445,7 +2448,8 @@ bool BitSimplification::simplifyExtractLow(MachineInstr *MI,
       const RegisterSet &AVs) {
   if (!CLOpts.hexbit_extract)
     return false;
-  if (!DebugCounter::shouldExecute(ExtractCounter))
+  if (!MI->getMF()->getFunction().getContext().getDebugCounters().shouldExecute(
+          ExtractCounter))
     return false;
 
   unsigned W = RC.width();
