@@ -51,6 +51,20 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  ctermid
+  SRCS
+    ctermid.cpp
+  HDRS
+    ../ctermid.h
+  DEPENDS
+    libc.hdr.stdio_macros
+    libc.src.__support.macros.config
+    libc.src.__support.common
+    libc.src.__support.CPP.string_view
+    libc.src.string.memory_utils.inline_memcpy
+)
+
+add_entrypoint_object(
   fdopen
   SRCS
     fdopen.cpp

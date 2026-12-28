@@ -10,6 +10,17 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
 endif()
 
 add_libc_test(
+  ctermid_test
+  SUITE
+    libc-stdio-tests
+  SRCS
+    ctermid_test.cpp
+  DEPENDS
+    libc.src.stdio.ctermid
+    libc.hdr.stdio_macros
+)
+
+add_libc_test(
   freopen_test
   SUITE
     libc-stdio-tests

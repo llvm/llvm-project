@@ -60,6 +60,14 @@ extern FILE *stderr;
 #endif
 
 /*
+ * L_ctermid = 9
+ * "/dev/tty" = 8 chars, add 1 more char is 9 chars.
+ */
+#ifndef L_ctermid
+#define L_ctermid 9
+#endif
+
+/*
  * L_tmpnam = 20 ("/tmp/" + 14 random chars + '\0').
  * Suffix length 14 (base-64) ensures a < 10^-12 collision
  * probability for up to 10^6 calls (via birthday bound).

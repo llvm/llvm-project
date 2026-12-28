@@ -362,6 +362,13 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  ctermid
+  ALIAS
+  DEPENDS
+    .${LIBC_TARGET_OS}.ctermid
+)
+
+add_entrypoint_object(
   tmpnam
   ALIAS
   DEPENDS

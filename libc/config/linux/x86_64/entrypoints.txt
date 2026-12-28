@@ -299,6 +299,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.stdlib.reallocarray
 
     # stdio.h entrypoints
+    libc.src.stdio.ctermid
     libc.src.stdio.fprintf
     libc.src.stdio.fscanf
     libc.src.stdio.vfscanf
