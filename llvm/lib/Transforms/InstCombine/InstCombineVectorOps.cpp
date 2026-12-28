@@ -25,6 +25,7 @@
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DerivedTypes.h"
+#include "llvm/IR/FMF.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
@@ -50,13 +51,9 @@ STATISTIC(NumAggregateReconstructionsSimplified,
           "Number of aggregate reconstructions turned into reuse of the "
           "original aggregate");
 
-/// Return true if the value is cheaper to scalarize than it is to leave as a
-/// vector operation. If the extract index \p EI is a constant integer then
-/// some operations may be cheap to scalarize.
-///
-/// FIXME: It's possible to create more instructions than previously existed.
-static bool cheapToScalarize(Value *V, Value *EI) {
-  ConstantInt *CEI = dyn_cast<ConstantInt>(EI);
+/// Check whether `extractelement V, Idx` folds away.
+static bool willExtractFold(Value *V, Value *Idx) {
+  ConstantInt *CEI = dyn_cast<ConstantInt>(Idx);
 
   // If we can pick a scalar constant value out of a vector, that is free.
   if (auto *C = dyn_cast<Constant>(V))
@@ -75,7 +72,16 @@ static bool cheapToScalarize(Value *V, Value *EI) {
   if (match(V, m_InsertElt(m_Value(), m_Value(), m_ConstantInt())))
     return CEI;
 
-  if (match(V, m_OneUse(m_Load(m_Value()))))
+  return match(V, m_OneUse(m_Load(m_Value())));
+}
+
+/// Return true if the value is cheaper to scalarize than it is to leave as a
+/// vector operation. If the extract index \p EI is a constant integer then
+/// some operations may be cheap to scalarize.
+///
+/// FIXME: It's possible to create more instructions than previously existed.
+static bool cheapToScalarize(Value *V, Value *EI) {
+  if (willExtractFold(V, EI))
     return true;
 
   if (match(V, m_OneUse(m_UnOp())))
@@ -105,14 +111,14 @@ Instruction *InstCombinerImpl::scalarizePHI(ExtractElementInst &EI,
   // 2) Possibly more ExtractElements with the same index.
   // 3) Another operand, which will feed back into the PHI.
   Instruction *PHIUser = nullptr;
-  for (auto *U : PN->users()) {
+  for (Instruction *U : PN->users()) {
     if (ExtractElementInst *EU = dyn_cast<ExtractElementInst>(U)) {
       if (EI.getIndexOperand() == EU->getIndexOperand())
         Extracts.push_back(EU);
       else
         return nullptr;
     } else if (!PHIUser) {
-      PHIUser = cast<Instruction>(U);
+      PHIUser = U;
     } else {
       return nullptr;
     }
@@ -128,6 +134,13 @@ Instruction *InstCombinerImpl::scalarizePHI(ExtractElementInst &EI,
       !(isa<BinaryOperator>(PHIUser)) ||
       !cheapToScalarize(PHIUser, EI.getIndexOperand()))
     return nullptr;
+
+  // An incoming value defined by the terminator (invoke, callbr) of its
+  // incoming block is not available anywhere in that block, so there is no
+  // place to extract from it.
+  for (unsigned I = 0, E = PN->getNumIncomingValues(); I != E; ++I)
+    if (PN->getIncomingValue(I) == PN->getIncomingBlock(I)->getTerminator())
+      return nullptr;
 
   // Create a scalar PHI node that will replace the vector PHI node
   // just before the current PHI node.
@@ -172,7 +185,7 @@ Instruction *InstCombinerImpl::scalarizePHI(ExtractElementInst &EI,
       // Insert the new instruction into the predecessor basic block.
       Instruction *pos = dyn_cast<Instruction>(PHIInVal);
       BasicBlock::iterator InsertPos;
-      if (pos && !isa<PHINode>(pos)) {
+      if (pos && !isa<PHINode>(pos) && !pos->isTerminator()) {
         InsertPos = ++pos->getIterator();
       } else {
         InsertPos = inBB->getFirstInsertionPt();
@@ -410,6 +423,62 @@ static ConstantInt *getPreferredVectorIndex(ConstantInt *IndexC) {
                           IndexC->getValue().zextOrTrunc(64));
 }
 
+/// Fold a variable extract from a vector of pointers that all point into the
+/// same object at a constant stride
+static Value *
+foldExtractOfStridedPointerVector(ExtractElementInst &EI,
+                                  InstCombiner::BuilderTy &Builder,
+                                  const DataLayout &DL) {
+  auto *VecTy = dyn_cast<FixedVectorType>(EI.getVectorOperandType());
+  if (!VecTy || !VecTy->getElementType()->isPointerTy())
+    return nullptr;
+
+  unsigned NumElts = VecTy->getNumElements();
+  if (NumElts < 2)
+    return nullptr;
+
+  // Every lane must resolve to the same base pointer plus a constant byte
+  // offset. findScalarElement returns poison for a lane the vector never
+  // defines; that poison is its own base, so a vector mixing defined and
+  // undefined lanes fails the base comparison below.
+  unsigned IdxWidth = DL.getIndexTypeSizeInBits(VecTy->getElementType());
+  Value *Base = nullptr;
+  SmallVector<APInt> Offsets;
+  for (unsigned I = 0; I != NumElts; ++I) {
+    Value *Elt = findScalarElement(EI.getVectorOperand(), I);
+    if (!Elt)
+      return nullptr;
+    Value *EltBase;
+    const APInt *C;
+    APInt Offset(IdxWidth, 0);
+    // m_Value may bind even when the offset is not constant, so reset it.
+    if (match(Elt, m_PtrAdd(DL, m_Value(EltBase), m_APInt(C))))
+      Offset = *C;
+    else
+      EltBase = Elt;
+    if (I == 0)
+      Base = EltBase;
+    else if (Base != EltBase)
+      return nullptr;
+    Offsets.push_back(Offset);
+  }
+
+  // The offsets must form an arithmetic sequence.
+  APInt Stride = Offsets[1] - Offsets[0];
+  for (unsigned I = 1; I != NumElts; ++I)
+    if (Offsets[I] - Offsets[0] != Stride * I)
+      return nullptr;
+
+  // Index off the common base, not off element 0: an element may be poison in
+  // a lane the extract never selects. The base is an operand of every element
+  // and the new GEPs have no flags, so the result is never more poisonous.
+  Type *IdxTy = DL.getIndexType(VecTy->getElementType());
+  Value *Idx = Builder.CreateZExtOrTrunc(EI.getIndexOperand(), IdxTy);
+  Value *Ptr = Builder.CreatePtrAdd(
+      Base, Builder.CreateMul(Idx, ConstantInt::get(IdxTy, Stride)));
+  return Builder.CreatePtrAdd(Ptr, ConstantInt::get(IdxTy, Offsets[0]));
+}
+
 Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
   Value *SrcVec = EI.getVectorOperand();
   Value *Index = EI.getIndexOperand();
@@ -430,6 +499,12 @@ Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
         isa<Constant>(EI.getIndexOperand()))
       if (Instruction *R = FoldOpIntoSelect(EI, SI))
         return R;
+
+  // Fold a variable index into a table of pointers into one object into
+  // address arithmetic
+  if (!isa<ConstantInt>(Index))
+    if (Value *V = foldExtractOfStridedPointerVector(EI, Builder, DL))
+      return replaceInstUsesWith(EI, V);
 
   // If extracting a specified index from the vector, see if we can recursively
   // find a previously computed scalar that was inserted into the vector.
@@ -522,16 +597,17 @@ Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
 
   if (auto *I = dyn_cast<Instruction>(SrcVec)) {
     if (auto *IE = dyn_cast<InsertElementInst>(I)) {
-      // instsimplify already handled the case where the indices are constants
-      // and equal by value, if both are constants, they must not be the same
-      // value, extract from the pre-inserted value instead.
-      if (isa<Constant>(IE->getOperand(2)) && IndexC)
+      // If both indices are constants with different values, extract from the
+      // pre-inserted value instead.
+      auto *InsIdxC = dyn_cast<ConstantInt>(IE->getOperand(2));
+      if (InsIdxC && IndexC &&
+          !APInt::isSameValue(InsIdxC->getValue(), IndexC->getValue()))
         return replaceOperand(EI, 0, IE->getOperand(0));
     } else if (auto *GEP = dyn_cast<GetElementPtrInst>(I)) {
       auto *VecType = cast<VectorType>(GEP->getType());
       ElementCount EC = VecType->getElementCount();
-      uint64_t IdxVal = IndexC ? IndexC->getZExtValue() : 0;
-      if (IndexC && IdxVal < EC.getKnownMinValue() && GEP->hasOneUse()) {
+      if (IndexC && IndexC->getValue().ult(EC.getKnownMinValue()) &&
+          GEP->hasOneUse()) {
         // Find out why we have a vector result - these are a few examples:
         //  1. We have a scalar pointer and a vector of indices, or
         //  2. We have a vector of pointers and a scalar index, or
@@ -846,7 +922,7 @@ static ShuffleOps collectShuffleElements(Value *V, SmallVectorImpl<int> &Mask,
         PermittedRHS ? PoisonValue::get(PermittedRHS->getType()) : V, nullptr);
   }
 
-  if (isa<ConstantAggregateZero>(V)) {
+  if (match(V, m_ZeroForbidPoison())) {
     Mask.assign(NumElts, 0);
     return std::make_pair(V, nullptr);
   }
@@ -1250,7 +1326,7 @@ Instruction *InstCombinerImpl::foldAggregateConstructionIntoAggregateReuse(
   // Note that the same block can be a predecessor more than once,
   // and we need to preserve that invariant for the PHI node.
   BuilderTy::InsertPointGuard Guard(Builder);
-  Builder.SetInsertPoint(UseBB, UseBB->getFirstNonPHIIt());
+  Builder.SetInsertPoint(UseBB->getFirstNonPHIIt());
   auto *PHI =
       Builder.CreatePHI(AggTy, Preds.size(), OrigIVI.getName() + ".merged");
   for (BasicBlock *Pred : Preds)
@@ -1725,6 +1801,65 @@ static Instruction *foldTruncInsEltPair(InsertElementInst &InsElt,
   return new BitCastInst(NewInsert, VTy);
 }
 
+/// Reuse the original vectors when a complete insert chain reconstructs their
+/// elements through scalar PHIs. This is the vector counterpart of aggregate
+/// reconstruction through PHIs, without inserting any operations on the edges.
+static Value *foldInsEltOfExtractedPhis(InsertElementInst &IE,
+                                        InstCombiner::BuilderTy &Builder) {
+  auto *VecTy = dyn_cast<FixedVectorType>(IE.getType());
+  if (!VecTy ||
+      !match(IE.getOperand(2), m_SpecificInt(VecTy->getNumElements() - 1)))
+    return nullptr;
+
+  unsigned NumElts = VecTy->getNumElements();
+  SmallVector<PHINode *, 4> Phis;
+  Value *V = &IE;
+  for (unsigned Lane = NumElts; Lane-- > 0;) {
+    PHINode *Phi;
+    if ((V != &IE && !V->hasOneUse()) ||
+        !match(V, m_InsertElt(m_Value(V), m_OneUse(m_Phi(Phi)),
+                              m_SpecificInt(Lane))))
+      return nullptr;
+    Phis.push_back(Phi);
+  }
+  if (!match(V, m_Undef()))
+    return nullptr;
+
+  PHINode *First = Phis.front();
+  if (any_of(Phis, [&](PHINode *Phi) {
+        return Phi->getParent() != First->getParent();
+      }))
+    return nullptr;
+
+  SmallDenseMap<BasicBlock *, Value *, 4> Incoming;
+  for (auto [Lane, Phi] : enumerate(reverse(Phis))) {
+    for (unsigned I = 0; I != Phi->getNumIncomingValues(); ++I) {
+      Value *Elt = Phi->getIncomingValue(I);
+      Value *Vec;
+      if (!match(Elt, m_ExtractElt(m_Value(Vec), m_SpecificInt(Lane))) ||
+          Vec->getType() != VecTy)
+        return nullptr;
+      auto [It, Inserted] = Incoming.try_emplace(Phi->getIncomingBlock(I), Vec);
+      if (!Inserted && It->second != Vec)
+        return nullptr;
+    }
+  }
+
+  InstCombiner::BuilderTy::InsertPointGuard Guard(Builder);
+  Builder.SetInsertPoint(First);
+  PHINode *Phi = Builder.CreatePHI(VecTy, First->getNumIncomingValues(),
+                                   IE.getName() + ".merged");
+  if (isa<FPMathOperator>(Phi)) {
+    FastMathFlags CommonFMF = First->getFastMathFlags();
+    for (PHINode *ScalarPhi : drop_begin(Phis))
+      CommonFMF &= ScalarPhi->getFastMathFlags();
+    Phi->copyFastMathFlags(CommonFMF);
+  }
+  for (BasicBlock *Pred : First->blocks())
+    Phi->addIncoming(Incoming.lookup(Pred), Pred);
+  return Phi;
+}
+
 Instruction *InstCombinerImpl::visitInsertElementInst(InsertElementInst &IE) {
   Value *VecOp    = IE.getOperand(0);
   Value *ScalarOp = IE.getOperand(1);
@@ -1741,10 +1876,10 @@ Instruction *InstCombinerImpl::visitInsertElementInst(InsertElementInst &IE) {
 
     Value *BaseVec, *OtherScalar;
     uint64_t OtherIndexVal;
-    if (match(VecOp, m_OneUse(m_InsertElt(m_Value(BaseVec),
-                                          m_Value(OtherScalar),
-                                          m_ConstantInt(OtherIndexVal)))) &&
-        !isa<Constant>(OtherScalar) && OtherIndexVal > IndexC->getZExtValue()) {
+    if (match(VecOp,
+              m_OneUse(m_InsertElt(m_Value(BaseVec), m_Value(OtherScalar),
+                                   m_ConstantInt(OtherIndexVal)))) &&
+        !isa<Constant>(OtherScalar) && IndexC->getValue().ult(OtherIndexVal)) {
       Value *NewIns = Builder.CreateInsertElement(BaseVec, ScalarOp, IdxOp);
       return InsertElementInst::Create(NewIns, OtherScalar,
                                        Builder.getInt64(OtherIndexVal));
@@ -1874,6 +2009,9 @@ Instruction *InstCombinerImpl::visitInsertElementInst(InsertElementInst &IE) {
 
   if (Instruction *Ext = foldTruncInsEltPair(IE, DL.isBigEndian(), Builder))
     return Ext;
+
+  if (Value *V = foldInsEltOfExtractedPhis(IE, Builder))
+    return replaceInstUsesWith(IE, V);
 
   return nullptr;
 }
@@ -2384,10 +2522,12 @@ Instruction *InstCombinerImpl::foldSelectShuffle(ShuffleVectorInst &Shuf) {
   if (!Shuf.isSelect())
     return nullptr;
 
-  // Canonicalize to choose from operand 0 first unless operand 1 is undefined.
-  // Commuting undef to operand 0 conflicts with another canonicalization.
+  // Canonicalize to choose from operand 0 first unless operand 1 is
+  // undefined/zero. Commuting undef/zero to operand 0 conflicts with other
+  // canonicalization.
   unsigned NumElts = cast<FixedVectorType>(Shuf.getType())->getNumElements();
   if (!match(Shuf.getOperand(1), m_Undef()) &&
+      !match(Shuf.getOperand(1), m_CombineOr(m_Zero(), m_AnyZeroFP())) &&
       Shuf.getMaskValue(0) >= (int)NumElts) {
     // TODO: Can we assert that both operands of a shuffle-select are not undef
     // (otherwise, it would have been folded by instsimplify?
@@ -2598,7 +2738,9 @@ static Instruction *foldShuffleOfUnaryOps(ShuffleVectorInst &Shuf,
                                           InstCombiner::BuilderTy &Builder) {
   auto *S0 = dyn_cast<Instruction>(Shuf.getOperand(0));
   Value *X;
-  if (!S0 || !match(S0, m_CombineOr(m_FNeg(m_Value(X)), m_FAbs(m_Value(X)))))
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+  if (!S0 || !match(S0, m_CombineOr(m_FNegOrFSubNegZero(m_Value(X)),
+                                    m_FAbs(m_Value(X)))))
     return nullptr;
 
   bool IsFNeg = S0->getOpcode() == Instruction::FNeg;
@@ -2606,7 +2748,10 @@ static Instruction *foldShuffleOfUnaryOps(ShuffleVectorInst &Shuf,
   // Match 2-input (binary) shuffle.
   auto *S1 = dyn_cast<Instruction>(Shuf.getOperand(1));
   Value *Y;
-  if (!S1 || !match(S1, m_CombineOr(m_FNeg(m_Value(Y)), m_FAbs(m_Value(Y)))) ||
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+  if (!S1 ||
+      !match(S1, m_CombineOr(m_FNegOrFSubNegZero(m_Value(Y)),
+                             m_FAbs(m_Value(Y)))) ||
       S0->getOpcode() != S1->getOpcode() ||
       (!S0->hasOneUse() && !S1->hasOneUse()))
     return nullptr;
@@ -2997,6 +3142,12 @@ Instruction *InstCombinerImpl::visitShuffleVectorInst(ShuffleVectorInst &SVI) {
 
   // shuffle undef, x, mask --> shuffle x, undef, mask'
   if (match(LHS, m_Undef())) {
+    SVI.commute();
+    return &SVI;
+  }
+
+  // shuffle zero, x, mask --> shuffle x, zero, mask'
+  if (match(LHS, m_CombineOr(m_Zero(), m_AnyZeroFP())) && LHS != RHS) {
     SVI.commute();
     return &SVI;
   }

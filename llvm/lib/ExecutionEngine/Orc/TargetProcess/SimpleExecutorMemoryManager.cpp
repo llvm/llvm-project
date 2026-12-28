@@ -7,6 +7,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/ExecutionEngine/Orc/TargetProcess/SimpleExecutorMemoryManager.h"
+#include "llvm/ExecutionEngine/Orc/Shared/Mangler.h"
+#include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/Triple.h"
 
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ExecutionEngine/Orc/Shared/SPSCI/SimpleNativeMemoryMapSPSCI.h"
@@ -198,13 +201,18 @@ Error SimpleExecutorMemoryManager::shutdown() {
 
 void SimpleExecutorMemoryManager::addBootstrapSymbols(
     StringMap<ExecutorAddr> &M) {
+  Mangler Mangle{Triple(sys::getProcessTriple())};
   namespace sps_ci = rt::sps_ci;
-  M[sps_ci::SimpleNativeMemoryMapInstanceName] = ExecutorAddr::fromPtr(this);
-  M[sps_ci::MemMgrReserve::Name] = ExecutorAddr::fromPtr(reserveWrapper);
-  M[sps_ci::MemMgrInitialize::Name] = ExecutorAddr::fromPtr(initializeWrapper);
-  M[sps_ci::MemMgrDeinitialize::Name] =
+  M[Mangle.mangledCopy(sps_ci::SimpleNativeMemoryMapInstanceName)] =
+      ExecutorAddr::fromPtr(this);
+  M[Mangle.mangledCopy(sps_ci::MemMgrReserve::Name)] =
+      ExecutorAddr::fromPtr(reserveWrapper);
+  M[Mangle.mangledCopy(sps_ci::MemMgrInitialize::Name)] =
+      ExecutorAddr::fromPtr(initializeWrapper);
+  M[Mangle.mangledCopy(sps_ci::MemMgrDeinitialize::Name)] =
       ExecutorAddr::fromPtr(deinitializeWrapper);
-  M[sps_ci::MemMgrRelease::Name] = ExecutorAddr::fromPtr(releaseWrapper);
+  M[Mangle.mangledCopy(sps_ci::MemMgrRelease::Name)] =
+      ExecutorAddr::fromPtr(releaseWrapper);
 }
 
 Expected<SimpleExecutorMemoryManager::SlabInfo &>
@@ -251,6 +259,14 @@ SimpleExecutorMemoryManager::getSlabInfo(ExecutorAddrRange R,
 Expected<SimpleExecutorMemoryManager::RegionInfo &>
 SimpleExecutorMemoryManager::createRegionInfo(ExecutorAddrRange R,
                                               StringRef Context) {
+
+  // Regions are keyed by start address, and the overlap checks below don't
+  // reject empty ranges on another region's boundary, so an empty region
+  // could silently replace an existing region's entry.
+  if (R.empty())
+    return make_error<StringError>(Context + ", region " + formatv("{0:x}", R) +
+                                       " is empty",
+                                   inconvertibleErrorCode());
 
   auto Slab = getSlabInfo(R, Context);
   if (!Slab)

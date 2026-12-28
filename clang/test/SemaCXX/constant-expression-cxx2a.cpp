@@ -901,8 +901,7 @@ namespace dynamic_alloc {
   // An array new-expression whose bound is neither given nor deducible from the
   // initializer is ill-formed; the constant evaluator must reject it gracefully
   // rather than crash. See GH200139.
-  static_assert((new int[]())[0] == 0); // expected-error {{cannot determine allocated array size from initializer}} \
-                                        // expected-error {{static assertion expression is not an integral constant expression}}
+  static_assert((new int[]())[0] == 0); // expected-error {{cannot determine allocated array size from initializer}}
 
   constexpr bool erroneous_array_bound_nothrow(long long n) {
     int *p = new (std::nothrow) int[n];
@@ -1543,4 +1542,19 @@ namespace GH197403 {
     return 0;
   }
   static_assert(test() == 0);
+}
+
+namespace GH237441 {
+  struct S { int a = 4; constexpr ~S() {} };
+  int a[S().a];
+  static_assert(sizeof(a) == 4 * sizeof(int));
+  template <typename T> constexpr int f() { int b[T().a]; return sizeof(b); }
+  static_assert(f<S>() == 4 * sizeof(int));
+
+  struct C { constexpr operator int() const { return 4; } constexpr ~C() {} };
+  int c[C()];
+  static_assert(sizeof(c) == 4 * sizeof(int));
+  void fn() { int d[C()]; static_assert(sizeof(d) == 4 * sizeof(int)); }
+  template <typename T> constexpr int g() { int b[T()]; return sizeof(b); }
+  static_assert(g<C>() == 4 * sizeof(int));
 }

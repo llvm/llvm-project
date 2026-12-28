@@ -15,7 +15,6 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/ASTDiagnostic.h"
 #include "clang/AST/ASTImporterSharedState.h"
-#include "clang/AST/ASTLambda.h"
 #include "clang/AST/ASTStructuralEquivalence.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
@@ -584,6 +583,7 @@ namespace clang {
     ExpectedDecl VisitConceptDecl(ConceptDecl* D);
     ExpectedDecl VisitRequiresExprBodyDecl(RequiresExprBodyDecl* E);
     ExpectedDecl VisitImplicitConceptSpecializationDecl(ImplicitConceptSpecializationDecl* D);
+    ExpectedDecl VisitExplicitInstantiationDecl(ExplicitInstantiationDecl *D);
 
     // Importing statements
     ExpectedStmt VisitStmt(Stmt *S);
@@ -690,6 +690,7 @@ namespace clang {
     ExpectedStmt VisitCXXThisExpr(CXXThisExpr *E);
     ExpectedStmt VisitCXXBoolLiteralExpr(CXXBoolLiteralExpr *E);
     ExpectedStmt VisitCXXPseudoDestructorExpr(CXXPseudoDestructorExpr *E);
+    ExpectedStmt VisitCXXReflectExpr(CXXReflectExpr *E);
     ExpectedStmt VisitMemberExpr(MemberExpr *E);
     ExpectedStmt VisitCallExpr(CallExpr *E);
     ExpectedStmt VisitLambdaExpr(LambdaExpr *LE);
@@ -1075,24 +1076,23 @@ StringRef ASTNodeImporter::ImportASTStringRef(StringRef FromStr) {
 
 Error ASTNodeImporter::ImportConstraintSatisfaction(
     const ASTConstraintSatisfaction &FromSat, ConstraintSatisfaction &ToSat) {
-  ToSat.IsSatisfied = FromSat.IsSatisfied;
-  ToSat.ContainsErrors = FromSat.ContainsErrors;
+  ToSat.IsSatisfied = FromSat.isSatisfied();
+  ToSat.ContainsErrors = FromSat.containsErrors();
   if (!ToSat.IsSatisfied) {
     for (auto Record = FromSat.begin(); Record != FromSat.end(); ++Record) {
-      if (const Expr *E = Record->dyn_cast<const Expr *>()) {
+      if (const Expr *E = dyn_cast<const Expr *>(*Record)) {
         ExpectedExpr ToSecondExpr = import(E);
         if (!ToSecondExpr)
           return ToSecondExpr.takeError();
         ToSat.Details.emplace_back(ToSecondExpr.get());
-      } else if (auto CR = Record->dyn_cast<const ConceptReference *>()) {
+      } else if (auto CR = dyn_cast<const ConceptReference *>(*Record)) {
         Expected<ConceptReference *> ToCROrErr = import(CR);
         if (!ToCROrErr)
           return ToCROrErr.takeError();
         ToSat.Details.emplace_back(ToCROrErr.get());
-      } else {
-        auto Pair =
-            Record->dyn_cast<const ConstraintSubstitutionDiagnostic *>();
-
+      } else if (const auto *Pair =
+                     dyn_cast<const ConstraintSubstitutionDiagnostic *>(
+                         *Record)) {
         ExpectedSLoc ToPairFirst = import(Pair->first);
         if (!ToPairFirst)
           return ToPairFirst.takeError();
@@ -1100,6 +1100,18 @@ Error ASTNodeImporter::ImportConstraintSatisfaction(
         ToSat.Details.emplace_back(new (Importer.getToContext())
                                        ConstraintSubstitutionDiagnostic{
                                            ToPairFirst.get(), ToPairSecond});
+      } else {
+        const auto *PD = cast<const PartialDiagnosticAt *>(*Record);
+        ExpectedSLoc ToLoc = import(PD->first);
+        if (!ToLoc)
+          return ToLoc.takeError();
+        SmallString<128> DiagBuf;
+        PD->second.EmitToString(Importer.getFromContext().getDiagnostics(),
+                                DiagBuf);
+        StringRef ToMsg = ImportASTStringRef(DiagBuf);
+        ToSat.Details.emplace_back(
+            new (Importer.getToContext())
+                ConstraintSubstitutionDiagnostic{ToLoc.get(), ToMsg});
       }
     }
   }
@@ -1111,13 +1123,16 @@ Expected<concepts::Requirement::SubstitutionDiagnostic *>
 ASTNodeImporter::import(
     concepts::Requirement::SubstitutionDiagnostic *FromDiag) {
   StringRef ToEntity = ImportASTStringRef(FromDiag->SubstitutedEntity);
-  ExpectedSLoc ToLoc = import(FromDiag->DiagLoc);
+  ExpectedSLoc ToLoc = import(FromDiag->getDiagLoc());
   if (!ToLoc)
     return ToLoc.takeError();
-  StringRef ToDiagMessage = ImportASTStringRef(FromDiag->DiagMessage);
-  return new (Importer.getToContext())
-      concepts::Requirement::SubstitutionDiagnostic{ToEntity, ToLoc.get(),
-                                                    ToDiagMessage};
+  SmallString<128> DiagBuf;
+  StringRef ToDiagMessage = ImportASTStringRef(FromDiag->formatDiagMessage(
+      Importer.getFromContext().getDiagnostics(), DiagBuf));
+  ASTContext &ToCtx = Importer.getToContext();
+  return new (ToCtx) concepts::Requirement::SubstitutionDiagnostic{
+      ToEntity,
+      new (ToCtx) ConstraintSubstitutionDiagnostic{ToLoc.get(), ToDiagMessage}};
 }
 
 Expected<concepts::Requirement *>
@@ -1205,11 +1220,12 @@ ASTNodeImporter::ImportNestedRequirement(concepts::NestedRequirement *From) {
       From->getConstraintSatisfaction();
   if (From->hasInvalidConstraint()) {
     StringRef ToEntity = ImportASTStringRef(From->getInvalidConstraintEntity());
-    ASTConstraintSatisfaction *ToSatisfaction =
-        ASTConstraintSatisfaction::Rebuild(Importer.getToContext(),
-                                           FromSatisfaction);
+    ConstraintSatisfaction Satisfaction;
+    if (Error Err =
+            ImportConstraintSatisfaction(FromSatisfaction, Satisfaction))
+      return std::move(Err);
     return new (Importer.getToContext())
-        NestedRequirement(ToEntity, ToSatisfaction);
+        NestedRequirement(Importer.getToContext(), ToEntity, Satisfaction);
   } else {
     ExpectedExpr ToExpr = import(From->getConstraintExpr());
     if (!ToExpr)
@@ -1370,6 +1386,10 @@ ExpectedType ASTNodeImporter::VisitBuiltinType(const BuiltinType *T) {
   case BuiltinType::Id:                                                        \
     return Importer.getToContext().SingletonId;
 #include "clang/Basic/HLSLIntangibleTypes.def"
+#define HLSL_PACKED_TYPE(Name, Id, SingletonId)                                \
+  case BuiltinType::Id:                                                        \
+    return Importer.getToContext().SingletonId;
+#include "clang/Basic/HLSLPackedTypes.def"
 #define SPIRV_TYPE(Name, Id, SingletonId)                                      \
   case BuiltinType::Id:                                                        \
     return Importer.getToContext().SingletonId;
@@ -2109,7 +2129,18 @@ ExpectedType clang::ASTNodeImporter::VisitConstantMatrixType(
     return ToElementTypeOrErr.takeError();
 
   return Importer.getToContext().getConstantMatrixType(
-      *ToElementTypeOrErr, T->getNumRows(), T->getNumColumns());
+      *ToElementTypeOrErr, T->getNumRows(), T->getNumColumns(), T->getLayout());
+}
+
+ExpectedType clang::ASTNodeImporter::VisitCooperativeMatrixType(
+    const clang::CooperativeMatrixType *T) {
+  ExpectedType ToElementTypeOrErr = import(T->getElementType());
+  if (!ToElementTypeOrErr)
+    return ToElementTypeOrErr.takeError();
+
+  return Importer.getToContext().getCooperativeMatrixType(
+      *ToElementTypeOrErr, T->getScope(), T->getNumRows(), T->getNumColumns(),
+      T->getUse());
 }
 
 ExpectedType clang::ASTNodeImporter::VisitDependentAddressSpaceType(
@@ -6998,6 +7029,53 @@ ExpectedDecl ASTNodeImporter::VisitImplicitConceptSpecializationDecl(
   return To;
 }
 
+ExpectedDecl
+ASTNodeImporter::VisitExplicitInstantiationDecl(ExplicitInstantiationDecl *D) {
+  DeclContext *DC, *LexicalDC;
+  Error Err = ImportDeclContext(D, DC, LexicalDC);
+  auto ToSpecialization = importChecked(Err, D->getSpecialization());
+  auto ToExternLoc = importChecked(Err, D->getExternLoc());
+  auto ToTemplateLoc = importChecked(Err, D->getTemplateLoc());
+  auto ToQualifierLoc = importChecked(Err, D->getQualifierLoc());
+  auto ToNameLoc = importChecked(Err, D->getNameLoc());
+  auto ToTypeAsWritten = importChecked(Err, D->getTypeAsWritten());
+  if (Err)
+    return std::move(Err);
+
+  const ASTTemplateArgumentListInfo *ToArgsAsWritten = nullptr;
+  if (auto NumArgs = D->getNumTemplateArgs(); NumArgs) {
+    auto ToTemplateArgsLAngleLoc =
+        importChecked(Err, D->getTemplateArgsLAngleLoc());
+    auto ToTemplateArgsRAngleLoc =
+        importChecked(Err, D->getTemplateArgsRAngleLoc());
+    if (Err)
+      return std::move(Err);
+
+    TemplateArgumentListInfo Args(ToTemplateArgsLAngleLoc,
+                                  ToTemplateArgsRAngleLoc);
+    for (unsigned I = 0; I < *NumArgs; ++I) {
+      Expected<TemplateArgumentLoc> ToArgLocOrErr =
+          import(D->getTemplateArg(I));
+      if (!ToArgLocOrErr)
+        return ToArgLocOrErr.takeError();
+      Args.addArgument(*ToArgLocOrErr);
+    }
+    ToArgsAsWritten =
+        ASTTemplateArgumentListInfo::Create(Importer.getToContext(), Args);
+  }
+
+  ExplicitInstantiationDecl *To;
+  if (GetImportedOrCreateDecl(
+          To, D, Importer.getToContext(), DC, ToSpecialization, ToExternLoc,
+          ToTemplateLoc, ToQualifierLoc, ToArgsAsWritten, ToNameLoc,
+          ToTypeAsWritten, D->getTemplateSpecializationKind()))
+    return To;
+
+  To->setLexicalDeclContext(LexicalDC);
+  LexicalDC->addDeclInternal(To);
+  return To;
+}
+
 //----------------------------------------------------------------------------
 // Import Statements
 //----------------------------------------------------------------------------
@@ -7329,10 +7407,10 @@ static ExpectedStmt ImportLoopControlStmt(ASTNodeImporter &NodeImporter,
                                           ASTImporter &Importer, StmtClass *S) {
   Error Err = Error::success();
   auto ToLoc = NodeImporter.importChecked(Err, S->getKwLoc());
-  auto ToLabelLoc = S->hasLabelTarget()
+  auto ToLabelLoc = S->isNamed()
                         ? NodeImporter.importChecked(Err, S->getLabelLoc())
                         : SourceLocation();
-  auto ToDecl = S->hasLabelTarget()
+  auto ToDecl = S->isNamed()
                     ? NodeImporter.importChecked(Err, S->getLabelDecl())
                     : nullptr;
   if (Err)
@@ -8724,6 +8802,16 @@ ExpectedStmt ASTNodeImporter::VisitCXXBoolLiteralExpr(CXXBoolLiteralExpr *E) {
                                     *ToTypeOrErr, *ToLocationOrErr);
 }
 
+ExpectedStmt ASTNodeImporter::VisitCXXReflectExpr(CXXReflectExpr *E) {
+  Error Err = Error::success();
+  auto ToOperatorLoc = importChecked(Err, E->getOperatorLoc());
+  auto ToTSI = importChecked(Err, E->getTypeSourceInfo());
+  if (Err)
+    return std::move(Err);
+
+  return CXXReflectExpr::Create(Importer.getToContext(), ToOperatorLoc, ToTSI);
+}
+
 ExpectedStmt ASTNodeImporter::VisitMemberExpr(MemberExpr *E) {
   Error Err = Error::success();
   auto ToBase = importChecked(Err, E->getBase());
@@ -9545,7 +9633,7 @@ void ASTImporter::RegisterImportedDecl(Decl *FromD, Decl *ToD) {
 
 llvm::Expected<ExprWithCleanups::CleanupObject>
 ASTImporter::Import(ExprWithCleanups::CleanupObject From) {
-  if (auto *CLE = From.dyn_cast<CompoundLiteralExpr *>()) {
+  if (auto *CLE = dyn_cast<CompoundLiteralExpr *>(From)) {
     if (Expected<Expr *> R = Import(CLE))
       return ExprWithCleanups::CleanupObject(cast<CompoundLiteralExpr>(*R));
   }
@@ -10798,7 +10886,7 @@ ASTNodeImporter::ImportAPValue(const APValue &FromValue) {
     }
     break;
   }
-  case APValue::LValue:
+  case APValue::LValue: {
     APValue::LValueBase Base;
     QualType FromElemTy;
     if (FromValue.getLValueBase()) {
@@ -10869,6 +10957,26 @@ ASTNodeImporter::ImportAPValue(const APValue &FromValue) {
     } else
       Result.setLValue(Base, Offset, APValue::NoLValuePath{},
                        FromValue.isNullPointer());
+    break;
+  }
+  case APValue::Reflection: {
+    switch (FromValue.getReflectionOperandKind()) {
+    case ReflectionKind::Null:
+      Result = APValue(ReflectionKind::Null, nullptr);
+      break;
+    case ReflectionKind::Type: {
+      auto *FromTSI =
+          const_cast<TypeSourceInfo *>(static_cast<const TypeSourceInfo *>(
+              FromValue.getReflectionOpaqueOperand()));
+      TypeSourceInfo *ToTSI = importChecked(Err, FromTSI);
+      if (Err)
+        return std::move(Err);
+      Result = APValue(ReflectionKind::Type, ToTSI);
+      break;
+    }
+    }
+    break;
+  }
   }
   if (Err)
     return std::move(Err);

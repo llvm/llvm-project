@@ -24,6 +24,7 @@
 #include "flang/Lower/StatementContext.h"
 #include "flang/Optimizer/Builder/CUFCommon.h"
 #include "flang/Optimizer/Builder/FIRBuilder.h"
+#include "flang/Optimizer/Builder/MutableBox.h"
 #include "flang/Optimizer/Builder/Runtime/RTBuilder.h"
 #include "flang/Optimizer/Builder/Todo.h"
 #include "flang/Optimizer/Dialect/CUF/CUFOps.h"
@@ -373,7 +374,10 @@ private:
       return unwrapSymbol(getAllocObj());
     }
     const std::list<Fortran::parser::AllocateShapeSpec> &getShapeSpecs() const {
-      return std::get<std::list<Fortran::parser::AllocateShapeSpec>>(alloc.t);
+      // Semantics does not yet accept an AllocateShapeBoundsSpec, so only
+      // an allocate-shape-spec-list can appear here.
+      return std::get<std::list<Fortran::parser::AllocateShapeSpec>>(
+          std::get<Fortran::parser::AllocateShapeSpecListOrBounds>(alloc.t).u);
     }
   };
 
@@ -477,6 +481,22 @@ private:
         extents.emplace_back(ub);
       }
     }
+    // F2023 9.7.1.3: ALLOCATE of an already allocated allocatable is an error.
+    if (converter.getLoweringOptions().getCheckAlreadyAllocated()) {
+      // For `x%c`, the allocation symbol is the component `c`, so report it as
+      // a component rather than as an object. Symbol names cannot contain
+      // `%`, so there is no need to escape them for the fir.assert message.
+      const Fortran::semantics::Symbol &sym = alloc.getSymbol();
+      llvm::StringRef kind =
+          sym.owner().IsDerivedType() ? "component" : "object";
+      fir::AssertOp::create(
+          builder, loc,
+          fir::factory::genIsNotAllocatedOrAssociatedTest(builder, loc, box),
+          fir::RuntimeCheckKind::status,
+          "The " + kind.str() + " '" + sym.name().ToString() +
+              "' is already allocated",
+          mlir::ValueRange{}, mlir::ValueRange{});
+    }
     fir::factory::genInlinedAllocation(builder, loc, box, lbounds, extents,
                                        lenParams, mangleAlloc(alloc),
                                        /*mustBeHeap=*/true);
@@ -524,6 +544,21 @@ private:
     const Fortran::semantics::Symbol *cudaSymForAlloc = &alloc.getSymbol();
     if (!isCudaAllocate)
       isCudaAllocate = propagateCUDAAttrsFromParent(alloc, cudaSymForAlloc);
+
+    const auto *details{
+        alloc.getSymbol()
+            .GetUltimate()
+            .detailsIf<Fortran::semantics::ObjectEntityDetails>()};
+    const bool attrIsImplicit{details && details->cudaDataAttrIsImplicit()};
+
+    // An enclosing object that did ask for a memory space of its own takes
+    // precedence over implicit an attribute.
+    if (attrIsImplicit) {
+      // The result is deliberately unused: reaching here means the object
+      // carries an attribute, so isCudaAllocate is already true. Only the
+      // symbol the allocator is taken from needs to change.
+      propagateCUDAAttrsFromParent(alloc, cudaSymForAlloc);
+    }
 
     bool isCudaDeviceContext = cuf::isCUDADeviceContext(builder.getRegion());
     unsigned allocatorIdx = Fortran::lower::getAllocatorIdx(*cudaSymForAlloc);
@@ -1102,10 +1137,16 @@ void Fortran::lower::genDeallocateStmt(
               Fortran::lower::getTypeDescAddr(converter, loc, *derivedTypeSpec);
         }
     }
-    // ALLOCATE gives the object's own attribute precedence over the parent's;
-    // both sides must match or the allocators differ.
+
+    const auto *details{
+        symbol.GetUltimate()
+            .detailsIf<Fortran::semantics::ObjectEntityDetails>()};
+    // An enclosing object that did ask for a memory space of its own takes
+    // precedence over implicit an attribute.
+    const bool attrIsImplicit{details && details->cudaDataAttrIsImplicit()};
+
     const Fortran::semantics::Symbol *cudaSymbol = nullptr;
-    if (!Fortran::semantics::HasCUDAAttr(symbol) &&
+    if ((!Fortran::semantics::HasCUDAAttr(symbol) || attrIsImplicit) &&
         !Fortran::semantics::HasCUDAComponent(symbol))
       cudaSymbol = getCUDAAttrParentSymbol(allocateObject);
     mlir::Value beginOpValue =
@@ -1152,12 +1193,12 @@ void Fortran::lower::associateMutableBox(
   fir::FirOpBuilder &builder = converter.getFirOpBuilder();
   if (Fortran::evaluate::UnwrapExpr<Fortran::evaluate::NullPointer>(source)) {
     fir::factory::disassociateMutableBox(builder, loc, box);
-    cuf::genPointerSync(box.getAddr(), builder);
+    cuf::genPointerSync(loc, box.getAddr(), builder);
     return;
   }
   fir::ExtendedValue rhs = converter.genExprAddr(loc, source, stmtCtx);
   fir::factory::associateMutableBox(builder, loc, box, rhs, lbounds);
-  cuf::genPointerSync(box.getAddr(), builder);
+  cuf::genPointerSync(loc, box.getAddr(), builder);
 }
 
 bool Fortran::lower::isWholeAllocatable(const Fortran::lower::SomeExpr &expr) {

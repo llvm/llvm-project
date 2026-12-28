@@ -18,7 +18,6 @@
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/MC/SectionKind.h"
 #include "llvm/Support/Alignment.h"
-#include <climits>
 #include <vector>
 
 namespace llvm {
@@ -120,8 +119,6 @@ class MachineConstantPool {
   /// MachineConstantPoolValues that use an existing MachineConstantPoolEntry.
   DenseSet<MachineConstantPoolValue*> MachineCPVsSharingEntries;
   const DataLayout &DL;
-
-  const DataLayout &getDataLayout() const { return DL; }
 
 public:
   /// The only constructor.

@@ -15,12 +15,8 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir {
-namespace tosa {
 #define GEN_PASS_DEF_TOSALAYERWISECONSTANTFOLDPASS
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
-} // namespace tosa
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::tosa;

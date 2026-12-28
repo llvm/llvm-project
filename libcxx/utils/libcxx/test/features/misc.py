@@ -6,10 +6,17 @@
 #
 # ===----------------------------------------------------------------------===##
 
-from libcxx.test.dsl import compilerMacros, sourceBuilds, hasCompileFlag, programSucceeds, runScriptExitCode
+from libcxx.test.dsl import (
+    compilerMacros,
+    sourceBuilds,
+    hasCompileFlag,
+    programSucceeds,
+    runScriptExitCode,
+)
 from libcxx.test.dsl import Feature, AddCompileFlag, AddLinkFlag
 import platform
 import sys
+
 
 def _mingwSupportsModules(cfg):
     # Only mingw headers are known to work with libc++ built as a module,
@@ -41,6 +48,27 @@ def _mingwSupportsModules(cfg):
         int main(int, char**) { return 0; }
         """,
     )
+
+
+def _needsLibatomic(cfg):
+    # Check if linking -latomic is both necessary (atomic operations fail to
+    # link without it) and functional (linking with -latomic succeeds).
+    source = """
+        #include <atomic>
+        #include <cstdint>
+        struct Large { char storage[1024 / 8]; };
+        std::atomic<Large> x;
+        std::atomic<std::uint64_t> y;
+        int main(int, char**) {
+          (void)x.load();
+          (void)x.is_lock_free();
+          (void)y.load();
+          (void)y.is_lock_free();
+          return 0;
+        }
+    """
+    return not sourceBuilds(cfg, source) and sourceBuilds(cfg, source, ["-latomic"])
+
 
 features = [
     Feature(
@@ -84,11 +112,11 @@ features = [
         name="verify-support",
         when=lambda cfg: hasCompileFlag(cfg, "-Xclang -verify-ignore-unexpected"),
     ),
+    # Some toolchains require linking -latomic explicitly when std::atomic emits
+    # runtime libcalls, because the compiler driver does not link it automatically.
     Feature(
-        name="add-latomic-workaround",  # https://llvm.org/PR73361
-        when=lambda cfg: sourceBuilds(
-            cfg, "int main(int, char**) { return 0; }", ["-latomic"]
-        ),
+        name="needs-libatomic",
+        when=_needsLibatomic,
         actions=[AddLinkFlag("-latomic")],
     ),
     *(
@@ -197,6 +225,20 @@ features = [
           """,
         ),
     ),
+    # Check for Glibc < 2.36, where there was no support for char8_t functions.
+    Feature(
+        name="glibc-no-char8_t-support",
+        when=lambda cfg: "__GLIBC__" in compilerMacros(cfg)
+        and sourceBuilds(
+            cfg,
+            """
+            #include <features.h>
+            int main() {
+              static_assert(__GLIBC_PREREQ(2, 36) == 0);
+            }
+            """,
+        ),
+    ),
     # Whether Bash can run on the executor.
     # This is not always the case, for example when running on embedded systems.
     #
@@ -207,7 +249,8 @@ features = [
     # manages to find binaries to execute.
     Feature(
         name="executor-has-no-bash",
-        when=lambda cfg: runScriptExitCode(cfg, ["%{exec} bash -c 'bash --version'"]) != 0,
+        when=lambda cfg: runScriptExitCode(cfg, ["%{exec} bash -c 'bash --version'"])
+        != 0,
     ),
     # Whether module support for the platform is available.
     Feature(
@@ -302,5 +345,15 @@ features = [
     Feature(
         name="has-splitfile",
         when=lambda cfg: runScriptExitCode(cfg, ["split-file --version"]) == 0,
+    ),
+    Feature(
+        name="can-build-shared-libraries",
+        when=lambda cfg: sourceBuilds(
+            cfg,
+            """
+            void* f() { return new int; }
+            """,
+            ["-fPIC", "-shared"],
+        ),
     ),
 ]

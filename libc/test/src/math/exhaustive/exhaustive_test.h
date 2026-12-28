@@ -11,6 +11,9 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#ifndef LLVM_LIBC_TEST_SRC_MATH_EXHAUSTIVE_EXHAUSTIVE_TEST_H
+#define LLVM_LIBC_TEST_SRC_MATH_EXHAUSTIVE_EXHAUSTIVE_TEST_H
+
 #include "src/__support/CPP/type_traits.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/macros/properties/types.h"
@@ -41,6 +44,10 @@
 //   LlvmLibcUnaryOpExhaustiveMathTest<FloatType, Op, Func>.
 namespace mpfr = LIBC_NAMESPACE::testing::mpfr;
 
+#ifndef LIBC_TEST_MAX_LOG_FAILURES_PER_THREAD
+#define LIBC_TEST_MAX_LOG_FAILURES_PER_THREAD 5
+#endif // LIBC_TEST_MAX_LOG_FAILURES_PER_THREAD
+
 template <typename OutType, typename InType = OutType>
 using UnaryOp = OutType(InType);
 
@@ -59,15 +66,74 @@ struct UnaryOpChecker : public virtual LIBC_NAMESPACE::testing::Test {
       return (stop > start);
     StorageType bits = start;
     uint64_t failed = 0;
+    thread_local int logged_failures = 0;
+    constexpr double TOLERANCE = static_cast<double>(Tolerance) + 0.5;
     do {
       FPBits xbits(bits);
       FloatType x = xbits.get_val();
-      bool correct = TEST_MPFR_MATCH_ROUNDING_SILENTLY(
-          Op, x, Func(x), static_cast<double>(Tolerance) + 0.5, rounding);
+      bool correct = TEST_MPFR_MATCH_ROUNDING_SILENTLY(Op, x, Func(x),
+                                                       TOLERANCE, rounding);
       failed += (!correct);
-      // Uncomment to print out failed values.
-      if (!correct) {
-        EXPECT_MPFR_MATCH_ROUNDING(Op, x, Func(x), 0.5, rounding);
+      if (!correct && logged_failures < LIBC_TEST_MAX_LOG_FAILURES_PER_THREAD) {
+        ++logged_failures;
+        EXPECT_MPFR_MATCH_ROUNDING(Op, x, Func(x), TOLERANCE, rounding);
+      }
+    } while (bits++ < stop);
+    return failed;
+  }
+};
+
+template <typename OutType, typename InType,
+          UnaryOp<OutType, InType> BaselineFunc, UnaryOp<OutType, InType> Func,
+          unsigned Tolerance = 0>
+struct UnaryOpAgainstBaselineChecker
+    : public virtual LIBC_NAMESPACE::testing::Test {
+  using FloatType = InType;
+  using FPBits = LIBC_NAMESPACE::fputil::FPBits<FloatType>;
+  using StorageType = typename FPBits::StorageType;
+
+  // Check in a range, return the number of failures.
+  uint64_t check(StorageType start, StorageType stop,
+                 mpfr::RoundingMode rounding) {
+    mpfr::ForceRoundingMode r(rounding);
+    if (!r.success)
+      return (stop > start);
+    StorageType bits = start;
+    uint64_t failed = 0;
+    thread_local int logged_failures = 0;
+    do {
+      FPBits xbits(bits);
+      FloatType x = xbits.get_val();
+      OutType result = Func(x);
+      OutType expected = BaselineFunc(x);
+      using OutFPBits = LIBC_NAMESPACE::fputil::FPBits<OutType>;
+      using OutStorageType = typename OutFPBits::StorageType;
+      OutFPBits result_bits(result);
+      OutFPBits expected_bits(expected);
+
+      bool correct = false;
+      if (expected_bits.is_nan()) {
+        correct = result_bits.is_nan();
+      } else if (result_bits.is_nan()) {
+        correct = false;
+      } else if (Tolerance == 0) {
+        correct = (result_bits.uintval() == expected_bits.uintval());
+      } else {
+        OutStorageType diff = 0;
+        if (expected_bits.sign() == result_bits.sign()) {
+          OutStorageType u1 = expected_bits.uintval();
+          OutStorageType u2 = result_bits.uintval();
+          diff = (u1 > u2) ? (u1 - u2) : (u2 - u1);
+        } else {
+          diff = (expected_bits.uintval() & OutFPBits::EXP_SIG_MASK) +
+                 (result_bits.uintval() & OutFPBits::EXP_SIG_MASK);
+        }
+        correct = (diff <= Tolerance);
+      }
+      failed += (!correct);
+      if (!correct && logged_failures < LIBC_TEST_MAX_LOG_FAILURES_PER_THREAD) {
+        ++logged_failures;
+        EXPECT_FP_EQ(expected, result);
       }
     } while (bits++ < stop);
     return failed;
@@ -92,6 +158,7 @@ struct BinaryOpChecker : public virtual LIBC_NAMESPACE::testing::Test {
       return x_stop > x_start || y_stop > y_start;
     StorageType xbits = x_start;
     uint64_t failed = 0;
+    thread_local int logged_failures = 0;
     do {
       FloatType x = FPBits(xbits).get_val();
       StorageType ybits = y_start;
@@ -101,8 +168,9 @@ struct BinaryOpChecker : public virtual LIBC_NAMESPACE::testing::Test {
         bool correct = TEST_MPFR_MATCH_ROUNDING_SILENTLY(Op, input, Func(x, y),
                                                          0.5, rounding);
         failed += (!correct);
-        // Uncomment to print out failed values.
-        if (!correct) {
+        if (!correct &&
+            logged_failures < LIBC_TEST_MAX_LOG_FAILURES_PER_THREAD) {
+          ++logged_failures;
           EXPECT_MPFR_MATCH_ROUNDING(Op, input, Func(x, y), 0.5, rounding);
         }
       } while (ybits++ < y_stop);
@@ -165,6 +233,7 @@ struct LlvmLibcExhaustiveMathTest
 
     for (int i = 0; i < n_threads; ++i) {
       thread_list.emplace_back([&, this]() {
+        int logged_ranges = 0;
         while (true) {
           StorageType range_begin, range_end;
           int new_percent = -1;
@@ -196,14 +265,16 @@ struct LlvmLibcExhaustiveMathTest
           uint64_t failed_in_range = Checker::check(
               range_begin, range_end, extra_range_bounds..., rounding);
           if (failed_in_range > 0) {
-            std::stringstream msg;
-            msg << "Test failed for " << std::dec << failed_in_range
-                << " inputs in range: ";
-            explain_failed_range(msg, range_begin, range_end,
-                                 extra_range_bounds...);
-            msg << "\n";
-            std::cerr << msg.str() << std::flush;
-
+            if (logged_ranges < LIBC_TEST_MAX_LOG_FAILURES_PER_THREAD) {
+              ++logged_ranges;
+              std::stringstream msg;
+              msg << "Test failed for " << std::dec << failed_in_range
+                  << " inputs in range: ";
+              explain_failed_range(msg, range_begin, range_end,
+                                   extra_range_bounds...);
+              msg << "\n";
+              std::cerr << msg.str() << std::flush;
+            }
             failed.fetch_add(failed_in_range);
           }
         }
@@ -272,6 +343,12 @@ template <typename FloatType, mpfr::Operation Op, UnaryOp<FloatType> Func,
 using LlvmLibcUnaryOpExhaustiveMathTest = LlvmLibcExhaustiveMathTest<
     UnaryOpChecker<FloatType, FloatType, Op, Func, Tolerance>>;
 
+template <typename FloatType, UnaryOp<FloatType> BaselineFunc,
+          UnaryOp<FloatType> Func, unsigned Tolerance = 0>
+using LlvmLibcUnaryOpAgainstBaselineExhaustiveMathTest =
+    LlvmLibcExhaustiveMathTest<UnaryOpAgainstBaselineChecker<
+        FloatType, FloatType, BaselineFunc, Func, Tolerance>>;
+
 template <typename OutType, typename InType, mpfr::Operation Op,
           UnaryOp<OutType, InType> Func>
 using LlvmLibcUnaryNarrowingOpExhaustiveMathTest =
@@ -281,3 +358,5 @@ template <typename FloatType, mpfr::Operation Op, BinaryOp<FloatType> Func>
 using LlvmLibcBinaryOpExhaustiveMathTest =
     LlvmLibcExhaustiveMathTest<BinaryOpChecker<FloatType, FloatType, Op, Func>,
                                1 << 2>;
+
+#endif // LLVM_LIBC_TEST_SRC_MATH_EXHAUSTIVE_EXHAUSTIVE_TEST_H

@@ -226,6 +226,12 @@ foreach i = 0...3 in {
 }
 
 //===----------------------------------------------------------------------===//
+// Supervisor Worlds Registers
+//===----------------------------------------------------------------------===//
+
+def : SysReg<"slwid", 0x190>;
+
+//===----------------------------------------------------------------------===//
 // Supervisor Control Transfer Records Configuration
 //===----------------------------------------------------------------------===//
 
@@ -433,6 +439,15 @@ foreach i = 0...63 in
   def : SysReg<"pmpaddr"#i, !add(0x3B0, i)>;
 
 //===----------------------------------------------------------------------===//
+// Machine Worlds Registers
+//===----------------------------------------------------------------------===//
+
+def : SysReg<"mlwid", 0x390>;
+def : SysReg<"mwiddeleg", 0x748>;
+def : SysReg<"mwid", 0x749>;
+def : SysReg<"mlwidlist", 0x74A>;
+
+//===----------------------------------------------------------------------===//
 // Machine State Enable Registers
 //===----------------------------------------------------------------------===//
 
@@ -573,6 +588,12 @@ foreach i = 0 - 3 in {
   def : SysReg<"qc.mwpendaddr" # i,   !add(0x7D4, i), RV32Only=true>;
 }
 } // FeatureVendorXqciint
+
+// Xqccmi
+let FeaturesRequired = [{ {RISCV::FeatureVendorXqccmi} }] in {
+def : SysReg<"qc.itba", 0x800, RV32Only=true>;
+def : SysReg<"qc.itdec", 0x801, RV32Only=true>;
+}
 
 // XAIFET
 let FeaturesRequired = [{ {RISCV::FeatureVendorXAIFET} }] in {

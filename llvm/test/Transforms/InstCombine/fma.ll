@@ -445,6 +445,324 @@ define float @fmuladd_x_y_0_nsz(float %x, float %y) {
   ret float %fma
 }
 
+define float @fma_x_x_0(float %x) {
+; CHECK-LABEL: @fma_x_x_0(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul float [[X:%.*]], [[X]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %x, float 0.0)
+  ret float %fma
+}
+
+define float @fmuladd_x_x_0(float %x) {
+; CHECK-LABEL: @fmuladd_x_x_0(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul float [[X:%.*]], [[X]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fmuladd.f32(float %x, float %x, float 0.0)
+  ret float %fma
+}
+
+define <8 x half> @fma_x_x_0_v(<8 x half> %x) {
+; CHECK-LABEL: @fma_x_x_0_v(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul <8 x half> [[X:%.*]], [[X]]
+; CHECK-NEXT:    ret <8 x half> [[FMA]]
+;
+  %fma = call <8 x half> @llvm.fma.v8f16(<8 x half> %x, <8 x half> %x, <8 x half> zeroinitializer)
+  ret <8 x half> %fma
+}
+
+; If x is undef, its two uses may be zeros of opposite signs. fma can also
+; return -0.0, when a tiny negative product rounds to it, unless outputs may be
+; flushed to +0.0.
+define float @fma_x_x_0_dapz_out(float %x) denormal_fpenv(positivezero|ieee) {
+; CHECK-LABEL: @fma_x_x_0_dapz_out(
+; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.fma.f32(float [[X:%.*]], float [[X]], float 0.000000e+00)
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %x, float 0.0)
+  ret float %fma
+}
+
+define float @fma_x_x_0_dapz_out_noundef(float noundef %x) denormal_fpenv(positivezero|ieee) {
+; CHECK-LABEL: @fma_x_x_0_dapz_out_noundef(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul float [[X:%.*]], [[X]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %x, float 0.0)
+  ret float %fma
+}
+
+define float @fma_x_x_0_dynamic_out(float %x) denormal_fpenv(dynamic|ieee) {
+; CHECK-LABEL: @fma_x_x_0_dynamic_out(
+; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.fma.f32(float [[X:%.*]], float [[X]], float 0.000000e+00)
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %x, float 0.0)
+  ret float %fma
+}
+
+define float @fma_x_x_0_daz(float %x) denormal_fpenv(preservesign) {
+; CHECK-LABEL: @fma_x_x_0_daz(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul float [[X:%.*]], [[X]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %x, float 0.0)
+  ret float %fma
+}
+
+define float @fma_x_x_0_dapz_in(float %x) denormal_fpenv(ieee|positivezero) {
+; CHECK-LABEL: @fma_x_x_0_dapz_in(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul float [[X:%.*]], [[X]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %x, float 0.0)
+  ret float %fma
+}
+
+define float @fma_fabs_x_fabs_y_0(float %x, float %y) {
+; CHECK-LABEL: @fma_fabs_x_fabs_y_0(
+; CHECK-NEXT:    [[Y:%.*]] = fmul float [[X:%.*]], [[Y1:%.*]]
+; CHECK-NEXT:    [[AY:%.*]] = call float @llvm.fabs.f32(float [[Y]])
+; CHECK-NEXT:    ret float [[AY]]
+;
+  %ax = call float @llvm.fabs.f32(float %x)
+  %ay = call float @llvm.fabs.f32(float %y)
+  %fma = call float @llvm.fma.f32(float %ax, float %ay, float 0.0)
+  ret float %fma
+}
+
+define float @fma_nabs_x_nabs_y_0(float %x, float %y) {
+; CHECK-LABEL: @fma_nabs_x_nabs_y_0(
+; CHECK-NEXT:    [[Y:%.*]] = fmul float [[X:%.*]], [[Y1:%.*]]
+; CHECK-NEXT:    [[AY:%.*]] = call float @llvm.fabs.f32(float [[Y]])
+; CHECK-NEXT:    ret float [[AY]]
+;
+  %ax = call float @llvm.fabs.f32(float %x)
+  %ay = call float @llvm.fabs.f32(float %y)
+  %nx = fneg float %ax
+  %ny = fneg float %ay
+  %fma = call float @llvm.fma.f32(float %nx, float %ny, float 0.0)
+  ret float %fma
+}
+
+; The product of a positive and a negative operand can be -0.0.
+define float @fma_fabs_x_nabs_y_0(float %x, float %y) {
+; CHECK-LABEL: @fma_fabs_x_nabs_y_0(
+; CHECK-NEXT:    [[AX:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[AY:%.*]] = call float @llvm.fabs.f32(float [[Y:%.*]])
+; CHECK-NEXT:    [[NY:%.*]] = fneg float [[AY]]
+; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.fma.f32(float [[AX]], float [[NY]], float 0.000000e+00)
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %ax = call float @llvm.fabs.f32(float %x)
+  %ay = call float @llvm.fabs.f32(float %y)
+  %ny = fneg float %ay
+  %fma = call float @llvm.fma.f32(float %ax, float %ny, float 0.0)
+  ret float %fma
+}
+
+; Only one sign known.
+define float @fma_fabs_x_y_0(float %x, float %y) {
+; CHECK-LABEL: @fma_fabs_x_y_0(
+; CHECK-NEXT:    [[AX:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.fma.f32(float [[AX]], float [[Y:%.*]], float 0.000000e+00)
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %ax = call float @llvm.fabs.f32(float %x)
+  %fma = call float @llvm.fma.f32(float %ax, float %y, float 0.0)
+  ret float %fma
+}
+
+; Nonzero operands give a zero product only through rounding, which keeps the
+; sign of the exact product, so the fused addition of +0.0 is an identity.
+define float @fma_nonzero_x_nonzero_y_0(float nofpclass(zero) %x, float nofpclass(zero) %y) {
+; CHECK-LABEL: @fma_nonzero_x_nonzero_y_0(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+; fmuladd may be evaluated fused, like fma.
+define float @fmuladd_nonzero_x_nonzero_y_0(float nofpclass(zero) %x, float nofpclass(zero) %y) {
+; CHECK-LABEL: @fmuladd_nonzero_x_nonzero_y_0(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fmuladd.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+; A subnormal operand may be read as a zero.
+define float @fma_nonzero_x_nonzero_y_0_daz(float nofpclass(zero) %x, float nofpclass(zero) %y) denormal_fpenv(preservesign) {
+; CHECK-LABEL: @fma_nonzero_x_nonzero_y_0_daz(
+; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.fma.f32(float [[X:%.*]], float [[Y:%.*]], float 0.000000e+00)
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+define float @fma_nonzero_x_nonzero_y_0_daz_nosub(float nofpclass(zero sub) %x, float nofpclass(zero sub) %y) denormal_fpenv(preservesign) {
+; CHECK-LABEL: @fma_nonzero_x_nonzero_y_0_daz_nosub(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+; With positivezero, a negative subnormal is read as +0.0, so x * y can be
+; +0.0 * y = -0.0 although both operands are negative.
+define float @fma_neg_x_neg_y_0_dapz(float nofpclass(nan inf pnorm psub zero) %x, float nofpclass(nan inf pnorm psub zero nsub) %y) denormal_fpenv(positivezero) {
+; CHECK-LABEL: @fma_neg_x_neg_y_0_dapz(
+; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.fma.f32(float [[X:%.*]], float [[Y:%.*]], float 0.000000e+00)
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+define float @fmuladd_neg_x_neg_y_0_dapz(float nofpclass(nan inf pnorm psub zero) %x, float nofpclass(nan inf pnorm psub zero nsub) %y) denormal_fpenv(positivezero) {
+; CHECK-LABEL: @fmuladd_neg_x_neg_y_0_dapz(
+; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.fmuladd.f32(float [[X:%.*]], float [[Y:%.*]], float 0.000000e+00)
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fmuladd.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+define float @fma_neg_x_neg_y_0_dynamic(float nofpclass(nan inf pnorm psub zero) %x, float nofpclass(nan inf pnorm psub zero nsub) %y) denormal_fpenv(dynamic) {
+; CHECK-LABEL: @fma_neg_x_neg_y_0_dynamic(
+; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.fma.f32(float [[X:%.*]], float [[Y:%.*]], float 0.000000e+00)
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+; -0.0 * +0.0 from a flushed negative subnormal y.
+define float @fma_nzero_or_neg_x_neg_y_0_dapz(float nofpclass(nan inf pnorm psub pzero nsub) %x, float nofpclass(nan inf pnorm psub zero) %y) denormal_fpenv(positivezero) {
+; CHECK-LABEL: @fma_nzero_or_neg_x_neg_y_0_dapz(
+; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.fma.f32(float [[X:%.*]], float [[Y:%.*]], float 0.000000e+00)
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+; With preservesign, a negative subnormal is read as -0.0 and keeps its sign.
+define float @fma_neg_x_neg_y_0_daz(float nofpclass(nan inf pnorm psub zero) %x, float nofpclass(nan inf pnorm psub zero nsub) %y) denormal_fpenv(preservesign) {
+; CHECK-LABEL: @fma_neg_x_neg_y_0_daz(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul nnan float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+define float @fma_nonzero_x_nonzero_y_0_dapz_nosub(float nofpclass(zero sub) %x, float nofpclass(zero sub) %y) denormal_fpenv(positivezero) {
+; CHECK-LABEL: @fma_nonzero_x_nonzero_y_0_dapz_nosub(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+; Only inputs are flushed with ieee|positivezero.
+define float @fma_neg_x_neg_y_0_dapz_in(float nofpclass(nan inf pnorm psub zero) %x, float nofpclass(nan inf pnorm psub zero nsub) %y) denormal_fpenv(ieee|positivezero) {
+; CHECK-LABEL: @fma_neg_x_neg_y_0_dapz_in(
+; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.fma.f32(float [[X:%.*]], float [[Y:%.*]], float 0.000000e+00)
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+define float @fmuladd_neg_x_neg_y_0_dapz_in(float nofpclass(nan inf pnorm psub zero) %x, float nofpclass(nan inf pnorm psub zero nsub) %y) denormal_fpenv(ieee|positivezero) {
+; CHECK-LABEL: @fmuladd_neg_x_neg_y_0_dapz_in(
+; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.fmuladd.f32(float [[X:%.*]], float [[Y:%.*]], float 0.000000e+00)
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fmuladd.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+define float @fma_nonzero_x_nonzero_y_0_dapz_in_nosub(float nofpclass(zero sub) %x, float nofpclass(zero sub) %y) denormal_fpenv(ieee|positivezero) {
+; CHECK-LABEL: @fma_nonzero_x_nonzero_y_0_dapz_in_nosub(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+; Flushing only outputs does not change the sign of an operand: the product of
+; two negative operands is positive.
+define float @fma_neg_x_neg_y_0_dapz_out(float nofpclass(nan inf pnorm psub zero) %x, float nofpclass(nan inf pnorm psub zero nsub) %y) denormal_fpenv(positivezero|ieee) {
+; CHECK-LABEL: @fma_neg_x_neg_y_0_dapz_out(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul nnan float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+define float @fmuladd_neg_x_neg_y_0_dapz_out(float nofpclass(nan inf pnorm psub zero) %x, float nofpclass(nan inf pnorm psub zero nsub) %y) denormal_fpenv(positivezero|ieee) {
+; CHECK-LABEL: @fmuladd_neg_x_neg_y_0_dapz_out(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul nnan float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fmuladd.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+; Only one operand known nonzero.
+define float @fma_nonzero_x_y_0(float nofpclass(zero) %x, float %y) {
+; CHECK-LABEL: @fma_nonzero_x_y_0(
+; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.fma.f32(float [[X:%.*]], float [[Y:%.*]], float 0.000000e+00)
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fma.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+; sqrt(-0.0) is -0.0.
+define float @fmuladd_sqrt_x_sqrt_y_0(float %x, float %y) {
+; CHECK-LABEL: @fmuladd_sqrt_x_sqrt_y_0(
+; CHECK-NEXT:    [[SX:%.*]] = call float @llvm.sqrt.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[SY:%.*]] = call float @llvm.sqrt.f32(float [[Y:%.*]])
+; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.fmuladd.f32(float [[SX]], float [[SY]], float 0.000000e+00)
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %sx = call float @llvm.sqrt.f32(float %x)
+  %sy = call float @llvm.sqrt.f32(float %y)
+  %fma = call float @llvm.fmuladd.f32(float %sx, float %sy, float 0.0)
+  ret float %fma
+}
+
+; NaN signs and infinite operands do not matter.
+define float @fmuladd_pos_or_nan_x_pos_or_inf_y_0(float nofpclass(ninf nnorm nsub nzero) %x, float nofpclass(nan nnorm nsub nzero) %y) {
+; CHECK-LABEL: @fmuladd_pos_or_nan_x_pos_or_inf_y_0(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fmuladd.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
+define float @fmuladd_pos_x_pos_or_ninf_y_0(float nofpclass(nan ninf nnorm nsub nzero) %x, float nofpclass(nan pinf nnorm nsub nzero) %y) {
+; CHECK-LABEL: @fmuladd_pos_x_pos_or_ninf_y_0(
+; CHECK-NEXT:    [[FMA:%.*]] = fmul float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    ret float [[FMA]]
+;
+  %fma = call float @llvm.fmuladd.f32(float %x, float %y, float 0.0)
+  ret float %fma
+}
+
 define float @fma_x_y_m0(float %x, float %y) {
 ; CHECK-LABEL: @fma_x_y_m0(
 ; CHECK-NEXT:    [[FMA:%.*]] = fmul float [[X:%.*]], [[Y:%.*]]
@@ -994,4 +1312,54 @@ define half @fma_non_negone(half %x, half %y) {
 ;
   %sub = call half @llvm.fma.f16(half %x, half -1.5, half %y)
   ret half %sub
+}
+
+declare <4 x float> @llvm.fma.v4f32(<4 x float>, <4 x float>, <4 x float>)
+declare <4 x float> @llvm.fmuladd.v4f32(<4 x float>, <4 x float>, <4 x float>)
+
+; fma is elementwise, so an undemanded result lane makes the matching operand
+; lane undemanded too: the insert into the dropped lane is removed.
+define <4 x float> @fma_undemanded_elt(<4 x float> %a, <4 x float> %b, <4 x float> %c, float %x) {
+; CHECK-LABEL: @fma_undemanded_elt(
+; CHECK-NEXT:    [[FMA:%.*]] = call <4 x float> @llvm.fma.v4f32(<4 x float> [[A:%.*]], <4 x float> [[B:%.*]], <4 x float> [[C:%.*]])
+; CHECK-NEXT:    [[R:%.*]] = shufflevector <4 x float> [[FMA]], <4 x float> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 poison>
+; CHECK-NEXT:    ret <4 x float> [[R]]
+;
+  %a3 = insertelement <4 x float> %a, float %x, i64 3
+  %fma = call <4 x float> @llvm.fma.v4f32(<4 x float> %a3, <4 x float> %b, <4 x float> %c)
+  %r = shufflevector <4 x float> %fma, <4 x float> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 poison>
+  ret <4 x float> %r
+}
+
+define <4 x float> @fmuladd_undemanded_elt(<4 x float> %a, <4 x float> %b, <4 x float> %c, float %x) {
+; CHECK-LABEL: @fmuladd_undemanded_elt(
+; CHECK-NEXT:    [[FMA:%.*]] = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[A:%.*]], <4 x float> [[B:%.*]], <4 x float> [[C:%.*]])
+; CHECK-NEXT:    [[R:%.*]] = shufflevector <4 x float> [[FMA]], <4 x float> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 poison>
+; CHECK-NEXT:    ret <4 x float> [[R]]
+;
+  %b3 = insertelement <4 x float> %b, float %x, i64 3
+  %fma = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> %a, <4 x float> %b3, <4 x float> %c)
+  %r = shufflevector <4 x float> %fma, <4 x float> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 poison>
+  ret <4 x float> %r
+}
+
+; An operand lane that is poison makes the matching result lane poison: here all
+; demanded result lanes come from lane 3, where operand 0 is poison, so the whole
+; result folds to poison.
+define <4 x float> @fma_poison_elt_propagates(<4 x float> %b, <4 x float> %c) {
+; CHECK-LABEL: @fma_poison_elt_propagates(
+; CHECK-NEXT:    ret <4 x float> poison
+;
+  %fma = call <4 x float> @llvm.fma.v4f32(<4 x float> <float 1.0, float 2.0, float 3.0, float poison>, <4 x float> %b, <4 x float> %c)
+  %r = shufflevector <4 x float> %fma, <4 x float> poison, <4 x i32> <i32 3, i32 3, i32 3, i32 3>
+  ret <4 x float> %r
+}
+
+define <4 x float> @fmuladd_poison_elt_propagates(<4 x float> %b, <4 x float> %c) {
+; CHECK-LABEL: @fmuladd_poison_elt_propagates(
+; CHECK-NEXT:    ret <4 x float> poison
+;
+  %fma = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> %b, <4 x float> <float 1.0, float 2.0, float 3.0, float poison>, <4 x float> %c)
+  %r = shufflevector <4 x float> %fma, <4 x float> poison, <4 x i32> <i32 3, i32 3, i32 3, i32 3>
+  ret <4 x float> %r
 }

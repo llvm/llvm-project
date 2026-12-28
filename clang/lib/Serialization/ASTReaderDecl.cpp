@@ -11,6 +11,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "../AST/ByteCode/Context.h"
 #include "ASTCommon.h"
 #include "ASTReaderInternals.h"
 #include "clang/AST/ASTConcept.h"
@@ -148,8 +149,6 @@ class ASTDeclReader : public DeclVisitor<ASTDeclReader, void> {
   ASTReader::RecordLocation Loc;
   const GlobalDeclID ThisDeclID;
   const SourceLocation ThisDeclLoc;
-
-  using RecordData = ASTReader::RecordData;
 
   TypeID DeferredTypeID = 0;
   unsigned AnonymousDeclNumber = 0;
@@ -508,11 +507,8 @@ uint64_t ASTDeclReader::GetCurrentCursorOffset() {
 }
 
 void ASTDeclReader::ReadFunctionDefinition(FunctionDecl *FD) {
-  if (Record.readInt()) {
-    Reader.DefinitionSource[FD] =
-        Loc.F->Kind == ModuleKind::MK_MainFile ||
-        Reader.getContext().getLangOpts().BuildingPCHWithObjectFile;
-  }
+  if (Record.readInt())
+    Reader.DefinitionSource[FD] = Reader.isCompilingObjectFileFor(*Loc.F);
   if (auto *CD = dyn_cast<CXXConstructorDecl>(FD)) {
     CD->setNumCtorInitializers(Record.readInt());
     if (CD->getNumCtorInitializers())
@@ -1078,6 +1074,8 @@ void ASTDeclReader::VisitFunctionDecl(FunctionDecl *FD) {
   FD->setUsesSEHTry(FunctionDeclBits.getNextBit());
   FD->setIsDestroyingOperatorDelete(FunctionDeclBits.getNextBit());
   FD->setIsTypeAwareOperatorNewOrDelete(FunctionDeclBits.getNextBit());
+  FD->setBodyContainsImmediateEscalatingExpressions(
+      FunctionDeclBits.getNextBit());
 
   FD->EndRangeLoc = readSourceLocation();
   if (FD->isExplicitlyDefaulted())
@@ -1663,11 +1661,8 @@ RedeclarableResult ASTDeclReader::VisitVarDeclImpl(VarDecl *VD) {
       VD->getLexicalDeclContext()->isFunctionOrMethod())
     VD->setLocalExternDecl();
 
-  if (DefGeneratedInModule) {
-    Reader.DefinitionSource[VD] =
-        Loc.F->Kind == ModuleKind::MK_MainFile ||
-        Reader.getContext().getLangOpts().BuildingPCHWithObjectFile;
-  }
+  if (DefGeneratedInModule)
+    Reader.DefinitionSource[VD] = Reader.isCompilingObjectFileFor(*Loc.F);
 
   if (VD->hasAttr<BlocksAttr>()) {
     Expr *CopyExpr = Record.readExpr();
@@ -1705,6 +1700,7 @@ RedeclarableResult ASTDeclReader::VisitVarDeclImpl(VarDecl *VD) {
 
 void ASTDeclReader::ReadVarDeclInit(VarDecl *VD) {
   if (uint64_t Val = Record.readInt()) {
+    ASTContext &Context = Reader.getContext();
     EvaluatedStmt *Eval = VD->ensureEvaluatedStmt();
     Eval->HasConstantInitialization = (Val & 2) != 0;
     Eval->HasConstantDestruction = (Val & 4) != 0;
@@ -1714,7 +1710,15 @@ void ASTDeclReader::ReadVarDeclInit(VarDecl *VD) {
     if (Eval->WasEvaluated) {
       Eval->Evaluated = Record.readAPValue();
       if (Eval->Evaluated.needsCleanup())
-        Reader.getContext().addDestruction(&Eval->Evaluated);
+        Context.addDestruction(&Eval->Evaluated);
+
+      // The bytecode interpreter has its own internal representation of global
+      // variables. Notify it that we just deserialized one and what its value
+      // is. This is important because this declaration might initialize a
+      // previously declared global (e.g. because that one is extern).
+      if (Context.getLangOpts().EnableNewConstInterp &&
+          !VD->getType().isNull() && VD->getPreviousDecl() != nullptr)
+        Context.getInterpContext().registerRedecl(VD, Eval->Evaluated);
     }
 
     // Store the offset of the initializer. Don't deserialize it yet: it might
@@ -1802,7 +1806,7 @@ void ASTDeclReader::VisitBlockDecl(BlockDecl *BD) {
   BD->setDoesNotEscape(Record.readInt());
   BD->setCanAvoidCopyToHeap(Record.readInt());
 
-  bool capturesCXXThis = Record.readInt();
+  QualType CXXThisType = Record.readType();
   unsigned numCaptures = Record.readInt();
   SmallVector<BlockDecl::Capture, 16> captures;
   captures.reserve(numCaptures);
@@ -1815,7 +1819,7 @@ void ASTDeclReader::VisitBlockDecl(BlockDecl *BD) {
 
     captures.push_back(BlockDecl::Capture(decl, byRef, nested, copyExpr));
   }
-  BD->setCaptures(Reader.getContext(), captures, capturesCXXThis);
+  BD->setCaptures(Reader.getContext(), captures, CXXThisType);
 }
 
 void ASTDeclReader::VisitOutlinedFunctionDecl(OutlinedFunctionDecl *D) {
@@ -2009,11 +2013,8 @@ void ASTDeclReader::ReadCXXDefinitionData(
   Data.ODRHash = Record.readInt();
   Data.HasODRHash = true;
 
-  if (Record.readInt()) {
-    Reader.DefinitionSource[D] =
-        Loc.F->Kind == ModuleKind::MK_MainFile ||
-        Reader.getContext().getLangOpts().BuildingPCHWithObjectFile;
-  }
+  if (Record.readInt())
+    Reader.DefinitionSource[D] = Reader.isCompilingObjectFileFor(*Loc.F);
 
   Record.readUnresolvedSet(Data.Conversions);
   Data.ComputedVisibleConversions = Record.readInt();
@@ -2323,7 +2324,7 @@ RedeclarableResult ASTDeclReader::VisitCXXRecordDeclImpl(CXXRecordDecl *D) {
 
 void ASTDeclReader::VisitCXXDeductionGuideDecl(CXXDeductionGuideDecl *D) {
   D->setExplicitSpecifier(Record.readExplicitSpec());
-  D->Ctor = readDeclAs<CXXConstructorDecl>();
+  D->CtorAndKind.setPointer(readDeclAs<CXXConstructorDecl>());
   VisitFunctionDecl(D);
   D->setDeductionCandidateKind(
       static_cast<DeductionCandidate>(Record.readInt()));
@@ -2768,7 +2769,7 @@ void ASTDeclReader::VisitTemplateTypeParmDecl(TemplateTypeParmDecl *D) {
     UnsignedOrNone ArgPackSubstIndex = Record.readUnsignedOrNone();
 
     D->setTypeConstraint(CR, ImmediatelyDeclaredConstraint, ArgPackSubstIndex);
-    D->NumExpanded = Record.readUnsignedOrNone();
+    D->setNumExpansionParameters(Record.readUnsignedOrNone());
   }
 
   if (Record.readInt())
@@ -3433,6 +3434,18 @@ DeclContext *ASTDeclReader::getPrimaryContextForMerging(ASTReader &Reader,
   return nullptr;
 }
 
+/// If D is a friend declared in an implicit instantiation of a class template,
+/// return the canonical declaration of that class.
+static const Decl *getInstantiatedFriendClassForMerging(const NamedDecl *D) {
+  if (D->getFriendObjectKind() == Decl::FOK_None ||
+      !D->getDeclContext()->getRedeclContext()->isFileContext())
+    return nullptr;
+  const auto *RD = dyn_cast<CXXRecordDecl>(D->getLexicalDeclContext());
+  if (!RD || RD->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
+    return nullptr;
+  return RD->getCanonicalDecl();
+}
+
 ASTDeclReader::FindExistingResult::~FindExistingResult() {
   // Record that we had a typedef name for linkage whether or not we merge
   // with that declaration.
@@ -3447,6 +3460,8 @@ ASTDeclReader::FindExistingResult::~FindExistingResult() {
     return;
 
   DeclarationName Name = New->getDeclName();
+  if (const Decl *Class = getInstantiatedFriendClassForMerging(New))
+    Reader.InstantiatedFriendsForMerging[{Class, Name}].push_back(New);
   DeclContext *DC = New->getDeclContext()->getRedeclContext();
   if (needsAnonymousDeclarationNumber(New)) {
     setAnonymousDeclForMerging(Reader, New->getLexicalDeclContext(),
@@ -3646,6 +3661,14 @@ ASTDeclReader::FindExistingResult ASTDeclReader::findExisting(NamedDecl *D) {
                                     TypedefNameForLinkage);
     }
   } else if (DeclContext *MergeDC = getPrimaryContextForMerging(Reader, DC)) {
+    if (const Decl *Class = getInstantiatedFriendClassForMerging(D)) {
+      auto It = Reader.InstantiatedFriendsForMerging.find({Class, Name});
+      if (It != Reader.InstantiatedFriendsForMerging.end())
+        for (NamedDecl *Existing : It->second)
+          if (C.isSameEntity(Existing, D))
+            return FindExistingResult(Reader, D, Existing, AnonymousDeclNumber,
+                                      TypedefNameForLinkage);
+    }
     DeclContext::lookup_result R = MergeDC->noload_lookup(Name);
     for (DeclContext::lookup_iterator I = R.begin(), E = R.end(); I != E; ++I) {
       if (NamedDecl *Existing = getDeclForMerging(*I, TypedefNameForLinkage,

@@ -44,10 +44,10 @@ vector.body:
   %avl = sub i64 1024, %evl.based.iv
   %4 = tail call i32 @llvm.experimental.get.vector.length.i64(i64 %avl, i32 2, i1 true)
   %5 = getelementptr i64, ptr %p, i64 %evl.based.iv
-  %vp.op.load = tail call <vscale x 2 x i64> @llvm.vp.load.nxv2i64.p0(ptr %5, <vscale x 2 x i1> splat (i1 true), i32 %4)
+  %vp.op.load = tail call <vscale x 2 x i64> @llvm.vp.load.nxv2i64.p0(ptr align 8 %5, <vscale x 2 x i1> splat (i1 true), i32 %4)
   %6 = add <vscale x 2 x i64> %vp.op.load, splat (i64 1)
   %7 = getelementptr i64, ptr %q, i64 %evl.based.iv
-  tail call void @llvm.vp.store.nxv2i64.p0(<vscale x 2 x i64> %6, ptr %7, <vscale x 2 x i1> splat (i1 true), i32 %4)
+  tail call void @llvm.vp.store.nxv2i64.p0(<vscale x 2 x i64> %6, ptr align 8 %7, <vscale x 2 x i1> splat (i1 true), i32 %4)
   %8 = zext i32 %4 to i64
   %index.evl.next = add i64 %evl.based.iv, %8
   %index.next = add i64 %index, %3

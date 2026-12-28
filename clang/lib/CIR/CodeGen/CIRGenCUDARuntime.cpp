@@ -13,7 +13,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "CIRGenCUDARuntime.h"
-#include "CIRGenBuilder.h"
 #include "CIRGenFunction.h"
 #include "clang/AST/ExprCXX.h"
 

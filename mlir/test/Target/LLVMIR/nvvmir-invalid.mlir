@@ -94,7 +94,7 @@ llvm.func @convert_float_to_tf32_no_rnd_mode(%src : f32) -> i32 {
 
 llvm.func @nvvm_st_bulk_initval_nonzero(%addr : !llvm.ptr, %size : i64) {
   // expected-error @below {{only 0 is supported for initVal, got 1}}
-  nvvm.st.bulk %addr, size =  %size, init =  1 : !llvm.ptr
+  nvvm.st.bulk %addr, size =  %size, init =  1 : !llvm.ptr, i64
   llvm.return
 }
 
@@ -141,15 +141,15 @@ llvm.func @nvvm_match_sync_any(%val32: i32, %thread_mask: i32) {
 // -----
 
 llvm.func @nvvm_cvt_float_to_f8x2_invalid_rounding_e4m3(%a : f32, %b : f32) {
-  // expected-error @below {{Only RN rounding mode is supported for conversions from f32x2 to 'f8E4M3FN' and 'f8E5M2' types}}
-  %res = nvvm.convert.f32x2.to.f8x2 %a, %b rnd = <rz> sat = <satfinite> : i16 (f8E4M3FN)
+  // expected-error @below {{Only RN and RZ rounding modes are supported for conversions from f32x2 to 'f8E4M3FN' and 'f8E5M2' types}}
+  %res = nvvm.convert.f32x2.to.f8x2 %a, %b rnd = <rm> sat = <satfinite> : i16 (f8E4M3FN)
   llvm.return
 }
 
 // -----
 
 llvm.func @nvvm_cvt_float_to_f8x2_invalid_rounding_e5m2(%a : f32, %b : f32) {
-  // expected-error @below {{Only RN rounding mode is supported for conversions from f32x2 to 'f8E4M3FN' and 'f8E5M2' types}}
+  // expected-error @below {{Only RN and RZ rounding modes are supported for conversions from f32x2 to 'f8E4M3FN' and 'f8E5M2' types}}
   %res = nvvm.convert.f32x2.to.f8x2 %a, %b rnd = <rp> sat = <satfinite> : i16 (f8E5M2)
   llvm.return
 }
@@ -188,8 +188,16 @@ llvm.func @nvvm_cvt_float_to_f8x2_relu_not_supported_ue8m0(%a : f32, %b : f32) {
 
 // -----
 
+llvm.func @nvvm_cvt_float_to_f8x2_pzo_not_supported_ue8m0(%a : f32, %b : f32) {
+  // expected-error @below {{pzo not supported for conversions to 'f8E8M0FNU' type}}
+  %res = nvvm.convert.f32x2.to.f8x2 %a, %b rnd = <rz> pzo = true : i16 (f8E8M0FNU)
+  llvm.return
+}
+
+// -----
+
 llvm.func @nvvm_cvt_f16x2_to_f8x2_invalid_type(%src : vector<2xf16>) {
-  // expected-error @below {{Only 'f8E4M3FN' and 'f8E5M2' types are supported for conversions from f16x2 to f8x2.}}
+  // expected-error @below {{Only 'f8E5M3FNU', 'f8E4M3FN', and 'f8E5M2' types are supported for conversions from f16x2 to f8x2.}}
   %res = nvvm.convert.f16x2.to.f8x2 %src : vector<2xf16> -> i16 (f8E8M0FNU)
   llvm.return
 }
@@ -213,7 +221,7 @@ llvm.func @nvvm_cvt_f32x2_to_f4x2_invalid_type(%a : f32, %b : f32) {
 // -----
 
 llvm.func @nvvm_cvt_f8x2_to_f16x2_invalid_type(%src : vector<2xi8>) {
-  // expected-error @below {{op attribute 'srcType' failed to satisfy constraint: type attribute of f8E4M3FN type or f8E5M2 type}}
+  // expected-error @below {{op attribute 'srcType' failed to satisfy constraint: type attribute of f8E4M3FN type or f8E5M2 type or f8E5M3FNU type}}
   %res = nvvm.convert.f8x2.to.f16x2 %src : vector<2xi8> (f8E4M3) -> vector<2xf16>
   llvm.return
 }
@@ -221,7 +229,7 @@ llvm.func @nvvm_cvt_f8x2_to_f16x2_invalid_type(%src : vector<2xi8>) {
 // -----
 
 llvm.func @nvvm_cvt_f8x2_to_bf16x2_invalid_type(%src : vector<2xi8>) {
-  // expected-error @below {{op attribute 'srcType' failed to satisfy constraint: type attribute of f8E8M0FNU type or f8E4M3FN type or f8E5M2 type}}
+  // expected-error @below {{op attribute 'srcType' failed to satisfy constraint: type attribute of f8E8M0FNU type or f8E4M3FN type or f8E5M2 type or f8E5M3FNU type}}
   %res = nvvm.convert.f8x2.to.bf16x2 %src : vector<2xi8> (f8E4M3) -> vector<2xbf16>
   llvm.return
 }
@@ -555,8 +563,48 @@ llvm.func @ld_matrix(%arg0: !llvm.ptr<3>) {
 // -----
 
 llvm.func @ld_matrix(%arg0: !llvm.ptr<3>) {
-  // expected-error@+1 {{'nvvm.ldmatrix' op expected element type to be b8x16.b4x16_p64 or b8x16.b6x16_p32 for 8x16 matrix}}
+  // expected-error@+1 {{'nvvm.ldmatrix' op expected element type to be b8x16.b4x16_p64, b8x16.b6x16_p32 or s8.s4 for 8x16 matrix}}
   %l = nvvm.ldmatrix %arg0 , num = 1, layout = <row>, shape = <m = 8, n = 16>, element_type = <b8> : (!llvm.ptr<3>) -> i32
+  llvm.return
+}
+
+// -----
+
+llvm.func @ld_matrix(%arg0: !llvm.ptr<3>) {
+  // expected-error@+1 {{'nvvm.ldmatrix' op expected num attribute to be 1, 2 or 4 for 8x16 matrix}}
+  %l = nvvm.ldmatrix %arg0 , num = 3, layout = <row>, shape = <m = 8, n = 16>, element_type = <s8.s4> : (!llvm.ptr<3>) -> !llvm.struct<(i32, i32, i32)>
+  llvm.return
+}
+
+// -----
+
+llvm.func @ld_matrix(%arg0: !llvm.ptr<3>) {
+  // expected-error@+1 {{'nvvm.ldmatrix' op expected layout to be row for 8x16 matrix}}
+  %l = nvvm.ldmatrix %arg0 , num = 1, layout = <col>, shape = <m = 8, n = 16>, element_type = <s8.s4> : (!llvm.ptr<3>) -> i32
+  llvm.return
+}
+
+// -----
+
+llvm.func @ld_matrix(%arg0: !llvm.ptr<3>) {
+  // expected-error@+1 {{'nvvm.ldmatrix' op expected destination type is a structure of 2 elements of type i32}}
+  %l = nvvm.ldmatrix %arg0 , num = 2, layout = <row>, shape = <m = 8, n = 16>, element_type = <s8.s4> : (!llvm.ptr<3>) -> i32
+  llvm.return
+}
+
+// -----
+
+llvm.func @ld_matrix(%arg0: !llvm.ptr<3>) {
+  // expected-error@+1 {{'nvvm.ldmatrix' op expected element type to be b8, b8x16.b4x16_p64 or b8x16.b6x16_p32 for 16x16 matrix}}
+  %l = nvvm.ldmatrix %arg0 , num = 1, layout = <col>, shape = <m = 16, n = 16>, element_type = <s8.s4> : (!llvm.ptr<3>) -> !llvm.struct<(i32, i32)>
+  llvm.return
+}
+
+// -----
+
+llvm.func @ld_matrix(%arg0: !llvm.ptr<3>) {
+  // expected-error@+1 {{'nvvm.ldmatrix' op expected element type to be b16 for 8x8 matrix}}
+  %l = nvvm.ldmatrix %arg0 , num = 1, layout = <row>, shape = <m = 8, n = 8>, element_type = <s8.s4> : (!llvm.ptr<3>) -> i32
   llvm.return
 }
 
@@ -642,6 +690,367 @@ llvm.func @nvvm_mma_m16n8k32_s4_s4(%a0 : i32, %a1 : i32, %b0 : i32, %c0 : i32, %
 
 // -----
 
+// .satfinite is only available for s8/u8/s4/u4 mma.sync variants.
+llvm.func @nvvm_mma_m16n8k128_b1_b1_satfinite(%a0 : i32, %a1 : i32, %b0 : i32, %c0 : i32, %c1 : i32, %c2 : i32, %c3 : i32) -> !llvm.struct<(i32,i32,i32,i32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op satfinite intOverflowBehavior is only supported for s8, u8, s4, and u4 multiplicand types, but got b1}}
+  %0 = nvvm.mma.sync A[%a0, %a1] B[%b0] C[%c0, %c1, %c2, %c3]
+     shape = <m = 16, n = 8, k = 128>, b1_op = and_popc, int_overflow = satfinite, layout_a = row, layout_b = col, multiplicand_a_ptx_type = b1, multiplicand_b_ptx_type = b1 : (i32, i32, i32) -> !llvm.struct<(i32,i32,i32,i32)>
+  llvm.return %0 : !llvm.struct<(i32,i32,i32,i32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m16n8k256_b1_b1_satfinite(%a0 : i32, %a1 : i32, %a2 : i32, %a3 : i32, %b0 : i32, %b1 : i32, %c0 : i32, %c1 : i32, %c2 : i32, %c3 : i32) -> !llvm.struct<(i32,i32,i32,i32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op satfinite intOverflowBehavior is only supported for s8, u8, s4, and u4 multiplicand types, but got b1}}
+  %0 = nvvm.mma.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1] C[%c0, %c1, %c2, %c3]
+     shape = <m = 16, n = 8, k = 256>, b1_op = xor_popc, int_overflow = satfinite, layout_a = row, layout_b = col, multiplicand_a_ptx_type = b1, multiplicand_b_ptx_type = b1 : (i32, i32, i32) -> !llvm.struct<(i32,i32,i32,i32)>
+  llvm.return %0 : !llvm.struct<(i32,i32,i32,i32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m16n8k128_b1_b1_none(%a0 : i32, %a1 : i32, %b0 : i32, %c0 : i32, %c1 : i32, %c2 : i32, %c3 : i32) -> !llvm.struct<(i32,i32,i32,i32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op requires b1Op attribute to be xor_popc or and_popc}}
+  %0 = nvvm.mma.sync A[%a0, %a1] B[%b0] C[%c0, %c1, %c2, %c3]
+     shape = <m = 16, n = 8, k = 128>, b1_op = none, layout_a = row, layout_b = col, multiplicand_a_ptx_type = b1, multiplicand_b_ptx_type = b1 : (i32, i32, i32) -> !llvm.struct<(i32,i32,i32,i32)>
+  llvm.return %0 : !llvm.struct<(i32,i32,i32,i32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m16n8k16_f16_f16_satfinite(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %a2 : vector<2xf16>, %a3 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %c0 : vector<2xf16>, %c1 : vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op satfinite intOverflowBehavior is only supported for s8, u8, s4, and u4 multiplicand types, but got f16}}
+  %0 = nvvm.mma.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1] C[%c0, %c1]
+     shape = <m = 16, n = 8, k = 16>, int_overflow = satfinite, layout_a = row, layout_b = col : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  llvm.return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m8n8k4_f64_f64_satfinite(%a0 : f64, %b0 : f64, %c0 : f64, %c1 : f64) -> !llvm.struct<(f64, f64)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op satfinite intOverflowBehavior is only supported for s8, u8, s4, and u4 multiplicand types, but got f64}}
+  %0 = nvvm.mma.sync A[%a0] B[%b0] C[%c0, %c1]
+     shape = <m = 8, n = 8, k = 4>, int_overflow = satfinite, layout_a = row, layout_b = col : (f64, f64, f64) -> !llvm.struct<(f64, f64)>
+  llvm.return %0 : !llvm.struct<(f64, f64)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_m16n8k16_f16_f16_satfinite(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %c0 : vector<2xf16>, %c1 : vector<2xf16>, %meta : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
+  %sel = llvm.mlir.constant(0 : i32) : i32
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op satfinite intOverflowBehavior is only supported for s8, u8, s4, and u4 multiplicand types, but got f16}}
+  %0 = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1]
+                        sparseMetadata[%meta] selector[%sel]
+                        shape = <m = 16, n = 8, k = 16>, int_overflow = satfinite : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  llvm.return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+}
+
+// -----
+
+// Multiplicand PTX types are optional in ODS but required by the verifier.
+llvm.func @nvvm_mma_sync_missing_b_type(%a0 : i32, %a1 : i32, %b0 : i32, %c0 : i32, %c1 : i32, %c2 : i32, %c3 : i32) -> !llvm.struct<(i32,i32,i32,i32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op requires multiplicandBPtxType attribute}}
+  %0 = "nvvm.mma.sync"(%a0, %a1, %b0, %c0, %c1, %c2, %c3) <{b1Op = #nvvm.mma_b1op<and_popc>, layoutA = #nvvm.mma_layout<row>, layoutB = #nvvm.mma_layout<col>, multiplicandAPtxType = #nvvm.mma_type<b1>, operandSegmentSizes = array<i32: 2, 1, 4>, shape = #nvvm.shape<m = 16, n = 8, k = 128>}> : (i32, i32, i32, i32, i32, i32, i32) -> !llvm.struct<(i32, i32, i32, i32)>
+  llvm.return %0 : !llvm.struct<(i32,i32,i32,i32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sync_empty_c(%a0 : i32, %a1 : i32, %b0 : i32) -> !llvm.struct<(i32,i32,i32,i32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op requires a non-empty C operand segment}}
+  %0 = "nvvm.mma.sync"(%a0, %a1, %b0) <{b1Op = #nvvm.mma_b1op<and_popc>, layoutA = #nvvm.mma_layout<row>, layoutB = #nvvm.mma_layout<col>, multiplicandAPtxType = #nvvm.mma_type<b1>, multiplicandBPtxType = #nvvm.mma_type<b1>, operandSegmentSizes = array<i32: 2, 1, 0>, shape = #nvvm.shape<m = 16, n = 8, k = 128>}> : (i32, i32, i32) -> !llvm.struct<(i32, i32, i32, i32)>
+  llvm.return %0 : !llvm.struct<(i32,i32,i32,i32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_sync_empty_c(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %meta : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
+  %sel = llvm.mlir.constant(0 : i32) : i32
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op requires a non-empty C operand segment}}
+  %0 = "nvvm.mma.sp.sync"(%a0, %a1, %b0, %b1, %meta, %sel) <{multiplicandAPtxType = #nvvm.mma_type<f16>, multiplicandBPtxType = #nvvm.mma_type<f16>, operandSegmentSizes = array<i32: 2, 2, 0, 1, 1>, shape = #nvvm.shape<m = 16, n = 8, k = 16>}> : (vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>, i32, i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  llvm.return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sync_bf16_accumulator(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %a2 : vector<2xf16>, %a3 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %c0 : bf16, %c1 : bf16, %c2 : bf16, %c3 : bf16) -> !llvm.struct<(f32, f32, f32, f32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op cannot infer the accumulator PTX type from 'bf16'}}
+  %0 = "nvvm.mma.sync"(%a0, %a1, %a2, %a3, %b0, %b1, %c0, %c1, %c2, %c3) <{layoutA = #nvvm.mma_layout<row>, layoutB = #nvvm.mma_layout<col>, multiplicandAPtxType = #nvvm.mma_type<f16>, multiplicandBPtxType = #nvvm.mma_type<f16>, operandSegmentSizes = array<i32: 4, 2, 4>, shape = #nvvm.shape<m = 16, n = 8, k = 16>}> : (vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>, bf16, bf16, bf16, bf16) -> !llvm.struct<(f32, f32, f32, f32)>
+  llvm.return %0 : !llvm.struct<(f32, f32, f32, f32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m16n8k32_e4m3_b1op(%a0 : i32, %a1 : i32, %a2 : i32, %a3 : i32, %b0 : i32, %b1 : i32, %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32) -> !llvm.struct<(f32,f32,f32,f32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op b1Op is only supported for b1 multiplicand types}}
+  %0 = nvvm.mma.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1] C[%c0, %c1, %c2, %c3]
+     shape = <m = 16, n = 8, k = 32>, b1_op = xor_popc, layout_a = row, layout_b = col, multiplicand_a_ptx_type = e4m3, multiplicand_b_ptx_type = e4m3 : (i32, i32, f32) -> !llvm.struct<(f32,f32,f32,f32)>
+  llvm.return %0 : !llvm.struct<(f32,f32,f32,f32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sync_custom_empty_c(%a0 : i32, %a1 : i32, %b0 : i32) {
+  // expected-error@+1 {{expected at least one operand in the C operand segment}}
+  %0 = nvvm.mma.sync A[%a0, %a1] B[%b0] C[] shape = <m = 16, n = 8, k = 128>, b1_op = and_popc, layout_a = row, layout_b = col, multiplicand_a_ptx_type = b1, multiplicand_b_ptx_type = b1 : (i32, i32, i32) -> !llvm.struct<(i32,i32,i32,i32)>
+  llvm.return
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_sync_custom_empty_c(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %meta : i32) {
+  %sel = llvm.mlir.constant(0 : i32) : i32
+  // expected-error@+1 {{expected at least one operand in the C operand segment}}
+  %0 = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[] sparseMetadata[%meta] selector[%sel] shape = <m = 16, n = 8, k = 16> : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  llvm.return
+}
+
+// -----
+
+llvm.func @nvvm_mma_sync_four_types(%a0 : i32, %a1 : i32, %b0 : i32, %c0 : i32, %c1 : i32, %c2 : i32, %c3 : i32) {
+  // expected-error@+1 {{expected one type for each operand segment but got 4 types}}
+  %0 = nvvm.mma.sync A[%a0, %a1] B[%b0] C[%c0, %c1, %c2, %c3] shape = <m = 16, n = 8, k = 128>, b1_op = and_popc, layout_a = row, layout_b = col, multiplicand_a_ptx_type = b1, multiplicand_b_ptx_type = b1 : (i32, i32, i32, i32) -> !llvm.struct<(i32,i32,i32,i32)>
+  llvm.return
+}
+
+// -----
+
+llvm.func @nvvm_mma_sync_negative_k(%a0 : i32, %a1 : i32, %b0 : i32, %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32) -> !llvm.struct<(f32,f32,f32,f32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op unimplemented variant for MMA shape <16, 8, -16>}}
+  %0 = nvvm.mma.sync A[%a0, %a1] B[%b0] C[%c0, %c1, %c2, %c3] shape = <m = 16, n = 8, k = -16>, layout_a = row, layout_b = col, multiplicand_a_ptx_type = e4m3, multiplicand_b_ptx_type = e4m3 : (i32, i32, f32) -> !llvm.struct<(f32,f32,f32,f32)>
+  llvm.return %0 : !llvm.struct<(f32,f32,f32,f32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_sync_negative_k(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %c0 : vector<2xf16>, %c1 : vector<2xf16>, %meta : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
+  %sel = llvm.mlir.constant(0 : i32) : i32
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op unimplemented variant for MMA shape <16, 8, -16>}}
+  %0 = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1] sparseMetadata[%meta] selector[%sel] shape = <m = 16, n = 8, k = -16> : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  llvm.return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sync_b1_without_b1op(%a0 : i32, %a1 : i32, %b0 : i32, %c0 : i32, %c1 : i32, %c2 : i32, %c3 : i32) -> !llvm.struct<(i32,i32,i32,i32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op requires b1Op attribute to be xor_popc or and_popc}}
+  %0 = nvvm.mma.sync A[%a0, %a1] B[%b0] C[%c0, %c1, %c2, %c3] shape = <m = 16, n = 8, k = 128>, layout_a = row, layout_b = col, multiplicand_a_ptx_type = b1, multiplicand_b_ptx_type = b1 : (i32, i32, i32) -> !llvm.struct<(i32,i32,i32,i32)>
+  llvm.return %0 : !llvm.struct<(i32,i32,i32,i32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_sync_generic_no_selector(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %c0 : vector<2xf16>, %c1 : vector<2xf16>, %m0 : i32, %m1 : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op requires exactly one sparseMetadata and one sparsitySelector operand}}
+  %0 = "nvvm.mma.sp.sync"(%a0, %a1, %b0, %b1, %c0, %c1, %m0, %m1) <{multiplicandAPtxType = #nvvm.mma_type<f16>, multiplicandBPtxType = #nvvm.mma_type<f16>, operandSegmentSizes = array<i32: 2, 2, 2, 2, 0>, shape = #nvvm.shape<m = 16, n = 8, k = 16>}> : (vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>, i32, i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  llvm.return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_sync_generic_no_metadata(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %c0 : vector<2xf16>, %c1 : vector<2xf16>, %s0 : i32, %s1 : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op requires exactly one sparseMetadata and one sparsitySelector operand}}
+  %0 = "nvvm.mma.sp.sync"(%a0, %a1, %b0, %b1, %c0, %c1, %s0, %s1) <{multiplicandAPtxType = #nvvm.mma_type<f16>, multiplicandBPtxType = #nvvm.mma_type<f16>, operandSegmentSizes = array<i32: 2, 2, 2, 0, 2>, shape = #nvvm.shape<m = 16, n = 8, k = 16>}> : (vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>, i32, i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  llvm.return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+}
+
+// -----
+
+// A and B multiplicand types must form a combination supported by the PTX ISA.
+llvm.func @nvvm_mma_m16n8k128_b1_s8(%a0 : i32, %a1 : i32, %b0 : i32, %c0 : i32, %c1 : i32, %c2 : i32, %c3 : i32) -> !llvm.struct<(i32,i32,i32,i32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op multiplicand B type s8 is not compatible with multiplicand A type b1}}
+  %0 = nvvm.mma.sync A[%a0, %a1] B[%b0] C[%c0, %c1, %c2, %c3]
+     shape = <m = 16, n = 8, k = 128>, b1_op = and_popc, layout_a = row, layout_b = col, multiplicand_a_ptx_type = b1, multiplicand_b_ptx_type = s8 : (i32, i32, i32) -> !llvm.struct<(i32,i32,i32,i32)>
+  llvm.return %0 : !llvm.struct<(i32,i32,i32,i32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m16n8k16_s8_s4(%a0 : i32, %a1 : i32, %b0 : i32, %c0 : i32, %c1 : i32, %c2 : i32, %c3 : i32) -> !llvm.struct<(i32,i32,i32,i32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op multiplicand B type s4 is not compatible with multiplicand A type s8}}
+  %0 = nvvm.mma.sync A[%a0, %a1] B[%b0] C[%c0, %c1, %c2, %c3]
+     shape = <m = 16, n = 8, k = 16>, int_overflow = wrapped, layout_a = row, layout_b = col, multiplicand_a_ptx_type = s8, multiplicand_b_ptx_type = s4 : (i32, i32, i32) -> !llvm.struct<(i32,i32,i32,i32)>
+  llvm.return %0 : !llvm.struct<(i32,i32,i32,i32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m16n8k16_f16_bf16(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %a2 : vector<2xf16>, %a3 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32) -> !llvm.struct<(f32,f32,f32,f32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op multiplicand B type bf16 is not compatible with multiplicand A type f16}}
+  %0 = nvvm.mma.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1] C[%c0, %c1, %c2, %c3]
+     shape = <m = 16, n = 8, k = 16>, layout_a = row, layout_b = col, multiplicand_a_ptx_type = f16, multiplicand_b_ptx_type = bf16 : (vector<2xf16>, vector<2xf16>, f32) -> !llvm.struct<(f32,f32,f32,f32)>
+  llvm.return %0 : !llvm.struct<(f32,f32,f32,f32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m16n8k32_e4m3_s8(%a0 : i32, %a1 : i32, %a2 : i32, %a3 : i32, %b0 : i32, %b1 : i32, %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32) -> !llvm.struct<(f32,f32,f32,f32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op multiplicand B type s8 is not compatible with multiplicand A type e4m3}}
+  %0 = nvvm.mma.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1] C[%c0, %c1, %c2, %c3]
+     shape = <m = 16, n = 8, k = 32>, layout_a = row, layout_b = col, multiplicand_a_ptx_type = e4m3, multiplicand_b_ptx_type = s8 : (i32, i32, f32) -> !llvm.struct<(f32,f32,f32,f32)>
+  llvm.return %0 : !llvm.struct<(f32,f32,f32,f32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m16n8k16_f16_kind(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %a2 : vector<2xf16>, %a3 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %c0 : vector<2xf16>, %c1 : vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op kind requires shape <16, 8, 32> and e4m3, e5m2, e3m2, e2m3, or e2m1 multiplicand types}}
+  %0 = nvvm.mma.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1] C[%c0, %c1]
+     shape = <m = 16, n = 8, k = 16>, layout_a = row, layout_b = col, kind = f8f6f4 : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  llvm.return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m16n8k16_e4m3_kind(%a0 : i32, %a1 : i32, %b0 : i32, %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32) -> !llvm.struct<(f32,f32,f32,f32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op kind requires shape <16, 8, 32> and e4m3, e5m2, e3m2, e2m3, or e2m1 multiplicand types}}
+  %0 = nvvm.mma.sync A[%a0, %a1] B[%b0] C[%c0, %c1, %c2, %c3]
+     shape = <m = 16, n = 8, k = 16>, layout_a = row, layout_b = col, multiplicand_a_ptx_type = e4m3, multiplicand_b_ptx_type = e4m3, kind = f8f6f4 : (i32, i32, f32) -> !llvm.struct<(f32,f32,f32,f32)>
+  llvm.return %0 : !llvm.struct<(f32,f32,f32,f32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m16n8k16_e4m3_e3m2(%a0 : i32, %a1 : i32, %b0 : i32, %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32) -> !llvm.struct<(f32,f32,f32,f32)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op e3m2, e2m3, and e2m1 multiplicand types require shape <16, 8, 32>}}
+  %0 = nvvm.mma.sync A[%a0, %a1] B[%b0] C[%c0, %c1, %c2, %c3]
+     shape = <m = 16, n = 8, k = 16>, layout_a = row, layout_b = col, multiplicand_a_ptx_type = e4m3, multiplicand_b_ptx_type = e3m2 : (i32, i32, f32) -> !llvm.struct<(f32,f32,f32,f32)>
+  llvm.return %0 : !llvm.struct<(f32,f32,f32,f32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m16n8k8_f64_col_col(%a0 : f64, %a1 : f64, %a2 : f64, %a3 : f64, %b0 : f64, %b1 : f64, %c0 : f64, %c1 : f64, %c2 : f64, %c3 : f64) -> !llvm.struct<(f64, f64, f64, f64)> {
+  // expected-error@+1 {{Only m8n8k4 with f16 supports other layouts.}}
+  %0 = nvvm.mma.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1] C[%c0, %c1, %c2, %c3]
+     shape = <m = 16, n = 8, k = 8>, layout_a = col, layout_b = col : (f64, f64, f64) -> !llvm.struct<(f64, f64, f64, f64)>
+  llvm.return %0 : !llvm.struct<(f64, f64, f64, f64)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m16n8k32_f64(%a0 : f64, %b0 : f64, %c0 : f64, %c1 : f64, %c2 : f64, %c3 : f64) -> !llvm.struct<(f64, f64, f64, f64)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op unimplemented variant for MMA shape <16, 8, 32>}}
+  %0 = nvvm.mma.sync A[%a0] B[%b0] C[%c0, %c1, %c2, %c3]
+     shape = <m = 16, n = 8, k = 32>, layout_a = row, layout_b = col : (f64, f64, f64) -> !llvm.struct<(f64, f64, f64, f64)>
+  llvm.return %0 : !llvm.struct<(f64, f64, f64, f64)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_m16n8k16_f16_kind(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %c0 : vector<2xf16>, %c1 : vector<2xf16>, %meta : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
+  %sel = llvm.mlir.constant(0 : i32) : i32
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op kind requires shape <16, 8, 64> and e4m3, e5m2, e3m2, e2m3, or e2m1 multiplicand types}}
+  %0 = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1]
+                        sparseMetadata[%meta] selector[%sel]
+                        shape = <m = 16, n = 8, k = 16>, ordered_metadata, kind = f8f6f4 : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  llvm.return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_m16n8k16_f16_selector_out_of_range(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %c0 : vector<2xf16>, %c1 : vector<2xf16>, %meta : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
+  %sel = llvm.mlir.constant(4 : i32) : i32
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op sparsity selector must be in the range [0, 4) but got 4}}
+  %0 = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1]
+                        sparseMetadata[%meta] selector[%sel]
+                        shape = <m = 16, n = 8, k = 16> : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  llvm.return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_m16n8k64_e4m3_selector_out_of_range(%a0 : i32, %a1 : i32, %a2 : i32, %a3 : i32, %b0 : i32, %b1 : i32, %b2 : i32, %b3 : i32, %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32, %meta : i32) -> !llvm.struct<(f32, f32, f32, f32)> {
+  %sel = llvm.mlir.constant(1 : i32) : i32
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op sparsity selector must be in the range [0, 1) but got 1}}
+  %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1, %c2, %c3] sparseMetadata[%meta] selector[%sel]
+                        shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e4m3, multiplicand_b_ptx_type = e4m3 : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
+  llvm.return %0 : !llvm.struct<(f32, f32, f32, f32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_m16n8k64_s8_kind(%a0 : i32, %a1 : i32, %a2 : i32, %a3 : i32, %b0 : i32, %b1 : i32, %b2 : i32, %b3 : i32, %c0 : i32, %c1 : i32, %c2 : i32, %c3 : i32, %meta : i32) -> !llvm.struct<(i32, i32, i32, i32)> {
+  %sel = llvm.mlir.constant(0 : i32) : i32
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op kind requires shape <16, 8, 64> and e4m3, e5m2, e3m2, e2m3, or e2m1 multiplicand types}}
+  %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1, %c2, %c3]
+                        sparseMetadata[%meta] selector[%sel]
+                        shape = <m = 16, n = 8, k = 64>, int_overflow = wrapped, multiplicand_a_ptx_type = s8, multiplicand_b_ptx_type = s8, ordered_metadata, kind = f8f6f4 : (i32, i32, i32) -> !llvm.struct<(i32, i32, i32, i32)>
+  llvm.return %0 : !llvm.struct<(i32, i32, i32, i32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_m8n8k4_f16_f32_acc_f16_res(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32, %c4 : f32, %c5 : f32, %c6 : f32, %c7 : f32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>)> {
+  // expected-error@+1 {{'nvvm.mma.sync' op shape <8, 8, 4> with an f32 accumulator requires an f32 result}}
+  %0 = nvvm.mma.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1, %c2, %c3, %c4, %c5, %c6, %c7]
+     shape = <m = 8, n = 8, k = 4>, layout_a = row, layout_b = col : (vector<2xf16>, vector<2xf16>, f32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>)>
+  llvm.return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>)>
+}
+
+// -----
+
+// Sparse MMA only exists for M = 16.
+llvm.func @nvvm_mma_sp_m8n8k4_f16(%a0 : vector<2xf16>, %a1 : vector<2xf16>, %b0 : vector<2xf16>, %b1 : vector<2xf16>, %c0 : vector<2xf16>, %c1 : vector<2xf16>, %c2 : vector<2xf16>, %c3 : vector<2xf16>, %meta : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>)> {
+  %sel = llvm.mlir.constant(0 : i32) : i32
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op unimplemented variant for MMA shape <8, 8, 4>}}
+  %0 = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1, %c2, %c3] sparseMetadata[%meta] selector[%sel]
+                        shape = <m = 8, n = 8, k = 4> : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>)>
+  llvm.return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>, vector<2xf16>, vector<2xf16>)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_m16n8k32_s8_s4(%a0 : i32, %a1 : i32, %b0 : i32, %b1 : i32, %b2 : i32, %b3 : i32, %c0 : i32, %c1 : i32, %c2 : i32, %c3 : i32, %meta : i32) -> !llvm.struct<(i32, i32, i32, i32)> {
+  %sel = llvm.mlir.constant(0 : i32) : i32
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op multiplicand B type s4 is not compatible with multiplicand A type s8}}
+  %0 = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1, %c2, %c3] sparseMetadata[%meta] selector[%sel]
+                        shape = <m = 16, n = 8, k = 32>, int_overflow = wrapped, multiplicand_a_ptx_type = s8, multiplicand_b_ptx_type = s4 : (i32, i32, i32) -> !llvm.struct<(i32, i32, i32, i32)>
+  llvm.return %0 : !llvm.struct<(i32, i32, i32, i32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_m16n8k64_e4m3_s8(%a0 : i32, %a1 : i32, %a2 : i32, %a3 : i32, %b0 : i32, %b1 : i32, %b2 : i32, %b3 : i32, %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32, %meta : i32) -> !llvm.struct<(f32, f32, f32, f32)> {
+  %sel = llvm.mlir.constant(0 : i32) : i32
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op multiplicand B type s8 is not compatible with multiplicand A type e4m3}}
+  %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1, %c2, %c3] sparseMetadata[%meta] selector[%sel]
+                        shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e4m3, multiplicand_b_ptx_type = s8 : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
+  llvm.return %0 : !llvm.struct<(f32, f32, f32, f32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_m16n8k64_e3m2_unordered(%a0 : i32, %a1 : i32, %a2 : i32, %a3 : i32, %b0 : i32, %b1 : i32, %b2 : i32, %b3 : i32, %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32, %meta : i32) -> !llvm.struct<(f32, f32, f32, f32)> {
+  %sel = llvm.mlir.constant(0 : i32) : i32
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op e3m2, e2m3, and e2m1 multiplicand types require orderedMetadata}}
+  %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1, %c2, %c3] sparseMetadata[%meta] selector[%sel]
+                        shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e3m2, multiplicand_b_ptx_type = e3m2 : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
+  llvm.return %0 : !llvm.struct<(f32, f32, f32, f32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_m16n8k64_e3m2_kind_unordered(%a0 : i32, %a1 : i32, %a2 : i32, %a3 : i32, %b0 : i32, %b1 : i32, %b2 : i32, %b3 : i32, %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32, %meta : i32) -> !llvm.struct<(f32, f32, f32, f32)> {
+  %sel = llvm.mlir.constant(0 : i32) : i32
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op kind requires orderedMetadata}}
+  %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1, %c2, %c3] sparseMetadata[%meta] selector[%sel]
+                        shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e3m2, multiplicand_b_ptx_type = e3m2, kind = f8f6f4 : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
+  llvm.return %0 : !llvm.struct<(f32, f32, f32, f32)>
+}
+
+// -----
+
+llvm.func @nvvm_mma_sp_m16n8k64_e4m3_f16_unordered(%a0 : i32, %a1 : i32, %a2 : i32, %a3 : i32, %b0 : i32, %b1 : i32, %b2 : i32, %b3 : i32, %c0 : vector<2xf16>, %c1 : vector<2xf16>, %meta : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
+  %sel = llvm.mlir.constant(0 : i32) : i32
+  // expected-error@+1 {{'nvvm.mma.sp.sync' op e4m3 multiplicands with an f16 accumulator require orderedMetadata}}
+  %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1] sparseMetadata[%meta] selector[%sel]
+                        shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e4m3, multiplicand_b_ptx_type = e4m3 : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  llvm.return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+}
+
+// -----
+
 // Test for range validation - invalid range where lower == upper but not at extremes
 func.func @invalid_range_equal_bounds() {
   // expected-error @below {{invalid range attribute: Lower == Upper, but they aren't min (0) or max (4294967295) value! This is an invalid constant range.}}
@@ -668,3 +1077,11 @@ llvm.func @nvvm_wmma_load_a_f64(%arg0: !llvm.ptr, %arg1 : i32) {
 // expected-error @+2 {{'nvvm.barrier' op cannot be translated to LLVM IR without an active insertion point}}
 // expected-error @+1 {{LLVM Translation failed for operation: nvvm.barrier}}
 nvvm.barrier
+
+// -----
+
+llvm.func @st_matrix_s8_s4(%arg0: !llvm.ptr<3>, %r1: i32) {
+  // expected-error@+1 {{'nvvm.stmatrix' op expected element type to be B16 for 8x8 matrix}}
+  nvvm.stmatrix %arg0, %r1 layout = <row>, shape = <m = 8, n = 8>, element_type = <s8.s4> : !llvm.ptr<3>, i32
+  llvm.return
+}

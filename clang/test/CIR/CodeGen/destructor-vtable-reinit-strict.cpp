@@ -31,7 +31,7 @@ Derived::~Derived() { some_function(); }
 // CIR-NEXT:     cir.call @_Z13some_functionv()
 // CIR-NEXT:     cir.yield
 // CIR-NEXT:   } cleanup normal {
-// CIR-NEXT:     %[[BASE_ADDR:.*]] = cir.base_class_addr %[[LAUNDERED]] : !cir.ptr<!rec_Derived> nonnull [0] -> !cir.ptr<!rec_Base>
+// CIR-NEXT:     %[[BASE_ADDR:.*]] = cir.base_class_addr nonnull %[[LAUNDERED]] [0] : !cir.ptr<!rec_Derived> -> !cir.ptr<!rec_Base>
 // CIR-NEXT:     cir.call @_ZN4BaseD2Ev(%[[BASE_ADDR]])
 // CIR-NEXT:     cir.yield
 // CIR-NEXT:   }
@@ -39,7 +39,7 @@ Derived::~Derived() { some_function(); }
 
 // LLVM-LABEL: define{{.*}} void @_ZN7DerivedD2Ev(
 // LLVM:        %[[LAUNDERED:.*]] = {{.*}}call ptr @llvm.launder.invariant.group.p0(ptr {{.*}})
-// LLVMCIR-NEXT:store ptr getelementptr inbounds nuw (i8, ptr @_ZTV7Derived, i64 16), ptr %[[LAUNDERED]]
+// LLVMCIR-NEXT:store ptr getelementptr inbounds nuw inrange(-16, 16) (i8, ptr @_ZTV7Derived, i64 16), ptr %[[LAUNDERED]]
 // OGCG-NEXT:   store ptr getelementptr inbounds nuw inrange(-16, 16) (i8, ptr @_ZTV7Derived, i64 16), ptr %[[LAUNDERED]]
 // LLVM:        call void @_Z13some_functionv()
 // LLVM:        call void @_ZN4BaseD2Ev(ptr {{.*}}%[[LAUNDERED]])

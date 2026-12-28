@@ -15,6 +15,7 @@
 #define LLVM_IR_LLVMCONTEXT_H
 
 #include "llvm-c/Types.h"
+#include "llvm/ADT/IntrusiveRefCntPtr.h"
 #include "llvm/IR/DiagnosticHandler.h"
 #include "llvm/Support/CBindingWrapping.h"
 #include "llvm/Support/Compiler.h"
@@ -25,6 +26,7 @@
 
 namespace llvm {
 
+class DbgMarker;
 class DiagnosticInfo;
 enum DiagnosticSeverity : char;
 class Function;
@@ -32,6 +34,9 @@ class Instruction;
 class LLVMContextImpl;
 class Module;
 class OptPassGate;
+namespace cl {
+class LibraryOptionsContext;
+} // namespace cl
 template <typename T> class SmallVectorImpl;
 template <typename T> class StringMapEntry;
 class StringRef;
@@ -40,6 +45,10 @@ class LLVMRemarkStreamer;
 
 namespace remarks {
 class RemarkStreamer;
+}
+
+namespace vfs {
+class FileSystem;
 }
 
 namespace SyncScope {
@@ -68,7 +77,7 @@ enum {
 class LLVMContext {
 public:
   LLVMContextImpl *const pImpl;
-  LLVM_ABI LLVMContext();
+  LLVM_ABI LLVMContext(const cl::LibraryOptionsContext *Options = nullptr);
   LLVMContext(const LLVMContext &) = delete;
   LLVMContext &operator=(const LLVMContext &) = delete;
   LLVM_ABI ~LLVMContext();
@@ -87,7 +96,7 @@ public:
   /// operand bundle tags without comparing strings. Keep this in sync with
   /// LLVMContext::LLVMContext().
   enum : unsigned {
-#define ATTR(Name, Str) OB_##Name,
+#define ATTR(Name, Str, Properties) OB_##Name,
 #include "llvm/IR/BundleAttributes.def"
     OB_deopt,                  // "deopt"
     OB_funclet,                // "funclet"
@@ -267,6 +276,12 @@ public:
   LLVM_ABI void
   setLLVMRemarkStreamer(std::unique_ptr<LLVMRemarkStreamer> RemarkStreamer);
 
+  /// The virtual filesystem used for inputs.
+  /// Clients that enable the IO sandbox must set one to prevent violations.
+  LLVM_ABI vfs::FileSystem &getVirtualFileSystem() const;
+  LLVM_ABI IntrusiveRefCntPtr<vfs::FileSystem> getVirtualFileSystemPtr() const;
+  LLVM_ABI void setVirtualFileSystem(IntrusiveRefCntPtr<vfs::FileSystem> FS);
+
   /// Get the prefix that should be printed in front of a diagnostic of
   ///        the given \p Severity
   LLVM_ABI static const char *
@@ -329,6 +344,15 @@ public:
   /// LLVMContext is used by compilation.
   LLVM_ABI void setOptPassGate(OptPassGate &);
 
+  /// Update the library options used by this context. Deprecated, only for
+  /// migration purposes where it is still necessary to update options during
+  /// the lifetime of the context.
+  LLVM_ABI void setLibraryOptions(const cl::LibraryOptionsContext &);
+
+  /// The library options this context reads in place of their process-wide
+  /// values.
+  LLVM_ABI const cl::LibraryOptionsContext &getLibraryOptions() const;
+
   /// Get or set the current "default" target CPU (target-cpu function
   /// attribute). The intent is that compiler frontends will set this to a value
   /// that reflects the attribute that a function would get "by default" without
@@ -356,6 +380,13 @@ public:
 private:
   // Module needs access to the add/removeModule methods.
   friend class Module;
+
+  // For DbgMarkerTable.
+  friend class Instruction;
+  friend class LLVMContextImpl;
+
+  /// LLVMContextImpl::DbgMarkers.data(), for inline marker lookup.
+  DbgMarker **DbgMarkerTable = nullptr;
 
   /// addModule - Register a module as being instantiated in this context.  If
   /// the context is deleted, the module will be deleted as well.

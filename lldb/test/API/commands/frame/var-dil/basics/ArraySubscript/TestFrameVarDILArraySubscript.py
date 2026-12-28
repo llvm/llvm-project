@@ -13,11 +13,9 @@ class TestFrameVarDILArraySubscript(TestBase):
 
     def test_subscript(self):
         self.build()
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
-
-        self.runCmd("settings set target.experimental.use-DIL true")
 
         # Test int[] and int*
         self.expect_var_path("int_arr[0]", value="1")
@@ -109,7 +107,6 @@ class TestFrameVarDILArraySubscript(TestBase):
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
 
-        self.runCmd("settings set target.experimental.use-DIL true")
         self.runCmd("script from myArraySynthProvider import *")
         self.runCmd("type synth add -l myArraySynthProvider myArray")
 

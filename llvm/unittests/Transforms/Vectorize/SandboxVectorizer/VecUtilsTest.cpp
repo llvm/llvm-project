@@ -457,6 +457,7 @@ define void @foo(ptr %ptr, i8 %i8, i16 %i16, i32 %i32, float %f32, double %f64, 
 
   auto *I8Ty = sandboxir::IntegerType::get(Ctx, 8);
   auto *I16Ty = sandboxir::IntegerType::get(Ctx, 16);
+  auto *I32Ty = sandboxir::IntegerType::get(Ctx, 32);
   auto *F32Ty = sandboxir::Type::getFloatTy(Ctx);
 
   // Check same type.
@@ -466,6 +467,11 @@ define void @foo(ptr %ptr, i8 %i8, i16 %i16, i32 %i32, float %f32, double %f64, 
   EXPECT_EQ(sandboxir::VecUtils::getCombinedVectorTypeFor(
                 {Store_2xi8, Store_2xi8}, DL),
             sandboxir::FixedVectorType::get(I8Ty, 4));
+
+  // Same-typed FP bundles keep that FP lane type.
+  EXPECT_EQ(
+      sandboxir::VecUtils::getCombinedVectorTypeFor({Store_f32, Store_f32}, DL),
+      sandboxir::FixedVectorType::get(F32Ty, 2));
 
   // Check different types, power-of-two.
   EXPECT_EQ(sandboxir::VecUtils::getCombinedVectorTypeFor(
@@ -478,10 +484,10 @@ define void @foo(ptr %ptr, i8 %i8, i16 %i16, i32 %i32, float %f32, double %f64, 
                 {Store_2xi8, Store_2xi8, Store_2xi16}, DL),
             sandboxir::FixedVectorType::get(I8Ty, 8));
 
-  // Check different types non-power-of-two.
+  // Check different types non-power-of-two. Mixed FP widths pack as integers.
   EXPECT_EQ(
       sandboxir::VecUtils::getCombinedVectorTypeFor({Store_f32, Store_f64}, DL),
-      sandboxir::FixedVectorType::get(F32Ty, 3));
+      sandboxir::FixedVectorType::get(I32Ty, 3));
   EXPECT_EQ(
       sandboxir::VecUtils::getCombinedVectorTypeFor({Store_i32, Store_i16}, DL),
       sandboxir::FixedVectorType::get(I16Ty, 3));
@@ -537,28 +543,28 @@ bb1:
   auto *C3 = cast<sandboxir::Constant>(IC->getOperand(1));
   // Check getLowest(ArrayRef<Instruction *>)
   SmallVector<sandboxir::Instruction *> A({IA});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(A), IA);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(A), IA);
   SmallVector<sandboxir::Instruction *> ABC({IA, IB, IC});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(ABC), IC);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(ABC), IC);
   SmallVector<sandboxir::Instruction *> ACB({IA, IC, IB});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(ACB), IC);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(ACB), IC);
   SmallVector<sandboxir::Instruction *> CAB({IC, IA, IB});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(CAB), IC);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(CAB), IC);
   SmallVector<sandboxir::Instruction *> CBA({IC, IB, IA});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(CBA), IC);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(CBA), IC);
 
   {
     // Check getHighest(ArrayRef<Instruction *>)
     SmallVector<sandboxir::Instruction *> A({IA});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(A), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(A), IA);
     SmallVector<sandboxir::Instruction *> ABC({IA, IB, IC});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(ABC), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(ABC), IA);
     SmallVector<sandboxir::Instruction *> ACB({IA, IC, IB});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(ACB), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(ACB), IA);
     SmallVector<sandboxir::Instruction *> CAB({IC, IA, IB});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(CAB), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(CAB), IA);
     SmallVector<sandboxir::Instruction *> CBA({IC, IB, IA});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(CBA), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(CBA), IA);
   }
 
   // Check getLowest(ArrayRef<Value *>)
@@ -1240,6 +1246,43 @@ entry:
   EXPECT_EQ(It, BB.end());
 }
 
+// Make sure we can collect values of different kinds and erase the dead ones.
+TEST_F(VecUtilsTest, DeadInstructionMorgueCollectValuesOfDiffKinds) {
+  parseIR(R"IR(
+define void @valuesOfDiffKinds(ptr %ptr, i8 %v) {
+  %ld0 = load i8, ptr %ptr
+  %ld1 = load i8, ptr %ptr   ; Not dead
+  %add2 = add i8 %v, 42
+  store i8 %ld1, ptr %ptr
+  ret void
+}
+)IR");
+  Function &LLVMF = *M->getFunction("valuesOfDiffKinds");
+
+  sandboxir::Context Ctx(C);
+  auto &F = *Ctx.createFunction(&LLVMF);
+  auto *Arg1 = F.getArg(1);
+  auto &BB = *F.begin();
+  auto It = BB.begin();
+  auto *Ld0 = cast<sandboxir::LoadInst>(&*It++);
+  auto *Ld1 = cast<sandboxir::LoadInst>(&*It++);
+  auto *Add2 = cast<sandboxir::BinaryOperator>(&*It++);
+  auto *St = cast<sandboxir::StoreInst>(&*It++);
+  auto *Ret = cast<sandboxir::ReturnInst>(&*It++);
+  auto *FortyTwo = Add2->getOperand(1);
+
+  sandboxir::VecUtils::DeadInstructionMorgue Morgue;
+  Morgue.collectPotentiallyDeadInstrs<sandboxir::Value>(
+      {Ld0, Ld1, Add2, Arg1, FortyTwo});
+  Morgue.tryEraseDeadInstrs();
+
+  It = BB.begin();
+  EXPECT_EQ(&*It++, Ld1);
+  EXPECT_EQ(&*It++, St);
+  EXPECT_EQ(&*It++, Ret);
+  EXPECT_EQ(It, BB.end());
+}
+
 TEST_F(VecUtilsTest, DeadInstructionMorgueClearsCandidatesAfterErase) {
   parseIR(R"IR(
 define void @clears(i8 %v) {
@@ -1300,6 +1343,61 @@ entry:
   EXPECT_TRUE(
       sandboxir::VecUtils::getNextUserBundles({Ld0, Ld1}, IMaps, Claimed)
           .empty());
+}
+
+TEST_F(VecUtilsTest, getAlignment) {
+  sandboxir::Context Ctx(C);
+  auto *Int8 = sandboxir::Type::getInt8Ty(Ctx);
+  auto *Int16 = sandboxir::Type::getInt16Ty(Ctx);
+  auto *Int32 = sandboxir::Type::getInt32Ty(Ctx);
+  EXPECT_EQ(sandboxir::VecUtils::getVecAlignment(
+                SmallVector<Align>{Align(1), Align(1)},
+                SmallVector<sandboxir::Type *>{Int8, Int8}),
+            Align(1));
+  EXPECT_EQ(sandboxir::VecUtils::getVecAlignment(
+                SmallVector<Align>{Align(4), Align(4), Align(8)},
+                SmallVector<sandboxir::Type *>{Int32, Int32, Int32}),
+            Align(4));
+
+  EXPECT_EQ(sandboxir::VecUtils::getVecAlignment(
+                SmallVector<Align>{Align(1), Align(2)},
+                SmallVector<sandboxir::Type *>{Int8, Int8}),
+            Align(1));
+  EXPECT_EQ(sandboxir::VecUtils::getVecAlignment(
+                SmallVector<Align>{Align(1), Align(2)},
+                SmallVector<sandboxir::Type *>{Int16, Int16}),
+            Align(1));
+  EXPECT_EQ(sandboxir::VecUtils::getVecAlignment(
+                SmallVector<Align>{Align(2), Align(4)},
+                SmallVector<sandboxir::Type *>{Int16, Int16}),
+            Align(2));
+  EXPECT_EQ(sandboxir::VecUtils::getVecAlignment(
+                SmallVector<Align>{Align(4), Align(2)},
+                SmallVector<sandboxir::Type *>{Int16, Int16}),
+            Align(4));
+  EXPECT_EQ(sandboxir::VecUtils::getVecAlignment(
+                SmallVector<Align>{Align(4), Align(4), Align(8)},
+                SmallVector<sandboxir::Type *>{Int8, Int8, Int8}),
+            Align(4));
+
+  EXPECT_EQ(
+      sandboxir::VecUtils::getVecAlignment(
+          SmallVector<Align>{Align(4)}, SmallVector<sandboxir::Type *>{Int8}),
+      Align(4));
+#ifndef NDEBUG
+  EXPECT_DEATH(
+      sandboxir::VecUtils::getVecAlignment(
+          SmallVector<Align>{}, SmallVector<sandboxir::Type *>{Int8, Int8}),
+      ".*empty.*");
+  EXPECT_DEATH(
+      sandboxir::VecUtils::getVecAlignment(SmallVector<Align>{Align(1)},
+                                           SmallVector<sandboxir::Type *>{}),
+      ".*empty.*");
+  EXPECT_DEATH(sandboxir::VecUtils::getVecAlignment(
+                   SmallVector<Align>{Align(1), Align(1)},
+                   SmallVector<sandboxir::Type *>{Int8}),
+               ".*same.*");
+#endif
 }
 
 #ifndef NDEBUG

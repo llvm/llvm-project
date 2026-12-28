@@ -22,7 +22,6 @@
 #include "llvm/Support/SMLoc.h"
 #include "llvm/Support/UniqueBBID.h"
 #include <map>
-#include <utility>
 
 namespace llvm {
 
@@ -47,6 +46,7 @@ struct VRegInfo {
   } D;
   Register VReg;
   Register PreferredReg;
+  SmallVector<Register, 4> AntiHints;
   uint8_t Flags = 0;
 };
 

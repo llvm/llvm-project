@@ -246,12 +246,20 @@ class FieldDef:
             type_ = get_args(type_)[0]
 
         origin = get_origin(type_)
+        args = get_args(type_)
+
+        # An unsubscripted operand or result is shorthand for one constrained
+        # by `Any`.
+        if type_ is Operand or type_ is Result:
+            origin = type_
+            args = (Any,)
+
         if origin is ir.OpResult:
             if specifier.type_ and specifier.type_ is not Result:
                 raise TypeError(
                     f"only `result` field specifier can be used for result fields"
                 )
-            constraint = get_args(type_)[0]
+            constraint = args[0]
             return ResultDef(
                 name,
                 variadicity,
@@ -271,7 +279,7 @@ class FieldDef:
             return OperandDef(
                 name,
                 variadicity,
-                get_args(type_)[0],
+                args[0],
                 param_kind=specifier.param_kind,
                 default_is_none=specifier.default_is_none,
             )
@@ -286,6 +294,11 @@ class FieldDef:
             raise TypeError(
                 f"only `attribute` field specifier can be used for attribute fields"
             )
+
+        # `Attribute` denotes an unconstrained attribute.
+        if type_ is Attribute:
+            type_ = Any
+
         return AttributeDef(
             name,
             variadicity,
@@ -414,6 +427,21 @@ class Operation(ir.OpView):
     class MyOp(Operation, dialect=MyDialect, name=..):
       ...
     ```
+
+    To add custom verification, define one or both of the following
+    instance methods. MLIR calls `verify_invariants(self)` before verifying
+    nested operations and `verify_region_invariants(self)` afterward.
+    Return `True` on success. On failure, call `self.location.emit_error(...)`
+    and return `False`.
+
+    To provide canonicalization patterns, define `get_canonicalization_patterns`
+    as a static or class method taking a `patterns` argument. Use
+    `patterns.add(root, match_and_rewrite, benefit=1)` to register patterns.
+    Conversion patterns are unsupported. The pattern set is only valid
+    during the call.
+    The hook may be called multiple times, even if the operation is absent
+    from the IR. Avoid side effects and use `Context.current` to prevent
+    reference cycles.
     """
 
     def __init__(*args, **kwargs):
@@ -659,6 +687,22 @@ class Operation(ir.OpView):
             cls, "verify_region_invariants"
         ):
             ir.DynamicOpTrait.attach(cls.OPERATION_NAME, cls)
+
+    @classmethod
+    def _attach_hooks(cls) -> None:
+        hook = getattr(cls, "get_canonicalization_patterns", None)
+        if hook is None:
+            return
+        if not callable(hook):
+            raise TypeError(
+                f"{cls.OPERATION_NAME}.get_canonicalization_patterns must be callable"
+            )
+
+        def populate(patterns, context):
+            with context:
+                hook(patterns)
+
+        _cext.rewrite._set_canonicalization_patterns(cls.OPERATION_NAME, populate)
 
     @classmethod
     def _emit_operation(cls) -> None:
@@ -977,13 +1021,15 @@ class Dialect(ir.Dialect):
 
         cls._mlir_module = cls._emit_module()
         pm = PassManager()
-        pm.add("canonicalize, cse")
+        # Cleaning up IRDL should not invoke hooks from already loaded dialects.
+        pm.add("canonicalize{filter-dialects=irdl}, cse")
         pm.run(cls._mlir_module.operation)
 
         irdl.load_dialects(cls._mlir_module)
 
         for op in cls.operations:
             op._attach_traits()
+            op._attach_hooks()
 
         _cext.globals._register_dialect_impl(cls.DIALECT_NAMESPACE, cls, replace=True)
 

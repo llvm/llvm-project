@@ -224,10 +224,6 @@ struct AffineInlinerInterface : public DialectInlinerInterface {
 //===----------------------------------------------------------------------===//
 
 void AffineDialect::initialize() {
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/Affine/IR/AffineOps.cpp.inc"
-      >();
   addInterfaces<AffineInlinerInterface>();
   declarePromisedInterfaces<ValueBoundsOpInterface, AffineApplyOp, AffineMaxOp,
                             AffineMinOp>();
@@ -762,9 +758,12 @@ static std::optional<int64_t> getUpperBound(Value iv) {
   // If its lower bound is also known, we can get a more precise bound
   // whenever the step is not one.
   if (forOp.hasConstantLowerBound()) {
+    int64_t step = forOp.getStepAsInt();
+    if (step <= 0)
+      return std::nullopt;
     return forOp.getConstantUpperBound() - 1 -
            (forOp.getConstantUpperBound() - forOp.getConstantLowerBound() - 1) %
-               forOp.getStepAsInt();
+               step;
   }
   return forOp.getConstantUpperBound() - 1;
 }
@@ -1615,7 +1614,7 @@ static void canonicalizePromotedSymbols(MapOrSet *mapOrSet,
   }
 
   resultOperands.append(remappedSymbols.begin(), remappedSymbols.end());
-  *operands = resultOperands;
+  *operands = std::move(resultOperands);
   *mapOrSet = mapOrSet->replaceDimsAndSymbols(
       dimRemapping, /*symReplacements=*/{}, nextDim, oldNumSyms + nextSym);
 
@@ -1666,7 +1665,7 @@ static void legalizeDemotedDims(MapOrSet &mapOrSet,
 
   append_range(resultOperands, remappedDims);
   append_range(resultOperands, symOperands);
-  operands = resultOperands;
+  operands = std::move(resultOperands);
   mapOrSet = mapOrSet.replaceDimsAndSymbols(
       /*dimReplacements=*/{}, symRemapping, oldNumDims + nextDim, nextSym);
 
@@ -1750,7 +1749,7 @@ static void canonicalizeMapOrSetAndOperands(MapOrSet *mapOrSet,
   }
   *mapOrSet = mapOrSet->replaceDimsAndSymbols(dimRemapping, symRemapping,
                                               nextDim, nextSym);
-  *operands = resultOperands;
+  *operands = std::move(resultOperands);
 }
 
 void mlir::affine::canonicalizeMapAndOperands(
@@ -2822,7 +2821,6 @@ std::optional<SmallVector<OpFoldResult>> AffineForOp::getLoopUpperBounds() {
 }
 
 std::optional<APInt> AffineForOp::getStaticTripCount() {
-  MLIRContext *context = getContext();
   int64_t step = getStepAsInt();
   if (step <= 0)
     return std::nullopt;
@@ -2845,22 +2843,18 @@ std::optional<APInt> AffineForOp::getStaticTripCount() {
   // expression (divided by the step) provides the expressions for the trip
   // count map.
   AffineValueMap ubValueMap(ubMap, getUpperBoundOperands());
-
-  SmallVector<AffineExpr, 4> lbSplatExpr(ubValueMap.getNumResults(),
-                                         lbMap.getResult(0));
-  auto lbMapSplat = AffineMap::get(lbMap.getNumDims(), lbMap.getNumSymbols(),
-                                   lbSplatExpr, context);
-  AffineValueMap lbSplatValueMap(lbMapSplat, getLowerBoundOperands());
+  AffineValueMap lbValueMap(lbMap, getLowerBoundOperands());
 
   AffineValueMap tripCountValueMap;
-  AffineValueMap::difference(ubValueMap, lbSplatValueMap, &tripCountValueMap);
+  AffineValueMap::cartesianProductDifference(ubValueMap, lbValueMap,
+                                             &tripCountValueMap);
 
   // Take the min if all trip counts are constant.
   std::optional<uint64_t> tripCount;
   for (unsigned i = 0, e = tripCountValueMap.getNumResults(); i < e; ++i) {
     AffineExpr expr = tripCountValueMap.getResult(i).ceilDiv(step);
     if (auto constExpr = llvm::dyn_cast<AffineConstantExpr>(expr)) {
-      uint64_t value = constExpr.getValue();
+      uint64_t value = std::max<int64_t>(constExpr.getValue(), 0);
       if (tripCount.has_value())
         tripCount = std::min(*tripCount, value);
       else
@@ -3520,7 +3514,10 @@ OpFoldResult AffineLoadOp::fold(FoldAdaptor adaptor) {
   auto indices =
       llvm::map_to_vector<4>(getAffineMap().getConstantResults(),
                              [](int64_t v) -> uint64_t { return v; });
-  return cstAttr.getValues<Attribute>()[indices];
+  ElementsAttr elementsAttr = cstAttr;
+  if (!elementsAttr.isValidIndex(indices))
+    return {};
+  return elementsAttr.getValues<Attribute>()[indices];
 }
 
 //===----------------------------------------------------------------------===//
@@ -4276,21 +4273,18 @@ static bool isResultTypeMatchAtomicRMWKind(Type resultType,
   case arith::AtomicRMWKind::minimumf:
   case arith::AtomicRMWKind::minnumf:
     return isa<FloatType>(resultType);
-  case arith::AtomicRMWKind::maxs: {
-    auto intType = dyn_cast<IntegerType>(resultType);
-    return intType && intType.isSigned();
-  }
+  // The kind carries the signedness of the comparison; the integer is
+  // signless (what arith's maxsi/minsi/maxui/minui, which the reduction
+  // lowers to, operate on) or of that signedness.
+  case arith::AtomicRMWKind::maxs:
   case arith::AtomicRMWKind::mins: {
     auto intType = dyn_cast<IntegerType>(resultType);
-    return intType && intType.isSigned();
+    return intType && !intType.isUnsigned();
   }
-  case arith::AtomicRMWKind::maxu: {
-    auto intType = dyn_cast<IntegerType>(resultType);
-    return intType && intType.isUnsigned();
-  }
+  case arith::AtomicRMWKind::maxu:
   case arith::AtomicRMWKind::minu: {
     auto intType = dyn_cast<IntegerType>(resultType);
-    return intType && intType.isUnsigned();
+    return intType && !intType.isSigned();
   }
   case arith::AtomicRMWKind::ori:
   case arith::AtomicRMWKind::andi:
@@ -4702,6 +4696,19 @@ ParseResult AffineParallelOp::parse(OpAsmParser &parser,
   return success();
 }
 
+void AffineParallelOp::getSuccessorRegions(
+    RegionBranchPoint point, SmallVectorImpl<RegionSuccessor> &regions) {
+  assert((point.isParent() ||
+          point.getTerminatorPredecessorOrNull()->getParentRegion() ==
+              &getRegion()) &&
+         "expected loop region");
+  // Both the operation itself and the region may be branching into the body or
+  // back into the operation itself. It is possible for the loop to not enter
+  // the body.
+  regions.push_back(RegionSuccessor(&getRegion()));
+  regions.push_back(RegionSuccessor(getOperation()));
+}
+
 //===----------------------------------------------------------------------===//
 // AffineYieldOp
 //===----------------------------------------------------------------------===//
@@ -4722,6 +4729,14 @@ LogicalResult AffineYieldOp::verify() {
   }
 
   return success();
+}
+
+MutableOperandRange
+AffineYieldOp::getMutableSuccessorOperands(RegionSuccessor point) {
+  // Reductions in affine.parallel are not directly forwarded SSA values.
+  if (isa_and_nonnull<AffineParallelOp>((*this)->getParentOp()))
+    return MutableOperandRange(getOperation(), /*start=*/0, /*length=*/0);
+  return MutableOperandRange(*this);
 }
 
 //===----------------------------------------------------------------------===//
@@ -5090,11 +5105,10 @@ SmallVector<OpFoldResult> AffineDelinearizeIndexOp::getPaddedBasis() {
 }
 
 namespace {
-
 // Drops delinearization indices that correspond to unit-extent basis
 struct DropUnitExtentBasis
     : public OpRewritePattern<affine::AffineDelinearizeIndexOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(affine::AffineDelinearizeIndexOp delinearizeOp,
                                 PatternRewriter &rewriter) const override {
@@ -5156,7 +5170,7 @@ struct DropUnitExtentBasis
 /// in-bounds the way the outputs of the delinearization would be.
 struct CancelDelinearizeOfLinearizeDisjointExactTail
     : public OpRewritePattern<affine::AffineDelinearizeIndexOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(affine::AffineDelinearizeIndexOp delinearizeOp,
                                 PatternRewriter &rewriter) const override {
@@ -5227,7 +5241,7 @@ struct CancelDelinearizeOfLinearizeDisjointExactTail
 /// where the original %1:4 is replaced by %1:2 ++ %2:2
 struct SplitDelinearizeSpanningLastLinearizeArg final
     : OpRewritePattern<affine::AffineDelinearizeIndexOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(affine::AffineDelinearizeIndexOp delinearizeOp,
                                 PatternRewriter &rewriter) const override {
@@ -5460,7 +5474,7 @@ namespace {
 /// the operation isn't asserted to be `disjoint`.
 struct DropLinearizeUnitComponentsIfDisjointOrZero final
     : OpRewritePattern<affine::AffineLinearizeIndexOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(affine::AffineLinearizeIndexOp op,
                                 PatternRewriter &rewriter) const override {
@@ -5557,7 +5571,7 @@ OpFoldResult computeProduct(Location loc, OpBuilder &builder,
 /// becoming `%t = affine.linearize_index [%x, %c0] by (64, 16)`
 struct CancelLinearizeOfDelinearizePortion final
     : OpRewritePattern<affine::AffineLinearizeIndexOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
 private:
   // Struct representing a case where the cancellation pattern
@@ -5737,7 +5751,7 @@ public:
 /// to `affine.linearize_index [...a] by (...b)` in all cases.
 struct DropLinearizeLeadingZero final
     : OpRewritePattern<affine::AffineLinearizeIndexOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(affine::AffineLinearizeIndexOp op,
                                 PatternRewriter &rewriter) const override {

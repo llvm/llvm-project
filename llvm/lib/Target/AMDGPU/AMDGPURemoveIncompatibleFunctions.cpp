@@ -39,8 +39,6 @@ public:
   bool checkFunction(Function &F);
 
   bool run(Module &M) {
-    assert(TM->getTargetTriple().isAMDGCN());
-
     SmallVector<Function *, 4> FnsToDelete;
     for (Function &F : M) {
       if (checkFunction(F))

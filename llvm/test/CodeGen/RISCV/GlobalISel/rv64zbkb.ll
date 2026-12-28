@@ -26,9 +26,8 @@ define signext i32 @pack_i32(i32 signext %a, i32 signext %b) nounwind {
 define signext i32 @pack_i32_2(i16 zeroext %a, i16 zeroext %b) nounwind {
 ; RV64I-LABEL: pack_i32_2:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    slli a1, a1, 16
+; RV64I-NEXT:    slliw a1, a1, 16
 ; RV64I-NEXT:    or a0, a1, a0
-; RV64I-NEXT:    sext.w a0, a0
 ; RV64I-NEXT:    ret
 ;
 ; RV64ZBKB-LABEL: pack_i32_2:
@@ -326,9 +325,8 @@ define signext i32 @pack_i32_allWUsers(i16 zeroext %0, i16 zeroext %1, i16 zeroe
 ; RV64I-NEXT:    add a0, a1, a0
 ; RV64I-NEXT:    slli a0, a0, 48
 ; RV64I-NEXT:    srli a0, a0, 48
-; RV64I-NEXT:    slli a0, a0, 16
+; RV64I-NEXT:    slliw a0, a0, 16
 ; RV64I-NEXT:    or a0, a0, a2
-; RV64I-NEXT:    sext.w a0, a0
 ; RV64I-NEXT:    ret
 ;
 ; RV64ZBKB-LABEL: pack_i32_allWUsers:
@@ -449,8 +447,7 @@ define i32 @zext_i16_i32_2(i1 %z, ptr %x, i32 %y) {
 ; RV64ZBKB-NEXT:    mv a0, a2
 ; RV64ZBKB-NEXT:    ret
 ; RV64ZBKB-NEXT:  .LBB20_2:
-; RV64ZBKB-NEXT:    lh a0, 0(a1)
-; RV64ZBKB-NEXT:    zext.h a0, a0
+; RV64ZBKB-NEXT:    lhu a0, 0(a1)
 ; RV64ZBKB-NEXT:    ret
   %w = load i16, ptr %x
   %a = freeze i16 %w

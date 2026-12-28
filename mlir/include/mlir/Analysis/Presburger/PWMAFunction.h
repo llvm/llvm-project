@@ -110,7 +110,9 @@ public:
   IntegerRelation getAsRelation() const;
 
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
 private:
   /// Assert that the MAF is consistent.
@@ -213,15 +215,13 @@ public:
   /// as that function, and if both are defined, it outputs the lexmax/lexmin of
   /// the two outputs. On points where neither function is defined, the returned
   /// function is not defined either.
-  ///
-  /// Currently this does not support PWMAFunctions which have pieces containing
-  /// divisions.
-  /// TODO: Support division in pieces.
   PWMAFunction unionLexMin(const PWMAFunction &func);
   PWMAFunction unionLexMax(const PWMAFunction &func);
 
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
 private:
   /// Return a function defined on the union of the domains of `this` and

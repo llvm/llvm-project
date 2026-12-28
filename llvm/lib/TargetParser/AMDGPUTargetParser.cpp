@@ -46,12 +46,6 @@ struct GPUInfo {
   uint8_t BufferResourceNumRecordsWidth;
 };
 
-// Per-GPU data for the R600 GPUKinds.
-struct R600Info {
-  StringTable::Offset Name;
-  R600FeatureBitset Features;
-};
-
 #define GET_AMDGPU_NAME_TABLE
 #define GET_AMDGPU_GPU_TABLE
 #define GET_AMDGPU_GPU_ALIAS_TABLE
@@ -60,19 +54,10 @@ struct R600Info {
 #define GET_AMDGPU_FEATURE_NAME_TABLE
 #include "llvm/TargetParser/AMDGPUTargetParserDef.inc"
 
-#define GET_R600_NAME_TABLE
-#define GET_R600_GPU_TABLE
-#define GET_R600_GPU_ALIAS_TABLE
-#define GET_R600_FEATURE_NAME_TABLE
-#include "llvm/TargetParser/R600TargetParserDef.inc"
-
-// The string tables holding GPU-name-derived strings as offsets. R600 and
-// AMDGPU come from separate generated headers, each with its own pool.
+// The string table holding GPU-name-derived strings as offsets.
 constexpr StringTable AMDGPUNameStrTab = AMDGPUNameTable;
-constexpr StringTable R600NameStrTab = R600NameTable;
 
-// Look up the GPUInfo row for an AMDGCN GPUKind, or nullptr for GK_NONE / a
-// non-AMDGCN (R600) kind.
+// Look up the GPUInfo row for an AMDGCN GPUKind, or nullptr for GK_NONE.
 const GPUInfo *getAMDGPUInfo(GPUKind AK) {
   if (AK < AMDGPUFirstGPUKind)
     return nullptr;
@@ -80,16 +65,6 @@ const GPUInfo *getAMDGPUInfo(GPUKind AK) {
   if (Idx >= std::size(AMDGPUGPUTable))
     return nullptr;
   return &AMDGPUGPUTable[Idx];
-}
-
-// Look up the R600Info row for an R600 GPUKind, or nullptr for a non-R600 kind.
-const R600Info *getR600Info(GPUKind AK) {
-  if (AK < R600FirstGPUKind)
-    return nullptr;
-  unsigned Idx = AK - R600FirstGPUKind;
-  if (Idx >= std::size(R600GPUTable))
-    return nullptr;
-  return &R600GPUTable[Idx];
 }
 
 // Scan a name -> GPUKind table (canonical names, then aliases) for \p CPU.
@@ -297,19 +272,9 @@ StringRef llvm::AMDGPU::getSubArchName(Triple::SubArchType SubArch) {
       [AMDGPUSubArchTripleNameOffsets[SubArch - Triple::FirstAMDGPUSubArch]];
 }
 
-StringRef llvm::AMDGPU::getArchNameR600(GPUKind AK) {
-  const R600Info *Info = getR600Info(AK);
-  return Info ? R600NameStrTab[Info->Name] : "";
-}
-
 AMDGPU::GPUKind llvm::AMDGPU::parseArchAMDGCN(StringRef CPU) {
   return parseArchImpl(CPU, AMDGPUGPUTable, AMDGPUFirstGPUKind,
                        AMDGPUNameStrTab, AMDGPUGPUAliases);
-}
-
-AMDGPU::GPUKind llvm::AMDGPU::parseArchR600(StringRef CPU) {
-  return parseArchImpl(CPU, R600GPUTable, R600FirstGPUKind, R600NameStrTab,
-                       R600GPUAliases);
 }
 
 const AMDGPUFeatureBitset &AMDGPU::getFeatureBitset(GPUKind AK) {
@@ -318,10 +283,9 @@ const AMDGPUFeatureBitset &AMDGPU::getFeatureBitset(GPUKind AK) {
   return Info ? Info->Features : Empty;
 }
 
-const R600FeatureBitset &AMDGPU::getFeatureBitsetR600(GPUKind AK) {
-  static constexpr R600FeatureBitset Empty{};
-  const R600Info *Info = getR600Info(AK);
-  return Info ? Info->Features : Empty;
+const AMDGPUFeatureBitset &
+AMDGPU::getFeatureBitset(Triple::SubArchType SubArch) {
+  return getFeatureBitset(getGPUKindFromSubArch(SubArch));
 }
 
 void AMDGPU::getFeatureNames(const AMDGPUFeatureBitset &Features,
@@ -347,13 +311,6 @@ void AMDGPU::fillValidArchListAMDGCN(SmallVectorImpl<StringRef> &Values,
     if (isCPUValidForSubArch(SubArch, A.Kind))
       Values.push_back(AMDGPUNameStrTab[A.AltName]);
   }
-}
-
-void AMDGPU::fillValidArchListR600(SmallVectorImpl<StringRef> &Values) {
-  for (const R600Info &Info : R600GPUTable)
-    Values.push_back(R600NameStrTab[Info.Name]);
-  for (const GPUNameAlias &A : R600GPUAliases)
-    Values.push_back(R600NameStrTab[A.AltName]);
 }
 
 AMDGPU::IsaVersion AMDGPU::getIsaVersion(StringRef GPU) {
@@ -458,9 +415,14 @@ unsigned AMDGPU::getAddressableNumVGPRs(GPUKind AK, bool IsWave32) {
   // The unified register file makes the AGPRs addressable as VGPRs.
   if (Features.test(FEAT_GFX90A_INSTS))
     return 512;
-  if (Features.test(FEAT_1024_ADDRESSABLE_VGPRS))
-    return IsWave32 ? 1024 : 512;
-  return 256;
+
+  // VGPR operand fields are 8 bits; VGPR MSBs add 2 more per operand.
+  constexpr unsigned OperandBits = 8;
+  constexpr unsigned MSBBits = 2;
+  unsigned Bits = OperandBits;
+  if (Features.test(FEAT_VGPR_MSBS))
+    Bits += MSBBits;
+  return std::min(1u << Bits, getTotalNumVGPRs(AK, IsWave32));
 }
 
 unsigned AMDGPU::getAddressableNumVGPRs(Triple::SubArchType SubArch,
@@ -528,6 +490,54 @@ AMDGPU::getBufferResourceNumRecordsWidth(Triple::SubArchType SubArch) {
   return getBufferResourceNumRecordsWidth(getGPUKindFromSubArch(SubArch));
 }
 
+unsigned AMDGPU::getLDSAllocGranule(GPUKind AK) {
+  const AMDGPUFeatureBitset &Features = getFeatureBitset(AK);
+  if (Features.none())
+    return 256;
+  assert((Features.test(FEAT_LDS_ALLOC_GRANULARITY_256) ||
+          Features.test(FEAT_LDS_ALLOC_GRANULARITY_512) ||
+          Features.test(FEAT_LDS_ALLOC_GRANULARITY_1024) ||
+          Features.test(FEAT_LDS_ALLOC_GRANULARITY_1280) ||
+          Features.test(FEAT_LDS_ALLOC_GRANULARITY_2048)) &&
+         "missing LDS allocation granularity feature");
+  if (Features.test(FEAT_LDS_ALLOC_GRANULARITY_256))
+    return 256;
+  if (Features.test(FEAT_LDS_ALLOC_GRANULARITY_512))
+    return 512;
+  if (Features.test(FEAT_LDS_ALLOC_GRANULARITY_1024))
+    return 1024;
+  if (Features.test(FEAT_LDS_ALLOC_GRANULARITY_1280))
+    return 1280;
+  if (Features.test(FEAT_LDS_ALLOC_GRANULARITY_2048))
+    return 2048;
+
+  return 256;
+}
+
+unsigned AMDGPU::getLDSAllocGranule(Triple::SubArchType SubArch) {
+  return getLDSAllocGranule(getGPUKindFromSubArch(SubArch));
+}
+
+unsigned AMDGPU::getLDSEncodingGranule(GPUKind AK) {
+  const AMDGPUFeatureBitset &Features = getFeatureBitset(AK);
+  if (Features.test(FEAT_LDS_ENCODING_GRANULARITY_256))
+    return 256;
+  if (Features.test(FEAT_LDS_ENCODING_GRANULARITY_512))
+    return 512;
+  if (Features.test(FEAT_LDS_ENCODING_GRANULARITY_1024))
+    return 1024;
+  if (Features.test(FEAT_LDS_ENCODING_GRANULARITY_1280))
+    return 1280;
+  if (Features.test(FEAT_LDS_ENCODING_GRANULARITY_2048))
+    return 2048;
+
+  return 0;
+}
+
+unsigned AMDGPU::getLDSEncodingGranule(Triple::SubArchType SubArch) {
+  return getLDSEncodingGranule(getGPUKindFromSubArch(SubArch));
+}
+
 unsigned AMDGPU::getMaxWavesPerEU(GPUKind AK) {
   const GPUInfo *Info = getAMDGPUInfo(AK);
   return Info ? Info->MaxWavesPerEU : 10;
@@ -539,11 +549,11 @@ unsigned AMDGPU::getMaxWavesPerEU(Triple::SubArchType SubArch) {
 
 StringRef AMDGPU::getCanonicalArchName(const Triple &T, StringRef Arch) {
   assert(T.isAMDGPU());
-  auto ProcKind = T.isAMDGCN() ? parseArchAMDGCN(Arch) : parseArchR600(Arch);
+  GPUKind ProcKind = parseArchAMDGCN(Arch);
   if (ProcKind == GK_NONE)
     return StringRef();
 
-  return T.isAMDGCN() ? getArchNameAMDGCN(ProcKind) : getArchNameR600(ProcKind);
+  return getArchNameAMDGCN(ProcKind);
 }
 
 // Capability features clang queries via the feature bitset but must not
@@ -559,12 +569,23 @@ static const AMDGPUFeatureBitset FrontendOnlyFeatures = {
     FEAT_XNACK_SUPPORT,
     FEAT_SRAMECC_SUPPORT,
     FEAT_XNACK_ON_OFF_MODES,
+    FEAT_SRAMECC_ON_OFF_MODES,
     FEAT_APERTURE_REGS,
     FEAT_GET_DOORBELL_ID,
     FEAT_AGPR_ALLOC,
     FEAT_1536_PHYSICAL_VGPRS,
     FEAT_HALF_ADDRESSABLE_PHYSICAL_LOCAL_MEMORY,
-    FEAT_1024_ADDRESSABLE_VGPRS};
+    FEAT_VGPR_MSBS,
+    FEAT_LDS_ALLOC_GRANULARITY_256,
+    FEAT_LDS_ALLOC_GRANULARITY_512,
+    FEAT_LDS_ALLOC_GRANULARITY_1024,
+    FEAT_LDS_ALLOC_GRANULARITY_1280,
+    FEAT_LDS_ALLOC_GRANULARITY_2048,
+    FEAT_LDS_ENCODING_GRANULARITY_256,
+    FEAT_LDS_ENCODING_GRANULARITY_512,
+    FEAT_LDS_ENCODING_GRANULARITY_1024,
+    FEAT_LDS_ENCODING_GRANULARITY_1280,
+    FEAT_LDS_ENCODING_GRANULARITY_2048};
 
 // Add a GPU's features (minus the frontend-only ones) to \p Features. With \p
 // Overwrite false, existing entries are kept so user -mattr overrides win.
@@ -663,37 +684,10 @@ AMDGPU::fillAMDGPUFeatureMap(StringRef GPU, const Triple &T,
         addGPUFeatures(*Info, /*Overwrite=*/true, Features);
     Features["wavefrontsize32"] = true;
     Features["wavefrontsize64"] = true;
-  } else if (T.isAMDGCN()) {
-    return fillAMDGCNFeatureMap(GPU, T, Features);
-  } else {
-    if (GPU.empty())
-      GPU = "r600";
-
-    switch (llvm::AMDGPU::parseArchR600(GPU)) {
-    case GK_CAYMAN:
-    case GK_CYPRESS:
-    case GK_RV770:
-    case GK_RV670:
-      // TODO: Add fp64 when implemented.
-      break;
-    case GK_TURKS:
-    case GK_CAICOS:
-    case GK_BARTS:
-    case GK_SUMO:
-    case GK_REDWOOD:
-    case GK_JUNIPER:
-    case GK_CEDAR:
-    case GK_RV730:
-    case GK_RV710:
-    case GK_RS880:
-    case GK_R630:
-    case GK_R600:
-      break;
-    default:
-      llvm_unreachable("Unhandled GPU!");
-    }
+    return {NO_ERROR, StringRef()};
   }
-  return {NO_ERROR, StringRef()};
+
+  return fillAMDGCNFeatureMap(GPU, T, Features);
 }
 
 TargetID::TargetID(GPUKind Arch, const Triple &TT, TargetIDSetting XnackSetting,
@@ -729,17 +723,20 @@ static void getDefaultTargetIDFeatures(GPUKind Arch,
                                        TargetIDSetting &XnackSetting,
                                        TargetIDSetting &SramEccSetting) {
   const AMDGPUFeatureBitset &Features = getFeatureBitset(Arch);
-  // xnack with on/off modes defaults to Any; supported without on/off modes is
-  // hardwired On (e.g. gfx1250); unsupported is Unsupported.
+  // Features with on/off modes default to Any; supported without on/off modes
+  // is hardwired On; unsupported is Unsupported.
   if (!Features.test(FEAT_XNACK_SUPPORT))
     XnackSetting = TargetIDSetting::Unsupported;
   else if (Features.test(FEAT_XNACK_ON_OFF_MODES))
     XnackSetting = TargetIDSetting::Any;
   else
     XnackSetting = TargetIDSetting::On;
-  SramEccSetting = Features.test(FEAT_SRAMECC_SUPPORT)
-                       ? TargetIDSetting::Any
-                       : TargetIDSetting::Unsupported;
+  if (!Features.test(FEAT_SRAMECC_SUPPORT))
+    SramEccSetting = TargetIDSetting::Unsupported;
+  else if (Features.test(FEAT_SRAMECC_ON_OFF_MODES))
+    SramEccSetting = TargetIDSetting::Any;
+  else
+    SramEccSetting = TargetIDSetting::On;
 }
 
 // Compute the xnack/sramecc settings for processor \p Arch from the
@@ -774,7 +771,7 @@ static bool computeTargetIDFeatures(GPUKind Arch, StringRef TargetIDStr,
       SeenXnack = true;
     } else if (FeatureString.consume_front("sramecc")) {
       TargetIDSetting Sign = getTargetIDSettingFromFeatureString(FeatureString);
-      if (SeenSramEcc || SramEccSetting == TargetIDSetting::Unsupported ||
+      if (SeenSramEcc || !Features.test(FEAT_SRAMECC_ON_OFF_MODES) ||
           Sign == TargetIDSetting::Unsupported)
         Valid = false;
       else
@@ -872,16 +869,24 @@ static bool isXnackHardwiredOn(GPUKind Arch) {
          !Features.test(FEAT_XNACK_ON_OFF_MODES);
 }
 
+static bool isSramEccHardwiredOn(GPUKind Arch) {
+  const AMDGPUFeatureBitset &Features = getFeatureBitset(Arch);
+  return Features.test(FEAT_SRAMECC_SUPPORT) &&
+         !Features.test(FEAT_SRAMECC_ON_OFF_MODES);
+}
+
 // Append the explicit (On/Off) sramecc/xnack feature modifiers in canonical
-// order, e.g. ":sramecc-:xnack+". Xnack is never emitted for hardwired-on
-// targets.
+// order, e.g. ":sramecc-:xnack+". Hardwired-on features are never emitted.
 static void printFeatureModifiers(raw_ostream &OS, TargetIDSetting SramEcc,
                                   TargetIDSetting Xnack,
+                                  bool SramEccHardwiredOn,
                                   bool XnackHardwiredOn) {
-  if (SramEcc == TargetIDSetting::Off)
-    OS << ":sramecc-";
-  else if (SramEcc == TargetIDSetting::On)
-    OS << ":sramecc+";
+  if (!SramEccHardwiredOn) {
+    if (SramEcc == TargetIDSetting::Off)
+      OS << ":sramecc-";
+    else if (SramEcc == TargetIDSetting::On)
+      OS << ":sramecc+";
+  }
 
   if (XnackHardwiredOn)
     return;
@@ -897,7 +902,7 @@ void TargetID::print(raw_ostream &StreamRep) const {
 
   if (IsAMDHSA) {
     printFeatureModifiers(StreamRep, getSramEccSetting(), getXnackSetting(),
-                          isXnackHardwiredOn(Arch));
+                          isSramEccHardwiredOn(Arch), isXnackHardwiredOn(Arch));
   }
 }
 
@@ -911,7 +916,7 @@ std::string TargetID::toString() const {
 void TargetID::printCanonicalTargetIDString(raw_ostream &OS) const {
   OS << getArchNameAMDGCN(Arch);
   printFeatureModifiers(OS, getSramEccSetting(), getXnackSetting(),
-                        isXnackHardwiredOn(Arch));
+                        isSramEccHardwiredOn(Arch), isXnackHardwiredOn(Arch));
 }
 
 std::string TargetID::getCanonicalFeatureString() const {

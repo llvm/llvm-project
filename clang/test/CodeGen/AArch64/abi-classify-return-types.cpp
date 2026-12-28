@@ -2,6 +2,8 @@
 // RUN: %clang_cc1 -triple arm64-apple-ios7.0 -target-abi darwinpcs -std=c++20 -fexperimental-abi-lowering -emit-llvm -o - %s 2>&1 | FileCheck %s --implicit-check-not="not yet implemented"
 // RUN: %clang_cc1 -triple aarch64-linux-gnu -std=c++20 -emit-llvm -o - %s | FileCheck %s
 // RUN: %clang_cc1 -triple aarch64-linux-gnu -std=c++20 -fexperimental-abi-lowering -emit-llvm -o - %s 2>&1 | FileCheck %s --implicit-check-not="not yet implemented"
+// RUN: %if cir-enabled %{ %clang_cc1 -triple arm64-apple-ios7.0 -target-abi darwinpcs -std=c++20 -fclangir -emit-llvm -o - %s | FileCheck %s %}
+// RUN: %if cir-enabled %{ %clang_cc1 -triple aarch64-linux-gnu -std=c++20 -fclangir -emit-llvm -o - %s | FileCheck %s %}
 
 // Verify C++ homogeneous floating-point aggregate return classification matches
 // between classic CodeGen and the LLVM ABI library.
@@ -76,3 +78,23 @@ HFANoUniqueEmpty ret_hfa_nua_empty() { return {}; }
 
 _Complex float ret_complex_float() { return 1.0f; }
 // CHECK: define{{.*}} { float, float } @_Z17ret_complex_floatv()
+
+// Empty records and zero-size types are ignored as returns (void).
+Empty ret_empty() { return {}; }
+// CHECK: define{{.*}} void @_Z9ret_emptyv()
+
+union EmptyUnion {};
+EmptyUnion ret_empty_union() { return {}; }
+// CHECK: define{{.*}} void @_Z15ret_empty_unionv()
+
+struct ZeroSize {
+  int arr[0];
+};
+ZeroSize ret_zerosize() { return {}; }
+// CHECK: define{{.*}} void @_Z12ret_zerosizev()
+
+struct NestedZeroSize {
+  ZeroSize inner;
+};
+NestedZeroSize ret_nested_zerosize() { return {}; }
+// CHECK: define{{.*}} void @_Z19ret_nested_zerosizev()

@@ -16,6 +16,15 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("//libc:libc_build_rules.bzl", "libc_common_copts", "libc_common_deps")
 load("//libc:libc_configure_options.bzl", "LIBC_CONFIGURE_OPTIONS")
 
+_TEST_COPTS = select({
+    # GCC only accepts the imaginary and __float128 literal suffixes the
+    # complex and float128 tests use (1.0i, 1.0fi, 1.0q) with GNU extensions
+    # enabled or with this flag. Mirrors
+    # libc/cmake/modules/LLVMLibCTestRules.cmake.
+    "@rules_cc//cc/compiler:gcc": ["-fext-numeric-literals"],
+    "//conditions:default": [],
+})
+
 _TEST_DEFINES = [
     "LIBC_TEST_SUBPROCESS_TESTS=1",
     "TARGET_SUPPORTS_CLOCK",
@@ -30,6 +39,7 @@ def libc_test(
         linkopts = [],
         c_test = False,
         full_build_only = False,
+        overlay_build_only = False,
         target_compatible_with = [],
         tags = [],
         **kwargs):
@@ -44,19 +54,20 @@ def libc_test(
       linkopts: Link options for the cc_test.
       c_test: Whether this test is a C unit test (uses LibcCTest).
       full_build_only: Whether the test should only be run in full-build mode.
+      overlay_build_only: Whether the test should only be run in overlay mode.
       target_compatible_with: Constraints the target is compatible with.
       tags: Tags for the cc_test.
       **kwargs: Attributes relevant for a cc_test.
     """
     deps = deps + [
-        "//libc:hdr_stdint_proxy",
-        "//libc:__support_macros_config",
-        "//libc:__support_libc_errno",
-        "//libc:errno",
-        "//libc:func_aligned_alloc",
-        "//libc:func_free",
-        "//libc:func_malloc",
-        "//libc:func_realloc",
+        "//libc/hdr:stdint_proxy",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support:libc_errno",
+        "//libc/src/errno",
+        "//libc/hdr/func:aligned_alloc",
+        "//libc/hdr/func:free",
+        "//libc/hdr/func:malloc",
+        "//libc/hdr/func:realloc",
     ] + select({
         "//libc:full_build": [
             "//libc/startup/linux:crt1_library",
@@ -64,7 +75,7 @@ def libc_test(
             # The compiler may emit references to symbols it expects to exist,
             # like `memset`. These dependencies hermetically provide them.
             "//libc/test/UnitTest:HermeticTestUtils",
-            "//libc:__stack_chk_fail",  # Needed if -fstack-protector is set.
+            "//libc/src/compiler:__stack_chk_fail",  # Needed if -fstack-protector is set.
         ],
         "//conditions:default": [],
     })
@@ -84,26 +95,32 @@ def libc_test(
         "//conditions:default": [],
     })
 
+    if overlay_build_only and full_build_only:
+        fail("overlay_build_only and full_build_only are mutually exclusive")
+
     if full_build_only:
         target_compatible_with = target_compatible_with + select({
             "//libc:full_build": [],
             "//conditions:default": ["@platforms//:incompatible"],
         })
+        tags = tags + ["llvm-libc-full-build-only"]
 
-        # Temporarily disable full_build tests (currently broken) to unblock CI.
-        # CI needs to be configured to separately run full-build tests
-        # and to avoid these tests in overlay mode.
-        tags = tags + ["manual", "nobuildkite", "notap"]
+    if overlay_build_only:
+        target_compatible_with = target_compatible_with + select({
+            "//libc:full_build": ["@platforms//:incompatible"],
+            "//conditions:default": [],
+        })
+        tags = tags + ["llvm-libc-overlay-build-only"]
 
     cc_test(
         name = name,
         srcs = srcs,
         local_defines = local_defines + _TEST_DEFINES + LIBC_CONFIGURE_OPTIONS,
         deps = deps + libc_common_deps(),
-        copts = copts + libc_common_copts(),
+        copts = copts + libc_common_copts() + _TEST_COPTS,
         target_compatible_with = target_compatible_with,
         linkopts = linkopts,
-        linkstatic = 1,
+        linkstatic = True,
         tags = tags,
         **kwargs
     )
@@ -129,6 +146,6 @@ def libc_test_library(
         deps = deps + libc_common_deps(),
         copts = copts + libc_common_copts(),
         local_defines = local_defines + _TEST_DEFINES + LIBC_CONFIGURE_OPTIONS,
-        linkstatic = 1,
+        linkstatic = True,
         **kwargs
     )

@@ -60,7 +60,7 @@ struct T load_atomic_struct() {
 }
 
 // CIR: %[[RET_ADDR:.*]] = cir.alloca "coerce" {{.*}} : !cir.ptr<!rec_T>
-// CIR: %[[RET_VAL_ADDR:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!rec_T>
+// CIR: %[[RET_VAL_ADDR:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!rec_T>
 // CIR: %[[A_ADDR:.*]] = cir.alloca "a" {{.*}} : !cir.ptr<!rec_anon_struct>
 // CIR: %[[NON_ATOMIC_TMP_ADDR:.*]] = cir.alloca "tmp" {{.*}} : !cir.ptr<!rec_anon_struct>
 // CIR: %[[A_U32:.*]] = cir.cast bitcast %[[A_ADDR]] : !cir.ptr<!rec_anon_struct> -> !cir.ptr<!u32i>
@@ -69,13 +69,10 @@ struct T load_atomic_struct() {
 // CIR: cir.store {{.*}} %[[TMP_ATOMIC_A]], %[[NON_ATOMIC_TMP]] : !u32i, !cir.ptr<!u32i>
 // CIR: %[[VALUE_ADDR:.*]] = cir.get_member %[[NON_ATOMIC_TMP_ADDR]][0] {name = "value_addr"} : !cir.ptr<!rec_anon_struct> -> !cir.ptr<!rec_T>
 // CIR: cir.copy %[[VALUE_ADDR]] {{.*}} to %[[RET_VAL_ADDR]] {{.*}} : !cir.ptr<!rec_T>
-// CIR: %[[TMP_RET_VAL:.*]] = cir.load %[[RET_VAL_ADDR]] : !cir.ptr<!rec_T>, !rec_T
-// CIR: cir.store %[[TMP_RET_VAL]], %[[RET_ADDR]] : !rec_T, !cir.ptr<!rec_T>
+// CIR: cir.copy %[[RET_VAL_ADDR]] align(1) to %[[RET_ADDR]] align(4) : !cir.ptr<!rec_T>
 // CIR: %[[RET_ADDR_U64:.*]] = cir.cast bitcast %[[RET_ADDR]] : !cir.ptr<!rec_T> -> !cir.ptr<!cir.int<u, 24>>
-// CIR: %[[TMP_RET:.*]] = cir.load %[[RET_ADDR_U64]] : !cir.ptr<!cir.int<u, 24>>, !cir.int<u, 24>
+// CIR: %[[TMP_RET:.*]] = cir.load align(4) %[[RET_ADDR_U64]] : !cir.ptr<!cir.int<u, 24>>, !cir.int<u, 24>
 // CIR: cir.return %[[TMP_RET]] : !cir.int<u, 24>
-
-// The difference between LLVM and OGCG in type from struct.T to i24 is due to missing ABI lowering.
 
 // LLVM: %[[RET_ADDR:.*]] = alloca %struct.T, align 4
 // LLVM: %[[RET_VAL_ADDR:.*]] = alloca %struct.T, align 1
@@ -83,10 +80,9 @@ struct T load_atomic_struct() {
 // LLVM: %[[NON_ATOMIC_TMP:.*]] = alloca { %struct.T, [1 x i8] }, align 4
 // LLVM: %[[TMP_A:.*]] = load atomic i32, ptr %[[A_ADDR]] seq_cst, align 4
 // LLVM: store i32 %[[TMP_A]], ptr %[[NON_ATOMIC_TMP]], align 4
-// LLVM: %[[NON_ATOMIC_PTR:.*]] = getelementptr inbounds nuw { %struct.T, [1 x i8] }, ptr %[[NON_ATOMIC_TMP]], i32 0, i32 0
+// LLVM: %[[NON_ATOMIC_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[NON_ATOMIC_TMP]], i64 0
 // LLVM: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[RET_VAL_ADDR]], ptr align 4 %[[NON_ATOMIC_PTR]], i64 3, i1 false)
-// LLVM: %[[TMP_RET_VAL:.*]] = load %struct.T, ptr %[[RET_VAL_ADDR]], align 1
-// LLVM: store %struct.T %[[TMP_RET_VAL]], ptr %[[RET_ADDR]], align 1
+// LLVM: call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[RET_ADDR]], ptr align 1 %[[RET_VAL_ADDR]], i64 3, i1 false)
 // LLVM: %[[TMP_RET:.*]] = load i24, ptr %[[RET_ADDR]], align 4
 // LLVM: ret i24 %[[TMP_RET]]
 
@@ -96,7 +92,7 @@ struct T load_atomic_struct() {
 // OGCG: %[[RET_ADDR:.*]] = alloca i24, align 4
 // OGCG: %[[TMP_A:.*]] = load atomic i32, ptr %[[A_ADDR]] seq_cst, align 4
 // OGCG: store i32 %[[TMP_A]], ptr %[[NON_ATOMIC_TMP]], align 4
-// OGCG: %[[NON_ATOMIC_PTR:.*]] = getelementptr inbounds nuw { %struct.T, [1 x i8] }, ptr %atomic-to-nonatomic.temp, i32 0, i32 0
+// OGCG: %[[NON_ATOMIC_PTR:.*]] = getelementptr inbounds nuw i8, ptr %atomic-to-nonatomic.temp, i64 0
 // OGCG: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[RET_VAL_ADDR]], ptr align 4 %[[NON_ATOMIC_PTR]], i64 3, i1 false)
 // OGCG: call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[RET_ADDR]], ptr align 1 %[[RET_VAL_ADDR]], i64 3, i1 false)
 // OGCG: %[[TMP_RET:.*]] = load i24, ptr %[[RET_ADDR]], align 4
@@ -161,7 +157,7 @@ void load_struct_to_atomic_struct() {
 // LLVM: %[[B_ADDR:.*]] = alloca { %struct.T, [1 x i8] }, align 4
 // LLVM: %[[AGG_TMP_ADDR:.*]] = alloca { %struct.T, [1 x i8] }, align 4
 // LLVM: call void @llvm.memset.p0.i64(ptr align 4 %[[AGG_TMP_ADDR]], i8 0, i64 4, i1 false)
-// LLVM: %[[AGG_TMP_PTR:.*]] = getelementptr inbounds nuw { %struct.T, [1 x i8] }, ptr %[[AGG_TMP_ADDR]], i32 0, i32 0
+// LLVM: %[[AGG_TMP_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[AGG_TMP_ADDR]], i64 0
 // LLVM: call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[AGG_TMP_PTR]], ptr align 1 %[[A_ADDR]], i64 3, i1 false)
 // LLVM: %[[AGG_TMP:.*]] = load i32, ptr %[[AGG_TMP_ADDR]], align 4
 // LLVM: store atomic i32 %[[AGG_TMP]], ptr %[[B_ADDR]] seq_cst, align 4
@@ -170,7 +166,7 @@ void load_struct_to_atomic_struct() {
 // OGCG: %[[B_ADDR:.*]] = alloca { %struct.T, [1 x i8] }, align 4
 // OGCG: %[[AGG_TMP_ADDR:.*]] = alloca { %struct.T, [1 x i8] }, align 4
 // OGCG: call void @llvm.memset.p0.i64(ptr align 4 %[[AGG_TMP_ADDR]], i8 0, i64 4, i1 false)
-// OGCG: %[[AGG_TMP_PTR:.*]] = getelementptr inbounds nuw { %struct.T, [1 x i8] }, ptr %[[AGG_TMP_ADDR]], i32 0, i32 0
+// OGCG: %[[AGG_TMP_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[AGG_TMP_ADDR]], i64 0
 // OGCG: call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[AGG_TMP_PTR]], ptr align 1 %[[A_ADDR]], i64 3, i1 false)
 // OGCG: %[[AGG_TMP:.*]] = load i32, ptr %[[AGG_TMP_ADDR]], align 4
 // OGCG: store atomic i32 %[[AGG_TMP]], ptr %[[B_ADDR]] seq_cst, align 4
