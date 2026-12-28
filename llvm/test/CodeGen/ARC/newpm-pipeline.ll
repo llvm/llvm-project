@@ -48,7 +48,7 @@
 ; CHECK-NEXT:     peephole-opt
 ; CHECK-NEXT:     dead-mi-elimination
 ; CHECK-NEXT:     arc-expand-pseudos
-; CHECK-NEXT:     arc-addr-mode
+; CHECK-NEXT:     arc-opt-addr-mode
 ; CHECK-NEXT:     detect-dead-lanes
 ; CHECK-NEXT:     init-undef
 ; CHECK-NEXT:     process-implicit-defs

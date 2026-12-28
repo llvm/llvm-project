@@ -29,8 +29,7 @@
 using namespace llvm;
 
 #define OPTADDRMODE_DESC "ARC load/store address mode"
-#define OPTADDRMODE_NAME "arc-addr-mode"
-#define DEBUG_TYPE "arc-addr-mode"
+#define DEBUG_TYPE "arc-opt-addr-mode"
 
 namespace llvm {
 
