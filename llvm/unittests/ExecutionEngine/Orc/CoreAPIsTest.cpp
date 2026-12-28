@@ -96,7 +96,7 @@ TEST_F(CoreAPIsStandardTest, BasicSuccessfulLookup) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Foo), SymbolState::Ready, OnCompletion,
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   EXPECT_FALSE(OnCompletionRun) << "Should not have been resolved yet";
 
@@ -118,7 +118,7 @@ TEST_F(CoreAPIsStandardTest, EmptyLookup) {
   };
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD), SymbolLookupSet(),
-            SymbolState::Ready, OnCompletion, /*RegisterDependencies=*/nullptr);
+            SymbolState::Ready, OnCompletion, NoDependenciesToRegister);
 
   EXPECT_TRUE(OnCompletionRun) << "OnCompletion was not run for empty query";
 }
@@ -170,7 +170,7 @@ TEST_F(CoreAPIsStandardTest, MaterializationSideEffctsOnlyBasic) {
           ADD_FAILURE() << "Unexpected lookup error: "
                         << toString(LookupResult.takeError());
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 
   EXPECT_FALSE(Result) << "Lookup returned unexpectedly";
   EXPECT_TRUE(FooR) << "Lookup failed to trigger materialization";
@@ -252,7 +252,7 @@ TEST_F(CoreAPIsStandardTest, RemoveSymbolsTest) {
         cantFail(Result.takeError());
         OnCompletionRun = true;
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 
   {
     // Attempt 1: Search for a missing symbol, Qux.
@@ -387,106 +387,6 @@ TEST_F(CoreAPIsStandardTest, LookupWithGeneratorFailure) {
       << "Generator failure did not propagate through lookup";
 }
 
-TEST_F(CoreAPIsStandardTest, TestBasicAliases) {
-  cantFail(JD.define(absoluteSymbols({{Foo, FooSym}, {Bar, BarSym}})));
-  cantFail(JD.define(symbolAliases({{Baz, {Foo, JITSymbolFlags::Exported}},
-                                    {Qux, {Bar, JITSymbolFlags::Weak}}})));
-  cantFail(JD.define(absoluteSymbols({{Qux, QuxSym}})));
-
-  auto Result =
-      ES.lookup(makeJITDylibSearchOrder(&JD), SymbolLookupSet({Baz, Qux}));
-  EXPECT_TRUE(!!Result) << "Unexpected lookup failure";
-  EXPECT_EQ(Result->count(Baz), 1U) << "No result for \"baz\"";
-  EXPECT_EQ(Result->count(Qux), 1U) << "No result for \"qux\"";
-  EXPECT_EQ((*Result)[Baz].getAddress(), FooSym.getAddress())
-      << "\"Baz\"'s address should match \"Foo\"'s";
-  EXPECT_EQ((*Result)[Qux].getAddress(), QuxSym.getAddress())
-      << "The \"Qux\" alias should have been overriden";
-}
-
-TEST_F(CoreAPIsStandardTest, TestChainedAliases) {
-  cantFail(JD.define(absoluteSymbols({{Foo, FooSym}})));
-  cantFail(JD.define(symbolAliases(
-      {{Baz, {Bar, BazSym.getFlags()}}, {Bar, {Foo, BarSym.getFlags()}}})));
-
-  auto Result =
-      ES.lookup(makeJITDylibSearchOrder(&JD), SymbolLookupSet({Bar, Baz}));
-  EXPECT_TRUE(!!Result) << "Unexpected lookup failure";
-  EXPECT_EQ(Result->count(Bar), 1U) << "No result for \"bar\"";
-  EXPECT_EQ(Result->count(Baz), 1U) << "No result for \"baz\"";
-  EXPECT_EQ((*Result)[Bar].getAddress(), FooSym.getAddress())
-      << "\"Bar\"'s address should match \"Foo\"'s";
-  EXPECT_EQ((*Result)[Baz].getAddress(), FooSym.getAddress())
-      << "\"Baz\"'s address should match \"Foo\"'s";
-}
-
-TEST_F(CoreAPIsStandardTest, TestBasicReExports) {
-  // Test that the basic use case of re-exporting a single symbol from another
-  // JITDylib works.
-  cantFail(JD.define(absoluteSymbols({{Foo, FooSym}})));
-
-  auto &JD2 = ES.createBareJITDylib("JD2");
-
-  cantFail(JD2.define(reexports(JD, {{Bar, {Foo, BarSym.getFlags()}}})));
-
-  auto Result = cantFail(ES.lookup(makeJITDylibSearchOrder(&JD2), Bar));
-  EXPECT_EQ(Result.getAddress(), FooSym.getAddress())
-      << "Re-export Bar for symbol Foo should match FooSym's address";
-}
-
-TEST_F(CoreAPIsStandardTest, TestThatReExportsDontUnnecessarilyMaterialize) {
-  // Test that re-exports do not materialize symbols that have not been queried
-  // for.
-  cantFail(JD.define(absoluteSymbols({{Foo, FooSym}})));
-
-  bool BarMaterialized = false;
-  auto BarMU = std::make_unique<SimpleMaterializationUnit>(
-      SymbolFlagsMap({{Bar, BarSym.getFlags()}}),
-      [&](std::unique_ptr<MaterializationResponsibility> R) {
-        BarMaterialized = true;
-        cantFail(R->notifyResolved({{Bar, BarSym}}));
-        cantFail(R->notifyEmitted({}));
-      });
-
-  cantFail(JD.define(BarMU));
-
-  auto &JD2 = ES.createBareJITDylib("JD2");
-
-  cantFail(JD2.define(reexports(
-      JD, {{Baz, {Foo, BazSym.getFlags()}}, {Qux, {Bar, QuxSym.getFlags()}}})));
-
-  auto Result = cantFail(ES.lookup(makeJITDylibSearchOrder(&JD2), Baz));
-  EXPECT_EQ(Result.getAddress(), FooSym.getAddress())
-      << "Re-export Baz for symbol Foo should match FooSym's address";
-
-  EXPECT_FALSE(BarMaterialized) << "Bar should not have been materialized";
-}
-
-TEST_F(CoreAPIsStandardTest, TestReexportsGenerator) {
-  // Test that a re-exports generator can dynamically generate reexports.
-
-  auto &JD2 = ES.createBareJITDylib("JD2");
-  cantFail(JD2.define(absoluteSymbols({{Foo, FooSym}, {Bar, BarSym}})));
-
-  auto Filter = [this](SymbolStringPtr Name) { return Name != Bar; };
-
-  JD.addGenerator(std::make_unique<ReexportsGenerator>(
-      JD2, JITDylibLookupFlags::MatchExportedSymbolsOnly, Filter));
-
-  auto Flags = cantFail(ES.lookupFlags(
-      LookupKind::Static,
-      {{&JD, JITDylibLookupFlags::MatchExportedSymbolsOnly}},
-      SymbolLookupSet({Foo, Bar, Baz},
-                      SymbolLookupFlags::WeaklyReferencedSymbol)));
-  EXPECT_EQ(Flags.size(), 1U) << "Unexpected number of results";
-  EXPECT_EQ(Flags[Foo], FooSym.getFlags()) << "Unexpected flags for Foo";
-
-  auto Result = cantFail(ES.lookup(makeJITDylibSearchOrder(&JD), Foo));
-
-  EXPECT_EQ(Result.getAddress(), FooSym.getAddress())
-      << "Incorrect reexported symbol address";
-}
-
 TEST_F(CoreAPIsStandardTest, TestTrivialCircularDependency) {
   std::unique_ptr<MaterializationResponsibility> FooR;
   auto FooMU = std::make_unique<SimpleMaterializationUnit>(
@@ -505,7 +405,7 @@ TEST_F(CoreAPIsStandardTest, TestTrivialCircularDependency) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet({Foo}), SymbolState::Ready, OnCompletion,
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   EXPECT_THAT_ERROR(FooR->notifyResolved({{Foo, FooSym}}), Succeeded())
       << "No symbols marked failed, but Foo failed to resolve";
@@ -552,7 +452,7 @@ TEST_F(CoreAPIsStandardTest, TestBasicQueryDependenciesReporting) {
       [](Expected<SymbolMap> Result) {
         EXPECT_THAT_EXPECTED(std::move(Result), Succeeded());
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 
   cantFail(FooR->notifyResolved({{Foo, FooSym}}));
   cantFail(FooR->notifyEmitted({}));
@@ -630,15 +530,15 @@ TEST_F(CoreAPIsStandardTest, TestCircularDependenceInOneJITDylib) {
     FooReady = true;
   };
 
-  // Issue lookups for Foo. Don't use RegisterDependencies: We're going to add
+  // Issue lookups for Foo. Use NoDependenciesToRegister: We're going to add
   // the dependencies manually below.
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Foo), SymbolState::Resolved,
-            std::move(OnFooResolution), /*RegisterDependencies=*/nullptr);
+            std::move(OnFooResolution), NoDependenciesToRegister);
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Foo), SymbolState::Ready, std::move(OnFooReady),
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   bool BarResolved = false;
   bool BarReady = false;
@@ -654,11 +554,11 @@ TEST_F(CoreAPIsStandardTest, TestCircularDependenceInOneJITDylib) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Bar), SymbolState::Resolved,
-            std::move(OnBarResolution), /*RegisterDependencies=*/nullptr);
+            std::move(OnBarResolution), NoDependenciesToRegister);
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Bar), SymbolState::Ready, std::move(OnBarReady),
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   bool BazResolved = false;
   bool BazReady = false;
@@ -675,11 +575,11 @@ TEST_F(CoreAPIsStandardTest, TestCircularDependenceInOneJITDylib) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Baz), SymbolState::Resolved,
-            std::move(OnBazResolution), /*RegisterDependencies=*/nullptr);
+            std::move(OnBazResolution), NoDependenciesToRegister);
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Baz), SymbolState::Ready, std::move(OnBazReady),
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   // Check that nothing has been resolved yet.
   EXPECT_FALSE(FooResolved) << "\"Foo\" should not be resolved yet";
@@ -762,7 +662,7 @@ TEST_F(CoreAPIsStandardTest, FailureInDependency) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Foo), SymbolState::Ready, std::move(OnFooReady),
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   bool OnBarReadyRun = false;
   auto OnBarReady = [&](Expected<SymbolMap> Result) {
@@ -772,7 +672,7 @@ TEST_F(CoreAPIsStandardTest, FailureInDependency) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Bar), SymbolState::Ready, std::move(OnBarReady),
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   // Fail bar.
   BarR->failMaterialization();
@@ -828,7 +728,7 @@ TEST_F(CoreAPIsStandardTest, AddDependencyOnFailedSymbol) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Foo), SymbolState::Ready, std::move(OnFooReady),
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   bool OnBarReadyRun = false;
   auto OnBarReady = [&](Expected<SymbolMap> Result) {
@@ -838,7 +738,7 @@ TEST_F(CoreAPIsStandardTest, AddDependencyOnFailedSymbol) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Bar), SymbolState::Ready, std::move(OnBarReady),
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   // Fail bar.
   BarR->failMaterialization();
@@ -900,7 +800,7 @@ TEST_F(CoreAPIsStandardTest, FailAfterMaterialization) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Foo), SymbolState::Ready, std::move(OnFooReady),
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   bool OnBarReadyRun = false;
   auto OnBarReady = [&](Expected<SymbolMap> Result) {
@@ -910,7 +810,7 @@ TEST_F(CoreAPIsStandardTest, FailAfterMaterialization) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Bar), SymbolState::Ready, std::move(OnBarReady),
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   // Materialize Foo.
   EXPECT_THAT_ERROR(FooR->notifyResolved({{Foo, FooSym}}), Succeeded())
@@ -1026,7 +926,7 @@ TEST_F(CoreAPIsStandardTest, AddAndMaterializeLazySymbol) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Foo), SymbolState::Ready, std::move(OnCompletion),
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   EXPECT_TRUE(FooMaterialized) << "Foo was not materialized";
   EXPECT_TRUE(BarDiscarded) << "Bar was not discarded";
@@ -1071,7 +971,7 @@ TEST_F(CoreAPIsStandardTest, TestBasicWeakSymbolMaterialization) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Bar), SymbolState::Ready, std::move(OnCompletion),
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   EXPECT_TRUE(OnCompletionRun) << "OnCompletion not run";
   EXPECT_TRUE(BarMaterialized) << "Bar was not materialized at all";
@@ -1213,7 +1113,7 @@ TEST_F(CoreAPIsStandardTest, SimpleAsynchronousGeneratorTest) {
           EXPECT_EQ(*Result, SymbolMap({{Foo, FooSym}}));
         }
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 
   EXPECT_FALSE(LookupCompleted);
 
@@ -1236,7 +1136,7 @@ TEST_F(CoreAPIsStandardTest, ErrorFromSuspendedAsynchronousGeneratorTest) {
         LookupCompleted = true;
         EXPECT_THAT_EXPECTED(Result, Failed());
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 
   EXPECT_FALSE(LookupCompleted);
 
@@ -1259,7 +1159,7 @@ TEST_F(CoreAPIsStandardTest, ErrorFromAutoSuspendedAsynchronousGeneratorTest) {
         ++LookupsCompleted;
         EXPECT_THAT_EXPECTED(Result, Failed());
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 
   EXPECT_EQ(LookupsCompleted, 0U);
 
@@ -1274,7 +1174,7 @@ TEST_F(CoreAPIsStandardTest, ErrorFromAutoSuspendedAsynchronousGeneratorTest) {
         ++LookupsCompleted;
         EXPECT_THAT_EXPECTED(Result, Failed());
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 
   EXPECT_EQ(LookupsCompleted, 0U);
 
@@ -1314,7 +1214,7 @@ TEST_F(CoreAPIsStandardTest, BlockedGeneratorAutoSuspensionTest) {
           EXPECT_EQ(*Result, SymbolMap({{Foo, FooSym}}));
         }
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 
   // The generator should immediately see the first lookup.
   EXPECT_NE(G.Lookup, std::nullopt);
@@ -1343,7 +1243,7 @@ TEST_F(CoreAPIsStandardTest, BlockedGeneratorAutoSuspensionTest) {
           EXPECT_EQ(*Result, SymbolMap({{Bar, BarSym}}));
         }
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 
   // Add lookup 3.
   //
@@ -1361,7 +1261,7 @@ TEST_F(CoreAPIsStandardTest, BlockedGeneratorAutoSuspensionTest) {
           EXPECT_EQ(*Result, SymbolMap({{Bar, BarSym}}));
         }
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 
   // Add lookup 4.
   //
@@ -1377,7 +1277,7 @@ TEST_F(CoreAPIsStandardTest, BlockedGeneratorAutoSuspensionTest) {
           EXPECT_EQ(*Result, SymbolMap({{Baz, BazSym}}));
         }
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 
   // All lookups have been started, but none should have been completed yet.
   EXPECT_FALSE(Lookup1Completed);
@@ -1464,7 +1364,7 @@ TEST_F(CoreAPIsStandardTest, FailEmissionAfterResolution) {
               cantFail(std::move(Result));
               R->failMaterialization();
             },
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
       });
 
   cantFail(JD.define(MU));
@@ -1498,7 +1398,7 @@ TEST_F(CoreAPIsStandardTest, FailAfterPartialResolution) {
             << "Expected query to fail";
         QueryHandlerRun = true;
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
   EXPECT_TRUE(QueryHandlerRun) << "Query handler never ran";
 }
 
@@ -1533,7 +1433,7 @@ TEST_F(CoreAPIsStandardTest, FailDefineMaterializingDueToDefunctTracker) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Foo), SymbolState::Ready, OnCompletion,
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   cantFail(RT->remove());
 
@@ -1690,7 +1590,7 @@ TEST_F(CoreAPIsStandardTest, TestMaterializeWeakSymbol) {
 
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet({Foo}), SymbolState::Ready, std::move(OnCompletion),
-            /*RegisterDependencies=*/nullptr);
+            NoDependenciesToRegister);
 
   auto MU2 = std::make_unique<SimpleMaterializationUnit>(
       SymbolFlagsMap({{Foo, JITSymbolFlags::Exported}}),
@@ -1857,7 +1757,7 @@ TEST_F(CoreAPIsStandardTest, RemoveJITDylibs) {
           consumeError(Result.takeError());
         }
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 
   // Remove the JITDylib.
   auto Err = ES.removeJITDylib(JD);

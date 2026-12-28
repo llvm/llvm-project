@@ -16,6 +16,7 @@
 #include "llvm/ExecutionEngine/Orc/LookupAndApply.h"
 #include "llvm/ExecutionEngine/Orc/ObjectFileInterface.h"
 #include "llvm/ExecutionEngine/Orc/RecordProxy.h"
+#include "llvm/ExecutionEngine/Orc/Reexports.h"
 #include "llvm/ExecutionEngine/Orc/SPSHandlerSpec.h"
 #include "llvm/ExecutionEngine/Orc/Shared/ObjectFormats.h"
 #include "llvm/ExecutionEngine/Orc/Shared/OrcRTBridge.h"
@@ -658,11 +659,10 @@ void COFFPlatform::rt_lookupSymbol(SendSymbolAddressFn SendResult,
     SendSymbolAddressFn SendResult;
   };
 
-  ES.lookup(LookupKind::DLSym,
-            {{JD, JITDylibLookupFlags::MatchExportedSymbolsOnly}},
-            SymbolLookupSet(ES.intern(SymbolName)), SymbolState::Ready,
-            RtLookupNotifyComplete(std::move(SendResult)),
-            /*RegisterDependencies=*/nullptr);
+  ES.lookup(
+      LookupKind::DLSym, {{JD, JITDylibLookupFlags::MatchExportedSymbolsOnly}},
+      SymbolLookupSet(ES.intern(SymbolName)), SymbolState::Ready,
+      RtLookupNotifyComplete(std::move(SendResult)), NoDependenciesToRegister);
 }
 
 Error COFFPlatform::associateRuntimeSupportFunctions(JITDylib &PlatformJD) {

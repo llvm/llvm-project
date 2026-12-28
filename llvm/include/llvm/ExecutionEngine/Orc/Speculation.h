@@ -17,6 +17,7 @@
 #include "llvm/ExecutionEngine/Orc/Core.h"
 #include "llvm/ExecutionEngine/Orc/DebugUtils.h"
 #include "llvm/ExecutionEngine/Orc/IRCompileLayer.h"
+#include "llvm/ExecutionEngine/Orc/Reexports.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include <mutex>
@@ -115,7 +116,7 @@ private:
             if (auto Err = Result.takeError())
               ES.reportError(std::move(Err));
           },
-          /*RegisterDependencies=*/nullptr);
+          NoDependenciesToRegister);
   }
 
 public:
@@ -154,7 +155,7 @@ public:
           LookupKind::Static,
           makeJITDylibSearchOrder(JD, JITDylibLookupFlags::MatchAllSymbols),
           SymbolLookupSet(Target, SymbolLookupFlags::WeaklyReferencedSymbol),
-          SymbolState::Ready, OnReadyFixUp, /*RegisterDependencies=*/nullptr);
+          SymbolState::Ready, OnReadyFixUp, NoDependenciesToRegister);
     }
   }
 

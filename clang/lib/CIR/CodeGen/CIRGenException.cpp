@@ -56,6 +56,13 @@ void CIRGenFunction::emitStartEHSpec(const Decl *d) {
   if (!cgm.getLangOpts().CXXExceptions)
     return;
 
+  // With -fcxx-exceptions but without -fexceptions (EH tables), calls are never
+  // emitted as invokes and no personality is attached, so there is nothing for
+  // an exception specification's terminate/filter handler to catch. Classic
+  // codegen reaches the same result because getInvokeDest() returns null.
+  if (!getLangOpts().Exceptions)
+    return;
+
   const FunctionDecl *fd = dyn_cast_or_null<FunctionDecl>(d);
   if (!fd) {
     // This can't currently happen in CIR, but if we do get here, we need to
@@ -350,8 +357,7 @@ static cir::FuncOp getOrCreateCopyThunk(CIRGenFunction &cgf,
   cgm.insertGlobalSymbol(thunk);
   thunk.setLinkage(cir::GlobalLinkageKind::LinkOnceODRLinkage);
   thunk.setGlobalVisibility(cir::VisibilityKind::Hidden);
-  thunk->setAttr(cir::CIRDialect::getCatchCopyThunkAttrName(),
-                 builder.getUnitAttr());
+  cir::setUnitAttr(thunk, cir::UnitAttrKind::CatchCopyThunk);
 
   mlir::Block *entry = thunk.addEntryBlock();
   builder.setInsertionPointToStart(entry);
@@ -691,6 +697,8 @@ bool CIRGenFunction::isCatchOrCleanupRequired() {
   const LangOptions &lo = cgm.getLangOpts();
   if (!lo.Exceptions || lo.IgnoreExceptions) {
     if (!lo.Borland && !lo.MicrosoftExt)
+      return false;
+    if (!currentFunctionUsesSEHTry())
       return false;
     cgm.errorNYI("isInvokeDest: no exceptions or ignore exception");
     return false;

@@ -294,8 +294,12 @@ bool X86TargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
     } else if (Feature == "+avx10.2") {
       HasAVX10_2 = true;
       HasFullBFloat16 = true;
+    } else if (Feature == "+avx10.3") {
+      HasAVX10_3 = true;
     } else if (Feature == "+avx10v2aux") {
       HasAVX10_V2_AUX = true;
+    } else if (Feature == "+avx10vpmldsabflydq") {
+      HasAVX10VPMLDSABFLYDQ = true;
     } else if (Feature == "+avx512cd") {
       HasAVX512CD = true;
     } else if (Feature == "+avx512vpopcntdq") {
@@ -417,6 +421,10 @@ bool X86TargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
       HasAMXAVX512 = true;
     } else if (Feature == "+acev1") {
       HasACEV1 = true;
+    } else if (Feature == "+aceopfp16") {
+      HasACEOPFP16 = true;
+    } else if (Feature == "+aceopfp32") {
+      HasACEOPFP32 = true;
     } else if (Feature == "+cmpccxadd") {
       HasCMPCCXADD = true;
     } else if (Feature == "+raoint") {
@@ -858,8 +866,12 @@ void X86TargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__AVX10_2__");
     Builder.defineMacro("__AVX10_2_512__");
   }
+  if (HasAVX10_3)
+    Builder.defineMacro("__AVX10_3__");
   if (HasAVX10_V2_AUX)
     Builder.defineMacro("__AVX10_V2_AUX__");
+  if (HasAVX10VPMLDSABFLYDQ)
+    Builder.defineMacro("__AVX10VPMLDSABFLYDQ__");
   if (HasAVX512CD)
     Builder.defineMacro("__AVX512CD__");
   if (HasAVX512VPOPCNTDQ)
@@ -970,6 +982,10 @@ void X86TargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__AMX_AVX512__");
   if (HasACEV1)
     Builder.defineMacro("__ACEV1__");
+  if (HasACEOPFP16)
+    Builder.defineMacro("__ACEOPFP16__");
+  if (HasACEOPFP32)
+    Builder.defineMacro("__ACEOPFP32__");
   if (HasCMPCCXADD)
     Builder.defineMacro("__CMPCCXADD__");
   if (HasRAOINT)
@@ -1110,10 +1126,14 @@ bool X86TargetInfo::isValidFeatureName(StringRef Name) const {
       .Case("amx-movrs", true)
       .Case("amx-tile", true)
       .Case("acev1", true)
+      .Case("aceopfp16", true)
+      .Case("aceopfp32", true)
       .Case("avx", true)
       .Case("avx10.1", true)
       .Case("avx10.2", true)
+      .Case("avx10.3", true)
       .Case("avx10v2aux", true)
+      .Case("avx10vpmldsabflydq", true)
       .Case("avx2", true)
       .Case("avx512f", true)
       .Case("avx512cd", true)
@@ -1234,10 +1254,14 @@ bool X86TargetInfo::hasFeature(StringRef Feature) const {
       .Case("amx-movrs", HasAMXMOVRS)
       .Case("amx-tile", HasAMXTILE)
       .Case("acev1", HasACEV1)
+      .Case("aceopfp16", HasACEOPFP16)
+      .Case("aceopfp32", HasACEOPFP32)
       .Case("avx", SSELevel >= AVX)
       .Case("avx10.1", HasAVX10_1)
       .Case("avx10.2", HasAVX10_2)
+      .Case("avx10.3", HasAVX10_3)
       .Case("avx10v2aux", HasAVX10_V2_AUX)
+      .Case("avx10vpmldsabflydq", HasAVX10VPMLDSABFLYDQ)
       .Case("avx2", SSELevel >= AVX2)
       .Case("avx512f", SSELevel >= AVX512F)
       .Case("avx512cd", HasAVX512CD)

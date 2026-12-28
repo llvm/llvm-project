@@ -371,7 +371,7 @@ void LLVMOrcExecutionSessionLookup(
         } else
           HandleResult(wrap(Result.takeError()), nullptr, 0, Ctx);
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 }
 
 void LLVMOrcRetainSymbolStringPoolEntry(LLVMOrcSymbolStringPoolEntryRef S) {

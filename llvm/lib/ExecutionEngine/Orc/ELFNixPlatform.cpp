@@ -17,6 +17,7 @@
 #include "llvm/ExecutionEngine/JITLink/x86_64.h"
 #include "llvm/ExecutionEngine/Orc/BindCallControllerHandler.h"
 #include "llvm/ExecutionEngine/Orc/ExecutionUtils.h"
+#include "llvm/ExecutionEngine/Orc/Reexports.h"
 #include "llvm/ExecutionEngine/Orc/SPSHandlerSpec.h"
 #include "llvm/ExecutionEngine/Orc/SPSProxySpec.h"
 #include "llvm/ExecutionEngine/Orc/Shared/ObjectFormats.h"
@@ -662,11 +663,10 @@ void ELFNixPlatform::rt_lookupSymbol(SendSymbolAddressFn SendResult,
     SendSymbolAddressFn SendResult;
   };
 
-  ES.lookup(LookupKind::DLSym,
-            {{JD, JITDylibLookupFlags::MatchExportedSymbolsOnly}},
-            SymbolLookupSet(ES.intern(SymbolName)), SymbolState::Ready,
-            RtLookupNotifyComplete(std::move(SendResult)),
-            /*RegisterDependencies=*/nullptr);
+  ES.lookup(
+      LookupKind::DLSym, {{JD, JITDylibLookupFlags::MatchExportedSymbolsOnly}},
+      SymbolLookupSet(ES.intern(SymbolName)), SymbolState::Ready,
+      RtLookupNotifyComplete(std::move(SendResult)), NoDependenciesToRegister);
 }
 
 Error ELFNixPlatform::ELFNixPlatformPlugin::bootstrapPipelineStart(

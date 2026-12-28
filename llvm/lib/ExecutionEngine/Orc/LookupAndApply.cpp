@@ -60,7 +60,7 @@ void lookupAndApply(unique_function<void(Error)> OnApplied, LookupKind K,
           Apply(*Result);
         OnApplied(Error::success());
       },
-      /*RegisterDependencies=*/nullptr);
+      NoDependenciesToRegister);
 }
 
 Error lookupAndApply(LookupKind K, const JITDylibSearchOrder &SearchOrder,

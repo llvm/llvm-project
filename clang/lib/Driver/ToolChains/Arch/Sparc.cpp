@@ -75,7 +75,8 @@ const char *sparc::getSparcAsmModeForCPU(StringRef Name, const ArgList &Args,
   if (!Triple.isSPARC64()) {
     if (const char *Mode =
             llvm::StringSwitch<const char *>(CPU)
-                .Cases({"sparclite", "f934", "sparclite86x"}, "-Asparclite")
+                .Cases({"sparclite", "f930", "f934", "sparclite86x"},
+                       "-Asparclite")
                 .Cases({"sparclet", "tsc701"}, "-Asparclet")
                 .Default(nullptr))
       return Mode;

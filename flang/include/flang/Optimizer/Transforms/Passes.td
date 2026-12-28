@@ -439,6 +439,27 @@ def StackReclaim : OptTransformPass<"stack-reclaim"> {
   let dependentDialects = [ "mlir::LLVM::LLVMDialect" ];
 }
 
+def AttachDeclareScope
+    : OptTransformPass<"fir-attach-declare-scope", "::mlir::func::FuncOp"> {
+  let summary = "Attach the owning procedure scope to [hl]fir.declare";
+  let description = [{
+    Set the scope operand of the [hl]fir.declare operations that do not have
+    the dummy_scope operand (i.e. that do not declare a dummy argument) to the
+    fir.dummy_scope operation of the enclosing function. This makes the
+    ownership of these declarations by the runtime instance of the procedure
+    explicit, so that it is preserved when the function is inlined into another
+    one. A declaration without an explicit scope has an unknown owner, and the
+    optimizer treats it conservatively once the function has several
+    fir.dummy_scope operations (e.g. no TBAA tag is attached).
+
+    The pass only handles functions with a single fir.dummy_scope operation,
+    and must run before any inlining: it is added by the FIR inliner callback,
+    right before the inliner. It skips the declarations nested in
+    operations that may be outlined (e.g. OpenMP, OpenACC, CUDA Fortran regions
+    and DO CONCURRENT), which therefore keep an unknown owner.
+  }];
+}
+
 def AddAliasTags : OptTransformPass<"fir-add-alias-tags", "mlir::ModuleOp"> {
   let summary = "Add tbaa tags to operations that implement FirAliasAnalysisOpInterface";
   let description = [{
@@ -671,7 +692,7 @@ def FunctionAttr : OptTransformPass<"function-attr", "mlir::func::FuncOp"> {
        Option<"tuneCPU", "tune-cpu", "std::string", /*default=*/"",
               "Set the tune-cpu attribute on functions in the module.">,
        Option<"setNoCapture", "set-nocapture", "bool", /*default=*/"false",
-              "Set LLVM nocapture attribute on function arguments, "
+              "Set LLVM captures attribute on function arguments, "
               "if possible">,
        Option<"setNoAlias", "set-noalias", "bool", /*default=*/"false",
               "Set LLVM noalias attribute on function arguments, "
@@ -679,6 +700,14 @@ def FunctionAttr : OptTransformPass<"function-attr", "mlir::func::FuncOp"> {
        Option<"setReadOnly", "set-readonly", "bool", /*default=*/"false",
               "Set LLVM readonly attribute on INTENT(IN) by-reference "
               "function arguments, if possible">,
+       Option<"uwtableKind", "uwtable-kind", "mlir::LLVM::uwtable::UWTableKind",
+              /*default=*/"mlir::LLVM::uwtable::UWTableKind::None",
+              "Set the uwtable attribute on function definitions",
+              [{::llvm::cl::values(
+            clEnumValN(mlir::LLVM::uwtable::UWTableKind::None, "None", ""),
+            clEnumValN(mlir::LLVM::uwtable::UWTableKind::Sync, "Sync", ""),
+            clEnumValN(mlir::LLVM::uwtable::UWTableKind::Async, "Async", "")
+          )}]>,
   ];
   let dependentDialects = ["mlir::LLVM::LLVMDialect"];
 }
@@ -719,8 +748,9 @@ def CUFAllocationConversion : OptTransformPass<"cuf-allocation-convert", "mlir::
     Option<"descriptorFreeFunction", "descriptor-free-function",
            "std::string", /*default=*/"",
            "Name of the function to call to free CUDA Fortran descriptors. "
-           "Must have the same signature as CUFFreeDescriptor. "
-           "Defaults to CUFFreeDescriptor.">
+           "Must have the same signature as CUFFreeDescriptor and, like it, "
+           "keep a descriptor freed during a stream capture until the "
+           "captured graphs are destroyed. Defaults to CUFFreeDescriptor.">
   ];
 }
 

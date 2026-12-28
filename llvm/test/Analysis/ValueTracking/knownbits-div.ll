@@ -218,3 +218,119 @@ define i1 @udiv_exact_even_even_fail_unknown2(i8 %x, i8 %y) {
   %r = icmp eq i8 %and, 0
   ret i1 %r
 }
+
+define i1 @sdiv_exact_same_tz_odd(i8 %x, i8 %y) {
+; CHECK-LABEL: @sdiv_exact_same_tz_odd(
+; CHECK-NEXT:    ret i1 false
+;
+  %num = or i8 %x, 2
+  %denum = and i8 %y, -2
+  %div = sdiv exact i8 %num, %denum
+  %and = and i8 %div, 1
+  %r = icmp eq i8 %and, 0
+  ret i1 %r
+}
+
+define i1 @udiv_exact_same_tz_odd(i8 %x, i8 %y) {
+; CHECK-LABEL: @udiv_exact_same_tz_odd(
+; CHECK-NEXT:    ret i1 false
+;
+  %num = or i8 %x, 2
+  %denum = and i8 %y, -2
+  %div = udiv exact i8 %num, %denum
+  %and = and i8 %div, 1
+  %r = icmp eq i8 %and, 0
+  ret i1 %r
+}
+
+define i1 @sdiv_exact_same_tz2_odd(i8 %x, i8 %y) {
+; CHECK-LABEL: @sdiv_exact_same_tz2_odd(
+; CHECK-NEXT:    ret i1 false
+;
+  %num = or i8 %x, 4
+  %denum = and i8 %y, -4
+  %div = sdiv exact i8 %num, %denum
+  %and = and i8 %div, 1
+  %r = icmp eq i8 %and, 0
+  ret i1 %r
+}
+
+define i1 @udiv_exact_same_tz2_odd(i8 %x, i8 %y) {
+; CHECK-LABEL: @udiv_exact_same_tz2_odd(
+; CHECK-NEXT:    ret i1 false
+;
+  %num = or i8 %x, 4
+  %denum = and i8 %y, -4
+  %div = udiv exact i8 %num, %denum
+  %and = and i8 %div, 1
+  %r = icmp eq i8 %and, 0
+  ret i1 %r
+}
+
+define i1 @udiv_exact_maybe_even_fail(i8 %x, i8 %y) {
+; CHECK-LABEL: @udiv_exact_maybe_even_fail(
+; CHECK-NEXT:    [[NUM:%.*]] = or i8 [[X:%.*]], 4
+; CHECK-NEXT:    [[DENUM:%.*]] = and i8 [[Y:%.*]], -2
+; CHECK-NEXT:    [[DIV:%.*]] = udiv exact i8 [[NUM]], [[DENUM]]
+; CHECK-NEXT:    [[AND:%.*]] = and i8 [[DIV]], 1
+; CHECK-NEXT:    [[R:%.*]] = icmp eq i8 [[AND]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %num = or i8 %x, 4
+  %denum = and i8 %y, -2
+  %div = udiv exact i8 %num, %denum
+  %and = and i8 %div, 1
+  %r = icmp eq i8 %and, 0
+  ret i1 %r
+}
+
+define i1 @udiv_non_exact_same_tz_fail(i8 %x, i8 %y) {
+; CHECK-LABEL: @udiv_non_exact_same_tz_fail(
+; CHECK-NEXT:    [[NUM:%.*]] = or i8 [[X:%.*]], 2
+; CHECK-NEXT:    [[DENUM:%.*]] = and i8 [[Y:%.*]], -2
+; CHECK-NEXT:    [[DIV:%.*]] = udiv i8 [[NUM]], [[DENUM]]
+; CHECK-NEXT:    [[AND:%.*]] = and i8 [[DIV]], 1
+; CHECK-NEXT:    [[R:%.*]] = icmp eq i8 [[AND]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %num = or i8 %x, 2
+  %denum = and i8 %y, -2
+  %div = udiv i8 %num, %denum
+  %and = and i8 %div, 1
+  %r = icmp eq i8 %and, 0
+  ret i1 %r
+}
+
+define i1 @sdiv_exact_maybe_even_fail(i8 %x, i8 %y) {
+; CHECK-LABEL: @sdiv_exact_maybe_even_fail(
+; CHECK-NEXT:    [[NUM:%.*]] = or i8 [[X:%.*]], 4
+; CHECK-NEXT:    [[DENUM:%.*]] = and i8 [[Y:%.*]], -2
+; CHECK-NEXT:    [[DIV:%.*]] = sdiv exact i8 [[NUM]], [[DENUM]]
+; CHECK-NEXT:    [[AND:%.*]] = and i8 [[DIV]], 1
+; CHECK-NEXT:    [[R:%.*]] = icmp eq i8 [[AND]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %num = or i8 %x, 4
+  %denum = and i8 %y, -2
+  %div = sdiv exact i8 %num, %denum
+  %and = and i8 %div, 1
+  %r = icmp eq i8 %and, 0
+  ret i1 %r
+}
+
+define i1 @sdiv_non_exact_same_tz_fail(i8 %x, i8 %y) {
+; CHECK-LABEL: @sdiv_non_exact_same_tz_fail(
+; CHECK-NEXT:    [[NUM:%.*]] = or i8 [[X:%.*]], 2
+; CHECK-NEXT:    [[DENUM:%.*]] = and i8 [[Y:%.*]], -2
+; CHECK-NEXT:    [[DIV:%.*]] = sdiv i8 [[NUM]], [[DENUM]]
+; CHECK-NEXT:    [[AND:%.*]] = and i8 [[DIV]], 1
+; CHECK-NEXT:    [[R:%.*]] = icmp eq i8 [[AND]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %num = or i8 %x, 2
+  %denum = and i8 %y, -2
+  %div = sdiv i8 %num, %denum
+  %and = and i8 %div, 1
+  %r = icmp eq i8 %and, 0
+  ret i1 %r
+}

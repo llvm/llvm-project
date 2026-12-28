@@ -9,6 +9,7 @@
 #include "mlir/Analysis/Presburger/Matrix.h"
 #include "mlir/Analysis/Presburger/Fraction.h"
 #include "mlir/Analysis/Presburger/Utils.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
@@ -736,6 +737,50 @@ void IntMatrix::eliminateColumnUsingRow(unsigned col,
   for (unsigned j = 0, e = getNumColumns(); j < e; ++j)
     target[j] = rowMultiplier * target[j] + pivotMultiplier * pivot[j];
   assert(target[col] == 0 && "column should have been eliminated");
+}
+
+SmallVector<unsigned, 8> IntMatrix::rowReduce(ArrayRef<unsigned> cols) {
+  assert(llvm::all_of(cols,
+                      [this](unsigned col) { return col < getNumColumns(); }) &&
+         "column out of bounds");
+  SmallVector<unsigned, 8> pivotCols;
+  unsigned numRows = getNumRows();
+  unsigned pivotRow = 0;
+  for (unsigned col : cols) {
+    if (pivotRow == numRows)
+      break;
+    std::optional<unsigned> foundRow;
+    DynamicAPInt minAbs;
+    for (unsigned r = pivotRow; r < numRows; ++r) {
+      DynamicAPInt val = abs(at(r, col));
+      if (val == 0)
+        continue;
+      if (!foundRow || val < minAbs) {
+        foundRow = r;
+        minAbs = val;
+        if (minAbs == 1)
+          break;
+      }
+    }
+    if (!foundRow)
+      continue;
+    swapRows(*foundRow, pivotRow);
+    normalizeRow(pivotRow);
+    // Only rows other than `pivotRow` are modified below, so this view stays
+    // valid.
+    ArrayRef<DynamicAPInt> pivot = getRow(pivotRow);
+    for (unsigned r = 0; r < numRows; ++r) {
+      if (r == pivotRow)
+        continue;
+      if (at(r, col) != 0) {
+        eliminateColumnUsingRow(col, pivot, r);
+        normalizeRow(r);
+      }
+    }
+    pivotCols.emplace_back(col);
+    ++pivotRow;
+  }
+  return pivotCols;
 }
 
 DynamicAPInt IntMatrix::determinant(IntMatrix *inverse) const {

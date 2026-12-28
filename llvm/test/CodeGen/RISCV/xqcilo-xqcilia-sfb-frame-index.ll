@@ -1015,4 +1015,375 @@ entry:
   ret i32 %r
 }
 
+; Wide predicated loads (PseudoCCQC_E_L*) whose final offset is 9 bytes
+; beyond simm26, addressed off the base pointer s1. Same choice as for the
+; plain wide loads in xqcilo-xqcilia-frame-index.ll: optsize uses
+; lui + c.add + compressed load (8 bytes), otherwise addi + wide load
+; (10 bytes, one instruction fewer). Any base adjustment is placed before
+; the branch.
+declare i32 @use_pad_obj_vla_ret(ptr, ptr, ptr)
+
+; sfb_lw_large_beyond_simm26_bp: optsize -> lui + c.add + c.lw.
+define i32 @sfb_lw_large_beyond_simm26_bp(i32 %n, i1 zeroext %c) nounwind optsize {
+; CHECK-LABEL: sfb_lw_large_beyond_simm26_bp:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s1, 244(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s2, 240(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.addi4spn s0, sp, 256
+; CHECK-NEXT:    qc.e.addi sp, sp, -33554304
+; CHECK-NEXT:    andi sp, sp, -64
+; CHECK-NEXT:    c.mv s1, sp
+; CHECK-NEXT:    c.mv s2, a1
+; CHECK-NEXT:    c.addi a0, 15
+; CHECK-NEXT:    c.andi a0, -16
+; CHECK-NEXT:    sub a2, sp, a0
+; CHECK-NEXT:    c.mv sp, a2
+; CHECK-NEXT:    addi a0, s1, 64
+; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
+; CHECK-NEXT:    call use_pad_obj_vla_ret
+; CHECK-NEXT:    lui a1, 8192
+; CHECK-NEXT:    c.add a1, s1
+; CHECK-NEXT:    beq s2, zero, .LBB25_2
+; CHECK-NEXT:  # %bb.1: # %entry
+; CHECK-NEXT:    c.lw a0, 8(a1)
+; CHECK-NEXT:  .LBB25_2: # %entry
+; CHECK-NEXT:    addi sp, s0, -256
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s1, 244(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s2, 240(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+entry:
+  %obj = alloca [1024 x i32], align 64
+  %pad = alloca [33550336 x i8], align 4
+  %vla = alloca i8, i32 %n, align 4
+  %a = call i32 @use_pad_obj_vla_ret(ptr %pad, ptr %obj, ptr %vla)
+  %p = getelementptr inbounds i8, ptr %obj, i32 4040
+  %v = load i32, ptr %p, align 4
+  %r = select i1 %c, i32 %v, i32 %a
+  ret i32 %r
+}
+
+; sfb_lw_large_beyond_simm26_bp: no optsize -> addi + qc.e.lw.
+define i32 @sfb_lw_large_beyond_simm26_bp_no_optsize(i32 %n, i1 zeroext %c) nounwind {
+; CHECK-LABEL: sfb_lw_large_beyond_simm26_bp_no_optsize:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s1, 244(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s2, 240(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.addi4spn s0, sp, 256
+; CHECK-NEXT:    qc.e.addi sp, sp, -33554304
+; CHECK-NEXT:    andi sp, sp, -64
+; CHECK-NEXT:    c.mv s1, sp
+; CHECK-NEXT:    c.mv s2, a1
+; CHECK-NEXT:    c.addi a0, 15
+; CHECK-NEXT:    c.andi a0, -16
+; CHECK-NEXT:    sub a2, sp, a0
+; CHECK-NEXT:    c.mv sp, a2
+; CHECK-NEXT:    addi a0, s1, 64
+; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
+; CHECK-NEXT:    call use_pad_obj_vla_ret
+; CHECK-NEXT:    addi a1, s1, 12
+; CHECK-NEXT:    beq s2, zero, .LBB26_2
+; CHECK-NEXT:  # %bb.1: # %entry
+; CHECK-NEXT:    qc.e.lw a0, 33554428(a1)
+; CHECK-NEXT:  .LBB26_2: # %entry
+; CHECK-NEXT:    addi sp, s0, -256
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s1, 244(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s2, 240(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+entry:
+  %obj = alloca [1024 x i32], align 64
+  %pad = alloca [33550336 x i8], align 4
+  %vla = alloca i8, i32 %n, align 4
+  %a = call i32 @use_pad_obj_vla_ret(ptr %pad, ptr %obj, ptr %vla)
+  %p = getelementptr inbounds i8, ptr %obj, i32 4040
+  %v = load i32, ptr %p, align 4
+  %r = select i1 %c, i32 %v, i32 %a
+  ret i32 %r
+}
+
+; sfb_lbu_large_beyond_simm26_bp: optsize -> lui + c.add + c.lbu.
+define i32 @sfb_lbu_large_beyond_simm26_bp(i32 %n, i1 zeroext %c) nounwind optsize #0 {
+; CHECK-LABEL: sfb_lbu_large_beyond_simm26_bp:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s1, 244(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s2, 240(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.addi4spn s0, sp, 256
+; CHECK-NEXT:    qc.e.addi sp, sp, -33554304
+; CHECK-NEXT:    andi sp, sp, -64
+; CHECK-NEXT:    c.mv s1, sp
+; CHECK-NEXT:    c.mv s2, a1
+; CHECK-NEXT:    c.addi a0, 15
+; CHECK-NEXT:    c.andi a0, -16
+; CHECK-NEXT:    sub a2, sp, a0
+; CHECK-NEXT:    c.mv sp, a2
+; CHECK-NEXT:    addi a0, s1, 64
+; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
+; CHECK-NEXT:    call use_pad_obj_vla_ret
+; CHECK-NEXT:    lui a1, 8192
+; CHECK-NEXT:    c.add a1, s1
+; CHECK-NEXT:    beq s2, zero, .LBB27_2
+; CHECK-NEXT:  # %bb.1: # %entry
+; CHECK-NEXT:    c.lbu a0, 2(a1)
+; CHECK-NEXT:  .LBB27_2: # %entry
+; CHECK-NEXT:    addi sp, s0, -256
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s1, 244(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s2, 240(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+entry:
+  %obj = alloca [1024 x i32], align 64
+  %pad = alloca [33550336 x i8], align 4
+  %vla = alloca i8, i32 %n, align 4
+  %a = call i32 @use_pad_obj_vla_ret(ptr %pad, ptr %obj, ptr %vla)
+  %p = getelementptr inbounds i8, ptr %obj, i32 4034
+  %v = load i8, ptr %p, align 1
+  %e = zext i8 %v to i32
+  %r = select i1 %c, i32 %e, i32 %a
+  ret i32 %r
+}
+
+; sfb_lbu_large_beyond_simm26_bp: no optsize -> addi + qc.e.lbu.
+define i32 @sfb_lbu_large_beyond_simm26_bp_no_optsize(i32 %n, i1 zeroext %c) nounwind #1 {
+; CHECK-LABEL: sfb_lbu_large_beyond_simm26_bp_no_optsize:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s1, 244(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s2, 240(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.addi4spn s0, sp, 256
+; CHECK-NEXT:    qc.e.addi sp, sp, -33554304
+; CHECK-NEXT:    andi sp, sp, -64
+; CHECK-NEXT:    c.mv s1, sp
+; CHECK-NEXT:    c.mv s2, a1
+; CHECK-NEXT:    c.addi a0, 15
+; CHECK-NEXT:    c.andi a0, -16
+; CHECK-NEXT:    sub a2, sp, a0
+; CHECK-NEXT:    c.mv sp, a2
+; CHECK-NEXT:    addi a0, s1, 64
+; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
+; CHECK-NEXT:    call use_pad_obj_vla_ret
+; CHECK-NEXT:    addi a1, s1, 4
+; CHECK-NEXT:    beq s2, zero, .LBB28_2
+; CHECK-NEXT:  # %bb.1: # %entry
+; CHECK-NEXT:    qc.e.lbu a0, 33554430(a1)
+; CHECK-NEXT:  .LBB28_2: # %entry
+; CHECK-NEXT:    addi sp, s0, -256
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s1, 244(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s2, 240(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+entry:
+  %obj = alloca [1024 x i32], align 64
+  %pad = alloca [33550336 x i8], align 4
+  %vla = alloca i8, i32 %n, align 4
+  %a = call i32 @use_pad_obj_vla_ret(ptr %pad, ptr %obj, ptr %vla)
+  %p = getelementptr inbounds i8, ptr %obj, i32 4034
+  %v = load i8, ptr %p, align 1
+  %e = zext i8 %v to i32
+  %r = select i1 %c, i32 %e, i32 %a
+  ret i32 %r
+}
+
+; sfb_lh_large_beyond_simm26_bp: optsize -> lui + c.add + c.lh.
+define i32 @sfb_lh_large_beyond_simm26_bp(i32 %n, i1 zeroext %c) nounwind optsize #0 {
+; CHECK-LABEL: sfb_lh_large_beyond_simm26_bp:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s1, 244(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s2, 240(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.addi4spn s0, sp, 256
+; CHECK-NEXT:    qc.e.addi sp, sp, -33554304
+; CHECK-NEXT:    andi sp, sp, -64
+; CHECK-NEXT:    c.mv s1, sp
+; CHECK-NEXT:    c.mv s2, a1
+; CHECK-NEXT:    c.addi a0, 15
+; CHECK-NEXT:    c.andi a0, -16
+; CHECK-NEXT:    sub a2, sp, a0
+; CHECK-NEXT:    c.mv sp, a2
+; CHECK-NEXT:    addi a0, s1, 64
+; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
+; CHECK-NEXT:    call use_pad_obj_vla_ret
+; CHECK-NEXT:    lui a1, 8192
+; CHECK-NEXT:    c.add a1, s1
+; CHECK-NEXT:    beq s2, zero, .LBB29_2
+; CHECK-NEXT:  # %bb.1: # %entry
+; CHECK-NEXT:    c.lh a0, 2(a1)
+; CHECK-NEXT:  .LBB29_2: # %entry
+; CHECK-NEXT:    addi sp, s0, -256
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s1, 244(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s2, 240(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+entry:
+  %obj = alloca [1024 x i32], align 64
+  %pad = alloca [33550336 x i8], align 4
+  %vla = alloca i8, i32 %n, align 4
+  %a = call i32 @use_pad_obj_vla_ret(ptr %pad, ptr %obj, ptr %vla)
+  %p = getelementptr inbounds i8, ptr %obj, i32 4034
+  %v = load i16, ptr %p, align 2
+  %e = sext i16 %v to i32
+  %r = select i1 %c, i32 %e, i32 %a
+  ret i32 %r
+}
+
+; sfb_lh_large_beyond_simm26_bp: no optsize -> addi + qc.e.lh.
+define i32 @sfb_lh_large_beyond_simm26_bp_no_optsize(i32 %n, i1 zeroext %c) nounwind #1 {
+; CHECK-LABEL: sfb_lh_large_beyond_simm26_bp_no_optsize:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s1, 244(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s2, 240(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.addi4spn s0, sp, 256
+; CHECK-NEXT:    qc.e.addi sp, sp, -33554304
+; CHECK-NEXT:    andi sp, sp, -64
+; CHECK-NEXT:    c.mv s1, sp
+; CHECK-NEXT:    c.mv s2, a1
+; CHECK-NEXT:    c.addi a0, 15
+; CHECK-NEXT:    c.andi a0, -16
+; CHECK-NEXT:    sub a2, sp, a0
+; CHECK-NEXT:    c.mv sp, a2
+; CHECK-NEXT:    addi a0, s1, 64
+; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
+; CHECK-NEXT:    call use_pad_obj_vla_ret
+; CHECK-NEXT:    addi a1, s1, 4
+; CHECK-NEXT:    beq s2, zero, .LBB30_2
+; CHECK-NEXT:  # %bb.1: # %entry
+; CHECK-NEXT:    qc.e.lh a0, 33554430(a1)
+; CHECK-NEXT:  .LBB30_2: # %entry
+; CHECK-NEXT:    addi sp, s0, -256
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s1, 244(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s2, 240(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+entry:
+  %obj = alloca [1024 x i32], align 64
+  %pad = alloca [33550336 x i8], align 4
+  %vla = alloca i8, i32 %n, align 4
+  %a = call i32 @use_pad_obj_vla_ret(ptr %pad, ptr %obj, ptr %vla)
+  %p = getelementptr inbounds i8, ptr %obj, i32 4034
+  %v = load i16, ptr %p, align 2
+  %e = sext i16 %v to i32
+  %r = select i1 %c, i32 %e, i32 %a
+  ret i32 %r
+}
+
+; sfb_lhu_large_beyond_simm26_bp: optsize -> lui + c.add + c.lhu.
+define i32 @sfb_lhu_large_beyond_simm26_bp(i32 %n, i1 zeroext %c) nounwind optsize #0 {
+; CHECK-LABEL: sfb_lhu_large_beyond_simm26_bp:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s1, 244(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s2, 240(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.addi4spn s0, sp, 256
+; CHECK-NEXT:    qc.e.addi sp, sp, -33554304
+; CHECK-NEXT:    andi sp, sp, -64
+; CHECK-NEXT:    c.mv s1, sp
+; CHECK-NEXT:    c.mv s2, a1
+; CHECK-NEXT:    c.addi a0, 15
+; CHECK-NEXT:    c.andi a0, -16
+; CHECK-NEXT:    sub a2, sp, a0
+; CHECK-NEXT:    c.mv sp, a2
+; CHECK-NEXT:    addi a0, s1, 64
+; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
+; CHECK-NEXT:    call use_pad_obj_vla_ret
+; CHECK-NEXT:    lui a1, 8192
+; CHECK-NEXT:    c.add a1, s1
+; CHECK-NEXT:    beq s2, zero, .LBB31_2
+; CHECK-NEXT:  # %bb.1: # %entry
+; CHECK-NEXT:    c.lhu a0, 2(a1)
+; CHECK-NEXT:  .LBB31_2: # %entry
+; CHECK-NEXT:    addi sp, s0, -256
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s1, 244(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s2, 240(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+entry:
+  %obj = alloca [1024 x i32], align 64
+  %pad = alloca [33550336 x i8], align 4
+  %vla = alloca i8, i32 %n, align 4
+  %a = call i32 @use_pad_obj_vla_ret(ptr %pad, ptr %obj, ptr %vla)
+  %p = getelementptr inbounds i8, ptr %obj, i32 4034
+  %v = load i16, ptr %p, align 2
+  %e = zext i16 %v to i32
+  %r = select i1 %c, i32 %e, i32 %a
+  ret i32 %r
+}
+
+; sfb_lhu_large_beyond_simm26_bp: no optsize -> addi + qc.e.lhu.
+define i32 @sfb_lhu_large_beyond_simm26_bp_no_optsize(i32 %n, i1 zeroext %c) nounwind #1 {
+; CHECK-LABEL: sfb_lhu_large_beyond_simm26_bp_no_optsize:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s1, 244(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s2, 240(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.addi4spn s0, sp, 256
+; CHECK-NEXT:    qc.e.addi sp, sp, -33554304
+; CHECK-NEXT:    andi sp, sp, -64
+; CHECK-NEXT:    c.mv s1, sp
+; CHECK-NEXT:    c.mv s2, a1
+; CHECK-NEXT:    c.addi a0, 15
+; CHECK-NEXT:    c.andi a0, -16
+; CHECK-NEXT:    sub a2, sp, a0
+; CHECK-NEXT:    c.mv sp, a2
+; CHECK-NEXT:    addi a0, s1, 64
+; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
+; CHECK-NEXT:    call use_pad_obj_vla_ret
+; CHECK-NEXT:    addi a1, s1, 4
+; CHECK-NEXT:    beq s2, zero, .LBB32_2
+; CHECK-NEXT:  # %bb.1: # %entry
+; CHECK-NEXT:    qc.e.lhu a0, 33554430(a1)
+; CHECK-NEXT:  .LBB32_2: # %entry
+; CHECK-NEXT:    addi sp, s0, -256
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s1, 244(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s2, 240(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+entry:
+  %obj = alloca [1024 x i32], align 64
+  %pad = alloca [33550336 x i8], align 4
+  %vla = alloca i8, i32 %n, align 4
+  %a = call i32 @use_pad_obj_vla_ret(ptr %pad, ptr %obj, ptr %vla)
+  %p = getelementptr inbounds i8, ptr %obj, i32 4034
+  %v = load i16, ptr %p, align 2
+  %e = zext i16 %v to i32
+  %r = select i1 %c, i32 %e, i32 %a
+  ret i32 %r
+}
+
 attributes #0 = { nounwind optsize "target-features"="+xqcilo,+xqcilia,+short-forward-branch-iload,+zcb" }
+attributes #1 = { nounwind "target-features"="+xqcilo,+xqcilia,+short-forward-branch-iload,+zcb" }
