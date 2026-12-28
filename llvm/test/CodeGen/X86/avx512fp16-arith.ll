@@ -709,7 +709,7 @@ define <8 x half> @mask_sqrt_sh(<8 x half> %w, <8 x half> %a, <8 x half> %b, i8 
 ; CHECK-LABEL: mask_sqrt_sh:
 ; CHECK:       ## %bb.0:
 ; CHECK-NEXT:    kmovd %edi, %k1
-; CHECK-NEXT:    vsqrtsh %xmm1, %xmm2, %xmm0 {%k1}
+; CHECK-NEXT:    vsqrtsh %xmm2, %xmm1, %xmm0 {%k1}
 ; CHECK-NEXT:    retq
   %b0 = extractelement <8 x half> %b, i64 0
   %sqrt = call half @llvm.sqrt.f16(half %b0)
@@ -724,7 +724,7 @@ define <8 x half> @maskz_sqrt_sh(<8 x half> %a, <8 x half> %b, i8 %mask) nounwin
 ; CHECK-LABEL: maskz_sqrt_sh:
 ; CHECK:       ## %bb.0:
 ; CHECK-NEXT:    kmovd %edi, %k1
-; CHECK-NEXT:    vsqrtsh %xmm0, %xmm1, %xmm0 {%k1} {z}
+; CHECK-NEXT:    vsqrtsh %xmm1, %xmm0, %xmm0 {%k1} {z}
 ; CHECK-NEXT:    retq
   %b0 = extractelement <8 x half> %b, i64 0
   %sqrt = call half @llvm.sqrt.f16(half %b0)

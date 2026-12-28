@@ -105,7 +105,7 @@ define <4 x float> @mask_sqrt_ss(<4 x float> %w, <4 x float> %a, <4 x float> %b,
 ; CHECK-LABEL: mask_sqrt_ss:
 ; CHECK:       ## %bb.0:
 ; CHECK-NEXT:    kmovw %edi, %k1
-; CHECK-NEXT:    vsqrtss %xmm1, %xmm2, %xmm0 {%k1}
+; CHECK-NEXT:    vsqrtss %xmm2, %xmm1, %xmm0 {%k1}
 ; CHECK-NEXT:    retq
   %b0 = extractelement <4 x float> %b, i64 0
   %sqrt = call float @llvm.sqrt.f32(float %b0)
@@ -120,7 +120,7 @@ define <4 x float> @maskz_sqrt_ss(<4 x float> %a, <4 x float> %b, i8 %mask) {
 ; CHECK-LABEL: maskz_sqrt_ss:
 ; CHECK:       ## %bb.0:
 ; CHECK-NEXT:    kmovw %edi, %k1
-; CHECK-NEXT:    vsqrtss %xmm0, %xmm1, %xmm0 {%k1} {z}
+; CHECK-NEXT:    vsqrtss %xmm1, %xmm0, %xmm0 {%k1} {z}
 ; CHECK-NEXT:    retq
   %b0 = extractelement <4 x float> %b, i64 0
   %sqrt = call float @llvm.sqrt.f32(float %b0)
@@ -134,7 +134,7 @@ define <2 x double> @mask_sqrt_sd(<2 x double> %w, <2 x double> %a, <2 x double>
 ; CHECK-LABEL: mask_sqrt_sd:
 ; CHECK:       ## %bb.0:
 ; CHECK-NEXT:    kmovw %edi, %k1
-; CHECK-NEXT:    vsqrtsd %xmm1, %xmm2, %xmm0 {%k1}
+; CHECK-NEXT:    vsqrtsd %xmm2, %xmm1, %xmm0 {%k1}
 ; CHECK-NEXT:    retq
   %b0 = extractelement <2 x double> %b, i64 0
   %sqrt = call double @llvm.sqrt.f64(double %b0)
@@ -149,7 +149,7 @@ define <2 x double> @maskz_sqrt_sd(<2 x double> %a, <2 x double> %b, i8 %mask) {
 ; CHECK-LABEL: maskz_sqrt_sd:
 ; CHECK:       ## %bb.0:
 ; CHECK-NEXT:    kmovw %edi, %k1
-; CHECK-NEXT:    vsqrtsd %xmm0, %xmm1, %xmm0 {%k1} {z}
+; CHECK-NEXT:    vsqrtsd %xmm1, %xmm0, %xmm0 {%k1} {z}
 ; CHECK-NEXT:    retq
   %b0 = extractelement <2 x double> %b, i64 0
   %sqrt = call double @llvm.sqrt.f64(double %b0)
