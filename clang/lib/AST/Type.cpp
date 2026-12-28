@@ -2650,7 +2650,7 @@ bool Type::isConstantSizeType() const {
 /// isIncompleteType - Return true if this is an incomplete type (C99 6.2.5p1)
 /// - a type that can describe objects, but which lacks information needed to
 /// determine its size.
-bool Type::isIncompleteType(NamedDecl **Def) const {
+bool Type::isIncompleteTypeSlow(NamedDecl **Def) const {
   if (Def)
     *Def = nullptr;
 

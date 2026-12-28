@@ -756,7 +756,14 @@ public:
   AvailabilityResult
   getAvailability(std::string *Message = nullptr,
                   VersionTuple EnclosingVersion = VersionTuple(),
-                  StringRef *RealizedPlatform = nullptr) const;
+                  StringRef *RealizedPlatform = nullptr) const {
+    if (LLVM_LIKELY(!hasAttrs() && getKind() != FunctionTemplate)) {
+      if (Message)
+        Message->clear();
+      return AR_Available;
+    }
+    return getAvailabilitySlow(Message, EnclosingVersion, RealizedPlatform);
+  }
 
   /// Retrieve the version of the target platform in which this
   /// declaration was introduced.
@@ -814,6 +821,9 @@ public:
 
 private:
   Module *getOwningModuleSlow() const;
+  AvailabilityResult getAvailabilitySlow(std::string *Message,
+                                         VersionTuple EnclosingVersion,
+                                         StringRef *RealizedPlatform) const;
 
 protected:
   bool hasLocalOwningModuleStorage() const;
@@ -1602,6 +1612,7 @@ protected:
   /// If modified NumEnumDeclBit and the accessor
   /// methods in EnumDecl should be updated appropriately.
   class EnumDeclBitfields {
+    friend class DeclContext;
     friend class EnumDecl;
     /// For the bits in TagDeclBitfields.
     LLVM_PREFERRED_TYPE(TagDeclBitfields)
@@ -2261,7 +2272,18 @@ public:
   /// appear (semantically) that it is in the same context of E.
   /// Examples of transparent contexts include: enumerations (except for
   /// C++0x scoped enums), C++ linkage specifications and export declaration.
-  bool isTransparentContext() const;
+  bool isTransparentContext() const {
+    switch (getDeclKind()) {
+    case Decl::Enum:
+      return !EnumDeclBits.IsScoped;
+    case Decl::LinkageSpec:
+    case Decl::Export:
+    case Decl::HLSLBuffer:
+      return true;
+    default:
+      return false;
+    }
+  }
 
   /// Determines whether this context or some of its ancestors is a
   /// linkage specification context that specifies C linkage.
@@ -2316,7 +2338,11 @@ public:
   /// getRedeclContext - Retrieve the context in which an entity conflicts with
   /// other entities of the same name, or where it is a redeclaration if the
   /// two entities are compatible. This skips through transparent contexts.
-  DeclContext *getRedeclContext();
+  DeclContext *getRedeclContext() {
+    if (!isTransparentContext())
+      return this;
+    return getRedeclContextSlow();
+  }
   const DeclContext *getRedeclContext() const {
     return const_cast<DeclContext *>(this)->getRedeclContext();
   }
@@ -2787,6 +2813,7 @@ public:
 private:
   lookup_result lookupImpl(DeclarationName Name,
                            const DeclContext *OriginalLookupDC) const;
+  DeclContext *getRedeclContextSlow();
 
   /// Whether this declaration context has had externally visible
   /// storage added since the last lookup. In this case, \c LookupPtr's

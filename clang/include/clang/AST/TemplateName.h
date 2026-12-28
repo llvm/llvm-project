@@ -261,6 +261,8 @@ class TemplateName {
 
   explicit TemplateName(void *Ptr);
 
+  std::optional<TemplateName> desugarSlow(bool IgnoreDeduced) const;
+
 public:
   // Kind of name that is actually stored.
   enum NameKind {
@@ -394,7 +396,8 @@ public:
   /// Retrieve the pack-index-template-name storage, if any.
   PackIndexingTemplateStorage *getAsPackIndexingTemplate() const;
 
-  std::optional<TemplateName> desugar(bool IgnoreDeduced) const;
+  // Implementation is in Type.h.
+  inline std::optional<TemplateName> desugar(bool IgnoreDeduced) const;
 
   TemplateName getUnderlying() const;
 

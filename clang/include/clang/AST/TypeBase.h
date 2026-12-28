@@ -2407,6 +2407,8 @@ private:
     TypeBits.FromAST = V;
   }
 
+  bool isIncompleteTypeSlow(NamedDecl **Def) const;
+
 protected:
   friend class ASTContext;
 
@@ -2542,7 +2544,7 @@ public:
   /// Def If non-null, and the type refers to some kind of declaration
   /// that can be completed (such as a C struct, C++ class, or Objective-C
   /// class), will be set to the declaration.
-  bool isIncompleteType(NamedDecl **Def = nullptr) const;
+  inline bool isIncompleteType(NamedDecl **Def = nullptr) const;
 
   /// Return true if this is an incomplete or object
   /// type, in other words, not a function type.

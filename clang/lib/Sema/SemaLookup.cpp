@@ -485,26 +485,8 @@ static bool canHideTag(const NamedDecl *D) {
 }
 
 /// Resolves the result kind of this lookup.
-void LookupResult::resolveKind() {
+void LookupResult::resolveKindSlow() {
   unsigned N = Decls.size();
-
-  // Fast case: no possible ambiguity.
-  if (N == 0) {
-    assert(ResultKind == LookupResultKind::NotFound ||
-           ResultKind == LookupResultKind::NotFoundInCurrentInstantiation);
-    return;
-  }
-
-  // If there's a single decl, we need to examine it to decide what
-  // kind of lookup this is.
-  if (N == 1) {
-    const NamedDecl *D = (*Decls.begin())->getUnderlyingDecl();
-    if (isa<FunctionTemplateDecl>(D))
-      ResultKind = LookupResultKind::FoundOverloaded;
-    else if (isa<UnresolvedUsingValueDecl>(D))
-      ResultKind = LookupResultKind::FoundUnresolvedValue;
-    return;
-  }
 
   // Don't do any extra resolution if we've already resolved as ambiguous.
   if (ResultKind == LookupResultKind::Ambiguous)
