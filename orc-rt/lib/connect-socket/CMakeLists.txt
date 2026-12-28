@@ -52,7 +52,8 @@ set_target_properties(orc-rt-connect-socket-objects PROPERTIES
 )
 
 target_link_libraries(orc-rt-connect-socket-objects
-  PUBLIC orc-rt-support-headers)
+  PUBLIC orc-rt-support-headers
+  PRIVATE orc-rt-internal-headers)
 
 # Apply RTTI and exceptions compile flags
 target_compile_options(orc-rt-connect-socket-objects

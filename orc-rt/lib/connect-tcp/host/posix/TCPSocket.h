@@ -9,7 +9,7 @@
 // Helpers shared by the POSIX TCP connect and listen implementations.
 //
 // Private to orc-rt-connect-tcp: this lives beside its users rather than under
-// include/orc-rt-internal/, so that nothing outside lib/connect-tcp can include
+// lib/include/orc-rt-internal/, so that nothing outside lib/connect-tcp can include
 // it.
 //
 //===----------------------------------------------------------------------===//

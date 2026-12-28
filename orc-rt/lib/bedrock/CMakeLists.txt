@@ -34,7 +34,7 @@ set(ORC_RT_BEDROCK_SOURCES
 # it. Where a function needs an OS conditional, it moves down into the
 # per-OS lists instead of growing an #ifdef here -- or, if it wants to inline,
 # becomes a header with per-host definitions under
-# include/orc-rt-internal/support/ (see support/host/CacheControl.h and
+# lib/include/orc-rt-internal/support/ (see support/host/CacheControl.h and
 # support/host/Errno.h).
 #
 # These live in Bedrock rather than Support because Support is embedded into
@@ -96,7 +96,9 @@ set_target_properties(orc-rt-bedrock-objects PROPERTIES
   VISIBILITY_INLINES_HIDDEN ON
 )
 
-target_link_libraries(orc-rt-bedrock-objects PUBLIC orc-rt-support-headers)
+target_link_libraries(orc-rt-bedrock-objects
+  PUBLIC orc-rt-support-headers
+  PRIVATE orc-rt-internal-headers)
 
 # Apply RTTI and exceptions compile flags
 target_compile_options(orc-rt-bedrock-objects PRIVATE ${ORC_RT_COMPILE_FLAGS})

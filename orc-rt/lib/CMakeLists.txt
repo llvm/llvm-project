@@ -1,3 +1,6 @@
+# Internal headers must be configured first; libraries link them PRIVATEly.
+add_subdirectory(include)
+
 # Support must be configured first: Bedrock embeds its objects.
 add_subdirectory(support)
 add_subdirectory(bedrock)

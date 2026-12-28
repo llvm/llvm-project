@@ -20,7 +20,9 @@ set_target_properties(orc-rt-connect-objects PROPERTIES
   VISIBILITY_INLINES_HIDDEN ON
 )
 
-target_link_libraries(orc-rt-connect-objects PUBLIC orc-rt-support-headers)
+target_link_libraries(orc-rt-connect-objects
+  PUBLIC orc-rt-support-headers
+  PRIVATE orc-rt-internal-headers)
 
 # Apply RTTI and exceptions compile flags
 target_compile_options(orc-rt-connect-objects PRIVATE ${ORC_RT_COMPILE_FLAGS})

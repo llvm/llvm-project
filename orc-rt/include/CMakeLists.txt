@@ -1,9 +1,6 @@
 # Public headers are attached per library via FILE_SET HEADERS and installed
-# with the runtime. Headers under orc-rt-internal/ are attached as PRIVATE file
-# sets and are never installed.
-#
-# An installed header must not include an internal one, or the installed tree
-# won't compile.
+# with the runtime. Internal headers live under orc-rt/lib/include/ instead of
+# this directory so public consumers cannot include them.
 
 # --- Support ---
 target_sources(orc-rt-support-headers
@@ -60,27 +57,6 @@ target_sources(orc-rt-support-headers
       ${CMAKE_CURRENT_BINARY_DIR}/orc-rt-c/config.h
 )
 
-target_sources(orc-rt-support-objects
-  PRIVATE
-    FILE_SET private_headers
-    TYPE HEADERS
-    BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}
-    FILES
-      orc-rt-internal/support/Endian.h
-      orc-rt-internal/support/Environment.h
-      orc-rt-internal/support/StringExtras.h
-      orc-rt-internal/support/host/CacheControl.h
-      orc-rt-internal/support/host/Errno.h
-)
-if(WIN32)
-  target_sources(orc-rt-support-objects
-    PRIVATE
-      FILE_SET private_headers
-      FILES
-        orc-rt-internal/support/host/WinErrorToORCError.h
-  )
-endif()
-
 # --- Bedrock ---
 target_sources(orc-rt-bedrock
   PUBLIC
@@ -119,21 +95,6 @@ target_sources(orc-rt-bedrock
       orc-rt/bedrock/sys/posix/LoaderEngineDlfcnAdapter.h
 )
 
-target_sources(orc-rt-bedrock-objects
-  PRIVATE
-    FILE_SET private_headers
-    TYPE HEADERS
-    BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}
-    FILES
-      orc-rt-internal/bedrock/GDBJITRegistrar.h
-      orc-rt-internal/bedrock/TargetDetails.h
-      orc-rt-internal/bedrock/host/CPUFeatures.h
-      orc-rt-internal/bedrock/host/DynamicLibrary.h
-      orc-rt-internal/bedrock/host/Memory.h
-      orc-rt-internal/bedrock/host/PageSize.h
-      orc-rt-internal/bedrock/host/TargetTriple.h
-)
-
 if(ORC_RT_TARGET_POSIX)
   target_sources(orc-rt-bedrock
     PUBLIC
@@ -141,12 +102,6 @@ if(ORC_RT_TARGET_POSIX)
       FILES
         orc-rt-c/bedrock/host/posix/dlfcn-host.h
         orc-rt/bedrock/sps/DWARFEHFrameRegistrarSPSCI.h
-  )
-  target_sources(orc-rt-bedrock-objects
-    PRIVATE
-      FILE_SET private_headers
-      FILES
-        orc-rt-internal/bedrock/host/posix/DWARFEHFrameRegistrar.h
   )
 endif()
 
@@ -156,12 +111,6 @@ if(APPLE)
       FILE_SET HEADERS
       FILES
         orc-rt/bedrock/sps/StandaloneMachOUnwindInfoRegistrarSPSCI.h
-  )
-  target_sources(orc-rt-bedrock-objects
-    PRIVATE
-      FILE_SET private_headers
-      FILES
-        orc-rt-internal/bedrock/host/darwin/StandaloneMachOUnwindInfoRegistrar.h
   )
 endif()
 
@@ -200,16 +149,6 @@ if(TARGET orc-rt-connect-tcp)
   )
 endif()
 
-# --- Tools ---
-target_sources(ogre
-  PRIVATE
-    FILE_SET private_headers
-    TYPE HEADERS
-    BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}
-    FILES
-      orc-rt-internal/tools/OptionParser.h
-)
-
 # LLVM prefers explicit file lists over globs, so use a glob only to verify
 # that the installed public headers stay in sync with disk.
 get_property(_install_targets GLOBAL PROPERTY ORC_RT_INSTALL_TARGETS)
@@ -235,7 +174,6 @@ file(GLOB_RECURSE ORC_RT_DISK_INCLUDES
   RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
   CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
-list(FILTER ORC_RT_DISK_INCLUDES EXCLUDE REGEX "^orc-rt-internal/")
 
 if(NOT ORC_RT_TARGET_POSIX)
   list(REMOVE_ITEM ORC_RT_DISK_INCLUDES

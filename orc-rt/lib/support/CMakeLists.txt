@@ -6,7 +6,7 @@
 # weight it may have to carry. Host wrappers with out-of-line implementations
 # belong to Bedrock, which SPIRE reaches through the C API instead. Where a
 # host wrapper is small enough to inline, it becomes a header under
-# include/orc-rt-internal/support/ (see support/host/CacheControl.h,
+# lib/include/orc-rt-internal/support/ (see support/host/CacheControl.h,
 # support/host/Errno.h and support/Environment.h).
 
 set(ORC_RT_SUPPORT_SOURCES
@@ -37,7 +37,9 @@ set_target_properties(orc-rt-support-objects PROPERTIES
   VISIBILITY_INLINES_HIDDEN ON
 )
 
-target_link_libraries(orc-rt-support-objects PUBLIC orc-rt-support-headers)
+target_link_libraries(orc-rt-support-objects
+  PUBLIC orc-rt-support-headers
+  PRIVATE orc-rt-internal-headers)
 
 # Apply RTTI and exceptions compile flags
 target_compile_options(orc-rt-support-objects PRIVATE ${ORC_RT_COMPILE_FLAGS})
