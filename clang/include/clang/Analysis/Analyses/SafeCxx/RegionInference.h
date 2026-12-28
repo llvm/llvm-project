@@ -128,13 +128,14 @@ public:
   unsigned getNumPoints() const { return NumPoints; }
   PointId point(Location L) const { return BlockStart[L.Block] + L.Index; }
   Location location(PointId P) const;
+  /// The statement at \p P, or null where a block's terminator is.
+  const Statement *statementAt(PointId P) const {
+    Location L = location(P);
+    const auto &Statements = B.Blocks[L.Block].Statements;
+    return L.Index < Statements.size() ? &Statements[L.Index] : nullptr;
+  }
 
-  /// The region that outlives every other: 'static.
-  RegionId getStaticRegion() const { return StaticRegion; }
   unsigned getNumRegions() const { return RegionValues.size(); }
-  /// Whether \p R is a region of the signature: its value is every point of
-  /// the body.
-  bool isUniversal(RegionId R) const { return Universal.test(R); }
   /// The points of region \p R.
   const llvm::BitVector &getRegionValue(RegionId R) const {
     return RegionValues[R];
@@ -167,9 +168,7 @@ public:
   /// The successors of point \p P in the control flow graph.
   void getSuccessors(PointId P, llvm::SmallVectorImpl<PointId> &Succs) const;
   /// The source location of the statement or terminator at \p P.
-  SourceLocation getSourceLocation(PointId P) const {
-    return locationOf(location(P));
-  }
+  SourceLocation getSourceLocation(PointId P) const;
 
   llvm::ArrayRef<OutlivesConstraint> getConstraints() const {
     return Constraints;
@@ -253,14 +252,13 @@ private:
       ParamUniversals;
 
   friend class ConstraintBuilder;
+  friend class UniversalRegionBuilder;
 
   RegionId newRegion();
-  void createUniversalRegions();
   /// The universal region of lifetime parameter \p Index of \p Binder, the
   /// function or a function it is in, or none.
   std::optional<unsigned> paramUniversal(const FunctionDecl *Binder,
                                          unsigned Index) const;
-  SourceLocation locationOf(Location L) const;
   void computeLiveness();
   void addLivenessToRegions();
   void solve();

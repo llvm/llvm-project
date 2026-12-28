@@ -213,13 +213,10 @@ public:
           RD->getDefinition()->hasTrivialDefaultConstructor())
         continue;
       Path Whole;
-      Whole.Local = Paths[I].Local;
-      Whole.Parent = I;
       Whole.IsWhole = true;
       Whole.Type = Paths[I].Type;
       Whole.Expanded = true;
-      Paths.push_back(std::move(Whole));
-      Paths[I].Children.push_back(Paths.size() - 1);
+      addChild(I, std::move(Whole));
     }
   }
 
@@ -272,6 +269,15 @@ private:
   bool Frozen = false;
   LocalId This = 0;
 
+  /// Adds \p C to the parts of \p Parent.
+  unsigned addChild(unsigned Parent, Path C) {
+    C.Local = Paths[Parent].Local;
+    C.Parent = Parent;
+    Paths.push_back(std::move(C));
+    Paths[Parent].Children.push_back(Paths.size() - 1);
+    return Paths.size() - 1;
+  }
+
   /// The path of element \p Offset of the array path \p Parent, created
   /// (with the parent's rest path) on first use.
   std::optional<unsigned> element(unsigned Parent, uint64_t Offset) {
@@ -283,26 +289,18 @@ private:
                               : Paths[Parent].Type->getAsArrayTypeUnsafe();
     if (Frozen || !AT)
       return std::nullopt;
-    LocalId L = Paths[Parent].Local;
     if (Paths[Parent].Children.empty()) {
       Path Rest;
-      Rest.Local = L;
-      Rest.Parent = Parent;
       Rest.IsRest = true;
       Rest.Type = Paths[Parent].Type;
       Rest.Expanded = true;
-      Paths.push_back(std::move(Rest));
-      Paths[Parent].Children.push_back(Paths.size() - 1);
+      addChild(Parent, std::move(Rest));
     }
     Path C;
-    C.Local = L;
-    C.Parent = Parent;
     C.IsElement = true;
     C.Offset = Offset;
     C.Type = AT->getElementType();
-    Paths.push_back(std::move(C));
-    Paths[Parent].Children.push_back(Paths.size() - 1);
-    return Paths.size() - 1;
+    return addChild(Parent, std::move(C));
   }
 
   /// The path of the payload \p Proj in the storage union \p Parent of a choice,
@@ -319,13 +317,9 @@ private:
     if (!Choice || !Choice->isChoice())
       return std::nullopt;
     Path C;
-    C.Local = Paths[Parent].Local;
-    C.Parent = Parent;
     C.Field = Proj.Member;
     C.Type = Proj.Member->getType();
-    Paths.push_back(std::move(C));
-    Paths[Parent].Children.push_back(Paths.size() - 1);
-    return Paths.size() - 1;
+    return addChild(Parent, std::move(C));
   }
 
   std::optional<unsigned> child(unsigned Parent, const Projection &Proj) {
@@ -347,15 +341,11 @@ private:
     if (!RD || RD->isUnion() || !RD->hasDefinition())
       return;
     RD = RD->getDefinition();
-    LocalId L = Paths[P].Local;
     auto AddBase = [&](const CXXBaseSpecifier &BS) {
       Path C;
-      C.Local = L;
-      C.Parent = P;
       C.Base = BS.getType()->getAsCXXRecordDecl();
       C.Type = BS.getType();
-      Paths.push_back(std::move(C));
-      Paths[P].Children.push_back(Paths.size() - 1);
+      addChild(P, std::move(C));
     };
     // Virtual bases are parts of the complete object. The constructor of an
     // abstract class doesn't initialize them.
@@ -369,12 +359,9 @@ private:
       if (F->isSafeCxxPhantomData() || F->isUnnamedBitField())
         continue;
       Path C;
-      C.Local = L;
-      C.Parent = P;
       C.Field = F;
       C.Type = F->getType();
-      Paths.push_back(std::move(C));
-      Paths[P].Children.push_back(Paths.size() - 1);
+      addChild(P, std::move(C));
     }
   }
 };
@@ -469,6 +456,13 @@ private:
   /// prefix is read to reach it.
   void write(State &S, const Place &P, SourceLocation Loc);
   void apply(State &S, const Statement &St);
+  void applyAssign(State &S, const Statement &St);
+  void applyDrop(State &S, const Statement &St);
+  /// The object whose address \p RV is may be given its value through it.
+  void initializeThroughAddress(State &S, const Rvalue &RV, SourceLocation Loc);
+  void useAssignedObject(const State &S, const Place &Dest, SourceLocation Loc);
+  /// Takes the values of those of \p Operands that are moved.
+  void moveOut(State &S, llvm::ArrayRef<Operand> Operands);
   void applyTerminator(const State &S, const Terminator &T);
   std::string nameOf(unsigned Path) const;
 };
@@ -677,14 +671,14 @@ InitChecker::Origin InitChecker::originAt(const Statement &St, unsigned Path,
     return St.Target.Local == Paths[Path].Local ? Origin::Fresh : Origin::None;
   case Statement::Drop: {
     // An assignment's drop of the old value is part of the assignment.
-    if (isa_and_nonnull<BinaryOperator>(St.Origin))
+    if (St.isAssignmentDrop())
       return Origin::None;
     unsigned P = Paths.lookup(St.Target, Owned);
     if (!Owned || !overlaps(P, Path))
       return Origin::None;
     // The drops at the end of a scope come with the end of the storage.
-    const auto *UO = dyn_cast_or_null<UnaryOperator>(St.Origin);
-    if (!UO || UO->getOpcode() != UO_Drp)
+    const UnaryOperator *UO = St.getDrpExpr();
+    if (!UO)
       return Origin::Fresh;
     M.Loc = UO->getOperatorLoc();
     M.Dropped = true;
@@ -825,126 +819,129 @@ void InitChecker::write(State &S, const Place &P, SourceLocation Loc) {
   use(S, P, Loc);
 }
 
-void InitChecker::apply(State &S, const Statement &St) {
-  SourceLocation Loc = St.Loc;
-  auto MoveOut = [&](const Operand &O) {
+void InitChecker::moveOut(State &S, llvm::ArrayRef<Operand> Operands) {
+  for (const Operand &O : Operands) {
     if (O.K != Operand::Move)
-      return;
+      continue;
     bool Owned;
     unsigned Path = Paths.lookup(O.P, Owned);
     if (Owned)
       kill(S, Path);
-  };
-
-  switch (St.K) {
-  case Statement::Assign: {
-    const Rvalue &RV = St.Value;
-    for (const Operand &O : RV.Operands)
-      useOperand(S, O, Loc);
-    bool InitializesThroughAddress = false;
-    switch (RV.K) {
-    case Rvalue::Borrow:
-    case Rvalue::SharedBorrow:
-      if (!RV.Shallow)
-        use(S, RV.P, Loc);
-      break;
-    case Rvalue::AddressOf:
-      // A mutable address taken in unsafe code may be used to initialize
-      // the object (an out-parameter), so it isn't a read and the object
-      // counts as initialized from here on. The address of an element of an
-      // owned array (a buffer to be filled) initializes the array. The
-      // object under construction as a whole is not filled in that way: its
-      // address reaches members that need to be initialized already.
-      if (RV.Initializes && !(Paths.Self >= 0 && RV.P.Local == B.This &&
-                              RV.P.Projections.size() == 1))
-        InitializesThroughAddress = true;
-      else
-        use(S, RV.P, Loc);
-      break;
-    default:
-      break;
-    }
-    for (const Operand &O : RV.Operands)
-      MoveOut(O);
-    if (InitializesThroughAddress) {
-      bool Owned, Element;
-      int OuterArray;
-      unsigned Path = Paths.lookup(RV.P, Owned, &Element, &OuterArray);
-      if (Owned || Element) {
-        for (const Projection &Proj : RV.P.Projections)
-          if (Proj.K == Projection::Index)
-            usePath(S, Proj.IndexLocal, Loc);
-        // An assignment operator writes the object as a built-in
-        // assignment does: into an element only of an array that was
-        // initialized as a whole.
-        if (RV.Assigns)
-          write(S, RV.P, Loc);
-        else
-          gen(S, OuterArray >= 0 ? unsigned(OuterArray) : Path);
-      } else {
-        use(S, RV.P, Loc);
-      }
-    }
-    // An assignment to a member with a destructor destroys the member's old
-    // value. In an object that holds no value (it was relocated as a whole,
-    // or never initialized) there is none, and the object's drop flag is
-    // for the whole object: the assignment is a use of the uninitialized
-    // object, as in Rust. A member that was itself relocated out has a drop
-    // flag of its own, and assigning to it puts a value back. Members
-    // without a destructor can be assigned one at a time, which is how a
-    // trivially default-constructed object is filled in.
-    if (const auto *BO = dyn_cast_or_null<BinaryOperator>(St.Origin);
-        BO && BO->isAssignmentOp() && BO->getLHS()->getType().isDestructedType()) {
-      bool Owned;
-      int OuterArray;
-      unsigned Path = Paths.lookup(*St.Dest, Owned, nullptr, &OuterArray);
-      // The state of a path that has members is its own: it says whether
-      // the object may have lost its value as a whole (a relocation of a
-      // member, or a value put back into one, changes only the member's).
-      if (Owned && OuterArray < 0)
-        for (int Up = Paths[Path].Parent; Up >= 0; Up = Paths[Up].Parent)
-          if (S.MaybeUninit.test(Up)) {
-            usePath(S, Up, Loc);
-            break;
-          }
-    }
-    write(S, *St.Dest, Loc);
-    return;
   }
+}
+
+void InitChecker::apply(State &S, const Statement &St) {
+  switch (St.K) {
+  case Statement::Assign:
+    applyAssign(S, St);
+    return;
   case Statement::Call:
     if (St.CalleeOperand)
-      useOperand(S, *St.CalleeOperand, Loc);
+      useOperand(S, *St.CalleeOperand, St.Loc);
     for (const Operand &O : St.Args)
-      useOperand(S, O, Loc);
-    for (const Operand &O : St.Args)
-      MoveOut(O);
+      useOperand(S, O, St.Loc);
+    moveOut(S, St.Args);
     if (St.Dest)
-      write(S, *St.Dest, Loc);
+      write(S, *St.Dest, St.Loc);
     return;
   case Statement::StorageLive:
   case Statement::StorageDead:
     kill(S, St.Target.Local);
     return;
-  case Statement::Drop: {
-    // A drop written in the source ('drp x') runs the destructor
-    // unconditionally, so the object must be initialized: a second 'drp' of
-    // the same object is a use of an uninitialized one. The drops at the end
-    // of a scope are guarded by drop flags and need no such check.
-    if (const auto *UO = dyn_cast_or_null<UnaryOperator>(St.Origin);
-        UO && UO->getOpcode() == UO_Drp)
-      use(S, St.Target, Loc);
-    // An assignment's drop of the old value happens only where there is one
-    // (CodeGen keeps drop flags); the assignment that follows decides what
-    // is initialized.
-    if (isa_and_nonnull<BinaryOperator>(St.Origin))
-      return;
-    bool Owned;
-    unsigned Path = Paths.lookup(St.Target, Owned);
-    if (Owned)
-      kill(S, Path);
+  case Statement::Drop:
+    applyDrop(S, St);
     return;
   }
+}
+
+void InitChecker::applyAssign(State &S, const Statement &St) {
+  const Rvalue &RV = St.Value;
+  for (const Operand &O : RV.Operands)
+    useOperand(S, O, St.Loc);
+  // A mutable address taken in unsafe code may be used to initialize
+  // the object (an out-parameter), so it isn't a read and the object
+  // counts as initialized from here on. The object under construction as a
+  // whole is not filled in that way: its address reaches members that need to
+  // be initialized already.
+  bool Initializes = RV.K == Rvalue::AddressOf && RV.Initializes &&
+                     !(Paths.Self >= 0 && RV.P.Local == B.This &&
+                       RV.P.Projections.size() == 1);
+  bool Reads = RV.K == Rvalue::Borrow || RV.K == Rvalue::AddressOf ||
+               (RV.K == Rvalue::SharedBorrow && !RV.Shallow);
+  if (Reads && !Initializes)
+    use(S, RV.P, St.Loc);
+  moveOut(S, RV.Operands);
+  if (Initializes)
+    initializeThroughAddress(S, RV, St.Loc);
+  if (const auto *BO = dyn_cast_or_null<BinaryOperator>(St.Origin);
+      BO && BO->isAssignmentOp() && BO->getLHS()->getType().isDestructedType())
+    useAssignedObject(S, *St.Dest, St.Loc);
+  write(S, *St.Dest, St.Loc);
+}
+
+void InitChecker::initializeThroughAddress(State &S, const Rvalue &RV,
+                                           SourceLocation Loc) {
+  bool Owned, Element;
+  int OuterArray;
+  unsigned Path = Paths.lookup(RV.P, Owned, &Element, &OuterArray);
+  if (!Owned && !Element) {
+    use(S, RV.P, Loc);
+    return;
   }
+  for (const Projection &Proj : RV.P.Projections)
+    if (Proj.K == Projection::Index)
+      usePath(S, Proj.IndexLocal, Loc);
+  // An assignment operator writes the object as a built-in
+  // assignment does: into an element only of an array that was
+  // initialized as a whole. The address of an element of an owned array (a
+  // buffer to be filled) initializes the array.
+  if (RV.Assigns)
+    write(S, RV.P, Loc);
+  else
+    gen(S, OuterArray >= 0 ? unsigned(OuterArray) : Path);
+}
+
+/// An assignment to a member with a destructor destroys the member's old
+/// value. In an object that holds no value (it was relocated as a whole,
+/// or never initialized) there is none, and the object's drop flag is
+/// for the whole object: the assignment is a use of the uninitialized
+/// object, as in Rust. A member that was itself relocated out has a drop
+/// flag of its own, and assigning to it puts a value back. Members
+/// without a destructor can be assigned one at a time, which is how a
+/// trivially default-constructed object is filled in.
+void InitChecker::useAssignedObject(const State &S, const Place &Dest,
+                                    SourceLocation Loc) {
+  bool Owned;
+  int OuterArray;
+  unsigned Path = Paths.lookup(Dest, Owned, nullptr, &OuterArray);
+  if (!Owned || OuterArray >= 0)
+    return;
+  // The state of a path that has members is its own: it says whether
+  // the object may have lost its value as a whole (a relocation of a
+  // member, or a value put back into one, changes only the member's).
+  for (int Up = Paths[Path].Parent; Up >= 0; Up = Paths[Up].Parent)
+    if (S.MaybeUninit.test(Up)) {
+      usePath(S, Up, Loc);
+      return;
+    }
+}
+
+void InitChecker::applyDrop(State &S, const Statement &St) {
+  // A drop written in the source ('drp x') runs the destructor
+  // unconditionally, so the object must be initialized: a second 'drp' of
+  // the same object is a use of an uninitialized one. The drops at the end
+  // of a scope are guarded by drop flags and need no such check.
+  if (St.getDrpExpr())
+    use(S, St.Target, St.Loc);
+  // An assignment's drop of the old value happens only where there is one
+  // (CodeGen keeps drop flags); the assignment that follows decides what
+  // is initialized.
+  if (St.isAssignmentDrop())
+    return;
+  bool Owned;
+  unsigned Path = Paths.lookup(St.Target, Owned);
+  if (Owned)
+    kill(S, Path);
 }
 
 void InitChecker::applyTerminator(const State &S, const Terminator &T) {

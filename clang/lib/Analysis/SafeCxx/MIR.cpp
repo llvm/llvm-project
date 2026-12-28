@@ -352,6 +352,15 @@ void Body::print(llvm::raw_ostream &OS, const ASTContext &Ctx) const {
 
 void Body::dump(const ASTContext &Ctx) const { print(llvm::errs(), Ctx); }
 
+bool Statement::isAssignmentDrop() const {
+  return K == Drop && isa_and_nonnull<BinaryOperator>(Origin);
+}
+
+const UnaryOperator *Statement::getDrpExpr() const {
+  const auto *UO = dyn_cast_or_null<UnaryOperator>(Origin);
+  return K == Drop && UO && UO->getOpcode() == UO_Drp ? UO : nullptr;
+}
+
 QualType safecxx::mir::getProjectedType(QualType T, const Projection &Proj) {
   switch (Proj.K) {
   case Projection::Field:

@@ -320,6 +320,12 @@ struct Statement {
   /// duration. That happens once however often control passes it, so it
   /// doesn't overwrite a value that a borrow refers to.
   bool InitializesNonLocal = false;
+
+  /// Whether this destroys the old value of an object that an assignment gives
+  /// a new one.
+  bool isAssignmentDrop() const;
+  /// The 'drp' that this carries out, or null.
+  const UnaryOperator *getDrpExpr() const;
 };
 
 struct Terminator {
@@ -388,14 +394,14 @@ public:
 /// are added here.
 bool isModelled(const ASTContext &Ctx, const Stmt *S);
 
-/// Lowers the definition of \p FD, whose body is \p FnBody (\p FD must not
-/// be in a dependent context), to MIR. The body is passed separately because
-/// Sema checks a definition before attaching its body. Returns null if Clang
-/// can't build a CFG for it.
 /// Whether \p L stands for a thread_local variable, or for a temporary that
 /// lives as long as one.
 bool isThreadLocal(const Local &L);
 
+/// Lowers the definition of \p FD, whose body is \p FnBody (\p FD must not
+/// be in a dependent context), to MIR. The body is passed separately because
+/// Sema checks a definition before attaching its body. Returns null if Clang
+/// can't build a CFG for it.
 std::unique_ptr<Body> buildMIR(ASTContext &Ctx, const FunctionDecl *FD,
                                Stmt *FnBody);
 

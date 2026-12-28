@@ -192,37 +192,11 @@ static bool isBehindSharedBorrow(const Body &B, const Place &P) {
   for (const Projection &Proj : P.Projections) {
     if (T.isNull())
       return false;
-    switch (Proj.K) {
-    case Projection::Deref:
-      if (const auto *BT = T->getAs<BorrowType>()) {
-        if (BT->getPointeeType().isConstQualified())
-          return true;
-        T = BT->getPointeeType();
-      } else if (T->isPointerType() || T->isReferenceType()) {
-        T = T->getPointeeType();
-      } else {
-        T = QualType();
-      }
-      break;
-    case Projection::Field:
-      T = Proj.Member->getType();
-      break;
-    case Projection::Base:
-      T = getProjectedType(T, Proj);
-      break;
-    case Projection::Subslice:
-      // The elements have the same type as those of the array or slice.
-      break;
-    case Projection::Index:
-    case Projection::ConstantIndex:
-      if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
-        T = AT->getElementType();
-      else if (const auto *ST = T->getAs<SafeCxxSliceType>())
-        T = ST->getElementType();
-      else
-        T = QualType();
-      break;
-    }
+    if (Proj.K == Projection::Deref)
+      if (const auto *BT = T->getAs<BorrowType>();
+          BT && BT->getPointeeType().isConstQualified())
+        return true;
+    T = getProjectedType(T, Proj);
   }
   return false;
 }
@@ -257,43 +231,20 @@ static bool isImmutableThroughSharedBorrow(const Body &B, const Place &P) {
   for (const Projection &Proj : P.Projections) {
     if (T.isNull())
       return false;
-    switch (Proj.K) {
-    case Projection::Deref:
-      if (const auto *BT = T->getAs<BorrowType>()) {
-        if (BT->getPointeeType().isConstQualified())
-          Shared = true;
-        T = BT->getPointeeType();
-      } else if (T->isPointerType() || T->isReferenceType()) {
-        // The implicit object of a const member function is a shared borrow
-        // of it.
-        Shared = IsThis && T->isPointerType() &&
-                 T->getPointeeType().isConstQualified();
-        T = T->getPointeeType();
-      } else {
-        return false;
-      }
-      break;
-    case Projection::Field:
-      if (Proj.Member->isMutable())
-        Shared = false;
-      T = Proj.Member->getType();
-      break;
-    case Projection::Base:
-      T = getProjectedType(T, Proj);
-      break;
-    case Projection::Subslice:
-      // The elements have the same type as those of the array or slice.
-      break;
-    case Projection::Index:
-    case Projection::ConstantIndex:
-      if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
-        T = AT->getElementType();
-      else if (const auto *ST = T->getAs<SafeCxxSliceType>())
-        T = ST->getElementType();
-      else
-        return false;
-      break;
+    QualType Next = getProjectedType(T, Proj);
+    if (Next.isNull())
+      return false;
+    if (Proj.K == Projection::Field && Proj.Member->isMutable()) {
+      Shared = false;
+    } else if (Proj.K == Projection::Deref) {
+      // The implicit object of a const member function is a shared borrow
+      // of it.
+      if (!T->isBorrowType())
+        Shared = IsThis && T->isPointerType() && Next.isConstQualified();
+      else if (Next.isConstQualified())
+        Shared = true;
     }
+    T = Next;
     IsThis = false;
   }
   return Shared;
@@ -336,8 +287,11 @@ private:
   llvm::DenseMap<PointId, llvm::SmallVector<LoanId, 1>> Activations;
 
   void findActivations(LoanId L);
-  /// Checks the activations of two-phase loans at \p P.
-  void activate(PointId P);
+  /// Gathers what each reachable point accesses in Accesses and calls \p F: for
+  /// each two-phase borrow it activates, with that loan, then for the statement
+  /// or terminator itself.
+  void
+  forEachAccessSet(llvm::function_ref<void(PointId, std::optional<LoanId>)> F);
   bool isReserved(LoanId L, PointId P) const {
     auto It = Reserved.find(L);
     return It != Reserved.end() && It->second.test(P);
@@ -456,8 +410,7 @@ void Checker::collect(const Statement &S) {
     break;
   case Statement::Drop:
     // The drop of the old value by an assignment is reported as the write.
-    add(isa_and_nonnull<BinaryOperator>(S.Origin) ? BorrowConflict::Write
-                                                   : BorrowConflict::Drop,
+    add(S.isAssignmentDrop() ? BorrowConflict::Write : BorrowConflict::Drop,
         S.Target, Depth::Drop, Loc);
     break;
   case Statement::StorageLive:
@@ -526,18 +479,11 @@ void Checker::findUse(LoanId L, PointId From, bool IncludeFrom,
       if (Holds.test(R))
         Carriers.set(I);
 
-  auto StatementAt = [&](PointId P) -> const Statement * {
-    Location L = RI.location(P);
-    const BasicBlock &Block = B.Blocks[L.Block];
-    return L.Index < Block.Statements.size() ? &Block.Statements[L.Index]
-                                             : nullptr;
-  };
   // The drop of an assignment's old value comes before the assignment
   // itself, which isn't a later use worth showing.
   const Stmt *Assignment = nullptr;
-  const Statement *At = StatementAt(From);
-  if (At && At->K == Statement::Drop &&
-      isa_and_nonnull<BinaryOperator>(At->Origin))
+  const Statement *At = RI.statementAt(From);
+  if (At && At->isAssignmentDrop())
     Assignment = At->Origin;
 
   // Search forward from the access, within the loan's region.
@@ -556,13 +502,12 @@ void Checker::findUse(LoanId L, PointId From, bool IncludeFrom,
       continue;
     Seen.set(P);
     Uses.clear();
-    if (const Statement *S = StatementAt(P);
+    if (const Statement *S = RI.statementAt(P);
         !Assignment || !S || S->Origin != Assignment)
       RI.getUses(P, Uses);
     // The return terminator reads the return slot; the statement that
     // wrote it is the use worth showing, and it comes earlier.
-    bool IsReturn = RI.location(P).Index ==
-                        B.Blocks[RI.location(P).Block].Statements.size() &&
+    bool IsReturn = !RI.statementAt(P) &&
                     B.Blocks[RI.location(P).Block].Term.K == Terminator::Return;
     for (LocalId U : Uses)
       if (Carriers.test(U) && !(IsReturn && U == 0)) {
@@ -576,49 +521,8 @@ void Checker::findUse(LoanId L, PointId From, bool IncludeFrom,
   }
 }
 
-void Checker::run() {
-  for (BlockId BB = 0; BB < B.Blocks.size(); ++BB) {
-    const BasicBlock &Block = B.Blocks[BB];
-    if (!Block.Reachable)
-      continue;
-    for (unsigned I = 0; I < Block.Statements.size(); ++I) {
-      PointId P = RI.point({BB, I});
-      activate(P);
-      Accesses.clear();
-      collect(Block.Statements[I]);
-      checkMutability(P);
-      check(P);
-    }
-    PointId P = RI.point({BB, (unsigned)Block.Statements.size()});
-    activate(P);
-    Accesses.clear();
-    if (Block.Term.Condition)
-      addOperand(*Block.Term.Condition, Block.Term.Loc);
-    check(P);
-  }
-}
-
-void Checker::activate(PointId P) {
-  auto It = Activations.find(P);
-  if (It == Activations.end())
-    return;
-  for (LoanId L : It->second) {
-    const Loan &Ln = RI.getLoans()[L];
-    Accesses.clear();
-    add(BorrowConflict::MutableBorrow, Ln.P, Depth::Deep, Ln.Loc);
-    check(P, L);
-  }
-}
-
-void Checker::forEachInvalidation(
-    llvm::function_ref<void(PointId, LoanId)> F) {
-  unsigned NumLoans = RI.getLoans().size();
-  auto Invalidate = [&](PointId P, std::optional<LoanId> Except) {
-    for (const Access &A : Accesses)
-      for (LoanId L = 0; L < NumLoans; ++L)
-        if (!Ignored.test(L) && L != Except && conflicts(A, L, P))
-          F(P, L);
-  };
+void Checker::forEachAccessSet(
+    llvm::function_ref<void(PointId, std::optional<LoanId>)> F) {
   for (BlockId BB = 0; BB < B.Blocks.size(); ++BB) {
     const BasicBlock &Block = B.Blocks[BB];
     if (!Block.Reachable)
@@ -629,19 +533,37 @@ void Checker::forEachInvalidation(
       // place, which conflicts with the other loans.
       if (auto It = Activations.find(P); It != Activations.end())
         for (LoanId L : It->second) {
+          const Loan &Ln = RI.getLoans()[L];
           Accesses.clear();
-          add(BorrowConflict::MutableBorrow, RI.getLoans()[L].P, Depth::Deep,
-              RI.getLoans()[L].Loc);
-          Invalidate(P, L);
+          add(BorrowConflict::MutableBorrow, Ln.P, Depth::Deep, Ln.Loc);
+          F(P, L);
         }
       Accesses.clear();
       if (I < Block.Statements.size())
         collect(Block.Statements[I]);
       else if (Block.Term.Condition)
         addOperand(*Block.Term.Condition, Block.Term.Loc);
-      Invalidate(P, std::nullopt);
+      F(P, std::nullopt);
     }
   }
+}
+
+void Checker::run() {
+  forEachAccessSet([&](PointId P, std::optional<LoanId> Activated) {
+    if (!Activated)
+      checkMutability(P);
+    check(P, Activated);
+  });
+}
+
+void Checker::forEachInvalidation(llvm::function_ref<void(PointId, LoanId)> F) {
+  unsigned NumLoans = RI.getLoans().size();
+  forEachAccessSet([&](PointId P, std::optional<LoanId> Activated) {
+    for (const Access &A : Accesses)
+      for (LoanId L = 0; L < NumLoans; ++L)
+        if (!Ignored.test(L) && L != Activated && conflicts(A, L, P))
+          F(P, L);
+  });
 }
 
 void safecxx::mir::forEachInvalidation(
