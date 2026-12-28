@@ -66,9 +66,10 @@ using namespace llvm;
 //
 // Since the total stack size is unknown on LowerFormalArguments, all
 // stack references (ObjectOffset) created to reference the function
-// arguments, are negative numbers. This way, on eliminateFrameIndex it's
-// possible to detect those references and the offsets are adjusted to
-// their real location.
+// arguments, are positive numbers relative to the stack pointer at the
+// calling point. Later, during eliminateFrameIndex, the stack size is 
+// added to the offsets, making them the final location relative to the
+// stack pointer after stack allocation.
 //
 //===----------------------------------------------------------------------===//
 
