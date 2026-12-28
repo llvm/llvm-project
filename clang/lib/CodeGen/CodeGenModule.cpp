@@ -34,10 +34,12 @@
 #include "clang/AST/CharUnits.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/DeclFriend.h"
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/HLSLResource.h"
 #include "clang/AST/Mangle.h"
+#include "clang/AST/ODRHash.h"
 #include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/AST/StmtVisitor.h"
 #include "clang/Basic/Builtins.h"
@@ -52,6 +54,7 @@
 #include "clang/CodeGen/ConstantInitBuilder.h"
 #include "clang/CodeGenUtils/ModuleUtils.h"
 #include "clang/Lex/Preprocessor.h"
+#include "clang/UnifiedSymbolResolution/USRGeneration.h"
 #include "llvm/ABI/IRTypeMapper.h"
 #include "llvm/ABI/TargetInfo.h"
 #include "llvm/ADT/APFloat.h"
@@ -89,6 +92,56 @@
 
 using namespace clang;
 using namespace CodeGen;
+
+namespace {
+// ODRHash profiles a concept reference by name. Also record which declaration
+// was selected: A::C and B::C can constrain distinct overloads of the same
+// function template. Use its USR so namespace aliases keep the same identity.
+class OdrConstraintConcepts
+    : public RecursiveASTVisitor<OdrConstraintConcepts> {
+  llvm::raw_ostream &OS;
+
+public:
+  explicit OdrConstraintConcepts(llvm::raw_ostream &OS) : OS(OS) {}
+
+  bool VisitConceptSpecializationExpr(ConceptSpecializationExpr *E) {
+    const ConceptDecl *CD = E->getConceptDecl();
+    SmallString<128> USR;
+    if (CD->getASTContext().hasLostModuleOwnership(CD) ||
+        index::generateUSRForDecl(CD, USR))
+      return false;
+    OS << "@concept=" << USR.size() << ':' << USR;
+    if (const Module *M = CD->getOwningModuleForLinkage()) {
+      StringRef Mod = M->getPrimaryModuleInterfaceName();
+      OS << "@owner=" << Mod.size() << ':' << Mod;
+    }
+    return true;
+  }
+};
+
+unsigned computeOdrTabHash(const Decl *D) {
+  ODRHash Hash;
+
+  if (const auto *CRD = dyn_cast<CXXRecordDecl>(D)) {
+    Hash.AddCXXRecordDecl(CRD, ODRHash::HashMode::TypeLayout);
+  } else if (const auto *ED = dyn_cast<EnumDecl>(D)) {
+    Hash.AddEnumDecl(ED, ODRHash::HashMode::TypeLayout);
+  } else {
+    llvm_unreachable("unsupported ODR table decl kind");
+  }
+  return Hash.CalculateHash();
+}
+
+unsigned getFullOdrHash(Decl *D) {
+  if (auto *FD = dyn_cast<FunctionDecl>(D))
+    return FD->getODRHash();
+  if (auto *CRD = dyn_cast<CXXRecordDecl>(D))
+    return CRD->getODRHash();
+  if (auto *ED = dyn_cast<EnumDecl>(D))
+    return ED->getODRHash();
+  llvm_unreachable("unsupported full ODR table decl kind");
+}
+} // namespace
 
 static const char AnnotationSection[] = "llvm.metadata";
 static constexpr auto ErrnoTBAAMDName = "llvm.errno.tbaa";
@@ -1235,7 +1288,49 @@ CodeGenModule::StackProtectorAttribute(const Decl *D) const {
   return std::nullopt;
 }
 
+void CodeGenModule::EmitODRTable() {
+  if (!CodeGenOpts.OdrTypeCheck && !CodeGenOpts.OdrCheck)
+    return;
+  llvm::LLVMContext &Context = getLLVMContext();
+  for (const auto &Entry : OdrTab) {
+    llvm::MDNode *MDN = llvm::MDNode::get(
+        Context, {llvm::MDString::get(Context, Entry.first()),
+                  llvm::MDString::get(Context, std::get<0>(Entry.second)),
+                  llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(
+                      Int32Ty, std::get<1>(Entry.second))),
+                  llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(
+                      Int32Ty, std::get<2>(Entry.second))),
+                  llvm::MDString::get(Context, std::get<3>(Entry.second))});
+    TheModule
+        .getOrInsertNamedMetadata(CodeGenOpts.OdrCheck ? "llvm.odrtab.full"
+                                                       : "llvm.odrtab")
+        ->addOperand(MDN);
+  }
+}
+
 void CodeGenModule::Release() {
+  if (CodeGenOpts.OdrCheck || CodeGenOpts.OdrTypeCheck) {
+    // PCH definitions, nested enums and unused templates need not reach
+    // EmitTopLevelDecl. Collect text and PCH definitions through the same walk.
+    auto Collect = [&](auto &&Self, DeclContext *DC) -> void {
+      for (Decl *D : DC->decls()) {
+        if (auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(D))
+          if (Spec->getSpecializationKind() == TSK_ImplicitInstantiation)
+            continue;
+        if (auto *Friend = dyn_cast<FriendDecl>(D)) {
+          if (auto *Target = Friend->getFriendDecl())
+            collectOdrDeclaration(Target);
+          continue;
+        }
+        collectOdrDeclaration(D);
+        if (isa<NamespaceDecl, LinkageSpecDecl, ExportDecl, CXXRecordDecl>(D))
+          Self(Self, cast<DeclContext>(D));
+        else if (auto *CTD = dyn_cast<ClassTemplateDecl>(D))
+          Self(Self, CTD->getTemplatedDecl());
+      }
+    };
+    Collect(Collect, Context.getTranslationUnitDecl());
+  }
   Module *Primary = getContext().getCurrentNamedModule();
   if (CXX20ModuleInits && Primary && !Primary->isHeaderLikeModule())
     EmitModuleInitializers(Primary);
@@ -2058,6 +2153,7 @@ void CodeGenModule::Release() {
 
   getTargetCodeGenInfo().emitTargetMetadata(*this, MangledDeclNames);
 
+  EmitODRTable();
   EmitBackendOptionsMetadata(getCodeGenOpts());
 
   // If there is device offloading code embed it in the host now.
@@ -8158,8 +8254,128 @@ void CodeGenModule::EmitDeclContext(const DeclContext *DC) {
   }
 }
 
+void CodeGenModule::collectOdrDeclaration(Decl *D) {
+  if (!CodeGenOpts.OdrCheck && !CodeGenOpts.OdrTypeCheck)
+    return;
+
+  if (auto *FTD = dyn_cast<FunctionTemplateDecl>(D)) {
+    if (!CodeGenOpts.OdrCheck)
+      return;
+    D = FTD->getTemplatedDecl();
+  } else if (auto *CTD = dyn_cast<ClassTemplateDecl>(D)) {
+    if (!CodeGenOpts.OdrCheck)
+      return;
+    D = CTD->getTemplatedDecl();
+  }
+
+  auto *ND = dyn_cast<NamedDecl>(D);
+  SourceManager &SM = Context.getSourceManager();
+  if (!ND || !ND->isExternallyVisible() ||
+      SM.isInSystemHeader(D->getLocation()) ||
+      Context.hasLostModuleOwnership(D))
+    return;
+
+  std::string NameStr;
+  llvm::raw_string_ostream Name(NameStr);
+  StringRef IRName;
+  if (auto *FD = dyn_cast<FunctionDecl>(D)) {
+    if (!CodeGenOpts.OdrCheck || !FD->isThisDeclarationADefinition())
+      return;
+    // Native independent function comparisons require a function body.
+    // PCH compares in-class methods as part of their class definition.
+    // Independent method comparisons require file lexical contexts on both
+    // sides; applying this to each record enforces that pair condition.
+    if (!FD->doesThisDeclarationHaveABody() || FD->isLateTemplateParsed() ||
+        (isa<CXXMethodDecl>(FD) &&
+         !FD->getLexicalDeclContext()->isFileContext()))
+      return;
+    // These inputs are also excluded by the native AddFunctionDecl.
+    for (const DeclContext *DC = FD; DC; DC = DC->getParent()) {
+      if (isa<ClassTemplateSpecializationDecl>(DC))
+        return;
+      if (const auto *F = dyn_cast<FunctionDecl>(DC))
+        if (F->isFunctionTemplateSpecialization())
+          return;
+    }
+    if (FD->getInstantiatedFromMemberFunction())
+      return;
+
+    if (FD->isTemplated()) {
+      const FunctionTemplateDecl *FTD = FD->getDescribedFunctionTemplate();
+      const NamedDecl *Identity = FTD ? cast<NamedDecl>(FTD) : FD;
+      SmallString<128> USR;
+      if (index::generateUSRForDecl(Identity, USR))
+        return;
+      Name << USR;
+      SmallVector<AssociatedConstraint, 2> Constraints;
+      if (FTD)
+        FTD->getAssociatedConstraints(Constraints);
+      else
+        FD->getAssociatedConstraints(Constraints);
+      if (!Constraints.empty()) {
+        ODRHash Hash;
+        for (const auto &C : Constraints)
+          Hash.AddStmt(C.ConstraintExpr);
+        Name << "@constraints=" << Hash.CalculateHash();
+        OdrConstraintConcepts Concepts(Name);
+        for (const auto &C : Constraints)
+          if (!Concepts.TraverseStmt(const_cast<Expr *>(C.ConstraintExpr)))
+            return;
+      }
+      if (const Module *M = Identity->getOwningModuleForLinkage())
+        Name << "@module=" << M->getPrimaryModuleInterfaceName();
+    } else {
+      GlobalDecl GD;
+      if (auto *CD = dyn_cast<CXXConstructorDecl>(FD))
+        GD = GlobalDecl(CD, Ctor_Complete);
+      else if (auto *DD = dyn_cast<CXXDestructorDecl>(FD))
+        GD = GlobalDecl(DD, Dtor_Complete);
+      else
+        GD = GlobalDecl(FD);
+      getCXXABI().getMangleContext().mangleName(GD, Name);
+      if (!FD->isImmediateFunction())
+        IRName = getMangledName(GD);
+    }
+  } else if (auto *RD = dyn_cast<CXXRecordDecl>(D)) {
+    if (!RD->isThisDeclarationADefinition() ||
+        (!CodeGenOpts.OdrCheck && RD->isTemplated()))
+      return;
+    // AddCXXRecordDecl skips structures inside class template specializations.
+    // Such a record must not take the primary template's checking identity.
+    if (CodeGenOpts.OdrCheck)
+      for (const DeclContext *DC = RD; DC; DC = DC->getParent())
+        if (isa<ClassTemplateSpecializationDecl>(DC))
+          return;
+    getCXXABI().getMangleContext().mangleCanonicalTypeName(
+        Context.getCanonicalTagType(RD), Name);
+  } else if (auto *ED = dyn_cast<EnumDecl>(D)) {
+    if (!ED->isCompleteDefinition() ||
+        (!ED->getIdentifier() && !ED->getTypedefNameForAnonDecl() &&
+         !ED->getDeclContext()->isRecord()))
+      return;
+    getCXXABI().getMangleContext().mangleCanonicalTypeName(
+        Context.getCanonicalTagType(ED), Name);
+  } else {
+    return;
+  }
+
+  // Repeated emission or template instantiation within a TU is not a
+  // cross-TU comparison. Keep the first selected definition and IR association.
+  if (OdrTab.count(NameStr))
+    return;
+  PresumedLoc PLoc = SM.getPresumedLoc(D->getLocation());
+  if (PLoc.isInvalid())
+    return;
+  unsigned Hash =
+      CodeGenOpts.OdrCheck ? getFullOdrHash(D) : computeOdrTabHash(D);
+  OdrTab[NameStr] =
+      std::make_tuple(PLoc.getFilename(), PLoc.getLine(), Hash, IRName);
+}
+
 /// EmitTopLevelDecl - Emit code for a single top level declaration.
 void CodeGenModule::EmitTopLevelDecl(Decl *D) {
+  // Check definitions independently of whether they generate IR.
+  collectOdrDeclaration(D);
   // Ignore dependent declarations.
   if (D->isTemplated())
     return;
@@ -8171,12 +8387,14 @@ void CodeGenModule::EmitTopLevelDecl(Decl *D) {
   switch (D->getKind()) {
   case Decl::CXXConversion:
   case Decl::CXXMethod:
-  case Decl::Function:
-    EmitGlobal(cast<FunctionDecl>(D));
+  case Decl::Function: {
+    auto *FD = cast<FunctionDecl>(D);
+    EmitGlobal(FD);
     // Always provide some coverage mapping
     // even for the functions that aren't emitted.
     AddDeferredUnusedCoverageMapping(D);
     break;
+  }
 
   case Decl::CXXDeductionGuide:
     // Function-like, but does not result in code emission.
