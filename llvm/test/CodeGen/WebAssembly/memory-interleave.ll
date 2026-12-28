@@ -5160,39 +5160,39 @@ define hidden void @argb_to_uv_matrix_row(ptr noundef readonly captures(none) %a
 ; CHECK-NEXT:    local.get 5
 ; CHECK-NEXT:    i32.const 32
 ; CHECK-NEXT:    i32.add
-; CHECK-NEXT:    v128.load8_splat 0
-; CHECK-NEXT:    i16x8.extend_low_i8x16_s
+; CHECK-NEXT:    i32.load8_s 0
+; CHECK-NEXT:    i16x8.splat
 ; CHECK-NEXT:    local.set 16
 ; CHECK-NEXT:    local.get 5
 ; CHECK-NEXT:    v128.load16_splat 128
 ; CHECK-NEXT:    local.set 17
 ; CHECK-NEXT:    local.get 5
-; CHECK-NEXT:    v128.load8_splat 67
-; CHECK-NEXT:    i16x8.extend_low_i8x16_s
+; CHECK-NEXT:    i32.load8_s 67
+; CHECK-NEXT:    i16x8.splat
 ; CHECK-NEXT:    local.set 18
 ; CHECK-NEXT:    local.get 5
-; CHECK-NEXT:    v128.load8_splat 66
-; CHECK-NEXT:    i16x8.extend_low_i8x16_s
+; CHECK-NEXT:    i32.load8_s 66
+; CHECK-NEXT:    i16x8.splat
 ; CHECK-NEXT:    local.set 19
 ; CHECK-NEXT:    local.get 5
-; CHECK-NEXT:    v128.load8_splat 65
-; CHECK-NEXT:    i16x8.extend_low_i8x16_s
+; CHECK-NEXT:    i32.load8_s 65
+; CHECK-NEXT:    i16x8.splat
 ; CHECK-NEXT:    local.set 20
 ; CHECK-NEXT:    local.get 5
-; CHECK-NEXT:    v128.load8_splat 64
-; CHECK-NEXT:    i16x8.extend_low_i8x16_s
+; CHECK-NEXT:    i32.load8_s 64
+; CHECK-NEXT:    i16x8.splat
 ; CHECK-NEXT:    local.set 21
 ; CHECK-NEXT:    local.get 5
-; CHECK-NEXT:    v128.load8_splat 35
-; CHECK-NEXT:    i16x8.extend_low_i8x16_s
+; CHECK-NEXT:    i32.load8_s 35
+; CHECK-NEXT:    i16x8.splat
 ; CHECK-NEXT:    local.set 22
 ; CHECK-NEXT:    local.get 5
-; CHECK-NEXT:    v128.load8_splat 34
-; CHECK-NEXT:    i16x8.extend_low_i8x16_s
+; CHECK-NEXT:    i32.load8_s 34
+; CHECK-NEXT:    i16x8.splat
 ; CHECK-NEXT:    local.set 23
 ; CHECK-NEXT:    local.get 5
-; CHECK-NEXT:    v128.load8_splat 33
-; CHECK-NEXT:    i16x8.extend_low_i8x16_s
+; CHECK-NEXT:    i32.load8_s 33
+; CHECK-NEXT:    i16x8.splat
 ; CHECK-NEXT:    local.set 24
 ; CHECK-NEXT:    local.get 15
 ; CHECK-NEXT:    local.set 14
