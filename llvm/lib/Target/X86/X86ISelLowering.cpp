@@ -7408,14 +7408,16 @@ static SDValue removeUnnecessaryPermutes(const SDLoc &DL, SDValue Op,
   if (SDValue NewSrc = peekThroughCompletePermute(Op, DAG))
     return NewSrc;
 
-  if (Op.getOpcode() == X86ISD::PACKSS) {
-    SDValue NewLHS = removeUnnecessaryPermutes(DL, Op.getOperand(0), DAG);
-    SDValue NewRHS = removeUnnecessaryPermutes(DL, Op.getOperand(1), DAG);
+  SDValue BC = peekThroughBitcasts(Op);
+  if (BC.getOpcode() == X86ISD::PACKSS &&
+      (BC.getScalarValueSizeInBits() % Op.getScalarValueSizeInBits()) == 0) {
+    SDValue NewLHS = removeUnnecessaryPermutes(DL, BC.getOperand(0), DAG);
+    SDValue NewRHS = removeUnnecessaryPermutes(DL, BC.getOperand(1), DAG);
     if (NewLHS || NewRHS) {
-      MVT SrcVT = Op.getOperand(0).getSimpleValueType();
-      NewLHS = NewLHS ? DAG.getBitcast(SrcVT, NewLHS) : Op.getOperand(0);
-      NewRHS = NewRHS ? DAG.getBitcast(SrcVT, NewRHS) : Op.getOperand(1);
-      return DAG.getNode(Op.getOpcode(), DL, Op.getValueType(), NewLHS, NewRHS);
+      MVT SrcVT = BC.getOperand(0).getSimpleValueType();
+      NewLHS = NewLHS ? DAG.getBitcast(SrcVT, NewLHS) : BC.getOperand(0);
+      NewRHS = NewRHS ? DAG.getBitcast(SrcVT, NewRHS) : BC.getOperand(1);
+      return DAG.getNode(BC.getOpcode(), DL, BC.getValueType(), NewLHS, NewRHS);
     }
   }
 
