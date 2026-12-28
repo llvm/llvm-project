@@ -26,6 +26,7 @@
 #include "llvm/Target/CGPassBuilderOption.h"
 #include "llvm/Target/TargetOptions.h"
 #include "llvm/TargetParser/Triple.h"
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>

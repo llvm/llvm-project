@@ -206,6 +206,10 @@ TargetTransformInfo &TargetTransformInfo::operator=(TargetTransformInfo &&RHS) {
   return *this;
 }
 
+const GuardedIntrinsicInfo *TargetTransformInfo::getIntrinsicInfo() const {
+  return TTIImpl->getIntrinsicInfo();
+}
+
 unsigned TargetTransformInfo::getInliningThresholdMultiplier() const {
   return TTIImpl->getInliningThresholdMultiplier();
 }
