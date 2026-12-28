@@ -74,7 +74,7 @@ void implicitConversionPointerToBoolInConditionalsIsAllowed() {
 
   int Struct::* memberPointer = &Struct::member;
   if (memberPointer) {}
-  if (memberPointer) {}
+  if (not memberPointer) {}
   int value3 = memberPointer ? 1 : 2;
   int value4 = (not memberPointer) ? 1 : 2;
 
