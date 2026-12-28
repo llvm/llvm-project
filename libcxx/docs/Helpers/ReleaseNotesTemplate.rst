@@ -1,14 +1,18 @@
-===========================================
-Libc++ XX.YY.ZZ (In-Progress) Release Notes
-===========================================
+=============================
+Libc++ XX.YY.ZZ Release Notes
+=============================
 
 Written by the :doc:`Libc++ Team </index>`
 
-.. warning::
+.. Replace XX in the release tag with the major version number.
 
-   These are in-progress notes for the upcoming libc++ XX.YY.ZZ release.
-   Release notes for previous releases can be found on
-   `the Download Page <https://releases.llvm.org/download.html>`_.
+.. only:: PreRelease and libcxx_release_XX
+
+   .. warning::
+
+      These are in-progress notes for the upcoming libc++ XX.YY.ZZ release.
+      Release notes for previous releases can be found on
+      `the Download Page <https://releases.llvm.org/download.html>`_.
 
 Introduction
 ============
@@ -23,10 +27,12 @@ be downloaded from the `LLVM releases web site <https://llvm.org/releases/>`_.
 For more information about libc++, please see the :doc:`Libc++ Web Site
 </index>` or the `LLVM Web Site <https://llvm.org>`_.
 
-Note that if you are reading this file from a Git checkout or the
-main Libc++ web page, this document applies to the *next* release, not
-the current one. To see the release notes for a specific release, please
-see the `releases page <https://llvm.org/releases/>`_.
+.. only:: PreRelease and libcxx_release_XX
+
+   Note that if you are reading this file from a Git checkout or the
+   main Libc++ web page, this document applies to the *next* release, not
+   the current one. To see the release notes for a specific release, please
+   see the `releases page <https://llvm.org/releases/>`_.
 
 What's New in Libc++ XX.YY.ZZ?
 ==============================
