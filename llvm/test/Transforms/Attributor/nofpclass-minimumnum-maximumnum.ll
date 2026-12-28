@@ -939,6 +939,16 @@ define float @ret_maximumnum_nsz__qnan_nsub__pinf_pzero__ieee_daz(float nofpclas
   ret float %call
 }
 
+define float @ret_maximumnum_nsz__psub__pinf_nzero__ieee_daz(float nofpclass(nan inf zero nsub norm) %arg0, float nofpclass(nan ninf pzero sub norm) %arg1) #4 {
+; CHECK-LABEL: define nofpclass(nan ninf nsub norm) float @ret_maximumnum_nsz__psub__pinf_nzero__ieee_daz
+; CHECK-SAME: (float nofpclass(nan inf zero nsub norm) [[ARG0:%.*]], float nofpclass(nan ninf pzero sub norm) [[ARG1:%.*]]) #[[ATTR5]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(nan ninf nsub norm) float @llvm.maximumnum.f32(float nofpclass(nan inf zero nsub norm) [[ARG0]], float nofpclass(nan ninf pzero sub norm) [[ARG1]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[CALL]]
+;
+  %call = call nsz float @llvm.maximumnum.f32(float %arg0, float %arg1)
+  ret float %call
+}
+
 define float @ret_maximumnum_nsz__qnan_nsub__pinf_nzero__ieee_dapz(float nofpclass(snan inf zero psub norm) %arg0, float nofpclass(nan ninf pzero sub norm) %arg1) #6 {
 ; CHECK-LABEL: define nofpclass(nan ninf sub norm) float @ret_maximumnum_nsz__qnan_nsub__pinf_nzero__ieee_dapz
 ; CHECK-SAME: (float nofpclass(snan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan ninf pzero sub norm) [[ARG1:%.*]]) #[[ATTR7]] {
@@ -1051,10 +1061,10 @@ define float @ret_minimumnum_nsz__qnan_nsub__ninf_nzero__ieee_dynamic(float nofp
   ret float %call
 }
 
-define float @ret_minimumnum_nsz__qnan_nsub__ninf_pzero__ieee_daz(float nofpclass(snan inf zero psub norm) %arg0, float nofpclass(nan pinf nzero sub norm) %arg1) #4 {
-; CHECK-LABEL: define nofpclass(nan pinf psub norm) float @ret_minimumnum_nsz__qnan_nsub__ninf_pzero__ieee_daz
-; CHECK-SAME: (float nofpclass(snan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pinf nzero sub norm) [[ARG1:%.*]]) #[[ATTR5]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(nan pinf psub norm) float @llvm.minimumnum.f32(float nofpclass(snan inf zero psub norm) [[ARG0]], float nofpclass(nan pinf nzero sub norm) [[ARG1]]) #[[ATTR11]]
+define float @ret_minimumnum_nsz__nsub__ninf_pzero__ieee_daz(float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan pinf nzero sub norm) %arg1) #4 {
+; CHECK-LABEL: define nofpclass(nan pinf psub norm) float @ret_minimumnum_nsz__nsub__ninf_pzero__ieee_daz
+; CHECK-SAME: (float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pinf nzero sub norm) [[ARG1:%.*]]) #[[ATTR5]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(nan pinf psub norm) float @llvm.minimumnum.f32(float nofpclass(nan inf zero psub norm) [[ARG0]], float nofpclass(nan pinf nzero sub norm) [[ARG1]]) #[[ATTR11]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.minimumnum.f32(float %arg0, float %arg1)
