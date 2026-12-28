@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <ctime>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -76,17 +77,20 @@ using ModuleId = SmallVector<std::pair<std::string, SourceLocation>, 2>;
 /// during the lifetime of the compiler, inode recycling is not of concern here.
 ///
 /// For in-memory modules, this is the \c MemoryBuffer in InMemoryModuleCache.
+///
+/// The key refers into the \c ModuleFileName it was created from and must not
+/// outlive all copies of it.
 class ModuleFileKey {
   /// The entity used for deduplication.
   const void *Ptr;
   /// The path relative to the module cache path for implicit module file, empty
   /// for other kinds of module files.
-  std::string ImplicitModulePathSuffix;
+  StringRef ImplicitModulePathSuffix;
 
   friend llvm::DenseMapInfo<ModuleFileKey>;
 
 public:
-  ModuleFileKey(const void *ModuleFile) : Ptr(ModuleFile) {}
+  explicit ModuleFileKey(const void *ModuleFile) : Ptr(ModuleFile) {}
 
   ModuleFileKey(const void *ModuleCacheDir, StringRef PathSuffix)
       : Ptr(ModuleCacheDir), ImplicitModulePathSuffix(PathSuffix) {}
@@ -113,7 +117,9 @@ class ModuleFileName {
     ImplicitSuffixLength,
   };
 
-  std::string Path;
+  /// Shared between copies, so that \c ModuleFileKey created from one copy
+  /// remains valid as long as any other copy is alive.
+  std::shared_ptr<const std::string> Path;
   /// The kind of the module file (\c Kind), or the length of the implicit
   /// module file name suffix in \c Path (integer values 2+).
   Kind KindOrSuffixLength;
@@ -125,7 +131,7 @@ public:
   /// Creates a file name from the raw kind value.
   static ModuleFileName makeFromRaw(StringRef Name, unsigned RawKind) {
     ModuleFileName File;
-    File.Path = Name;
+    File.Path = std::make_shared<const std::string>(Name);
     File.KindOrSuffixLength = static_cast<Kind>(RawKind);
     return File;
   }
@@ -133,7 +139,7 @@ public:
   /// Creates a file name for an in-memory module.
   static ModuleFileName makeInMemory(StringRef Name) {
     ModuleFileName File;
-    File.Path = Name;
+    File.Path = std::make_shared<const std::string>(Name);
     File.KindOrSuffixLength = InMemory;
     return File;
   }
@@ -141,7 +147,7 @@ public:
   /// Creates a file name for an explicit module.
   static ModuleFileName makeExplicit(std::string Name) {
     ModuleFileName File;
-    File.Path = std::move(Name);
+    File.Path = std::make_shared<const std::string>(std::move(Name));
     File.KindOrSuffixLength = Explicit;
     return File;
   }
@@ -157,7 +163,7 @@ public:
     assert(SuffixLength <= Name.size() &&
            "Suffix for implicit module file name out-of-bounds");
     ModuleFileName File;
-    File.Path = std::move(Name);
+    File.Path = std::make_shared<const std::string>(std::move(Name));
     File.KindOrSuffixLength = static_cast<Kind>(SuffixLength);
     return File;
   }
@@ -185,13 +191,13 @@ public:
   unsigned getRawKind() const { return KindOrSuffixLength; }
 
   /// Returns the plain module file name.
-  StringRef str() const { return Path; }
+  StringRef str() const { return Path ? StringRef(*Path) : StringRef(); }
 
   /// Converts to StringRef representing the plain module file name.
-  operator StringRef() const { return Path; }
+  operator StringRef() const { return str(); }
 
   /// Checks whether the module file name is empty.
-  bool empty() const { return Path.empty(); }
+  bool empty() const { return str().empty(); }
 };
 
 /// The signature of a module, which is a hash of the AST content.
