@@ -413,8 +413,7 @@ define void @and_or_not_combine_v2i64(ptr %pa, ptr %pb, ptr %pv, ptr %dst) nounw
 define <8 x i16> @and_not_combine_splatimm_i8_v8i16(<8 x i16> %a) nounwind {
 ; CHECK-LABEL: and_not_combine_splatimm_i8_v8i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vrepli.b $vr1, -128
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr1
+; CHECK-NEXT:    vnori.b $vr0, $vr0, 127
 ; CHECK-NEXT:    ret
   %and = and <8 x i16> %a, splat (i16 -32640)
   %xor = xor <8 x i16> %and, splat (i16 -32640)
@@ -424,8 +423,7 @@ define <8 x i16> @and_not_combine_splatimm_i8_v8i16(<8 x i16> %a) nounwind {
 define <4 x i32> @and_not_combine_splatimm_i8_v4i32(<4 x i32> %a) nounwind {
 ; CHECK-LABEL: and_not_combine_splatimm_i8_v4i32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vrepli.b $vr1, -128
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr1
+; CHECK-NEXT:    vnori.b $vr0, $vr0, 127
 ; CHECK-NEXT:    ret
   %and = and <4 x i32> %a, splat (i32 -2139062144)
   %xor = xor <4 x i32> %and, splat (i32 -2139062144)
@@ -435,8 +433,7 @@ define <4 x i32> @and_not_combine_splatimm_i8_v4i32(<4 x i32> %a) nounwind {
 define <2 x i64> @and_not_combine_splatimm_i8_v2i64(<2 x i64> %a) nounwind {
 ; CHECK-LABEL: and_not_combine_splatimm_i8_v2i64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vrepli.b $vr1, -128
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr1
+; CHECK-NEXT:    vnori.b $vr0, $vr0, 127
 ; CHECK-NEXT:    ret
   %and = and <2 x i64> %a, splat (i64 -9187201950435737472)
   %xor = xor <2 x i64> %and, splat (i64 -9187201950435737472)
@@ -446,9 +443,8 @@ define <2 x i64> @and_not_combine_splatimm_i8_v2i64(<2 x i64> %a) nounwind {
 define <16 x i8> @and_not_combine_splatimm_i8_multiuse_v16i8(<16 x i8> %a, <16 x i8> %b) nounwind {
 ; CHECK-LABEL: and_not_combine_splatimm_i8_multiuse_v16i8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vrepli.b $vr2, -4
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr2
-; CHECK-NEXT:    vandn.v $vr1, $vr1, $vr2
+; CHECK-NEXT:    vnori.b $vr0, $vr0, 3
+; CHECK-NEXT:    vnori.b $vr1, $vr1, 3
 ; CHECK-NEXT:    vadd.b $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
   %and.a = and <16 x i8> %a, splat (i8 -4)
@@ -462,9 +458,8 @@ define <16 x i8> @and_not_combine_splatimm_i8_multiuse_v16i8(<16 x i8> %a, <16 x
 define <2 x i64> @and_not_combine_splatimm_i8_multiuse_v2i64(<2 x i64> %a, <2 x i64> %b) nounwind {
 ; CHECK-LABEL: and_not_combine_splatimm_i8_multiuse_v2i64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vrepli.b $vr2, -4
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr2
-; CHECK-NEXT:    vandn.v $vr1, $vr1, $vr2
+; CHECK-NEXT:    vnori.b $vr0, $vr0, 3
+; CHECK-NEXT:    vnori.b $vr1, $vr1, 3
 ; CHECK-NEXT:    vadd.d $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
   %and.a = and <2 x i64> %a, splat (i64 -217020518514230020)
@@ -489,9 +484,7 @@ define <16 x i8> @not_and_not_combine_splatimm_i8_v16i8(<16 x i8> %a) nounwind {
 define <8 x i16> @not_and_not_combine_splatimm_i8_v8i16(<8 x i16> %a) nounwind {
 ; CHECK-LABEL: not_and_not_combine_splatimm_i8_v8i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vrepli.b $vr1, 15
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr1
-; CHECK-NEXT:    vxori.b $vr0, $vr0, 255
+; CHECK-NEXT:    vori.b $vr0, $vr0, 240
 ; CHECK-NEXT:    ret
   %not = xor <8 x i16> %a, splat (i16 -1)
   %and = and <8 x i16> %not, splat (i16 3855)
@@ -502,9 +495,7 @@ define <8 x i16> @not_and_not_combine_splatimm_i8_v8i16(<8 x i16> %a) nounwind {
 define <4 x i32> @not_and_not_combine_splatimm_i8_v4i32(<4 x i32> %a) nounwind {
 ; CHECK-LABEL: not_and_not_combine_splatimm_i8_v4i32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vrepli.b $vr1, 15
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr1
-; CHECK-NEXT:    vxori.b $vr0, $vr0, 255
+; CHECK-NEXT:    vori.b $vr0, $vr0, 240
 ; CHECK-NEXT:    ret
   %not = xor <4 x i32> %a, splat (i32 -1)
   %and = and <4 x i32> %not, splat (i32 252645135)
@@ -515,9 +506,7 @@ define <4 x i32> @not_and_not_combine_splatimm_i8_v4i32(<4 x i32> %a) nounwind {
 define <2 x i64> @not_and_not_combine_splatimm_i8_v2i64(<2 x i64> %a) nounwind {
 ; CHECK-LABEL: not_and_not_combine_splatimm_i8_v2i64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vrepli.b $vr1, 15
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr1
-; CHECK-NEXT:    vxori.b $vr0, $vr0, 255
+; CHECK-NEXT:    vori.b $vr0, $vr0, 240
 ; CHECK-NEXT:    ret
   %not = xor <2 x i64> %a, splat (i64 -1)
   %and = and <2 x i64> %not, splat (i64 1085102592571150095)
@@ -539,9 +528,7 @@ define <16 x i8> @and_not_or_combine_splatimm_i8_v16i8(<16 x i8> %a) nounwind {
 define <8 x i16> @and_not_or_combine_splatimm_i8_v8i16(<8 x i16> %a) nounwind {
 ; CHECK-LABEL: and_not_or_combine_splatimm_i8_v8i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vori.b $vr0, $vr0, 3
-; CHECK-NEXT:    vrepli.b $vr1, 15
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr1
+; CHECK-NEXT:    vnori.b $vr0, $vr0, 243
 ; CHECK-NEXT:    ret
   %or = or <8 x i16> %a, splat (i16 771)
   %not = xor <8 x i16> %or, splat (i16 -1)
@@ -552,9 +539,7 @@ define <8 x i16> @and_not_or_combine_splatimm_i8_v8i16(<8 x i16> %a) nounwind {
 define <4 x i32> @and_not_or_combine_splatimm_i8_v4i32(<4 x i32> %a) nounwind {
 ; CHECK-LABEL: and_not_or_combine_splatimm_i8_v4i32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vori.b $vr0, $vr0, 3
-; CHECK-NEXT:    vrepli.b $vr1, 15
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr1
+; CHECK-NEXT:    vnori.b $vr0, $vr0, 243
 ; CHECK-NEXT:    ret
   %or = or <4 x i32> %a, splat (i32 50529027)
   %not = xor <4 x i32> %or, splat (i32 -1)
@@ -565,9 +550,7 @@ define <4 x i32> @and_not_or_combine_splatimm_i8_v4i32(<4 x i32> %a) nounwind {
 define <2 x i64> @and_not_or_combine_splatimm_i8_v2i64(<2 x i64> %a) nounwind {
 ; CHECK-LABEL: and_not_or_combine_splatimm_i8_v2i64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vori.b $vr0, $vr0, 3
-; CHECK-NEXT:    vrepli.b $vr1, 15
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr1
+; CHECK-NEXT:    vnori.b $vr0, $vr0, 243
 ; CHECK-NEXT:    ret
   %or = or <2 x i64> %a, splat (i64 217020518514230019)
   %not = xor <2 x i64> %or, splat (i64 -1)
@@ -580,8 +563,7 @@ define <4 x i32> @and_not_or_not_combine_splatimm_v4i32(<4 x i32> %a) nounwind {
 ; CHECK-LABEL: and_not_or_not_combine_splatimm_v4i32:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vbitseti.w $vr0, $vr0, 0
-; CHECK-NEXT:    vrepli.b $vr1, 15
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr1
+; CHECK-NEXT:    vnori.b $vr0, $vr0, 240
 ; CHECK-NEXT:    ret
   %or = or <4 x i32> %a, splat (i32 1)
   %not = xor <4 x i32> %or, splat (i32 -1)
@@ -605,10 +587,8 @@ define <16 x i8> @not_xor_and_not_combine_splatimm_i8_v16i8(<16 x i8> %a, <16 x 
 define <8 x i16> @not_xor_and_not_combine_splatimm_i8_v8i16(<8 x i16> %a, <8 x i16> %b) nounwind {
 ; CHECK-LABEL: not_xor_and_not_combine_splatimm_i8_v8i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vrepli.b $vr2, 15
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr2
+; CHECK-NEXT:    vori.b $vr0, $vr0, 240
 ; CHECK-NEXT:    vxor.v $vr0, $vr0, $vr1
-; CHECK-NEXT:    vxori.b $vr0, $vr0, 255
 ; CHECK-NEXT:    ret
   %not = xor <8 x i16> %a, splat (i16 -1)
   %and = and <8 x i16> %not, splat (i16 3855)
@@ -620,10 +600,8 @@ define <8 x i16> @not_xor_and_not_combine_splatimm_i8_v8i16(<8 x i16> %a, <8 x i
 define <4 x i32> @not_xor_and_not_combine_splatimm_i8_v4i32(<4 x i32> %a, <4 x i32> %b) nounwind {
 ; CHECK-LABEL: not_xor_and_not_combine_splatimm_i8_v4i32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vrepli.b $vr2, 15
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr2
+; CHECK-NEXT:    vori.b $vr0, $vr0, 240
 ; CHECK-NEXT:    vxor.v $vr0, $vr0, $vr1
-; CHECK-NEXT:    vxori.b $vr0, $vr0, 255
 ; CHECK-NEXT:    ret
   %not = xor <4 x i32> %a, splat (i32 -1)
   %and = and <4 x i32> %not, splat (i32 252645135)
@@ -635,10 +613,8 @@ define <4 x i32> @not_xor_and_not_combine_splatimm_i8_v4i32(<4 x i32> %a, <4 x i
 define <2 x i64> @not_xor_and_not_combine_splatimm_i8_v2i64(<2 x i64> %a, <2 x i64> %b) nounwind {
 ; CHECK-LABEL: not_xor_and_not_combine_splatimm_i8_v2i64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vrepli.b $vr2, 15
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr2
+; CHECK-NEXT:    vori.b $vr0, $vr0, 240
 ; CHECK-NEXT:    vxor.v $vr0, $vr0, $vr1
-; CHECK-NEXT:    vxori.b $vr0, $vr0, 255
 ; CHECK-NEXT:    ret
   %not = xor <2 x i64> %a, splat (i64 -1)
   %and = and <2 x i64> %not, splat (i64 1085102592571150095)

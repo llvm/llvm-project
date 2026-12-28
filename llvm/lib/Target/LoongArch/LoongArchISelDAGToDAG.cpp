@@ -650,6 +650,18 @@ bool LoongArchDAGToDAGISel::selectVSplatImm(SDValue N, SDValue &SplatVal) {
   return false;
 }
 
+// Match a splat of an 8-bit immediate, regardless of the element type, and
+// return the bitwise inverse of the immediate.
+bool LoongArchDAGToDAGISel::selectVSplatUimm8Inv(SDValue N, SDValue &SplatVal) {
+  SDValue Imm;
+  if (!selectVSplatImm<8, 8>(N, Imm))
+    return false;
+
+  SplatVal = CurDAG->getTargetConstant(~Imm->getAsZExtVal() & 0xff, SDLoc(N),
+                                       Subtarget->getGRLenVT());
+  return true;
+}
+
 template <unsigned ImmBitSize>
 bool LoongArchDAGToDAGISel::selectVSplatImmNeg(SDValue N,
                                                SDValue &SplatVal) const {

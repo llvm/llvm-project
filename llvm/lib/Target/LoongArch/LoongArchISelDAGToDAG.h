@@ -64,6 +64,7 @@ public:
 
   template <unsigned ImmSize, unsigned EltSize = 0, bool IsSigned = false>
   bool selectVSplatImm(SDValue N, SDValue &SplatVal);
+  bool selectVSplatUimm8Inv(SDValue N, SDValue &SplatVal);
   template <unsigned ImmSize>
   bool selectVSplatImmNeg(SDValue N, SDValue &SplatVal) const;
   template <unsigned EltSize = 0>
