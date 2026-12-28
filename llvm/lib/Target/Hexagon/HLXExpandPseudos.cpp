@@ -23,15 +23,10 @@
 #include "llvm/CodeGen/MachineInstrBundle.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/CommandLine.h"
-#include "llvm/Support/Debug.h"
 
 #define DEBUG_TYPE "hlx-expand-pseudos"
 
 using namespace llvm;
-
-static cl::opt<bool> DisableHLXExpandPseudos(
-    "disable-hlx-expand-pseudos", cl::init(false), cl::Hidden,
-    cl::desc("Disable expansion of HLX pseudo instructions"));
 
 namespace llvm {
 FunctionPass *createHLXExpandPseudos();
@@ -85,6 +80,7 @@ bool HLXExpandPseudos::expandPseudos(MachineInstr &MI) {
     MachineInstr *Start = BuildMI(*MBB, MI, DL, HII->get(LoadOpc), Reg0)
                               .add(Op1)
                               .cloneMemRefs(MI)
+                              .copyImplicitOps(MI)
                               .getInstr();
     MachineInstr *End =
         BuildMI(*MBB, MI, DL, HII->get(AssignOpc), Reg0)
@@ -110,6 +106,7 @@ bool HLXExpandPseudos::expandPseudos(MachineInstr &MI) {
                             .add(Op0)
                             .add(Op1)
                             .cloneMemRefs(MI)
+                            .copyImplicitOps(MI)
                             .getInstr();
     if (IsBundled)
       return true;
@@ -147,7 +144,7 @@ bool HLXExpandPseudos::expandPseudosInBundle(MachineInstr &MI) {
 
 bool HLXExpandPseudos::runOnMachineFunction(MachineFunction &MF) {
   auto &HST = MF.getSubtarget<HexagonSubtarget>();
-  if (!HST.useHLXOps() || DisableHLXExpandPseudos)
+  if (!HST.useHLXOps() || !HST.getCLOpts().enable_hlx_expand_pseudos)
     return false;
 
   HII = static_cast<const HexagonInstrInfo *>(HST.getInstrInfo());

@@ -15,6 +15,11 @@
     ret i32 undef
   }
 
+  define i32 @mov_optnone() noinline optnone {
+  entry:
+    ret i32 undef
+  }
+
   define i8 @test() {
   entry:
     ret i8 undef
@@ -77,9 +82,6 @@
 ---
 name: mov
 alignment: 16
-registers:
-  - { id: 0, class: gr64 }
-  - { id: 1, class: gr32 }
 body: |
   bb.0.entry:
     %0:gr64 = MOV64rm $rip, 1, $noreg, target-flags(x86-gottpoff) @i, $noreg :: (load (s64))
@@ -92,11 +94,23 @@ body: |
 # NOAPXREL: %0:gr64_norex2 = MOV64rm $rip, 1, $noreg, target-flags(x86-gottpoff) @i, $noreg :: (load (s64))
 ...
 ---
+# The pass is required, so it also runs on optnone functions.
+name: mov_optnone
+alignment: 16
+body: |
+  bb.0.entry:
+    %0:gr64 = MOV64rm $rip, 1, $noreg, target-flags(x86-gottpoff) @i, $noreg :: (load (s64))
+    %1:gr32 = MOV32rm %0, 1, $noreg, 0, $fs :: (load (s32))
+    $eax = COPY %1
+    RET 0, $eax
+
+# CHECK: name: mov_optnone
+# APXREL: %0:gr64 = MOV64rm $rip, 1, $noreg, target-flags(x86-gottpoff) @i, $noreg :: (load (s64))
+# NOAPXREL: %0:gr64_norex2 = MOV64rm $rip, 1, $noreg, target-flags(x86-gottpoff) @i, $noreg :: (load (s64))
+...
+---
 name: test
 alignment: 16
-registers:
-  - { id: 0, class: gr64 }
-  - { id: 1, class: gr8 }
 body: |
   bb.0.entry:
     %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))
@@ -115,11 +129,6 @@ body: |
 ---
 name: adc
 alignment: 16
-registers:
-  - { id: 0, class: gr64 }
-  - { id: 1, class: gr64 }
-  - { id: 2, class: gr64 }
-  - { id: 3, class: gr32 }
 body: |
   bb.0.entry:
     %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))
@@ -136,10 +145,6 @@ body: |
 ---
 name: add
 alignment: 16
-registers:
-  - { id: 0, class: gr64 }
-  - { id: 1, class: gr64 }
-  - { id: 2, class: gr32 }
 body: |
   bb.0.entry:
     %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))
@@ -154,10 +159,6 @@ body: |
 ---
 name: and
 alignment: 16
-registers:
-  - { id: 0, class: gr64 }
-  - { id: 1, class: gr64 }
-  - { id: 2, class: gr32 }
 body: |
   bb.0.entry:
     %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))
@@ -173,10 +174,6 @@ body: |
 ---
 name: or
 alignment: 16
-registers:
-  - { id: 0, class: gr64 }
-  - { id: 1, class: gr64 }
-  - { id: 2, class: gr32 }
 body: |
   bb.0.entry:
     %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))
@@ -192,11 +189,6 @@ body: |
 ---
 name: sbb
 alignment: 16
-registers:
-  - { id: 0, class: gr64 }
-  - { id: 1, class: gr64 }
-  - { id: 2, class: gr64 }
-  - { id: 3, class: gr32 }
 body: |
   bb.0.entry:
     %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))
@@ -215,10 +207,6 @@ body: |
 ---
 name: sub
 alignment: 16
-registers:
-  - { id: 0, class: gr64 }
-  - { id: 1, class: gr64 }
-  - { id: 2, class: gr32 }
 body: |
   bb.0.entry:
     %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))
@@ -234,10 +222,6 @@ body: |
 ---
 name: xor
 alignment: 16
-registers:
-  - { id: 0, class: gr64 }
-  - { id: 1, class: gr64 }
-  - { id: 2, class: gr32 }
 body: |
   bb.0.entry:
     %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))
@@ -253,10 +237,6 @@ body: |
 ---
 name: add64rm_nd_gotpcrel
 alignment: 16
-registers:
-  - { id: 0, class: gr64 }
-  - { id: 1, class: gr64 }
-  - { id: 2, class: gr32 }
 body: |
   bb.0.entry:
     %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))
@@ -273,10 +253,6 @@ body: |
 ---
 name: add64rm_nd_gottpoff
 alignment: 16
-registers:
-  - { id: 0, class: gr64 }
-  - { id: 1, class: gr64 }
-  - { id: 2, class: gr32 }
 body: |
   bb.0.entry:
     %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))
@@ -293,10 +269,6 @@ body: |
 ---
 name: add64mr_nd
 alignment: 16
-registers:
-  - { id: 0, class: gr64 }
-  - { id: 1, class: gr64 }
-  - { id: 2, class: gr32 }
 body: |
   bb.0.entry:
     %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))

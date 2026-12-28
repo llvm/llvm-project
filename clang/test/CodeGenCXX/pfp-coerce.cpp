@@ -98,7 +98,7 @@ void pass_pointer_union(PointerUnion *pup) {
   // CHECK: %0 = load ptr, ptr %pup.addr, align 8
   // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 8 %agg.tmp, ptr align 8 %0, i64 16, i1 false)
 
-  // CHECK: %coerce.dive = getelementptr inbounds nuw %union.PointerUnion, ptr %agg.tmp, i32 0, i32 0
+  // CHECK: %coerce.dive = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
   // CHECK: %1 = load [2 x i64], ptr %coerce.dive, align 8
   // CHECK: call void @_Z25pass_pointer_union_callee12PointerUnion([2 x i64] %1)
 
@@ -117,7 +117,7 @@ struct [[clang::trivial_abi]] [[clang::pointer_field_protection]] TrivialAbiPoin
 void pass_trivial_abi_pointer(TrivialAbiPointer p, TrivialAbiPointer *pp) {
   // CHECK: %p = alloca %struct.TrivialAbiPointer, align 8
   // CHECK: %pp.addr = alloca ptr, align 8
-  // CHECK: %coerce.dive = getelementptr inbounds nuw %struct.TrivialAbiPointer, ptr %p, i32 0, i32 0
+  // CHECK: %coerce.dive = getelementptr inbounds nuw i8, ptr %p, i64 0
   // CHECK: %0 = getelementptr inbounds i8, ptr %coerce.dive, i64 0
   // CHECK: %1 = ptrtoint ptr %coerce.dive to i64
   // CHECK: %2 = call ptr @llvm.protected.field.ptr.p0(ptr %0, i64 %1, i1 true) [ "deactivation-symbol"(ptr @__pfp_ds__ZTS17TrivialAbiPointer.ptr) ]

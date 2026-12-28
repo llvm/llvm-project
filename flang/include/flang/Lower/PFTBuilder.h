@@ -716,6 +716,10 @@ struct FunctionLikeUnit : public ProgramUnit {
   /// Get the starting source location for this function like unit
   parser::CharBlock getStartingSourceLoc() const;
 
+  /// Get the source location of the active entry point: the ENTRY statement
+  /// for an alternate entry, the SUBROUTINE or FUNCTION statement otherwise.
+  parser::CharBlock getActiveEntrySourceLoc() const;
+
   void setActiveEntry(int entryIndex) {
     assert(entryIndex >= 0 && entryIndex < (int)entryPointList.size() &&
            "invalid entry point index");
@@ -754,7 +758,7 @@ struct FunctionLikeUnit : public ProgramUnit {
 
   void setHostAssociatedSymbols(
       const llvm::SetVector<const semantics::Symbol *> &symbols) {
-    hostAssociations.addSymbolsToBind(symbols, getScope());
+    hostAssociations.addSymbolsToBind(symbols);
   }
 
   /// Return the host associations, if any, from the parent (host) procedure.
@@ -904,7 +908,9 @@ struct Program {
 private:
   std::list<Units> units;
   semantics::CommonBlockList commonBlocks;
-  ScopeVariableListMap scopeVariableListMap; // module and submodule scopes
+  // Module and submodule lists last until lowering ends. A host's list is kept
+  // only while lowering that host and all its internal procedures.
+  ScopeVariableListMap scopeVariableListMap;
 };
 
 /// Helper to get location from FunctionLikeUnit/ModuleLikeUnit begin/end
@@ -947,6 +953,18 @@ void visitAllSymbols(const Evaluation &eval,
 /// determine how many loops a directive applies to.
 bool isWrappableConstruct(const Evaluation &eval,
                           const semantics::SemanticsContext &semaCtx);
+
+/// Return the evaluation a branch from \p source to the labeled evaluation
+/// \p target actually enters.
+///
+/// An `!$acc loop` directive is a comment, so it cannot carry a label; the
+/// label of the DO statement it is attached to stands in for the label of the
+/// whole construct. A branch from outside the construct therefore enters the
+/// construct (like a branch to a label placed before the directive), while a
+/// branch from inside the construct's body targets the DO statement itself and
+/// restarts the loop, as the Fortran DO statement does. Only the outermost DO
+/// of the construct is its entry. Any other target is returned unchanged.
+Evaluation &resolveBranchTarget(Evaluation &target, const Evaluation &source);
 
 } // namespace Fortran::lower::pft
 

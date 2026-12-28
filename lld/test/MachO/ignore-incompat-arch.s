@@ -38,6 +38,18 @@
 # RUN: FileCheck --check-prefix=SYM-ARM64 %s --input-file=%t/arm64_a.map
 # RUN: FileCheck --check-prefix=SYM-ARM64 %s --input-file=%t/arm64_b.map
 
+## A member with an incompatible architecture that is not the first member of
+## its archive must still be diagnosed when a symbol it defines is needed, even
+## if a later archive provides a compatible definition.
+# RUN: llvm-ar rc %t/libmixed_x86.a %t/caller_x86_64.o %t/callee_arm64.o
+# RUN: %no-fatal-warnings-lld -arch x86_64 %t/main_x86_64.o %t/libmixed_x86.a %t/libcallee_x86.a -o %t/mixed.out 2>&1 \
+# RUN:     | FileCheck -check-prefix=MIXED-WARNING %s
+# RUN: not %no-fatal-warnings-lld -arch x86_64 -arch_errors_fatal %t/main_x86_64.o %t/libmixed_x86.a %t/libcallee_x86.a -o %t/mixed.out 2>&1 \
+# RUN:     | FileCheck -check-prefix=MIXED-ERROR %s
+
+# MIXED-WARNING: warning: {{.*}}libmixed_x86.a(callee_arm64.o) has architecture arm64 which is incompatible with target architecture x86_64
+# MIXED-ERROR: error: {{.*}}libmixed_x86.a(callee_arm64.o) has architecture arm64 which is incompatible with target architecture x86_64
+
 
 # X86-WARNING: libcallee_arm64.a has architecture arm64 which is incompatible with target architecture x86_64
 

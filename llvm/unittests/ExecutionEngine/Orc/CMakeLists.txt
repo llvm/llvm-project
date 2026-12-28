@@ -27,6 +27,7 @@ add_llvm_unittest(OrcJITTests
   EPCGenericJITLinkMemoryManagerTest.cpp
   EPCGenericMemoryAccessTest.cpp
   EPCGenericDylibManagerTest.cpp
+  HandleLookupInJITDylibTest.cpp
   IndirectionUtilsTest.cpp
   InProcessEPCTest.cpp
   InstanceSymbolGeneratorTest.cpp
@@ -47,6 +48,7 @@ add_llvm_unittest(OrcJITTests
   OrcCAPITest.cpp
   OrcTestCommon.cpp
   ProxyTest.cpp
+  ReexportsTest.cpp
   ResourceTrackerTest.cpp
   RTDyldObjectLinkingLayerTest.cpp
   SharedMemoryMapperTest.cpp

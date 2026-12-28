@@ -12,9 +12,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "AArch64RegisterBankInfo.h"
+#include "AArch64ExpandImm.h"
 #include "AArch64RegisterInfo.h"
 #include "AArch64Subtarget.h"
-#include "MCTargetDesc/AArch64AddressingModes.h"
 #include "MCTargetDesc/AArch64MCTargetDesc.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/STLExtras.h"
@@ -388,13 +388,10 @@ static bool preferGPRForFPImm(const MachineInstr &MI,
       }))
     return true;
 
-  // Check if we can encode this as a movi. Note, we only have one pattern so
-  // far for movis, hence the one check.
-  if (Size == 32) {
-    uint64_t Val = APInt::getSplat(64, ImmBits).getZExtValue();
-    if (AArch64_AM::isAdvSIMDModImmType4(Val))
-      return false;
-  }
+  // Check if we can encode this as a movi.
+  SmallVector<AArch64_IMM::ImmInsnModel> Insn;
+  if (AArch64_IMM::expandVectorMOVImm(APInt::getSplat(64, ImmBits), Insn, STI))
+    return false;
 
   // We want to use GPR when the value cannot be encoded as the immediate value
   // of a fmov and when it will not result in a constant pool load. As
@@ -438,6 +435,28 @@ static bool foldTruncOfI32Constant(MachineInstr &MI, unsigned OpIdx,
   if (MRI.use_empty(ScalarReg))
     TruncMI->eraseFromParent();
 
+  return true;
+}
+
+// Fold a constant into the constant of a different size. For example a i32
+// constant is changed to i64.
+// TODO: This should be handled by a post-regbank combiner.
+static bool foldConstant(MachineInstr &MI, unsigned OpIdx, LLT Ty,
+                         MachineRegisterInfo &MRI, MachineIRBuilder &Builder) {
+  MachineOperand &Op = MI.getOperand(OpIdx);
+  Register ScalarReg = Op.getReg();
+  MachineInstr *In = MRI.getVRegDef(ScalarReg);
+  if (!In || In->getOpcode() != TargetOpcode::G_CONSTANT)
+    return false;
+
+  Builder.setInsertPt(*MI.getParent(), MI.getIterator());
+  auto C = Builder.buildConstant(
+      Ty, In->getOperand(1).getCImm()->getValue().zext(Ty.getSizeInBits()));
+
+  Op.setReg(C.getReg(0));
+  MRI.setRegBank(C.getReg(0), AArch64::GPRRegBank);
+  if (MRI.use_empty(ScalarReg))
+    In->eraseFromParent();
   return true;
 }
 
@@ -535,6 +554,22 @@ void AArch64RegisterBankInfo::applyMappingImpl(
     MRI.setRegBank(ConstReg, AArch64::GPRRegBank);
     MI.getOperand(1).setReg(ConstReg);
 
+    return applyDefaultMapping(OpdMapper);
+  }
+  case TargetOpcode::G_ROTR: {
+    if (foldConstant(MI, 2, LLT::integer(64), MRI, Builder))
+      return applyDefaultMapping(OpdMapper);
+
+    // Extend i32 shift amounts to i64 to allow tablegen patterns to apply.
+    assert(MRI.getType(MI.getOperand(2).getReg()).getSizeInBits() == 32 &&
+           "Expected i32 shift type");
+
+    Builder.setInsertPt(*MI.getParent(), MI.getIterator());
+    Register ShiftReg =
+        Builder.buildAnyExt(LLT::integer(64), MI.getOperand(2).getReg())
+            .getReg(0);
+    MRI.setRegBank(ShiftReg, AArch64::GPRRegBank);
+    MI.getOperand(2).setReg(ShiftReg);
     return applyDefaultMapping(OpdMapper);
   }
   default:
@@ -1096,6 +1131,14 @@ AArch64RegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     LLT SrcTy = MRI.getType(MI.getOperand(1).getReg());
     if (!SrcTy.isVector() && SrcTy.getSizeInBits() == 128)
       OpRegBankIdx = {PMI_FirstFPR, PMI_FirstFPR};
+    break;
+  }
+  case TargetOpcode::G_ROTR: {
+    // i32 shift types are extended to i64 to allow patterns to match.
+    LLT ShiftTy = MRI.getType(MI.getOperand(2).getReg());
+    if (ShiftTy.getSizeInBits() == 32)
+      MappingID = CustomMappingID;
+    OpRegBankIdx = {PMI_FirstGPR, PMI_FirstGPR, PMI_FirstGPR};
     break;
   }
   case TargetOpcode::G_SITOFP:

@@ -175,6 +175,9 @@ public:
     OPC_MoveSibling6,
     OPC_MoveSibling7,
     OPC_MoveParent,
+    OPC_MoveAncestors2,
+    OPC_MoveAncestors3,
+    OPC_MoveAncestors4,
     OPC_CheckSame,
     OPC_CheckChild0Same,
     OPC_CheckChild1Same,
@@ -257,6 +260,7 @@ public:
     OPC_CheckChild6TypeByHwMode0,
     OPC_CheckChild7TypeByHwMode0,
 
+    OPC_SwitchChildInteger,
     OPC_CheckInteger,
     OPC_CheckChild0Integer,
     OPC_CheckChild1Integer,
@@ -536,6 +540,9 @@ private:
   void Select_JUMP_TABLE_DEBUG_INFO(SDNode *N);
 
 private:
+  /// The scheduler, reused for all blocks of the current function.
+  std::unique_ptr<ScheduleDAGSDNodes> Scheduler;
+
   void DoInstructionSelection();
   SDNode *MorphNode(SDNode *Node, unsigned TargetOpc, SDVTList VTList,
                     ArrayRef<SDValue> Ops, unsigned EmitNodeInfo);

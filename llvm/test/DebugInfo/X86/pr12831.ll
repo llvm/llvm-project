@@ -1,39 +1,7 @@
-; RUN: llc %s -mtriple=x86_64-unknown-linux-gnu -filetype=obj -o - | llvm-dwarfdump - | FileCheck %s
+; RUN: llc %s -mtriple=x86_64-unknown-linux-gnu -filetype=obj -o - | llvm-dwarfdump -verify - 2>&1 | FileCheck %s
 
 ; Check that there are no empty DW_TAG_subprogram tags.
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK: DW_TAG_subprogram
-; CHECK-NEXT: DW_AT
-; CHECK-NOT: DW_TAG_subprogram
+; CHECK-NOT: warning:
 
 target datalayout = "e-p:64:64:64-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:64:64-f32:32:32-f64:64:64-v64:64:64-v128:128:128-a0:0:64-s0:64:64-f80:128:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -145,7 +113,7 @@ entry:
 !36 = !DISubroutineType(types: !37)
 !37 = !{null, !38}
 !38 = !DIDerivedType(tag: DW_TAG_pointer_type, size: 64, align: 64, flags: DIFlagArtificial, baseType: !26)
-!41 = !DISubprogram(name: "", line: 20, isLocal: false, isDefinition: false, virtualIndex: 6, flags: DIFlagArtificial | DIFlagPrototyped, isOptimized: false, scopeLine: 20, file: !6, scope: !26, type: !42)
+!41 = !DISubprogram(name: "(lambda at BPLFunctionWriter2.ii:20:36)", line: 20, isLocal: false, isDefinition: false, virtualIndex: 6, flags: DIFlagArtificial | DIFlagPrototyped, isOptimized: false, scopeLine: 20, file: !6, scope: !26, type: !42)
 !42 = !DISubroutineType(types: !43)
 !43 = !{null, !38, !44}
 !44 = !DIDerivedType(tag: DW_TAG_rvalue_reference_type, baseType: !26)
@@ -170,7 +138,7 @@ entry:
 !71 = !DISubroutineType(types: !72)
 !72 = !{null, !73}
 !73 = !DIDerivedType(tag: DW_TAG_pointer_type, size: 64, align: 64, flags: DIFlagArtificial, baseType: !61)
-!76 = !DISubprogram(name: "", line: 23, isLocal: false, isDefinition: false, virtualIndex: 6, flags: DIFlagArtificial | DIFlagPrototyped, isOptimized: false, scopeLine: 23, file: !6, scope: !61, type: !77)
+!76 = !DISubprogram(name: "(lambda at BPLFunctionWriter2.ii:23:36)", line: 23, isLocal: false, isDefinition: false, virtualIndex: 6, flags: DIFlagArtificial | DIFlagPrototyped, isOptimized: false, scopeLine: 23, file: !6, scope: !61, type: !77)
 !77 = !DISubroutineType(types: !78)
 !78 = !{null, !73, !79}
 !79 = !DIDerivedType(tag: DW_TAG_rvalue_reference_type, baseType: !61)

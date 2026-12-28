@@ -208,6 +208,7 @@ void AArch64Subtarget::initializeProperties(bool HasMinSize) {
     [[fallthrough]];
   case NeoverseN2:
   case NeoverseN3:
+  case NeoverseN4:
   case NeoverseV3AE:
     PrefFunctionAlignment = Align(32);
     PrefLoopAlignment = Align(32);
@@ -253,8 +254,9 @@ void AArch64Subtarget::initializeProperties(bool HasMinSize) {
     PrefLoopAlignment = Align(4);
     break;
   case HIP12:
-    PrefFunctionAlignment = Align(16);
-    PrefLoopAlignment = Align(4);
+    PrefFunctionAlignment = Align(32);
+    PrefLoopAlignment = Align(32);
+    MaxBytesForLoopAlignment = 16;
     VScaleForTuning = 2;
     DefaultSVETFOpts = TailFoldingOpts::Simple;
     break;
@@ -327,6 +329,10 @@ AArch64Subtarget::AArch64Subtarget(const Triple &TT, StringRef CPU,
       TLInfo(TM, *this) {
   if (AArch64::isX18ReservedByDefault(TT))
     ReserveXRegister.set(18);
+  if (isLFI()) {
+    ReserveXRegister.set(25, 29);
+    ReserveLRForRA = true;
+  }
 
   CallLoweringInfo.reset(new AArch64CallLowering(*getTargetLowering()));
   InlineAsmLoweringInfo.reset(new InlineAsmLowering(getTargetLowering()));

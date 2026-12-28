@@ -53,7 +53,9 @@ function(_get_compile_options_from_flags output_var)
   if(LLVM_LIBC_COMPILER_IS_GCC_COMPATIBLE)
     if(ADD_FMA_FLAG)
       if(LIBC_TARGET_ARCHITECTURE_IS_X86_64)
-        list(APPEND compile_options "-mavx2")
+        if("AVX2" IN_LIST LIBC_CPU_FEATURES)
+          list(APPEND compile_options "-mavx2")
+        endif()
         list(APPEND compile_options "-mfma")
       endif()
     endif()
@@ -126,6 +128,7 @@ function(_get_compile_options_from_config output_var)
 
   libc_add_definition(config_options "LIBC_COPT_STRING_LENGTH_IMPL=${LIBC_CONF_STRING_LENGTH_IMPL}")
   libc_add_definition(config_options "LIBC_COPT_FIND_FIRST_CHARACTER_IMPL=${LIBC_CONF_FIND_FIRST_CHARACTER_IMPL}")
+  libc_add_definition(config_options "LIBC_COPT_STRCMP_IMPL=${LIBC_CONF_STRCMP_IMPL}")
 
   if(LIBC_CONF_MEMSET_X86_USE_SOFTWARE_PREFETCHING)
     libc_add_definition(config_options "LIBC_COPT_MEMSET_X86_USE_SOFTWARE_PREFETCHING")
@@ -174,12 +177,22 @@ function(_get_compile_options_from_config output_var)
     libc_add_definition(config_options "LIBC_CONF_WCTYPE_MODE=${LIBC_CONF_WCTYPE_MODE}")
   endif()
 
+  libc_add_definition(config_options "LIBC_CONF_DEFAULT_LOCALE=\"${LIBC_CONF_DEFAULT_LOCALE}\"")
+
+  if(LIBC_CONF_ENABLE_RUNTIME_LOCALE)
+    libc_add_definition(config_options "LIBC_CONF_ENABLE_RUNTIME_LOCALE")
+  endif()
+
   if(LIBC_CONF_RAW_MUTEX_DEFAULT_SPIN_COUNT)
     libc_add_definition(config_options "LIBC_COPT_RAW_MUTEX_DEFAULT_SPIN_COUNT=${LIBC_CONF_RAW_MUTEX_DEFAULT_SPIN_COUNT}")
   endif()
 
   if(LIBC_CONF_MATH_USE_SYSTEM_FENV)
     libc_add_definition(config_options "LIBC_MATH_USE_SYSTEM_FENV")
+  endif()
+
+  if(LIBC_CONF_MATH_UNDERFLOW_BOUNDARY AND NOT "${LIBC_CONF_MATH_UNDERFLOW_BOUNDARY}" STREQUAL "LIBC_MATH_UNDERFLOW_BOUNDARY_DEFAULT")
+    libc_add_definition(config_options "LIBC_MATH_UNDERFLOW_BOUNDARY=${LIBC_CONF_MATH_UNDERFLOW_BOUNDARY}")
   endif()
 
   if(LIBC_CONF_CTYPE_SMALLER_ASCII)

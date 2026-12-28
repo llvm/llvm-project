@@ -58,6 +58,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -228,7 +229,8 @@ static unsigned getInstSizeInBytes(const MachineInstr &MI,
           // These do not have a size:
           MI.isDebugOrPseudoInstr() || MI.isPosition() || MI.isKill() ||
           MI.isImplicitDef() || MI.getOpcode() == TargetOpcode::MEMBARRIER ||
-          MI.getOpcode() == TargetOpcode::INIT_UNDEF || MI.isFakeUse() ||
+          MI.getOpcode() == TargetOpcode::INIT_UNDEF ||
+          MI.getOpcode() == TargetOpcode::FREEZE || MI.isFakeUse() ||
           MI.getOpcode() == TargetOpcode::RELOC_NONE ||
           MI.getOpcode() == SystemZ::FENCE ||
           // These have a size that may be zero:
@@ -516,6 +518,7 @@ bool SystemZLongBranchLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 SystemZLongBranchPass::run(MachineFunction &MF,
                            MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   SystemZLongBranchImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

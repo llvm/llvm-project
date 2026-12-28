@@ -15,6 +15,7 @@
 #include "SystemZInstrInfo.h"
 #include "SystemZTargetMachine.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -33,7 +34,6 @@ public:
   static char ID;
   SystemZShortenInstLegacy();
 
-  bool processBlock(MachineBasicBlock &MBB);
   bool runOnMachineFunction(MachineFunction &F) override;
   MachineFunctionProperties getRequiredProperties() const override {
     return MachineFunctionProperties().setNoVRegs();
@@ -412,6 +412,7 @@ bool SystemZShortenInstLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 SystemZShortenInstPass::run(MachineFunction &MF,
                             MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   return shortenInstructionsInMF(MF) ? getMachineFunctionPassPreservedAnalyses()
                                            .preserveSet<CFGAnalyses>()
                                      : PreservedAnalyses::all();

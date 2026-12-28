@@ -17,6 +17,7 @@
 #include "llvm/ExecutionEngine/JITLink/x86_64.h"
 #include "llvm/ExecutionEngine/Orc/BindCallControllerHandler.h"
 #include "llvm/ExecutionEngine/Orc/ExecutionUtils.h"
+#include "llvm/ExecutionEngine/Orc/Reexports.h"
 #include "llvm/ExecutionEngine/Orc/SPSHandlerSpec.h"
 #include "llvm/ExecutionEngine/Orc/SPSProxySpec.h"
 #include "llvm/ExecutionEngine/Orc/Shared/ObjectFormats.h"
@@ -41,18 +42,19 @@ struct CreatePThreadKey {
 };
 } // namespace llvm::orc::elfnix_sps_ci
 
-// Descriptors for the call-controller handlers that the ELFNix platform
+// Specs for the call-controller handlers that the ELFNix platform
 // runtime calls.
 namespace llvm::orc::elfnix_sps_handlers {
-struct RecordInitializers {
+struct RecordInitializers
+    : sps::HandlerSpec<SPSExpected<SPSELFNixJITDylibDepInfoMap>(
+          SPSExecutorAddr)> {
   static constexpr SymbolNameSpec Name =
       SymbolNameSpec::c("__orc_rt_elfnix_push_initializers_tag");
-  using SPSSig = SPSExpected<SPSELFNixJITDylibDepInfoMap>(SPSExecutorAddr);
 };
-struct LookupSymbol {
+struct LookupSymbol : sps::HandlerSpec<SPSExpected<SPSExecutorAddr>(
+                          SPSExecutorAddr, SPSString)> {
   static constexpr SymbolNameSpec Name =
       SymbolNameSpec::c("__orc_rt_elfnix_symbol_lookup_tag");
-  using SPSSig = SPSExpected<SPSExecutorAddr>(SPSExecutorAddr, SPSString);
 };
 } // namespace llvm::orc::elfnix_sps_handlers
 
@@ -496,11 +498,9 @@ ELFNixPlatform::ELFNixPlatform(
 Error ELFNixPlatform::associateRuntimeSupportFunctions(JITDylib &PlatformJD) {
   return ES.registerCallControllerHandlers(
       PlatformJD,
-      bindCallControllerHandler<
-          sps::HandlerSpec<elfnix_sps_handlers::RecordInitializers>>(
+      bindCallControllerHandler<elfnix_sps_handlers::RecordInitializers>(
           this, &ELFNixPlatform::rt_recordInitializers),
-      bindCallControllerHandler<
-          sps::HandlerSpec<elfnix_sps_handlers::LookupSymbol>>(
+      bindCallControllerHandler<elfnix_sps_handlers::LookupSymbol>(
           this, &ELFNixPlatform::rt_lookupSymbol));
 }
 

@@ -3,6 +3,7 @@
 ; RUN: llc --mtriple=loongarch32 --mattr=+d < %s | FileCheck %s --check-prefix=LA32D
 ; RUN: llc --mtriple=loongarch64 --mattr=+f,-d < %s | FileCheck %s --check-prefix=LA64F
 ; RUN: llc --mtriple=loongarch64 --mattr=+d < %s | FileCheck %s --check-prefix=LA64D
+; RUN: llc --mtriple=loongarch64 --mattr=+d,-lsx < %s | FileCheck %s --check-prefix=LA64NOSIMD
 
 declare float @llvm.sqrt.f32(float)
 declare double @llvm.sqrt.f64(double)
@@ -27,6 +28,11 @@ define float @fsqrt_f32(float %a) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    fsqrt.s $fa0, $fa0
 ; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: fsqrt_f32:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    fsqrt.s $fa0, $fa0
+; LA64NOSIMD-NEXT:    ret
   %1 = call float @llvm.sqrt.f32(float %a)
   ret float %1
 }
@@ -60,6 +66,11 @@ define double @fsqrt_f64(double %a) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    fsqrt.d $fa0, $fa0
 ; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: fsqrt_f64:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    fsqrt.d $fa0, $fa0
+; LA64NOSIMD-NEXT:    ret
   %1 = call double @llvm.sqrt.f64(double %a)
   ret double %1
 }
@@ -84,6 +95,11 @@ define float @frsqrt_f32(float %a) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    frsqrt.s $fa0, $fa0
 ; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: frsqrt_f32:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    frsqrt.s $fa0, $fa0
+; LA64NOSIMD-NEXT:    ret
   %1 = call float @llvm.sqrt.f32(float %a)
   %2 = fdiv float 1.0, %1
   ret float %2
@@ -127,7 +143,82 @@ define double @frsqrt_f64(double %a) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    frsqrt.d $fa0, $fa0
 ; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: frsqrt_f64:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    frsqrt.d $fa0, $fa0
+; LA64NOSIMD-NEXT:    ret
   %1 = call double @llvm.sqrt.f64(double %a)
   %2 = fdiv double 1.0, %1
   ret double %2
+}
+
+define double @frsqrt_f64_mixed_uses(double %a) nounwind {
+; LA32F-LABEL: frsqrt_f64_mixed_uses:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    addi.w $sp, $sp, -16
+; LA32F-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
+; LA32F-NEXT:    st.w $fp, $sp, 8 # 4-byte Folded Spill
+; LA32F-NEXT:    bl sqrt
+; LA32F-NEXT:    move $a2, $a0
+; LA32F-NEXT:    move $a3, $a1
+; LA32F-NEXT:    lu12i.w $fp, 261888
+; LA32F-NEXT:    move $a0, $zero
+; LA32F-NEXT:    move $a1, $fp
+; LA32F-NEXT:    bl __divdf3
+; LA32F-NEXT:    move $a2, $zero
+; LA32F-NEXT:    move $a3, $fp
+; LA32F-NEXT:    bl __adddf3
+; LA32F-NEXT:    ld.w $fp, $sp, 8 # 4-byte Folded Reload
+; LA32F-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
+; LA32F-NEXT:    addi.w $sp, $sp, 16
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: frsqrt_f64_mixed_uses:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    frsqrt.d $fa0, $fa0
+; LA32D-NEXT:    movgr2fr.w $fa1, $zero
+; LA32D-NEXT:    lu12i.w $a0, 261888
+; LA32D-NEXT:    movgr2frh.w $fa1, $a0
+; LA32D-NEXT:    fadd.d $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: frsqrt_f64_mixed_uses:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    addi.d $sp, $sp, -16
+; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
+; LA64F-NEXT:    st.d $fp, $sp, 0 # 8-byte Folded Spill
+; LA64F-NEXT:    pcaddu18i $ra, %call36(sqrt)
+; LA64F-NEXT:    jirl $ra, $ra, 0
+; LA64F-NEXT:    move $a1, $a0
+; LA64F-NEXT:    lu52i.d $fp, $zero, 1023
+; LA64F-NEXT:    move $a0, $fp
+; LA64F-NEXT:    pcaddu18i $ra, %call36(__divdf3)
+; LA64F-NEXT:    jirl $ra, $ra, 0
+; LA64F-NEXT:    move $a1, $fp
+; LA64F-NEXT:    pcaddu18i $ra, %call36(__adddf3)
+; LA64F-NEXT:    jirl $ra, $ra, 0
+; LA64F-NEXT:    ld.d $fp, $sp, 0 # 8-byte Folded Reload
+; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
+; LA64F-NEXT:    addi.d $sp, $sp, 16
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: frsqrt_f64_mixed_uses:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    frsqrt.d $fa0, $fa0
+; LA64D-NEXT:    vldi $vr1, -912
+; LA64D-NEXT:    fadd.d $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: frsqrt_f64_mixed_uses:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    frsqrt.d $fa0, $fa0
+; LA64NOSIMD-NEXT:    lu52i.d $a0, $zero, 1023
+; LA64NOSIMD-NEXT:    movgr2fr.d $fa1, $a0
+; LA64NOSIMD-NEXT:    fadd.d $fa0, $fa0, $fa1
+; LA64NOSIMD-NEXT:    ret
+  %sqrt = call double @llvm.sqrt.f64(double %a)
+  %rsqrt = fdiv double 1.0, %sqrt
+  %sum = fadd double %rsqrt, 1.0
+  ret double %sum
 }

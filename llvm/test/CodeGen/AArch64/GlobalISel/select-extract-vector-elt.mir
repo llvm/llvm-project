@@ -6,11 +6,6 @@ name:            v2s32_fpr
 alignment:       4
 legalized:       true
 regBankSelected: true
-registers:
-  - { id: 0, class: fpr }
-  - { id: 1, class: fpr }
-  - { id: 2, class: gpr }
-  - { id: 3, class: fpr }
 body:             |
   bb.0:
     liveins: $d0
@@ -37,10 +32,6 @@ name:            v2s32_gpr
 alignment:       4
 legalized:       true
 regBankSelected: true
-registers:
-  - { id: 0, class: fpr }
-  - { id: 1, class: gpr }
-  - { id: 2, class: gpr }
 body:             |
   bb.0:
     liveins: $d0
@@ -89,11 +80,6 @@ name:            v2s64_fpr
 alignment:       4
 legalized:       true
 regBankSelected: true
-registers:
-  - { id: 0, class: fpr }
-  - { id: 1, class: fpr }
-  - { id: 2, class: gpr }
-  - { id: 3, class: fpr }
 body:             |
   bb.0:
     liveins: $q0
@@ -118,11 +104,6 @@ name:            v4s16_fpr
 alignment:       4
 legalized:       true
 regBankSelected: true
-registers:
-  - { id: 0, class: fpr }
-  - { id: 1, class: fpr }
-  - { id: 2, class: gpr }
-  - { id: 3, class: fpr }
 body:             |
   bb.0:
     liveins: $d0
@@ -316,6 +297,27 @@ body:             |
     %1:fpr(p0) = G_EXTRACT_VECTOR_ELT %0(<2 x p0>), %2(i64)
     $d0 = COPY %1(p0)
     RET_ReallyLR implicit $d0
+
+...
+---
+name: v2p0_gpr
+legalized: true
+regBankSelected: true
+body: |
+  bb.0:
+    liveins: $q0
+    ; CHECK-LABEL: name: v2p0_gpr
+    ; CHECK: liveins: $q0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr128 = COPY $q0
+    ; CHECK-NEXT: [[UMOVvi64_:%[0-9]+]]:gpr64 = UMOVvi64 [[COPY]], 1
+    ; CHECK-NEXT: $x0 = COPY [[UMOVvi64_]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $x0
+    %0:fpr(<2 x p0>) = COPY $q0
+    %2:gpr(i64) = G_CONSTANT i64 1
+    %1:gpr(p0) = G_EXTRACT_VECTOR_ELT %0:fpr(<2 x p0>), %2:gpr(i64)
+    $x0 = COPY %1:gpr(p0)
+    RET_ReallyLR implicit $x0
 
 ...
 ---

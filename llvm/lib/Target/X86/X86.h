@@ -47,7 +47,7 @@ FunctionPass *createX86ISelDag(X86TargetMachine &TM, CodeGenOptLevel OptLevel);
 
 /// This pass initializes a global base register for PIC on x86-32.
 class X86GlobalBaseRegPass
-    : public OptionalPassInfoMixin<X86GlobalBaseRegPass> {
+    : public RequiredPassInfoMixin<X86GlobalBaseRegPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -74,6 +74,10 @@ class X86FPStackifierPass : public OptionalPassInfoMixin<X86FPStackifierPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FPStackifierLegacyPass();
@@ -94,6 +98,10 @@ class X86InsertVZeroUpperPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86InsertVZeroUpperLegacyPass();
@@ -115,6 +123,10 @@ class X86PadShortFunctionsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86PadShortFunctionsLegacyPass();
@@ -126,6 +138,10 @@ class X86FixupLEAsPass : public OptionalPassInfoMixin<X86FixupLEAsPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FixupLEAsLegacyPass();
@@ -137,6 +153,10 @@ class X86FixupInstTuningPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FixupInstTuningLegacyPass();
@@ -147,6 +167,10 @@ class X86FixupVectorConstantsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FixupVectorConstantsLegacyPass();
@@ -166,6 +190,10 @@ class X86FixupSetCCPass : public OptionalPassInfoMixin<X86FixupSetCCPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86FixupSetCCLegacyPass();
@@ -206,6 +234,10 @@ class X86TileConfigPass : public OptionalPassInfoMixin<X86TileConfigPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoPHIs();
+  }
 };
 
 FunctionPass *createX86TileConfigLegacyPass();
@@ -226,6 +258,10 @@ class X86FastTileConfigPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoPHIs();
+  }
 };
 
 FunctionPass *createX86FastTileConfigLegacyPass();
@@ -253,7 +289,8 @@ FunctionPass *createX86LowerTileCopyLegacyPass();
 /// Return a pass that inserts int3 at the end of the function if it ends with a
 /// CALL instruction. The pass does the same for each funclet as well. This
 /// ensures that the open interval of function start and end PCs contains all
-/// return addresses for the benefit of the Windows x64 unwinder.
+/// return addresses for the benefit of the Windows x64 unwinder. Also inserts
+/// padding where a call's return address would cross an EH boundary.
 class X86AvoidTrailingCallPass
     : public RequiredPassInfoMixin<X86AvoidTrailingCallPass> {
 public:
@@ -289,10 +326,14 @@ FunctionPass *createX86WinEHStateLegacyPass();
 /// instructions into a sequence of actual instructions. This pass
 /// must run after prologue/epilogue insertion and before lowering
 /// the MachineInstr to MC.
-class X86ExpandPseudoPass : public OptionalPassInfoMixin<X86ExpandPseudoPass> {
+class X86ExpandPseudoPass : public RequiredPassInfoMixin<X86ExpandPseudoPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86ExpandPseudoLegacyPass();
@@ -315,6 +356,10 @@ class X86FixupBWInstsPass : public OptionalPassInfoMixin<X86FixupBWInstsPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FixupBWInstsLegacyPass();
@@ -336,6 +381,10 @@ class X86CompressEVEXPass : public OptionalPassInfoMixin<X86CompressEVEXPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86CompressEVEXLegacyPass();
@@ -408,7 +457,7 @@ FunctionPass *createX86FenceNonTemporalStoresLegacyPass();
 
 /// // Analyzes and emits pseudos to support Win x64 Unwind V2.
 class X86WinEHUnwindV2Pass
-    : public OptionalPassInfoMixin<X86WinEHUnwindV2Pass> {
+    : public RequiredPassInfoMixin<X86WinEHUnwindV2Pass> {
 public:
   X86WinEHUnwindV2Pass() = default;
   PreservedAnalyses run(MachineFunction &MF,
@@ -430,9 +479,11 @@ public:
 
 FunctionPass *createX86LowerAMXTypeLegacyPass();
 
-// Suppresses APX features for relocations for supporting older linkers.
+/// Suppresses APX features for relocations for supporting older linkers.
+/// Required, not optional: it is needed for correctness, so it must also run
+/// on optnone functions.
 class X86SuppressAPXForRelocationPass
-    : public OptionalPassInfoMixin<X86SuppressAPXForRelocationPass> {
+    : public RequiredPassInfoMixin<X86SuppressAPXForRelocationPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -455,7 +506,14 @@ public:
 FunctionPass *createX86LowerAMXIntrinsicsLegacyPass();
 
 /// Capacity check and sub-fragment splitting for Win x64 Unwind V3.
-FunctionPass *createX86WinEHUnwindV3Pass();
+class X86WinEHUnwindV3Pass
+    : public RequiredPassInfoMixin<X86WinEHUnwindV3Pass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createX86WinEHUnwindV3LegacyPass();
 
 /// Returns true when \p MF must use Windows x64 Unwind V3: the module is in V3
 /// mode, or the function needs an unwind table and may use EGPR (R16-R31),
@@ -523,7 +581,7 @@ public:
 FunctionPass *createX86SpeculativeLoadHardeningLegacyPass();
 
 class X86ArgumentStackSlotPass
-    : public OptionalPassInfoMixin<X86ArgumentStackSlotPass> {
+    : public RequiredPassInfoMixin<X86ArgumentStackSlotPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -571,7 +629,7 @@ void initializeX86TileConfigLegacyPass(PassRegistry &);
 void initializeX86WinEHUnwindV2LegacyPass(PassRegistry &);
 void initializeX86PreLegalizerCombinerLegacyPass(PassRegistry &);
 void initializeX86PostLegalizerCombinerLegacyPass(PassRegistry &);
-void initializeX86WinEHUnwindV3Pass(PassRegistry &);
+void initializeX86WinEHUnwindV3LegacyPass(PassRegistry &);
 
 namespace X86AS {
 enum : unsigned {
