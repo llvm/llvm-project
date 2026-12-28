@@ -21,8 +21,10 @@
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
 #include "llvm/CGData/CodeGenData.h"
+#include "llvm/IR/Constants.h"
 #include "llvm/IR/LLVMRemarkStreamer.h"
 #include "llvm/IR/LegacyPassManager.h"
+#include "llvm/IR/Metadata.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/LTO/LTO.h"
@@ -248,6 +250,9 @@ createTargetMachine(const Config &Conf, const Target *TheTarget, Module &M) {
     TargetOpts.MCOptions.ABIName = M.getTargetABIFromMD();
   }
   TargetOpts.MCOptions.LibraryOptions = &M.getContext().getLibraryOptions();
+  if (auto *MD = mdconst::dyn_extract_or_null<ConstantInt>(
+          M.getModuleFlag("pic-data-is-text-relative")))
+    TargetOpts.PicDataIsTextRelative = MD->getZExtValue();
 
   std::unique_ptr<TargetMachine> TM(TheTarget->createTargetMachine(
       TheTriple, Conf.CPU, Features.getString(), TargetOpts, RelocModel,

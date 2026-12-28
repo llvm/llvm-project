@@ -2165,6 +2165,13 @@ void CodeGenModule::EmitBackendOptionsMetadata(
                               CodeGenOpts.SmallDataLimit);
   }
 
+  if ((getTriple().isARM() || getTriple().isThumb()) &&
+      getTriple().isOSBinFormatELF()) {
+    getModule().addModuleFlag(llvm::Module::Error,
+                              "pic-data-is-text-relative",
+                              CodeGenOpts.PicDataIsTextRelative);
+  }
+
   // Set AllocToken configuration for backend pipeline.
   if (LangOpts.AllocTokenMode) {
     StringRef S = llvm::getAllocTokenModeAsString(*LangOpts.AllocTokenMode);
