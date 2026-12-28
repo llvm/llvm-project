@@ -2609,14 +2609,15 @@ static Instruction *findInvariantGroupValue(LoadInst *L, DominatorTree &DT) {
   // FIXME: This loop is potentially O(n^2) due to repeated dominates checks.
   for (User *U : PointerOperand->users()) {
     auto *I = dyn_cast<Instruction>(U);
-    if (!I || I == L || !DT.dominates(I, MostDominatingInstruction))
+    if (!I || I == L)
       continue;
 
     // If we hit a load/store with an invariant.group metadata and the same
     // pointer operand, we can assume that value pointed to by the pointer
     // operand didn't change.
-    if (I->hasMetadata(LLVMContext::MD_invariant_group) &&
-        PointerOperand == getLoadStorePointerOperand(I) && !I->isVolatile())
+    if (I->hasMetadata(LLVMContext::MD_invariant_group) && !I->isVolatile() &&
+        PointerOperand == getLoadStorePointerOperand(I) &&
+        DT.dominates(I, MostDominatingInstruction))
       MostDominatingInstruction = I;
   }
 
@@ -2762,12 +2763,14 @@ std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::accessMayModifyLocation(
     if (AR == AliasResult::MustAlias)
       return ReachingMemVal::getDef(Loc.Ptr, ClobberI);
 
-    if (AR == AliasResult::NoAlias) {
-      // If the locations do not alias we may still be able to skip over the
-      // clobbering instruction, even if it is atomic.
+    if (AR == AliasResult::NoAlias ||
+        (AR == AliasResult::MayAlias && isa<LoadInst>(ClobberI))) {
+      // If the locations do not alias, or the clobbering instruction is a load
+      // and thus cannot modify the location, we may still be able to skip over
+      // it, even if it is atomic.
       // The original load is either non-atomic or unordered. We can reorder
       // these across non-atomic, unordered or monotonic loads or across any
-      // store.
+      // non-aliasing store.
       if (!ClobberI->isAtomic() ||
           !isStrongerThan(GetOrdering(ClobberI), AtomicOrdering::Monotonic) ||
           isa<StoreInst>(ClobberI))
