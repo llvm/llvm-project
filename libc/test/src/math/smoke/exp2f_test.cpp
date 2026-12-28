@@ -151,3 +151,19 @@ static float exp2f_static_rounding(float x) {
 LIST_EXP2F_TESTS(StaticRounding, exp2f_static_rounding,
                  /*check_snan_invalid=*/false,
                  /*check_exception_and_errno=*/false, /*check_errno=*/false)
+
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+TEST(LlvmLibcExp2fTestEvalBits, UpwardStickyBits) {
+  using LIBC_NAMESPACE::math::static_rounding::exp2f_eval_bits;
+  // For u = U_BITS * 2^-54, the default evaluation gives
+  // p = 0x8002'3601'0000'0000. Bit 32 is the only set bit of p below the
+  // rounding position.
+  constexpr uint64_t U_BITS = 0x0025'708e'a677'd11cULL;
+  EXPECT_EQ(uint32_t{0x3fc0'011b},
+            exp2f_eval_bits(U_BITS, false, FE_TONEAREST));
+  EXPECT_EQ(uint32_t{0x3fc0'011c}, exp2f_eval_bits(U_BITS, false, FE_UPWARD));
+  EXPECT_EQ(uint32_t{0x3fc0'011b}, exp2f_eval_bits(U_BITS, false, FE_DOWNWARD));
+  EXPECT_EQ(uint32_t{0x3fc0'011b},
+            exp2f_eval_bits(U_BITS, false, FE_TOWARDZERO));
+}
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY

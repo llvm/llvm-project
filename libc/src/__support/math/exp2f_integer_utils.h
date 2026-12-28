@@ -163,9 +163,11 @@ LIBC_INLINE uint32_t exp2f_eval_bits(uint64_t u_bits, bool is_neg,
   if (LIBC_UNLIKELY(rounding != FE_TONEAREST)) {
     uint32_t round_up = 0;
     if (LIBC_UNLIKELY(rounding == FE_UPWARD)) {
+      // The discarded bits are the low (shift + 1) bits of mant and bits
+      // [0..32] of p, which are not in mant.
       uint32_t mask = ~0U >> (31U - shift);
       round_up = static_cast<uint32_t>(
-          ((mant & mask) | static_cast<uint32_t>(p.val[0])) != 0);
+          ((mant & mask) | (p.val[0] & 0x1'ffff'ffffULL)) != 0);
     }
 
     return ((mant >> shift) >> 1) + round_up + exp_bits;
