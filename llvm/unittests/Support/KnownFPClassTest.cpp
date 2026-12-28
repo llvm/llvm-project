@@ -409,4 +409,74 @@ TEST(KnownFPClassTest, ToRange) {
   EXPECT_EQ(APInt::getSignedMaxValue(128), SignedMax);
 }
 
+TEST(KnownFPClassTest, FromRange) {
+  const fltSemantics &FP16 = APFloat::IEEEhalf();
+  const fltSemantics &BF16 = APFloat::BFloat();
+  const fltSemantics &FP80 = APFloat::x87DoubleExtended();
+  const fltSemantics &PPCF128 = APFloat::PPCDoubleDouble();
+
+  // Bounds are inclusive.
+  auto Unsigned = [](const fltSemantics &Sem, uint64_t Min, uint64_t Max) {
+    return KnownFPClass::fromUnsignedRange(Sem, APInt(16, Min), APInt(16, Max));
+  };
+  auto Signed = [](const fltSemantics &Sem, uint64_t Min, uint64_t Max) {
+    return KnownFPClass::fromSignedRange(Sem, APInt(16, Min), APInt(16, Max));
+  };
+
+  EXPECT_TRUE(Unsigned(FP16, 0x0000, 0xFFFF).isUnknown());
+  EXPECT_TRUE(Signed(FP16, 0x8000, 0x7FFF).isUnknown());
+
+  // Each single class round trips.
+  for (const fltSemantics *Sem :
+       {&FP16, &BF16, &APFloat::IEEEsingle(), &APFloat::IEEEdouble(),
+        &APFloat::IEEEquad()}) {
+    for (unsigned Bit = 0; Bit != 12; ++Bit) {
+      KnownFPClass Known(static_cast<FPClassMask>(1u << Bit));
+      auto [UnsignedMin, UnsignedMax] = Known.toUnsignedRange(*Sem);
+      EXPECT_EQ(Known, KnownFPClass::fromUnsignedRange(*Sem, UnsignedMin,
+                                                       UnsignedMax));
+      auto [SignedMin, SignedMax] = Known.toSignedRange(*Sem);
+      EXPECT_EQ(Known,
+                KnownFPClass::fromSignedRange(*Sem, SignedMin, SignedMax));
+    }
+  }
+
+  // The same bounds are different classes for different semantics.
+  EXPECT_EQ(KnownFPClass(fcPosNormal), Unsigned(FP16, 0x0400, 0x7BFF));
+  EXPECT_EQ(KnownFPClass(fcPosSubnormal | fcPosNormal),
+            Unsigned(BF16, 0x007F, 0x7BFF));
+
+  // Crosses from the largest positive qNaN to -0.0.
+  EXPECT_EQ(KnownFPClass(FPClassMask::kfcPosQNan | FPClassMask::kfcNegZero),
+            Unsigned(FP16, 0x7FFF, 0x8000));
+  // Crosses from the largest negative qNaN to +0.0.
+  EXPECT_EQ(KnownFPClass(FPClassMask::kfcNegQNan | FPClassMask::kfcPosZero),
+            Signed(FP16, 0xFFFF, 0x0000));
+
+  // [INT_MIN, -inf] has no NaN.
+  EXPECT_EQ(KnownFPClass(FPClassMask::kfcNegative),
+            Signed(FP16, 0x8000, 0xFC00));
+  EXPECT_EQ(KnownFPClass(FPClassMask::kfcNegative | FPClassMask::kfcNegSNan),
+            Signed(FP16, 0x8000, 0xFC01));
+
+  // x86_fp80 only uses the common leading bits.
+  APInt FP80Inf = APFloat::getInf(FP80).bitcastToAPInt();
+  EXPECT_EQ(KnownFPClass(fcPosInf),
+            KnownFPClass::fromUnsignedRange(FP80, FP80Inf, FP80Inf));
+  EXPECT_EQ(KnownFPClass(FPClassMask::kfcPosInf | FPClassMask::kfcPosSNan),
+            KnownFPClass::fromUnsignedRange(FP80, FP80Inf, FP80Inf + 1));
+  // Zero has the same leading bits as a subnormal.
+  APInt FP80MinSubnormal = APFloat::getSmallest(FP80, true).bitcastToAPInt();
+  APFloat FP80MaxSubnormal = APFloat::getSmallestNormalized(FP80, true);
+  ASSERT_EQ(APFloat::opOK, FP80MaxSubnormal.next(/*nextDown=*/false));
+  EXPECT_EQ(KnownFPClass(fcNegSubnormal | fcNegZero),
+            KnownFPClass::fromSignedRange(FP80, FP80MinSubnormal,
+                                          FP80MaxSubnormal.bitcastToAPInt()));
+
+  // Bail out for PPCDoubleDouble.
+  APInt Zero = APInt::getZero(128);
+  EXPECT_TRUE(KnownFPClass::fromUnsignedRange(PPCF128, Zero, Zero).isUnknown());
+  EXPECT_TRUE(KnownFPClass::fromSignedRange(PPCF128, Zero, Zero).isUnknown());
+}
+
 } // end anonymous namespace

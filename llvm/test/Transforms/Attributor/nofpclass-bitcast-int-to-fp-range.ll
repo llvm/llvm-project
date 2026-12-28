@@ -2,7 +2,7 @@
 ; RUN: opt -S -aa-pipeline=basic-aa -passes=attributor -attributor-manifest-internal < %s | FileCheck %s
 
 define float @f32__pfinite__range(i32 range(i32 0, u0x7F800000) %arg) {
-; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) float @f32__pfinite__range(
+; CHECK-LABEL: define nofpclass(nan inf nzero nsub nnorm) float @f32__pfinite__range(
 ; CHECK-SAME: i32 range(i32 0, 2139095040) [[ARG:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[ARG]] to float
 ; CHECK-NEXT:    ret float [[CAST]]
@@ -12,7 +12,7 @@ define float @f32__pfinite__range(i32 range(i32 0, u0x7F800000) %arg) {
 }
 
 define float @f32__positive__range(i32 range(i32 0, u0x7F800001) %arg) {
-; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) float @f32__positive__range(
+; CHECK-LABEL: define nofpclass(nan ninf nzero nsub nnorm) float @f32__positive__range(
 ; CHECK-SAME: i32 range(i32 0, 2139095041) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[ARG]] to float
 ; CHECK-NEXT:    ret float [[CAST]]
@@ -23,7 +23,7 @@ define float @f32__positive__range(i32 range(i32 0, u0x7F800001) %arg) {
 
 ; One past +inf is an sNaN.
 define float @f32__snan_positive__range(i32 range(i32 0, u0x7F800002) %arg) {
-; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) float @f32__snan_positive__range(
+; CHECK-LABEL: define nofpclass(qnan ninf nzero nsub nnorm) float @f32__snan_positive__range(
 ; CHECK-SAME: i32 range(i32 0, 2139095042) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[ARG]] to float
 ; CHECK-NEXT:    ret float [[CAST]]
@@ -33,7 +33,7 @@ define float @f32__snan_positive__range(i32 range(i32 0, u0x7F800002) %arg) {
 }
 
 define float @f32__psub_pnorm__range(i32 range(i32 1, u0x7F800000) %arg) {
-; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) float @f32__psub_pnorm__range(
+; CHECK-LABEL: define nofpclass(nan inf zero nsub nnorm) float @f32__psub_pnorm__range(
 ; CHECK-SAME: i32 range(i32 1, 2139095040) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[ARG]] to float
 ; CHECK-NEXT:    ret float [[CAST]]
@@ -44,7 +44,7 @@ define float @f32__psub_pnorm__range(i32 range(i32 1, u0x7F800000) %arg) {
 
 ; [INT_MIN, -inf] has no NaN.
 define float @f32__negative__range(i32 range(i32 u0x80000000, u0xFF800001) %arg) {
-; CHECK-LABEL: define nofpclass(pinf pzero psub pnorm) float @f32__negative__range(
+; CHECK-LABEL: define nofpclass(nan pinf pzero psub pnorm) float @f32__negative__range(
 ; CHECK-SAME: i32 range(i32 -2147483648, -8388607) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[ARG]] to float
 ; CHECK-NEXT:    ret float [[CAST]]
@@ -55,7 +55,7 @@ define float @f32__negative__range(i32 range(i32 u0x80000000, u0xFF800001) %arg)
 
 ; Crosses from the largest positive qNaN to -0.0.
 define float @f32__qnan_nzero__unsigned_range(i32 range(i32 u0x7FFFFFFF, u0x80000001) %arg) {
-; CHECK-LABEL: define float @f32__qnan_nzero__unsigned_range(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub norm) float @f32__qnan_nzero__unsigned_range(
 ; CHECK-SAME: i32 range(i32 2147483647, -2147483647) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[ARG]] to float
 ; CHECK-NEXT:    ret float [[CAST]]
@@ -66,7 +66,7 @@ define float @f32__qnan_nzero__unsigned_range(i32 range(i32 u0x7FFFFFFF, u0x8000
 
 ; Crosses from the largest negative qNaN to +0.0.
 define float @f32__qnan_pzero__signed_range(i32 range(i32 u0xFFFFFFFF, 1) %arg) {
-; CHECK-LABEL: define float @f32__qnan_pzero__signed_range(
+; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @f32__qnan_pzero__signed_range(
 ; CHECK-SAME: i32 range(i32 -1, 1) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[ARG]] to float
 ; CHECK-NEXT:    ret float [[CAST]]
@@ -76,7 +76,7 @@ define float @f32__qnan_pzero__signed_range(i32 range(i32 u0xFFFFFFFF, 1) %arg) 
 }
 
 define float @f32__positive__umin(i32 %arg) {
-; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) float @f32__positive__umin(
+; CHECK-LABEL: define nofpclass(nan ninf nzero nsub nnorm) float @f32__positive__umin(
 ; CHECK-SAME: i32 [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[MIN:%.*]] = call i32 @llvm.umin.i32(i32 [[ARG]], i32 noundef 2139095040) #[[ATTR2:[0-9]+]]
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[MIN]] to float
@@ -88,7 +88,7 @@ define float @f32__positive__umin(i32 %arg) {
 }
 
 define float @f32__negative__smin(i32 %arg) {
-; CHECK-LABEL: define nofpclass(pinf pzero psub pnorm) float @f32__negative__smin(
+; CHECK-LABEL: define nofpclass(nan pinf pzero psub pnorm) float @f32__negative__smin(
 ; CHECK-SAME: i32 [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[MIN:%.*]] = call i32 @llvm.smin.i32(i32 [[ARG]], i32 noundef -8388608) #[[ATTR2]]
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[MIN]] to float
@@ -100,7 +100,7 @@ define float @f32__negative__smin(i32 %arg) {
 }
 
 define <2 x float> @v2f32__positive__umin(<2 x i32> %arg) {
-; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) <2 x float> @v2f32__positive__umin(
+; CHECK-LABEL: define nofpclass(nan ninf nzero nsub nnorm) <2 x float> @v2f32__positive__umin(
 ; CHECK-SAME: <2 x i32> [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[MIN:%.*]] = call <2 x i32> @llvm.umin.v2i32(<2 x i32> [[ARG]], <2 x i32> noundef splat (i32 2139095040)) #[[ATTR2]]
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast <2 x i32> [[MIN]] to <2 x float>
@@ -125,7 +125,7 @@ define <2 x half> @v2f16__unknown__umin_i32(i32 %arg) {
 }
 
 define half @f16__pfinite__range(i16 range(i16 0, u0x7C00) %arg) {
-; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) half @f16__pfinite__range(
+; CHECK-LABEL: define nofpclass(nan inf nzero nsub nnorm) half @f16__pfinite__range(
 ; CHECK-SAME: i16 range(i16 0, 31744) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast i16 [[ARG]] to half
 ; CHECK-NEXT:    ret half [[CAST]]
@@ -135,7 +135,7 @@ define half @f16__pfinite__range(i16 range(i16 0, u0x7C00) %arg) {
 }
 
 define bfloat @bf16__pfinite__range(i16 range(i16 0, u0x7F80) %arg) {
-; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) bfloat @bf16__pfinite__range(
+; CHECK-LABEL: define nofpclass(nan inf nzero nsub nnorm) bfloat @bf16__pfinite__range(
 ; CHECK-SAME: i16 range(i16 0, 32640) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast i16 [[ARG]] to bfloat
 ; CHECK-NEXT:    ret bfloat [[CAST]]
@@ -145,7 +145,7 @@ define bfloat @bf16__pfinite__range(i16 range(i16 0, u0x7F80) %arg) {
 }
 
 define double @f64__pfinite__range(i64 range(i64 0, u0x7FF0000000000000) %arg) {
-; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) double @f64__pfinite__range(
+; CHECK-LABEL: define nofpclass(nan inf nzero nsub nnorm) double @f64__pfinite__range(
 ; CHECK-SAME: i64 range(i64 0, 9218868437227405312) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast i64 [[ARG]] to double
 ; CHECK-NEXT:    ret double [[CAST]]
@@ -155,7 +155,7 @@ define double @f64__pfinite__range(i64 range(i64 0, u0x7FF0000000000000) %arg) {
 }
 
 define fp128 @f128__pfinite__range(i128 range(i128 0, u0x7FFF0000000000000000000000000000) %arg) {
-; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) fp128 @f128__pfinite__range(
+; CHECK-LABEL: define nofpclass(nan inf nzero nsub nnorm) fp128 @f128__pfinite__range(
 ; CHECK-SAME: i128 range(i128 0, 170135991163610696904058773219554885632) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[CAST:%.*]] = bitcast i128 [[ARG]] to fp128
 ; CHECK-NEXT:    ret fp128 [[CAST]]

@@ -4,9 +4,7 @@
 define i1 @f32__positive__uno__pzero(i32 range(i32 0, u0x7F800001) %arg) {
 ; CHECK-LABEL: define i1 @f32__positive__uno__pzero(
 ; CHECK-SAME: i32 range(i32 0, 2139095041) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[ARG]] to float
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp uno float [[CAST]], 0.000000e+00
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 false
 ;
   %cast = bitcast i32 %arg to float
   %cmp = fcmp uno float %cast, 0.0
@@ -16,9 +14,7 @@ define i1 @f32__positive__uno__pzero(i32 range(i32 0, u0x7F800001) %arg) {
 define i1 @f32__positive__ord__pzero(i32 range(i32 0, u0x7F800001) %arg) {
 ; CHECK-LABEL: define i1 @f32__positive__ord__pzero(
 ; CHECK-SAME: i32 range(i32 0, 2139095041) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[ARG]] to float
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp ord float [[CAST]], 0.000000e+00
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %cast = bitcast i32 %arg to float
   %cmp = fcmp ord float %cast, 0.0
@@ -41,9 +37,7 @@ define i1 @f32__snan_positive__uno__pzero(i32 range(i32 0, u0x7F800002) %arg) {
 define i1 @f32__positive__oge__pzero(i32 range(i32 0, u0x7F800001) %arg) {
 ; CHECK-LABEL: define i1 @f32__positive__oge__pzero(
 ; CHECK-SAME: i32 range(i32 0, 2139095041) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[ARG]] to float
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp oge float [[CAST]], 0.000000e+00
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %cast = bitcast i32 %arg to float
   %cmp = fcmp oge float %cast, 0.0
@@ -54,9 +48,7 @@ define i1 @f32__positive__oge__pzero(i32 range(i32 0, u0x7F800001) %arg) {
 define i1 @f32__negative__uno__pzero(i32 range(i32 u0x80000000, u0xFF800001) %arg) {
 ; CHECK-LABEL: define i1 @f32__negative__uno__pzero(
 ; CHECK-SAME: i32 range(i32 -2147483648, -8388607) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[ARG]] to float
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp uno float [[CAST]], 0.000000e+00
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 false
 ;
   %cast = bitcast i32 %arg to float
   %cmp = fcmp uno float %cast, 0.0
@@ -66,9 +58,7 @@ define i1 @f32__negative__uno__pzero(i32 range(i32 u0x80000000, u0xFF800001) %ar
 define i1 @f32__pfinite__oeq__pinf(i32 range(i32 0, u0x7F800000) %arg) {
 ; CHECK-LABEL: define i1 @f32__pfinite__oeq__pinf(
 ; CHECK-SAME: i32 range(i32 0, 2139095040) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[ARG]] to float
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq float [[CAST]], +inf
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 false
 ;
   %cast = bitcast i32 %arg to float
   %cmp = fcmp oeq float %cast, +inf
@@ -78,10 +68,7 @@ define i1 @f32__pfinite__oeq__pinf(i32 range(i32 0, u0x7F800000) %arg) {
 define i1 @f32__positive__umin__uno__pzero(i32 %arg) {
 ; CHECK-LABEL: define i1 @f32__positive__umin__uno__pzero(
 ; CHECK-SAME: i32 [[ARG:%.*]]) {
-; CHECK-NEXT:    [[MIN:%.*]] = call i32 @llvm.umin.i32(i32 [[ARG]], i32 2139095040)
-; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[MIN]] to float
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp uno float [[CAST]], 0.000000e+00
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 false
 ;
   %min = call i32 @llvm.umin.i32(i32 %arg, i32 u0x7F800000)
   %cast = bitcast i32 %min to float
@@ -92,10 +79,7 @@ define i1 @f32__positive__umin__uno__pzero(i32 %arg) {
 define i1 @f32__negative__smin__uno__pzero(i32 %arg) {
 ; CHECK-LABEL: define i1 @f32__negative__smin__uno__pzero(
 ; CHECK-SAME: i32 [[ARG:%.*]]) {
-; CHECK-NEXT:    [[MIN:%.*]] = call i32 @llvm.smin.i32(i32 [[ARG]], i32 -8388608)
-; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[MIN]] to float
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp uno float [[CAST]], 0.000000e+00
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 false
 ;
   %min = call i32 @llvm.smin.i32(i32 %arg, i32 u0xFF800000)
   %cast = bitcast i32 %min to float
@@ -106,10 +90,7 @@ define i1 @f32__negative__smin__uno__pzero(i32 %arg) {
 define <2 x i1> @v2f32__positive__umin__uno__pzero(<2 x i32> %arg) {
 ; CHECK-LABEL: define <2 x i1> @v2f32__positive__umin__uno__pzero(
 ; CHECK-SAME: <2 x i32> [[ARG:%.*]]) {
-; CHECK-NEXT:    [[MIN:%.*]] = call <2 x i32> @llvm.umin.v2i32(<2 x i32> [[ARG]], <2 x i32> splat (i32 2139095040))
-; CHECK-NEXT:    [[CAST:%.*]] = bitcast <2 x i32> [[MIN]] to <2 x float>
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp uno <2 x float> [[CAST]], zeroinitializer
-; CHECK-NEXT:    ret <2 x i1> [[CMP]]
+; CHECK-NEXT:    ret <2 x i1> zeroinitializer
 ;
   %min = call <2 x i32> @llvm.umin.v2i32(<2 x i32> %arg, <2 x i32> splat (i32 u0x7F800000))
   %cast = bitcast <2 x i32> %min to <2 x float>
@@ -120,9 +101,7 @@ define <2 x i1> @v2f32__positive__umin__uno__pzero(<2 x i32> %arg) {
 define i1 @f128__positive__uno__pzero(i128 range(i128 0, u0x7FFF0000000000000000000000000001) %arg) {
 ; CHECK-LABEL: define i1 @f128__positive__uno__pzero(
 ; CHECK-SAME: i128 range(i128 0, 170135991163610696904058773219554885633) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[CAST:%.*]] = bitcast i128 [[ARG]] to fp128
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp uno fp128 [[CAST]], 0.000000e+00
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 false
 ;
   %cast = bitcast i128 %arg to fp128
   %cmp = fcmp uno fp128 %cast, 0.0
