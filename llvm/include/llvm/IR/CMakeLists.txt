@@ -18,7 +18,6 @@ llvm_tablegen(IntrinsicsLoongArch.h -gen-intrinsic-enums -intrinsic-prefix=loong
 llvm_tablegen(IntrinsicsMips.h -gen-intrinsic-enums -intrinsic-prefix=mips)
 llvm_tablegen(IntrinsicsNVPTX.h -gen-intrinsic-enums -intrinsic-prefix=nvvm)
 llvm_tablegen(IntrinsicsPowerPC.h -gen-intrinsic-enums -intrinsic-prefix=ppc)
-llvm_tablegen(IntrinsicsR600.h -gen-intrinsic-enums -intrinsic-prefix=r600)
 llvm_tablegen(IntrinsicsRISCV.h -gen-intrinsic-enums -intrinsic-prefix=riscv)
 llvm_tablegen(IntrinsicsSPIRV.h -gen-intrinsic-enums -intrinsic-prefix=spv)
 llvm_tablegen(IntrinsicsS390.h -gen-intrinsic-enums -intrinsic-prefix=s390)

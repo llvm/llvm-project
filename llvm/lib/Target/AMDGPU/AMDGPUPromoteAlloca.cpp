@@ -40,7 +40,6 @@
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
-#include "llvm/IR/IntrinsicsR600.h"
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
@@ -109,8 +108,6 @@ private:
   unsigned VGPRBudgetRatio;
   unsigned MaxVectorRegs;
 
-  bool IsAMDHSA = false;
-
   std::pair<Value *, Value *> getLocalSizeYZ(IRBuilder<> &Builder);
   Value *getWorkitemID(IRBuilder<> &Builder, unsigned N);
 
@@ -143,10 +140,7 @@ private:
 public:
   AMDGPUPromoteAllocaImpl(TargetMachine &TM, Module &M, LoopInfo &LI)
       : CLOpts(static_cast<const AMDGPUTargetMachine &>(TM).getCLOpts()),
-        TM(TM), LI(LI), Mod(M), DL(M.getDataLayout()) {
-    const Triple &TT = M.getTargetTriple();
-    IsAMDHSA = TT.getOS() == Triple::AMDHSA;
-  }
+        TM(TM), LI(LI), Mod(M), DL(M.getDataLayout()) {}
 
   bool run(Function &F, bool PromoteToLDS);
 };
@@ -1199,18 +1193,6 @@ AMDGPUPromoteAllocaImpl::getLocalSizeYZ(IRBuilder<> &Builder) {
   Function &F = *Builder.GetInsertBlock()->getParent();
   const AMDGPUSubtarget &ST = AMDGPUSubtarget::get(TM, F);
 
-  if (!IsAMDHSA) {
-    CallInst *LocalSizeY = Builder.CreateIntrinsicWithoutFolding(
-        Intrinsic::r600_read_local_size_y, {});
-    CallInst *LocalSizeZ = Builder.CreateIntrinsicWithoutFolding(
-        Intrinsic::r600_read_local_size_z, {});
-
-    ST.makeLIDRangeMetadata(LocalSizeY);
-    ST.makeLIDRangeMetadata(LocalSizeZ);
-
-    return std::pair(LocalSizeY, LocalSizeZ);
-  }
-
   // We must read the size out of the dispatch pointer.
   // We are indexing into this struct, and want to extract the workgroup_size_*
   // fields.
@@ -1381,6 +1363,12 @@ void AMDGPUPromoteAllocaImpl::analyzePromoteToLDS(AllocaAnalysis &AA) const {
         << "  promote alloca to LDS not supported with calling convention.\n");
     return;
   }
+
+  // The workgroup sizes are read from the dispatch packet, which is only
+  // available for HSA and Mesa kernels.
+  if (!AMDGPUSubtarget::get(TM, ContainingFunction)
+           .isAmdHsaOrMesa(ContainingFunction))
+    return;
 
   for (Use *Use : AA.Uses) {
     auto *User = Use->getUser();

@@ -22,7 +22,6 @@
 #include "llvm/CodeGen/TargetFrameLowering.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
-#include "llvm/IR/IntrinsicsR600.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/Option/LibraryOptions.h"
 #include <algorithm>
@@ -304,20 +303,14 @@ bool AMDGPUSubtarget::makeLIDRangeMetadata(Instruction *I) const {
       switch (F->getIntrinsicID()) {
       case Intrinsic::amdgcn_workitem_id_x:
         IdQuery = true;
-        [[fallthrough]];
-      case Intrinsic::r600_read_local_size_x:
         Dim = 0;
         break;
       case Intrinsic::amdgcn_workitem_id_y:
         IdQuery = true;
-        [[fallthrough]];
-      case Intrinsic::r600_read_local_size_y:
         Dim = 1;
         break;
       case Intrinsic::amdgcn_workitem_id_z:
         IdQuery = true;
-        [[fallthrough]];
-      case Intrinsic::r600_read_local_size_z:
         Dim = 2;
         break;
       default:

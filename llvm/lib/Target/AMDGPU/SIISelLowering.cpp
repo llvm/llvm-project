@@ -46,7 +46,6 @@
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
-#include "llvm/IR/IntrinsicsR600.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
 #include "llvm/Support/KnownBits.h"
@@ -10396,25 +10395,6 @@ SDValue SITargetLowering::copyToM0(SelectionDAG &DAG, SDValue Chain,
   return SDValue(M0, 0);
 }
 
-SDValue SITargetLowering::lowerImplicitZextParam(SelectionDAG &DAG, SDValue Op,
-                                                 MVT VT,
-                                                 unsigned Offset) const {
-  SDLoc SL(Op);
-  SDValue Param = lowerKernargMemParameter(
-      DAG, MVT::i32, MVT::i32, SL, DAG.getEntryNode(), Offset, Align(4), false);
-  // The local size values will have the hi 16-bits as zero.
-  return DAG.getNode(ISD::AssertZext, SL, MVT::i32, Param,
-                     DAG.getValueType(VT));
-}
-
-static SDValue emitNonHSAIntrinsicError(SelectionDAG &DAG, const SDLoc &DL,
-                                        EVT VT) {
-  DAG.getContext()->diagnose(DiagnosticInfoUnsupported(
-      DAG.getMachineFunction().getFunction(),
-      "non-hsa intrinsic with hsa target", DL.getDebugLoc()));
-  return DAG.getPOISON(VT);
-}
-
 static SDValue emitRemovedIntrinsicError(SelectionDAG &DAG, const SDLoc &DL,
                                          EVT VT) {
   DAG.getContext()->diagnose(DiagnosticInfoUnsupported(
@@ -11529,45 +11509,6 @@ SDValue SITargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
     return DAG.getNode(ISD::FMAXNUM, DL, VT, Tmp,
                        DAG.getConstantFP(Min, DL, VT));
   }
-  case Intrinsic::r600_read_ngroups_x:
-    if (Subtarget->isAmdHsaOS())
-      return emitNonHSAIntrinsicError(DAG, DL, VT);
-
-    return lowerKernargMemParameter(DAG, VT, VT, DL, DAG.getEntryNode(),
-                                    SI::KernelInputOffsets::NGROUPS_X, Align(4),
-                                    false);
-  case Intrinsic::r600_read_ngroups_y:
-    if (Subtarget->isAmdHsaOS())
-      return emitNonHSAIntrinsicError(DAG, DL, VT);
-
-    return lowerKernargMemParameter(DAG, VT, VT, DL, DAG.getEntryNode(),
-                                    SI::KernelInputOffsets::NGROUPS_Y, Align(4),
-                                    false);
-  case Intrinsic::r600_read_ngroups_z:
-    if (Subtarget->isAmdHsaOS())
-      return emitNonHSAIntrinsicError(DAG, DL, VT);
-
-    return lowerKernargMemParameter(DAG, VT, VT, DL, DAG.getEntryNode(),
-                                    SI::KernelInputOffsets::NGROUPS_Z, Align(4),
-                                    false);
-  case Intrinsic::r600_read_local_size_x:
-    if (Subtarget->isAmdHsaOS())
-      return emitNonHSAIntrinsicError(DAG, DL, VT);
-
-    return lowerImplicitZextParam(DAG, Op, MVT::i16,
-                                  SI::KernelInputOffsets::LOCAL_SIZE_X);
-  case Intrinsic::r600_read_local_size_y:
-    if (Subtarget->isAmdHsaOS())
-      return emitNonHSAIntrinsicError(DAG, DL, VT);
-
-    return lowerImplicitZextParam(DAG, Op, MVT::i16,
-                                  SI::KernelInputOffsets::LOCAL_SIZE_Y);
-  case Intrinsic::r600_read_local_size_z:
-    if (Subtarget->isAmdHsaOS())
-      return emitNonHSAIntrinsicError(DAG, DL, VT);
-
-    return lowerImplicitZextParam(DAG, Op, MVT::i16,
-                                  SI::KernelInputOffsets::LOCAL_SIZE_Z);
   case Intrinsic::amdgcn_workgroup_id_x:
     return lowerWorkGroupId(DAG, *MFI, VT,
                             AMDGPUFunctionArgInfo::WORKGROUP_ID_X,

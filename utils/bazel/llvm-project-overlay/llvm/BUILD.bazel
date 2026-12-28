@@ -1222,10 +1222,6 @@ llvm_target_intrinsics_list = [
         "intrinsic_prefix": "ppc",
     },
     {
-        "name": "R600",
-        "intrinsic_prefix": "r600",
-    },
-    {
         "name": "RISCV",
         "intrinsic_prefix": "riscv",
     },
