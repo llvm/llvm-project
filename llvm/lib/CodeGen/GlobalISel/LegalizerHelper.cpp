@@ -1723,6 +1723,10 @@ LegalizerHelper::LegalizeResult LegalizerHelper::narrowScalar(MachineInstr &MI,
       return UnableToLegalize;
 
     if (8 * LoadMI.getMemSize().getValue() != DstTy.getSizeInBits()) {
+      // FIXME: Need to split the load.
+      if (8 * LoadMI.getMemSize().getValue() > NarrowSize)
+        return UnableToLegalize;
+
       Register TmpReg = MRI.createGenericVirtualRegister(NarrowTy);
       MIRBuilder.buildLoad(TmpReg, LoadMI.getPointerReg(), LoadMI.getMMO());
       MIRBuilder.buildAnyExt(DstReg, TmpReg);
