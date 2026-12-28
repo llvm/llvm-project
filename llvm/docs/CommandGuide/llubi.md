@@ -92,7 +92,9 @@ The options for `mode` are:
 
 :::{option} -deterministic
 Disable interpreter-introduced non-determinism (off by default).
-This option implies '`-undef-behavior=zero`' and '`-nan-behavior=preferred`'.
+This option implies '`-undef-behavior=zero`', '`-nan-behavior=preferred`', and
+deterministic round-robin thread scheduling (otherwise multi-threaded execution
+uses '`-seed`' to pick the next ready thread at switch points).
 :::
 
 :::{option} -fuse-fmuladd

@@ -20,4 +20,20 @@
 #define EXLIB_FUNC(ENUM, NAME, RET, ...)
 #endif
 
+//===----------------------------------------------------------------------===//
+// POSIX Threading and Synchronization Functions
+//===----------------------------------------------------------------------===//
+
+// int pthread_create(pthread_t *, const pthread_attr_t *, void *(*)(void *),
+//                    void *)
+EXLIB_FUNC(PthreadCreate, "pthread_create", Int, {PtrAS0, PtrAS0, PtrAS0, PtrAS0})
+// int pthread_join(pthread_t, void **)
+// POSIX defines `pthread_t` as an opaque type exempt from `<sys/types.h>`'s
+// arithmetic-type requirement, so platforms may define it as a pointer (e.g.,
+// Darwin, FreeBSD, musl), an integer (e.g., glibc, Bionic), or even a struct.
+// Modeling `pthread_t` as a pointer-sized value (`ptr` or `i<PtrBW>`) covers
+// the vast majority of platforms without introducing the complexity of
+// struct-typed thread handles.
+EXLIB_FUNC(PthreadJoin, "pthread_join", Int, {PtrOrPtrInt, PtrAS0})
+
 #undef EXLIB_FUNC
