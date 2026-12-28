@@ -11,6 +11,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <numeric>
 #include <vector>
 
@@ -192,7 +193,8 @@ void llvm::forEachRepeatedSubstring(
           Starts.push_back(SA[K]);
       if (Starts.size() < 2)
         continue;
-      llvm::sort(Starts);
+      // Pass a comparator to avoid qsort's indirect calls.
+      llvm::sort(Starts, std::less<>());
       Fn(Len, Starts);
     }
     if (L >= 2 && Stack.back().Len < L)
