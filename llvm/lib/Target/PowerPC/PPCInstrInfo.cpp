@@ -1638,28 +1638,6 @@ void PPCInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
                                const DebugLoc &DL, Register DestReg,
                                Register SrcReg, bool KillSrc,
                                bool RenamableDest, bool RenamableSrc) const {
-  // We can end up with self copies and similar things as a result of VSX copy
-  // legalization. Promote them here.
-  if (PPC::F8RCRegClass.contains(DestReg) &&
-      PPC::VSRCRegClass.contains(SrcReg)) {
-    MCRegister SuperReg =
-        RI.getMatchingSuperReg(DestReg, PPC::sub_64, &PPC::VSRCRegClass);
-
-    if (Subtarget.getCLOpts().crash_on_vsx_self_copy && SrcReg == SuperReg)
-      llvm_unreachable("nop VSX copy");
-
-    DestReg = SuperReg;
-  } else if (PPC::F8RCRegClass.contains(SrcReg) &&
-             PPC::VSRCRegClass.contains(DestReg)) {
-    MCRegister SuperReg =
-        RI.getMatchingSuperReg(SrcReg, PPC::sub_64, &PPC::VSRCRegClass);
-
-    if (Subtarget.getCLOpts().crash_on_vsx_self_copy && DestReg == SuperReg)
-      llvm_unreachable("nop VSX copy");
-
-    SrcReg = SuperReg;
-  }
-
   // Different class register copy
   if (PPC::CRBITRCRegClass.contains(SrcReg) &&
       PPC::GPRCRegClass.contains(DestReg)) {

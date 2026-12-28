@@ -2145,7 +2145,7 @@ def VectorExtractions {
   dag LE_VDOUBLE_PERMUTE = (v16i8 (VPERM (v16i8 (COPY_TO_REGCLASS $S, VRRC)),
                                          (v16i8 (COPY_TO_REGCLASS $S, VRRC)),
                                          LE_VDWORD_PERM_VEC));
-  dag LE_VARIABLE_DOUBLE = (COPY_TO_REGCLASS LE_VDOUBLE_PERMUTE, VSRC);
+  dag LE_VARIABLE_DOUBLE = (EXTRACT_SUBREG LE_VDOUBLE_PERMUTE, sub_64);
 
   /*  BE variable byte
       The algorithm here is the same as the LE variable byte except:
@@ -2233,7 +2233,7 @@ def VectorExtractions {
   dag BE_VDOUBLE_PERMUTE = (v16i8 (VPERM (v16i8 (COPY_TO_REGCLASS $S, VRRC)),
                                          (v16i8 (COPY_TO_REGCLASS $S, VRRC)),
                                          BE_VDWORD_PERM_VEC));
-  dag BE_VARIABLE_DOUBLE = (COPY_TO_REGCLASS BE_VDOUBLE_PERMUTE, VSRC);
+  dag BE_VARIABLE_DOUBLE = (EXTRACT_SUBREG BE_VDOUBLE_PERMUTE, sub_64);
 
   //  BE variable double 32-bit version
   dag BE_32B_VDWORD_PERM_VEC = (v16i8 (LVSL (i32 ZERO),
@@ -2241,7 +2241,7 @@ def VectorExtractions {
   dag BE_32B_VDOUBLE_PERMUTE = (v16i8 (VPERM (v16i8 (COPY_TO_REGCLASS $S, VRRC)),
                                       (v16i8 (COPY_TO_REGCLASS $S, VRRC)),
                                       BE_32B_VDWORD_PERM_VEC));
-  dag BE_32B_VARIABLE_DOUBLE = (COPY_TO_REGCLASS BE_32B_VDOUBLE_PERMUTE, VSRC);
+  dag BE_32B_VARIABLE_DOUBLE = (EXTRACT_SUBREG BE_32B_VDOUBLE_PERMUTE, sub_64);
 }
 
 def AlignValues {
@@ -2545,8 +2545,10 @@ def : Pat<(f64 (fpimm0neg)),
           (f64 (XSNEGDP (XXLXORdpz)))>;
 
 def : Pat<(f64 (nzFPImmExactInti5:$A)),
-          (COPY_TO_REGCLASS (XVCVSXWDP (COPY_TO_REGCLASS
-                     (VSPLTISW (getFPAs5BitExactInt fpimm:$A)), VSRC)), VSFRC)>;
+          (EXTRACT_SUBREG
+             (XVCVSXWDP (COPY_TO_REGCLASS
+                           (VSPLTISW (getFPAs5BitExactInt fpimm:$A)), VSRC)),
+             sub_64)>;
 
 // Additional fnmsub pattern for PPC specific ISD opcode
 def : Pat<(PPCfnmsub f64:$A, f64:$B, f64:$C),
@@ -2954,7 +2956,7 @@ def:Pat<(vmrghw_swapped_shuffle v16i8:$vA, v16i8:$vB),
 def : Pat<(PPCstore_scal_int_from_vsr f64:$src, XForm:$dst, 8),
           (STXSDX $src, XForm:$dst)>;
 def : Pat<(PPCstore_scal_int_from_vsr f128:$src, XForm:$dst, 8),
-          (STXSDX (COPY_TO_REGCLASS $src, VSFRC), XForm:$dst)>;
+          (STXSDX (EXTRACT_SUBREG $src, sub_64), XForm:$dst)>;
 } // HasVSX
 
 // Any big endian VSX subtarget.
@@ -2967,13 +2969,13 @@ def : Pat<(f64 (extractelt v2f64:$S, 0)),
 def : Pat<(f64 (extractelt v2f64:$S, 1)),
           (f64 (EXTRACT_SUBREG (XXPERMDI $S, $S, 2), sub_64))>;
 def : Pat<(f64 (PPCfcfid (PPCmtvsra (i64 (vector_extract v2i64:$S, 0))))),
-          (f64 (XSCVSXDDP (COPY_TO_REGCLASS $S, VSFRC)))>;
+          (f64 (XSCVSXDDP (EXTRACT_SUBREG $S, sub_64)))>;
 def : Pat<(f64 (PPCfcfid (PPCmtvsra (i64 (vector_extract v2i64:$S, 1))))),
-          (f64 (XSCVSXDDP (COPY_TO_REGCLASS (XXPERMDI $S, $S, 2), VSFRC)))>;
+          (f64 (XSCVSXDDP (EXTRACT_SUBREG (XXPERMDI $S, $S, 2), sub_64)))>;
 def : Pat<(f64 (PPCfcfidu (PPCmtvsra (i64 (vector_extract v2i64:$S, 0))))),
-          (f64 (XSCVUXDDP (COPY_TO_REGCLASS $S, VSFRC)))>;
+          (f64 (XSCVUXDDP (EXTRACT_SUBREG $S, sub_64)))>;
 def : Pat<(f64 (PPCfcfidu (PPCmtvsra (i64 (vector_extract v2i64:$S, 1))))),
-          (f64 (XSCVUXDDP (COPY_TO_REGCLASS (XXPERMDI $S, $S, 2), VSFRC)))>;
+          (f64 (XSCVUXDDP (EXTRACT_SUBREG (XXPERMDI $S, $S, 2), sub_64)))>;
 
 def : Pat<(f64 (vector_extract v2f64:$S, i64:$Idx)),
           (f64 VectorExtractions.BE_VARIABLE_DOUBLE)>;
@@ -3091,13 +3093,13 @@ def : Pat<(PPCst_vec_be v2i64:$rS, ForceXForm:$dst), (STXVD2X $rS, ForceXForm:$d
 def : Pat<(v4i32 (PPCld_vec_be ForceXForm:$src)), (LXVW4X ForceXForm:$src)>;
 def : Pat<(PPCst_vec_be v4i32:$rS, ForceXForm:$dst), (STXVW4X $rS, ForceXForm:$dst)>;
 def : Pat<(f64 (PPCfcfid (PPCmtvsra (i64 (vector_extract v2i64:$S, 0))))),
-          (f64 (XSCVSXDDP (COPY_TO_REGCLASS (XXPERMDI $S, $S, 2), VSFRC)))>;
+          (f64 (XSCVSXDDP (EXTRACT_SUBREG (XXPERMDI $S, $S, 2), sub_64)))>;
 def : Pat<(f64 (PPCfcfid (PPCmtvsra (i64 (vector_extract v2i64:$S, 1))))),
-          (f64 (XSCVSXDDP (COPY_TO_REGCLASS (f64 (COPY_TO_REGCLASS $S, VSRC)), VSFRC)))>;
+          (f64 (XSCVSXDDP (EXTRACT_SUBREG $S, sub_64)))>;
 def : Pat<(f64 (PPCfcfidu (PPCmtvsra (i64 (vector_extract v2i64:$S, 0))))),
-          (f64 (XSCVUXDDP (COPY_TO_REGCLASS (XXPERMDI $S, $S, 2), VSFRC)))>;
+          (f64 (XSCVUXDDP (EXTRACT_SUBREG (XXPERMDI $S, $S, 2), sub_64)))>;
 def : Pat<(f64 (PPCfcfidu (PPCmtvsra (i64 (vector_extract v2i64:$S, 1))))),
-          (f64 (XSCVUXDDP (COPY_TO_REGCLASS (f64 (COPY_TO_REGCLASS $S, VSRC)), VSFRC)))>;
+          (f64 (XSCVUXDDP (EXTRACT_SUBREG $S, sub_64)))>;
 
 def : Pat<(f64 (vector_extract v2f64:$S, i64:$Idx)),
           (f64 VectorExtractions.LE_VARIABLE_DOUBLE)>;
@@ -3200,7 +3202,7 @@ let Predicates = [HasVSX, NoP9Vector] in {
 def : Pat<(PPCstore_scal_int_from_vsr f64:$src, ForceXForm:$dst, 8),
           (STXSDX $src, ForceXForm:$dst)>;
 def : Pat<(PPCstore_scal_int_from_vsr f128:$src, ForceXForm:$dst, 8),
-          (STXSDX (COPY_TO_REGCLASS $src, VSFRC), ForceXForm:$dst)>;
+          (STXSDX (EXTRACT_SUBREG $src, sub_64), ForceXForm:$dst)>;
 
 // Load-and-splat with fp-to-int conversion (using X-Form VSX/FP loads).
 defm : ScalToVecWPermute<
@@ -3286,8 +3288,10 @@ def : Pat<(f32 (fpimm0neg)),
           (f32 (COPY_TO_REGCLASS (XSNEGDP (XXLXORdpz)), F4RC))>;
 
 def : Pat<(f32 (nzFPImmExactInti5:$A)),
-          (COPY_TO_REGCLASS (XVCVSXWDP (COPY_TO_REGCLASS
-                     (VSPLTISW (getFPAs5BitExactInt fpimm:$A)), VSRC)), F4RC)>;
+          (EXTRACT_SUBREG
+             (XVCVSXWDP (COPY_TO_REGCLASS
+                           (VSPLTISW (getFPAs5BitExactInt fpimm:$A)), VSRC)),
+             sub_64)>;
 
 } // HasVSX, NoP8Vector
 
@@ -3306,8 +3310,10 @@ def : Pat<(f32 (fpimm0neg)),
           (f32 (COPY_TO_REGCLASS (XSNEGDP (XXLXORdpz)), VSSRC))>;
 
 def : Pat<(f32 (nzFPImmExactInti5:$A)),
-          (COPY_TO_REGCLASS (XVCVSXWDP (COPY_TO_REGCLASS
-                     (VSPLTISW (getFPAs5BitExactInt fpimm:$A)), VSRC)), VSSRC)>;
+          (EXTRACT_SUBREG
+             (XVCVSXWDP (COPY_TO_REGCLASS
+                           (VSPLTISW (getFPAs5BitExactInt fpimm:$A)), VSRC)),
+             sub_64)>;
 
 def : Pat<(f32 (selectcc i1:$lhs, i1:$rhs, f32:$tval, f32:$fval, SETLT)),
           (SELECT_VSSRC (CRANDC $lhs, $rhs), $tval, $fval)>;
@@ -3350,12 +3356,12 @@ def : Pat<(f32 (fneg f32:$S)),
 def : Pat<(PPCstore_scal_int_from_vsr f64:$src, ForceXForm:$dst, 4),
           (STIWX $src, ForceXForm:$dst)>;
 def : Pat<(PPCstore_scal_int_from_vsr f128:$src, ForceXForm:$dst, 4),
-          (STIWX (COPY_TO_REGCLASS $src, VSFRC), ForceXForm:$dst)>;
+          (STIWX (EXTRACT_SUBREG $src, sub_64), ForceXForm:$dst)>;
 
 def : Pat<(PPCstore_scal_int_from_vsr f64:$src, ForceXForm:$dst, 4),
           (STXSIWX $src, ForceXForm:$dst)>;
 def : Pat<(PPCstore_scal_int_from_vsr f128:$src, ForceXForm:$dst, 4),
-          (STXSIWX (COPY_TO_REGCLASS $src, VSFRC), ForceXForm:$dst)>;
+          (STXSIWX (EXTRACT_SUBREG $src, sub_64), ForceXForm:$dst)>;
 
 def : Pat<(v2i64 (smax v2i64:$src1, v2i64:$src2)),
           (v2i64 (VMAXSD (COPY_TO_REGCLASS $src1, VRRC),
@@ -3388,7 +3394,7 @@ def : Pat<(i32 (int_ppc_extract_exp f64:$A)),
 def : Pat<(int_ppc_extract_sig f64:$A),
           (XSXSIGDP (COPY_TO_REGCLASS $A, VSFRC))>;
 def : Pat<(f64 (int_ppc_insert_exp f64:$A, i64:$B)),
-          (COPY_TO_REGCLASS (XSIEXPDP (COPY_TO_REGCLASS $A, G8RC), $B), F8RC)>;
+          (EXTRACT_SUBREG (XSIEXPDP (COPY_TO_REGCLASS $A, G8RC), $B), sub_64)>;
 
 def : Pat<(int_ppc_stfiw ForceXForm:$dst, f64:$XT),
           (STXSIWX f64:$XT, ForceXForm:$dst)>;
@@ -3402,13 +3408,13 @@ def : Pat<(PPCxvcvsxwsp (v4i32 VRRC:$XB)),
 // Any big endian Power8 VSX subtarget.
 let Predicates = [HasVSX, HasP8Vector, IsBigEndian] in {
 def : Pat<DWToSPExtractConv.El0SS1,
-          (f32 (XSCVSXDSP (COPY_TO_REGCLASS $S1, VSFRC)))>;
+          (f32 (XSCVSXDSP (EXTRACT_SUBREG $S1, sub_64)))>;
 def : Pat<DWToSPExtractConv.El1SS1,
-          (f32 (XSCVSXDSP (COPY_TO_REGCLASS (XXPERMDI $S1, $S1, 2), VSFRC)))>;
+          (f32 (XSCVSXDSP (EXTRACT_SUBREG (XXPERMDI $S1, $S1, 2), sub_64)))>;
 def : Pat<DWToSPExtractConv.El0US1,
-          (f32 (XSCVUXDSP (COPY_TO_REGCLASS $S1, VSFRC)))>;
+          (f32 (XSCVUXDSP (EXTRACT_SUBREG $S1, sub_64)))>;
 def : Pat<DWToSPExtractConv.El1US1,
-          (f32 (XSCVUXDSP (COPY_TO_REGCLASS (XXPERMDI $S1, $S1, 2), VSFRC)))>;
+          (f32 (XSCVUXDSP (EXTRACT_SUBREG (XXPERMDI $S1, $S1, 2), sub_64)))>;
 
 // v4f32 scalar <-> vector conversions (BE)
 defm : ScalToVecWPermute<v4f32, (f32 f32:$A), (XSCVDPSPN $A), (XSCVDPSPN $A)>;
@@ -3430,13 +3436,13 @@ def : Pat<(f32 (PPCfcfids (f64 (PPCmtvsra (i32 (extractelt v4i32:$A, 2)))))),
 def : Pat<(f32 (PPCfcfids (f64 (PPCmtvsra (i32 (extractelt v4i32:$A, 3)))))),
           (f32 (XSCVSPDPN (XVCVSXWSP (XXSPLTW $A, 3))))>;
 def : Pat<(f64 (PPCfcfid (f64 (PPCmtvsra (i32 (extractelt v4i32:$A, 0)))))),
-          (f64 (COPY_TO_REGCLASS (XVCVSXWDP (XXSPLTW $A, 0)), VSFRC))>;
+          (f64 (EXTRACT_SUBREG (XVCVSXWDP (XXSPLTW $A, 0)), sub_64))>;
 def : Pat<(f64 (PPCfcfid (f64 (PPCmtvsra (i32 (extractelt v4i32:$A, 1)))))),
-          (f64 (COPY_TO_REGCLASS (XVCVSXWDP (XXSPLTW $A, 1)), VSFRC))>;
+          (f64 (EXTRACT_SUBREG (XVCVSXWDP (XXSPLTW $A, 1)), sub_64))>;
 def : Pat<(f64 (PPCfcfid (f64 (PPCmtvsra (i32 (extractelt v4i32:$A, 2)))))),
-          (f64 (COPY_TO_REGCLASS (XVCVSXWDP (XXSPLTW $A, 2)), VSFRC))>;
+          (f64 (EXTRACT_SUBREG (XVCVSXWDP (XXSPLTW $A, 2)), sub_64))>;
 def : Pat<(f64 (PPCfcfid (f64 (PPCmtvsra (i32 (extractelt v4i32:$A, 3)))))),
-          (f64 (COPY_TO_REGCLASS (XVCVSXWDP (XXSPLTW $A, 3)), VSFRC))>;
+          (f64 (EXTRACT_SUBREG (XVCVSXWDP (XXSPLTW $A, 3)), sub_64))>;
 
 def : Pat<(f32 (vector_extract v4f32:$S, i32:$Idx)),
           (f32 VectorExtractions.BE_32B_VARIABLE_FLOAT)>;
@@ -3495,15 +3501,13 @@ foreach Idx = [ [0,3], [2,1], [3,2] ] in {
 // Little endian Power8 VSX subtarget.
 let Predicates = [HasVSX, HasP8Vector, IsLittleEndian] in {
 def : Pat<DWToSPExtractConv.El0SS1,
-          (f32 (XSCVSXDSP (COPY_TO_REGCLASS (XXPERMDI $S1, $S1, 2), VSFRC)))>;
+          (f32 (XSCVSXDSP (EXTRACT_SUBREG (XXPERMDI $S1, $S1, 2), sub_64)))>;
 def : Pat<DWToSPExtractConv.El1SS1,
-          (f32 (XSCVSXDSP (COPY_TO_REGCLASS
-                            (f64 (COPY_TO_REGCLASS $S1, VSRC)), VSFRC)))>;
+          (f32 (XSCVSXDSP (EXTRACT_SUBREG $S1, sub_64)))>;
 def : Pat<DWToSPExtractConv.El0US1,
-          (f32 (XSCVUXDSP (COPY_TO_REGCLASS (XXPERMDI $S1, $S1, 2), VSFRC)))>;
+          (f32 (XSCVUXDSP (EXTRACT_SUBREG (XXPERMDI $S1, $S1, 2), sub_64)))>;
 def : Pat<DWToSPExtractConv.El1US1,
-          (f32 (XSCVUXDSP (COPY_TO_REGCLASS
-                            (f64 (COPY_TO_REGCLASS $S1, VSRC)), VSFRC)))>;
+          (f32 (XSCVUXDSP (EXTRACT_SUBREG $S1, sub_64)))>;
 
 // v4f32 scalar <-> vector conversions (LE)
   defm : ScalToVecWPermute<v4f32, (f32 f32:$A),
@@ -3529,13 +3533,13 @@ def : Pat<(f32 (PPCfcfids (f64 (PPCmtvsra (i32 (extractelt v4i32:$A, 2)))))),
 def : Pat<(f32 (PPCfcfids (f64 (PPCmtvsra (i32 (extractelt v4i32:$A, 3)))))),
           (f32 (XSCVSPDPN (XVCVSXWSP (XXSPLTW $A, 0))))>;
 def : Pat<(f64 (PPCfcfid (f64 (PPCmtvsra (i32 (extractelt v4i32:$A, 0)))))),
-          (f64 (COPY_TO_REGCLASS (XVCVSXWDP (XXSPLTW $A, 3)), VSFRC))>;
+          (f64 (EXTRACT_SUBREG (XVCVSXWDP (XXSPLTW $A, 3)), sub_64))>;
 def : Pat<(f64 (PPCfcfid (f64 (PPCmtvsra (i32 (extractelt v4i32:$A, 1)))))),
-          (f64 (COPY_TO_REGCLASS (XVCVSXWDP (XXSPLTW $A, 2)), VSFRC))>;
+          (f64 (EXTRACT_SUBREG (XVCVSXWDP (XXSPLTW $A, 2)), sub_64))>;
 def : Pat<(f64 (PPCfcfid (f64 (PPCmtvsra (i32 (extractelt v4i32:$A, 2)))))),
-          (f64 (COPY_TO_REGCLASS (XVCVSXWDP (XXSPLTW $A, 1)), VSFRC))>;
+          (f64 (EXTRACT_SUBREG (XVCVSXWDP (XXSPLTW $A, 1)), sub_64))>;
 def : Pat<(f64 (PPCfcfid (f64 (PPCmtvsra (i32 (extractelt v4i32:$A, 3)))))),
-          (f64 (COPY_TO_REGCLASS (XVCVSXWDP (XXSPLTW $A, 0)), VSFRC))>;
+          (f64 (EXTRACT_SUBREG (XVCVSXWDP (XXSPLTW $A, 0)), sub_64))>;
 
 // LIWAX - This instruction is used for sign extending i32 -> i64.
 // LIWZX - This instruction will be emitted for i32, f32, and when
@@ -4101,9 +4105,9 @@ def : Pat<(f128 (uint_to_fp ScalarLoads.ZELi8)),
 def : Pat<(i64 (any_fp_to_sint f128:$src)), (i64 (MFVRD (XSCVQPSDZ $src)))>;
 def : Pat<(i64 (any_fp_to_uint f128:$src)), (i64 (MFVRD (XSCVQPUDZ $src)))>;
 def : Pat<(i32 (any_fp_to_sint f128:$src)),
-          (i32 (MFVSRWZ (COPY_TO_REGCLASS (XSCVQPSWZ $src), VFRC)))>;
+          (i32 (MFVSRWZ (EXTRACT_SUBREG (XSCVQPSWZ $src), sub_64)))>;
 def : Pat<(i32 (any_fp_to_uint f128:$src)),
-          (i32 (MFVSRWZ (COPY_TO_REGCLASS (XSCVQPUWZ $src), VFRC)))>;
+          (i32 (MFVSRWZ (EXTRACT_SUBREG (XSCVQPUWZ $src), sub_64)))>;
 
 // Instructions for store(fptosi).
 def : Pat<(PPCstore_scal_int_from_vsr f64:$src, DSForm:$dst, 8),
@@ -4114,11 +4118,11 @@ def : Pat<(PPCstore_scal_int_from_vsr f64:$src, ForceXForm:$dst, 1),
           (STXSIBX $src, ForceXForm:$dst)>;
 
 def : Pat<(PPCstore_scal_int_from_vsr f128:$src, DSForm:$dst, 8),
-          (STXSD (COPY_TO_REGCLASS $src, VFRC), DSForm:$dst)>;
+          (STXSD (EXTRACT_SUBREG $src, sub_64), DSForm:$dst)>;
 def : Pat<(PPCstore_scal_int_from_vsr f128:$src, ForceXForm:$dst, 2),
-          (STXSIHX (COPY_TO_REGCLASS $src, VSFRC), ForceXForm:$dst)>;
+          (STXSIHX (EXTRACT_SUBREG $src, sub_64), ForceXForm:$dst)>;
 def : Pat<(PPCstore_scal_int_from_vsr f128:$src, ForceXForm:$dst, 1),
-          (STXSIBX (COPY_TO_REGCLASS $src, VSFRC), ForceXForm:$dst)>;
+          (STXSIBX (EXTRACT_SUBREG $src, sub_64), ForceXForm:$dst)>;
 
 // Round & Convert QP -> DP/SP
 def : Pat<(f64 (any_fpround f128:$src)), (f64 (XSCVQPDP $src))>;
@@ -4389,12 +4393,12 @@ def : Pat<(store (f64 (extractelt v2f64:$A, 0)), DSForm:$src),
 
 // (Un)Signed DWord vector extract -> QP
 def : Pat<(f128 (sint_to_fp (i64 (extractelt v2i64:$src, 0)))),
-          (f128 (XSCVSDQP (COPY_TO_REGCLASS $src, VFRC)))>;
+          (f128 (XSCVSDQP (EXTRACT_SUBREG $src, sub_64)))>;
 def : Pat<(f128 (sint_to_fp (i64 (extractelt v2i64:$src, 1)))),
           (f128 (XSCVSDQP
                   (EXTRACT_SUBREG (XXPERMDI $src, $src, 3), sub_64)))>;
 def : Pat<(f128 (uint_to_fp (i64 (extractelt v2i64:$src, 0)))),
-          (f128 (XSCVUDQP (COPY_TO_REGCLASS $src, VFRC)))>;
+          (f128 (XSCVUDQP (EXTRACT_SUBREG $src, sub_64)))>;
 def : Pat<(f128 (uint_to_fp (i64 (extractelt v2i64:$src, 1)))),
           (f128 (XSCVUDQP
                   (EXTRACT_SUBREG (XXPERMDI $src, $src, 3), sub_64)))>;
@@ -4679,12 +4683,12 @@ def : Pat<(f128 (sint_to_fp (i64 (extractelt v2i64:$src, 0)))),
           (f128 (XSCVSDQP
                   (EXTRACT_SUBREG (XXPERMDI $src, $src, 3), sub_64)))>;
 def : Pat<(f128 (sint_to_fp (i64 (extractelt v2i64:$src, 1)))),
-          (f128 (XSCVSDQP (COPY_TO_REGCLASS $src, VFRC)))>;
+          (f128 (XSCVSDQP (EXTRACT_SUBREG $src, sub_64)))>;
 def : Pat<(f128 (uint_to_fp (i64 (extractelt v2i64:$src, 0)))),
           (f128 (XSCVUDQP
                   (EXTRACT_SUBREG (XXPERMDI $src, $src, 3), sub_64)))>;
 def : Pat<(f128 (uint_to_fp (i64 (extractelt v2i64:$src, 1)))),
-          (f128 (XSCVUDQP (COPY_TO_REGCLASS $src, VFRC)))>;
+          (f128 (XSCVUDQP (EXTRACT_SUBREG $src, sub_64)))>;
 
 // (Un)Signed Word vector extract -> QP
 foreach Idx = [[0,3],[1,2],[3,0]] in {
