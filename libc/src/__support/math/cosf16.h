@@ -25,19 +25,25 @@ namespace LIBC_NAMESPACE_DECL {
 
 namespace math {
 
-LIBC_INLINE constexpr float16 cosf16(float16 x) {
-#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-  constexpr size_t N_EXCEPTS = 4;
+namespace cosf16_internal {
 
-  constexpr fputil::ExceptValues<float16, N_EXCEPTS> COSF16_EXCEPTS{{
-      // (input, RZ output, RU offset, RD offset, RN offset)
-      {0x2b7c, 0x3bfc, 1, 0, 1},
-      {0x4ac1, 0x38b5, 1, 0, 0},
-      {0x5c49, 0xb8c6, 0, 1, 0},
-      {0x7acc, 0xa474, 0, 1, 0},
-  }};
+#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+LIBC_INLINE_VAR constexpr size_t N_EXCEPTS = 4;
+
+LIBC_INLINE_VAR constexpr fputil::ExceptValues<float16, N_EXCEPTS>
+    COSF16_EXCEPTS{{
+        // (input, RZ output, RU offset, RD offset, RN offset)
+        {0x2b7c, 0x3bfc, 1, 0, 1},
+        {0x4ac1, 0x38b5, 1, 0, 0},
+        {0x5c49, 0xb8c6, 0, 1, 0},
+        {0x7acc, 0xa474, 0, 1, 0},
+    }};
 #endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
+} // namespace cosf16_internal
+
+LIBC_INLINE constexpr float16 cosf16(float16 x) {
+  using namespace cosf16_internal;
   using namespace sincosf16_internal;
   using FPBits = fputil::FPBits<float16>;
   FPBits xbits(x);

@@ -407,6 +407,16 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  sincosf16
+  SRCS
+    sincosf16.cpp
+  HDRS
+    ../sincosf16.h
+  DEPENDS
+    libc.src.__support.math.sincosf16
+)
+
+add_entrypoint_object(
   sinpif
   SRCS
     sinpif.cpp
