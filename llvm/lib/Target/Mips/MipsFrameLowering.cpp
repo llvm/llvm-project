@@ -27,7 +27,7 @@ using namespace llvm;
 //
 // The stack is allocated decrementing the stack pointer on
 // the first instruction of a function prologue. Once decremented,
-// all stack references are done thought a positive offset
+// all stack references are done through a positive offset
 // from the stack/frame pointer, so the stack is considered
 // to grow up! Otherwise terrible hacks would have to be made
 // to get this stack ABI compliant :)
@@ -52,7 +52,7 @@ using namespace llvm;
 // at the Prologue/Epilogue
 //
 // References to the previous stack (to obtain arguments) are done
-// with offsets that exceeds the stack size: (stacksize+(4*(num_arg-1))
+// with offsets that exceed the stack size: (stacksize+(4*(num_arg-1))
 //
 // Examples:
 // - reference to the actual stack frame
