@@ -1244,7 +1244,8 @@ private:
     unsigned NewNumEntries = getNumEntries() + 1;
     unsigned NumBuckets = getNumBuckets();
     if (LLVM_UNLIKELY(NewNumEntries * 4 >= NumBuckets * 3)) {
-      grow(NumBuckets * 2);
+      // Grow small tables faster, linear probing is cheaper at a low load.
+      grow(NumBuckets * (NumBuckets < 1024 ? 4 : 2));
       LookupBucketFor(Lookup, TheBucket);
     }
     assert(TheBucket);

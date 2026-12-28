@@ -1476,4 +1476,21 @@ TEST(DenseMapCustomTest, PolymorphicTypes) {
   EXPECT_EQ(1, SmallPtrMap.lookup(&D)->get());
 }
 
+// Small tables grow by 4x, tables with 1024 or more buckets by 2x. A map
+// constructed for N entries has the smallest table for them.
+TEST(DenseMapCustomTest, GrowthFactor) {
+  using MapT = DenseMap<unsigned, unsigned>;
+  MapT Map;
+  auto InsertUpTo = [&Map](unsigned Size) {
+    while (Map.size() != Size)
+      Map.try_emplace(Map.size());
+    return Map.getMemorySize();
+  };
+  EXPECT_EQ(MapT(47).getMemorySize(), InsertUpTo(47));     // 64 buckets
+  EXPECT_EQ(MapT(191).getMemorySize(), InsertUpTo(48));    // 256
+  EXPECT_EQ(MapT(767).getMemorySize(), InsertUpTo(192));   // 1024
+  EXPECT_EQ(MapT(1535).getMemorySize(), InsertUpTo(768));  // 2048
+  EXPECT_EQ(MapT(3071).getMemorySize(), InsertUpTo(1536)); // 4096
+}
+
 } // namespace
