@@ -12,9 +12,12 @@
 
 #include "llvm/UBAwareInterpreter/Context.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/IR/GetElementPtrTypeIterator.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/ModuleSlotTracker.h"
 #include "llvm/Support/MathExtras.h"
+#include "llvm/Support/raw_ostream.h"
 
 namespace llvm::ubi {
 
@@ -24,6 +27,37 @@ Context::Context(Module &M, const AsmParserContext *ParserContext)
 
 Context::~Context() = default;
 
+StringRef Context::getObjectName(const Value &V) {
+  if (V.hasName())
+    return V.getName();
+  if (V.getType()->isVoidTy())
+    return {};
+  // Reuse one ModuleSlotTracker across unnamed lookups so global slot numbers
+  // are computed once and repeated lookups within the same function are O(1)
+  // (incorporateFunction() is a no-op when F is already active).
+  if (!SlotTracker)
+    SlotTracker = std::make_unique<ModuleSlotTracker>(&M);
+  if (const auto *I = dyn_cast<Instruction>(&V)) {
+    if (const Function *F = I->getFunction())
+      SlotTracker->incorporateFunction(*F);
+  } else if (const auto *Arg = dyn_cast<Argument>(&V)) {
+    if (const Function *F = Arg->getParent())
+      SlotTracker->incorporateFunction(*F);
+  } else if (const auto *BB = dyn_cast<BasicBlock>(&V)) {
+    if (const Function *F = BB->getParent())
+      SlotTracker->incorporateFunction(*F);
+  }
+  SmallString<32> Buf;
+  raw_svector_ostream OS(Buf);
+  V.printAsOperand(OS, /*PrintType=*/false, *SlotTracker);
+  StringRef Name = Buf;
+  // Strip the leading IR sigil ('@' for globals/functions, '%' for locals) so
+  // unnamed values follow the same convention as Value::getName().
+  if (!Name.consume_front("@"))
+    Name.consume_front("%");
+  return ObjectNamePool.save(Name);
+}
+
 bool Context::initGlobalValues() {
   // Register all function and block targets that may be used by indirect calls
   // and branches.
@@ -32,9 +66,10 @@ bool Context::initGlobalValues() {
                           /*IgnoreCallbackUses=*/false,
                           /*IgnoreAssumeLikeCalls=*/false)) {
       // TODO: Use precise alignment for function pointers if it is necessary.
-      auto FuncObj = allocate(0, F.getPointerAlignment(DL).value(), F.getName(),
-                              DL.getProgramAddressSpace(), MemInitKind::Zeroed,
-                              MemAllocKind::Global, /*IsIRGlobalValue=*/true);
+      auto FuncObj = allocate(0, F.getPointerAlignment(DL).value(),
+                              getObjectName(F), DL.getProgramAddressSpace(),
+                              MemInitKind::Zeroed, MemAllocKind::Global,
+                              /*IsIRGlobalValue=*/true);
       if (!FuncObj)
         return false;
       ValidFuncTargets.try_emplace(FuncObj->getAddress(),
@@ -45,8 +80,9 @@ bool Context::initGlobalValues() {
     for (BasicBlock &BB : F) {
       if (!BB.hasAddressTaken())
         continue;
-      auto BlockObj = allocate(0, 1, BB.getName(), DL.getProgramAddressSpace(),
-                               MemInitKind::Zeroed, MemAllocKind::BlockAddress);
+      auto BlockObj =
+          allocate(0, 1, getObjectName(BB), DL.getProgramAddressSpace(),
+                   MemInitKind::Zeroed, MemAllocKind::BlockAddress);
       if (!BlockObj)
         return false;
       ValidBlockTargets.try_emplace(BlockObj->getAddress(),
@@ -62,8 +98,9 @@ bool Context::initGlobalValues() {
     auto InitKind =
         GV.hasInitializer() ? MemInitKind::Zeroed : MemInitKind::Uninitialized;
     const auto Obj =
-        allocate(Size, Alignment.value(), GV.getName(), GV.getAddressSpace(),
-                 InitKind, MemAllocKind::Global, /*IsIRGlobalValue=*/true);
+        allocate(Size, Alignment.value(), getObjectName(GV),
+                 GV.getAddressSpace(), InitKind, MemAllocKind::Global,
+                 /*IsIRGlobalValue=*/true);
 
     if (!Obj)
       return false;

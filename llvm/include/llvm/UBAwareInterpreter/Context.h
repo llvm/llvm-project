@@ -17,9 +17,15 @@
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Operator.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/StringSaver.h"
 #include <map>
+#include <memory>
 #include <optional>
 #include <random>
+
+namespace llvm {
+class ModuleSlotTracker;
+} // namespace llvm
 
 namespace llvm::ubi {
 
@@ -257,6 +263,17 @@ class Context {
 
   // Memory
   uint64_t UsedMem = 0;
+  // Deduplicated string pool owning display names materialized via
+  // Value::printAsOperand() for unnamed IR values (e.g., numbered globals `@0`
+  // or unnamed allocas/calls `%1`). UniqueStringSaver prevents unbounded growth
+  // when unnamed allocations execute repeatedly inside loops.
+  BumpPtrAllocator ObjectNameAlloc;
+  UniqueStringSaver ObjectNamePool{ObjectNameAlloc};
+  /// Lazily initialized slot tracker caching IR numbering (@0, %1, ...) for
+  /// unnamed values across getObjectName() calls; avoids the O(N^2)
+  /// module/function rescans that standalone Value::printAsOperand() would
+  /// perform (safe to cache because the interpreted Module is immutable).
+  std::unique_ptr<ModuleSlotTracker> SlotTracker;
   // The addresses of memory objects are monotonically increasing.
   // For now we don't model the behavior of address reuse, which is common
   // with stack coloring.
@@ -400,6 +417,12 @@ public:
   bool exceedsMaxObjectSize(uint64_t Size, unsigned AS) const {
     return !isUIntN(DL.getIndexSizeInBits(AS) - 1, Size);
   }
+  /// Return a stable display name for \p V suitable for MemoryObject::Name.
+  /// If \p V has an explicit IR name, returns V.getName() directly without
+  /// allocating. Otherwise materializes V.printAsOperand() (stripping the
+  /// leading '@' or '%' sigil to match Value::getName() conventions) into
+  /// Context's deduplicated string pool.
+  LLVM_ABI StringRef getObjectName(const Value &V);
   LLVM_ABI IntrusiveRefCntPtr<MemoryObject>
   allocate(uint64_t Size, uint64_t Align, StringRef Name, unsigned AS,
            MemInitKind InitKind, MemAllocKind AllocKind,
