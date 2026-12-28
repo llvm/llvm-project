@@ -408,6 +408,9 @@ def fir_FortranObjectStoreOpInterface
     of the data of a Fortran entity. A location names the operand that
     identifies the memory receiving the bits, e.g. the address of
     `fir.store` or the variable on the left-hand side of `hlfir.assign`.
+    A value that the operation keeps in a resource that no pointer can
+    address, e.g. the state of a runtime, goes to a location that names no
+    operand.
   }];
   let cppNamespace = "::fir";
 
