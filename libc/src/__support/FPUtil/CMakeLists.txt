@@ -139,13 +139,14 @@ add_header_library(
     libc.src.__support.common
     libc.src.__support.CPP.type_traits
     libc.src.__support.FPUtil.generic.sqrt
+    libc.src.__support.macros.properties.architectures
     libc.src.__support.macros.properties.cpu_features
 )
 
 add_header_library(
   fma
   HDRS
-    FMA.h
+    fma.h
   DEPENDS
     libc.src.__support.common
     libc.src.__support.CPP.type_traits
@@ -202,10 +203,15 @@ add_header_library(
   HDRS
     double_double.h
   DEPENDS
-    libc.src.__support.common
+    libc.src.__support.CPP.bit
+    libc.src.__support.CPP.type_traits
     libc.src.__support.number_pair
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    .fp_bits
+    .fp_bitwise
     .multiply_add
 )
 

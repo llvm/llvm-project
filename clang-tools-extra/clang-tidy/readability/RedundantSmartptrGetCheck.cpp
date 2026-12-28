@@ -16,11 +16,15 @@ namespace clang::tidy::readability {
 
 static internal::Matcher<Expr>
 callToGet(const internal::Matcher<Decl> &OnClass) {
+  const auto IsSmartPointer =
+      hasType(hasUnqualifiedDesugaredType(recordType(hasDeclaration(OnClass))));
+  const auto IsPointerToSmartPointer = hasType(hasUnqualifiedDesugaredType(
+      pointerType(pointee(hasUnqualifiedDesugaredType(
+          recordType(hasDeclaration(decl(OnClass).bind("ptr_to_ptr"))))))));
+
   return expr(
              anyOf(cxxMemberCallExpr(
-                       on(expr(anyOf(hasType(OnClass),
-                                     hasType(qualType(pointsTo(
-                                         decl(OnClass).bind("ptr_to_ptr"))))))
+                       on(expr(anyOf(IsSmartPointer, IsPointerToSmartPointer))
                               .bind("smart_pointer")),
                        unless(callee(
                            memberExpr(hasObjectExpression(cxxThisExpr())))),
