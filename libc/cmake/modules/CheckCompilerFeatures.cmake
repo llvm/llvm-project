@@ -4,12 +4,9 @@
 
 set(
   ALL_COMPILER_FEATURES
-    "builtin_ceil_floor_rint_trunc"
     "builtin_fmax_fmin"
     "builtin_fmaxf16_fminf16"
     "builtin_isnan"
-    "builtin_round"
-    "builtin_roundeven"
     "float16"
     "float16_conversion"
     "float80"
@@ -129,18 +126,12 @@ foreach(feature IN LISTS ALL_COMPILER_FEATURES)
       set(LIBC_TYPES_HAS_CFLOAT16 TRUE)
     elseif(${feature} STREQUAL "cfloat128")
       set(LIBC_TYPES_HAS_CFLOAT128 TRUE)
-    elseif(${feature} STREQUAL "builtin_ceil_floor_rint_trunc")
-      set(LIBC_COMPILER_HAS_BUILTIN_CEIL_FLOOR_RINT_TRUNC TRUE)
     elseif(${feature} STREQUAL "builtin_fmax_fmin")
       set(LIBC_COMPILER_HAS_BUILTIN_FMAX_FMIN TRUE)
     elseif(${feature} STREQUAL "builtin_fmaxf16_fminf16")
       set(LIBC_COMPILER_HAS_BUILTIN_FMAXF16_FMINF16 TRUE)
     elseif(${feature} STREQUAL "builtin_isnan")
       set(LIBC_COMPILER_HAS_BUILTIN_ISNAN TRUE)
-    elseif(${feature} STREQUAL "builtin_round")
-      set(LIBC_COMPILER_HAS_BUILTIN_ROUND TRUE)
-    elseif(${feature} STREQUAL "builtin_roundeven")
-      set(LIBC_COMPILER_HAS_BUILTIN_ROUNDEVEN TRUE)
     elseif(${feature} STREQUAL "ext_vector_type")
       set(LIBC_COMPILER_HAS_EXT_VECTOR_TYPE TRUE)
     elseif(${feature} STREQUAL "stdc_fenv_access")
