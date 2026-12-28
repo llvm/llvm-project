@@ -2515,7 +2515,7 @@ void GICombinerEmitter::emitRuleConfigImpl(raw_ostream &OS) {
   OS << "struct " << getRuleConfigClassName() << " {\n"
      << "  SparseBitVector<> DisabledRules;\n\n"
      << "  bool isRuleEnabled(unsigned RuleID) const;\n"
-     << "  bool parseCommandLineOption();\n"
+     << "  bool parseCommandLineOption(std::optional<StringRef>);\n"
      << "  bool setRuleEnabled(StringRef RuleIdentifier);\n"
      << "  bool setRuleDisabled(StringRef RuleIdentifier);\n"
      << "};\n\n";
@@ -2577,29 +2577,18 @@ void GICombinerEmitter::emitRuleConfigImpl(raw_ostream &OS) {
        << "}\n\n";
   }
 
-  OS << "static std::vector<std::string> " << Name << "Option;\n"
-     << "static cl::list<std::string> " << Name << "OnlyEnableOption(\n"
-     << "    \"" << Name.lower() << "-only-enable-rule\",\n"
-     << "    cl::desc(\"Disable all rules in the " << Name
-     << " pass then re-enable the specified ones\"),\n"
-     << "    cl::Hidden,\n"
-     << "    cl::cat(GICombinerOptionCategory),\n"
-     << "    cl::callback([](const std::string &CommaSeparatedArg) {\n"
-     << "      StringRef Str = CommaSeparatedArg;\n"
-     << "      " << Name << "Option.push_back(\"!*\");\n"
-     << "      while (!Str.empty()) {\n"
-     << "        auto X = Str.split(\",\");\n"
-     << "        " << Name << "Option.push_back(X.first.str());\n"
-     << "        Str = X.second;\n"
-     << "      }\n"
-     << "    }));\n"
-     << "\n\n"
-     << "bool " << getRuleConfigClassName()
+  OS << "bool " << getRuleConfigClassName()
      << "::isRuleEnabled(unsigned RuleID) const {\n"
      << "    return  !DisabledRules.test(RuleID);\n"
      << "}\n"
-     << "bool " << getRuleConfigClassName() << "::parseCommandLineOption() {\n"
-     << "  for (StringRef Identifier : " << Name << "Option) {\n"
+     << "bool " << getRuleConfigClassName() << "::parseCommandLineOption(\n"
+     << "    std::optional<StringRef> EnableRules) {\n"
+     << "  if (!EnableRules)\n"
+     << "    return true;\n"
+     << "  setRuleDisabled(\"*\");\n"
+     << "  if (EnableRules->empty())\n"
+     << "    return true;\n"
+     << "  for (StringRef Identifier : llvm::split(*EnableRules, ',')) {\n"
      << "    bool Disabled = Identifier.consume_front(\"!\");\n"
      << "    if (!Disabled && !setRuleEnabled(Identifier))\n"
      << "      return false;\n"
