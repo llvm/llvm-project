@@ -6,6 +6,7 @@ target datalayout = "e-p:64:64-i64:64-n8:16:32:64"
 define i32 @int_load_uninitialized_field(i32 %x) {
 ; CHECK-LABEL: define i32 @int_load_uninitialized_field(
 ; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    store i1 true, ptr poison, align 1
 ; CHECK-NEXT:    ret i32 undef
 ;
   %a = alloca { i32, i32 }, align 4
@@ -52,6 +53,7 @@ define float @int_load_low_half(i16 %x) {
 define <2 x float> @vector_load_uninitialized_field(<2 x float> %x) {
 ; CHECK-LABEL: define <2 x float> @vector_load_uninitialized_field(
 ; CHECK-SAME: <2 x float> [[X:%.*]]) {
+; CHECK-NEXT:    store i1 true, ptr poison, align 1
 ; CHECK-NEXT:    ret <2 x float> undef
 ;
   %a = alloca { <2 x float>, <2 x float> }, align 8

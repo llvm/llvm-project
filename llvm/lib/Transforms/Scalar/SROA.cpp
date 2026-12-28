@@ -3509,20 +3509,30 @@ private:
 
     Load->copyMetadata(LI, {LLVMContext::MD_mem_parallel_loop_access,
                             LLVMContext::MD_access_group});
+    // !noundef only applies if the new load reads the same bits as LI, other
+    // bits may be undef.
+    if (NewBeginOffset == NewAllocaBeginOffset &&
+        NewEndOffset == NewAllocaEndOffset)
+      Load->copyMetadata(LI, LLVMContext::MD_noundef);
     return extractVector(IRB, Load, BeginIndex, EndIndex, "vec");
   }
 
   Value *rewriteIntegerLoad(LoadInst &LI) {
     assert(IntTy && "We cannot insert an integer to the alloca");
     assert(!LI.isVolatile());
-    Value *V =
+    LoadInst *Load =
         IRB.CreateAlignedLoad(NewAllocaTy, &NewAI, NewAI.getAlign(), "load");
-    V = IRB.CreateBitPreservingCastChain(DL, V, IntTy);
+    Value *V = IRB.CreateBitPreservingCastChain(DL, Load, IntTy);
     assert(NewBeginOffset >= NewAllocaBeginOffset && "Out of bounds offset");
     uint64_t Offset = NewBeginOffset - NewAllocaBeginOffset;
     if (Offset > 0 || NewEndOffset < NewAllocaEndOffset) {
       IntegerType *ExtractTy = Type::getIntNTy(LI.getContext(), SliceSize * 8);
       V = extractInteger(DL, IRB, V, ExtractTy, Offset, "extract");
+    } else {
+      // The new load reads the same bits as LI, !noundef still applies.
+      assert(SliceSize == DL.getTypeStoreSize(NewAllocaTy).getFixedValue() &&
+             "New load must cover exactly the slice");
+      Load->copyMetadata(LI, LLVMContext::MD_noundef);
     }
     // It is possible that the extracted type is not the load type. This
     // happens if there is a load past the end of the alloca, and as
