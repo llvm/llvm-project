@@ -156,16 +156,48 @@ int main(int, char**)
 #endif
     {
       class CopyOnly {
+        int* counter_;
+
       public:
-        CopyOnly() {}
-        CopyOnly(const CopyOnly&) = default;
-        CopyOnly(CopyOnly&&)      = delete;
+        CopyOnly(int* counter) : counter_(counter) {}
+        CopyOnly(const CopyOnly& other) : counter_(other.counter_) { ++*counter_; }
+        CopyOnly(CopyOnly&&) = delete;
 
         void operator()(const CopyOnly&) const {}
+        int operator()(const CopyOnly&, int) const { return 1; }
       };
-      CopyOnly c;
-      std::future<void> f = std::async(c, c);
-      f.wait();
+      {   // void return
+        { // launch::async
+          int copy_count = 0;
+          CopyOnly c(&copy_count);
+          std::future<void> f = std::async(std::launch::async, c, c);
+          LIBCPP_ASSERT(copy_count == 2);
+          f.wait();
+        }
+        { // launch::deferred
+          int copy_count = 0;
+          CopyOnly c(&copy_count);
+          std::future<void> f = std::async(std::launch::deferred, c, c);
+          LIBCPP_ASSERT(copy_count == 2);
+          f.wait();
+        }
+      }
+      {   // int return
+        { // launch::async
+          int copy_count = 0;
+          CopyOnly c(&copy_count);
+          std::future<int> f = std::async(std::launch::async, c, c, 0);
+          LIBCPP_ASSERT(copy_count == 2);
+          f.wait();
+        }
+        { // launch::deferred
+          int copy_count = 0;
+          CopyOnly c(&copy_count);
+          std::future<int> f = std::async(std::launch::deferred, c, c, 0);
+          LIBCPP_ASSERT(copy_count == 2);
+          f.wait();
+        }
+      }
     }
     {
       class MoveOnly {

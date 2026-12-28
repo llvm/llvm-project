@@ -777,15 +777,13 @@ class __deferred_assoc_state : public __assoc_state<_Rp> {
   _Fp __func_;
 
 public:
-  _LIBCPP_HIDE_FROM_ABI explicit __deferred_assoc_state(_Fp&& __f);
+  template <class... _Args>
+  _LIBCPP_HIDE_FROM_ABI explicit __deferred_assoc_state(_Args&&... __args) : __func_(std::forward<_Args>(__args)...) {
+    this->__set_deferred();
+  }
 
   _LIBCPP_HIDE_FROM_ABI_VIRTUAL virtual void __execute();
 };
-
-template <class _Rp, class _Fp>
-inline __deferred_assoc_state<_Rp, _Fp>::__deferred_assoc_state(_Fp&& __f) : __func_(std::forward<_Fp>(__f)) {
-  this->__set_deferred();
-}
 
 template <class _Rp, class _Fp>
 void __deferred_assoc_state<_Rp, _Fp>::__execute() {
@@ -807,15 +805,13 @@ class __deferred_assoc_state<void, _Fp> : public __assoc_sub_state {
   _Fp __func_;
 
 public:
-  _LIBCPP_HIDE_FROM_ABI explicit __deferred_assoc_state(_Fp&& __f);
+  template <class... _Args>
+  _LIBCPP_HIDE_FROM_ABI explicit __deferred_assoc_state(_Args&&... __args) : __func_(std::forward<_Args>(__args)...) {
+    this->__set_deferred();
+  }
 
   _LIBCPP_HIDE_FROM_ABI_VIRTUAL void __execute() override;
 };
-
-template <class _Fp>
-inline __deferred_assoc_state<void, _Fp>::__deferred_assoc_state(_Fp&& __f) : __func_(std::forward<_Fp>(__f)) {
-  this->__set_deferred();
-}
 
 template <class _Fp>
 void __deferred_assoc_state<void, _Fp>::__execute() {
@@ -840,13 +836,11 @@ class __async_assoc_state : public __assoc_state<_Rp> {
   _LIBCPP_HIDE_FROM_ABI_VIRTUAL virtual void __on_zero_shared() _NOEXCEPT;
 
 public:
-  _LIBCPP_HIDE_FROM_ABI explicit __async_assoc_state(_Fp&& __f);
+  template <class... _Args>
+  _LIBCPP_HIDE_FROM_ABI explicit __async_assoc_state(_Args&&... __args) : __func_(std::forward<_Args>(__args)...) {}
 
   _LIBCPP_HIDE_FROM_ABI_VIRTUAL virtual void __execute();
 };
-
-template <class _Rp, class _Fp>
-inline __async_assoc_state<_Rp, _Fp>::__async_assoc_state(_Fp&& __f) : __func_(std::forward<_Fp>(__f)) {}
 
 template <class _Rp, class _Fp>
 void __async_assoc_state<_Rp, _Fp>::__execute() {
@@ -876,13 +870,11 @@ class __async_assoc_state<void, _Fp> : public __assoc_sub_state {
   _LIBCPP_HIDE_FROM_ABI_VIRTUAL void __on_zero_shared() _NOEXCEPT override;
 
 public:
-  _LIBCPP_HIDE_FROM_ABI explicit __async_assoc_state(_Fp&& __f);
+  template <class... _Args>
+  _LIBCPP_HIDE_FROM_ABI explicit __async_assoc_state(_Args&&... __args) : __func_(std::forward<_Args>(__args)...) {}
 
   _LIBCPP_HIDE_FROM_ABI_VIRTUAL void __execute() override;
 };
-
-template <class _Fp>
-inline __async_assoc_state<void, _Fp>::__async_assoc_state(_Fp&& __f) : __func_(std::forward<_Fp>(__f)) {}
 
 template <class _Fp>
 void __async_assoc_state<void, _Fp>::__execute() {
@@ -914,11 +906,11 @@ class shared_future;
 template <class _Rp>
 class future;
 
-template <class _Rp, class _Fp>
-_LIBCPP_HIDE_FROM_ABI future<_Rp> __make_deferred_assoc_state(_Fp&& __f);
+template <class _Rp, class _Fp, class... _Args>
+_LIBCPP_HIDE_FROM_ABI future<_Rp> __make_deferred_assoc_state(_Args&&...);
 
-template <class _Rp, class _Fp>
-_LIBCPP_HIDE_FROM_ABI future<_Rp> __make_async_assoc_state(_Fp&& __f);
+template <class _Rp, class _Fp, class... _Args>
+_LIBCPP_HIDE_FROM_ABI future<_Rp> __make_async_assoc_state(_Args&&...);
 
 template <class _Rp>
 class future {
@@ -931,10 +923,10 @@ class future {
   template <class>
   friend class shared_future;
 
-  template <class _R1, class _Fp>
-  friend future<_R1> __make_deferred_assoc_state(_Fp&& __f);
-  template <class _R1, class _Fp>
-  friend future<_R1> __make_async_assoc_state(_Fp&& __f);
+  template <class _R1, class _Fp, class... _Args>
+  friend future<_R1> __make_deferred_assoc_state(_Args&&...);
+  template <class _R1, class _Fp, class... _Args>
+  friend future<_R1> __make_async_assoc_state(_Args&&...);
 
 public:
   _LIBCPP_HIDE_FROM_ABI future() _NOEXCEPT : __state_(nullptr) {}
@@ -1002,10 +994,10 @@ class future<_Rp&> {
   template <class>
   friend class shared_future;
 
-  template <class _R1, class _Fp>
-  friend future<_R1> __make_deferred_assoc_state(_Fp&& __f);
-  template <class _R1, class _Fp>
-  friend future<_R1> __make_async_assoc_state(_Fp&& __f);
+  template <class _R1, class _Fp, class... _Args>
+  friend future<_R1> __make_deferred_assoc_state(_Args&&...);
+  template <class _R1, class _Fp, class... _Args>
+  friend future<_R1> __make_async_assoc_state(_Args&&...);
 
 public:
   _LIBCPP_HIDE_FROM_ABI future() _NOEXCEPT : __state_(nullptr) {}
@@ -1069,10 +1061,10 @@ class _LIBCPP_EXPORTED_FROM_ABI future<void> {
   template <class>
   friend class shared_future;
 
-  template <class _R1, class _Fp>
-  friend future<_R1> __make_deferred_assoc_state(_Fp&& __f);
-  template <class _R1, class _Fp>
-  friend future<_R1> __make_async_assoc_state(_Fp&& __f);
+  template <class _R1, class _Fp, class... _Args>
+  friend future<_R1> __make_deferred_assoc_state(_Args&&...);
+  template <class _R1, class _Fp, class... _Args>
+  friend future<_R1> __make_async_assoc_state(_Args&&...);
 
 public:
   _LIBCPP_HIDE_FROM_ABI future() _NOEXCEPT : __state_(nullptr) {}
@@ -1814,17 +1806,17 @@ template <class _Callable, class _Alloc>
 struct uses_allocator<packaged_task<_Callable>, _Alloc> : public true_type {};
 #    endif
 
-template <class _Rp, class _Fp>
-_LIBCPP_HIDE_FROM_ABI future<_Rp> __make_deferred_assoc_state(_Fp&& __f) {
+template <class _Rp, class _Fp, class... _Args>
+_LIBCPP_HIDE_FROM_ABI future<_Rp> __make_deferred_assoc_state(_Args&&... __args) {
   unique_ptr<__deferred_assoc_state<_Rp, _Fp>, __release_shared_count> __h(
-      new __deferred_assoc_state<_Rp, _Fp>(std::forward<_Fp>(__f)));
+      new __deferred_assoc_state<_Rp, _Fp>(std::forward<_Args>(__args)...));
   return future<_Rp>(__h.get());
 }
 
-template <class _Rp, class _Fp>
-_LIBCPP_HIDE_FROM_ABI future<_Rp> __make_async_assoc_state(_Fp&& __f) {
+template <class _Rp, class _Fp, class... _Args>
+_LIBCPP_HIDE_FROM_ABI future<_Rp> __make_async_assoc_state(_Args&&... __args) {
   unique_ptr<__async_assoc_state<_Rp, _Fp>, __release_shared_count> __h(
-      new __async_assoc_state<_Rp, _Fp>(std::forward<_Fp>(__f)));
+      new __async_assoc_state<_Rp, _Fp>(std::forward<_Args>(__args)...));
   auto __guard = std::__make_exception_guard([&] { __h->__make_ready(); });
   std::thread(&__async_assoc_state<_Rp, _Fp>::__execute, __h.get()).detach();
   __guard.__complete();
@@ -1843,8 +1835,6 @@ public:
   template <class _Gp, class... _BArgs>
   _LIBCPP_HIDE_FROM_ABI explicit __async_func(_Gp&& __g, _BArgs&&... __bargs)
       : __f_(std::forward<_Gp>(__g), std::forward<_BArgs>(__bargs)...) {}
-
-  _LIBCPP_HIDE_FROM_ABI __async_func(__async_func&& __f) : __f_(std::move(__f.__f_)) {}
 
   _LIBCPP_HIDE_FROM_ABI _Rp operator()() {
     return [&]<size_t... _Indices>(__index_sequence<_Indices...>) -> _Rp {
@@ -1871,7 +1861,7 @@ async(launch __policy, _Fp&& __f, _Args&&... __args) {
   try {
 #      endif
     if (__does_policy_contain(__policy, launch::async))
-      return std::__make_async_assoc_state<_Rp>(_BF(std::forward<_Fp>(__f), std::forward<_Args>(__args)...));
+      return std::__make_async_assoc_state<_Rp, _BF>(std::forward<_Fp>(__f), std::forward<_Args>(__args)...);
 #      if _LIBCPP_HAS_EXCEPTIONS
   } catch (...) {
     if (__policy == launch::async)
@@ -1880,7 +1870,7 @@ async(launch __policy, _Fp&& __f, _Args&&... __args) {
 #      endif
 
   if (__does_policy_contain(__policy, launch::deferred))
-    return std::__make_deferred_assoc_state<_Rp>(_BF(std::forward<_Fp>(__f), std::forward<_Args>(__args)...));
+    return std::__make_deferred_assoc_state<_Rp, _BF>(std::forward<_Fp>(__f), std::forward<_Args>(__args)...);
   return future<_Rp>{};
 }
 
