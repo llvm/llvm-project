@@ -445,6 +445,95 @@ TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndentIfStatement) {
                Style);
 }
 
+TEST_F(AlignBracketsTest, UnaryAndNewControlStatementOpenBracket) {
+  // Exact #212206 configuration: BreakAfterOpenBracketIf without function
+  // option, ContinuationIndentWidth: 2.
+  auto Style = getLLVMStyleWithColumns(55);
+  Style.ContinuationIndentWidth = 2;
+  Style.BreakAfterOpenBracketIf = true;
+  verifyFormat("void f() {\n"
+               "  if (\n"
+               "    !long_check_call(argument_one, argument_two,\n"
+               "                     argument_three)) {\n"
+               "    return;\n"
+               "  }\n"
+               "  if (\n"
+               "    new Widget(argument_one, argument_two,\n"
+               "               argument_three)) {\n"
+               "    return;\n"
+               "  }\n"
+               "}",
+               Style);
+
+  // AlwaysBreak else-if with unary operator.
+  Style.ContinuationIndentWidth = 4;
+  verifyFormat("void f() {\n"
+               "  if (a) {\n"
+               "  } else if (\n"
+               "      !validEndComment(argument_one, argument_two)) {\n"
+               "  }\n"
+               "}",
+               Style);
+
+  // Trailing line comment right after '(' cannot break before the comment;
+  // setting NoLineBreak anyway would deadlock the mandatory break after it.
+  auto CommentStyle = getLLVMStyleWithColumns(55);
+  CommentStyle.BreakAfterOpenBracketIf = true;
+  CommentStyle.BreakBeforeCloseBracketIf = true;
+  verifyFormat("void f() {\n"
+               "  if constexpr ( // explanation\n"
+               "      !valid(first, second)\n"
+               "  ) {\n"
+               "    work();\n"
+               "  }\n"
+               "}",
+               "void f() {\n"
+               "  if constexpr ( // explanation\n"
+               "      !valid(  first,   second)) {\n"
+               "    work();\n"
+               "  }\n"
+               "}",
+               CommentStyle);
+
+  CommentStyle.ContinuationIndentWidth = 2;
+  verifyFormat("void f() {\n"
+               "  if ( // explanation\n"
+               "    !check(a, b)\n"
+               "  ) {\n"
+               "  }\n"
+               "}",
+               "void f() {\n"
+               "  if ( // explanation\n"
+               "      !check(  a,   b)) {\n"
+               "  }\n"
+               "}",
+               CommentStyle);
+
+  // ColumnLimit: 0 must preserve existing user line breaks (both in unary
+  // control statements and in ordinary function calls).
+  auto NoLimitStyle = getLLVMStyleWithColumns(0);
+  NoLimitStyle.BreakAfterOpenBracketIf = true;
+  NoLimitStyle.BreakAfterOpenBracketFunction = true;
+  NoLimitStyle.ContinuationIndentWidth = 4;
+  verifyNoChange("void f() {\n"
+                 "  if constexpr (!validate(first,\n"
+                 "                          second)) {\n"
+                 "  }\n"
+                 "  foooooooo(aaaaaaaaaa,\n"
+                 "            bbbbbbbbbb);\n"
+                 "}",
+                 NoLimitStyle);
+
+  // Google JS keeps `await` inside control statements from wasting a line.
+  auto GoogleJSStyle = getGoogleStyle(FormatStyle::LK_JavaScript);
+  GoogleJSStyle.ColumnLimit = 55;
+  verifyFormat("if (a) {\n"
+               "} else if (await someAsyncFunctionWithLongName(\n"
+               "               argumentOne, argumentTwo)) {\n"
+               "}",
+               GoogleJSStyle);
+}
+
 TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndentForStatement) {
   auto Style = getLLVMStyle();
 

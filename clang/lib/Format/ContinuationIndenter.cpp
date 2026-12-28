@@ -996,24 +996,24 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
         TokAfterLParen.is(tok::comment) ? *TokAfterLParen.Next : TokAfterLParen;
     if (!Tok.FakeLParens.empty() && Tok.FakeLParens.back() > prec::Unknown)
       return false;
+    const auto *Previous = TokAfterLParen.Previous;
+    assert(Previous); // IsOpeningBracket(Previous)
+    const bool IsControlParen =
+        Previous->Previous &&
+        (Previous->Previous->isIf() || Previous->Previous->isLoop(Style) ||
+         Previous->Previous->is(tok::kw_switch));
+    if (Style.isJavaScript() && Tok.isOneOf(tok::ellipsis, Keywords.kw_await))
+      return true;
+    if (IsControlParen)
+      return false;
     // Nested calls that involve `new` expressions also look like simple
     // function calls, eg:
     // - foo(new Bar())
     // - foo(::new Bar())
     if (Tok.is(tok::kw_new) || Tok.startsSequence(tok::coloncolon, tok::kw_new))
       return true;
-    if (Tok.is(TT_UnaryOperator) ||
-        (Style.isJavaScript() &&
-         Tok.isOneOf(tok::ellipsis, Keywords.kw_await))) {
+    if (Tok.is(TT_UnaryOperator))
       return true;
-    }
-    const auto *Previous = TokAfterLParen.Previous;
-    assert(Previous); // IsOpeningBracket(Previous)
-    if (Previous->Previous &&
-        (Previous->Previous->isIf() || Previous->Previous->isLoop(Style) ||
-         Previous->Previous->is(tok::kw_switch))) {
-      return false;
-    }
     if (Previous->isNoneOf(TT_FunctionDeclarationLParen,
                            TT_LambdaDefinitionLParen) &&
         !IsFunctionCallParen(*Previous)) {
@@ -1026,7 +1026,10 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
            Next->is(TT_FunctionDeclarationLParen) || IsFunctionCallParen(*Next);
   };
   if (IsOpeningBracket(Previous) &&
-      State.Column > getNewLineColumn(State).Total &&
+      State.Column > getNewLineColumn(State).Total && Style.ColumnLimit != 0 &&
+      // Don't disallow later line breaks when a trailing comment follows the
+      // opener and forces a line break after itself.
+      !Current.isTrailingComment() &&
       // Don't do this for simple (no expressions) one-argument function calls
       // as that feels like needlessly wasting whitespace, e.g.:
       //
