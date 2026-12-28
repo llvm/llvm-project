@@ -21,11 +21,24 @@
 #\u3000line 1
 #endif
 
+// Unicode whitespace outside of directives in skipped blocks is also diagnosed
+// consistently with non-skipped code.
+// expected-error@+5 {{treating character '　' U+3000 as whitespace}}
+// expected-error@+5 {{treating character '　' U+3000 as whitespace}}
+// expected-error@+5 {{treating character '　' U+3000 as whitespace}}
+// expected-error@+5 {{treating character '　' U+3000 as whitespace}}
+#if 0
+　
+　 foo
+\u3000
+\u3000 foo
+#endif
+
 // Unicode whitespace between '#' and 'else' must be recognized consistently
 // whether the preceding branch is taken or skipped.
 
-// expected-error@+3 {{treating character '　' U+3000 as whitespace}}
 // expected-error@+3 {{taken branch}}
+// expected-error@+3 {{treating character '　' U+3000 as whitespace}}
 #if 1
 #error "taken branch"
 #　else
