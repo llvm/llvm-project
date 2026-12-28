@@ -23057,20 +23057,31 @@ static ICEDiag CheckEvalInICE(const Expr* E, const ASTContext &Ctx) {
   return NoDiag();
 }
 
-static bool isC23NamedConstant(const Expr *E, const ASTContext &Ctx) {
+static const APValue *getC23NamedConstantValue(const Expr *E,
+                                               const ASTContext &Ctx) {
   if (!Ctx.getLangOpts().C23)
-    return false;
+    return nullptr;
 
   E = E->IgnoreParenImpCasts();
-  while (const auto *Member = dyn_cast<MemberExpr>(E)) {
-    if (Member->isArrow())
-      return false;
-    E = Member->getBase()->IgnoreParenImpCasts();
+  if (const auto *Member = dyn_cast<MemberExpr>(E)) {
+    const auto *Field = dyn_cast<FieldDecl>(Member->getMemberDecl());
+    if (!Field || Member->isArrow())
+      return nullptr;
+    const APValue *BaseValue = getC23NamedConstantValue(Member->getBase(), Ctx);
+    if (BaseValue && BaseValue->isStruct())
+      return &BaseValue->getStructField(Field->getFieldIndex());
+    if (BaseValue && BaseValue->isUnion() &&
+        BaseValue->getUnionField() == Field)
+      return &BaseValue->getUnionValue();
+    return nullptr;
   }
 
   const auto *DRE = dyn_cast<DeclRefExpr>(E);
   const auto *VD = DRE ? dyn_cast<VarDecl>(DRE->getDecl()) : nullptr;
-  return VD && VD->isConstexpr();
+  if (!VD || !VD->isConstexpr() || !VD->hasInit() ||
+      VD->getInit()->isValueDependent())
+    return nullptr;
+  return VD->evaluateValue();
 }
 
 static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
@@ -23172,7 +23183,7 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
     return ICEDiag(IK_NotICE, E->getBeginLoc());
 
   case Expr::MemberExprClass:
-    if (isC23NamedConstant(E, Ctx))
+    if (getC23NamedConstantValue(E, Ctx))
       return CheckEvalInICE(E, Ctx);
     return ICEDiag(IK_NotICE, E->getBeginLoc());
 
@@ -23417,9 +23428,14 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
     const Expr *SubExpr = cast<CastExpr>(E)->getSubExpr();
     if (isa<ExplicitCastExpr>(E)) {
       const Expr *Operand = SubExpr->IgnoreParenImpCasts();
-      APFloat Value(0.0);
-      if ((isa<FloatingLiteral>(Operand) || isC23NamedConstant(Operand, Ctx)) &&
-          Operand->EvaluateAsFloat(Value, Ctx)) {
+      std::optional<APFloat> Value;
+      if (const auto *FL = dyn_cast<FloatingLiteral>(Operand))
+        Value = FL->getValue();
+      else if (const APValue *NamedValue =
+                   getC23NamedConstantValue(Operand, Ctx);
+               NamedValue && NamedValue->isFloat())
+        Value = NamedValue->getFloat();
+      if (Value) {
         unsigned DestWidth = Ctx.getIntWidth(E->getType());
         bool DestSigned = E->getType()->isSignedIntegerOrEnumerationType();
         APSInt IgnoredVal(DestWidth, !DestSigned);
@@ -23427,8 +23443,8 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
         // If the value does not fit in the destination type, the behavior is
         // undefined, so we are not required to treat it as a constant
         // expression.
-        if (Value.convertToInteger(IgnoredVal, llvm::APFloat::rmTowardZero,
-                                   &Ignored) &
+        if (Value->convertToInteger(IgnoredVal, llvm::APFloat::rmTowardZero,
+                                    &Ignored) &
             APFloat::opInvalidOp)
           return ICEDiag(IK_NotICE, E->getBeginLoc());
         return NoDiag();
