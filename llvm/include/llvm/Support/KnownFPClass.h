@@ -516,30 +516,22 @@ public:
                                     bool MayBeNSZ = true);
 
   /// Propagate known class for log/log2/log10
-  ///
-  /// \p IsMultiUnitFPType if this is for a multi-unit floating-point type.
-  LLVM_ABI static KnownFPClass log(const KnownFPClass &Src, DenormalMode Mode,
-                                   bool IsMultiUnitFPType);
+  LLVM_ABI static KnownFPClass log(const KnownFPClass &Src, DenormalMode Mode);
 
   /// Report known values for exp, exp2 and exp10.
-  /// This function assumes that exp10(-1.0) = +0.1 and exp10(+1.0) = +10.0 are
-  /// both finite normal values, which holds for formats with a corresponding
-  /// LLVM IR type (e.g. does not hold for Float4E2M1FN).
   LLVM_ABI static KnownFPClass exp(const KnownFPClass &Src);
 
   /// Report known values for sin
   LLVM_ABI static KnownFPClass sin(const KnownFPClass &Src);
 
   /// Report known values for sinpi
-  LLVM_ABI static KnownFPClass sinpi(const KnownFPClass &Src,
-                                     bool IsMultiUnitFPType);
+  LLVM_ABI static KnownFPClass sinpi(const KnownFPClass &Src);
 
   /// Report known values for cos
   LLVM_ABI static KnownFPClass cos(const KnownFPClass &Src);
 
   /// Report known values for cospi
-  LLVM_ABI static KnownFPClass cospi(const KnownFPClass &Src,
-                                     bool IsMultiUnitFPType);
+  LLVM_ABI static KnownFPClass cospi(const KnownFPClass &Src);
 
   /// Report known values for tan
   LLVM_ABI static KnownFPClass tan(const KnownFPClass &Src,
@@ -649,25 +641,20 @@ public:
                                        DenormalMode SrcMode);
 
   /// Propagate known class for rounding intrinsics (rint, nearbyint, round,
-  /// roundeven). \p IsMultiUnitFPType if this is for a multi-unit
-  /// floating-point type.
+  /// roundeven).
   LLVM_ABI static KnownFPClass roundToIntegral(const KnownFPClass &Src,
-                                               bool IsMultiUnitFPType,
                                                DenormalMode Mode);
 
   /// Propagate known class for trunc.
   LLVM_ABI static KnownFPClass trunc(const KnownFPClass &Src,
                                      DenormalMode Mode);
 
-  /// Propagate known class for floor. \p IsMultiUnitFPType if this is for a
-  /// multi-unit floating-point type.
+  /// Propagate known class for floor.
   LLVM_ABI static KnownFPClass floor(const KnownFPClass &Src,
-                                     bool IsMultiUnitFPType, DenormalMode Mode);
+                                     DenormalMode Mode);
 
-  /// Propagate known class for ceil. \p IsMultiUnitFPType if this is for a
-  /// multi-unit floating-point type.
-  LLVM_ABI static KnownFPClass ceil(const KnownFPClass &Src,
-                                    bool IsMultiUnitFPType, DenormalMode Mode);
+  /// Propagate known class for ceil.
+  LLVM_ABI static KnownFPClass ceil(const KnownFPClass &Src, DenormalMode Mode);
 
   /// Propagate known class for mantissa component of frexp
   LLVM_ABI static KnownFPClass frexp_mant(const KnownFPClass &Src,
