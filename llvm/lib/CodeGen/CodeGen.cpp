@@ -21,7 +21,7 @@ void llvm::initializeCodeGen(PassRegistry &Registry) {
   initializeAssignmentTrackingAnalysisPass(Registry);
   initializeAtomicExpandLegacyPass(Registry);
   initializeBasicBlockMatchingAndInferencePass(Registry);
-  initializeBasicBlockPathCloningPass(Registry);
+  initializeBasicBlockPathCloningLegacyPass(Registry);
   initializeBBSectionsLegacyPass(Registry);
   initializeBasicBlockSectionsProfileReaderWrapperPassPass(Registry);
   initializeBranchFolderLegacyPass(Registry);
