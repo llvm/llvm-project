@@ -52,7 +52,7 @@ using namespace llvm;
 // at the Prologue/Epilogue
 //
 // References to the previous stack (to obtain arguments) are done
-// with offsets that exceed the stack size: (stacksize+(4*(num_arg-1))
+// with offsets that exceed the stack size: (stacksize+(4*(num_arg-1)))
 //
 // Examples:
 // - reference to the actual stack frame
