@@ -661,11 +661,9 @@ LogicalResult Operation::fold(ArrayRef<Attribute> operands,
 }
 
 LogicalResult Operation::fold(SmallVectorImpl<OpFoldResult> &results) {
-  if (!name.hasFoldHook()) {
-    Dialect *dialect = getDialect();
-    if (!dialect || !isa<DialectFoldInterface>(dialect))
-      return failure();
-  }
+  if (!name.hasFoldHook() &&
+      !isa_and_nonnull<DialectFoldInterface>(getDialect()))
+    return failure();
   // Check if any operands are constants.
   SmallVector<Attribute> constants;
   constants.assign(getNumOperands(), Attribute());
