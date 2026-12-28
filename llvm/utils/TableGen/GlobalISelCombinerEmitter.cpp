@@ -2844,8 +2844,6 @@ void GICombinerEmitter::run(raw_ostream &OS) {
   {
     IfDefGuardEmitter If(OS, "GET_GICOMBINER_DEPS");
     OS << "#include \"llvm/ADT/SparseBitVector.h\"\n";
-    NamespaceEmitter LlvmNS(OS, "llvm");
-    OS << "extern cl::OptionCategory GICombinerOptionCategory;\n";
   }
 
   // GET_GICOMBINER_TYPES, which needs to be included before the declaration of
