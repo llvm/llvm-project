@@ -1744,14 +1744,14 @@ Value *llvm::emitStrChr(Value *Ptr, char C, IRBuilderBase &B,
                      {Ptr, ConstantInt::get(IntTy, (unsigned char)C)}, B, TLI);
 }
 
-Value *llvm::emitStrPBrk(Value *Ptr, Value* Breakset, IRBuilderBase &B,
-                        const TargetLibraryInfo *TLI) {
+Value *llvm::emitStrPBrk(Value *Ptr, Value *Breakset, IRBuilderBase &B,
+                         const TargetLibraryInfo *TLI) {
   Type *CharPtrTy = B.getPtrTy();
   return emitLibCall(LibFunc_strpbrk, CharPtrTy, {CharPtrTy, CharPtrTy},
                      {Ptr, Breakset}, B, TLI);
 }
 
-Value *llvm::emitStrSpn(Value *Ptr, Value* Set, IRBuilderBase &B,
+Value *llvm::emitStrSpn(Value *Ptr, Value *Set, IRBuilderBase &B,
                         const TargetLibraryInfo *TLI) {
   Type *CharPtrTy = B.getPtrTy();
   Type *SizeTTy = getSizeTTy(B, TLI);
@@ -1759,8 +1759,8 @@ Value *llvm::emitStrSpn(Value *Ptr, Value* Set, IRBuilderBase &B,
                      {Ptr, Set}, B, TLI);
 }
 
-Value *llvm::emitStrCSpn(Value *Ptr, Value* Set, IRBuilderBase &B,
-                        const TargetLibraryInfo *TLI) {
+Value *llvm::emitStrCSpn(Value *Ptr, Value *Set, IRBuilderBase &B,
+                         const TargetLibraryInfo *TLI) {
   Type *CharPtrTy = B.getPtrTy();
   Type *SizeTTy = getSizeTTy(B, TLI);
   return emitLibCall(LibFunc_strcspn, SizeTTy, {CharPtrTy, CharPtrTy},

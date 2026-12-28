@@ -58,8 +58,6 @@ define i64 @test_simplify4(ptr %s) {
 
 ; Check cases that shouldn't be simplified.
 
-; Check cases that shouldn't be simplified.
-
 define i64 @test_no_simplify1(ptr %str, ptr %pat) {
 ; CHECK-LABEL: @test_no_simplify1(
 ; CHECK-NEXT:    [[RET:%.*]] = call i64 @strcspn(ptr [[STR:%.*]], ptr [[PAT:%.*]])

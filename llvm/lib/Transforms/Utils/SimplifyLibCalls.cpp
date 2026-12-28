@@ -1151,12 +1151,14 @@ Value *LibCallSimplifier::optimizeStrPBrk(CallInst *CI, IRBuilderBase &B) {
 
   // strpbrk(s, "a") -> strchr(s, 'a')
   if (HasS2 && S2Unique.size() == 1)
-    return copyFlags(*CI, emitStrChr(CI->getArgOperand(0), S2Unique[0], B, TLI));
+    return copyFlags(*CI,
+                     emitStrChr(CI->getArgOperand(0), S2Unique[0], B, TLI));
 
   // strpbrk(s, "aba") -> strpbrk(s, "ab")
   if (S2Unique != S2)
-    return copyFlags(*CI, emitStrPBrk(
-        CI->getArgOperand(0), B.CreateGlobalString(S2Unique, "str"), B, TLI));
+    return copyFlags(*CI, emitStrPBrk(CI->getArgOperand(0),
+                                      B.CreateGlobalString(S2Unique, "str"), B,
+                                      TLI));
 
   return nullptr;
 }
@@ -1198,8 +1200,9 @@ Value *LibCallSimplifier::optimizeStrSpn(CallInst *CI, IRBuilderBase &B) {
   StringRef S2Unique = StringRef(s);
 
   if (S2Unique != S2)
-    return copyFlags(*CI, emitStrSpn(
-        CI->getArgOperand(0), B.CreateGlobalString(S2Unique, "str"), B, TLI));
+    return copyFlags(*CI,
+                     emitStrSpn(CI->getArgOperand(0),
+                                B.CreateGlobalString(S2Unique, "str"), B, TLI));
 
   return nullptr;
 }
@@ -1232,8 +1235,9 @@ Value *LibCallSimplifier::optimizeStrCSpn(CallInst *CI, IRBuilderBase &B) {
   StringRef S2Unique = StringRef(s);
 
   if (S2Unique != S2)
-    return copyFlags(*CI, emitStrCSpn(
-        CI->getArgOperand(0), B.CreateGlobalString(S2Unique, "str"), B, TLI));
+    return copyFlags(*CI, emitStrCSpn(CI->getArgOperand(0),
+                                      B.CreateGlobalString(S2Unique, "str"), B,
+                                      TLI));
 
   return nullptr;
 }
