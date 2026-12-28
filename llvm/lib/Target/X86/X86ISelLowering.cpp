@@ -7405,8 +7405,6 @@ static SDValue peekThroughCompletePermute(SDValue Op, const SelectionDAG &DAG) {
 
 static SDValue removeUnnecessaryPermutes(const SDLoc &DL, SDValue Op,
                                          SelectionDAG &DAG) {
-  Op = peekThroughBitcasts(Op);
-
   if (SDValue NewSrc = peekThroughCompletePermute(Op, DAG))
     return NewSrc;
 
