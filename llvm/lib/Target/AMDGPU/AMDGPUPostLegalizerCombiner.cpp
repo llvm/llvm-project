@@ -228,6 +228,9 @@ bool AMDGPUPostLegalizerCombinerImpl::matchUCharToFloat(
     Register SrcReg = MI.getOperand(1).getReg();
     unsigned SrcSize = MRI.getType(SrcReg).getSizeInBits();
     assert(SrcSize == 16 || SrcSize == 32 || SrcSize == 64);
+    if (SrcSize == 16 && Ty.getSizeInBits() == 16)
+      return false;
+
     const APInt Mask = APInt::getHighBitsSet(SrcSize, SrcSize - 8);
     return Helper.getValueTracking()->maskedValueIsZero(SrcReg, Mask);
   }
