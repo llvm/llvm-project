@@ -23,5 +23,17 @@ int ID(NOEXCEPT); // expected-warning {{'noexcept' is a keyword in C++11}}
 
 int ID(alignas); // expected-warning {{'alignas' is a keyword in C++11}}
 
+// Ignored uses must not suppress warnings after the diagnostic state is restored.
+#define NULLPTR nullptr
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wc++11-compat"
+namespace ignored {
+int NULLPTR;
+int decltype;
+}
+#pragma clang diagnostic pop
+int nullptr; // expected-warning {{'nullptr' is a keyword in C++11}}
+int decltype; // expected-warning {{'decltype' is a keyword in C++11}}
+
 //--- system.h
 #define SYSTEM_CONSTEXPR constexpr

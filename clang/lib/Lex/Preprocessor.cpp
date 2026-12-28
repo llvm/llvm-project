@@ -892,11 +892,11 @@ void Preprocessor::diagnoseIdentifierPortability(const Token &Identifier,
     auto DiagID =
         getIdentifierTable().getFutureCompatDiagKind(II, getLangOpts());
     SourceLocation Loc = Identifier.getLocation();
-    Diag(Loc, DiagID) << II.getName();
-    // Silencing a system macro must not hide a later use in user code.
-    if (!SourceMgr.isInSystemMacro(Loc) ||
-        !getDiagnostics().isIgnored(DiagID, Loc))
+    // Only count a keyword as diagnosed if the warning is enabled here.
+    if (!getDiagnostics().isIgnored(DiagID, Loc)) {
+      Diag(Loc, DiagID) << II.getName();
       II.setIsFutureCompatKeyword(false);
+    }
   }
 
   // If this identifier would be a keyword in C++, diagnose as a compatibility
