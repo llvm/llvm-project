@@ -225,15 +225,13 @@ cir::CoroBeginOp CIRGenFunction::emitCoroBeginBuiltinCall(const CallExpr *e) {
   return coroBegin;
 }
 
-cir::CoroEndOp CIRGenFunction::emitCoroEndBuiltinCall(const CallExpr *e) {
-
+void CIRGenFunction::emitCoroEndBuiltinCall(const CallExpr *e) {
   mlir::Location loc = getLoc(e->getBeginLoc());
   CIRGenBuilderTy &builder = cgm.getBuilder();
-  llvm::SmallVector<mlir::Value, 3> args;
-  for (const Expr *arg : e->arguments())
-    args.push_back(emitScalarExpr(arg));
-  args.push_back(cir::TokenNoneOp::create(builder, loc));
-  return cir::CoroEndOp::create(builder, loc, {cgm.voidTy}, args);
+  mlir::Value handle = emitScalarExpr(e->getArg(0));
+  mlir::Value unwind = emitScalarExpr(e->getArg(1));
+  auto none = cir::TokenNoneOp::create(builder, loc);
+  cir::CoroEndOp::create(builder, loc, handle, unwind, none);
 }
 
 cir::CoroFreeOp CIRGenFunction::emitCoroFreeBuiltin(const CallExpr *e) {

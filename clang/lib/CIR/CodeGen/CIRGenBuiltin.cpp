@@ -3231,7 +3231,8 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
                    : getUndefRValue(e->getType());
   }
   case Builtin::BI__builtin_coro_end:
-    return RValue::get(emitCoroEndBuiltinCall(e).getResult());
+    emitCoroEndBuiltinCall(e);
+    return RValue::getIgnored();
   case Builtin::BI__builtin_coro_suspend: {
     mlir::Value result = emitCoroSuspendBuiltinCall(e).getResult();
     return RValue::get(

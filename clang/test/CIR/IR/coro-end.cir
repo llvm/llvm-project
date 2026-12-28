@@ -9,8 +9,8 @@ module {
     %0 = cir.const #cir.ptr<null> : !cir.ptr<!void>
     %1 = cir.const #false
     %2 = cir.token.none
-    cir.coro.intrinsic.end(%0, %1, %2) : (!cir.ptr<!void>, !cir.bool, token) -> !void
-    // CHECK: cir.coro.intrinsic.end(%0, %1, %2) : (!cir.ptr<!void>, !cir.bool, token)
+    cir.coro.intrinsic.end(%0, %1, %2) : (!cir.ptr<!void>, !cir.bool, token) -> ()
+    // CHECK: cir.coro.intrinsic.end(%0, %1, %2) : (!cir.ptr<!void>, !cir.bool, token) -> ()
     cir.return
   }
 }
