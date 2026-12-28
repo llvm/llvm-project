@@ -670,27 +670,41 @@ static bool CompressEVEXImpl(MachineInstr &MI, MachineBasicBlock &MBB,
              "Unexpected NDD instruction with relocation!");
   } else if (Opc == X86::ADD32ri_ND || Opc == X86::ADD64ri32_ND ||
              Opc == X86::ADD32rr_ND || Opc == X86::ADD64rr_ND) {
+    bool IsImm = Opc == X86::ADD32ri_ND || Opc == X86::ADD64ri32_ND;
+    bool Is32BitReg = Opc == X86::ADD32ri_ND || Opc == X86::ADD32rr_ND;
+    // The addends become the base and index of the LEA. Copy the operands so
+    // that their undef/kill flags are preserved, detaching the copies from MI
+    // so that rewriting them does not disturb its use lists.
+    MachineOperand Base = MI.getOperand(1);
+    MachineOperand Index =
+        IsImm ? MachineOperand::CreateReg(X86::NoRegister, /*isDef=*/false)
+              : MI.getOperand(2);
+    Base.clearParent();
+    Index.clearParent();
+    if (Is32BitReg) {
+      Base.setReg(getX86SubSuperRegister(Base.getReg(), 64));
+      Index.setReg(getX86SubSuperRegister(Index.getReg(), 64));
+    }
+    // RSP cannot be encoded as an index register. ADD is commutative, so put
+    // such an addend in the base slot instead. If both addends are RSP, no LEA
+    // can express the addition.
+    if (Index.getReg() == X86::RSP)
+      std::swap(Base, Index);
+
     // Non-redundant NDD ADD can be compressed to LEA when:
     // - No EGPR register used and
     // - EFLAGS is dead.
     if (!usesExtendedRegister(MI) &&
-        MI.registerDefIsDead(X86::EFLAGS, /*TRI=*/nullptr)) {
-      Register Src1 = MI.getOperand(1).getReg();
-      const MachineOperand &Src2 = MI.getOperand(2);
-      bool Is32BitReg = Opc == X86::ADD32ri_ND || Opc == X86::ADD32rr_ND;
+        MI.registerDefIsDead(X86::EFLAGS, /*TRI=*/nullptr) &&
+        Index.getReg() != X86::RSP) {
       const MCInstrDesc &NewDesc =
           ST.getInstrInfo()->get(Is32BitReg ? X86::LEA64_32r : X86::LEA64r);
-      if (Is32BitReg)
-        Src1 = getX86SubSuperRegister(Src1, 64);
-      MachineInstrBuilder MIB = BuildMI(MBB, MI, MI.getDebugLoc(), NewDesc, Dst)
-                                    .addReg(Src1)
-                                    .addImm(1);
-      if (Opc == X86::ADD32ri_ND || Opc == X86::ADD64ri32_ND)
-        MIB.addReg(0).add(Src2);
-      else if (Is32BitReg)
-        MIB.addReg(getX86SubSuperRegister(Src2.getReg(), 64)).addImm(0);
+      MachineInstrBuilder MIB =
+          BuildMI(MBB, MI, MI.getDebugLoc(), NewDesc, Dst).add(Base).addImm(1);
+      if (IsImm)
+        MIB.addReg(0).add(MI.getOperand(2));
       else
-        MIB.add(Src2).addImm(0);
+        MIB.add(Index).addImm(0);
       MIB.addReg(0);
       MI.removeFromParent();
       return true;

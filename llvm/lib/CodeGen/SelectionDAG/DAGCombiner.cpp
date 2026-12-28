@@ -2957,10 +2957,14 @@ SDValue DAGCombiner::visitADDLike(SDNode *N) {
           N->getOpcode() == ISD::ADD ? N->getFlags() : SDNodeFlags()))
     return C;
 
-  // canonicalize constant to RHS
+  // Canonicalize a constant to the RHS. OR and XOR move their constant to the
+  // RHS before they call this, so N is an ADD and its flags still hold.
   if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(ISD::ADD, DL, VT, N1, N0);
+      !DAG.isConstantIntBuildVectorOrConstantInt(N1)) {
+    assert(N->getOpcode() == ISD::ADD &&
+           "OR and XOR should canonicalize first");
+    return DAG.getNode(ISD::ADD, DL, VT, N1, N0, N->getFlags());
+  }
 
   if (areBitwiseNotOfEachother(N0, N1))
     return DAG.getConstant(APInt::getAllOnes(VT.getScalarSizeInBits()), DL, VT);

@@ -2836,6 +2836,7 @@ LegalizerHelper::widenScalar(MachineInstr &MI, unsigned TypeIdx, LLT WideTy) {
   case TargetOpcode::G_ATOMICRMW_ADD:
   case TargetOpcode::G_ATOMICRMW_SUB:
   case TargetOpcode::G_ATOMICRMW_AND:
+  case TargetOpcode::G_ATOMICRMW_NAND:
   case TargetOpcode::G_ATOMICRMW_OR:
   case TargetOpcode::G_ATOMICRMW_XOR:
   case TargetOpcode::G_ATOMICRMW_MIN:
@@ -4876,7 +4877,8 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
     // For *signed* multiply, overflow is detected by checking:
     // (hi != (lo >> bitwidth-1))
     if (Opcode == TargetOpcode::G_SMULH) {
-      auto ShiftAmt = MIRBuilder.buildConstant(Ty, Ty.getSizeInBits() - 1);
+      auto ShiftAmt =
+          MIRBuilder.buildConstant(Ty, Ty.getScalarSizeInBits() - 1);
       auto Shifted = MIRBuilder.buildAShr(Ty, Res, ShiftAmt);
       MIRBuilder.buildICmp(CmpInst::ICMP_NE, Overflow, HiPart, Shifted);
     } else {
@@ -5883,7 +5885,9 @@ LegalizerHelper::reduceLoadStoreWidth(GLoadStore &LdStMI, unsigned TypeIdx,
   // bits of the value that are already handled. If this is a load, return the
   // new registers in ValRegs. For a store, each elements of ValRegs should be
   // PartTy. Returns the number of low bits handled so far.
-  bool isBigEndian = MIRBuilder.getDataLayout().isBigEndian();
+  // Vector elements are laid out in the same order for both endiannesses.
+  bool IsReversed =
+      MIRBuilder.getDataLayout().isBigEndian() && !ValTy.isVector();
   auto MMO = LdStMI.getMMO();
   auto splitTypePieces = [=](LLT PartTy, SmallVectorImpl<Register> &ValRegs,
                              unsigned NumParts,
@@ -5892,9 +5896,9 @@ LegalizerHelper::reduceLoadStoreWidth(GLoadStore &LdStMI, unsigned TypeIdx,
     unsigned PartSize = PartTy.getSizeInBits();
     for (unsigned Idx = 0, E = NumParts; Idx != E && HandledSize < TotalSize;
          ++Idx) {
-      // Big-endian targets store the low bits at the highest address.
+      // Big-endian scalars have their low bits at the highest address.
       unsigned Offset =
-          isBigEndian ? TotalSize - HandledSize - PartSize : HandledSize;
+          IsReversed ? TotalSize - HandledSize - PartSize : HandledSize;
       unsigned ByteOffset = Offset / 8;
       Register NewAddrReg;
 
