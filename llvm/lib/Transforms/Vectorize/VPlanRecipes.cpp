@@ -1818,6 +1818,8 @@ bool VPInstruction::opcodeMayReadOrWriteFromMemory() const {
   case Instruction::GetElementPtr:
   case Instruction::ExtractElement:
   case Instruction::InsertElement:
+  case Instruction::BitInsert:
+  case Instruction::BitExtract:
   case Instruction::Freeze:
   case Instruction::FCmp:
   case Instruction::ICmp:
