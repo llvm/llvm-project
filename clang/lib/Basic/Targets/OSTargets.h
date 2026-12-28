@@ -824,6 +824,9 @@ public:
 
   bool defaultsToAIXPowerAlignment() const override { return true; }
 
+  // AIX libc does not provide the fortified `__*_chk` functions.
+  bool hasFortifyChkFunctions() const override { return false; }
+
   bool areDefaultedSMFStillPOD(const LangOptions &) const override {
     return false;
   }

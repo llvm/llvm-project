@@ -104,6 +104,7 @@ void setproctitle_init(int argc, char *argv[], char *envp[]);
 
 // Define string functions. Use builtin for some of them. They all default to
 // the processing in the taint checker.
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
 #define strcpy(dest, src) \
   ((__builtin_object_size(dest, 0) != -1ULL) \
    ? __builtin___strcpy_chk (dest, src, __builtin_object_size(dest, 1)) \
@@ -112,6 +113,9 @@ void setproctitle_init(int argc, char *argv[], char *envp[]);
 static char *__inline_strcpy_chk (char *dest, const char *src) {
   return __builtin___strcpy_chk(dest, src, __builtin_object_size(dest, 1));
 }
+#else
+char *strcpy(char *restrict s1, const char *restrict s2);
+#endif
 char *stpcpy(char *restrict s1, const char *restrict s2);
 char *strncpy( char * destination, const char * source, size_t num );
 char *strndup(const char *s, size_t n);
