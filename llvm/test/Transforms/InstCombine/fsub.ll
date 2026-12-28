@@ -977,10 +977,22 @@ define <2 x float> @fdiv_c1_use(<2 x float> %x, <2 x float> %y) {
 
 define float @fneg_fsub_reassoc(float %x, float %y) {
 ; CHECK-LABEL: @fneg_fsub_reassoc(
-; CHECK-NEXT: [[TMP1:%.*]] = fadd reassoc float [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT: [[SUB:%.*]] = fneg reassoc float [[TMP1]]
+; CHECK-NEXT: [[NEGX:%.*]] = fneg float [[X:%.*]]
+; CHECK-NEXT: [[SUB:%.*]] = fsub reassoc float [[NEGX]], [[Y:%.*]]
 ; CHECK-NEXT: ret float [[SUB]]
   %negx = fneg float %x
   %sub = fsub reassoc float %negx, %y
   ret float %sub
+}
+
+define float @fneg_fsub_reassoc_nsz_user(float %x, float %y, float %z) {
+; CHECK-LABEL: @fneg_fsub_reassoc_nsz_user(
+; CHECK-NEXT: [[SUM:%.*]] = fadd reassoc float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT: [[NEG:%.*]] = fneg reassoc float [[SUM]]
+; CHECK-NEXT: [[USE:%.*]] = fadd nsz float [[NEG]], [[Z:%.*]]
+; CHECK-NEXT: ret float [[USE]]
+  %negx = fneg float %x
+  %sub = fsub reassoc float %negx, %y
+  %use = fadd nsz float %sub, %z
+  ret float %use
 }
