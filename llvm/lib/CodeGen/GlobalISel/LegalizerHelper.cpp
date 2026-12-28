@@ -4409,6 +4409,35 @@ LegalizerHelper::bitcastInsertSubvector(MachineInstr &MI, unsigned TypeIdx,
   return Legalized;
 }
 
+// This bitcasts a icmp to a different type currently of the same element size.
+// Mostly used to legalize ptr vectors, where ptrtoint/inttoptr will be used
+// instead.
+//
+// <2 x i1> = G_ICMP eq, <2 x p0>, <2 x p0>
+// ===>
+// <2 x s64> = G_PTRTOINT <2 x p0>
+// <2 x s64> = G_PTRTOINT <2 x p0>
+// <2 x i1> = G_ICMP eq, <2 x s64>, <2 x s64>
+LegalizerHelper::LegalizeResult
+LegalizerHelper::bitcastICmp(MachineInstr &MI, unsigned TypeIdx, LLT CastTy) {
+  auto *ICmpMI = cast<GICmp>(&MI);
+  LLT SrcTy = MRI.getType(ICmpMI->getLHSReg());
+
+  if (TypeIdx != 1 || !SrcTy.isVector() || !CastTy.isVector() ||
+      CastTy.getScalarSizeInBits() != SrcTy.getScalarSizeInBits() ||
+      CastTy.getElementCount() != SrcTy.getElementCount())
+    return UnableToLegalize;
+
+  auto LhsCast = MIRBuilder.buildCast(CastTy, ICmpMI->getLHSReg());
+  auto RhsCast = MIRBuilder.buildCast(CastTy, ICmpMI->getRHSReg());
+
+  MIRBuilder.buildICmp(ICmpMI->getCond(), ICmpMI->getReg(0), LhsCast, RhsCast,
+                       ICmpMI->getFlags());
+  MI.eraseFromParent();
+
+  return Legalized;
+}
+
 LegalizerHelper::LegalizeResult LegalizerHelper::lowerLoad(GAnyLoad &LoadMI) {
   // Lower to a memory-width G_LOAD and a G_SEXT/G_ZEXT/G_ANYEXT
   Register DstReg = LoadMI.getDstReg();
@@ -4804,6 +4833,8 @@ LegalizerHelper::bitcast(MachineInstr &MI, unsigned TypeIdx, LLT CastTy) {
     return bitcastExtractSubvector(MI, TypeIdx, CastTy);
   case TargetOpcode::G_INSERT_SUBVECTOR:
     return bitcastInsertSubvector(MI, TypeIdx, CastTy);
+  case TargetOpcode::G_ICMP:
+    return bitcastICmp(MI, TypeIdx, CastTy);
   default:
     return UnableToLegalize;
   }

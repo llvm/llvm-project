@@ -41,7 +41,14 @@ public:
 };
 
 FunctionPass *createARCExpandPseudosLegacyPass();
-FunctionPass *createARCOptAddrMode();
+
+class ARCOptAddrModePass : public OptionalPassInfoMixin<ARCOptAddrModePass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createARCOptAddrModeLegacyPass();
 
 class ARCBranchFinalizePass
     : public RequiredPassInfoMixin<ARCBranchFinalizePass> {

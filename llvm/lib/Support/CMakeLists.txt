@@ -204,11 +204,9 @@ add_llvm_component_library(LLVMSupport
   DataExtractor.cpp
   Debug.cpp
   DebugCounter.cpp
-  DeltaAlgorithm.cpp
   DeltaTree.cpp
   DenseMap.cpp
   DivisionByConstantInfo.cpp
-  DAGDeltaAlgorithm.cpp
   DJB.cpp
   DXILABI.cpp
   DynamicAPInt.cpp
