@@ -660,6 +660,21 @@ define i32 @ptrdiff_as3_wider_than_index(ptr addrspace(3) %p) {
   ret i32 %sub
 }
 
+define i32 @ptrdiff_as3_wider_than_index_nuw_variable(ptr addrspace(3) %p, i16 %offset) {
+; CHECK-LABEL: @ptrdiff_as3_wider_than_index_nuw_variable(
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr nuw i8, ptr addrspace(3) [[P:%.*]], i16 [[OFFSET:%.*]]
+; CHECK-NEXT:    [[GEP_INT:%.*]] = ptrtoint ptr addrspace(3) [[GEP]] to i32
+; CHECK-NEXT:    [[P_INT:%.*]] = ptrtoint ptr addrspace(3) [[P]] to i32
+; CHECK-NEXT:    [[SUB:%.*]] = sub i32 [[GEP_INT]], [[P_INT]]
+; CHECK-NEXT:    ret i32 [[SUB]]
+;
+  %gep = getelementptr nuw i8, ptr addrspace(3) %p, i16 %offset
+  %gep.int = ptrtoint ptr addrspace(3) %gep to i32
+  %p.int = ptrtoint ptr addrspace(3) %p to i32
+  %sub = sub i32 %gep.int, %p.int
+  ret i32 %sub
+}
+
 define i16 @ptrdiff_as3_same_as_index(ptr addrspace(3) %p) {
 ; CHECK-LABEL: @ptrdiff_as3_same_as_index(
 ; CHECK-NEXT:    ret i16 1
