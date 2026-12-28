@@ -103,10 +103,8 @@ define <4 x i32> @phi_masks_select(<4 x i32> %a, <4 x i32> %b, <4 x i32> %x, <4 
 ; CHECK-NEXT:    ldr q2, [sp, #32] // 16-byte Reload
 ; CHECK-NEXT:    cmlt v0.4s, v2.4s, #0
 ; CHECK-NEXT:  .LBB2_3: // %join
-; CHECK-NEXT:    shl v0.4s, v0.4s, #31
 ; CHECK-NEXT:    ldr q1, [sp, #48] // 16-byte Reload
 ; CHECK-NEXT:    ldr x30, [sp, #64] // 8-byte Reload
-; CHECK-NEXT:    cmlt v0.4s, v0.4s, #0
 ; CHECK-NEXT:    bsl v0.16b, v2.16b, v1.16b
 ; CHECK-NEXT:    add sp, sp, #80
 ; CHECK-NEXT:    ret
@@ -147,10 +145,8 @@ define i4 @phi_masks_const_bitmask(<4 x float> %a, <4 x float> %b, i1 %p) {
 ; CHECK-NEXT:    adrp x8, .LCPI3_0
 ; CHECK-NEXT:    ldr q0, [x8, :lo12:.LCPI3_0]
 ; CHECK-NEXT:  .LBB3_3: // %join
-; CHECK-NEXT:    shl v0.4s, v0.4s, #31
 ; CHECK-NEXT:    adrp x8, .LCPI3_1
 ; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI3_1]
-; CHECK-NEXT:    cmlt v0.4s, v0.4s, #0
 ; CHECK-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-NEXT:    addv s0, v0.4s
 ; CHECK-NEXT:    fmov w0, s0
@@ -189,7 +185,6 @@ define <8 x i16> @phi_masks_ashr(<8 x i16> %a, <8 x i16> %b, <8 x i16> %x, i1 %p
 ; CHECK-NEXT:    cmlt v0.8h, v0.8h, #0
 ; CHECK-NEXT:  .LBB4_3: // %join
 ; CHECK-NEXT:    ldr x30, [sp, #32] // 8-byte Reload
-; CHECK-NEXT:    sshr v0.8h, v0.8h, #7
 ; CHECK-NEXT:    add sp, sp, #48
 ; CHECK-NEXT:    ret
   br i1 %p, label %t, label %f
@@ -237,10 +232,8 @@ define <4 x i32> @phi_known_zero_and(<4 x i32> %a, <4 x i8> %b, i1 %p, i1 %q) {
 ; CHECK-NEXT:    adrp x8, .LCPI5_0
 ; CHECK-NEXT:    ldr q0, [x8, :lo12:.LCPI5_0]
 ; CHECK-NEXT:  .LBB5_5: // %join
-; CHECK-NEXT:    movi v1.4s, #3, msl #8
 ; CHECK-NEXT:    ldr x30, [sp, #24] // 8-byte Reload
 ; CHECK-NEXT:    ldr d8, [sp, #16] // 8-byte Reload
-; CHECK-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-NEXT:    add sp, sp, #32
 ; CHECK-NEXT:    ret
   br i1 %p, label %t, label %e

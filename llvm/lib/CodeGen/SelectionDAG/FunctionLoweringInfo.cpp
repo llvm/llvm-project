@@ -14,6 +14,7 @@
 #include "llvm/CodeGen/FunctionLoweringInfo.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/Analysis.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -439,21 +440,24 @@ FunctionLoweringInfo::GetLiveOutRegInfo(Register Reg, unsigned BitWidth) {
 /// register based on the LiveOutInfo of its operands.
 void FunctionLoweringInfo::ComputePHILiveOutRegInfo(const PHINode *PN) {
   Type *Ty = PN->getType();
-  if (!Ty->isIntegerTy())
+  if (!Ty->isIntOrIntVectorTy())
     return;
 
+  const DataLayout &DL = MF->getDataLayout();
   SmallVector<EVT, 1> ValueVTs;
-  ComputeValueVTs(*TLI, MF->getDataLayout(), Ty, ValueVTs);
-  assert(ValueVTs.size() == 1 &&
-         "PHIs with non-vector integer types should have a single VT.");
+  ComputeValueVTs(*TLI, DL, Ty, ValueVTs);
+  assert(ValueVTs.size() == 1 && "Integer PHIs should have a single VT.");
   EVT IntVT = ValueVTs[0];
 
   unsigned NumRegisters = TLI->getNumRegisters(PN->getContext(), IntVT);
   // FIXME: Support multiple registers for big endian targets.
-  if (NumRegisters != 1 && MF->getDataLayout().isBigEndian())
+  if (NumRegisters != 1 && DL.isBigEndian())
+    return;
+  // TODO: Support illegal vector types.
+  if (Ty->isVectorTy() && !TLI->isTypeLegal(IntVT))
     return;
   IntVT = TLI->getRegisterType(PN->getContext(), IntVT);
-  unsigned BitWidth = IntVT.getSizeInBits();
+  unsigned BitWidth = IntVT.getScalarSizeInBits();
 
   const Register *It = ValueMap.find(PN);
   if (!It)
@@ -477,7 +481,10 @@ void FunctionLoweringInfo::ComputePHILiveOutRegInfo(const PHINode *PN) {
       continue;
     }
 
-    if (ConstantInt *CI = dyn_cast<ConstantInt>(V)) {
+    if (Ty->isVectorTy() && isa<Constant>(V)) {
+      DestLOI.NumSignBits = computeNumSignBits(V, DL);
+      DestLOI.Known = computeKnownBits(V, DL);
+    } else if (ConstantInt *CI = dyn_cast<ConstantInt>(V)) {
       APInt Val;
       if (TLI->signExtendConstant(CI))
         Val = CI->getValue().sext(BitWidth * NumRegisters);
@@ -515,6 +522,13 @@ void FunctionLoweringInfo::ComputePHILiveOutRegInfo(const PHINode *PN) {
         DestLOI.NumSignBits = 1;
         DestLOI.Known = KnownBits(BitWidth);
         break;
+      }
+
+      if (Ty->isVectorTy() && isa<Constant>(V)) {
+        DestLOI.NumSignBits =
+            std::min(DestLOI.NumSignBits, computeNumSignBits(V, DL));
+        DestLOI.Known = DestLOI.Known.intersectWith(computeKnownBits(V, DL));
+        continue;
       }
 
       if (ConstantInt *CI = dyn_cast<ConstantInt>(V)) {
