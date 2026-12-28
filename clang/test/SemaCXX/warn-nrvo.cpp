@@ -105,12 +105,28 @@ namespace GH250992 {
     Lit x(1), y(2);
     if (b)
       return x; // expected-warning{{not eliding copy on return}}
-  return y;   // expected-warning{{not eliding copy on return}}
+    return y;   // expected-warning{{not eliding copy on return}}
   }
 
   constexpr Lit use1 = consteval_fn(true);
   constexpr Lit use2 = consteval_tmpl<Lit>(true);
   constexpr Lit use3 = consteval_lambda(true);
-} // namespace GH250922
+  consteval int id(int i) { return i; }
+  template <typename T> constexpr T escalated(bool b) {
+    T x(1), y(2);
+    (void)id(b);     // makes escalated<T> an immediate function
+    if (b)
+      return x; // no warning
+    return y;   // no warning
+  }
+  constexpr Lit use4 = escalated<Lit>(true);
 
-
+  auto escalated_lambda = [](bool b) -> Lit {
+    Lit x(1), y(2);
+    (void)id(b); // escalates the lambda
+    if (b)
+      return x; // no warning
+    return y; // no warning
+  };
+  constexpr Lit use5 = escalated_lambda(true);
+} // namespace GH250992
