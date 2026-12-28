@@ -1318,6 +1318,10 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
     .legalFor(ST.hasVCvtPkIU16F32(), {{V2I16, V2F32}})
     .narrowScalarFor({{I64, F16}}, changeElementSizeTo(0, I32));
 
+  // TODO: Widen vNf32 -> vNi8 into vNf32 -> vNi16 to select v_cvt_pk_[iu]16_f32
+  // as SelectionDAG does. This currently regresses uniform inputs, because the
+  // clamps introduced by widening are unpacked by RegBankLegalize.
+
   // If available, widen width <16 to i16, intead of i32 so v_cvt_i16/u16_f16 can be used.
   if (ST.has16BitInsts())
     FPToISat.minScalarIf(typeIs(1, F16), 0, I16);
