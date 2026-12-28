@@ -81,7 +81,7 @@ LLVMInitializePowerPCTarget() {
   initializeGlobalISel(PR);
   initializePPCCTRLoopsPass(PR);
   initializePPCDAGToDAGISelLegacyPass(PR);
-  initializePPCPrepareIFuncsOnAIXPass(PR);
+  initializePPCPrepareIFuncsOnAIXLegacyPass(PR);
   initializePPCLinuxAsmPrinterPass(PR);
   initializePPCAIXAsmPrinterPass(PR);
 }
@@ -385,7 +385,7 @@ void PPCPassConfig::addIRPasses() {
   }
 
   if (TM->getTargetTriple().isOSAIX())
-    addPass(createPPCPrepareIFuncsOnAIXPass());
+    addPass(createPPCPrepareIFuncsOnAIXLegacyPass());
 
   TargetPassConfig::addIRPasses();
 }
