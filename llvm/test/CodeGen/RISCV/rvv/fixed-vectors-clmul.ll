@@ -240,52 +240,63 @@ define <8 x i32> @clmul_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; CHECK-NEXT:    lui a0, 69905
 ; CHECK-NEXT:    addi a0, a0, 273
 ; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
-; CHECK-NEXT:    vand.vx v10, v8, a0
+; CHECK-NEXT:    vand.vx v12, v10, a0
 ; CHECK-NEXT:    lui a1, 139810
 ; CHECK-NEXT:    addi a1, a1, 546
-; CHECK-NEXT:    vand.vx v12, v8, a1
+; CHECK-NEXT:    vand.vx v16, v8, a1
+; CHECK-NEXT:    vand.vx v14, v10, a1
+; CHECK-NEXT:    vand.vx v18, v8, a0
+; CHECK-NEXT:    vmul.vv v20, v16, v12
+; CHECK-NEXT:    vmul.vv v22, v18, v14
+; CHECK-NEXT:    vxor.vv v20, v22, v20
 ; CHECK-NEXT:    lui a2, 559241
 ; CHECK-NEXT:    addi a2, a2, -1912
-; CHECK-NEXT:    vand.vx v14, v8, a2
-; CHECK-NEXT:    vmul.vv v16, v12, v10
+; CHECK-NEXT:    vand.vx v22, v10, a2
 ; CHECK-NEXT:    lui a3, 279620
 ; CHECK-NEXT:    addi a3, a3, 1092
-; CHECK-NEXT:    vand.vx v8, v8, a3
-; CHECK-NEXT:    vmul.vv v18, v8, v14
-; CHECK-NEXT:    vxor.vv v16, v16, v16
-; CHECK-NEXT:    vxor.vv v16, v16, v18
-; CHECK-NEXT:    vxor.vv v16, v16, v18
-; CHECK-NEXT:    vand.vx v16, v16, a1
-; CHECK-NEXT:    vmul.vv v18, v14, v12
-; CHECK-NEXT:    vmul.vv v20, v10, v10
-; CHECK-NEXT:    vmul.vv v22, v8, v8
-; CHECK-NEXT:    vxor.vv v20, v20, v18
-; CHECK-NEXT:    vxor.vv v20, v20, v22
-; CHECK-NEXT:    vxor.vv v18, v20, v18
-; CHECK-NEXT:    vand.vx v18, v18, a0
-; CHECK-NEXT:    vmul.vv v20, v8, v10
-; CHECK-NEXT:    vmul.vv v22, v12, v12
-; CHECK-NEXT:    vor.vv v16, v18, v16
-; CHECK-NEXT:    vxor.vv v18, v20, v22
-; CHECK-NEXT:    vmul.vv v22, v14, v14
-; CHECK-NEXT:    vxor.vv v18, v18, v20
-; CHECK-NEXT:    vxor.vv v18, v18, v22
-; CHECK-NEXT:    vand.vx v18, v18, a3
-; CHECK-NEXT:    vmul.vv v8, v12, v8
-; CHECK-NEXT:    vmul.vv v10, v10, v14
-; CHECK-NEXT:    vor.vv v12, v16, v18
-; CHECK-NEXT:    vxor.vv v14, v10, v8
-; CHECK-NEXT:    vxor.vv v8, v14, v8
-; CHECK-NEXT:    vxor.vv v8, v8, v10
+; CHECK-NEXT:    vand.vx v24, v8, a3
+; CHECK-NEXT:    vand.vx v10, v10, a3
+; CHECK-NEXT:    vmul.vv v26, v24, v22
 ; CHECK-NEXT:    vand.vx v8, v8, a2
-; CHECK-NEXT:    vor.vv v8, v12, v8
+; CHECK-NEXT:    vmul.vv v28, v8, v10
+; CHECK-NEXT:    vxor.vv v20, v20, v26
+; CHECK-NEXT:    vxor.vv v20, v20, v28
+; CHECK-NEXT:    vmul.vv v26, v16, v22
+; CHECK-NEXT:    vmul.vv v28, v18, v12
+; CHECK-NEXT:    vand.vx v20, v20, a1
+; CHECK-NEXT:    vxor.vv v26, v28, v26
+; CHECK-NEXT:    vmul.vv v28, v24, v10
+; CHECK-NEXT:    vmul.vv v30, v8, v14
+; CHECK-NEXT:    vxor.vv v26, v26, v28
+; CHECK-NEXT:    vxor.vv v26, v26, v30
+; CHECK-NEXT:    vand.vx v26, v26, a0
+; CHECK-NEXT:    vmul.vv v28, v16, v14
+; CHECK-NEXT:    vmul.vv v30, v18, v10
+; CHECK-NEXT:    vor.vv v20, v26, v20
+; CHECK-NEXT:    vxor.vv v26, v30, v28
+; CHECK-NEXT:    vmul.vv v28, v24, v12
+; CHECK-NEXT:    vmul.vv v30, v8, v22
+; CHECK-NEXT:    vxor.vv v26, v26, v28
+; CHECK-NEXT:    vxor.vv v26, v26, v30
+; CHECK-NEXT:    vand.vx v26, v26, a3
+; CHECK-NEXT:    vmul.vv v10, v16, v10
+; CHECK-NEXT:    vmul.vv v16, v18, v22
+; CHECK-NEXT:    vor.vv v18, v20, v26
+; CHECK-NEXT:    vxor.vv v10, v16, v10
+; CHECK-NEXT:    vmul.vv v14, v24, v14
+; CHECK-NEXT:    vmul.vv v8, v8, v12
+; CHECK-NEXT:    vxor.vv v10, v10, v14
+; CHECK-NEXT:    vxor.vv v8, v10, v8
+; CHECK-NEXT:    vand.vx v8, v8, a2
+; CHECK-NEXT:    vor.vv v8, v18, v8
 ; CHECK-NEXT:    ret
 ;
 ; ZVBC-LABEL: clmul_v8i32:
 ; ZVBC:       # %bb.0:
 ; ZVBC-NEXT:    vsetivli zero, 8, e64, m4, ta, ma
-; ZVBC-NEXT:    vzext.vf2 v12, v8
-; ZVBC-NEXT:    vclmul.vv v12, v12, v12
+; ZVBC-NEXT:    vzext.vf2 v12, v10
+; ZVBC-NEXT:    vzext.vf2 v16, v8
+; ZVBC-NEXT:    vclmul.vv v12, v16, v12
 ; ZVBC-NEXT:    vsetvli zero, zero, e32, m2, ta, ma
 ; ZVBC-NEXT:    vnsrl.wi v8, v12, 0
 ; ZVBC-NEXT:    ret
@@ -293,9 +304,9 @@ define <8 x i32> @clmul_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; ZVBC32E-LABEL: clmul_v8i32:
 ; ZVBC32E:       # %bb.0:
 ; ZVBC32E-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
-; ZVBC32E-NEXT:    vclmul.vv v8, v8, v8
+; ZVBC32E-NEXT:    vclmul.vv v8, v8, v10
 ; ZVBC32E-NEXT:    ret
-  %a = call <8 x i32> @llvm.clmul.v8i32(<8 x i32> %x, <8 x i32> %x)
+  %a = call <8 x i32> @llvm.clmul.v8i32(<8 x i32> %x, <8 x i32> %y)
   ret <8 x i32> %a
 }
 

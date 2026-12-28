@@ -157,13 +157,15 @@ define amdgpu_ps void @load_b128_saddr_offset_0x10100(ptr addrspace(1) inreg %ga
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    s_mov_b32 s2, exec_lo
-; GFX1250-NEXT:    v_dual_mov_b32 v1, 0x10100 :: v_dual_add_nc_u32 v0, 0x10100, v0
+; GFX1250-NEXT:    s_mov_b32 s3, 0x10100
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-NEXT:    v_dual_add_nc_u32 v0, s3, v0 :: v_dual_mov_b32 v2, s3
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-NEXT:    v_mov_b32_e32 v2, 0
-; GFX1250-NEXT:    ds_or_b32 v2, v2
+; GFX1250-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-NEXT:    ds_or_b32 v1, v1
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, s2
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
-; GFX1250-NEXT:    global_load_async_to_lds_b128 v0, v1, s[0:1]
+; GFX1250-NEXT:    global_load_async_to_lds_b128 v0, v2, s[0:1]
 ; GFX1250-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.global.load.async.to.lds.b128(ptr addrspace(1) %gaddr, ptr addrspace(3) %laddr, i32 65792, i32 0)

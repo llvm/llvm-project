@@ -591,7 +591,7 @@ bool MemDefsUses::hasHazard_(const MachineInstr &MI) {
 
   // No underlying objects found.
   HasHazard = MI.mayStore() && (OrigSeenLoad || OrigSeenStore);
-  HasHazard |= MI.mayLoad() || OrigSeenStore;
+  HasHazard |= MI.mayLoad() && OrigSeenStore;
 
   SeenNoObjLoad |= MI.mayLoad();
   SeenNoObjStore |= MI.mayStore();
@@ -617,7 +617,7 @@ getUnderlyingObjects(const MachineInstr &MI,
   auto & MMO = **MI.memoperands_begin();
 
   if (const PseudoSourceValue *PSV = MMO.getPseudoValue()) {
-    if (!PSV->isAliased(MFI))
+    if (PSV->isAliased(MFI))
       return false;
     Objects.push_back(PSV);
     return true;

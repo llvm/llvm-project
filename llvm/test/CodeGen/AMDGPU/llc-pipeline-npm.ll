@@ -272,7 +272,7 @@
 ; GCN-O2-NEXT:       post-ra-pseudos
 ; GCN-O2-NEXT:       si-shrink-instructions
 ; GCN-O2-NEXT:       si-post-ra-bundler
-; GCN-O2-NEXT:       postmisched
+; GCN-O2-NEXT:       post-mi-sched
 ; GCN-O2-NEXT:       block-placement
 ; GCN-O2-NEXT:       fentry-insert
 ; GCN-O2-NEXT:       xray-instrumentation
@@ -464,7 +464,7 @@
 ; GCN-O3-NEXT:       post-ra-pseudos
 ; GCN-O3-NEXT:       si-shrink-instructions
 ; GCN-O3-NEXT:       si-post-ra-bundler
-; GCN-O3-NEXT:       postmisched
+; GCN-O3-NEXT:       post-mi-sched
 ; GCN-O3-NEXT:       block-placement
 ; GCN-O3-NEXT:       fentry-insert
 ; GCN-O3-NEXT:       xray-instrumentation

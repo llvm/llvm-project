@@ -112,6 +112,7 @@ static_library("bugprone") {
     "ThrowKeywordMissingCheck.cpp",
     "ThrowingStaticInitializationCheck.cpp",
     "TooSmallLoopVariableCheck.cpp",
+    "UncheckedExpectedAccessCheck.cpp",
     "UncheckedOptionalAccessCheck.cpp",
     "UncheckedStringToNumberConversionCheck.cpp",
     "UndefinedMemoryManipulationCheck.cpp",

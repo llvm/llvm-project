@@ -69,6 +69,10 @@ void MCGOFFStreamer::emitLabel(MCSymbol *Symbol, SMLoc Loc) {
 
 bool MCGOFFStreamer::emitSymbolAttribute(MCSymbol *Sym,
                                          MCSymbolAttr Attribute) {
+  // Adding a symbol attribute always introduces the symbol, so register it with
+  // the assembler. Otherwise a symbol that is never referenced (e.g. an unused
+  // external declaration) would not be written to the object file.
+  getAssembler().registerSymbol(*Sym);
   return static_cast<MCSymbolGOFF *>(Sym)->setSymbolAttribute(Attribute);
 }
 

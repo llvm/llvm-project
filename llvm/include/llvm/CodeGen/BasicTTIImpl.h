@@ -1314,7 +1314,7 @@ public:
           if (auto *LI = dyn_cast<LoadInst>(I->getOperand(0))) {
             if (DstLT.first == SrcLT.first &&
                 TLI->isLoadLegal(ExtVT, LoadVT, LI->getAlign(),
-                                 LI->getPointerAddressSpace(), LType, false))
+                                 LI->getPointerAddressSpace(), LType))
               return 0;
           } else if (auto *II = dyn_cast<IntrinsicInst>(I->getOperand(0))) {
             switch (II->getIntrinsicID()) {
@@ -1323,9 +1323,9 @@ public:
               assert(PtrType->isPointerTy());
 
               if (DstLT.first == SrcLT.first &&
-                  TLI->isLoadLegal(
-                      ExtVT, LoadVT, II->getParamAlign(0).valueOrOne(),
-                      PtrType->getPointerAddressSpace(), LType, false))
+                  TLI->isLoadLegal(ExtVT, LoadVT,
+                                   II->getParamAlign(0).valueOrOne(),
+                                   PtrType->getPointerAddressSpace(), LType))
                 return 0;
 
               break;
@@ -1688,7 +1688,7 @@ public:
                                            AddressSpace);
       else
         LA = getTLI()->getLoadAction(LT.second, MemVT, Alignment, AddressSpace,
-                                     ISD::EXTLOAD, false);
+                                     ISD::EXTLOAD);
 
       if (LA != TargetLowering::Legal && LA != TargetLowering::Custom) {
         // This is a vector load/store for some illegal type that is scalarized.
@@ -2087,9 +2087,7 @@ public:
       const Value *Mask = Args[3];
       const Value *EVL = Args[4];
       bool VarMask = !isa<Constant>(Mask) || !isa<Constant>(EVL);
-      Type *EltTy = cast<VectorType>(Data->getType())->getElementType();
-      Align Alignment =
-          I->getParamAlign(1).value_or(thisT()->DL.getABITypeAlign(EltTy));
+      Align Alignment = I->getParamAlign(1).valueOrOne();
       return thisT()->getMemIntrinsicInstrCost(
           MemIntrinsicCostAttributes(IID, Data->getType(), Ptr, VarMask,
                                      Alignment, I, Stride),
@@ -2101,9 +2099,7 @@ public:
       const Value *Mask = Args[2];
       const Value *EVL = Args[3];
       bool VarMask = !isa<Constant>(Mask) || !isa<Constant>(EVL);
-      Type *EltTy = cast<VectorType>(RetTy)->getElementType();
-      Align Alignment =
-          I->getParamAlign(0).value_or(thisT()->DL.getABITypeAlign(EltTy));
+      Align Alignment = I->getParamAlign(0).valueOrOne();
       return thisT()->getMemIntrinsicInstrCost(
           MemIntrinsicCostAttributes(IID, RetTy, Ptr, VarMask, Alignment, I,
                                      Stride),

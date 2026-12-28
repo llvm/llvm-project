@@ -3222,6 +3222,11 @@ void DAGTypeLegalizer::SplitVecRes_UnaryOpWithTwoResults(SDNode *N,
   SDNode *HiNode = Hi.getNode();
   SDNode *LoNode = Lo.getNode();
 
+  // The caller records Lo and Hi as the split of result ResNo, which may be
+  // the second result (e.g. the exponent of FFREXP).
+  Lo = Lo.getValue(ResNo);
+  Hi = Hi.getValue(ResNo);
+
   // Replace the other vector result not being explicitly split here.
   unsigned OtherNo = 1 - ResNo;
   EVT OtherVT = N->getValueType(OtherNo);
@@ -4805,14 +4810,12 @@ SDValue DAGTypeLegalizer::SplitVecOp_VP_STRIDED_STORE(VPStridedStoreSDNode *N,
       MachineMemOperand::MOStore, LocationSize::beforeOrAfterPointer(),
       Alignment, MMOMetadata(N->getAAInfo(), N->getRanges()));
 
-  SDValue Hi = DAG.getStridedStoreVP(
-      N->getChain(), DL, HiData, Ptr, N->getOffset(), N->getStride(), HiMask,
-      HiEVL, HiMemVT, MMO, N->getAddressingMode(), N->isTruncatingStore(),
-      N->isCompressingStore());
-
-  // Build a factor node to remember that this store is independent of the
-  // other one.
-  return DAG.getNode(ISD::TokenFactor, DL, MVT::Other, Lo, Hi);
+  // Chain the high half after the low half to preserve lane order when
+  // elements overlap in memory.
+  return DAG.getStridedStoreVP(Lo, DL, HiData, Ptr, N->getOffset(),
+                               N->getStride(), HiMask, HiEVL, HiMemVT, MMO,
+                               N->getAddressingMode(), N->isTruncatingStore(),
+                               N->isCompressingStore());
 }
 
 SDValue DAGTypeLegalizer::SplitVecOp_MSTORE(MaskedStoreSDNode *N,

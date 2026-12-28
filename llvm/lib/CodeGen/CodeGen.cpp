@@ -22,7 +22,7 @@ void llvm::initializeCodeGen(PassRegistry &Registry) {
   initializeAtomicExpandLegacyPass(Registry);
   initializeBasicBlockMatchingAndInferencePass(Registry);
   initializeBasicBlockPathCloningPass(Registry);
-  initializeBasicBlockSectionsPass(Registry);
+  initializeBBSectionsLegacyPass(Registry);
   initializeBasicBlockSectionsProfileReaderWrapperPassPass(Registry);
   initializeBranchFolderLegacyPass(Registry);
   initializeBranchRelaxationLegacyPass(Registry);
@@ -59,7 +59,7 @@ void llvm::initializeCodeGen(PassRegistry &Registry) {
   initializeIfConverterLegacyPass(Registry);
   initializeImplicitNullChecksLegacyPass(Registry);
   initializeIndirectBrExpandLegacyPassPass(Registry);
-  initializeInsertCodePrefetchPass(Registry);
+  initializeInsertCodePrefetchLegacyPass(Registry);
   initializeInitUndefLegacyPass(Registry);
   initializeInlineAsmPreparePass(Registry);
   initializeInterleavedLoadCombinePass(Registry);
@@ -99,7 +99,7 @@ void llvm::initializeCodeGen(PassRegistry &Registry) {
   initializeMachineLoopInfoWrapperPassPass(Registry);
   initializeMachineModuleInfoWrapperPassPass(Registry);
   initializeMachineOptimizationRemarkEmitterPassPass(Registry);
-  initializeMachineOutlinerPass(Registry);
+  initializeMachineOutlinerLegacyPass(Registry);
   initializeMachinePipelinerLegacyPass(Registry);
   initializeMachineSanitizerBinaryMetadataLegacyPass(Registry);
   initializeModuloScheduleTestPass(Registry);
@@ -166,6 +166,6 @@ void llvm::initializeCodeGen(PassRegistry &Registry) {
   initializeVirtRegRewriterLegacyPass(Registry);
   initializeWasmEHPreparePass(Registry);
   initializeWinEHPreparePass(Registry);
-  initializeWindowsSecureHotPatchingPass(Registry);
+  initializeWindowsSecureHotPatchingLegacyPass(Registry);
   initializeXRayInstrumentationLegacyPass(Registry);
 }

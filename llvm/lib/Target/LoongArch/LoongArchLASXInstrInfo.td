@@ -2209,6 +2209,7 @@ defm : PatShiftXrUimm<loongarch_vsrli, "XVSRLI">;
 
 // XVSRLR[I]_{B/H/W/D}
 defm : PatXrXr<loongarch_vsrlr, "XVSRLR">;
+defm : PatShiftXrXr<loongarch_vsrlr, "XVSRLR">;
 defm : PatShiftXrSplatUimm<loongarch_vsrlr, "XVSRLRI">;
 
 // XVSRA[I]_{B/H/W/D}
@@ -2218,6 +2219,7 @@ defm : PatShiftXrSplatUimm<sra, "XVSRAI">;
 
 // XVSRAR[I]_{B/H/W/D}
 defm : PatXrXr<loongarch_vsrar, "XVSRAR">;
+defm : PatShiftXrXr<loongarch_vsrar, "XVSRAR">;
 defm : PatShiftXrSplatUimm<loongarch_vsrar, "XVSRARI">;
 
 // XVROTR[I]_{B/H/W/D}
@@ -2413,6 +2415,10 @@ defm : PatXrXrF<fdiv, "XVFDIV">;
 defm : PatXrXrF<fmaxnum, "XVFMAX">;
 defm : PatXrXrF<fminnum, "XVFMIN">;
 
+// XVFMAXA_{S/D}, XVFMINA_{S/D}
+defm : PatXrXrF<loongarch_vfmaxa, "XVFMAXA">;
+defm : PatXrXrF<loongarch_vfmina, "XVFMINA">;
+
 // XVFMADD_{S/D}
 def : Pat<(fma v8f32:$xj, v8f32:$xk, v8f32:$xa),
           (XVFMADD_S v8f32:$xj, v8f32:$xk, v8f32:$xa)>;
@@ -2447,6 +2453,15 @@ def : Pat<(fma_nsz (fneg v4f64:$xj), v4f64:$xk, v4f64:$xa),
 
 // XVFSQRT_{S/D}
 defm : PatXrF<fsqrt, "XVFSQRT">;
+
+// XVFLOGB_{S/D}
+defm : PatXrF<loongarch_vflogb, "XVFLOGB">;
+
+// XVFCLASS_{S/D}
+def : Pat<(v8i32 (loongarch_vfclass (v8f32 LASX256:$xj))),
+          (XVFCLASS_S LASX256:$xj)>;
+def : Pat<(v4i64 (loongarch_vfclass (v4f64 LASX256:$xj))),
+          (XVFCLASS_D LASX256:$xj)>;
 
 // XVRECIP_{S/D}
 def : Pat<(fdiv vsplatf32_fpimm_eq_1, v8f32:$xj),
@@ -3021,6 +3036,21 @@ defm : PatVrFToIntRoundLASX<fp_to_sint, fp_to_sint_sat, froundeven,
 defm : PatVrFToIntRoundLASX<fp_to_sint, fp_to_sint_sat, ftrunc,
                             "XVFTINTRZ_W_S", "XVFTINTRZ_L_D",
                             "XVFTINTRZ_W_D", "XVFTINTRZL_L_S">;
+defm : PatVrFToIntRoundLASX<fp_to_sint, fp_to_sint_sat, frint,
+                            "XVFTINT_W_S", "XVFTINT_L_D",
+                            "XVFTINT_W_D", "XVFTINTL_L_S">;
+
+// XVFTINT_{WU_S/LU_D}
+def : Pat<(v8i32 (fp_to_uint (frint v8f32:$vj))), (XVFTINT_WU_S v8f32:$vj)>;
+def : Pat<(v4i64 (fp_to_uint (frint v4f64:$vj))), (XVFTINT_LU_D v4f64:$vj)>;
+def : Pat<(v4i64 (fp_to_uint (frint v4f32:$vj))),
+          (XVFTINT_LU_D
+              (XVFCVTL_D_S
+                  (XVPERMI_D (lsx_to_lasx v4f32:$vj), 216)))>;
+def : Pat<(v4i32 (fp_to_uint (frint v4f64:$vj))),
+          (EXTRACT_SUBREG (XVPICKEV_W (XVPERMI_D (XVFTINT_LU_D v4f64:$vj), 238),
+                                      (XVFTINT_LU_D v4f64:$vj)),
+                          sub_128)>;
 
 // XVFTINTRZ_{W_SU/L_DU}
 def : Pat<(v8i32 (fp_to_uint v8f32:$vj)), (XVFTINTRZ_WU_S v8f32:$vj)>;
@@ -3065,6 +3095,9 @@ defm : PatXrXr<avgceils, "XVAVGR">;
 defm : PatXrXrU<avgflooru, "XVAVG">;
 defm : PatXrXrU<avgceilu, "XVAVGR">;
 
+// XVSIGNCOV_{B/H/W/D}
+defm : PatXrXr<loongarch_vsigncov, "XVSIGNCOV">;
+
 // abs
 def : Pat<(abs v32i8:$xj), (XVSIGNCOV_B v32i8:$xj, v32i8:$xj)>;
 def : Pat<(abs v16i16:$xj), (XVSIGNCOV_H v16i16:$xj, v16i16:$xj)>;
@@ -3099,6 +3132,12 @@ def : Pat<(loongarch_xvmskltz (v4i64 LASX256:$vj)), (PseudoXVMSKLTZ_D LASX256:$v
 def : Pat<(loongarch_xvmskgez (v32i8 LASX256:$vj)), (PseudoXVMSKGEZ_B LASX256:$vj)>;
 def : Pat<(loongarch_xvmskeqz (v32i8 LASX256:$vj)), (PseudoXVMSKEQZ_B LASX256:$vj)>;
 def : Pat<(loongarch_xvmsknez (v32i8 LASX256:$vj)), (PseudoXVMSKNEZ_B LASX256:$vj)>;
+
+defm : PatXr<loongarch_vmskltz_v, "XVMSKLTZ">;
+def : Pat<(v32i8 (loongarch_vmskgez_v (v32i8 LASX256:$xj))),
+          (XVMSKGEZ_B LASX256:$xj)>;
+def : Pat<(v32i8 (loongarch_vmsknez_v (v32i8 LASX256:$xj))),
+          (XVMSKNZ_B LASX256:$xj)>;
 
 // Subvector tricks
 // Patterns for insert_subvector/extract_subvector
@@ -3581,6 +3620,7 @@ defm : PatXrF<fceil, "XVFRINTRP">;
 defm : PatXrF<ffloor, "XVFRINTRM">;
 defm : PatXrF<ftrunc, "XVFRINTRZ">;
 defm : PatXrF<froundeven, "XVFRINTRNE">;
+defm : PatXrF<frint, "XVFRINT">;
 def : Pat<(v8f32 (loongarch_vfcvt_s_d (v4f64 LASX256:$xj), (v4f64 LASX256:$xk))),
           (XVFCVT_S_D LASX256:$xj, LASX256:$xk)>;
 def : Pat<(v4f64 (loongarch_vfcvtl_d_s (v8f32 LASX256:$xj))),

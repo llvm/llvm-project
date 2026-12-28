@@ -117,6 +117,15 @@ static void addFixup(SmallVectorImpl<MCFixup> &Fixups, uint32_t Offset,
   Fixups.push_back(MCFixup::create(Offset, Value, Kind, PCRel));
 }
 
+// %lo(sym)+N, R_SPARC_OLO10, can only be used in a 13-bit immediate field.
+static void checkOLO10(MCContext &Ctx, const MCSpecifierExpr &Expr,
+                       uint16_t Kind) {
+  if (Expr.getSpecifier() == ELF::R_SPARC_OLO10 &&
+      Kind != Sparc::fixup_sparc_13)
+    Ctx.reportError(Expr.getLoc(), "cannot do arithmetic involving %lo() of "
+                                   "a relocatable symbol in this field");
+}
+
 void SparcMCCodeEmitter::encodeInstruction(const MCInst &MI,
                                            SmallVectorImpl<char> &CB,
                                            SmallVectorImpl<MCFixup> &Fixups,
@@ -161,6 +170,7 @@ getMachineOpValue(const MCInst &MI, const MCOperand &MO,
   assert(MO.isExpr());
   const MCExpr *Expr = MO.getExpr();
   if (auto *SExpr = dyn_cast<MCSpecifierExpr>(Expr)) {
+    checkOLO10(Ctx, *SExpr, FK_NONE);
     addFixup(Fixups, 0, Expr, SExpr->getSpecifier());
     return 0;
   }
@@ -175,7 +185,7 @@ getMachineOpValue(const MCInst &MI, const MCOperand &MO,
 
 // Encode an immediate operand. A symbolic operand gets a fixup of the given
 // kind, or of its relocation specifier if it has one.
-static unsigned getImmOpValue(const MCOperand &MO,
+static unsigned getImmOpValue(MCContext &Ctx, const MCOperand &MO,
                               SmallVectorImpl<MCFixup> &Fixups, uint16_t Kind) {
   if (MO.isImm())
     return MO.getImm();
@@ -188,6 +198,7 @@ static unsigned getImmOpValue(const MCOperand &MO,
     return CE->getValue();
 
   if (auto *SExpr = dyn_cast<MCSpecifierExpr>(Expr)) {
+    checkOLO10(Ctx, *SExpr, Kind);
     addFixup(Fixups, 0, Expr, SExpr->getSpecifier());
     return 0;
   }
@@ -198,34 +209,34 @@ static unsigned getImmOpValue(const MCOperand &MO,
 unsigned SparcMCCodeEmitter::getSImm5OpValue(const MCInst &MI, unsigned OpNo,
                                              SmallVectorImpl<MCFixup> &Fixups,
                                              const MCSubtargetInfo &STI) const {
-  return getImmOpValue(MI.getOperand(OpNo), Fixups, ELF::R_SPARC_5);
+  return getImmOpValue(Ctx, MI.getOperand(OpNo), Fixups, ELF::R_SPARC_5);
 }
 
 unsigned
 SparcMCCodeEmitter::getSImm10OpValue(const MCInst &MI, unsigned OpNo,
                                      SmallVectorImpl<MCFixup> &Fixups,
                                      const MCSubtargetInfo &STI) const {
-  return getImmOpValue(MI.getOperand(OpNo), Fixups, ELF::R_SPARC_10);
+  return getImmOpValue(Ctx, MI.getOperand(OpNo), Fixups, ELF::R_SPARC_10);
 }
 
 unsigned
 SparcMCCodeEmitter::getSImm11OpValue(const MCInst &MI, unsigned OpNo,
                                      SmallVectorImpl<MCFixup> &Fixups,
                                      const MCSubtargetInfo &STI) const {
-  return getImmOpValue(MI.getOperand(OpNo), Fixups, ELF::R_SPARC_11);
+  return getImmOpValue(Ctx, MI.getOperand(OpNo), Fixups, ELF::R_SPARC_11);
 }
 
 unsigned
 SparcMCCodeEmitter::getSImm13OpValue(const MCInst &MI, unsigned OpNo,
                                      SmallVectorImpl<MCFixup> &Fixups,
                                      const MCSubtargetInfo &STI) const {
-  return getImmOpValue(MI.getOperand(OpNo), Fixups, Sparc::fixup_sparc_13);
+  return getImmOpValue(Ctx, MI.getOperand(OpNo), Fixups, Sparc::fixup_sparc_13);
 }
 
 unsigned SparcMCCodeEmitter::getImm22OpValue(const MCInst &MI, unsigned OpNo,
                                              SmallVectorImpl<MCFixup> &Fixups,
                                              const MCSubtargetInfo &STI) const {
-  return getImmOpValue(MI.getOperand(OpNo), Fixups, ELF::R_SPARC_22);
+  return getImmOpValue(Ctx, MI.getOperand(OpNo), Fixups, ELF::R_SPARC_22);
 }
 
 // GNU as uses R_SPARC_13 for a symbolic trap number, but on V9 bits 12-11 of
@@ -234,7 +245,7 @@ unsigned
 SparcMCCodeEmitter::getTrapNumOpValue(const MCInst &MI, unsigned OpNo,
                                       SmallVectorImpl<MCFixup> &Fixups,
                                       const MCSubtargetInfo &STI) const {
-  return getImmOpValue(MI.getOperand(OpNo), Fixups, ELF::R_SPARC_7);
+  return getImmOpValue(Ctx, MI.getOperand(OpNo), Fixups, ELF::R_SPARC_7);
 }
 
 unsigned SparcMCCodeEmitter::

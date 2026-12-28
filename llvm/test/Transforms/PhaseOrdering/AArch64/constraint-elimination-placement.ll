@@ -188,7 +188,7 @@ cond.end:                                         ; preds = %cond.true, %entry
   ret i64 %cond
 }
 
-define i1 @test2_fn4(i8 %bf.load) {
+define i1 @test2_fn4(i8 %bf.load) noinline {
 ; CHECK-LABEL: define i1 @test2_fn4(
 ; CHECK-SAME: i8 [[BF_LOAD:%.*]]) local_unnamed_addr #[[ATTR4:[0-9]+]] {
 ; CHECK-NEXT:  entry:
@@ -210,7 +210,7 @@ entry:
   ret i32 %call8
 }
 
-define internal i32 @test2_fn6() {
+define internal i32 @test2_fn6() noinline {
 ; CHECK-LABEL: define internal fastcc noundef i32 @test2_fn6(
 ; CHECK-SAME: ) unnamed_addr #[[ATTR4]] {
 ; CHECK-NEXT:  entry:

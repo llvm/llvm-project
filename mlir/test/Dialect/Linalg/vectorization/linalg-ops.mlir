@@ -394,36 +394,39 @@ module attributes {transform.with_named_sequence} {
 
 // -----
 
-func.func @vectorize_dynamic_reduction_scalable_1d(%arg0: tensor<?xf32>,
-                                                   %arg1: tensor<f32>) -> tensor<f32> {
+// The combiner `out + %arg2` matches a reduction, but without reduction loops
+// this is a plain elementwise op. It must not be turned into a reduction, and
+// the invariant operand is only broadcast once, by the elementwise
+// vectorization. See linalg-reduce.mlir for the reduction counterpart.
 
-  %0 = linalg.reduce ins(%arg0 : tensor<?xf32>) outs(%arg1 : tensor<f32>) dimensions = [0]
-  (%in: f32, %init: f32) {
-    %0 = arith.addf %in, %init : f32
-    linalg.yield %0 : f32
-  }
-  return %0 : tensor<f32>
+func.func @vectorize_parallel_with_invariant_operand(%arg0: tensor<4x8xf32>,
+                                                     %arg1: tensor<4x8xf32>,
+                                                     %arg2: f32) -> tensor<4x8xf32> {
+  %0 = linalg.generic { indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>,
+                                         affine_map<(d0, d1) -> (d0, d1)>],
+                        iterator_types = ["parallel", "parallel"] }
+    ins(%arg0 : tensor<4x8xf32>)
+    outs(%arg1 : tensor<4x8xf32>) {
+    ^bb(%in: f32, %out: f32) :
+      %0 = arith.addf %out, %arg2 : f32
+      linalg.yield %0 : f32
+    } -> tensor<4x8xf32>
+  return %0 : tensor<4x8xf32>
 }
 
-// CHECK-LABEL:  func.func @vectorize_dynamic_reduction_scalable_1d(
-// CHECK-SAME:     %[[ARG_0:.*]]: tensor<?xf32>, %[[ARG_1:.*]]: tensor<f32>) -> tensor<f32> {
-// CHECK:          %[[C0_IDX:.*]] = arith.constant 0 : index
-// CHECK:          %[[DIM_A0_0:.*]] = tensor.dim %[[ARG_0]], %[[C0_IDX]] : tensor<?xf32>
-// CHECK:          %[[C0_IDX:.*]] = arith.constant 0 : index
-// CHECK:          %[[PV:.*]] = ub.poison : f32
-// CHECK:          %[[MASK:.*]] = vector.create_mask %[[DIM_A0_0]] : vector<[4]xi1>
-// CHECK:          %[[VEC_RD_0:.*]] = vector.mask %[[MASK]] { vector.transfer_read %[[ARG_0]][%[[C0_IDX]]], %[[PV]] {in_bounds = [true]} : tensor<?xf32>, vector<[4]xf32> } : vector<[4]xi1> -> vector<[4]xf32>
-// CHECK:          %[[PV:.*]] = ub.poison : f32
-// CHECK:          %[[VEC_RD_1:.*]] = vector.transfer_read %[[ARG_1]][], %[[PV]] : tensor<f32>, vector<f32>
-// CHECK:          %[[ACC_f32:.*]] = vector.extract %[[VEC_RD_1]][] : f32 from vector<f32>
-// CHECK:          %[[REDUCE:.*]] = vector.mask %[[MASK]] { vector.multi_reduction <add>, %[[VEC_RD_0]], %[[ACC_f32]] [0] : vector<[4]xf32> to f32 } : vector<[4]xi1> -> f32
-// CHECK:          %[[VEC_f32:.*]] = vector.broadcast %[[REDUCE]] : f32 to vector<f32>
-// CHECK:          %{{.*}} = vector.transfer_write %[[VEC_f32]], %[[ARG_1]][] : vector<f32>, tensor<f32>
+// CHECK-LABEL:   @vectorize_parallel_with_invariant_operand(
+// CHECK-SAME:      %[[ARG0:.*]]: tensor<4x8xf32>, %[[ARG1:.*]]: tensor<4x8xf32>, %[[ARG2:.*]]: f32)
+// CHECK-NOT:       vector.multi_reduction
+// CHECK:           %[[BCAST:.*]] = vector.broadcast %[[ARG2]] : f32 to vector<4x8xf32>
+// CHECK-NOT:       vector.broadcast
+// CHECK:           arith.addf %{{.*}}, %[[BCAST]] : vector<4x8xf32>
+// CHECK-NOT:       vector.multi_reduction
+// CHECK:           vector.transfer_write
 
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
-    %0 = transform.structured.match ops{["linalg.reduce"]} in %arg1 : (!transform.any_op) -> !transform.any_op
-    transform.structured.vectorize %0 vector_sizes [[4]] : !transform.any_op
+    %0 = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.structured.vectorize %0 : !transform.any_op
     transform.yield
   }
 }
@@ -714,6 +717,41 @@ module attributes {transform.with_named_sequence} {
 
 // -----
 
+// The static size of the scalable dim matches its base vector size (32), but
+// the vector holds 32 x vscale elements, so it is still masked.
+func.func @vectorize_static_shape_with_mask_scalable_equal_size(%arg0: tensor<8x32xf32>,
+                                                                %arg1: tensor<8x32xf32>,
+                                                                %arg2: tensor<8x32xf32>) -> tensor<8x32xf32> {
+  %0 = linalg.generic { indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>,
+                                         affine_map<(d0, d1) -> (d0, d1)>,
+                                         affine_map<(d0, d1) -> (d0, d1)>],
+                   iterator_types = ["parallel", "parallel"] }
+    ins(%arg0, %arg1 : tensor<8x32xf32>, tensor<8x32xf32>)
+    outs(%arg2 : tensor<8x32xf32>) {
+    ^bb(%in0: f32, %in1: f32, %out: f32) :
+      %0 = arith.addf %in0, %in1 : f32
+      linalg.yield %0 : f32
+    } -> tensor<8x32xf32>
+  return %0 : tensor<8x32xf32>
+}
+
+// CHECK-LABEL:   func.func @vectorize_static_shape_with_mask_scalable_equal_size(
+// CHECK-DAG:       %[[C8:.*]] = arith.constant 8 : index
+// CHECK-DAG:       %[[C32:.*]] = arith.constant 32 : index
+// CHECK:           %[[MASK:.*]] = vector.create_mask %[[C8]], %[[C32]] : vector<8x[32]xi1>
+// CHECK-COUNT-3:   vector.mask %[[MASK]] { vector.transfer_read
+// CHECK:           vector.mask %[[MASK]] { vector.transfer_write
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %0 = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.structured.vectorize %0 vector_sizes [8, [32]] : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
 ///----------------------------------------------------------------------------------------
 /// Tests for linalg.matvec
 ///----------------------------------------------------------------------------------------
@@ -931,6 +969,36 @@ func.func @mmt4d_scalable_with_assume(%A: memref<16x16x8x1xf32>, %B: memref<16x1
 // CHECK:           %[[RED:.*]] = vector.multi_reduction <add>, %[[MUL]], %[[VEC_C]] [2, 5] : vector<16x16x16x8x[4]x1xf32> to vector<16x16x8x[4]xf32>
 // CHECK:           vector.transfer_write %[[RED]], %[[C_IN]]
 // CHECK-SAME:      in_bounds = [true, true, true, true]{{.*}} : vector<16x16x8x[4]xf32>, memref<16x16x8x?xf32>
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %mmt4d = transform.structured.match ops{["linalg.mmt4d"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.structured.vectorize %mmt4d vector_sizes [16, 16, 16, 8, [4], 1] assume_dynamic_dims_match_vec_sizes : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// The scalable dim is static and the flag only covers dynamic dims, so it is
+// still masked.
+func.func @mmt4d_scalable_static_with_assume(%A: memref<16x16x8x1xf32>, %B: memref<?x16x4x1xf32>, %C_in: memref<16x?x8x4xf32>) {
+  linalg.mmt4d ins(%A, %B: memref<16x16x8x1xf32>, memref<?x16x4x1xf32>)
+               outs(%C_in: memref<16x?x8x4xf32>)
+  return
+}
+// CHECK-LABEL:   func.func @mmt4d_scalable_static_with_assume(
+// CHECK-SAME:      %{{.*}}: memref<16x16x8x1xf32>, %[[B:.*]]: memref<?x16x4x1xf32>,
+// CHECK-DAG:       %[[C16_M:.*]] = arith.constant 16 : index
+// CHECK-DAG:       %[[C16_K:.*]] = arith.constant 16 : index
+// CHECK-DAG:       %[[C8:.*]] = arith.constant 8 : index
+// CHECK-DAG:       %[[C4:.*]] = arith.constant 4 : index
+// CHECK-DAG:       %[[C1:.*]] = arith.constant 1 : index
+// CHECK-DAG:       %[[DIM:.*]] = memref.dim %[[B]], %{{.*}} : memref<?x16x4x1xf32>
+// CHECK:           %[[MASK_B:.*]] = vector.create_mask %[[DIM]], %[[C16_K]], %[[C4]], %[[C1]] : vector<16x16x[4]x1xi1>
+// CHECK:           vector.mask %[[MASK_B]] { vector.transfer_read %[[B]]{{.*}} : memref<?x16x4x1xf32>, vector<16x16x16x8x[4]x1xf32> }
+// CHECK:           %[[MASK_C:.*]] = vector.create_mask %[[C16_M]], %[[DIM]], %[[C8]], %[[C4]] : vector<16x16x8x[4]xi1>
+// CHECK:           vector.mask %[[MASK_C]] { vector.transfer_write {{.*}} : vector<16x16x8x[4]xf32>, memref<16x?x8x4xf32> }
 
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {

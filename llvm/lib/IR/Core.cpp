@@ -3488,10 +3488,7 @@ struct DelayedIRBuilder {
   std::optional<IRBuilder<>> Builder;
 
   DelayedIRBuilder() = default;
-  DelayedIRBuilder(Module &M) {
-    Builder.emplace(M);
-    Builder->disableGEPCanonicalization();
-  }
+  DelayedIRBuilder(Module &M) { Builder.emplace(M); }
 
   void initUsingInsertionBlock(BasicBlock *BB) {
     if (Builder)
@@ -3501,7 +3498,6 @@ struct DelayedIRBuilder {
       if (Function *F = BB->getParent()) {
         if (Module *M = F->getParent()) {
           Builder.emplace(*M);
-          Builder->disableGEPCanonicalization();
           return;
         }
       }
@@ -4344,6 +4340,22 @@ LLVMValueRef LLVMBuildStructGEP2(LLVMBuilderRef B, LLVMTypeRef Ty,
                                  const char *Name) {
   return wrap(
       unwrap(B)->CreateStructGEP(unwrap(Ty), unwrap(Pointer), Idx, Name));
+}
+
+LLVMValueRef LLVMBuildPtrAdd(LLVMBuilderRef B, LLVMValueRef Pointer,
+                             LLVMValueRef Offset, const char *Name,
+                             LLVMGEPNoWrapFlags NoWrapFlags) {
+  return wrap(unwrap(B)->CreatePtrAdd(unwrap(Pointer), unwrap(Offset), Name,
+                                      mapFromLLVMGEPNoWrapFlags(NoWrapFlags)));
+}
+
+LLVMValueRef LLVMBuildScaledPtrAdd(LLVMBuilderRef B, LLVMValueRef Pointer,
+                                   uint64_t Scale, LLVMValueRef Offset,
+                                   const char *Name,
+                                   LLVMGEPNoWrapFlags NoWrapFlags) {
+  return wrap(unwrap(B)->CreateScaledPtrAdd(
+      unwrap(Pointer), Scale, unwrap(Offset), Name,
+      mapFromLLVMGEPNoWrapFlags(NoWrapFlags)));
 }
 
 LLVMValueRef LLVMBuildGlobalString(LLVMBuilderRef B, const char *Str,

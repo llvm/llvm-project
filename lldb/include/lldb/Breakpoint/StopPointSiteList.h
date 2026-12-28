@@ -36,7 +36,7 @@ public:
   /// \return
   ///    The ID of the site in the list.
   typename StopPointSite::SiteID Add(const StopPointSiteSP &site_sp) {
-    lldb::addr_t site_load_addr = site_sp->GetLoadAddress();
+    const Key site_load_addr = site_sp->GetProcessAddress().GetSpaceAndValue();
     std::lock_guard<std::recursive_mutex> guard(m_mutex);
     // Add site to the list.  However, if the element already exists in
     // the list, then we don't add it, and return InvalidSiteID.
@@ -67,10 +67,11 @@ public:
   /// \result
   ///     A shared pointer to the site. Nullptr if no site contains
   ///     the address.
-  StopPointSiteSP FindByAddress(lldb::addr_t addr) {
+  StopPointSiteSP FindByAddress(const ProcessAddress &addr) {
     StopPointSiteSP found_sp;
     std::lock_guard<std::recursive_mutex> guard(m_mutex);
-    typename collection::iterator iter = m_site_list.find(addr);
+    typename collection::iterator iter =
+        m_site_list.find(addr.GetSpaceAndValue());
     if (iter != m_site_list.end())
       found_sp = iter->second;
     return found_sp;
@@ -118,7 +119,7 @@ public:
   ///
   /// \result
   ///   The ID of the site, or LLDB_INVALID_SITE_ID.
-  typename StopPointSite::SiteID FindIDByAddress(lldb::addr_t addr) {
+  typename StopPointSite::SiteID FindIDByAddress(const ProcessAddress &addr) {
     if (StopPointSiteSP site = FindByAddress(addr))
       return site->GetID();
     return UINT32_MAX;
@@ -172,9 +173,10 @@ public:
   ///
   /// \result
   ///   \b true if \a addr had a site to remove from the list.
-  bool RemoveByAddress(lldb::addr_t addr) {
+  bool RemoveByAddress(const ProcessAddress &addr) {
     std::lock_guard<std::recursive_mutex> guard(m_mutex);
-    typename collection::iterator pos = m_site_list.find(addr);
+    typename collection::iterator pos =
+        m_site_list.find(addr.GetSpaceAndValue());
     if (pos != m_site_list.end()) {
       m_site_list.erase(pos);
       return true;
@@ -198,7 +200,9 @@ public:
       return false;
 
     typename collection::const_iterator lower, upper, pos;
-    lower = m_site_list.lower_bound(lower_bound);
+    // A range of bare addresses is one in the default address space.
+    lower =
+        m_site_list.lower_bound({LLDB_DEFAULT_ADDRESS_SPACE_ID, lower_bound});
 
     // This is one tricky bit.  The site might overlap the bottom end of
     // the range.  So we grab the site prior to the lower bound, and check
@@ -213,10 +217,12 @@ public:
         bp_site_list.Add(prev_site);
     }
 
-    if (lower != m_site_list.end() && lower->first >= upper_bound)
+    if (lower != m_site_list.end() &&
+        lower->first >= Key(LLDB_DEFAULT_ADDRESS_SPACE_ID, upper_bound))
       return !bp_site_list.IsEmpty();
 
-    upper = m_site_list.upper_bound(upper_bound);
+    upper =
+        m_site_list.upper_bound({LLDB_DEFAULT_ADDRESS_SPACE_ID, upper_bound});
 
     for (pos = lower; pos != upper; pos++)
       if (pos->second->GetByteSize() != 0)
@@ -259,15 +265,17 @@ public:
   }
 
 protected:
-  typedef std::map<lldb::addr_t, StopPointSiteSP> collection;
+  /// An address space and an address in it, as
+  /// ProcessAddress::GetSpaceAndValue returns them.
+  typedef std::pair<lldb::addr_space_t, lldb::addr_t> Key;
+  typedef std::map<Key, StopPointSiteSP> collection;
 
   typename collection::iterator
   GetIDIterator(typename StopPointSite::SiteID site_id) {
     std::lock_guard<std::recursive_mutex> guard(m_mutex);
-    auto id_matches =
-        [site_id](const std::pair<lldb::addr_t, StopPointSiteSP> s) {
-          return site_id == s.second->GetID();
-        };
+    auto id_matches = [site_id](const std::pair<Key, StopPointSiteSP> s) {
+      return site_id == s.second->GetID();
+    };
     return llvm::find_if(m_site_list, // Search full range
                          id_matches);
   }
@@ -275,10 +283,9 @@ protected:
   typename collection::const_iterator
   GetIDConstIterator(typename StopPointSite::SiteID site_id) const {
     std::lock_guard<std::recursive_mutex> guard(m_mutex);
-    auto id_matches =
-        [site_id](const std::pair<lldb::addr_t, StopPointSiteSP> s) {
-          return site_id == s.second->GetID();
-        };
+    auto id_matches = [site_id](const std::pair<Key, StopPointSiteSP> s) {
+      return site_id == s.second->GetID();
+    };
     return llvm::find_if(m_site_list, // Search full range
                          id_matches);
   }

@@ -100,6 +100,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/InstCombine/InstCombine.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include <algorithm>
 #include <cassert>
@@ -110,7 +111,6 @@
 #include <utility>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include <optional>
 
 using namespace llvm;
@@ -464,13 +464,29 @@ Value *InstCombinerImpl::simplifyIntToPtrRoundTripCast(Value *Val) {
 ///
 ///  Associative and commutative operators:
 ///
-///  4. Transform: "(A op B) op C" ==> "(C op A) op B" if "C op A" simplifies.
-///  5. Transform: "A op (B op C)" ==> "B op (C op A)" if "C op A" simplifies.
+///  4. Transform: "(A op B) op C" ==> "(C op A) op B" if "C op A" simplifies,
+///     or if "A op C" folds through a select.
+///  5. Transform: "A op (B op C)" ==> "B op (C op A)" if "C op A" simplifies,
+///     or if "A op C" folds through a select.
 ///  6. Transform: "(A op C1) op (B op C2)" ==> "(A op B) op (C1 op C2)"
 ///     if C1 and C2 are constants.
 bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
   Instruction::BinaryOps Opcode = I.getOpcode();
   bool Changed = false;
+
+  // Fold "A op C", where A is an operand of the inner operation Inner, through
+  // a select (e.g. two selects with implied conditions), so that the result
+  // can replace Inner. SimplifySelectsFeedingBinaryOp uses the fast-math flags
+  // of I, which are only valid for the regrouped pair if Inner has the same
+  // flags.
+  auto FoldSelectsAcrossBinOp = [&](BinaryOperator &Inner, Value *A,
+                                    Value *C) -> Value * {
+    if (!Inner.hasOneUse() ||
+        (isa<FPMathOperator>(I) &&
+         Inner.getFastMathFlags() != I.getFastMathFlags()))
+      return nullptr;
+    return SimplifySelectsFeedingBinaryOp(Inner, A, C);
+  };
 
   do {
     // Order operands such that they are listed from right (least complex) to
@@ -506,7 +522,10 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
 
         // Does "B op C" simplify?
-        if (Value *V = simplifyBinOp(Opcode, B, C, SQ.getWithInstruction(&I))) {
+        Value *V = simplifyBinOp(Opcode, B, C, SQ.getWithInstruction(&I));
+        if (!V)
+          V = FoldSelectsAcrossBinOp(*Op0, B, C);
+        if (V) {
           // It simplifies to V.  Form "A op V".
           replaceOperand(I, 0, A);
           replaceOperand(I, 1, V);
@@ -546,7 +565,10 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
 
         // Does "A op B" simplify?
-        if (Value *V = simplifyBinOp(Opcode, A, B, SQ.getWithInstruction(&I))) {
+        Value *V = simplifyBinOp(Opcode, A, B, SQ.getWithInstruction(&I));
+        if (!V)
+          V = FoldSelectsAcrossBinOp(*Op1, A, B);
+        if (V) {
           // It simplifies to V.  Form "V op C".
           replaceOperand(I, 0, V);
           replaceOperand(I, 1, C);
@@ -568,7 +590,8 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         continue;
       }
 
-      // Transform: "(A op B) op C" ==> "(C op A) op B" if "C op A" simplifies.
+      // Transform: "(A op B) op C" ==> "(C op A) op B" if "C op A"
+      // simplifies, or if "A op C" folds through a select.
       if (Op0 && Op0->getOpcode() == Opcode) {
         Value *A = Op0->getOperand(0);
         Value *B = Op0->getOperand(1);
@@ -581,8 +604,11 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
 
         // Does "C op A" simplify?
-        if (Value *V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I))) {
-          // It simplifies to V.  Form "V op B".
+        Value *V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I));
+        if (!V)
+          V = FoldSelectsAcrossBinOp(*Op0, A, C);
+        if (V) {
+          // Form "V op B".
           replaceOperand(I, 0, V);
           replaceOperand(I, 1, B);
           // Conservatively clear the optional flags, since they may not be
@@ -595,7 +621,8 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
       }
 
-      // Transform: "A op (B op C)" ==> "B op (C op A)" if "C op A" simplifies.
+      // Transform: "A op (B op C)" ==> "B op (C op A)" if "C op A"
+      // simplifies, or if "A op C" folds through a select.
       if (Op1 && Op1->getOpcode() == Opcode) {
         Value *A = I.getOperand(0);
         Value *B = Op1->getOperand(0);
@@ -608,8 +635,11 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
 
         // Does "C op A" simplify?
-        if (Value *V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I))) {
-          // It simplifies to V.  Form "B op V".
+        Value *V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I));
+        if (!V)
+          V = FoldSelectsAcrossBinOp(*Op1, A, C);
+        if (V) {
+          // Form "B op V".
           replaceOperand(I, 0, B);
           replaceOperand(I, 1, V);
           // Conservatively clear the optional flags, since they may not be
@@ -1555,8 +1585,8 @@ void InstCombinerImpl::freelyInvertAllUsersOf(Value *I, Value *IgnoredUser) {
     for (unsigned Idx = 0, End = DbgVal->getNumVariableLocationOps();
          Idx != End; ++Idx)
       if (DbgVal->getVariableLocationOp(Idx) == I)
-        DbgVal->setExpression(
-            DIExpression::appendOpsToArg(DbgVal->getExpression(), Ops, Idx));
+        DbgVal->setExpression(DIExpression::appendOpsToArg(
+            DbgVal->getExpression(), Ops, Idx, /*StackValue=*/true));
   }
 }
 
@@ -4114,7 +4144,7 @@ static Instruction *tryToMoveFreeBeforeNullTest(CallInst &FI,
   if (!match(TI, m_Br(m_ICmp(Pred,
                              m_CombineOr(m_Specific(Op),
                                          m_Specific(Op->stripPointerCasts())),
-                             m_Zero()),
+                             m_NullPtr()),
                       TrueBB, FalseBB)))
     return nullptr;
   if (Pred != ICmpInst::ICMP_EQ && Pred != ICmpInst::ICMP_NE)
@@ -4505,6 +4535,22 @@ Instruction *InstCombinerImpl::visitSwitchInst(SwitchInst &SI) {
       // Prevent creation of large case values by excluding extremes.
       return [](const APInt &Case, const APInt &C) { return Case ^ C; };
 
+    // Change 'switch usub.sat(X, C) case Case:' into 'switch (X) case Case+C'.
+    // To avoid overflows in `Case+C`, `Case <= MAX - C` must hold for all case
+    // values, where `MAX` is the max. value of the switch value type.
+    // Because values of `X` smaller than or equal to `C` will all be 0 in
+    // `usub.sat(X, C)`, the cases should not have 0 (as otherwise we'd need to
+    // add new cases for 0..C).
+    if (match(Cond, m_Intrinsic<Intrinsic::usub_sat>(m_Value(Op0),
+                                                     m_APInt(CondOpC)))) {
+      APInt MaxCase = APInt::getMaxValue(CondOpC->getBitWidth()) - *CondOpC;
+      if (all_of(SI.cases(), [&](const auto &Case) {
+            const APInt &CaseVal = Case.getCaseValue()->getValue();
+            return !CaseVal.isZero() && CaseVal.ule(MaxCase);
+          }))
+        return [](const APInt &Case, const APInt &C) { return Case + C; };
+    }
+
     return nullptr;
   };
 
@@ -4519,8 +4565,7 @@ Instruction *InstCombinerImpl::visitSwitchInst(SwitchInst &SI) {
   }
 
   uint64_t ShiftAmt;
-  if (match(Cond, m_Shl(m_Value(Op0), m_ConstantInt(ShiftAmt))) &&
-      ShiftAmt < Op0->getType()->getScalarSizeInBits() &&
+  if (match(Cond, m_Shl(m_Value(Op0), m_ShiftAmt(ShiftAmt))) &&
       all_of(SI.cases(), [&](const auto &Case) {
         return Case.getCaseValue()->getValue().countr_zero() >= ShiftAmt;
       })) {
@@ -4894,6 +4939,106 @@ Instruction *InstCombinerImpl::visitBitInsertInst(BitInsertInst &BI) {
   return nullptr;
 }
 
+/// Build the mask of a shufflevector of (bitcast x to <K x EltTy>) that reads
+/// the bits of \p BE, which extracts from (bitcast x to ...). Each lane of
+/// \p BE reads one range of bits, which gives a run of mask elements.
+/// Returns false if \p EltTy does not divide the lanes, the ranges and the
+/// offsets.
+static bool getBitExtractShuffleMask(BitExtractInst &BE, Type *EltTy,
+                                     const DataLayout &DL,
+                                     SmallVectorImpl<int> &Mask) {
+  auto *Off = dyn_cast<Constant>(BE.getOperand(1));
+  if (!Off || isa<ScalableVectorType>(BE.getType()))
+    return false;
+
+  uint64_t LaneBits =
+      DL.getTypeSizeInBits(BE.getOperand(0)->getType()->getScalarType());
+  uint64_t RangeBits = DL.getTypeSizeInBits(BE.getType()->getScalarType());
+  uint64_t EltBits = DL.getTypeSizeInBits(EltTy);
+  if (LaneBits % EltBits != 0 || RangeBits % EltBits != 0)
+    return false;
+
+  auto *VTy = dyn_cast<FixedVectorType>(BE.getType());
+  uint64_t EltsPerLane = LaneBits / EltBits;
+  uint64_t EltsPerRange = RangeBits / EltBits;
+  for (unsigned I = 0, E = VTy ? VTy->getNumElements() : 1; I != E; ++I) {
+    Constant *Elt = VTy ? Off->getAggregateElement(I) : Off;
+    if (!Elt)
+      return false;
+
+    // A poison or out of range offset is poison.
+    auto *CI = dyn_cast<ConstantInt>(Elt);
+    if (isa<UndefValue>(Elt) ||
+        (CI && CI->getValue().ugt(LaneBits - RangeBits))) {
+      Mask.append(EltsPerRange, PoisonMaskElem);
+      continue;
+    }
+
+    if (!CI || CI->getZExtValue() % EltBits != 0)
+      return false;
+
+    uint64_t First = CI->getZExtValue() / EltBits;
+    if (DL.isBigEndian())
+      First = EltsPerLane - EltsPerRange - First;
+    for (uint64_t J = 0; J != EltsPerRange; ++J)
+      Mask.push_back(I * EltsPerLane + First + J);
+  }
+  return true;
+}
+
+/// bitextract ty, (bitcast x to bM), off
+///   -> extractelement (bitcast x to <M/W x ty>), off/W
+/// bitextract <N x ty>, (bitcast x to <N x bM>), <off0, off1, ...>
+///   -> shufflevector (bitcast x to <N*M/W x ty>), <off0/W, M/W + off1/W, ...>
+/// where ty is W bits wide, if x is a vector and W divides M and the offsets.
+static Instruction *foldBitExtractBitCast(BitExtractInst &BE,
+                                          InstCombinerImpl &IC) {
+  Value *X;
+  if (!match(&BE, m_BitExtract(m_BitCast(m_Value(X)), m_Constant())))
+    return nullptr;
+
+  Type *SrcTy = X->getType();
+  if (!isa<FixedVectorType>(SrcTy))
+    return nullptr;
+
+  // If the only user is a bitcast to a vector, use its element type, so that
+  // the bitcast folds away.
+  Type *EltTy = BE.getType()->getScalarType();
+  if (BE.hasOneUse() && isa<BitCastInst>(BE.user_back()) &&
+      BE.user_back()->getType()->isVectorTy())
+    EltTy = BE.user_back()->getType()->getScalarType();
+
+  Type *SrcEltTy = SrcTy->getScalarType();
+  // Pointers can only be bitcast to or from bytes.
+  if (SrcEltTy->isPointerTy() != EltTy->isPointerTy() &&
+      !SrcEltTy->isByteTy() && !EltTy->isByteTy())
+    return nullptr;
+
+  // Pointers cannot be bitcast to other address spaces.
+  if (SrcEltTy->isPointerTy() && EltTy->isPointerTy() && SrcEltTy != EltTy)
+    return nullptr;
+
+  const DataLayout &DL = IC.getDataLayout();
+  uint64_t SrcBits = DL.getTypeSizeInBits(SrcTy);
+  uint64_t EltBits = DL.getTypeSizeInBits(EltTy);
+  SmallVector<int, 16> Mask;
+  if (!getBitExtractShuffleMask(BE, EltTy, DL, Mask))
+    return nullptr;
+
+  uint64_t NumElts = SrcBits / EltBits;
+  auto *VecTy = FixedVectorType::get(EltTy, NumElts);
+  Value *Vec = IC.Builder.CreateBitCast(X, VecTy);
+  if (EltTy != BE.getType()->getScalarType())
+    return new BitCastInst(IC.Builder.CreateShuffleVector(Vec, Mask),
+                           BE.getType());
+  if (BE.getType()->isVectorTy())
+    return new ShuffleVectorInst(Vec, Mask);
+
+  assert(Mask[0] != PoisonMaskElem &&
+         "Expected out of range offset to simplify to poison");
+  return ExtractElementInst::Create(Vec, IC.Builder.getInt64(Mask[0]));
+}
+
 Instruction *InstCombinerImpl::visitBitExtractInst(BitExtractInst &BE) {
   Value *Src = BE.getOperand(0);
   Value *Offset = BE.getOperand(1);
@@ -4905,6 +5050,9 @@ Instruction *InstCombinerImpl::visitBitExtractInst(BitExtractInst &BE) {
   if (match(Offset, m_Zero()) && DL.getTypeSizeInBits(BE.getType()) ==
                                      DL.getTypeSizeInBits(Src->getType()))
     return new BitCastInst(Src, BE.getType());
+
+  if (Instruction *I = foldBitExtractBitCast(BE, *this))
+    return I;
 
   return nullptr;
 }
@@ -5352,7 +5500,7 @@ Instruction *InstCombinerImpl::foldFreezeIntoRecurrence(FreezeInst &FI,
     return nullptr;
 
   SmallPtrSet<Value *, 32> Visited;
-  SmallVector<Instruction *> DropFlags;
+  SmallVector<Instruction *> DropFlags = {PN};
   while (!Worklist.empty()) {
     Value *V = Worklist.pop_back_val();
     if (!Visited.insert(V).second)
@@ -5370,12 +5518,20 @@ Instruction *InstCombinerImpl::foldFreezeIntoRecurrence(FreezeInst &FI,
                                      /*ConsiderFlagsAndMetadata*/ false))
       return nullptr;
 
+    if (Value *Splat = getSplatValue(I)) {
+      // For splats we only need to check the value being splatted.
+      Worklist.push_back(Splat);
+      continue;
+    }
+
     DropFlags.push_back(I);
     append_range(Worklist, I->operands());
   }
 
-  for (Instruction *I : DropFlags)
+  for (Instruction *I : DropFlags) {
     I->dropPoisonGeneratingAnnotations();
+    addToWorklist(I);
+  }
 
   if (StartNeedsFreeze) {
     Builder.SetInsertPoint(StartBB->getTerminator());
@@ -5800,6 +5956,7 @@ void InstCombinerImpl::tryToSinkInstructionDbgVariableRecords(
 }
 
 bool InstCombinerImpl::run() {
+  DebugCounters &DC = F.getContext().getDebugCounters();
   while (!Worklist.isEmpty()) {
     // Walk deferred instructions in reverse order, and push them to the
     // worklist, which means they'll end up popped from the worklist in-order.
@@ -5827,7 +5984,7 @@ bool InstCombinerImpl::run() {
       continue;
     }
 
-    if (!DebugCounter::shouldExecute(VisitCounter))
+    if (!DC.shouldExecute(VisitCounter))
       continue;
 
     // See if we can trivially sink this instruction to its user if we can
@@ -6257,7 +6414,7 @@ static bool combineInstructionsOverFunction(
                         !F.hasFnAttribute("instcombine-no-verify-fixpoint");
 
   ReversePostOrderTraversal<BasicBlock *> RPOT(&F.front());
-  InstructionWorklist Worklist(F);
+  InstructionWorklist Worklist(F, DEBUG_TYPE);
 
   // Lower dbg.declare intrinsics otherwise their value may be clobbered
   // by instcombiner.

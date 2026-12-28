@@ -276,19 +276,16 @@ define i64 @count_v16i64(ptr %keys, i64 %probe) {
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    vmovq %rsi, %xmm0
 ; AVX2-NEXT:    vpbroadcastq %xmm0, %ymm0
-; AVX2-NEXT:    vpcmpgtq 96(%rdi), %ymm0, %ymm1
-; AVX2-NEXT:    vpcmpgtq 64(%rdi), %ymm0, %ymm2
+; AVX2-NEXT:    vpcmpgtq 32(%rdi), %ymm0, %ymm1
+; AVX2-NEXT:    vpcmpgtq (%rdi), %ymm0, %ymm2
+; AVX2-NEXT:    vpcmpgtq 96(%rdi), %ymm0, %ymm3
 ; AVX2-NEXT:    vpackssdw %ymm1, %ymm2, %ymm1
-; AVX2-NEXT:    vpcmpgtq 32(%rdi), %ymm0, %ymm2
-; AVX2-NEXT:    vpcmpgtq (%rdi), %ymm0, %ymm0
-; AVX2-NEXT:    vpermq {{.*#+}} ymm1 = ymm1[0,2,1,3]
-; AVX2-NEXT:    vpackssdw %ymm2, %ymm0, %ymm0
-; AVX2-NEXT:    vpermq {{.*#+}} ymm0 = ymm0[0,2,1,3]
-; AVX2-NEXT:    vpackssdw %ymm1, %ymm0, %ymm0
-; AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm1
-; AVX2-NEXT:    vpacksswb %xmm1, %xmm0, %xmm0
-; AVX2-NEXT:    vpmovmskb %xmm0, %eax
+; AVX2-NEXT:    vpcmpgtq 64(%rdi), %ymm0, %ymm0
+; AVX2-NEXT:    vpackssdw %ymm3, %ymm0, %ymm0
+; AVX2-NEXT:    vpackssdw %ymm0, %ymm1, %ymm0
+; AVX2-NEXT:    vpmovmskb %ymm0, %eax
 ; AVX2-NEXT:    popcntl %eax, %eax
+; AVX2-NEXT:    shrl %eax
 ; AVX2-NEXT:    vzeroupper
 ; AVX2-NEXT:    retq
 ;

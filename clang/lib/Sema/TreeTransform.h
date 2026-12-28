@@ -1717,9 +1717,10 @@ public:
   StmtResult RebuildOMPMetaDirective(SourceLocation StartLoc,
                                      SourceLocation EndLoc,
                                      ArrayRef<OMPTraitInfo *> TraitInfos,
-                                     ArrayRef<Stmt *> Variants) {
-    return getSema().OpenMP().ActOnOpenMPMetaDirective(StartLoc, EndLoc,
-                                                       TraitInfos, Variants);
+                                     ArrayRef<Stmt *> Variants,
+                                     Stmt *SharedStmt) {
+    return getSema().OpenMP().ActOnOpenMPMetaDirective(
+        StartLoc, EndLoc, TraitInfos, Variants, SharedStmt);
   }
 
   /// Build a new OpenMP informational directive.
@@ -1947,6 +1948,17 @@ public:
                                     SourceLocation EndLoc) {
     return getSema().OpenMP().ActOnOpenMPNowaitClause(StartLoc, EndLoc,
                                                       LParenLoc, Condition);
+  }
+
+  /// Build a new OpenMP 'nogroup' clause.
+  ///
+  /// By default, performs semantic analysis to build the new OpenMP clause.
+  /// Subclasses may override this routine to provide different behavior.
+  OMPClause *RebuildOMPNogroupClause(Expr *Condition, SourceLocation StartLoc,
+                                     SourceLocation LParenLoc,
+                                     SourceLocation EndLoc) {
+    return getSema().OpenMP().ActOnOpenMPNogroupClause(StartLoc, EndLoc,
+                                                       LParenLoc, Condition);
   }
 
   /// Build a new OpenMP 'private' clause.
@@ -10152,6 +10164,12 @@ TreeTransform<Derived>::TransformOMPMetaDirective(OMPMetaDirective *D) {
       return StmtError();
     Variants.push_back(NewV.get());
   }
+  StmtResult SharedStmt;
+  if (Stmt *S = D->getSharedStmt()) {
+    SharedStmt = getDerived().TransformStmt(S);
+    if (SharedStmt.isInvalid())
+      return StmtError();
+  }
 
   // Copy the trait infos and transform their score and condition expressions.
   // The implicit 'otherwise' trait info is added back by Sema.
@@ -10180,8 +10198,8 @@ TreeTransform<Derived>::TransformOMPMetaDirective(OMPMetaDirective *D) {
     TraitInfos.push_back(&TI);
   }
 
-  return getDerived().RebuildOMPMetaDirective(D->getBeginLoc(), D->getEndLoc(),
-                                              TraitInfos, Variants);
+  return getDerived().RebuildOMPMetaDirective(
+      D->getBeginLoc(), D->getEndLoc(), TraitInfos, Variants, SharedStmt.get());
 }
 
 template <typename Derived>
@@ -10487,6 +10505,17 @@ TreeTransform<Derived>::TransformOMPAssumeDirective(OMPAssumeDirective *D) {
   getDerived().getSema().OpenMP().StartOpenMPDSABlock(
       OMPD_assume, DirName, nullptr, D->getBeginLoc());
   StmtResult Res = getDerived().TransformOMPInformationalDirective(D);
+  getDerived().getSema().OpenMP().EndOpenMPDSABlock(Res.get());
+  return Res;
+}
+
+template <typename Derived>
+StmtResult TreeTransform<Derived>::TransformOMPTaskgraphDirective(
+    OMPTaskgraphDirective *D) {
+  DeclarationNameInfo DirName;
+  getDerived().getSema().OpenMP().StartOpenMPDSABlock(
+      OMPD_taskgraph, DirName, nullptr, D->getBeginLoc());
+  StmtResult Res = getDerived().TransformOMPExecutableDirective(D);
   getDerived().getSema().OpenMP().EndOpenMPDSABlock(Res.get());
   return Res;
 }
@@ -11543,8 +11572,14 @@ OMPClause *TreeTransform<Derived>::TransformOMPSIMDClause(OMPSIMDClause *C) {
 template <typename Derived>
 OMPClause *
 TreeTransform<Derived>::TransformOMPNogroupClause(OMPNogroupClause *C) {
-  // No need to rebuild this clause, no template-dependent parameters.
-  return C;
+  ExprResult Cond;
+  if (auto *Condition = C->getCondition()) {
+    Cond = getDerived().TransformExpr(Condition);
+    if (Cond.isInvalid())
+      return nullptr;
+  }
+  return getDerived().RebuildOMPNogroupClause(
+      Cond.get(), C->getBeginLoc(), C->getLParenLoc(), C->getEndLoc());
 }
 
 template <typename Derived>
