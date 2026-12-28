@@ -5994,9 +5994,16 @@ AllocaInst *llvm::findAllocaForValue(Value *V, bool OffsetZero) {
 bool llvm::isNotCrossLaneOperation(const Instruction *I) {
   if (auto *II = dyn_cast<IntrinsicInst>(I))
     return isTriviallyVectorizable(II->getIntrinsicID());
+  // A bitcast between vectors with the same number of elements preserves lanes.
+  if (auto *BC = dyn_cast<BitCastInst>(I)) {
+    auto *SrcTy = dyn_cast<VectorType>(BC->getSrcTy());
+    auto *DestTy = dyn_cast<VectorType>(BC->getDestTy());
+    return SrcTy && DestTy &&
+           SrcTy->getElementCount() == DestTy->getElementCount();
+  }
   auto *Shuffle = dyn_cast<ShuffleVectorInst>(I);
   return (!Shuffle || Shuffle->isSelect()) &&
-         !isa<CallBase, BitCastInst, ExtractElementInst>(I);
+         !isa<CallBase, ExtractElementInst>(I);
 }
 
 bool llvm::isSafeToSpeculativelyExecute(
@@ -6553,6 +6560,11 @@ static bool impliesPoison(const Value *ValAssumedPoison, const Value *V,
   if (isGuaranteedNotToBePoison(ValAssumedPoison))
     return true;
 
+  // A scalar byte may hold several lanes of V. Since bytes track poison per
+  // bit, a poison bit may only poison one of those lanes.
+  if (V->getType()->isVectorTy() && ValAssumedPoison->getType()->isByteTy())
+    return false;
+
   if (directlyImpliesPoison(ValAssumedPoison, V, /* Depth */ 0))
     return true;
 
@@ -6561,6 +6573,10 @@ static bool impliesPoison(const Value *ValAssumedPoison, const Value *V,
     return false;
 
   const auto *I = dyn_cast<Instruction>(ValAssumedPoison);
+  // A cross-lane operation may move poison to a different lane.
+  if (I && V->getType()->isVectorTy() && !isNotCrossLaneOperation(I))
+    return false;
+
   if (I && !canCreatePoison(cast<Operator>(I))) {
     return all_of(I->operands(), [=](const Value *Op) {
       return impliesPoison(Op, V, Depth + 1);
