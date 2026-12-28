@@ -242,6 +242,10 @@ class Run:
             default_batch = 2 if self.workers > 1 else 1
             batch_size = int(os.getenv("LIT_BATCH_SIZE", default_batch))
 
+            # Prevent queued or batched tests from running past the failure limit.
+            if self.workers == 1 and self.max_failures is not None:
+                window = batch_size = 1
+
             # Avoid overhead from concurrent.furtures.wait(), by using
             # callbacks with a SimpleQueue. This removes many checks of futures
             # from the scheduling thread, which adds severe overhead as core
