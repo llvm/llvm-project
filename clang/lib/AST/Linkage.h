@@ -146,6 +146,10 @@ class LinkageComputer {
   LinkageInfo getLVForValue(const APValue &V, LVComputationKind computation);
 
 public:
+  // User-provided constructor so value-initialization (LinkageComputer{}) does
+  // not zero-initialize SmallDenseMap's inline bucket storage.
+  LinkageComputer() {}
+
   LinkageInfo computeLVForDecl(const NamedDecl *D,
                                LVComputationKind computation,
                                bool IgnoreVarTypeLinkage = false);
