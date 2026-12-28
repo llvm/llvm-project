@@ -2371,7 +2371,10 @@ void X86FrameLowering::emitPrologue(MachineFunction &MF,
   while (MBBI != MBB.end() && MBBI->getFlag(MachineInstr::FrameSetup)) {
     const MachineInstr &FrameInstr = *MBBI;
 
-    if (NeedsWinCFI) {
+    // Only Win64 unwind info can record an XMM register spill. FPO data cannot
+    // record it, and this is not necessary: the stack allocation includes the
+    // spill slots.
+    if (NeedsWin64CFI) {
       int FI;
       if (Register Reg = TII.isStoreToStackSlot(FrameInstr, FI)) {
         if (X86::FR64RegClass.contains(Reg)) {
@@ -2384,7 +2387,6 @@ void X86FrameLowering::emitPrologue(MachineFunction &MF,
                 getFrameIndexReference(MF, FI, IgnoredFrameReg).getFixed() +
                 SEHFrameOffset;
 
-          assert(!NeedsWinFPO && "SEH_SaveXMM incompatible with FPO data");
           auto EmitSEHSaveXMM = [&]() {
             BuildMI(MBB, MBBI, DL, TII.get(X86::SEH_SaveXMM))
                 .addImm(Reg)
