@@ -27,7 +27,11 @@ AST_MATCHER(Stmt, isMacroExpansion) {
   return SM.isMacroBodyExpansion(Loc) || SM.isMacroArgExpansion(Loc);
 }
 
-AST_MATCHER(Stmt, isC) { return Finder->getASTContext().getLangOpts().C99; }
+// Preserve same name as AST_MATCHER(isC)
+// NOLINTNEXTLINE(llvm-prefer-static-over-anonymous-namespace)
+bool isC(const ASTContext &Context) { return Context.getLangOpts().C99; }
+
+AST_MATCHER(Stmt, isC) { return isC(Finder->getASTContext()); }
 
 // Preserve same name as AST_MATCHER(isNULLMacroExpansion)
 // NOLINTNEXTLINE(llvm-prefer-static-over-anonymous-namespace)
@@ -404,6 +408,8 @@ void ImplicitBoolConversionCheck::handleCastToBool(const ImplicitCastExpr *Cast,
   if (AllowLogicalOperatorConversion &&
       Cast->getCastKind() == CK_IntegralToBoolean &&
       isLogicalOperatorResult(Cast)) {
+    // Only in C can the *result* of a logical operator have type 'int'.
+    assert(isC(Context) && "Unexpected IntegralToBoolean cast with non-C");
     return;
   }
 
