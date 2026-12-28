@@ -862,12 +862,16 @@ struct ElideSingleElementReduction : public OpRewritePattern<ReductionOp> {
     if (vectorType.getRank() != 0 && vectorType.getDimSize(0) != 1)
       return failure();
 
+    Value acc = reductionOp.getAcc();
+    if (mask && !acc)
+      return failure();
+
     Location loc = reductionOp.getLoc();
     if (mask)
       mask = ExtractOp::create(rewriter, loc, mask);
     Value result = ExtractOp::create(rewriter, loc, reductionOp.getVector());
 
-    if (Value acc = reductionOp.getAcc())
+    if (acc)
       result = vector::makeArithReduction(rewriter, loc, reductionOp.getKind(),
                                           result, acc,
                                           reductionOp.getFastmathAttr(), mask);
