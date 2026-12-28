@@ -22,7 +22,7 @@ void llvm::initializeCodeGen(PassRegistry &Registry) {
   initializeAtomicExpandLegacyPass(Registry);
   initializeBasicBlockMatchingAndInferencePass(Registry);
   initializeBasicBlockPathCloningPass(Registry);
-  initializeBasicBlockSectionsPass(Registry);
+  initializeBBSectionsLegacyPass(Registry);
   initializeBasicBlockSectionsProfileReaderWrapperPassPass(Registry);
   initializeBranchFolderLegacyPass(Registry);
   initializeBranchRelaxationLegacyPass(Registry);
