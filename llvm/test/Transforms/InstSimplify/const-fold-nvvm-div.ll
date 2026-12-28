@@ -768,8 +768,8 @@ define double @test_div_just_above_negative_1_rz_d() {
 ;###############################################################
 ;#                    Div(NaN, NaN)                           #
 ;###############################################################
-; Tests division of NaN by NaN to verify that constant folding is not performed
-; when the result would be NaN.
+; Fold f64 NaNs while preserving their payload. Leave f32 and smaller NaN
+; results unfolded for target-specific handling.
 
 define float @test_nan_div_nan_rm_f() {
 ; CHECK-LABEL: define float @test_nan_div_nan_rm_f() {
@@ -845,8 +845,7 @@ define float @test_nan_div_nan_rz_ftz_f() {
 
 define double @test_nan_div_nan_rm_d() {
 ; CHECK-LABEL: define double @test_nan_div_nan_rm_d() {
-; CHECK-NEXT:    [[RES:%.*]] = call double @llvm.nvvm.div.rm.d(double +nan(0x7FFFFFFFFFFFF), double +nan(0x7FFFFFFFFFFFF))
-; CHECK-NEXT:    ret double [[RES]]
+; CHECK-NEXT:    ret double +nan(0x7FFFFFFFFFFFF)
 ;
   %res = call double @llvm.nvvm.div.rm.d(double 0x7FFFFFFFFFFFFFFF, double 0x7FFFFFFFFFFFFFFF)
   ret double %res
@@ -854,8 +853,7 @@ define double @test_nan_div_nan_rm_d() {
 
 define double @test_nan_div_nan_rn_d() {
 ; CHECK-LABEL: define double @test_nan_div_nan_rn_d() {
-; CHECK-NEXT:    [[RES:%.*]] = call double @llvm.nvvm.div.rn.d(double +nan(0x7FFFFFFFFFFFF), double +nan(0x7FFFFFFFFFFFF))
-; CHECK-NEXT:    ret double [[RES]]
+; CHECK-NEXT:    ret double +nan(0x7FFFFFFFFFFFF)
 ;
   %res = call double @llvm.nvvm.div.rn.d(double 0x7FFFFFFFFFFFFFFF, double 0x7FFFFFFFFFFFFFFF)
   ret double %res
@@ -863,8 +861,7 @@ define double @test_nan_div_nan_rn_d() {
 
 define double @test_nan_div_nan_rp_d() {
 ; CHECK-LABEL: define double @test_nan_div_nan_rp_d() {
-; CHECK-NEXT:    [[RES:%.*]] = call double @llvm.nvvm.div.rp.d(double +nan(0x7FFFFFFFFFFFF), double +nan(0x7FFFFFFFFFFFF))
-; CHECK-NEXT:    ret double [[RES]]
+; CHECK-NEXT:    ret double +nan(0x7FFFFFFFFFFFF)
 ;
   %res = call double @llvm.nvvm.div.rp.d(double 0x7FFFFFFFFFFFFFFF, double 0x7FFFFFFFFFFFFFFF)
   ret double %res
@@ -872,9 +869,26 @@ define double @test_nan_div_nan_rp_d() {
 
 define double @test_nan_div_nan_rz_d() {
 ; CHECK-LABEL: define double @test_nan_div_nan_rz_d() {
-; CHECK-NEXT:    [[RES:%.*]] = call double @llvm.nvvm.div.rz.d(double +nan(0x7FFFFFFFFFFFF), double +nan(0x7FFFFFFFFFFFF))
-; CHECK-NEXT:    ret double [[RES]]
+; CHECK-NEXT:    ret double +nan(0x7FFFFFFFFFFFF)
 ;
   %res = call double @llvm.nvvm.div.rz.d(double 0x7FFFFFFFFFFFFFFF, double 0x7FFFFFFFFFFFFFFF)
+  ret double %res
+}
+
+; Leave f32 NaN results unfolded; f64 folding can preserve the input payload.
+define float @test_nan_div_one_rn_f() {
+; CHECK-LABEL: define float @test_nan_div_one_rn_f() {
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.div.rn.f(float +nan(0x1234), float 1.000000e+00)
+; CHECK-NEXT:    ret float [[RES]]
+;
+  %res = call float @llvm.nvvm.div.rn.f(float +nan(0x1234), float 1.0)
+  ret float %res
+}
+
+define double @test_nan_div_one_rn_d() {
+; CHECK-LABEL: define double @test_nan_div_one_rn_d() {
+; CHECK-NEXT:    ret double +nan(0x1234)
+;
+  %res = call double @llvm.nvvm.div.rn.d(double +nan(0x1234), double 1.0)
   ret double %res
 }

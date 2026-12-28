@@ -92,17 +92,21 @@ const char *RegisterContext::GetRegisterName(uint32_t reg) {
   return nullptr;
 }
 
-uint64_t RegisterContext::GetPC(uint64_t fail_value) {
+ProcessAddress RegisterContext::GetPCProcessAddress(uint64_t fail_value) {
   uint32_t reg = ConvertRegisterKindToRegisterNumber(eRegisterKindGeneric,
                                                      LLDB_REGNUM_GENERIC_PC);
   uint64_t pc = ReadRegisterAsUnsigned(reg, fail_value);
+  if (pc == fail_value)
+    return fail_value;
 
-  if (pc != fail_value) {
-    if (TargetSP target_sp = m_thread.CalculateTarget())
-      pc = target_sp->GetOpcodeLoadAddress(pc, AddressClass::eCode);
-  }
+  if (TargetSP target_sp = m_thread.CalculateTarget())
+    pc = target_sp->GetOpcodeLoadAddress(pc, AddressClass::eCode);
 
   return pc;
+}
+
+uint64_t RegisterContext::GetPC(uint64_t fail_value) {
+  return GetPCProcessAddress(fail_value).GetValue();
 }
 
 uint64_t RegisterContext::GetThreadPointer(uint64_t fail_value) {
@@ -127,7 +131,8 @@ bool RegisterContext::SetPC(uint64_t pc) {
 }
 
 bool RegisterContext::GetPCForSymbolication(Address &address) {
-  addr_t pc = GetPC(LLDB_INVALID_ADDRESS);
+  const ProcessAddress process_pc = GetPCProcessAddress(LLDB_INVALID_ADDRESS);
+  addr_t pc = process_pc.GetValue();
   if (pc == LLDB_INVALID_ADDRESS)
     return false;
   TargetSP target_sp = m_thread.CalculateTarget();
@@ -136,7 +141,8 @@ bool RegisterContext::GetPCForSymbolication(Address &address) {
 
   if (!BehavesLikeZerothFrame() && pc != 0)
     pc--;
-  address.SetLoadAddress(pc, target_sp.get());
+  address.SetLoadAddress(ProcessAddress(pc, process_pc.GetAddressSpace()),
+                         target_sp.get());
   return true;
 }
 

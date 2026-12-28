@@ -1057,7 +1057,7 @@ LinkageComputer::getLVForClassMember(const NamedDecl *D,
         // If no explicit visibility is specified yet, and this is an
         // instantiated member of a template, look up visibility there
         // as well.
-        LinkageInfo fromLV = from->getLinkageAndVisibility();
+        LinkageInfo fromLV = getDeclLinkageAndVisibility(from);
         LV.mergeMaybeWithVisibility(fromLV, considerVisibility);
       }
     }
@@ -1130,6 +1130,14 @@ bool NamedDecl::isPlaceholderVar(const LangOptions &LangOpts) const {
   return false;
 }
 
+static bool isDirectOrIndirectFieldDeclKind(Decl::Kind K) {
+  return FieldDecl::classofKind(K) || IndirectFieldDecl::classofKind(K);
+}
+
+bool NamedDecl::isDirectOrIndirectFieldDecl() const {
+  return isDirectOrIndirectFieldDeclKind(getKind());
+}
+
 ReservedIdentifierStatus
 NamedDecl::isReserved(const LangOptions &LangOpts) const {
   const IdentifierInfo *II = getIdentifier();
@@ -1182,6 +1190,11 @@ ObjCStringFormatFamily NamedDecl::getObjCFStringFormattingFamily() const {
 }
 
 Linkage NamedDecl::getLinkageInternal() const {
+  // Avoid constructing a LinkageComputer for already-cached linkage queries.
+  if (hasAttr<InternalLinkageAttr>())
+    return Linkage::Internal;
+  if (hasCachedLinkage())
+    return getCachedLinkage();
   // We don't care about visibility here, so ask for the cheapest
   // possible visibility analysis.
   return LinkageComputer{}
@@ -1227,6 +1240,8 @@ Linkage NamedDecl::getFormalLinkage() const {
 }
 
 LinkageInfo NamedDecl::getLinkageAndVisibility() const {
+  if (LinkageComputer *LC = getASTContext().getLinkageComputer())
+    return LC->getDeclLinkageAndVisibility(this);
   return LinkageComputer{}.getDeclLinkageAndVisibility(this);
 }
 
@@ -1785,10 +1800,12 @@ void NamedDecl::printNestedNameSpecifier(raw_ostream &OS,
   for (const DeclContext *DC : llvm::reverse(Contexts)) {
     if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(DC)) {
       OS << Spec->getName();
-      const TemplateArgumentList &TemplateArgs = Spec->getTemplateArgs();
-      printTemplateArgumentList(
-          OS, TemplateArgs.asArray(), P,
-          Spec->getSpecializedTemplate()->getTemplateParameters());
+      if (!P.SuppressTemplateArgsInScope) {
+        const TemplateArgumentList &TemplateArgs = Spec->getTemplateArgs();
+        printTemplateArgumentList(
+            OS, TemplateArgs.asArray(), P,
+            Spec->getSpecializedTemplate()->getTemplateParameters());
+      }
     } else if (const auto *ND = dyn_cast<NamespaceDecl>(DC)) {
       if (ND->isAnonymousNamespace()) {
         OS << (P.MSVCFormatting ? "`anonymous namespace\'"
@@ -3407,8 +3424,8 @@ bool FunctionDecl::isImmediateEscalating() const {
   // - a function that results from the instantiation of a templated entity
   // defined with the constexpr specifier.
   TemplatedKind TK = getTemplatedKind();
-  if (TK != TK_NonTemplate && TK != TK_DependentNonTemplate &&
-      isConstexprSpecified())
+  if (isConstexprSpecified() && (TK != TK_NonTemplate || isTemplated()) &&
+      TK != TK_DependentNonTemplate)
     return true;
   return false;
 }
@@ -3430,12 +3447,18 @@ bool FunctionDecl::isImmediateFunction() const {
         .getConstructor()
         ->isImmediateFunction();
 
-  if (FunctionDecl *P = getTemplateInstantiationPattern();
-      P && P->isImmediateFunction())
-    return true;
+  if (const FunctionDecl *P = getTemplateInstantiationPattern()) {
+    if (const FunctionDecl *Def = P->getDefinition())
+      P = Def;
+    if (P->isImmediateFunction())
+      return true;
+  }
 
+  // CWG2656: The conversion functions of a lambda, like its static invoker, are
+  // immediate if its call operator is.
   if (const auto *MD = dyn_cast<CXXMethodDecl>(this);
-      MD && MD->isLambdaStaticInvoker())
+      MD && (MD->isLambdaStaticInvoker() ||
+             isLambdaConversionOperator(dyn_cast<CXXConversionDecl>(MD))))
     return MD->getParent()->getLambdaCallOperator()->isImmediateFunction();
 
   return false;
@@ -3745,8 +3768,14 @@ bool FunctionDecl::isNothrow() const {
 
   // Unresolved specs can't be queried; assume the function may throw.
   const auto *FPT = getType()->getAs<FunctionProtoType>();
-  return FPT && !isUnresolvedExceptionSpec(FPT->getExceptionSpecType()) &&
-         FPT->isNothrow();
+  if (!FPT)
+    return false;
+
+  ExceptionSpecificationType ExceptionSpec = FPT->getExceptionSpecType();
+  if (ExceptionSpec == EST_Unparsed || isUnresolvedExceptionSpec(ExceptionSpec))
+    return false;
+
+  return FPT->isNothrow();
 }
 
 bool FunctionDecl::isMemberLikeConstrainedFriend() const {
@@ -5404,6 +5433,15 @@ RecordDecl::field_iterator RecordDecl::field_begin() const {
   return field_iterator(decl_iterator(FirstDecl));
 }
 
+RecordDecl::direct_or_indirect_field_iterator
+RecordDecl::direct_or_indirect_field_begin() const {
+  if (hasExternalLexicalStorage() && !hasLoadedFieldsFromExternalStorage())
+    LoadFieldsFromExternalStorage();
+  if (RecordDecl *D = getDefinition(); D && D != this)
+    return D->direct_or_indirect_field_begin();
+  return direct_or_indirect_field_iterator(decl_iterator(FirstDecl));
+}
+
 RecordDecl::field_iterator RecordDecl::noload_field_begin() const {
   return field_iterator(decl_iterator(getDefinitionOrSelf()->FirstDecl));
 }
@@ -5457,14 +5495,13 @@ void RecordDecl::LoadFieldsFromExternalStorage() const {
 
   SmallVector<Decl*, 64> Decls;
   setHasLoadedFieldsFromExternalStorage(true);
-  Source->FindExternalLexicalDecls(this, [](Decl::Kind K) {
-    return FieldDecl::classofKind(K) || IndirectFieldDecl::classofKind(K);
-  }, Decls);
+  Source->FindExternalLexicalDecls(this, isDirectOrIndirectFieldDeclKind,
+                                   Decls);
 
 #ifndef NDEBUG
   // Check that all decls we got were FieldDecls.
   for (unsigned i=0, e=Decls.size(); i != e; ++i)
-    assert(isa<FieldDecl>(Decls[i]) || isa<IndirectFieldDecl>(Decls[i]));
+    assert(cast<NamedDecl>(Decls[i])->isDirectOrIndirectFieldDecl());
 #endif
 
   if (Decls.empty())

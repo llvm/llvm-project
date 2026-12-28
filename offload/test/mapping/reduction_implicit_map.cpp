@@ -1,5 +1,4 @@
 // RUN: %libomptarget-compilexx-run-and-check-generic
-// UNSUPPORTED: intelgpu
 
 #include <stdio.h>
 

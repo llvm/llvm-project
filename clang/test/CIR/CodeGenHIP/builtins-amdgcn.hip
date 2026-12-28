@@ -135,7 +135,7 @@ __device__ void test_grid_size(unsigned *out) {
 // CIR-LABEL: @_Z19test_workgroup_sizePj
 // CIR: %[[P:.*]] = cir.call_llvm_intrinsic "amdgcn.implicitarg.ptr" : () -> !cir.ptr<!void, target_address_space(4)>
 // CIR: %[[OFF:.*]] = cir.const #cir.int<12> : !u64i
-// CIR: %[[GEP:.*]] = cir.ptr_stride %[[P]], %[[OFF]]
+// CIR: %[[GEP:.*]] = cir.ptr_stride inbounds %[[P]], %[[OFF]]
 // CIR: %[[PTR:.*]] = cir.cast bitcast %[[GEP]] : !cir.ptr<!void, target_address_space(4)> -> !cir.ptr<!u16i, target_address_space(4)>
 // CIR: %[[SIZE:.*]] = cir.load invariant align(2) %[[PTR]]
 // CIR: cir.cast integral %[[SIZE]] : !u16i -> !u32i
@@ -143,11 +143,11 @@ __device__ void test_grid_size(unsigned *out) {
 // CIR: cir.const #cir.int<16> : !u64i
 // LLVM-LABEL: @_Z19test_workgroup_sizePj
 // LLVM: [[P:%.*]] = call{{.*}} ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr()
-// LLVM: [[GEP:%.*]] = getelementptr{{.*}} i8, ptr addrspace(4) [[P]], i64 12
+// LLVM: [[GEP:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[P]], i64 12
 // LLVM: [[SIZE:%.*]] = load i16, ptr addrspace(4) [[GEP]], align 2, {{.*}}!invariant.load
 // LLVM: zext i16 [[SIZE]] to i32
-// LLVM: getelementptr{{.*}} i8, ptr addrspace(4) %{{.*}}, i64 14
-// LLVM: getelementptr{{.*}} i8, ptr addrspace(4) %{{.*}}, i64 16
+// LLVM: getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 14
+// LLVM: getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 16
 // LLVM-NOT: @llvm.amdgcn.workgroup.id
 // LLVM: ret void
 __device__ void test_workgroup_size(unsigned *out) {
@@ -349,7 +349,7 @@ __device__ void test_uicmp_i64(unsigned long* out, unsigned long a, unsigned lon
 }
 
 // CIR-LABEL: @_Z13test_fcmp_f32Pmff
-// CIR: [[CMP:%.+]] = cir.cmp le %{{.+}}, %{{.+}} : !cir.float
+// CIR: [[CMP:%.+]] = cir.fcmp ole %{{.+}}, %{{.+}} : !cir.float
 // CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
 // LLVM: define{{.*}} void @_Z13test_fcmp_f32Pmff
 // LLVM: [[CMP:%.+]] = fcmp {{.*}}ole float %{{.+}}, %{{.+}}
@@ -359,13 +359,153 @@ __device__ void test_fcmp_f32(unsigned long* out, float a, float b) {
 }
 
 // CIR-LABEL: @_Z13test_fcmp_f64Pmdd
-// CIR: [[CMP:%.+]] = cir.cmp one %{{.+}}, %{{.+}} : !cir.double
+// CIR: [[CMP:%.+]] = cir.fcmp one %{{.+}}, %{{.+}} : !cir.double
 // CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
 // LLVM: define{{.*}} void @_Z13test_fcmp_f64Pmdd
 // LLVM: [[CMP:%.+]] = fcmp {{.*}}one double %{{.+}}, %{{.+}}
 // LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
 __device__ void test_fcmp_f64(unsigned long* out, double a, double b) {
   *out = __builtin_amdgcn_fcmp(a, b, 3 + 3);
+}
+
+// CIR-LABEL: @_Z19test_fcmp_f32_falsePmff
+// CIR: [[CMP:%.+]] = cir.fcmp false %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z19test_fcmp_f32_falsePmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}false float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_false(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 0);
+}
+
+// CIR-LABEL: @_Z17test_fcmp_f32_oeqPmff
+// CIR: [[CMP:%.+]] = cir.fcmp oeq %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_oeqPmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}oeq float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_oeq(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 1);
+}
+
+// CIR-LABEL: @_Z17test_fcmp_f32_ogtPmff
+// CIR: [[CMP:%.+]] = cir.fcmp ogt %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_ogtPmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}ogt float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_ogt(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 2);
+}
+
+// CIR-LABEL: @_Z17test_fcmp_f32_ogePmff
+// CIR: [[CMP:%.+]] = cir.fcmp oge %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_ogePmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}oge float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_oge(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 3);
+}
+
+// CIR-LABEL: @_Z17test_fcmp_f32_oltPmff
+// CIR: [[CMP:%.+]] = cir.fcmp olt %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_oltPmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}olt float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_olt(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 4);
+}
+
+// CIR-LABEL: @_Z17test_fcmp_f32_ordPmff
+// CIR: [[CMP:%.+]] = cir.fcmp ord %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_ordPmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}ord float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_ord(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 7);
+}
+
+// CIR-LABEL: @_Z17test_fcmp_f32_ueqPmff
+// CIR: [[CMP:%.+]] = cir.fcmp ueq %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_ueqPmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}ueq float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_ueq(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 9);
+}
+
+// CIR-LABEL: @_Z17test_fcmp_f32_ugtPmff
+// CIR: [[CMP:%.+]] = cir.fcmp ugt %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_ugtPmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}ugt float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_ugt(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 10);
+}
+
+// CIR-LABEL: @_Z17test_fcmp_f32_ugePmff
+// CIR: [[CMP:%.+]] = cir.fcmp uge %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_ugePmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}uge float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_uge(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 11);
+}
+
+// CIR-LABEL: @_Z17test_fcmp_f32_ultPmff
+// CIR: [[CMP:%.+]] = cir.fcmp ult %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_ultPmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}ult float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_ult(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 12);
+}
+
+// CIR-LABEL: @_Z17test_fcmp_f32_ulePmff
+// CIR: [[CMP:%.+]] = cir.fcmp ule %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_ulePmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}ule float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_ule(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 13);
+}
+
+// CIR-LABEL: @_Z18test_fcmp_f32_truePmff
+// CIR: [[CMP:%.+]] = cir.fcmp true %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z18test_fcmp_f32_truePmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}true float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_true(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 15);
+}
+
+// CIR-LABEL: @_Z17test_fcmp_f32_unoPmff
+// CIR: [[CMP:%.+]] = cir.fcmp uno %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_unoPmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}uno float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_uno(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 8);
+}
+
+// CIR-LABEL: @_Z17test_fcmp_f32_unePmff
+// CIR: [[CMP:%.+]] = cir.fcmp une %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_unePmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}une float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_une(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 14);
 }
 
 // CIR-LABEL: @_Z19test_trig_preop_f32Pffi

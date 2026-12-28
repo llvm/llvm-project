@@ -486,3 +486,97 @@ TEST(ElfYamlTextAPI, ELFUniqueStubRoundTrip) {
       writeBinaryStub(TempPath, InvalidStub),
       FailedWithMessage("IFS symbol 'bad_sym' cannot be both Weak and Unique"));
 }
+
+TEST(ElfYamlTextAPI, ValidateIFSVersion) {
+  IFSStub Stub;
+  Stub.IfsVersion = VersionTuple(3, 0);
+  Stub.Target.Arch = ELF::EM_X86_64;
+  Stub.Target.BitWidth = IFSBitWidthType::IFS64;
+  Stub.Target.Endianness = IFSEndiannessType::Little;
+  Stub.Target.ObjectFormat = "ELF";
+
+  IFSSymbol GlobalSym("global_obj");
+  GlobalSym.Type = IFSSymbolType::Object;
+  GlobalSym.Size = 4u;
+  Stub.Symbols.push_back(GlobalSym);
+
+  ASSERT_THAT_ERROR(validateIFSVersion(Stub, VersionTuple(3, 0)), Succeeded());
+  ASSERT_THAT_ERROR(validateIFSVersion(Stub, VersionTuple(3, 1)), Succeeded());
+  ASSERT_THAT_ERROR(validateIFSVersion(Stub, VersionTuple(3, 2)),
+                    FailedWithMessage("IFS version 3.2 is unsupported."));
+
+  std::string V30Out;
+  raw_string_ostream V30OS(V30Out);
+  ASSERT_THAT_ERROR(writeIFSToOutputStream(V30OS, Stub), Succeeded());
+  EXPECT_NE(V30Out.find("IfsVersion:      3.0\n"), std::string::npos);
+
+  IFSSymbol UniqueSym("unique_obj");
+  UniqueSym.Type = IFSSymbolType::Object;
+  UniqueSym.Size = 8u;
+  UniqueSym.Unique = true;
+  Stub.Symbols.push_back(UniqueSym);
+
+  ASSERT_THAT_ERROR(validateIFSVersion(Stub, VersionTuple(3, 1)), Succeeded());
+  ASSERT_THAT_ERROR(
+      validateIFSVersion(Stub, VersionTuple(3, 0)),
+      FailedWithMessage("IFS symbol 'unique_obj' uses Unique binding, which "
+                        "requires IFS version 3.1 or later (got 3.0)"));
+
+  std::string FailedOut;
+  raw_string_ostream FailedOS(FailedOut);
+  ASSERT_THAT_ERROR(
+      writeIFSToOutputStream(FailedOS, Stub),
+      FailedWithMessage("IFS symbol 'unique_obj' uses Unique binding, which "
+                        "requires IFS version 3.1 or later (got 3.0)"));
+
+  Stub.IfsVersion = VersionTuple(3, 2);
+  ASSERT_THAT_ERROR(writeIFSToOutputStream(FailedOS, Stub),
+                    FailedWithMessage("IFS version 3.2 is unsupported."));
+
+  const char V30WithUnique[] =
+      "--- !ifs-v1\n"
+      "IfsVersion:      3.0\n"
+      "Target:          { ObjectFormat: ELF, Arch: x86_64, Endianness: "
+      "little, BitWidth: 64 }\n"
+      "Symbols:\n"
+      "  - { Name: unique_obj, Type: Object, Size: 8, Unique: true }\n"
+      "...\n";
+  ASSERT_THAT_ERROR(
+      readIFSFromBuffer(V30WithUnique).takeError(),
+      FailedWithMessage("IFS symbol 'unique_obj' uses Unique binding, which "
+                        "requires IFS version 3.1 or later (got 3.0)"));
+}
+
+TEST(ElfYamlTextAPI, GetMinimumIFSVersion) {
+  IFSStub Stub;
+  EXPECT_EQ(getMinimumIFSVersion(Stub), VersionTuple(3, 0));
+
+  IFSSymbol GlobalSym("global_obj");
+  GlobalSym.Type = IFSSymbolType::Object;
+  GlobalSym.Size = 4u;
+  Stub.Symbols.push_back(GlobalSym);
+
+  IFSSymbol WeakSym("weak_func");
+  WeakSym.Type = IFSSymbolType::Func;
+  WeakSym.Weak = true;
+  Stub.Symbols.push_back(WeakSym);
+  EXPECT_EQ(getMinimumIFSVersion(Stub), VersionTuple(3, 0));
+
+  IFSSymbol UniqueSym("unique_obj");
+  UniqueSym.Type = IFSSymbolType::Object;
+  UniqueSym.Size = 8u;
+  UniqueSym.Unique = true;
+  Stub.Symbols.push_back(UniqueSym);
+  EXPECT_EQ(getMinimumIFSVersion(Stub), VersionTuple(3, 1));
+
+  Stub.Symbols.pop_back();
+  EXPECT_EQ(getMinimumIFSVersion(Stub), VersionTuple(3, 0));
+
+  IFSSymbol UndefUniqueSym("undef_unique");
+  UndefUniqueSym.Type = IFSSymbolType::Object;
+  UndefUniqueSym.Size = 8u;
+  UndefUniqueSym.Undefined = true;
+  UndefUniqueSym.Unique = true;
+  Stub.Symbols.push_back(UndefUniqueSym);
+  EXPECT_EQ(getMinimumIFSVersion(Stub), VersionTuple(3, 1));
+}

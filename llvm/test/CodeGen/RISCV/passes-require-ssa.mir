@@ -1,0 +1,18 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-merge-base-offset -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-merge-base-offset -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-prera-zilsd-opt -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-pre-alloc-zilsd-opt -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
+# CHECK-NEXT: Required properties: IsSSA
+# CHECK-NEXT: Current properties: NoPHIs, TracksLiveness{{$}}
+---
+name:            not_ssa
+body:             |
+  bb.0:
+    liveins: $x10
+    %0:gpr = COPY $x10
+    %0:gpr = COPY $x10
+...

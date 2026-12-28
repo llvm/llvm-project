@@ -69,7 +69,7 @@ define <2 x float> @v2_from_bf8(<2 x i8> %x) {
 ; GFX1170-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX1170-NEXT:    v_perm_b32 v0, v0, v1, 0xc0c0004
 ; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1170-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0
+; GFX1170-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0.l
 ; GFX1170-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-LABEL: v2_from_bf8:
@@ -78,7 +78,7 @@ define <2 x float> @v2_from_bf8(<2 x i8> %x) {
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_perm_b32 v0, v0, v1, 0xc0c0004
 ; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0
+; GFX1250-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0.l
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %r = call <2 x float> @llvm.convert.from.arbitrary.fp.v2f32.v2i8(<2 x i8> %x, metadata !"Float8E5M2")
   ret <2 x float> %r
@@ -98,7 +98,7 @@ define <2 x float> @v2_from_fp8(<2 x i8> %x) {
 ; GFX1170-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX1170-NEXT:    v_perm_b32 v0, v0, v1, 0xc0c0004
 ; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1170-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0
+; GFX1170-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0.l
 ; GFX1170-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-LABEL: v2_from_fp8:
@@ -107,10 +107,88 @@ define <2 x float> @v2_from_fp8(<2 x i8> %x) {
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_perm_b32 v0, v0, v1, 0xc0c0004
 ; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0
+; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0.l
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %r = call <2 x float> @llvm.convert.from.arbitrary.fp.v2f32.v2i8(<2 x i8> %x, metadata !"Float8E4M3FN")
   ret <2 x float> %r
+}
+
+define amdgpu_kernel void @v2_from_bf8_uniform(ptr addrspace(1) %out, <2 x i8> %x) {
+; GFX950-LABEL: v2_from_bf8_uniform:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    s_load_dword s2, s[4:5], 0x8
+; GFX950-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x0
+; GFX950-NEXT:    v_mov_b32_e32 v2, 0
+; GFX950-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX950-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s2
+; GFX950-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
+; GFX950-NEXT:    s_endpgm
+;
+; GFX1170-LABEL: v2_from_bf8_uniform:
+; GFX1170:       ; %bb.0:
+; GFX1170-NEXT:    s_clause 0x1
+; GFX1170-NEXT:    s_load_b32 s2, s[4:5], 0x8
+; GFX1170-NEXT:    s_load_b64 s[0:1], s[4:5], 0x0
+; GFX1170-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1170-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX1170-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s2
+; GFX1170-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
+; GFX1170-NEXT:    s_endpgm
+;
+; GFX1250-LABEL: v2_from_bf8_uniform:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-NEXT:    v_nop
+; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-NEXT:    s_load_b96 s[0:2], s[4:5], 0x0 nv
+; GFX1250-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s2
+; GFX1250-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
+; GFX1250-NEXT:    s_endpgm
+  %r = call <2 x float> @llvm.convert.from.arbitrary.fp.v2f32.v2i8(<2 x i8> %x, metadata !"Float8E5M2")
+  store <2 x float> %r, ptr addrspace(1) %out
+  ret void
+}
+
+define amdgpu_kernel void @v2_from_fp8_uniform(ptr addrspace(1) %out, <2 x i8> %x) {
+; GFX950-LABEL: v2_from_fp8_uniform:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    s_load_dword s2, s[4:5], 0x8
+; GFX950-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x0
+; GFX950-NEXT:    v_mov_b32_e32 v2, 0
+; GFX950-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX950-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], s2
+; GFX950-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
+; GFX950-NEXT:    s_endpgm
+;
+; GFX1170-LABEL: v2_from_fp8_uniform:
+; GFX1170:       ; %bb.0:
+; GFX1170-NEXT:    s_clause 0x1
+; GFX1170-NEXT:    s_load_b32 s2, s[4:5], 0x8
+; GFX1170-NEXT:    s_load_b64 s[0:1], s[4:5], 0x0
+; GFX1170-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1170-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX1170-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], s2
+; GFX1170-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
+; GFX1170-NEXT:    s_endpgm
+;
+; GFX1250-LABEL: v2_from_fp8_uniform:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-NEXT:    v_nop
+; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-NEXT:    s_load_b96 s[0:2], s[4:5], 0x0 nv
+; GFX1250-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], s2
+; GFX1250-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
+; GFX1250-NEXT:    s_endpgm
+  %r = call <2 x float> @llvm.convert.from.arbitrary.fp.v2f32.v2i8(<2 x i8> %x, metadata !"Float8E4M3FN")
+  store <2 x float> %r, ptr addrspace(1) %out
+  ret void
 }
 
 ; v4f32
@@ -131,8 +209,8 @@ define <4 x float> @v4_from_bf8(<4 x i8> %x) {
 ; GFX1170-NEXT:    v_perm_b32 v0, v0, v1, 0xc0c0004
 ; GFX1170-NEXT:    v_perm_b32 v2, v2, v3, 0xc0c0004
 ; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1170-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0
-; GFX1170-NEXT:    v_cvt_pk_f32_bf8_e32 v[2:3], v2
+; GFX1170-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0.l
+; GFX1170-NEXT:    v_cvt_pk_f32_bf8_e32 v[2:3], v2.l
 ; GFX1170-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-LABEL: v4_from_bf8:
@@ -142,8 +220,8 @@ define <4 x float> @v4_from_bf8(<4 x i8> %x) {
 ; GFX1250-NEXT:    v_perm_b32 v0, v0, v1, 0xc0c0004
 ; GFX1250-NEXT:    v_perm_b32 v2, v2, v3, 0xc0c0004
 ; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0
-; GFX1250-NEXT:    v_cvt_pk_f32_bf8_e32 v[2:3], v2
+; GFX1250-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0.l
+; GFX1250-NEXT:    v_cvt_pk_f32_bf8_e32 v[2:3], v2.l
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %r = call <4 x float> @llvm.convert.from.arbitrary.fp.v4f32.v4i8(<4 x i8> %x, metadata !"Float8E5M2")
   ret <4 x float> %r
@@ -166,8 +244,8 @@ define <4 x float> @v4_from_fp8(<4 x i8> %x) {
 ; GFX1170-NEXT:    v_perm_b32 v0, v0, v1, 0xc0c0004
 ; GFX1170-NEXT:    v_perm_b32 v2, v2, v3, 0xc0c0004
 ; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1170-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0
-; GFX1170-NEXT:    v_cvt_pk_f32_fp8_e32 v[2:3], v2
+; GFX1170-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0.l
+; GFX1170-NEXT:    v_cvt_pk_f32_fp8_e32 v[2:3], v2.l
 ; GFX1170-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-LABEL: v4_from_fp8:
@@ -177,8 +255,8 @@ define <4 x float> @v4_from_fp8(<4 x i8> %x) {
 ; GFX1250-NEXT:    v_perm_b32 v0, v0, v1, 0xc0c0004
 ; GFX1250-NEXT:    v_perm_b32 v2, v2, v3, 0xc0c0004
 ; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0
-; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e32 v[2:3], v2
+; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0.l
+; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e32 v[2:3], v2.l
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %r = call <4 x float> @llvm.convert.from.arbitrary.fp.v4f32.v4i8(<4 x i8> %x, metadata !"Float8E4M3FN")
   ret <4 x float> %r
@@ -202,8 +280,8 @@ define <3 x float> @v3_from_bf8(<3 x i8> %x) {
 ; GFX1170-NEXT:    v_perm_b32 v0, v0, v1, 0xc0c0004
 ; GFX1170-NEXT:    v_and_b16 v2.l, v2.l, 0xff
 ; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1170-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0
-; GFX1170-NEXT:    v_cvt_pk_f32_bf8_e32 v[2:3], v2
+; GFX1170-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0.l
+; GFX1170-NEXT:    v_cvt_pk_f32_bf8_e32 v[2:3], v2.l
 ; GFX1170-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-LABEL: v3_from_bf8:
@@ -213,8 +291,8 @@ define <3 x float> @v3_from_bf8(<3 x i8> %x) {
 ; GFX1250-NEXT:    v_perm_b32 v0, v0, v1, 0xc0c0004
 ; GFX1250-NEXT:    v_and_b16 v2.l, v2.l, 0xff
 ; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0
-; GFX1250-NEXT:    v_cvt_pk_f32_bf8_e32 v[2:3], v2
+; GFX1250-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0.l
+; GFX1250-NEXT:    v_cvt_pk_f32_bf8_e32 v[2:3], v2.l
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %r = call <3 x float> @llvm.convert.from.arbitrary.fp.v3f32.v3i8(<3 x i8> %x, metadata !"Float8E5M2")
   ret <3 x float> %r
@@ -237,8 +315,8 @@ define <3 x float> @v3_from_fp8(<3 x i8> %x) {
 ; GFX1170-NEXT:    v_perm_b32 v0, v0, v1, 0xc0c0004
 ; GFX1170-NEXT:    v_and_b16 v2.l, v2.l, 0xff
 ; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1170-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0
-; GFX1170-NEXT:    v_cvt_pk_f32_fp8_e32 v[2:3], v2
+; GFX1170-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0.l
+; GFX1170-NEXT:    v_cvt_pk_f32_fp8_e32 v[2:3], v2.l
 ; GFX1170-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-LABEL: v3_from_fp8:
@@ -248,8 +326,8 @@ define <3 x float> @v3_from_fp8(<3 x i8> %x) {
 ; GFX1250-NEXT:    v_perm_b32 v0, v0, v1, 0xc0c0004
 ; GFX1250-NEXT:    v_and_b16 v2.l, v2.l, 0xff
 ; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0
-; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e32 v[2:3], v2
+; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0.l
+; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e32 v[2:3], v2.l
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %r = call <3 x float> @llvm.convert.from.arbitrary.fp.v3f32.v3i8(<3 x i8> %x, metadata !"Float8E4M3FN")
   ret <3 x float> %r
@@ -264,7 +342,7 @@ define float @from_e5m3fnu_f32(i8 %x) {
 ; GFX950-NEXT:    v_ffbh_u32_e32 v2, v1
 ; GFX950-NEXT:    v_sub_u32_e32 v3, 31, v2
 ; GFX950-NEXT:    v_lshlrev_b32_e64 v3, v3, 1
-; GFX950-NEXT:    v_bitop3_b32 v3, v0, v3, 7 bitop3:0x6c
+; GFX950-NEXT:    v_xor_b32_e32 v3, v1, v3
 ; GFX950-NEXT:    v_add_u32_e32 v4, -8, v2
 ; GFX950-NEXT:    v_lshlrev_b32_e32 v3, v4, v3
 ; GFX950-NEXT:    v_sub_u32_e32 v2, 0x8d, v2
@@ -342,7 +420,7 @@ define <2 x float> @v2_from_e5m3fnu(<2 x i8> %x) {
 ; GFX950-NEXT:    v_ffbh_u32_e32 v3, v2
 ; GFX950-NEXT:    v_sub_u32_e32 v4, 31, v3
 ; GFX950-NEXT:    v_lshlrev_b32_e64 v4, v4, 1
-; GFX950-NEXT:    v_bitop3_b32 v4, v0, v4, 7 bitop3:0x6c
+; GFX950-NEXT:    v_xor_b32_e32 v4, v2, v4
 ; GFX950-NEXT:    v_add_u32_e32 v5, -8, v3
 ; GFX950-NEXT:    v_lshlrev_b32_e32 v4, v5, v4
 ; GFX950-NEXT:    v_sub_u32_e32 v3, 0x8d, v3
@@ -368,7 +446,7 @@ define <2 x float> @v2_from_e5m3fnu(<2 x i8> %x) {
 ; GFX950-NEXT:    v_ffbh_u32_e32 v4, v3
 ; GFX950-NEXT:    v_sub_u32_e32 v5, 31, v4
 ; GFX950-NEXT:    v_lshlrev_b32_e64 v5, v5, 1
-; GFX950-NEXT:    v_bitop3_b32 v5, v1, v5, 7 bitop3:0x6c
+; GFX950-NEXT:    v_xor_b32_e32 v5, v3, v5
 ; GFX950-NEXT:    v_add_u32_e32 v6, -8, v4
 ; GFX950-NEXT:    v_lshlrev_b32_e32 v5, v6, v5
 ; GFX950-NEXT:    v_sub_u32_e32 v4, 0x8d, v4
@@ -478,7 +556,7 @@ define <4 x float> @v4_from_e5m3fnu(<4 x i8> %x) {
 ; GFX950-NEXT:    v_ffbh_u32_e32 v5, v4
 ; GFX950-NEXT:    v_sub_u32_e32 v6, 31, v5
 ; GFX950-NEXT:    v_lshlrev_b32_e64 v6, v6, 1
-; GFX950-NEXT:    v_bitop3_b32 v6, v0, v6, 7 bitop3:0x6c
+; GFX950-NEXT:    v_xor_b32_e32 v6, v4, v6
 ; GFX950-NEXT:    v_add_u32_e32 v7, -8, v5
 ; GFX950-NEXT:    v_lshlrev_b32_e32 v6, v7, v6
 ; GFX950-NEXT:    v_sub_u32_e32 v5, 0x8d, v5
@@ -504,7 +582,7 @@ define <4 x float> @v4_from_e5m3fnu(<4 x i8> %x) {
 ; GFX950-NEXT:    v_ffbh_u32_e32 v6, v5
 ; GFX950-NEXT:    v_sub_u32_e32 v7, 31, v6
 ; GFX950-NEXT:    v_lshlrev_b32_e64 v7, v7, 1
-; GFX950-NEXT:    v_bitop3_b32 v7, v1, v7, 7 bitop3:0x6c
+; GFX950-NEXT:    v_xor_b32_e32 v7, v5, v7
 ; GFX950-NEXT:    v_add_u32_e32 v8, -8, v6
 ; GFX950-NEXT:    v_lshlrev_b32_e32 v7, v8, v7
 ; GFX950-NEXT:    v_sub_u32_e32 v6, 0x8d, v6
@@ -529,7 +607,7 @@ define <4 x float> @v4_from_e5m3fnu(<4 x i8> %x) {
 ; GFX950-NEXT:    v_ffbh_u32_e32 v6, v5
 ; GFX950-NEXT:    v_sub_u32_e32 v7, 31, v6
 ; GFX950-NEXT:    v_lshlrev_b32_e64 v7, v7, 1
-; GFX950-NEXT:    v_bitop3_b32 v7, v2, v7, 7 bitop3:0x6c
+; GFX950-NEXT:    v_xor_b32_e32 v7, v5, v7
 ; GFX950-NEXT:    v_add_u32_e32 v8, -8, v6
 ; GFX950-NEXT:    v_lshlrev_b32_e32 v7, v8, v7
 ; GFX950-NEXT:    v_sub_u32_e32 v6, 0x8d, v6
@@ -554,7 +632,7 @@ define <4 x float> @v4_from_e5m3fnu(<4 x i8> %x) {
 ; GFX950-NEXT:    v_ffbh_u32_e32 v6, v5
 ; GFX950-NEXT:    v_sub_u32_e32 v7, 31, v6
 ; GFX950-NEXT:    v_lshlrev_b32_e64 v7, v7, 1
-; GFX950-NEXT:    v_bitop3_b32 v7, v3, v7, 7 bitop3:0x6c
+; GFX950-NEXT:    v_xor_b32_e32 v7, v5, v7
 ; GFX950-NEXT:    v_add_u32_e32 v8, -8, v6
 ; GFX950-NEXT:    v_lshlrev_b32_e32 v7, v8, v7
 ; GFX950-NEXT:    v_sub_u32_e32 v6, 0x8d, v6

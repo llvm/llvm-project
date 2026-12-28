@@ -57,8 +57,6 @@ public:
                                     const MCValue &, uint64_t,
                                     bool) const override;
 
-  std::optional<MCFixupKind> getFixupKind(StringRef Name) const override;
-
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override;
 
   bool mayNeedRelaxation(unsigned Opcode, ArrayRef<MCOperand> Operands,

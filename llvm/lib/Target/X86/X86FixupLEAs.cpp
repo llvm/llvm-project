@@ -18,6 +18,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/CodeGen/LazyMachineBlockFrequencyInfo.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineSizeOpts.h"
@@ -173,8 +174,30 @@ MachineInstr *
 FixupLEAsImpl::postRAConvertToLEA(MachineBasicBlock &MBB,
                                   MachineBasicBlock::iterator &MBBI) const {
   MachineInstr &MI = *MBBI;
+  const X86Subtarget &ST = MBB.getParent()->getSubtarget<X86Subtarget>();
   switch (MI.getOpcode()) {
   case X86::MOV32rr:
+    if (ST.is64Bit()) {
+      const MachineOperand &Src = MI.getOperand(1);
+      const MachineOperand &Dest = MI.getOperand(0);
+      // In 64-bit mode the address registers of a LEA are 64-bit, so a 32-bit
+      // copy becomes LEA64_32r on the 64-bit super-register; LEA32r is only
+      // valid in 32-bit mode.
+      MachineInstrBuilder MIB =
+          BuildMI(MBB, MBBI, MI.getDebugLoc(), TII->get(X86::LEA64_32r))
+              .add(Dest)
+              .addReg(getX86SubSuperRegister(Src.getReg(), 64),
+                      getKillRegState(Src.isKill()))
+              .addReg(Src.getReg(), RegState::Implicit)
+              .addImm(1)
+              .addReg(0)
+              .addImm(0)
+              .addReg(0);
+      for (const MachineOperand &MO : MI.implicit_operands())
+        MIB.add(MO);
+      return MIB.getInstr();
+    }
+    [[fallthrough]];
   case X86::MOV64rr: {
     const MachineOperand &Src = MI.getOperand(1);
     const MachineOperand &Dest = MI.getOperand(0);
@@ -821,6 +844,13 @@ void FixupLEAsImpl::processInstrForSlow3OpLEA(MachineBasicBlock::iterator &I,
   bool IsScale1 = Scale.getImm() == 1;
   bool IsInefficientBase = isInefficientLEAReg(BaseReg);
   bool IsInefficientIndex = isInefficientLEAReg(IndexReg);
+  bool MinSize = MBB.getParent()->getFunction().hasMinSize();
+  bool BaseOrIndexIsDst = DestReg == BaseReg || DestReg == IndexReg;
+
+  // These rewrites would make the code larger, which we avoid at minsize.
+  if (MinSize && (mayHaveOffset(Offset) || !IsScale1 ||
+                  (!BaseOrIndexIsDst && IsInefficientIndex)))
+    return;
 
   // Skip these cases since it takes more than 2 instructions
   // to replace the LEA instruction.
@@ -831,7 +861,6 @@ void FixupLEAsImpl::processInstrForSlow3OpLEA(MachineBasicBlock::iterator &I,
   LLVM_DEBUG(dbgs() << "FixLEA: Replaced by: ";);
 
   MachineInstr *NewMI = nullptr;
-  bool BaseOrIndexIsDst = DestReg == BaseReg || DestReg == IndexReg;
   // First try and remove the base while sticking with LEA iff base == index and
   // scale == 1. We can handle:
   //    1. lea D(%base,%index,1)   -> lea D(,%index,2)
@@ -969,6 +998,7 @@ bool FixupLEAsLegacy::runOnMachineFunction(MachineFunction &MF) {
 
 PreservedAnalyses X86FixupLEAsPass::run(MachineFunction &MF,
                                         MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   ProfileSummaryInfo *PSI =
       MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
           .getCachedResult<ProfileSummaryAnalysis>(

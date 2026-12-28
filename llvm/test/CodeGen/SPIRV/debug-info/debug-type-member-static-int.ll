@@ -1,11 +1,12 @@
 ; RUN: llc --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s
+; RUN: %if spirv-tools %{ llc --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
 ; struct S { static int inst; }; int S::inst;
 ; The declaration is the only link to S, so S must be emitted and must list inst.
 
-; CHECK-DAG: [[M:%[0-9]+]] = {{.*}} DebugTypeMember
-; CHECK-DAG: DebugTypeComposite {{.*}} [[M]]
-; CHECK-DAG: DebugGlobalVariable {{.*}} [[M]]
+; CHECK-DAG: %[[#M:]] = {{.*}} DebugTypeMember
+; CHECK-DAG: DebugTypeComposite {{.*}} %[[#M]]
+; CHECK-DAG: DebugGlobalVariable {{.*}} %[[#M]]
 
 target triple = "spirv64-unknown-unknown"
 

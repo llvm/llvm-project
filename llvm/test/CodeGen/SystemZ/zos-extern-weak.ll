@@ -12,12 +12,12 @@
 
 ; The last bytes of the ESD records: behavioral attributes 4-9 (binding
 ; strength 1 = weak in byte 4), name length and name.
+; ER wf:
+; CHECKOBJ: {{^[0-9a-f]+}} 01 04 20 00 00 00 00 02 a6 86
 ; PR wv (external data):
 ; CHECKOBJ: {{^[0-9a-f]+}} 01 04 24 00 00 00 00 02 a6 a5
 ; ER wf@indirect (external name wf, indirect reference):
 ; CHECKOBJ: {{^[0-9a-f]+}} 01 14 20 00 00 00 00 02 a6 86
-; ER wf:
-; CHECKOBJ: {{^[0-9a-f]+}} 01 04 20 00 00 00 00 02 a6 86
 
 @wv = extern_weak global i32
 

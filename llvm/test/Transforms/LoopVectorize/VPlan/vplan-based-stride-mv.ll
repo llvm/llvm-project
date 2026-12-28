@@ -1127,7 +1127,7 @@ exit:
 }
 
 
-; Interleave group with non-constant stride. Probabably doesn't make sense to
+; Interleave group with non-constant stride. Probably doesn't make sense to
 ; speculate the stride here (as a heuristic).
 define void @strided_interleave(ptr noalias %p.out, ptr %p, i64 %stride) {
 ; CHECK-LABEL: VPlan for loop in 'strided_interleave'
@@ -3713,6 +3713,7 @@ exit:
   ret void
 }
 
+; SimplifyQuery detects some cases that ScalarEvolution alone can't.
 define void @predicate_simplification_unknown_to_scev(ptr noalias %out, ptr %p, ptr align 8 %ap, i64 %n) {
 ; CHECK-LABEL: VPlan for loop in 'predicate_simplification_unknown_to_scev'
 ; CHECK:  VPlan ' for UF>=1' {
@@ -4055,6 +4056,7 @@ loop:
 exit:
   ret void
 }
+
 define i64 @stride_used_by_recurrences(ptr noalias %a, ptr noalias %b, i64 %stride, i64 %n, i64 %tc) {
 ; CHECK-LABEL: VPlan for loop in 'stride_used_by_recurrences'
 ; CHECK:  VPlan ' for UF>=1' {

@@ -818,6 +818,15 @@ TEST_F(ScudoWrappersCDeathTest, MallocDisableDeadlock) {
 
 // Only implmented on linux based OSes.
 #if SCUDO_LINUX || SCUDO_ANDROID || SCUDO_TRUSTY
+#if SCUDO_ANDROID || SCUDO_TRUSTY
+// On Android and Trusty, it will always display a description string.
+#define ERROR_DESC_STRING "\\(error desc=.*\\)"
+#else
+// Elsewhere the description is only available with glibc >= 2.32 (at the
+// runtime's build time), otherwise the errno value is printed.
+#define ERROR_DESC_STRING "\\((error desc=.*|errno=.*)\\)"
+#endif
+
 // Reporting a map failure must not allocate, as it can happen while the
 // allocator holds its own locks, e.g. when the initial reservation fails under
 // a low RLIMIT_AS. glibc's strerror() allocates (through gettext), which used
@@ -831,9 +840,10 @@ TEST_F(ScudoWrappersCDeathTest, ReportMapErrorDoesNotAllocate) {
         errno = ENOMEM;
         scudo::reportMapError(1U << 20);
       },
-      "Scudo ERROR: internal map failure \\(error desc=.*\\) requesting "
-      "1024KB");
+      "Scudo ERROR: internal map failure " ERROR_DESC_STRING
+      " requesting 1024KB");
 }
+#undef ERROR_DESC_STRING
 #endif
 
 TEST_F(ScudoWrappersCTest, MallocInfo) {
