@@ -875,10 +875,9 @@ static void *DFsanThreadStartFunc(void *arg) {
   return t->ThreadStart();
 }
 
-static int dfsan_pthread_create(pthread_t *thread, const pthread_attr_t *attr,
-                                void *start_routine, void *arg,
-                                dfsan_label *ret_label,
-                                bool track_origins = false) {
+static int dfsan_pthread_create(pthread_t* thread, const pthread_attr_t* attr,
+                                void* start_routine, void* arg,
+                                dfsan_label* ret_label) {
   pthread_attr_t myattr;
   if (!attr) {
     pthread_attr_init(&myattr);
@@ -888,8 +887,7 @@ static int dfsan_pthread_create(pthread_t *thread, const pthread_attr_t *attr,
   // Ensure that the thread stack is large enough to hold all TLS data.
   AdjustStackSize((void *)(const_cast<pthread_attr_t *>(attr)));
 
-  DFsanThread *t =
-      DFsanThread::Create((thread_callback_t)start_routine, arg, track_origins);
+  DFsanThread* t = DFsanThread::Create((thread_callback_t)start_routine, arg);
   ScopedBlockSignals block(&t->starting_sigset_);
   int res = pthread_create(thread, attr, DFsanThreadStartFunc, t);
 
@@ -914,8 +912,7 @@ SANITIZER_INTERFACE_ATTRIBUTE int __dfso_pthread_create(
     dfsan_label *ret_label, dfsan_origin thread_origin,
     dfsan_origin attr_origin, dfsan_origin start_routine_origin,
     dfsan_origin arg_origin, dfsan_origin *ret_origin) {
-  return dfsan_pthread_create(thread, attr, start_routine, arg, ret_label,
-                              true);
+  return dfsan_pthread_create(thread, attr, start_routine, arg, ret_label);
 }
 
 SANITIZER_INTERFACE_ATTRIBUTE int __dfsw_pthread_join(pthread_t thread,
