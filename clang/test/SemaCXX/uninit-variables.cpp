@@ -21,6 +21,7 @@ void unevaluated_tests() {
   int x;
   (void)sizeof(x);
   (void)typeid(x);
+  (void)noexcept(x + 1); // Unlike a plain 'x', this reads 'x'.
 }
 
 // Warn for glvalue arguments to typeid whose type is polymorphic.
