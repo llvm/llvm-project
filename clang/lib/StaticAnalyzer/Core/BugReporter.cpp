@@ -2855,8 +2855,12 @@ shouldSuppressLikelyFalsePositives(const ExplodedNode *N,
   // the user's fault, we currently don't report them very well, and
   // Note that this will not help for any other data structure libraries, like
   // TR1, Boost, or llvm/ADT.
-  if (Options.ShouldSuppressFromCXXStandardLibrary)
-    return true;
+  // Bugs inside transparent classes are usually caused by their callers.
+  if (Options.ShouldSuppressFromCXXStandardLibrary) {
+    const auto *MD = dyn_cast<CXXMethodDecl>(D);
+    if (!MD || !ExprEngine::isTransparentCXXClass(MD->getParent()))
+      return true;
+  }
 
   // If the complete 'std' suppression is not enabled, suppress reports
   // from the 'std' namespace that are known to produce false positives.

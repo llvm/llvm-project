@@ -21,6 +21,8 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicExtent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/EntryPointStats.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/SaveAndRestore.h"
@@ -973,6 +975,12 @@ static bool isContainerClass(const ASTContext &Ctx, const CXXRecordDecl *RD) {
          hasMember(Ctx, RD, "iterator_category");
 }
 
+bool ExprEngine::isTransparentCXXClass(const CXXRecordDecl *RD) {
+  static constexpr llvm::StringLiteral TransparentStdClasses[] = {"span"};
+  return RD && RD->getIdentifier() && RD->isInStdNamespace() &&
+         llvm::is_contained(TransparentStdClasses, RD->getName());
+}
+
 /// Returns true if the given function refers to a method of a C++ container
 /// or iterator.
 ///
@@ -1030,7 +1038,8 @@ bool ExprEngine::mayInlineDecl(AnalysisDeclContext *CalleeADC) const {
       // like C++ containers.
       if (!Opts.MayInlineCXXContainerMethods)
         if (!AMgr.isInCodeFile(FD->getLocation()))
-          if (isContainerMethod(Ctx, FD))
+          if (isContainerMethod(Ctx, FD) &&
+              !isTransparentCXXClass(cast<CXXMethodDecl>(FD)->getParent()))
             return false;
 
       // Conditionally control the inlining of the destructor of C++ shared_ptr.

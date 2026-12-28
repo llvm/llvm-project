@@ -53,6 +53,7 @@ class CXXCatchStmt;
 class CXXConstructExpr;
 class CXXDeleteExpr;
 class CXXNewExpr;
+class CXXRecordDecl;
 class CXXThisExpr;
 class Decl;
 class DeclStmt;
@@ -985,6 +986,10 @@ public:
   [[nodiscard]] static bool hasMoreIteration(ProgramStateRef State,
                                              const ObjCForCollectionStmt *O,
                                              const StackFrame *SF);
+
+  /// Transparent classes look like containers, but have no internal invariants
+  /// we could model wrong, so their methods are safe to inline.
+  static bool isTransparentCXXClass(const CXXRecordDecl *RD);
 
 private:
   /// Assuming we construct an array of non-POD types, this method allows us
