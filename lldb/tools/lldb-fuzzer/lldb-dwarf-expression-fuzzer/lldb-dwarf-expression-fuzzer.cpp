@@ -18,7 +18,6 @@
 
 using namespace lldb;
 using namespace lldb_private;
-using namespace lldb_private::plugin::dwarf;
 using namespace lldb_fuzzer;
 
 extern "C" int LLVMFuzzerInitialize(int *argc, char ***argv) {
@@ -29,7 +28,8 @@ extern "C" int LLVMFuzzerInitialize(int *argc, char ***argv) {
 }
 
 static void Evaluate(llvm::ArrayRef<uint8_t> expr,
-                     lldb::ModuleSP module_sp = {}, DWARFUnit *unit = nullptr,
+                     lldb::ModuleSP module_sp = {},
+                     const DWARFExpression::Delegate *unit = nullptr,
                      ExecutionContext *exe_ctx = nullptr) {
   DataExtractor extractor(expr.data(), expr.size(), lldb::eByteOrderLittle,
                           /*addr_size*/ 4);
@@ -52,7 +52,8 @@ public:
 
   size_t ReadMemory(const Address &addr, void *dst, size_t dst_len,
                     Status &error, bool force_live_memory = false,
-                    lldb::addr_t *load_addr_ptr = nullptr) override {
+                    lldb::addr_t *load_addr_ptr = nullptr,
+                    bool *did_read_live_memory = nullptr) override {
     std::memcpy(dst, m_data.data(), m_data.size());
     return m_data.size();
   }
