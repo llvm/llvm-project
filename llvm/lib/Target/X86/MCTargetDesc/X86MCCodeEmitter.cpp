@@ -231,7 +231,9 @@ private:
     support::endian::write64le(P, Val);
     return P + Size;
   }
+  /// Emit segment override opcode prefix as needed.
   uint8_t *emitSegmentOverridePrefix(uint8_t *P, unsigned SegOperand) const {
+    // Check for explicit segment override on memory operand.
     if (MCRegister Reg = getReg(SegOperand))
       return emitByte(P, X86::getSegmentOverridePrefixForReg(Reg));
     return P;
@@ -367,7 +369,7 @@ EncodingInfo::EncodingInfo(const MCInstrDesc &Desc)
   bool HasVEX_4V = TSFlags & X86II::VEX_4V;
   if (X86II::hasNewDataDest(TSFlags)) {
     VVVV = Op++;
-    HasVEX_4V = false;
+    HasVEX_4V = false; // NDD implies VEX_4V, consumed here.
   }
   auto SetMem = [&]() {
     Mem = Op;
@@ -387,6 +389,12 @@ EncodingInfo::EncodingInfo(const MCInstrDesc &Desc)
   };
 
   const uint64_t Form = TSFlags & X86II::FormMask;
+  // Each row lists the fields in MCInst operand order, e.g. for MRMSrcReg:
+  //   dst(ModRM.reg), mask(EVEX.aaa), src1(VEX.vvvv), src2(ModRM.r/m),
+  //   src3(imm8[7:4])
+  // where the Set* fields are present only if TSFlags says so. An NDD
+  // destination (VEX.vvvv) comes before all of them. In the FMA4 *Op4 forms,
+  // imm8[7:4] comes before ModRM.r/m.
   // clang-format off
   switch (Form) {
   default:
@@ -696,9 +704,13 @@ uint8_t *InstEncoder::emitMemModRMByte(uint8_t *P, unsigned RegOpcodeField,
     }
   }
 
+  // The most general encoding is [REG+disp32]. Displacement may be 0 for [EBP],
+  // [R13], [R21], [R29] case if {disp32} pseudo prefix prevents using disp8.
   unsigned Mod = 2;
   int ImmOffset = 0;
   if (!BaseReg) {
+    // If there is no base register, we emit the special case SIB byte with
+    // MOD=0, BASE=5, to JUST get the index, scale, and displacement.
     Mod = 0;
   } else if (Disp.isImm() && Disp.getImm() == 0 && AllowNoDisp &&
              // Base reg can't be EBP/RBP/R13/R21/R29 as that would end up with
@@ -706,6 +718,7 @@ uint8_t *InstEncoder::emitMemModRMByte(uint8_t *P, unsigned RegOpcodeField,
              // that indicates no base when mod=0. For these cases we'll emit a
              // 0 displacement instead.
              BaseRegNo != N86::EBP) {
+    // Emit no displacement ModR/M byte
     Mod = 0;
   } else if (Disp.isImm() && AllowDisp8 &&
              X86II::isDispOrCDisp8(TSFlags, Disp.getImm(), &ImmOffset)) {
@@ -716,19 +729,21 @@ uint8_t *InstEncoder::emitMemModRMByte(uint8_t *P, unsigned RegOpcodeField,
   }
 
   if (HasSIB) {
+    // We need a SIB byte, so start by outputting the ModR/M byte first
     assert(IndexReg != X86::ESP && IndexReg != X86::RSP &&
            "Cannot use ESP as index reg!");
+    // Calculate what the SS field value should be...
     static const unsigned SSTable[] = {~0U, 0, 1, ~0U, 2, ~0U, ~0U, ~0U, 3};
     unsigned SS = SSTable[Scale.getImm()];
     P = emitByte(P, modRMByte(Mod, RegOpcodeField, 4));
-    // If there is no base register, we emit the special case SIB byte with
-    // MOD=0, BASE=5, to JUST get the index, scale, and displacement.
+    // SIB byte is in the same format as the modRMByte.
     P = emitByte(
         P, modRMByte(SS, IndexReg ? IndexEnc & 7 : 4, BaseReg ? BaseRegNo : 5));
   } else {
     P = emitByte(P, modRMByte(Mod, RegOpcodeField, BaseRegNo));
   }
 
+  // Do we need to output a displacement?
   if (Mod == 1) {
     P = emitConstant(P, Disp.getImm() + ImmOffset, 1);
   } else if (Mod == 2 || !BaseReg) {
@@ -745,7 +760,18 @@ static bool isHighByteReg(MCRegister Reg) {
   return Reg == X86::AH || Reg == X86::BH || Reg == X86::CH || Reg == X86::DH;
 }
 
-// Emit XOP, VEX2, VEX3 or EVEX prefix.
+// AVX instructions are encoded using an encoding scheme that combines
+// prefix bytes, opcode extension field, operand encoding fields, and vector
+// length encoding capability into a new prefix, referred to as VEX.
+
+// The majority of the AVX-512 family of instructions (operating on
+// 512/256/128-bit vector register operands) are encoded using a new prefix
+// (called EVEX).
+
+// XOP is a revised subset of what was originally intended as SSE5. It was
+// changed to be similar but not overlapping with AVX.
+
+/// Emit XOP, VEX2, VEX3 or EVEX prefix.
 uint8_t *InstEncoder::emitVEXOpcodePrefix(uint8_t *P) const {
   assert(!(TSFlags & X86II::LOCK) && "Can't have LOCK VEX.");
 #ifndef NDEBUG
@@ -759,9 +785,11 @@ uint8_t *InstEncoder::emitVEXOpcodePrefix(uint8_t *P) const {
   static_assert(X86II::PD >> X86II::OpPrefixShift == 1 &&
                 X86II::XS >> X86II::OpPrefixShift == 2 &&
                 X86II::XD >> X86II::OpPrefixShift == 3);
+  // 0: none, 1: 66, 2: F3, 3: F2
   const unsigned VEX_PP =
       (TSFlags & X86II::OpPrefixMask) >> X86II::OpPrefixShift;
   // Indexed by the OpMap field: OB, TB, T8, TA, XOP8-XOPA, ThreeDNow, T_MAP4-7.
+  // TB, T8 and TA imply the leading opcode bytes 0F, 0F 38 and 0F 3A.
   static const uint8_t MapTable[16] = {0, 1, 2, 3, 8, 9, 10, 0, 4, 5, 6, 7};
   const unsigned VEX_5M =
       MapTable[(TSFlags & X86II::OpMapMask) >> X86II::OpMapShift];
@@ -778,6 +806,7 @@ uint8_t *InstEncoder::emitVEXOpcodePrefix(uint8_t *P) const {
     X = B2 ? 0 : RMEnc >> 4 & 1;
   } else {
     X = IndexEnc >> 3 & 1;
+    // Index can be a vector register while X2 is used to extend GPR only.
     if (X86II::isApxExtendedReg(IndexReg))
       X2 = 1;
     else // Only needed with VSIB which don't use VVVV.
@@ -815,6 +844,7 @@ uint8_t *InstEncoder::emitVEXOpcodePrefix(uint8_t *P) const {
   const unsigned LastPayload = Not4V | VEX_L << 2 | VEX_PP;
   switch (TSFlags & X86II::EncodingMask) {
   case X86II::VEX:
+    // VEX2 has no W, X, B or map field and implies map 0F.
     if (!(W | X | B) && VEX_5M == 1 && !(MI.getFlags() & X86::IP_USE_VEX3)) {
       P = emitByte(P, 0xC5);
       return emitByte(P, NotR | LastPayload);
@@ -837,17 +867,19 @@ uint8_t *InstEncoder::emitVEXOpcodePrefix(uint8_t *P) const {
   llvm_unreachable("Not a VEX, XOP or EVEX encoding");
 }
 
-// Emit the operand size, LOCK, NOTRACK, mandatory, and REX/REX2 prefixes and
-// the escape bytes.
+/// Emit all instruction prefixes prior to the opcode.
 uint8_t *InstEncoder::emitOpcodePrefix(uint8_t *P) {
   // OpSize32 needs a prefix only in 16-bit mode.
   if (HasRarePrefix || TSFlags & (X86II::OpSize16 | X86II::OpPrefixMask) ||
       STI.hasFeature(X86::Is16Bit)) {
+    // Emit the operand size opcode prefix as needed.
     if ((TSFlags & X86II::OpSizeMask) ==
         (STI.hasFeature(X86::Is16Bit) ? X86II::OpSize32 : X86II::OpSize16))
       P = emitByte(P, 0x66);
+    // Emit the LOCK opcode prefix.
     if (TSFlags & X86II::LOCK || MI.getFlags() & X86::IP_HAS_LOCK)
       P = emitByte(P, 0xF0);
+    // Emit the NOTRACK opcode prefix.
     if (TSFlags & X86II::NOTRACK || MI.getFlags() & X86::IP_HAS_NOTRACK)
       P = emitByte(P, 0x3E);
     switch (TSFlags & X86II::OpPrefixMask) {
@@ -863,8 +895,12 @@ uint8_t *InstEncoder::emitOpcodePrefix(uint8_t *P) {
     }
   }
 
+  // Emit REX prefix which specifies
+  //   1) 64-bit instructions,
+  //   2) non-default operand size, and
+  //   3) use of X86-64 extended registers.
   if (Is64Bit) {
-    // SPL, BPL, SIL, and DIL require a REX prefix.
+    // If it accesses SPL, BPL, SIL, or DIL, then it requires a REX prefix.
     bool ForceREX = X86II::isX86_64NonExtLowByteReg(Reg) ||
                     X86II::isX86_64NonExtLowByteReg(RM) ||
                     MI.getFlags() & X86::IP_USE_REX;
@@ -886,8 +922,9 @@ uint8_t *InstEncoder::emitOpcodePrefix(uint8_t *P) {
     const unsigned WRXB = ((TSFlags & X86II::REX_W) != 0) << 3 |
                           (RegEnc >> 3 & 1) << 2 | (IndexEnc >> 3 & 1) << 1 |
                           (RMEnc >> 3 & 1);
-    // An opcode in map 1 does not select REX2 for its M bit: REX2 needs APX and
-    // is longer than 0F.
+    // Not M bit here by intention b/c
+    // 1. No guarantee that REX2 is supported by arch w/o explict EGPR
+    // 2. REX2 is longer than 0FH
     if (((RegEnc | IndexEnc | RMEnc) & 16) ||
         (TSFlags & X86II::ExplicitOpPrefixMask) == X86II::ExplicitREX2Prefix ||
         MI.getFlags() & X86::IP_USE_REX2) {
@@ -909,7 +946,7 @@ uint8_t *InstEncoder::emitOpcodePrefix(uint8_t *P) {
 
   // 0x0F escape code must be emitted just before the opcode.
   switch (TSFlags & X86II::OpMapMask) {
-  case X86II::TB:
+  case X86II::TB: // Two-byte opcode map
     // Encoded by M bit in REX2
     if (Kind == REX2)
       break;
@@ -917,11 +954,11 @@ uint8_t *InstEncoder::emitOpcodePrefix(uint8_t *P) {
   case X86II::ThreeDNow: // 0F 0F, second 0F emitted by emitBody.
     P = emitByte(P, 0x0F);
     break;
-  case X86II::T8:
+  case X86II::T8: // 0F 38
     P = emitByte(P, 0x0F);
     P = emitByte(P, 0x38);
     break;
-  case X86II::TA:
+  case X86II::TA: // 0F 3A
     P = emitByte(P, 0x0F);
     P = emitByte(P, 0x3A);
     break;
@@ -933,11 +970,14 @@ uint8_t *InstEncoder::emitOpcodePrefix(uint8_t *P) {
 // string or moffs operand.
 uint8_t *InstEncoder::emitRarePrefix(uint8_t *P) const {
   int MemoryOperand = Info.Mem != NoOperand ? Info.Mem : -1;
+  // Emit the repeat opcode prefix as needed.
   unsigned Flags = MI.getFlags();
   if (TSFlags & X86II::REP || Flags & X86::IP_HAS_REPEAT)
     P = emitByte(P, 0xF3);
   if (Flags & X86::IP_HAS_REPEAT_NE)
     P = emitByte(P, 0xF2);
+
+  // Emit the address size opcode prefix as needed.
   if (X86_MC::needsAddressSizeOverride(MI, STI, MemoryOperand, TSFlags) ||
       Flags & X86::IP_HAS_AD_SIZE)
     P = emitByte(P, 0x67);
@@ -946,22 +986,26 @@ uint8_t *InstEncoder::emitRarePrefix(uint8_t *P) const {
   default:
     break;
   case X86II::RawFrmDstSrc:
+    // Emit segment override opcode prefix as needed (not for %ds).
     if (getReg(2) != X86::DS)
       P = emitSegmentOverridePrefix(P, 2);
     break;
   case X86II::RawFrmSrc:
+    // Emit segment override opcode prefix as needed (not for %ds).
     if (getReg(1) != X86::DS)
       P = emitSegmentOverridePrefix(P, 1);
     break;
   case X86II::RawFrmMemOffs:
+    // Emit segment override opcode prefix as needed.
     P = emitSegmentOverridePrefix(P, 1);
     break;
   }
   return P;
 }
 
-// Emit the prefixes and the escape bytes.
+/// Emit all instruction prefixes.
 uint8_t *InstEncoder::emitPrefix(uint8_t *P) {
+  // Emit the memory operand's segment override opcode prefix as needed.
   if (Info.Mem != NoOperand)
     P = emitSegmentOverridePrefix(P, Info.Mem + X86::AddrSegmentReg);
   // In 64-bit mode, a 64-bit base register alone needs no address size prefix.
@@ -970,6 +1014,8 @@ uint8_t *InstEncoder::emitPrefix(uint8_t *P) {
                          !MRI.getRegClass(X86::GR64RegClassID).contains(RM))))
     P = emitRarePrefix(P);
 
+  // REX prefix is optional, but if used must be immediately before the opcode
+  // Encoding type for this instruction.
   if (TSFlags & X86II::EncodingMask)
     return emitVEXOpcodePrefix(P);
   return emitOpcodePrefix(P);
