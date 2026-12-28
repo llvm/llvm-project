@@ -73,7 +73,7 @@ LLVMInitializePowerPCTarget() {
   initializePPCBranchCoalescingPass(PR);
   initializePPCBoolRetToIntLegacyPass(PR);
   initializePPCPreEmitPeepholePass(PR);
-  initializePPCTLSDynamicCallPass(PR);
+  initializePPCTLSDynamicCallLegacyPass(PR);
   initializePPCMIPeepholePass(PR);
   initializePPCLowerMASSVEntriesPass(PR);
   initializePPCGenScalarMASSEntriesLegacyPass(PR);
@@ -465,7 +465,7 @@ void PPCPassConfig::addPreRegAlloc() {
 
   // FIXME: We probably don't need to run these for -fPIE.
   if (getPPCTargetMachine().isPositionIndependent())
-    addPass(createPPCTLSDynamicCallPass());
+    addPass(createPPCTLSDynamicCallLegacyPass());
   if (CLOpts.extra_toc_reg_deps)
     addPass(createPPCTOCRegDepsLegacyPass());
 }

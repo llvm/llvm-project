@@ -694,6 +694,30 @@ struct OmpArgumentListParser {
   }
 };
 
+static OmpMapperSpecifier ConstructOmpMapperSpecifier(
+    std::optional<Name> &&mapperName, TypeSpec &&typeSpec, Name &&varName) {
+  // If a name is present, parse: name ":" typeSpec "::" name
+  // This matches the syntax: <mapper-name> : <type-spec> :: <variable-name>
+  if (mapperName.has_value() && mapperName->source != "default") {
+    return OmpMapperSpecifier{
+        mapperName->ToString(), std::move(typeSpec), std::move(varName)};
+  }
+  // If the name is missing, use the DerivedTypeSpec name to construct the
+  // default mapper name.
+  // This matches the syntax: <type-spec> :: <variable-name>
+  if (auto *derived = std::get_if<DerivedTypeSpec>(&typeSpec.u)) {
+    return OmpMapperSpecifier{
+        std::get<Name>(derived->t).ToString() + llvm::omp::OmpDefaultMapperName,
+        std::move(typeSpec), std::move(varName)};
+  }
+  return OmpMapperSpecifier{std::string(llvm::omp::OmpDefaultMapperName),
+      std::move(typeSpec), std::move(varName)};
+}
+
+// mapper-specifier
+TYPE_PARSER(applyFunction<OmpMapperSpecifier>(ConstructOmpMapperSpecifier,
+    maybe(name / ":" / !":"_tok), typeSpec / "::", name))
+
 // 2.15.3.6 REDUCTION (reduction-identifier: variable-name-list)
 TYPE_PARSER(construct<OmpReductionIdentifier>(Parser<DefinedOperator>{}) ||
     construct<OmpReductionIdentifier>(Parser<ProcedureDesignator>{}))
@@ -2655,30 +2679,6 @@ TYPE_PARSER(sourced(construct<OmpDeclareTargetDirective>(
     predicated(Parser<OmpDirectiveName>{},
         IsDirective(llvm::omp::Directive::OMPD_declare_target)) >=
     OmpDirectiveSpecificationParser{})))
-
-static OmpMapperSpecifier ConstructOmpMapperSpecifier(
-    std::optional<Name> &&mapperName, TypeSpec &&typeSpec, Name &&varName) {
-  // If a name is present, parse: name ":" typeSpec "::" name
-  // This matches the syntax: <mapper-name> : <type-spec> :: <variable-name>
-  if (mapperName.has_value() && mapperName->ToString() != "default") {
-    return OmpMapperSpecifier{
-        mapperName->ToString(), std::move(typeSpec), std::move(varName)};
-  }
-  // If the name is missing, use the DerivedTypeSpec name to construct the
-  // default mapper name.
-  // This matches the syntax: <type-spec> :: <variable-name>
-  if (DerivedTypeSpec * derived{std::get_if<DerivedTypeSpec>(&typeSpec.u)}) {
-    return OmpMapperSpecifier{
-        std::get<Name>(derived->t).ToString() + llvm::omp::OmpDefaultMapperName,
-        std::move(typeSpec), std::move(varName)};
-  }
-  return OmpMapperSpecifier{std::string(llvm::omp::OmpDefaultMapperName),
-      std::move(typeSpec), std::move(varName)};
-}
-
-// mapper-specifier
-TYPE_PARSER(applyFunction<OmpMapperSpecifier>(ConstructOmpMapperSpecifier,
-    maybe(name / ":" / !":"_tok), typeSpec / "::", name))
 
 // OpenMP 5.2: 5.8.8 Declare Mapper Construct
 TYPE_PARSER(sourced(construct<OmpDeclareMapperDirective>(

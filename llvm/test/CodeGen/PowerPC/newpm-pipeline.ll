@@ -1,15 +1,15 @@
 ; RUN: llc -enable-new-pm -mtriple=powerpc64 -O0 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O0
+; RUN:   | FileCheck %s --check-prefixes=O0,O0-PIC
 ; RUN: llc -enable-new-pm -mtriple=powerpc64 -O3 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O3
+; RUN:   | FileCheck %s --check-prefixes=O3,O3-PIC
 ; RUN: llc -enable-new-pm -mtriple=powerpc64le -O0 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=O0
 ; RUN: llc -enable-new-pm -mtriple=powerpc64le -O3 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=O3
 ; RUN: llc -enable-new-pm -mtriple=powerpc64-ibm-aix -O0 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O0
+; RUN:   | FileCheck %s --check-prefixes=O0,O0-PIC
 ; RUN: llc -enable-new-pm -mtriple=powerpc64-ibm-aix -O3 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O3
+; RUN:   | FileCheck %s --check-prefixes=O3,O3-PIC
 
 ; O0: require<MachineModuleAnalysis>
 ; O0-NEXT: require<profile-summary>
@@ -41,6 +41,7 @@
 ; O0-NEXT:     ppc-vsx-wacc-copy
 ; O0-NEXT:     finalize-isel
 ; O0-NEXT:     localstackalloc
+; O0-PIC-NEXT:     ppc-tls-dynamic-call
 ; O0-NEXT:     ppc-toc-reg-deps
 ; O0-NEXT:     phi-node-elimination
 ; O0-NEXT:     regallocfast
@@ -123,6 +124,7 @@
 ; O3-NEXT:     peephole-opt
 ; O3-NEXT:     dead-mi-elimination
 ; O3-NEXT:     dead-mi-elimination
+; O3-PIC-NEXT:     ppc-tls-dynamic-call
 ; O3-NEXT:     ppc-toc-reg-deps
 ; O3-NEXT:     detect-dead-lanes
 ; O3-NEXT:     init-undef

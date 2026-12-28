@@ -560,7 +560,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
         .widenScalarToNextPow2(0)
         .clampScalar(0, sXLen, sDoubleXLen);
 
-    getActionDefinitionsBuilder({G_SMULH, G_UMULH}).lowerFor({sXLen});
+    getActionDefinitionsBuilder({G_SMULH, G_UMULH})
+        .lowerIf(scalarNarrowerThan(0, XLen + 1));
 
     getActionDefinitionsBuilder({G_SMULO, G_UMULO})
         .minScalar(0, sXLen)
@@ -999,8 +1000,9 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .clampScalar(0, sXLen, sXLen)
       .lower();
 
-  getActionDefinitionsBuilder(
-      {G_ATOMICRMW_MAX, G_ATOMICRMW_MIN, G_ATOMICRMW_UMAX, G_ATOMICRMW_UMIN})
+  getActionDefinitionsBuilder({G_ATOMICRMW_MAX, G_ATOMICRMW_MIN,
+                               G_ATOMICRMW_UMAX, G_ATOMICRMW_UMIN,
+                               G_ATOMICRMW_NAND})
       .legalFor(ST.hasStdExtZalrsc(), {{sXLen, p0}})
       .clampScalar(0, sXLen, sXLen)
       .unsupported();
@@ -1152,6 +1154,7 @@ bool RISCVLegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
   case Intrinsic::riscv_masked_atomicrmw_xchg:
   case Intrinsic::riscv_masked_atomicrmw_max:
   case Intrinsic::riscv_masked_atomicrmw_min:
+  case Intrinsic::riscv_masked_atomicrmw_nand:
   case Intrinsic::riscv_masked_atomicrmw_umax:
   case Intrinsic::riscv_masked_atomicrmw_umin:
   case Intrinsic::riscv_masked_cmpxchg:

@@ -20,6 +20,7 @@
 #include "llvm/Analysis/StaticDataProfileInfo.h"
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/AsmPrinterAnalysis.h"
+#include "llvm/CodeGen/BBSections.h"
 #include "llvm/CodeGen/BranchFoldingPass.h"
 #include "llvm/CodeGen/CFIFixup.h"
 #include "llvm/CodeGen/CodeGenPrepare.h"
@@ -41,6 +42,7 @@
 #include "llvm/CodeGen/IndirectBrExpand.h"
 #include "llvm/CodeGen/InitUndef.h"
 #include "llvm/CodeGen/InlineAsmPrepare.h"
+#include "llvm/CodeGen/InsertCodePrefetch.h"
 #include "llvm/CodeGen/InterleavedAccess.h"
 #include "llvm/CodeGen/InterleavedLoadCombine.h"
 #include "llvm/CodeGen/LiveDebugValuesPass.h"
@@ -168,6 +170,9 @@ CodeGenPassBuilder::CodeGenPassBuilder(TargetMachine &TM,
 
   if (Opt.EnableGlobalISelAbort)
     TM.Options.GlobalISelAbort = *Opt.EnableGlobalISelAbort;
+
+  if (Opt.FunctionSplitting)
+    TM.Options.FunctionSplitting = *Opt.FunctionSplitting;
 
   if (Opt.EnableRegAllocFastTied != cl::boolOrDefault::BOU_UNSET)
     TM.setEnableTiedFastRegAlloc(Opt.EnableRegAllocFastTied ==
@@ -816,6 +821,18 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
     addMachineFunctionPass(StaticDataSplitterPass(), PMW);
     flushFPMsToMPM(PMW);
     addModulePass(StaticDataAnnoatorPass(), PMW);
+  }
+
+  const bool SplitFunctionsWithPGO =
+      TM.Options.FunctionSplitting == FunctionSplittingMode::All;
+  const bool RunBBSections =
+      TM.getBBSectionsType() != llvm::BasicBlockSection::None ||
+      SplitFunctionsWithPGO;
+  if (RunBBSections) {
+    if (TM.getBBSectionsType() == llvm::BasicBlockSection::List &&
+        !Opt.BasicBlockSectionMatchInfer)
+      addMachineFunctionPass(InsertCodePrefetchPass(), PMW);
+    addMachineFunctionPass(BBSectionsPass(SplitFunctionsWithPGO), PMW);
   }
 
   addPostBBSections(PMW);
