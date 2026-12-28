@@ -60,7 +60,9 @@ template<int> struct BADKN;
 
 
 // Kernel parameters cannot have an incomplete type if the kernel entry point
-// function is defined.
+// function is defined. This includes references to incomplete type which are
+// otherwise permitted for functions so long as the body of the function does
+// not require the definition.
 
 // expected-error@+2 {{variable has incomplete type 'incomplete'}}
 [[clang::sycl_kernel_entry_point(BADKN<1>)]]
@@ -226,22 +228,45 @@ void test_bad14(B14 b14, int i) {
 }
 
 
+// Lambda expressions passed as kernel arguments cannot capture arrays which
+// have an element type that contains a data member with a reference type.
+
+// expected-note@+1          {{within field of type 'B15' declared here}}
+struct B15 {
+  // expected-error@+1       {{'int &' cannot be used as the type of a kernel parameter}}
+  int &dm;
+};
+// expected-note-re@+3       {{within parameter 'k' of type 'const (lambda{{.*}}) &' declared here}}
+template<typename KN, typename KT>
+[[clang::sycl_kernel_entry_point(KN)]]
+void bad15(const KT &k) {}
+void test_bad15(int i) {
+  B15 b15[2] = {i, i};
+  // expected-note-re@+1     {{in instantiation of function template specialization 'bad15<BADKN<15>, (lambda{{.*}})>' requested here}}
+  bad15<BADKN<15>>(
+      // expected-note@+1    {{within capture 'b15' of lambda expression here}}
+      [=] {
+        (void)b15;
+      });
+}
+
+
 // Kernel parameters cannot directly or indirectly contain a data member with
 // a reference type declared in a dependent context.
 
-// expected-note@+2     {{within field of type 'Base15<int &>' declared here}}
+// expected-note@+2     {{within field of type 'Base16<int &>' declared here}}
 template<typename T>
-struct Base15 {
+struct Base16 {
   // expected-error@+1  {{'int &' cannot be used as the type of a kernel parameter}}
   T maybe_ref;
 };
-// expected-note@+3     {{within base class of type 'Base15<int &>' declared here}}
-// expected-note@+2     {{within field of type 'B15<int>' declared here}}
+// expected-note@+3     {{within base class of type 'Base16<int &>' declared here}}
+// expected-note@+2     {{within field of type 'B16<int>' declared here}}
 template<typename T>
-struct B15 : Base15<T&> {
+struct B16 : Base16<T&> {
   // expected-error@+1  {{'int &' cannot be used as the type of a kernel parameter}}
   T &ref;
 };
-// expected-note@+2    2{{within parameter 'b15' of type 'B15<int>' declared here}}
-[[clang::sycl_kernel_entry_point(BADKN<15>)]]
-void bad15(B15<int> b15) {}
+// expected-note@+2    2{{within parameter 'b16' of type 'B16<int>' declared here}}
+[[clang::sycl_kernel_entry_point(BADKN<16>)]]
+void bad16(B16<int> b16) {}
