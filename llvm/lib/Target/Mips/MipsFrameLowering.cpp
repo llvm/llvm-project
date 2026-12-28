@@ -113,7 +113,7 @@ uint64_t MipsFrameLowering::estimateStackSize(const MachineFunction &MF) const {
 
   int64_t Size = 0;
 
-  // Iterate over fixed sized objects which are incoming arguments.
+  // Iterate over fixed objects which are incoming arguments.
   for (int I = MFI.getObjectIndexBegin(); I != 0; ++I)
     if (MFI.getObjectOffset(I) > 0)
       Size += MFI.getObjectSize(I);
