@@ -32,9 +32,9 @@
 #include "src/__support/macros/properties/cpu_features.h"
 
 #if defined(LIBC_TARGET_CPU_HAS_FPU_FLOAT) ||                                  \
-    !defined(LIBC_MATH_HAS_SMALL_TABLES)
+    !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS)
 #include "src/__support/FPUtil/sqrt.h"
-#endif // LIBC_TARGET_CPU_HAS_FPU_FLOAT || !LIBC_MATH_HAS_SMALL_TABLES
+#endif // LIBC_TARGET_CPU_HAS_FPU_FLOAT || !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
 #if !defined(LIBC_MATH_HAS_SMALL_TABLES) &&                                    \
     !defined(LIBC_MATH_HAS_INTERMEDIATE_COMP_IN_FLOAT)
@@ -585,7 +585,7 @@ check_exceptional_cases(float &x, float &y, int &ex, SignType &sign) {
   return cpp::nullopt;
 }
 
-#ifndef LIBC_MATH_HAS_SMALL_TABLES
+#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 // Check if x^y is an exact rounding boundary case (a 25-bit dyadic float,
 // which is either an exact 24-bit float or an exact halfway midpoint).
 //
@@ -700,7 +700,7 @@ LIBC_INLINE bool is_exact_rounding_boundary(float x, float y, uint32_t &exact_m,
     return true;
   }
 }
-#endif // !LIBC_MATH_HAS_SMALL_TABLES
+#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
 } // namespace powf_internal
 } // namespace math

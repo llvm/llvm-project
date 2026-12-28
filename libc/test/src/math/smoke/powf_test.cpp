@@ -351,6 +351,11 @@ public:
              0x1.6a0d6cp-127f, 0x1.6a0d6cp-127f},
             {0x1.038072p+0f, -0x1.968f44p+12f, 0x1.6a1d6p-128f,
              0x1.6a1d68p-128f, 0x1.6a1d6p-128f, 0x1.6a1d6p-128f},
+            // Exact results and an exact midpoint (62.5 * 2^-149):
+            {3.0f, 3.0f, 27.0f, 27.0f, 27.0f, 27.0f},
+            {9.0f, 2.5f, 243.0f, 243.0f, 243.0f, 243.0f},
+            {0x1.4p-48f, 3.0f, 0x1.fp-144f, 0x1.f8p-144f, 0x1.fp-144f,
+             0x1.fp-144f},
         };
         for (const auto &c : CASES) {
           volatile float vx = c.x;
