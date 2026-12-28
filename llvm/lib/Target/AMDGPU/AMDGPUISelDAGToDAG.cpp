@@ -671,7 +671,7 @@ void AMDGPUDAGToDAGISel::SelectBuildVector(SDNode *N, unsigned RegClassID) {
   // Select V_PK_MOV_B32 independently for each aligned pair of result lanes:
   // - Both elements must cross halves to save a copy.
   // - Skip vectors longer than four elements to avoid extra moves out of AGPRs.
-  if (IsGCN && Subtarget->hasPkMovB32() && N->isDivergent() &&
+  if (Subtarget->hasPkMovB32() && N->isDivergent() &&
       EltVT.getSizeInBits() == 32 && N->getNumOperands() == NumVectorElts) {
     SmallVector<SmallVector<SDValue, 9>, 2> PairOps(NumVectorElts / 2);
     bool AnyPacked = false;
