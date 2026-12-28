@@ -505,8 +505,9 @@ define void @cmyk6(i8 %r, i8 %g, i8 %b) {
 
 define <2 x i8> @umin_of_not_poison_elt_and_const(<2 x i8> %x) {
 ; CHECK-LABEL: @umin_of_not_poison_elt_and_const(
-; CHECK-NEXT:    [[TMP1:%.*]] = icmp ne <2 x i8> [[X:%.*]], <i8 -1, i8 poison>
-; CHECK-NEXT:    [[R:%.*]] = zext <2 x i1> [[TMP1]] to <2 x i8>
+; CHECK-NEXT:    [[NOTX:%.*]] = xor <2 x i8> [[X:%.*]], <i8 -1, i8 poison>
+; CHECK-NEXT:    [[C:%.*]] = icmp ult <2 x i8> [[X]], splat (i8 -2)
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i8> splat (i8 1), <2 x i8> [[NOTX]]
 ; CHECK-NEXT:    ret <2 x i8> [[R]]
 ;
   %notx = xor <2 x i8> %x, <i8 -1, i8 poison>
@@ -521,7 +522,8 @@ define <2 x i8> @smin_of_nots_poison_elt(<2 x i8> %x, <2 x i8> %y) {
 ; CHECK-NEXT:    [[NOTY:%.*]] = xor <2 x i8> [[Y:%.*]], splat (i8 -1)
 ; CHECK-NEXT:    call void @extra_use_vec(<2 x i8> [[NOTX]])
 ; CHECK-NEXT:    call void @extra_use_vec(<2 x i8> [[NOTY]])
-; CHECK-NEXT:    [[R:%.*]] = call <2 x i8> @llvm.smin.v2i8(<2 x i8> [[NOTX]], <2 x i8> [[NOTY]])
+; CHECK-NEXT:    [[C:%.*]] = icmp sgt <2 x i8> [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i8> [[NOTX]], <2 x i8> [[NOTY]]
 ; CHECK-NEXT:    ret <2 x i8> [[R]]
 ;
   %notx = xor <2 x i8> %x, <i8 -1, i8 poison>
@@ -539,7 +541,8 @@ define <2 x i8> @umax_of_nots_poison_elt(<2 x i8> %x, <2 x i8> %y) {
 ; CHECK-NEXT:    [[NOTY:%.*]] = xor <2 x i8> [[Y:%.*]], splat (i8 -1)
 ; CHECK-NEXT:    call void @extra_use_vec(<2 x i8> [[NOTX]])
 ; CHECK-NEXT:    call void @extra_use_vec(<2 x i8> [[NOTY]])
-; CHECK-NEXT:    [[R:%.*]] = call <2 x i8> @llvm.umax.v2i8(<2 x i8> [[NOTY]], <2 x i8> [[NOTX]])
+; CHECK-NEXT:    [[C:%.*]] = icmp ugt <2 x i8> [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i8> [[NOTY]], <2 x i8> [[NOTX]]
 ; CHECK-NEXT:    ret <2 x i8> [[R]]
 ;
   %notx = xor <2 x i8> %x, <i8 -1, i8 poison>
