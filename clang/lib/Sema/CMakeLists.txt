@@ -85,6 +85,13 @@ add_clang_library(clangSema
   SemaPseudoObject.cpp
   SemaRISCV.cpp
   SemaSafeCxx.cpp
+  SemaSafeCxxBorrowCheck.cpp
+  SemaSafeCxxInterface.cpp
+  SemaSafeCxxLifetime.cpp
+  SemaSafeCxxMatch.cpp
+  SemaSafeCxxOwnership.cpp
+  SemaSafeCxxPortability.cpp
+  SemaSafeCxxTypes.cpp
   SemaStmt.cpp
   SemaStmtAsm.cpp
   SemaStmtAttr.cpp
