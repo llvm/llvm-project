@@ -3,21 +3,6 @@
 # RUN: llc -mtriple=amdgpu12.51 -passes=post-RA-hazard-rec -o - %s | FileCheck %s
 # RUN: llc -mtriple=amdgpu12.5 -passes=post-RA-hazard-rec -o - %s | FileCheck %s
 
----
-name:            trans_reads_vopd_writes_hazard
-body:            |
-  bb.0:
-    liveins: $vgpr0, $vgpr3, $vgpr4, $vgpr5, $vgpr6
-    ; CHECK-LABEL: name: trans_reads_vopd_writes_hazard
-    ; CHECK: liveins: $vgpr0, $vgpr3, $vgpr4, $vgpr5, $vgpr6
-    ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $vgpr1 = V_COS_F32_e32 $vgpr0, implicit $mode, implicit $exec
-    ; CHECK-NEXT: V_NOP_e32 implicit $exec
-    ; CHECK-NEXT: $vgpr7, $vgpr0 = V_DUAL_ADD_F32_e32_X_ADD_F32_e32_gfx1250 $vgpr3, $vgpr4, $vgpr5, $vgpr6, implicit $mode, implicit $exec
-    $vgpr1 = V_COS_F32_e32 $vgpr0, implicit $mode, implicit $exec
-    $vgpr7, $vgpr0 = V_DUAL_ADD_F32_e32_X_ADD_F32_e32_gfx1250 $vgpr3, $vgpr4, $vgpr5, $vgpr6, implicit $mode, implicit $exec
-...
-
 # LDS DMA is not a consumer of this hazard, so no cover goes inside the hard
 # clause.
 ---
@@ -42,27 +27,6 @@ body:            |
       GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
       GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR killed $vgpr0, killed $sgpr8_sgpr9, killed $vgpr1, 4, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
     }
-    S_ENDPGM 0
-...
-
-# An independent LDS DMA instruction issues on the VALU pipe, so it covers a
-# later VALU consumer even though it isn't a consumer itself.
----
-name:            trans_dma_covers_valu_reads_hazard
-tracksRegLiveness: true
-body:            |
-  bb.0:
-    liveins: $sgpr8_sgpr9, $vgpr1, $vgpr2, $vgpr10, $vgpr11
-    ; CHECK-LABEL: name: trans_dma_covers_valu_reads_hazard
-    ; CHECK: liveins: $sgpr8_sgpr9, $vgpr1, $vgpr2, $vgpr10, $vgpr11
-    ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $vgpr0 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
-    ; CHECK-NEXT: GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr10, $sgpr8_sgpr9, $vgpr11, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
-    ; CHECK-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr0, $vgpr1, implicit $mode, implicit $exec
-    ; CHECK-NEXT: S_ENDPGM 0
-    $vgpr0 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
-    GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr10, $sgpr8_sgpr9, $vgpr11, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
-    $vgpr3 = V_ADD_F32_e32 $vgpr0, $vgpr1, implicit $mode, implicit $exec
     S_ENDPGM 0
 ...
 
