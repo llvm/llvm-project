@@ -1813,4 +1813,42 @@ exit:
   ret i32 %r
 }
 
+; The backedge is taken only for small inputs, so the previous sum fits
+; in i32 even though the final input can be large.
+define i32 @trunc_lshr_guarded(ptr %p) {
+; CHECK-LABEL: @trunc_lshr_guarded(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[PREV:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[WORDS:%.*]], [[LATCH:%.*]] ]
+; CHECK-NEXT:    [[X:%.*]] = load volatile i32, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[SMALL:%.*]] = icmp ult i32 [[X]], 1000
+; CHECK-NEXT:    br i1 [[SMALL]], label [[LATCH]], label [[EXIT:%.*]]
+; CHECK:       latch:
+; CHECK-NEXT:    [[SUM:%.*]] = add nuw nsw i32 [[X]], 3
+; CHECK-NEXT:    [[WORDS]] = lshr i32 [[SUM]], 2
+; CHECK-NEXT:    br label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i32 [[PREV]]
+;
+entry:
+  br label %loop
+
+loop:
+  %prev = phi i64 [ 0, %entry ], [ %words, %latch ]
+  %x = load volatile i32, ptr %p
+  %wide = zext i32 %x to i64
+  %sum = add i64 %wide, 3
+  %words = lshr i64 %sum, 2
+  %small = icmp ult i32 %x, 1000
+  br i1 %small, label %latch, label %exit
+
+latch:
+  br label %loop
+
+exit:
+  %r = trunc i64 %prev to i32
+  ret i32 %r
+}
+
 !0 = !{i32 0, i32 128}
