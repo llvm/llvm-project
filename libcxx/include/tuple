@@ -233,6 +233,7 @@ template <class... Types>
 #  include <__tuple/apply.h>
 #  include <__tuple/find_index.h>
 #  include <__tuple/ignore.h>
+#  include <__tuple/simple_tuple.h>
 #  include <__tuple/tuple_element.h>
 #  include <__tuple/tuple_like.h>
 #  include <__tuple/tuple_size.h>
@@ -247,12 +248,9 @@ template <class... Types>
 #  include <__type_traits/is_assignable.h>
 #  include <__type_traits/is_constructible.h>
 #  include <__type_traits/is_convertible.h>
-#  include <__type_traits/is_empty.h>
-#  include <__type_traits/is_final.h>
 #  include <__type_traits/is_implicitly_default_constructible.h>
 #  include <__type_traits/is_nothrow_assignable.h>
 #  include <__type_traits/is_nothrow_constructible.h>
-#  include <__type_traits/is_reference.h>
 #  include <__type_traits/is_relocatable.h>
 #  include <__type_traits/is_same.h>
 #  include <__type_traits/is_swappable.h>
@@ -321,182 +319,6 @@ template <__tuple_like _Tp>
 using __to_tuple_t _LIBCPP_NODEBUG = typename __to_tuple<_Tp>::type;
 #    endif // _LIBCPP_STD_VER >= 23
 
-// __tuple_leaf
-
-template <size_t _Ip, class _Hp, bool = is_empty<_Hp>::value && !__is_final_v<_Hp> >
-class __tuple_leaf;
-
-template <size_t _Ip, class _Hp, bool>
-class __tuple_leaf {
-public:
-  _Hp __value_;
-
-private:
-  template <class _Alloc, class... _Args>
-  constexpr __tuple_leaf(integral_constant<int, 0>, const _Alloc&, _Args&&... __args)
-      : __value_(std::forward<_Args>(__args)...) {}
-
-  template <class _Alloc, class... _Args>
-  constexpr __tuple_leaf(integral_constant<int, 1>, const _Alloc& __a, _Args&&... __args)
-      : __value_(allocator_arg_t(), __a, std::forward<_Args>(__args)...) {}
-
-  template <class _Alloc, class... _Args>
-  constexpr __tuple_leaf(integral_constant<int, 2>, const _Alloc& __a, _Args&&... __args)
-      : __value_(std::forward<_Args>(__args)..., __a) {}
-
-public:
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 __tuple_leaf& operator=(const __tuple_leaf&) = delete;
-
-  constexpr __tuple_leaf() noexcept(is_nothrow_default_constructible<_Hp>::value) : __value_() {
-    static_assert(!is_reference<_Hp>::value, "Attempted to default construct a reference element in a tuple");
-  }
-
-  template <class _Alloc>
-  constexpr __tuple_leaf(allocator_arg_t, const _Alloc& __alloc)
-      : __tuple_leaf(__uses_alloc_ctor<_Hp, _Alloc>(), __alloc) {
-    static_assert(!is_reference<_Hp>::value, "Attempted to default construct a reference element in a tuple");
-  }
-
-  template <class _Alloc, class _Arg>
-  constexpr __tuple_leaf(allocator_arg_t, const _Alloc& __alloc, _Arg&& __arg)
-      : __tuple_leaf(__uses_alloc_ctor<_Hp, _Alloc, _Arg>(), __alloc, std::forward<_Arg>(__arg)) {
-    static_assert(!__reference_constructs_from_temporary_v<_Hp, _Arg&&>,
-                  "Attempted construction of reference element binds to a temporary whose lifetime has ended");
-  }
-
-  template <
-      class _Tp,
-      __enable_if_t<_And<_IsNotSame<__remove_cvref_t<_Tp>, __tuple_leaf>, is_constructible<_Hp, _Tp> >::value, int> = 0>
-
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit __tuple_leaf(_Tp&& __t) noexcept(is_nothrow_constructible<_Hp, _Tp>::value)
-      : __value_(std::forward<_Tp>(__t)) {
-    static_assert(!__reference_constructs_from_temporary_v<_Hp, _Tp&&>,
-                  "Attempted construction of reference element binds to a temporary whose lifetime has ended");
-  }
-
-  __tuple_leaf(const __tuple_leaf& __t) = default;
-  __tuple_leaf(__tuple_leaf&& __t)      = default;
-};
-
-template <size_t _Ip, class _Hp>
-class __tuple_leaf<_Ip, _Hp, true> {
-public:
-  _LIBCPP_NO_UNIQUE_ADDRESS _Hp __value_;
-
-private:
-  template <class _Alloc, class... _Args>
-  constexpr __tuple_leaf(integral_constant<int, 0>, const _Alloc&, _Args&&... __args)
-      : __value_(std::forward<_Args>(__args)...) {}
-
-  template <class _Alloc, class... _Args>
-  constexpr __tuple_leaf(integral_constant<int, 1>, const _Alloc& __a, _Args&&... __args)
-      : __value_(allocator_arg_t(), __a, std::forward<_Args>(__args)...) {}
-
-  template <class _Alloc, class... _Args>
-  constexpr __tuple_leaf(integral_constant<int, 2>, const _Alloc& __a, _Args&&... __args)
-      : __value_(std::forward<_Args>(__args)..., __a) {}
-
-public:
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 __tuple_leaf& operator=(const __tuple_leaf&) = delete;
-
-  constexpr __tuple_leaf() noexcept(is_nothrow_default_constructible<_Hp>::value) {}
-
-  template <class _Alloc>
-  constexpr __tuple_leaf(allocator_arg_t, const _Alloc& __alloc)
-      : __tuple_leaf(__uses_alloc_ctor<_Hp, _Alloc>(), __alloc) {}
-
-  template <class _Alloc, class _Arg>
-  constexpr __tuple_leaf(allocator_arg_t, const _Alloc& __alloc, _Arg&& __arg)
-      : __tuple_leaf(__uses_alloc_ctor<_Hp, _Alloc, _Arg>(), __alloc, std::forward<_Arg>(__arg)) {}
-
-  template <class _Tp,
-            __enable_if_t< _And< _IsNotSame<__remove_cvref_t<_Tp>, __tuple_leaf>, is_constructible<_Hp, _Tp> >::value,
-                           int> = 0>
-
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit __tuple_leaf(_Tp&& __t) noexcept(is_nothrow_constructible<_Hp, _Tp>::value)
-      : __value_(std::forward<_Tp>(__t)) {}
-
-  __tuple_leaf(__tuple_leaf const&) = default;
-  __tuple_leaf(__tuple_leaf&&)      = default;
-};
-
-template <class... _Tp>
-_LIBCPP_CONSTEXPR_SINCE_CXX14 void __swallow(_Tp&&...) noexcept {}
-
-// __tuple_impl
-
-template <class _Indx, class... _Tp>
-struct __tuple_impl;
-
-struct __forward_args {};
-struct __value_init {};
-struct __from_tuple {};
-
-template <class _Ap, class _Bp>
-using __tuple_forward _LIBCPP_NODEBUG = _If<is_lvalue_reference<_Bp>::value, _Bp, __copy_cvref_t<_Ap, _Bp>>;
-
-template <size_t... _Indx, class... _Tp>
-struct _LIBCPP_DECLSPEC_EMPTY_BASES
-    __tuple_impl<__index_sequence<_Indx...>, _Tp...> : public __tuple_leaf<_Indx, _Tp>... {
-  constexpr __tuple_impl() noexcept(__all<is_nothrow_default_constructible<_Tp>::value...>::value) {}
-
-  template <class... _Args>
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit __tuple_impl(__forward_args, _Args&&... __args)
-      : __tuple_leaf<_Indx, _Tp>(std::forward<_Args>(__args))... {}
-
-  template <class _Alloc>
-
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit __tuple_impl(allocator_arg_t, const _Alloc& __alloc, __value_init)
-      : __tuple_leaf<_Indx, _Tp>(allocator_arg, __alloc)... {}
-
-  template <class _Alloc, class... _Args>
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit __tuple_impl(
-      allocator_arg_t, const _Alloc& __alloc, __forward_args, _Args&&... __args)
-      : __tuple_leaf<_Indx, _Tp>(allocator_arg, __alloc, std::forward<_Args>(__args))... {}
-
-  template <class _Tuple>
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 __tuple_impl(__from_tuple, _Tuple&& __t) noexcept(
-      (__all<is_nothrow_constructible<_Tp, __copy_cvref_t<_Tuple, __tuple_element_t<_Indx, __remove_cvref_t<_Tuple>>>>::
-                 value...>::value))
-      : __tuple_leaf<_Indx, _Tp>(
-            std::forward<__copy_cvref_t<_Tuple, __tuple_element_t<_Indx, __remove_cvref_t<_Tuple>>>>(
-                std::get<_Indx>(__t)))... {}
-
-  template <class _Alloc, class _Tuple>
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 __tuple_impl(allocator_arg_t, const _Alloc& __a, __from_tuple, _Tuple&& __t)
-      : __tuple_leaf<_Indx, _Tp>(
-            allocator_arg,
-            __a,
-            std::forward<__copy_cvref_t<_Tuple, __tuple_element_t<_Indx, __remove_cvref_t<_Tuple>>>>(
-                std::get<_Indx>(__t)))... {}
-
-  __tuple_impl(const __tuple_impl&) = default;
-  __tuple_impl(__tuple_impl&&)      = default;
-
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 void swap(__tuple_impl& __t) noexcept(__all<__is_nothrow_swappable_v<_Tp>...>::value) {
-    using std::swap;
-    ((void)swap(static_cast<__tuple_leaf<_Indx, _Tp>&>(*this).__value_,
-                static_cast<__tuple_leaf<_Indx, _Tp>&>(__t).__value_),
-     ...);
-  }
-
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 void swap(const __tuple_impl& __t) const
-      noexcept(__all<__is_nothrow_swappable_v<const _Tp>...>::value) {
-    using std::swap;
-    ((void)swap(static_cast<const __tuple_leaf<_Indx, _Tp>&>(*this).__value_,
-                static_cast<const __tuple_leaf<_Indx, _Tp>&>(__t).__value_),
-     ...);
-  }
-
-  template <class _Self, class _Func>
-  static constexpr __direct_invoke_result_t<_Func, __tuple_forward<_Self, _Tp>...>
-  __apply(_Self&& __self, _Func&& __func) noexcept(__is_nothrow_invocable_v<_Func, __tuple_forward<_Self, _Tp>...>) {
-    return std::__invoke(std::forward<_Func>(__func),
-                         static_cast<__tuple_forward<_Self, _Tp>&&>(
-                             static_cast<__copy_cvref_t<_Self, __tuple_leaf<_Indx, _Tp>>&&>(__self).__value_)...);
-  }
-};
-
 template <class _Dest, class _Source, size_t... _Np>
 _LIBCPP_CONSTEXPR_SINCE_CXX14 void
 __memberwise_copy_assign(_Dest& __dest, _Source const& __source, __index_sequence<_Np...>) {
@@ -511,8 +333,7 @@ __memberwise_forward_assign(_Dest& __dest, _Source&& __source, __type_list<_Up..
 
 template <class... _Tp>
 class _LIBCPP_NO_SPECIALIZATIONS tuple {
-  typedef __tuple_impl<__index_sequence_for<_Tp...>, _Tp...> _BaseT;
-
+  using _BaseT _LIBCPP_NODEBUG = __simple_tuple<_Tp...>;
   _BaseT __base_;
 
   template <size_t _Jp, class... _Up>
@@ -552,14 +373,14 @@ public:
   template <template <class...> class _And = _And, __enable_if_t<_And<is_copy_constructible<_Tp>...>::value, int> = 0>
   _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit(!_And<is_convertible<const _Tp&, _Tp>...>::value)
       tuple(const _Tp&... __t) noexcept(_And<is_nothrow_copy_constructible<_Tp>...>::value)
-      : __base_(__forward_args{}, __t...) {}
+      : __base_(__t...) {}
 
   template <class _Alloc,
             template <class...> class _And                                 = _And,
             __enable_if_t<_And<is_copy_constructible<_Tp>...>::value, int> = 0>
   _LIBCPP_CONSTEXPR_SINCE_CXX20 explicit(!_And<is_convertible<const _Tp&, _Tp>...>::value)
       tuple(allocator_arg_t, const _Alloc& __a, const _Tp&... __t)
-      : __base_(allocator_arg_t(), __a, __forward_args{}, __t...) {}
+      : __base_(allocator_arg_t(), __a, __t...) {}
 
   // tuple(U&& ...) constructors (including allocator_arg_t variants)
   template <class... _Up>
@@ -573,7 +394,7 @@ public:
                            int> = 0>
   _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit(!_And<is_convertible<_Up, _Tp>...>::value)
       tuple(_Up&&... __u) noexcept(_And<is_nothrow_constructible<_Tp, _Up>...>::value)
-      : __base_(__forward_args{}, std::forward<_Up>(__u)...) {}
+      : __base_(std::forward<_Up>(__u)...) {}
 
   template <class _Alloc,
             class... _Up,
@@ -581,7 +402,7 @@ public:
                            int> = 0>
   _LIBCPP_CONSTEXPR_SINCE_CXX20 explicit(!_And<is_convertible<_Up, _Tp>...>::value)
       tuple(allocator_arg_t, const _Alloc& __a, _Up&&... __u)
-      : __base_(allocator_arg_t(), __a, __forward_args{}, std::forward<_Up>(__u)...) {}
+      : __base_(allocator_arg_t(), __a, std::forward<_Up>(__u)...) {}
 
   // Copy and move constructors (including the allocator_arg_t variants)
   tuple(const tuple&) = default;

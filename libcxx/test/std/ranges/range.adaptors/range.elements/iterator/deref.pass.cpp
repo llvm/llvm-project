@@ -14,6 +14,7 @@
 #include <cassert>
 #include <ranges>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 
 template <std::size_t N, class T, std::size_t Size>

@@ -81,7 +81,7 @@ public:
 
 private:
   _Smart& __s_;
-  tuple<_Args...> __a_;
+  __simple_tuple<_Args...> __a_;
   _Pointer __p_ = _Pointer();
 };
 

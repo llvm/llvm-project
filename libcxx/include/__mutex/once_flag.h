@@ -11,15 +11,11 @@
 
 #include <__config>
 #include <__memory/addressof.h>
-#include <__tuple/tuple_size.h>
-#include <__type_traits/invoke.h>
+#include <__tuple/apply.h>
+#include <__tuple/simple_tuple.h>
 #include <__utility/forward.h>
-#include <__utility/integer_sequence.h>
 #include <__utility/move.h>
 #include <cstdint>
-#ifndef _LIBCPP_CXX03_LANG
-#  include <tuple>
-#endif
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -82,7 +78,7 @@ private:
 template <class _Func, class... _Args>
 class __call_once_param {
   _Func __func_;
-  tuple<_Args...> __args_;
+  __simple_tuple<_Args...> __args_;
 
 public:
   explicit __call_once_param(_Func __func, _Args... __args)
