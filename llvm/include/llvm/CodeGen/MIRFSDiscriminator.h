@@ -23,9 +23,6 @@
 #include "llvm/IR/PassManager.h"
 #include "llvm/Support/Discriminator.h"
 
-#include <cassert>
-#include <cstdint>
-
 namespace llvm {
 class MachineFunction;
 
@@ -38,12 +35,11 @@ public:
   MIRAddFSDiscriminatorsPass(FSDiscriminatorPass P = FSDiscriminatorPass::Pass1)
       : Stage(P) {}
 
-  LLVM_ABI PreservedAnalyses
-  run(MachineFunction &MF, MachineFunctionAnalysisManager &MachineFunctionAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
 };
 
 class LLVM_ABI MIRAddFSDiscriminatorsLegacy : public MachineFunctionPass {
-  MachineFunction *MF = nullptr;
   FSDiscriminatorPass Pass;
 
 public:
@@ -61,9 +57,6 @@ public:
   StringRef getPassName() const override {
     return "Add FS discriminators in MIR";
   }
-
-  /// getMachineFunction - Return the current machine function.
-  const MachineFunction *getMachineFunction() const { return MF; }
 
 private:
   bool runOnMachineFunction(MachineFunction &) override;

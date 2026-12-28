@@ -3634,8 +3634,8 @@ static bool affectsRange(ArrayRef<tooling::Range> Ranges, unsigned Start,
 // If `Cursor` is not on any #include, `Index` will be
 // std::numeric_limits<unsigned>::max().
 static std::pair<unsigned, unsigned>
-FindCursorIndex(const ArrayRef<IncludeDirective> &Includes,
-                const ArrayRef<unsigned> &Indices, unsigned Cursor) {
+FindCursorIndex(ArrayRef<IncludeDirective> Includes, ArrayRef<unsigned> Indices,
+                unsigned Cursor) {
   unsigned CursorIndex = std::numeric_limits<unsigned>::max();
   unsigned OffsetToEOL = 0;
   for (int i = 0, e = Includes.size(); i != e; ++i) {
@@ -3684,11 +3684,10 @@ std::string replaceCRLF(const std::string &Code) {
 // provided and put on a deleted #include, it will be moved to the remaining
 // #include in the duplicate #includes.
 static void sortCppIncludes(const FormatStyle &Style,
-                            const ArrayRef<IncludeDirective> &Includes,
+                            ArrayRef<IncludeDirective> Includes,
                             ArrayRef<tooling::Range> Ranges, StringRef FileName,
                             StringRef Code, tooling::Replacements &Replaces,
                             unsigned *Cursor) {
-  tooling::IncludeCategoryManager Categories(Style.IncludeStyle, FileName);
   const unsigned IncludesBeginOffset = Includes.front().Offset;
   const unsigned IncludesEndOffset =
       Includes.back().Offset + Includes.back().Text.size();
@@ -4015,7 +4014,7 @@ static unsigned findJavaImportGroup(const FormatStyle &Style,
 // import group, a newline is inserted, and within each import group, a
 // lexicographic sort based on ASCII value is performed.
 static void sortJavaImports(const FormatStyle &Style,
-                            const ArrayRef<JavaImportDirective> &Imports,
+                            ArrayRef<JavaImportDirective> Imports,
                             ArrayRef<tooling::Range> Ranges, StringRef FileName,
                             StringRef Code, tooling::Replacements &Replaces) {
   unsigned ImportsBeginOffset = Imports.front().Offset;

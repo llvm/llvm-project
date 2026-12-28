@@ -26,15 +26,48 @@ def fold_global_offset : GICombineRule<
   (apply [{ applyFoldGlobalOffset(*${root}, MRI, B, Observer, ${matchinfo});}])
 >;
 
-// Boolean: 0 = G_ZEXT, 1 = G_SEXT
-def ext_addv_to_udot_addv_matchinfo : GIDefMatchData<"std::tuple<Register, Register, bool>">;
 let Predicates = [HasDotProd] in {
 def ext_addv_to_udot_addv : GICombineRule<
-  (defs root:$root, ext_addv_to_udot_addv_matchinfo:$matchinfo),
-  (match (G_VECREDUCE_ADD $dst, $src):$root,
-         [{ return matchExtAddvToDotAddv(*${root}, MRI, STI, ${matchinfo}); }]),
-  (apply [{ applyExtAddvToDotAddv(*${root}, MRI, B, Observer, STI, ${matchinfo}); }])
+  (defs root:$root),
+  (match (G_ZEXT $t1, $src),
+         (G_VECREDUCE_ADD $dst, $t1):$root,
+         [{ return MRI.hasOneNonDBGUse(${t1}.getReg()) &&
+                   MRI.getType(${dst}.getReg()).getScalarSizeInBits() == 32 &&
+                   MRI.getType(${src}.getReg()).getScalarSizeInBits() == 8 &&
+                   MRI.getType(${src}.getReg()).getNumElements() % 8 == 0; }]),
+  (apply [{ applyExtAddvToDotAddv(*${root}, MRI, B, Observer, ${src}.getReg(), 0, 0); }])
 >;
+def ext_addv_to_sdot_addv : GICombineRule<
+  (defs root:$root),
+  (match (G_SEXT $t1, $src),
+         (G_VECREDUCE_ADD $dst, $t1):$root,
+         [{ return MRI.hasOneNonDBGUse(${t1}.getReg()) &&
+                   MRI.getType(${dst}.getReg()).getScalarSizeInBits() == 32 &&
+                   MRI.getType(${src}.getReg()).getScalarSizeInBits() == 8 &&
+                   MRI.getType(${src}.getReg()).getNumElements() % 8 == 0; }]),
+  (apply [{ applyExtAddvToDotAddv(*${root}, MRI, B, Observer, ${src}.getReg(), 0, 1); }])
+>;
+
+def ext_mul_addv_to_udot_addv : GICombineRule<
+  (defs root:$root),
+  (match (G_UMULL $t1, $src1, $src2),
+         (G_ZEXT $t2, $t1),
+         (G_VECREDUCE_ADD $dst, $t2):$root,
+         [{ return MRI.hasOneNonDBGUse(${t1}.getReg()) &&
+                   MRI.getType(${dst}.getReg()).getScalarSizeInBits() == 32 &&
+                   MRI.getType(${src1}.getReg()).getScalarSizeInBits() == 8 &&
+                   MRI.getType(${src1}.getReg()).getNumElements() % 8 == 0; }]),
+  (apply [{ applyExtAddvToDotAddv(*${root}, MRI, B, Observer, ${src1}.getReg(), ${src2}.getReg(), 0); }])>;
+def ext_mul_addv_to_sdot_addv : GICombineRule<
+  (defs root:$root),
+  (match (G_SMULL $t1, $src1, $src2),
+         (G_SEXT $t2, $t1),
+         (G_VECREDUCE_ADD $dst, $t2):$root,
+         [{ return MRI.hasOneNonDBGUse(${t1}.getReg()) &&
+                   MRI.getType(${dst}.getReg()).getScalarSizeInBits() == 32 &&
+                   MRI.getType(${src1}.getReg()).getScalarSizeInBits() == 8 &&
+                   MRI.getType(${src1}.getReg()).getNumElements() % 8 == 0; }]),
+  (apply [{ applyExtAddvToDotAddv(*${root}, MRI, B, Observer, ${src1}.getReg(), ${src2}.getReg(), 1); }])>;
 }
 
 def ext_uaddv_to_uaddlv_matchinfo : GIDefMatchData<"std::pair<Register, bool>">;
@@ -100,13 +133,25 @@ def combine_mul_cmlt : GICombineRule<
   (apply [{ AArch64GISelUtils::applyCombineMulCMLT(*${root}, MRI, B, ${matchinfo}); }])
 >;
 
+def v2i64extmultomull : GICombineRule<
+  (defs root:$root, mull_matchdata:$matchinfo),
+  (match (G_MUL $dst, $src1, $src2):$root,
+         [{ return Helper.matchAggressiveExtMulToMULL(*${root}, MRI, VT, ${matchinfo},
+                    [](LLT Ty) { return Ty.isVector() && Ty.getScalarSizeInBits() > 32; }); }]),
+  (apply [{ Helper.applyExtMulToMULL(*${root}, MRI, B, Observer, ${matchinfo}); }])
+>;
+
 def AArch64PreLegalizerCombiner: GICombiner<
   "AArch64PreLegalizerCombinerImpl", [all_combines,
+                                      combine_build_unmerge_to_shuffle,
                                       select_zero_true,
                                       combine_shuffle_vector,
                                       icmp_redundant_trunc,
                                       fold_global_offset,
                                       ext_addv_to_udot_addv,
+                                      ext_addv_to_sdot_addv,
+                                      ext_mul_addv_to_udot_addv,
+                                      ext_mul_addv_to_sdot_addv,
                                       ext_uaddv_to_uaddlv,
                                       push_sub_through_zext,
                                       push_add_through_zext,
@@ -115,6 +160,7 @@ def AArch64PreLegalizerCombiner: GICombiner<
                                       push_add_through_sext,
                                       push_mul_through_sext,
                                       simplify_uaddo,
+                                      v2i64extmultomull,
                                       memcpy_family_combines,
                                       emit_bzero,
                                       combine_mul_cmlt,
@@ -311,20 +357,14 @@ def extractvecelt_pairwise_add : GICombineRule<
 >;
 
 def mul_const_matchdata : GIDefMatchData<"std::function<void(MachineIRBuilder&, Register)>">;
-def mul_const : GICombineRule<
+foreach opc = [G_MUL, G_UMULL] in
+def opc#_const : GICombineRule<
   (defs root:$root, mul_const_matchdata:$matchinfo),
-  (match (G_MUL $dst, $src1, $src2):$root,
-          [{ return matchAArch64MulConstCombine(*${root}, MRI, ${matchinfo}); }]),
+  (match (opc $dst, $src1, $src2):$root,
+         [{ return matchAArch64MulConstCombine(*${root}, MRI, ${matchinfo}); }]),
   (apply [{ applyAArch64MulConstCombine(*${root}, MRI, B, ${matchinfo}); }])
 >;
-
-def mull_matchdata : GIDefMatchData<"std::tuple<bool, Register, Register>">;
-def extmultomull : GICombineRule<
-  (defs root:$root, mull_matchdata:$matchinfo),
-  (match (G_MUL $dst, $src1, $src2):$root,
-          [{ return matchExtMulToMULL(*${root}, MRI, VT, ${matchinfo}); }]),
-  (apply [{ applyExtMulToMULL(*${root}, MRI, B, Observer, ${matchinfo}); }])
->;
+def mul_const : GICombineGroup<[G_MUL_const, G_UMULL_const]>;
 
 // The mid end will reassociate sub(sub(x, m1), m2) to sub(x, add(m1, m2))
 // This reassociates it back to allow the creation of more mls instructions.
@@ -336,13 +376,6 @@ def subaddmulreassoc : GICombineRule<
          [{ return matchSubAddMulReassoc(${src1}.getReg(), ${src2}.getReg(),
                                          ${tmp}.getReg(), ${src3}.getReg(), MRI); }]),
   (apply (G_SUB $t, $src3, $src1), (G_SUB $dst, $t, $src2))>;
-
-def lower_mulv2s64 : GICombineRule<
-  (defs root:$root),
-  (match (G_MUL $dst, $src1, $src2):$root,
-          [{ return matchMulv2s64(*${root}, MRI); }]),
-  (apply [{ applyMulv2s64(*${root}, MRI, B, Observer); }])
->;
 
 def build_vector_to_dup : GICombineRule<
   (defs root:$root, register_matchinfo:$matchinfo),
@@ -424,8 +457,9 @@ def split_store_zero_128 : GICombineRule<
 // their low half is a v2i32 and their low 32 bits are lane 0.
 def and_keep_low_64_v4i32 : GICombineRule<
   (defs root:$dst),
-  (match (G_AND v4i32:$dst, $src, $mask),
-         [{ return isVectorLowLaneMask(${mask}.getReg(), 64, MRI); }]),
+  (match (G_AND $dst, $src, $mask),
+         [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() == 32 &&
+                   isVectorLowLaneMask(${mask}.getReg(), 128, 64, MRI); }]),
   (apply (G_EXTRACT_SUBVECTOR v2i32:$lo, $src, 0),
          (G_CONCAT_VECTORS $dst, $lo, (v2i32 0)))>;
 
@@ -433,7 +467,7 @@ def and_keep_low_64 : GICombineRule<
   (defs root:$dst),
   (match (G_AND $dst, $src, $mask),
          [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() != 32 &&
-                   isVectorLowLaneMask(${mask}.getReg(), 64, MRI); }]),
+                   isVectorLowLaneMask(${mask}.getReg(), 128, 64, MRI); }]),
   (apply (G_BITCAST v4i32:$view, $src),
          (G_EXTRACT_SUBVECTOR v2i32:$lo, $view, 0),
          (G_CONCAT_VECTORS v4i32:$cat, $lo, (v2i32 0)),
@@ -441,8 +475,9 @@ def and_keep_low_64 : GICombineRule<
 
 def and_keep_low_32_v4i32 : GICombineRule<
   (defs root:$dst),
-  (match (G_AND v4i32:$dst, $src, $mask),
-         [{ return isVectorLowLaneMask(${mask}.getReg(), 32, MRI); }]),
+  (match (G_AND $dst, $src, $mask),
+         [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() == 32 &&
+                   isVectorLowLaneMask(${mask}.getReg(), 128, 32, MRI); }]),
   (apply (G_EXTRACT_VECTOR_ELT i32:$elt, $src, (i64 0)),
          (G_INSERT_VECTOR_ELT $dst, (v4i32 0), $elt, (i64 0)))>;
 
@@ -450,15 +485,43 @@ def and_keep_low_32 : GICombineRule<
   (defs root:$dst),
   (match (G_AND $dst, $src, $mask),
          [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() != 32 &&
-                   isVectorLowLaneMask(${mask}.getReg(), 32, MRI); }]),
+                   isVectorLowLaneMask(${mask}.getReg(), 128, 32, MRI); }]),
   (apply (G_BITCAST v4i32:$view, $src),
          (G_EXTRACT_VECTOR_ELT i32:$elt, $view, (i64 0)),
          (G_INSERT_VECTOR_ELT v4i32:$ins, (v4i32 0), $elt, (i64 0)),
          (G_BITCAST $dst, $ins))>;
 
+// For 64-bit vectors, use the 128-bit form: widen with an undefined upper
+// half, keep lane 0 with an insert into zero, which selects to fmov s, and
+// take the low half back.
+def and_keep_low_32_v2i32 : GICombineRule<
+  (defs root:$dst),
+  (match (G_AND $dst, $src, $mask),
+         [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() == 32 &&
+                   isVectorLowLaneMask(${mask}.getReg(), 64, 32, MRI); }]),
+  (apply (G_IMPLICIT_DEF v2i32:$undef),
+         (G_CONCAT_VECTORS v4i32:$wide, $src, $undef),
+         (G_EXTRACT_VECTOR_ELT i32:$elt, $wide, (i64 0)),
+         (G_INSERT_VECTOR_ELT v4i32:$ins, (v4i32 0), $elt, (i64 0)),
+         (G_EXTRACT_SUBVECTOR $dst, $ins, 0))>;
+
+def and_keep_low_32_64bit : GICombineRule<
+  (defs root:$dst),
+  (match (G_AND $dst, $src, $mask),
+         [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() != 32 &&
+                   isVectorLowLaneMask(${mask}.getReg(), 64, 32, MRI); }]),
+  (apply (G_BITCAST v2i32:$view, $src),
+         (G_IMPLICIT_DEF v2i32:$undef),
+         (G_CONCAT_VECTORS v4i32:$wide, $view, $undef),
+         (G_EXTRACT_VECTOR_ELT i32:$elt, $wide, (i64 0)),
+         (G_INSERT_VECTOR_ELT v4i32:$ins, (v4i32 0), $elt, (i64 0)),
+         (G_EXTRACT_SUBVECTOR v2i32:$lo, $ins, 0),
+         (G_BITCAST $dst, $lo))>;
+
 def and_keep_low_bits : GICombineGroup<[
   and_keep_low_64_v4i32, and_keep_low_64,
-  and_keep_low_32_v4i32, and_keep_low_32
+  and_keep_low_32_v4i32, and_keep_low_32,
+  and_keep_low_32_v2i32, and_keep_low_32_64bit
 ]>;
 
 def vector_sext_inreg_to_shift : GICombineRule<
@@ -493,6 +556,15 @@ def trunc_or_to_addhn : GICombineRule<
   (apply (G_ADDHN $dst, $src1, $src2))
 >;
 
+def hoist_bitcast_from_concat : GICombineRule<
+  (defs root:$root),
+  (match (G_BITCAST $cast_high, $high),
+         (G_CONCAT_VECTORS $dst, $low, $cast_high):$root,
+         [{ return matchHoistBitcastFromConcat(*${root}, ${high}.getReg(),
+                                               Helper, MRI); }]),
+  (apply [{ applyHoistBitcastFromConcat(*${root}, ${high}.getReg(), B); }])
+>;
+
 // Post-legalization combines which should happen at all optimization levels.
 // (E.g. ones that facilitate matching for the selector) For example, matching
 // pseudos.
@@ -502,7 +574,7 @@ def AArch64PostLegalizerLowering
                         icmp_lowering, build_vector_lowering,
                         lower_vector_fcmp, form_truncstore,
                         vector_sext_inreg_to_shift,
-                        unmerge_ext_to_unmerge, lower_mulv2s64,
+                        unmerge_ext_to_unmerge,
                         vector_unmerge_lowering, insertelt_nonconst,
                         unmerge_duplanes, and_keep_low_bits]> {
 }
@@ -533,15 +605,16 @@ def AArch64PostLegalizerCombiner
                         mul_const, redundant_sext_inreg,
                         redundant_zext_sext_inreg, redundant_aext_sext_inreg,
                         redundant_aext_unmerge_sext_inreg, redundant_zext_unmerge_sext_inreg,
-                        form_bitfield_extract, ubfx_sign_bit_to_lshr, rotate_out_of_range,
+                        form_bitfield_extract, ubfx_sign_bit_to_lshr, ubfx_lsb0_to_and,
+                        rotate_out_of_range,
                         icmp_to_true_false_known_bits, overflow_combines,
                         select_combines, select_zero_true, select_zero_false, select_not,
-                        fold_merge_to_zext, merge_combines,
+                        fold_merge_to_zext, merge_combines, combine_build_unmerge_to_shuffle,
                         constant_fold_binops, constant_fold_cast_op, identity_combines,
                         ptr_add_immed_chain, shift_immed_chain, overlapping_and,
                         split_store_zero_128, undef_combines,
                         select_to_minmax, or_to_bsp, trunc_or_to_addhn,
-                        combine_concat_vector,
+                        combine_concat_vector, hoist_bitcast_from_concat,
                         combine_build_vector_of_bitcast,
                         commute_constant_to_rhs, extract_vec_elt_combines,
                         push_freeze_to_prevent_poison_from_propagating,

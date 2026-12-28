@@ -29,6 +29,7 @@ define void @PR246207(i32 %c, i16 %d, ptr %pa, ptr %pb) {
 ; SSE42:       # %bb.0:
 ; SSE42-NEXT:    bsrl %edi, %eax
 ; SSE42-NEXT:    xorl $31, %eax
+; SSE42-NEXT:    movzbl %al, %eax
 ; SSE42-NEXT:    movd %eax, %xmm0
 ; SSE42-NEXT:    pinsrb $2, %esi, %xmm0
 ; SSE42-NEXT:    pmullw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [171,0,205,0,u,0,u,0,u,0,u,0,u,0,u,0]
@@ -95,7 +96,8 @@ define <8 x i8> @PR246207_v8i8(i32 %a, i32 %b, i32 %c, i16 %d, ptr %pa, ptr %pb)
 ; SSE42-NEXT:    xorl $31, %esi
 ; SSE42-NEXT:    bsrl %edx, %edx
 ; SSE42-NEXT:    xorl $31, %edx
-; SSE42-NEXT:    movd %eax, %xmm0
+; SSE42-NEXT:    movzbl %al, %edi
+; SSE42-NEXT:    movd %edi, %xmm0
 ; SSE42-NEXT:    pinsrb $1, %ecx, %xmm0
 ; SSE42-NEXT:    pinsrb $2, %ecx, %xmm0
 ; SSE42-NEXT:    pinsrb $3, %eax, %xmm0
@@ -165,7 +167,8 @@ define <16 x i8> @h(i32 %c, i8 %v) nounwind {
 ;
 ; SSE42-LABEL: h:
 ; SSE42:       # %bb.0:
-; SSE42-NEXT:    movd %edi, %xmm0
+; SSE42-NEXT:    movzbl %dil, %eax
+; SSE42-NEXT:    movd %eax, %xmm0
 ; SSE42-NEXT:    pinsrb $4, %esi, %xmm0
 ; SSE42-NEXT:    retq
   %s = trunc nuw i32 %c to i8

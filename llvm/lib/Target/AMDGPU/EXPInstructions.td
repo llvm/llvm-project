@@ -14,7 +14,7 @@ class EXPCommon<bit _row, bit _done, string asm = "",
                 dag extra_ins = (ins)> : InstSI<
   (outs),
   !con((ins exp_tgt:$tgt,
-            ExpSrc0:$src0, ExpSrc1:$src1, ExpSrc2:$src2, ExpSrc3:$src3,
+            ExpSrc:$src0, ExpSrc:$src1, ExpSrc:$src2, ExpSrc:$src3,
             exp_vm:$vm, exp_compr:$compr, i32imm:$en),
        extra_ins),
   asm> {
@@ -125,27 +125,27 @@ defm EXP          : EXP_Real_gfx11, VEXPORT_Real<GFX12Not12_50Gen>, VEXPORT_Real
 
 class ExpPattern<ValueType vt, Instruction Inst, int done_val> : GCNPat<
   (int_amdgcn_exp timm:$tgt, timm:$en,
-                  (vt ExpSrc0:$src0), (vt ExpSrc1:$src1),
-                  (vt ExpSrc2:$src2), (vt ExpSrc3:$src3),
+                  (vt ExpSrc:$src0), (vt ExpSrc:$src1),
+                  (vt ExpSrc:$src2), (vt ExpSrc:$src3),
                   done_val, timm:$vm),
-  (Inst timm:$tgt, ExpSrc0:$src0, ExpSrc1:$src1,
-        ExpSrc2:$src2, ExpSrc3:$src3, timm:$vm, 0, timm:$en)
+  (Inst timm:$tgt, ExpSrc:$src0, ExpSrc:$src1,
+        ExpSrc:$src2, ExpSrc:$src3, timm:$vm, 0, timm:$en)
 >;
 
 class ExpRowPattern<ValueType vt, Instruction Inst, int done_val> : GCNPat<
   (int_amdgcn_exp_row timm:$tgt, timm:$en,
-                      (vt ExpSrc0:$src0), (vt ExpSrc1:$src1),
-                      (vt ExpSrc2:$src2), (vt ExpSrc3:$src3),
+                      (vt ExpSrc:$src0), (vt ExpSrc:$src1),
+                      (vt ExpSrc:$src2), (vt ExpSrc:$src3),
                       done_val, M0),
-  (Inst timm:$tgt, ExpSrc0:$src0, ExpSrc1:$src1,
-        ExpSrc2:$src2, ExpSrc3:$src3, 0, 0, timm:$en)
+  (Inst timm:$tgt, ExpSrc:$src0, ExpSrc:$src1,
+        ExpSrc:$src2, ExpSrc:$src3, 0, 0, timm:$en)
 >;
 
 class ExpComprPattern<ValueType vt, Instruction Inst, int done_val> : GCNPat<
   (int_amdgcn_exp_compr timm:$tgt, timm:$en,
-                        (vt ExpSrc0:$src0), (vt ExpSrc1:$src1),
+                        (vt ExpSrc:$src0), (vt ExpSrc:$src1),
                         done_val, timm:$vm),
-  (Inst timm:$tgt, ExpSrc0:$src0, ExpSrc1:$src1,
+  (Inst timm:$tgt, ExpSrc:$src0, ExpSrc:$src1,
         (IMPLICIT_DEF), (IMPLICIT_DEF), timm:$vm, 1, timm:$en)
 >;
 

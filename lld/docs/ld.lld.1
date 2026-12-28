@@ -356,6 +356,13 @@ Passes to run during LTO.
 Optimization level for LTO.
 .It Fl -lto-partitions Ns = Ns Ar value
 Number of LTO codegen partitions.
+.It Fl -lto-partitions-use-thinlto-cache
+Cache the regular LTO codegen partitions in the ThinLTO cache directory
+specified by
+.Fl -thinlto-cache-dir .
+Only effective when
+.Fl -lto-partitions
+is greater than 1.
 .It Fl m Ar value
 Set target emulation.
 .It Fl -Map Ns = Ns Ar file , Fl M Ar file

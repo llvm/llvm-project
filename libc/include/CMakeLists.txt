@@ -774,6 +774,15 @@ add_header_macro(
 )
 
 add_header_macro(
+  sys_fanotify
+  ../libc/include/sys/fanotify.yaml
+  sys/fanotify.h
+  DEPENDS
+    .llvm_libc_common_h
+    .stdint
+)
+
+add_header_macro(
   sys_file
   ../libc/include/sys/file.yaml
   sys/file.h
@@ -1460,6 +1469,27 @@ add_header_macro(
 if(NOT LLVM_LIBC_FULL_BUILD)
   # We don't install headers in non-fullbuild mode.
   return()
+endif()
+
+# Warn when an entrypoint is enabled but its main public header is not.
+set(missing_public_headers "")
+foreach(entrypoint IN LISTS TARGET_LLVMLIBC_ENTRYPOINTS)
+  string(REGEX REPLACE "^libc\\.src\\.(.*)\\.[^.]+$" "\\1" header_rel "${entrypoint}")
+  if(NOT header_rel STREQUAL entrypoint)
+    string(REPLACE "." "_" header_name "${header_rel}")
+    set(header_target "libc.include.${header_name}")
+    if(TARGET ${header_target} AND NOT "${header_target}" IN_LIST TARGET_PUBLIC_HEADERS)
+      list(APPEND missing_public_headers "${header_target}")
+    endif()
+  endif()
+endforeach()
+if(missing_public_headers)
+  list(REMOVE_DUPLICATES missing_public_headers)
+  foreach(missing_header IN LISTS missing_public_headers)
+    message(WARNING "Header target '${missing_header}' is not in "
+      "TARGET_PUBLIC_HEADERS, even though one or more of its entrypoints are "
+      "enabled.")
+  endforeach()
 endif()
 
 function(get_all_install_header_targets out_var)

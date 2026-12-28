@@ -26,14 +26,17 @@ define void @main() {
   ; Lane 0 is the base pointer even if the stride is poison.
   %load_poison_stride = call <4 x i32> @llvm.experimental.vp.strided.load(ptr @a, i64 poison, <4 x i1> splat (i1 true), i32 1)
 
-  ; Without an align attribute only the base pointer needs the ABI alignment of
-  ; i32, so the other lanes may be misaligned.
+  ; Without an align attribute no lane needs to be aligned.
   %load_misaligned = call <4 x i32> @llvm.experimental.vp.strided.load(ptr @a, i64 2, <4 x i1> splat (i1 true), i32 2)
 
   ; An align attribute only applies to the base pointer, not the other lanes.
   %load_align = call <4 x i32> @llvm.experimental.vp.strided.load(ptr align 8 @b, i64 4, <4 x i1> splat (i1 true), i32 4)
 
   %load_scalable = call <vscale x 2 x i32> @llvm.experimental.vp.strided.load(ptr @a, i64 4, <vscale x 2 x i1> splat (i1 true), i32 3)
+
+  ; The base pointer is only 2-byte aligned and there is no align attribute.
+  %a2 = getelementptr i8, ptr @a, i64 2
+  %load_base_align2 = call <4 x i32> @llvm.experimental.vp.strided.load(ptr %a2, i64 4, <4 x i1> splat (i1 true), i32 2)
   ret void
 }
 ; CHECK: Entering function: main
@@ -51,5 +54,7 @@ define void @main() {
 ; CHECK-NEXT:   %load_misaligned = call <4 x i32> @llvm.experimental.vp.strided.load.v4i32.p0.i64(ptr @a, i64 2, <4 x i1> splat (i1 true), i32 2) => { i32 0, i32 65536, poison, poison }
 ; CHECK-NEXT:   %load_align = call <4 x i32> @llvm.experimental.vp.strided.load.v4i32.p0.i64(ptr align 8 @b, i64 4, <4 x i1> splat (i1 true), i32 4) => { i32 0, i32 1, i32 2, i32 3 }
 ; CHECK-NEXT:   %load_scalable = call <vscale x 2 x i32> @llvm.experimental.vp.strided.load.nxv2i32.p0.i64(ptr @a, i64 4, <vscale x 2 x i1> splat (i1 true), i32 3) => { i32 0, i32 1, i32 2, poison }
+; CHECK-NEXT:   %a2 = getelementptr i8, ptr @a, i64 2 => ptr 0x12 [@a + 2]
+; CHECK-NEXT:   %load_base_align2 = call <4 x i32> @llvm.experimental.vp.strided.load.v4i32.p0.i64(ptr %a2, i64 4, <4 x i1> splat (i1 true), i32 2) => { i32 65536, i32 131072, poison, poison }
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: main

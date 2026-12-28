@@ -30,11 +30,6 @@ void StackID::SetPC(lldb::addr_t pc, Process *process) {
   m_pc = process ? process->FixCodeAddress(pc) : pc;
 }
 
-void StackID::SetCFA(lldb::addr_t cfa, Process *process) {
-  m_cfa_with_metadata = cfa;
-  m_cfa = process ? process->FixDataAddress(cfa) : cfa;
-}
-
 void StackID::Dump(Stream *s) {
   s->Printf("StackID (pc = 0x%16.16" PRIx64 ", cfa = 0x%16.16" PRIx64
             ", symbol_scope = %p",
@@ -54,6 +49,8 @@ void StackID::Dump(Stream *s) {
 }
 
 bool lldb_private::operator==(const StackID &lhs, const StackID &rhs) {
+  // Equality of IDs _must_ imply equality of CFAs (but not necessarily
+  // the other way around).
   if (lhs.GetCallFrameAddressWithoutMetadata() !=
       rhs.GetCallFrameAddressWithoutMetadata())
     return false;

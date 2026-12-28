@@ -9,22 +9,22 @@
 ; defined in a sibling block does not dominate the record, and SPIR-V requires
 ; a definition in a function block to dominate a non-phi use.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[UNAVAILABLE:%[0-9]+]] = OpString "unavailable"
-; CHECK-DAG: [[EXPRESSION:%[0-9]+]] = OpString "unsupported_expression"
-; CHECK-DAG: [[CONSTANT:%[0-9]+]] = OpString "unsupported_constant"
-; CHECK-DAG: [[QUALIFIED:%[0-9]+]] = OpString "qualified_constant"
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#UNAVAILABLE:]] = OpString "unavailable"
+; CHECK-DAG: %[[#EXPRESSION:]] = OpString "unsupported_expression"
+; CHECK-DAG: %[[#CONSTANT:]] = OpString "unsupported_constant"
+; CHECK-DAG: %[[#QUALIFIED:]] = OpString "qualified_constant"
 ; CHECK-DAG: OpString "scope_rejected_constant"
-; CHECK-DAG: [[SIBLING:%[0-9]+]] = OpString "sibling_block_value"
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[UNAVAILABLE]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[EXPRESSION]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[CONSTANT]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[QUALIFIED]]
+; CHECK-DAG: %[[#SIBLING:]] = OpString "sibling_block_value"
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#UNAVAILABLE]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#EXPRESSION]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#CONSTANT]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#QUALIFIED]]
 ; The sibling-block variable still gets a DebugLocalVariable, which is what
 ; says its record reached the availability test rather than an earlier one.
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[SIBLING]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugExpression{{ *$}}
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#SIBLING]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression{{ *$}}
 ; CHECK: OpFunction
 
 target triple = "spirv64-unknown-unknown"

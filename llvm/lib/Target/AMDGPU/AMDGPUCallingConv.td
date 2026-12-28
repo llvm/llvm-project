@@ -70,7 +70,8 @@ def CC_SI_SHADER : CallingConv<[
 def RetCC_SI_Shader : CallingConv<[
   CCIfType<[i1, i16], CCIfExtend<CCPromoteToType<i32>>>,
   CCIfType<[i16, f16, bf16], CCIfInRegOrNoRealTrue16<CCPromoteToType<i32>>>,
-  CCIfType<[i32, i16, v2i16], CCIfOrigTypeShaderCCIsSGPR<CCAssignToReg<
+  CCIfType<[i16], CCIfOrigTypeShaderCCIsSGPR<CCPromoteToType<i32>>>,
+  CCIfType<[i32, v2i16], CCIfOrigTypeShaderCCIsSGPR<CCAssignToReg<
     !foreach(i, !range(0, 44), !cast<Register>("SGPR"#i))  // SGPR0-43
   >>>,
 

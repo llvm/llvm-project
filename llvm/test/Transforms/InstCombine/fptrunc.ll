@@ -64,7 +64,7 @@ define float @fptrunc_select_true_val(float %x, double %y, i1 %cond) {
 define float @fptrunc_fast_select_true_val(float %x, double %y, i1 %cond) {
 ; CHECK-LABEL: @fptrunc_fast_select_true_val(
 ; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc fast double [[Y:%.*]] to float
-; CHECK-NEXT:    [[NARROW_SEL:%.*]] = select i1 [[COND:%.*]], float [[TMP1]], float [[X:%.*]]
+; CHECK-NEXT:    [[NARROW_SEL:%.*]] = select nnan ninf i1 [[COND:%.*]], float [[TMP1]], float [[X:%.*]]
 ; CHECK-NEXT:    ret float [[NARROW_SEL]]
 ;
   %e = fpext float %x to double
@@ -88,7 +88,7 @@ define <2 x float> @fptrunc_select_false_val(<2 x float> %x, <2 x double> %y, <2
 define <2 x float> @fptrunc_nnan_select_false_val(<2 x float> %x, <2 x double> %y, <2 x i1> %cond) {
 ; CHECK-LABEL: @fptrunc_nnan_select_false_val(
 ; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc nnan <2 x double> [[Y:%.*]] to <2 x float>
-; CHECK-NEXT:    [[NARROW_SEL:%.*]] = select <2 x i1> [[COND:%.*]], <2 x float> [[X:%.*]], <2 x float> [[TMP1]]
+; CHECK-NEXT:    [[NARROW_SEL:%.*]] = select nnan <2 x i1> [[COND:%.*]], <2 x float> [[X:%.*]], <2 x float> [[TMP1]]
 ; CHECK-NEXT:    ret <2 x float> [[NARROW_SEL]]
 ;
   %e = fpext <2 x float> %x to <2 x double>
@@ -429,4 +429,57 @@ define half @fdiv_narrow_ninf_on_both(half %x, half %y) {
   %m = fdiv ninf float %wx, %wy
   %r = fptrunc ninf float %m to half
   ret half %r
+}
+
+; Negative test: the sitofp result of INT_MIN does not fit into half, so the
+; fadd cannot be narrowed (it would compute -inf + y instead of -2^31 + y).
+
+define half @fptrunc_fadd_sitofp_out_of_range(i32 %a, half %y) {
+; CHECK-LABEL: @fptrunc_fadd_sitofp_out_of_range(
+; CHECK-NEXT:    [[AND:%.*]] = and i32 [[A:%.*]], -2147483648
+; CHECK-NEXT:    [[X:%.*]] = sitofp i32 [[AND]] to float
+; CHECK-NEXT:    [[YE:%.*]] = fpext half [[Y:%.*]] to float
+; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[X]], [[YE]]
+; CHECK-NEXT:    [[R:%.*]] = fptrunc float [[ADD]] to half
+; CHECK-NEXT:    ret half [[R]]
+;
+  %and = and i32 %a, -2147483648
+  %x = sitofp i32 %and to float
+  %ye = fpext half %y to float
+  %add = fadd float %x, %ye
+  %r = fptrunc float %add to half
+  ret half %r
+}
+
+define half @fptrunc_fadd_sitofp_in_range(i32 %a, half %y) {
+; CHECK-LABEL: @fptrunc_fadd_sitofp_in_range(
+; CHECK-NEXT:    [[AND:%.*]] = and i32 [[A:%.*]], 32768
+; CHECK-NEXT:    [[TMP1:%.*]] = uitofp nneg i32 [[AND]] to half
+; CHECK-NEXT:    [[R:%.*]] = fadd half [[Y:%.*]], [[TMP1]]
+; CHECK-NEXT:    ret half [[R]]
+;
+  %and = and i32 %a, 32768
+  %x = sitofp i32 %and to float
+  %ye = fpext half %y to float
+  %add = fadd float %x, %ye
+  %r = fptrunc float %add to half
+  ret half %r
+}
+
+; uitofp nneg is the same as sitofp, so only the magnitude bits of %s need to
+; fit into the significand of float.
+
+define float @fptrunc_fadd_uitofp_nneg(i32 %a, float %y) {
+; CHECK-LABEL: @fptrunc_fadd_uitofp_nneg(
+; CHECK-NEXT:    [[S:%.*]] = ashr i32 [[A:%.*]], 8
+; CHECK-NEXT:    [[TMP1:%.*]] = uitofp i32 [[S]] to float
+; CHECK-NEXT:    [[R:%.*]] = fadd float [[Y:%.*]], [[TMP1]]
+; CHECK-NEXT:    ret float [[R]]
+;
+  %s = ashr i32 %a, 8
+  %x = uitofp nneg i32 %s to double
+  %ye = fpext float %y to double
+  %add = fadd double %x, %ye
+  %r = fptrunc double %add to float
+  ret float %r
 }
