@@ -6743,6 +6743,30 @@ public:
   /// Set containing all declared private fields that are not used.
   NamedDeclSetType UnusedPrivateFields;
 
+  struct PrivateFieldUses {
+    /// References to the field that are not known to be plain writes. This
+    /// holds expressions rather than a count because template instantiation can
+    /// process an unchanged assignment more than once.
+    llvm::SmallPtrSet<const Expr *, 2> Reads;
+    bool IsSet = false;
+  };
+
+  /// Private fields that -Wunused-but-set-private-field may diagnose. A field
+  /// is erased when it is used in a way that isn't a member access.
+  llvm::MapVector<const FieldDecl *, PrivateFieldUses> ButSetPrivateFields;
+
+  /// Names accessed through a type-dependent base, as in `t.x`. A template may
+  /// never be instantiated in this translation unit, so a private field with
+  /// such a name is assumed to be read.
+  llvm::DenseSet<DeclarationName> DependentMemberNames;
+
+  /// Record that \p FD is used other than through a member access.
+  void markPrivateFieldUsed(const FieldDecl *FD) {
+    UnusedPrivateFields.remove(FD);
+    if (auto It = ButSetPrivateFields.find(FD); It != ButSetPrivateFields.end())
+      It->second.Reads.insert(nullptr);
+  }
+
   typedef llvm::SmallPtrSet<const CXXRecordDecl *, 8> RecordDeclSetTy;
 
   /// PureVirtualClassDiagSet - a set of class declarations which we have

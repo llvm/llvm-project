@@ -7648,10 +7648,45 @@ static void MaybeDecrementCount(
   iter->getSecond()--;
 }
 
+/// If \p E only writes to a private field, stop treating that reference to the
+/// field as a read.
+static void MaybeMarkPrivateFieldSet(Sema &S, const Expr *E) {
+  if (S.ButSetPrivateFields.empty())
+    return;
+
+  const Expr *LHS = nullptr;
+  if (const auto *BO = dyn_cast<BinaryOperator>(E)) {
+    if (BO->isAssignmentOp())
+      LHS = BO->getLHS();
+  } else if (const auto *COCE = dyn_cast<CXXOperatorCallExpr>(E)) {
+    if (COCE->getOperator() == OO_Equal)
+      LHS = COCE->getArg(0);
+  } else if (const auto *UO = dyn_cast<UnaryOperator>(E)) {
+    if (UO->isIncrementDecrementOp())
+      LHS = UO->getSubExpr();
+  }
+  if (!LHS)
+    return;
+
+  const auto *ME = dyn_cast<MemberExpr>(LHS->IgnoreParens());
+  if (!ME)
+    return;
+  const auto *FD = dyn_cast<FieldDecl>(ME->getMemberDecl());
+  if (!FD)
+    return;
+  if (auto It = S.ButSetPrivateFields.find(FD);
+      It != S.ButSetPrivateFields.end()) {
+    // Assignments in implicit special members were never recorded.
+    if (It->second.Reads.erase(ME))
+      It->second.IsSet = true;
+  }
+}
+
 /// Perform the conversions required for an expression used in a
 /// context that ignores the result.
 ExprResult Sema::IgnoredValueConversions(Expr *E) {
   MaybeDecrementCount(E, RefsMinusAssignments);
+  MaybeMarkPrivateFieldSet(*this, E);
 
   if (E->hasPlaceholderType()) {
     ExprResult result = CheckPlaceholderExpr(E);

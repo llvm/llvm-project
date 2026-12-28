@@ -2548,7 +2548,7 @@ Sema::BuildDeclRefExpr(ValueDecl *D, QualType Ty, ExprValueKind VK,
   if (const auto *IFD = dyn_cast<IndirectFieldDecl>(D))
     FD = IFD->getAnonField();
   if (FD) {
-    UnusedPrivateFields.remove(FD);
+    markPrivateFieldUsed(FD);
     // Just in case we're building an illegal pointer-to-member.
     if (FD->isBitField())
       E->setObjectKind(OK_BitField);
@@ -17442,6 +17442,9 @@ ExprResult Sema::BuildBuiltinOffsetOf(SourceLocation BuiltinLoc,
             << Name << RD << SourceRange(D.getBeginLoc(), D.getEndLoc());
       return ExprError();
     }
+
+    // The field can be read through its offset.
+    markPrivateFieldUsed(MemberDecl);
 
     // C99 7.17p3:
     //   (If the specified member is a bit-field, the behavior is undefined.)
