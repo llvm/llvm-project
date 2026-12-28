@@ -16,10 +16,12 @@
 #error "Invalid include"
 #endif
 
+#include "hdr/fenv_macros.h"
 #include "src/__support/CPP/bit.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/macros/attributes.h"
+#include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
 #include "src/__support/sign.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -29,12 +31,16 @@ LIBC_INLINE LIBC_BIT_CAST_CONSTEXPR long double nextafter(long double from,
                                                           long double to) {
   using FPBits = FPBits<long double>;
   FPBits from_bits(from);
-  if (from_bits.is_nan())
-    return from;
-
   FPBits to_bits(to);
-  if (to_bits.is_nan())
+  if (LIBC_UNLIKELY(from_bits.is_nan() || to_bits.is_nan())) {
+    if (from_bits.is_signaling_nan() || to_bits.is_signaling_nan()) {
+      raise_except_if_required(FE_INVALID);
+      return FPBits::quiet_nan().get_val();
+    }
+    if (from_bits.is_nan())
+      return from;
     return to;
+  }
 
   if (from == to)
     return to;

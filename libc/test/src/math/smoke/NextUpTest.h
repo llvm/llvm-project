@@ -21,7 +21,15 @@ class NextUpTestTemplate : public LIBC_NAMESPACE::testing::FEnvSafeTest {
 public:
   typedef T (*NextUpFunc)(T);
 
-  void testNaN(NextUpFunc func) { ASSERT_FP_EQ(func(aNaN), aNaN); }
+  void testNaN(NextUpFunc func) {
+    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(aNaN), 0);
+
+    // A signaling NaN raises FE_INVALID and gives a quiet NaN.
+    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN), FE_INVALID);
+    EXPECT_TRUE(FPBits(func(sNaN)).is_quiet_nan());
+    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(neg_sNaN), FE_INVALID);
+    EXPECT_TRUE(FPBits(func(neg_sNaN)).is_quiet_nan());
+  }
 
   void testBoundaries(NextUpFunc func) {
     EXPECT_FP_EQ_WITH_EXCEPTION(neg_zero, func(neg_min_denormal), 0);

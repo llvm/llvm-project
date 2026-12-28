@@ -56,12 +56,16 @@ class NextTowardTestTemplate : public LIBC_NAMESPACE::testing::FEnvSafeTest {
   const T zero = FPBits::zero(Sign::POS).get_val();
   const T neg_zero = FPBits::zero(Sign::NEG).get_val();
   const T nan = FPBits::quiet_nan().get_val();
+  const T snan =
+      LIBC_NAMESPACE::testing::opaque(FPBits::signaling_nan().get_val());
 
   const long double to_inf = ToFPBits::inf(Sign::POS).get_val();
   const long double to_neg_inf = ToFPBits::inf(Sign::NEG).get_val();
   const long double to_zero = ToFPBits::zero().get_val();
   const long double to_neg_zero = ToFPBits::zero(Sign::NEG).get_val();
   const long double to_nan = ToFPBits::quiet_nan().get_val();
+  const long double to_snan =
+      LIBC_NAMESPACE::testing::opaque(ToFPBits::signaling_nan().get_val());
 
   static constexpr StorageType min_subnormal =
       FPBits::min_subnormal().uintval();
@@ -76,6 +80,24 @@ public:
   void testNaN(NextTowardFunc func) {
     ASSERT_FP_EQ(func(nan, to_zero), nan);
     ASSERT_FP_EQ(func(zero, to_nan), nan);
+
+    // A signaling NaN operand raises FE_INVALID and gives a quiet NaN.
+    LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+    T result = func(snan, to_zero);
+    ASSERT_FP_EQ_WITH_EXCEPTION(result, nan, FE_INVALID);
+    ASSERT_TRUE(FPBits(result).is_quiet_nan());
+
+    result = func(zero, to_snan);
+    ASSERT_FP_EQ_WITH_EXCEPTION(result, nan, FE_INVALID);
+    ASSERT_TRUE(FPBits(result).is_quiet_nan());
+
+    result = func(snan, to_nan);
+    ASSERT_FP_EQ_WITH_EXCEPTION(result, nan, FE_INVALID);
+    ASSERT_TRUE(FPBits(result).is_quiet_nan());
+
+    result = func(nan, to_snan);
+    ASSERT_FP_EQ_WITH_EXCEPTION(result, nan, FE_INVALID);
+    ASSERT_TRUE(FPBits(result).is_quiet_nan());
   }
 
   void testBoundaries(NextTowardFunc func) {
