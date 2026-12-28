@@ -23,6 +23,9 @@ elseif(ORC_RT_LOG_BACKEND STREQUAL "os_log")
   list(APPEND ORC_RT_SUPPORT_SOURCES Logging_oslog.cpp)
 endif()
 
+add_library(orc-rt-support-headers INTERFACE)
+set_property(GLOBAL APPEND PROPERTY ORC_RT_INSTALL_TARGETS orc-rt-support-headers)
+
 # Support is always an object library: it is embedded into the libraries that
 # ship, never shipped on its own.
 add_library(orc-rt-support-objects OBJECT ${ORC_RT_SUPPORT_SOURCES})
@@ -34,7 +37,7 @@ set_target_properties(orc-rt-support-objects PROPERTIES
   VISIBILITY_INLINES_HIDDEN ON
 )
 
-target_link_libraries(orc-rt-support-objects PUBLIC orc-rt-headers)
+target_link_libraries(orc-rt-support-objects PUBLIC orc-rt-support-headers)
 
 # Apply RTTI and exceptions compile flags
 target_compile_options(orc-rt-support-objects PRIVATE ${ORC_RT_COMPILE_FLAGS})

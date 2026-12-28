@@ -96,7 +96,7 @@ set_target_properties(orc-rt-bedrock-objects PROPERTIES
   VISIBILITY_INLINES_HIDDEN ON
 )
 
-target_link_libraries(orc-rt-bedrock-objects PUBLIC orc-rt-headers)
+target_link_libraries(orc-rt-bedrock-objects PUBLIC orc-rt-support-headers)
 
 # Apply RTTI and exceptions compile flags
 target_compile_options(orc-rt-bedrock-objects PRIVATE ${ORC_RT_COMPILE_FLAGS})
@@ -106,13 +106,7 @@ target_compile_options(orc-rt-bedrock-objects PRIVATE ${ORC_RT_COMPILE_FLAGS})
 add_library(orc-rt-bedrock ${ORC_RT_BEDROCK_LIBRARY_TYPE})
 
 target_link_libraries(orc-rt-bedrock
-  PUBLIC orc-rt-headers
+  PUBLIC orc-rt-support-headers
   PRIVATE $<BUILD_INTERFACE:orc-rt-bedrock-objects>
           $<BUILD_INTERFACE:orc-rt-support-objects>)
-
-# TODO: Use common runtimes infrastructure for output and install paths
-install(TARGETS orc-rt-bedrock
-  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-          COMPONENT OrcRT_Development
-  PUBLIC_HEADER DESTINATION include COMPONENT OrcRT_Development
-)
+set_property(GLOBAL APPEND PROPERTY ORC_RT_INSTALL_TARGETS orc-rt-bedrock)

@@ -51,7 +51,8 @@ set_target_properties(orc-rt-connect-socket-objects PROPERTIES
   VISIBILITY_INLINES_HIDDEN ON
 )
 
-target_link_libraries(orc-rt-connect-socket-objects PUBLIC orc-rt-headers)
+target_link_libraries(orc-rt-connect-socket-objects
+  PUBLIC orc-rt-support-headers)
 
 # Apply RTTI and exceptions compile flags
 target_compile_options(orc-rt-connect-socket-objects
@@ -62,12 +63,6 @@ target_compile_options(orc-rt-connect-socket-objects
 add_library(orc-rt-connect-socket ${ORC_RT_BEDROCK_LIBRARY_TYPE})
 
 target_link_libraries(orc-rt-connect-socket
-  PUBLIC orc-rt-headers orc-rt-connect
+  PUBLIC orc-rt-connect
   PRIVATE $<BUILD_INTERFACE:orc-rt-connect-socket-objects>)
-
-# TODO: Use common runtimes infrastructure for output and install paths
-install(TARGETS orc-rt-connect-socket
-  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-          COMPONENT OrcRT_Development
-  PUBLIC_HEADER DESTINATION include COMPONENT OrcRT_Development
-)
+set_property(GLOBAL APPEND PROPERTY ORC_RT_INSTALL_TARGETS orc-rt-connect-socket)
