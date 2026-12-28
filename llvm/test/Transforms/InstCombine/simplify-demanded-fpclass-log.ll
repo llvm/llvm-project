@@ -7,6 +7,7 @@ declare nofpclass(nan inf zero sub nnorm) float @returns_pnorm()
 declare nofpclass(nan inf zero nsub norm) float @returns_psub()
 declare nofpclass(nan inf zero psub norm) float @returns_nsub()
 declare nofpclass(nan pinf zero psub pnorm) float @returns_ninf_nsub_nnorm()
+declare nofpclass(nan inf zero nsub norm) ppc_fp128 @returns_psub_ppcf128()
 
 ; -> qnan, canonicalizing
 define nofpclass(inf norm sub zero) float @ret_nofpclass_only_nan__log(float %unknown) {
@@ -527,6 +528,21 @@ define nofpclass(nan inf pzero norm) ppc_fp128 @ret__nzero_sub__log_select__psub
 ; CHECK-NEXT:    ret ppc_fp128 [[RESULT]]
 ;
   %select = select i1 %cond, ppc_fp128 %must.be.psub, ppc_fp128 %unknown
+  %result = call ppc_fp128 @llvm.log.ppcf128(ppc_fp128 %select)
+  ret ppc_fp128 %result
+}
+
+; For ppc_fp128, a positive normal result may also come from a subnormal source.
+define nofpclass(nan inf zero sub nnorm) ppc_fp128 @ret__pnorm__log__must_demand_psub_ppcf128(i1 %cond, ppc_fp128 %unknown) {
+; CHECK-LABEL: define nofpclass(nan inf zero sub nnorm) ppc_fp128 @ret__pnorm__log__must_demand_psub_ppcf128(
+; CHECK-SAME: i1 [[COND:%.*]], ppc_fp128 [[UNKNOWN:%.*]]) {
+; CHECK-NEXT:    [[PSUB:%.*]] = call ppc_fp128 @returns_psub_ppcf128()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], ppc_fp128 [[PSUB]], ppc_fp128 [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call ppc_fp128 @llvm.log.ppcf128(ppc_fp128 [[SELECT]])
+; CHECK-NEXT:    ret ppc_fp128 [[RESULT]]
+;
+  %psub = call ppc_fp128 @returns_psub_ppcf128()
+  %select = select i1 %cond, ppc_fp128 %psub, ppc_fp128 %unknown
   %result = call ppc_fp128 @llvm.log.ppcf128(ppc_fp128 %select)
   ret ppc_fp128 %result
 }

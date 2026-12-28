@@ -1206,7 +1206,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       // log(x) can be negative zero or subnormal if x is close to +1.0 for the
       // PPCDoubleDouble type.
-      if (IsMultiUnitFPType && (DemandedMask & (fcNegZero | fcSubnormal))) {
+      if (IsMultiUnitFPType &&
+          (DemandedMask & (fcNegZero | fcSubnormal | fcPosNormal))) {
         DemandedSrcMask |= fcPosNormal;
         // Note that DoubleAPFloat::isDenormal considers 1.0 + DBL_TRUE_MIN to
         // be denormal, which APFloat::classify treats as fcSubnormal.
