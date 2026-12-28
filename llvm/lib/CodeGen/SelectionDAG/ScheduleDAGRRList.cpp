@@ -480,9 +480,10 @@ void ScheduleDAGRRList::ReleasePred(SUnit *SU, const SDep *PredEdge) {
 
 /// IsChainDependent - Test if Outer is reachable from Inner through
 /// chain dependencies.
-static bool IsChainDependent(SDNode *Outer, SDNode *Inner,
-                             unsigned NestLevel,
-                             const TargetInstrInfo *TII) {
+static bool
+IsChainDependent(SDNode *Outer, SDNode *Inner, unsigned NestLevel,
+                 const TargetInstrInfo *TII,
+                 SmallSet<std::pair<SDNode *, unsigned>, 16> &Visited) {
   SDNode *N = Outer;
   while (true) {
     if (N == Inner)
@@ -491,8 +492,12 @@ static bool IsChainDependent(SDNode *Outer, SDNode *Inner,
     // to get to the CALLSEQ_BEGIN, but we need to find the path with the
     // most nesting in order to ensure that we find the corresponding match.
     if (N->getOpcode() == ISD::TokenFactor) {
+      // The search stops at the first success, so a node already visited at the
+      // same nesting level cannot reach Inner.
+      if (!Visited.insert({N, NestLevel}).second)
+        return false;
       for (const SDValue &Op : N->op_values())
-        if (IsChainDependent(Op.getNode(), Inner, NestLevel, TII))
+        if (IsChainDependent(Op.getNode(), Inner, NestLevel, TII, Visited))
           return true;
       return false;
     }
@@ -1392,7 +1397,8 @@ DelayForLiveRegsBottomUp(SUnit *SU, SmallVectorImpl<unsigned> &LRegs) {
         SDNode *Gen = LR->Gen->getNode();
         while (SDNode *Glued = Gen->getGluedNode())
           Gen = Glued;
-        if (!IsChainDependent(Gen, Node, 0, TII) &&
+        SmallSet<std::pair<SDNode *, unsigned>, 16> Visited;
+        if (!IsChainDependent(Gen, Node, 0, TII, Visited) &&
             RegAdded.insert(CallResource).second)
           LRegs.push_back(CallResource);
       }
