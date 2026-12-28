@@ -149,8 +149,6 @@ private:
 BasicBlockMatchingAndInference::BasicBlockMatchingAndInference()
     : MachineFunctionPass(ID) {}
 
-BasicBlockMatchingAndInference::~BasicBlockMatchingAndInference() = default;
-
 void BasicBlockMatchingAndInference::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.addRequired<MachineBlockHashInfo>();
   AU.addRequired<BasicBlockSectionsProfileReaderWrapperPass>();
@@ -304,75 +302,9 @@ void BasicBlockMatchingAndInference::generateWeightInfoByInference(
                         std::move(BlockWeights), std::move(EdgeWeights)});
 }
 
-bool BasicBlockMatchingAndInference::doInitialization(Module &M) {
-  const CodeGenOptions &Opts = getCodeGenOptions(M);
-  StringRef ProfileFile = Opts.sample_profile_supplement;
-  // Only the weights matched by BBIDs are supplemented.
-  if (ProfileFile.empty() || !Opts.propeller_match_bbid)
-    return false;
-  LLVMContext &Ctx = M.getContext();
-  if (ProfileSummaryInfo(M).hasSampleProfile() ||
-      !Opts.fs_profile_file.empty()) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile,
-        "Supplemental sample profiles are not supported with SampleFDO",
-        DS_Warning));
-    return false;
-  }
-  auto ReaderOrErr = SampleProfileReader::create(
-      ProfileFile, Ctx, Ctx.getVirtualFileSystem(),
-      EnableFSDiscriminator ? FSDiscriminatorPass::PassLast
-                            : FSDiscriminatorPass::Base,
-      Opts.sample_profile_supplement_remapping_file);
-  if (std::error_code EC = ReaderOrErr.getError()) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile,
-        "Could not open supplemental sample profile: " + EC.message()));
-    return false;
-  }
-  std::unique_ptr<SampleProfileReader> Reader = std::move(*ReaderOrErr);
-  Reader->setModule(&M);
-  if (Reader->read() != sampleprof_error::success) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile, "Could not read supplemental sample profile"));
-    return false;
-  }
-  if (Reader->profileIsProbeBased()) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile,
-        "Pseudo probe based supplemental sample profiles are not supported",
-        DS_Warning));
-    return false;
-  }
-  if (Reader->profileIsCS()) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile,
-        "Context-sensitive supplemental sample profiles are not supported",
-        DS_Warning));
-    return false;
-  }
-  if (Reader->profileIsFS() && !EnableFSDiscriminator) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile,
-        "Flow-sensitive supplemental sample profiles require "
-        "-enable-fs-discriminator",
-        DS_Warning));
-    return false;
-  }
-  if (!Reader->profileIsFS() && EnableFSDiscriminator) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile,
-        "Non-flow-sensitive supplemental sample profiles are not supported "
-        "with -enable-fs-discriminator",
-        DS_Warning));
-    return false;
-  }
-  SampleReader = std::move(Reader);
-  return false;
-}
-
 void BasicBlockMatchingAndInference::supplementWithSampleProfile(
-    MachineFunction &MF, WeightInfo &MatchWeight) {
+    MachineFunction &MF, WeightInfo &MatchWeight,
+    sampleprof::SampleProfileReader *SampleReader) {
   if (!SampleReader)
     return;
   const DISubprogram *Subprogram = MF.getFunction().getSubprogram();
@@ -416,12 +348,6 @@ void BasicBlockMatchingAndInference::supplementWithSampleProfile(
   }
 }
 
-bool BasicBlockMatchingAndInference::doFinalization(Module &M) {
-  // The profile is read for each module.
-  SampleReader.reset();
-  return false;
-}
-
 bool BasicBlockMatchingAndInference::runOnMachineFunction(MachineFunction &MF) {
   if (MF.empty())
     return false;
@@ -434,7 +360,8 @@ bool BasicBlockMatchingAndInference::runOnMachineFunction(MachineFunction &MF) {
   BasicBlockMatchingAndInference::WeightInfo MatchWeight;
   if (Opts.propeller_match_bbid) {
     MatchWeight = initWeightInfoByBBID(MF, *CFG);
-    supplementWithSampleProfile(MF, MatchWeight);
+    supplementWithSampleProfile(MF, MatchWeight,
+                                BSPR->getSampleProfileReader());
   } else {
     MatchWeight = initWeightInfoByMatching(MF);
     // If the ratio of the number of MBBs in matching to the total number of
