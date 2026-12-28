@@ -1183,8 +1183,8 @@ OptionalFileEntryRef Preprocessor::LookupFile(
               !H.PathRelativeToRootModuleDirectory.empty())
             Names.push_back(H.PathRelativeToRootModuleDirectory);
     StringRef BaseName;
-    if (CurPPLexer)
-      if (OptionalFileEntryRef CurFE = CurPPLexer->getFileEntry()) {
+    if (CurLexer)
+      if (OptionalFileEntryRef CurFE = CurLexer->getFileEntry()) {
         StringRef Path = CurFE->getName();
         BaseName = llvm::sys::path::filename(Path);
         auto IsSearchDir = [&](DirectoryEntryRef Dir) {
@@ -2198,7 +2198,7 @@ Preprocessor::getIncludeNextStart(const Token &IncludeNextTok) const {
     Lookup = nullptr;
     Diag(IncludeNextTok, diag::pp_include_next_in_primary);
   } else if (CurLexerSubmodule) {
-  assert(CurLexer && "#include_next directive in macro?");
+    assert(CurLexer && "#include_next directive in macro?");
     if (Lookup) {
       // The file was found by walking the search path, so we know the exact
       // directory it came from. Start looking after it.
