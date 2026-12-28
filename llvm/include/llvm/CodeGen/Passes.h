@@ -76,7 +76,7 @@ LLVM_ABI MachineFunctionPass *createBasicBlockMatchingAndInferencePass();
 
 /// createInsertCodePrefetchPass - This pass enables inserting code prefetch
 /// hints based on the basic block section profile.
-LLVM_ABI MachineFunctionPass *createInsertCodePrefetchPass();
+LLVM_ABI MachineFunctionPass *createInsertCodePrefetchLegacyPass();
 
 /// createMachineBlockHashInfoPass - This pass computes basic block hashes.
 LLVM_ABI MachineFunctionPass *createMachineBlockHashInfoPass();

@@ -42,6 +42,7 @@
 #include "llvm/CodeGen/IndirectBrExpand.h"
 #include "llvm/CodeGen/InitUndef.h"
 #include "llvm/CodeGen/InlineAsmPrepare.h"
+#include "llvm/CodeGen/InsertCodePrefetch.h"
 #include "llvm/CodeGen/InterleavedAccess.h"
 #include "llvm/CodeGen/InterleavedLoadCombine.h"
 #include "llvm/CodeGen/LiveDebugValuesPass.h"
@@ -827,8 +828,12 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
   const bool RunBBSections =
       TM.getBBSectionsType() != llvm::BasicBlockSection::None ||
       SplitFunctionsWithPGO;
-  if (RunBBSections)
+  if (RunBBSections) {
+    if (TM.getBBSectionsType() == llvm::BasicBlockSection::List &&
+        !Opt.BasicBlockSectionMatchInfer)
+      addMachineFunctionPass(InsertCodePrefetchPass(), PMW);
     addMachineFunctionPass(BBSectionsPass(SplitFunctionsWithPGO), PMW);
+  }
 
   addPostBBSections(PMW);
 
