@@ -224,6 +224,26 @@ def DistributeLayoutAttr: AttrInterface<"DistributeLayoutAttr"> {
     InterfaceMethod<"Derive a new layout by dropping InstData",
                     "xegpu::DistributeLayoutAttr",
                     "dropInstData">,
+    InterfaceMethod<"Derive a new layout by dropping LaneLayout and LaneData",
+                    "xegpu::DistributeLayoutAttr",
+                    "dropLaneLayoutAndData">,
+    InterfaceMethod<[{Derive a new layout by replacing SgLayout and SgData, given
+                      per data dim. The sliced dims of a slice get 1.}],
+                    "xegpu::DistributeLayoutAttr",
+                    "setSgLayoutAndData",
+                    (ins "ArrayRef<int64_t>": $sgLayout,
+                          "ArrayRef<int64_t>": $sgData)>,
+    InterfaceMethod<[{Derive a new layout by replacing InstData, given per data dim.
+                      The sliced dims of a slice get 1.}],
+                    "xegpu::DistributeLayoutAttr",
+                    "setInstData",
+                    (ins "ArrayRef<int64_t>": $instData)>,
+    InterfaceMethod<[{Derive a new layout by replacing LaneLayout and LaneData, given
+                      per data dim. The sliced dims of a slice get 1.}],
+                    "xegpu::DistributeLayoutAttr",
+                    "setLaneLayoutAndData",
+                    (ins "ArrayRef<int64_t>": $laneLayout,
+                          "ArrayRef<int64_t>": $laneData)>,
     InterfaceMethod<"Derive a new layout with sg_data, inst_data and lane_data set to 1 for the specified unit dims",
                     "xegpu::DistributeLayoutAttr",
                     "setUnitDimData",
@@ -564,24 +584,9 @@ def XeGPU_LayoutAttr : XeGPUAttr<"Layout", "layout", [DistributeLayoutAttr]> {
       return 0;
     }
 
-    LayoutAttr dropSgLayoutAndData() const{
-      // avoid every field of the attribute is nullptr, which may lead to segment fault
-      if (!getInstData() && !getLaneLayout())
-        return nullptr;
-      // Only preserve order if lane_layout remains, since order requires
-      // sg_layout or lane_layout to be present.
-      auto order = getLaneLayout() ? getOrder() : nullptr;
-      return LayoutAttr::get(getContext(), nullptr, nullptr, getInstData(),
-                             getLaneLayout(), getLaneData(), order);
-    }
-
-    LayoutAttr dropInstData() const{
-      // avoid every field of the attribute is nullptr, which may lead to segment fault
-      if (!getSgLayout() && !getLaneLayout())
-        return nullptr;
-      return LayoutAttr::get(getContext(), getSgLayout(), getSgData(), nullptr,
-                             getLaneLayout(), getLaneData(), getOrder());
-    }
+    LayoutAttr dropSgLayoutAndData() const;
+    LayoutAttr dropInstData() const;
+    LayoutAttr dropLaneLayoutAndData() const;
 
     SmallVector<int64_t> getEffectiveSgLayoutAsInt() const {
       if (DenseI32ArrayAttr layout = getSgLayout())
@@ -634,6 +639,17 @@ def XeGPU_LayoutAttr : XeGPUAttr<"Layout", "layout", [DistributeLayoutAttr]> {
     // specified values for the given dimension. Passing -1 for any parameter
     // preserves its original value.
     DistributeLayoutAttr setDimData(int64_t dim, int64_t sgData, int64_t instData, int64_t laneData);
+
+    // Derive a new layout by replacing sg_layout and sg_data, given per data
+    // dim.
+    DistributeLayoutAttr setSgLayoutAndData(ArrayRef<int64_t> sgLayout, ArrayRef<int64_t> sgData);
+
+    // Derive a new layout by replacing inst_data, given per data dim.
+    DistributeLayoutAttr setInstData(ArrayRef<int64_t> instData);
+
+    // Derive a new layout by replacing lane_layout and lane_data, given per data
+    // dim.
+    DistributeLayoutAttr setLaneLayoutAndData(ArrayRef<int64_t> laneLayout, ArrayRef<int64_t> laneData);
 
     // Derive a new layout by removing dimensions.
     // `dimGroup` specifies a group of dimensions to be removed in the derived layout.
@@ -850,23 +866,9 @@ def XeGPU_SliceAttr : XeGPUAttr<"Slice", "slice", [DistributeLayoutAttr]> {
       return result;
     }
 
-    SliceAttr dropSgLayoutAndData() const{
-      SliceAttr attr = flatten();
-      auto parent = dyn_cast<LayoutAttr>(attr.getParent());
-      parent = parent.dropSgLayoutAndData();
-      if (!parent)
-        return nullptr;
-      return SliceAttr::get(getContext(), parent, attr.getDims());
-    }
-
-    SliceAttr dropInstData() const{
-      SliceAttr attr = flatten();
-      auto parent = dyn_cast<LayoutAttr>(attr.getParent());
-      parent = parent.dropInstData();
-      if (!parent)
-        return nullptr;
-      return SliceAttr::get(getContext(), parent, attr.getDims());
-    }
+    SliceAttr dropSgLayoutAndData() const;
+    SliceAttr dropInstData() const;
+    SliceAttr dropLaneLayoutAndData() const;
 
     //set the layout for the sepcified unit dims: sg_data, inst_data and lane_data to 1
     DistributeLayoutAttr setUnitDimData(SmallVector<int64_t> unitDims) const;
@@ -878,6 +880,17 @@ def XeGPU_SliceAttr : XeGPUAttr<"Slice", "slice", [DistributeLayoutAttr]> {
     // specified values for the given dimension. Passing -1 for any parameter
     // preserves its original value.
     DistributeLayoutAttr setDimData(int64_t dim, int64_t sgData, int64_t instData, int64_t laneData);
+
+    // Derive a new layout by replacing sg_layout and sg_data, given per data
+    // dim.
+    DistributeLayoutAttr setSgLayoutAndData(ArrayRef<int64_t> sgLayout, ArrayRef<int64_t> sgData);
+
+    // Derive a new layout by replacing inst_data, given per data dim.
+    DistributeLayoutAttr setInstData(ArrayRef<int64_t> instData);
+
+    // Derive a new layout by replacing lane_layout and lane_data, given per data
+    // dim.
+    DistributeLayoutAttr setLaneLayoutAndData(ArrayRef<int64_t> laneLayout, ArrayRef<int64_t> laneData);
 
     // Derive a new layout by removing dimensions.
     // `dimGroup` specifies a group of dimensions to be removed in the derived layout.

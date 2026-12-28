@@ -12,7 +12,6 @@
 #include "mlir/Dialect/LLVMIR/XeVMAttributes.h"
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/XeGPU/IR/XeGPU.h"
-#include "mlir/Dialect/XeGPU/uArch/uArchCommon.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/DialectImplementation.h"
 #include "llvm/ADT/SmallVectorExtras.h"
@@ -541,6 +540,82 @@ DistributeLayoutAttr LayoutAttr::setDimData(int64_t dim, int64_t sgData,
       getLaneLayout(),
       laneDataVec.empty() ? DenseI32ArrayAttr()
                           : DenseI32ArrayAttr::get(getContext(), laneDataVec32),
+      getOrder());
+}
+
+// Derive a new layout by dropping sg_layout and sg_data. Returns null if no
+// field is left.
+LayoutAttr LayoutAttr::dropSgLayoutAndData() const {
+  // avoid every field of the attribute is nullptr, which may lead to segment
+  // fault
+  if (!getInstData() && !getLaneLayout())
+    return nullptr;
+  // Only preserve order if lane_layout remains, since order requires
+  // sg_layout or lane_layout to be present.
+  auto order = getLaneLayout() ? getOrder() : nullptr;
+  return LayoutAttr::get(getContext(), nullptr, nullptr, getInstData(),
+                         getLaneLayout(), getLaneData(), order);
+}
+
+// Derive a new layout by dropping inst_data. Returns null if no field
+// is left.
+LayoutAttr LayoutAttr::dropInstData() const {
+  // avoid every field of the attribute is nullptr, which may lead to segment
+  // fault
+  if (!getSgLayout() && !getLaneLayout())
+    return nullptr;
+  return LayoutAttr::get(getContext(), getSgLayout(), getSgData(), nullptr,
+                         getLaneLayout(), getLaneData(), getOrder());
+}
+
+// Derive a new layout by dropping lane_layout and lane_data. Returns null if no
+// field is left.
+LayoutAttr LayoutAttr::dropLaneLayoutAndData() const {
+  // avoid every field of the attribute is nullptr, which may lead to segment
+  // fault
+  if (!getSgLayout() && !getInstData())
+    return nullptr;
+  return LayoutAttr::get(getContext(), getSgLayout(), getSgData(),
+                         getInstData(),
+                         /*lane_layout =*/nullptr, /*lane_data =*/nullptr,
+                         /*order =*/getSgLayout() ? getOrder() : nullptr);
+}
+
+// Derive a new layout by replacing sg_layout and sg_data.
+DistributeLayoutAttr LayoutAttr::setSgLayoutAndData(ArrayRef<int64_t> sgLayout,
+                                                    ArrayRef<int64_t> sgData) {
+  assert(!sgLayout.empty() && !sgData.empty() &&
+         "use dropSgLayoutAndData to remove sg_layout and sg_data");
+  return LayoutAttr::get(
+      getContext(),
+      DenseI32ArrayAttr::get(getContext(),
+                             llvm::to_vector_of<int32_t>(sgLayout)),
+      DenseI32ArrayAttr::get(getContext(), llvm::to_vector_of<int32_t>(sgData)),
+      getInstData(), getLaneLayout(), getLaneData(), getOrder());
+}
+
+// Derive a new layout by replacing inst_data.
+DistributeLayoutAttr LayoutAttr::setInstData(ArrayRef<int64_t> instData) {
+  assert(!instData.empty() && "use dropInstData to remove inst_data");
+  return LayoutAttr::get(
+      getContext(), getSgLayout(), getSgData(),
+      DenseI32ArrayAttr::get(getContext(),
+                             llvm::to_vector_of<int32_t>(instData)),
+      getLaneLayout(), getLaneData(), getOrder());
+}
+
+// Derive a new layout by replacing lane_layout and lane_data.
+DistributeLayoutAttr
+LayoutAttr::setLaneLayoutAndData(ArrayRef<int64_t> laneLayout,
+                                 ArrayRef<int64_t> laneData) {
+  assert(!laneLayout.empty() && !laneData.empty() &&
+         "use dropLaneLayoutAndData to remove lane_layout and lane_data");
+  return LayoutAttr::get(
+      getContext(), getSgLayout(), getSgData(), getInstData(),
+      DenseI32ArrayAttr::get(getContext(),
+                             llvm::to_vector_of<int32_t>(laneLayout)),
+      DenseI32ArrayAttr::get(getContext(),
+                             llvm::to_vector_of<int32_t>(laneData)),
       getOrder());
 }
 
@@ -1377,6 +1452,81 @@ DistributeLayoutAttr SliceAttr::setDimData(int64_t dim, int64_t sgData,
   return SliceAttr::get(
       getContext(),
       parent.setDimData(adjustDims[0], sgData, instData, laneData), getDims());
+}
+
+// Expands `values`, given per dim of `slice`, to the dims of its parent. The
+// sliced dims get 1.
+static SmallVector<int64_t> expandToParentDims(SliceAttr slice,
+                                               ArrayRef<int64_t> values) {
+  assert(!values.empty() && "expected one value per dim");
+  SmallVector<int64_t> parentDims = mapSlicedDimsToParentSpace(
+      llvm::to_vector(llvm::seq<int64_t>(0, values.size())),
+      slice.getDims().asArrayRef());
+  SmallVector<int64_t> parentValues(slice.getParent().getRank(), 1);
+  for (auto [dim, value] : llvm::zip_equal(parentDims, values))
+    parentValues[dim] = value;
+  return parentValues;
+}
+
+// Derive a new layout by dropping sg_layout and sg_data. Returns null if no
+// field is left.
+SliceAttr SliceAttr::dropSgLayoutAndData() const {
+  SliceAttr attr = flatten();
+  auto parent = dyn_cast<LayoutAttr>(attr.getParent());
+  parent = parent.dropSgLayoutAndData();
+  if (!parent)
+    return nullptr;
+  return SliceAttr::get(getContext(), parent, attr.getDims());
+}
+
+// Derive a new layout by dropping inst_data. Returns null if no field
+// is left.
+SliceAttr SliceAttr::dropInstData() const {
+  SliceAttr attr = flatten();
+  auto parent = dyn_cast<LayoutAttr>(attr.getParent());
+  parent = parent.dropInstData();
+  if (!parent)
+    return nullptr;
+  return SliceAttr::get(getContext(), parent, attr.getDims());
+}
+
+// Derive a new layout by dropping lane_layout and lane_data. Returns null if no
+// field is left.
+SliceAttr SliceAttr::dropLaneLayoutAndData() const {
+  SliceAttr attr = flatten();
+  auto parent = dyn_cast<LayoutAttr>(attr.getParent());
+  parent = parent.dropLaneLayoutAndData();
+  if (!parent)
+    return nullptr;
+  return SliceAttr::get(getContext(), parent, attr.getDims());
+}
+
+// Derive a new layout by replacing sg_layout and sg_data.
+DistributeLayoutAttr SliceAttr::setSgLayoutAndData(ArrayRef<int64_t> sgLayout,
+                                                   ArrayRef<int64_t> sgData) {
+  return SliceAttr::get(
+      getContext(),
+      getParent().setSgLayoutAndData(expandToParentDims(*this, sgLayout),
+                                     expandToParentDims(*this, sgData)),
+      getDims());
+}
+
+// Derive a new layout by replacing inst_data.
+DistributeLayoutAttr SliceAttr::setInstData(ArrayRef<int64_t> instData) {
+  return SliceAttr::get(
+      getContext(),
+      getParent().setInstData(expandToParentDims(*this, instData)), getDims());
+}
+
+// Derive a new layout by replacing lane_layout and lane_data.
+DistributeLayoutAttr
+SliceAttr::setLaneLayoutAndData(ArrayRef<int64_t> laneLayout,
+                                ArrayRef<int64_t> laneData) {
+  return SliceAttr::get(
+      getContext(),
+      getParent().setLaneLayoutAndData(expandToParentDims(*this, laneLayout),
+                                       expandToParentDims(*this, laneData)),
+      getDims());
 }
 
 // Derive a new layout by removing dimensions. `dimGroup` specifies a group of

@@ -65,18 +65,18 @@ LLVMInitializePowerPCTarget() {
   initializePPCLoopInstrFormPrepPass(PR);
   initializePPCTOCRegDepsLegacyPass(PR);
   initializePPCEarlyReturnLegacyPass(PR);
-  initializePPCVSXWACCCopyPass(PR);
+  initializePPCVSXWACCCopyLegacyPass(PR);
   initializePPCVSXFMAMutatePass(PR);
   initializePPCVSXSwapRemovalPass(PR);
   initializePPCReduceCRLogicalsPass(PR);
   initializePPCBranchSelectorLegacyPass(PR);
   initializePPCBranchCoalescingPass(PR);
-  initializePPCBoolRetToIntPass(PR);
+  initializePPCBoolRetToIntLegacyPass(PR);
   initializePPCPreEmitPeepholePass(PR);
-  initializePPCTLSDynamicCallPass(PR);
+  initializePPCTLSDynamicCallLegacyPass(PR);
   initializePPCMIPeepholePass(PR);
-  initializePPCLowerMASSVEntriesPass(PR);
-  initializePPCGenScalarMASSEntriesPass(PR);
+  initializePPCLowerMASSVEntriesLegacyPass(PR);
+  initializePPCGenScalarMASSEntriesLegacyPass(PR);
   initializePPCExpandAtomicPseudoLegacyPass(PR);
   initializeGlobalISel(PR);
   initializePPCCTRLoopsPass(PR);
@@ -356,16 +356,16 @@ TargetPassConfig *PPCTargetMachine::createPassConfig(PassManagerBase &PM) {
 
 void PPCPassConfig::addIRPasses() {
   if (TM->getOptLevel() != CodeGenOptLevel::None)
-    addPass(createPPCBoolRetToIntPass());
+    addPass(createPPCBoolRetToIntLegacyPass());
   addPass(createAtomicExpandLegacyPass());
 
   // Lower generic MASSV routines to PowerPC subtarget-specific entries.
-  addPass(createPPCLowerMASSVEntriesPass());
+  addPass(createPPCLowerMASSVEntriesLegacyPass());
 
   // Generate PowerPC target-specific entries for scalar math functions
   // that are available in IBM MASS (scalar) library.
   if (TM->getOptLevel() == CodeGenOptLevel::Aggressive && CLOpts.scalar_mass)
-    addPass(createPPCGenScalarMASSEntriesPass());
+    addPass(createPPCGenScalarMASSEntriesLegacyPass());
 
   // If explicitly requested, add explicit data prefetch intrinsics.
   if (CLOpts.prefetching != BoolOrDefault::Default)
@@ -424,7 +424,7 @@ bool PPCPassConfig::addInstSelector() {
     addPass(createPPCCTRLoopsVerify());
 #endif
 
-  addPass(createPPCVSXWACCCopyPass());
+  addPass(createPPCVSXWACCCopyLegacyPass());
   return false;
 }
 
@@ -465,7 +465,7 @@ void PPCPassConfig::addPreRegAlloc() {
 
   // FIXME: We probably don't need to run these for -fPIE.
   if (getPPCTargetMachine().isPositionIndependent())
-    addPass(createPPCTLSDynamicCallPass());
+    addPass(createPPCTLSDynamicCallLegacyPass());
   if (CLOpts.extra_toc_reg_deps)
     addPass(createPPCTOCRegDepsLegacyPass());
 }
