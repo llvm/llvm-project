@@ -254,6 +254,11 @@ auto expectedErrorAssignment() {
                              hasArgument(1, hasUnexpectedType()));
 }
 
+auto makeUnexpectedErrorCall() {
+  return callExpr(callee(functionDecl(hasName("::bsl::make_unexpected_error"))),
+                  hasExpectedType());
+}
+
 auto isCallReturningExpected() { return callExpr(hasExpectedType()); }
 
 /// Ensures that `E` is mapped to a `BoolValue` and returns its formula.
@@ -457,6 +462,13 @@ void transferErrorAssignment(const CXXOperatorCallExpr *E,
   assignExpected(*E, State.Env.getBoolLiteralValue(false), State.Env);
 }
 
+void transferMakeUnexpectedErrorCall(const CallExpr *E,
+                                     const MatchFinder::MatchResult &,
+                                     LatticeTransferState &State) {
+  setHasValue(&State.Env.getResultObjectLocation(*E),
+              State.Env.getBoolLiteralValue(false), State.Env);
+}
+
 void transferCallReturningExpected(const CallExpr *E,
                                    const MatchFinder::MatchResult &,
                                    LatticeTransferState &State) {
@@ -524,6 +536,9 @@ auto buildTransferMatchSwitch() {
       // expected::operator= (value)
       .CaseOfCFGStmt<CXXOperatorCallExpr>(expectedAssignment(),
                                           transferValueAssignment)
+      // bsl::make_unexpected_error
+      .CaseOfCFGStmt<CallExpr>(makeUnexpectedErrorCall(),
+                               transferMakeUnexpectedErrorCall)
       // other cases of returning expected
       .CaseOfCFGStmt<CallExpr>(isCallReturningExpected(),
                                transferCallReturningExpected)

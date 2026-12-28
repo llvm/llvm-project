@@ -1767,6 +1767,59 @@ TEST_P(UncheckedExpectedAccessTest, ConstructWithAllocatorFromExpected) {
   )");
 }
 
+TEST_P(UncheckedExpectedAccessTest, MakeUnexpectedError) {
+  // `make_unexpected_error` is only provided by `bsl`.
+  if (GetParam().NamespaceName != "bsl")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target() {
+      auto e1 = bsl::make_unexpected_error<int>(1);
+      e1.error();
+      e1.value(); // [[unsafe]]
+      bsl::make_unexpected_error<int>(1).error();
+
+      auto e2 = bsl::make_unexpected_error<int, bsl::string>("x");
+      e2.error();
+      e2.value(); // [[unsafe]]
+
+      bsl::expected<int, int> e3;
+      e3 = bsl::make_unexpected_error<int>(1);
+      e3.error();
+      e3.value(); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target(bsl::allocator<> a, bsl::string s) {
+      auto e1 = bsl::make_unexpected_error<int>(bsl::allocator_arg, a, s);
+      e1.error();
+      e1.value(); // [[unsafe]]
+
+      auto e2 = bsl::make_unexpected_error<bsl::string, bsl::string>(
+          bsl::allocator_arg, a, "x");
+      e2.error();
+      e2.value(); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    namespace other {
+    bsl::expected<int, int> make_unexpected_error(int);
+    }
+
+    void target() {
+      other::make_unexpected_error(1).error(); // [[unsafe:error]]
+    }
+  )");
+}
+
 TEST_P(UncheckedExpectedAccessTest, ConstructThenAssignUnexpected) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"

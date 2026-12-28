@@ -1829,6 +1829,21 @@ public:
   }
 };
 
+template <class T, class E>
+expected<T, typename std::decay<E>::type> make_unexpected_error(E &&error);
+template <class T, class E>
+expected<T, typename std::decay<E>::type> make_unexpected_error(
+    allocator_arg_t,
+    typename expected<T, typename std::decay<E>::type>::AllocType allocator,
+    E &&error);
+template <class T, class E, class Arg>
+std::enable_if_t<!std::is_same<Arg, E>::value, expected<T, E>>
+make_unexpected_error(Arg &&arg);
+template <class T, class E, class Arg>
+std::enable_if_t<!std::is_same<Arg, E>::value, expected<T, E>>
+make_unexpected_error(allocator_arg_t,
+                      typename expected<T, E>::AllocType allocator, Arg &&arg);
+
 } // namespace bsl
 
 #endif // BSL_EXPECTED_H
