@@ -18,6 +18,7 @@
 #include "mlir/Dialect/Affine/Analysis/LoopAnalysis.h"
 #include "mlir/Dialect/Affine/Analysis/NestedMatcher.h"
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
+#include "mlir/Dialect/Affine/IR/AffineValueMap.h"
 #include "mlir/Dialect/Affine/Utils.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
@@ -1367,6 +1368,21 @@ static Operation *vectorizeAffineForOp(AffineForOp forOp,
   const VectorizationStrategy &strategy = *state.strategy;
   auto loopToVecDimIt = strategy.loopToVectorDim.find(forOp);
   bool isLoopVecDim = loopToVecDimIt != strategy.loopToVectorDim.end();
+
+  // All lanes share the same scalar bounds. Using a vectorized IV here
+  // would give every lane the bounds of lane zero.
+  auto isUniform = [&](Value v) { return isUniformDefinition(v, &strategy); };
+  for (AffineBound bound : {forOp.getLowerBound(), forOp.getUpperBound()}) {
+    if (llvm::all_of(bound.getOperands(), isUniform))
+      continue;
+
+    // An affine.apply defined inside the loop may still be invariant.
+    // Compose the bound to check only the values it actually depends on.
+    AffineValueMap map(bound.getMap(), bound.getOperands());
+    map.composeSimplifyAndCanonicalize();
+    if (!llvm::all_of(map.getOperands(), isUniform))
+      return nullptr;
+  }
 
   // TODO: Vectorization of reduction loops is not supported for non-unit steps.
   if (isLoopVecDim && forOp.getNumIterOperands() > 0 && forOp.getStep() != 1) {
