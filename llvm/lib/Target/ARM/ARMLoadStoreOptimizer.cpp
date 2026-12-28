@@ -32,6 +32,7 @@
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -3334,6 +3335,7 @@ FunctionPass *llvm::createARMLoadStoreOptLegacyPass(bool PreAlloc) {
 PreservedAnalyses
 ARMLoadStoreOptPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   ARMLoadStoreOpt Impl;
   bool Changed = Impl.runOnMachineFunction(
       MF, MFAM.getResult<MachineRegisterClassAnalysis>(MF));
