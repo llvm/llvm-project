@@ -410,6 +410,13 @@ infrastructure are described first, followed by tool-specific sections.
     leading `:` and separating `,` tokens instead of relying on post-fix
     cleanup (e.g. when using `--export-fixes`).
 
+- Improved {doc}`modernize-use-integer-sign-comparison
+  <clang-tidy/checks/modernize/use-integer-sign-comparison>` check by keeping
+  explicit casts that change the value or that the `std::cmp_*` functions need,
+  and by no longer warning when an operand is cast to a floating-point type or
+  when a kept cast gives both operands the same signedness, as in
+  `a == (uint64_t)-2`.
+
 - Fixed a crash in {doc}`modernize-use-noexcept
   <clang-tidy/checks/modernize/use-noexcept>` when analyzing malformed template
   code with an unparsed exception specification.

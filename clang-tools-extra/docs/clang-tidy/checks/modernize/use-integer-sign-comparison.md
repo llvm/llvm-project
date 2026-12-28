@@ -27,6 +27,30 @@ unsigned int func(int a, unsigned int b) {
 }
 ```
 
+Explicit casts of variables to an integer type of the same or a greater width are
+removed from the operands. Narrowing casts of variables, casts that change the
+value of a constant, and casts from non-integer types are kept:
+
+```c++
+bool func(long long a, unsigned int b) {
+  return (int)a == b;
+}
+```
+
+becomes
+
+```c++
+#include <utility>
+
+bool func(long long a, unsigned int b) {
+  return std::cmp_equal((int)a , b);
+}
+```
+
+The check does not warn when an operand is cast to a floating-point type, or when
+a kept cast gives both operands the same signedness, as in `a == (uint64_t)-2`
+for an unsigned `a`.
+
 ## Options
 
 ```{option} IncludeStyle
