@@ -473,8 +473,8 @@ public:
 
     // Mark the end of a coroutine: @llvm.coro.end.
     auto coroHdl = adaptor.getHandle();
-    LLVM::CoroEndOp::create(rewriter, op->getLoc(), rewriter.getI1Type(),
-                            ValueRange({coroHdl, constFalse, noneToken}));
+    LLVM::CoroEndOp::create(rewriter, op->getLoc(), coroHdl, constFalse,
+                            noneToken);
     rewriter.eraseOp(op);
 
     return success();

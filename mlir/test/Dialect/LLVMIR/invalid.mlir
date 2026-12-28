@@ -3111,3 +3111,13 @@ llvm.func @matrix_column_major_store_invalid_stride(%m: vector<48xf32>, %ptr: !l
     vector<48xf32> to !llvm.ptr stride i128
   llvm.return
 }
+
+// -----
+
+llvm.func @coro_end_with_result(%handle: !llvm.ptr) -> i1 {
+  %false = llvm.mlir.constant(false) : i1
+  %none = llvm.mlir.none : token
+  // expected-error@+1 {{'llvm.intr.coro.end' op requires zero results}}
+  %v = "llvm.intr.coro.end"(%handle, %false, %none) : (!llvm.ptr, i1, token) -> i1
+  llvm.return %v : i1
+}
