@@ -357,3 +357,28 @@ void struct_pointer_canon_const(const struct s *ps) {
   clang_analyzer_eval((*ps).v == ps->v);   // expected-warning{{TRUE}}
   clang_analyzer_eval(ps[0].v == ps->v);   // expected-warning{{TRUE}}
 }
+
+struct trie;
+
+struct kwset {
+  unsigned char y[10];
+  struct trie* next[10];
+};
+
+// Previously the checkDeadSymbols callback was turned
+// off for the checker because it was eagerly cleaning
+// up MemRegions that were live at the point of the
+// analysis. Previously the checker thought that
+// `kws->next` is a dead region, so the stored region
+// was not available for the array.
+void live_region_info_is_keptGH245764(struct kwset *kws, char const *p) {
+  struct trie const *trie;
+  struct trie * const *next = kws->next;
+  unsigned char c;
+  char const *end = p;
+  int d = 1;
+  unsigned char const *y = kws->y;
+
+  d = y[c = (end+=d)[-1]]; // no-warning
+  trie = next[c]; // no-warning: 'kws->next' is still live at this point 
+}

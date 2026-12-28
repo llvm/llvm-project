@@ -805,6 +805,8 @@ let append Predicates = [IsRV64] in {
   def SRX          : RVPTernary_rrr<0b0101, 0b11, 0b001, "srx">;
 
   def PMULU_H_B01  : RVPBinary_rr<0b0110, 0b00, 0b001, "pmulu.h.b01">;
+
+  let IsSignExtendingOpW = 1 in
   def PABDSUMU_B   : RVPBinary_rr<0b0110, 0b10, 0b001, "pabdsumu.b">;
 
   def PABDSUMAU_B  : RVPTernary_rrr<0b0111, 0b10, 0b001, "pabdsumau.b">;
@@ -1754,12 +1756,6 @@ class PatGprSplatGpr<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT,
     : Pat<(VecVT (OpNode GPR:$rs1, (splat_vector (ScalarVT GPR:$rs2)))),
           (Inst GPR:$rs1, GPR:$rs2)>;
 
-// Similar to PatGprShiftMask, but without the mask. Shift amount is a scalar.
-class PatGprShift<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT,
-                  ValueType ScalarVT = XLenVT>
-    : Pat<(VecVT (OpNode (VecVT GPR:$rs1), (ScalarVT GPR:$rs2))),
-          (Inst GPR:$rs1, GPR:$rs2)>;
-
 // Pattern classes for GPRPair operations
 class PatGprPairGprPair<SDPatternOperator OpNode, RVInst Inst, ValueType vt>
     : Pat<(vt (OpNode (vt GPRPair:$rs1), (vt GPRPair:$rs2))),
@@ -1815,13 +1811,6 @@ class PatGprPairShiftMask<SDPatternOperator OpNode, RVInst Inst,
 class PatGprPairSplatGpr<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT,
                          ValueType ScalarVT = XLenVT>
     : Pat<(VecVT (OpNode GPRPair:$rs1, (splat_vector (ScalarVT GPR:$rs2)))),
-          (Inst GPRPair:$rs1, GPR:$rs2)>;
-
-// Similar to PatGprPairShiftMask, but without the mask. Shift amount is a
-// scalar.
-class PatGprPairShift<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT,
-                      ValueType ScalarVT = XLenVT>
-    : Pat<(VecVT (OpNode (VecVT GPRPair:$rs1), (ScalarVT GPR:$rs2))),
           (Inst GPRPair:$rs1, GPR:$rs2)>;
 
 
@@ -2347,7 +2336,7 @@ let Predicates = [HasStdExtP] in {
   foreach vt = [XLenVecI8VT, XLenVecI16VT] in {
     def : Pat<(vt (riscv_merge GPR:$rd, GPR:$rs1, GPR:$rs2)),
               (PseudoMERGE GPR:$rd, GPR:$rs1, GPR:$rs2)>;
-    def : Pat<(vt (or (and GPR:$rd, GPR:$rs2), (and (vnot GPR:$rd), GPR:$rs1))),
+    def : Pat<(vt (or (and GPR:$rd, GPR:$rs2), (and (not GPR:$rd), GPR:$rs1))),
               (PseudoMERGE GPR:$rd, GPR:$rs1, GPR:$rs2)>;
   }
 
@@ -2371,21 +2360,21 @@ let Predicates = [HasStdExtP] in {
   def : PatGprGpr<and, AND, XLenVecI8VT>;
   def : PatGprGpr<or,  OR,  XLenVecI8VT>;
   def : PatGprGpr<xor, XOR, XLenVecI8VT>;
-  def : Pat<(XLenVecI8VT (vnot GPR:$rs1)), (XORI GPR:$rs1, -1)>;
+  def : Pat<(XLenVecI8VT (not GPR:$rs1)), (XORI GPR:$rs1, -1)>;
   // P implies Zbb so we can select ANDN/ORN/XNOR.
-  def : Pat<(XLenVecI8VT (and GPR:$rs1, (vnot GPR:$rs2))), (ANDN GPR:$rs1, GPR:$rs2)>;
-  def : Pat<(XLenVecI8VT (or  GPR:$rs1, (vnot GPR:$rs2))), (ORN GPR:$rs1, GPR:$rs2)>;
-  def : Pat<(XLenVecI8VT (vnot (xor GPR:$rs1, GPR:$rs2))), (XNOR GPR:$rs1, GPR:$rs2)>;
+  def : Pat<(XLenVecI8VT (and GPR:$rs1, (not GPR:$rs2))), (ANDN GPR:$rs1, GPR:$rs2)>;
+  def : Pat<(XLenVecI8VT (or  GPR:$rs1, (not GPR:$rs2))), (ORN GPR:$rs1, GPR:$rs2)>;
+  def : Pat<(XLenVecI8VT (not (xor GPR:$rs1, GPR:$rs2))), (XNOR GPR:$rs1, GPR:$rs2)>;
 
   // 16-bit bitwise operation patterns
   def : PatGprGpr<and, AND, XLenVecI16VT>;
   def : PatGprGpr<or,  OR,  XLenVecI16VT>;
   def : PatGprGpr<xor, XOR, XLenVecI16VT>;
-  def : Pat<(XLenVecI16VT (vnot GPR:$rs1)), (XORI GPR:$rs1, -1)>;
+  def : Pat<(XLenVecI16VT (not GPR:$rs1)), (XORI GPR:$rs1, -1)>;
   // P implies Zbb so we can select ANDN/ORN/XNOR.
-  def : Pat<(XLenVecI16VT (and GPR:$rs1, (vnot GPR:$rs2))), (ANDN GPR:$rs1, GPR:$rs2)>;
-  def : Pat<(XLenVecI16VT (or  GPR:$rs1, (vnot GPR:$rs2))), (ORN GPR:$rs1, GPR:$rs2)>;
-  def : Pat<(XLenVecI16VT (vnot (xor GPR:$rs1, GPR:$rs2))), (XNOR GPR:$rs1, GPR:$rs2)>;
+  def : Pat<(XLenVecI16VT (and GPR:$rs1, (not GPR:$rs2))), (ANDN GPR:$rs1, GPR:$rs2)>;
+  def : Pat<(XLenVecI16VT (or  GPR:$rs1, (not GPR:$rs2))), (ORN GPR:$rs1, GPR:$rs2)>;
+  def : Pat<(XLenVecI16VT (not (xor GPR:$rs1, GPR:$rs2))), (XNOR GPR:$rs1, GPR:$rs2)>;
 
   // 8-bit saturating add/sub patterns
   def : PatGprGpr<saddsat, PSADD_B, XLenVecI8VT>;
@@ -2478,10 +2467,10 @@ let Predicates = [HasStdExtP] in {
   def : PatGprImm<riscv_sshar, PSSLAI_H, uimm4, XLenVecI16VT>;
   def : PatGprImm<riscv_ssha, PSRAI_H, uimm4_neg, XLenVecI16VT>;
   def : PatGprImm<riscv_sshar, PSRARI_H, uimm4_neg, XLenVecI16VT>;
-  def : PatGprShift<riscv_ssha, PSSHA_HS, XLenVecI16VT>;
-  def : PatGprShift<riscv_sshar, PSSHAR_HS, XLenVecI16VT>;
-  def : PatGprShift<riscv_sshl, PSSHL_HS, XLenVecI16VT>;
-  def : PatGprShift<riscv_sshlr, PSSHLR_HS, XLenVecI16VT>;
+  def : PatGprShiftMask<riscv_ssha, PSSHA_HS, shiftMask256, XLenVecI16VT>;
+  def : PatGprShiftMask<riscv_sshar, PSSHAR_HS, shiftMask256, XLenVecI16VT>;
+  def : PatGprShiftMask<riscv_sshl, PSSHL_HS, shiftMask256, XLenVecI16VT>;
+  def : PatGprShiftMask<riscv_sshlr, PSSHLR_HS, shiftMask256, XLenVecI16VT>;
 
   // 16-bit packed saturation patterns
   def : PatGprImm<riscv_sati, PSATI_H, sati_width4, XLenVecI16VT>;
@@ -3154,10 +3143,10 @@ let append Predicates = [IsRV32] in {
   def : PatGprPairImm<riscv_sshar, PSSLAI_DH, uimm4, v4i16>;
   def : PatGprPairImm<riscv_ssha, PSRAI_DH, uimm4_neg, v4i16>;
   def : PatGprPairImm<riscv_sshar, PSRARI_DH, uimm4_neg, v4i16>;
-  def : PatGprPairShift<riscv_ssha, PSSHA_DHS, v4i16>;
-  def : PatGprPairShift<riscv_sshar, PSSHAR_DHS, v4i16>;
-  def : PatGprPairShift<riscv_sshl, PSSHL_DHS, v4i16>;
-  def : PatGprPairShift<riscv_sshlr, PSSHLR_DHS, v4i16>;
+  def : PatGprPairShiftMask<riscv_ssha, PSSHA_DHS, shiftMask256, v4i16>;
+  def : PatGprPairShiftMask<riscv_sshar, PSSHAR_DHS, shiftMask256, v4i16>;
+  def : PatGprPairShiftMask<riscv_sshl, PSSHL_DHS, shiftMask256, v4i16>;
+  def : PatGprPairShiftMask<riscv_sshlr, PSSHLR_DHS, shiftMask256, v4i16>;
 
   // 16-bit packed saturation patterns
   def : PatGprPairImm<riscv_sati, PSATI_DH, sati_width4, v4i16>;
@@ -3168,10 +3157,10 @@ let append Predicates = [IsRV32] in {
   def : PatGprPairImm<riscv_sshar, PSSLAI_DW, uimm5, v2i32>;
   def : PatGprPairImm<riscv_ssha, PSRAI_DW, uimm5_neg, v2i32>;
   def : PatGprPairImm<riscv_sshar, PSRARI_DW, uimm5_neg, v2i32>;
-  def : PatGprPairShift<riscv_ssha, PSSHA_DWS, v2i32>;
-  def : PatGprPairShift<riscv_sshar, PSSHAR_DWS, v2i32>;
-  def : PatGprPairShift<riscv_sshl, PSSHL_DWS, v2i32>;
-  def : PatGprPairShift<riscv_sshlr, PSSHLR_DWS, v2i32>;
+  def : PatGprPairShiftMask<riscv_ssha, PSSHA_DWS, shiftMask256, v2i32>;
+  def : PatGprPairShiftMask<riscv_sshar, PSSHAR_DWS, shiftMask256, v2i32>;
+  def : PatGprPairShiftMask<riscv_sshl, PSSHL_DWS, shiftMask256, v2i32>;
+  def : PatGprPairShiftMask<riscv_sshlr, PSSHLR_DWS, shiftMask256, v2i32>;
 
   // 32-bit packed saturation patterns
   def : PatGprPairImm<riscv_sati, PSATI_DW, sati_width5, v2i32>;
@@ -3503,11 +3492,11 @@ let append Predicates = [IsRV64] in {
   def : PatGprGpr<and, AND, v2i32>;
   def : PatGprGpr<or, OR, v2i32>;
   def : PatGprGpr<xor, XOR, v2i32>;
-  def : Pat<(v2i32 (vnot GPR:$rs1)), (XORI GPR:$rs1, -1)>;
+  def : Pat<(v2i32 (not GPR:$rs1)), (XORI GPR:$rs1, -1)>;
   // P implies Zbb so we can select ANDN/ORN/XNOR.
-  def : Pat<(v2i32 (and GPR:$rs1, (vnot GPR:$rs2))), (ANDN GPR:$rs1, GPR:$rs2)>;
-  def : Pat<(v2i32 (or  GPR:$rs1, (vnot GPR:$rs2))), (ORN GPR:$rs1, GPR:$rs2)>;
-  def : Pat<(v2i32 (vnot (xor GPR:$rs1, GPR:$rs2))), (XNOR GPR:$rs1, GPR:$rs2)>;
+  def : Pat<(v2i32 (and GPR:$rs1, (not GPR:$rs2))), (ANDN GPR:$rs1, GPR:$rs2)>;
+  def : Pat<(v2i32 (or  GPR:$rs1, (not GPR:$rs2))), (ORN GPR:$rs1, GPR:$rs2)>;
+  def : Pat<(v2i32 (not (xor GPR:$rs1, GPR:$rs2))), (XNOR GPR:$rs1, GPR:$rs2)>;
 
   // 32-bit saturating add/sub patterns
   def : PatGprGpr<saddsat, PSADD_W, v2i32>;
@@ -3692,11 +3681,6 @@ let append Predicates = [IsRV64] in {
   def : PatHorizontalMulAcc<riscv_pm2suba_x, PM2SUBA_WX, i64, v2i32>;
   def : PatHorizontalMulAcc<riscv_pm2addasu, PM2ADDASU_W, i64, v2i32>;
 
-  // 32-bit multiply low pattern
-  // FIXME custom lower
-  def : Pat<(v2i32 (mul GPR:$rs1, GPR:$rs2)),
-            (PACK (MUL_W00 GPR:$rs1, GPR:$rs2), (MUL_W11 GPR:$rs1, GPR:$rs2))>;
-
   // Packed multiply halves patterns.
   def : Pat<(v2i32 (riscv_mul_halves_00 (v4i16 GPR:$rs1), (v4i16 GPR:$rs2))),
             (PMUL_W_H00 GPR:$rs1, GPR:$rs2)>;
@@ -3787,7 +3771,7 @@ let append Predicates = [IsRV64] in {
   def : Pat<(v2i32 (riscv_merge GPR:$rd, GPR:$rs1, GPR:$rs2)),
             (PseudoMERGE GPR:$rd, GPR:$rs1, GPR:$rs2)>;
   def : Pat<(v2i32 (or (and GPR:$rd, GPR:$rs2),
-                       (and (vnot GPR:$rd), GPR:$rs1))),
+                       (and (not GPR:$rd), GPR:$rs1))),
             (PseudoMERGE GPR:$rd, GPR:$rs1, GPR:$rs2)>;
 
   // Packed sign extend patterns

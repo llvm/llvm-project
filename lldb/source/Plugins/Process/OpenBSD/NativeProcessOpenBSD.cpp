@@ -24,7 +24,9 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/Errno.h"
 
+#include <chrono>
 #include <cstring>
+#include <thread>
 
 // System includes - They have to be included after framework includes because
 // they define some macros which collide with variable names in other modules
@@ -56,7 +58,9 @@ static Status EnsureFDFlags(int fd, int flags) {
 
 // Register contexts are only implemented for these architectures.
 static llvm::Error CheckArchitectureSupported() {
-#if defined(__aarch64__) || defined(__i386__) || defined(__x86_64__)
+#if defined(__aarch64__) || defined(__arm__) || defined(__i386__) ||           \
+    defined(__powerpc__) || (defined(__riscv) && __riscv_xlen == 64) ||        \
+    defined(__x86_64__)
   return llvm::Error::success();
 #else
   return llvm::createStringError(
@@ -388,11 +392,12 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
           "stop (tid %" PRIu64 ")",
           m_trapped_tid);
 
-#ifdef PT_STEP
+// OpenBSD/arm declares PT_STEP, but the kernel does not implement it.
+#if defined(PT_STEP) && !defined(__arm__)
     req = PT_STEP;
 #else
-    // Without PT_STEP (e.g. on riscv64), put breakpoints on the possible next
-    // instructions and continue.
+    // Without PT_STEP (on arm and riscv64), put breakpoints on the possible
+    // next instructions and continue.
     Status error = SetupSoftwareSingleStepping(*step_thread);
     if (error.Fail()) {
       RemoveStepBreakpoints();
@@ -477,6 +482,8 @@ Status NativeProcessOpenBSD::Signal(int signo) {
 
   return Status();
 }
+
+Status NativeProcessOpenBSD::Interrupt() { return Halt(); }
 
 Status NativeProcessOpenBSD::Kill() {
   Log *log = GetLog(POSIXLog::Process);
@@ -624,15 +631,6 @@ Status NativeProcessOpenBSD::PopulateMemoryRegionCache() {
   return Status();
 }
 
-llvm::Expected<lldb::addr_t>
-NativeProcessOpenBSD::AllocateMemory(size_t size, uint32_t permissions) {
-  return llvm::make_error<UnimplementedError>();
-}
-
-llvm::Error NativeProcessOpenBSD::DeallocateMemory(lldb::addr_t addr) {
-  return llvm::make_error<UnimplementedError>();
-}
-
 size_t NativeProcessOpenBSD::UpdateThreads() { return m_threads.size(); }
 
 Status NativeProcessOpenBSD::SetBreakpoint(lldb::addr_t addr, uint32_t size,
@@ -775,7 +773,15 @@ NativeThreadOpenBSD &NativeProcessOpenBSD::AddThread(lldb::tid_t thread_id) {
 Status NativeProcessOpenBSD::Attach() {
   // Attach to the requested process.
   // An attach will cause the thread to stop with a SIGSTOP.
-  Status status = PtraceWrapper(PT_ATTACH, m_pid);
+  // PT_ATTACH fails with EAGAIN while the process is in execve, so retry for a
+  // second.
+  Status status;
+  for (int retries = 100;; --retries) {
+    status = PtraceWrapper(PT_ATTACH, m_pid);
+    if (status.GetError() != EAGAIN || retries == 0)
+      break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
   if (status.Fail()) {
     if (status.GetError() == EPERM && ::geteuid() != 0 &&
         !IsGlobalPtraceEnabled())
@@ -826,8 +832,25 @@ Status NativeProcessOpenBSD::ReadMemory(const ProcessAddress &process_addr,
     io.piod_addr = dst + bytes_read;
 
     Status error = NativeProcessOpenBSD::PtraceWrapper(PT_IO, GetID(), &io);
-    if (error.Fail() || io.piod_len == 0)
-      return error;
+    if (error.Fail()) {
+      // PT_IO fails the whole request when part of the range cannot be read,
+      // and does not say how much it read. If the request goes past the end
+      // of the current page, read only up to the end of the page, and try
+      // the rest on the next pass of the loop. This returns the readable part
+      // before a hole, a page at a time.
+      static const size_t page_size = ::getpagesize();
+      const size_t to_page_end = page_size - ((addr + bytes_read) % page_size);
+      // The request is within the current page, so the part that cannot be
+      // read is in this page.
+      if (size - bytes_read <= to_page_end)
+        return error;
+      io.piod_len = to_page_end;
+      error = NativeProcessOpenBSD::PtraceWrapper(PT_IO, GetID(), &io);
+      if (error.Fail())
+        return error;
+    }
+    if (io.piod_len == 0)
+      return Status();
 
     bytes_read += io.piod_len;
     io.piod_len = size - bytes_read;
@@ -862,6 +885,25 @@ Status NativeProcessOpenBSD::DoWriteMemory(lldb::addr_t addr, const void *buf,
   } while (bytes_written < size);
 
   return Status();
+}
+
+llvm::Expected<llvm::ArrayRef<uint8_t>>
+NativeProcessOpenBSD::GetSoftwareBreakpointTrapOpcode(size_t size_hint) {
+  // OpenBSD/arm only reports the undefined instructions that GDB uses for
+  // breakpoints as SIGTRAP, and only in ARM state: it always fetches a 32-bit
+  // instruction, so a Thumb breakpoint would be a SIGILL.
+  static const uint8_t g_arm_opcode[] = {0xfe, 0xde, 0xff, 0xe7};
+
+  switch (GetArchitecture().GetMachine()) {
+  case llvm::Triple::arm:
+    if (size_hint == sizeof(g_arm_opcode))
+      return llvm::ArrayRef(g_arm_opcode);
+
+    return llvm::createStringError(
+        "OpenBSD does not support breakpoints in Thumb code");
+  default:
+    return NativeProcessProtocol::GetSoftwareBreakpointTrapOpcode(size_hint);
+  }
 }
 
 llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>>

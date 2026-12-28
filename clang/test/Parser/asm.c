@@ -17,6 +17,11 @@ void f2(void) {
   [[gnu::deprecated]] asm(""); // expected-warning {{'gnu::deprecated' attribute ignored}}
 }
 
+void f3(void) {
+  // GH122120: An asm label must not allow C++ direct initialization in C.
+  static int x __asm__("x")(1, 2); // expected-error {{expected ';' at end of declaration}}
+}
+
 void a(void) __asm__(""); // expected-error {{cannot use an empty string literal in 'asm'}}
 void a(void) {
   __asm__(""); // ok

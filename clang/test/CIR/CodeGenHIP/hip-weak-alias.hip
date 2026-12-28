@@ -63,3 +63,20 @@ __host__ __device__ int Two_(void) __attribute__((alias("__Two")));
 // Missing aliasee: skipped on both sides without a diagnostic.
 __host__ __device__ int Missing(void) __attribute__((alias("__Missing")));
 }
+
+// Deferred aliasee: emitted on both sides.
+// CIR-HOST-DAG: cir.func{{.*}} linkonce_odr{{.*}} @_Z7__Threev()
+// CIR-HOST-DAG: cir.func weak @_Z5Threev() -> !s32i alias(@_Z7__Threev)
+// CIR-HOST-DAG: cir.func @_Z6Three_v() -> !s32i alias(@_Z7__Threev)
+// LLVM-HOST-DAG: @_Z5Threev = weak alias i32 (), ptr @_Z7__Threev
+// LLVM-HOST-DAG: @_Z6Three_v = alias i32 (), ptr @_Z7__Threev
+// LLVM-HOST-DAG: define linkonce_odr {{.*}}i32 @_Z7__Threev()
+// CIR-DEV-DAG: cir.func{{.*}} linkonce_odr{{.*}} @_Z7__Threev()
+// CIR-DEV-DAG: cir.func weak @_Z5Threev() -> !s32i alias(@_Z7__Threev)
+// CIR-DEV-DAG: cir.func @_Z6Three_v() -> !s32i alias(@_Z7__Threev)
+// LLVM-DEV-DAG: @_Z5Threev = weak alias i32 (), ptr @_Z7__Threev
+// LLVM-DEV-DAG: @_Z6Three_v = alias i32 (), ptr @_Z7__Threev
+// LLVM-DEV-DAG: define linkonce_odr {{.*}}i32 @_Z7__Threev()
+__host__ __device__ constexpr int __Three(void) { return 5; }
+__host__ __device__ int Three(void) __attribute__((weak, alias("_Z7__Threev")));
+__host__ __device__ int Three_(void) __attribute__((alias("_Z7__Threev")));

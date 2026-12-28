@@ -1,4 +1,4 @@
-//===- llvm/Support/KnownFPClass.h - Stores known fplcass -------*- C++ -*-===//
+//===- llvm/Support/KnownFPClass.cpp - Stores known fpclass ---------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -90,7 +90,8 @@ bool KnownFPClass::isKnownNeverLogicalPosZero(DenormalMode Mode) const {
 
 KnownFPClass KnownFPClass::minMaxLike(const KnownFPClass &KnownLHS_,
                                       const KnownFPClass &KnownRHS_,
-                                      MinMaxKind Kind, DenormalMode Mode) {
+                                      MinMaxKind Kind, DenormalMode Mode,
+                                      bool MayBeNSZ) {
   KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
   KnownFPClass KnownRHS = applyInputDenormalMode(KnownRHS_, Mode);
 
@@ -133,33 +134,33 @@ KnownFPClass KnownFPClass::minMaxLike(const KnownFPClass &KnownLHS_,
   case MinMaxKind::maximumnum: {
     if (KnownLHS.isKnownNeverNaN())
       Known.knownNot(orderedStrictlyLess(KnownLHS.getKnownFPClasses(),
-                                         /*OrderedZeroSign=*/true));
+                                         /*OrderedZeroSign=*/!MayBeNSZ));
     if (KnownRHS.isKnownNeverNaN())
       Known.knownNot(orderedStrictlyLess(KnownRHS.getKnownFPClasses(),
-                                         /*OrderedZeroSign=*/true));
+                                         /*OrderedZeroSign=*/!MayBeNSZ));
     break;
   }
   case MinMaxKind::minimumnum: {
     if (KnownLHS.isKnownNeverNaN())
       Known.knownNot(orderedStrictlyGreater(KnownLHS.getKnownFPClasses(),
-                                            /*OrderedZeroSign=*/true));
+                                            /*OrderedZeroSign=*/!MayBeNSZ));
     if (KnownRHS.isKnownNeverNaN())
       Known.knownNot(orderedStrictlyGreater(KnownRHS.getKnownFPClasses(),
-                                            /*OrderedZeroSign=*/true));
+                                            /*OrderedZeroSign=*/!MayBeNSZ));
     break;
   }
   case MinMaxKind::maximum: {
     Known.knownNot(orderedStrictlyLess(KnownLHS.getKnownFPClasses(),
-                                       /*OrderedZeroSign=*/true) |
+                                       /*OrderedZeroSign=*/!MayBeNSZ) |
                    orderedStrictlyLess(KnownRHS.getKnownFPClasses(),
-                                       /*OrderedZeroSign=*/true));
+                                       /*OrderedZeroSign=*/!MayBeNSZ));
     break;
   }
   case MinMaxKind::minimum: {
     Known.knownNot(orderedStrictlyGreater(KnownLHS.getKnownFPClasses(),
-                                          /*OrderedZeroSign=*/true) |
+                                          /*OrderedZeroSign=*/!MayBeNSZ) |
                    orderedStrictlyGreater(KnownRHS.getKnownFPClasses(),
-                                          /*OrderedZeroSign=*/true));
+                                          /*OrderedZeroSign=*/!MayBeNSZ));
     break;
   }
   }
@@ -183,10 +184,10 @@ KnownFPClass KnownFPClass::canonicalize(const KnownFPClass &KnownSrc,
 
   // Canonicalize may flush denormals to zero, so we have to consider the
   // denormal mode to preserve known-not-0 knowledge.
-  Known.setKnownFPClasses(KnownSrc.getKnownFPClasses() | fcZero | fcQNan);
+  Known = KnownSrc | fcZero | fcQNan;
 
   // Stronger version of propagateNaN
-  // Canonicalize is guaranteed to quiet signaling nans.
+  // Canonicalize is guaranteed to quiet signaling NaNs.
   if (KnownSrc.isKnownNeverNaN())
     Known.knownNot(fcNan);
   else
@@ -954,22 +955,6 @@ KnownFPClass KnownFPClass::fdiv(const KnownFPClass &KnownLHS_,
   return applyOutputDenormalMode(Known, Mode);
 }
 
-KnownFPClass KnownFPClass::fdiv_self(const KnownFPClass &KnownSrc_,
-                                     DenormalMode Mode) {
-  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
-
-  // X / X is always exactly 1.0 or a NaN.
-  KnownFPClass Known(fcNan | fcPosNormal);
-
-  Known.propagateNonSNaN(KnownSrc);
-
-  if (KnownSrc.isKnownNeverInfOrNaN() && KnownSrc.isKnownNever(fcZero))
-    Known.knownNot(fcNan);
-
-  // The result is never subnormal, so the output denormal mode does not matter.
-  return Known;
-}
-
 KnownFPClass KnownFPClass::frem(const KnownFPClass &KnownLHS_,
                                 const KnownFPClass &KnownRHS_,
                                 DenormalMode Mode) {
@@ -1004,28 +989,6 @@ KnownFPClass KnownFPClass::frem(const KnownFPClass &KnownLHS_,
     Known.knownNot(fcPosZero);
 
   return applyOutputDenormalMode(Known, Mode);
-}
-
-KnownFPClass KnownFPClass::frem_self(const KnownFPClass &KnownSrc_,
-                                     DenormalMode Mode) {
-  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
-
-  // X % X is always exactly [+-]0.0 or a NaN.
-  KnownFPClass Known(fcNan | fcZero);
-
-  Known.propagateNonSNaN(KnownSrc);
-
-  if (KnownSrc.isKnownNeverInfOrNaN() && KnownSrc.isKnownNever(fcZero))
-    Known.knownNot(fcNan);
-
-  // The sign of a zero result is the sign of the finite non-zero input.
-  if (KnownSrc.isKnownNever(fcPosNormal | fcPosSubnormal))
-    Known.knownNot(fcPosZero);
-  if (KnownSrc.isKnownNever(fcNegNormal | fcNegSubnormal))
-    Known.knownNot(fcNegZero);
-
-  // The result is never subnormal, so the output denormal mode does not matter.
-  return Known;
 }
 
 static KnownFPClass fma_impl(const KnownFPClass &KnownLHS,
@@ -1236,8 +1199,13 @@ KnownFPClass KnownFPClass::log(const KnownFPClass &KnownSrc_, DenormalMode Mode,
   return applyOutputDenormalMode(Known, Mode);
 }
 
-KnownFPClass KnownFPClass::sqrt(const KnownFPClass &KnownSrc,
-                                DenormalMode Mode) {
+KnownFPClass KnownFPClass::sqrt(const KnownFPClass &KnownSrc_,
+                                DenormalMode Mode, bool MayBeNSZ) {
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (!KnownSrc.isKnownNever(fcZero) && MayBeNSZ)
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
   Known.knownNot(fcPosSubnormal);
 
@@ -1246,16 +1214,19 @@ KnownFPClass KnownFPClass::sqrt(const KnownFPClass &KnownSrc,
 
   Known.propagateNonSNaN(KnownSrc);
 
-  // Any negative value besides -0 returns a nan.
+  // Any negative value besides -0.0 returns a NaN.
   if (KnownSrc.isKnownNeverNaN() && KnownSrc.cannotBeOrderedLessThanZero())
     Known.knownNot(fcNan);
 
-  // The only negative value that can be returned is -0 for -0 inputs.
+  // The only negative value that can be returned is -0.0 for -0.0 inputs.
   Known.knownNot(fcNegInf | fcNegSubnormal | fcNegNormal);
 
-  // If the input denormal mode could be PreserveSign, a negative
-  // subnormal input could produce a negative zero output.
-  if (KnownSrc.isKnownNeverLogicalNegZero(Mode))
+  // Only sqrt(+0.0) == +0.0.
+  if (KnownSrc.isKnownNever(fcPosZero))
+    Known.knownNot(fcPosZero);
+
+  // Only sqrt(-0.0) == -0.0.
+  if (KnownSrc.isKnownNever(fcNegZero))
     Known.knownNot(fcNegZero);
 
   return Known;
@@ -1323,11 +1294,22 @@ KnownFPClass KnownFPClass::cospi(const KnownFPClass &KnownSrc,
   return Known;
 }
 
-KnownFPClass KnownFPClass::tan(const KnownFPClass &KnownSrc) {
+KnownFPClass KnownFPClass::tan(const KnownFPClass &KnownSrc,
+                               const fltSemantics &Flt) {
   KnownFPClass Known;
 
-  // tan never returns Inf (tan(+-Inf) = NaN; tan(finite) = finite).
-  Known.knownNot(fcInf);
+  if (&Flt == &APFloat::IEEEhalf()) {
+    // tan(+177.5) == -66347.418, which overflows for ieee_binary16. No other
+    // input overflows.
+    if (KnownSrc.isKnownNever(fcPosNormal))
+      Known.knownNot(fcNegInf);
+    if (KnownSrc.isKnownNever(fcNegNormal))
+      Known.knownNot(fcPosInf);
+  } else {
+    // TODO: We have not proven that tan(x) will never overflow to infinity for
+    // x86_fp80 and fp128, although it probably does not.
+    Known.knownNot(fcInf);
+  }
 
   Known.propagateNonSNaN(KnownSrc);
 
@@ -1374,7 +1356,7 @@ KnownFPClass KnownFPClass::cosh(const KnownFPClass &KnownSrc) {
 KnownFPClass KnownFPClass::tanh(const KnownFPClass &KnownSrc) {
   KnownFPClass Known;
 
-  // tanh is bounded to (-1, 1), never Inf.
+  // tanh is bounded to [-1, 1], never Inf.
   Known.knownNot(fcInf);
 
   // tanh is sign-preserving: tanh(x) < 0 iff x < 0.
@@ -1441,7 +1423,7 @@ KnownFPClass KnownFPClass::acos(const KnownFPClass &KnownSrc) {
 KnownFPClass KnownFPClass::atan(const KnownFPClass &KnownSrc) {
   KnownFPClass Known;
 
-  // atan is bounded to (-pi/2, pi/2), never Inf. atan(+-Inf) = +-pi/2 (finite).
+  // atan is bounded to [-pi/2, pi/2], never Inf. atan(+-Inf) = +-pi/2 (finite).
   Known.knownNot(fcInf);
 
   // Ruling out Subnormal/Normal from the result requires the
@@ -1824,7 +1806,7 @@ KnownFPClass KnownFPClass::ldexp(const KnownFPClass &KnownSrc_,
   if (ConstantRangeExpMin.isZero() && ConstantRangeExpMax.isZero()) {
     // ldexp(x, 0) -> x
     // Here we make sure to properly propagate sNaN and denormals.
-    Known.setKnownFPClasses(KnownSrc.getKnownFPClasses() | fcNan);
+    Known = KnownSrc | fcNan;
     Known.propagateNonNaN(KnownSrc);
     return applyOutputDenormalMode(Known, Mode);
   }

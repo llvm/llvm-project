@@ -174,3 +174,11 @@ libc_test(
         "//libc/src/__support/printf_core:printf_writer",
     ],
 )
+
+libc_test(
+    name = "bytes_test",
+    srcs = ["bytes_test.cpp"],
+    deps = [
+        "//libc/src/__support:bytes",
+    ],
+)

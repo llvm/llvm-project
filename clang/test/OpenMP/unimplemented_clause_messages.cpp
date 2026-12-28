@@ -55,6 +55,22 @@ void test_induction_with_following_clause() {
     ;
 }
 
+// The clauses of the taskgraph construct that are not implemented yet.
+void test_taskgraph_graph_id_graph_reset(int n) {
+  // omp60-warning@+4{{extra tokens at the end of '#pragma omp taskgraph' are ignored}}
+  // omp51-error@+3{{unexpected OpenMP directive '#pragma omp taskgraph'}}
+  // omp51-error@+2{{unexpected OpenMP clause 'graph_id' in directive '#pragma omp taskgraph'}}
+  // omp51-warning@+1{{extra tokens at the end of '#pragma omp taskgraph' are ignored}}
+#pragma omp taskgraph graph_id(1)
+  {}
+  // omp60-warning@+4{{extra tokens at the end of '#pragma omp taskgraph' are ignored}}
+  // omp51-error@+3{{unexpected OpenMP directive '#pragma omp taskgraph'}}
+  // omp51-error@+2{{unexpected OpenMP clause 'graph_reset' in directive '#pragma omp taskgraph'}}
+  // omp51-warning@+1{{extra tokens at the end of '#pragma omp taskgraph' are ignored}}
+#pragma omp taskgraph graph_reset(n)
+  {}
+}
+
 class Point {
   float x, y, m;
   char color;
@@ -76,7 +92,6 @@ void processPointsInLine() {
 // Make sure test doesn't crash.
 void test_tasgraph()
 {
-  // omp60-error@+2{{unexpected OpenMP directive '#pragma omp taskgraph'}}
   // omp51-error@+1{{unexpected OpenMP directive '#pragma omp taskgraph'}}
 #pragma omp taskgraph
   for (int i = 0; i < 10; ++i)

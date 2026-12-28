@@ -58,10 +58,6 @@
 #error "wrong value for __cpp_pp_embed"
 #endif
 
-#if check(trivial_relocatability, 202502, 202502, 202502, 202502, 202502, 202502, 202502)
-#error "wrong value for __cpp_trivial_relocatability"
-#endif
-
 #if check(trivial_union, 0, 0, 0, 0, 0, 0, 202603)
 #error "wrong value for __cpp_trivial_union"
 #endif
@@ -156,7 +152,7 @@
 #endif
 
 
-#if X86_MSVC_TARGET
+#if X86_MSVC_TARGET || defined(__MVS__)
 #   if check(impl_coroutine, 0, 0, 0, 0, 0, 0, 0)
 #       error "wrong value for __cpp_impl_coroutine"
 #   endif
