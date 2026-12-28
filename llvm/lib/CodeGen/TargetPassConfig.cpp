@@ -1169,7 +1169,7 @@ void TargetPassConfig::addMachinePasses() {
       if (!Opts.basic_block_section_match_infer || Opts.propeller_match_bbid)
         addPass(llvm::createBasicBlockPathCloningLegacyPass());
       if (Opts.basic_block_section_match_infer)
-        addPass(llvm::createBasicBlockMatchingAndInferencePass());
+        addPass(llvm::createBasicBlockMatchingAndInferenceLegacyPass());
       else
         addPass(llvm::createInsertCodePrefetchLegacyPass());
     }
