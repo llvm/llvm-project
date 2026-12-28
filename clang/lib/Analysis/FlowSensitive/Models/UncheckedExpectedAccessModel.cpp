@@ -64,6 +64,29 @@ static bool isVoidExpectedType(QualType Ty) {
          ValueType.getAsType()->isVoidType();
 }
 
+/// Returns the expected class of the object that `Receiver`, the object
+/// argument of a member call, refers or points to. Returns null for other
+/// objects, including those of classes derived from an expected.
+static const CXXRecordDecl *getReceiverExpectedClass(const Expr *Receiver) {
+  if (Receiver == nullptr)
+    return nullptr;
+
+  // Skip the implicit conversion to the class that declares the method.
+  Receiver = Receiver->IgnoreParens();
+  while (const auto *Cast = dyn_cast<ImplicitCastExpr>(Receiver)) {
+    if (Cast->getCastKind() != CK_UncheckedDerivedToBase &&
+        Cast->getCastKind() != CK_DerivedToBase &&
+        Cast->getCastKind() != CK_NoOp)
+      break;
+    Receiver = Cast->getSubExpr()->IgnoreParens();
+  }
+
+  QualType Ty = Receiver->getType();
+  if (Ty->isPointerType())
+    Ty = Ty->getPointeeType();
+  return isExpectedType(Ty) ? Ty->getAsCXXRecordDecl() : nullptr;
+}
+
 namespace {
 
 using namespace ::clang::ast_matchers;
@@ -77,14 +100,22 @@ AST_MATCHER(CXXRecordDecl, unexpectedClass) {
          isSupportedNamespace(*Node.getDeclContext());
 }
 
+AST_MATCHER(CXXMemberCallExpr, hasExpectedReceiver) {
+  return getReceiverExpectedClass(Node.getImplicitObjectArgument()) != nullptr;
+}
+
+AST_MATCHER(CXXOperatorCallExpr, isMemberOfExpectedReceiver) {
+  return isa_and_nonnull<CXXMethodDecl>(Node.getCalleeDecl()) &&
+         getReceiverExpectedClass(Node.getArg(0)) != nullptr;
+}
+
 auto expectedMemberCall(ast_matchers::internal::Matcher<NamedDecl> Name) {
-  return cxxMemberCallExpr(
-      callee(cxxMethodDecl(Name, ofClass(expectedClass()))));
+  return cxxMemberCallExpr(callee(cxxMethodDecl(Name)), hasExpectedReceiver());
 }
 
 auto expectedOperatorCall(ArrayRef<StringRef> Names) {
   return cxxOperatorCallExpr(hasAnyOverloadedOperatorName(Names),
-                             callee(cxxMethodDecl(ofClass(expectedClass()))));
+                             isMemberOfExpectedReceiver());
 }
 
 auto hasExpectedType() {
@@ -437,15 +468,14 @@ auto buildTransferMatchSwitch() {
       .Build();
 }
 
-/// `ExpectedClass` is the class of the called accessor.
+/// `Receiver` is the object argument of the called accessor.
 llvm::SmallVector<UncheckedExpectedAccessDiagnostic>
 diagnoseAccess(SourceLocation AccessLoc, UncheckedExpectedAccessKind Kind,
-               const CXXRecordDecl &ExpectedClass,
-               const RecordStorageLocation *ExpectedLoc,
+               const Expr *Receiver, const RecordStorageLocation *ExpectedLoc,
                const Environment &Env) {
   if (ExpectedLoc != nullptr) {
-    // The matchers only check the class of the called accessor, but the object
-    // may be of a derived class, whose location has no "has_value" field.
+    // The object may still be of a derived class, e.g. after an explicit cast,
+    // whose location has no "has_value" field.
     if (!isExpectedType(ExpectedLoc->getType()))
       return {};
     if (auto *HasValueVal = Env.get<BoolValue>(locForHasValue(*ExpectedLoc))) {
@@ -459,7 +489,8 @@ diagnoseAccess(SourceLocation AccessLoc, UncheckedExpectedAccessKind Kind,
     }
   }
 
-  return {{AccessLoc, Kind, getExpectedTypeName(ExpectedClass)}};
+  return {{AccessLoc, Kind,
+           getExpectedTypeName(*getReceiverExpectedClass(Receiver))}};
 }
 
 auto buildDiagnoseMatchSwitch(
@@ -477,8 +508,8 @@ auto buildDiagnoseMatchSwitch(
                 // expression, so point at the operator token instead.
                 return diagnoseAccess(
                     E->getOperatorLoc(), UncheckedExpectedAccessKind::Value,
-                    *cast<CXXMethodDecl>(E->getCalleeDecl())->getParent(),
-                    Env.get<RecordStorageLocation>(*E->getArg(0)), Env);
+                    E->getArg(0), Env.get<RecordStorageLocation>(*E->getArg(0)),
+                    Env);
               })
           // expected::error
           .CaseOfCFGStmt<CXXMemberCallExpr>(
@@ -487,7 +518,7 @@ auto buildDiagnoseMatchSwitch(
                  const Environment &Env) {
                 return diagnoseAccess(E->getExprLoc(),
                                       UncheckedExpectedAccessKind::Error,
-                                      *E->getMethodDecl()->getParent(),
+                                      E->getImplicitObjectArgument(),
                                       getImplicitObjectLocation(*E, Env), Env);
               });
 
@@ -503,7 +534,7 @@ auto buildDiagnoseMatchSwitch(
                        const Environment &Env) {
                       return diagnoseAccess(
                           E->getExprLoc(), UncheckedExpectedAccessKind::Value,
-                          *E->getMethodDecl()->getParent(),
+                          E->getImplicitObjectArgument(),
                           getImplicitObjectLocation(*E, Env), Env);
                     });
 
@@ -514,7 +545,8 @@ auto buildDiagnoseMatchSwitch(
 
 ast_matchers::StatementMatcher
 UncheckedExpectedAccessModel::callToExpectedClass() {
-  return callExpr(callee(cxxMethodDecl(ofClass(expectedClass()))));
+  return callExpr(anyOf(cxxMemberCallExpr(hasExpectedReceiver()),
+                        cxxOperatorCallExpr(isMemberOfExpectedReceiver())));
 }
 
 UncheckedExpectedAccessModel::UncheckedExpectedAccessModel(ASTContext &Ctx,

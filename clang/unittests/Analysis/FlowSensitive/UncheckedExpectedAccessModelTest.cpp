@@ -180,6 +180,29 @@ TEST_P(UncheckedExpectedAccessTest, DerivedClassIsNotAnalyzed) {
       d.error();
     }
   )");
+
+  // The framework has no storage locations for these objects.
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    struct Foo {
+      void foo() const {}
+    };
+
+    struct Derived : $ns::expected<Foo, int> {};
+
+    void target(Derived (&arr)[2], int i) {
+      Make<Derived &>().value();
+      *Make<Derived &>();
+      Make<Derived &>()->foo();
+      Make<Derived &>().error();
+      Make<Derived *>()->value();
+      arr[i].value();
+      *arr[i];
+      arr[i]->foo();
+      arr[i].error();
+    }
+  )");
 }
 
 TEST_P(UncheckedExpectedAccessTest, TypeAlias) {
