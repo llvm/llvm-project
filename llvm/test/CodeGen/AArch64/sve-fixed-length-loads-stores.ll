@@ -8,9 +8,13 @@
 target triple = "aarch64-unknown-linux-gnu"
 
 ; Don't use SVE for 64-bit vectors.
-; VBITS_GE_128-LABEL: load_v2f32:
-; VBITS_GE_128-NOT: ptrue
 define void @load_v2f32(ptr %a, ptr %b) #0 {
+; VBITS_GE_128-LABEL: load_v2f32:
+; VBITS_GE_128:       // %bb.0:
+; VBITS_GE_128-NEXT:    ldr d0, [x0]
+; VBITS_GE_128-NEXT:    str d0, [x1]
+; VBITS_GE_128-NEXT:    ret
+;
 ; CHECK-LABEL: load_v2f32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ldr d0, [x0]
@@ -22,9 +26,13 @@ define void @load_v2f32(ptr %a, ptr %b) #0 {
 }
 
 ; Don't use SVE for 128-bit vectors.
-; VBITS_GE_128-LABEL: load_v4f32:
-; VBITS_GE_128-NOT: ptrue
 define void @load_v4f32(ptr %a, ptr %b) #0 {
+; VBITS_GE_128-LABEL: load_v4f32:
+; VBITS_GE_128:       // %bb.0:
+; VBITS_GE_128-NEXT:    ldr q0, [x0]
+; VBITS_GE_128-NEXT:    str q0, [x1]
+; VBITS_GE_128-NEXT:    ret
+;
 ; CHECK-LABEL: load_v4f32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ldr q0, [x0]
@@ -35,9 +43,13 @@ define void @load_v4f32(ptr %a, ptr %b) #0 {
   ret void
 }
 
-; VBITS_GE_128-LABEL: load_v8f32:
-; VBITS_GE_128-NOT: ptrue
 define void @load_v8f32(ptr %a, ptr %b) #0 {
+; VBITS_GE_128-LABEL: load_v8f32:
+; VBITS_GE_128:       // %bb.0:
+; VBITS_GE_128-NEXT:    ldp q0, q1, [x0]
+; VBITS_GE_128-NEXT:    stp q0, q1, [x1]
+; VBITS_GE_128-NEXT:    ret
+;
 ; CHECK-LABEL: load_v8f32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.s, vl8
@@ -49,9 +61,15 @@ define void @load_v8f32(ptr %a, ptr %b) #0 {
   ret void
 }
 
-; VBITS_GE_128-LABEL: load_v16f32:
-; VBITS_GE_128-NOT: ptrue
 define void @load_v16f32(ptr %a, ptr %b) #0 {
+; VBITS_GE_128-LABEL: load_v16f32:
+; VBITS_GE_128:       // %bb.0:
+; VBITS_GE_128-NEXT:    ldp q0, q1, [x0, #32]
+; VBITS_GE_128-NEXT:    ldp q3, q2, [x0]
+; VBITS_GE_128-NEXT:    stp q0, q1, [x1, #32]
+; VBITS_GE_128-NEXT:    stp q3, q2, [x1]
+; VBITS_GE_128-NEXT:    ret
+;
 ; VBITS_GE_256-LABEL: load_v16f32:
 ; VBITS_GE_256:       // %bb.0:
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
@@ -87,9 +105,19 @@ define void @load_v16f32(ptr %a, ptr %b) #0 {
   ret void
 }
 
-; VBITS_GE_128-LABEL: load_v32f32:
-; VBITS_GE_128-NOT: ptrue
 define void @load_v32f32(ptr %a, ptr %b) #0 {
+; VBITS_GE_128-LABEL: load_v32f32:
+; VBITS_GE_128:       // %bb.0:
+; VBITS_GE_128-NEXT:    ldp q1, q0, [x0, #96]
+; VBITS_GE_128-NEXT:    ldp q3, q2, [x0]
+; VBITS_GE_128-NEXT:    ldp q5, q4, [x0, #32]
+; VBITS_GE_128-NEXT:    ldp q7, q6, [x0, #64]
+; VBITS_GE_128-NEXT:    stp q1, q0, [x1, #96]
+; VBITS_GE_128-NEXT:    stp q3, q2, [x1]
+; VBITS_GE_128-NEXT:    stp q5, q4, [x1, #32]
+; VBITS_GE_128-NEXT:    stp q7, q6, [x1, #64]
+; VBITS_GE_128-NEXT:    ret
+;
 ; VBITS_GE_256-LABEL: load_v32f32:
 ; VBITS_GE_256:       // %bb.0:
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
@@ -134,9 +162,27 @@ define void @load_v32f32(ptr %a, ptr %b) #0 {
   ret void
 }
 
-; VBITS_GE_128-LABEL: load_v64f32:
-; VBITS_GE_128-NOT: ptrue
 define void @load_v64f32(ptr %a, ptr %b) #0 {
+; VBITS_GE_128-LABEL: load_v64f32:
+; VBITS_GE_128:       // %bb.0:
+; VBITS_GE_128-NEXT:    ldp q1, q0, [x0]
+; VBITS_GE_128-NEXT:    ldp q3, q2, [x0, #32]
+; VBITS_GE_128-NEXT:    ldp q5, q4, [x0, #64]
+; VBITS_GE_128-NEXT:    ldp q7, q6, [x0, #96]
+; VBITS_GE_128-NEXT:    ldp q17, q16, [x0, #224]
+; VBITS_GE_128-NEXT:    ldp q19, q18, [x0, #128]
+; VBITS_GE_128-NEXT:    ldp q21, q20, [x0, #160]
+; VBITS_GE_128-NEXT:    ldp q23, q22, [x0, #192]
+; VBITS_GE_128-NEXT:    stp q1, q0, [x1]
+; VBITS_GE_128-NEXT:    stp q3, q2, [x1, #32]
+; VBITS_GE_128-NEXT:    stp q5, q4, [x1, #64]
+; VBITS_GE_128-NEXT:    stp q7, q6, [x1, #96]
+; VBITS_GE_128-NEXT:    stp q19, q18, [x1, #128]
+; VBITS_GE_128-NEXT:    stp q21, q20, [x1, #160]
+; VBITS_GE_128-NEXT:    stp q23, q22, [x1, #192]
+; VBITS_GE_128-NEXT:    stp q17, q16, [x1, #224]
+; VBITS_GE_128-NEXT:    ret
+;
 ; VBITS_GE_256-LABEL: load_v64f32:
 ; VBITS_GE_256:       // %bb.0:
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
