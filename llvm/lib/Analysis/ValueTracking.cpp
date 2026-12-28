@@ -6560,7 +6560,8 @@ static bool impliesPoison(const Value *ValAssumedPoison, const Value *V,
   if (isGuaranteedNotToBePoison(ValAssumedPoison))
     return true;
 
-  // Bytes track poison per bit, so a poison bit may only poison one lane of V.
+  // A scalar byte may hold several lanes of V. Since bytes track poison per
+  // bit, a poison bit may only poison one of those lanes.
   if (V->getType()->isVectorTy() && ValAssumedPoison->getType()->isByteTy())
     return false;
 
