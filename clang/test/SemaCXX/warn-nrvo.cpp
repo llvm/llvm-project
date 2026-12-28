@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -fsyntax-only -Wnrvo -Wno-return-mismatch -verify %s
+// RUN: %clang_cc1 -fsyntax-only -std=c++20 -Wnrvo -Wno-return-mismatch -verify %s
 struct MyClass {
     int value;
     int c;
@@ -71,3 +71,46 @@ void init_templates(){
     create_object4<MyClass>(); // expected-note {{in instantiation of function template specialization 'create_object4<MyClass>' requested here}}
     create_object5<false>(); // expected-note {{in instantiation of function template specialization 'create_object5<false>' requested here}}
 }
+
+namespace GH250992 {
+  struct Lit {
+    constexpr Lit(int) {}
+    constexpr Lit(const Lit &) {}
+  };
+
+  // consteval functions only run at compile time, so a missed NRVO is harmless.
+  consteval Lit consteval_fn(bool b) {
+    Lit x(1), y(2);
+    if (b)
+      return x; // no warning
+    return y;   // no warning
+  }
+
+  template <typename T> consteval T consteval_tmpl(bool b) {
+    T x(1), y(2);
+    if (b)
+      return x; // no warning
+    return y;   // no warning
+  }
+
+  auto consteval_lambda = [](bool b) consteval -> Lit {
+    Lit x(1), y(2);
+    if (b)
+      return x; // no warning
+    return y;   // no warning
+  };
+
+  // constexpr functions can also run at run time, so they still warn.
+  constexpr Lit constexpr_fn(bool b) {
+    Lit x(1), y(2);
+    if (b)
+      return x; // expected-warning{{not eliding copy on return}}
+  return y;   // expected-warning{{not eliding copy on return}}
+  }
+
+  constexpr Lit use1 = consteval_fn(true);
+  constexpr Lit use2 = consteval_tmpl<Lit>(true);
+  constexpr Lit use3 = consteval_lambda(true);
+} // namespace GH250922
+
+

@@ -16844,12 +16844,14 @@ void Sema::applyFunctionAttributesBeforeParsingBody(Decl *FD) {
 
 void Sema::computeNRVO(Stmt *Body, FunctionScopeInfo *Scope) {
   ReturnStmt **Returns = Scope->Returns.data();
-
+  const FunctionDecl *FD = getCurFunctionDecl(/*AllowLambda=*/true);
+  bool WarnNRVO = !(FD && FD->isConsteval());
   for (unsigned I = 0, E = Scope->Returns.size(); I != E; ++I) {
     if (const VarDecl *NRVOCandidate = Returns[I]->getNRVOCandidate()) {
       if (!NRVOCandidate->isNRVOVariable()) {
-        Diag(Returns[I]->getRetValue()->getExprLoc(),
-             diag::warn_not_eliding_copy_on_return);
+        if (WarnNRVO)
+          Diag(Returns[I]->getRetValue()->getExprLoc(),
+               diag::warn_not_eliding_copy_on_return);
         Returns[I]->setNRVOCandidate(nullptr);
       }
     }
