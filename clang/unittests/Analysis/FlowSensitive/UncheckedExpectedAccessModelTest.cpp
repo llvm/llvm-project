@@ -61,8 +61,9 @@ protected:
   // - Given "// [[unsafe:error]]" annotations on a line, we expect a diagnostic
   //   for an unchecked error access on that line.
   void ExpectDiagnosticsFor(std::string SourceCode) {
-    // `tl::expected` is usable since C++17, and `std::expected` since C++23.
-    if (GetParam().NamespaceName == "tl")
+    // The mocks of `tl::expected` and `bsl::expected` are usable since C++17,
+    // and `std::expected` since C++23.
+    if (GetParam().NamespaceName != "std")
       ExpectDiagnosticsFor(SourceCode, "-std=c++17");
     ExpectDiagnosticsFor(SourceCode, "-std=c++23");
   }
@@ -72,6 +73,7 @@ protected:
 
     auto Headers = getMockHeaders();
     Headers.emplace_back("unchecked_expected_access_test.h", R"(
+      #include "bsl_expected.h"
       #include "std_expected.h"
       #include "std_utility.h"
       #include "tl_expected.h"
@@ -141,7 +143,8 @@ protected:
 INSTANTIATE_TEST_SUITE_P(
     UncheckedExpectedUseTestInst, UncheckedExpectedAccessTest,
     ::testing::Values(ExpectedTypeIdentifier{"std"},
-                      ExpectedTypeIdentifier{"tl"}),
+                      ExpectedTypeIdentifier{"tl"},
+                      ExpectedTypeIdentifier{"bsl"}),
     [](const ::testing::TestParamInfo<ExpectedTypeIdentifier> &Info) {
       return Info.param.NamespaceName;
     });
@@ -163,6 +166,41 @@ TEST_P(UncheckedExpectedAccessTest, NonTrackedExpectedType) {
       e.value();
       e.error();
     }
+    }
+  )");
+}
+
+// Verifies that internal base classes of `bsl::expected` and similarly-named
+// classes are ignored.
+TEST_P(UncheckedExpectedAccessTest, NonTrackedBslExpectedBase) {
+  if (GetParam().NamespaceName != "bsl")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    namespace bsl {
+    struct Other : Expected_Base<int, int> {};
+    }
+
+    namespace other {
+    template <typename T, typename E>
+    struct Expected_Base {
+      T value();
+      E error();
+    };
+    template <typename T, typename E>
+    struct expected : Expected_Base<T, E> {};
+    }
+
+    void target(bsl::Expected_Base<int, int> &base, bsl::Other &o,
+                other::expected<int, int> &e) {
+      base.value();
+      *base;
+      base.error();
+      o.value();
+      e.value();
+      e.error();
     }
   )");
 }
@@ -311,7 +349,7 @@ TEST_P(UncheckedExpectedAccessTest, UnwrapFunctionCallResultNoCheck) {
 
 TEST_P(UncheckedExpectedAccessTest, UnwrapVoidUsingValueNoCheck) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -598,7 +636,7 @@ TEST_P(UncheckedExpectedAccessTest, ValueAndErrorChecked) {
 
 TEST_P(UncheckedExpectedAccessTest, ErrorOrIsNotAnAccess) {
   // `tl::expected` has no `error_or()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -961,7 +999,7 @@ TEST_P(UncheckedExpectedAccessTest, EqualToUnexpectedUnchecked) {
 
 TEST_P(UncheckedExpectedAccessTest, EqualToUnexpectedUncheckedVoidValue) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1020,7 +1058,7 @@ TEST_P(UncheckedExpectedAccessTest, Emplace) {
 
 TEST_P(UncheckedExpectedAccessTest, EmplaceVoid) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1212,7 +1250,7 @@ TEST_P(UncheckedExpectedAccessTest, Construct) {
 
 TEST_P(UncheckedExpectedAccessTest, ConstructVoid) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1412,7 +1450,7 @@ TEST_P(UncheckedExpectedAccessTest, ConstructNestedUnchecked) {
 // converting constructor, not from the value `bool(e)`.
 TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpected) {
   // `tl::expected<bool, E>` is built from `bool(e)`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1452,7 +1490,7 @@ TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpected) {
 
 TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpectedUnchecked) {
   // `tl::expected<bool, E>` is built from `bool(e)`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1487,7 +1525,7 @@ TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpectedUnchecked) {
 
 TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpected) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1515,7 +1553,7 @@ TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpected) {
 
 TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpectedUnchecked) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1752,7 +1790,7 @@ TEST_P(UncheckedExpectedAccessTest, AssignUnchecked) {
 
 TEST_P(UncheckedExpectedAccessTest, AssignUncheckedVoid) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1890,7 +1928,7 @@ TEST_P(UncheckedExpectedAccessTest, Transform) {
 
 TEST_P(UncheckedExpectedAccessTest, TransformToVoid) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(

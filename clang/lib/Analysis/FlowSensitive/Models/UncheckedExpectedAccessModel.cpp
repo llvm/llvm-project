@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 //
 //  This file defines a dataflow analysis that detects unsafe accesses to the
-//  values of `std::expected` and `tl::expected` objects.
+//  values of `std::expected`, `tl::expected` and `bsl::expected` objects.
 //
 //===----------------------------------------------------------------------===//
 
@@ -24,14 +24,16 @@
 namespace clang {
 namespace dataflow {
 
-/// Returns true if `DC` is `std` or the top-level `tl` namespace, which holds
-/// `tl::expected` (https://github.com/TartanLlama/expected).
+/// Returns true if `DC` is `std` or one of the top-level namespaces `tl` and
+/// `bsl`, which hold `tl::expected` (https://github.com/TartanLlama/expected)
+/// and `bsl::expected` (https://github.com/bloomberg/bde).
 static bool isSupportedNamespace(const DeclContext &DC) {
   if (DC.isStdNamespace())
     return true;
   const auto *NS = dyn_cast<NamespaceDecl>(&DC);
   return NS != nullptr && NS->getDeclName().isIdentifier() &&
-         NS->getName() == "tl" && NS->getParent()->isTranslationUnit();
+         (NS->getName() == "tl" || NS->getName() == "bsl") &&
+         NS->getParent()->isTranslationUnit();
 }
 
 static bool isExpectedClass(const CXXRecordDecl &RD) {
@@ -41,8 +43,11 @@ static bool isExpectedClass(const CXXRecordDecl &RD) {
 
 /// Returns the name of the expected class `RD` to show in diagnostics.
 static llvm::StringRef getExpectedTypeName(const CXXRecordDecl &RD) {
-  return RD.getDeclContext()->isStdNamespace() ? "std::expected"
-                                               : "tl::expected";
+  if (RD.getDeclContext()->isStdNamespace())
+    return "std::expected";
+  return cast<NamespaceDecl>(RD.getDeclContext())->getName() == "bsl"
+             ? "bsl::expected"
+             : "tl::expected";
 }
 
 // Classes derived from the expected class are deliberately not
@@ -164,18 +169,20 @@ auto expectedErrorConstructor() {
   return cxxConstructExpr(
       expectedConstructor(),
       hasArgument(0, anyOf(hasType(namedDecl(hasAnyName("std::unexpect_t",
-                                                        "tl::unexpect_t"))),
+                                                        "tl::unexpect_t",
+                                                        "bsl::unexpect_t"))),
                            hasUnexpectedType())));
 }
 
 // `expected(const expected<U, G> &)` and `expected(expected<U, G> &&)`,
 // matched by declaration since `expected(U &&)` may also take an `expected`.
+// `bsl::expected` constrains them with additional defaulted parameters.
 AST_MATCHER(CXXConstructorDecl, expectedConvertingConstructorDecl) {
   const FunctionTemplateDecl *Template = Node.getPrimaryTemplate();
   if (Template == nullptr)
     return false;
   const FunctionDecl *Pattern = Template->getTemplatedDecl();
-  if (Pattern->getNumParams() != 1)
+  if (Pattern->getMinRequiredArguments() != 1)
     return false;
   const auto *ParamType = Pattern->getParamDecl(0)
                               ->getType()

@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 //
 //  This file defines a dataflow analysis that detects unsafe accesses to the
-//  values of `std::expected` and `tl::expected` objects.
+//  values of `std::expected`, `tl::expected` and `bsl::expected` objects.
 //
 //===----------------------------------------------------------------------===//
 
@@ -30,8 +30,9 @@ namespace dataflow {
 
 /// Dataflow analysis that models whether expected objects hold values.
 ///
-/// Supported types are `std::expected` and `tl::expected`
-/// (https://github.com/TartanLlama/expected).
+/// Supported types are `std::expected`, `tl::expected`
+/// (https://github.com/TartanLlama/expected) and `bsl::expected`
+/// (https://github.com/bloomberg/bde).
 class UncheckedExpectedAccessModel
     : public DataflowAnalysis<UncheckedExpectedAccessModel, NoopLattice> {
 public:
