@@ -2609,4 +2609,17 @@ TEST_P(UncheckedExpectedAccessTest, AssertTrueGtestMacroOnTemporary) {
   )");
 }
 
+TEST_P(UncheckedExpectedAccessTest, ClassDerivedFromAssertionResult) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    struct Derived : testing::AssertionResult {};
+
+    void target($ns::expected<int, int> e, const Derived &r) {
+      if (r)
+        *e; // [[unsafe]]
+    }
+  )");
+}
+
 } // namespace clang::dataflow::test

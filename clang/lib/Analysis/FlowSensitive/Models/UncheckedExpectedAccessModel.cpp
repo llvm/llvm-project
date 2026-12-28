@@ -405,6 +405,9 @@ locForAssertionResultSuccess(RecordStorageLocation &AssertionResultLoc) {
 void transferAssertionResultConstructFromExpected(
     const CXXConstructExpr *E, const MatchFinder::MatchResult &,
     LatticeTransferState &State) {
+  if (!gtest::isAssertionResultType(
+          State.Env.getResultObjectLocation(*E).getType()))
+    return;
   if (BoolValue *HasValueVal = getHasValue(
           State.Env, State.Env.get<RecordStorageLocation>(*E->getArg(0))))
     State.Env.setValue(

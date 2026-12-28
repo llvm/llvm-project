@@ -36,7 +36,7 @@ void clang::dataflow::gtest::transferAssertionResultOperatorBoolCall(
     const CXXMemberCallExpr *Expr, Environment &Env,
     llvm::function_ref<StorageLocation &(RecordStorageLocation &)> GetOk) {
   auto *RecordLoc = getImplicitObjectLocation(*Expr, Env);
-  if (RecordLoc == nullptr)
+  if (RecordLoc == nullptr || !isAssertionResultType(RecordLoc->getType()))
     return;
   if (BoolValue *SuccessVal = Env.get<BoolValue>(GetOk(*RecordLoc)))
     Env.setValue(*Expr, *SuccessVal);
@@ -46,6 +46,8 @@ void clang::dataflow::gtest::transferAssertionResultConstructFromBoolCall(
     const CXXConstructExpr *Expr, Environment &Env,
     llvm::function_ref<StorageLocation &(RecordStorageLocation &)> GetOk) {
   assert(Expr->getNumArgs() > 0);
+  if (!isAssertionResultType(Env.getResultObjectLocation(*Expr).getType()))
+    return;
   if (BoolValue *SuccessVal = Env.get<BoolValue>(*Expr->getArg(0)))
     Env.setValue(GetOk(Env.getResultObjectLocation(*Expr)), *SuccessVal);
 }
@@ -64,7 +66,8 @@ void clang::dataflow::gtest::transferAssertionResultExpectationOperatorBoolCall(
     else if (Field->getName() == "expected_result")
       ExpectedResultLoc = ChildLoc;
   }
-  if (AssertionResultLoc == nullptr || ExpectedResultLoc == nullptr)
+  if (AssertionResultLoc == nullptr || ExpectedResultLoc == nullptr ||
+      !isAssertionResultType(AssertionResultLoc->getType()))
     return;
   BoolValue *SuccessVal = Env.get<BoolValue>(GetOk(*AssertionResultLoc));
   BoolValue *ExpectedVal = Env.get<BoolValue>(*ExpectedResultLoc);

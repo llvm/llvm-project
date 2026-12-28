@@ -943,6 +943,8 @@ void transferAssertionResultConstructFromOptionalCall(
 
   if (BoolValue *HasVal = getHasValue(State.Env, OptionalLoc)) {
     auto &ResultLoc = State.Env.getResultObjectLocation(*ConstructExpr);
+    if (!gtest::isAssertionResultType(ResultLoc.getType()))
+      return;
     State.Env.setValue(locForAssertResultSuccess(ResultLoc), *HasVal);
   }
 }

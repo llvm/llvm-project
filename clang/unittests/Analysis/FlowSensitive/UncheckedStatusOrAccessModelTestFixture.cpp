@@ -2730,6 +2730,19 @@ TEST_P(UncheckedStatusOrAccessModelTest, AssertFalseMacro) {
   )cc");
 }
 
+TEST_P(UncheckedStatusOrAccessModelTest, ClassDerivedFromAssertionResult) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_statusor_access_test_defs.h"
+
+    struct Derived : testing::AssertionResult {};
+
+    void target(STATUSOR_INT sor, const Derived &r) {
+      if (r)
+        sor.value(); // [[unsafe]]
+    }
+  )cc");
+}
+
 TEST_P(UncheckedStatusOrAccessModelTest, AssertOkMacro) {
   ExpectDiagnosticsFor(R"cc(
 #include "unchecked_statusor_access_test_defs.h"
