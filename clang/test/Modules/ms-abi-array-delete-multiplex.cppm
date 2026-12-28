@@ -45,12 +45,12 @@ Derived<int> *make() { return new Derived<int>[2]; }
 void kill(Derived<int> *p) { ::delete[] p; }
 
 // CHECK-LABEL: define {{.*}} @"??_E?$Derived@H@@UEAAPEAXI@Z"(
-// CHECK-NOT: call void @llvm.trap()
-// CHECK: call void @"??_VBase@@SAXPEAX@Z"(
-// CHECK-NOT: call void @llvm.trap()
+// CHECK: dtor.call_class_delete_after_array_destroy:
+// CHECK-NEXT: call void @"??_VBase@@SAXPEAX@Z"(
+// CHECK: dtor.call_glob_delete_after_array_destroy:
 // CHECK: call void @"?__global_array_delete@@YAXPEAX_K@Z"(
-// CHECK-NOT: call void @llvm.trap()
-// CHECK: call void @"?__global_delete@@YAXPEAX_K@Z"(
-// CHECK-NOT: call void @llvm.trap()
-// CHECK: call void @"??3Base@@SAXPEAX@Z"(
+// CHECK: dtor.call_glob_delete:
+// CHECK-NEXT: call void @"?__global_delete@@YAXPEAX_K@Z"(
+// CHECK: dtor.call_class_delete:
+// CHECK-NEXT: call void @"??3Base@@SAXPEAX@Z"(
 // CHECK: ret ptr
