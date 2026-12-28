@@ -145,6 +145,18 @@ def main(builtin_params={}):
         sys.stderr.write("\n%d warning(s) in tests\n" % lit_config.numWarnings)
 
     has_failure = any(t.isFailure() for t in discovered_tests)
+    if opts.check_unsupported is not None:
+        unexpected = {
+            t.getFullName()
+            for t in selected_tests
+            if t.result.code == lit.Test.UNSUPPORTED
+        } - opts.check_unsupported
+        if unexpected:
+            sys.stderr.write("\nUnexpectedly unsupported tests:\n")
+            for name in sorted(unexpected):
+                sys.stderr.write(f"  {name}\n")
+            has_failure = True
+
     if has_failure:
         if opts.ignoreFail:
             sys.stderr.write(
