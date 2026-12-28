@@ -67,6 +67,7 @@ struct CGPassBuilderOption {
   bool MISchedPostRA = false;
   bool EnableGCEmptyBlocks = false;
   bool SplitStaticData = false;
+  bool BasicBlockSectionMatchInfer = false;
 
   bool DisableLSR = false;
   bool DisableCGP = false;
@@ -85,6 +86,7 @@ struct CGPassBuilderOption {
   RunOutliner EnableMachineOutliner = RunOutliner::TargetDefault;
   RegAllocType RegAlloc = RegAllocType::Unset;
   std::optional<GlobalISelAbortMode> EnableGlobalISelAbort;
+  std::optional<FunctionSplittingMode> FunctionSplitting;
   std::string FSProfileFile;
   std::string FSRemappingFile;
 

@@ -91,7 +91,15 @@ class ModulePass;
 
   FunctionPass *createPPCISelDagLegacyPass(PPCTargetMachine &TM,
                                            CodeGenOptLevel OL);
-  FunctionPass *createPPCTLSDynamicCallPass();
+
+  class PPCTLSDynamicCallPass
+      : public RequiredPassInfoMixin<PPCTLSDynamicCallPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+  };
+
+  FunctionPass *createPPCTLSDynamicCallLegacyPass();
 
   class PPCBoolRetToIntPass
       : public OptionalPassInfoMixin<PPCBoolRetToIntPass> {
@@ -136,7 +144,7 @@ class ModulePass;
   void initializePPCBranchCoalescingPass(PassRegistry&);
   void initializePPCBoolRetToIntLegacyPass(PassRegistry &);
   void initializePPCPreEmitPeepholePass(PassRegistry &);
-  void initializePPCTLSDynamicCallPass(PassRegistry &);
+  void initializePPCTLSDynamicCallLegacyPass(PassRegistry &);
   void initializePPCMIPeepholePass(PassRegistry&);
   void initializePPCExpandAtomicPseudoLegacyPass(PassRegistry &);
   void initializePPCCTRLoopsPass(PassRegistry &);

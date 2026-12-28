@@ -220,9 +220,8 @@ void PPCCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
   }
 
   // FIXME: We probably don't need to run these for -fPIE.
-  if (getTM().isPositionIndependent()) {
-    // TODO(XFabian): Add PPCTLSDynamicCallPass
-  }
+  if (getTM().isPositionIndependent())
+    addMachineFunctionPass(PPCTLSDynamicCallPass(), PMW);
   if (getTM().getCLOpts().extra_toc_reg_deps)
     addMachineFunctionPass(PPCTOCRegDepsPass(), PMW);
 }

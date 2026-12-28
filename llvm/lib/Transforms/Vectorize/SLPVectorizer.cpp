@@ -19755,7 +19755,7 @@ bool BoUpSLP::isFullyVectorizableTinyTree(bool ForReduction) const {
 }
 
 bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
-  if (!DebugCounter::shouldExecute(VectorizedGraphs))
+  if (!F->getContext().getDebugCounters().shouldExecute(VectorizedGraphs))
     return true;
 
   // If we are revectorizing reduction, it may result in same reduction pattern
@@ -29967,7 +29967,7 @@ bool BoUpSLP::tryVectorizeInsertReuse(InsertElementInst *IEI,
                        "chain: "
                     << Cost << ".\n");
   if (!Cost.isValid() || Cost >= -getCostThreshold() ||
-      !DebugCounter::shouldExecute(VectorizedGraphs))
+      !F->getContext().getDebugCounters().shouldExecute(VectorizedGraphs))
     return false;
 
   ORE->emit(OptimizationRemark(SV_NAME, "VectorizedList", IEI)
