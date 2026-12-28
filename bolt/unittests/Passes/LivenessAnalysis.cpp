@@ -86,6 +86,26 @@ protected:
 INSTANTIATE_TEST_SUITE_P(AArch64, LivenessAnalysisTester,
                          ::testing::Values(Triple::aarch64));
 
+TEST_P(LivenessAnalysisTester, CallClobbersLinkRegister) {
+  if (GetParam() != Triple::aarch64)
+    GTEST_SKIP();
+
+  BinaryFunction *Leaf = BC->createInjectedBinaryFunction("leaf", true);
+  Leaf->addBasicBlock()->addInstruction(
+      MCInstBuilder(AArch64::RET).addReg(AArch64::LR));
+  BinaryFunctionCallGraph CG;
+  CG.addNode(Leaf, 4);
+  RegAnalysis RA(*BC, nullptr, &CG);
+
+  MCInst Call =
+      MCInstBuilder(AArch64::BL)
+          .addExpr(MCSymbolRefExpr::create(Leaf->getSymbol(), *BC->Ctx));
+  BitVector Clobbers(BC->MRI->getNumRegs());
+  RA.getInstClobberList(Call, Clobbers);
+  EXPECT_TRUE(Clobbers[AArch64::LR]);
+  EXPECT_FALSE(Clobbers[AArch64::X0]);
+}
+
 TEST_P(LivenessAnalysisTester, AArch64_scavengeRegFromState) {
   if (GetParam() != Triple::aarch64)
     GTEST_SKIP();
