@@ -127,9 +127,6 @@ static const MCPhysReg ArgFPR32s[] = {RISCV::F10_F, RISCV::F11_F, RISCV::F12_F,
 static const MCPhysReg ArgFPR64s[] = {RISCV::F10_D, RISCV::F11_D, RISCV::F12_D,
                                       RISCV::F13_D, RISCV::F14_D, RISCV::F15_D,
                                       RISCV::F16_D, RISCV::F17_D};
-static const MCPhysReg ArgFPR128s[] = {RISCV::F10_Q, RISCV::F11_Q, RISCV::F12_Q,
-                                       RISCV::F13_Q, RISCV::F14_Q, RISCV::F15_Q,
-                                       RISCV::F16_Q, RISCV::F17_Q};
 
 // This is an interim calling convention and it may be changed in the future.
 static const MCPhysReg ArgVRs[] = {
@@ -215,17 +212,16 @@ ArrayRef<MCPhysReg> RISCV::getArgGPRs(const RISCVSubtarget &STI) {
   return ArrayRef(ArgGPRs).take_front(RISCVABI::isRVE(ABI) ? 6 : 8);
 }
 
+// Returns the FPRs used for argument passing by the ABI. Callers that need the
+// whole register (e.g. zeroing) are expected to promote to the widest FP
+// register supported by the subtarget.
 ArrayRef<MCPhysReg> RISCV::getArgFPRs(const RISCVSubtarget &STI) {
-  if (STI.isSoftFPABI() || !STI.hasStdExtF())
-    return {};
-
-  if (STI.hasStdExtQ())
-    return ArrayRef(ArgFPR128s);
-
-  if (STI.hasStdExtD())
+  RISCVABI::ABI ABI = STI.getTargetABI();
+  if (RISCVABI::isDoubleFP(ABI))
     return ArrayRef(ArgFPR64s);
-
-  return ArrayRef(ArgFPR32s);
+  if (RISCVABI::isSingleFP(ABI))
+    return ArrayRef(ArgFPR32s);
+  return {};
 }
 
 ArrayRef<MCPhysReg> RISCV::getArgVRs(const RISCVSubtarget &STI) {
@@ -766,7 +762,8 @@ static bool CC_RISCV_FastCC(unsigned ValNo, MVT ValVT, MVT LocVT,
 
   // FIXME: If P extension and V extension are enabled at the same time,
   // who should go first?
-  if (!Subtarget.isPExtPackedType(LocVT) && LocVT.isVector()) {
+  if (!Subtarget.isPExtPackedType(LocVT) &&
+      (LocVT.isVector() || LocVT.isRISCVVectorTuple())) {
     if (MCRegister Reg = allocateRVVReg(ValVT, ValNo, State, TLI)) {
       // Fixed-length vectors are located in the corresponding scalable-vector
       // container types.
@@ -780,9 +777,9 @@ static bool CC_RISCV_FastCC(unsigned ValNo, MVT ValVT, MVT LocVT,
       return false;
     }
 
-    // Pass scalable vectors indirectly. Pass fixed vectors indirectly if we
-    // have a free GPR.
-    if (LocVT.isScalableVector() ||
+    // Pass scalable vectors and vector tuples indirectly. Pass fixed vectors
+    // indirectly if we have a free GPR.
+    if (LocVT.isScalableVector() || LocVT.isRISCVVectorTuple() ||
         State.getFirstUnallocated(ArgGPRs) != ArgGPRs.size()) {
       LocInfo = CCValAssign::Indirect;
       LocVT = XLenVT;
@@ -818,7 +815,7 @@ static bool CC_RISCV_FastCC(unsigned ValNo, MVT ValVT, MVT LocVT,
 
   if (LocVT == XLenVT || LocVT == MVT::f16 || LocVT == MVT::bf16 ||
       LocVT == MVT::f32 || LocVT == MVT::f64 || LocVT.isFixedLengthVector()) {
-    Align StackAlign = MaybeAlign(ValVT.getScalarSizeInBits() / 8).valueOrOne();
+    Align StackAlign = MaybeAlign(LocVT.getScalarSizeInBits() / 8).valueOrOne();
     // P extension packed vectors are GPR sized and need XLen alignment.
     if (Subtarget.isPExtPackedType(LocVT))
       StackAlign = Align(Subtarget.getXLen() / 8);

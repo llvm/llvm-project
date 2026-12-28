@@ -46,7 +46,7 @@
 # X86:      S_PUB32 {{.*}} `_func`
 # X86-NEXT: flags = function, addr = 0001:[[#%u,X86_THUNK:]]
 # X86:      Fixup Data
-# X86:      Records: 3
+# X86:      Records: 8
 # X86-NEXT:     RVA    | Source       | TargetRVA  | Target       | Type | Flags  | Tag
 # X86-NEXT:  00001001 | .text | [[#%.8X,0x1000 + X86_THUNK]] | .text | I386_REL32 | 0x8000 | FUNCTION
 # X86-NEXT:  [[#%.8X,0x1000 + X86_THUNK + 2]] | .text | [[#%.8X,0x2000 + X86_IAT]] | .rdata | I386_DIR32 | 0x0000 | DATA
@@ -59,7 +59,7 @@
 # X64:      S_PUB32 {{.*}} `__imp_func`
 # X64-NEXT: flags = none, addr = 0002:[[#%u,X64_IAT:]]
 # X64:      Fixup Data
-# X64:      Records: 3
+# X64:      Records: 8
 # X64-NEXT:     RVA    | Source       | TargetRVA  | Target       | Type | Flags  | Tag
 # X64-NEXT:  00001001 | .text | [[#%.8X,0x1000 + X64_THUNK]] | .text | AMD64_REL32 | 0x8000 | FUNCTION
 # X64-NEXT:  [[#%.8X,0x1000 + X64_THUNK + 2]] | .text | [[#%.8X,0x2000 + X64_IAT]] | .rdata | AMD64_REL32 | 0x0000 | DATA
@@ -72,7 +72,7 @@
 # ARM64:      S_PUB32 {{.*}} `__imp_func`
 # ARM64-NEXT: flags = none, addr = 0002:[[#%u,ARM64_IAT:]]
 # ARM64:      Fixup Data
-# ARM64:      Records: 4
+# ARM64:      Records: 9
 # ARM64-NEXT:     RVA    | Source       | TargetRVA  | Target       | Type | Flags  | Tag
 # ARM64-NEXT:  00001000 | .text | [[#%.8X,0x1000 + ARM64_THUNK]] | .text | ARM64_BRANCH26 | 0x8000 | FUNCTION
 # ARM64-NEXT:  [[#%.8X,0x1000 + ARM64_THUNK]] | .text | [[#%.8X,0x2000 + ARM64_IAT]] | .rdata | ARM64_PAGEBASE_REL21 | 0x0000 | DATA

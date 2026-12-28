@@ -11,16 +11,16 @@
 // OBJDUMP-NEXT: 400000: mov     xzr, #0x0
 // OBJDUMP-NEXT: 400004: ret
 
-// EHFRAME:      0x400000: CFA=WSP: W19=same, W20=same
-// EHFRAME-NEXT: 0x400004: CFA=WSP: W19=same
+// EHFRAME:      0x400000: CFA=WSP: W19=W19, W20=W20
+// EHFRAME-NEXT: 0x400004: CFA=WSP: W19=W19
 
   .globl only_remember
   .type only_remember,@function
 only_remember:
   .cfi_startproc
-  .cfi_same_value x19
+  .cfi_register x19, x19
   .cfi_remember_state
-  .cfi_same_value x20
+  .cfi_register x20, x20
   mov xzr, #0
   .cfi_restore_state
   ret
@@ -31,18 +31,18 @@ only_remember:
 // OBJDUMP-NEXT: 400008: mov     xzr, #0x0
 // OBJDUMP-NEXT: 40000c: ret
 
-// EHFRAME:      0x400008: CFA=WSP: W19=same, W20=same
-// EHFRAME-NEXT: 0x40000c: CFA=WSP: W19=same
+// EHFRAME:      0x400008: CFA=WSP: W19=W19, W20=W20
+// EHFRAME-NEXT: 0x40000c: CFA=WSP: W19=W19
 
   .globl only_remember_nops
   .type only_remember_nops,@function
 only_remember_nops:
   .cfi_startproc
-  .cfi_same_value x19
+  .cfi_register x19, x19
   nop
   .cfi_remember_state
   nop
-  .cfi_same_value x20
+  .cfi_register x20, x20
   mov xzr, #0
   .cfi_restore_state
   ret
@@ -53,7 +53,7 @@ only_remember_nops:
 // OBJDUMP-NEXT: 400010: mov     xzr, #0x0
 // OBJDUMP-NEXT: 400014: ret
 
-// EHFRAME:      0x400010: CFA=WSP: W19=same
+// EHFRAME:      0x400010: CFA=WSP: W19=W19
 // EHFRAME-NEXT: 0x400014: CFA=WSP
 
   .globl remember_restore
@@ -61,9 +61,9 @@ only_remember_nops:
 remember_restore:
   .cfi_startproc
   .cfi_remember_state
-  .cfi_same_value x19
+  .cfi_register x19, x19
   .cfi_remember_state
-  .cfi_same_value x20
+  .cfi_register x20, x20
   .cfi_restore_state
   mov xzr, #0
   .cfi_restore_state
@@ -75,7 +75,7 @@ remember_restore:
 // OBJDUMP-NEXT: 400018: mov     xzr, #0x0
 // OBJDUMP-NEXT: 40001c: ret
 
-// EHFRAME:      0x400018: CFA=WSP: W19=same
+// EHFRAME:      0x400018: CFA=WSP: W19=W19
 // EHFRAME-NEXT: 0x40001c: CFA=WSP
 
   .globl remember_restore_nops
@@ -84,11 +84,11 @@ remember_restore_nops:
   .cfi_startproc
   .cfi_remember_state
   nop
-  .cfi_same_value x19
+  .cfi_register x19, x19
   nop
   .cfi_remember_state
   nop
-  .cfi_same_value x20
+  .cfi_register x20, x20
   nop
   .cfi_restore_state
   mov xzr, #0

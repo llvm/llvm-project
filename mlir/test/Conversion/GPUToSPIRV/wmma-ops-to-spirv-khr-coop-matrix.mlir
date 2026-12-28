@@ -343,3 +343,48 @@ module attributes {
     }
   }
 }
+
+// -----
+
+module attributes {
+  gpu.container_module,
+  spirv.target_env = #spirv.target_env<#spirv.vce<v1.6,
+    [Shader, CooperativeMatrixKHR, Float16],
+    [SPV_KHR_storage_buffer_storage_class, SPV_KHR_cooperative_matrix]>,
+    #spirv.resource_limits<>>} {
+
+  gpu.module @kernels {
+    gpu.func @negative_gpu_wmma_load_dynamic_stride(
+        %arg0 : memref<32x?xf16, #spirv.storage_class<StorageBuffer>>) kernel
+      attributes {spirv.entry_point_abi = #spirv.entry_point_abi<workgroup_size = [32, 4, 1]>} {
+      %i = arith.constant 16 : index
+      // expected-error @+1 {{failed to legalize operation 'gpu.subgroup_mma_load_matrix'}}
+      %0 = gpu.subgroup_mma_load_matrix %arg0[%i, %i] leadDimension 32 :
+        memref<32x?xf16, #spirv.storage_class<StorageBuffer>> -> !gpu.mma_matrix<16x16xf16, "COp">
+      gpu.return
+    }
+  }
+}
+
+// -----
+
+module attributes {
+  gpu.container_module,
+  spirv.target_env = #spirv.target_env<#spirv.vce<v1.6,
+    [Shader, CooperativeMatrixKHR, Float16],
+    [SPV_KHR_storage_buffer_storage_class, SPV_KHR_cooperative_matrix]>,
+    #spirv.resource_limits<>>} {
+
+  gpu.module @kernels {
+    gpu.func @negative_gpu_wmma_store_dynamic_stride(
+        %arg0 : memref<32x?xf16, #spirv.storage_class<StorageBuffer>>,
+        %arg1 : !gpu.mma_matrix<16x16xf16, "COp">) kernel
+      attributes {spirv.entry_point_abi = #spirv.entry_point_abi<workgroup_size = [32, 4, 1]>} {
+      %i = arith.constant 16 : index
+      // expected-error @+1 {{failed to legalize operation 'gpu.subgroup_mma_store_matrix'}}
+      gpu.subgroup_mma_store_matrix %arg1, %arg0[%i, %i] leadDimension 32 :
+        !gpu.mma_matrix<16x16xf16, "COp">, memref<32x?xf16, #spirv.storage_class<StorageBuffer>>
+      gpu.return
+    }
+  }
+}

@@ -3934,8 +3934,8 @@ define <16 x float> @test_sext_cse(ptr %base, <16 x i32> %ind, ptr %foo) {
 ; X64-LABEL: test_sext_cse:
 ; X64:       # %bb.0:
 ; X64-NEXT:    vmovaps %zmm0, (%rsi)
-; X64-NEXT:    kxnorw %k0, %k0, %k1
 ; X64-NEXT:    vxorps %xmm1, %xmm1, %xmm1
+; X64-NEXT:    kxnorw %k0, %k0, %k1
 ; X64-NEXT:    vgatherdps (%rdi,%zmm0,4), %zmm1 {%k1}
 ; X64-NEXT:    vaddps %zmm1, %zmm1, %zmm0
 ; X64-NEXT:    retq
@@ -3945,8 +3945,8 @@ define <16 x float> @test_sext_cse(ptr %base, <16 x i32> %ind, ptr %foo) {
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    vmovaps %zmm0, (%ecx)
-; X86-NEXT:    kxnorw %k0, %k0, %k1
 ; X86-NEXT:    vxorps %xmm1, %xmm1, %xmm1
+; X86-NEXT:    kxnorw %k0, %k0, %k1
 ; X86-NEXT:    vgatherdps (%eax,%zmm0,4), %zmm1 {%k1}
 ; X86-NEXT:    vaddps %zmm1, %zmm1, %zmm0
 ; X86-NEXT:    retl

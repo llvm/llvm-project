@@ -62,6 +62,7 @@ define amdgpu_ps half @tbuffer_load_d16_xy(ptr addrspace(8) inreg %rsrc) {
 ; GFX11-PACKED-NEXT:    tbuffer_load_d16_format_xy v0, off, s[0:3], 0 format:[BUF_FMT_32_FLOAT]
 ; GFX11-PACKED-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-PACKED-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
+; GFX11-PACKED-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-PACKED-NEXT:    ; return to shader part epilog
 main_body:
   %data = call <2 x half> @llvm.amdgcn.raw.ptr.tbuffer.load.v2f16(ptr addrspace(8) %rsrc, i32 0, i32 0, i32 22, i32 0)
@@ -96,6 +97,7 @@ define amdgpu_ps half @tbuffer_load_d16_xyz(ptr addrspace(8) inreg %rsrc) {
 ; GFX11-PACKED-NEXT:    tbuffer_load_d16_format_xyz v[0:1], off, s[0:3], 0 format:[BUF_FMT_32_FLOAT]
 ; GFX11-PACKED-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-PACKED-NEXT:    v_mov_b32_e32 v0, v1
+; GFX11-PACKED-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-PACKED-NEXT:    ; return to shader part epilog
 main_body:
   %data = call <3 x half> @llvm.amdgcn.raw.ptr.tbuffer.load.v3f16(ptr addrspace(8) %rsrc, i32 0, i32 0, i32 22, i32 0)
@@ -130,6 +132,7 @@ define amdgpu_ps half @tbuffer_load_d16_xyzw(ptr addrspace(8) inreg %rsrc) {
 ; GFX11-PACKED-NEXT:    tbuffer_load_d16_format_xyzw v[0:1], off, s[0:3], 0 format:[BUF_FMT_32_FLOAT]
 ; GFX11-PACKED-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-PACKED-NEXT:    v_lshrrev_b32_e32 v0, 16, v1
+; GFX11-PACKED-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-PACKED-NEXT:    ; return to shader part epilog
 main_body:
   %data = call <4 x half> @llvm.amdgcn.raw.ptr.tbuffer.load.v4f16(ptr addrspace(8) %rsrc, i32 0, i32 0, i32 22, i32 0)
@@ -201,6 +204,7 @@ define amdgpu_ps i16 @tbuffer_load_v2i16(ptr addrspace(8) inreg %rsrc) {
 ; GFX11-PACKED-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-PACKED-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX11-PACKED-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-PACKED-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-PACKED-NEXT:    ; return to shader part epilog
 main_body:
   %data = call <2 x i16> @llvm.amdgcn.raw.ptr.tbuffer.load.v2i16(ptr addrspace(8) %rsrc, i32 0, i32 0, i32 22, i32 0)
@@ -273,6 +277,7 @@ define amdgpu_ps i16 @tbuffer_load_v4i16(ptr addrspace(8) inreg %rsrc) {
 ; GFX11-PACKED-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-PACKED-NEXT:    v_lshrrev_b32_e32 v0, 16, v1
 ; GFX11-PACKED-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-PACKED-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-PACKED-NEXT:    ; return to shader part epilog
 main_body:
   %data = call <4 x i16> @llvm.amdgcn.raw.ptr.tbuffer.load.v4i16(ptr addrspace(8) %rsrc, i32 0, i32 0, i32 22, i32 0)
@@ -337,6 +342,7 @@ define amdgpu_ps bfloat @tbuffer_load_v2bf16(ptr addrspace(8) inreg %rsrc) {
 ; GFX11-PACKED-NEXT:    tbuffer_load_d16_format_xy v0, off, s[0:3], 0 format:[BUF_FMT_32_FLOAT]
 ; GFX11-PACKED-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-PACKED-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
+; GFX11-PACKED-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-PACKED-NEXT:    ; return to shader part epilog
 main_body:
   %data = call <2 x bfloat> @llvm.amdgcn.raw.ptr.tbuffer.load.v2bf16(ptr addrspace(8) %rsrc, i32 0, i32 0, i32 22, i32 0)
@@ -371,6 +377,7 @@ define amdgpu_ps bfloat @tbuffer_load_v4bf16(ptr addrspace(8) inreg %rsrc) {
 ; GFX11-PACKED-NEXT:    tbuffer_load_d16_format_xyzw v[0:1], off, s[0:3], 0 format:[BUF_FMT_32_FLOAT]
 ; GFX11-PACKED-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-PACKED-NEXT:    v_lshrrev_b32_e32 v0, 16, v1
+; GFX11-PACKED-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-PACKED-NEXT:    ; return to shader part epilog
 main_body:
   %data = call <4 x bfloat> @llvm.amdgcn.raw.ptr.tbuffer.load.v4bf16(ptr addrspace(8) %rsrc, i32 0, i32 0, i32 22, i32 0)

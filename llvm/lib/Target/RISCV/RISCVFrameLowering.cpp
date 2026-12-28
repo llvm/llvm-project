@@ -278,8 +278,10 @@ createPreemptibleInterruptFrameEntries(MachineFunction &MF,
       *MF.getSubtarget<RISCVSubtarget>().getRegisterInfo();
   MachineFrameInfo &MFI = MF.getFrameInfo();
 
-  // Each preemptible interrupt kind saves two CSRs in dedicated frame objects.
-  for (int I = 0; I < 2; ++I) {
+  // Each preemptible interrupt kind saves two CSRs. When X5 is unused by the
+  // handler body, the second CSR stays in X5 and only one CSR slot is needed.
+  unsigned NumCSRSlots = RVFI.shouldSpillSecondInterruptCSR() ? 2 : 1;
+  for (unsigned I = 0; I < NumCSRSlots; ++I) {
     int FI = MFI.CreateStackObject(TRI.getSpillSize(RC), TRI.getSpillAlign(RC),
                                    true);
     RVFI.pushInterruptCSRFrameIndex(FI);
@@ -294,6 +296,18 @@ static int getPreemptibleInterruptScratchFrameIndex(const MachineFunction &MF) {
       CSI, [](const CalleeSavedInfo &CS) { return CS.getReg() == RISCV::X5; });
   assert(ScratchCS != CSI.end() && "Missing interrupt scratch spill slot");
   return ScratchCS->getFrameIdx();
+}
+
+// When the second saved CSR is kept in X5 across the handler body, mark X5
+// live-in to every non-entry block.
+static void markPreemptibleInterruptScratchLiveIn(MachineFunction &MF,
+                                                  MachineBasicBlock &EntryMBB) {
+  assert(&EntryMBB == &MF.front() &&
+         "Shrink-wrapping should be disabled for preemptible interrupts");
+  for (MachineBasicBlock &MBB : MF) {
+    if (&MBB != &EntryMBB && !MBB.isLiveIn(RISCV::X5))
+      MBB.addLiveIn(RISCV::X5);
+  }
 }
 
 static void emitSiFiveCLICPreemptibleSaves(MachineFunction &MF,
@@ -339,10 +353,14 @@ static void emitSiFiveCLICPreemptibleSaves(MachineFunction &MF,
       .addImm(RISCVSysReg::mstatus)
       .addImm(8)
       .setMIFlag(MachineInstr::FrameSetup);
-  TII->storeRegToStackSlot(MBB, MBBI, RISCV::X5, /* IsKill=*/true,
-                           RVFI->getInterruptCSRFrameIndex(1),
-                           &RISCV::GPRRegClass, Register(),
-                           MachineInstr::FrameSetup);
+  if (RVFI->shouldSpillSecondInterruptCSR()) {
+    TII->storeRegToStackSlot(MBB, MBBI, RISCV::X5, /* IsKill=*/true,
+                             RVFI->getInterruptCSRFrameIndex(1),
+                             &RISCV::GPRRegClass, Register(),
+                             MachineInstr::FrameSetup);
+  } else {
+    markPreemptibleInterruptScratchLiveIn(MF, MBB);
+  }
 }
 
 static void emitSiFiveCLICPreemptibleRestores(MachineFunction &MF,
@@ -360,12 +378,14 @@ static void emitSiFiveCLICPreemptibleRestores(MachineFunction &MF,
 
   // FIXME: CFI information for `mcause` and `mepc` is missing.
 
-  // Load mepc while preemption is still enabled. A nested handler preserves
-  // X5. Interrupts only need to be disabled before writing the CSRs back.
-  TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
-                            RVFI->getInterruptCSRFrameIndex(1),
-                            &RISCV::GPRRegClass, Register(),
-                            RISCV::NoSubRegister, MachineInstr::FrameDestroy);
+  if (RVFI->shouldSpillSecondInterruptCSR()) {
+    // Load mepc while preemption is still enabled. A nested handler preserves
+    // X5. Interrupts only need to be disabled before writing the CSRs back.
+    TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
+                              RVFI->getInterruptCSRFrameIndex(1),
+                              &RISCV::GPRRegClass, Register(),
+                              RISCV::NoSubRegister, MachineInstr::FrameDestroy);
+  }
 
   // Disable interrupts.
   BuildMI(MBB, MBBI, DL, TII->get(RISCV::CSRRCI), RISCV::X0)
@@ -438,9 +458,14 @@ static void emitACLICPreemptibleSaves(MachineFunction &MF,
       .addImm(StatusCSR)
       .addImm(1)
       .setMIFlag(MachineInstr::FrameSetup);
-  TII->storeRegToStackSlot(
-      MBB, MBBI, RISCV::X5, /*IsKill=*/true, RVFI->getInterruptCSRFrameIndex(1),
-      &RISCV::GPRRegClass, Register(), MachineInstr::FrameSetup);
+  if (RVFI->shouldSpillSecondInterruptCSR()) {
+    TII->storeRegToStackSlot(MBB, MBBI, RISCV::X5, /*IsKill=*/true,
+                             RVFI->getInterruptCSRFrameIndex(1),
+                             &RISCV::GPRRegClass, Register(),
+                             MachineInstr::FrameSetup);
+  } else {
+    markPreemptibleInterruptScratchLiveIn(MF, MBB);
+  }
 }
 
 static void emitACLICPreemptibleRestores(MachineFunction &MF,
@@ -459,12 +484,14 @@ static void emitACLICPreemptibleRestores(MachineFunction &MF,
       IsSupervisor ? RISCVSysReg::sistatus : RISCVSysReg::mistatus;
   const unsigned EpcCSR = IsSupervisor ? RISCVSysReg::sepc : RISCVSysReg::mepc;
 
-  // Loading xistatus while preemption is enabled is safe because nested
-  // handlers preserve X5. Restoring the entry value disables preemption.
-  TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
-                            RVFI->getInterruptCSRFrameIndex(1),
-                            &RISCV::GPRRegClass, Register(),
-                            RISCV::NoSubRegister, MachineInstr::FrameDestroy);
+  if (RVFI->shouldSpillSecondInterruptCSR()) {
+    // Loading xistatus while preemption is enabled is safe because nested
+    // handlers preserve X5. Restoring the entry value disables preemption.
+    TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
+                              RVFI->getInterruptCSRFrameIndex(1),
+                              &RISCV::GPRRegClass, Register(),
+                              RISCV::NoSubRegister, MachineInstr::FrameDestroy);
+  }
   BuildMI(MBB, MBBI, DL, TII->get(RISCV::CSRRW), RISCV::X0)
       .addImm(StatusCSR)
       .addReg(RISCV::X5, RegState::Kill)
@@ -1291,10 +1318,8 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
   }
 
   // Allocate space on the stack if necessary.
-  auto &Subtarget = MF.getSubtarget<RISCVSubtarget>();
-  const RISCVTargetLowering *TLI = Subtarget.getTargetLowering();
-  bool NeedProbe = TLI->hasInlineStackProbe(MF);
-  uint64_t ProbeSize = TLI->getStackProbeSize(MF, getStackAlign());
+  bool NeedProbe = RVFI->hasStackProbing();
+  uint64_t ProbeSize = RVFI->getStackProbeSize();
   // With inline stack probing, at most StackProbeMaxUnprobedStack bytes above
   // SP may be left unprobed at a call, and a probing loop starts from a probed
   // SP. Each allocation is given what may follow it before the next probe;
@@ -1515,6 +1540,10 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
       // another base register BP to record SP after re-alignment. SP will
       // track the current stack after allocating variable sized objects.
       if (hasBP(MF)) {
+        if (STI.isRegisterReservedByUser(BPReg))
+          MF.getFunction().getContext().diagnose(DiagnosticInfoUnsupported{
+              MF.getFunction(),
+              "Base pointer required, but has been reserved."});
         // move BP, SP
         BuildMI(MBB, MBBI, DL, TII->get(RISCV::ADDI), BPReg)
             .addReg(SPReg)
@@ -2150,6 +2179,42 @@ RISCVFrameLowering::getDwarfFrameBase(const MachineFunction &MF) const {
   return FrameBase;
 }
 
+// Return true if an interrupt handler needs a scratch GPR saved because SP
+// adjustments should not spill via the register scavenger.
+static bool interruptNeedsScratchGPR(const MachineFunction &MF,
+                                     const BitVector &SavedRegs) {
+  if (!MF.getFunction().hasFnAttribute("interrupt"))
+    return false;
+
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  bool SavesVectorReg = false;
+  for (MCRegister Reg : SavedRegs.set_bits()) {
+    // Skip if an unreserved GPR is already saved.
+    if (RISCV::GPRRegClass.contains(Reg) && !MRI.isReserved(Reg))
+      return false;
+    if (RISCV::VRRegClass.contains(Reg))
+      SavesVectorReg = true;
+  }
+
+  // Saving a vector register requires a vlenb-based SP adjustment.
+  if (SavesVectorReg)
+    return true;
+
+  // A large frame may need a scratch GPR for SP adjustments. Use the same
+  // 11-bit estimate as processFunctionBeforeFrameFinalized.
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  if (!isInt<11>(MFI.estimateStackSize(MF)))
+    return true;
+
+  // Scalable vector objects on the stack also need a vlenb-based SP adjustment.
+  for (int FI = 0, E = MFI.getObjectIndexEnd(); FI != E; ++FI)
+    if (!MFI.isDeadObjectIndex(FI) &&
+        MFI.getStackID(FI) == TargetStackID::ScalableVector)
+      return true;
+
+  return false;
+}
+
 void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
                                               BitVector &SavedRegs,
                                               RegScavenger *RS) const {
@@ -2193,11 +2258,18 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
   if (hasBP(MF))
     SavedRegs.set(RISCVABI::getBPReg());
 
-  auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
-  // X5 is used as a temporary for saving and restoring interrupt CSRs.
-  if (RVFI->isSiFivePreemptibleInterrupt(MF) ||
-      RVFI->isACLICPreemptibleInterrupt(MF))
+  // Account for SP adjustments before deciding whether X5 can hold a CSR.
+  if (interruptNeedsScratchGPR(MF, SavedRegs))
     SavedRegs.set(RISCV::X5);
+
+  auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+  // Keep the second saved CSR in X5 unless the handler needs X5 elsewhere.
+  if (RVFI->isSiFivePreemptibleInterrupt(MF) ||
+      RVFI->isACLICPreemptibleInterrupt(MF)) {
+    RVFI->setSpillSecondInterruptCSR(SavedRegs.test(RISCV::X5) ||
+                                     MRI.isPhysRegUsed(RISCV::X5));
+    SavedRegs.set(RISCV::X5);
+  }
 
   // When using cm.push/pop we must save X27 if we save X26.
   if (RVFI->isPushable(MF) && SavedRegs.test(RISCV::X26))
@@ -2707,7 +2779,7 @@ MachineBasicBlock::iterator RISCVFrameLowering::eliminateCallFramePseudoInstr(
 
       const RISCVTargetLowering *TLI =
           MF.getSubtarget<RISCVSubtarget>().getTargetLowering();
-      int64_t ProbeSize = TLI->getStackProbeSize(MF, getStackAlign());
+      int64_t ProbeSize = TLI->getStackProbeSize(MF);
       if (TLI->hasInlineStackProbe(MF) &&
           -Amount > StackProbeMaxUnprobedStack) {
         // When stack probing is enabled, the decrement of SP may need to be
@@ -2831,13 +2903,10 @@ bool RISCVFrameLowering::assignCalleeSavedSpillSlots(
                                     -static_cast<int64_t>(PushAmount));
   }
 
-  // Preemptible Interrupts have two additional Callee-save Frame Indexes,
+  // Preemptible Interrupts have additional Callee-save Frame Indexes,
   // not tracked by `CSI`.
-  if (RVFI->isSiFivePreemptibleInterrupt(MF) ||
-      RVFI->isACLICPreemptibleInterrupt(MF)) {
-    for (int I = 0; I < 2; ++I)
-      MFI.setIsCalleeSavedObjectIndex(RVFI->getInterruptCSRFrameIndex(I), true);
-  }
+  for (int FI : RVFI->getInterruptCSRFrameIndexes())
+    MFI.setIsCalleeSavedObjectIndex(FI, true);
 
   // Early exit if no callee saved registers are modified!
   if (CSI.empty())
@@ -3323,9 +3392,8 @@ static void emitStackProbeInline(MachineBasicBlock::iterator MBBI, DebugLoc DL,
   auto &Subtarget = MF.getSubtarget<RISCVSubtarget>();
   const RISCVInstrInfo *TII = Subtarget.getInstrInfo();
   bool IsRV64 = Subtarget.is64Bit();
-  Align StackAlign = Subtarget.getFrameLowering()->getStackAlign();
   const RISCVTargetLowering *TLI = Subtarget.getTargetLowering();
-  uint64_t ProbeSize = TLI->getStackProbeSize(MF, StackAlign);
+  uint64_t ProbeSize = TLI->getStackProbeSize(MF);
 
   MachineFunction::iterator MBBInsertPoint = std::next(MBB.getIterator());
   MachineBasicBlock *LoopTestMBB =

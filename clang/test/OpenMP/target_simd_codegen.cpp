@@ -142,20 +142,25 @@ int foo(int n) {
   }
 
   // CHECK-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-  // CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+  // CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
   // CHECK-DAG:   store ptr [[BPR:%[^,]+]], ptr [[BPARG]]
-  // CHECK-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+  // CHECK-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+  // CHECK-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
   // CHECK-DAG:   store ptr [[PR:%[^,]+]], ptr [[PARG]]
-  // CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BPR]], i32 0, i32 0
-  // CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [4 x ptr], ptr [[PR]], i32 0, i32 0
+  // CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds i8, ptr [[BPR]], i{{32|64}} 0
+  // CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds i8, ptr [[PR]], i{{32|64}} 0
   // CHECK-DAG:   store i[[SZ]] [[VAL0:%.+]], ptr [[BPADDR0]],
   // CHECK-DAG:   store i[[SZ]] [[VAL0]], ptr [[PADDR0]],
-  // CHECK-DAG:   [[BPADDR1:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BPR]], i32 0, i32 1
-  // CHECK-DAG:   [[PADDR1:%.+]] = getelementptr inbounds [4 x ptr], ptr [[PR]], i32 0, i32 1
+  // CHECK-64-DAG: [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BPR]], i64 8
+  // CHECK-32-DAG: [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BPR]], i32 4
+  // CHECK-64-DAG: [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[PR]], i64 8
+  // CHECK-32-DAG: [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[PR]], i32 4
   // CHECK-DAG:   store i[[SZ]] [[VAL1:%.+]], ptr [[BPADDR1]],
   // CHECK-DAG:   store i[[SZ]] [[VAL1]], ptr [[PADDR1]],
-  // CHECK-DAG:   [[BPADDR2:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BPR]], i32 0, i32 2
-  // CHECK-DAG:   [[PADDR2:%.+]] = getelementptr inbounds [4 x ptr], ptr [[PR]], i32 0, i32 2
+  // CHECK-64-DAG: [[BPADDR2:%.+]] = getelementptr inbounds i8, ptr [[BPR]], i64 16
+  // CHECK-32-DAG: [[BPADDR2:%.+]] = getelementptr inbounds i8, ptr [[BPR]], i32 8
+  // CHECK-64-DAG: [[PADDR2:%.+]] = getelementptr inbounds i8, ptr [[PR]], i64 16
+  // CHECK-32-DAG: [[PADDR2:%.+]] = getelementptr inbounds i8, ptr [[PR]], i32 8
   // CHECK-DAG:   store i[[SZ]] [[VAL2:%.+]], ptr [[BPADDR2]],
   // CHECK-DAG:   store i[[SZ]] [[VAL2]], ptr [[PADDR2]],
 
@@ -175,18 +180,21 @@ int foo(int n) {
   // CHECK:       br i1 [[IF]], label %[[IFTHEN:[^,]+]], label %[[IFELSE:[^,]+]]
   // CHECK:       [[IFTHEN]]
   // CHECK-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-  // CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+  // CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
   // CHECK-DAG:   store ptr [[BP:%[^,]+]], ptr [[BPARG]]
-  // CHECK-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+  // CHECK-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+  // CHECK-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
   // CHECK-DAG:   store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-  // CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [3 x ptr], ptr [[BP]], i32 0, i32 0
-  // CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [3 x ptr], ptr [[P]], i32 0, i32 0
+  // CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds i8, ptr [[BP]], i{{32|64}} 0
+  // CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds i8, ptr [[P]], i{{32|64}} 0
   // CHECK-DAG:   store i[[SZ]] [[VAL0:%.+]], ptr [[BPADDR0]],
   // CHECK-DAG:   store i[[SZ]] [[VAL0]], ptr [[PADDR0]],
 
-  // CHECK-DAG:   [[BPADDR1:%.+]] = getelementptr inbounds [3 x ptr], ptr [[BP]], i32 0, i32 1
-  // CHECK-DAG:   [[PADDR1:%.+]] = getelementptr inbounds [3 x ptr], ptr [[P]], i32 0, i32 1
+  // CHECK-64-DAG: [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 8
+  // CHECK-32-DAG: [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 4
+  // CHECK-64-DAG: [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 8
+  // CHECK-32-DAG: [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 4
   // CHECK-DAG:   store i[[SZ]] [[VAL1:%.+]], ptr [[BPADDR1]],
   // CHECK-DAG:   store i[[SZ]] [[VAL1]], ptr [[PADDR1]],
   // CHECK:       [[ERROR:%.+]] = icmp ne i32 [[RET]], 0
@@ -228,33 +236,51 @@ int foo(int n) {
   // CHECK-32:    [[CNSIZE:%.+]] = sext i32 [[CNSZSIZE]] to i64
 
 // CHECK-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
 // CHECK-DAG:   store ptr [[BP:%[^,]+]], ptr [[BPARG]]
-// CHECK-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CHECK-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CHECK-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
 // CHECK-DAG:   store ptr [[P:%[^,]+]], ptr [[PARG]]
-// CHECK-DAG:   [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
+// CHECK-64-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 24
+// CHECK-32-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 16
 // CHECK-DAG:   store ptr [[S:%[^,]+]], ptr [[SARG]]
 
-// CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [10 x ptr], ptr [[BP]], i32 0, i32 [[IDX0:[0-9]+]]
-// CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [10 x ptr], ptr [[P]], i32 0, i32 [[IDX0]]
-// CHECK-DAG:   [[BPADDR1:%.+]] = getelementptr inbounds [10 x ptr], ptr [[BP]], i32 0, i32 [[IDX1:[0-9]+]]
-// CHECK-DAG:   [[PADDR1:%.+]] = getelementptr inbounds [10 x ptr], ptr [[P]], i32 0, i32 [[IDX1]]
-// CHECK-DAG:   [[BPADDR2:%.+]] = getelementptr inbounds [10 x ptr], ptr [[BP]], i32 0, i32 [[IDX2:[0-9]+]]
-// CHECK-DAG:   [[PADDR2:%.+]] = getelementptr inbounds [10 x ptr], ptr [[P]], i32 0, i32 [[IDX2]]
-// CHECK-DAG:   [[SADDR3:%.+]] = getelementptr inbounds [10 x i64], ptr [[S]], i32 0, i32 [[IDX3:[0-9]+]]
-// CHECK-DAG:   [[BPADDR3:%.+]] = getelementptr inbounds [10 x ptr], ptr [[BP]], i32 0, i32 [[IDX3]]
-// CHECK-DAG:   [[PADDR3:%.+]] = getelementptr inbounds [10 x ptr], ptr [[P]], i32 0, i32 [[IDX3]]
-// CHECK-DAG:   [[BPADDR4:%.+]] = getelementptr inbounds [10 x ptr], ptr [[BP]], i32 0, i32 [[IDX4:[0-9]+]]
-// CHECK-DAG:   [[PADDR4:%.+]] = getelementptr inbounds [10 x ptr], ptr [[P]], i32 0, i32 [[IDX4]]
-// CHECK-DAG:   [[BPADDR5:%.+]] = getelementptr inbounds [10 x ptr], ptr [[BP]], i32 0, i32 [[IDX5:[0-9]+]]
-// CHECK-DAG:   [[PADDR5:%.+]] = getelementptr inbounds [10 x ptr], ptr [[P]], i32 0, i32 [[IDX5]]
-// CHECK-DAG:   [[BPADDR6:%.+]] = getelementptr inbounds [10 x ptr], ptr [[BP]], i32 0, i32 [[IDX6:[0-9]+]]
-// CHECK-DAG:   [[PADDR6:%.+]] = getelementptr inbounds [10 x ptr], ptr [[P]], i32 0, i32 [[IDX6]]
-// CHECK-DAG:   [[SADDR7:%.+]] = getelementptr inbounds [10 x i64], ptr [[S]], i32 0, i32 [[IDX7:[0-9]+]]
-// CHECK-DAG:   [[BPADDR7:%.+]] = getelementptr inbounds [10 x ptr], ptr [[BP]], i32 0, i32 [[IDX7]]
-// CHECK-DAG:   [[PADDR7:%.+]] = getelementptr inbounds [10 x ptr], ptr [[P]], i32 0, i32 [[IDX7]]
-// CHECK-DAG:   [[BPADDR8:%.+]] = getelementptr inbounds [10 x ptr], ptr [[BP]], i32 0, i32 [[IDX8:[0-9]+]]
-// CHECK-DAG:   [[PADDR8:%.+]] = getelementptr inbounds [10 x ptr], ptr [[P]], i32 0, i32 [[IDX8]]
+// CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds i8, ptr [[BP]], i{{32|64}} 0
+// CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds i8, ptr [[P]], i{{32|64}} 0
+// CHECK-64-DAG: [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 8
+// CHECK-32-DAG: [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 4
+// CHECK-64-DAG: [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 8
+// CHECK-32-DAG: [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 4
+// CHECK-64-DAG: [[BPADDR2:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 16
+// CHECK-32-DAG: [[BPADDR2:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 8
+// CHECK-64-DAG: [[PADDR2:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 16
+// CHECK-32-DAG: [[PADDR2:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 8
+// CHECK-DAG:   [[SADDR3:%.+]] = getelementptr inbounds i8, ptr [[S]], i{{32|64}} 24
+// CHECK-64-DAG: [[BPADDR3:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 24
+// CHECK-32-DAG: [[BPADDR3:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 12
+// CHECK-64-DAG: [[PADDR3:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 24
+// CHECK-32-DAG: [[PADDR3:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 12
+// CHECK-64-DAG: [[BPADDR4:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 32
+// CHECK-32-DAG: [[BPADDR4:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 16
+// CHECK-64-DAG: [[PADDR4:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 32
+// CHECK-32-DAG: [[PADDR4:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 16
+// CHECK-64-DAG: [[BPADDR5:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 40
+// CHECK-32-DAG: [[BPADDR5:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 20
+// CHECK-64-DAG: [[PADDR5:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 40
+// CHECK-32-DAG: [[PADDR5:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 20
+// CHECK-64-DAG: [[BPADDR6:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 48
+// CHECK-32-DAG: [[BPADDR6:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 24
+// CHECK-64-DAG: [[PADDR6:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 48
+// CHECK-32-DAG: [[PADDR6:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 24
+// CHECK-DAG:   [[SADDR7:%.+]] = getelementptr inbounds i8, ptr [[S]], i{{32|64}} 56
+// CHECK-64-DAG: [[BPADDR7:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 56
+// CHECK-32-DAG: [[BPADDR7:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 28
+// CHECK-64-DAG: [[PADDR7:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 56
+// CHECK-32-DAG: [[PADDR7:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 28
+// CHECK-64-DAG: [[BPADDR8:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 64
+// CHECK-32-DAG: [[BPADDR8:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 32
+// CHECK-64-DAG: [[PADDR8:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 64
+// CHECK-32-DAG: [[PADDR8:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 32
 
 // The names below are not necessarily consistent with the names used for the
 // addresses above as some are repeated.
@@ -486,39 +512,39 @@ int bar(int n){
 // CHECK-32:    [[CSIZE:%.+]] = sext i32 [[CSZSIZE]] to i64
 
 // OMP45-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// OMP45-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// OMP45-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
 // OMP45-DAG:   store ptr [[BP:%.+]], ptr [[BPARG]]
-// OMP45-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// OMP45-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
 // OMP45-DAG:   store ptr [[P:%.+]], ptr [[PARG]]
-// OMP45-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BP]], i32 [[IDX0:[0-9]+]]
-// OMP45-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [6 x ptr], ptr [[P]], i32 [[IDX0]]
-// OMP45-DAG:   [[BPADDR1:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BP]], i32 [[IDX1:[0-9]+]]
-// OMP45-DAG:   [[PADDR1:%.+]] = getelementptr inbounds [6 x ptr], ptr [[P]], i32 [[IDX1]]
-// OMP45-DAG:   [[BPADDR2:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BP]], i32 [[IDX2:[0-9]+]]
-// OMP45-DAG:   [[PADDR2:%.+]] = getelementptr inbounds [6 x ptr], ptr [[P]], i32 [[IDX2]]
-// OMP45-DAG:   [[BPADDR3:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BP]], i32 [[IDX3:[0-9]+]]
-// OMP45-DAG:   [[PADDR3:%.+]] = getelementptr inbounds [6 x ptr], ptr [[P]], i32 [[IDX3]]
-// OMP45-DAG:   [[SADDR4:%.+]] = getelementptr inbounds [6 x i64], ptr [[S]], i32 [[IDX4:[0-9]+]]
-// OMP45-DAG:   [[BPADDR4:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BP]], i32 [[IDX4]]
-// OMP45-DAG:   [[PADDR4:%.+]] = getelementptr inbounds [6 x ptr], ptr [[P]], i32 [[IDX4]]
+// OMP45-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds i8, ptr [[BP]], i{{32|64}} 0
+// OMP45-DAG:   [[PADDR0:%.+]] = getelementptr inbounds i8, ptr [[P]], i{{32|64}} 0
+// OMP45-DAG:   [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BP]], {{i32 4|i64 8}}
+// OMP45-DAG:   [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[P]], {{i32 4|i64 8}}
+// OMP45-DAG:   [[BPADDR2:%.+]] = getelementptr inbounds i8, ptr [[BP]], {{i32 8|i64 16}}
+// OMP45-DAG:   [[PADDR2:%.+]] = getelementptr inbounds i8, ptr [[P]], {{i32 8|i64 16}}
+// OMP45-DAG:   [[BPADDR3:%.+]] = getelementptr inbounds i8, ptr [[BP]], {{i32 12|i64 24}}
+// OMP45-DAG:   [[PADDR3:%.+]] = getelementptr inbounds i8, ptr [[P]], {{i32 12|i64 24}}
+// OMP45-DAG:   [[SADDR4:%.+]] = getelementptr inbounds i8, ptr [[S]], i{{32|64}} 32
+// OMP45-DAG:   [[BPADDR4:%.+]] = getelementptr inbounds i8, ptr [[BP]], {{i32 16|i64 32}}
+// OMP45-DAG:   [[PADDR4:%.+]] = getelementptr inbounds i8, ptr [[P]], {{i32 16|i64 32}}
 // OMP51-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// OMP51-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// OMP51-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
 // OMP51-DAG:   store ptr [[BP:%.+]], ptr [[BPARG]]
-// OMP51-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// OMP51-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
 // OMP51-DAG:   store ptr [[P:%.+]], ptr [[PARG]]
-// OMP51-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[BP]], i32 [[IDX0:[0-9]+]]
-// OMP51-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[P]], i32 [[IDX0]]
-// OMP51-DAG:   [[BPADDR1:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[BP]], i32 [[IDX1:[0-9]+]]
-// OMP51-DAG:   [[PADDR1:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[P]], i32 [[IDX1]]
-// OMP51-DAG:   [[BPADDR2:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[BP]], i32 [[IDX2:[0-9]+]]
-// OMP51-DAG:   [[PADDR2:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[P]], i32 [[IDX2]]
-// OMP51-DAG:   [[BPADDR3:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[BP]], i32 [[IDX3:[0-9]+]]
-// OMP51-DAG:   [[PADDR3:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[P]], i32 [[IDX3]]
-// OMP51-DAG:   [[SADDR4:%.+]] = getelementptr inbounds [7 x  i64], ptr [[S]], i32 [[IDX4:[0-9]+]]
-// OMP51-DAG:   [[BPADDR4:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[BP]], i32 [[IDX4]]
-// OMP51-DAG:   [[PADDR4:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[P]], i32 [[IDX4]]
-// OMP51-DAG:   [[BPADDR5:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[BP]], i32 [[IDX5:[0-9]+]]
-// OMP51-DAG:   [[PADDR5:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[P]], i32 [[IDX5]]
+// OMP51-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds i8, ptr [[BP]], i{{32|64}} 0
+// OMP51-DAG:   [[PADDR0:%.+]] = getelementptr inbounds i8, ptr [[P]], i{{32|64}} 0
+// OMP51-DAG:   [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BP]], {{i32 4|i64 8}}
+// OMP51-DAG:   [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[P]], {{i32 4|i64 8}}
+// OMP51-DAG:   [[BPADDR2:%.+]] = getelementptr inbounds i8, ptr [[BP]], {{i32 8|i64 16}}
+// OMP51-DAG:   [[PADDR2:%.+]] = getelementptr inbounds i8, ptr [[P]], {{i32 8|i64 16}}
+// OMP51-DAG:   [[BPADDR3:%.+]] = getelementptr inbounds i8, ptr [[BP]], {{i32 12|i64 24}}
+// OMP51-DAG:   [[PADDR3:%.+]] = getelementptr inbounds i8, ptr [[P]], {{i32 12|i64 24}}
+// OMP51-DAG:   [[SADDR4:%.+]] = getelementptr inbounds i8, ptr [[S]], i{{32|64}} 32
+// OMP51-DAG:   [[BPADDR4:%.+]] = getelementptr inbounds i8, ptr [[BP]], {{i32 16|i64 32}}
+// OMP51-DAG:   [[PADDR4:%.+]] = getelementptr inbounds i8, ptr [[P]], {{i32 16|i64 32}}
+// OMP51-DAG:   [[BPADDR5:%.+]] = getelementptr inbounds i8, ptr [[BP]], {{i32 20|i64 40}}
+// OMP51-DAG:   [[PADDR5:%.+]] = getelementptr inbounds i8, ptr [[P]], {{i32 20|i64 40}}
 
 // The names below are not necessarily consistent with the names used for the
 // addresses above as some are repeated.
@@ -557,28 +583,35 @@ int bar(int n){
 // CHECK:       br i1 [[IF]], label %[[IFTHEN:[^,]+]], label %[[IFELSE:[^,]+]]
 // CHECK:       [[IFTHEN]]
 // CHECK-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
 // CHECK-DAG:   store ptr [[BP:%.+]], ptr [[BPARG]]
-// CHECK-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CHECK-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CHECK-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
 // CHECK-DAG:   store ptr [[P:%.+]], ptr [[PARG]]
 
-// CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [5 x ptr], ptr [[BP]], i32 0, i32 0
-// CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [5 x ptr], ptr [[P]], i32 0, i32 0
+// CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds i8, ptr [[BP]], i{{32|64}} 0
+// CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds i8, ptr [[P]], i{{32|64}} 0
 // CHECK-DAG:   store i[[SZ]] [[VAL0:%.+]], ptr [[BPADDR0]],
 // CHECK-DAG:   store i[[SZ]] [[VAL0]], ptr [[PADDR0]],
 
-// CHECK-DAG:   [[BPADDR1:%.+]] = getelementptr inbounds [5 x ptr], ptr [[BP]], i32 0, i32 1
-// CHECK-DAG:   [[PADDR1:%.+]] = getelementptr inbounds [5 x ptr], ptr [[P]], i32 0, i32 1
+// CHECK-64-DAG: [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 8
+// CHECK-32-DAG: [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 4
+// CHECK-64-DAG: [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 8
+// CHECK-32-DAG: [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 4
 // CHECK-DAG:   store i[[SZ]] [[VAL1:%.+]], ptr [[BPADDR1]],
 // CHECK-DAG:   store i[[SZ]] [[VAL1]], ptr [[PADDR1]],
 
-// CHECK-DAG:   [[BPADDR2:%.+]] = getelementptr inbounds [5 x ptr], ptr [[BP]], i32 0, i32 2
-// CHECK-DAG:   [[PADDR2:%.+]] = getelementptr inbounds [5 x ptr], ptr [[P]], i32 0, i32 2
+// CHECK-64-DAG: [[BPADDR2:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 16
+// CHECK-32-DAG: [[BPADDR2:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 8
+// CHECK-64-DAG: [[PADDR2:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 16
+// CHECK-32-DAG: [[PADDR2:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 8
 // CHECK-DAG:   store i[[SZ]] [[VAL2:%.+]], ptr [[BPADDR2]],
 // CHECK-DAG:   store i[[SZ]] [[VAL2]], ptr [[PADDR2]],
 
-// CHECK-DAG:   [[BPADDR3:%.+]] = getelementptr inbounds [5 x ptr], ptr [[BP]], i32 0, i32 3
-// CHECK-DAG:   [[PADDR3:%.+]] = getelementptr inbounds [5 x ptr], ptr [[P]], i32 0, i32 3
+// CHECK-64-DAG: [[BPADDR3:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 24
+// CHECK-32-DAG: [[BPADDR3:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 12
+// CHECK-64-DAG: [[PADDR3:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 24
+// CHECK-32-DAG: [[PADDR3:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 12
 // CHECK-DAG:   store ptr [[VAL3:%.+]], ptr [[BPADDR3]],
 // CHECK-DAG:   store ptr [[VAL3]], ptr [[PADDR3]],
 
@@ -601,23 +634,28 @@ int bar(int n){
 // CHECK:       br i1 [[IF]], label %[[IFTHEN:[^,]+]], label %[[IFELSE:[^,]+]]
 // CHECK:       [[IFTHEN]]
 // CHECK-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
 // CHECK-DAG:   store ptr [[BP:%.+]], ptr [[BPARG]]
-// CHECK-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CHECK-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CHECK-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
 // CHECK-DAG:   store ptr [[P:%.+]], ptr [[PARG]]
 
-// CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BP]], i32 0, i32 0
-// CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [4 x ptr], ptr [[P]], i32 0, i32 0
+// CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds i8, ptr [[BP]], i{{32|64}} 0
+// CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds i8, ptr [[P]], i{{32|64}} 0
 // CHECK-DAG:   store i[[SZ]] [[VAL0:%.+]], ptr [[BPADDR0]],
 // CHECK-DAG:   store i[[SZ]] [[VAL0]], ptr [[PADDR0]],
 
-// CHECK-DAG:   [[BPADDR1:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BP]], i32 0, i32 1
-// CHECK-DAG:   [[PADDR1:%.+]] = getelementptr inbounds [4 x ptr], ptr [[P]], i32 0, i32 1
+// CHECK-64-DAG: [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 8
+// CHECK-32-DAG: [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 4
+// CHECK-64-DAG: [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 8
+// CHECK-32-DAG: [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 4
 // CHECK-DAG:   store i[[SZ]] [[VAL1:%.+]], ptr [[BPADDR1]],
 // CHECK-DAG:   store i[[SZ]] [[VAL1]], ptr [[PADDR1]],
 
-// CHECK-DAG:   [[BPADDR2:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BP]], i32 0, i32 2
-// CHECK-DAG:   [[PADDR2:%.+]] = getelementptr inbounds [4 x ptr], ptr [[P]], i32 0, i32 2
+// CHECK-64-DAG: [[BPADDR2:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 16
+// CHECK-32-DAG: [[BPADDR2:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 8
+// CHECK-64-DAG: [[PADDR2:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 16
+// CHECK-32-DAG: [[PADDR2:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 8
 // CHECK-DAG:   store ptr [[VAL2:%.+]], ptr [[BPADDR2]],
 // CHECK-DAG:   store ptr [[VAL2]], ptr [[PADDR2]],
 
