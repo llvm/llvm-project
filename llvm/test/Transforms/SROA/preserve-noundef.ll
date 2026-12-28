@@ -61,7 +61,20 @@ define <2 x float> @vector_load_uninitialized_field(<2 x float> %x) {
   ret <2 x float> %l
 }
 
+define i64 @int_load_of_ptr_range(ptr %x) {
+; CHECK-LABEL: define i64 @int_load_of_ptr_range(
+; CHECK-SAME: ptr [[X:%.*]]) {
+; CHECK-NEXT:    [[TMP2:%.*]] = ptrtoint ptr [[X]] to i64
+; CHECK-NEXT:    ret i64 [[TMP2]]
+;
+  %a = alloca ptr, align 8
+  store ptr %x, ptr %a, align 8
+  %l = load i64, ptr %a, align 8, !range !1, !noundef !0
+  ret i64 %l
+}
+
 
 declare void @use(i16)
 
 !0 = !{}
+!1 = !{i64 1, i64 0}
