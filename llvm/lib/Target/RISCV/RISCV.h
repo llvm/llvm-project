@@ -386,6 +386,9 @@ void initializeRISCVQCRelaxMarkingLegacyPass(PassRegistry &);
 
 void initializeRISCVAsmPrinterPass(PassRegistry &);
 
+extern char &RISCVRegPressurePrinterID;
+void initializeRISCVRegPressurePrinterPass(PassRegistry &);
+
 } // namespace llvm
 
 #endif

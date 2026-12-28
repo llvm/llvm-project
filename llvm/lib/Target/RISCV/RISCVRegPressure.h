@@ -28,6 +28,8 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/LiveIntervals.h"
+#include "llvm/CodeGen/MachineBasicBlock.h"
+#include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include <algorithm>
 #include <array>
@@ -301,7 +303,61 @@ public:
 };
 
 //===----------------------------------------------------------------------===//
-// Liveness & Pressure Query Helpers
+// RISCVRPTracker
+//===----------------------------------------------------------------------===//
+
+class RISCVRPTracker {
+public:
+  using LiveRegSet = RISCVLiveRegSet;
+
+protected:
+  LiveIntervals &LIS;
+  LiveRegSet LiveRegs;
+  RISCVRegPressure CurPressure, MaxPressure;
+  MachineBasicBlock::const_iterator LastTrackedMI;
+  const MachineRegisterInfo *MRI = nullptr;
+  const RISCVRegFileInfo *RFI = nullptr;
+  bool CheckCombinational = true;
+
+  explicit RISCVRPTracker(LiveIntervals &LIS) : LIS(LIS) {}
+
+  void updateMaxPressure(const RISCVRegPressure &RP) {
+    MaxPressure = maxPerRegFile(MaxPressure, RP);
+  }
+
+public:
+  /// Resets tracker at the specified slot index \p SI.
+  void reset(const MachineFunction &MF, SlotIndex SI,
+             const RISCVRegFileInfo &ExtRFI);
+
+  /// Resets tracker with the provided \p LiveRegs.
+  void reset(const MachineFunction &MF, const LiveRegSet &LiveRegs,
+             const RISCVRegFileInfo &ExtRFI);
+
+  void setCheckCombinational(bool Enable) { CheckCombinational = Enable; }
+
+  const LiveRegSet &getLiveRegs() const { return LiveRegs; }
+  const RISCVRegPressure &getMaxPressure() const { return MaxPressure; }
+  void resetMaxPressure() { MaxPressure = CurPressure; }
+  RISCVRegPressure getPressure() const { return CurPressure; }
+};
+
+//===----------------------------------------------------------------------===//
+// RISCVUpwardRPTracker
+//===----------------------------------------------------------------------===//
+
+class RISCVUpwardRPTracker : public RISCVRPTracker {
+public:
+  explicit RISCVUpwardRPTracker(LiveIntervals &LIS) : RISCVRPTracker(LIS) {}
+
+  using RISCVRPTracker::reset;
+
+  /// Move to the state of RP just before \p MI.
+  void recede(const MachineInstr &MI);
+};
+
+//===----------------------------------------------------------------------===//
+// Liveness & Pressure Query Helpers / Printer Pass
 //===----------------------------------------------------------------------===//
 
 LaneBitmask
@@ -321,6 +377,20 @@ RISCVRegPressure getRISCVRegPressure(const MachineRegisterInfo &MRI,
 
 Printable print(const RISCVRegPressure &RP,
                 const RISCVRegFileInfo *RFI = nullptr);
+
+struct RISCVRegPressurePrinter : public MachineFunctionPass {
+  static char ID;
+
+  RISCVRegPressurePrinter() : MachineFunctionPass(ID) {}
+
+  bool runOnMachineFunction(MachineFunction &MF) override;
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.addRequired<LiveIntervalsWrapperPass>();
+    AU.setPreservesAll();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+};
 
 } // end namespace llvm
 

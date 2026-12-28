@@ -83,6 +83,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeRISCVTarget() {
   initializeRISCVRedundantCopyEliminationLegacyPass(*PR);
   initializeRISCVAsmPrinterPass(*PR);
   initializeRISCVPromoteConstantLegacyPass(*PR);
+  initializeRISCVRegPressurePrinterPass(*PR);
 }
 
 static Reloc::Model getEffectiveRelocModel(const Triple &TT,
