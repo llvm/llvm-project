@@ -310,3 +310,63 @@ func.func @arm_sme_smopa_4way__bad_tile_type(%vecA: vector<[8]xi16>, %vecB: vect
   %0 = arm_sme.smopa_4way %vecA, %vecB : vector<[8]xi16>, vector<[8]xi16> into vector<[4]x[4]xi32>
   return %0 : vector<[4]x[4]xi32>
 }
+
+//===----------------------------------------------------------------------===//
+// arm_sme.intr.* load/store predicate verification
+//===----------------------------------------------------------------------===//
+
+// -----
+
+func.func @intr_ld1b_horiz__bad_predicate_length(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{predicate must have 16 lanes per vscale for this operation, got 8}}
+  "arm_sme.intr.ld1b.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1h_horiz__bad_predicate_length(%v : vector<[4]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{predicate must have 8 lanes per vscale for this operation, got 4}}
+  "arm_sme.intr.ld1h.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[4]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1w_horiz__bad_predicate_length(%v : vector<[2]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{predicate must have 4 lanes per vscale for this operation, got 2}}
+  "arm_sme.intr.ld1w.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[2]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1d_horiz__bad_predicate_length(%v : vector<[1]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{predicate must have 2 lanes per vscale for this operation, got 1}}
+  "arm_sme.intr.ld1d.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[1]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1q_horiz__bad_predicate_length(%v : vector<[16]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{predicate must have 1 lane per vscale for this operation, got 16}}
+  "arm_sme.intr.ld1q.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[16]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_st1b_horiz__bad_predicate_length(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{predicate must have 16 lanes per vscale for this operation, got 8}}
+  "arm_sme.intr.st1b.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1b_vert__bad_predicate_length(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{predicate must have 16 lanes per vscale for this operation, got 8}}
+  "arm_sme.intr.ld1b.vert"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}

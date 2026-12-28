@@ -126,7 +126,8 @@ class ArmSME_IntrLoadOp<string mnemonic>
       Arguments<(ins Arg<SVEPredicate, "Vector predicate">:$predicate,
                  Arg<LLVM_AnyPointer, "Load address">:$load_address,
                  Arg<I32Attr, "Virtual tile ID">:$tile_id,
-                 Arg<I32, "Tile slice">:$tile_slice_index)>;
+                 Arg<I32, "Tile slice">:$tile_slice_index)>,
+      let hasVerifier = 1;
 
 def LLVM_aarch64_sme_ld1b_horiz : ArmSME_IntrLoadOp<"ld1b.horiz">;
 def LLVM_aarch64_sme_ld1h_horiz : ArmSME_IntrLoadOp<"ld1h.horiz">;
@@ -145,7 +146,8 @@ class ArmSME_IntrStoreOp<string mnemonic>
       Arguments<(ins Arg<SVEPredicate, "Vector predicate">:$predicate,
                  Arg<LLVM_AnyPointer, "Store address", [MemWrite]>:$store_address,
                  Arg<I32Attr, "Virtual tile ID">:$tile_id,
-                 Arg<I32, "Tile slice">:$tile_slice_index)>;
+                 Arg<I32, "Tile slice">:$tile_slice_index)>,
+      let hasVerifier = 1;
 
 def LLVM_aarch64_sme_st1b_horiz : ArmSME_IntrStoreOp<"st1b.horiz">;
 def LLVM_aarch64_sme_st1h_horiz : ArmSME_IntrStoreOp<"st1h.horiz">;
