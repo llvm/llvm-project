@@ -207,6 +207,10 @@ class SystemZElimComparePass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createSystemZElimCompareLegacyPass(SystemZTargetMachine &TM);
@@ -216,6 +220,10 @@ class SystemZShortenInstPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createSystemZShortenInstLegacyPass(SystemZTargetMachine &TM);
@@ -225,6 +233,10 @@ class SystemZLongBranchPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createSystemZLongBranchLegacyPass(SystemZTargetMachine &TM);
