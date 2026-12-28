@@ -2027,7 +2027,6 @@ mlir::LogicalResult CIRToLLVMCastOpLowering::matchAndRewrite(
                                                 ptrTy.getPointee());
     if (!elementTy)
       return emitTypeConversionError(castOp, ptrTy.getPointee());
-    // Decay is a zero-offset GEP, always inbounds; matches classic codegen.
     llvm::SmallVector<mlir::LLVM::GEPArg> offset{0};
     rewriter.replaceOpWithNewOp<mlir::LLVM::GEPOp>(
         castOp, targetType, elementTy, sourceValue, offset,
