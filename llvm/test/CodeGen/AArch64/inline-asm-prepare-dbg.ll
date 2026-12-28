@@ -104,6 +104,40 @@ join:
   ret i32 %r6, !dbg !16
 }
 
+; Here only debug records read the callbr's output, so it gets no landingpads,
+; since adding them for debug info alone would let -g change codegen. The
+; record in %fallthrough keeps the callbr's value, but the ones in %indirect
+; and %join, which the indirect path reaches, would describe copies that it
+; never runs, so their locations are killed.
+define i32 @test_dbg_only_use() !dbg !17 {
+; CHECK-LABEL: define i32 @test_dbg_only_use(
+; CHECK-SAME: ) !dbg [[DBG16:![0-9]+]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[R7:%.*]] = callbr i32 asm "", "=r,!i"()
+; CHECK-NEXT:            to label %[[FALLTHROUGH:.*]] [label %[[INDIRECT:.*]]], !dbg [[DBG17:![0-9]+]]
+; CHECK:       [[FALLTHROUGH]]:
+; CHECK-NEXT:      #dbg_value(i32 [[R7]], [[META18:![0-9]+]], !DIExpression(), [[DBG17]])
+; CHECK-NEXT:    br label %[[JOIN:.*]], !dbg [[DBG17]]
+; CHECK:       [[INDIRECT]]:
+; CHECK-NEXT:      #dbg_value(i32 poison, [[META18]], !DIExpression(), [[DBG17]])
+; CHECK-NEXT:    br label %[[JOIN]], !dbg [[DBG17]]
+; CHECK:       [[JOIN]]:
+; CHECK-NEXT:      #dbg_value(i32 poison, [[META18]], !DIExpression(), [[DBG17]])
+; CHECK-NEXT:    ret i32 0, !dbg [[DBG17]]
+;
+entry:
+  %r7 = callbr i32 asm "", "=r,!i"() to label %fallthrough [label %indirect], !dbg !19
+fallthrough:
+    #dbg_value(i32 %r7, !18, !DIExpression(), !19)
+  br label %join, !dbg !19
+indirect:
+    #dbg_value(i32 %r7, !18, !DIExpression(), !19)
+  br label %join, !dbg !19
+join:
+    #dbg_value(i32 %r7, !18, !DIExpression(), !19)
+  ret i32 0, !dbg !19
+}
+
 !llvm.dbg.cu = !{!0}
 !llvm.module.flags = !{!3, !4}
 
@@ -123,6 +157,9 @@ join:
 !14 = distinct !DISubprogram(name: "test_dbg_at_join_with_use", scope: !1, file: !1, line: 3, type: !6, scopeLine: 3, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
 !15 = !DILocalVariable(name: "r", scope: !14, file: !1, line: 3, type: !10)
 !16 = !DILocation(line: 3, column: 1, scope: !14)
+!17 = distinct !DISubprogram(name: "test_dbg_only_use", scope: !1, file: !1, line: 4, type: !6, scopeLine: 4, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
+!18 = !DILocalVariable(name: "r", scope: !17, file: !1, line: 4, type: !10)
+!19 = !DILocation(line: 4, column: 1, scope: !17)
 ;.
 ; CHECK: [[META0:![0-9]+]] = distinct !DICompileUnit(language: DW_LANG_C99, file: [[META1:![0-9]+]], producer: "clang", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug)
 ; CHECK: [[META1]] = !DIFile(filename: "{{.*}}t.c", directory: {{.*}})
@@ -138,4 +175,7 @@ join:
 ; CHECK: [[DBG13]] = distinct !DISubprogram(name: "test_dbg_at_join_with_use", scope: [[META1]], file: [[META1]], line: 3, type: [[META5]], scopeLine: 3, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: [[META0]])
 ; CHECK: [[DBG14]] = !DILocation(line: 3, column: 1, scope: [[DBG13]])
 ; CHECK: [[META15]] = !DILocalVariable(name: "r", scope: [[DBG13]], file: [[META1]], line: 3, type: [[META9]])
+; CHECK: [[DBG16]] = distinct !DISubprogram(name: "test_dbg_only_use", scope: [[META1]], file: [[META1]], line: 4, type: [[META5]], scopeLine: 4, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: [[META0]])
+; CHECK: [[DBG17]] = !DILocation(line: 4, column: 1, scope: [[DBG16]])
+; CHECK: [[META18]] = !DILocalVariable(name: "r", scope: [[DBG16]], file: [[META1]], line: 4, type: [[META9]])
 ;.
