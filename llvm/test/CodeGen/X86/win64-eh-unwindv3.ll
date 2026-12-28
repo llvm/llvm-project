@@ -430,6 +430,41 @@ entry:
   ret void
 }
 
+; vzeroupper is inserted before the epilog, which starts with the XMM restores.
+define dso_local void @vzeroupper(ptr %p) local_unnamed_addr "target-features"="+avx2" {
+; CHECK-LABEL: vzeroupper:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    .seh_pushreg %rsi
+; CHECK-NEXT:    pushq %rsi
+; CHECK-NEXT:    .seh_stackalloc 48
+; CHECK-NEXT:    subq $48, %rsp
+; CHECK-NEXT:    .seh_savexmm %xmm6, 32
+; CHECK-NEXT:    vmovaps %xmm6, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; CHECK-NEXT:    .seh_endprologue
+; CHECK-NEXT:    movq %rcx, %rsi
+; CHECK-NEXT:    callq a
+; CHECK-NEXT:    vxorps %xmm0, %xmm0, %xmm0
+; CHECK-NEXT:    vmovaps %ymm0, (%rsi)
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    .seh_startepilogue
+; CHECK-NEXT:    .seh_savexmm %xmm6, 32
+; CHECK-NEXT:    vmovaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm6 # 16-byte Reload
+; CHECK-NEXT:    .seh_stackalloc 48
+; CHECK-NEXT:    addq $48, %rsp
+; CHECK-NEXT:    .seh_pushreg %rsi
+; CHECK-NEXT:    popq %rsi
+; CHECK-NEXT:    .seh_endepilogue
+; CHECK-NEXT:    retq
+; CHECK-NEXT:    .seh_endproc
+entry:
+  call void @a()
+  store <8 x i32> zeroinitializer, ptr %p, align 32
+  call void asm sideeffect "", "~{xmm6}"()
+  ret void
+}
+
 define dso_local void @large_stack_alloc() local_unnamed_addr {
 ; CHECK-LABEL: large_stack_alloc:
 ; CHECK:       # %bb.0: # %entry

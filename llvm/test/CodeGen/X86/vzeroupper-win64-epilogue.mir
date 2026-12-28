@@ -1,7 +1,8 @@
 # RUN: llc -mtriple=x86_64-pc-windows-msvc -mattr=+avx2 -passes=x86-insert-vzeroupper -o - %s | FileCheck %s
 
 # vzeroupper goes before the epilogue if the epilogue starts in the same block.
-# Otherwise it stays before the return.
+# An epilogue is not expected to span blocks. If it does, vzeroupper stays before
+# the return.
 
 ---
 name:            before_epilogue
