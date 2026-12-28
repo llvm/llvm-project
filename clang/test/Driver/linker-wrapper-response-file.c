@@ -22,6 +22,23 @@
 // RUN:   | FileCheck %s \
 // RUN:   --check-prefix=%if system-windows %{WINDOWS%} %else %{GNU%}
 
+// clang-cl passes linker arguments with '/link', and puts them before the
+// input. The input is relative, so that it isn't read as a '/' option.
+// RUN: %python -c "print('/link -filler' + 'a' * 140000)" > %t.dir/cl-filler.rsp
+// RUN: cd %t.dir && not %clang_cl --target=x86_64-pc-windows-msvc -fsycl \
+// RUN:   -fuse-ld=no-such-linker -v a.obj @%t.dir/cl-filler.rsp \
+// RUN:   /link -rpath '\\server\share\x.lib' 2>&1 \
+// RUN:   | FileCheck %s \
+// RUN:   --check-prefix=%if system-windows %{CL-WINDOWS%} %else %{CL-GNU%}
+
+// CL-WINDOWS: clang-linker-wrapper{{.*}}@
+// CL-WINDOWS-NEXT: Arguments passed via response file:
+// CL-WINDOWS-NEXT: --linker-path={{.*}} -rpath "\\server\share\x.lib" a.obj
+
+// CL-GNU: clang-linker-wrapper{{.*}}@
+// CL-GNU-NEXT: Arguments passed via response file:
+// CL-GNU-NEXT: "--linker-path={{.*}} "-rpath" "\\\\server\\share\\x.lib" "a.obj"
+
 // WINDOWS: clang-linker-wrapper{{.*}}@
 // WINDOWS-NEXT: Arguments passed via response file:
 // WINDOWS-NEXT: -rpath "\\server\share\x.lib" -fillera
