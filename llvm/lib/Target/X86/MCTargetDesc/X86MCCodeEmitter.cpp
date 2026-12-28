@@ -392,9 +392,9 @@ EncodingInfo::EncodingInfo(const MCInstrDesc &Desc)
   // Each row lists the fields in MCInst operand order, e.g. for MRMSrcReg:
   //   dst(ModRM.reg), mask(EVEX.aaa), src1(VEX.vvvv), src2(ModRM.r/m),
   //   src3(imm8[7:4])
-  // where the Set* fields are present only if TSFlags says so. An NDD
-  // destination (VEX.vvvv) comes before all of them. In the FMA4 *Op4 forms,
-  // imm8[7:4] comes before ModRM.r/m.
+  // SetMask, SetVVVV and SetI8Reg do nothing if TSFlags has no such field. An
+  // NDD destination (VEX.vvvv) comes before all of them. In the *Op4 forms
+  // (FMA4 and XOP), imm8[7:4] comes before ModRM.r/m.
   // clang-format off
   switch (Form) {
   default:
@@ -718,7 +718,6 @@ uint8_t *InstEncoder::emitMemModRMByte(uint8_t *P, unsigned RegOpcodeField,
              // that indicates no base when mod=0. For these cases we'll emit a
              // 0 displacement instead.
              BaseRegNo != N86::EBP) {
-    // Emit no displacement ModR/M byte
     Mod = 0;
   } else if (Disp.isImm() && AllowDisp8 &&
              X86II::isDispOrCDisp8(TSFlags, Disp.getImm(), &ImmOffset)) {
@@ -729,12 +728,12 @@ uint8_t *InstEncoder::emitMemModRMByte(uint8_t *P, unsigned RegOpcodeField,
   }
 
   if (HasSIB) {
-    // We need a SIB byte, so start by outputting the ModR/M byte first
     assert(IndexReg != X86::ESP && IndexReg != X86::RSP &&
            "Cannot use ESP as index reg!");
     // Calculate what the SS field value should be...
     static const unsigned SSTable[] = {~0U, 0, 1, ~0U, 2, ~0U, ~0U, ~0U, 3};
     unsigned SS = SSTable[Scale.getImm()];
+    // ModRM.r/m = 4 indicates a SIB byte.
     P = emitByte(P, modRMByte(Mod, RegOpcodeField, 4));
     // SIB byte is in the same format as the modRMByte.
     P = emitByte(
@@ -867,7 +866,8 @@ uint8_t *InstEncoder::emitVEXOpcodePrefix(uint8_t *P) const {
   llvm_unreachable("Not a VEX, XOP or EVEX encoding");
 }
 
-/// Emit all instruction prefixes prior to the opcode.
+// Emit the operand size, LOCK, NOTRACK, mandatory, and REX/REX2 prefixes and
+// the escape bytes.
 uint8_t *InstEncoder::emitOpcodePrefix(uint8_t *P) {
   // OpSize32 needs a prefix only in 16-bit mode.
   if (HasRarePrefix || TSFlags & (X86II::OpSize16 | X86II::OpPrefixMask) ||
@@ -1014,8 +1014,7 @@ uint8_t *InstEncoder::emitPrefix(uint8_t *P) {
                          !MRI.getRegClass(X86::GR64RegClassID).contains(RM))))
     P = emitRarePrefix(P);
 
-  // REX prefix is optional, but if used must be immediately before the opcode
-  // Encoding type for this instruction.
+  // REX prefix is optional, but if used must be immediately before the opcode.
   if (TSFlags & X86II::EncodingMask)
     return emitVEXOpcodePrefix(P);
   return emitOpcodePrefix(P);
