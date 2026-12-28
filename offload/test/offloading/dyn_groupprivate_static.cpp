@@ -1,7 +1,6 @@
 // RUN: %libomptarget-compilexx-generic -fopenmp-version=61
 // RUN: %libomptarget-run-generic
 // REQUIRES: gpu
-// XFAIL: intelgpu
 
 // The dynamic request alone fits. The runtime's static team state pushes
 // the total over the limit, so use the requested fallback before launch.
