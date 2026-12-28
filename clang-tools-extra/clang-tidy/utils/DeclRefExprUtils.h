@@ -53,15 +53,10 @@ constReferenceDeclRefExprs(const VarDecl &VarDecl, const Stmt &Stmt,
 bool isOnlyUsedAsConst(const VarDecl &Var, const Stmt &Stmt,
                        ASTContext &Context, int Indirections);
 
-/// Returns ``true`` if ``DeclRefExpr`` is the argument of a copy-constructor
-/// call expression within ``Decl``.
-bool isCopyConstructorArgument(const DeclRefExpr &DeclRef, const Decl &Decl,
-                               ASTContext &Context);
-
-/// Returns ``true`` if ``DeclRefExpr`` is the argument of a copy-assignment
-/// operator CallExpr within ``Decl``.
-bool isCopyAssignmentArgument(const DeclRefExpr &DeclRef, const Decl &Decl,
-                              ASTContext &Context);
+/// Returns the copy constructor or copy assignment operator that takes
+/// `DeclRef` by const reference within `Decl`, or nullptr if there is none.
+const CXXMethodDecl *getCopyOperation(const DeclRefExpr &DeclRef,
+                                      const Decl &Decl, ASTContext &Context);
 
 } // namespace clang::tidy::utils::decl_ref_expr
 
