@@ -417,6 +417,17 @@ void coincide_decl(){
     // CHECK-MESSAGES: [[@LINE-1]]:5: warning: multiple declarations in a single statement reduces readability
     // CHECK-FIXES: TemplatedType<SomeOthVar> SomeOthVar,OtherVar;
   }
+  {
+    int x;
+    int y;
+    int z;
+    auto f(int,int) -> long;
+    {
+      decltype(f(x,y)) y,z;
+      // CHECK-MESSAGES: [[@LINE-1]]:7: warning: multiple declarations in a single statement reduces readability
+      // CHECK-FIXES: decltype(f(x,y)) y,z;
+    }
+  }
   // here we only emit warning no fixIt transformation occur to prevent buggy fixits.
 }
 
