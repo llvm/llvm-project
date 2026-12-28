@@ -7,18 +7,17 @@
 define arm_aapcs_vfpcc <4 x i32> @freeze_vcmp(ptr %p, ptr %q, <4 x i32> %x, <4 x i32> %y) {
 ; CHECK-LABEL: freeze_vcmp:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vldrw.u32 q2, [r1]
-; CHECK-NEXT:    vmov.i32 q3, #0x2a
-; CHECK-NEXT:    vsub.i32 q2, q3, q2
-; CHECK-NEXT:    vcmp.u32 hi, q2, q3
-; CHECK-NEXT:    vmrs r1, p0
-; CHECK-NEXT:    vldrw.u32 q2, [r0]
-; CHECK-NEXT:    vsub.i32 q2, q3, q2
-; CHECK-NEXT:    vcmp.u32 hi, q2, q3
-; CHECK-NEXT:    vmrs r0, p0
-; CHECK-NEXT:    ands r0, r1
-; CHECK-NEXT:    vmsr p0, r0
+; CHECK-NEXT:    .vsave {d8, d9}
+; CHECK-NEXT:    vpush {d8, d9}
+; CHECK-NEXT:    vldrw.u32 q4, [r0]
+; CHECK-NEXT:    vmov.i32 q2, #0x2a
+; CHECK-NEXT:    vldrw.u32 q3, [r1]
+; CHECK-NEXT:    vsub.i32 q4, q2, q4
+; CHECK-NEXT:    vsub.i32 q3, q2, q3
+; CHECK-NEXT:    vpt.u32 hi, q4, q2
+; CHECK-NEXT:    vcmpt.u32 hi, q3, q2
 ; CHECK-NEXT:    vpsel q0, q0, q1
+; CHECK-NEXT:    vpop {d8, d9}
 ; CHECK-NEXT:    bx lr
   %a = load <4 x i32>, ptr %p
   %b = load <4 x i32>, ptr %q
@@ -36,18 +35,17 @@ define arm_aapcs_vfpcc <4 x i32> @freeze_vcmp(ptr %p, ptr %q, <4 x i32> %x, <4 x
 define arm_aapcs_vfpcc <4 x i32> @freeze_vcmpz(ptr %p, ptr %q, <4 x i32> %x, <4 x i32> %y) {
 ; CHECK-LABEL: freeze_vcmpz:
 ; CHECK:       @ %bb.0:
+; CHECK-NEXT:    .vsave {d8, d9}
+; CHECK-NEXT:    vpush {d8, d9}
 ; CHECK-NEXT:    vldrw.u32 q3, [r1]
+; CHECK-NEXT:    vldrw.u32 q4, [r0]
 ; CHECK-NEXT:    vmov.i32 q2, #0x2a
 ; CHECK-NEXT:    vmulh.u32 q3, q3, q2
-; CHECK-NEXT:    vcmp.i32 ne, q3, zr
-; CHECK-NEXT:    vmrs r1, p0
-; CHECK-NEXT:    vldrw.u32 q3, [r0]
-; CHECK-NEXT:    vmulh.u32 q2, q3, q2
-; CHECK-NEXT:    vcmp.i32 ne, q2, zr
-; CHECK-NEXT:    vmrs r0, p0
-; CHECK-NEXT:    ands r0, r1
-; CHECK-NEXT:    vmsr p0, r0
+; CHECK-NEXT:    vmulh.u32 q2, q4, q2
+; CHECK-NEXT:    vpt.i32 ne, q2, zr
+; CHECK-NEXT:    vcmpt.i32 ne, q3, zr
 ; CHECK-NEXT:    vpsel q0, q0, q1
+; CHECK-NEXT:    vpop {d8, d9}
 ; CHECK-NEXT:    bx lr
   %a = load <4 x i32>, ptr %p
   %b = load <4 x i32>, ptr %q
