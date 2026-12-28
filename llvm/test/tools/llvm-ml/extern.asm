@@ -9,7 +9,13 @@ extern foo : dword, bar : word, baz : proc
 extrn quux : dword
 ; CHECK: .extern quux
 
+extern near_target : near
+; CHECK: .extern near_target
+
 .code
+call near_target
+; CHECK: call near_target
+
 mov ebx, foo
 ; CHECK-32: mov ebx, dword ptr [foo]
 ; CHECK-64: mov ebx, dword ptr [rip + foo]

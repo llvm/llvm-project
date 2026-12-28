@@ -4833,3 +4833,9 @@ buffer_atomic_xor_b64 v[5:6], off, s[8:11], s3 offset:8388607 dlc
 
 buffer_atomic_xor_b64 v[5:6], off, s[8:11], s3 offset:8388607 glc slc dlc
 // GFX12-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: invalid operand for instruction
+
+buffer_atomic_add_u32 v1, off, s[4:7], s3 th:0x4
+// GFX12: buffer_atomic_add_u32 v1, off, s[4:7], s3 th:0x4 ; encoding: [0x03,0x40,0x0d,0xc4,0x01,0x08,0xc0,0x00,0x00,0x00,0x00,0x00]
+
+buffer_atomic_add_u32 v1, off, s[4:7], s3 th:0x6 scope:SCOPE_SE
+// GFX12: buffer_atomic_add_u32 v1, off, s[4:7], s3 th:0x6 scope:SCOPE_SE ; encoding: [0x03,0x40,0x0d,0xc4,0x01,0x08,0xe4,0x00,0x00,0x00,0x00,0x00]

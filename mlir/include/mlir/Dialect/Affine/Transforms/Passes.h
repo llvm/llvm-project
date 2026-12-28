@@ -53,10 +53,6 @@ createSimplifyAffineStructuresPass();
 std::unique_ptr<OperationPass<func::FuncOp>>
 createAffineLoopInvariantCodeMotionPass();
 
-/// Creates a pass to convert all parallel affine.for's into 1-d affine.parallel
-/// ops.
-std::unique_ptr<OperationPass<func::FuncOp>> createAffineParallelizePass();
-
 /// Creates a pass that converts some memref operators to affine operators.
 std::unique_ptr<OperationPass<func::FuncOp>> createRaiseMemrefToAffine();
 
@@ -127,6 +123,8 @@ std::unique_ptr<OperationPass<func::FuncOp>> createPipelineDataTransferPass();
 /// Creates a pass to expand affine index operations into more fundamental
 /// operations (not necessarily restricted to Affine dialect).
 std::unique_ptr<Pass> createAffineExpandIndexOpsPass();
+std::unique_ptr<Pass>
+createAffineExpandIndexOpsPass(const AffineExpandIndexOpsOptions &options);
 
 /// Creates a pass to expand affine index operations into affine.apply
 /// operations.

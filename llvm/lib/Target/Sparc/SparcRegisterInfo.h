@@ -49,10 +49,6 @@ struct SparcRegisterInfo : public SparcGenRegisterInfo {
   bool requiresFrameIndexScavenging(const MachineFunction &MF) const override {
     return true;
   }
-
-  bool shouldCompactSlotIndexes(const MachineFunction &MF) const override {
-    return true;
-  }
 };
 
 } // end namespace llvm

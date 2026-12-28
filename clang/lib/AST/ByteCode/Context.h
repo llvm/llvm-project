@@ -196,6 +196,11 @@ public:
   /// but that is not correct for our use cases.
   static bool isUnevaluatedBuiltin(unsigned ID);
 
+  // NOTE: There is a version of this in ASTContext. Once we only have the
+  // bytecode interpreter left, we can remove that version and only use this
+  // one.
+  unsigned newStringID() { return StringID++; }
+
 private:
   friend class EvalIDScope;
   /// Runs a function.
@@ -220,6 +225,7 @@ private:
   unsigned IntWidth;
   unsigned LongWidth;
   unsigned LongLongWidth;
+  unsigned StringID = 0;
 };
 
 class EvalIDScope {

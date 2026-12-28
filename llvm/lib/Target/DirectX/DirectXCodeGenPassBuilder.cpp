@@ -66,8 +66,8 @@ void DirectXCodeGenPassBuilder::addCodeGenPrepare(PassManagerWrapper &PMW) {
   addFunctionPass(DXILResourceAccessPass(), PMW);
   flushFPMsToMPM(PMW);
   addModulePass(DXILIntrinsicExpansionPass(), PMW);
-  addModulePass(DXILDataScalarizationPass(), PMW);
   if (getTM().getTargetTriple().getOSVersion() < VersionTuple(6, 9)) {
+    addModulePass(DXILDataScalarizationPass(), PMW);
     ScalarizerPassOptions DxilScalarOptions;
     DxilScalarOptions.ScalarizeLoadStore = true;
     addFunctionPass(ScalarizerPass(DxilScalarOptions), PMW);

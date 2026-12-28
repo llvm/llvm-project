@@ -74,7 +74,9 @@ class LLVM_LIBRARY_VISIBILITY X86TargetInfo : public TargetInfo {
   bool HasF16C = false;
   bool HasAVX10_1 = false;
   bool HasAVX10_2 = false;
+  bool HasAVX10_3 = false;
   bool HasAVX10_V2_AUX = false;
+  bool HasAVX10VPMLDSABFLYDQ = false;
   bool HasAVX512CD = false;
   bool HasAVX512VPOPCNTDQ = false;
   bool HasAVX512VNNI = false;
@@ -142,6 +144,8 @@ class LLVM_LIBRARY_VISIBILITY X86TargetInfo : public TargetInfo {
   bool HasAMXMOVRS = false;
   bool HasAMXAVX512 = false;
   bool HasACEV1 = false;
+  bool HasACEOPFP16 = false;
+  bool HasACEOPFP32 = false;
   bool HasSERIALIZE = false;
   bool HasTSXLDTRK = false;
   bool HasUSERMSR = false;

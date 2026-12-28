@@ -1262,15 +1262,8 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
       // try to translate the address for each arm. If both arm addresses are
       // found, this is the select dependency of the predecessor. We will need
       // it to tell whether a predecessor reached again has the same select.
-      std::optional<SelectAddr> PredSelect;
-      if (!PredPtrVal) {
-        if (SelectInst *Select = PredPointer.getSelect()) {
-          auto SelectAddresses = PHITransAddr(Pointer).translateValue(
-              BB, Pred, &DT, Select->getCondition());
-          if (SelectAddresses.first && SelectAddresses.second)
-            PredSelect.emplace(Select, SelectAddresses);
-        }
-      }
+      std::optional<SelectAddr> PredSelect =
+          Pointer.translateSelectArms(PredPointer, BB, Pred, &DT);
 
       // Check to see if we have already visited this pred block with another
       // pointer.  If so, we can't do this lookup.  This failure can occur

@@ -146,6 +146,50 @@ define float @ret_sin_negsubnormal_mode_ftpz_dapz(float nofpclass(nan inf zero p
   ret float %call
 }
 
+; sin(355.0) == -0.00003014 and sin(710.0) == +0.00006029 which are both
+; subnormal for ieee_binary16.
+define half @ret_sin_f16__pnorm__may_be_subnormal(half nofpclass(nan inf zero sub nnorm) %arg) {
+; CHECK-LABEL: define nofpclass(nan inf) half @ret_sin_f16__pnorm__may_be_subnormal
+; CHECK-SAME: (half nofpclass(nan inf zero sub nnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan inf) half @llvm.sin.f16(half nofpclass(nan inf zero sub nnorm) [[ARG]]) #[[ATTR5]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.sin.f16(half %arg)
+  ret half %call
+}
+
+define half @ret_sin_f16__nnorm__may_be_subnormal(half nofpclass(nan inf zero sub pnorm) %arg) {
+; CHECK-LABEL: define nofpclass(nan inf) half @ret_sin_f16__nnorm__may_be_subnormal
+; CHECK-SAME: (half nofpclass(nan inf zero sub pnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan inf) half @llvm.sin.f16(half nofpclass(nan inf zero sub pnorm) [[ARG]]) #[[ATTR5]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.sin.f16(half %arg)
+  ret half %call
+}
+
+; cos(177.5) == -0.00001507 and cos(532.5) == +0.00004522 which are both
+; subnormal for ieee_binary16.
+define half @ret_cos_f16__pnorm__may_be_subnormal(half nofpclass(nan inf zero sub nnorm) %arg) {
+; CHECK-LABEL: define nofpclass(nan inf) half @ret_cos_f16__pnorm__may_be_subnormal
+; CHECK-SAME: (half nofpclass(nan inf zero sub nnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan inf) half @llvm.cos.f16(half nofpclass(nan inf zero sub nnorm) [[ARG]]) #[[ATTR5]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.cos.f16(half %arg)
+  ret half %call
+}
+
+define half @ret_cos_f16__nnorm__may_be_subnormal(half nofpclass(nan inf zero sub pnorm) %arg) {
+; CHECK-LABEL: define nofpclass(nan inf) half @ret_cos_f16__nnorm__may_be_subnormal
+; CHECK-SAME: (half nofpclass(nan inf zero sub pnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan inf) half @llvm.cos.f16(half nofpclass(nan inf zero sub pnorm) [[ARG]]) #[[ATTR5]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.cos.f16(half %arg)
+  ret half %call
+}
+
 define float @ret_sinpi(float %arg) {
 ; CHECK-LABEL: define nofpclass(inf) float @ret_sinpi
 ; CHECK-SAME: (float [[ARG:%.*]]) #[[ATTR1]] {
@@ -303,7 +347,7 @@ define float @ret_sinpi_nosub(float nofpclass(sub) %arg) {
 }
 
 define ppc_fp128 @ret_sinpi_ppc_fp128(ppc_fp128 %arg) {
-; CHECK-LABEL: define nofpclass(inf) ppc_fp128 @ret_sinpi_ppc_fp128
+; CHECK-LABEL: define ppc_fp128 @ret_sinpi_ppc_fp128
 ; CHECK-SAME: (ppc_fp128 [[ARG:%.*]]) #[[ATTR1]] {
 ; CHECK-NEXT:    [[CALL:%.*]] = call { ppc_fp128, ppc_fp128 } @llvm.sincospi.ppcf128(ppc_fp128 [[ARG]]) #[[ATTR5]]
 ; CHECK-NEXT:    [[SIN:%.*]] = extractvalue { ppc_fp128, ppc_fp128 } [[CALL]], 0
@@ -315,7 +359,7 @@ define ppc_fp128 @ret_sinpi_ppc_fp128(ppc_fp128 %arg) {
 }
 
 define ppc_fp128 @ret_cospi_ppc_fp128(ppc_fp128 %arg) {
-; CHECK-LABEL: define nofpclass(inf) ppc_fp128 @ret_cospi_ppc_fp128
+; CHECK-LABEL: define ppc_fp128 @ret_cospi_ppc_fp128
 ; CHECK-SAME: (ppc_fp128 [[ARG:%.*]]) #[[ATTR1]] {
 ; CHECK-NEXT:    [[CALL:%.*]] = call { ppc_fp128, ppc_fp128 } @llvm.sincospi.ppcf128(ppc_fp128 [[ARG]]) #[[ATTR5]]
 ; CHECK-NEXT:    [[COS:%.*]] = extractvalue { ppc_fp128, ppc_fp128 } [[CALL]], 1
@@ -327,7 +371,7 @@ define ppc_fp128 @ret_cospi_ppc_fp128(ppc_fp128 %arg) {
 }
 
 define ppc_fp128 @ret_sinpi_ppc_fp128_nosub(ppc_fp128 nofpclass(sub) %arg) {
-; CHECK-LABEL: define nofpclass(inf) ppc_fp128 @ret_sinpi_ppc_fp128_nosub
+; CHECK-LABEL: define ppc_fp128 @ret_sinpi_ppc_fp128_nosub
 ; CHECK-SAME: (ppc_fp128 nofpclass(sub) [[ARG:%.*]]) #[[ATTR1]] {
 ; CHECK-NEXT:    [[CALL:%.*]] = call { ppc_fp128, ppc_fp128 } @llvm.sincospi.ppcf128(ppc_fp128 nofpclass(sub) [[ARG]]) #[[ATTR5]]
 ; CHECK-NEXT:    [[SIN:%.*]] = extractvalue { ppc_fp128, ppc_fp128 } [[CALL]], 0
@@ -341,7 +385,7 @@ define ppc_fp128 @ret_sinpi_ppc_fp128_nosub(ppc_fp128 nofpclass(sub) %arg) {
 ; sinpi(1.0 + x) can be approximated by -pi * x or -3.14159 * x. Since
 ; -3.14159 * subnormal may still be subnormal, we cannot rule out subnormal.
 define ppc_fp128 @ret_sinpi_ppc_fp128_may_be_subnormal(ppc_fp128 nofpclass(nan inf zero sub) %arg) {
-; CHECK-LABEL: define nofpclass(nan inf) ppc_fp128 @ret_sinpi_ppc_fp128_may_be_subnormal
+; CHECK-LABEL: define ppc_fp128 @ret_sinpi_ppc_fp128_may_be_subnormal
 ; CHECK-SAME: (ppc_fp128 nofpclass(nan inf zero sub) [[ARG:%.*]]) #[[ATTR1]] {
 ; CHECK-NEXT:    [[CALL:%.*]] = call { ppc_fp128, ppc_fp128 } @llvm.sincospi.ppcf128(ppc_fp128 nofpclass(nan inf zero sub) [[ARG]]) #[[ATTR5]]
 ; CHECK-NEXT:    [[SIN:%.*]] = extractvalue { ppc_fp128, ppc_fp128 } [[CALL]], 0
@@ -355,7 +399,7 @@ define ppc_fp128 @ret_sinpi_ppc_fp128_may_be_subnormal(ppc_fp128 nofpclass(nan i
 ; cospi(0.5 + x) can be approximated by -pi * x or -3.14159 * x. Since
 ; -3.14159 * subnormal may still be subnormal, we cannot rule out subnormal.
 define ppc_fp128 @ret_cospi_ppc_fp128_may_be_subnormal(ppc_fp128 nofpclass(nan inf zero sub) %arg) {
-; CHECK-LABEL: define nofpclass(nan inf) ppc_fp128 @ret_cospi_ppc_fp128_may_be_subnormal
+; CHECK-LABEL: define ppc_fp128 @ret_cospi_ppc_fp128_may_be_subnormal
 ; CHECK-SAME: (ppc_fp128 nofpclass(nan inf zero sub) [[ARG:%.*]]) #[[ATTR1]] {
 ; CHECK-NEXT:    [[CALL:%.*]] = call { ppc_fp128, ppc_fp128 } @llvm.sincospi.ppcf128(ppc_fp128 nofpclass(nan inf zero sub) [[ARG]]) #[[ATTR5]]
 ; CHECK-NEXT:    [[COS:%.*]] = extractvalue { ppc_fp128, ppc_fp128 } [[CALL]], 1
