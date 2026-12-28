@@ -1942,12 +1942,10 @@ SDValue DAGCombiner::visit(SDNode *N) {
   // getNode moves a constant operand of a commutative binop to the RHS, but an
   // operand can become a constant after the node is created. Do the same here,
   // and keep the node's flags.
-  if (N->getNumOperands() == 2 && TLI.isCommutativeBinOp(N->getOpcode())) {
+  if (N->getNumOperands() == 2) {
     SDValue N0 = N->getOperand(0), N1 = N->getOperand(1);
-    SDValue Op0 = N0, Op1 = N1;
-    DAG.canonicalizeCommutativeBinop(N->getOpcode(), Op0, Op1);
-    if (Op0 != N0)
-      return DAG.getNode(N->getOpcode(), SDLoc(N), N->getVTList(), {Op0, Op1},
+    if (DAG.canonicalizeCommutativeBinop(N->getOpcode(), N0, N1))
+      return DAG.getNode(N->getOpcode(), SDLoc(N), N->getVTList(), {N0, N1},
                          N->getFlags());
   }
 
@@ -3385,11 +3383,6 @@ SDValue DAGCombiner::visitADDSAT(SDNode *N) {
   // fold (add_sat c1, c2) -> c3
   if (SDValue C = DAG.FoldConstantArithmetic(Opcode, DL, VT, {N0, N1}))
     return C;
-
-  // canonicalize constant to RHS
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(Opcode, DL, VT, N1, N0);
 
   // fold vector ops
   if (VT.isVector()) {

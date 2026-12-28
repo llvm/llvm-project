@@ -8746,10 +8746,10 @@ SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
   return getNode(Opcode, DL, VT, N1, N2, Flags);
 }
 
-void SelectionDAG::canonicalizeCommutativeBinop(unsigned Opcode, SDValue &N1,
+bool SelectionDAG::canonicalizeCommutativeBinop(unsigned Opcode, SDValue &N1,
                                                 SDValue &N2) const {
   if (!TLI->isCommutativeBinOp(Opcode))
-    return;
+    return false;
 
   // Canonicalize:
   //   binop(const, nonconst) -> binop(nonconst, const)
@@ -8757,14 +8757,19 @@ void SelectionDAG::canonicalizeCommutativeBinop(unsigned Opcode, SDValue &N1,
   bool N2C = isConstantIntBuildVectorOrConstantInt(N2);
   bool N1CFP = isConstantFPBuildVectorOrConstantFP(N1);
   bool N2CFP = isConstantFPBuildVectorOrConstantFP(N2);
-  if ((N1C && !N2C) || (N1CFP && !N2CFP))
+  if ((N1C && !N2C) || (N1CFP && !N2CFP)) {
     std::swap(N1, N2);
+    return true;
+  }
 
   // Canonicalize:
   //  binop(splat(x), step_vector) -> binop(step_vector, splat(x))
-  else if (N1.getOpcode() == ISD::SPLAT_VECTOR &&
-           N2.getOpcode() == ISD::STEP_VECTOR)
+  if (N1.getOpcode() == ISD::SPLAT_VECTOR &&
+      N2.getOpcode() == ISD::STEP_VECTOR) {
     std::swap(N1, N2);
+    return true;
+  }
+  return false;
 }
 
 SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
