@@ -15,6 +15,14 @@ struct Return {
 };
 void g();
 
+namespace std {
+class type_info;
+}
+struct Polymorphic {
+  virtual ~Polymorphic();
+};
+Polymorphic &getPolymorphic(int);
+
 int sizeofOperand() {
   (void)(Return(), sizeof(NoReturn().m()));
 } // expected-warning {{non-void function does not return a value}}
@@ -27,3 +35,11 @@ void sizeofOperandIsReachable() {
 int alignofOperand() {
   (void)(Return(), __alignof__(NoReturn().m()));
 } // expected-warning {{non-void function does not return a value}}
+
+int typeidOperand() {
+  (void)(Return(), typeid(NoReturn().m()));
+} // expected-warning {{non-void function does not return a value}}
+
+int typeidOperandIsEvaluated() {
+  (void)(Return(), typeid(getPolymorphic(NoReturn().m())));
+} // no-warning: the polymorphic operand is evaluated

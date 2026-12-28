@@ -5215,6 +5215,14 @@ tryAgain:
       // full-expressions of their own.
       return Block;
 
+    case Stmt::CXXTypeidExprClass: {
+      // Only a polymorphic glvalue operand is evaluated.
+      auto *TE = cast<CXXTypeidExpr>(E);
+      if (!TE->isTypeDependent() && TE->isPotentiallyEvaluated())
+        return VisitChildrenForTemporaries(E, false, Context);
+      return Block;
+    }
+
     case Stmt::LambdaExprClass: {
       // For lambda expressions, only recurse into the capture initializers,
       // and not the body.
