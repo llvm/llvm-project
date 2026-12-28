@@ -3,28 +3,88 @@
 @fp = global ptr addrspace(4) @callback
 ; CHECK: @fp = global ptr addrspace(4) @callback
 
-; @llvm.bswap.* is replaced with a call to a SPIR-V helper function whose
-; body implements the byte-swap with shifts/masks/ors.
+; @llvm.bswap.* is expanded in place with shifts/masks/ors.
 define i32 @bswap_i32(i32 %x) {
 ; CHECK-LABEL: define i32 @bswap_i32(
-; CHECK: call i32 @spirv.llvm_bswap_i32(i32 %x)
+; CHECK-DAG:   shl i32 %x, 24
+; CHECK-DAG:   shl i32 %x, 8
+; CHECK-DAG:   lshr i32 %x, 8
+; CHECK-DAG:   lshr i32 %x, 24
+; CHECK-DAG:   and i32 {{.*}}, 16711680
+; CHECK-DAG:   and i32 {{.*}}, 65280
+; CHECK:       ret i32
   %r = call i32 @llvm.bswap.i32(i32 %x)
   ret i32 %r
 }
 
-; @llvm.fshl is wrapped in a generated SPIR-V helper function.
+; @llvm.fshl is expanded in place.
 define i32 @fshl_i32(i32 %a, i32 %b, i32 %c) {
 ; CHECK-LABEL: define i32 @fshl_i32(
-; CHECK: call i32 @spirv.llvm_fshl_i32(i32 %a, i32 %b, i32 %c)
+; CHECK:       %[[#AMT:]] = and i32 %c, 31
+; CHECK:       %[[#B1:]]  = lshr i32 %b, 1
+; CHECK:       %[[#SUB:]] = sub i32 31, %[[#AMT]]
+; CHECK:       %[[#A:]]   = shl i32 %a, %[[#AMT]]
+; CHECK:       %[[#B:]]   = lshr i32 %[[#B1]], %[[#SUB]]
+; CHECK:       %[[R:.*]]  = or i32 %[[#A]], %[[#B]]
+; CHECK:       ret i32 %[[R]]
   %r = call i32 @llvm.fshl.i32(i32 %a, i32 %b, i32 %c)
   ret i32 %r
 }
 
-; @llvm.fshr is wrapped in a generated SPIR-V helper function.
+; @llvm.fshr is expanded in place.
 define i32 @fshr_i32(i32 %a, i32 %b, i32 %c) {
 ; CHECK-LABEL: define i32 @fshr_i32(
-; CHECK: call i32 @spirv.llvm_fshr_i32(i32 %a, i32 %b, i32 %c)
+; CHECK:       %[[#AMT:]] = and i32 %c, 31
+; CHECK:       %[[#A1:]]  = shl i32 %a, 1
+; CHECK:       %[[#SUB:]] = sub i32 31, %[[#AMT]]
+; CHECK:       %[[#A:]]   = shl i32 %[[#A1]], %[[#SUB]]
+; CHECK:       %[[#B:]]   = lshr i32 %b, %[[#AMT]]
+; CHECK:       %[[R:.*]]  = or i32 %[[#A]], %[[#B]]
+; CHECK:       ret i32 %[[R]]
   %r = call i32 @llvm.fshr.i32(i32 %a, i32 %b, i32 %c)
+  ret i32 %r
+}
+
+; Rotates use a form that InstCombine turns back into a funnel shift.
+define i32 @rotl_i32(i32 %a, i32 %c) {
+; CHECK-LABEL: define i32 @rotl_i32(
+; CHECK:       %[[#AMT:]] = and i32 %c, 31
+; CHECK:       %[[#NEG:]] = sub i32 0, %c
+; CHECK:       %[[#INV:]] = and i32 %[[#NEG]], 31
+; CHECK:       %[[#HI:]]  = shl i32 %a, %[[#AMT]]
+; CHECK:       %[[#LO:]]  = lshr i32 %a, %[[#INV]]
+; CHECK:       or i32 %[[#HI]], %[[#LO]]
+  %r = call i32 @llvm.fshl.i32(i32 %a, i32 %a, i32 %c)
+  ret i32 %r
+}
+
+; The bit width is not a power of two.
+define i24 @rotr_i24(i24 %a, i24 %c) {
+; CHECK-LABEL: define i24 @rotr_i24(
+; CHECK:       %[[#AMT:]] = urem i24 %c, 24
+; CHECK:       %[[#A1:]]  = shl i24 %a, 1
+; CHECK:       %[[#SUB:]] = sub i24 23, %[[#AMT]]
+; CHECK:       %[[#HI:]]  = shl i24 %[[#A1]], %[[#SUB]]
+; CHECK:       %[[#LO:]]  = lshr i24 %a, %[[#AMT]]
+; CHECK:       or i24 %[[#HI]], %[[#LO]]
+  %r = call i24 @llvm.fshr.i24(i24 %a, i24 %a, i24 %c)
+  ret i24 %r
+}
+
+; A shift amount that is zero modulo the bit width must not become poison.
+define <2 x i32> @fshl_zero_amount(<2 x i32> %a) {
+; CHECK-LABEL: define <2 x i32> @fshl_zero_amount(
+; CHECK:       %[[#A:]]  = shl <2 x i32> %a, <i32 8, i32 0>
+; CHECK:       %[[R:.*]] = or <2 x i32> %[[#A]], <i32 1, i32 0>
+; CHECK:       ret <2 x i32> %[[R]]
+  %r = call <2 x i32> @llvm.fshl.v2i32(<2 x i32> %a, <2 x i32> <i32 16777216, i32 7>, <2 x i32> <i32 8, i32 32>)
+  ret <2 x i32> %r
+}
+
+define i32 @fshr_zero_amount() {
+; CHECK-LABEL: define i32 @fshr_zero_amount(
+; CHECK:       ret i32 7
+  %r = call i32 @llvm.fshr.i32(i32 5, i32 7, i32 0)
   ret i32 %r
 }
 
@@ -45,35 +105,6 @@ define void @caller() {
   %r = call addrspace(4) { float, float } %ptr(i32 0)
   ret void
 }
-
-; The bswap helper is materialized with the standard shift/mask/or unrolling.
-; CHECK-LABEL: define i32 @spirv.llvm_bswap_i32(i32 %0)
-; CHECK-DAG:   shl i32 %0, 24
-; CHECK-DAG:   shl i32 %0, 8
-; CHECK-DAG:   lshr i32 %0, 8
-; CHECK-DAG:   lshr i32 %0, 24
-; CHECK-DAG:   and i32 {{.*}}, 16711680
-; CHECK-DAG:   and i32 {{.*}}, 65280
-; CHECK:       ret i32
-
-; The fshl helper is materialized once with the spir_func calling convention
-; and computes the rotate body in terms of urem/shl/sub/lshr/or.
-; CHECK-LABEL: define spir_func i32 @spirv.llvm_fshl_i32(i32 %0, i32 %1, i32 %2)
-; CHECK:       %[[#MOD:]] = urem i32 %2, 32
-; CHECK:       %[[#A:]]   = shl i32 %0, %[[#MOD]]
-; CHECK:       %[[#SUB:]] = sub i32 32, %[[#MOD]]
-; CHECK:       %[[#B:]]   = lshr i32 %1, %[[#SUB]]
-; CHECK:       %[[#OR:]]  = or i32 %[[#A]], %[[#B]]
-; CHECK:       ret i32 %[[#OR]]
-
-; The fshr helper mirrors fshl but shifts the LSB operand right first.
-; CHECK-LABEL: define spir_func i32 @spirv.llvm_fshr_i32(i32 %0, i32 %1, i32 %2)
-; CHECK:       %[[#MOD:]] = urem i32 %2, 32
-; CHECK:       %[[#A:]]   = lshr i32 %1, %[[#MOD]]
-; CHECK:       %[[#SUB:]] = sub i32 32, %[[#MOD]]
-; CHECK:       %[[#B:]]   = shl i32 %0, %[[#SUB]]
-; CHECK:       %[[#OR:]]  = or i32 %[[#A]], %[[#B]]
-; CHECK:       ret i32 %[[#OR]]
 
 ; The memset helper definition carries the destination attributes propagated
 ; from the original @llvm.memset intrinsic.
