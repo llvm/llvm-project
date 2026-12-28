@@ -289,7 +289,8 @@ infrastructure are described first, followed by tool-specific sections.
 
 - Improved {doc}`bugprone-tagged-union-member-count
   <clang-tidy/checks/bugprone/tagged-union-member-count>` check by fixing
-  false positives when the tag enum is defined inside a template.
+  false positives when the tag enum is defined inside a template or has no
+  visible definition.
 
 - Improved {doc}`bugprone-unchecked-optional-access
   <clang-tidy/checks/bugprone/unchecked-optional-access>` check:
