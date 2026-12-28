@@ -762,7 +762,24 @@ func.func @tanh_8xf32(%a : vector<8xf32>) {
   return
 }
 
+func.func @tanh_zeros(%x : f64, %v : vector<2xf32>) {
+  %y = math.tanh %x : f64
+  %w = math.tanh %v : vector<2xf32>
+  %bits = arith.bitcast %y : f64 to i64
+  %lanes = arith.bitcast %w : vector<2xf32> to vector<2xi32>
+  vector.print %bits : i64
+  vector.print %lanes : vector<2xi32>
+  return
+}
+
 func.func @tanh() {
+  // CHECK: -9223372036854775808
+  // CHECK: ( -2147483648, 0 )
+  %x = arith.constant -0.0 : f64
+  %v = arith.constant dense<[-0.0, 0.0]> : vector<2xf32>
+  call @tanh_zeros(%x, %v) : (f64, vector<2xf32>) -> ()
+
+
   // CHECK: -1, -0.761594, -0.291313, 0, 0.291313, 0.761594, 1, 1
   %v3 = arith.constant dense<[0xff800000, -1.0, -0.3, 0.0, 0.3, 1.0, 10.0, 0x7f800000]> : vector<8xf32>
   call @tanh_8xf32(%v3) : (vector<8xf32>) -> ()
