@@ -21,6 +21,36 @@ wrfsbase %rax
 wrfsbasel %eax
 // CHECK: error: illegal modification of reserved segment base
 
+popq %fs
+// CHECK: error: illegal modification of reserved segment base
+
+popw %fs
+// CHECK: error: illegal modification of reserved segment base
+
+popq %gs
+// CHECK: error: illegal modification of reserved segment base
+
+popw %gs
+// CHECK: error: illegal modification of reserved segment base
+
+lfs (%rax), %rcx
+// CHECK: error: illegal modification of reserved segment base
+
+lfsl (%rax), %ecx
+// CHECK: error: illegal modification of reserved segment base
+
+lfsw (%rax), %cx
+// CHECK: error: illegal modification of reserved segment base
+
+lgs (%rax), %rcx
+// CHECK: error: illegal modification of reserved segment base
+
+lgsl (%rax), %ecx
+// CHECK: error: illegal modification of reserved segment base
+
+lgsw (%rax), %cx
+// CHECK: error: illegal modification of reserved segment base
+
 movabsq 0x123456789abcdef, %rax
 // CHECK: error: unsupported memory access
 
