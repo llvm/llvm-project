@@ -35,6 +35,20 @@ The basic steps needed to build orc-rt are:
 
    * ``make install-orc-rt`` --- Will install the libraries and the headers
 
+## Standalone build (without LLVM)
+
+``orc-rt`` can also be configured directly without the ``runtimes/`` wrapper
+or an LLVM build:
+
+* ``cmake -G Ninja -S <llvm-monorepo>/orc-rt -B build``
+* ``ninja -C build`` --- builds the runtime libraries, ``ogre``, and unit tests
+* ``ninja -C build check-orc-rt-unit`` --- runs the unit tests via CTest
+
+In standalone mode, unit tests build GTest from ``ORC_RT_GTEST_SOURCE_DIR``
+(defaulting to ``../third-party/unittest`` when present) or locate an external
+installation via ``find_package(GTest)`` when ``ORC_RT_USE_EXTERNAL_GTEST=ON``
+(or when ``../third-party/unittest`` is absent).
+
 ## CMake Options
 
 Here are some of the CMake variables that are used often, along with a
