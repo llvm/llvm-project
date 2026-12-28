@@ -203,7 +203,7 @@ define void @safe_load_store_distance_not_pow_of_2(i64 %N) vscale_range(2, 1024)
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, [[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], [[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[TMP7:%.*]] = mul i64 [[INDEX]], 6
 ; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr getelementptr inbounds nuw (i8, ptr @a, i64 192), i64 [[TMP7]]
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.v8i16.p0.i64(<8 x i16> zeroinitializer, ptr align 2 [[TMP10]], i64 6, <8 x i1> splat (i1 true), i32 8)
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.v8i16.p0.i64(<8 x i16> zeroinitializer, ptr align 2 [[TMP10]], i64 range(i64 6, 7) 6, <8 x i1> splat (i1 true), i32 8)
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
 ; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[TMP8]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]

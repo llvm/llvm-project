@@ -2608,6 +2608,8 @@ void VPWidenIntrinsicRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
 
 void VPWidenMemIntrinsicRecipe::execute(VPTransformState &State) {
   CallInst *MemI = createVectorCall(State);
+  applyAttrs(*MemI);
+  // TODO: Refine alignment handling to use VPIRAttributes consistently.
   MemI->addParamAttr(getAddrOpIdx(), Attribute::getWithAlignment(
                                          MemI->getContext(), Alignment));
   if (!MemI->getType()->isVoidTy())
