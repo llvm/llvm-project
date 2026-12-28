@@ -136,6 +136,8 @@ mlir::Block *cir::replaceCallWithTryCall(cir::CallOp callOp,
 
   // Build the try_call to replace the original call.
   rewriter.setInsertionPoint(callOp);
+  if (!mlir::isa<mlir::UnknownLoc>(callOp.getLoc()))
+    loc = callOp.getLoc();
   cir::TryCallOp tryCallOp;
   if (callOp.isIndirect()) {
     mlir::Value indTarget = callOp.getIndirectCall();
@@ -182,6 +184,9 @@ mlir::Block *cir::replaceThrowWithTryThrow(cir::ThrowOp throwOp,
                                            mlir::Block *unwindDest,
                                            mlir::Location loc,
                                            mlir::RewriterBase &rewriter) {
+  if (!mlir::isa<mlir::UnknownLoc>(throwOp.getLoc()))
+    loc = throwOp.getLoc();
+
   // The throw never returns, so the try_throw's normal destination is
   // literally unreachable. Place it after the throw block in the same region.
   mlir::Block *throwBlock = throwOp->getBlock();
