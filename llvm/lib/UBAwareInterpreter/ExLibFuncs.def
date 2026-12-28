@@ -11,7 +11,7 @@
 //
 // Format:
 //   EXLIB_FUNC(EnumName, SymbolName, RetType, {ParamTypes...})
-// where RetType and ParamTypes are ExLibArgType tags (Void, Int, PtrInt,
+// where RetType and ParamTypes are ExLibArgType tags (Void, Int, PtrOrPtrInt,
 // PtrAS0).
 //
 //===----------------------------------------------------------------------===//

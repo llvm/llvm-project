@@ -46,9 +46,10 @@ enum ExLibArgType : uint8_t {
   Void,
   /// Target C `int` (`i<IntBW>`).
   Int,
-  /// Pointer-sized integer used for opaque thread handles such as `pthread_t`
-  /// or `thrd_t` (`i<PtrBW>` where `PtrBW` is a byte-sized width in [8, 64]).
-  PtrInt,
+  /// Pointer in address space 0 (`ptr`) or pointer-sized integer (`i<PtrBW>`
+  /// where `PtrBW` is a byte-sized width in [8, 64]), used for opaque
+  /// pointer-sized handles whose ABI may be either a pointer or an integer.
+  PtrOrPtrInt,
   /// Pointer in default address space 0 (`ptr`).
   PtrAS0,
 };
@@ -91,8 +92,9 @@ static bool matchExLibArgType(ExLibArgType Tag, const Type *Ty, unsigned IntBW,
     return Ty->isVoidTy();
   case ExLibArgType::Int:
     return Ty->isIntegerTy(IntBW);
-  case ExLibArgType::PtrInt:
-    return Ty->isIntegerTy(PtrBW);
+  case ExLibArgType::PtrOrPtrInt:
+    return (Ty->isPointerTy() && Ty->getPointerAddressSpace() == 0) ||
+           Ty->isIntegerTy(PtrBW);
   case ExLibArgType::PtrAS0:
     return Ty->isPointerTy() && Ty->getPointerAddressSpace() == 0;
   case ExLibArgType::None:
@@ -112,8 +114,8 @@ static void printExLibArgType(raw_ostream &OS, ExLibArgType Tag, unsigned IntBW,
   case ExLibArgType::Int:
     OS << 'i' << IntBW;
     return;
-  case ExLibArgType::PtrInt:
-    OS << 'i' << PtrBW;
+  case ExLibArgType::PtrOrPtrInt:
+    OS << "ptr|i" << PtrBW;
     return;
   case ExLibArgType::PtrAS0:
     OS << "ptr";
