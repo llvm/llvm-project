@@ -672,13 +672,6 @@ private:
   /// Used to block further recording of events whenever we are actively
   /// rolling back.
   bool RollingBack = false;
-
-  InsertBeforePos makePos(MachineBasicBlock::iterator It,
-                          MachineBasicBlock *MBB) const {
-    if (It == MBB->end())
-      return InsertBeforePos(MBB);
-    return InsertBeforePos(&*It);
-  }
 };
 
 } // namespace llvm
