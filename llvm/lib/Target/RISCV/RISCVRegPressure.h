@@ -357,6 +357,48 @@ public:
 };
 
 //===----------------------------------------------------------------------===//
+// RISCVDownwardRPTracker
+//===----------------------------------------------------------------------===//
+
+/// Downward RP tracker advancing down the instruction stream.
+class RISCVDownwardRPTracker : public RISCVRPTracker {
+  MachineBasicBlock::const_iterator NextMI;
+  MachineBasicBlock::const_iterator MBBEnd;
+
+  void retireVirtReg(Register Reg, SlotIndex SI, RegKindMask &TouchedKinds);
+  void retirePhysUnit(MCRegUnit Unit, SlotIndex SI, RegKindMask &TouchedKinds);
+  void retireDeadUses(const MachineInstr &MI);
+  void retireDeadDefs(const MachineInstr &MI, SlotIndex SI);
+  void addDefs(const MachineInstr &MI);
+
+public:
+  explicit RISCVDownwardRPTracker(LiveIntervals &LIS) : RISCVRPTracker(LIS) {}
+
+  using RISCVRPTracker::reset;
+
+  MachineBasicBlock::const_iterator getNext() const { return NextMI; }
+
+  RISCVRegPressure moveMaxPressure() {
+    RISCVRegPressure Res = MaxPressure;
+    MaxPressure.clear();
+    return Res;
+  }
+
+  bool reset(const MachineInstr &MI, MachineBasicBlock::const_iterator End,
+             const RISCVRegFileInfo &ExtRFI,
+             const LiveRegSet *LiveRegsCopy = nullptr);
+
+  bool advanceBeforeNext();
+  void advanceToNext();
+  bool advance();
+  bool advance(MachineBasicBlock::const_iterator End);
+  bool advance(MachineBasicBlock::const_iterator Begin,
+               MachineBasicBlock::const_iterator End,
+               const RISCVRegFileInfo &ExtRFI,
+               const LiveRegSet *LiveRegsCopy = nullptr);
+};
+
+//===----------------------------------------------------------------------===//
 // Liveness & Pressure Query Helpers / Printer Pass
 //===----------------------------------------------------------------------===//
 

@@ -59,6 +59,8 @@ defm : ValueField<"riscv-load-store-scan-limit", "unsigned", "128", "">;
 // RISCVRegPressure.cpp
 defm : BoolField<"riscv-rp-check-combinational-alloc", "true",
   "Enable fixed-register conflict and combinational allocatability checking in RISCVRegPressure">;
+defm : BoolField<"riscv-print-rp-downward", "false",
+  "Use RISCVDownwardRPTracker for RISCVRegPressurePrinter pass">;
 
 // RISCVOptWInstrs.cpp
 defm : BoolField<"riscv-sextw-removal", "true",

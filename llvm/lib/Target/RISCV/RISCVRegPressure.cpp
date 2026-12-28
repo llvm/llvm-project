@@ -18,6 +18,7 @@
 #include "RISCV.h"
 #include "RISCVSubtarget.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBundle.h"
@@ -1039,6 +1040,256 @@ void RISCVUpwardRPTracker::recede(const MachineInstr &MI) {
 }
 
 //===----------------------------------------------------------------------===//
+// RISCVDownwardRPTracker
+//===----------------------------------------------------------------------===//
+
+void RISCVDownwardRPTracker::retireVirtReg(Register Reg, SlotIndex SI,
+                                           RegKindMask &TouchedKinds) {
+  if (!LIS.hasInterval(Reg))
+    return;
+  auto It = LiveRegs.VirtRegs.find(Reg);
+  if (It == LiveRegs.VirtRegs.end())
+    return;
+
+  const RISCVRegClassAllocInfo &Info = RFI->getRCInfo(MRI->getRegClass(Reg));
+  const LiveInterval &LI = LIS.getInterval(Reg);
+  if (LI.hasSubRanges()) {
+    for (const auto &S : LI.subranges()) {
+      if (!S.liveAt(SI)) {
+        LaneBitmask PrevMask = It->second;
+        It->second &= ~S.LaneMask;
+        if (It->second != PrevMask) {
+          CurPressure.inc(Reg, PrevMask, It->second, *MRI, *RFI);
+          if (Info.Kind != RISCVRegPressure::TOTAL_KINDS)
+            TouchedKinds |= static_cast<RegKindMask>(1u << Info.Kind);
+        }
+      }
+    }
+    if (It->second.none())
+      LiveRegs.VirtRegs.erase(It);
+  } else if (!LI.liveAt(SI)) {
+    CurPressure.inc(Reg, It->second, LaneBitmask::getNone(), *MRI, *RFI);
+    if (Info.Kind != RISCVRegPressure::TOTAL_KINDS)
+      TouchedKinds |= static_cast<RegKindMask>(1u << Info.Kind);
+    LiveRegs.VirtRegs.erase(It);
+  }
+}
+
+void RISCVDownwardRPTracker::retirePhysUnit(MCRegUnit Unit, SlotIndex SI,
+                                            RegKindMask &TouchedKinds) {
+  auto [Kind, Idx] = RFI->getUnitInfo(Unit);
+  if (Kind == RISCVRegPressure::TOTAL_KINDS)
+    return;
+  RegUnitBitmask Bit = RegUnitBitmask(1) << Idx;
+  if (!(LiveRegs.PhysMasks[Kind] & Bit))
+    return;
+  const LiveRange &LR = LIS.getRegUnit(Unit);
+  if (!LR.liveAt(SI)) {
+    LiveRegs.PhysMasks[Kind] &= ~Bit;
+    CurPressure.incPhysUnit(Kind, -1);
+    TouchedKinds |= static_cast<RegKindMask>(1u << Kind);
+  }
+}
+
+void RISCVDownwardRPTracker::retireDeadUses(const MachineInstr &MI) {
+  assert(MRI && RFI && "call reset first");
+
+  if (MI.isPHI() || MI.isDebugInstr())
+    return;
+
+  const TargetRegisterInfo *TRI = MRI->getTargetRegisterInfo();
+
+  // Mirror early-clobber peak handling from RISCVUpwardRPTracker::recede().
+  CollectedInstrDefs ECDefs =
+      collectInstrDefs(MI, LIS, *MRI, *RFI, /*EarlyClobberOnly=*/true);
+  if (ECDefs.HasECDefs)
+    updateMaxPressure(computeOverlayDefsPeak(
+        LiveRegs, CurPressure, /*BaseOverlay=*/nullptr, LiveRegs.PhysMasks,
+        ECDefs.AllVirtDefs, ECDefs.AllPhysDefs, *MRI, *RFI,
+        CheckCombinational));
+  else
+    updateMaxPressure(CurPressure);
+
+  SlotIndex SI = LIS.getInstructionIndex(MI).getDeadSlot();
+  assert(SI.isValid());
+  RegKindMask TouchedKinds = 0;
+  SmallSet<Register, 8> SeenVRegs;
+  SmallSet<unsigned, 8> SeenUnits;
+
+  forEachClobberedPhysUnit(
+      MI, LiveRegs.PhysMasks, TRI, *RFI,
+      [&](MCRegUnit Unit, RISCVRegPressure::RegKind, unsigned) {
+        retirePhysUnit(Unit, SI, TouchedKinds);
+      });
+
+  for (const MachineOperand &MO : const_mi_bundle_ops(MI)) {
+    if (!MO.isReg() || !MO.getReg() || !MO.isUse() || !MO.readsReg() ||
+        MO.isInternalRead())
+      continue;
+    Register Reg = MO.getReg();
+    if (Reg.isVirtual()) {
+      if (SeenVRegs.insert(Reg).second)
+        retireVirtReg(Reg, SI, TouchedKinds);
+    } else {
+      for (MCRegUnit Unit : TRI->regunits(Reg.asMCReg())) {
+        if (SeenUnits.insert(static_cast<unsigned>(Unit)).second)
+          retirePhysUnit(Unit, SI, TouchedKinds);
+      }
+    }
+  }
+
+  if (TouchedKinds != 0)
+    RFI->evaluateAllocatability(LiveRegs, *MRI, CurPressure, TouchedKinds,
+                                CheckCombinational);
+}
+
+void RISCVDownwardRPTracker::retireDeadDefs(const MachineInstr &MI,
+                                            SlotIndex SI) {
+  assert(MRI && RFI && "call reset first");
+  if (MI.isDebugInstr())
+    return;
+
+  const TargetRegisterInfo *TRI = MRI->getTargetRegisterInfo();
+  RegKindMask TouchedKinds = 0;
+  SmallSet<Register, 8> SeenVRegs;
+  SmallSet<unsigned, 8> SeenUnits;
+
+  for (const MachineOperand &MO : const_mi_bundle_ops(MI)) {
+    if (!MO.isReg() || !MO.getReg() || !MO.isDef())
+      continue;
+    Register Reg = MO.getReg();
+    if (Reg.isVirtual()) {
+      if (SeenVRegs.insert(Reg).second)
+        retireVirtReg(Reg, SI, TouchedKinds);
+    } else {
+      for (MCRegUnit Unit : TRI->regunits(Reg.asMCReg())) {
+        if (SeenUnits.insert(static_cast<unsigned>(Unit)).second)
+          retirePhysUnit(Unit, SI, TouchedKinds);
+      }
+    }
+  }
+
+  if (TouchedKinds != 0)
+    RFI->evaluateAllocatability(LiveRegs, *MRI, CurPressure, TouchedKinds,
+                                CheckCombinational);
+  updateMaxPressure(CurPressure);
+}
+
+void RISCVDownwardRPTracker::addDefs(const MachineInstr &MI) {
+  assert(MRI && RFI && "call reset first");
+  if (MI.isDebugInstr())
+    return;
+
+  const TargetRegisterInfo *TRI = MRI->getTargetRegisterInfo();
+  RegKindMask TouchedKinds = 0;
+
+  for (const MachineOperand &MO : const_mi_bundle_ops(MI)) {
+    if (!MO.isReg() || !MO.getReg() || !MO.isDef())
+      continue;
+    Register Reg = MO.getReg();
+    if (Reg.isVirtual()) {
+      if (!LIS.hasInterval(Reg))
+        continue;
+      const RISCVRegClassAllocInfo &Info =
+          RFI->getRCInfo(MRI->getRegClass(Reg));
+      if (Info.Kind == RISCVRegPressure::TOTAL_KINDS || Info.NumValidRegs == 0)
+        continue;
+      LaneBitmask &LiveMask = LiveRegs.VirtRegs[Reg];
+      LaneBitmask PrevMask = LiveMask;
+      LiveMask |= getDefRegMask(MO, *MRI);
+      CurPressure.inc(Reg, PrevMask, LiveMask, *MRI, *RFI);
+      TouchedKinds |= static_cast<RegKindMask>(1u << Info.Kind);
+    } else {
+      for (MCRegUnit Unit : TRI->regunits(Reg.asMCReg())) {
+        auto [Kind, Idx] = RFI->getUnitInfo(Unit);
+        if (Kind == RISCVRegPressure::TOTAL_KINDS)
+          continue;
+        RegUnitBitmask Bit = RegUnitBitmask(1) << Idx;
+        if (!(LiveRegs.PhysMasks[Kind] & Bit)) {
+          LiveRegs.PhysMasks[Kind] |= Bit;
+          CurPressure.incPhysUnit(Kind, 1);
+          TouchedKinds |= static_cast<RegKindMask>(1u << Kind);
+        }
+      }
+    }
+  }
+
+  if (TouchedKinds != 0)
+    RFI->evaluateAllocatability(LiveRegs, *MRI, CurPressure, TouchedKinds,
+                                CheckCombinational);
+  updateMaxPressure(CurPressure);
+}
+
+bool RISCVDownwardRPTracker::reset(const MachineInstr &MI,
+                                   MachineBasicBlock::const_iterator End,
+                                   const RISCVRegFileInfo &ExtRFI,
+                                   const LiveRegSet *LiveRegsCopy) {
+  MBBEnd = MI.getParent()->end();
+  assert((End == MBBEnd || End->getParent()->end() == MBBEnd) &&
+         "end unrelated to MI block");
+  NextMI = &MI;
+  NextMI = skipDebugInstructionsForward(NextMI, End);
+
+  if (LiveRegsCopy) {
+    RISCVRPTracker::reset(*MI.getMF(), *LiveRegsCopy, ExtRFI);
+  } else {
+    SlotIndex SI = NextMI != MBBEnd
+                       ? LIS.getInstructionIndex(*NextMI)
+                       : LIS.getSlotIndexes()->getMBBLastIdx(MI.getParent());
+    RISCVRPTracker::reset(*MI.getMF(), SI, ExtRFI);
+  }
+  return NextMI != End;
+}
+
+bool RISCVDownwardRPTracker::advanceBeforeNext() {
+  if (!LastTrackedMI.isValid())
+    return NextMI == MBBEnd;
+  assert(NextMI == MBBEnd || !NextMI->isDebugInstr());
+
+  SlotIndex SI = NextMI == MBBEnd
+                     ? LIS.getInstructionIndex(*LastTrackedMI).getDeadSlot()
+                     : LIS.getInstructionIndex(*NextMI).getBaseIndex();
+  assert(SI.isValid());
+  retireDeadDefs(*LastTrackedMI, SI);
+  LastTrackedMI = nullptr;
+  return NextMI == MBBEnd;
+}
+
+void RISCVDownwardRPTracker::advanceToNext() {
+  LastTrackedMI = NextMI++;
+  NextMI = skipDebugInstructionsForward(NextMI, MBBEnd);
+  retireDeadUses(*LastTrackedMI);
+  addDefs(*LastTrackedMI);
+}
+
+bool RISCVDownwardRPTracker::advance() {
+  if (NextMI == MBBEnd)
+    return false;
+
+  advanceBeforeNext();
+  advanceToNext();
+  return true;
+}
+
+bool RISCVDownwardRPTracker::advance(MachineBasicBlock::const_iterator End) {
+  bool AnyAdvance = false;
+  while (NextMI != End && advance())
+    AnyAdvance = true;
+  if (LastTrackedMI.isValid())
+    advanceBeforeNext();
+  return AnyAdvance;
+}
+
+bool RISCVDownwardRPTracker::advance(MachineBasicBlock::const_iterator Begin,
+                                     MachineBasicBlock::const_iterator End,
+                                     const RISCVRegFileInfo &ExtRFI,
+                                     const LiveRegSet *LiveRegsCopy) {
+  if (!reset(*Begin, End, ExtRFI, LiveRegsCopy))
+    return false;
+  return advance(End);
+}
+
+//===----------------------------------------------------------------------===//
 // RISCVRegPressurePrinter Pass
 //===----------------------------------------------------------------------===//
 
@@ -1158,6 +1409,7 @@ bool RISCVRegPressurePrinter::runOnMachineFunction(MachineFunction &MF) {
   const TargetRegisterInfo *TRI = MRI.getTargetRegisterInfo();
   LiveIntervals &LIS = getAnalysis<LiveIntervalsWrapperPass>().getLIS();
   const auto &CLOpts = MF.getSubtarget<RISCVSubtarget>().getCLOpts();
+  const bool UseDownwardTracker = CLOpts.print_rp_downward;
   const bool CheckCombinational = CLOpts.rp_check_combinational_alloc;
 
   RISCVRegFileInfo RFI;
@@ -1200,31 +1452,59 @@ bool RISCVRegPressurePrinter::runOnMachineFunction(MachineFunction &MF) {
     SlotIndex MBBStartSlot = LIS.getSlotIndexes()->getMBBStartIdx(&MBB);
     SlotIndex MBBLastSlot = LIS.getSlotIndexes()->getMBBLastIdx(&MBB);
 
-    RISCVUpwardRPTracker RPT(LIS);
-    RPT.setCheckCombinational(CheckCombinational);
-    RPT.reset(MF, MBBLastSlot, RFI);
+    RISCVRPTracker::LiveRegSet LiveIn, LiveOut;
+    RISCVRegPressure RPAtMBBEnd;
 
-    RISCVRPTracker::LiveRegSet LiveOut = RPT.getLiveRegs();
-    RISCVRegPressure RPAtMBBEnd = RPT.getPressure();
+    if (UseDownwardTracker) {
+      if (MBB.empty()) {
+        LiveIn = LiveOut = getRISCVLiveRegs(MBBStartSlot, LIS, MRI, RFI);
+        RPAtMBBEnd = getRISCVRegPressure(MRI, LiveIn, RFI, CheckCombinational);
+      } else {
+        RISCVDownwardRPTracker RPT(LIS);
+        RPT.setCheckCombinational(CheckCombinational);
+        RPT.reset(MBB.front(), MBB.end(), RFI);
 
-    for (MachineInstr &MI : reverse(MBB)) {
-      RPT.resetMaxPressure();
-      RPT.recede(MI);
-      if (!MI.isDebugInstr())
-        RP.emplace_back(RPT.getPressure(), RPT.getMaxPressure());
+        LiveIn = RPT.getLiveRegs();
+
+        while (!RPT.advanceBeforeNext()) {
+          RISCVRegPressure RPBeforeMI = RPT.getPressure();
+          RPT.resetMaxPressure();
+          RPT.advanceToNext();
+          RP.emplace_back(RPBeforeMI, RPT.getMaxPressure());
+        }
+
+        LiveOut = RPT.getLiveRegs();
+        RPAtMBBEnd = RPT.getPressure();
+      }
+    } else {
+      RISCVUpwardRPTracker RPT(LIS);
+      RPT.setCheckCombinational(CheckCombinational);
+      RPT.reset(MF, MBBLastSlot, RFI);
+
+      LiveOut = RPT.getLiveRegs();
+      RPAtMBBEnd = RPT.getPressure();
+
+      for (MachineInstr &MI : reverse(MBB)) {
+        RPT.resetMaxPressure();
+        RPT.recede(MI);
+        if (!MI.isDebugInstr())
+          RP.emplace_back(RPT.getPressure(), RPT.getMaxPressure());
+      }
+
+      LiveIn = RPT.getLiveRegs();
     }
 
-    RISCVRPTracker::LiveRegSet LiveIn = RPT.getLiveRegs();
-
     OS << Pfx << "  Live-in: " << printLiveRegSet(LiveIn, MRI);
-    ReportLISMismatchIfAny(LiveIn,
-                           getRISCVLiveRegs(MBBStartSlot, LIS, MRI, RFI));
+    if (!UseDownwardTracker)
+      ReportLISMismatchIfAny(LiveIn,
+                             getRISCVLiveRegs(MBBStartSlot, LIS, MRI, RFI));
 
     OS << Pfx << "  GPR  FPR  VR   VWT  FCNF ADEF\n";
     int I = 0;
     for (MachineInstr &MI : MBB) {
       if (!MI.isDebugInstr()) {
-        auto &[RPBeforeInstr, RPAtInstr] = RP[RP.size() - 1 - I];
+        auto &[RPBeforeInstr, RPAtInstr] =
+            RP[UseDownwardTracker ? I : (RP.size() - 1 - I)];
         ++I;
         OS << PrintRP(RPBeforeInstr) << '\n' << PrintRP(RPAtInstr) << "  ";
       } else {
@@ -1235,6 +1515,9 @@ bool RISCVRegPressurePrinter::runOnMachineFunction(MachineFunction &MF) {
     OS << PrintRP(RPAtMBBEnd) << '\n';
 
     OS << Pfx << "  Live-out:" << printLiveRegSet(LiveOut, MRI);
+    if (UseDownwardTracker)
+      ReportLISMismatchIfAny(LiveOut,
+                             getRISCVLiveRegs(MBBLastSlot, LIS, MRI, RFI));
 
     RISCVRPTracker::LiveRegSet LiveThrough;
     for (auto [Reg, Mask] : LiveIn.VirtRegs) {

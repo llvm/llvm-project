@@ -1,4 +1,5 @@
 # RUN: llc -mtriple=riscv64 -mattr=+v -run-pass=riscv-print-rp -filetype=null %s 2>&1 | FileCheck %s --check-prefix=RP
+# RUN: llc -mtriple=riscv64 -mattr=+v -run-pass=riscv-print-rp -riscv-print-rp-downward -filetype=null %s 2>&1 | FileCheck %s --check-prefix=RP
 
 # Both upward and downward trackers share the RP prefix and must agree on
 # active register units (GPR/FPR/VR), VR tuple weights (VWT), fixed-register
