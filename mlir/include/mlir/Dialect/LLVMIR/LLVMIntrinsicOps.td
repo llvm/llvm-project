@@ -979,7 +979,7 @@ def LLVM_CoroSuspendOp
 }
 
 def LLVM_CoroEndOp
-    : LLVM_IntrOp<"coro.end", [], [], [], 1> {
+    : LLVM_IntrOp<"coro.end", [], [], [], 0> {
   let arguments = (ins LLVM_AnyPointer:$handle,
                        I1:$unwind,
                        Token:$retvals);

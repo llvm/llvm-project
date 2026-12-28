@@ -995,7 +995,7 @@ llvm.func @coro_end(%arg0: !llvm.ptr) {
   %none = llvm.mlir.none : token
   // CHECK: call void @llvm.coro.end
   %zero = llvm.mlir.constant(0 : i1) : i1
-  llvm.intr.coro.end %arg0, %zero, %none : (!llvm.ptr, i1, token) -> !llvm.void
+  llvm.intr.coro.end %arg0, %zero, %none : (!llvm.ptr, i1, token) -> ()
   llvm.return
 }
 
