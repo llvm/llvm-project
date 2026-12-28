@@ -23,6 +23,7 @@
 
 #include "AMDGPU.h"
 #include "AMDGPUInstrInfo.h"
+#include "AMDGPUMemoryUtils.h"
 #include "GCNSubtarget.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
@@ -91,6 +92,8 @@ private:
 
   void optimizeAtomic(Instruction &I, AtomicRMWInst::BinOp Op, unsigned ValIdx,
                       bool ValDivergent, bool IsLDS) const;
+
+  bool isDSAppendConsumeCandidate(const AtomicRMWInst &I) const;
 
 public:
   AMDGPUAtomicOptimizerImpl() = delete;
@@ -189,8 +192,57 @@ static bool isLegalCrossLaneType(Type *Ty) {
   }
 }
 
+// SelectionDAG selects an unused LDS add or sub of one at a constant address to
+// ds_append or ds_consume. They count the active lanes in hardware, so there is
+// no need to combine the lanes here.
+bool AMDGPUAtomicOptimizerImpl::isDSAppendConsumeCandidate(
+    const AtomicRMWInst &I) const {
+  AtomicRMWInst::BinOp Op = I.getOperation();
+  if (Op != AtomicRMWInst::Add && Op != AtomicRMWInst::Sub)
+    return false;
+
+  if (I.getPointerAddressSpace() != AMDGPUAS::LOCAL_ADDRESS)
+    return false;
+
+  if (!match(I.getValOperand(), m_CombineOr(m_One(), m_AllOnes())))
+    return false;
+
+  // ds_append and ds_consume only support 32 bit values.
+  if (!I.getType()->isIntegerTy(32))
+    return false;
+
+  // TODO: Support used results. The returned value is the same for every lane,
+  // so the lane index must be added to it.
+  if (!I.use_empty())
+    return false;
+
+  // Helper lanes are active under WQM and must not be counted.
+  if (IsPixelShader)
+    return false;
+
+  // TODO: Remove this once GlobalISel can select ds_append and ds_consume.
+  const SITargetLowering *TLI = ST.getTargetLowering();
+  if (TLI->getTargetMachine().Options.EnableGlobalISel)
+    return false;
+
+  // ds_append and ds_consume only support a constant address.
+  const auto *GV = dyn_cast<GlobalVariable>(
+      I.getPointerOperand()->stripInBoundsConstantOffsets());
+  if (!GV || !TLI->shouldUseLDSConstAddress(GV))
+    return false;
+
+  // The address of dynamic LDS is only known after instruction selection.
+  if (isDynamicLDS(*GV))
+    return false;
+
+  return true;
+}
+
 void AMDGPUAtomicOptimizerImpl::visitAtomicRMWInst(AtomicRMWInst &I) {
   if (I.getType()->isVectorTy() || I.isVolatile())
+    return;
+
+  if (isDSAppendConsumeCandidate(I))
     return;
 
   // Early exit for unhandled address space atomic instructions.

@@ -14910,6 +14910,53 @@ static unsigned getBasePtrIndex(const MemSDNode *N) {
   }
 }
 
+// Fold an LDS atomic add or sub of one at a constant address to ds_append or
+// ds_consume. Both instructions count the active lanes in hardware.
+SDValue
+SITargetLowering::performDSAppendConsumeCombine(MemSDNode *N,
+                                                SelectionDAG &DAG) const {
+  unsigned Opc = N->getOpcode();
+  if (Opc != ISD::ATOMIC_LOAD_ADD && Opc != ISD::ATOMIC_LOAD_SUB)
+    return SDValue();
+
+  if (N->getAddressSpace() != AMDGPUAS::LOCAL_ADDRESS)
+    return SDValue();
+
+  // TODO: Support used results. Every lane gets the same value, so the lane
+  // index must be added using the same EXEC.
+  if (N->hasAnyUseOfValue(0))
+    return SDValue();
+
+  if (N->isVolatile())
+    return SDValue();
+
+  // ds_append and ds_consume only support 32 bit values.
+  if (N->getMemoryVT() != MVT::i32)
+    return SDValue();
+
+  // ds_append and ds_consume only support a constant address, which must be
+  // dword aligned and fit in the 16 bit offset field.
+  SDValue Ptr = N->getBasePtr();
+  auto *Addr = dyn_cast<ConstantSDNode>(Ptr);
+  if (!Addr || !isShiftedUInt<14, 2>(Addr->getZExtValue()))
+    return SDValue();
+
+  SDValue Val = cast<AtomicSDNode>(N)->getVal();
+  if (!isOneConstant(Val) && !isAllOnesConstant(Val))
+    return SDValue();
+
+  bool IsAppend = isOneConstant(Val) == (Opc == ISD::ATOMIC_LOAD_ADD);
+  Intrinsic::ID IID =
+      IsAppend ? Intrinsic::amdgcn_ds_append : Intrinsic::amdgcn_ds_consume;
+
+  // Reuse the memory operand to keep the atomic ordering and scope.
+  SDLoc SL(N);
+  SDValue Ops[] = {N->getChain(), DAG.getTargetConstant(IID, SL, MVT::i32), Ptr,
+                   DAG.getTargetConstant(0, SL, MVT::i1)};
+  return DAG.getMemIntrinsicNode(ISD::INTRINSIC_W_CHAIN, SL, N->getVTList(),
+                                 Ops, MVT::i32, N->getMemOperand());
+}
+
 SDValue SITargetLowering::performMemSDNodeCombine(MemSDNode *N,
                                                   DAGCombinerInfo &DCI) const {
   SelectionDAG &DAG = DCI.DAG;
@@ -14918,6 +14965,9 @@ SDValue SITargetLowering::performMemSDNodeCombine(MemSDNode *N,
   // LDS DMA transfers don't have.
   if (!N->hasUniqueMemOperand())
     return SDValue();
+
+  if (SDValue V = performDSAppendConsumeCombine(N, DAG))
+    return V;
 
   unsigned PtrIdx = getBasePtrIndex(N);
   SDValue Ptr = N->getOperand(PtrIdx);
