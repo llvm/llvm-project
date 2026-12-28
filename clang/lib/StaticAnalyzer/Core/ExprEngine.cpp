@@ -28,6 +28,8 @@
 #include "clang/AST/StmtCXX.h"
 #include "clang/AST/StmtObjC.h"
 #include "clang/AST/Type.h"
+#include "clang/ASTMatchers/ASTMatchFinder.h"
+#include "clang/ASTMatchers/ASTMatchers.h"
 #include "clang/Analysis/AnalysisDeclContext.h"
 #include "clang/Analysis/CFG.h"
 #include "clang/Analysis/ConstructionContext.h"
@@ -221,6 +223,12 @@ REGISTER_TRAIT_WITH_PROGRAMSTATE(PendingArrayDestruction,
 
 static const char* TagProviderName = "ExprEngine";
 
+struct ExprEngine::SimpleClassMatcher {
+  explicit SimpleClassMatcher(ast_matchers::DeclarationMatcher M)
+      : Matcher(std::move(M)) {}
+  ast_matchers::DeclarationMatcher Matcher;
+};
+
 ExprEngine::ExprEngine(cross_tu::CrossTranslationUnitContext &CTU,
                        AnalysisManager &mgr, SetOfConstDecls *VisitedCalleesIn,
                        FunctionSummariesTy *FS, InliningModes HowToInlineIn)
@@ -238,6 +246,22 @@ ExprEngine::ExprEngine(cross_tu::CrossTranslationUnitContext &CTU,
     // Enable eager node reclamation when constructing the ExplodedGraph.
     G.enableNodeReclamation(TrimInterval);
   }
+
+  if (!mgr.options.CXXSimpleClasses.empty()) {
+    using namespace ast_matchers;
+    std::vector<StringRef> SimpleClassNames;
+    llvm::append_range(SimpleClassNames, mgr.options.CXXSimpleClasses);
+    SimpleClasses = std::make_unique<SimpleClassMatcher>(
+        namedDecl(hasAnyName(SimpleClassNames)));
+  }
+}
+
+ExprEngine::~ExprEngine() = default;
+
+bool ExprEngine::isSimpleClass(const CXXRecordDecl *RD) const {
+  return RD && SimpleClasses &&
+         !ast_matchers::match(SimpleClasses->Matcher, *RD, getContext())
+              .empty();
 }
 
 //===----------------------------------------------------------------------===//

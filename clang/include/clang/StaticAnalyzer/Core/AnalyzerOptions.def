@@ -142,6 +142,14 @@ ANALYZER_OPTION(
     "boost::shared_ptr, and indeed any destructor named '~shared_ptr'.",
     false)
 
+ANALYZER_OPTION(
+    StringRef, RawCXXSimpleClasses, "c++-simple-classes",
+    "A semicolon separated list of class names, matched like the 'hasName' "
+    "AST matcher. These classes are simple enough that their methods may be "
+    "inlined even if they look like containers, and reports inside them are "
+    "not suppressed by 'suppress-c++-stdlib'.",
+    "::std::span;::std::array;::std::basic_string_view;::std::initializer_list")
+
 ANALYZER_OPTION(bool, MayInlineCXXTemporaryDtors, "c++-temp-dtor-inlining",
                 "Whether C++ temporary destructors should be inlined "
                 "during analysis. If temporary destructors are disabled "

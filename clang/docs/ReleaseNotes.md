@@ -2062,6 +2062,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - The `unix.Stream` checker now reports alternating reads and writes on a stream without an intervening flush or positioning call (SEI-CERT FIO39-C). See the {ref}`documentation <unix-stream>`. (#GH229134)
 - `[[clang::suppress("checker.Name")]]` now suppresses only reports from the named checker or checker package (for example `"core"` or `"core.NullDereference"`). Previously, string arguments were ignored and had no effect. Code that already passes a string that happens to match a Static Analyzer checker name will now have those reports suppressed. Bare `[[clang::suppress]]` and `[[gsl::suppress]]` are unchanged. See the [documentation](AttributeReference.md#suppress). (#GH247788)
 - Added the {ref}`unitybuild-file-extensions <analyzer-option-unitybuild-file-extensions>` analyzer config option to opt in to analyzing functions from files `#include`d into unity (jumbo) build TUs. It takes semicolon-separated extensions with leading dots, for example `-analyzer-config 'unitybuild-file-extensions=.cpp;.cc'`. It is empty by default, preserving the previous behavior. (#GH242339)
+- Added the {ref}`c++-simple-classes <analyzer-option-c++-simple-classes>` analyzer config option to list classes that look like containers but are simple enough to inline. It defaults to `std::span`, `std::array`, `std::basic_string_view` and `std::initializer_list`. (#GH256891)
 - The `ownership_takes` and `ownership_holds` attributes can now name the implicit C++ `this` parameter. With `-analyzer-config unix.DynamicMemoryModeling:Optimistic=true`, the {ref}`unix.Malloc <unix-malloc>` checker models them, catching use-after-free and double-free bugs of objects released by their own methods. See the [documentation](AttributeReference.md#ownership-holds-ownership-returns-ownership-takes-clang-static-analyzer). (#GH251709, #GH251710)
 
 #### Crash and bug fixes
@@ -2101,6 +2102,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed the prefix increment and decrement of iterators whose operators are free functions in the alpha iterator checkers. (#GH240764)
 - Fixed predefined library functions containing `_` (such as `objc_read_weak`) falsely matching unrelated C library functions (such as `read`). The C23 `memset_explicit` is now modeled explicitly by the `unix.cstring` checkers. (#GH244425)
 - Fixed the off-by-default {ref}`aggressive-binary-operation-simplification <analyzer-option-aggressive-binary-operation-simplification>` analyzer config option wrongly cancelling out symbols in additions (for example folding `x + x` to `0`), and made it respect the symbol complexity limit. (#GH237160, #GH227367)
+- Fixed missed bugs when accessing memory through `std::span` and similar classes. (#GH256891, #GH64584)
 
 #### Improvements
 

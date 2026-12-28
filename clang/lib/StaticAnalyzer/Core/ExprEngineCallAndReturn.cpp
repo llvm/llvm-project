@@ -1030,7 +1030,8 @@ bool ExprEngine::mayInlineDecl(AnalysisDeclContext *CalleeADC) const {
       // like C++ containers.
       if (!Opts.MayInlineCXXContainerMethods)
         if (!AMgr.isInCodeFile(FD->getLocation()))
-          if (isContainerMethod(Ctx, FD))
+          if (isContainerMethod(Ctx, FD) &&
+              !isSimpleClass(cast<CXXMethodDecl>(FD)->getParent()))
             return false;
 
       // Conditionally control the inlining of the destructor of C++ shared_ptr.

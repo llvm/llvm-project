@@ -37,6 +37,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/WorkList.h"
 #include "llvm/ADT/ArrayRef.h"
 #include <cassert>
+#include <memory>
 #include <optional>
 #include <utility>
 
@@ -53,6 +54,7 @@ class CXXCatchStmt;
 class CXXConstructExpr;
 class CXXDeleteExpr;
 class CXXNewExpr;
+class CXXRecordDecl;
 class CXXThisExpr;
 class Decl;
 class DeclStmt;
@@ -166,6 +168,12 @@ private:
   /// AST-derived loop unrolling decisions, shared by all paths.
   LoopUnrollingCache LoopCache;
 
+  /// Matches the classes that are simple enough to inline.
+  /// Opaque to avoid including the heavy ASTMatchers.h in this header.
+  /// Declared before BR, whose destructor uses it when flushing reports.
+  struct SimpleClassMatcher;
+  std::unique_ptr<SimpleClassMatcher> SimpleClasses;
+
   /// The BugReporter associated with this engine. It is important that
   /// this object be placed at the very end of member variables so that its
   /// destructor is called before the rest of the ExprEngine is destroyed.
@@ -183,7 +191,7 @@ public:
              SetOfConstDecls *VisitedCalleesIn,
              FunctionSummariesTy *FS, InliningModes HowToInlineIn);
 
-  virtual ~ExprEngine() = default;
+  virtual ~ExprEngine();
 
   /// Returns true if there is still simulation state on the worklist.
   bool ExecuteWorkList(const StackFrame *SF, unsigned Steps = 150000) {
@@ -985,6 +993,10 @@ public:
   [[nodiscard]] static bool hasMoreIteration(ProgramStateRef State,
                                              const ObjCForCollectionStmt *O,
                                              const StackFrame *SF);
+
+  /// Classes that look like containers but are simple enough to inline, so
+  /// bugs found inside them are usually caused by their callers.
+  bool isSimpleClass(const CXXRecordDecl *RD) const;
 
 private:
   /// Assuming we construct an array of non-POD types, this method allows us
