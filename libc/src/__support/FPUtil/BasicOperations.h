@@ -240,22 +240,30 @@ template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
 LIBC_INLINE constexpr T fmaximum_mag_num(T x, T y) {
   FPBits<T> bitx(x), bity(y);
 
+  // Comparing magnitudes can raise FE_INVALID even for quiet NaNs.
+  if (bitx.is_nan() || bity.is_nan())
+    return fmaximum_num(x, y);
+
   if (abs(x) > abs(y))
     return x;
   if (abs(y) > abs(x))
     return y;
-  return fmaximum_num(x, y);
+  return internal::max(x, y);
 }
 
 template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
 LIBC_INLINE constexpr T fminimum_mag_num(T x, T y) {
   FPBits<T> bitx(x), bity(y);
 
+  // Comparing magnitudes can raise FE_INVALID even for quiet NaNs.
+  if (bitx.is_nan() || bity.is_nan())
+    return fminimum_num(x, y);
+
   if (abs(x) < abs(y))
     return x;
   if (abs(y) < abs(x))
     return y;
-  return fminimum_num(x, y);
+  return internal::min(x, y);
 }
 
 template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
