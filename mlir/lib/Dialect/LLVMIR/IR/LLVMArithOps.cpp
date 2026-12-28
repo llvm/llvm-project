@@ -171,19 +171,72 @@ OpFoldResult LLVM::ShlOp::fold(FoldAdaptor adaptor) {
 }
 
 //===----------------------------------------------------------------------===//
+// Bitwise identity folding helpers
+//===----------------------------------------------------------------------===//
+
+/// Returns true if `attr` is an integer constant (or splat) equal to zero.
+static bool isZeroConstant(Attribute attr) {
+  return attr && matchPattern(attr, m_Zero());
+}
+
+/// Returns true if `attr` is an integer constant (or splat) with all bits set.
+static bool isAllOnesConstant(Attribute attr) {
+  APInt value;
+  return attr && matchPattern(attr, m_ConstantInt(&value)) && value.isAllOnes();
+}
+
+//===----------------------------------------------------------------------===//
+// AndOp
+//===----------------------------------------------------------------------===//
+
+// AndOp, OrOp and XOrOp are Commutative, so constant operands are moved to the
+// right-hand side before fold() runs. The folds below only check the RHS.
+
+OpFoldResult LLVM::AndOp::fold(FoldAdaptor adaptor) {
+  // and(x, 0) -> 0
+  if (isZeroConstant(adaptor.getRhs()))
+    return getRhs();
+
+  // and(x, -1) -> x
+  if (isAllOnesConstant(adaptor.getRhs()))
+    return getLhs();
+
+  return {};
+}
+
+//===----------------------------------------------------------------------===//
 // OrOp
 //===----------------------------------------------------------------------===//
 
 OpFoldResult LLVM::OrOp::fold(FoldAdaptor adaptor) {
   auto lhs = dyn_cast_or_null<IntegerAttr>(adaptor.getLhs());
-  if (!lhs)
-    return {};
-
   auto rhs = dyn_cast_or_null<IntegerAttr>(adaptor.getRhs());
-  if (!rhs)
-    return {};
+  if (lhs && rhs)
+    return IntegerAttr::get(getType(), lhs.getValue() | rhs.getValue());
 
-  return IntegerAttr::get(getType(), lhs.getValue() | rhs.getValue());
+  // or(x, 0) -> x
+  if (isZeroConstant(adaptor.getRhs()))
+    return getLhs();
+
+  // or(x, -1) -> -1
+  // With the `disjoint` flag, a non-zero `x` makes the result poison, so
+  // returning -1 is still a valid refinement.
+  if (isAllOnesConstant(adaptor.getRhs()))
+    return getRhs();
+
+  return {};
+}
+
+//===----------------------------------------------------------------------===//
+// XOrOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult LLVM::XOrOp::fold(FoldAdaptor adaptor) {
+  // xor(x, 0) -> x
+  if (isZeroConstant(adaptor.getRhs()))
+    return getLhs();
+
+  return {};
 }
 
 //===----------------------------------------------------------------------===//

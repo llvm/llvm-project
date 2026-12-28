@@ -771,3 +771,95 @@ llvm.func @fold_sub_part2(%arg0: i32, %arg1: i32) -> i32 {
   %sub = llvm.sub %add, %arg1 : i32
   llvm.return %sub : i32
 }
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_and_all_ones
+// CHECK-NOT: llvm.and
+// CHECK: llvm.return %arg0 : i32
+llvm.func @fold_and_all_ones(%arg0 : i32) -> i32 {
+  %c = llvm.mlir.constant(-1 : i32) : i32
+  %0 = llvm.and %arg0, %c : i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_and_all_ones_lhs
+// CHECK-NOT: llvm.and
+// CHECK: llvm.return %arg0 : i32
+llvm.func @fold_and_all_ones_lhs(%arg0 : i32) -> i32 {
+  %c = llvm.mlir.constant(-1 : i32) : i32
+  %0 = llvm.and %c, %arg0 : i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_and_all_ones_vector
+// CHECK-NOT: llvm.and
+// CHECK: llvm.return %arg0 : vector<4xi32>
+llvm.func @fold_and_all_ones_vector(%arg0 : vector<4xi32>) -> vector<4xi32> {
+  %c = llvm.mlir.constant(dense<-1> : vector<4xi32>) : vector<4xi32>
+  %0 = llvm.and %arg0, %c : vector<4xi32>
+  llvm.return %0 : vector<4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_and_zero
+// CHECK-NOT: llvm.and
+// CHECK: %[[ZERO:.*]] = llvm.mlir.constant(0 : i32) : i32
+// CHECK: llvm.return %[[ZERO]] : i32
+llvm.func @fold_and_zero(%arg0 : i32) -> i32 {
+  %c = llvm.mlir.constant(0 : i32) : i32
+  %0 = llvm.and %arg0, %c : i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// A mask that is neither zero nor all ones is kept.
+// CHECK-LABEL: llvm.func @no_fold_and_mask
+// CHECK: %[[MASK:.*]] = llvm.mlir.constant(255 : i32) : i32
+// CHECK: %[[AND:.*]] = llvm.and %arg0, %[[MASK]] : i32
+// CHECK: llvm.return %[[AND]] : i32
+llvm.func @no_fold_and_mask(%arg0 : i32) -> i32 {
+  %c = llvm.mlir.constant(255 : i32) : i32
+  %0 = llvm.and %arg0, %c : i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_or_zero
+// CHECK-NOT: llvm.or
+// CHECK: llvm.return %arg0 : i32
+llvm.func @fold_or_zero(%arg0 : i32) -> i32 {
+  %c = llvm.mlir.constant(0 : i32) : i32
+  %0 = llvm.or %c, %arg0 : i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_or_all_ones
+// CHECK-NOT: llvm.or
+// CHECK: %[[ONES:.*]] = llvm.mlir.constant(-1 : i32) : i32
+// CHECK: llvm.return %[[ONES]] : i32
+llvm.func @fold_or_all_ones(%arg0 : i32) -> i32 {
+  %c = llvm.mlir.constant(-1 : i32) : i32
+  %0 = llvm.or disjoint %arg0, %c : i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_xor_zero
+// CHECK-NOT: llvm.xor
+// CHECK: llvm.return %arg0 : i32
+llvm.func @fold_xor_zero(%arg0 : i32) -> i32 {
+  %c = llvm.mlir.constant(0 : i32) : i32
+  %0 = llvm.xor %arg0, %c : i32
+  llvm.return %0 : i32
+}
