@@ -53,6 +53,7 @@
 #include "llvm/CodeGen/LowerEmuTLS.h"
 #include "llvm/CodeGen/MIRFSDiscriminator.h"
 #include "llvm/CodeGen/MIRPrinter.h"
+#include "llvm/CodeGen/MachineBlockHashInfo.h"
 #include "llvm/CodeGen/MachineBlockPlacement.h"
 #include "llvm/CodeGen/MachineCSE.h"
 #include "llvm/CodeGen/MachineCopyPropagation.h"
@@ -834,6 +835,10 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
   const bool RunBBSections =
       TM.getBBSectionsType() != llvm::BasicBlockSection::None ||
       SplitFunctionsWithPGO;
+  if ((RunBBSections || TM.Options.BBAddrMap) && shouldEmitBBHash())
+    addMachineFunctionPass(
+        RequireAnalysisPass<MachineBlockHashInfoAnalysis, MachineFunction>(),
+        PMW);
   if (RunBBSections) {
     if (TM.getBBSectionsType() == llvm::BasicBlockSection::List) {
       if (!Opt.BasicBlockSectionMatchInfer || Opt.PropellerMatchBBID)
