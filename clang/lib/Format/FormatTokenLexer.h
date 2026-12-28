@@ -143,7 +143,7 @@ private:
 
   // Whether the tokens being lexed are Safe C++ code: a `#feature on safety`
   // line came before them, and no `#feature off safety` since.
-  bool SafeCxxOn;
+  bool SafeCxxOn = false;
 
   llvm::Regex MacroBlockBeginRegex;
   llvm::Regex MacroBlockEndRegex;

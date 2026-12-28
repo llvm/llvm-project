@@ -6612,170 +6612,6 @@ void Parser::ParseTypeQualifierListOpt(
   }
 }
 
-bool Parser::ParseSafeCxxLifetimeArg(ParsedLifetimeArg &Arg) {
-  assert(Tok.is(tok::slash) && "not a lifetime argument");
-  SourceLocation SlashLoc = ConsumeToken();
-  if (Tok.is(tok::kw_static)) {
-    Arg = {LifetimeArg::getStatic(), SlashLoc, ConsumeToken()};
-    return true;
-  }
-  if (Tok.isNot(tok::identifier)) {
-    Diag(Tok, diag::err_lifetime_arg_expected);
-    return false;
-  }
-  const IdentifierInfo *Name = Tok.getIdentifierInfo();
-  SourceLocation NameLoc = ConsumeToken();
-  std::optional<LifetimeArg> Resolved = Actions.ActOnLifetimeArg(Name, NameLoc);
-  if (!Resolved)
-    return false;
-  Arg = {*Resolved, SlashLoc, NameLoc};
-  return true;
-}
-
-bool Parser::ParseSafeCxxLifetimeParams(ParsedLifetimeParams &Params,
-                                        bool OfClass) {
-  assert(isSafeCxxLifetimeParamListStart() && "not a lifetime parameter list");
-  Params.Loc = ConsumeToken();
-  BalancedDelimiterTracker T(*this, tok::l_paren);
-  T.consumeOpen();
-
-  auto IsWhere = [&] {
-    return Tok.is(tok::identifier) && Tok.getIdentifierInfo()->isStr("where");
-  };
-  auto Find = [&](const IdentifierInfo *Name) -> std::optional<unsigned> {
-    auto It = llvm::find(Params.Names, Name);
-    if (It == Params.Names.end())
-      return std::nullopt;
-    return It - Params.Names.begin();
-  };
-
-  bool Invalid = false;
-  if (!IsWhere() && Tok.isNot(tok::r_paren)) {
-    while (true) {
-      if (Tok.isNot(tok::identifier) || IsWhere()) {
-        Diag(Tok, diag::err_lifetime_param_expected);
-        Invalid = true;
-        break;
-      }
-      const IdentifierInfo *Name = Tok.getIdentifierInfo();
-      SourceLocation NameLoc = ConsumeToken();
-      if (Name->isStr("_")) {
-        Diag(NameLoc, diag::err_lifetime_param_reserved) << Name->getName();
-        Invalid = true;
-      } else if (Find(Name)) {
-        Diag(NameLoc, diag::err_lifetime_param_duplicate) << Name->getName();
-        Invalid = true;
-      } else {
-        Params.Names.push_back(Name);
-        Params.NameLocs.push_back(NameLoc);
-      }
-      if (Tok.is(tok::equal)) {
-        SourceLocation EqualLoc = ConsumeToken();
-        unsigned Index = Params.Names.size() - 1;
-        if (OfClass && Tok.is(tok::kw_static) && Index < 32) {
-          Params.StaticDefaults |= 1u << Index;
-        } else {
-          Diag(EqualLoc, diag::err_lifetime_param_default);
-          Invalid = true;
-        }
-        if (Tok.isOneOf(tok::kw_static, tok::identifier))
-          ConsumeToken();
-      }
-      if (!TryConsumeToken(tok::comma))
-        break;
-      // A comma may also separate the names from the where-clause.
-      if (IsWhere())
-        break;
-    }
-  }
-
-  // One side of an outlives-constraint: a lifetime parameter of this list,
-  // 'static' (only on the shorter side), or a template type parameter,
-  // followed by '...' if it is a pack. Returns the lifetime index, or the
-  // type in \p Ty.
-  auto ParseOperand = [&](bool AllowStatic,
-                          const Type *&Ty) -> std::optional<unsigned> {
-    Ty = nullptr;
-    if (AllowStatic && Tok.is(tok::kw_static)) {
-      ConsumeToken();
-      return LifetimeConstraint::Static;
-    }
-    if (Tok.isNot(tok::identifier)) {
-      Diag(Tok, diag::err_lifetime_param_expected);
-      return std::nullopt;
-    }
-    const IdentifierInfo *Name = Tok.getIdentifierInfo();
-    SourceLocation Loc = ConsumeToken();
-    if (auto Index = Find(Name))
-      return Index;
-    // A member function may bound its lifetimes by those of its class.
-    if (AllowStatic && !OfClass)
-      if (auto Index = Actions.findSafeCxxClassLifetime(Name))
-        return LifetimeConstraint::forClassParam(*Index);
-    ParsedType Parsed = Actions.getTypeName(*Name, Loc, getCurScope());
-    if (!Parsed) {
-      Diag(Loc, diag::err_lifetime_constraint_unknown) << Name->getName();
-      return std::nullopt;
-    }
-    QualType ParamTy = Sema::GetTypeFromParser(Parsed);
-    const auto *Parm = ParamTy->getAs<TemplateTypeParmType>();
-    if (!Parm || ParamTy.hasLocalQualifiers()) {
-      Diag(Loc, diag::err_lifetime_type_constraint_not_param) << ParamTy;
-      return std::nullopt;
-    }
-    SourceLocation EllipsisLoc;
-    TryConsumeToken(tok::ellipsis, EllipsisLoc);
-    if (Parm->isParameterPack() != EllipsisLoc.isValid()) {
-      Diag(EllipsisLoc.isValid() ? EllipsisLoc : Loc,
-           diag::err_lifetime_type_constraint_pack)
-          << EllipsisLoc.isValid() << ParamTy;
-      return std::nullopt;
-    }
-    Ty = ParamTy.getTypePtr();
-    return 0;
-  };
-
-  if (!Invalid && IsWhere()) {
-    ConsumeToken();
-    while (true) {
-      const Type *LongerTy, *ShorterTy;
-      std::optional<unsigned> Longer = ParseOperand(false, LongerTy);
-      if (!Longer) {
-        Invalid = true;
-        break;
-      }
-      if (ExpectAndConsume(tok::colon)) {
-        Invalid = true;
-        break;
-      }
-      std::optional<unsigned> Shorter = ParseOperand(true, ShorterTy);
-      if (!Shorter) {
-        Invalid = true;
-        break;
-      }
-      if (!LongerTy && !ShorterTy)
-        Params.Constraints.push_back({*Longer, *Shorter});
-      else
-        Params.TypeConstraints.push_back(
-            {LongerTy, LongerTy ? 0u : *Longer, ShorterTy,
-             ShorterTy ? 0u : *Shorter});
-      if (!TryConsumeToken(tok::comma))
-        break;
-    }
-  }
-
-  if (Tok.isNot(tok::r_paren)) {
-    if (!Invalid)
-      Diag(Tok, diag::err_expected) << tok::r_paren;
-    Invalid = true;
-    SkipUntil(tok::r_paren, StopAtSemi | StopBeforeMatch);
-  }
-  T.consumeClose();
-  if (!Invalid)
-    Params.EndLoc = T.getCloseLocation();
-  return !Invalid;
-}
-
 void Parser::ParseDeclarator(Declarator &D) {
   // Safe C++ lifetime arguments on the type specifier, as in
   // 'string_view/a x' and 'info/a^ p'. They belong to the decl-specifiers,
@@ -6805,33 +6641,6 @@ void Parser::ParseDeclarator(Declarator &D) {
   Actions.runWithSufficientStackSpace(D.getBeginLoc(), [&] {
     ParseDeclaratorInternal(D, &Parser::ParseDirectDeclarator);
   });
-}
-
-SourceLocation Parser::SplitCaretCaretToken() {
-  assert(Tok.is(tok::caretcaret) && "not a '^^' token");
-  SourceLocation TokLoc = Tok.getLocation();
-
-  // The first '^' may be followed by an escaped newline, so find its length.
-  unsigned FirstLength = Lexer::getTokenPrefixLength(
-      TokLoc, 1, PP.getSourceManager(), getLangOpts());
-  SourceLocation FirstLoc = PP.SplitToken(TokLoc, FirstLength);
-  bool CachingTokens = PP.IsPreviousCachedToken(Tok);
-
-  Token First = Tok;
-  First.setKind(tok::caret);
-  First.setLocation(FirstLoc);
-  First.setLength(FirstLength);
-
-  Tok.setKind(tok::caret);
-  Tok.setLength(Tok.getLength() - FirstLength);
-  Tok.setLocation(TokLoc.getLocWithOffset(FirstLength));
-
-  // Keep a backtracking token cache in step with the split.
-  if (CachingTokens)
-    PP.ReplacePreviousCachedToken({First, Tok});
-
-  PrevTokLocation = FirstLoc;
-  return FirstLoc;
 }
 
 static bool isPtrOperatorToken(tok::TokenKind Kind, const LangOptions &Lang,
@@ -7995,28 +7804,6 @@ void Parser::ParseFunctionDeclarator(Declarator &D,
   }
 }
 
-void Parser::ParseSafeSpecifier(SourceLocation &EndLoc, bool &SafeValue,
-                                Expr *&SafeCondition) {
-  assert(isSafeCxxKeyword(Tok, Ident_safe) && "not a safe-specifier");
-  EndLoc = ConsumeToken();
-  SafeValue = true;
-  SafeCondition = nullptr;
-  if (Tok.isNot(tok::l_paren))
-    return;
-
-  BalancedDelimiterTracker T(*this, tok::l_paren);
-  T.consumeOpen();
-  EnterExpressionEvaluationContext ConstantEvaluated(
-      Actions, Sema::ExpressionEvaluationContext::ConstantEvaluated);
-  ExprResult Cond = ParseConstantExpressionInExprEvalContext();
-  T.consumeClose();
-  EndLoc = T.getCloseLocation();
-  if (Cond.isUsable())
-    SafeCondition = Actions.ActOnSafeSpecifierCondition(Cond.get(), SafeValue);
-  else
-    SafeValue = false;
-}
-
 bool Parser::ParseRefQualifier(bool &RefQualifierIsLValueRef,
                                SourceLocation &RefQualifierLoc) {
   if (Tok.isOneOf(tok::amp, tok::ampamp)) {
@@ -8098,29 +7885,6 @@ void Parser::ParseFunctionDeclaratorIdentifierList(
     ConsumeToken();
     // The list continues if we see a comma.
   } while (TryConsumeToken(tok::comma));
-}
-
-bool Parser::isSafeCxxSelfParameterStart() {
-  if (!getLangOpts().CPlusPlus)
-    return false;
-  unsigned I = 0;
-  bool Const = false;
-  if (GetLookAheadToken(I).is(tok::kw_const)) {
-    Const = true;
-    ++I;
-  }
-  if (!isSafeCxxKeyword(GetLookAheadToken(I), Ident_self))
-    return false;
-  ++I;
-  if (!Const && GetLookAheadToken(I).is(tok::kw_const))
-    ++I;
-  if (GetLookAheadToken(I).is(tok::caret)) {
-    ++I;
-    if (GetLookAheadToken(I).is(tok::slash) &&
-        GetLookAheadToken(I + 1).isOneOf(tok::identifier, tok::kw_static))
-      I += 2;
-  }
-  return GetLookAheadToken(I).isOneOf(tok::comma, tok::r_paren);
 }
 
 void Parser::ParseParameterDeclarationClause(

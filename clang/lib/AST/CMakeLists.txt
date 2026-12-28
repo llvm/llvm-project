@@ -25,6 +25,7 @@ add_clang_library(clangAST
   ASTConcept.cpp
   ASTConsumer.cpp
   ASTContext.cpp
+  ASTContextSafeCxx.cpp
   ASTDiagnostic.cpp
   ASTDumper.cpp
   ASTImporter.cpp
@@ -54,6 +55,7 @@ add_clang_library(clangAST
   DeclOpenACC.cpp
   DeclOpenMP.cpp
   DeclPrinter.cpp
+  DeclSafeCxx.cpp
   DeclTemplate.cpp
   DynamicRecursiveASTVisitor.cpp
   ParentMapContext.cpp
@@ -63,6 +65,7 @@ add_clang_library(clangAST
   ExprConstant.cpp
   ExprCXX.cpp
   ExprObjC.cpp
+  ExprSafeCxx.cpp
   ExternalASTMerger.cpp
   ExternalASTSource.cpp
   FormatString.cpp

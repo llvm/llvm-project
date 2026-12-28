@@ -947,30 +947,6 @@ def err_alias_declaration_specialization : Error<
 def err_alias_declaration_pack_expansion : Error<
   "alias declaration cannot be a pack expansion">;
 
-// Safe C++
-def err_safe_specifier_before_exception_spec : Error<
-  "'safe' must follow the exception specification">;
-def err_lifetime_param_expected : Error<
-  "expected a lifetime parameter name">;
-def err_lifetime_param_duplicate : Error<
-  "lifetime parameter '%0' declared more than once">;
-def err_lifetime_param_reserved : Error<
-  "'%0' cannot be the name of a lifetime parameter">;
-def err_lifetime_constraint_unknown : Error<
-  "'%0' is not a lifetime parameter of this list">;
-def err_lifetime_param_default : Error<
-  "only a lifetime parameter of a class can have a default, which must be "
-  "'static'">;
-def err_lifetime_type_constraint_not_param : Error<
-  "outlives-constraint on %0, which is not a template type parameter">;
-def err_lifetime_type_constraint_pack : Error<
-  "%select{template parameter pack %1 needs '...' in an outlives-constraint|"
-  "'...' follows %1, which is not a template parameter pack}0">;
-def err_lifetime_arg_expected : Error<
-  "expected a lifetime name after '/'">;
-def err_lifetime_params_not_function : Error<
-  "a lifetime-parameter-list must be followed by a function parameter list">;
-
 // C++11 override control
 def err_override_control_interface : Error<
   "'%0' keyword not permitted with interface types">;
@@ -1800,26 +1776,5 @@ def err_hlsl_number_literal_overflow : Error<
 def err_hlsl_number_literal_underflow : Error<
   "float literal has a magnitude that is too small to be represented as a float type">;
 def err_hlsl_rootsig_non_zero_flag : Error<"flag value is neither a literal 0 nor a named value">;
-
-def err_safecxx_trivial_out_of_class : Error<
-  "'= trivial' must be on the declaration in the class, not on a later "
-  "definition">;
-def err_safecxx_choice_unnamed : Error<"a choice type must have a name">;
-def err_safecxx_match_expected_pattern : Error<"expected a pattern">;
-def err_safecxx_match_expected_fat_arrow : Error<
-  "expected '=>' after a match pattern">;
-def err_safecxx_match_jump_outside_function : Error<
-  "a match arm can be '%0' only inside a function">;
-def err_safecxx_match_block_outside_function : Error<
-  "a match arm can be a block only inside a function">;
-def err_safecxx_unwrap_outside_function : Error<
-  "'%0?' can be used only inside a function">;
-def err_safecxx_unwrap_dependent : Error<
-  "the operand of '%0?' must not have a dependent type">;
-def err_safecxx_unwrap_operand : Error<
-  "the operand of '%0?' has type %1, which is not a choice with a "
-  "[[safety::unwrap]] alternative">;
-def err_safecxx_match_value_parens : Error<
-  "a pattern that is not a literal must be parenthesized">;
 
 } // end of Parser diagnostics

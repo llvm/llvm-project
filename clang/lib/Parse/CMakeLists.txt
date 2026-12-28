@@ -20,6 +20,8 @@ add_clang_library(clangParse
   ParseObjc.cpp
   ParseOpenMP.cpp
   ParsePragma.cpp
+  ParseSafeCxx.cpp
+  ParseSafeCxxMatch.cpp
   ParseStmt.cpp
   ParseStmtAsm.cpp
   ParseTemplate.cpp

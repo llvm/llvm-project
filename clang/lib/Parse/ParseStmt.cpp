@@ -1327,37 +1327,6 @@ StmtResult Parser::ParseCompoundStatementBody(bool isStmtExpr,
                                    Stmts, isStmtExpr);
 }
 
-StmtResult Parser::ParseUnsafeBlock() {
-  assert(isSafeCxxKeyword(Tok, Ident_unsafe) && NextToken().is(tok::l_brace));
-  SourceLocation UnsafeLoc = ConsumeToken();
-
-  BalancedDelimiterTracker T(*this, tok::l_brace);
-  if (T.consumeOpen())
-    return StmtError();
-
-  // The unsafe-block does not open a scope, so its statements are parsed in
-  // the enclosing scope and compound statement.
-  StmtVector Stmts;
-  while (!tryParseMisplacedModuleImport() && Tok.isNot(tok::r_brace) &&
-         Tok.isNot(tok::eof)) {
-    if (Tok.is(tok::annot_pragma_unused)) {
-      HandlePragmaUnused();
-      continue;
-    }
-    if (ConsumeNullStmt(Stmts))
-      continue;
-    StmtResult R = ParseStatementOrDeclaration(Stmts, ParsedStmtContext::Compound);
-    if (R.isUsable())
-      Stmts.push_back(R.get());
-  }
-
-  if (T.consumeClose())
-    return StmtError();
-
-  return Actions.ActOnUnsafeStmt(UnsafeLoc, T.getOpenLocation(), Stmts,
-                                 T.getCloseLocation());
-}
-
 bool Parser::ParseParenExprOrCondition(StmtResult *InitStmt,
                                        Sema::ConditionResult &Cond,
                                        SourceLocation Loc,

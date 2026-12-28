@@ -4060,23 +4060,6 @@ void UnnamedGlobalConstantDecl::printName(llvm::raw_ostream &OS,
   OS << "unnamed-global-constant";
 }
 
-void ChoiceAlternativeDecl::anchor() {}
-
-ChoiceAlternativeDecl *ChoiceAlternativeDecl::Create(
-    ASTContext &C, CXXRecordDecl *Choice, SourceLocation DefaultLoc,
-    SourceLocation NameLoc, const IdentifierInfo *Id, QualType T,
-    TypeSourceInfo *PayloadTInfo, SourceLocation RParenLoc, unsigned Index) {
-  return new (C, Choice) ChoiceAlternativeDecl(
-      Choice, DefaultLoc, NameLoc, Id, T, PayloadTInfo, RParenLoc, Index);
-}
-
-ChoiceAlternativeDecl *
-ChoiceAlternativeDecl::CreateDeserialized(ASTContext &C, GlobalDeclID ID) {
-  return new (C, ID)
-      ChoiceAlternativeDecl(nullptr, SourceLocation(), SourceLocation(),
-                            nullptr, QualType(), nullptr, SourceLocation(), 0);
-}
-
 static const char *getAccessName(AccessSpecifier AS) {
   switch (AS) {
     case AS_none:

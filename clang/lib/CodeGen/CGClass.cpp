@@ -15,6 +15,7 @@
 #include "CGCXXABI.h"
 #include "CGDebugInfo.h"
 #include "CGRecordLayout.h"
+#include "CGSafeCxx.h"
 #include "CodeGenFunction.h"
 #include "TargetInfo.h"
 #include "clang/AST/Attr.h"
@@ -564,98 +565,6 @@ static void EmitLValueForAnyFieldInitialization(CodeGenFunction &CGF,
   }
 }
 
-/// The lvalue of the payload of \p Alt within the choice \p This.
-static LValue emitSafeCxxChoicePayloadLValue(CodeGenFunction &CGF, LValue This,
-                                             const ChoiceAlternativeDecl *Alt) {
-  const FieldDecl *Payload = Alt->getStorageField();
-  for (const FieldDecl *Storage : Alt->getParent()->fields())
-    if (Storage->getType()->getAsRecordDecl() == Payload->getParent())
-      return CGF.EmitLValueForField(CGF.EmitLValueForField(This, Storage),
-                                    Payload);
-  llvm_unreachable("choice payload outside the choice's storage");
-}
-
-/// For a choice whose tag is a niche: the address of the payload's first
-/// pointer-sized word, and the alternatives with and without a payload.
-static Address getSafeCxxChoiceNiche(CodeGenFunction &CGF, LValue Choice,
-                                     const CXXRecordDecl *RD,
-                                     const ChoiceAlternativeDecl *&Payload,
-                                     const ChoiceAlternativeDecl *&Empty) {
-  Payload = Empty = nullptr;
-  for (const Decl *D : RD->decls())
-    if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D))
-      (Alt->getStorageField() ? Payload : Empty) = Alt;
-  assert(Payload && Empty && "a niche choice has one payload and one empty");
-  LValue LV = emitSafeCxxChoicePayloadLValue(CGF, Choice, Payload);
-  return LV.getAddress().withElementType(CGF.IntPtrTy);
-}
-
-llvm::Value *CodeGenFunction::EmitSafeCxxChoiceTagLoad(LValue Choice,
-                                                       const CXXRecordDecl *RD) {
-  // The tag is the choice's first field.
-  const FieldDecl *TagField = *RD->field_begin();
-  if (!TagField->isSafeCxxChoiceNiche())
-    return EmitLoadOfScalar(EmitLValueForField(Choice, TagField),
-                            RD->getLocation());
-
-  const ChoiceAlternativeDecl *Payload, *Empty;
-  Address Niche = getSafeCxxChoiceNiche(*this, Choice, RD, Payload, Empty);
-  llvm::Value *Word = Builder.CreateLoad(Niche, "choice.niche");
-  llvm::Type *TagTy = ConvertType(TagField->getType());
-  return Builder.CreateSelect(Builder.CreateIsNotNull(Word),
-                              llvm::ConstantInt::get(TagTy, Payload->getIndex()),
-                              llvm::ConstantInt::get(TagTy, Empty->getIndex()),
-                              "choice.tag");
-}
-
-void CodeGenFunction::EmitSafeCxxChoiceTagStore(LValue Choice,
-                                                const CXXRecordDecl *RD,
-                                                llvm::Value *Tag) {
-  const FieldDecl *TagField = *RD->field_begin();
-  if (!TagField->isSafeCxxChoiceNiche()) {
-    EmitStoreThroughLValue(RValue::get(Tag),
-                           EmitLValueForField(Choice, TagField),
-                           /*isInit=*/true);
-    return;
-  }
-
-  const ChoiceAlternativeDecl *Payload, *Empty;
-  Address Niche = getSafeCxxChoiceNiche(*this, Choice, RD, Payload, Empty);
-  llvm::Value *IsPayload = Builder.CreateICmpEQ(
-      Tag, llvm::ConstantInt::get(Tag->getType(), Payload->getIndex()));
-  Builder.CreateStore(Builder.CreateZExt(IsPayload, IntPtrTy), Niche);
-}
-
-/// Emit a switch on the tag of the choice \p This, with a case for each
-/// alternative that has a payload and satisfies \p Wanted. Each case runs
-/// \p Body for its alternative; other tags do nothing.
-static void emitSafeCxxChoiceSwitch(
-    CodeGenFunction &CGF, LValue This, const CXXRecordDecl *Choice,
-    llvm::function_ref<bool(const ChoiceAlternativeDecl *)> Wanted,
-    llvm::function_ref<void(const ChoiceAlternativeDecl *)> Body) {
-  SmallVector<const ChoiceAlternativeDecl *, 8> Alts;
-  for (const Decl *D : Choice->decls())
-    if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
-        Alt && Alt->getStorageField() && Wanted(Alt))
-      Alts.push_back(Alt);
-  if (Alts.empty())
-    return;
-
-  llvm::Value *Tag = CGF.EmitSafeCxxChoiceTagLoad(This, Choice);
-  auto *TagTy = cast<llvm::IntegerType>(Tag->getType());
-  llvm::BasicBlock *Cont = CGF.createBasicBlock("choice.cont");
-  llvm::SwitchInst *Switch = CGF.Builder.CreateSwitch(Tag, Cont, Alts.size());
-  for (const ChoiceAlternativeDecl *Alt : Alts) {
-    llvm::BasicBlock *Case = CGF.createBasicBlock("choice.alt");
-    Switch->addCase(llvm::ConstantInt::get(TagTy, Alt->getIndex()), Case);
-    CGF.EmitBlock(Case);
-    Body(Alt);
-    if (CGF.HaveInsertPoint())
-      CGF.Builder.CreateBr(Cont);
-  }
-  CGF.EmitBlock(Cont);
-}
-
 static void EmitMemberInitializer(CodeGenFunction &CGF,
                                   const CXXRecordDecl *ClassDecl,
                                   CXXCtorInitializer *MemberInit,
@@ -691,24 +600,6 @@ static void emitSafeCxxChoiceMemberInits(
         EmitMemberInitializer(CGF, Choice,
                               PayloadInits.lookup(Alt->getStorageField()),
                               Ctor, Args);
-      });
-}
-
-/// Destroy the active payload of the choice \p Choice at \p This.
-static void emitSafeCxxChoicePayloadDestroy(CodeGenFunction &CGF, LValue This,
-                                            const CXXRecordDecl *Choice,
-                                            bool UseEHCleanupForArray) {
-  emitSafeCxxChoiceSwitch(
-      CGF, This, Choice,
-      [](const ChoiceAlternativeDecl *Alt) {
-        return Alt->getStorageField()->getType().isDestructedType();
-      },
-      [&](const ChoiceAlternativeDecl *Alt) {
-        QualType T = Alt->getStorageField()->getType();
-        LValue LV = emitSafeCxxChoicePayloadLValue(CGF, This, Alt);
-        CGF.emitDestroy(LV.getAddress(), T,
-                        CGF.getDestroyer(T.isDestructedType()),
-                        UseEHCleanupForArray);
       });
 }
 

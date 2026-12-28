@@ -101,6 +101,8 @@ add_clang_library(clangCodeGen
   CGOpenMPRuntimeGPU.cpp
   CGPointerAuth.cpp
   CGRecordLayoutBuilder.cpp
+  CGSafeCxx.cpp
+  CGSafeCxxDrop.cpp
   CGStmt.cpp
   CGStmtOpenMP.cpp
   CGVTT.cpp

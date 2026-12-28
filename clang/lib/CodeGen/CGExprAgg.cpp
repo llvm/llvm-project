@@ -15,6 +15,7 @@
 #include "CGHLSLRuntime.h"
 #include "CGObjCRuntime.h"
 #include "CGRecordLayout.h"
+#include "CGSafeCxx.h"
 #include "CodeGenFunction.h"
 #include "CodeGenModule.h"
 #include "ConstantEmitter.h"
@@ -505,60 +506,6 @@ void AggExprEmitter::EmitCopy(QualType type, const AggValueSlot &dest,
   LValue SrcLV = CGF.MakeAddrLValue(src.getAddress(), type);
   CGF.EmitAggregateCopy(DestLV, SrcLV, type, dest.mayOverlap(),
                         dest.isVolatile() || src.isVolatile());
-}
-
-/// [Safe C++] Whether \p RD is a specialization of 'std2::initializer_list'.
-static bool isSafeCxxStd2InitializerList(const RecordDecl *RD) {
-  const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
-  if (!Spec || !Spec->getIdentifier() ||
-      !Spec->getIdentifier()->isStr("initializer_list"))
-    return false;
-  const auto *NS =
-      dyn_cast<NamespaceDecl>(Spec->getDeclContext()->getRedeclContext());
-  return NS && NS->getIdentifier() && NS->getIdentifier()->isStr("std2") &&
-         NS->getParent()->getRedeclContext()->isTranslationUnit();
-}
-
-/// [Safe C++] Emits a 'std2::initializer_list<T>' from a braced list, as
-/// its private constructor from '[T; dyn]^' would: the list owns its
-/// elements (they are relocated out of it, and its destructor destroys the
-/// ones left), so the array holding them has no cleanup. Its fields are the
-/// start and end pointers; the borrow of the elements that follows them is
-/// phantom data, with no storage. Any other field gets the start.
-static void emitSafeCxxStd2InitializerList(CodeGenFunction &CGF,
-                                           CXXStdInitializerListExpr *E,
-                                           LValue DestLV) {
-  ASTContext &Ctx = CGF.getContext();
-  const Expr *Init = E->getSubExpr();
-  if (const auto *MTE = dyn_cast<MaterializeTemporaryExpr>(Init))
-    Init = MTE->getSubExpr();
-  QualType ArrayTy = Init->getType();
-  const ConstantArrayType *CAT = Ctx.getAsConstantArrayType(ArrayTy);
-  assert(CAT && "std2::initializer_list constructed from non-array");
-
-  // The list destroys the elements, so the array is externally destructed.
-  RawAddress Array = CGF.CreateMemTemp(ArrayTy, "std2.initlist");
-  CGF.EmitAggExpr(Init, AggValueSlot::forAddr(
-                            Array, ArrayTy.getQualifiers(),
-                            AggValueSlot::IsDestructed,
-                            AggValueSlot::DoesNotNeedGCBarriers,
-                            AggValueSlot::IsNotAliased,
-                            AggValueSlot::DoesNotOverlap));
-  llvm::Value *Start = CGF.Builder.CreateConstInBoundsGEP2_64(
-      Array.getElementType(), Array.getPointer(), 0, 0, "std2.initlist.begin");
-  llvm::Value *End = CGF.Builder.CreateConstInBoundsGEP2_64(
-      Array.getElementType(), Array.getPointer(), 0,
-      CAT->getSize().getZExtValue(), "std2.initlist.end");
-
-  auto *Record = E->getType()->castAsRecordDecl();
-  unsigned Index = 0;
-  for (const FieldDecl *Field : Record->fields()) {
-    if (Field->isSafeCxxPhantomData())
-      continue;
-    LValue FieldLV = CGF.EmitLValueForFieldInitialization(DestLV, Field);
-    CGF.EmitStoreThroughLValue(RValue::get(Index == 1 ? End : Start), FieldLV);
-    ++Index;
-  }
 }
 
 /// Emit the initializer for a std::initializer_list initialized with a
