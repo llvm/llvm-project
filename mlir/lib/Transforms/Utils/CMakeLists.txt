@@ -9,6 +9,7 @@ add_mlir_library(MLIRTransformUtils
   Inliner.cpp
   InliningUtils.cpp
   LoopInvariantCodeMotionUtils.cpp
+  ReachabilityListener.cpp
   RegionUtils.cpp
   WalkPatternRewriteDriver.cpp
 
