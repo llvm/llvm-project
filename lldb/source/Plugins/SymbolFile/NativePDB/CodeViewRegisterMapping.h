@@ -48,8 +48,8 @@ uint32_t GetDWARFRegisterNumber(llvm::Triple::ArchType arch_type,
 /// stream, so mixing kinds between registers in the same expression means
 /// some of its raw numbers get misinterpreted at evaluation time.
 uint32_t GetRegisterNumber(llvm::Triple::ArchType arch_type,
-                          llvm::codeview::RegisterId register_id,
-                          lldb::RegisterKind register_kind);
+                           llvm::codeview::RegisterId register_id,
+                           lldb::RegisterKind register_kind);
 
 uint32_t GetRegisterSize(llvm::codeview::RegisterId register_id);
 

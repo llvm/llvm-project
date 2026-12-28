@@ -60,10 +60,10 @@ static uint32_t ResolveRegisterNum(llvm::StringRef reg_name,
 }
 
 static Node *ResolveFPOProgram(llvm::StringRef program,
-                             llvm::StringRef register_name,
-                             llvm::Triple::ArchType arch_type,
-                             RegisterKind register_kind,
-                             llvm::BumpPtrAllocator &alloc) {
+                               llvm::StringRef register_name,
+                               llvm::Triple::ArchType arch_type,
+                               RegisterKind register_kind,
+                               llvm::BumpPtrAllocator &alloc) {
   std::vector<std::pair<llvm::StringRef, Node *>> parsed =
       postfix::ParseFPOProgram(program, alloc);
 
@@ -77,8 +77,8 @@ static Node *ResolveFPOProgram(llvm::StringRef program,
               return pair.second;
           }
 
-          uint32_t reg_num = ResolveRegisterNum(
-              symbol.GetName().drop_front(1), arch_type, register_kind);
+          uint32_t reg_num = ResolveRegisterNum(symbol.GetName().drop_front(1),
+                                                arch_type, register_kind);
 
           if (reg_num == LLDB_INVALID_REGNUM)
             return nullptr;
@@ -112,7 +112,7 @@ bool lldb_private::npdb::TranslateFPOProgramToDWARFExpression(
   // same way, at the same cost as parsing such a program once already did.
   register_kind = eRegisterKindDWARF;
   Node *target_program = ResolveFPOProgram(program, register_name, arch_type,
-                                          register_kind, node_alloc);
+                                           register_kind, node_alloc);
   if (target_program == nullptr) {
     // Discard the first attempt's nodes before reusing the allocator: they
     // were in the DWARF-kind tree, nothing references them any more, and a
@@ -120,7 +120,7 @@ bool lldb_private::npdb::TranslateFPOProgramToDWARFExpression(
     node_alloc.Reset();
     register_kind = eRegisterKindLLDB;
     target_program = ResolveFPOProgram(program, register_name, arch_type,
-                                      register_kind, node_alloc);
+                                       register_kind, node_alloc);
   }
   if (target_program == nullptr) {
     return false;

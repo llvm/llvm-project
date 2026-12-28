@@ -32,12 +32,12 @@ using namespace lldb_private::npdb;
 using namespace llvm::codeview;
 using namespace llvm::pdb;
 
-// Decides, once for the whole expression, which RegisterKind GetRegisterNumber()
-// (CodeViewRegisterMapping.h) should resolve every one of register_ids
-// under: a DWARFExpression carries a single RegisterKind for its entire byte
-// stream (see MakeLocationExpressionInternal() below), so a composite
-// expression referencing more than one register -- one struct member per
-// DW_OP_piece -- can't resolve each member independently, or whichever
+// Decides, once for the whole expression, which RegisterKind
+// GetRegisterNumber() (CodeViewRegisterMapping.h) should resolve every one of
+// register_ids under: a DWARFExpression carries a single RegisterKind for its
+// entire byte stream (see MakeLocationExpressionInternal() below), so a
+// composite expression referencing more than one register -- one struct member
+// per DW_OP_piece -- can't resolve each member independently, or whichever
 // member resolved last would decide the kind for every member before it.
 // DWARF is preferred (see GetDWARFRegisterNumber()'s doc comment for why)
 // when every register has one; LLDB-kind and then generic-kind are each a
@@ -188,8 +188,8 @@ static DWARFExpression MakeRegisterBasedLocationExpressionInternal(
     lldb::ModuleSP module) {
   return MakeLocationExpressionInternal(
       module, [&](Stream &stream, RegisterKind &register_kind) -> bool {
-        register_kind = PickRegisterKind(module->GetArchitecture().GetMachine(),
-                                        {reg});
+        register_kind =
+            PickRegisterKind(module->GetArchitecture().GetMachine(), {reg});
         return MakeRegisterBasedLocationExpressionInternal(
             stream, reg, register_kind, relative_offset, module);
       });
@@ -210,8 +210,8 @@ DWARFExpression lldb_private::npdb::MakeRegRelIndirLocationExpression(
     lldb::ModuleSP module) {
   return MakeLocationExpressionInternal(
       module, [&](Stream &stream, RegisterKind &register_kind) -> bool {
-        register_kind = PickRegisterKind(module->GetArchitecture().GetMachine(),
-                                        {reg});
+        register_kind =
+            PickRegisterKind(module->GetArchitecture().GetMachine(), {reg});
         return MakeRegisterBasedIndirectLocationExpressionInternal(
             stream, reg, register_kind, offset, offset_in_udt, module);
       });
@@ -221,8 +221,8 @@ static bool EmitVFrameEvaluationDWARFExpression(
     llvm::StringRef program, llvm::Triple::ArchType arch_type, Stream &stream,
     RegisterKind &register_kind) {
   // VFrame value always stored in $T0 pseudo-register
-  return TranslateFPOProgramToDWARFExpression(program, "$T0", arch_type,
-                                              stream, register_kind);
+  return TranslateFPOProgramToDWARFExpression(program, "$T0", arch_type, stream,
+                                              register_kind);
 }
 
 DWARFExpression lldb_private::npdb::MakeVFrameRelLocationExpression(
@@ -234,8 +234,8 @@ DWARFExpression lldb_private::npdb::MakeVFrameRelLocationExpression(
         // register_kind is set by EmitVFrameEvaluationDWARFExpression() to
         // whichever kind the registers it embedded were actually resolved
         // under (see TranslateFPOProgramToDWARFExpression()'s doc comment).
-        if (!EmitVFrameEvaluationDWARFExpression(fpo_program, architecture.GetMachine(),
-                                                 stream, register_kind))
+        if (!EmitVFrameEvaluationDWARFExpression(
+                fpo_program, architecture.GetMachine(), stream, register_kind))
           return false;
 
         stream.PutHex8(llvm::dwarf::DW_OP_consts);

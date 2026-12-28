@@ -953,9 +953,10 @@ uint32_t lldb_private::npdb::GetGenericRegisterNumber(
   return LLDB_INVALID_REGNUM;
 }
 
-uint32_t lldb_private::npdb::GetRegisterNumber(llvm::Triple::ArchType arch_type,
-                                              RegisterId register_id,
-                                              lldb::RegisterKind register_kind) {
+uint32_t
+lldb_private::npdb::GetRegisterNumber(llvm::Triple::ArchType arch_type,
+                                      RegisterId register_id,
+                                      lldb::RegisterKind register_kind) {
   switch (register_kind) {
   case lldb::eRegisterKindDWARF:
     return GetDWARFRegisterNumber(arch_type, register_id);
