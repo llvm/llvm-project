@@ -264,9 +264,9 @@ using namespace lldb;
 %pythoncode%{
 debugger_unique_id = 0
 SBDebugger.Initialize()
-debugger = None
-target = None
-process = None
-thread = None
-frame = None
+debugger: "typing.Optional[SBDebugger]" = None
+target: "typing.Optional[SBTarget]" = None
+process: "typing.Optional[SBProcess]" = None
+thread: "typing.Optional[SBThread]" = None
+frame: "typing.Optional[SBFrame]" = None
 %}
