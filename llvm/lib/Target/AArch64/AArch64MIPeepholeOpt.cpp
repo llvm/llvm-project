@@ -919,12 +919,13 @@ bool AArch64MIPeepholeOptImpl::visitCopy(MachineInstr &MI) {
       !MRI->hasOneNonDBGUse(InputReg))
     return false;
 
-  MachineInstr *SrcMI = MRI->getUniqueVRegDef(InputReg);
+  MachineInstr *SrcMI = MRI->getVRegDef(InputReg);
   SmallPtrSet<MachineInstr *, 4> DeadInstrs;
   DeadInstrs.insert(SrcMI);
   while (SrcMI && SrcMI->isFullCopy() &&
+         SrcMI->getOperand(1).getReg().isVirtual() &&
          MRI->hasOneNonDBGUse(SrcMI->getOperand(1).getReg())) {
-    SrcMI = MRI->getUniqueVRegDef(SrcMI->getOperand(1).getReg());
+    SrcMI = MRI->getVRegDef(SrcMI->getOperand(1).getReg());
     DeadInstrs.insert(SrcMI);
   }
 
@@ -935,7 +936,7 @@ bool AArch64MIPeepholeOptImpl::visitCopy(MachineInstr &MI) {
   auto getSXTWSrcReg = [](MachineInstr *SrcMI) -> Register {
     if (SrcMI->getOpcode() != AArch64::SBFMXri ||
         SrcMI->getOperand(2).getImm() != 0 ||
-        SrcMI->getOperand(3).getImm() != 31)
+        SrcMI->getOperand(3).getImm() != 31 || SrcMI->getOperand(1).isUndef())
       return Register();
     return SrcMI->getOperand(1).getReg();
   };
@@ -943,16 +944,19 @@ bool AArch64MIPeepholeOptImpl::visitCopy(MachineInstr &MI) {
   auto getUXTWSrcReg = [&](MachineInstr *SrcMI) -> Register {
     if (SrcMI->getOpcode() != AArch64::SUBREG_TO_REG ||
         SrcMI->getOperand(2).getImm() != AArch64::sub_32 ||
+        !SrcMI->getOperand(1).getReg().isVirtual() ||
         !MRI->hasOneNonDBGUse(SrcMI->getOperand(1).getReg()))
       return Register();
-    MachineInstr *Orr = MRI->getUniqueVRegDef(SrcMI->getOperand(1).getReg());
+    MachineInstr *Orr = MRI->getVRegDef(SrcMI->getOperand(1).getReg());
     if (!Orr || Orr->getOpcode() != AArch64::ORRWrr ||
         Orr->getOperand(1).getReg() != AArch64::WZR ||
+        !Orr->getOperand(2).getReg().isVirtual() ||
         !MRI->hasOneNonDBGUse(Orr->getOperand(2).getReg()))
       return Register();
-    MachineInstr *Cpy = MRI->getUniqueVRegDef(Orr->getOperand(2).getReg());
+    MachineInstr *Cpy = MRI->getVRegDef(Orr->getOperand(2).getReg());
     if (!Cpy || Cpy->getOpcode() != AArch64::COPY ||
-        Cpy->getOperand(1).getSubReg() != AArch64::sub_32)
+        Cpy->getOperand(1).getSubReg() != AArch64::sub_32 ||
+        Cpy->getOperand(1).isUndef())
       return Register();
     DeadInstrs.insert(Orr);
     return Cpy->getOperand(1).getReg();
@@ -961,7 +965,7 @@ bool AArch64MIPeepholeOptImpl::visitCopy(MachineInstr &MI) {
   Register SrcReg = getSXTWSrcReg(SrcMI);
   if (!SrcReg)
     SrcReg = getUXTWSrcReg(SrcMI);
-  if (!SrcReg)
+  if (!SrcReg.isVirtual())
     return false;
 
   MRI->constrainRegClass(SrcReg, MRI->getRegClass(InputReg));
