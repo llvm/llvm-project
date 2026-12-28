@@ -31,8 +31,12 @@
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
 #include "llvm/CodeGen/MachineDominators.h"
+#include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
+#include "llvm/IR/Analysis.h"
 #include "llvm/IR/IntrinsicsPISA.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Target/TargetMachine.h"
 
 #define GET_GICOMBINER_DEPS
@@ -1576,13 +1580,11 @@ bool PISAPreLegalizerCombinerImpl::matchCmpInt1(
 // Pass boilerplate
 // ================
 
-class PISAPreLegalizerCombiner : public MachineFunctionPass {
-  PISAPreLegalizerCombinerImplRuleConfig RuleConfig;
-
+class PISAPreLegalizerCombinerLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  PISAPreLegalizerCombiner();
+  PISAPreLegalizerCombinerLegacy();
 
   StringRef getPassName() const override { return "PISAPreLegalizerCombiner"; }
 
@@ -1592,7 +1594,7 @@ public:
 };
 } // end anonymous namespace
 
-void PISAPreLegalizerCombiner::getAnalysisUsage(AnalysisUsage &AU) const {
+void PISAPreLegalizerCombinerLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.addRequired<TargetPassConfig>();
   AU.setPreservesCFG();
   getSelectionDAGFallbackAnalysisUsage(AU);
@@ -1606,32 +1608,33 @@ void PISAPreLegalizerCombiner::getAnalysisUsage(AnalysisUsage &AU) const {
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
-PISAPreLegalizerCombiner::PISAPreLegalizerCombiner() : MachineFunctionPass(ID) {
-  initializePISAPreLegalizerCombinerPass(*PassRegistry::getPassRegistry());
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
+PISAPreLegalizerCombinerLegacy::PISAPreLegalizerCombinerLegacy()
+    : MachineFunctionPass(ID) {
+  initializePISAPreLegalizerCombinerLegacyPass(
+      *PassRegistry::getPassRegistry());
 }
 
-bool PISAPreLegalizerCombiner::runOnMachineFunction(MachineFunction &MF) {
-  if (MF.getProperties().hasProperty(
-          MachineFunctionProperties::Property::FailedISel))
+static bool
+runPreLegalizerCombiner(MachineFunction &MF, function_ref<bool()> ShouldSkip,
+                        function_ref<GISelCSEInfo *()> GetCSEInfo,
+                        function_ref<GISelValueTracking *()> GetKB,
+                        function_ref<MachineDominatorTree *()> GetMDT) {
+  if (MF.getProperties().hasFailedISel())
     return false;
 
-  llvm::TargetPassConfig &TPC = getAnalysis<TargetPassConfig>();
+  PISAPreLegalizerCombinerImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption())
+    reportFatalUsageError("invalid rule identifier");
+
   const Function &F = MF.getFunction();
   bool EnableOpt =
-      MF.getTarget().getOptLevel() != CodeGenOptLevel::None && !skipFunction(F);
-  GISelValueTracking *KB =
-      &getAnalysis<GISelValueTrackingAnalysisLegacy>().get(MF);
-  MachineDominatorTree *MDT =
-      &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
+      MF.getTarget().getOptLevel() != CodeGenOptLevel::None && !ShouldSkip();
+  GISelValueTracking *KB = GetKB();
+  MachineDominatorTree *MDT = GetMDT();
   CombinerInfo CInfo(
       /*AllowIllegalOps=*/true, /*ShouldLegalizeIllegal=*/false,
       /*LegalizerInfo=*/nullptr, EnableOpt, F.hasOptSize(), F.hasMinSize());
-  // Enable CSE.
-  GISelCSEAnalysisWrapper &Wrapper =
-      getAnalysis<GISelCSEAnalysisWrapperPass>().getCSEWrapper();
-  llvm::GISelCSEInfo *CSEInfo = &Wrapper.get(TPC.getCSEConfig());
+  GISelCSEInfo *CSEInfo = GetCSEInfo();
 
   const PISASubtarget &STI = MF.getSubtarget<PISASubtarget>();
   PISAPreLegalizerCombinerImpl Impl(MF, CInfo, *KB, CSEInfo, RuleConfig, STI,
@@ -1686,20 +1689,57 @@ bool PISAPreLegalizerCombinerImpl::matchSelectTruncOneZero(
   return true;
 }
 
-char PISAPreLegalizerCombiner::ID = 0;
-INITIALIZE_PASS_BEGIN(PISAPreLegalizerCombiner, DEBUG_TYPE,
+char PISAPreLegalizerCombinerLegacy::ID = 0;
+INITIALIZE_PASS_BEGIN(PISAPreLegalizerCombinerLegacy, DEBUG_TYPE,
                       "Combine PISA machine instrs before legalization", false,
                       false)
 INITIALIZE_PASS_DEPENDENCY(TargetPassConfig)
 INITIALIZE_PASS_DEPENDENCY(GISelValueTrackingAnalysisLegacy)
 INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(GISelCSEAnalysisWrapperPass)
-INITIALIZE_PASS_END(PISAPreLegalizerCombiner, DEBUG_TYPE,
+INITIALIZE_PASS_END(PISAPreLegalizerCombinerLegacy, DEBUG_TYPE,
                     "Combine PISA machine instrs before legalization", false,
                     false)
 
 namespace llvm {
-FunctionPass *createPISAPreLegalizerCombiner() {
-  return new PISAPreLegalizerCombiner();
+FunctionPass *createPISAPreLegalizerCombinerLegacyPass() {
+  return new PISAPreLegalizerCombinerLegacy();
 }
 } // end namespace llvm
+
+bool PISAPreLegalizerCombinerLegacy::runOnMachineFunction(MachineFunction &MF) {
+  return runPreLegalizerCombiner(
+      MF, [&]() { return skipFunction(MF.getFunction()); },
+      [&]() {
+        TargetPassConfig &TPC = getAnalysis<TargetPassConfig>();
+        GISelCSEAnalysisWrapper &Wrapper =
+            getAnalysis<GISelCSEAnalysisWrapperPass>().getCSEWrapper();
+        return &Wrapper.get(TPC.getCSEConfig());
+      },
+      [&]() {
+        return &getAnalysis<GISelValueTrackingAnalysisLegacy>().get(MF);
+      },
+      [&]() {
+        return &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
+      });
+}
+
+PreservedAnalyses
+PISAPreLegalizerCombinerPass::run(MachineFunction &MF,
+                                  MachineFunctionAnalysisManager &MFAM) {
+  bool Changed = runPreLegalizerCombiner(
+      MF,
+      [&]() {
+        return MF.getFunction().hasOptNone() ||
+               shouldSkipOptimizationForOptBisect(MF.getFunction());
+      },
+      [&]() { return MFAM.getResult<GISelCSEAnalysis>(MF).get(); },
+      [&]() { return &MFAM.getResult<GISelValueTrackingAnalysis>(MF); },
+      [&]() { return &MFAM.getResult<MachineDominatorTreeAnalysis>(MF); });
+  if (!Changed)
+    return PreservedAnalyses::all();
+  return getMachineFunctionPassPreservedAnalyses()
+      .preserveSet<CFGAnalyses>()
+      .preserve<GISelCSEAnalysis>()
+      .preserve<GISelValueTrackingAnalysis>();
+}

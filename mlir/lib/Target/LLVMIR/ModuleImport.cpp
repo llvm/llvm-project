@@ -1324,20 +1324,10 @@ LogicalResult ModuleImport::convertIFuncs() {
   return success();
 }
 
-LogicalResult ModuleImport::convertDataLayout() {
-  Location loc = mlirModule.getLoc();
-  DataLayoutImporter dataLayoutImporter(
-      context, llvmModule->getDataLayout().getStringRepresentation());
-  if (!dataLayoutImporter.getDataLayoutSpec())
-    return emitError(loc, "cannot translate data layout: ")
-           << dataLayoutImporter.getLastToken();
-
-  for (StringRef token : dataLayoutImporter.getUnhandledTokens())
-    emitWarning(loc, "unhandled data layout token: ") << token;
-
-  mlirModule->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName,
-                                 dataLayoutImporter.getDataLayoutSpec());
-  return success();
+void ModuleImport::convertDataLayout() {
+  DataLayoutSpecInterface spec = mlir::importDataLayout(
+      llvmModule->getDataLayout(), context, mlirModule.getLoc());
+  mlirModule->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName, spec);
 }
 
 void ModuleImport::convertTargetTriple() {
@@ -3964,8 +3954,7 @@ OwningOpRef<ModuleOp> mlir::translateLLVMIRToModule(
                             importStructsAsLiterals);
   if (failed(moduleImport.initializeImportInterface()))
     return {};
-  if (failed(moduleImport.convertDataLayout()))
-    return {};
+  moduleImport.convertDataLayout();
   if (failed(moduleImport.convertComdats()))
     return {};
   if (failed(moduleImport.convertMetadata()))

@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This file defines all of the R600-specific intrinsics.
+// This file defines all of the AMDGPU-specific intrinsics.
 //
 //===----------------------------------------------------------------------===//
 
@@ -1993,11 +1993,6 @@ def int_amdgcn_s_sethalt :
 
 def int_amdgcn_s_setprio :
   ClangBuiltin<"__builtin_amdgcn_s_setprio">,
-  DefaultAttrsIntrinsic<[], [llvm_i16_ty], [ImmArg<ArgIndex<0>>, IntrNoMem,
-                                IntrHasSideEffects]>;
-
-def int_amdgcn_s_setprio_inc_wg :
-  ClangBuiltin<"__builtin_amdgcn_s_setprio_inc_wg">,
   DefaultAttrsIntrinsic<[], [llvm_i16_ty], [ImmArg<ArgIndex<0>>, IntrNoMem,
                                 IntrHasSideEffects]>;
 

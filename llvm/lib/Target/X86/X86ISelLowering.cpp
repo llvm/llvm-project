@@ -5670,10 +5670,12 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
     if ((SizeInBits % SrcEltSizeInBits) != 0)
       return false;
 
+    // Collect straight into EltBits if no bitcast is needed.
     APInt UndefSrcElts;
     SmallVector<APInt, 64> SrcEltBits;
-    return CollectVectorBits(Cst, NumSrcElts, UndefSrcElts, SrcEltBits) &&
-           CastBitData(UndefSrcElts, std::move(SrcEltBits));
+    SmallVectorImpl<APInt> &Bits = NumSrcElts == NumElts ? EltBits : SrcEltBits;
+    return CollectVectorBits(Cst, NumSrcElts, UndefSrcElts, Bits) &&
+           CastBitData(UndefSrcElts, std::move(Bits));
   }
 
   // Extract constant bits from a broadcasted constant pool scalar.
@@ -7050,7 +7052,7 @@ static bool getFauxShuffleMask(SDValue N, const APInt &DemandedElts,
         return false;
     }
 
-    bool IsUnary = (N0 == N1);
+    bool IsUnary = N0 == N1 && Offset0 == Offset1;
 
     Ops.push_back(N0);
     if (!IsUnary)
@@ -13052,21 +13054,25 @@ static SDValue lowerShuffleAsSpecificExtension(const SDLoc &DL, MVT VT,
     assert(VT.is128BitVector() && "Unexpected vector width!");
 
     int LoIdx = Offset * EltBits;
-    SDValue Lo = DAG.getBitcast(
-        MVT::v2i64, DAG.getNode(X86ISD::EXTRQI, DL, VT, InputV,
-                                DAG.getTargetConstant(EltBits, DL, MVT::i8),
-                                DAG.getTargetConstant(LoIdx, DL, MVT::i8)));
-
-    if (isUndefUpperHalf(Mask) || !SafeOffset(Offset + 1))
-      return DAG.getBitcast(VT, Lo);
+    if (LoIdx < 64 && (isUndefUpperHalf(Mask) || !SafeOffset(Offset + 1))) {
+      return DAG.getNode(X86ISD::EXTRQI, DL, VT, InputV,
+                         DAG.getTargetConstant(EltBits, DL, MVT::i8),
+                         DAG.getTargetConstant(LoIdx, DL, MVT::i8));
+    }
 
     int HiIdx = (Offset + 1) * EltBits;
-    SDValue Hi = DAG.getBitcast(
-        MVT::v2i64, DAG.getNode(X86ISD::EXTRQI, DL, VT, InputV,
-                                DAG.getTargetConstant(EltBits, DL, MVT::i8),
-                                DAG.getTargetConstant(HiIdx, DL, MVT::i8)));
-    return DAG.getBitcast(VT,
-                          DAG.getNode(X86ISD::UNPCKL, DL, MVT::v2i64, Lo, Hi));
+    if (HiIdx < 64) {
+      SDValue Lo = DAG.getBitcast(
+          MVT::v2i64, DAG.getNode(X86ISD::EXTRQI, DL, VT, InputV,
+                                  DAG.getTargetConstant(EltBits, DL, MVT::i8),
+                                  DAG.getTargetConstant(LoIdx, DL, MVT::i8)));
+      SDValue Hi = DAG.getBitcast(
+          MVT::v2i64, DAG.getNode(X86ISD::EXTRQI, DL, VT, InputV,
+                                  DAG.getTargetConstant(EltBits, DL, MVT::i8),
+                                  DAG.getTargetConstant(HiIdx, DL, MVT::i8)));
+      return DAG.getBitcast(
+          VT, DAG.getNode(X86ISD::UNPCKL, DL, MVT::v2i64, Lo, Hi));
+    }
   }
 
   // If this would require more than 2 unpack instructions to expand, use
@@ -20471,15 +20477,12 @@ static SDValue LowerI64IntToFP_AVX512DQ(SDValue Op, const SDLoc &dl,
     SDValue CvtVec = DAG.getNode(Op.getOpcode(), dl, {VecVT, MVT::Other},
                                  {Op.getOperand(0), InVec});
     SDValue Chain = CvtVec.getValue(1);
-    SDValue Value = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, VT, CvtVec,
-                                DAG.getVectorIdxConstant(0, dl));
+    SDValue Value = DAG.getExtractVectorElt(dl, VT, CvtVec, 0);
     return DAG.getMergeValues({Value, Chain}, dl);
   }
 
   SDValue CvtVec = DAG.getNode(Op.getOpcode(), dl, VecVT, InVec);
-
-  return DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, VT, CvtVec,
-                     DAG.getVectorIdxConstant(0, dl));
+  return DAG.getExtractVectorElt(dl, VT, CvtVec, 0);
 }
 
 // Try to use a packed vector operation to handle i64 on 32-bit targets.
@@ -20507,15 +20510,12 @@ static SDValue LowerI64IntToFP16(SDValue Op, const SDLoc &dl, SelectionDAG &DAG,
     SDValue CvtVec = DAG.getNode(Op.getOpcode(), dl, {MVT::v2f16, MVT::Other},
                                  {Op.getOperand(0), InVec});
     SDValue Chain = CvtVec.getValue(1);
-    SDValue Value = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, VT, CvtVec,
-                                DAG.getVectorIdxConstant(0, dl));
+    SDValue Value = DAG.getExtractVectorElt(dl, VT, CvtVec, 0);
     return DAG.getMergeValues({Value, Chain}, dl);
   }
 
   SDValue CvtVec = DAG.getNode(Op.getOpcode(), dl, MVT::v2f16, InVec);
-
-  return DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, VT, CvtVec,
-                     DAG.getVectorIdxConstant(0, dl));
+  return DAG.getExtractVectorElt(dl, VT, CvtVec, 0);
 }
 
 static bool useVectorCast(unsigned Opcode, MVT FromVT, MVT ToVT,
@@ -20579,8 +20579,7 @@ static SDValue vectorizeExtractedCast(SDValue Cast, const SDLoc &DL,
   // cast (extelt V, 0) --> extelt (cast (extract_subv V)), 0
   // cast (extelt V, C) --> extelt (cast (extract_subv (shuffle V, [C...]))), 0
   SDValue VCast = DAG.getNode(Cast.getOpcode(), DL, ToVT, VecOp);
-  return DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, DestVT, VCast,
-                     DAG.getVectorIdxConstant(0, DL));
+  return DAG.getExtractVectorElt(DL, DestVT, VCast, 0);
 }
 
 /// Given a scalar cast to FP with a cast to integer operand (almost an ftrunc),
@@ -20666,11 +20665,10 @@ static SDValue lowerFPToIntToFP(SDValue CastToFP, const SDLoc &DL,
   // that could nullify any performance advantage that we hoped to gain from
   // this vector op hack. We do not expect any adverse effects (like denorm
   // penalties) with cast ops.
-  SDValue ZeroIdx = DAG.getVectorIdxConstant(0, DL);
   SDValue VecX = DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, VecSrcVT, X);
   SDValue VCastToInt = DAG.getNode(ToIntOpcode, DL, VecIntVT, VecX);
   SDValue VCastToFP = DAG.getNode(ToFPOpcode, DL, VecVT, VCastToInt);
-  return DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, VT, VCastToFP, ZeroIdx);
+  return DAG.getExtractVectorElt(DL, VT, VCastToFP, 0);
 }
 
 static SDValue lowerINT_TO_FP_vXi64(SDValue Op, const SDLoc &DL,
@@ -20730,8 +20728,7 @@ static SDValue lowerINT_TO_FP_vXi64(SDValue Op, const SDLoc &DL,
   SmallVector<SDValue, 4> SignCvts(4);
   SmallVector<SDValue, 4> Chains(4);
   for (int i = 0; i != 4; ++i) {
-    SDValue Elt = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::i64, SignSrc,
-                              DAG.getVectorIdxConstant(i, DL));
+    SDValue Elt = DAG.getExtractVectorElt(DL, MVT::i64, SignSrc, i);
     if (IsStrict) {
       SignCvts[i] =
           DAG.getNode(ISD::STRICT_SINT_TO_FP, DL, {MVT::f32, MVT::Other},
@@ -21018,8 +21015,7 @@ static SDValue LowerUINT_TO_FP_i64(SDValue Op, const SDLoc &dl,
     SDValue Shuffle = DAG.getVectorShuffle(MVT::v2f64, dl, Sub, Sub, {1,-1});
     Result = DAG.getNode(ISD::FADD, dl, MVT::v2f64, Shuffle, Sub);
   }
-  Result = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, MVT::f64, Result,
-                       DAG.getVectorIdxConstant(0, dl));
+  Result = DAG.getExtractVectorElt(dl, MVT::f64, Result, 0);
   return Result;
 }
 
@@ -21045,9 +21041,7 @@ static SDValue LowerUINT_TO_FP_i32(SDValue Op, const SDLoc &dl,
       DAG.getBitcast(MVT::v2i64, Load),
       DAG.getBitcast(MVT::v2i64,
                      DAG.getNode(ISD::SCALAR_TO_VECTOR, dl, MVT::v2f64, Bias)));
-  Or = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, MVT::f64,
-                   DAG.getBitcast(MVT::v2f64, Or),
-                   DAG.getVectorIdxConstant(0, dl));
+  Or = DAG.getExtractVectorElt(dl, MVT::f64, DAG.getBitcast(MVT::v2f64, Or), 0);
 
   if (Op.getNode()->isStrictFPOpcode()) {
     // Subtract the bias.
@@ -23255,9 +23249,7 @@ static SDValue LowerFP16_TO_FP(SDValue Op, SelectionDAG &DAG) {
   } else {
     Res = DAG.getNode(X86ISD::CVTPH2PS, dl, MVT::v4f32, Res);
   }
-
-  Res = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, MVT::f32, Res,
-                    DAG.getVectorIdxConstant(0, dl));
+  Res = DAG.getExtractVectorElt(dl, MVT::f32, Res, 0);
 
   if (IsStrict)
     return DAG.getMergeValues({Res, Chain}, dl);
@@ -23341,15 +23333,16 @@ SDValue X86TargetLowering::LowerFP_TO_BF16(SDValue Op,
     Res = DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, MVT::v4f32, Op.getOperand(0));
     Res = DAG.getNode(X86ISD::CVTNEPS2BF16, DL, MVT::v8bf16, Res);
     Res = DAG.getBitcast(MVT::v8i16, Res);
-    return DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::i16, Res,
-                       DAG.getVectorIdxConstant(0, DL));
+    return DAG.getExtractVectorElt(DL, MVT::i16, Res, 0);
   }
 
   if (SVT == MVT::f32 && !Subtarget.useSoftFloat() && Subtarget.hasSSE2()) {
     // FP_TO_BF16 has an integer result after bf16 is softened. Form the
     // equivalent FP_ROUND node to reuse the generic bf16 rounding expansion.
     SDValue Round = DAG.getFPExtendOrRound(Op.getOperand(0), DL, MVT::bf16);
-    return DAG.getBitcast(MVT::i16, expandFP_ROUND(Round.getNode(), DAG));
+    if (Round.getOpcode() == ISD::FP_ROUND)
+      Round = expandFP_ROUND(Round.getNode(), DAG);
+    return DAG.getBitcast(MVT::i16, Round);
   }
 
   MakeLibCallOptions CallOptions;
@@ -31732,6 +31725,8 @@ static SDValue LowerShiftByScalarVariable(SDValue Op, SelectionDAG &DAG,
         BitMask = DAG.getVectorShuffle(VT, dl, BitMask, BitMask,
                                        SmallVector<int, 64>(NumElts, 0));
 
+        // Freeze before the bitcast so poison cannot spread between bytes.
+        R = DAG.getFreeze(R);
         SDValue Res =
             getTargetVShiftNode(LogicalOp, dl, ExtVT, DAG.getBitcast(ExtVT, R),
                                 BaseShAmt, BaseShAmtIdx, Subtarget, DAG);
@@ -37420,7 +37415,7 @@ bool X86TargetLowering::shouldFoldSelectWithIdentityConstant(
     return false;
   if (!Subtarget.hasVLX() && !VT.is512BitVector())
     return false;
-  if (!VT.isVector() || VT.getScalarType() == MVT::i1)
+  if (!VT.isVector())
     return false;
 
   return true;
@@ -43491,6 +43486,13 @@ static SDValue combineX86ShufflesRecursively(
     if (SDValue NewOp = TLI.SimplifyMultipleUseDemandedVectorElts(
             Op, OpScaledDemandedElts, DAG))
       Op = NewOp;
+
+    // The root is zero if it only takes known zero elements from its single
+    // input. To save compile time, skip target shuffles and fully used inputs.
+    if (Depth == 0 && Ops.size() == 1 && !OpScaledDemandedElts.isAllOnes() &&
+        !isTargetShuffle(peekThroughBitcasts(Op).getOpcode()) &&
+        DAG.MaskedVectorIsZero(Op, OpScaledDemandedElts))
+      return getZeroVector(RootVT, Subtarget, DAG, DL);
   }
 
   // Reresolve - we might have repeated subvector sources.
@@ -43930,10 +43932,11 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
     // bitcasts. Other constant build vectors do not peek through bitcasts. Only
     // merge with target shuffles if it has one use so shuffle combining is
     // likely to kick in. Shuffles of splats are expected to be removed.
-    return ISD::isBuildVectorAllOnes(Op) || ISD::isBuildVectorAllZeros(Op) ||
-           ISD::isBuildVectorOfConstantSDNodes(Op) ||
-           ISD::isBuildVectorOfConstantFPSDNodes(Op) ||
-           getTargetConstantFromNode(dyn_cast<LoadSDNode>(Op)) ||
+    SDValue BC = peekThroughBitcasts(Op);
+    return ISD::isBuildVectorAllOnes(BC) || ISD::isBuildVectorAllZeros(BC) ||
+           ISD::isBuildVectorOfConstantSDNodes(BC) ||
+           ISD::isBuildVectorOfConstantFPSDNodes(BC) ||
+           getTargetConstantFromNode(dyn_cast<LoadSDNode>(BC)) ||
            (Op.getOpcode() == Opc && Op->hasOneUse()) ||
            (Op.getOpcode() == ISD::INSERT_SUBVECTOR && Op->hasOneUse()) ||
            (Op.getOpcode() == ISD::CONCAT_VECTORS && Op->hasOneUse()) ||
@@ -43945,6 +43948,12 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
     // binops where we can more aggressively move shuffles from dst to src.
     return isLogicOp(BinOp) ||
            (Op.getScalarValueSizeInBits() <= ShuffleVT.getScalarSizeInBits());
+  };
+  auto PeekThroughOneUseOperand = [](SDValue N, unsigned Idx) {
+    SDValue Op = N.getOperand(Idx);
+    if (N->isOnlyUserOf(Op.getNode()))
+      Op = peekThroughOneUseBitcasts(Op);
+    return Op;
   };
 
   switch (Opc) {
@@ -43973,8 +43982,8 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
       EVT OpVT = N0.getValueType();
       if (TLI.isBinOp(SrcOpcode) && N0->getNumValues() == 1 &&
           IsSafeToMoveShuffle(N0, SrcOpcode)) {
-        SDValue Op00 = peekThroughOneUseBitcasts(N0.getOperand(0));
-        SDValue Op01 = peekThroughOneUseBitcasts(N0.getOperand(1));
+        SDValue Op00 = PeekThroughOneUseOperand(N0, 0);
+        SDValue Op01 = PeekThroughOneUseOperand(N0, 1);
         bool FoldShuf = Opc != X86ISD::VPERMI && Opc != X86ISD::VPERMV;
         if (IsMergeableWithShuffle(Op00, FoldShuf) ||
             IsMergeableWithShuffle(Op01, FoldShuf)) {
@@ -44053,8 +44062,8 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
       if (ISD::isBitwiseLogicOp(SrcOpcode) && !sd_match(N0, m_Not(m_Value()))) {
         unsigned NumHiBits =
             ShuffleVT.getSizeInBits() - ShuffleVT.getScalarSizeInBits();
-        SDValue Op00 = peekThroughOneUseBitcasts(N0.getOperand(0));
-        SDValue Op01 = peekThroughOneUseBitcasts(N0.getOperand(1));
+        SDValue Op00 = PeekThroughOneUseOperand(N0, 0);
+        SDValue Op01 = PeekThroughOneUseOperand(N0, 1);
         if (IsMergeableWithShuffle(Op00) || IsUpperBitsZero(Op00, NumHiBits) ||
             IsMergeableWithShuffle(Op01) || IsUpperBitsZero(Op01, NumHiBits)) {
           EVT IntVT = ShuffleVT.changeTypeToInteger();
@@ -44096,10 +44105,10 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
           N0.getValueType() == N1.getValueType() &&
           IsSafeToMoveShuffle(N0, SrcOpcode) &&
           IsSafeToMoveShuffle(N1, SrcOpcode)) {
-        SDValue Op00 = peekThroughOneUseBitcasts(N0.getOperand(0));
-        SDValue Op10 = peekThroughOneUseBitcasts(N1.getOperand(0));
-        SDValue Op01 = peekThroughOneUseBitcasts(N0.getOperand(1));
-        SDValue Op11 = peekThroughOneUseBitcasts(N1.getOperand(1));
+        SDValue Op00 = PeekThroughOneUseOperand(N0, 0);
+        SDValue Op10 = PeekThroughOneUseOperand(N1, 0);
+        SDValue Op01 = PeekThroughOneUseOperand(N0, 1);
+        SDValue Op11 = PeekThroughOneUseOperand(N1, 1);
         // Ensure the total number of shuffles doesn't increase by folding this
         // shuffle through to the source ops.
         if (((IsMergeableWithShuffle(Op00) && IsMergeableWithShuffle(Op10)) ||
@@ -44130,8 +44139,8 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
           N0.getValueType() == N1.getValueType() &&
           IsSafeToMoveShuffle(N0, SrcOpcode) &&
           IsSafeToMoveShuffle(N1, SrcOpcode)) {
-        SDValue Op00 = peekThroughOneUseBitcasts(N0.getOperand(0));
-        SDValue Op10 = peekThroughOneUseBitcasts(N1.getOperand(0));
+        SDValue Op00 = PeekThroughOneUseOperand(N0, 0);
+        SDValue Op10 = PeekThroughOneUseOperand(N1, 0);
         SDValue Res;
         Op00 = DAG.getBitcast(ShuffleVT, Op00);
         Op10 = DAG.getBitcast(ShuffleVT, Op10);
@@ -52700,7 +52709,8 @@ static SDValue combineShiftRightLogical(SDNode *N, SelectionDAG &DAG,
       CC = ISD::SETEQ;
     else
       X = N0;
-    if (X.getOpcode() == ISD::VECREDUCE_UMAX) {
+    if (X.getOpcode() == ISD::VECREDUCE_OR ||
+        X.getOpcode() == ISD::VECREDUCE_UMAX) {
       SDValue V = X.getOperand(0);
       EVT VecVT = V.getValueType();
       if (DAG.getTargetLoweringInfo().isTypeLegal(VecVT) &&
@@ -57746,7 +57756,15 @@ static SDValue combineTruncate(SDNode *N, SelectionDAG &DAG,
                    Use.getUser()->isPredecessorOf(ShAmt.getNode());
           })) {
         EVT PtrVT = Ld->getBasePtr().getValueType();
-        SDValue PtrBitOfs = DAG.getZExtOrTrunc(ShAmt, DL, PtrVT);
+        // KnownAmt only holds if ShAmt isn't poison, but the new load must not
+        // use a poison offset. Freeze ShAmt if it may be poison and clear its
+        // known zero bits, so the offset stays in range whatever its value.
+        EVT AmtVT = ShAmt.getValueType();
+        SDValue SafeAmt =
+            DAG.getNode(ISD::AND, DL, AmtVT,
+                        DAG.getFreeze(ShAmt, UndefPoisonKind::PoisonOnly),
+                        DAG.getConstant(~KnownAmt.Zero, DL, AmtVT));
+        SDValue PtrBitOfs = DAG.getZExtOrTrunc(SafeAmt, DL, PtrVT);
         SDValue PtrByteOfs =
             DAG.getNode(ISD::SRL, DL, PtrVT, PtrBitOfs,
                         DAG.getShiftAmountConstant(3, PtrVT, DL));
@@ -62263,11 +62281,10 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
     if (Op0.getOpcode() == X86ISD::MOVDDUP && VT == MVT::v4f64 &&
         (Subtarget.hasAVX2() ||
          X86::mayFoldLoadIntoBroadcastFromMem(Op0.getOperand(0),
-                                              VT.getScalarType(), Subtarget)))
-      return DAG.getNode(X86ISD::VBROADCAST, DL, VT,
-                         DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::f64,
-                                     Op0.getOperand(0),
-                                     DAG.getVectorIdxConstant(0, DL)));
+                                              VT.getScalarType(), Subtarget))) {
+      SDValue Elt = DAG.getExtractVectorElt(DL, MVT::f64, Op0.getOperand(0), 0);
+      return DAG.getNode(X86ISD::VBROADCAST, DL, VT, Elt);
+    }
 
     // concat_vectors(scalar_to_vector(x),scalar_to_vector(x)) -> broadcast(x)
     if (Op0.getOpcode() == ISD::SCALAR_TO_VECTOR &&
@@ -63426,7 +63443,9 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
   // an extracted subvector.
   if (IsSplat &&
       (VT.is256BitVector() || (VT.is512BitVector() && Subtarget.hasAVX512()))) {
-    if (ISD::isNormalLoad(Op0.getNode()) ||
+    if ((ISD::isNormalLoad(Op0.getNode()) &&
+         (Op0.getValueType().is128BitVector() ||
+          Op0.getValueType().is256BitVector())) ||
         Op0.getOpcode() == X86ISD::VBROADCAST_LOAD ||
         Op0.getOpcode() == X86ISD::SUBV_BROADCAST_LOAD) {
       auto *Mem = cast<MemSDNode>(Op0);
@@ -63723,7 +63742,8 @@ static SDValue combineINSERT_SUBVECTOR(SDNode *N, SelectionDAG &DAG,
       Vec.getValueSizeInBits() == (2 * SubVec.getValueSizeInBits())) {
     auto *VecLd = dyn_cast<LoadSDNode>(Vec);
     auto *SubLd = dyn_cast<LoadSDNode>(SubVec);
-    if (VecLd && SubLd &&
+    if (VecLd && SubLd && ISD::isNormalLoad(VecLd) &&
+        ISD::isNormalLoad(SubLd) &&
         DAG.areNonVolatileConsecutiveLoads(
             SubLd, VecLd, SubVec.getValueSizeInBits() / 8, 0)) {
       SDValue BcastLd = getBROADCAST_LOAD(X86ISD::SUBV_BROADCAST_LOAD, dl, OpVT,
@@ -63762,8 +63782,11 @@ static SDValue combineINSERT_SUBVECTOR(SDNode *N, SelectionDAG &DAG,
       ISD::isNormalLoad(SubVec.getNode()) &&
       DAG.areNonVolatileConsecutiveLoads(
           cast<LoadSDNode>(SubVec), cast<LoadSDNode>(Vec),
-          SubVec.getValueSizeInBits() / 8, IdxVal / SubVecNumElts))
+          SubVec.getValueSizeInBits() / 8, IdxVal / SubVecNumElts)) {
+    // Keep stores ordered after the subvector load when its value is removed.
+    DAG.makeEquivalentMemoryOrdering(cast<LoadSDNode>(SubVec), Vec);
     return Vec;
+  }
 
   return SDValue();
 }

@@ -271,6 +271,57 @@ namespace clang {
       }
     }
 
+    /// Whether \p Spec is an implicit instantiation that a reduced BMI doesn't
+    /// need to write unless something else it writes refers to it: an
+    /// importer that needs it can instantiate it again.
+    static bool isReinstantiableSpecialization(const Decl *Spec) {
+      if (Spec->isFromASTFile())
+        return false;
+      TemplateSpecializationKind TSK;
+      if (const auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(Spec))
+        TSK = CTSD->getSpecializationKind();
+      else if (const auto *VTSD = dyn_cast<VarTemplateSpecializationDecl>(Spec))
+        TSK = VTSD->getSpecializationKind();
+      else
+        TSK = cast<FunctionDecl>(Spec)->getTemplateSpecializationKind();
+      if (TSK != TSK_ImplicitInstantiation && TSK != TSK_Undeclared)
+        return false;
+      // Instantiating it again wouldn't reproduce explicit specializations of
+      // its members.
+      return !hasExplicitlySpecializedMembers(Spec);
+    }
+
+    /// Whether \p Spec has a member that is explicitly specialized, such as
+    /// in `template <> template <class T> void X<true>::f(T)`.
+    static bool hasExplicitlySpecializedMembers(const Decl *Spec) {
+      const auto *DC = dyn_cast<DeclContext>(Spec);
+      if (!DC)
+        return false;
+      for (const Decl *Member : DC->decls()) {
+        if (const auto *TD = dyn_cast<RedeclarableTemplateDecl>(Member)) {
+          for (const auto *R : TD->redecls())
+            if (cast<RedeclarableTemplateDecl>(R)->isMemberSpecialization())
+              return true;
+          Member = TD->getTemplatedDecl();
+        }
+        TemplateSpecializationKind TSK = TSK_Undeclared;
+        if (const auto *FD = dyn_cast<FunctionDecl>(Member)) {
+          TSK = FD->getTemplateSpecializationKind();
+        } else if (const auto *RD = dyn_cast<CXXRecordDecl>(Member)) {
+          if (hasExplicitlySpecializedMembers(RD))
+            return true;
+          TSK = RD->getTemplateSpecializationKind();
+        } else if (const auto *VD = dyn_cast<VarDecl>(Member)) {
+          TSK = VD->getTemplateSpecializationKind();
+        } else if (const auto *ED = dyn_cast<EnumDecl>(Member)) {
+          TSK = ED->getTemplateSpecializationKind();
+        }
+        if (TSK == TSK_ExplicitSpecialization)
+          return true;
+      }
+      return false;
+    }
+
     /// Get the specialization decl from an entry in the specialization list.
     template <typename EntryType>
     typename RedeclarableTemplateDecl::SpecEntryTraits<EntryType>::DeclType *
@@ -314,6 +365,23 @@ namespace clang {
       for (auto *D : AllSpecs) {
         assert(D->isCanonicalDecl() && "non-canonical decl in set");
         AddFirstSpecializationDeclFromEachModule(D, Specs, PartialSpecs);
+      }
+
+      // A reduced BMI only contains the declarations of the global module
+      // fragment that the module purview refers to, but writing all of a
+      // template's specializations would also write the implicit
+      // instantiations that only the module unit's own code (such as the
+      // bodies of non-inline functions, which reduced BMIs omit) needed.
+      // Defer them, and only write those that end up written anyway.
+      if (Writer.isGeneratingReducedBMI() &&
+          Writer.getLangOpts().ModulesElideUnusedGMFInstantiations &&
+          D->isFromExplicitGlobalModule()) {
+        llvm::erase_if(Specs, [&](const Decl *Spec) {
+          if (!isReinstantiableSpecialization(Spec))
+            return false;
+          Writer.DeferredGMFSpecializations[D].push_back(Spec);
+          return true;
+        });
       }
 
       Record.AddOffset(Writer.WriteSpecializationInfoLookupTable(

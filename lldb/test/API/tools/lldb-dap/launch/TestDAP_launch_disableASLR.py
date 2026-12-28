@@ -18,10 +18,8 @@ class TestDAP_launch_disableASLR(DAPTestCaseBase):
     enabled, since containers commonly reject disabling it.
     """
 
-    USE_DEFAULT_DEBUG_ADAPTER = False
-
     def disable_aslr_after_launch(self, setting_command, disable_aslr):
-        session = self.create_session(adapter=self.create_debug_adapter())
+        session = self.create_session()
         program = self.getBuildArtifact("a.out")
         session.launch(
             LaunchArgs(

@@ -1501,7 +1501,7 @@ struct AttributorConfig {
 
 /// Check the debug counter used to limit the number of AAs created. Returns
 /// false if no further AA should be created.
-LLVM_ABI bool shouldCreateAbstractAttribute();
+LLVM_ABI bool shouldCreateAbstractAttribute(LLVMContext &C);
 
 /// The fixpoint analysis framework that orchestrates the attribute deduction.
 ///
@@ -1609,7 +1609,7 @@ struct Attributor {
     if (!shouldInitialize<AAType>(IRP, ShouldUpdateAA))
       return nullptr;
 
-    if (!shouldCreateAbstractAttribute())
+    if (!shouldCreateAbstractAttribute(getModule().getContext()))
       return nullptr;
 
     // No matching attribute found, create one.
@@ -6080,11 +6080,9 @@ struct AAInvariantLoadPointer : public AbstractAttribute {
 
   /// Return true if the pointer's contents are known to remain invariant.
   virtual bool isKnownInvariant() const = 0;
-  virtual bool isKnownLocallyInvariant() const = 0;
 
   /// Return true if the pointer's contents are assumed to remain invariant.
   virtual bool isAssumedInvariant() const = 0;
-  virtual bool isAssumedLocallyInvariant() const = 0;
 
   StringRef getName() const override { return "AAInvariantLoadPointer"; }
 
