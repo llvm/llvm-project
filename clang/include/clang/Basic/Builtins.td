@@ -607,6 +607,13 @@ def IsUnordered : Builtin {
   let Prototype = "int(...)";
 }
 
+def IsEqSig : Builtin {
+  let Spellings = ["__builtin_iseqsig"];
+  let Attributes = [FunctionWithBuiltinPrefix, NoThrow, Const,
+                    CustomTypeChecking, Constexpr];
+  let Prototype = "int(...)";
+}
+
 // Unary FP classification.
 def FPClassify : Builtin {
   let Spellings = ["__builtin_fpclassify"];
@@ -1974,6 +1981,73 @@ def MatrixColumnMajorStore : Builtin {
   let Spellings = ["__builtin_matrix_column_major_store"];
   let Attributes = [NoThrow, FunctionWithBuiltinPrefix, CustomTypeChecking];
   let Prototype = "void(...)";
+}
+
+// Cooperative Matrix builtins for cl_khr_cooperative_matrix
+def CoopMatLoad : OCLLangBuiltin {
+  let Spellings = ["coop_mat_load"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def CoopMatStore : OCLLangBuiltin {
+  let Spellings = ["coop_mat_store"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def CoopMatMulAdd : OCLLangBuiltin {
+  let Spellings = ["coop_mat_mulAdd"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def CoopMatBinaryAdd : OCLLangBuiltin {
+  let Spellings = ["coop_mat_binary_add"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def CoopMatBinarySub : OCLLangBuiltin {
+  let Spellings = ["coop_mat_binary_sub"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def CoopMatBinaryMul : OCLLangBuiltin {
+  let Spellings = ["coop_mat_binary_mul"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def CoopMatBinaryDiv : OCLLangBuiltin {
+  let Spellings = ["coop_mat_binary_div"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def CoopMatScalarMul : OCLLangBuiltin {
+  let Spellings = ["coop_mat_scalar_mul"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def CoopMatScalarNeg : OCLLangBuiltin {
+  let Spellings = ["coop_mat_scalar_neg"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def CoopMatInit : OCLLangBuiltin {
+  let Spellings = ["coop_mat_init"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def CoopMatLength : OCLLangBuiltin {
+  let Spellings = ["coop_mat_length"];
+  let Attributes = [NoThrow, Const, CustomTypeChecking];
+  let Prototype = "unsigned int(...)";
 }
 
 // "Overloaded" Atomic operator builtins.  These are overloaded to support data
@@ -3493,6 +3567,13 @@ def StrLen : LibBuiltin<"string.h"> {
   let AddBuiltinPrefixedAlias = 1;
 }
 
+// C23 string.h
+def MemsetExplicit : LibBuiltin<"string.h"> {
+  let Spellings = ["memset_explicit"];
+  let Attributes = [NoThrow];
+  let Prototype = "void*(void*, int, size_t)";
+}
+
 // C99 stdio.h
 // FIXME: This list is incomplete.
 def Printf : LibBuiltin<"stdio.h"> {
@@ -3910,6 +3991,74 @@ def VFork : LibBuiltin<"unistd.h"> {
   let Prototype = "pid_t()";
 }
 
+// These unistd I/O signatures vary across targets (ssize_t, off_t and count
+// types). Require a declaration instead of synthesizing a prototype.
+
+def Read : LibBuiltin<"unistd.h"> {
+  let Spellings = ["read"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, void*, size_t); return and count types are target-specific
+  let Prototype = "";
+}
+
+def Write : LibBuiltin<"unistd.h"> {
+  let Spellings = ["write"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, void const*, size_t); return and count types are target-specific
+  let Prototype = "";
+}
+
+def PRead : LibBuiltin<"unistd.h"> {
+  let Spellings = ["pread"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, void*, size_t, off_t); ssize_t and off_t are target-specific
+  let Prototype = "";
+}
+
+def PRead64 : LibBuiltin<"unistd.h"> {
+  let Spellings = ["pread64"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, void*, size_t, off64_t); ssize_t and off64_t are target-specific
+  let Prototype = "";
+}
+
+def PWrite : LibBuiltin<"unistd.h"> {
+  let Spellings = ["pwrite"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, void const*, size_t, off_t);
+  // ssize_t and off_t are target-specific
+  let Prototype = "";
+}
+
+def PWrite64 : LibBuiltin<"unistd.h"> {
+  let Spellings = ["pwrite64"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, void const*, size_t, off64_t);
+  // ssize_t and off64_t are target-specific
+  let Prototype = "";
+}
+
+def ReadLink : LibBuiltin<"unistd.h"> {
+  let Spellings = ["readlink"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(char const*, char*, size_t); ssize_t is target-specific
+  let Prototype = "";
+}
+
+def ReadLinkAt : LibBuiltin<"unistd.h"> {
+  let Spellings = ["readlinkat"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, char const*, char*, size_t); ssize_t is target-specific
+  let Prototype = "";
+}
+
+def GetCwd : LibBuiltin<"unistd.h"> {
+  let Spellings = ["getcwd"];
+  let Attributes = [IgnoreSignature];
+  // char*(char*, size_t) on POSIX, char*(char*, int) on Windows.
+  let Prototype = "";
+}
+
 // POSIX sys/stat.h
 
 def Umask : LibBuiltin<"sys/stat.h"> {
@@ -3932,6 +4081,21 @@ def RecvFrom : LibBuiltin<"sys/socket.h"> {
   let Attributes = [IgnoreSignature];
   // ssize_t(int, void*, size_t, int, struct sockaddr*, socklen_t*);
   // types are target-specific
+  let Prototype = "";
+}
+
+def Send : LibBuiltin<"sys/socket.h"> {
+  let Spellings = ["send"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, const void*, size_t, int); ssize_t is target-specific
+  let Prototype = "";
+}
+
+def SendTo : LibBuiltin<"sys/socket.h"> {
+  let Spellings = ["sendto"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, const void*, size_t, int, const struct sockaddr*, socklen_t);
+  // ssize_t, struct sockaddr, and socklen_t are target-specific
   let Prototype = "";
 }
 
@@ -4005,6 +4169,27 @@ def StrlCat : GNULibBuiltin<"string.h"> {
   let Spellings = ["strlcat"];
   let Prototype = "size_t(char*, const char*, size_t)";
   let AddBuiltinPrefixedAlias = 1;
+}
+
+def ExplicitBZero : GNULibBuiltin<"string.h"> {
+  let Spellings = ["explicit_bzero"];
+  let Attributes = [NoThrow];
+  let Prototype = "void(void*, size_t)";
+}
+
+def FreadUnlocked : GNULibBuiltin<"stdio.h"> {
+  let Spellings = ["fread_unlocked"];
+  let Prototype = "size_t(void*, size_t, size_t, FILE*)";
+}
+
+def FwriteUnlocked : GNULibBuiltin<"stdio.h"> {
+  let Spellings = ["fwrite_unlocked"];
+  let Prototype = "size_t(const void*, size_t, size_t, FILE*)";
+}
+
+def FgetsUnlocked : GNULibBuiltin<"stdio.h"> {
+  let Spellings = ["fgets_unlocked"];
+  let Prototype = "char*(char*, int, FILE*)";
 }
 
 def ObjcMsgSend : ObjCLibBuiltin<"objc_message.h"> {
@@ -6058,6 +6243,12 @@ def HLSLDdyFine : LangBuiltin<"HLSL_LANG"> {
   let Spellings = ["__builtin_hlsl_elementwise_ddy_fine"];
   let Attributes = [NoThrow, Const, CustomTypeChecking];
   let Prototype = "void(...)";
+}
+
+def HLSLIsDebuggingEnabled : LangBuiltin<"HLSL_LANG"> {
+  let Spellings = ["__builtin_hlsl_isdebuggingenabled"];
+  let Attributes = [NoThrow];
+  let Prototype = "bool()";
 }
 
 // Builtins for XRay.

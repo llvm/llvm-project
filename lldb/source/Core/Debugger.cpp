@@ -30,7 +30,6 @@
 #include "lldb/Host/StreamFile.h"
 #include "lldb/Host/Terminal.h"
 #include "lldb/Host/ThreadLauncher.h"
-#include "lldb/Host/XML.h"
 #include "lldb/Interpreter/CommandInterpreter.h"
 #include "lldb/Interpreter/CommandReturnObject.h"
 #include "lldb/Interpreter/OptionValue.h"
@@ -297,12 +296,33 @@ FileSpecList TestingProperties::GetSafeAutoLoadPaths() const {
 
 LoadPluginCallbackType Debugger::g_load_plugin_callback = nullptr;
 
+/// Whether changing target.load-script-from-symbol-file from \p old_value to
+/// the value \p target has now can let more modules run their scripts. We
+/// don't need to check here whether those scripts already ran: the target
+/// records each module whose scripts it loaded, and skips them.
+static bool LoadsMoreScripts(LoadScriptFromSymFile old_value,
+                             const Target &target) {
+  switch (target.TargetProperties::GetLoadScriptFromSymbolFile()) {
+  case eLoadScriptFromSymFileTrue:
+    return old_value != eLoadScriptFromSymFileTrue;
+  case eLoadScriptFromSymFileTrusted:
+    return old_value == eLoadScriptFromSymFileFalse ||
+           old_value == eLoadScriptFromSymFileWarn;
+  case eLoadScriptFromSymFileFalse:
+  case eLoadScriptFromSymFileWarn:
+    return false;
+  }
+  llvm_unreachable("unhandled LoadScriptFromSymFile");
+}
+
 Status Debugger::SetPropertyValue(const ExecutionContext *exe_ctx,
                                   VarSetOperationType op,
                                   llvm::StringRef property_path,
                                   llvm::StringRef value) {
-  bool is_load_script =
-      (property_path == "target.load-script-from-symbol-file");
+  // Changing either setting can let more modules auto-load their scripts.
+  bool affects_script_loading =
+      (property_path == "target.load-script-from-symbol-file" ||
+       property_path == "target.auto-load-scripts-for-modules");
   // These properties might change how we visualize data.
   bool invalidate_data_vis = (property_path == "escape-non-printables");
   invalidate_data_vis |=
@@ -313,7 +333,7 @@ Status Debugger::SetPropertyValue(const ExecutionContext *exe_ctx,
 
   TargetSP target_sp;
   LoadScriptFromSymFile load_script_old_value = eLoadScriptFromSymFileFalse;
-  if (is_load_script && exe_ctx && exe_ctx->GetTargetSP()) {
+  if (affects_script_loading && exe_ctx && exe_ctx->GetTargetSP()) {
     target_sp = exe_ctx->GetTargetSP();
     load_script_old_value =
         target_sp->TargetProperties::GetLoadScriptFromSymbolFile();
@@ -368,16 +388,21 @@ Status Debugger::SetPropertyValue(const ExecutionContext *exe_ctx,
       if (!GetUseSourceCache()) {
         m_source_file_cache.Clear();
       }
-    } else if (is_load_script && target_sp &&
-               load_script_old_value == eLoadScriptFromSymFileWarn) {
-      if (target_sp->TargetProperties::GetLoadScriptFromSymbolFile() ==
-          eLoadScriptFromSymFileTrue) {
-        std::list<Status> errors;
-        if (!target_sp->LoadScriptingResources(errors)) {
-          lldb::StreamUP s = GetAsyncErrorStream();
-          for (auto &error : errors)
-            s->Printf("%s\n", error.AsCString());
-        }
+    } else if (target_sp &&
+               (property_path == "target.auto-load-scripts-for-modules" ||
+                LoadsMoreScripts(load_script_old_value, *target_sp))) {
+      // LoadsMoreScripts only checks target.load-script-from-symbol-file, but
+      // we also need to handle target.auto-load-scripts-for-modules, which
+      // sets the allowed modules as elements of a dictionary. We could read
+      // the dictionary as a filter here, but LoadScriptingResources does that
+      // check for us, so it's simpler to always call it for that setting. It
+      // loads the scripts the same way LLDB does when it adds a module, so
+      // __lldb_module_added_to_target gets the target too.
+      std::list<Status> errors;
+      if (!target_sp->LoadScriptingResources(errors)) {
+        lldb::StreamUP s = GetAsyncErrorStream();
+        for (auto &error : errors)
+          s->Printf("%s\n", error.AsCString());
       }
     }
   }
@@ -870,11 +895,20 @@ void Debugger::Terminate() {
     delete g_thread_pool;
   }
 
+  // Clearing a debugger can run scripts, and those can look up a debugger, so
+  // the list is not locked around it.
+  DebuggerList debuggers;
+  {
+    std::lock_guard<std::mutex> guard(GetDebuggerListMutex());
+    if (g_debugger_list_ptr)
+      debuggers = *g_debugger_list_ptr;
+  }
+  for (const DebuggerSP &debugger : debuggers)
+    debugger->Clear();
+
   {
     std::lock_guard<std::mutex> guard(GetDebuggerListMutex());
     if (g_debugger_list_ptr) {
-      for (const DebuggerSP &debugger : *g_debugger_list_ptr)
-        debugger->Clear();
       g_debugger_list_ptr->clear();
 
       delete g_debugger_list_ptr;
@@ -1212,6 +1246,20 @@ void Debugger::Clear() {
 
     m_command_interpreter_up->Clear();
   });
+
+  // A script interpreter can run scripts while it clears, and those can clear
+  // this debugger again or ask it for a script interpreter. So this runs
+  // outside of the once flag and the mutex.
+  if (m_cleared_script_interpreters.exchange(true))
+    return;
+  decltype(m_script_interpreters) script_interpreters;
+  {
+    std::lock_guard<std::recursive_mutex> guard(m_script_interpreter_mutex);
+    script_interpreters = m_script_interpreters;
+  }
+  for (const ScriptInterpreterSP &script_interpreter_sp : script_interpreters)
+    if (script_interpreter_sp)
+      script_interpreter_sp->Clear();
 }
 
 bool Debugger::GetAsyncExecution() {
@@ -1929,6 +1977,11 @@ bool Debugger::ShouldSuggestBugReport(llvm::StringRef failure) {
          m_suggested_bugreports.Insert(llvm::stable_hash_name(failure));
 }
 
+void Debugger::SuggestBugReport(llvm::StringRef failure, Stream &strm) {
+  if (ShouldSuggestBugReport(failure))
+    strm << GetBugReportNote().ltrim() << '\n';
+}
+
 void Debugger::ReportInfo(std::string message,
                           std::optional<lldb::user_id_t> debugger_id,
                           std::once_flag *once) {
@@ -2194,8 +2247,7 @@ ThreadSP Debugger::HandleThreadEvent(const EventSP &event_sp) {
   const uint32_t event_type = event_sp->GetType();
   const bool stop_format = true;
   ThreadSP thread_sp;
-  if (event_type == Thread::eBroadcastBitStackChanged ||
-      event_type == Thread::eBroadcastBitThreadSelected) {
+  if (event_type == Thread::eBroadcastBitStackChanged) {
     thread_sp = Thread::ThreadEventData::GetThreadFromEvent(event_sp.get());
     if (thread_sp) {
       thread_sp->GetStatus(*GetAsyncOutputStream(), 0, 1, 1, stop_format,
@@ -2294,8 +2346,7 @@ lldb::thread_result_t Debugger::DefaultEventHandler() {
           Process::eBroadcastBitSTDERR | Process::eBroadcastBitStructuredData);
 
   BroadcastEventSpec thread_event_spec(broadcaster_class_thread,
-                                       Thread::eBroadcastBitStackChanged |
-                                           Thread::eBroadcastBitThreadSelected);
+                                       Thread::eBroadcastBitStackChanged);
 
   listener_sp->StartListeningForEventSpec(m_broadcaster_manager_sp,
                                           target_event_spec);
@@ -2664,7 +2715,7 @@ static void AddLLVMTargets(StructuredData::Dictionary &dict) {
 StructuredData::DictionarySP Debugger::GetBuildConfiguration() {
   auto config_up = std::make_unique<StructuredData::Dictionary>();
   AddBoolConfigEntry(
-      *config_up, "xml", XMLDocument::XMLEnabled(),
+      *config_up, "xml", true,
       "A boolean value that indicates if XML support is enabled in LLDB");
   AddBoolConfigEntry(
       *config_up, "curl", LLVM_ENABLE_CURL,

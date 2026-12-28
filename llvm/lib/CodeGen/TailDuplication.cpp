@@ -16,6 +16,7 @@
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/CodeGen/LazyMachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MBFIWrapper.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBranchProbabilityInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -128,5 +129,7 @@ PreservedAnalyses TailDuplicatePassBase<DerivedT, PreRegAlloc>::run(
   return getMachineFunctionPassPreservedAnalyses();
 }
 
-template class llvm::TailDuplicatePassBase<TailDuplicatePass, false>;
-template class llvm::TailDuplicatePassBase<EarlyTailDuplicatePass, true>;
+template class LLVM_EXPORT_TEMPLATE
+    llvm::TailDuplicatePassBase<TailDuplicatePass, false>;
+template class LLVM_EXPORT_TEMPLATE
+    llvm::TailDuplicatePassBase<EarlyTailDuplicatePass, true>;

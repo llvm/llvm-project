@@ -1,5 +1,7 @@
 // RUN: %clang_analyze_cc1 -verify %s \
-// RUN:   -analyzer-checker=core
+// RUN:   -analyzer-checker=core,debug.ExprInspection
+
+void clang_analyzer_warnIfReached(void);
 
 extern int *get_pointer();
 
@@ -73,4 +75,11 @@ struct S {
 char *test_struct(struct S s) {
   if (s.p) {}
   return s.p + s.offset; // expected-warning{{Addition of a null pointer (via field 'p') and a probably nonzero integer value (via field 'offset') may result in undefined behavior}}
+}
+
+// Null pointer arithmetic should not terminate the analysis path.
+void test_arithmetic_does_not_sink(void) {
+  char *p = 0;
+  (void)(p + 1); // expected-warning{{Addition of a null pointer (from variable 'p') and a nonzero integer value results in undefined behavior}}
+  clang_analyzer_warnIfReached(); // expected-warning{{REACHABLE}}
 }

@@ -416,11 +416,11 @@ class CaptureInfo {
   CaptureComponents RetComponents;
 
 public:
-  CaptureInfo(CaptureComponents OtherComponents,
-              CaptureComponents RetComponents)
+  constexpr CaptureInfo(CaptureComponents OtherComponents,
+                        CaptureComponents RetComponents)
       : OtherComponents(OtherComponents), RetComponents(RetComponents) {}
 
-  CaptureInfo(CaptureComponents Components)
+  constexpr CaptureInfo(CaptureComponents Components)
       : OtherComponents(Components), RetComponents(Components) {}
 
   /// Create CaptureInfo that does not capture any components of the pointer
@@ -489,10 +489,15 @@ public:
 
   /// Convert CaptureInfo into an encoded integer value (used by captures
   /// attribute).
-  uint32_t toIntValue() const {
+  constexpr uint32_t toIntValue() const {
     return (uint32_t(OtherComponents) << 4) | uint32_t(RetComponents);
   }
 };
+
+// Keep in sync with CapturesAddress in Intrinsics.td.
+static_assert(CaptureInfo(CaptureComponents::Address).toIntValue() == 0x33,
+              "CapturesAddress encoding in Intrinsics.td must match "
+              "CaptureInfo::toIntValue()");
 
 LLVM_ABI raw_ostream &operator<<(raw_ostream &OS, CaptureInfo Info);
 

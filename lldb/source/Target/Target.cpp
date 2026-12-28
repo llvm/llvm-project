@@ -583,12 +583,13 @@ BreakpointSP Target::CreateBreakpoint(const FileSpecList *containingModules,
   return CreateBreakpoint(filter_sp, resolver_sp, internal, hardware, true);
 }
 
-BreakpointSP Target::CreateBreakpoint(lldb::addr_t addr, bool internal,
-                                      bool hardware) {
+BreakpointSP Target::CreateBreakpoint(const ProcessAddress &load_addr,
+                                      bool internal, bool hardware) {
   Address so_addr;
 
   // Check for any reason we want to move this breakpoint to other address.
-  addr = GetBreakableLoadAddress(addr);
+  const ProcessAddress addr(GetBreakableLoadAddress(load_addr.GetValue()),
+                            load_addr.GetAddressSpace());
 
   // Attempt to resolve our load address if possible, though it is ok if it
   // doesn't resolve to section/offset.
@@ -596,8 +597,11 @@ BreakpointSP Target::CreateBreakpoint(lldb::addr_t addr, bool internal,
   // Try and resolve as a load address if possible
   GetSectionLoadList().ResolveLoadAddress(addr, so_addr);
   if (!so_addr.IsValid()) {
+    // An address without a section cannot say which address space it is in.
+    if (!addr.IsInDefaultAddressSpace())
+      return BreakpointSP();
     // The address didn't resolve, so just set this as an absolute address
-    so_addr.SetOffset(addr);
+    so_addr.SetOffset(addr.GetValue());
   }
   BreakpointSP bp_sp(CreateBreakpoint(so_addr, internal, hardware));
   return bp_sp;
@@ -2025,11 +2029,14 @@ void Target::ModulesDidLoad(ModuleList &module_list) {
       LoadTypeSummariesForModule(module_sp);
       LoadFormattersForModule(module_sp);
     }
-    m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
-    m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
+    // Process::ModulesDidLoad clears the list of missing language runtimes.
+    // Call it before updating breakpoints, because exception breakpoints ask
+    // for the language runtime while they update.
     if (m_process_sp) {
       m_process_sp->ModulesDidLoad(module_list);
     }
+    m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
+    m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
     m_scratch_type_system_map.ForEach([&](lldb::TypeSystemSP type_system) {
       type_system->ModulesDidLoad(module_list);
       return true;
@@ -2043,11 +2050,8 @@ void Target::ModulesDidLoad(ModuleList &module_list) {
 
 void Target::SymbolsDidLoad(ModuleList &module_list) {
   if (m_valid && module_list.GetSize()) {
-    if (m_process_sp) {
-      for (LanguageRuntime *runtime : m_process_sp->GetLanguageRuntimes()) {
-        runtime->SymbolsDidLoad(module_list);
-      }
-    }
+    if (m_process_sp)
+      m_process_sp->SymbolsDidLoad(module_list);
 
     m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
     m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
@@ -2173,10 +2177,15 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
     *did_read_live_memory = false;
 
   Address fixed_addr = addr;
-  if (ProcessIsValid())
-    if (const ABISP &abi = m_process_sp->GetABI())
-      fixed_addr.SetLoadAddress(abi->FixAnyAddress(addr.GetLoadAddress(this)),
-                                this);
+  if (ProcessIsValid()) {
+    // As in Process::ReadMemory, we only know how to remove non-address bits
+    // from an address in the default address space.
+    const ProcessAddress process_addr = addr.GetProcessAddress(this);
+    if (process_addr.IsInDefaultAddressSpace())
+      if (const ABISP &abi = m_process_sp->GetABI())
+        fixed_addr.SetLoadAddress(abi->FixAnyAddress(process_addr.GetValue()),
+                                  this);
+  }
 
   // if we end up reading this from process memory, we will fill this with the
   // actual load address
@@ -2185,7 +2194,7 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
 
   size_t bytes_read = 0;
 
-  addr_t load_addr = LLDB_INVALID_ADDRESS;
+  ProcessAddress load_addr;
   addr_t file_addr = LLDB_INVALID_ADDRESS;
   Address resolved_addr;
   if (!fixed_addr.IsSectionOffset()) {
@@ -2239,10 +2248,10 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
   }
 
   if (ProcessIsValid()) {
-    if (load_addr == LLDB_INVALID_ADDRESS)
-      load_addr = resolved_addr.GetLoadAddress(this);
+    if (load_addr.GetValue() == LLDB_INVALID_ADDRESS)
+      load_addr = resolved_addr.GetProcessAddress(this);
 
-    if (load_addr == LLDB_INVALID_ADDRESS) {
+    if (load_addr.GetValue() == LLDB_INVALID_ADDRESS) {
       ModuleSP addr_module_sp(resolved_addr.GetModule());
       if (addr_module_sp && addr_module_sp->GetFileSpec())
         error = Status::FromErrorStringWithFormatv(
@@ -2257,17 +2266,17 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
         if (error.Success()) {
           if (bytes_read == 0)
             error = Status::FromErrorStringWithFormat(
-                "read memory from 0x%" PRIx64 " failed", load_addr);
+                "read memory from 0x%" PRIx64 " failed", load_addr.GetValue());
           else
             error = Status::FromErrorStringWithFormat(
                 "only %" PRIu64 " of %" PRIu64
                 " bytes were read from memory at 0x%" PRIx64,
-                (uint64_t)bytes_read, (uint64_t)dst_len, load_addr);
+                (uint64_t)bytes_read, (uint64_t)dst_len, load_addr.GetValue());
         }
       }
       if (bytes_read) {
         if (load_addr_ptr)
-          *load_addr_ptr = load_addr;
+          *load_addr_ptr = load_addr.GetValue();
         if (did_read_live_memory)
           *did_read_live_memory = true;
         return bytes_read;
@@ -2305,7 +2314,6 @@ size_t Target::ReadCStringFromMemory(const Address &addr, std::string &out_str,
                                      Status &error, bool force_live_memory) {
   char buf[256];
   out_str.clear();
-  addr_t curr_addr = addr.GetLoadAddress(this);
   Address address(addr);
   while (true) {
     size_t length = ReadCStringFromMemory(address, buf, sizeof(buf), error,
@@ -2315,11 +2323,9 @@ size_t Target::ReadCStringFromMemory(const Address &addr, std::string &out_str,
     out_str.append(buf, length);
     // If we got "length - 1" bytes, we didn't get the whole C string, we need
     // to read some more characters
-    if (length == sizeof(buf) - 1)
-      curr_addr += length;
-    else
+    if (length != sizeof(buf) - 1)
       break;
-    address = Address(curr_addr);
+    address.Slide(length);
   }
   return out_str.size();
 }
@@ -2332,7 +2338,7 @@ size_t Target::ReadCStringFromMemory(const Address &addr, char *dst,
     result_error.Clear();
     // NULL out everything just to be safe
     memset(dst, 0, dst_max_len);
-    addr_t curr_addr = addr.GetLoadAddress(this);
+    addr_t curr_addr = addr.GetProcessAddress(this).GetValue();
     Address address(addr);
 
     // We could call m_process_sp->GetMemoryCacheLineSize() but I don't think
@@ -2367,7 +2373,7 @@ size_t Target::ReadCStringFromMemory(const Address &addr, char *dst,
       curr_dst += bytes_read;
       curr_addr += bytes_read;
       bytes_left -= bytes_read;
-      address = Address(curr_addr);
+      address.Slide(bytes_read);
     }
   } else {
     if (dst == nullptr)
@@ -2379,7 +2385,7 @@ size_t Target::ReadCStringFromMemory(const Address &addr, char *dst,
 }
 
 addr_t Target::GetReasonableReadSize(const Address &addr) {
-  addr_t load_addr = addr.GetLoadAddress(this);
+  addr_t load_addr = addr.GetProcessAddress(this).GetValue();
   if (load_addr != LLDB_INVALID_ADDRESS && m_process_sp) {
     // Avoid crossing cache line boundaries.
     addr_t cache_line_size = m_process_sp->GetMemoryCacheLineSize();
@@ -3094,7 +3100,7 @@ ExpressionResults Target::EvaluateExpression(
   return execution_results;
 }
 
-lldb::ExpressionVariableSP Target::GetPersistentVariable(ConstString name) {
+lldb::ExpressionVariableSP Target::GetPersistentVariable(llvm::StringRef name) {
   lldb::ExpressionVariableSP variable_sp;
   m_scratch_type_system_map.ForEach(
       [name, &variable_sp](TypeSystemSP type_system) -> bool {
@@ -3113,7 +3119,7 @@ lldb::ExpressionVariableSP Target::GetPersistentVariable(ConstString name) {
   return variable_sp;
 }
 
-lldb::addr_t Target::GetPersistentSymbol(ConstString name) {
+lldb::addr_t Target::GetPersistentSymbol(llvm::StringRef name) {
   lldb::addr_t address = LLDB_INVALID_ADDRESS;
 
   m_scratch_type_system_map.ForEach(
@@ -3451,19 +3457,17 @@ Target::RunStopHooksAtCurrentStop(llvm::ArrayRef<StopHookSP> active_hooks,
   // However, if this is the FIRST stop for this process, then we are in the
   // state where an attach or a core file load was completed without designating
   // a particular thread as responsible for the stop.  In that case, we do
-  // want to run the stop hooks, but do so just on one thread.
-  size_t num_exe_ctx = exc_ctx_with_reasons.size();
-  if (num_exe_ctx == 0) {
-    if (at_initial_stop && num_threads > 0) {
-      lldb::ThreadSP thread_to_use_sp = cur_threadlist.GetThreadAtIndex(0);
-      exc_ctx_with_reasons.emplace_back(
-          m_process_sp.get(), thread_to_use_sp.get(),
-          thread_to_use_sp->GetStackFrameAtIndex(0).get());
-      num_exe_ctx = 1;
-    } else {
+  // want to run the stop hooks, but only once, with an execution context that
+  // has the process but no thread or frame, since no thread is more relevant
+  // than the others. That's also the only execution context we can give for a
+  // process with no threads at all, such as a core file that only holds
+  // memory.
+  if (exc_ctx_with_reasons.empty()) {
+    if (!at_initial_stop)
       return StopHooksVote::Stop;
-    }
+    exc_ctx_with_reasons.emplace_back(m_process_sp.get());
   }
+  size_t num_exe_ctx = exc_ctx_with_reasons.size();
 
   m_latest_stop_hook_id = m_process_sp->GetModIDRef().GetLastNaturalStopID();
 
@@ -3635,8 +3639,9 @@ Status Target::Install(ProcessLaunchInfo *launch_info) {
   return error;
 }
 
-bool Target::ResolveLoadAddress(addr_t load_addr, Address &so_addr,
-                                uint32_t stop_id, bool allow_section_end) {
+bool Target::ResolveLoadAddress(const ProcessAddress &load_addr,
+                                Address &so_addr, uint32_t stop_id,
+                                bool allow_section_end) {
   return m_section_load_history.ResolveLoadAddress(stop_id, load_addr, so_addr,
                                                    allow_section_end);
 }
@@ -3647,12 +3652,13 @@ bool Target::ResolveFileAddress(lldb::addr_t file_addr,
 }
 
 bool Target::SetSectionLoadAddress(const SectionSP &section_sp,
-                                   addr_t new_section_load_addr,
+                                   const ProcessAddress &new_section_load_addr,
                                    bool warn_multiple) {
-  const addr_t old_section_load_addr =
+  const ProcessAddress old_section_load_addr =
       m_section_load_history.GetSectionLoadAddress(
           SectionLoadHistory::eStopIDNow, section_sp);
-  if (old_section_load_addr != new_section_load_addr) {
+  if (old_section_load_addr.GetSpaceAndValue() !=
+      new_section_load_addr.GetSpaceAndValue()) {
     uint32_t stop_id = 0;
     ProcessSP process_sp(GetProcessSP());
     if (process_sp)
@@ -3706,7 +3712,7 @@ bool Target::SetSectionUnloaded(const lldb::SectionSP &section_sp) {
 }
 
 bool Target::SetSectionUnloaded(const lldb::SectionSP &section_sp,
-                                addr_t load_addr) {
+                                const ProcessAddress &load_addr) {
   uint32_t stop_id = 0;
   ProcessSP process_sp(GetProcessSP());
   if (process_sp)
@@ -4359,6 +4365,12 @@ bool Target::StopHook::ExecutionContextPasses(const ExecutionContext &exc_ctx) {
   if (!specifier)
     return true;
 
+  // At an initial stop where no thread stopped for a reason, there's no thread
+  // or frame to match the specifier against, so a hook that filters on them
+  // doesn't run.
+  if (!exc_ctx.HasThreadScope())
+    return false;
+
   bool will_run = true;
   if (exc_ctx.GetFramePtr())
     will_run = GetSpecifier()->SymbolContextMatches(
@@ -4619,6 +4631,12 @@ bool Target::Hook::ExecutionContextPasses(const ExecutionContext &exc_ctx) {
   SymbolContextSpecifier *specifier = GetSCSpecifier();
   if (!specifier)
     return true;
+
+  // At an initial stop where no thread stopped for a reason, there's no thread
+  // or frame to match the specifier against, so a hook that filters on them
+  // doesn't run.
+  if (!exc_ctx.HasThreadScope())
+    return false;
 
   bool will_run = true;
   if (exc_ctx.GetFramePtr())
@@ -5384,27 +5402,6 @@ bool TargetProperties::GetInjectLocalVariables(
     ExecutionContext *exe_ctx) const {
   return GetExperimentalPropertyValue(ePropertyInjectLocalVars, exe_ctx)
       .value_or(true);
-}
-
-bool TargetProperties::GetUseDIL(ExecutionContext *exe_ctx) const {
-  const Property *exp_property =
-      m_collection_sp->GetPropertyAtIndex(ePropertyExperimental, exe_ctx);
-  OptionValueProperties *exp_values =
-      exp_property->GetValue()->GetAsProperties();
-  if (exp_values)
-    return exp_values->GetPropertyAtIndexAs<bool>(ePropertyUseDIL, exe_ctx)
-        .value_or(false);
-  else
-    return true;
-}
-
-void TargetProperties::SetUseDIL(ExecutionContext *exe_ctx, bool b) {
-  const Property *exp_property =
-      m_collection_sp->GetPropertyAtIndex(ePropertyExperimental, exe_ctx);
-  OptionValueProperties *exp_values =
-      exp_property->GetValue()->GetAsProperties();
-  if (exp_values)
-    exp_values->SetPropertyAtIndex(ePropertyUseDIL, true, exe_ctx);
 }
 
 bool TargetProperties::GetUseDILForCreatingValues() const {
@@ -6263,7 +6260,8 @@ void Target::ResetStatistics() { m_stats.Reset(*this); }
 
 bool Target::HasLoadedSections() { return !GetSectionLoadList().IsEmpty(); }
 
-lldb::addr_t Target::GetSectionLoadAddress(const lldb::SectionSP &section_sp) {
+ProcessAddress
+Target::GetSectionLoadAddress(const lldb::SectionSP &section_sp) {
   return GetSectionLoadList().GetSectionLoadAddress(section_sp);
 }
 

@@ -75,8 +75,9 @@ createTLOF(const Triple &TT, bool UseSmallSection) {
   return std::make_unique<MipsTargetObjectFile>(UseSmallSection);
 }
 
-static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
-  return RM.value_or(Reloc::Static);
+static Reloc::Model getEffectiveRelocModel(const Triple &TT,
+                                           std::optional<Reloc::Model> RM) {
+  return RM ? *RM : TT.getDefaultRelocModel();
 }
 
 // On function prologue, the stack is created by decrementing
@@ -92,7 +93,7 @@ MipsTargetMachine::MipsTargetMachine(const Target &T, const Triple &TT,
                                      CodeGenOptLevel OL, bool JIT,
                                      bool isLittle)
     : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options,
-                               getEffectiveRelocModel(RM),
+                               getEffectiveRelocModel(TT, RM),
                                getEffectiveCodeModel(CM, CodeModel::Small), OL),
       CLOpts(cl::LibraryOptionsContext::get<MipsOptions>(
           Options.MCOptions.LibraryOptions)),
@@ -154,6 +155,7 @@ MipsTargetMachine::getSubtargetImpl(const Function &F) const {
   Attrs.NoMicroMips = FnAttrs.getAttribute("nomicromips");
   Attrs.SoftFloat = FnAttrs.getAttribute("use-soft-float");
   Attrs.ABIName = getTargetABIName(*M);
+  Attrs.StackAlignOverride = M->getOverrideStackAlignment();
 
   if (const MipsSubtarget *ST = LastSubtarget.lookup(FnAttrs, M, Attrs))
     return ST;
@@ -186,11 +188,15 @@ MipsTargetMachine::getSubtargetImpl(const Function &F) const {
   if (softFloat)
     FS += FS.empty() ? "+soft-float" : ",+soft-float";
 
-  auto &I = SubtargetMap[CPU + FS + Attrs.ABIName.str()];
+  std::string Key = CPU + FS + Attrs.ABIName.str();
+  if (Attrs.StackAlignOverride)
+    Key += "+stackalign=" + utostr(Attrs.StackAlignOverride);
+
+  auto &I = SubtargetMap[Key];
   if (!I) {
-    I = std::make_unique<MipsSubtarget>(
-        TargetTriple, CPU, FS, Attrs.ABIName, isLittle, *this,
-        MaybeAlign(F.getParent()->getOverrideStackAlignment()));
+    I = std::make_unique<MipsSubtarget>(TargetTriple, CPU, FS, Attrs.ABIName,
+                                        isLittle, *this,
+                                        MaybeAlign(Attrs.StackAlignOverride));
   }
   LastSubtarget.set(FnAttrs, M, Attrs, I.get());
   return I.get();

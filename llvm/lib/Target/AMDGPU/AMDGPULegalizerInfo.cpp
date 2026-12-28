@@ -16,6 +16,7 @@
 #include "AMDGPU.h"
 #include "AMDGPUGlobalISelUtils.h"
 #include "AMDGPUInstrInfo.h"
+#include "AMDGPUMachineInstrs.h"
 #include "AMDGPUMemoryUtils.h"
 #include "AMDGPUTargetMachine.h"
 #include "SIInstrInfo.h"
@@ -338,7 +339,6 @@ constexpr LLT V3S64 = LLT::fixed_vector(3, 64);
 constexpr LLT V4S64 = LLT::fixed_vector(4, 64);
 constexpr LLT V5S64 = LLT::fixed_vector(5, 64);
 constexpr LLT V6S64 = LLT::fixed_vector(6, 64);
-constexpr LLT V7S64 = LLT::fixed_vector(7, 64);
 constexpr LLT V8S64 = LLT::fixed_vector(8, 64);
 constexpr LLT V16S64 = LLT::fixed_vector(16, 64);
 
@@ -355,14 +355,17 @@ constexpr std::initializer_list<LLT> AllS32Vectors = {
     V2S32, V3S32,  V4S32,  V5S32,  V6S32,  V7S32, V8S32,
     V9S32, V10S32, V11S32, V12S32, V16S32, V32S32};
 
+// V7S64 is deliberately absent: 448 bits has no register class (VReg_384 is
+// followed by VReg_512), so listing it here would make isRegisterClassType
+// claim a type that cannot be assigned a register.
 constexpr std::initializer_list<LLT> AllS64Vectors = {
-    V2S64, V3S64, V4S64, V5S64, V6S64, V7S64, V8S64, V16S64};
+    V2S64, V3S64, V4S64, V5S64, V6S64, V8S64, V16S64};
 
 constexpr std::initializer_list<LLT> AllVectors{
     V2S16,  V4S16,  V6S16,  V8S16,  V10S16, V12S16, V16S16, V2S128,
     V4S128, V2S32,  V3S32,  V4S32,  V5S32,  V6S32,  V7S32,  V8S32,
     V9S32,  V10S32, V11S32, V12S32, V16S32, V32S32, V2S64,  V3S64,
-    V4S64,  V5S64,  V6S64,  V7S64,  V8S64,  V16S64};
+    V4S64,  V5S64,  V6S64,  V8S64,  V16S64};
 
 // Checks whether a type is in the list of legal register types.
 static bool isRegisterClassType(const GCNSubtarget &ST, LLT Ty) {
@@ -446,6 +449,10 @@ static bool isLoadStoreSizeLegal(const GCNSubtarget &ST,
 
   // All of these need to be custom lowered to cast the pointer operand.
   if (AS == AMDGPUAS::CONSTANT_ADDRESS_32BIT)
+    return false;
+
+  // Never plain-legal; custom-lowered to G_AMDGPU_REG_LOAD/STORE.
+  if (AS == AMDGPUAS::VGPR)
     return false;
 
   // Do not handle extending vector loads.
@@ -545,6 +552,12 @@ static bool isLoadStoreLegal(const GCNSubtarget &ST, const LegalityQuery &Query)
   const LLT Ty = Query.Types[0];
   return isRegisterType(ST, Ty) && isLoadStoreSizeLegal(ST, Query) &&
          !hasBufferRsrcWorkaround(Ty) && !loadStoreBitcastWorkaround(ST, Ty);
+}
+
+// Whole-dword accesses only, for now.
+static bool isVGPRLoadStoreSizeSupported(unsigned MemSize, unsigned ValSize) {
+  return MemSize == ValSize && MemSize <= MaxRegisterSize &&
+         AMDGPUMI::VLoadStoreIdxInst::isSupportedBitWidth(MemSize);
 }
 
 /// Return true if a load or store of the type should be lowered with a bitcast
@@ -698,6 +711,7 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   const LLT RegionPtr = LLT::pointer(AMDGPUAS::REGION_ADDRESS, 32);
   const LLT FlatPtr = LLT::pointer(AMDGPUAS::FLAT_ADDRESS, 64);
   const LLT PrivatePtr = LLT::pointer(AMDGPUAS::PRIVATE_ADDRESS, 32);
+  const LLT VGPRPtr = LLT::pointer(AMDGPUAS::VGPR, 32);
   const LLT BufferFatPtr = LLT::pointer(AMDGPUAS::BUFFER_FAT_POINTER, 160);
   const LLT RsrcPtr = LLT::pointer(AMDGPUAS::BUFFER_RESOURCE, 128);
   const LLT BufferStridedPtr =
@@ -724,6 +738,8 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   const LLT I32 = LLT::integer(32);
   const LLT I64 = LLT::integer(64);
   const LLT V2I16 = LLT::fixed_vector(2, I16);
+  const LLT V4I16 = LLT::fixed_vector(4, I16);
+  const LLT V2I32 = LLT::fixed_vector(2, I32);
 
   getActionDefinitionsBuilder(G_BR).alwaysLegal();
 
@@ -896,7 +912,7 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   // Report legal for any types we can handle anywhere. For the cases only legal
   // on the SALU, RegBankSelect will be able to re-legalize.
   getActionDefinitionsBuilder({G_AND, G_OR, G_XOR})
-      .legalFor({S32, S1, S64, V2S32, S16, V2S16, V4S16})
+      .legalFor({I32, I1, I64, V2I32, I16, V2I16, V4I16})
       .clampScalar(0, S32, S64)
       .moreElementsIf(isSmallOddVector(0), oneMoreElement(0))
       .fewerElementsIf(
@@ -938,9 +954,14 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
       .moreElementsIf(isSmallOddVector(0), oneMoreElement(0))
       .clampScalarOrElt(0, S32, MaxScalar)
       .widenScalarToNextPow2(0, 32)
-      .clampMaxNumElements(0, S32, 16);
+      .clampMaxNumElements(0, S32, 16)
+      .scalarize(0);
 
-  getActionDefinitionsBuilder(G_FRAME_INDEX).legalFor({PrivatePtr});
+  // An alloca in the VGPR ("as memory") address space is diagnosed; see
+  // legalizeFrameIndexVGPR.
+  getActionDefinitionsBuilder(G_FRAME_INDEX)
+      .legalFor({PrivatePtr})
+      .customFor({VGPRPtr});
 
   // If the amount is divergent, we have to do a wave reduction to get the
   // maximum value, so this is expanded during RegBankSelect.
@@ -971,8 +992,12 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
       getActionDefinitionsBuilder({G_STRICT_FADD, G_STRICT_FMUL, G_STRICT_FMA})
           .legalFor({F32, F64});
   auto &TrigActions =
-      getActionDefinitionsBuilder({G_FSIN, G_FCOS}).customFor({F32, F64});
+      getActionDefinitionsBuilder({G_FSIN, G_FCOS}).customFor({F32});
   auto &FDIVActions = getActionDefinitionsBuilder(G_FDIV).customFor({F32, F64});
+
+  // There is no sincos instruction; always split it into separate sin and cos,
+  // which are then legalized by the rules for G_FSIN/G_FCOS above.
+  getActionDefinitionsBuilder(G_FSINCOS).scalarize(0).lower();
 
   if (ST.has16BitInsts()) {
     if (ST.hasVOP3PInsts()) {
@@ -1700,9 +1725,11 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
     // Constant 32-bit is handled by addrspacecasting the 32-bit pointer to
     // 64-bits.
     //
+    // VGPR accesses are always custom, to be lowered or diagnosed.
+    //
     // TODO: Should generalize bitcast action into coerce, which will also cover
     // inserting addrspacecasts.
-    Actions.customIf(typeIs(1, Constant32Ptr));
+    Actions.customIf(typeInSet(1, {Constant32Ptr, VGPRPtr}));
 
     // Turn any illegal element vectors into something easier to deal
     // with. These will ultimately produce 32-bit scalar shifts to extract the
@@ -1851,9 +1878,11 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   // Constant 32-bit is handled by addrspacecasting the 32-bit pointer to
   // 64-bits.
   //
+  // VGPR accesses are always custom, to be lowered or diagnosed.
+  //
   // TODO: Should generalize bitcast action into coerce, which will also cover
   // inserting addrspacecasts.
-  ExtLoads.customIf(typeIs(1, Constant32Ptr));
+  ExtLoads.customIf(typeInSet(1, {Constant32Ptr, VGPRPtr}));
 
   ExtLoads.narrowScalarIf(
       [](const LegalityQuery &Query) {
@@ -1866,17 +1895,24 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
           .widenScalarToNextPow2(0)
           .lower();
 
-  auto &Atomics = getActionDefinitionsBuilder(
-    {G_ATOMICRMW_XCHG, G_ATOMICRMW_ADD, G_ATOMICRMW_SUB,
-     G_ATOMICRMW_AND, G_ATOMICRMW_OR, G_ATOMICRMW_XOR,
-     G_ATOMICRMW_MAX, G_ATOMICRMW_MIN, G_ATOMICRMW_UMAX,
-     G_ATOMICRMW_UMIN, G_ATOMICRMW_UINC_WRAP, G_ATOMICRMW_UDEC_WRAP})
-    .legalFor({{S32, GlobalPtr}, {S32, LocalPtr},
-               {S64, GlobalPtr}, {S64, LocalPtr},
-               {S32, RegionPtr}, {S64, RegionPtr}});
-  if (ST.hasFlatAddressSpace()) {
-    Atomics.legalFor({{S32, FlatPtr}, {S64, FlatPtr}});
+  SmallVector<LLT, 4> AtomicPtrTys = {GlobalPtr, LocalPtr, RegionPtr};
+  if (ST.hasFlatAddressSpace())
+    AtomicPtrTys.push_back(FlatPtr);
+
+  auto &Xchg = getActionDefinitionsBuilder(G_ATOMICRMW_XCHG);
+  for (LLT PtrTy : AtomicPtrTys) {
+    Xchg.legalForCartesianProduct({S32, S64, V2S16, V2S32, V4S16}, {PtrTy})
+        .legalIf(all(typeIs(1, PtrTy),
+                     LegalityPredicates::any(isPointer(0), isPointerVector(0)),
+                     LegalityPredicates::any(sizeIs(0, 32), sizeIs(0, 64))));
   }
+
+  auto &Atomics = getActionDefinitionsBuilder(
+      {G_ATOMICRMW_ADD, G_ATOMICRMW_SUB, G_ATOMICRMW_AND, G_ATOMICRMW_OR,
+       G_ATOMICRMW_XOR, G_ATOMICRMW_MAX, G_ATOMICRMW_MIN, G_ATOMICRMW_UMAX,
+       G_ATOMICRMW_UMIN, G_ATOMICRMW_UINC_WRAP, G_ATOMICRMW_UDEC_WRAP});
+  for (LLT PtrTy : AtomicPtrTys)
+    Atomics.legalFor({{S32, PtrTy}, {S64, PtrTy}});
 
   auto &Atomics32 =
       getActionDefinitionsBuilder({G_ATOMICRMW_USUB_COND, G_ATOMICRMW_USUB_SAT})
@@ -2047,9 +2083,10 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
 
                      const unsigned TargetEltSize =
                          DstEltSize % 64 == 0 ? 64 : 32;
-                     return std::pair(VecTypeIdx,
-                                      LLT::fixed_vector(VecSize / TargetEltSize,
-                                                        TargetEltSize));
+                     return std::pair(
+                         VecTypeIdx,
+                         LLT::fixed_vector(VecSize / TargetEltSize,
+                                           LLT::integer(TargetEltSize)));
                    })
         .clampScalar(EltTypeIdx, S32, S64)
         .clampScalar(VecTypeIdx, S32, S64)
@@ -2363,6 +2400,8 @@ bool AMDGPULegalizerInfo::legalizeCustom(
   switch (MI.getOpcode()) {
   case TargetOpcode::G_ADDRSPACE_CAST:
     return legalizeAddrSpaceCast(MI, MRI, B);
+  case TargetOpcode::G_FRAME_INDEX:
+    return legalizeFrameIndexVGPR(MI, B);
   case TargetOpcode::G_INTRINSIC_ROUNDEVEN:
     return legalizeFroundeven(MI, MRI, B);
   case TargetOpcode::G_FCEIL:
@@ -2623,7 +2662,7 @@ bool AMDGPULegalizerInfo::legalizeAddrSpaceCast(
 
   if (SrcAS == AMDGPUAS::FLAT_ADDRESS &&
       (DestAS == AMDGPUAS::LOCAL_ADDRESS || DestAS == AMDGPUAS::BARRIER ||
-       DestAS == AMDGPUAS::PRIVATE_ADDRESS)) {
+       DestAS == AMDGPUAS::PRIVATE_ADDRESS || DestAS == AMDGPUAS::VGPR)) {
     auto castFlatToLocalOrPrivate = [&](const DstOp &Dst) -> Register {
       if (DestAS == AMDGPUAS::PRIVATE_ADDRESS &&
           ST.hasGloballyAddressableScratch()) {
@@ -2666,7 +2705,7 @@ bool AMDGPULegalizerInfo::legalizeAddrSpaceCast(
 
   if (DestAS == AMDGPUAS::FLAT_ADDRESS &&
       (SrcAS == AMDGPUAS::LOCAL_ADDRESS || SrcAS == AMDGPUAS::BARRIER ||
-       SrcAS == AMDGPUAS::PRIVATE_ADDRESS)) {
+       SrcAS == AMDGPUAS::PRIVATE_ADDRESS || SrcAS == AMDGPUAS::VGPR)) {
     auto castLocalOrPrivateToFlat = [&](const DstOp &Dst) -> Register {
       // Coerce the type of the low half of the result so we can use
       // merge_values.
@@ -3430,7 +3469,7 @@ bool AMDGPULegalizerInfo::legalizeGlobalValue(
     // We ignore the initializer for now and legalize it to allow selection.
     // The initializer will anyway get errored out during assembly emission.
     const SITargetLowering *TLI = ST.getTargetLowering();
-    if (!TLI->shouldUseLDSConstAddress(GV)) {
+    if (AS == AMDGPUAS::LOCAL_ADDRESS && !TLI->shouldUseLDSConstAddress(GV)) {
       MI.getOperand(1).setTargetFlags(SIInstrInfo::MO_ABS32_LO);
       return true; // Leave in place;
     }
@@ -3465,12 +3504,6 @@ bool AMDGPULegalizerInfo::legalizeGlobalValue(
   }
 
   const SITargetLowering *TLI = ST.getTargetLowering();
-
-  if (TLI->shouldEmitFixup(GV)) {
-    buildPCRelGlobalAddress(DstReg, Ty, B, GV, 0);
-    MI.eraseFromParent();
-    return true;
-  }
 
   if (TLI->shouldEmitPCReloc(GV)) {
     buildPCRelGlobalAddress(DstReg, Ty, B, GV, 0, SIInstrInfo::MO_REL32);
@@ -3508,6 +3541,157 @@ static LLT widenToNextPowerOf2(LLT Ty) {
   return Ty.changeElementSize(PowerOf2Ceil(Ty.getSizeInBits()));
 }
 
+// An alloca in the VGPR ("as memory") address space has no registers to live
+// in. Parallels SITargetLowering::lowerFrameIndex.
+bool AMDGPULegalizerInfo::legalizeFrameIndexVGPR(MachineInstr &MI,
+                                                 MachineIRBuilder &B) const {
+  MachineFunction &MF = B.getMF();
+  int FI = MI.getOperand(1).getIndex();
+  const AllocaInst *Alloca = MF.getFrameInfo().getObjectAllocation(FI);
+  assert(Alloca && Alloca->getAddressSpace() == AMDGPUAS::VGPR);
+
+  MF.getFunction().getContext().diagnose(DiagnosticInfoUnsupported(
+      MF.getFunction(),
+      "unsupported alloca in VGPR 'as memory' address space (13)",
+      Alloca->getDebugLoc()));
+  B.buildUndef(MI.getOperand(0));
+  MI.eraseFromParent();
+  return true;
+}
+
+// The widest part of a VGPR access of type \p Ty that a VGPR tuple holds, in
+// whole elements if \p Ty is a vector; failing that, one element of whole
+// dwords. No type if there is neither.
+static LLT getVGPRLoadStorePartType(LLT Ty) {
+  const unsigned EltSize = Ty.isVector() ? Ty.getScalarSizeInBits() : 32;
+  for (unsigned Size = std::min<unsigned>(Ty.getSizeInBits(), MaxRegisterSize);
+       Size >= 32; Size -= 32) {
+    if (Size % EltSize != 0 ||
+        !AMDGPUMI::VLoadStoreIdxInst::isSupportedBitWidth(Size))
+      continue;
+    if (!Ty.isVector())
+      return Ty.changeElementSize(Size);
+    return LLT::scalarOrVector(ElementCount::getFixed(Size / EltSize),
+                               Ty.getElementType());
+  }
+  if (EltSize % 32 == 0)
+    return Ty.getElementType();
+  return LLT();
+}
+
+/// Lower a whole-dword load or store on AMDGPUAS::VGPR into
+/// G_AMDGPU_REG_LOAD / G_AMDGPU_REG_STORE. Parallels
+/// SITargetLowering::lowerLoadStoreVGPR.
+static bool lowerLoadStoreVGPR(LegalizerHelper &Helper, GLoadStore &LdSt) {
+  MachineIRBuilder &B = Helper.MIRBuilder;
+  MachineRegisterInfo &MRI = *B.getMRI();
+  MachineMemOperand &MMO = LdSt.getMMO();
+
+  const bool IsStore = isa<GStore>(LdSt);
+  Register ValReg = LdSt.getReg(0);
+  Register PtrReg = LdSt.getPointerReg();
+
+  const LLT ValTy = MRI.getType(ValReg);
+  const unsigned ValSize = ValTy.getSizeInBits();
+  const LLT I32 = LLT::integer(32);
+
+  // The combiner turns a masked or sign-extended whole-dword load into an
+  // extending load of its low bits. Load the dword back and extend it in
+  // registers; a load that really is sub-dword gets the checks below.
+  auto *ExtLoad = dyn_cast<GExtLoad>(&LdSt);
+  if (ExtLoad && MMO.getMemoryType().isScalar()) {
+    const unsigned MemSize = MMO.getMemoryType().getSizeInBits();
+    LLT LoadTy = LLT::integer(MemSize);
+    if (MemSize < 32 && LdSt.getAlign() >= Align(4))
+      LoadTy = I32;
+    Register Loaded = B.buildLoadFromOffset(LoadTy, PtrReg, MMO, 0).getReg(0);
+    const bool IsSigned = isa<GSExtLoad>(ExtLoad);
+    if (LoadTy.getSizeInBits() != MemSize) {
+      Loaded = IsSigned ? B.buildSExtInReg(LoadTy, Loaded, MemSize).getReg(0)
+                        : B.buildZExtInReg(LoadTy, Loaded, MemSize).getReg(0);
+    }
+    if (IsSigned)
+      B.buildSExtOrTrunc(ValReg, Loaded);
+    else
+      B.buildZExtOrTrunc(ValReg, Loaded);
+    LdSt.eraseFromParent();
+    return true;
+  }
+
+  // The index is the pointer >> 2, so an under-aligned access would silently
+  // reach the containing dword.
+  const unsigned MemSize = MMO.getMemoryType().getSizeInBits();
+  if (MemSize != ValSize || MemSize % 32 != 0 || LdSt.getAlign() < Align(4)) {
+    const Function &F = B.getMF().getFunction();
+    F.getContext().diagnose(DiagnosticInfoUnsupported(
+        F,
+        "unsupported access of VGPR 'as memory' address space (13); only "
+        "dword-aligned whole-dword loads and stores are implemented",
+        LdSt.getDebugLoc()));
+    if (!IsStore)
+      B.buildUndef(ValReg);
+    LdSt.eraseFromParent();
+    return true;
+  }
+
+  // A width no VGPR tuple has is split, the widest part first, and each part is
+  // legalized again. When there is no part, the access is first made one of
+  // <N x i32>.
+  if (!isVGPRLoadStoreSizeSupported(MemSize, ValSize)) {
+    LLT PartTy = getVGPRLoadStorePartType(ValTy);
+    LegalizerHelper::LegalizeResult Res =
+        PartTy.isValid()
+            ? Helper.reduceLoadStoreWidth(LdSt, 0, PartTy)
+            : Helper.bitcast(LdSt, 0, LLT::fixed_vector(ValSize / 32, I32));
+    return Res == LegalizerHelper::Legalized;
+  }
+
+  const MachineInstrBuilder PtrAsInt = B.buildPtrToInt(I32, PtrReg);
+  const MachineInstrBuilder Index =
+      B.buildLShr(I32, PtrAsInt, B.buildConstant(I32, 2));
+
+  // Pointers go through integers: a scalar pointer cannot be bitcast, and not
+  // every pointer type has a selection pattern.
+  LLT IntTy = ValTy;
+  if (ValTy.isPointerOrPointerVector())
+    IntTy = ValTy.changeElementType(LLT::integer(ValTy.getScalarSizeInBits()));
+
+  // Normalize to i32 / <N x i32> so a selection pattern exists (e.g. v4i8).
+  LLT RegTy = IntTy;
+  if (IntTy.getScalarSizeInBits() != 32) {
+    unsigned NumDwords = ValSize / 32;
+    RegTy = NumDwords == 1 ? I32 : LLT::fixed_vector(NumDwords, I32);
+  }
+
+  if (IsStore) {
+    Register Value = ValReg;
+    if (IntTy != ValTy)
+      Value = B.buildPtrToInt(IntTy, Value).getReg(0);
+    if (RegTy != IntTy)
+      Value = B.buildBitcast(RegTy, Value).getReg(0);
+    B.buildInstr(AMDGPU::G_AMDGPU_REG_STORE, {}, {Value, Index.getReg(0)})
+        .addMemOperand(&MMO);
+  } else if (RegTy == ValTy) {
+    B.buildInstr(AMDGPU::G_AMDGPU_REG_LOAD, {ValReg}, {Index.getReg(0)})
+        .addMemOperand(&MMO);
+  } else {
+    Register Result =
+        B.buildInstr(AMDGPU::G_AMDGPU_REG_LOAD, {RegTy}, {Index.getReg(0)})
+            .addMemOperand(&MMO)
+            .getReg(0);
+    if (IntTy == ValTy) {
+      B.buildBitcast(ValReg, Result);
+    } else {
+      if (RegTy != IntTy)
+        Result = B.buildBitcast(IntTy, Result).getReg(0);
+      B.buildIntToPtr(ValReg, Result);
+    }
+  }
+
+  LdSt.eraseFromParent();
+  return true;
+}
+
 bool AMDGPULegalizerInfo::legalizeLoad(LegalizerHelper &Helper,
                                        MachineInstr &MI) const {
   MachineIRBuilder &B = Helper.MIRBuilder;
@@ -3528,6 +3712,9 @@ bool AMDGPULegalizerInfo::legalizeLoad(LegalizerHelper &Helper,
     return true;
   }
 
+  if (AddrSpace == AMDGPUAS::VGPR && isa<GExtLoad>(MI))
+    return lowerLoadStoreVGPR(Helper, cast<GLoadStore>(MI));
+
   if (MI.getOpcode() != AMDGPU::G_LOAD)
     return false;
 
@@ -3540,6 +3727,9 @@ bool AMDGPULegalizerInfo::legalizeLoad(LegalizerHelper &Helper,
     Observer.changedInstr(MI);
     return true;
   }
+
+  if (AddrSpace == AMDGPUAS::VGPR)
+    return lowerLoadStoreVGPR(Helper, cast<GLoadStore>(MI));
 
   MachineMemOperand *MMO = *MI.memoperands_begin();
   const unsigned ValSize = ValTy.getSizeInBits();
@@ -3613,6 +3803,10 @@ bool AMDGPULegalizerInfo::legalizeStore(LegalizerHelper &Helper,
     Observer.changedInstr(MI);
     return true;
   }
+
+  if (MRI.getType(MI.getOperand(1).getReg()).getAddressSpace() ==
+      AMDGPUAS::VGPR)
+    return lowerLoadStoreVGPR(Helper, cast<GLoadStore>(MI));
   return false;
 }
 
@@ -3711,6 +3905,48 @@ static bool needsDenormHandlingF32(const MachineFunction &MF, Register Src,
   return !valueIsKnownNeverF32Denorm(MF.getRegInfo(), Src) &&
          MF.getDenormalMode(APFloat::IEEEsingle()).Input !=
              DenormalMode::PreserveSign;
+}
+
+/// Return a lower bound on the finite values \p Src can take.
+static std::optional<float> getKnownFiniteMinF32(const MachineRegisterInfo &MRI,
+                                                 Register Src) {
+  const MachineInstr *DefMI = MRI.getVRegDef(Src);
+  switch (DefMI->getOpcode()) {
+  case TargetOpcode::G_INTRINSIC: {
+    switch (cast<GIntrinsic>(DefMI)->getIntrinsicID()) {
+    case Intrinsic::amdgcn_frexp_mant:
+      return -1.0f;
+    case Intrinsic::amdgcn_exp2:
+    case Intrinsic::amdgcn_sqrt:
+      return 0.0f;
+    case Intrinsic::amdgcn_log:
+      // Denormal inputs are flushed.
+      return -126.0f;
+    default:
+      return std::nullopt;
+    }
+  }
+  case TargetOpcode::G_FSQRT:
+    return 0.0f;
+  case TargetOpcode::G_FFREXP:
+    if (DefMI->getOperand(0).getReg() == Src)
+      return -1.0f;
+    return std::nullopt;
+  default:
+    return std::nullopt;
+  }
+}
+
+/// Return true if an exp lowering which needs to handle denormal results for
+/// inputs less than \p Threshold needs to handle them for \p Src.
+static bool needsExpDenormHandlingF32(const MachineFunction &MF, Register Src,
+                                      float Threshold) {
+  // The handling is useless if denormal results are flushed anyway.
+  if (MF.getDenormalMode(APFloat::IEEEsingle()).outputsAreZero())
+    return false;
+
+  std::optional<float> Min = getKnownFiniteMinF32(MF.getRegInfo(), Src);
+  return !Min || *Min < Threshold;
 }
 
 std::pair<Register, Register>
@@ -3964,7 +4200,12 @@ bool AMDGPULegalizerInfo::legalizeFExp2(MachineInstr &MI,
 
   assert(Ty == F32);
 
-  if (!needsDenormHandlingF32(B.getMF(), Src, Flags)) {
+  // bool needs_scaling = x < -0x1.f80000p+6f;
+  // v_exp_f32(x + (s ? 0x1.0p+6f : 0.0f)) * (s ? 0x1.0p-64f : 1.0f);
+
+  // -nextafter(128.0, -1)
+  const float RangeCheck = -0x1.f80000p+6f;
+  if (!needsExpDenormHandlingF32(B.getMF(), Src, RangeCheck)) {
     B.buildIntrinsic(Intrinsic::amdgcn_exp2, ArrayRef<Register>{Dst})
         .addUse(Src)
         .setMIFlags(Flags);
@@ -3972,11 +4213,7 @@ bool AMDGPULegalizerInfo::legalizeFExp2(MachineInstr &MI,
     return true;
   }
 
-  // bool needs_scaling = x < -0x1.f80000p+6f;
-  // v_exp_f32(x + (s ? 0x1.0p+6f : 0.0f)) * (s ? 0x1.0p-64f : 1.0f);
-
-  // -nextafter(128.0, -1)
-  auto RangeCheckConst = B.buildFConstant(Ty, -0x1.f80000p+6f);
+  auto RangeCheckConst = B.buildFConstant(Ty, RangeCheck);
   auto NeedsScaling = B.buildFCmp(CmpInst::FCMP_OLT, LLT::scalar(1), Src,
                                   RangeCheckConst, Flags);
 
@@ -4027,11 +4264,12 @@ bool AMDGPULegalizerInfo::legalizeFExpUnsafe(MachineIRBuilder &B, Register Dst,
                                              Register X, unsigned Flags) const {
   LLT Ty = B.getMRI()->getType(Dst);
 
-  if (Ty != F32 || !needsDenormHandlingF32(B.getMF(), X, Flags)) {
+  const float ScaleThreshold = -0x1.5d58a0p+6f;
+  if (Ty != F32 || !needsExpDenormHandlingF32(B.getMF(), X, ScaleThreshold)) {
     return legalizeFExpUnsafeImpl(B, Dst, X, Flags, /*IsExp10=*/false);
   }
 
-  auto Threshold = B.buildFConstant(Ty, -0x1.5d58a0p+6f);
+  auto Threshold = B.buildFConstant(Ty, ScaleThreshold);
   auto NeedsScaling =
       B.buildFCmp(CmpInst::FCMP_OLT, LLT::scalar(1), X, Threshold, Flags);
   auto ScaleOffset = B.buildFConstant(Ty, 0x1.0p+6f);
@@ -4056,7 +4294,8 @@ bool AMDGPULegalizerInfo::legalizeFExp10Unsafe(MachineIRBuilder &B,
                                                unsigned Flags) const {
   LLT Ty = B.getMRI()->getType(Dst);
 
-  if (Ty != F32 || !needsDenormHandlingF32(B.getMF(), X, Flags)) {
+  const float ScaleThreshold = -0x1.2f7030p+5f;
+  if (Ty != F32 || !needsExpDenormHandlingF32(B.getMF(), X, ScaleThreshold)) {
     // exp2(x * 0x1.a92000p+1f) * exp2(x * 0x1.4f0978p-11f);
     auto K0 = B.buildFConstant(Ty, 0x1.a92000p+1f);
     auto K1 = B.buildFConstant(Ty, 0x1.4f0978p-11f);
@@ -4075,7 +4314,7 @@ bool AMDGPULegalizerInfo::legalizeFExp10Unsafe(MachineIRBuilder &B,
   //        exp2(x * 0x1.4f0978p-11f) *
   //        (s ? 0x1.9f623ep-107f : 1.0f);
 
-  auto Threshold = B.buildFConstant(Ty, -0x1.2f7030p+5f);
+  auto Threshold = B.buildFConstant(Ty, ScaleThreshold);
   auto NeedsScaling =
       B.buildFCmp(CmpInst::FCMP_OLT, LLT::scalar(1), X, Threshold);
 
@@ -4237,7 +4476,7 @@ bool AMDGPULegalizerInfo::legalizeFExp(MachineInstr &MI,
   assert(Ty == F32);
 
   // TODO: Interpret allowApproxFunc as ignoring DAZ. This is currently copying
-  // library behavior. Also, is known-not-daz source sufficient?
+  // library behavior.
   if (allowApproxFunc(MF, Flags)) {
     IsExp10 ? legalizeFExp10Unsafe(B, Dst, X, Flags)
             : legalizeFExpUnsafe(B, Dst, X, Flags);
@@ -4982,6 +5221,19 @@ void AMDGPULegalizerInfo::buildLoadInputValue(Register DstReg,
   }
 }
 
+// Read the cluster ID field of IB_STS2. It is 0 if and only if clusters are
+// disabled.
+static Register readClusterIdField(MachineIRBuilder &B) {
+  using namespace AMDGPU::Hwreg;
+  MachineRegisterInfo &MRI = *B.getMRI();
+  Register ClusterId = MRI.createGenericVirtualRegister(LLT::integer(32));
+  MRI.setRegClass(ClusterId, &AMDGPU::SReg_32RegClass);
+  B.buildInstr(AMDGPU::S_GETREG_B32_const)
+      .addDef(ClusterId)
+      .addImm(HwregEncoding::encode(ID_IB_STS2, 6, 4));
+  return ClusterId;
+}
+
 bool AMDGPULegalizerInfo::legalizeWorkGroupId(
     MachineInstr &MI, MachineIRBuilder &B,
     AMDGPUFunctionArgInfo::PreloadedValue WorkGroupIdPV,
@@ -5031,13 +5283,7 @@ bool AMDGPULegalizerInfo::legalizeWorkGroupId(
     return true;
   }
   case AMDGPU::ClusterDimsAttr::Kind::Unknown: {
-    using namespace AMDGPU::Hwreg;
-    unsigned ClusterIdField = HwregEncoding::encode(ID_IB_STS2, 6, 4);
-    Register ClusterId = MRI.createGenericVirtualRegister(I32);
-    MRI.setRegClass(ClusterId, &AMDGPU::SReg_32RegClass);
-    B.buildInstr(AMDGPU::S_GETREG_B32_const)
-        .addDef(ClusterId)
-        .addImm(ClusterIdField);
+    Register ClusterId = readClusterIdField(B);
     auto Zero = B.buildConstant(I32, 0);
     auto NoClusters =
         B.buildICmp(CmpInst::ICMP_EQ, LLT::scalar(1), ClusterId, Zero);
@@ -5048,6 +5294,44 @@ bool AMDGPULegalizerInfo::legalizeWorkGroupId(
   }
 
   llvm_unreachable("nothing should reach here");
+}
+
+bool AMDGPULegalizerInfo::legalizeClusterWorkGroupValue(
+    MachineInstr &MI, MachineIRBuilder &B,
+    AMDGPUFunctionArgInfo::PreloadedValue PV) const {
+  if (!ST.hasClusters())
+    return false;
+
+  // TTMP6 holds these values only if cluster is enabled. The programming model
+  // treats a launch without clusters as an implicit 1x1x1 cluster, so all of
+  // these values are 0.
+  Register DstReg = MI.getOperand(0).getReg();
+  const SIMachineFunctionInfo *MFI = B.getMF().getInfo<SIMachineFunctionInfo>();
+  switch (MFI->getClusterDims().getKind()) {
+  case AMDGPU::ClusterDimsAttr::Kind::FixedDims:
+  case AMDGPU::ClusterDimsAttr::Kind::VariableDims:
+    if (!loadInputValue(DstReg, B, PV))
+      return false;
+    break;
+  case AMDGPU::ClusterDimsAttr::Kind::NoCluster:
+    B.buildConstant(DstReg, 0);
+    break;
+  case AMDGPU::ClusterDimsAttr::Kind::Unknown: {
+    const LLT I32 = LLT::integer(32);
+    Register Value = B.getMRI()->createGenericVirtualRegister(I32);
+    if (!loadInputValue(Value, B, PV))
+      return false;
+    Register ClusterId = readClusterIdField(B);
+    auto Zero = B.buildConstant(I32, 0);
+    auto NoClusters =
+        B.buildICmp(CmpInst::ICMP_EQ, LLT::integer(1), ClusterId, Zero);
+    B.buildSelect(DstReg, NoClusters, Zero, Value);
+    break;
+  }
+  }
+
+  MI.eraseFromParent();
+  return true;
 }
 
 bool AMDGPULegalizerInfo::loadInputValue(
@@ -5154,6 +5438,10 @@ bool AMDGPULegalizerInfo::loadInputValue(
       ArgTy = LLT::integer(32);
       break;
     case AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_FLAT_ID:
+      if (HasFixedDims) {
+        const std::array<unsigned, 3> &Dims = ClusterDims.getDims();
+        return LoadConstant(Dims[0] * Dims[1] * Dims[2] - 1);
+      }
       Arg = &ClusterWorkGroupMaxFlatID;
       ArgRC = &AMDGPU::SReg_32RegClass;
       ArgTy = LLT::integer(32);
@@ -5641,12 +5929,12 @@ bool AMDGPULegalizerInfo::legalizeFastUnsafeFDIV(MachineInstr &MI,
       return true;
     }
 
-    // -1 / x -> RCP( FNEG(x) )
+    // -1 / x -> FNEG( RCP(x) )
     if (CLHS->isMinusOne()) {
-      auto FNeg = B.buildFNeg(ResTy, RHS, Flags);
-      B.buildIntrinsic(Intrinsic::amdgcn_rcp, Res)
-          .addUse(FNeg.getReg(0))
-          .setMIFlags(Flags);
+      auto RCP = B.buildIntrinsic(Intrinsic::amdgcn_rcp, {ResTy})
+                     .addUse(RHS)
+                     .setMIFlags(Flags);
+      B.buildFNeg(Res, RCP, Flags);
 
       MI.eraseFromParent();
       return true;
@@ -6595,9 +6883,12 @@ bool AMDGPULegalizerInfo::legalizeIsAddrSpace(MachineInstr &MI,
 // The raw.(t)buffer and struct.(t)buffer intrinsics have two offset args:
 // offset (the offset that is included in bounds checking and swizzling, to be
 // split between the instruction's voffset and immoffset fields) and soffset
-// (the offset that is excluded from bounds checking and swizzling, to go in
-// the instruction's soffset field).  This function takes the first kind of
-// offset and figures out how to split it between voffset and immoffset.
+// (the offset that goes in the instruction's soffset field). In GFX9 raw mode,
+// the address is out of bounds if:
+//   zext(voffset) + immoffset >= usub_sat(num_records, soffset)
+// The addition is 33-bit and the comparison is unsigned; usub_sat is unsigned
+// subtraction clamped at zero. This function splits the first kind of offset
+// between voffset and immoffset.
 std::pair<Register, unsigned>
 AMDGPULegalizerInfo::splitBufferOffsets(MachineIRBuilder &B,
                                         Register OrigOffset) const {
@@ -7880,7 +8171,8 @@ bool AMDGPULegalizerInfo::legalizeTrapEndpgm(LegalizerHelper &Helper,
   MachineBasicBlock &BB = B.getMBB();
   MachineFunction *MF = BB.getParent();
 
-  if (BB.succ_empty() && std::next(MI.getIterator()) == BB.end()) {
+  if (BB.succ_empty() && next_nodbg(MachineBasicBlock::iterator(MI), BB.end(),
+                                    /*SkipPseudoOp=*/false) == BB.end()) {
     BuildMI(BB, BB.end(), DL, B.getTII().get(AMDGPU::S_ENDPGM))
       .addImm(0);
     MI.eraseFromParent();
@@ -8240,17 +8532,19 @@ bool AMDGPULegalizerInfo::legalizeStackSave(MachineInstr &MI,
   return true;
 }
 
-bool AMDGPULegalizerInfo::legalizeWaveID(MachineInstr &MI,
-                                         MachineIRBuilder &B) const {
-  // With architected SGPRs, waveIDinGroup is in TTMP8[29:25].
+bool AMDGPULegalizerInfo::legalizeArchitectedSGPRRead(MachineInstr &MI,
+                                                      MachineIRBuilder &B,
+                                                      Register Reg,
+                                                      unsigned LowBit,
+                                                      unsigned Width) const {
   if (!ST.hasArchitectedSGPRs())
     return false;
   LLT I32 = LLT::integer(32);
   Register DstReg = MI.getOperand(0).getReg();
-  auto TTMP8 = B.buildCopy(I32, Register(AMDGPU::TTMP8));
-  auto LSB = B.buildConstant(I32, 25);
-  auto Width = B.buildConstant(I32, 5);
-  B.buildUbfx(DstReg, TTMP8, LSB, Width);
+  auto ArchReg = B.buildCopy(I32, Reg);
+  auto LSBConst = B.buildConstant(I32, LowBit);
+  auto WidthConst = B.buildConstant(I32, Width);
+  B.buildUbfx(DstReg, ArchReg, LSBConst, WidthConst);
   MI.eraseFromParent();
   return true;
 }
@@ -8559,39 +8853,33 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
            legalizePreloadedArgIntrin(MI, MRI, B,
                                       AMDGPUFunctionArgInfo::WORKGROUP_ID_Z);
   case Intrinsic::amdgcn_cluster_workgroup_id_x:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_ID_X);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_ID_X);
   case Intrinsic::amdgcn_cluster_workgroup_id_y:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_ID_Y);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_ID_Y);
   case Intrinsic::amdgcn_cluster_workgroup_id_z:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_ID_Z);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_ID_Z);
   case Intrinsic::amdgcn_cluster_workgroup_flat_id:
     return ST.hasClusters() &&
            legalizeConstHwRegRead(MI, B, AMDGPU::Hwreg::ID_IB_STS2, 21, 4);
   case Intrinsic::amdgcn_cluster_workgroup_max_id_x:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_ID_X);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_ID_X);
   case Intrinsic::amdgcn_cluster_workgroup_max_id_y:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_ID_Y);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_ID_Y);
   case Intrinsic::amdgcn_cluster_workgroup_max_id_z:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_ID_Z);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_ID_Z);
   case Intrinsic::amdgcn_cluster_workgroup_max_flat_id:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B,
-               AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_FLAT_ID);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_FLAT_ID);
   case Intrinsic::amdgcn_wave_id:
-    return legalizeWaveID(MI, B);
+    return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 25, 5);
+  case Intrinsic::amdgcn_dispatch_index:
+    return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 0, 25);
   case Intrinsic::amdgcn_lds_kernel_id:
     return legalizePreloadedArgIntrin(MI, MRI, B,
                                       AMDGPUFunctionArgInfo::LDS_KERNEL_ID);
@@ -8801,6 +9089,38 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
         .addMemOperand(*MI.memoperands_begin());
     MI.eraseFromParent();
     return true;
+  case Intrinsic::amdgcn_global_load_async_to_lds_b8:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b32:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b64:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b128:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b8:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b32:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b64:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b128:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b8:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b32:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b64:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b128: {
+    // The LDS address gets only the low 16 bits of the instruction offset,
+    // so fold any other offset into both addresses.
+    int64_t Offset = MI.getOperand(3).getImm();
+    if (isUInt<16>(Offset))
+      return true;
+    B.setInstrAndDebugLoc(MI);
+    Register NewPtrs[2];
+    for (unsigned I : {0, 1}) {
+      Register Ptr = MI.getOperand(I + 1).getReg();
+      LLT PtrTy = MRI.getType(Ptr);
+      auto Off = B.buildConstant(LLT::integer(PtrTy.getSizeInBits()), Offset);
+      NewPtrs[I] = B.buildPtrAdd(PtrTy, Ptr, Off).getReg(0);
+    }
+    Helper.Observer.changingInstr(MI);
+    MI.getOperand(1).setReg(NewPtrs[0]);
+    MI.getOperand(2).setReg(NewPtrs[1]);
+    MI.getOperand(3).setImm(0);
+    Helper.Observer.changedInstr(MI);
+    return true;
+  }
   default: {
     if (const AMDGPU::ImageDimIntrinsicInfo *ImageDimIntr =
             AMDGPU::getImageDimIntrinsicInfo(IntrID))

@@ -414,9 +414,8 @@ static LogicalResult promoteSingleIterReductionLoop(AffineForOp forOp,
   AffineForOp newLoop =
       cast<AffineForOp>(*parentForOp.replaceWithAdditionalYields(
           rewriter, forOp.getInits(), /*replaceInitOperandUsesInLoop=*/false,
-          [&](OpBuilder &b, Location loc, ArrayRef<BlockArgument> newBbArgs) {
-            return newOperands;
-          }));
+          [&](OpBuilder &b, Location loc, ArrayRef<BlockArgument> newBbArgs)
+              -> SmallVector<Value> { return std::move(newOperands); }));
 
   // For sibling-fusion users, collect operations that use the results of the
   // `forOp` outside the new parent loop that has absorbed all its iter args
@@ -637,7 +636,7 @@ bool mlir::affine::getFusionComputeCost(AffineForOp srcForOp,
   if (storeLoadFwdGuaranteed) {
     // Subtract from operation count the loads/store we expect load/store
     // forwarding to remove.
-    unsigned storeCount = 0;
+    int64_t storeCount = 0;
     llvm::SmallDenseSet<Value, 4> storeMemrefs;
     srcForOp.walk([&](AffineWriteOpInterface storeOp) {
       storeMemrefs.insert(storeOp.getMemRef());
