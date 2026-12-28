@@ -166,6 +166,10 @@ class X86FixupSetCCPass : public OptionalPassInfoMixin<X86FixupSetCCPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86FixupSetCCLegacyPass();
@@ -431,9 +435,11 @@ public:
 
 FunctionPass *createX86LowerAMXTypeLegacyPass();
 
-// Suppresses APX features for relocations for supporting older linkers.
+/// Suppresses APX features for relocations for supporting older linkers.
+/// Required, not optional: it is needed for correctness, so it must also run
+/// on optnone functions.
 class X86SuppressAPXForRelocationPass
-    : public OptionalPassInfoMixin<X86SuppressAPXForRelocationPass> {
+    : public RequiredPassInfoMixin<X86SuppressAPXForRelocationPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
