@@ -174,6 +174,7 @@ struct data {{
 }};
 
 /// The data for UTF-8.
+// clang-format off
 std::array<data<char>, {0}> data_utf8 = {{{{
 {1}}}}};
 
@@ -193,6 +194,7 @@ std::array<data<wchar_t>, {0}> data_utf16 = {{{{
 /// values.
 std::array<data<wchar_t>, {0}> data_utf32 = {{{{
 {3}}}}};
+// clang-format on
 #endif // TEST_HAS_NO_WIDE_CHARACTERS
 
 #endif // LIBCXX_TEST_STD_UTILITIES_FORMAT_FORMAT_STRING_FORMAT_STRING_STD_EXTENDED_GRAPHEME_CLUSTER_H"""
