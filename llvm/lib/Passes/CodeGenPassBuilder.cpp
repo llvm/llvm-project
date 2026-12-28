@@ -21,6 +21,7 @@
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/AsmPrinterAnalysis.h"
 #include "llvm/CodeGen/BBSections.h"
+#include "llvm/CodeGen/BasicBlockPathCloning.h"
 #include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
 #include "llvm/CodeGen/BranchFoldingPass.h"
 #include "llvm/CodeGen/CFIFixup.h"
@@ -834,9 +835,12 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
       TM.getBBSectionsType() != llvm::BasicBlockSection::None ||
       SplitFunctionsWithPGO;
   if (RunBBSections) {
-    if (TM.getBBSectionsType() == llvm::BasicBlockSection::List &&
-        !Opt.BasicBlockSectionMatchInfer)
-      addMachineFunctionPass(InsertCodePrefetchPass(), PMW);
+    if (TM.getBBSectionsType() == llvm::BasicBlockSection::List) {
+      if (!Opt.BasicBlockSectionMatchInfer || Opt.PropellerMatchBBID)
+        addMachineFunctionPass(BasicBlockPathCloningPass(), PMW);
+      if (!Opt.BasicBlockSectionMatchInfer)
+        addMachineFunctionPass(InsertCodePrefetchPass(), PMW);
+    }
     addMachineFunctionPass(BBSectionsPass(SplitFunctionsWithPGO), PMW);
   }
 
