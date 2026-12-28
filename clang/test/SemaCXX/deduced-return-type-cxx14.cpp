@@ -398,6 +398,9 @@ namespace ExplicitInstantiationDecl {
   template<typename T> auto f(T t) { return t; }
   extern template auto f(int);
   int (*p)(int) = f;
+
+  // GH49095: Explicit instantiation definition after a soft instantiation.
+  template auto f(int);
 }
 namespace MemberTemplatesWithDeduction {
   struct M {

@@ -1,15 +1,15 @@
 ; RUN: llc -enable-new-pm -mtriple=powerpc64 -O0 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O0
+; RUN:   | FileCheck %s --check-prefixes=O0,O0-PIC
 ; RUN: llc -enable-new-pm -mtriple=powerpc64 -O3 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O3
+; RUN:   | FileCheck %s --check-prefixes=O3,O3-PIC
 ; RUN: llc -enable-new-pm -mtriple=powerpc64le -O0 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=O0
 ; RUN: llc -enable-new-pm -mtriple=powerpc64le -O3 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=O3
 ; RUN: llc -enable-new-pm -mtriple=powerpc64-ibm-aix -O0 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O0
+; RUN:   | FileCheck %s --check-prefixes=O0,O0-PIC
 ; RUN: llc -enable-new-pm -mtriple=powerpc64-ibm-aix -O3 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O3
+; RUN:   | FileCheck %s --check-prefixes=O3,O3-PIC
 
 ; O0: require<MachineModuleAnalysis>
 ; O0-NEXT: require<profile-summary>
@@ -38,8 +38,10 @@
 ; O0-NEXT: function
 ; O0-NEXT:   machine-function
 ; O0-NEXT:     ppc-isel
+; O0-NEXT:     ppc-vsx-wacc-copy
 ; O0-NEXT:     finalize-isel
 ; O0-NEXT:     localstackalloc
+; O0-PIC-NEXT:     ppc-tls-dynamic-call
 ; O0-NEXT:     ppc-toc-reg-deps
 ; O0-NEXT:     phi-node-elimination
 ; O0-NEXT:     regallocfast
@@ -73,6 +75,7 @@
 ; O3-NEXT: pre-isel-intrinsic-lowering
 ; O3-NEXT: function
 ; O3-NEXT:   expand-ir-insts<O3>
+; O3-NEXT:   ppc-bool-ret-to-int
 ; O3-NEXT:   atomic-expand
 ; O3-NEXT:   separate-const-offset-from-gep<lower-gep>
 ; O3-NEXT:   early-cse<>
@@ -106,6 +109,7 @@
 ; O3-NEXT: function
 ; O3-NEXT:   machine-function
 ; O3-NEXT:     ppc-isel
+; O3-NEXT:     ppc-vsx-wacc-copy
 ; O3-NEXT:     finalize-isel
 ; O3-NEXT:     early-tailduplication
 ; O3-NEXT:     opt-phis
@@ -120,6 +124,7 @@
 ; O3-NEXT:     peephole-opt
 ; O3-NEXT:     dead-mi-elimination
 ; O3-NEXT:     dead-mi-elimination
+; O3-PIC-NEXT:     ppc-tls-dynamic-call
 ; O3-NEXT:     ppc-toc-reg-deps
 ; O3-NEXT:     detect-dead-lanes
 ; O3-NEXT:     init-undef
@@ -154,6 +159,7 @@
 ; O3-NEXT:     fentry-insert
 ; O3-NEXT:     xray-instrumentation
 ; O3-NEXT:     patchable-function
+; O3-NEXT:     ppc-early-return
 ; O3-NEXT:     funclet-layout
 ; O3-NEXT:     remove-loads-into-fake-uses
 ; O3-NEXT:     stackmap-liveness

@@ -76,7 +76,7 @@ public:
     FirstRelocation             // First architecture specific relocation.
   };
 
-  using OffsetT = uint32_t;
+  using OffsetT = uint64_t;
   using AddendT = int64_t;
 
   Edge(Kind K, OffsetT Offset, Symbol &Target, AddendT Addend)

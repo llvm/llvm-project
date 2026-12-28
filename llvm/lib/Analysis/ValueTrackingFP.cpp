@@ -323,17 +323,6 @@ static void computeKnownFPClassForFRem(const Operator *Op,
       F ? F->getDenormalMode(Op->getType()->getScalarType()->getFltSemantics())
         : DenormalMode::getDynamic();
 
-  if (LHS == RHS && isGuaranteedNotToBeUndef(LHS, Q.AC, Q.CtxI, Q.DT)) {
-    // X % X is always exactly [+-]0.0 or a NaN.
-    FPClassTest InterestedSrcs = InterestedLHS | InterestedRHS;
-    KnownFPClass KnownSrc;
-    if (InterestedSrcs != fcNone)
-      computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownSrc, Q,
-                          Depth + 1);
-    Known = KnownFPClass::frem_self(KnownSrc, Mode);
-    return;
-  }
-
   KnownFPClass KnownLHS;
   if (InterestedLHS != fcNone)
     computeKnownFPClass(LHS, DemandedElts, InterestedLHS, KnownLHS, Q,
@@ -397,13 +386,19 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
   assert(Depth <= MaxAnalysisRecursionDepth && "Limit Search Depth");
 
+  // No support for PPCDoubleDouble.
+  if (V->getType()->getScalarType()->isMultiUnitFPType()) {
+    Known.resetAll();
+    return;
+  }
+
   if (auto *CFP = dyn_cast<ConstantFP>(V)) {
     Known = KnownFPClass(CFP->getValueAPF());
     return;
   }
 
   if (isa<ConstantAggregateZero>(V)) {
-    Known.setKnownFPClasses(fcPosZero);
+    Known = fcPosZero;
     return;
   }
 
@@ -719,7 +714,8 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
                           KnownSrc, Q, Depth + 1);
-      Known = KnownFPClass::tan(KnownSrc);
+      Known = KnownFPClass::tan(
+          KnownSrc, II->getType()->getScalarType()->getFltSemantics());
       break;
     }
     case Intrinsic::sinh: {
@@ -813,8 +809,9 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
                   II->getType()->getScalarType()->getFltSemantics())
             : DenormalMode::getDynamic();
 
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
       Known = KnownFPClass::minMaxLike(KnownLHS, KnownRHS, getMinMaxKind(IID),
-                                       Mode);
+                                       Mode, HasNSZ);
       break;
     }
     case Intrinsic::canonicalize: {
@@ -1047,7 +1044,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
       const Value *ExpArg = II->getArgOperand(1);
       ConstantRange ExpKnownRange =
-          ((KnownSrc.getKnownFPClasses() & ExpInfoMask) != fcNone)
+          !KnownSrc.isKnownNever(ExpInfoMask)
               ? computeConstantRange(ExpArg, /*ForSigned=*/true, Q, Depth + 1)
               : ConstantRange::getFull(
                     ExpArg->getType()->getScalarSizeInBits());
@@ -1295,23 +1292,6 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         Op->getType()->getScalarType()->getFltSemantics();
     DenormalMode Mode =
         F ? F->getDenormalMode(FltSem) : DenormalMode::getDynamic();
-
-    if (Op->getOperand(0) == Op->getOperand(1) &&
-        isGuaranteedNotToBeUndef(Op->getOperand(0), Q.AC, Q.CtxI, Q.DT)) {
-      // X / X is always exactly 1.0 or a NaN.
-      Known.setKnownFPClasses(fcNan | fcPosNormal);
-
-      if (!WantNan)
-        break;
-
-      KnownFPClass KnownSrc;
-      computeKnownFPClass(Op->getOperand(0), DemandedElts,
-                          fcNan | fcInf | fcZero | fcSubnormal, KnownSrc, Q,
-                          Depth + 1);
-
-      Known = KnownFPClass::fdiv_self(KnownSrc, Mode);
-      break;
-    }
 
     const bool WantNegative = (InterestedClasses & fcNegative) != fcNone;
     const bool WantPositive = (InterestedClasses & fcPositive) != fcNone;
@@ -1730,9 +1710,9 @@ llvm::computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       computeKnownFPClass(V, DemandedElts, InterestedClasses, SQ, Depth);
 
   if (FMF.noNaNs())
-    Result.setKnownFPClasses(Result.getKnownFPClasses() & ~fcNan);
+    Result.knownNot(fcNan);
   if (FMF.noInfs())
-    Result.setKnownFPClasses(Result.getKnownFPClasses() & ~fcInf);
+    Result.knownNot(fcInf);
   return Result;
 }
 

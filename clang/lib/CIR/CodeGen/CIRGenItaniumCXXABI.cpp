@@ -98,8 +98,8 @@ public:
                                 CharUnits vptrOffset) override;
   CIRGenCallee getVirtualFunctionPointer(CIRGenFunction &cgf,
                                          clang::GlobalDecl gd, Address thisAddr,
-                                         mlir::Type ty,
-                                         SourceLocation loc) override;
+                                         mlir::Type ty, SourceLocation loc,
+                                         const CallExpr *ce) override;
   mlir::Value emitVirtualDestructorCall(CIRGenFunction &cgf,
                                         const CXXDestructorDecl *dtor,
                                         CXXDtorType dtorType, Address thisAddr,
@@ -602,11 +602,6 @@ void CIRGenItaniumCXXABI::emitVTableDefinitions(CIRGenVTables &cgvt,
       cgm.addCompilerUsedGlobal(vtable);
     }
   }
-  if (cgm.getCodeGenOpts().WholeProgramVTables) {
-    cgm.errorNYI(rd->getSourceRange(),
-                 "emitVTableDefinitions: WholeProgramVTables");
-  }
-
   if (cir::usesRelativeVTables(cgm.getModule()))
     cgvt.removeHwasanMetadata(vtable);
 }
@@ -619,6 +614,11 @@ mlir::Value CIRGenItaniumCXXABI::emitVirtualDestructorCall(
   assert((callExpr != nullptr) ^ (delExpr != nullptr));
   assert(callExpr == nullptr || callExpr->arg_begin() == callExpr->arg_end());
   assert(dtorType == Dtor_Deleting || dtorType == Dtor_Complete);
+
+  // The callee has no call expression to take the location from.
+  std::optional<CIRGenFunction::SourceLocRAIIObject> loc;
+  if (delExpr)
+    loc.emplace(cgf, delExpr->getSourceRange());
 
   GlobalDecl globalDecl(dtor, dtorType);
   const CIRGenFunctionInfo *fnInfo =
@@ -1408,9 +1408,8 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
   gv.setGlobalVisibility(globalVisibility);
   assert(!cir::MissingFeatures::setDLLStorageClass());
   cgm.setPartition(gv);
-  cgm.setDSOLocal(static_cast<mlir::Operation *>(gv));
-
   CIRGenModule::setInitializer(gv, init);
+  cgm.setDSOLocal(static_cast<mlir::Operation *>(gv));
   return builder.getGlobalViewAttr(builder.getUInt8PtrTy(), gv);
 }
 
@@ -1672,6 +1671,7 @@ CIRGenCXXABI *clang::CIRGen::CreateCIRGenItaniumCXXABI(CIRGenModule &cgm) {
   switch (cgm.getASTContext().getCXXABIKind()) {
   case TargetCXXABI::GenericItanium:
   case TargetCXXABI::GenericAArch64:
+  case TargetCXXABI::GenericMIPS:
     return new CIRGenItaniumCXXABI(cgm);
 
   // For IR-generation purposes, there's no significant difference between the
@@ -1738,7 +1738,7 @@ cir::GlobalOp CIRGenItaniumCXXABI::getAddrOfVTable(const CXXRecordDecl *rd,
 
 CIRGenCallee CIRGenItaniumCXXABI::getVirtualFunctionPointer(
     CIRGenFunction &cgf, clang::GlobalDecl gd, Address thisAddr, mlir::Type ty,
-    SourceLocation srcLoc) {
+    SourceLocation srcLoc, const CallExpr *ce) {
   CIRGenBuilderTy &builder = cgm.getBuilder();
   mlir::Location loc = cgf.getLoc(srcLoc);
   cir::PointerType tyPtr = builder.getPointerTo(ty);
@@ -1747,10 +1747,13 @@ CIRGenCallee CIRGenItaniumCXXABI::getVirtualFunctionPointer(
 
   uint64_t vtableIndex = cgm.getItaniumVTableContext().getMethodVTableIndex(gd);
   mlir::Value vfunc{};
-  if (cgf.shouldEmitVTableTypeCheckedLoad(methodDecl->getParent())) {
+  const CXXRecordDecl *typeTestClass = CodeGenUtils::getVCallTypeTestClass(
+      cgm.getASTContext(), methodDecl, ce, cgf.sanOpts, cgm.getCodeGenOpts(),
+      cgm.getTriple());
+  if (cgf.shouldEmitVTableTypeCheckedLoad(typeTestClass)) {
     cgm.errorNYI(loc, "getVirtualFunctionPointer: emitVTableTypeCheckedLoad");
   } else {
-    assert(!cir::MissingFeatures::emitTypeMetadataCodeForVCall());
+    cgf.emitTypeMetadataCodeForVCall(typeTestClass, vtable, loc);
 
     auto vfuncOp = cir::VTableGetVirtualFnOp::create(builder, loc, tyPtr,
                                                      vtable, vtableIndex);
@@ -2158,12 +2161,37 @@ void CIRGenItaniumCXXABI::emitVirtualObjectDelete(
     QualType elementType, const CXXDestructorDecl *dtor) {
   bool useGlobalDelete = delExpr->isGlobalDelete();
   if (useGlobalDelete) {
-    cgf.cgm.errorNYI(delExpr->getSourceRange(),
-                     "emitVirtualObjectDelete: global delete");
+    // Derive the complete-object pointer, which is what we need to pass to the
+    // deallocation function.
+    CIRGenBuilderTy &builder = cgf.getBuilder();
+    mlir::Location loc = cgf.getLoc(delExpr->getSourceRange());
+
+    // Grab the vtable pointer as an intptr_t*.
+    const CXXRecordDecl *classDecl = elementType->castAsCXXRecordDecl();
+    mlir::Value vtable = cgf.getVTablePtr(loc, ptr, classDecl);
+
+    // Track back to entry -2 and pull out the offset there.
+    mlir::Value offset = cir::VTableGetOffsetOp::create(
+        builder, loc, cgm.ptrDiffTy, vtable, /*index=*/-2,
+        /*in_bounds=*/true);
+
+    // Apply the offset.
+    mlir::Value bytePtr =
+        builder.createPtrBitcast(ptr.getPointer(), builder.getUInt8Ty());
+    mlir::Value completePtr = builder.createPtrStride(
+        loc, bytePtr, offset, cir::PtrOffsetFlags::InBounds);
+
+    // If we're supposed to call the global delete, make sure we do so even if
+    // the destructor throws.
+    cgf.pushCallObjectDeleteCleanup(delExpr->getOperatorDelete(), completePtr,
+                                    elementType);
   }
 
   CXXDtorType dtorType = useGlobalDelete ? Dtor_Complete : Dtor_Deleting;
   emitVirtualDestructorCall(cgf, dtor, dtorType, ptr, delExpr);
+
+  if (useGlobalDelete)
+    cgf.popCleanupBlock();
 }
 
 /************************** Array allocation cookies **************************/

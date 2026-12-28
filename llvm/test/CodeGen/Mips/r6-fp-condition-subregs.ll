@@ -169,10 +169,54 @@ define float @unordered_select(float %a, float %b) {
   ret float %r
 }
 
-; An arbitrary integer's low bit cannot be replaced by a zero/nonzero test.
+define float @select_zero(float %x, float %y) {
+; CHECK-LABEL: select_zero:
+; CHECK: cmp.eq.s [[C:\$f[0-9]+]],
+; CHECK: selnez.s $f0, $f12, [[C]]
+  %c = fcmp oeq float %x, %y
+  %v = select i1 %c, float %x, float 0.0
+  ret float %v
+}
+
+define double @select_zero_inverted(double %x, double %y) {
+; CHECK-LABEL: select_zero_inverted:
+; CHECK: cmp.eq.d [[D:\$f[0-9]+]],
+; CHECK: seleqz.d $f0, $f12, [[D]]
+  %c = fcmp une double %x, %y
+  %v = select i1 %c, double %x, double 0.0
+  ret double %v
+}
+
+define double @select_zero_first(double %x, double %y) {
+; CHECK-LABEL: select_zero_first:
+; CHECK: cmp.eq.d [[D:\$f[0-9]+]],
+; CHECK: seleqz.d $f0, $f12, [[D]]
+  %c = fcmp oeq double %x, %y
+  %v = select i1 %c, double 0.0, double %x
+  ret double %v
+}
+
+define float @select_zero_first_inverted(float %x, float %y) {
+; CHECK-LABEL: select_zero_first_inverted:
+; CHECK: cmp.eq.s [[C:\$f[0-9]+]],
+; CHECK: selnez.s $f0, $f12, [[C]]
+  %c = fcmp une float %x, %y
+  %v = select i1 %c, float 0.0, float %x
+  ret float %v
+}
+
+define float @select_negative_zero(float %x, float %y) {
+; CHECK-LABEL: select_negative_zero:
+; CHECK: sel.s
+  %c = fcmp oeq float %x, %y
+  %v = select i1 %c, float %x, float -0.0
+  ret float %v
+}
+
 declare void @branch_true()
 declare void @branch_false()
 
+; An arbitrary integer's low bit cannot be replaced by a zero/nonzero test.
 define void @branch_bit0(i32 %x) {
 ; CHECK-LABEL: branch_bit0:
 ; CHECK: andi{{(16)?}} $[[CC:[0-9]+]], ${{[0-9]+}}, 1

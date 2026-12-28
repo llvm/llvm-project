@@ -1929,6 +1929,34 @@ ToolChain::getSystemGPUArchs(const llvm::opt::ArgList &Args) const {
   return SmallVector<std::string>();
 }
 
+Expected<SmallVector<std::string>>
+ToolChain::runGPUArchTool(const llvm::opt::ArgList &Args,
+                          const char *DefaultTool, ArrayRef<StringRef> ToolArgs,
+                          StringRef Vendor) const {
+  std::string Program;
+  if (const Arg *A = Args.getLastArg(options::OPT_offload_arch_tool_EQ))
+    Program = A->getValue();
+  else
+    Program = GetProgramPath(DefaultTool);
+
+  SmallVector<StringRef> Command{Program};
+  Command.append(ToolArgs.begin(), ToolArgs.end());
+  auto StdoutOrErr = getDriver().executeProgram(Command);
+  if (!StdoutOrErr)
+    return StdoutOrErr.takeError();
+
+  SmallVector<std::string> GPUArchs;
+  for (StringRef Arch : llvm::split((*StdoutOrErr)->getBuffer(), "\n"))
+    if (!Arch.empty())
+      GPUArchs.push_back(Arch.str());
+
+  if (GPUArchs.empty())
+    return llvm::createStringError("No " + Vendor +
+                                   " GPU detected in the system");
+
+  return GPUArchs;
+}
+
 SanitizerMask
 ToolChain::getSupportedSanitizers(BoundArch BA,
                                   Action::OffloadKind DeviceOffloadKind) const {

@@ -75,11 +75,6 @@ enum : unsigned {
   STREAMOUT_REGISTER = 128, ///< Address space for GS NGG Streamout registers.
   /// end Internal address spaces.
 
-  /// Address space for direct addressable parameter memory (CONST0).
-  PARAM_D_ADDRESS = 6,
-  /// Address space for indirect addressable parameter memory (VTX1).
-  PARAM_I_ADDRESS = 7,
-
   // Do not re-order the CONSTANT_BUFFER_* enums.  Several places depend on
   // this order to be able to dynamically index a constant buffer, for
   // example:

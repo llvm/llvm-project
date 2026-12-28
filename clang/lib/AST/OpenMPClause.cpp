@@ -109,6 +109,8 @@ const OMPClauseWithPreInit *OMPClauseWithPreInit::get(const OMPClause *C) {
     return static_cast<const OMPNumTasksClause *>(C);
   case OMPC_final:
     return static_cast<const OMPFinalClause *>(C);
+  case OMPC_nogroup:
+    return static_cast<const OMPNogroupClause *>(C);
   case OMPC_priority:
     return static_cast<const OMPPriorityClause *>(C);
   case OMPC_novariants:
@@ -162,7 +164,6 @@ const OMPClauseWithPreInit *OMPClauseWithPreInit::get(const OMPClause *C) {
   case OMPC_threads:
   case OMPC_simd:
   case OMPC_map:
-  case OMPC_nogroup:
   case OMPC_hint:
   case OMPC_defaultmap:
   case OMPC_unknown:
@@ -349,6 +350,12 @@ OMPClause::child_range OMPNumTasksClause::used_children() {
 }
 
 OMPClause::child_range OMPFinalClause::used_children() {
+  if (Stmt **C = getAddrOfExprAsWritten(getPreInitStmt()))
+    return child_range(C, C + 1);
+  return children();
+}
+
+OMPClause::child_range OMPNogroupClause::used_children() {
   if (Stmt **C = getAddrOfExprAsWritten(getPreInitStmt()))
     return child_range(C, C + 1);
   return children();
@@ -2289,8 +2296,13 @@ void OMPClausePrinter::VisitOMPUntiedClause(OMPUntiedClause *) {
   OS << "untied";
 }
 
-void OMPClausePrinter::VisitOMPNogroupClause(OMPNogroupClause *) {
+void OMPClausePrinter::VisitOMPNogroupClause(OMPNogroupClause *Node) {
   OS << "nogroup";
+  if (auto *Cond = Node->getCondition()) {
+    OS << "(";
+    Cond->printPretty(OS, nullptr, Policy, 0);
+    OS << ")";
+  }
 }
 
 void OMPClausePrinter::VisitOMPMergeableClause(OMPMergeableClause *) {

@@ -1326,8 +1326,8 @@ inline bool CmpHelperEQ<Pointer>(InterpState &S, CodePtr OpPC, CompareFn Fn) {
   }
 
   if (Pointer::hasSameBase(LHS, RHS)) {
-    std::optional<size_t> A = LHS.computeOffsetForComparison(S.getASTContext());
-    std::optional<size_t> B = RHS.computeOffsetForComparison(S.getASTContext());
+    std::optional<size_t> A = LHS.computeLayoutOffset(S.getASTContext());
+    std::optional<size_t> B = RHS.computeLayoutOffset(S.getASTContext());
     if (!A || !B)
       return false;
 
@@ -2694,7 +2694,7 @@ static inline bool IncDecPtrHelper(InterpState &S, CodePtr OpPC,
 
   using OneT = Char<false>;
 
-  const Pointer &P = Ptr.deref<Pointer>();
+  Pointer P = Ptr.deref<Pointer>().expand();
   if (!CheckNull(S, OpPC, P, CSK_ArrayIndex))
     return false;
 
@@ -3661,7 +3661,7 @@ inline bool GetIntPtr(InterpState &S, CodePtr OpPC, const Type *Ty) {
 }
 
 inline bool GetStringPtr(InterpState &S, const Expr *Base) {
-  S.Stk.push<Pointer>(Base, S.newStringID());
+  S.Stk.push<Pointer>(Base, S.getContext().newStringID());
   return true;
 }
 

@@ -8,7 +8,10 @@
 
 #include "../common/Fixtures.hpp"
 #include <OffloadAPI.h>
+#include <algorithm>
 #include <gtest/gtest.h>
+#include <thread>
+#include <vector>
 
 // The 'global' program contains the 'read' and 'write' kernels as well as the
 // 'global' global variable.
@@ -64,8 +67,8 @@ TEST_P(olIterateSymbolsTest, SuccessKernels) {
 
 TEST_P(olIterateSymbolsTest, SuccessGlobals) {
   SymbolVecT Symbols;
-  ASSERT_SUCCESS_OR_UNSUPPORTED(olIterateSymbols(
-      Program, OL_SYMBOL_KIND_GLOBAL_VARIABLE, collectSymbol, &Symbols));
+  ASSERT_SUCCESS(olIterateSymbols(Program, OL_SYMBOL_KIND_GLOBAL_VARIABLE,
+                                  collectSymbol, &Symbols));
 
   auto Names = getNames(Symbols, OL_SYMBOL_KIND_GLOBAL_VARIABLE);
   ASSERT_TRUE(contains(Names, "global"));
@@ -115,4 +118,65 @@ TEST_P(olIterateSymbolsTest, InvalidKind) {
   ASSERT_ERROR(OL_ERRC_INVALID_ENUMERATION,
                olIterateSymbols(Program, OL_SYMBOL_KIND_FORCE_UINT32,
                                 collectSymbol, &Symbols));
+}
+
+// Handles passed to the callback stay valid after the iteration ends and can be
+// queried for their properties.
+TEST_P(olIterateSymbolsTest, SuccessInfoOnDeliveredHandles) {
+  SymbolVecT Symbols;
+  ASSERT_SUCCESS(olIterateSymbols(Program, OL_SYMBOL_KIND_GLOBAL_VARIABLE,
+                                  collectSymbol, &Symbols));
+  ASSERT_FALSE(Symbols.empty());
+
+  for (auto *Symbol : Symbols) {
+    ol_symbol_kind_t Kind;
+    ASSERT_SUCCESS(
+        olGetSymbolInfo(Symbol, OL_SYMBOL_INFO_KIND, sizeof(Kind), &Kind));
+    ASSERT_EQ(Kind, OL_SYMBOL_KIND_GLOBAL_VARIABLE);
+    size_t Size = 0;
+    ASSERT_SUCCESS(olGetSymbolInfo(Symbol, OL_SYMBOL_INFO_GLOBAL_VARIABLE_SIZE,
+                                   sizeof(Size), &Size));
+  }
+}
+
+// olIterateSymbols and olGetSymbol are thread safe; they can run concurrently
+// on one program and agree on the handles.
+TEST_P(olIterateSymbolsTest, ConcurrentWithGetSymbol) {
+  constexpr size_t NumThreads = 4;
+  struct Result {
+    ol_result_t Res = nullptr;
+    SymbolVecT Symbols;
+    ol_symbol_handle_t Read = nullptr;
+  };
+  std::vector<Result> Results(NumThreads);
+  std::vector<std::thread> Threads;
+  for (size_t I = 0; I < NumThreads; ++I)
+    Threads.emplace_back([&, I] {
+      Result &R = Results[I];
+      for (int Iter = 0; Iter < 100; ++Iter) {
+        R.Symbols.clear();
+        if ((I % 2) == 0) {
+          R.Res = olIterateSymbols(Program, OL_SYMBOL_KIND_KERNEL,
+                                   collectSymbol, &R.Symbols);
+        } else {
+          R.Res = olGetSymbol(Program, "read", OL_SYMBOL_KIND_KERNEL, &R.Read);
+        }
+        if (R.Res)
+          return;
+      }
+    });
+  for (std::thread &T : Threads)
+    T.join();
+
+  ol_symbol_handle_t Read = nullptr;
+  ASSERT_SUCCESS(olGetSymbol(Program, "read", OL_SYMBOL_KIND_KERNEL, &Read));
+  for (size_t I = 0; I < NumThreads; ++I) {
+    ASSERT_SUCCESS(Results[I].Res);
+    if ((I % 2) == 0)
+      ASSERT_NE(
+          std::find(Results[I].Symbols.begin(), Results[I].Symbols.end(), Read),
+          Results[I].Symbols.end());
+    else
+      ASSERT_EQ(Results[I].Read, Read);
+  }
 }

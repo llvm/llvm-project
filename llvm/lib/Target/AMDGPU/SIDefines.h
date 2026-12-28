@@ -50,7 +50,8 @@ enum {
   GFX1170 = 11,
   GFX12 = 12,
   GFX1250 = 13,
-  GFX13 = 14,
+  GFX1260 = 14,
+  GFX13 = 15,
 };
 }
 
@@ -426,6 +427,8 @@ enum ClassFlags : unsigned {
 
 namespace AMDGPU {
 
+inline constexpr uint8_t BitOp3SrcBits[3] = {0xf0, 0xcc, 0xaa};
+
 enum OperandType : unsigned {
   /// Operands with register, 32-bit, or 64-bit immediate
   OPERAND_REG_IMM_INT32 = MCOI::OPERAND_FIRST_TARGET,
@@ -706,6 +709,10 @@ enum CPol {
   TH_TYPE_STORE = 1 << 28,  // TH_STORE policy
   TH_TYPE_ATOMIC = 1 << 29, // TH_ATOMIC policy
   TH_REAL_BYPASS = 1 << 30, // is TH=3 bypass policy or not
+  // A numeric TH, encoded as is.
+  TH_TYPE_RAW = TH_TYPE_LOAD | TH_TYPE_STORE | TH_TYPE_ATOMIC,
+  // TH_PREFETCH policy
+  TH_TYPE_PREFETCH = 1 << 26,
 
   // Volatile (used to preserve/signal operation volatility for buffer
   // operations not a real instruction bit)
@@ -713,6 +720,27 @@ enum CPol {
   // The set of "cache policy" bits used for compiler features that
   // do not correspond to handware features.
   VIRTUAL_BITS = VOLATILE,
+};
+
+// TH values of vmem prefetch instructions.
+enum PrefetchTH {
+  PREFETCH_RT_SPEC = 0,
+  PREFETCH_RT_NONSPEC = 1,
+  PREFETCH_HT_SPEC = 2,
+  PREFETCH_HT_NONSPEC = 3,
+  PREFETCH_NT_RT_SPEC = 4,
+  PREFETCH_RT_NT_SPEC = 5,
+  PREFETCH_NT_HT_SPEC = 6,
+
+  // With vmem-prefetch-512b, th 4-7 are 512B versions of th 0-3.
+  PREFETCH_RT_SPEC_256B = 0,
+  PREFETCH_RT_NONSPEC_256B = 1,
+  PREFETCH_HT_SPEC_256B = 2,
+  PREFETCH_HT_NONSPEC_256B = 3,
+  PREFETCH_RT_SPEC_512B = 4,
+  PREFETCH_RT_NONSPEC_512B = 5,
+  PREFETCH_HT_SPEC_512B = 6,
+  PREFETCH_HT_NONSPEC_512B = 7,
 };
 
 } // namespace CPol
@@ -1398,6 +1426,8 @@ namespace VirtRegFlag {
 enum Register_Flag : uint8_t {
   // Register operand in a whole-wave mode operation.
   WWM_REG = 1 << 0,
+  // Scratch register written under a widened EXEC mask for an LDS flush.
+  LDS_FLUSH_SCRATCH = 1 << 1,
 };
 
 } // namespace VirtRegFlag
