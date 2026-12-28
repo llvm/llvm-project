@@ -1,7 +1,7 @@
 ; Test missing frame inference for indirect calls, indirect tail calls with
 ; multiple targets (and an intra-function indirect jump), and a tail call site
 ; sampled across multiple calling contexts.
-; REQUIRES: x86_64-linux, lld
+; REQUIRES: lld
 ; RUN: split-file %s %t
 ; RUN: llvm-mc -triple=x86_64-unknown-linux -filetype=obj %t/indirect.s -o %t/indirect.o
 ; RUN: ld.lld --image-base=0 -Ttext=0x1000 -e caller_a %t/indirect.o -o %t/indirect
