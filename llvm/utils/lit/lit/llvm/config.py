@@ -162,6 +162,9 @@ class LLVMConfig:
         if have_lzma:
             features.add("lzma")
 
+        if getattr(config, "abi_breaking_checks", None):
+            features.add("abi-breaking-checks")
+
         if getattr(config, "reverse_iteration", None):
             features.add("reverse_iteration")
 
