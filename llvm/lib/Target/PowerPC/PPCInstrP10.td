@@ -1386,7 +1386,7 @@ let Predicates = [PCRelativeMemops, HasP10Vector] in {
   def : Pat<(PPCstore_scal_int_from_vsr f64:$src, (PPCmatpcreladdr PCRelForm:$dst), 8),
             (PSTXSDpc $src, $dst, 0)>;
   def : Pat<(PPCstore_scal_int_from_vsr f128:$src, (PPCmatpcreladdr PCRelForm:$dst), 8),
-            (PSTXSDpc (COPY_TO_REGCLASS $src, VFRC), $dst, 0)>;
+            (PSTXSDpc (EXTRACT_SUBREG $src, sub_64), $dst, 0)>;
 }
 
 // XXSPLTIW/DP/32DX need extra flags to make sure the compiler does not attempt
@@ -2616,24 +2616,22 @@ let Predicates = [PrefixInstrs, HasP10Vector] in {
                                    i32immNonAllOneNonZero:$A)),
               (v4i32 (XXSPLTIW imm:$A))>;
     def : Pat<(f32 nzFPImmAsi32:$A),
-              (COPY_TO_REGCLASS (XXSPLTIDP (getFPAs32BitInt fpimm:$A)),
-                              VSFRC)>;
+              (EXTRACT_SUBREG (XXSPLTIDP (getFPAs32BitInt fpimm:$A)), sub_64)>;
     def : Pat<(f64 nzFPImmAsi32:$A),
-              (COPY_TO_REGCLASS (XXSPLTIDP (getFPAs32BitInt fpimm:$A)),
-                              VSFRC)>;
+              (EXTRACT_SUBREG (XXSPLTIDP (getFPAs32BitInt fpimm:$A)), sub_64)>;
 
     // To replace constant pool with XXSPLTI32DX for scalars.
     def : Pat<(f32 nzFPImmAsi64:$A),
-              (COPY_TO_REGCLASS (XXSPLTI32DX (XXSPLTI32DX(IMPLICIT_DEF), 0,
+              (EXTRACT_SUBREG (XXSPLTI32DX (XXSPLTI32DX(IMPLICIT_DEF), 0,
                                              (getFPAs64BitIntHi $A)),
                                              1, (getFPAs64BitIntLo $A)),
-                                VSSRC)>;
+                              sub_64)>;
 
     def : Pat<(f64 nzFPImmAsi64:$A),
-              (COPY_TO_REGCLASS (XXSPLTI32DX (XXSPLTI32DX (IMPLICIT_DEF), 0,
+              (EXTRACT_SUBREG (XXSPLTI32DX (XXSPLTI32DX (IMPLICIT_DEF), 0,
                                              (getFPAs64BitIntHi $A)),
                                              1, (getFPAs64BitIntLo $A)),
-                                 VSFRC)>;
+                              sub_64)>;
 
     // Anonymous patterns for XXEVAL
     // AND
@@ -2757,7 +2755,7 @@ let Predicates = [PrefixInstrs, HasP10Vector] in {
     def : Pat<(PPCstore_scal_int_from_vsr f64:$src, PDForm:$dst, 8),
               (PSTXSD $src, PDForm:$dst)>;
     def : Pat<(PPCstore_scal_int_from_vsr f128:$src, PDForm:$dst, 8),
-              (PSTXSD (COPY_TO_REGCLASS $src, VFRC), PDForm:$dst)>;
+              (PSTXSD (EXTRACT_SUBREG $src, sub_64), PDForm:$dst)>;
     }
 
 

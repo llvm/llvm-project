@@ -25,8 +25,6 @@ defm : BoolField<"ppc-enable-pe-vector-spills", "false",
 // PPCInstrInfo.cpp
 defm : BoolField<"ppc-cmp-opt", "true",
   "Enable compare instruction optimization">;
-defm : BoolField<"ppc-crash-on-vsx-self-copy", "false",
-  "Causes the backend to crash instead of generating a nop VSX copy">;
 defm : BoolField<"ppc-ctr-loop-analysis", "true",
   "Enable analysis for CTR loops">;
 defm : ValueField<"ppc-fma-rp-factor", "float", "1.5",
