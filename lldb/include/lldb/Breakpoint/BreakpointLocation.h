@@ -275,13 +275,15 @@ public:
   ///
   /// \return
   ///     \b true or \b false as given in the description above.
-  bool IsIndirect() const {
-    return m_indirect_resolver_addr != LLDB_INVALID_ADDRESS;
+  bool IsIndirect() const { return m_indirect_target != nullptr; }
+
+  void SetIndirectTarget(lldb::addr_t resolver_addr,
+                         const Address &implementation) {
+    m_indirect_target = std::make_unique<IndirectTarget>(
+        IndirectTarget{resolver_addr, implementation});
   }
 
-  void SetIndirectResolverAddress(lldb::addr_t addr) {
-    m_indirect_resolver_addr = addr;
-  }
+  void ClearIndirectTarget() { m_indirect_target.reset(); }
 
   /// Returns whether the address set in the breakpoint location was re-routed
   /// to the target of a re-exported symbol.
@@ -412,7 +414,11 @@ public:
 private:
   // Data members:
   // Only the default address space supports indirect function resolution.
-  lldb::addr_t m_indirect_resolver_addr = LLDB_INVALID_ADDRESS;
+  struct IndirectTarget {
+    lldb::addr_t resolver_addr;
+    Address implementation;
+  };
+  std::unique_ptr<IndirectTarget> m_indirect_target;
   ///< The address defining this location.
   Address m_address;
   ///< The breakpoint that produced this object.
@@ -457,7 +463,8 @@ private:
     m_should_resolve_indirect_functions = do_resolve;
   }
 
-  llvm::Error UpdateBreakpointSiteAfterSectionUnload();
+  enum class SiteChange { Keep, Remove, Move };
+  SiteChange GetSiteChange(const Section &section);
 
   void SendBreakpointLocationChangedEvent(lldb::BreakpointEventType eventKind);
 

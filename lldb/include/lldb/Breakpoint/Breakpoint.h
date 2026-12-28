@@ -224,8 +224,18 @@ public:
   void ModulesChanged(ModuleList &changed_modules, bool load_event,
                       bool delete_locations = false);
 
-  /// Update sites in the cleared section while the module stays loaded.
-  void SectionDidUnload(const Section &section);
+  /// Keep the owner alive while updating the location outside the list lock.
+  struct SiteUpdate {
+    lldb::BreakpointSP breakpoint_sp;
+    lldb::BreakpointLocationSP location_sp;
+    bool resolve;
+
+    void Apply() const;
+  };
+
+  /// Clear sites affected by a change to this section's load address.
+  void ClearSitesForSection(const Section &section,
+                            std::vector<SiteUpdate> &updates);
 
   /// Tells the breakpoint the old module \a old_module_sp has been replaced
   /// by new_module_sp (usually because the underlying file has been rebuilt,

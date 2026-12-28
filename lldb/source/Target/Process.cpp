@@ -25,6 +25,7 @@
 #include "lldb/Core/ModuleSpec.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Core/Progress.h"
+#include "lldb/Core/Section.h"
 #include "lldb/Core/Telemetry.h"
 #include "lldb/Expression/DiagnosticManager.h"
 #include "lldb/Expression/DynamicCheckerFunctions.h"
@@ -1763,7 +1764,7 @@ static bool ShouldShowError(Process &process) {
 static ProcessAddress
 ComputeConstituentLoadAddress(BreakpointLocation &constituent, Process &proc) {
   // A location can change from an indirect symbol to a regular one.
-  constituent.SetIndirectResolverAddress(LLDB_INVALID_ADDRESS);
+  constituent.ClearIndirectTarget();
 
   Target &target = proc.GetTarget();
 
@@ -1799,9 +1800,28 @@ ComputeConstituentLoadAddress(BreakpointLocation &constituent, Process &proc) {
     return LLDB_INVALID_ADDRESS;
   }
 
-  Address resolved_address(load_addr);
-  constituent.SetIndirectResolverAddress(resolver_addr.GetValue());
-  return resolved_address.GetOpcodeLoadAddress(&target);
+  const addr_t opcode_addr = Address(load_addr).GetOpcodeLoadAddress(&target);
+  if (opcode_addr == LLDB_INVALID_ADDRESS)
+    return LLDB_INVALID_ADDRESS;
+
+  Address implementation;
+  if (!target.ResolveLoadAddress(opcode_addr, implementation)) {
+    // An explicit child mapping can hide the rest of its parent from the
+    // load address lookup. The resolver and implementation can still share
+    // that parent, so look for the implementation in its section tree.
+    for (SectionSP section = symbol_address.GetSection(); section;
+         section = section->GetParent()) {
+      ProcessAddress base = section->GetLoadBaseProcessAddress(&target);
+      if (base.IsInDefaultAddressSpace() && opcode_addr >= base.GetValue() &&
+          opcode_addr - base.GetValue() < section->GetByteSize()) {
+        section->ResolveContainedAddress(opcode_addr - base.GetValue(),
+                                         implementation);
+        break;
+      }
+    }
+  }
+  constituent.SetIndirectTarget(resolver_addr.GetValue(), implementation);
+  return opcode_addr;
 }
 
 llvm::Error Process::FlushDelayedBreakpoints() {

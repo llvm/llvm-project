@@ -567,16 +567,31 @@ void Breakpoint::ClearAllBreakpointSites() {
   m_locations.ClearAllBreakpointSites();
 }
 
-void Breakpoint::SectionDidUnload(const Section &section) {
+void Breakpoint::ClearSitesForSection(const Section &section,
+                                      std::vector<SiteUpdate> &updates) {
+  using SiteChange = BreakpointLocation::SiteChange;
   Log *log = GetLog(LLDBLog::Breakpoints);
   for (const auto &loc : m_locations.BreakpointLocations()) {
-    SectionSP loc_section = loc->GetAddress().GetSection();
-    if (!loc_section || !loc_section->IsDescendant(&section))
+    SiteChange change = loc->GetSiteChange(section);
+    if (change == SiteChange::Keep)
       continue;
 
-    if (llvm::Error error = loc->UpdateBreakpointSiteAfterSectionUnload())
+    if (llvm::Error error = loc->ClearBreakpointSite()) {
       LLDB_LOG_ERROR(log, std::move(error), "{0}");
+      continue;
+    }
+    updates.push_back({shared_from_this(), loc, change == SiteChange::Move});
   }
+}
+
+void Breakpoint::SiteUpdate::Apply() const {
+  if (resolve) {
+    if (llvm::Error error = location_sp->ResolveBreakpointSite())
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Breakpoints), std::move(error), "{0}");
+  }
+  if (!location_sp->IsResolved())
+    location_sp->SendBreakpointLocationChangedEvent(
+        eBreakpointEventTypeLocationsRemoved);
 }
 
 // ModulesChanged: Pass in a list of new modules, and

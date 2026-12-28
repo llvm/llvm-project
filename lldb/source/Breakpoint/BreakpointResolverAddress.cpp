@@ -8,6 +8,7 @@
 
 #include "lldb/Breakpoint/BreakpointResolverAddress.h"
 #include "lldb/Breakpoint/BreakpointLocation.h"
+#include "lldb/Breakpoint/BreakpointSite.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/Section.h"
 #include "lldb/Target/Process.h"
@@ -154,8 +155,15 @@ Searcher::CallbackReturn BreakpointResolverAddress::SearchCallback(
           m_addr.GetProcessAddress(&breakpoint.GetTarget());
       if (cur_load_location != m_resolved_addr) {
         m_resolved_addr = cur_load_location;
-        if (llvm::Error error = loc_sp->ClearBreakpointSite())
-          LLDB_LOG_ERROR(log, std::move(error), "{0}");
+        if (BreakpointSiteSP site = loc_sp->GetBreakpointSite()) {
+          // A section mapping change may already have moved the site.
+          if (site->GetProcessAddress() ==
+              loc_sp->GetAddress().GetOpcodeProcessAddress(
+                  &breakpoint.GetTarget()))
+            return Searcher::eCallbackReturnStop;
+          if (llvm::Error error = loc_sp->ClearBreakpointSite())
+            LLDB_LOG_ERROR(log, std::move(error), "{0}");
+        }
         if (llvm::Error error = loc_sp->ResolveBreakpointSite())
           LLDB_LOG_ERROR(log, std::move(error), "{0}");
       }

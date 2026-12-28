@@ -2061,20 +2061,29 @@ void Target::SymbolsDidLoad(ModuleList &module_list) {
   }
 }
 
-void Target::SectionDidUnload(const Section &section) {
+void Target::SectionLoadAddressChanged(const Section &section, bool loaded) {
   ModuleSP module_sp = section.GetModule();
   if (!m_valid || !module_sp)
     return;
 
-  if (!module_sp->IsLoadedInTarget(this)) {
-    ModuleList modules;
-    modules.Append(module_sp);
+  ModuleList modules;
+  modules.Append(module_sp);
+  if (!loaded && !module_sp->IsLoadedInTarget(this)) {
     ModulesDidUnload(modules, /*delete_locations=*/false);
     return;
   }
 
-  m_breakpoint_list.SectionDidUnload(section);
-  m_internal_breakpoint_list.SectionDidUnload(section);
+  // Release shared hardware slots before installing any replacements.
+  // Resolving an indirect function can run the process and create internal
+  // breakpoints, so do it outside both breakpoint list locks.
+  std::vector<Breakpoint::SiteUpdate> updates;
+  m_breakpoint_list.ClearSitesForSection(section, updates);
+  m_internal_breakpoint_list.ClearSitesForSection(section, updates);
+  for (const auto &update : updates)
+    update.Apply();
+
+  if (loaded)
+    ModulesDidLoad(modules);
 }
 
 void Target::ModulesDidUnload(ModuleList &module_list, bool delete_locations) {

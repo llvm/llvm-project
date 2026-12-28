@@ -1190,9 +1190,9 @@ public:
 
   void ModulesDidUnload(ModuleList &module_list, bool delete_locations);
 
-  /// Update breakpoints after clearing a single section's load address.
+  /// Update breakpoints after setting or clearing one section's load address.
   /// Report a module unload only when its last mapping is gone.
-  void SectionDidUnload(const Section &section);
+  void SectionLoadAddressChanged(const Section &section, bool loaded);
 
   void SymbolsDidLoad(ModuleList &module_list);
 

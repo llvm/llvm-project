@@ -51,6 +51,9 @@ class TestGDBRemoteLoad(GDBRemoteTestBase):
 
         # Clearing the code section must remove its site even if data remains.
         self.assertSuccess(target.SetSectionLoadAddress(data, 0x20000))
+        disabled_bp = target.BreakpointCreateBySBAddress(lldb.SBAddress(text, 0))
+        disabled_bp.SetEnabled(False)
+        self.assertEqual(disabled_bp.GetNumResolvedLocations(), 0)
         changes = lldb.SBListener("breakpoint changes")
         changed = lldb.SBTarget.eBroadcastBitBreakpointChanged
         self.assertEqual(target.GetBroadcaster().AddListener(changes, changed), changed)
@@ -71,6 +74,7 @@ class TestGDBRemoteLoad(GDBRemoteTestBase):
         self.assertEqual(bp.GetNumLocations(), 1)
         self.assertEqual(bp.GetLocationAtIndex(0).GetID(), loc_id)
         self.assertEqual(bp.GetNumResolvedLocations(), 0)
+        self.assertEqual(disabled_bp.GetNumResolvedLocations(), 0)
         self.assertFalse(changes.GetNextEvent(event))
         target.GetBroadcaster().RemoveListener(changes, changed)
 
@@ -78,6 +82,7 @@ class TestGDBRemoteLoad(GDBRemoteTestBase):
         self.assertTrue(listener.GetNextEvent(event))
         self.assertFalse(listener.GetNextEvent(event))
         self.assertFalse(target.IsLoaded(module))
+        target.GetBroadcaster().RemoveListener(listener, mask)
 
     def test_clear_child_load_address(self):
         """Clearing a child's own mapping leaves its inherited site untouched."""
@@ -109,10 +114,89 @@ class TestGDBRemoteLoad(GDBRemoteTestBase):
         self.assertEqual(text.GetLoadAddress(target), 0x30000)
         self.assertEqual(bp.GetNumResolvedLocations(), 1)
 
+        changes = lldb.SBListener("breakpoint changes")
+        changed = lldb.SBTarget.eBroadcastBitBreakpointChanged
+        self.assertEqual(target.GetBroadcaster().AddListener(changes, changed), changed)
+
         self.assertSuccess(target.ClearSectionLoadAddress(segment))
         self.assertEqual(text.GetLoadAddress(target), 0x10000)
         self.assertEqual(bp.GetNumResolvedLocations(), 1)
         self.assertPacketLogReceived(["Z0,30000,1", "z0,30000,1", "Z0,10000,1"])
+
+        event = lldb.SBEvent()
+        self.assertTrue(changes.GetNextEvent(event))
+        self.assertEqual(
+            lldb.SBBreakpoint.GetBreakpointEventTypeFromEvent(event),
+            lldb.eBreakpointEventTypeLocationsResolved,
+        )
+        self.assertFalse(changes.GetNextEvent(event))
+        target.GetBroadcaster().RemoveListener(changes, changed)
+
+        # Reloading the parent must move the site back immediately.
+        self.assertSuccess(target.SetSectionLoadAddress(segment, 0x30000))
+        self.assertEqual(bp.GetLocationAtIndex(0).GetLoadAddress(), 0x30000)
+        self.assertPacketLogReceived(
+            ["Z0,30000,1", "z0,30000,1", "Z0,10000,1", "z0,10000,1", "Z0,30000,1"]
+        )
+
+        # A subsequent resolver search must leave the fallback site alone.
+        self.assertSuccess(target.ClearSectionLoadAddress(segment))
+        packets = self.server.responder.packetLog
+        before = [p for p in packets.get_received() if p.startswith(("Z0,", "z0,"))]
+        extra = self.getBuildArtifact("extra.out")
+        self.yaml2obj(self.getSourcePath("a.yaml"), extra)
+        self.assertTrue(target.AddModule(extra, None, None).IsValid())
+        after = [p for p in packets.get_received() if p.startswith(("Z0,", "z0,"))]
+        self.assertEqual(before, after)
+
+    def test_clear_parent_shared_hardware_breakpoint(self):
+        """Shared hardware sites are cleared before replacement sites are set."""
+
+        class SingleHardwareBreakpointResponder(MockGDBServerResponder):
+            def __init__(self):
+                super().__init__()
+                self.active_hw = set()
+
+            def setBreakpoint(self, packet):
+                if packet.startswith("Z1,"):
+                    addr = packet.split(",")[1]
+                    if addr not in self.active_hw and len(self.active_hw) >= 1:
+                        return "E01"
+                    self.active_hw.add(addr)
+                return "OK"
+
+            def clearBreakpoint(self, packet):
+                if packet.startswith("z1,"):
+                    addr = packet.split(",")[1]
+                    self.active_hw.discard(addr)
+                return "OK"
+
+        self.server.responder = SingleHardwareBreakpointResponder()
+        target = self.createTarget("a.yaml")
+        self.connect(target)
+        module = target.GetModuleAtIndex(0)
+        text = module.FindSection(".text")
+        segment = text.GetParent()
+        self.assertSuccess(target.SetSectionLoadAddress(text, 0x10000))
+        self.assertSuccess(target.SetSectionLoadAddress(segment, 0x30000))
+
+        self.runCmd("breakpoint set -H -a 0x30000")
+        self.runCmd("breakpoint set -H -a 0x30000")
+        bp1 = target.GetBreakpointAtIndex(0)
+        bp2 = target.GetBreakpointAtIndex(1)
+        self.assertEqual(bp1.GetNumResolvedLocations(), 1)
+        self.assertEqual(bp2.GetNumResolvedLocations(), 1)
+
+        self.assertSuccess(target.ClearSectionLoadAddress(segment))
+        self.assertEqual(text.GetLoadAddress(target), 0x10000)
+        self.assertEqual(bp1.GetNumResolvedLocations(), 1)
+        self.assertEqual(bp2.GetNumResolvedLocations(), 1)
+        self.assertPacketLogReceived(["Z1,30000,1", "z1,30000,1", "Z1,10000,1"])
+
+        self.assertSuccess(target.SetSectionLoadAddress(segment, 0x30000))
+        self.assertEqual(bp1.GetNumResolvedLocations(), 1)
+        self.assertEqual(bp2.GetNumResolvedLocations(), 1)
+        self.assertPacketLogReceived(["Z1,10000,1", "z1,10000,1", "Z1,30000,1"])
 
     def test_ram_load(self):
         """Test loading an object file to a target's ram"""

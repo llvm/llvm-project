@@ -177,10 +177,10 @@ void BreakpointList::UpdateBreakpointsWhenModuleIsReplaced(
     bp_sp->ModuleReplaced(old_module_sp, new_module_sp);
 }
 
-void BreakpointList::SectionDidUnload(const Section &section) {
-  std::lock_guard<std::recursive_mutex> guard(m_mutex);
-  for (const auto &bp_sp : m_breakpoints)
-    bp_sp->SectionDidUnload(section);
+void BreakpointList::ClearSitesForSection(
+    const Section &section, std::vector<Breakpoint::SiteUpdate> &updates) {
+  for (const auto &bp_sp : Breakpoints())
+    bp_sp->ClearSitesForSection(section, updates);
 }
 
 void BreakpointList::ClearAllBreakpointSites() {
