@@ -34,8 +34,6 @@ def encode(messages: List[RawMessage]) -> bytes:
 
 
 class TestDAPUtils_DAPConnection(DAPTestCaseBase):
-    USE_DEFAULT_DEBUG_ADAPTER = False
-
     def test_round_trip(self):
         expected_messages = self.get_sample_dap_log()
         reader = io.BytesIO(encode(expected_messages))
