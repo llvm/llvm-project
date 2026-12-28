@@ -99,7 +99,8 @@ define i1 @fma_recurrence_phi_is_factor0(double noundef %b, i32 %n) {
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[I]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp olt double [[X]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
 ;
 entry:
   br label %loop
@@ -129,7 +130,8 @@ define i1 @fmuladd_recurrence_phi_is_factor1(double noundef %b, i32 %n) {
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[I]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp olt double [[X]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
 ;
 entry:
   br label %loop
