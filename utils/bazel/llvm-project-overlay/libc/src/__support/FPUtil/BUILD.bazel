@@ -267,7 +267,7 @@ libc_support_library(
 
 libc_support_library(
     name = "manipulation_functions",
-    hdrs = ["ManipulationFunctions.h"],
+    hdrs = ["manipulation_functions.h"],
     textual_hdrs = [
         "x86_64/NextAfterLongDouble.h",
         "x86_64/NextUpDownLongDouble.h",
