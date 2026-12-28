@@ -538,7 +538,7 @@ define nofpclass(nan inf zero sub nnorm) ppc_fp128 @ret__pnorm__log__must_demand
 ; CHECK-SAME: i1 [[COND:%.*]], ppc_fp128 [[UNKNOWN:%.*]]) {
 ; CHECK-NEXT:    [[PSUB:%.*]] = call ppc_fp128 @returns_psub_ppcf128()
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], ppc_fp128 [[PSUB]], ppc_fp128 [[UNKNOWN]]
-; CHECK-NEXT:    [[RESULT:%.*]] = call ppc_fp128 @llvm.log.ppcf128(ppc_fp128 [[SELECT]])
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf ppc_fp128 @llvm.log.ppcf128(ppc_fp128 [[SELECT]])
 ; CHECK-NEXT:    ret ppc_fp128 [[RESULT]]
 ;
   %psub = call ppc_fp128 @returns_psub_ppcf128()
