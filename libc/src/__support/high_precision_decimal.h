@@ -155,21 +155,24 @@ class HighPrecisionDecimal {
 private:
   LIBC_INLINE bool should_round_up(int32_t round_to_digit,
                                    RoundDirection round) {
+    if (round == RoundDirection::Down) {
+      return false;
+    }
+    if (round == RoundDirection::Up) {
+      if (this->truncated &&
+          round_to_digit <= static_cast<int32_t>(MAX_NUM_DIGITS)) {
+        return true;
+      }
+      if (round_to_digit < 0) {
+        return this->num_digits > 0;
+      }
+      return static_cast<uint32_t>(round_to_digit) < this->num_digits;
+    }
+    // Else round to nearest.
     if (round_to_digit < 0 ||
         static_cast<uint32_t>(round_to_digit) >= this->num_digits) {
       return false;
     }
-
-    // The above condition handles all cases where all of the trailing digits
-    // are zero. In that case, if the rounding mode is up, then this number
-    // should be rounded up. Similarly, if the rounding mode is down, then it
-    // should always round down.
-    if (round == RoundDirection::Up) {
-      return true;
-    } else if (round == RoundDirection::Down) {
-      return false;
-    }
-    // Else round to nearest.
 
     // If we're right in the middle and there are no extra digits
     if (this->digits[round_to_digit] == 5 &&

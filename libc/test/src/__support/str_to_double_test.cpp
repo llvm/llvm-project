@@ -135,4 +135,75 @@ TEST_F(LlvmLibcStrToDblTest, SimpleDecimalConversionExtraTypes) {
   EXPECT_EQ(double_result.error, 0);
 }
 
+TEST_F(LlvmLibcStrToDblTest, EiselLemireFloat64DirectedRounding) {
+  // msb == 0: round bit set, sticky bits zero (9007199254740993).
+  eisel_lemire_test(9007199254740993u, 0, 0x10000000000000, 1076,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(9007199254740993u, 0, 0x10000000000001, 1076,
+                    internal::RoundDirection::Up);
+  // msb == 1: extra bit shifted out above halfway_constant
+  // (3602879701896397e1).
+  eisel_lemire_test(3602879701896397u, 1, 0x10000000000000, 1078,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(3602879701896397u, 1, 0x10000000000001, 1078,
+                    internal::RoundDirection::Up);
+}
+
+TEST_F(LlvmLibcStrToDblTest, SimpleDecimalConversion64DirectedRounding) {
+  simple_decimal_conversion_test("9007199254740993.00000000000000000001",
+                                 0x10000000000000, 1076, 0,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("9007199254740993.00000000000000000001",
+                                 0x10000000000001, 1076, 0,
+                                 internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e-324", 0x0, 0, ERANGE,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e-324", 0x1, 0, ERANGE,
+                                 internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e-325", 0x0, 0, ERANGE,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e-325", 0x1, 0, ERANGE,
+                                 internal::RoundDirection::Up);
+  const char *truncated_str =
+      "1.00000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "00000000000000000000000000000000000001";
+  simple_decimal_conversion_test(truncated_str, 0x10000000000000, 1023, 0,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test(truncated_str, 0x10000000000001, 1023, 0,
+                                 internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e309", 0xfffffffffffff, 0x7fe, ERANGE,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e309", 0x0, 0x7ff, ERANGE,
+                                 internal::RoundDirection::Up);
+}
+
+TEST_F(LlvmLibcStrToDblTest, BinaryExpToFloat64DirectedRounding) {
+  // 0x1.0000000000000cp0 has both round and sticky bits set.
+  binary_exp_to_float_test(0x10000000000000cULL, -56, false, 0x0, 1023, 0,
+                           internal::RoundDirection::Down);
+  binary_exp_to_float_test(0x10000000000000cULL, -56, false, 0x1, 1023, 0,
+                           internal::RoundDirection::Up);
+  binary_exp_to_float_test(0x10000000000000cULL, -56, false, 0x1, 1023, 0,
+                           internal::RoundDirection::Nearest);
+  // Overflow and underflow boundaries.
+  binary_exp_to_float_test(1ULL, 1024, false, 0xfffffffffffff, 0x7fe, ERANGE,
+                           internal::RoundDirection::Down);
+  binary_exp_to_float_test(1ULL, 1024, false, 0x0, 0x7ff, ERANGE,
+                           internal::RoundDirection::Up);
+  binary_exp_to_float_test(1ULL, -2000, false, 0x0, 0, ERANGE,
+                           internal::RoundDirection::Down);
+  binary_exp_to_float_test(1ULL, -2000, false, 0x1, 0, ERANGE,
+                           internal::RoundDirection::Up);
+}
+
 } // namespace LIBC_NAMESPACE_DECL

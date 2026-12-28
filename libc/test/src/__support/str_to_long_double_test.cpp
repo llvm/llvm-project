@@ -22,6 +22,21 @@ TEST_F(LlvmLibcStrToLongDblTest, EiselLemireFloat64AsLongDouble) {
   eisel_lemire_test(123, 0, 0x1EC00000000000, 1029);
 }
 
+TEST_F(LlvmLibcStrToLongDblTest, Float64LongDoubleDirectedRounding) {
+  eisel_lemire_test(9007199254740993u, 0, 0x10000000000000, 1076,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(9007199254740993u, 0, 0x10000000000001, 1076,
+                    internal::RoundDirection::Up);
+  eisel_lemire_test(3602879701896397u, 1, 0x10000000000000, 1078,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(3602879701896397u, 1, 0x10000000000001, 1078,
+                    internal::RoundDirection::Up);
+  binary_exp_to_float_test(0x10000000000000cULL, -56, false, 0x0, 1023, 0,
+                           internal::RoundDirection::Down);
+  binary_exp_to_float_test(0x10000000000000cULL, -56, false, 0x1, 1023, 0,
+                           internal::RoundDirection::Up);
+}
+
 #elif defined(LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80)
 
 TEST_F(LlvmLibcStrToLongDblTest, EiselLemireFloat80Simple) {
@@ -80,6 +95,56 @@ TEST_F(LlvmLibcStrToLongDblTest, ClingerFastPathFloat80Simple) {
   clinger_fast_path_test(12345, -5, 0xfcd35a858793dd98, 16379);
 }
 
+TEST_F(LlvmLibcStrToLongDblTest, Float80DirectedRounding) {
+#if __SIZEOF_LONG_DOUBLE__ == 16
+  constexpr uint32_t EXP_ROUND_BIT = 16447;
+  constexpr uint32_t EXP_MSB1 = 16449;
+#elif __SIZEOF_LONG_DOUBLE__ == 12
+  constexpr uint32_t EXP_ROUND_BIT = 16415;
+  constexpr uint32_t EXP_MSB1 = 16417;
+#else
+#error "unhandled long double type"
+#endif
+  // msb == 0: round bit set, sticky bits zero (2^64 + 1).
+  eisel_lemire_test(0x1'00000000'00000001_u128, 0, 0x8000000000000000,
+                    EXP_ROUND_BIT, internal::RoundDirection::Down);
+  eisel_lemire_test(0x1'00000000'00000001_u128, 0, 0x8000000000000001,
+                    EXP_ROUND_BIT, internal::RoundDirection::Up);
+  // msb == 1: extra bit shifted out above HALFWAY_CONSTANT.
+  eisel_lemire_test(0x6666666666666669, 1, 0x8000000000000003, EXP_MSB1,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(0x6666666666666669, 1, 0x8000000000000004, EXP_MSB1,
+                    internal::RoundDirection::Up);
+  // HPD fallback (exp_10 > 347).
+  simple_decimal_conversion_test("1.0000000000000000000001e400",
+                                 0xda763fc8cb9ff9e5, 17711, 0,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1.0000000000000000000001e400",
+                                 0xda763fc8cb9ff9e6, 17711, 0,
+                                 internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e-4952", 0x0, 0, ERANGE,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e-4952", 0x1, 0, ERANGE,
+                                 internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e4933", 0x7fffffffffffffff, 0x7ffe, ERANGE,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e4933", 0x0, 0x7fff, ERANGE,
+                                 internal::RoundDirection::Up);
+  // binary_exp_to_float: 1 + 2^-64 + 2^-65 has both round and sticky bits set.
+  binary_exp_to_float_test(0x2'00000000'00000003_u128, -65, false, 0x0, 16383,
+                           0, internal::RoundDirection::Down);
+  binary_exp_to_float_test(0x2'00000000'00000003_u128, -65, false, 0x1, 16383,
+                           0, internal::RoundDirection::Up);
+  binary_exp_to_float_test(1, 16384, false, 0x7fffffffffffffff, 0x7ffe, ERANGE,
+                           internal::RoundDirection::Down);
+  binary_exp_to_float_test(1, 16384, false, 0x0, 0x7fff, ERANGE,
+                           internal::RoundDirection::Up);
+  binary_exp_to_float_test(1, -20000, false, 0x0, 0, ERANGE,
+                           internal::RoundDirection::Down);
+  binary_exp_to_float_test(1, -20000, false, 0x1, 0, ERANGE,
+                           internal::RoundDirection::Up);
+}
+
 #elif defined(LIBC_TYPES_LONG_DOUBLE_IS_FLOAT128)
 
 TEST_F(LlvmLibcStrToLongDblTest, EiselLemireFloat128Simple) {
@@ -110,6 +175,40 @@ TEST_F(LlvmLibcStrToLongDblTest, ClingerFastPathFloat128Simple) {
                          16406);
   clinger_fast_path_test(12345, -5, 0x1f9a6'b50b0f27'bb2fec56'd5cfaace_u128,
                          16379);
+}
+
+TEST_F(LlvmLibcStrToLongDblTest, Float128LongDoubleDirectedRounding) {
+  eisel_lemire_test(0x20000'00000000'00000000'00000001_u128, 0,
+                    0x10000'00000000'00000000'00000000_u128, 16496,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(0x20000'00000000'00000000'00000001_u128, 0,
+                    0x10000'00000000'00000000'00000001_u128, 16496,
+                    internal::RoundDirection::Up);
+  eisel_lemire_test(0xcccc'cccccccc'cccccccc'cccccccd_u128, 1,
+                    0x10000'00000000'00000000'00000000_u128, 16498,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(0xcccc'cccccccc'cccccccc'cccccccd_u128, 1,
+                    0x10000'00000000'00000000'00000001_u128, 16498,
+                    internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1.0000000000000000000000000000000000001e400",
+                                 0x1b4ec'7f91973f'f3cb1ccf'26fbc177_u128, 17711,
+                                 0, internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1.0000000000000000000000000000000000001e400",
+                                 0x1b4ec'7f91973f'f3cb1ccf'26fbc178_u128, 17711,
+                                 0, internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e-4966", 0x0_u128, 0, ERANGE,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e-4966", 0x1_u128, 0, ERANGE,
+                                 internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e4933",
+                                 0xffff'ffffffff'ffffffff'ffffffff_u128, 0x7ffe,
+                                 ERANGE, internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e4933", 0x0_u128, 0x7fff, ERANGE,
+                                 internal::RoundDirection::Up);
+  binary_exp_to_float_test(0x40000'00000000'00000000'00000003_u128, -114, false,
+                           0x0_u128, 16383, 0, internal::RoundDirection::Down);
+  binary_exp_to_float_test(0x40000'00000000'00000000'00000003_u128, -114, false,
+                           0x1_u128, 16383, 0, internal::RoundDirection::Up);
 }
 
 #else

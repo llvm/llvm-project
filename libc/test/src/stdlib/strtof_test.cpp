@@ -205,3 +205,89 @@ TEST_F(LlvmLibcStrToFTest, NaNWithParenthesesValidSequenceInvalidNumberTests) {
       "NaN(1234567890qwertyuiopasdfghjklzxcvbnmQWERTYUIOPASDFGHJKLZXCVBNM_)",
       68, 0x7fc00000);
 }
+
+TEST_F(LlvmLibcStrToFTest, DirectedRoundingAllModes) {
+  using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
+  struct Case {
+    const char *input;
+    uint32_t near_bits;
+    uint32_t down_bits;
+    uint32_t up_bits;
+    uint32_t zero_bits;
+    int near_errno;
+    int down_errno;
+    int up_errno;
+    int zero_errno;
+  };
+  const Case CASES[] = {
+      // Hexadecimal float with round and sticky bits.
+      {"0x1.0000018p0", 0x3f800001u, 0x3f800000u, 0x3f800001u, 0x3f800000u, 0,
+       0, 0, 0},
+      {"-0x1.0000018p0", 0xbf800001u, 0xbf800001u, 0xbf800000u, 0xbf800000u, 0,
+       0, 0, 0},
+      // Eisel-Lemire msb == 0 round-bit boundary.
+      {"16777217", 0x4b800000u, 0x4b800000u, 0x4b800001u, 0x4b800000u, 0, 0, 0,
+       0},
+      {"-16777217", 0xcb800000u, 0xcb800001u, 0xcb800000u, 0xcb800000u, 0, 0, 0,
+       0},
+      // Clinger's fast path positive-exp rounding boundary.
+      {"6710889e1", 0x4c800003u, 0x4c800003u, 0x4c800004u, 0x4c800003u, 0, 0, 0,
+       0},
+      {"-6710889e1", 0xcc800003u, 0xcc800004u, 0xcc800003u, 0xcc800003u, 0, 0,
+       0, 0},
+      // Clinger's fast path negative-exp rounding boundary.
+      {"1e-1", 0x3dcccccdu, 0x3dccccccu, 0x3dcccccdu, 0x3dccccccu, 0, 0, 0, 0},
+      {"-1e-1", 0xbdcccccdu, 0xbdcccccdu, 0xbdccccccu, 0xbdccccccu, 0, 0, 0, 0},
+      // Eisel-Lemire msb == 1 sticky-bit boundary (mantissa >= 2^23).
+      {"26843556e1", 0x4d800003u, 0x4d800003u, 0x4d800004u, 0x4d800003u, 0, 0,
+       0, 0},
+      {"-26843556e1", 0xcd800003u, 0xcd800004u, 0xcd800003u, 0xcd800003u, 0, 0,
+       0, 0},
+      // HPD fallback normal number.
+      {"16777217.00000000000000000001", 0x4b800001u, 0x4b800000u, 0x4b800001u,
+       0x4b800000u, 0, 0, 0, 0},
+      // Subnormal underflow boundaries.
+      {"0x1p-150", 0x00000000u, 0x00000000u, 0x00000001u, 0x00000000u, ERANGE,
+       ERANGE, ERANGE, ERANGE},
+      {"-0x1p-150", 0x80000000u, 0x80000001u, 0x80000000u, 0x80000000u, ERANGE,
+       ERANGE, ERANGE, ERANGE},
+      {"1e-46", 0x00000000u, 0x00000000u, 0x00000001u, 0x00000000u, ERANGE,
+       ERANGE, ERANGE, ERANGE},
+      {"1e-100", 0x00000000u, 0x00000000u, 0x00000001u, 0x00000000u, ERANGE,
+       ERANGE, ERANGE, ERANGE},
+      // Overflow boundaries.
+      {"0x1p128", 0x7f800000u, 0x7f7fffffu, 0x7f800000u, 0x7f7fffffu, ERANGE,
+       ERANGE, ERANGE, ERANGE},
+      {"-0x1p128", 0xff800000u, 0xff800000u, 0xff7fffffu, 0xff7fffffu, ERANGE,
+       ERANGE, ERANGE, ERANGE},
+      {"1e40", 0x7f800000u, 0x7f7fffffu, 0x7f800000u, 0x7f7fffffu, ERANGE,
+       ERANGE, ERANGE, ERANGE},
+      {"-1e40", 0xff800000u, 0xff800000u, 0xff7fffffu, 0xff7fffffu, ERANGE,
+       ERANGE, ERANGE, ERANGE},
+  };
+  for (const Case &c : CASES) {
+    ptrdiff_t len = 0;
+    while (c.input[len] != '\0')
+      ++len;
+    {
+      ForceRoundingMode r(RoundingMode::Nearest);
+      if (r.success)
+        run_test(c.input, len, c.near_bits, c.near_errno);
+    }
+    {
+      ForceRoundingMode r(RoundingMode::Downward);
+      if (r.success)
+        run_test(c.input, len, c.down_bits, c.down_errno);
+    }
+    {
+      ForceRoundingMode r(RoundingMode::Upward);
+      if (r.success)
+        run_test(c.input, len, c.up_bits, c.up_errno);
+    }
+    {
+      ForceRoundingMode r(RoundingMode::TowardZero);
+      if (r.success)
+        run_test(c.input, len, c.zero_bits, c.zero_errno);
+    }
+  }
+}

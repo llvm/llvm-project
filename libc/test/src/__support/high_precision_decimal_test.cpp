@@ -460,3 +460,57 @@ TEST(LlvmLibcHighPrecisionDecimalTest, TrailingExponentMarker) {
   EXPECT_EQ(trailing_wide.get_num_digits(), 1u);
   EXPECT_EQ(trailing_wide.get_decimal_point(), 1);
 }
+
+TEST(LlvmLibcHighPrecisionDecimalTest, DirectedRoundingEdgeCases) {
+  using LIBC_NAMESPACE::internal::HighPrecisionDecimal;
+  using LIBC_NAMESPACE::internal::RoundDirection;
+
+  // decimal_point < 0 with non-zero digits ("0.025").
+  HighPrecisionDecimal tiny("0.025");
+  EXPECT_EQ(tiny.get_decimal_point(), -1);
+  EXPECT_EQ(tiny.round_to_integer_type<uint64_t>(RoundDirection::Nearest),
+            uint64_t(0));
+  EXPECT_EQ(tiny.round_to_integer_type<uint64_t>(RoundDirection::Down),
+            uint64_t(0));
+  EXPECT_EQ(tiny.round_to_integer_type<uint64_t>(RoundDirection::Up),
+            uint64_t(1));
+
+  // Exact zero must never round up.
+  HighPrecisionDecimal zero("0");
+  EXPECT_EQ(zero.round_to_integer_type<uint64_t>(RoundDirection::Nearest),
+            uint64_t(0));
+  EXPECT_EQ(zero.round_to_integer_type<uint64_t>(RoundDirection::Down),
+            uint64_t(0));
+  EXPECT_EQ(zero.round_to_integer_type<uint64_t>(RoundDirection::Up),
+            uint64_t(0));
+
+  // Exact integer must never round up.
+  HighPrecisionDecimal exact("123");
+  EXPECT_EQ(exact.round_to_integer_type<uint64_t>(RoundDirection::Nearest),
+            uint64_t(123));
+  EXPECT_EQ(exact.round_to_integer_type<uint64_t>(RoundDirection::Down),
+            uint64_t(123));
+  EXPECT_EQ(exact.round_to_integer_type<uint64_t>(RoundDirection::Up),
+            uint64_t(123));
+
+  // Truncated non-zero tail past MAX_NUM_DIGITS (800).
+  HighPrecisionDecimal truncated(
+      "1.00000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "00000000000000000000000000000000000001");
+  EXPECT_EQ(truncated.round_to_integer_type<uint64_t>(RoundDirection::Nearest),
+            uint64_t(1));
+  EXPECT_EQ(truncated.round_to_integer_type<uint64_t>(RoundDirection::Down),
+            uint64_t(1));
+  EXPECT_EQ(truncated.round_to_integer_type<uint64_t>(RoundDirection::Up),
+            uint64_t(2));
+}
