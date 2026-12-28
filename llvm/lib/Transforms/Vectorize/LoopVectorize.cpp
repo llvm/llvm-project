@@ -6985,7 +6985,8 @@ static bool isOutsideLoopWorkProfitable(GeneratedRTChecks &Checks,
   //      early exits, the vector.early.exit blocks.
   //  * VecC is the cost of a single vector iteration.
   //  * TC is the actual trip count of the loop
-  //  * VF is the vectorization factor
+  //  * VF is the effective vectorization factor, i.e. the number of original
+  //    iterations processed per vector iteration
   //  * EpiCost is the cost of the generated epilogue, including the cost
   //    of the remaining scalar operations.
   //
@@ -6999,7 +7000,7 @@ static bool isOutsideLoopWorkProfitable(GeneratedRTChecks &Checks,
   // For now we assume the epilogue cost EpiC = 0 for simplicity. Note that
   // the computations are performed on doubles, not integers and the result
   // is rounded up, hence we get an upper estimate of the TC.
-  unsigned IntVF = estimateElementCount(VF.Width, VScale);
+  unsigned IntVF = estimateElementCount(Plan.getEffectiveVF(VF.Width), VScale);
   uint64_t Div = ScalarC * IntVF - VF.Cost.getValue();
   uint64_t MinTC1 =
       Div == 0 ? 0 : divideCeil(TotalCost.getValue() * IntVF, Div);

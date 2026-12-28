@@ -344,6 +344,7 @@ CGPassBuilderOption llvm::getCGPassBuilderOption(const TargetMachine &TM) {
       toBoolOrDefault(Opts.debugify_check_and_strip_all_safe);
   Opt.DisableRAFSProfileLoader = Opts.disable_ra_fsprofile_loader;
   Opt.DisableCFIFixup = Opts.disable_cfi_fixup;
+  Opt.SplitStaticData = Opts.split_static_data;
   return Opt;
 }
 
@@ -765,7 +766,7 @@ void TargetPassConfig::addIRPasses() {
     addPass(createGlobalMergeFuncPass());
 
   if (TM->getTargetTriple().isOSWindows())
-    addPass(createWindowsSecureHotPatchingPass());
+    addPass(createWindowsSecureHotPatchingLegacyPass());
 }
 
 /// Turn exception handling constructs into something the code generators can

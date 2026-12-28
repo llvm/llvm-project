@@ -81,15 +81,11 @@ const MCPhysReg *
 MipsRegisterInfo::getCalleeSavedRegs(const MachineFunction *MF) const {
   const MipsSubtarget &Subtarget = MF->getSubtarget<MipsSubtarget>();
   const Function &F = MF->getFunction();
-  if (F.hasFnAttribute("interrupt")) {
-    if (Subtarget.hasMips64())
-      return Subtarget.hasMips64r6() ? CSR_Interrupt_64R6_SaveList
-                                     : CSR_Interrupt_64_SaveList;
-    else
-      return Subtarget.hasMips32r6() ? CSR_Interrupt_32R6_SaveList
-             : Subtarget.hasDSP()    ? CSR_Interrupt_32_DSP_SaveList
-                                     : CSR_Interrupt_32_SaveList;
-  }
+  // Interrupt handlers are only supported for O32 on MIPS32.
+  if (F.hasFnAttribute("interrupt"))
+    return Subtarget.hasMips32r6() ? CSR_Interrupt_32R6_SaveList
+           : Subtarget.hasDSP()    ? CSR_Interrupt_32_DSP_SaveList
+                                   : CSR_Interrupt_32_SaveList;
 
   bool GPIsGlobal = isGPUsedAsGlobalRegister(*MF);
   // N64 ABI
