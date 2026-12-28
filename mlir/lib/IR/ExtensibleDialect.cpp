@@ -285,6 +285,13 @@ void DynamicAttr::print(AsmPrinter &printer) {
 // Dynamic operation
 //===----------------------------------------------------------------------===//
 
+DynamicOpDefinition *DynamicOpDefinition::lookup(StringRef name,
+                                                 MLIRContext *context) {
+  auto opName = RegisteredOperationName::lookup(name, context);
+  return opName ? llvm::dyn_cast<DynamicOpDefinition>(opName->getImpl())
+                : nullptr;
+}
+
 DynamicOpDefinition::DynamicOpDefinition(
     StringRef name, ExtensibleDialect *dialect,
     OperationName::VerifyInvariantsFn &&verifyFn,

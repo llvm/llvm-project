@@ -172,6 +172,7 @@ INITIALIZE_PASS_BEGIN(FixIrreducible, "fix-irreducible",
                       false /* Only looks at CFG */, false /* Analysis Pass */)
 INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(LoopInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(CycleInfoWrapperPass)
 INITIALIZE_PASS_END(FixIrreducible, "fix-irreducible",
                     "Convert irreducible control-flow into natural loops",
                     false /* Only looks at CFG */, false /* Analysis Pass */)
@@ -272,7 +273,7 @@ static void updateLoopInfo(CycleInfo &CI, LoopInfo &LI, CycleRef C,
 // natural loop. Also insert this new loop at its appropriate place in the
 // hierarchy of loops.
 static bool fixIrreducible(CycleRef C, CycleInfo &CI, DominatorTree &DT,
-                           LoopInfo *LI) {
+                           LoopInfo *LI, bool SwitchGuards) {
   if (CI.isReducible(C))
     return false;
   LLVM_DEBUG(dbgs() << "Processing cycle:\n" << CI.print(C) << "\n";);
@@ -326,7 +327,11 @@ static bool fixIrreducible(CycleRef C, CycleInfo &CI, DominatorTree &DT,
     }
   }
 
-  // Redirect external incoming edges. This includes the edges on the header.
+  // Redirect external edges incident on any entry (including the header).
+  // Ignore external edges to non-entry blocks, which can only come from
+  // unreachable predecessors; redirecting them would make the hub branch to a
+  // non-entry block, effectively turning it into a new entry.
+  SmallPtrSet<BasicBlock *, 8> Entries(from_range, CI.getEntries(C));
   Predecessors.clear();
   for (BasicBlock *E : CI.getEntries(C)) {
     for (BasicBlock *P : predecessors(E)) {
@@ -339,16 +344,16 @@ static bool fixIrreducible(CycleRef C, CycleInfo &CI, DominatorTree &DT,
     Instruction *Term = P->getTerminator();
     if (UncondBrInst *Branch = dyn_cast<UncondBrInst>(Term)) {
       BasicBlock *Succ0 = Branch->getSuccessor();
-      Succ0 = CI.contains(C, Succ0) ? Succ0 : nullptr;
+      Succ0 = Entries.contains(Succ0) ? Succ0 : nullptr;
       CHub.addBranch(P, Succ0);
 
       LLVM_DEBUG(dbgs() << "Added external branch: " << printBasicBlock(P)
                         << " -> " << printBasicBlock(Succ0) << '\n');
     } else if (CondBrInst *Branch = dyn_cast<CondBrInst>(Term)) {
       BasicBlock *Succ0 = Branch->getSuccessor(0);
-      Succ0 = CI.contains(C, Succ0) ? Succ0 : nullptr;
+      Succ0 = Entries.contains(Succ0) ? Succ0 : nullptr;
       BasicBlock *Succ1 = Branch->getSuccessor(1);
-      Succ1 = CI.contains(C, Succ1) ? Succ1 : nullptr;
+      Succ1 = Entries.contains(Succ1) ? Succ1 : nullptr;
       CHub.addBranch(P, Succ0, Succ1);
 
       LLVM_DEBUG(dbgs() << "Added external branch: " << printBasicBlock(P)
@@ -359,7 +364,7 @@ static bool fixIrreducible(CycleRef C, CycleInfo &CI, DominatorTree &DT,
       SmallDenseMap<BasicBlock *, BasicBlock *> MultiBrTargets;
       for (unsigned I = 0; I < Term->getNumSuccessors(); ++I) {
         BasicBlock *Succ = Term->getSuccessor(I);
-        if (!CI.contains(C, Succ))
+        if (!Entries.contains(Succ))
           continue;
         auto It = MultiBrTargets.find(Succ);
         BasicBlock *ExistingTarget =
@@ -387,15 +392,7 @@ static bool fixIrreducible(CycleRef C, CycleInfo &CI, DominatorTree &DT,
   // predecessors to the headers.
   SmallVector<BasicBlock *> GuardBlocks;
 
-  // Minor optimization: The cycle entries are discovered in an order that is
-  // the opposite of the order in which these blocks appear as branch targets.
-  // This results in a lot of condition inversions in the control flow out of
-  // the new ControlFlowHub, which can be mitigated if the orders match. So we
-  // reverse the entries when adding them to the hub.
-  SetVector<BasicBlock *> Entries;
-  Entries.insert(CI.getEntries(C).rbegin(), CI.getEntries(C).rend());
-
-  CHub.finalize(&DTU, GuardBlocks, "irr");
+  CHub.finalize(&DTU, GuardBlocks, "irr", std::nullopt, SwitchGuards);
 #if defined(EXPENSIVE_CHECKS)
   assert(DT.verify(DominatorTree::VerificationLevel::Full));
 #else
@@ -414,22 +411,27 @@ static bool fixIrreducible(CycleRef C, CycleInfo &CI, DominatorTree &DT,
   }
   CI.setSingleEntry(C, GuardBlocks[0]);
 
-  CI.verifyCycle(C);
+  SmallPtrSet<BasicBlock *, 32> Reachable;
+  CI.verifyCycle(C, Reachable);
   if (CycleRef Parent = CI.getParentCycle(C))
-    CI.verifyCycle(Parent);
+    CI.verifyCycle(Parent, Reachable);
 
   LLVM_DEBUG(dbgs() << "Finished one cycle:\n"; CI.print(dbgs()););
   return true;
 }
 
 static bool FixIrreducibleImpl(Function &F, CycleInfo &CI, DominatorTree &DT,
-                               LoopInfo *LI) {
+                               LoopInfo *LI, bool SwitchGuards) {
   LLVM_DEBUG(dbgs() << "===== Fix irreducible control-flow in function: "
                     << F.getName() << "\n");
 
   bool Changed = false;
   for (auto C : CI.cycles())
-    Changed |= fixIrreducible(C, CI, DT, LI);
+    Changed |= fixIrreducible(C, CI, DT, LI, SwitchGuards);
+
+  // Postcondition: every reachable cycle is reducible.
+  assert(all_of(CI.cycles(), [&](CycleRef C) { return CI.isReducible(C); }) &&
+         "Irreducible cycle remains after FixIrreducible!");
 
   if (!Changed)
     return false;
@@ -448,7 +450,7 @@ bool FixIrreducible::runOnFunction(Function &F) {
   LoopInfo *LI = LIWP ? &LIWP->getLoopInfo() : nullptr;
   auto &CI = getAnalysis<CycleInfoWrapperPass>().getResult();
   auto &DT = getAnalysis<DominatorTreeWrapperPass>().getDomTree();
-  return FixIrreducibleImpl(F, CI, DT, LI);
+  return FixIrreducibleImpl(F, CI, DT, LI, false);
 }
 
 PreservedAnalyses FixIrreduciblePass::run(Function &F,
@@ -457,7 +459,7 @@ PreservedAnalyses FixIrreduciblePass::run(Function &F,
   auto &CI = AM.getResult<CycleAnalysis>(F);
   auto &DT = AM.getResult<DominatorTreeAnalysis>(F);
 
-  if (!FixIrreducibleImpl(F, CI, DT, LI))
+  if (!FixIrreducibleImpl(F, CI, DT, LI, SwitchGuards))
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA;
@@ -465,4 +467,12 @@ PreservedAnalyses FixIrreduciblePass::run(Function &F,
   PA.preserve<CycleAnalysis>();
   PA.preserve<DominatorTreeAnalysis>();
   return PA;
+}
+
+void FixIrreduciblePass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<FixIrreduciblePass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (SwitchGuards)
+    OS << "<switch-guards>";
 }

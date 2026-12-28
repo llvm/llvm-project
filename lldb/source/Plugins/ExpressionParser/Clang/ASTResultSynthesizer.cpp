@@ -476,8 +476,8 @@ void ASTResultSynthesizer::CommitPersistentDecls() {
     }
 
     if (NamedDecl *NamedDecl_scratch = dyn_cast<NamedDecl>(D_scratch))
-      persistent_vars->RegisterPersistentDecl(ConstString(name),
-                                              NamedDecl_scratch, scratch_ts_sp);
+      persistent_vars->RegisterPersistentDecl(name, NamedDecl_scratch,
+                                              scratch_ts_sp);
   }
 }
 

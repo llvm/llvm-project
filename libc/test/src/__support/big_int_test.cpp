@@ -1,9 +1,14 @@
-//===-- Unittests for the UInt integer class ------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unit tests for BigInt, UInt, and Int.
+///
 //===----------------------------------------------------------------------===//
 
 #include "src/__support/CPP/optional.h"
@@ -35,7 +40,7 @@ template <typename T> auto create(Value value) {
   __builtin_unreachable();
 }
 
-using Types = testing::TypeList< //
+using BigIntTypes = testing::Types< //
 #ifdef LIBC_TYPES_HAS_INT64
     BigInt<64, false, uint64_t>, // 64-bits unsigned (1 x uint64_t)
     BigInt<64, true, uint64_t>,  // 64-bits   signed (1 x uint64_t)
@@ -50,9 +55,14 @@ using Types = testing::TypeList< //
     BigInt<64, true, uint16_t>   // 64-bits   signed (4 x uint16_t)
     >;
 
+template <typename T>
+class LlvmLibcTypedUIntClassTest : public testing::Test {};
+TYPED_TEST_SUITE(LlvmLibcTypedUIntClassTest, BigIntTypes);
+
 #define ASSERT_SAME(A, B) ASSERT_TRUE((A) == (B))
 
-TYPED_TEST(LlvmLibcUIntClassTest, Additions, Types) {
+TYPED_TEST(LlvmLibcTypedUIntClassTest, Additions) {
+  using T = TypeParam;
   ASSERT_SAME(create<T>(ZERO) + create<T>(ZERO), create<T>(ZERO));
   ASSERT_SAME(create<T>(ONE) + create<T>(ZERO), create<T>(ONE));
   ASSERT_SAME(create<T>(ZERO) + create<T>(ONE), create<T>(ONE));
@@ -63,7 +73,8 @@ TYPED_TEST(LlvmLibcUIntClassTest, Additions, Types) {
   ASSERT_SAME(create<T>(MAX) + create<T>(ONE), create<T>(MIN));
 }
 
-TYPED_TEST(LlvmLibcUIntClassTest, Subtraction, Types) {
+TYPED_TEST(LlvmLibcTypedUIntClassTest, Subtraction) {
+  using T = TypeParam;
   ASSERT_SAME(create<T>(ZERO) - create<T>(ZERO), create<T>(ZERO));
   ASSERT_SAME(create<T>(ONE) - create<T>(ONE), create<T>(ZERO));
   ASSERT_SAME(create<T>(ONE) - create<T>(ZERO), create<T>(ONE));
@@ -73,7 +84,8 @@ TYPED_TEST(LlvmLibcUIntClassTest, Subtraction, Types) {
   ASSERT_SAME(create<T>(MIN) - create<T>(ONE), create<T>(MAX));
 }
 
-TYPED_TEST(LlvmLibcUIntClassTest, Multiplication, Types) {
+TYPED_TEST(LlvmLibcTypedUIntClassTest, Multiplication) {
+  using T = TypeParam;
   ASSERT_SAME(create<T>(ZERO) * create<T>(ZERO), create<T>(ZERO));
   ASSERT_SAME(create<T>(ZERO) * create<T>(ONE), create<T>(ZERO));
   ASSERT_SAME(create<T>(ONE) * create<T>(ZERO), create<T>(ZERO));
@@ -135,7 +147,8 @@ TEST(LlvmLibcUIntClassTest, SignedMulDiv) {
   }
 }
 
-TYPED_TEST(LlvmLibcUIntClassTest, Division, Types) {
+TYPED_TEST(LlvmLibcTypedUIntClassTest, Division) {
+  using T = TypeParam;
   ASSERT_SAME(create<T>(ZERO) / create<T>(ONE), create<T>(ZERO));
   ASSERT_SAME(create<T>(MAX) / create<T>(ONE), create<T>(MAX));
   ASSERT_SAME(create<T>(MAX) / create<T>(MAX), create<T>(ONE));
@@ -158,7 +171,8 @@ TYPED_TEST(LlvmLibcUIntClassTest, Division, Types) {
   }
 }
 
-TYPED_TEST(LlvmLibcUIntClassTest, is_neg, Types) {
+TYPED_TEST(LlvmLibcTypedUIntClassTest, is_neg) {
+  using T = TypeParam;
   EXPECT_FALSE(create<T>(ZERO).is_neg());
   EXPECT_FALSE(create<T>(ONE).is_neg());
   EXPECT_FALSE(create<T>(TWO).is_neg());
@@ -166,7 +180,8 @@ TYPED_TEST(LlvmLibcUIntClassTest, is_neg, Types) {
   EXPECT_FALSE(create<T>(MAX).is_neg());
 }
 
-TYPED_TEST(LlvmLibcUIntClassTest, Masks, Types) {
+TYPED_TEST(LlvmLibcTypedUIntClassTest, Masks) {
+  using T = TypeParam;
   if constexpr (!T::SIGNED) {
     constexpr size_t BITS = T::BITS;
     // mask_trailing_ones
@@ -192,7 +207,8 @@ TYPED_TEST(LlvmLibcUIntClassTest, Masks, Types) {
   }
 }
 
-TYPED_TEST(LlvmLibcUIntClassTest, CountBits, Types) {
+TYPED_TEST(LlvmLibcTypedUIntClassTest, CountBits) {
+  using T = TypeParam;
   if constexpr (!T::SIGNED) {
     for (size_t i = 0; i < T::BITS; ++i) {
       const auto l_one = T::all_ones() << i; // 0b111...000
@@ -770,6 +786,7 @@ TEST(LlvmLibcUIntClassTest, FullMulTests) {
   } while (0)
 
 TEST(LlvmLibcUIntClassTest, QuickMulHiTests) {
+  TEST_QUICK_MUL_HI(64, 1);
   TEST_QUICK_MUL_HI(128, 1);
   TEST_QUICK_MUL_HI(192, 2);
   TEST_QUICK_MUL_HI(256, 3);
@@ -1073,6 +1090,431 @@ TEST(LlvmLibcUIntClassTest, MixedSignednessOtherWordTypeCastTests) {
   // ensure that -123 gets extended, even though the input type is signed while
   // the BigInt is unsigned.
   ASSERT_EQ(int64_t(x), int64_t(-123));
+}
+
+template <typename T> void check_truncated_mul_matches_full(T a, T b) {
+  T truncated = a * b;
+  T from_full = T(a.ful_mul(b));
+  EXPECT_TRUE(truncated == from_full);
+  EXPECT_TRUE((b * a) == from_full);
+}
+
+TEST(LlvmLibcUIntClassTest, TruncatedMulMatchesFullMul) {
+  // Compile-time constexpr checks across WORD_COUNT = 1, 2, 3, 4.
+  static_assert(LL_UInt64(0xFFFF'FFFF'FFFF'FFFFULL) *
+                    LL_UInt64(0xFFFF'FFFF'FFFF'FFFFULL) ==
+                LL_UInt64(1ULL));
+  static_assert(LL_UInt128({0xFFFF'FFFF'FFFF'FFFFULL, 0ULL}) *
+                    LL_UInt128({0xFFFF'FFFF'FFFF'FFFFULL, 0ULL}) ==
+                LL_UInt128({1ULL, 0xFFFF'FFFF'FFFF'FFFEULL}));
+  static_assert(
+      LL_Int128(-7) * LL_Int128(0xFFFF'FFFF'FFFF'FFFFULL) ==
+      LL_Int128(LL_Int128(-7).ful_mul(LL_Int128(0xFFFF'FFFF'FFFF'FFFFULL))));
+  static_assert(
+      LL_UInt192({0xFFFF'FFFF'FFFF'FFFFULL, 0x8000'0000'0000'0001ULL,
+                  0x1234'5678'9ABC'DEF0ULL}) *
+          LL_UInt192({0xFFFF'FFFF'FFFF'FFFFULL, 0xFFFF'FFFF'FFFF'FFFFULL,
+                      0xFEDC'BA98'7654'3210ULL}) ==
+      LL_UInt192(LL_UInt192({0xFFFF'FFFF'FFFF'FFFFULL, 0x8000'0000'0000'0001ULL,
+                             0x1234'5678'9ABC'DEF0ULL})
+                     .ful_mul(LL_UInt192({0xFFFF'FFFF'FFFF'FFFFULL,
+                                          0xFFFF'FFFF'FFFF'FFFFULL,
+                                          0xFEDC'BA98'7654'3210ULL}))));
+  static_assert(
+      LL_UInt256({0xFFFF'FFFF'FFFF'FFFFULL, 0xFFFF'FFFF'FFFF'FFFFULL,
+                  0x8000'0000'0000'0000ULL, 0x7FFF'FFFF'FFFF'FFFFULL}) *
+          LL_UInt256({0xFFFF'FFFF'FFFF'FFFFULL, 0x0000'0000'FFFF'FFFFULL,
+                      0xFFFF'FFFF'0000'0000ULL, 0x8000'0000'0000'0001ULL}) ==
+      LL_UInt256(
+          LL_UInt256({0xFFFF'FFFF'FFFF'FFFFULL, 0xFFFF'FFFF'FFFF'FFFFULL,
+                      0x8000'0000'0000'0000ULL, 0x7FFF'FFFF'FFFF'FFFFULL})
+              .ful_mul(LL_UInt256(
+                  {0xFFFF'FFFF'FFFF'FFFFULL, 0x0000'0000'FFFF'FFFFULL,
+                   0xFFFF'FFFF'0000'0000ULL, 0x8000'0000'0000'0001ULL}))));
+
+  static_assert(BigInt<16, false, uint16_t>({0xFFFFU}) *
+                    BigInt<16, false, uint16_t>({0xFFFFU}) ==
+                BigInt<16, false, uint16_t>({0x0001U}));
+  static_assert(BigInt<32, false, uint16_t>({0xFFFFU, 0xFFFFU}) *
+                    BigInt<32, false, uint16_t>({0xFFFFU, 0xFFFFU}) ==
+                BigInt<32, false, uint16_t>({0x0001U, 0x0000U}));
+  static_assert(BigInt<48, false, uint16_t>({0xFFFFU, 0xFFFFU, 0xFFFFU}) *
+                    BigInt<48, false, uint16_t>({0xFFFFU, 0xFFFFU, 0xFFFFU}) ==
+                BigInt<48, false, uint16_t>({0x0001U, 0x0000U, 0x0000U}));
+
+#ifdef LIBC_TYPES_HAS_INT128
+  // Two-word __uint128_t exercises the half-word mul2 fallback with maximal
+  // low-word products and cross-limb carries even on 64-bit hosts.
+  constexpr __uint128_t U128_MAX = ~__uint128_t(0);
+  static_assert(BigInt<256, false, __uint128_t>({U128_MAX, 0}) *
+                    BigInt<256, false, __uint128_t>({U128_MAX, 0}) ==
+                BigInt<256, false, __uint128_t>({1, U128_MAX - 1}));
+  static_assert(BigInt<256, false, __uint128_t>({U128_MAX, U128_MAX}) *
+                    BigInt<256, false, __uint128_t>({U128_MAX, U128_MAX}) ==
+                BigInt<256, false, __uint128_t>({1, 0}));
+#endif // LIBC_TYPES_HAS_INT128
+
+  // Boundary values triggering maximal half-word and cross-limb carries.
+  constexpr uint64_t PATTERNS[] = {
+      0ULL,
+      1ULL,
+      0xFFFF'FFFFULL,
+      0x1'0000'0000ULL,
+      0x7FFF'FFFF'FFFF'FFFFULL,
+      0x8000'0000'0000'0000ULL,
+      0x8000'0000'FFFF'FFFFULL,
+      0xFFFF'FFFF'0000'0000ULL,
+      0xFFFF'FFFF'FFFF'FFFEULL,
+      0xFFFF'FFFF'FFFF'FFFFULL,
+      0x0123'4567'89AB'CDEFULL,
+      0xFEDC'BA98'7654'3210ULL,
+  };
+  constexpr size_t N_PAT = sizeof(PATTERNS) / sizeof(PATTERNS[0]);
+
+  // WORD_COUNT == 2 (unsigned & signed 128-bit with uint64_t words).
+  for (size_t i = 0; i < N_PAT; ++i) {
+    for (size_t j = 0; j < N_PAT; ++j) {
+      LL_UInt128 ua({PATTERNS[i], PATTERNS[(i + 3) % N_PAT]});
+      LL_UInt128 ub({PATTERNS[j], PATTERNS[(j + 5) % N_PAT]});
+      check_truncated_mul_matches_full(ua, ub);
+
+      LL_Int128 ia({PATTERNS[i], PATTERNS[(i + 7) % N_PAT]});
+      LL_Int128 ib({PATTERNS[j], PATTERNS[(j + 2) % N_PAT]});
+      check_truncated_mul_matches_full(ia, ib);
+    }
+  }
+
+  // WORD_COUNT == 3 (192-bit unsigned & signed, plus 96-bit uint32_t words).
+  for (size_t i = 0; i < N_PAT; ++i) {
+    LL_UInt192 a(
+        {PATTERNS[i], PATTERNS[(i + 1) % N_PAT], PATTERNS[(i + 2) % N_PAT]});
+    LL_UInt192 b({PATTERNS[(i + 4) % N_PAT], PATTERNS[(i + 5) % N_PAT],
+                  PATTERNS[(i + 6) % N_PAT]});
+    check_truncated_mul_matches_full(a, b);
+    check_truncated_mul_matches_full(LL_Int192(a), LL_Int192(b));
+    check_truncated_mul_matches_full(
+        BigInt<96, false, uint32_t>({static_cast<uint32_t>(PATTERNS[i]),
+                                     static_cast<uint32_t>(PATTERNS[i] >> 32),
+                                     0xFFFF'FFFFU}),
+        BigInt<96, false, uint32_t>(
+            {0xFFFF'FFFFU, static_cast<uint32_t>(PATTERNS[(i + 3) % N_PAT]),
+             0x8000'0001U}));
+  }
+
+  // WORD_COUNT == 4 (256-bit uint64_t words, 128-bit uint32_t words) and
+  // WORD_COUNT == 8 (512-bit, above MUL_UNROLL_MAX_WORDS).
+  for (size_t i = 0; i < N_PAT; ++i) {
+    LL_UInt256 a256({PATTERNS[i], PATTERNS[(i + 1) % N_PAT],
+                     PATTERNS[(i + 2) % N_PAT], PATTERNS[(i + 3) % N_PAT]});
+    LL_UInt256 b256({PATTERNS[(i + 5) % N_PAT], PATTERNS[(i + 6) % N_PAT],
+                     PATTERNS[(i + 7) % N_PAT], PATTERNS[(i + 8) % N_PAT]});
+    check_truncated_mul_matches_full(a256, b256);
+    check_truncated_mul_matches_full(Int<256>(a256), Int<256>(b256));
+    check_truncated_mul_matches_full(
+        BigInt<128, false, uint32_t>({static_cast<uint32_t>(PATTERNS[i]),
+                                      static_cast<uint32_t>(PATTERNS[i] >> 32),
+                                      0xFFFF'FFFFU, 0x8000'0000U}),
+        BigInt<128, false, uint32_t>(
+            {0xFFFF'FFFFU, 0xFFFF'FFFFU,
+             static_cast<uint32_t>(PATTERNS[(i + 2) % N_PAT]), 0xFFFF'FFFEU}));
+
+    LL_UInt512 a512({PATTERNS[i], PATTERNS[(i + 1) % N_PAT],
+                     PATTERNS[(i + 2) % N_PAT], PATTERNS[(i + 3) % N_PAT],
+                     PATTERNS[(i + 4) % N_PAT], PATTERNS[(i + 5) % N_PAT],
+                     PATTERNS[(i + 6) % N_PAT], PATTERNS[(i + 7) % N_PAT]});
+    LL_UInt512 b512({PATTERNS[(i + 8) % N_PAT], PATTERNS[(i + 9) % N_PAT],
+                     PATTERNS[(i + 10) % N_PAT], PATTERNS[(i + 11) % N_PAT],
+                     PATTERNS[i], PATTERNS[(i + 2) % N_PAT],
+                     PATTERNS[(i + 4) % N_PAT], PATTERNS[(i + 6) % N_PAT]});
+    check_truncated_mul_matches_full(a512, b512);
+  }
+
+#ifdef LIBC_TYPES_HAS_INT128
+  // WORD_COUNT == 2 with __uint128_t words (unsigned & signed 256-bit).
+  auto make_u128 = [](uint64_t hi, uint64_t lo) -> __uint128_t {
+    return (static_cast<__uint128_t>(hi) << 64) | lo;
+  };
+  for (size_t i = 0; i < N_PAT; ++i) {
+    __uint128_t a0 = make_u128(PATTERNS[i], PATTERNS[(i + 1) % N_PAT]);
+    __uint128_t a1 =
+        make_u128(PATTERNS[(i + 2) % N_PAT], PATTERNS[(i + 3) % N_PAT]);
+    __uint128_t b0 =
+        make_u128(PATTERNS[(i + 4) % N_PAT], PATTERNS[(i + 5) % N_PAT]);
+    __uint128_t b1 =
+        make_u128(PATTERNS[(i + 6) % N_PAT], PATTERNS[(i + 7) % N_PAT]);
+    check_truncated_mul_matches_full(BigInt<256, false, __uint128_t>({a0, a1}),
+                                     BigInt<256, false, __uint128_t>({b0, b1}));
+    check_truncated_mul_matches_full(BigInt<256, true, __uint128_t>({a0, a1}),
+                                     BigInt<256, true, __uint128_t>({b0, b1}));
+  }
+#endif // LIBC_TYPES_HAS_INT128
+}
+
+TEST(LlvmLibcUIntClassTest, IntegralConstructor) {
+  // T_SIZE < WORD_SIZE (signed and unsigned, including bool)
+  static_assert(BigInt<128, false, uint64_t>(false) ==
+                BigInt<128, false, uint64_t>({0ULL, 0ULL}));
+  static_assert(BigInt<128, false, uint64_t>(true) ==
+                BigInt<128, false, uint64_t>({1ULL, 0ULL}));
+  static_assert(BigInt<128, true, uint64_t>(int8_t(-1)) ==
+                BigInt<128, true, uint64_t>({~0ULL, ~0ULL}));
+  static_assert(BigInt<128, false, uint64_t>(int32_t(-5)) ==
+                BigInt<128, false, uint64_t>({~0ULL - 4ULL, ~0ULL}));
+  static_assert(BigInt<128, true, uint64_t>(int32_t(0)) ==
+                BigInt<128, true, uint64_t>({0ULL, 0ULL}));
+
+  // T_SIZE == WORD_SIZE (signed and unsigned)
+  constexpr int64_t I64_MIN = cpp::numeric_limits<int64_t>::min();
+  static_assert(BigInt<128, true, uint64_t>(I64_MIN) ==
+                BigInt<128, true, uint64_t>({0x8000'0000'0000'0000ULL, ~0ULL}));
+  static_assert(BigInt<128, true, uint64_t>(uint64_t(~0ULL)) ==
+                BigInt<128, true, uint64_t>({~0ULL, 0ULL}));
+
+  // T_SIZE > WORD_SIZE (narrower WordType, both extending and truncating)
+  static_assert(BigInt<128, true, uint32_t>(I64_MIN) ==
+                BigInt<128, true, uint32_t>({0U, 0x8000'0000U, ~0U, ~0U}));
+  static_assert(BigInt<128, true, uint32_t>(int64_t(-0x1'0000'0000LL)) ==
+                BigInt<128, true, uint32_t>({0U, ~0U, ~0U, ~0U}));
+  static_assert(
+      BigInt<128, false, uint32_t>(uint64_t(0x1234'5678'9ABC'DEF0ULL)) ==
+      BigInt<128, false, uint32_t>({0x9ABC'DEF0U, 0x1234'5678U, 0U, 0U}));
+  static_assert(BigInt<32, true, uint32_t>(int64_t(0x1234'5678'9ABC'DEF0LL)) ==
+                BigInt<32, true, uint32_t>({0x9ABC'DEF0U}));
+  static_assert(BigInt<64, false, uint16_t>(char32_t(0x0010'FFFFU)) ==
+                BigInt<64, false, uint16_t>({0xFFFFU, 0x0010U, 0U, 0U}));
+
+  // Runtime checks for mixed signed/unsigned 64 -> 128 widening products.
+  constexpr int64_t SIGNED_VALS[] = {
+      0, 1, -1, 42, -42, I64_MIN, cpp::numeric_limits<int64_t>::max()};
+  constexpr uint64_t UNSIGNED_VALS[] = {0ULL, 1ULL, 0xFFFF'FFFFULL,
+                                        0x8000'0000'0000'0000ULL, ~0ULL};
+  for (int64_t sv : SIGNED_VALS) {
+    BigInt<128, true, uint64_t> a64(sv);
+    BigInt<128, true, uint32_t> a32(sv);
+    EXPECT_EQ(a64[0], static_cast<uint64_t>(sv));
+    EXPECT_EQ(a64[1], sv < 0 ? ~uint64_t(0) : uint64_t(0));
+    EXPECT_EQ(a32[0], static_cast<uint32_t>(static_cast<uint64_t>(sv)));
+    EXPECT_EQ(a32[1], static_cast<uint32_t>(static_cast<uint64_t>(sv) >> 32));
+    EXPECT_EQ(a32[2], sv < 0 ? ~uint32_t(0) : uint32_t(0));
+    EXPECT_EQ(a32[3], sv < 0 ? ~uint32_t(0) : uint32_t(0));
+    for (uint64_t uv : UNSIGNED_VALS) {
+      BigInt<128, true, uint64_t> b64(uv);
+      BigInt<128, true, uint32_t> b32(uv);
+      auto p64 = a64 * b64;
+      auto p32 = a32 * b32;
+      EXPECT_EQ(static_cast<uint64_t>(p64),
+                static_cast<uint64_t>(p32[0]) |
+                    (static_cast<uint64_t>(p32[1]) << 32));
+      EXPECT_EQ(p64[1], static_cast<uint64_t>(p32[2]) |
+                            (static_cast<uint64_t>(p32[3]) << 32));
+    }
+  }
+}
+
+TEST(LlvmLibcUIntClassTest, WideCarryNarrowWords) {
+  static_assert(!multiword::Accumulator<uint8_t, 256>::WIDE_CARRY);
+  static_assert(multiword::Accumulator<uint8_t, 257>::WIDE_CARRY);
+  static_assert(!multiword::Accumulator<uint32_t, 1024>::WIDE_CARRY);
+#ifdef LIBC_TYPES_HAS_INT64
+  static_assert(!multiword::Accumulator<uint64_t, 1024>::WIDE_CARRY);
+#endif // LIBC_TYPES_HAS_INT64
+
+  // For a = 2^(8*N) - 1 (all 0xFF bytes), a^2 = 2^(16*N) - 2*2^(8*N) + 1:
+  //   full[0] = 0x01, full[1..N-1] = 0x00,
+  //   full[N] = 0xFE, full[N+1..2*N-1] = 0xFF.
+  // For N >= 258, column carries exceed uint8_t::max() (255); for N = 520,
+  // column carries exceed 512.
+  auto check_all_ones_square = [](auto tag) {
+    constexpr size_t N = decltype(tag)::value;
+    cpp::array<uint8_t, N> a{};
+    for (uint8_t &v : a)
+      v = 0xFF;
+
+    cpp::array<uint8_t, 2 * N> full{};
+    EXPECT_EQ(multiword::multiply_with_carry(full, a, a), uint8_t(0));
+    EXPECT_EQ(full[0], uint8_t(0x01));
+    for (size_t i = 1; i < N; ++i)
+      EXPECT_EQ(full[i], uint8_t(0x00));
+    EXPECT_EQ(full[N], uint8_t(0xFE));
+    for (size_t i = N + 1; i < 2 * N; ++i)
+      EXPECT_EQ(full[i], uint8_t(0xFF));
+
+    auto lo = multiword::multiply_lo(a, a);
+    EXPECT_EQ(lo[0], uint8_t(0x01));
+    for (size_t i = 1; i < N; ++i)
+      EXPECT_EQ(lo[i], uint8_t(0x00));
+
+    cpp::array<uint8_t, N> qhi{};
+    multiword::quick_mul_hi(qhi, a, a);
+    cpp::array<uint8_t, N> diff{};
+    for (size_t i = 0; i < N; ++i)
+      diff[i] = full[N + i];
+    // Verify 0 <= exact_hi - qhi <= N - 1.
+    EXPECT_EQ(multiword::sub_with_borrow(diff, qhi), uint8_t(0));
+    size_t err =
+        static_cast<size_t>(diff[0]) | (static_cast<size_t>(diff[1]) << 8);
+    EXPECT_LE(err, N - 1);
+    for (size_t i = 2; i < N; ++i)
+      EXPECT_EQ(diff[i], uint8_t(0));
+  };
+
+  check_all_ones_square(cpp::integral_constant<size_t, 257>{});
+  check_all_ones_square(cpp::integral_constant<size_t, 258>{});
+  check_all_ones_square(cpp::integral_constant<size_t, 259>{});
+  check_all_ones_square(cpp::integral_constant<size_t, 261>{});
+  check_all_ones_square(cpp::integral_constant<size_t, 520>{});
+
+  // Asymmetric M != N with column carries > 255:
+  //   (2^(8*M) - 1) * (2^(8*N) - 1) = 2^(8*(M+N)) - 2^(8*M) - 2^(8*N) + 1
+  // For M > N:
+  //   full[0] = 0x01, full[1..N-1] = 0x00, full[N..M-1] = 0xFF,
+  //   full[M] = 0xFE, full[M+1..M+N-1] = 0xFF.
+  {
+    constexpr size_t M = 300;
+    constexpr size_t N = 260;
+    cpp::array<uint8_t, M> lhs{};
+    cpp::array<uint8_t, N> rhs{};
+    for (uint8_t &v : lhs)
+      v = 0xFF;
+    for (uint8_t &v : rhs)
+      v = 0xFF;
+
+    cpp::array<uint8_t, M + N> full{};
+    EXPECT_EQ(multiword::multiply_with_carry(full, lhs, rhs), uint8_t(0));
+    EXPECT_EQ(full[0], uint8_t(0x01));
+    for (size_t i = 1; i < N; ++i)
+      EXPECT_EQ(full[i], uint8_t(0x00));
+    for (size_t i = N; i < M; ++i)
+      EXPECT_EQ(full[i], uint8_t(0xFF));
+    EXPECT_EQ(full[M], uint8_t(0xFE));
+    for (size_t i = M + 1; i < M + N; ++i)
+      EXPECT_EQ(full[i], uint8_t(0xFF));
+  }
+
+  // Non-uniform 2112-bit operands: compare uint8_t (264 words, wide carry)
+  // against uint32_t (66 words, single-word carry) across multiply_with_carry,
+  // multiply_lo, and quick_mul_hi.
+  {
+    constexpr size_t N_BYTES = 264;
+    constexpr size_t N_U32 = N_BYTES / 4;
+    using U32Big = BigInt<8 * N_BYTES, false, uint32_t>;
+
+    cpp::array<uint8_t, N_BYTES> a8{};
+    cpp::array<uint8_t, N_BYTES> b8{};
+    for (size_t i = 0; i < N_BYTES; ++i) {
+      a8[i] = static_cast<uint8_t>(0xFFU - (i % 7U));
+      b8[i] = static_cast<uint8_t>(0xFEU - ((3U * i) % 5U));
+    }
+
+    auto to_u32 = [](const auto &src) {
+      constexpr size_t BYTES = cpp::remove_cvref_t<decltype(src)>{}.size();
+      BigInt<8 * BYTES, false, uint32_t> out{};
+      for (size_t i = 0; i < BYTES / 4; ++i) {
+        uint32_t w = 0;
+        for (size_t b = 0; b < 4; ++b)
+          w |= static_cast<uint32_t>(src[4 * i + b]) << (8 * b);
+        out[i] = w;
+      }
+      return out;
+    };
+
+    U32Big a32 = to_u32(a8);
+    U32Big b32 = to_u32(b8);
+
+    cpp::array<uint8_t, 2 * N_BYTES> full8{};
+    EXPECT_EQ(multiword::multiply_with_carry(full8, a8, b8), uint8_t(0));
+    auto full32 = a32.ful_mul(b32);
+    auto full8_as_32 = to_u32(full8);
+    for (size_t i = 0; i < 2 * N_U32; ++i)
+      EXPECT_EQ(full8_as_32[i], full32[i]);
+
+    auto lo8 = multiword::multiply_lo(a8, b8);
+    U32Big lo32 = a32 * b32;
+    U32Big lo8_as_32 = to_u32(lo8);
+    for (size_t i = 0; i < N_U32; ++i)
+      EXPECT_EQ(lo8_as_32[i], lo32[i]);
+
+    cpp::array<uint8_t, N_BYTES> qhi8{};
+    multiword::quick_mul_hi(qhi8, a8, b8);
+    U32Big exact_hi32{};
+    for (size_t i = 0; i < N_U32; ++i)
+      exact_hi32[i] = full32[N_U32 + i];
+    U32Big qhi8_as_32 = to_u32(qhi8);
+    EXPECT_TRUE(qhi8_as_32 <= exact_hi32);
+    EXPECT_TRUE(exact_hi32 - qhi8_as_32 <= U32Big(N_BYTES - 1));
+  }
+}
+
+TEST(LlvmLibcUIntClassTest, ScalarMultiplyWithCarry) {
+  auto check_word = [](auto tag) {
+    using Word = decltype(tag);
+    constexpr Word MAX = cpp::numeric_limits<Word>::max();
+
+    // Single-word (B - 1) * (B - 1) = (B - 2) * B + 1.
+    cpp::array<Word, 1> single{MAX};
+    EXPECT_EQ(multiword::scalar_multiply_with_carry(single, MAX),
+              static_cast<Word>(MAX - 1));
+    EXPECT_EQ(single[0], Word(1));
+
+    // Single-word zero and identity cases return carry 0.
+    cpp::array<Word, 1> z{MAX};
+    EXPECT_EQ(multiword::scalar_multiply_with_carry(z, Word(0)), Word(0));
+    EXPECT_EQ(z[0], Word(0));
+
+    cpp::array<Word, 1> id{MAX};
+    EXPECT_EQ(multiword::scalar_multiply_with_carry(id, Word(1)), Word(0));
+    EXPECT_EQ(id[0], MAX);
+
+    // Multi-word (B^4 - 1) * (B - 1) = (B - 2) * B^4 + (B^4 - B) + 1:
+    //   dst = {1, B - 1, B - 1, B - 1}, carry = B - 2.
+    cpp::array<Word, 4> quad{MAX, MAX, MAX, MAX};
+    EXPECT_EQ(multiword::scalar_multiply_with_carry(quad, MAX),
+              static_cast<Word>(MAX - 1));
+    EXPECT_EQ(quad[0], Word(1));
+    EXPECT_EQ(quad[1], MAX);
+    EXPECT_EQ(quad[2], MAX);
+    EXPECT_EQ(quad[3], MAX);
+  };
+
+  check_word(uint8_t{});
+  check_word(uint16_t{});
+  check_word(uint32_t{});
+#ifdef LIBC_TYPES_HAS_INT64
+  check_word(uint64_t{});
+#endif // LIBC_TYPES_HAS_INT64
+
+  // Verify BigInt::mul(WordType) return value and in-place result against
+  // ful_mul across word widths.
+  auto check_bigint_mul = [](auto a, auto x) {
+    using IntType = decltype(a);
+    using Word = typename IntType::word_type;
+    auto full = a.ful_mul(BigInt<IntType::WORD_SIZE, false, Word>(x));
+    Word carry = a.mul(x);
+    for (size_t i = 0; i < IntType::WORD_COUNT; ++i)
+      EXPECT_EQ(a[i], full[i]);
+    EXPECT_EQ(carry, full[IntType::WORD_COUNT]);
+  };
+
+  check_bigint_mul(
+      BigInt<64, false, uint16_t>({0xFFFFU, 0x1234U, 0xABCDU, 0xFFFFU}),
+      uint16_t(0xFFFFU));
+  check_bigint_mul(BigInt<128, false, uint32_t>({0xFFFF'FFFFU, 0x8000'0001U,
+                                                 0x1234'5678U, 0xFEDC'BA98U}),
+                   uint32_t(0xFFFF'FFFFU));
+#ifdef LIBC_TYPES_HAS_INT64
+  check_bigint_mul(
+      LL_UInt256({0xFFFF'FFFF'FFFF'FFFFULL, 0x8000'0000'0000'0001ULL,
+                  0x0123'4567'89AB'CDEFULL, 0xFEDC'BA98'7654'3210ULL}),
+      uint64_t(0xFFFF'FFFF'FFFF'FFFFULL));
+#endif // LIBC_TYPES_HAS_INT64
+
+  // Constexpr check on single-word carry.
+  constexpr auto CE_CARRY = []() {
+    cpp::array<uint8_t, 1> v{0xFF};
+    uint8_t c = multiword::scalar_multiply_with_carry(v, uint8_t(0xFF));
+    return static_cast<uint16_t>(v[0]) | (static_cast<uint16_t>(c) << 8);
+  }();
+  static_assert(CE_CARRY == 0xFE01U);
 }
 
 } // namespace LIBC_NAMESPACE_DECL

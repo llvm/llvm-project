@@ -88,6 +88,10 @@ int single4[1] = {
   42,
 };
 int empty1[] = {};
+int scalarInit = {123 +
+                  456};
+char stringInit[] = {"abc"
+                     "def"};
 struct Nested { int a[2]; int b; };
 struct Nested nest1 = {{1}, 2};
 struct Nested nest2 = {{1,}, 2};
@@ -166,3 +170,50 @@ struct Outer nd3 = {
 // CHECK-FIXES-NEXT:   .x = {.v = 1},
 // CHECK-FIXES-NEXT:   .y = {.v = 2},
 // CHECK-FIXES-NEXT: };
+
+union Big {
+  unsigned long long u64[2];
+  unsigned char u8[16];
+};
+
+union Big big1 = {
+  .u64[0] = 0x0000000000000002,
+  .u64[1] = 0x0100000000000000,
+};
+
+union Big big2 = {
+  .u64[0] = 0x0000000000000002,
+  .u64[1] = 0x0100000000000000
+};
+// CHECK-MESSAGES: :[[@LINE-2]]:31: warning: initializer list should have a trailing comma
+// CHECK-FIXES: union Big big2 = {
+// CHECK-FIXES-NEXT:   .u64[0] = 0x0000000000000002,
+// CHECK-FIXES-NEXT:   .u64[1] = 0x0100000000000000,
+// CHECK-FIXES-NEXT: };
+
+struct Addr { int family; };
+
+typedef union {
+  struct Addr *a;
+} AddrArg __attribute__((__transparent_union__));
+
+int bindAddr(AddrArg addr, int len);
+
+void transparentUnionArg(void) {
+  struct Addr a;
+  bindAddr(&a, 0);
+}
+
+struct Pt { int a; int b; };
+struct Line { struct Pt p; };
+struct Line nestedDesig = {.p.a = 1 +
+                                  2};
+struct Line nestedListDesig = {.p = {1,
+                                     2}};
+// CHECK-MESSAGES: :[[@LINE-1]]:39: warning: initializer list should have a trailing comma
+// CHECK-FIXES: 2,}};
+void takePt(struct Pt);
+void compoundLiteral(void) {
+  takePt((struct Pt){1 +
+                     2});
+}
