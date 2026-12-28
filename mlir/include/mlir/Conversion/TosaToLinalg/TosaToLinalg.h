@@ -22,11 +22,11 @@
 #include <optional>
 #include <utility>
 
-namespace mlir {
 #define GEN_PASS_DECL_TOSATOLINALG
 #define GEN_PASS_DECL_TOSATOLINALGNAMED
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace tosa {
 std::unique_ptr<Pass>
 createTosaToLinalg(const TosaToLinalgOptions &options = TosaToLinalgOptions());

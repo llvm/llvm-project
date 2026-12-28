@@ -23,6 +23,7 @@ unittest("UtilsTests") {
     "DebugifyTest.cpp",
     "DynamicDebuggingTest.cpp",
     "FunctionComparatorTest.cpp",
+    "InstructionWorklistTest.cpp",
     "IntegerDivisionTest.cpp",
     "LocalTest.cpp",
     "LoopRotationUtilsTest.cpp",

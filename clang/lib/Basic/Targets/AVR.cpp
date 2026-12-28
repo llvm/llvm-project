@@ -14,7 +14,7 @@
 #include "clang/Basic/Builtins.h"
 #include "clang/Basic/MacroBuilder.h"
 #include "clang/Basic/TargetBuiltins.h"
-#include "llvm/ADT/StringSwitch.h"
+#include "llvm/TargetParser/AVRTargetParser.h"
 
 using namespace clang;
 using namespace clang::targets;
@@ -433,58 +433,6 @@ static const MCUInfo AVRMcus[] = {
 } // namespace targets
 } // namespace clang
 
-static bool ArchHasELPM(StringRef Arch) {
-  return llvm::StringSwitch<bool>(Arch)
-      .Cases({"31", "51", "6"}, true)
-      .Cases({"102", "104", "105", "106", "107"}, true)
-      .Default(false);
-}
-
-static bool ArchHasELPMX(StringRef Arch) {
-  return llvm::StringSwitch<bool>(Arch)
-      .Cases({"51", "6"}, true)
-      .Cases({"102", "104", "105", "106", "107"}, true)
-      .Default(false);
-}
-
-static bool ArchHasMOVW(StringRef Arch) {
-  return llvm::StringSwitch<bool>(Arch)
-      .Cases({"25", "35", "4", "5", "51", "6"}, true)
-      .Cases({"102", "103", "104", "105", "106", "107"}, true)
-      .Default(false);
-}
-
-static bool ArchHasLPMX(StringRef Arch) {
-  return ArchHasMOVW(Arch); // same architectures
-}
-
-static bool ArchHasMUL(StringRef Arch) {
-  return llvm::StringSwitch<bool>(Arch)
-      .Cases({"4", "5", "51", "6"}, true)
-      .Cases({"102", "103", "104", "105", "106", "107"}, true)
-      .Default(false);
-}
-
-static bool ArchHasJMPCALL(StringRef Arch) {
-  return llvm::StringSwitch<bool>(Arch)
-      .Cases({"3", "31", "35", "5", "51", "6"}, true)
-      .Cases({"102", "103", "104", "105", "106", "107"}, true)
-      .Default(false);
-}
-
-static bool ArchHas3BytePC(StringRef Arch) {
-  // These devices have more than 128kB of program memory.
-  // Note:
-  //   - Not fully correct for arch 106: only about half the chips have more
-  //     than 128kB program memory and therefore a 3 byte PC.
-  //   - Doesn't match GCC entirely: avr-gcc thinks arch 107 goes beyond 128kB
-  //     but in fact it doesn't.
-  return llvm::StringSwitch<bool>(Arch)
-    .Case("6", true)
-    .Case("106", true)
-    .Default(false);
-}
-
 bool AVRTargetInfo::isValidCPUName(StringRef Name) const {
   return llvm::any_of(AVRMcus,
                       [&](const MCUInfo &Info) { return Info.Name == Name; });
@@ -517,16 +465,53 @@ bool AVRTargetInfo::setCPU(StringRef Name) {
   return false;
 }
 
+bool AVRTargetInfo::initFeatureMap(
+    llvm::StringMap<bool> &Features, DiagnosticsEngine &Diags, StringRef CPU,
+    const std::vector<std::string> &FeaturesVec) const {
+  if (!CPU.empty()) {
+    std::optional<llvm::StringMap<bool>> CPUFeatures =
+        llvm::AVR::getCPUFeatures(CPU);
+    assert(CPUFeatures && "AVR device is missing from AVRDevices.td");
+    if (CPUFeatures)
+      Features = std::move(*CPUFeatures);
+  }
+  return TargetInfo::initFeatureMap(Features, Diags, CPU, FeaturesVec);
+}
+
+bool AVRTargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
+                                         DiagnosticsEngine &Diags) {
+  for (const std::string &Feature : Features) {
+    if (Feature.empty() || Feature[0] != '+')
+      continue;
+    StringRef Name = StringRef(Feature).drop_front();
+    if (Name == "elpm")
+      HasELPM = true;
+    else if (Name == "elpmx")
+      HasELPMX = true;
+    else if (Name == "movw")
+      HasMOVW = true;
+    else if (Name == "lpmx")
+      HasLPMX = true;
+    else if (Name == "mul")
+      HasMUL = true;
+    else if (Name == "jmpcall")
+      HasJMPCALL = true;
+    else if (Name == "eijmpcall")
+      HasEIJMPCALL = true;
+  }
+  return true;
+}
+
 std::optional<std::string>
 AVRTargetInfo::handleAsmEscapedChar(char EscChar) const {
   switch (EscChar) {
   // "%~" represents for 'r' depends on the device has long jump/call.
   case '~':
-    return ArchHasJMPCALL(Arch) ? std::string("") : std::string(1, 'r');
+    return HasJMPCALL ? std::string("") : std::string(1, 'r');
 
   // "%!" represents for 'e' depends on the PC register size.
   case '!':
-    return ArchHas3BytePC(Arch) ? std::string(1, 'e') : std::string("");
+    return HasEIJMPCALL ? std::string(1, 'e') : std::string("");
 
   // This is an invalid escape character for AVR.
   default:
@@ -548,24 +533,21 @@ void AVRTargetInfo::getTargetDefines(const LangOptions &Opts,
 
   Builder.defineMacro("__AVR_ARCH__", Arch);
 
-  // TODO: perhaps we should use the information from AVRDevices.td instead?
-  if (ArchHasELPM(Arch))
+  if (HasELPM)
     Builder.defineMacro("__AVR_HAVE_ELPM__");
-  if (ArchHasELPMX(Arch))
+  if (HasELPMX)
     Builder.defineMacro("__AVR_HAVE_ELPMX__");
-  if (ArchHasMOVW(Arch))
+  if (HasMOVW)
     Builder.defineMacro("__AVR_HAVE_MOVW__");
-  if (ArchHasLPMX(Arch))
+  if (HasLPMX)
     Builder.defineMacro("__AVR_HAVE_LPMX__");
-  if (ArchHasMUL(Arch))
+  if (HasMUL)
     Builder.defineMacro("__AVR_HAVE_MUL__");
-  if (ArchHasJMPCALL(Arch))
+  if (HasJMPCALL)
     Builder.defineMacro("__AVR_HAVE_JMP_CALL__");
-  if (ArchHas3BytePC(Arch)) {
-    // Note: some devices do support eijmp/eicall even though this macro isn't
-    // set. This is the case if they have less than 128kB flash and so
-    // eijmp/eicall isn't very useful anyway. (This matches gcc, although it's
-    // debatable whether we should be bug-compatible in this case).
+  // The devices with EIJMP and EICALL are the ones with a 22-bit PC, as in
+  // avr-gcc.
+  if (HasEIJMPCALL) {
     Builder.defineMacro("__AVR_HAVE_EIJMP_EICALL__");
     Builder.defineMacro("__AVR_3_BYTE_PC__");
   } else {

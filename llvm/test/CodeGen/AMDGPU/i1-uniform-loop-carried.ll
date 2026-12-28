@@ -107,12 +107,12 @@ define amdgpu_kernel void @uniform_loop_live_side(ptr addrspace(1) %buf) {
 ; GFX12-GISEL-NEXT:    s_branch .LBB0_4
 ; GFX12-GISEL-NEXT:  .LBB0_2: ; %Flow
 ; GFX12-GISEL-NEXT:    ; in Loop: Header=BB0_4 Depth=1
-; GFX12-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s8
+; GFX12-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s9
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-GISEL-NEXT:    s_and_not1_b32 s5, s5, exec_lo
-; GFX12-GISEL-NEXT:    s_and_b32 s8, exec_lo, s9
+; GFX12-GISEL-NEXT:    s_and_b32 s8, s8, exec_lo
 ; GFX12-GISEL-NEXT:    s_and_not1_b32 s3, s3, exec_lo
-; GFX12-GISEL-NEXT:    s_and_b32 s7, exec_lo, s7
+; GFX12-GISEL-NEXT:    s_and_b32 s7, s7, exec_lo
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_or_b32 s5, s5, s8
 ; GFX12-GISEL-NEXT:    s_or_b32 s3, s3, s7
@@ -132,11 +132,11 @@ define amdgpu_kernel void @uniform_loop_live_side(ptr addrspace(1) %buf) {
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-GISEL-NEXT:    v_dual_mov_b32 v6, s1 :: v_dual_add_nc_u32 v3, s4, v2
 ; GFX12-GISEL-NEXT:    v_mov_b32_e32 v5, s0
-; GFX12-GISEL-NEXT:    s_mov_b32 s9, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s8, 0
 ; GFX12-GISEL-NEXT:    s_mov_b32 s7, s3
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_ashrrev_i32_e32 v4, 31, v3
-; GFX12-GISEL-NEXT:    s_mov_b32 s8, exec_lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s9, exec_lo
 ; GFX12-GISEL-NEXT:    v_lshlrev_b64_e32 v[3:4], 2, v[3:4]
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
 ; GFX12-GISEL-NEXT:    v_add_co_u32 v3, vcc_lo, v5, v3
@@ -151,10 +151,8 @@ define amdgpu_kernel void @uniform_loop_live_side(ptr addrspace(1) %buf) {
 ; GFX12-GISEL-NEXT:  ; %bb.6: ; %then.hit
 ; GFX12-GISEL-NEXT:    ; in Loop: Header=BB0_4 Depth=1
 ; GFX12-GISEL-NEXT:    v_add_nc_u32_e32 v1, v1, v3
-; GFX12-GISEL-NEXT:    s_and_not1_b32 s7, s3, exec_lo
-; GFX12-GISEL-NEXT:    s_and_not1_b32 s9, 0, exec_lo
-; GFX12-GISEL-NEXT:    s_or_b32 s7, s7, exec_lo
-; GFX12-GISEL-NEXT:    s_or_b32 s9, s9, exec_lo
+; GFX12-GISEL-NEXT:    s_or_b32 s7, s3, exec_lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX12-GISEL-NEXT:    s_branch .LBB0_2
 ; GFX12-GISEL-NEXT:  .LBB0_7: ; %exit
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
@@ -305,7 +303,7 @@ define amdgpu_kernel void @divergent_break_live_out(ptr addrspace(1) %buf, i32 %
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-GISEL-NEXT:    s_and_b32 s5, exec_lo, s8
 ; GFX12-GISEL-NEXT:    s_and_not1_b32 s7, s7, exec_lo
-; GFX12-GISEL-NEXT:    s_and_b32 s8, exec_lo, s6
+; GFX12-GISEL-NEXT:    s_and_b32 s8, s6, exec_lo
 ; GFX12-GISEL-NEXT:    s_or_b32 s3, s5, s3
 ; GFX12-GISEL-NEXT:    s_or_b32 s7, s7, s8
 ; GFX12-GISEL-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s3
@@ -332,15 +330,14 @@ define amdgpu_kernel void @divergent_break_live_out(ptr addrspace(1) %buf, i32 %
 ; GFX12-GISEL-NEXT:    s_add_co_i32 s4, s4, 1
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v3
-; GFX12-GISEL-NEXT:    s_xor_b32 s9, s6, vcc_lo
+; GFX12-GISEL-NEXT:    s_xor_b32 s8, s6, vcc_lo
 ; GFX12-GISEL-NEXT:    s_cmp_ge_u32 s4, s2
-; GFX12-GISEL-NEXT:    s_cselect_b32 s10, exec_lo, 0
+; GFX12-GISEL-NEXT:    s_cselect_b32 s9, exec_lo, 0
 ; GFX12-GISEL-NEXT:    s_and_not1_b32 s6, s6, exec_lo
-; GFX12-GISEL-NEXT:    s_and_b32 s9, exec_lo, s9
-; GFX12-GISEL-NEXT:    s_and_not1_b32 s8, s8, exec_lo
-; GFX12-GISEL-NEXT:    s_or_b32 s6, s6, s9
-; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    s_or_b32 s8, s8, s10
+; GFX12-GISEL-NEXT:    s_and_b32 s8, s8, exec_lo
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX12-GISEL-NEXT:    s_or_b32 s6, s6, s8
+; GFX12-GISEL-NEXT:    s_or_not1_b32 s8, s9, exec_lo
 ; GFX12-GISEL-NEXT:    s_branch .LBB1_1
 ; GFX12-GISEL-NEXT:  .LBB1_4: ; %exit
 ; GFX12-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s3
@@ -593,8 +590,8 @@ define amdgpu_kernel void @nested_inner_uniform(ptr addrspace(1) %buf, i32 %m) {
 ; GFX12-GISEL-NEXT:    s_load_b96 s[0:2], s[4:5], 0x0
 ; GFX12-GISEL-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX12-GISEL-NEXT:    s_mov_b32 s3, 0
-; GFX12-GISEL-NEXT:    s_mov_b32 s5, 0
 ; GFX12-GISEL-NEXT:    s_mov_b32 s4, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s5, 0
 ; GFX12-GISEL-NEXT:    ; implicit-def: $sgpr6
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-GISEL-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_lshlrev_b32 v0, 2, v0
@@ -605,9 +602,9 @@ define amdgpu_kernel void @nested_inner_uniform(ptr addrspace(1) %buf, i32 %m) {
 ; GFX12-GISEL-NEXT:    s_branch .LBB3_2
 ; GFX12-GISEL-NEXT:  .LBB3_1: ; %outer.latch
 ; GFX12-GISEL-NEXT:    ; in Loop: Header=BB3_2 Depth=1
-; GFX12-GISEL-NEXT:    s_add_co_i32 s4, s4, 1
+; GFX12-GISEL-NEXT:    s_add_co_i32 s5, s5, 1
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    v_cmp_ge_u32_e32 vcc_lo, s4, v1
+; GFX12-GISEL-NEXT:    v_cmp_ge_u32_e32 vcc_lo, s5, v1
 ; GFX12-GISEL-NEXT:    s_or_b32 s3, vcc_lo, s3
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-GISEL-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s3
@@ -626,7 +623,7 @@ define amdgpu_kernel void @nested_inner_uniform(ptr addrspace(1) %buf, i32 %m) {
 ; GFX12-GISEL-NEXT:    s_cmp_lt_u32 s7, s2
 ; GFX12-GISEL-NEXT:    s_cselect_b32 s8, 1, 0
 ; GFX12-GISEL-NEXT:    s_and_not1_b32 s6, s6, exec_lo
-; GFX12-GISEL-NEXT:    s_and_b32 s9, exec_lo, s5
+; GFX12-GISEL-NEXT:    s_and_b32 s9, s4, exec_lo
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_or_b32 s6, s6, s9
 ; GFX12-GISEL-NEXT:    s_cmp_lg_u32 s8, 0
@@ -634,7 +631,7 @@ define amdgpu_kernel void @nested_inner_uniform(ptr addrspace(1) %buf, i32 %m) {
 ; GFX12-GISEL-NEXT:  .LBB3_4: ; %inner
 ; GFX12-GISEL-NEXT:    ; Parent Loop BB3_2 Depth=1
 ; GFX12-GISEL-NEXT:    ; => This Inner Loop Header: Depth=2
-; GFX12-GISEL-NEXT:    s_add_co_i32 s8, s4, s7
+; GFX12-GISEL-NEXT:    s_add_co_i32 s8, s5, s7
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_ashr_i32 s9, s8, 31
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
@@ -654,9 +651,7 @@ define amdgpu_kernel void @nested_inner_uniform(ptr addrspace(1) %buf, i32 %m) {
 ; GFX12-GISEL-NEXT:    s_cbranch_execz .LBB3_3
 ; GFX12-GISEL-NEXT:  ; %bb.5: ; %then.hit
 ; GFX12-GISEL-NEXT:    ; in Loop: Header=BB3_4 Depth=2
-; GFX12-GISEL-NEXT:    s_and_not1_b32 s5, s5, exec_lo
-; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    s_or_b32 s5, s5, exec_lo
+; GFX12-GISEL-NEXT:    s_or_b32 s4, s4, exec_lo
 ; GFX12-GISEL-NEXT:    s_branch .LBB3_3
 ; GFX12-GISEL-NEXT:  .LBB3_6: ; %exit
 ; GFX12-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s3

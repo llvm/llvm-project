@@ -2142,3 +2142,78 @@ namespace OPEOpaque {
                                             // both-note {{cannot refer to element 12 of non-array object in a constant expression}}
 
 }
+
+#if __cplusplus >= 202002L
+/// A return in a destructor body still destroys the subobjects.
+namespace DtorReturn {
+  struct S {
+    int *log;
+    int id;
+    constexpr ~S() { *log = *log * 10 + id; }
+  };
+  struct B {
+    int *log;
+    constexpr ~B() { *log = *log * 10 + 4; }
+  };
+  struct D : B {
+    S m;
+    constexpr D(int *log) : B{log}, m{log, 1} {}
+    constexpr ~D() {
+      S b{this->m.log, 3};
+      return;
+    }
+  };
+  constexpr int f() {
+    int log = 0;
+    { D d(&log); }
+    return log;
+  }
+  static_assert(f() == 314);
+
+  /// Locals of nested scopes are destroyed once.
+  struct N {
+    int *log;
+    S m;
+    constexpr ~N() {
+      S a{log, 5};
+      for (int i = 0; i < 2; ++i) {
+        S b{log, 6};
+        if (i == 1)
+          return;
+      }
+    }
+  };
+  constexpr int nested() {
+    int log = 0;
+    { N n{&log, {&log, 1}}; }
+    return log;
+  }
+  static_assert(nested() == 6651);
+}
+#endif
+
+namespace ArrayCXXConstructExprZeroInit {
+  struct X { int n; };
+  struct A {
+    constexpr A() : data() {}
+    X data[2];
+  };
+  constexpr A a;
+}
+
+#if __cplusplus >= 202002L
+namespace IndirectVirtualCall {
+  struct X1 {
+      virtual int f() const = 0;
+  };
+
+  struct X2 : X1 {
+      constexpr int f() const override { return 2; }
+  };
+
+  constexpr X2 x2;
+  constexpr int (X1::*pf)() const = &X1::f;
+
+  static_assert((x2.*pf)() == 2, "");
+}
+#endif

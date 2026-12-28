@@ -22,15 +22,19 @@ PreservedAnalyses DeclareRuntimeLibcallsPass::run(Module &M,
   const RTLIB::RuntimeLibcallsInfo &RTLCI =
       MAM.getResult<RuntimeLibraryAnalysis>(M);
 
-  for (RTLIB::LibcallImpl Impl : RTLIB::libcall_impls()) {
-    if (!RTLCI.isAvailable(Impl))
-      continue;
-
-    if (RTLIB::RuntimeLibcallsInfo::isVariable(Impl))
-      RTLCI.getOrInsertImplGlobal(M, Impl);
-    else
-      RTLCI.getOrInsertLibcallDecl(M, Impl);
+  unsigned End = DeclareAll ? RTLIB::NumRuntimeSymbols : RTLIB::NumLibcallImpls;
+  for (RTLIB::RuntimeSymbol Sym : RTLIB::runtime_symbols(1, End)) {
+    if (RTLCI.isAvailable(Sym))
+      RTLCI.getOrInsertSymbolDecl(M, Sym);
   }
 
   return PreservedAnalyses::none();
+}
+
+void DeclareRuntimeLibcallsPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<DeclareRuntimeLibcallsPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (DeclareAll)
+    OS << "<all>";
 }

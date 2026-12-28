@@ -2,6 +2,7 @@
 ; RUN: llvm-objcopy --dump-section='.BTF'=%t2 %t1
 ; RUN: %python %p/print_btf.py %t2 | FileCheck -check-prefixes=CHECK-BTF %s
 ; RUN: llc -mtriple=bpfel -mcpu=v3 < %s | FileCheck -check-prefixes=CHECK %s
+; RUN: llc -mtriple=bpfel -mcpu=v3 -bpf-disable-trap-unreachable < %s | FileCheck -check-prefixes=NOTRAP %s
 
 define void @foo() {
 entry:
@@ -17,6 +18,10 @@ entry:
 ; CHECK-NEXT:    call __bpf_trap
 ; CHECK-NEXT:    exit
 ; CHECK-NEXT: .Lfunc_end0:
+
+; NOTRAP:      foo:
+; NOTRAP:        call bar
+; NOTRAP-NEXT: .Lfunc_end0:
 
 define void @buz() #0 {
 entry:

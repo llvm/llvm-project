@@ -98,6 +98,17 @@ MipsSubtarget::MipsSubtarget(const Triple &TT, StringRef CPU, StringRef FS,
         "FPU with 64-bit registers is not available on MIPS32 pre revision 2. "
         "Use -mcpu=mips32r2 or greater.", false);
 
+  // MIPS I and MIPS II have no Status.FR bit, so only 32-bit FPRs, and FPXX
+  // code needs ldc1 and sdc1, which MIPS I lacks.
+  if (isFP64bit() && !hasMips3() && !hasMips32())
+    report_fatal_error("FPU with 64-bit registers is not available on MIPS I "
+                       "or MIPS II. Use -mcpu=mips3 or greater.",
+                       false);
+
+  if (IsFPXX && !hasMips2())
+    report_fatal_error(
+        "FPXX is not available on MIPS I. Use -mcpu=mips2 or greater.", false);
+
   if (IsFPXX && (isABI_N32() || isABI_N64()))
     report_fatal_error("FPXX is not permitted for the N32/N64 ABI's.", false);
 
@@ -246,17 +257,47 @@ MipsSubtarget::initializeSubtargetDependencies(StringRef CPU, StringRef FS,
 
   // Parse features string.
   ParseSubtargetFeatures(CPUName, /*TuneCPU*/ CPUName, FS);
+  MIPS_MC::setDefaultRegisterSizes(*this, FS);
+  IsGP64bit = hasFeature(Mips::FeatureGP64Bit);
+  IsFP64bit = hasFeature(Mips::FeatureFP64Bit);
+  if (hasMips32r6() && !IsFP64bit)
+    report_fatal_error(StringRef(hasMips64r6() ? "MIPS64r6" : "MIPS32r6") +
+                           " requires 64-bit FP registers",
+                       false);
 
   // O32 uses 32-bit GPRs even when the selected CPU supports a 64-bit ISA.
   if (isABI_O32())
     IsGP64bit = false;
 
+  // MIPS III and later imply 64-bit FPRs, which N32 and N64 require. Before
+  // MIPS32r2, O32 has no mthc1/mfhc1 to reach the upper half of a 64-bit FPR,
+  // so default to 32-bit FPRs there as GCC does, unless 64-bit FPRs were
+  // requested explicitly.
+  if (isABI_O32() && IsFP64bit && !hasMips32r2()) {
+    SubtargetFeatures Features(FS);
+    bool ExplicitFP64 = false;
+    for (const std::string &Feature : Features.getFeatures()) {
+      if (Feature == "+fp64")
+        ExplicitFP64 = true;
+      else if (Feature == "-fp64")
+        ExplicitFP64 = false;
+    }
+    if (!ExplicitFP64)
+      IsFP64bit = false;
+  }
+
   // Before MIPS32, single-precision arithmetic can only use the even FPRs
   // when the FPRs are 32 bits wide. The odd FPRs only hold the upper half of
-  // a double. A single-float FPU such as the R5900 has 32 single-precision
-  // FPRs.
-  if (isABI_O32() && !IsSoftFloat && !IsSingleFloat && hasMips1() &&
-      !hasMips32() && !isFP64bit())
+  // a double. The R5900 has 32 single-precision FPRs. Like GCC, an explicit
+  // -nooddspreg (-modd-spreg in Clang) still allows them.
+  bool OddSPRegGiven = false;
+  for (StringRef Feature : llvm::split(FS, ','))
+    if (Feature == "-nooddspreg")
+      OddSPRegGiven = true;
+    else if (Feature == "+nooddspreg")
+      OddSPRegGiven = false;
+  if (isABI_O32() && !IsR5900 && hasMips1() && !hasMips32() && !isFP64bit() &&
+      !OddSPRegGiven)
     UseOddSPReg = false;
 
   if (InMips16Mode && !IsSoftFloat)

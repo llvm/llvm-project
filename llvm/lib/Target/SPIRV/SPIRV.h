@@ -11,6 +11,7 @@
 
 #include "MCTargetDesc/SPIRVMCTargetDesc.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/PassManager.h"
@@ -179,14 +180,6 @@ public:
 };
 
 FunctionPass *createSPIRVPostLegalizerLegacyPass();
-
-/// Rewrites MIR into the form SPIRVModuleAnalysis expects.
-class SPIRVPrepareModuleAnalysisPass
-    : public RequiredPassInfoMixin<SPIRVPrepareModuleAnalysisPass> {
-public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
-};
 
 FunctionPass *createSPIRVPrepareModuleAnalysisLegacyPass();
 

@@ -1,4 +1,4 @@
-; RUN: llc -mtriple=hexagon -stop-after=regallocscoringpass -verify-machineinstrs=true < %s | FileCheck %s --check-prefix=CHECK-MIR
+; RUN: llc -mtriple=hexagon -stop-after=regalloc-scoring -verify-machineinstrs=true < %s | FileCheck %s --check-prefix=CHECK-MIR
 ; RUN: llc -mtriple=hexagon -verify-machineinstrs=true < %s | FileCheck %s
 
 ;; Basic test with no spilling. Check check both cs0/m0 and cs1/ms1 are allocated.

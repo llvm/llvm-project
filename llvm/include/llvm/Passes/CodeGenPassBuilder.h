@@ -40,13 +40,6 @@ namespace llvm {
       return PreservedAnalyses::all();                                         \
     }                                                                          \
   };
-#define DUMMY_MACHINE_MODULE_PASS(NAME, PASS_NAME)                             \
-  struct PASS_NAME : public OptionalPassInfoMixin<PASS_NAME> {                 \
-    template <typename... Ts> PASS_NAME(Ts &&...) {}                           \
-    PreservedAnalyses run(Module &, ModuleAnalysisManager &) {                 \
-      return PreservedAnalyses::all();                                         \
-    }                                                                          \
-  };
 #define DUMMY_MACHINE_FUNCTION_PASS(NAME, PASS_NAME)                           \
   struct PASS_NAME : public OptionalPassInfoMixin<PASS_NAME> {                 \
     template <typename... Ts> PASS_NAME(Ts &&...) {}                           \
@@ -394,6 +387,16 @@ protected:
           }
         });
   }
+
+  virtual Error buildPipelineImpl(PassManagerWrapper &PMW,
+                                  ModuleAnalysisManager &MAM,
+                                  raw_pwrite_stream &Out,
+                                  raw_pwrite_stream *DwoOut,
+                                  CodeGenFileType FileType, MCContext &Ctx);
+
+  Error registerAsmPrinter(ModuleAnalysisManager &MAM, raw_pwrite_stream &Out,
+                           raw_pwrite_stream *DwoOut, CodeGenFileType FileType,
+                           MCContext &Ctx);
 
 private:
   bool runBeforeAdding(StringRef Name) {

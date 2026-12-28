@@ -35,6 +35,115 @@ entry:
   ret void
 }
 
+define void @test_fmul_lane0_lane1_loop(ptr %p, ptr %q, ptr %r, i64 %n) {
+; CHECK-LABEL: define void @test_fmul_lane0_lane1_loop(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[P_4:%.*]] = getelementptr i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[VAL0:%.*]] = load float, ptr [[P]], align 4
+; CHECK-NEXT:    [[VAL1:%.*]] = load float, ptr [[P_4]], align 4
+; CHECK-NEXT:    [[ADD0:%.*]] = fadd float [[VAL0]], 5.000000e+00
+; CHECK-NEXT:    [[ADD1:%.*]] = fadd float [[VAL1]], 5.000000e+00
+; CHECK-NEXT:    store float [[ADD0]], ptr [[P]], align 4
+; CHECK-NEXT:    store float [[ADD1]], ptr [[P_4]], align 4
+; CHECK-NEXT:    [[MUL0:%.*]] = fmul float [[VAL0]], [[ADD1]]
+; CHECK-NEXT:    [[MUL1:%.*]] = fmul float [[ADD0]], [[VAL1]]
+; CHECK-NEXT:    store float [[MUL0]], ptr [[Q]], align 4
+; CHECK-NEXT:    store float [[MUL1]], ptr [[R]], align 4
+; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; CHECK-NEXT:    [[COND:%.*]] = icmp ule i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %p.4 = getelementptr i8, ptr %p, i64 4
+  %val0 = load float, ptr %p, align 4
+  %val1 = load float, ptr %p.4, align 4
+  %add0 = fadd float %val0, 5.0
+  %add1 = fadd float %val1, 5.0
+  store float %add0, ptr %p, align 4
+  store float %add1, ptr %p.4, align 4
+  %mul0 = fmul float %val0, %add1
+  %mul1 = fmul float %add0, %val1
+  store float %mul0, ptr %q, align 4
+  store float %mul1, ptr %r, align 4
+  %iv.next = add i64 %iv, 1
+  %cond = icmp ule i64 %iv.next, %n
+  br i1 %cond, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+; FIXME: BoUpSLP::getTreeCost rejects this before calculating the extract cost
+; due to it not being in a loop.
+define void @test_fmul_lane0_lane1_noloop(ptr %p, ptr %q, ptr %r, i64 %n) {
+; CHECK-LABEL: define void @test_fmul_lane0_lane1_noloop(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[P_4:%.*]] = getelementptr i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[VAL0:%.*]] = load float, ptr [[P]], align 4
+; CHECK-NEXT:    [[VAL1:%.*]] = load float, ptr [[P_4]], align 4
+; CHECK-NEXT:    [[ADD0:%.*]] = fadd float [[VAL0]], 5.000000e+00
+; CHECK-NEXT:    [[ADD1:%.*]] = fadd float [[VAL1]], 5.000000e+00
+; CHECK-NEXT:    store float [[ADD0]], ptr [[P]], align 4
+; CHECK-NEXT:    store float [[ADD1]], ptr [[P_4]], align 4
+; CHECK-NEXT:    [[MUL0:%.*]] = fmul float [[VAL0]], [[ADD1]]
+; CHECK-NEXT:    [[MUL1:%.*]] = fmul float [[ADD0]], [[VAL1]]
+; CHECK-NEXT:    store float [[MUL0]], ptr [[Q]], align 4
+; CHECK-NEXT:    store float [[MUL1]], ptr [[R]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %p.4 = getelementptr i8, ptr %p, i64 4
+  %val0 = load float, ptr %p, align 4
+  %val1 = load float, ptr %p.4, align 4
+  %add0 = fadd float %val0, 5.0
+  %add1 = fadd float %val1, 5.0
+  store float %add0, ptr %p, align 4
+  store float %add1, ptr %p.4, align 4
+  %mul0 = fmul float %val0, %add1
+  %mul1 = fmul float %add0, %val1
+  store float %mul0, ptr %q, align 4
+  store float %mul1, ptr %r, align 4
+  ret void
+}
+
+define void @test_fmul_lane1_lane1(ptr %p, ptr %q) {
+; CHECK-LABEL: define void @test_fmul_lane1_lane1(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[P_4:%.*]] = getelementptr i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[VAL1:%.*]] = load float, ptr [[P_4]], align 4
+; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[P]], align 4
+; CHECK-NEXT:    [[ADD1:%.*]] = fadd float [[VAL1]], 5.000000e+00
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd <2 x float> [[TMP0]], splat (float 5.000000e+00)
+; CHECK-NEXT:    store <2 x float> [[TMP1]], ptr [[P]], align 4
+; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[VAL1]], [[ADD1]]
+; CHECK-NEXT:    store float [[MUL]], ptr [[Q]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %p.4 = getelementptr i8, ptr %p, i64 4
+  %val0 = load float, ptr %p, align 4
+  %val1 = load float, ptr %p.4, align 4
+  %add0 = fadd float %val0, 5.0
+  %add1 = fadd float %val1, 5.0
+  store float %add0, ptr %p, align 4
+  store float %add1, ptr %p.4, align 4
+  %mul = fmul float %val1, %add1
+  store float %mul, ptr %q, align 4
+  ret void
+}
+
 ; FIXME: We should be able to generate a vector fadd followed by two scalar fmul
 ; here, as the extractelement would be free in both, but the SLP vectorizer
 ; instead tries to combine the two fmul into a vector fmul and rejects it as

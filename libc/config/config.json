@@ -102,6 +102,10 @@
       "value": "element",
       "doc": "Selects the implementation for find-first-character-related functions: 'element', 'word', 'clang_vector', or 'arch_vector'."
     },
+    "LIBC_CONF_STRCMP_IMPL": {
+      "value": "element",
+      "doc": "Selects the implementation for strcmp: 'element' or 'clang_vector'."
+    },
     "LIBC_CONF_MEMSET_X86_USE_SOFTWARE_PREFETCHING": {
       "value": false,
       "doc": "Inserts prefetch for write instructions (PREFETCHW) for memset on x86 to recover performance when hardware prefetcher is disabled."
@@ -157,6 +161,10 @@
     "LIBC_CONF_MATH_USE_SYSTEM_FENV": {
       "value": false,
       "doc": "Use C standard fenv.h calls from the system libc instead our internal fenv implementations."
+    },
+    "LIBC_CONF_MATH_UNDERFLOW_BOUNDARY": {
+      "value": "LIBC_MATH_UNDERFLOW_BOUNDARY_DEFAULT",
+      "doc": "Configure whether floating-point underflow at the minimum normal boundary is detected before or after rounding. Acceptable values are LIBC_MATH_UNDERFLOW_BOUNDARY_DEFAULT (match target CPU hardware FPU), LIBC_MATH_UNDERFLOW_BOUNDARY_BEFORE_ROUNDING, and LIBC_MATH_UNDERFLOW_BOUNDARY_AFTER_ROUNDING."
     }
   },
   "qsort": {

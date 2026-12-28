@@ -120,6 +120,8 @@ static bool isACEOnlyIntrinsic(Instruction *I) {
   case Intrinsic::x86_acev1_top4mxhbf8ps_internal:
   case Intrinsic::x86_acev1_top4mxbf8ps_internal:
   case Intrinsic::x86_acev1_top4mxbssps_internal:
+  case Intrinsic::x86_acev2_top2phps_internal:
+  case Intrinsic::x86_acev2_top1ps_internal:
   // ACE tile movement intrinsics
   case Intrinsic::x86_acev1_tilemovcolinsert_internal:
   case Intrinsic::x86_acev1_tilemovrowinsert_internal:
@@ -272,6 +274,8 @@ std::pair<Value *, Value *> getShape(IntrinsicInst *II, unsigned OpNo) {
   case Intrinsic::x86_acev1_top4buud_internal:
   case Intrinsic::x86_acev1_top4busd_internal:
   case Intrinsic::x86_acev1_top4bssd_internal:
+  case Intrinsic::x86_acev2_top2phps_internal:
+  case Intrinsic::x86_acev2_top1ps_internal:
   case Intrinsic::x86_acev1_top4bsud_internal: {
     assert(OpNo == 2 && "Illegal Operand Number.");
     Row = II->getArgOperand(0);
@@ -574,8 +578,8 @@ bool X86LowerAMXType::visit() {
           continue;
         }
         StoreInst *ST = nullptr;
-        for (Use &U : Bitcast->uses()) {
-          ST = dyn_cast<StoreInst>(U.getUser());
+        for (Instruction *U : Bitcast->users()) {
+          ST = dyn_cast<StoreInst>(U);
           if (ST)
             break;
         }
@@ -680,8 +684,7 @@ static void replaceWithTileLoad(Use &U, Value *Ptr, bool IsPHI = false) {
 }
 
 static bool isIncomingOfPHI(Instruction *I) {
-  for (Use &U : I->uses()) {
-    User *V = U.getUser();
+  for (Instruction *V : I->users()) {
     if (isa<PHINode>(V))
       return true;
   }

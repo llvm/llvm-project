@@ -74,8 +74,6 @@ VE::Fixups VE::getFixupKind(uint8_t S) {
   }
 }
 
-void VEELFMCAsmInfo::anchor() {}
-
 VEELFMCAsmInfo::VEELFMCAsmInfo(const Triple &TheTriple,
                                const MCTargetOptions &Options)
     : MCAsmInfoELF(TheTriple, Options) {

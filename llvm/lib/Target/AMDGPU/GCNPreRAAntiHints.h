@@ -9,7 +9,8 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_GCNPRERAANTIHINTS_H
 #define LLVM_LIB_TARGET_AMDGPU_GCNPRERAANTIHINTS_H
 
-#include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/ArrayRef.h"
+#include <cassert>
 
 namespace llvm {
 
@@ -124,12 +125,29 @@ struct ConsumerTarget {
   AntiHintDirection Direction = AntiHintDirection::OneDirectional;
 };
 
-struct HazardAntiHintRule {
+class HazardAntiHintRule {
+public:
+  // Raise this to add a rule with more consumers.
+  static constexpr unsigned MaxConsumers = 2;
+
   RulePredicate Predicate = nullptr;
   Lifetime Life = Lifetime::WindowBudget;
   HazardSide Producer;
-  SmallVector<ConsumerTarget, 3> Consumers;
   AdvanceForRawWindowFn AdvanceForRawWindow = nullptr;
+
+  constexpr void addConsumer(const ConsumerTarget &CT) {
+    assert(NumConsumers < MaxConsumers &&
+           "Too many consumers; raise MaxConsumers");
+    ConsumerStorage[NumConsumers++] = CT;
+  }
+
+  ArrayRef<ConsumerTarget> consumers() const {
+    return ArrayRef(ConsumerStorage, NumConsumers);
+  }
+
+private:
+  ConsumerTarget ConsumerStorage[MaxConsumers] = {};
+  unsigned NumConsumers = 0;
 };
 
 void applyAntiHintRules(MachineFunction &MF, const HazardContext &Ctx);

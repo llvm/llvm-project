@@ -2,11 +2,11 @@
 // expected-no-diagnostics
 
 // RUN: %clang %s -O2 -S -o - --target=riscv32 \
-// RUN:   -menable-experimental-extensions -march=rv32i_p0p21 \
+// RUN:   -menable-experimental-extensions -march=rv32i_p0p61 \
 // RUN:   -Werror -Wextra -Xclang -verify \
 // RUN:   | FileCheck %s --check-prefixes=CHECK,RV32
 // RUN: %clang %s -O2 -S -o - --target=riscv64 \
-// RUN:   -menable-experimental-extensions -march=rv64i_p0p21 \
+// RUN:   -menable-experimental-extensions -march=rv64i_p0p61 \
 // RUN:   -Werror -Wextra -Xclang -verify \
 // RUN:   | FileCheck %s --check-prefixes=CHECK,RV64
 
@@ -2754,8 +2754,7 @@ uint16x2_t test_pnsrl_s_u16x2_31(uint32x2_t rs1) {
 // CHECK-LABEL: test_pnsrar_s_i8x4_16:
 // RV32:        li{{[[:space:]]}}a2, 16
 // RV32-NEXT:   pnsrar.bs{{[[:space:]]}}a0, a0, a2
-// RV64:        li{{[[:space:]]}}a1, -16
-// RV64-NEXT:   psshar.hs{{[[:space:]]}}a0, a0, a1
+// RV64:        pncvt.wb{{[[:space:]]}}a0, zero
 int8x4_t test_pnsrar_s_i8x4_16(int16x4_t rs1) {
   return __riscv_pnsrar_s_i8x4(rs1, 16);
 }

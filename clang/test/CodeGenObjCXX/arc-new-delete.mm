@@ -76,10 +76,10 @@ void test_delete(__strong id *sptr, __weak id *wptr) {
 void test_array_delete(__strong id *sptr, __weak id *wptr) {
   // CHECK: icmp eq ptr [[BEGIN:%.*]], null
   // CHECK: [[LEN:%.*]] = load i64, ptr {{%.*}}
-  // CHECK: [[END:%.*]] = getelementptr inbounds ptr, ptr [[BEGIN]], i64 [[LEN]]
+  // CHECK: [[END:%.*]] = getelementptr inbounds [8 x i8], ptr [[BEGIN]], i64 [[LEN]]
   // CHECK-NEXT: icmp eq ptr [[BEGIN]], [[END]]
   // CHECK: [[PAST:%.*]] = phi ptr [ [[END]], {{%.*}} ], [ [[CUR:%.*]],
-  // CHECK-NEXT: [[CUR]] = getelementptr inbounds ptr, ptr [[PAST]], i64 -1
+  // CHECK-NEXT: [[CUR]] = getelementptr inbounds i8, ptr [[PAST]], i64 -8
   // UNOPT-NEXT: call void @llvm.objc.storeStrong(ptr [[CUR]], ptr null)
   // OPT-NEXT: [[T0:%.*]] = load ptr, ptr [[CUR]]
   // OPT-NEXT: llvm.objc.release(ptr [[T0]])
@@ -89,10 +89,10 @@ void test_array_delete(__strong id *sptr, __weak id *wptr) {
 
   // CHECK: icmp eq ptr [[BEGIN:%.*]], null
   // CHECK: [[LEN:%.*]] = load i64, ptr {{%.*}}
-  // CHECK: [[END:%.*]] = getelementptr inbounds ptr, ptr [[BEGIN]], i64 [[LEN]]
+  // CHECK: [[END:%.*]] = getelementptr inbounds [8 x i8], ptr [[BEGIN]], i64 [[LEN]]
   // CHECK-NEXT: icmp eq ptr [[BEGIN]], [[END]]
   // CHECK: [[PAST:%.*]] = phi ptr [ [[END]], {{%.*}} ], [ [[CUR:%.*]],
-  // CHECK-NEXT: [[CUR]] = getelementptr inbounds ptr, ptr [[PAST]], i64 -1
+  // CHECK-NEXT: [[CUR]] = getelementptr inbounds i8, ptr [[PAST]], i64 -8
   // CHECK-NEXT: call void @llvm.objc.destroyWeak(ptr [[CUR]])
   // CHECK-NEXT: icmp eq ptr [[CUR]], [[BEGIN]]
   // CHECK: call void @_ZdaPv

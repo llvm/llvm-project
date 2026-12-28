@@ -118,3 +118,18 @@ body: |
     renamable $sgpr1 = S_MOV_B32 renamable $sgpr0
     renamable $sgpr0 = S_OR_SAVEEXEC_B32 killed renamable $sgpr0, implicit-def $exec, implicit-def $scc, implicit $exec
 ...
+
+---
+
+# Ensure the transformation gets applied across an IMPLICIT_DEF.
+# GCN-LABEL: name: s_or_saveexec_xor_combine_b32_implicit_def
+# WAVE32: S_ANDN2_SAVEEXEC_B32
+# WAVE32-NEXT: IMPLICIT_DEF
+name: s_or_saveexec_xor_combine_b32_implicit_def
+body: |
+  bb.0:
+    liveins: $sgpr0
+    renamable $sgpr0 = S_OR_SAVEEXEC_B32 killed renamable $sgpr0, implicit-def $exec, implicit-def $scc, implicit $exec
+    renamable $vgpr0 = IMPLICIT_DEF
+    $exec_lo = S_XOR_B32 $exec_lo, renamable $sgpr0, implicit-def $scc
+...

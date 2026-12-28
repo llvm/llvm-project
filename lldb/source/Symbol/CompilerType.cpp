@@ -325,7 +325,7 @@ bool CompilerType::HasPointerAuthQualifier() const {
   return false;
 }
 
-std::optional<uint32_t> CompilerType::GetTargetAddressSpace() const {
+std::optional<lldb::addr_space_t> CompilerType::GetTargetAddressSpace() const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())
       return type_system_sp->GetTargetAddressSpace(m_type);
@@ -448,7 +448,7 @@ bool CompilerType::IsBasicType() const {
 std::string CompilerType::TypeDescription() {
   auto name = GetTypeName();
   auto canonical_name = GetCanonicalType().GetTypeName();
-  if (name.IsEmpty() || canonical_name.IsEmpty())
+  if (name.empty() || canonical_name.empty())
     return "''"; // Should not happen, unless the input is broken somehow.
 
   if (name == canonical_name)
@@ -462,9 +462,8 @@ bool CompilerType::CompareTypes(CompilerType rhs) const {
   if (*this == rhs)
     return true;
 
-  const ConstString name = GetFullyUnqualifiedType().GetTypeName();
-  const ConstString rhs_name = rhs.GetFullyUnqualifiedType().GetTypeName();
-  return name == rhs_name;
+  return GetFullyUnqualifiedType().GetTypeName() ==
+         rhs.GetFullyUnqualifiedType().GetTypeName();
 }
 
 const char *CompilerType::GetTypeTag() {
@@ -513,27 +512,27 @@ size_t CompilerType::GetPointerByteSize() const {
   return 0;
 }
 
-ConstString CompilerType::GetTypeName(bool BaseOnly) const {
+std::string CompilerType::GetTypeName(bool BaseOnly) const {
   if (IsValid()) {
     if (auto type_system_sp = GetTypeSystem())
       return type_system_sp->GetTypeName(m_type, BaseOnly);
   }
-  return ConstString("<invalid>");
+  return "<invalid>";
 }
 
-ConstString CompilerType::GetDisplayTypeName() const {
+std::string CompilerType::GetDisplayTypeName() const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())
       return type_system_sp->GetDisplayTypeName(m_type);
-  return ConstString("<invalid>");
+  return "<invalid>";
 }
 
-ConstString CompilerType::GetMangledTypeName() const {
+std::string CompilerType::GetMangledTypeName() const {
   if (IsValid()) {
     if (auto type_system_sp = GetTypeSystem())
       return type_system_sp->GetMangledTypeName(m_type);
   }
-  return ConstString("<invalid>");
+  return "<invalid>";
 }
 
 uint32_t CompilerType::GetTypeInfo(
@@ -688,12 +687,12 @@ CompilerType CompilerType::AddPtrAuthModifier(uint32_t payload) const {
   return CompilerType();
 }
 
-CompilerType
-CompilerType::AddAddressSpaceModifier(uint32_t address_space) const {
+llvm::Expected<CompilerType>
+CompilerType::AddAddressSpaceModifier(lldb::addr_space_t address_space) const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())
       return type_system_sp->AddAddressSpaceModifier(m_type, address_space);
-  return CompilerType();
+  return llvm::createStringError(std::errc::invalid_argument, "invalid type");
 }
 
 CompilerType CompilerType::GetLValueReferenceType() const {
@@ -828,8 +827,7 @@ lldb::BasicType CompilerType::GetBasicTypeEnumeration() const {
 }
 
 void CompilerType::ForEachEnumerator(
-    std::function<bool(const CompilerType &integer_type,
-                       ConstString name,
+    std::function<bool(const CompilerType &integer_type, llvm::StringRef name,
                        const llvm::APSInt &value)> const &callback) const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())

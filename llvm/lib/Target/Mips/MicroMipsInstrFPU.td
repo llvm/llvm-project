@@ -260,6 +260,8 @@ let DecoderNamespace = "MicroMipsFP64" in {
 let DecoderNamespace = "MicroMips" in {
   def CFC1_MM : MMRel, MFC1_FT<"cfc1", GPR32Opnd, CCROpnd>,
                 MFC1_FM_MM<0x40>, ISA_MICROMIPS;
+  // The FP condition codes are bits of the FCSR.
+  let Defs = [FCC0, FCC1, FCC2, FCC3, FCC4, FCC5, FCC6, FCC7] in
   def CTC1_MM : MMRel, MTC1_FT<"ctc1", CCROpnd, GPR32Opnd>,
                 MFC1_FM_MM<0x60>, ISA_MICROMIPS;
 
@@ -292,7 +294,7 @@ let DecoderNamespace = "MicroMips" in {
   }
   def SDC1_MM_D32 : MMRel, SW_FT<"sdc1", AFGR64MemOpnd, mem_mm_16, store>,
                     LW_FM_MM<0x2e>, ISA_MICROMIPS, FGR_32 {
-    let BaseOpcode = "SDC164";
+    let BaseOpcode = "SDC132";
   }
   def LWC1_MM : MMRel, LW_FT<"lwc1", FGR32Opnd, mem_mm_16, load>,
                 LW_FM_MM<0x27>, ISA_MICROMIPS;
@@ -300,7 +302,7 @@ let DecoderNamespace = "MicroMips" in {
                 LW_FM_MM<0x26>, ISA_MICROMIPS;
 }
 
-let DecoderNamespace = "Mips64" in {
+let DecoderNamespace = "MicroMipsFP64" in {
   def LDC1_MM_D64 : MMRel, LW_FT<"ldc1", FGR64Opnd, mem_mm_16, load>,
                     LW_FM_MM<0x2f>, ISA_MICROMIPS, FGR_64 {
     let BaseOpcode = "LDC164";
@@ -393,7 +395,7 @@ let DecoderNamespace = "MicroMips" in {
              ISA_MICROMIPS32_NOT_MIPS32R6, FGR_32;
 }
 
-let DecoderNamespace = "Mips64" in
+let DecoderNamespace = "MicroMipsFP64" in
   defm D64 : C_COND_MM<"d", FGR64Opnd, 0b01>,
              ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
 
@@ -443,13 +445,13 @@ def : MipsPat<(f32 fpimm0), (MTC1_MM R0)>, ISA_MICROMIPS32_NOT_MIPS32R6;
 def : MipsPat<(f32 fpimm0neg), (FNEG_S_MM (MTC1_MM R0))>,
       ISA_MICROMIPS32_NOT_MIPS32R6;
 
-def : MipsPat<(f32 (fpround FGR64Opnd:$src)),
+def : MipsPat<(f32 (any_fpround FGR64Opnd:$src)),
               (CVT_S_D64_MM FGR64Opnd:$src)>, ISA_MICROMIPS, FGR_64;
-def : MipsPat<(f64 (fpextend FGR32Opnd:$src)),
+def : MipsPat<(f64 (any_fpextend FGR32Opnd:$src)),
               (CVT_D64_S_MM FGR32Opnd:$src)>, ISA_MICROMIPS, FGR_64;
-def : MipsPat<(f32 (fpround AFGR64Opnd:$src)),
+def : MipsPat<(f32 (any_fpround AFGR64Opnd:$src)),
               (CVT_S_D32_MM AFGR64Opnd:$src)>, ISA_MICROMIPS, FGR_32;
-def : MipsPat<(f64 (fpextend FGR32Opnd:$src)),
+def : MipsPat<(f64 (any_fpextend FGR32Opnd:$src)),
               (CVT_D32_S_MM FGR32Opnd:$src)>, ISA_MICROMIPS, FGR_32;
 def : MipsPat<(MipsAnyTruncIntFP AFGR64Opnd:$src),
               (TRUNC_W_MM AFGR64Opnd:$src)>, ISA_MICROMIPS32_NOT_MIPS32R6,

@@ -164,7 +164,7 @@ BasicBlock *llvm::CloneBasicBlock(const BasicBlock *BB, ValueToValueMapTy &VMap,
         mapAtomInstance(DL.get(), VMap);
     }
 
-    if (isa<CallInst>(I)) {
+    if (isa<CallBase>(I)) {
       hasCalls = true;
       hasMemProfMetadata |= I.hasMetadata(LLVMContext::MD_memprof);
       hasMemProfMetadata |= I.hasMetadata(LLVMContext::MD_callsite);
@@ -447,7 +447,6 @@ struct PruningFunctionCloner {
   const Function *OldFunc;
   ValueToValueMapTy &VMap;
   ValueMapper &Remapper;
-  bool ModuleLevelChanges;
   const char *NameSuffix;
   ClonedCodeInfo &CodeInfo;
   bool HostFuncIsStrictFP;
@@ -457,11 +456,9 @@ struct PruningFunctionCloner {
 public:
   PruningFunctionCloner(Function *newFunc, const Function *oldFunc,
                         ValueToValueMapTy &valueMap, ValueMapper &remapper,
-                        bool moduleLevelChanges, const char *nameSuffix,
-                        ClonedCodeInfo &codeInfo)
+                        const char *nameSuffix, ClonedCodeInfo &codeInfo)
       : NewFunc(newFunc), OldFunc(oldFunc), VMap(valueMap), Remapper(remapper),
-        ModuleLevelChanges(moduleLevelChanges), NameSuffix(nameSuffix),
-        CodeInfo(codeInfo) {
+        NameSuffix(nameSuffix), CodeInfo(codeInfo) {
     HostFuncIsStrictFP =
         newFunc->getAttributes().hasFnAttr(Attribute::StrictFP);
   }
@@ -521,6 +518,86 @@ PruningFunctionCloner::cloneInstruction(BasicBlock::const_iterator II) {
   return NewCall;
 }
 
+/// Return the only successor of the conditional branch or switch \p TI if its
+/// condition is a constant, either directly or as mapped by \p VMap.
+static BasicBlock *getConstantSuccessor(const Instruction &TI,
+                                        const ValueToValueMapTy &VMap) {
+  Value *CondV;
+  if (const CondBrInst *BI = dyn_cast<CondBrInst>(&TI))
+    CondV = BI->getCondition();
+  else if (const SwitchInst *SI = dyn_cast<SwitchInst>(&TI))
+    CondV = SI->getCondition();
+  else
+    return nullptr;
+
+  ConstantInt *Cond = dyn_cast<ConstantInt>(CondV);
+  if (!Cond)
+    Cond = dyn_cast_or_null<ConstantInt>(VMap.lookup(CondV));
+  if (!Cond)
+    return nullptr;
+
+  if (const CondBrInst *BI = dyn_cast<CondBrInst>(&TI))
+    return BI->getSuccessor(!Cond->getZExtValue());
+  SwitchInst::ConstCaseHandle Case = *cast<SwitchInst>(TI).findCaseValue(Cond);
+  return const_cast<BasicBlock *>(Case.getCaseSuccessor());
+}
+
+/// Remove the entries of the PHIs in \p BB for edges that no longer exist,
+/// keeping as many entries per predecessor as there are edges from it.
+static void removePrunedPHIEntries(BasicBlock &BB) {
+  unsigned NumIncoming = cast<PHINode>(BB.begin())->getNumIncomingValues();
+  unsigned NumPreds = pred_size(&BB);
+  if (NumPreds == NumIncoming)
+    return;
+
+  assert(NumPreds < NumIncoming);
+  // Count how many times each predecessor comes to this block.
+  DenseMap<BasicBlock *, unsigned> PredCount;
+  for (BasicBlock *Pred : predecessors(&BB))
+    ++PredCount[Pred];
+
+  DenseMap<BasicBlock *, unsigned> SeenPredCount;
+  SeenPredCount.reserve(PredCount.size());
+  for (PHINode &PN : BB.phis()) {
+    SeenPredCount.clear();
+    PN.removeIncomingValueIf(
+        [&](unsigned Idx) {
+          BasicBlock *IncomingBlock = PN.getIncomingBlock(Idx);
+          DenseMap<BasicBlock *, unsigned>::iterator It =
+              PredCount.find(IncomingBlock);
+          if (It == PredCount.end())
+            return true;
+          unsigned &SeenCount = SeenPredCount[IncomingBlock];
+          if (SeenCount < It->second) {
+            SeenCount++;
+            return false;
+          }
+          return true;
+        },
+        false);
+  }
+}
+
+/// Replace the PHIs in \p BB, which have no incoming values left, with poison.
+static void replacePHIsWithPoison(BasicBlock &BB) {
+  for (PHINode &PN : make_early_inc_range(BB.phis())) {
+    PN.replaceAllUsesWith(PoisonValue::get(PN.getType()));
+    PN.eraseFromParent();
+  }
+}
+
+/// Drop all incompatible return attributes that cannot be applied to NewFunc
+/// during cloning, so as to allow instruction simplification to reason on the
+/// old state of the function. Returns the original attributes to restore later.
+static AttributeList dropIncompatibleRetAttrs(Function *NewFunc,
+                                              const Function *OldFunc) {
+  AttributeList Attrs = NewFunc->getAttributes();
+  AttributeMask IncompatibleAttrs = AttributeFuncs::typeIncompatible(
+      OldFunc->getReturnType(), Attrs.getRetAttrs());
+  NewFunc->removeRetAttrs(IncompatibleAttrs);
+  return Attrs;
+}
+
 /// The specified block is found to be reachable, clone it and
 /// anything that it can reach.
 void PruningFunctionCloner::CloneBlock(
@@ -553,7 +630,7 @@ void PruningFunctionCloner::CloneBlock(
   }
 
   bool hasCalls = false, hasDynamicAllocas = false, hasStaticAllocas = false;
-  bool hasMemProfMetadata = false;
+  bool hasMemProfMetadata = CodeInfo.ContainsMemProfMetadata;
 
   // Keep a cursor pointing at the last place we cloned debug-info records from.
   BasicBlock::const_iterator DbgCursor = StartingInst;
@@ -616,8 +693,10 @@ void PruningFunctionCloner::CloneBlock(
     VMap[&*II] = NewInst; // Add instruction map to value.
     if (isa<CallInst>(II)) {
       hasCalls = true;
-      hasMemProfMetadata |= II->hasMetadata(LLVMContext::MD_memprof);
-      hasMemProfMetadata |= II->hasMetadata(LLVMContext::MD_callsite);
+      if (!hasMemProfMetadata) {
+        hasMemProfMetadata = II->hasMetadata(LLVMContext::MD_memprof) ||
+                             II->hasMetadata(LLVMContext::MD_callsite);
+      }
     }
 
     CloneDbgRecordsToHere(NewInst, II);
@@ -627,8 +706,8 @@ void PruningFunctionCloner::CloneBlock(
       if (CB->hasOperandBundles())
         CodeInfo.OperandBundleCallSites.push_back(NewInst);
 
-    if (const AllocaInst *AI = dyn_cast<AllocaInst>(II)) {
-      if (isa<ConstantInt>(AI->getArraySize()))
+    if (const AllocaInst *AI = dyn_cast<AllocaInst>(NewInst)) {
+      if (isa<ConstantInt>(AI->getArraySize()) && !AI->isUsedWithInAlloca())
         hasStaticAllocas = true;
       else
         hasDynamicAllocas = true;
@@ -638,40 +717,13 @@ void PruningFunctionCloner::CloneBlock(
   // Finally, clone over the terminator.
   const Instruction *OldTI = BB->getTerminator();
   bool TerminatorDone = false;
-  if (const CondBrInst *BI = dyn_cast<CondBrInst>(OldTI)) {
-    // If the condition was a known constant in the callee...
-    ConstantInt *Cond = dyn_cast<ConstantInt>(BI->getCondition());
-    // Or is a known constant in the caller...
-    if (!Cond) {
-      Value *V = VMap.lookup(BI->getCondition());
-      Cond = dyn_cast_or_null<ConstantInt>(V);
-    }
-
+  if (BasicBlock *Dest = getConstantSuccessor(*OldTI, VMap)) {
     // Constant fold to uncond branch!
-    if (Cond) {
-      BasicBlock *Dest = BI->getSuccessor(!Cond->getZExtValue());
-      auto *NewBI = UncondBrInst::Create(Dest, NewBB);
-      NewBI->setDebugLoc(BI->getDebugLoc());
-      VMap[OldTI] = NewBI;
-      ToClone.push_back(Dest);
-      TerminatorDone = true;
-    }
-  } else if (const SwitchInst *SI = dyn_cast<SwitchInst>(OldTI)) {
-    // If switching on a value known constant in the caller.
-    ConstantInt *Cond = dyn_cast<ConstantInt>(SI->getCondition());
-    if (!Cond) { // Or known constant after constant prop in the callee...
-      Value *V = VMap.lookup(SI->getCondition());
-      Cond = dyn_cast_or_null<ConstantInt>(V);
-    }
-    if (Cond) { // Constant fold to uncond branch!
-      SwitchInst::ConstCaseHandle Case = *SI->findCaseValue(Cond);
-      BasicBlock *Dest = const_cast<BasicBlock *>(Case.getCaseSuccessor());
-      auto *NewBI = UncondBrInst::Create(Dest, NewBB);
-      NewBI->setDebugLoc(SI->getDebugLoc());
-      VMap[OldTI] = NewBI;
-      ToClone.push_back(Dest);
-      TerminatorDone = true;
-    }
+    auto *NewBI = UncondBrInst::Create(Dest, NewBB);
+    NewBI->setDebugLoc(OldTI->getDebugLoc());
+    VMap[OldTI] = NewBI;
+    ToClone.push_back(Dest);
+    TerminatorDone = true;
   }
 
   if (!TerminatorDone) {
@@ -685,9 +737,17 @@ void PruningFunctionCloner::CloneBlock(
     VMap[OldTI] = NewInst; // Add instruction map to value.
 
     CodeInfo.OrigVMap[OldTI] = NewInst;
-    if (auto *CB = dyn_cast<CallBase>(OldTI))
+    if (auto *CB = dyn_cast<CallBase>(OldTI)) {
+      hasCalls = true;
+      if (CB->isIndirectCall())
+        CodeInfo.OriginallyIndirectCalls.insert(NewInst);
       if (CB->hasOperandBundles())
         CodeInfo.OperandBundleCallSites.push_back(NewInst);
+      if (!hasMemProfMetadata) {
+        hasMemProfMetadata = CB->hasMetadata(LLVMContext::MD_memprof) ||
+                             CB->hasMetadata(LLVMContext::MD_callsite);
+      }
+    }
 
     // Recursively clone any reachable successor blocks.
     append_range(ToClone, successors(BB->getTerminator()));
@@ -707,7 +767,8 @@ void PruningFunctionCloner::CloneBlock(
 }
 
 static void foldPrunedTerminatorsAndMergeBlocks(Function *NewFunc,
-                                                Function::iterator Begin) {
+                                                Function::iterator Begin,
+                                                ClonedCodeInfo &CodeInfo) {
   // Simplify conditional branches and switches with a constant operand. We try
   // to prune these out when cloning, but if the simplification required
   // looking through PHI nodes, those are only available after forming the full
@@ -718,19 +779,23 @@ static void foldPrunedTerminatorsAndMergeBlocks(Function *NewFunc,
 
   // Some blocks may have become unreachable as a result. Find and delete them.
   {
-    SmallPtrSet<BasicBlock *, 16> ReachableBlocks;
-    SmallVector<BasicBlock *, 16> Worklist;
-    Worklist.push_back(&*Begin);
-    while (!Worklist.empty()) {
-      BasicBlock *BB = Worklist.pop_back_val();
-      if (ReachableBlocks.insert(BB).second)
-        append_range(Worklist, successors(BB));
-    }
+    SmallVector<bool> Reachable = computeReachableBlocks(*Begin);
 
     SmallVector<BasicBlock *, 16> UnreachableBlocks;
-    for (BasicBlock &BB : make_range(Begin, NewFunc->end()))
-      if (!ReachableBlocks.contains(&BB))
+    for (BasicBlock &BB : make_range(Begin, NewFunc->end())) {
+      if (!Reachable[BB.getNumber()])
         UnreachableBlocks.push_back(&BB);
+    }
+
+    if (!CodeInfo.OriginallyIndirectCalls.empty()) {
+      for (BasicBlock *BB : UnreachableBlocks) {
+        for (Instruction &I : *BB) {
+          if (isa<CallBase>(&I))
+            CodeInfo.removeOriginallyIndirectCall(&I);
+        }
+      }
+    }
+
     DeleteDeadBlocks(UnreachableBlocks);
   }
 
@@ -799,8 +864,8 @@ void llvm::CloneAndPruneIntoFromInst(Function *NewFunc, const Function *OldFunc,
   ValueMapper Mapper(VMap,
                      ModuleLevelChanges ? RF_None : RF_NoModuleLevelChanges,
                      TypeMapper, Materializer);
-  PruningFunctionCloner PFC(NewFunc, OldFunc, VMap, Mapper, ModuleLevelChanges,
-                            NameSuffix, CodeInfo);
+  PruningFunctionCloner PFC(NewFunc, OldFunc, VMap, Mapper, NameSuffix,
+                            CodeInfo);
   const BasicBlock *StartingBB;
   if (StartingInst)
     StartingBB = StartingInst->getParent();
@@ -882,62 +947,16 @@ void llvm::CloneAndPruneIntoFromInst(Function *NewFunc, const Function *OldFunc,
     // but its terminator has been changed to not go to this block, then our
     // phi nodes will have invalid entries.  Update the PHI nodes in this
     // case.
-    PHINode *PN = cast<PHINode>(NewBB->begin());
-    NumPreds = pred_size(NewBB);
-    if (NumPreds != PN->getNumIncomingValues()) {
-      assert(NumPreds < PN->getNumIncomingValues());
-      // Count how many times each predecessor comes to this block.
-      DenseMap<BasicBlock *, unsigned> PredCount;
-      for (BasicBlock *Pred : predecessors(NewBB))
-        ++PredCount[Pred];
+    removePrunedPHIEntries(*NewBB);
 
-      BasicBlock::iterator I = NewBB->begin();
-      DenseMap<BasicBlock *, unsigned> SeenPredCount;
-      SeenPredCount.reserve(PredCount.size());
-      for (; (PN = dyn_cast<PHINode>(I)); ++I) {
-        SeenPredCount.clear();
-        PN->removeIncomingValueIf(
-            [&](unsigned Idx) {
-              BasicBlock *IncomingBlock = PN->getIncomingBlock(Idx);
-              auto It = PredCount.find(IncomingBlock);
-              if (It == PredCount.end())
-                return true;
-              unsigned &SeenCount = SeenPredCount[IncomingBlock];
-              if (SeenCount < It->second) {
-                SeenCount++;
-                return false;
-              }
-              return true;
-            },
-            false);
-      }
-    }
-
-    // If the loops above have made these phi nodes have 0 or 1 operand,
-    // replace them with poison or the input value.  We must do this for
-    // correctness, because 0-operand phis are not valid.
-    PN = cast<PHINode>(NewBB->begin());
-    if (PN->getNumIncomingValues() == 0) {
-      BasicBlock::iterator I = NewBB->begin();
-      BasicBlock::const_iterator OldI = OldBB->begin();
-      while ((PN = dyn_cast<PHINode>(I++))) {
-        Value *NV = PoisonValue::get(PN->getType());
-        PN->replaceAllUsesWith(NV);
-        assert(VMap[&*OldI] == PN && "VMap mismatch");
-        VMap[&*OldI] = NV;
-        PN->eraseFromParent();
-        ++OldI;
-      }
-    }
+    // If the loops above have made these phi nodes have 0 operands, replace
+    // them with poison or the input value.  We must do this for correctness,
+    // because 0-operand phis are not valid.
+    if (cast<PHINode>(NewBB->begin())->getNumIncomingValues() == 0)
+      replacePHIsWithPoison(*NewBB);
   }
 
-  // Drop all incompatible return attributes that cannot be applied to NewFunc
-  // during cloning, so as to allow instruction simplification to reason on the
-  // old state of the function. The original attributes are restored later.
-  AttributeList Attrs = NewFunc->getAttributes();
-  AttributeMask IncompatibleAttrs = AttributeFuncs::typeIncompatible(
-      OldFunc->getReturnType(), Attrs.getRetAttrs());
-  NewFunc->removeRetAttrs(IncompatibleAttrs);
+  AttributeList Attrs = dropIncompatibleRetAttrs(NewFunc, OldFunc);
 
   // As phi-nodes have been now remapped, allow incremental simplification of
   // newly-cloned instructions.
@@ -952,6 +971,7 @@ void llvm::CloneAndPruneIntoFromInst(Function *NewFunc, const Function *OldFunc,
         NewI->replaceAllUsesWith(V);
 
         if (isInstructionTriviallyDead(NewI)) {
+          CodeInfo.removeOriginallyIndirectCall(NewI);
           NewI->eraseFromParent();
         } else {
           // Did not erase it? Restore the new instruction into VMap previously
@@ -977,7 +997,7 @@ void llvm::CloneAndPruneIntoFromInst(Function *NewFunc, const Function *OldFunc,
     }
   }
 
-  foldPrunedTerminatorsAndMergeBlocks(NewFunc, Begin);
+  foldPrunedTerminatorsAndMergeBlocks(NewFunc, Begin, CodeInfo);
 
   // Make a final pass over the basic blocks from the old function to gather
   // any return instructions which survived folding. We have to do this here
