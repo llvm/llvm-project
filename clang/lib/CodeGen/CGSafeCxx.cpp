@@ -861,3 +861,146 @@ void CodeGen::emitSafeCxxStd2InitializerList(CodeGenFunction &CGF,
     ++Index;
   }
 }
+
+//===----------------------------------------------------------------------===//
+// Bitwise reads and writes, assignment of choices, and iterator loops
+//===----------------------------------------------------------------------===//
+
+RValue CodeGenFunction::EmitSafeCxxRelRead(const CallExpr *E,
+                                           ReturnValueSlot ReturnValue) {
+  QualType T = E->getType();
+  Address Src = EmitPointerWithAlignment(E->getArg(0));
+  LValue SrcLV = MakeAddrLValue(Src, T);
+  switch (getEvaluationKind(T)) {
+  case TEK_Scalar:
+    return RValue::get(EmitLoadOfScalar(SrcLV, E->getExprLoc()));
+  case TEK_Complex:
+    return RValue::getComplex(EmitLoadOfComplex(SrcLV, E->getExprLoc()));
+  case TEK_Aggregate: {
+    Address Dest = ReturnValue.isNull() ? Address(CreateMemTemp(T, "rel.read"))
+                                        : ReturnValue.getAddress();
+    Builder.CreateMemCpy(Dest, Src,
+                         getContext().getTypeSizeInChars(T).getQuantity());
+    return RValue::getAggregate(Dest);
+  }
+  }
+  llvm_unreachable("bad evaluation kind");
+}
+
+void CodeGenFunction::EmitSafeCxxRelWrite(const CallExpr *E) {
+  // The pointer may point to a base class subobject whose tail padding holds
+  // members of the derived class, so a value of a class that has any is
+  // built in a temporary and copied without it.
+  Address Dest = EmitPointerWithAlignment(E->getArg(0));
+  QualType T = E->getArg(1)->getType();
+  if (T->isRecordType() && getContext().getTypeInfoDataSizeInChars(T).Width !=
+                               getContext().getTypeSizeInChars(T)) {
+    Address Tmp = CreateMemTemp(T, "rel.write");
+    EmitAnyExprToMem(E->getArg(1), Tmp, Qualifiers(), /*IsInitializer=*/true);
+    Builder.CreateMemCpy(
+        Dest, Tmp,
+        getContext().getTypeInfoDataSizeInChars(T).Width.getQuantity());
+    return;
+  }
+  EmitAnyExprToMem(E->getArg(1), Dest, Qualifiers(), /*IsInitializer=*/true);
+}
+
+void CodeGenFunction::EmitSafeCxxChoiceAssignment(
+    const CXXMethodDecl *AssignOp) {
+  const CXXRecordDecl *Choice = AssignOp->getParent();
+  // A move assignment moves if the choice can be moved, else copies.
+  auto FindCtor = [&](bool Move) -> const CXXConstructorDecl * {
+    for (const CXXConstructorDecl *C : Choice->ctors())
+      if ((Move ? C->isMoveConstructor() : C->isCopyConstructor()) &&
+          !C->isDeleted())
+        return C;
+    return nullptr;
+  };
+  const CXXConstructorDecl *Ctor = nullptr;
+  if (AssignOp->isMoveAssignmentOperator())
+    Ctor = FindCtor(/*Move=*/true);
+  if (!Ctor)
+    Ctor = FindCtor(/*Move=*/false);
+  assert(Ctor && "Sema marks the constructor a choice assignment uses");
+  const CXXDestructorDecl *Dtor = Choice->getDestructor();
+  QualType ChoiceTy = getContext().getCanonicalTagType(Choice);
+
+  Address This = LoadCXXThisAddress();
+  llvm::Value *Src =
+      Builder.CreateLoad(GetAddrOfLocalVar(AssignOp->getNonObjectParameter(0)));
+  llvm::BasicBlock *Assign = createBasicBlock("choice.assign");
+  llvm::BasicBlock *Done = createBasicBlock("choice.assign.done");
+  Builder.CreateCondBr(Builder.CreateICmpEQ(This.emitRawPointer(*this), Src),
+                       Done, Assign);
+  EmitBlock(Assign);
+  EmitCXXDestructorCall(Dtor, Dtor_Complete, /*ForVirtualBase=*/false,
+                        /*Delegating=*/false, This, ChoiceTy);
+  CallArgList CtorArgs;
+  CtorArgs.add(RValue::get(This.emitRawPointer(*this)), Ctor->getThisType());
+  CtorArgs.add(RValue::get(Src), Ctor->getParamDecl(0)->getType());
+  EmitCXXConstructorCall(Ctor, Ctor_Complete, /*ForVirtualBase=*/false,
+                         /*Delegating=*/false, This, CtorArgs,
+                         AggValueSlot::DoesNotOverlap, AssignOp->getLocation(),
+                         /*NewPointerIsChecked=*/true);
+  EmitBlock(Done);
+}
+
+/// The '__next' variable of \p S if it is a loop over a std2 iterator. Such a
+/// loop declares '__iter' and '__next' (Sema's BuildSafeCxxIteratorForRange);
+/// its increment is a call whose result is a new '__next'.
+static const VarDecl *getSafeCxxIteratorForRangeNext(const ASTContext &Ctx,
+                                                     const CXXForRangeStmt &S) {
+  auto SingleVar = [](const DeclStmt *DS, StringRef Prefix) -> const VarDecl * {
+    const auto *VD = DS && DS->isSingleDecl()
+                         ? dyn_cast<VarDecl>(DS->getSingleDecl())
+                         : nullptr;
+    return VD && VD->getIdentifier() && VD->getName().starts_with(Prefix)
+               ? VD
+               : nullptr;
+  };
+  const VarDecl *Next = SingleVar(S.getEndStmt(), "__next");
+  if (!SingleVar(S.getBeginStmt(), "__iter") || !Next || !S.getInc())
+    return nullptr;
+  const Expr *Inc = S.getInc()->IgnoreImplicit();
+  if (!Inc->isPRValue() ||
+      !Ctx.hasSameUnqualifiedType(Inc->getType(), Next->getType()))
+    return nullptr;
+  return Next;
+}
+
+bool CodeGenFunction::EmitSafeCxxIteratorForRangeInc(const CXXForRangeStmt &S) {
+  const VarDecl *Next = getSafeCxxIteratorForRangeNext(getContext(), S);
+  if (!Next)
+    return false;
+  // The old value is destroyed and the new one initialized in place. When the
+  // loop variable relocated the payload out, '__next' has a drop flag: the old
+  // value is destroyed only while the flag is set, and the new value sets it.
+  RunCleanupsScope IncScope(*this);
+  Address NextAddr = GetAddrOfLocalVar(Next);
+  QualType NextTy = Next->getType();
+  RawAddress Flag = RawAddress::invalid();
+  if (auto It = SafeCxxDropFlags.find(Next); It != SafeCxxDropFlags.end())
+    Flag = It->second;
+  if (QualType::DestructionKind DK = NextTy.isDestructedType()) {
+    llvm::BasicBlock *ContBB = nullptr;
+    if (Flag.isValid()) {
+      llvm::BasicBlock *DestroyBB = createBasicBlock("for.next.destroy");
+      ContBB = createBasicBlock("for.next.destroyed");
+      Builder.CreateCondBr(Builder.CreateLoad(Flag, "for.next.owned"),
+                           DestroyBB, ContBB);
+      EmitBlock(DestroyBB);
+    }
+    emitDestroy(NextAddr, NextTy, getDestroyer(DK),
+                /*useEHCleanupForArray=*/false);
+    if (ContBB)
+      EmitBlock(ContBB);
+  }
+  EmitAggExpr(S.getInc()->IgnoreImplicit(),
+              AggValueSlot::forAddr(
+                  NextAddr, NextTy.getQualifiers(), AggValueSlot::IsDestructed,
+                  AggValueSlot::DoesNotNeedGCBarriers,
+                  AggValueSlot::IsNotAliased, AggValueSlot::DoesNotOverlap));
+  if (Flag.isValid())
+    Builder.CreateStore(Builder.getTrue(), Flag);
+  return true;
+}

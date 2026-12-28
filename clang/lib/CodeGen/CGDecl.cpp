@@ -2309,31 +2309,7 @@ void CodeGenFunction::EmitAutoVarCleanups(const AutoVarEmission &emission) {
     if (getLangOpts().CXXExceptions && currentFunctionUsesSEHTry())
       getContext().getDiagnostics().Report(D.getLocation(),
                                            diag::err_seh_object_unwinding);
-    bool Tracked = dtorKind == QualType::DK_cxx_destructor &&
-                   !emission.NRVOFlag && !emission.IsEscapingByRef;
-    // Safe C++: a variable declared without a value ('T x;' for a class that
-    // can't be default-initialized) is not owned until one is assigned.
-    bool Deferred = Tracked && !D.hasInit() && !D.isImplicit() &&
-                    !D.isExceptionVariable() && D.getType()->isRecordType();
-    if (Deferred) {
-      collectSafeCxxEndedVarsOnce();
-      SafeCxxEndedVars->insert(&D);
-    }
-    if (Tracked && hasSafeCxxEndedFields(&D)) {
-      pushSafeCxxPartialDestroy(&D, emission.getObjectAddress(*this));
-    } else {
-      emitAutoVarTypeCleanup(emission, dtorKind);
-      if (Tracked)
-        pushSafeCxxDropFlag(&D);
-    }
-    if (Deferred) {
-      if (auto It = SafeCxxDropFlags.find(&D); It != SafeCxxDropFlags.end())
-        Builder.CreateStore(Builder.getFalse(), It->second);
-      if (auto It = SafeCxxFieldDropFlags.find(&D);
-          It != SafeCxxFieldDropFlags.end())
-        for (const auto &PathFlag : It->second)
-          Builder.CreateStore(Builder.getFalse(), PathFlag.second);
-    }
+    EmitSafeCxxAutoVarCleanup(emission, dtorKind);
   }
 
   // In GC mode, honor objc_precise_lifetime.

@@ -6617,24 +6617,8 @@ void Parser::ParseDeclarator(Declarator &D) {
   // 'string_view/a x' and 'info/a^ p'. They belong to the decl-specifiers,
   // so they are parsed once, before the first declarator.
   if (isSafeCxxLifetimeArgStart() && D.getDeclSpec().hasTypeSpecifier() &&
-      D.getDeclSpec().getLifetimeArgs().empty()) {
-    while (isSafeCxxLifetimeArgStart()) {
-      ParsedLifetimeArg Arg;
-      if (ParseSafeCxxLifetimeArg(Arg))
-        D.getMutableDeclSpec().addLifetimeArg(Arg);
-    }
-    // The qualifiers of the type can follow its lifetimes: 'S/a const^ p'.
-    while (Tok.isOneOf(tok::kw_const, tok::kw_volatile)) {
-      const char *PrevSpec = nullptr;
-      unsigned DiagID = 0;
-      if (D.getMutableDeclSpec().SetTypeQual(
-              Tok.is(tok::kw_const) ? DeclSpec::TQ_const
-                                    : DeclSpec::TQ_volatile,
-              Tok.getLocation(), PrevSpec, DiagID, getLangOpts()))
-        Diag(Tok, DiagID) << PrevSpec;
-      D.SetRangeEnd(ConsumeToken());
-    }
-  }
+      D.getDeclSpec().getLifetimeArgs().empty())
+    ParseSafeCxxTypeSpecifierLifetimes(D);
 
   /// This implements the 'declarator' production in the C grammar, then checks
   /// for well-formedness and issues diagnostics.
@@ -7968,52 +7952,13 @@ void Parser::ParseParameterDeclarationClause(
     if (getLangOpts().CPlusPlus && Tok.is(tok::kw_this))
       ThisLoc = ConsumeToken();
 
-    // Safe C++: a first parameter 'self', 'self^', 'const self^' or
-    // 'self const^' in a member function is the explicit object parameter
-    // 'this C self', 'this C^ self' or 'this const C^ self' of the enclosing
-    // class C.
-    bool IsSelf = false;
-    SourceLocation SelfLoc, SelfCaretLoc, SelfEndLoc;
-    std::optional<ParsedLifetimeArg> SelfLifetime;
-    if (ParamInfo.empty() && ThisLoc.isInvalid() &&
-        isSafeCxxSelfParameterStart()) {
-      QualType ClassTy = Actions.getSafeCxxSelfClassType();
-      if (!ClassTy.isNull()) {
-        IsSelf = true;
-        const PrintingPolicy &Policy = Actions.getPrintingPolicy();
-        const char *PrevSpec = nullptr;
-        unsigned DiagID = 0;
-        SourceLocation Start = Tok.getLocation();
-        SourceLocation ConstLoc;
-        if (Tok.is(tok::kw_const))
-          ConstLoc = ConsumeToken();
-        SelfLoc = ConsumeToken();
-        if (Tok.is(tok::kw_const))
-          ConstLoc = ConsumeToken();
-        SelfEndLoc = PrevTokLocation;
-        DS.SetTypeSpecType(DeclSpec::TST_typename, SelfLoc, PrevSpec, DiagID,
-                           ParsedType::make(ClassTy), Policy);
-        if (ConstLoc.isValid())
-          DS.SetTypeQual(DeclSpec::TQ_const, ConstLoc, PrevSpec, DiagID,
-                         getLangOpts());
-        DS.SetRangeStart(Start);
-        DS.SetRangeEnd(SelfEndLoc);
-        if (Tok.is(tok::caret)) {
-          SelfCaretLoc = ConsumeToken();
-          SelfEndLoc = SelfCaretLoc;
-          if (isSafeCxxLifetimeArgStart()) {
-            ParsedLifetimeArg Arg;
-            if (ParseSafeCxxLifetimeArg(Arg))
-              SelfLifetime = Arg;
-            SelfEndLoc = PrevTokLocation;
-          }
-        }
-        DS.Finish(Actions, Policy);
-      }
-    }
+    // Safe C++: the first parameter of a member function may be 'self'.
+    std::optional<SafeCxxSelfParameter> Self;
+    if (ParamInfo.empty() && ThisLoc.isInvalid())
+      Self = ParseSafeCxxSelfParameter(DS);
 
     ParsedTemplateInfo TemplateInfo;
-    if (!IsSelf)
+    if (!Self)
       ParseDeclarationSpecifiers(DS, TemplateInfo, AS_none,
                                  DeclSpecContext::DSC_normal,
                                  /*LateAttrs=*/nullptr, AllowImplicitTypename);
@@ -8029,18 +7974,9 @@ void Parser::ParseParameterDeclarationClause(
                               : DeclaratorCtx == DeclaratorContext::LambdaExpr
                                   ? DeclaratorContext::LambdaExprParameter
                                   : DeclaratorContext::Prototype);
-    if (IsSelf) {
-      ParmDeclarator.SetIdentifier(Ident_self, SelfLoc);
-      if (SelfCaretLoc.isValid()) {
-        DeclaratorChunk Chunk = DeclaratorChunk::getBorrow(
-            0, SelfCaretLoc, SourceLocation(), SourceLocation());
-        if (SelfLifetime)
-          Chunk.setBorrowLifetime(*SelfLifetime);
-        ParsedAttributes NoAttrs(AttrFactory);
-        ParmDeclarator.AddTypeInfo(Chunk, std::move(NoAttrs), SelfEndLoc);
-      }
-      ParmDeclarator.SetRangeEnd(SelfEndLoc);
-      ThisLoc = SelfLoc;
+    if (Self) {
+      setSafeCxxSelfDeclarator(ParmDeclarator, *Self);
+      ThisLoc = Self->Loc;
     } else {
       ParseDeclarator(ParmDeclarator);
     }

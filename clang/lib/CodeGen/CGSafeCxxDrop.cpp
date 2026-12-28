@@ -651,6 +651,39 @@ void CodeGenFunction::pushSafeCxxDropFlag(const VarDecl *D) {
   SafeCxxDropFlags.insert_or_assign(D, Flag);
 }
 
+void CodeGenFunction::EmitSafeCxxAutoVarCleanup(
+    const AutoVarEmission &Emission, QualType::DestructionKind DtorKind) {
+  const VarDecl &D = *Emission.Variable;
+  if (DtorKind != QualType::DK_cxx_destructor || Emission.NRVOFlag ||
+      Emission.IsEscapingByRef) {
+    emitAutoVarTypeCleanup(Emission, DtorKind);
+    return;
+  }
+
+  // A variable declared without a value ('T x;' for a class that can't be
+  // default-initialized) is not owned until one is assigned.
+  bool Deferred = !D.hasInit() && !D.isImplicit() && !D.isExceptionVariable() &&
+                  D.getType()->isRecordType();
+  if (Deferred) {
+    collectSafeCxxEndedVarsOnce();
+    SafeCxxEndedVars->insert(&D);
+  }
+  if (hasSafeCxxEndedFields(&D)) {
+    pushSafeCxxPartialDestroy(&D, Emission.getObjectAddress(*this));
+  } else {
+    emitAutoVarTypeCleanup(Emission, DtorKind);
+    pushSafeCxxDropFlag(&D);
+  }
+  if (!Deferred)
+    return;
+  if (auto It = SafeCxxDropFlags.find(&D); It != SafeCxxDropFlags.end())
+    Builder.CreateStore(Builder.getFalse(), It->second);
+  if (auto It = SafeCxxFieldDropFlags.find(&D);
+      It != SafeCxxFieldDropFlags.end())
+    for (const auto &PathFlag : It->second)
+      Builder.CreateStore(Builder.getFalse(), PathFlag.second);
+}
+
 RawAddress CodeGenFunction::getSafeCxxDropFlag(const Expr *Operand) {
   if (const VarDecl *VD = getSafeCxxEndedVar(Operand)) {
     if (auto It = SafeCxxDropFlags.find(VD); It != SafeCxxDropFlags.end())

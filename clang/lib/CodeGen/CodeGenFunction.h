@@ -3785,6 +3785,10 @@ public:
   AutoVarEmission EmitAutoVarAlloca(const VarDecl &var);
   void EmitAutoVarInit(const AutoVarEmission &emission);
   void EmitAutoVarCleanups(const AutoVarEmission &emission);
+  /// Pushes the destructor cleanup of a local variable, with the drop flags of
+  /// the parts of it that Safe C++'s `rel` and `drp` end.
+  void EmitSafeCxxAutoVarCleanup(const AutoVarEmission &emission,
+                                 QualType::DestructionKind dtorKind);
   void emitAutoVarTypeCleanup(const AutoVarEmission &emission,
                               QualType::DestructionKind dtorKind);
 
@@ -4822,6 +4826,19 @@ public:
   /// the table of the first parameter, with the same arguments.
   void EmitSafeCxxDynMethodBody(const FunctionDecl *FD, unsigned Index,
                                 SourceLocation Loc);
+  /// `__rel_read(p)`: a bitwise read, which relocates the object.
+  RValue EmitSafeCxxRelRead(const CallExpr *E, ReturnValueSlot ReturnValue);
+  /// `__rel_write(p, v)`: builds the value in place; nothing already there is
+  /// destroyed.
+  void EmitSafeCxxRelWrite(const CallExpr *E);
+  /// Assigns to the Safe C++ choice of the implicit assignment operator
+  /// \p AssignOp, whose body is being emitted: destroys the target and
+  /// constructs the source in its place, unless they are the same object.
+  void EmitSafeCxxChoiceAssignment(const CXXMethodDecl *AssignOp);
+  /// Emits the increment of \p S if it is a loop over a std2 iterator: the call
+  /// of the iterator's 'next', whose result replaces '__next'. Returns false,
+  /// having emitted nothing, for any other loop.
+  bool EmitSafeCxxIteratorForRangeInc(const CXXForRangeStmt &S);
   /// 'E~length' and 'E~as_pointer' of an array or slice glvalue \p E.
   llvm::Value *EmitSafeCxxLength(const Expr *E);
   llvm::Value *EmitSafeCxxDataPointer(const Expr *E);

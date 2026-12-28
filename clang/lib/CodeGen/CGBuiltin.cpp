@@ -5734,47 +5734,11 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
 
     return RValue::get(nullptr);
   }
-  case Builtin::BI__rel_read: {
-    // A bitwise read: the object is relocated, not copied.
-    QualType T = E->getType();
-    Address Src = EmitPointerWithAlignment(E->getArg(0));
-    LValue SrcLV = MakeAddrLValue(Src, T);
-    switch (getEvaluationKind(T)) {
-    case TEK_Scalar:
-      return RValue::get(EmitLoadOfScalar(SrcLV, E->getExprLoc()));
-    case TEK_Complex:
-      return RValue::getComplex(EmitLoadOfComplex(SrcLV, E->getExprLoc()));
-    case TEK_Aggregate: {
-      Address Dest = ReturnValue.isNull()
-                         ? Address(CreateMemTemp(T, "rel.read"))
-                         : ReturnValue.getAddress();
-      Builder.CreateMemCpy(
-          Dest, Src, getContext().getTypeSizeInChars(T).getQuantity());
-      return RValue::getAggregate(Dest);
-    }
-    }
-    llvm_unreachable("bad evaluation kind");
-  }
-  case Builtin::BI__rel_write: {
-    // The value is built in place; nothing already there is destroyed. The
-    // pointer may point to a base class subobject whose tail padding holds
-    // members of the derived class, so a value of a class that has any is
-    // built in a temporary and copied without it.
-    Address Dest = EmitPointerWithAlignment(E->getArg(0));
-    QualType T = E->getArg(1)->getType();
-    if (T->isRecordType() &&
-        getContext().getTypeInfoDataSizeInChars(T).Width !=
-            getContext().getTypeSizeInChars(T)) {
-      Address Tmp = CreateMemTemp(T, "rel.write");
-      EmitAnyExprToMem(E->getArg(1), Tmp, Qualifiers(), /*IsInitializer=*/true);
-      Builder.CreateMemCpy(
-          Dest, Tmp,
-          getContext().getTypeInfoDataSizeInChars(T).Width.getQuantity());
-      return RValue::get(nullptr);
-    }
-    EmitAnyExprToMem(E->getArg(1), Dest, Qualifiers(), /*IsInitializer=*/true);
+  case Builtin::BI__rel_read:
+    return EmitSafeCxxRelRead(E, ReturnValue);
+  case Builtin::BI__rel_write:
+    EmitSafeCxxRelWrite(E);
     return RValue::get(nullptr);
-  }
   case Builtin::BI__slice_pointer: {
     Value *Ptr = EmitScalarExpr(E->getArg(0));
     Value *Length = EmitScalarExpr(E->getArg(1));

@@ -3143,6 +3143,78 @@ private:
   /// constant-expression[opt] ']'.
   ExprResult ParseSafeCxxSlice(ExprResult LHS, SourceLocation PeriodLoc);
 
+  /// Parse a Safe C++ prefix keyword and its operand, a cast-expression, into
+  /// \p Res: 'addr' ['const'], the built-in address, always a pointer; 'rel',
+  /// 'drp' and 'cpy'; and 'mut'. Returns false, having parsed nothing, if the
+  /// current token is not such a keyword.
+  bool ParseSafeCxxPrefixKeyword(ExprResult &Res,
+                                 TypoCorrectionTypeBehavior CorrectionBehavior);
+
+  /// Build a Safe C++ prefix expression from its parsed operand with \p Build,
+  /// or a recovery expression that holds the operand if that fails.
+  ExprResult
+  buildSafeCxxPrefixExpression(SourceLocation OpLoc, ExprResult Operand,
+                               llvm::function_ref<ExprResult(Expr *)> Build);
+
+  /// Parse the operand of the Safe C++ `addr` (\p IsAddr) or '&' 'const' at
+  /// \p OpLoc, and take its address.
+  ExprResult ParseSafeCxxAddrOfOperand(SourceLocation OpLoc, bool IsAddr,
+                                       bool IsConst);
+
+  /// Parse a Safe C++ borrow-expression:
+  ///   '^' cast-expression
+  ///   '^' 'const' cast-expression
+  ExprResult ParseSafeCxxBorrowExpression();
+
+  /// Parse '.' identifier [ '(' expression-list ')' ], which constructs the
+  /// Safe C++ choice that the surrounding initialization expects.
+  ExprResult ParseSafeCxxChoiceDotExpression();
+
+  /// Parse the Safe C++ operator 'safe' '(' expression ')'.
+  ExprResult ParseSafeCxxSafeExpression();
+
+  /// Parse the '~' ('is_send' | 'is_sync') that follows the type \p DS.
+  ExprResult ParseSafeCxxTypeTraitSuffix(DeclSpec &DS);
+
+  /// Parse one of the postfix operators that Safe C++ adds, and apply it to
+  /// \p LHS. Returns false, having parsed nothing, if there is none.
+  bool ParseSafeCxxPostfixSuffix(ExprResult &LHS);
+
+  /// Parse the '.' 'format' '(' expression-list[opt] ')' after \p LHS, the
+  /// string literal \p Format or that literal in parentheses.
+  ExprResult ParseSafeCxxFormat(Expr *LHS, StringLiteral *Format);
+
+  /// Parse what follows a '(', up to the ')', where Safe C++ is on: a comma
+  /// list there is a tuple, '(a, b)', '(a, )' or '(,)', not the comma operator.
+  /// A fold-expression is parsed to its end, ')' included, and \p ExprType is
+  /// then FoldExpr; otherwise it becomes SimpleExpr.
+  ExprResult ParseSafeCxxParenOrTupleExpression(ParenParseOption &ExprType,
+                                                BalancedDelimiterTracker &T);
+
+  /// Parse an element of a parenthesized list and add it to \p Elements. Sets
+  /// \p IsTuple if only a tuple can hold it, and \p Invalid on error.
+  ExprResult ParseSafeCxxTupleElement(SmallVectorImpl<Expr *> &Elements,
+                                      bool &IsTuple, bool &Invalid);
+
+  /// Parse the Safe C++ lifetime arguments on the type specifier of \p D, and
+  /// the qualifiers of the type that follow them.
+  void ParseSafeCxxTypeSpecifierLifetimes(Declarator &D);
+
+  /// A Safe C++ parameter 'self', 'self^', 'const self^' or 'self const^'.
+  struct SafeCxxSelfParameter {
+    SourceLocation Loc, CaretLoc, EndLoc;
+    std::optional<ParsedLifetimeArg> Lifetime;
+  };
+
+  /// Parse a Safe C++ 'self' parameter of a member function, if there is one,
+  /// giving \p DS its type. It is the explicit object parameter 'this C self',
+  /// 'this C^ self' or 'this const C^ self' of the enclosing class C.
+  std::optional<SafeCxxSelfParameter> ParseSafeCxxSelfParameter(DeclSpec &DS);
+
+  /// Give \p D the name and the borrow of the parameter \p Self.
+  void setSafeCxxSelfDeclarator(Declarator &D,
+                                const SafeCxxSelfParameter &Self);
+
   /// Parse a Safe C++ match expression:
   ///   match-expression:
   ///     'match' '(' expression ')' ( '->' type-id )[opt]

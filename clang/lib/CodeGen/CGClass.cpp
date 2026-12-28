@@ -1593,45 +1593,9 @@ void CodeGenFunction::emitImplicitAssignmentOperatorBody(
   incrementProfileCounter(RootCS);
   maybeCreateMCDCCondBitmap();
 
-  // A choice is assigned by destroying the target and constructing the
-  // source in its place, unless they are the same object. Sema left only
-  // the return in the body.
-  if (const CXXRecordDecl *Choice = AssignOp->getParent(); Choice->isChoice()) {
-    // A move assignment moves if the choice can be moved, else copies.
-    auto FindCtor = [&](bool Move) -> const CXXConstructorDecl * {
-      for (const CXXConstructorDecl *C : Choice->ctors())
-        if ((Move ? C->isMoveConstructor() : C->isCopyConstructor()) &&
-            !C->isDeleted())
-          return C;
-      return nullptr;
-    };
-    const CXXConstructorDecl *Ctor = nullptr;
-    if (AssignOp->isMoveAssignmentOperator())
-      Ctor = FindCtor(/*Move=*/true);
-    if (!Ctor)
-      Ctor = FindCtor(/*Move=*/false);
-    assert(Ctor && "Sema marks the constructor a choice assignment uses");
-    const CXXDestructorDecl *Dtor = Choice->getDestructor();
-    QualType ChoiceTy = getContext().getCanonicalTagType(Choice);
-
-    Address This = LoadCXXThisAddress();
-    llvm::Value *Src = Builder.CreateLoad(
-        GetAddrOfLocalVar(AssignOp->getNonObjectParameter(0)));
-    llvm::BasicBlock *Assign = createBasicBlock("choice.assign");
-    llvm::BasicBlock *Done = createBasicBlock("choice.assign.done");
-    Builder.CreateCondBr(Builder.CreateICmpEQ(This.emitRawPointer(*this), Src),
-                         Done, Assign);
-    EmitBlock(Assign);
-    EmitCXXDestructorCall(Dtor, Dtor_Complete, /*ForVirtualBase=*/false,
-                          /*Delegating=*/false, This, ChoiceTy);
-    CallArgList CtorArgs;
-    CtorArgs.add(RValue::get(This.emitRawPointer(*this)), Ctor->getThisType());
-    CtorArgs.add(RValue::get(Src), Ctor->getParamDecl(0)->getType());
-    EmitCXXConstructorCall(Ctor, Ctor_Complete, /*ForVirtualBase=*/false,
-                           /*Delegating=*/false, This, CtorArgs,
-                           AggValueSlot::DoesNotOverlap, AssignOp->getLocation(),
-                           /*NewPointerIsChecked=*/true);
-    EmitBlock(Done);
+  // Sema left only the return in the body of a Safe C++ choice's operator.
+  if (AssignOp->getParent()->isChoice()) {
+    EmitSafeCxxChoiceAssignment(AssignOp);
     for (const Stmt *S : RootCS->body())
       EmitStmt(S);
     return;

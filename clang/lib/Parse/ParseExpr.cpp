@@ -909,82 +909,18 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
     if (getLangOpts().CPlusPlus && NextToken().is(tok::identifier) &&
         PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
                                    Tok.getLocation())) {
-      SourceLocation DotLoc = ConsumeToken();
-      IdentifierInfo *Name = Tok.getIdentifierInfo();
-      SourceLocation NameLoc = ConsumeToken();
-      SourceLocation LParenLoc, RParenLoc;
-      ExprVector Args;
-      if (Tok.is(tok::l_paren)) {
-        BalancedDelimiterTracker T(*this, tok::l_paren);
-        T.consumeOpen();
-        if (Tok.isNot(tok::r_paren) && ParseExpressionList(Args)) {
-          T.skipToEnd();
-          return ExprError();
-        }
-        if (T.consumeClose())
-          return ExprError();
-        LParenLoc = T.getOpenLocation();
-        RParenLoc = T.getCloseLocation();
-      }
-      Res = Actions.ActOnSafeCxxChoiceDotExpr(DotLoc, Name, NameLoc, LParenLoc,
-                                              Args, RParenLoc);
+      Res = ParseSafeCxxChoiceDotExpression();
       break;
     }
     NotCastExpr = true;
     return ExprError();
 
   case tok::identifier:
-    // Safe C++ mutable context: 'mut' cast-expression. The primary expression
-    // of the operand is marked when it has been parsed (see below), so that
-    // the postfix and unary operators applied to it, and the conversion of
-    // the result, see an object in the mutable context.
-    // Safe C++ 'addr' ['const'] cast-expression: the built-in address,
-    // always a pointer.
-    if (isSafeCxxAddrKeyword()) {
+    // Safe C++: 'addr', 'rel', 'drp', 'cpy' or 'mut', and a cast-expression.
+    if (ParseSafeCxxPrefixKeyword(Res, CorrectionBehavior)) {
       if (NotPrimaryExpression)
         *NotPrimaryExpression = true;
-      SourceLocation AddrLoc = ConsumeToken();
-      bool IsConst = TryConsumeToken(tok::kw_const);
-      Res = ParseCastExpression(CastParseKind::AnyCastExpr,
-                                /*isAddressOfOperand=*/true);
-      if (!Res.isInvalid()) {
-        Expr *Arg = Res.get();
-        Res = Actions.BuildSafeCxxAddrOf(AddrLoc, Arg, /*IsAddr=*/true,
-                                         IsConst);
-        if (Res.isInvalid())
-          Res = Actions.CreateRecoveryExpr(AddrLoc, Arg->getEndLoc(), Arg);
-      }
       return Res;
-    }
-    // Safe C++ 'rel', 'drp' and 'cpy' cast-expression.
-    if (isSafeCxxRelocationKeyword()) {
-      if (NotPrimaryExpression)
-        *NotPrimaryExpression = true;
-      bool IsDrop = Tok.getIdentifierInfo() == Ident_drp;
-      bool IsCopy = Tok.getIdentifierInfo() == Ident_cpy;
-      SourceLocation OpLoc = ConsumeToken();
-      Res = ParseCastExpression(CastParseKind::AnyCastExpr);
-      if (!Res.isInvalid()) {
-        Expr *Arg = Res.get();
-        Res = IsCopy ? Actions.BuildSafeCxxCopy(OpLoc, Arg)
-                     : Actions.BuildSafeCxxRelocation(OpLoc, Arg, IsDrop);
-        if (Res.isInvalid())
-          Res = Actions.CreateRecoveryExpr(OpLoc, Arg->getEndLoc(), Arg);
-      }
-      return Res;
-    }
-    if (isSafeCxxMutKeyword()) {
-      if (NotPrimaryExpression)
-        *NotPrimaryExpression = true;
-      SourceLocation MutLoc = ConsumeToken();
-      SafeCxxMutContextReset Outer(*this);
-      SafeCxxMutLoc = MutLoc;
-      SafeCxxMutOperandLoc = Tok.getLocation();
-      // 'mut' has been consumed, so a missing operand is diagnosed here rather
-      // than reported through NotCastExpr.
-      return ParseCastExpression(CastParseKind::AnyCastExpr,
-                                 /*isAddressOfOperand=*/false,
-                                 CorrectionBehavior);
     }
     // Safe C++: 'match' '(' expression ... ')'
     if (isSafeCxxMatchKeyword()) {
@@ -997,17 +933,7 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
     if (isSafeCxxKeyword(Tok, Ident_safe) && NextToken().is(tok::l_paren)) {
       if (NotPrimaryExpression)
         *NotPrimaryExpression = true;
-      SourceLocation KeyLoc = ConsumeToken();
-      BalancedDelimiterTracker T(*this, tok::l_paren);
-      T.consumeOpen();
-      // The operand is unevaluated, like the operand of noexcept.
-      EnterExpressionEvaluationContext Unevaluated(
-          Actions, Sema::ExpressionEvaluationContext::Unevaluated);
-      Res = ParseExpression();
-      T.consumeClose();
-      if (!Res.isInvalid())
-        Res = Actions.ActOnSafeExpr(KeyLoc, T.getOpenLocation(), Res.get(),
-                                    T.getCloseLocation());
+      Res = ParseSafeCxxSafeExpression();
       AllowSuffix = false;
       break;
     }
@@ -1313,16 +1239,8 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
     // binds a const lvalue reference.
     if (Tok.is(tok::kw_const) && isSafeCxxBorrowCaret(SavedLoc)) {
       ConsumeToken();
-      Res = ParseCastExpression(CastParseKind::AnyCastExpr,
-                                /*isAddressOfOperand=*/true);
-      if (!Res.isInvalid()) {
-        Expr *Arg = Res.get();
-        Res = Actions.BuildSafeCxxAddrOf(SavedLoc, Arg, /*IsAddr=*/false,
-                                         /*IsConst=*/true);
-        if (Res.isInvalid())
-          Res = Actions.CreateRecoveryExpr(SavedLoc, Arg->getEndLoc(), Arg);
-      }
-      return Res;
+      return ParseSafeCxxAddrOfOperand(SavedLoc, /*IsAddr=*/false,
+                                       /*IsConst=*/true);
     }
     PreferredType.enterUnary(Actions, Tok.getLocation(), tok::amp, SavedLoc);
 
@@ -1563,16 +1481,7 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
     // token after the type may be the end of the file, past which nothing
     // can be looked ahead at, so '~' is tested first.
     if (Tok.is(tok::tilde) && isSafeCxxTypeTraitSuffix(Tok, NextToken())) {
-      Declarator DeclaratorInfo(DS, ParsedAttributesView::none(),
-                                DeclaratorContext::TypeName);
-      TypeResult Ty = Actions.ActOnTypeName(DeclaratorInfo);
-      ConsumeToken();
-      IdentifierInfo *Trait = Tok.getIdentifierInfo();
-      SourceLocation EndLoc = ConsumeToken();
-      if (Ty.isInvalid())
-        return ExprError();
-      Res = Actions.ActOnSafeCxxTypeTraitSuffix(DS.getBeginLoc(), Ty.get(),
-                                                Trait, EndLoc);
+      Res = ParseSafeCxxTypeTraitSuffix(DS);
       break;
     }
 
@@ -1757,21 +1666,9 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
   }
   case tok::caret:
     if (isSafeCxxBorrowCaret(Tok.getLocation())) {
-      // Safe C++ borrow-expression:
-      //   '^' cast-expression
-      //   '^' 'const' cast-expression
       if (NotPrimaryExpression)
         *NotPrimaryExpression = true;
-      SourceLocation CaretLoc = ConsumeToken();
-      bool IsShared = TryConsumeToken(tok::kw_const);
-      Res = ParseCastExpression(CastParseKind::AnyCastExpr);
-      if (!Res.isInvalid()) {
-        Expr *Arg = Res.get();
-        Res = Actions.ActOnBorrowExpr(CaretLoc, IsShared, Arg);
-        if (Res.isInvalid())
-          Res = Actions.CreateRecoveryExpr(CaretLoc, Arg->getEndLoc(), Arg);
-      }
-      return Res;
+      return ParseSafeCxxBorrowExpression();
     }
     Res = ParseBlockLiteralExpression();
     break;
@@ -1914,93 +1811,8 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
   while (true) {
     // Each iteration relies on preferred type for the whole expression.
     PreferredType = SavedType;
-    // Safe C++ postfix '&' or '^' before '.' or '->': the member access sees
-    // its object in the mutable context, as '(mut x).f()' would. ('x ^ .5'
-    // lexes '.5' as one number, so '^' then '.' is never an operator.)
-    if (Tok.isOneOf(tok::amp, tok::caret) &&
-        NextToken().isOneOf(tok::period, tok::arrow) &&
-        isSafeCxxBorrowCaret(Tok.getLocation())) {
-      ConsumeToken();
-      if (!LHS.isInvalid())
-        LHS = Actions.MaybeConvertParenListExprToParenExpr(getCurScope(),
-                                                           LHS.get());
-      if (!LHS.isInvalid())
-        LHS = Actions.BuildSafeCxxMutExpr(LHS.get()->getBeginLoc(), LHS.get());
+    if (ParseSafeCxxPostfixSuffix(LHS))
       continue;
-    }
-    // Safe C++ postfix 'rel' before '.': 'x rel.f()' relocates 'x' into the
-    // object of the member access, as '(rel x).f()' would, and 'x rel.(args)'
-    // calls the relocated 'x', as '(rel x)(args)' would.
-    if (isSafeCxxKeyword(Tok, Ident_rel) && NextToken().is(tok::period)) {
-      SourceLocation RelLoc = ConsumeToken();
-      if (!LHS.isInvalid())
-        LHS = Actions.MaybeConvertParenListExprToParenExpr(getCurScope(),
-                                                           LHS.get());
-      if (!LHS.isInvalid())
-        LHS = Actions.BuildSafeCxxRelocation(RelLoc, LHS.get(),
-                                             /*IsDrop=*/false);
-      if (NextToken().is(tok::l_paren))
-        ConsumeToken(); // '.'; the call is parsed next.
-      continue;
-    }
-    // Safe C++ (Circle) slice of a tuple or array: postfix-expression '.' '['
-    // constant-expression[opt] ':' constant-expression[opt] ']', a pack of
-    // the selected elements. '.[' never begins a member access.
-    if (Tok.is(tok::period) && NextToken().is(tok::l_square) &&
-        isSafeCxxBorrowCaret(Tok.getLocation())) {
-      SourceLocation PeriodLoc = ConsumeToken();
-      LHS = ParseSafeCxxSlice(LHS, PeriodLoc);
-      continue;
-    }
-    // Safe C++ (Circle) compile-time formatting: string-literal '.' 'format'
-    // '(' expression-list[opt] ')'. A string literal has no members, so this
-    // is never a member access.
-    if (Tok.is(tok::period) && NextToken().is(tok::identifier) &&
-        NextToken().getIdentifierInfo()->isStr("format") &&
-        GetLookAheadToken(2).is(tok::l_paren) && LHS.isUsable() &&
-        isa<StringLiteral>(LHS.get()->IgnoreParens()) &&
-        isSafeCxxBorrowCaret(Tok.getLocation())) {
-      ConsumeToken(); // '.'
-      ConsumeToken(); // 'format'
-      BalancedDelimiterTracker Parens(*this, tok::l_paren);
-      Parens.consumeOpen();
-      ExprVector Args;
-      // The arguments are evaluated at compile time.
-      EnterExpressionEvaluationContext ConstantEvaluated(
-          Actions, Sema::ExpressionEvaluationContext::ConstantEvaluated);
-      if (Tok.isNot(tok::r_paren) && ParseExpressionList(Args)) {
-        Parens.skipToEnd();
-        LHS = ExprError();
-        continue;
-      }
-      if (Parens.consumeClose()) {
-        LHS = ExprError();
-        continue;
-      }
-      LHS = Actions.BuildSafeCxxFormat(
-          cast<StringLiteral>(LHS.get()->IgnoreParens()), Args,
-          SourceRange(LHS.get()->getBeginLoc(), Parens.getCloseLocation()));
-      continue;
-    }
-    // Safe C++ postfix '~length' and '~as_pointer' of an array or slice. No
-    // C++ postfix-expression is followed by '~'.
-    if (Tok.is(tok::tilde) && NextToken().is(tok::identifier) &&
-        isSafeCxxBorrowCaret(Tok.getLocation())) {
-      IdentifierInfo *Name = NextToken().getIdentifierInfo();
-      if (Name->isStr("length") || Name->isStr("as_pointer")) {
-        SourceLocation OpLoc = ConsumeToken();
-        ConsumeToken();
-        if (!LHS.isInvalid())
-          LHS = Actions.MaybeConvertParenListExprToParenExpr(getCurScope(),
-                                                             LHS.get());
-        if (!LHS.isInvalid())
-          LHS = Actions.BuildUnaryOp(getCurScope(), OpLoc,
-                                     Name->isStr("length") ? UO_Length
-                                                           : UO_AsPointer,
-                                     LHS.get());
-        continue;
-      }
-    }
     switch (Tok.getKind()) {
     case tok::code_completion:
       if (InMessageExpression)
@@ -3303,72 +3115,9 @@ Parser::ParseParenExpression(ParenParseOption &ExprType, bool StopIfCastExpr,
     }
     return Result;
   } else if (isSafeCxxBorrowCaret(OpenLoc)) {
-    // Safe C++: a parenthesized comma list is a tuple expression, '(a, b)',
-    // '(a, )' or '(,)', not the comma operator.
-    InMessageExpressionRAIIObject InMessage(*this, false);
-    ExprVector Elements;
-    bool IsTuple = false;
-    bool Invalid = false;
-    auto ParseElement = [&]() {
-      ExprResult E = ParseAssignmentExpression(
-          Elements.empty() ? TypoCorrectionTypeBehavior::AllowBoth
-                           : TypoCorrectionTypeBehavior::AllowNonTypes);
-      // 'args...' expands a pack into elements.
-      if (Tok.is(tok::ellipsis) &&
-          NextToken().isOneOf(tok::comma, tok::r_paren)) {
-        SourceLocation EllipsisLoc = ConsumeToken();
-        if (E.isUsable())
-          E = Actions.ActOnPackExpansion(E.get(), EllipsisLoc);
-        // A slice of a known tuple or array expands right away, and only a
-        // tuple can hold its elements.
-        bool ExpansionInvalid = false;
-        if (E.isUsable() &&
-            Actions.ExpandSafeCxxSlicePack(E.get(), Elements,
-                                           ExpansionInvalid)) {
-          IsTuple = true;
-          Invalid |= ExpansionInvalid;
-          return E;
-        }
-      }
-      if (E.isUsable())
-        Elements.push_back(E.get());
-      else
-        Invalid = true;
-      return E;
-    };
-
-    if (Tok.is(tok::r_paren)) {
-      IsTuple = true; // '()', the unit value
-    } else if (Tok.is(tok::comma) && NextToken().is(tok::r_paren)) {
-      ConsumeToken(); // '(,)'
-      IsTuple = true;
-    } else {
-      Result = ParseElement();
-      if (ExprType >= ParenParseOption::FoldExpr &&
-          isFoldOperator(Tok.getKind()) && NextToken().is(tok::ellipsis)) {
-        ExprType = ParenParseOption::FoldExpr;
-        return ParseFoldExpression(Result, T);
-      }
-      while (Tok.is(tok::comma)) {
-        IsTuple = true;
-        ConsumeToken();
-        if (Tok.is(tok::r_paren))
-          break; // a trailing comma, as in '(a, )'
-        ParseElement();
-      }
-    }
-    ExprType = ParenParseOption::SimpleExpr;
-
-    if (Invalid)
-      Result = ExprError();
-    else if (Tok.isNot(tok::r_paren))
-      ; // The ')' is diagnosed below.
-    else if (IsTuple)
-      Result = Actions.ActOnSafeCxxTupleExpr(OpenLoc, Elements,
-                                             Tok.getLocation());
-    else
-      Result =
-          Actions.ActOnParenExpr(OpenLoc, Tok.getLocation(), Result.get());
+    Result = ParseSafeCxxParenOrTupleExpression(ExprType, T);
+    if (ExprType == ParenParseOption::FoldExpr)
+      return Result;
   } else {
     InMessageExpressionRAIIObject InMessage(*this, false);
 

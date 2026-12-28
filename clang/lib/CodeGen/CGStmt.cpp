@@ -1422,28 +1422,6 @@ void CodeGenFunction::EmitForStmt(const ForStmt &S,
 void
 CodeGenFunction::EmitCXXForRangeStmt(const CXXForRangeStmt &S,
                                      ArrayRef<const Attr *> ForAttrs) {
-  // [Safe C++] A loop over a std2 iterator declares '__iter' and '__next'
-  // (Sema's BuildSafeCxxIteratorForRange); its increment is a call whose
-  // result is a new '__next'.
-  auto getSafeCxxIteratorForRangeNext =
-      [this](const CXXForRangeStmt &S) -> const VarDecl * {
-    auto SingleVar = [](const DeclStmt *DS, StringRef Prefix) -> const VarDecl * {
-      const auto *VD = DS && DS->isSingleDecl()
-                           ? dyn_cast<VarDecl>(DS->getSingleDecl())
-                           : nullptr;
-      return VD && VD->getIdentifier() && VD->getName().starts_with(Prefix)
-                 ? VD
-                 : nullptr;
-    };
-    const VarDecl *Next = SingleVar(S.getEndStmt(), "__next");
-    if (!SingleVar(S.getBeginStmt(), "__iter") || !Next || !S.getInc())
-      return nullptr;
-    const Expr *Inc = S.getInc()->IgnoreImplicit();
-    if (!Inc->isPRValue() ||
-        !getContext().hasSameUnqualifiedType(Inc->getType(), Next->getType()))
-      return nullptr;
-    return Next;
-  };
   JumpDest LoopExit = getJumpDestInCurrentScope("for.end");
 
   LexicalScope ForScope(*this, S.getSourceRange());
@@ -1523,44 +1501,8 @@ CodeGenFunction::EmitCXXForRangeStmt(const CXXForRangeStmt &S,
   EmitStopPoint(&S);
   // If there is an increment, emit it next.
   EmitBlock(Continue.getBlock());
-  if (const VarDecl *Next = getSafeCxxIteratorForRangeNext(S)) {
-    // [Safe C++] The increment of a loop over a std2 iterator is the call to
-    // its 'next'; the result replaces '__next' (see
-    // BuildSafeCxxIteratorForRange): the old value is destroyed and the new
-    // one initialized in place. When the loop variable relocated the
-    // payload out, '__next' has a drop flag: the old value is destroyed only
-    // while the flag is set, and the new value sets it.
-    RunCleanupsScope IncScope(*this);
-    Address NextAddr = GetAddrOfLocalVar(Next);
-    QualType NextTy = Next->getType();
-    RawAddress Flag = RawAddress::invalid();
-    if (auto It = SafeCxxDropFlags.find(Next); It != SafeCxxDropFlags.end())
-      Flag = It->second;
-    if (QualType::DestructionKind DK = NextTy.isDestructedType()) {
-      llvm::BasicBlock *ContBB = nullptr;
-      if (Flag.isValid()) {
-        llvm::BasicBlock *DestroyBB = createBasicBlock("for.next.destroy");
-        ContBB = createBasicBlock("for.next.destroyed");
-        Builder.CreateCondBr(Builder.CreateLoad(Flag, "for.next.owned"),
-                             DestroyBB, ContBB);
-        EmitBlock(DestroyBB);
-      }
-      emitDestroy(NextAddr, NextTy, getDestroyer(DK),
-                  /*useEHCleanupForArray=*/false);
-      if (ContBB)
-        EmitBlock(ContBB);
-    }
-    EmitAggExpr(S.getInc()->IgnoreImplicit(),
-                AggValueSlot::forAddr(NextAddr, NextTy.getQualifiers(),
-                                      AggValueSlot::IsDestructed,
-                                      AggValueSlot::DoesNotNeedGCBarriers,
-                                      AggValueSlot::IsNotAliased,
-                                      AggValueSlot::DoesNotOverlap));
-    if (Flag.isValid())
-      Builder.CreateStore(Builder.getTrue(), Flag);
-  } else {
+  if (!EmitSafeCxxIteratorForRangeInc(S))
     EmitStmt(S.getInc());
-  }
 
   BreakContinueStack.pop_back();
 
