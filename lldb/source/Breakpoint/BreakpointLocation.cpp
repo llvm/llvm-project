@@ -619,6 +619,31 @@ llvm::Error BreakpointLocation::ClearBreakpointSite() {
   return llvm::Error::success();
 }
 
+void BreakpointLocation::RecordIndirectTarget(addr_t resolver_addr,
+                                              const Address &symbol_address,
+                                              addr_t opcode_addr) {
+  Target &target = GetTarget();
+  Address implementation;
+  if (!target.ResolveLoadAddress(opcode_addr, implementation)) {
+    // An explicit child mapping can hide a sibling from reverse lookup.
+    // The resolver and implementation may still share a mapped ancestor.
+    for (SectionSP section = symbol_address.GetSection(); section;
+         section = section->GetParent()) {
+      const ProcessAddress base = section->GetLoadBaseProcessAddress(&target);
+      if (!base.IsInDefaultAddressSpace() || opcode_addr < base.GetValue())
+        continue;
+      const addr_t offset = opcode_addr - base.GetValue();
+      if (offset >= section->GetByteSize())
+        continue;
+      section->ResolveContainedAddress(offset, implementation);
+      break;
+    }
+  }
+
+  m_indirect_target = std::make_unique<IndirectTarget>(
+      IndirectTarget{resolver_addr, implementation});
+}
+
 BreakpointLocation::SiteChange
 BreakpointLocation::GetSiteChange(const Section &section) {
   if (!m_bp_site_sp)

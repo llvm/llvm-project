@@ -25,7 +25,6 @@
 #include "lldb/Core/ModuleSpec.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Core/Progress.h"
-#include "lldb/Core/Section.h"
 #include "lldb/Core/Telemetry.h"
 #include "lldb/Expression/DiagnosticManager.h"
 #include "lldb/Expression/DynamicCheckerFunctions.h"
@@ -1804,23 +1803,8 @@ ComputeConstituentLoadAddress(BreakpointLocation &constituent, Process &proc) {
   if (opcode_addr == LLDB_INVALID_ADDRESS)
     return LLDB_INVALID_ADDRESS;
 
-  Address implementation;
-  if (!target.ResolveLoadAddress(opcode_addr, implementation)) {
-    // An explicit child mapping can hide the rest of its parent from the
-    // load address lookup. The resolver and implementation can still share
-    // that parent, so look for the implementation in its section tree.
-    for (SectionSP section = symbol_address.GetSection(); section;
-         section = section->GetParent()) {
-      ProcessAddress base = section->GetLoadBaseProcessAddress(&target);
-      if (base.IsInDefaultAddressSpace() && opcode_addr >= base.GetValue() &&
-          opcode_addr - base.GetValue() < section->GetByteSize()) {
-        section->ResolveContainedAddress(opcode_addr - base.GetValue(),
-                                         implementation);
-        break;
-      }
-    }
-  }
-  constituent.SetIndirectTarget(resolver_addr.GetValue(), implementation);
+  constituent.RecordIndirectTarget(resolver_addr.GetValue(), symbol_address,
+                                   opcode_addr);
   return opcode_addr;
 }
 

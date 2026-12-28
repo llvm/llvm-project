@@ -277,11 +277,11 @@ public:
   ///     \b true or \b false as given in the description above.
   bool IsIndirect() const { return m_indirect_target != nullptr; }
 
-  void SetIndirectTarget(lldb::addr_t resolver_addr,
-                         const Address &implementation) {
-    m_indirect_target = std::make_unique<IndirectTarget>(
-        IndirectTarget{resolver_addr, implementation});
-  }
+  /// Remember the resolver's load address and the implementation's section
+  /// and offset so we can detect changes to either mapping.
+  void RecordIndirectTarget(lldb::addr_t resolver_addr,
+                            const Address &symbol_address,
+                            lldb::addr_t opcode_addr);
 
   void ClearIndirectTarget() { m_indirect_target.reset(); }
 
