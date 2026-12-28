@@ -41,6 +41,8 @@ libc_support_library(
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
         "//libc/src/__support/macros/properties:architectures",
+        "//libc/src/__support/macros/properties:compiler",
+        "//libc/src/__support/macros/properties:cpu_features",
         "//libc/src/__support/macros/properties:types",
     ],
 )
@@ -291,6 +293,7 @@ libc_support_library(
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
         "//libc/src/__support/macros/properties:architectures",
+        "//libc/src/__support/macros/properties:cpu_features",
         "//libc/src/__support/macros/properties:types",
     ],
 )

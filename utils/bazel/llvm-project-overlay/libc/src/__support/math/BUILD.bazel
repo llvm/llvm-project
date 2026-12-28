@@ -2141,8 +2141,10 @@ libc_support_library(
     name = "isnan",
     hdrs = ["isnan.h"],
     deps = [
+        "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -2150,8 +2152,10 @@ libc_support_library(
     name = "isnanf",
     hdrs = ["isnanf.h"],
     deps = [
+        "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -2179,8 +2183,11 @@ libc_support_library(
     name = "isnanl",
     hdrs = ["isnanl.h"],
     deps = [
+        "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:cpu_features",
+        "//libc/src/__support/macros/properties:types",
     ],
 )
 
@@ -3843,12 +3850,9 @@ libc_support_library(
     name = "fabsf16",
     hdrs = ["fabsf16.h"],
     deps = [
-        "//libc/include:llvm_libc_macros_float16_macros",
         "//libc/src/__support/FPUtil:basic_operations",
         "//libc/src/__support/FPUtil:float16",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros/properties:architectures",
-        "//libc/src/__support/macros/properties:compiler",
         "//libc/src/__support/macros/properties:types",
     ],
 )

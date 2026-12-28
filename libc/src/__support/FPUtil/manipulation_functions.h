@@ -1,9 +1,14 @@
-//===-- Floating-point manipulation functions -------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Floating-point manipulation functions.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_MANIPULATION_FUNCTIONS_H
@@ -24,6 +29,8 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
+#include "src/__support/macros/properties/architectures.h"
+#include "src/__support/macros/properties/cpu_features.h"
 #include "src/__support/macros/properties/types.h"
 #include "src/__support/sign.h"
 
@@ -77,6 +84,26 @@ LIBC_INLINE constexpr T modf(T x, T &iptr) {
 
 template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
 LIBC_INLINE constexpr T copysign(T x, T y) {
+  if (!cpp::is_constant_evaluated()) {
+#if __has_builtin(__builtin_copysignf)
+    if constexpr (cpp::is_same_v<T, float>)
+      return __builtin_copysignf(x, y);
+#endif // __builtin_copysignf
+#if __has_builtin(__builtin_copysign)
+    if constexpr (cpp::is_same_v<T, double>)
+      return __builtin_copysign(x, y);
+#endif // __builtin_copysign
+       // Hexagon SelectionDAG cannot promote scalar f16 copysign, and AArch64
+       // without native FP16 widens through fcvt (quieting sNaN / raising
+       // FE_INVALID).
+#if defined(LIBC_TYPES_HAS_FLOAT16) && __has_builtin(__builtin_copysignf16) && \
+    !defined(LIBC_TARGET_ARCH_IS_HEXAGON) &&                                   \
+    (!defined(LIBC_TARGET_ARCH_IS_AARCH64) ||                                  \
+     defined(LIBC_TARGET_CPU_HAS_FPU_HALF))
+    if constexpr (cpp::is_same_v<T, float16>)
+      return __builtin_copysignf16(x, y);
+#endif // __builtin_copysignf16
+  }
   FPBits<T> xbits(x);
   xbits.set_sign(FPBits<T>(y).sign());
   return xbits.get_val();
