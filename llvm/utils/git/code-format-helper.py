@@ -183,7 +183,7 @@ class ClangFormatHelper(FormatHelper):
     name = "clang-format"
     friendly_name = "C/C++ code formatter"
 
-    def _construct_command(self, diff_expression: list[str] | None):
+    def _construct_command(self, diff_expression: Optional[List[str]]):
         cf_cmd = [self.clang_fmt_path, "--diff"]
 
         if diff_expression:
@@ -281,7 +281,7 @@ class DarkerFormatHelper(FormatHelper):
     name = "darker"
     friendly_name = "Python code formatter"
 
-    def _construct_command(self, diff_expression: str | None) -> str:
+    def _construct_command(self, diff_expression: Optional[str]) -> List[str]:
         darker_cmd = [
             self.darker_fmt_path,
             "--check",
