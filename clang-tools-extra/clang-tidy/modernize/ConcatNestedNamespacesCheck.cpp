@@ -95,7 +95,6 @@ void NS::appendCloseComment(NamespaceName &Str) const {
 
 bool ConcatNestedNamespacesCheck::unsupportedNamespace(const NamespaceDecl &ND,
                                                        bool IsChild) const {
-  // Check the child too so we never concatenate across a skipped namespace.
   const SourceManager &Sources = ND.getASTContext().getSourceManager();
   if (!locationsInSameFile(Sources, ND.getBeginLoc(), ND.getRBraceLoc()))
     return true;

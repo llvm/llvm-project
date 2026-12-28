@@ -244,7 +244,6 @@ void foo() {}
 } // namespace comment_colon_2
 } // namespace comment_colon_2
 
-// The inline namespace introduced by a macro must remain inside library.
 #define VERSION_BEGIN() inline namespace v1 {
 #define VERSION_END() }
 namespace library {
