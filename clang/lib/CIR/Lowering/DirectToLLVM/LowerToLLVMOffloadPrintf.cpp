@@ -37,8 +37,8 @@ mlir::LogicalResult CIRToLLVMOffloadPrintfOpLowering::matchAndRewrite(
 
   if (isAMDGPUPrintfModule(mod)) {
     bool isBuffered = false;
-    if (auto kind = mod->getAttrOfType<mlir::StringAttr>(
-            cir::CIRDialect::getAMDGPUPrintfKindAttrName()))
+    if (auto kind = mlir::dyn_cast_if_present<mlir::StringAttr>(
+            cir::getModuleFlag(mod, "amdgpu_printf_kind")))
       isBuffered = kind.getValue() == "buffered";
     std::unique_ptr<cir::TargetLoweringInfo> targetInfo =
         triple.isSPIRV() ? cir::createSPIRVTargetLoweringInfo()

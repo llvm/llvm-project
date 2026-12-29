@@ -445,28 +445,6 @@ convertFramePointerKind(cir::FramePointerKind kind) {
   llvm_unreachable("Unknown CIR frame pointer kind");
 }
 
-/// The "frame-pointer" module flag holds an llvm::FramePointerKind value, as
-/// written by llvm::Module::setFramePointer.
-static llvm::FramePointerKind
-convertFramePointerKindToLLVMIR(cir::FramePointerKind kind) {
-  using CIR = cir::FramePointerKind;
-  using LLVM = llvm::FramePointerKind;
-
-  switch (kind) {
-  case CIR::None:
-    return LLVM::None;
-  case CIR::NonLeaf:
-    return LLVM::NonLeaf;
-  case CIR::All:
-    return LLVM::All;
-  case CIR::Reserved:
-    return LLVM::Reserved;
-  case CIR::NonLeafNoReserve:
-    return LLVM::NonLeafNoReserve;
-  }
-  llvm_unreachable("Unknown CIR frame pointer kind");
-}
-
 template <typename CIROp, typename LLVMOp>
 static mlir::LogicalResult
 lowerMemTransferOp(CIROp op, typename CIROp::Adaptor adaptor,
@@ -5975,6 +5953,30 @@ lowerLoopHints(mlir::ConversionPatternRewriter &rewriter,
   return LoopHintConverter(rewriter, hints).convert(loopId);
 }
 
+/// Move cir.module_flags to llvm.module_flags.
+static void lowerModuleFlags(mlir::ModuleOp module) {
+  auto flags = module->getAttrOfType<mlir::ArrayAttr>(
+      cir::CIRDialect::getModuleFlagsAttrName());
+  if (!flags)
+    return;
+  module->removeAttr(cir::CIRDialect::getModuleFlagsAttrName());
+
+  llvm::SmallVector<mlir::Attribute> llvmFlags;
+  for (auto flag : flags.getAsRange<cir::ModuleFlagAttr>()) {
+    // Both enums mirror llvm::Module::ModFlagBehavior.
+    llvmFlags.push_back(mlir::LLVM::ModuleFlagAttr::get(
+        module.getContext(),
+        static_cast<mlir::LLVM::ModFlagBehavior>(flag.getBehavior()),
+        flag.getKey(), flag.getValue()));
+  }
+  if (llvmFlags.empty())
+    return;
+  mlir::OpBuilder builder(module.getContext());
+  builder.setInsertionPointToEnd(module.getBody());
+  mlir::LLVM::ModuleFlagsOp::create(builder, module.getLoc(),
+                                    builder.getArrayAttr(llvmFlags));
+}
+
 static void processCIRAttrs(mlir::ModuleOp module,
                             LLVMTBAALowering &tbaaLowering) {
   // Lower the module attributes to LLVM equivalents.
@@ -5987,19 +5989,6 @@ static void processCIRAttrs(mlir::ModuleOp module,
           module->getAttr(cir::CIRDialect::getModuleLevelAsmAttrName()))
     module->setAttr(mlir::LLVM::LLVMDialect::getModuleLevelAsmAttrName(),
                     asmAttr);
-
-  if (auto framePointerAttr = module->getAttrOfType<cir::FramePointerKindAttr>(
-          cir::CIRDialect::getModuleFramePointerAttrName())) {
-    mlir::OpBuilder builder(module.getContext());
-    builder.setInsertionPointToEnd(module.getBody());
-    auto flag = mlir::LLVM::ModuleFlagAttr::get(
-        module.getContext(), mlir::LLVM::ModFlagBehavior::Max,
-        builder.getStringAttr("frame-pointer"),
-        builder.getI32IntegerAttr(static_cast<int32_t>(
-            convertFramePointerKindToLLVMIR(framePointerAttr.getValue()))));
-    mlir::LLVM::ModuleFlagsOp::create(builder, module.getLoc(),
-                                      builder.getArrayAttr({flag}));
-  }
 
   if (auto errnoTag = module->getAttrOfType<cir::TBAATagAttr>(
           cir::CIRDialect::getErrnoTBAAAttrName()))
@@ -6156,6 +6145,9 @@ void finalizeCIRToLLVMConversion(CIRToLLVMConversionState &state) {
       });
   // Emit @llvm.global.annotations from the previously-collected entries.
   buildGlobalAnnotationsVar(state);
+
+  // After conversion, as lowering patterns may read the flags.
+  lowerModuleFlags(module);
 
   resolveBlockAddressOp(state);
 }

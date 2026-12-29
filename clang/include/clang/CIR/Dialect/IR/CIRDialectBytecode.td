@@ -525,6 +525,14 @@ def CmpThreeWayInfoAttr : CheckedDialectAttribute<(attr
   OptionalInt<"int64_t">:$unordered
 )>;
 
+def ModuleFlagAttr : DialectAttribute<(attr
+  EnumParam<"ModFlagBehavior">:$behavior,
+  Attr<"mlir::StringAttr">:$key,
+  Attribute:$value
+)> {
+  let cBuilder = "$_resultType::getChecked([&]() { return reader.emitError(); }, context, $_args)";
+}
+
 def CXXModuleInitAttr : DialectAttribute<(attr
   Attr<"mlir::StringAttr">:$name,
   Attr<"mlir::LocationAttr">:$loc
@@ -882,6 +890,7 @@ def CIRDialectAttributes : DialectAttributes<"CIR"> {
     CodeModelAttr,
     VCallVisibilityAttr,
     LabelAttr,
+    ModuleFlagAttr,
     // APPEND ONLY. An entry's position in this list *is* its kind
     // discriminator on disk, so inserting one renumbers every entry after
     // it. No dialect version is recorded yet, so this is a same-revision

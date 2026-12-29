@@ -20,5 +20,5 @@ module attributes {cir.lang = #cir.lang<opencl_cxx>} { }
 
 // -----
 
-// CHECK: module attributes {cir.frame_pointer = #cir.frame_pointer<all>}
-module attributes {cir.frame_pointer = #cir.frame_pointer<all>} { }
+// CHECK: module attributes {cir.module_flags = [#cir.module_flag<max, "frame-pointer", 2 : i32>]}
+module attributes {cir.module_flags = [#cir.module_flag<max, "frame-pointer", 2 : i32>]} { }

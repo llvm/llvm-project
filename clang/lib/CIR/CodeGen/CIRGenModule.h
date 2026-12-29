@@ -131,6 +131,9 @@ private:
   /// Accumulated record layout entries, materialized in release().
   llvm::SmallVector<mlir::NamedAttribute> recordLayoutEntries;
 
+  /// The #cir.module_flag entries, materialized in release().
+  llvm::SmallVector<mlir::Attribute> moduleFlags;
+
   /// Whether C++20 named modules get their own module initializer function,
   /// which requires the Itanium mangling of the initializer name.
   bool cxx20ModuleInits = false;
@@ -448,9 +451,9 @@ public:
                                     bool attrOnCallSite,
                                     mlir::NamedAttrList &attrs);
 
-  /// Returns the frame pointer kind to record on functions and on the module,
-  /// or std::nullopt when \p kind is CodeGenOptions::FramePointerKind::None,
-  /// the default, which is left implicit.
+  /// Returns the frame pointer kind to record on functions, or std::nullopt
+  /// when \p kind is CodeGenOptions::FramePointerKind::None, the default, which
+  /// is left implicit.
   static std::optional<cir::FramePointerKind>
   getFramePointerKind(CodeGenOptions::FramePointerKind kind);
 
@@ -1032,6 +1035,15 @@ public:
   // Finalize CIR code generation.
   void release();
 
+  /// Add a flag to the llvm.module.flags metadata, as
+  /// llvm::Module::addModuleFlag does in classic codegen.
+  void addModuleFlag(cir::ModFlagBehavior behavior, llvm::StringRef key,
+                     mlir::Attribute value);
+  void addModuleFlag(cir::ModFlagBehavior behavior, llvm::StringRef key,
+                     uint32_t value);
+  void addModuleFlag(cir::ModFlagBehavior behavior, llvm::StringRef key,
+                     llvm::StringRef value);
+
   /// Returns a pointer to a global variable representing a temporary with
   /// static or thread storage duration.
   mlir::Operation *getAddrOfGlobalTemporary(const MaterializeTemporaryExpr *mte,
@@ -1140,6 +1152,9 @@ private:
 
   /// Emit all the global annotations.
   void emitGlobalAnnotations();
+
+  /// Emit the module flags that classic codegen adds in Release().
+  void emitModuleFlags();
 };
 } // namespace CIRGen
 

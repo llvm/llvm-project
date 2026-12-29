@@ -1,0 +1,26 @@
+// RUN: cir-opt %s --verify-roundtrip | FileCheck %s
+
+module attributes {cir.module_flags = [
+  #cir.module_flag<error, "Code Model", 4 : i32>,
+  #cir.module_flag<error, "Large Data Threshold", 65536 : i64>,
+  #cir.module_flag<warning, "debugger-tuning", "gdb">,
+  #cir.module_flag<override, "probe-stack", "inline-asm">,
+  #cir.module_flag<append, "Unique Source File Identifier", ["id"]>,
+  #cir.module_flag<append_unique, "isa", ["a", "b"]>,
+  #cir.module_flag<max, "frame-pointer", 2 : i32>,
+  #cir.module_flag<min, "PIC Level", 2 : i32>,
+  #cir.module_flag<require, "req", "x">,
+  #cir.module_flag<require, "req", "y">
+]} {}
+
+// CHECK: module attributes {cir.module_flags = [
+// CHECK-SAME: #cir.module_flag<error, "Code Model", 4 : i32>,
+// CHECK-SAME: #cir.module_flag<error, "Large Data Threshold", 65536 : i64>,
+// CHECK-SAME: #cir.module_flag<warning, "debugger-tuning", "gdb">,
+// CHECK-SAME: #cir.module_flag<override, "probe-stack", "inline-asm">,
+// CHECK-SAME: #cir.module_flag<append, "Unique Source File Identifier", ["id"]>,
+// CHECK-SAME: #cir.module_flag<append_unique, "isa", ["a", "b"]>,
+// CHECK-SAME: #cir.module_flag<max, "frame-pointer", 2 : i32>,
+// CHECK-SAME: #cir.module_flag<min, "PIC Level", 2 : i32>,
+// CHECK-SAME: #cir.module_flag<require, "req", "x">,
+// CHECK-SAME: #cir.module_flag<require, "req", "y">]}

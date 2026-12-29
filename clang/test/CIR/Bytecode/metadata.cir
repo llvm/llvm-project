@@ -33,6 +33,7 @@ module attributes {
   test.global_offset_inbounds = #cir.global_offset<@gS, 16, inbounds true> : !cir.ptr<!u8i>,
   test.loop_hint = #cir.loop_hint< must_progress vectorize_enable = true vectorize_width = 4 vectorize_scalable = false vectorize_predicate = true interleave_count = 2 unroll = disable unroll_count = 8 unroll_and_jam = full unroll_and_jam_count = 3 distribute = false pipeline_disabled pipeline_initiation_interval = 5 licm_disabled parallel code_align = 32 vectorized unroll_and_jam_inner = #cir.loop_hint< unroll = enable unroll_count = 6>>,
   test.loop_hint_empty = #cir.loop_hint<>,
+  test.module_flags = [#cir.module_flag<max, "frame-pointer", 2 : i32>, #cir.module_flag<error, "Large Data Threshold", 65536 : i64>, #cir.module_flag<append, "Unique Source File Identifier", ["id"]>, #cir.module_flag<warning, "debugger-tuning", "gdb">],
   test.lowering = #cir.lowering_options<exceptions = true, threadsafe_statics = false, cuda = true, cuda_is_device = false, hip = false, hlsl = true, sycl_is_device = false, gpu_rdc = true, openmp = true, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 80, sanitize_address = false, sanitize_kernel_address = true, sanitize_hwaddress = false, enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 9, loop_alignment = 32>,
   test.memory_effects = #cir.memory_effects<other = read, arg_mem = write, inaccessible_mem = none, errno_mem = readwrite, target_mem0 = write, target_mem1 = read>,
   test.offset_pair = #cir.offset_pair<80, 128>,
@@ -76,6 +77,7 @@ module attributes {
 // CHECK-DAG: test.global_offset_inbounds = #cir.global_offset<@gS, 16, inbounds true> : !cir.ptr<!u8i>
 // CHECK-DAG: test.loop_hint = #cir.loop_hint< must_progress vectorize_enable = true vectorize_width = 4 vectorize_scalable = false vectorize_predicate = true interleave_count = 2 unroll = disable unroll_count = 8 unroll_and_jam = full unroll_and_jam_count = 3 distribute = false pipeline_disabled pipeline_initiation_interval = 5 licm_disabled parallel code_align = 32 vectorized unroll_and_jam_inner = #cir.loop_hint< unroll = enable unroll_count = 6>>
 // CHECK-DAG: test.loop_hint_empty = #cir.loop_hint<>
+// CHECK-DAG: test.module_flags = [#cir.module_flag<max, "frame-pointer", 2 : i32>, #cir.module_flag<error, "Large Data Threshold", 65536 : i64>, #cir.module_flag<append, "Unique Source File Identifier", ["id"]>, #cir.module_flag<warning, "debugger-tuning", "gdb">]
 // CHECK-DAG: test.lowering = #cir.lowering_options<exceptions = true, threadsafe_statics = false, cuda = true, cuda_is_device = false, hip = false, hlsl = true, sycl_is_device = false, gpu_rdc = true, openmp = true, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 80, sanitize_address = false, sanitize_kernel_address = true, sanitize_hwaddress = false, enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 9, loop_alignment = 32>
 // CHECK-DAG: test.memory_effects = #cir.memory_effects<other = read, arg_mem = write, inaccessible_mem = none, errno_mem = readwrite, target_mem0 = write, target_mem1 = read>
 // CHECK-DAG: test.offset_pair = #cir.offset_pair<80, 128>

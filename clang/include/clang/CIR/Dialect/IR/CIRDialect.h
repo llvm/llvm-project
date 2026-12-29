@@ -150,6 +150,9 @@ void removeUnitAttr(mlir::Operation *op, UnitAttrKind kind);
 
 /// Remove the unit attribute \p kind from \p attrs, if present.
 void removeUnitAttr(mlir::NamedAttrList &attrs, UnitAttrKind kind);
+
+/// The value of the first module flag of \p module with key \p key, or null.
+mlir::Attribute getModuleFlag(mlir::ModuleOp module, llvm::StringRef key);
 } // namespace cir
 
 #endif // CLANG_CIR_DIALECT_IR_CIRDIALECT_H

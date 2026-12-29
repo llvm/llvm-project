@@ -9,10 +9,10 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -flto -flto-unit -fclangir -emit-cir %s -o %t-nowpv.cir
 // RUN: FileCheck --check-prefix=NOWPV --input-file=%t-nowpv.cir %s
 
-// CIR-NOVFE: module {{.*}}cir.virtual_function_elim = false
-// CIR-VFE: module {{.*}}cir.virtual_function_elim = true
+// CIR-NOVFE: module {{.*}}#cir.module_flag<error, "Virtual Function Elim", 0 : i32>
+// CIR-VFE: module {{.*}}#cir.module_flag<error, "Virtual Function Elim", 1 : i32>
 // NOWPV-NOT: vcall_visibility
-// NOWPV-NOT: cir.virtual_function_elim
+// NOWPV-NOT: Virtual Function Elim
 
 struct Public {
   virtual int f();

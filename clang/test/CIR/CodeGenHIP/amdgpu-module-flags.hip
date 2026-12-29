@@ -16,8 +16,7 @@
 // Test that AMDGPU module flags are emitted correctly.
 
 // CIR: module {{.*}} attributes {
-// CIR-SAME: cir.amdgpu_printf_kind = "hostcall"
-// CIR-SAME: cir.amdhsa_code_object_version = 600
+// CIR-SAME: cir.module_flags = [#cir.module_flag<error, "amdhsa_code_object_version", 600 : i32>, #cir.module_flag<error, "amdgpu_printf_kind", "hostcall">]
 
 // LLVM: !llvm.module.flags = !{
 // LLVM-DAG: !{i32 1, !"amdhsa_code_object_version", i32 600}

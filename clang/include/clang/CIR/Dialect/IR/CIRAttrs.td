@@ -1794,11 +1794,11 @@ def CIR_FramePointerKind : CIR_I32Enum<"FramePointerKind",
 
 def CIR_FramePointerKindAttr
     : CIR_EnumAttr<CIR_FramePointerKind, "frame_pointer"> {
-  let summary = "Encodes the frame pointer kind for a function or a module.";
+  let summary = "Encodes the frame pointer kind for a function.";
 
   let description = [{
-    Mirrors the `frame-pointer` function attribute and module flag of LLVM
-    IR (https://llvm.org/docs/LangRef.html#function-attributes), which tell
+    Mirrors the `frame-pointer` function attribute of LLVM IR
+    (https://llvm.org/docs/LangRef.html#function-attributes), which tells
     the code generator whether a function should keep its frame pointer.  The
     code generator may keep a frame pointer even when the kind says it can
     be eliminated.
@@ -1813,17 +1813,13 @@ def CIR_FramePointerKindAttr
       the frame pointer register for other purposes.
     - `all`: the frame pointer should be kept.
 
-    On a function, the attribute applies to that function.  On the module,
-    it becomes the `frame-pointer` module flag, which LLVM applies to the
-    functions it creates after CIR is lowered, such as sanitizer
-    constructors.  Without the attribute, the kind is `none`.
+    Without the attribute, the kind is `none`. The module-wide default is the
+    `frame-pointer` entry of `cir.module_flags`.
 
     Example:
 
     ```
-    module attributes {cir.frame_pointer = #cir.frame_pointer<all>} {
-      cir.func private @f() attributes {frame_pointer = #cir.frame_pointer<all>}
-    }
+    cir.func private @f() attributes {frame_pointer = #cir.frame_pointer<all>}
     ```
   }];
 }
@@ -1841,21 +1837,65 @@ def CIR_CodeModel : CIR_I32Enum<"CodeModel", "code model", [
 ]>;
 
 def CIR_CodeModelAttr : CIR_EnumAttr<CIR_CodeModel, "code_model"> {
-  let summary = "Encodes the code model of a module.";
+  let summary = "Encodes a code model.";
 
   let description = [{
-    Mirrors `llvm::CodeModel::Model`, as selected by `-mcmodel`. On the
-    module, it becomes the `Code Model` module flag of LLVM IR, which tells
-    the code generator what it may assume about the distance between code
-    and data. Without the attribute, no code model is recorded and the target
-    default is used.
+    Mirrors `llvm::CodeModel::Model`, which tells the code generator what it
+    may assume about the distance between code and data. The module-wide code
+    model from `-mcmodel` is the `Code Model` entry of `cir.module_flags`.
 
     Example:
 
     ```
-    module attributes {cir.code_model = #cir.code_model<large>} {}
+    #cir.code_model<large>
     ```
   }];
+}
+
+//===----------------------------------------------------------------------===//
+// ModuleFlagAttr
+//===----------------------------------------------------------------------===//
+
+// Mirrors llvm::Module::ModFlagBehavior, including its values.
+def CIR_ModFlagBehavior : CIR_I32Enum<"ModFlagBehavior",
+    "module flag merge behavior", [
+  I32EnumCase<"Error", 1, "error">,
+  I32EnumCase<"Warning", 2, "warning">,
+  I32EnumCase<"Require", 3, "require">,
+  I32EnumCase<"Override", 4, "override">,
+  I32EnumCase<"Append", 5, "append">,
+  I32EnumCase<"AppendUnique", 6, "append_unique">,
+  I32EnumCase<"Max", 7, "max">,
+  I32EnumCase<"Min", 8, "min">
+]>;
+
+def CIR_ModuleFlagAttr : CIR_Attr<"ModuleFlag", "module_flag"> {
+  let summary = "An LLVM module flag";
+  let description = [{
+    One entry of the `llvm.module.flags` metadata of LLVM IR: the behavior
+    used when modules are linked (see
+    https://llvm.org/docs/LangRef.html#module-flags-metadata), a key, and a
+    value. The value is an integer, whose width is preserved, a string, or a
+    non-empty array of strings, which becomes a tuple of strings.
+
+    CIRGen collects the flags in the `cir.module_flags` module attribute, in
+    emission order.
+
+    Example:
+
+    ```
+    module attributes {cir.module_flags = [
+      #cir.module_flag<max, "frame-pointer", 2 : i32>,
+      #cir.module_flag<error, "Large Data Threshold", 0 : i64>
+    ]} {}
+    ```
+  }];
+  let parameters = (ins EnumParameter<CIR_ModFlagBehavior>:$behavior,
+                        "mlir::StringAttr":$key,
+                        "mlir::Attribute":$value);
+  let assemblyFormat = "`<` $behavior `,` $key `,` $value `>`";
+  let genVerifyDecl = 1;
+  let canHaveIllegalCXXABIType = 0;
 }
 
 //===----------------------------------------------------------------------===//
