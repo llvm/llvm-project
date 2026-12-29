@@ -4735,6 +4735,43 @@ public:
     return rel t;
   }
 
+  // insert, remove, swap_remove, swap, erase and split_off for positions
+  // that may be out of bounds. Where the other member panics, these leave
+  // the vector as it was and say so in what they return; try_insert gives t
+  // back in .err.
+  expected<(), T> try_insert(self^, size_type i, T t) safe {
+    if (i > self.size()) return .err(rel t);
+    self.insert(i, rel t);
+    return .ok((,));
+  }
+
+  optional<T> try_remove(self^, size_type i) safe {
+    if (i >= self.size()) return .none;
+    return .some(self.remove(i));
+  }
+
+  optional<T> try_swap_remove(self^, size_type i) safe {
+    if (i >= self.size()) return .none;
+    return .some(self.swap_remove(i));
+  }
+
+  bool try_swap(self^, size_type i, size_type j) safe {
+    if (i >= self.size() || j >= self.size()) return false;
+    self.swap(i, j);
+    return true;
+  }
+
+  bool try_erase(self^, size_type first, size_type last) safe {
+    if (first > last || last > self.size()) return false;
+    self.erase(first, last);
+    return true;
+  }
+
+  optional<vector> try_split_off(self^, size_type i) safe {
+    if (i > self.size()) return .none;
+    return .some(self.split_off(i));
+  }
+
   [value_type; dyn]^ slice(self^) noexcept safe {
     unsafe { return slice_from_raw_parts(self.data(), self.size()); }
   }
@@ -5499,6 +5536,99 @@ auto split_at/(a)([T; dyn]^/a s, std::size_t mid) noexcept safe
   return pair<[T; dyn]^/a, [T; dyn]^/a>(low, high);
 }
 
+// As split_at, but none if mid is past the end (Rust's split_at_checked).
+template<class T>
+auto checked_split_at/(a)([T; dyn]^/a s, std::size_t mid) noexcept safe
+  -> optional<pair<[T; dyn]^/a, [T; dyn]^/a>>
+{
+  if (mid > (*s)~length) return .none;
+  return .some(split_at(s, mid));
+}
+
+// As subslice, but none for a reversed range or one past the end (Rust's
+// get and get_mut with a range).
+template<class T>
+auto checked_subslice/(a)([T; dyn]^/a s, std::size_t begin, std::size_t end)
+  noexcept safe -> optional<[T; dyn]^/a>
+{
+  if (begin > end || end > (*s)~length) return .none;
+  return .some(subslice(s, begin, end));
+}
+
+// The same for the elements of an array.
+template<class T, std::size_t N>
+auto checked_subslice/(a)([T; N]^/a s, std::size_t begin, std::size_t end)
+  noexcept safe -> optional<[T; dyn]^/a>
+{
+  [T; dyn]^/a all = s;
+  return checked_subslice(all, begin, end);
+}
+
+template<class T, std::size_t N>
+auto checked_subslice/(a)(const [T; N]^/a s, std::size_t begin, std::size_t end)
+  noexcept safe -> optional<const [T; dyn]^/a>
+{
+  const [T; dyn]^/a all = s;
+  return checked_subslice(all, begin, end);
+}
+
+// copy and swap_ranges for slices that may differ in length: if they do,
+// nothing is written and the result is false.
+template<class T>
+bool try_copy(const [T; dyn]^ src, [T; dyn]^ dst) safe
+requires(is_clone_v<T> && requires(const T^ x) { T(cpy *x); })
+{
+  if ((*src)~length != (*dst)~length) return false;
+  copy(src, dst);
+  return true;
+}
+
+template<class T>
+requires detail::mutable_element<T>
+bool try_swap_ranges([T; dyn]^ a, [T; dyn]^ b) noexcept safe {
+  if ((*a)~length != (*b)~length) return false;
+  swap_ranges(a, b);
+  return true;
+}
+
+// partial_sort and nth_element for a count or position that may be past the
+// end: then the slice is left as it was and the result is false.
+template<class T>
+requires detail::mutable_element<T>
+bool try_partial_sort([T; dyn]^ s, std::size_t count) safe {
+  if (count > (*s)~length) return false;
+  partial_sort(s, count);
+  return true;
+}
+
+template<class T, class F>
+requires detail::mutable_element<T>
+bool try_partial_sort([T; dyn]^ s, std::size_t count, F less) safe
+requires detail::safe_less<F, T>
+{
+  if (count > (*s)~length) return false;
+  partial_sort(s, count, rel less);
+  return true;
+}
+
+template<class T>
+requires detail::mutable_element<T>
+bool try_nth_element([T; dyn]^ s, std::size_t nth) safe {
+  if (nth >= (*s)~length) return false;
+  nth_element(s, nth);
+  return true;
+}
+
+template<class T, class F>
+requires detail::mutable_element<T>
+bool try_nth_element([T; dyn]^ s, std::size_t nth, F less) safe
+requires detail::safe_less<F, T>
+{
+  if (nth >= (*s)~length) return false;
+  nth_element(s, nth, rel less);
+  return true;
+}
+
 // Element i, or none when i is past the end; s[i] panics there. T is const
 // for a shared slice, here and below (Rust's get and get_mut).
 template<class T>
@@ -6042,6 +6172,20 @@ optional<std::size_t> max_element(const [T; dyn]^ s) safe {
   for (std::size_t i = 1; i < n; ++i)
     if (detail::less_than<T>(^const s[best], ^const s[i])) best = i;
   return .some(best);
+}
+
+template<class T>
+requires detail::mutable_element<T>
+void rotate([T; dyn]^ s, std::size_t mid) noexcept safe;
+
+// As rotate, but if mid is past the end the slice is left as it was and the
+// result is false.
+template<class T>
+requires detail::mutable_element<T>
+bool try_rotate([T; dyn]^ s, std::size_t mid) noexcept safe {
+  if (mid > (*s)~length) return false;
+  rotate(s, mid);
+  return true;
 }
 
 // Rotates the slice left so that the element at position mid comes first;
@@ -9825,6 +9969,26 @@ public:
     }
     for (size_type j = i; j + 1 < n; ++j) self.swap(j, j + 1);
     return self.pop_back().or_panic();
+  }
+
+  // swap, insert and remove for positions that may be out of bounds. Where
+  // the other member panics, these leave the deque as it was and say so in
+  // what they return; try_insert gives t back in .err.
+  bool try_swap(self^, size_type i, size_type j) safe {
+    if (i >= self->size_ || j >= self->size_) return false;
+    self.swap(i, j);
+    return true;
+  }
+
+  expected<(), T> try_insert(self^, size_type i, T t) safe {
+    if (i > self->size_) return .err(rel t);
+    self.insert(i, rel t);
+    return .ok((,));
+  }
+
+  optional<T> try_remove(self^, size_type i) safe {
+    if (i >= self->size_) return .none;
+    return .some(self.remove(i));
   }
 
   // Drops the elements from position n on, last to first, keeping the
