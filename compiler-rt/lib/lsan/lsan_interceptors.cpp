@@ -467,7 +467,7 @@ static void *ThreadStartFunc(void *arg) {
     // Ignore allocations made while registering the thread, such as the
     // cpuset glibc's pthread_getattr_np allocates: a leak check in another
     // thread cannot find this thread's stack until ThreadStart returns.
-    ScopedInterceptorDisabler disabler;
+    __lsan::ScopedInterceptorDisabler disabler;
     ThreadStart(tid, GetTid());
   }
   auto self = GetThreadSelf();

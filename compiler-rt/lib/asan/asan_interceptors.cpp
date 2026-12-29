@@ -299,8 +299,10 @@ static thread_return_t THREAD_CALLING_CONV asan_thread_start(void* arg) {
   {
     // Ignore allocations made while registering the thread, such as the
     // cpuset glibc's pthread_getattr_np allocates: a leak check in another
-    // thread cannot find this thread's stack until ThreadStart returns.
-#    if CAN_SANITIZE_LEAKS
+    // thread cannot find this thread's stack until ThreadStart returns. Apple
+    // platforms don't use pthread_getattr_np, and the disabler would leak its
+    // per-thread data there.
+#    if CAN_SANITIZE_LEAKS && !SANITIZER_APPLE
     __lsan::ScopedInterceptorDisabler disabler;
 #    endif
     t->ThreadStart(GetTid());

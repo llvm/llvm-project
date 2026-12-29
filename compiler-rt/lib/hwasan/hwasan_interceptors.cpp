@@ -250,7 +250,15 @@ struct ThreadStartArg {
 };
 
 static void *HwasanThreadStartFunc(void *arg) {
-  __hwasan_thread_enter();
+  {
+    // Ignore allocations made while registering the thread, such as the
+    // cpuset glibc's pthread_getattr_np allocates: a leak check in another
+    // thread cannot find this thread's stack until it is registered.
+#    if CAN_SANITIZE_LEAKS
+    __lsan::ScopedInterceptorDisabler lsan_disabler;
+#    endif
+    __hwasan_thread_enter();
+  }
   SetSigProcMask(&reinterpret_cast<ThreadStartArg *>(arg)->starting_sigset_,
                  nullptr);
   InternalFree(arg);
