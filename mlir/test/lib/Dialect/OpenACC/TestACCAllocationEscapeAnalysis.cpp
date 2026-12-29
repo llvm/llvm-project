@@ -8,7 +8,8 @@
 //
 // Test pass for ACCAllocationEscapeAnalysis. Operations that carry
 // `test.candidate` have each result analyzed. For a tracked result the pass
-// prints every recorded operation, in IR order, as `access: <effect> <name>`.
+// prints every recorded operation nested in the module, outermost first,
+// as `access: <effect> <name>`.
 //
 //===----------------------------------------------------------------------===//
 
@@ -88,7 +89,11 @@ void TestACCAllocationEscapeAnalysisPass::runOnOperation() {
     bool tracked = escape.getModRef(def, candidate).has_value();
     llvm::outs() << "tracked: " << (tracked ? "yes" : "no") << "\n";
     if (tracked) {
-      module.walk([&](Operation *op) {
+      // The module is an ancestor of every access. The lines below name the
+      // operations nested in it.
+      module.walk<WalkOrder::PreOrder>([&](Operation *op) {
+        if (op == module.getOperation())
+          return;
         std::optional<ModRefResult> effect = escape.getModRef(op, candidate);
         if (!effect || effect->isNoModRef())
           return;
