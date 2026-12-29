@@ -108,6 +108,8 @@ private:
   unsigned VGPRBudgetRatio;
   unsigned MaxVectorRegs;
 
+  bool HasDispatchPtr = false;
+
   std::pair<Value *, Value *> getLocalSizeYZ(IRBuilder<> &Builder);
   Value *getWorkitemID(IRBuilder<> &Builder, unsigned N);
 
@@ -140,7 +142,11 @@ private:
 public:
   AMDGPUPromoteAllocaImpl(TargetMachine &TM, Module &M, LoopInfo &LI)
       : CLOpts(static_cast<const AMDGPUTargetMachine &>(TM).getCLOpts()),
-        TM(TM), LI(LI), Mod(M), DL(M.getDataLayout()) {}
+        TM(TM), LI(LI), Mod(M), DL(M.getDataLayout()) {
+    const Triple &TT = M.getTargetTriple();
+    HasDispatchPtr =
+        TT.getOS() == Triple::AMDHSA || TT.getOS() == Triple::Mesa3D;
+  }
 
   bool run(Function &F, bool PromoteToLDS);
 };
@@ -1364,11 +1370,11 @@ void AMDGPUPromoteAllocaImpl::analyzePromoteToLDS(AllocaAnalysis &AA) const {
     return;
   }
 
-  // The workgroup sizes are read from the dispatch packet, which is only
-  // available for HSA and Mesa kernels.
-  if (!AMDGPUSubtarget::get(TM, ContainingFunction)
-           .isAmdHsaOrMesa(ContainingFunction))
+  // The dispatch packet is needed to get the workgroup sizes.
+  if (!HasDispatchPtr) {
+    LLVM_DEBUG(dbgs() << "  promote alloca to LDS not supported for OS.\n");
     return;
+  }
 
   for (Use *Use : AA.Uses) {
     auto *User = Use->getUser();
