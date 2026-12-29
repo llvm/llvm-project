@@ -10848,6 +10848,17 @@ getMorePartialOrderingConstrained(Sema &S, FunctionDecl *Fn1, FunctionDecl *Fn2,
   return S.getMoreConstrainedFunction(Fn1, Fn2);
 }
 
+static bool importsCUDAMethod(const CXXRecordDecl *Record,
+                              const CXXMethodDecl *Method) {
+  for (const NamedDecl *D : Record->lookup(Method->getDeclName())) {
+    const auto *Shadow = dyn_cast<UsingShadowDecl>(D);
+    if (Shadow &&
+        declaresSameEntity(Shadow->getTargetDecl()->getAsFunction(), Method))
+      return true;
+  }
+  return false;
+}
+
 // Distinguish separate host and device versions of one signature from
 // other candidates that happen to have equally good conversions.
 static bool areCUDAOverloadVariants(Sema &S, const OverloadCandidate &A,
@@ -10867,19 +10878,24 @@ static bool areCUDAOverloadVariants(Sema &S, const OverloadCandidate &A,
   if (auto *Template = DeclB->getPrimaryTemplate())
     DeclB = Template->getTemplatedDecl();
 
-  // Importing unrelated declarations into one scope does not make them
-  // target variants. A member declared alongside an imported base member
-  // can still provide the other target's version.
+  const auto *MethodA = dyn_cast<CXXMethodDecl>(DeclA);
+  const auto *MethodB = dyn_cast<CXXMethodDecl>(DeclB);
   if (!DeclA->getDeclContext()->getRedeclContext()->Equals(
-          DeclB->getDeclContext()->getRedeclContext()) &&
-      !(FoundCtx->isRecord() &&
-        isa<UsingShadowDecl>(FoundA) != isa<UsingShadowDecl>(FoundB)))
-    return false;
+          DeclB->getDeclContext()->getRedeclContext())) {
+    if (!MethodA || !MethodB)
+      return false;
+
+    // A derived member can pair with an imported base member. Another
+    // using-declaration flattens both into shadows, so check whether one
+    // declaring class imported the other method before treating them as a pair.
+    if (isa<UsingShadowDecl>(FoundA) && isa<UsingShadowDecl>(FoundB) &&
+        !importsCUDAMethod(MethodA->getParent(), MethodB) &&
+        !importsCUDAMethod(MethodB->getParent(), MethodA))
+      return false;
+  }
 
   // IsOverload can diagnose inconsistent ref-qualifiers when called to check
   // declarations. Here a difference merely distinguishes the candidates.
-  const auto *MethodA = dyn_cast<CXXMethodDecl>(DeclA);
-  const auto *MethodB = dyn_cast<CXXMethodDecl>(DeclB);
   if (MethodA && MethodB &&
       (MethodA->isStatic() != MethodB->isStatic() ||
        MethodA->getRefQualifier() != MethodB->getRefQualifier()))

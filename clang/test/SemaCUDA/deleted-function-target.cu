@@ -264,7 +264,11 @@ template <class T> __device__ constexpr bool can_call_distinct(T x) {
 __device__ void check_distinct() { static_assert(!can_call_distinct(0)); }
 
 struct RefQualified {
-  __device__ void f(int) &;
+  __device__ void f(int) &; // expected-note {{candidate function}}
+};
+struct DeleteUnqualified : RefQualified {
+  using RefQualified::f;
+  void f(int) = delete; // expected-note {{candidate function has been explicitly deleted}}
 };
 struct DeletedHost {
   __host__ void f(int) = delete;
@@ -283,7 +287,8 @@ struct WithBare : RefQualified, DeletedBare {
 template <class T> __device__ constexpr bool can_call_member() {
   return requires(T &x) { x.f(0); };
 }
-__device__ void check_ref_qualifiers() {
+__device__ void check_ref_qualifiers(DeleteUnqualified &x) {
+  x.f(0); // expected-error {{call to member function 'f' is ambiguous}}
   static_assert(can_call_member<WithHost>());
   static_assert(!can_call_member<WithBare>());
 }
@@ -318,6 +323,16 @@ struct UnqualifiedSiblings : UnqualifiedDevice, DeletedBare {
   using UnqualifiedDevice::f;
   using DeletedBare::f;
 };
+
+// Another using-declaration must preserve both the target pair in DeleteHost
+// and the ambiguity between unrelated sibling members.
+struct ReimportPair : DeleteHost {
+  using DeleteHost::f;
+};
+struct ReimportSiblings : UnqualifiedSiblings {
+  using UnqualifiedSiblings::f;
+};
+
 struct StaticAndInstance {
   static __device__ int f(int);
   int f(int) const = delete;
@@ -337,7 +352,8 @@ __device__ void check_lookup_context() {
   static_assert(!can_call_member<UnqualifiedSiblings>());
   static_assert(!can_call_member<StaticAndInstance>());
   static_assert(!can_call_member<DeleteExact>());
-  static_assert(can_call_member<DeleteHost>());
+  static_assert(can_call_member<ReimportPair>());
+  static_assert(!can_call_member<ReimportSiblings>());
 }
 
 // Preserve the inherited constructor's inferred target.

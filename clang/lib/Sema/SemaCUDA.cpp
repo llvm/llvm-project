@@ -268,7 +268,7 @@ bool SemaCUDA::isUntargetedDeletedFunction(const FunctionDecl *D) {
            FD->hasAttr<CUDAGlobalAttr>() ||
            FD->hasAttr<CUDAInvalidTargetAttr>() || FD->isConsteval();
   };
-  return !HasTarget(D) && !HasTarget(Canonical);
+  return !HasTarget(D) && (D == Canonical || !HasTarget(Canonical));
 }
 
 CUDAFunctionTarget SemaCUDA::IdentifyTargetForMatching(const FunctionDecl *D) {
