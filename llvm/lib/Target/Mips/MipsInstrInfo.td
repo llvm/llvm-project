@@ -1078,7 +1078,7 @@ def uimm5_64_report_uimm6 : Operand<i64> {
 }
 
 foreach I = {1, 2, 3, 4} in
-  def uimm # I # _ptr : Operand<iPTR> {
+  def uimm # I # _ptr : Operand<iVecIdx> {
     let PrintMethod = "printUImm<" # I # ">";
     let ParserMatchClass =
         !cast<AsmOperandClass>("ConstantUImm" # I # "AsmOperandClass");

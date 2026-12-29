@@ -405,6 +405,12 @@ def iAny       : VTAny;
 // Should only be used in TableGen.
 def iPTR       : ValueType<0>;
 
+// Pseudo valuetype mapped to the vector index type, see
+// TargetLowering::getVectorIdxTy. It is pointer-sized unless the target
+// overrides TargetLowering::getVectorIdxWidth.
+// Should only be used in TableGen.
+def iVecIdx    : ValueType<0>;
+
 // Pseudo valuetype to represent "any type of any size".
 // Should only be used in TableGen.
 def Any        : VTAny;

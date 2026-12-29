@@ -1004,6 +1004,15 @@ void PointerToAnyOperandMatcher::emitPredicateOpcodes(MatchTable &Table) const {
         << MatchTable::ULEB128Value(SizeInBits) << MatchTable::LineBreak;
 }
 
+//===- VectorIdxOperandMatcher --------------------------------------------===//
+
+void VectorIdxOperandMatcher::emitPredicateOpcodes(MatchTable &Table) const {
+  Table << MatchTable::Opcode("GIM_CheckIsVectorIdxType")
+        << MatchTable::Comment("MI") << MatchTable::ULEB128Value(InsnVarID)
+        << MatchTable::Comment("Op") << MatchTable::ULEB128Value(OpIdx)
+        << MatchTable::LineBreak;
+}
+
 //===- RecordNamedOperandMatcher ------------------------------------------===//
 
 void RecordNamedOperandMatcher::emitPredicateOpcodes(MatchTable &Table) const {
@@ -1223,6 +1232,14 @@ Error OperandMatcher::addTypeCheckPredicate(const TypeSetByHwMode &VTy,
     } else {
       addPredicate<LLTOperandMatcher>(std::get<LLTByHwMode>(*Ty));
     }
+    return Error::success();
+  }
+
+  // The width of the vector index type is only known at selection time.
+  if (VTy.getMachineValueType() == MVT::iVecIdx) {
+    if (OperandIsAPointer)
+      return failUnsupported("vector index type used as a pointer");
+    addPredicate<VectorIdxOperandMatcher>();
     return Error::success();
   }
 
