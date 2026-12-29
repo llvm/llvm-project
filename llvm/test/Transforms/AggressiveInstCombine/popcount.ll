@@ -2215,3 +2215,185 @@ define i56 @popcnt2_negative_i56(i56 noundef %0) {
   %18 = and i56 %17, 111  ; 2*56-1 = 111
   ret i56 %18
 }
+
+define i32 @popcount1_unmasked_lshr_i32(i32 %x) {
+; CHECK-LABEL: @popcount1_unmasked_lshr_i32(
+; CHECK-NEXT:    [[S1:%.*]] = lshr i32 [[X:%.*]], 1
+; CHECK-NEXT:    [[A1:%.*]] = and i32 [[X]], 1431655765
+; CHECK-NEXT:    [[B1:%.*]] = and i32 [[S1]], 1431655765
+; CHECK-NEXT:    [[W1:%.*]] = add i32 [[A1]], [[B1]]
+; CHECK-NEXT:    [[S2:%.*]] = lshr i32 [[W1]], 2
+; CHECK-NEXT:    [[A2:%.*]] = and i32 [[W1]], 858993459
+; CHECK-NEXT:    [[B2:%.*]] = and i32 [[S2]], 858993459
+; CHECK-NEXT:    [[W2:%.*]] = add i32 [[A2]], [[B2]]
+; CHECK-NEXT:    [[S3:%.*]] = lshr i32 [[W2]], 4
+; CHECK-NEXT:    [[A3:%.*]] = and i32 [[W2]], 252645135
+; CHECK-NEXT:    [[B3:%.*]] = and i32 [[S3]], 252645135
+; CHECK-NEXT:    [[W3:%.*]] = add i32 [[A3]], [[B3]]
+; CHECK-NEXT:    [[S4:%.*]] = lshr i32 [[W3]], 8
+; CHECK-NEXT:    [[A4:%.*]] = and i32 [[W3]], 16711935
+; CHECK-NEXT:    [[W4:%.*]] = add i32 [[A4]], [[S4]]
+; CHECK-NEXT:    [[S5:%.*]] = lshr i32 [[W4]], 16
+; CHECK-NEXT:    [[A5:%.*]] = and i32 [[W4]], 65535
+; CHECK-NEXT:    [[W5:%.*]] = add i32 [[A5]], [[S5]]
+; CHECK-NEXT:    ret i32 [[W5]]
+;
+  %s1 = lshr i32 %x, 1
+  %a1 = and i32 %x, 1431655765
+  %b1 = and i32 %s1, 1431655765
+  %w1 = add i32 %a1, %b1
+
+  %s2 = lshr i32 %w1, 2
+  %a2 = and i32 %w1, 858993459
+  %b2 = and i32 %s2, 858993459
+  %w2 = add i32 %a2, %b2
+
+  %s3 = lshr i32 %w2, 4
+  %a3 = and i32 %w2, 252645135
+  %b3 = and i32 %s3, 252645135
+  %w3 = add i32 %a3, %b3
+
+  %s4 = lshr i32 %w3, 8
+  %a4 = and i32 %w3, 16711935
+  %w4 = add i32 %a4, %s4
+
+  %s5 = lshr i32 %w4, 16
+  %a5 = and i32 %w4, 65535
+  %w5 = add i32 %a5, %s5
+  ret i32 %w5
+}
+
+define i64 @popcount1_unmasked_lshr_i64(i64 %x) {
+; CHECK-LABEL: @popcount1_unmasked_lshr_i64(
+; CHECK-NEXT:    [[S1:%.*]] = lshr i64 [[X:%.*]], 1
+; CHECK-NEXT:    [[A1:%.*]] = and i64 [[X]], 6148914691236517205
+; CHECK-NEXT:    [[B1:%.*]] = and i64 [[S1]], 6148914691236517205
+; CHECK-NEXT:    [[W1:%.*]] = add i64 [[A1]], [[B1]]
+; CHECK-NEXT:    [[S2:%.*]] = lshr i64 [[W1]], 2
+; CHECK-NEXT:    [[A2:%.*]] = and i64 [[W1]], 3689348814741910323
+; CHECK-NEXT:    [[B2:%.*]] = and i64 [[S2]], 3689348814741910323
+; CHECK-NEXT:    [[W2:%.*]] = add i64 [[A2]], [[B2]]
+; CHECK-NEXT:    [[S3:%.*]] = lshr i64 [[W2]], 4
+; CHECK-NEXT:    [[A3:%.*]] = and i64 [[W2]], 1085102592571150095
+; CHECK-NEXT:    [[B3:%.*]] = and i64 [[S3]], 1085102592571150095
+; CHECK-NEXT:    [[W3:%.*]] = add i64 [[A3]], [[B3]]
+; CHECK-NEXT:    [[S4:%.*]] = lshr i64 [[W3]], 8
+; CHECK-NEXT:    [[A4:%.*]] = and i64 [[W3]], 71777214294589695
+; CHECK-NEXT:    [[B4:%.*]] = and i64 [[S4]], 71777214294589695
+; CHECK-NEXT:    [[W4:%.*]] = add i64 [[A4]], [[B4]]
+; CHECK-NEXT:    [[S5:%.*]] = lshr i64 [[W4]], 16
+; CHECK-NEXT:    [[A5:%.*]] = and i64 [[W4]], 281470681808895
+; CHECK-NEXT:    [[W5:%.*]] = add i64 [[A5]], [[S5]]
+; CHECK-NEXT:    [[S6:%.*]] = lshr i64 [[W5]], 32
+; CHECK-NEXT:    [[A6:%.*]] = and i64 [[W5]], 4294967295
+; CHECK-NEXT:    [[W6:%.*]] = add i64 [[A6]], [[S6]]
+; CHECK-NEXT:    ret i64 [[W6]]
+;
+  %s1 = lshr i64 %x, 1
+  %a1 = and i64 %x, 6148914691236517205
+  %b1 = and i64 %s1, 6148914691236517205
+  %w1 = add i64 %a1, %b1
+
+  %s2 = lshr i64 %w1, 2
+  %a2 = and i64 %w1, 3689348814741910323
+  %b2 = and i64 %s2, 3689348814741910323
+  %w2 = add i64 %a2, %b2
+
+  %s3 = lshr i64 %w2, 4
+  %a3 = and i64 %w2, 1085102592571150095
+  %b3 = and i64 %s3, 1085102592571150095
+  %w3 = add i64 %a3, %b3
+
+  %s4 = lshr i64 %w3, 8
+  %a4 = and i64 %w3, 71777214294589695
+  %b4 = and i64 %s4, 71777214294589695
+  %w4 = add i64 %a4, %b4
+
+  %s5 = lshr i64 %w4, 16
+  %a5 = and i64 %w4, 281470681808895
+  %w5 = add i64 %a5, %s5
+
+  %s6 = lshr i64 %w5, 32
+  %a6 = and i64 %w5, 4294967295
+  %w6 = add i64 %a6, %s6
+  ret i64 %w6
+}
+
+define <4 x i32> @popcount1_unmasked_lshr_v4i32(<4 x i32> %x) {
+; CHECK-LABEL: @popcount1_unmasked_lshr_v4i32(
+; CHECK-NEXT:    [[S1:%.*]] = lshr <4 x i32> [[X:%.*]], splat (i32 1)
+; CHECK-NEXT:    [[A1:%.*]] = and <4 x i32> [[X]], splat (i32 1431655765)
+; CHECK-NEXT:    [[B1:%.*]] = and <4 x i32> [[S1]], splat (i32 1431655765)
+; CHECK-NEXT:    [[W1:%.*]] = add <4 x i32> [[A1]], [[B1]]
+; CHECK-NEXT:    [[S2:%.*]] = lshr <4 x i32> [[W1]], splat (i32 2)
+; CHECK-NEXT:    [[A2:%.*]] = and <4 x i32> [[W1]], splat (i32 858993459)
+; CHECK-NEXT:    [[B2:%.*]] = and <4 x i32> [[S2]], splat (i32 858993459)
+; CHECK-NEXT:    [[W2:%.*]] = add <4 x i32> [[A2]], [[B2]]
+; CHECK-NEXT:    [[S3:%.*]] = lshr <4 x i32> [[W2]], splat (i32 4)
+; CHECK-NEXT:    [[A3:%.*]] = and <4 x i32> [[W2]], splat (i32 252645135)
+; CHECK-NEXT:    [[B3:%.*]] = and <4 x i32> [[S3]], splat (i32 252645135)
+; CHECK-NEXT:    [[W3:%.*]] = add <4 x i32> [[A3]], [[B3]]
+; CHECK-NEXT:    [[S4:%.*]] = lshr <4 x i32> [[W3]], splat (i32 8)
+; CHECK-NEXT:    [[A4:%.*]] = and <4 x i32> [[W3]], splat (i32 16711935)
+; CHECK-NEXT:    [[W4:%.*]] = add <4 x i32> [[A4]], [[S4]]
+; CHECK-NEXT:    [[S5:%.*]] = lshr <4 x i32> [[W4]], splat (i32 16)
+; CHECK-NEXT:    [[A5:%.*]] = and <4 x i32> [[W4]], splat (i32 65535)
+; CHECK-NEXT:    [[W5:%.*]] = add <4 x i32> [[A5]], [[S5]]
+; CHECK-NEXT:    ret <4 x i32> [[W5]]
+;
+  %s1 = lshr <4 x i32> %x, splat (i32 1)
+  %a1 = and <4 x i32> %x, splat (i32 1431655765)
+  %b1 = and <4 x i32> %s1, splat (i32 1431655765)
+  %w1 = add <4 x i32> %a1, %b1
+
+  %s2 = lshr <4 x i32> %w1, splat (i32 2)
+  %a2 = and <4 x i32> %w1, splat (i32 858993459)
+  %b2 = and <4 x i32> %s2, splat (i32 858993459)
+  %w2 = add <4 x i32> %a2, %b2
+
+  %s3 = lshr <4 x i32> %w2, splat (i32 4)
+  %a3 = and <4 x i32> %w2, splat (i32 252645135)
+  %b3 = and <4 x i32> %s3, splat (i32 252645135)
+  %w3 = add <4 x i32> %a3, %b3
+
+  %s4 = lshr <4 x i32> %w3, splat (i32 8)
+  %a4 = and <4 x i32> %w3, splat (i32 16711935)
+  %w4 = add <4 x i32> %a4, %s4
+
+  %s5 = lshr <4 x i32> %w4, splat (i32 16)
+  %a5 = and <4 x i32> %w4, splat (i32 65535)
+  %w5 = add <4 x i32> %a5, %s5
+  ret <4 x i32> %w5
+}
+
+define i32 @popcount1_unmasked_lshr_known_zero_i32(i16 %in) {
+; CHECK-LABEL: @popcount1_unmasked_lshr_known_zero_i32(
+; CHECK-NEXT:    [[X:%.*]] = zext i16 [[IN:%.*]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.ctpop.i32(i32 [[X]])
+; CHECK-NEXT:    ret i32 [[TMP1]]
+;
+  %x = zext i16 %in to i32
+  %s1 = lshr i32 %x, 1
+  %a1 = and i32 %x, 21845
+  %b1 = and i32 %s1, 21845
+  %w1 = add i32 %a1, %b1
+
+  %s2 = lshr i32 %w1, 2
+  %a2 = and i32 %w1, 13107
+  %b2 = and i32 %s2, 13107
+  %w2 = add i32 %a2, %b2
+
+  %s3 = lshr i32 %w2, 4
+  %a3 = and i32 %w2, 3855
+  %b3 = and i32 %s3, 3855
+  %w3 = add i32 %a3, %b3
+
+  %s4 = lshr i32 %w3, 8
+  %a4 = and i32 %w3, 255
+  %w4 = add i32 %a4, %s4
+
+  %s5 = lshr i32 %w4, 16
+  %a5 = and i32 %w4, 65535
+  %w5 = add i32 %a5, %s5
+  ret i32 %w5
+}
