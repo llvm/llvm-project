@@ -10,6 +10,9 @@
 /// Fast unwinder does not work with Thumb code
 // UNSUPPORTED: target={{.*thumb.*}}
 
+/// MIPS has no fast unwinder.
+// UNSUPPORTED: target=mips{{.*}}
+
 /// No .eh_frame && -g => .debug_frame
 // SEC: .debug_frame
 
