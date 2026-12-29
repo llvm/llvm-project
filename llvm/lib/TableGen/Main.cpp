@@ -20,6 +20,7 @@
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/Twine.h"
+#include "llvm/Support/BuryPointer.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/FileSystem.h"
@@ -270,7 +271,8 @@ int llvm::TableGenMain(const char *argv0, MultiFileTableGenMainFn MainFn) {
     return WriteOutput(argv0, OutputFilename, OutString);
   }
 
-  RecordKeeper Records;
+  auto RecordsOwner = std::make_unique<RecordKeeper>();
+  RecordKeeper &Records = *RecordsOwner;
   Records.saveInputFilename(InputFilename);
 
   TGTimer &Timer = Records.getTimer();
@@ -281,9 +283,10 @@ int llvm::TableGenMain(const char *argv0, MultiFileTableGenMainFn MainFn) {
 
   Timer.startTimer("Parse, build records");
 
-  TGParser Parser(SrcMgr, MacroNames, Records, NoWarnOnUnusedTemplateArgs);
+  auto Parser = std::make_unique<TGParser>(SrcMgr, MacroNames, Records,
+                                           NoWarnOnUnusedTemplateArgs);
 
-  if (Parser.ParseFile())
+  if (Parser->ParseFile())
     return 1;
   Timer.stopTimer();
 
@@ -330,6 +333,10 @@ int llvm::TableGenMain(const char *argv0, MultiFileTableGenMainFn MainFn) {
 
   Timer.stopTimer();
   Timer.stopPhaseTiming();
+
+  // Destroying all of the records is slow and pointless just before exiting.
+  BuryPointer(std::move(Parser));
+  BuryPointer(std::move(RecordsOwner));
 
   if (ErrorsPrinted > 0)
     return reportError(argv0, Twine(ErrorsPrinted) + " errors.\n");
