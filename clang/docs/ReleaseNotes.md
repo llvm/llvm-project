@@ -1113,6 +1113,15 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `S::f(...)` naming static member functions, are now ordered by the quality of
   their argument conversions, as candidates for free functions already were.
 
+- Clang now diagnoses calls to the Microsoft SEH builtin
+  `__abnormal_termination` (and its `_abnormal_termination` spelling) outside
+  of a `__finally` block instead of crashing during code generation. The
+  builtin is now also available in Borland mode. (#GH213060)
+
+- Fixed false-positive `-Wfunction-effects` warnings for calls to `consteval`
+  functions and for calls in constant expressions, `static_assert` conditions,
+  and initializers of `constexpr` variables.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1802,6 +1811,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 #### X86 Support
 
 - Support `AVX10_V2_AUX` ISA (`-mavx10v2aux`).
+- Support `AVX10_V1_AUX` ISA (`-mavx10v1aux`).
 - Support ACE FP16/FP32 outer product ISAs (`-maceopfp16`, `-maceopfp32`).
 - Support `AVX10.3` ISA (`-mavx10.3`), including the `VPINTERLEAVE`
   intrinsics.
@@ -2033,6 +2043,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - visit identifier initializers in lambda capture as VarDecl instead of VariableRef. Warning: this changes behaviour.
 - add unary operator handling to `clang_getCursorSpelling()`.
+- `clang_getCursorReferenced()` now resolves references to members of
+  dependent types, such as `this->size()` in a class template deriving from
+  `A<T>`, using the same heuristics as clangd. This also affects
+  `clang_getCursorDefinition()` and `clang_findReferencesInFile()`.
+- `clang_getCursorSpelling()` now returns the member's name for such a
+  reference, and `clang_getCursorLocation()` returns the location of the name
+  rather than the start of the expression, even when the reference can't be
+  resolved.
 
 ### Code Completion
 

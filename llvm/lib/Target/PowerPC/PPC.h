@@ -123,7 +123,14 @@ class ModulePass;
 
   FunctionPass *createPPCExpandAtomicPseudoLegacyPass();
   FunctionPass *createPPCCTRLoopsPass();
-  ModulePass *createPPCPrepareIFuncsOnAIXPass();
+
+  class PPCPrepareIFuncsOnAIXPass
+      : public RequiredPassInfoMixin<PPCPrepareIFuncsOnAIXPass> {
+  public:
+    PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
+  };
+
+  ModulePass *createPPCPrepareIFuncsOnAIXLegacyPass();
   void LowerPPCMachineInstrToMCInst(const MachineInstr *MI, MCInst &OutMI,
                                     AsmPrinter &AP);
   bool LowerPPCMachineOperandToMCOperand(unsigned MIOpcode,
@@ -149,14 +156,23 @@ class ModulePass;
   void initializePPCExpandAtomicPseudoLegacyPass(PassRegistry &);
   void initializePPCCTRLoopsPass(PassRegistry &);
   void initializePPCDAGToDAGISelLegacyPass(PassRegistry &);
-  void initializePPCPrepareIFuncsOnAIXPass(PassRegistry &);
+  void initializePPCPrepareIFuncsOnAIXLegacyPass(PassRegistry &);
   void initializePPCLinuxAsmPrinterPass(PassRegistry &);
   void initializePPCAIXAsmPrinterPass(PassRegistry &);
 
   extern char &PPCVSXFMAMutateID;
 
-  ModulePass *createPPCLowerMASSVEntriesPass();
-  void initializePPCLowerMASSVEntriesPass(PassRegistry &);
+  class PPCLowerMASSVEntriesPass
+      : public RequiredPassInfoMixin<PPCLowerMASSVEntriesPass> {
+    const PPCTargetMachine &TM;
+
+  public:
+    PPCLowerMASSVEntriesPass(const PPCTargetMachine &TM) : TM(TM) {}
+    PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
+  };
+
+  ModulePass *createPPCLowerMASSVEntriesLegacyPass();
+  void initializePPCLowerMASSVEntriesLegacyPass(PassRegistry &);
   extern char &PPCLowerMASSVEntriesID;
 
   class PPCGenScalarMASSEntriesPass

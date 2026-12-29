@@ -699,15 +699,16 @@ static bool runCombiner(MachineFunction &MF,
                         function_ref<GISelValueTracking *()> GetVT,
                         function_ref<MachineDominatorTree *()> GetMDT,
                         bool EnableOpt) {
+  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   AMDGPURegBankCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().amdgpuregbankcombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
   if (MF.getProperties().hasFailedISel())
     return false;
 
   const Function &F = MF.getFunction();
-  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   const auto *LI = ST.getLegalizerInfo();
 
   CombinerInfo CInfo(/*AllowIllegalOps=*/false, /*ShouldLegalizeIllegal=*/true,

@@ -378,8 +378,8 @@ private:
 
   std::optional<GVNPassImpl::ReachingMemVal>
   accessMayModifyLocation(MemoryAccess *ClobberMA, const MemoryLocation &Loc,
-                          Align LoadAlign, bool IsInvariantLoad, BasicBlock *BB,
-                          MemorySSA &MSSA, BatchAAResults &AA);
+                          bool IsInvariantLoad, BasicBlock *BB, MemorySSA &MSSA,
+                          BatchAAResults &AA);
 
   bool collectPredecessors(BasicBlock *BB, const PHITransAddr &Addr,
                            MemoryAccess *ClobberMA, DependencyBlockSet &Blocks,
@@ -2732,8 +2732,8 @@ std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::scanMemoryAccessesUsers(
 /// Check if a given MemoryAccess (usually a MemoryDef) actually modifies a
 /// given location. Returns a ReachingMemVal describing the dependency.
 std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::accessMayModifyLocation(
-    MemoryAccess *ClobberMA, const MemoryLocation &Loc, Align LoadAlign,
-    bool IsInvariantLoad, BasicBlock *BB, MemorySSA &MSSA, BatchAAResults &AA) {
+    MemoryAccess *ClobberMA, const MemoryLocation &Loc, bool IsInvariantLoad,
+    BasicBlock *BB, MemorySSA &MSSA, BatchAAResults &AA) {
   assert(ClobberMA->getBlock() == BB);
 
   // If the clobbering access is the entry memory state, we cannot say anything
@@ -2785,8 +2785,7 @@ std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::accessMayModifyLocation(
     // A store that writes back a value already at the memory location leaves
     // the latter unchanged.
     if (auto *SI = dyn_cast<StoreInst>(ClobberI))
-      if (isStorePreservingMemoryLocation(SI, Loc, LoadAlign, AA,
-                                          Opts->gvn_max_num_insns))
+      if (isStorePreservingMemoryLocation(SI, Loc, AA, Opts->gvn_max_num_insns))
         return std::nullopt;
 
     if (AR == AliasResult::MayAlias ||
@@ -3042,9 +3041,8 @@ bool GVNPassImpl::findReachingValuesForLoad(
       break;
 
     // Check if the clobber actually aliases the load location.
-    if (auto RMV =
-            accessMayModifyLocation(ClobberMA, Loc, L->getAlign(),
-                                    IsInvariantLoad, StartBlock, MSSA, AA)) {
+    if (auto RMV = accessMayModifyLocation(ClobberMA, Loc, IsInvariantLoad,
+                                           StartBlock, MSSA, AA)) {
       // If the clobbering access is found above a select that computes the
       // address (thus nothing between the select and the load modifies the
       // location), report the select as a dependency instead.
@@ -3122,9 +3120,8 @@ bool GVNPassImpl::findReachingValuesForLoad(
     // worklist.
     if (Info.ClobberMA->getBlock() == BB && !isa<MemoryPhi>(Info.ClobberMA)) {
       const MemoryLocation BBLoc = Loc.getWithNewPtr(Info.Addr.getAddr());
-      if (auto RMV =
-              accessMayModifyLocation(Info.ClobberMA, BBLoc, L->getAlign(),
-                                      IsInvariantLoad, BB, MSSA, AA)) {
+      if (auto RMV = accessMayModifyLocation(Info.ClobberMA, BBLoc,
+                                             IsInvariantLoad, BB, MSSA, AA)) {
         // If the clobbering access is found above a select that computes the
         // address (thus nothing between the select and the end of this block
         // modifies the location), report the select as a dependency instead.

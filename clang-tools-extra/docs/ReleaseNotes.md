@@ -160,6 +160,11 @@ infrastructure are described first, followed by tool-specific sections.
   `ImplementationFileExtensions` contains an invalid entry, such as one with a
   leading dot. The invalid option is now reported as a warning.
 
+- {program}`clang-tidy` now recognizes files without an extension as
+  headers when `HeaderFileExtensions` includes the empty string. This fixes
+  false positives in {doc}`misc-use-internal-linkage
+  <clang-tidy/checks/misc/use-internal-linkage>`.
+
 - Added a new {program}`clang-tidy` command line option `-sarif-export=<file>`
   in which clang-tidy diagnostics are exported in the [SARIF](https://sarifweb.azurewebsites.net/)
   format.
