@@ -1246,6 +1246,21 @@ func.func @no_fold_negate_negate_non_zero_zp(%arg0: tensor<?x1xi8>) -> tensor<?x
 
 // -----
 
+// CHECK-LABEL: @negate_zp_folded_to_non_zero
+func.func @negate_zp_folded_to_non_zero(%arg0: tensor<4xi32>) -> tensor<4xi32> {
+  // The verifier must accept a zero point that folds to a non-zero constant.
+  // CHECK-DAG: %[[ZERO:.*]] = tosa.const values(dense<0> : tensor<1xi32>)
+  // CHECK-DAG: %[[THREE:.*]] = tosa.const values(dense<3> : tensor<1xi32>)
+  // CHECK: tosa.negate %arg0, %[[ZERO]], %[[THREE]]
+  %zero = "tosa.const"() <{values = dense<0> : tensor<1xi32>}> : () -> tensor<1xi32>
+  %three = "tosa.const"() <{values = dense<3> : tensor<1xi32>}> : () -> tensor<1xi32>
+  %out_zp = tosa.add %three, %zero : (tensor<1xi32>, tensor<1xi32>) -> tensor<1xi32>
+  %0 = tosa.negate %arg0, %zero, %out_zp : (tensor<4xi32>, tensor<1xi32>, tensor<1xi32>) -> tensor<4xi32>
+  return %0 : tensor<4xi32>
+}
+
+// -----
+
 // CHECK-LABEL: @fold_abs_abs
 func.func @fold_abs_abs(%arg0: tensor<?x1xf32>) -> tensor<?x1xf32> {
   // CHECK: %[[ABS:.*]] = tosa.abs %arg{{.*}} : (tensor<?x1xf32>) -> tensor<?x1xf32>

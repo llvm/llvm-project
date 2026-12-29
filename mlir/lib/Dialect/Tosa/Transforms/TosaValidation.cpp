@@ -1655,6 +1655,22 @@ LogicalResult checkErrorIfAvgPool2d(Operation *op) {
   return success();
 }
 
+LogicalResult checkErrorIfNegate(Operation *op) {
+  auto negateOp = dyn_cast<tosa::NegateOp>(op);
+  if (!negateOp)
+    return success();
+
+  if (FailureOr<int64_t> maybeIZp = negateOp.getInput1ZeroPoint();
+      succeeded(maybeIZp) && negateOp.verifyInput1ZeroPoint(*maybeIZp).failed())
+    return failure();
+
+  if (FailureOr<int64_t> maybeOZp = negateOp.getOutputZeroPoint();
+      succeeded(maybeOZp) && negateOp.verifyOutputZeroPoint(*maybeOZp).failed())
+    return failure();
+
+  return success();
+}
+
 LogicalResult TosaValidation::applyErrorIfCheck(Operation *op) {
   if (failed(checkErrorIfResize(op, strictOpSpecAlignment)) ||
       failed(checkErrorIfMul(op)) || failed(checkErrorIfTable(op)) ||
@@ -1662,7 +1678,7 @@ LogicalResult TosaValidation::applyErrorIfCheck(Operation *op) {
       failed(checkErrorIfTile(op)) || failed(checkErrorIfReshape(op)) ||
       failed(checkErrorIfSlice(op)) || failed(checkErrorIfCondIf(op)) ||
       failed(checkErrorIfWhileLoop(op)) || failed(checkErrorIfScatter(op)) ||
-      failed(checkErrorIfAvgPool2d(op)))
+      failed(checkErrorIfAvgPool2d(op)) || failed(checkErrorIfNegate(op)))
     return failure();
   return success();
 }

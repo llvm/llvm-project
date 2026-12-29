@@ -3982,14 +3982,6 @@ LogicalResult tosa::NegateOp::verify() {
            << outputEType << " and " << outputZpEType;
   }
 
-  FailureOr<int64_t> maybeIZp = getInput1ZeroPoint();
-  if (succeeded(maybeIZp) && verifyInput1ZeroPoint(*maybeIZp).failed())
-    return failure();
-
-  FailureOr<int64_t> maybeOZp = getOutputZeroPoint();
-  if (succeeded(maybeOZp) && verifyOutputZeroPoint(*maybeOZp).failed())
-    return failure();
-
   return success();
 }
 
