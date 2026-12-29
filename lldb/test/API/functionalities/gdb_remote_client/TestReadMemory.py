@@ -38,6 +38,26 @@ class TestReadMemory(GDBRemoteTestBase):
         error = lldb.SBError()
         self.assertEqual(b"foobar", process.ReadMemory(0x1000, 10, error))
 
+    def test_x_bare_ack_like_payloads(self):
+        """Replies whose payload is "+", "-" or "OK" are memory, not acks."""
+        memory = {0x1000: "+", 0x2000: "-", 0x3000: "OK"}
+
+        class MyResponder(MockGDBServerResponder):
+            def x(self, addr, length):
+                if addr == 0 and length == 0:
+                    return "OK"
+                return memory.get(addr, "E01")
+
+        self.server.responder = MyResponder()
+        target = self.dbg.CreateTargetWithFileAndTargetTriple("", "x86_64-pc-linux")
+        process = self.connect(target)
+        self.runCmd("settings set target.process.disable-memory-cache true")
+
+        for addr, data in memory.items():
+            error = lldb.SBError()
+            self.assertEqual(data.encode(), process.ReadMemory(addr, len(data), error))
+            self.assertSuccess(error)
+
     def test_m_fallback(self):
         class MyResponder(MockGDBServerResponder):
             def x(self, addr, length):

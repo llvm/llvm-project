@@ -206,7 +206,8 @@ GDBRemoteCommunication::SendRawPacketNoLock(llvm::StringRef packet,
 
 GDBRemoteCommunication::PacketResult GDBRemoteCommunication::GetAck() {
   StringExtractorGDBRemote packet;
-  PacketResult result = WaitForPacketNoLock(packet, GetPacketTimeout(), false);
+  PacketResult result = WaitForPacketNoLock(packet, GetPacketTimeout(), false,
+                                            /*ignore_acks=*/false);
   if (result == PacketResult::Success) {
     if (packet.GetResponseType() ==
         StringExtractorGDBRemote::ResponseType::eAck)
@@ -221,32 +222,24 @@ GDBRemoteCommunication::PacketResult
 GDBRemoteCommunication::ReadPacket(StringExtractorGDBRemote &response,
                                    Timeout<std::micro> timeout,
                                    bool sync_on_timeout) {
-  using ResponseType = StringExtractorGDBRemote::ResponseType;
-
-  Log *log = GetLog(GDBRLog::Packets);
-  for (;;) {
-    PacketResult result =
-        WaitForPacketNoLock(response, timeout, sync_on_timeout);
-    if (result != PacketResult::Success ||
-        (response.GetResponseType() != ResponseType::eAck &&
-         response.GetResponseType() != ResponseType::eNack))
-      return result;
-    LLDB_LOG(log, "discarding spurious `{0}` packet", response.GetStringRef());
-  }
+  return WaitForPacketNoLock(response, timeout, sync_on_timeout,
+                             /*ignore_acks=*/true);
 }
 
 GDBRemoteCommunication::PacketResult
 GDBRemoteCommunication::WaitForPacketNoLock(StringExtractorGDBRemote &packet,
                                             Timeout<std::micro> timeout,
-                                            bool sync_on_timeout) {
+                                            bool sync_on_timeout,
+                                            bool ignore_acks) {
   uint8_t buffer[8192];
   Status error;
 
   Log *log = GetLog(GDBRLog::Packets);
 
   // Check for a packet from our cache first without trying any reading...
-  switch (CheckForPacketIgnoreNotifications(nullptr, 0, packet)) {
+  switch (CheckForPacketIgnoreNotifications(nullptr, 0, packet, ignore_acks)) {
   case PacketType::Standard:
+  case PacketType::Ack:
     return PacketResult::Success;
   case PacketType::Invalid:
     break;
@@ -268,8 +261,10 @@ GDBRemoteCommunication::WaitForPacketNoLock(StringExtractorGDBRemote &packet,
                      error, bytes_read);
 
     if (bytes_read > 0) {
-      switch (CheckForPacketIgnoreNotifications(buffer, bytes_read, packet)) {
+      switch (CheckForPacketIgnoreNotifications(buffer, bytes_read, packet,
+                                                ignore_acks)) {
       case PacketType::Standard:
+      case PacketType::Ack:
         return PacketResult::Success;
       case PacketType::Invalid:
         break;
@@ -332,8 +327,8 @@ GDBRemoteCommunication::WaitForPacketNoLock(StringExtractorGDBRemote &packet,
             uint32_t successful_responses = 0;
             for (uint32_t i = 0; i < max_retries; ++i) {
               StringExtractorGDBRemote echo_response;
-              echo_packet_result =
-                  WaitForPacketNoLock(echo_response, timeout, false);
+              echo_packet_result = WaitForPacketNoLock(
+                  echo_response, timeout, false, /*ignore_acks=*/true);
               if (echo_packet_result == PacketResult::Success) {
                 ++successful_responses;
                 if (response_regex.Execute(echo_response.GetStringRef())) {
@@ -861,13 +856,15 @@ GDBRemoteCommunication::CheckForPacket(const uint8_t *src, size_t src_len,
         }
       }
 
+      const char first_byte = m_bytes[0];
       m_bytes.erase(0, total_length);
       packet.SetFilePos(0);
 
       if (isNotifyPacket)
         return GDBRemoteCommunication::PacketType::Notify;
-      else
-        return GDBRemoteCommunication::PacketType::Standard;
+      if (first_byte == '+' || first_byte == '-')
+        return GDBRemoteCommunication::PacketType::Ack;
+      return GDBRemoteCommunication::PacketType::Standard;
     }
   }
   packet.Clear();
@@ -876,11 +873,19 @@ GDBRemoteCommunication::CheckForPacket(const uint8_t *src, size_t src_len,
 
 GDBRemoteCommunication::PacketType
 GDBRemoteCommunication::CheckForPacketIgnoreNotifications(
-    const uint8_t *src, size_t src_len, StringExtractorGDBRemote &packet) {
+    const uint8_t *src, size_t src_len, StringExtractorGDBRemote &packet,
+    bool ignore_acks) {
   for (;;) {
     switch (CheckForPacket(src, src_len, packet)) {
     case PacketType::Standard:
       return PacketType::Standard;
+    case PacketType::Ack:
+      if (!ignore_acks)
+        return PacketType::Ack;
+      LLDB_LOG(GetLog(GDBRLog::Packets), "discarding spurious `{0}` packet",
+               packet.GetStringRef());
+      src_len = 0;
+      break;
     case PacketType::Invalid:
       // Either an incomplete packet or an invalid one that was removed.
       // There may be more data in the buffer that contains valid
