@@ -518,7 +518,12 @@ createTiledDp(OpBuilder &rewriter, Location loc,
               SmallVector<vector::ContractionOp> ops, Value matA, Value matB,
               Type ipType, Type opType, ValueRange accIterArgs,
               unsigned int offset, bool isVnni, Value packedBuffer, bool pack,
-              Value indxToStoreInBuffer, Value indxToLoadFromMatB) {
+              Value indxToStoreInBuffer, Value indxToLoadFromMatB,
+              const IRMapping *mapping = nullptr) {
+  // Tiles are loaded with the indices of the cloned reads, if any.
+  auto mapped = [&](Value v) {
+    return mapping ? mapping->lookupOrDefault(v) : v;
+  };
 
   if (isVnni) {
     matA = collapseInnerDims(rewriter, loc, matA);
@@ -546,8 +551,8 @@ createTiledDp(OpBuilder &rewriter, Location loc,
     if (itLhs != readsToTileLoads.end()) {
       tilesLhs = itLhs->second;
     } else {
-      tilesLhs = createTileLoads(rewriter, loc, ops[i].getLhs(), matA, ipType,
-                                 offset, isVnni);
+      tilesLhs = createTileLoads(rewriter, loc, mapped(ops[i].getLhs()), matA,
+                                 ipType, offset, isVnni);
       readsToTileLoads.try_emplace(readOpLhs, tilesLhs);
     }
 
@@ -557,8 +562,8 @@ createTiledDp(OpBuilder &rewriter, Location loc,
     if (itRhs != readsToTileLoads.end()) {
       tilesRhs = itRhs->second;
     } else {
-      tilesRhs = createTileLoads(rewriter, loc, ops[i].getRhs(), matB, ipType,
-                                 offset, isVnni);
+      tilesRhs = createTileLoads(rewriter, loc, mapped(ops[i].getRhs()), matB,
+                                 ipType, offset, isVnni);
       readsToTileLoads.try_emplace(readOpRhs, tilesRhs);
     }
 
@@ -860,6 +865,27 @@ createLoops(OpBuilder &rewriter, Location loc, Value lowerBound,
   return newLoop;
 }
 
+// Checks that the loops (innermost first) carry nothing but the accumulators of
+// `ops`, so that they can be rebuilt carrying tiles instead.
+static bool carriesOnlyAccumulators(ArrayRef<scf::ForOp> loops,
+                                    ArrayRef<vector::ContractionOp> ops) {
+  for (size_t level = 0; level < loops.size(); ++level) {
+    scf::ForOp loop = loops[level];
+    if (loop.getNumRegionIterArgs() != ops.size())
+      return false;
+    for (BlockArgument arg : loop.getRegionIterArgs()) {
+      if (!arg.hasOneUse())
+        return false;
+      Operation *user = *arg.user_begin();
+      if (level > 0 ? user != loops[level - 1]
+                    : !isa<vector::ContractionOp>(user) ||
+                          cast<vector::ContractionOp>(user).getAcc() != arg)
+        return false;
+    }
+  }
+  return true;
+}
+
 // Returns true if the pipelined lowering, which only re-creates the operand
 // subviews for other iterations, can't reproduce the loop bodies (innermost
 // loop first). This is the case if the bodies contain other ops, e.g.,
@@ -908,6 +934,52 @@ static bool needsClonedLoopBodies(ArrayRef<scf::ForOp> loops,
                       [&](Operation &op) { return !expected.contains(&op); }) ||
          !llvm::all_of_zip(loops.drop_back(), loops.drop_front(),
                            nestedLoopIsOnlyOpInBody);
+}
+
+// Rebuilds the loop nest (innermost loop first) carrying tiles. The bodies are
+// cloned except for the contractions, which become AMX dot-products on the
+// cloned operand reads. Flat RHS operands are packed in every iteration, i.e.,
+// without software pipelining.
+static scf::ForOp cloneLoopNestWithTiles(OpBuilder &rewriter,
+                                         ArrayRef<scf::ForOp> loops,
+                                         SmallVector<vector::ContractionOp> ops,
+                                         ValueRange initTiles, Type ipType,
+                                         Type opType, unsigned blockingFactor,
+                                         bool isVnni, Value packedBuffer) {
+  IRMapping mapping;
+  auto baseOf = [&](Value operand) {
+    return mapping.lookupOrDefault(operand).getDefiningOp()->getOperand(0);
+  };
+  std::function<scf::ForOp(size_t, ValueRange)> clonedLoop =
+      [&](size_t level, ValueRange inits) -> scf::ForOp {
+    scf::ForOp loop = loops[level];
+    return scf::ForOp::create(
+        rewriter, loop.getLoc(), mapping.lookupOrDefault(loop.getLowerBound()),
+        mapping.lookupOrDefault(loop.getUpperBound()),
+        mapping.lookupOrDefault(loop.getStep()), inits,
+        [&](OpBuilder &b, Location loc, Value iv, ValueRange iterArgs) {
+          mapping.map(loop.getInductionVar(), iv);
+          SmallVector<Value> results;
+          for (Operation &op : loop.getBody()->without_terminator()) {
+            auto contract = dyn_cast<vector::ContractionOp>(op);
+            if (level > 0 && &op == static_cast<Operation *>(loops[level - 1]))
+              results = SmallVector<Value>(
+                  clonedLoop(level - 1, iterArgs).getResults());
+            else if (!contract || !llvm::is_contained(ops, contract))
+              b.clone(op, mapping);
+          }
+          if (level == 0) {
+            Value c0 = arith::ConstantIndexOp::create(b, loc, 0);
+            results =
+                createTiledDp(b, loc, ops, baseOf(ops.front().getLhs()),
+                              baseOf(ops.front().getRhs()), ipType, opType,
+                              iterArgs, blockingFactor, isVnni, packedBuffer,
+                              /*pack=*/true, c0, c0, &mapping);
+          }
+          scf::YieldOp::create(b, loc, results);
+        });
+  };
+  return clonedLoop(loops.size() - 1, initTiles);
 }
 
 // Implements tiled dot-product operation for a vector.contract operation or a
@@ -974,6 +1046,11 @@ static bool needsClonedLoopBodies(ArrayRef<scf::ForOp> loops,
 //     - Shuffle them as we packed using vpunpack
 //     - Load C matrix and do arith.add with the shuffle
 //     - Store back into C matrix
+//
+// Case 3: like Case 2, but without s/w pipelining. It is used if the loop
+// bodies contain other ops (e.g., operand producers) or the operands aren't
+// read at invariant indices from subviews following the loop indices. The
+// bodies are cloned into a new loop nest that keeps the accumulators in tiles.
 struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
   using Base::Base;
 
@@ -1445,12 +1522,17 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
           contractOp, "The flat RHS reads should form a single pair of tiles "
                       "at the origin of their base.");
 
-    if (needsClonedLoopBodies(loopLists, ops))
+    // The original loops are erased, so they must not compute anything else.
+    if (!carriesOnlyAccumulators(loopLists, ops))
       return rewriter.notifyMatchFailure(
-          contractOp, "The loop bodies should only contain the contractions "
-                      "and their operand reads from loop-indexed subviews.");
+          contractOp, "The reduction loops should only carry the "
+                      "accumulators of the contractions.");
 
-    // The guard above ensures the operand bases are subviews.
+    // Without software pipelining, the loop bodies are cloned, so operands may
+    // be produced by arbitrary code inside the loops.
+    bool cloneBodies = needsClonedLoopBodies(loopLists, ops);
+
+    // Only used by the pipelined cases, where the operand bases are subviews.
     Operation *vectorOpLhs =
         getReadBase(contractOp.getLhs().getDefiningOp()).getDefiningOp();
     Operation *vectorOpRhs =
@@ -1459,7 +1541,7 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
     scf::ForOp newLoop;
 
     // Case 2a: Reduction loop depth is 2.
-    if (loopLists.size() == 2) {
+    if (!cloneBodies && loopLists.size() == 2) {
       outerLoop = loopLists[1];
       innerLoop = loopLists[0];
 
@@ -1620,7 +1702,7 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
     }
 
     // Case 2b: Reduction loop depth is 1.
-    if (loopLists.size() == 1) {
+    if (!cloneBodies && loopLists.size() == 1) {
 
       innerLoop = loopLists[0];
       int64_t stepValue = 16;
@@ -1723,6 +1805,22 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
       outerLoop = innerLoop;
     }
 
+    // Case 3: No software pipelining, loop bodies are cloned to support
+    // operands produced inside the loops.
+    if (cloneBodies) {
+      outerLoop = loopLists.back();
+      SmallVector<Value> loopItrArgs = createInitTiles(outerLoop);
+      rewriter.setInsertionPoint(outerLoop);
+      Value packedBuffer;
+      if (!isVnni)
+        packedBuffer = memref::AllocaOp::create(
+            rewriter, outerLoop.getLoc(),
+            MemRefType::get({2, 32, (blockingFactor * 16)}, ipType));
+      newLoop =
+          cloneLoopNestWithTiles(rewriter, loopLists, ops, loopItrArgs, ipType,
+                                 opType, blockingFactor, isVnni, packedBuffer);
+    }
+
     // Copy the amx tile accumulation results to a MemRef buffer, add the
     // initial accumulation value, and store back to the C-Matrix
     Location loc = outerLoop.getLoc();
@@ -1738,6 +1836,7 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
                                  newLoop.getResult(i));
         rewriter.eraseOp(write);
       }
+      rewriter.eraseOp(loopLists.back());
       return success();
     }
 
@@ -1901,6 +2000,7 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
       rewriter.replaceAllUsesWith(resultWriteOp, vecRow);
     }
 
+    rewriter.eraseOp(loopLists.back());
     return success();
   }
 };
