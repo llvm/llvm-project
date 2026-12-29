@@ -860,25 +860,12 @@ define <4 x i32> @combine_vec_lshr_clamped_mask(<4 x i32> %sh, <4 x i32> %amt) {
 ; SSE41-NEXT:    pand %xmm2, %xmm0
 ; SSE41-NEXT:    retq
 ;
-; AVX2-LABEL: combine_vec_lshr_clamped_mask:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpbroadcastd {{.*#+}} xmm2 = [31,31,31,31]
-; AVX2-NEXT:    vpminud %xmm2, %xmm1, %xmm2
-; AVX2-NEXT:    vpcmpeqd %xmm2, %xmm1, %xmm2
-; AVX2-NEXT:    vpsrlvd %xmm1, %xmm0, %xmm0
-; AVX2-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; AVX2-NEXT:    vpblendw {{.*#+}} xmm0 = xmm1[0],xmm0[1],xmm1[2],xmm0[3],xmm1[4],xmm0[5],xmm1[6],xmm0[7]
-; AVX2-NEXT:    vpand %xmm0, %xmm2, %xmm0
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: combine_vec_lshr_clamped_mask:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpcmpltud {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %k1
-; AVX512-NEXT:    vpsrlvd %xmm1, %xmm0, %xmm0
-; AVX512-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; AVX512-NEXT:    vpblendw {{.*#+}} xmm0 = xmm1[0],xmm0[1],xmm1[2],xmm0[3],xmm1[4],xmm0[5],xmm1[6],xmm0[7]
-; AVX512-NEXT:    vmovdqa32 %xmm0, %xmm0 {%k1} {z}
-; AVX512-NEXT:    retq
+; AVX-LABEL: combine_vec_lshr_clamped_mask:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpsrlvd %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; AVX-NEXT:    vpblendw {{.*#+}} xmm0 = xmm1[0],xmm0[1],xmm1[2],xmm0[3],xmm1[4],xmm0[5],xmm1[6],xmm0[7]
+; AVX-NEXT:    retq
   %cmp.i = icmp ult <4 x i32> %amt, splat (i32 32)
   %shift = lshr <4 x i32> %sh, %amt
   %mask = and <4 x i32> %shift, splat (i32 -65536)
@@ -936,22 +923,11 @@ define <4 x i32> @combine_vec_lshr_commuted_clamped_mask(<4 x i32> %sh, <4 x i32
 ; SSE41-NEXT:    pand %xmm2, %xmm0
 ; SSE41-NEXT:    retq
 ;
-; AVX2-LABEL: combine_vec_lshr_commuted_clamped_mask:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpbroadcastd {{.*#+}} xmm3 = [31,31,31,31]
-; AVX2-NEXT:    vpsrlvd %xmm1, %xmm0, %xmm0
-; AVX2-NEXT:    vpand %xmm0, %xmm2, %xmm0
-; AVX2-NEXT:    vpminud %xmm3, %xmm1, %xmm2
-; AVX2-NEXT:    vpcmpeqd %xmm2, %xmm1, %xmm1
-; AVX2-NEXT:    vpand %xmm0, %xmm1, %xmm0
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: combine_vec_lshr_commuted_clamped_mask:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpcmpltud {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %k1
-; AVX512-NEXT:    vpsrlvd %xmm1, %xmm0, %xmm0
-; AVX512-NEXT:    vpandd %xmm0, %xmm2, %xmm0 {%k1} {z}
-; AVX512-NEXT:    retq
+; AVX-LABEL: combine_vec_lshr_commuted_clamped_mask:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpsrlvd %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    vpand %xmm0, %xmm2, %xmm0
+; AVX-NEXT:    retq
   %cmp.i = icmp uge <4 x i32> %amt, splat (i32 32)
   %shift = lshr <4 x i32> %sh, %amt
   %mask = and <4 x i32> %m, %shift
@@ -997,21 +973,11 @@ define <2 x i64> @combine_vec_lshr_clamped_mask_v2i64(<2 x i64> %sh, <2 x i64> %
 ; SSE41-NEXT:    pand %xmm3, %xmm0
 ; SSE41-NEXT:    retq
 ;
-; AVX2-LABEL: combine_vec_lshr_clamped_mask_v2i64:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpxor {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm3
-; AVX2-NEXT:    vpcmpgtq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3, %xmm3
-; AVX2-NEXT:    vpsrlvq %xmm1, %xmm0, %xmm0
-; AVX2-NEXT:    vpand %xmm2, %xmm0, %xmm0
-; AVX2-NEXT:    vpandn %xmm0, %xmm3, %xmm0
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: combine_vec_lshr_clamped_mask_v2i64:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpcmpltuq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm1, %k1
-; AVX512-NEXT:    vpsrlvq %xmm1, %xmm0, %xmm0
-; AVX512-NEXT:    vpandq %xmm2, %xmm0, %xmm0 {%k1} {z}
-; AVX512-NEXT:    retq
+; AVX-LABEL: combine_vec_lshr_clamped_mask_v2i64:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpsrlvq %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    vpand %xmm2, %xmm0, %xmm0
+; AVX-NEXT:    retq
   %cmp.i = icmp ult <2 x i64> %amt, splat (i64 64)
   %shift = lshr <2 x i64> %sh, %amt
   %mask = and <2 x i64> %shift, %m
@@ -1138,22 +1104,11 @@ define <4 x i32> @combine_vec_lshr_clamped_shifted_amt(<4 x i32> %sh, <4 x i32> 
 ; SSE41-NEXT:    pand %xmm3, %xmm0
 ; SSE41-NEXT:    retq
 ;
-; AVX2-LABEL: combine_vec_lshr_clamped_shifted_amt:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpsrld $16, %xmm1, %xmm2
-; AVX2-NEXT:    vpbroadcastd {{.*#+}} xmm3 = [2097151,2097151,2097151,2097151]
-; AVX2-NEXT:    vpminud %xmm3, %xmm1, %xmm3
-; AVX2-NEXT:    vpcmpeqd %xmm3, %xmm1, %xmm1
-; AVX2-NEXT:    vpsrlvd %xmm2, %xmm0, %xmm0
-; AVX2-NEXT:    vpand %xmm0, %xmm1, %xmm0
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: combine_vec_lshr_clamped_shifted_amt:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpsrld $16, %xmm1, %xmm2
-; AVX512-NEXT:    vpcmpltud {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %k1
-; AVX512-NEXT:    vpsrlvd %xmm2, %xmm0, %xmm0 {%k1} {z}
-; AVX512-NEXT:    retq
+; AVX-LABEL: combine_vec_lshr_clamped_shifted_amt:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpsrld $16, %xmm1, %xmm1
+; AVX-NEXT:    vpsrlvd %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    retq
   %hi = lshr <4 x i32> %amt, splat (i32 16)
   %cmp.i = icmp ult <4 x i32> %amt, splat (i32 2097152)
   %shift = lshr <4 x i32> %sh, %hi
@@ -1216,22 +1171,11 @@ define <4 x i32> @combine_vec_lshr_commuted_clamped_shifted_amt(<4 x i32> %sh, <
 ; SSE41-NEXT:    pand %xmm4, %xmm0
 ; SSE41-NEXT:    retq
 ;
-; AVX2-LABEL: combine_vec_lshr_commuted_clamped_shifted_amt:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpsrld $16, %xmm1, %xmm2
-; AVX2-NEXT:    vpbroadcastd {{.*#+}} xmm3 = [2097151,2097151,2097151,2097151]
-; AVX2-NEXT:    vpsrlvd %xmm2, %xmm0, %xmm0
-; AVX2-NEXT:    vpminud %xmm3, %xmm1, %xmm2
-; AVX2-NEXT:    vpcmpeqd %xmm2, %xmm1, %xmm1
-; AVX2-NEXT:    vpand %xmm0, %xmm1, %xmm0
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: combine_vec_lshr_commuted_clamped_shifted_amt:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpsrld $16, %xmm1, %xmm2
-; AVX512-NEXT:    vpcmpltud {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %k1
-; AVX512-NEXT:    vpsrlvd %xmm2, %xmm0, %xmm0 {%k1} {z}
-; AVX512-NEXT:    retq
+; AVX-LABEL: combine_vec_lshr_commuted_clamped_shifted_amt:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpsrld $16, %xmm1, %xmm1
+; AVX-NEXT:    vpsrlvd %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    retq
   %hi = lshr <4 x i32> %amt, splat (i32 16)
   %cmp.i = icmp uge <4 x i32> %amt, splat (i32 2097152)
   %shift = lshr <4 x i32> %sh, %hi
@@ -1673,15 +1617,11 @@ define <8 x i32> @combine_vec_lshr_v16i16_via_v8i32(<8 x i32> %sh, <8 x i32> %am
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    vpxor %xmm2, %xmm2, %xmm2
 ; AVX2-NEXT:    vpblendw {{.*#+}} ymm3 = ymm1[0],ymm2[1],ymm1[2],ymm2[3],ymm1[4],ymm2[5],ymm1[6],ymm2[7],ymm1[8],ymm2[9],ymm1[10],ymm2[11],ymm1[12],ymm2[13],ymm1[14],ymm2[15]
-; AVX2-NEXT:    vpsrld $16, %ymm1, %ymm4
-; AVX2-NEXT:    vpblendw {{.*#+}} ymm5 = ymm0[0],ymm2[1],ymm0[2],ymm2[3],ymm0[4],ymm2[5],ymm0[6],ymm2[7],ymm0[8],ymm2[9],ymm0[10],ymm2[11],ymm0[12],ymm2[13],ymm0[14],ymm2[15]
-; AVX2-NEXT:    vpsrlvd %ymm3, %ymm5, %ymm3
-; AVX2-NEXT:    vpbroadcastd {{.*#+}} ymm5 = [2097151,2097151,2097151,2097151,2097151,2097151,2097151,2097151]
-; AVX2-NEXT:    vpminud %ymm5, %ymm1, %ymm5
-; AVX2-NEXT:    vpcmpeqd %ymm5, %ymm1, %ymm1
-; AVX2-NEXT:    vpsrlvd %ymm4, %ymm0, %ymm0
+; AVX2-NEXT:    vpsrld $16, %ymm1, %ymm1
+; AVX2-NEXT:    vpblendw {{.*#+}} ymm4 = ymm0[0],ymm2[1],ymm0[2],ymm2[3],ymm0[4],ymm2[5],ymm0[6],ymm2[7],ymm0[8],ymm2[9],ymm0[10],ymm2[11],ymm0[12],ymm2[13],ymm0[14],ymm2[15]
+; AVX2-NEXT:    vpsrlvd %ymm3, %ymm4, %ymm3
+; AVX2-NEXT:    vpsrlvd %ymm1, %ymm0, %ymm0
 ; AVX2-NEXT:    vpblendw {{.*#+}} ymm0 = ymm2[0],ymm0[1],ymm2[2],ymm0[3],ymm2[4],ymm0[5],ymm2[6],ymm0[7],ymm2[8],ymm0[9],ymm2[10],ymm0[11],ymm2[12],ymm0[13],ymm2[14],ymm0[15]
-; AVX2-NEXT:    vpand %ymm0, %ymm1, %ymm0
 ; AVX2-NEXT:    vpor %ymm0, %ymm3, %ymm0
 ; AVX2-NEXT:    retq
 ;
@@ -1777,24 +1717,12 @@ define <4 x i32> @combine_vec_lshr_clamped_mask_shl(<4 x i32> %x, <4 x i32> %y, 
 ; SSE41-NEXT:    pand %xmm3, %xmm0
 ; SSE41-NEXT:    retq
 ;
-; AVX2-LABEL: combine_vec_lshr_clamped_mask_shl:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpbroadcastd {{.*#+}} xmm3 = [31,31,31,31]
-; AVX2-NEXT:    vpminud %xmm3, %xmm2, %xmm3
-; AVX2-NEXT:    vpcmpeqd %xmm3, %xmm2, %xmm3
-; AVX2-NEXT:    vpsrlvd %xmm2, %xmm0, %xmm0
-; AVX2-NEXT:    vpsllvd %xmm2, %xmm1, %xmm1
-; AVX2-NEXT:    vpand %xmm1, %xmm0, %xmm0
-; AVX2-NEXT:    vpand %xmm0, %xmm3, %xmm0
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: combine_vec_lshr_clamped_mask_shl:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpcmpltud {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm2, %k1
-; AVX512-NEXT:    vpsrlvd %xmm2, %xmm0, %xmm0
-; AVX512-NEXT:    vpsllvd %xmm2, %xmm1, %xmm1
-; AVX512-NEXT:    vpandd %xmm1, %xmm0, %xmm0 {%k1} {z}
-; AVX512-NEXT:    retq
+; AVX-LABEL: combine_vec_lshr_clamped_mask_shl:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpsllvd %xmm2, %xmm1, %xmm1
+; AVX-NEXT:    vpsrlvd %xmm2, %xmm0, %xmm0
+; AVX-NEXT:    vpand %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    retq
   %cmp.i = icmp ult <4 x i32> %amt, splat (i32 32)
   %shift.x = lshr <4 x i32> %x, %amt
   %shift.y = shl <4 x i32> %y, %amt
