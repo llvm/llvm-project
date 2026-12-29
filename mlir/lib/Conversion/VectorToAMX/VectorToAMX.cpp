@@ -26,10 +26,8 @@
 
 #include <numeric>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTVECTORTOAMX
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
@@ -200,6 +198,10 @@ loadStoreFromTransfer(PatternRewriter &rewriter,
                       VectorTransferOpInterface xferOp, bool isPacked,
                       TypedValue<x86::amx::TileType> tileToStore = nullptr) {
   if (!xferOp || !isa<vector::TransferReadOp, vector::TransferWriteOp>(xferOp))
+    return nullptr;
+  // AMX tile loads and stores cannot honor a mask.
+  if (xferOp.getMask() ||
+      cast<vector::MaskableOpInterface>(xferOp.getOperation()).isMasked())
     return nullptr;
   if (xferOp.hasOutOfBoundsDim() ||
       !xferOp.getPermutationMap().isMinorIdentity())

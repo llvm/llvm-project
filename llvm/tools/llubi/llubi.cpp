@@ -12,7 +12,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "lib/Context.h"
 #include "llvm/Config/llvm-config.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
@@ -21,10 +20,12 @@
 #include "llvm/IRReader/IRReader.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/InitLLVM.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/WithColor.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/UBAwareInterpreter/Context.h"
 
 using namespace llvm;
 
@@ -159,7 +160,7 @@ public:
   }
 
   bool onFunctionEntry(Function &F, ArrayRef<ubi::AnyValue> Args,
-                       CallBase *CallSite) override {
+                       CallBase *CallSite, ubi::ExecutorBase &Exec) override {
     OS << "Entering function: " << F.getName() << '\n';
     size_t ArgSize = F.arg_size();
     for (auto &&[Idx, Arg] : enumerate(Args)) {
@@ -171,7 +172,8 @@ public:
     return true;
   }
 
-  bool onFunctionExit(Function &F, const ubi::AnyValue &RetVal) override {
+  bool onFunctionExit(Function &F, const ubi::AnyValue &RetVal,
+                      ubi::ExecutorBase &Exec) override {
     OS << "Exiting function: " << F.getName() << '\n';
     return true;
   }
@@ -200,9 +202,10 @@ public:
 int main(int argc, char **argv) {
   InitLLVM X(argc, argv);
 
-  LLVMContext Context;
-  cl::parseCommandLineOptions(Context.getLibraryOptions(), ArrayRef(argv, argc),
+  cl::LibraryOptionsContext Options;
+  cl::parseCommandLineOptions(Options, ArrayRef(argv, argc),
                               "llvm ub-aware interpreter\n");
+  LLVMContext Context(&Options);
 
   if (EntryFunc.empty()) {
     WithColor::error() << "--entry-function name cannot be empty\n";

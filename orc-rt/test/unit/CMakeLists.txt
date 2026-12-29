@@ -117,27 +117,34 @@ endif()
 # going unnoticed.
 add_orc_rt_unittest(BedrockTests
   bedrock/BootstrapInfoTest.cpp
+  bedrock/CallAsyncAndBlockCurrentThreadTest.cpp
   bedrock/ControllerHandlerTagCTest.c
   bedrock/ControllerHandlerTagTest.cpp
   bedrock/ExecutorProcessInfoTest.cpp
   bedrock/InProcessControllerAccessTest.cpp
   bedrock/NativeDylibManagerTest.cpp
-  bedrock/QueueingRunnerTest.cpp
+  bedrock/QueueingTaskDispatcherTest.cpp
   bedrock/SessionTest.cpp
   bedrock/SimpleNativeMemoryMapTest.cpp
   bedrock/SimpleSymbolTableTest.cpp
+  bedrock/TaskDispatcherTest.cpp
   bedrock/TaskGroupTest.cpp
-  bedrock/ThreadPoolRunnerTest.cpp
+  bedrock/ThreadPoolTaskDispatcherTest.cpp
 
   bedrock/sps/CallSPSCITest.cpp
+  bedrock/sps/LoaderEngineSPSCITest.cpp
   bedrock/sps/LookupInJITDylibSPSTest.cpp
   bedrock/sps/MemoryAccessSPSCITest.cpp
   bedrock/sps/NativeDylibManagerSPSCITest.cpp
   bedrock/sps/SessionSPSCITest.cpp
   bedrock/sps/SimpleNativeMemoryMapSPSCITest.cpp
+  bedrock/sps/sys/posix/LoaderEngineDlfcnAdapterSPSCITest.cpp
 
   bedrock/host/CPUFeaturesTest.cpp
   bedrock/host/TargetTripleTest.cpp
+
+  bedrock/sys/posix/DlfcnLoaderAdapterCTest.c
+  bedrock/sys/posix/DlfcnLoaderAdapterTest.cpp
 
   ${ORC_RT_BEDROCK_TEST_POSIX_SOURCES}
   ${ORC_RT_BEDROCK_TEST_APPLE_SOURCES}

@@ -154,6 +154,9 @@ public:
   void run(raw_ostream &o);
 };
 
+/// The RenderMethod used for register classes that don't specify one.
+static constexpr StringLiteral DefaultRegRenderMethod = "addRegOperands";
+
 /// ClassInfo - Helper class for storing the information about a particular
 /// class of operands which can be matched.
 struct ClassInfo {
@@ -205,7 +208,7 @@ struct ClassInfo {
   bool PredicateUsesSubtarget = false;
 
   /// RenderMethod - The name of the operand method to add this operand to an
-  /// MCInst; this is not valid for Token or register kinds.
+  /// MCInst; this is not valid for Token kinds.
   std::string RenderMethod;
 
   /// ParserMethod - The name of the operand method to do a target specific
@@ -751,8 +754,7 @@ struct MatchableInfo {
   void dump() const;
 
 private:
-  void tokenizeAsmString(AsmMatcherInfo const &Info,
-                         AsmVariantInfo const &Variant);
+  void tokenizeAsmString(const AsmVariantInfo &Variant);
   void addAsmOperand(StringRef Token, bool IsIsolatedToken = false);
 };
 
@@ -971,7 +973,7 @@ void MatchableInfo::initialize(
   AsmString = CodeGenInstruction::FlattenAsmStringVariants(
       AsmString, Variant.AsmVariantNo);
 
-  tokenizeAsmString(Info, Variant);
+  tokenizeAsmString(Variant);
 
   // The first token of the instruction is the mnemonic, which must be a
   // simple string, not a $foo variable or a singleton register.
@@ -1018,8 +1020,7 @@ void MatchableInfo::addAsmOperand(StringRef Token, bool IsIsolatedToken) {
 }
 
 /// tokenizeAsmString - Tokenize a simplified assembly string.
-void MatchableInfo::tokenizeAsmString(const AsmMatcherInfo &Info,
-                                      AsmVariantInfo const &Variant) {
+void MatchableInfo::tokenizeAsmString(const AsmVariantInfo &Variant) {
   StringRef String = AsmString;
   size_t Prev = 0;
   bool InTok = false;
@@ -1332,6 +1333,16 @@ void AsmMatcherInfo::buildRegisterClasses(
     return BS;
   };
 
+  // MatchRegisterName returns the first register (in enum order) for each
+  // AsmName, so registers shadowed by an earlier one are never parsed and
+  // can't be coerced from.
+  StringMap<const CodeGenRegister *> FirstRegByAsmName;
+  for (const CodeGenRegister &Reg : Registers) {
+    StringRef AsmName = Reg.TheDef->getValueAsString("AsmName");
+    if (!AsmName.empty())
+      FirstRegByAsmName.try_emplace(AsmName, &Reg);
+  }
+
   // Allow register classes with CoerceFromRegClass to also accept registers
   // with the same name from that class (e.g. x1 parsed as a GPR for a YGPR
   // operand). They get converted to the right register in convertToMCInst.
@@ -1339,6 +1350,10 @@ void AsmMatcherInfo::buildRegisterClasses(
     const Record *Def = RC.getDef();
     if (!Def || Def->isValueUnset("CoerceFromRegClass"))
       continue;
+    if (!Def->isValueUnset("RenderMethod"))
+      PrintFatalError(Def->getLoc(), "RegisterClass '" + RC.getName() +
+                                         "' cannot specify both 'RenderMethod' "
+                                         "and 'CoerceFromRegClass'");
     DenseMap<StringRef, const Record *> RegsByAsmName;
     for (const Record *Reg : RC.getOrder()) {
       StringRef AsmName = Reg->getValueAsString("AsmName");
@@ -1352,10 +1367,18 @@ void AsmMatcherInfo::buildRegisterClasses(
         Def->getValueAsDef("CoerceFromRegClass"));
     // Iterate getMembers() so conversions are ordered by EnumValue.
     for (const CodeGenRegister *From : FromRC->getMembers()) {
-      const Record *To =
-          RegsByAsmName.lookup(From->TheDef->getValueAsString("AsmName"));
-      if (To && To != From->TheDef)
-        RegConversions[Def].push_back({From->TheDef, To});
+      StringRef AsmName = From->TheDef->getValueAsString("AsmName");
+      const Record *To = RegsByAsmName.lookup(AsmName);
+      if (!To || To == From->TheDef)
+        continue;
+      const CodeGenRegister *First = FirstRegByAsmName.lookup(AsmName);
+      if (First != From)
+        PrintFatalError(Def->getLoc(),
+                        "RegisterClass '" + RC.getName() +
+                            "' cannot coerce from '" + From->getName() +
+                            "' since MatchRegisterName returns '" +
+                            First->getName() + "' for '" + AsmName + "'");
+      RegConversions[Def].push_back({From->TheDef, To});
     }
   }
 
@@ -1419,7 +1442,7 @@ void AsmMatcherInfo::buildRegisterClasses(
     CI->Name = "MCK_Reg" + utostr(Index);
     CI->ValueName = "";
     CI->PredicateMethod = ""; // unused
-    CI->RenderMethod = "addRegOperands";
+    CI->RenderMethod = DefaultRegRenderMethod;
     CI->Registers = RS;
     // FIXME: diagnostic type.
     CI->DiagnosticType = "";
@@ -1446,11 +1469,19 @@ void AsmMatcherInfo::buildRegisterClasses(
     if (!Def)
       continue;
     ClassInfo *CI = RegisterSetClasses[GetRegisterSet(RC)];
+    StringRef RenderMethod = Def->getValueAsOptionalString("RenderMethod")
+                                 .value_or(DefaultRegRenderMethod);
     if (CI->ValueName.empty()) {
       CI->ClassName = RC.getName();
       CI->Name = "MCK_" + RC.getName();
       CI->ValueName = RC.getName();
+      CI->RenderMethod = RenderMethod.str();
     } else {
+      if (CI->RenderMethod != RenderMethod)
+        PrintFatalError(Def->getLoc(), "RegisterClass '" + RC.getName() +
+                                           "' has the same registers as '" +
+                                           CI->ClassName +
+                                           "' but a different RenderMethod");
       CI->ValueName = CI->ValueName + "," + RC.getName();
     }
 
@@ -1479,7 +1510,8 @@ void AsmMatcherInfo::buildRegisterClasses(
     CI.ClassName = "RegByHwMode_" + ClassByHwMode->getName().str();
     CI.Name = "MCK_" + CI.ClassName;
     CI.ValueName = ClassByHwMode->getName();
-    CI.RenderMethod = "addRegOperands";
+    CI.RenderMethod = ClassByHwMode->getValueAsOptionalString("RenderMethod")
+                          .value_or(DefaultRegRenderMethod);
     //  FIXME: Set diagnostic type.
     ++RegClassByHwModeIndex;
 
@@ -1606,8 +1638,6 @@ void AsmMatcherInfo::buildOperandMatchInfo() {
   using OpClassMaskTy = std::map<ClassInfo *, unsigned, deref<std::less<>>>;
   OpClassMaskTy OpClassMask;
 
-  bool CallCustomParserForAllOperands =
-      AsmParser->getValueAsBit("CallCustomParserForAllOperands");
   for (const auto &MI : Matchables) {
     OpClassMask.clear();
 
@@ -1615,7 +1645,7 @@ void AsmMatcherInfo::buildOperandMatchInfo() {
     // same class.
     unsigned NumOptionalOps = 0;
     for (const auto &[Idx, Op] : enumerate(MI->AsmOperands)) {
-      if (CallCustomParserForAllOperands || !Op.Class->ParserMethod.empty()) {
+      if (!Op.Class->ParserMethod.empty()) {
         unsigned &OperandMask = OpClassMask[Op.Class];
         OperandMask |= maskTrailingOnes<unsigned>(NumOptionalOps + 1)
                        << (Idx - NumOptionalOps);
@@ -2294,24 +2324,28 @@ static unsigned emitConvertFuncs(CodeGenTarget &Target, StringRef ClassName,
         bool HasRegCoercion =
             RegClass && Info.RegConversions.contains(RegClass);
         // For RegClassByHwMode operands: the HwModes that select a register
-        // class that needs coercion.
-        SmallVector<std::pair<unsigned, const Record *>, 0> HwModeCoercions;
+        // class that needs coercion or a different RenderMethod.
+        SmallVector<std::pair<unsigned, const Record *>, 0> HwModeConversions;
         if (RegClass && RegClass->isSubClassOf("RegClassByHwMode"))
           for (auto [ModeId, ModeRC] :
                Target.getHwModes().getHwModeSelect(RegClass).Items)
-            if (Info.RegConversions.contains(ModeRC))
-              HwModeCoercions.emplace_back(ModeId, ModeRC);
+            if (Info.RegConversions.contains(ModeRC) ||
+                Info.RegisterClassClasses.at(ModeRC)->RenderMethod !=
+                    Op.Class->RenderMethod)
+              HwModeConversions.emplace_back(ModeId, ModeRC);
         // Registers are always converted the same unless they need to be
-        // coerced, don't duplicate the conversion function based on them.
+        // coerced or use a custom RenderMethod, don't duplicate the conversion
+        // function based on them.
         std::string Class;
         std::string Name = "CVT_";
         if (HasRegCoercion) {
           Class = RegClass->getName().str();
           Name += "convertTo" + Class;
-        } else if (!HwModeCoercions.empty()) {
+        } else if (!HwModeConversions.empty()) {
           Class = Op.Class->ClassName;
           Name += "convertTo" + Class;
-        } else if (Op.Class->isRegisterClass()) {
+        } else if (Op.Class->isRegisterClass() &&
+                   Op.Class->RenderMethod == DefaultRegRenderMethod) {
           Class = "Reg";
           Name += "Reg";
         } else {
@@ -2362,19 +2396,29 @@ static unsigned emitConvertFuncs(CodeGenTarget &Target, StringRef ClassName,
         } else if (HasRegCoercion) {
           assert(OpInfo.MINumOperands == 1 && "Expected a single register");
           emitCoercedRegOperand(RegClass, 6);
-        } else if (!HwModeCoercions.empty()) {
+        } else if (!HwModeConversions.empty()) {
           // Only convert the register in the HwModes that need it.
           assert(OpInfo.MINumOperands == 1 && "Expected a single register");
           CvtOS << "      switch "
                    "(STI->getHwMode(MCSubtargetInfo::HwMode_RegInfo)) {\n";
-          for (auto [ModeId, ModeRC] : HwModeCoercions) {
-            CvtOS << "      case " << ModeId << ": { // "
+          for (auto [ModeId, ModeRC] : HwModeConversions) {
+            bool Coerce = Info.RegConversions.contains(ModeRC);
+            CvtOS << "      case " << ModeId << ":" << (Coerce ? " {" : "")
+                  << " // "
                   << Target.getHwModes().getModeName(ModeId,
                                                      /*IncludeDefault=*/true)
                   << "\n";
-            emitCoercedRegOperand(ModeRC, 8);
-            CvtOS << "        break;\n"
-                  << "      }\n";
+            if (Coerce) {
+              emitCoercedRegOperand(ModeRC, 8);
+            } else {
+              CvtOS << "        static_cast<" << TargetOperandClass
+                    << " &>(*Operands[OpIdx])."
+                    << Info.RegisterClassClasses.at(ModeRC)->RenderMethod
+                    << "(Inst, 1);\n";
+            }
+            CvtOS << "        break;\n";
+            if (Coerce)
+              CvtOS << "      }\n";
           }
           CvtOS << "      default:\n"
                 << "        static_cast<" << TargetOperandClass
@@ -2892,10 +2936,11 @@ static void emitRegClassByHwModeMatchTable(const CodeGenTarget &Target,
 /// emitValidateOperandClass - Emit the function to validate an operand class.
 static void emitValidateOperandClass(const CodeGenTarget &Target,
                                      AsmMatcherInfo &Info, raw_ostream &OS) {
-  OS << "static unsigned validateOperandClass(MCParsedAsmOperand &GOp, "
+  OS << "static unsigned validateOperandClass(const MCParsedAsmOperand &GOp, "
      << "MatchClassKind Kind, const MCSubtargetInfo &STI) {\n";
-  OS << "  " << Info.Target.getName() << "Operand &Operand = ("
-     << Info.Target.getName() << "Operand &)GOp;\n";
+  OS << "  const " << Info.Target.getName()
+     << "Operand &Operand = static_cast<const " << Info.Target.getName()
+     << "Operand &>(GOp);\n";
 
   // The InvalidMatchClass is not to match any operand.
   OS << "  if (Kind == InvalidMatchClass)\n";
@@ -3331,12 +3376,13 @@ static bool emitMnemonicAliases(raw_ostream &OS, const AsmMatcherInfo &Info,
   return true;
 }
 
-static void
-emitCustomOperandParsing(raw_ostream &OS, CodeGenTarget &Target,
-                         const AsmMatcherInfo &Info, StringRef ClassName,
-                         const StringToOffsetTable &StringTable,
-                         unsigned MaxMnemonicIndex, unsigned MaxFeaturesIndex,
-                         bool HasMnemonicFirst, const Record &AsmParser) {
+static void emitCustomOperandParsing(raw_ostream &OS, CodeGenTarget &Target,
+                                     const AsmMatcherInfo &Info,
+                                     StringRef ClassName,
+                                     const StringToOffsetTable &StringTable,
+                                     unsigned MaxMnemonicIndex,
+                                     unsigned MaxFeaturesIndex,
+                                     bool HasMnemonicFirst) {
   unsigned MaxMask = 0;
   for (const OperandMatchEntry &OMI : Info.OperandMatchInfo) {
     MaxMask |= OMI.OperandMask;
@@ -3489,11 +3535,9 @@ emitCustomOperandParsing(raw_ostream &OS, CodeGenTarget &Target,
   OS << "      continue;\n\n";
 
   // Emit call to the custom parser method
-  StringRef ParserName = AsmParser.getValueAsString("OperandParserMethod");
-  if (ParserName.empty())
-    ParserName = "tryCustomParseOperand";
   OS << "    // call custom parse method to handle the operand\n";
-  OS << "    ParseStatus Result = " << ParserName << "(Operands, it->Class);\n";
+  OS << "    ParseStatus Result = ";
+  OS << "tryCustomParseOperand(Operands, it->Class);\n";
   OS << "    if (!Result.isNoMatch())\n";
   OS << "      return Result;\n";
   OS << "  }\n\n";
@@ -4288,7 +4332,7 @@ void AsmMatcherEmitter::run(raw_ostream &OS) {
     OS << "        break;\n";
   }
   OS << "      }\n";
-  OS << "      MCParsedAsmOperand &Actual = *Operands[ActualIdx];\n";
+  OS << "      const MCParsedAsmOperand &Actual = *Operands[ActualIdx];\n";
   OS << "      unsigned Diag = validateOperandClass(Actual, Formal, *STI);\n";
   OS << "      if (Diag == Match_Success) {\n";
   OS << "        DEBUG_WITH_TYPE(\"asm-matcher\",\n";
@@ -4648,7 +4692,7 @@ void AsmMatcherEmitter::run(raw_ostream &OS) {
   if (!Info.OperandMatchInfo.empty())
     emitCustomOperandParsing(OS, Target, Info, ClassName, StringTable,
                              MaxMnemonicIndex, FeatureBitsets.size(),
-                             HasMnemonicFirst, *AsmParser);
+                             HasMnemonicFirst);
 
   OS << "#endif // GET_MATCHER_IMPLEMENTATION\n\n";
 

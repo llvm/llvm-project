@@ -197,12 +197,10 @@ template <typename CalleeTy> struct FunctionInfo {
 
     O << "    allocas uses:\n";
     if (F) {
-      for (const auto &I : instructions(F)) {
-        if (const AllocaInst *AI = dyn_cast<AllocaInst>(&I)) {
-          auto &AS = Allocas.find(AI)->second;
-          O << "      " << AI->getName() << "["
-            << getStaticAllocaSizeRange(*AI).getUpper() << "]: " << AS << "\n";
-        }
+      for (const auto &AI : make_isa_range<AllocaInst>(instructions(F))) {
+        auto &AS = Allocas.find(&AI)->second;
+        O << "      " << AI.getName() << "["
+          << getStaticAllocaSizeRange(AI).getUpper() << "]: " << AS << "\n";
       }
     } else {
       assert(Allocas.empty());
@@ -550,9 +548,8 @@ FunctionInfo<GlobalValue> StackSafetyLocalAnalysis::run() {
   LLVM_DEBUG(dbgs() << "[StackSafety] " << F.getName() << "\n");
 
   SmallVector<AllocaInst *, 64> Allocas;
-  for (auto &I : instructions(F))
-    if (auto *AI = dyn_cast<AllocaInst>(&I))
-      Allocas.push_back(AI);
+  for (auto &AI : make_isa_range<AllocaInst>(instructions(F)))
+    Allocas.push_back(&AI);
   StackLifetime SL(F, Allocas, StackLifetime::LivenessType::Must);
   SL.run();
 
@@ -769,9 +766,23 @@ FunctionSummary *findCalleeFunctionSummary(ValueInfo VI, StringRef ModuleId) {
   return nullptr;
 }
 
+// Whether the parameter accesses of the callee GV can be used by the callers:
+// it has to be a definition that is not replaced with another one at link or
+// load time.
+bool isEligibleCallee(const GlobalValue *GV) {
+  if (getAnalysisOptions(GV->getContext()).stack_safety_use_exact_definition)
+    return GV->hasExactDefinition();
+  // Intentionally allow non-interposable ODR / available_externally
+  // definitions (same predicate as inlining). Unlike general IPO, StackSafety
+  // only elides sanitizer/tagging checks, so derefinement from a differently
+  // optimized copy cannot miscompile valid code, while rejecting ODR callees
+  // significantly reduces coverage on C++ code.
+  return !GV->isDeclaration() && !GV->isInterposable();
+}
+
 const Function *findCalleeInModule(const GlobalValue *GV) {
   while (GV) {
-    if (GV->isDeclaration() || GV->isInterposable() || !GV->isDSOLocal())
+    if (!isEligibleCallee(GV))
       return nullptr;
     if (const Function *F = dyn_cast<Function>(GV))
       return F;

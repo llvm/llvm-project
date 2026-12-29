@@ -2,6 +2,7 @@
 
 # Configuration file for the 'lit' test runner.
 
+import atexit
 import os
 import platform
 import shlex
@@ -272,6 +273,15 @@ if is_configured("lldb_module_cache"):
 if is_configured("clang_module_cache"):
     dotest_cmd += ["--clang-module-cache-dir", config.clang_module_cache]
 
+if is_configured("lldb_index_cache"):
+    # Start each lit.py invocation with an empty index cache, so that the
+    # results don't depend on what earlier runs cached.  dotest.py gives each
+    # test file a directory of its own in it.
+    if os.path.isdir(config.lldb_index_cache):
+        lit_config.note("Deleting index cache at %s." % config.lldb_index_cache)
+        shutil.rmtree(config.lldb_index_cache)
+    dotest_cmd += ["--lldb-index-cache-dir", config.lldb_index_cache]
+
 if is_configured("lldb_executable"):
     dotest_cmd += ["--executable", config.lldb_executable]
     try:
@@ -311,6 +321,9 @@ if is_configured("lldb_executable"):
 
 if is_configured("test_compiler"):
     dotest_cmd += ["--compiler", config.test_compiler]
+
+if is_configured("fortran_test_compiler"):
+    dotest_cmd += ["--fortran-compiler", config.fortran_test_compiler]
 
 if is_configured("dsymutil"):
     dotest_cmd += ["--dsymutil", config.dsymutil]
@@ -403,6 +416,10 @@ import lldbtest
 
 # testFormat: The test format to use to interpret tests.
 config.test_format = lldbtest.LLDBTest(dotest_cmd)
+
+# lit has no end-of-run hook, so print the per debug info variant summary once
+# lit is done (and has printed its own summary).
+atexit.register(lldbtest.print_debug_info_report)
 
 # Propagate TERM or default to vt100.
 config.environment["TERM"] = os.getenv("TERM", default="vt100")

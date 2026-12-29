@@ -3,6 +3,8 @@
 ; RUN:   -force-vector-width=4 -disable-output 2>&1 | FileCheck %s --check-prefix=CHECK-DEBUG
 ; RUN: opt -S < %s -p loop-vectorize -pass-remarks-analysis='loop-vectorize' -enable-early-exit-vectorization-with-side-effects \
 ; RUN:   -force-vector-width=4 -disable-output 2>&1 | FileCheck %s --check-prefix=CHECK-REMARK
+; RUN: opt -S < %s -p loop-vectorize -pass-remarks-analysis='loop-vectorize' -enable-early-exit-vectorization-with-side-effects \
+; RUN:   -force-target-supports-masked-memory-ops -force-vector-width=4 -disable-output 2>&1 | FileCheck %s --check-prefix=CHECK-MASKED
 
 ;; This currently doesn't vectorize because the load used to determine the
 ;; uncountable exit condition has a second user (the store).
@@ -37,6 +39,7 @@ define void @loop_contains_store_condition_load_has_single_user(ptr dereferencea
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_store_condition_load_has_single_user'
 ; CHECK-DEBUG:       LV: Loop passed LoopVectorizationLegality checks!
 ; CHECK-DEBUG:       LV: VPlan created successfully. Loop can be vectorized.
+; CHECK-MASKED:      remark: <unknown>:0:0: Target supports masking all memory operations in early exit loop; masking with the early-exit mask
 entry:
   br label %for.body
 
@@ -145,6 +148,7 @@ define void @loop_contains_store_fcmp_condition(ptr dereferenceable(40) noalias 
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_store_fcmp_condition'
 ; CHECK-DEBUG:       LV: Loop passed LoopVectorizationLegality checks!
 ; CHECK-DEBUG:       LV: VPlan created successfully. Loop can be vectorized.
+; CHECK-MASKED:      remark: foo.c:50:3: Target supports masking all memory operations in early exit loop; masking with the early-exit mask
 entry:
   br label %for.body, !dbg !19
 
@@ -749,7 +753,9 @@ exit:
 define i16 @uncountable_exit_with_live_out(ptr dereferenceable(40) noalias %array, ptr align 2 dereferenceable(40) readonly %pred) {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'uncountable_exit_with_live_out'
 ; CHECK-DEBUG:       LV: Loop passed LoopVectorizationLegality checks!
+; CHECK-DEBUG:       LV: Loads with users outside the skipped code cannot be skipped if any lane exits early; masking memory operations with the early-exit mask instead %data = load i16, ptr %st.addr, align 2
 ; CHECK-DEBUG:       LV: VPlan created successfully. Loop can be vectorized.
+; CHECK-REMARK:      remark: <unknown>:0:0: Loads with users outside the skipped code cannot be skipped if any lane exits early; masking memory operations with the early-exit mask instead
 entry:
   br label %for.body
 
@@ -771,6 +777,39 @@ for.inc:
 
 exit:
   ret i16 %data
+}
+
+define void @uncountable_exit_with_internal_control_flow(ptr noalias %a, ptr align 2 dereferenceable(40) %pred, i1 %c) {
+; CHECK-DEBUG-LABEL: LV: Checking a loop in 'uncountable_exit_with_internal_control_flow'
+; CHECK-DEBUG:       LV: Loop passed LoopVectorizationLegality checks!
+; CHECK-DEBUG:       LV: Internal control flow prevents bailing to scalar on early exit; masking instead
+; CHECK-DEBUG:       LV: VPlan created successfully. Loop can be vectorized.
+; CHECK-REMARK:      remark: <unknown>:0:0: Internal control flow prevents bailing to scalar on early exit; masking instead
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %a.addr = getelementptr inbounds nuw i16, ptr %a, i64 %iv
+  store i16 0, ptr %a.addr, align 2
+  %ee.addr = getelementptr inbounds nuw i16, ptr %pred, i64 %iv
+  %ee.val = load i16, ptr %ee.addr, align 2
+  %ee.cond = icmp sgt i16 %ee.val, 500
+  br i1 %ee.cond, label %exit, label %if.check
+
+if.check:
+  br i1 %c, label %if.then, label %loop.latch
+
+if.then:
+  br label %loop.latch
+
+loop.latch:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %counted.cond = icmp eq i64 %iv.next, 20
+  br i1 %counted.cond, label %exit, label %loop.header
+
+exit:
+  ret void
 }
 
 ; Vectorizeable, requires improvements in dereferenceability checks
@@ -1167,6 +1206,78 @@ exit:
   ret i64 %rdx.next
 }
 
+define i16 @uncountable_exit_with_reduction_phi_before_iv(ptr dereferenceable(40) noalias %array, ptr align 2 dereferenceable(40) readonly %pred) !dbg !80 {
+; CHECK-DEBUG-LABEL: LV: Checking a loop in 'uncountable_exit_with_reduction_phi_before_iv'
+; CHECK-DEBUG:       LV: Loop passed LoopVectorizationLegality checks!
+; CHECK-DEBUG:       LV: Not vectorizing: Early exit loop with side effects contains unsupported reductions, inductions or recurrences.
+; CHECK-REMARK:      foo.c:360:3: loop not vectorized: Early exit loop with side effects contains unsupported reductions, inductions or recurrences
+entry:
+  br label %for.body, !dbg !81
+
+for.body:
+  %rdx = phi i16 [ 0, %entry ], [ %rdx.next, %for.inc ]
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
+  %st.addr = getelementptr inbounds nuw i16, ptr %array, i64 %iv
+  %data = load i16, ptr %st.addr, align 2
+  store i16 0, ptr %st.addr, align 2
+  %ee.addr = getelementptr inbounds nuw i16, ptr %pred, i64 %iv
+  %ee.val = load i16, ptr %ee.addr, align 2
+  %ee.cond = icmp sgt i16 %ee.val, 500
+  br i1 %ee.cond, label %exit, label %for.inc, !dbg !81
+
+for.inc:
+  %rdx.next = add i16 %rdx, %data
+  %iv.next = add nuw nsw i64 %iv, 1
+  %counted.cond = icmp eq i64 %iv.next, 20
+  br i1 %counted.cond, label %exit, label %for.body, !dbg !81
+
+exit:
+  %res = phi i16 [ 0, %for.body ], [ %rdx.next, %for.inc ]
+  ret i16 %res
+}
+
+;; The conditional induction %idx makes the latch load from %b a compressed
+;; access.
+define void @uncountable_exit_with_conditional_induction(ptr noalias %a, ptr noalias %b, ptr noalias %c, ptr align 4 dereferenceable(80) %pred) {
+; CHECK-DEBUG-LABEL: LV: Checking a loop in 'uncountable_exit_with_conditional_induction'
+; CHECK-DEBUG:       LV: Loop passed LoopVectorizationLegality checks!
+; CHECK-DEBUG:       LV: Not vectorizing: Early exit loop with side effects contains unsupported reductions, inductions or recurrences.
+; CHECK-REMARK:      remark: <unknown>:0:0: loop not vectorized: Early exit loop with side effects contains unsupported reductions, inductions or recurrences
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %idx = phi i64 [ 0, %entry ], [ %idx.next, %loop.latch ]
+  %ee.addr = getelementptr inbounds nuw i32, ptr %pred, i64 %iv
+  %ee.val = load i32, ptr %ee.addr, align 4
+  %ee.cond = icmp sgt i32 %ee.val, 500
+  br i1 %ee.cond, label %exit, label %if.check
+
+if.check:
+  %c.addr = getelementptr inbounds nuw i32, ptr %c, i64 %iv
+  %c.val = load i32, ptr %c.addr, align 4
+  %c.cond = icmp ne i32 %c.val, 0
+  br i1 %c.cond, label %if.then, label %loop.latch
+
+if.then:
+  %idx.inc = add nsw i64 %idx, 1
+  br label %loop.latch
+
+loop.latch:
+  %idx.next = phi i64 [ %idx.inc, %if.then ], [ %idx, %if.check ]
+  %b.addr = getelementptr inbounds i32, ptr %b, i64 %idx
+  %b.val = load i32, ptr %b.addr, align 4
+  %a.addr = getelementptr inbounds nuw i32, ptr %a, i64 %iv
+  store i32 %b.val, ptr %a.addr, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %counted.cond = icmp eq i64 %iv.next, 20
+  br i1 %counted.cond, label %exit, label %loop.header
+
+exit:
+  ret void
+}
+
 declare void @init_mem(ptr, i64);
 declare i64 @get_an_unknown_offset();
 
@@ -1236,4 +1347,6 @@ declare i64 @get_an_unknown_offset();
 !77 = !DILocation(line: 340, column: 3, scope: !76)
 !78 = distinct !DISubprogram(name: "uncountable_exit_with_extra_induction", scope: !2, file: !2, line: 350, type: !3, isLocal: false, isDefinition: true, scopeLine: 350, flags: DIFlagPrototyped, isOptimized: true, unit: !1000, retainedNodes: !4)
 !79 = !DILocation(line: 350, column: 3, scope: !78)
+!80 = distinct !DISubprogram(name: "uncountable_exit_with_reduction_phi_before_iv", scope: !2, file: !2, line: 360, type: !3, isLocal: false, isDefinition: true, scopeLine: 360, flags: DIFlagPrototyped, isOptimized: true, unit: !1000, retainedNodes: !4)
+!81 = !DILocation(line: 360, column: 3, scope: !80)
 !1000 = distinct !DICompileUnit(language: DW_LANG_C99, producer: "clang", file: !2, isOptimized: true, flags: "-O2", splitDebugFilename: "abc.debug", emissionKind: 2)

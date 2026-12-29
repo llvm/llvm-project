@@ -26,6 +26,7 @@
 #include "llvm/Support/Error.h"
 #include "llvm/Target/CGPassBuilderOption.h"
 #include "llvm/Target/TargetMachine.h"
+#include "llvm/Transforms/Scalar/LoopPassManager.h"
 #include <cassert>
 #include <utility>
 
@@ -37,13 +38,6 @@ namespace llvm {
   struct PASS_NAME : public OptionalPassInfoMixin<PASS_NAME> {                 \
     template <typename... Ts> PASS_NAME(Ts &&...) {}                           \
     PreservedAnalyses run(Function &, FunctionAnalysisManager &) {             \
-      return PreservedAnalyses::all();                                         \
-    }                                                                          \
-  };
-#define DUMMY_MACHINE_MODULE_PASS(NAME, PASS_NAME)                             \
-  struct PASS_NAME : public OptionalPassInfoMixin<PASS_NAME> {                 \
-    template <typename... Ts> PASS_NAME(Ts &&...) {}                           \
-    PreservedAnalyses run(Module &, ModuleAnalysisManager &) {                 \
       return PreservedAnalyses::all();                                         \
     }                                                                          \
   };
@@ -114,6 +108,12 @@ protected:
       std::declval<MachineFunctionAnalysisManager &>()));
 
   template <typename PassT>
+  using is_loop_pass_t = decltype(std::declval<PassT &>().run(
+      std::declval<Loop &>(), std::declval<LoopAnalysisManager &>(),
+      std::declval<LoopStandardAnalysisResults &>(),
+      std::declval<LPMUpdater &>()));
+
+  template <typename PassT>
   void addFunctionPass(PassT &&Pass, PassManagerWrapper &PMW,
                        bool Force = false, StringRef Name = PassT::name()) {
     static_assert(is_detected<is_function_pass_t, PassT>::value &&
@@ -148,6 +148,16 @@ protected:
     PMW.MFPM.addPass(std::forward<PassT>(Pass));
     for (auto &C : AfterCallbacks)
       C(Name, PMW.MFPM);
+  }
+
+  template <typename PassT>
+  void addLoopPass(PassT &&Pass, LoopPassManager &LPM, bool Force = false,
+                   StringRef Name = PassT::name()) {
+    static_assert(is_detected<is_loop_pass_t, PassT>::value &&
+                  "Only loop passes are supported.");
+    if (!Force && !runBeforeAdding(Name))
+      return;
+    LPM.addPass(std::forward<PassT>(Pass));
   }
 
   void flushFPMsToMPM(PassManagerWrapper &PMW,
@@ -371,11 +381,9 @@ protected:
   void addRegAllocPass(PassManagerWrapper &PMW, bool Optimized);
 
   /// Add core register allocator passes which do the actual register assignment
-  /// and rewriting. addRegAssignAndRewriteOptimized should return true if any
-  /// passes were added.
+  /// and rewriting.
   virtual Error addRegAssignAndRewriteFast(PassManagerWrapper &PMW);
-  virtual Expected<bool>
-  addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW);
+  virtual Error addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW);
 
   /// Allow the target to disable a specific pass by default.
   /// Backend can declare unwanted passes in constructor.
@@ -396,6 +404,16 @@ protected:
           }
         });
   }
+
+  virtual Error buildPipelineImpl(PassManagerWrapper &PMW,
+                                  ModuleAnalysisManager &MAM,
+                                  raw_pwrite_stream &Out,
+                                  raw_pwrite_stream *DwoOut,
+                                  CodeGenFileType FileType, MCContext &Ctx);
+
+  Error registerAsmPrinter(ModuleAnalysisManager &MAM, raw_pwrite_stream &Out,
+                           raw_pwrite_stream *DwoOut, CodeGenFileType FileType,
+                           MCContext &Ctx);
 
 private:
   bool runBeforeAdding(StringRef Name) {

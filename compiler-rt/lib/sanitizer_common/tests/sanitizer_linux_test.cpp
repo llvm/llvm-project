@@ -241,14 +241,6 @@ TEST(SanitizerCommon, LibraryNameIs) {
     }
 }
 
-#  if defined(__mips64)
-// Effectively, this is a test for ThreadDescriptorSize() which is used to
-// compute ThreadSelf().
-TEST(SanitizerLinux, ThreadSelfTest) {
-  ASSERT_EQ(pthread_self(), ThreadSelf());
-}
-#  endif
-
 TEST(SanitizerCommon, StartSubprocessTest) {
   int pipe_fds[2];
   ASSERT_EQ(0, pipe(pipe_fds));

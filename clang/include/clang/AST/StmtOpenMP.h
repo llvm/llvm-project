@@ -2822,6 +2822,55 @@ public:
   }
 };
 
+/// This represents '#pragma omp taskgraph' directive.
+/// Available with OpenMP 6.0.
+///
+/// \code
+/// #pragma omp taskgraph
+/// \endcode
+///
+class OMPTaskgraphDirective final : public OMPExecutableDirective {
+  friend class ASTStmtReader;
+  friend class OMPExecutableDirective;
+  /// Build directive with the given start and end location.
+  ///
+  /// \param StartLoc Starting location of the directive kind.
+  /// \param EndLoc Ending location of the directive.
+  ///
+  OMPTaskgraphDirective(SourceLocation StartLoc, SourceLocation EndLoc)
+      : OMPExecutableDirective(OMPTaskgraphDirectiveClass,
+                               llvm::omp::OMPD_taskgraph, StartLoc, EndLoc) {}
+
+  /// Build an empty directive.
+  ///
+  explicit OMPTaskgraphDirective()
+      : OMPExecutableDirective(OMPTaskgraphDirectiveClass,
+                               llvm::omp::OMPD_taskgraph, SourceLocation(),
+                               SourceLocation()) {}
+
+public:
+  /// Creates directive.
+  ///
+  /// \param C AST context.
+  /// \param StartLoc Starting location of the directive kind.
+  /// \param EndLoc Ending Location of the directive.
+  ///
+  static OMPTaskgraphDirective *
+  Create(const ASTContext &C, SourceLocation StartLoc, SourceLocation EndLoc,
+         ArrayRef<OMPClause *> Clauses, Stmt *AssociatedStmt);
+
+  /// Creates an empty directive.
+  ///
+  /// \param C AST context.
+  ///
+  static OMPTaskgraphDirective *CreateEmpty(const ASTContext &C,
+                                            unsigned NumClauses, EmptyShell);
+
+  static bool classof(const Stmt *T) {
+    return T->getStmtClass() == OMPTaskgraphDirectiveClass;
+  }
+};
+
 /// This represents '#pragma omp taskgroup' directive.
 ///
 /// \code
@@ -6630,21 +6679,36 @@ class OMPMetaDirective final : public OMPExecutableDirective {
   /// directive has no 'otherwise' clause.
   bool HasImplicitOtherwise = false;
 
+  /// True if the last child is the statement run by the variants without an
+  /// associated statement. Children: 2 * NumVariants + HasSharedStmt.
+  bool HasSharedStmt = false;
+
+  /// Number of OpenMP constructs that enclose the directive.
+  unsigned NumConstructTraits = 0;
+
   OMPMetaDirective(SourceLocation StartLoc, SourceLocation EndLoc)
       : OMPExecutableDirective(OMPMetaDirectiveClass,
                                llvm::omp::OMPD_metadirective, StartLoc,
                                EndLoc) {}
 
-  /// Layout: the children hold the variants, then their conditions; the
-  /// trait infos follow the children.
-  static size_t getTraitInfosOffset(unsigned NumVariants) {
+  /// Layout: the children (variants, conditions, then the shared statement if
+  /// any), the trait infos, then the OpenMP constructs that enclose the
+  /// directive.
+  static size_t getTraitInfosOffset(unsigned NumVariants, bool HasSharedStmt) {
     return llvm::alignTo(OMPChildren::size(/*NumClauses=*/0,
                                            /*HasAssociatedStmt=*/false,
-                                           2 * NumVariants),
+                                           2 * NumVariants + HasSharedStmt),
                          alignof(OMPTraitInfo *));
   }
+  static size_t getConstructTraitsOffset(unsigned NumVariants,
+                                         bool HasSharedStmt) {
+    return llvm::alignTo(getTraitInfosOffset(NumVariants, HasSharedStmt) +
+                             NumVariants * sizeof(OMPTraitInfo *),
+                         alignof(llvm::omp::TraitProperty));
+  }
   static OMPMetaDirective *allocate(const ASTContext &C, unsigned NumVariants,
-                                    SourceLocation StartLoc,
+                                    unsigned NumConstructTraits,
+                                    bool HasSharedStmt, SourceLocation StartLoc,
                                     SourceLocation EndLoc);
 
   MutableArrayRef<Stmt *> getTrailingVariants() {
@@ -6658,7 +6722,7 @@ class OMPMetaDirective final : public OMPExecutableDirective {
   MutableArrayRef<OMPTraitInfo *> getTrailingTraitInfos() {
     return {reinterpret_cast<OMPTraitInfo **>(
                 reinterpret_cast<char *>(Data) +
-                getTraitInfosOffset(getNumVariants())),
+                getTraitInfosOffset(getNumVariants(), HasSharedStmt)),
             getNumVariants()};
   }
   ArrayRef<Stmt *> getTrailingVariants() const {
@@ -6667,8 +6731,17 @@ class OMPMetaDirective final : public OMPExecutableDirective {
   ArrayRef<Expr *> getTrailingConditions() const {
     return const_cast<OMPMetaDirective *>(this)->getTrailingConditions();
   }
+  MutableArrayRef<llvm::omp::TraitProperty> getTrailingConstructTraits() {
+    return {reinterpret_cast<llvm::omp::TraitProperty *>(
+                reinterpret_cast<char *>(Data) +
+                getConstructTraitsOffset(getNumVariants(), HasSharedStmt)),
+            NumConstructTraits};
+  }
   ArrayRef<OMPTraitInfo *> getTrailingTraitInfos() const {
     return const_cast<OMPMetaDirective *>(this)->getTrailingTraitInfos();
+  }
+  ArrayRef<llvm::omp::TraitProperty> getTrailingConstructTraits() const {
+    return const_cast<OMPMetaDirective *>(this)->getTrailingConstructTraits();
   }
 
   void setHasImplicitOtherwise(bool V) { HasImplicitOtherwise = V; }
@@ -6677,9 +6750,12 @@ public:
   static OMPMetaDirective *
   Create(const ASTContext &C, SourceLocation StartLoc, SourceLocation EndLoc,
          ArrayRef<Stmt *> Variants, ArrayRef<Expr *> Conditions,
-         ArrayRef<OMPTraitInfo *> TraitInfos, bool HasImplicitOtherwise);
+         ArrayRef<OMPTraitInfo *> TraitInfos, bool HasImplicitOtherwise,
+         ArrayRef<llvm::omp::TraitProperty> ConstructTraits, Stmt *SharedStmt);
   static OMPMetaDirective *CreateEmpty(const ASTContext &C,
-                                       unsigned NumVariants, EmptyShell);
+                                       unsigned NumVariants,
+                                       unsigned NumConstructTraits,
+                                       bool HasSharedStmt, EmptyShell);
 
   unsigned getNumVariants() const { return Data->getChildren().size() / 2; }
   bool hasImplicitOtherwise() const { return HasImplicitOtherwise; }
@@ -6687,6 +6763,14 @@ public:
   ArrayRef<Expr *> conditions() const { return getTrailingConditions(); }
   ArrayRef<OMPTraitInfo *> traitInfos() const {
     return getTrailingTraitInfos();
+  }
+  ArrayRef<llvm::omp::TraitProperty> constructTraits() const {
+    return getTrailingConstructTraits();
+  }
+  /// The statement run by the variants without an associated statement, or
+  /// null.
+  Stmt *getSharedStmt() const {
+    return HasSharedStmt ? Data->getChildren().back() : nullptr;
   }
 
   child_range children() {
@@ -6776,6 +6860,8 @@ public:
 class OMPTeamsGenericLoopDirective final : public OMPLoopDirective {
   friend class ASTStmtReader;
   friend class OMPExecutableDirective;
+  /// true if loop directive's associated loop can be a parallel for.
+  bool CanBeParallelFor = false;
   /// Build directive with the given start and end location.
   ///
   /// \param StartLoc Starting location of the directive kind.
@@ -6797,6 +6883,9 @@ class OMPTeamsGenericLoopDirective final : public OMPLoopDirective {
                          llvm::omp::OMPD_teams_loop, SourceLocation(),
                          SourceLocation(), CollapsedNum) {}
 
+  /// Set whether associated loop can be a parallel for.
+  void setCanBeParallelFor(bool ParFor) { CanBeParallelFor = ParFor; }
+
 public:
   /// Creates directive with a list of \p Clauses.
   ///
@@ -6811,7 +6900,7 @@ public:
   static OMPTeamsGenericLoopDirective *
   Create(const ASTContext &C, SourceLocation StartLoc, SourceLocation EndLoc,
          unsigned CollapsedNum, ArrayRef<OMPClause *> Clauses,
-         Stmt *AssociatedStmt, const HelperExprs &Exprs);
+         Stmt *AssociatedStmt, const HelperExprs &Exprs, bool CanBeParallelFor);
 
   /// Creates an empty directive with the place
   /// for \a NumClauses clauses.
@@ -6824,6 +6913,10 @@ public:
                                                    unsigned NumClauses,
                                                    unsigned CollapsedNum,
                                                    EmptyShell);
+
+  /// Return true if current loop directive's associated loop can be a
+  /// parallel for.
+  bool canBeParallelFor() const { return CanBeParallelFor; }
 
   static bool classof(const Stmt *T) {
     return T->getStmtClass() == OMPTeamsGenericLoopDirectiveClass;

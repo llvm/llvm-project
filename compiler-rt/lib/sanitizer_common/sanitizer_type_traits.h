@@ -98,10 +98,6 @@ struct integral_constant {
   constexpr value_type operator()() const { return value; }
 };
 
-#ifndef __has_builtin
-#  define __has_builtin(x) 0
-#endif
-
 #if __has_builtin(__is_trivially_destructible)
 
 template <class T>

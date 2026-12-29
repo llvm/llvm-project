@@ -20,6 +20,7 @@
 #include "clang/Serialization/ObjectFilePCHContainerReader.h"
 #include "llvm/ADT/IntrusiveRefCntPtr.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/Config/llvm-config.h"
 #include "llvm/Option/Option.h"
 #include "llvm/Support/AdvisoryLock.h"
 #include "llvm/Support/CrashRecoveryContext.h"
@@ -621,9 +622,13 @@ struct AsyncModuleCompile : PPCallbacks {
 
     auto Lock = ModCache.getLock(ModuleFileName);
     bool Owned;
-    llvm::Error LockErr = Lock->tryLock().moveInto(Owned);
+    if (llvm::Error LockErr = Lock->tryLock().moveInto(Owned)) {
+      // Locks are only an optimization. Let the regular scan deal with this.
+      llvm::consumeError(std::move(LockErr));
+      return;
+    }
     // Someone else is building the PCM right now.
-    if (!LockErr && !Owned)
+    if (!Owned)
       return;
     // We should build the PCM.
     IntrusiveRefCntPtr<llvm::vfs::FileSystem> VFS =
@@ -1029,7 +1034,7 @@ public:
     auto &CI = *CIPtr;
 
     std::optional<AsyncModuleCompiles> AsyncCompiles;
-    if (Worker.Service.getOpts().AsyncScanModules) {
+    if (LLVM_ENABLE_THREADS && Worker.Service.getOpts().AsyncScanModules) {
       AsyncCompiles.emplace();
       if (!prescanModulesAsync(*AsyncCompiles, Controller))
         return nullptr;

@@ -126,8 +126,9 @@ endmacro()
 # Wire build-order dependencies on flang for targets that invoke it. This
 # allows us to configure the runtimes without first building flang. Attaches the
 # flang dependency to the main build target, any fortran module file builds,
-# like 'install-libomp-mod' or `install-flang-rt-mod', and the check targets
-# whose tests build those modules or compile Fortran.
+# like 'install-libomp-mod' or `install-flang-rt-mod', and the test targets
+# that build those modules or compile Fortran, like 'check-flang-rt' or
+# 'runtimes-test-depends'.
 function(add_flang_mod_deps build_target)
   if(NOT TARGET flang)
     return ()
@@ -138,7 +139,8 @@ function(add_flang_mod_deps build_target)
   endif()
   foreach(tgt IN LISTS ARGN)
     if(tgt MATCHES "-mod($|-)" OR
-       tgt MATCHES "check-(flang-rt|openmp|offload)($|-)")
+       tgt MATCHES "check-(flang-rt|openmp|offload)($|-)" OR
+       tgt MATCHES "^runtimes-test-depends($|-)")
       if(TARGET ${tgt})
         add_dependencies(${tgt} flang)
       endif()
@@ -640,9 +642,9 @@ if(build_runtimes)
     endif()
   endif()
   if("compiler-rt" IN_LIST LLVM_ENABLE_RUNTIMES)
-    # Tools needed by build_symbolizer.sh.
+    # Tools needed to build the internal symbolizer.
     if (COMPILER_RT_ENABLE_INTERNAL_SYMBOLIZER)
-      foreach(dep clang llvm-tblgen opt llvm-ar llvm-link)
+      foreach(dep clang lld llvm-tblgen opt llvm-ar llvm-link llvm-objcopy)
         if(TARGET ${dep})
           list(APPEND extra_deps ${dep})
         endif()
@@ -667,6 +669,10 @@ if(build_runtimes)
       # The offload lit tests link their programs via clang-linker-wrapper.
       if(TARGET clang-linker-wrapper)
         list(APPEND extra_deps clang-linker-wrapper)
+      endif()
+      # The OpenACC tests currently wrap device images using llvm-offload-wrapper.
+      if(TARGET llvm-offload-wrapper)
+        list(APPEND extra_deps llvm-offload-wrapper)
       endif()
     endif()
   endif()

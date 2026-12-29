@@ -53,6 +53,7 @@
 #include "llvm/ADT/StableHashing.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/DynamicLibrary.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/Threading.h"
@@ -432,7 +433,13 @@ public:
 
   /// The pool for strings handed out through the SB API that belong to this
   /// debugger.
-  StringPoolRef GetStringPool() const { return m_string_pool; }
+  StringPoolRef GetStringPool() const {
+#if LLVM_ADDRESS_SANITIZER_BUILD
+    return StringPoolRef(*m_debugger_string_pool);
+#else
+    return StringPool::GetSystemPool();
+#endif
+  }
 
   bool GetShowInlineDiagnostics() const;
 
@@ -712,7 +719,6 @@ protected:
   friend class CommandInterpreter;
   friend class REPL;
   friend class Progress;
-  friend class ProgressManager;
   friend class Statusline;
 
   /// Report progress events.
@@ -855,7 +861,12 @@ protected:
   llvm::StringMap<std::weak_ptr<LogHandler>> m_stream_handlers;
   std::shared_ptr<CallbackLogHandler> m_callback_handler_sp;
   const std::string m_instance_name;
-  StringPoolRef m_string_pool;
+#if LLVM_ADDRESS_SANITIZER_BUILD
+  /// Only ASan builds free a debugger's strings with it, to catch clients that
+  /// hold on to them.
+  std::unique_ptr<StringPool> m_debugger_string_pool =
+      std::make_unique<StringPool>();
+#endif
   static LoadPluginCallbackType g_load_plugin_callback;
   typedef std::vector<llvm::sys::DynamicLibrary> LoadedPluginsList;
   LoadedPluginsList m_loaded_plugins;
@@ -865,6 +876,7 @@ protected:
   Broadcaster m_broadcaster;      ///< Public Debugger event broadcaster.
   lldb::ListenerSP m_forward_listener_sp;
   llvm::once_flag m_clear_once;
+  std::atomic<bool> m_cleared_script_interpreters = false;
   lldb::TargetSP m_dummy_target_sp;
 
   /// Bookkeeping for command line progress events.

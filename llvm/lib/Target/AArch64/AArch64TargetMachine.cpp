@@ -78,6 +78,7 @@ LLVMInitializeAArch64Target() {
   initializeAArch64BranchTargetsLegacyPass(PR);
   initializeAArch64CollectLOHLegacyPass(PR);
   initializeAArch64CompressJumpTablesLegacyPass(PR);
+  initializeAArch64WinCFILegacyPass(PR);
   initializeAArch64ConditionalComparesLegacyPass(PR);
   initializeAArch64ConditionOptimizerLegacyPass(PR);
   initializeAArch64DeadRegisterDefinitionsLegacyPass(PR);
@@ -152,13 +153,16 @@ static StringRef computeDefaultCPU(const Triple &TT, StringRef CPU) {
 
 static Reloc::Model getEffectiveRelocModel(const Triple &TT,
                                            std::optional<Reloc::Model> RM) {
+  if (!RM)
+    return TT.getDefaultRelocModel();
+
   // AArch64 Darwin, Windows and UEFI are always PIC.
   if (TT.isOSDarwin() || TT.isOSWindowsOrUEFI())
     return Reloc::PIC_;
   // On ELF platforms the default static relocation model has a smart enough
   // linker to cope with referencing external symbols defined in a shared
   // library. Hence DynamicNoPIC doesn't need to be promoted to PIC.
-  if (!RM || *RM == Reloc::DynamicNoPIC)
+  if (*RM == Reloc::DynamicNoPIC)
     return Reloc::Static;
   return *RM;
 }
@@ -453,7 +457,7 @@ public:
   void addPreEmitPass() override;
   void addPostBBSections() override;
   void addPreEmitPass2() override;
-  bool addRegAssignAndRewriteOptimized() override;
+  void addRegAssignAndRewriteOptimized() override;
 
   std::unique_ptr<CSEConfigBase> getCSEConfig() const override;
 };
@@ -812,11 +816,13 @@ void AArch64PassConfig::addPreEmitPass2() {
   // SVE bundles move prefixes with destructive operations. BLR_RVMARKER pseudo
   // instructions are lowered to bundles as well.
   addPass(createUnpackMachineBundlesLegacy(nullptr));
+  if (TM->getTargetTriple().isOSWindows())
+    addPass(createAArch64WinCFIPass());
 }
 
-bool AArch64PassConfig::addRegAssignAndRewriteOptimized() {
+void AArch64PassConfig::addRegAssignAndRewriteOptimized() {
   addPass(createAArch64PostCoalescerPass());
-  return TargetPassConfig::addRegAssignAndRewriteOptimized();
+  TargetPassConfig::addRegAssignAndRewriteOptimized();
 }
 
 MachineFunctionInfo *AArch64TargetMachine::createMachineFunctionInfo(
