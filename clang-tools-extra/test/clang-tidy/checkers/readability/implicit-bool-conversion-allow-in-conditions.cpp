@@ -185,6 +185,31 @@ void implicitConversionIntOrPtrToBoolInOtherPartsOfConditionalsIsNotIgnored() {
   }
 }
 
+void implicitConversionIntOrPtrToBoolInConditionalsFurtherOutsideIsNotIgnored() {
+  // The structure here is 'if statement' --condition--> 'ternary expr'
+  // --2nd-operand--> undesired implicit conversion.
+  //
+  // Thus, on one hand it is an 'OtherParts' kind of test, but going further, we
+  // wish to test that the *outer* context (which is one of the "allowed" ones)
+  // does not silence the diagnostic.
+
+  bool b = false, c = true;
+
+  // FIXME: these should be warned regardless of the 'Allow*Conditions' options.
+
+  {
+    int i = 0;
+    if (b ? !i : c) {}
+    // CHECK-MESSAGES-PTR: :[[@LINE-1]]:14: warning: implicit conversion 'int' -> 'bool'
+  }
+
+  {
+    Struct *ps = nullptr;
+    if (b ? !ps : c) {}
+    // CHECK-MESSAGES-INT: :[[@LINE-1]]:14: warning: implicit conversion 'Struct *' -> 'bool'
+  }
+}
+
 void regularImplicitConversionPointerToBoolIsNotIgnored() {
   int* pointer = nullptr;
   functionTaking<bool>(pointer);
