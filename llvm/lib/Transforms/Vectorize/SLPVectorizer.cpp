@@ -442,8 +442,9 @@ public:
 
   /// Returns the type/is-signed info for the root node in the graph without
   /// casting.
-  std::optional<std::pair<Type *, bool>> getRootNodeTypeWithNoCast() const {
-    return Candidate.getRootNodeTypeWithNoCast();
+  std::optional<std::pair<Type *, bool>>
+  getCurrentRootNodeTypeWithNoCast() const {
+    return Candidate.getCurrentRootNodeTypeWithNoCast();
   }
 
   /// Returns reduction type after minbitdth analysis.
@@ -494,7 +495,9 @@ public:
     Candidate.clear();
   }
 
-  unsigned getTreeSize() const { return Candidate.VectorizableTree.size(); }
+  unsigned getCurrentTreeSize() const {
+    return Candidate.VectorizableTree.size();
+  }
 
   /// Returns the size of the current tree, stopping at gathers
   /// For instance, even though we continue adding tree entries after
@@ -534,10 +537,12 @@ public:
   }
 
   /// Returns the base graph size, before any transformations.
-  unsigned getCanonicalGraphSize() const { return Candidate.BaseGraphSize; }
+  unsigned getCurrentCanonicalGraphSize() const {
+    return Candidate.BaseGraphSize;
+  }
 
   /// Number of tree entries that form the splat gather subtrees.
-  unsigned getNumSplatSubtreeEntries() const {
+  unsigned getCurrentNumSplatSubtreeEntries() const {
     return Candidate.NumCanonicalSplatSubtreeEntries;
   }
 
@@ -703,7 +708,7 @@ public:
   /// It may happen, if all gather nodes are loads and they cannot be
   /// "clusterized". In this case even subgraphs cannot be vectorized more
   /// effectively than the base graph.
-  bool isTreeNotExtendable() const;
+  bool isCurrentTreeNotExtendable() const;
 
   bool isStridedLoad(ArrayRef<Value *> PointerOps, Type *ScalarTy,
                      Align Alignment, const int64_t Diff,
@@ -4041,7 +4046,8 @@ private:
 
     /// Returns the type/is-signed info for the root node in the graph without
     /// casting.
-    std::optional<std::pair<Type *, bool>> getRootNodeTypeWithNoCast() const {
+    std::optional<std::pair<Type *, bool>>
+    getCurrentRootNodeTypeWithNoCast() const {
       const TreeEntry &Root = getRootNode();
       if (Root.State != TreeEntry::Vectorize || Root.isAltShuffle() ||
           !Root.Scalars.front()->getType()->isIntegerTy())
@@ -10695,7 +10701,7 @@ bool BoUpSLP::tryToFindDuplicates(SmallVectorImpl<Value *> &VL,
     }
     InstructionCost CostDiff = UniquesCost - InsertsCost;
     if (CostDiff < TTI::TCC_Expensive ||
-        (getTreeSize() == 0 && Candidate.isReductionTree() &&
+        (getCurrentTreeSize() == 0 && Candidate.isReductionTree() &&
          CostDiff == TTI::TCC_Expensive))
       return std::make_pair(S && (!S.isAltShuffle() || !BuildGatherOnly),
                             false);
@@ -16407,10 +16413,11 @@ void BoUpSLP::transformNodes() {
       return;
 
     if (Candidate.getRootNode().isNonPowOf2Vec() &&
-        getCanonicalGraphSize() != getTreeSize() &&
-        Candidate.isReductionTree() && getCanonicalGraphSize() <= SmallTree &&
+        getCurrentCanonicalGraphSize() != getCurrentTreeSize() &&
+        Candidate.isReductionTree() &&
+        getCurrentCanonicalGraphSize() <= SmallTree &&
         count_if(ArrayRef(Candidate.VectorizableTree)
-                     .drop_front(getCanonicalGraphSize()),
+                     .drop_front(getCurrentCanonicalGraphSize()),
                  [](const std::unique_ptr<TreeEntry> &TE) {
                    return TE->isGather() && TE->hasState() &&
                           TE->getOpcode() == Instruction::Load &&
@@ -20144,13 +20151,13 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
   return true;
 }
 
-bool BoUpSLP::isTreeNotExtendable() const {
-  if (getCanonicalGraphSize() != getTreeSize()) {
+bool BoUpSLP::isCurrentTreeNotExtendable() const {
+  if (getCurrentCanonicalGraphSize() != getCurrentTreeSize()) {
     constexpr unsigned SmallTree = 3;
     if (Candidate.getRootNode().isNonPowOf2Vec() &&
-        getCanonicalGraphSize() <= SmallTree &&
+        getCurrentCanonicalGraphSize() <= SmallTree &&
         count_if(ArrayRef(Candidate.VectorizableTree)
-                     .drop_front(getCanonicalGraphSize()),
+                     .drop_front(getCurrentCanonicalGraphSize()),
                  [](const std::unique_ptr<TreeEntry> &TE) {
                    return TE->isGather() && TE->hasState() &&
                           TE->getOpcode() == Instruction::Load &&
@@ -20160,7 +20167,7 @@ bool BoUpSLP::isTreeNotExtendable() const {
     return false;
   }
   bool Res = false;
-  for (unsigned Idx : seq<unsigned>(getTreeSize())) {
+  for (unsigned Idx : seq<unsigned>(getCurrentTreeSize())) {
     TreeEntry &E = *Candidate.VectorizableTree[Idx];
     if (E.State == TreeEntry::SplitVectorize)
       return false;
@@ -33007,7 +33014,7 @@ std::optional<bool> SLPVectorizerPass::vectorizeStoreChainImpl(
     if (R.isGathered(Chain.front()) ||
         R.isNotScheduled(cast<StoreInst>(Chain.front())->getValueOperand()))
       return std::nullopt;
-    Size = R.getCanonicalGraphSize();
+    Size = R.getCurrentCanonicalGraphSize();
     return false;
   }
   if (R.isProfitableToReorder()) {
@@ -33022,7 +33029,8 @@ std::optional<bool> SLPVectorizerPass::vectorizeStoreChainImpl(
   InstructionCost TreeCost = R.calculateTreeCostAndTrimNonProfitable();
   R.buildExternalUses();
 
-  Size = R.getCanonicalGraphSize() - R.getNumSplatSubtreeEntries();
+  Size =
+      R.getCurrentCanonicalGraphSize() - R.getCurrentNumSplatSubtreeEntries();
   if (S && S.getOpcode() == Instruction::Load)
     Size = 2; // cut off masked gather small trees
   InstructionCost Cost = R.getTreeCost(TreeCost);
@@ -33068,7 +33076,7 @@ std::optional<bool> SLPVectorizerPass::vectorizeStoreChainImpl(
                                         cast<StoreInst>(Chain[0]))
                      << "Stores SLP vectorized with cost " << NV("Cost", Cost)
                      << " and with tree size "
-                     << NV("TreeSize", R.getTreeSize()));
+                     << NV("TreeSize", R.getCurrentTreeSize()));
 
     R.vectorizeTree();
     return true;
@@ -34147,7 +34155,7 @@ bool SLPVectorizerPass::tryToVectorizeList(ArrayRef<Value *> VL, BoUpSLP &R,
 
       R.buildTree(Ops);
       if (R.isTreeTinyAndNotFullyVectorizable()) {
-        RejectedTreesSize += R.getTreeSize();
+        RejectedTreesSize += R.getCurrentTreeSize();
         R.analyzedBundle(Ops);
         if (StandaloneSeeds)
           I += ActualVF - 1;
@@ -34175,7 +34183,7 @@ bool SLPVectorizerPass::tryToVectorizeList(ArrayRef<Value *> VL, BoUpSLP &R,
                                             cast<Instruction>(Ops[0]))
                          << "SLP vectorized with cost " << ore::NV("Cost", Cost)
                          << " and with tree size "
-                         << ore::NV("TreeSize", R.getTreeSize()));
+                         << ore::NV("TreeSize", R.getCurrentTreeSize()));
 
         R.vectorizeTree();
         // Move to the next bundle. The skipped dependent seeds are fed by the
@@ -34185,7 +34193,7 @@ bool SLPVectorizerPass::tryToVectorizeList(ArrayRef<Value *> VL, BoUpSLP &R,
         I = FirstSkipped.value_or(NextInst) - 1;
         Changed = true;
       } else {
-        RejectedTreesSize += R.getTreeSize();
+        RejectedTreesSize += R.getCurrentTreeSize();
         R.analyzedBundle(Ops);
         if (StandaloneSeeds)
           I += ActualVF - 1;
@@ -36436,7 +36444,7 @@ public:
       unsigned LastRejectedTreeSize = 1;
       unsigned NonPowerOf2RejectedSize = 0;
       auto RejectTree = [&]() {
-        LastRejectedTreeSize = V.getTreeSize();
+        LastRejectedTreeSize = V.getCurrentTreeSize();
         const unsigned Size = ReduxWidth * LastRejectedTreeSize;
         ReductionBudget -= std::min(ReductionBudget, Size);
         ReductionBudget = std::max(ReductionBudget, MinReductionTreeSize);
@@ -36632,7 +36640,7 @@ public:
           if (!AdjustReducedVals()) {
             MarkAnalyzedVals(VL);
             unsigned Offset = Pos == Start ? Pos : Pos - 1;
-            if (ReduxWidth > ReductionLimit && V.isTreeNotExtendable()) {
+            if (ReduxWidth > ReductionLimit && V.isCurrentTreeNotExtendable()) {
               // Add subvectors of VL to the list of the analyzed values.
               for (unsigned VF = getFloorFullVectorNumberOfElements(
                        TTI, VL.front()->getType(), ReduxWidth - 1,
@@ -36641,7 +36649,7 @@ public:
                    VF = getFloorFullVectorNumberOfElements(
                        TTI, VL.front()->getType(), VF - 1, Opts.slp_revec)) {
                 if (has_single_bit(VF) &&
-                    V.getCanonicalGraphSize() != V.getTreeSize())
+                    V.getCurrentCanonicalGraphSize() != V.getCurrentTreeSize())
                   continue;
                 for (unsigned Idx : seq<unsigned>(ReduxWidth - VF))
                   IgnoredCandidates.insert(std::make_pair(Offset + Idx, VF));
@@ -36661,7 +36669,7 @@ public:
                                     ReducedValsToOps.at(VL[0]).front())
                  << "Vectorized horizontal reduction with cost "
                  << ore::NV("Cost", Cost) << " and with tree size "
-                 << ore::NV("TreeSize", V.getTreeSize());
+                 << ore::NV("TreeSize", V.getCurrentTreeSize());
         });
 
         Builder.setFastMathFlags(RdxFMF);
@@ -37200,7 +37208,7 @@ private:
       LLVM_DEBUG(dbgs() << "SLP: Found cost = " << Cost
                         << " for ordered reduction\n");
       if (Cost > -V.getCostThreshold() ||
-          (Cost == -V.getCostThreshold() && V.getTreeSize() > 1)) {
+          (Cost == -V.getCostThreshold() && V.getCurrentTreeSize() > 1)) {
         if (Cost.isValid())
           V.getORE()->emit([&]() {
             return OptimizationRemarkMissed(SV_NAME, "HorSLPNotBeneficial",
@@ -37221,7 +37229,7 @@ private:
                                   ReducedValsToOps.at(VL[0]).front())
                << "Vectorized ordered reduction with cost "
                << ore::NV("Cost", Cost) << " and with tree size "
-               << ore::NV("TreeSize", V.getTreeSize());
+               << ore::NV("TreeSize", V.getCurrentTreeSize());
       });
 
       Builder.setFastMathFlags(RdxFMF);
@@ -37700,8 +37708,9 @@ private:
             }
           } else {
             Type *RedTy = VectorTy->getElementType();
-            auto [RType, IsSigned] = R.getRootNodeTypeWithNoCast().value_or(
-                std::make_pair(RedTy, true));
+            auto [RType, IsSigned] =
+                R.getCurrentRootNodeTypeWithNoCast().value_or(
+                    std::make_pair(RedTy, true));
             if (BoolReduxWideTy) {
               auto *WideVecTy = cast<FixedVectorType>(
                   getWidenedType(BoolReduxWideTy, ReduxWidth));
@@ -37740,8 +37749,9 @@ private:
           }
         } else {
           Type *RedTy = VectorTy->getElementType();
-          auto [RType, IsSigned] = R.getRootNodeTypeWithNoCast().value_or(
-              std::make_pair(RedTy, true));
+          auto [RType, IsSigned] =
+              R.getCurrentRootNodeTypeWithNoCast().value_or(
+                  std::make_pair(RedTy, true));
           VectorType *RVecTy =
               cast<VectorType>(getWidenedType(RType, ReduxWidth));
           InstructionCost FMACost = InstructionCost::getInvalid();
@@ -37837,8 +37847,9 @@ private:
           // Check if the previous reduction already exists and account it as
           // series of operations + single reduction.
           Type *RedTy = VectorTy->getElementType();
-          auto [RType, IsSigned] = R.getRootNodeTypeWithNoCast().value_or(
-              std::make_pair(RedTy, true));
+          auto [RType, IsSigned] =
+              R.getCurrentRootNodeTypeWithNoCast().value_or(
+                  std::make_pair(RedTy, true));
           VectorType *RVecTy =
               cast<VectorType>(getWidenedType(RType, ReduxWidth));
           IntrinsicCostAttributes ICA(Id, RVecTy, {RVecTy, RVecTy}, FMF);
