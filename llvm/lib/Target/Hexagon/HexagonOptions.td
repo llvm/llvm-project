@@ -415,7 +415,196 @@ defm : BoolField<"hexagon-dfa-hazard-rec", "true",
 defm : BoolField<"hexagon-timing-class-latency", "false",
   "Enable timing class latency">;
 
-// TODO: Remove the old spellings after 2027-06.
+// HexagonGlobalSchedulerV2.cpp
+defm : BoolField<"hexagon-enable-global-sched", "false",
+  "Enable global scheduler optimizer">;
+defm : BoolField<"hexagon-enable-pullup-pred", "true",
+  "Use pullup predication">;
+defm : BoolField<"hexagon-enable-local-pullup", "true",
+  "Speculate local MIs in parent BUNDLEs">;
+defm : BoolField<"hexagon-enable-local-merge-packets", "true",
+  "Push down local MIs into the next packet">;
+defm : BoolField<"hexagon-post-sched-opt", "true",
+  "Optimize after global scheduling">;
+defm : BoolField<"hexagon-post-sched-packet", "true",
+  "Packetize unbundled MIs after global scheduling">;
+defm : BoolField<"hexagon-enable-pred-sched-bundle", "true",
+  "Put predicated instructions in bundle">;
+defm : BoolField<"hexagon-enable-spec-sched-bundle", "true",
+  "Put speculated instructions in bundle">;
+defm : BoolField<"hexagon-try-squeeze-bundle", "true",
+  "Try putting 5 instructions in bundle">;
+defm : OptionalBoolField<"hexagon-prevent-duplex-sep-v2",
+  "Prevent separation of duplex while pullup in global scheduler V2">;
+defm : BoolField<"hexagon-pull-unsafe-memops", "true",
+  "Pull up loads which have no memoperands">;
+defm : BoolField<"hexagon-verify-global-sched", "false",
+  "Run the machine verifier at several stages of global scheduler">;
+defm : BoolField<"hexagon-predicate-all-inst", "false",
+  "Try predicating all possible instructions.">;
+defm : BoolField<"hexagon-speculate-all-inst", "false",
+  "Try speculating all possible instructions.">;
+defm : ValueField<"hexagon-pullup-distance", "unsigned", "10",
+  "Maximum number of bundles to check for local pull-up">;
+defm : BoolField<"hexagon-enable-single-loop-superblock", "true",
+  "Enable superblocks consisting of single block loops.">;
+defm : BoolField<"hexagon-enable-hvx-local-pullup-load-bypass", "true",
+  "Enable the HVX local pull-up pass (load bypass only).">;
+defm : BoolField<"hexagon-enable-lcgp-for-load-bypass-only", "true",
+  "Enable the HVX last chance global pull-up for load-bypass-only">;
+defm : BoolField<"hexagon-enable-hvx-two-load-cur-bypass", "false",
+  "Enable the two-load .cur load-bypass case in local pull-up.">;
+defm : BoolField<"hexagon-enable-hvx-local-pullup", "true",
+  "Enable the HVX local pull-up pass.">;
+defm : BoolField<"hexagon-enable-hvx-local-pullup-innermost", "false",
+  "Enable the HVX local pull-up pass on single block innermost loops only.">;
+defm : BoolField<"hexagon-enable-hvx-sched-superblock", "true",
+  "Enable single block loops in superblocks and the HVX local pull-up pass.">;
+defm : BoolField<"hexagon-enable-hvx-lcgp", "true",
+  "Enable the HVX last chance global pull-up pass.">;
+defm : BoolField<"hexagon-enable-hvx-superblock-heuristic", "true",
+  "Run HVX scheduling only on blocks whose ratio of HVX instructions exceeds hexagon-hvx-sched-profit-ratio.">;
+defm : ValueField<"hexagon-hvx-sched-profit-ratio", "float", "0.80f",
+  "Ratio of HVX instruction/Total instructions for the profitability check.">;
+defm : BoolField<"hexagon-enable-hlx-load-store-pullup", "true",
+  "Pull up HLX .tmp load uses and .new HLX stores to remove the copies inserted by HLX load/store expansion">;
+defm : BoolField<"hexagon-enable-sparse-pullup", "true",
+  "Enable pullup to/from sparse packets">;
+defm : BoolField<"hexagon-enable-cluster-pullup", "true",
+  "Enable pullup for dependent instruction groups">;
+
+// HexagonGenInsert.cpp
+defm : OptionalValueField<"hexagon-insert-vreg-cutoff", "unsigned",
+  "Vreg# cutoff for insert generation.">;
+defm : ValueField<"hexagon-insert-dist-cutoff", "unsigned", "30",
+  "Vreg distance cutoff for insert generation.">;
+defm : ValueField<"hexagon-insert-max-orl", "unsigned", "4096",
+  "Maximum size of OrderedRegisterList">;
+defm : ValueField<"hexagon-insert-max-ifmap", "unsigned", "1024",
+  "Maximum size of IFMap">;
+defm : BoolField<"hexagon-insert-timing", "false",
+  "Enable timing of insert generation">;
+defm : BoolField<"hexagon-insert-timing-detail", "false",
+  "Enable detailed timing of insert generation">;
+defm : BoolField<"hexagon-insert-all0", "false", "">;
+defm : BoolField<"hexagon-insert-has0", "false", "">;
+defm : BoolField<"hexagon-insert-const", "false", "">;
+
+// HexagonLoopAlign.cpp
+defm : BoolField<"hexagon-enable-loop-align", "true",
+  "Enable Hexagon loop alignment pass">;
+defm : ValueField<"hexagon-hvx-loop-align-limit-ub", "uint32_t", "16",
+  "Set hexagon hvx loop upper bound align limit">;
+defm : ValueField<"hexagon-tiny-loop-align-limit-ub", "uint32_t", "16",
+  "Set hexagon tiny-core loop upper bound align limit">;
+defm : ValueField<"hexagon-loop-align-limit-ub", "uint32_t", "8",
+  "Set hexagon loop upper bound align limit">;
+defm : ValueField<"hexagon-loop-align-limit-lb", "uint32_t", "4",
+  "Set hexagon loop lower bound align limit">;
+defm : ValueField<"hexagon-loop-bundle-align-limit", "uint32_t", "4",
+  "Set hexagon loop align bundle limit">;
+defm : ValueField<"hexagon-tiny-loop-bundle-align-limit", "uint32_t", "8",
+  "Set hexagon tiny-core loop align bundle limit">;
+defm : ValueField<"hexagon-loop-edge-threshold", "uint32_t", "7500",
+  "Set hexagon loop align edge threshold">;
+
+// HexagonBitSimplify.cpp
+defm : BoolField<"hexagon-hexbit-keep-tied", "true",
+  "Preserve subregisters in tied operands">;
+defm : ValueField<"hexagon-hexbit-registerset-limit", "unsigned", "1000",
+  "Maximum number of registers kept in a register set before the oldest is dropped">;
+defm : BoolField<"hexagon-hexbit-extract", "true",
+  "Generate extract instructions">;
+defm : BoolField<"hexagon-hexbit-bitsplit", "true",
+  "Generate bitsplit instructions">;
+
+// HexagonISelDAGToDAG.cpp
+defm : BoolField<"hexagon-isel-rebalance-addr", "true",
+  "Rebalance address calculation trees to improve instruction selection">;
+defm : BoolField<"hexagon-rebalance-only-opt", "false",
+  "Rebalance address tree only if this allows optimizations">;
+defm : BoolField<"hexagon-rebalance-only-imbal", "false",
+  "Rebalance address tree only if it is imbalanced">;
+defm : BoolField<"hexagon-isel-su", "true",
+  "Enable checking of SDNode's single-use status">;
+
+// HexagonCopyToCombine.cpp
+defm : BoolField<"hexagon-enable-merge-into-combines", "true",
+  "Enable merging into combines">;
+defm : BoolField<"hexagon-enable-const64", "true",
+  "Enable generation of const64">;
+defm : ValueField<"hexagon-max-num-inst-between-tfr-and-nv-store", "unsigned", "4",
+  "Maximum distance between a tfr feeding a store we consider the store still to be newifiable">;
+
+// HexagonCommonGEP.cpp
+defm : BoolField<"hexagon-commgep-speculate", "true", "">;
+defm : BoolField<"hexagon-commgep-inv", "true", "">;
+defm : BoolField<"hexagon-commgep-const", "true", "">;
+
+// HexagonSplitDouble.cpp
+defm : ValueField<"hexagon-max-hsdr", "int", "-1",
+  "Maximum number of split partitions">;
+defm : BoolField<"hexagon-enable-hsdr-mem", "false",
+  "Allow splitting loads or stores">;
+defm : BoolField<"hexagon-hsdr-split-all", "false",
+  "Split all partitions">;
+
+// HexagonExpandCondsets.cpp
+defm : OptionalValueField<"hexagon-expand-condsets-tfr-limit", "unsigned",
+  "Max number of mux expansions">;
+defm : OptionalValueField<"hexagon-expand-condsets-coa-limit", "unsigned",
+  "Max number of segment coalescings">;
+
+// HexagonGenExtract.cpp
+defm : OptionalValueField<"hexagon-extract-cutoff", "unsigned",
+  "Cutoff for generating extract instructions">;
+defm : BoolField<"hexagon-enable-extract-offset0", "false",
+  "Generate extract instructions with offset 0">;
+
+// HexagonQFPOptimizer.cpp
+defm : BoolField<"hexagon-enable-qfp-opt", "true",
+  "Enable optimization of Qfloat operations.">;
+defm : BoolField<"hexagon-enable-qfp-opt-mul", "false",
+  "Enable optimization of Qfloat operations for multiply.">;
+
+// HexagonVectorCombine.cpp
+defm : BoolField<"hexagon-hvc-dump-module", "false", "">;
+defm : BoolField<"hexagon-hvc-va", "true", "">;
+defm : BoolField<"hexagon-hvc-vi", "true", "">;
+defm : BoolField<"hexagon-hvc-va-full-stores", "false", "">;
+defm : ValueField<"hexagon-hvc-va-group-count-limit", "unsigned", "~0U", "">;
+defm : ValueField<"hexagon-hvc-va-group-size-limit", "unsigned", "~0U", "">;
+defm : ValueField<"hexagon-hvc-ld-min-group-size-for-alignment", "unsigned", "4", "">;
+
+// HexagonLoadStoreWidening.cpp
+defm : ValueField<"hexagon-max-bb-size-for-load-store-widening", "unsigned", "1000",
+  "Limit block size to analyze in load/store widening pass">;
+
+// HexagonBranchRelaxation.cpp
+defm : ValueField<"hexagon-branch-relax-safety-buffer", "uint32_t", "200",
+  "safety buffer size">;
+
+// HLXExpandPseudos.cpp
+defm : BoolField<"hexagon-enable-hlx-expand-pseudos", "true",
+  "Enable expansion of HLX pseudo instructions">;
+
+// HexagonHVXSaveRemark.cpp
+defm : ValueField<"hexagon-hvx-save-threshold", "unsigned", "128 * 8",
+  "Minimum number of bytes of HVX caller-saved register data live across a call to trigger a remark (default: 8 x 128-byte vectors)">;
+
+// HexagonVectorPrint.cpp
+defm : BoolField<"hexagon-trace-hex-vector-stores-only", "false",
+  "Enables tracing of vector stores">;
+
+// HexagonVExtract.cpp
+defm : ValueField<"hexagon-vextract-threshold", "unsigned", "1",
+  "Threshold for triggering vextract replacement">;
+
+// HexagonVectorLoopCarriedReuse.cpp
+defm : ValueField<"hexagon-vlcr-iteration-lim", "int", "2",
+  "Maximum distance of loop carried dependences that are handled">;
+
+// TODO: Remove the old spellings after 2027-05.
 def : AliasOf<"constant-loads-to-imm", "hexagon-constant-loads-to-imm">;
 def : AliasOf<"disable-hexagon-dealloc-ret", "hexagon-dealloc-ret=false">;
 def : AliasOf<"disable-hexagon-misched", "hexagon-misched=false">;
@@ -450,3 +639,75 @@ def : AliasOf<"single-complex-packet", "hexagon-single-complex-packet">;
 def : AliasOf<"single-float-packet", "hexagon-single-float-packet">;
 def : AliasOf<"spill-func-threshold", "hexagon-spill-func-threshold">;
 def : AliasOf<"spill-func-threshold-Os", "hexagon-spill-func-threshold-Os">;
+
+// TODO: Remove the old spellings after 2027-06.
+def : AliasOf<"branch-relax-safety-buffer", "hexagon-branch-relax-safety-buffer">;
+def : AliasOf<"commgep-const", "hexagon-commgep-const">;
+def : AliasOf<"commgep-inv", "hexagon-commgep-inv">;
+def : AliasOf<"commgep-speculate", "hexagon-commgep-speculate">;
+def : AliasOf<"disable-const64", "hexagon-enable-const64=false">;
+def : AliasOf<"disable-hexagon-loop-align", "hexagon-enable-loop-align=false">;
+def : AliasOf<"disable-hlx-expand-pseudos", "hexagon-enable-hlx-expand-pseudos=false">;
+def : AliasOf<"disable-hvx-sched-superblock", "hexagon-enable-hvx-sched-superblock=false">;
+def : AliasOf<"disable-merge-into-combines", "hexagon-enable-merge-into-combines=false">;
+def : AliasOf<"disable-qfp-opt", "hexagon-enable-qfp-opt=false">;
+def : AliasOf<"disable-qfp-opt-mul", "hexagon-enable-qfp-opt-mul=false">;
+def : AliasOf<"enable-cluster-pullup", "hexagon-enable-cluster-pullup">;
+def : AliasOf<"enable-global-sched", "hexagon-enable-global-sched">;
+def : AliasOf<"enable-hlx-load-store-pullup", "hexagon-enable-hlx-load-store-pullup">;
+def : AliasOf<"enable-hvx-lcgp", "hexagon-enable-hvx-lcgp">;
+def : AliasOf<"enable-hvx-local-pullup", "hexagon-enable-hvx-local-pullup">;
+def : AliasOf<"enable-hvx-local-pullup-innermost", "hexagon-enable-hvx-local-pullup-innermost">;
+def : AliasOf<"enable-hvx-local-pullup-load-bypass", "hexagon-enable-hvx-local-pullup-load-bypass">;
+def : AliasOf<"enable-hvx-superblock-heuristic", "hexagon-enable-hvx-superblock-heuristic">;
+def : AliasOf<"enable-hvx-two-load-cur-bypass", "hexagon-enable-hvx-two-load-cur-bypass">;
+def : AliasOf<"enable-lcgp-for-load-bypass-only", "hexagon-enable-lcgp-for-load-bypass-only">;
+def : AliasOf<"enable-local-merge-packets", "hexagon-enable-local-merge-packets">;
+def : AliasOf<"enable-local-pullup", "hexagon-enable-local-pullup">;
+def : AliasOf<"enable-pullup-pred", "hexagon-enable-pullup-pred">;
+def : AliasOf<"enable-single-loop-superblock", "hexagon-enable-single-loop-superblock">;
+def : AliasOf<"enable-sparse-pullup", "hexagon-enable-sparse-pullup">;
+def : AliasOf<"expand-condsets-coa-limit", "hexagon-expand-condsets-coa-limit">;
+def : AliasOf<"expand-condsets-tfr-limit", "hexagon-expand-condsets-tfr-limit">;
+def : AliasOf<"extract-cutoff", "hexagon-extract-cutoff">;
+def : AliasOf<"extract-nosr0", "hexagon-enable-extract-offset0=false">;
+def : AliasOf<"hexbit-bitsplit", "hexagon-hexbit-bitsplit">;
+def : AliasOf<"hexbit-extract", "hexagon-hexbit-extract">;
+def : AliasOf<"hexbit-keep-tied", "hexagon-hexbit-keep-tied">;
+def : AliasOf<"hexbit-registerset-limit", "hexagon-hexbit-registerset-limit">;
+def : AliasOf<"hsdr-no-mem", "hexagon-enable-hsdr-mem=false">;
+def : AliasOf<"hsdr-split-all", "hexagon-hsdr-split-all">;
+def : AliasOf<"hvc-dump-module", "hexagon-hvc-dump-module">;
+def : AliasOf<"hvc-ld-min-group-size-for-alignment", "hexagon-hvc-ld-min-group-size-for-alignment">;
+def : AliasOf<"hvc-va", "hexagon-hvc-va">;
+def : AliasOf<"hvc-va-full-stores", "hexagon-hvc-va-full-stores">;
+def : AliasOf<"hvc-va-group-count-limit", "hexagon-hvc-va-group-count-limit">;
+def : AliasOf<"hvc-va-group-size-limit", "hexagon-hvc-va-group-size-limit">;
+def : AliasOf<"hvc-vi", "hexagon-hvc-vi">;
+def : AliasOf<"hvx-sched-profit-ratio", "hexagon-hvx-sched-profit-ratio">;
+def : AliasOf<"insert-all0", "hexagon-insert-all0">;
+def : AliasOf<"insert-const", "hexagon-insert-const">;
+def : AliasOf<"insert-dist-cutoff", "hexagon-insert-dist-cutoff">;
+def : AliasOf<"insert-has0", "hexagon-insert-has0">;
+def : AliasOf<"insert-max-ifmap", "hexagon-insert-max-ifmap">;
+def : AliasOf<"insert-max-orl", "hexagon-insert-max-orl">;
+def : AliasOf<"insert-timing", "hexagon-insert-timing">;
+def : AliasOf<"insert-timing-detail", "hexagon-insert-timing-detail">;
+def : AliasOf<"insert-vreg-cutoff", "hexagon-insert-vreg-cutoff">;
+def : AliasOf<"isel-rebalance-addr", "hexagon-isel-rebalance-addr">;
+def : AliasOf<"max-bb-size-for-load-store-widening", "hexagon-max-bb-size-for-load-store-widening">;
+def : AliasOf<"max-hsdr", "hexagon-max-hsdr">;
+def : AliasOf<"max-num-inst-between-tfr-and-nv-store", "hexagon-max-num-inst-between-tfr-and-nv-store">;
+def : AliasOf<"nopred-sched-bundle", "hexagon-enable-pred-sched-bundle=false">;
+def : AliasOf<"nospec-sched-bundle", "hexagon-enable-spec-sched-bundle=false">;
+def : AliasOf<"post-sched-opt", "hexagon-post-sched-opt">;
+def : AliasOf<"post-sched-packet", "hexagon-post-sched-packet">;
+def : AliasOf<"predicate-all-inst", "hexagon-predicate-all-inst">;
+def : AliasOf<"prevent-duplex-sep-v2", "hexagon-prevent-duplex-sep-v2">;
+def : AliasOf<"pull-unsafe-memops", "hexagon-pull-unsafe-memops">;
+def : AliasOf<"rebalance-only-imbal", "hexagon-rebalance-only-imbal">;
+def : AliasOf<"rebalance-only-opt", "hexagon-rebalance-only-opt">;
+def : AliasOf<"speculate-all-inst", "hexagon-speculate-all-inst">;
+def : AliasOf<"trace-hex-vector-stores-only", "hexagon-trace-hex-vector-stores-only">;
+def : AliasOf<"try-squeeze-bundle", "hexagon-try-squeeze-bundle">;
+def : AliasOf<"verify-global-sched", "hexagon-verify-global-sched">;

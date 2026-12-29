@@ -19755,7 +19755,7 @@ bool BoUpSLP::isFullyVectorizableTinyTree(bool ForReduction) const {
 }
 
 bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
-  if (!DebugCounter::shouldExecute(VectorizedGraphs))
+  if (!F->getContext().getDebugCounters().shouldExecute(VectorizedGraphs))
     return true;
 
   // If we are revectorizing reduction, it may result in same reduction pattern
@@ -29967,7 +29967,7 @@ bool BoUpSLP::tryVectorizeInsertReuse(InsertElementInst *IEI,
                        "chain: "
                     << Cost << ".\n");
   if (!Cost.isValid() || Cost >= -getCostThreshold() ||
-      !DebugCounter::shouldExecute(VectorizedGraphs))
+      !F->getContext().getDebugCounters().shouldExecute(VectorizedGraphs))
     return false;
 
   ORE->emit(OptimizationRemark(SV_NAME, "VectorizedList", IEI)
@@ -33107,7 +33107,7 @@ public:
   /// Attempt to vectorize Operands for the given VF
   /// Returns false if no more attempts should be made for the context
   bool vectorizeOneVF(const TargetTransformInfo &TTI, unsigned VF,
-                      BoUpSLP::ValueSet &VectorizedStores, bool &Changed,
+                      bool &Changed,
                       llvm::function_ref<std::optional<bool>(
                           ArrayRef<Value *>, unsigned, unsigned, unsigned &)>
                           VectorizeStoreChain);
@@ -33464,8 +33464,7 @@ bool StoreChainContext::checkTreeSizes(const unsigned SliceStartIdx,
 }
 
 bool StoreChainContext::vectorizeOneVF(
-    const TargetTransformInfo &TTI, unsigned VF,
-    BoUpSLP::ValueSet &VectorizedStores, bool &Changed,
+    const TargetTransformInfo &TTI, unsigned VF, bool &Changed,
     llvm::function_ref<std::optional<bool>(ArrayRef<Value *>, unsigned,
                                            unsigned, unsigned &)>
         VectorizeStoreChain) {
@@ -33504,10 +33503,6 @@ bool StoreChainContext::vectorizeOneVF(
         }
       }
       auto MarkVectorized = [&](unsigned Len) {
-        // Mark the vectorized stores so that we don't vectorize them
-        // again.
-        VectorizedStores.insert_range(
-            ArrayRef(Operands).slice(SliceStartIdx, Len));
         AnyProfitableGraph = RepeatChanged = Changed = true;
         // If we vectorized initial block, no need to try to vectorize
         // it again.
@@ -33685,9 +33680,6 @@ bool SLPVectorizerPass::vectorizeStores(
     ArrayRef<StoreInst *> Stores, BoUpSLP &R,
     DenseSet<std::tuple<Value *, Value *, Value *, Value *, unsigned>> &Visited,
     bool AllowMaskedStores) {
-  // We may run into multiple chains that merge into a single chain. We mark the
-  // stores that we vectorized so that we don't visit the same store twice.
-  BoUpSLP::ValueSet VectorizedStores;
   bool Changed = false;
   SmallVector<std::unique_ptr<StoreChainContext>> AllContexts;
   SmallVector<unsigned> RangeSizesByIdx(Stores.size(), 1);
@@ -33794,7 +33786,7 @@ bool SLPVectorizerPass::vectorizeStores(
              VFUnval && *VFUnval >= LimitVF; VFUnval = Context.getCurrentVF()) {
           unsigned VF = *VFUnval;
           if (!Context.vectorizeOneVF(
-                  *TTI, VF, VectorizedStores, Changed,
+                  *TTI, VF, Changed,
                   [this, &R](ArrayRef<Value *> Chain, unsigned Idx,
                              unsigned MinVF, unsigned &Size) {
                     return vectorizeStoreChain(Chain, R, Idx, MinVF, Size);
@@ -33896,7 +33888,7 @@ bool SLPVectorizerPass::vectorizeStores(
 
   SmallVector<Value *> Remaining;
   for (StoreInst *SI : Stores)
-    if (!R.isDeleted(SI) && !VectorizedStores.contains(SI))
+    if (!R.isDeleted(SI))
       Remaining.push_back(SI);
   if (Remaining.size() < 2)
     return Changed;
@@ -33933,10 +33925,8 @@ bool SLPVectorizerPass::vectorizeStores(
 
   unsigned Size = 0;
   if (vectorizeStoreChain(Sorted, R, /*Idx=*/0, /*MinVF=*/2, Size)
-          .value_or(false)) {
-    VectorizedStores.insert_range(Sorted);
+          .value_or(false))
     Changed = true;
-  }
   return Changed;
 }
 
