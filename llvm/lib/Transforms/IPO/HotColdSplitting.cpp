@@ -88,22 +88,34 @@ void analyzeProfMetadata(BasicBlock *BB,
   if (!CondBr)
     return;
 
-  uint64_t TrueWt, FalseWt;
-  if (!extractBranchWeights(*CondBr, TrueWt, FalseWt))
-    return;
+  // Return true if the edge From -> To is low-probability.
+  auto isColdEdge = [](const BasicBlock *From, const BasicBlock *To,
+                       BranchProbability ColdProbThresh) {
+    auto *CondBr = dyn_cast<CondBrInst>(From->getTerminator());
+    if (!CondBr)
+      return false;
+    uint64_t TrueWt, FalseWt;
+    if (!extractBranchWeights(*CondBr, TrueWt, FalseWt))
+      return false;
+    uint64_t SumWt = TrueWt + FalseWt;
+    if (SumWt == 0)
+      return false;
+    uint64_t Wt = CondBr->getSuccessor(0) == To ? TrueWt : FalseWt;
+    return BranchProbability::getBranchProbability(Wt, SumWt) <= ColdProbThresh;
+  };
 
-  auto SumWt = TrueWt + FalseWt;
-  if (SumWt == 0)
-    return;
+  // A successor is cold if every incoming edge is low-probability.
+  BasicBlock *TrueSucc = CondBr->getSuccessor(0);
+  if (llvm::all_of(predecessors(TrueSucc), [&](BasicBlock *Pred) {
+        return isColdEdge(Pred, TrueSucc, ColdProbThresh);
+      }))
+    AnnotatedColdBlocks.insert(TrueSucc);
 
-  auto TrueProb = BranchProbability::getBranchProbability(TrueWt, SumWt);
-  auto FalseProb = BranchProbability::getBranchProbability(FalseWt, SumWt);
-
-  if (TrueProb <= ColdProbThresh)
-    AnnotatedColdBlocks.insert(CondBr->getSuccessor(0));
-
-  if (FalseProb <= ColdProbThresh)
-    AnnotatedColdBlocks.insert(CondBr->getSuccessor(1));
+  BasicBlock *FalseSucc = CondBr->getSuccessor(1);
+  if (llvm::all_of(predecessors(FalseSucc), [&](BasicBlock *Pred) {
+        return isColdEdge(Pred, FalseSucc, ColdProbThresh);
+      }))
+    AnnotatedColdBlocks.insert(FalseSucc);
 }
 
 bool unlikelyExecuted(BasicBlock &BB) {
