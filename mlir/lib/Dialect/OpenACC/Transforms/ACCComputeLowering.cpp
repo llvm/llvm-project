@@ -483,14 +483,19 @@ public:
 
 private:
   FlatSymbolRefAttr getKernelName(ComputeConstructT computeOp) const {
-    auto fileLoc =
-        getFileLineColLoc(computeOp->getLoc(), /*errorOnInvalidLocation=*/false);
+    // The kernel lives in the enclosing function, so name it after the line in
+    // that function. For code inlined into it, this is the outermost call site
+    // and not the line in the inlined callee.
+    Location loc = acc::unfuseLoc(computeOp->getLoc());
+    while (auto callSiteLoc = dyn_cast<CallSiteLoc>(loc))
+      loc = acc::unfuseLoc(callSiteLoc.getCaller());
+    auto fileLoc = getFileLineColLoc(loc, /*errorOnInvalidLocation=*/false);
     auto func = computeOp->template getParentOfType<FunctionOpInterface>();
     if (!fileLoc || !func)
       return {};
     return FlatSymbolRefAttr::get(
         computeOp.getContext(),
-        (func.getName() + "_" + Twine(fileLoc->getLine())).str());
+        (func.getName() + Twine(fileLoc->getLine())).str());
   }
 
   const ACCToGPUMappingPolicy &policy;
