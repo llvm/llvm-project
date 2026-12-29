@@ -1839,6 +1839,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `__mmask8` instead of `__mmask32`, matching GCC and the Intel Intrinsics
   Guide.
 - `-march=razorlake` is now supported.
+- Fixed missing required target feature check for TargetLibBuiltin. Removed
+  redundant feature request for `_m_prefetch` and `_m_prefetchw`. (#GH242987)
 
 #### Arm and AArch64 Support
 
