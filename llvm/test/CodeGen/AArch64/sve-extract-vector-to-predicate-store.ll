@@ -186,6 +186,152 @@ define void @pred_store_v2i8_multiuse(<vscale x 16 x i1> %pred, ptr %addr) #0 {
   ret void
 }
 
+define void @pred_store_four_v4i8(<vscale x 16 x i1> %a, <vscale x 16 x i1> %b, <vscale x 16 x i1> %c, <vscale x 16 x i1> %d, ptr %addr) #1 {
+; CHECK-LABEL: pred_store_four_v4i8:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    str x29, [sp, #-16]! // 8-byte Folded Spill
+; CHECK-NEXT:    addvl sp, sp, #-1
+; CHECK-NEXT:    .cfi_escape 0x0f, 0x08, 0x8f, 0x10, 0x92, 0x2e, 0x00, 0x38, 0x1e, 0x22 // sp + 16 + 8 * VG
+; CHECK-NEXT:    .cfi_offset w29, -16
+; CHECK-NEXT:    str p1, [sp, #6, mul vl]
+; CHECK-NEXT:    ptrue p1.h
+; CHECK-NEXT:    str p3, [sp, #4, mul vl]
+; CHECK-NEXT:    str p2, [sp, #5, mul vl]
+; CHECK-NEXT:    str p0, [sp, #7, mul vl]
+; CHECK-NEXT:    ld1b { z0.d }, p1/z, [sp, #5, mul vl]
+; CHECK-NEXT:    ptrue p0.h, vl8
+; CHECK-NEXT:    ld1b { z1.d }, p1/z, [sp, #7, mul vl]
+; CHECK-NEXT:    mov w9, v0.s[2]
+; CHECK-NEXT:    mov v4.16b, v0.16b
+; CHECK-NEXT:    mov z3.s, z0.s[4]
+; CHECK-NEXT:    mov w8, v1.s[2]
+; CHECK-NEXT:    mov z5.s, z1.s[4]
+; CHECK-NEXT:    mov z2.s, z1.s[6]
+; CHECK-NEXT:    mov z0.s, z0.s[6]
+; CHECK-NEXT:    mov v4.h[1], w9
+; CHECK-NEXT:    fmov w9, s3
+; CHECK-NEXT:    ld1b { z3.d }, p1/z, [sp, #4, mul vl]
+; CHECK-NEXT:    mov v1.h[1], w8
+; CHECK-NEXT:    fmov w8, s5
+; CHECK-NEXT:    mov v4.h[2], w9
+; CHECK-NEXT:    fmov w9, s0
+; CHECK-NEXT:    ld1b { z0.d }, p1/z, [sp, #6, mul vl]
+; CHECK-NEXT:    mov v1.h[2], w8
+; CHECK-NEXT:    fmov w8, s2
+; CHECK-NEXT:    mov z2.s, z3.s[4]
+; CHECK-NEXT:    fmov w10, s0
+; CHECK-NEXT:    mov z5.s, z0.s[4]
+; CHECK-NEXT:    mov v4.h[3], w9
+; CHECK-NEXT:    mov w9, v3.s[2]
+; CHECK-NEXT:    mov v1.h[3], w8
+; CHECK-NEXT:    fmov w8, s3
+; CHECK-NEXT:    sxth w8, w8
+; CHECK-NEXT:    sxth w9, w9
+; CHECK-NEXT:    mov v1.h[4], w10
+; CHECK-NEXT:    mov v4.h[4], w8
+; CHECK-NEXT:    mov w8, v0.s[2]
+; CHECK-NEXT:    mov z0.s, z0.s[6]
+; CHECK-NEXT:    mov v1.h[5], w8
+; CHECK-NEXT:    fmov w8, s2
+; CHECK-NEXT:    mov v4.h[5], w9
+; CHECK-NEXT:    mov z2.s, z3.s[6]
+; CHECK-NEXT:    fmov w9, s5
+; CHECK-NEXT:    sxth w8, w8
+; CHECK-NEXT:    mov v1.h[6], w9
+; CHECK-NEXT:    fmov w9, s0
+; CHECK-NEXT:    mov v4.h[6], w8
+; CHECK-NEXT:    fmov w8, s2
+; CHECK-NEXT:    sxth w8, w8
+; CHECK-NEXT:    mov v1.h[7], w9
+; CHECK-NEXT:    mov v4.h[7], w8
+; CHECK-NEXT:    splice z1.h, p0, z1.h, z4.h
+; CHECK-NEXT:    st1b { z1.h }, p1, [x0]
+; CHECK-NEXT:    addvl sp, sp, #1
+; CHECK-NEXT:    ldr x29, [sp], #16 // 8-byte Folded Reload
+; CHECK-NEXT:    ret
+  %a.bytes = bitcast <vscale x 16 x i1> %a to <vscale x 2 x i8>
+  %a.part = call <4 x i8> @llvm.vector.extract.v4i8.nxv2i8(<vscale x 2 x i8> %a.bytes, i64 0)
+  store <4 x i8> %a.part, ptr %addr, align 16
+  %b.bytes = bitcast <vscale x 16 x i1> %b to <vscale x 2 x i8>
+  %b.part = call <4 x i8> @llvm.vector.extract.v4i8.nxv2i8(<vscale x 2 x i8> %b.bytes, i64 0)
+  %b.ptr = getelementptr i8, ptr %addr, i64 4
+  store <4 x i8> %b.part, ptr %b.ptr, align 4
+  %c.bytes = bitcast <vscale x 16 x i1> %c to <vscale x 2 x i8>
+  %c.part = call <4 x i8> @llvm.vector.extract.v4i8.nxv2i8(<vscale x 2 x i8> %c.bytes, i64 0)
+  %c.ptr = getelementptr i8, ptr %addr, i64 8
+  store <4 x i8> %c.part, ptr %c.ptr, align 8
+  %d.bytes = bitcast <vscale x 16 x i1> %d to <vscale x 2 x i8>
+  %d.part = call <4 x i8> @llvm.vector.extract.v4i8.nxv2i8(<vscale x 2 x i8> %d.bytes, i64 0)
+  %d.ptr = getelementptr i8, ptr %addr, i64 12
+  store <4 x i8> %d.part, ptr %d.ptr, align 4
+  ret void
+}
+
+define void @pred_store_two_shuffle(<vscale x 16 x i1> %a, <vscale x 16 x i1> %b, ptr %addr) #0 {
+; CHECK-LABEL: pred_store_two_shuffle:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    str x29, [sp, #-16]! // 8-byte Folded Spill
+; CHECK-NEXT:    addvl sp, sp, #-1
+; CHECK-NEXT:    .cfi_escape 0x0f, 0x08, 0x8f, 0x10, 0x92, 0x2e, 0x00, 0x38, 0x1e, 0x22 // sp + 16 + 8 * VG
+; CHECK-NEXT:    .cfi_offset w29, -16
+; CHECK-NEXT:    ptrue p2.d
+; CHECK-NEXT:    str p1, [sp, #6, mul vl]
+; CHECK-NEXT:    str p0, [sp, #7, mul vl]
+; CHECK-NEXT:    ld1b { z0.d }, p2/z, [sp, #7, mul vl]
+; CHECK-NEXT:    ld1b { z1.d }, p2/z, [sp, #6, mul vl]
+; CHECK-NEXT:    mov w8, v0.s[2]
+; CHECK-NEXT:    mov w9, v1.s[2]
+; CHECK-NEXT:    mov v0.b[1], w8
+; CHECK-NEXT:    fmov w8, s1
+; CHECK-NEXT:    mov v0.b[2], w8
+; CHECK-NEXT:    mov v0.b[3], w9
+; CHECK-NEXT:    str s0, [x0]
+; CHECK-NEXT:    addvl sp, sp, #1
+; CHECK-NEXT:    ldr x29, [sp], #16 // 8-byte Folded Reload
+; CHECK-NEXT:    ret
+  %a.bytes = bitcast <vscale x 16 x i1> %a to <vscale x 2 x i8>
+  %a.part = call <2 x i8> @llvm.vector.extract.v2i8.nxv2i8(<vscale x 2 x i8> %a.bytes, i64 0)
+  %b.bytes = bitcast <vscale x 16 x i1> %b to <vscale x 2 x i8>
+  %b.part = call <2 x i8> @llvm.vector.extract.v2i8.nxv2i8(<vscale x 2 x i8> %b.bytes, i64 0)
+  %both = shufflevector <2 x i8> %a.part, <2 x i8> %b.part,
+                        <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  store <4 x i8> %both, ptr %addr, align 4
+  ret void
+}
+
+; A volatile store of combined predicate bytes must remain one memory access.
+define void @pred_store_volatile_concat(<vscale x 16 x i1> %a, <vscale x 16 x i1> %b, ptr %addr) #0 {
+; CHECK-LABEL: pred_store_volatile_concat:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    str x29, [sp, #-16]! // 8-byte Folded Spill
+; CHECK-NEXT:    addvl sp, sp, #-1
+; CHECK-NEXT:    .cfi_escape 0x0f, 0x08, 0x8f, 0x10, 0x92, 0x2e, 0x00, 0x38, 0x1e, 0x22 // sp + 16 + 8 * VG
+; CHECK-NEXT:    .cfi_offset w29, -16
+; CHECK-NEXT:    ptrue p2.d
+; CHECK-NEXT:    str p1, [sp, #6, mul vl]
+; CHECK-NEXT:    str p0, [sp, #7, mul vl]
+; CHECK-NEXT:    ld1b { z0.d }, p2/z, [sp, #7, mul vl]
+; CHECK-NEXT:    ld1b { z1.d }, p2/z, [sp, #6, mul vl]
+; CHECK-NEXT:    mov w8, v0.s[2]
+; CHECK-NEXT:    mov w9, v1.s[2]
+; CHECK-NEXT:    mov v0.b[1], w8
+; CHECK-NEXT:    fmov w8, s1
+; CHECK-NEXT:    mov v0.b[2], w8
+; CHECK-NEXT:    mov v0.b[3], w9
+; CHECK-NEXT:    str s0, [x0]
+; CHECK-NEXT:    addvl sp, sp, #1
+; CHECK-NEXT:    ldr x29, [sp], #16 // 8-byte Folded Reload
+; CHECK-NEXT:    ret
+  %a.bytes = bitcast <vscale x 16 x i1> %a to <vscale x 2 x i8>
+  %a.part = call <2 x i8> @llvm.vector.extract.v2i8.nxv2i8(<vscale x 2 x i8> %a.bytes, i64 0)
+  %b.bytes = bitcast <vscale x 16 x i1> %b to <vscale x 2 x i8>
+  %b.part = call <2 x i8> @llvm.vector.extract.v2i8.nxv2i8(<vscale x 2 x i8> %b.bytes, i64 0)
+  %both = shufflevector <2 x i8> %a.part, <2 x i8> %b.part,
+                        <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  store volatile <4 x i8> %both, ptr %addr, align 4
+  ret void
+}
+
 attributes #0 = { "target-features"="+sve" vscale_range(1,1) }
 attributes #1 = { "target-features"="+sve" vscale_range(2,2) }
 attributes #2 = { "target-features"="+sve" vscale_range(4,4) }
