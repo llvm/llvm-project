@@ -293,7 +293,7 @@ operandsToSignature(unsigned Opcode, ArrayRef<MachineOperand> Operands,
 // \p Operands, which are the ones after the result ID.
 static InstrSignature declToSignature(unsigned Opcode,
                                       ArrayRef<MCOperand> Operands) {
-  SmallVector<MachineOperand> MOs;
+  SmallVector<MachineOperand, 8> MOs;
   for (const MCOperand &Op : Operands) {
     if (Op.isReg())
       MOs.push_back(MachineOperand::CreateReg(Op.getReg(), /*isDef=*/false));
