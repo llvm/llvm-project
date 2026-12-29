@@ -24,12 +24,15 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LiveRangeEdit.h"
+#include "llvm/CodeGen/LiveRegMatrix.h"
 #include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/Passes.h"
+#include "llvm/CodeGen/SlotIndexes.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TileShapeInfo.h"
@@ -291,10 +294,16 @@ bool X86TileConfigLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses X86TileConfigPass::run(MachineFunction &MF,
                                          MachineFunctionAnalysisManager &MFAM) {
   MFPropsModifier _(*this, MF);
-  // This pass runs between the tile only and the main register allocator.
-  // It keeps LiveIntervals up to date, so all analyses are preserved.
-  tileConfig(
+  bool Changed = tileConfig(
       MF, [&MFAM, &MF]() { return &MFAM.getResult<LiveIntervalsAnalysis>(MF); },
       [&MFAM, &MF]() { return &MFAM.getResult<VirtRegMapAnalysis>(MF); });
-  return PreservedAnalyses::all();
+  if (!Changed)
+    return PreservedAnalyses::all();
+  auto PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  PA.preserve<LiveIntervalsAnalysis>();
+  PA.preserve<LiveRegMatrixAnalysis>();
+  PA.preserve<SlotIndexesAnalysis>();
+  PA.preserve<VirtRegMapAnalysis>();
+  return PA;
 }
