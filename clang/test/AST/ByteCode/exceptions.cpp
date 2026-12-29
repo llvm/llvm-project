@@ -853,7 +853,7 @@ namespace References1 {
   }
   static_assert(reference_test(10) == 2);
 
-  consteval bool copy_test(const int & ref) {
+  consteval int copy_test(const int & ref) {
       try {
           throw ref;
       } catch (const int exc_ref) {
@@ -867,7 +867,7 @@ namespace References1 {
   }
   static_assert(copy_test(10) == 1);
 
-  consteval bool conversion_test(const int & ref) {
+  consteval int conversion_test(const int & ref) {
       try {
           throw ref;
       } catch (const long exc_ref) {
@@ -1620,7 +1620,6 @@ namespace MemberPointers {
 }
 
 namespace FunctionPointers {
-#define fold(x) (__builtin_constant_p(x) ? (x) : (x))
   extern int zomg();
 
   constexpr int foo() {

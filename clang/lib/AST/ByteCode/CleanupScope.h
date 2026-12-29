@@ -153,7 +153,7 @@ private:
 /// Normal completion emits nothing; the complete object owns its subobjects.
 template <class Emitter>
 class SubobjectCleanupScope final : public CleanupScope<Emitter> {
-  using Subobject = typename CleanupScope<Emitter>::Subobject;
+  using typename CleanupScope<Emitter>::Subobject;
 
 public:
   /// \p PtrOffset is a local holding a pointer to the object; none means the
@@ -243,7 +243,7 @@ private:
 /// Members and bases are still destroyed.
 template <class Emitter>
 class DtorSubobjectsCleanup final : public CleanupScope<Emitter> {
-  using Subobject = typename CleanupScope<Emitter>::Subobject;
+  using typename CleanupScope<Emitter>::Subobject;
 
 public:
   DtorSubobjectsCleanup(Compiler<Emitter> *Ctx, const CXXDestructorDecl *Dtor,
