@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/BinaryFormat/MsgPackDocument.h"
+#include "llvm/Support/Base64.h"
 #include "llvm/Support/YAMLTraits.h"
 
 using namespace llvm;
@@ -35,7 +36,8 @@ bool isJSONSchemaBoolLiteral(StringRef S) {
 
 } // namespace
 
-/// Convert this DocNode to a string, assuming it is scalar.
+/// Convert this DocNode to a string, assuming it is scalar. Binary is converted
+/// to base64.
 std::string DocNode::toString() const {
   std::string S;
   raw_string_ostream OS(S);
@@ -60,6 +62,9 @@ std::string DocNode::toString() const {
   case msgpack::Type::Float:
     OS << Float;
     break;
+  case msgpack::Type::Binary:
+    OS << encodeBase64(Raw);
+    break;
   default:
     llvm_unreachable("not scalar");
     break;
@@ -73,6 +78,17 @@ std::string DocNode::toString() const {
 StringRef DocNode::fromString(StringRef S, StringRef Tag) {
   if (Tag == "tag:yaml.org,2002:str")
     Tag = "";
+  // The YAML parser expands "!!binary" to this.
+  if (Tag == "tag:yaml.org,2002:binary") {
+    std::vector<char> Decoded;
+    if (Error E = decodeBase64(S, Decoded)) {
+      consumeError(std::move(E));
+      return "invalid base64 in !!binary scalar";
+    }
+    std::string Bytes(Decoded.begin(), Decoded.end());
+    *this = getDocument()->getNode(MemoryBufferRef(Bytes, ""), /*Copy=*/true);
+    return "";
+  }
   if (Tag == "!int" || Tag == "") {
     // Try unsigned int then signed int.
     *this = getDocument()->getNode(uint64_t(0));
@@ -121,6 +137,9 @@ StringRef DocNode::fromString(StringRef S, StringRef Tag) {
 StringRef ScalarDocNode::getYAMLTag() const {
   if (getKind() == msgpack::Type::Nil)
     return "!nil";
+  // Base64 is always ambiguous with a string.
+  if (getKind() == msgpack::Type::Binary)
+    return "!!binary";
   // Try converting both ways and see if we get the same kind. If not, we need
   // a tag.
   ScalarDocNode N = getDocument()->getNode();
@@ -206,6 +225,9 @@ template <> struct TaggedScalarTraits<ScalarDocNode> {
     case Type::Float:
       return ScalarTraits<double>::mustQuote(ScalarStr);
     case Type::Binary:
+      // Base64 can contain "//". AMDGPU metadata is also embedded in assembly,
+      // where that starts a comment unless it is inside a double-quoted string.
+      return QuotingType::Double;
     case Type::String:
       return ScalarTraits<std::string>::mustQuote(ScalarStr);
     default:
