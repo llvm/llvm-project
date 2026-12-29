@@ -52,3 +52,19 @@ define i1 @test2(i8 %V, ptr %P) {
   ret i1 %A
 }
 
+define i12 @load_v2i12_to_i12(ptr %p) {
+; CHECK-LABEL: @load_v2i12_to_i12(
+; CHECK-NEXT:    [[V_BYTES:%.*]] = load <2 x b12>, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[V:%.*]] = bitcast <2 x b12> [[V_BYTES]] to <2 x i12>
+; CHECK-NEXT:    call void @use(<2 x i12> [[V]])
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x b12> [[V_BYTES]] to b24
+; CHECK-NEXT:    [[TMP2:%.*]] = bitextract i12, b24 [[TMP1]], i32 8
+; CHECK-NEXT:    ret i12 [[TMP2]]
+;
+  %v = load <2 x i12>, ptr %p
+  call void @use(<2 x i12> %v)
+  %x = load i12, ptr %p
+  ret i12 %x
+}
+
+declare void @use(<2 x i12>) memory(none)

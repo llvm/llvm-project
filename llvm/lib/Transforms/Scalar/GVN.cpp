@@ -1706,6 +1706,7 @@ static bool needsByteLoad(LoadInst *DepLoad, unsigned Offset, LoadInst *Load,
   uint64_t LoadBits =
       DL.getTypeSizeInBits(LoadTy->getScalarType()).getFixedValue();
   bool CoversWholeLanes =
+      (DL.isLittleEndian() || DL.typeSizeEqualsStoreSize(LoadTy)) &&
       (Offset * 8) % DepBits == 0 && LoadBits % DepBits == 0;
 
   // Only a whole pointer of the same type keeps provenance. A pointer split
