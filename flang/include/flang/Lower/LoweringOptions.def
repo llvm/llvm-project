@@ -107,6 +107,10 @@ ENUM_LOWERINGOPT(FPExceptionTraps, unsigned, 8, 0)
 /// construct. Controlled by -f[no-]openacc-combined-loop-firstprivate.
 ENUM_LOWERINGOPT(OpenACCCombinedLoopFirstprivate, unsigned, 1, 1)
 
+/// If true, ALLOCATABLE variables allocated by host code are placed in OpenMP
+/// target device memory (-fopenmp-default-allocate=target). Off by default.
+ENUM_LOWERINGOPT(OpenMPDefaultAllocateTarget, unsigned, 1, 0)
+
 /// Initialization mode for automatic variables that have no explicit or
 /// default initialization (-finit-local= / -finit-local-zero).
 /// Off by default.

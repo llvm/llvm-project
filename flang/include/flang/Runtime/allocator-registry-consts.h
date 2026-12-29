@@ -19,6 +19,9 @@ static constexpr unsigned kDeviceAllocatorPos = 2;
 static constexpr unsigned kManagedAllocatorPos = 3;
 static constexpr unsigned kUnifiedAllocatorPos = 4;
 
+// Allocator used for OpenMP target memory (-fopenmp-default-allocate=target)
+static constexpr unsigned kOpenMPTargetAllocatorPos = 5;
+
 static constexpr unsigned kDefaultArrayAlignment = 64;
 
 RT_OFFLOAD_VAR_GROUP_END

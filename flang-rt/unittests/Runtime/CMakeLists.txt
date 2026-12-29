@@ -54,3 +54,7 @@ target_compile_definitions(RuntimeTests PRIVATE NOT_EXE="${LLVM_TOOLS_DIR}/not${
 if (FLANG_RT_INCLUDE_CUF)
   add_subdirectory(CUDA)
 endif ()
+
+if ("openmp" IN_LIST LLVM_ENABLE_RUNTIMES)
+  add_subdirectory(OpenMP)
+endif ()
