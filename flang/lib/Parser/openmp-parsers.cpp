@@ -694,6 +694,30 @@ struct OmpArgumentListParser {
   }
 };
 
+static OmpMapperSpecifier ConstructOmpMapperSpecifier(
+    std::optional<Name> &&mapperName, TypeSpec &&typeSpec, Name &&varName) {
+  // If a name is present, parse: name ":" typeSpec "::" name
+  // This matches the syntax: <mapper-name> : <type-spec> :: <variable-name>
+  if (mapperName.has_value() && mapperName->source != "default") {
+    return OmpMapperSpecifier{
+        mapperName->ToString(), std::move(typeSpec), std::move(varName)};
+  }
+  // If the name is missing, use the DerivedTypeSpec name to construct the
+  // default mapper name.
+  // This matches the syntax: <type-spec> :: <variable-name>
+  if (auto *derived = std::get_if<DerivedTypeSpec>(&typeSpec.u)) {
+    return OmpMapperSpecifier{
+        std::get<Name>(derived->t).ToString() + llvm::omp::OmpDefaultMapperName,
+        std::move(typeSpec), std::move(varName)};
+  }
+  return OmpMapperSpecifier{std::string(llvm::omp::OmpDefaultMapperName),
+      std::move(typeSpec), std::move(varName)};
+}
+
+// mapper-specifier
+TYPE_PARSER(applyFunction<OmpMapperSpecifier>(ConstructOmpMapperSpecifier,
+    maybe(name / ":" / !":"_tok), typeSpec / "::", name))
+
 // 2.15.3.6 REDUCTION (reduction-identifier: variable-name-list)
 TYPE_PARSER(construct<OmpReductionIdentifier>(Parser<DefinedOperator>{}) ||
     construct<OmpReductionIdentifier>(Parser<ProcedureDesignator>{}))
@@ -2161,25 +2185,6 @@ struct LoopNestParser {
   }
 };
 
-TYPE_PARSER(construct<OmpErrorDirective>(
-    predicated(Parser<OmpDirectiveName>{},
-        IsDirective(llvm::omp::Directive::OMPD_error)) >=
-    OmpDirectiveSpecificationParser{}))
-
-TYPE_PARSER(construct<OmpNothingDirective>(
-    predicated(Parser<OmpDirectiveName>{},
-        IsDirective(llvm::omp::Directive::OMPD_nothing)) >=
-    OmpDirectiveSpecificationParser{}))
-
-TYPE_PARSER( //
-    sourced(construct<OmpUtilityDirective>(Parser<OmpErrorDirective>{})) ||
-    sourced(construct<OmpUtilityDirective>(Parser<OmpNothingDirective>{})))
-
-TYPE_PARSER(construct<OmpMetadirectiveDirective>(
-    predicated(Parser<OmpDirectiveName>{},
-        IsDirective(llvm::omp::Directive::OMPD_metadirective)) >=
-    OmpDirectiveSpecificationParser{}))
-
 struct OmpDirectiveParser {
   using resultType = OmpDirectiveSpecification;
 
@@ -2406,36 +2411,139 @@ private:
   bool implicit_;
 };
 
-struct OmpDeclarativeAllocateParser {
-  using resultType = OmpAllocateDirective;
+TYPE_PARSER(sourced(construct<OmpAssumeDirective>(
+    OmpBlockConstructParser{llvm::omp::Directive::OMPD_assume})))
 
-  std::optional<resultType> Parse(ParseState &state) const {
-    constexpr llvm::omp::Directive dir{llvm::omp::Directive::OMPD_allocate};
-    if (auto &&begin{attempt(OmpBeginDirectiveParser(dir)).Parse(state)}) {
-      Block empty;
-      auto end{maybe(OmpEndDirectiveParser{dir}).Parse(state)};
-      return OmpAllocateDirective{std::move(*begin), std::move(empty),
-          llvm::transformOptional(std::move(*end),
-              [](auto &&s) { return OmpEndDirective(std::move(s)); })};
-    }
-    return std::nullopt;
-  }
-};
+// Assumes Construct
+TYPE_PARSER(sourced(construct<OmpAssumesDirective>(
+    predicated(OmpDirectiveNameParser{},
+        IsDirective(llvm::omp::Directive::OMPD_assumes)) >=
+    OmpDirectiveSpecificationParser{})))
 
-struct OmpExecutableAllocateParser {
-  using resultType = OmpAllocateDirective;
+// OMP SECTIONS Directive
+static constexpr llvm::omp::Directives GetSectionsDirectives() {
+  constexpr llvm::omp::Directives sectionsDirectives{
+      llvm::omp::Directive::OMPD_sections,
+      llvm::omp::Directive::OMPD_parallel_sections,
+  };
+  return sectionsDirectives;
+}
 
-  std::optional<resultType> Parse(ParseState &state) const {
-    OmpStatementConstructParser p{llvm::omp::Directive::OMPD_allocate};
-    return construct<OmpAllocateDirective>(p).Parse(state);
-  }
-};
+// OMP BEGIN and END SECTIONS Directive
+TYPE_PARSER(construct<OmpBeginSectionsDirective>(
+    OmpBeginDirectiveParser(GetSectionsDirectives())))
+
+// Block Construct
+#define MakeBlockConstruct(dir) \
+  sourced(construct<OmpBlockConstruct>(OmpBlockConstructParser{dir}))
+TYPE_PARSER( //
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_masked) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_master) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_ordered_standalone) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_parallel_masked) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_parallel_master) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_parallel_workshare) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_parallel) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_scope) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_single) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_target_data) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_target_parallel) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_target_teams) ||
+    MakeBlockConstruct(
+        llvm::omp::Directive::OMPD_target_teams_workdistribute) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_target) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_task) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_taskgraph) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_taskgroup) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_teams) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_teams_workdistribute) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_workshare) ||
+    MakeBlockConstruct(llvm::omp::Directive::OMPD_workdistribute))
+#undef MakeBlockConstruct
+
+TYPE_PARSER(construct<OmpCombinerExpression>(OmpStylizedExpressionParser{}))
+
+// OpenMP 5.2: 5.8.8 Declare Mapper Construct
+TYPE_PARSER(sourced(construct<OmpDeclareMapperDirective>(
+    predicated(Parser<OmpDirectiveName>{},
+        IsDirective(llvm::omp::Directive::OMPD_declare_mapper)) >=
+    OmpDirectiveSpecificationParser{})))
+
+// 2.16 Declare Reduction Construct
+TYPE_PARSER(sourced(construct<OmpDeclareReductionDirective>(
+    predicated(Parser<OmpDirectiveName>{},
+        IsDirective(llvm::omp::Directive::OMPD_declare_reduction)) >=
+    OmpStylizedInstanceCreator(OmpDirectiveSpecificationParser{}))))
+
+// 2.8.2 Declare Simd construct
+TYPE_PARSER(sourced(construct<OmpDeclareSimdDirective>(
+    predicated(Parser<OmpDirectiveName>{},
+        IsDirective(llvm::omp::Directive::OMPD_declare_simd)) >=
+    OmpDirectiveSpecificationParser{})))
+
+// 2.10.6 Declare Target Construct
+TYPE_PARSER(sourced(construct<OmpDeclareTargetDirective>(
+    predicated(Parser<OmpDirectiveName>{},
+        IsDirective(llvm::omp::Directive::OMPD_declare_target)) >=
+    OmpDirectiveSpecificationParser{})))
+
+// OpenMP 5.2: 7.5.4 Declare Variant directive
+TYPE_PARSER(sourced(construct<OmpDeclareVariantDirective>(
+    predicated(Parser<OmpDirectiveName>{},
+        IsDirective(llvm::omp::Directive::OMPD_declare_variant)) >=
+    OmpDirectiveSpecificationParser{})))
+
+TYPE_PARSER(sourced(
+    construct<OmpDelimitedMetadirectiveDirective>(OmpBlockConstructParser{
+        llvm::omp::Directive::OMPD_metadirective, /*implicit=*/false})))
+
+TYPE_PARSER(construct<OmpEndSectionsDirective>(
+    OmpEndDirectiveParser(GetSectionsDirectives())))
+
+TYPE_PARSER(construct<OmpErrorDirective>(
+    predicated(Parser<OmpDirectiveName>{},
+        IsDirective(llvm::omp::Directive::OMPD_error)) >=
+    OmpDirectiveSpecificationParser{}))
+
+TYPE_PARSER(sourced( //
+    construct<OmpGroupprivateDirective>(
+        predicated(OmpDirectiveNameParser{},
+            IsDirective(llvm::omp::Directive::OMPD_groupprivate)) >=
+        OmpDirectiveSpecificationParser{})))
+
+TYPE_PARSER(construct<OmpInitializerClause>(Parser<OmpInitializerExpression>{}))
+
+TYPE_PARSER(construct<OmpInitializerExpression>(OmpStylizedExpressionParser{}))
+
+TYPE_PARSER(construct<OmpMetadirectiveDirective>(
+    predicated(Parser<OmpDirectiveName>{},
+        IsDirective(llvm::omp::Directive::OMPD_metadirective)) >=
+    OmpDirectiveSpecificationParser{}))
+
+TYPE_PARSER(construct<OmpNothingDirective>(
+    predicated(Parser<OmpDirectiveName>{},
+        IsDirective(llvm::omp::Directive::OMPD_nothing)) >=
+    OmpDirectiveSpecificationParser{}))
+
+// 2.4 Requires construct
+TYPE_PARSER(sourced(construct<OmpRequiresDirective>(
+    predicated(OmpDirectiveNameParser{},
+        IsDirective(llvm::omp::Directive::OMPD_requires)) >=
+    OmpDirectiveSpecificationParser{})))
+
+// 2.15.2 Threadprivate directive
+TYPE_PARSER(sourced( //
+    construct<OmpThreadprivateDirective>(
+        predicated(OmpDirectiveNameParser{},
+            IsDirective(llvm::omp::Directive::OMPD_threadprivate)) >=
+        OmpDirectiveSpecificationParser{})))
+
+TYPE_PARSER( //
+    sourced(construct<OmpUtilityDirective>(Parser<OmpErrorDirective>{})) ||
+    sourced(construct<OmpUtilityDirective>(Parser<OmpNothingDirective>{})))
 
 TYPE_PARSER(sourced(construct<OpenMPAllocatorsConstruct>(
     OmpStatementConstructParser{llvm::omp::Directive::OMPD_allocators})))
-
-TYPE_PARSER(sourced(construct<OpenMPDispatchConstruct>(
-    OmpStatementConstructParser{llvm::omp::Directive::OMPD_dispatch})))
 
 // Parser for an arbitrary OpenMP ATOMIC construct.
 //
@@ -2564,32 +2672,11 @@ bool OmpAtomicConstructParser::recursing_{false};
 TYPE_PARSER(sourced( //
     construct<OpenMPAtomicConstruct>(OmpAtomicConstructParser{})))
 
-static bool IsSimpleStandalone(const OmpDirectiveName &name) {
-  switch (name.v) {
-  case llvm::omp::Directive::OMPD_barrier:
-  case llvm::omp::Directive::OMPD_scan:
-  case llvm::omp::Directive::OMPD_target_enter_data:
-  case llvm::omp::Directive::OMPD_target_exit_data:
-  case llvm::omp::Directive::OMPD_target_update:
-  case llvm::omp::Directive::OMPD_taskwait:
-  case llvm::omp::Directive::OMPD_taskyield:
-    return true;
-  default:
-    return false;
-  }
-}
-
+// 2.14.1 Cancel construct
 TYPE_PARSER(sourced( //
-    construct<OpenMPSimpleStandaloneConstruct>(
-        predicated(OmpDirectiveNameParser{}, IsSimpleStandalone) >=
-        OmpDirectiveSpecificationParser{}) ||
-    construct<OpenMPSimpleStandaloneConstruct>(
-        predicated(OmpDirectiveSpecificationParser{}, IsStandaloneOrdered))))
-
-TYPE_PARSER(sourced( //
-    construct<OpenMPFlushConstruct>(
+    construct<OpenMPCancelConstruct>(
         predicated(OmpDirectiveNameParser{},
-            IsDirective(llvm::omp::Directive::OMPD_flush)) >=
+            IsDirective(llvm::omp::Directive::OMPD_cancel)) >=
         OmpDirectiveSpecificationParser{})))
 
 // 2.14.2 Cancellation Point construct
@@ -2599,129 +2686,53 @@ TYPE_PARSER(sourced( //
             IsDirective(llvm::omp::Directive::OMPD_cancellation_point)) >=
         OmpDirectiveSpecificationParser{})))
 
-// 2.14.1 Cancel construct
-TYPE_PARSER(sourced( //
-    construct<OpenMPCancelConstruct>(
-        predicated(OmpDirectiveNameParser{},
-            IsDirective(llvm::omp::Directive::OMPD_cancel)) >=
-        OmpDirectiveSpecificationParser{})))
+struct OmpExecutableAllocateParser {
+  using resultType = OmpAllocateDirective;
 
-TYPE_PARSER(sourced( //
-    construct<OpenMPDepobjConstruct>(
-        predicated(OmpDirectiveNameParser{},
-            IsDirective(llvm::omp::Directive::OMPD_depobj)) >=
-        OmpDirectiveSpecificationParser{})))
-
-// OMP 5.2 14.1 Interop construct
-TYPE_PARSER(sourced( //
-    construct<OpenMPInteropConstruct>(
-        predicated(OmpDirectiveNameParser{},
-            IsDirective(llvm::omp::Directive::OMPD_interop)) >=
-        OmpDirectiveSpecificationParser{})))
-
-// Standalone Constructs
-TYPE_PARSER(
-    sourced( //
-        construct<OpenMPStandaloneConstruct>(
-            Parser<OpenMPSimpleStandaloneConstruct>{}) ||
-        construct<OpenMPStandaloneConstruct>(Parser<OpenMPFlushConstruct>{}) ||
-        // Try CANCELLATION POINT before CANCEL.
-        construct<OpenMPStandaloneConstruct>(
-            Parser<OpenMPCancellationPointConstruct>{}) ||
-        construct<OpenMPStandaloneConstruct>(Parser<OpenMPCancelConstruct>{}) ||
-        construct<OpenMPStandaloneConstruct>(
-            Parser<OmpMetadirectiveDirective>{}) ||
-        construct<OpenMPStandaloneConstruct>(Parser<OpenMPDepobjConstruct>{}) ||
-        construct<OpenMPStandaloneConstruct>(
-            Parser<OpenMPInteropConstruct>{})) /
-    endOfLine)
-
-TYPE_PARSER(construct<OmpInitializerClause>(Parser<OmpInitializerExpression>{}))
-
-// OpenMP 5.2: 7.5.4 Declare Variant directive
-TYPE_PARSER(sourced(construct<OmpDeclareVariantDirective>(
-    predicated(Parser<OmpDirectiveName>{},
-        IsDirective(llvm::omp::Directive::OMPD_declare_variant)) >=
-    OmpDirectiveSpecificationParser{})))
-
-// 2.16 Declare Reduction Construct
-TYPE_PARSER(sourced(construct<OmpDeclareReductionDirective>(
-    predicated(Parser<OmpDirectiveName>{},
-        IsDirective(llvm::omp::Directive::OMPD_declare_reduction)) >=
-    OmpStylizedInstanceCreator(OmpDirectiveSpecificationParser{}))))
-
-// 2.10.6 Declare Target Construct
-TYPE_PARSER(sourced(construct<OmpDeclareTargetDirective>(
-    predicated(Parser<OmpDirectiveName>{},
-        IsDirective(llvm::omp::Directive::OMPD_declare_target)) >=
-    OmpDirectiveSpecificationParser{})))
-
-static OmpMapperSpecifier ConstructOmpMapperSpecifier(
-    std::optional<Name> &&mapperName, TypeSpec &&typeSpec, Name &&varName) {
-  // If a name is present, parse: name ":" typeSpec "::" name
-  // This matches the syntax: <mapper-name> : <type-spec> :: <variable-name>
-  if (mapperName.has_value() && mapperName->ToString() != "default") {
-    return OmpMapperSpecifier{
-        mapperName->ToString(), std::move(typeSpec), std::move(varName)};
+  std::optional<resultType> Parse(ParseState &state) const {
+    OmpStatementConstructParser p{llvm::omp::Directive::OMPD_allocate};
+    return construct<OmpAllocateDirective>(p).Parse(state);
   }
-  // If the name is missing, use the DerivedTypeSpec name to construct the
-  // default mapper name.
-  // This matches the syntax: <type-spec> :: <variable-name>
-  if (DerivedTypeSpec * derived{std::get_if<DerivedTypeSpec>(&typeSpec.u)}) {
-    return OmpMapperSpecifier{
-        std::get<Name>(derived->t).ToString() + llvm::omp::OmpDefaultMapperName,
-        std::move(typeSpec), std::move(varName)};
-  }
-  return OmpMapperSpecifier{std::string(llvm::omp::OmpDefaultMapperName),
-      std::move(typeSpec), std::move(varName)};
-}
+};
 
-// mapper-specifier
-TYPE_PARSER(applyFunction<OmpMapperSpecifier>(ConstructOmpMapperSpecifier,
-    maybe(name / ":" / !":"_tok), typeSpec / "::", name))
-
-// OpenMP 5.2: 5.8.8 Declare Mapper Construct
-TYPE_PARSER(sourced(construct<OmpDeclareMapperDirective>(
-    predicated(Parser<OmpDirectiveName>{},
-        IsDirective(llvm::omp::Directive::OMPD_declare_mapper)) >=
-    OmpDirectiveSpecificationParser{})))
-
-TYPE_PARSER(construct<OmpCombinerExpression>(OmpStylizedExpressionParser{}))
-TYPE_PARSER(construct<OmpInitializerExpression>(OmpStylizedExpressionParser{}))
+TYPE_CONTEXT_PARSER("OpenMP construct"_en_US,
+    startOmpLine >>
+        withMessage("expected OpenMP construct"_err_en_US,
+            first(construct<OpenMPConstruct>(Parser<OpenMPSectionsConstruct>{}),
+                construct<OpenMPConstruct>(Parser<OpenMPLoopConstruct>{}),
+                construct<OpenMPConstruct>(
+                    sourced(OmpExecutableAllocateParser{})),
+                construct<OpenMPConstruct>(Parser<OmpBlockConstruct>{}),
+                // OmpBlockConstruct is attempted before
+                // OpenMPStandaloneConstruct to resolve !$OMP ORDERED
+                construct<OpenMPConstruct>(Parser<OpenMPStandaloneConstruct>{}),
+                construct<OpenMPConstruct>(Parser<OpenMPAtomicConstruct>{}),
+                construct<OpenMPConstruct>(Parser<OmpUtilityDirective>{}),
+                construct<OpenMPConstruct>(Parser<OpenMPDispatchConstruct>{}),
+                construct<OpenMPConstruct>(Parser<OpenMPAllocatorsConstruct>{}),
+                construct<OpenMPConstruct>(Parser<OmpAssumeDirective>{}),
+                construct<OpenMPConstruct>(Parser<OpenMPCriticalConstruct>{}),
+                construct<OpenMPConstruct>(
+                    Parser<OmpDelimitedMetadirectiveDirective>{}))))
 
 TYPE_PARSER(sourced(construct<OpenMPCriticalConstruct>(
     OmpBlockConstructParser{llvm::omp::Directive::OMPD_critical})))
 
-// 2.8.2 Declare Simd construct
-TYPE_PARSER(sourced(construct<OmpDeclareSimdDirective>(
-    predicated(Parser<OmpDirectiveName>{},
-        IsDirective(llvm::omp::Directive::OMPD_declare_simd)) >=
-    OmpDirectiveSpecificationParser{})))
+struct OmpDeclarativeAllocateParser {
+  using resultType = OmpAllocateDirective;
 
-TYPE_PARSER(sourced( //
-    construct<OmpGroupprivateDirective>(
-        predicated(OmpDirectiveNameParser{},
-            IsDirective(llvm::omp::Directive::OMPD_groupprivate)) >=
-        OmpDirectiveSpecificationParser{})))
-
-// 2.4 Requires construct
-TYPE_PARSER(sourced(construct<OmpRequiresDirective>(
-    predicated(OmpDirectiveNameParser{},
-        IsDirective(llvm::omp::Directive::OMPD_requires)) >=
-    OmpDirectiveSpecificationParser{})))
-
-// 2.15.2 Threadprivate directive
-TYPE_PARSER(sourced( //
-    construct<OmpThreadprivateDirective>(
-        predicated(OmpDirectiveNameParser{},
-            IsDirective(llvm::omp::Directive::OMPD_threadprivate)) >=
-        OmpDirectiveSpecificationParser{})))
-
-// Assumes Construct
-TYPE_PARSER(sourced(construct<OmpAssumesDirective>(
-    predicated(OmpDirectiveNameParser{},
-        IsDirective(llvm::omp::Directive::OMPD_assumes)) >=
-    OmpDirectiveSpecificationParser{})))
+  std::optional<resultType> Parse(ParseState &state) const {
+    constexpr llvm::omp::Directive dir{llvm::omp::Directive::OMPD_allocate};
+    if (auto &&begin{attempt(OmpBeginDirectiveParser(dir)).Parse(state)}) {
+      Block empty;
+      auto end{maybe(OmpEndDirectiveParser{dir}).Parse(state)};
+      return OmpAllocateDirective{std::move(*begin), std::move(empty),
+          llvm::transformOptional(std::move(*end),
+              [](auto &&s) { return OmpEndDirective(std::move(s)); })};
+    }
+    return std::nullopt;
+  }
+};
 
 // Declarative constructs
 TYPE_PARSER(
@@ -2752,71 +2763,14 @@ TYPE_PARSER(
                                 Parser<OmpMetadirectiveDirective>{})) /
                             endOmpLine))
 
-TYPE_PARSER(sourced(construct<OmpAssumeDirective>(
-    OmpBlockConstructParser{llvm::omp::Directive::OMPD_assume})))
+TYPE_PARSER(sourced( //
+    construct<OpenMPDepobjConstruct>(
+        predicated(OmpDirectiveNameParser{},
+            IsDirective(llvm::omp::Directive::OMPD_depobj)) >=
+        OmpDirectiveSpecificationParser{})))
 
-// Block Construct
-#define MakeBlockConstruct(dir) \
-  sourced(construct<OmpBlockConstruct>(OmpBlockConstructParser{dir}))
-TYPE_PARSER( //
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_masked) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_master) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_ordered_standalone) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_parallel_masked) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_parallel_master) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_parallel_workshare) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_parallel) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_scope) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_single) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_target_data) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_target_parallel) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_target_teams) ||
-    MakeBlockConstruct(
-        llvm::omp::Directive::OMPD_target_teams_workdistribute) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_target) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_task) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_taskgraph) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_taskgroup) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_teams) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_teams_workdistribute) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_workshare) ||
-    MakeBlockConstruct(llvm::omp::Directive::OMPD_workdistribute))
-#undef MakeBlockConstruct
-
-TYPE_PARSER(sourced(
-    construct<OmpDelimitedMetadirectiveDirective>(OmpBlockConstructParser{
-        llvm::omp::Directive::OMPD_metadirective, /*implicit=*/false})))
-
-// OMP SECTIONS Directive
-static constexpr llvm::omp::Directives GetSectionsDirectives() {
-  constexpr llvm::omp::Directives sectionsDirectives{
-      llvm::omp::Directive::OMPD_sections,
-      llvm::omp::Directive::OMPD_parallel_sections,
-  };
-  return sectionsDirectives;
-}
-
-// OMP BEGIN and END SECTIONS Directive
-TYPE_PARSER(construct<OmpBeginSectionsDirective>(
-    OmpBeginDirectiveParser(GetSectionsDirectives())))
-
-TYPE_PARSER(construct<OmpEndSectionsDirective>(
-    OmpEndDirectiveParser(GetSectionsDirectives())))
-
-static constexpr auto sectionDir{
-    startOmpLine >> (predicated(OmpDirectiveNameParser{},
-                         IsDirective(llvm::omp::Directive::OMPD_section)) >=
-                        OmpDirectiveSpecificationParser{})};
-
-// OMP SECTIONS (OpenMP 5.0 - 2.8.1), PARALLEL SECTIONS (OpenMP 5.0 - 2.13.3)
-TYPE_PARSER(sourced(construct<OpenMPSectionsConstruct>(
-    Parser<OmpBeginSectionsDirective>{} / endOmpLine,
-    cons( //
-        construct<OpenMPConstruct>(sourced(
-            construct<OmpSectionDirective>(maybe(sectionDir), validBlock))),
-        many(construct<OpenMPConstruct>(
-            sourced(construct<OmpSectionDirective>(sectionDir, validBlock))))),
-    maybe(Parser<OmpEndSectionsDirective>{} / endOmpLine))))
+TYPE_PARSER(sourced(construct<OpenMPDispatchConstruct>(
+    OmpStatementConstructParser{llvm::omp::Directive::OMPD_dispatch})))
 
 static bool IsExecutionPart(const OmpDirectiveName &name) {
   return name.IsExecutionPart();
@@ -2829,25 +2783,18 @@ TYPE_PARSER(construct<OpenMPExecDirective>(startOmpLine >>
         predicated("BEGIN"_sptok >> Parser<OmpDirectiveName>{},
             IsDirective(llvm::omp::Directive::OMPD_metadirective)))))
 
-TYPE_CONTEXT_PARSER("OpenMP construct"_en_US,
-    startOmpLine >>
-        withMessage("expected OpenMP construct"_err_en_US,
-            first(construct<OpenMPConstruct>(Parser<OpenMPSectionsConstruct>{}),
-                construct<OpenMPConstruct>(Parser<OpenMPLoopConstruct>{}),
-                construct<OpenMPConstruct>(
-                    sourced(OmpExecutableAllocateParser{})),
-                construct<OpenMPConstruct>(Parser<OmpBlockConstruct>{}),
-                // OmpBlockConstruct is attempted before
-                // OpenMPStandaloneConstruct to resolve !$OMP ORDERED
-                construct<OpenMPConstruct>(Parser<OpenMPStandaloneConstruct>{}),
-                construct<OpenMPConstruct>(Parser<OpenMPAtomicConstruct>{}),
-                construct<OpenMPConstruct>(Parser<OmpUtilityDirective>{}),
-                construct<OpenMPConstruct>(Parser<OpenMPDispatchConstruct>{}),
-                construct<OpenMPConstruct>(Parser<OpenMPAllocatorsConstruct>{}),
-                construct<OpenMPConstruct>(Parser<OmpAssumeDirective>{}),
-                construct<OpenMPConstruct>(Parser<OpenMPCriticalConstruct>{}),
-                construct<OpenMPConstruct>(
-                    Parser<OmpDelimitedMetadirectiveDirective>{}))))
+TYPE_PARSER(sourced( //
+    construct<OpenMPFlushConstruct>(
+        predicated(OmpDirectiveNameParser{},
+            IsDirective(llvm::omp::Directive::OMPD_flush)) >=
+        OmpDirectiveSpecificationParser{})))
+
+// OMP 5.2 14.1 Interop construct
+TYPE_PARSER(sourced( //
+    construct<OpenMPInteropConstruct>(
+        predicated(OmpDirectiveNameParser{},
+            IsDirective(llvm::omp::Directive::OMPD_interop)) >=
+        OmpDirectiveSpecificationParser{})))
 
 static constexpr llvm::omp::Directives GetLoopDirectives() {
   using SourceLanguage = llvm::omp::SourceLanguage;
@@ -2868,6 +2815,60 @@ static constexpr llvm::omp::Directives GetLoopDirectives() {
 
 TYPE_PARSER(sourced(construct<OpenMPLoopConstruct>(
     OmpLoopConstructParser(GetLoopDirectives()))))
+
+static constexpr auto sectionDir{
+    startOmpLine >> (predicated(OmpDirectiveNameParser{},
+                         IsDirective(llvm::omp::Directive::OMPD_section)) >=
+                        OmpDirectiveSpecificationParser{})};
+
+// OMP SECTIONS (OpenMP 5.0 - 2.8.1), PARALLEL SECTIONS (OpenMP 5.0 - 2.13.3)
+TYPE_PARSER(sourced(construct<OpenMPSectionsConstruct>(
+    Parser<OmpBeginSectionsDirective>{} / endOmpLine,
+    cons( //
+        construct<OpenMPConstruct>(sourced(
+            construct<OmpSectionDirective>(maybe(sectionDir), validBlock))),
+        many(construct<OpenMPConstruct>(
+            sourced(construct<OmpSectionDirective>(sectionDir, validBlock))))),
+    maybe(Parser<OmpEndSectionsDirective>{} / endOmpLine))))
+
+static bool IsSimpleStandalone(const OmpDirectiveName &name) {
+  switch (name.v) {
+  case llvm::omp::Directive::OMPD_barrier:
+  case llvm::omp::Directive::OMPD_scan:
+  case llvm::omp::Directive::OMPD_target_enter_data:
+  case llvm::omp::Directive::OMPD_target_exit_data:
+  case llvm::omp::Directive::OMPD_target_update:
+  case llvm::omp::Directive::OMPD_taskwait:
+  case llvm::omp::Directive::OMPD_taskyield:
+    return true;
+  default:
+    return false;
+  }
+}
+
+TYPE_PARSER(sourced( //
+    construct<OpenMPSimpleStandaloneConstruct>(
+        predicated(OmpDirectiveNameParser{}, IsSimpleStandalone) >=
+        OmpDirectiveSpecificationParser{}) ||
+    construct<OpenMPSimpleStandaloneConstruct>(
+        predicated(OmpDirectiveSpecificationParser{}, IsStandaloneOrdered))))
+
+// Standalone Constructs
+TYPE_PARSER(
+    sourced( //
+        construct<OpenMPStandaloneConstruct>(
+            Parser<OpenMPSimpleStandaloneConstruct>{}) ||
+        construct<OpenMPStandaloneConstruct>(Parser<OpenMPFlushConstruct>{}) ||
+        // Try CANCELLATION POINT before CANCEL.
+        construct<OpenMPStandaloneConstruct>(
+            Parser<OpenMPCancellationPointConstruct>{}) ||
+        construct<OpenMPStandaloneConstruct>(Parser<OpenMPCancelConstruct>{}) ||
+        construct<OpenMPStandaloneConstruct>(
+            Parser<OmpMetadirectiveDirective>{}) ||
+        construct<OpenMPStandaloneConstruct>(Parser<OpenMPDepobjConstruct>{}) ||
+        construct<OpenMPStandaloneConstruct>(
+            Parser<OpenMPInteropConstruct>{})) /
+    endOfLine)
 
 static constexpr llvm::omp::Directives GetAllDirectives() {
   return ~llvm::omp::Directives();

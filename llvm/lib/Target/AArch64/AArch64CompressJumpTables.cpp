@@ -15,6 +15,7 @@
 #include "AArch64MachineFunctionInfo.h"
 #include "AArch64Subtarget.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineJumpTableInfo.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
@@ -197,6 +198,7 @@ bool AArch64CompressJumpTablesLegacy::runOnMachineFunction(
 PreservedAnalyses
 AArch64CompressJumpTablesPass::run(MachineFunction &MF,
                                    MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   const bool Changed = AArch64CompressJumpTablesImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();
