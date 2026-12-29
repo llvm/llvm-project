@@ -26,7 +26,7 @@
 
 @addr = dso_local global ptr null
 
-; FALLBACK-ERR: remark: <unknown>:0:0: unable to legalize instruction: %{{[0-9]+}}:_(p0) = G_BLOCK_ADDR blockaddress(@ret_blockaddress, %ir-block.block) (in function: ret_blockaddress)
+; FALLBACK-ERR: remark: <unknown>:0:0: cannot select: %{{[0-9]+}}:gprb(p0) = G_BLOCK_ADDR blockaddress(@ret_blockaddress, %ir-block.block) (in function: ret_blockaddress)
 define ptr @ret_blockaddress() nounwind {
 ; RV32-SMALL-LABEL: ret_blockaddress:
 ; RV32-SMALL:       # %bb.0:
@@ -85,7 +85,7 @@ block:
   ret ptr blockaddress(@ret_blockaddress, %block)
 }
 
-; FALLBACK-ERR: remark: <unknown>:0:0: unable to legalize instruction: %{{[0-9]+}}:_(p0) = G_BLOCK_ADDR blockaddress(@test_blockaddress, %ir-block.block) (in function: test_blockaddress)
+; FALLBACK-ERR: remark: <unknown>:0:0: cannot select: %{{[0-9]+}}:gpr(p0) = G_BLOCK_ADDR blockaddress(@test_blockaddress, %ir-block.block) (in function: test_blockaddress)
 define void @test_blockaddress() nounwind {
 ; RV32-SMALL-LABEL: test_blockaddress:
 ; RV32-SMALL:       # %bb.0:
