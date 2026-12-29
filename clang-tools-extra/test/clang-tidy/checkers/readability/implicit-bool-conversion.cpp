@@ -392,10 +392,21 @@ void implicitConversionToBoolInWithOverloadedOperators() {
 int functionReturningInt();
 int* functionReturningPointer();
 
+// Also see the same-named function in '...-allow-in-conditions.cpp',
+// duplicated there verbatim except for adapted CHECK lines.
 void ignoreImplicitConversionToBoolWhenDeclaringVariableInControlStatements() {
   if (int integer = functionReturningInt()) {}
+  if (int* pointer = functionReturningPointer()) {}
 
+  while (int integer = functionReturningInt()) {}
   while (int* pointer = functionReturningPointer()) {}
+
+  // But:
+  // TODO: at one point, address this inconsistency?
+  for (; int integer = functionReturningInt(); ) {}
+  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: implicit conversion 'int' -> 'bool'
+  for (; int* pointer = functionReturningPointer(); ) {}
+  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: implicit conversion 'int *' -> 'bool'
 }
 
 void ignoreExplicitCastsToBool() {

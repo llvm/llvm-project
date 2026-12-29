@@ -210,6 +210,24 @@ void implicitConversionIntOrPtrToBoolInConditionalsFurtherOutsideIsNotIgnored() 
   }
 }
 
+// Also see the same-named function in 'implicit-bool-conversion.cpp'.
+// This one is duplicated with CHECK lines adapted, and as such also covers
+// options 'Allow*Conditions'.
+void ignoreImplicitConversionToBoolWhenDeclaringVariableInControlStatements() {
+  if (int integer = functionReturningInt()) {}
+  if (int* pointer = functionReturningPointer()) {}
+
+  while (int integer = functionReturningInt()) {}
+  while (int* pointer = functionReturningPointer()) {}
+
+  // But:
+  // TODO: at one point, address this inconsistency?
+  for (; int integer = functionReturningInt(); ) {}
+  // CHECK-MESSAGES-PTR: :[[@LINE-1]]:14: warning: implicit conversion 'int' -> 'bool'
+  for (; int* pointer = functionReturningPointer(); ) {}
+  // CHECK-MESSAGES-INT: :[[@LINE-1]]:15: warning: implicit conversion 'int *' -> 'bool'
+}
+
 void regularImplicitConversionPointerToBoolIsNotIgnored() {
   int* pointer = nullptr;
   functionTaking<bool>(pointer);
