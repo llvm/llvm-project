@@ -337,7 +337,7 @@ static bool isLegalElementTypeForRVV(Type *EltTy,
 // TODO: Remove IsLowerArgs argument by adding support for vectors in lowerCall.
 static bool isSupportedArgumentType(Type *T, const RISCVSubtarget &Subtarget,
                                     bool IsLowerArgs = false) {
-  if (T->isIntegerTy())
+  if (T->isIntegerTy() || T->isByteTy())
     return true;
   if (T->isHalfTy() || T->isFloatTy() || T->isDoubleTy() || T->isFP128Ty())
     return true;
@@ -364,7 +364,8 @@ static bool isSupportedArgumentType(Type *T, const RISCVSubtarget &Subtarget,
 // lowerCall.
 static bool isSupportedReturnType(Type *T, const RISCVSubtarget &Subtarget,
                                   bool IsLowerRetVal = false) {
-  if (T->isIntegerTy() || T->isFloatingPointTy() || T->isPointerTy())
+  if (T->isIntegerTy() || T->isByteTy() || T->isFloatingPointTy() ||
+      T->isPointerTy())
     return true;
 
   if (T->isArrayTy())
