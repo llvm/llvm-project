@@ -5,11 +5,13 @@
 // REQUIRES: x86-registered-target
 // UNSUPPORTED: system-windows
 
-// RUN: %clang -fsycl --target=x86_64-unknown-linux-gnu \
+/// -fgpu-rdc keeps the SYCL device code in the objects, so it is linked at link
+/// time.
+// RUN: %clang -fsycl -fgpu-rdc --target=x86_64-unknown-linux-gnu \
 // RUN:   --offload-arch=xe-mtl-u,xe-mtl-h -c %s -o %t-uh-a.o
-// RUN: %clang -fsycl --target=x86_64-unknown-linux-gnu \
+// RUN: %clang -fsycl -fgpu-rdc --target=x86_64-unknown-linux-gnu \
 // RUN:   --offload-arch=xe-mtl-h,xe-mtl-u -c %s -o %t-uh-b.o
-// RUN: %clang -fsycl --target=x86_64-unknown-linux-gnu \
+// RUN: %clang -fsycl -fgpu-rdc --target=x86_64-unknown-linux-gnu \
 // RUN:   --offload-arch=xe-mtl-u -c %s -o %t-u.o
 
 /// xe-mtl-u and xe-mtl-h share igca_30r, so the SYCL device code of both

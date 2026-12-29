@@ -4,6 +4,7 @@
 
 import os
 import platform
+import re
 import subprocess
 
 from lit.llvm import llvm_config
@@ -188,7 +189,46 @@ if "verbose-print" in lit_config.params:
 else:
     verbose_print = ""
 
-clangxx = " " + config.libsycl_compiler + " -Werror " + config.cxx_flags + verbose_print
+# SYCL needs --offload-arch to target an Intel GPU. Use the IGCA target of the
+# GPU on this machine, e.g. igca_30r for xe-mtl-u: like plain SPIR-V, it is
+# compiled to native code when the test runs, so no ocloc is needed. The
+# offload_arch parameter overrides it. If no GPU is found, use igca_20: it is
+# the lowest IGCA target that runs on every device at that level or above, so
+# most GPUs still run the tests if only the detection failed.
+def get_offload_arch():
+    if config.offload_arch:
+        return config.offload_arch
+    try:
+        with test_env():
+            devices = subprocess.check_output(
+                [os.path.join(config.llvm_tools_dir, "offload-arch"), "--only=intel"],
+                text=True,
+            ).split()
+        if devices:
+            phases = subprocess.check_output(
+                [config.libsycl_compiler, "-fsycl", "--offload-arch=" + devices[0],
+                 "-c", "-x", "c++", os.devnull, "-ccc-print-phases"],
+                stderr=subprocess.STDOUT, text=True,
+            )
+            match = re.search(r"device-sycl \(spirv64-unknown-unknown:(igca_\w+)\)", phases)
+            if match:
+                return match.group(1)
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    lit_config.warning(
+        "No Intel GPU found by offload-arch; using --offload-arch=igca_20. "
+        "Pass --param offload_arch=<IGCA target> to choose one."
+    )
+    return "igca_20"
+
+
+offload_arch = get_offload_arch()
+lit_config.note("Using --offload-arch={}".format(offload_arch))
+
+clangxx = (
+    " " + config.libsycl_compiler + " -Werror --offload-arch=" + offload_arch
+    + " " + config.cxx_flags + verbose_print
+)
 config.substitutions.append(("%clangxx", clangxx))
 
 config.test_format = lit.formats.ShTest()

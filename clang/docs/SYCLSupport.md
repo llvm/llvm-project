@@ -12,7 +12,7 @@ which are going to be added to clang documentation in the future.
 
 | Macro | Description |
 | --- | --- |
-| `__CLANG_RDC__` | Defined when Clang is compiling code in Relocatable Device Code (RDC) mode. RDC is necessary for linking device code across translation units. It is enabled by default for SYCL and can be disabled with the `-fno-gpu-rdc` compiler option. |
+| `__CLANG_RDC__` | Defined when Clang is compiling code in Relocatable Device Code (RDC) mode. RDC is necessary for linking device code across translation units. It is enabled for SYCL with the `-fgpu-rdc` compiler option. |
 
 ## Address space handling
 
@@ -107,18 +107,32 @@ space attributes for pointers:
 //TODO: add support for __attribute__((opencl_global_host)) and __attribute__((opencl_global_device)).
 ```
 
-## Non-relocatable device code
+## Choosing the device
 
-By default, SYCL device code is compiled in Relocatable Device Code (RDC) mode:
-the device code of all translation units is linked together when the
-executable or shared library is linked. With `-fno-gpu-rdc`, the device code of
-each translation unit is instead compiled and finalized into device images at
-compile time. The device images are embedded into the host object file, which
-also registers them with the SYCL runtime, so no device code linking is done
-when the program is linked.
+SYCL has no default device, so compiling a source file with `-fsycl` needs
+`--offload-arch` or `--offload-targets`. Upstream supports only Intel GPUs for
+SYCL, and those need `--offload-arch`: an IGCA target, e.g.
+`--offload-arch=igca_30r`, which is compiled to native code when the program
+runs, or an Intel GPU name, e.g. `--offload-arch=xe-mtl-u`, which is compiled
+ahead of time. An IGCA target less than 100 is compiled only for
+`spirv64-unknown-unknown`, so `--offload-targets` with any other target triple
+is an error.
 
 ```console
-clang++ -fsycl -fno-gpu-rdc -c a.cpp b.cpp
+clang++ -fsycl --offload-arch=igca_30r -c a.cpp
+```
+
+## Non-relocatable device code
+
+By default, as for CUDA and HIP, the SYCL device code of each translation unit
+is compiled and finalized into device images at compile time. The device images
+are embedded into the host object file, which also registers them with the SYCL
+runtime, so no device code linking is done when the program is linked.
+With `-foffload-via-llvm`, as for HIP, the device code is instead linked when
+the program is linked.
+
+```console
+clang++ -fsycl --offload-arch=igca_30r -c a.cpp b.cpp
 clang++ -fsycl a.o b.o -o app
 ```
 
@@ -127,17 +141,26 @@ provide SYCL header paths and the SYCL runtime library for linking.
 
 In this mode, device code can only call `SYCL_EXTERNAL` functions that are
 defined in the same translation unit, and `__CLANG_RDC__` is not defined.
-`-fno-gpu-rdc` is not supported with multiple SYCL offload targets currently.
+
+With `--offload-arch` for an Intel GPU, e.g. `--offload-arch=xe-mtl-u`, the
+device code is compiled ahead of time when the file is compiled, so `ocloc`
+must be in `PATH` then.
+
+With `-fgpu-rdc`, the object file keeps the SYCL device code as LLVM IR, and the
+device code of all translation units is linked when the program is linked.
+LLVM IR is not guaranteed to be compatible between compiler releases, so such
+object files should be linked with the same compiler release that compiled
+them.
 
 ## Relocatable linking
 
-With `-r`, clang links the SYCL device code embedded in the input object files
-and merges those object files into one. That object file also contains the code
-that registers the device code with the SYCL runtime, so any host linker can
-link it later, also from a static library.
+With `-r`, clang merges the input object files into one. For object files
+compiled with `-fgpu-rdc`, it also links their SYCL device code. That object
+file also contains the code that registers the device code with the SYCL
+runtime, so any host linker can link it later, also from a static library.
 
 ```console
-clang++ -fsycl -c a.cpp b.cpp
+clang++ -fsycl --offload-arch=igca_30r -fgpu-rdc -c a.cpp b.cpp
 clang++ -fsycl -r a.o b.o -o ab.o
 clang++ -c main.cpp
 clang++ main.o ab.o -L<libsycl dir> -lLLVMSYCL -o app
