@@ -142,6 +142,7 @@ static_library("Support") {
     "RISCVISAUtils.cpp",
     "RWMutex.cpp",
     "RandomNumberGenerator.cpp",
+    "RedirectingFileSystem.cpp",
     "Regex.cpp",
     "RewriteBuffer.cpp",
     "RewriteRope.cpp",
