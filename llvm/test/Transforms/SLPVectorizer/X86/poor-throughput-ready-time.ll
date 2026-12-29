@@ -9,15 +9,12 @@ define double @sqrt_ready_apart(double %a, double %b, double %c) {
 ; CHECK-LABEL: define double @sqrt_ready_apart(
 ; CHECK-SAME: double [[A:%.*]], double [[B:%.*]], double [[C:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP3:%.*]] = call double @llvm.sqrt.f64(double [[A]])
 ; CHECK-NEXT:    [[D:%.*]] = fdiv double [[B]], [[C]]
 ; CHECK-NEXT:    [[D2:%.*]] = fdiv double [[D]], [[C]]
 ; CHECK-NEXT:    [[M:%.*]] = call double @llvm.fmuladd.f64(double [[D2]], double [[D2]], double [[A]])
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x double> poison, double [[A]], i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x double> [[TMP0]], double [[M]], i64 1
-; CHECK-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.sqrt.v2f64(<2 x double> [[TMP1]])
-; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <2 x double> [[TMP2]], i64 0
+; CHECK-NEXT:    [[TMP4:%.*]] = call double @llvm.sqrt.f64(double [[M]])
 ; CHECK-NEXT:    [[X:%.*]] = fadd double [[TMP3]], [[C]]
-; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x double> [[TMP2]], i64 1
 ; CHECK-NEXT:    [[Y:%.*]] = fmul double [[X]], [[TMP4]]
 ; CHECK-NEXT:    ret double [[Y]]
 ;
@@ -73,13 +70,10 @@ define float @fdiv_on_recurrence(float %a, ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[Y:%.*]] = phi float [ [[A]], %[[ENTRY]] ], [ [[Y_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr float, ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[X:%.*]] = load float, ptr [[GEP]], align 4
-; CHECK-NEXT:    [[M:%.*]] = fmul float [[Y]], 5.000000e+00
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x float> poison, float [[X]], i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x float> [[TMP0]], float [[M]], i64 1
-; CHECK-NEXT:    [[TMP2:%.*]] = fdiv <2 x float> [[TMP1]], <float 3.000000e+00, float 7.000000e+00>
-; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <2 x float> [[TMP2]], i64 0
+; CHECK-NEXT:    [[TMP3:%.*]] = fdiv float [[X]], 3.000000e+00
 ; CHECK-NEXT:    store float [[TMP3]], ptr [[GEP]], align 4
-; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x float> [[TMP2]], i64 1
+; CHECK-NEXT:    [[M:%.*]] = fmul float [[Y]], 5.000000e+00
+; CHECK-NEXT:    [[TMP4:%.*]] = fdiv float [[M]], 7.000000e+00
 ; CHECK-NEXT:    [[Y_NEXT]] = fsub float [[M]], [[TMP4]]
 ; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
@@ -121,13 +115,10 @@ define float @fdiv_on_recurrence_two_phis(float %a, ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[Y_PREV:%.*]] = phi float [ [[A]], %[[ENTRY]] ], [ [[Y]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr float, ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[X:%.*]] = load float, ptr [[GEP]], align 4
-; CHECK-NEXT:    [[M:%.*]] = fmul float [[Y_PREV]], 5.000000e+00
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x float> poison, float [[X]], i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x float> [[TMP0]], float [[M]], i64 1
-; CHECK-NEXT:    [[TMP2:%.*]] = fdiv <2 x float> [[TMP1]], <float 3.000000e+00, float 7.000000e+00>
-; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <2 x float> [[TMP2]], i64 0
+; CHECK-NEXT:    [[TMP3:%.*]] = fdiv float [[X]], 3.000000e+00
 ; CHECK-NEXT:    store float [[TMP3]], ptr [[GEP]], align 4
-; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x float> [[TMP2]], i64 1
+; CHECK-NEXT:    [[M:%.*]] = fmul float [[Y_PREV]], 5.000000e+00
+; CHECK-NEXT:    [[TMP4:%.*]] = fdiv float [[M]], 7.000000e+00
 ; CHECK-NEXT:    [[Y_NEXT]] = fsub float [[M]], [[TMP4]]
 ; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]

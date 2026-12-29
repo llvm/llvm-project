@@ -14,20 +14,19 @@ define fastcc i32 @func_nno0tw_28(ptr %v1) {
 ; CHECK-NEXT:  [[FOR_BODY_751_PREHEADER:.*:]]
 ; CHECK-NEXT:    [[ALIASCHECK_50_0_SROA_0:%.*]] = alloca [44 x i32], align 16
 ; CHECK-NEXT:    [[ARRAYIDX107:%.*]] = getelementptr i8, ptr [[V1]], i64 4
-; CHECK-NEXT:    [[ARRAYIDX244:%.*]] = getelementptr i8, ptr [[V1]], i64 8
-; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX244]], align 4
-; CHECK-NEXT:    [[REM2916:%.*]] = srem i32 [[TMP0]], 46337
+; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[ARRAYIDX107]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = srem <2 x i32> [[TMP0]], splat (i32 46337)
+; CHECK-NEXT:    [[REM2916:%.*]] = extractelement <2 x i32> [[TMP1]], i64 1
 ; CHECK-NEXT:    [[ADD2917:%.*]] = add i32 [[REM2916]], 46337
 ; CHECK-NEXT:    [[MUL2919:%.*]] = mul i32 [[ADD2917]], 16263
 ; CHECK-NEXT:    [[ADD2923:%.*]] = add i32 330, [[MUL2919]]
-; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX107]], align 4
-; CHECK-NEXT:    [[REM2830:%.*]] = srem i32 [[TMP1]], 46337
 ; CHECK-NEXT:    [[ALIASCHECK_50_0_SROA_0_44_ARRAYIDX3011_SROA_IDX3:%.*]] = getelementptr i8, ptr [[ALIASCHECK_50_0_SROA_0]], i64 44
 ; CHECK-NEXT:    store i32 -2116438905, ptr [[ALIASCHECK_50_0_SROA_0_44_ARRAYIDX3011_SROA_IDX3]], align 4
 ; CHECK-NEXT:    [[ALIASCHECK_50_0_SROA_0_48_ARRAYIDX3012_SROA_IDX4:%.*]] = getelementptr i8, ptr [[ALIASCHECK_50_0_SROA_0]], i64 48
 ; CHECK-NEXT:    store i32 1919032160, ptr [[ALIASCHECK_50_0_SROA_0_48_ARRAYIDX3012_SROA_IDX4]], align 16
 ; CHECK-NEXT:    [[ALIASCHECK_50_0_SROA_0_44_ARRAYIDX3011_SROA_IDX2:%.*]] = getelementptr i8, ptr [[ALIASCHECK_50_0_SROA_0]], i64 44
 ; CHECK-NEXT:    call void @llvm.memmove.p0.p0.i64(ptr [[ALIASCHECK_50_0_SROA_0]], ptr [[ALIASCHECK_50_0_SROA_0_44_ARRAYIDX3011_SROA_IDX2]], i64 132, i1 false)
+; CHECK-NEXT:    [[REM2830:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[MUL2833:%.*]] = mul i32 [[REM2830]], 3724
 ; CHECK-NEXT:    [[MUL2840:%.*]] = mul i32 [[REM2830]], 16306
 ; CHECK-NEXT:    [[ADD2842:%.*]] = add i32 [[MUL2833]], [[MUL2840]]
