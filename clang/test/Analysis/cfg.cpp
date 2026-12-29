@@ -940,7 +940,7 @@ void genericControllingExprIsUnevaluated() {
 // CHECK-NEXT:    3: [B1.2]
 // CHECK-NEXT:    4: [B1.3].m
 // CHECK-NEXT:    5: [B1.4]()
-// CHECK-NEXT:    6: (void)_Generic(0, int: [B1.5], long: UnevalTmp().m()) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:    6: (void)_Generic(0, long: UnevalTmp().m(), int: [B1.5]) (CStyleCastExpr, ToVoid, void)
 // CHECK-NEXT:    7: (FullExprCleanup collected 1 MTE: [B1.2])
 // CHECK-NEXT:    8: ~UnevalTmp() (Temporary object destructor)
 // CHECK-NEXT:    Preds (1): B2
@@ -949,7 +949,7 @@ void genericControllingExprIsUnevaluated() {
 // CHECK-NEXT:  [B0 (EXIT)]
 // CHECK-NEXT:    Preds (1): B1
 void genericSelectsOneAssociation() {
-  (void)_Generic(0, int: UnevalTmp().m(), long: UnevalTmp().m());
+  (void)_Generic(0, long: UnevalTmp().m(), int: UnevalTmp().m());
 }
 
 // CHECK-LABEL: template<> int *PR18472<int>()

@@ -49,9 +49,13 @@ int genericControllingExpr() {
 } // expected-warning {{non-void function does not return a value}}
 
 int genericNonSelectedAssociation() {
-  (void)(Return(), _Generic(0, int: 0, long: NoReturn().m()));
+  (void)(Return(), _Generic(0, long: NoReturn().m(), int: 0));
+} // expected-warning {{non-void function does not return a value}}
+
+int genericDefaultSelected() {
+  (void)(Return(), _Generic(0, long: NoReturn().m(), default: 0));
 } // expected-warning {{non-void function does not return a value}}
 
 int genericSelectedAssociation() {
-  (void)(Return(), _Generic(0, int: NoReturn().m()));
+  (void)(Return(), _Generic(0, long: 0, int: NoReturn().m()));
 } // no-warning: the selected association is evaluated
