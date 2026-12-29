@@ -369,6 +369,20 @@ define i8 @neg_load_b32_to_i8(ptr %p) {
   ret i8 %x
 }
 
+; %v and %x have the same type.
+define { <vscale x 2 x i32>, <vscale x 2 x i32> } @neg_load_nxv2i32_struct(ptr %p) {
+; CHECK-LABEL: define { <vscale x 2 x i32>, <vscale x 2 x i32> } @neg_load_nxv2i32_struct(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = load { <vscale x 2 x i32>, <vscale x 2 x i32> }, ptr [[P]], align 8
+; CHECK-NEXT:    call void (...) @use({ <vscale x 2 x i32>, <vscale x 2 x i32> } [[V]])
+; CHECK-NEXT:    ret { <vscale x 2 x i32>, <vscale x 2 x i32> } [[V]]
+;
+  %v = load { <vscale x 2 x i32>, <vscale x 2 x i32> }, ptr %p
+  call void (...) @use({ <vscale x 2 x i32>, <vscale x 2 x i32> } %v)
+  %x = load { <vscale x 2 x i32>, <vscale x 2 x i32> }, ptr %p
+  ret { <vscale x 2 x i32>, <vscale x 2 x i32> } %x
+}
+
 ; %x reads a whole lane of %v.
 define i32 @neg_load_volatile_float_to_i32(ptr %p) {
 ; CHECK-LABEL: define i32 @neg_load_volatile_float_to_i32(

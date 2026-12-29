@@ -1694,7 +1694,7 @@ static bool needsByteLoad(LoadInst *DepLoad, unsigned Offset, LoadInst *Load,
                           AssumptionCache *AC, DominatorTree *DT) {
   Type *DepTy = DepLoad->getType();
   Type *LoadTy = Load->getType();
-  if (DepTy->isByteOrByteVectorTy())
+  if (DepTy == LoadTy || DepTy->isByteOrByteVectorTy())
     return false;
   // Only a byte keeps every bit of memory, including pointer bits.
   if (LoadTy->isByteOrByteVectorTy())
