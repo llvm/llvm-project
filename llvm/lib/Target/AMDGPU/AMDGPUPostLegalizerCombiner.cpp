@@ -437,10 +437,9 @@ void AMDGPUPostLegalizerCombinerImpl::applyCombineNarrowShlTo32(
 // Pass boilerplate
 // ================
 
-static bool
-runCombiner(MachineFunction &MF, GISelValueTracking *VT, GISelCSEInfo *CSEInfo,
-            MachineDominatorTree *MDT, const MachineUniformityInfo *MUI,
-            bool EnableOpt) {
+static bool runCombiner(MachineFunction &MF, GISelValueTracking *VT,
+                        GISelCSEInfo *CSEInfo, MachineDominatorTree *MDT,
+                        const MachineUniformityInfo *MUI, bool EnableOpt) {
   const Function &F = MF.getFunction();
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   const LegalizerInfo *LI = ST.getLegalizerInfo();
