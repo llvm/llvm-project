@@ -48,38 +48,59 @@ char RISCVLateBranchOptLegacy::ID = 0;
 INITIALIZE_PASS(RISCVLateBranchOptLegacy, "riscv-late-branch-opt",
                 RISCV_LATE_BRANCH_OPT_NAME, false, false)
 
+// Find the LI (ADDI from x0) that provides the value of Reg at Br, skipping
+// over instructions that neither read nor write Reg.
+static MachineInstr *findSmallImmLoad(MachineBasicBlock::iterator Br,
+                                      Register Reg,
+                                      const TargetRegisterInfo &TRI) {
+  MachineBasicBlock &MBB = *Br->getParent();
+  for (MachineInstr &MI : make_range(std::next(Br.getReverse()), MBB.rend())) {
+    if (MI.isDebugOrPseudoInstr() ||
+        (!MI.readsRegister(Reg, &TRI) && !MI.modifiesRegister(Reg, &TRI)))
+      continue;
+
+    if (!RISCVInstrInfo::isNonZeroLoadImmediate(MI) ||
+        MI.getNumImplicitOperands() != 0 || MI.getOperand(0).getReg() != Reg)
+      return nullptr;
+
+    // Imm must fit C.LI and -Imm must fit C.ADDI. This keeps the sequence
+    // size-neutral when the branch target is out of compressed range.
+    int64_t Imm = MI.getOperand(2).getImm();
+    return isInt<6>(Imm) && isInt<6>(-Imm) ? &MI : nullptr;
+  }
+  return nullptr;
+}
+
 static bool foldSmallImmBranch(MachineBasicBlock &MBB,
                                const RISCVInstrInfo &TII) {
   auto Br = MBB.getFirstTerminator();
   if (Br == MBB.begin() || Br == MBB.end() || Br->getNumImplicitOperands() != 0)
     return false;
 
-  // Look past debug instructions and probes for a preceding LI (ADDI from x0).
-  auto LI = prev_nodbg(Br, MBB.begin());
-  if (!RISCVInstrInfo::isNonZeroLoadImmediate(*LI) ||
-      LI->getNumImplicitOperands() != 0)
-    return false;
+  const MachineRegisterInfo &MRI = MBB.getParent()->getRegInfo();
+  const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
 
-  // Imm must fit C.LI and -Imm must fit C.ADDI. This keeps the sequence
-  // size-neutral when the branch target is out of compressed range.
+  // Either branch operand can hold the immediate.
+  unsigned ImmIdx = 0;
+  MachineInstr *LI = findSmallImmLoad(Br, Br->getOperand(0).getReg(), TRI);
+  if (!LI) {
+    ImmIdx = 1;
+    LI = findSmallImmLoad(Br, Br->getOperand(1).getReg(), TRI);
+  }
+  if (!LI)
+    return false;
   int64_t Imm = LI->getOperand(2).getImm();
-  if (!isInt<6>(Imm) || !isInt<6>(-Imm))
-    return false;
 
-  // Either branch operand can hold Imm. The other must be in x8-x15 for
-  // C.BEQZ or C.BNEZ.
+  // The other operand must be in x8-x15 for C.BEQZ or C.BNEZ.
   Register ImmReg = LI->getOperand(0).getReg();
-  unsigned ImmIdx = Br->getOperand(0).getReg() == ImmReg ? 0 : 1;
   const MachineOperand &SrcOp = Br->getOperand(1 - ImmIdx);
   Register Src = SrcOp.getReg();
-  if (Br->getOperand(ImmIdx).getReg() != ImmReg || Src == ImmReg ||
-      !RISCV::GPRCRegClass.contains(Src) || !ImmReg.isPhysical())
+  if (Src == ImmReg || !RISCV::GPRCRegClass.contains(Src) ||
+      !ImmReg.isPhysical())
     return false;
 
   // Both registers must be available after the comparison. Account for
   // successor live-ins and uses by any following terminator.
-  const MachineRegisterInfo &MRI = MBB.getParent()->getRegInfo();
-  const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
   LivePhysRegs Live(TRI);
   Live.addLiveOuts(MBB);
   for (const MachineInstr &MI : make_range(MBB.rbegin(), Br.getReverse()))
@@ -88,7 +109,8 @@ static bool foldSmallImmBranch(MachineBasicBlock &MBB,
     return false;
 
   // Salvage debug uses of ImmReg between its definition and the branch.
-  for (MachineInstr &MI : make_range(std::next(LI), Br)) {
+  for (MachineInstr &MI :
+       make_range(std::next(MachineBasicBlock::iterator(LI)), Br)) {
     if (!MI.isDebugInstr() || MI.isDebugEntryValue())
       continue;
     for (MachineOperand &MO : MI.operands()) {

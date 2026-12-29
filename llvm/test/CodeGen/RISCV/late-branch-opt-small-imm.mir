@@ -7,6 +7,10 @@
   define void @noncompact_input() minsize { ret void }
   define void @uncompressible_immediates() minsize { ret void }
   define void @opt_for_speed() { ret void }
+  define void @unrelated_instructions() minsize { ret void }
+  define void @intervening_read() minsize { ret void }
+  define void @intervening_write() minsize { ret void }
+  define void @debug_values_unrelated() minsize !dbg !7 { ret void }
 
   !llvm.module.flags = !{!0}
   !llvm.dbg.cu = !{!1}
@@ -17,6 +21,9 @@
   !4 = distinct !DISubprogram(name: "debug_values", scope: !2, file: !2, type: !3, spFlags: DISPFlagDefinition, unit: !1)
   !5 = !DILocalVariable(name: "val", scope: !4, file: !2)
   !6 = !DILocation(line: 1, scope: !4)
+  !7 = distinct !DISubprogram(name: "debug_values_unrelated", scope: !2, file: !2, type: !3, spFlags: DISPFlagDefinition, unit: !1)
+  !8 = !DILocalVariable(name: "val", scope: !7, file: !2)
+  !9 = !DILocation(line: 2, scope: !7)
 ...
 ---
 name: debug_values
@@ -27,12 +34,12 @@ body: |
   ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
   ; CHECK-NEXT:   liveins: $x11, $x15
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   DBG_VALUE $x11, $noreg, !6, !DIExpression(), debug-location !DILocation(line: 1, scope: !3)
-  ; CHECK-NEXT:   DBG_VALUE 15, $noreg, !6, !DIExpression(), debug-location !DILocation(line: 1, scope: !3)
+  ; CHECK-NEXT:   DBG_VALUE $x11, $noreg, !7, !DIExpression(), debug-location !DILocation(line: 1, scope: !3)
+  ; CHECK-NEXT:   DBG_VALUE 15, $noreg, !7, !DIExpression(), debug-location !DILocation(line: 1, scope: !3)
   ; CHECK-NEXT:   PSEUDO_PROBE 1, 1, 0, 0, debug-location !DILocation(line: 1, scope: !3)
-  ; CHECK-NEXT:   DBG_VALUE $noreg, 0, !6, !DIExpression(), debug-location !DILocation(line: 1, scope: !3)
-  ; CHECK-NEXT:   DBG_VALUE $x11, $noreg, !6, !DIExpression(DW_OP_LLVM_entry_value, 1), debug-location !DILocation(line: 1, scope: !3)
-  ; CHECK-NEXT:   DBG_VALUE_LIST !6, !DIExpression(DW_OP_LLVM_arg, 0, DW_OP_LLVM_arg, 1, DW_OP_plus, DW_OP_stack_value), $x15, 15, debug-location !DILocation(line: 1, scope: !3)
+  ; CHECK-NEXT:   DBG_VALUE $noreg, 0, !7, !DIExpression(), debug-location !DILocation(line: 1, scope: !3)
+  ; CHECK-NEXT:   DBG_VALUE $x11, $noreg, !7, !DIExpression(DW_OP_LLVM_entry_value, 1), debug-location !DILocation(line: 1, scope: !3)
+  ; CHECK-NEXT:   DBG_VALUE_LIST !7, !DIExpression(DW_OP_LLVM_arg, 0, DW_OP_LLVM_arg, 1, DW_OP_plus, DW_OP_stack_value), $x15, 15, debug-location !DILocation(line: 1, scope: !3)
   ; CHECK-NEXT:   $x15 = ADDI killed $x15, -15, debug-location !DILocation(line: 1, scope: !3)
   ; CHECK-NEXT:   BEQ killed $x15, $x0, %bb.2, debug-location !DILocation(line: 1, scope: !3)
   ; CHECK-NEXT:   PseudoBR %bb.1
@@ -187,6 +194,143 @@ body: |
     liveins: $x10
 
     $x11 = ADDI $x0, 15
+    BEQ killed $x10, killed $x11, %bb.2
+
+  bb.1:
+    PseudoRET
+
+  bb.2:
+    PseudoRET
+...
+---
+name: unrelated_instructions
+tracksRegLiveness: true
+body: |
+  ; CHECK-LABEL: name: unrelated_instructions
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; CHECK-NEXT:   liveins: $x10, $x12
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   $x10 = ADDI killed $x10, 1
+  ; CHECK-NEXT:   SW killed $x10, $x12, 0
+  ; CHECK-NEXT:   $x10 = LW killed $x12, 0
+  ; CHECK-NEXT:   $x10 = ADDI killed $x10, -15
+  ; CHECK-NEXT:   BEQ killed $x10, $x0, %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   PseudoRET
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   PseudoRET
+  bb.0:
+    liveins: $x10, $x12
+
+    ; Instructions that don't touch the immediate register are skipped, even if
+    ; they define the other branch operand.
+    $x11 = ADDI $x0, 15
+    $x10 = ADDI killed $x10, 1
+    SW killed $x10, $x12, 0
+    $x10 = LW killed $x12, 0
+    BEQ killed $x10, killed $x11, %bb.2
+
+  bb.1:
+    PseudoRET
+
+  bb.2:
+    PseudoRET
+...
+---
+name: intervening_read
+tracksRegLiveness: true
+body: |
+  ; CHECK-LABEL: name: intervening_read
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; CHECK-NEXT:   liveins: $x10, $x12
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   $x11 = ADDI $x0, 15
+  ; CHECK-NEXT:   SW $x11, killed $x12, 0
+  ; CHECK-NEXT:   BEQ killed $x10, killed $x11, %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   PseudoRET
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   PseudoRET
+  bb.0:
+    liveins: $x10, $x12
+
+    ; The immediate register is read between the LI and the branch.
+    $x11 = ADDI $x0, 15
+    SW $x11, killed $x12, 0
+    BEQ killed $x10, killed $x11, %bb.2
+
+  bb.1:
+    PseudoRET
+
+  bb.2:
+    PseudoRET
+...
+---
+name: intervening_write
+tracksRegLiveness: true
+body: |
+  ; CHECK-LABEL: name: intervening_write
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; CHECK-NEXT:   liveins: $x10, $x12
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   $x11 = ADDI $x0, 15
+  ; CHECK-NEXT:   $x11 = LW killed $x12, 0
+  ; CHECK-NEXT:   BEQ killed $x10, killed $x11, %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   PseudoRET
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   PseudoRET
+  bb.0:
+    liveins: $x10, $x12
+
+    ; The immediate register is overwritten after the LI.
+    $x11 = ADDI $x0, 15
+    $x11 = LW killed $x12, 0
+    BEQ killed $x10, killed $x11, %bb.2
+
+  bb.1:
+    PseudoRET
+
+  bb.2:
+    PseudoRET
+...
+---
+name: debug_values_unrelated
+tracksRegLiveness: true
+body: |
+  ; CHECK-LABEL: name: debug_values_unrelated
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; CHECK-NEXT:   liveins: $x10, $x12
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   DBG_VALUE 15, $noreg, !7, !DIExpression(), debug-location !DILocation(line: 2, scope: !6)
+  ; CHECK-NEXT:   SW $x10, killed $x12, 0
+  ; CHECK-NEXT:   DBG_VALUE 15, $noreg, !7, !DIExpression(), debug-location !DILocation(line: 2, scope: !6)
+  ; CHECK-NEXT:   $x10 = ADDI killed $x10, -15
+  ; CHECK-NEXT:   BEQ killed $x10, $x0, %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   PseudoRET
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   PseudoRET
+  bb.0:
+    liveins: $x10, $x12
+
+    ; Debug values on both sides of an unrelated instruction are salvaged.
+    $x11 = ADDI $x0, 15
+    DBG_VALUE $x11, $noreg, !8, !DIExpression(), debug-location !9
+    SW $x10, killed $x12, 0
+    DBG_VALUE $x11, $noreg, !8, !DIExpression(), debug-location !9
     BEQ killed $x10, killed $x11, %bb.2
 
   bb.1:
