@@ -116,6 +116,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
   class DAGCombiner {
     SelectionDAG &DAG;
+    DebugCounters &DebugCounterInstance;
     const TargetLowering &TLI;
     const SelectionDAGTargetInfo *STI;
     CombineLevel Level = BeforeLegalizeTypes;
@@ -210,7 +211,8 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
   public:
     DAGCombiner(SelectionDAG &D, BatchAAResults *BatchAA, CodeGenOptLevel OL)
-        : DAG(D), TLI(D.getTargetLoweringInfo()),
+        : DAG(D), DebugCounterInstance(D.getContext()->getDebugCounters()),
+          TLI(D.getTargetLoweringInfo()),
           STI(D.getSubtarget().getSelectionDAGInfo()), OptLevel(OL),
           BatchAA(BatchAA) {
       ForCodeSize = DAG.shouldOptForSize();
@@ -2137,7 +2139,7 @@ SDValue DAGCombiner::visit(SDNode *N) {
 }
 
 SDValue DAGCombiner::combine(SDNode *N) {
-  if (!DebugCounter::shouldExecute(DAGCombineCounter))
+  if (!DebugCounterInstance.shouldExecute(DAGCombineCounter))
     return SDValue();
 
   SDValue RV;
@@ -2573,6 +2575,10 @@ static SDValue foldSelectWithIdentityConstant(SDNode *N, SelectionDAG &DAG,
   EVT VT = N->getValueType(0);
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
 
+  // A boolean select with an identity constant is already a logic op.
+  if (VT.getScalarType() == MVT::i1)
+    return SDValue();
+
   // This transform increases uses of N0, so freeze it to be safe.
   // binop N0, (vselect Cond, IDC, FVal) --> vselect Cond, N0, (binop N0, FVal)
   unsigned OpNo = ShouldCommuteOperands ? 0 : 1;
@@ -2940,41 +2946,6 @@ SDValue DAGCombiner::visitADDLike(SDNode *N) {
   EVT VT = N0.getValueType();
   SDLoc DL(N);
 
-  // fold (add x, undef) -> undef
-  if (N0.isUndef())
-    return N0;
-  if (N1.isUndef())
-    return N1;
-
-  // fold (add c1, c2) -> c1+c2
-  // only forward flags if operation was originally an add
-  if (SDValue C = DAG.FoldConstantArithmetic(
-          ISD::ADD, DL, VT, {N0, N1},
-          N->getOpcode() == ISD::ADD ? N->getFlags() : SDNodeFlags()))
-    return C;
-
-  // canonicalize constant to RHS
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(ISD::ADD, DL, VT, N1, N0);
-
-  if (areBitwiseNotOfEachother(N0, N1))
-    return DAG.getConstant(APInt::getAllOnes(VT.getScalarSizeInBits()), DL, VT);
-
-  // fold vector ops
-  if (VT.isVector()) {
-    if (SDValue FoldedVOp = SimplifyVBinOp(N, DL))
-      return FoldedVOp;
-
-    // fold (add x, 0) -> x, vector edition
-    if (ISD::isConstantSplatVectorAllZeros(N1))
-      return N0;
-  }
-
-  // fold (add x, 0) -> x
-  if (isNullConstant(N1))
-    return N0;
-
   if (N0.getOpcode() == ISD::SUB) {
     SDValue N00 = N0.getOperand(0);
     SDValue N01 = N0.getOperand(1);
@@ -3297,6 +3268,39 @@ SDValue DAGCombiner::visitADD(SDNode *N) {
   SDValue N1 = N->getOperand(1);
   EVT VT = N0.getValueType();
   SDLoc DL(N);
+
+  // fold (add x, undef) -> undef
+  if (N0.isUndef())
+    return N0;
+  if (N1.isUndef())
+    return N1;
+
+  // fold (add c1, c2) -> c1+c2
+  if (SDValue C =
+          DAG.FoldConstantArithmetic(ISD::ADD, DL, VT, {N0, N1}, N->getFlags()))
+    return C;
+
+  // canonicalize constant to RHS
+  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
+      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
+    return DAG.getNode(ISD::ADD, DL, VT, N1, N0, N->getFlags());
+
+  if (areBitwiseNotOfEachother(N0, N1))
+    return DAG.getAllOnesConstant(DL, VT);
+
+  // fold vector ops
+  if (VT.isVector()) {
+    if (SDValue FoldedVOp = SimplifyVBinOp(N, DL))
+      return FoldedVOp;
+
+    // fold (add x, 0) -> x, vector edition
+    if (ISD::isConstantSplatVectorAllZeros(N1))
+      return N0;
+  }
+
+  // fold (add x, 0) -> x
+  if (isNullConstant(N1))
+    return N0;
 
   if (SDValue Combined = visitADDLike(N))
     return Combined;
@@ -11563,12 +11567,23 @@ SDValue DAGCombiner::visitSHL(SDNode *N) {
     SDValue N01 = N0.getOperand(1);
     if (SDValue Shl1 =
             DAG.FoldConstantArithmetic(ISD::SHL, SDLoc(N1), VT, {N01, N1})) {
-      SDValue Shl0 = DAG.getNode(ISD::SHL, SDLoc(N0), VT, N0.getOperand(0), N1);
+      // If neither the add nor the shift wraps, (x + c1) << c2 fits without
+      // losing bits, so x << c2 and the new add cannot wrap either. The same
+      // holds for the shift of an or, since x has no bits that (x | c1) lacks.
+      bool NUW =
+          N->getFlags().hasNoUnsignedWrap() &&
+          (N0.getOpcode() == ISD::OR || N0->getFlags().hasNoUnsignedWrap());
+      SDNodeFlags ShlFlags;
+      ShlFlags.setNoUnsignedWrap(NUW);
+      SDValue Shl0 =
+          DAG.getNode(ISD::SHL, SDLoc(N0), VT, N0.getOperand(0), N1, ShlFlags);
       AddToWorklist(Shl0.getNode());
       SDNodeFlags Flags;
       // Preserve the disjoint flag for Or.
-      if (N0.getOpcode() == ISD::OR && N0->getFlags().hasDisjoint())
-        Flags |= SDNodeFlags::Disjoint;
+      if (N0.getOpcode() == ISD::OR)
+        Flags.setDisjoint(N0->getFlags().hasDisjoint());
+      else
+        Flags.setNoUnsignedWrap(NUW);
       return DAG.getNode(N0.getOpcode(), DL, VT, Shl0, Shl1, Flags);
     }
   }
@@ -12129,13 +12144,16 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
 
   if (N0.getOpcode() == ISD::SHL) {
     // fold (srl (shl nuw x, c), c) -> x
-    if (N0.getOperand(1) == N1 && N0->getFlags().hasNoUnsignedWrap())
+    bool IsNUW = N0->getFlags().hasNoUnsignedWrap();
+    if (N0.getOperand(1) == N1 && IsNUW)
       return N0.getOperand(0);
 
     // fold (srl (shl x, c1), c2) -> (and (shl x, (sub c1, c2), MASK) or
     //                               (and (srl x, (sub c2, c1), MASK)
-    if ((N0.getOperand(1) == N1 || N0->hasOneUse()) &&
-        TLI.shouldFoldConstantShiftPairToMask(N)) {
+    // If the shl is nuw, it does not shift out any set bits, so no mask is
+    // needed. The result is one shift, so the shl can have other uses.
+    if (IsNUW || ((N0.getOperand(1) == N1 || N0->hasOneUse()) &&
+                  TLI.shouldFoldConstantShiftPairToMask(N))) {
       auto MatchShiftAmount = [OpSizeInBits](ConstantSDNode *LHS,
                                              ConstantSDNode *RHS) {
         const APInt &LHSC = LHS->getAPIntValue();
@@ -12148,10 +12166,13 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
                                     /*AllowTypeMismatch*/ true)) {
         SDValue N01 = DAG.getZExtOrTrunc(N0.getOperand(1), DL, ShiftVT);
         SDValue Diff = DAG.getNode(ISD::SUB, DL, ShiftVT, N01, N1);
+        SDValue Shift = DAG.getNode(ISD::SHL, DL, VT, N0.getOperand(0), Diff,
+                                    N0->getFlags());
+        if (IsNUW)
+          return Shift;
         SDValue Mask = DAG.getAllOnesConstant(DL, VT);
         Mask = DAG.getNode(ISD::SRL, DL, VT, Mask, N01);
         Mask = DAG.getNode(ISD::SHL, DL, VT, Mask, Diff);
-        SDValue Shift = DAG.getNode(ISD::SHL, DL, VT, N0.getOperand(0), Diff);
         return DAG.getNode(ISD::AND, DL, VT, Shift, Mask);
       }
       if (ISD::matchBinaryPredicate(N0.getOperand(1), N1, MatchShiftAmount,
@@ -12159,9 +12180,12 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
                                     /*AllowTypeMismatch*/ true)) {
         SDValue N01 = DAG.getZExtOrTrunc(N0.getOperand(1), DL, ShiftVT);
         SDValue Diff = DAG.getNode(ISD::SUB, DL, ShiftVT, N1, N01);
+        SDValue Shift = DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), Diff,
+                                    N->getFlags());
+        if (IsNUW)
+          return Shift;
         SDValue Mask = DAG.getAllOnesConstant(DL, VT);
         Mask = DAG.getNode(ISD::SRL, DL, VT, Mask, N1);
-        SDValue Shift = DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), Diff);
         return DAG.getNode(ISD::AND, DL, VT, Shift, Mask);
       }
     }
@@ -17428,7 +17452,7 @@ SDValue DAGCombiner::visitIS_FPCLASS(SDNode *N) {
   KnownFPClass Known = DAG.computeKnownFPClass(Src, Mask);
 
   // All possible classes are within the mask: result is always true.
-  if ((~Mask & Known.getKnownFPClasses()) == fcNone)
+  if (Known.isKnownAlways(Mask))
     return DAG.getBoolConstant(true, DL, VT, Src.getValueType());
 
   // Clear test bits we know must be false from the source value.
@@ -18653,20 +18677,21 @@ SDValue DAGCombiner::foldBitcastedFPLogic(SDNode *N, SelectionDAG &DAG,
   if (VT.getScalarSizeInBits() != SourceVT.getScalarSizeInBits())
     return SDValue();
 
+  // Look through a truncate, e.g. from extracting the low element of a
+  // vector bitcast from a wider integer.
+  SDValue Logic = N0;
+  bool IsTrunc = N0.getOpcode() == ISD::TRUNCATE && N0.hasOneUse();
+  if (IsTrunc)
+    Logic = N0.getOperand(0);
+
   unsigned FPOpcode;
-  APInt SignMask;
-  switch (N0.getOpcode()) {
+  switch (Logic.getOpcode()) {
   case ISD::AND:
+  case ISD::OR:
     FPOpcode = ISD::FABS;
-    SignMask = ~APInt::getSignMask(SourceVT.getScalarSizeInBits());
     break;
   case ISD::XOR:
     FPOpcode = ISD::FNEG;
-    SignMask = APInt::getSignMask(SourceVT.getScalarSizeInBits());
-    break;
-  case ISD::OR:
-    FPOpcode = ISD::FABS;
-    SignMask = APInt::getSignMask(SourceVT.getScalarSizeInBits());
     break;
   default:
     return SDValue();
@@ -18675,33 +18700,48 @@ SDValue DAGCombiner::foldBitcastedFPLogic(SDNode *N, SelectionDAG &DAG,
   if (LegalOperations && !TLI.isOperationLegal(FPOpcode, VT))
     return SDValue();
 
-  // This needs to be the inverse of logic in foldSignChangeInBitcast.
-  // FIXME: I don't think looking for bitcast intrinsically makes sense, but
-  // removing this would require more changes.
-  auto IsBitCastOrFree = [&TLI, FPOpcode](SDValue Op, EVT VT) {
-    if (sd_match(Op, m_BitCast(m_SpecificVT(VT))))
-      return true;
+  SDValue LogicOp0 = Logic.getOperand(0);
+  ConstantSDNode *LogicOp1 = isConstOrConstSplat(Logic.getOperand(1), true);
+  if (!LogicOp1)
+    return SDValue();
 
-    return FPOpcode == ISD::FABS ? TLI.isFAbsFree(VT) : TLI.isFNegFree(VT);
-  };
+  // Only the bits that survive the truncate matter.
+  APInt Mask = LogicOp1->getAPIntValue().trunc(VT.getScalarSizeInBits());
+  if (Logic.getOpcode() == ISD::AND ? !Mask.isMaxSignedValue()
+                                    : !Mask.isSignMask())
+    return SDValue();
+
+  // This needs to be the inverse of logic in foldSignChangeInBitcast.
+  bool IsFree = FPOpcode == ISD::FABS ? TLI.isFAbsFree(VT) : TLI.isFNegFree(VT);
 
   // Fold (bitcast int (and (bitcast fp X to int), 0x7fff...) to fp) -> fabs X
   // Fold (bitcast int (xor (bitcast fp X to int), 0x8000...) to fp) -> fneg X
   // Fold (bitcast int (or (bitcast fp X to int), 0x8000...) to fp) ->
   //   fneg (fabs X)
-  SDValue LogicOp0 = N0.getOperand(0);
-  ConstantSDNode *LogicOp1 = isConstOrConstSplat(N0.getOperand(1), true);
-  if (LogicOp1 && LogicOp1->getAPIntValue() == SignMask &&
-      IsBitCastOrFree(LogicOp0, VT)) {
-    SDValue CastOp0 = DAG.getNode(ISD::BITCAST, SDLoc(N), VT, LogicOp0);
-    SDValue FPOp = DAG.getNode(FPOpcode, SDLoc(N), VT, CastOp0);
-    NumFPLogicOpsConv++;
-    if (N0.getOpcode() == ISD::OR)
-      return DAG.getNode(ISD::FNEG, SDLoc(N), VT, FPOp);
-    return FPOp;
+  // If the FP operations are free, also fold the same logic under a truncate:
+  // Fold (bitcast (trunc (and X, 0x7fff...))) -> fabs (bitcast (trunc X))
+  if (IsTrunc) {
+    // The logic op would be kept for its other uses.
+    if (!Logic.hasOneUse())
+      return SDValue();
+
+    // The or form also emits an fneg.
+    if (!IsFree || (Logic.getOpcode() == ISD::OR && !TLI.isFNegFree(VT)))
+      return SDValue();
+
+    LogicOp0 = DAG.getNode(ISD::TRUNCATE, SDLoc(N0), SourceVT, LogicOp0);
+  } else if (!IsFree && !sd_match(LogicOp0, m_BitCast(m_SpecificVT(VT)))) {
+    // FIXME: I don't think looking for bitcast intrinsically makes sense, but
+    // removing this would require more changes.
+    return SDValue();
   }
 
-  return SDValue();
+  SDValue CastOp0 = DAG.getNode(ISD::BITCAST, SDLoc(N), VT, LogicOp0);
+  SDValue FPOp = DAG.getNode(FPOpcode, SDLoc(N), VT, CastOp0);
+  NumFPLogicOpsConv++;
+  if (Logic.getOpcode() == ISD::OR)
+    return DAG.getNode(ISD::FNEG, SDLoc(N), VT, FPOp);
+  return FPOp;
 }
 
 /// copysign(x, fp_extend(y)) -> copysign(x, y)
@@ -32216,7 +32256,7 @@ SDValue DAGCombiner::SimplifySelectCC(const SDLoc &DL, SDValue N0, SDValue N1,
   if (SDValue V = foldSelectCCToShiftAnd(DL, N0, N1, N2, N3, CC))
     return V;
 
-  // fold (select_cc seteq (and x, y), 0, 0, A) -> (and (sra (shl x)) A)
+  // fold (select_cc seteq (and x, y), 0, 0, A) -> (and (sra (shl x)), A)
   // where y is has a single bit set.
   // A plaintext description would be, we can turn the SELECT_CC into an AND
   // when the condition can be materialized as an all-ones register.  Any
@@ -32229,7 +32269,7 @@ SDValue DAGCombiner::SimplifySelectCC(const SDLoc &DL, SDValue N0, SDValue N1,
     if (ConstAndRHS && ConstAndRHS->getAPIntValue().isPowerOf2()) {
       unsigned BitIdx = ConstAndRHS->getAPIntValue().logBase2();
       if (SDValue Mask = getSingleBitTestMask(DAG, SDLoc(N0), AndLHS, BitIdx))
-        return DAG.getNode(ISD::AND, DL, VT, Mask, N3);
+        return DAG.getNode(ISD::AND, DL, VT, Mask, DAG.getFreeze(N3));
     }
   }
 
