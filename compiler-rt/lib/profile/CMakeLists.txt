@@ -68,6 +68,8 @@ set(PROFILE_SOURCES
   InstrProfilingNameVar.c
   InstrProfilingVersionVar.c
   InstrProfilingWriter.c
+  InstrProfilingCompression.c
+  InstrProfilingConsole.c
   InstrProfilingPlatformAIX.c
   InstrProfilingPlatformDarwin.c
   InstrProfilingPlatformFuchsia.c
@@ -100,6 +102,8 @@ set(PROFILE_HEADERS
   InstrProfilingInternal.h
   InstrProfilingPort.h
   InstrProfilingUtil.h
+  InstrProfilingCompression.h
+  InstrProfilingConsole.h
   WindowsMMap.h
   )
 

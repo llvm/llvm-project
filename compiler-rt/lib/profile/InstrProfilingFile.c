@@ -40,6 +40,8 @@
 #include "InstrProfilingInternal.h"
 #include "InstrProfilingPort.h"
 #include "InstrProfilingUtil.h"
+#include "InstrProfilingCompression.h"
+#include "InstrProfilingConsole.h"
 
 /* Weak so non-HIP programs do not force InstrProfilingPlatformROCm.o (and its
  * transitive sanitizer_common / interception dependencies) into the host link
@@ -109,10 +111,15 @@ typedef struct lprofFilename {
    * can only appear once at the end of the name pattern. */
   unsigned MergePoolSize;
   ProfileNameSpecifier PNS;
+  /* A flag indicating if file should be written to stderr. */
+  unsigned SerialConsole;
+  /* A flag indicating snapshot in continuous console mode will be written in
+   * the main thread. */
+  unsigned ContinuousDelayedMode;
 } lprofFilename;
 
 static lprofFilename lprofCurFilename = {0, 0, 0, {0}, NULL,       {0},
-                                         0, 0, 0, 0,   PNS_unknown};
+                                         0, 0, 0, 0,   PNS_unknown, 0, 0};
 
 static int ProfileMergeRequested = 0;
 static int getProfileFileSizeForMerging(FILE *ProfileFile,
@@ -567,6 +574,79 @@ static void closeFileObject(FILE *OutputFile) {
   }
 }
 
+#define DEFAULT_PROF_BUFFER_SIZE 65536
+/* Write profile data to serial console (stderr) \c OutputName.  */
+static int writeSerialConsole(const char *OutputName) {
+  int RetVal;
+  int MergeDone = 0;
+
+  ProfDataWriter bufferWriter;
+  initBufferWriter(&bufferWriter, NULL);
+  bufferWriter.WriterCtx = malloc(DEFAULT_PROF_BUFFER_SIZE);
+
+  if (bufferWriter.WriterCtx) {
+    __llvm_profile_init_prof_buffer_size(DEFAULT_PROF_BUFFER_SIZE);
+    RetVal = lprofWriteData(&bufferWriter, lprofGetVPDataReader(), MergeDone);
+
+    ProfBufferSize BufferSize = __llvm_profile_get_prof_buffer_size();
+    unsigned char *Buffer = bufferWriter.WriterCtx - BufferSize.Actual;
+
+    if (RetVal) {
+      PROF_ERR("Failed to write coverage buffer to serial console for \"%s\": %s\n",
+               OutputName,
+               "Writer buffer can't be filled");
+      /* We don't know, why RetVal isn't 0, but:
+       * WriterCtx - pointer to buffer position (also, end of filled buffer).
+       * Buffer - pointer to start of buffer.
+       * - on failed writing (realloc) WriterCtx already will be NULL;
+       * - on fail before writing to buffer, Buffer and WriterCtx will be equal
+       *   and not NULL;
+       * - on fail after writing to buffer, Buffer will point to its start.
+       * So, Buffer (pointer to start of data) should be freed only if
+       * WriterCtx isn't NULL (memory allocated), else - wrong memory may be
+       * freed (NULL - <actual_data_size>).
+       */
+      if (bufferWriter.WriterCtx != NULL)
+        free(Buffer);
+      return RetVal;
+    }
+
+    unsigned char *out_buffer = Buffer;
+    uint32_t out_size = BufferSize.Actual;
+
+    unsigned char *compressed = NULL;
+    uint32_t compressed_size = 0;
+    int compression_rc = compress_buffer(Buffer, BufferSize.Actual, &compressed,
+                                         &compressed_size);
+    // 0 means it was compressed
+    if (compression_rc == 0) {
+      out_buffer = compressed;
+      out_size = compressed_size;
+      PROF_NOTE(
+          "Buffer for %s was compressed. Original size: %d, new size: %d\n",
+          OutputName, BufferSize.Actual, out_size);
+    } else {
+      PROF_NOTE(
+          "libz is not initialized. Buffer is not compressed for \"%s\"\n",
+          OutputName);
+    }
+    __llvm_profile_console_output(OutputName, out_buffer, (size_t)out_size,
+                                  compression_rc == 0);
+
+    free(Buffer);
+    if (compression_rc == 0) {
+      free(compressed);
+    }
+    __llvm_profile_init_prof_buffer_size(0);
+  } else {
+    PROF_ERR("Failed to write coverage buffer to serial console for \"%s\": %s\n",
+             OutputName,
+             "Writer buffer wasn't initialized");
+  }
+
+  return RetVal;
+}
+
 /* Write profile data to file \c OutputName.  */
 static int writeFile(const char *OutputName) {
   int RetVal;
@@ -642,6 +722,30 @@ static int writeProfileWithFileObject(const char *Filename, FILE *File) {
     PROF_ERR("Failed to write file \"%s\": %s\n", Filename, strerror(errno));
   setProfileFile(NULL);
   return rc;
+}
+
+static void initializeProfileForContinuousConsoleMode(void) {
+  if (!__llvm_profile_is_continuous_mode_enabled() ||
+      !lprofCurFilename.SerialConsole) {
+    return;
+  }
+  if (!ContinuousModeSupported) {
+    PROF_ERR("%s\n", "continuous mode is unsupported on this platform");
+    return;
+  }
+
+  int Length = getCurFilenameLength();
+  char *FilenameBuf = (char *)COMPILER_RT_ALLOCA(Length + 1);
+  const char *Filename = getCurFilename(FilenameBuf, 0);
+  if (!Filename) {
+    return;
+  }
+  // Start a thread for periodic counter updates
+  if (__llvm_profile_start_console_thread(
+          Filename, lprofCurFilename.ContinuousDelayedMode) < 0) {
+    PROF_ERR("Failed to start continuous console thread for \"%s\"\n",
+             Filename);
+  }
 }
 
 static void initializeProfileForContinuousMode(void) {
@@ -853,6 +957,10 @@ static int parseFilenamePattern(const char *FilenamePat,
                     FilenamePat);
           return -1;
         }
+      } else if (FilenamePat[I] == 's') {
+        lprofCurFilename.SerialConsole = 1;
+      } else if (FilenamePat[I] == 'd') {
+        lprofCurFilename.ContinuousDelayedMode = 1;
       } else if (FilenamePat[I] == 'b') {
         if (!NumBinaryIds++) {
           /* Check if binary ID does not exist or if its size is 0. */
@@ -897,6 +1005,14 @@ static int parseFilenamePattern(const char *FilenamePat,
   lprofCurFilename.NumPids = NumPids;
   lprofCurFilename.NumHosts = NumHosts;
   lprofCurFilename.NumBinaryIds = NumBinaryIds;
+  /* %d selects the delayed snapshot mode for the continuous serial
+   * console output, so it only takes effect when both %s and %c are
+   * present; otherwise the flag is ignored. */
+  if (lprofCurFilename.ContinuousDelayedMode &&
+      (!lprofCurFilename.SerialConsole ||
+       !__llvm_profile_is_continuous_mode_enabled()))
+    PROF_WARN("%%d specifier is ignored. It requires both %%s and %%c in %s\n",
+              FilenamePat);
   return 0;
 }
 
@@ -935,9 +1051,18 @@ static void parseAndSetFilename(const char *FilenamePat,
                 getPNSStr(PNS));
   }
 
-  truncateCurrentFile();
-  if (__llvm_profile_is_continuous_mode_enabled())
-    initializeProfileForContinuousMode();
+  /* Don't create the profile directory and profile file
+   * for SerialConsole mode */
+  if (!lprofCurFilename.SerialConsole)
+    truncateCurrentFile();
+
+  if (__llvm_profile_is_continuous_mode_enabled()) {
+    if (lprofCurFilename.SerialConsole) {
+      initializeProfileForContinuousConsoleMode();
+    } else {
+      initializeProfileForContinuousMode();
+    }
+  }
 }
 
 /* Return buffer length that is required to store the current profile
@@ -1006,6 +1131,8 @@ static const char *getCurFilename(char *FilenameBuf, int ForceUseBuf) {
   if (!(lprofCurFilename.NumPids || lprofCurFilename.NumHosts ||
         lprofCurFilename.NumBinaryIds || lprofCurFilename.TmpDir ||
         lprofCurFilename.MergePoolSize ||
+        lprofCurFilename.SerialConsole ||
+        lprofCurFilename.ContinuousDelayedMode ||
         __llvm_profile_is_continuous_mode_enabled())) {
     if (!ForceUseBuf)
       return lprofCurFilename.FilenamePat;
@@ -1148,6 +1275,23 @@ void __llvm_profile_initialize_file(void) {
   parseAndSetFilename(SelectedPat, PNS, 0);
 }
 
+COMPILER_RT_VISIBILITY
+void __llvm_profile_register_continuous_console_atexit(void) {
+  static int HasBeenRegistered = 0;
+
+  if (HasBeenRegistered)
+    return;
+
+  if (atexit(__llvm_profile_stop_console_thread) != 0) {
+    PROF_ERR(
+        "%s\n",
+        "Error: atexit() registration for continuous console mode failed");
+    return;
+  }
+
+  HasBeenRegistered = 1;
+}
+
 /* This method is invoked by the runtime initialization hook
  * InstrProfilingRuntime.o if it is linked in.
  */
@@ -1156,6 +1300,8 @@ void __llvm_profile_initialize(void) {
   __llvm_profile_initialize_file();
   if (!__llvm_profile_is_continuous_mode_enabled())
     __llvm_profile_register_write_file_atexit();
+  else if (lprofCurFilename.SerialConsole)
+    __llvm_profile_register_continuous_console_atexit();
 }
 
 /* This API is directly called by the user application code. It has the
@@ -1212,8 +1358,12 @@ int __llvm_profile_write_file(void) {
     return -1;
   }
 
-  /* Write profile data to the file. */
-  rc = writeFile(Filename);
+  /* Write profile data to the file or serial console (stderr). */
+  if (lprofCurFilename.SerialConsole)
+    rc = writeSerialConsole(Filename);
+  else
+    rc = writeFile(Filename);
+
   if (rc)
     PROF_ERR("Failed to write file \"%s\": %s\n", Filename, strerror(errno));
 
@@ -1267,6 +1417,12 @@ int __llvm_profile_register_write_file_atexit(void) {
 COMPILER_RT_VISIBILITY int __llvm_profile_set_file_object(FILE *File,
                                                           int EnableMerge) {
   if (__llvm_profile_is_continuous_mode_enabled()) {
+    if (lprofCurFilename.SerialConsole) {
+      PROF_WARN("__llvm_profile_set_file_object(fd=%d) not supported in "
+                "continuous console mode\n",
+                fileno(File))
+      return 1;
+    }
     if (!EnableMerge) {
       PROF_WARN("__llvm_profile_set_file_object(fd=%d) not supported in "
                 "continuous sync mode when merging is disabled\n",

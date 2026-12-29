@@ -9,6 +9,8 @@
 // Note: This is linked into the Darwin kernel, and must remain compatible
 // with freestanding compilation. See `darwin_add_builtin_libraries`.
 
+#include <stdlib.h>
+
 #ifdef _MSC_VER
 /* For _alloca */
 #include <malloc.h>
@@ -36,6 +38,13 @@ static uint32_t VPDataArraySize = sizeof(VPDataArray) / sizeof(*VPDataArray);
 COMPILER_RT_VISIBILITY uint8_t *DynamicBufferIOBuffer = 0;
 COMPILER_RT_VISIBILITY uint32_t VPBufferSize = 0;
 
+ProfBufferSize BufferSize = {0, 0};
+ProfBufferSize __llvm_profile_get_prof_buffer_size() { return BufferSize; }
+void __llvm_profile_init_prof_buffer_size(uint32_t MaxSize) {
+  BufferSize.Max = MaxSize;
+  BufferSize.Actual = 0;
+}
+
 /* The buffer writer is responsible in keeping writer state
  * across the call.
  */
@@ -46,10 +55,26 @@ COMPILER_RT_VISIBILITY uint32_t lprofBufferWriter(ProfDataWriter *This,
   char **Buffer = (char **)&This->WriterCtx;
   for (I = 0; I < NumIOVecs; I++) {
     size_t Length = IOVecs[I].ElmSize * IOVecs[I].NumElm;
+    /* Update buffer sizes if it used. */
+    if (BufferSize.Max) {
+      if (BufferSize.Actual + Length > BufferSize.Max) {
+        char *BufferStart = *Buffer - BufferSize.Actual;
+        while (BufferSize.Actual + Length > BufferSize.Max)
+          BufferSize.Max *= 2;
+        This->WriterCtx = realloc(BufferStart, BufferSize.Max);
+        if (This->WriterCtx == NULL)
+          return -1;
+        This->WriterCtx += BufferSize.Actual;
+      }
+      BufferSize.Actual += Length;
+    }
     if (IOVecs[I].Data)
       memcpy(*Buffer, IOVecs[I].Data, Length);
     else if (IOVecs[I].UseZeroPadding) {
-      /* Allocating the buffer should zero fill. */
+      /* Fill zeroes for padding values. The buffer may be allocated with
+       * malloc(), so the padding bytes must not be left uninitialized:
+       * otherwise two separately serialized buffers differ in padding. */
+      memset(*Buffer, 0, Length);
     }
     *Buffer += Length;
   }
@@ -104,7 +129,8 @@ lprofBufferIOWrite(ProfBufferIO *BufferIO, const uint8_t *Data, uint32_t Size) {
     uint8_t *Buffer = BufferIO->BufferStart + BufferIO->CurOffset;
     ProfDataWriter BufferWriter;
     initBufferWriter(&BufferWriter, (char *)Buffer);
-    lprofBufferWriter(&BufferWriter, IO, 1);
+    if (lprofBufferWriter(&BufferWriter, IO, 1))
+      return -1;
     BufferIO->CurOffset =
         (uint8_t *)BufferWriter.WriterCtx - BufferIO->BufferStart;
   }
