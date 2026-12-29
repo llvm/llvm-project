@@ -230,11 +230,19 @@ CUDAFunctionTarget SemaCUDA::IdentifyTarget(const FunctionDecl *D,
   if (D->isConsteval())
     return CUDAFunctionTarget::HostDevice;
 
-  if (hasAttr<CUDADeviceAttr>(D, IgnoreImplicitHDAttr)) {
-    if (hasAttr<CUDAHostAttr>(D, IgnoreImplicitHDAttr))
+  const FunctionDecl *Canonical = D->getCanonicalDecl();
+  const FunctionDecl *TargetDecl = D;
+  // CUDA target attributes are not necessarily copied to redeclarations.
+  // An explicit deletion is written on the first declaration.
+  if (!D->hasAttr<CUDAHostAttr>() && !D->hasAttr<CUDADeviceAttr>() &&
+      Canonical->isDeletedAsWritten())
+    TargetDecl = Canonical;
+
+  if (hasAttr<CUDADeviceAttr>(TargetDecl, IgnoreImplicitHDAttr)) {
+    if (hasAttr<CUDAHostAttr>(TargetDecl, IgnoreImplicitHDAttr))
       return CUDAFunctionTarget::HostDevice;
     return CUDAFunctionTarget::Device;
-  } else if (hasAttr<CUDAHostAttr>(D, IgnoreImplicitHDAttr)) {
+  } else if (hasAttr<CUDAHostAttr>(TargetDecl, IgnoreImplicitHDAttr)) {
     return CUDAFunctionTarget::Host;
   } else if ((D->isImplicit() || !D->isUserProvided()) &&
              !IgnoreImplicitHDAttr) {
@@ -247,13 +255,20 @@ CUDAFunctionTarget SemaCUDA::IdentifyTarget(const FunctionDecl *D,
 }
 
 bool SemaCUDA::isUntargetedDeletedFunction(const FunctionDecl *D) {
-  if (D->hasAttr<CUDAHostAttr>() || D->hasAttr<CUDADeviceAttr>() ||
-      D->hasAttr<CUDAGlobalAttr>() || D->hasAttr<CUDAInvalidTargetAttr>() ||
-      D->isConsteval())
+  if (!D || isa<CXXDeductionGuideDecl>(D))
     return false;
 
   const FunctionDecl *Pattern = D->getTemplateInstantiationPattern();
-  return (Pattern ? Pattern : D)->getCanonicalDecl()->isDeletedAsWritten();
+  const FunctionDecl *Canonical = (Pattern ? Pattern : D)->getCanonicalDecl();
+  if (!Canonical->isDeletedAsWritten())
+    return false;
+
+  auto HasTarget = [](const FunctionDecl *FD) {
+    return FD->hasAttr<CUDAHostAttr>() || FD->hasAttr<CUDADeviceAttr>() ||
+           FD->hasAttr<CUDAGlobalAttr>() ||
+           FD->hasAttr<CUDAInvalidTargetAttr>() || FD->isConsteval();
+  };
+  return !HasTarget(D) && !HasTarget(Canonical);
 }
 
 CUDAFunctionTarget SemaCUDA::IdentifyTargetForMatching(const FunctionDecl *D) {

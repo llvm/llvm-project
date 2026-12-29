@@ -10854,9 +10854,10 @@ static bool areCUDAOverloadVariants(Sema &S, const OverloadCandidate &A,
                                     const OverloadCandidate &B) {
   auto *FoundA = A.FoundDecl.getDecl();
   auto *FoundB = B.FoundDecl.getDecl();
-  if (!FoundA || !FoundB ||
-      !FoundA->getDeclContext()->getRedeclContext()->Equals(
-          FoundB->getDeclContext()->getRedeclContext()))
+  if (!FoundA || !FoundB)
+    return false;
+  const DeclContext *FoundCtx = FoundA->getDeclContext()->getRedeclContext();
+  if (!FoundCtx->Equals(FoundB->getDeclContext()->getRedeclContext()))
     return false;
 
   FunctionDecl *DeclA = A.Function;
@@ -10866,12 +10867,22 @@ static bool areCUDAOverloadVariants(Sema &S, const OverloadCandidate &A,
   if (auto *Template = DeclB->getPrimaryTemplate())
     DeclB = Template->getTemplatedDecl();
 
+  // Importing unrelated declarations into one scope does not make them
+  // target variants. A member declared alongside an imported base member
+  // can still provide the other target's version.
+  if (!DeclA->getDeclContext()->getRedeclContext()->Equals(
+          DeclB->getDeclContext()->getRedeclContext()) &&
+      !(FoundCtx->isRecord() &&
+        isa<UsingShadowDecl>(FoundA) != isa<UsingShadowDecl>(FoundB)))
+    return false;
+
   // IsOverload can diagnose inconsistent ref-qualifiers when called to check
   // declarations. Here a difference merely distinguishes the candidates.
   const auto *MethodA = dyn_cast<CXXMethodDecl>(DeclA);
   const auto *MethodB = dyn_cast<CXXMethodDecl>(DeclB);
   if (MethodA && MethodB &&
-      MethodA->getRefQualifier() != MethodB->getRefQualifier())
+      (MethodA->isStatic() != MethodB->isStatic() ||
+       MethodA->getRefQualifier() != MethodB->getRefQualifier()))
     return false;
 
   return !S.IsOverload(DeclA, DeclB, /*UseMemberUsingDeclRules=*/false,

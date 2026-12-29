@@ -609,6 +609,11 @@ third case, a device call to `f(0)` selects the device overload. NVCC 13.0
 treats the two declarations as a single host/device function and diagnoses
 a call to the deleted function.
 
+An unannotated redeclaration of an explicitly host-only deletion keeps
+its host target. Importing functions from unrelated namespaces or
+sibling bases into one scope does not turn them into target variants.
+Static and nonstatic members also remain distinct for this tie-break.
+
 Clang preserves any execution space it infers independently of `= delete`.
 For example, Clang infers both `__host__` and `__device__` for
 `constexpr int g(int) = delete;` by default. NVCC 13.0 treats this

@@ -84,6 +84,30 @@ void use_pair_on_host() {
   repeated(1); // expected-error {{call to deleted function 'repeated'}}
 }
 
+// A host attribute added after a bare deletion is ignored. A dual-target
+// declaration of the same signature conflicts with the host deletion.
+int host_added(int) = delete; // expected-note {{previous definition is here}}
+__host__ int host_added(int);  // expected-warning {{attribute declaration must precede definition}}
+int dual_conflict(int) = delete; // expected-note {{previous declaration is here}}
+__host__ __device__ int dual_conflict(int); // expected-error {{__host__ __device__ function 'dual_conflict' cannot overload __host__ function 'dual_conflict'}}
+
+// The trailing declaration still names the explicit host deletion.
+__host__ int redeclared(int) = delete;
+int redeclared(int); // expected-note {{candidate function has been explicitly deleted}}
+__device__ long redeclared(long); // expected-note {{candidate function not viable}}
+__device__ void use_redeclared() {
+  static_assert(__is_same(decltype(redeclared(0)), long));
+}
+void use_redeclared_on_host() {
+  redeclared(0); // expected-error {{call to deleted function 'redeclared'}}
+}
+
+extern "C" int c_pair(int) = delete;
+extern "C" __device__ long c_pair(int);
+__device__ void use_c_pair() {
+  static_assert(__is_same(decltype(c_pair(0)), long));
+}
+
 __host__ int separate(int);
 __device__ int separate(int) = delete;
 int use_separate() { return separate(1); }
@@ -264,6 +288,58 @@ __device__ void check_ref_qualifiers() {
   static_assert(!can_call_member<WithBare>());
 }
 
+// Importing functions from unrelated namespaces or sibling bases does not
+// make them host and device variants of the same declaration.
+namespace ImportedBare {
+int f(int) = delete;
+}
+namespace ImportedDevice {
+__device__ int f(int);
+}
+namespace ImportedTogether {
+using ImportedBare::f;
+using ImportedDevice::f;
+template <class T> __device__ constexpr bool can_call(T x) {
+  return requires { f(x); };
+}
+}
+namespace DirectAndImported {
+using ImportedDevice::f;
+int f(int) = delete;
+template <class T> __device__ constexpr bool can_call(T x) {
+  return requires { f(x); };
+}
+}
+
+struct UnqualifiedDevice {
+  __device__ int f(int);
+};
+struct UnqualifiedSiblings : UnqualifiedDevice, DeletedBare {
+  using UnqualifiedDevice::f;
+  using DeletedBare::f;
+};
+struct StaticAndInstance {
+  static __device__ int f(int);
+  int f(int) const = delete;
+};
+
+struct DeviceWiden {
+  __device__ int f(long);
+};
+struct DeleteExact : DeviceWiden {
+  using DeviceWiden::f;
+  int f(int) = delete;
+};
+
+__device__ void check_lookup_context() {
+  static_assert(!ImportedTogether::can_call(0));
+  static_assert(!DirectAndImported::can_call(0));
+  static_assert(!can_call_member<UnqualifiedSiblings>());
+  static_assert(!can_call_member<StaticAndInstance>());
+  static_assert(!can_call_member<DeleteExact>());
+  static_assert(can_call_member<DeleteHost>());
+}
+
 // Preserve the inherited constructor's inferred target.
 struct Storage {
   Storage &operator=(const Storage &) = delete; // expected-note {{'operator=' has been explicitly marked deleted here}}
@@ -313,6 +389,10 @@ struct BareVirtualBase {
 };
 struct ExplicitHostVirtual : BareVirtualBase {
   __host__ void f() override = delete;
+};
+
+struct DualOverridesBare : BareVirtualBase {
+  __host__ __device__ void f() override = delete;
 };
 
 struct DualVirtualBase {
