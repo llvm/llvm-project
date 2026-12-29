@@ -18,6 +18,7 @@
 #include <__pstl/backends/statpart/find_end.h>
 #include <__pstl/backends/statpart/find_if.h>
 #include <__pstl/backends/statpart/for_each.h>
+#include <__pstl/backends/statpart/includes.h>
 #include <__pstl/backends/statpart/is_heap_until.h>
 #include <__pstl/backends/statpart/merge.h>
 #include <__pstl/backends/statpart/min_element.h>
