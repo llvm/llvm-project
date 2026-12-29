@@ -1,0 +1,52 @@
+## The code is decoded with the features that the ELF header flags name.
+
+## MIPS32r6:
+## 0x1000: balc 0x1018, which has no delay slot, so its PC is 0x1004 - 8
+## 0x1004: nop
+## 0x1008: jal 0x1018
+## 0x100c: nop
+## 0x1010: jr $ra
+## 0x1014: nop
+# RUN: yaml2obj %s -o %t.r6 -DFLAGS=EF_MIPS_ARCH_32R6 -DFUNC=0x1018 \
+# RUN:   -DCODE=e8000005000000000c0004060000000003e000090000000003e0000900000000
+# RUN: sancov -print-coverage-pcs %t.r6 | \
+# RUN:   FileCheck %s --check-prefix=R6 --implicit-check-not=0x
+# R6:      0xffc
+# R6-NEXT: 0x1008
+
+## The standard code in an object that also has MIPS16 or microMIPS code:
+## 0x1000: jal 0x1010
+## 0x1004: nop
+## 0x1008: jr $ra
+## 0x100c: nop
+# RUN: yaml2obj %s -o %t.m16 -DFUNC=0x1010 \
+# RUN:   -DFLAGS=EF_MIPS_ARCH_32R2,EF_MIPS_ARCH_ASE_M16 \
+# RUN:   -DCODE=0c0004040000000003e000080000000003e0000800000000
+# RUN: sancov -print-coverage-pcs %t.m16 | \
+# RUN:   FileCheck %s --check-prefix=STD --implicit-check-not=0x
+# RUN: yaml2obj %s -o %t.mm -DFUNC=0x1010 \
+# RUN:   -DFLAGS=EF_MIPS_ARCH_32R2,EF_MIPS_MICROMIPS \
+# RUN:   -DCODE=0c0004040000000003e000080000000003e0000800000000
+# RUN: sancov -print-coverage-pcs %t.mm | \
+# RUN:   FileCheck %s --check-prefix=STD --implicit-check-not=0x
+# STD: 0x1000
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2MSB
+  Type:    ET_EXEC
+  Machine: EM_MIPS
+  Flags:   [ [[FLAGS]] ]
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x1000
+    Content: [[CODE]]
+Symbols:
+  - Name:    __sanitizer_cov_trace_pc_guard
+    Type:    STT_FUNC
+    Section: .text
+    Value:   [[FUNC]]
+    Binding: STB_GLOBAL
