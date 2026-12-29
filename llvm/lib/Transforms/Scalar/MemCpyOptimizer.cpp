@@ -65,6 +65,16 @@ using namespace llvm;
 
 #define DEBUG_TYPE "memcpyopt"
 
+static cl::opt<unsigned> ElideUseLimit(
+    "memcpy-elide-use-limit", cl::init(1024), cl::Hidden,
+    cl::desc("Maximum number of uses of an alloca looked at when trying to "
+             "remove it"));
+
+static cl::opt<unsigned> ElideScanLimit(
+    "memcpy-elide-scan-limit", cl::init(1024), cl::Hidden,
+    cl::desc("Maximum number of instructions scanned to check that memory is "
+             "not accessed, when trying to remove an alloca"));
+
 STATISTIC(NumMemCpyInstr, "Number of memcpy instructions deleted");
 STATISTIC(NumMemMoveInstr, "Number of memmove instructions deleted");
 STATISTIC(NumMemSetInfer, "Number of memsets inferred");
@@ -72,6 +82,7 @@ STATISTIC(NumMoveToCpy, "Number of memmoves converted to memcpy");
 STATISTIC(NumCpyToSet, "Number of memcpys converted to memset");
 STATISTIC(NumCallSlot, "Number of call slot optimizations performed");
 STATISTIC(NumStackMove, "Number of stack-move optimizations performed");
+STATISTIC(NumStackCopyElided, "Number of stack copies removed");
 
 namespace {
 
@@ -1623,6 +1634,401 @@ bool MemCpyOptPass::performMemCpyToMemSetOptzn(MemCpyInst *MemCpy,
   return true;
 }
 
+/// Walk back from each of the \p Reads and return true if \p Loc is never
+/// modified after the last of the \p Copies, the points where \p Loc holds what
+/// is read. Every path to a read must also have one of the \p Copies or
+/// \p Writes on it, so that \p Loc is not read where that may not be allowed.
+static bool isUnchangedAtReads(AAResults &AA, MemoryLocation Loc,
+                               ArrayRef<Instruction *> Reads,
+                               ArrayRef<Instruction *> Copies,
+                               ArrayRef<Instruction *> Writes) {
+  // Writes in a loop may be checked against a pointer from before the loop.
+  BatchAAResults BAA(AA);
+  BAA.enableCrossIterationMode();
+  SmallPtrSet<const Instruction *, 8> ReadSet(llvm::from_range, Reads);
+  SmallPtrSet<const Instruction *, 8> CopySet(llvm::from_range, Copies);
+  SmallPtrSet<const Instruction *, 8> WriteSet(llvm::from_range, Writes);
+  // What a walk back from a read has seen: a change of Loc, a write.
+  enum { Changed = 1, Written = 2 };
+  struct Walk {
+    BasicBlock *BB;
+    BasicBlock::iterator It;
+    unsigned Seen;
+  };
+  SmallVector<Walk> Worklist;
+  for (Instruction *Read : Reads)
+    Worklist.push_back({Read->getParent(), Read->getIterator(), 0});
+  SmallSet<std::pair<BasicBlock *, unsigned>, 16> Visited;
+  unsigned Budget = ElideScanLimit;
+  while (!Worklist.empty()) {
+    auto [BB, It, Seen] = Worklist.pop_back_val();
+    bool Done = false;
+    while (!Done && It != BB->begin()) {
+      Instruction &I = *--It;
+      if (!Budget--)
+        return false;
+      // A copy or write would not have seen the change which came after it.
+      bool IsCopy = CopySet.contains(&I), IsWrite = WriteSet.contains(&I);
+      if ((IsCopy || IsWrite) && (Seen & Changed))
+        return false;
+      if (IsWrite)
+        Seen |= Written;
+      else if (!IsCopy && I.mayWriteToMemory() &&
+               isModSet(BAA.getModRefInfo(&I, Loc)))
+        Seen |= Changed;
+      // Another read has its own walk, which covers the rest of this one.
+      Done = IsCopy || (!(Seen & Changed) && ReadSet.contains(&I));
+    }
+    if (Done)
+      continue;
+    if (BB->isEntryBlock() && !(Seen & Written))
+      return false;
+    for (BasicBlock *Pred : predecessors(BB))
+      if (Visited.insert({Pred, Seen}).second)
+        Worklist.push_back({Pred, Pred->end(), Seen});
+  }
+  return true;
+}
+
+/// If \p LI loads all of \p Alloca and its only use is a store, with nothing
+/// but lifetime markers in between, return that store. Otherwise return null.
+static StoreInst *getStoreOfAlloca(LoadInst *LI, const AllocaInst *Alloca) {
+  const DataLayout &DL = LI->getDataLayout();
+  if (LI->getPointerOperand() != Alloca || !LI->hasOneUse() ||
+      DL.getTypeStoreSize(LI->getType()) != Alloca->getAllocationSize(DL))
+    return nullptr;
+  auto *SI = dyn_cast<StoreInst>(LI->user_back());
+  if (!SI || !SI->isSimple() || SI->getValueOperand() != LI ||
+      SI->getParent() != LI->getParent() ||
+      !all_of(make_range(std::next(LI->getIterator()), SI->getIterator()),
+              [](const Instruction &I) { return I.isLifetimeStartOrEnd(); }))
+    return nullptr;
+  return SI;
+}
+
+/// Return true if every path from each of the \p Writes of an alloca reaches
+/// one of the \p Copies of it to \p Loc, without first accessing \p Loc,
+/// passing one of the \p Barriers, or possibly stopping execution. Then the
+/// writes may as well go to \p Loc directly. If the caller cannot see \p Loc
+/// after an unwind, paths which never return need not reach a copy.
+static bool alwaysReachesCopy(AAResults &AA, MemoryLocation Loc,
+                              ArrayRef<Instruction *> Barriers,
+                              ArrayRef<Instruction *> Writes,
+                              ArrayRef<Instruction *> Copies) {
+  if (Writes.empty())
+    return true;
+  BatchAAResults BAA(AA);
+  BAA.enableCrossIterationMode();
+  const Function &F = *Writes.front()->getFunction();
+  // A loop on the way might never be left, and then Loc would not have been
+  // written. Writing it anyway is only harmless if nobody else may access it.
+  auto *Arg = dyn_cast<Argument>(Loc.Ptr);
+  bool IsPrivate =
+      Arg && Arg->hasNoAliasAttr() && Arg->hasAttribute(Attribute::Writable) &&
+      TypeSize::isKnownGE(TypeSize::getFixed(Arg->getDereferenceableBytes()),
+                          Loc.Size.getValue());
+  // An alloca or byval argument is gone once the function is left, however that
+  // happens.
+  bool RequiresNoCapture;
+  bool IsDeadOnUnwind = isNotVisibleOnUnwind(Loc.Ptr, RequiresNoCapture) &&
+                        !RequiresNoCapture &&
+                        (!Arg || Arg->hasByValAttr() || IsPrivate);
+  SmallVector<std::pair<const BasicBlock *, const BasicBlock *>> Backedges;
+  if (!F.mustProgress() && !IsPrivate)
+    FindFunctionBackedges(F, Backedges);
+  SmallVector<std::pair<const BasicBlock *, BasicBlock::const_iterator>>
+      Worklist;
+  for (const Instruction *Write : Writes)
+    Worklist.push_back({Write->getParent(), std::next(Write->getIterator())});
+  SmallPtrSet<const BasicBlock *, 16> Visited;
+  unsigned Budget = ElideScanLimit;
+  while (!Worklist.empty()) {
+    auto [BB, It] = Worklist.pop_back_val();
+    bool Done = false;
+    for (; !Done && It != BB->end(); ++It) {
+      Done = is_contained(Copies, &*It);
+      if (!Done && (is_contained(Barriers, &*It) || !Budget-- ||
+                    (!IsDeadOnUnwind && !It->isTerminator() &&
+                     !isGuaranteedToTransferExecutionToSuccessor(&*It)) ||
+                    isModOrRefSet(BAA.getModRefInfo(&*It, Loc))))
+        return false;
+    }
+    if (Done)
+      continue;
+    // Only plain control flow may lead on, not a return or a call, unless all
+    // that matters is not returning without the copy.
+    const Instruction *Term = BB->getTerminator();
+    if (IsDeadOnUnwind ? isa<ReturnInst>(Term)
+                       : !isa<UncondBrInst, CondBrInst, SwitchInst>(Term))
+      return false;
+    for (const BasicBlock *Succ : successors(BB)) {
+      if (is_contained(Backedges, std::pair(BB, Succ)))
+        return false;
+      if (Visited.insert(Succ).second)
+        Worklist.push_back({Succ, Succ->begin()});
+    }
+  }
+  return true;
+}
+
+namespace {
+/// A copy of all the bytes of one piece of memory to another, where one of the
+/// two is a whole alloca. It is either a memcpy, or a load followed by a store
+/// of the loaded value.
+struct StackCopy {
+  /// The instruction which reads the source: the load, or the memcpy.
+  Instruction *Load;
+  /// The instruction which writes the destination: the store of the value of
+  /// Load, or the same memcpy.
+  Instruction *Store;
+
+  /// Return the pointer operand which is copied from, that of the memcpy or of
+  /// the load. Never a nullptr.
+  Value *getSource() const {
+    if (auto *MC = dyn_cast<MemCpyInst>(Store))
+      return MC->getSource();
+    return getLoadStorePointerOperand(Load);
+  }
+  /// Return the pointer operand which is copied to, that of the memcpy or of
+  /// the store. Never a nullptr.
+  Value *getDest() const {
+    if (auto *MC = dyn_cast<MemCpyInst>(Store))
+      return MC->getDest();
+    return getLoadStorePointerOperand(Store);
+  }
+};
+
+/// The uses of an alloca and of GEPs of it, sorted by what the using
+/// instruction does.
+struct AllocaUses {
+  /// Loads from the alloca, including those of copies made by a load and store.
+  /// A memcpy out of the alloca is only in CopiesOut.
+  SmallVector<Instruction *, 8> Loads;
+  /// Stores and memory intrinsics which write the alloca, including those of
+  /// copies into it.
+  SmallVector<Instruction *, 8> Writes;
+  /// Lifetime markers of the alloca, which are erased along with it.
+  SmallVector<Instruction *, 8> LifetimeMarkers;
+  /// Copies which overwrite the whole alloca, or copy all of it elsewhere.
+  SmallVector<StackCopy, 4> Copies;
+  /// Whether some GEP of the alloca has an index which is not a constant.
+  bool HasVariableOffset = false;
+};
+
+} // namespace
+
+/// Sort the uses of \p Alloca, which is \p Size bytes, into \p Uses. Return
+/// false if there are too many, or if one of them, such as a call, cannot be
+/// changed to use another pointer.
+static bool collectUses(AllocaInst *Alloca, AllocaUses &Uses) {
+  std::optional<TypeSize> Size =
+      Alloca->getAllocationSize(Alloca->getDataLayout());
+  if (!Size)
+    return false;
+  SmallVector<Instruction *, 8> Pointers = {Alloca};
+  unsigned NumUses = 0;
+  // Return true if Loc is as large as the alloca.
+  auto IsAll = [&](MemoryLocation Loc) {
+    return Loc.Size == LocationSize::precise(*Size);
+  };
+  for (unsigned I = 0; I != Pointers.size(); ++I) {
+    for (User *U : Pointers[I]->users()) {
+      if (NumUses++ == ElideUseLimit)
+        return false;
+      auto *UI = cast<Instruction>(U);
+      if (UI->isLifetimeStartOrEnd()) {
+        Uses.LifetimeMarkers.push_back(UI);
+        continue;
+      }
+      if (auto *GEP = dyn_cast<GetElementPtrInst>(UI)) {
+        Uses.HasVariableOffset |= !GEP->hasAllConstantIndices();
+        Pointers.push_back(GEP);
+      } else if (auto *LI = dyn_cast<LoadInst>(UI); LI && LI->isSimple()) {
+        Uses.Loads.push_back(LI);
+        if (StoreInst *SI = getStoreOfAlloca(LI, Alloca))
+          Uses.Copies.push_back({LI, SI});
+      } else if (auto *SI = dyn_cast<StoreInst>(UI);
+                 SI && SI->isSimple() && SI->getValueOperand() != Pointers[I]) {
+        Uses.Writes.push_back(SI);
+        if (auto *LI = dyn_cast<LoadInst>(SI->getValueOperand());
+            LI && LI->isSimple() && SI->getPointerOperand() == Alloca &&
+            IsAll(MemoryLocation::get(SI)))
+          Uses.Copies.push_back({LI, SI});
+      } else if (auto *MI = dyn_cast<MemIntrinsic>(UI);
+                 MI && !MI->isVolatile()) {
+        auto *MC = dyn_cast<MemCpyInst>(MI);
+        if (MI->getRawDest() == Pointers[I]) {
+          Uses.Writes.push_back(MI);
+          if (MC && MC->getRawDest() == Alloca &&
+              IsAll(MemoryLocation::getForDest(MC)))
+            Uses.Copies.push_back({MC, MC});
+        } else if (MC && MC->getRawSource() == Alloca &&
+                   IsAll(MemoryLocation::getForSource(MC))) {
+          Uses.Copies.push_back({MC, MC});
+        } else {
+          return false;
+        }
+      } else {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/// Return false if the attributes of \p F, or of the argument which \p Ptr
+/// points into, forbid reading the memory at \p Ptr, as writeonly does.
+static bool canLoadFrom(const Function &F, const Value *Ptr) {
+  const Value *Obj = getUnderlyingObject(Ptr);
+  if (isa<AllocaInst>(Obj))
+    return true;
+  auto *Arg = dyn_cast<Argument>(Obj);
+  if (Arg && Arg->hasAttribute(Attribute::WriteOnly))
+    return false;
+  return isRefSet(F.getMemoryEffects().getModRef(Arg ? IRMemLocation::ArgMem
+                                                     : IRMemLocation::Other));
+}
+
+/// Return true if \p Alloca can be replaced by \p Ptr, the other end of some of
+/// its copies, because the two never need to hold different values. If so,
+/// \p Copies is set to those copies. This may raise the alignment of \p Ptr.
+static bool canReplaceAlloca(AAResults &AA, DominatorTree *DT,
+                             AssumptionCache *AC, AllocaInst *Alloca,
+                             const AllocaUses &Uses, Value *Ptr,
+                             SmallVectorImpl<StackCopy> &Copies) {
+  if (getUnderlyingObject(Ptr) == Alloca || Ptr->getType() != Alloca->getType())
+    return false;
+
+  // Sort out the copies to and from Ptr. Any other copy is just a read or
+  // write.
+  SmallVector<Instruction *, 4> CopiesIn, CopiesOut;
+  SmallVector<Instruction *, 8> Reads(Uses.Loads), Writes(Uses.Writes);
+  const StackCopy *FirstIn = nullptr;
+  for (const StackCopy &Copy : Uses.Copies) {
+    if (Copy.getSource() == Ptr) {
+      FirstIn = FirstIn ? FirstIn : &Copy;
+      CopiesIn.push_back(Copy.Store);
+      llvm::erase(Writes, Copy.Store);
+    } else if (Copy.getDest() == Ptr) {
+      CopiesOut.push_back(Copy.Store);
+      // The destination must match up to the store: what lies between it and
+      // the load counts, too, such as the start of the destination's lifetime.
+      Reads.push_back(Copy.Store);
+    } else if (isa<MemCpyInst>(Copy.Store) && Copy.getSource() == Alloca) {
+      // A memcpy elsewhere could overlap Ptr.
+      return false;
+    } else {
+      continue;
+    }
+    Copies.push_back(Copy);
+  }
+  auto AllCopies =
+      llvm::to_vector(llvm::concat<Instruction *const>(CopiesIn, CopiesOut));
+  auto IsErased = [&](const User *U) {
+    return cast<Instruction>(U)->isLifetimeStartOrEnd() ||
+           any_of(Copies, [&](const StackCopy &Copy) {
+             return U == Copy.Load || U == Copy.Store;
+           });
+  };
+
+  if (any_of(AllCopies,
+             [&](Instruction *I) {
+               return !DT->isReachableFromEntry(I->getParent());
+             }) ||
+      any_of(Alloca->users(), [&](User *U) {
+        return !IsErased(U) && !DT->dominates(Ptr, cast<Instruction>(U));
+      }))
+    return false;
+
+  if (!all_of(Uses.Loads, IsErased) &&
+      !canLoadFrom(*Alloca->getFunction(), Ptr))
+    return false;
+
+  MemoryLocation Loc(Ptr, LocationSize::precise(*Alloca->getAllocationSize(
+                              Alloca->getDataLayout())));
+  // With the metadata of a single copy in, which lets AA rule out more writes.
+  MemoryLocation ReadLoc = Loc;
+  if (CopiesIn.size() == 1) {
+    auto *MC = dyn_cast<MemCpyInst>(FirstIn->Store);
+    ReadLoc = MC ? MemoryLocation::getForSource(MC)
+                 : MemoryLocation::get(FirstIn->Load);
+  }
+  auto AccessesLoc = [&](Instruction *I) {
+    return isModOrRefSet(AA.getModRefInfo(I, Loc));
+  };
+  // What is loaded for a copy in must still be there when it is stored.
+  auto IsStaleAtStore = [&](const StackCopy &Copy) {
+    return Copy.Load != Copy.Store && Copy.getSource() == Ptr &&
+           !isUnchangedAtReads(AA, ReadLoc, Copy.Store, Copy.Load, {});
+  };
+  // A memcpy into the alloca must not read Ptr.
+  if (any_of(Writes, AccessesLoc) || any_of(Copies, IsStaleAtStore) ||
+      !isUnchangedAtReads(AA, ReadLoc, Reads, AllCopies, Writes) ||
+      !alwaysReachesCopy(AA, Loc, CopiesIn, Writes, CopiesOut))
+    return false;
+
+  // Last, as this may raise the alignment of Ptr. Only a copy in is known to
+  // run before all the accesses, so the alignment of a copy out says nothing.
+  Align PtrAlign;
+  Instruction *Context = nullptr;
+  if (FirstIn) {
+    auto *MC = dyn_cast<MemCpyInst>(FirstIn->Store);
+    if (all_of(Alloca->users(), [&](User *U) {
+          return IsErased(U) ||
+                 DT->dominates(FirstIn->Store, cast<Instruction>(U));
+        })) {
+      Context = FirstIn->Load;
+      PtrAlign = MC ? MC->getSourceAlign().valueOrOne()
+                    : getLoadStoreAlignment(FirstIn->Load);
+    }
+  }
+  return PtrAlign >= Alloca->getAlign() ||
+         getOrEnforceKnownAlignment(Ptr, Alloca->getAlign(),
+                                    Alloca->getDataLayout(), Context, AC,
+                                    DT) >= Alloca->getAlign();
+}
+
+bool MemCpyOptPass::elideStackCopy(AllocaInst *Alloca) {
+  AllocaUses Uses;
+  // Leave other allocas to SROA.
+  if (!Alloca->isStaticAlloca() || !collectUses(Alloca, Uses) ||
+      !Uses.HasVariableOffset)
+    return false;
+
+  // The pointers which the alloca is copied from or to might replace it.
+  SmallSetVector<Value *, 4> Ptrs;
+  for (const StackCopy &Copy : Uses.Copies)
+    Ptrs.insert(Copy.getDest() == Alloca ? Copy.getSource() : Copy.getDest());
+
+  for (Value *Ptr : Ptrs) {
+    SmallVector<StackCopy, 4> Copies;
+    if (!canReplaceAlloca(*AA, DT, AC, Alloca, Uses, Ptr, Copies))
+      continue;
+
+    // What was promised about the old memory, such as how it may alias, goes.
+    // Facts about loaded values and hints still hold.
+    for (Instruction *I :
+         llvm::concat<Instruction *const>(Uses.Loads, Uses.Writes))
+      I->dropUBImplyingAttrsAndMetadata(
+          {LLVMContext::MD_noundef, LLVMContext::MD_dereferenceable,
+           LLVMContext::MD_dereferenceable_or_null,
+           LLVMContext::MD_nontemporal});
+    for (Instruction *I : Uses.LifetimeMarkers)
+      eraseInstruction(I);
+    // Every store first, so that the loads they used can go too.
+    for (const StackCopy &Copy : Copies)
+      eraseInstruction(Copy.Store);
+    for (const StackCopy &Copy : Copies)
+      if (Copy.Load != Copy.Store && Copy.Load->use_empty())
+        eraseInstruction(Copy.Load);
+    Alloca->replaceAllUsesWith(Ptr);
+    eraseInstruction(Alloca);
+    ++NumStackCopyElided;
+    return true;
+  }
+  return false;
+}
+
 // Attempts to optimize the pattern whereby memory is copied from an alloca to
 // another alloca, where the two allocas don't have conflicting mod/ref. If
 // successful, the two allocas can be merged into one and the transfer can be
@@ -2364,6 +2770,14 @@ bool MemCpyOptPass::iterateOnFunction(Function &F) {
       }
     }
   }
+
+  // Collected first, as eliding one erases other instructions around it.
+  SmallVector<AllocaInst *> Allocas;
+  for (Instruction &I : F.getEntryBlock())
+    if (auto *AI = dyn_cast<AllocaInst>(&I))
+      Allocas.push_back(AI);
+  for (AllocaInst *AI : Allocas)
+    MadeChange |= elideStackCopy(AI);
 
   return MadeChange;
 }
