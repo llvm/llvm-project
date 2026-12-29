@@ -517,6 +517,31 @@ struct BadDependancy {
   }
 };
 
+namespace GH52837 {
+struct Counter {
+  int value = 0;
+  void set(int x) { value = x; }
+  int get() const { return value; }
+};
+
+struct Snapshot {
+  Counter counter;
+  int saved;
+  int direct;
+  Snapshot(int x) {
+    counter.set(x);
+    saved = counter.get();
+    direct = x;
+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'direct' should be initialized in a member initializer of the constructor
+  }
+  // CHECK-FIXES: Snapshot(int x) : direct(x) {
+  // CHECK-FIXES-NEXT: counter.set(x);
+  // CHECK-FIXES-NEXT: saved = counter.get();
+  // CHECK-FIXES-NOT: direct = x;
+  // CHECK-FIXES: }
+};
+} // namespace GH52837
+
 struct InitFromVarDecl {
   int m;
   InitFromVarDecl() {
