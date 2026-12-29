@@ -21,7 +21,7 @@ class test_hash {
 public:
   TEST_CONSTEXPR_CXX26 explicit test_hash(int data = 0) : data_(data) {}
 
-  TEST_CONSTEXPR_CXX26 std::size_t operator()(const T& x) const { return Hash<T>(x); }
+  TEST_CONSTEXPR_CXX26 std::size_t operator()(const T& x) const { return Hash<T>()(x); }
 
   TEST_CONSTEXPR_CXX26 bool operator==(const test_hash& c) const { return data_ == c.data_; }
 };

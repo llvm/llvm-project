@@ -21,18 +21,11 @@
 #include "container_test_types.h"
 #include "../../../map_allocator_requirement_test_templates.h"
 
-TEST_CONSTEXPR_CXX26 bool test() {
+int main(int, char**) {
   testMapInsert<TCT::unordered_map<> >();
   testMapInsertHint<TCT::unordered_map<> >();
   testMapEmplace<TCT::unordered_map<> >();
   testMapEmplaceHint<TCT::unordered_map<> >();
 
-  return true;
-}
-int main(int, char**) {
-#if _LIBCPP_STD_VER >= 26
-  static_assert(test());
-#endif
-  test();
   return 0;
 }

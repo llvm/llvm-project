@@ -17,11 +17,12 @@
 #include <unordered_map>
 #include <cassert>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "min_allocator.h"
 
 template <class Container>
-void do_insert_cv_test() {
+TEST_CONSTEXPR_CXX26 void do_insert_cv_test() {
   typedef Container M;
   typedef std::pair<typename M::iterator, bool> R;
   typedef typename M::value_type VT;
@@ -63,19 +64,17 @@ void do_insert_cv_test() {
   assert(r.first->second == 3);
 }
 
+template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
   {
-    typedef std::unordered_map<double, int> M;
+    typedef std::unordered_map<double, int, Hash<double>> M;
     do_insert_cv_test<M>();
   }
 #if TEST_STD_VER >= 11
   {
-    typedef std::unordered_map<double,
-                               int,
-                               std::hash<double>,
-                               std::equal_to<double>,
-                               min_allocator<std::pair<const double, int>>>
-        M;
+    typedef std::
+        unordered_map<double, int, Hash<double>, std::equal_to<double>, min_allocator<std::pair<const double, int>>>
+            M;
     do_insert_cv_test<M>();
   }
 #endif
@@ -84,7 +83,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
 }
 int main(int, char**) {
 #if _LIBCPP_STD_VER >= 26
-  static_assert(test());
+  static_assert(test<support::constexpr_hash>());
 #endif
   test();
   return 0;

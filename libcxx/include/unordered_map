@@ -1669,8 +1669,8 @@ erase_if(unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>& __c, _Predicate __pred)
 #  endif
 
 template <class _Key, class _Tp, class _Hash, class _Pred, class _Alloc>
-bool operator==(const unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>& __x,
-                const unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>& __y) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 bool operator==(const unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>& __x,
+                                              const unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>& __y) {
   if (__x.size() != __y.size())
     return false;
   typedef typename unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::const_iterator const_iterator;

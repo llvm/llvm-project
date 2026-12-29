@@ -893,14 +893,14 @@ public:
   _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator __emplace_hint_multi(const_iterator __p, _Args&&... __args);
 
   template <class _ValueT = _Tp, __enable_if_t<__is_hash_value_type<_ValueT>::value, int> = 0>
-  void __insert_multi_from_orphaned_node(value_type&& __value) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __insert_multi_from_orphaned_node(value_type&& __value) {
     __node_holder __h = __construct_node(const_cast<key_type&&>(__value.first), std::move(__value.second));
     __node_insert_multi(__h.get());
     __h.release();
   }
 
   template <class _ValueT = _Tp, __enable_if_t<!__is_hash_value_type<_ValueT>::value, int> = 0>
-  void __insert_multi_from_orphaned_node(value_type&& __value) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __insert_multi_from_orphaned_node(value_type&& __value) {
     __node_holder __h = __construct_node(std::move(__value));
     __node_insert_multi(__h.get());
     __h.release();
@@ -908,23 +908,23 @@ public:
 
 #if _LIBCPP_STD_VER >= 17
   template <class _NodeHandle, class _InsertReturnType>
-  _InsertReturnType __node_handle_insert_unique(_NodeHandle&& __nh);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 _InsertReturnType __node_handle_insert_unique(_NodeHandle&& __nh);
   template <class _NodeHandle>
-  iterator __node_handle_insert_unique(const_iterator __hint, _NodeHandle&& __nh);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator __node_handle_insert_unique(const_iterator __hint, _NodeHandle&& __nh);
   template <class _Table>
-  void __node_handle_merge_unique(_Table& __source);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __node_handle_merge_unique(_Table& __source);
 
   template <class _NodeHandle>
-  iterator __node_handle_insert_multi(_NodeHandle&& __nh);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator __node_handle_insert_multi(_NodeHandle&& __nh);
   template <class _NodeHandle>
-  iterator __node_handle_insert_multi(const_iterator __hint, _NodeHandle&& __nh);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator __node_handle_insert_multi(const_iterator __hint, _NodeHandle&& __nh);
   template <class _Table>
-  void __node_handle_merge_multi(_Table& __source);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __node_handle_merge_multi(_Table& __source);
 
   template <class _NodeHandle>
-  _NodeHandle __node_handle_extract(key_type const& __key);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 _NodeHandle __node_handle_extract(key_type const& __key);
   template <class _NodeHandle>
-  _NodeHandle __node_handle_extract(const_iterator __it);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 _NodeHandle __node_handle_extract(const_iterator __it);
 #endif
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 void clear() _NOEXCEPT;
@@ -986,28 +986,28 @@ public:
   typedef __hash_node_destructor<__node_allocator> _Dp;
   typedef unique_ptr<__node, _Dp> __node_holder;
 
-  iterator erase(const_iterator __p);
-  iterator erase(const_iterator __first, const_iterator __last);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator erase(const_iterator __p);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator erase(const_iterator __first, const_iterator __last);
   template <class _Key>
-  size_type __erase_unique(const _Key& __k);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type __erase_unique(const _Key& __k);
   template <class _Key>
-  size_type __erase_multi(const _Key& __k);
-  __node_holder remove(const_iterator __p) _NOEXCEPT;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type __erase_multi(const _Key& __k);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __node_holder remove(const_iterator __p) _NOEXCEPT;
 
   template <class _Key>
-  size_type __count_unique(const _Key& __k) const;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type __count_unique(const _Key& __k) const;
   template <class _Key>
-  size_type __count_multi(const _Key& __k) const;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type __count_multi(const _Key& __k) const;
 
   template <class _Key>
-  pair<iterator, iterator> __equal_range_unique(const _Key& __k);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<iterator, iterator> __equal_range_unique(const _Key& __k);
   template <class _Key>
-  pair<const_iterator, const_iterator> __equal_range_unique(const _Key& __k) const;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<const_iterator, const_iterator> __equal_range_unique(const _Key& __k) const;
 
   template <class _Key>
-  pair<iterator, iterator> __equal_range_multi(const _Key& __k);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<iterator, iterator> __equal_range_multi(const _Key& __k);
   template <class _Key>
-  pair<const_iterator, const_iterator> __equal_range_multi(const _Key& __k) const;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<const_iterator, const_iterator> __equal_range_multi(const _Key& __k) const;
 
   void swap(__hash_table& __u)
 #if _LIBCPP_STD_VER <= 11
@@ -1682,7 +1682,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__emplace_hint_multi(const_iterator __
 #if _LIBCPP_STD_VER >= 17
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _NodeHandle, class _InsertReturnType>
-_InsertReturnType __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_unique(_NodeHandle&& __nh) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26
+    _InsertReturnType __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_unique(_NodeHandle&& __nh) {
   if (__nh.empty())
     return _InsertReturnType{end(), false, _NodeHandle()};
   pair<iterator, bool> __result = __node_insert_unique(__nh.__ptr_);
@@ -1693,7 +1694,7 @@ _InsertReturnType __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _NodeHandle>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_unique(const_iterator, _NodeHandle&& __nh) {
   if (__nh.empty())
     return end();
@@ -1705,7 +1706,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_unique(const_iter
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _NodeHandle>
-_NodeHandle __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_extract(key_type const& __key) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 _NodeHandle
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_extract(key_type const& __key) {
   iterator __i = find(__key);
   if (__i == end())
     return _NodeHandle();
@@ -1714,14 +1716,16 @@ _NodeHandle __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_extract(key_
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _NodeHandle>
-_NodeHandle __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_extract(const_iterator __p) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 _NodeHandle
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_extract(const_iterator __p) {
   allocator_type __alloc(__node_alloc());
   return _NodeHandle(remove(__p).release(), __alloc);
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Table>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_merge_unique(_Table& __source) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_merge_unique(_Table& __source) {
   static_assert(is_same<__node, typename _Table::__node>::value, "");
 
   for (typename _Table::iterator __it = __source.begin(); __it != __source.end();) {
@@ -1739,7 +1743,7 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_merge_unique(_Table
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _NodeHandle>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_multi(_NodeHandle&& __nh) {
   if (__nh.empty())
     return end();
@@ -1750,7 +1754,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_multi(_NodeHandle
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _NodeHandle>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_multi(const_iterator __hint, _NodeHandle&& __nh) {
   if (__nh.empty())
     return end();
@@ -1761,7 +1765,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_multi(const_itera
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Table>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_merge_multi(_Table& __source) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_merge_multi(_Table& __source) {
   static_assert(is_same<typename _Table::__node, __node>::value, "");
 
   for (typename _Table::iterator __it = __source.begin(); __it != __source.end();) {
@@ -1876,7 +1881,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__construct_node_hash(size_t __hash, _
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::erase(const_iterator __p) {
   __next_pointer __np = __p.__node_;
   _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(
@@ -1888,7 +1893,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::erase(const_iterator __p) {
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::erase(const_iterator __first, const_iterator __last) {
   if (__first == __last)
     return iterator(__last.__node_);
@@ -1951,7 +1956,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::erase(const_iterator __first, const_it
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__erase_unique(const _Key& __k) {
   iterator __i = find(__k);
   if (__i == end())
@@ -1962,7 +1967,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__erase_unique(const _Key& __k) {
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__erase_multi(const _Key& __k) {
   size_type __r = 0;
   iterator __i  = find(__k);
@@ -1977,7 +1982,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__erase_multi(const _Key& __k) {
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_holder
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_holder
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::remove(const_iterator __p) _NOEXCEPT {
   // current node
   __next_pointer __cn = __p.__node_;
@@ -2009,14 +2014,14 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::remove(const_iterator __p) _NOEXCEPT {
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-inline typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__count_unique(const _Key& __k) const {
   return static_cast<size_type>(find(__k) != end());
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__count_multi(const _Key& __k) const {
   size_type __r      = 0;
   const_iterator __i = find(__k);
@@ -2032,8 +2037,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__count_multi(const _Key& __k) const {
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator,
-     typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator>
+_LIBCPP_CONSTEXPR_SINCE_CXX26 pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator,
+                                   typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator>
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_unique(const _Key& __k) {
   iterator __i = find(__k);
   iterator __j = __i;
@@ -2044,8 +2049,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_unique(const _Key& __k) 
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator,
-     typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator>
+_LIBCPP_CONSTEXPR_SINCE_CXX26 pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator,
+                                   typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator>
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_unique(const _Key& __k) const {
   const_iterator __i = find(__k);
   const_iterator __j = __i;
@@ -2056,8 +2061,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_unique(const _Key& __k) 
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator,
-     typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator>
+_LIBCPP_CONSTEXPR_SINCE_CXX26 pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator,
+                                   typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator>
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_multi(const _Key& __k) {
   iterator __i = find(__k);
   iterator __j = __i;
@@ -2072,8 +2077,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_multi(const _Key& __k) {
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator,
-     typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator>
+_LIBCPP_CONSTEXPR_SINCE_CXX26 pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator,
+                                   typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator>
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_multi(const _Key& __k) const {
   const_iterator __i = find(__k);
   const_iterator __j = __i;

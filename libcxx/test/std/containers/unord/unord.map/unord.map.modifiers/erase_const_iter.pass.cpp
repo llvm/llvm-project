@@ -18,22 +18,24 @@
 #include <string>
 #include <cassert>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "min_allocator.h"
 
 struct TemplateConstructor {
   template <typename T>
-  TemplateConstructor(const T&) {}
+  TEST_CONSTEXPR_CXX26 TemplateConstructor(const T&) {}
 };
 
 bool operator==(const TemplateConstructor&, const TemplateConstructor&) { return false; }
-struct Hash {
-  std::size_t operator()(const TemplateConstructor&) const { return 0; }
+struct THash {
+  TEST_CONSTEXPR_CXX26 std::size_t operator()(const TemplateConstructor&) const { return 0; }
 };
 
+template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
   {
-    typedef std::unordered_map<int, std::string> C;
+    typedef std::unordered_map<int, std::string, Hash<int> > C;
     typedef std::pair<int, std::string> P;
     P a[] = {
         P(1, "one"),
@@ -44,7 +46,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
         P(2, "four"),
     };
     C c(a, a + sizeof(a) / sizeof(a[0]));
-    C::const_iterator i = c.find(2);
+    typename C::const_iterator i = c.find(2);
     c.erase(i);
     assert(c.size() == 3);
     assert(c.at(1) == "one");
@@ -53,12 +55,9 @@ TEST_CONSTEXPR_CXX26 bool test() {
   }
 #if TEST_STD_VER >= 11
   {
-    typedef std::unordered_map<int,
-                               std::string,
-                               std::hash<int>,
-                               std::equal_to<int>,
-                               min_allocator<std::pair<const int, std::string>>>
-        C;
+    typedef std::
+        unordered_map<int, std::string, Hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, std::string>>>
+            C;
     typedef std::pair<int, std::string> P;
     P a[] = {
         P(1, "one"),
@@ -69,7 +68,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
         P(2, "four"),
     };
     C c(a, a + sizeof(a) / sizeof(a[0]));
-    C::const_iterator i = c.find(2);
+    typename C::const_iterator i = c.find(2);
     c.erase(i);
     assert(c.size() == 3);
     assert(c.at(1) == "one");
@@ -81,8 +80,8 @@ TEST_CONSTEXPR_CXX26 bool test() {
   {
     //  This is LWG #2059
     typedef TemplateConstructor T;
-    typedef std::unordered_map<T, int, Hash> C;
-    typedef C::iterator I;
+    typedef std::unordered_map<T, int, THash> C;
+    typedef typename C::iterator I;
 
     C m;
     T a{0};
@@ -96,7 +95,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
 }
 int main(int, char**) {
 #if _LIBCPP_STD_VER >= 26
-  static_assert(test());
+  static_assert(test<support::constexpr_hash>());
 #endif
   test();
   return 0;

@@ -18,12 +18,13 @@
 #include <string>
 #include <cassert>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "min_allocator.h"
 
 #if TEST_STD_VER >= 11
 template <typename Unordered>
-bool only_deletions(const Unordered& whole, const Unordered& part) {
+TEST_CONSTEXPR_CXX26 bool only_deletions(const Unordered& whole, const Unordered& part) {
   typename Unordered::const_iterator w = whole.begin();
   typename Unordered::const_iterator p = part.begin();
 
@@ -37,9 +38,10 @@ bool only_deletions(const Unordered& whole, const Unordered& part) {
 }
 #endif
 
+template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
   {
-    typedef std::unordered_map<int, std::string> C;
+    typedef std::unordered_map<int, std::string, Hash<int> > C;
     typedef std::pair<int, std::string> P;
     P a[] = {
         P(1, "one"),
@@ -95,12 +97,9 @@ TEST_CONSTEXPR_CXX26 bool test() {
   }
 #if TEST_STD_VER >= 11
   {
-    typedef std::unordered_map<int,
-                               std::string,
-                               std::hash<int>,
-                               std::equal_to<int>,
-                               min_allocator<std::pair<const int, std::string>>>
-        C;
+    typedef std::
+        unordered_map<int, std::string, Hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, std::string>>>
+            C;
     typedef std::pair<int, std::string> P;
     P a[] = {
         P(1, "one"),
@@ -155,14 +154,14 @@ TEST_CONSTEXPR_CXX26 bool test() {
     assert(c.size() == 0);
   }
   {
-    typedef std::unordered_map<int, int> C;
+    typedef std::unordered_map<int, int, Hash<int>> C;
     C m, m2;
     for (int i = 0; i < 10; ++i) {
       m[i]  = i;
       m2[i] = i;
     }
 
-    C::iterator i = m2.begin();
+    typename C::iterator i = m2.begin();
     int ctr       = 0;
     while (i != m2.end()) {
       if (ctr++ % 2 == 0)
@@ -179,7 +178,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
 }
 int main(int, char**) {
 #if _LIBCPP_STD_VER >= 26
-  static_assert(test());
+  static_assert(test<support::constexpr_hash>());
 #endif
   test();
   return 0;

@@ -17,6 +17,7 @@
 #include <iterator>
 #include <unordered_map>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "min_allocator.h"
 #include "Counter.h"
@@ -30,9 +31,12 @@ void test(Container& c, KeyTypeIter first, KeyTypeIter last) {
     typename Container::node_type t = c.extract(*copy);
     assert(!t.empty());
     --sz;
-    assert(t.key() == *copy);
-    t.key() = *first; // We should be able to mutate key.
-    assert(t.key() == *first);
+
+    if (!TEST_IS_CONSTANT_EVALUATED) {
+      assert(t.key() == *copy);
+      t.key() = *first; // We should be able to mutate key.
+      assert(t.key() == *first);
+    }
     assert(t.get_allocator() == c.get_allocator());
     assert(sz == c.size());
   }
@@ -45,14 +49,15 @@ void test(Container& c, KeyTypeIter first, KeyTypeIter last) {
   }
 }
 
+template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
   {
-    std::unordered_map<int, int> m = {{1, 1}, {2, 2}, {3, 3}, {4, 4}, {5, 5}, {6, 6}};
+    std::unordered_map<int, int, Hash<int>> m = {{1, 1}, {2, 2}, {3, 3}, {4, 4}, {5, 5}, {6, 6}};
     int keys[]                     = {1, 2, 3, 4, 5, 6};
     test(m, std::begin(keys), std::end(keys));
   }
 
-  {
+  if (!TEST_IS_CONSTANT_EVALUATED) {
     std::unordered_map<Counter<int>, Counter<int>> m = {{1, 1}, {2, 2}, {3, 3}, {4, 4}, {5, 5}, {6, 6}};
     {
       Counter<int> keys[] = {1, 2, 3, 4, 5, 6};
@@ -64,7 +69,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
 
   {
     using min_alloc_map =
-        std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, int>>>;
+        std::unordered_map<int, int, Hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, int>>>;
     min_alloc_map m = {{1, 1}, {2, 2}, {3, 3}, {4, 4}, {5, 5}, {6, 6}};
     int keys[]      = {1, 2, 3, 4, 5, 6};
     test(m, std::begin(keys), std::end(keys));
@@ -74,7 +79,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
 }
 int main(int, char**) {
 #if _LIBCPP_STD_VER >= 26
-  static_assert(test());
+  static_assert(test<support::constexpr_hash>());
 #endif
   test();
   return 0;

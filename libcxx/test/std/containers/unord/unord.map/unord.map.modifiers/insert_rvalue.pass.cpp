@@ -21,14 +21,16 @@
 #include <unordered_map>
 #include <cassert>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "MoveOnly.h"
 #include "min_allocator.h"
 
+template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
   {
-    typedef std::unordered_map<double, int> C;
-    typedef std::pair<C::iterator, bool> R;
+    typedef std::unordered_map<double, int, Hash<double>> C;
+    typedef std::pair<typename C::iterator, bool> R;
     typedef std::pair<double, short> P;
     C c;
     R r = c.insert(P(3.5, static_cast<short>(3)));
@@ -56,8 +58,8 @@ TEST_CONSTEXPR_CXX26 bool test() {
     assert(r.first->second == 4);
   }
   {
-    typedef std::unordered_map<MoveOnly, MoveOnly> C;
-    typedef std::pair<C::iterator, bool> R;
+    typedef std::unordered_map<MoveOnly, MoveOnly, Hash<MoveOnly>> C;
+    typedef std::pair<typename C::iterator, bool> R;
     typedef std::pair<MoveOnly, MoveOnly> P;
     C c;
     R r = c.insert(P(3, 3));
@@ -85,13 +87,10 @@ TEST_CONSTEXPR_CXX26 bool test() {
     assert(r.first->second == 4);
   }
   {
-    typedef std::unordered_map<double,
-                               int,
-                               std::hash<double>,
-                               std::equal_to<double>,
-                               min_allocator<std::pair<const double, int>>>
-        C;
-    typedef std::pair<C::iterator, bool> R;
+    typedef std::
+        unordered_map<double, int, Hash<double>, std::equal_to<double>, min_allocator<std::pair<const double, int>>>
+            C;
+    typedef std::pair<typename C::iterator, bool> R;
     typedef std::pair<double, short> P;
     C c;
     R r = c.insert(P(3.5, static_cast<short>(3)));
@@ -121,11 +120,11 @@ TEST_CONSTEXPR_CXX26 bool test() {
   {
     typedef std::unordered_map<MoveOnly,
                                MoveOnly,
-                               std::hash<MoveOnly>,
+                               Hash<MoveOnly>,
                                std::equal_to<MoveOnly>,
                                min_allocator<std::pair<const MoveOnly, MoveOnly>>>
         C;
-    typedef std::pair<C::iterator, bool> R;
+    typedef std::pair<typename C::iterator, bool> R;
     typedef std::pair<MoveOnly, MoveOnly> P;
     C c;
     R r = c.insert(P(3, 3));
@@ -153,8 +152,8 @@ TEST_CONSTEXPR_CXX26 bool test() {
     assert(r.first->second == 4);
   }
   {
-    typedef std::unordered_map<double, MoveOnly> C;
-    typedef std::pair<C::iterator, bool> R;
+    typedef std::unordered_map<double, MoveOnly, Hash<double>> C;
+    typedef std::pair<typename C::iterator, bool> R;
     C c;
     R r = c.insert({3.5, 3});
     assert(r.second);
@@ -185,7 +184,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
 }
 int main(int, char**) {
 #if _LIBCPP_STD_VER >= 26
-  static_assert(test());
+  static_assert(test<support::constexpr_hash>());
 #endif
   test();
   return 0;
