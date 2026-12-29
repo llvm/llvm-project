@@ -70,7 +70,7 @@ FunctionPass *createCleanupLocalDynamicTLSLegacyPass();
 /// This function returns a pass which converts floating-point register
 /// references and pseudo instructions into floating-point stack references and
 /// physical instructions.
-class X86FPStackifierPass : public OptionalPassInfoMixin<X86FPStackifierPass> {
+class X86FPStackifierPass : public RequiredPassInfoMixin<X86FPStackifierPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -108,7 +108,7 @@ FunctionPass *createX86InsertVZeroUpperLegacyPass();
 /// This pass inserts ENDBR instructions before indirect jump/call
 /// destinations as part of CET IBT mechanism.
 class X86IndirectBranchTrackingPass
-    : public OptionalPassInfoMixin<X86IndirectBranchTrackingPass> {
+    : public RequiredPassInfoMixin<X86IndirectBranchTrackingPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -190,7 +190,7 @@ public:
 FunctionPass *createX86OptimizeLEAsLegacyPass();
 
 /// Return a pass that transforms setcc + movzx pairs into xor + setcc.
-class X86FixupSetCCPass : public OptionalPassInfoMixin<X86FixupSetCCPass> {
+class X86FixupSetCCPass : public RequiredPassInfoMixin<X86FixupSetCCPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
