@@ -367,12 +367,30 @@ bool TargetLowering::findOptimalMemOpLowering(
 
       // If the new VT cannot cover all of the remaining bits, then consider
       // issuing a (or a pair of) unaligned and overlapping load / store.
-      unsigned Fast;
-      if (NumMemOps && !Op.isVolatile() && NewVTSize < Size &&
-          allowsMisalignedMemoryAccesses(
-              VT, DstAS, Op.isFixedDstAlign() ? Op.getDstAlign() : Align(1),
-              MachineMemOperand::MONone, &Fast) &&
-          Fast)
+      bool CanOverlap = NumMemOps && !Op.isVolatile() && NewVTSize < Size &&
+                        Op.size() >= VTSize;
+      if (CanOverlap) {
+        uint64_t OverlapOffset = Op.size() - VTSize;
+        Align DstAlignAtOffset =
+            Op.isFixedDstAlign()
+                ? commonAlignment(Op.getDstAlign(), OverlapOffset)
+                : Align(1);
+        unsigned DstFast = 0;
+        CanOverlap = allowsMisalignedMemoryAccesses(VT, DstAS, DstAlignAtOffset,
+                                                    MachineMemOperand::MONone,
+                                                    &DstFast) &&
+                     DstFast;
+        if (CanOverlap && Op.isMemcpyOrMemmove() && !Op.isMemcpyStrSrc()) {
+          Align SrcAlignAtOffset =
+              commonAlignment(Op.getSrcAlign(), OverlapOffset);
+          unsigned SrcFast = 0;
+          CanOverlap = allowsMisalignedMemoryAccesses(
+                           VT, SrcAS, SrcAlignAtOffset,
+                           MachineMemOperand::MONone, &SrcFast) &&
+                       SrcFast;
+        }
+      }
+      if (CanOverlap)
         VTSize = Size;
       else {
         VT = NewVT;
