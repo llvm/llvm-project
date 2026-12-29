@@ -55,6 +55,11 @@ tlbip VAE1, x8, x9
 // CHECK-TLBID: error: instruction requires: d128
 // CHECK-UNKNOWN: d5488728 sysp #0, c8, c7, #1, x8, x9
 
+sysp #0, c8, c7, #1, x8, x9
+// CHECK-INST: tlbip vae1, x8, x9
+// CHECK-ENCODING: encoding: [0x28,0x87,0x48,0xd5]
+// CHECK-UNKNOWN: d5488728 sysp #0, c8, c7, #1, x8, x9
+
 tlbip VAE1NXS, x8, x9
 // CHECK-INST: tlbip vae1nxs, x8, x9
 // CHECK-ENCODING: encoding: [0x28,0x97,0x48,0xd5]
@@ -313,6 +318,13 @@ tlbip RVAE3NXS, x10, x11
 // CHECK-ERROR: error: instruction requires: d128
 // CHECK-TLBID: error: instruction requires: d128
 // CHECK-UNKNOWN: d54e962a sysp #6, c9, c6, #1, x10, x11
+
+tlbip RVAE3IS
+// CHECK-INST: tlbip rvae3is, xzr, xzr
+// CHECK-ENCODING: encoding: [0x3f,0x82,0x4e,0xd5]
+// CHECK-ERROR: error: instruction requires: d128
+// CHECK-TLBID: error: instruction requires: d128
+// CHECK-UNKNOWN: d54e823f sysp #6, c8, c2, #1{{$}}
 
 tlbip RVAE3IS, x10, x11
 // CHECK-INST: tlbip rvae3is, x10, x11
@@ -869,11 +881,11 @@ tlbip RIPAS2LE1OS, xzr, xzr
 // CHECK-TLBID: tlbip ripas2le1os, xzr, xzr
 // CHECK-ENCODING: encoding: [0xff,0x84,0x4c,0xd5]
 // CHECK-ERROR: error: instruction requires: tlbid or d128
-// CHECK-UNKNOWN: d54c84ff sysp #4, c8, c4, #7
+// CHECK-UNKNOWN: d54c84ff sysp #4, c8, c4, #7{{$}}
 
 tlbip RIPAS2LE1OSNXS, xzr, xzr
 // CHECK-INST: tlbip ripas2le1osnxs, xzr, xzr
 // CHECK-TLBID: tlbip ripas2le1osnxs, xzr, xzr
 // CHECK-ENCODING: encoding: [0xff,0x94,0x4c,0xd5]
 // CHECK-ERROR: error: instruction requires: tlbid or d128
-// CHECK-UNKNOWN: d54c94ff sysp #4, c9, c4, #7
+// CHECK-UNKNOWN: d54c94ff sysp #4, c9, c4, #7{{$}}
