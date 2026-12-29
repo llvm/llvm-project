@@ -161,7 +161,7 @@ protected:
   Instruction *Ret = nullptr;
 };
 
-TEST_F(InstrOrderInvalidationTest, InsertInvalidation) {
+TEST_F(InstrOrderInvalidationTest, InsertNoInvalidation) {
   EXPECT_FALSE(BB->isInstrOrderValid());
   EXPECT_TRUE(I1->comesBefore(I2));
   EXPECT_TRUE(BB->isInstrOrderValid());
@@ -169,16 +169,72 @@ TEST_F(InstrOrderInvalidationTest, InsertInvalidation) {
   EXPECT_TRUE(I3->comesBefore(Ret));
   EXPECT_TRUE(BB->isInstrOrderValid());
 
-  // Invalidate orders.
+  // Inserting between two instructions keeps the order valid.
   IRBuilder<> Builder(I2->getIterator());
   Instruction *I1a = Builder.CreateCall(Nop);
-  EXPECT_FALSE(BB->isInstrOrderValid());
-  EXPECT_TRUE(I1->comesBefore(I1a));
   EXPECT_TRUE(BB->isInstrOrderValid());
+  EXPECT_TRUE(I1->comesBefore(I1a));
   EXPECT_TRUE(I1a->comesBefore(I2));
+
+  // So does inserting at the start and after an instruction.
+  Instruction *I0 = CallInst::Create(Nop);
+  I0->insertBefore(*BB, BB->begin());
+  Instruction *I2a = CallInst::Create(Nop);
+  I2a->insertAfter(I2->getIterator());
+  EXPECT_TRUE(BB->isInstrOrderValid());
+  EXPECT_TRUE(I0->comesBefore(I1));
+  EXPECT_TRUE(I2->comesBefore(I2a));
+  EXPECT_TRUE(I2a->comesBefore(I3));
+  EXPECT_TRUE(I3->comesBefore(Ret));
+}
+
+TEST_F(InstrOrderInvalidationTest, InsertInvalidation) {
+  EXPECT_TRUE(I1->comesBefore(I2));
+  EXPECT_TRUE(BB->isInstrOrderValid());
+
+  // Inserting at the same place over and over runs out of order numbers
+  // between I1 and I2, which invalidates the order.
+  IRBuilder<> Builder(I2->getIterator());
+  Instruction *Last = I1;
+  for (unsigned I = 0; I != 100 && BB->isInstrOrderValid(); ++I) {
+    Instruction *New = Builder.CreateCall(Nop);
+    if (BB->isInstrOrderValid()) {
+      EXPECT_TRUE(Last->comesBefore(New));
+      EXPECT_TRUE(New->comesBefore(I2));
+    }
+    Last = New;
+  }
+  EXPECT_FALSE(BB->isInstrOrderValid());
+
+  EXPECT_TRUE(I1->comesBefore(Last));
+  EXPECT_TRUE(Last->comesBefore(I2));
+  EXPECT_TRUE(BB->isInstrOrderValid());
+}
+
+TEST_F(InstrOrderInvalidationTest, MoveNoInvalidation) {
+  EXPECT_TRUE(I1->comesBefore(I2));
   EXPECT_TRUE(I2->comesBefore(I3));
   EXPECT_TRUE(I3->comesBefore(Ret));
   EXPECT_TRUE(BB->isInstrOrderValid());
+
+  // Moving one instruction keeps the order valid.
+  I2->moveBefore(I1->getIterator());
+  EXPECT_TRUE(BB->isInstrOrderValid());
+  EXPECT_TRUE(I2->comesBefore(I1));
+  EXPECT_TRUE(I1->comesBefore(I3));
+
+  I2->moveAfter(I3);
+  EXPECT_TRUE(BB->isInstrOrderValid());
+  EXPECT_TRUE(I1->comesBefore(I3));
+  EXPECT_TRUE(I3->comesBefore(I2));
+  EXPECT_TRUE(I2->comesBefore(Ret));
+
+  // As does moving it to where it is already.
+  I3->moveBefore(I2->getIterator());
+  I3->moveBefore(I3->getIterator());
+  EXPECT_TRUE(BB->isInstrOrderValid());
+  EXPECT_TRUE(I1->comesBefore(I3));
+  EXPECT_TRUE(I3->comesBefore(I2));
 }
 
 TEST_F(InstrOrderInvalidationTest, SpliceInvalidation) {
@@ -187,13 +243,13 @@ TEST_F(InstrOrderInvalidationTest, SpliceInvalidation) {
   EXPECT_TRUE(I3->comesBefore(Ret));
   EXPECT_TRUE(BB->isInstrOrderValid());
 
-  // Use Instruction::moveBefore, which uses splice.
-  I2->moveBefore(I1->getIterator());
+  // Moving a range of instructions invalidates the order.
+  BB->splice(I1->getIterator(), BB, I2->getIterator(), Ret->getIterator());
   EXPECT_FALSE(BB->isInstrOrderValid());
 
-  EXPECT_TRUE(I2->comesBefore(I1));
-  EXPECT_TRUE(I1->comesBefore(I3));
-  EXPECT_TRUE(I3->comesBefore(Ret));
+  EXPECT_TRUE(I2->comesBefore(I3));
+  EXPECT_TRUE(I3->comesBefore(I1));
+  EXPECT_TRUE(I1->comesBefore(Ret));
   EXPECT_TRUE(BB->isInstrOrderValid());
 }
 

@@ -518,6 +518,19 @@ private:
   const InstListType &getInstList() const { return InstList; }
   InstListType &getInstList() { return InstList; }
 
+  /// Gives \p I, which is about to be linked in before \p Pos, an order number
+  /// between those of its new neighbors, so that linking it keeps the order
+  /// valid. Does nothing if the order is invalid or no such number is free.
+  void assignOrderBefore(Instruction &I, const_iterator Pos);
+
+  /// Returns whether assignOrderBefore() numbered the instruction being linked
+  /// in, and resets that for the next one.
+  bool takeAssignedOrder() {
+    bool Assigned = SubclassOptionalData & InstrOrderAssigned;
+    SubclassOptionalData &= ~InstrOrderAssigned;
+    return Assigned;
+  }
+
   /// Returns a pointer to a member of the instruction list.
   /// This is private on purpose, just like `getInstList()`.
   static InstListType BasicBlock::*getSublistAccess(Instruction *) {
@@ -545,6 +558,9 @@ private:
   enum {
     HasAddressTaken = 1 << 0,
     InstrOrderValid = 1 << 1,
+    /// The instruction being linked in has its order number already, so
+    /// linking it keeps the order valid.
+    InstrOrderAssigned = 1 << 2,
   };
 
   void setHasAddressTaken(bool B) {
@@ -708,7 +724,8 @@ public:
     return SubclassOptionalData & InstrOrderValid;
   }
 
-  /// Mark instruction ordering invalid. Done on every instruction insert.
+  /// Mark instruction ordering invalid. Done when an instruction is inserted
+  /// where no order number is free.
   void invalidateOrders() {
     validateInstrOrdering();
     SubclassOptionalData &= ~InstrOrderValid;
