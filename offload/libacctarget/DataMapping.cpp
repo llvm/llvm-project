@@ -35,7 +35,7 @@ acct::getContigDataSection(const CFI_cdesc_t *Desc) {
 }
 
 bool acct::isPresent(DeviceTy &Device, void *HostPtr, size_t Bytes) {
-  if (sharesMemory(Device))
+  if (!HostPtr || sharesMemory(Device))
     return true;
   TargetPointerResultTy TPR = Device.getMappingInfo().getTgtPtrBegin(
       HostPtr, std::max<size_t>(Bytes, 1), /*UpdateRefCount=*/false,

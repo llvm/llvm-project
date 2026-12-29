@@ -31,6 +31,7 @@ program t
   implicit none
   integer, parameter :: n = 8, nbytes = 4 * n
   real, target :: a(n), b(n)
+  real, pointer :: p => null()
   type(c_ptr) :: d
   character(len=16) :: mode
   logical :: shared
@@ -52,6 +53,9 @@ program t
 
   call expect('hostptr of a null pointer', &
               .not. c_associated(acc_hostptr(c_null_ptr)))
+  call expect('a null pointer is present', acc_is_present(p, 4))
+  call expect('a null pointer with zero bytes is present', &
+              acc_is_present(p, 0))
 
   d = acc_malloc(nbytes)
   if (shared) then
