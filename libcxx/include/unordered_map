@@ -651,25 +651,28 @@ class __unordered_map_hasher {
 public:
   _LIBCPP_CONSTEXPR_SINCE_CXX26 __unordered_map_hasher() _NOEXCEPT_(is_nothrow_default_constructible<_Hash>::value)
       : __hash_() {}
-  __unordered_map_hasher(const _Hash& __h) _NOEXCEPT_(is_nothrow_copy_constructible<_Hash>::value) : __hash_(__h) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __unordered_map_hasher(const _Hash& __h)
+      _NOEXCEPT_(is_nothrow_copy_constructible<_Hash>::value)
+      : __hash_(__h) {}
   _LIBCPP_CONSTEXPR_SINCE_CXX26 const _Hash& hash_function() const _NOEXCEPT { return __hash_; }
   _LIBCPP_CONSTEXPR_SINCE_CXX26 size_t operator()(const _Cp& __x) const { return __hash_(__x.first); }
   _LIBCPP_CONSTEXPR_SINCE_CXX26 size_t operator()(const _Key& __x) const { return __hash_(__x); }
 #  if _LIBCPP_STD_VER >= 20
   template <typename _K2>
-  size_t operator()(const _K2& __x) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_t operator()(const _K2& __x) const {
     return __hash_(__x);
   }
 #  endif
-  void swap(__unordered_map_hasher& __y) _NOEXCEPT_(__is_nothrow_swappable_v<_Hash>) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void swap(__unordered_map_hasher& __y) _NOEXCEPT_(__is_nothrow_swappable_v<_Hash>) {
     using std::swap;
     swap(__hash_, __y.__hash_);
   }
 };
 
 template <class _Key, class _Cp, class _Hash, class _Pred>
-inline void swap(__unordered_map_hasher<_Key, _Cp, _Hash, _Pred>& __x,
-                 __unordered_map_hasher<_Key, _Cp, _Hash, _Pred>& __y) _NOEXCEPT_(_NOEXCEPT_(__x.swap(__y))) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline void
+swap(__unordered_map_hasher<_Key, _Cp, _Hash, _Pred>& __x, __unordered_map_hasher<_Key, _Cp, _Hash, _Pred>& __y)
+    _NOEXCEPT_(_NOEXCEPT_(__x.swap(__y))) {
   __x.swap(__y);
 }
 
@@ -741,13 +744,13 @@ public:
 
   __hash_map_node_destructor& operator=(const __hash_map_node_destructor&) = delete;
 
-  explicit __hash_map_node_destructor(allocator_type& __na) _NOEXCEPT
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit __hash_map_node_destructor(allocator_type& __na) _NOEXCEPT
       : __na_(__na),
         __first_constructed(false),
         __second_constructed(false) {}
 
 #  ifndef _LIBCPP_CXX03_LANG
-  __hash_map_node_destructor(__hash_node_destructor<allocator_type>&& __x) _NOEXCEPT
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_map_node_destructor(__hash_node_destructor<allocator_type>&& __x) _NOEXCEPT
       : __na_(__x.__na_),
         __first_constructed(__x.__value_constructed),
         __second_constructed(__x.__value_constructed) {
@@ -760,7 +763,7 @@ public:
   }
 #  endif // _LIBCPP_CXX03_LANG
 
-  void operator()(pointer __p) _NOEXCEPT {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void operator()(pointer __p) _NOEXCEPT {
     if (__second_constructed)
       __alloc_traits::destroy(__na_, std::addressof(__p->__get_value().second));
     if (__first_constructed)
@@ -1655,8 +1658,9 @@ _LIBCPP_CONSTEXPR_SINCE_CXX26 const _Tp& unordered_map<_Key, _Tp, _Hash, _Pred, 
 }
 
 template <class _Key, class _Tp, class _Hash, class _Pred, class _Alloc>
-inline void swap(unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>& __x,
-                 unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>& __y) _NOEXCEPT_(_NOEXCEPT_(__x.swap(__y))) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline void
+swap(unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>& __x, unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>& __y)
+    _NOEXCEPT_(_NOEXCEPT_(__x.swap(__y))) {
   __x.swap(__y);
 }
 
