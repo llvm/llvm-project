@@ -3,6 +3,7 @@ add_mlir_library(MLIROpenACCTestPasses
   TestPointerLikeTypeInterface.cpp
   TestRecipePopulate.cpp
   TestOpenACCSupport.cpp
+  TestACCAllocationEscapeAnalysis.cpp
   
   EXCLUDE_FROM_LIBMLIR
 )
