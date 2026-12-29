@@ -145,6 +145,8 @@ Below is a list of supported SPIR-V extensions, sorted alphabetically by their e
      - Adds the 8-bit E4M3 and E5M2 floating-point encodings and conversions to and from them.
    * - ``SPV_EXT_long_vector``
      - Adds support for any vector rank.
+   * - ``SPV_EXT_ocp_microscaling_types``
+     - Adds the OCP microscaling floating-point encodings. Only conversions to and from the 4-bit E2M1 encoding are supported.
    * - ``SPV_EXT_optnone``
      - Adds OptNoneEXT value for Function Control mask that indicates a request to not optimize the function.
    * - ``SPV_EXT_shader_atomic_float16_add``
