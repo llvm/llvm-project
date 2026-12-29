@@ -395,3 +395,13 @@
 // TARGET-N64: "-target-abi" "n64"
 // TARGET-N64: ld{{(.exe)?}}"
 // TARGET-N64: "-m" "elf64btsmip"
+
+// RUN: %clang --target=mips64el-linux-muslabi64 -mabi=32 -### %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=TARGET-O32-MUSL %s
+// RUN: %clang --target=mips64el-linux-muslabin32 -mabi=32 -### %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=TARGET-O32-MUSL %s
+// TARGET-O32-MUSL: "-triple" "mipsel-unknown-linux-musl"
+// TARGET-O32-MUSL: "-target-cpu" "mips32r2"
+// TARGET-O32-MUSL: "-target-abi" "o32"
+// TARGET-O32-MUSL: ld{{(.exe)?}}"
+// TARGET-O32-MUSL: "-m" "elf32ltsmip"

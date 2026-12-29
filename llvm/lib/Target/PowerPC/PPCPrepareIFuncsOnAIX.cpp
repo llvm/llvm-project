@@ -20,16 +20,16 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "ppc-prep-ifunc-aix"
+#define DEBUG_TYPE "ppc-prepare-ifuncs-on-aix"
 
 STATISTIC(NumIFuncs, "Number of IFuncs prepared");
 
 namespace {
-class PPCPrepareIFuncsOnAIX : public ModulePass {
+class PPCPrepareIFuncsOnAIXLegacy : public ModulePass {
 public:
   static char ID;
 
-  PPCPrepareIFuncsOnAIX() : ModulePass(ID) {}
+  PPCPrepareIFuncsOnAIXLegacy() : ModulePass(ID) {}
 
   bool runOnModule(Module &M) override;
 
@@ -39,13 +39,13 @@ public:
 };
 } // namespace
 
-char PPCPrepareIFuncsOnAIX::ID = 0;
+char PPCPrepareIFuncsOnAIXLegacy::ID = 0;
 
-INITIALIZE_PASS(PPCPrepareIFuncsOnAIX, DEBUG_TYPE,
+INITIALIZE_PASS(PPCPrepareIFuncsOnAIXLegacy, DEBUG_TYPE,
                 "PPC Prepare for AIX IFunc lowering", false, false)
 
-ModulePass *llvm::createPPCPrepareIFuncsOnAIXPass() {
-  return new PPCPrepareIFuncsOnAIX();
+ModulePass *llvm::createPPCPrepareIFuncsOnAIXLegacyPass() {
+  return new PPCPrepareIFuncsOnAIXLegacy();
 }
 
 // For each ifunc `foo` with a resolver `foo_resolver`, create a global variable
@@ -60,7 +60,7 @@ ModulePass *llvm::createPPCPrepareIFuncsOnAIXPass() {
 // Since the global `__update_foo` is unreferenced, it's liveness needs to be
 // associated to the liveness of ifunc `foo`
 //
-bool PPCPrepareIFuncsOnAIX::runOnModule(Module &M) {
+static bool prepareIFuncsOnAIX(Module &M) {
   if (M.ifuncs().empty())
     return false;
 
@@ -108,4 +108,18 @@ bool PPCPrepareIFuncsOnAIX::runOnModule(Module &M) {
   }
 
   return true;
+}
+
+bool PPCPrepareIFuncsOnAIXLegacy::runOnModule(Module &M) {
+  return prepareIFuncsOnAIX(M);
+}
+
+PreservedAnalyses PPCPrepareIFuncsOnAIXPass::run(Module &M,
+                                                 ModuleAnalysisManager &MAM) {
+  if (!prepareIFuncsOnAIX(M))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA;
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }

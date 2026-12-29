@@ -396,12 +396,6 @@ defm : BoolField<"amdgpu-use-aa-in-codegen", "true",
 defm : BoolField<"amdgpu-vgpr-index-mode", "false",
   "Use GPR indexing mode instead of movrel for vector indexing">;
 
-// R600TargetMachine.cpp
-defm : BoolField<"r600-if-convert", "true",
-  "Use if conversion pass">;
-defm : BoolField<"r600-ir-structurize", "true",
-  "Use StructurizeCFG IR pass">;
-
 // SIFixSGPRCopies.cpp
 defm : BoolField<"amdgpu-enable-merge-m0", "true",
   "Merge and hoist M0 initializations">;
