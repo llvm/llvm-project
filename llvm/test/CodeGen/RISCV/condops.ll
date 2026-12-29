@@ -3496,16 +3496,14 @@ define i64 @neg2(i64 %rs1, i1 zeroext %rc) {
 define signext i32 @zero_sentinel_eq_allones_i32(i32 signext %x) {
 ; RV32I-LABEL: zero_sentinel_eq_allones_i32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    snez a1, a0
-; RV32I-NEXT:    addi a1, a1, -1
-; RV32I-NEXT:    or a0, a1, a0
+; RV32I-NEXT:    seqz a1, a0
+; RV32I-NEXT:    sub a0, a0, a1
 ; RV32I-NEXT:    ret
 ;
 ; RV64I-LABEL: zero_sentinel_eq_allones_i32:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    snez a1, a0
-; RV64I-NEXT:    addi a1, a1, -1
-; RV64I-NEXT:    or a0, a1, a0
+; RV64I-NEXT:    seqz a1, a0
+; RV64I-NEXT:    sub a0, a0, a1
 ; RV64I-NEXT:    ret
 ;
 ; RV64XTHEADCONDMOV-LABEL: zero_sentinel_eq_allones_i32:
@@ -3516,16 +3514,14 @@ define signext i32 @zero_sentinel_eq_allones_i32(i32 signext %x) {
 ;
 ; RV32ZICOND-LABEL: zero_sentinel_eq_allones_i32:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    snez a1, a0
-; RV32ZICOND-NEXT:    addi a1, a1, -1
-; RV32ZICOND-NEXT:    or a0, a1, a0
+; RV32ZICOND-NEXT:    seqz a1, a0
+; RV32ZICOND-NEXT:    sub a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: zero_sentinel_eq_allones_i32:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    snez a1, a0
-; RV64ZICOND-NEXT:    addi a1, a1, -1
-; RV64ZICOND-NEXT:    or a0, a1, a0
+; RV64ZICOND-NEXT:    seqz a1, a0
+; RV64ZICOND-NEXT:    sub a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %c = icmp eq i32 %x, 0
   %sel = select i1 %c, i32 -1, i32 %x
@@ -3535,16 +3531,14 @@ define signext i32 @zero_sentinel_eq_allones_i32(i32 signext %x) {
 define signext i32 @zero_sentinel_ne_allones_i32(i32 signext %x) {
 ; RV32I-LABEL: zero_sentinel_ne_allones_i32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    snez a1, a0
-; RV32I-NEXT:    addi a1, a1, -1
-; RV32I-NEXT:    or a0, a1, a0
+; RV32I-NEXT:    seqz a1, a0
+; RV32I-NEXT:    sub a0, a0, a1
 ; RV32I-NEXT:    ret
 ;
 ; RV64I-LABEL: zero_sentinel_ne_allones_i32:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    snez a1, a0
-; RV64I-NEXT:    addi a1, a1, -1
-; RV64I-NEXT:    or a0, a1, a0
+; RV64I-NEXT:    seqz a1, a0
+; RV64I-NEXT:    sub a0, a0, a1
 ; RV64I-NEXT:    ret
 ;
 ; RV64XTHEADCONDMOV-LABEL: zero_sentinel_ne_allones_i32:
@@ -3555,16 +3549,14 @@ define signext i32 @zero_sentinel_ne_allones_i32(i32 signext %x) {
 ;
 ; RV32ZICOND-LABEL: zero_sentinel_ne_allones_i32:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    snez a1, a0
-; RV32ZICOND-NEXT:    addi a1, a1, -1
-; RV32ZICOND-NEXT:    or a0, a1, a0
+; RV32ZICOND-NEXT:    seqz a1, a0
+; RV32ZICOND-NEXT:    sub a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: zero_sentinel_ne_allones_i32:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    snez a1, a0
-; RV64ZICOND-NEXT:    addi a1, a1, -1
-; RV64ZICOND-NEXT:    or a0, a1, a0
+; RV64ZICOND-NEXT:    seqz a1, a0
+; RV64ZICOND-NEXT:    sub a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %c = icmp ne i32 %x, 0
   %sel = select i1 %c, i32 %x, i32 -1
@@ -3592,16 +3584,14 @@ define signext i32 @zero_sentinel_eq_one_i32(i32 signext %x) {
 ;
 ; RV32ZICOND-LABEL: zero_sentinel_eq_one_i32:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    addi a1, a0, -1
-; RV32ZICOND-NEXT:    czero.eqz a0, a1, a0
-; RV32ZICOND-NEXT:    addi a0, a0, 1
+; RV32ZICOND-NEXT:    seqz a1, a0
+; RV32ZICOND-NEXT:    add a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: zero_sentinel_eq_one_i32:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    addi a1, a0, -1
-; RV64ZICOND-NEXT:    czero.eqz a0, a1, a0
-; RV64ZICOND-NEXT:    addi a0, a0, 1
+; RV64ZICOND-NEXT:    seqz a1, a0
+; RV64ZICOND-NEXT:    add a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %c = icmp eq i32 %x, 0
   %sel = select i1 %c, i32 1, i32 %x
@@ -3629,16 +3619,14 @@ define signext i32 @zero_sentinel_ne_one_i32(i32 signext %x) {
 ;
 ; RV32ZICOND-LABEL: zero_sentinel_ne_one_i32:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    addi a1, a0, -1
-; RV32ZICOND-NEXT:    czero.eqz a0, a1, a0
-; RV32ZICOND-NEXT:    addi a0, a0, 1
+; RV32ZICOND-NEXT:    seqz a1, a0
+; RV32ZICOND-NEXT:    add a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: zero_sentinel_ne_one_i32:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    addi a1, a0, -1
-; RV64ZICOND-NEXT:    czero.eqz a0, a1, a0
-; RV64ZICOND-NEXT:    addi a0, a0, 1
+; RV64ZICOND-NEXT:    seqz a1, a0
+; RV64ZICOND-NEXT:    add a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %c = icmp ne i32 %x, 0
   %sel = select i1 %c, i32 %x, i32 1
@@ -3657,9 +3645,8 @@ define i64 @zero_sentinel_eq_allones_i64(i64 %x) {
 ;
 ; RV64I-LABEL: zero_sentinel_eq_allones_i64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    snez a1, a0
-; RV64I-NEXT:    addi a1, a1, -1
-; RV64I-NEXT:    or a0, a1, a0
+; RV64I-NEXT:    seqz a1, a0
+; RV64I-NEXT:    sub a0, a0, a1
 ; RV64I-NEXT:    ret
 ;
 ; RV64XTHEADCONDMOV-LABEL: zero_sentinel_eq_allones_i64:
@@ -3679,9 +3666,8 @@ define i64 @zero_sentinel_eq_allones_i64(i64 %x) {
 ;
 ; RV64ZICOND-LABEL: zero_sentinel_eq_allones_i64:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    snez a1, a0
-; RV64ZICOND-NEXT:    addi a1, a1, -1
-; RV64ZICOND-NEXT:    or a0, a1, a0
+; RV64ZICOND-NEXT:    seqz a1, a0
+; RV64ZICOND-NEXT:    sub a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %c = icmp eq i64 %x, 0
   %sel = select i1 %c, i64 -1, i64 %x
@@ -3724,9 +3710,8 @@ define i64 @zero_sentinel_eq_one_i64(i64 %x) {
 ;
 ; RV64ZICOND-LABEL: zero_sentinel_eq_one_i64:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    addi a1, a0, -1
-; RV64ZICOND-NEXT:    czero.eqz a0, a1, a0
-; RV64ZICOND-NEXT:    addi a0, a0, 1
+; RV64ZICOND-NEXT:    seqz a1, a0
+; RV64ZICOND-NEXT:    add a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %c = icmp eq i64 %x, 0
   %sel = select i1 %c, i64 1, i64 %x

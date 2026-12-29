@@ -10836,6 +10836,27 @@ static SDValue lowerSelectToBinOp(SDNode *N, SelectionDAG &DAG,
   SDLoc DL(N);
 
   if (!Subtarget.hasConditionalMoveFusion()) {
+    // (select (x == 0), 1, x) -> (add x, (x == 0))
+    // (select (x == 0), -1, x) -> (sub x, (x == 0))
+    // and the same with the condition and select operands inverted.
+    if (CondV.getOpcode() == ISD::SETCC &&
+        isNullConstant(CondV.getOperand(1))) {
+      SDValue X = CondV.getOperand(0);
+      ISD::CondCode CC = cast<CondCodeSDNode>(CondV.getOperand(2))->get();
+      SDValue ZeroV = TrueV;
+      SDValue NonZeroV = FalseV;
+      if (CC == ISD::SETNE)
+        std::swap(ZeroV, NonZeroV);
+      if (ISD::isIntEqualitySetCC(CC) && NonZeroV == X &&
+          (isOneConstant(ZeroV) || isAllOnesConstant(ZeroV))) {
+        X = DAG.getFreeze(X);
+        SDValue IsZero =
+            DAG.getSetCC(DL, VT, X, CondV.getOperand(1), ISD::SETEQ);
+        unsigned Opc = isOneConstant(ZeroV) ? ISD::ADD : ISD::SUB;
+        return DAG.getNode(Opc, DL, VT, X, IsZero);
+      }
+    }
+
     // (select c, -1, y) -> -c | y
     if (isAllOnesConstant(TrueV)) {
       SDValue Neg = DAG.getNegative(CondV, DL, VT);
