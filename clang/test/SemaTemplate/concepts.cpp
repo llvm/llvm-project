@@ -2254,4 +2254,4 @@ namespace GH88532 {
   void ShowEditor() {
     next<numbered_iterator>(); // expected-note {{in instantiation of function template specialization}}
   }
-}
+} // namespace GH88532
