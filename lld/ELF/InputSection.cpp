@@ -485,10 +485,12 @@ template <class ELFT, class RelTy>
 void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf) {
   bool linkerRelax =
       ctx.arg.relax && is_contained({EM_RISCV, EM_LOONGARCH}, ctx.arg.emachine);
-  if (!ctx.arg.relocatable && (linkerRelax || ctx.arg.branchToBranch)) {
+  InputSection *sec = getRelocatedSection();
+  if (!ctx.arg.relocatable && (sec->flags & SHF_ALLOC) &&
+      (linkerRelax || ctx.arg.branchToBranch)) {
     // On LoongArch and RISC-V, relaxation might change relocations: copy
-    // from internal ones that are updated by relaxation.
-    InputSection *sec = getRelocatedSection();
+    // from internal ones that are updated by relaxation. Only SHF_ALLOC
+    // sections have internal ones.
     copyRelocations<ELFT, RelTy>(
         ctx, buf,
         llvm::make_range(sec->relocations.begin(), sec->relocations.end()));
