@@ -541,15 +541,24 @@ exit:
   Function *F = M->getFunction("split-lp-predecessors-test");
   DominatorTree DT(*F);
   LoopInfo LI(DT);
+  BasicBlock *CatchDest = getBasicBlockByName(*F, "catch_dest");
+  Loop *CatchL = LI.getLoopFor(CatchDest);
+  ASSERT_NE(CatchL, nullptr);
 
   EXPECT_TRUE(DT.verify());
   LI.verify();
-  SplitBlockPredecessors(getBasicBlockByName(*F, "catch_dest"),
-                         {getBasicBlockByName(*F, "loop")}, "", &DT, &LI);
+  SplitBlockPredecessors(CatchDest, {getBasicBlockByName(*F, "loop")}, "", &DT,
+                         &LI);
 
   EXPECT_TRUE(DT.verify());
   LI.verify();
-  EXPECT_EQ(LI.getLoopFor(getBasicBlockByName(*F, "catch_dest")), nullptr);
+  CycleInfo CI;
+  CI.compute(*F);
+  // The loop stays reducible, so it is kept with the same header.
+  EXPECT_TRUE(CI.isReducible(CI.getCycle(CatchDest)));
+  EXPECT_EQ(LI.getLoopFor(CatchDest), CatchL);
+  EXPECT_EQ(CatchL->getHeader(), CatchDest);
+  EXPECT_TRUE(CatchL->isOutermost());
 }
 
 TEST(BasicBlockUtils, SplitLandingPadPredecessorsLoopStruct) {
@@ -591,16 +600,775 @@ exit:
   Function *F = M->getFunction("split-lp-predecessors-test");
   DominatorTree DT(*F);
   LoopInfo LI(DT);
+  BasicBlock *CatchDest = getBasicBlockByName(*F, "catch_dest");
+  Loop *CatchL = LI.getLoopFor(CatchDest);
+  ASSERT_NE(CatchL, nullptr);
 
   EXPECT_TRUE(DT.verify());
   LI.verify();
-  SplitBlockPredecessors(getBasicBlockByName(*F, "catch_dest"),
-                         {getBasicBlockByName(*F, "loop")}, "", &DT, &LI);
+  SplitBlockPredecessors(CatchDest, {getBasicBlockByName(*F, "loop")}, "", &DT,
+                         &LI);
 
   EXPECT_TRUE(DT.verify());
   LI.verify();
-  EXPECT_EQ(LI.getLoopFor(getBasicBlockByName(*F, "catch_dest")),
+  CycleInfo CI;
+  CI.compute(*F);
+  // The loop stays reducible, so it is kept with the same header and parent.
+  EXPECT_TRUE(CI.isReducible(CI.getCycle(CatchDest)));
+  EXPECT_EQ(LI.getLoopFor(CatchDest), CatchL);
+  EXPECT_EQ(CatchL->getHeader(), CatchDest);
+  EXPECT_EQ(CatchL->getParentLoop(),
             LI.getLoopFor(getBasicBlockByName(*F, "superloop")));
+}
+
+// The %lpad loop is entered from a deeper loop, and also from a sibling loop.
+// Two backedges: one from the %lpad loop, one from its nested loop.
+// %lpad has a PHI.
+//
+// Loops: outer.header { inner.header { inner.body }, lpad { lpad.sub } }
+//
+//           [entry]
+//              |
+//              v
+//       [outer.header] <-----------------------------+
+//              |             +--+                    |
+//              v             |  v                    |
+//   +-> [inner.header] ---> [lpad] --> [lpad.sub]    |
+//   |          |             ^  ^       |  |  ^      |
+//   |          v             |  +-------+  |  |      |
+//   |   [inner.body] --------+             v  |      |
+//   |     ^    |                   [lpad.sub.latch] -+
+//   |     |    v
+//   +-- [inner.latch]
+TEST(BasicBlockUtils, SplitLandingPadLoopHeaderSiblingOfParent) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+declare void @f()
+
+define void @test(i1 %c, i1 %d) personality ptr null {
+entry:
+  br label %outer.header
+
+outer.header:
+  br label %inner.header
+
+inner.header:
+  invoke void @f()
+          to label %inner.body unwind label %lpad
+
+inner.body:
+  %i = phi i32 [ 0, %inner.header ], [ %i.next, %inner.latch ]
+  invoke void @f()
+          to label %inner.latch unwind label %lpad
+
+inner.latch:
+  %i.next = add i32 %i, 1
+  br i1 %c, label %inner.body, label %inner.header
+
+lpad:
+  %p = phi i32 [ %i, %inner.body ], [ 0, %inner.header ], [ 1, %lpad ],
+               [ %j, %lpad.sub ]
+  %lp = landingpad { ptr, i32 }
+          cleanup
+  invoke void @f()
+          to label %lpad.sub unwind label %lpad
+
+lpad.sub:
+  %j = phi i32 [ %p, %lpad ], [ %j.next, %lpad.sub.latch ]
+  invoke void @f()
+          to label %lpad.sub.latch unwind label %lpad
+
+lpad.sub.latch:
+  %j.next = add i32 %j, 1
+  br i1 %d, label %lpad.sub, label %outer.header
+}
+)IR");
+  Function *F = M->getFunction("test");
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+  BasicBlock *LPad = getBasicBlockByName(*F, "lpad");
+  Loop *LPadL = LI.getLoopFor(LPad);
+  ASSERT_NE(LPadL, nullptr);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  SplitBlockPredecessors(LPad, {getBasicBlockByName(*F, "inner.body")}, "", &DT,
+                         &LI, /*MSSAU=*/nullptr, /*PreserveLCSSA=*/true);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  Loop *OuterL = LI.getLoopFor(getBasicBlockByName(*F, "outer.header"));
+  EXPECT_TRUE(OuterL->isRecursivelyLCSSAForm(DT, LI));
+  CycleInfo CI;
+  CI.compute(*F);
+  // The loop stays reducible, so it is kept with the same header and parent.
+  EXPECT_TRUE(CI.isReducible(CI.getCycle(LPad)));
+  EXPECT_EQ(LI.getLoopFor(LPad), LPadL);
+  EXPECT_EQ(LPadL->getHeader(), LPad);
+  EXPECT_EQ(LPadL->getParentLoop(), OuterL);
+}
+
+// %lpad is the header of the outermost loop. Two backedges: one from the
+// innermost loop, one from the outermost one.
+//
+// Loops: lpad { mid { inner } }
+//
+//   [exit] <------------ [entry]
+//     ^                     |
+//     |                     v
+//     |    +------------> [lpad] <-----+
+//     |    |                |          |
+//     |    |                v          |
+//     |    |    +-------> [mid]        |
+//     |    |    |           |          |
+//     |    |    |           v          |
+//     |    |    |        [inner] ------+
+//     |    |    |         ^  |
+//     |    |    |         |  v
+//     |    |    |        [inner.latch]
+//     |    |    |           |
+//     |    |    |           v
+//     |    |    +------- [mid.latch]
+//     |    |                |
+//     |    |                v
+//     |    +------------ [outer.latch]
+//     |                     |
+//     +---------------------+
+TEST(BasicBlockUtils, SplitLandingPadLoopHeaderEnclosingLoop) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+declare void @f()
+
+define void @test(i1 %c, i1 %d) personality ptr null {
+entry:
+  invoke void @f()
+          to label %exit unwind label %lpad
+
+lpad:
+  %lp = landingpad { ptr, i32 }
+          cleanup
+  br label %mid
+
+mid:
+  br label %inner
+
+inner:
+  invoke void @f()
+          to label %inner.latch unwind label %lpad
+
+inner.latch:
+  br i1 %c, label %inner, label %mid.latch
+
+mid.latch:
+  br i1 %d, label %mid, label %outer.latch
+
+outer.latch:
+  invoke void @f()
+          to label %exit unwind label %lpad
+
+exit:
+  ret void
+}
+)IR");
+  Function *F = M->getFunction("test");
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+  BasicBlock *LPad = getBasicBlockByName(*F, "lpad");
+  Loop *LPadL = LI.getLoopFor(LPad);
+  ASSERT_NE(LPadL, nullptr);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  SplitBlockPredecessors(LPad, {getBasicBlockByName(*F, "inner")}, "", &DT,
+                         &LI);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  // The loop is kept, and %lpad is still its header.
+  EXPECT_EQ(LI.getLoopFor(LPad), LPadL);
+  EXPECT_EQ(LPadL->getHeader(), LPad);
+  EXPECT_TRUE(LPadL->isOutermost());
+}
+
+// The %lpad loop is entered only from a deeper loop.
+//
+// Loops: outer.header { inner.header { inner.body }, lpad }
+//
+//           [entry]
+//              |
+//              v
+//       [outer.header] <------+
+//              |              |
+//              v              |
+//   +-> [inner.header]        |
+//   |          |              |
+//   |          v              |
+//   |   [inner.body] -----> [lpad]
+//   |     ^    |             ^  |
+//   |     |    v             +--+
+//   +-- [inner.latch]
+TEST(BasicBlockUtils, SplitLandingPadLoopHeaderEnteredOnlyFromPreds) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+declare void @f()
+
+define void @test(i1 %c) personality ptr null {
+entry:
+  br label %outer.header
+
+outer.header:
+  br label %inner.header
+
+inner.header:
+  call void @f()
+  br label %inner.body
+
+inner.body:
+  invoke void @f()
+          to label %inner.latch unwind label %lpad
+
+inner.latch:
+  br i1 %c, label %inner.body, label %inner.header
+
+lpad:
+  %lp = landingpad { ptr, i32 }
+          cleanup
+  invoke void @f()
+          to label %outer.header unwind label %lpad
+}
+)IR");
+  Function *F = M->getFunction("test");
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+  BasicBlock *LPad = getBasicBlockByName(*F, "lpad");
+  Loop *LPadL = LI.getLoopFor(LPad);
+  ASSERT_NE(LPadL, nullptr);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  SplitBlockPredecessors(LPad, {getBasicBlockByName(*F, "inner.body")}, "", &DT,
+                         &LI);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  // The loop is kept with the same header and parent.
+  EXPECT_EQ(LI.getLoopFor(LPad), LPadL);
+  EXPECT_EQ(LPadL->getHeader(), LPad);
+  EXPECT_EQ(LPadL->getParentLoop(),
+            LI.getLoopFor(getBasicBlockByName(*F, "outer.header")));
+}
+
+// The %lpad loop is entered from a deeper loop, and also from a sibling loop.
+// All predecessors of %lpad are split off together.
+//
+// Loops: outer.header { inner.header { inner.body }, lpad }
+//
+//           [entry]
+//              |
+//              v
+//       [outer.header] <------+
+//              |              |
+//              v              |
+//   +-> [inner.header] ---> [lpad] <-+
+//   |          |             ^  |    |
+//   |          v             |  +----+
+//   |   [inner.body] --------+
+//   |     ^    |
+//   |     |    v
+//   +-- [inner.latch]
+TEST(BasicBlockUtils, SplitLandingPadLoopHeaderAllPredsListed) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+declare void @f()
+
+define void @test(i1 %c) personality ptr null {
+entry:
+  br label %outer.header
+
+outer.header:
+  br label %inner.header
+
+inner.header:
+  invoke void @f()
+          to label %inner.body unwind label %lpad
+
+inner.body:
+  invoke void @f()
+          to label %inner.latch unwind label %lpad
+
+inner.latch:
+  br i1 %c, label %inner.body, label %inner.header
+
+lpad:
+  %lp = landingpad { ptr, i32 }
+          cleanup
+  invoke void @f()
+          to label %outer.header unwind label %lpad
+}
+)IR");
+  Function *F = M->getFunction("test");
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+  BasicBlock *LPad = getBasicBlockByName(*F, "lpad");
+  Loop *LPadL = LI.getLoopFor(LPad);
+  ASSERT_NE(LPadL, nullptr);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  SplitBlockPredecessors(LPad,
+                         {getBasicBlockByName(*F, "inner.header"),
+                          getBasicBlockByName(*F, "inner.body"), LPad},
+                         "", &DT, &LI);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  // The loop is kept with the same parent.
+  EXPECT_EQ(LI.getLoopFor(LPad), LPadL);
+  EXPECT_EQ(LPadL->getParentLoop(),
+            LI.getLoopFor(getBasicBlockByName(*F, "outer.header")));
+}
+
+// %lpad is in a loop, but is not its header. It is entered from that loop, and
+// also from a nested loop.
+//
+// Loops: outer.header { inner }
+//
+//          [entry]
+//             |
+//             v
+//   +-> [outer.header] ---+
+//   |         |           |
+//   |         v           v
+//   |      [inner] ----> [lpad]
+//   |       ^  |          ^  |
+//   |       |  v          |  |
+//   |      [inner.latch]  |  |
+//   |         |           |  |
+//   |         v           |  |
+//   |       [body] -------+  |
+//   |         |              |
+//   |         v              |
+//   +-- [outer.latch] <------+
+//             |
+//             v
+//          [exit]
+TEST(BasicBlockUtils, SplitLandingPadNotLoopHeader) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+declare void @f()
+
+define void @test(i1 %c, i1 %d) personality ptr null {
+entry:
+  br label %outer.header
+
+outer.header:
+  invoke void @f()
+          to label %inner unwind label %lpad
+
+inner:
+  invoke void @f()
+          to label %inner.latch unwind label %lpad
+
+inner.latch:
+  br i1 %c, label %inner, label %body
+
+body:
+  invoke void @f()
+          to label %outer.latch unwind label %lpad
+
+lpad:
+  %lp = landingpad { ptr, i32 }
+          cleanup
+  br label %outer.latch
+
+outer.latch:
+  br i1 %d, label %outer.header, label %exit
+
+exit:
+  ret void
+}
+)IR");
+  Function *F = M->getFunction("test");
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+  BasicBlock *LPad = getBasicBlockByName(*F, "lpad");
+  BasicBlock *OuterHeader = getBasicBlockByName(*F, "outer.header");
+  Loop *OuterL = LI.getLoopFor(OuterHeader);
+  ASSERT_NE(OuterL, nullptr);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  SplitBlockPredecessors(LPad, {OuterHeader, getBasicBlockByName(*F, "inner")},
+                         "", &DT, &LI);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  // The loop is kept with the same header, and %lpad is still in it.
+  EXPECT_EQ(LI.getLoopFor(LPad), OuterL);
+  EXPECT_EQ(OuterL->getHeader(), OuterHeader);
+}
+
+// %lpad is in a loop, but is not its header. All predecessors of %lpad are
+// split off together.
+//
+// Loops: outer.header { inner }
+//
+//          [entry]
+//             |
+//             v
+//   +-> [outer.header] ---+
+//   |         |           |
+//   |         v           v
+//   |      [inner] ----> [lpad]
+//   |       ^  |          ^  |
+//   |       |  v          |  |
+//   |      [inner.latch]  |  |
+//   |         |           |  |
+//   |         v           |  |
+//   |       [body] -------+  |
+//   |         |              |
+//   |         v              |
+//   +-- [outer.latch] <------+
+//             |
+//             v
+//          [exit]
+TEST(BasicBlockUtils, SplitLandingPadNotLoopHeaderAllPredsListed) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+declare void @f()
+
+define void @test(i1 %c, i1 %d) personality ptr null {
+entry:
+  br label %outer.header
+
+outer.header:
+  invoke void @f()
+          to label %inner unwind label %lpad
+
+inner:
+  invoke void @f()
+          to label %inner.latch unwind label %lpad
+
+inner.latch:
+  br i1 %c, label %inner, label %body
+
+body:
+  invoke void @f()
+          to label %outer.latch unwind label %lpad
+
+lpad:
+  %lp = landingpad { ptr, i32 }
+          cleanup
+  br label %outer.latch
+
+outer.latch:
+  br i1 %d, label %outer.header, label %exit
+
+exit:
+  ret void
+}
+)IR");
+  Function *F = M->getFunction("test");
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+  BasicBlock *LPad = getBasicBlockByName(*F, "lpad");
+  BasicBlock *OuterHeader = getBasicBlockByName(*F, "outer.header");
+  Loop *OuterL = LI.getLoopFor(OuterHeader);
+  ASSERT_NE(OuterL, nullptr);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  SplitBlockPredecessors(LPad,
+                         {OuterHeader, getBasicBlockByName(*F, "inner"),
+                          getBasicBlockByName(*F, "body")},
+                         "", &DT, &LI);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  // The loop is kept with the same header, and %lpad is still in it.
+  EXPECT_EQ(LI.getLoopFor(LPad), OuterL);
+  EXPECT_EQ(OuterL->getHeader(), OuterHeader);
+}
+
+// The %lpad loop is entered from a deeper loop, and also from a sibling loop.
+// LoopInfo is not given.
+//
+// Loops: outer.header { inner.header { inner.body }, lpad }
+//
+//           [entry]
+//              |
+//              v
+//       [outer.header] <------+
+//              |              |
+//              v              |
+//   +-> [inner.header] ---> [lpad] <-+
+//   |          |             ^  |    |
+//   |          v             |  +----+
+//   |   [inner.body] --------+
+//   |     ^    |
+//   |     |    v
+//   +-- [inner.latch]
+TEST(BasicBlockUtils, SplitLandingPadLoopHeaderWithoutLoopInfo) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+declare void @f()
+
+define void @test(i1 %c) personality ptr null {
+entry:
+  br label %outer.header
+
+outer.header:
+  br label %inner.header
+
+inner.header:
+  invoke void @f()
+          to label %inner.body unwind label %lpad
+
+inner.body:
+  invoke void @f()
+          to label %inner.latch unwind label %lpad
+
+inner.latch:
+  br i1 %c, label %inner.body, label %inner.header
+
+lpad:
+  %lp = landingpad { ptr, i32 }
+          cleanup
+  invoke void @f()
+          to label %outer.header unwind label %lpad
+}
+)IR");
+  Function *F = M->getFunction("test");
+  DominatorTree DT(*F);
+  BasicBlock *LPad = getBasicBlockByName(*F, "lpad");
+
+  EXPECT_TRUE(DT.verify());
+  SplitBlockPredecessors(LPad, {getBasicBlockByName(*F, "inner.body")}, "",
+                         &DT);
+
+  EXPECT_TRUE(DT.verify());
+  CycleInfo CI;
+  CI.compute(*F);
+  // The backedge is not separated, so the loop becomes irreducible.
+  EXPECT_FALSE(CI.isReducible(CI.getCycle(LPad)));
+}
+
+// The %lpad loop has two backedges. Both are split off together.
+//
+// Loops: outer.header { inner.header { inner.body }, lpad }
+//
+//           [entry]
+//              |
+//              v
+//       [outer.header] <-----------------+
+//              |             +--+        |
+//              v             |  v        |
+//   +-> [inner.header] ---> [lpad] --> [lpad.body]
+//   |          |             ^  ^        |
+//   |          v             |  +--------+
+//   |   [inner.body] --------+
+//   |     ^    |
+//   |     |    v
+//   +-- [inner.latch]
+TEST(BasicBlockUtils, SplitLandingPadLoopHeaderAllBackedgesListed) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+declare void @f()
+
+define void @test(i1 %c) personality ptr null {
+entry:
+  br label %outer.header
+
+outer.header:
+  br label %inner.header
+
+inner.header:
+  invoke void @f()
+          to label %inner.body unwind label %lpad
+
+inner.body:
+  invoke void @f()
+          to label %inner.latch unwind label %lpad
+
+inner.latch:
+  br i1 %c, label %inner.body, label %inner.header
+
+lpad:
+  %lp = landingpad { ptr, i32 }
+          cleanup
+  invoke void @f()
+          to label %lpad.body unwind label %lpad
+
+lpad.body:
+  invoke void @f()
+          to label %outer.header unwind label %lpad
+}
+)IR");
+  Function *F = M->getFunction("test");
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+  BasicBlock *LPad = getBasicBlockByName(*F, "lpad");
+  Loop *LPadL = LI.getLoopFor(LPad);
+  ASSERT_NE(LPadL, nullptr);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  SplitBlockPredecessors(LPad, {LPad, getBasicBlockByName(*F, "lpad.body")}, "",
+                         &DT, &LI);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  // The loop is kept with the same header and parent.
+  EXPECT_EQ(LI.getLoopFor(LPad), LPadL);
+  EXPECT_EQ(LPadL->getHeader(), LPad);
+  EXPECT_EQ(LPadL->getParentLoop(),
+            LI.getLoopFor(getBasicBlockByName(*F, "outer.header")));
+}
+
+// The %lpad loop is entered from a deeper loop, and also from a sibling loop.
+// One loop predecessor and the backedge are split off together.
+//
+// Loops: outer.header { inner.header { inner.body }, lpad }
+//
+//           [entry]
+//              |
+//              v
+//       [outer.header] <------+
+//              |              |
+//              v              |
+//   +-> [inner.header] ---> [lpad] <-+
+//   |          |             ^  |    |
+//   |          v             |  +----+
+//   |   [inner.body] --------+
+//   |     ^    |
+//   |     |    v
+//   +-- [inner.latch]
+TEST(BasicBlockUtils, SplitLandingPadLoopHeaderMixedPreds) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+declare void @f()
+
+define void @test(i1 %c) personality ptr null {
+entry:
+  br label %outer.header
+
+outer.header:
+  br label %inner.header
+
+inner.header:
+  invoke void @f()
+          to label %inner.body unwind label %lpad
+
+inner.body:
+  invoke void @f()
+          to label %inner.latch unwind label %lpad
+
+inner.latch:
+  br i1 %c, label %inner.body, label %inner.header
+
+lpad:
+  %lp = landingpad { ptr, i32 }
+          cleanup
+  invoke void @f()
+          to label %outer.header unwind label %lpad
+}
+)IR");
+  Function *F = M->getFunction("test");
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+  BasicBlock *LPad = getBasicBlockByName(*F, "lpad");
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  SplitBlockPredecessors(LPad, {getBasicBlockByName(*F, "inner.body"), LPad},
+                         "", &DT, &LI);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  CycleInfo CI;
+  CI.compute(*F);
+  // The loop becomes irreducible, so only the enclosing loop contains %lpad.
+  EXPECT_FALSE(CI.isReducible(CI.getCycle(LPad)));
+  EXPECT_EQ(LI.getLoopFor(LPad),
+            LI.getLoopFor(getBasicBlockByName(*F, "outer.header")));
+}
+
+// The %lpad loop has two backedges. All its loop predecessors are split off
+// together with one of them. The value of %lp is used in the loop.
+//
+// Loops: outer.header { inner.header { inner.body }, lpad }
+//
+//           [entry]
+//              |
+//              v
+//       [outer.header] <-----------------+
+//              |             +--+        |
+//              v             |  v        |
+//   +-> [inner.header] ---> [lpad] --> [lpad.body]
+//   |          |             ^  ^        |
+//   |          v             |  +--------+
+//   |   [inner.body] --------+
+//   |     ^    |
+//   |     |    v
+//   +-- [inner.latch]
+TEST(BasicBlockUtils, SplitLandingPadLoopHeaderAllLoopPredsAndSomeBackedges) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+declare void @f()
+declare void @g({ ptr, i32 })
+
+define void @test(i1 %c) personality ptr null {
+entry:
+  br label %outer.header
+
+outer.header:
+  br label %inner.header
+
+inner.header:
+  invoke void @f()
+          to label %inner.body unwind label %lpad
+
+inner.body:
+  invoke void @f()
+          to label %inner.latch unwind label %lpad
+
+inner.latch:
+  br i1 %c, label %inner.body, label %inner.header
+
+lpad:
+  %lp = landingpad { ptr, i32 }
+          cleanup
+  invoke void @f()
+          to label %lpad.body unwind label %lpad
+
+lpad.body:
+  invoke void @g({ ptr, i32 } %lp)
+          to label %outer.header unwind label %lpad
+}
+)IR");
+  Function *F = M->getFunction("test");
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+  BasicBlock *LPad = getBasicBlockByName(*F, "lpad");
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  SplitBlockPredecessors(LPad,
+                         {getBasicBlockByName(*F, "inner.header"),
+                          getBasicBlockByName(*F, "inner.body"),
+                          getBasicBlockByName(*F, "lpad.body")},
+                         "", &DT, &LI, /*MSSAU=*/nullptr,
+                         /*PreserveLCSSA=*/true);
+
+  EXPECT_TRUE(DT.verify());
+  Loop *OuterL = LI.getLoopFor(getBasicBlockByName(*F, "outer.header"));
+  EXPECT_TRUE(OuterL->isRecursivelyLCSSAForm(DT, LI));
+  // FIXME: The loop becomes two nested loops, but LoopInfo misses the inner
+  // one, of which %lpad is the header.
+  Loop *L = LI.getLoopFor(LPad);
+  ASSERT_NE(L, nullptr);
+  EXPECT_NE(L->getHeader(), LPad);
+  EXPECT_EQ(L->getParentLoop(), OuterL);
 }
 
 TEST(BasicBlockUtils, SplitCriticalEdge) {

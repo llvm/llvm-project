@@ -11481,7 +11481,10 @@ SDValue TargetLowering::expandCTPOP(SDNode *Node, SelectionDAG &DAG) const {
     V = DAG.getNode(ISD::MUL, dl, VT, Op, Mask01);
   } else {
     V = Op;
-    for (unsigned Shift = 8; Shift < EffectiveLen; Shift *= 2) {
+    // We can't use EffectiveLen directly here or the result won't end up in the
+    // upper byte.
+    // FIXME: Compensate for where the result would end up.
+    for (unsigned Shift = 8; Shift < Len; Shift *= 2) {
       SDValue ShiftC = DAG.getShiftAmountConstant(Shift, VT, dl);
       V = DAG.getNode(ISD::ADD, dl, VT, V,
                       DAG.getNode(ISD::SHL, dl, VT, V, ShiftC));
@@ -14166,16 +14169,20 @@ SDValue TargetLowering::expandRoundInexactToOdd(EVT ResultVT, SDValue Op,
   return DAG.getNode(ISD::BITCAST, dl, ResultVT, Op);
 }
 
-SDValue TargetLowering::expandXRINT(SDNode *Node, SelectionDAG &DAG) const {
+SDValue TargetLowering::expandXRINT_XROUND(SDNode *Node,
+                                           SelectionDAG &DAG) const {
   SDValue Arg = Node->getOperand(0);
   EVT ArgVT = Arg.getValueType();
   EVT ResVT = Node->getValueType(0);
-  if (ResVT.isVector() && (!isOperationLegalOrCustom(ISD::FRINT, ArgVT) ||
+  unsigned Opc = Node->getOpcode();
+  unsigned RoundOpc =
+      Opc == ISD::LRINT || Opc == ISD::LLRINT ? ISD::FRINT : ISD::FROUND;
+  if (ResVT.isVector() && (!isOperationLegalOrCustom(RoundOpc, ArgVT) ||
                            !isOperationLegalOrCustom(ISD::FP_TO_SINT, ResVT)))
     return SDValue();
 
   SDLoc DL(Node);
-  SDValue RoundNode = DAG.getNode(ISD::FRINT, DL, ArgVT, Arg);
+  SDValue RoundNode = DAG.getNode(RoundOpc, DL, ArgVT, Arg);
   SDValue ConvertNode = DAG.getNode(ISD::FP_TO_SINT, DL, ResVT, RoundNode);
   // Non-deterministic results are equivalent to freeze poison.
   return DAG.getFreeze(ConvertNode);
