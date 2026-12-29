@@ -26,6 +26,20 @@ add_libc_fuzzer(
 )
 
 add_libc_fuzzer(
+  scalable_simd_fuzz
+  SRCS
+    scalable_simd_fuzz.cpp
+  DEPENDS
+    libc.hdr.func.free
+    libc.hdr.func.malloc
+    libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.algorithm
+    libc.src.__support.CPP.bit
+    libc.src.__support.CPP.scalable_simd
+)
+
+add_libc_fuzzer(
   weak_avl_fuzz
   SRCS
     weak_avl_fuzz.cpp
