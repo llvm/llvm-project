@@ -98,7 +98,9 @@ static void gpu_inter_warp_reduce(void *reduce_data, ShuffleReductFnTy shflFct,
 
     // The last round, and normally the only one. Keep it apart from the others:
     // its number of values is the same for all threads, which is cheaper.
-    if (NumValues <= WarpSize) {
+    // The first check drops the other rounds where a team never needs them.
+    if (WarpSize * WarpSize >= mapping::MaxThreadsPerTeam ||
+        NumValues <= WarpSize) {
       if (BlockThreadId < WarpSize)
         gpu_irregular_warp_reduce(reduce_data, shflFct, NumValues,
                                   BlockThreadId);
