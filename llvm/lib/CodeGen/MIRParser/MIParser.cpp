@@ -160,12 +160,9 @@ void PerTargetMIParsingState::initNames2RegMasks() {
     return;
   const auto *TRI = Subtarget.getRegisterInfo();
   assert(TRI && "Expected target register info");
-  ArrayRef<const uint32_t *> RegMasks = TRI->getRegMasks();
-  ArrayRef<const char *> RegMaskNames = TRI->getRegMaskNames();
-  assert(RegMasks.size() == RegMaskNames.size());
-  for (size_t I = 0, E = RegMasks.size(); I < E; ++I)
+  for (size_t I = 0, E = TRI->getNumRegMasks(); I < E; ++I)
     Names2RegMasks.insert(
-        std::make_pair(StringRef(RegMaskNames[I]).lower(), RegMasks[I]));
+        std::make_pair(TRI->getRegMaskName(I), TRI->getRegMask(I)));
 }
 
 const uint32_t *PerTargetMIParsingState::getRegMask(StringRef Identifier) {
