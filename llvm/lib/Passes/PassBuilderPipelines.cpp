@@ -77,6 +77,7 @@
 #include "llvm/Transforms/IPO/SCCP.h"
 #include "llvm/Transforms/IPO/SampleProfile.h"
 #include "llvm/Transforms/IPO/SampleProfileProbe.h"
+#include "llvm/Transforms/IPO/StripDeadPrototypes.h"
 #include "llvm/Transforms/IPO/WholeProgramDevirt.h"
 #include "llvm/Transforms/InstCombine/InstCombine.h"
 #include "llvm/Transforms/Instrumentation/AllocToken.h"
@@ -1826,6 +1827,15 @@ PassBuilder::buildThinLTOPreLinkDefaultPipeline(OptimizationLevel Level) {
                                   /*Phase=*/ThinOrFullLTOPhase::ThinLTOPreLink);
   invokeOptimizerLastEPCallbacks(MPM, Level,
                                  /*Phase=*/ThinOrFullLTOPhase::ThinLTOPreLink);
+
+  // The callbacks can add declarations that the module does not use. For
+  // example, the AddressSanitizer pass declares many functions of its runtime
+  // library, and a module uses only some of them. Each declaration that the
+  // module does not use is an undefined symbol in the symbol table of the
+  // bitcode file. A native object file has no symbol for it. Remove these
+  // declarations. GlobalDCE does this after the same callbacks in the default
+  // pipeline and in the full LTO pre-link pipeline, but not at O0.
+  MPM.addPass(StripDeadPrototypesPass());
 
   // Emit annotation remarks.
   addAnnotationRemarksPass(MPM);
