@@ -9381,6 +9381,22 @@ static bool isMinMaxCmpSelectEliminable(SelectPatternFlavor Flavor, Value *A,
   return Status == APFloat::opOK && IsExact && ConvertedInt == IntBoundary;
 }
 
+static bool canNarrowFCmpConstant(const APFloat &C, const APFloat &TruncC,
+                                  bool TruncLosesInfo) {
+  if (TruncLosesInfo || TruncC.isDenormal())
+    return false;
+
+  // Converting from ppc_fp128 only considers the high double. Check that
+  // extending the candidate also recovers the low double.
+  if (&C.getSemantics() != &APFloat::PPCDoubleDouble())
+    return true;
+
+  APFloat ExtC = TruncC;
+  bool ExtLosesInfo;
+  ExtC.convert(C.getSemantics(), APFloat::rmNearestTiesToEven, &ExtLosesInfo);
+  return !ExtLosesInfo && ExtC == C;
+}
+
 Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
   bool Changed = false;
 
@@ -9628,7 +9644,12 @@ Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
       X->getType() == Y->getType())
     return new FCmpInst(Pred, X, Y, "", &I);
 
-  if (match(Op0, m_FPExt(m_Value(X)))) {
+  // Removing an fpext requires it to preserve the values being compared.
+  // For example, extending x86_fp80 to ppc_fp128 can overflow to infinity.
+  if (match(Op0, m_FPExt(m_Value(X))) &&
+      APFloat::isLosslesslyConvertibleTo(
+          X->getType()->getScalarType()->getFltSemantics(),
+          OpType->getScalarType()->getFltSemantics(), /*IgnoreNaNs=*/true)) {
     // fcmp (fpext X), (fpext Y) -> fcmp X, Y
     if (match(Op1, m_FPExt(m_Value(Y))) && X->getType() == Y->getType())
       return new FCmpInst(Pred, X, Y, "", &I);
@@ -9666,12 +9687,7 @@ Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
       }
 
       // fcmp (fpext X), C -> fcmp X, (fptrunc C) if fptrunc is lossless
-      // Avoid lossy conversions and denormals.
-      // Zero is a special case that's OK to convert.
-      APFloat Fabs = TruncC;
-      Fabs.clearSign();
-      if (!Lossy &&
-          (Fabs.isZero() || !(Fabs < APFloat::getSmallestNormalized(FPSem)))) {
+      if (canNarrowFCmpConstant(*C, TruncC, Lossy)) {
         Constant *NewC = ConstantFP::get(X->getType(), TruncC);
         return new FCmpInst(Pred, X, NewC, "", &I);
       }
