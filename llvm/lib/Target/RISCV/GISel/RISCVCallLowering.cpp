@@ -309,6 +309,37 @@ struct RISCVCallReturnHandler : public RISCVIncomingValueHandler {
 
 } // namespace
 
+/// An [b]f16 value that the calling convention passes as f32 must be
+/// NaN-boxed. Generic code would only any-extend it, so rewrite such outgoing
+/// values to boxed f32 values before they are assigned to locations.
+static void nanBoxHalfArgs(MachineIRBuilder &MIRBuilder,
+                           const RISCVTargetLowering &TLI, CallingConv::ID CC,
+                           MutableArrayRef<CallLowering::ArgInfo> Args) {
+  MachineFunction &MF = MIRBuilder.getMF();
+  MachineRegisterInfo &MRI = MF.getRegInfo();
+  LLVMContext &Ctx = MF.getFunction().getContext();
+
+  for (CallLowering::ArgInfo &Arg : Args) {
+    if (!Arg.Ty->isHalfTy() && !Arg.Ty->isBFloatTy())
+      continue;
+    EVT VT = TLI.getValueType(MF.getDataLayout(), Arg.Ty);
+    if (TLI.getRegisterTypeForCallingConv(Ctx, CC, VT) != MVT::f32)
+      continue;
+
+    assert(Arg.Regs.size() == 1 && "Expected a single register for [b]f16");
+    const LLT I32 = LLT::integer(32);
+    Register Val = Arg.Regs[0];
+    LLT ValTy = MRI.getType(Val);
+    if (ValTy.isFloat())
+      Val = MIRBuilder.buildBitcast(ValTy.changeToInteger(), Val).getReg(0);
+    auto Ext = MIRBuilder.buildAnyExt(I32, Val);
+    auto Boxed =
+        MIRBuilder.buildOr(I32, Ext, MIRBuilder.buildConstant(I32, 0xFFFF0000));
+    Arg.Regs[0] = MIRBuilder.buildBitcast(LLT::float32(), Boxed).getReg(0);
+    Arg.Ty = Type::getFloatTy(Ctx);
+  }
+}
+
 RISCVCallLowering::RISCVCallLowering(const RISCVTargetLowering &TLI)
     : CallLowering(&TLI) {}
 
@@ -413,6 +444,8 @@ bool RISCVCallLowering::lowerReturn(MachineIRBuilder &MIRBuilder,
 
     SmallVector<ArgInfo, 4> SplitRetInfos;
     splitToValueTypes(OrigRetInfo, SplitRetInfos, DL, CC);
+    nanBoxHalfArgs(MIRBuilder, *getTLI<RISCVTargetLowering>(), CC,
+                   SplitRetInfos);
 
     OutgoingValueAssigner Assigner(RetCC_RISCV);
     RISCVOutgoingValueHandler Handler(MIRBuilder, MF.getRegInfo(), Ret);
@@ -643,6 +676,7 @@ bool RISCVCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
     // appended to SplitArgInfos.
     splitToValueTypes(AInfo, SplitArgInfos, DL, CC);
   }
+  nanBoxHalfArgs(MIRBuilder, *getTLI<RISCVTargetLowering>(), CC, SplitArgInfos);
 
   // TODO: Support tail calls.
   Info.IsTailCall = false;
