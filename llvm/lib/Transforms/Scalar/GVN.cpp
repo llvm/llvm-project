@@ -1699,20 +1699,24 @@ static bool needsByteLoad(LoadInst *DepLoad, unsigned Offset, LoadInst *Load,
   // Only a byte keeps every bit of memory, including pointer bits.
   if (LoadTy->isByteOrByteVectorTy())
     return true;
-  // Only a pointer of the same type keeps the provenance of a pointer.
-  if (LoadTy->isPtrOrPtrVectorTy() &&
-      DepTy->getScalarType() != LoadTy->getScalarType())
-    return true;
-  if (isGuaranteedNotToBePoison(DepLoad, AC, Load, DT))
-    return false;
-  // Memory is poison per bit, while vectors are poison per lane and other types
-  // are poison per value. Each lane of Load must cover whole lanes of DepLoad.
+
   const DataLayout &DL = DepLoad->getDataLayout();
   uint64_t DepBits =
       DL.getTypeSizeInBits(DepTy->getScalarType()).getFixedValue();
   uint64_t LoadBits =
       DL.getTypeSizeInBits(LoadTy->getScalarType()).getFixedValue();
-  return (Offset * 8) % DepBits != 0 || LoadBits % DepBits != 0;
+  bool CoversWholeLanes =
+      (Offset * 8) % DepBits == 0 && LoadBits % DepBits == 0;
+
+  // Only a whole pointer of the same type keeps provenance. A pointer split
+  // across two lanes of DepLoad drops it.
+  if (LoadTy->isPtrOrPtrVectorTy() &&
+      (DepTy->getScalarType() != LoadTy->getScalarType() || !CoversWholeLanes))
+    return true;
+
+  // Memory is poison per bit, while vectors are poison per lane and other types
+  // are poison per value. Load must not be tainted by bits it doesn't read.
+  return !CoversWholeLanes && !isGuaranteedNotToBePoison(DepLoad, AC, Load, DT);
 }
 
 bool GVNPassImpl::canForwardLoad(LoadInst *DepLoad, unsigned Offset,

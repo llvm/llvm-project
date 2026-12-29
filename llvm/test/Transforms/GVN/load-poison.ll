@@ -175,6 +175,24 @@ define ptr addrspace(1) @load_ptr_to_ptr1(ptr %p) {
   ret ptr addrspace(1) %x
 }
 
+define ptr @load_v2ptr_noundef_to_ptr_straddle(ptr %p) {
+; CHECK-LABEL: define ptr @load_v2ptr_noundef_to_ptr_straddle(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[V_BYTES:%.*]] = load <2 x b64>, ptr [[P]], align 16, !noundef [[META0]]
+; CHECK-NEXT:    [[V:%.*]] = bitcast <2 x b64> [[V_BYTES]] to <2 x ptr>
+; CHECK-NEXT:    call void (...) @use(<2 x ptr> [[V]])
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x b64> [[V_BYTES]] to b128
+; CHECK-NEXT:    [[TMP2:%.*]] = bitextract ptr, b128 [[TMP1]], i32 32
+; CHECK-NEXT:    ret ptr [[TMP2]]
+;
+  %v = load <2 x ptr>, ptr %p, !noundef !{}
+  call void (...) @use(<2 x ptr> %v)
+  %q = getelementptr i8, ptr %p, i64 4
+  %x = load ptr, ptr %q, align 4
+  ret ptr %x
+}
+
 define i8 @load_volatile_i32_to_i8(ptr %p) {
 ; CHECK-LABEL: define i8 @load_volatile_i32_to_i8(
 ; CHECK-SAME: ptr [[P:%.*]]) {
