@@ -689,13 +689,16 @@ RT_API_ATTRS int DerivedAssignTicket<IS_COMPONENTWISE>::Continue(
       const auto *fromDesc{reinterpret_cast<const Descriptor *>(
           this->from_->template Element<char>(this->fromSubscripts_) +
           this->component_->offset())};
-      const auto *componentDerived{this->component_->derivedType()};
       if (toDesc->IsAllocatable() && !fromDesc->IsAllocated()) {
         if (toDesc->IsAllocated()) {
           if (this->phase_ == 0) {
-            if (componentDerived && !componentDerived->noDestructionNeeded()) {
+            // Destroy the old allocation using its dynamic type.
+            const auto *addendum{toDesc->Addendum()};
+            const auto *dynamicType{
+                addendum ? addendum->derivedType() : nullptr};
+            if (dynamicType && !dynamicType->noDestructionNeeded()) {
               if (int status{workQueue.BeginDestroy(
-                      *toDesc, *componentDerived, /*finalize=*/false)};
+                      *toDesc, *dynamicType, /*finalize=*/false)};
                   status != StatOk) {
                 this->phase_++;
                 return status;
@@ -710,6 +713,7 @@ RT_API_ATTRS int DerivedAssignTicket<IS_COMPONENTWISE>::Continue(
         // deallocated before assignment (F'2018 10.2.1.3(13)(1)),
         // unlike a "top-level" assignment to a variable, where
         // deallocation is optional.
+        const auto *componentDerived{this->component_->derivedType()};
         int nestedFlags{flags_};
         if (!componentDerived ||
             (componentDerived->noFinalizationNeeded() &&
