@@ -8,7 +8,7 @@
 ; little-endian targets. Check that the class of a constant is determined from
 ; the high-order double.
 
-define i1 @isinf_fabs_pinf() nounwind {
+define i1 @isinf_fabs_pinf() {
 ; BE-LABEL: isinf_fabs_pinf:
 ; BE:       # %bb.0:
 ; BE-NEXT:    li 3, 1
@@ -29,7 +29,7 @@ define i1 @isinf_fabs_pinf() nounwind {
   ret i1 %cmp
 }
 
-define i1 @is_pos_normal_one() nounwind {
+define i1 @is_pos_normal_one() {
 ; BE-LABEL: is_pos_normal_one:
 ; BE:       # %bb.0:
 ; BE-NEXT:    li 3, 1
@@ -49,7 +49,7 @@ define i1 @is_pos_normal_one() nounwind {
   ret i1 %class
 }
 
-define i1 @is_neg_normal_neg_one() nounwind {
+define i1 @is_neg_normal_neg_one() {
 ; BE-LABEL: is_neg_normal_neg_one:
 ; BE:       # %bb.0:
 ; BE-NEXT:    li 3, 1
