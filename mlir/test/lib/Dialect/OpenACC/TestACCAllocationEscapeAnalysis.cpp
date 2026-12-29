@@ -31,6 +31,11 @@ struct TestACCAllocationEscapeAnalysisPass
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(
       TestACCAllocationEscapeAnalysisPass)
 
+  TestACCAllocationEscapeAnalysisPass() = default;
+  TestACCAllocationEscapeAnalysisPass(
+      const TestACCAllocationEscapeAnalysisPass &pass)
+      : PassWrapper(pass) {}
+
   StringRef getArgument() const override {
     return "test-acc-allocation-escape";
   }
