@@ -37,13 +37,14 @@ TEST(BitcastBuffer, PushData) {
   }
 
   {
+    llvm::SmallVector<std::byte> Memory;
     unsigned V2;
-    auto D = Buff1.copyBits(Bits::zero(), VSize, VSize, Endian::Little);
-    std::memcpy(&V2, D.get(), sizeof(V));
+    Buff1.copyBits(Bits::zero(), VSize, VSize, Endian::Little, Memory);
+    std::memcpy(&V2, Memory.data(), sizeof(V));
     ASSERT_EQ(V, V2);
 
-    D = Buff1.copyBits(Bits::zero(), VSize, VSize, Endian::Big);
-    std::memcpy(&V2, D.get(), sizeof(V));
+    Buff1.copyBits(Bits::zero(), VSize, VSize, Endian::Big, Memory);
+    std::memcpy(&V2, Memory.data(), sizeof(V));
     ASSERT_EQ(V, V2);
   }
 
@@ -73,15 +74,16 @@ TEST(BitcastBuffer, PushData) {
   }
 
   {
+    llvm::SmallVector<std::byte> Memory;
     unsigned V;
-    auto D = Buff2.copyBits(Bits::zero(), Bits(sizeof(V) * 8),
-                            Bits(sizeof(V) * 8), Endian::Little);
-    std::memcpy(&V, D.get(), sizeof(V));
+    Buff2.copyBits(Bits::zero(), Bits(sizeof(V) * 8), Bits(sizeof(V) * 8),
+                   Endian::Little, Memory);
+    std::memcpy(&V, Memory.data(), sizeof(V));
     ASSERT_EQ(V, 0xBABECAFE);
 
-    D = Buff2.copyBits(Bits::zero(), Bits(sizeof(V) * 8), Bits(sizeof(V) * 8),
-                       Endian::Big);
-    std::memcpy(&V, D.get(), sizeof(V));
+    Buff2.copyBits(Bits::zero(), Bits(sizeof(V) * 8), Bits(sizeof(V) * 8),
+                   Endian::Big, Memory);
+    std::memcpy(&V, Memory.data(), sizeof(V));
     ASSERT_EQ(V, 0xBABECAFE);
   }
 }

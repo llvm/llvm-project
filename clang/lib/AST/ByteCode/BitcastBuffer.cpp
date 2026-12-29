@@ -19,35 +19,49 @@ static inline bool bitof(const std::byte *B, Bits BitIndex) {
 
 void BitcastBuffer::pushData(const std::byte *In, Bits BitOffset, Bits BitWidth,
                              Endian TargetEndianness) {
+  // FIXME: Check Endianness?
+  if (canFastPath(BitOffset, BitWidth)) {
+    Bits DstBit =
+        getDataBitIndex(BitOffset, BitWidth, TargetEndianness, Bits::zero());
+    size_t DstByte = DstBit.roundToBytes();
+    std::memcpy(&Data[DstByte], In, BitWidth.roundToBytes());
+    return;
+  }
+
   for (unsigned It = 0; It != BitWidth.getQuantity(); ++It) {
     bool BitValue = bitof(In, Bits(It));
     if (!BitValue)
       continue;
 
-    Bits DstBit;
-    if (TargetEndianness == Endian::Little)
-      DstBit = BitOffset + Bits(It);
-    else
-      DstBit = size() - BitOffset - BitWidth + Bits(It);
-
+    Bits DstBit =
+        getDataBitIndex(BitOffset, BitWidth, TargetEndianness, Bits(It));
     size_t DstByte = DstBit.roundToBytes();
     Data[DstByte] |= std::byte{1} << DstBit.getOffsetInByte();
   }
 }
 
-std::unique_ptr<std::byte[]>
-BitcastBuffer::copyBits(Bits BitOffset, Bits BitWidth, Bits FullBitWidth,
-                        Endian TargetEndianness) const {
+void BitcastBuffer::copyBits(Bits BitOffset, Bits BitWidth, Bits FullBitWidth,
+                             Endian TargetEndianness,
+                             llvm::SmallVector<std::byte> &DstMemory) const {
   assert(BitWidth.getQuantity() <= FullBitWidth.getQuantity());
   assert(FullBitWidth.isFullByte());
-  auto Out = std::make_unique<std::byte[]>(FullBitWidth.roundToBytes());
 
+  DstMemory.reserve(FullBitWidth.roundToBytes());
+
+  // FIXME: Check Endianness?
+  if (canFastPath(BitOffset, BitWidth)) {
+    Bits BitIndex =
+        getDataBitIndex(BitOffset, BitWidth, TargetEndianness, Bits::zero());
+    assert(BitIndex.isFullByte());
+    std::memcpy(DstMemory.data(), &Data[BitIndex.roundToBytes()],
+                BitWidth.roundToBytes());
+    return;
+  }
+
+  std::memset(DstMemory.data(), 0, FullBitWidth.roundToBytes());
   for (unsigned It = 0; It != BitWidth.getQuantity(); ++It) {
-    Bits BitIndex;
-    if (TargetEndianness == Endian::Little)
-      BitIndex = BitOffset + Bits(It);
-    else
-      BitIndex = size() - BitWidth - BitOffset + Bits(It);
+    Bits BitIndex =
+        getDataBitIndex(BitOffset, BitWidth, TargetEndianness, Bits(It));
 
     bool BitValue = bitof(Data.get(), BitIndex);
     if (!BitValue)
@@ -55,10 +69,8 @@ BitcastBuffer::copyBits(Bits BitOffset, Bits BitWidth, Bits FullBitWidth,
 
     Bits DstBit = Bits(It);
     size_t DstByte = DstBit.roundToBytes();
-    Out[DstByte] |= std::byte{1} << DstBit.getOffsetInByte();
+    DstMemory.data()[DstByte] |= std::byte{1} << DstBit.getOffsetInByte();
   }
-
-  return Out;
 }
 
 bool BitcastBuffer::allInitialized() const {
