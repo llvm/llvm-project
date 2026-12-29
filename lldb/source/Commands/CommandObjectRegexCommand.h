@@ -39,6 +39,8 @@ public:
 protected:
   void DoExecute(llvm::StringRef command, CommandReturnObject &result) override;
 
+  bool ExpandsToCommand() const override { return true; }
+
   /// Substitute variables of the format %\d+ in the input string.
   static llvm::Expected<std::string> SubstituteVariables(
       llvm::StringRef input,

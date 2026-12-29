@@ -32,6 +32,7 @@
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -48,7 +49,6 @@
 #include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
-#include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Type.h"
@@ -89,7 +89,6 @@ namespace {
 /// Post- register allocation pass the combine load / store instructions to
 /// form ldm / stm instructions.
 struct ARMLoadStoreOpt {
-  const MachineFunction *MF;
   const TargetInstrInfo *TII;
   const TargetRegisterInfo *TRI;
   const ARMSubtarget *STI;
@@ -2108,7 +2107,6 @@ bool ARMLoadStoreOpt::CombineMovBx(MachineBasicBlock &MBB) {
 
 bool ARMLoadStoreOpt::runOnMachineFunction(
     MachineFunction &Fn, const RegisterClassInfo &RegClassInfo) {
-  MF = &Fn;
   STI = &Fn.getSubtarget<ARMSubtarget>();
   TL = STI->getTargetLowering();
   AFI = Fn.getInfo<ARMFunctionInfo>();
@@ -2157,7 +2155,6 @@ namespace {
 /// locations close to make it more likely they will be combined later.
 struct ARMPreAllocLoadStoreOpt {
   AliasAnalysis *AA;
-  const DataLayout *TD;
   const TargetInstrInfo *TII;
   const TargetRegisterInfo *TRI;
   const ARMSubtarget *STI;
@@ -2200,6 +2197,10 @@ struct ARMPreAllocLoadStoreOptLegacy : public MachineFunctionPass {
     AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 char ARMPreAllocLoadStoreOptLegacy::ID = 0;
@@ -2220,7 +2221,6 @@ bool ARMPreAllocLoadStoreOpt::runOnMachineFunction(MachineFunction &Fn,
 
   AA = AAIn;
   DT = DTIn;
-  TD = &Fn.getDataLayout();
   STI = &Fn.getSubtarget<ARMSubtarget>();
   TII = STI->getInstrInfo();
   TRI = STI->getRegisterInfo();
@@ -3339,6 +3339,7 @@ FunctionPass *llvm::createARMLoadStoreOptLegacyPass(bool PreAlloc) {
 PreservedAnalyses
 ARMLoadStoreOptPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   ARMLoadStoreOpt Impl;
   bool Changed = Impl.runOnMachineFunction(
       MF, MFAM.getResult<MachineRegisterClassAnalysis>(MF));
@@ -3353,6 +3354,7 @@ ARMLoadStoreOptPass::run(MachineFunction &MF,
 PreservedAnalyses
 ARMPreAllocLoadStoreOptPass::run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   ARMPreAllocLoadStoreOpt Impl;
   AliasAnalysis *AA =
       &MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)

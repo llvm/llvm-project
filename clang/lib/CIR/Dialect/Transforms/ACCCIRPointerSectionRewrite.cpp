@@ -67,6 +67,20 @@ bool isPointerSection(Operation *op) {
   return varType && isa<cir::PointerType>(varType);
 }
 
+/// Whether \p op is a data operation on a pointer variable without a section,
+/// such as copy(p). It maps the pointer variable itself, not the data that the
+/// pointer points to, so it is left alone and the pass warns about it.
+bool isPointerWithoutSection(Operation *op) {
+  if (!isa<acc::CopyinOp, acc::CreateOp, acc::PresentOp, acc::NoCreateOp,
+           acc::UpdateDeviceOp, acc::GetDevicePtrOp>(op) ||
+      !acc::getBounds(op).empty() || acc::getVarPtrPtr(op))
+    return false;
+  Value var = acc::getVar(op);
+  Type varType = acc::getVarType(op);
+  return var && isa<cir::PointerType>(var.getType()) && varType &&
+         isa<cir::PointerType>(varType);
+}
+
 /// The region of a compute construct that lists a data operand, if it is one.
 /// The code in the region of a data construct runs on the host, so it keeps
 /// using the pointer variable.
@@ -175,7 +189,11 @@ public:
   void runOnOperation() override {
     SmallVector<Operation *> sections;
     getOperation()->walk([&](Operation *op) {
-      if (isPointerSection(op))
+      if (isPointerWithoutSection(op))
+        op->emitWarning("data clause on a pointer without a section maps only "
+                        "the pointer itself; use a section such as p[0:n] to "
+                        "map the data it points to");
+      else if (isPointerSection(op))
         sections.push_back(op);
     });
     for (Operation *op : sections)

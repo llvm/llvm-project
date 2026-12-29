@@ -9,11 +9,14 @@ target datalayout = "e-m:e-p:32:32:32-a:0-n16:32-i64:64:64-i32:32:32-i16:16:16-i
 
 ; ===== Integer Tests (vectorize with audio) =====
 
+; Byte SIMD needs naturally-aligned accesses to be worth it.  With align 8 the
+; loop really does become two memd + vaddb + memd.
 ; CHECK-LABEL: @test_i8_add(
 ; CHECK: vector.body:
 ; CHECK: load <{{[0-9]+}} x i8>
 ; CHECK: add <{{[0-9]+}} x i8>
-define void @test_i8_add(ptr noalias %a, ptr noalias %b, ptr noalias %c) {
+define void @test_i8_add(ptr noalias align 8 %a, ptr noalias align 8 %b,
+                         ptr noalias align 8 %c) {
 entry:
   br label %for.body
 for.body:
@@ -21,10 +24,10 @@ for.body:
   %pa = getelementptr inbounds i8, ptr %a, i32 %i
   %pb = getelementptr inbounds i8, ptr %b, i32 %i
   %pc = getelementptr inbounds i8, ptr %c, i32 %i
-  %va = load i8, ptr %pa, align 1
-  %vb = load i8, ptr %pb, align 1
+  %va = load i8, ptr %pa, align 8
+  %vb = load i8, ptr %pb, align 8
   %sum = add i8 %va, %vb
-  store i8 %sum, ptr %pc, align 1
+  store i8 %sum, ptr %pc, align 8
   %i.next = add nuw nsw i32 %i, 1
   %cond = icmp eq i32 %i.next, 64
   br i1 %cond, label %exit, label %for.body
@@ -105,13 +108,12 @@ exit:
 }
 
 ; ===== Float Tests (require audio extension) =====
-; v2f32 is not a legal type yet, so these loops stay scalar.
 
 ; AUDIO-LABEL: @test_float_add
 ; CHECK-LABEL: @test_float_add(
-; CHECK-NOT: <2 x float>
-; CHECK: fadd float
-; CHECK-NOT: <2 x float>
+; CHECK: vector.body:
+; CHECK: load <2 x float>
+; CHECK: fadd <2 x float>
 define void @test_float_add(ptr noalias %a, ptr noalias %b, ptr noalias %c) {
 entry:
   br label %for.body
@@ -133,9 +135,9 @@ exit:
 
 ; AUDIO-LABEL: @test_float_sub
 ; CHECK-LABEL: @test_float_sub(
-; CHECK-NOT: <2 x float>
-; CHECK: fsub float
-; CHECK-NOT: <2 x float>
+; CHECK: vector.body:
+; CHECK: load <2 x float>
+; CHECK: fsub <2 x float>
 define void @test_float_sub(ptr noalias %a, ptr noalias %b, ptr noalias %c) {
 entry:
   br label %for.body
@@ -157,9 +159,9 @@ exit:
 
 ; AUDIO-LABEL: @test_float_mul
 ; CHECK-LABEL: @test_float_mul(
-; CHECK-NOT: <2 x float>
-; CHECK: fmul float
-; CHECK-NOT: <2 x float>
+; CHECK: vector.body:
+; CHECK: load <2 x float>
+; CHECK: fmul <2 x float>
 define void @test_float_mul(ptr noalias %a, ptr noalias %b, ptr noalias %c) {
 entry:
   br label %for.body
@@ -174,6 +176,35 @@ for.body:
   store float %prod, ptr %pc, align 4
   %i.next = add nuw nsw i32 %i, 1
   %cond = icmp eq i32 %i.next, 16
+  br i1 %cond, label %exit, label %for.body
+exit:
+  ret void
+}
+
+; ===== Alignment matters on the scalar-SIMD path =====
+
+; The same byte loop at align 1 stays scalar.  Hexagon has no unaligned scalar
+; access, so at align 1 a <8 x i8> load is 8 memub plus a serial shift/or chain
+; to pack the lanes, and a <8 x i8> store is 8 memb plus the shifts to extract
+; them -- 52 instructions per 8 elements against 5 per element scalar (measured
+; on v81).  The cost model prices that honestly and declines.
+; CHECK-LABEL: @test_i8_add_unaligned(
+; CHECK-NOT: vector.body:
+; CHECK: ret void
+define void @test_i8_add_unaligned(ptr noalias %a, ptr noalias %b, ptr noalias %c) {
+entry:
+  br label %for.body
+for.body:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %for.body ]
+  %pa = getelementptr inbounds i8, ptr %a, i32 %i
+  %pb = getelementptr inbounds i8, ptr %b, i32 %i
+  %pc = getelementptr inbounds i8, ptr %c, i32 %i
+  %va = load i8, ptr %pa, align 1
+  %vb = load i8, ptr %pb, align 1
+  %sum = add i8 %va, %vb
+  store i8 %sum, ptr %pc, align 1
+  %i.next = add nuw nsw i32 %i, 1
+  %cond = icmp eq i32 %i.next, 64
   br i1 %cond, label %exit, label %for.body
 exit:
   ret void

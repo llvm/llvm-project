@@ -1638,8 +1638,6 @@ void AsmMatcherInfo::buildOperandMatchInfo() {
   using OpClassMaskTy = std::map<ClassInfo *, unsigned, deref<std::less<>>>;
   OpClassMaskTy OpClassMask;
 
-  bool CallCustomParserForAllOperands =
-      AsmParser->getValueAsBit("CallCustomParserForAllOperands");
   for (const auto &MI : Matchables) {
     OpClassMask.clear();
 
@@ -1647,7 +1645,7 @@ void AsmMatcherInfo::buildOperandMatchInfo() {
     // same class.
     unsigned NumOptionalOps = 0;
     for (const auto &[Idx, Op] : enumerate(MI->AsmOperands)) {
-      if (CallCustomParserForAllOperands || !Op.Class->ParserMethod.empty()) {
+      if (!Op.Class->ParserMethod.empty()) {
         unsigned &OperandMask = OpClassMask[Op.Class];
         OperandMask |= maskTrailingOnes<unsigned>(NumOptionalOps + 1)
                        << (Idx - NumOptionalOps);
@@ -3378,12 +3376,13 @@ static bool emitMnemonicAliases(raw_ostream &OS, const AsmMatcherInfo &Info,
   return true;
 }
 
-static void
-emitCustomOperandParsing(raw_ostream &OS, CodeGenTarget &Target,
-                         const AsmMatcherInfo &Info, StringRef ClassName,
-                         const StringToOffsetTable &StringTable,
-                         unsigned MaxMnemonicIndex, unsigned MaxFeaturesIndex,
-                         bool HasMnemonicFirst, const Record &AsmParser) {
+static void emitCustomOperandParsing(raw_ostream &OS, CodeGenTarget &Target,
+                                     const AsmMatcherInfo &Info,
+                                     StringRef ClassName,
+                                     const StringToOffsetTable &StringTable,
+                                     unsigned MaxMnemonicIndex,
+                                     unsigned MaxFeaturesIndex,
+                                     bool HasMnemonicFirst) {
   unsigned MaxMask = 0;
   for (const OperandMatchEntry &OMI : Info.OperandMatchInfo) {
     MaxMask |= OMI.OperandMask;
@@ -3536,11 +3535,9 @@ emitCustomOperandParsing(raw_ostream &OS, CodeGenTarget &Target,
   OS << "      continue;\n\n";
 
   // Emit call to the custom parser method
-  StringRef ParserName = AsmParser.getValueAsString("OperandParserMethod");
-  if (ParserName.empty())
-    ParserName = "tryCustomParseOperand";
   OS << "    // call custom parse method to handle the operand\n";
-  OS << "    ParseStatus Result = " << ParserName << "(Operands, it->Class);\n";
+  OS << "    ParseStatus Result = ";
+  OS << "tryCustomParseOperand(Operands, it->Class);\n";
   OS << "    if (!Result.isNoMatch())\n";
   OS << "      return Result;\n";
   OS << "  }\n\n";
@@ -4695,7 +4692,7 @@ void AsmMatcherEmitter::run(raw_ostream &OS) {
   if (!Info.OperandMatchInfo.empty())
     emitCustomOperandParsing(OS, Target, Info, ClassName, StringTable,
                              MaxMnemonicIndex, FeatureBitsets.size(),
-                             HasMnemonicFirst, *AsmParser);
+                             HasMnemonicFirst);
 
   OS << "#endif // GET_MATCHER_IMPLEMENTATION\n\n";
 

@@ -2087,9 +2087,7 @@ public:
       const Value *Mask = Args[3];
       const Value *EVL = Args[4];
       bool VarMask = !isa<Constant>(Mask) || !isa<Constant>(EVL);
-      Type *EltTy = cast<VectorType>(Data->getType())->getElementType();
-      Align Alignment =
-          I->getParamAlign(1).value_or(thisT()->DL.getABITypeAlign(EltTy));
+      Align Alignment = I->getParamAlign(1).valueOrOne();
       return thisT()->getMemIntrinsicInstrCost(
           MemIntrinsicCostAttributes(IID, Data->getType(), Ptr, VarMask,
                                      Alignment, I, Stride),
@@ -2101,9 +2099,7 @@ public:
       const Value *Mask = Args[2];
       const Value *EVL = Args[3];
       bool VarMask = !isa<Constant>(Mask) || !isa<Constant>(EVL);
-      Type *EltTy = cast<VectorType>(RetTy)->getElementType();
-      Align Alignment =
-          I->getParamAlign(0).value_or(thisT()->DL.getABITypeAlign(EltTy));
+      Align Alignment = I->getParamAlign(0).valueOrOne();
       return thisT()->getMemIntrinsicInstrCost(
           MemIntrinsicCostAttributes(IID, RetTy, Ptr, VarMask, Alignment, I,
                                      Stride),

@@ -291,7 +291,7 @@ static uint32_t getArchFlags(Ctx &ctx, ArrayRef<FileFlags> files) {
   return ret;
 }
 
-template <class ELFT> uint32_t elf::calcMipsEFlags(Ctx &ctx) {
+uint32_t elf::calcMipsEFlags(Ctx &ctx) {
   std::vector<FileFlags> v;
   for (InputFile *f : ctx.objectFiles)
     v.push_back({f, f->eflags});
@@ -368,8 +368,3 @@ bool elf::isMipsR6(Ctx &ctx) {
   uint32_t arch = ctx.arg.eflags & EF_MIPS_ARCH;
   return arch == EF_MIPS_ARCH_32R6 || arch == EF_MIPS_ARCH_64R6;
 }
-
-template uint32_t elf::calcMipsEFlags<ELF32LE>(Ctx &);
-template uint32_t elf::calcMipsEFlags<ELF32BE>(Ctx &);
-template uint32_t elf::calcMipsEFlags<ELF64LE>(Ctx &);
-template uint32_t elf::calcMipsEFlags<ELF64BE>(Ctx &);

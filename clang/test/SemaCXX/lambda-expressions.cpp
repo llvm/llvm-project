@@ -867,3 +867,23 @@ static union {
   // FIXME-error@-1 {{lambda expressions are not allowed in anonymous unions}}
 };
 } // namespace cwg3035
+
+#if __cplusplus >= 201103L
+namespace GH15198 {
+auto x = [](int a) {}; // #gh15198-lambda
+
+struct X {
+  friend void decltype(x)::operator()(int a = 0) const;
+  // expected-error@-1 {{a member of a lambda should not be the target of a friend declaration}}
+  // expected-error@-2 {{return type of out-of-line definition of 'GH15198::(lambda)::operator()' differs from that in the declaration}}
+  // expected-note@#gh15198-lambda {{previous definition is here}}
+};
+
+void test() {
+  x();
+  // expected-error@-1 {{no matching function for call to object of type}}
+  // expected-note@#gh15198-lambda {{candidate function not viable: requires single argument 'a', but no arguments were provided}}
+  // expected-note@#gh15198-lambda {{conversion candidate of type 'void (*)(int)'}}
+}
+} // namespace GH15198
+#endif

@@ -5,8 +5,6 @@
 ;
 ; Forked from llvm/test/Transforms/Coroutines/coro-byval-param.ll
 
-target triple = "x86_64-unknown-linux-gnu"
-
 %promise_type = type { i8 }
 %struct.A = type <{ i64, i64, i32, [4 x i8] }>
 

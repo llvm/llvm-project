@@ -27,6 +27,7 @@
 namespace llvm {
 
 class DbgMarker;
+class DebugCounters;
 class DiagnosticInfo;
 enum DiagnosticSeverity : char;
 class Function;
@@ -96,7 +97,7 @@ public:
   /// operand bundle tags without comparing strings. Keep this in sync with
   /// LLVMContext::LLVMContext().
   enum : unsigned {
-#define ATTR(Name, Str) OB_##Name,
+#define ATTR(Name, Str, Properties) OB_##Name,
 #include "llvm/IR/BundleAttributes.def"
     OB_deopt,                  // "deopt"
     OB_funclet,                // "funclet"
@@ -336,6 +337,9 @@ public:
   /// Access the object which can disable optional passes and individual
   /// optimizations at compile time.
   LLVM_ABI OptPassGate &getOptPassGate() const;
+
+  /// Get the debug counter instance of this context.
+  LLVM_ABI DebugCounters &getDebugCounters();
 
   /// Set the object which can disable optional passes and individual
   /// optimizations at compile time.

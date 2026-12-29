@@ -636,7 +636,6 @@ std::optional<SmallVector<char, 0>> SPIRVSerializer::run() {
     getOperation().emitError() << "Failed creating the llvm::Module.";
     return std::nullopt;
   }
-  setDataLayoutAndTriple(*llvmModule);
 
   if (initialLlvmIRCallback)
     initialLlvmIRCallback(*llvmModule);

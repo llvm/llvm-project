@@ -27,16 +27,31 @@ entry:
 
 ; FIXME: fails to match
 define amdgpu_ps i32 @scalar_xnor_v2i16_one_use(<2 x i16> inreg %a, <2 x i16> inreg %b) {
-; GCN-LABEL: scalar_xnor_v2i16_one_use:
-; GCN:       ; %bb.0: ; %entry
-; GCN-NEXT:    s_xor_b32 s0, s0, s1
-; GCN-NEXT:    s_xor_b32 s0, s0, -1
-; GCN-NEXT:    ; return to shader part epilog
+; GFX7-LABEL: scalar_xnor_v2i16_one_use:
+; GFX7:       ; %bb.0: ; %entry
+; GFX7-NEXT:    s_xor_b32 s0, s0, s1
+; GFX7-NEXT:    s_xor_b32 s0, s0, -1
+; GFX7-NEXT:    ; return to shader part epilog
+;
+; GFX8-LABEL: scalar_xnor_v2i16_one_use:
+; GFX8:       ; %bb.0: ; %entry
+; GFX8-NEXT:    s_xor_b32 s0, s0, s1
+; GFX8-NEXT:    s_xor_b32 s0, s0, -1
+; GFX8-NEXT:    ; return to shader part epilog
+;
+; GFX900-LABEL: scalar_xnor_v2i16_one_use:
+; GFX900:       ; %bb.0: ; %entry
+; GFX900-NEXT:    s_xnor_b32 s0, s0, s1
+; GFX900-NEXT:    ; return to shader part epilog
+;
+; GFX906-LABEL: scalar_xnor_v2i16_one_use:
+; GFX906:       ; %bb.0: ; %entry
+; GFX906-NEXT:    s_xnor_b32 s0, s0, s1
+; GFX906-NEXT:    ; return to shader part epilog
 ;
 ; GFX10-LABEL: scalar_xnor_v2i16_one_use:
 ; GFX10:       ; %bb.0: ; %entry
-; GFX10-NEXT:    s_xor_b32 s0, s0, s1
-; GFX10-NEXT:    s_xor_b32 s0, s0, -1
+; GFX10-NEXT:    s_xnor_b32 s0, s0, s1
 ; GFX10-NEXT:    ; return to shader part epilog
 entry:
   %xor = xor <2 x i16> %a, %b
