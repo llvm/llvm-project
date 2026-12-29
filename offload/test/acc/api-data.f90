@@ -53,12 +53,10 @@ program t
   integer, parameter :: n = 8, nbytes = 4 * n
   real, target :: a(n), b(n), c(n), m(4, 4)
   real, pointer :: p(:)
-  integer(acc_device_kind) :: def
   character(len=16) :: mode
   integer :: i
   logical :: shared
 
-  def = acc_get_device_type()
   ! Host data that is not mapped is present only if it is in shared memory.
   shared = acc_is_present(c)
   a = [(real(i), i = 1, n)]
