@@ -249,12 +249,18 @@ func.func @entry() {
     // Ignoring the sign of nan as that can't be tested in platform agnostic manner. See: #58531
     // CHECK-NEXT:  nan
     // CHECK-NEXT:  nan
-    (1.0, 1.0), (1.0, 1.0)
+    (1.0, 1.0), (1.0, 1.0),
     // CHECK-NEXT:  0.273
     // CHECK-NEXT:  0.583
-  ]> : tensor<8xcomplex<f32>>
+    (0.0, 0.0), (2.0, 1.0),
+    // CHECK-NEXT:  {{^}}0{{$}}
+    // CHECK-NEXT:  {{^}}0{{$}}
+    (0.0, 0.0), (0.5, -2.0)
+    // CHECK-NEXT:  {{^}}0{{$}}
+    // CHECK-NEXT:  {{^}}0{{$}}
+  ]> : tensor<12xcomplex<f32>>
   %pow_test_cast = tensor.cast %pow_test
-    :  tensor<8xcomplex<f32>> to tensor<?xcomplex<f32>>
+    :  tensor<12xcomplex<f32>> to tensor<?xcomplex<f32>>
 
   %pow_func = func.constant @pow : (complex<f32>, complex<f32>)
     -> complex<f32>
