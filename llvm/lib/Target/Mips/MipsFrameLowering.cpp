@@ -54,11 +54,11 @@ using namespace llvm;
 //
 // Examples:
 // - reference to the actual stack frame
-//   for any local area var there is something like : FI >= 0, StackOffset: 4
+//   for any local area var there is something like: FI >= 0, StackOffset: 4
 //     sw REGX, 4(SP)
 //
 // - reference to previous stack frame
-//   suppose there's a load to the 5th argument : FI < 0, StackOffset: 16.
+//   suppose there's a load to the 5th argument: FI < 0, StackOffset: 16.
 //   The emitted instruction will be something like:
 //     lw REGX, 16+StackSize(SP)
 //
