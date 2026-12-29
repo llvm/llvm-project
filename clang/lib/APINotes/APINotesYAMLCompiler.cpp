@@ -588,6 +588,12 @@ template <> struct MappingTraits<Tag> {
     IO.mapOptional("SwiftRetainOp", T.SwiftRetainOp);
     IO.mapOptional("SwiftDestroyOp", T.SwiftDestroyOp);
     IO.mapOptional("SwiftDefaultOwnership", T.SwiftDefaultOwnership);
+    if (!IO.outputting() && T.SwiftDefaultOwnership &&
+        *T.SwiftDefaultOwnership != "retained" &&
+        *T.SwiftDefaultOwnership != "unretained")
+      IO.setError("invalid SwiftDefaultOwnership '" +
+                  *T.SwiftDefaultOwnership +
+                  "', expected 'retained' or 'unretained'");
     IO.mapOptional("SwiftConformsTo", T.SwiftConformance);
     IO.mapOptional("EnumExtensibility", T.EnumExtensibility);
     IO.mapOptional("FlagEnum", T.FlagEnum);
