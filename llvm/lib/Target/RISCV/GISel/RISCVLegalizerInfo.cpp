@@ -878,7 +878,22 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
                    {s32, f128},
                    {s64, f128}});
 
+  // vfcvt, vfwcvt and vfncvt convert integer elements to FP elements of the
+  // same width, twice the width or half the width.
+  LegalityPredicate IToFPVecPred = [=, &ST](const LegalityQuery &Query) {
+    LLT FPEltTy = Query.Types[0].getElementType();
+    LLT IntEltTy = Query.Types[1].getElementType();
+    if (!(FPEltTy == f16 && ST.hasVInstructionsF16()) && FPEltTy != f32 &&
+        FPEltTy != f64)
+      return false;
+    unsigned FPSize = FPEltTy.getSizeInBits();
+    unsigned IntSize = IntEltTy.getSizeInBits();
+    return FPSize == IntSize || FPSize == 2 * IntSize || 2 * FPSize == IntSize;
+  };
+
   getActionDefinitionsBuilder({G_SITOFP, G_UITOFP})
+      .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                   typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), IToFPVecPred))
       .legalFor(ST.hasStdExtF(), {{f32, sXLen}})
       .legalFor(ST.hasStdExtD(), {{f64, sXLen}})
       .legalFor(ST.hasStdExtZfh(), {{f16, sXLen}})
