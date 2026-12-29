@@ -1058,7 +1058,7 @@ void ClangUserExpression::ClangUserExpressionHelper::CommitPersistentDecls() {
   }
 }
 
-ConstString ClangUserExpression::ResultDelegate::GetName() {
+std::string ClangUserExpression::ResultDelegate::GetName() {
   return m_persistent_state->GetNextPersistentVariableName(false);
 }
 

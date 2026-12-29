@@ -9,11 +9,11 @@ define i32 @foo(i32 %n) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[CMP1:%.*]] = icmp slt i32 [[I]], 16
-; CHECK-NEXT:    [[TMP0:%.*]] = call i1 @llvm.bpf.passthrough.i1.i1(i32 0, i1 [[CMP1]])
+; CHECK-NEXT:    [[TMP0:%.*]] = call i1 @llvm.bpf.passthrough.i1.i1(i32 [[#%d,SEQ:]], i1 [[CMP1]])
 ; CHECK-NEXT:    br i1 [[TMP0]], label %[[COND2:.*]], label %[[EXIT1:.*]]
 ; CHECK:       [[COND2]]:
 ; CHECK-NEXT:    [[CMP2:%.*]] = icmp sge i32 [[I]], [[N]]
-; CHECK-NEXT:    [[TMP1:%.*]] = call i1 @llvm.bpf.passthrough.i1.i1(i32 1, i1 [[CMP2]])
+; CHECK-NEXT:    [[TMP1:%.*]] = call i1 @llvm.bpf.passthrough.i1.i1(i32 [[#%d,SEQ+1]], i1 [[CMP2]])
 ; CHECK-NEXT:    br i1 [[TMP1]], label %[[EXIT2:.*]], label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
 ; CHECK-NEXT:    [[INC]] = add nsw i32 [[I]], 1

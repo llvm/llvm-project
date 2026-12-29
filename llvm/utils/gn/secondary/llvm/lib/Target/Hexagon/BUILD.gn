@@ -57,6 +57,7 @@ static_library("LLVMHexagonCodeGen") {
   sources = [
     "BitTracker.cpp",
     "HLXExpandPseudos.cpp",
+    "HexagonAccVariableExpansion.cpp",
     "HexagonAggressiveRDFCopy.cpp",
     "HexagonAlignGlobalArrays.cpp",
     "HexagonAsmPrinter.cpp",
@@ -81,6 +82,7 @@ static_library("LLVMHexagonCodeGen") {
     "HexagonGenPredicate.cpp",
     "HexagonGlobalRegion.cpp",
     "HexagonGlobalScheduler.cpp",
+    "HexagonGlobalSchedulerV2.cpp",
     "HexagonHVXSaveRemark.cpp",
     "HexagonHardwareLoops.cpp",
     "HexagonHazardRecognizer.cpp",
@@ -140,5 +142,6 @@ group("Hexagon") {
     "Disassembler",
     "MCTargetDesc",
     "TargetInfo",
+    "Utils",
   ]
 }

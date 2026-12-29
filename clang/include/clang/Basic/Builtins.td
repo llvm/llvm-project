@@ -3027,7 +3027,7 @@ def ExceptionInfo : MSLangBuiltin {
   let Prototype = "void*()";
 }
 
-def AbnormalTermination : MSLangBuiltin {
+def AbnormalTermination : MSOrBorlandLangBuiltin {
   let Spellings = ["__abnormal_termination", "_abnormal_termination"];
   let Attributes = [NoThrow];
   let Prototype = "int()";
@@ -3875,13 +3875,6 @@ def AllocA : GNULibBuiltin<"stdlib.h"> {
   let AddBuiltinPrefixedAlias = 1;
 }
 
-// POSIX stdlib.h
-
-def PtsNameR : GNULibBuiltin<"stdlib.h"> {
-  let Spellings = ["ptsname_r"];
-  let Prototype = "int(int, char*, size_t)";
-}
-
 // POSIX malloc.h
 
 def MemAlign : GNULibBuiltin<"malloc.h"> {
@@ -3986,34 +3979,84 @@ def StrnCaseCmp : GNULibBuiltin<"strings.h"> {
   let RequiresUndef = 1;
 }
 
-// POSIX unistd.h
-
 def GNU_Exit : GNULibBuiltin<"unistd.h"> {
   let Spellings = ["_exit"];
   let Attributes = [NoReturn];
   let Prototype = "void(int)";
 }
 
-def GetLoginR : GNULibBuiltin<"unistd.h"> {
-  let Spellings = ["getlogin_r"];
-  let Prototype = "int(char*, size_t)";
-}
-
-def TtyNameR : GNULibBuiltin<"unistd.h"> {
-  let Spellings = ["ttyname_r"];
-  let Prototype = "int(int, char*, size_t)";
-}
-
-def ConfStr : GNULibBuiltin<"unistd.h"> {
-  let Spellings = ["confstr"];
-  let Attributes = [NoThrow];
-  let Prototype = "size_t(int, char*, size_t)";
-}
-
 def VFork : LibBuiltin<"unistd.h"> {
   let Spellings = ["vfork"];
   let Attributes = [ReturnsTwice, IgnoreSignature];
   let Prototype = "pid_t()";
+}
+
+// These unistd I/O signatures vary across targets (ssize_t, off_t and count
+// types). Require a declaration instead of synthesizing a prototype.
+
+def Read : LibBuiltin<"unistd.h"> {
+  let Spellings = ["read"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, void*, size_t); return and count types are target-specific
+  let Prototype = "";
+}
+
+def Write : LibBuiltin<"unistd.h"> {
+  let Spellings = ["write"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, void const*, size_t); return and count types are target-specific
+  let Prototype = "";
+}
+
+def PRead : LibBuiltin<"unistd.h"> {
+  let Spellings = ["pread"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, void*, size_t, off_t); ssize_t and off_t are target-specific
+  let Prototype = "";
+}
+
+def PRead64 : LibBuiltin<"unistd.h"> {
+  let Spellings = ["pread64"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, void*, size_t, off64_t); ssize_t and off64_t are target-specific
+  let Prototype = "";
+}
+
+def PWrite : LibBuiltin<"unistd.h"> {
+  let Spellings = ["pwrite"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, void const*, size_t, off_t);
+  // ssize_t and off_t are target-specific
+  let Prototype = "";
+}
+
+def PWrite64 : LibBuiltin<"unistd.h"> {
+  let Spellings = ["pwrite64"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, void const*, size_t, off64_t);
+  // ssize_t and off64_t are target-specific
+  let Prototype = "";
+}
+
+def ReadLink : LibBuiltin<"unistd.h"> {
+  let Spellings = ["readlink"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(char const*, char*, size_t); ssize_t is target-specific
+  let Prototype = "";
+}
+
+def ReadLinkAt : LibBuiltin<"unistd.h"> {
+  let Spellings = ["readlinkat"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, char const*, char*, size_t); ssize_t is target-specific
+  let Prototype = "";
+}
+
+def GetCwd : LibBuiltin<"unistd.h"> {
+  let Spellings = ["getcwd"];
+  let Attributes = [IgnoreSignature];
+  // char*(char*, size_t) on POSIX, char*(char*, int) on Windows.
+  let Prototype = "";
 }
 
 // POSIX sys/stat.h
@@ -4038,6 +4081,21 @@ def RecvFrom : LibBuiltin<"sys/socket.h"> {
   let Attributes = [IgnoreSignature];
   // ssize_t(int, void*, size_t, int, struct sockaddr*, socklen_t*);
   // types are target-specific
+  let Prototype = "";
+}
+
+def Send : LibBuiltin<"sys/socket.h"> {
+  let Spellings = ["send"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, const void*, size_t, int); ssize_t is target-specific
+  let Prototype = "";
+}
+
+def SendTo : LibBuiltin<"sys/socket.h"> {
+  let Spellings = ["sendto"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, const void*, size_t, int, const struct sockaddr*, socklen_t);
+  // ssize_t, struct sockaddr, and socklen_t are target-specific
   let Prototype = "";
 }
 

@@ -93,7 +93,7 @@ body:             |
     %5 : rgpr = t2MOVi32imm -858993459
     %6 : rgpr, %7 : rgpr  = t2UMULL %3, %5, 14, $noreg
     %8 : rgpr, %9 : rgpr  = t2UMULL %4, %5, 14, $noreg
-    %10 : rgpr = t2LSLri %2, 1, 14, $noreg, $noreg
+    %14 : rgpr = t2LSLri %2, 1, 14, $noreg, $noreg
     %11 : rgpr = t2MOVi 55, 14, $noreg, $noreg
     %12 : gprnopc = t2ADDrs %11, %7, 19, 14, $noreg, $noreg
     t2STRi12 %12, %0, 16, 14, $noreg :: (store (s32))
@@ -101,7 +101,7 @@ body:             |
     t2STRi12 %13, %0, 20, 14, $noreg :: (store (s32))
 
     ; Make sure we move the paired stores next to each other.
-    ; CHECK: t2STRDi8 %12, %13, %0, 16
+    ; CHECK: t2STRDi8 %13, %14, %0, 16
 
     tBX_RET 14, $noreg
 

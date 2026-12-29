@@ -1272,7 +1272,7 @@ void AggExprEmitter::VisitBinCmp(const BinaryOperator *E) {
 }
 
 void AggExprEmitter::VisitTypeTraitExpr(const TypeTraitExpr *E) {
-  assert(E->isStoredAsComparisonResult() &&
+  assert(E->isStoredAsStrongOrdering() &&
          "expected a strong_ordering type trait with a stored value");
 
   const ComparisonCategoryInfo &CmpInfo =
@@ -1811,6 +1811,17 @@ void AggExprEmitter::DoZeroInitPadding(uint64_t &PaddingStart,
 
 void AggExprEmitter::VisitArrayInitLoopExpr(const ArrayInitLoopExpr *E,
                                             llvm::Value *outerBegin) {
+  const Expr *Source = E->getCommonExpr()->getSourceExpr();
+  QualType SourceTy = Source->getType();
+  if (SourceTy.getAddressSpace() == LangAS::hlsl_constant &&
+      SourceTy->isHLSLIntangibleType()) {
+    // Initialization of array of structs with resources:
+    // Copy the whole array so resource lookup uses constant element indices
+    // rather than the initialization loop's opaque value and runtime index.
+    EmitAggLoadOfLValue(Source);
+    return;
+  }
+
   // Emit the common subexpression.
   CodeGenFunction::OpaqueValueMapping binding(CGF, E->getCommonExpr());
 

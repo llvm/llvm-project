@@ -34,16 +34,16 @@ int main(void) {
   // CHECK: [[CAST_EVT_VAL:%.+]] = ptrtoint ptr [[EVT_VAL]] to i64
   // CHECK: store i64 [[CAST_EVT_VAL]], ptr [[EVT_ADDR]], align 8
   // CHECK: [[D_DEP:%.+]] = load ptr, ptr [[D_ADDR]], align 8
-  // CHECK: [[D_DEP_BASE:%.+]] = getelementptr %struct.kmp_depend_info, ptr [[D_DEP]], i{{.+}} -1
-  // CHECK: [[D_DEP_BASE_SIZE:%.+]] = getelementptr inbounds nuw %struct.kmp_depend_info, ptr [[D_DEP_BASE]], i{{.+}} 0, i{{.+}} 0
+  // CHECK: [[D_DEP_BASE:%.+]] = getelementptr i8, ptr [[D_DEP]], i{{.+}} -24
+  // CHECK: [[D_DEP_BASE_SIZE:%.+]] = getelementptr inbounds nuw i8, ptr [[D_DEP_BASE]], i{{.+}} 0
   // CHECK: [[SIZE1:%.+]] = load i64, ptr [[D_DEP_BASE_SIZE]], align 8
   // CHECK-DAG: store i64 0, ptr [[DEPOBJ_SIZE_ADDR]], align 8
   // CHECK: [[SZ:%.+]] = load i64, ptr [[DEPOBJ_SIZE_ADDR]], align 8
   // CHECK: [[SIZE:%.+]] = add nuw i64 [[SZ]], [[SIZE1]]
   // CHECK: store i64 [[SIZE]], ptr [[DEPOBJ_SIZE_ADDR]], align 8
   // CHECK: [[X_DEP:%.+]] = load ptr, ptr [[X_ADDR]], align 8
-  // CHECK: [[X_DEP_BASE:%.+]] = getelementptr %struct.kmp_depend_info, ptr [[X_DEP]], i{{.+}} -1
-  // CHECK: [[X_DEP_BASE_SIZE:%.+]] = getelementptr inbounds nuw %struct.kmp_depend_info, ptr [[X_DEP_BASE]], i{{.+}} 0, i{{.+}} 0
+  // CHECK: [[X_DEP_BASE:%.+]] = getelementptr i8, ptr [[X_DEP]], i{{.+}} -24
+  // CHECK: [[X_DEP_BASE_SIZE:%.+]] = getelementptr inbounds nuw i8, ptr [[X_DEP_BASE]], i{{.+}} 0
   // CHECK: [[SIZE2:%.+]] = load i64, ptr [[X_DEP_BASE_SIZE]], align 8
   // CHECK-DAG: store i64 0, ptr [[DEPOBJ_SIZE_ADDR1]], align 8
   // CHECK: [[SZ:%.+]] = load i64, ptr [[DEPOBJ_SIZE_ADDR1]], align 8
@@ -59,12 +59,12 @@ int main(void) {
   // CHECK: [[VLA:%.+]] = alloca %struct.kmp_depend_info, i64 [[SIZE]],
   // CHECK: [[SIZE32:%.+]] = trunc i64 [[SIZE]] to i32
   // CHECK: [[A_ADDR_CAST:%.+]] = ptrtoint ptr [[A_ADDR]] to i64
-  // CHECK: [[VLA0:%.+]] = getelementptr %struct.kmp_depend_info, ptr [[VLA]], i64 0
-  // CHECK: [[BASE_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_depend_info, ptr [[VLA0]], i{{.+}} 0, i{{.+}} 0
+  // CHECK: [[VLA0:%.+]] = getelementptr i8, ptr [[VLA]], i64 0
+  // CHECK: [[BASE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[VLA0]], i{{.+}} 0
   // CHECK: store i64 [[A_ADDR_CAST]], ptr [[BASE_ADDR]], align 16
-  // CHECK: [[SIZE_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_depend_info, ptr [[VLA0]], i{{.+}} 0, i{{.+}} 1
+  // CHECK: [[SIZE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[VLA0]], i{{.+}} 8
   // CHECK: store i64 4, ptr [[SIZE_ADDR]], align 8
-  // CHECK: [[FLAGS_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_depend_info, ptr [[VLA0]], i{{.+}} 0, i{{.+}} 2
+  // CHECK: [[FLAGS_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[VLA0]], i{{.+}} 16
   // CHECK: store i8 1, ptr [[FLAGS_ADDR]], align 1
   // CHECK: [[A:%.+]] = load i32, ptr [[A_ADDR]], align 4
   // CHECK: [[A_CAST:%.+]] = sext i32 [[A]] to i64
@@ -73,31 +73,31 @@ int main(void) {
   // CHECK: [[A_CAST:%.+]] = sext i32 [[A]] to i64
   // CHECK: [[SZ:%.+]] = mul nuw i64 [[SZ1]], [[A_CAST]]
   // CHECK: [[B_ADDR_CAST:%.+]] = ptrtoint ptr %{{.+}} to i64
-  // CHECK: [[VLA1:%.+]] = getelementptr %struct.kmp_depend_info, ptr [[VLA]], i64 1
-  // CHECK: [[BASE_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_depend_info, ptr [[VLA1]], i{{.+}} 0, i{{.+}} 0
+  // CHECK: [[VLA1:%.+]] = getelementptr i8, ptr [[VLA]], i64 24
+  // CHECK: [[BASE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[VLA1]], i{{.+}} 0
   // CHECK: store i64 [[B_ADDR_CAST]], ptr [[BASE_ADDR]], align 8
-  // CHECK: [[SIZE_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_depend_info, ptr [[VLA1]], i{{.+}} 0, i{{.+}} 1
+  // CHECK: [[SIZE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[VLA1]], i{{.+}} 8
   // CHECK: store i64 [[SZ]], ptr [[SIZE_ADDR]], align 8
-  // CHECK: [[FLAGS_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_depend_info, ptr [[VLA1]], i{{.+}} 0, i{{.+}} 2
+  // CHECK: [[FLAGS_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[VLA1]], i{{.+}} 16
   // CHECK: store i8 1, ptr [[FLAGS_ADDR]], align 8
   // CHECK: store i64 2, ptr [[DEP_COUNTER_ADDR]], align 8
   // CHECK: [[BC:%.+]] = load ptr, ptr [[D_ADDR]], align 8
-  // CHECK: [[PREV:%.+]] = getelementptr %struct.kmp_depend_info, ptr [[BC]], i64 -1
-  // CHECK: [[SIZE_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_depend_info, ptr [[PREV]], i{{.+}} 0, i{{.+}} 0
+  // CHECK: [[PREV:%.+]] = getelementptr i8, ptr [[BC]], i64 -24
+  // CHECK: [[SIZE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[PREV]], i{{.+}} 0
   // CHECK: [[SIZE:%.+]] = load i64, ptr [[SIZE_ADDR]], align 8
   // CHECK: [[BYTES:%.+]] = mul nuw i64 24, [[SIZE]]
   // CHECK: [[POS:%.+]] = load i64, ptr [[DEP_COUNTER_ADDR]], align 8
-  // CHECK: [[VLA_D:%.+]] = getelementptr %struct.kmp_depend_info, ptr [[VLA]], i64 [[POS]]
+  // CHECK: [[VLA_D:%.+]] = getelementptr [24 x i8], ptr [[VLA]], i64 [[POS]]
   // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align {{.+}} [[VLA_D]], ptr align {{.+}} [[BC]], i64 [[BYTES]], i1 false)
   // CHECK: [[ADD:%.+]] = add nuw i64 [[POS]], [[SIZE]]
   // CHECK: store i64 [[ADD]], ptr [[DEP_COUNTER_ADDR]], align 8
   // CHECK: [[BC:%.+]] = load ptr, ptr [[X_ADDR]], align 8
-  // CHECK: [[PREV:%.+]] = getelementptr %struct.kmp_depend_info, ptr [[BC]], i64 -1
-  // CHECK: [[SIZE_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_depend_info, ptr [[PREV]], i{{.+}} 0, i{{.+}} 0
+  // CHECK: [[PREV:%.+]] = getelementptr i8, ptr [[BC]], i64 -24
+  // CHECK: [[SIZE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[PREV]], i{{.+}} 0
   // CHECK: [[SIZE:%.+]] = load i64, ptr [[SIZE_ADDR]], align 8
   // CHECK: [[BYTES:%.+]] = mul nuw i64 24, [[SIZE]]
   // CHECK: [[POS:%.+]] = load i64, ptr [[DEP_COUNTER_ADDR]], align 8
-  // CHECK: [[VLA_X:%.+]] = getelementptr %struct.kmp_depend_info, ptr [[VLA]], i64 [[POS]]
+  // CHECK: [[VLA_X:%.+]] = getelementptr [24 x i8], ptr [[VLA]], i64 [[POS]]
   // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align {{.+}} [[VLA_X]], ptr align {{.+}} [[BC]], i64 [[BYTES]], i1 false)
   // CHECK: [[ADD:%.+]] = add nuw i64 [[POS]], [[SIZE]]
   // CHECK: store i64 [[ADD]], ptr [[DEP_COUNTER_ADDR]], align 8
@@ -127,8 +127,8 @@ void bar(void) {
 #pragma omp for
 for (int i = 0; i < 10; ++i)
   // CHECK: [[BUF:%.+]] = call ptr @__kmpc_omp_task_alloc(ptr @{{.+}}, i32 %{{.+}}, i32 1, i64 48,
-  // CHECK: [[PRIVS:%.+]] = getelementptr inbounds nuw [[TT_WITH_PRIVS:%.+]], ptr [[BUF]], i32 0, i32 1
-  // CHECK: [[I_PRIV:%.+]] = getelementptr inbounds nuw %{{.+}}, ptr [[PRIVS]], i32 0, i32 0
+  // CHECK: [[PRIVS:%.+]] = getelementptr inbounds nuw i8, ptr [[BUF]], i64 40
+  // CHECK: [[I_PRIV:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i64 0
   // CHECK: [[I:%.+]] = load i32, ptr [[I_ADDR:%.+]],
   // CHECK: store i32 %{{.+}}, ptr [[I_PRIV]],
 
@@ -183,25 +183,25 @@ for (int i = 0; i < 10; ++i)
   // CHECK: [[A:%.+]] = load ptr, ptr [[A_ADDR:%.+]],
   // CHECK: [[K:%.+]] = load i32, ptr [[K_ADDR]],
   // CHECK: [[IDX:%.+]] = zext i32 [[K]] to i64
-  // CHECK: [[AK_ADDR:%.+]] = getelementptr inbounds nuw ptr, ptr [[A]], i64 [[IDX]]
+  // CHECK: [[AK_ADDR:%.+]] = getelementptr inbounds nuw [8 x i8], ptr [[A]], i64 [[IDX]]
   // CHECK: [[AK:%.+]] = load ptr, ptr [[AK_ADDR]],
   // CHECK: [[I:%.+]] = load i32, ptr [[I_ADDR]],
   // CHECK: [[IDX:%.+]] = sext i32 [[I]] to i64
-  // CHECK: [[AKI_ADDR:%.+]] = getelementptr inbounds i32, ptr [[AK]], i64 [[IDX]]
+  // CHECK: [[AKI_ADDR:%.+]] = getelementptr inbounds [4 x i8], ptr [[AK]], i64 [[IDX]]
   // CHECK: [[AKI_INT:%.+]] = ptrtoint ptr [[AKI_ADDR]] to i64
 
   // DEPS[DEP_COUNTER].base_addr = &a[k][i];
   // CHECK: [[DEP_COUNTER:%.+]] = load i64, ptr [[DEP_COUNTER_ADDR]],
-  // CHECK: [[DEPS_DC:%.+]] = getelementptr %struct.kmp_depend_info, ptr [[DEPS]], i64 [[DEP_COUNTER]]
-  // CHECK: [[DEPS_DC_BASE_ADDR:%.+]] = getelementptr inbounds nuw %struct.kmp_depend_info, ptr [[DEPS_DC]], i{{.+}} 0, i{{.+}} 0
+  // CHECK: [[DEPS_DC:%.+]] = getelementptr [24 x i8], ptr [[DEPS]], i64 [[DEP_COUNTER]]
+  // CHECK: [[DEPS_DC_BASE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[DEPS_DC]], i{{.+}} 0
   // CHECK: store i64 [[AKI_INT]], ptr [[DEPS_DC_BASE_ADDR]],
 
   // DEPS[DEP_COUNTER].size = sizeof(a[k][i]);
-  // CHECK: [[DEPS_DC_SIZE:%.+]] = getelementptr inbounds nuw %struct.kmp_depend_info, ptr [[DEPS_DC]], i{{.+}} 0, i{{.+}} 1
+  // CHECK: [[DEPS_DC_SIZE:%.+]] = getelementptr inbounds nuw i8, ptr [[DEPS_DC]], i{{.+}} 8
   // CHECK: store i64 4, ptr [[DEPS_DC_SIZE]],
 
   // DEPS[DEP_COUNTER].flags = in;
-  // CHECK: [[DEPS_DC_FLAGS:%.+]] = getelementptr inbounds nuw %struct.kmp_depend_info, ptr [[DEPS_DC]], i{{.+}} 0, i{{.+}} 2
+  // CHECK: [[DEPS_DC_FLAGS:%.+]] = getelementptr inbounds nuw i8, ptr [[DEPS_DC]], i{{.+}} 16
   // CHECK: store i8 1, ptr [[DEPS_DC_FLAGS]],
 
   // DEP_COUNTER = DEP_COUNTER + 1;

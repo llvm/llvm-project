@@ -1419,7 +1419,7 @@ static __inline__ __m128h __DEFAULT_FN_ATTRS128 _mm_sqrt_sh(__m128h __A,
 }
 
 static __inline__ __m128h __DEFAULT_FN_ATTRS128 _mm_mask_sqrt_sh(__m128h __W,
-                                                                 __mmask32 __U,
+                                                                 __mmask8 __U,
                                                                  __m128h __A,
                                                                  __m128h __B) {
   return (__m128h)__builtin_ia32_sqrtsh_round_mask(
@@ -1427,7 +1427,7 @@ static __inline__ __m128h __DEFAULT_FN_ATTRS128 _mm_mask_sqrt_sh(__m128h __W,
       (__mmask8)(__U), _MM_FROUND_CUR_DIRECTION);
 }
 
-static __inline__ __m128h __DEFAULT_FN_ATTRS128 _mm_maskz_sqrt_sh(__mmask32 __U,
+static __inline__ __m128h __DEFAULT_FN_ATTRS128 _mm_maskz_sqrt_sh(__mmask8 __U,
                                                                   __m128h __A,
                                                                   __m128h __B) {
   return (__m128h)__builtin_ia32_sqrtsh_round_mask(

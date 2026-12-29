@@ -71,63 +71,42 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMAMDGPUCodeGen
       LLVMAMDGPUDesc
       LLVMAMDGPUUtils
-      LLVMARMAsmParser
-      LLVMARMCodeGen
       LLVMAggressiveInstCombine
       LLVMAnalysis
       LLVMAsmParser
       LLVMAsmPrinter
-      LLVMBPFCodeGen
       LLVMBitReader
       LLVMBitWriter
-      LLVMCGData
       LLVMCodeGen
       LLVMCore
       LLVMCoroutines
-      LLVMDXILBitWriter
-      LLVMDebugInfoCodeView
       LLVMDebugInfoLogicalView
-      LLVMDebuginfod
-      LLVMDirectXCodeGen
-      LLVMDirectXDesc
       LLVMFrontendOpenMP
       LLVMGlobalISel
       LLVMHexagonAsmParser
       LLVMHexagonCodeGen
       LLVMHexagonDesc
-      LLVMInstCombine
       LLVMInstrumentation
       LLVMInterpreter
       LLVMJITLink
       LLVMLTO
-      LLVMLoongArchCodeGen
-      LLVMLoongArchDesc
-      LLVMM68kAsmParser
-      LLVMM68kCodeGen
       LLVMMCJIT
-      LLVMMipsCodeGen
       LLVMObjCARCOpts
       LLVMObject
       LLVMOrcDebugging
       LLVMOrcJIT
       LLVMOrcShared
       LLVMOrcTargetProcess
+      LLVMPISACodeGen
       LLVMPasses
       LLVMPowerPCCodeGen
-      LLVMPowerPCDesc
       LLVMProfileData
       LLVMRISCVCodeGen
       LLVMRemarks
-      LLVMSPIRVCodeGen
-      LLVMScalarOpts
       LLVMSelectionDAG
-      LLVMSystemZCodeGen
       LLVMTarget
       LLVMTransformUtils
-      LLVMVectorize
-      LLVMWebAssemblyCodeGen
       LLVMX86CodeGen
-      LLVMipo
       )
     if (TARGET ${lib})
       target_compile_options(${lib} PRIVATE -Wno-global-constructors)

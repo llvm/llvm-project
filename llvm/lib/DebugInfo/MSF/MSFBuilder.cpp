@@ -37,11 +37,9 @@ static const uint32_t kNumReservedPages = 3;
 static const uint32_t kDefaultFreePageMap = kFreePageMap1Block;
 static const uint32_t kDefaultBlockMapAddr = kNumReservedPages;
 
-MSFBuilder::MSFBuilder(uint32_t BlockSize, bool CanGrow,
-                       BumpPtrAllocator &Allocator)
-    : Allocator(Allocator), IsGrowable(CanGrow),
-      FreePageMap(kDefaultFreePageMap), BlockSize(BlockSize),
-      BlockMapAddr(kDefaultBlockMapAddr) {}
+MSFBuilder::MSFBuilder(uint32_t BlockSize, BumpPtrAllocator &Allocator)
+    : Allocator(Allocator), FreePageMap(kDefaultFreePageMap),
+      BlockSize(BlockSize), BlockMapAddr(kDefaultBlockMapAddr) {}
 
 Expected<MSFBuilder> MSFBuilder::create(BumpPtrAllocator &Allocator,
                                         uint32_t BlockSize,
@@ -50,12 +48,13 @@ Expected<MSFBuilder> MSFBuilder::create(BumpPtrAllocator &Allocator,
     return make_error<MSFError>(msf_error_code::invalid_format,
                                 "The requested block size is unsupported");
 
-  MSFBuilder Builder(BlockSize, CanGrow, Allocator);
+  MSFBuilder Builder(BlockSize, Allocator);
   if (auto EC = Builder.growFreeBlocks(
           std::max(MinBlockCount, msf::getMinimumBlockCount())))
     return std::move(EC);
   Builder.FreeBlocks.reset(kSuperBlockBlock);
   Builder.FreeBlocks.reset(Builder.BlockMapAddr);
+  Builder.IsGrowable = CanGrow;
   return Builder;
 }
 
@@ -63,13 +62,8 @@ Error MSFBuilder::setBlockMapAddr(uint32_t Addr) {
   if (Addr == BlockMapAddr)
     return Error::success();
 
-  if (Addr >= FreeBlocks.size()) {
-    if (!IsGrowable)
-      return make_error<MSFError>(msf_error_code::insufficient_buffer,
-                                  "Cannot grow the number of blocks");
-    if (auto EC = growFreeBlocks(uint64_t(Addr) + 1))
-      return EC;
-  }
+  if (auto EC = growFreeBlocks(uint64_t(Addr) + 1))
+    return EC;
 
   if (!isBlockFree(Addr))
     return make_error<MSFError>(
@@ -108,6 +102,10 @@ Error MSFBuilder::growFreeBlocks(uint64_t MinBlockCount,
   if (NewBlockCount == OldBlockCount)
     return Error::success();
 
+  if (!IsGrowable)
+    return make_error<MSFError>(msf_error_code::insufficient_buffer,
+                                "Cannot grow the number of blocks");
+
   const uint64_t FirstFpm = OldBlockCount == 0
                                 ? kFreePageMap0Block
                                 : alignTo(OldBlockCount, BlockSize, 1);
@@ -139,9 +137,6 @@ Error MSFBuilder::allocateBlocks(uint32_t NumBlocks,
 
   uint32_t NumFreeBlocks = FreeBlocks.count();
   if (NumFreeBlocks < NumBlocks) {
-    if (!IsGrowable)
-      return make_error<MSFError>(msf_error_code::insufficient_buffer,
-                                  "There are no free Blocks in the file");
     if (auto EC = growFreeBlocks(FreeBlocks.size(), NumBlocks - NumFreeBlocks))
       return EC;
   }
