@@ -1027,9 +1027,12 @@ static void emitDecorationDeserialization(const Operator &op, StringRef tabs,
   if (op.getNumResults() == 1) {
     os << tabs << formatv("if (decorations.count({0})) {{\n", valueID);
     os << tabs
-       << formatv("  auto attrs = decorations[{0}].getAttrs();\n", valueID);
+       << formatv("  for (NamedAttribute attr : decorations[{0}])\n", valueID);
     os << tabs
-       << formatv("  {0}.append(attrs.begin(), attrs.end());\n", attributes);
+       << formatv("    if (!llvm::is_contained({0}::getAttributeNames(), "
+                  "attr.getName().getValue()))\n",
+                  op.getQualCppClassName());
+    os << tabs << formatv("      {0}.push_back(attr);\n", attributes);
     os << tabs << "}\n";
   }
 }
