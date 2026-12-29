@@ -887,6 +887,22 @@ void CodeGenAction::generateLLVMIR() {
           static_cast<llvm::PIELevel::Level>(opts.PICLevel));
   }
 
+  // Apply default symbol visibility (-fvisibility=) to defined non-local
+  // globals and functions. Local-linkage symbols must retain default
+  // visibility in LLVM IR, and the C entry point `main` stays default.
+  if (opts.getDefaultVisibility() != llvm::GlobalValue::DefaultVisibility) {
+    llvm::GlobalValue::VisibilityTypes vis = opts.getDefaultVisibility();
+    for (llvm::Function &fn : llvmModule->functions()) {
+      if (!fn.isDeclaration() && !fn.hasLocalLinkage() &&
+          fn.getName() != "main")
+        fn.setVisibility(vis);
+    }
+    for (llvm::GlobalVariable &gv : llvmModule->globals()) {
+      if (!gv.isDeclaration() && !gv.hasLocalLinkage())
+        gv.setVisibility(vis);
+    }
+  }
+
   if (opts.getFramePointer() != llvm::FramePointerKind::None)
     llvmModule->setFramePointer(opts.getFramePointer());
 

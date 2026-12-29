@@ -221,6 +221,12 @@ page](https://llvm.org/releases/).
   
 - Added `-b <arg>` on AIX, which passes `-b <arg>` to the linker.
 
+- Added `-fvisibility=<default|hidden|internal|protected>`, the clang-compatible
+  flag that sets the default ELF symbol visibility of global definitions.
+  `hidden` keeps module procedures, module variables, external procedures, and
+  common blocks out of a shared library's dynamic symbol table. `internal` is
+  treated as `hidden`, since Fortran globals have no `static` equivalent.
+
 - Added `-fcompensated-sum` to enable compensated summation for the
   `SUM` intrinsic on `REAL` and `COMPLEX` arrays. This can reduce the rounding
   error that accumulates when adding array elements. The option is disabled
