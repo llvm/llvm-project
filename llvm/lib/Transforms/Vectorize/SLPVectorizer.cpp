@@ -24467,10 +24467,11 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
 
   if (E->State == TreeEntry::SplitVectorize) {
     Res = FindLastInst();
-    if (ArrayRef<TreeEntry *> Entries = getTreeEntries(Res); !Entries.empty()) {
-      for (const TreeEntry *TE : Entries) {
-        // Deleted and trimmed nodes do not emit a vector at Res.
-        if (Shared.DeletedNodes.contains(TE) ||
+    SmallPtrSet<const TreeEntry *, 4> VisitedTEs;
+    for (Instruction *Scalar : make_isa_range<Instruction>(E->Scalars)) {
+      for (const TreeEntry *TE : getTreeEntries(Scalar)) {
+        // Deleted and trimmed nodes do not emit a vector.
+        if (!VisitedTEs.insert(TE).second || Shared.DeletedNodes.contains(TE) ||
             Shared.TransformedToGatherNodes.contains(TE))
           continue;
         auto *I = dyn_cast_if_present<Instruction>(TE->VectorizedValue);
