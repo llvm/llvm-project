@@ -1,0 +1,14 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=wasm32 -run-pass=wasm-optimize-live-intervals -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=wasm32 -passes=wasm-optimize-live-intervals -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function no_liveness.
+# CHECK-NEXT: Required properties: TracksLiveness
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, NoVRegs{{$}}
+---
+name:            no_liveness
+tracksRegLiveness: false
+body:             |
+  bb.0:
+    RETURN implicit-def dead $arguments
+...
