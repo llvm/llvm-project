@@ -347,18 +347,20 @@ MachineBasicBlock *MachineBasicBlock::getInlineAsmBrBranchDest() const {
   return Br ? getUncondBranchDest(*Br) : nullptr;
 }
 
-bool MachineBasicBlock::hasInlineAsmBrLabel(
-    const MachineBasicBlock *Target) const {
-  const MachineInstr *AsmBr = getInlineAsmBr();
-  return AsmBr && any_of(AsmBr->operands(), [Target](const MachineOperand &MO) {
-           return MO.isMBB() && MO.getMBB() == Target;
-         });
-}
-
 bool MachineBasicBlock::isInlineAsmBrSuccessor() const {
   return llvm::any_of(predecessors(), [](const MachineBasicBlock *MBB) {
     return MBB->getInlineAsmBr() != nullptr;
   });
+}
+
+bool MachineBasicBlock::hasInlineAsmBrTo(const MachineBasicBlock *Succ) const {
+  // Look only at the asm's labels, not at whether Succ is marked as an
+  // indirect target: SplitCriticalEdge() asks about the block that it makes
+  // before it marks it.
+  const MachineInstr *AsmBr = getInlineAsmBr();
+  return AsmBr && any_of(AsmBr->operands(), [Succ](const MachineOperand &MO) {
+           return MO.isMBB() && MO.getMBB() == Succ;
+         });
 }
 
 bool MachineBasicBlock::isLegalToHoistInto() const {
@@ -1355,11 +1357,11 @@ MachineBasicBlock::SplitCriticalEdge(MachineBasicBlock *Succ,
   // If this block's asm had Succ as a label, NMBB is its label now. It takes
   // over as the indirect target, whose label must be emitted and which passes
   // must not delete. Succ remains one only if another asm still jumps to it.
-  if (hasInlineAsmBrLabel(NMBB)) {
+  if (hasInlineAsmBrTo(NMBB)) {
     NMBB->setIsInlineAsmBrIndirectTarget();
     NMBB->setLabelMustBeEmitted();
     if (none_of(Succ->predecessors(), [Succ](const MachineBasicBlock *Pred) {
-          return Pred->hasInlineAsmBrLabel(Succ);
+          return Pred->hasInlineAsmBrTo(Succ);
         }))
       Succ->setIsInlineAsmBrIndirectTarget(false);
   }
