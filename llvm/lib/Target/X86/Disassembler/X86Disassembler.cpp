@@ -783,6 +783,10 @@ static int readModRM(struct InternalInstruction *insn) {
       return prefix##_AX + index;                                              \
     case TYPE_R32:                                                             \
       return prefix##_EAX + index;                                             \
+    case TYPE_R64_NOSP:                                                        \
+      if (index == 4)                                                          \
+        *valid = 0;                                                            \
+      [[fallthrough]];                                                         \
     case TYPE_R64:                                                             \
       return prefix##_RAX + index;                                             \
     case TYPE_ZMM:                                                             \
@@ -883,6 +887,7 @@ static int fixupReg(struct InternalInstruction *insn,
       case TYPE_R16:
       case TYPE_R32:
       case TYPE_R64:
+      case TYPE_R64_NOSP:
         break;
       default:
         insn->eaBase =
@@ -1743,6 +1748,11 @@ static int readOperands(struct InternalInstruction *insn) {
     }
   }
 
+  // POP2 cannot pop into the same register twice.
+  if ((insn->instructionID == X86::POP2 || insn->instructionID == X86::POP2P) &&
+      insn->eaBase - EA_REG_RAX == insn->vvvv - MODRM_REG_RAX)
+    return -1;
+
   // If we didn't find ENCODING_VVVV operand, but non-zero vvvv present, fail
   if (needVVVV)
     return -1;
@@ -1842,19 +1852,6 @@ MCDisassembler::DecodeStatus X86GenericDisassembler::getInstruction(
 
   bool Ret = translateInstruction(Instr, Insn, this);
   if (!Ret) {
-    // PUSH2/POP2 are #UD if either register is rsp. POP2 is also #UD if both
-    // destinations are the same.
-    unsigned Opc = Instr.getOpcode();
-    if (Opc == X86::PUSH2 || Opc == X86::PUSH2P || Opc == X86::POP2 ||
-        Opc == X86::POP2P) {
-      MCRegister Reg1 = Instr.getOperand(0).getReg();
-      MCRegister Reg2 = Instr.getOperand(1).getReg();
-      if (Reg1 == X86::RSP || Reg2 == X86::RSP)
-        return Fail;
-      if ((Opc == X86::POP2 || Opc == X86::POP2P) && Reg1 == Reg2)
-        return Fail;
-    }
-
     unsigned Flags = X86::IP_NO_PREFIX;
     if (Insn.hasAdSize)
       Flags |= X86::IP_HAS_AD_SIZE;
@@ -2273,6 +2270,7 @@ static bool translateRM(MCInst &mcInst, const OperandSpecifier &operand,
   case TYPE_R16:
   case TYPE_R32:
   case TYPE_R64:
+  case TYPE_R64_NOSP:
   case TYPE_Rv:
   case TYPE_MM64:
   case TYPE_XMM:
