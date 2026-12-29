@@ -1196,8 +1196,8 @@ static void getAvailableFeatures(unsigned ECX, unsigned EDX, unsigned MaxLeaf,
       HasACE && MaxLevel >= 0x1d &&
       !getX86CpuIDAndInfoEx(0x1d, 0x2, &EAX, &EBX, &ECX, &EDX);
   int ACEVer = HasLeaf1DSubleaf2 ? (EAX & 0xff) : 0;
-  // ACE v1: AVX10.2, AVX10_V2_AUX, AVX-512 state and ACE_VSN >= 1.
-  if (ACEVer >= 1 && HasAVX512Save && hasFeature(FEATURE_AVX10_2) &&
+  // ACE v1: AVX10_V1_AUX, AVX10_V2_AUX, AVX-512 state and ACE_VSN >= 1.
+  if (ACEVer >= 1 && HasAVX512Save && hasFeature(FEATURE_AVX10_V1_AUX) &&
       hasFeature(FEATURE_AVX10_V2_AUX))
     setFeature(FEATURE_ACEV1);
 
