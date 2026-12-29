@@ -1595,7 +1595,7 @@ KnownFPClass KnownFPClass::roundToIntegral(const KnownFPClass &KnownSrc_,
                                            DenormalMode Mode, bool MayBeNSZ) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
 
-  if (!KnownSrc.isKnownNever(fcZero) && MayBeNSZ)
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
     KnownSrc |= fcZero;
 
   KnownFPClass Known;
@@ -1637,7 +1637,7 @@ KnownFPClass KnownFPClass::trunc(const KnownFPClass &KnownSrc_,
                                  DenormalMode Mode, bool MayBeNSZ) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
 
-  if (!KnownSrc.isKnownNever(fcZero) && MayBeNSZ)
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
     KnownSrc |= fcZero;
 
   KnownFPClass Known;
@@ -1679,7 +1679,7 @@ KnownFPClass KnownFPClass::floor(const KnownFPClass &KnownSrc_,
                                  bool MayBeNSZ) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
 
-  if (!KnownSrc.isKnownNever(fcZero) && MayBeNSZ)
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
     KnownSrc |= fcZero;
 
   KnownFPClass Known;
@@ -1719,7 +1719,7 @@ KnownFPClass KnownFPClass::ceil(const KnownFPClass &KnownSrc_,
                                 bool MayBeNSZ) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
 
-  if (!KnownSrc.isKnownNever(fcZero) && MayBeNSZ)
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
     KnownSrc |= fcZero;
 
   KnownFPClass Known;
