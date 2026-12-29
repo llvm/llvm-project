@@ -360,6 +360,10 @@ struct AMDGPUInsertDelayAluPass
     : public OptionalPassInfoMixin<AMDGPUInsertDelayAluPass> {
   PreservedAnalyses run(MachineFunction &F,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 struct AMDGPUAlignWideVALURunsPass
@@ -493,6 +497,10 @@ class GCNCreateVOPDPass : public OptionalPassInfoMixin<GCNCreateVOPDPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &AM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 class AMDGPUMarkLastScratchLoadPass
@@ -514,6 +522,10 @@ class SIInsertWaitcntsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 class SIInsertHardClausesPass
@@ -539,6 +551,10 @@ class SIPreEmitPeepholePass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 class AMDGPUSetWavePriorityPass
@@ -553,6 +569,10 @@ class SIPostRA16BitMovFoldingPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createAMDGPUAnnotateUniformValuesLegacy();

@@ -9,6 +9,7 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_SIPOSTRABUNDLER_H
 #define LLVM_LIB_TARGET_AMDGPU_SIPOSTRABUNDLER_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
@@ -16,6 +17,10 @@ class SIPostRABundlerPass : public OptionalPassInfoMixin<SIPostRABundlerPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 } // namespace llvm
 

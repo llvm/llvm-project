@@ -46,6 +46,7 @@
 #include "SIDefines.h"
 #include "SIInstrInfo.h"
 #include "llvm/ADT/bit.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/MathExtras.h"
@@ -666,6 +667,10 @@ public:
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 } // namespace
@@ -680,6 +685,8 @@ INITIALIZE_PASS(AMDGPULowerVGPREncodingLegacy, DEBUG_TYPE,
 PreservedAnalyses
 AMDGPULowerVGPREncodingPass::run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   if (!AMDGPULowerVGPREncoding().run(MF))
     return PreservedAnalyses::all();
 

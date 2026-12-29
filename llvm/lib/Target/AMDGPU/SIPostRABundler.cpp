@@ -15,6 +15,7 @@
 #include "SIPostRABundler.h"
 #include "AMDGPU.h"
 #include "GCNSubtarget.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 
 using namespace llvm;
@@ -39,6 +40,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesAll();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 };
 
@@ -140,6 +145,8 @@ bool SIPostRABundlerLegacy::runOnMachineFunction(MachineFunction &MF) {
 
 PreservedAnalyses SIPostRABundlerPass::run(MachineFunction &MF,
                                            MachineFunctionAnalysisManager &) {
+  MFPropsModifier _(*this, MF);
+
   SIPostRABundler().run(MF);
   return PreservedAnalyses::all();
 }
