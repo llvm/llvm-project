@@ -24,6 +24,7 @@
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
 #include "llvm/CodeGen/MBFIWrapper.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineBranchProbabilityInfo.h"
@@ -2398,6 +2399,7 @@ bool IfConverterLegacy::runOnMachineFunction(MachineFunction &MF) {
 
 PreservedAnalyses IfConverterPass::run(MachineFunction &MF,
                                        MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   IfConverterImpl Impl;
   bool Changed = Impl.runOnMachineFunction(
       MF,
