@@ -155,8 +155,7 @@ public:
   /// may not be populated.
   struct InterfaceConcept {
     virtual ~InterfaceConcept() = default;
-    virtual LogicalResult foldHook(Operation *, ArrayRef<Attribute>,
-                                   SmallVectorImpl<OpFoldResult> &) = 0;
+    virtual OperationName::FoldHookFn getFoldHookFn() const = 0;
     virtual void getCanonicalizationPatterns(RewritePatternSet &,
                                              MLIRContext *) = 0;
     virtual bool hasTrait(TypeID) = 0;
@@ -253,8 +252,7 @@ protected:
         : Impl(name, dialect, typeID, std::move(interfaceMap)) {
       propertiesTypeID = TypeID::get<Attribute>();
     }
-    LogicalResult foldHook(Operation *, ArrayRef<Attribute>,
-                           SmallVectorImpl<OpFoldResult> &) final;
+    OperationName::FoldHookFn getFoldHookFn() const final;
     void getCanonicalizationPatterns(RewritePatternSet &, MLIRContext *) final;
     bool hasTrait(TypeID) final;
     OperationName::ParseAssemblyFn getParseAssemblyFn() final;
@@ -318,9 +316,15 @@ public:
   /// This allows expression of some simple in-place canonicalizations (e.g.
   /// "x+0 -> x", "min(x,y,x,z) -> min(x,y,z)", "x+y-x -> y", etc), as well as
   /// generalized constant folding.
+  FoldHookFn getFoldHookFn() const { return getImpl()->getFoldHookFn(); }
+
+  bool hasFoldHook() const { return static_cast<bool>(getFoldHookFn()); }
+
   LogicalResult foldHook(Operation *op, ArrayRef<Attribute> operands,
                          SmallVectorImpl<OpFoldResult> &results) const {
-    return getImpl()->foldHook(op, operands, results);
+    if (FoldHookFn fn = getFoldHookFn())
+      return fn(op, operands, results);
+    return failure();
   }
 
   /// This hook returns any canonicalization pattern rewrites that the
@@ -609,9 +613,10 @@ public:
                TypeID::get<ConcreteOp>(), ConcreteOp::getInterfaceMap()) {
       propertiesTypeID = TypeID::get<Properties>();
     }
-    LogicalResult foldHook(Operation *op, ArrayRef<Attribute> attrs,
-                           SmallVectorImpl<OpFoldResult> &results) final {
-      return ConcreteOp::getFoldHookFn()(op, attrs, results);
+    OperationName::FoldHookFn getFoldHookFn() const final {
+      if constexpr (ConcreteOp::getFoldHookFn() != nullptr)
+        return ConcreteOp::getFoldHookFn();
+      return nullptr;
     }
     void getCanonicalizationPatterns(RewritePatternSet &set,
                                      MLIRContext *context) final {

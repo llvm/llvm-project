@@ -46,7 +46,7 @@ void test_cleanup_array() {
 // LLVM: define{{.*}} void @_Z18test_cleanup_arrayv()
 // LLVM:   %[[ARRAY:.*]] = alloca [42 x %struct.S]
 // LLVM:   %[[ITER:.*]] = alloca ptr
-// LLVM:   %[[START:.*]] = getelementptr i8, ptr %[[ARRAY]], i64 0
+// LLVM:   %[[START:.*]] = getelementptr inbounds i8, ptr %[[ARRAY]], i64 0
 // LLVM:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[START]], i64 42
 // LLVM:   store ptr %[[END]], ptr %[[ITER]]
 // LLVM:   br label %[[LOOP:.*]]
@@ -140,7 +140,7 @@ void multi_dimensional() {
 // LLVM:     define{{.*}} void @_Z17multi_dimensionalv()
 // LLVM:       %[[S:.*]] = alloca [3 x [5 x %struct.S]]
 // LLVM:       %[[ITER:.*]] = alloca ptr
-// LLVM:       %[[START:.*]] = getelementptr i8, ptr %[[S]], i64 0
+// LLVM:       %[[START:.*]] = getelementptr inbounds i8, ptr %[[S]], i64 0
 // LLVM:       %[[END:.*]] = getelementptr inbounds i8, ptr %[[START]], i64 15
 // LLVM:       store ptr %[[END]], ptr %[[ITER]]
 // LLVM:       br label %[[LOOP:.*]]
