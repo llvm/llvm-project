@@ -2403,6 +2403,8 @@ struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
       return hash_combine(Result, Load->isConsecutive());
     if (auto *ExpSCEV = dyn_cast<VPExpandSCEVRecipe>(Def))
       return hash_combine(Result, ExpSCEV->getSCEV());
+    if (auto *WideInd = dyn_cast<VPWidenInductionRecipe>(Def))
+      return hash_combine(Result, WideInd->getInductionDescriptor());
     return Result;
   }
 
@@ -2442,9 +2444,14 @@ struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
     if (auto *LExp = dyn_cast<VPExpandSCEVRecipe>(L))
       if (LExp->getSCEV() != cast<VPExpandSCEVRecipe>(R)->getSCEV())
         return false;
+    if (auto *LInd = dyn_cast<VPWidenInductionRecipe>(L))
+      if (LInd->getInductionDescriptor() !=
+          cast<VPWidenInductionRecipe>(R)->getInductionDescriptor())
+        return false;
     // Phi recipes can only be equal if they are in the same VPBB, as they
     // implicitly depend on their predecessors.
-    if (isa<VPWidenPHIRecipe>(L) && L->getParent() != R->getParent())
+    if (isa<VPWidenPHIRecipe, VPWidenInductionRecipe>(L) &&
+        L->getParent() != R->getParent())
       return false;
     // Recipes in replicate regions implicitly depend on predicate. If either
     // recipe is in a replicate region, only consider them equal if both have

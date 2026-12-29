@@ -440,8 +440,9 @@ bool vputils::isAddressSCEVForCost(const SCEV *Addr, ScalarEvolution &SE,
 unsigned vputils::getOpcode(const VPValue *V) {
   return TypeSwitch<const VPValue *, unsigned>(V)
       .Case<VPInstruction, VPWidenRecipe, VPWidenCastRecipe, VPWidenGEPRecipe,
-            VPReplicateRecipe, VPWidenPHIRecipe, VPWidenLoadRecipe,
-            VPWidenLoadEVLRecipe>([](auto *I) { return I->getOpcode(); })
+            VPReplicateRecipe, VPWidenPHIRecipe, VPWidenInductionRecipe,
+            VPWidenLoadRecipe, VPWidenLoadEVLRecipe>(
+          [](auto *I) { return I->getOpcode(); })
       .Case<VPVectorPointerRecipe, VPPredInstPHIRecipe, VPScalarIVStepsRecipe,
             VPDerivedIVRecipe, VPExpandSCEVRecipe>([](auto *I) {
         // For recipes that do not directly map to LLVM IR instructions,
