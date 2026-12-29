@@ -1,7 +1,6 @@
-// RUN: %clang_cc1 -E %s -fno-caret-diagnostics 2>&1 >/dev/null | FileCheck %s
+// RUN: %clang_cc1 -E -verify %s
 
-// CHECK-COUNT-3: file successfully included
-// CHECK-NOT: file successfully included
+// expected-warning@file_to_include.h:2 3 {{file successfully included}}
 
 // XX expands to nothing.
 #define XX

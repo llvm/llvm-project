@@ -1,7 +1,6 @@
-// RUN: %clang_cc1 -include %S/file_to_include.h -E %s -fno-caret-diagnostics 2>&1 >/dev/null | FileCheck %s
+// RUN: %clang_cc1 -include %S/file_to_include.h -E -verify %s
 
-// CHECK: file successfully included
-// CHECK-NOT: file successfully included
+// expected-warning@file_to_include.h:2 {{file successfully included}}
 
 // PR3464
 
