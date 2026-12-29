@@ -940,9 +940,8 @@ lldb_private::npdb::GetDWARFRegisterNumber(llvm::Triple::ArchType arch_type,
     return GetDWARFRegisterNumber_x86_64(register_id);
   default:
     // Other architectures keep using LLDB-kind numbers. On aarch64 those agree
-    // with GDBRemoteRegisterFallback.cpp's list for X0-X28, FP, LR, SP and PC,
-    // but that list has no W registers, so variables living in one can't be
-    // read through it.
+    // with GDBRemoteRegisterFallback.cpp's list, including the W registers that
+    // ABIAArch64::AugmentRegisterInfo() appends to it.
     return LLDB_INVALID_REGNUM;
   }
 }
