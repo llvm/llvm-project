@@ -356,7 +356,7 @@ protected:
   /// This pointer is the sole record of whether the declaration has
   /// attributes, so it must be cleared whenever the vector becomes empty.
   /// Owned by the ASTContext that allocated it.
-  AttrVec *Attrs = nullptr;
+  DeclAttrStorage *Attrs = nullptr;
 
   /// Allocate memory for a deserialized declaration.
   ///
@@ -532,10 +532,13 @@ public:
   }
 
   AttrVec &getAttrs() {
-    return const_cast<AttrVec&>(const_cast<const Decl*>(this)->getAttrs());
+    return const_cast<AttrVec &>(const_cast<const Decl *>(this)->getAttrs());
   }
 
-  const AttrVec &getAttrs() const;
+  const AttrVec &getAttrs() const {
+    assert(Attrs && "No attrs to get!");
+    return Attrs->Attrs;
+  }
   void dropAttrs();
   void addAttr(Attr *A);
 
@@ -557,9 +560,17 @@ public:
     if (!Attrs)
       return;
 
-    llvm::erase_if(*Attrs, [](Attr *A) { return isa<Ts...>(A); });
+    if constexpr ((detail::HasStaticAttrKind<Ts>::value && ...)) {
+      uint64_t Mask = (DeclAttrStorage::kindBit(
+                           static_cast<unsigned>(Ts::StaticKind)) |
+                       ...);
+      if (!(Attrs->KindMask & Mask))
+        return;
+    }
 
-    if (Attrs->empty())
+    llvm::erase_if(Attrs->Attrs, [](Attr *A) { return isa<Ts...>(A); });
+
+    if (Attrs->Attrs.empty())
       dropAttrs();
   }
 
@@ -567,6 +578,15 @@ public:
 
   template <typename T>
   llvm::iterator_range<specific_attr_iterator<T>> specific_attrs() const {
+    if (!Attrs)
+      return llvm::make_range(specific_attr_iterator<T>(nullptr),
+                              specific_attr_iterator<T>(nullptr));
+    if constexpr (detail::HasStaticAttrKind<T>::value) {
+      if (!(Attrs->KindMask &
+            DeclAttrStorage::kindBit(static_cast<unsigned>(T::StaticKind))))
+        return llvm::make_range(specific_attr_iterator<T>(nullptr),
+                                specific_attr_iterator<T>(nullptr));
+    }
     return llvm::make_range(specific_attr_begin<T>(), specific_attr_end<T>());
   }
 
@@ -580,12 +600,26 @@ public:
     return specific_attr_iterator<T>(attr_end());
   }
 
-  template<typename T> T *getAttr() const {
-    return hasAttrs() ? getSpecificAttr<T>(getAttrs()) : nullptr;
+  template <typename T> T *getAttr() const {
+    if (!Attrs)
+      return nullptr;
+    if constexpr (detail::HasStaticAttrKind<T>::value) {
+      if (!(Attrs->KindMask &
+            DeclAttrStorage::kindBit(static_cast<unsigned>(T::StaticKind))))
+        return nullptr;
+    }
+    return getSpecificAttr<T>(Attrs->Attrs);
   }
 
-  template<typename T> bool hasAttr() const {
-    return hasAttrs() && hasSpecificAttr<T>(getAttrs());
+  template <typename T> bool hasAttr() const {
+    if (!Attrs)
+      return false;
+    if constexpr (detail::HasStaticAttrKind<T>::value) {
+      if (!(Attrs->KindMask &
+            DeclAttrStorage::kindBit(static_cast<unsigned>(T::StaticKind))))
+        return false;
+    }
+    return hasSpecificAttr<T>(Attrs->Attrs);
   }
 
   /// getMaxAlignment - return the maximum alignment specified by attributes
