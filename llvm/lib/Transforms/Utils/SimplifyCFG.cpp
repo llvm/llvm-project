@@ -2109,7 +2109,8 @@ bool SimplifyCFGOpt::hoistSuccIdenticalTerminatorToSwitchOrIf(
     Locs.push_back(OtherSuccTI->getDebugLoc());
   NT->setDebugLoc(DebugLoc::getMergedLocations(Locs));
 
-  // PHIs created below will adopt NT's merged DebugLoc.
+  // The selects created below adopt NT's merged DebugLoc, unless the branch
+  // has a location; see below.
   IRBuilder<NoFolder> Builder(NT);
 
   // In the case of an if statement, hoisting one of the terminators from our
@@ -2135,6 +2136,13 @@ bool SimplifyCFGOpt::hoistSuccIdenticalTerminatorToSwitchOrIf(
               BI->getCondition(), BB1V, BB2V,
               isa<FPMathOperator>(PN) ? &PN : nullptr,
               BB1V->getName() + "." + BB2V->getName(), BI));
+          // The select stands for the PHI it replaces. Give it the location
+          // of the conditional branch, as foldTwoEntryPHINode does, rather
+          // than the merged location of the hoisted terminators, which may
+          // belong to unrelated code, e.g. after jump threading. Keep the
+          // merged location when the branch has none.
+          if (const DebugLoc &DL = BI->getDebugLoc())
+            SI->setDebugLoc(DL);
         }
 
         // Make the PHI node use the select for all incoming values for BB1/BB2
