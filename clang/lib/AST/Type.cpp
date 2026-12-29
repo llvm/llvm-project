@@ -3122,6 +3122,19 @@ bool QualType::isTriviallyCopyableType(const ASTContext &Context) const {
                                      /*IsCopyConstructible=*/false);
 }
 
+bool QualType::isImplicitLifetimeType() const {
+  // C++26 [basic.types.general]p8:
+  //   Scalar types, implicit-lifetime class types ([class.prop]), array types,
+  //   and cv-qualified versions of these types are collectively called
+  //   implicit-lifetime types.
+  QualType CanonicalType = getCanonicalType();
+  if (CanonicalType->isScalarType() || CanonicalType->isArrayType() ||
+      CanonicalType->isVectorType())
+    return true;
+  const CXXRecordDecl *RD = CanonicalType->getAsCXXRecordDecl();
+  return RD && RD->isImplicitLifetime();
+}
+
 // FIXME: each call will trigger a full computation, cache the result.
 bool QualType::isBitwiseCloneableType(const ASTContext &Context) const {
   auto CanonicalType = getCanonicalType();

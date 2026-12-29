@@ -5734,6 +5734,12 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
 
     return RValue::get(nullptr);
   }
+  case Builtin::BI__builtin_start_lifetime:
+    // This starts no subobject's lifetime and accesses no memory. Whatever
+    // later creates subobjects here (e.g. placement new) is what reuses the
+    // storage.
+    EmitIgnoredExpr(E->getArg(0));
+    return RValue::get(nullptr);
   case Builtin::BI__builtin_launder: {
     const Expr *Arg = E->getArg(0);
     QualType ArgTy = Arg->getType()->getPointeeType();

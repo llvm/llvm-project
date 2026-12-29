@@ -1,10 +1,11 @@
-// RUN: %clang_cc1 -verify -std=c++11 %s -Wno-defaulted-function-deleted -triple x86_64-linux-gnu
+// RUN: %clang_cc1 -verify=expected,cxx11-23 -std=c++11 %s -Wno-defaulted-function-deleted -triple x86_64-linux-gnu
+// RUN: %clang_cc1 -verify=expected,since-cxx26 -std=c++26 %s -Wno-defaulted-function-deleted -triple x86_64-linux-gnu
 
 struct NonTrivDtor {
   ~NonTrivDtor();
 };
 struct DeletedDtor {
-  ~DeletedDtor() = delete; // expected-note 5 {{deleted here}}
+  ~DeletedDtor() = delete; // expected-note 4 {{deleted here}} cxx11-23-note {{deleted here}}
 };
 class InaccessibleDtor {
   ~InaccessibleDtor() = default;
@@ -14,30 +15,46 @@ class InaccessibleDtor {
 
 // -- X is a union-like class that has a variant member with a non-trivial
 // destructor.
+// (C++26, CWG3189: -- X has a variant member S of class type M (or array
+// thereof) where M has a deleted, inaccessible, or non-trivial destructor, and
+// either S has a default member initializer or X has a user-provided
+// constructor.)
 union A1 {
-  A1();
-  NonTrivDtor n; // expected-note {{destructor of 'A1' is implicitly deleted because variant field 'n' has a non-trivial destructor}}
+  A1(); // since-cxx26-note {{user-provided constructor declared here}}
+  NonTrivDtor n; // cxx11-23-note {{destructor of 'A1' is implicitly deleted because variant field 'n' has a non-trivial destructor}} \
+                 // since-cxx26-note {{destructor of 'A1' is implicitly deleted because variant member 'n' has a non-trivial destructor and 'A1' has a user-provided constructor}}
 };
 A1 a1; // expected-error {{deleted function}}
 struct A2 {
-  A2();
+  A2(); // since-cxx26-note {{user-provided constructor declared here}}
   union {
-    NonTrivDtor n; // expected-note {{because variant field 'n' has a non-trivial destructor}}
+    NonTrivDtor n; // cxx11-23-note {{because variant field 'n' has a non-trivial destructor}} \
+                   // since-cxx26-note {{destructor of 'A2' is implicitly deleted because variant member 'n' has a non-trivial destructor and 'A2' has a user-provided constructor}}
   };
 };
 A2 a2; // expected-error {{deleted function}}
 union A3 {
-  A3();
-  NonTrivDtor n[3]; // expected-note {{because variant field 'n' has a non-trivial destructor}}
+  A3(); // since-cxx26-note {{user-provided constructor declared here}}
+  NonTrivDtor n[3]; // cxx11-23-note {{because variant field 'n' has a non-trivial destructor}} \
+                    // since-cxx26-note {{because variant member 'n' has a non-trivial destructor and 'A3' has a user-provided constructor}}
 };
 A3 a3; // expected-error {{deleted function}}
 struct A4 {
-  A4();
+  A4(); // since-cxx26-note {{user-provided constructor declared here}}
   union {
-    NonTrivDtor n[3]; // expected-note {{because variant field 'n' has a non-trivial destructor}}
+    NonTrivDtor n[3]; // cxx11-23-note {{because variant field 'n' has a non-trivial destructor}} \
+                      // since-cxx26-note {{because variant member 'n' has a non-trivial destructor and 'A4' has a user-provided constructor}}
   };
 };
 A4 a4; // expected-error {{deleted function}}
+#if __cplusplus > 202302L
+// Without a user-provided constructor (or a default member initializer), a
+// variant member's non-trivial destructor no longer deletes X's.
+union A5 { NonTrivDtor n; };
+A5 a5;
+struct A6 { union { NonTrivDtor n[3]; }; };
+A6 a6;
+#endif
 
 // -- any of the non-static data members has class type M (or array thereof) and
 // M has a deleted or inaccessible destructor.
@@ -62,16 +79,18 @@ struct B4 {
 };
 B4 b4; // expected-error {{deleted function}}
 union B5 {
-  B5();
-  union { // expected-note-re {{because field 'B5::(anonymous union at {{.+}})' has a deleted destructor}}
-    DeletedDtor a; // expected-note {{because field 'a' has a deleted destructor}}
+  B5(); // since-cxx26-note {{user-provided constructor declared here}}
+  union { // cxx11-23-note-re {{because field 'B5::(anonymous union at {{.+}})' has a deleted destructor}}
+    DeletedDtor a; // cxx11-23-note {{because field 'a' has a deleted destructor}} \
+                   // since-cxx26-note {{destructor of 'B5' is implicitly deleted because variant member 'a' has a deleted destructor and 'B5' has a user-provided constructor}}
   };
 };
 B5 b5; // expected-error {{deleted function}}
 union B6 {
-  B6();
-  union { // expected-note-re {{because field 'B6::(anonymous union at {{.+}})' has a deleted destructor}}
-    InaccessibleDtor a; // expected-note {{because field 'a' has an inaccessible destructor}}
+  B6(); // since-cxx26-note {{user-provided constructor declared here}}
+  union { // cxx11-23-note-re {{because field 'B6::(anonymous union at {{.+}})' has a deleted destructor}}
+    InaccessibleDtor a; // cxx11-23-note {{because field 'a' has an inaccessible destructor}} \
+                        // since-cxx26-note {{destructor of 'B6' is implicitly deleted because variant member 'a' has an inaccessible destructor and 'B6' has a user-provided constructor}}
   };
 };
 B6 b6; // expected-error {{deleted function}}
