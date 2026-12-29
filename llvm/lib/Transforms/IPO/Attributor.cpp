@@ -1772,7 +1772,10 @@ bool Attributor::checkForAllUses(
   SmallVector<const Use *, 16> Worklist;
   SmallPtrSet<const Use *, 16> Visited;
 
-  auto AddUsers = [&](const Value &V, const Use *OldUse) {
+  // The uses of a potential copy are followed once per walk, even if several
+  // stores reach it; each store still has to pass EquivalentUseCB.
+  SmallPtrSet<const Value *, 16> FollowedCopies;
+  auto AddUsers = [&](const Value &V, const Use *OldUse, bool Push = true) {
     for (const Use &UU : V.uses()) {
       if (OldUse && EquivalentUseCB && !EquivalentUseCB(*OldUse, UU)) {
         LLVM_DEBUG(dbgs() << "[Attributor] Potential copy was "
@@ -1781,7 +1784,8 @@ bool Attributor::checkForAllUses(
         return false;
       }
 
-      Worklist.push_back(&UU);
+      if (Push)
+        Worklist.push_back(&UU);
     }
     return true;
   };
@@ -1836,9 +1840,11 @@ bool Attributor::checkForAllUses(
                               << "[Attributor] Value is stored, continue with "
                               << PotentialCopies.size()
                               << " potential copies instead!\n");
-          for (Value *PotentialCopy : PotentialCopies)
-            if (!AddUsers(*PotentialCopy, U))
+          for (Value *PotentialCopy : PotentialCopies) {
+            if (!AddUsers(*PotentialCopy, U,
+                          FollowedCopies.insert(PotentialCopy).second))
               return false;
+          }
           continue;
         }
       }
