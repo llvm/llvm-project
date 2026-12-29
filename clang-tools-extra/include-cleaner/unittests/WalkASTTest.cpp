@@ -489,6 +489,32 @@ TEST(WalkAST, ConstructExprs) {
   testWalk("namespace ns { struct S{}; } using ns::$implicit^S;", "S ^t;");
 }
 
+TEST(WalkAST, DerivedToBaseConversions) {
+  // Converting to a base class needs the derived class to be complete, so the
+  // conversion is a use of the derived class.
+  testWalk("struct Base {}; struct $implicit^Derived : Base {};",
+           "void take(Base &); void fun(Derived &D) { take(^D); }");
+  testWalk("struct Base {}; struct $implicit^Derived : Base {};",
+           "void take(Base *); void fun(Derived *D) { take(^D); }");
+  testWalk("struct Base {}; struct $implicit^Derived : Base {};",
+           "void fun(Derived &D) { Base &B = ^D; }");
+  testWalk("struct Base {}; struct $implicit^Derived : Base {};",
+           "void fun(Derived &D) { static_cast<Base &>(^D); }");
+  testWalk("struct Base {}; struct Mid : Base {};"
+           "struct $implicit^Derived : Mid {};",
+           "void take(Base &); void fun(Derived &D) { take(^D); }");
+  // As for member accesses, report the alias the type is spelled through.
+  testWalk("struct Base {}; struct Derived : Base {};"
+           "using $implicit^Alias = Derived;",
+           "void take(Base &); void fun(Alias &D) { take(^D); }");
+  testWalk("struct Base {};"
+           "template <typename> struct $implicit^Derived : Base {};",
+           "void take(Base &); void fun(Derived<int> &D) { take(^D); }");
+  // Conversions that don't change the class aren't uses of it.
+  testWalk("struct Base {}; struct Derived : Base {};",
+           "void fun(Derived &D) { const Derived &C = ^D; }");
+}
+
 TEST(WalkAST, Operator) {
   // Operator calls are marked as implicit references as they're ADL-used and
   // type should be providing them.
