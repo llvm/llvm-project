@@ -75,6 +75,9 @@ protected:
   friend class ValueObjectConstResultImpl;
   friend class ValueObjectVTable;
 
+  ValueObjectChild(ValueObject &parent, ChildTypeInfo &&child,
+                   AddressType child_ptr_or_ref_addr_type);
+
   ValueObjectChild(ValueObject &parent, const CompilerType &compiler_type,
                    std::string name, uint64_t byte_size, int32_t byte_offset,
                    uint32_t bitfield_bit_size, uint32_t bitfield_bit_offset,

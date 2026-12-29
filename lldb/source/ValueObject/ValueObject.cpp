@@ -528,12 +528,8 @@ ValueObject *ValueObject::CreateChildAtIndex(size_t idx) {
     return nullptr;
   }
 
-  ChildTypeInfo &child = *child_or_err;
-  return new ValueObjectChild(
-      *this, child.type, std::move(child.name), child.byte_size,
-      child.byte_offset, child.bitfield_bit_size, child.bitfield_bit_offset,
-      child.is_base_class, child.is_deref_of_parent, eAddressTypeInvalid,
-      child.language_flags);
+  return new ValueObjectChild(*this, std::move(*child_or_err),
+                              eAddressTypeInvalid);
 }
 
 ValueObject *ValueObject::CreateSyntheticArrayMember(size_t idx) {
@@ -556,11 +552,7 @@ ValueObject *ValueObject::CreateSyntheticArrayMember(size_t idx) {
     ChildTypeInfo &child = *child_or_err;
     child.byte_offset += child.byte_size * idx;
 
-    return new ValueObjectChild(
-        *this, child.type, std::move(child.name), child.byte_size,
-        child.byte_offset, child.bitfield_bit_size, child.bitfield_bit_offset,
-        child.is_base_class, child.is_deref_of_parent, eAddressTypeInvalid,
-        child.language_flags);
+    return new ValueObjectChild(*this, std::move(child), eAddressTypeInvalid);
   }
 
   // In case of an incomplete type, try to use the ValueObject's
@@ -1242,6 +1234,20 @@ llvm::Expected<bool> ValueObject::GetValueAsBool() {
   return llvm::createStringError("type cannot be converted to bool");
 }
 
+// SetData writes raw bytes to target memory. Serialize scalar assignments
+// using the same byte order that was used to read the value.
+bool ValueObject::SetScalarData(const Scalar &scalar, size_t byte_size,
+                                Status &error) {
+  const DataExtractor &current = GetDataExtractor();
+  llvm::SmallVector<uint8_t, 16> bytes(byte_size);
+  if (!scalar.GetAsMemoryData(bytes.data(), byte_size, current.GetByteOrder(),
+                              error))
+    return false;
+  DataExtractor data(bytes.data(), byte_size, current.GetByteOrder(),
+                     current.GetAddressByteSize());
+  return SetData(data, error);
+}
+
 llvm::Error ValueObject::SetValueFromInteger(const llvm::APInt &value,
                                              bool can_update_var) {
   // Verify the current object is an integer object
@@ -1264,11 +1270,10 @@ llvm::Error ValueObject::SetValueFromInteger(const llvm::APInt &value,
         "Not allowed to change the value of a constant");
 
   // Verify the proposed new value is the right size.
-  lldb::TargetSP target = GetTargetSP();
-  uint64_t byte_size = 0;
+  const uint64_t byte_size =
+      llvm::expectedToOptional(GetByteSize()).value_or(0);
   // Exclude size check when assigning an integer 1 or 0 to a boolean.
   if (!val_type.IsBoolean() || (!value.isOne() && !value.isZero())) {
-    byte_size = llvm::expectedToOptional(GetByteSize()).value_or(0);
     // Check that the value is representable in the destination type.
     unsigned dest_bits = byte_size * CHAR_BIT;
     unsigned needed_bits = val_type.IsSigned() ? value.getSignificantBits()
@@ -1277,22 +1282,13 @@ llvm::Error ValueObject::SetValueFromInteger(const llvm::APInt &value,
       return llvm::createStringError("Illegal argument: new value is too big");
   }
 
-  // The DataExtractor below reads exactly byte_size bytes from the APInt's raw
-  // storage.  If the incoming value has fewer bits than the destination type,
-  // reading byte_size bytes could run past the APInt's backing store and pull
-  // in garbage (an out-of-bounds read). Extend the value so its storage always
-  // covers the full read, preserving the sign so that negative values keep
-  // their value in the wider destination.
+  // Preserve the sign when assigning a negative value to a wider integer.
   llvm::APInt sized_value = value;
-  if (sized_value.getBitWidth() < byte_size * CHAR_BIT)
+  if (!val_type.IsBoolean() && sized_value.getBitWidth() < byte_size * CHAR_BIT)
     sized_value = sized_value.sext(byte_size * CHAR_BIT);
 
   Status error;
-  lldb::DataExtractorSP data_sp = std::make_shared<DataExtractor>(
-      reinterpret_cast<const void *>(sized_value.getRawData()), byte_size,
-      target->GetArchitecture().GetByteOrder(),
-      static_cast<uint8_t>(target->GetArchitecture().GetAddressByteSize()));
-  SetData(*data_sp, error);
+  SetScalarData(Scalar(std::move(sized_value)), byte_size, error);
   return error.takeError();
 }
 
@@ -1794,54 +1790,9 @@ bool ValueObject::SetValueFromCString(const char *value_str, Status &error) {
     // value.
     Scalar new_scalar;
     error = new_scalar.SetValueFromCString(value_str, encoding, byte_size);
-    if (error.Success()) {
-      switch (value_type) {
-      case Value::ValueType::LoadAddress: {
-        // If it is a load address, then the scalar value is the storage
-        // location of the data, and we have to shove this value down to that
-        // load location.
-        ExecutionContext exe_ctx(GetExecutionContextRef());
-        Process *process = exe_ctx.GetProcessPtr();
-        if (process) {
-          addr_t target_addr =
-              m_value.GetScalar().ULongLong(LLDB_INVALID_ADDRESS);
-          size_t bytes_written = process->WriteScalarToMemory(
-              target_addr, new_scalar, byte_size, error);
-          if (!error.Success())
-            return false;
-          if (bytes_written != byte_size) {
-            error = Status::FromErrorString("unable to write value to memory");
-            return false;
-          }
-        }
-      } break;
-      case Value::ValueType::HostAddress: {
-        // If it is a host address, then we stuff the scalar as a DataBuffer
-        // into the Value's data.
-        DataExtractor new_data;
-        new_data.SetByteOrder(m_data.GetByteOrder());
-
-        DataBufferSP buffer_sp(new DataBufferHeap(byte_size, 0));
-        m_data.SetData(buffer_sp, 0);
-        bool success = new_scalar.GetData(new_data);
-        if (success) {
-          new_data.CopyByteOrderedData(
-              0, byte_size, const_cast<uint8_t *>(m_data.GetDataStart()),
-              byte_size, m_data.GetByteOrder());
-        }
-        m_value.GetScalar() = (uintptr_t)m_data.GetDataStart();
-
-      } break;
-      case Value::ValueType::Invalid:
-        error = Status::FromErrorString("invalid location");
-        return false;
-      case Value::ValueType::FileAddress:
-      case Value::ValueType::Scalar:
-        break;
-      }
-    } else {
+    if (error.Fail())
       return false;
-    }
+    return SetScalarData(new_scalar, byte_size, error);
   } else {
     // We don't support setting things bigger than a scalar at present.
     error = Status::FromErrorString("unable to write aggregate data type");

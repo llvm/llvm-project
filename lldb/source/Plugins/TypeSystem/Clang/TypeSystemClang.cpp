@@ -6669,6 +6669,8 @@ llvm::Expected<ChildTypeInfo> TypeSystemClang::GetChildAtIndex(
         // Print the member type if requested
         // Print the member name and equal sign
         child.name.assign(field->getNameAsString());
+        if (auto metadata = GetMetadata(*field))
+          child.storage_order = metadata->GetStorageOrder();
 
         // Figure out the type byte size (field_type_info.first) and
         // alignment (field_type_info.second) from the AST context.

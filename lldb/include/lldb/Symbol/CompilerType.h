@@ -591,6 +591,8 @@ struct ChildTypeInfo {
   uint32_t bitfield_bit_offset = 0;
   bool is_base_class = false;
   bool is_deref_of_parent = false;
+  /// Explicit byte order of the field in memory, if specified.
+  lldb::ByteOrder storage_order = lldb::eByteOrderInvalid;
   uint64_t language_flags = 0;
 };
 

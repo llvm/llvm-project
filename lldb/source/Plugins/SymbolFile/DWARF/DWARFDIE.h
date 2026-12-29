@@ -43,6 +43,9 @@ public:
   // Resolve a type by UID using this DIE's DWARF file
   Type *ResolveTypeUID(const DWARFDIE &die) const;
 
+  /// Look up an unsigned attribute through typedefs and type qualifiers.
+  std::optional<uint64_t> GetUnsignedTypeAttribute(dw_attr_t attr) const;
+
   // Functions for obtaining DIE relations and references
 
   DWARFDIE
