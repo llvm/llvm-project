@@ -250,7 +250,7 @@ void MCStreamer::emitDwarfLocDirective(unsigned FileNo, unsigned Line,
                                        unsigned Isa, unsigned Discriminator,
                                        StringRef FileName, StringRef Comment) {
   getContext().setCurrentDwarfLoc(FileNo, Line, Column, Flags, Isa,
-                                  Discriminator);
+                                  Discriminator, getCurrentSectionOnly());
 }
 
 void MCStreamer::emitDwarfLocLabelDirective(SMLoc Loc, StringRef Name) {
