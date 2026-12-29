@@ -78,6 +78,7 @@ libc_support_library(
         "//libc/src/__support/CPP:array",
         "//libc/src/__support/CPP:iterator",
         "//libc/src/__support/CPP:type_traits",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/string/memory_utils",
     ],
@@ -91,6 +92,7 @@ libc_support_library(
         "//libc/hdr/func:free",
         "//libc/hdr/func:malloc",
         "//libc/hdr/func:realloc",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
     ],
 )
@@ -253,6 +255,7 @@ libc_support_library(
         "//libc/src/__support/CPP:span",
         "//libc/src/__support/CPP:string_view",
         "//libc/src/__support/CPP:type_traits",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
     ],
 )
@@ -428,6 +431,16 @@ libc_support_library(
     deps = [
         "//libc/hdr:errno_macros",
         "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+    ],
+)
+
+libc_support_library(
+    name = "bytes",
+    hdrs = ["bytes.h"],
+    deps = [
+        "//libc/hdr:stdint_proxy",
+        "//libc/src/__support/CPP:bit",
         "//libc/src/__support/macros:config",
     ],
 )

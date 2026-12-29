@@ -6,8 +6,8 @@
 ; the member is not emitted, the Static Member Declaration operand cannot be
 ; resolved, and the whole DebugGlobalVariable is skipped.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: OpExtInst {{.*}} [[EXT]] DebugCompilationUnit
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: OpExtInst {{.*}} %[[#EXT]] DebugCompilationUnit
 ; CHECK-NOT: DebugTypeMember
 ; CHECK-NOT: DebugGlobalVariable
 

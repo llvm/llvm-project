@@ -94,6 +94,7 @@ def cabs : TargetLibCall< "cabs", ? /* Checked manually. */>;
 // CHECK-NEXT:   LDbl,
 // CHECK-NEXT:   Floating,
 // CHECK-NEXT:   Ptr,
+// CHECK-NEXT:   FuncPtr,
 // CHECK-NEXT:   Struct,
 // CHECK-NEXT:   Ellip,
 // CHECK-NEXT:   Same,

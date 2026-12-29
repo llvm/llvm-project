@@ -21,6 +21,10 @@
 #include <optional>
 #include <random>
 
+namespace llvm {
+class VAArgInst;
+} // namespace llvm
+
 namespace llvm::ubi {
 
 enum class MemInitKind {
@@ -115,10 +119,6 @@ class MemoryObject : public RefCountedBase<MemoryObject> {
   bool IsIRGlobalValue = false;
   bool IsInaccessible = false;
 
-  // Tagged provenances related to this memory object.
-  // It is used to erasing the tags after the memory object is freed.
-  SmallVector<APInt> AssociatedTags;
-
   friend class Context;
 
 public:
@@ -160,6 +160,8 @@ public:
   LLVM_ABI bool isHeapAllocated() const;
 };
 
+class ExecutorBase;
+
 /// An interface for handling events and managing outputs during interpretation.
 /// If the handler returns false from any of the methods, the interpreter will
 /// stop execution immediately.
@@ -175,17 +177,45 @@ public:
   virtual void onImmediateUB(StringRef Msg) {}
   virtual bool onBBJump(Instruction &I, BasicBlock &To) { return true; }
   virtual bool onFunctionEntry(Function &F, ArrayRef<AnyValue> Args,
-                               CallBase *CallSite) {
+                               CallBase *CallSite, ExecutorBase &Exec) {
     return true;
   }
-  virtual bool onFunctionExit(Function &F, const AnyValue &RetVal) {
+  virtual bool onFunctionExit(Function &F, const AnyValue &RetVal,
+                              ExecutorBase &Exec) {
     return true;
   }
   virtual void onProgramExit(const ProgramExitInfo &ExitInfo) {}
+
   virtual bool onPrint(StringRef Msg) {
     outs() << Msg;
     outs().flush();
     return true;
+  }
+
+  /// Called when a call to an external function is about to be executed.
+  /// \p Callee is the callee declaration, including one resolved from an
+  /// indirect call. Return std::nullopt to fall back to the built-in
+  /// libcall handling.
+  virtual std::optional<AnyValue> onExternalCall(Function &Callee, CallBase &CB,
+                                                 ArrayRef<AnyValue> Args,
+                                                 ExecutorBase &Exec) {
+    return std::nullopt;
+  }
+
+  /// Called when va_arg is about to be executed. Return std::nullopt to fall
+  /// back to `onUnrecognizedInstruction`.
+  virtual std::optional<AnyValue> onVAArg(VAArgInst &I, const AnyValue &VAPtr,
+                                          ExecutorBase &Exec) {
+    return std::nullopt;
+  }
+
+  /// Called when an intrinsic call is not supported by the built-in
+  /// interpreter. Return std::nullopt to fall back to
+  /// `onUnrecognizedInstruction`.
+  virtual std::optional<AnyValue>
+  onUnsupportedIntrinsic(CallBase &CB, ArrayRef<AnyValue> Args,
+                         ExecutorBase &Exec) {
+    return std::nullopt;
   }
 };
 

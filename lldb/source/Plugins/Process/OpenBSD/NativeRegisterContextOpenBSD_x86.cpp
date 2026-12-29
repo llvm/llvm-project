@@ -349,7 +349,7 @@ NativeRegisterContextOpenBSD_x86::ReadRegister(const RegisterInfo *reg_info,
   std::optional<RegSetKind> set = GetSetForNativeRegNum(reg);
   if (!set)
     return Status::FromErrorStringWithFormat(
-        "register \"%s\" is in unrecognized set", reg_info->name);
+        "register \"%s\" is not in any register set", reg_info->name);
 
   Status error = ReadRegisterSet(*set);
   if (error.Fail())
@@ -394,11 +394,17 @@ Status NativeRegisterContextOpenBSD_x86::WriteRegister(
   std::optional<RegSetKind> set = GetSetForNativeRegNum(reg);
   if (!set)
     return Status::FromErrorStringWithFormat(
-        "register \"%s\" is in unrecognized set", reg_info->name);
+        "register \"%s\" is not in any register set", reg_info->name);
 
   Status error = ReadRegisterSet(*set);
   if (error.Fail())
     return error;
+
+  if (reg_value.GetByteSize() != reg_info->byte_size)
+    return Status::FromErrorStringWithFormat(
+        "value for register \"%s\" has the wrong size, expected %" PRIu32
+        ", actual %" PRIu32,
+        reg_info->name, reg_info->byte_size, reg_value.GetByteSize());
 
   if (*set == YMMRegSet) {
     std::optional<YMMSplitPtr> ymm_reg = GetYMMSplitReg(reg);

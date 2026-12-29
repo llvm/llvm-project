@@ -71,7 +71,8 @@ RetainedKnowledge
 llvm::getKnowledgeFromBundle(AssumeInst &Assume,
                              const CallBase::BundleOpInfo &BOI) {
   RetainedKnowledge Result;
-  if (!DebugCounter::shouldExecute(AssumeQueryCounter))
+  LLVMContext &Ctx = Assume.getContext();
+  if (!Ctx.getDebugCounters().shouldExecute(AssumeQueryCounter))
     return Result;
 
   Result.AttrKind = Attribute::getAttrKindFromName(BOI.Tag->getKey());
@@ -140,13 +141,4 @@ llvm::getKnowledgeForValue(const Value *V,
   }
 
   return RetainedKnowledge::none();
-}
-
-RetainedKnowledge llvm::getKnowledgeValidInContext(
-    const Value *V, ArrayRef<Attribute::AttrKind> AttrKinds,
-    AssumptionCache &AC, const Instruction *CtxI, const DominatorTree *DT) {
-  return getKnowledgeForValue(V, AttrKinds, AC,
-                              [&](auto, Instruction *I, auto) {
-                                return isValidAssumeForContext(I, CtxI, DT);
-                              });
 }

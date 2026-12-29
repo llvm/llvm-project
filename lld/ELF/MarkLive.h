@@ -12,7 +12,7 @@
 namespace lld::elf {
 struct Ctx;
 
-template <class ELFT> void markLive(Ctx &);
+void markLive(Ctx &);
 }
 
 #endif // LLD_ELF_MARKLIVE_H

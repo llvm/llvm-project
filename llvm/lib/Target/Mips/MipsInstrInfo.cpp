@@ -618,9 +618,6 @@ bool MipsInstrInfo::SafeInFPUDelaySlot(const MachineInstr &MIInSlot,
   if (MIInSlot.isInlineAsm())
     return false;
 
-  if (HasFPUDelaySlot(MIInSlot))
-    return false;
-
   switch (MIInSlot.getOpcode()) {
   case Mips::BC1F:
   case Mips::BC1FL:
@@ -629,20 +626,30 @@ bool MipsInstrInfo::SafeInFPUDelaySlot(const MachineInstr &MIInSlot,
     return false;
   }
 
+  // Like GNU as, only an access to a register that the FPU instruction writes
+  // is a hazard. Another coprocessor move, for example, is fine as long as it
+  // uses other registers.
   const TargetRegisterInfo &TRI = getRegisterInfo();
-  for (const MachineOperand &Def : FPUMI.defs()) {
-    if (!Def.isReg())
+  for (const MachineOperand &Def : FPUMI.all_defs()) {
+    if (!Def.getReg())
       continue;
 
     for (const MachineOperand &MO : MIInSlot.operands()) {
       if (!MO.isReg() || !MO.getReg())
         continue;
+      if (MO.isImplicit()) {
+        // The implicit operands of a call or return, such as the arguments
+        // or the return value, are not read by the jump itself, and the
+        // delay slot comes before the code that reads them.
+        if (MIInSlot.isCall() || MIInSlot.isReturn() || MIInSlot.isBranch())
+          continue;
+        if (MO.getReg() == Def.getReg())
+          return false;
+        continue;
+      }
       // An explicit operand may only overlap the register written by the FPU
-      // instruction, for example a use of $d1 after a write of $f3. Implicit
-      // operands, such as the return value on a return, only count when they
-      // are the same register.
-      if (MO.isImplicit() ? MO.getReg() == Def.getReg()
-                          : TRI.regsOverlap(MO.getReg(), Def.getReg()))
+      // instruction, for example a use of $d1 after a write of $f3.
+      if (TRI.regsOverlap(MO.getReg(), Def.getReg()))
         return false;
     }
   }

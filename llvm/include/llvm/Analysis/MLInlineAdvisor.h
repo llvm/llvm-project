@@ -75,6 +75,7 @@ protected:
 
 private:
   int64_t getModuleIRSize() const;
+  void updateIRSize(const LazyCallGraph::Node &N);
   std::unique_ptr<InlineAdvice>
   getSkipAdviceIfUnreachableCallsite(CallBase &CB);
   void print(raw_ostream &OS) const override;
@@ -89,6 +90,8 @@ private:
   int64_t NodeCount = 0;
   int64_t EdgeCount = 0;
   int64_t EdgesOfLastSeenNodes = 0;
+  // IR size of each node as of the last onPassEntry or onPassExit.
+  DenseMap<const LazyCallGraph::Node *, int64_t> NodeIRSizes;
   const bool UseIR2Vec;
 
   std::map<const LazyCallGraph::Node *, unsigned> FunctionLevels;

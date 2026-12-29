@@ -174,3 +174,13 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.4, [Addresses, Kernel, Lin
     spirv.Return
   }
 }
+
+// -----
+
+spirv.module Physical64 OpenCL requires #spirv.vce<v1.4, [Addresses, Int64, Kernel, Linkage], []> {
+  spirv.func @ptr_diff(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<f32, CrossWorkgroup>) "None" {
+    // CHECK: spirv.PtrDiff %{{.*}}, %{{.*}} : !spirv.ptr<f32, CrossWorkgroup> -> i64
+    %0 = spirv.PtrDiff %arg0, %arg1 : !spirv.ptr<f32, CrossWorkgroup> -> i64
+    spirv.Return
+  }
+}

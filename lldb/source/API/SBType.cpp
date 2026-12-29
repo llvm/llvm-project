@@ -423,8 +423,8 @@ SBValue SBTypeStaticField::GetConstantValue(lldb::SBTarget target) {
   DataExtractor data;
   value.GetData(data);
   auto value_obj_sp = ValueObjectConstResult::Create(
-      target.GetSP().get(), m_opaque_up->GetType(),
-      m_opaque_up->GetName().GetString(), data);
+      target.GetSP().get(), m_opaque_up->GetType(), m_opaque_up->GetName(),
+      data);
   return SBValue(std::move(value_obj_sp));
 }
 
@@ -560,10 +560,10 @@ SBTypeEnumMemberList SBType::GetEnumMembers() {
     if (this_type.IsValid()) {
       this_type.ForEachEnumerator(
           [&sb_enum_member_list](const CompilerType &integer_type,
-                                 ConstString name,
+                                 llvm::StringRef name,
                                  const llvm::APSInt &value) -> bool {
             SBTypeEnumMember enum_member(std::make_shared<TypeEnumMemberImpl>(
-                std::make_shared<TypeImpl>(integer_type), name, value));
+                std::make_shared<TypeImpl>(integer_type), name.str(), value));
             sb_enum_member_list.Append(enum_member);
             return true; // Keep iterating
           });
@@ -585,14 +585,10 @@ SBTypeMember SBType::GetFieldAtIndex(uint32_t idx) {
       std::string name_sstr;
       CompilerType field_type(this_type.GetFieldAtIndex(
           idx, name_sstr, &bit_offset, &bitfield_bit_size, &is_bitfield));
-      if (field_type.IsValid()) {
-        ConstString name;
-        if (!name_sstr.empty())
-          name.SetCString(name_sstr.c_str());
+      if (field_type.IsValid())
         sb_type_member.reset(new TypeMemberImpl(
-            std::make_shared<TypeImpl>(field_type), bit_offset, name,
-            bitfield_bit_size, is_bitfield));
-      }
+            std::make_shared<TypeImpl>(field_type), bit_offset,
+            std::move(name_sstr), bitfield_bit_size, is_bitfield));
     }
   }
   return sb_type_member;
@@ -837,7 +833,7 @@ const char *SBTypeMember::GetName() {
   LLDB_INSTRUMENT_VA(this);
 
   if (m_opaque_up)
-    return StringPool::GetSystemPool().Intern(m_opaque_up->GetName());
+    return StringPool::GetSystemPool().InternNonEmpty(m_opaque_up->GetName());
   return nullptr;
 }
 
@@ -893,7 +889,6 @@ bool SBTypeMember::GetDescription(lldb::SBStream &description,
     const uint32_t bit_offset = m_opaque_up->GetBitOffset();
     const uint32_t byte_offset = bit_offset / 8u;
     const uint32_t byte_bit_offset = bit_offset % 8u;
-    const char *name = m_opaque_up->GetName().GetCString();
     if (byte_bit_offset)
       strm.Printf("+%u + %u bits: (", byte_offset, byte_bit_offset);
     else
@@ -903,7 +898,7 @@ bool SBTypeMember::GetDescription(lldb::SBStream &description,
     if (type_impl_sp)
       type_impl_sp->GetDescription(strm, description_level);
 
-    strm.Printf(") %s", name);
+    strm << ") " << m_opaque_up->GetName();
     if (m_opaque_up->GetIsBitfield()) {
       const uint32_t bitfield_bit_size = m_opaque_up->GetBitfieldBitSize();
       strm.Printf(" : %u", bitfield_bit_size);
@@ -958,7 +953,7 @@ const char *SBTypeMemberFunction::GetName() {
   LLDB_INSTRUMENT_VA(this);
 
   if (m_opaque_sp)
-    return StringPool::GetSystemPool().Intern(m_opaque_sp->GetName());
+    return StringPool::GetSystemPool().InternNonEmpty(m_opaque_sp->GetName());
   return nullptr;
 }
 
@@ -968,8 +963,8 @@ const char *SBTypeMemberFunction::GetDemangledName() {
   if (!m_opaque_sp)
     return nullptr;
 
-  ConstString mangled_str = m_opaque_sp->GetMangledName();
-  if (!mangled_str)
+  std::string mangled_str = m_opaque_sp->GetMangledName();
+  if (mangled_str.empty())
     return nullptr;
 
   Mangled mangled(mangled_str);

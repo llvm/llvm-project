@@ -70,6 +70,7 @@ foreach I = 0-3 in
   def FCC#I : SparcCtrlReg<I, "fcc"#I>;
 
 def FSR  : SparcCtrlReg<0, "fsr">; // Floating-point state register.
+def EFSR : SparcCtrlReg<0, "efsr">; // The entire %fsr, for ldx.
 def FQ   : SparcCtrlReg<0, "fq">;  // Floating-point deferred-trap queue.
 def CPSR : SparcCtrlReg<0, "csr">; // Co-processor state register.
 def CPQ  : SparcCtrlReg<0, "cq">;  // Co-processor queue.
@@ -363,6 +364,10 @@ def IntPair : RegisterClass<"SP", [v2i32], 64,
 // to be a sub-class of IntRegs. That works out because requiring a 64-bit
 // spill slot is a stricter constraint than only requiring a 32-bit spill slot.
 def I64Regs : RegisterClass<"SP", [i64], 64, (add IntRegs)>;
+
+// Indirect tail call targets. The epilogue of a leaf procedure uses %g1.
+def TailCallRegs : RegisterClass<"SP", [i32, i64], 32, (sub IntRegs, G1)>;
+def TailCallI64Regs : RegisterClass<"SP", [i64], 64, (sub I64Regs, G1)>;
 
 // Global and out registers. Under the V8+ ABI these are the only integer
 // registers whose upper 32 bits are preserved (window spills of %l/%i

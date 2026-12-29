@@ -11,11 +11,12 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
-#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/StringMap.h"
+#include "llvm/ADT/StringRef.h"
 
-#include "lldb/Utility/ConstString.h"
 #include "lldb/ValueObject/ValueObject.h"
 #include "lldb/lldb-public.h"
 #include "llvm/Support/ExtensibleRTTI.h"
@@ -37,7 +38,7 @@ public:
     return GetValueObject()->GetByteSize();
   }
 
-  ConstString GetName() { return ConstString(m_frozen_sp->GetName()); }
+  llvm::StringRef GetName() { return m_frozen_sp->GetName(); }
 
   lldb::ValueObjectSP GetValueObject() {
     lldb::ValueObjectSP dyn_sp =
@@ -193,25 +194,13 @@ public:
   /// \return
   ///     The variable requested, or nullptr if that variable is not in the
   ///     list.
-  lldb::ExpressionVariableSP GetVariable(ConstString name) {
-    lldb::ExpressionVariableSP var_sp;
-    for (size_t index = 0, size = GetSize(); index < size; ++index) {
-      var_sp = GetVariableAtIndex(index);
-      if (var_sp->GetName() == name)
-        return var_sp;
-    }
-    var_sp.reset();
-    return var_sp;
-  }
-
   lldb::ExpressionVariableSP GetVariable(llvm::StringRef name) {
     if (name.empty())
       return nullptr;
 
     for (size_t index = 0, size = GetSize(); index < size; ++index) {
       auto var_sp = GetVariableAtIndex(index);
-      llvm::StringRef var_name_str = var_sp->GetName().GetStringRef();
-      if (var_name_str == name)
+      if (var_sp->GetName() == name)
         return var_sp;
     }
     return nullptr;
@@ -250,21 +239,20 @@ public:
   CreatePersistentVariable(const lldb::ValueObjectSP &valobj_sp) = 0;
 
   virtual lldb::ExpressionVariableSP
-  CreatePersistentVariable(ExecutionContextScope *exe_scope,
-                           ConstString name, const CompilerType &type,
-                           lldb::ByteOrder byte_order,
+  CreatePersistentVariable(ExecutionContextScope *exe_scope, std::string name,
+                           const CompilerType &type, lldb::ByteOrder byte_order,
                            uint32_t addr_byte_size) = 0;
 
   /// Return a new persistent variable name with the specified prefix.
-  virtual ConstString GetNextPersistentVariableName(bool is_error = false) = 0;
+  virtual std::string GetNextPersistentVariableName(bool is_error = false) = 0;
 
   virtual void
   RemovePersistentVariable(lldb::ExpressionVariableSP variable) = 0;
 
   virtual std::optional<CompilerType>
-  GetCompilerTypeFromPersistentDecl(ConstString type_name) = 0;
+  GetCompilerTypeFromPersistentDecl(llvm::StringRef type_name) = 0;
 
-  virtual lldb::addr_t LookupSymbol(ConstString name);
+  virtual lldb::addr_t LookupSymbol(llvm::StringRef name);
 
   void RegisterExecutionUnit(lldb::IRExecutionUnitSP &execution_unit_sp);
 
@@ -277,7 +265,7 @@ private:
   ExecutionUnitSet
       m_execution_units; ///< The execution units that contain valuable symbols.
 
-  typedef llvm::DenseMap<const char *, lldb::addr_t> SymbolMap;
+  typedef llvm::StringMap<lldb::addr_t> SymbolMap;
   SymbolMap
       m_symbol_map; ///< The addresses of the symbols in m_execution_units.
 };

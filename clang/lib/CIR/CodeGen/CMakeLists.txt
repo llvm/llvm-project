@@ -69,10 +69,6 @@ add_clang_library(clangCIR
   PRECOMPILE_HEADERS
   [["pch.h"]]
 
-  DEPENDS
-  MLIRCIR
-  mlir-headers
-
   LINK_LIBS
   clangAST
   clangBasic
@@ -83,6 +79,7 @@ add_clang_library(clangCIR
   CIROpenMPSupport
   MLIRArithDialect
   MLIRCIR
+  MLIRCIRAnalysis
   MLIRCIRInterfaces
   MLIRDLTIDialect
   MLIRLLVMDialect
