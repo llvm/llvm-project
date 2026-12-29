@@ -30,7 +30,6 @@
 
 namespace mlir {
 namespace acc {
-
 /// Returns the symbol name of the function \p op belongs to, or of \p op itself
 /// when it is a function.
 StringRef getParentFunctionName(Operation *op);

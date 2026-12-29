@@ -10,7 +10,6 @@
 #define MLIR_DIALECT_OPENACC_OPENACCUTILS_H_
 
 #include "mlir/Dialect/OpenACC/OpenACC.h"
-#include "mlir/IR/Location.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinOps.h"
@@ -28,7 +27,6 @@ namespace mlir {
 class DominanceInfo;
 class PostDominanceInfo;
 namespace acc {
-
 /// Unfuses fused locations, returning the last sub-location.
 Location unfuseLoc(Location loc);
 
