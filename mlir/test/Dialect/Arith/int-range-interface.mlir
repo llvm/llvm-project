@@ -1161,3 +1161,66 @@ func.func @signed_for_int_min_ub(%lb: i32) {
   }
   return
 }
+
+// The largest reachable IV is 12, even though the upper bound is 16.
+// CHECK-LABEL: func @parallel_step
+func.func @parallel_step() {
+  %c0 = arith.constant 0 : index
+  %c4 = arith.constant 4 : index
+  %c16 = arith.constant 16 : index
+  scf.parallel (%iv) = (%c0) to (%c16) step (%c4) {
+    // CHECK: test.reflect_bounds <umin = 0 : index, umax = 12 : index, smin = 0 : index, smax = 12 : index>
+    %r = test.reflect_bounds %iv : index
+    "use"(%r) : (index) -> ()
+  }
+  return
+}
+
+// The distance from -127 to 122 exceeds the signed range of i8.
+// CHECK-LABEL: func @signed_step
+func.func @signed_step() {
+  %lb = arith.constant -127 : i8
+  %ub = arith.constant 123 : i8
+  %step = arith.constant 6 : i8
+  scf.for %iv = %lb to %ub step %step : i8 {
+    // CHECK: test.reflect_bounds <umin = 0 : ui8, umax = 255 : ui8, smin = -127 : si8, smax = 119 : si8>
+    %r = test.reflect_bounds %iv : i8
+    "use"(%r) : (i8) -> ()
+  }
+  return
+}
+
+// Both bounds have the high bit set. The loop visits 201, 208 and 215.
+// CHECK-LABEL: func @unsigned_step
+func.func @unsigned_step() {
+  %lb = arith.constant 201 : i8
+  %ub = arith.constant 219 : i8
+  %step = arith.constant 7 : i8
+  scf.for unsigned %iv = %lb to %ub step %step : i8 {
+    // CHECK: test.reflect_bounds <umin = 201 : ui8, umax = 215 : ui8, smin = -55 : si8, smax = -41 : si8>
+    %r = test.reflect_bounds %iv : i8
+    "use"(%r) : (i8) -> ()
+  }
+  return
+}
+
+// Both loops can reach 15. The first can start at 3 and the second can step by 1.
+// CHECK-LABEL: func @variable_start_or_step
+func.func @variable_start_or_step(%x: i32, %step: i32) {
+  %zero = arith.constant 0 : i32
+  %three = arith.constant 3 : i32
+  %four = arith.constant 4 : i32
+  %ub = arith.constant 16 : i32
+  %lb = arith.andi %x, %three : i32
+  scf.for %iv = %lb to %ub step %four : i32 {
+    // CHECK: test.reflect_bounds <umin = 0 : ui32, umax = 15 : ui32, smin = 0 : si32, smax = 15 : si32>
+    %r = test.reflect_bounds %iv : i32
+    "use"(%r) : (i32) -> ()
+  }
+  scf.for %iv = %zero to %ub step %step : i32 {
+    // CHECK: test.reflect_bounds <umin = 0 : ui32, umax = 15 : ui32, smin = 0 : si32, smax = 15 : si32>
+    %r = test.reflect_bounds %iv : i32
+    "use"(%r) : (i32) -> ()
+  }
+  return
+}
