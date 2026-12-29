@@ -3,7 +3,9 @@
 gpu.module @load_store_check {
     // CHECK-LABEL: @load_store(
     // CHECK-SAME: %[[SRC:.*]]: memref<512xf32, 1>, %[[DST:.*]]: memref<256xf32, 1>
-    gpu.func @load_store(%src: memref<512xf32, 1>, %dst: memref<256xf32, 1>) kernel {
+    gpu.func @load_store(%src: memref<512xf32, 1>, %dst: memref<256xf32, 1>,
+                         %src_i8: memref<64xi8, strided<[1], offset: 1>>,
+                         %dst_i8: memref<64xi8>) kernel {
         // CHECK: %[[C512:.*]] = arith.constant 512 : i64
         // CHECK: %[[C384:.*]] = arith.constant 384 : i64
 
@@ -31,6 +33,16 @@ gpu.module @load_store_check {
         // CHECK-SAME: : (!llvm.ptr<1>, vector<2xi32>)
         xegpu.store_nd %loaded, %dst_tdesc[128] <{l1_hint = #xegpu.cache_hint<write_back>, l2_hint = #xegpu.cache_hint<uncached>}>
             : vector<2xf32>, !xegpu.tensor_desc<32xf32, #xegpu.block_tdesc_attr<memory_space = global>>
+
+        // A rank-1 descriptor is a plain address, so its static memref offset
+        // is not checked alone. Here the memref offset of 1 byte plus the
+        // access offset of 3 bytes gives an aligned address.
+        // CHECK: %[[I8_LOAD:.*]] = xevm.blockload %{{.*}} : (!llvm.ptr<1>) -> vector<2xi8>
+        // CHECK: vector.store %[[I8_LOAD]]
+        %i8_tdesc = xegpu.create_nd_tdesc %src_i8 : memref<64xi8, strided<[1], offset: 1>> -> !xegpu.tensor_desc<32xi8>
+        %i8_loaded = xegpu.load_nd %i8_tdesc[3] : !xegpu.tensor_desc<32xi8> -> vector<2xi8>
+        %c0 = arith.constant 0 : index
+        vector.store %i8_loaded, %dst_i8[%c0] : memref<64xi8>, vector<2xi8>
         gpu.return
     }
 }
