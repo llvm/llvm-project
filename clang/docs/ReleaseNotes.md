@@ -1113,6 +1113,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `S::f(...)` naming static member functions, are now ordered by the quality of
   their argument conversions, as candidates for free functions already were.
 
+- `-Wnrvo` no longer warns in immediate functions, including `consteval`
+  functions and immediate-escalating functions such as lambdas and `constexpr` function templates that call a `consteval` function (#GH250992)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping

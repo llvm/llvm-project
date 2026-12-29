@@ -129,4 +129,19 @@ namespace GH250992 {
     return y; // no warning
   };
   constexpr Lit use5 = escalated_lambda(true);
+
+  template <typename T> constexpr T not_escalated(bool b) {
+    T x(1), y(2);
+    (void)id(1);
+    if (b)
+      return x; // expected-warning{{not eliding copy on return}}
+    return y; // expected-warning{{not eliding copy on return}}
+  }
+  Lit use6 = not_escalated<Lit>(true); // expected-note{{in instantiation of function template specialization}}
+  auto not_escalated_lambda = [](bool b) -> Lit {
+    Lit x(1), y(2);
+    if (b)
+      return x; // expected-warning{{not eliding copy on return}}
+    return y; // expected-warning{{not eliding copy on return}}
+  };
 } // namespace GH250992
