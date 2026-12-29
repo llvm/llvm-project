@@ -3083,9 +3083,10 @@ def err_invalid_consteval_call_result : Error<
   "call to %select{immediate|consteval}1 function %q0 produces a "
   "consteval-only value outside of an immediate function context">;
 def err_invalid_immediate_object_use : Error<
-  "cannot use %select{variable|template parameter object|template parameter}0 "
-  "%1 holding a consteval-only value outside of an immediate function "
-  "context">;
+  "cannot use %enum_select<ImmediateObjectUseKind>{%Variable{variable}|"
+  "%TemplateParamObject{template parameter object}|"
+  "%TemplateParam{template parameter}}0 %1 holding a consteval-only value "
+  "outside of an immediate function context">;
 def err_invalid_reflection_use : Error<
   "reflection cannot be used outside of an immediate function context">;
 def err_non_constexpr_var_consteval_only_value : Error<

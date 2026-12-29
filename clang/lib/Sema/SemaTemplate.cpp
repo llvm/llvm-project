@@ -786,14 +786,9 @@ Sema::BuildSubstNonTypeTemplateParmExpr(Decl *AssociatedDecl, unsigned Index,
       return ExprError();
     Replacement = result.get();
   }
-  auto *E = new (SemaRef.Context) SubstNonTypeTemplateParmExpr(
+  return new (SemaRef.Context) SubstNonTypeTemplateParmExpr(
       Replacement->getType(), Replacement->getValueKind(), Loc, Replacement,
       AssociatedDecl, ParamType, Index, PackIndex, Final);
-  if (Arg.getKind() == TemplateArgument::StructuralValue &&
-      isImmediateEscalatingContext() &&
-      Arg.getAsStructuralValue().isConstevalOnly())
-    ExprEvalContexts.back().ReferenceToConsteval.insert(E);
-  return E;
 }
 
 bool Sema::DiagnoseUninstantiableTemplate(SourceLocation PointOfInstantiation,

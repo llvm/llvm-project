@@ -19441,11 +19441,12 @@ static void diagnoseInvalidImmediateConstantExpr(Sema &SemaRef, Expr *E) {
   } else if (const auto *TPO =
                  dyn_cast_if_present<TemplateParamObjectDecl>(D)) {
     SemaRef.Diag(E->getBeginLoc(), diag::err_invalid_immediate_object_use)
-        << /*template parameter object*/ 1 << TPO << E->getSourceRange();
+        << diag::ImmediateObjectUseKind::TemplateParamObject << TPO
+        << E->getSourceRange();
     noteConstevalOnlyValue(SemaRef, TPO->getValue(), E->getBeginLoc());
   } else if (D) {
     SemaRef.Diag(E->getBeginLoc(), diag::err_invalid_immediate_object_use)
-        << /*variable*/ 0 << D << E->getSourceRange();
+        << diag::ImmediateObjectUseKind::Variable << D << E->getSourceRange();
     const VarDecl *Def = cast<VarDecl>(D)->getInitializingDeclaration();
     SemaRef.Diag(Def->getLocation(), diag::note_declared_at);
     // The value of a deserialized variable may not be computed yet.
@@ -19453,7 +19454,7 @@ static void diagnoseInvalidImmediateConstantExpr(Sema &SemaRef, Expr *E) {
       noteConstevalOnlyValue(SemaRef, *Value, Def->getLocation());
   } else if (auto *Subst = dyn_cast<SubstNonTypeTemplateParmExpr>(E)) {
     SemaRef.Diag(E->getBeginLoc(), diag::err_invalid_immediate_object_use)
-        << /*template parameter*/ 2 << Subst->getParameter()
+        << diag::ImmediateObjectUseKind::TemplateParam << Subst->getParameter()
         << E->getSourceRange();
     noteConstevalOnlyValue(
         SemaRef,

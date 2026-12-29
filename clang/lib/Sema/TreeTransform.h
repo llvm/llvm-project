@@ -17381,10 +17381,15 @@ ExprResult TreeTransform<Derived>::TransformSubstNonTypeTemplateParmPackExpr(
 
   TemplateArgument Pack = E->getArgumentPack();
   TemplateArgument Arg = SemaRef.getPackSubstitutedTemplateArgument(Pack);
-  return getDerived().RebuildSubstNonTypeTemplateParmExpr(
+  ExprResult Result = getDerived().RebuildSubstNonTypeTemplateParmExpr(
       E->getAssociatedDecl(), E->getParameterPack()->getPosition(),
       E->getParameterPack()->getType(), E->getParameterPackLocation(), Arg,
       SemaRef.getPackIndex(Pack), E->getFinal());
+  if (Result.isUsable() && Arg.getKind() == TemplateArgument::StructuralValue &&
+      SemaRef.isImmediateEscalatingContext() &&
+      Arg.getAsStructuralValue().isConstevalOnly())
+    SemaRef.ExprEvalContexts.back().ReferenceToConsteval.insert(Result.get());
+  return Result;
 }
 
 template <typename Derived>
