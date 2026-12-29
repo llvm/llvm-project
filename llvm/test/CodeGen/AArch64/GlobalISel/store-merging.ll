@@ -173,9 +173,9 @@ define void @test_alias_4xs16(ptr %ptr, ptr %ptr2) {
 ; CHECK-NEXT:    mov w8, #4 ; =0x4
 ; CHECK-NEXT:    mov w9, #9 ; =0x9
 ; CHECK-NEXT:    movk w8, #5, lsl #16
-; CHECK-NEXT:    strh w9, [x0, #4]
 ; CHECK-NEXT:    str w8, [x0]
 ; CHECK-NEXT:    mov w8, #14 ; =0xe
+; CHECK-NEXT:    strh w9, [x0, #4]
 ; CHECK-NEXT:    strh wzr, [x1]
 ; CHECK-NEXT:    strh w8, [x0, #6]
 ; CHECK-NEXT:    ret

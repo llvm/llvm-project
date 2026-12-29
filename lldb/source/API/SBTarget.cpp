@@ -1700,11 +1700,7 @@ const char *SBTarget::GetTriple() {
 
   if (TargetSP target_sp = GetSP()) {
     const std::string &triple = target_sp->GetArchitecture().GetTriple().str();
-    // Unique the string so we don't run into ownership issues since the const
-    // strings put the string into the string pool once and the strings never
-    // comes out
-    ConstString const_triple(triple);
-    return const_triple.GetCString();
+    return GetDebuggerStringPool(*target_sp).Intern(triple);
   }
   return nullptr;
 }
@@ -1715,9 +1711,7 @@ const char *SBTarget::GetArchName() const {
   if (TargetSP target_sp = GetSP()) {
     llvm::StringRef arch_name =
         target_sp->GetArchitecture().GetTriple().getArchName();
-    ConstString const_arch_name(arch_name);
-
-    return const_arch_name.GetCString();
+    return GetDebuggerStringPool(*target_sp).Intern(arch_name);
   }
   return nullptr;
 }
@@ -1726,8 +1720,7 @@ const char *SBTarget::GetABIName() {
   LLDB_INSTRUMENT_VA(this);
 
   if (TargetSP target_sp = GetSP()) {
-    ConstString const_name(target_sp->GetABIName());
-    return const_name.GetCString();
+    return GetDebuggerStringPool(*target_sp).Intern(target_sp->GetABIName());
   }
   return nullptr;
 }
@@ -1951,9 +1944,8 @@ lldb::SBType SBTarget::FindExpressionTypeForLanguage(
     return {};
   }
 
-  ConstString const_typename(typename_cstr);
   std::optional<CompilerType> type_op =
-      persistent->GetCompilerTypeFromPersistentDecl(const_typename);
+      persistent->GetCompilerTypeFromPersistentDecl(typename_cstr);
   if (type_op && (*type_op)) {
     return SBType(*type_op);
   }
@@ -1995,9 +1987,8 @@ SBTarget::FindExpressionVariableForLanguage(const char *varname_cstr,
             "language: {0} doesn't support expression variables.", language));
   }
 
-  ConstString const_varname(varname_cstr);
   lldb::ExpressionVariableSP expr_var_sp =
-      persistent->GetVariable(const_varname);
+      persistent->GetVariable(varname_cstr);
   if (expr_var_sp)
     return expr_var_sp->GetValueObject();
 
@@ -2032,7 +2023,8 @@ lldb::SBType SBTarget::FindFirstType(const char *typename_cstr) {
 
     // No matches, search for basic typename matches.
     for (auto type_system_sp : target_sp->GetScratchTypeSystems())
-      if (auto type = type_system_sp->GetBuiltinTypeByName(const_typename))
+      if (auto type = type_system_sp->GetBuiltinTypeByName(
+              const_typename.GetStringRef()))
         return SBType(type);
   }
 
@@ -2079,8 +2071,8 @@ lldb::SBTypeList SBTarget::FindTypes(const char *typename_cstr) {
     if (sb_type_list.GetSize() == 0) {
       // No matches, search for basic typename matches
       for (auto type_system_sp : target_sp->GetScratchTypeSystems())
-        if (auto compiler_type =
-                type_system_sp->GetBuiltinTypeByName(const_typename))
+        if (auto compiler_type = type_system_sp->GetBuiltinTypeByName(
+                const_typename.GetStringRef()))
           sb_type_list.Append(SBType(compiler_type));
     }
   }

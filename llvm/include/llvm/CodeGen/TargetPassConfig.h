@@ -335,6 +335,10 @@ public:
   /// verification is enabled.
   void addVerifyPass(const std::string &Banner);
 
+  /// Add the MIR2Vec printers that are enabled. They must run before machine
+  /// functions are freed.
+  void addMIR2VecPrinters();
+
   /// Add a pass to add synthesized debug info to the MIR.
   void addDebugifyPass();
 
@@ -491,9 +495,9 @@ protected:
   virtual FunctionPass *createRegAllocPass(bool Optimized);
 
   /// Add core register allocator passes which do the actual register assignment
-  /// and rewriting. \returns true if any passes were added.
-  virtual bool addRegAssignAndRewriteFast();
-  virtual bool addRegAssignAndRewriteOptimized();
+  /// and rewriting.
+  virtual void addRegAssignAndRewriteFast();
+  virtual void addRegAssignAndRewriteOptimized();
 };
 
 /// TargetPassConfig needs a TargetMachine; the pass registry cannot create one.

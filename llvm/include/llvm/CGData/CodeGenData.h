@@ -123,19 +123,16 @@ class CodeGenData {
   /// Or, it can be mutated with -fcodegen-data-thinlto-two-rounds.
   bool EmitCGData;
 
-  /// This is a singleton instance which is thread-safe. Unlike profile data
-  /// which is largely function-based, codegen data describes the whole module.
-  /// Therefore, this can be initialized once, and can be used across modules
-  /// instead of constructing the same one for each codegen backend.
-  static std::unique_ptr<CodeGenData> Instance;
-  static std::once_flag OnceFlag;
-
   CodeGenData() = default;
 
 public:
   ~CodeGenData() = default;
 
   /// The first call's \p LibraryOptions configure the singleton.
+  /// This is a singleton instance which is thread-safe. Unlike profile data
+  /// which is largely function-based, codegen data describes the whole module.
+  /// Therefore, this can be initialized once, and can be used across modules
+  /// instead of constructing the same one for each codegen backend.
   LLVM_ABI static CodeGenData &
   getInstance(const cl::LibraryOptionsContext &LibraryOptions);
 
@@ -309,6 +306,9 @@ enum CGDataVersion {
   // Version 4 adjusts the structure of stable function merging map for
   // efficient lazy loading support.
   Version4 = 4,
+  // Version 5 serializes the outlined hash tree as a region of per-node blocks
+  // linked by byte offset, so it can be read in place without materializing it.
+  Version5 = 5,
   CurrentVersion = CG_DATA_INDEX_VERSION
 };
 const uint64_t Version = CGDataVersion::CurrentVersion;

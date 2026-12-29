@@ -33,18 +33,10 @@ function(tablegen_internal project ofn)
   # Filter out any empty include items.
   list(REMOVE_ITEM tblgen_includes "")
 
-  # Use depfile instead of globbing arbitrary *.td(s) for Ninja. We force
-  # CMake versions older than v3.30 on Windows to use the fallback behavior
-  # due to a depfile parsing bug on Windows paths in versions prior to 3.30.
-  # https://gitlab.kitware.com/cmake/cmake/-/issues/25943
-  # CMake versions older than v3.23 on other platforms use the fallback
-  # behavior as v3.22 and earlier fail to parse some depfiles that get
-  # generated, and this behavior was fixed in CMake commit
-  # e04a352cca523eba2ac0d60063a3799f5bb1c69e.
+  # Use depfile instead of globbing arbitrary *.td(s). CMP0116 is always NEW
+  # for non-Ninja generators.
   cmake_policy(GET CMP0116 cmp0116_state)
-  if(CMAKE_GENERATOR MATCHES "Ninja" AND cmp0116_state STREQUAL NEW
-     AND NOT (CMAKE_HOST_WIN32 AND CMAKE_VERSION VERSION_LESS 3.30)
-     AND NOT (CMAKE_VERSION VERSION_LESS 3.23))
+  if(NOT CMAKE_GENERATOR MATCHES "Ninja" OR cmp0116_state STREQUAL NEW)
     # CMake emits build targets as relative paths but Ninja doesn't identify
     # absolute path (in *.d) as relative path (in build.ninja). Post CMP0116,
     # CMake handles this discrepancy for us, otherwise we use the fallback
@@ -189,19 +181,36 @@ function(llvm_tablegen ofn)
   set(TABLEGEN_OUTPUT ${TABLEGEN_OUTPUT} PARENT_SCOPE)
 endfunction()
 
-# Creates a target for publicly exporting tablegen dependencies.
-function(add_public_tablegen_target target)
+# Shared body of add_public_tablegen_target and add_private_tablegen_target.
+function(_add_tablegen_target target is_public)
   if(NOT TABLEGEN_OUTPUT)
     message(FATAL_ERROR "Requires tablegen_internal() definitions as TABLEGEN_OUTPUT.")
   endif()
   add_custom_target(${target}
     DEPENDS ${TABLEGEN_OUTPUT})
+  set_target_properties(${target} PROPERTIES
+    LLVM_GENERATED_HEADER_TARGET ${is_public})
   if(LLVM_COMMON_DEPENDS)
     add_dependencies(${target} ${LLVM_COMMON_DEPENDS})
   endif()
   get_subproject_title(subproject_title)
   set_target_properties(${target} PROPERTIES FOLDER "${subproject_title}/Tablegenning")
+endfunction()
+
+# Creates a header-generation target that libraries can publish through DEPENDS.
+function(add_public_tablegen_target target)
+  _add_tablegen_target(${target} TRUE)
   set(LLVM_COMMON_DEPENDS ${LLVM_COMMON_DEPENDS} ${target} PARENT_SCOPE)
+endfunction()
+
+# Creates a generation target for files that only one library's sources
+# include. The library lists it in DEPENDS; it is not published to dependents.
+# Clears TABLEGEN_OUTPUT so that later targets in the directory do not depend
+# on these files. Call it before add_public_tablegen_target in the same
+# TABLEGEN_OUTPUT scope so the private target does not inherit public outputs.
+function(add_private_tablegen_target target)
+  _add_tablegen_target(${target} FALSE)
+  set(TABLEGEN_OUTPUT "" PARENT_SCOPE)
 endfunction()
 
 macro(add_tablegen target project)

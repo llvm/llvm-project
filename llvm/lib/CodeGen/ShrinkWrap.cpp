@@ -56,6 +56,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineDominators.h"
@@ -1036,9 +1037,8 @@ bool ShrinkWrapImpl::isShrinkWrapEnabled(const MachineFunction &MF) {
   switch (getCodeGenOptions(MF).shrink_wrap) {
   case BoolOrDefault::Default:
     return TFI->enableShrinkWrapping(MF) &&
-           // Windows with CFI has some limitations that make it impossible
-           // to use shrink-wrapping.
-           !MF.usesWindowsUnwindInfo() &&
+           (!MF.usesWindowsUnwindInfo() ||
+            TFI->enableWindowsCFIShrinkWrapping(MF)) &&
            // Sanitizers look at the value of the stack at the location
            // of the crash. Since a crash can happen anywhere, the
            // frame must be lowered before anything else happen for the

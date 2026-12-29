@@ -57,11 +57,10 @@ public:
                                    const CGPassBuilderOption &Opts,
                                    PassInstrumentationCallbacks *PIC)
       : CodeGenPassBuilder(TM, Opts, PIC) {
-    // TODO: See the FIXME on RISCVPassConfig::setEnableSinkAndFold in the
-    // legacy pass manager pipeline. There is currently no way to plumb
-    // -riscv-enable-sink-fold through to CGPassBuilderOption::EnableSinkAndFold
-    // from a target-local CodeGenPassBuilder, so this NewPM pipeline always
-    // uses the base class default (disabled).
+    Opt.MISchedPostRA = true;
+    // Mirror RISCVPassConfig, which calls setEnableSinkAndFold with
+    // -riscv-enable-sink-fold.
+    Opt.EnableSinkAndFold = getTM().getCLOpts().enable_sink_fold;
   }
 
 protected:
@@ -83,8 +82,7 @@ protected:
   void addPreRegAlloc(PassManagerWrapper &PMW) override;
   Error addFastRegAlloc(PassManagerWrapper &PMW) override;
   Error addRegAssignAndRewriteFast(PassManagerWrapper &PMW) override;
-  Expected<bool>
-  addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW) override;
+  Error addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW) override;
   void addPostRegAlloc(PassManagerWrapper &PMW) override;
   void addPreSched2(PassManagerWrapper &PMW) override;
   void addPreEmitPass(PassManagerWrapper &PMW) override;
@@ -247,7 +245,7 @@ Error RISCVCodeGenPassBuilder::addRegAssignAndRewriteFast(
   return Base::addRegAssignAndRewriteFast(PMW);
 }
 
-Expected<bool> RISCVCodeGenPassBuilder::addRegAssignAndRewriteOptimized(
+Error RISCVCodeGenPassBuilder::addRegAssignAndRewriteOptimized(
     PassManagerWrapper &PMW) {
   addMachineFunctionPass(RAGreedyPass({onlyAllocateRVVReg, "rvv"}), PMW);
   addMachineFunctionPass(VirtRegRewriterPass(false), PMW);

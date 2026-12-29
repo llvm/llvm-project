@@ -365,15 +365,8 @@ namespace {
 struct ThreadingPath {
   /// Exit value is DFA's exit state for the given path.
   APInt getExitValue() const { return ExitVal; }
-  void setExitValue(const ConstantInt *V) {
-    ExitVal = V->getValue();
-    IsExitValSet = true;
-  }
-  void setExitValue(const APInt &V) {
-    ExitVal = V;
-    IsExitValSet = true;
-  }
-  bool isExitValueSet() const { return IsExitValSet; }
+  void setExitValue(const ConstantInt *V) { ExitVal = V->getValue(); }
+  void setExitValue(const APInt &V) { ExitVal = V; }
 
   /// Determinator is the basic block that determines the next state of the DFA.
   const BasicBlock *getDeterminatorBB() const { return DBB; }
@@ -396,7 +389,6 @@ private:
   PathType Path;
   APInt ExitVal;
   const BasicBlock *DBB = nullptr;
-  bool IsExitValSet = false;
 };
 
 #ifndef NDEBUG
@@ -754,6 +746,31 @@ private:
           continue;
 
         Stack.push_back(IncomingPhi);
+      }
+    }
+
+    // A block cannot be a determinator if another state is live through it.
+    // Check all collected state phis to find out the conflicting blocks.
+    for (Value *V : SeenValues) {
+      auto *Phi = cast<PHINode>(V);
+      SmallVector<BasicBlock *, 8> Worklist;
+      SmallPtrSet<BasicBlock *, 16> Visited;
+      Visited.insert(Phi->getParent());
+      for (Use &U : Phi->uses()) {
+        auto *UserPhi = dyn_cast<PHINode>(U.getUser());
+        if (UserPhi && SeenValues.contains(UserPhi))
+          Worklist.push_back(UserPhi->getIncomingBlock(U));
+      }
+      if (Phi == FirstDef)
+        Worklist.push_back(SwitchBlock);
+
+      while (!Worklist.empty()) {
+        BasicBlock *BB = Worklist.pop_back_val();
+        if (!Visited.insert(BB).second)
+          continue;
+        if (Res.contains(BB))
+          MultipleDefBBs.insert(BB);
+        llvm::append_range(Worklist, predecessors(BB));
       }
     }
 

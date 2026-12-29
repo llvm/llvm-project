@@ -20,6 +20,7 @@ using ::testing::_;
 using ::testing::AllOf;
 using ::testing::Contains;
 using ::testing::ElementsAre;
+using ::testing::IsEmpty;
 using ::testing::Not;
 using ::testing::Pair;
 using ::testing::UnorderedElementsAre;
@@ -736,6 +737,46 @@ TEST_F(BackgroundIndexTest, UncompilableFiles) {
                 UnorderedElementsAre("unittest:///C.h"));
     EXPECT_THAT(Shard->Sources->lookup("unittest:///C.h"), hadErrors());
   }
+}
+
+TEST_F(BackgroundIndexTest, HeaderIndexedAgainWithoutErrors) {
+  MockFS FS;
+  llvm::StringMap<std::string> Storage;
+  size_t CacheHits = 0;
+  MemoryShardStorage MSS(Storage, CacheHits);
+  OverlayCDB CDB(/*Base=*/nullptr);
+  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
+                      /*Opts=*/{});
+
+  FS.Files[testPath("A.h")] = R"cpp(
+  #ifdef B
+  void fromB();
+  #endif
+  )cpp";
+  FS.Files[testPath("A.cc")] = "#include \"A.h\"\nasdf;";
+  FS.Files[testPath("B.cc")] = "#define B\n#include \"A.h\"";
+
+  auto IndexFile = [&](llvm::StringRef Name) {
+    tooling::CompileCommand Cmd;
+    Cmd.Filename = testPath(Name);
+    Cmd.Directory = testRoot();
+    Cmd.CommandLine = {"clang++", Cmd.Filename};
+    CDB.setCompileCommand(Cmd.Filename, Cmd);
+    return Idx.blockUntilIdleForTest();
+  };
+
+  ASSERT_TRUE(IndexFile("A.cc"));
+  ASSERT_THAT(
+      MSS.loadShard(testPath("A.h"))->Sources->lookup("unittest:///A.h"),
+      hadErrors());
+  EXPECT_THAT(runFuzzyFind(Idx, "fromB"), IsEmpty());
+
+  // A.h has not changed, but it is now part of a main file without errors.
+  ASSERT_TRUE(IndexFile("B.cc"));
+  ASSERT_THAT(
+      MSS.loadShard(testPath("A.h"))->Sources->lookup("unittest:///A.h"),
+      Not(hadErrors()));
+  EXPECT_THAT(runFuzzyFind(Idx, "fromB"), UnorderedElementsAre(named("fromB")));
 }
 
 TEST_F(BackgroundIndexTest, CmdLineHash) {

@@ -17,22 +17,28 @@
 #ifndef LLVM_PROFILEDATA_DATAACCESSPROF_H_
 #define LLVM_PROFILEDATA_DATAACCESSPROF_H_
 
+#include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseMapInfoVariant.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/ProfileData/InstrProf.h"
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/StringSaver.h"
 
 #include <cstdint>
+#include <memory>
 #include <optional>
+#include <string>
 #include <variant>
+#include <vector>
 
 namespace llvm {
+
+class raw_ostream;
 
 namespace memprof {
 
@@ -57,6 +63,9 @@ namespace internal {
 struct SourceLocationRef {
   SourceLocationRef(StringRef FileNameRef, uint32_t Line)
       : FileName(FileNameRef), Line(Line) {}
+  bool operator==(const SourceLocationRef &Other) const {
+    return FileName == Other.FileName && Line == Other.Line;
+  }
   // The filename where the data is located.
   StringRef FileName;
   // The line number in the source code.
@@ -123,15 +132,23 @@ public:
   SmallVector<SourceLocation> Locations;
 };
 
+/// YAML representation of DataAccessProfData.
+struct YamlDataAccessProfData {
+  std::vector<DataAccessProfRecord> Records;
+  std::vector<uint64_t> KnownColdStrHashes;
+  std::vector<std::string> KnownColdSymbols;
+
+  bool isEmpty() const {
+    return Records.empty() && KnownColdStrHashes.empty() &&
+           KnownColdSymbols.empty();
+  }
+};
+
 /// Encapsulates the data access profile data and the methods to operate on
 /// it. This class provides profile look-up, serialization and
 /// deserialization.
 class DataAccessProfData {
 public:
-  // Use MapVector to keep input order of strings for serialization and
-  // deserialization.
-  using StringToIndexMap = llvm::MapVector<StringRef, uint64_t>;
-
   DataAccessProfData() : Saver(Allocator) {}
 
   /// Serialize profile data to the output stream.
@@ -139,10 +156,17 @@ public:
   /// - Serialized strings.
   /// - The encoded hashes.
   /// - Records.
-  LLVM_ABI Error serialize(ProfOStream &OS) const;
+  LLVM_ABI Error serialize(raw_ostream &OS) const;
 
   /// Deserialize this class from the given buffer.
   LLVM_ABI Error deserialize(const unsigned char *&Ptr);
+
+  /// Convert to a sorted YAML representation.
+  LLVM_ABI YamlDataAccessProfData toYaml() const;
+
+  /// Construct a DataAccessProfData instance from its YAML representation.
+  LLVM_ABI static Expected<std::unique_ptr<DataAccessProfData>>
+  fromYaml(const YamlDataAccessProfData &YamlData);
 
   /// Returns a profile record for \p SymbolID, or std::nullopt if there
   /// isn't a record. Internally, this function will canonicalize the symbol
@@ -169,11 +193,16 @@ public:
   /// Add a symbol that's seen in the profiled binary without samples.
   LLVM_ABI Error addKnownSymbolWithoutSamples(SymbolHandleRef SymbolID);
 
+  /// Merge \p Other into this profile, scaling its counts by \p Weight:
+  /// - Sampled counts are combined with saturating multiply-add.
+  /// - Matching records union their source locations.
+  /// - Sampled entries take precedence over known-cold ones.
+  /// - \p Other can be freed afterwards.
+  LLVM_ABI void merge(const DataAccessProfData &Other, uint64_t Weight = 1);
+
   /// The following methods return array reference for various internal data
   /// structures.
-  ArrayRef<StringToIndexMap::value_type> getStrToIndexMapRef() const {
-    return StrToIndexMap.getArrayRef();
-  }
+  ArrayRef<StringRef> getStrings() const { return Strings; }
   ArrayRef<
       MapVector<SymbolHandleRef, internal::DataAccessProfRecordRef>::value_type>
   getRecords() const {
@@ -192,7 +221,7 @@ public:
 
 private:
   /// Serialize the symbol strings into the output stream.
-  Error serializeSymbolsAndFilenames(ProfOStream &OS) const;
+  Error serializeSymbolsAndFilenames(raw_ostream &OS) const;
 
   /// Deserialize the symbol strings from \p Ptr and increment \p Ptr to the
   /// start of the next payload.
@@ -207,6 +236,11 @@ private:
   /// A helper function to compute a storage index for \p SymbolID.
   uint64_t getEncodedIndex(const SymbolHandleRef SymbolID) const;
 
+  /// If `StrToIndexMap` has an entry keyed by \p Str, returns the entry.
+  /// Otherwise, creates an owned copy of \p Str, appends it to `Strings`, adds
+  /// a map entry for it, and returns the entry.
+  std::pair<StringRef, uint64_t> saveStringToMap(StringRef Str);
+
   // Keeps owned copies of the input strings.
   // NOTE: Keep `Saver` initialized before other class members that reference
   // its string copies and destructed after they are destructed.
@@ -216,7 +250,14 @@ private:
   // `Records` stores the records.
   MapVector<SymbolHandleRef, internal::DataAccessProfRecordRef> Records;
 
-  StringToIndexMap StrToIndexMap;
+  // Maps each owned string to its insertion-order index in `Strings` so
+  // records can store integer indices instead of raw names. For encoding and
+  // decoding correctness, `Strings` preserves insertion order and
+  // `StrToIndexMap[Strings[i]] == i`.
+  llvm::DenseMap<StringRef, uint64_t> StrToIndexMap;
+  llvm::SmallVector<StringRef> Strings;
+  // Use SetVector to preserve insertion order during iteration so serialized
+  // profiles stay deterministic.
   llvm::SetVector<uint64_t> KnownColdHashes;
   llvm::SetVector<StringRef> KnownColdSymbols;
 };

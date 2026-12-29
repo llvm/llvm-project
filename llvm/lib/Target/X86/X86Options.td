@@ -10,6 +10,14 @@ include "llvm/Option/LibraryOptions.td"
 
 def X86Options : OptionsStruct<prefix = "x86-">;
 
+// GISel/X86PostLegalizerCombiner.cpp
+defm : OptionalValueField<"x86postlegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in X86PostLegalizerCombiner pass">;
+
+// GISel/X86PreLegalizerCombiner.cpp
+defm : OptionalValueField<"x86prelegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in X86PreLegalizerCombiner pass">;
+
 // X86AvoidStoreForwardingBlocks.cpp
 defm : BoolField<"x86-disable-avoid-SFB", "false",
   "X86: Disable Store Forwarding Blocks fixup">;
@@ -29,6 +37,8 @@ defm : BoolField<"x86-cmov-converter-force-mem-operand", "true",
   "Convert cmovs to branches whenever they have memory operands">;
 defm : ValueField<"x86-cmov-converter-threshold", "unsigned", "4",
   "Minimum gain per loop (in cycles) threshold">;
+defm : BoolField<"x86-cmov-converter-ndd-load", "true",
+  "Fold loads into NDD cmovs so they can be converted to branches">;
 
 // X86DomainReassignment.cpp
 defm : BoolField<"disable-x86-domain-reassignment", "false",

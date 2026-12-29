@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s -split-input-file -pass-pipeline='builtin.module(func.func(canonicalize{test-convergence region-simplify=aggressive}))' | FileCheck %s
+// RUN: mlir-opt %s --split-input-file --pass-pipeline='builtin.module(func.func(canonicalize{test-convergence region-simplify=aggressive}))' | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.AccessChain
@@ -246,6 +246,35 @@ func.func @extract_construct(%val1: vector<3xf32>, %val2: f32) -> (f32, f32) {
 
 // -----
 
+// Not folded: a cooperative matrix has no compile-time element count.
+
+// CHECK-LABEL: extract_construct_coopmatrix
+func.func @extract_construct_coopmatrix(%val: f32) -> f32 {
+  // CHECK: spirv.CompositeConstruct
+  %construct = spirv.CompositeConstruct %val : (f32) -> !spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>
+  // CHECK: spirv.CompositeExtract
+  %1 = spirv.CompositeExtract %construct[0 : i32] : !spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>
+  return %1 : f32
+}
+
+// -----
+
+// CHECK-LABEL: extract_insert_construct_coopmatrix
+//  CHECK-SAME: (%[[VAL1:.+]]: f32, %[[VAL2:.+]]: f32)
+func.func @extract_insert_construct_coopmatrix(%val1: f32, %val2: f32) -> (f32, f32) {
+  // CHECK: spirv.CompositeConstruct
+  %construct = spirv.CompositeConstruct %val1 : (f32) -> !spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>
+  // CHECK: %[[INSERT:.+]] = spirv.CompositeInsert %[[VAL2]]
+  %insert = spirv.CompositeInsert %val2, %construct[1 : i32] : f32 into !spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>
+  // CHECK: %[[EXTRACT:.+]] = spirv.CompositeExtract %[[INSERT]][0 : i32]
+  %1 = spirv.CompositeExtract %insert[0 : i32] : !spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>
+  %2 = spirv.CompositeExtract %insert[1 : i32] : !spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>
+  // CHECK: return %[[EXTRACT]], %[[VAL2]]
+  return %1, %2 : f32, f32
+}
+
+// -----
+
 //===----------------------------------------------------------------------===//
 // spirv.Constant
 //===----------------------------------------------------------------------===//
@@ -360,8 +389,10 @@ func.func @iadd_poison(%arg0: i32) -> i32 {
 //===----------------------------------------------------------------------===//
 
 // CHECK-LABEL: @iaddcarry_x_0
+// CHECK-SAME: (%[[ARG:.*]]: i32)
 func.func @iaddcarry_x_0(%arg0 : i32) -> !spirv.struct<(i32, i32)> {
-  // CHECK: %[[RET:.*]] = spirv.CompositeConstruct
+  // CHECK: %[[C0:.*]] = spirv.Constant 0
+  // CHECK: %[[RET:.*]] = spirv.CompositeConstruct %[[ARG]], %[[C0]]
   %c0 = spirv.Constant 0 : i32
   %0 = spirv.IAddCarry %arg0, %c0 : !spirv.struct<(i32, i32)>
 
@@ -711,8 +742,9 @@ func.func @sdiv_div_0_or_overflow() -> (i32, i32) {
   %cn1 = spirv.Constant -1 : i32
   %min_i32 = spirv.Constant -2147483648 : i32
 
-  // CHECK: %0 = spirv.SDiv %[[CN1]], %[[C0]]
-  // CHECK: %1 = spirv.SDiv %[[CNMIN]], %[[CN1]]
+  // CHECK: %[[SDIV0:.*]] = spirv.SDiv %[[CN1]], %[[C0]]
+  // CHECK: %[[SDIV1:.*]] = spirv.SDiv %[[CNMIN]], %[[CN1]]
+  // CHECK: return %[[SDIV0]], %[[SDIV1]]
   %0 = spirv.SDiv %cn1, %c0 : i32
   %1 = spirv.SDiv %min_i32, %cn1 : i32
   return %0, %1 : i32, i32
@@ -780,8 +812,9 @@ func.func @smod_div_0_or_overflow() -> (i32, i32) {
   %cn1 = spirv.Constant -1 : i32
   %min_i32 = spirv.Constant -2147483648 : i32
 
-  // CHECK: %0 = spirv.SMod %[[CN1]], %[[C0]]
-  // CHECK: %1 = spirv.SMod %[[CNMIN]], %[[CN1]]
+  // CHECK: %[[SMOD0:.*]] = spirv.SMod %[[CN1]], %[[C0]]
+  // CHECK: %[[SMOD1:.*]] = spirv.SMod %[[CNMIN]], %[[CN1]]
+  // CHECK: return %[[SMOD0]], %[[SMOD1]]
   %0 = spirv.SMod %cn1, %c0 : i32
   %1 = spirv.SMod %min_i32, %cn1 : i32
   return %0, %1 : i32, i32
@@ -857,8 +890,9 @@ func.func @srem_div_0_or_overflow() -> (i32, i32) {
   %cn1 = spirv.Constant -1 : i32
   %min_i32 = spirv.Constant -2147483648 : i32
 
-  // CHECK: %0 = spirv.SRem %[[CN1]], %[[C0]]
-  // CHECK: %1 = spirv.SRem %[[CNMIN]], %[[CN1]]
+  // CHECK: %[[SREM0:.*]] = spirv.SRem %[[CN1]], %[[C0]]
+  // CHECK: %[[SREM1:.*]] = spirv.SRem %[[CNMIN]], %[[CN1]]
+  // CHECK: return %[[SREM0]], %[[SREM1]]
   %0 = spirv.SRem %cn1, %c0 : i32
   %1 = spirv.SRem %min_i32, %cn1 : i32
   return %0, %1 : i32, i32
@@ -906,7 +940,8 @@ func.func @udiv_div_0() -> i32 {
   %c0 = spirv.Constant 0 : i32
   %cn1 = spirv.Constant -1 : i32
 
-  // CHECK: %0 = spirv.UDiv %[[CN1]], %[[C0]]
+  // CHECK: %[[UDIV:.*]] = spirv.UDiv %[[CN1]], %[[C0]]
+  // CHECK: return %[[UDIV]]
   %0 = spirv.UDiv %cn1, %c0 : i32
   return %0 : i32
 }
@@ -955,7 +990,8 @@ func.func @umod_div_0() -> i32 {
   %c0 = spirv.Constant 0 : i32
   %cn1 = spirv.Constant -1 : i32
 
-  // CHECK: %0 = spirv.UMod %[[CN1]], %[[C0]]
+  // CHECK: %[[UMOD:.*]] = spirv.UMod %[[CN1]], %[[C0]]
+  // CHECK: return %[[UMOD]]
   %0 = spirv.UMod %cn1, %c0 : i32
   return %0 : i32
 }
@@ -1975,8 +2011,9 @@ func.func @lsl_shift_overflow(%arg0: i32, %arg1: vector<3xi32>) -> (i32, vector<
   %c32 = spirv.Constant 32 : i32
   %cv = spirv.Constant dense<[6, 18, 128]> : vector<3xi32>
 
-  // CHECK: %0 = spirv.ShiftLeftLogical %[[ARG0]], %[[C32]]
-  // CHECK: %1 = spirv.ShiftLeftLogical %[[ARG1]], %[[CV]]
+  // CHECK: %[[LSL0:.*]] = spirv.ShiftLeftLogical %[[ARG0]], %[[C32]]
+  // CHECK: %[[LSL1:.*]] = spirv.ShiftLeftLogical %[[ARG1]], %[[CV]]
+  // CHECK: return %[[LSL0]], %[[LSL1]]
   %0 = spirv.ShiftLeftLogical %arg0, %c32 : i32, i32
   %1 = spirv.ShiftLeftLogical %arg1, %cv : vector<3xi32>, vector<3xi32>
 
@@ -2035,8 +2072,9 @@ func.func @asr_shift_overflow(%arg0: i32, %arg1: vector<3xi32>) -> (i32, vector<
   %c32 = spirv.Constant 32 : i32
   %cv = spirv.Constant dense<[6, 18, 128]> : vector<3xi32>
 
-  // CHECK: %0 = spirv.ShiftRightArithmetic %[[ARG0]], %[[C32]]
-  // CHECK: %1 = spirv.ShiftRightArithmetic %[[ARG1]], %[[CV]]
+  // CHECK: %[[ASR0:.*]] = spirv.ShiftRightArithmetic %[[ARG0]], %[[C32]]
+  // CHECK: %[[ASR1:.*]] = spirv.ShiftRightArithmetic %[[ARG1]], %[[CV]]
+  // CHECK: return %[[ASR0]], %[[ASR1]]
   %0 = spirv.ShiftRightArithmetic %arg0, %c32 : i32, i32
   %1 = spirv.ShiftRightArithmetic %arg1, %cv : vector<3xi32>, vector<3xi32>
 
@@ -2094,8 +2132,9 @@ func.func @lsr_shift_overflow(%arg0: i32, %arg1: vector<3xi32>) -> (i32, vector<
   %c32 = spirv.Constant 32 : i32
   %cv = spirv.Constant dense<[6, 18, 128]> : vector<3xi32>
 
-  // CHECK: %0 = spirv.ShiftRightLogical %[[ARG0]], %[[C32]]
-  // CHECK: %1 = spirv.ShiftRightLogical %[[ARG1]], %[[CV]]
+  // CHECK: %[[LSR0:.*]] = spirv.ShiftRightLogical %[[ARG0]], %[[C32]]
+  // CHECK: %[[LSR1:.*]] = spirv.ShiftRightLogical %[[ARG1]], %[[CV]]
+  // CHECK: return %[[LSR0]], %[[LSR1]]
   %0 = spirv.ShiftRightLogical %arg0, %c32 : i32, i32
   %1 = spirv.ShiftRightLogical %arg1, %cv : vector<3xi32>, vector<3xi32>
   return %0, %1 : i32, vector<3xi32>
@@ -2551,6 +2590,32 @@ func.func @cannot_canonicalize_selection_op_4(%cond: i1) -> () {
   ^else:
     // CHECK: spirv.Store "Function" %[[DST_VAR]], %[[SRC_VALUE_1]] ["Aligned", 8] : vector<3xi32>
     spirv.Store "Function" %3, %2 ["Aligned", 8] : vector<3xi32>
+    spirv.Branch ^merge
+
+  ^merge:
+    spirv.mlir.merge
+  }
+  spirv.Return
+}
+
+// -----
+
+// CHECK-LABEL: cannot_canonicalize_selection_op_5
+
+// Different value types stored through an untyped pointer.
+func.func @cannot_canonicalize_selection_op_5(%cond: i1, %ptr: !spirv.untyped_ptr<Workgroup>, %f: f32, %i: i32) -> () {
+  // CHECK: spirv.mlir.selection {
+  spirv.mlir.selection {
+    spirv.BranchConditional %cond, ^then, ^else
+
+  ^then:
+    // CHECK: spirv.Store %{{.*}}, %{{.*}} : !spirv.untyped_ptr<Workgroup>, f32
+    spirv.Store %ptr, %f : !spirv.untyped_ptr<Workgroup>, f32
+    spirv.Branch ^merge
+
+  ^else:
+    // CHECK: spirv.Store %{{.*}}, %{{.*}} : !spirv.untyped_ptr<Workgroup>, i32
+    spirv.Store %ptr, %i : !spirv.untyped_ptr<Workgroup>, i32
     spirv.Branch ^merge
 
   ^merge:

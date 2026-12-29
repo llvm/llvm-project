@@ -705,6 +705,16 @@ static bool interp_floating_comparison(InterpState &S, CodePtr OpPC,
   const Floating &RHS = S.Stk.pop<Floating>();
   const Floating &LHS = S.Stk.pop<Floating>();
 
+  // iseqsig raises "invalid" for unordered operands. Don't fold that away
+  // when FP exceptions are modeled.
+  if (ID == Builtin::BI__builtin_iseqsig && !S.inConstantContext() &&
+      LHS.compare(RHS) == ComparisonCategoryResult::Unordered &&
+      Call->getFPFeaturesInEffect(S.getASTContext().getLangOpts())
+          .isFPConstrained()) {
+    S.FFDiag(Call, diag::note_constexpr_float_arithmetic_strict);
+    return false;
+  }
+
   pushInteger(
       S,
       [&] {
@@ -724,6 +734,8 @@ static bool interp_floating_comparison(InterpState &S, CodePtr OpPC,
         }
         case Builtin::BI__builtin_isunordered:
           return LHS.compare(RHS) == ComparisonCategoryResult::Unordered;
+        case Builtin::BI__builtin_iseqsig:
+          return LHS.compare(RHS) == ComparisonCategoryResult::Equal;
         default:
           llvm_unreachable("Unexpected builtin ID: Should be a floating point "
                            "comparison function");
@@ -2525,8 +2537,11 @@ static bool interp__builtin_memchr(InterpState &S, CodePtr OpPC,
   size_t Index = Ptr.getIndex();
   size_t Step = 0;
   for (;;) {
-    const Pointer &ElemPtr =
-        (Index + Step) > 0 ? Ptr.atIndex(Index + Step) : Ptr;
+    Pointer ElemPtr;
+    if (Ptr.inArray() || (Index + Step) != 0)
+      ElemPtr = Ptr.atIndex(Index + Step);
+    else
+      ElemPtr = Ptr;
 
     if (!CheckLoad(S, OpPC, ElemPtr))
       return false;
@@ -4927,6 +4942,7 @@ bool InterpretBuiltin(InterpState &S, CodePtr OpPC, const CallExpr *Call,
   case Builtin::BI__builtin_islessequal:
   case Builtin::BI__builtin_islessgreater:
   case Builtin::BI__builtin_isunordered:
+  case Builtin::BI__builtin_iseqsig:
     return interp_floating_comparison(S, OpPC, Call, BuiltinID);
 
   case Builtin::BI__builtin_isfpclass:

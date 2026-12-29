@@ -302,7 +302,6 @@ static constexpr IntrinsicHandler handlers[]{
        {"boundary", asBox, handleDynamicOptional},
        {"dim", asValue, handleDynamicOptional}}},
      /*isElemental=*/false},
-    {"erfc_scaled", &I::genErfcScaled},
     {"etime",
      &I::genEtime,
      {{{"values", asBox}, {"time", asBox}}},
@@ -1377,6 +1376,14 @@ static constexpr MathOperation mathOperations[] = {
     {"erfc", "erfc", genFuncType<Ty::Real<8>, Ty::Real<8>>,
      genMathOp<mlir::math::ErfcOp>},
     {"erfc", RTNAME_STRING(ErfcF128), FuncTypeReal16Real16, genLibF128Call},
+    {"erfc_scaled", RTNAME_STRING(ErfcScaled4),
+     genFuncType<Ty::Real<4>, Ty::Real<4>>, genLibCall},
+    {"erfc_scaled", RTNAME_STRING(ErfcScaled8),
+     genFuncType<Ty::Real<8>, Ty::Real<8>>, genLibCall},
+    {"erfc_scaled", RTNAME_STRING(ErfcScaled10),
+     genFuncType<Ty::Real<10>, Ty::Real<10>>, genLibCall},
+    {"erfc_scaled", RTNAME_STRING(ErfcScaled16), FuncTypeReal16Real16,
+     genLibF128Call},
     {"exp", "expf", genFuncType<Ty::Real<4>, Ty::Real<4>>,
      genMathOp<mlir::math::ExpOp>},
     {"exp", "exp", genFuncType<Ty::Real<8>, Ty::Real<8>>,
@@ -6692,7 +6699,7 @@ IntrinsicLibrary::genIsContiguous(mlir::Type resultType,
   assert(args.size() == 1);
   return builder.createConvert(
       loc, resultType,
-      fir::runtime::genIsContiguous(builder, loc, fir::getBase(args[0])));
+      fir::IsContiguousBoxOp::create(builder, loc, fir::getBase(args[0])));
 }
 
 // IS_IOSTAT_END, IS_IOSTAT_EOR
@@ -7069,6 +7076,8 @@ mlir::Value IntrinsicLibrary::genMergeBits(mlir::Type resultType,
 }
 
 // MOD
+/// The quotient is truncated in floating point rather than through an integer
+/// type, which would clamp quotients outside the integer range.
 static mlir::Value genFastMod(fir::FirOpBuilder &builder, mlir::Location loc,
                               mlir::Value a, mlir::Value p) {
   auto fastmathFlags = mlir::arith::FastMathFlags::contract;
@@ -7076,12 +7085,10 @@ static mlir::Value genFastMod(fir::FirOpBuilder &builder, mlir::Location loc,
       mlir::arith::FastMathFlagsAttr::get(builder.getContext(), fastmathFlags);
   mlir::Value divResult =
       mlir::arith::DivFOp::create(builder, loc, a, p, fastmathAttr);
-  mlir::Type intType = builder.getIntegerType(
-      a.getType().getIntOrFloatBitWidth(), /*signed=*/true);
-  mlir::Value intResult = builder.createConvert(loc, intType, divResult);
-  mlir::Value cnvResult = builder.createConvert(loc, a.getType(), intResult);
+  mlir::Value truncResult =
+      mlir::math::TruncOp::create(builder, loc, divResult, fastmathAttr);
   mlir::Value mulResult =
-      mlir::arith::MulFOp::create(builder, loc, cnvResult, p, fastmathAttr);
+      mlir::arith::MulFOp::create(builder, loc, truncResult, p, fastmathAttr);
   mlir::Value subResult =
       mlir::arith::SubFOp::create(builder, loc, a, mulResult, fastmathAttr);
   return subResult;
@@ -7978,16 +7985,6 @@ mlir::Value IntrinsicLibrary::genRRSpacing(mlir::Type resultType,
   return builder.createConvert(
       loc, resultType,
       fir::runtime::genRRSpacing(builder, loc, fir::getBase(args[0])));
-}
-
-// ERFC_SCALED
-mlir::Value IntrinsicLibrary::genErfcScaled(mlir::Type resultType,
-                                            llvm::ArrayRef<mlir::Value> args) {
-  assert(args.size() == 1);
-
-  return builder.createConvert(
-      loc, resultType,
-      fir::runtime::genErfcScaled(builder, loc, fir::getBase(args[0])));
 }
 
 // SAME_TYPE_AS

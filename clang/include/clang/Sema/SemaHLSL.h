@@ -134,7 +134,7 @@ public:
   void ActOnVariableDeclarator(VarDecl *VD);
   bool ActOnUninitializedVarDecl(VarDecl *D);
   void ActOnEndOfTranslationUnit(TranslationUnitDecl *TU);
-  bool ActOnResourceMemberAccessExpr(MemberExpr *ME);
+  bool CheckResourceArrayAccess(const Expr *E);
   void CheckEntryPoint(FunctionDecl *FD);
 
   // Return true if everything is ok; returns false if there was an error.
@@ -214,6 +214,7 @@ public:
   // HLSL Type trait implementations
   bool IsScalarizedLayoutCompatible(QualType T1, QualType T2) const;
   bool IsTypedResourceElementCompatible(QualType T1);
+  bool IsVulkanTypedResourceElementCompatible(QualType T1);
   bool IsConstantBufferElementCompatible(QualType T1);
 
   bool CheckCompatibleParameterABI(FunctionDecl *New, FunctionDecl *Old);
@@ -341,7 +342,8 @@ private:
                                    unsigned ElementCount);
 
   void diagnoseSemanticType(const Decl *D, const HLSLAppliedSemanticAttr *A,
-                            llvm::dxbc::PSV::SemanticKind SemanticKind);
+                            llvm::dxbc::PSV::SemanticKind SemanticKind,
+                            llvm::hlsl::IOType CurrentIOType);
 
   void diagnoseSemanticShaderModel(const HLSLAppliedSemanticAttr *A,
                                    llvm::dxbc::PSV::SemanticKind SemanticKind);

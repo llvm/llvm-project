@@ -14,25 +14,16 @@
 namespace llvm {
 
 class LLVM_ABI MCAsmInfoCOFF : public MCAsmInfo {
-  virtual void anchor();
-  void printSwitchToSection(const MCSection &, uint32_t, const Triple &,
-                            raw_ostream &) const final;
-  bool useCodeAlign(const MCSection &Sec) const final;
-
 protected:
   explicit MCAsmInfoCOFF(const MCTargetOptions &Options);
 };
 
 class LLVM_ABI MCAsmInfoMicrosoft : public MCAsmInfoCOFF {
-  void anchor() override;
-
 protected:
   explicit MCAsmInfoMicrosoft(const MCTargetOptions &Options);
 };
 
 class LLVM_ABI MCAsmInfoGNUCOFF : public MCAsmInfoCOFF {
-  void anchor() override;
-
 protected:
   explicit MCAsmInfoGNUCOFF(const MCTargetOptions &Options);
 };

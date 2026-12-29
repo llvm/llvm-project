@@ -59,6 +59,7 @@ add_lldb_library(lldbPluginSymbolFileDWARF PLUGIN
     lldbPluginCPlusPlusLanguage
     lldbPluginExpressionParserClang
     lldbPluginTypeSystemClang
+    lldbPluginTypeSystemFortran
   CLANG_LIBS
     clangAST
     clangBasic
