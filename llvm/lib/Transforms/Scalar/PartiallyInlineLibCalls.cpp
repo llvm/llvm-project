@@ -51,17 +51,19 @@ static bool optimizeSQRT(CallInst *Call, Function *CalledFunc,
   // dst = sqrt(src)
   //
   // (after)
-  // v0 = sqrt_noreadmem(src) # native sqrt instruction.
+  // v0 = llvm.sqrt(src)      # native sqrt instruction.
   // [if (v0 is a NaN) || if (src < 0)]
   //   v1 = sqrt(src)         # library call.
   // dst = phi(v0, v1)
   //
 
   Type *Ty = Call->getType();
-  IRBuilder<> Builder(Call->getNextNode());
+  IRBuilder<> Builder(Call);
+  Value *Sqrt = Builder.CreateUnaryIntrinsic(Intrinsic::sqrt,
+                                             Call->getArgOperand(0), Call);
 
   // Split CurrBB right after the call, create a 'then' block (that branches
-  // back to split-off tail of CurrBB) into which we'll insert a libcall.
+  // back to split-off tail of CurrBB) into which we'll move the libcall.
   Instruction *LibCallTerm = SplitBlockAndInsertIfThen(
       Builder.getTrue(), Call->getNextNode(), /*Unreachable=*/false,
       /*BranchWeights*/ nullptr, DTU);
@@ -77,21 +79,15 @@ static bool optimizeSQRT(CallInst *Call, Function *CalledFunc,
   PHINode *Phi = Builder.CreatePHI(Ty, 2);
   Call->replaceAllUsesWith(Phi);
 
-  // Finally, insert the libcall into 'else' block.
+  // Finally, move the libcall into 'else' block.
   BasicBlock *LibCallBB = LibCallTerm->getParent();
   LibCallBB->setName("call.sqrt");
-  Builder.SetInsertPoint(LibCallTerm);
-  Instruction *LibCall = Call->clone();
-  Builder.Insert(LibCall);
-
-  // Add memory(none) attribute, so that the backend can use a native sqrt
-  // instruction for this call.
-  Call->setDoesNotAccessMemory();
+  Call->moveBefore(LibCallTerm->getIterator());
 
   // Insert a FP compare instruction and use it as the CurrBB branch condition.
   Builder.SetInsertPoint(CurrBBTerm);
   Value *FCmp = TTI->isFCmpOrdCheaperThanFCmpZero(Ty)
-                    ? Builder.CreateFCmpORD(Call, Call)
+                    ? Builder.CreateFCmpORD(Sqrt, Sqrt)
                     : Builder.CreateFCmpOGE(Call->getOperand(0),
                                             ConstantFP::get(Ty, 0.0));
   CurrBBTerm->setCondition(FCmp);
@@ -103,8 +99,8 @@ static bool optimizeSQRT(CallInst *Call, Function *CalledFunc,
                             MDB.createLikelyBranchWeights());
   }
   // Add phi operands.
-  Phi->addIncoming(Call, &CurrBB);
-  Phi->addIncoming(LibCall, LibCallBB);
+  Phi->addIncoming(Sqrt, &CurrBB);
+  Phi->addIncoming(Call, LibCallBB);
 
   BB = JoinBB->getIterator();
   return true;
