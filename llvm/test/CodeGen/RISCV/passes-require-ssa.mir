@@ -1,9 +1,18 @@
 # REQUIRES: asserts
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-fold-mem-offset -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-fold-mem-offset -filetype=null %s 2>&1 | FileCheck %s
+
 # RUN: not llc -mtriple=riscv32 -run-pass=riscv-merge-base-offset -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=riscv32 -passes=riscv-merge-base-offset -filetype=null %s 2>&1 | FileCheck %s
 
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-opt-w-instrs -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-opt-w-instrs -filetype=null %s 2>&1 | FileCheck %s
+
 # RUN: not llc -mtriple=riscv32 -run-pass=riscv-prera-zilsd-opt -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=riscv32 -passes=riscv-pre-alloc-zilsd-opt -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-vl-optimizer -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-vl-optimizer -filetype=null %s 2>&1 | FileCheck %s
 
 # CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
 # CHECK-NEXT: Required properties: IsSSA

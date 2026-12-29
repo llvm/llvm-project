@@ -21,6 +21,8 @@
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/AsmPrinterAnalysis.h"
 #include "llvm/CodeGen/BBSections.h"
+#include "llvm/CodeGen/BasicBlockPathCloning.h"
+#include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
 #include "llvm/CodeGen/BranchFoldingPass.h"
 #include "llvm/CodeGen/CFIFixup.h"
 #include "llvm/CodeGen/CodeGenPrepare.h"
@@ -51,6 +53,7 @@
 #include "llvm/CodeGen/LowerEmuTLS.h"
 #include "llvm/CodeGen/MIRFSDiscriminator.h"
 #include "llvm/CodeGen/MIRPrinter.h"
+#include "llvm/CodeGen/MachineBlockHashInfo.h"
 #include "llvm/CodeGen/MachineBlockPlacement.h"
 #include "llvm/CodeGen/MachineCSE.h"
 #include "llvm/CodeGen/MachineCopyPropagation.h"
@@ -312,6 +315,10 @@ Error CodeGenPassBuilder::buildPipelineImpl(
   if (Opt.SplitStaticData || TM.Options.EnableStaticDataPartitioning)
     addModulePass(RequireAnalysisPass<StaticDataProfileInfoAnalysis, Module>(),
                   PMW, /*Force=*/true);
+  if (TM.getBBSectionsType() == llvm::BasicBlockSection::List)
+    addModulePass(
+        RequireAnalysisPass<BasicBlockSectionsProfileReaderAnalysis, Module>(),
+        PMW, /*Force=*/true);
   addISelPasses(PMW);
   flushFPMsToMPM(PMW);
 
@@ -828,10 +835,17 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
   const bool RunBBSections =
       TM.getBBSectionsType() != llvm::BasicBlockSection::None ||
       SplitFunctionsWithPGO;
+  if ((RunBBSections || TM.Options.BBAddrMap) && shouldEmitBBHash())
+    addMachineFunctionPass(
+        RequireAnalysisPass<MachineBlockHashInfoAnalysis, MachineFunction>(),
+        PMW);
   if (RunBBSections) {
-    if (TM.getBBSectionsType() == llvm::BasicBlockSection::List &&
-        !Opt.BasicBlockSectionMatchInfer)
-      addMachineFunctionPass(InsertCodePrefetchPass(), PMW);
+    if (TM.getBBSectionsType() == llvm::BasicBlockSection::List) {
+      if (!Opt.BasicBlockSectionMatchInfer || Opt.PropellerMatchBBID)
+        addMachineFunctionPass(BasicBlockPathCloningPass(), PMW);
+      if (!Opt.BasicBlockSectionMatchInfer)
+        addMachineFunctionPass(InsertCodePrefetchPass(), PMW);
+    }
     addMachineFunctionPass(BBSectionsPass(SplitFunctionsWithPGO), PMW);
   }
 

@@ -78,7 +78,8 @@ void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   addFunctionPass(AtomicExpandPass(getTM()), PMW);
 
   // Lower generic MASSV routines to PowerPC subtarget-specific entries.
-  // TODO(XFabian): Add PPCLowerMASSVEntriesPass
+  flushFPMsToMPM(PMW);
+  addModulePass(PPCLowerMASSVEntriesPass(getTM()), PMW);
 
   // Generate PowerPC target-specific entries for scalar math functions
   // that are available in IBM MASS (scalar) library.
@@ -107,7 +108,8 @@ void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   }
 
   if (getTM().getTargetTriple().isOSAIX()) {
-    // TODO(XFabian): Add PPCPrepareIFuncsOnAIXPass
+    flushFPMsToMPM(PMW);
+    addModulePass(PPCPrepareIFuncsOnAIXPass(), PMW);
   }
 
   Base::addIRPasses(PMW);

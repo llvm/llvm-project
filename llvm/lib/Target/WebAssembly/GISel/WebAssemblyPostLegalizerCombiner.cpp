@@ -132,11 +132,12 @@ runCombinerOnMachineFunction(MachineFunction &MF,
   bool EnableOpt =
       MF.getTarget().getOptLevel() != CodeGenOptLevel::None && !ShouldSkip;
 
+  const WebAssemblySubtarget &ST = MF.getSubtarget<WebAssemblySubtarget>();
   WebAssemblyPostLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().webassemblypostlegalizercombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
-  const WebAssemblySubtarget &ST = MF.getSubtarget<WebAssemblySubtarget>();
   const auto *LI = ST.getLegalizerInfo();
 
   GISelValueTracking *VT = GetVT();
