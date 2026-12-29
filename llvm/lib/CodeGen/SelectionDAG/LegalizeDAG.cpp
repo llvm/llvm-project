@@ -922,7 +922,8 @@ void SelectionDAGLegalize::LegalizeLoadOps(SDNode *Node) {
         auto TryIntermediateLoad = [&](EVT IntermediateVT) -> bool {
           ISD::LoadExtType IntermediateExtType =
               (IntermediateVT == SrcVT) ? ISD::NON_EXTLOAD : ExtType;
-          if (!TLI.isLoadLegal(IntermediateVT, SrcVT, LD->getAlign(),
+          if (!TLI.isTypeLegal(IntermediateVT) ||
+              !TLI.isLoadLegal(IntermediateVT, SrcVT, LD->getAlign(),
                                LD->getAddressSpace(), IntermediateExtType))
             return false;
           SDValue Load = DAG.getExtLoad(IntermediateExtType, dl, IntermediateVT,
