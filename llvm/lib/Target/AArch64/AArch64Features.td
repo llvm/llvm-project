@@ -775,6 +775,12 @@ def FeaturePredictableSelectIsExpensive : SubtargetFeature<
     "Prefer likely predicted branches over selects",
     [], InlineIgnore>;
 
+def FeatureConditionalCascadeConversion : SubtargetFeature<
+    "enable-conditional-cascade-conversion",
+    "EnableConditionalCascadeConversion", "true",
+    "Enable if-conversion of cascades of data-dependent conditional branches",
+    [], InlineIgnore>;
+
 def FeatureEnableSelectOptimize : SubtargetFeature<
     "enable-select-opt", "EnableSelectOptimize", "true",
     "Enable the select optimize pass for select loop heuristics",
