@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/CFG.h"
@@ -1244,6 +1245,38 @@ TargetTransformInfo::getCastContextHint(const Instruction *I) {
   }
 
   return TTI::CastContextHint::None;
+}
+
+TTI::CastContextHint
+TargetTransformInfo::getReversedCastContextHint(CastContextHint CCH) {
+  return CCH == CastContextHint::Normal ? CastContextHint::Reversed
+                                        : CastContextHint::None;
+}
+
+TTI::CastContextHint TargetTransformInfo::getShuffledCastContextHint(
+    CastContextHint CCH, ArrayRef<int> Mask, unsigned NumElements) {
+  if (CCH == CastContextHint::None || Mask.empty())
+    return CCH;
+  if (Mask.size() == NumElements) {
+    if (ShuffleVectorInst::isIdentityMask(Mask, NumElements))
+      return CCH;
+    if (ShuffleVectorInst::isReverseMask(Mask, NumElements))
+      return getReversedCastContextHint(CCH);
+  }
+  return CastContextHint::None;
+}
+
+TTI::CastContextHint TargetTransformInfo::getPermutedCastContextHint(
+    CastContextHint CCH, ArrayRef<unsigned> Order, bool IsReversed) {
+  if (CCH == CastContextHint::None)
+    return CastContextHint::None;
+  if (!Order.empty()) {
+    auto Indices = seq<unsigned>(Order.size());
+    if (!equal(Order, Indices))
+      CCH = equal(Order, reverse(Indices)) ? getReversedCastContextHint(CCH)
+                                           : CastContextHint::None;
+  }
+  return IsReversed ? getReversedCastContextHint(CCH) : CCH;
 }
 
 InstructionCost TargetTransformInfo::getCastInstrCost(
