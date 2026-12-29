@@ -56,6 +56,16 @@
 // SPLIT-SM80-REORDER:      module @"/src/k.cu"
 // SPLIT-SM80-REORDER-NEXT:   cir.func{{.*}} @device_fn
 
+// Combining and splitting in one step writes the same files as doing it in two.
+// RUN: cir-offload-merge -combine -split \
+// RUN:   %t/device-sm90.cir \
+// RUN:   %t/host.cir \
+// RUN:   %t/device-sm80.cir \
+// RUN:   -o %t/out/one-step
+// RUN: diff %t/out/split-host-x86_64-unknown-linux-gnu.cir %t/out/one-step-host-x86_64-unknown-linux-gnu.cir
+// RUN: diff %t/out/split-cuda-nvptx64-nvidia-cuda-0.cir %t/out/one-step-cuda-nvptx64-nvidia-cuda-0.cir
+// RUN: diff %t/out/split-cuda-nvptx64-nvidia-cuda-1.cir %t/out/one-step-cuda-nvptx64-nvidia-cuda-1.cir
+
 // A split module is printed as a top-level module, so it defines its type
 // aliases instead of spelling every type out at each use.
 // RUN: cir-offload-merge -split %t/aliases.cir
@@ -86,8 +96,10 @@
 // ERR-VALUE: error: invalid value 'x' in '-combine=x'
 
 // RUN: not cir-offload-merge %t/host.cir -o %t/out.cir 2>&1 | FileCheck %s --check-prefix=ERR-NO-MODE
-// RUN: not cir-offload-merge -combine -split %t/host.cir -o %t/out.cir 2>&1 | FileCheck %s --check-prefix=ERR-NO-MODE
-// ERR-NO-MODE: error: expected exactly one of -combine or -split
+// ERR-NO-MODE: error: expected -combine or -split
+
+// RUN: not cir-offload-merge -combine -split %t/host.cir %t/device-sm80.cir 2>&1 | FileCheck %s --check-prefix=ERR-NO-PREFIX
+// ERR-NO-PREFIX: error: -combine with -split requires -o
 
 // RUN: not cir-offload-merge -combine -o %t/out.cir 2>&1 | FileCheck %s --check-prefix=ERR-NO-INPUT
 // RUN: not cir-offload-merge -split -o %t/out.cir 2>&1 | FileCheck %s --check-prefix=ERR-NO-INPUT
@@ -98,6 +110,7 @@
 // ERR-HOSTS: error: expected exactly one host module
 
 // RUN: not cir-offload-merge -combine %t/host.cir -o %t/out.cir 2>&1 | FileCheck %s --check-prefix=ERR-NO-DEVICE
+// RUN: not cir-offload-merge -combine -split %t/host.cir -o %t/out 2>&1 | FileCheck %s --check-prefix=ERR-NO-DEVICE
 // ERR-NO-DEVICE: error: expected at least one device module
 
 // RUN: not cir-offload-merge -combine %t/host.cir %t/device-gfx90a.cir -o %t/out.cir 2>&1 | FileCheck %s --check-prefix=ERR-MIXED
