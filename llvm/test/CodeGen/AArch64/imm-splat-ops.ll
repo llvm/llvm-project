@@ -1393,3 +1393,113 @@ entry:
   %umin = call <4 x i32> @llvm.umin(<4 x i32> %a, <4 x i32> splat (i32 256))
   ret <4 x i32> %umin
 }
+
+; Select add(x, splat(-C)) as sub(x, splat(C)) if C is an encodable immediate.
+define <16 x i8> @add_neg_v16i8(<16 x i8> %a) {
+; CHECK-NEON-LABEL: add_neg_v16i8:
+; CHECK-NEON:       // %bb.0: // %entry
+; CHECK-NEON-NEXT:    movi v1.2d, #0xffffffffffffffff
+; CHECK-NEON-NEXT:    add v0.16b, v0.16b, v1.16b
+; CHECK-NEON-NEXT:    ret
+;
+; CHECK-SVE-LABEL: add_neg_v16i8:
+; CHECK-SVE:       // %bb.0: // %entry
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-SVE-NEXT:    add z0.b, z0.b, #255 // =0xff
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-SVE-NEXT:    ret
+entry:
+  %add = add <16 x i8> %a, splat (i8 -1)
+  ret <16 x i8> %add
+}
+
+define <8 x i16> @add_neg_v8i16(<8 x i16> %a) {
+; CHECK-NEON-LABEL: add_neg_v8i16:
+; CHECK-NEON:       // %bb.0: // %entry
+; CHECK-NEON-NEXT:    movi v1.2d, #0xffffffffffffffff
+; CHECK-NEON-NEXT:    add v0.8h, v0.8h, v1.8h
+; CHECK-NEON-NEXT:    ret
+;
+; CHECK-SVE-LABEL: add_neg_v8i16:
+; CHECK-SVE:       // %bb.0: // %entry
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-SVE-NEXT:    sub z0.h, z0.h, #1 // =0x1
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-SVE-NEXT:    ret
+entry:
+  %add = add <8 x i16> %a, splat (i16 -1)
+  ret <8 x i16> %add
+}
+
+define <4 x i32> @add_neg_v4i32(<4 x i32> %a) {
+; CHECK-NEON-LABEL: add_neg_v4i32:
+; CHECK-NEON:       // %bb.0: // %entry
+; CHECK-NEON-NEXT:    movi v1.2d, #0xffffffffffffffff
+; CHECK-NEON-NEXT:    add v0.4s, v0.4s, v1.4s
+; CHECK-NEON-NEXT:    ret
+;
+; CHECK-SVE-LABEL: add_neg_v4i32:
+; CHECK-SVE:       // %bb.0: // %entry
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-SVE-NEXT:    sub z0.s, z0.s, #1 // =0x1
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-SVE-NEXT:    ret
+entry:
+  %add = add <4 x i32> %a, splat (i32 -1)
+  ret <4 x i32> %add
+}
+
+define <2 x i64> @add_neg_v2i64(<2 x i64> %a) {
+; CHECK-NEON-LABEL: add_neg_v2i64:
+; CHECK-NEON:       // %bb.0: // %entry
+; CHECK-NEON-NEXT:    movi v1.2d, #0xffffffffffffffff
+; CHECK-NEON-NEXT:    add v0.2d, v0.2d, v1.2d
+; CHECK-NEON-NEXT:    ret
+;
+; CHECK-SVE-LABEL: add_neg_v2i64:
+; CHECK-SVE:       // %bb.0: // %entry
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-SVE-NEXT:    sub z0.d, z0.d, #1 // =0x1
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-SVE-NEXT:    ret
+entry:
+  %add = add <2 x i64> %a, splat (i64 -1)
+  ret <2 x i64> %add
+}
+
+define <2 x i64> @add_neg_multiple_of_256(<2 x i64> %a) {
+; CHECK-NEON-LABEL: add_neg_multiple_of_256:
+; CHECK-NEON:       // %bb.0: // %entry
+; CHECK-NEON-NEXT:    mov x8, #-512 // =0xfffffffffffffe00
+; CHECK-NEON-NEXT:    dup v1.2d, x8
+; CHECK-NEON-NEXT:    add v0.2d, v0.2d, v1.2d
+; CHECK-NEON-NEXT:    ret
+;
+; CHECK-SVE-LABEL: add_neg_multiple_of_256:
+; CHECK-SVE:       // %bb.0: // %entry
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-SVE-NEXT:    sub z0.d, z0.d, #512 // =0x200
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-SVE-NEXT:    ret
+entry:
+  %add = add <2 x i64> %a, splat (i64 -512)
+  ret <2 x i64> %add
+}
+
+define <2 x i64> @add_neg_not_multiple_of_256(<2 x i64> %a) {
+; CHECK-NEON-LABEL: add_neg_not_multiple_of_256:
+; CHECK-NEON:       // %bb.0: // %entry
+; CHECK-NEON-NEXT:    mov x8, #-257 // =0xfffffffffffffeff
+; CHECK-NEON-NEXT:    dup v1.2d, x8
+; CHECK-NEON-NEXT:    add v0.2d, v0.2d, v1.2d
+; CHECK-NEON-NEXT:    ret
+;
+; CHECK-SVE-LABEL: add_neg_not_multiple_of_256:
+; CHECK-SVE:       // %bb.0: // %entry
+; CHECK-SVE-NEXT:    mov z1.d, #-257 // =0xfffffffffffffeff
+; CHECK-SVE-NEXT:    add v0.2d, v0.2d, v1.2d
+; CHECK-SVE-NEXT:    ret
+entry:
+  %add = add <2 x i64> %a, splat (i64 -257)
+  ret <2 x i64> %add
+}
