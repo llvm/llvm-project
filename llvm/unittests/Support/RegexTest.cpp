@@ -156,6 +156,11 @@ TEST_F(RegexTest, Backreferences) {
   Regex r9("(a|b|c|d|e|f|g|h|i|j|k|l|m|n)_\\g{20}");
   r9.match("n_n", &Matches);
   EXPECT_EQ(0u, Matches.size());
+
+  Matches.clear();
+  Regex r10("(a)_\\g{4294967297}");
+  EXPECT_FALSE(r10.match("a_a", &Matches, &Error));
+  EXPECT_EQ(Error, "invalid backreference number");
 }
 
 TEST_F(RegexTest, Substitution) {
