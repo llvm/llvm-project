@@ -170,6 +170,8 @@ CodeGenPassBuilder::CodeGenPassBuilder(TargetMachine &TM,
     // If not explicitly specified, use target default.
     TM.Options.EnableIPRA |= TM.useIPRA();
   }
+  if (TM.Options.EnableIPRA)
+    Opt.RequiresCodeGenSCCOrder = true;
 
   if (Opt.EnableGlobalISelAbort)
     TM.Options.GlobalISelAbort = *Opt.EnableGlobalISelAbort;
@@ -575,8 +577,10 @@ void CodeGenPassBuilder::addCodeGenPrepare(PassManagerWrapper &PMW) {
 void CodeGenPassBuilder::addISelPrepare(PassManagerWrapper &PMW) {
   addPreISel(PMW);
 
-  if (Opt.RequiresCodeGenSCCOrder && !AddInCGSCCOrder)
+  if (Opt.RequiresCodeGenSCCOrder && !AddInCGSCCOrder) {
+    flushFPMsToMPM(PMW);
     requireCGSCCOrder(PMW);
+  }
 
   addFunctionPass(InlineAsmPreparePass(), PMW);
   // Add both the safe stack and the stack protection passes: each of them will
