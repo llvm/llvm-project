@@ -36,6 +36,28 @@ define void @reg64_as_8(i8 %p) {
   ret void
 }
 
+; RBP is also in the i32 class LOW32_ADDR_ACCESS_RBP (#231707).
+; CHECK-LABEL: reg64_as_32_rbp:
+; CHECK: # REG: %ebp
+define void @reg64_as_32_rbp(i32 %p) {
+  call void asm sideeffect "# REG: $0", "{rbp}"(i32 %p)
+  ret void
+}
+
+; CHECK-LABEL: reg64_as_32_rbp_out:
+; CHECK: # REG: %ebp
+define i32 @reg64_as_32_rbp_out() {
+  %r = call i32 asm sideeffect "# REG: $0", "={rbp}"()
+  ret i32 %r
+}
+
+; CHECK-LABEL: reg64_as_32_rbp_inout:
+; CHECK: # REG: %ebp
+define i32 @reg64_as_32_rbp_inout(i32 %p) {
+  %r = call i32 asm sideeffect "# REG: $0", "={rbp},0"(i32 %p)
+  ret i32 %r
+}
+
 ; CHECK-LABEL: reg32_as_16:
 ; CHECK: # REG: %r15w
 define void @reg32_as_16(i16 %p) {
