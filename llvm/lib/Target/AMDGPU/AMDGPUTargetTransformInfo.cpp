@@ -2376,6 +2376,24 @@ InstructionCost GCNTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
   }
   if (Alignment < 4 && !HasUnalignedAccess)
     MaxBytes = std::min<unsigned>(MaxBytes, Alignment.value());
+  else if (Alignment < 4 && Alignment.value() < Bytes) {
+    // The unaligned access mode makes the access legal, but not necessarily
+    // fast. Like the LoadStoreVectorizer, compare the relative speed the
+    // lowering reports for the access with the speed of the aligned pieces
+    // it could be split into, and price a slower access as those pieces.
+    MachineMemOperand::Flags Flags = Opcode == Instruction::Load
+                                         ? MachineMemOperand::MOLoad
+                                         : MachineMemOperand::MOStore;
+    unsigned AccessSpeed = 0, PieceSpeed = 0;
+    if (TLI->allowsMisalignedMemoryAccesses(
+            EVT::getIntegerVT(Src->getContext(), Bytes * 8), AddressSpace,
+            Alignment, Flags, &AccessSpeed) &&
+        TLI->allowsMisalignedMemoryAccesses(
+            EVT::getIntegerVT(Src->getContext(), Alignment.value() * 8),
+            AddressSpace, Alignment, Flags, &PieceSpeed) &&
+        AccessSpeed < PieceSpeed)
+      MaxBytes = std::min<unsigned>(MaxBytes, Alignment.value());
+  }
   bool MergesDwords = AddressSpace == AMDGPUAS::BUFFER_FAT_POINTER ||
                       (ST->hasFlatInstOffsets() &&
                        (AMDGPU::isExtendedGlobalAddrSpace(AddressSpace) ||
