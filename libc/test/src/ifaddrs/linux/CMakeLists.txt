@@ -10,18 +10,26 @@ add_libc_test(
     libc.hdr.sys_resource_macros
     libc.hdr.sys_socket_macros
     libc.hdr.types.sa_family_t
+    libc.hdr.types.size_t
     libc.hdr.types.struct_ifaddrs
+    libc.hdr.types.struct_in6_addr
+    libc.hdr.types.struct_in_addr
     libc.hdr.types.struct_rlimit
     libc.hdr.types.struct_sockaddr
+    libc.hdr.types.struct_sockaddr_in
+    libc.hdr.types.struct_sockaddr_in6
+    libc.src.__support.CPP.array
     libc.src.__support.CPP.scope
     libc.src.__support.CPP.span
     libc.src.__support.CPP.string_view
     libc.src.__support.CPP.tuple
     libc.src.__support.error_or
+    libc.src.__support.net.address
     libc.src.__support.net.linux.netlink
     libc.src.ifaddrs.freeifaddrs
     libc.src.ifaddrs.getifaddrs
     libc.src.ifaddrs.linux.getifaddrs_impl
+    libc.src.string.memory_utils.inline_memcpy
     libc.src.sys.resource.getrlimit
     libc.src.sys.resource.setrlimit
     libc.test.src.__support.net.linux.netlink_test_support
