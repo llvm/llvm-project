@@ -5879,12 +5879,17 @@ public:
 
 static void print_initializer(raw_ostream &OS, StmtPrinterHelper &Helper,
                               const CXXCtorInitializer *I) {
-  if (I->isBaseInitializer())
-    OS << I->getBaseClass()->getAsCXXRecordDecl()->getName();
-  else if (I->isDelegatingInitializer())
+  if (I->isBaseInitializer()) {
+    QualType BaseType = I->getTypeSourceInfo()->getType();
+    if (const auto *RD = BaseType->getAsCXXRecordDecl())
+      OS << RD->getName();
+    else
+      BaseType.print(OS, PrintingPolicy(Helper.getLangOpts()));
+  } else if (I->isDelegatingInitializer()) {
     OS << I->getTypeSourceInfo()->getType()->getAsCXXRecordDecl()->getName();
-  else
+  } else {
     OS << I->getAnyMember()->getName();
+  }
   OS << "(";
   if (Expr *IE = I->getInit())
     IE->printPretty(OS, &Helper, PrintingPolicy(Helper.getLangOpts()));
