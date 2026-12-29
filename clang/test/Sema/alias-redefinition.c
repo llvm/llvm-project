@@ -43,7 +43,7 @@ void f9(void) __attribute__((alias("implementation"), ifunc("resolver1"))); // e
 
 int var1 __attribute((alias("v1"))); // expected-error {{definition 'var1' cannot also be an alias}}
 static int var2 __attribute((alias("v2"))) = 2; // expected-error {{definition 'var2' cannot also be an alias}}
-extern int var_with_extern_initializer __attribute__((alias(""))) = 42; // expected-error {{definition 'var_with_extern_initializer' cannot also be an alias}}
+extern int var_with_extern_initializer __attribute__((alias(""))) = 42; // expected-error {{'alias' attribute requires a non-empty symbol name}}
 // expected-warning@-1 {{'extern' variable has an initializer}}
 extern int var_with_extern_initializer1 __attribute__((alias("v1"))) = 42; // expected-error {{definition 'var_with_extern_initializer1' cannot also be an alias}}
 // expected-warning@-1 {{'extern' variable has an initializer}}

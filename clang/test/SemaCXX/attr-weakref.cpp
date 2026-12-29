@@ -36,3 +36,5 @@ int a10() __attribute__((weakref ("foo")));
 static int v __attribute__((weakref(a1), alias("foo"))); // expected-error {{expected string literal as argument of 'weakref' attribute}}
 
 __attribute__((weakref ("foo"))) auto a11 = 1; // expected-error {{weakref declaration must have internal linkage}}
+
+static int a12() __attribute__((weakref(""))); // expected-error {{'weakref' attribute requires a non-empty symbol name}}
