@@ -21,7 +21,7 @@ LibcallLoweringInfo::LibcallLoweringInfo(
     if (RTLCI.isAvailable(Impl)) {
       RTLIB::Libcall LC = RTLCI.getLibcallFromImpl(Impl);
       // FIXME: Hack, assume the first available libcall wins.
-      if (LC != RTLIB::UNKNOWN_LIBCALL &&
+      if (RTLIB::isEmittableLibcall(LC) &&
           LibcallImpls[LC] == RTLIB::Unsupported)
         LibcallImpls[LC] = Impl;
     }
@@ -45,6 +45,7 @@ bool ModuleLibcallLoweringInfo::invalidate(
 
 ModuleLibcallLoweringInfo
 LibcallLoweringModuleAnalysis::run(Module &M, ModuleAnalysisManager &MAM) {
-  LibcallLoweringMap.init(&MAM.getResult<RuntimeLibraryAnalysis>(M));
-  return LibcallLoweringMap;
+  ModuleLibcallLoweringInfo Result;
+  Result.init(&MAM.getResult<RuntimeLibraryAnalysis>(M));
+  return Result;
 }

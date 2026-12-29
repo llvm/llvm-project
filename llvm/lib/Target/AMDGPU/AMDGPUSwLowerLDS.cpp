@@ -115,12 +115,6 @@ using namespace AMDGPU;
 
 namespace {
 
-cl::opt<bool>
-    AsanInstrumentLDS("amdgpu-asan-instrument-lds",
-                      cl::desc("Run asan instrumentation on LDS instructions "
-                               "lowered to global memory"),
-                      cl::init(true), cl::Hidden);
-
 using DomTreeCallback = function_ref<DominatorTree *(Function &F)>;
 
 struct LDSAccessTypeInfo {
@@ -388,8 +382,7 @@ static void markUsedByKernel(Function *Func, GlobalVariable *SGV) {
   Function *Decl = Intrinsic::getOrInsertDeclaration(Func->getParent(),
                                                      Intrinsic::donothing, {});
 
-  Value *UseInstance[1] = {
-      Builder.CreateConstInBoundsGEP1_32(SGV->getValueType(), SGV, 0)};
+  Value *UseInstance[] = {SGV};
 
   Builder.CreateCall(Decl, {},
                      {OperandBundleDefT<Value *>("ExplicitUse", UseInstance)});
@@ -1351,8 +1344,6 @@ bool AMDGPUSwLowerLDS::run() {
   // Get non-kernels with LDS instructions and the kernels reaching them.
   getNonKernelsWithLDSInstructions(CG);
 
-  // TODO: removeFnAttrFromReachable does not visit callees of indirect call
-  // targets.
   for (Function *Func : FuncLDSAccessInfo.KernelsWithIndirectLDSAccess)
     removeFnAttrFromReachable(CG, Func, {"amdgpu-no-lds-kernel-id"});
 
@@ -1394,7 +1385,10 @@ bool AMDGPUSwLowerLDS::run() {
     }
   }
 
-  if (AsanInstrumentLDS) {
+  if (M.getContext()
+          .getLibraryOptions()
+          .get<AMDGPUOptions>()
+          .asan_instrument_lds) {
     SmallVector<InterestingMemoryOperand, 16> OperandsToInstrument;
     for (Instruction *Inst : AsanInfo.Instructions) {
       SmallVector<InterestingMemoryOperand, 1> InterestingOperands;

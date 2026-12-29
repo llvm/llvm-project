@@ -77,3 +77,15 @@ void nested() {
   // CHECK-FIXES: N n = {{[{][{]3, 4[}][}]}};
   N n2 = {{3, 4}};
 }
+
+void singleElementMultiLine() {
+  int x = {1 +
+           2,};
+  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: initializer list should not have a trailing comma
+  // CHECK-FIXES: 2};
+}
+
+enum SingleMultiLineEnum { SML = 1 +
+                                 2, };
+// CHECK-MESSAGES: :[[@LINE-1]]:35: warning: enum should not have a trailing comma
+// CHECK-FIXES: 2 };

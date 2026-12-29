@@ -601,6 +601,7 @@ struct ScalarEnumerationTraits<FormatStyle::NamespaceIndentationKind> {
     IO.enumCase(Value, "None", FormatStyle::NI_None);
     IO.enumCase(Value, "Inner", FormatStyle::NI_Inner);
     IO.enumCase(Value, "All", FormatStyle::NI_All);
+    IO.enumCase(Value, "NonAnonymous", FormatStyle::NI_NonAnonymous);
   }
 };
 
@@ -2911,7 +2912,8 @@ private:
         if (BeforeRBrace->is(tok::comma)) {
           if (Style.EnumTrailingComma == FormatStyle::ETC_Remove)
             replaceToken(*BeforeRBrace, BeforeRBrace->Next, SourceMgr, Result);
-        } else if (Style.EnumTrailingComma == FormatStyle::ETC_Insert) {
+        } else if (Style.EnumTrailingComma == FormatStyle::ETC_Insert &&
+                   BeforeRBrace->isNot(TT_TrailingCommaVaOptRParen)) {
           cantFail(Result.add(tooling::Replacement(
               SourceMgr, BeforeRBrace->Tok.getEndLoc(), 0, ",")));
         }
@@ -3632,8 +3634,8 @@ static bool affectsRange(ArrayRef<tooling::Range> Ranges, unsigned Start,
 // If `Cursor` is not on any #include, `Index` will be
 // std::numeric_limits<unsigned>::max().
 static std::pair<unsigned, unsigned>
-FindCursorIndex(const ArrayRef<IncludeDirective> &Includes,
-                const ArrayRef<unsigned> &Indices, unsigned Cursor) {
+FindCursorIndex(ArrayRef<IncludeDirective> Includes, ArrayRef<unsigned> Indices,
+                unsigned Cursor) {
   unsigned CursorIndex = std::numeric_limits<unsigned>::max();
   unsigned OffsetToEOL = 0;
   for (int i = 0, e = Includes.size(); i != e; ++i) {
@@ -3682,11 +3684,10 @@ std::string replaceCRLF(const std::string &Code) {
 // provided and put on a deleted #include, it will be moved to the remaining
 // #include in the duplicate #includes.
 static void sortCppIncludes(const FormatStyle &Style,
-                            const ArrayRef<IncludeDirective> &Includes,
+                            ArrayRef<IncludeDirective> Includes,
                             ArrayRef<tooling::Range> Ranges, StringRef FileName,
                             StringRef Code, tooling::Replacements &Replaces,
                             unsigned *Cursor) {
-  tooling::IncludeCategoryManager Categories(Style.IncludeStyle, FileName);
   const unsigned IncludesBeginOffset = Includes.front().Offset;
   const unsigned IncludesEndOffset =
       Includes.back().Offset + Includes.back().Text.size();
@@ -4013,7 +4014,7 @@ static unsigned findJavaImportGroup(const FormatStyle &Style,
 // import group, a newline is inserted, and within each import group, a
 // lexicographic sort based on ASCII value is performed.
 static void sortJavaImports(const FormatStyle &Style,
-                            const ArrayRef<JavaImportDirective> &Imports,
+                            ArrayRef<JavaImportDirective> Imports,
                             ArrayRef<tooling::Range> Ranges, StringRef FileName,
                             StringRef Code, tooling::Replacements &Replaces) {
   unsigned ImportsBeginOffset = Imports.front().Offset;
@@ -4679,7 +4680,9 @@ static FormatStyle::LanguageKind getLanguageByFileName(StringRef &FileName) {
   if (FileName.ends_with_insensitive(".js") ||
       FileName.ends_with_insensitive(".mjs") ||
       FileName.ends_with_insensitive(".cjs") ||
-      FileName.ends_with_insensitive(".ts")) {
+      FileName.ends_with_insensitive(".ts") ||
+      FileName.ends_with_insensitive(".mts") ||
+      FileName.ends_with_insensitive(".cts")) {
     return FormatStyle::LK_JavaScript; // (module) JavaScript or TypeScript.
   }
   if (FileName.ends_with(".m") || FileName.ends_with(".mm"))

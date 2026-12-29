@@ -38,6 +38,14 @@ using namespace llvm::PatternMatch;
 
 namespace llvm::slpvectorizer {
 
+ConstantInt *getStrideBytesForConstant(ConstantInt *Stride, Type *ScalarTy,
+                                       const DataLayout &DL, bool IsReverse) {
+  assert(Stride && "Expected a valid Stride");
+  uint64_t ElementSize = DL.getTypeAllocSize(ScalarTy).getFixedValue();
+  APInt Bytes = Stride->getValue() * ElementSize;
+  return ConstantInt::get(Stride->getContext(), IsReverse ? -Bytes : Bytes);
+}
+
 InstructionCost getShuffleCost(const TargetTransformInfo &TTI,
                                TTI::ShuffleKind Kind, VectorType *Tp,
                                const TTI::TargetCostKind CostKind,
@@ -62,6 +70,61 @@ InstructionCost getShuffleCost(const TargetTransformInfo &TTI,
   }
   return TTI.getShuffleCost(Kind, DstTy, Tp, CostKind, Mask, Index, SubTp, Args,
                             /*CtxI=*/nullptr, VIC);
+}
+
+InstructionCost getStridedLoadCost(
+    const TargetTransformInfo &TTI, const DataLayout &DL, Value *StrideVal,
+    Type *StridedLoadTy, Type *VecTy, Type *ScalarTy, Value *Ptr,
+    Align CommonAlignment, TargetTransformInfo::CastContextHint Ctx,
+    TargetTransformInfo::TargetCostKind CostKind, bool IsReverse) {
+  Value *Stride = nullptr;
+  if (auto *ConstStrideVal = dyn_cast_if_present<ConstantInt>(StrideVal))
+    Stride = getStrideBytesForConstant(ConstStrideVal, ScalarTy, DL, IsReverse);
+  InstructionCost StridedCost = TTI.getMemIntrinsicInstrCost(
+      MemIntrinsicCostAttributes(Intrinsic::experimental_vp_strided_load,
+                                 StridedLoadTy, Ptr,
+                                 /*VariableMask=*/false, CommonAlignment,
+                                 /*I=*/nullptr, Stride),
+      CostKind);
+  if (StridedLoadTy != VecTy)
+    StridedCost +=
+        getWidenedStridedCastCost(TTI, StridedLoadTy, VecTy, DL, Ctx, CostKind);
+  return StridedCost;
+}
+
+InstructionCost
+getCompressedLoadCost(const TargetTransformInfo &TTI, const LoadInst *LI0,
+                      const CompressedLoadInfo &Info,
+                      TargetTransformInfo::TargetCostKind CostKind) {
+  if (Info.InterleaveFactor) {
+    assert(!Info.IsMasked && "Masked interleaved loads are not supported");
+    return TTI.getInterleavedMemoryOpCost(
+        Instruction::Load, Info.LoadVecTy, Info.InterleaveFactor, {},
+        LI0->getAlign(), LI0->getPointerAddressSpace(), CostKind);
+  }
+
+  InstructionCost Cost;
+  if (Info.IsMasked) {
+    Cost = TTI.getMemIntrinsicInstrCost(
+        MemIntrinsicCostAttributes(Intrinsic::masked_load, Info.LoadVecTy,
+                                   LI0->getAlign(),
+                                   LI0->getPointerAddressSpace()),
+        CostKind);
+  } else {
+    Cost = TTI.getMemoryOpCost(
+        Instruction::Load, Info.LoadVecTy, LI0->getAlign(),
+        LI0->getPointerAddressSpace(), CostKind,
+        TargetTransformInfo::getOperandInfo(LI0->getPointerOperand()));
+  }
+  // For REVEC the emitted shuffle uses the compress mask expanded to the
+  // individual elements of the vector scalars.
+  SmallVector<int> CompressCostMask(Info.CompressMask);
+  transformScalarShuffleIndiciesToVector(getNumElements(LI0->getType()),
+                                         CompressCostMask);
+  // TODO: include this cost into CommonCost.
+  Cost += getShuffleCost(TTI, TTI::SK_PermuteSingleSrc, Info.LoadVecTy,
+                         CostKind, CompressCostMask);
+  return Cost;
 }
 
 std::pair<InstructionCost, InstructionCost>
@@ -212,6 +275,22 @@ InstructionCost getWidenedStridedCastCost(const TargetTransformInfo &TTI,
                               CostKind);
 }
 
+InstructionCost getDemotedTypeCastCost(const TargetTransformInfo &TTI,
+                                       VectorType *VecTy,
+                                       const std::pair<uint64_t, bool> &MinBW,
+                                       TTI::CastContextHint CCH,
+                                       TTI::TargetCostKind CostKind) {
+  unsigned BWSz = MinBW.first;
+  unsigned DstBWSz = VecTy->getScalarSizeInBits();
+  unsigned VecOpcode;
+  if (DstBWSz < BWSz)
+    VecOpcode = Instruction::Trunc;
+  else
+    VecOpcode = MinBW.second ? Instruction::SExt : Instruction::ZExt;
+  return TTI.getCastInstrCost(VecOpcode, VecTy, VecTy->getWithNewBitWidth(BWSz),
+                              CCH, CostKind);
+}
+
 InstructionCost getMaskedDivRemCost(const TargetTransformInfo &TTI, bool ReVec,
                                     unsigned Opcode, Type *ScalarTy,
                                     unsigned NumElts,
@@ -273,7 +352,8 @@ getScalarizationOverhead(const TargetTransformInfo &TTI, bool ReVec,
 InstructionCost getVectorInstrCost(
     const TargetTransformInfo &TTI, bool ReVec, Type *ScalarTy, unsigned Opcode,
     Type *Val, const TTI::TargetCostKind CostKind, unsigned Index,
-    Value *Scalar, ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+    Value *Scalar,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
     TTI::VectorInstrContext VIC) {
   if (Opcode == Instruction::ExtractElement) {
     if (auto *VecTy = dyn_cast<FixedVectorType>(ScalarTy)) {
@@ -598,18 +678,48 @@ SmallVector<Type *> buildIntrinsicArgTypes(const CallInst *CI,
 std::pair<InstructionCost, InstructionCost>
 getVectorCallCosts(CallInst *CI, Type *VecTy, const TargetTransformInfo &TTI,
                    const TargetLibraryInfo &TLI, ArrayRef<Type *> ArgTys,
-                   const TTI::TargetCostKind CostKind) {
-  auto Shape = VFShape::get(CI->getFunctionType(),
-                            ElementCount::getFixed(getNumElements(VecTy)),
-                            false /*HasGlobalPred*/);
-  Function *VecFunc = VFDatabase(*CI).getVectorizedFunction(Shape);
+                   const TTI::TargetCostKind CostKind, ArrayRef<Value *> VL,
+                   ScalarEvolution &SE, bool AllowLinear) {
+  Intrinsic::ID ID = getVectorIntrinsicIDForCall(CI, &TLI);
   auto LibCost = InstructionCost::getInvalid();
-  if (!CI->isNoBuiltin() && VecFunc) {
+  unsigned VF = getNumElements(VecTy);
+  // The demoted calls and the intrinsics with scalar operands are vectorized
+  // as intrinsics, not as vector function calls.
+  std::optional<VFInfo> Variant;
+  if (ID == Intrinsic::not_intrinsic ||
+      ((!CI->getType()->isIntOrIntVectorTy() ||
+        VecTy->getScalarType() == CI->getType()->getScalarType()) &&
+       none_of(seq<unsigned>(CI->arg_size()), [&](unsigned Idx) {
+         return isVectorIntrinsicWithScalarOpAtArg(ID, Idx, &TTI);
+       })))
+    Variant = getCallVectorVariant(CI, VF, VL, SE, TLI, AllowLinear);
+  if (Variant) {
     // Calculate the cost of the vector library call.
     // If the corresponding vector call is cheaper, return its cost.
-    LibCost = TTI.getCallInstrCost(nullptr, VecTy, ArgTys, CostKind);
+    // The linear arguments are passed as the scalars.
+    SmallVector<Type *> LibArgTys(ArgTys);
+    for (const VFParameter &P : Variant->Shape.Parameters)
+      if (P.ParamKind == VFParamKind::OMP_Linear)
+        LibArgTys[P.ParamPos] = CI->getArgOperand(P.ParamPos)->getType();
+    Type *RetTy = CI->getType()->isVoidTy() ? CI->getType() : VecTy;
+    LibCost = TTI.getCallInstrCost(nullptr, RetTy, LibArgTys, CostKind);
+    // The padded lanes are added to the arguments and dropped from the result.
+    unsigned PaddedVF = Variant->Shape.VF.getFixedValue();
+    if (PaddedVF > VF) {
+      SmallVector<int> WidenMask = createPaddingMask(VF, PaddedVF);
+      for (auto *ArgTy : make_isa_range<VectorType>(ArgTys)) {
+        LibCost += TTI.getShuffleCost(
+            TTI::SK_PermuteSingleSrc,
+            FixedVectorType::get(ArgTy->getScalarType(), PaddedVF), ArgTy,
+            CostKind, WidenMask);
+      }
+      if (!RetTy->isVoidTy())
+        LibCost += TTI.getShuffleCost(
+            TTI::SK_PermuteSingleSrc, cast<VectorType>(VecTy),
+            FixedVectorType::get(VecTy->getScalarType(), PaddedVF), CostKind,
+            createSequentialMask(0, VF, 0));
+    }
   }
-  Intrinsic::ID ID = getVectorIntrinsicIDForCall(CI, &TLI);
 
   // Calculate the cost of the vector intrinsic call.
   FastMathFlags FMF;
@@ -635,6 +745,12 @@ getVectorCallCosts(CallInst *CI, Type *VecTy, const TargetTransformInfo &TTI,
     if (IntrinsicCost > ScalarLimit)
       IntrinsicCost = InstructionCost::getInvalid();
   }
+  if (ID == Intrinsic::sincos &&
+      shouldSplitVectorSinCos(TLI,
+                              CI->getArgOperand(0)->getType()->getScalarType(),
+                              ElementCount::getFixed(VF), CI->getModule()))
+    IntrinsicCost =
+        2 * TTI.getCallInstrCost(nullptr, ArgTys.front(), ArgTys, CostKind);
 
   return {IntrinsicCost, LibCost};
 }
@@ -644,6 +760,7 @@ getVectorCallCosts(CallInst *CI, Type *VecTy, const TargetTransformInfo &TTI,
 static InstructionCost getVectorOpCost(Instruction *I, unsigned VF,
                                        const TargetTransformInfo &TTI,
                                        const TargetLibraryInfo &TLI,
+                                       ScalarEvolution &SE,
                                        const TTI::TargetCostKind CostKind) {
   assert((isa<BinaryOperator, CallInst>(I)) &&
          "getVectorOpCost expects an arithmetic op or a vectorizable call.");
@@ -652,7 +769,8 @@ static InstructionCost getVectorOpCost(Instruction *I, unsigned VF,
     Intrinsic::ID ID = getVectorIntrinsicIDForCall(CI, &TLI);
     SmallVector<Type *> ArgTys = buildIntrinsicArgTypes(CI, ID, VF, 0, TTI);
     auto [IntrCost, LibCost] =
-        getVectorCallCosts(CI, VecTy, TTI, TLI, ArgTys, CostKind);
+        getVectorCallCosts(CI, VecTy, TTI, TLI, ArgTys, CostKind,
+                           /*VL=*/{}, SE);
     return std::min(IntrCost, LibCost);
   }
   SmallVector<const Value *, 2> Args{I->getOperand(0), I->getOperand(1)};
@@ -671,7 +789,7 @@ static unsigned getPoorThroughputTypeKey(Type *Ty) {
 
 bool isPoorThroughputOp(bool ReVec, Instruction *I,
                         const TargetTransformInfo &TTI,
-                        const TargetLibraryInfo &TLI,
+                        const TargetLibraryInfo &TLI, ScalarEvolution &SE,
                         PoorThroughputOpCache &Cache,
                         const TTI::TargetCostKind CostKind,
                         unsigned MaxVecRegSize) {
@@ -686,14 +804,14 @@ bool isPoorThroughputOp(bool ReVec, Instruction *I,
     if (ScalarCost < TTI::TCC_Expensive)
       return false;
     constexpr unsigned MinVF = 2;
-    if (getVectorOpCost(I, MinVF, TTI, TLI, CostKind) < ScalarCost * MinVF)
+    if (getVectorOpCost(I, MinVF, TTI, TLI, SE, CostKind) < ScalarCost * MinVF)
       return true;
     // Some ops (e.g. div by constant) scalarize at VF=2 but have a cheap
     // vector form at the full register width.
     unsigned TyBits = Ty->getPrimitiveSizeInBits().getFixedValue();
     unsigned MaxVF = TyBits ? llvm::bit_floor(MaxVecRegSize / TyBits) : 0;
-    return MaxVF > MinVF &&
-           getVectorOpCost(I, MaxVF, TTI, TLI, CostKind) < ScalarCost * MaxVF;
+    return MaxVF > MinVF && getVectorOpCost(I, MaxVF, TTI, TLI, SE, CostKind) <
+                                ScalarCost * MaxVF;
   };
   auto CheckCached = [&](bool IsCheap, llvm::function_ref<void()> MarkCheap) {
     if (IsCheap)

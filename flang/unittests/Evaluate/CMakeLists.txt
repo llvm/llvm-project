@@ -72,3 +72,10 @@ add_flang_nongtest_unittest(folding
   FortranEvaluate
   FortranSemantics
 )
+
+add_flang_nongtest_unittest(splat
+  FortranSupport
+  NonGTestTesting
+  FortranEvaluate
+  FortranSemantics
+)

@@ -152,7 +152,8 @@ public:
   ///     Returns \b true if both \a this has a resolvable load
   ///     address value and \a so_addr is contained in the address
   ///     range, \b false otherwise.
-  bool ContainsLoadAddress(lldb::addr_t load_addr, Target *target) const;
+  bool ContainsLoadAddress(const ProcessAddress &load_addr,
+                           Target *target) const;
 
   //------------------------------------------------------------------
   /// Extends this range with \b rhs_range if it overlaps this range on the

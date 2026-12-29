@@ -21,9 +21,6 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/Compiler.h"
 
-#define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
-
 namespace llvm {
 
 static constexpr unsigned InstCombineDefaultMaxIterations = 1;
@@ -48,7 +45,6 @@ struct InstCombineOptions {
 
 class InstCombinePass : public OptionalPassInfoMixin<InstCombinePass> {
 private:
-  InstructionWorklist Worklist;
   InstCombineOptions Options;
   static char ID;
 
@@ -66,8 +62,6 @@ public:
 /// This is a basic whole-function wrapper around the instcombine utility. It
 /// will try to combine all instructions in the function.
 class LLVM_ABI InstructionCombiningPass : public FunctionPass {
-  InstructionWorklist Worklist;
-
 public:
   static char ID; // Pass identification, replacement for typeid
 
@@ -90,8 +84,6 @@ public:
 //    %Z = add int 2, %X
 //
 LLVM_ABI FunctionPass *createInstructionCombiningPass();
-}
-
-#undef DEBUG_TYPE
+} // namespace llvm
 
 #endif

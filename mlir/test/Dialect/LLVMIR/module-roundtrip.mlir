@@ -57,3 +57,16 @@ module {
 // CHECK: llvm.module_flags [
 // CHECK-SAME: #llvm.mlir.module_flag<require, "shared-require", 0 : i32>,
 // CHECK-SAME: #llvm.mlir.module_flag<require, "shared-require", 1 : i32>]
+
+// -----
+
+module {
+  llvm.module_flags [#llvm.mlir.module_flag<error, "bool", true>,
+                     #llvm.mlir.module_flag<error, "Large Data Threshold", 65536 : i64>,
+                     #llvm.mlir.module_flag<error, "i8", -1 : i8>]
+}
+
+// CHECK: llvm.module_flags [
+// CHECK-SAME: #llvm.mlir.module_flag<error, "bool", true>,
+// CHECK-SAME: #llvm.mlir.module_flag<error, "Large Data Threshold", 65536 : i64>,
+// CHECK-SAME: #llvm.mlir.module_flag<error, "i8", -1 : i8>]

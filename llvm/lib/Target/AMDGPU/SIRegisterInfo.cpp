@@ -31,29 +31,6 @@ using namespace llvm;
 #define GET_REGINFO_TARGET_DESC
 #include "AMDGPUGenRegisterInfo.inc"
 
-static cl::opt<bool> EnableSpillSGPRToVGPR(
-  "amdgpu-spill-sgpr-to-vgpr",
-  cl::desc("Enable spilling SGPRs to VGPRs"),
-  cl::ReallyHidden,
-  cl::init(true));
-
-static cl::opt<bool> EnableSpillCFISavedRegs(
-    "amdgpu-spill-cfi-saved-regs",
-    cl::desc("Enable spilling the registers required for CFI emission"),
-    cl::ReallyHidden, cl::init(false));
-
-static cl::opt<unsigned> StressVGPRLimit(
-    "amdgpu-stress-vgpr", cl::Hidden, cl::init(0),
-    cl::desc("Limit VGPRs to N registers by reserving the rest"));
-
-static cl::opt<unsigned> StressAGPRLimit(
-    "amdgpu-stress-agpr", cl::Hidden, cl::init(0),
-    cl::desc("Limit AGPRs to N registers by reserving the rest"));
-
-static cl::opt<unsigned> StressSGPRLimit(
-    "amdgpu-stress-sgpr", cl::Hidden, cl::init(0),
-    cl::desc("Limit SGPRs to N registers by reserving the rest"));
-
 std::array<std::vector<int16_t>, 32> SIRegisterInfo::RegSplitParts;
 std::array<std::array<uint16_t, 32>, 9> SIRegisterInfo::SubRegFromChannelTable;
 
@@ -349,7 +326,8 @@ SIRegisterInfo::SIRegisterInfo(const GCNSubtarget &ST)
                             ST.getAMDGPUDwarfFlavour(),
                             /*PC=*/0,
                             ST.getHwMode(MCSubtargetInfo::HwMode_RegInfo)),
-      ST(ST), SpillSGPRToVGPR(EnableSpillSGPRToVGPR), isWave32(ST.isWave32()) {
+      ST(ST), SpillSGPRToVGPR(ST.getCLOpts().spill_sgpr_to_vgpr),
+      isWave32(ST.isWave32()) {
 
   assert(getSubRegIndexLaneMask(AMDGPU::sub0).getAsInteger() == 3 &&
          getSubRegIndexLaneMask(AMDGPU::sub31).getAsInteger() == (3ULL << 62) &&
@@ -577,7 +555,7 @@ unsigned SIRegisterInfo::getSubRegFromChannel(uint64_t Channel,
 }
 
 bool SIRegisterInfo::isCFISavedRegsSpillEnabled() const {
-  return EnableSpillCFISavedRegs;
+  return ST.getCLOpts().spill_cfi_saved_regs;
 }
 
 MCRegister
@@ -654,8 +632,8 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   // Reserve SGPRs.
   //
   unsigned MaxNumSGPRs = ST.getMaxNumSGPRs(MF);
-  if (StressSGPRLimit.getNumOccurrences() && StressSGPRLimit < MaxNumSGPRs)
-    MaxNumSGPRs = StressSGPRLimit;
+  if (auto Limit = ST.getCLOpts().stress_sgpr; Limit && *Limit < MaxNumSGPRs)
+    MaxNumSGPRs = *Limit;
   unsigned TotalNumSGPRs = AMDGPU::SGPR_32RegClass.getNumRegs();
   for (const TargetRegisterClass &RC : regclasses()) {
     if (RC.isBaseClass() && isSGPRClass(&RC)) {
@@ -714,10 +692,10 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   auto [MaxNumVGPRs, MaxNumAGPRs] = ST.getMaxNumVectorRegs(MF.getFunction());
 
   // Stress test: override VGPR/AGPR limits.
-  if (StressVGPRLimit.getNumOccurrences() && StressVGPRLimit < MaxNumVGPRs)
-    MaxNumVGPRs = StressVGPRLimit;
-  if (StressAGPRLimit.getNumOccurrences() && StressAGPRLimit < MaxNumAGPRs)
-    MaxNumAGPRs = StressAGPRLimit;
+  if (auto Limit = ST.getCLOpts().stress_vgpr; Limit && *Limit < MaxNumVGPRs)
+    MaxNumVGPRs = *Limit;
+  if (auto Limit = ST.getCLOpts().stress_agpr; Limit && *Limit < MaxNumAGPRs)
+    MaxNumAGPRs = *Limit;
 
   for (const TargetRegisterClass &RC : regclasses()) {
     if (RC.isBaseClass() && isVGPRClass(&RC)) {
@@ -753,7 +731,7 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   // During wwm-regalloc, reserve the registers for per-lane VGPR allocation.
   // The MFI->getPerLaneVGPRMask() field will have a valid bitmask only during
   // wwm-regalloc and it would be empty otherwise.
-  BitVector PerLaneVGPRMask = MFI->getPerLaneVGPRMask();
+  const BitVector &PerLaneVGPRMask = MFI->getPerLaneVGPRMask();
   if (!PerLaneVGPRMask.empty()) {
     for (unsigned RegI = AMDGPU::VGPR0, RegE = AMDGPU::VGPR0 + MaxNumVGPRs;
          RegI < RegE; ++RegI) {
@@ -4123,16 +4101,6 @@ SIRegisterInfo::getEquivalentSGPRClass(const TargetRegisterClass *VRC) const {
   return SRC;
 }
 
-const TargetRegisterClass *
-SIRegisterInfo::getCompatibleSubRegClass(const TargetRegisterClass *SuperRC,
-                                         const TargetRegisterClass *SubRC,
-                                         unsigned SubIdx) const {
-  // Ensure this subregister index is aligned in the super register.
-  const TargetRegisterClass *MatchRC =
-      getMatchingSuperRegClass(SuperRC, SubRC, SubIdx);
-  return MatchRC && MatchRC->hasSubClassEq(SuperRC) ? MatchRC : nullptr;
-}
-
 bool SIRegisterInfo::opCanUseInlineConstant(unsigned OpType) const {
   if (OpType >= AMDGPU::OPERAND_REG_INLINE_AC_FIRST &&
       OpType <= AMDGPU::OPERAND_REG_INLINE_AC_LAST)
@@ -4227,7 +4195,9 @@ bool SIRegisterInfo::isAGPR(const MachineRegisterInfo &MRI,
 
 unsigned SIRegisterInfo::getRegPressureLimit(const TargetRegisterClass *RC,
                                              MachineFunction &MF) const {
-  unsigned MinOcc = ST.getOccupancyWithWorkGroupSizes(MF).first;
+  unsigned MinOcc =
+      std::min(ST.getOccupancyWithWorkGroupSizes(MF).first,
+               MF.getInfo<SIMachineFunctionInfo>()->getMaxWavesPerEU());
   switch (RC->getID()) {
   default:
     return AMDGPUGenRegisterInfo::getRegPressureLimit(RC, MF);
@@ -4340,7 +4310,11 @@ bool SIRegisterInfo::shouldApplyAntiHints(
 
   const SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
   unsigned DynamicVGPRBlockSize = MFI->getDynamicVGPRBlockSize();
-  unsigned RecordedMaxOccupancy = MFI->getOccupancy();
+  // The recorded occupancy accounts for the attributes, the workgroup size,
+  // LDS and the scheduler. Register allocation cannot use the budget of an
+  // occupancy below the minimum waves per EU.
+  unsigned RecordedMaxOccupancy =
+      std::max(MFI->getOccupancy(), MFI->getMinWavesPerEU());
   unsigned CurrentOccupancy =
       ST.getOccupancyWithNumVGPRs(NumAllocatedVGPRs, DynamicVGPRBlockSize);
   MaxVGPRsForCurrentOccupancy =
@@ -4350,34 +4324,29 @@ bool SIRegisterInfo::shouldApplyAntiHints(
                     << ", RecordedMaxOccupancy = " << RecordedMaxOccupancy
                     << ", current occupancy = " << CurrentOccupancy << '\n');
 
+  // Anti-hints only protect the recorded occupancy. A higher occupancy that
+  // the VGPRs allocated so far still allow is not protected, but registers
+  // beyond its budget are still tried last.
+  unsigned ProtectedOccupancy =
+      std::min(CurrentOccupancy, RecordedMaxOccupancy);
+
   // If we are already at lowest occupancy, then there is no need to protect
   // against occupancy regression.
-  if (CurrentOccupancy == 1)
+  if (ProtectedOccupancy == 1)
     return true;
 
-  // Do not apply anti-hints if we are reaching close to the VGPR budget. For
-  // recorded max occupancy, the 80% cutoff is a conservative: anti-hints are
+  // Do not apply anti-hints if we are reaching close to the VGPR budget of the
+  // recorded max occupancy. The 80% cutoff is conservative: anti-hints are
   // disabled early enough that later registers still have headroom to stay at
-  // recorded max occupancy. For current occupancy, the 95% cutoff margin is
-  // used to not apply anti-hints close to the limit of the current occupancy
-  // budget.
+  // recorded max occupancy.
   unsigned MaxVGPRsCutOffForRecordedMaxOccupancy =
       (ST.getMaxNumVGPRs(RecordedMaxOccupancy, DynamicVGPRBlockSize) * 80) /
       100;
-  unsigned MaxVGPRsCutOffForCurrentOccupancy =
-      (MaxVGPRsForCurrentOccupancy * 95) / 100;
 
   if (NumAllocatedVGPRs >= MaxVGPRsCutOffForRecordedMaxOccupancy) {
     LLVM_DEBUG(dbgs() << "anti-hints: not applied, at or above the "
                       << MaxVGPRsCutOffForRecordedMaxOccupancy
                       << " VGPR cutoff for RecordedMaxOccupancy\n");
-    return false;
-  }
-
-  if (NumAllocatedVGPRs >= MaxVGPRsCutOffForCurrentOccupancy) {
-    LLVM_DEBUG(dbgs() << "anti-hints: not applied, at or above the "
-                      << MaxVGPRsCutOffForCurrentOccupancy
-                      << " VGPR cutoff for current occupancy\n");
     return false;
   }
 
@@ -4405,8 +4374,7 @@ bool SIRegisterInfo::isRegWithinOccupancyBudget(
   else
     MaxVGPR = std::max(MaxVGPR, RegEndIndex);
 
-  return static_cast<unsigned>(
-             AMDGPU::getTotalNumVGPRs(ST.hasGFX90AInsts(), MaxAGPR, MaxVGPR)) <=
+  return AMDGPU::getTotalNumVGPRs(ST.hasGFX90AInsts(), MaxAGPR, MaxVGPR) <=
          MaxVGPRsForCurrentOccupancy;
 }
 
@@ -4668,5 +4636,7 @@ SIRegisterInfo::getVRegFlagsOfReg(Register Reg,
   const SIMachineFunctionInfo *FuncInfo = MF.getInfo<SIMachineFunctionInfo>();
   if (FuncInfo->checkFlag(Reg, AMDGPU::VirtRegFlag::WWM_REG))
     RegFlags.push_back("WWM_REG");
+  if (FuncInfo->checkFlag(Reg, AMDGPU::VirtRegFlag::LDS_FLUSH_SCRATCH))
+    RegFlags.push_back("LDS_FLUSH_SCRATCH");
   return RegFlags;
 }

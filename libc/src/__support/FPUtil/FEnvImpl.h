@@ -1,9 +1,14 @@
-//===-- Floating point environment manipulation functions -------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Floating-point environment manipulation functions.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_FENVIMPL_H
@@ -27,10 +32,44 @@
 #define LIBC_FENV_ACCESS_ON
 #endif
 
-// In full build mode we are the system fenv in libc.
-#if defined(LIBC_FULL_BUILD)
+// IEEE 754-2019 Section 7.5 underflow boundary detection modes (non-zero
+// values so undefined macro names in #if fail validation below):
+// - LIBC_MATH_UNDERFLOW_BOUNDARY_DEFAULT: match target CPU hardware FPU.
+// - LIBC_MATH_UNDERFLOW_BOUNDARY_BEFORE_ROUNDING: raise underflow for inexact
+//   results with 0 < |v| < 2^E_min.
+// - LIBC_MATH_UNDERFLOW_BOUNDARY_AFTER_ROUNDING: raise underflow for inexact
+//   results with 0 < |R_{p,inf}(v)| < 2^E_min, where R_{p,inf}(v) rounds v to
+//   p significant bits with unbounded exponent.
+#define LIBC_MATH_UNDERFLOW_BOUNDARY_DEFAULT 1
+#define LIBC_MATH_UNDERFLOW_BOUNDARY_BEFORE_ROUNDING 2
+#define LIBC_MATH_UNDERFLOW_BOUNDARY_AFTER_ROUNDING 3
+
+#if !defined(LIBC_MATH_UNDERFLOW_BOUNDARY) ||                                  \
+    LIBC_MATH_UNDERFLOW_BOUNDARY == LIBC_MATH_UNDERFLOW_BOUNDARY_DEFAULT
+#undef LIBC_MATH_UNDERFLOW_BOUNDARY
+#ifdef LIBC_TARGET_CPU_HAS_UNDERFLOW_AFTER_ROUNDING
+#define LIBC_MATH_UNDERFLOW_BOUNDARY LIBC_MATH_UNDERFLOW_BOUNDARY_AFTER_ROUNDING
+#else
+#define LIBC_MATH_UNDERFLOW_BOUNDARY                                           \
+  LIBC_MATH_UNDERFLOW_BOUNDARY_BEFORE_ROUNDING
+#endif // LIBC_TARGET_CPU_HAS_UNDERFLOW_AFTER_ROUNDING
+#endif // !defined(LIBC_MATH_UNDERFLOW_BOUNDARY) || DEFAULT
+
+#if LIBC_MATH_UNDERFLOW_BOUNDARY !=                                            \
+        LIBC_MATH_UNDERFLOW_BOUNDARY_BEFORE_ROUNDING &&                        \
+    LIBC_MATH_UNDERFLOW_BOUNDARY !=                                            \
+        LIBC_MATH_UNDERFLOW_BOUNDARY_AFTER_ROUNDING
+#error "LIBC_MATH_UNDERFLOW_BOUNDARY must be "                                 \
+       "LIBC_MATH_UNDERFLOW_BOUNDARY_DEFAULT, "                                \
+       "LIBC_MATH_UNDERFLOW_BOUNDARY_BEFORE_ROUNDING, or "                     \
+       "LIBC_MATH_UNDERFLOW_BOUNDARY_AFTER_ROUNDING."
+#endif // LIBC_MATH_UNDERFLOW_BOUNDARY validation
+
+// In full build mode we are the system fenv in libc. GPU targets also do not
+// provide system fenv.h functions.
+#if defined(LIBC_FULL_BUILD) || defined(LIBC_TARGET_ARCH_IS_GPU)
 #undef LIBC_MATH_USE_SYSTEM_FENV
-#endif // LIBC_FULL_BUILD
+#endif // defined(LIBC_FULL_BUILD) || defined(LIBC_TARGET_ARCH_IS_GPU)
 
 #if defined(LIBC_MATH_USE_SYSTEM_FENV) && !defined(LIBC_MATH_HAS_NO_EXCEPT)
 
@@ -76,9 +115,13 @@ LIBC_INLINE int enable_except(int) { return 0; }
 
 LIBC_INLINE int disable_except(int) { return 0; }
 
-LIBC_INLINE int get_round() {
-  LIBC_FENV_ACCESS_ON
-  return fegetround();
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT int get_round() {
+  if (cpp::is_constant_evaluated()) {
+    return FE_TONEAREST;
+  } else {
+    LIBC_FENV_ACCESS_ON
+    return fegetround();
+  }
 }
 
 LIBC_INLINE int set_round(int rounding_mode) {
@@ -143,7 +186,7 @@ LIBC_INLINE int enable_except(int) { return 0; }
 
 LIBC_INLINE int disable_except(int) { return 0; }
 
-LIBC_INLINE int get_round() { return FE_TONEAREST; }
+LIBC_INLINE constexpr int get_round() { return FE_TONEAREST; }
 
 LIBC_INLINE int set_round(int rounding_mode) {
   return (rounding_mode == FE_TONEAREST) ? 0 : 1;
@@ -161,6 +204,16 @@ LIBC_INLINE int set_env(const fenv_t *) { return 0; }
 
 namespace LIBC_NAMESPACE_DECL {
 namespace fputil {
+
+#ifdef LIBC_TARGET_CPU_HAS_UNDERFLOW_AFTER_ROUNDING
+LIBC_INLINE_VAR constexpr bool TARGET_CPU_UNDERFLOW_AFTER_ROUNDING = true;
+#else
+LIBC_INLINE_VAR constexpr bool TARGET_CPU_UNDERFLOW_AFTER_ROUNDING = false;
+#endif // LIBC_TARGET_CPU_HAS_UNDERFLOW_AFTER_ROUNDING
+
+LIBC_INLINE_VAR constexpr bool UNDERFLOW_AFTER_ROUNDING =
+    (LIBC_MATH_UNDERFLOW_BOUNDARY ==
+     LIBC_MATH_UNDERFLOW_BOUNDARY_AFTER_ROUNDING);
 
 LIBC_INLINE LIBC_CONSTEXPR_DEFAULT int
 clear_except_if_required([[maybe_unused]] int excepts) {
@@ -216,6 +269,7 @@ namespace internal {
 template <typename T> LIBC_INLINE_VAR constexpr bool HAS_HW_FPU = false;
 template <typename T> LIBC_INLINE_VAR constexpr T OVERFLOW_FACTOR = T(0);
 template <typename T> LIBC_INLINE_VAR constexpr T UNDERFLOW_FACTOR = T(0);
+template <typename T> LIBC_INLINE_VAR constexpr T INEXACT_FACTOR = T(0);
 
 #if defined(LIBC_TARGET_CPU_HAS_FPU_FLOAT)
 template <> LIBC_INLINE_VAR constexpr bool HAS_HW_FPU<float> = true;
@@ -224,6 +278,8 @@ template <> LIBC_INLINE_VAR constexpr float OVERFLOW_FACTOR<float> = 0x1.0p+97f;
 // 2^-95 * (+/-2^-95) = +/-2^-190 (strictly inside (-2^-150, 2^-150)).
 template <>
 LIBC_INLINE_VAR constexpr float UNDERFLOW_FACTOR<float> = 0x1.0p-95f;
+// (1 + 2^-12)^2 = 1 + 2^-11 + 2^-24 (inexact in 24-bit significand).
+template <> LIBC_INLINE_VAR constexpr float INEXACT_FACTOR<float> = 0x1.001p+0f;
 #endif // LIBC_TARGET_CPU_HAS_FPU_FLOAT
 
 #if defined(LIBC_TARGET_CPU_HAS_FPU_DOUBLE)
@@ -234,6 +290,9 @@ LIBC_INLINE_VAR constexpr double OVERFLOW_FACTOR<double> = 0x1.0p+769;
 // 2^-767 * (+/-2^-767) = +/-2^-1534 (strictly inside (-2^-1075, 2^-1075)).
 template <>
 LIBC_INLINE_VAR constexpr double UNDERFLOW_FACTOR<double> = 0x1.0p-767;
+// (1 + 2^-28)^2 = 1 + 2^-27 + 2^-56 (inexact in 53-bit significand).
+template <>
+LIBC_INLINE_VAR constexpr double INEXACT_FACTOR<double> = 0x1.0000001p+0;
 #endif // LIBC_TARGET_CPU_HAS_FPU_DOUBLE
 
 template <typename T>
@@ -243,6 +302,9 @@ LIBC_INLINE_VAR const volatile T OVERFLOW_VAL[2] = {OVERFLOW_FACTOR<T>,
 template <typename T>
 LIBC_INLINE_VAR const volatile T UNDERFLOW_VAL[2] = {UNDERFLOW_FACTOR<T>,
                                                      -UNDERFLOW_FACTOR<T>};
+
+template <typename T>
+LIBC_INLINE_VAR const volatile T INEXACT_VAL = INEXACT_FACTOR<T>;
 
 } // namespace internal
 
@@ -256,6 +318,11 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT void raise_underflow_except_if_required() {
   raise_except_if_required(FE_UNDERFLOW | FE_INEXACT);
 }
 
+template <typename T>
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT void raise_inexact_except_if_required() {
+  raise_except_if_required(FE_INEXACT);
+}
+
 #if !defined(LIBC_MATH_HAS_NO_EXCEPT) &&                                       \
     !defined(LIBC_MATH_USE_SYSTEM_FENV) &&                                     \
     !defined(LIBC_FPUTIL_HAS_DUMMY_FENV_IMPL)
@@ -266,7 +333,7 @@ raise_overflow_except_if_required<float>() {
   if (!cpp::is_constant_evaluated()) {
     if (math_errhandling & MATH_ERREXCEPT) {
       float v = internal::OVERFLOW_VAL<float>[0];
-      [[maybe_unused]] volatile float r = v * v;
+      LIBC_FORCE_EVAL(v * v);
     }
   }
 }
@@ -277,7 +344,18 @@ raise_underflow_except_if_required<float>() {
   if (!cpp::is_constant_evaluated()) {
     if (math_errhandling & MATH_ERREXCEPT) {
       float v = internal::UNDERFLOW_VAL<float>[0];
-      [[maybe_unused]] volatile float r = v * v;
+      LIBC_FORCE_EVAL(v * v);
+    }
+  }
+}
+
+template <>
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT void
+raise_inexact_except_if_required<float>() {
+  if (!cpp::is_constant_evaluated()) {
+    if (math_errhandling & MATH_ERREXCEPT) {
+      float v = internal::INEXACT_VAL<float>;
+      LIBC_FORCE_EVAL(v * v);
     }
   }
 }
@@ -290,7 +368,7 @@ raise_overflow_except_if_required<double>() {
   if (!cpp::is_constant_evaluated()) {
     if (math_errhandling & MATH_ERREXCEPT) {
       double v = internal::OVERFLOW_VAL<double>[0];
-      [[maybe_unused]] volatile double r = v * v;
+      LIBC_FORCE_EVAL(v * v);
     }
   }
 }
@@ -301,7 +379,18 @@ raise_underflow_except_if_required<double>() {
   if (!cpp::is_constant_evaluated()) {
     if (math_errhandling & MATH_ERREXCEPT) {
       double v = internal::UNDERFLOW_VAL<double>[0];
-      [[maybe_unused]] volatile double r = v * v;
+      LIBC_FORCE_EVAL(v * v);
+    }
+  }
+}
+
+template <>
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT void
+raise_inexact_except_if_required<double>() {
+  if (!cpp::is_constant_evaluated()) {
+    if (math_errhandling & MATH_ERREXCEPT) {
+      double v = internal::INEXACT_VAL<double>;
+      LIBC_FORCE_EVAL(v * v);
     }
   }
 }

@@ -913,6 +913,16 @@ static void CheckExplicitDataArg(const characteristics::DummyDataObject &dummy,
       evaluate::ActualArgNeedsCopy(&arg, &dummyArg, foldingContext,
           /*forCopyOut=*/true)
           .value_or(false)};
+  if (copyOutNeeded && arg.isConditionalArg()) {
+    // The checks below apply to this consequent-arg alone. It can need
+    // copy-out only if the whole argument does; ActualArgNeedsCopy() makes
+    // the whole-argument answer at least as conservative as each one's.
+    evaluate::ActualArgument consequentArg{
+        evaluate::Expr<evaluate::SomeType>{actual}};
+    copyOutNeeded = evaluate::ActualArgNeedsCopy(
+        &consequentArg, &dummyArg, foldingContext, /*forCopyOut=*/true)
+                        .value_or(false);
+  }
   if (copyOutNeeded && !dummyIsValue &&
       (dummyIsAsynchronous || dummyIsVolatile)) {
     if (actualIsAsynchronous || actualIsVolatile) {
@@ -2267,6 +2277,61 @@ static void CheckFree(evaluate::ActualArguments &arguments,
   }
 }
 
+static void CheckSystemClockIntArgsSameKind(
+    evaluate::ActualArguments &arguments,
+    evaluate::FoldingContext &foldingContext) {
+  std::optional<int> commonKind;
+  if (arguments.size() < 2) {
+    return;
+  }
+  for (const auto &arg : arguments) {
+    if (arg) {
+      auto dyType{arg->GetType()};
+      if (dyType && dyType->category() == TypeCategory::Integer) {
+        if (!commonKind) {
+          commonKind = dyType->kind();
+        } else if (*commonKind != dyType->kind()) {
+          foldingContext.Warn(common::UsageWarning::SystemClockStrict,
+              arg->sourceLocation(),
+              "Integer arguments to SYSTEM_CLOCK should have the same kind. Given %d and %d."_warn_en_US,
+              *commonKind, dyType->kind());
+        }
+      }
+    }
+  }
+}
+
+static void CheckSystemClockMinSize(evaluate::ActualArguments &arguments,
+    evaluate::FoldingContext &foldingContext) {
+  int defaultInt{
+      foldingContext.defaults().GetDefaultKind(TypeCategory::Integer)};
+  for (const auto &arg : arguments) {
+    if (arg) {
+      auto dyType{arg->GetType()};
+      if (dyType && dyType->category() == TypeCategory::Integer &&
+          dyType->kind() < defaultInt) {
+        foldingContext.Warn(common::UsageWarning::SystemClockStrict,
+            arg->sourceLocation(),
+            "Integer argument to SYSTEM_CLOCK should be an integer with kind >= %d. Given %d."_warn_en_US,
+            defaultInt, dyType->kind());
+      }
+    }
+  }
+}
+
+static void CheckSystemClock(
+    evaluate::ActualArguments &arguments, SemanticsContext &context) {
+  if (context.ShouldWarn(common::UsageWarning::SystemClockStrict)) {
+    // Fortran 2023 limits integer arguments to SYSTEM_CLOCK to all having the
+    // same kind.
+    CheckSystemClockIntArgsSameKind(arguments, context.foldingContext());
+
+    // Fortran 2023 limits integer arguments to SYSTEM_CLOCK to having kind as
+    // least as large as the default integer.
+    CheckSystemClockMinSize(arguments, context.foldingContext());
+  }
+}
+
 // MOVE_ALLOC (F'2023 16.9.147)
 static void CheckMove_Alloc(evaluate::ActualArguments &arguments,
     parser::ContextualMessages &messages) {
@@ -2450,26 +2515,16 @@ static void CheckReduce(
   // no IDENTITY=, it's an error.
   if (const auto &mask{arguments[3]}; mask && !arguments[/*identity*/ 4]) {
     if (const auto *expr{mask->UnwrapExpr()}) {
-      if (const auto *logical{
-              std::get_if<evaluate::Expr<evaluate::SomeLogical>>(&expr->u)}) {
-        if (common::visit(
-                [](const auto &kindExpr) {
-                  using KindExprType = std::decay_t<decltype(kindExpr)>;
-                  using KindLogical = typename KindExprType::Result;
-                  if (const auto *c{evaluate::UnwrapConstantValue<KindLogical>(
-                          kindExpr)}) {
-                    for (const auto &element : c->values()) {
-                      if (element.IsTrue()) {
-                        return false;
-                      }
-                    }
-                    return true;
-                  }
-                  return false;
-                },
-                logical->u)) {
-          messages.Say(
-              "MASK= has no .TRUE. element, so IDENTITY= must be present"_err_en_US);
+      if (const auto *logical{std::get_if<
+              evaluate::Expr<evaluate::Type<common::TypeCategory::Logical>>>(
+              &expr->u)}) {
+        if (const auto *c{evaluate::UnwrapConstantValue<
+                evaluate::Type<common::TypeCategory::Logical>>(*logical)}) {
+          if (llvm::none_of(c->values(),
+                  [](const auto &element) { return element.IsTrue(); })) {
+            messages.Say(
+                "MASK= has no .TRUE. element, so IDENTITY= must be present"_err_en_US);
+          }
         }
       }
     }
@@ -2568,6 +2623,8 @@ static void CheckSpecificIntrinsic(const characteristics::Procedure &proc,
     CheckTransfer(arguments, context, scope);
   } else if (intrinsic.name == "free") {
     CheckFree(arguments, context.foldingContext().messages());
+  } else if (intrinsic.name == "system_clock") {
+    CheckSystemClock(arguments, context);
   }
 }
 

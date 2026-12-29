@@ -66,17 +66,17 @@ LLVM_ABI MachineFunctionPass *createGCEmptyBasicBlocksLegacyPass();
 /// \p SplitWithPGO is true, it also splits functions without a basic block
 /// sections profile using their PGO/AutoFDO profile (-function-splitting=all).
 LLVM_ABI MachineFunctionPass *
-createBasicBlockSectionsPass(bool SplitWithPGO = false);
+createBBSectionsLegacyPass(bool SplitWithPGO = false);
 
-LLVM_ABI MachineFunctionPass *createBasicBlockPathCloningPass();
+LLVM_ABI MachineFunctionPass *createBasicBlockPathCloningLegacyPass();
 
 /// createBasicBlockMatchingAndInferencePass - This pass enables matching
 /// and inference when using propeller.
-LLVM_ABI MachineFunctionPass *createBasicBlockMatchingAndInferencePass();
+LLVM_ABI MachineFunctionPass *createBasicBlockMatchingAndInferenceLegacyPass();
 
 /// createInsertCodePrefetchPass - This pass enables inserting code prefetch
 /// hints based on the basic block section profile.
-LLVM_ABI MachineFunctionPass *createInsertCodePrefetchPass();
+LLVM_ABI MachineFunctionPass *createInsertCodePrefetchLegacyPass();
 
 /// createMachineBlockHashInfoPass - This pass computes basic block hashes.
 LLVM_ABI MachineFunctionPass *createMachineBlockHashInfoPass();
@@ -319,7 +319,7 @@ LLVM_ABI extern char &StackFrameLayoutAnalysisPassID;
 LLVM_ABI extern char &IfConverterID;
 
 LLVM_ABI FunctionPass *
-createIfConverter(std::function<bool(const MachineFunction &)> Ftor);
+createIfConverterLegacyPass(std::function<bool(const MachineFunction &)> Ftor);
 
 /// MachineBlockPlacement - This pass places basic blocks based on branch
 /// probabilities.
@@ -576,7 +576,7 @@ LLVM_ABI FunctionPass *createTypePromotionLegacyPass();
 /// Add Flow Sensitive Discriminators. PassNum specifies the
 /// sequence number of this pass (starting from 1).
 LLVM_ABI FunctionPass *
-createMIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass P);
+createMIRAddFSDiscriminatorsLegacyPass(sampleprof::FSDiscriminatorPass P);
 
 /// Read Flow Sensitive Profile.
 LLVM_ABI FunctionPass *
@@ -603,7 +603,7 @@ LLVM_ABI extern char &FixupStatepointCallerSavedID;
 
 /// When learning an eviction policy, extract score(reward) information,
 /// otherwise this does nothing
-LLVM_ABI FunctionPass *createRegAllocScoringPass();
+LLVM_ABI FunctionPass *createRegAllocScoringLegacyPass();
 
 /// JMC instrument pass.
 LLVM_ABI ModulePass *createJMCInstrumenterPass();
@@ -614,7 +614,7 @@ LLVM_ABI FunctionPass *createSelectOptimizePass();
 LLVM_ABI FunctionPass *createInlineAsmPreparePass();
 
 /// Creates Windows Secure Hot Patch pass. \see WindowsSecureHotPatching.cpp
-LLVM_ABI ModulePass *createWindowsSecureHotPatchingPass();
+LLVM_ABI ModulePass *createWindowsSecureHotPatchingLegacyPass();
 
 /// Lowers KCFI operand bundles for indirect calls.
 LLVM_ABI FunctionPass *createKCFIPass();

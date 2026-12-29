@@ -20,6 +20,7 @@ static_library("clang-doc") {
     "BitcodeReader.cpp",
     "BitcodeWriter.cpp",
     "ClangDoc.cpp",
+    "ClangDocExecutor.cpp",
     "Generators.cpp",
     "HTMLGenerator.cpp",
     "JSONGenerator.cpp",

@@ -532,7 +532,7 @@ let Predicates = [HasAVX10_V2_AUX] in {
 multiclass avx10_v2aux_cvt_narrow_base<bits<8> opc, string OpcodeStr,
                                        X86VectorVTInfo _,
                                        X86FoldableSchedWrite sched> {
-  def rr : I<opc, MRMSrcReg, (outs _.RC:$dst),
+  def rr : I<opc, MRMDestReg, (outs _.RC:$dst),
              (ins _.RC:$src),
              OpcodeStr # "\t{$src, $dst|$dst, $src}",
              [(set _.RC:$dst,

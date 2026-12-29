@@ -138,6 +138,7 @@ tools = [
 ]
 
 if config.clang_enable_cir:
+    tools.append("cir-offload-merge")
     tools.append("cir-opt")
 
 if config.clang_examples:
@@ -243,6 +244,9 @@ if not skip_clang_repl_checks and have_host_jit_feature_support("jit"):
     if have_host_out_of_process_jit_feature_support():
         config.available_features.add("host-supports-out-of-process-jit")
 
+if lit.util.pythonize_bool(config.have_libedit):
+    config.available_features.add("libedit")
+
 if config.clang_staticanalyzer:
     config.available_features.add("staticanalyzer")
     tools.append("clang-check")
@@ -291,6 +295,19 @@ config.substitutions.append(
         % (
             config.python_executable,
             os.path.join(config.clang_src_dir, "utils", "hmaptool", "hmaptool"),
+        ),
+    )
+)
+
+config.substitutions.append(
+    (
+        "%clang_format_diff",
+        '"%s" %s'
+        % (
+            config.python_executable,
+            os.path.join(
+                config.clang_src_dir, "tools", "clang-format", "clang-format-diff.py"
+            ),
         ),
     )
 )
@@ -381,6 +398,11 @@ if os.path.exists("/dev/fd/0") and sys.platform not in ["cygwin"]:
 if re.match(r".*-(windows-msvc)$", config.target_triple):
     config.available_features.add("ms-sdk")
 
+# Targets whose object file format (XCOFF on AIX, GOFF on z/OS) does not yet
+# support wrapping a serialized module in the "__clangast" section.
+if not re.match(r".*-(aix|zos)", config.target_triple):
+    config.available_features.add("object-wrapped-module")
+
 # [PR8833] LLP64-incompatible tests
 if not re.match(
     r"^(aarch64|arm64ec|x86_64).*-(windows-msvc|windows-gnu)$", config.target_triple
@@ -461,6 +483,7 @@ if config.clang_enable_cir:
 
 if config.use_xcselect:
     config.available_features.add("xcselect")
+
 
 # Tests that rely on chmod to restrict file permissions (e.g. write-permission
 # checks) are unreliable when run as root, since root bypasses file permissions.

@@ -36,24 +36,23 @@ using namespace mlir::detail;
 /// Construct from an Attribute.
 DiagnosticArgument::DiagnosticArgument(Attribute attr)
     : kind(DiagnosticArgumentKind::Attribute),
-      opaqueVal(reinterpret_cast<intptr_t>(attr.getAsOpaquePointer())) {}
+      opaqueVal(const_cast<void *>(attr.getAsOpaquePointer())) {}
 
 /// Construct from a Type.
 DiagnosticArgument::DiagnosticArgument(Type val)
     : kind(DiagnosticArgumentKind::Type),
-      opaqueVal(reinterpret_cast<intptr_t>(val.getAsOpaquePointer())) {}
+      opaqueVal(const_cast<void *>(val.getAsOpaquePointer())) {}
 
 /// Returns this argument as an Attribute.
 Attribute DiagnosticArgument::getAsAttribute() const {
   assert(getKind() == DiagnosticArgumentKind::Attribute);
-  return Attribute::getFromOpaquePointer(
-      reinterpret_cast<const void *>(opaqueVal));
+  return Attribute::getFromOpaquePointer(opaqueVal);
 }
 
 /// Returns this argument as a Type.
 Type DiagnosticArgument::getAsType() const {
   assert(getKind() == DiagnosticArgumentKind::Type);
-  return Type::getFromOpaquePointer(reinterpret_cast<const void *>(opaqueVal));
+  return Type::getFromOpaquePointer(opaqueVal);
 }
 
 /// Outputs this argument to a stream.
@@ -677,12 +676,6 @@ SourceMgrDiagnosticVerifierHandler::SourceMgrDiagnosticVerifierHandler(
     llvm::SourceMgr &srcMgr, MLIRContext *ctx, raw_ostream &out, Level level)
     : SourceMgrDiagnosticHandler(srcMgr, ctx, out),
       impl(new SourceMgrDiagnosticVerifierHandlerImpl(level)) {
-  // Compute the expected diagnostics for each of the current files in the
-  // source manager.
-  for (unsigned i = 0, e = mgr.getNumBuffers(); i != e; ++i)
-    (void)impl->verifier.computeExpectedDiags(out, mgr,
-                                              mgr.getMemoryBuffer(i + 1));
-
   // The base class registered a handler that prints every diagnostic. The
   // verifier takes its place: it consumes diagnostics and reports unexpected
   // ones itself.

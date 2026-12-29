@@ -11,13 +11,6 @@
 
 #include "mlir/Dialect/Arith/IR/ArithDialect.h"
 #include "mlir/Dialect/Arith/IR/ArithOpInterfaces.h"
-#include "mlir/Interfaces/CastInterfaces.h"
-#include "mlir/Interfaces/ControlFlowInterfaces.h"
-#include "mlir/Interfaces/InferIntDivisibilityOpInterface.h"
-#include "mlir/Interfaces/InferIntRangeInterface.h"
-#include "mlir/Interfaces/InferTypeOpInterface.h"
-#include "mlir/Interfaces/SideEffectInterfaces.h"
-#include "mlir/Interfaces/VectorInterfaces.h"
 
 //===----------------------------------------------------------------------===//
 // Arith Dialect Operations
@@ -135,6 +128,8 @@ bool applyCmpPredicate(arith::CmpFPredicate predicate, const APFloat &lhs,
 /// The purpose of this boolean is to offer constants that will play nice
 /// with fast math related optimizations. The caller must ensure that using a
 /// finite value preserves the reduction semantics.
+/// If the type cannot represent the infinity or NaN that the identity would be,
+/// its lowest / highest representable value is used instead.
 TypedAttr getIdentityValueAttr(AtomicRMWKind kind, Type resultType,
                                OpBuilder &builder, Location loc,
                                bool useOnlyFiniteValue = false);
@@ -158,6 +153,7 @@ Value getReductionOp(AtomicRMWKind op, OpBuilder &builder, Location loc,
                      Value lhs, Value rhs);
 
 arith::CmpIPredicate invertPredicate(arith::CmpIPredicate pred);
+arith::CmpFPredicate invertPredicate(arith::CmpFPredicate pred);
 
 /// Creates an `arith.constant` operation with a zero value of type `type`. This
 /// method asserts if `type` is invalid for representing zero with

@@ -37,7 +37,7 @@ enum : uint32_t {
   FAT_CIGAM_64 = 0xBFBAFECAu
 };
 
-enum HeaderFileType {
+enum HeaderFileType : uint32_t {
   // Constants for the "filetype" field in llvm::MachO::mach_header and
   // llvm::MachO::mach_header_64
   MH_OBJECT = 0x1u,
@@ -370,6 +370,7 @@ enum StabType {
   N_SO = 0x64u,
   N_OSO = 0x66u,
   N_LIB = 0x68u,
+  N_LIBADDR = 0x6Au,
   N_LSYM = 0x80u,
   N_BINCL = 0x82u,
   N_SOL = 0x84u,

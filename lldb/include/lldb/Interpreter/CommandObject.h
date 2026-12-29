@@ -458,6 +458,10 @@ protected:
                          CommandReturnObject &result) = 0;
 
   bool WantsRawCommandString() override { return true; }
+
+  /// Whether this command expands to one or more commands. If true
+  /// this command will not get counted in command usage statistics.
+  virtual bool ExpandsToCommand() const { return false; }
 };
 
 } // namespace lldb_private

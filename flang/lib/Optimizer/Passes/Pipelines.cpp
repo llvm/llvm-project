@@ -10,10 +10,14 @@
 /// common to flang and the test tools.
 
 #include "flang/Optimizer/Passes/Pipelines.h"
+#include "flang/Lower/Support/Verifier.h"
 #include "flang/Optimizer/Builder/MIFCommon.h"
 #include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/OpenACC/Passes.h"
-#include "mlir/Conversion/Passes.h"
+#include "mlir/Conversion/ComplexToStandard/ComplexToStandard.h"
+#include "mlir/Conversion/MathToFuncs/MathToFuncs.h"
+#include "mlir/Conversion/MathToLLVM/MathToLLVM.h"
+#include "mlir/Conversion/OpenACCToLLVM/ACCToLLVM.h"
 #include "mlir/Dialect/LLVMIR/Transforms/Passes.h"
 #include "mlir/Dialect/OpenMP/Transforms/Passes.h"
 #include "llvm/Support/CommandLine.h"
@@ -44,8 +48,9 @@ void addCfgConversionPass(mlir::PassManager &pm,
 
 void addMemoryAllocationOpt(mlir::PassManager &pm) {
   addNestedPassConditionally<mlir::func::FuncOp>(pm, disableFirMao, [&]() {
-    return fir::createMemoryAllocationOpt(
-        {dynamicArrayStackToHeapAllocation, arrayStackAllocationThreshold});
+    fir::MemoryAllocationOptOptions options;
+    options.dynamicArrayOnHeap = dynamicArrayStackToHeapAllocation;
+    return fir::createMemoryAllocationOpt(options);
   });
 }
 
@@ -172,6 +177,11 @@ void addCompilerGeneratedNamesConversionPass(mlir::PassManager &pm) {
 void registerDefaultInlinerPass(MLIRToLLVMPassPipelineConfig &config) {
   config.registerFIRInlinerCallback(
       [](mlir::PassManager &pm, llvm::OptimizationLevel level) {
+        // Make the ownership of the declarations by the runtime instance of
+        // their procedure explicit before the inliner may combine several
+        // procedures in one function. A callback that registers another
+        // inliner must add this pass before it.
+        pm.addNestedPass<mlir::func::FuncOp>(fir::createAttachDeclareScope());
         llvm::StringMap<mlir::OpPassManager> pipelines;
         // The default inliner pass adds the canonicalizer pass with the default
         // configuration.
@@ -208,8 +218,11 @@ void createDefaultFIRPreCFGOptimizerPassPipeline(
   pm.addPass(fir::createSimplifyRegionLite());
   if (pc.OptLevel != llvm::OptimizationLevel::O0) {
     // These passes may increase code size.
-    pm.addPass(fir::createSimplifyIntrinsics());
-    pm.addPass(fir::createAlgebraicSimplificationPass(config));
+    pm.addPass(fir::createSimplifyIntrinsics(
+        {/*enableExperimental=*/false, pc.CompensatedSum}));
+    // A complex power that is kept needs the conversion to a runtime call.
+    pm.addPass(fir::createAlgebraicSimplificationPass(
+        config, /*keepNegativeComplexPowi=*/!pc.SkipConvertComplexPow));
     if (enableConstantArgumentGlobalisation)
       pm.addPass(fir::createConstantArgumentGlobalisationOpt());
   }
@@ -231,12 +244,15 @@ void createDefaultFIRPreCFGOptimizerPassPipeline(
   pm.addPass(fir::createCudaHeapAllocPromotion(
       fir::CudaHeapAllocPromotionOptions{pc.StackArrays}));
 
-  if (enableAllocationPlacement)
+  if (enableAllocationPlacement) {
     pm.addPass(fir::createAllocationPlacement());
-  else if (pc.StackArrays)
-    pm.addPass(fir::createStackArrays());
-  else
-    fir::addMemoryAllocationOpt(pm);
+  } else if (pc.StackArrays || !disableFirMao) {
+    fir::AllocationPlacementOptions options;
+    options.legacy = true;
+    options.stackArrays = pc.StackArrays;
+    options.dynamicArrayOnHeap = dynamicArrayStackToHeapAllocation;
+    pm.addPass(fir::createAllocationPlacement(options));
+  }
 
   // FIR Inliner Callback
   pc.invokeFIRInlinerCallback(pm, pc.OptLevel);
@@ -247,6 +263,8 @@ void createDefaultFIRPreCFGOptimizerPassPipeline(
   // Run LICM after CSE, which may reduce the number of operations to hoist.
   if (!disableFirLICM && pc.OptLevel != llvm::OptimizationLevel::O0)
     pm.addPass(fir::createLoopInvariantCodeMotion());
+  if (pc.OptLevel != llvm::OptimizationLevel::O0)
+    pm.addPass(fir::createLoopIdiomRecognize());
 
   // Polymorphic types
   pm.addPass(fir::createPolymorphicOpConversion());
@@ -320,9 +338,17 @@ void createHLFIRToFIRPassPipeline(mlir::PassManager &pm,
     addCanonicalizerPassWithoutRegionSimplification(pm);
     addNestedPassToAllTopLevelOperations(pm, [&]() {
       return hlfir::createSimplifyHLFIRIntrinsics(
-          {/*allowNewSideEffects=*/false, config.fpMaxminBehavior});
+          {/*allowNewSideEffects=*/false, config.fpMaxminBehavior,
+           /*onlySum=*/false, config.CompensatedSum});
+    });
+  } else {
+    addNestedPassToAllTopLevelOperations(pm, [&]() {
+      return hlfir::createSimplifyHLFIRIntrinsics(
+          {/*allowNewSideEffects=*/false, config.fpMaxminBehavior,
+           /*onlySum=*/true, config.CompensatedSum});
     });
   }
+
   addNestedPassToAllTopLevelOperations<PassConstructor>(
       pm, hlfir::createInlineElementals);
   addNestedPassToAllTopLevelOperations<PassConstructor>(
@@ -334,7 +360,8 @@ void createHLFIRToFIRPassPipeline(mlir::PassManager &pm,
     // and allow introducing operations with new side effects.
     addNestedPassToAllTopLevelOperations(pm, [&]() {
       return hlfir::createSimplifyHLFIRIntrinsics(
-          {/*allowNewSideEffects=*/true, config.fpMaxminBehavior});
+          {/*allowNewSideEffects=*/true, config.fpMaxminBehavior,
+           /*onlySum=*/false, config.CompensatedSum});
     });
     addNestedPassToAllTopLevelOperations<PassConstructor>(
         pm, hlfir::createPropagateFortranVariableAttributes);
@@ -425,6 +452,8 @@ void createOpenMPFIRPassPipeline(mlir::PassManager &pm,
   pm.addPass(flangomp::createMapInfoFinalizationPass());
 
   pm.addPass(flangomp::createGenericLoopConversionPass());
+  if (opts.isTargetDevice)
+    pm.addPass(flangomp::createIndirectCallLookupPass());
 }
 
 void createDebugPasses(mlir::PassManager &pm,
@@ -476,6 +505,14 @@ void createDefaultFIRCodeGenPassPipeline(mlir::PassManager &pm,
   else
     framePointerKind = mlir::LLVM::framePointerKind::FramePointerKind::None;
 
+  mlir::LLVM::uwtable::UWTableKind uwtableKind;
+  if (config.UnwindTables == llvm::UWTableKind::Sync)
+    uwtableKind = mlir::LLVM::uwtable::UWTableKind::Sync;
+  else if (config.UnwindTables == llvm::UWTableKind::Async)
+    uwtableKind = mlir::LLVM::uwtable::UWTableKind::Async;
+  else
+    uwtableKind = mlir::LLVM::uwtable::UWTableKind::None;
+
   // TODO: re-enable setNoAlias by default (when optimizing for speed) once
   // function specialization is fixed.
   bool setNoAlias = forceNoAlias;
@@ -488,7 +525,7 @@ void createDefaultFIRCodeGenPassPipeline(mlir::PassManager &pm,
        config.ApproxFuncFPMath, config.NoSignedZerosFPMath, config.UnsafeFPMath,
        config.Reciprocals, config.PreferVectorWidth, config.UseSampleProfile,
        config.DisableTailCalls, config.UniqueInternalLinkageNames,
-       /*tuneCPU=*/"", setNoCapture, setNoAlias, setReadOnly}));
+       /*tuneCPU=*/"", setNoCapture, setNoAlias, setReadOnly, uwtableKind}));
 
   if (config.EnableOpenMP) {
     pm.addNestedPass<mlir::func::FuncOp>(
@@ -567,18 +604,21 @@ void createMLIRToLLVMPassPipeline(mlir::PassManager &pm,
 /// that function creates the PassNameCLParser which snapshots the pass
 /// registry during initialization.
 void registerFlangPipelinePasses() {
+  mlir::PassRegistration<Fortran::lower::VerifierPass>();
+
   // MLIR core passes used in the pipeline.
   mlir::registerCSEPass();
   mlir::registerCanonicalizerPass();
   mlir::registerInlinerPass();
 
   // MLIR conversion passes used in the pipeline.
-  mlir::registerSCFToControlFlowPass();
-  mlir::registerConvertMathToFuncs();
-  mlir::registerConvertComplexToStandardPass();
-  mlir::registerConvertMathToLLVMPass();
+  mlir::registerPass([] { return mlir::createSCFToControlFlowPass(); });
+  mlir::registerPass([] { return mlir::createConvertMathToFuncs(); });
+  mlir::registerPass([] { return mlir::createConvertComplexToStandardPass(); });
+  mlir::registerPass([] { return mlir::createConvertMathToLLVMPass(); });
+  mlir::registerPass([] { return mlir::createConvertACCToLLVMPass(); });
   mlir::LLVM::registerLLVMAddComdats();
-  mlir::registerReconcileUnrealizedCastsPass();
+  mlir::registerPass([] { return mlir::createReconcileUnrealizedCastsPass(); });
 
   // FIR, HLFIR, and OpenMP passes.
   fir::registerOptCodeGenPasses();
