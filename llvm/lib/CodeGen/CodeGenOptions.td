@@ -619,6 +619,13 @@ defm : ValueField<"tail-dup-succ-size", "unsigned", "16",
 defm : BoolField<"tail-dup-verify", "false",
   "Verify sanity of PHI instructions during taildup">;
 
+// TargetLoweringObjectFileImpl.cpp
+let MetaVarName = "<sections>" in
+defm : ListField<"unique-section-names-for", "StringRef",
+  "Comma-separated list of explicit custom ELF section names for which "
+  "functions, globals, and basic block sections use unique section names "
+  "instead of sharing the literal section name with unique IDs">;
+
 // TargetPassConfig.cpp
 defm : BoolField<"basic-block-section-match-infer", "false",
   "Enable matching and inference when generating basic block sections">;
