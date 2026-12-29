@@ -1247,3 +1247,28 @@ bool llvm::CallingConv::supportsNonVoidReturnType(CallingConv::ID CC) {
 
   llvm_unreachable("covered callingconv switch");
 }
+
+bool llvm::CallingConv::supportsVarArgs(CallingConv::ID CC) {
+  switch (CC) {
+  case CallingConv::Fast:
+  case CallingConv::Cold:
+  case CallingConv::Intel_OCL_BI:
+  case CallingConv::PTX_Kernel:
+  case CallingConv::PTX_Device:
+  case CallingConv::SPIR_KERNEL:
+  case CallingConv::AMDGPU_KERNEL:
+  case CallingConv::AMDGPU_VS:
+  case CallingConv::AMDGPU_HS:
+  case CallingConv::AMDGPU_GS:
+  case CallingConv::AMDGPU_PS:
+  case CallingConv::AMDGPU_CS:
+  case CallingConv::AMDGPU_LS:
+  case CallingConv::AMDGPU_ES:
+  case CallingConv::AMDGPU_CS_Chain:
+  case CallingConv::AMDGPU_CS_ChainPreserve:
+  case CallingConv::AMDGPU_Gfx_WholeWave:
+    return false;
+  default:
+    return true;
+  }
+}

@@ -2499,6 +2499,46 @@ ProcessGDBRemote::SetThreadStopInfo(StructuredData::Dictionary *thread_dict,
       std::move(thread_sp));
 }
 
+// Expedited memory. GDB servers can choose to send back expedited memory that
+// can populate the L1 memory cache in the process so that things like the frame
+// pointer backchain can be expedited. This will help stack backtracing be more
+// efficient by not having to send as many memory read requests down the remote
+// GDB server.
+//
+// Key/value pair format: memory:<addr>=<bytes>;
+// <addr> is a number whose base will be interpreted by the prefix:
+//      "0x[0-9a-fA-F]+" for hex
+//      "0[0-7]+" for octal
+//      "[1-9]+" for decimal
+// <bytes> is native endian ASCII hex bytes just like the register values
+void ProcessGDBRemote::AddStopReplyMemoryToCache(llvm::StringRef value) {
+  llvm::StringRef addr_str, bytes_str;
+  std::tie(addr_str, bytes_str) = value.split('=');
+  if (addr_str.empty() || bytes_str.empty())
+    return;
+  lldb::addr_t mem_cache_addr = LLDB_INVALID_ADDRESS;
+  if (addr_str.getAsInteger(BASE_AUTOSENSE, mem_cache_addr))
+    return;
+  StringExtractor bytes(bytes_str);
+  const size_t byte_size = bytes.GetBytesLeft() / 2;
+  WritableDataBufferSP data_buffer_sp(new DataBufferHeap(byte_size, 0));
+  const size_t bytes_copied = bytes.GetHexBytes(data_buffer_sp->GetData(), 0);
+  if (bytes_copied == byte_size)
+    AddCacheData(mem_cache_addr, data_buffer_sp);
+}
+
+void ProcessGDBRemote::AddStopReplyMemoryToCache(StringExtractor &stop_packet) {
+  stop_packet.SetFilePos(0);
+  if (stop_packet.GetChar() != 'T')
+    return;
+  stop_packet.GetHexU8();
+  llvm::StringRef key;
+  llvm::StringRef value;
+  while (stop_packet.GetNameColonValue(key, value))
+    if (key == "memory")
+      AddStopReplyMemoryToCache(value);
+}
+
 StateType ProcessGDBRemote::SetThreadStopInfo(StringExtractor &stop_packet) {
   lldb::pid_t pid = m_gdb_comm.GetCurrentProcessID();
   stop_packet.SetFilePos(0);
@@ -2617,34 +2657,7 @@ StateType ProcessGDBRemote::SetThreadStopInfo(StringExtractor &stop_packet) {
         // Now convert the HEX bytes into a string value
         desc_extractor.GetHexByteString(description);
       } else if (key.compare("memory") == 0) {
-        // Expedited memory. GDB servers can choose to send back expedited
-        // memory that can populate the L1 memory cache in the process so that
-        // things like the frame pointer backchain can be expedited. This will
-        // help stack backtracing be more efficient by not having to send as
-        // many memory read requests down the remote GDB server.
-
-        // Key/value pair format: memory:<addr>=<bytes>;
-        // <addr> is a number whose base will be interpreted by the prefix:
-        //      "0x[0-9a-fA-F]+" for hex
-        //      "0[0-7]+" for octal
-        //      "[1-9]+" for decimal
-        // <bytes> is native endian ASCII hex bytes just like the register
-        // values
-        llvm::StringRef addr_str, bytes_str;
-        std::tie(addr_str, bytes_str) = value.split('=');
-        if (!addr_str.empty() && !bytes_str.empty()) {
-          lldb::addr_t mem_cache_addr = LLDB_INVALID_ADDRESS;
-          if (!addr_str.getAsInteger(BASE_AUTOSENSE, mem_cache_addr)) {
-            StringExtractor bytes(bytes_str);
-            const size_t byte_size = bytes.GetBytesLeft() / 2;
-            WritableDataBufferSP data_buffer_sp(
-                new DataBufferHeap(byte_size, 0));
-            const size_t bytes_copied =
-                bytes.GetHexBytes(data_buffer_sp->GetData(), 0);
-            if (bytes_copied == byte_size)
-              AddCacheData(mem_cache_addr, data_buffer_sp);
-          }
-        }
+        AddStopReplyMemoryToCache(value);
       } else if (key.compare("watch") == 0 || key.compare("rwatch") == 0 ||
                  key.compare("awatch") == 0) {
         // Support standard GDB remote stop reply packet 'TAAwatch:addr'
@@ -2791,6 +2804,10 @@ void ProcessGDBRemote::RefreshStateAfterStop() {
 
   // We might set some stop info's so make sure the thread list is up to
   // date before we do that or we might overwrite what was computed here.
+  // The OperatingSystem plugin reads memory while it updates the thread list,
+  // so give it the memory expedited in the stop reply first.
+  if (m_last_stop_packet)
+    AddStopReplyMemoryToCache(*m_last_stop_packet);
   UpdateThreadListIfNeeded();
 
   if (m_last_stop_packet)
@@ -4348,10 +4365,16 @@ thread_result_t ProcessGDBRemote::AsyncThread() {
             switch (stop_state) {
             case eStateStopped:
             case eStateCrashed:
-            case eStateSuspended:
+            case eStateSuspended: {
               SetLastStopPacket(response);
+              // Thread list updates read memory under this mutex, so hold it
+              // across SetPrivateState's cache flush and the refill below.
+              std::lock_guard<std::recursive_mutex> guard(
+                  m_thread_list.GetMutex());
               SetPrivateState(stop_state);
+              AddStopReplyMemoryToCache(response);
               break;
+            }
 
             case eStateExited: {
               SetLastStopPacket(response);

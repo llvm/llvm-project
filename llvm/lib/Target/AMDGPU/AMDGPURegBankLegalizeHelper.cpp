@@ -2032,7 +2032,8 @@ LLT RegBankLegalizeHelper::getBTyFromID(RegBankLLTMappingApplyID ID, LLT Ty) {
   case SgprB64_ReadFirstLane:
   case UniInVgprB64:
     if (Ty == LLT::scalar(64) || Ty == LLT::fixed_vector(2, 32) ||
-        Ty == LLT::fixed_vector(4, 16) || isAnyPtr(Ty, 64))
+        Ty == LLT::fixed_vector(4, 16) || isAnyPtr(Ty, 64) ||
+        (Ty.isPointerVector() && Ty.getSizeInBits() == 64))
       return Ty;
     return LLT();
   case SgprB96:

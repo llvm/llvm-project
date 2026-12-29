@@ -582,6 +582,8 @@ emitCommonNeonSISDBuiltinExpr(CIRGenFunction &cgf,
   case NEON::BI__builtin_neon_vqshlub_n_s8:
   case NEON::BI__builtin_neon_vqshluh_n_s16:
   case NEON::BI__builtin_neon_vqshlus_n_s32:
+  case NEON::BI__builtin_neon_vpaddd_s64:
+  case NEON::BI__builtin_neon_vpaddd_u64:
   case NEON::BI__builtin_neon_vqabsb_s8:
   case NEON::BI__builtin_neon_vqabsh_s16:
   case NEON::BI__builtin_neon_vqabss_s32:
@@ -948,10 +950,10 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   }
   case NEON::BI__builtin_neon_vpadd_v:
   case NEON::BI__builtin_neon_vpaddq_v:
-    cgf.cgm.errorNYI(expr->getSourceRange(),
-                     std::string("unimplemented AArch64 builtin call: ") +
-                         ctx.BuiltinInfo.getName(builtinID));
-    return mlir::Value{};
+    // LLVM has separate integer and floating-point pairwise add intrinsics.
+    if (floating && llvmIntrinsic == Intrinsic::aarch64_neon_addp)
+      llvmIntrinsic = Intrinsic::aarch64_neon_faddp;
+    break;
   case NEON::BI__builtin_neon_vabs_v:
   case NEON::BI__builtin_neon_vabsq_v:
     if (floating)
@@ -1537,6 +1539,8 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   case NEON::BI__builtin_neon_vclsq_v:
   case NEON::BI__builtin_neon_vcnt_v:
   case NEON::BI__builtin_neon_vcntq_v:
+  case NEON::BI__builtin_neon_vpadd_v:
+  case NEON::BI__builtin_neon_vpaddq_v:
   case NEON::BI__builtin_neon_vqabs_v:
   case NEON::BI__builtin_neon_vqabsq_v:
   case NEON::BI__builtin_neon_vqneg_v:
@@ -3201,13 +3205,21 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   case NEON::BI__builtin_neon_vcvth_n_u16_f16:
   case NEON::BI__builtin_neon_vcvth_n_f16_s16:
   case NEON::BI__builtin_neon_vcvth_n_f16_u16:
-  case NEON::BI__builtin_neon_vpaddd_s64:
-  case NEON::BI__builtin_neon_vpaddd_f64:
-  case NEON::BI__builtin_neon_vpadds_f32:
     cgm.errorNYI(expr->getSourceRange(),
                  std::string("unimplemented AArch64 builtin call: ") +
                      getContext().BuiltinInfo.getName(builtinID));
     return mlir::Value{};
+  case NEON::BI__builtin_neon_vpaddd_f64:
+  case NEON::BI__builtin_neon_vpadds_f32: {
+    mlir::Type eltTy = builtinID == NEON::BI__builtin_neon_vpaddd_f64
+                           ? mlir::Type(cgm.doubleTy)
+                           : mlir::Type(cgm.floatTy);
+    mlir::Value vec =
+        builder.createBitcast(ops[0], cir::VectorType::getFixed(eltTy, 2));
+    mlir::Value lane0 = builder.createExtractElement(loc, vec, sizeTy, 0);
+    mlir::Value lane1 = builder.createExtractElement(loc, vec, sizeTy, 1);
+    return builder.createFAdd(loc, lane0, lane1);
+  }
   case NEON::BI__builtin_neon_vceqzd_s64:
     return emitAArch64CompareBuiltinExpr(
         *this, builder, loc, ops[0],

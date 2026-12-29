@@ -202,6 +202,23 @@ std::string mlir::acc::getRecipeName(mlir::acc::RecipeKind kind,
   return recipeName;
 }
 
+std::optional<mlir::acc::FirstprivateRecipeOp>
+mlir::acc::getOrCreateFirstprivateRecipe(
+    mlir::OpBuilder &builder, mlir::Location loc, mlir::ModuleOp module,
+    llvm::StringRef recipeName, mlir::Value var, llvm::StringRef varName,
+    mlir::ValueRange bounds) {
+  if (auto existing =
+          module.lookupSymbol<mlir::acc::FirstprivateRecipeOp>(recipeName))
+    return existing;
+
+  // A recipe is a module-level symbol. The builder may point inside a
+  // function, where it cannot be inserted.
+  mlir::OpBuilder::InsertionGuard guard(builder);
+  builder.setInsertionPointToStart(module.getBody());
+  return mlir::acc::FirstprivateRecipeOp::createAndPopulate(
+      builder, loc, recipeName, var, varName, bounds);
+}
+
 mlir::Value mlir::acc::getBaseEntity(mlir::Value val) {
   if (auto partialEntityAccessOp =
           val.getDefiningOp<PartialEntityAccessOpInterface>()) {
