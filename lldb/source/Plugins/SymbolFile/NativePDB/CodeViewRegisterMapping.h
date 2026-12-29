@@ -38,9 +38,19 @@ uint32_t GetGenericRegisterNumber(llvm::codeview::RegisterId register_id);
 uint32_t GetDWARFRegisterNumber(llvm::Triple::ArchType arch_type,
                                 llvm::codeview::RegisterId register_id);
 
+/// Maps an x86/x86_64 8/16-bit register that occupies the low bits of a GPR
+/// (e.g. DL, DX, R8B) to the 32-bit register containing it, which has a DWARF
+/// register number. Returns every other register unchanged, including
+/// AH/BH/CH/DH, which don't start at bit 0. Only use this where the size of the
+/// access is explicit, i.e. for a register followed by DW_OP_piece.
+llvm::codeview::RegisterId
+GetContainingRegister(llvm::Triple::ArchType arch_type,
+                      llvm::codeview::RegisterId register_id);
+
 /// Resolves register_id's raw number under register_kind, dispatching to
 /// GetDWARFRegisterNumber(), GetLLDBRegisterNumber() or
-/// GetGenericRegisterNumber() as register_kind says. Callers that reference
+/// GetGenericRegisterNumber() as register_kind says, and returning
+/// LLDB_INVALID_REGNUM for any other kind. Callers that reference
 /// more than one register in a single DWARFExpression must decide
 /// register_kind once for the whole expression rather than call this
 /// per-register with whatever kind happens to resolve each one: a

@@ -653,10 +653,11 @@ uint32_t lldb_private::npdb::GetLLDBRegisterNumber(
 }
 
 // Maps a CodeView register id to the architecture-standard DWARF register
-// number, for the subset of registers where that mapping is unambiguous
-// (whole GPRs, not their 8/16-bit sub-register aliases, whose DWARF
-// representation would require an explicit byte offset/size that a bare
-// DW_OP_reg/DW_OP_breg opcode can't carry).
+// number, for the subset of registers where that mapping is unambiguous.
+// 8/16-bit sub-register aliases are left out: DWARF only numbers the
+// containing register, and naming that in a bare DW_OP_reg would make a write
+// to the variable overwrite the rest of the register. Inside a composite,
+// where DW_OP_piece bounds the access, see GetContainingRegister().
 //
 // Unlike GetLLDBRegisterNumber()'s "LLDB-kind" numbering above -- which is
 // only meaningful relative to one particular RegisterContext's own,
@@ -929,19 +930,81 @@ static uint32_t GetDWARFRegisterNumber_x86_64(RegisterId register_id) {
   }
 }
 
-uint32_t lldb_private::npdb::GetDWARFRegisterNumber(
-    llvm::Triple::ArchType arch_type, RegisterId register_id) {
+uint32_t
+lldb_private::npdb::GetDWARFRegisterNumber(llvm::Triple::ArchType arch_type,
+                                           RegisterId register_id) {
   switch (arch_type) {
   case llvm::Triple::x86:
     return GetDWARFRegisterNumber_x86(register_id);
   case llvm::Triple::x86_64:
     return GetDWARFRegisterNumber_x86_64(register_id);
   default:
-    // Not yet needed: no live-register-numbering mismatch has been observed
-    // for other architectures' fallback register lists (see
-    // GDBRemoteRegisterFallback.cpp) versus their static LLDB-kind tables
-    // above, so there's no demonstrated bug here to fix for them yet.
+    // Other architectures keep using LLDB-kind numbers. On aarch64 those agree
+    // with GDBRemoteRegisterFallback.cpp's list for X0-X28, FP, LR, SP and PC,
+    // but that list has no W registers, so variables living in one can't be
+    // read through it.
     return LLDB_INVALID_REGNUM;
+  }
+}
+
+RegisterId
+lldb_private::npdb::GetContainingRegister(llvm::Triple::ArchType arch_type,
+                                          RegisterId register_id) {
+  // CodeView register ids are only unique within one architecture family.
+  if (arch_type != llvm::Triple::x86 && arch_type != llvm::Triple::x86_64)
+    return register_id;
+
+  switch (register_id) {
+  case RegisterId::AL:
+  case RegisterId::AX:
+    return RegisterId::EAX;
+  case RegisterId::CL:
+  case RegisterId::CX:
+    return RegisterId::ECX;
+  case RegisterId::DL:
+  case RegisterId::DX:
+    return RegisterId::EDX;
+  case RegisterId::BL:
+  case RegisterId::BX:
+    return RegisterId::EBX;
+  case RegisterId::SPL:
+  case RegisterId::SP:
+    return RegisterId::ESP;
+  case RegisterId::BPL:
+  case RegisterId::BP:
+    return RegisterId::EBP;
+  case RegisterId::SIL:
+  case RegisterId::SI:
+    return RegisterId::ESI;
+  case RegisterId::DIL:
+  case RegisterId::DI:
+    return RegisterId::EDI;
+  case RegisterId::R8B:
+  case RegisterId::R8W:
+    return RegisterId::R8D;
+  case RegisterId::R9B:
+  case RegisterId::R9W:
+    return RegisterId::R9D;
+  case RegisterId::R10B:
+  case RegisterId::R10W:
+    return RegisterId::R10D;
+  case RegisterId::R11B:
+  case RegisterId::R11W:
+    return RegisterId::R11D;
+  case RegisterId::R12B:
+  case RegisterId::R12W:
+    return RegisterId::R12D;
+  case RegisterId::R13B:
+  case RegisterId::R13W:
+    return RegisterId::R13D;
+  case RegisterId::R14B:
+  case RegisterId::R14W:
+    return RegisterId::R14D;
+  case RegisterId::R15B:
+  case RegisterId::R15W:
+    return RegisterId::R15D;
+  default:
+    return register_id;
   }
 }
 
@@ -962,8 +1025,10 @@ lldb_private::npdb::GetRegisterNumber(llvm::Triple::ArchType arch_type,
     return GetDWARFRegisterNumber(arch_type, register_id);
   case lldb::eRegisterKindLLDB:
     return GetLLDBRegisterNumber(arch_type, register_id);
-  default:
+  case lldb::eRegisterKindGeneric:
     return GetGenericRegisterNumber(register_id);
+  default:
+    return LLDB_INVALID_REGNUM;
   }
 }
 

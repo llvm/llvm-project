@@ -352,11 +352,21 @@ lldb_private::npdb::MakeEnregisteredLocationExpressionForComposite(
       module, [&](Stream &stream, RegisterKind &register_kind) -> bool {
         llvm::Triple::ArchType arch_type =
             module->GetArchitecture().GetMachine();
+        // Every register here is followed by a DW_OP_piece giving its size, so
+        // a low sub-register (e.g. DL) can be described by the DWARF number of
+        // the register containing it. That keeps one such member from forcing
+        // the whole expression onto LLDB-kind numbers.
         std::vector<RegisterId> register_ids;
-        register_ids.reserve(offset_to_location.size());
-        for (const auto &offset_loc : offset_to_location)
-          register_ids.push_back((RegisterId)offset_loc.second.reg_id);
-        register_kind = PickRegisterKind(arch_type, register_ids);
+        std::vector<RegisterId> containing_ids;
+        for (const auto &offset_loc : offset_to_location) {
+          RegisterId reg_id = (RegisterId)offset_loc.second.reg_id;
+          register_ids.push_back(reg_id);
+          containing_ids.push_back(GetContainingRegister(arch_type, reg_id));
+        }
+        register_kind = PickRegisterKind(arch_type, containing_ids);
+        const bool use_containing = register_kind == eRegisterKindDWARF;
+        if (!use_containing)
+          register_kind = PickRegisterKind(arch_type, register_ids);
 
         size_t cur_offset = 0;
         bool is_simple_type = offset_to_size.empty();
@@ -369,12 +379,14 @@ lldb_private::npdb::MakeEnregisteredLocationExpressionForComposite(
             cur_offset = offset_loc.first;
           }
           MemberValLocation loc = offset_loc.second;
+          RegisterId reg_id = (RegisterId)loc.reg_id;
+          if (use_containing)
+            reg_id = GetContainingRegister(arch_type, reg_id);
           std::optional<int32_t> offset =
               loc.is_at_reg ? std::nullopt
                             : std::optional<int32_t>(loc.reg_offset);
           if (!MakeRegisterBasedLocationExpressionInternal(
-                  stream, (RegisterId)loc.reg_id, register_kind, offset,
-                  module))
+                  stream, reg_id, register_kind, offset, module))
             return false;
           if (!is_simple_type) {
             stream.PutHex8(llvm::dwarf::DW_OP_piece);
